@@ -32,6 +32,8 @@ Files in `C:\ZT`: `BIG.TXT` (as BZIP2's, dated 2020-05-06 07:08, copied with `mc
    `C:\OUT\DIR\SUB`, `--output-dir-flat=C:\FLAT` in `C:\FLAT`.
 4. `TYPE A.LOG | ZSTD -c > PIPE.ZST` makes what the host's `zstd -d` turns into `A.LOG`; `ZSTD -q A.LOG` when
    `A.LOG.zst` is there leaves it and ends with 1.
+5. `ZSTD -b1 -i1 A.LOG` tells the ratio and both speeds, exit code 0; `ZSTD --adapt` and `ZSTD --rsyncable` say they
+   are not compatible with single thread mode, exit code 1; `ZSTD --format=gzip` is an incorrect parameter.
 
 ## LZIP
 

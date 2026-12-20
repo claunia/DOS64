@@ -1,45 +1,218 @@
 .topic ZSTD UNZSTD ZSTDCAT
 .title ZSTD
-Compresses files with Zstandard, which is as fast as it gets at any ratio
-from ZIP's to better than BZIP2's, or expands them again.
+Compresses files with Zstandard, of the LZ77 family with FSE and Huffman
+coding: hundreds of MB a second at its fast levels, ratios better than
+BZIP2's at its strong ones, and a decoder as fast at every level. Or
+expands them again.
 
 ZSTD [switches] [filenames]
 UNZSTD [switches] [filenames]
 ZSTDCAT [switches] [filenames]
 
-  -#        The level, 1 (fastest) to 19 (smallest); 3 unless given.
-            --ultra allows 20 to 22, --fast=# faster than 1.
-  -d        Decompresses: name.zst becomes name.
-  -c        Writes to standard output.
-  -o FILE   Writes to FILE; with several files, they go one after another.
-  -k        Keeps the input files (the default); --rm deletes them.
-  -f        Overwrites output files without asking.
-  -t        Tests that compressed files are whole, writing nothing.
-  -l        Lists what compressed files hold: their sizes and ratio.
-  -r        Works through directories, and what they hold.
-  -q        Says less; -v says more.
-  -T#       Threads: DOS64's ZSTD has one, whatever is given.
-  -D DICT   Uses a dictionary, made with --train from samples.
-  --long    Looks further back for matches, for very large files.
-  -h, -H    Shows the switches, or all of them; -V the version.
+What to do (the last one given counts):
+  -z, --compress      Compresses: name becomes name.zst. The default.
+  -d, --decompress, --uncompress
+                      Decompresses: name.zst becomes name.
+  -t, --test          Checks compressed files: decompresses them and
+                      throws the result away, making and deleting nothing.
+  -l, --list          Tells what compressed files hold: frames, sizes,
+                      ratio, check; -v tells more.
+  -b#                 Benchmarks level # (page Benchmark).
+  --train FILES       Makes a dictionary (page Dictionaries).
 
-UNZSTD is ZSTD -d, and ZSTDCAT is ZSTD -dc, which writes the expanded
-files to the screen or to a pipe.
+How:
+  -#                  The level, 1 (fastest) to 19 (smallest); 3 unless
+                      given. Each two levels about halve the speed.
+  --ultra             Allows levels 20 to 22, which need much more memory
+                      to compress and to decompress.
+  --fast[=#]          Faster levels than 1, the faster the higher #.
+  -c, --stdout        Writes to standard output, even the screen; keeps
+                      the files.
+  -o FILE             Writes to FILE; -c or -o, the last given counts.
+  -k, --keep          Keeps the input files: the default.
+  --rm                Deletes the input once its output is whole; with -o
+                      it asks first, unless -f is given.
+  -f, --force         Overwrites files, reads the console, writes the
+                      screen; decompressing to standard output, passes
+                      files of other formats through.
+  -r                  Works through directories and their subdirectories.
+  -q, --quiet         Leaves out warnings and the progress; -qq errors
+                      too. -v, --verbose says more.
+  --no-progress       Leaves out the progress, but not the rest.
+  -h, -H, --help      Shows the switches, or all of them.
+  -V, --version       Shows the version; -qV only its number.
+  --                  Takes what follows as names, even those with -.
+
+UNZSTD is ZSTD -d, and ZSTDCAT is ZSTD -dcf, which writes the expanded
+files to the screen or to a pipe. The other switches are on page Options.
+.page Options
+  --long[=#]          Looks for matches up to 2^# bytes back, 2^27 (128
+                      MB) unless given, for large files with far repeats;
+                      both sides need the memory. Above 27 the decoder
+                      needs --long=# or --memory too.
+  -D DICT             Compresses or decompresses with dictionary DICT.
+  --patch-from=FILE   Compresses the difference from FILE, which must be
+                      given again to decompress: a dictionary as large as
+                      the file. Not with -D.
+  -C, --check, --no-check
+                      Adds a checksum of the data (the default), or not.
+  --content-size, --no-content-size
+                      Writes the size of the data in the header (the
+                      default), or not.
+  --no-dictID         Leaves the dictionary's number out of the header.
+  -M#, --memory=#     The most memory decompressing may use, 128 MiB
+                      unless given; also the largest --patch-from, and
+                      the samples a dictionary is trained on, 2 GiB.
+  --stream-size=#     The exact size of what comes from standard input,
+                      kept in the header, for better compression.
+  --size-hint=#       About that size, when it is not known exactly.
+  --target-compressed-block-size=#
+                      Cuts blocks to about # bytes compressed, for a
+                      receiver that starts early; up to 10% slower.
+  --sparse, --no-sparse
+                      Seeks over runs of zeros when decompressing to a
+                      file, the default. DOS's file systems have no
+                      sparse files: the zeros take their space all the
+                      same.
+  --pass-through, --no-pass-through
+                      Copies files of other formats as they are when
+                      decompressing; by default only with -f to standard
+                      output.
+  --filelist FILE     Also works on the files FILE names, one a line.
+  --output-dir-flat DIR
+                      Writes the outputs in DIR; with names that clash,
+                      the first stays, or the last with -f.
+  --output-dir-mirror DIR
+                      Writes them under DIR in their directories' tree;
+                      directories with .. are passed over.
+  --exclude-compressed
+                      Leaves files that are compressed already.
+  --show-default-cparams
+                      Shows the settings a file's level and size choose.
+  --format=zstd       The only format DOS64's ZSTD has: no gzip, xz, lzma
+                      or lz4.
+  -n, --no-name       Taken, as gzip's: names are never kept anyway.
+  --best              Level 9, as gzip's.
+  -T#, --threads=#, --single-thread, --auto-threads=...
+                      Taken: DOS64's ZSTD compresses in one thread.
+  --adapt[=min=#,max=#], --rsyncable
+                      Need threads: DOS64's ZSTD refuses them.
+  -B#                 The size of a thread's job: taken, and ignored.
+
+Numbers may end in KiB (Ki, K, KB) or MiB (Mi, M, MB), without a blank:
+--memory=512MB.
+.page Advanced
+A level stands for a set of settings, which --show-default-cparams shows.
+--zstd= changes some of them, the rest coming from the level:
+--zstd=wlog=23,clog=23,hlog=22,slog=6,mml=3,tlen=48,strat=6 is about
+level 19 for files over 256 KB.
+
+  strategy=, strat=   The match finder, 1 (fastest) to 9 (strongest):
+                      fast, dfast, greedy, lazy, lazy2, btlazy2, btopt,
+                      btultra, btultra2.
+  windowLog=, wlog=   How far back matches are found, 2^10 (1 KiB) to
+                      2^31 (2 GiB): further packs better, with more memory
+                      on both sides. Above 27, the decoder needs --long=#
+                      or --memory.
+  hashLog=, hlog=     The hash table, 2^6 to 2^30 entries: bigger is
+                      faster, with more memory.
+  chainLog=, clog=    The second search structure, 2^6 to 2^30 entries:
+                      bigger packs better, slower. Not used by fast.
+  searchLog=, slog=   How many searches, 2^1 to 2^(wlog-1): more pack
+                      better, slower.
+  minMatch=, mml=     The shortest match looked for, 3 to 7: longer packs
+                      worse, and decompresses faster.
+  targetLength=, tlen=
+                      0 to 128 KiB. For btopt and stronger, the match
+                      length that stops the search: longer packs better,
+                      slower. For fast, above 0, how much is skipped
+                      between tries: faster, worse.
+  overlapLog=, ovlog= Data reloaded from the previous job: threads only,
+                      taken, and ignored here.
+  ldmHashLog=, lhlog= --long's hash table, 2^6 to 2^30 (2^20 unless
+                      given).
+  ldmMinMatch=, lmml= --long's shortest match, 4 to 4096 (64).
+  ldmBucketSizeLog=, lblog=
+                      --long's buckets, 2^1 to 2^8 (2^3).
+  ldmHashRateLog=, lhrlog=
+                      How often --long's table takes an entry; wlog
+                      minus lhlog unless given.
+.page Dictionaries
+Small files, as messages or records, compress much better with a
+dictionary made from samples like them: compress and decompress with the
+same one, -D DICT.
+
+  --train FILES       Makes a dictionary from FILES, best a hundred or
+                      more small ones, about 100 times the dictionary's
+                      size in all; of large ones only the first 128 KiB.
+                      With -r, FILES may be directories. It is
+                      --train-fastcover=d=8,steps=4.
+  -o FILE             The dictionary's file, DICTIONARY unless given.
+  --maxdict=#         Its largest size, 112640 bytes unless given.
+  -#                  Tunes it for level #.
+  -B#                 Cuts the samples into blocks of # bytes.
+  -M#, --memory=#     The most of the samples read, 2 GB at most; when
+                      there are more, some are chosen, the same ones
+                      every time.
+  --dictID=#          Its number, random unless given: below 256 it takes
+                      one byte of each header, below 65536 two, else
+                      four. RFC 8878 keeps those below 32768 and from
+                      2^31 for registered dictionaries.
+  --train-cover[=k=#,d=#,steps=#,split=#,shrink[=#]]
+                      The cover builder: segments of k bytes chosen by
+                      how often their parts of d bytes (6 to 8, up to 16)
+                      come; k and d are tried when not given, split is
+                      the percentage of samples trained on (100), and
+                      shrink makes it as small as stays within #% (1) of
+                      the largest one's ratio.
+  --train-fastcover[=k=#,d=#,f=#,steps=#,split=#,accel=#]
+                      The same, faster: d is 6 or 8, f (1 to 31, 20) the
+                      size of its table, accel (1 to 10, 1) how much it
+                      hurries; split is 75 unless given.
+  --train-legacy[=selectivity=#]
+                      The old builder: a lower selectivity (9) makes a
+                      denser, smaller dictionary.
+.page Benchmark
+ZSTD -b compresses and decompresses files in memory, again and again,
+and tells the ratio and the speeds: to choose a level, or to measure the
+computer. Without files it uses text of its own; -r takes directories.
+
+  -b#                 Level #, 3 unless given.
+  -e#                 Every level from -b# to -e#.
+  -d                  Only decompressing: give compressed files.
+  -i#                 At least # seconds a run, 3 unless given.
+  -B#, --block-size=# Cuts the files into blocks of # bytes, compressed
+                      apart.
+  -S                  A line for each file, not one for all.
+  -D DICT             With a dictionary.
+  --priority=rt       Windows' real time priority: nothing on DOS64.
+
+Each line reads: level#file : size -> compressed size (ratio), speed of
+compressing, speed of decompressing. Other switches, as --zstd= or -D,
+apply too.
 .page Notes
-Without names, or with -, ZSTD compresses, or expands, standard input to
-standard output, which must not be the screen for compressed data. Names
-may have * and ?, which ZSTD itself expands, as COMMAND.COM leaves them to
-the programs.
+Each file named is compressed into its name with .zst added, or expanded
+into its name without it; the input stays unless --rm is given. Without
+names, or with -, ZSTD works from standard input to standard output; it
+writes no compressed data to the screen, and reads none from the
+keyboard. Names may have * and ?, which ZSTD itself expands, as
+COMMAND.COM leaves them to the programs. Files of .zst files joined
+expand as one.
 
-The output gets the input's date and time, and its read-only attribute.
-ZSTD keeps the input unless --rm is given, and asks before overwriting a
-file unless -f is given or nobody can answer, when it is left as it is.
-Ctrl+C deletes the output file it was writing.
+A compressed file keeps only the data, not the name: the output gets the
+input's date and time and its read-only attribute. ZSTD asks before
+overwriting a file unless -f is given, or leaves it when nobody can
+answer. Ctrl+C deletes the output it was writing. Compressing one file,
+ZSTD shows its progress and a summary; -q leaves them out. A wrong
+switch shows the switches; -q leaves them out too.
+
+The environment variables ZSTD_CLEVEL, a level from 1 to 19, and
+ZSTD_NBTHREADS, threads, set defaults the switches override; DOS64's
+ZSTD has one thread.
 
 ZSTD is zstd 1.5.7, by Yann Collet and Meta, under the BSD license, in
-\DOS64\LICENSES\DOS64. Its files are those of zstd everywhere: what it
-packs expands on Linux, and the other way round. ZSTD -h lists all its
-switches, as zstd's own manual describes them.
+\DOS64\LICENSES\DOS64. Its files follow RFC 8878, as zstd's everywhere:
+what it packs expands on Linux, and the other way round.
 
 Exit codes: 0 when all went well, 1 otherwise.
 
@@ -51,8 +224,18 @@ Related: <GZIP>, <BZIP2>, <LZIP>
   ZSTD -r -k C:\LOGS
     Compresses every file under C:\LOGS, keeping them.
 
+  ZSTD -r --output-dir-mirror=D:\ARCHIVE C:\LOGS
+    Writes the compressed files under D:\ARCHIVE, in C:\LOGS's tree.
+
   UNZSTD *.ZST
     Expands every .zst file of the directory.
 
   ZSTDCAT NOTES.TXT.ZST | MORE
     Shows the expanded text a screen at a time.
+
+  ZSTD --train SAMPLES\*.JSN -o JSON.DIC
+  ZSTD -D JSON.DIC RECORD.JSN
+    Makes a dictionary from samples, and compresses a file with it.
+
+  ZSTD -b1 -e19 BIG.TXT
+    Tells the ratio and speed of every level on BIG.TXT.
