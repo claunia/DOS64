@@ -136,6 +136,11 @@ extern "C"
     int64_t        dos64_keyboard_read(void);
     /** Sets the key repeat's rate (1 to 32) and delay (1 to 4), 0 keeping each; returns the old rate | delay << 8. */
     int64_t        dos64_keyboard_typematic(unsigned rate, unsigned delay);
+    /** The keyboard's access aids' settings now, or with @p defaults non-zero AccessDOS's; sets the structure's size.
+     */
+    int64_t        dos64_access_get(dos64_access_settings *settings, int defaults);
+    /** Sets the keyboard's access aids, as the ACCESS program does. */
+    int64_t        dos64_access_set(const dos64_access_settings *settings);
     /** A serial or parallel port's settings and status, by DOS64_PORT_* number. */
     int64_t        dos64_port_get(unsigned port, dos64_port_settings *settings);
     /** Sets a serial or parallel port up, as MODE COMn and MODE LPTn do. */

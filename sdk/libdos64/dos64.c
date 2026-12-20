@@ -100,6 +100,15 @@ int64_t dos64_keyboard_read(void) { return dos64_syscall(DOS64_SYS_KEYBOARD_READ
 int64_t dos64_keyboard_typematic(unsigned rate, unsigned delay)
 { return dos64_syscall(DOS64_SYS_KEYBOARD_TYPEMATIC, rate, delay, 0, 0, 0, 0); }
 
+int64_t dos64_access_get(dos64_access_settings *settings, int defaults)
+{
+    settings->size = sizeof(*settings);
+    return dos64_syscall(DOS64_SYS_ACCESS_GET, (uint64_t)settings, defaults != 0, 0, 0, 0, 0);
+}
+
+int64_t dos64_access_set(const dos64_access_settings *settings)
+{ return dos64_syscall(DOS64_SYS_ACCESS_SET, (uint64_t)settings, 0, 0, 0, 0, 0); }
+
 int64_t dos64_port_get(unsigned port, dos64_port_settings *settings)
 { return dos64_syscall(DOS64_SYS_PORT_GET, port, (uint64_t)settings, 0, 0, 0, 0); }
 
