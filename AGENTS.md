@@ -168,6 +168,12 @@ library for graphical programs (decision D251). Sapphire's API is its own: it ke
 - **Bundled programs** that are separate executables only need a license that allows us to distribute them, modified
   or not. They are aggregated with DOS64, not linked with it.
 - Keep every third-party license notice, and record the origin, version and license of imported code.
+- **Porting:** software is really ported to DOS64's API, as it is ported to Win32 or to the classic Macintosh, whose
+  ports have no POSIX layer either. DOS64 has no POSIX layer: not in the SDK, not in a library, and not as a shim
+  compiled into a port (decisions D109, D111). Each port gets a DOS64 section beside its Unix and Windows ones, in its
+  patch or in a `dos64.c`, calling `libdos64` and ISO C directly: files and directories through `dos64_open()`,
+  `dos64_get_info()` and `dos64_find_first()`, connections through `dos64_socket()` and `dos64_net_resolve()`, and so
+  on. What DOS64 cannot do yet becomes a new DOS64 call in DOS's style, never a POSIX one.
 - **FreeDOS:** utilities start from the FreeDOS program whenever one exists and its license allows distribution. They
   must then be made feature complete against the MS-DOS, PC-DOS and DR-DOS originals. See
   [docs/ROADMAP.md](docs/ROADMAP.md) for the procedure.
