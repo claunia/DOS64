@@ -1167,7 +1167,8 @@ Programs that are part of DOS64: they go in `C:\DOS64`, each has its HELP topic,
   - [ ] The time: `TZ=` chosen from `\DOS64\ZONEINFO`'s zones, `RTC=` local or UTC, and `NTP /R` when the network
         is configured
   - [ ] The hardware's drivers: INSTALLHW's matching of drivers with the hardware found, in a library both programs
-        use, every driver offered with what it fits checked
+        use, every driver offered with what it fits checked; the ISA cards' drivers, which nothing detects, ask for
+        their settings when enabled: NE2000.SYS's `/IO:` and `/IRQ:`, WD8003.SYS's and its `/MEM:`
   - [ ] The network, when a network driver is chosen: each card DHCP or a fixed address, router and DNS servers, in
         `NET.CFG`'s sections as `IPCONFIG` and `NET` take them; the SMB server started in `AUTOEXEC.BAT`
   - [ ] Disk security: the User Key and the Master Key through `DOS64_SYS_SECURITY_SET` (D242), and `LOGIN`'s
