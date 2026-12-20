@@ -34,7 +34,9 @@ extern "C"
     typedef struct dos64_tls dos64_tls;
 
     /// dos64_tls_connect()'s flags.
-#define DOS64_TLS_NO_VERIFY 0x0001  ///< The server's certificate is not checked: anyone can pretend to be the server.
+#define DOS64_TLS_NO_VERIFY   0x0001  ///< The server's certificate is not checked: anyone can pretend to be the server.
+/** The certificate is checked by dos64_tls_check(), when the program asks, not by the handshake. */
+#define DOS64_TLS_CHECK_LATER 0x0002
 
     /**
      * Runs TLS's handshake on connected stream socket @p socket with server @p host (its name, for SNI and for the
@@ -54,11 +56,24 @@ extern "C"
     dos64_tls *dos64_tls_connect_resuming(int64_t socket, const char *host, uint16_t port, const char *ca_file,
                                           unsigned flags, dos64_tls *earlier, int *error);
 
+    /**
+     * Checks the certificate of a session made with DOS64_TLS_CHECK_LATER, as dos64_tls_connect() does: 0 when it
+     * passed its check or was accepted, MBEDTLS_ERR_X509_CERT_VERIFY_FAILED when not, which dos64_tls_refused() then
+     * describes. The session stays the program's, to close or to use anyway.
+     */
+    int dos64_tls_check(dos64_tls *tls);
+
     /** Sends all of @p length bytes: @p length, or a negative mbedTLS error. */
     int64_t dos64_tls_send(dos64_tls *tls, const void *data, size_t length);
 
     /** Receives up to @p length bytes, waiting for some: the bytes received, 0 at the end, or a negative error. */
     int64_t dos64_tls_receive(dos64_tls *tls, void *data, size_t length);
+
+    /**
+     * The bytes received and decrypted that wait to be read: the socket may have none to tell of, so a program that
+     * waits for it to be readable first asks here.
+     */
+    size_t dos64_tls_pending(const dos64_tls *tls);
 
     /** Ends TLS on the socket, telling the server, and frees the session; the socket stays open, the program's. */
     void dos64_tls_close(dos64_tls *tls);

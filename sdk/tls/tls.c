@@ -52,7 +52,9 @@ struct dos64_tls
     mbedtls_ssl_context      ssl;
     mbedtls_ssl_session      session;  ///< For dos64_tls_connect_resuming(), once the handshake is done.
     int                      has_session;
-    uint32_t                 refused;  ///< The certificate check's flags, when it failed.
+    uint32_t                 refused;    ///< The certificate check's flags, when it failed.
+    char                     host[256];  ///< The server, and its port, for dos64_tls_check().
+    uint16_t                 port;
 };
 
 static char ca_path[260];
@@ -376,8 +378,8 @@ dos64_tls *dos64_tls_connect_resuming(int64_t socket, const char *host, uint16_t
               r == MBEDTLS_ERR_SSL_RECEIVED_NEW_SESSION_TICKET)
             if(r == MBEDTLS_ERR_SSL_RECEIVED_NEW_SESSION_TICKET) keep_session(tls);
 
-        // Nothing is sent before the certificate is taken.
-        if(!r && !(flags & DOS64_TLS_NO_VERIFY) && (r = check_peer(tls, host, port)))
+        // Nothing is sent before the certificate is taken, unless the program checks it itself, later.
+        if(!r && !(flags & (DOS64_TLS_NO_VERIFY | DOS64_TLS_CHECK_LATER)) && (r = check_peer(tls, host, port)))
             mbedtls_ssl_close_notify(&tls->ssl);
     }
 
@@ -392,7 +394,9 @@ dos64_tls *dos64_tls_connect_resuming(int64_t socket, const char *host, uint16_t
     }
 
     if(!tls->has_session) keep_session(tls);
-    *error = 0;
+    snprintf(tls->host, sizeof(tls->host), "%s", host);
+    tls->port = port;
+    *error    = 0;
     return tls;
 }
 
@@ -558,3 +562,12 @@ int64_t dos64_tls_accept(const dos64_tls_certificate *certificate, int how)
     free(out);
     return r;
 }
+
+int dos64_tls_check(dos64_tls *tls)
+{
+    has_refused  = 0;
+    last_refused = 0;
+    return check_peer(tls, tls->host, tls->port);
+}
+
+size_t dos64_tls_pending(const dos64_tls *tls) { return mbedtls_ssl_get_bytes_avail(&tls->ssl); }
