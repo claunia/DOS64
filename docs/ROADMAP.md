@@ -1137,6 +1137,10 @@ Wanted someday, not scheduled in any milestone.
 - [ ] `sdk/samples/snake`: a simplified Snake, to show the APIs a game uses: the keyboard's events as keys are pressed
       and let go (the backlog's keyboard event system call), a graphics mode drawn into, the timer pacing the game,
       and beeps and audio for its sounds; small, commented, built with the SDK and put in `\DEV\SAMPLES`
+- [ ] An NTP client: a program that sets the clock from a time server with SNTP (RFC 4330, NTPv4's client side),
+      from the servers given to it, set in its settings or given by DHCP (option 42), with the time zone's offset, and
+      a resident part that keeps the clock in step at an interval; its HELP topic and a LEMU scenario. `CONFIGURE`'s
+      NTP time updates turn it on
 
 ---
 
