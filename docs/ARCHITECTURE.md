@@ -4359,3 +4359,12 @@ not know, answers with its error frame (0Ch, a fatal error 7Bh) and waits for th
 The master takes that as DR DOS, version 0, and goes on as before. Version 1 is DR DOS 6's protocol: what both ends
 can do beyond it, such as long names, files of 4 GB or more or larger frames, is to be added with the features both
 have, used only when both sides give them. The probe costs one frame each way per run.
+
+### D247: System applications go in \DOS64; additional programs in \APPS, each a package of its own
+
+2026-12-20. The programs of M21, additional system applications, are part of DOS64: they go in `C:\DOS64` with the
+rest of its programs, each has its HELP topic (D193), and they are in the `DOS64` package (`DOS64.PKG`). The
+additional programs, which come with DOS64 but are not part of it, go each in `C:\APPS\NAME`, with their executables
+in `C:\APPS\BIN`, so that one directory in PATH reaches them all, and each is a package of its own, `NAME.PKG`. PKG
+adds `PATH %PATH%;C:\APPS\BIN` to AUTOEXEC.BAT when it installs the first of them and takes it out when it removes the
+last, as it does for FreeDOS's packages (D214).

@@ -1101,6 +1101,9 @@ serves a TCP connection from the timer and idle hooks while the prompt stays usa
 
 ## M21. Additional system applications
 
+Programs that are part of DOS64: they go in `C:\DOS64`, each has its HELP topic, and they are in `DOS64.PKG`
+(D247).
+
 - [ ] An NTP client: a program that sets the clock from a time server with SNTP (RFC 4330, NTPv4's client side),
       from the servers given to it, set in its settings or given by DHCP (option 42), with the time zone's offset, and
       a resident part that keeps the clock in step at an interval; its HELP topic and a LEMU scenario. `CONFIGURE`'s
@@ -1114,7 +1117,7 @@ serves a TCP connection from the timer and idle hooks while the prompt stays usa
       API, with their decompressors and the usual companion names where DOS has no links (`GUNZIP`, `BUNZIP2`, `UNZSTD`)
       as batch files or switches
 - [ ] `WGET.EXE`: a port of GNU Wget, built with the SDK on DOS64's sockets and TLS client (mbedTLS, `\DOS64\CERTS`)
-      in place of POSIX's and OpenSSL's, as the other ports are; a package of its own (D213)
+      in place of POSIX's and OpenSSL's, as the other ports are
 - [ ] Hashing programs in `\DOS64`: `MD5DEEP`, `SHA1DEEP`, `SHA256DEEP` and `XXHDEEP` (xxHash's XXH64), with
       hashdeep's options: `-r` into subdirectories, `-c` the algorithms of a run, `-k` files of known hashes, matching
       (`-m`, `-x`, `-M`, `-X`, `-w`), audit (`-a`, `-v`), names (`-l` relative, `-b` bare, `-f` a list of files),
@@ -1648,7 +1651,8 @@ framebuffer as before.
 
 ## Additional programs
 
-Programs that come with DOS64 besides those of MS-DOS, PC-DOS and DR-DOS, not scheduled in any milestone.
+Programs that come with DOS64 besides those of MS-DOS, PC-DOS and DR-DOS, not scheduled in any milestone. Each goes
+in `C:\APPS\NAME`, with its executables in `C:\APPS\BIN`, and is a package of its own, `NAME.PKG` (D247).
 
 - [ ] Add 7-Zip as a `third_party/7zip` submodule; document the pinned version (see decision D008)
 - [ ] Build 7-Zip's console program as `7Z.EXE` with the SDK, including RAR support
