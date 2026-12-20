@@ -75,6 +75,7 @@ extern "C"
         uint64_t      misses;
         uint64_t      writes;  ///< Sectors written to the backend.
         uint64_t      lost;    ///< Dirty sectors dropped because their media changed.
+        uint32_t      dirty;   ///< Dirty sectors held.
     } cache;
 
     /**
@@ -95,6 +96,16 @@ extern "C"
      * not.
      */
     bool cache_peek(cache *c, void *device, uint32_t generation, uint64_t sector, uint32_t size, void *out);
+
+    /** Copies a sector into @p out when the cache holds it, as a read that found it does. False when it does not. */
+    bool cache_get(cache *c, void *device, uint32_t generation, uint64_t sector, uint32_t size, void *out);
+
+    /**
+     * Keeps a sector that was read from the backend around the cache, in a transfer of several, unless the cache
+     * holds it already: its copy is the newer one. Making room may write a dirty sector to the backend, so the
+     * caller takes what the cache holds of the transfer (cache_peek) before it fills.
+     */
+    int cache_fill(cache *c, void *device, uint32_t generation, uint64_t sector, uint32_t size, const void *in);
 
     /**
      * After @p in was written to the backend around the cache: the cached copy of the sector, if any, takes it and

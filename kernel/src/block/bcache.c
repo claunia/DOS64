@@ -262,18 +262,42 @@ block_status bcache_read(block_device *device, uint64_t sector, uint32_t count, 
     {
         if((status = block_read(disk, sector, count, buffer)) != BLOCK_OK) return status;
 
-        for(uint32_t i = 0; i < count; i++, out += disk->sector_size)
+        // Only sectors that wait to be written differ from the disk's.
+        for(uint32_t i = 0; cache_dirty_count(&sectors) && i < count; i++, out += disk->sector_size)
             cache_peek(&sectors, disk, disk->generation, sector + i, disk->sector_size, out);
 
         return BLOCK_OK;
     }
 
-    for(uint32_t i = 0; i < count; i++, out += disk->sector_size)
-    {
-        int error = cache_read(&sectors, disk, disk->generation, sector + i, disk->sector_size, out);
+    // Short reads from the cache, as far as it holds them.
+    uint32_t held = 0;
 
-        if(error) return (block_status)error;
+    while(held < count && cache_get(&sectors, disk, disk->generation, sector + held, disk->sector_size, out))
+    {
+        held++;
+        out += disk->sector_size;
     }
+
+    if(held == count) return BLOCK_OK;
+
+    // The rest from the device in one command, not a sector at a time: what the cache holds of it goes over it, and
+    // the cache keeps the others. The cache's own are taken first, as keeping a sector may write another of them.
+    uint8_t *rest = out;
+
+    sector += held;
+    count -= held;
+
+    if((status = block_read(disk, sector, count, rest)) != BLOCK_OK) return status;
+
+    for(uint32_t i = 0; i < count; i++)
+        cache_peek(&sectors, disk, disk->generation, sector + i, disk->sector_size,
+                   rest + (size_t)i * disk->sector_size);
+
+    // A sector that cannot be kept, as when the one it would replace cannot be written, is still read.
+    for(uint32_t i = 0; i < count; i++)
+        if(cache_fill(&sectors, disk, disk->generation, sector + i, disk->sector_size,
+                      rest + (size_t)i * disk->sector_size))
+            break;
 
     return BLOCK_OK;
 }

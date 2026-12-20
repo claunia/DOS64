@@ -4369,3 +4369,20 @@ in `C:\APPS\BIN`, so that one directory in PATH reaches them all, and each is a 
 Unix programs keep what they put in `/usr/share` (FILE's magic database, for one) in `C:\APPS\SHARE`. PKG adds
 `PATH %PATH%;C:\APPS\BIN` to AUTOEXEC.BAT when it installs the first of them and takes it out when it removes the last,
 as it does for FreeDOS's packages (D214).
+
+### D248: The disk cache reads what it misses in one command, and transfers are copied by string instructions
+
+2026-12-20. SYSINFO's benchmark gave 75 MB/s on an SSD over USB 3 and 350 MB/s on NVMe drives that give 550 MB/s and
+1500 MB/s, and 355 MB/s from the cache itself, in memory: the limit was DOS64's path to the disk, not the disks.
+Its parts, each fixed where it was:
+
+- The debug build, the one run on real hardware, is not optimised, and `base_memcpy` moved a byte in each turn of a
+  loop, through which every sector went twice or more. `lib/base` now copies and fills with the processor's string
+  instructions, as fast in any build and without SIMD registers.
+- The cache's hash took its bucket from 8 bits, so 256 of the 4096 buckets (D188) held everything.
+- A read of fewer than 16 sectors (D204) that the cache did not hold went to the disk one sector to a command. The
+  cache now gives the sectors it holds from the start of the read, reads the rest in one command, puts over it what it
+  holds of that rest, which is newer, and keeps the others. Reads of 16 sectors or more look at the cache only while
+  it holds sectors that wait to be written, the only ones that differ from the disk's.
+- The sector IOCTLs sent a flush to the disk before each long read and copied the data through a buffer of their own;
+  they now read and write through the cache's calls, into the program's buffer, as files do.

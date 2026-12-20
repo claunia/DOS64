@@ -82,15 +82,22 @@ static void hash(cache *c, cache_entry *e)
 }
 
 /** Empties an entry, dropping its data. */
+static void set_dirty(cache *c, cache_entry *e, bool dirty)
+{
+    if(e->dirty != dirty) c->dirty += dirty ? 1 : -1;
+
+    e->dirty = dirty;
+}
+
 static void forget(cache *c, cache_entry *e)
 {
     if(!e->device) return;
 
     if(e->dirty) c->lost++;
 
+    set_dirty(c, e, false);
     unhash(c, e);
     e->device = NULL;
-    e->dirty  = false;
 }
 
 void cache_init(cache *c, cache_backend backend, cache_entry *entries, uint8_t *data, uint32_t count,
@@ -149,7 +156,7 @@ static cache_entry *take_oldest(cache *c, int *error)
         if(*error) return NULL;
 
         c->writes++;
-        e->dirty = false;
+        set_dirty(c, e, false);
     }
 
     forget(c, e);
@@ -215,7 +222,7 @@ int cache_write(cache *c, void *device, uint32_t generation, uint64_t sector, ui
     }
 
     base_memcpy(e->data, in, size);
-    e->dirty = true;
+    set_dirty(c, e, true);
     make_newest(c, e);
 
     return 0;
@@ -231,6 +238,41 @@ bool cache_peek(cache *c, void *device, uint32_t generation, uint64_t sector, ui
     return true;
 }
 
+bool cache_get(cache *c, void *device, uint32_t generation, uint64_t sector, uint32_t size, void *out)
+{
+    cache_entry *e = size <= c->sector_size ? lookup(c, device, generation, sector) : NULL;
+
+    if(!e) return false;
+
+    c->hits++;
+    make_newest(c, e);
+    base_memcpy(out, e->data, size);
+    return true;
+}
+
+int cache_fill(cache *c, void *device, uint32_t generation, uint64_t sector, uint32_t size, const void *in)
+{
+    if(size > c->sector_size || !c->count) return -1;
+
+    if(lookup(c, device, generation, sector)) return 0;
+
+    c->misses++;
+
+    int          error = 0;
+    cache_entry *e     = take_oldest(c, &error);
+
+    if(!e) return error ? error : -1;
+
+    e->device     = device;
+    e->generation = generation;
+    e->sector     = sector;
+    hash(c, e);
+    make_newest(c, e);
+    base_memcpy(e->data, in, size);
+
+    return 0;
+}
+
 void cache_written(cache *c, void *device, uint32_t generation, uint64_t sector, uint32_t size, const void *in)
 {
     cache_entry *e = size <= c->sector_size ? lookup(c, device, generation, sector) : NULL;
@@ -238,7 +280,7 @@ void cache_written(cache *c, void *device, uint32_t generation, uint64_t sector,
     if(!e) return;
 
     base_memcpy(e->data, in, size);
-    e->dirty = false;
+    set_dirty(c, e, false);
 }
 
 int cache_flush(cache *c, void *device)
@@ -261,7 +303,7 @@ int cache_flush(cache *c, void *device)
         }
 
         c->writes++;
-        e->dirty = false;
+        set_dirty(c, e, false);
     }
 
     return first_error;
@@ -273,11 +315,4 @@ void cache_invalidate(cache *c, void *device)
         if(c->entries[i].device == device) forget(c, &c->entries[i]);
 }
 
-uint32_t cache_dirty_count(const cache *c)
-{
-    uint32_t n = 0;
-
-    for(uint32_t i = 0; i < c->count; i++) n += c->entries[i].device && c->entries[i].dirty;
-
-    return n;
-}
+uint32_t cache_dirty_count(const cache *c) { return c->dirty; }

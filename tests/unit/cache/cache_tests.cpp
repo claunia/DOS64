@@ -293,3 +293,83 @@ TEST(Cache, WrittenAroundTheCacheUpdatesItsCopy)
     cache_written(&f.c, A, 0, 5, kSector, new_data.data());
     EXPECT_FALSE(cache_peek(&f.c, A, 0, 5, kSector, out.data()));
 }
+
+TEST(Cache, GetGivesWhatIsCachedAndKeepsItRecent)
+{
+    Fixture f(2);
+    Sector  out = filled(0);
+
+    EXPECT_FALSE(cache_get(&f.c, A, 0, 1, kSector, out.data()));
+    EXPECT_EQ(f.backend.reads, 0) << "nothing read";
+
+    cache_write(&f.c, A, 0, 1, kSector, filled(0x11).data());
+    cache_write(&f.c, A, 0, 2, kSector, filled(0x22).data());
+    EXPECT_TRUE(cache_get(&f.c, A, 0, 1, kSector, out.data()));
+    EXPECT_EQ(out, filled(0x11));
+    EXPECT_EQ(f.c.hits, 1u);
+
+    // Sector 1 was used last, so sector 2 makes room.
+    cache_write(&f.c, A, 0, 3, kSector, filled(0x33).data());
+    EXPECT_TRUE(cache_peek(&f.c, A, 0, 1, kSector, out.data()));
+    EXPECT_FALSE(cache_peek(&f.c, A, 0, 2, kSector, out.data()));
+}
+
+TEST(Cache, FillKeepsSectorsReadAroundTheCache)
+{
+    Fixture f(2);
+    Sector  out(kSector);
+
+    ASSERT_EQ(cache_fill(&f.c, A, 0, 5, kSector, filled(0x55).data()), 0);
+    EXPECT_EQ(cache_dirty_count(&f.c), 0u) << "it is the disk's, not to be written";
+    ASSERT_EQ(cache_read(&f.c, A, 0, 5, kSector, out.data()), 0);
+    EXPECT_EQ(out, filled(0x55));
+    EXPECT_EQ(f.backend.reads, 0);
+
+    // What the cache holds already is newer than what was read.
+    cache_write(&f.c, A, 0, 6, kSector, filled(0x66).data());
+    ASSERT_EQ(cache_fill(&f.c, A, 0, 6, kSector, filled(0x99).data()), 0);
+    EXPECT_TRUE(cache_peek(&f.c, A, 0, 6, kSector, out.data()));
+    EXPECT_EQ(out, filled(0x66));
+    EXPECT_EQ(cache_dirty_count(&f.c), 1u);
+
+    // Making room writes the dirty sector it replaces.
+    ASSERT_EQ(cache_fill(&f.c, A, 0, 7, kSector, filled(0x77).data()), 0);
+    ASSERT_EQ(cache_fill(&f.c, A, 0, 8, kSector, filled(0x88).data()), 0);
+    EXPECT_EQ(f.backend.writes, 1);
+    EXPECT_EQ((f.backend.disk[{A, 6}]), filled(0x66));
+    EXPECT_EQ(cache_dirty_count(&f.c), 0u);
+
+    f.backend.fail_writes = true;
+    cache_write(&f.c, A, 0, 9, kSector, filled(0x99).data());
+    cache_write(&f.c, A, 0, 10, kSector, filled(0xAA).data());
+    EXPECT_NE(cache_fill(&f.c, A, 0, 11, kSector, filled(0xBB).data()), 0) << "no room can be made";
+    EXPECT_EQ(cache_dirty_count(&f.c), 2u);
+}
+
+TEST(Cache, CountsDirtySectors)
+{
+    Fixture f(4);
+
+    cache_write(&f.c, A, 0, 1, kSector, filled(1).data());
+    cache_write(&f.c, A, 0, 1, kSector, filled(2).data());
+    cache_write(&f.c, B, 0, 1, kSector, filled(3).data());
+    EXPECT_EQ(cache_dirty_count(&f.c), 2u);
+
+    cache_invalidate(&f.c, B);
+    EXPECT_EQ(cache_dirty_count(&f.c), 1u);
+    ASSERT_EQ(cache_flush(&f.c, nullptr), 0);
+    EXPECT_EQ(cache_dirty_count(&f.c), 0u);
+}
+
+TEST(Cache, SpreadsSectorsOverEveryBucket)
+{
+    // A disk's sectors in a row, as many as the buckets: chains stay short only when most buckets are used.
+    Fixture  f(CACHE_HASH_BUCKETS);
+    uint32_t used = 0;
+
+    for(uint64_t s = 0; s < CACHE_HASH_BUCKETS; s++) ASSERT_EQ(cache_fill(&f.c, A, 0, s, kSector, filled(1).data()), 0);
+
+    for(cache_entry *bucket : f.c.buckets) used += bucket != nullptr;
+
+    EXPECT_GT(used, CACHE_HASH_BUCKETS / 2u);
+}
