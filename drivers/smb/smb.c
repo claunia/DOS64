@@ -88,12 +88,13 @@ static uint64_t transport_filetime(void *context)
 {
     (void)context;
 
-    dos64_date_time now;
-    fs_time         time = {0};
+    static const smbfs_host zone = {.to_local = dos64k_local_time, .from_local = dos64k_utc_time};
+    dos64_date_time         now;
+    fs_time                 time = {0};
 
     if(dos64k_date_time(&now)) time = (fs_time){now.year, now.month, now.day, now.hour, now.minute, now.second, 0};
 
-    return smbfs_filetime(NULL, &time);
+    return smbfs_filetime(&zone, &time);
 }
 
 static uint64_t milliseconds(void) { return dos64k_ticks(); }
@@ -243,7 +244,7 @@ static int64_t sys_use(const uint64_t *args)
         return error_of(status);
     }
 
-    smbfs_host host = {dos64k_alloc, dos64k_free, milliseconds, NULL, NULL, unmounted, c};
+    smbfs_host host = {dos64k_alloc, dos64k_free, milliseconds, dos64k_local_time, dos64k_utc_time, unmounted, c};
     fs_volume *volume;
 
     if(smbfs_mount(c->client, c->tree, share, &host, &volume) != FS_OK)
@@ -632,8 +633,7 @@ int DriverEntry(const dos64_driver_info *info)
         return r;
     }
 
-    if(!quiet(info->arguments))
-        dos64k_print("SMB.SYS: network drives on SMB servers, SMB1 to SMB 3.1.1, for NET USE");
+    if(!quiet(info->arguments)) dos64k_print("SMB.SYS: network drives on SMB servers, SMB1 to SMB 3.1.1, for NET USE");
 
     return 0;
 }
