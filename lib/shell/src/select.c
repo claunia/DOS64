@@ -279,6 +279,28 @@ bool shell_attribute_select(const char *spec, shell_attributes *select)
     return true;
 }
 
+bool shell_attribute_signs(const char *text, shell_attributes *select)
+{
+    if(*text != '+' && *text != '-') return false;
+
+    bool letters = false;
+
+    for(const char *c = text; *c; c++)
+        if(*c != '+' && *c != '-' && !(letters = attribute(*c) != 0)) return false;
+
+    if(!letters) return false;
+
+    for(char sign = 0; *text; text++)
+        if(*text == '+' || *text == '-')
+            sign = *text;
+        else if(sign == '+')
+            select->any |= attribute(*text);
+        else
+            select->clear |= attribute(*text);
+
+    return true;
+}
+
 bool shell_attributes_match(const shell_attributes *select, uint8_t attributes)
 {
     if((attributes & select->set) != select->set) return false;

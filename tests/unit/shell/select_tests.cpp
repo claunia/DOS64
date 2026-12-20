@@ -149,3 +149,41 @@ TEST(ShellSelect, Attributes)
 
     EXPECT_FALSE(shell_attribute_select("x", &select));
 }
+
+TEST(ShellSelect, XdirSigns)
+{
+    // What DR-DOS 6's XDIR showed of ONE.BIN (hidden), TWO.BIN (read-only), FF.BIN (hidden and system) and the rest.
+    const uint8_t    one = SHELL_ATTR_HIDDEN | SHELL_ATTR_ARCHIVE, two = SHELL_ATTR_READ_ONLY | SHELL_ATTR_ARCHIVE;
+    const uint8_t    ff = SHELL_ATTR_HIDDEN | SHELL_ATTR_SYSTEM | SHELL_ATTR_ARCHIVE, plain = SHELL_ATTR_ARCHIVE;
+    shell_attributes select = {0, 0, 0};
+
+    // +HR: either; the sign goes on to the letters after it.
+    ASSERT_TRUE(shell_attribute_signs("+hr", &select));
+    EXPECT_TRUE(shell_attributes_match(&select, one));
+    EXPECT_TRUE(shell_attributes_match(&select, two));
+    EXPECT_TRUE(shell_attributes_match(&select, ff));
+    EXPECT_FALSE(shell_attributes_match(&select, plain));
+
+    // +HR -S: and without the system attribute.
+    ASSERT_TRUE(shell_attribute_signs("-S", &select));
+    EXPECT_TRUE(shell_attributes_match(&select, one));
+    EXPECT_TRUE(shell_attributes_match(&select, two));
+    EXPECT_FALSE(shell_attributes_match(&select, ff));
+
+    // -H -D: everything else.
+    select = (shell_attributes){0, 0, 0};
+    ASSERT_TRUE(shell_attribute_signs("-h", &select));
+    ASSERT_TRUE(shell_attribute_signs("-d", &select));
+    EXPECT_TRUE(shell_attributes_match(&select, plain));
+    EXPECT_TRUE(shell_attributes_match(&select, two));
+    EXPECT_FALSE(shell_attributes_match(&select, one));
+    EXPECT_FALSE(shell_attributes_match(&select, SHELL_ATTR_DIRECTORY));
+
+    // Not selections, and left alone: names, switches, a sign without a letter.
+    select = (shell_attributes){0, 0, 0};
+    EXPECT_FALSE(shell_attribute_signs("hr", &select));
+    EXPECT_FALSE(shell_attribute_signs("-hx", &select));
+    EXPECT_FALSE(shell_attribute_signs("+", &select));
+    EXPECT_FALSE(shell_attribute_signs("/h", &select));
+    EXPECT_EQ(select.any | select.clear, 0);
+}

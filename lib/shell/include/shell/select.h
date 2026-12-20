@@ -69,6 +69,13 @@ extern "C"
     /** Reads /A:'s argument, without the /A:. False for a letter that is not an attribute. */
     bool shell_attribute_select(const char *spec, shell_attributes *select);
 
+    /**
+     * DR-DOS's XDIR selections, such as +HR or -S: an argument of + and - signs and attribute letters, each letter
+     * taking the sign before it. + letters are added to the attributes of which one must be set, - letters to those
+     * that must be clear. False, and @p select unchanged, when the argument is not one.
+     */
+    bool shell_attribute_signs(const char *text, shell_attributes *select);
+
     /** Whether @p attributes are selected by @p select. */
     bool shell_attributes_match(const shell_attributes *select, uint8_t attributes);
 
