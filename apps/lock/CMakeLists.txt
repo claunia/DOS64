@@ -23,7 +23,7 @@ project(lock LANGUAGES C)
 
 set(ansi_library "${CMAKE_CURRENT_SOURCE_DIR}/../../lib/ansi")
 
-add_executable(lock lock.c "${ansi_library}/src/parser.c")
+add_executable(lock lock.c "${ansi_library}/src/parser.c" "${ansi_library}/src/screen.c")
 target_include_directories(lock PRIVATE "${ansi_library}/include")
 target_compile_options(lock PRIVATE -Wall -Wextra)
 set_target_properties(lock PROPERTIES OUTPUT_NAME LOCK SUFFIX ".EXE" C_STANDARD 17)

@@ -19,5 +19,6 @@
 # The ANSI escape sequence parser of ANSI.SYS (D126), and of LOCK's and LOGIN's screens, which are text files with
 # ANSI's colours and cursor movements.
 
+# src/screen.c, LOCK's and LOGIN's screens, uses DOS64's system calls: the programs compile it.
 add_library(dos64_ansi STATIC src/parser.c)
 target_include_directories(dos64_ansi PUBLIC include)
