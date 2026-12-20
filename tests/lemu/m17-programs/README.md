@@ -573,6 +573,44 @@ The `shell` VM with `AUDIO=pcspk`, so that LEMU's sound tool hears the aids' sir
    two seconds moves the pointer to the menu bar, and keypad 5 opens the menu under it. With SerialKeys on COM2
    (set in ACCESS), `echo Hi` and a carriage return sent to COM2 type and run the command.
 
+## PASSWORD
+
+Two disks are needed besides DOS64's. `pw.img`, 200 MiB, has a FAT16 partition of 32 MiB at sector 2048 and a FAT32
+one after it, each with `\T\R.TXT`, `W.TXT`, `D.TXT`, `PLAIN.TXT` and `\P\Q.TXT`, made with sfdisk, mformat and mcopy.
+`drdos.img` is a copy of a hard disk DR DOS 6 was installed on, where its PASSWORD protected `C:\T\R.TXT /R:FPW`,
+`W.TXT /W:FPW`, `D.TXT /D:FPW` and `C:\PP /P:DIR`. They are attached with `-drive
+if=none,id=pw,format=raw,file=pw.img -device ide-hd,drive=pw,bus=ahci.1` and the same for `drdos.img` on `ahci.2`, as
+extra arguments of `run-vm.sh disk`; DR DOS's disk is D:, the FAT16 partition E: and the FAT32 one F: (or the letters
+the boot shows).
+
+1. **Setting.** `PASSWORD E:\T\R.TXT /R:FPW`, `PASSWORD E:\T\W.TXT /W:FPW`, `PASSWORD E:\T\D.TXT /D:FPW` and `PASSWORD
+   E:\P /P:DPW` show `rwd  E:\T\R.TXT`, `-wd  E:\T\W.TXT`, `--d  E:\T\D.TXT` and `rwd  E:\P`; the same on F:.
+   `PASSWORD E:\T` lists the four files, `---` for PLAIN.TXT.
+2. **What they protect.** `TYPE E:\T\R.TXT` says `Invalid password "E:\T\R.TXT"`; `TYPE E:\T\R.TXT;FPW` shows it.
+   `ECHO x>>E:\T\W.TXT` is refused and `TYPE E:\T\W.TXT` works; `DEL E:\T\D.TXT`, `REN E:\T\D.TXT X.TXT` and
+   `ATTRIB +R E:\T\D.TXT` are refused. `TYPE E:\P\Q.TXT` and `CD E:\P` are refused; `TYPE E:\P;DPW\Q.TXT` and `DIR
+   E:\P;DPW` work, and after `CD E:\P;DPW`, `E:` and `TYPE Q.TXT` work without it. On F:, `DIR /A F:\T` does not show
+   DOS64.PWD.
+3. **Asking.** `PASSWORD E:\T\W.TXT /N` asks `E:\T\W.TXT ...file password?`, showing a star for each character: a
+   wrong one says `<invalid password>`, FPW removes it, `---  E:\T\W.TXT`. `PASSWORD E:\T\W.TXT /W:*` asks twice,
+   `Please enter required password:` and `Verify password:`.
+4. **Levels and errors.** `PASSWORD E:\T\D.TXT;FPW /R` shows `rwd`; `PASSWORD E:\T\PLAIN.TXT /R` says `...protection
+   level not changed: file has no password`; `PASSWORD E:\T\R.TXT /N /R:X` says `Invalid attempt to both set file
+   protection level (with /R option)` and `and remove it with /N option.`; `/R:A.B` says `Invalid character '.' in
+   password`; `PASSWORD E:\T\NONE.TXT /D:X` says `...file not found`.
+5. **The global password.** `PASSWORD /G:FPW`, then `TYPE E:\T\R.TXT` works and `TYPE E:\P\Q.TXT` does not;
+   `PASSWORD /NG` closes R.TXT again.
+6. **Lists and /S.** `ECHO E:\T\*.TXT>C:\L.FL`, then `PASSWORD @C:\L.FL` lists E:\T's files; `PASSWORD E:\ /S` lists
+   every file of E: but those in E:\P.
+7. **Read from DR DOS 6.** `D:`, `CD \T`, `PASSWORD` shows DR DOS's levels, `rwd  D:R.TXT`, `-wd  D:W.TXT` and `--d
+   D:D.TXT`; `TYPE R.TXT;FPW` shows it, and `DIR \PP;DIR` lists C:\PP's files.
+8. **Read by DR DOS 6.** `MD D:\X`, `ECHO alpha>D:\X\A.TXT` and the same for B.TXT and C.TXT, `MD D:\X\D`, `ECHO in
+   d>D:\X\D\IN.TXT`; `PASSWORD D:\X\A.TXT /R:ALPHA`, `D:\X\B.TXT /W:BETA`, `D:\X\C.TXT /D:GAMMA`, `D:\X\D /P:DELTA`;
+   `REBOOT /P`. Booted from `drdos.img` with `qemu-system-i386 -machine pc -m 16`, in C:\X: DR DOS's `PASSWORD`
+   shows `rwd`, `-wd` and `--d`; `TYPE A.TXT` says `Invalid Password` and `TYPE A.TXT;ALPHA` shows it; `ECHO x>>B.TXT`
+   is refused and `TYPE B.TXT` works; `DEL C.TXT` says `File not erased: C.TXT - Invalid Password`; `TYPE D\IN.TXT`
+   is refused and `TYPE D;DELTA\IN.TXT` shows it.
+
 ## Expected result
 
 Each program does what its scenario says, with the messages it gives.

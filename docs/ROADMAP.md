@@ -944,7 +944,7 @@ hardware or feature does not apply).
   - [x] COMMAND.COM and passwords: a name given with `;` and its password keeps it through the commands that find
         files by their names (`TYPE`, `COPY`, `REN`, `DEL`, `DIR`, `ATTRIB` and the rest, as DR DOS 6's COMMAND.COM
         passes it on), and a missing password is "Invalid password", DOS's error 86, in their messages and `%@ERRTEXT`
-  - [ ] `PASSWORD`: `/R`, `/W`, `/D`, `/P`, `/G`, `/N`, `/NP`, `/NG`, `/S` and `@` lists, as the guide's chapter 10
+  - [x] `PASSWORD`: `/R`, `/W`, `/D`, `/P`, `/G`, `/N`, `/NP`, `/NG`, `/S` and `@` lists, as the guide's chapter 10
         has them, and without parameters the password attributes of the current directory's files; its HELP topic
         and a LEMU scenario, with a disk DR DOS 6 protected read on DOS64 and one DOS64 protected read on DR DOS 6
   - [ ] `LOCK`: locks the computer until its password, up to 12 characters, or the system security's key once LOGIN
