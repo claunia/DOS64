@@ -1448,7 +1448,148 @@ shares are (D147).
 
 ---
 
-## M29. Video drivers
+## M29. SDK samples
+
+The SDK's API gathered in `<dos64.h>`, as DOS compilers had it in `<dos.h>`, and many samples that show it. Each sample
+lives in its own directory of `sdk/samples/`, builds on the host and, with `MAKE` and `NINJA`, in `\DEV\SAMPLES` on
+DOS64 (M14), and is small and commented. Ideas come from the samples of Microsoft C 5.1, the MS OS/2 1.0 SDK and DDK,
+and Open Watcom 2.0, but the samples are written for DOS64 and their code is never copied.
+
+### The SDK's API and layout
+
+- [ ] The SDK's API in `<dos64.h>`, as DOS compilers had the DOS calls in `<dos.h>`: every DOS64 API function, now in
+      `<dos64/dos64.h>`, declared there, and the IOCTL constants, now among the system call numbers of
+      `<dos64/syscalls.h>`, in an `<ioctl.h>` of their own; DOS64's programs, the ports and the samples moved to them
+- [ ] The SDK's samples, built, go in `\DEV\SAMPLES` beside their sources, not in `\SAMPLES` at the root of the drive:
+      the staging, SETUP and the packages, and the docs, HELP topics and LEMU scenarios that name `\SAMPLES`
+- [ ] Many more SDK samples in `sdk/samples`, covering DOS64's API well beyond HELLO: files and folders, long names
+      and the drives, the console and the keyboard, the mouse, changing the video mode and drawing on the screen,
+      emitting audio, opening sockets (TCP and UDP clients and servers, DNS, TLS), the clock and timers, processes and
+      their environment, TSRs, loadable drivers, and C++. Ideas come from Microsoft's SDKs' samples (the Windows SDK,
+      DirectX, the old Win32 and MS-DOS ones) and from everywhere else samples are found; each one small, commented and
+      built with the SDK
+- [ ] `sdk/samples/README.TXT`: a list of the samples with what each shows and the API it uses, and the build of all of
+      them at once with `MAKE` and `NINJA` in `\DEV\SAMPLES`
+
+### Programs, files and the system
+
+- [ ] `args`: the command line, the arguments as C gives them, the environment, the program's own path and the PIB
+- [ ] `child`: runs a program, waits for it and shows its exit code and how it ended, passing it an environment of its
+      own and redirecting its standard handles to files
+- [ ] `ctrlc`: `Ctrl+C` and `Ctrl+Break` caught and ignored, the critical error handler's question answered by the
+      program, and `atexit` handlers that run however the program ends
+- [ ] `filelist`: a directory listed with long and short names, sizes, attributes and times, sorted, recursing with
+      `/S`; and `tree`, a directory tree browsed with the arrow keys in a text window
+- [ ] `fileio`: files created, written, read, seeked, truncated, locked and shared between a program and its child,
+      with their times and attributes changed
+- [ ] `drives`: every drive with its kind, file system, label, serial number, free space and long name support, and
+      the SUBST, JOIN and ASSIGN in effect; a removable drive ejected safely
+- [ ] `country`: the country's formats (dates, times, numbers, currency), upper-casing and sorting by its tables, the
+      code pages prepared and the keyboard layouts installed
+- [ ] `sysconf`: DOS64's version, the CPU and its extensions, memory, the loaded drivers and modules, and the
+      `CONFIG.SYS` values programs read
+- [ ] `dll`: a program and a DLL of its own, with exports by name and by ordinal, data shared between them, and the
+      DLL's entry point told of the program's start and end; and a DLL loaded at run time by name
+- [ ] `sieve`: the sieve of Eratosthenes timed with the microsecond clock, a first benchmark
+- [ ] `alarm`: sleeps until a time given, then sounds an alarm and shows a message; and `bigclock`, the time in big
+      digits that change each second
+
+### Console and keyboard
+
+- [ ] `keys`: each key's scan code, character and shift states as it is pressed and released, with the keyboard
+      events, the typematic rate set and the Num, Caps and Scroll Lock lights changed
+- [ ] `textui`: the console's calls for a full-screen text program: cells written with their colours, a window
+      scrolled, the cursor's shape and position, blinking off for 16 background colours, and 25, 43 and 50 lines
+- [ ] `font`: a console font of its own loaded, characters redrawn and the original restored
+- [ ] `terminal`: a terminal for a serial port, with its speed, parity and flow control set, a break sent, and a
+      Hayes modem's commands for dialling, after the MS OS/2 SDK's TERMINAL
+- [ ] `editor`: a small full-screen text editor of one file, with the keys and the mouse, after the MS OS/2 SDK's SSE
+
+### Mouse
+
+- [ ] `mouse`: the mouse's position, buttons, wheel and movement shown as they change, a handler called on its events,
+      its range and speed set, and its cursor in text and graphics modes
+- [ ] `chaser`: a cat that chases the mouse's cursor across the screen, after the MS OS/2 SDK's CHASER
+
+### Video and graphics
+
+- [ ] `modes`: every video mode listed with its size, colours and kind, each set in turn and drawn in
+- [ ] `grdemo`: points, lines, rectangles, circles, ellipses, fills and text in a graphics mode, after Microsoft C's
+      and Open Watcom's GRDEMO
+- [ ] `charts`: bar, line and pie charts of a table of figures in a graphics mode, after Open Watcom's PGDEMO
+- [ ] `mandel`: the Mandelbrot set in 256 colours, zoomed with the mouse, its colours cycled through the DAC
+- [ ] `native`: drawing on the display itself in its native mode and resolution, double buffered, presented at the
+      vertical retrace, with the frame rate shown
+- [ ] `plasma` and `fire`: two classic demo effects in mode 13h's palette, at the display's refresh rate
+- [ ] `edid`: the monitor's name, maker, sizes and modes, read from its EDID
+- [ ] `sortdemo`: six sorting algorithms shown as bars that move, with a tone for each swap, after Microsoft C's
+      SORTDEMO
+- [ ] `life`: Conway's game of life in a graphics mode, its cells set with the mouse, after CodeView's tutorial
+
+### Sound
+
+- [ ] `devices`: the audio devices with their formats, the default one chosen, and the volumes read and set
+- [ ] `beep`: beeps of given tones and lengths on the PC speaker and the sound card, and a tune played with them
+- [ ] `tone`: a stream opened and fed with a sine, square, triangle and sawtooth at a frequency the keys change
+- [ ] `wavplay` and `wavrec`: a WAV file played through a stream, and one recorded from the input with a level meter
+- [ ] `piano`: the keyboard as a piano, notes held while their keys are held, mixed in a stream with an envelope
+
+### Joysticks and other devices
+
+- [ ] `joystick`: every joystick and gamepad with its axes, buttons and hats shown as they move (M23)
+- [ ] `usbdevs`: the USB devices attached, with their IDs, classes, speeds and the hubs they hang from, refreshed as
+      they come and go
+- [ ] `pcidevs`: the PCI functions with their IDs, classes and resources, and the names DOS64 knows for them
+- [ ] `btdevs`: the Bluetooth devices paired and in range, with their kinds and battery levels (M24)
+- [ ] `power`: the battery's charge and state, the power source, and the sleep and power-off settings
+- [ ] `uefivars`: the UEFI variables listed with their GUIDs and sizes, and one read and shown
+- [ ] `smbios`: the machine's maker, model, BIOS, processors, memory slots and serial numbers from SMBIOS
+
+### Network
+
+- [ ] `resolve`: names resolved to addresses and back, and the interfaces with their addresses, routes and DNS servers
+- [ ] `ping`: echo requests sent to a host and the times of the replies
+- [ ] `tcpecho` and `udpecho`: a TCP and a UDP echo server, each with its client, serving several clients at once
+- [ ] `httpget`: a page fetched over HTTP and over HTTPS with the SDK's TLS client, checking the server's certificate
+- [ ] `chat`: a chat between DOS64 computers on a network, found by UDP broadcasts
+- [ ] `netuse`: a share of a server mapped to a drive letter from a program, listed, used and dropped
+- [ ] `sniffer`: the network's packets received and shown, Ethernet, IP, TCP and UDP headers decoded
+
+### TSRs, hooks and drivers
+
+- [ ] `tsrclock`: a TSR that shows the time in a corner of the screen, unloaded by running it again
+- [ ] `snap`: a TSR that saves the screen to a file at a hot key, after Microsoft C's SNAP
+- [ ] `service`: a multiplex service offered by a TSR and called by another program
+- [ ] `chardev`: a character device driver of a high-resolution timer, read and set by a program through IOCTLs, after
+      Open Watcom's and the MS OS/2 DDK's timer and serial drivers
+- [ ] `ramdisk`: a block device driver of a RAM disk of a size given in `CONFIG.SYS`, after the MS OS/2 DDK's disk
+      driver
+
+### Games
+
+- [ ] `sdk/samples/snake`: a simplified Snake, to show the APIs a game uses: the keyboard's events as keys are pressed
+      and let go (the backlog's keyboard event system call), a graphics mode drawn into, the timer pacing the game,
+      and beeps and audio for its sounds; small, commented, built with the SDK and put in `\DEV\SAMPLES`
+- [ ] `dice`: a game of five dice in text mode, played with the keys and the mouse
+- [ ] `gallery`: a shooting gallery: targets that move across a graphics mode, shot with the mouse or a joystick, with
+      sounds mixed in a stream
+
+### C++
+
+- [ ] `cppdemo`: classes, templates, the standard library's containers, strings and streams, exceptions and RTTI,
+      after Open Watcom's C++ samples
+
+### Testing
+
+- [ ] LEMU scenario: every sample built in `\DEV\SAMPLES` with `MAKE` and `NINJA`, and each run, its output or screen
+      checked
+
+**Exit criteria:** DOS64's programs, the ports and the samples include `<dos64.h>` and `<ioctl.h>`; every sample is in
+`\DEV\SAMPLES` with its source, builds there with `MAKE` and `NINJA`, and runs in LEMU as its scenario expects.
+
+---
+
+## M30. Video drivers
 
 DOS64 draws on the framebuffer the firmware's GOP leaves it, in the mode the loader chose before leaving UEFI's boot
 services (D012, D076), as Linux's efifb and simpledrm do: it works on every UEFI computer, but the mode cannot change
@@ -1572,17 +1713,3 @@ Wanted someday, not scheduled in any milestone.
       RAM and the sound font)
 - [ ] A speed summary at the end of `COPY`, and of `MOVE` when it copies to another drive (not when it renames on the
       same drive): the bytes copied, the time taken and the throughput
-- [ ] The SDK's API in `<dos64.h>`, as DOS compilers had the DOS calls in `<dos.h>`: every DOS64 API function, now in
-      `<dos64/dos64.h>`, declared there, and the IOCTL constants, now among the system call numbers of
-      `<dos64/syscalls.h>`, in an `<ioctl.h>` of their own; DOS64's programs, the ports and the samples moved to them
-- [ ] Many more SDK samples in `sdk/samples`, covering DOS64's API well beyond HELLO: files and folders, long names
-      and the drives, the console and the keyboard, the mouse, changing the video mode and drawing on the screen,
-      emitting audio, opening sockets (TCP and UDP clients and servers, DNS, TLS), the clock and timers, processes and
-      their environment, TSRs, loadable drivers, and C++. Ideas come from Microsoft's SDKs' samples (the Windows SDK,
-      DirectX, the old Win32 and MS-DOS ones) and from everywhere else samples are found; each one small, commented and
-      built with the SDK
-- [ ] The SDK's samples, built, go in `\DEV\SAMPLES` beside their sources, not in `\SAMPLES` at the root of the drive:
-      the staging, SETUP and the packages, and the docs, HELP topics and LEMU scenarios that name `\SAMPLES`
-- [ ] `sdk/samples/snake`: a simplified Snake, to show the APIs a game uses: the keyboard's events as keys are pressed
-      and let go (the backlog's keyboard event system call), a graphics mode drawn into, the timer pacing the game,
-      and beeps and audio for its sounds; small, commented, built with the SDK and put in `\DEV\SAMPLES`
