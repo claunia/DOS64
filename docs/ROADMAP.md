@@ -958,7 +958,7 @@ hardware or feature does not apply).
         reachable, the others closed until the Master Key is given; the security directory (`\DRDOS` on DR-DOS); the
         system calls that check a key, give the Master Key, set the directory, and turn security on and off and set
         the keys with the Master Key, for `CONFIGURE` (in the backlog); unit tested
-  - [ ] `LOGIN`: CONFIG.SYS runs it at start-up (`INSTALL=C:\DOS64\LOGIN.EXE dirpath`), which shows `LOGIN.TXT` and
+  - [x] `LOGIN`: CONFIG.SYS runs it at start-up (`INSTALL=C:\DOS64\LOGIN.EXE dirpath`), which shows `LOGIN.TXT` and
         takes the User Key or the Master Key, or only the Master Key when DOS64 did not start from a secured
         partition, and `LOGIN.ERR` after a wrong one; `LOGIN` alone shows the security directory and `LOGIN dirpath`
         changes it; its HELP topic and a LEMU scenario with a disk DR DOS 6 secured

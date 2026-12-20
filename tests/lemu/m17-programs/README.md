@@ -628,6 +628,25 @@ the boot shows).
    reverse colours after `Password:`; a wrong password shows its LOCK.ERR, `Failed to Unlock - Try Again`, and XYZ
    unlocks it.
 
+## LOGIN
+
+A copy of the disk of the PASSWORD scenario that DR DOS 6 was installed on, with security turned on by its SETUP, the
+Master Key MASTERKEY1 and the User Key USERKEY, is attached as D: (`-drive if=none,id=dr,format=raw,file=secure.img
+-device ide-hd,drive=dr,bus=ahci.1`). dos64.img, copied first and put back after, gets `INSTALL=C:\DOS64\LOGIN.EXE
+C:\DOS64` at the end of its CONFIG.SYS, with mtools, and a small program of the SDK's that calls
+`dos64_security_set()`, as CONFIGURE will.
+
+1. **Another disk secured.** At start-up LOGIN shows LOGIN.TXT: the blue DOS64 box, `System security`, the Key box.
+   `userkey` shows LOGIN.ERR's red box, `The key is not right.`, until Enter: DOS64 did not start from D:, and only its
+   Master Key opens it. `masterkey1` gives the prompt, and `DIR /B D:\DRDOS\USER.*` lists USER.INF and USER.SYS.
+2. **Without the key.** Started again, with LOGIN taken out of CONFIG.SYS, `DIR D:\` finds nothing: D: is closed.
+3. **The prompt.** `LOGIN` says `Security path is C:\DOS64`; `LOGIN C:\` makes it `C:\`; `LOGIN C:\NOTHERE` says
+   `Invalid path - C:\NOTHERE`.
+4. **DOS64's own disk.** The program turns security on with the Master Key MASTER1 and the User Key USER1: the MBR's
+   first partition becomes type C6h and holds the key, and C:\DOS64\USER.SYS is made. Started again, LOGIN asks, and
+   `USER1` gives the prompt; so does `MASTER1`. With MASTER1 the program turns it off: the type is 06h again.
+5. **Nothing else gets in.** While LOGIN waits, Ctrl+C, Ctrl+Break and Ctrl+Alt+Del change nothing.
+
 ## Expected result
 
 Each program does what its scenario says, with the messages it gives.

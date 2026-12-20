@@ -10,3 +10,5 @@ third_party/regina/** -text
 third_party/linux-firmware/** -text
 apps/lock/LOCK.TXT -text
 apps/lock/LOCK.ERR -text
+apps/login/LOGIN.TXT -text
+apps/login/LOGIN.ERR -text

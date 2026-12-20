@@ -4293,3 +4293,15 @@ The security directory is `C:\DOS64` on the drive DOS64 started from until LOGIN
 GPT, writes the Master Key's hash into its MBR, or its protective MBR, and the User Key's into USER.SYS; turning it off
 undoes it; both need the Master Key while it is on. The system calls are DOS64_SYS_SECURITY_GET, _KEY, which checks a
 key and opens the disks it is the Master Key of, _DIRECTORY and _SET, which CONFIGURE (in the backlog) is to use.
+
+### D243: LOGIN asks for a key when CONFIG.SYS runs it, and shows or sets the security directory otherwise
+
+2026-12-20. DR DOS 6's SETUP puts `INSTALL=C:\DRDOS\LOGIN.EXE C:\DRDOS` in CONFIG.SYS, and that LOGIN shows LOGIN.TXT
+until a key is typed, while the same command at the prompt only shows the security directory, "Security path is
+C:\DRDOS", or with a path sets it. DOS64's LOGIN tells the two apart by `dos64_config_info`'s `starting`, which the
+kernel sets while CONFIG.SYS's INSTALL programs run. At start-up it sets the directory it is given, then, while security
+is on (D242), takes the User Key or the Master Key; when DOS64 did not start from a secured disk but others are closed,
+only a Master Key, which opens its disk; without either it does nothing. It draws LOGIN.TXT and LOGIN.ERR, from the
+security directory, as LOCK draws its screens (D240), with lib/ansi's `screen.c`, and keeps the keyboard secure while it
+waits, so that Ctrl+C cannot skip it. DOS64's LOGIN.TXT and LOGIN.ERR are its own, in `\DOS64`, the security directory
+until LOGIN is given another.

@@ -21,9 +21,10 @@
 # The programs that come with DOS64, built with the SDK and put in \DOS64.
 if(DOS64_BUILD_SDK)
     foreach(program access append assign attrib chkdsk choice debug defrag deltree devload dpms edit edlin eject emm386
-                    exe2bin fc fdisk fep find format ftp help himem installhw ipconfig join keyb label lock maxview mem
-                    mirror mixer mode more net nlsfunc password ping pkg power print replace rexx scandisk scheduler
-                    server setup setver smartdrv sort subst sys sysinfo telnet undelete unformat xcopy xdf xdfcopy)
+                    exe2bin fc fdisk fep find format ftp help himem installhw ipconfig join keyb label lock login
+                    maxview mem mirror mixer mode more net nlsfunc password ping pkg power print replace rexx scandisk
+                    scheduler server setup setver smartdrv sort subst sys sysinfo telnet undelete unformat xcopy xdf
+                    xdfcopy)
         string(TOUPPER ${program} name)
         dos64_add_sdk_program(${program} "${CMAKE_CURRENT_SOURCE_DIR}/${program}" ${name}.EXE)
         dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/${program}/${name}.EXE" DESTINATION DOS64/${name}.EXE
@@ -89,6 +90,10 @@ if(DOS64_BUILD_SDK)
     # LOCK's screens, beside it (D240).
     dos64_stage_file(FILE "${CMAKE_CURRENT_SOURCE_DIR}/lock/LOCK.TXT" DESTINATION DOS64/LOCK.TXT)
     dos64_stage_file(FILE "${CMAKE_CURRENT_SOURCE_DIR}/lock/LOCK.ERR" DESTINATION DOS64/LOCK.ERR)
+
+    # LOGIN's screens, in the security directory, \DOS64 until LOGIN is given another (D243).
+    dos64_stage_file(FILE "${CMAKE_CURRENT_SOURCE_DIR}/login/LOGIN.TXT" DESTINATION DOS64/LOGIN.TXT)
+    dos64_stage_file(FILE "${CMAKE_CURRENT_SOURCE_DIR}/login/LOGIN.ERR" DESTINATION DOS64/LOGIN.ERR)
 
     # ANSI.SYS, the driver that makes the console take ANSI escape sequences (D126).
     dos64_add_sdk_program(ansi "${CMAKE_CURRENT_SOURCE_DIR}/ansi" ANSI.SYS)

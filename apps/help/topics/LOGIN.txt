@@ -1,0 +1,54 @@
+.topic LOGIN LOGIN.TXT LOGIN.ERR USER.SYS
+.title LOGIN
+Asks for the system security's key when DOS64 starts, or shows or sets
+the directory of its files.
+
+LOGIN [path]
+
+  path  The security directory, which holds USER.SYS, LOGIN.TXT and
+        LOGIN.ERR.
+
+CONFIG.SYS runs LOGIN at start-up, before COMMAND.COM:
+
+  INSTALL=C:\DOS64\LOGIN.EXE C:\DOS64
+
+There it shows LOGIN.TXT and waits for a key, showing LOGIN.ERR after a
+wrong one, until the right one is typed and Enter pressed: the User Key or
+the Master Key while security is on. Typed at the prompt, LOGIN shows the
+security directory, "Security path is C:\DOS64", or sets it to path.
+.page Notes
+System security is DR-DOS 6's. It has two keys of up to 12 letters,
+digits, apostrophes, underscores or hyphens, in either case: the User Key,
+for every day, and the Master Key, which also turns security on and off.
+While it is on, the FAT partitions of the disk DOS64 starts from are
+secured: DR-DOS's partition types on a disk with an MBR, a type of DOS64's
+own on a GPT disk, which other systems leave alone. The disk keeps the
+Master Key's hash, and USER.SYS, in the security directory, the User
+Key's.
+
+Started from another disk, a diskette or a CD, DOS64 gives a secured disk's
+drives their letters but reaches nothing on them until that disk's Master
+Key is given: LOGIN at start-up then takes only a Master Key. Disks DR DOS
+6 secured work the same way, with their keys.
+
+While LOGIN waits, the keyboard answers to nothing else: not Ctrl+C,
+Ctrl+Break, Ctrl+Alt+Del or resident programs' keys. LOGIN.TXT and
+LOGIN.ERR are text with ANSI.SYS's escape sequences, drawn as LOCK draws
+its screens; DR-DOS 6's can be used. Without security, LOGIN at start-up
+does nothing.
+
+DOS64 has no program to turn security on yet: CONFIGURE, which is to,
+is not written.
+
+LOGIN ends with exit code 0, or 1 when the path is not a directory.
+
+Related: <LOCK>, <PASSWORD>, <CONFIG.SYS>
+.page Examples
+  INSTALL=C:\DOS64\LOGIN.EXE C:\DOS64
+In CONFIG.SYS: asks for a key at start-up.
+
+  LOGIN
+Shows the security directory.
+
+  LOGIN C:\SECURE
+Makes C:\SECURE the security directory, which holds USER.SYS.
