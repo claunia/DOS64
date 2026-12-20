@@ -43,6 +43,7 @@ typedef enum
     FILE_UNDELETE,  ///< UNDELETE.INI, in \DOS64: the drives' delete protection.
     FILE_NETCFG,    ///< NET.CFG, in \DOS64: the network cards' addresses.
     FILE_VDM,       ///< VDM.INI, in \DOS64\VDM: the VDM's settings.
+    FILE_COMMAND,   ///< COMMAND.INI, beside COMMAND.COM or in the boot drive's root: the shell's settings.
     FILE_LOADER,    ///< LOADER.INI, \EFI\DOS64 where the loader is: the EFI System partition, usually (D262).
     FILE_COUNT
 } configure_file_id;

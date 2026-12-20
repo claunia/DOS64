@@ -797,6 +797,27 @@ static void locate(const char *program)
     snprintf(backup, sizeof(backup), "%s\\VDM\\VDM.BAK", configure.directory);
     read_file(FILE_VDM, "VDM.INI", path, backup);
 
+    // COMMAND.INI where COMMAND.COM looks for it: beside it, in COMSPEC's directory, then in the boot drive's root.
+    const char *shell = comspec ? strrchr(comspec, '\\') : NULL;
+
+    snprintf(path, sizeof(path), "%c:\\COMMAND.INI", configure.boot);
+    snprintf(backup, sizeof(backup), "%c:\\COMMAND.BAK", configure.boot);
+
+    if(shell)
+    {
+        char beside[300];
+
+        snprintf(beside, sizeof(beside), "%.*sCOMMAND.INI", (int)(shell - comspec + 1), comspec);
+
+        if(dos64_get_info(beside, &(dos64_file_info){0}) >= 0)
+        {
+            snprintf(path, sizeof(path), "%s", beside);
+            snprintf(backup, sizeof(backup), "%.*sCOMMAND.BAK", (int)(shell - comspec + 1), comspec);
+        }
+    }
+
+    read_file(FILE_COMMAND, "COMMAND.INI", path, backup);
+
     // LOADER.INI is on the volume the firmware started the loader from, the EFI System partition usually (D262).
     configure_file *loader = &configure.files[FILE_LOADER];
     size_t          size;

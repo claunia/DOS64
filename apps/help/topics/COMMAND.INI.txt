@@ -107,7 +107,8 @@ directives, are accepted and do nothing: Swapping, StackSize, Win95LFN
 and the like. A directive 4DOS never had is
 an error: the shell names it and its line.
 
-<SETDOS> changes many of these settings while the shell runs.
+<SETDOS> changes many of these settings while the shell runs, and
+<CONFIGURE> changes COMMAND.INI's, explaining each.
 
 Related: <SETDOS>, <COMMAND>, <KEYS>, <BATCH>, <COLORS>
 .page Examples

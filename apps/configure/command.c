@@ -19,7 +19,8 @@
 /**
  * @file command.c
  * @brief CONFIGURE's COMMAND.COM category: the prompt, PROMPT in AUTOEXEC.BAT, typed with its $ codes and previewed
- * as COMMAND.COM shows it, through lib/shell's own expansion of the codes.
+ * as COMMAND.COM shows it, through lib/shell's own expansion of the codes; and every COMMAND.INI directive, from the
+ * table COMMAND.COM applies them with.
  *
  * The preview takes the computer's present directory, date and time, and its country's date form, and draws ANSI.SYS's
  * colours ($E[...m) as the screen would when ANSI.SYS is chosen, in the Screen category; other escape sequences are
@@ -32,17 +33,30 @@
 #include <string.h>
 
 #include <dos64/dos64.h>
+#include <shell/directives.h>
 #include <shell/prompt.h>
 #include <tui/tui.h>
 
 #include "configure.h"
 
-#define ADD_CODE 100
+#define ADD_CODE   100
+#define CHANGE     101
+#define DIRECTIVES 64
 
 static struct
 {
     char prompt[128], was_prompt[128];  ///< "" for COMMAND.COM's own.
     int  code;                          ///< The code chosen in the list.
+
+    // COMMAND.INI's directives, but those DOS64 leaves: each with its value, "" for its default when that depends on
+    // the system, and the section that gives it, NULL for none.
+    const shell_directive *directives[DIRECTIVES];
+    char                   values[DIRECTIVES][128], was[DIRECTIVES][128];
+    const char            *sections[DIRECTIVES];
+    char                   labels[DIRECTIVES][80];
+    char                  *items[DIRECTIVES];
+    unsigned               count;
+    int                    selected;
 } c;
 
 /// Every code PROMPT takes, as its /? lists them.
@@ -99,6 +113,134 @@ static long set_prompt(const config_text *text)
     return -1;
 }
 
+/// COMMAND.INI.
+
+static void label(unsigned i)
+{
+    const shell_directive *d     = c.directives[i];
+    const char            *shown = c.values[i][0] ? c.values[i] : d->default_value ? "" : "(its own)";
+
+    snprintf(c.labels[i], sizeof(c.labels[0]), "%c %s = %s", c.sections[i] ? '*' : ' ', d->name, shown);
+    c.items[i] = c.labels[i];
+}
+
+static void read_directives(void)
+{
+    // The global section: [COMMAND], 4DOS's [4DOS], or the lines before any section.
+    static const char *const sections[] = {"COMMAND", "4DOS", ""};
+
+    for(size_t k = 0; k < shell_directive_count && c.count < DIRECTIVES; k++)
+    {
+        const shell_directive *d = &shell_directives[k];
+        unsigned               i = c.count;
+
+        if(d->kind == SHELL_DIRECTIVE_IGNORED) continue;
+
+        c.directives[c.count++] = d;
+        c.sections[i]           = NULL;
+
+        for(size_t s = 0; s < 3 && !c.sections[i]; s++)
+            if(config_ini_value(configure_original(FILE_COMMAND), sections[s], d->name, c.values[i],
+                                sizeof(c.values[0])))
+                c.sections[i] = sections[s];
+
+        if(!c.sections[i]) snprintf(c.values[i], sizeof(c.values[0]), "%s", d->default_value ? d->default_value : "");
+
+        strcpy(c.was[i], c.values[i]);
+        label(i);
+    }
+}
+
+/** Whether a typed value is one the directive @p context takes, saying why not. */
+static bool valid_directive(const void *context, const char *value, char *why, size_t size)
+{
+    const shell_directive *d = context;
+    shell_directive_value  v;
+
+    if(shell_directive_parse(d, value, &v)) return true;
+
+    if(d->kind == SHELL_DIRECTIVE_NUMBER)
+        snprintf(why, size, "%s takes a number from %ld to %ld.", d->name, d->low, d->high);
+    else if(d->kind == SHELL_DIRECTIVE_SEPARATOR)
+        snprintf(why, size, "%s takes a character, or Auto for the country's.", d->name);
+    else
+        snprintf(why, size, "%s takes a character, or its code, but | < > , = or a blank.", d->name);
+
+    return false;
+}
+
+static void change(unsigned i)
+{
+    static configure_choice choices[8];
+    const shell_directive  *d = c.directives[i];
+
+    for(unsigned k = 0; k < d->choice_count && k < 8; k++)
+        choices[k] = (configure_choice){d->choices[k].value, d->choices[k].help};
+
+    if(configure_setting_dialog(d->name, d->help, d->default_value, choices, d->choice_count, c.values[i],
+                                sizeof(c.values[0]), valid_directive, d))
+        label(i);
+}
+
+static int directives_page(bool first)
+{
+    for(;;)
+    {
+        tui_control controls[24];
+        unsigned    n        = 0;
+        int         explains = configure_explain(
+            controls, &n, 1,
+            "COMMAND.COM's settings, in COMMAND.INI's global section, which every shell reads as it starts: those "
+            "COMMAND.INI gives are marked *, the others are at their defaults. Change shows what one does. 4DOS's "
+            "4DOS.INI takes the same directives.");
+        int top    = 1 + explains + 1;
+        int height = 16 - top;
+
+        controls[n++] = (tui_control){.kind = TUI_LABEL, .row = top, .column = 2, .label = "&Directives:"};
+        unsigned list = n;
+        controls[n++] = (tui_control){.kind     = TUI_LIST,
+                                      .row      = top + 1,
+                                      .column   = 2,
+                                      .width    = 70,
+                                      .height   = height,
+                                      .items    = (const char *const *)c.items,
+                                      .count    = c.count,
+                                      .selected = c.selected,
+                                      .top      = c.selected > height - 3 ? c.selected - (height - 3) : 0};
+        controls[n++] =
+            (tui_control){.kind = TUI_BUTTON, .row = top + height + 2, .column = 50, .label = "&Change", .id = CHANGE};
+        n = configure_buttons(controls, n, top + height + 2, first, "&Next");
+
+        int r = configure_run("COMMAND.INI", controls, n, top + height + 5, (int)list);
+
+        c.selected = controls[list].selected;
+
+        if(r != CHANGE) return r;
+
+        change((unsigned)c.selected);
+    }
+}
+
+/** COMMAND.INI's lines for the directives that changed, where they were or in [COMMAND]; none for a default. */
+static void apply_directives(void)
+{
+    config_text *ini = configure_text(FILE_COMMAND);
+
+    for(unsigned i = 0; i < c.count; i++)
+    {
+        const shell_directive *d = c.directives[i];
+
+        if(!strcmp(c.values[i], c.was[i])) continue;
+
+        if(d->default_value ? !dos64_stricmp(c.values[i], d->default_value) : !c.values[i][0])
+        {
+            if(c.sections[i]) config_ini_remove(ini, c.sections[i], d->name);
+        }
+        else
+            config_ini_set(ini, c.sections[i] ? c.sections[i] : "COMMAND", d->name, c.values[i]);
+    }
+}
+
 static void read(void)
 {
     const config_text *autoexec = configure_original(FILE_AUTOEXEC);
@@ -122,6 +264,7 @@ static void read(void)
     if(text) snprintf(c.prompt, sizeof(c.prompt), "%s", text);
 
     strcpy(c.was_prompt, c.prompt);
+    read_directives();
 }
 
 /// The preview.
@@ -355,6 +498,8 @@ static int prompt_page(bool first)
 /** PROMPT in AUTOEXEC.BAT, in the place of the line that set it; SET PROMPT= goes. */
 static void apply(void)
 {
+    apply_directives();
+
     if(!strcmp(c.prompt, c.was_prompt)) return;
 
     config_text *autoexec = configure_text(FILE_AUTOEXEC);
@@ -376,7 +521,8 @@ static void apply(void)
 }
 
 static const configure_page pages[] = {
-    {"Prompt", prompt_page, NULL},
+    {     "Prompt",     prompt_page, NULL},
+    {"COMMAND.INI", directives_page, NULL},
 };
 
 const configure_subject configure_command = {"COMMAND.COM", read, apply, pages, sizeof(pages) / sizeof(pages[0])};

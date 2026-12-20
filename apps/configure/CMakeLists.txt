@@ -61,6 +61,8 @@ add_executable(configure
     "${lib}/nls/src/nls.c"
     "${lib}/part/src/part.c"
     "${lib}/part/src/security.c"
+    "${lib}/shell/src/directives.c"
+    "${lib}/shell/src/ini.c"
     "${lib}/shell/src/prompt.c"
     "${lib}/tui/backend/dos64.c"
     "${lib}/tui/src/dialog.c"

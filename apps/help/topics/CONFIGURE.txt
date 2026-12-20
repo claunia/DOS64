@@ -127,6 +127,14 @@ Prompt            PROMPT in AUTOEXEC.BAT: the prompt typed with its $
                   directory, date and time; its colours when ANSI.SYS is
                   chosen. Empty is COMMAND.COM's own prompt. A SET PROMPT=
                   line gives its place to PROMPT.
+COMMAND.INI       Every directive COMMAND.COM takes, from the table it
+                  applies them with: COMMAND.INI's, marked *, or the
+                  default. Change shows what one does, and its choices,
+                  each explained, or a field whose value is checked.
+                  Lines are changed in the global section they are in,
+                  [COMMAND], [4DOS] or before any section; new ones go in
+                  [COMMAND]. [Primary] and [Secondary] are left as they
+                  are.
 
 Start-up:
 Sound volumes     With a sound card's driver chosen: MIXER /LOAD in
@@ -152,14 +160,15 @@ apply are passed over: the code page's when the country has only one.
 .page Notes
 CONFIGURE changes only the lines of its settings: every other line of
 CONFIG.SYS, AUTOEXEC.BAT, \DOS64\UNDELETE.INI, \DOS64\NET.CFG,
-\DOS64\VDM\VDM.INI and LOADER.INI stays as it was, but for NET.CFG's
-Protocol TCPIP sections, which are written anew when a card's address
-changes, keeping the options CONFIGURE does not ask for. With a boot menu's
-blocks, CONFIG.SYS's settings go in its common part, before the first block
-or in a [COMMON] block. The old files are kept as CONFIG.BAK, AUTOEXEC.BAK,
-UNDELETE.BAK, NET.BAK and LOADER.BAK; a file that was not there is made.
-LOADER.INI is in \EFI\DOS64 on the volume the firmware started the loader
-from, usually the EFI System partition, which has no drive letter.
+\DOS64\VDM\VDM.INI, COMMAND.INI and LOADER.INI stays as it was, but for
+NET.CFG's Protocol TCPIP sections, which are written anew when a card's
+address changes, keeping the options CONFIGURE does not ask for. With a
+boot menu's blocks, CONFIG.SYS's settings go in its common part, before the
+first block or in a [COMMON] block. The old files are kept as CONFIG.BAK,
+AUTOEXEC.BAK, UNDELETE.BAK, NET.BAK, VDM.BAK, COMMAND.BAK and LOADER.BAK; a
+file that was not there is made. LOADER.INI is in \EFI\DOS64 on the volume
+the firmware started the loader from, usually the EFI System partition,
+which has no drive letter.
 
 CONFIG.SYS and AUTOEXEC.BAT are those of the drive DOS64 started from. The
 settings take effect when DOS64 starts again.
