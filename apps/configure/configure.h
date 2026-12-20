@@ -1,0 +1,115 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file configure.h
+ * @brief What CONFIGURE's subjects share: the files it edits, the wizard's pages, and their buttons and lists.
+ *
+ * Each subject, in a file of its own, reads what the files set now into its own state when CONFIGURE starts, shows
+ * its pages, which change only that state, and puts the choices into the files' texts when the summary is made: so
+ * Back and Next go anywhere and every choice is kept, and nothing is written before the last page.
+ */
+
+#ifndef DOS64_CONFIGURE_H
+#define DOS64_CONFIGURE_H
+
+#include <stdbool.h>
+#include <stddef.h>
+
+#include <tui/tui.h>
+
+#include "edit.h"
+
+/** The files CONFIGURE edits. */
+typedef enum
+{
+    FILE_CONFIG,    ///< CONFIG.SYS, in the boot drive's root.
+    FILE_AUTOEXEC,  ///< AUTOEXEC.BAT, in the boot drive's root.
+    FILE_COUNT
+} configure_file_id;
+
+typedef struct
+{
+    const char *name;       ///< As the summary shows it: "CONFIG.SYS".
+    char        path[300];  ///< Where it is.
+    char        backup[300];
+    bool        exists;    ///< Whether it was there; one that was not is made when something goes in it.
+    config_text original;  ///< As it was read.
+    config_text text;      ///< As it will be written: the original with the choices put in.
+} configure_file;
+
+/** A page: shows itself and returns what was pressed. */
+typedef struct
+{
+    const char *title;
+    int (*show)(bool first);  ///< CONFIGURE_NEXT, CONFIGURE_BACK or CONFIGURE_CANCEL; @p first: no Back.
+    bool (*applies)(void);    ///< Whether the page is shown now; NULL for always.
+} configure_page;
+
+/** A subject: its pages, and how it reads and writes the files. */
+typedef struct
+{
+    void (*read)(void);   ///< What the files set now, into the subject's state.
+    void (*apply)(void);  ///< The choices, into the files' texts.
+    const configure_page *pages;
+    unsigned              page_count;
+} configure_subject;
+
+enum
+{
+    CONFIGURE_NEXT = 1,
+    CONFIGURE_BACK,
+    CONFIGURE_CANCEL,
+};
+
+/** CONFIGURE's own state. */
+extern struct configure
+{
+    tui_screen     screen;
+    char           directory[260];  ///< \DOS64, where CONFIGURE and the system's files are.
+    char           boot;            ///< The drive DOS64 started from, COMMAND.COM's.
+    configure_file files[FILE_COUNT];
+} configure;
+
+/** A file's text, as it will be written. */
+static inline config_text *configure_text(configure_file_id id) { return &configure.files[id].text; }
+
+/** A file's text, as it was read. */
+static inline const config_text *configure_original(configure_file_id id) { return &configure.files[id].original; }
+
+/** Reads a whole file, its length in @p size: NULL when it is not there or memory is short. */
+void *configure_read_file(const char *path, size_t *size);
+
+/** A page's buttons, at its foot on row @p row: Back, @p next and Cancel; Back is off on the first page. */
+unsigned configure_buttons(tui_control *controls, unsigned at, int row, bool first, const char *next);
+
+/** Runs a page's dialog of @p rows rows, @p focus its first focused control: what was pressed. */
+int configure_run(const char *title, tui_control *controls, unsigned count, int rows, int focus);
+
+/** A page with a list: the item chosen in @p selected. */
+int configure_list_page(const char *title, const char *text, char *const *items, unsigned count, int *selected,
+                        bool first);
+
+/** A page of choices, one of which is taken: @p chosen is its index. */
+int configure_choice_page(const char *title, const char *text, const char *const *choices, unsigned count,
+                          unsigned *chosen, bool first);
+
+/** The subjects, in the order of their pages. */
+extern const configure_subject configure_country;
+
+#endif  // DOS64_CONFIGURE_H

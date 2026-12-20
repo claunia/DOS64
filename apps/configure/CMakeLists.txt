@@ -25,6 +25,7 @@ set(lib "${CMAKE_CURRENT_SOURCE_DIR}/../../lib")
 
 add_executable(configure
     configure.c
+    country.c
     edit.c
     "${lib}/base/src/string.c"
     "${lib}/nls/src/codepages.c"

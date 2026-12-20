@@ -18,12 +18,12 @@
  */
 /**
  * @file configure.c
- * @brief CONFIGURE.EXE: a wizard, as DR-DOS's SETUP, that sets DOS64's configuration in CONFIG.SYS and AUTOEXEC.BAT.
+ * @brief CONFIGURE.EXE: a wizard, as DR-DOS's SETUP, that sets DOS64's configuration, and its frame.
  *
- * It reads the configuration the files hold, asks for each setting on a page of its own, which shows what is set now,
- * and writes the files back once the last page is confirmed, each file's old copy kept as .BAK; the files' other
- * lines stay as they were (edit.c). The country and its code page are CONFIG.SYS's COUNTRY=, the keyboard layout
- * AUTOEXEC.BAT's KEYB and the screen's lines its MODE CON LINES=.
+ * The frame reads the files the subjects edit, takes each subject's settings from them, and runs the wizard's pages,
+ * in any order Back and Next take, skipping those that do not apply. Its last page puts every choice into fresh copies
+ * of the files and lists the lines each one gains and loses; Write writes the files that change, each one's old copy
+ * kept as its .BAK, every other line as it was (edit.c).
  */
 
 #include <ctype.h>
@@ -34,126 +34,31 @@
 #include <string.h>
 
 #include <dos64/dos64.h>
-#include <nls/country.h>
 #include <tui/dos64.h>
 #include <tui/tui.h>
 
-#include "edit.h"
+#include "configure.h"
 
-/** The countries' names, by DOS's country codes, for those COUNTRY.SYS has; others are shown by their code. */
-static const struct
-{
-    uint16_t    code;
-    const char *name;
-} country_names[] = {
-    {  1,          "United States"},
-    {  2,        "Canada (French)"},
-    {  3,          "Latin America"},
-    {  7,                 "Russia"},
-    { 30,                 "Greece"},
-    { 31,            "Netherlands"},
-    { 32,                "Belgium"},
-    { 33,                 "France"},
-    { 34,                  "Spain"},
-    { 36,                "Hungary"},
-    { 38,             "Yugoslavia"},
-    { 39,                  "Italy"},
-    { 40,                "Romania"},
-    { 41,            "Switzerland"},
-    { 42,         "Czechoslovakia"},
-    { 43,                "Austria"},
-    { 44,         "United Kingdom"},
-    { 45,                "Denmark"},
-    { 46,                 "Sweden"},
-    { 47,                 "Norway"},
-    { 48,                 "Poland"},
-    { 49,                "Germany"},
-    { 51,                   "Peru"},
-    { 52,                 "Mexico"},
-    { 53,                   "Cuba"},
-    { 54,              "Argentina"},
-    { 55,                 "Brazil"},
-    { 56,                  "Chile"},
-    { 57,               "Colombia"},
-    { 58,              "Venezuela"},
-    { 60,               "Malaysia"},
-    { 61,  "International English"},
-    { 62,              "Indonesia"},
-    { 63,            "Philippines"},
-    { 64,            "New Zealand"},
-    { 65,              "Singapore"},
-    { 66,               "Thailand"},
-    { 81,                  "Japan"},
-    { 82,                  "Korea"},
-    { 84,                "Vietnam"},
-    { 86,                  "China"},
-    { 88,                 "Taiwan"},
-    { 90,                 "Turkey"},
-    { 91,                  "India"},
-    {351,               "Portugal"},
-    {352,             "Luxembourg"},
-    {353,                "Ireland"},
-    {354,                "Iceland"},
-    {355,                "Albania"},
-    {356,                  "Malta"},
-    {358,                "Finland"},
-    {359,               "Bulgaria"},
-    {370,              "Lithuania"},
-    {371,                 "Latvia"},
-    {372,                "Estonia"},
-    {375,                "Belarus"},
-    {380,                "Ukraine"},
-    {381,                 "Serbia"},
-    {384,                "Croatia"},
-    {385,                "Croatia"},
-    {386,               "Slovenia"},
-    {387, "Bosnia and Herzegovina"},
-    {389,        "North Macedonia"},
-    {420,         "Czech Republic"},
-    {421,               "Slovakia"},
-    {785,            "Middle East"},
-    {972,                 "Israel"},
-};
+struct configure configure;
 
-#define MAX_COUNTRIES 256
-#define MAX_LAYOUTS   256
-#define MAX_PAGES     8
+/** The subjects, in the order their pages come. */
+static const configure_subject *const subjects[] = {&configure_country};
 
-static struct
-{
-    tui_screen  screen;
-    char        directory[260];  ///< \DOS64, where COUNTRY.SYS and KEYBOARD.SYS are.
-    char        config_path[16], autoexec_path[16], config_backup[16], autoexec_backup[16];
-    config_text config, autoexec;
-
-    // What COUNTRY.SYS and KEYBOARD.SYS offer.
-    void    *country_file;
-    size_t   country_size;
-    uint16_t countries[MAX_COUNTRIES];
-    char    *country_items[MAX_COUNTRIES];
-    unsigned country_count;
-    char    *layout_items[MAX_LAYOUTS];
-    char     layout_codes[MAX_LAYOUTS][9];
-    unsigned layout_count;
-
-    // The configuration: as the files have it, then as chosen.
-    uint16_t country, codepage;
-    char     layout[9];  ///< KEYB's code, "" for none (the US layout).
-    unsigned lines;      ///< 25 or 50.
-} c = {.country = 1, .codepage = 437, .lines = 25};
+#define SUBJECTS   (sizeof(subjects) / sizeof(subjects[0]))
+#define MAX_PAGES  64
+#define MAX_CHANGE 512
 
 static void usage(void)
 {
-    printf("Sets DOS64's configuration, as a wizard asking for each setting: the\n"
-           "country and code page, the keyboard layout and the screen's lines. It\n"
-           "writes them in CONFIG.SYS and AUTOEXEC.BAT, keeping their other lines and\n"
-           "their old copies as CONFIG.BAK and AUTOEXEC.BAK.\n\n"
+    printf("Sets DOS64's configuration, as a wizard asking for each setting on a page of\n"
+           "its own. Back and Next go to any page, and what was chosen is kept; the last\n"
+           "page lists every change before anything is written. The files changed keep\n"
+           "their other lines, and their old copies as .BAK.\n\n"
            "CONFIGURE [/MONO]\n\n"
            "  /MONO  Uses no colours.\n");
 }
 
-/** Reads a whole file, its length in @p size: NULL when it is not there or memory is short. */
-static void *read_file(const char *path, size_t *size)
+void *configure_read_file(const char *path, size_t *size)
 {
     FILE *f = fopen(path, "rb");
 
@@ -177,213 +82,34 @@ static void *read_file(const char *path, size_t *size)
     return data;
 }
 
-/** Reads a text file into @p text; one that is not there is an empty text. */
-static void read_text(const char *path, config_text *text)
-{
-    size_t size;
-    void  *data = read_file(path, &size);
-
-    if(!config_text_read(text, data ? data : "", size)) config_text_read(text, "", 0);
-
-    free(data);
-}
-
-static const char *country_name(uint16_t code)
-{
-    for(size_t i = 0; i < sizeof(country_names) / sizeof(country_names[0]); i++)
-        if(country_names[i].code == code) return country_names[i].name;
-
-    return NULL;
-}
-
-/** The countries COUNTRY.SYS has, as list items: "049  Germany". */
-static void list_countries(void)
-{
-    char path[300];
-
-    snprintf(path, sizeof(path), "%s\\COUNTRY.SYS", c.directory);
-    c.country_file = read_file(path, &c.country_size);
-
-    for(uint16_t code = 1; code < 1000 && c.country_count < MAX_COUNTRIES; code++)
-    {
-        uint16_t pages[1];
-
-        if(!c.country_file || !nls_country_codepages(c.country_file, c.country_size, code, pages, 1)) continue;
-
-        char        item[48];
-        const char *name = country_name(code);
-
-        snprintf(item, sizeof(item), "%03u  %s", code, name ? name : "");
-        c.countries[c.country_count]       = code;
-        c.country_items[c.country_count++] = strdup(item);
-    }
-}
-
-/** KEYBOARD.SYS's layouts, as list items: "GR    /ID:129", the first "(none: the US layout)". */
-static void list_layouts(void)
-{
-    char   path[300];
-    size_t size;
-
-    c.layout_items[0]    = strdup("(none: the US layout)");
-    c.layout_codes[0][0] = 0;
-    c.layout_count       = 1;
-
-    snprintf(path, sizeof(path), "%s\\KEYBOARD.SYS", c.directory);
-
-    uint8_t *file = read_file(path, &size);
-
-    if(!file || size < 16 || memcmp(file, "DOS64KBD", 8))
-    {
-        free(file);
-        return;
-    }
-
-    unsigned names = file[10] | file[11] << 8;
-
-    for(unsigned i = 0; i < names && 16 + (i + 1) * 16 <= size && c.layout_count < MAX_LAYOUTS; i++)
-    {
-        const uint8_t *record = file + 16 + i * 16;
-        uint16_t       id     = (uint16_t)(record[8] | record[9] << 8);
-        char           code[9];
-
-        memcpy(code, record, 8);
-        code[8] = 0;
-
-        // A layout's other keyboards are /ID:'s; the list has each code once, with its usual layout.
-        bool seen = false;
-
-        for(unsigned k = 1; k < c.layout_count; k++)
-            if(!strcmp(c.layout_codes[k], code)) seen = true;
-
-        if(seen) continue;
-
-        (void)id;
-        strcpy(c.layout_codes[c.layout_count], code);
-        c.layout_items[c.layout_count++] = strdup(code);
-    }
-
-    free(file);
-
-    // In the order of their codes, the US layout first.
-    for(unsigned i = 2; i < c.layout_count; i++)
-        for(unsigned k = i; k > 1 && strcmp(c.layout_codes[k - 1], c.layout_codes[k]) > 0; k--)
-        {
-            char  code[9];
-            char *item = c.layout_items[k];
-
-            strcpy(code, c.layout_codes[k]);
-            strcpy(c.layout_codes[k], c.layout_codes[k - 1]);
-            strcpy(c.layout_codes[k - 1], code);
-            c.layout_items[k]     = c.layout_items[k - 1];
-            c.layout_items[k - 1] = item;
-        }
-}
-
-/** The usual keyboard layout of some countries, offered when no layout was set. */
-static const struct
-{
-    uint16_t    country;
-    const char *layout;
-} usual_layouts[] = {
-    {  2, "CF"},
-    {  3, "LA"},
-    {  7, "RU"},
-    { 30, "GK"},
-    { 31, "NL"},
-    { 32, "BE"},
-    { 33, "FR"},
-    { 34, "SP"},
-    { 36, "HU"},
-    { 39, "IT"},
-    { 40, "RO"},
-    { 41, "SG"},
-    { 42, "CZ"},
-    { 44, "UK"},
-    { 45, "DK"},
-    { 46, "SV"},
-    { 47, "NO"},
-    { 48, "PL"},
-    { 49, "GR"},
-    { 55, "BR"},
-    { 90, "TR"},
-    {351, "PO"},
-    {358, "SU"},
-    {380, "UR"},
-};
-
-/** What the files set now. */
-static void read_configuration(void)
-{
-    char value[64];
-
-    if(config_directive_value(&c.config, "COUNTRY", value, sizeof(value)))
-    {
-        char *comma = strchr(value, ',');
-
-        c.country = (uint16_t)strtoul(value, NULL, 10);
-
-        if(comma && isdigit((unsigned char)comma[1])) c.codepage = (uint16_t)strtoul(comma + 1, NULL, 10);
-    }
-
-    long keyb = config_find_command(&c.autoexec, "KEYB");
-
-    if(keyb >= 0)
-    {
-        // KEYB xx[,...]: the code is the first word after the program.
-        const char *line = c.autoexec.lines[keyb];
-        const char *word = strpbrk(line, " \t");
-
-        if(word)
-        {
-            while(*word == ' ' || *word == '\t') word++;
-
-            size_t length = strcspn(word, " ,\t/");
-
-            if(length < sizeof(c.layout))
-            {
-                for(size_t i = 0; i < length; i++) c.layout[i] = (char)toupper((unsigned char)word[i]);
-
-                c.layout[length] = 0;
-            }
-        }
-    }
-
-    long mode = config_find_command(&c.autoexec, "MODE");
-
-    if(mode >= 0)
-    {
-        const char *lines = strstr(c.autoexec.lines[mode], "LINES=");
-
-        if(!lines) lines = strstr(c.autoexec.lines[mode], "lines=");
-
-        if(lines && strtoul(lines + 6, NULL, 10) >= 43) c.lines = 50;
-    }
-}
-
-/// The pages. Each returns what the user pressed: NEXT, BACK or CANCEL.
-
-enum
-{
-    NEXT = 1,
-    BACK,
-    CANCEL,
-};
-
-/** A page's buttons, at its foot: < Back, Next >, Cancel; the first page has no Back. */
-static unsigned buttons(tui_control *controls, unsigned at, int rows, bool first, const char *next)
+unsigned configure_buttons(tui_control *controls, unsigned at, int row, bool first, const char *next)
 {
     controls[at++] = (tui_control){
-        .kind = TUI_BUTTON, .row = rows - 3, .column = 4, .label = "&Back", .id = BACK, .disabled = first};
-    controls[at++] =
-        (tui_control){.kind = TUI_BUTTON, .row = rows - 3, .column = 18, .label = next, .id = NEXT, .is_default = true};
+        .kind = TUI_BUTTON, .row = row, .column = 4, .label = "&Back", .id = CONFIGURE_BACK, .disabled = first};
     controls[at++] = (tui_control){
-        .kind = TUI_BUTTON, .row = rows - 3, .column = 34, .label = "Cancel", .id = CANCEL, .is_cancel = true};
+        .kind = TUI_BUTTON, .row = row, .column = 18, .label = next, .id = CONFIGURE_NEXT, .is_default = true};
+    controls[at++] = (tui_control){
+        .kind = TUI_BUTTON, .row = row, .column = 34, .label = "Cancel", .id = CONFIGURE_CANCEL, .is_cancel = true};
     return at;
 }
 
-/** A page with a list to choose from: the item chosen in @p selected. */
-static int list_page(const char *title, const char *text, char *const *items, unsigned count, int *selected, bool first)
+int configure_run(const char *title, tui_control *controls, unsigned count, int rows, int focus)
+{
+    tui_dialog dialog = {.title    = title,
+                         .row      = -1,
+                         .column   = -1,
+                         .rows     = rows,
+                         .columns  = 76,
+                         .controls = controls,
+                         .count    = count,
+                         .focus    = focus};
+    int        r      = tui_dialog_run(&configure.screen, &dialog);
+
+    return r < 0 ? CONFIGURE_CANCEL : r;
+}
+
+int configure_list_page(const char *title, const char *text, char *const *items, unsigned count, int *selected,
+                        bool first)
 {
     tui_control controls[8];
     unsigned    n    = 0;
@@ -393,197 +119,163 @@ static int list_page(const char *title, const char *text, char *const *items, un
     controls[n++] = (tui_control){.kind     = TUI_LIST,
                                   .row      = 3,
                                   .column   = 2,
-                                  .width    = 52,
+                                  .width    = 70,
                                   .height   = rows - 8,
                                   .items    = (const char *const *)items,
                                   .count    = count,
                                   .selected = *selected,
                                   // The chosen item in view, as the list does not scroll to it itself.
                                   .top      = *selected > rows - 11 ? *selected - (rows - 11) : 0};
-    n             = buttons(controls, n, rows, first, "&Next");
+    n             = configure_buttons(controls, n, rows - 3, first, "&Next");
 
-    tui_dialog dialog = {.title    = title,
-                         .row      = -1,
-                         .column   = -1,
-                         .rows     = rows,
-                         .columns  = 58,
-                         .controls = controls,
-                         .count    = n,
-                         .focus    = 1};
-    int        r      = tui_dialog_run(&c.screen, &dialog);
+    int r = configure_run(title, controls, n, rows, 1);
 
     *selected = controls[1].selected;
-    return r < 0 ? CANCEL : r;
-}
-
-static int country_page(void)
-{
-    int selected = 0;
-
-    for(unsigned i = 0; i < c.country_count; i++)
-        if(c.countries[i] == c.country) selected = (int)i;
-
-    if(!c.country_count)
-    {
-        tui_message(&c.screen, "Country", "COUNTRY.SYS cannot be read: the country stays as it is.", "OK", true);
-        return NEXT;
-    }
-
-    int r = list_page("Country", "The country, for dates, times, numbers and sorting:", c.country_items,
-                      c.country_count, &selected, true);
-
-    if(r == NEXT)
-    {
-        // Another country's code page may not be this one's: its preferred one is taken.
-        uint16_t chosen = c.countries[selected];
-
-        if(chosen != c.country)
-        {
-            uint16_t pages[1];
-
-            if(nls_country_codepages(c.country_file, c.country_size, chosen, pages, 1)) c.codepage = pages[0];
-        }
-
-        c.country = chosen;
-    }
-
     return r;
 }
 
-static int codepage_page(void)
+int configure_choice_page(const char *title, const char *text, const char *const *choices, unsigned count,
+                          unsigned *chosen, bool first)
 {
-    uint16_t pages[16];
-    char    *items[16];
-    unsigned count = c.country_file ? nls_country_codepages(c.country_file, c.country_size, c.country, pages, 16) : 0;
-    int      selected = 0;
+    tui_control controls[24];
+    unsigned    n    = 0;
+    int         rows = (int)count + 9;
 
     if(count > 16) count = 16;
 
-    if(!count) return NEXT;
+    controls[n++] = (tui_control){.kind = TUI_LABEL, .row = 1, .column = 2, .label = text};
 
     for(unsigned i = 0; i < count; i++)
+        controls[n++] = (tui_control){.kind    = TUI_RADIO,
+                                      .row     = 3 + (int)i,
+                                      .column  = 4,
+                                      .label   = choices[i],
+                                      .checked = i == *chosen,
+                                      .group   = 1};
+
+    n = configure_buttons(controls, n, rows - 3, first, "&Next");
+
+    int r = configure_run(title, controls, n, rows, 1 + (int)*chosen);
+
+    if(r == CONFIGURE_NEXT)
+        for(unsigned i = 0; i < count; i++)
+            if(controls[1 + i].checked) *chosen = i;
+
+    return r;
+}
+
+/// The summary: every change, file by file.
+
+static struct
+{
+    char    *items[MAX_CHANGE];
+    unsigned count;
+    bool     overflow;
+    bool     changed[FILE_COUNT];
+} changes;
+
+static void add_change(const char *text)
+{
+    if(changes.count == MAX_CHANGE)
     {
-        char item[32];
-
-        snprintf(item, sizeof(item), "%u%s", pages[i], i == 0 ? "  (the country's own)" : "");
-        items[i] = strdup(item);
-
-        if(pages[i] == c.codepage) selected = (int)i;
+        changes.overflow = true;
+        return;
     }
 
-    int r = list_page("Code page", "The code page, the characters text is written in:", items, count, &selected, false);
-
-    if(r == NEXT) c.codepage = pages[selected];
-
-    for(unsigned i = 0; i < count; i++) free(items[i]);
-
-    return r;
+    changes.items[changes.count++] = strdup(text);
 }
 
-static int keyboard_page(void)
+static void add_line(void *context, char kind, const char *line)
 {
-    int selected = 0;
+    char text[120];
 
-    // With no layout set, the country's usual one is offered first.
-    if(!c.layout[0])
-        for(size_t i = 0; i < sizeof(usual_layouts) / sizeof(usual_layouts[0]); i++)
-            if(usual_layouts[i].country == c.country)
-                for(unsigned k = 1; k < c.layout_count; k++)
-                    if(!strcmp(c.layout_codes[k], usual_layouts[i].layout)) selected = (int)k;
-
-    for(unsigned i = 1; i < c.layout_count && c.layout[0]; i++)
-        if(!strcmp(c.layout_codes[i], c.layout)) selected = (int)i;
-
-    int r = list_page("Keyboard", "The keyboard layout, which KEYB installs:", c.layout_items, c.layout_count,
-                      &selected, false);
-
-    if(r == NEXT) strcpy(c.layout, c.layout_codes[selected]);
-
-    return r;
+    *(bool *)context = true;
+    snprintf(text, sizeof(text), "  %c %s", kind, line);
+    add_change(text);
 }
 
-static int screen_page(void)
+/** The files as the choices make them, and the lines each one gains and loses. */
+static void make_changes(void)
+{
+    for(unsigned i = 0; i < changes.count; i++) free(changes.items[i]);
+
+    changes.count    = 0;
+    changes.overflow = false;
+
+    for(int f = 0; f < FILE_COUNT; f++)
+    {
+        config_text_free(&configure.files[f].text);
+        config_text_copy(&configure.files[f].text, &configure.files[f].original);
+    }
+
+    for(size_t s = 0; s < SUBJECTS; s++) subjects[s]->apply();
+
+    for(int f = 0; f < FILE_COUNT; f++)
+    {
+        configure_file *file = &configure.files[f];
+        char            heading[340];
+        unsigned        at = changes.count;
+
+        changes.changed[f] = false;
+        snprintf(heading, sizeof(heading), "%s%s:", file->path, file->exists ? "" : " (a new file)");
+        add_change(heading);
+        config_text_diff(&file->original, &file->text, add_line, &changes.changed[f]);
+
+        // A file that does not change is not listed.
+        if(!changes.changed[f])
+        {
+            free(changes.items[at]);
+            changes.count = at;
+        }
+    }
+
+    if(!changes.count) add_change("Nothing changes: the configuration is as chosen already.");
+
+    if(changes.overflow) add_change("... and more.");
+}
+
+/** The last page: every change, and Write. */
+static int summary_page(bool first)
 {
     tui_control controls[8];
     unsigned    n    = 0;
-    int         rows = 12;
+    int         rows = 22;
 
-    controls[n++] = (tui_control){.kind = TUI_LABEL, .row = 1, .column = 2, .label = "The screen's lines:"};
-    controls[n++] = (tui_control){.kind    = TUI_RADIO,
-                                  .row     = 3,
-                                  .column  = 4,
-                                  .label   = "&25 lines of 80 columns",
-                                  .checked = c.lines != 50,
-                                  .group   = 1};
-    controls[n++] = (tui_control){.kind    = TUI_RADIO,
-                                  .row     = 4,
-                                  .column  = 4,
-                                  .label   = "&50 lines of 80 columns",
-                                  .checked = c.lines == 50,
-                                  .group   = 1};
-    n             = buttons(controls, n, rows, false, "&Next");
+    make_changes();
 
-    tui_dialog dialog = {.title    = "Screen",
-                         .row      = -1,
-                         .column   = -1,
-                         .rows     = rows,
-                         .columns  = 58,
-                         .controls = controls,
-                         .count    = n,
-                         .focus    = c.lines == 50 ? 2 : 1};
-    int        r      = tui_dialog_run(&c.screen, &dialog);
+    controls[n++] = (tui_control){.kind   = TUI_LABEL,
+                                  .row    = 1,
+                                  .column = 2,
+                                  .label  = "These changes will be made; + is a line added, - a line taken out:"};
+    controls[n++] = (tui_control){.kind   = TUI_LIST,
+                                  .row    = 3,
+                                  .column = 2,
+                                  .width  = 70,
+                                  .height = rows - 9,
+                                  .items  = (const char *const *)changes.items,
+                                  .count  = changes.count};
+    controls[n++] = (tui_control){
+        .kind = TUI_LABEL, .row = rows - 5, .column = 2, .label = "They take effect when DOS64 starts again."};
+    n = configure_buttons(controls, n, rows - 3, first, "&Write");
 
-    if(r == NEXT) c.lines = controls[2].checked ? 50 : 25;
-
-    return r < 0 ? CANCEL : r;
+    return configure_run("Changes", controls, n, rows, (int)n - 2);
 }
 
-/** The last page: what will be written, and Write. */
-static int summary_page(void)
-{
-    char        text[6][80];
-    tui_control controls[12];
-    unsigned    n    = 0;
-    int         rows = 16;
-    const char *name = country_name(c.country);
-
-    snprintf(text[0], sizeof(text[0]), "These settings will be written:");
-    snprintf(text[1], sizeof(text[1]), "  Country:    %03u %s", c.country, name ? name : "");
-    snprintf(text[2], sizeof(text[2]), "  Code page:  %u", c.codepage);
-    snprintf(text[3], sizeof(text[3]), "  Keyboard:   %s", c.layout[0] ? c.layout : "US");
-    snprintf(text[4], sizeof(text[4]), "  Screen:     %u lines", c.lines);
-    snprintf(text[5], sizeof(text[5]), "They take effect when DOS64 starts again.");
-
-    for(int i = 0; i < 6; i++)
-        controls[n++] = (tui_control){.kind = TUI_LABEL, .row = 1 + i + (i == 5), .column = 2, .label = text[i]};
-
-    n = buttons(controls, n, rows, false, "&Write");
-
-    tui_dialog dialog = {.title    = "Configuration",
-                         .row      = -1,
-                         .column   = -1,
-                         .rows     = rows,
-                         .columns  = 58,
-                         .controls = controls,
-                         .count    = n,
-                         .focus    = (int)n - 2};
-    int        r      = tui_dialog_run(&c.screen, &dialog);
-
-    return r < 0 ? CANCEL : r;
-}
-
-/** Writes @p text to @p path, the old file kept as @p backup: false when it cannot. */
-static bool write_text(const char *path, const char *backup, const config_text *text)
+/** Writes a file's new text, the old file kept as its backup: false when it cannot. */
+static bool write_file(const configure_file *file)
 {
     size_t length;
-    char  *data = config_text_write(text, &length);
+    char  *data = config_text_write(&file->text, &length);
 
     if(!data) return false;
 
-    dos64_delete(backup);
-    dos64_rename(path, backup);
+    if(file->exists)
+    {
+        dos64_delete(file->backup);
+        dos64_rename(file->path, file->backup);
+    }
 
-    FILE *f  = fopen(path, "wb");
+    FILE *f  = fopen(file->path, "wb");
     bool  ok = f && fwrite(data, 1, length, f) == length;
 
     if(f && fclose(f)) ok = false;
@@ -592,52 +284,46 @@ static bool write_text(const char *path, const char *backup, const config_text *
     return ok;
 }
 
-/** Puts the choices in the files' texts. */
-static void apply(void)
+/** Reads a file into its original text; one that is not there is an empty text. */
+static void read_file(configure_file_id id, const char *name, const char *path, const char *backup)
 {
-    char value[64], old[64] = "";
-    char line[64];
+    configure_file *file = &configure.files[id];
+    size_t          size;
+    void           *data = configure_read_file(path, &size);
 
-    // COUNTRY=ccc,cp[,file]: a file the line named stays.
-    config_directive_value(&c.config, "COUNTRY", old, sizeof(old));
+    file->name   = name;
+    file->exists = data != NULL || dos64_get_info(path, &(dos64_file_info){0}) >= 0;
+    snprintf(file->path, sizeof(file->path), "%s", path);
+    snprintf(file->backup, sizeof(file->backup), "%s", backup);
 
-    char *file = strchr(old, ',');
+    if(!config_text_read(&file->original, data ? data : "", size)) config_text_read(&file->original, "", 0);
 
-    file = file ? strchr(file + 1, ',') : NULL;
-    snprintf(value, sizeof(value), "%03u,%u%s", c.country, c.codepage, file ? file : "");
-    config_set_directive(&c.config, "COUNTRY", value);
-
-    if(c.layout[0])
-    {
-        snprintf(line, sizeof(line), "KEYB %s,%u", c.layout, c.codepage);
-        config_set_command(&c.autoexec, "KEYB", line);
-    }
-    else
-        config_remove_command(&c.autoexec, "KEYB");
-
-    if(c.lines == 50)
-        config_set_command(&c.autoexec, "MODE", "MODE CON LINES=50");
-    else
-        config_remove_command(&c.autoexec, "MODE");
+    config_text_copy(&file->text, &file->original);
+    free(data);
 }
 
 static void locate(const char *program)
 {
     const char *slash = strrchr(program, '\\');
+    char        path[300], backup[300];
 
     if(slash)
-        snprintf(c.directory, sizeof(c.directory), "%.*s", (int)(slash - program), program);
+        snprintf(configure.directory, sizeof(configure.directory), "%.*s", (int)(slash - program), program);
     else
-        snprintf(c.directory, sizeof(c.directory), "C:\\DOS64");
+        snprintf(configure.directory, sizeof(configure.directory), "C:\\DOS64");
 
     // The files are on the drive DOS64 started from, COMMAND.COM's.
     const char *comspec = getenv("COMSPEC");
-    char drive = comspec && isalpha((unsigned char)comspec[0]) && comspec[1] == ':' ? comspec[0] : c.directory[0];
 
-    snprintf(c.config_path, sizeof(c.config_path), "%c:\\CONFIG.SYS", drive);
-    snprintf(c.autoexec_path, sizeof(c.autoexec_path), "%c:\\AUTOEXEC.BAT", drive);
-    snprintf(c.config_backup, sizeof(c.config_backup), "%c:\\CONFIG.BAK", drive);
-    snprintf(c.autoexec_backup, sizeof(c.autoexec_backup), "%c:\\AUTOEXEC.BAK", drive);
+    configure.boot =
+        comspec && isalpha((unsigned char)comspec[0]) && comspec[1] == ':' ? comspec[0] : configure.directory[0];
+
+    snprintf(path, sizeof(path), "%c:\\CONFIG.SYS", configure.boot);
+    snprintf(backup, sizeof(backup), "%c:\\CONFIG.BAK", configure.boot);
+    read_file(FILE_CONFIG, "CONFIG.SYS", path, backup);
+    snprintf(path, sizeof(path), "%c:\\AUTOEXEC.BAT", configure.boot);
+    snprintf(backup, sizeof(backup), "%c:\\AUTOEXEC.BAK", configure.boot);
+    read_file(FILE_AUTOEXEC, "AUTOEXEC.BAT", path, backup);
 }
 
 int main(int argc, char **argv)
@@ -662,57 +348,93 @@ int main(int argc, char **argv)
     }
 
     locate(dos64_get_pib()->program);
-    read_text(c.config_path, &c.config);
-    read_text(c.autoexec_path, &c.autoexec);
-    read_configuration();
-    list_countries();
-    list_layouts();
 
-    if(!tui_dos64_open(&c.screen, mono ? &tui_theme_mono : &tui_theme_dos))
+    // Every subject's pages, then the summary.
+    static configure_page pages[MAX_PAGES];
+    int                   count = 0;
+
+    for(size_t s = 0; s < SUBJECTS; s++)
+    {
+        subjects[s]->read();
+
+        for(unsigned p = 0; p < subjects[s]->page_count && count < MAX_PAGES - 1; p++)
+            pages[count++] = subjects[s]->pages[p];
+    }
+
+    pages[count++] = (configure_page){"Changes", summary_page, NULL};
+
+    if(!tui_dos64_open(&configure.screen, mono ? &tui_theme_mono : &tui_theme_dos))
     {
         printf("CONFIGURE: the screen cannot be used\n");
         return 1;
     }
 
-    int (*pages[])(void) = {country_page, codepage_page, keyboard_page, screen_page, summary_page};
-    int page = 0, count = (int)(sizeof(pages) / sizeof(pages[0])), result = 1;
+    int page = 0, result = 1, direction = 1;
 
     while(page >= 0 && page < count)
     {
-        tui_fill(&c.screen, (tui_rect){0, 0, (int)c.screen.rows, (int)c.screen.columns}, ' ', c.screen.theme->desktop);
-        tui_text(&c.screen, 0, 0, (int)c.screen.columns, " DOS64 Configuration", c.screen.theme->menu_bar, true);
-        tui_status(&c.screen, "Enter=Next  Esc=Cancel");
-        c.screen.backend.cursor(c.screen.backend.context, 0, 0, false);
+        // A page that does not apply now is passed over, the way the user was going.
+        if(pages[page].applies && !pages[page].applies())
+        {
+            page += direction;
+            continue;
+        }
 
-        int r = pages[page]();
+        // The first page shown has no Back.
+        bool first = true;
 
-        if(r == CANCEL) break;
+        for(int p = 0; p < page; p++)
+            if(!pages[p].applies || pages[p].applies()) first = false;
 
-        page += r == BACK ? -1 : 1;
+        char status[80];
+
+        snprintf(status, sizeof(status), "Enter=Next  Esc=Cancel  %s", pages[page].title);
+        tui_fill(&configure.screen, (tui_rect){0, 0, (int)configure.screen.rows, (int)configure.screen.columns}, ' ',
+                 configure.screen.theme->desktop);
+        tui_text(&configure.screen, 0, 0, (int)configure.screen.columns, " DOS64 Configuration",
+                 configure.screen.theme->menu_bar, true);
+        tui_status(&configure.screen, status);
+        configure.screen.backend.cursor(configure.screen.backend.context, 0, 0, false);
+
+        int r = pages[page].show(first);
+
+        if(r == CONFIGURE_CANCEL) break;
+
+        direction = r == CONFIGURE_BACK ? -1 : 1;
+        page += direction;
+
+        if(page < 0) page = 0;
     }
 
-    if(page == count)
+    tui_dos64_close(&configure.screen);
+
+    if(page != count)
     {
-        apply();
-
-        bool ok = write_text(c.config_path, c.config_backup, &c.config) &&
-                  write_text(c.autoexec_path, c.autoexec_backup, &c.autoexec);
-
-        tui_dos64_close(&c.screen);
-
-        if(ok)
-            printf("CONFIGURE: %s and %s written; the settings take effect when DOS64 starts again.\n", c.config_path,
-                   c.autoexec_path);
-        else
-            printf("CONFIGURE: the files cannot be written\n");
-
-        result = ok ? 0 : 1;
-    }
-    else
-    {
-        tui_dos64_close(&c.screen);
         printf("CONFIGURE: nothing was changed\n");
+        return 1;
     }
 
+    bool ok = true, any = false;
+
+    for(int f = 0; f < FILE_COUNT; f++)
+        if(changes.changed[f])
+        {
+            any = true;
+
+            if(write_file(&configure.files[f]))
+                printf("CONFIGURE: %s written\n", configure.files[f].path);
+            else
+            {
+                printf("CONFIGURE: %s cannot be written\n", configure.files[f].path);
+                ok = false;
+            }
+        }
+
+    if(!any)
+        printf("CONFIGURE: nothing changes\n");
+    else if(ok)
+        printf("CONFIGURE: the settings take effect when DOS64 starts again\n");
+
+    result = ok ? 0 : 1;
     return result;
 }

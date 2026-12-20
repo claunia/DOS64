@@ -1157,7 +1157,7 @@ Programs that are part of DOS64: they go in `C:\DOS64`, each has its HELP topic,
   - [x] Its frame: the wizard's pages on `lib/tui`, the configuration read from `CONFIG.SYS`, `AUTOEXEC.BAT` and
         `NET.CFG` and written back with every other line kept (unit tested), its HELP topic; the code page, the
         keyboard layout and the screen mode (D259)
-  - [ ] The wizard's pages in files of their own by subject, pages shown only when they apply (the network's when a
+  - [x] The wizard's pages in files of their own by subject, pages shown only when they apply (the network's when a
         network driver is chosen, the mixer's when a sound driver is), and the last page listing the lines each file
         gains, loses or changes
   - [ ] The screen: the default text mode, 80x25, 80x43 or 80x50, and `ANSI.SYS`
