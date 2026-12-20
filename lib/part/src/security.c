@@ -83,17 +83,25 @@ uint32_t part_security_hash(const char *key, uint16_t user)
     }
 }
 
+/** The types DR-DOS secures: FAT12, FAT16 and extended, and since DR-DOS 7 FAT32 and the LBA ones. */
+static bool securable(uint8_t type)
+{
+    return type == 0x01 || type == 0x04 || type == 0x05 || type == 0x06 || type == 0x0B || type == 0x0C ||
+           type == 0x0E || type == 0x0F;
+}
+
 bool part_type_secured(uint8_t type)
 {
     uint8_t base = type & 0x0F;
 
-    return ((type & 0xF0) == 0xC0 || (type & 0xF0) == 0xD0) && (base == 1 || base == 4 || base == 5 || base == 6);
+    // Multiuser DOS's are the first four only.
+    return ((type & 0xF0) == 0xC0 && securable(base)) ||
+           ((type & 0xF0) == 0xD0 && (base == 1 || base == 4 || base == 5 || base == 6));
 }
 
 uint8_t part_type_unsecured(uint8_t type) { return part_type_secured(type) ? (uint8_t)(type & 0x0F) : type; }
 
-uint8_t part_type_secure(uint8_t type)
-{ return type == 0x01 || type == 0x04 || type == 0x05 || type == 0x06 ? (uint8_t)(type | 0xC0) : 0; }
+uint8_t part_type_secure(uint8_t type) { return securable(type) ? (uint8_t)(type | 0xC0) : 0; }
 
 bool part_security_master(const uint8_t mbr[512], uint32_t *hash)
 {

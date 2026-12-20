@@ -4264,13 +4264,15 @@ program that set it, however it ends.
 6's SETUP in QEMU and comparing the disk before and after, and learned the keys' hash from the code of its LOGIN.EXE,
 read in memory while it ran; `lib/part/src/security.c` is written anew from this description. SETUP marks each FAT
 partition secured by adding 0xC0 to its MBR type (0x01, 0x04, 0x05 and 0x06 become 0xC1, 0xC4, 0xC5 and 0xC6; Multiuser
-DOS adds 0xD0 instead), so that other systems leave it alone, and keeps the Master Key's hash in the MBR: the hash at
-0x1BA, and the hash minus 0xAA55AA56 at 0x1B6 as its check, where a disk signature would otherwise be. The User Key's
-hash is in USER.SYS in the security directory, `\DRDOS`: "US0" and CR LF, then six bytes for each user, its number and
-its key's hash, little endian, user 0 being the User Key's. A key is 1 to 12 letters, digits, apostrophes, underscores
-or hyphens, in either case. The hash takes the key in capitals and four bytes that start as a seed, the user's number,
-or the first character for user 0, twice; each round multiplies the four bytes, as a 32-bit number, by 125 and takes
-the remainder of a division by 0x2AAAAB, adds it to the hash, shifts it left by 9 bits and XORs it in, shifts it 9 bits
-again and adds it; then the next four characters replace the bytes, the last group, when the key ends in it, filled
-with the byte before XORed with 0x5A shifted left by its place less one. The unit tests check it against the keys DR DOS
-6's SETUP set. As a secured disk's MBR holds its keys where the signature would be, writing its table keeps those bytes.
+DOS adds 0xD0 instead, and DR-DOS 7 secures FAT32 and the LBA types the same way, as 0xCB, 0xCC, 0xCE and 0xCF), so that
+other systems leave it alone, a secured extended partition still holding logical ones, and keeps the Master Key's hash
+in the MBR: the hash at 0x1BA, and the hash minus 0xAA55AA56 at 0x1B6 as its check, where a disk signature would
+otherwise be. The User Key's hash is in USER.SYS in the security directory, `\DRDOS`: "US0" and CR LF, then six bytes
+for each user, its number and its key's hash, little endian, user 0 being the User Key's. A key is 1 to 12 letters,
+digits, apostrophes, underscores or hyphens, in either case. The hash takes the key in capitals and four bytes that
+start as a seed, the user's number, or the first character for user 0, twice; each round multiplies the four bytes, as a
+32-bit number, by 125 and takes the remainder of a division by 0x2AAAAB, adds it to the hash, shifts it left by 9 bits
+and XORs it in, shifts it 9 bits again and adds it; then the next four characters replace the bytes, the last group,
+when the key ends in it, filled with the byte before XORed with 0x5A shifted left by its place less one. The unit tests
+check it against the keys DR DOS 6's SETUP set. As a secured disk's MBR holds its keys where the signature would be,
+writing its table keeps those bytes.

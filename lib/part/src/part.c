@@ -25,6 +25,7 @@
 #include <base/string.h>
 
 #include <part/part.h>
+#include <part/security.h>
 
 #define MAX_SECTOR_SIZE 4096
 #define MAX_LOGICAL     128  ///< Guards against loops in the extended partition chain.
@@ -82,8 +83,13 @@ const char *part_foreign_filesystem(const uint8_t *start, uint32_t size)
     return NULL;
 }
 
+/** An extended partition, secured by DR-DOS's system security or not (D241). */
 static bool is_extended(uint8_t type)
-{ return type == PART_TYPE_EXTENDED_CHS || type == PART_TYPE_EXTENDED_LBA || type == PART_TYPE_EXTENDED_LNX; }
+{
+    type = part_type_unsecured(type);
+
+    return type == PART_TYPE_EXTENDED_CHS || type == PART_TYPE_EXTENDED_LBA || type == PART_TYPE_EXTENDED_LNX;
+}
 
 typedef struct
 {

@@ -96,7 +96,11 @@ TEST(PartSecurity, SecuredTypes)
     EXPECT_EQ(part_type_unsecured(0x0C), 0x0C);
     EXPECT_EQ(part_type_secure(0x06), 0xC6);
     EXPECT_EQ(part_type_secure(0x05), 0xC5);
-    EXPECT_EQ(part_type_secure(0x0C), 0) << "DR DOS 6 knew no FAT32";
+    EXPECT_TRUE(part_type_secured(0xCC)) << "DR-DOS 7's FAT32";
+    EXPECT_EQ(part_type_unsecured(0xCE), 0x0E);
+    EXPECT_EQ(part_type_secure(0x0C), 0xCC);
+    EXPECT_FALSE(part_type_secured(0xDC)) << "Multiuser DOS's are FAT12 and FAT16's";
+    EXPECT_EQ(part_type_secure(0x07), 0) << "exFAT and NTFS are not secured";
 }
 
 TEST(PartSecurity, UsersFile)
@@ -150,4 +154,40 @@ TEST(PartSecurity, WritingTheTableKeepsTheKeys)
     ASSERT_TRUE(part_security_master(disk.data(), &hash));
     EXPECT_EQ(hash, part_security_hash("MASTERKEY1", 0));
     EXPECT_EQ(disk[0x1BE + 16 + 4], 0x06) << "the new partition is there";
+}
+
+TEST(PartSecurity, SecuredExtendedPartitionsHoldLogicalOnes)
+{
+    std::vector<uint8_t> disk(40000 * 512, 0);
+    part_mbr             mbr = {};
+
+    auto read = [](void *context, uint64_t sector, uint32_t count, void *buffer)
+    {
+        std::memcpy(buffer, static_cast<std::vector<uint8_t> *>(context)->data() + sector * 512, count * 512);
+        return true;
+    };
+    auto write = [](void *context, uint64_t sector, uint32_t count, const void *buffer)
+    {
+        std::memcpy(static_cast<std::vector<uint8_t> *>(context)->data() + sector * 512, buffer, count * 512);
+        return true;
+    };
+
+    mbr.primary[0]    = {63, 10000, 0x06, true, 0};
+    mbr.primary[1]    = {10063, 20000, 0x05, false, 0};
+    mbr.logical_count = 1;
+    mbr.logical[0]    = {10126, 19937, 0x06, false, 10063};
+    ASSERT_EQ(part_mbr_write(read, write, &disk, 512, 40000, &mbr), PART_OK);
+
+    // DR DOS 6's SETUP secures them all.
+    disk[0x1BE + 4]               = 0xC6;
+    disk[0x1BE + 16 + 4]          = 0xC5;
+    disk[10063 * 512 + 0x1BE + 4] = 0xC6;
+
+    part_table table;
+    part_entry entries[8];
+
+    ASSERT_EQ(part_scan(read, &disk, 512, 40000, &table, entries, 8), PART_OK);
+    ASSERT_EQ(table.count, 2u);
+    EXPECT_EQ(entries[1].type, 0xC6);
+    EXPECT_TRUE(entries[1].logical);
 }

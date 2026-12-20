@@ -41,7 +41,8 @@ add_executable(sys
     "${lib}/nls/src/dbcs.c"
     "${lib}/nls/src/dbcsfile.c"
     "${lib}/nls/src/nls.c"
-    "${lib}/part/src/part.c")
+    "${lib}/part/src/part.c"
+    "${lib}/part/src/security.c")
 target_include_directories(sys PRIVATE "${lib}/base/include" "${lib}/efiboot/include" "${lib}/fs/include"
                                        "${lib}/nls/include" "${lib}/part/include")
 target_compile_options(sys PRIVATE -Wall -Wextra)

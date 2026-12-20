@@ -20,11 +20,12 @@
  * @file security.h
  * @brief DR-DOS 6's system security on disk, as its SETUP writes it (D241).
  *
- * A secured partition has its MBR type plus 0xC0 (0xC1, 0xC4, 0xC5, 0xC6), or plus 0xD0 as Multiuser DOS secures
- * them, so that other systems leave it alone. The Master Key's hash is in the MBR, at offset 0x1BA, with the hash
- * minus PART_SECURITY_CHECK at 0x1B6, where a disk signature would otherwise be. The User Keys' hashes are in USER.SYS,
- * in the security directory: "US0" and CR LF, then six bytes for each user, its number and its key's hash, little
- * endian. A key is 1 to 12 letters, digits, apostrophes, underscores or hyphens, in either case.
+ * A secured partition has its MBR type plus 0xC0 (0xC1, 0xC4, 0xC5, 0xC6, and since DR-DOS 7 0xCB, 0xCC, 0xCE and
+ * 0xCF for FAT32 and the LBA types), or plus 0xD0 as Multiuser DOS secures them, so that other systems leave it alone;
+ * a secured extended partition still holds logical ones. The Master Key's hash is in the MBR, at offset 0x1BA, with the
+ * hash minus PART_SECURITY_CHECK at 0x1B6, where a disk signature would otherwise be. The User Keys' hashes are in
+ * USER.SYS, in the security directory: "US0" and CR LF, then six bytes for each user, its number and its key's hash,
+ * little endian. A key is 1 to 12 letters, digits, apostrophes, underscores or hyphens, in either case.
  */
 
 #ifndef DOS64_PART_SECURITY_H
@@ -66,7 +67,7 @@ extern "C"
     /** The type a secured partition has without its security; other types as they are. */
     uint8_t part_type_unsecured(uint8_t type);
 
-    /** The type of a partition of @p type once secured, as DR DOS 6 secures them; 0 for types it does not. */
+    /** The type of a partition of @p type once secured, as DR-DOS secures them; 0 for types it does not. */
     uint8_t part_type_secure(uint8_t type);
 
     /** The Master Key's hash an MBR holds, when it holds one with its check; false otherwise. */
