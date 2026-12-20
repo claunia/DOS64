@@ -25,7 +25,8 @@
  * every shell, [Primary] to the first and [Secondary] to the others, which read the file again without reporting its
  * errors, as the first one did. The directives that mean something on DOS64 set the shell up; those for hardware and
  * systems DOS64 is not, such as swapping, UMBs, OS/2 and Windows, are accepted and left. A directive 4DOS never had is
- * an error.
+ * an error. The directives, with what each takes, its default and what it does, are lib/shell's table, which CONFIGURE
+ * shows too.
  */
 
 #include <ctype.h>
@@ -34,6 +35,7 @@
 #include <string.h>
 
 #include <dos64/dos64.h>
+#include <shell/directives.h>
 #include <shell/ini.h>
 
 #include "command.h"
@@ -49,127 +51,6 @@ typedef struct
 /** Errors in COMMAND.INI are not shown: a secondary shell reads what the primary one already reported. */
 static bool quiet;
 
-/** Directives 4DOS has that DOS64 accepts and leaves: they are about hardware, systems and memory it does not have. */
-static const char *const ignored[] = {
-    "ANSI",
-    "AmPm",
-    "CDDWinColors",
-    "CDDWinHeight",
-    "CDDWinLeft",
-    "CDDWinTop",
-    "CDDWinWidth",
-    "ClearKeyMap",
-    "DVCleanup",
-    "Debug",
-    "DiskReset",
-    "Environment",
-    "EnvFree",
-    "Alias",
-    "Function",
-    "FullINT2E",
-    "FuzzyCD",
-    "HelpOptions",
-    "HelpPath",
-    "INIQuery",
-    "Inherit",
-    "InstallPath",
-    "LFNToggle",
-    "ListColors",
-    "ListStatBarColors",
-    "ListboxBarColors",
-    "LocalAliases",
-    "LocalDirHistory",
-    "LocalFunctions",
-    "LocalHistory",
-    "MessageServer",
-    "Mouse",
-    "NetwareNames",
-    "NextINIFile",
-    "OutputBIOS",
-    "PopupWinColors",
-    "PopupWinHeight",
-    "PopupWinLeft",
-    "PopupWinTop",
-    "PopupWinWidth",
-    "Printer",
-    "REXXPath",
-    "SDFlush",
-    "ScreenColumns",
-    "SelectColors",
-    "SelectStatBarColors",
-    "StackSize",
-    "SwapReopen",
-    "Swapping",
-    "TreePath",
-    "UMBAlias",
-    "UMBDirHistory",
-    "UMBEnvironment",
-    "UMBFunction",
-    "UMBHistory",
-    "UMBLoad",
-    "UniqueSwapName",
-    "Win95LFN",
-    "Win95SFNSearch",
-    "TabStops",
-    "DescriptionMax",
-    "FileCompletion",
-    "CopyPrompt",
-    "InputColors",
-    "StdColors",
-    "AddFile",
-    "AliasExpand",
-    "Backspace",
-    "BeginLine",
-    "CommandEscape",
-    "Del",
-    "DelHistory",
-    "DelToBeginning",
-    "DelToEnd",
-    "DelWordLeft",
-    "DelWordRight",
-    "DirWinOpen",
-    "Down",
-    "EndHistory",
-    "EndLine",
-    "EraseLine",
-    "ExecLine",
-    "Help",
-    "HistWinOpen",
-    "Ins",
-    "Left",
-    "LineToEnd",
-    "ListExit",
-    "ListFind",
-    "ListFindReverse",
-    "ListHex",
-    "ListHighBit",
-    "ListInfo",
-    "ListNext",
-    "ListPrevious",
-    "ListPrint",
-    "ListWrap",
-    "NextFile",
-    "NextHistory",
-    "NormalEditKey",
-    "NormalKey",
-    "NormalListKey",
-    "NormalPopupKey",
-    "PopFile",
-    "PopupWinBegin",
-    "PopupWinDel",
-    "PopupWinEdit",
-    "PopupWinEnd",
-    "PopupWinExec",
-    "PrevFile",
-    "PrevHistory",
-    "RepeatFile",
-    "Right",
-    "SaveHistory",
-    "Up",
-    "WordLeft",
-    "WordRight",
-};
-
 static bool is(const char *name, const char *wanted) { return !dos64_stricmp(name, wanted); }
 
 static void ini_error(const char *file, unsigned line, const char *what, const char *text)
@@ -182,161 +63,152 @@ static void ini_error(const char *file, unsigned line, const char *what, const c
         err_print("%s \"%.32s\"\n", what, text);
 }
 
-static bool number_value(const char *value, long *result)
+/// Where each directive's value goes: COMMAND.INI's directives themselves, with what they take, are lib/shell's.
+
+static const struct
 {
-    char *end;
+    const char *name;
+    char       *field;
+    size_t      size;
+} string_fields[] = {
+    {   "AutoExecPath",       shell.autoexec_path,       sizeof(shell.autoexec_path)},
+    {  "AutoExecParms", shell.autoexec_parameters, sizeof(shell.autoexec_parameters)},
+    {     "4StartPath",          shell.start_path,          sizeof(shell.start_path)},
+    {       "ColorDir",           shell.color_dir,           sizeof(shell.color_dir)},
+    {"DescriptionName",    shell.description_name,    sizeof(shell.description_name)},
+    {        "LogName",            shell.log_name,            sizeof(shell.log_name)},
+    {    "HistLogName",    shell.history_log_name,    sizeof(shell.history_log_name)},
+};
 
-    *result = strtol(value, &end, 10);
+static const struct
+{
+    const char *name;
+    bool       *field;
+} switch_fields[] = {
+    {     "LogErrors",          &shell.error_log_on},
+    {     "LineInput",            &shell.line_input},
+    {     "UpperCase",            &shell.upper_case},
+    {     "BatchEcho",            &shell.batch_echo},
+    {     "NoClobber",            &shell.no_clobber},
+    {      "CritFail",         &shell.critical_fail},
+    {   "AppendToDir", &shell.append_to_directories},
+    {"CompleteHidden",       &shell.complete_hidden},
+    {  "Descriptions",          &shell.descriptions},
+    {      "HistWrap",          &shell.history_wrap},
+    {      "HistCopy",          &shell.history_copy},
+    {      "HistMove",          &shell.history_move},
+    {  "PauseOnError",        &shell.pause_on_error},
+};
 
-    return end != value && !*end;
+static const struct
+{
+    const char *name;
+    unsigned   *field;
+} number_fields[] = {
+    {"ScreenRows",                    &shell.rows},
+    {   "EvalMax",                &shell.eval_max},
+    {   "EvalMin",                &shell.eval_min},
+    {   "HistMin",             &shell.history_min},
+    {   "History",           &shell.history_bytes},
+    {"DirHistory", &shell.directory_history_bytes},
+    {  "BeepFreq",          &shell.beep_frequency},
+    {"BeepLength",             &shell.beep_length},
+    { "CursorIns",           &shell.cursor_insert},
+    {"CursorOver",       &shell.cursor_overstrike},
+};
+
+static const struct
+{
+    const char *name;
+    char       *field;
+} character_fields[] = {
+    {   "CommandSep", &shell.syntax.separator},
+    {   "EscapeChar",    &shell.syntax.escape},
+    {"ParameterChar", &shell.syntax.parameter},
+    {  "DecimalChar",     &shell.decimal_char},
+    {"ThousandsChar",   &shell.thousands_char},
+};
+
+/** Puts the value of @p d, @p value as parsed into @p v, where COMMAND.COM keeps it. */
+static void store(const shell_directive *d, const char *value, const shell_directive_value *v)
+{
+#define FIND(table)                                              \
+    for(size_t i = 0; i < sizeof(table) / sizeof(table[0]); i++) \
+        if(is(d->name, table[i].name))
+
+    FIND(string_fields)
+    {
+        snprintf(string_fields[i].field, string_fields[i].size, "%s", value);
+        return;
+    }
+
+    FIND(switch_fields)
+    {
+        *switch_fields[i].field = v->yes;
+        return;
+    }
+
+    FIND(number_fields)
+    {
+        *number_fields[i].field = (unsigned)v->number;
+        return;
+    }
+
+    FIND(character_fields)
+    {
+        *character_fields[i].field = v->c;
+        return;
+    }
+
+#undef FIND
+
+    // BrightBG tells the display, as SETDOS /B does: bright backgrounds, or blinking text.
+    if(is(d->name, "BrightBG"))
+    {
+        shell.bright_background = v->yes;
+        dos64_video_blink(v->yes ? 0 : 1);
+    }
+    else if(is(d->name, "EditMode"))
+    {
+        static const int modes[] = {EDIT_OVERSTRIKE, EDIT_INSERT, EDIT_INIT_OVERSTRIKE, EDIT_INIT_INSERT};
+
+        shell.edit_mode = modes[v->choice];
+    }
+    else if(is(d->name, "HistDups"))
+        shell.history_duplicates = "OFL"[v->choice];
 }
 
 /** Applies one directive; false after saying why it is not valid. */
 bool setting_apply(const char *name, const char *raw_value, const char *file, unsigned line)
 {
-    char value[LINE_MAX_BYTES];
-    long n;
-    bool b;
-    char c;
+    const shell_directive *d = shell_directive_find(name);
+    char                   value[LINE_MAX_BYTES];
+    shell_directive_value  v;
 
+    // Colour and key directives DOS64 has not got yet are accepted, as those for systems it is not.
+    if(!d && (strstr(name, "Colors") || strstr(name, "Key"))) return true;
+
+    if(!d)
+    {
+        ini_error(file, line, "Unknown directive", name);
+        return false;
+    }
+
+    if(d->kind == SHELL_DIRECTIVE_IGNORED) return true;
+
+    // Text keeps everything after the =; other values lose a comment after them.
     snprintf(value, sizeof(value), "%s", raw_value);
 
-    // Strings keep everything after the =; other values lose a comment after them.
-    bool string = is(name, "AutoExecPath") || is(name, "AutoExecParms") || is(name, "4StartPath") ||
-                  is(name, "ColorDir") || is(name, "DescriptionName") || is(name, "LogName") || is(name, "HistLogName");
+    if(d->kind != SHELL_DIRECTIVE_STRING) shell_ini_uncomment(value);
 
-    if(!string) shell_ini_uncomment(value);
-
-#define BOOL_SETTING(directive, field)               \
-    if(is(name, directive))                          \
-    {                                                \
-        if(!shell_ini_bool(value, &b)) goto invalid; \
-        shell.field = b;                             \
-        return true;                                 \
-    }
-#define NUMBER_SETTING(directive, field, low, high)                           \
-    if(is(name, directive))                                                   \
-    {                                                                         \
-        if(!number_value(value, &n) || n < (low) || n > (high)) goto invalid; \
-        shell.field = (unsigned)n;                                            \
-        return true;                                                          \
-    }
-#define CHAR_SETTING(directive, field)                                        \
-    if(is(name, directive))                                                   \
-    {                                                                         \
-        if(!shell_ini_char(value, &c) || strchr("|<> \t,=", c)) goto invalid; \
-        shell.field = c;                                                      \
-        return true;                                                          \
-    }
-// DecimalChar and ThousandsChar may be Auto, the country's.
-#define SEPARATOR_SETTING(directive, field)                  \
-    if(is(name, directive) && !dos64_stricmp(value, "Auto")) \
-    {                                                        \
-        shell.field = 0;                                     \
-        return true;                                         \
-    }                                                        \
-    CHAR_SETTING(directive, field)
-#define STRING_SETTING(directive, field)                         \
-    if(is(name, directive))                                      \
-    {                                                            \
-        snprintf(shell.field, sizeof(shell.field), "%s", value); \
-        return true;                                             \
-    }
-
-    STRING_SETTING("AutoExecPath", autoexec_path)
-    STRING_SETTING("AutoExecParms", autoexec_parameters)
-    STRING_SETTING("4StartPath", start_path)
-    STRING_SETTING("ColorDir", color_dir)
-    STRING_SETTING("DescriptionName", description_name)
-    STRING_SETTING("LogName", log_name)
-    STRING_SETTING("HistLogName", history_log_name)
-
-    // BrightBG tells the display, as SETDOS /B does: bright backgrounds, or blinking text.
-    if(is(name, "BrightBG"))
+    if(!shell_directive_parse(d, value, &v))
     {
-        if(!shell_ini_bool(value, &b)) goto invalid;
-
-        shell.bright_background = b;
-        dos64_video_blink(b ? 0 : 1);
-        return true;
+        ini_error(file, line, "Invalid value", raw_value);
+        return false;
     }
 
-    BOOL_SETTING("LogErrors", error_log_on)
-    BOOL_SETTING("LineInput", line_input)
-    BOOL_SETTING("UpperCase", upper_case)
-    NUMBER_SETTING("ScreenRows", rows, 0, 255)
-    BOOL_SETTING("BatchEcho", batch_echo)
-    BOOL_SETTING("NoClobber", no_clobber)
-    BOOL_SETTING("CritFail", critical_fail)
-    BOOL_SETTING("AppendToDir", append_to_directories)
-    BOOL_SETTING("CompleteHidden", complete_hidden)
-    BOOL_SETTING("Descriptions", descriptions)
-    BOOL_SETTING("HistWrap", history_wrap)
-    BOOL_SETTING("HistCopy", history_copy)
-    BOOL_SETTING("HistMove", history_move)
-    BOOL_SETTING("PauseOnError", pause_on_error)
-    NUMBER_SETTING("EvalMax", eval_max, 0, 10)
-    NUMBER_SETTING("EvalMin", eval_min, 0, 10)
-    NUMBER_SETTING("HistMin", history_min, 0, 511)
-    NUMBER_SETTING("History", history_bytes, 256, 65535)
-    NUMBER_SETTING("DirHistory", directory_history_bytes, 256, 65535)
-    NUMBER_SETTING("BeepFreq", beep_frequency, 0, 20000)
-    NUMBER_SETTING("BeepLength", beep_length, 0, 1000)
-    NUMBER_SETTING("CursorIns", cursor_insert, 0, 100)
-    NUMBER_SETTING("CursorOver", cursor_overstrike, 0, 100)
-    CHAR_SETTING("CommandSep", syntax.separator)
-    CHAR_SETTING("EscapeChar", syntax.escape)
-    CHAR_SETTING("ParameterChar", syntax.parameter)
-    SEPARATOR_SETTING("DecimalChar", decimal_char)
-    SEPARATOR_SETTING("ThousandsChar", thousands_char)
-
-    if(is(name, "EditMode"))
-    {
-        if(is(value, "Overstrike"))
-            shell.edit_mode = EDIT_OVERSTRIKE;
-        else if(is(value, "Insert"))
-            shell.edit_mode = EDIT_INSERT;
-        else if(is(value, "InitOverstrike"))
-            shell.edit_mode = EDIT_INIT_OVERSTRIKE;
-        else if(is(value, "InitInsert"))
-            shell.edit_mode = EDIT_INIT_INSERT;
-        else
-            goto invalid;
-
-        return true;
-    }
-
-    if(is(name, "HistDups"))
-    {
-        if(is(value, "Off"))
-            shell.history_duplicates = 'O';
-        else if(is(value, "First"))
-            shell.history_duplicates = 'F';
-        else if(is(value, "Last"))
-            shell.history_duplicates = 'L';
-        else
-            goto invalid;
-
-        return true;
-    }
-
-    for(size_t i = 0; i < sizeof(ignored) / sizeof(ignored[0]); i++)
-        if(is(name, ignored[i])) return true;
-
-    // Colour and key directives DOS64 has not got yet are accepted too.
-    if(strstr(name, "Colors") || strstr(name, "Key")) return true;
-
-    ini_error(file, line, "Unknown directive", name);
-    return false;
-
-invalid:
-    ini_error(file, line, "Invalid value", raw_value);
-    return false;
-
-#undef BOOL_SETTING
-#undef NUMBER_SETTING
-#undef CHAR_SETTING
-#undef STRING_SETTING
+    store(d, value, &v);
+    return true;
 }
 
 static void read_ini_file(const char *path, ini_reading *r);
@@ -391,23 +263,14 @@ static void read_ini_file(const char *path, ini_reading *r)
 
 void settings_defaults(void)
 {
-    shell.batch_echo              = true;
-    shell.lfnfor                  = true;
-    shell.edit_mode               = EDIT_OVERSTRIKE;
-    shell.history_wrap            = true;
-    shell.history_duplicates      = 'O';
-    shell.history_bytes           = 1024;
-    shell.directory_history_bytes = 256;
-    shell.beep_frequency          = 440;
-    shell.beep_length             = 2;
-    shell.cursor_insert           = 100;
-    shell.cursor_overstrike       = 10;
-    shell.switch_char             = '/';
-    shell.descriptions            = true;
-    shell.pause_on_error          = true;
-    shell.decimal_char            = 0;  // Auto: the country's.
-    shell.thousands_char          = 0;
-    snprintf(shell.description_name, sizeof(shell.description_name), "DESCRIPT.ION");
+    shell.lfnfor      = true;
+    shell.switch_char = '/';
+
+    // COMMAND.INI's directives' defaults, as lib/shell's table gives them; those that depend on the system after.
+    for(size_t i = 0; i < shell_directive_count; i++)
+        if(shell_directives[i].kind != SHELL_DIRECTIVE_IGNORED && shell_directives[i].default_value)
+            setting_apply(shell_directives[i].name, shell_directives[i].default_value, NULL, 0);
+
     snprintf(shell.log_name, sizeof(shell.log_name), "%c:\\COMLOG", shell.boot_drive ? shell.boot_drive : 'C');
     snprintf(shell.history_log_name, sizeof(shell.history_log_name), "%c:\\COMHLOG",
              shell.boot_drive ? shell.boot_drive : 'C');
