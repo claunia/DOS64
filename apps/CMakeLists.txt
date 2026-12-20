@@ -22,7 +22,7 @@
 if(DOS64_BUILD_SDK)
     foreach(program access append assign attrib chkdsk choice debug defrag deltree devload dpms edit edlin eject emm386
                     exe2bin fc fdisk fep filelink find format ftp help himem installhw ipconfig join keyb label lock
-                    login maxview mem mirror mixer mode more net nlsfunc password ping pkg power print replace rexx
+                    login maxview mem mirror mixer mode more net nlsfunc ntp password ping pkg power print replace rexx
                     scandisk scheduler server setup setver smartdrv sort subst sys sysinfo telnet undelete unformat xcopy
                     xdf xdfcopy)
         string(TOUPPER ${program} name)
@@ -83,6 +83,9 @@ if(DOS64_BUILD_SDK)
         VERBATIM)
     add_custom_target(dos64_sysinfo_ids DEPENDS "${sysinfo_ids}")
     dos64_stage_file(FILE "${sysinfo_ids}" DESTINATION DOS64/SYSINFO.IDS DEPENDS dos64_sysinfo_ids)
+
+    # NTP's settings, with the time servers it asks (D254).
+    dos64_stage_file(FILE "${CMAKE_CURRENT_SOURCE_DIR}/ntp/NTP.INI" DESTINATION DOS64/NTP.INI)
 
     # ScanDisk's settings, beside it.
     dos64_stage_file(FILE "${CMAKE_CURRENT_SOURCE_DIR}/scandisk/SCANDISK.INI" DESTINATION DOS64/SCANDISK.INI)

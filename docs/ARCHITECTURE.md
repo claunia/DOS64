@@ -4500,3 +4500,18 @@ end, the writer being told that nothing more is taken. A read from an empty pipe
 C11 condition variable, which lets the program's other threads run: no system call is made, and a role that waits
 costs nothing. The names are DOS64's, as D114 asks; the code is C11 alone, so its unit tests run it on the host's
 preemptive threads, where it is right as well.
+
+### D254: The time zone is CONFIG.SYS's TZ=, and NTP.EXE sets the clock from time servers
+
+2026-12-20. DOS64's clock keeps local time, as DOS's did, and had no time zone, so nothing could turn UTC, which time
+servers give, into it. CONFIG.SYS's `TZ=`, or its alias `TIMEZONE=`, sets the zone, in POSIX's form for now (as
+`CET-1CEST,M3.5.0,M10.5.0/3`), kept in `dos64_config_info.time_zone` and put in the TZ environment variable, where
+the libraries of DOS's C compilers looked for it. `NTP.EXE`, in `\DOS64`, is an SNTP client (RFC 4330): it asks the
+servers in turn, two seconds each, until one gives the time, checking that the answer gives back the request's
+transmit timestamp, is a server's, from a server whose own clock is set, and not a "kiss of death"; the time is the
+server's transmit time plus half the round trip less the server's holding time. The servers are those on its command
+line; else the ones the DHCP lease gave (option 42, which the DHCP client now asks for), then `\DOS64\NTP.INI`'s,
+which comes with the NTP Pool's and Cloudflare's, the same list being built in for when NTP.INI is not there. With
+`/R` it stays resident and sets the clock again at an interval from its timer hook, with a non-blocking socket,
+never waiting; its multiplex service answers `/S` and `/U`. The SNTP messages and the zone's rules are in
+`apps/ntp/sntp.c` and `tz.c`, unit tested on the host.

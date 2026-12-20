@@ -1,0 +1,65 @@
+.topic NTP
+.title NTP
+Sets the clock from a time server on the network, with SNTP, once or at an
+interval.
+
+NTP [server[:port] ...] [/N] [/Q]
+NTP [server[:port] ...] /R[:minutes] [/Q]
+NTP /S | /U
+
+  server     A time server's name or address; port 123 unless given.
+  /N         Shows the server's time and how far the clock is from it,
+             without setting the clock.
+  /R:minutes Sets the clock now and stays resident, setting it again at
+             that interval: 60 minutes unless given, a week at most.
+  /S         Shows what the resident NTP did last.
+  /U         Unloads the resident NTP.
+  /Q         Says only what went wrong.
+
+The switches start with /.
+.page Notes
+NTP asks the servers in turn, each for two seconds, until one gives the
+time. Without servers on the command line it asks the time servers the
+DHCP lease gave first (IPCONFIG /ALL shows them), usually the nearest, then
+those of the servers= line of \DOS64\NTP.INI's [ntp] section, separated by
+blanks or commas. NTP.INI comes with public servers, the NTP Pool's and
+Cloudflare's; without NTP.INI, NTP asks the same. The interval= line gives
+/R's minutes when /R gives none.
+
+  [ntp]
+  servers=0.pool.ntp.org 1.pool.ntp.org time.cloudflare.com
+  interval=60
+
+A name that DNS cannot find is passed over.
+
+Time servers give UTC; DOS64's clock keeps local time, in the zone that
+CONFIG.SYS's TZ= sets, UTC without it. NTP says when that zone cannot be
+read. Summer time comes and goes on its own: the clock is set to the local
+time of the moment.
+
+NTP tells the clock's error as ahead or behind. A server's answer is taken
+only when it gives back what the request sent, is a server's, and its
+server's own clock is set; a server that says to go away (its "kiss of
+death", as RATE) is not asked again until the next time.
+
+Resident, NTP asks again at the interval from the timer, never waiting:
+programs and the prompt go on meanwhile. When no server answers, it tries
+again in five minutes, or at the interval when that is shorter. What it
+did goes to the kernel's log (COPY KLOG$ CON).
+
+Exit codes: 0 when the clock was set, or the time shown; 1 when no server
+gave the time; 2 when the network is not up or the switches are wrong.
+
+Related: <TZ>, <IPCONFIG>, <TIME>, <DATE>
+.page Examples
+  NTP
+    Sets the clock from the usual servers.
+
+  NTP time.example.com /N
+    Shows how far the clock is from that server, changing nothing.
+
+  NTP /R:30 /Q
+    In AUTOEXEC.BAT: sets the clock now, and every half hour.
+
+  NTP /S
+    Shows when the resident NTP last set the clock, and from where.
