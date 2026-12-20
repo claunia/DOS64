@@ -73,6 +73,15 @@ void drives_attach(block_device *disk);
 /** Takes the letters of a device that went away, and of its partitions and SUBST drives. Called at a safe point. */
 void drives_detach(block_device *disk);
 
+/**
+ * True for a letter whose disk went away without being removed safely, as a USB disk pulled out, and that no drive
+ * has taken since: its files are not gone for good, so it answers "Not ready" and not "no such drive" (D249).
+ */
+bool drives_lost(int index);
+
+/** Gives up a lost letter, as EJECT does for a disk that is already unplugged: false when it is not one. */
+bool drives_forget(int index);
+
 /** Gives the next free letter to a RAM disk created later, as RAMDRIVE.SYS does. Returns the index, or -1. */
 int drives_add(drive_kind kind, block_device *device);
 

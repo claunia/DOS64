@@ -31,6 +31,7 @@
 
 #include "console/con.h"
 #include "core/syscall.h"
+#include "core/work.h"
 #include "mm/pmm.h"
 #include "proc/callback.h"
 #include "proc/critical.h"
@@ -173,6 +174,9 @@ static bool check(int64_t *result)
     switch(ask(p, &e))
     {
         case DOS64_CRITICAL_RETRY:
+            // The call is run again from its start, a safe point as any call's: a disk plugged back in while the
+            // question waited gets its letters now, so that the retry finds it (D249).
+            work_run_safe();
             return true;
         case DOS64_CRITICAL_IGNORE:
             *result = ignored;

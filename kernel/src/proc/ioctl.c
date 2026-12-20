@@ -467,6 +467,11 @@ static int64_t drive_ioctl(uint64_t function, uint64_t drive, void *argument, bo
     int           index;
     block_device *device = drive_device(drive, &index);
 
+    // Removing a disk that is already unplugged gives its letter up: it answers "Not ready" no longer (D249).
+    if(!device && function == DOS64_IOCTL_REMOVE_DISK && drive < DOS64_DISK_FIRST &&
+       drives_forget(drive ? (int)drive - 1 : vfs_current_drive()))
+        return 0;
+
     if(!device) return SYSCALL_ERROR(DOS64_E_INVALID_DRIVE);
 
     switch(function)

@@ -204,6 +204,15 @@ fs_status vfs_volume(int index, fs_volume **volume)
 {
     const drive *d = drives_get(index);
 
+    // A disk that went away while DOS64 ran, as a USB disk pulled out or one whose link failed, keeps its letter for
+    // DOS's "Not ready reading drive C": Retry finds it once it is back, where "File not found" said its files were
+    // gone (D249).
+    if(!d && drives_lost(index))
+    {
+        critical_note(index, NULL, false, 0);
+        return FS_NOT_READY;
+    }
+
     if(!d) return FS_NOT_FOUND;
 
     // A SUBST drive's files are its host's.

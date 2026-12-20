@@ -37,6 +37,20 @@ static bool          ready;  ///< drives_init() has run: devices that come later
 static int           boot_drive = -1;
 static block_device *boot_volume;  ///< Where the loader found DOS64.SYS.
 
+/** Letters whose disk went away while DOS64 ran, until a drive takes them again (D249). */
+static bool lost[DRIVE_COUNT];
+
+bool drives_lost(int index) { return index >= 0 && index < DRIVE_COUNT && lost[index] && !drives_get(index); }
+
+bool drives_forget(int index)
+{
+    if(!drives_lost(index)) return false;
+
+    lost[index] = false;
+    klog("drives", "%c: is given up", 'A' + index);
+    return true;
+}
+
 const drive *drives_get(int index)
 { return index >= 0 && index < DRIVE_COUNT && drives[index].kind != DRIVE_NONE ? &drives[index] : NULL; }
 
@@ -109,6 +123,7 @@ int drives_add(drive_kind kind, block_device *device)
         if(drives[i].kind == DRIVE_NONE)
         {
             drives[i] = (drive){.kind = kind, .device = device};
+            lost[i]   = false;
             return i;
         }
 
@@ -125,6 +140,7 @@ int drives_add_network(int index, const char *unc)
         return -1;
 
     drives[index] = (drive){.kind = DRIVE_NETWORK};
+    lost[index]   = false;
     base_strlcpy(drives[index].path, unc, sizeof(drives[index].path));
     klog("drives", "%c: is %s", 'A' + index, unc);
     return index;
@@ -148,6 +164,7 @@ bool drives_subst(int index, int host, const char *path)
         return false;
 
     drives[index] = (drive){.kind = DRIVE_SUBST, .device = h->device, .host = host};
+    lost[index]   = false;
     base_strlcpy(drives[index].path, path, sizeof(drives[index].path));
     klog("drives", "%c: is %c:%s", 'A' + index, 'A' + host, path);
     return true;
@@ -433,6 +450,9 @@ void drives_detach(block_device *disk)
         klog("drives", "%c: %s is gone", 'A' + i, drives[i].device->name);
         vfs_drive_gone(i);
         base_memset(&drives[i], 0, sizeof(drives[i]));
+
+        // Pulled out, not removed safely: the letter answers "Not ready" until the disk, or another, takes it.
+        lost[i] = !disk->ejected;
     }
 }
 

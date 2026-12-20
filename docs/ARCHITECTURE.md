@@ -4402,3 +4402,28 @@ takes to give it. In QEMU with KVM, in the debug build, from a host file that re
 sequential read went from 105 MB/s to 1650 MB/s on AHCI, from 162 MB/s to 1680 MB/s on NVMe, from 254 MB/s to
 930 MB/s on USB 3 and from 43 MB/s to 81 MB/s on USB 2; a file of 64 MB copied to NUL in 0.06 s, from 0.80 s, and
 in 0.10 s without KVM, where 32 MB took 12.9 s; SYSINFO's file write went from 58 MB/s to about 600 MB/s.
+
+### D249: A disk that goes away keeps its letter, which answers "Not ready" until it is back or ejected
+
+2026-12-20. On real hardware (D248's machine, started from a USB 3 flash drive), after DEFRAG and `SYSINFO /R`,
+`SYSINFO` gave "Unknown command" and `DIR` "File not found", as if C: were empty, and all was there after a restart.
+In LEMU the steps themselves lose nothing, with the old and the new disk path, exFAT and FAT, a full cache of 16384
+buffers, a drive in pieces, DEFRAG stopped or finished, and other disks beside it; what gives those two messages,
+word for word, is the flash drive leaving the bus: its letter was taken away, and a letter with no drive was "not
+found". So the drive was lost, not its files, and DOS64 said nothing of it. What made the real drive leave is not
+known: its log was not kept. Three things follow.
+
+- A letter whose disk goes away without being removed safely (unplugged, or its controller's port lost it) is kept
+  as lost: the VFS answers DOS's critical error for it, "Not ready reading drive C", with Abort, Retry, Ignore and
+  Fail. A disk plugged in takes the first free letter, so the same disk takes its own again; Retry runs the deferred
+  work of a safe point first, since the system call starts anew, so the disk that came back while the question
+  waited has its letter by then. A letter stops being lost when a drive takes it, or when `EJECT` is given it:
+  DOS64_IOCTL_REMOVE_DISK on a lost letter gives it up, and it is no drive again. A disk removed with `EJECT`
+  before it is unplugged leaves no lost letter.
+- COMMAND shows MS-DOS's prompt for a current drive that is not there, "Current drive is no longer valid>", does not
+  look for programs on drives that are not there, which would ask once for each extension, and DIR says "Invalid
+  drive specification" for one.
+- xHCI gives a warm reset to a USB 3 port whose link is Inactive or in Compliance Mode when its status changes, and
+  enumerates what is on it anew. Such a port shows no device, or one not enabled, and never comes back by itself: the
+  driver took it for an unplugged device and waited for a connection that the controller would not report. This is
+  what Linux does for such ports; QEMU's ports never fail so, so it waits for real hardware to be seen working.
