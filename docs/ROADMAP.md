@@ -1754,3 +1754,6 @@ Wanted someday, not scheduled in any milestone.
 - [ ] VDM: floppy emulation: diskette images mounted as the emulated machine's A: and B:, which DOS programs reach
       through INT 13h and the emulated floppy controller as real diskettes, with a way to mount, change and eject
       them
+- [ ] Wi-Fi over USB: a driver for Realtek's RTL8811CU (`0bda:c811`, 802.11ac, one stream; Linux's `rtw88_8821cu`),
+      with linux-firmware's `rtw88` firmware for it, after the backlog's Wi-Fi task, whose scanning, WPA2/WPA3-Personal
+      and NET.CFG settings it shares
