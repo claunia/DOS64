@@ -19,8 +19,15 @@ Settings:
                            closest to it that the firmware offers.
   resolution=keep          Keeps the graphics mode the firmware is showing.
                            This is also what happens without the setting.
+  log=serial               Writes the start-up log to the first serial port,
+                           COM1. This is also what happens without the
+                           setting.
   log=screen               Shows the loader's progress, and then the kernel's
-                           log, on the screen while DOS64 starts.
+                           log, on the screen while DOS64 starts, and leaves
+                           COM1 to programs.
+  log=both                 Writes the log to COM1 and shows it on the screen.
+  log=none                 Writes the log nowhere, and leaves COM1 to
+                           programs. KLOG$ still holds it.
   runtime=off              Leaves the firmware's runtime services alone: the
                            kernel does without them.
   edid=dump                Writes every EDID the firmware gives, the
@@ -37,16 +44,21 @@ loader takes the mode closest to it, adding up the differences in width and
 height. The console draws its text modes at the largest whole scale that fits
 the mode, centred.
 
-log=screen: DOS64 writes its start-up log to the first serial port, which
-most machines no longer have. With log=screen the loader writes its progress
-on the screen. After it leaves the firmware's boot services, it paints a row
-of white squares at the top of the screen, one for each step: boot services
-left, memory map converted, runtime services moved, kernel entered. The
-kernel paints three more (entered, serial port set up, boot information
-checked), then shows its log on the screen until its console starts. If
-start-up stops, the number of squares tells how far it got. A second row of
-thin bars counts the attempts to leave the boot services, and a grey bar
-under them means that every attempt failed.
+log: DOS64 writes its start-up log to the first serial port, which most
+machines no longer have, and its debug monitor waits for commands there.
+With log=screen or log=both the loader writes its progress on the screen.
+After it leaves the firmware's boot services, it paints a row of white
+squares at the top of the screen, one for each step: boot services left,
+memory map converted, runtime services moved, kernel entered. The kernel
+paints three more (entered, serial port set up, boot information checked),
+then shows its log on the screen until its console starts. If start-up
+stops, the number of squares tells how far it got. A second row of thin bars
+counts the attempts to leave the boot services, and a grey bar under them
+means that every attempt failed. With log=screen and log=none neither the
+loader nor the kernel writes to COM1, and the debug monitor is not started:
+COM1 is a serial port like the others, which MODE sets up and programs use.
+What the loader logs before it reads LOADER.INI is kept until then, and goes
+to COM1 only when LOADER.INI lets it.
 
 runtime=off: normally the loader moves the firmware's runtime services
 (clock, variables, reset) to where the kernel maps them. Some firmware gets
@@ -67,13 +79,13 @@ volume. As the EFI System partition gets no drive letter in DOS64, the file
 is best edited from the firmware's shell or another system; on a disk
 without an EFI System partition it is C:\EFI\DOS64\LOADER.INI.
 
-Related: <BOOT>, <SYS>, <CONFIG.SYS>
+Related: <BOOT>, <SYS>, <MODE>, <CONFIG.SYS>
 .page Examples
   resolution=1280x800
     Starts DOS64 in the mode closest to 1280 by 800 pixels.
 
   ; A real machine that stops while starting:
-  log=screen
+  log=both
   runtime=off
     Shows how far start-up gets, and avoids the firmware's runtime services
     in case they are the cause.

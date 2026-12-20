@@ -78,9 +78,9 @@ make it, then record it in the [Decision log](#decision-log) at the end in the s
    map of all physical memory.
 7. It calls `ExitBootServices`, then `SetVirtualAddressMap` to move the runtime services into the direct map.
 8. It jumps to the kernel entry with a pointer to a versioned `BootInfo` structure, defined in
-   `boot/include/bootinfo.h` and shared with the kernel. `log=screen` in `LOADER.INI` shows the loader's progress on
-   the screen, and sets a flag in it with which the kernel shows its log there until its console starts: on machines
-   without a serial port, the screen tells how far start-up goes.
+   `boot/include/bootinfo.h` and shared with the kernel. `log=screen` or `log=both` in `LOADER.INI` (D262) shows the
+   loader's progress on the screen, and sets a flag in it with which the kernel shows its log there until its console
+   starts: on machines without a serial port, the screen tells how far start-up goes.
 
 ### 3.3 Boot media
 
@@ -4637,3 +4637,12 @@ leaves a file that is open in the system file table, its entry's directory and p
 `DOS64_E_SHARING_VIOLATION` when only such files matched; `DOS64_SYS_RENAME` refuses an open file with the same
 error. Programs delete their temporary files once they are closed, as D127's libarchive layer already did.
 `C:\TESTS\SHARETEST.EXE` checks both, and that the file is renamed and deleted once closed.
+
+### D262: The start-up log goes to the serial port, the screen, both or nowhere
+
+2026-12-20. LOADER.INI's `log=` takes `serial`, the default, `screen`, `both` or `none`; `log=screen` was the screen and
+COM1 both, now `both`. A second BootInfo flag, `DOS64_BOOT_LOG_NO_SERIAL`, tells the kernel to leave COM1 alone: it
+reads it before its first log line, and then neither the log nor panics write to COM1 and the debug monitor does not
+start, so COM1 is an ordinary port for programs, which CONFIGURE's Serial ports offer. The loader keeps what it logs
+before it has read LOADER.INI, and sends it to COM1 when LOADER.INI lets it, or when an error comes first. KLOG$ keeps
+the log whatever `log=` says.

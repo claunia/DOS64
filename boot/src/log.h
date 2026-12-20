@@ -41,6 +41,12 @@ void log_boot_services_exited(void);
 void log_set_verbose(bool on);
 
 /**
+ * Logs on COM1, or not, as LOADER.INI's log= says (D262): until this is called, what is logged is kept, and goes to
+ * COM1 now when @p on.
+ */
+void log_set_serial(bool on);
+
+/**
  * With log=screen, paints square @p step of row @p row at the top of the screen, straight into the framebuffer: from
  * ExitBootServices on, nothing else shows how far start-up goes on a machine without a serial port (D077). Row 0 counts
  * the steps after the boot services, which the kernel goes on with, as squares; row 1 the ExitBootServices attempts, as

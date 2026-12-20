@@ -197,7 +197,7 @@ program ran on the VDM's DPMI host, in compatibility mode, rather than fully in 
 
 ## 3. Real hardware
 
-The image for a USB flash drive is the `uefi-debug` image with `log=screen` in `\EFI\DOS64\LOADER.INI` on both
+The image for a USB flash drive is the `uefi-debug` image with `log=both` in `\EFI\DOS64\LOADER.INI` on both
 partitions, an `AUTOEXEC.BAT` that saves the start-up log to `C:\KLOG.TXT` (`COPY KLOG$ C:\KLOG.TXT`), and a test
 plan in `C:\TESTPLAN.TXT`. Start-up problems are found from the log on the screen and in `KLOG.TXT`; addresses it
 reports are looked up in the unstripped `DOS64.SYS` with `llvm-addr2line`.

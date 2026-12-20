@@ -44,7 +44,8 @@
 #define DOS64_EDID_MAX 1024
 
 /// dos64_boot_info flags.
-#define DOS64_BOOT_LOG_SCREEN 0x01  ///< log=screen: the kernel shows its log on the screen until its console starts.
+#define DOS64_BOOT_LOG_SCREEN    0x01  ///< log=screen or both: the kernel log on screen till its console starts.
+#define DOS64_BOOT_LOG_NO_SERIAL 0x02  ///< log=screen or none: COM1 is left to programs (D262).
 
 /** Kinds of physical memory in the memory map. */
 typedef enum

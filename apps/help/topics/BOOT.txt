@@ -24,7 +24,8 @@ out CONFIG.SYS and starts the shell, which runs AUTOEXEC.BAT. In order:
      <AUTOEXEC.BAT>), and shows its prompt.
 
 The loader and the kernel write a log to the first serial port, COM1, as
-they go. LOADER.INI's log=screen shows it on the screen too.
+they go. LOADER.INI's log= shows it on the screen instead, or as well, or
+nowhere.
 .page Notes
 Files: the loader is \EFI\BOOT\BOOTX64.EFI. Its settings file is
 \EFI\DOS64\LOADER.INI on the same volume. The system volume holds the kernel,

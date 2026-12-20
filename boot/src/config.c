@@ -77,11 +77,26 @@ static void apply(loader_config *config, const char *key, size_t key_length, con
         }
     }
 
-    if(key_length == 3 && !base_strncasecmp(key, "log", 3) && value_length == 6 &&
-       !base_strncasecmp(value, "screen", 6))
+    // log=serial, the default, screen, both or none (D262).
+    if(key_length == 3 && !base_strncasecmp(key, "log", 3))
     {
-        config->flags |= DOS64_BOOT_LOG_SCREEN;
-        return;
+        static const struct
+        {
+            const char *name;
+            uint32_t    flags;
+        } logs[] = {
+            {"serial",                                                0},
+            {"screen", DOS64_BOOT_LOG_SCREEN | DOS64_BOOT_LOG_NO_SERIAL},
+            {  "both",                            DOS64_BOOT_LOG_SCREEN},
+            {  "none",                         DOS64_BOOT_LOG_NO_SERIAL},
+        };
+
+        for(size_t i = 0; i < sizeof(logs) / sizeof(logs[0]); i++)
+            if(value_length == base_strlen(logs[i].name) && !base_strncasecmp(value, logs[i].name, value_length))
+            {
+                config->flags = (config->flags & ~(DOS64_BOOT_LOG_SCREEN | DOS64_BOOT_LOG_NO_SERIAL)) | logs[i].flags;
+                return;
+            }
     }
 
     if(key_length == 7 && !base_strncasecmp(key, "runtime", 7) && value_length == 3 &&

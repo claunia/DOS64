@@ -35,6 +35,17 @@
 static EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL *console;
 static bool                             verbose;  ///< Progress messages on the console too: LOADER.INI's log=screen.
 
+/// The log on COM1: undecided until LOADER.INI is read, what comes before it kept until then.
+static enum
+{
+    SERIAL_UNDECIDED,
+    SERIAL_ON,
+    SERIAL_OFF
+} serial_log;
+
+static char   early[2048];
+static size_t early_used;
+
 static inline void outb(uint16_t port, uint8_t value) { __asm__ volatile("outb %0, %1" : : "a"(value), "Nd"(port)); }
 
 static inline uint8_t inb(uint16_t port)
@@ -71,17 +82,29 @@ static void serial_init(void)
     outb(COM1 + 4, 0x03);  // DTR and RTS
 }
 
-static void serial_putc(void *context, char c)
+static void uart_putc(char c)
 {
-    (void)context;
-
-    if(!serial_present) return;
-
-    if(c == '\n') serial_putc(NULL, '\r');
+    if(c == '\n') uart_putc('\r');
 
     for(int i = 0; i < SERIAL_TIMEOUT && !(inb(COM1 + 5) & 0x20); i++) __asm__ volatile("pause");
 
     outb(COM1, (uint8_t)c);
+}
+
+static void serial_putc(void *context, char c)
+{
+    (void)context;
+
+    if(!serial_present || serial_log == SERIAL_OFF) return;
+
+    if(serial_log == SERIAL_UNDECIDED)
+    {
+        if(early_used < sizeof(early)) early[early_used++] = c;
+
+        return;
+    }
+
+    uart_putc(c);
 }
 
 /** Buffers characters for the UEFI console, which takes UCS-2 strings. */
@@ -138,6 +161,16 @@ void log_boot_services_exited(void) { console = NULL; }
 
 void log_set_verbose(bool on) { verbose = on; }
 
+void log_set_serial(bool on)
+{
+    serial_log = on ? SERIAL_ON : SERIAL_OFF;
+
+    if(on && serial_present)
+        for(size_t i = 0; i < early_used; i++) uart_putc(early[i]);
+
+    early_used = 0;
+}
+
 void log_info(const char *format, ...)
 {
     va_list args;
@@ -156,6 +189,9 @@ void log_info(const char *format, ...)
 void log_error(const char *format, ...)
 {
     va_list args;
+
+    // An error before LOADER.INI is read goes out with what came before it, as the default is the serial port.
+    if(serial_log == SERIAL_UNDECIDED) log_set_serial(true);
 
     va_start(args, format);
     to_serial(format, args);
