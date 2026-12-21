@@ -275,7 +275,7 @@ Returns::
 The logarithm; `-HUGE_VAL`, `-HUGE_VALF` or minus infinity for 0; a NaN for a negative `x`.
 
 Errors::
-For ±0, `FE_DIVBYZERO` and `ERANGE`; the `_Float16` form raises `FE_DIVBYZERO` but leaves `errno`. For a negative `x`,
+For ±0, `FE_DIVBYZERO` and `ERANGE`. For a negative `x`,
 `FE_INVALID` and `EDOM`.
 
 See Also::
@@ -354,7 +354,7 @@ Returns::
 The logarithm; minus infinity for 0; a NaN for a negative `x`.
 
 Errors::
-For ±0, `FE_DIVBYZERO` and `ERANGE`; the `_Float16` form raises `FE_DIVBYZERO` but leaves `errno`. For a negative `x`,
+For ±0, `FE_DIVBYZERO` and `ERANGE`. For a negative `x`,
 `FE_INVALID` and `EDOM`.
 
 See Also::
@@ -424,7 +424,7 @@ Returns::
 The logarithm; minus infinity for 0; a NaN for a negative `x`.
 
 Errors::
-For ±0, `FE_DIVBYZERO` and `ERANGE`; the `_Float16` form raises `FE_DIVBYZERO` but leaves `errno`. For a negative `x`,
+For ±0, `FE_DIVBYZERO` and `ERANGE`. For a negative `x`,
 `FE_INVALID` and `EDOM`.
 
 See Also::
@@ -498,7 +498,7 @@ Returns::
 The logarithm of 1 plus `x`; minus infinity for -1; a NaN below -1.
 
 Errors::
-For -1, `FE_DIVBYZERO`, but `errno` is left as it was. Below -1, `FE_INVALID` and `EDOM`.
+For -1, `FE_DIVBYZERO` and `ERANGE`. Below -1, `FE_INVALID` and `EDOM`.
 
 See Also::
 `log2`, `log10`, `log1p`, `exp2m1f16`
@@ -847,7 +847,7 @@ The natural logarithm is `log_bf16`, not `logbbf16` nor `logbf16`: `logbf16` is 
 `logbbf16` the `bfloat16` one. They compute in software and are correctly rounded in every rounding mode.
 
 They behave as the other forms do: `expbf16` sets `ERANGE` with `FE_OVERFLOW` or `FE_UNDERFLOW` when the result is too
-large or 0; `log_bf16` gives `-INFINITY` for ±0 with `FE_DIVBYZERO`, leaving `errno`, and a NaN for a negative `x` with
+large or 0; `log_bf16` gives `-INFINITY` for ±0 with `FE_DIVBYZERO` and `ERANGE`, and a NaN for a negative `x` with
 `FE_INVALID` and `EDOM`; `sqrtbf16` gives a NaN for a negative `x` with `FE_INVALID` and `EDOM`; and `hypotbf16` gives
 `INFINITY` when the result is too large with `FE_OVERFLOW` and `ERANGE`.
 --

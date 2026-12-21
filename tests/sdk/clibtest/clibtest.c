@@ -297,6 +297,18 @@ static void fmaf_checks(void)
     check("fmaf(FLT_MAX, 2, 0) overflows: ERANGE", isinf(sink) && (excepts & FE_OVERFLOW) && errno == ERANGE);
 }
 
+/** The poles of the _Float16 and bfloat16 logarithms (libc patch 0031). */
+static void pole_checks(void)
+{
+    int excepts = FE(logf16(0.0f16));
+
+    check("logf16(0) is a pole error: ERANGE", isinf(sink) && sink < 0 && excepts == FE_DIVBYZERO && errno == ERANGE);
+    excepts = FE(log2p1f16(-1.0f16));
+    check("log2p1f16(-1) is a pole error: ERANGE", isinf(sink) && excepts == FE_DIVBYZERO && errno == ERANGE);
+    errno = 0;
+    check("log_bf16(0) is a pole error: ERANGE", log_bf16((bfloat16){0}).bits == 0xFF80 && errno == ERANGE);
+}
+
 /** A float as a bfloat16, its upper 16 bits: exact for the numbers the checks give. */
 static bfloat16 to_bfloat16(float f)
 {
@@ -488,6 +500,7 @@ int main(void)
     fdim_checks();
     fmaf_checks();
     bfloat16_checks();
+    pole_checks();
     declaration_checks();
     bit_checks();
     stream_checks();

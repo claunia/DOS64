@@ -1,0 +1,81 @@
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see <https://llvm.org/LICENSE.txt>.
+
+logf16, log2f16, log10f16 and log_bf16 of ±0, and log2p1f16 and log10p1f16 of -1, gave -INFINITY and raised
+FE_DIVBYZERO but left errno, where C23 7.12.1 asks ERANGE of a pole error, as the float and double forms set it. They
+set ERANGE now.
+
+--- a/src/__support/math/logf16.h
++++ b/src/__support/math/logf16.h
+@@ -100,6 +100,9 @@
+ 
+     // log(+/-0) = −inf
+     if ((x_u & 0x7fffU) == 0U) {
++      // DOS64: a pole error, which sets ERANGE as C23 7.12.1 has it, as
++      // the float and double forms do.
++      fputil::set_errno_if_required(ERANGE);
+       fputil::raise_except_if_required(FE_DIVBYZERO);
+       return FPBits::inf(Sign::NEG).get_val();
+     }
+--- a/src/__support/math/log2f16.h
++++ b/src/__support/math/log2f16.h
+@@ -93,6 +93,9 @@
+ 
+     // log2(+/-0) = −inf
+     if ((x_u & 0x7fffU) == 0U) {
++      // DOS64: a pole error, which sets ERANGE as C23 7.12.1 has it, as
++      // the float and double forms do.
++      fputil::set_errno_if_required(ERANGE);
+       fputil::raise_except_if_required(FE_DIVBYZERO);
+       return FPBits::inf(Sign::NEG).get_val();
+     }
+--- a/src/__support/math/log10f16.h
++++ b/src/__support/math/log10f16.h
+@@ -105,6 +105,9 @@
+ 
+     // log10(+/-0) = −inf
+     if ((x_u & 0x7fffU) == 0U) {
++      // DOS64: a pole error, which sets ERANGE as C23 7.12.1 has it, as
++      // the float and double forms do.
++      fputil::set_errno_if_required(ERANGE);
+       fputil::raise_except_if_required(FE_DIVBYZERO);
+       return FPBits::inf(Sign::NEG).get_val();
+     }
+--- a/src/__support/math/log_bf16.h
++++ b/src/__support/math/log_bf16.h
+@@ -85,6 +85,9 @@
+ 
+     // log(+/-0) = −inf
+     if ((x_u & 0x7fffU) == 0U) {
++      // DOS64: a pole error, which sets ERANGE as C23 7.12.1 has it, as
++      // the float and double forms do.
++      fputil::set_errno_if_required(ERANGE);
+       fputil::raise_except_if_required(FE_DIVBYZERO);
+       return FPBits::inf(Sign::NEG).get_val();
+     }
+--- a/src/__support/math/log2p1f16.h
++++ b/src/__support/math/log2p1f16.h
+@@ -120,6 +120,9 @@
+ 
+   // log2p1(-1) = -inf
+   if (LIBC_UNLIKELY(x_u == 0xbc00U)) {
++    // DOS64: a pole error, which sets ERANGE as C23 7.12.1 has it, as
++    // the float and double forms do.
++    fputil::set_errno_if_required(ERANGE);
+     fputil::raise_except_if_required(FE_DIVBYZERO);
+     return FPBits::inf(Sign::NEG).get_val();
+   }
+--- a/src/__support/math/log10p1f16.h
++++ b/src/__support/math/log10p1f16.h
+@@ -114,6 +114,9 @@
+ 
+   // log10p1(-1) = -inf
+   if (LIBC_UNLIKELY(x_u == 0xbc00U)) {
++    // DOS64: a pole error, which sets ERANGE as C23 7.12.1 has it, as
++    // the float and double forms do.
++    fputil::set_errno_if_required(ERANGE);
+     fputil::raise_except_if_required(FE_DIVBYZERO);
+     return FPBits::inf(Sign::NEG).get_val();
+   }
