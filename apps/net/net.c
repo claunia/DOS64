@@ -146,9 +146,24 @@ static void ask_password(const char *prompt, char *password, size_t size)
 
         if(key < 0) break;
 
+        // An extended key, such as an arrow, is not part of a password: its second half is read and dropped.
+        if(key == 0)
+        {
+            dos64_console_read(0);
+            continue;
+        }
+
         char c = (char)key;
 
         if(c == '\r' || c == '\n') break;
+
+        // Esc gives up: nothing typed is kept.
+        if(c == 27)
+        {
+            memset(password, 0, size);
+            n = 0;
+            break;
+        }
 
         if(c == '\b')
         {
