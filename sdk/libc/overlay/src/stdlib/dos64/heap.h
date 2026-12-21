@@ -19,11 +19,13 @@
 #ifndef LLVM_LIBC_SRC_STDLIB_DOS64_HEAP_H
 #define LLVM_LIBC_SRC_STDLIB_DOS64_HEAP_H
 
+#include "hdr/errno_macros.h"
 #include "src/__support/CPP/new.h"
 #include "src/__support/CPP/span.h"
 #include "src/__support/OSUtil/dos64/syscall.h"
 #include "src/__support/block.h"
 #include "src/__support/freelist_heap.h"
+#include "src/__support/libc_errno.h"
 #include "src/__support/macros/config.h"
 #include "src/string/memory_utils/inline_memcpy.h"
 
@@ -71,6 +73,13 @@ LIBC_INLINE FreeListHeap *grow(size_t alignment, size_t size) {
       FreeListHeap(cpp::span<cpp::byte>(start, bytes));
 }
 
+// Memory that could not be had sets errno to ENOMEM, as POSIX asks, so that
+// strdup() and the others that allocate fail as their callers expect.
+LIBC_INLINE void *no_memory() {
+  libc_errno = ENOMEM;
+  return nullptr;
+}
+
 LIBC_INLINE void *allocate(size_t alignment, size_t size) {
   for (size_t i = arenas; i-- > 0;) {
     void *ptr = alignment ? arena(i)->aligned_allocate(alignment, size)
@@ -81,9 +90,10 @@ LIBC_INLINE void *allocate(size_t alignment, size_t size) {
 
   FreeListHeap *fresh = grow(alignment, size);
   if (!fresh)
-    return nullptr;
-  return alignment ? fresh->aligned_allocate(alignment, size)
-                   : fresh->allocate(size);
+    return no_memory();
+  void *ptr = alignment ? fresh->aligned_allocate(alignment, size)
+                        : fresh->allocate(size);
+  return ptr ? ptr : no_memory();
 }
 
 LIBC_INLINE void free(void *ptr) {

@@ -29,8 +29,10 @@ foreach(function malloc free realloc calloc aligned_alloc)
       libc.src.__support.CPP.new
       libc.src.__support.CPP.span
       libc.src.__support.freelist_heap
+      libc.src.__support.libc_errno
       libc.src.__support.OSUtil.osutil
       libc.src.string.memory_utils.inline_memcpy
+      libc.hdr.errno_macros
   )
 endforeach()
 

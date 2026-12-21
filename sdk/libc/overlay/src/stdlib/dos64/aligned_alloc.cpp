@@ -19,8 +19,10 @@
 namespace LIBC_NAMESPACE_DECL {
 
 LLVM_LIBC_FUNCTION(void *, aligned_alloc, (size_t alignment, size_t size)) {
-  if (alignment == 0 || (alignment & (alignment - 1)))
+  if (alignment == 0 || (alignment & (alignment - 1))) {
+    libc_errno = EINVAL;
     return nullptr;
+  }
   return dos64_heap::allocate(alignment, size);
 }
 

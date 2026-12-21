@@ -21,7 +21,7 @@ namespace LIBC_NAMESPACE_DECL {
 LLVM_LIBC_FUNCTION(void *, calloc, (size_t count, size_t size)) {
   size_t bytes;
   if (__builtin_mul_overflow(count, size, &bytes))
-    return nullptr;
+    return dos64_heap::no_memory();
 
   void *ptr = dos64_heap::allocate(0, bytes);
   if (ptr)
