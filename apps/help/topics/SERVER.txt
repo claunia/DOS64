@@ -16,7 +16,9 @@ SERVER reads \DOS64\SERVER.INI on the boot drive, listens on its TCP port,
 445 unless the file says otherwise, and stays resident. It works from the
 timer and while the system waits, never in the middle of a file system
 operation of the program that runs. <NET> SHARE and NET USER change its
-shares and accounts while it runs, and save them in SERVER.INI.
+shares and accounts while it runs, and save them in SERVER.INI. Without
+the file, SERVER starts with the defaults, sharing nothing and with no
+accounts, and the first NET SHARE or NET USER creates it.
 
 SERVER.INI has these sections; lines starting with ; or # are comments:
   [server]   name (DOS64 by default), workgroup (WORKGROUP), port (445),
@@ -51,8 +53,9 @@ its name, when DNS knows it. Windows maps a share with NET USE
 
 Exit codes:
   0  The server is running, or it was stopped by /U.
-  1  It could not start (SERVER.INI unreadable or wrong, the port in use,
-     the network not up), it was running already, or /U found no server.
+  1  It could not start (a SERVER.INI that cannot be read or is wrong, the
+     port in use, the network not up), it was running already, or /U found
+     no server.
 
 Related: <NET>, <SMB.SYS>, <SHARING>, <IPCONFIG>, <AUTOEXEC.BAT>
 .page Examples

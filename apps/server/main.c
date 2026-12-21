@@ -23,10 +23,11 @@
  *     SERVER [/Q]
  *     SERVER /U
  *
- * It reads SERVER.INI (config.c) from \DOS64 of the boot drive, listens on its port, 445 unless given, and stays
- * resident. DOS64 runs one program at a time, so the server works when the kernel calls its hooks: at each timer tick
- * and while the system waits, but never in the middle of a file system operation (D156). Each time, it takes new
- * connections, reads what came without waiting, handles the whole messages, and sends what it can; the rest waits for
+ * It reads SERVER.INI (config.c) from \DOS64 of the boot drive, or starts with the defaults and nothing shared when
+ * there is none, listens on its port, 445 unless given, and stays resident. DOS64 runs one program at a time, so the
+ * server works when the kernel calls its hooks: at each timer tick and while the system waits, but never in the middle
+ * of a file system operation (D156). Each time, it takes new connections, reads what came without waiting, handles
+ * the whole messages, and sends what it can; the rest waits for
  * the next time. /Q leaves out the announcement. /U stops the running server, which then unloads itself.
  *
  * Its multiplex service, SERVER (<smb/service.h>), answers whether it runs; stops it, ending the connections and
@@ -466,7 +467,7 @@ static uint64_t hook(void *context, uint64_t argument)
     return 0;
 }
 
-/** Reads SERVER.INI from \DOS64 of the boot drive: false, having said why, when it cannot be used. */
+/** Reads SERVER.INI from \DOS64 of the boot drive, none giving the defaults: false, having said why, if unusable. */
 static bool load_config(void)
 {
     const char *comspec = getenv("COMSPEC");
@@ -475,19 +476,22 @@ static bool load_config(void)
     snprintf(path, sizeof(path), "%c:\\DOS64\\SERVER.INI", comspec && comspec[1] == ':' ? comspec[0] : 'C');
     snprintf(server.ini_path, sizeof(server.ini_path), "%s", path);
 
-    FILE *file = fopen(path, "rb");
+    dos64_file_info info;
+    int64_t         found = dos64_get_info(path, &info);
+    FILE           *file  = found >= 0 ? fopen(path, "rb") : NULL;
 
-    if(!file)
+    // Without the file the server starts with the defaults: NET SHARE and NET USER write it.
+    if(!file && found != -DOS64_E_FILE_NOT_FOUND && found != -DOS64_E_PATH_NOT_FOUND)
     {
         printf("SERVER: %s cannot be read: it names the shares and the accounts.\n", path);
         return false;
     }
 
     char    *text   = malloc(INI_MAX);
-    size_t   length = text ? fread(text, 1, INI_MAX, file) : 0;
-    unsigned line;
+    size_t   length = text && file ? fread(text, 1, INI_MAX, file) : 0;
+    unsigned line   = 0;
 
-    fclose(file);
+    if(file) fclose(file);
 
     if(!text || !server_config_parse(text, length, &server.config, &line))
     {
