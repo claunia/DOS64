@@ -54,3 +54,22 @@ folder that RTL8XXXU.SYS loads. WHENCE's `rtl8192cu` entry says they come from R
 | `rtlwifi/rtl8192cufw_A.bin`    | 88.2, built 12-05 17:11  | `32846065b017c8b1d2d448e8c0ea2f5e741424809be49f2c6a6261339cd0b0cf`
 | `rtlwifi/rtl8192cufw_B.bin`    | 88.2, built 12-05 17:10  | `479e5e6732b0e07cfcab4cc190b8c30465c0b7f8c0ed22d742bedd4412cbcf2a`
 | `rtlwifi/rtl8192cufw_TMSC.bin` | 88.2, built 12-05 17:12  | `c083f2db36ef33d0ffffc979aba1d40f55fa9dc38dce50f26e0108a21c080286`
+
+## Realtek's 802.11ac Wi-Fi firmware
+
+The program of the 3081 CPU of Realtek's RTL8811CU and RTL8821CU USB Wi-Fi chips, the file of linux-firmware's `rtw88`
+folder that RTW88.SYS loads. WHENCE's `rtw88` entry gives it with the rest of the folder, under the same licence as
+`rtlwifi`'s. It is installed unmodified in `\DOS64\FIRMWARE\rtw88`, with Realtek's licence beside it.
+
+| Item         | Value
+|--------------|-------
+| Package      | linux-firmware, tag 20261019
+| Origin       | https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git (`rtw88/`, `LICENSES/`)
+| Copyright    | Realtek Semiconductor Corporation
+| Licence      | Redistributable, unmodified, with the copyright notice: `LICENSES/LICENCE.rtlwifi_firmware.txt` (`LicenseRef-LICENCE.rtlwifi_firmware.txt`)
+| Distribution | With DOS64, unmodified
+| Imported     | 2026-12-21
+
+| File                    | Version (header)                | SHA-256
+|-------------------------|---------------------------------|---------
+| `rtw88/rtw8821c_fw.bin` | 24.11.0, built 2022-01-10 15:16 | `2ef409bc418549fcf294061dd0cae1fc22fd9da79b60524950b25de18732f3f0`

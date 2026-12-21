@@ -107,6 +107,12 @@ endforeach()
 dos64_stage_file(FILE "${firmware}/LICENSES/LICENCE.rtlwifi_firmware.txt"
                  DESTINATION DOS64/FIRMWARE/rtlwifi/LICENCE.rtlwifi_firmware.txt)
 
+# Realtek's firmware for RTW88.SYS's RTL8811CU and RTL8821CU, unmodified from linux-firmware, with Realtek's licence
+# beside it.
+dos64_stage_file(FILE "${firmware}/rtw88/rtw8821c_fw.bin" DESTINATION DOS64/FIRMWARE/rtw88/rtw8821c_fw.bin)
+dos64_stage_file(FILE "${firmware}/LICENSES/LICENCE.rtlwifi_firmware.txt"
+                 DESTINATION DOS64/FIRMWARE/rtw88/LICENCE.rtlwifi_firmware.txt)
+
 # Mozilla's root certificates, unmodified from curl's bundle, with their licence, MPL-2.0 (D151): <dos64/tls.h> checks
 # servers' certificates against them.
 dos64_stage_file(FILE "${PROJECT_SOURCE_DIR}/third_party/cacert/cacert.pem" DESTINATION DOS64/CERTS/CACERT.PEM)
