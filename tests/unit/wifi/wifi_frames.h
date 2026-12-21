@@ -96,6 +96,28 @@ inline std::vector<uint8_t> ht_capabilities()
  * An HT Operation element (9.4.2.56) of primary channel @p channel: the secondary channel above, any width, protection
  * mode 0 with stations without greenfield, basic MCS 0 to 7.
  */
+/**
+ * The HE Capabilities element of a 6 GHz access point of two streams: 40, 80 and 160 MHz, LDPC, HE-MCS 0 to 11 of
+ * both streams at every width.
+ */
+inline std::vector<uint8_t> he_capabilities()
+{
+    return {255,  26,   35,   0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0E, 0x20, 0x08, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFA, 0xFF, 0xFA, 0xFF, 0xFA, 0xFF, 0xFA, 0xFF};
+}
+
+/**
+ * An HE Operation element with its 6 GHz Operation Information: primary channel @p primary, the width of
+ * @p control's two bits, centre segments @p ccfs0 and @p ccfs1, minimum rate 6 Mbit/s; BSS color 5, basic HE-MCS 0
+ * to 7 of one stream.
+ */
+inline std::vector<uint8_t> he_operation_6ghz(uint8_t primary, uint8_t control, uint8_t ccfs0, uint8_t ccfs1)
+{ return {255, 12, 36, 0x00, 0x00, 0x02, 0x05, 0xFC, 0xFF, primary, control, ccfs0, ccfs1, 6}; }
+
+/** The HE 6 GHz Band Capabilities element of @p info. */
+inline std::vector<uint8_t> he_6ghz_capabilities(uint16_t info)
+{ return {255, 3, 59, uint8_t(info), uint8_t(info >> 8)}; }
+
 inline std::vector<uint8_t> ht_operation(uint8_t channel)
 {
     std::vector<uint8_t> e = {61, 22, channel, 0x05, 0x04, 0x00, 0x00, 0x00, 0xFF};

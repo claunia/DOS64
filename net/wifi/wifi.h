@@ -33,11 +33,17 @@ void wifi_syscalls_init(void);
 
 /// ABI 15's growth for 802.11n (peer.c, D297): the fields a driver's dos64_wifi_device has, read by its size.
 
-/** Tells the station what the device does of 802.11n and QoS, and logs it. */
+/** Tells the station what the device does of 802.11n, 802.11ax and QoS, and logs it. */
 void wifi_device_caps(const dos64_wifi_device *device, wifi_sta *sta);
 
 /** The device's set_peer, or NULL for none or a driver built before it. */
 int (*wifi_device_set_peer(const dos64_wifi_device *device))(void *, const dos64_wifi_peer *);
+
+/** The device's set_country, or NULL for none or a driver built before it (D305). */
+int (*wifi_device_set_country(const dos64_wifi_device *device))(void *, const char[2]);
+
+/** Whether the device keeps the regulatory rules itself: DOS64_WIFI_DEVICE_REGULATORY. */
+bool wifi_device_regulatory(const dos64_wifi_device *device);
 
 /** The access point of the station's connection, as set_peer takes it. */
 void wifi_peer_fill(const wifi_sta *s, dos64_wifi_peer *peer);

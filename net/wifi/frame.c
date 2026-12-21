@@ -56,9 +56,13 @@
 #define ELEMENT_VHT_CAPABILITIES 191
 #define ELEMENT_VHT_OPERATION    192
 #define ELEMENT_VENDOR           221
+#define ELEMENT_RNR              201  ///< Reduced Neighbor Report.
 #define ELEMENT_RSNX             244
 #define ELEMENT_EXTENSION        255
-#define EXTENSION_TOKEN          93  ///< The Anti-Clogging Token Container's extension ID.
+#define EXTENSION_HE_CAP         35  ///< The Element ID Extensions: HE Capabilities,
+#define EXTENSION_HE_OP          36  ///< HE Operation,
+#define EXTENSION_HE_6GHZ        59  ///< HE 6 GHz Band Capabilities,
+#define EXTENSION_TOKEN          93  ///< and the Anti-Clogging Token Container.
 #define RATES_IN_SUPPORTED_RATES 8   ///< Those past the eighth go in Extended Supported Rates.
 
 const uint8_t wifi_rates_bg[12] = {2, 4, 11, 22, 12, 18, 24, 36, 48, 72, 96, 108};
@@ -260,6 +264,28 @@ bool wifi_parse_beacon(const uint8_t *frame, size_t length, wifi_beacon *beacon)
                     beacon->rsnx_length = (uint8_t)(2 + n < 255 ? 2 + n : 255);
                 }
                 break;
+            case ELEMENT_RNR:
+                if(!beacon->rnr)
+                {
+                    beacon->rnr        = e;
+                    beacon->rnr_length = n;
+                }
+                break;
+            case ELEMENT_EXTENSION:
+                // 802.11ax's: the body after the Element ID Extension.
+                if(n >= 1 && e[0] == EXTENSION_HE_CAP && !beacon->he_cap)
+                {
+                    beacon->he_cap        = e + 1;
+                    beacon->he_cap_length = (uint8_t)(n - 1);
+                }
+                else if(n >= 1 && e[0] == EXTENSION_HE_OP && !beacon->he_op)
+                {
+                    beacon->he_op        = e + 1;
+                    beacon->he_op_length = (uint8_t)(n - 1);
+                }
+                else if(n >= 3 && e[0] == EXTENSION_HE_6GHZ)
+                    beacon->he_6ghz = le16(e + 1);
+                break;
             case ELEMENT_VENDOR:
                 if(n < 4 || base_memcmp(e, wfa, 3)) break;
 
@@ -300,9 +326,48 @@ bool wifi_parse_beacon(const uint8_t *frame, size_t length, wifi_beacon *beacon)
     return true;
 }
 
-size_t wifi_probe_request(uint8_t *frame, size_t size, const uint8_t mac[6], uint16_t sequence, const uint8_t *ssid,
-                          uint8_t ssid_length, const uint8_t *rates, unsigned rate_count, uint8_t channel)
+unsigned wifi_beacon_mhz(const wifi_beacon *beacon, unsigned heard_mhz)
 {
+    unsigned band = wifi_band(heard_mhz);
+
+    // A 6 GHz network has no DS Parameter Set nor HT Operation: its primary channel is its HE Operation's.
+    if(band == WIFI_BAND_6GHZ)
+    {
+        wifi_he_op op;
+
+        if(beacon->he_op && wifi_he_op_parse(beacon->he_op, beacon->he_op_length, &op) && op.six &&
+           wifi_mhz(WIFI_BAND_6GHZ, op.primary))
+            return wifi_mhz(WIFI_BAND_6GHZ, op.primary);
+
+        return heard_mhz;
+    }
+
+    unsigned mhz = beacon->channel ? wifi_mhz(band, beacon->channel) : 0;
+
+    return mhz ? mhz : heard_mhz;
+}
+
+unsigned wifi_band_rates(unsigned mhz, const uint8_t *rates, unsigned count, uint8_t out[WIFI_RATES_MAX])
+{
+    unsigned n   = 0;
+    bool     cck = wifi_band(mhz) != WIFI_BAND_5GHZ && wifi_band(mhz) != WIFI_BAND_6GHZ;
+
+    for(unsigned i = 0; i < count && n < WIFI_RATES_MAX; i++)
+    {
+        uint8_t r = rates[i] & 0x7F;
+
+        if(cck || (r != 2 && r != 4 && r != 11 && r != 22)) out[n++] = rates[i];
+    }
+
+    return n;
+}
+
+size_t wifi_probe_request(uint8_t *frame, size_t size, const uint8_t mac[6], uint16_t sequence, const uint8_t *ssid,
+                          uint8_t ssid_length, const uint8_t *rates, unsigned rate_count, uint8_t channel,
+                          const uint8_t *extra, size_t extra_length)
+{
+    if(!extra) extra_length = 0;
+
     if(!ssid) ssid_length = 0;
 
     if(ssid_length > WIFI_SSID_MAX) return 0;
@@ -311,7 +376,8 @@ size_t wifi_probe_request(uint8_t *frame, size_t size, const uint8_t mac[6], uin
 
     unsigned supported = rate_count < RATES_IN_SUPPORTED_RATES ? rate_count : RATES_IN_SUPPORTED_RATES;
     unsigned extended  = rate_count - supported;
-    size_t   length    = 24 + 2 + ssid_length + 2 + supported + (extended ? 2 + extended : 0) + (channel ? 3 : 0);
+    size_t   length =
+        24 + 2 + ssid_length + 2 + supported + (extended ? 2 + extended : 0) + (channel ? 3 : 0) + extra_length;
 
     if(length > size) return 0;
 
@@ -358,6 +424,12 @@ size_t wifi_probe_request(uint8_t *frame, size_t size, const uint8_t mac[6], uin
         frame[at++] = ELEMENT_DS_PARAMETERS;
         frame[at++] = 1;
         frame[at++] = channel;
+    }
+
+    if(extra_length)
+    {
+        base_memcpy(frame + at, extra, extra_length);
+        at += extra_length;
     }
 
     return at;
@@ -493,9 +565,12 @@ size_t wifi_auth_request(uint8_t *frame, size_t size, const uint8_t mac[6], cons
 size_t wifi_assoc_request(uint8_t *frame, size_t size, const uint8_t mac[6], const uint8_t bssid[6], uint16_t sequence,
                           uint16_t capabilities, const uint8_t *ssid, uint8_t ssid_length, const uint8_t *rates,
                           unsigned rate_count, const uint8_t *rsn, size_t rsn_length, const uint8_t *rsnx,
-                          size_t rsnx_length, const uint8_t *ht_cap, const uint8_t *vht_cap, bool wmm)
+                          size_t rsnx_length, const uint8_t *ht_cap, const uint8_t *vht_cap, bool wmm,
+                          const uint8_t *extra, size_t extra_length)
 {
     if(ssid_length > WIFI_SSID_MAX || rate_count == 0 || rsn_length > 257 || rsnx_length > 257) return 0;
+
+    if(!extra) extra_length = 0;
 
     if(rate_count > WIFI_RATES_MAX) rate_count = WIFI_RATES_MAX;
 
@@ -503,7 +578,7 @@ size_t wifi_assoc_request(uint8_t *frame, size_t size, const uint8_t mac[6], con
     unsigned extended  = rate_count - supported;
     size_t   length    = 24 + 4 + 2 + ssid_length + 2 + supported + (extended ? 2 + extended : 0) + rsn_length +
                          rsnx_length + (ht_cap ? 2 + WIFI_HT_CAP : 0) + (vht_cap ? 2 + WIFI_VHT_CAP : 0) +
-                         (wmm ? 2 + WIFI_WMM_INFORMATION : 0);
+                         (wmm ? 2 + WIFI_WMM_INFORMATION : 0) + extra_length;
 
     if(length > size) return 0;
 
@@ -531,8 +606,8 @@ size_t wifi_assoc_request(uint8_t *frame, size_t size, const uint8_t mac[6], con
         for(unsigned i = 0; i < extended; i++) frame[at++] = rates[supported + i];
     }
 
-    // In Table 9-34's order: the RSN element, HT Capabilities, VHT Capabilities, the RSN Extension, and the vendor's
-    // last.
+    // In Table 9-34's order: the RSN element, HT Capabilities, VHT Capabilities, the RSN Extension, 802.11ax's
+    // elements, and the vendor's last.
     if(rsn_length)
     {
         base_memcpy(frame + at, rsn, rsn_length);
@@ -559,6 +634,12 @@ size_t wifi_assoc_request(uint8_t *frame, size_t size, const uint8_t mac[6], con
     {
         base_memcpy(frame + at, rsnx, rsnx_length);
         at += rsnx_length;
+    }
+
+    if(extra_length)
+    {
+        base_memcpy(frame + at, extra, extra_length);
+        at += extra_length;
     }
 
     // WMM's Information element: version 1, and a QoS Info of 0, without U-APSD, as the station never sleeps.
@@ -844,8 +925,9 @@ unsigned wifi_common_rates(const uint8_t *network, unsigned network_count, const
         if(membership_selector(network[i]))
         {
             // SAE's hash-to-element asks nothing of the rates; the station's SAE looks for it. 802.11n's needs HT,
-            // 802.11ac's VHT.
-            if(basic && rate != 123 && !(rate == 127 && phy >= WIFI_PHY_HT) && !(rate == 126 && phy >= WIFI_PHY_VHT))
+            // 802.11ac's VHT, 802.11ax's HE.
+            if(basic && rate != 123 && !(rate == 127 && phy >= WIFI_PHY_HT) && !(rate == 126 && phy >= WIFI_PHY_VHT) &&
+               !(rate == 122 && phy >= WIFI_PHY_HE))
                 *unsupported = true;
 
             continue;

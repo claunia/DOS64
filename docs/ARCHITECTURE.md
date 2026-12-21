@@ -6093,3 +6093,123 @@ HT capabilities with their 40 MHz bits when the station uses 40 MHz or more, and
 them, with MPDUs of 3895 bytes at most, which the layer's buffers, grown to 3891 bytes without the FCS, take. The VHT
 membership selector is taken when joining with VHT. Each choice is logged, with the network's VHT capabilities and
 operation and the VHT Capabilities sent; `set_peer`'s line tells the width, centre and VHT given.
+### D305: The regulatory country, and channels told apart by their frequency
+
+2026-12-21. Wi-Fi cards may use the channels their country allows, and 6 GHz's numbers repeat 2.4 GHz's: the 802.11
+layer is told the country, and keys every channel by its frequency.
+
+The country is `CONFIG.SYS`'s `COUNTRY`, the kernel NLS's, which a program may change once NLSFUNC runs:
+`nls_named_country()` gives the code `COUNTRY=` named, or 0 when it named none, the United States' formats being then
+only a default and not a place. `net/wifi/band.c` turns it into ISO 3166's two letters by a table of COUNTRY.SYS's
+codes and a few more of the telephone's, "00", the world's, for none and for codes of no one country (003 Latin
+America, 061 International English, 785 Arabic). No Wi-Fi setting of its own is added: the country is the computer's,
+and a second setting would only disagree with it.
+
+ABI 15 grows by `set_country(context, "ES")`, a function rather than a field the device reads as it registers,
+because a firmware must be told, a command that waits, both as the device is added and when NLSFUNC changes the
+country, and because the device's answer, new channels, follows: `set_country` may change `channels` and
+`channel_count` before it returns, and the layer reads them again. A device whose firmware keeps the rules says so,
+`DOS64_WIFI_DEVICE_REGULATORY`, and its channels are taken as they are; the layer cuts the others' to their country's:
+ETSI's (EN 300 328, EN 301 893, and 6 GHz's 5945 to 6425 MHz of decision 2021/1067) for the European Economic Area,
+Switzerland and the United Kingdom, the FCC's (15.247, 15.407, 6 GHz whole) for the United States, and elsewhere the
+world's, which send first only on 2.4 GHz's channels 1 to 11. Radar channels are passive; a channel the device marks
+passive stays so. The layer tells each device its country before it tunes it as it registers, and again before a
+program's scan when the country changed.
+
+`dos64_wifi_channel` keeps its frequency, number and flags: the band is the frequency's (2.4 GHz below 4900 MHz, 5 GHz
+below 5925 MHz, 6 GHz from it, where channel n is at 5950 + 5n MHz and channel 2 at 5935 MHz), so no field is added
+and RTL8XXXU.SYS and RTW88.SYS register as before. The layer keys channels by frequency everywhere: the scan and its
+passive channels, the networks heard (`wifi_bss` gains `mhz`), the station, a frame's channel as the device gives its
+frequency, and the DS Parameter Set's or HT Operation's channel number read in the band the frame was heard in (at 6
+GHz, which has neither, the HE Operation's primary channel). Flags `DOS64_WIFI_CHANNEL_NO_40MHZ`, `_NO_80MHZ` and
+`_NO_160MHZ` tell the widths a channel allows, a device without them allowing every width. `dos64_wifi_network`
+already had `mhz`; `dos64_wifi_interface` gives the `country` in a reserved word. The kernel log tells the country,
+whether the device took it, and the channels by band, passive, and 6 GHz's preferred scanning ones.
+
+### D306: 6 GHz, 160 MHz and 802.11ax: the layer's, ABI 15 grown, and IWX.SYS
+
+2026-12-21. The AX210 joins 6 GHz networks at 802.11ax's rates, on their channel's width up to 160 MHz, and 5 GHz ones
+at 802.11ac's, and 802.11ax's, on 80 MHz; the layer does 6 GHz's discovery, its rules and HE's elements, on D304's wider
+channels, and IWX.SYS tells the firmware.
+
+**Discovery.** 6 GHz access points are found three ways (IEEE 802.11ax-2021 26.17.2.3). The Reduced Neighbor Report
+element of 2.4 and 5 GHz beacons and probe responses (9.4.2.170) names them, by operating class and channel, with a
+BSSID, Short SSID and BSS parameters of TBTT Information fields of every defined length: each 6 GHz one goes in the
+table as *reported*, of the reporter's name when said to be the same SSID or when its Short SSID, the SSID's CRC-32, is
+the reporter's, its channel then probed. The scan goes through 6 GHz's channels after 5 GHz's: every one passive but
+the 15 preferred scanning channels (5, 21 ... 229), on which a broadcast probe request goes as at 5 GHz; on another a
+probe request goes only once a beacon, a FILS Discovery frame (IEEE 802.11-2020 9.6.7.36, taken as a beacon heard,
+its access point reported) or a neighbour report showed an access point there, and then to that access point, for its
+name. Probe requests at 5 and 6 GHz name no CCK rate, and at 6 GHz carry the device's HE Capabilities and HE 6 GHz Band
+Capabilities and no DS Parameter Set. A passive dwell is 150 ms, past the 100 ms of a beacon interval; a scan of the
+AX210's 110 channels takes about 16 seconds, so NET and WIFITEST wait 30. A reported access point is joined only once
+heard: the join scans for it first. `dos64_wifi_network` gives `he` and `DOS64_WIFI_NETWORK_REPORTED`.
+
+**Joining at 6 GHz.** Only WPA3-Personal: SAE of hash-to-element alone, never hunting and pecking, and the network
+requiring protected management frames (12.13.2); OWE, the other mode 6 GHz allows, is not done, so open networks there
+are refused, and so is a device without 802.11ax, as 6 GHz takes HE stations alone. When a network's name has an
+access point at 6 GHz heard at -82 dBm or better, of a security 6 GHz allows, and a passphrase SAE takes was given, it
+is joined before stronger 2.4 and 5 GHz ones, as 6 GHz is the faster and the quieter band. At 6 GHz the station sends
+no HT Capabilities, there being no HT there; it is QoS's, WMM's, as an HE station is.
+
+**802.11ax.** `dos64_wifi_device` grows, after D304's `wide` and D305's `set_country`, by `he`, a `dos64_wifi_he`, with
+`DOS64_WIFI_DEVICE_HE`: the HE MAC and PHY capabilities as the HE Capabilities element carries them (9.4.2.248), the
+HE-MCS maps of each width and the HE 6 GHz Band Capabilities (9.4.2.263); no PPE thresholds, a device needing packet
+extension saying so by the PHY's nominal packet padding. The layer reads the HE Capabilities and HE Operation elements
+(Element ID Extension 35 and 36, 9.4.2.249 with its 6 GHz Operation Information) into its table, and joins with the
+device's HE Capabilities, and at 6 GHz its HE 6 GHz Band Capabilities, after the RSN Extension and before WMM's vendor
+element, without the widths past the channel the station uses, as an access point sends a station as wide as it says it
+takes; at 2.4 GHz HE goes with HT, at 5 GHz with VHT, as an HE station is a VHT one there (26.1). The membership
+selector of HE, 122, is taken when the station joins with HE.
+
+**Widths.** D304's width and centre are kept, and extended: `DOS64_WIFI_WIDTH_160` for a device that tunes 160 MHz
+channels, and `wide.width` 160 at 6 GHz. At 6 GHz the station uses the 6 GHz Operation Information's 20, 40, 80 or 160
+MHz (80+80 as its primary 80), up to the device's HE PHY capabilities and `wide.widths`, the access point's HE PHY
+capabilities, and the channel's `DOS64_WIFI_CHANNEL_NO_*` flags; its centre is reckoned from the primary channel by 6
+GHz's layout from channel 1. Elsewhere D304's choice stands, narrowed to what the channel's flags allow. A 20 MHz-only
+HE station is allowed at 6 GHz, but the user's router is of 160 MHz and the AX210 takes it. `wide.center` stays a
+channel number; `dos64_wifi_peer` grows after `wide` by `he`, a `dos64_wifi_peer_he`, whose `mhz`, the primary
+channel's frequency, tells the band of `channel` and `wide.center`, as 6 GHz's numbers are 2.4 GHz's too, with
+`center_mhz`, the centre's frequency, and with `DOS64_WIFI_PEER_HE` the access point's HE capabilities and the HE
+Operation's body. `dos64_wifi_rate` gains `DOS64_WIFI_RATE_HE` (0x10) and `DOS64_WIFI_RATE_160MHZ` (0x20), and names
+D304's last reserved byte `gi`, an HE rate's guard interval, `nss` being D304's; `dos64_wifi_state` grows by `nss`,
+`gi` and `width`, with `DOS64_WIFI_LINK_HE` (0x80). IPCONFIG, NET and WIFITEST show the band, the HE rate ("286.8
+Mbit/s, HE-MCS 11, 2 streams, 0.8 us GI") and the width.
+
+**IWX.SYS.** OpenBSD's iwx has 802.11ac and 160 MHz, which are followed: its VHT capabilities, of
+`iwx_setup_vht_rates()`, without 160 MHz, which the layer does not use at 5 GHz and an access point would then send,
+and TLC_MNG_CONFIG of a VHT node as `iwx_rs_init_v4()` makes it; `wide.widths` of 40, 80, and 160 where a channel allows
+it. It has no 6 GHz (net80211 cannot tell its channel numbers) and no 802.11ax, which are written from the firmware's
+API that `iwxreg.h` has and the standard:
+
+- The NVM's and MCC_UPDATE's channel profiles go on past 5 GHz with `iwx_nvm_channels_uhb[]`'s 59 channels of 6 GHz,
+  each with the widths its flags allow; MCC_UPDATE is sent with the country, as `iwx_send_update_mcc_cmd()` sends "ZZ",
+  of source `IWX_MCC_SOURCE_MCC_API` where the firmware takes a source (the world's "00" sent as "ZZ"), the answer's
+  status, country, source and channels logged.
+- The PHY context takes a frequency, width and centre: the band `IWX_PHY_BAND_6` in the ultra high band's channel
+  information, the width and the control channel position as `iwx_get_vht_ctrl_pos()` reckons them, on the 5 GHz LMAC
+  as 5 GHz's; changing between 5 and 6 GHz adds it again, as between 2.4 and 5.
+- The device's HE capabilities, which iwx does not have, are made of what the NVM's SKU (`sku_cap_11ax_enable`), the
+  antennas and the channels tell: 40 MHz at 2.4 GHz, 40 and 80 MHz at 5 and 6 GHz, 160 MHz when a channel allows it;
+  LDPC, 1x HE-LTF with 0.8 us, RX STBC, TX STBC with two antennas; 16 us of nominal packet padding; HE-MCS 0 to 11 of
+  one or two streams; at 6 GHz the A-MPDU parameters of 802.11n, 3895-byte MPDUs, SM power save off. The HT capabilities
+  gain 40 MHz and its short guard interval, as `iwx_attach()` sets them.
+- Once the layer tells of the access point, the PHY context is modified to the channel's width, ADD_STA has its
+  FAT_EN width and MIMO2 by the access point's HE-MCS map, the MAC context TGN for an HE node too, and TLC_MNG_CONFIG
+  mode `IWX_TLC_MNG_MODE_HE`, the HE-MCS both have of each number of streams in `ht_rates` up to 80 MHz and at 160 MHz,
+  as `iwx_rs_init_v4()` puts VHT's, LDPC and STBC when both take them, 3895-byte MPDUs, and the width.
+- Rates are read from rate_n_flags of both versions: HE's MCS, streams, width, and guard interval and HE-LTF by HE type.
+
+Not done, for want of the firmware's definitions OpenBSD does not have: STA_HE_CTXT_CMD, the HE station context of
+the firmware's API (the access point's HE capabilities, PPE thresholds, BSS color, MU EDCA), which iwlwifi's firmware
+expects of an HE station; without it the firmware is told of HE by TLC_MNG_CONFIG alone, and whether it then sends HE
+SU PPDUs is for the AX210's run to tell, as the rate notifications will. The firmware's own scan (`iwx_umac_scan()`)
+is not needed: the layer's listening scan hears 6 GHz once MCC_UPDATE opened its channels. Whether the firmware takes
+the host's country with `IWX_MCC_SOURCE_MCC_API`, rather than keeping "ZZ"'s, the log tells: it says when the domain
+answered is not the country asked.
+
+The kernel log of one run tells: the country and its source, MCC_UPDATE's answer and the channels by band; the
+neighbour reports' 6 GHz access points; each 6 GHz dwell, passive or preferred; the join (SAE commit of status 126,
+protected management frames required), the HE capabilities both sides have and the width chosen; the PHY context,
+ADD_STA and TLC_MNG_CONFIG with their HE fields; and every rate change with its HE-MCS, streams, guard interval and
+width.

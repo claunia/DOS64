@@ -94,7 +94,7 @@ TEST(WifiBeacon, ReadsItsHtAndWmmElements)
     // The table keeps them.
     wifi_bss_table table = {};
 
-    ASSERT_EQ(wifi_bss_add(&table, &b, 6, -50, 1), 0);
+    ASSERT_EQ(wifi_bss_add(&table, &b, 2437, -50, 1), 0);
     const wifi_bss &n = table.entries[0];
 
     EXPECT_TRUE(n.ht);
@@ -242,8 +242,8 @@ TEST(WifiProbeRequest, ByteForByte)
 {
     const uint8_t mac[6] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x01};
     uint8_t       frame[128];
-    size_t        length =
-        wifi_probe_request(frame, sizeof(frame), mac, 0x123, nullptr, 0, wifi_rates_bg, sizeof(wifi_rates_bg), 6);
+    size_t        length = wifi_probe_request(frame, sizeof(frame), mac, 0x123, nullptr, 0, wifi_rates_bg,
+                                              sizeof(wifi_rates_bg), 6, nullptr, 0);
 
     const std::vector<uint8_t> expected = {
         0x40, 0x00, 0x00, 0x00,                                      // A probe request, no duration.
@@ -267,8 +267,8 @@ TEST(WifiProbeRequest, DirectedFewRatesNoChannel)
     const uint8_t rates[4] = {2, 4, 11, 22};
     const char    name[]   = "Secret";
     uint8_t       frame[128];
-    size_t        length =
-        wifi_probe_request(frame, sizeof(frame), mac, 0, reinterpret_cast<const uint8_t *>(name), 6, rates, 4, 0);
+    size_t length = wifi_probe_request(frame, sizeof(frame), mac, 0, reinterpret_cast<const uint8_t *>(name), 6, rates,
+                                       4, 0, nullptr, 0);
 
     ASSERT_EQ(length, 24u + 2 + 6 + 2 + 4);
     EXPECT_EQ(frame[24], 0);
@@ -279,8 +279,8 @@ TEST(WifiProbeRequest, DirectedFewRatesNoChannel)
     EXPECT_EQ(frame[37], 22);
 
     // Too small a buffer, and too long a name.
-    EXPECT_EQ(wifi_probe_request(frame, 30, mac, 0, nullptr, 0, rates, 4, 0), 0u);
-    EXPECT_EQ(wifi_probe_request(frame, sizeof(frame), mac, 0, frame, 33, rates, 4, 0), 0u);
+    EXPECT_EQ(wifi_probe_request(frame, 30, mac, 0, nullptr, 0, rates, 4, 0, nullptr, 0), 0u);
+    EXPECT_EQ(wifi_probe_request(frame, sizeof(frame), mac, 0, frame, 33, rates, 4, 0, nullptr, 0), 0u);
 }
 
 TEST(WifiNames, ChannelsAndSsids)

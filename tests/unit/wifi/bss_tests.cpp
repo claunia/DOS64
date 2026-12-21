@@ -38,7 +38,7 @@ int add(wifi_bss_table &table, const std::vector<uint8_t> &frame, uint8_t heard_
 
     if(!wifi_parse_beacon(frame.data(), frame.size(), &b)) return -100;
 
-    return wifi_bss_add(&table, &b, heard_on, signal, now);
+    return wifi_bss_add(&table, &b, wifi_mhz(WIFI_BAND_2GHZ, heard_on), signal, now);
 }
 
 std::string name(const wifi_bss &b) { return std::string(reinterpret_cast<const char *>(b.ssid), b.ssid_length); }
@@ -63,8 +63,8 @@ TEST(WifiBss, KeepsEachNetworkOnce)
     EXPECT_EQ(table.entries[0].security, DOS64_WIFI_SECURITY_RSN | DOS64_WIFI_SECURITY_PSK);
     EXPECT_EQ(wifi_bss_max_rate(&table.entries[0]), 108);
     EXPECT_EQ(table.entries[1].signal, DOS64_WIFI_NO_SIGNAL);
-    EXPECT_TRUE(wifi_bss_on_channel(&table, 1));
-    EXPECT_FALSE(wifi_bss_on_channel(&table, 11));
+    EXPECT_TRUE(wifi_bss_on_channel(&table, 2412));
+    EXPECT_FALSE(wifi_bss_on_channel(&table, 2462));
 }
 
 TEST(WifiBss, ChannelHeardOnAndBesideIt)

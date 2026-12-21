@@ -22,8 +22,10 @@
  *
  * On an active channel the layer sends a broadcast probe request as the dwell starts, WIFI_DWELL_ACTIVE ms; on a
  * passive one, those the device marks so, it listens for WIFI_DWELL_PASS ms, longer than a beacon interval, and sends
- * a probe request only once a beacon there showed that a network may be answered on it. The steps take the time as an
- * argument, so the host's unit tests go through a scan without a clock.
+ * a probe request only once a beacon there showed that a network may be answered on it. At 6 GHz, every channel is
+ * passive but the 15 preferred scanning channels (IEEE 802.11ax-2021 26.17.2.3.3), so that a probe request goes
+ * elsewhere only to a network a beacon, a FILS Discovery frame or a neighbour report told of. The steps take the time
+ * as an argument, so the host's unit tests go through a scan without a clock.
  */
 
 #include <base/string.h>
@@ -63,7 +65,7 @@ wifi_scan_action wifi_scan_step(wifi_scan *scan, const wifi_channel *channels, c
 
     const wifi_channel *c = &channels[scan->index];
 
-    scan->probe        = !(c->flags & WIFI_CHANNEL_PASSIVE) || (active_channel && active_channel[scan->index]);
+    scan->probe        = !wifi_scan_passive(c) || (active_channel && active_channel[scan->index]);
     scan->probed       = scan->probe;
     scan->beacon_heard = false;
     scan->tuned        = false;
@@ -79,7 +81,10 @@ void wifi_scan_tuned(wifi_scan *scan, uint64_t now)
     scan->responses = 0;
 }
 
-void wifi_scan_heard(wifi_scan *scan, const wifi_channel *channels, bool beacon, uint8_t number)
+bool wifi_scan_passive(const wifi_channel *c)
+{ return (c->flags & WIFI_CHANNEL_PASSIVE) || (wifi_band(c->mhz) == WIFI_BAND_6GHZ && !wifi_psc(c->mhz)); }
+
+void wifi_scan_heard(wifi_scan *scan, const wifi_channel *channels, bool beacon, unsigned mhz)
 {
     if(!scan->running || scan->index < 0 || !scan->tuned) return;
 
@@ -89,5 +94,5 @@ void wifi_scan_heard(wifi_scan *scan, const wifi_channel *channels, bool beacon,
 
     scan->beacons++;
 
-    if(number == channels[scan->index].number) scan->beacon_heard = true;
+    if(mhz == channels[scan->index].mhz) scan->beacon_heard = true;
 }

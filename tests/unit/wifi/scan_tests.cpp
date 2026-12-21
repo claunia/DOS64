@@ -117,11 +117,11 @@ TEST(WifiScan, PassiveChannelProbedOnceABeaconIsHeard)
     wifi_scan_tuned(&scan, 0);
 
     // Frames that are not beacons, and a beacon of another channel, change nothing.
-    wifi_scan_heard(&scan, channels.data() + 11, false, 12);
-    wifi_scan_heard(&scan, channels.data() + 11, true, 11);
+    wifi_scan_heard(&scan, channels.data() + 11, false, 2467);
+    wifi_scan_heard(&scan, channels.data() + 11, true, 2462);
     EXPECT_EQ(wifi_scan_step(&scan, channels.data() + 11, nullptr, 50), WIFI_SCAN_WAIT);
 
-    wifi_scan_heard(&scan, channels.data() + 11, true, 12);
+    wifi_scan_heard(&scan, channels.data() + 11, true, 2467);
     EXPECT_EQ(wifi_scan_step(&scan, channels.data() + 11, nullptr, 60), WIFI_SCAN_PROBE);
     EXPECT_EQ(wifi_scan_step(&scan, channels.data() + 11, nullptr, 70), WIFI_SCAN_WAIT);
     EXPECT_EQ(scan.frames, 3u);
@@ -151,7 +151,7 @@ TEST(WifiScan, PassiveChannelWithANetworkKnownIsProbed)
         wifi_scan_tuned(&scan, uint64_t(i) * 1000);
 
         // A probed channel is never probed again for a beacon.
-        wifi_scan_heard(&scan, channels.data(), true, uint8_t(i + 1));
+        wifi_scan_heard(&scan, channels.data(), true, channels[size_t(i)].mhz);
         EXPECT_EQ(wifi_scan_step(&scan, channels.data(), active, uint64_t(i) * 1000 + 1),
                   scan.probe ? WIFI_SCAN_WAIT : WIFI_SCAN_PROBE);
     }
@@ -162,16 +162,16 @@ TEST(WifiScan, FramesBeforeTheDwellAreNotCounted)
     auto      channels = band();
     wifi_scan scan     = {};
 
-    wifi_scan_heard(&scan, channels.data(), true, 1);
+    wifi_scan_heard(&scan, channels.data(), true, 2412);
     EXPECT_EQ(scan.frames, 0u);
 
     wifi_scan_start(&scan, 14);
-    wifi_scan_heard(&scan, channels.data(), true, 1);
+    wifi_scan_heard(&scan, channels.data(), true, 2412);
     ASSERT_EQ(wifi_scan_step(&scan, channels.data(), nullptr, 0), WIFI_SCAN_TUNE);
-    wifi_scan_heard(&scan, channels.data(), true, 1);
+    wifi_scan_heard(&scan, channels.data(), true, 2412);
     EXPECT_EQ(scan.frames, 0u);
     wifi_scan_tuned(&scan, 0);
-    wifi_scan_heard(&scan, channels.data(), true, 1);
+    wifi_scan_heard(&scan, channels.data(), true, 2412);
     EXPECT_EQ(scan.frames, 1u);
 }
 

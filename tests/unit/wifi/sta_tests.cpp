@@ -1143,6 +1143,7 @@ wifi_bss ht_network()
         beacon(home, 0x0401, ssid("HomeNet") + ds(6) + tim(2) + ht_capabilities() + ht_operation(6) + wmm_parameters());
 
     EXPECT_TRUE(wifi_parse_beacon(f.data(), f.size(), &parsed));
+    b.mhz         = 2437;
     b.ht          = true;
     b.ht_op_valid = true;
     b.wmm         = true;
@@ -1368,6 +1369,64 @@ TEST(WifiStation, JoinsAVhtNetworkOn80Mhz)
     ASSERT_EQ(assoc.size(), 24u + 4 + 9 + 10 + 28 + 14 + 9);
     EXPECT_EQ(hex(assoc.data() + 47, 28 + 14), "2d1aee1117ffff000000000000000000000100000000000000000000"
                                                "bf0c20018003feff8601feff8601");
+}
+
+TEST(WifiStation, JoinsAnHeNetworkAt5GhzWithVht)
+{
+    Station s;
+    auto    ht  = device_ht();
+    auto    vht = device_vht();
+    wifi_he he  = {};
+
+    // A device of 802.11ax too: 40 and 80 MHz at 5 GHz, 160 MHz, HE-MCS 0 to 11 of two streams.
+    he.phy[0] = WIFI_HE_PHY0_80MHZ | WIFI_HE_PHY0_160MHZ;
+    he.phy[1] = WIFI_HE_PHY1_LDPC;
+
+    for(auto &m : he.mcs) m = 0xFFFA;
+
+    wifi_sta_device(&s.sta, WIFI_DEVICE_QOS | WIFI_DEVICE_RATE_CONTROL, ht.data());
+    wifi_sta_device_wide(&s.sta, WIFI_WIDTH_40 | WIFI_WIDTH_80 | WIFI_WIDTH_160, vht.data());
+    wifi_sta_device_he(&s.sta, &he);
+
+    // The network of 80 MHz on 5 GHz's 44, with HE capabilities and operation.
+    wifi_bss    bss = vht_network(1);
+    wifi_beacon parsed;
+    auto f = beacon(home, 0x0401, ssid("HomeNet") + he_capabilities() + bytes_t{255, 7, 36, 0, 0, 0, 5, 0xFC, 0xFF});
+
+    ASSERT_TRUE(wifi_parse_beacon(f.data(), f.size(), &parsed));
+    ASSERT_TRUE(wifi_he_parse(parsed.he_cap, parsed.he_cap_length, &bss.he_cap));
+    bss.he           = true;
+    bss.mhz          = 5220;
+    bss.he_op_length = parsed.he_op_length;
+    std::memcpy(bss.he_op, parsed.he_op, parsed.he_op_length);
+
+    associate(s, bss, nullptr);
+    EXPECT_TRUE(s.sta.vht);
+    EXPECT_TRUE(s.sta.he);
+    EXPECT_EQ(s.sta.width, 80);
+    EXPECT_EQ(s.sta.center_mhz, 5210);
+    EXPECT_TRUE(s.logged_line("802.11ax: yes"));
+
+    // HT and VHT Capabilities, then HE Capabilities without 160 MHz, on 80: no map of 160 MHz.
+    const bytes_t &assoc = s.sent[1];
+
+    ASSERT_EQ(assoc.size(), 24u + 4 + 9 + 10 + 28 + 14 + 24 + 9);
+    EXPECT_EQ(hex(assoc.data() + 47 + 28 + 14, 24), "ff1623000000000000"
+                                                    "0420000000000000000000"
+                                                    "faff"
+                                                    "faff");
+
+    // Without VHT, no HE at 5 GHz: a network that does not require VHT's selector is joined with HT alone.
+    Station t;
+
+    bss.rate_count--;
+
+    wifi_sta_device(&t.sta, WIFI_DEVICE_QOS | WIFI_DEVICE_RATE_CONTROL, ht.data());
+    wifi_sta_device_wide(&t.sta, WIFI_WIDTH_40, nullptr);
+    wifi_sta_device_he(&t.sta, &he);
+    associate(t, bss, nullptr);
+    EXPECT_FALSE(t.sta.he);
+    EXPECT_TRUE(t.logged_line("802.11ax: no: at 5 GHz an HE station is a VHT one"));
 }
 
 TEST(WifiStation, JoinsWithHtWhereItsWidthIsNotTheNetworks)

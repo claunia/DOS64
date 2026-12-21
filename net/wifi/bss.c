@@ -24,40 +24,60 @@
 #include <base/string.h>
 #include <net/wifi.h>
 
-int wifi_bss_add(wifi_bss_table *table, const wifi_beacon *beacon, uint8_t heard_on, int8_t signal, uint64_t now)
+/** The entry of a new access point: a free one, or the one heard longest ago's. Its index. */
+static int new_entry(wifi_bss_table *table, const uint8_t bssid[6])
 {
-    uint8_t   channel = beacon->channel ? beacon->channel : heard_on;
-    wifi_bss *bss     = NULL;
-    int       index   = WIFI_BSS_KNOWN;
+    int index;
+
+    if(table->count < WIFI_BSS_MAX)
+        index = (int)table->count++;
+    else
+    {
+        // Full: the network heard longest ago makes room.
+        index = 0;
+
+        for(unsigned i = 1; i < table->count; i++)
+            if(table->entries[i].last < table->entries[index].last) index = (int)i;
+    }
+
+    wifi_bss *bss = &table->entries[index];
+
+    base_memset(bss, 0, sizeof(*bss));
+    base_memcpy(bss->bssid, bssid, 6);
+    bss->signal = DOS64_WIFI_NO_SIGNAL;
+    return index;
+}
+
+int wifi_bss_add(wifi_bss_table *table, const wifi_beacon *beacon, unsigned heard_mhz, int8_t signal, uint64_t now)
+{
+    unsigned  mhz   = wifi_beacon_mhz(beacon, heard_mhz);
+    wifi_bss *bss   = NULL;
+    int       index = WIFI_BSS_KNOWN;
 
     for(unsigned i = 0; i < table->count && !bss; i++)
         if(!base_memcmp(table->entries[i].bssid, beacon->bssid, 6)) bss = &table->entries[i];
 
+    // One only reported until now is new to whoever lists the networks heard.
+    if(bss && bss->reported)
+    {
+        index         = (int)(bss - table->entries);
+        bss->reported = false;
+        bss->signal   = DOS64_WIFI_NO_SIGNAL;
+    }
+
     if(!bss)
     {
-        if(table->count < WIFI_BSS_MAX)
-            index = (int)table->count++;
-        else
-        {
-            // Full: the network heard longest ago makes room.
-            index = 0;
-
-            for(unsigned i = 1; i < table->count; i++)
-                if(table->entries[i].last < table->entries[index].last) index = (int)i;
-        }
-
-        bss = &table->entries[index];
-        base_memset(bss, 0, sizeof(*bss));
-        base_memcpy(bss->bssid, beacon->bssid, 6);
-        bss->signal = DOS64_WIFI_NO_SIGNAL;
+        index = new_entry(table, beacon->bssid);
+        bss   = &table->entries[index];
     }
 
     // Heard beside its channel, its signal is weaker than on it.
-    if(channel == heard_on || bss->signal == DOS64_WIFI_NO_SIGNAL) bss->signal = signal;
+    if(mhz == heard_mhz || bss->signal == DOS64_WIFI_NO_SIGNAL) bss->signal = signal;
 
     bss->heard++;
     bss->last         = now;
-    bss->channel      = channel;
+    bss->mhz          = (uint16_t)mhz;
+    bss->channel      = (uint8_t)wifi_channel_of(mhz);
     bss->interval     = beacon->interval;
     bss->capabilities = beacon->capabilities;
     bss->security     = beacon->security;
@@ -82,6 +102,22 @@ int wifi_bss_add(wifi_bss_table *table, const wifi_beacon *beacon, uint8_t heard
     if(beacon->vht_op) base_memcpy(bss->vht_op, beacon->vht_op, WIFI_VHT_OP);
 
     if(beacon->dtim_period) bss->dtim_period = beacon->dtim_period;
+
+    // 802.11ax's: its HE capabilities and operation, and at 6 GHz its HE 6 GHz Band Capabilities.
+    wifi_he he;
+
+    if(beacon->he_cap && wifi_he_parse(beacon->he_cap, beacon->he_cap_length, &he))
+    {
+        he.band_6ghz = beacon->he_6ghz;
+        bss->he_cap  = he;
+        bss->he      = true;
+    }
+    else
+        bss->he = false;
+
+    bss->he_op_length = beacon->he_op && beacon->he_op_length <= WIFI_HE_OP_MAX ? beacon->he_op_length : 0;
+
+    if(bss->he_op_length) base_memcpy(bss->he_op, beacon->he_op, bss->he_op_length);
 
     // Its beacons tell whether it hides its name; it keeps the name a probe response gave it.
     if(!beacon->probe_response) bss->hidden = beacon->hidden;
@@ -140,12 +176,82 @@ unsigned wifi_bss_expire(wifi_bss_table *table, uint64_t now, uint64_t age)
     return gone;
 }
 
-bool wifi_bss_on_channel(const wifi_bss_table *table, uint8_t channel)
+int wifi_bss_add_reported(wifi_bss_table *table, const wifi_neighbor *ap, const wifi_bss *reporter, uint64_t now)
+{
+    if(!ap->bssid_valid || wifi_band(ap->mhz) != WIFI_BAND_6GHZ) return -2;
+
+    for(unsigned i = 0; i < table->count; i++)
+    {
+        wifi_bss *b = &table->entries[i];
+
+        if(base_memcmp(b->bssid, ap->bssid, 6)) continue;
+
+        // Heard itself: what it beacons is better than what is said of it. Reported again: kept a minute more.
+        if(b->reported) b->last = now;
+
+        return WIFI_BSS_KNOWN;
+    }
+
+    int       index = new_entry(table, ap->bssid);
+    wifi_bss *b     = &table->entries[index];
+
+    b->reported   = true;
+    b->last       = now;
+    b->mhz        = ap->mhz;
+    b->channel    = (uint8_t)wifi_channel_of(ap->mhz);
+    b->short_ssid = ap->short_ssid_valid ? ap->short_ssid : 0;
+    b->interval   = 100;
+
+    // Its name is the reporter's when said to be, or when its Short SSID is the reporter's name's.
+    bool same = (ap->params_valid && (ap->params & WIFI_RNR_SAME_SSID)) ||
+                (ap->short_ssid_valid && reporter->ssid_length &&
+                 ap->short_ssid == wifi_short_ssid(reporter->ssid, reporter->ssid_length));
+
+    if(same && reporter->ssid_length)
+    {
+        base_memcpy(b->ssid, reporter->ssid, reporter->ssid_length);
+        b->ssid_length = reporter->ssid_length;
+        b->security    = reporter->security;
+    }
+    else
+        b->hidden = true;
+
+    return index;
+}
+
+bool wifi_bss_on_channel(const wifi_bss_table *table, unsigned mhz)
 {
     for(unsigned i = 0; i < table->count; i++)
-        if(table->entries[i].channel == channel) return true;
+        if(table->entries[i].mhz == mhz) return true;
 
     return false;
+}
+
+bool wifi_6ghz_security(const wifi_bss *bss, const char **why)
+{
+    const char *reason = NULL;
+    wifi_rsn    rsn;
+
+    if(!(bss->security & DOS64_WIFI_SECURITY_RSN) || !bss->rsn_length ||
+       !wifi_rsn_parse(bss->rsn, bss->rsn_length, &rsn))
+        reason = "6 GHz takes WPA3 or OWE alone, and it has neither WPA2 nor WPA3 (OWE is not supported)";
+    else if(!(rsn.akms & WIFI_AKM_SAE))
+        reason = "6 GHz takes WPA3 alone, and it does not offer SAE";
+    else if(!(rsn.capabilities & WIFI_RSN_CAPABILITY_MFPR))
+        reason = "6 GHz requires protected management frames, and it does not require them";
+    else
+    {
+        bool h2e = bss->rsnx_length >= 3 && (bss->rsnx[2] & WIFI_RSNX_H2E);
+
+        for(unsigned i = 0; i < bss->rate_count && !h2e; i++)
+            if(bss->rates[i] == (WIFI_RATE_BASIC | 123)) h2e = true;
+
+        if(!h2e) reason = "6 GHz takes SAE's hash-to-element alone, and it does not offer it";
+    }
+
+    if(why) *why = reason;
+
+    return reason == NULL;
 }
 
 int wifi_bss_compare(const wifi_bss *a, const wifi_bss *b)
@@ -163,6 +269,38 @@ uint8_t wifi_bss_max_rate(const wifi_bss *bss)
         if((bss->rates[i] & 0x7F) > best) best = bss->rates[i] & 0x7F;
 
     return best;
+}
+
+int wifi_bss_find_join(const wifi_bss_table *table, const uint8_t *ssid, uint8_t ssid_length, const uint8_t *bssid,
+                       bool sae)
+{
+    int best = -1, heard = -1, reported = -1;
+
+    for(unsigned i = 0; i < table->count; i++)
+    {
+        const wifi_bss *b = &table->entries[i];
+
+        if(b->ssid_length != ssid_length || base_memcmp(b->ssid, ssid, ssid_length)) continue;
+
+        if(bssid && base_memcmp(b->bssid, bssid, 6)) continue;
+
+        if(b->reported)
+        {
+            if(reported < 0) reported = (int)i;
+
+            continue;
+        }
+
+        if(heard < 0 || wifi_bss_compare(b, &table->entries[heard]) < 0) heard = (int)i;
+
+        // 6 GHz first, heard well enough, of a security it allows.
+        if(sae && wifi_band(b->mhz) == WIFI_BAND_6GHZ && b->signal != DOS64_WIFI_NO_SIGNAL &&
+           b->signal >= WIFI_6GHZ_PREFERRED && wifi_6ghz_security(b, NULL) &&
+           (best < 0 || wifi_bss_compare(b, &table->entries[best]) < 0))
+            best = (int)i;
+    }
+
+    return best >= 0 ? best : heard >= 0 ? heard : reported;
 }
 
 int wifi_bss_find(const wifi_bss_table *table, const uint8_t *ssid, uint8_t ssid_length, const uint8_t *bssid)

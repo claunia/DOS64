@@ -32,6 +32,11 @@
  * connected, the device becomes a network interface of the stack, as a NIC driver's card, and DHCP configures it; it
  * goes away as the connection ends, and the filter takes every frame again.
  *
+ * Each device is told CONFIG.SYS's country (D305), and one that does not keep the regulatory rules itself has its
+ * channels cut to those the country allows. Channels are told apart by their frequency, as their numbers repeat from
+ * band to band; the 2.4 and 5 GHz networks' Reduced Neighbor Reports and the FILS Discovery frames put the 6 GHz
+ * access points they tell of in the table, so that their channels are probed (D306).
+ *
  * The networks NET.CFG saves for a device (D296) are read again as it is added, and joined by the layer itself once a
  * scan ends while the device has joined none: the first heard, in NET.CFG's order, then the next when a join fails,
  * each tried once in a round. A connection of theirs that ends starts a scan, and a round again; any other scan that
@@ -53,12 +58,14 @@
 
 #include "core/log.h"
 #include "core/netif.h"
+#include "core/nls.h"
 #include "core/syscall.h"
 #include "dev/random.h"
 #include "dev/timer.h"
 #include "wifi/wifi.h"
 
 #define WIFI_DEVICES 4
+#define REPORTED_MAX 16  ///< The access points one neighbour report names that are taken.
 #define TICK_MS      10
 #define QUEUED       4      ///< Management and EAPOL frames waiting to be sent.
 #define QUEUED_MAX   512    ///< The longest of them.
@@ -75,11 +82,14 @@ typedef struct
 typedef struct
 {
     dos64_wifi_device *device;
-    unsigned           generation;  ///< Grows as the device goes, so that a step that waited knows.
-    bool               busy;        ///< A step calls the device.
-    wifi_channel       channels[WIFI_CHANNELS_MAX];
+    unsigned           generation;                   ///< Grows as the device goes, so that a step that waited knows.
+    bool               busy;                         ///< A step calls the device.
+    wifi_channel       channels[WIFI_CHANNELS_MAX];  ///< Those scanned: the device's, as the country allows them.
     unsigned           channel_count;
-    int                current;  ///< The channel tuned, of channels; -1 for none.
+    uint16_t           country_code;  ///< The DOS country code the device was told of; 0 for none named.
+    bool               country_told;  ///< It was told one.
+    char               country[2];    ///< And its ISO 3166 letters.
+    int                current;       ///< The channel tuned, of channels; -1 for none.
     unsigned           filter;
     uint8_t            filter_bssid[6];
     uint16_t           sequence;
@@ -172,15 +182,41 @@ static bool tune(wifi_interface *i, int index)
     return true;
 }
 
-/** Sends a broadcast probe request on the channel tuned: false when the device went away meanwhile. */
+/**
+ * Sends a probe request on the channel tuned: false when the device went away meanwhile. A broadcast one, of any
+ * network; at 6 GHz, but on its preferred scanning channels, one to an access point heard or reported there, for its
+ * name (IEEE 802.11ax-2021 26.17.2.3.2). It names the device's rates of the band, and at 6 GHz its HE capabilities.
+ */
 static bool probe(wifi_interface *i)
 {
     dos64_wifi_device *d = i->device;
-    uint8_t            frame[128];
-    const uint8_t     *rates      = d->rates ? d->rates : wifi_rates_bg;
-    unsigned           rate_count = d->rates ? d->rate_count : sizeof(wifi_rates_bg);
-    uint8_t            channel    = i->current >= 0 ? i->channels[i->current].number : 0;
-    size_t length = wifi_probe_request(frame, sizeof(frame), d->mac, i->sequence, NULL, 0, rates, rate_count, channel);
+    uint8_t            frame[192], rates[WIFI_RATES_MAX], extra[48];
+    unsigned           mhz          = i->current >= 0 ? i->channels[i->current].mhz : 0;
+    bool               six          = wifi_band(mhz) == WIFI_BAND_6GHZ;
+    unsigned           rate_count   = wifi_band_rates(mhz, i->sta.device_rates, i->sta.device_rate_count, rates);
+    uint8_t            channel      = i->current >= 0 && !six ? i->channels[i->current].number : 0;
+    size_t             extra_length = 0;
+    const wifi_bss    *to           = NULL;
+
+    if(six && i->sta.device_he_valid)
+    {
+        extra_length = wifi_he_element(extra, sizeof(extra), &i->sta.device_he);
+        extra_length +=
+            wifi_he_6ghz_element(extra + extra_length, sizeof(extra) - extra_length, i->sta.device_he.band_6ghz);
+    }
+
+    if(six && !wifi_psc(mhz))
+        for(unsigned n = 0; n < i->table.count && !to; n++)
+            if(i->table.entries[n].mhz == mhz) to = &i->table.entries[n];
+
+    size_t length = wifi_probe_request(frame, sizeof(frame), d->mac, i->sequence, to ? to->ssid : NULL,
+                                       to ? to->ssid_length : 0, rates, rate_count, channel, extra, extra_length);
+
+    if(length && to)
+    {
+        base_memcpy(frame + 4, to->bssid, 6);
+        base_memcpy(frame + 16, to->bssid, 6);
+    }
 
     i->sequence = (i->sequence + 1) & 0xFFF;
 
@@ -218,8 +254,10 @@ static void log_dwell(const wifi_interface *i, int index)
     else
         base_snprintf(probed, sizeof(probed), "probe request not sent (error %d)", -i->probe_result);
 
-    klog("wifi", "%s: channel %u (%u MHz): %s; %u frames, %u beacons and probe responses, %u of them probe responses",
-         name_of(i), c->number, c->mhz, probed, i->scan.frames, i->scan.beacons, i->scan.responses);
+    klog("wifi",
+         "%s: channel %u of %s (%u MHz%s): %s; %u frames, %u beacons and probe responses, %u of them probe responses",
+         name_of(i), c->number, wifi_band_name(c->mhz), c->mhz, wifi_psc(c->mhz) ? ", preferred scanning" : "", probed,
+         i->scan.frames, i->scan.beacons, i->scan.responses);
 }
 
 static void log_network(const wifi_interface *i, const wifi_bss *b, const char *prefix)
@@ -232,9 +270,18 @@ static void log_network(const wifi_interface *i, const wifi_bss *b, const char *
 
     unsigned rate = wifi_bss_max_rate(b);
 
-    klog("wifi", "%s: %s%s channel %u, %s, %s%s, %u%s Mbit/s: \"%s\"%s", name_of(i), prefix,
-         net_format_mac(b->bssid, mac), b->channel, signal, wifi_security_name(b->security), b->ht ? ", 802.11n" : "",
-         rate / 2, rate & 1 ? ".5" : "", ssid, b->hidden ? " (hidden)" : "");
+    if(b->reported)
+    {
+        klog("wifi", "%s: %s%s channel %u of %s (%u MHz), reported by a neighbour, not heard yet: \"%s\"%s", name_of(i),
+             prefix, net_format_mac(b->bssid, mac), b->channel, wifi_band_name(b->mhz), b->mhz, ssid,
+             b->ssid_length ? "" : " (name not told)");
+        return;
+    }
+
+    klog("wifi", "%s: %s%s channel %u of %s, %s, %s%s%s, %u%s Mbit/s: \"%s\"%s", name_of(i), prefix,
+         net_format_mac(b->bssid, mac), b->channel, wifi_band_name(b->mhz), signal, wifi_security_name(b->security),
+         b->ht ? ", 802.11n" : "", b->he ? ", 802.11ax" : "", rate / 2, rate & 1 ? ".5" : "", ssid,
+         b->hidden ? " (hidden)" : "");
 }
 
 // NET.CFG's networks, below with the system calls.
@@ -263,9 +310,9 @@ static void finish(wifi_interface *i)
     wifi_bss_expire(&i->table, timer_ticks(), WIFI_BSS_AGE);
     i->scans++;
 
-    klog("wifi", "%s: scan done in %llu ms: %u networks; %u probe requests sent, %u failed; back on channel %u",
+    klog("wifi", "%s: scan done in %llu ms: %u networks; %u probe requests sent, %u failed; back on channel %u of %s",
          d->name, (unsigned long long)(timer_ticks() - i->started), i->table.count, i->probes - i->probes_failed,
-         i->probes_failed, i->channels[back].number);
+         i->probes_failed, i->channels[back].number, wifi_band_name(i->channels[back].mhz));
 
     for(unsigned n = 0; n < i->table.count; n++) log_network(i, &i->table.entries[n], "");
 
@@ -369,6 +416,89 @@ static bool start_timer(const wifi_interface *i)
     return false;
 }
 
+/**
+ * Takes the device's channels, as its country allows them when it does not keep the rules itself, and logs them by
+ * band; the channel tuned stays, found again by its frequency.
+ */
+static void load_channels(wifi_interface *i)
+{
+    const dos64_wifi_device *d = i->device;
+    static wifi_channel      all[WIFI_CHANNELS_MAX];
+    unsigned                 n       = 0;
+    unsigned                 current = i->current >= 0 ? i->channels[i->current].mhz : 0;
+
+    for(unsigned k = 0; k < d->channel_count && n < WIFI_CHANNELS_MAX; k++)
+        all[n++] = (wifi_channel){d->channels[k].mhz, d->channels[k].number, d->channels[k].flags};
+
+    bool own = wifi_device_regulatory(d);
+
+    if(own)
+    {
+        base_memcpy(i->channels, all, n * sizeof(all[0]));
+        i->channel_count = n;
+    }
+    else
+        i->channel_count = wifi_regulatory_apply(i->country, all, n, i->channels);
+
+    unsigned by_band[3] = {0}, passive[3] = {0};
+
+    i->current = -1;
+
+    for(unsigned k = 0; k < i->channel_count; k++)
+    {
+        unsigned band = wifi_band(i->channels[k].mhz);
+
+        if(band <= WIFI_BAND_6GHZ)
+        {
+            by_band[band]++;
+
+            if(wifi_scan_passive(&i->channels[k])) passive[band]++;
+        }
+
+        if(i->channels[k].mhz == current) i->current = (int)k;
+    }
+
+    klog("wifi",
+         "%s: %u channels of the device's %u, %s: 2.4 GHz %u (%u passive), 5 GHz %u (%u passive), 6 GHz %u (%u "
+         "passive, %u preferred scanning channels active)",
+         d->name, i->channel_count, d->channel_count,
+         own ? "as the device keeps the country's rules itself" : "as the country's rules allow", by_band[0],
+         passive[0], by_band[1], passive[1], by_band[2], passive[2], by_band[2] - passive[2]);
+}
+
+/**
+ * Tells the device the country CONFIG.SYS names, when it is new to it, and takes its channels again: false when the
+ * device went away meanwhile.
+ */
+static bool regulatory(wifi_interface *i)
+{
+    dos64_wifi_device *d    = i->device;
+    uint16_t           code = nls_named_country();
+
+    if(i->country_told && code == i->country_code) return true;
+
+    int (*set_country)(void *, const char[2]) = wifi_device_set_country(d);
+    unsigned generation                       = i->generation;
+    int      r                                = 0;
+
+    i->country_code = code;
+    i->country_told = true;
+    wifi_country(code, i->country);
+
+    if(set_country) r = set_country(d->context, i->country);
+
+    if(i->generation != generation) return false;
+
+    klog("wifi", "%s: country %03u%s, \"%c%c\" in ISO 3166: %s rules; %s (%d)", d->name, code,
+         code ? "" : " (CONFIG.SYS names none)", i->country[0], i->country[1], wifi_regulatory_name(i->country),
+         !set_country ? "the device is not told of it, having no set_country"
+         : r < 0      ? "the device did not take it"
+                      : "the device took it",
+         r);
+    load_channels(i);
+    return true;
+}
+
 /** Starts a scan of interface @p i, unless one goes on: 0, or a negated DOS64_E_* code. */
 static int start_scan(wifi_interface *i)
 {
@@ -381,7 +511,7 @@ static int start_scan(wifi_interface *i)
     // A passive channel is probed when a network was heard on it lately.
     wifi_bss_expire(&i->table, now, WIFI_BSS_AGE);
 
-    for(unsigned n = 0; n < i->channel_count; n++) i->active[n] = wifi_bss_on_channel(&i->table, i->channels[n].number);
+    for(unsigned n = 0; n < i->channel_count; n++) i->active[n] = wifi_bss_on_channel(&i->table, i->channels[n].mhz);
 
     wifi_scan_start(&i->scan, i->channel_count);
     i->before        = i->current;
@@ -654,10 +784,19 @@ static bool start_join(wifi_interface *i)
 
     wifi_bss_expire(&i->table, now, WIFI_BSS_AGE);
 
-    int  found = wifi_bss_find(&i->table, i->join_ssid, i->join_ssid_length, i->join_any ? NULL : i->join_bssid);
+    int  found = wifi_bss_find_join(&i->table, i->join_ssid, i->join_ssid_length, i->join_any ? NULL : i->join_bssid,
+                                    i->password_length != 0);
     char ssid[40];
 
     wifi_printable_ssid(i->join_ssid, i->join_ssid_length, ssid, sizeof(ssid));
+
+    // Only reported by a neighbour: its own beacon or probe response is needed, which a scan of its channel gets.
+    if(found >= 0 && i->table.entries[found].reported)
+    {
+        klog("wifi", "%s: \"%s\" is only known by a neighbour report, on %u MHz: %s", d->name, ssid,
+             i->table.entries[found].mhz, i->join_scanned ? "not heard on its channel" : "scanning for it");
+        found = -1;
+    }
 
     if(found < 0)
     {
@@ -680,14 +819,22 @@ static bool start_join(wifi_interface *i)
     i->joining = false;
 
     for(unsigned n = 0; n < i->channel_count; n++)
-        if(i->channels[n].number == bss.channel) channel = (int)n;
+        if(i->channels[n].mhz == bss.mhz) channel = (int)n;
+
+    if(wifi_band(bss.mhz) == WIFI_BAND_6GHZ)
+        klog("wifi", "%s: \"%s\" is joined at 6 GHz, channel %u, heard at %d dBm", d->name, ssid, bss.channel,
+             bss.signal);
 
     if(channel < 0)
     {
-        klog("wifi", "%s: \"%s\" is on channel %u, which the device does not have", d->name, ssid, bss.channel);
+        klog("wifi", "%s: \"%s\" is on channel %u of %s, which the device does not have", d->name, ssid, bss.channel,
+             wifi_band_name(bss.mhz));
         join_failed(i, DOS64_WIFI_FAIL_DEVICE);
         return true;
     }
+
+    // The widest channel the device may use there.
+    bss.max_width = (uint16_t)wifi_channel_max_width(i->channels[channel].flags);
 
     unsigned           generation = i->generation;
     dos64_wifi_channel tuned      = {i->channels[channel].mhz, i->channels[channel].number, i->channels[channel].flags};
@@ -816,12 +963,6 @@ DOS64_KERNEL_API int dos64k_wifi_register(dos64_wifi_device *device)
     i->before     = -1;
     i->filter     = DOS64_WIFI_FILTER_ALL;
 
-    for(unsigned n = 0; n < device->channel_count && n < WIFI_CHANNELS_MAX; n++)
-    {
-        i->channels[n] = (wifi_channel){device->channels[n].mhz, device->channels[n].number, device->channels[n].flags};
-        i->channel_count++;
-    }
-
     base_snprintf(device->name, sizeof(device->name), "wlan%d", index);
     device->index = index;
 
@@ -842,7 +983,25 @@ DOS64_KERNEL_API int dos64k_wifi_register(dos64_wifi_device *device)
 
     i->device = device;
     klog("wifi", "%s: %s device %s, %u channels from %u to %u MHz", device->name, device->driver,
-         net_format_mac(device->mac, mac), i->channel_count, i->channels[0].mhz, i->channels[i->channel_count - 1].mhz);
+         net_format_mac(device->mac, mac), device->channel_count, device->channels[0].mhz,
+         device->channels[device->channel_count - 1].mhz);
+
+    // CONFIG.SYS's country, and the channels it allows.
+    i->busy = true;
+
+    if(!regulatory(i)) return index;
+
+    i->busy = false;
+
+    if(!i->channel_count)
+    {
+        klog("wifi", "%s: the country's rules leave it no channel", device->name);
+        i->device = NULL;
+
+        if(device->stop) device->stop(device->context);
+
+        return -DOS64_E_NOT_SUPPORTED;
+    }
 
     // NET.CFG's networks, joined after the first scan.
     auto_load(i);
@@ -884,6 +1043,76 @@ DOS64_KERNEL_API void dos64k_wifi_unregister(dos64_wifi_device *device)
     klog("wifi", "%s: taken away", device->name);
 }
 
+/** Marks the channel of @p mhz as one to probe, a network being there, for the scan going on or the next. */
+static void probe_channel(wifi_interface *i, unsigned mhz)
+{
+    for(unsigned n = 0; n < i->channel_count; n++)
+        if(i->channels[n].mhz == mhz) i->active[n] = true;
+}
+
+/** The 6 GHz access points a beacon's Reduced Neighbor Report names, put in the table as reported. */
+static void neighbours(wifi_interface *i, const wifi_beacon *b)
+{
+    wifi_neighbor aps[REPORTED_MAX];
+    unsigned      n        = wifi_rnr_parse(b->rnr, b->rnr_length, aps, REPORTED_MAX);
+    int           reporter = -1;
+
+    for(unsigned k = 0; k < i->table.count && reporter < 0; k++)
+        if(!base_memcmp(i->table.entries[k].bssid, b->bssid, 6)) reporter = (int)k;
+
+    if(reporter < 0) return;
+
+    for(unsigned k = 0; k < n; k++)
+    {
+        wifi_bss rep   = i->table.entries[reporter];
+        int      added = wifi_bss_add_reported(&i->table, &aps[k], &rep, timer_ticks());
+
+        if(added < 0) continue;
+
+        char mac[NET_MAC_TEXT], by[NET_MAC_TEXT];
+
+        klog("wifi",
+             "%s: %s's neighbour report names %s, operating class %u, channel %u (%u MHz), short SSID %08X%s, BSS "
+             "parameters %02X%s",
+             name_of(i), net_format_mac(b->bssid, by), net_format_mac(aps[k].bssid, mac), aps[k].op_class,
+             aps[k].channel, aps[k].mhz, aps[k].short_ssid, aps[k].short_ssid_valid ? "" : " (not given)",
+             aps[k].params, i->table.entries[added].ssid_length ? ", the reporter's network" : "");
+        probe_channel(i, aps[k].mhz);
+    }
+}
+
+/** A FILS Discovery frame heard: its access point, as reported, until its probe response or beacon is heard. */
+static void discovered(wifi_interface *i, const wifi_fils *fils, unsigned mhz)
+{
+    wifi_neighbor ap       = {.mhz = (uint16_t)mhz, .bssid_valid = true, .short_ssid_valid = true};
+    wifi_bss      reporter = {0};
+
+    ap.short_ssid = fils->short_ssid;
+    ap.channel    = (uint8_t)wifi_channel_of(mhz);
+    base_memcpy(ap.bssid, fils->bssid, 6);
+
+    // Named in full, it is its own reporter.
+    if(fils->ssid)
+    {
+        base_memcpy(reporter.ssid, fils->ssid, fils->ssid_length);
+        reporter.ssid_length = fils->ssid_length;
+        ap.params_valid      = true;
+        ap.params            = WIFI_RNR_SAME_SSID;
+    }
+
+    int added = wifi_bss_add_reported(&i->table, &ap, &reporter, timer_ticks());
+
+    if(added >= 0)
+    {
+        char mac[NET_MAC_TEXT];
+
+        klog("wifi", "%s: FILS Discovery from %s on %u MHz, short SSID %08X, beacon interval %u TU", name_of(i),
+             net_format_mac(fils->bssid, mac), mhz, fils->short_ssid, fils->interval);
+    }
+
+    probe_channel(i, mhz);
+}
+
 DOS64_KERNEL_API void dos64k_wifi_receive(dos64_wifi_device *device, const void *frame, size_t length, int signal_dbm,
                                           unsigned mhz)
 {
@@ -893,16 +1122,16 @@ DOS64_KERNEL_API void dos64k_wifi_receive(dos64_wifi_device *device, const void 
 
     i->rx_frames++;
 
-    // The channel it was heard on: the one of that frequency, else the one tuned.
-    uint8_t heard = i->current >= 0 ? i->channels[i->current].number : 0;
-
-    for(unsigned n = 0; mhz && n < i->channel_count; n++)
-        if(i->channels[n].mhz == mhz) heard = i->channels[n].number;
+    // The frequency it was heard on: the device's, else the channel tuned's.
+    unsigned heard = mhz ? mhz : i->current >= 0 ? i->channels[i->current].mhz : 0;
 
     wifi_beacon b;
-    bool        beacon = wifi_parse_beacon(frame, length, &b);
+    wifi_fils   fils;
+    bool        beacon    = wifi_parse_beacon(frame, length, &b);
+    bool        discovery = !beacon && wifi_parse_fils_discovery(frame, length, &fils);
 
-    wifi_scan_heard(&i->scan, i->channels, beacon, beacon && b.channel ? b.channel : heard);
+    // A FILS Discovery frame stands for a beacon: a network is there, which may be asked.
+    wifi_scan_heard(&i->scan, i->channels, beacon || discovery, beacon ? wifi_beacon_mhz(&b, heard) : heard);
 
     if(beacon && b.probe_response && i->scan.running && i->scan.tuned) i->scan.responses++;
 
@@ -914,7 +1143,11 @@ DOS64_KERNEL_API void dos64k_wifi_receive(dos64_wifi_device *device, const void 
 
         // A scan logs what it heard as it ends; a network heard between scans is logged as it comes.
         if(added >= 0 && !i->scan.running) log_network(i, &i->table.entries[added], "network heard: ");
+
+        if(b.rnr) neighbours(i, &b);
     }
+    else if(discovery)
+        discovered(i, &fils, heard);
 
     // The station's network: on a copy, which it decrypts in place. Nothing calls the device meanwhile.
     if(station_active(i) && length <= sizeof(i->rx) && !i->receiving)
@@ -947,6 +1180,7 @@ static int64_t sys_interface(syscall_frame *frame)
     base_strlcpy(info.name, i->device->name, sizeof(info.name));
     base_strlcpy(info.driver, i->device->driver, sizeof(info.driver));
     base_memcpy(info.mac, i->device->mac, 6);
+    base_memcpy(info.country, i->country, 2);
 
     if(i->current >= 0)
     {
@@ -973,6 +1207,16 @@ static int64_t sys_scan(syscall_frame *frame)
 
     // A scan would take the device off its network's channel.
     if(i->joining || station_active(i)) return SYSCALL_ERROR(DOS64_E_NOT_READY);
+
+    // CONFIG.SYS's country may have changed since: the device is told before it scans.
+    if(!i->busy && !i->scan.running)
+    {
+        i->busy = true;
+
+        if(!regulatory(i)) return SYSCALL_ERROR(DOS64_E_NOT_READY);
+
+        i->busy = false;
+    }
 
     int r = start_scan(i);
 
@@ -1026,20 +1270,18 @@ static int64_t sys_networks(syscall_frame *frame)
             .channel      = b->channel,
             .signal       = b->signal,
             .max_rate     = wifi_bss_max_rate(b),
-            .mhz          = (uint16_t)wifi_channel_mhz(b->channel),
+            .mhz          = b->mhz,
             .security     = b->security,
             .capabilities = b->capabilities,
             .interval     = b->interval,
             .ht           = b->ht,
+            .he           = b->he,
+            .flags        = b->reported ? DOS64_WIFI_NETWORK_REPORTED : 0,
             .age          = (uint32_t)(now - b->last),
         };
 
         base_memcpy(w.bssid, b->bssid, 6);
         base_memcpy(w.ssid, b->ssid, b->ssid_length);
-
-        // A channel of the device's gives its frequency, whatever its band.
-        for(unsigned c = 0; c < i->channel_count; c++)
-            if(i->channels[c].number == b->channel) w.mhz = i->channels[c].mhz;
 
         int64_t r = user_write(&to[k], &w, sizeof(w));
 
@@ -1327,7 +1569,7 @@ static int64_t sys_state(syscall_frame *frame)
         .reason         = s->reason,
         .channel        = s->channel,
         .signal         = s->signal,
-        .mhz            = (uint16_t)wifi_channel_mhz(s->channel),
+        .mhz            = s->mhz,
         .security       = s->security,
         .rate           = s->data_rate,
         .net_index      = net_index_of(i),
@@ -1353,9 +1595,6 @@ static int64_t sys_state(syscall_frame *frame)
     if(s->state == DOS64_WIFI_STATE_CONNECTED) state.connected_ms = (uint32_t)(timer_ticks() - s->connected_at);
 
     wifi_peer_state(i->device, s, &state);
-
-    for(unsigned c = 0; c < i->channel_count; c++)
-        if(i->channels[c].number == s->channel) state.mhz = i->channels[c].mhz;
 
     void    *to = (void *)SYSCALL_ARG1(frame);
     uint32_t size;

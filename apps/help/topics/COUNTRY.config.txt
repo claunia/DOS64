@@ -24,5 +24,21 @@ page that cannot be used gives "Invalid country code or code page".
 Programs, CHCP among them, can change the country and code page later only
 once NLSFUNC has run (INSTALL=C:\DOS64\NLSFUNC.EXE).
 
+The country also decides the radio channels a Wi-Fi card may use: DOS64
+tells each card the country, as ISO 3166's two letters (034 is ES, 001
+US, 044 GB), and a card whose firmware keeps the rules, as the Intel
+cards' does, opens the channels that country allows, 6 GHz's among them
+where it has them. For a card that does not keep the rules itself, DOS64
+leaves out the channels the country does not allow and only listens on
+those where the card may not send first: Europe's rules for the countries
+of the European Economic Area, Switzerland and the United Kingdom, the
+United States' for 001, and the world's elsewhere, which send first on
+2.4 GHz's channels 1 to 11 alone. Without a COUNTRY line the cards
+follow the world's rules, though dates and numbers are written as in the
+United States; codes that name no one country, as 003 and 061, do too. A
+country NLSFUNC lets a program choose later is told to the cards as they
+next scan. The system's log tells the country each card was told and the
+channels it then has; IPCONFIG /ALL shows the country.
+
   COUNTRY=049,850
     Uses the German formats, in code page 850.

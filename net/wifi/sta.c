@@ -30,8 +30,11 @@
  * is done here, for data frames unless the device installed the key, for management frames always.
  *
  * A device with QoS joins a network with WMM sending QoS data frames, of TID 0, and one with 802.11n's HT
- * capabilities too an 802.11n network, on 20 MHz, its association request carrying them (D297). A-MSDUs received are
- * taken apart; the access point's Block Ack sessions are declined, the devices leaving A-MPDUs' reordering to no one.
+ * capabilities too an 802.11n network, its association request carrying them (D297), on 40 MHz when both allow it;
+ * one with 802.11ax's HE capabilities an 802.11ax network at 2.4 and 6 GHz with them, on the 6 GHz network's width up
+ * to the device's (D306). A 6 GHz network is joined only with WPA3-Personal, SAE's hash-to-element and protected
+ * management frames (IEEE 802.11ax-2021 12.13.2). A-MSDUs received are taken apart; the access point's Block Ack
+ * sessions are declined, the devices leaving A-MPDUs' reordering to no one.
  *
  * Nothing here touches a device: the kernel's side, wifi.c, queues the frames built, and hands in those received and
  * the time; the host's unit tests play the access point. The passphrase and the keys are never logged.
@@ -150,13 +153,23 @@ void wifi_sta_device(wifi_sta *sta, uint32_t flags, const uint8_t *ht_cap)
 
 void wifi_sta_device_wide(wifi_sta *sta, uint8_t widths, const uint8_t *vht_cap)
 {
-    sta->device_widths    = widths & (WIFI_WIDTH_40 | WIFI_WIDTH_80);
+    sta->device_widths    = widths & (WIFI_WIDTH_40 | WIFI_WIDTH_80 | WIFI_WIDTH_160);
     sta->device_vht_valid = vht_cap != NULL;
 
     if(vht_cap)
         base_memcpy(sta->device_vht, vht_cap, WIFI_VHT_CAP);
     else
         base_memset(sta->device_vht, 0, WIFI_VHT_CAP);
+}
+
+void wifi_sta_device_he(wifi_sta *sta, const wifi_he *he)
+{
+    sta->device_he_valid = he != NULL;
+
+    if(he)
+        sta->device_he = *he;
+    else
+        base_memset(&sta->device_he, 0, sizeof(sta->device_he));
 }
 
 void wifi_sta_init(wifi_sta *sta, const wifi_sta_ops *ops, const uint8_t mac[6], const uint8_t *rates,
@@ -257,7 +270,7 @@ static void send_sae_confirm(wifi_sta *s, uint64_t now)
     say(s, "SAE confirm sent: send-confirm %u, try %u of %u", s->send_confirm, s->tries, WIFI_SAE_TRIES);
 }
 
-/** The HT Capabilities element's body the station sends: the device's, without 40 MHz on a channel of 20. */
+/** The HT Capabilities element's body the station sends: the device's, its 40 MHz bits only on 40 MHz. */
 static void station_ht(const wifi_sta *s, uint8_t out[WIFI_HT_CAP])
 {
     base_memcpy(out, s->device_ht, WIFI_HT_CAP);
@@ -278,10 +291,33 @@ static void station_vht(const wifi_sta *s, uint8_t out[WIFI_VHT_CAP])
     out[0] &= (uint8_t)~0x03;  // Maximum MPDU Length: 0, 3895 bytes.
 }
 
+/**
+ * The 802.11ax elements of the station's association request in @p out: its HE Capabilities, without the widths past
+ * the channel's it uses, as an access point sends a station as wide as it says it takes, and at 6 GHz its HE 6 GHz
+ * Band Capabilities. Their length, 0 without HE.
+ */
+static size_t station_he(const wifi_sta *s, uint8_t *out, size_t size)
+{
+    if(!s->he) return 0;
+
+    wifi_he he = s->device_he;
+
+    if(s->width < 160) he.phy[0] &= (uint8_t)~(WIFI_HE_PHY0_160MHZ | WIFI_HE_PHY0_80P80MHZ);
+
+    if(s->width < 40) he.phy[0] &= (uint8_t)~(WIFI_HE_PHY0_40MHZ_24GHZ | WIFI_HE_PHY0_80MHZ);
+
+    size_t n = wifi_he_element(out, size, &he);
+
+    if(n && wifi_band(s->mhz) == WIFI_BAND_6GHZ) n += wifi_he_6ghz_element(out + n, size - n, s->device_he.band_6ghz);
+
+    return n;
+}
+
 static void send_assoc(wifi_sta *s, uint64_t now)
 {
-    uint8_t  frame[256], ht[WIFI_HT_CAP], vht[WIFI_VHT_CAP];
+    uint8_t  frame[320], ht[WIFI_HT_CAP], vht[WIFI_VHT_CAP], he[48];
     uint16_t capabilities = WIFI_CAPABILITY_ESS | WIFI_CAPABILITY_SHORT_SLOT;
+    size_t   he_length    = station_he(s, he, sizeof(he));
 
     if(s->capabilities & WIFI_CAPABILITY_PRIVACY) capabilities |= WIFI_CAPABILITY_PRIVACY;
 
@@ -292,11 +328,26 @@ static void send_assoc(wifi_sta *s, uint64_t now)
     send_frame(s, frame,
                wifi_assoc_request(frame, sizeof(frame), s->mac, s->bssid, next_sequence(s), capabilities, s->ssid,
                                   s->ssid_length, s->rates, s->rate_count, s->rsn, s->rsn_length, s->rsnx,
-                                  s->rsnx_length, s->ht ? ht : NULL, s->vht ? vht : NULL, s->qos));
-    say(s, "associating, try %u of %u: %u rates%s%s%s%s%s%s%s", s->tries, WIFI_TRIES, s->rate_count,
+                                  s->rsnx_length, s->ht ? ht : NULL, s->vht ? vht : NULL, s->qos, he, he_length));
+    say(s, "associating, try %u of %u: %u rates%s%s%s%s%s%s%s%s%s", s->tries, WIFI_TRIES, s->rate_count,
         s->rsn_length ? ", RSN element of CCMP and " : "", s->rsn_length ? akm_name(s->akm) : "",
         s->pmf ? ", management frames protected" : "", s->rsnx_length ? ", RSN Extension of hash-to-element" : "",
-        s->ht ? ", HT Capabilities" : "", s->vht ? ", VHT Capabilities" : "", s->qos ? ", WMM" : "");
+        s->ht ? ", HT Capabilities" : "", s->vht ? ", VHT Capabilities" : "", s->he ? ", HE Capabilities" : "",
+        s->he && wifi_band(s->mhz) == WIFI_BAND_6GHZ ? ", HE 6 GHz Band Capabilities" : "", s->qos ? ", WMM" : "");
+
+    if(s->he && s->tries == 1)
+    {
+        const wifi_he *h = &s->device_he;
+
+        say(s,
+            "HE Capabilities sent: MAC %02X%02X%02X%02X%02X%02X, PHY %02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X, "
+            "HE-MCS RX %04X TX %04X, at 160 MHz RX %04X TX %04X; 6 GHz band capabilities %04X",
+            h->mac[0], h->mac[1], h->mac[2], h->mac[3], h->mac[4], h->mac[5], h->phy[0], h->phy[1], h->phy[2],
+            h->phy[3], h->phy[4], h->phy[5], h->phy[6], h->phy[7], h->phy[8], h->phy[9], h->phy[10], h->mcs[0],
+            h->mcs[1], h->phy[0] & WIFI_HE_PHY0_160MHZ ? h->mcs[2] : 0xFFFF,
+            h->phy[0] & WIFI_HE_PHY0_160MHZ ? h->mcs[3] : 0xFFFF,
+            wifi_band(s->mhz) == WIFI_BAND_6GHZ ? h->band_6ghz : 0);
+    }
 
     if(s->ht && s->tries == 1)
         say(s,
@@ -449,6 +500,13 @@ static bool sae_prepare(wifi_sta *s, const wifi_bss *bss, const char *password, 
 
     s->sae_h2e = h2e_only(bss) || (bss->rsnx_length >= 3 && (bss->rsnx[2] & WIFI_RSNX_H2E));
 
+    // Hunting and pecking is not taken at 6 GHz (IEEE 802.11ax-2021 12.13.2).
+    if(!s->sae_h2e && wifi_band(s->mhz) == WIFI_BAND_6GHZ)
+    {
+        say(s, "SAE: the network does not offer hash-to-element, and hunting and pecking is not taken at 6 GHz");
+        return false;
+    }
+
     if(s->sae_h2e)
     {
         uint8_t pt[WIFI_SAE_ELEMENT];
@@ -513,14 +571,135 @@ void wifi_sta_width(const wifi_bss *bss, uint8_t channel, uint8_t widths, bool v
 }
 
 /**
+ * Whether the connection is an 802.11ax one: at 2.4 GHz with 802.11n, at 5 GHz with 802.11ac, as an HE station is a
+ * VHT one there too (IEEE 802.11ax-2021 26.1), at 6 GHz with the network's 6 GHz operation information. Logged.
+ */
+static void choose_he(wifi_sta *s, const wifi_bss *bss)
+{
+    unsigned   band = wifi_band(bss->mhz);
+    wifi_he_op op;
+    bool       op_ok = bss->he_op_length && wifi_he_op_parse(bss->he_op, bss->he_op_length, &op);
+
+    if(bss->he)
+    {
+        const wifi_he *h = &bss->he_cap;
+
+        say(s,
+            "its HE capabilities: MAC %02X%02X%02X%02X%02X%02X, PHY %02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X, "
+            "HE-MCS RX %04X TX %04X, at 160 MHz RX %04X TX %04X; 6 GHz band capabilities %04X",
+            h->mac[0], h->mac[1], h->mac[2], h->mac[3], h->mac[4], h->mac[5], h->phy[0], h->phy[1], h->phy[2],
+            h->phy[3], h->phy[4], h->phy[5], h->phy[6], h->phy[7], h->phy[8], h->phy[9], h->phy[10], h->mcs[0],
+            h->mcs[1], h->mcs[2], h->mcs[3], h->band_6ghz);
+    }
+
+    if(op_ok)
+    {
+        if(op.six)
+            say(s,
+                "its HE operation: parameters %06X, BSS color %u%s, basic HE-MCS %04X; 6 GHz: primary channel %u, %u "
+                "MHz, centre segments %u and %u, minimum rate %u Mbit/s",
+                (unsigned)op.parameters, op.bss_color & 0x3F, op.bss_color & 0x80 ? " (disabled)" : "", op.basic_mcs,
+                op.primary, op.width, op.ccfs0, op.ccfs1, op.min_rate);
+        else
+            say(s, "its HE operation: parameters %06X, BSS color %u%s, basic HE-MCS %04X", (unsigned)op.parameters,
+                op.bss_color & 0x3F, op.bss_color & 0x80 ? " (disabled)" : "", op.basic_mcs);
+    }
+
+    const char *why = NULL;
+
+    if(!bss->he || !op_ok)
+        why = "no, the network has none";
+    else if(!s->device_he_valid)
+        why = "no, the device has none";
+    else if(!s->qos)
+        why = "no, without QoS";
+    else if(band == WIFI_BAND_5GHZ && !s->vht)
+        why = "no: at 5 GHz an HE station is a VHT one, and the station does not join with VHT";
+    else if(band == WIFI_BAND_2GHZ && !s->ht)
+        why = "no: at 2.4 GHz an HE station is an HT one";
+    else if(band == WIFI_BAND_6GHZ && !op.six)
+        why = "no, the network gives no 6 GHz operation information";
+
+    s->he = why == NULL;
+
+    if(s->he)
+    {
+        s->ap_he = bss->he_cap;
+        base_memcpy(s->ap_he_op, bss->he_op, bss->he_op_length);
+        s->ap_he_op_length = bss->he_op_length;
+    }
+
+    say(s, "802.11ax: %s", why ? why : "yes, with the device's HE capabilities");
+}
+
+/**
+ * The width of the channel the station uses, and its centre: at 6 GHz the network's, of its HE operation, up to the
+ * device's and its channel's; elsewhere what wifi_sta_width() chose of HT's and VHT's operation, narrowed to what the
+ * device's channel allows. The centre's frequency too, which tells its band.
+ */
+static void choose_width(wifi_sta *s, const wifi_bss *bss)
+{
+    unsigned   band = wifi_band(bss->mhz);
+    wifi_he_op op;
+
+    if(s->he && band == WIFI_BAND_6GHZ && wifi_he_op_parse(s->ap_he_op, s->ap_he_op_length, &op))
+    {
+        const uint8_t *d      = s->device_he.phy;
+        unsigned       device = d[0] & WIFI_HE_PHY0_160MHZ ? 160 : d[0] & WIFI_HE_PHY0_80MHZ ? 80 : 20;
+        unsigned       ap     = op.width;
+
+        // The channels the device tunes itself, and its channel's widths, may be fewer.
+        if(device > 80 && !(s->device_widths & WIFI_WIDTH_160)) device = 80;
+        if(device > 40 && !(s->device_widths & WIFI_WIDTH_80)) device = 40;
+        if(device > 20 && !(s->device_widths & WIFI_WIDTH_40)) device = 20;
+        if(bss->max_width && device > bss->max_width) device = bss->max_width;
+
+        // The access point's capabilities may say less than its operation: the least of all.
+        if(ap == 160 && !(s->ap_he.phy[0] & WIFI_HE_PHY0_160MHZ)) ap = 80;
+
+        // A wider channel's centre is a channel number of its own, between those of 20 MHz.
+        s->width      = (uint8_t)(device < ap ? device : ap);
+        s->center     = (uint8_t)wifi_6ghz_center(op.primary, s->width);
+        s->center_mhz = (uint16_t)(5950 + 5 * s->center);
+
+        say(s, "6 GHz: the network is on %u MHz, the device takes %u: %u MHz centred on %u MHz (channel %u)", op.width,
+            device, s->width, s->center_mhz, s->center);
+        return;
+    }
+
+    if(!s->width)
+    {
+        s->width  = 20;
+        s->center = s->channel;
+    }
+
+    // The device's channel may not allow the width the network's operation gives: narrower, and without VHT when the
+    // network's is of 80 MHz, as wifi_sta_width()'s caller does.
+    if(bss->max_width && s->width > bss->max_width)
+    {
+        uint8_t widths = bss->max_width >= 40 ? (uint8_t)(s->device_widths & WIFI_WIDTH_40) : 0;
+
+        say(s, "the device's channel allows %u MHz alone", bss->max_width);
+        wifi_sta_width(bss, s->channel, widths, false, &s->width, &s->center);
+
+        if(s->vht && bss->vht_op_valid && bss->vht_op[0]) s->vht = false;
+    }
+
+    s->center_mhz = (uint16_t)wifi_mhz(band, s->center);
+
+    if(!s->center_mhz) s->center_mhz = bss->mhz;
+}
+
+/**
  * Whether the connection is a QoS one and an 802.11n one: QoS when the device sends QoS data frames and the network
  * has WMM, its EDCA parameters taken; HT when QoS is, and both the device and the network have HT, its HT
- * Capabilities and HT Operation elements taken. Each step logged.
+ * Capabilities and HT Operation elements taken, but at 6 GHz, which has no HT; and 802.11ax and the channel's width.
+ * Each step logged.
  */
 static void choose_ht(wifi_sta *s, const wifi_bss *bss)
 {
     s->qos = (s->device_flags & WIFI_DEVICE_QOS) && bss->wmm;
-    s->ht  = s->qos && s->device_ht_valid && bss->ht && bss->ht_op_valid;
+    s->ht  = s->qos && s->device_ht_valid && bss->ht && bss->ht_op_valid && wifi_band(bss->mhz) != WIFI_BAND_6GHZ;
 
     base_memcpy(s->edca, s->qos ? bss->edca : wifi_edca_default, sizeof(s->edca));
 
@@ -594,6 +773,9 @@ static void choose_ht(wifi_sta *s, const wifi_bss *bss)
                 o[4], o[3]);
     }
 
+    choose_he(s, bss);
+    choose_width(s, bss);
+
     say(s, "802.11n: %s; QoS: %s",
         s->ht                 ? (s->width >= 40 ? "yes, on its wider channel"
                                  : s->ht_40mhz  ? "yes, on 20 MHz of the network's 40"
@@ -614,6 +796,9 @@ static void choose_ht(wifi_sta *s, const wifi_bss *bss)
             : s->channel <= 14                    ? "no, at 2.4 GHz"
             : !(s->device_widths & WIFI_WIDTH_80) ? "no, the device has no 80 MHz channels"
                                                   : "no, the network's 80 MHz is not the station's");
+
+    say(s, "the channel: %u MHz centred on %u MHz, channel %u of %s", s->width, s->center_mhz, s->center,
+        wifi_band_name(bss->mhz));
 }
 
 int wifi_sta_join(wifi_sta *sta, const wifi_bss *bss, const uint8_t *pmk, const char *password, size_t password_length,
@@ -624,7 +809,8 @@ int wifi_sta_join(wifi_sta *sta, const wifi_bss *bss, const uint8_t *pmk, const 
     uint8_t      vht[WIFI_VHT_CAP], widths = sta->device_widths;
     uint32_t     flags     = sta->device_flags;
     bool         ht_valid  = sta->device_ht_valid;
-    bool         vht_valid = sta->device_vht_valid;
+    bool         vht_valid = sta->device_vht_valid, he_valid = sta->device_he_valid;
+    wifi_he      he = sta->device_he;
 
     base_memcpy(mac, sta->mac, 6);
     base_memcpy(rates, sta->device_rates, sizeof(rates));
@@ -633,11 +819,13 @@ int wifi_sta_join(wifi_sta *sta, const wifi_bss *bss, const uint8_t *pmk, const 
     wifi_sta_init(sta, &ops, mac, rates, rate_count);
     wifi_sta_device(sta, flags, ht_valid ? ht : NULL);
     wifi_sta_device_wide(sta, widths, vht_valid ? vht : NULL);
+    wifi_sta_device_he(sta, he_valid ? &he : NULL);
 
     base_memcpy(sta->bssid, bss->bssid, 6);
     base_memcpy(sta->ssid, bss->ssid, bss->ssid_length);
     sta->ssid_length  = bss->ssid_length;
     sta->channel      = bss->channel;
+    sta->mhz          = bss->mhz;
     sta->interval     = bss->interval ? bss->interval : 100;
     sta->capabilities = bss->capabilities;
     sta->signal       = bss->signal;
@@ -648,7 +836,24 @@ int wifi_sta_join(wifi_sta *sta, const wifi_bss *bss, const uint8_t *pmk, const 
 
     if(!password) password_length = 0;
 
+    const char *why;
+    bool        six = wifi_band(bss->mhz) == WIFI_BAND_6GHZ;
+
+    // 6 GHz takes WPA3-Personal with hash-to-element and protected management frames, or OWE, which is not done.
+    if(six && !wifi_6ghz_security(bss, &why))
+    {
+        say(sta, "%s", why);
+        end(sta, DOS64_WIFI_FAIL_UNSUPPORTED, 0);
+        return DOS64_WIFI_FAIL_UNSUPPORTED;
+    }
+
     int failure = choose_security(sta, bss, pmk != NULL, password_length != 0);
+
+    if(!failure && six && (sta->akm != WIFI_AKM_SAE || !sta->pmf))
+    {
+        say(sta, "6 GHz takes WPA3 alone: SAE with protected management frames, which this join would not use");
+        failure = DOS64_WIFI_FAIL_UNSUPPORTED;
+    }
 
     if(failure)
     {
@@ -658,20 +863,31 @@ int wifi_sta_join(wifi_sta *sta, const wifi_bss *bss, const uint8_t *pmk, const 
 
     choose_ht(sta, bss);
 
-    bool unsupported;
+    if(six && !sta->he)
+    {
+        say(sta, "6 GHz takes 802.11ax's stations alone, and this join would not be one");
+        end(sta, DOS64_WIFI_FAIL_UNSUPPORTED, 0);
+        return DOS64_WIFI_FAIL_UNSUPPORTED;
+    }
 
-    sta->rate_count = (uint8_t)wifi_common_rates(bss->rates, bss->rate_count, sta->device_rates, sta->device_rate_count,
-                                                 sta->vht  ? WIFI_PHY_VHT
-                                                 : sta->ht ? WIFI_PHY_HT
-                                                           : WIFI_PHY_LEGACY,
+    bool     unsupported;
+    uint8_t  band_rates[WIFI_RATES_MAX];
+    unsigned band_count = wifi_band_rates(bss->mhz, sta->device_rates, sta->device_rate_count, band_rates);
+
+    sta->rate_count = (uint8_t)wifi_common_rates(bss->rates, bss->rate_count, band_rates, band_count,
+                                                 sta->he    ? WIFI_PHY_HE
+                                                 : sta->vht ? WIFI_PHY_VHT
+                                                 : sta->ht  ? WIFI_PHY_HT
+                                                            : WIFI_PHY_LEGACY,
                                                  sta->rates, &unsupported);
 
     if(unsupported || !sta->rate_count)
     {
         say(sta, "it asks for a rate or a PHY (%s) the device does not have",
-            sta->vht  ? "802.11ax or later only"
-            : sta->ht ? "802.11ac or later only"
-                      : "802.11n or later only");
+            sta->he    ? "802.11be only"
+            : sta->vht ? "802.11ax or later only"
+            : sta->ht  ? "802.11ac or later only"
+                       : "802.11n or later only");
         end(sta, DOS64_WIFI_FAIL_UNSUPPORTED, 0);
         return DOS64_WIFI_FAIL_UNSUPPORTED;
     }
@@ -701,9 +917,10 @@ int wifi_sta_join(wifi_sta *sta, const wifi_bss *bss, const uint8_t *pmk, const 
 
     wifi_printable_ssid(sta->ssid, sta->ssid_length, name, sizeof(name));
     say(sta,
-        "joining \"%s\", %02X:%02X:%02X:%02X:%02X:%02X on channel %u, %s, beacon interval %u TU; data at %u%s "
-        "Mbit/s",
+        "joining \"%s\", %02X:%02X:%02X:%02X:%02X:%02X on channel %u of %s (%u MHz), %s, beacon interval %u TU; "
+        "data at %u%s Mbit/s",
         name, sta->bssid[0], sta->bssid[1], sta->bssid[2], sta->bssid[3], sta->bssid[4], sta->bssid[5], sta->channel,
+        wifi_band_name(sta->mhz), sta->mhz,
         !sta->security             ? "open"
         : sta->akm == WIFI_AKM_SAE ? "WPA3-Personal (SAE, CCMP)"
                                    : "WPA2-Personal (PSK, CCMP)",
@@ -737,8 +954,12 @@ static void connected(wifi_sta *s, uint64_t now)
     s->connected_at = now;
     base_memset(&s->sae, 0, sizeof(s->sae));
     wifi_printable_ssid(s->ssid, s->ssid_length, name, sizeof(name));
-    say(s, "connected to \"%s\", %02X:%02X:%02X:%02X:%02X:%02X, channel %u, %s%s, AID %u", name, s->bssid[0],
-        s->bssid[1], s->bssid[2], s->bssid[3], s->bssid[4], s->bssid[5], s->channel,
+    say(s, "connected to \"%s\", %02X:%02X:%02X:%02X:%02X:%02X, channel %u of %s, %u MHz wide, %s%s%s, AID %u", name,
+        s->bssid[0], s->bssid[1], s->bssid[2], s->bssid[3], s->bssid[4], s->bssid[5], s->channel,
+        wifi_band_name(s->mhz), s->width,
+        s->he   ? "802.11ax, "
+        : s->ht ? "802.11n, "
+                : "",
         !s->security             ? "open"
         : s->akm == WIFI_AKM_SAE ? "WPA3-Personal"
                                  : "WPA2-Personal",
@@ -875,9 +1096,12 @@ void wifi_sta_tick(wifi_sta *sta, uint64_t now)
     }
     else if(silent > intervals_ms(sta, WIFI_SILENT_PROBE, 1000) && !sta->probed)
     {
-        uint8_t frame[128];
-        size_t  length = wifi_probe_request(frame, sizeof(frame), sta->mac, next_sequence(sta), sta->ssid,
-                                            sta->ssid_length, sta->device_rates, sta->device_rate_count, sta->channel);
+        uint8_t  frame[128];
+        uint8_t  rates[WIFI_RATES_MAX];
+        unsigned count = wifi_band_rates(sta->mhz, sta->device_rates, sta->device_rate_count, rates);
+        size_t   length =
+            wifi_probe_request(frame, sizeof(frame), sta->mac, next_sequence(sta), sta->ssid, sta->ssid_length, rates,
+                               count, wifi_band(sta->mhz) == WIFI_BAND_6GHZ ? 0 : sta->channel, NULL, 0);
 
         // To the access point, not to everyone.
         if(length)

@@ -44,7 +44,7 @@ extern "C"
 #define WIFI_RATES_MAX    16     ///< The rates a network's Supported Rates and Extended Supported Rates give.
 #define WIFI_BSS_MAX      64     ///< The networks a device keeps.
 #define WIFI_BSS_AGE      60000  ///< Milliseconds a network is kept after it was last heard.
-#define WIFI_CHANNELS_MAX 64     ///< The channels a scan goes through.
+#define WIFI_CHANNELS_MAX 128    ///< The channels a scan goes through: 2.4, 5 and 6 GHz's.
 #define WIFI_DWELL_ACTIVE 120    ///< Milliseconds on a channel where a probe request is sent.
 #define WIFI_DWELL_PASS   150    ///< Milliseconds on a passive one: more than a beacon interval, 102.4 ms.
 #define WIFI_FRAME_MAX \
@@ -58,6 +58,7 @@ extern "C"
 #define WIFI_VHT_CAP    12    ///< The body of a VHT Capabilities element (9.4.2.157).
 #define WIFI_VHT_OP     5     ///< The body of a VHT Operation element (9.4.2.158).
 #define WIFI_ACS        4     ///< WMM's access categories: best effort, background, video, voice, by their ACI.
+#define WIFI_HE_OP_MAX  16    ///< The bytes of an HE Operation element's body kept, after its Element ID Extension.
 
     /** A channel, as the layer goes through them: dos64_wifi_channel's fields. */
     typedef struct
@@ -67,7 +68,156 @@ extern "C"
         uint8_t  flags;  ///< DOS64_WIFI_CHANNEL_PASSIVE's value, 0x01.
     } wifi_channel;
 
-#define WIFI_CHANNEL_PASSIVE 0x01
+#define WIFI_CHANNEL_PASSIVE   0x01
+#define WIFI_CHANNEL_NO_40MHZ  0x02  ///< DOS64_WIFI_CHANNEL_NO_40MHZ's value: no channel of 40 MHz holds it,
+#define WIFI_CHANNEL_NO_80MHZ  0x04  ///< nor of 80,
+#define WIFI_CHANNEL_NO_160MHZ 0x08  ///< nor of 160.
+
+    /** The widest channel, in MHz, a channel's flags allow holding it: 20, 40, 80 or 160. */
+    unsigned wifi_channel_max_width(uint8_t flags);
+
+    /// Bands (band.c, D305): a channel's band is its frequency's, its number being its number in that band.
+
+#define WIFI_BAND_2GHZ 0     ///< 2.4 GHz: channel n at 2407 + 5n MHz, 14 at 2484.
+#define WIFI_BAND_5GHZ 1     ///< 5 GHz: channel n at 5000 + 5n MHz.
+#define WIFI_BAND_6GHZ 2     ///< 6 GHz: channel n at 5950 + 5n MHz, 2 at 5935.
+#define WIFI_BAND_NONE 0xFF  ///< No band: an operating class or frequency the layer does not know.
+
+    /** The band of a frequency in MHz. */
+    unsigned wifi_band(unsigned mhz);
+
+    /** The name of a frequency's band: "2.4 GHz", "5 GHz" or "6 GHz". */
+    const char *wifi_band_name(unsigned mhz);
+
+    /** The centre frequency of channel @p number of @p band, WIFI_BAND_*: 0 for none. */
+    unsigned wifi_mhz(unsigned band, unsigned number);
+
+    /** The number of the channel of frequency @p mhz in its band: 0 for none. */
+    unsigned wifi_channel_of(unsigned mhz);
+
+    /** Whether @p mhz is one of 6 GHz's 15 preferred scanning channels, 5, 21, 37 and so on to 229. */
+    bool wifi_psc(unsigned mhz);
+
+    /** The band of a global operating class (IEEE 802.11-2020 Table E-4): WIFI_BAND_NONE for one not known. */
+    unsigned wifi_class_band(unsigned op_class);
+
+    /**
+     * The number of the centre channel of the @p width MHz channel, 20 to 160, that 6 GHz channel @p number is in, as
+     * 6 GHz's channels of each width are laid out from channel 1: @p number itself at 20 MHz.
+     */
+    unsigned wifi_6ghz_center(unsigned number, unsigned width);
+
+    /// The regulatory country (band.c, D305): CONFIG.SYS's COUNTRY, as ISO 3166's two letters, and the channels the
+    /// layer lets a device use for it when the device does not keep its rules itself.
+
+    /** The ISO 3166 alpha-2 code of DOS country code @p code, as COUNTRY= takes it: "00", the world's, when unknown. */
+    void wifi_country(uint16_t code, char alpha2[2]);
+
+    /** The name of the rules a country follows, for the log: "ETSI's (Europe)", "FCC's (United States)", "the world's".
+     */
+    const char *wifi_regulatory_name(const char country[2]);
+
+    /**
+     * The channels of @p count @p in a country's rules allow, in @p out: those it does not allow are left out, those
+     * it allows to listen on only are passive; a channel the device marks passive stays so. How many.
+     */
+    unsigned wifi_regulatory_apply(const char country[2], const wifi_channel *in, unsigned count, wifi_channel *out);
+
+    /// 802.11ax (he.c, D306): the HE Capabilities, HE Operation and HE 6 GHz Band Capabilities elements, HE's rates,
+    /// and the Reduced Neighbor Report and FILS Discovery frames that tell of 6 GHz's access points.
+
+#define WIFI_HE_PHY0_40MHZ_24GHZ 0x02  ///< HE PHY Capabilities' Channel Width Set: 40 MHz at 2.4 GHz,
+#define WIFI_HE_PHY0_80MHZ       0x04  ///< 40 and 80 MHz at 5 and 6 GHz,
+#define WIFI_HE_PHY0_160MHZ      0x08  ///< 160 MHz at 5 and 6 GHz,
+#define WIFI_HE_PHY0_80P80MHZ    0x10  ///< and 80+80 MHz.
+#define WIFI_HE_PHY1_LDPC        0x20  ///< Its LDPC Coding In Payload.
+#define WIFI_HE_PHY2_STBC_TX     0x04  ///< STBC Tx up to 80 MHz,
+#define WIFI_HE_PHY2_STBC_RX     0x08  ///< and Rx.
+#define WIFI_HE_PHY6_PPE         0x80  ///< PPE Thresholds Present.
+
+    /** HE capabilities: the HE Capabilities element's fields and the HE 6 GHz Band Capabilities. */
+    typedef struct
+    {
+        uint8_t  mac[6];     ///< HE MAC Capabilities Information.
+        uint8_t  phy[11];    ///< HE PHY Capabilities Information.
+        uint16_t mcs[6];     ///< RX and TX HE-MCS maps up to 80 MHz, at 160 MHz, at 80+80 MHz: 2 bits a stream count.
+        uint16_t band_6ghz;  ///< HE 6 GHz Band Capabilities Information; 0 without one.
+    } wifi_he;
+
+    /** Reads an HE Capabilities element's body, after its Element ID Extension: false when too short. */
+    bool wifi_he_parse(const uint8_t *body, size_t length, wifi_he *he);
+
+    /** Builds the HE Capabilities element of @p he, from its ID, without PPE thresholds: its length, or 0. */
+    size_t wifi_he_element(uint8_t *out, size_t size, const wifi_he *he);
+
+    /** Builds the HE 6 GHz Band Capabilities element of @p info: its length, 5, or 0. */
+    size_t wifi_he_6ghz_element(uint8_t *out, size_t size, uint16_t info);
+
+    /** The highest HE-MCS of @p nss streams, 1 to 8, an HE-MCS map gives: 7, 9 or 11, or -1 for none. */
+    int wifi_he_max_mcs(uint16_t map, unsigned nss);
+
+    /** What an HE Operation element tells. */
+    typedef struct
+    {
+        uint32_t parameters;    ///< HE Operation Parameters, 24 bits.
+        uint8_t  bss_color;     ///< BSS Color Information.
+        uint16_t basic_mcs;     ///< Basic HE-MCS And NSS Set.
+        bool     six;           ///< It has the 6 GHz Operation Information:
+        uint8_t  primary;       ///< its primary channel,
+        uint8_t  width;         ///< its channel width in MHz, 20 to 160,
+        uint8_t  ccfs0, ccfs1;  ///< its channel centre frequency segments,
+        uint8_t  min_rate;      ///< and its minimum rate, in Mbit/s.
+    } wifi_he_op;
+
+#define WIFI_HE_OP_VHT_INFO 0x004000  ///< HE Operation Parameters: VHT Operation Information Present,
+#define WIFI_HE_OP_COHOSTED 0x008000  ///< Co-Hosted BSS,
+#define WIFI_HE_OP_6GHZ     0x020000  ///< 6 GHz Operation Information Present.
+
+    /** Reads an HE Operation element's body, after its Element ID Extension: false when too short for its fields. */
+    bool wifi_he_op_parse(const uint8_t *body, size_t length, wifi_he_op *op);
+
+    /**
+     * The rate in kbit/s of HE-MCS @p mcs, 0 to 11, of @p nss streams, on a @p width MHz channel, 20 to 160, with guard
+     * interval @p gi, 0 for 0.8 microseconds, 1 for 1.6, 2 for 3.2: an HE SU PPDU's (IEEE 802.11ax-2021 27.5). 0 for
+     * none.
+     */
+    uint32_t wifi_he_kbps(unsigned mcs, unsigned nss, unsigned width, unsigned gi);
+
+    /** An access point another one names in its Reduced Neighbor Report element (IEEE 802.11ax-2021 9.4.2.170). */
+    typedef struct
+    {
+        uint8_t  op_class;  ///< Its global operating class,
+        uint8_t  channel;   ///< and its primary channel in it.
+        uint16_t mhz;       ///< That channel's frequency; 0 for an operating class the layer does not know.
+        bool     bssid_valid, short_ssid_valid, params_valid;
+        uint8_t  bssid[6];
+        uint32_t short_ssid;  ///< Its SSID's CRC-32.
+        uint8_t  params;      ///< BSS Parameters: WIFI_RNR_*.
+    } wifi_neighbor;
+
+#define WIFI_RNR_SAME_SSID      0x02  ///< BSS Parameters: its SSID is the reporting access point's,
+#define WIFI_RNR_MULTIPLE_BSSID 0x04  ///< it is one of a multiple BSSID set,
+#define WIFI_RNR_UNSOLICITED    0x20  ///< it sends unsolicited probe responses,
+#define WIFI_RNR_COLOCATED      0x40  ///< it is co-located with the reporting access point.
+
+    /** Reads a Reduced Neighbor Report element's body: up to @p max access points in @p out, how many. */
+    unsigned wifi_rnr_parse(const uint8_t *body, size_t length, wifi_neighbor *out, unsigned max);
+
+    /** The Short SSID of an SSID: its CRC-32, as the frame check sequence's (9.2.4.8). */
+    uint32_t wifi_short_ssid(const uint8_t *ssid, size_t length);
+
+    /** What a FILS Discovery frame (IEEE 802.11-2020 9.6.7.36) tells of its access point. */
+    typedef struct
+    {
+        const uint8_t *bssid;
+        const uint8_t *ssid;  ///< Its SSID, not terminated; NULL when it gives its Short SSID instead.
+        uint8_t        ssid_length;
+        uint32_t       short_ssid;
+        uint16_t       interval;  ///< Its beacon interval, in TUs.
+    } wifi_fils;
+
+    /** Reads a FILS Discovery frame, a public action frame: false for any other. */
+    bool wifi_parse_fils_discovery(const uint8_t *frame, size_t length, wifi_fils *fils);
 
     /** An access category's EDCA parameters, as WMM's Parameter element gives them. */
     typedef struct
@@ -108,19 +258,36 @@ extern "C"
         uint8_t        rsn_length;
         const uint8_t *rsnx;  ///< The RSN Extension element, from its ID; NULL without one.
         uint8_t        rsnx_length;
+        const uint8_t *he_cap;  ///< The HE Capabilities element's body after its Element ID Extension; NULL without.
+        uint8_t        he_cap_length;
+        const uint8_t *he_op;  ///< The HE Operation element's, likewise.
+        uint8_t        he_op_length;
+        const uint8_t *rnr;  ///< The Reduced Neighbor Report element's body; NULL without one.
+        uint8_t        rnr_length;
+        uint16_t       he_6ghz;  ///< The HE 6 GHz Band Capabilities Information; 0 without the element.
     } wifi_beacon;
 
     /** Reads a beacon or probe response: false for any other frame, or one too short for its fixed fields. */
     bool wifi_parse_beacon(const uint8_t *frame, size_t length, wifi_beacon *beacon);
 
     /**
+     * The frequency of a beacon's network heard on @p heard_mhz: its DS Parameter Set's or HT Operation's channel, in
+     * the band it was heard in, or at 6 GHz its HE Operation's primary channel; else @p heard_mhz.
+     */
+    unsigned wifi_beacon_mhz(const wifi_beacon *beacon, unsigned heard_mhz);
+
+    /**
      * Builds a probe request from @p mac, to everyone, with sequence number @p sequence: for the network named @p ssid,
      * or for any with a NULL @p ssid; with the Supported Rates and Extended Supported Rates of @p rates, in 500 kbit/s,
-     * and the DS Parameter Set of @p channel when it is not 0. Its length, without the FCS, or 0 when @p size is too
-     * small.
+     * the DS Parameter Set of @p channel when it is not 0, and the @p extra_length bytes of elements @p extra. Its
+     * length, without the FCS, or 0 when @p size is too small.
      */
     size_t wifi_probe_request(uint8_t *frame, size_t size, const uint8_t mac[6], uint16_t sequence, const uint8_t *ssid,
-                              uint8_t ssid_length, const uint8_t *rates, unsigned rate_count, uint8_t channel);
+                              uint8_t ssid_length, const uint8_t *rates, unsigned rate_count, uint8_t channel,
+                              const uint8_t *extra, size_t extra_length);
+
+    /** The rates of @p rates a probe request or an association on @p mhz names, in @p out: at 5 and 6 GHz, no CCK. */
+    unsigned wifi_band_rates(unsigned mhz, const uint8_t *rates, unsigned count, uint8_t out[WIFI_RATES_MAX]);
 
     /** The rates of 802.11b and g, in 500 kbit/s: what a device that gives none has. */
     extern const uint8_t wifi_rates_bg[12];
@@ -132,8 +299,9 @@ extern "C"
         uint8_t   ssid[WIFI_SSID_MAX];
         uint8_t   ssid_length;  ///< 0 while a hidden network's name was not heard.
         bool      hidden;
-        uint8_t   channel;
-        int8_t    signal;  ///< dBm, as last heard on its own channel; DOS64_WIFI_NO_SIGNAL when none was told.
+        uint8_t   channel;  ///< Its number in the band of mhz.
+        uint16_t  mhz;      ///< Its primary channel's frequency.
+        int8_t    signal;   ///< dBm, as last heard on its own channel; DOS64_WIFI_NO_SIGNAL when none was told.
         uint16_t  interval;
         uint16_t  capabilities;
         uint16_t  security;
@@ -154,8 +322,15 @@ extern "C"
         uint8_t   rsn_length;             ///< 0 too when it is longer than WIFI_RSN_MAX.
         uint8_t   rsnx[WIFI_RSNX_MAX];    ///< Its RSN Extension element, likewise.
         uint8_t   rsnx_length;
-        uint32_t  heard;  ///< Beacons and probe responses heard.
-        uint64_t  last;   ///< When it was last heard, in milliseconds.
+        bool      he;                     ///< It has HE Capabilities: 802.11ax.
+        wifi_he   he_cap;                 ///< Those capabilities, and its HE 6 GHz Band Capabilities.
+        uint8_t   he_op[WIFI_HE_OP_MAX];  ///< Its HE Operation element's body after the Element ID Extension,
+        uint8_t   he_op_length;           ///< and its length, 0 without one.
+        bool      reported;               ///< Only another access point's neighbour report named it: not heard.
+        uint16_t  max_width;              ///< The widest channel the device may use on its, in MHz; 0 for any.
+        uint32_t  short_ssid;             ///< The Short SSID the report gave, with reported.
+        uint32_t  heard;                  ///< Beacons and probe responses heard.
+        uint64_t  last;                   ///< When it was last heard, in milliseconds.
     } wifi_bss;
 
     /** The networks a device heard. */
@@ -168,17 +343,30 @@ extern "C"
 #define WIFI_BSS_KNOWN (-1)  ///< wifi_bss_add(): a network heard before.
 
     /**
-     * Takes a beacon or probe response heard at @p now on channel @p heard_on, with its @p signal: the network's
+     * Takes a beacon or probe response heard at @p now on frequency @p heard_mhz, with its @p signal: the network's
      * index when it is new, else WIFI_BSS_KNOWN. A new network takes the place of the one heard longest ago when the
-     * table is full. A frame heard on another channel than its own, as next to it, leaves the signal as it was.
+     * table is full. A frame heard on another channel than its own, as next to it, leaves the signal as it was. A
+     * network only reported before is heard from then on.
      */
-    int wifi_bss_add(wifi_bss_table *table, const wifi_beacon *beacon, uint8_t heard_on, int8_t signal, uint64_t now);
+    int wifi_bss_add(wifi_bss_table *table, const wifi_beacon *beacon, unsigned heard_mhz, int8_t signal, uint64_t now);
+
+    /**
+     * Takes a 6 GHz access point that @p reporter, an access point heard, names in its Reduced Neighbor Report, as a
+     * network reported, not heard: its SSID is the reporter's when its parameters say so or its Short SSID is the
+     * reporter's. Its index when it is new, WIFI_BSS_KNOWN when the table has it, -2 when it is not one taken: not at
+     * 6 GHz, or without a BSSID.
+     */
+    int wifi_bss_add_reported(wifi_bss_table *table, const wifi_neighbor *ap, const wifi_bss *reporter, uint64_t now);
+
+    /** Whether a 6 GHz network's security is one 6 GHz allows and the station does: WPA3-Personal with SAE's
+     *  hash-to-element and protected management frames required. @p why, when not NULL, tells why not. */
+    bool wifi_6ghz_security(const wifi_bss *bss, const char **why);
 
     /** Forgets the networks not heard in the last @p age milliseconds before @p now: how many. */
     unsigned wifi_bss_expire(wifi_bss_table *table, uint64_t now, uint64_t age);
 
-    /** Whether a channel has a network of the table on it. */
-    bool wifi_bss_on_channel(const wifi_bss_table *table, uint8_t channel);
+    /** Whether the channel of frequency @p mhz has a network of the table on it, heard or reported. */
+    bool wifi_bss_on_channel(const wifi_bss_table *table, unsigned mhz);
 
     /** The order to list networks in: the strongest first, those without a signal last; < 0 when @p a comes first. */
     int wifi_bss_compare(const wifi_bss *a, const wifi_bss *b);
@@ -191,6 +379,16 @@ extern "C"
      * those with the name: its index in the table, or -1 for none.
      */
     int wifi_bss_find(const wifi_bss_table *table, const uint8_t *ssid, uint8_t ssid_length, const uint8_t *bssid);
+
+#define WIFI_6GHZ_PREFERRED (-82)  ///< The weakest signal, in dBm, at which a 6 GHz access point is joined first.
+
+    /**
+     * The network named @p ssid to join, as wifi_bss_find(), but a 6 GHz access point heard at WIFI_6GHZ_PREFERRED or
+     * better, whose security 6 GHz allows, before the others, @p sae telling that a passphrase SAE takes was given; one
+     * only reported when no other is.
+     */
+    int wifi_bss_find_join(const wifi_bss_table *table, const uint8_t *ssid, uint8_t ssid_length, const uint8_t *bssid,
+                           bool sae);
 
     /** What the scan asks of the device next. */
     typedef enum
@@ -229,8 +427,14 @@ extern "C"
     /** The device is tuned to the channel of the last WIFI_SCAN_TUNE at @p now: the dwell starts, its counts at 0. */
     void wifi_scan_tuned(wifi_scan *scan, uint64_t now);
 
-    /** A frame heard during the scan, a beacon or probe response when @p beacon, on channel @p number. */
-    void wifi_scan_heard(wifi_scan *scan, const wifi_channel *channels, bool beacon, uint8_t number);
+    /** A frame heard during the scan, a beacon or probe response when @p beacon, of a network on @p mhz. */
+    void wifi_scan_heard(wifi_scan *scan, const wifi_channel *channels, bool beacon, unsigned mhz);
+
+    /**
+     * Whether channel @p c is scanned without sending, until a beacon is heard there: a passive one, and at 6 GHz
+     * every one but the preferred scanning channels.
+     */
+    bool wifi_scan_passive(const wifi_channel *c);
 
     /** A 2.4 GHz channel's centre frequency in MHz, 0 for none. */
     unsigned wifi_channel_mhz(unsigned channel);
@@ -315,14 +519,14 @@ extern "C"
      * Supported Rates and Extended Supported Rates of @p rates, with their basic bits, the @p rsn_length bytes of the
      * RSN element @p rsn, from its ID, the HT Capabilities element of body @p ht_cap, WIFI_HT_CAP bytes, when not NULL,
      * the VHT Capabilities element of body @p vht_cap, WIFI_VHT_CAP bytes, when not NULL, the RSN Extension element
-     * @p rsnx, and WMM's Information element when @p wmm; each element of a length only when it is not 0. Its length,
-     * or 0 when @p size is too small.
+     * @p rsnx, the @p extra_length bytes of elements @p extra, 802.11ax's, and WMM's Information element when @p wmm;
+     * each element of a length only when it is not 0. Its length, or 0 when @p size is too small.
      */
     size_t wifi_assoc_request(uint8_t *frame, size_t size, const uint8_t mac[6], const uint8_t bssid[6],
                               uint16_t sequence, uint16_t capabilities, const uint8_t *ssid, uint8_t ssid_length,
                               const uint8_t *rates, unsigned rate_count, const uint8_t *rsn, size_t rsn_length,
                               const uint8_t *rsnx, size_t rsnx_length, const uint8_t *ht_cap, const uint8_t *vht_cap,
-                              bool wmm);
+                              bool wmm, const uint8_t *extra, size_t extra_length);
 
     /**
      * An HT Capabilities element's body (9.4.2.55): the HT Capability Information @p capabilities, the A-MPDU
@@ -415,7 +619,7 @@ extern "C"
      * The rates of a network the device has too, with their basic bits as the network gives them, in @p out: how
      * many. *@p unsupported tells that the network asks for a basic rate the device does not have, or a membership
      * selector the station does not do: 802.11n's below @p phy WIFI_PHY_HT, the station joining with HT, 802.11ac's
-     * below WIFI_PHY_VHT, and later ones.
+     * below WIFI_PHY_VHT, 802.11ax's below WIFI_PHY_HE, and later ones.
      */
     unsigned wifi_common_rates(const uint8_t *network, unsigned network_count, const uint8_t *device,
                                unsigned device_count, unsigned phy, uint8_t out[WIFI_RATES_MAX], bool *unsupported);
@@ -424,6 +628,7 @@ extern "C"
 #define WIFI_PHY_LEGACY 0  ///< 802.11a, b or g.
 #define WIFI_PHY_HT     1  ///< 802.11n.
 #define WIFI_PHY_VHT    2  ///< 802.11ac.
+#define WIFI_PHY_HE     3  ///< 802.11ax.
 
     /**
      * The rate data frames are sent at, of @p rates: the fastest up to 24 Mbit/s, as a rate a weak link still takes,
@@ -542,10 +747,12 @@ extern "C"
 /// What a device does of 802.11n and QoS, as the station is told by wifi_sta_device().
 #define WIFI_DEVICE_RATE_CONTROL 0x01  ///< DOS64_WIFI_DEVICE_RATE_CONTROL: it chooses the data frames' rate itself.
 #define WIFI_DEVICE_QOS          0x02  ///< DOS64_WIFI_DEVICE_QOS: it sends QoS data frames.
+#define WIFI_DEVICE_HE           0x08  ///< DOS64_WIFI_DEVICE_HE: it does 802.11ax, of wifi_sta_device_he()'s.
 
 /// The wider channels a device tunes itself, as the station is told by wifi_sta_device_wide().
-#define WIFI_WIDTH_40 0x01  ///< DOS64_WIFI_WIDTH_40.
-#define WIFI_WIDTH_80 0x02  ///< DOS64_WIFI_WIDTH_80.
+#define WIFI_WIDTH_40  0x01  ///< DOS64_WIFI_WIDTH_40.
+#define WIFI_WIDTH_80  0x02  ///< DOS64_WIFI_WIDTH_80.
+#define WIFI_WIDTH_160 0x04  ///< DOS64_WIFI_WIDTH_160, of 802.11ax at 6 GHz.
 
 /// The bits of HT Capability Information (9.4.2.55.2) the station takes out on a 20 MHz channel.
 #define WIFI_HT_40MHZ_BITS 0x1042  ///< Supported Channel Width Set, Short GI for 40 MHz, DSSS/CCK in 40 MHz.
@@ -563,12 +770,15 @@ extern "C"
         uint8_t      device_widths;        ///< WIFI_WIDTH_*.
         uint8_t device_vht[WIFI_VHT_CAP];  ///< The device's VHT Capabilities element's body, with device_vht_valid.
         bool    device_vht_valid;
+        wifi_he device_he;  ///< The device's HE capabilities, with device_he_valid.
+        bool    device_he_valid;
 
         // The network.
         uint8_t  bssid[6];
         uint8_t  ssid[WIFI_SSID_MAX];
         uint8_t  ssid_length;
-        uint8_t  channel;
+        uint8_t  channel;   ///< Its number in the band of mhz.
+        uint16_t mhz;       ///< Its primary channel's frequency.
         uint16_t interval;  ///< Its beacon interval, in TUs.
         uint16_t capabilities;
         uint16_t security;  ///< DOS64_WIFI_SECURITY_* of the connection.
@@ -588,10 +798,17 @@ extern "C"
 
         // Wider channels and 802.11ac (D304).
         bool    vht;     ///< The connection is 802.11ac's: the request had the device's VHT capabilities.
-        uint8_t width;   ///< The channel's width the station uses, in MHz: 20, 40 or 80.
-        uint8_t center;  ///< The channel at its centre: the primary channel at 20 MHz.
+        uint8_t width;   ///< The channel's width the station uses, in MHz: 20, 40, 80, or 160 at 6 GHz.
+        uint8_t center;  ///< The channel at its centre, in the band of mhz: the primary channel at 20 MHz.
         uint8_t ap_vht_cap[WIFI_VHT_CAP];  ///< With vht: the access point's VHT Capabilities element's body.
         uint8_t ap_vht_op[WIFI_VHT_OP];    ///< And its VHT Operation element's body, all 0 without one.
+
+        // 6 GHz and 802.11ax (D306).
+        bool     he;                        ///< The connection is 802.11ax's: the request had the device's HE ones.
+        wifi_he  ap_he;                     ///< With he: the access point's HE capabilities.
+        uint8_t  ap_he_op[WIFI_HE_OP_MAX];  ///< And its HE Operation element's body.
+        uint8_t  ap_he_op_length;
+        uint16_t center_mhz;  ///< The centre frequency of the channel of width.
 
         uint8_t  ap_rsn[WIFI_RSN_MAX];  ///< The access point's RSN element, as its beacons give it.
         uint8_t  ap_rsn_length;
@@ -687,6 +904,12 @@ extern "C"
      */
     void wifi_sta_width(const wifi_bss *bss, uint8_t channel, uint8_t widths, bool vht, uint8_t *width,
                         uint8_t *center);
+
+    /**
+     * Tells the station the device's HE capabilities, NULL for a device without 802.11ax: one with them and with QoS
+     * joins an 802.11ax network with them, at 5 GHz with VHT too, and a 6 GHz one only so. Kept across joins.
+     */
+    void wifi_sta_device_he(wifi_sta *sta, const wifi_he *he);
 
     /**
      * Starts joining @p bss, on whose channel the device listens, with the PMK of its passphrase for PSK, NULL when it

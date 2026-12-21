@@ -57,8 +57,9 @@ TEST(WifiJoinFrames, AssociationRequest)
     ASSERT_EQ(wifi_rsn_psk_ccmp(rsn), 22u);
     EXPECT_EQ(hex(rsn, 22), "30140100000fac040100000fac040100000fac020000");
 
-    size_t n = wifi_assoc_request(f, sizeof(f), station, home, 2, 0x0411, reinterpret_cast<const uint8_t *>("HomeNet"),
-                                  7, rates, sizeof(rates), rsn, sizeof(rsn), nullptr, 0, nullptr, nullptr, false);
+    size_t n =
+        wifi_assoc_request(f, sizeof(f), station, home, 2, 0x0411, reinterpret_cast<const uint8_t *>("HomeNet"), 7,
+                           rates, sizeof(rates), rsn, sizeof(rsn), nullptr, 0, nullptr, nullptr, false, nullptr, 0);
 
     ASSERT_EQ(n, 24u + 4 + 9 + 10 + 6 + 22);
     EXPECT_EQ(hex(f, n), "00000000"
@@ -86,8 +87,9 @@ TEST(WifiJoinFrames, AssociationRequestWithHtAndWmm)
     EXPECT_EQ(hex(ht, WIFI_HT_CAP), "ac0117ffff000000000000000000000100000000000000000000");
 
     // In the standard's order: RSN, HT Capabilities, RSN Extension, then WMM's vendor element.
-    size_t n = wifi_assoc_request(f, sizeof(f), station, home, 4, 0x0411, reinterpret_cast<const uint8_t *>("HomeNet"),
-                                  7, rates, sizeof(rates), rsn, rsn_length, rsnx, sizeof(rsnx), ht, nullptr, true);
+    size_t n =
+        wifi_assoc_request(f, sizeof(f), station, home, 4, 0x0411, reinterpret_cast<const uint8_t *>("HomeNet"), 7,
+                           rates, sizeof(rates), rsn, rsn_length, rsnx, sizeof(rsnx), ht, nullptr, true, nullptr, 0);
 
     ASSERT_EQ(n, 24u + 4 + 9 + 10 + 6 + rsn_length + 28 + 3 + 9);
     EXPECT_EQ(hex(f, n), "00000000"
@@ -106,7 +108,8 @@ TEST(WifiJoinFrames, AssociationRequestWithHtAndWmm)
 
     // A frame too small for them.
     EXPECT_EQ(wifi_assoc_request(f, n - 1, station, home, 4, 0x0411, reinterpret_cast<const uint8_t *>("HomeNet"), 7,
-                                 rates, sizeof(rates), rsn, rsn_length, rsnx, sizeof(rsnx), ht, nullptr, true),
+                                 rates, sizeof(rates), rsn, rsn_length, rsnx, sizeof(rsnx), ht, nullptr, true, nullptr,
+                                 0),
               0u);
 }
 
@@ -123,7 +126,7 @@ TEST(WifiJoinFrames, AssociationRequestWithVht)
 
     // HT Capabilities, then VHT Capabilities, then WMM's vendor element.
     size_t n = wifi_assoc_request(f, sizeof(f), station, home, 4, 0x0411, reinterpret_cast<const uint8_t *>("HomeNet"),
-                                  7, rates, sizeof(rates), nullptr, 0, nullptr, 0, ht, vht, true);
+                                  7, rates, sizeof(rates), nullptr, 0, nullptr, 0, ht, vht, true, nullptr, 0);
 
     ASSERT_EQ(n, 24u + 4 + 9 + 10 + 28 + 14 + 9);
     EXPECT_EQ(hex(f + 24 + 4 + 9 + 10, 28 + 14 + 9), "2d1a620117ff00000001000000000096000100000000000000000000"
@@ -285,9 +288,9 @@ TEST(WifiBss, KeepsTheRsnElementAndFindsTheStrongest)
     wifi_beacon    parsed;
 
     ASSERT_TRUE(wifi_parse_beacon(a.data(), a.size(), &parsed));
-    wifi_bss_add(&table, &parsed, 6, -70, 0);
+    wifi_bss_add(&table, &parsed, 2437, -70, 0);
     ASSERT_TRUE(wifi_parse_beacon(b.data(), b.size(), &parsed));
-    wifi_bss_add(&table, &parsed, 11, -50, 0);
+    wifi_bss_add(&table, &parsed, 2462, -50, 0);
 
     int found = wifi_bss_find(&table, reinterpret_cast<const uint8_t *>("HomeNet"), 7, nullptr);
 

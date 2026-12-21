@@ -18,16 +18,18 @@
 #
 # Unit tests of the kernel's 802.11 layer (net/wifi), built for the host: management frames, the networks heard, the
 # scan's steps, joining, data frames, WPA2 and WPA3-Personal's keys and handshakes, SAE, CCMP, BIP and protected
-# management frames, with the host's mbedTLS; and the networks NET.CFG saves, which it joins by itself.
+# management frames, with the host's mbedTLS; the networks NET.CFG saves, which it joins by itself; the bands, the
+# regulatory country, 802.11ax and 6 GHz.
 
 set(net "${PROJECT_SOURCE_DIR}/net")
 
 dos64_add_unit_test(wifi_tests
-    SOURCES autojoin_tests.cpp bss_tests.cpp ccmp_tests.cpp data_tests.cpp frame_tests.cpp join_tests.cpp
-            pmf_tests.cpp sae_tests.cpp scan_tests.cpp sta_tests.cpp wpa3_tests.cpp wpa_tests.cpp
-            "${net}/wifi/autojoin.c" "${net}/wifi/bss.c" "${net}/wifi/ccmp.c" "${net}/wifi/crypto.c"
-            "${net}/wifi/data.c" "${net}/wifi/frame.c" "${net}/wifi/keys.c" "${net}/wifi/pmf.c" "${net}/wifi/sae.c"
-            "${net}/wifi/scan.c" "${net}/wifi/sta.c" "${net}/wifi/wpa.c" "${net}/core/addr.c" "${net}/core/netcfg.c"
+    SOURCES autojoin_tests.cpp band_tests.cpp bss_tests.cpp ccmp_tests.cpp data_tests.cpp frame_tests.cpp he_tests.cpp
+            join_tests.cpp pmf_tests.cpp sae_tests.cpp scan_tests.cpp sta_tests.cpp wpa3_tests.cpp wpa_tests.cpp
+            "${net}/wifi/autojoin.c" "${net}/wifi/band.c" "${net}/wifi/bss.c" "${net}/wifi/ccmp.c"
+            "${net}/wifi/crypto.c" "${net}/wifi/data.c" "${net}/wifi/frame.c" "${net}/wifi/he.c" "${net}/wifi/keys.c"
+            "${net}/wifi/pmf.c" "${net}/wifi/sae.c" "${net}/wifi/scan.c" "${net}/wifi/sta.c" "${net}/wifi/wpa.c"
+            "${net}/core/addr.c" "${net}/core/netcfg.c"
     LIBRARIES dos64_base dos64_mbedtls_full dos64_wificfg)
 target_include_directories(wifi_tests PRIVATE "${net}/include" "${PROJECT_SOURCE_DIR}/kernel/include")
 # keys.c and its tests take <dos64/driver.h>'s Wi-Fi device, whose functions' __declspec the host has no use for.

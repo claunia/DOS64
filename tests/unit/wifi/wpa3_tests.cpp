@@ -359,10 +359,13 @@ struct AccessPoint
 /** The EAPOL frame in a data frame the station sent in the clear. */
 bytes_t eapol_of(const bytes_t &frame)
 {
-    EXPECT_EQ(frame[0], 0x08);
+    // A data frame, or with QoS a QoS data frame, with its QoS Control.
+    size_t at = frame[0] == 0x88 ? 26 : 24;
+
+    EXPECT_TRUE(frame[0] == 0x08 || frame[0] == 0x88);
     EXPECT_EQ(frame[1] & 0x40, 0);
-    EXPECT_EQ(hex(frame.data() + 24, 8), "aaaa03000000888e");
-    return bytes_t(frame.begin() + 32, frame.end());
+    EXPECT_EQ(hex(frame.data() + at, 8), "aaaa03000000888e");
+    return bytes_t(frame.begin() + long(at) + 8, frame.end());
 }
 
 /** SAE up to the association request, the access point answering. */
@@ -856,6 +859,184 @@ TEST(WifiWpa3, Message3WithoutTheRsnExtension)
               50);
     EXPECT_EQ(s.sta.state, DOS64_WIFI_STATE_FAILED);
     EXPECT_TRUE(s.logged_line("RSN Extension element of EAPOL-Key 3 of 4"));
+}
+
+/// 6 GHz and 802.11ax (D306).
+
+/** The device's HE capabilities: 40, 80 and 160 MHz, LDPC, 1x HE-LTF with 0.8 us, RX STBC, 16 us of packet padding,
+ *  HE-MCS 0 to 11 of two streams; at 6 GHz, 4 us between MPDUs, A-MPDUs of 64 KiB, 3895-byte MPDUs, SMPS off. */
+wifi_he device_he()
+{
+    wifi_he he = {};
+
+    he.phy[0] = WIFI_HE_PHY0_40MHZ_24GHZ | WIFI_HE_PHY0_80MHZ | WIFI_HE_PHY0_160MHZ;
+    he.phy[1] = 0x60;
+    he.phy[2] = WIFI_HE_PHY2_STBC_RX;
+    he.phy[9] = 0x80;
+
+    for(auto &m : he.mcs) m = 0xFFFA;
+
+    he.band_6ghz = 0x061D;
+    return he;
+}
+
+/** HomeNet on 6 GHz's channel 37, 160 MHz wide: WPA3 alone, with protection required and hash-to-element. */
+wifi_bss six_ghz_network(const bytes_t &ap_rsn, const bytes_t &ap_rsnx)
+{
+    wifi_bss    b = network(wpa3, ap_rsn, ap_rsnx);
+    wifi_beacon parsed;
+    auto f = beacon(home, 0x0411,
+                    ssid("HomeNet") + bytes_t{1, 8, 0x8C, 0x12, 0x98, 0x24, 0xB0, 0x48, 0x60, 0x6C} + ap_rsn + ap_rsnx +
+                        he_capabilities() + he_operation_6ghz(37, 3, 39, 47) + he_6ghz_capabilities(0x063D) +
+                        wmm_parameters());
+    wifi_bss_table table = {};
+
+    EXPECT_TRUE(wifi_parse_beacon(f.data(), f.size(), &parsed));
+    EXPECT_EQ(wifi_bss_add(&table, &parsed, 6135, -55, 0), 0);
+    b         = table.entries[0];
+    b.channel = 37;
+    return b;
+}
+
+TEST(WifiWpa3, SixGhzJoinWithHeOn160Mhz)
+{
+    Station     s;
+    AccessPoint ap(password, true);
+    auto        ap_rsn  = rsn_of({8}, 0x00CC);
+    bytes_t     ap_rsnx = {244, 1, 0x20};
+    wifi_bss    bss     = six_ghz_network(ap_rsn, ap_rsnx);
+    wifi_he     he      = device_he();
+    const char *why     = nullptr;
+
+    EXPECT_EQ(bss.mhz, 6135);
+    EXPECT_TRUE(bss.he);
+    EXPECT_TRUE(wifi_6ghz_security(&bss, &why)) << why;
+
+    wifi_sta_device(&s.sta, WIFI_DEVICE_QOS | WIFI_DEVICE_RATE_CONTROL, nullptr);
+    wifi_sta_device_wide(&s.sta, WIFI_WIDTH_40 | WIFI_WIDTH_80 | WIFI_WIDTH_160, nullptr);
+    wifi_sta_device_he(&s.sta, &he);
+    authenticate(s, ap, bss);
+    EXPECT_TRUE(s.sta.sae_h2e);
+    EXPECT_TRUE(s.sta.he);
+    EXPECT_FALSE(s.sta.ht);
+    EXPECT_TRUE(s.sta.qos);
+    EXPECT_TRUE(s.sta.pmf);
+    EXPECT_EQ(s.sta.width, 160);
+    EXPECT_EQ(s.sta.center_mhz, 6185);
+    EXPECT_TRUE(s.logged_line("6 GHz: the network is on 160 MHz, the device takes 160: 160 MHz centred on 6185 MHz "
+                              "(channel 47)"));
+    EXPECT_TRUE(s.logged_line("802.11ax: yes"));
+    EXPECT_TRUE(s.logged_line("802.11n: no, the network has none"));
+    EXPECT_TRUE(s.logged_line("the channel: 160 MHz centred on 6185 MHz, channel 47 of 6 GHz"));
+
+    // The association request, byte for byte after its fixed fields: the SSID, 6 GHz's eight OFDM rates, the RSN
+    // element of SAE with MFPC and MFPR, the RSN Extension of hash-to-element, HE Capabilities, HE 6 GHz Band
+    // Capabilities, and WMM's Information element; no HT Capabilities.
+    const bytes_t &assoc = s.sent[2];
+    uint8_t        ours[WIFI_RSN_STA_MAX];
+    size_t         n = wifi_rsn_build(ours, WIFI_AKM_SAE, WIFI_RSN_CAPABILITY_MFPC | WIFI_RSN_CAPABILITY_MFPR, false);
+
+    EXPECT_EQ(hex(assoc.data() + 24, 4), "11040a00");
+    EXPECT_EQ(hex(assoc.data() + 28, assoc.size() - 28), "0007486f6d654e6574"
+                                                         "01088c129824b048606c" +
+                                                             hex(ours, n) +
+                                                             "f40120"
+                                                             "ff1a23000000000000"
+                                                             "0e6008000000000000800"
+                                                             "0faff"
+                                                             "faff"
+                                                             "faff"
+                                                             "faff"
+                                                             "ff033b1d06"
+                                                             "dd070050f202000100");
+
+    // The handshake, then connected, on 6 GHz.
+    bytes_t expected(ours, ours + n);
+
+    handshake(s, ap, ap_rsn, ap_rsnx, WIFI_KEY_INFO_VERSION_AKM, expected + bytes_t{244, 1, 0x20});
+    EXPECT_TRUE(s.logged_line("connected to \"HomeNet\", 02:11:22:33:44:55, channel 37 of 6 GHz, 160 MHz wide, "
+                              "802.11ax, WPA3-Personal, management frames protected"));
+}
+
+TEST(WifiWpa3, SixGhzNarrowerDevice)
+{
+    // A device of 80 MHz on the network's 160: the primary 80 MHz, channel 39's.
+    Station     s;
+    AccessPoint ap(password, true);
+    auto        ap_rsn  = rsn_of({8}, 0x00CC);
+    bytes_t     ap_rsnx = {244, 1, 0x20};
+    wifi_bss    bss     = six_ghz_network(ap_rsn, ap_rsnx);
+    wifi_he     he      = device_he();
+
+    he.phy[0] &= uint8_t(~WIFI_HE_PHY0_160MHZ);
+    wifi_sta_device(&s.sta, WIFI_DEVICE_QOS, nullptr);
+    wifi_sta_device_wide(&s.sta, WIFI_WIDTH_40 | WIFI_WIDTH_80 | WIFI_WIDTH_160, nullptr);
+    wifi_sta_device_he(&s.sta, &he);
+    authenticate(s, ap, bss);
+    EXPECT_EQ(s.sta.width, 80);
+    EXPECT_EQ(s.sta.center_mhz, 6145);
+
+    // A device that tunes no 160 MHz channel itself, though its HE capabilities have them: 80 MHz too.
+    Station     t;
+    AccessPoint ap2(password, true);
+
+    he.phy[0] |= WIFI_HE_PHY0_160MHZ;
+    wifi_sta_device(&t.sta, WIFI_DEVICE_QOS, nullptr);
+    wifi_sta_device_wide(&t.sta, WIFI_WIDTH_40 | WIFI_WIDTH_80, nullptr);
+    wifi_sta_device_he(&t.sta, &he);
+    authenticate(t, ap2, bss);
+    EXPECT_EQ(t.sta.width, 80);
+}
+
+TEST(WifiWpa3, SixGhzRefusals)
+{
+    wifi_he he = device_he();
+
+    // Hunting and pecking alone: not at 6 GHz, nothing sent.
+    {
+        Station  s;
+        wifi_bss bss = six_ghz_network(rsn_of({8}, 0x00CC), {});
+
+        wifi_sta_device(&s.sta, WIFI_DEVICE_QOS, nullptr);
+        wifi_sta_device_he(&s.sta, &he);
+        EXPECT_EQ(wifi_sta_join(&s.sta, &bss, nullptr, password, sizeof(password) - 1, 0), DOS64_WIFI_FAIL_UNSUPPORTED);
+        EXPECT_TRUE(s.sent.empty());
+        EXPECT_TRUE(s.logged_line("6 GHz takes SAE's hash-to-element alone"));
+    }
+
+    // Protection not required.
+    {
+        Station  s;
+        wifi_bss bss = six_ghz_network(rsn_of({8}, 0x0080), {244, 1, 0x20});
+
+        wifi_sta_device(&s.sta, WIFI_DEVICE_QOS, nullptr);
+        wifi_sta_device_he(&s.sta, &he);
+        EXPECT_EQ(wifi_sta_join(&s.sta, &bss, nullptr, password, sizeof(password) - 1, 0), DOS64_WIFI_FAIL_UNSUPPORTED);
+        EXPECT_TRUE(s.sent.empty());
+    }
+
+    // WPA2 only.
+    {
+        Station  s;
+        wifi_bss bss = six_ghz_network(rsn_of({2}, 0x00CC), {});
+
+        bss.security = DOS64_WIFI_SECURITY_RSN | DOS64_WIFI_SECURITY_PSK;
+        wifi_sta_device(&s.sta, WIFI_DEVICE_QOS, nullptr);
+        wifi_sta_device_he(&s.sta, &he);
+        EXPECT_EQ(wifi_sta_join(&s.sta, &bss, nullptr, password, sizeof(password) - 1, 0), DOS64_WIFI_FAIL_UNSUPPORTED);
+        EXPECT_TRUE(s.logged_line("it does not offer SAE"));
+    }
+
+    // A device without 802.11ax.
+    {
+        Station  s;
+        wifi_bss bss = six_ghz_network(rsn_of({8}, 0x00CC), {244, 1, 0x20});
+
+        wifi_sta_device(&s.sta, WIFI_DEVICE_QOS, nullptr);
+        EXPECT_EQ(wifi_sta_join(&s.sta, &bss, nullptr, password, sizeof(password) - 1, 0), DOS64_WIFI_FAIL_UNSUPPORTED);
+        EXPECT_TRUE(s.logged_line("6 GHz takes 802.11ax's stations alone"));
+        EXPECT_TRUE(s.sent.empty());
+    }
 }
 
 }  // namespace
