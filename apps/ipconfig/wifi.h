@@ -52,8 +52,8 @@ void ipconfig_signal(int signal, char *out, size_t size);
 /** A channel, its band and, with @p all, its frequency: "6 (2.4 GHz)", "36 (5 GHz, 5180 MHz)". */
 void ipconfig_channel(unsigned channel, unsigned mhz, bool all, char *out, size_t size);
 
-/** A rate in 500 kbit/s: "54 Mbit/s", "5.5 Mbit/s". */
-void ipconfig_rate(unsigned rate, char *out, size_t size);
+/** A rate in kbit/s, to 100 kbit/s: "54 Mbit/s", "5.5 Mbit/s", "72.2 Mbit/s", "433.3 Mbit/s". */
+void ipconfig_rate(uint32_t kbps, char *out, size_t size);
 
 /** How long, from milliseconds: "45 seconds", "12 minutes", "1 hour 5 minutes", "2 days 3 hours". */
 void ipconfig_connected_for(uint32_t ms, char *out, size_t size);

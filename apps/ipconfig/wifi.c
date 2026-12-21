@@ -97,8 +97,15 @@ void ipconfig_channel(unsigned channel, unsigned mhz, bool all, char *out, size_
         snprintf(out, size, "%u (%s)", channel, band);
 }
 
-void ipconfig_rate(unsigned rate, char *out, size_t size)
-{ snprintf(out, size, "%u%s Mbit/s", rate / 2, rate & 1 ? ".5" : ""); }
+void ipconfig_rate(uint32_t kbps, char *out, size_t size)
+{
+    uint32_t tenths = (kbps + 50) / 100;
+
+    if(tenths % 10)
+        snprintf(out, size, "%u.%u Mbit/s", (unsigned)(tenths / 10), (unsigned)(tenths % 10));
+    else
+        snprintf(out, size, "%u Mbit/s", (unsigned)(tenths / 10));
+}
 
 static const char *plural(uint32_t n) { return n == 1 ? "" : "s"; }
 
@@ -215,7 +222,8 @@ void ipconfig_wifi_joined(const dos64_wifi_interface *wifi, const dos64_wifi_sta
     ipconfig_signal(state->signal, value, sizeof(value));
     print_line(print, context, "Signal", value);
     print_line(print, context, "Security", ipconfig_security(state->security));
-    ipconfig_rate(state->rate, value, sizeof(value));
+    // The exact rate, 802.11n's and ac's too; the 500 kbit/s one where the state has no other.
+    ipconfig_rate(state->rate_kbps ? state->rate_kbps : state->rate * 500u, value, sizeof(value));
     print_line(print, context, "Data Rate", value);
     ipconfig_connected_for(state->connected_ms, value, sizeof(value));
     print_line(print, context, "Connected For", value);

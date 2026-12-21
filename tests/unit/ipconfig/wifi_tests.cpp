@@ -288,10 +288,14 @@ TEST(IpconfigWifi, WordsAndNumbers)
     EXPECT_STREQ("36 (5 GHz)", out);
     ipconfig_channel(5, 5975, true, out, sizeof(out));
     EXPECT_STREQ("5 (6 GHz, 5975 MHz)", out);
-    ipconfig_rate(11, out, sizeof(out));
+    ipconfig_rate(5500, out, sizeof(out));
     EXPECT_STREQ("5.5 Mbit/s", out);
-    ipconfig_rate(108, out, sizeof(out));
+    ipconfig_rate(54000, out, sizeof(out));
     EXPECT_STREQ("54 Mbit/s", out);
+    ipconfig_rate(72200, out, sizeof(out));
+    EXPECT_STREQ("72.2 Mbit/s", out);
+    ipconfig_rate(433333, out, sizeof(out));
+    EXPECT_STREQ("433.3 Mbit/s", out);
 
     EXPECT_EQ("0 seconds", For(400));
     EXPECT_EQ("1 second", For(1999));
