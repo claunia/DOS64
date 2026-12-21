@@ -66,11 +66,9 @@ lines are written by hand.
 The drivers use a single queue in each direction, copy frames in and out
 of buffers of their own, and do no checksum or segmentation offloads.
 
-IWX.SYS, a Wi-Fi driver, cannot join a network yet: each of its cards is
-a Wi-Fi device of DOS64's, which scans for the networks in range for the
-programs that ask, but no network interface. RTL8XXXU.SYS and RTW88.SYS
-join open and WPA2-Personal networks, and their adapters then become
-network interfaces.
+RTL8XXXU.SYS, RTW88.SYS and IWX.SYS, Wi-Fi drivers, scan for the networks
+in range and join open and WPA2-Personal networks, through NET SCAN and
+NET JOIN; a card joined to a network becomes a network interface.
 
 SMB.SYS, FTP, TELNET, PING and other network programs need a card's driver
 loaded first.
