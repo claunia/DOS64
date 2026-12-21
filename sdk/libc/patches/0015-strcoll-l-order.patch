@@ -1,0 +1,19 @@
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see <https://llvm.org/LICENSE.txt>.
+
+strcoll_l() compared the bytes as char, which is signed on x86-64, where strcoll() compares them as unsigned char, as
+ISO C asks of the "C" locale's order: past 127 the two disagreed, and UTF-8's letters came before ASCII's.
+
+--- a/src/string/strcoll_l.cpp
++++ b/src/string/strcoll_l.cpp
+@@ -21,7 +21,7 @@
+   LIBC_CRASH_ON_NULLPTR(right);
+   for (; *left && *left == *right; ++left, ++right)
+     ;
+-  return static_cast<int>(*left) - static_cast<int>(*right);
++  return static_cast<unsigned char>(*left) - static_cast<unsigned char>(*right);
+ }
+ 
+ } // namespace LIBC_NAMESPACE_DECL
