@@ -32,7 +32,7 @@ A path holds at most `FILENAME_MAX` bytes, 512 with its terminating zero.
 
 === Opening
 
-`fopen` takes ISO C's modes, `"r"`, `"w"`, `"a"`, each with `+` to read and write, and with `x` after `w` so that a
+`fopen` takes ISO C's modes, `"r"`, `"w"`, `"a"`, each with `{plus}` to read and write, and with `x` after `w` so that a
 file that exists is not opened but refused, `errno` being `EEXIST`. A mode with `b` opens a binary stream; without it,
 the stream is a text stream, and `t`, which DOS's C compilers took for text, is taken and ignored.
 

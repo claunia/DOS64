@@ -1,0 +1,172 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The C library's book: the entries of <dos64/stdio.h>.
+
+== DOS64 Stream Functions
+
+The functions of `<dos64/stdio.h>` are DOS64's additions to the streams, which ISO C does not have: they join a stream
+to its DOS64 handle, reach past 2 GiB, and make a stream binary. Their names begin with `dos64_`, as Microsoft's
+additions begin with an underscore.
+
+[.function]
+=== dos64_fdopen
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/stdio.h>
+FILE *dos64_fdopen(int handle, const char *mode);
+----
+
+Description::
+The `dos64_fdopen` function makes a stream over `handle`, a DOS64 handle the program has open, as POSIX's `fdopen` does
+over a descriptor: a file it opened with `dos64_open`, a pipe, or a handle it was given. `mode` is a mode of `fopen`,
+and must be one the handle allows; `w` does not empty the file. Closing the stream closes the handle.
+
+Returns::
+The stream, or NULL.
+
+Errors::
+`EINVAL` for a mode that is none; `ENOMEM` when there was no memory.
+
+See Also::
+`dos64_fileno`, `fopen`, `dos64_open`
+
+Standard::
+DOS64.
+
+[.function]
+=== dos64_fileno
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/stdio.h>
+int dos64_fileno(FILE *stream);
+----
+
+Description::
+The `dos64_fileno` function gives the DOS64 handle `stream` reads and writes, as POSIX's `fileno` gives a descriptor, so
+that DOS64's calls work on the stream's file: `dos64_lock`, `dos64_handle_info`, `dos64_flush`, `dos64_ioctl`. A program
+flushes the stream before it writes to the handle itself. `stdin`, `stdout` and `stderr` are 0, 1 and 2.
+
+Returns::
+The handle.
+
+See Also::
+`dos64_fdopen`, `fflush`
+
+Example::
++
+[source,c]
+----
+#include <stdio.h>
+#include <dos64/dos64.h>
+#include <dos64/stdio.h>
+
+int main(void)
+{
+    if(dos64_is_console(dos64_fileno(stdout)))
+        printf("Writing to the console\n");
+    else
+        printf("Writing to a file or a pipe\n");
+
+    return 0;
+}
+----
+
+Standard::
+DOS64.
+
+[.function]
+=== dos64_fseek64, dos64_ftell64
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/stdio.h>
+int dos64_fseek64(FILE *stream, int64_t offset, int origin);
+int64_t dos64_ftell64(FILE *stream);
+----
+
+Description::
+The `dos64_fseek64` and `dos64_ftell64` functions are `fseek` and `ftell` with 64-bit positions, as Microsoft's
+`_fseeki64` and `_ftelli64`: a `long` has 32 bits on DOS64, and cannot reach past 2 GiB, where FAT32 and exFAT files go
+on to 4 GiB and beyond. `origin` is `SEEK_SET`, `SEEK_CUR` or `SEEK_END`.
+
+Returns::
+`dos64_fseek64`: 0, or -1 on an error; `dos64_ftell64`: the position, or -1 on an error.
+
+Errors::
+`ESPIPE` for a position before the beginning of the file.
+
+See Also::
+`fseek`, `ftell`
+
+Standard::
+DOS64.
+
+[.function]
+=== dos64_set_binary
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/stdio.h>
+int dos64_set_binary(FILE *stream, int binary);
+----
+
+Description::
+The `dos64_set_binary` function puts `stream` in binary mode, with `binary` 1, or text mode, with 0, as Microsoft's
+`_setmode` does, after writing what it holds. A program that writes binary data to `stdout`, as a compressor writing to
+a pipe, or reads it from `stdin`, makes them binary first. A device, as the console, keeps its CR LF in either mode.
+
+Returns::
+1 when the stream was binary, and 0 when it was text.
+
+See Also::
+`stdin`, `fopen`
+
+Example::
++
+[source,c]
+----
+#include <stdio.h>
+#include <dos64/stdio.h>
+
+int main(void)
+{
+    static const unsigned char data[] = {0x1F, 0x8B, 0x0A, 0x0D, 0x0A};
+
+    dos64_set_binary(stdout, 1);
+    fwrite(data, 1, sizeof(data), stdout);
+    return 0;
+}
+----
+
+Standard::
+DOS64.

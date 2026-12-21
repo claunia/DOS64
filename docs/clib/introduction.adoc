@@ -89,8 +89,8 @@ Of ISO C, LLVM's library does not have these yet, on DOS64 or elsewhere; their h
 * `signal` and `raise`: DOS64 delivers no signals, and Ctrl+C is reached through `dos64_set_handler`;
 * `system`, `tmpfile`, `tmpnam`, `freopen`, `fgetpos` and `fsetpos`;
 * the conversions of `<uchar.h>`: `mbrtoc16`, `c16rtomb`, `mbrtoc32` and `c32rtomb`;
-* the wide formatted functions but `swprintf`: `wprintf`, `fwprintf`, `vfwprintf`, `vswprintf`, `vwprintf` and the
-  wide `scanf` family; `wcsftime`, `wctrans` and `towctrans`;
+* the wide formatted functions, `wprintf`, `fwprintf`, `vfwprintf`, `vswprintf`, `vwprintf` and the wide `scanf`
+  family, and `swprintf`, which is declared but always fails; `wcsftime`, `wctrans` and `towctrans`;
 * the other functions of `<complex.h>`: the trigonometric and hyperbolic ones, `cexp`, `clog`, `cpow` and `csqrt`;
 * of `<math.h>`, `lgamma` and `tgamma`, `erfc` but for `double`, `fmal`, and the `long double` forms of the
   trigonometric, hyperbolic, exponential and logarithmic functions, of `erf`, `cbrt`, `hypot` and `pow`.

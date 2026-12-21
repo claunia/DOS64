@@ -1,0 +1,826 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The C library's book: the entries of <stdio.h>.
+
+== Input and Output Functions
+
+The functions of `<stdio.h>` read and write streams: files, devices, and the standard input, output and error. The Files
+and Streams chapter tells how they are on DOS64: their names, text and binary modes, buffering and positions. The
+functions that fail set `errno`, as their entries say; those that read and write give the error DOS64 gave, as the
+Errors chapter turns it into a value of `errno`.
+
+[.function]
+=== stdin, stdout, stderr
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdio.h>
+extern FILE *stdin;
+extern FILE *stdout;
+extern FILE *stderr;
+----
+
+Description::
+The standard streams are open when `main` starts, on the program's handles 0, 1 and 2: `stdin` reads the standard input,
+`stdout` writes the standard output, and `stderr` the standard error, for messages. COMMAND.COM's `<`, `>` and `|` send
+them to files and to other programs; otherwise they are the console. They are text streams: a program makes them binary
+with `dos64_set_binary`. `stdout` is line buffered, `stdin` fully buffered, and `stderr` not buffered.
+
+See Also::
+`dos64_set_binary`, `setvbuf`, `printf`
+
+Standard::
+ISO C.
+
+[.function]
+=== fopen
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdio.h>
+FILE *fopen(const char *restrict filename, const char *restrict mode);
+----
+
+Description::
++
+--
+The `fopen` function opens the file `filename`, a DOS path, and makes a stream for it, in the mode `mode`:
+
+[cols="1,3",options="header"]
+|===
+|Mode |Opens
+
+|`"r"` |To read. The file must exist.
+|`"w"` |To write, made empty, or made.
+|`"a"` |To write at its end, or made.
+|`"r+"` |To read and write. The file must exist.
+|`"w+"` |To read and write, made empty, or made.
+|`"a+"` |To read, and to write at its end, or made.
+|===
+
+A `b` in the mode opens a binary stream, and without it a text stream, whose CR LF are LF to the program; a `t`, as
+DOS's compilers took for text, is ignored. An `x` after `w` refuses a file that exists, so that two programs do not make
+the same file. A stream that reads and writes is flushed, or repositioned, between a write and a read. The stream is
+fully buffered, in `BUFSIZ` bytes.
+--
+
+Returns::
+The stream, or NULL when the file could not be opened.
+
+Errors::
+`ENOENT` for a file or directory that does not exist; `EACCES` for a file that is read-only, to write, or in use;
+`EEXIST` with `x` for a file that exists; `EMFILE` when the program has no more handles; `EINVAL` for a mode that is
+none; and the others of the Errors chapter.
+
+See Also::
+`fclose`, `dos64_fdopen`, `dos64_set_binary`
+
+Example::
++
+[source,c]
+----
+#include <stdio.h>
+
+int main(void)
+{
+    char  line[128];
+    FILE *file = fopen("C:\\CONFIG.SYS", "r");
+
+    if(!file)
+    {
+        perror("CONFIG.SYS");
+        return 1;
+    }
+
+    while(fgets(line, sizeof(line), file))
+        fputs(line, stdout);
+
+    fclose(file);
+    return 0;
+}
+----
+
+Standard::
+ISO C; `x` from C11.
+
+[.function]
+=== fclose
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdio.h>
+int fclose(FILE *stream);
+----
+
+Description::
+The `fclose` function writes what `stream` holds, closes its file, and frees the stream, which the program must not use
+again. The streams left open are closed when the program ends with `exit`, or returns from `main`.
+
+Returns::
+0, or `EOF` when writing or closing failed.
+
+Errors::
+The error DOS64 gave, as the Errors chapter turns it into a value of `errno`: `EIO` for a device that failed, `ENOSPC`
+for a full disk.
+
+See Also::
+`fopen`, `fflush`
+
+Standard::
+ISO C.
+
+[.function]
+=== fflush
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdio.h>
+int fflush(FILE *stream);
+----
+
+Description::
+The `fflush` function writes what the output stream `stream` holds to its file; with NULL, it does so for every stream.
+It writes to DOS64, which keeps the data in its disk buffers until it writes them: `dos64_flush` on the stream's handle
+puts them on the disk.
+
+Returns::
+0, or `EOF` when writing failed.
+
+Errors::
+The error DOS64 gave, as the Errors chapter turns it into a value of `errno`: `EIO` for a device that failed, `ENOSPC`
+for a full disk.
+
+See Also::
+`fclose`, `setvbuf`, `dos64_fileno`
+
+Standard::
+ISO C.
+
+[.function]
+=== setvbuf, setbuf
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdio.h>
+int setvbuf(FILE *restrict stream, char *restrict buf, int mode,
+            size_t size);
+void setbuf(FILE *restrict stream, char *restrict buf);
+----
+
+Description::
+The `setvbuf` function sets how `stream` is buffered, before anything is read or written: `_IOFBF`, fully, written when
+the buffer fills; `_IOLBF`, by lines, written at each LF too; or `_IONBF`, not at all. `buf` is a buffer of `size` bytes
+the program gives, which must last as long as the stream, or NULL for one the library allocates. `setbuf(stream, buf)`
+is `setvbuf(stream, buf, _IOFBF, BUFSIZ)`, or with a NULL `buf` `_IONBF`.
+
+Returns::
+`setvbuf`: 0, or non-zero for a mode that is none.
+
+See Also::
+`fflush`, `stdin`
+
+Standard::
+ISO C.
+
+[.function]
+=== fread, fwrite
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdio.h>
+size_t fread(void *restrict ptr, size_t size, size_t nmemb,
+             FILE *restrict stream);
+size_t fwrite(const void *restrict ptr, size_t size, size_t nmemb,
+              FILE *restrict stream);
+----
+
+Description::
+The `fread` function reads up to `nmemb` objects of `size` bytes from `stream` into `ptr`, and `fwrite` writes `nmemb`
+objects of `size` bytes from `ptr`. In a text stream, they translate CR LF and LF as the other functions do: a program
+that reads and writes data as it is opens its file with `b`.
+
+Returns::
+The number of whole objects read or written, less than `nmemb` at the end of the file or on an error, which `feof` and
+`ferror` tell apart.
+
+Errors::
+The error DOS64 gave, as the Errors chapter turns it into a value of `errno`: `EIO` for a device that failed, `ENOSPC`
+for a full disk.
+
+See Also::
+`fopen`, `feof`, `fgetc`
+
+Standard::
+ISO C.
+
+[.function]
+=== fgetc, getc, getchar
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdio.h>
+int fgetc(FILE *stream);
+int getc(FILE *stream);
+int getchar(void);
+----
+
+Description::
+The `fgetc` and `getc` functions read the next character from `stream`, and `getchar` from `stdin`. A program keeps what
+they give in an `int`, so that `EOF` is told from the character 255.
+
+Returns::
+The character, as an `unsigned char`, or `EOF` at the end of the file or on an error.
+
+Errors::
+The error DOS64 gave, as the Errors chapter turns it into a value of `errno`: `EIO` for a device that failed, `ENOSPC`
+for a full disk.
+
+See Also::
+`fgets`, `ungetc`, `feof`, `fgetwc`
+
+Standard::
+ISO C.
+
+[.function]
+=== fgets
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdio.h>
+char *fgets(char *restrict s, int n, FILE *restrict stream);
+----
+
+Description::
+The `fgets` function reads a line from `stream` into `s`, of `n` bytes: the characters up to and including the LF, or
+`n` - 1 of them, and a terminating zero. A line longer than that comes in pieces. ISO C's `gets`, which could not tell
+how much room it had, is not given.
+
+Returns::
+`s`, or NULL at the end of the file, when nothing was read, or on an error.
+
+Errors::
+The error DOS64 gave, as the Errors chapter turns it into a value of `errno`: `EIO` for a device that failed, `ENOSPC`
+for a full disk.
+
+See Also::
+`fgetc`, `fputs`, `fopen`
+
+Standard::
+ISO C.
+
+[.function]
+=== fputc, putc, putchar
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdio.h>
+int fputc(int c, FILE *stream);
+int putc(int c, FILE *stream);
+int putchar(int c);
+----
+
+Description::
+The `fputc` and `putc` functions write the character `c`, as an `unsigned char`, to `stream`, and `putchar` to `stdout`.
+In a text stream and on the console, an LF goes out as CR LF.
+
+Returns::
+The character written, or `EOF` on an error.
+
+Errors::
+The error DOS64 gave, as the Errors chapter turns it into a value of `errno`: `EIO` for a device that failed, `ENOSPC`
+for a full disk.
+
+See Also::
+`fputs`, `fputwc`
+
+Standard::
+ISO C.
+
+[.function]
+=== fputs, puts
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdio.h>
+int fputs(const char *restrict s, FILE *restrict stream);
+int puts(const char *s);
+----
+
+Description::
+The `fputs` function writes the string `s` to `stream`, and `puts` writes it to `stdout` followed by an LF.
+
+Returns::
+A non-negative value, or `EOF` on an error.
+
+Errors::
+The error DOS64 gave, as the Errors chapter turns it into a value of `errno`: `EIO` for a device that failed, `ENOSPC`
+for a full disk.
+
+See Also::
+`fputc`, `printf`, `fgets`
+
+Standard::
+ISO C.
+
+[.function]
+=== ungetc
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdio.h>
+int ungetc(int c, FILE *stream);
+----
+
+Description::
+The `ungetc` function puts the character `c` back into the input stream `stream`, so that the next read gives it, as a
+parser does with a character that belongs to what comes next. One character is always put back; `fseek`, `rewind` and
+`dos64_fseek64` forget it.
+
+Returns::
+`c`, or `EOF` when it could not be put back, or for `EOF`.
+
+See Also::
+`fgetc`
+
+Standard::
+ISO C.
+
+[.function]
+=== fseek, ftell, rewind
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdio.h>
+int fseek(FILE *stream, long offset, int whence);
+long ftell(FILE *stream);
+void rewind(FILE *stream);
+----
+
+Description::
+The `fseek` function moves the position of `stream` to `offset` bytes from `whence`: `SEEK_SET`, the beginning of the
+file, `SEEK_CUR`, the position, or `SEEK_END`, its end. It writes what the stream holds first, forgets a character
+`ungetc` put back, and clears the end of file. `ftell` gives the position. `rewind` goes back to the beginning, and
+clears the error too. A `long` has 32 bits on DOS64: past 2 GiB, a program uses `dos64_fseek64` and `dos64_ftell64`. In
+a text stream, a position `ftell` gave is only for `fseek` to go back to, from `SEEK_SET`. A device, as the console or a
+printer, has no position: it is always 0.
+
+Returns::
+`fseek`: 0, or -1 on an error; `ftell`: the position, or -1 on an error.
+
+Errors::
+`ESPIPE` for a position before the beginning of the file; `EOVERFLOW` from `ftell` for a position past 2 GiB, which a
+`long` cannot hold.
+
+See Also::
+`dos64_fseek64`, `dos64_ftell64`
+
+Standard::
+ISO C.
+
+[.function]
+=== feof, ferror, clearerr
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdio.h>
+int feof(FILE *stream);
+int ferror(FILE *stream);
+void clearerr(FILE *stream);
+----
+
+Description::
+The `feof` function tells whether a read of `stream` reached the end of its file, and `ferror` whether one of its reads
+or writes failed. They tell, after a read gave `EOF` or fewer objects than asked, which of the two happened. `clearerr`
+clears both.
+
+Returns::
+Non-zero when it is so, and 0 when it is not.
+
+See Also::
+`fread`, `fgetc`, `rewind`
+
+Standard::
+ISO C.
+
+[.function]
+=== perror
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdio.h>
+void perror(const char *s);
+----
+
+Description::
+The `perror` function writes the message of the error in `errno` to `stderr`, after the string `s` and `: ` when `s` is
+not NULL nor empty, and an LF: `CONFIG.SYS: No such file or directory`.
+
+See Also::
+`strerror`
+
+Standard::
+ISO C.
+
+[.function]
+=== remove
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdio.h>
+int remove(const char *filename);
+----
+
+Description::
+The `remove` function deletes the file `filename`, or the directory, when it is empty. A file that is read-only, or
+open, is not deleted.
+
+Returns::
+0, or -1 on an error.
+
+Errors::
+`ENOENT` for a file that does not exist; `EACCES` for one that is read-only or in use; `ENOTEMPTY` for a directory that
+is not empty.
+
+See Also::
+`rename`, `dos64_delete`
+
+Standard::
+ISO C.
+
+[.function]
+=== rename
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdio.h>
+int rename(const char *old, const char *new);
+----
+
+Description::
+The `rename` function renames the file or directory `old` to `new`, which may be in another directory of the same drive.
+A file named `new` is replaced, as ISO C asks, where DOS refused: it is deleted first, unless it is a directory.
+
+Returns::
+0, or -1 on an error.
+
+Errors::
+`ENOENT` for an `old` that does not exist; `EEXIST` or `EACCES` for a `new` that cannot be replaced, as a directory;
+`EXDEV` for another drive.
+
+See Also::
+`remove`
+
+Standard::
+ISO C.
+
+[.function]
+=== printf, fprintf, sprintf, snprintf
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdio.h>
+int printf(const char *restrict format, ...);
+int fprintf(FILE *restrict stream, const char *restrict format, ...);
+int sprintf(char *restrict s, const char *restrict format, ...);
+int snprintf(char *restrict s, size_t n, const char *restrict format,
+             ...);
+----
+
+Description::
++
+--
+These functions write their arguments as `format` says: `printf` to `stdout`, `fprintf` to `stream`, and `sprintf` and
+`snprintf` to the string `s`, with a terminating zero. `snprintf` writes at most `n` bytes, the zero included, and is
+how a program writes to a string without overrunning it; `sprintf` does not know how large `s` is.
+
+The format is copied to the output but for its conversions, each of which begins with `%` and converts the next
+argument:
+
+----
+%[n$][flags][width][.precision][length]conversion
+----
+
+[cols="1,4",options="header"]
+|===
+|Conversion |Writes
+
+|`d`, `i` |A signed integer, in decimal.
+|`u`, `o`, `x`, `X` |An unsigned integer, in decimal, octal, or hexadecimal with `abcdef` or `ABCDEF`.
+|`b`, `B` |An unsigned integer in binary, as C23 has it; `#` puts `0b` or `0B` before it.
+|`c` |A character; with `l`, a wide character, written in UTF-8.
+|`s` |A string, up to its terminating zero or `precision` characters; with `l`, a wide string, written in UTF-8.
+A NULL pointer writes `(null)`.
+|`f`, `F` |A floating-point number, `ddd.ddd`, with `precision` decimals, 6 when none is given.
+|`e`, `E` |A floating-point number, `d.ddde±dd`.
+|`g`, `G` |A floating-point number as `f` or as `e`, whichever is shorter, without trailing zeros.
+|`a`, `A` |A floating-point number in hexadecimal, `0x1.hhhp±d`.
+|`p` |A pointer, as `0x` and its address in hexadecimal; a NULL pointer writes `(nullptr)`.
+|`n` |Nothing: the number of characters written so far is stored in the `int` the argument points to.
+|`m` |The message `strerror(errno)` gives, as the GNU C library has it. It takes no argument.
+|`r`, `R`, `k`, `K` |A fixed-point number of `<stdfix.h>`, signed or unsigned, `fract` or `accum`.
+|`%` |A `%`.
+|===
+
+The flags are `-`, to align to the left within `width`; `{plus}`, to write a `{plus}` before a positive number; a space,
+to write a space there; `#`, for the alternate form, as `0x` before a hexadecimal number; and `0`, to fill `width` with
+zeros. A `width` or `precision` of `*` takes it from an `int` argument.
+
+The length modifiers say the argument's type: `hh` for `char`, `h` for `short`, `l` for `long`, `ll` for `long long`,
+`j` for `intmax_t`, `z` for `size_t`, `t` for `ptrdiff_t`, C23's `wN` and `wfN` for the integers of `N` bits of
+`<stdint.h>`, and `L` for `long double`. A `long` has 32 bits on DOS64, as on Windows: an `int64_t` is written with
+`PRId64` of `<inttypes.h>`, or `ll`.
+
+`n$` takes argument number `n`, as POSIX has it, so that a translation can reorder them; a format that uses it uses it
+for every conversion.
+--
+
+Returns::
+The number of characters written, without the terminating zero; for `snprintf`, those it would have written had `n` been
+large enough. A negative value on an error.
+
+Errors::
+The error DOS64 gave, as the Errors chapter turns it into a value of `errno`: `EIO` for a device that failed, `ENOSPC`
+for a full disk.
+
+See Also::
+`vprintf`, `scanf`, `puts`
+
+Example::
++
+[source,c]
+----
+#include <inttypes.h>
+#include <stdio.h>
+
+int main(void)
+{
+    int64_t size = 5368709120;
+
+    printf("[%-10s] [%10s]\n", "left", "right");
+    printf("%08.3f %+d %#x %o\n", 3.14159, 42, 255, 8);
+    printf("%" PRId64 " bytes, %lld MiB\n", size,
+           (long long)(size >> 20));
+    printf("%3$s %1$s %2$s\n", "B", "C", "A");
+    return 0;
+}
+----
++
+produces the following:
++
+....
+[left      ] [     right]
+0003.142 +42 0xff 10
+5368709120 bytes, 5120 MiB
+A B C
+....
+
+Standard::
+ISO C; `b` from C23, `m` from GNU, `r` and `k` from TR 18037.
+
+[.function]
+=== vprintf, vfprintf, vsprintf, vsnprintf
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdio.h>
+int vprintf(const char *restrict format, va_list arg);
+int vfprintf(FILE *restrict stream, const char *restrict format,
+             va_list arg);
+int vsprintf(char *restrict s, const char *restrict format,
+             va_list arg);
+int vsnprintf(char *restrict s, size_t n, const char *restrict format,
+              va_list arg);
+----
+
+Description::
+These functions are `printf`, `fprintf`, `sprintf` and `snprintf`, taking their arguments from `arg`, which `va_start`
+began, as a function that takes a format of its own passes it on. They do not call `va_end`.
+
+Returns::
+As `printf` and the others.
+
+Errors::
+The error DOS64 gave, as the Errors chapter turns it into a value of `errno`: `EIO` for a device that failed, `ENOSPC`
+for a full disk.
+
+See Also::
+`printf`
+
+Example::
++
+[source,c]
+----
+#include <stdarg.h>
+#include <stdio.h>
+
+static void warn(const char *format, ...)
+{
+    va_list arg;
+
+    va_start(arg, format);
+    fputs("Warning: ", stderr);
+    vfprintf(stderr, format, arg);
+    va_end(arg);
+}
+
+int main(void)
+{
+    warn("%d files skipped\n", 3);
+    return 0;
+}
+----
+
+Standard::
+ISO C.
+
+[.function]
+=== scanf, fscanf, sscanf
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdio.h>
+int scanf(const char *restrict format, ...);
+int fscanf(FILE *restrict stream, const char *restrict format, ...);
+int sscanf(const char *restrict s, const char *restrict format, ...);
+----
+
+Description::
++
+--
+These functions read fields as `format` says, and store them where their arguments point: `scanf` from `stdin`, `fscanf`
+from `stream`, and `sscanf` from the string `s`. They stop at the first that does not match.
+
+The format is matched against the input. A blank in it matches any white space, none included; another character matches
+itself; and a conversion, which begins with `%`, reads a field and stores it where the next argument points, unless it
+is written `%*`:
+
+----
+%[*][width][length]conversion
+----
+
+[cols="1,4",options="header"]
+|===
+|Conversion |Reads
+
+|`d` |A decimal integer, with its sign, into an `int`.
+|`i` |An integer as C writes it: decimal, octal after `0`, or hexadecimal after `0x`.
+|`u`, `o`, `x`, `X` |An unsigned integer in decimal, octal or hexadecimal, into an `unsigned`.
+|`f`, `e`, `g`, `a` and their capitals |A floating-point number, into a `float`.
+|`s` |A word: the characters up to the next white space, into a `char` array, which gets a terminating zero.
+|`c` |`width` characters, 1 when none is given, white space included, without a terminating zero.
+|`[` |The longest run of the characters between the brackets, or with `^` first of those that are not, into a `char`
+array, which gets a terminating zero.
+|`p` |A pointer, as `%p` writes it.
+|`n` |Nothing: the number of characters read so far is stored in the `int` the argument points to.
+|`%` |A `%`.
+|===
+
+All but `c`, `[` and `n` skip white space first. `width` is the most characters a field takes; a program gives `%s` and
+`%[` one that its array holds, with its terminating zero. The length modifiers `hh`, `h`, `l`, `ll`, `j`, `z`, `t` and
+`L` say the type as they do for `printf`; `l` with the floating-point conversions stores a `double`. The library does
+not read wide characters with `%lc`, `%ls` nor `%l[`.
+--
+
+Returns::
+The number of fields stored, which is fewer than asked when one did not match, or `EOF` when the input ended, or an
+error happened, before the first.
+
+Errors::
+The error DOS64 gave, as the Errors chapter turns it into a value of `errno`: `EIO` for a device that failed, `ENOSPC`
+for a full disk.
+
+See Also::
+`vscanf`, `fgets`, `strtol`
+
+Example::
++
+[source,c]
+----
+#include <stdio.h>
+
+int main(void)
+{
+    int  year, month, day;
+    char name[13];
+
+    if(sscanf("2026-12-21 REPORT.TXT", "%d-%d-%d %12s", &year, &month,
+              &day, name) == 4)
+        printf("%s of %02d/%02d/%d\n", name, day, month, year);
+
+    return 0;
+}
+----
++
+produces the following:
++
+....
+REPORT.TXT of 21/12/2026
+....
+
+Standard::
+ISO C.
+
+[.function]
+=== vscanf, vfscanf, vsscanf
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdio.h>
+int vscanf(const char *restrict format, va_list arg);
+int vfscanf(FILE *restrict stream, const char *restrict format,
+            va_list arg);
+int vsscanf(const char *restrict s, const char *restrict format,
+            va_list arg);
+----
+
+Description::
+These functions are `scanf`, `fscanf` and `sscanf`, taking their arguments from `arg`, which `va_start` began.
+
+Returns::
+As `scanf` and the others.
+
+Errors::
+The error DOS64 gave, as the Errors chapter turns it into a value of `errno`: `EIO` for a device that failed, `ENOSPC`
+for a full disk.
+
+See Also::
+`scanf`
+
+Standard::
+ISO C, from C99.

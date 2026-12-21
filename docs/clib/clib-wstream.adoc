@@ -1,0 +1,254 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The C library's book: the entries of <wchar.h>'s streams.
+
+== Wide Stream Functions
+
+The functions of `<wchar.h>` described here read and write streams in wide characters. The streams hold UTF-8, which
+they convert to and from UTF-32 as they read and write, and the text streams turn CR LF and LF into each other as the
+byte functions do. LLVM's library does not have the wide formatted functions yet, but `swprintf`, which fails.
+
+[.function]
+=== fgetwc, getwc, getwchar
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <wchar.h>
+wint_t fgetwc(FILE *stream);
+wint_t getwc(FILE *stream);
+wint_t getwchar(void);
+----
+
+Description::
+The `fgetwc` and `getwc` functions read the next character from `stream`, a UTF-8 character of one to four bytes, and
+give it as a wide character; `getwchar` reads from `stdin`. In a text stream, CR LF comes as LF.
+
+Returns::
+The wide character, or `WEOF` at the end of the file or on an error.
+
+Errors::
+The error DOS64 gave, as with the byte functions; `EILSEQ` for bytes that are not UTF-8, or a wide character that is not
+Unicode; `EINVAL` for a stream that is byte oriented.
+
+See Also::
+`fgetws`, `fputwc`, `fgetc`
+
+Standard::
+ISO C, from C95.
+
+[.function]
+=== fgetws
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <wchar.h>
+wchar_t *fgetws(wchar_t *restrict s, int n, FILE *restrict stream);
+----
+
+Description::
+The `fgetws` function reads a line from `stream` into the wide string `s`, of `n` wide characters: the characters up to
+and including the LF, or `n` - 1 of them, and a terminating zero, as `fgets` does with bytes.
+
+Returns::
+`s`, or NULL at the end of the file, when nothing was read, or on an error.
+
+Errors::
+The error DOS64 gave, as with the byte functions; `EILSEQ` for bytes that are not UTF-8, or a wide character that is not
+Unicode; `EINVAL` for a stream that is byte oriented.
+
+See Also::
+`fgetwc`, `fgets`
+
+Standard::
+ISO C, from C95.
+
+[.function]
+=== fputwc, putwc, putwchar
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <wchar.h>
+wint_t fputwc(wchar_t wc, FILE *stream);
+wint_t putwc(wchar_t wc, FILE *stream);
+wint_t putwchar(wchar_t wc);
+----
+
+Description::
+The `fputwc` and `putwc` functions write the wide character `wc` to `stream` in UTF-8, one to four bytes, and `putwchar`
+to `stdout`. In a text stream and on the console, an LF goes out as CR LF. LLVM's library declares `wc` a `wchar_t`,
+where ISO C has a `wint_t`; the two have 32 bits on DOS64.
+
+Returns::
+The wide character written, or `WEOF` on an error.
+
+Errors::
+The error DOS64 gave, as with the byte functions; `EILSEQ` for bytes that are not UTF-8, or a wide character that is not
+Unicode; `EINVAL` for a stream that is byte oriented.
+
+See Also::
+`fputws`, `fgetwc`
+
+Standard::
+ISO C, from C95.
+
+[.function]
+=== fputws
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <wchar.h>
+int fputws(const wchar_t *restrict s, FILE *restrict stream);
+----
+
+Description::
+The `fputws` function writes the wide string `s` to `stream`, in UTF-8.
+
+Returns::
+A non-negative value, or -1 on an error.
+
+Errors::
+The error DOS64 gave, as with the byte functions; `EILSEQ` for bytes that are not UTF-8, or a wide character that is not
+Unicode; `EINVAL` for a stream that is byte oriented.
+
+See Also::
+`fputwc`, `fputs`
+
+Example::
++
+[source,c]
+----
+#include <stdio.h>
+#include <wchar.h>
+
+int main(void)
+{
+    const wchar_t *name = L"Espa\u00F1a";
+    FILE          *file = fopen("NAME.TXT", "w");
+
+    if(!file) return 1;
+
+    fputws(name, file);
+    printf("%zu characters in %ld bytes\n", wcslen(name), ftell(file));
+    fclose(file);
+    return 0;
+}
+----
++
+produces the following:
++
+....
+6 characters in 7 bytes
+....
+
+Standard::
+ISO C, from C95.
+
+[.function]
+=== ungetwc
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <wchar.h>
+wint_t ungetwc(wint_t wc, FILE *stream);
+----
+
+Description::
+The `ungetwc` function puts the wide character `wc` back into the input stream `stream`, so that the next wide read
+gives it, as `ungetc` does with a byte.
+
+Returns::
+`wc`, or `WEOF` when it could not be put back: for `WEOF`, after a write, or on a byte-oriented stream.
+
+See Also::
+`fgetwc`, `ungetc`
+
+Standard::
+ISO C, from C95.
+
+[.function]
+=== fwide
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <wchar.h>
+int fwide(FILE *stream, int mode);
+----
+
+Description::
+A stream is byte oriented or wide oriented: the first function that reads or writes it, a byte one or a wide one,
+decides, and the other kind then fails on it until it is closed. The `fwide` function makes `stream` wide oriented with
+a positive `mode`, or byte oriented with a negative one, when it is not yet either; with 0, it only asks.
+
+Returns::
+A positive value when the stream is wide oriented, a negative one when it is byte oriented, and 0 when it is neither
+yet.
+
+See Also::
+`fgetwc`, `fputwc`
+
+Standard::
+ISO C, from C95.
+
+[.function]
+=== swprintf
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <wchar.h>
+int swprintf(wchar_t *restrict s, size_t n,
+             const wchar_t *restrict format, ...);
+----
+
+Description::
+The `swprintf` function is declared, as the wide strings of libc{pp} need it to link, but LLVM's library does not write
+wide strings yet: it writes nothing, and fails. A program writes the string with `snprintf` and converts it with
+`mbsrtowcs`.
+
+Returns::
+-1, always.
+
+Errors::
+`ENOSYS`, always.
+
+See Also::
+`snprintf`, `mbsrtowcs`
+
+Standard::
+ISO C, from C95.

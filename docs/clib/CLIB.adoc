@@ -65,3 +65,9 @@ include::clib-wctype.adoc[]
 include::clib-string.adoc[]
 
 include::clib-wchar.adoc[]
+
+include::clib-stdio.adoc[]
+
+include::clib-dos64stdio.adoc[]
+
+include::clib-wstream.adoc[]
