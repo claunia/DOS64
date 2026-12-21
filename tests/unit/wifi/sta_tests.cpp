@@ -1229,6 +1229,165 @@ TEST(WifiStation, JoinsAnHtNetworkWithQos)
     EXPECT_EQ(s.sta.amsdu_rx, 1u);
 }
 
+/// Wider channels and 802.11ac (D304).
+
+/**
+ * HomeNet at 5 GHz on channel 44: 40 MHz with 48 above, and with VHT Operation of @p vht_width, 80 MHz of 36 to 48,
+ * centred on 42, for 1.
+ */
+wifi_bss vht_network(uint8_t vht_width, uint8_t segment0 = 42)
+{
+    wifi_bss    b = network(0);
+    wifi_beacon parsed;
+    auto f = beacon(home, 0x0401,
+                    ssid("HomeNet") + ds(44) + tim(2) + ht_capabilities() + ht_operation(44) + vht_capabilities() +
+                        vht_operation(vht_width, segment0) + wmm_parameters());
+
+    EXPECT_TRUE(wifi_parse_beacon(f.data(), f.size(), &parsed));
+    EXPECT_NE(parsed.vht_cap, nullptr);
+    EXPECT_NE(parsed.vht_op, nullptr);
+    b.channel      = 44;
+    b.ht           = true;
+    b.ht_op_valid  = true;
+    b.wmm          = true;
+    b.vht          = true;
+    b.vht_op_valid = true;
+    b.dtim_period  = 2;
+    std::memcpy(b.ht_cap, parsed.ht_cap, WIFI_HT_CAP);
+    std::memcpy(b.ht_op, parsed.ht_op, WIFI_HT_OP);
+    std::memcpy(b.vht_cap, parsed.vht_cap, WIFI_VHT_CAP);
+    std::memcpy(b.vht_op, parsed.vht_op, WIFI_VHT_OP);
+    std::memcpy(b.edca, parsed.edca, sizeof(b.edca));
+
+    // The OFDM rates, and the HT and VHT selectors basic.
+    const uint8_t ofdm[] = {0x8C, 0x12, 0x98, 0x24, 0xB0, 0x48, 0x60, 0x6C, 0xFF, 0xFE};
+
+    std::memcpy(b.rates, ofdm, sizeof(ofdm));
+    b.rate_count = sizeof(ofdm);
+    return b;
+}
+
+/** The VHT Capabilities element's body of a device of one stream: VHT-MCS 0 to 9, MPDUs of 11454 bytes to mask. */
+bytes_t device_vht()
+{
+    bytes_t vht(WIFI_VHT_CAP);
+
+    wifi_vht_capabilities(vht.data(), 0x03800122, 0xFFFE, 390, 0xFFFE, 390);
+    return vht;
+}
+
+TEST(WifiStation, ChoosesTheChannelWidth)
+{
+    uint8_t width, center;
+
+    // 80 MHz of 36 to 48: from any of its channels, but for one whose 40 MHz is not the network's.
+    wifi_bss bss = vht_network(1);
+
+    wifi_sta_width(&bss, 44, WIFI_WIDTH_40 | WIFI_WIDTH_80, true, &width, &center);
+    EXPECT_EQ(width, 80);
+    EXPECT_EQ(center, 42);
+    wifi_sta_width(&bss, 44, WIFI_WIDTH_40 | WIFI_WIDTH_80, false, &width, &center);
+    EXPECT_EQ(width, 40);
+    EXPECT_EQ(center, 46);
+    wifi_sta_width(&bss, 44, WIFI_WIDTH_40, true, &width, &center);
+    EXPECT_EQ(width, 40);
+    wifi_sta_width(&bss, 44, 0, true, &width, &center);
+    EXPECT_EQ(width, 20);
+    EXPECT_EQ(center, 44);
+
+    // The old signalling of 160 MHz, segment 0 at the centre of 36 to 64: the primary's 80 MHz is 36 to 48.
+    bss = vht_network(2, 50);
+    wifi_sta_width(&bss, 44, WIFI_WIDTH_40 | WIFI_WIDTH_80, true, &width, &center);
+    EXPECT_EQ(width, 80);
+    EXPECT_EQ(center, 42);
+
+    // A segment the primary channel is not in: 40 MHz.
+    bss = vht_network(1, 58);
+    wifi_sta_width(&bss, 44, WIFI_WIDTH_40 | WIFI_WIDTH_80, true, &width, &center);
+    EXPECT_EQ(width, 40);
+
+    // The secondary channel below, at 2.4 GHz.
+    bss          = ht_network();
+    bss.ht_op[1] = 0x07;
+    wifi_sta_width(&bss, 6, WIFI_WIDTH_40, false, &width, &center);
+    EXPECT_EQ(width, 40);
+    EXPECT_EQ(center, 4);
+
+    // A network of 20 MHz stations, or no secondary channel.
+    bss.ht_op[1] = 0x03;
+    wifi_sta_width(&bss, 6, WIFI_WIDTH_40, false, &width, &center);
+    EXPECT_EQ(width, 20);
+    bss.ht_op[1] = 0x04;
+    wifi_sta_width(&bss, 6, WIFI_WIDTH_40, false, &width, &center);
+    EXPECT_EQ(width, 20);
+}
+
+TEST(WifiStation, JoinsAVhtNetworkOn80Mhz)
+{
+    Station s;
+    auto    ht  = device_ht();
+    auto    vht = device_vht();
+
+    wifi_sta_device(&s.sta, WIFI_DEVICE_QOS | WIFI_DEVICE_RATE_CONTROL, ht.data());
+    wifi_sta_device_wide(&s.sta, WIFI_WIDTH_40 | WIFI_WIDTH_80, vht.data());
+
+    wifi_bss bss = vht_network(1);
+
+    associate(s, bss, nullptr);
+    EXPECT_TRUE(s.sta.ht);
+    EXPECT_TRUE(s.sta.vht);
+    EXPECT_EQ(s.sta.width, 80);
+    EXPECT_EQ(s.sta.center, 42);
+    EXPECT_EQ(s.sta.rate_count, 8);
+    EXPECT_EQ(s.sta.state, DOS64_WIFI_STATE_CONNECTED);
+    EXPECT_TRUE(s.logged_line("802.11n: yes, on its wider channel; QoS: yes, WMM's, data frames of TID 0"));
+    EXPECT_TRUE(s.logged_line("channel: 80 MHz, centred on channel 42; 802.11ac: yes"));
+    EXPECT_EQ(hex(s.sta.ap_vht_op, WIFI_VHT_OP), "012a00fcff");
+
+    // The association request: the device's HT capabilities with 40 MHz, then its VHT capabilities, MPDUs of 3895
+    // bytes, and WMM's element.
+    const bytes_t &assoc = s.sent[1];
+
+    ASSERT_EQ(assoc.size(), 24u + 4 + 9 + 10 + 28 + 14 + 9);
+    EXPECT_EQ(hex(assoc.data() + 47, 28 + 14), "2d1aee1117ffff000000000000000000000100000000000000000000"
+                                               "bf0c20018003feff8601feff8601");
+}
+
+TEST(WifiStation, JoinsWithHtWhereItsWidthIsNotTheNetworks)
+{
+    Station s;
+    auto    ht  = device_ht();
+    auto    vht = device_vht();
+
+    // A device of 40 MHz alone takes no 802.11ac, which needs 80 MHz: HT on 40 MHz.
+    wifi_sta_device(&s.sta, WIFI_DEVICE_QOS | WIFI_DEVICE_RATE_CONTROL, ht.data());
+    wifi_sta_device_wide(&s.sta, WIFI_WIDTH_40, vht.data());
+
+    wifi_bss bss = vht_network(1);
+
+    bss.rate_count--;  // Without the VHT selector, which it could not take.
+    associate(s, bss, nullptr);
+    EXPECT_TRUE(s.sta.ht);
+    EXPECT_FALSE(s.sta.vht);
+    EXPECT_EQ(s.sta.width, 40);
+    EXPECT_EQ(s.sta.center, 46);
+    EXPECT_TRUE(
+        s.logged_line("channel: 40 MHz, centred on channel 46; 802.11ac: no, the device has no 80 MHz channels"));
+    EXPECT_EQ(s.sta.state, DOS64_WIFI_STATE_CONNECTED);
+
+    // An 80 MHz network whose segment is not the station's: HT alone, on 40 MHz, as VHT stations get 80 MHz frames.
+    Station t;
+
+    wifi_sta_device(&t.sta, WIFI_DEVICE_QOS | WIFI_DEVICE_RATE_CONTROL, ht.data());
+    wifi_sta_device_wide(&t.sta, WIFI_WIDTH_40 | WIFI_WIDTH_80, vht.data());
+    bss = vht_network(1, 58);
+    bss.rate_count--;  // Without the VHT selector, which it could not take.
+    associate(t, bss, nullptr);
+    EXPECT_FALSE(t.sta.vht);
+    EXPECT_EQ(t.sta.width, 40);
+    EXPECT_EQ(t.sta.state, DOS64_WIFI_STATE_CONNECTED);
+}
+
 TEST(WifiStation, QosDataWithCcmp)
 {
     Station s;

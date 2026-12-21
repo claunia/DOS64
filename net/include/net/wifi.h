@@ -48,13 +48,15 @@ extern "C"
 #define WIFI_DWELL_ACTIVE 120    ///< Milliseconds on a channel where a probe request is sent.
 #define WIFI_DWELL_PASS   150    ///< Milliseconds on a passive one: more than a beacon interval, 102.4 ms.
 #define WIFI_FRAME_MAX \
-    3885                      ///< The longest 802.11 frame, without its FCS: an HT station's A-MSDU of 3839 bytes,
-                              ///< with QoS and HT Control, and CCMP's header and MIC.
+    3891                      ///< The longest 802.11 frame, without its FCS: a VHT station's MPDU of 3895 bytes, more
+                              ///< than an HT station's A-MSDU of 3839 with QoS and HT Control, CCMP's header and MIC.
 #define WIFI_RATE_BASIC 0x80  ///< In a Supported Rates element, a rate every station of the network must have.
 #define WIFI_RSN_MAX    64    ///< The bytes of a network's RSN element kept, its ID and length included.
 #define WIFI_RSNX_MAX   16    ///< And of its RSN Extension element.
 #define WIFI_HT_CAP     26    ///< The body of an HT Capabilities element (9.4.2.55).
 #define WIFI_HT_OP      22    ///< The body of an HT Operation element (9.4.2.56).
+#define WIFI_VHT_CAP    12    ///< The body of a VHT Capabilities element (9.4.2.157).
+#define WIFI_VHT_OP     5     ///< The body of a VHT Operation element (9.4.2.158).
 #define WIFI_ACS        4     ///< WMM's access categories: best effort, background, video, voice, by their ACI.
 
     /** A channel, as the layer goes through them: dos64_wifi_channel's fields. */
@@ -95,6 +97,8 @@ extern "C"
         bool           probe_response;
         const uint8_t *ht_cap;          ///< The HT Capabilities element's body, WIFI_HT_CAP bytes; NULL without one.
         const uint8_t *ht_op;           ///< The HT Operation element's body, WIFI_HT_OP bytes; NULL without one.
+        const uint8_t *vht_cap;         ///< The VHT Capabilities element's body, WIFI_VHT_CAP bytes; NULL without one.
+        const uint8_t *vht_op;          ///< The VHT Operation element's body, WIFI_VHT_OP bytes; NULL without one.
         bool           wmm;             ///< It has WMM's Information or Parameter element: QoS.
         wifi_edca      edca[WIFI_ACS];  ///< WMM's Parameter element's, by ACI; the defaults without one.
         uint8_t        dtim_period;     ///< The TIM element's, 0 without one.
@@ -139,12 +143,16 @@ extern "C"
         uint8_t   ht_cap[WIFI_HT_CAP];  ///< Its HT Capabilities element's body, with ht.
         uint8_t   ht_op[WIFI_HT_OP];    ///< Its HT Operation element's body, with ht_op_valid.
         bool      ht_op_valid;
-        bool      wmm;                  ///< It does QoS, WMM's.
-        wifi_edca edca[WIFI_ACS];       ///< Its EDCA parameters, by ACI.
-        uint8_t   dtim_period;          ///< 0 while no beacon told it.
-        uint8_t   rsn[WIFI_RSN_MAX];    ///< Its RSN element, from its ID, as it beacons it; 0 bytes without one.
-        uint8_t   rsn_length;           ///< 0 too when it is longer than WIFI_RSN_MAX.
-        uint8_t   rsnx[WIFI_RSNX_MAX];  ///< Its RSN Extension element, likewise.
+        bool      wmm;             ///< It does QoS, WMM's.
+        wifi_edca edca[WIFI_ACS];  ///< Its EDCA parameters, by ACI.
+        bool      vht;             ///< It has a VHT Capabilities element: 802.11ac.
+        bool      vht_op_valid;
+        uint8_t   vht_cap[WIFI_VHT_CAP];  ///< Its VHT Capabilities element's body, with vht.
+        uint8_t   vht_op[WIFI_VHT_OP];    ///< Its VHT Operation element's body, with vht_op_valid.
+        uint8_t   dtim_period;            ///< 0 while no beacon told it.
+        uint8_t   rsn[WIFI_RSN_MAX];      ///< Its RSN element, from its ID, as it beacons it; 0 bytes without one.
+        uint8_t   rsn_length;             ///< 0 too when it is longer than WIFI_RSN_MAX.
+        uint8_t   rsnx[WIFI_RSNX_MAX];    ///< Its RSN Extension element, likewise.
         uint8_t   rsnx_length;
         uint32_t  heard;  ///< Beacons and probe responses heard.
         uint64_t  last;   ///< When it was last heard, in milliseconds.
@@ -306,13 +314,15 @@ extern "C"
      * Builds an association request from @p mac to @p bssid: @p capabilities, WIFI_LISTEN_INTERVAL, the SSID, the
      * Supported Rates and Extended Supported Rates of @p rates, with their basic bits, the @p rsn_length bytes of the
      * RSN element @p rsn, from its ID, the HT Capabilities element of body @p ht_cap, WIFI_HT_CAP bytes, when not NULL,
-     * the RSN Extension element @p rsnx, and WMM's Information element when @p wmm; each element of a length only when
-     * it is not 0. Its length, or 0 when @p size is too small.
+     * the VHT Capabilities element of body @p vht_cap, WIFI_VHT_CAP bytes, when not NULL, the RSN Extension element
+     * @p rsnx, and WMM's Information element when @p wmm; each element of a length only when it is not 0. Its length,
+     * or 0 when @p size is too small.
      */
     size_t wifi_assoc_request(uint8_t *frame, size_t size, const uint8_t mac[6], const uint8_t bssid[6],
                               uint16_t sequence, uint16_t capabilities, const uint8_t *ssid, uint8_t ssid_length,
                               const uint8_t *rates, unsigned rate_count, const uint8_t *rsn, size_t rsn_length,
-                              const uint8_t *rsnx, size_t rsnx_length, const uint8_t *ht_cap, bool wmm);
+                              const uint8_t *rsnx, size_t rsnx_length, const uint8_t *ht_cap, const uint8_t *vht_cap,
+                              bool wmm);
 
     /**
      * An HT Capabilities element's body (9.4.2.55): the HT Capability Information @p capabilities, the A-MPDU
@@ -320,6 +330,13 @@ extern "C"
      * selection.
      */
     void wifi_ht_capabilities(uint8_t out[WIFI_HT_CAP], uint16_t capabilities, uint8_t ampdu, const uint8_t mcs[16]);
+
+    /**
+     * A VHT Capabilities element's body (9.4.2.157): the VHT Capabilities Information @p capabilities, and the
+     * Supported VHT-MCS and NSS Set of @p rx_mcs, @p rx_highest, @p tx_mcs and @p tx_highest.
+     */
+    void wifi_vht_capabilities(uint8_t out[WIFI_VHT_CAP], uint32_t capabilities, uint16_t rx_mcs, uint16_t rx_highest,
+                               uint16_t tx_mcs, uint16_t tx_highest);
 
     /**
      * Builds an ADDBA response (9.6.4.3) from @p mac to @p bssid, in the clear: the dialog token of the request, its
@@ -397,10 +414,16 @@ extern "C"
     /**
      * The rates of a network the device has too, with their basic bits as the network gives them, in @p out: how
      * many. *@p unsupported tells that the network asks for a basic rate the device does not have, or a membership
-     * selector the station does not do: 802.11n's unless @p ht, the station joining with HT, and VHT's and later.
+     * selector the station does not do: 802.11n's below @p phy WIFI_PHY_HT, the station joining with HT, 802.11ac's
+     * below WIFI_PHY_VHT, and later ones.
      */
     unsigned wifi_common_rates(const uint8_t *network, unsigned network_count, const uint8_t *device,
-                               unsigned device_count, bool ht, uint8_t out[WIFI_RATES_MAX], bool *unsupported);
+                               unsigned device_count, unsigned phy, uint8_t out[WIFI_RATES_MAX], bool *unsupported);
+
+/// The PHY the station joins with, for wifi_common_rates().
+#define WIFI_PHY_LEGACY 0  ///< 802.11a, b or g.
+#define WIFI_PHY_HT     1  ///< 802.11n.
+#define WIFI_PHY_VHT    2  ///< 802.11ac.
 
     /**
      * The rate data frames are sent at, of @p rates: the fastest up to 24 Mbit/s, as a rate a weak link still takes,
@@ -520,7 +543,11 @@ extern "C"
 #define WIFI_DEVICE_RATE_CONTROL 0x01  ///< DOS64_WIFI_DEVICE_RATE_CONTROL: it chooses the data frames' rate itself.
 #define WIFI_DEVICE_QOS          0x02  ///< DOS64_WIFI_DEVICE_QOS: it sends QoS data frames.
 
-/// The bits of HT Capability Information (9.4.2.55.2) the station takes out, being on 20 MHz channels alone.
+/// The wider channels a device tunes itself, as the station is told by wifi_sta_device_wide().
+#define WIFI_WIDTH_40 0x01  ///< DOS64_WIFI_WIDTH_40.
+#define WIFI_WIDTH_80 0x02  ///< DOS64_WIFI_WIDTH_80.
+
+/// The bits of HT Capability Information (9.4.2.55.2) the station takes out on a 20 MHz channel.
 #define WIFI_HT_40MHZ_BITS 0x1042  ///< Supported Channel Width Set, Short GI for 40 MHz, DSSS/CCK in 40 MHz.
 
     /** A station: a device's connection to a network. */
@@ -533,6 +560,9 @@ extern "C"
         uint32_t     device_flags;            ///< WIFI_DEVICE_*.
         uint8_t      device_ht[WIFI_HT_CAP];  ///< The device's HT Capabilities element's body, with device_ht_valid.
         bool         device_ht_valid;
+        uint8_t      device_widths;        ///< WIFI_WIDTH_*.
+        uint8_t device_vht[WIFI_VHT_CAP];  ///< The device's VHT Capabilities element's body, with device_vht_valid.
+        bool    device_vht_valid;
 
         // The network.
         uint8_t  bssid[6];
@@ -550,11 +580,18 @@ extern "C"
         // 802.11n and QoS (D297).
         bool      ht;        ///< The connection is 802.11n's: the association request had the device's HT capabilities.
         bool      qos;       ///< Its data frames are QoS ones: the network has WMM, and the request had WMM's element.
-        bool      ht_40mhz;  ///< With ht: the network allows 40 MHz, which the station does not use yet.
+        bool      ht_40mhz;  ///< With ht: the network allows 40 MHz, which the station uses when its device does.
         uint8_t   ap_ht_cap[WIFI_HT_CAP];  ///< With ht: the access point's HT Capabilities element's body.
         uint8_t   ap_ht_op[WIFI_HT_OP];    ///< And its HT Operation element's body.
         wifi_edca edca[WIFI_ACS];          ///< With qos: the network's EDCA parameters, by ACI.
         uint16_t  qos_sequence;            ///< The sequence number of the next QoS data frame, of TID 0.
+
+        // Wider channels and 802.11ac (D304).
+        bool    vht;     ///< The connection is 802.11ac's: the request had the device's VHT capabilities.
+        uint8_t width;   ///< The channel's width the station uses, in MHz: 20, 40 or 80.
+        uint8_t center;  ///< The channel at its centre: the primary channel at 20 MHz.
+        uint8_t ap_vht_cap[WIFI_VHT_CAP];  ///< With vht: the access point's VHT Capabilities element's body.
+        uint8_t ap_vht_op[WIFI_VHT_OP];    ///< And its VHT Operation element's body, all 0 without one.
 
         uint8_t  ap_rsn[WIFI_RSN_MAX];  ///< The access point's RSN element, as its beacons give it.
         uint8_t  ap_rsn_length;
@@ -633,6 +670,23 @@ extern "C"
      * data frames; one with HT too joins an 802.11n network at its rates, on 20 MHz. Kept across joins.
      */
     void wifi_sta_device(wifi_sta *sta, uint32_t flags, const uint8_t *ht_cap);
+
+    /**
+     * Tells the station what its device does of wider channels and 802.11ac: @p widths, WIFI_WIDTH_*, which it tunes
+     * itself once told of the network, and its VHT Capabilities element's body @p vht_cap, NULL for a device without
+     * 802.11ac, which needs HT and 80 MHz. A device with HT joins a network of 40 MHz on 40 MHz, one with 802.11ac a
+     * network of it at 5 GHz with VHT, on 80 MHz when the network is. Kept across joins.
+     */
+    void wifi_sta_device_wide(wifi_sta *sta, uint8_t widths, const uint8_t *vht_cap);
+
+    /**
+     * The width and centre the station uses on the network @p bss, its primary channel @p channel: 40 MHz with
+     * @p widths' WIFI_WIDTH_40 when its HT Operation has a secondary channel and allows any width, and its HT
+     * capabilities 40 MHz; 80 MHz with WIFI_WIDTH_80 too and @p vht when its VHT Operation is of 80 MHz or more and
+     * the primary channel is within the 80 MHz of its first segment. 20 MHz otherwise, centred on the channel.
+     */
+    void wifi_sta_width(const wifi_bss *bss, uint8_t channel, uint8_t widths, bool vht, uint8_t *width,
+                        uint8_t *center);
 
     /**
      * Starts joining @p bss, on whose channel the device listens, with the PMK of its passphrase for PSK, NULL when it

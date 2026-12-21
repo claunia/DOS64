@@ -53,6 +53,8 @@
 #define ELEMENT_RSN              48
 #define ELEMENT_EXTENDED_RATES   50
 #define ELEMENT_HT_OPERATION     61
+#define ELEMENT_VHT_CAPABILITIES 191
+#define ELEMENT_VHT_OPERATION    192
 #define ELEMENT_VENDOR           221
 #define ELEMENT_RSNX             244
 #define ELEMENT_EXTENSION        255
@@ -234,6 +236,12 @@ bool wifi_parse_beacon(const uint8_t *frame, size_t length, wifi_beacon *beacon)
                 if(n >= 1 && !beacon->channel) beacon->channel = e[0];
 
                 if(n >= WIFI_HT_OP && !beacon->ht_op) beacon->ht_op = e;
+                break;
+            case ELEMENT_VHT_CAPABILITIES:
+                if(n >= WIFI_VHT_CAP && !beacon->vht_cap) beacon->vht_cap = e;
+                break;
+            case ELEMENT_VHT_OPERATION:
+                if(n >= WIFI_VHT_OP && !beacon->vht_op) beacon->vht_op = e;
                 break;
             case ELEMENT_RSN:
                 if(!has_rsn)
@@ -485,7 +493,7 @@ size_t wifi_auth_request(uint8_t *frame, size_t size, const uint8_t mac[6], cons
 size_t wifi_assoc_request(uint8_t *frame, size_t size, const uint8_t mac[6], const uint8_t bssid[6], uint16_t sequence,
                           uint16_t capabilities, const uint8_t *ssid, uint8_t ssid_length, const uint8_t *rates,
                           unsigned rate_count, const uint8_t *rsn, size_t rsn_length, const uint8_t *rsnx,
-                          size_t rsnx_length, const uint8_t *ht_cap, bool wmm)
+                          size_t rsnx_length, const uint8_t *ht_cap, const uint8_t *vht_cap, bool wmm)
 {
     if(ssid_length > WIFI_SSID_MAX || rate_count == 0 || rsn_length > 257 || rsnx_length > 257) return 0;
 
@@ -494,7 +502,8 @@ size_t wifi_assoc_request(uint8_t *frame, size_t size, const uint8_t mac[6], con
     unsigned supported = rate_count < RATES_IN_SUPPORTED_RATES ? rate_count : RATES_IN_SUPPORTED_RATES;
     unsigned extended  = rate_count - supported;
     size_t   length    = 24 + 4 + 2 + ssid_length + 2 + supported + (extended ? 2 + extended : 0) + rsn_length +
-                         rsnx_length + (ht_cap ? 2 + WIFI_HT_CAP : 0) + (wmm ? 2 + WIFI_WMM_INFORMATION : 0);
+                         rsnx_length + (ht_cap ? 2 + WIFI_HT_CAP : 0) + (vht_cap ? 2 + WIFI_VHT_CAP : 0) +
+                         (wmm ? 2 + WIFI_WMM_INFORMATION : 0);
 
     if(length > size) return 0;
 
@@ -522,7 +531,8 @@ size_t wifi_assoc_request(uint8_t *frame, size_t size, const uint8_t mac[6], con
         for(unsigned i = 0; i < extended; i++) frame[at++] = rates[supported + i];
     }
 
-    // In Table 9-34's order: the RSN element, HT Capabilities, the RSN Extension, and the vendor's last.
+    // In Table 9-34's order: the RSN element, HT Capabilities, VHT Capabilities, the RSN Extension, and the vendor's
+    // last.
     if(rsn_length)
     {
         base_memcpy(frame + at, rsn, rsn_length);
@@ -535,6 +545,14 @@ size_t wifi_assoc_request(uint8_t *frame, size_t size, const uint8_t mac[6], con
         frame[at++] = WIFI_HT_CAP;
         base_memcpy(frame + at, ht_cap, WIFI_HT_CAP);
         at += WIFI_HT_CAP;
+    }
+
+    if(vht_cap)
+    {
+        frame[at++] = ELEMENT_VHT_CAPABILITIES;
+        frame[at++] = WIFI_VHT_CAP;
+        base_memcpy(frame + at, vht_cap, WIFI_VHT_CAP);
+        at += WIFI_VHT_CAP;
     }
 
     if(rsnx_length)
@@ -567,6 +585,17 @@ void wifi_ht_capabilities(uint8_t out[WIFI_HT_CAP], uint16_t capabilities, uint8
     put_le16(out, capabilities);
     out[2] = ampdu;
     base_memcpy(out + 3, mcs, 16);
+}
+
+void wifi_vht_capabilities(uint8_t out[WIFI_VHT_CAP], uint32_t capabilities, uint16_t rx_mcs, uint16_t rx_highest,
+                           uint16_t tx_mcs, uint16_t tx_highest)
+{
+    put_le16(out, (uint16_t)capabilities);
+    put_le16(out + 2, (uint16_t)(capabilities >> 16));
+    put_le16(out + 4, rx_mcs);
+    put_le16(out + 6, rx_highest);
+    put_le16(out + 8, tx_mcs);
+    put_le16(out + 10, tx_highest);
 }
 
 size_t wifi_addba_response(uint8_t *frame, size_t size, const uint8_t mac[6], const uint8_t bssid[6], uint16_t sequence,
@@ -800,7 +829,7 @@ static bool membership_selector(uint8_t value)
 }
 
 unsigned wifi_common_rates(const uint8_t *network, unsigned network_count, const uint8_t *device, unsigned device_count,
-                           bool ht, uint8_t out[WIFI_RATES_MAX], bool *unsupported)
+                           unsigned phy, uint8_t out[WIFI_RATES_MAX], bool *unsupported)
 {
     unsigned count = 0;
 
@@ -814,8 +843,10 @@ unsigned wifi_common_rates(const uint8_t *network, unsigned network_count, const
 
         if(membership_selector(network[i]))
         {
-            // SAE's hash-to-element asks nothing of the rates; the station's SAE looks for it. 802.11n's needs HT.
-            if(basic && rate != 123 && !(rate == 127 && ht)) *unsupported = true;
+            // SAE's hash-to-element asks nothing of the rates; the station's SAE looks for it. 802.11n's needs HT,
+            // 802.11ac's VHT.
+            if(basic && rate != 123 && !(rate == 127 && phy >= WIFI_PHY_HT) && !(rate == 126 && phy >= WIFI_PHY_VHT))
+                *unsupported = true;
 
             continue;
         }

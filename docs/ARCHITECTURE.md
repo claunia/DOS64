@@ -6003,3 +6003,32 @@ in `BUILD`. The build makes the samples as a user of the SDK makes them all, one
 `sdk/samples`, and `sdk/cmake/StageSamples.cmake` stages the tree with what it built in `\DEV\SAMPLES`, putting the
 names that fit 8.3 in capitals (`HELLO\HELLO.C`) and keeping long ones (`CMakeLists.txt`). It does so with or without
 the on-target LLVM, which `\DEV`'s other contents need; `StageDev.cmake` leaves `\DEV\SAMPLES` to it.
+
+### D304: Wider channels and 802.11ac: ABI 15 grown again, the device tuning the network's width itself
+
+2026-12-21. D297 joined 802.11n networks on 20 MHz alone. The layer now joins them on 40 MHz, and 802.11ac networks
+with VHT capabilities on 80 MHz, for a device that tunes a wider channel itself: `RTW88.SYS` on the RTL8811CU and
+RTL8821CU, whose firmware's rate adaptation then sends at 802.11ac's rates, up to 433.3 Mbit/s on one stream.
+
+ABI 15 grows as for D297, by structures of their own at the ends of `dos64_wifi_device` and `dos64_wifi_peer`, read
+only when the `size` takes them in, so that a driver of D297's keeps its 20 MHz and HT alone, and another growth, such
+as 6 GHz's and 802.11ax's, can follow them. `dos64_wifi_device` ends with `wide`, a `dos64_wifi_wide`: `widths`, the
+40 and 80 MHz channels the device tunes itself, and `vht`, its VHT capabilities as the VHT Capabilities element carries
+them (`dos64_wifi_vht`). `dos64_wifi_peer` ends with `wide`, a `dos64_wifi_peer_wide`: the width the station uses, in
+MHz, the channel at its centre, and with `DOS64_WIFI_WIDE_VHT`, the access point's VHT capabilities and VHT Operation
+body. `dos64_wifi_rate` names a reserved byte `nss` and gains `DOS64_WIFI_RATE_80MHZ` and `DOS64_WIFI_RATE_VHT`, its
+`mcs` then a VHT-MCS; `dos64_wifi_state`'s `link` gains `DOS64_WIFI_LINK_VHT` and `DOS64_WIFI_LINK_80MHZ`.
+
+The device tunes the width, not the layer, because the channel's width is the driver's register settings while the
+layer's `set_channel` names a primary channel: a 40 or 80 MHz channel is told once, with the connection, as mac80211
+tells a driver its channel definition. The layer reads the VHT Capabilities and VHT Operation elements of beacons, and
+chooses as it joins: 40 MHz when the device has it and the HT Operation has a secondary channel, above or below, any
+width allowed, with 40 MHz in the access point's HT capabilities, centred two channels towards the secondary; 802.11ac
+when the device has HT, 80 MHz and VHT capabilities, the network VHT capabilities, at 5 GHz; 80 MHz when the VHT
+Operation is of 80 MHz or more and the primary channel is in the 80 MHz of its first segment, whose centre is that
+segment's, or 8 channels from it towards the primary in 160 MHz's old signalling. A VHT station is sent 80 MHz frames,
+so where its width is not the network's 80 MHz, the station joins with HT alone. The association request carries the
+HT capabilities with their 40 MHz bits when the station uses 40 MHz or more, and the VHT Capabilities element after
+them, with MPDUs of 3895 bytes at most, which the layer's buffers, grown to 3891 bytes without the FCS, take. The VHT
+membership selector is taken when joining with VHT. Each choice is logged, with the network's VHT capabilities and
+operation and the VHT Capabilities sent; `set_peer`'s line tells the width, centre and VHT given.

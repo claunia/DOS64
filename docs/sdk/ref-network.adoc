@@ -1060,11 +1060,13 @@ From `DOS64_WIFI_STATE_AUTHENTICATING` on, it gives the network: its access poin
 `DOS64_WIFI_SECURITY_*` flags, `DOS64_WIFI_SECURITY_RSN` and `DOS64_WIFI_SECURITY_PSK` for WPA2-Personal,
 `DOS64_WIFI_SECURITY_RSN` and `DOS64_WIFI_SECURITY_SAE` for WPA3-Personal, and none for an open network, and the
 rate data is sent at: in `rate`, in 500 kbit/s, 255 for 127.5 Mbit/s and faster, and in `rate_kbps`, in kbit/s, exact
-for 802.11n's rates, such as 72200 for 72.2 Mbit/s. `mcs` is that rate's 802.11n MCS, or `DOS64_WIFI_NO_MCS` for a
-rate of 802.11a, b or g. `link` has `DOS64_WIFI_LINK_HT` when the connection is 802.11n's, `DOS64_WIFI_LINK_QOS` when
-its data frames are QoS ones, `DOS64_WIFI_LINK_SHORT_GI` and `DOS64_WIFI_LINK_40MHZ` for a rate of the short guard
-interval or of a 40 MHz channel, and `DOS64_WIFI_LINK_DEVICE_RATE` when the card chose the rate and told it, rather
-than the rate being the one the kernel chose. Once connected, `connected_ms` tells for how long, and the counters, the
+for 802.11n's and 802.11ac's rates, such as 72200 for 72.2 Mbit/s. `mcs` is that rate's 802.11n MCS, its 802.11ac
+VHT-MCS with `DOS64_WIFI_LINK_VHT`, or `DOS64_WIFI_NO_MCS` for a rate of 802.11a, b or g. `link` has
+`DOS64_WIFI_LINK_HT` when the connection is 802.11n's, `DOS64_WIFI_LINK_QOS` when its data frames are QoS ones,
+`DOS64_WIFI_LINK_SHORT_GI`, `DOS64_WIFI_LINK_40MHZ` and `DOS64_WIFI_LINK_80MHZ` for a rate of the short guard interval,
+of a 40 MHz channel or of an 80 MHz one, `DOS64_WIFI_LINK_VHT` for a rate of 802.11ac, and
+`DOS64_WIFI_LINK_DEVICE_RATE` when the card chose the rate and told it, rather than the rate being the one the kernel
+chose. Once connected, `connected_ms` tells for how long, and the counters, the
 data frames received and sent, dropped, not decrypted and replayed. A program built before `rate_kbps` came gets the
 structure as far as its `size`.
 --

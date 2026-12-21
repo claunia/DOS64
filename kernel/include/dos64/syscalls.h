@@ -2644,7 +2644,7 @@ extern "C"
         uint64_t decrypt_errors;  ///< Frames whose CCMP MIC was wrong.
         uint64_t replays;         ///< Frames dropped as replays: their packet number was not new.
         uint32_t rate_kbps;       ///< The rate data is sent at, in kbit/s: rate's, exact for 802.11n's.
-        uint8_t  mcs;             ///< Its 802.11n MCS, or DOS64_WIFI_NO_MCS for a rate of 802.11a, b or g.
+        uint8_t  mcs;             ///< Its 802.11n MCS or 802.11ac VHT-MCS, or DOS64_WIFI_NO_MCS for 802.11a, b or g.
         uint8_t  link;            ///< DOS64_WIFI_LINK_*.
         uint8_t  reserved2[2];
     } dos64_wifi_state;
@@ -2654,6 +2654,8 @@ extern "C"
 #define DOS64_WIFI_LINK_SHORT_GI    0x04  ///< The rate is one of the short guard interval,
 #define DOS64_WIFI_LINK_40MHZ       0x08  ///< of a 40 MHz channel.
 #define DOS64_WIFI_LINK_DEVICE_RATE 0x10  ///< The card told the rate, choosing it itself; else the layer chose it.
+#define DOS64_WIFI_LINK_VHT         0x20  ///< The rate is one of 802.11ac: mcs is a VHT-MCS, of one stream or more.
+#define DOS64_WIFI_LINK_80MHZ       0x40  ///< The rate is one of an 80 MHz channel.
 
     /** What DOS64_SYS_NET_ECHO sends, and what it found. */
     typedef struct

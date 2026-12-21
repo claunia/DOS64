@@ -599,20 +599,34 @@ with the network's EDCA parameters, so that the layer joins a network with WMM w
 `ht`:: With `DOS64_WIFI_DEVICE_QOS`, the card's HT capabilities, a `dos64_wifi_ht` as 802.11's HT Capabilities element
 carries them: `capabilities`, of `DOS64_WIFI_HT_*` bits such as `DOS64_WIFI_HT_SHORT_GI_20`; `ampdu`, its A-MPDU
 parameters; `mcs`, its Supported MCS Set, bit n of the first ten bytes for MCS n, `0xFF` in the first byte for MCS 0 to
-7 of one stream, in the second too for 8 to 15 of two. The layer advertises them to an 802.11n network, on 20 MHz
-alone: it takes out the 40 MHz bits. All 0 for a card without 802.11n.
+7 of one stream, in the second too for 8 to 15 of two. The layer advertises them to an 802.11n network, taking out
+the 40 MHz bits when the station stays on a 20 MHz channel. All 0 for a card without 802.11n.
 `set_peer`:: Tells the card of the access point once the station is associated, before the frames of WPA's handshake
 go, so that the card sets its rate adaptation for the network: a `dos64_wifi_peer` with the access point's address,
 its association ID, capabilities, beacon interval and DTIM period, the channel, the rates both have, and `flags`.
 `DOS64_WIFI_PEER_HT` makes the connection 802.11n's: `ht` holds the access point's HT capabilities, whose MCS set the
 card's meets for the rates both have, and `ht_operation` its HT Operation element's body, with its protection mode.
 `DOS64_WIFI_PEER_QOS` makes it a QoS one: `edca` holds the network's EDCA parameters, for each access category
-(`DOS64_WIFI_AC_BE`, `_BK`, `_VI`, `_VO`). `DOS64_WIFI_PEER_40MHZ` tells that the network allows 40 MHz, which the layer
-does not use yet. Called again with `NULL` as the connection ends. `NULL` for none.
+(`DOS64_WIFI_AC_BE`, `_BK`, `_VI`, `_VO`). `DOS64_WIFI_PEER_40MHZ` tells that the network allows 40 MHz. When the
+`dos64_wifi_peer`'s `size` takes it in, `wide` tells the channel the station uses, its `width` in MHz, 20, 40 or 80,
+and the channel at its `center`, which the card tunes itself, and with `DOS64_WIFI_WIDE_VHT` in its `flags`, that the
+connection is 802.11ac's: `vht` holds the access point's VHT capabilities and `vht_operation` its VHT Operation
+element's body. Called again with `NULL` as the connection ends. `NULL` for none.
 `get_rate`:: Gives the rate the card last sent data to the access point at, as its rate adaptation last told the
-driver, in a `dos64_wifi_rate`: kbit/s, the 802.11n MCS or `DOS64_WIFI_NO_MCS`, and whether it is a rate of the short
-guard interval. It does not wait for the card: the layer calls it from system calls. `NULL` for none: programs are
+driver, in a `dos64_wifi_rate`: kbit/s, the 802.11n MCS or `DOS64_WIFI_NO_MCS`, and in `flags` whether it is a rate of
+the short guard interval, of a 40 or 80 MHz channel, or of 802.11ac, `DOS64_WIFI_RATE_VHT`, its `mcs` then a VHT-MCS of
+`nss` streams. It does not wait for the card: the layer calls it from system calls. `NULL` for none: programs are
 told the layer's rate.
+
+Last comes `wide`, a `dos64_wifi_wide` for wider channels and 802.11ac, which a driver without them leaves 0. Its
+`widths` has `DOS64_WIFI_WIDTH_40` for a card that tunes 40 MHz channels, `DOS64_WIFI_WIDTH_80` for one that tunes 80
+MHz ones too: the layer then joins a network of a wider channel on it, advertising the HT capabilities' 40 MHz bits, and
+tells the card in `set_peer`, which tunes the channel itself. Its `vht` holds the card's VHT capabilities, as 802.11's
+VHT Capabilities element carries them: `capabilities`, of `DOS64_WIFI_VHT_*` bits such as
+`DOS64_WIFI_VHT_SHORT_GI_80`, and the VHT-MCS received and sent for each number of streams, `rx_mcs` and `tx_mcs`, two
+bits each, `0xFFFE` for VHT-MCS 0 to 9 of one stream, with the highest rates. The layer advertises them to an 802.11ac
+network at 5 GHz, for a card with HT capabilities and 80 MHz channels, with MPDUs of 3895 bytes at most. All 0 for a
+card without 802.11ac.
 
 A data frame the layer sends as QoS data, with QoS Control after its header, is numbered by the layer, for its TID;
 the others are the card's to number. The layer takes QoS data frames and A-MSDUs in, and declines the access point's

@@ -217,11 +217,15 @@ static void show_state(const dos64_wifi_state *s)
 
     if(s->size >= sizeof(*s))
     {
-        if(s->mcs != DOS64_WIFI_NO_MCS) printf(", MCS %u", s->mcs);
+        if(s->mcs != DOS64_WIFI_NO_MCS) printf(", %sMCS %u", s->link & DOS64_WIFI_LINK_VHT ? "VHT-" : "", s->mcs);
         if(s->link & DOS64_WIFI_LINK_SHORT_GI) printf(", short guard interval");
+        if(s->link & DOS64_WIFI_LINK_40MHZ) printf(", 40 MHz");
+        if(s->link & DOS64_WIFI_LINK_80MHZ) printf(", 80 MHz");
 
         printf("%s%s%s", s->link & DOS64_WIFI_LINK_DEVICE_RATE ? ", the card's choice" : ", the layer's choice",
-               s->link & DOS64_WIFI_LINK_HT ? "; 802.11n" : "; 802.11a/b/g",
+               s->link & DOS64_WIFI_LINK_VHT  ? "; 802.11ac"
+               : s->link & DOS64_WIFI_LINK_HT ? "; 802.11n"
+                                              : "; 802.11a/b/g",
                s->link & DOS64_WIFI_LINK_QOS ? ", QoS" : "");
     }
 

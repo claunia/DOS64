@@ -426,6 +426,69 @@ extern "C"
         uint8_t  reserved[2];
     } dos64_wifi_edca;
 
+#define DOS64_WIFI_RATE_SHORT_GI 0x01  ///< A rate of the short guard interval.
+#define DOS64_WIFI_RATE_40MHZ    0x02  ///< A rate of a 40 MHz channel.
+#define DOS64_WIFI_RATE_80MHZ    0x04  ///< A rate of an 80 MHz channel.
+#define DOS64_WIFI_RATE_VHT      0x08  ///< A rate of 802.11ac: mcs is a VHT-MCS, 0 to 9, of nss streams.
+
+    /** The rate a device sends data frames to the access point at, as get_rate tells it. */
+    typedef struct
+    {
+        uint32_t kbps;   ///< In kbit/s: 72200 for MCS 7 with the short guard interval, 54000 for 802.11g's fastest.
+        uint8_t  mcs;    ///< 802.11n's MCS, 0 to 31, or DOS64_WIFI_NO_MCS for a rate of 802.11a, b or g.
+        uint8_t  flags;  ///< DOS64_WIFI_RATE_*.
+        uint8_t  nss;    ///< With DOS64_WIFI_RATE_VHT, its spatial streams; 0 otherwise.
+        uint8_t  reserved;
+    } dos64_wifi_rate;
+
+    /**
+     * 802.11ac's VHT capabilities (IEEE 802.11-2020 9.4.2.157), as the VHT Capabilities element carries them: a
+     * device's, which the layer advertises, or an access point's.
+     */
+    typedef struct
+    {
+        uint32_t capabilities;  ///< VHT Capabilities Information: DOS64_WIFI_VHT_*.
+        uint16_t rx_mcs;        ///< The VHT-MCS received by number of streams, two bits each from one stream: 0 for
+                                ///< MCS 0 to 7, 1 for 0 to 8, 2 for 0 to 9, 3 for none.
+        uint16_t rx_highest;    ///< The highest rate received, in Mbit/s; 0 for what the MCS give.
+        uint16_t tx_mcs;        ///< The VHT-MCS sent, likewise.
+        uint16_t tx_highest;
+    } dos64_wifi_vht;
+
+#define DOS64_WIFI_VHT_MPDU_MASK   0x00000003u  ///< The longest MPDU: 0 for 3895 bytes, 1 for 7991, 2 for 11454.
+#define DOS64_WIFI_VHT_RX_LDPC     0x00000010u  ///< It receives LDPC-coded frames.
+#define DOS64_WIFI_VHT_SHORT_GI_80 0x00000020u  ///< It receives the short guard interval at 80 MHz.
+#define DOS64_WIFI_VHT_TX_STBC     0x00000080u  ///< It sends STBC.
+#define DOS64_WIFI_VHT_RX_STBC_1   0x00000100u  ///< It receives STBC of one stream.
+#define DOS64_WIFI_VHT_AMPDU_MASK  0x03800000u  ///< The longest A-MPDU, 2^(13 + n) - 1 bytes, n in these bits.
+
+/// The channels wider than 20 MHz a device tunes itself, as set_peer tells it of the network's: dos64_wifi_wide.
+#define DOS64_WIFI_WIDTH_40 0x01  ///< 40 MHz channels, of 802.11n.
+#define DOS64_WIFI_WIDTH_80 0x02  ///< 80 MHz channels, of 802.11ac.
+
+    /** What a device does of channels wider than 20 MHz and of 802.11ac (D304). */
+    typedef struct
+    {
+        uint8_t        widths;  ///< DOS64_WIFI_WIDTH_*; 0 for a device on 20 MHz channels alone.
+        uint8_t        reserved[3];
+        dos64_wifi_vht vht;  ///< Its VHT capabilities, with HT ones and DOS64_WIFI_WIDTH_80; all 0 without 802.11ac.
+    } dos64_wifi_wide;
+
+#define DOS64_WIFI_WIDE_VHT 0x01  ///< dos64_wifi_peer_wide's flags: the station joined with 802.11ac's capabilities.
+
+    /** The channel and 802.11ac of the network joined, as set_peer tells them (D304). */
+    typedef struct
+    {
+        uint8_t        flags;   ///< DOS64_WIFI_WIDE_*.
+        uint8_t        width;   ///< The channel's width the station uses, in MHz: 20, 40 or 80.
+        uint8_t        center;  ///< The number of the channel at its centre: the primary channel's at 20 MHz.
+        uint8_t        reserved;
+        dos64_wifi_vht vht;        ///< With DOS64_WIFI_WIDE_VHT: the access point's VHT capabilities, as it gave them.
+        uint8_t vht_operation[5];  ///< And its VHT Operation element's body: the channel's width, the centres of its
+                                   ///< two segments, its Basic VHT-MCS and NSS Set.
+        uint8_t reserved2[3];
+    } dos64_wifi_peer_wide;
+
     /** The access point of the network joined, as set_peer tells it once associated. */
     typedef struct
     {
@@ -445,23 +508,15 @@ extern "C"
         uint8_t       reserved[2];
         dos64_wifi_edca
             edca[4];  ///< The network's EDCA parameters, by DOS64_WIFI_AC_*: WMM's, with DOS64_WIFI_PEER_QOS.
+
+        // Grown for wider channels and 802.11ac (D304): the driver reads it when size takes it in.
+
+        dos64_wifi_peer_wide wide;  ///< The channel the station uses, and the access point's 802.11ac.
     } dos64_wifi_peer;
 
 #define DOS64_WIFI_PEER_HT    0x01  ///< The station joined with 802.11n's HT capabilities: the device's MCS apply.
 #define DOS64_WIFI_PEER_QOS   0x02  ///< QoS: the data frames sent and received are QoS data, WMM's.
-#define DOS64_WIFI_PEER_40MHZ 0x04  ///< The network allows 40 MHz; the station stays on 20 MHz.
-
-#define DOS64_WIFI_RATE_SHORT_GI 0x01  ///< A rate of the short guard interval.
-#define DOS64_WIFI_RATE_40MHZ    0x02  ///< A rate of a 40 MHz channel.
-
-    /** The rate a device sends data frames to the access point at, as get_rate tells it. */
-    typedef struct
-    {
-        uint32_t kbps;   ///< In kbit/s: 72200 for MCS 7 with the short guard interval, 54000 for 802.11g's fastest.
-        uint8_t  mcs;    ///< 802.11n's MCS, 0 to 31, or DOS64_WIFI_NO_MCS for a rate of 802.11a, b or g.
-        uint8_t  flags;  ///< DOS64_WIFI_RATE_*.
-        uint8_t  reserved[2];
-    } dos64_wifi_rate;
+#define DOS64_WIFI_PEER_40MHZ 0x04  ///< The network allows 40 MHz; wide.width tells what the station uses.
 
 /// What a device does of 802.11n and QoS: dos64_wifi_device's flags.
 #define DOS64_WIFI_DEVICE_RATE_CONTROL 0x01  ///< It chooses the rate of the data frames to the access point itself.
@@ -535,6 +590,10 @@ extern "C"
          * a negated DOS64_E_* code when it does not know. NULL for none: the rate is the layer's.
          */
         int (*get_rate)(void *context, dos64_wifi_rate *rate);
+
+        // Grown for wider channels and 802.11ac (D304), as for 802.11n: read when size takes it in, 0 otherwise.
+
+        dos64_wifi_wide wide;  ///< The wider channels it tunes, and its VHT capabilities.
     } dos64_wifi_device;
 
     /**

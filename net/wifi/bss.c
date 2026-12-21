@@ -73,6 +73,14 @@ int wifi_bss_add(wifi_bss_table *table, const wifi_beacon *beacon, uint8_t heard
 
     if(beacon->ht_op) base_memcpy(bss->ht_op, beacon->ht_op, WIFI_HT_OP);
 
+    // And 802.11ac's, for a wider channel.
+    if(beacon->vht_cap) base_memcpy(bss->vht_cap, beacon->vht_cap, WIFI_VHT_CAP);
+
+    bss->vht          = beacon->vht_cap != NULL;
+    bss->vht_op_valid = beacon->vht_op != NULL;
+
+    if(beacon->vht_op) base_memcpy(bss->vht_op, beacon->vht_op, WIFI_VHT_OP);
+
     if(beacon->dtim_period) bss->dtim_period = beacon->dtim_period;
 
     // Its beacons tell whether it hides its name; it keeps the name a probe response gave it.

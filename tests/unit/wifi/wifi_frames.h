@@ -115,6 +115,17 @@ inline std::vector<uint8_t> wmm_parameters()
             0x00, 0x03, 0x64, 0x00, 0x00, 0x41, 0x43, 0x5E, 0x00, 0x37, 0xA4, 0x00, 0x00};
 }
 
+/**
+ * An access point's VHT Capabilities element (9.4.2.157): MPDUs of 11454 bytes, short GI at 80 MHz, RX LDPC, TX STBC,
+ * RX STBC of one stream, A-MPDUs of 1 MiB (038001B2h); VHT-MCS 0 to 9 of two streams both ways, 867 Mbit/s.
+ */
+inline std::vector<uint8_t> vht_capabilities()
+{ return {191, 12, 0xB2, 0x01, 0x80, 0x03, 0xFA, 0xFF, 0x63, 0x03, 0xFA, 0xFF, 0x63, 0x03}; }
+
+/** A VHT Operation element (9.4.2.158): channel width @p width, segment 0 centred on @p segment0, basic MCS 0-7 1SS. */
+inline std::vector<uint8_t> vht_operation(uint8_t width, uint8_t segment0)
+{ return {192, 5, width, segment0, 0, 0xFC, 0xFF}; }
+
 /** A TIM element: DTIM count 0, of a DTIM period of @p period, no traffic. */
 inline std::vector<uint8_t> tim(uint8_t period) { return {5, 4, 0, period, 0, 0}; }
 
