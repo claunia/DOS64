@@ -168,6 +168,7 @@ the interface does. A kernel tells its own in `info->abi`:
 |11 |Local time in the time zone, and back.
 |12 |Network printers.
 |13 |A block device the kernel refuses leaves nothing behind; a removable one may take A: or B:.
+|14 |`dos64k_vformat()`, which formats text from a `va_list`.
 |===
 
 A missing function already keeps a driver from loading, so the version is for what the linker cannot see: a

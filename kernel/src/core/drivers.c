@@ -108,6 +108,9 @@ DOS64_KERNEL_API int dos64k_format(char *buffer, size_t size, const char *format
     return length;
 }
 
+DOS64_KERNEL_API int dos64k_vformat(char *buffer, size_t size, const char *format, va_list arguments)
+{ return base_vsnprintf(buffer, size, format, arguments); }
+
 DOS64_KERNEL_API void dos64k_print(const char *format, ...)
 {
     char    text[256];

@@ -20,6 +20,7 @@
 #ifndef DOS64_DRIVER_H
 #define DOS64_DRIVER_H
 
+#include <stdarg.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -44,7 +45,8 @@ extern "C"
 /// 6: USB devices (D138).
 /// 10: audio devices (D163). 11: local time in the zone, and back (D257). 12: network printers (D266).
 /// 13: a block device the kernel refuses leaves nothing behind, and a removable one may take A: or B:.
-#define DOS64_DRIVER_ABI 13
+/// 14: dos64k_vformat(), which formats from a va_list.
+#define DOS64_DRIVER_ABI 14
 
     /** What DriverEntry is told. */
     typedef struct
@@ -103,6 +105,10 @@ extern "C"
     /** Formats text into @p buffer, as snprintf does: the length the whole text needs (ABI 5). */
     DOS64_KERNEL_API int dos64k_format(char *buffer, size_t size, const char *format, ...)
         __attribute__((format(printf, 3, 4)));
+
+    /** Formats text into @p buffer as dos64k_format() does, from a va_list, as vsnprintf does (ABI 14). */
+    DOS64_KERNEL_API int dos64k_vformat(char *buffer, size_t size, const char *format, va_list arguments)
+        __attribute__((format(printf, 3, 0)));
 
     /** Zeroed kernel memory, or NULL. */
     DOS64_KERNEL_API void *dos64k_alloc(size_t bytes);

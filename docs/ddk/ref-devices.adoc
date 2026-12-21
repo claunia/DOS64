@@ -311,7 +311,7 @@ Returns::
 The length of the whole text, without the null character, even when `size` cut it.
 
 See Also::
-`dos64k_print`, `dos64k_log`
+`dos64k_vformat`, `dos64k_print`, `dos64k_log`
 
 Example::
 +
@@ -355,6 +355,70 @@ int DriverEntry(const dos64_driver_info *info)
 {
     (void)info;
     return dos64k_add_char_device(&ticks);
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_vformat
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdarg.h>
+#include <dos64/driver.h>
+int dos64k_vformat(char *buffer, size_t size, const char *format,
+                   va_list arguments);
+----
+
+Description::
++
+--
+The `dos64k_vformat` function writes text into `buffer` as `dos64k_format` does, taking the arguments from
+`arguments`, as C's `vsnprintf` does, for a driver's own function that takes a format and arguments as `printf` does.
+It knows the same conversions, and as `dos64k_format` it uses no lock and no memory of its own. `arguments` must have
+been started with `va_start` or copied with `va_copy`; `dos64k_vformat` does not end it, and its value after the call
+is undefined.
+
+It came with driver ABI 14: a driver that calls it checks that the kernel is of ABI 14 or later.
+--
+
+Returns::
+The length of the whole text, without the null character, even when `size` cut it.
+
+See Also::
+`dos64k_format`, `dos64k_log`
+
+Example::
++
+[source,c]
+----
+#include <stdarg.h>
+#include <dos64/driver.h>
+
+// The driver's own messages, each started with its name.
+static void say(const char *format, ...)
+{
+    char    text[200];
+    va_list arguments;
+    int     n = dos64k_format(text, sizeof(text), "SAMPLE.SYS: ");
+
+    va_start(arguments, format);
+    dos64k_vformat(text + n, sizeof(text) - n, format, arguments);
+    va_end(arguments);
+    dos64k_print("%s", text);
+}
+
+int DriverEntry(const dos64_driver_info *info)
+{
+    if(info->abi < 14) return -DOS64_E_NOT_SUPPORTED;
+
+    say("loaded, with \"%s\"", info->arguments);
+    return 0;
 }
 ----
 
