@@ -11,6 +11,7 @@ third_party/nasm/** -text
 third_party/ninja/** -text
 third_party/regina/** -text
 third_party/linux-firmware/** -text
+third_party/linux-usb-storage/** -text
 apps/lock/LOCK.TXT -text
 apps/lock/LOCK.ERR -text
 apps/login/LOGIN.TXT -text
