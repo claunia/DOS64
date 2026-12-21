@@ -297,6 +297,25 @@ static void fmaf_checks(void)
     check("fmaf(FLT_MAX, 2, 0) overflows: ERANGE", isinf(sink) && (excepts & FE_OVERFLOW) && errno == ERANGE);
 }
 
+/** A float as a bfloat16, its upper 16 bits: exact for the numbers the checks give. */
+static bfloat16 to_bfloat16(float f)
+{
+    uint32_t bits;
+
+    memcpy(&bits, &f, sizeof(bits));
+    return (bfloat16){(unsigned short)(bits >> 16)};
+}
+
+/** The bfloat16 functions, which <math.h> declares with their type (libc patch 0030). */
+static void bfloat16_checks(void)
+{
+    check("sqrtbf16(4) is 2", sqrtbf16(to_bfloat16(4.0f)).bits == to_bfloat16(2.0f).bits);
+    check("bf16add(1, 2) is 3", bf16add(1.0, 2.0).bits == to_bfloat16(3.0f).bits);
+    check("fmaxbf16(-1, 1) is 1", fmaxbf16(to_bfloat16(-1.0f), to_bfloat16(1.0f)).bits == to_bfloat16(1.0f).bits);
+    check("lroundbf16(2.5) is 3", lroundbf16(to_bfloat16(2.5f)) == 3);
+    check("sizeof(bfloat16) is 2", sizeof(bfloat16) == 2);
+}
+
 /** The declarations of <math.h> (libc patch 0020). */
 static void declaration_checks(void)
 {
@@ -468,6 +487,7 @@ int main(void)
     overflow_checks();
     fdim_checks();
     fmaf_checks();
+    bfloat16_checks();
     declaration_checks();
     bit_checks();
     stream_checks();

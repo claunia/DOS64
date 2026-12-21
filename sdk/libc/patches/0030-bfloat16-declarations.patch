@@ -1,0 +1,604 @@
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see <https://llvm.org/LICENSE.txt>.
+
+The library has 82 bfloat16 functions, from acosbf16 to ufromfpxbf16 and the narrowing bf16add to bf16subf128, but
+math.h declared none of them, nor their type, so that a C program had to declare them itself. math.h declares them now,
+with their type, bfloat16: a structure of one 16-bit member, the upper 16 bits of a float, as the library passes it,
+in an integer register, where Clang's __bf16 would go in an SSE register.
+
+--- a/include/math.yaml
++++ b/include/math.yaml
+@@ -5,6 +5,7 @@
+   - type_name: float_t
+   - type_name: double_t
+   - type_name: float128
++  - type_name: bfloat16
+ enums: []
+ objects: []
+ functions:
+@@ -3033,3 +3034,563 @@
+       - type: long double
+       - type: int
+       - type: unsigned int
++  - name: acosbf16
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: bfloat16
++  - name: asinbf16
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: bfloat16
++  - name: atanbf16
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: bfloat16
++  - name: bf16add
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: double
++      - type: double
++  - name: bf16addf
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: float
++      - type: float
++  - name: bf16addf128
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: float128
++      - type: float128
++    guard: LIBC_TYPES_HAS_FLOAT128
++  - name: bf16addl
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: long double
++      - type: long double
++  - name: bf16div
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: double
++      - type: double
++  - name: bf16divf
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: float
++      - type: float
++  - name: bf16divf128
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: float128
++      - type: float128
++    guard: LIBC_TYPES_HAS_FLOAT128
++  - name: bf16divl
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: long double
++      - type: long double
++  - name: bf16fma
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: double
++      - type: double
++      - type: double
++  - name: bf16fmaf
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: float
++      - type: float
++      - type: float
++  - name: bf16fmaf128
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: float128
++      - type: float128
++      - type: float128
++    guard: LIBC_TYPES_HAS_FLOAT128
++  - name: bf16fmal
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: long double
++      - type: long double
++      - type: long double
++  - name: bf16mul
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: double
++      - type: double
++  - name: bf16mulf
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: float
++      - type: float
++  - name: bf16mulf128
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: float128
++      - type: float128
++    guard: LIBC_TYPES_HAS_FLOAT128
++  - name: bf16mull
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: long double
++      - type: long double
++  - name: bf16sub
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: double
++      - type: double
++  - name: bf16subf
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: float
++      - type: float
++  - name: bf16subf128
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: float128
++      - type: float128
++    guard: LIBC_TYPES_HAS_FLOAT128
++  - name: bf16subl
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: long double
++      - type: long double
++  - name: canonicalizebf16
++    standards:
++      - llvm_libc_ext
++    return_type: int
++    arguments:
++      - type: bfloat16 *
++      - type: const bfloat16 *
++  - name: cbrtbf16
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: bfloat16
++  - name: ceilbf16
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: bfloat16
++  - name: copysignbf16
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: bfloat16
++      - type: bfloat16
++  - name: expbf16
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: bfloat16
++  - name: fabsbf16
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: bfloat16
++  - name: fdimbf16
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: bfloat16
++      - type: bfloat16
++  - name: floorbf16
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: bfloat16
++  - name: fmabf16
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: bfloat16
++      - type: bfloat16
++      - type: bfloat16
++  - name: fmaxbf16
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: bfloat16
++      - type: bfloat16
++  - name: fmaximum_mag_numbf16
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: bfloat16
++      - type: bfloat16
++  - name: fmaximum_magbf16
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: bfloat16
++      - type: bfloat16
++  - name: fmaximum_numbf16
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: bfloat16
++      - type: bfloat16
++  - name: fmaximumbf16
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: bfloat16
++      - type: bfloat16
++  - name: fminbf16
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: bfloat16
++      - type: bfloat16
++  - name: fminimum_mag_numbf16
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: bfloat16
++      - type: bfloat16
++  - name: fminimum_magbf16
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: bfloat16
++      - type: bfloat16
++  - name: fminimum_numbf16
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: bfloat16
++      - type: bfloat16
++  - name: fminimumbf16
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: bfloat16
++      - type: bfloat16
++  - name: fmodbf16
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: bfloat16
++      - type: bfloat16
++  - name: frexpbf16
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: bfloat16
++      - type: int *
++  - name: fromfpbf16
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: bfloat16
++      - type: int
++      - type: unsigned int
++  - name: fromfpxbf16
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: bfloat16
++      - type: int
++      - type: unsigned int
++  - name: getpayloadbf16
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: const bfloat16 *
++  - name: hypotbf16
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: bfloat16
++      - type: bfloat16
++  - name: ilogbbf16
++    standards:
++      - llvm_libc_ext
++    return_type: int
++    arguments:
++      - type: bfloat16
++  - name: iscanonicalbf16
++    standards:
++      - llvm_libc_ext
++    return_type: int
++    arguments:
++      - type: bfloat16
++  - name: issignalingbf16
++    standards:
++      - llvm_libc_ext
++    return_type: int
++    arguments:
++      - type: bfloat16
++  - name: ldexpbf16
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: bfloat16
++      - type: int
++  - name: llogbbf16
++    standards:
++      - llvm_libc_ext
++    return_type: long
++    arguments:
++      - type: bfloat16
++  - name: llrintbf16
++    standards:
++      - llvm_libc_ext
++    return_type: long long
++    arguments:
++      - type: bfloat16
++  - name: llroundbf16
++    standards:
++      - llvm_libc_ext
++    return_type: long long
++    arguments:
++      - type: bfloat16
++  - name: log_bf16
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: bfloat16
++  - name: logbbf16
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: bfloat16
++  - name: lrintbf16
++    standards:
++      - llvm_libc_ext
++    return_type: long
++    arguments:
++      - type: bfloat16
++  - name: lroundbf16
++    standards:
++      - llvm_libc_ext
++    return_type: long
++    arguments:
++      - type: bfloat16
++  - name: modfbf16
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: bfloat16
++      - type: bfloat16 *
++  - name: nanbf16
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: const char *
++  - name: nearbyintbf16
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: bfloat16
++  - name: nextafterbf16
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: bfloat16
++      - type: bfloat16
++  - name: nextdownbf16
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: bfloat16
++  - name: nexttowardbf16
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: bfloat16
++      - type: long double
++  - name: nextupbf16
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: bfloat16
++  - name: remainderbf16
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: bfloat16
++      - type: bfloat16
++  - name: remquobf16
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: bfloat16
++      - type: bfloat16
++      - type: int *
++  - name: rintbf16
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: bfloat16
++  - name: roundbf16
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: bfloat16
++  - name: roundevenbf16
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: bfloat16
++  - name: scalblnbf16
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: bfloat16
++      - type: long
++  - name: scalbnbf16
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: bfloat16
++      - type: int
++  - name: setpayloadbf16
++    standards:
++      - llvm_libc_ext
++    return_type: int
++    arguments:
++      - type: bfloat16 *
++      - type: bfloat16
++  - name: setpayloadsigbf16
++    standards:
++      - llvm_libc_ext
++    return_type: int
++    arguments:
++      - type: bfloat16 *
++      - type: bfloat16
++  - name: sqrtbf16
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: bfloat16
++  - name: tanbf16
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: bfloat16
++  - name: totalorderbf16
++    standards:
++      - llvm_libc_ext
++    return_type: int
++    arguments:
++      - type: const bfloat16 *
++      - type: const bfloat16 *
++  - name: totalordermagbf16
++    standards:
++      - llvm_libc_ext
++    return_type: int
++    arguments:
++      - type: const bfloat16 *
++      - type: const bfloat16 *
++  - name: truncbf16
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: bfloat16
++  - name: ufromfpbf16
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: bfloat16
++      - type: int
++      - type: unsigned int
++  - name: ufromfpxbf16
++    standards:
++      - llvm_libc_ext
++    return_type: bfloat16
++    arguments:
++      - type: bfloat16
++      - type: int
++      - type: unsigned int
+--- a/include/CMakeLists.txt
++++ b/include/CMakeLists.txt
+@@ -175,6 +175,7 @@
+     .llvm-libc-types.double_t
+     .llvm-libc-types.float_t
+     .llvm-libc-types.float128
++    .llvm-libc-types.bfloat16
+ )
+ 
+ add_header_macro(
+--- a/include/llvm-libc-types/CMakeLists.txt
++++ b/include/llvm-libc-types/CMakeLists.txt
+@@ -249,6 +249,7 @@
+   DEPENDS
+     libc.include.llvm-libc-macros.float_macros
+ )
++add_header(bfloat16 HDR bfloat16.h)
+ add_header(
+   cfloat128
+   HDR

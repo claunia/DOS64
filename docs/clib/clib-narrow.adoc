@@ -44,8 +44,8 @@ argument raises `FE_INVALID`; any NaN argument gives a quiet NaN of its sign, wh
 instructions for it, and the compiler's run-time library does its arithmetic in software.
 |`f16` |`_Float16` |IEEE 754 binary16: 11 bits of significand, exponents to 15, values to 65504. The processor
 only stores it: Clang computes with it in `float`, and the library in software.
-|`bf16` |bfloat16 |The high 16 bits of a `float`: its sign, its 8-bit exponent, 7 bits of fraction. `<math.h>`
-declares neither the type nor its functions: see `bf16add`.
+|`bf16` |`bfloat16` |The high 16 bits of a `float`: its sign, its 8-bit exponent, 7 bits of fraction, in the
+structure `<math.h>` declares: see `bf16add`.
 |===
 
 [.function]
@@ -120,30 +120,26 @@ Synopsis::
 [source,c]
 ----
 #include <math.h>
-#include <stdint.h>
-
-/* Declared by the program, not by <math.h> */
-uint16_t bf16add(double x, double y);
-uint16_t bf16addf(float x, float y);
-uint16_t bf16addl(long double x, long double y);
-uint16_t bf16addf128(float128 x, float128 y);
+bfloat16 bf16add(double x, double y);
+bfloat16 bf16addf(float x, float y);
+bfloat16 bf16addl(long double x, long double y);
+bfloat16 bf16addf128(float128 x, float128 y);
 ----
 
 Description::
 +
 --
-These functions are in the library, but `<math.h>` does not declare them: LLVM gives them its own C{pp} type for
-bfloat16, a structure of one `uint16_t`, which C does not have. Under DOS64's calling convention such a structure comes
-back in a register as the `uint16_t` does, so a program declares the functions it calls with `uint16_t` results, as the
-synopsis shows, and gets the bits of the bfloat16 value; shifted 16 bits to the left they are the bits of the `float` of
-the same value. Clang's own `+__bf16+` type does not do: a function returning `+__bf16+` gives it back in an SSE
+These functions are an extension of LLVM's, which `<math.h>` declares with their type, `typedef struct { unsigned
+short bits; } bfloat16;`: a structure of one 16-bit member, the bits of the bfloat16 value, which shifted 16 bits to the
+left are the bits of the `float` of the same value. Under DOS64's calling convention the structure comes back in a
+general register. Clang's own `+__bf16+` type does not do: a function returning `+__bf16+` gives it back in an SSE
 register, where these functions leave nothing.
 
 The functions give the sum of `x` and `y`, rounded once to bfloat16, as `fadd` does to `float`.
 --
 
 Returns::
-The bits of the sum, rounded to bfloat16.
+The sum, rounded to bfloat16.
 
 Errors::
 As for `fadd`.
@@ -160,11 +156,9 @@ Example::
 #include <stdio.h>
 #include <string.h>
 
-uint16_t bf16add(double x, double y);
-
-static float bf16_to_float(uint16_t b)
+static float bf16_to_float(bfloat16 b)
 {
-    uint32_t bits = (uint32_t)b << 16;
+    uint32_t bits = (uint32_t)b.bits << 16;
     float f;
 
     memcpy(&f, &bits, sizeof f);
@@ -173,9 +167,9 @@ static float bf16_to_float(uint16_t b)
 
 int main(void)
 {
-    uint16_t b = bf16add(1.0, 0.01);
+    bfloat16 b = bf16add(1.0, 0.01);
 
-    printf("%#06x = %g\n", b, bf16_to_float(b));
+    printf("%#06x = %g\n", b.bits, bf16_to_float(b));
     return 0;
 }
 ----
@@ -238,18 +232,16 @@ Synopsis::
 #include <math.h>
 #include <stdint.h>
 
-/* Declared by the program, not by <math.h> */
-uint16_t bf16sub(double x, double y);
-uint16_t bf16subf(float x, float y);
-uint16_t bf16subl(long double x, long double y);
-uint16_t bf16subf128(float128 x, float128 y);
+bfloat16 bf16sub(double x, double y);
+bfloat16 bf16subf(float x, float y);
+bfloat16 bf16subl(long double x, long double y);
+bfloat16 bf16subf128(float128 x, float128 y);
 ----
 
 Description::
 +
 --
-`<math.h>` does not declare these functions: a program declares the ones it calls with `uint16_t` results, as `bf16add`
-explains.
+Their `bfloat16` type is the structure `bf16add` describes, which `<math.h>` declares.
 
 The functions give the difference of `x` and `y`, rounded once to bfloat16, as `fsub` does to `float`.
 --
@@ -342,18 +334,16 @@ Synopsis::
 #include <math.h>
 #include <stdint.h>
 
-/* Declared by the program, not by <math.h> */
-uint16_t bf16mul(double x, double y);
-uint16_t bf16mulf(float x, float y);
-uint16_t bf16mull(long double x, long double y);
-uint16_t bf16mulf128(float128 x, float128 y);
+bfloat16 bf16mul(double x, double y);
+bfloat16 bf16mulf(float x, float y);
+bfloat16 bf16mull(long double x, long double y);
+bfloat16 bf16mulf128(float128 x, float128 y);
 ----
 
 Description::
 +
 --
-`<math.h>` does not declare these functions: a program declares the ones it calls with `uint16_t` results, as `bf16add`
-explains.
+Their `bfloat16` type is the structure `bf16add` describes, which `<math.h>` declares.
 
 The functions give the product of `x` and `y`, rounded once to bfloat16, as `fmul` does to `float`.
 --
@@ -419,18 +409,16 @@ Synopsis::
 #include <math.h>
 #include <stdint.h>
 
-/* Declared by the program, not by <math.h> */
-uint16_t bf16div(double x, double y);
-uint16_t bf16divf(float x, float y);
-uint16_t bf16divl(long double x, long double y);
-uint16_t bf16divf128(float128 x, float128 y);
+bfloat16 bf16div(double x, double y);
+bfloat16 bf16divf(float x, float y);
+bfloat16 bf16divl(long double x, long double y);
+bfloat16 bf16divf128(float128 x, float128 y);
 ----
 
 Description::
 +
 --
-`<math.h>` does not declare these functions: a program declares the ones it calls with `uint16_t` results, as `bf16add`
-explains.
+Their `bfloat16` type is the structure `bf16add` describes, which `<math.h>` declares.
 
 The functions give the quotient of `x` divided by `y`, rounded once to bfloat16, as `fdiv` does to `float`.
 --
@@ -504,18 +492,16 @@ Synopsis::
 #include <math.h>
 #include <stdint.h>
 
-/* Declared by the program, not by <math.h> */
-uint16_t bf16fma(double x, double y, double z);
-uint16_t bf16fmaf(float x, float y, float z);
-uint16_t bf16fmal(long double x, long double y, long double z);
-uint16_t bf16fmaf128(float128 x, float128 y, float128 z);
+bfloat16 bf16fma(double x, double y, double z);
+bfloat16 bf16fmaf(float x, float y, float z);
+bfloat16 bf16fmal(long double x, long double y, long double z);
+bfloat16 bf16fmaf128(float128 x, float128 y, float128 z);
 ----
 
 Description::
 +
 --
-`<math.h>` does not declare these functions: a program declares the ones it calls with `uint16_t` results, as `bf16add`
-explains.
+Their `bfloat16` type is the structure `bf16add` describes, which `<math.h>` declares.
 
 The functions give `x` multiplied by `y`, plus `z`, rounded once to bfloat16, as `ffma` does to `float`.
 --

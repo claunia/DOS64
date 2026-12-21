@@ -997,15 +997,14 @@ Synopsis::
 +
 [source,c]
 ----
-#include <stdint.h>
-typedef struct { uint16_t bits; } bf16_t;  /* the program's own */
-bf16_t ceilbf16(bf16_t x);
-bf16_t floorbf16(bf16_t x);
-bf16_t truncbf16(bf16_t x);
-bf16_t roundbf16(bf16_t x);
-bf16_t roundevenbf16(bf16_t x);
-bf16_t rintbf16(bf16_t x);
-bf16_t nearbyintbf16(bf16_t x);
+#include <math.h>
+bfloat16 ceilbf16(bfloat16 x);
+bfloat16 floorbf16(bfloat16 x);
+bfloat16 truncbf16(bfloat16 x);
+bfloat16 roundbf16(bfloat16 x);
+bfloat16 roundevenbf16(bfloat16 x);
+bfloat16 rintbf16(bfloat16 x);
+bfloat16 nearbyintbf16(bfloat16 x);
 ----
 
 Description::
@@ -1013,12 +1012,12 @@ Description::
 --
 These functions are the forms of `ceil`, `floor`, `trunc`, `round`, `roundeven`, `rint` and `nearbyint` for bfloat16,
 the format of 16 bits with the 8-bit exponent of `float` and 8 bits of precision, that machine learning uses, and do
-what those do. They and the other `bf16` forms of this chapter are LLVM additions that the library has but no header
-declares, and their type is LLVM's own: a structure holding the 16 bits.
+what those do. They and the other `bf16` forms of this chapter are LLVM additions, which `<math.h>` declares with
+their type, `bfloat16`: a structure holding the 16 bits, `typedef struct { unsigned short bits; } bfloat16;`.
 
-A program declares them itself, with a structure of one `uint16_t`, as the synopsis shows. The Windows x64 calling
-convention, which DOS64 programs follow, passes and returns such a structure in a general register, as LLVM's functions
-expect it. Clang has a `+__bf16+` type of its own, but passes it in an SSE register, and cannot be used for them.
+The Windows x64 calling convention, which DOS64 programs follow, passes and returns this structure in a general
+register, as LLVM's functions expect it. Clang has a `+__bf16+` type of its own, but passes it in an SSE register, and
+cannot be used for them.
 --
 
 Returns::
@@ -1031,28 +1030,20 @@ Example::
 +
 [source,c]
 ----
+#include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
-/* No header declares the bf16 forms: the program does. */
-typedef struct
-{
-    uint16_t bits;
-} bf16_t;
-
-bf16_t floorbf16(bf16_t x);
-bf16_t roundbf16(bf16_t x);
-
-static bf16_t to_bf16(float f)
+static bfloat16 to_bf16(float f)
 {
     uint32_t u;
 
     memcpy(&u, &f, sizeof u);
-    return (bf16_t){(uint16_t)(u >> 16)};
+    return (bfloat16){(unsigned short)(u >> 16)};
 }
 
-static float from_bf16(bf16_t b)
+static float from_bf16(bfloat16 b)
 {
     uint32_t u = (uint32_t)b.bits << 16;
     float    f;
@@ -1063,7 +1054,7 @@ static float from_bf16(bf16_t b)
 
 int main(void)
 {
-    bf16_t x = to_bf16(-2.5f);
+    bfloat16 x = to_bf16(-2.5f);
 
     printf("floor %g, round %g\n", from_bf16(floorbf16(x)),
            from_bf16(roundbf16(x)));
@@ -1088,17 +1079,16 @@ Synopsis::
 +
 [source,c]
 ----
-#include <stdint.h>
-typedef struct { uint16_t bits; } bf16_t;  /* the program's own */
-long lroundbf16(bf16_t x);
-long long llroundbf16(bf16_t x);
-long lrintbf16(bf16_t x);
-long long llrintbf16(bf16_t x);
+#include <math.h>
+long lroundbf16(bfloat16 x);
+long long llroundbf16(bfloat16 x);
+long lrintbf16(bfloat16 x);
+long long llrintbf16(bfloat16 x);
 ----
 
 Description::
 These functions are the bfloat16 forms of `lround`, `llround`, `lrint` and `llrint`, and do what those do, with their
-errors. No header declares them: a program declares them itself, with the structure `ceilbf16` describes.
+errors. `<math.h>` declares them, with the structure `ceilbf16` describes.
 
 Returns::
 The rounded value, or the largest or smallest value of the type when it does not fit.
@@ -1120,17 +1110,16 @@ Synopsis::
 +
 [source,c]
 ----
-#include <stdint.h>
-typedef struct { uint16_t bits; } bf16_t;  /* the program's own */
-bf16_t fromfpbf16(bf16_t x, int rnd, unsigned int width);
-bf16_t fromfpxbf16(bf16_t x, int rnd, unsigned int width);
-bf16_t ufromfpbf16(bf16_t x, int rnd, unsigned int width);
-bf16_t ufromfpxbf16(bf16_t x, int rnd, unsigned int width);
+#include <math.h>
+bfloat16 fromfpbf16(bfloat16 x, int rnd, unsigned int width);
+bfloat16 fromfpxbf16(bfloat16 x, int rnd, unsigned int width);
+bfloat16 ufromfpbf16(bfloat16 x, int rnd, unsigned int width);
+bfloat16 ufromfpxbf16(bfloat16 x, int rnd, unsigned int width);
 ----
 
 Description::
 These functions are the bfloat16 forms of `fromfp`, `fromfpx`, `ufromfp` and `ufromfpx`, and do what those do, with
-their errors. No header declares them: a program declares them itself, with the structure `ceilbf16` describes.
+their errors. `<math.h>` declares them, with the structure `ceilbf16` describes.
 
 Returns::
 The rounded value, or a NaN when it does not fit.
@@ -1152,16 +1141,15 @@ Synopsis::
 +
 [source,c]
 ----
-#include <stdint.h>
-typedef struct { uint16_t bits; } bf16_t;  /* the program's own */
-bf16_t fmodbf16(bf16_t x, bf16_t y);
-bf16_t remainderbf16(bf16_t x, bf16_t y);
-bf16_t remquobf16(bf16_t x, bf16_t y, int *quo);
+#include <math.h>
+bfloat16 fmodbf16(bfloat16 x, bfloat16 y);
+bfloat16 remainderbf16(bfloat16 x, bfloat16 y);
+bfloat16 remquobf16(bfloat16 x, bfloat16 y, int *quo);
 ----
 
 Description::
-These functions are the bfloat16 forms of `fmod`, `remainder` and `remquo`, and do what those do, with their errors. No
-header declares them: a program declares them itself, with the structure `ceilbf16` describes.
+These functions are the bfloat16 forms of `fmod`, `remainder` and `remquo`, and do what those do, with their errors.
+`<math.h>` declares them, with the structure `ceilbf16` describes.
 
 Returns::
 The remainder, or a NaN.
@@ -1183,18 +1171,17 @@ Synopsis::
 +
 [source,c]
 ----
-#include <stdint.h>
-typedef struct { uint16_t bits; } bf16_t;  /* the program's own */
-bf16_t modfbf16(bf16_t value, bf16_t *iptr);
-bf16_t frexpbf16(bf16_t value, int *exp);
-bf16_t ldexpbf16(bf16_t x, int exp);
-bf16_t scalbnbf16(bf16_t x, int n);
-bf16_t scalblnbf16(bf16_t x, long n);
+#include <math.h>
+bfloat16 modfbf16(bfloat16 value, bfloat16 *iptr);
+bfloat16 frexpbf16(bfloat16 value, int *exp);
+bfloat16 ldexpbf16(bfloat16 x, int exp);
+bfloat16 scalbnbf16(bfloat16 x, int n);
+bfloat16 scalblnbf16(bfloat16 x, long n);
 ----
 
 Description::
 These functions are the bfloat16 forms of `modf`, `frexp`, `ldexp`, `scalbn` and `scalbln`, and do what those do, with
-their errors. No header declares them: a program declares them itself, with the structure `ceilbf16` describes.
+their errors. `<math.h>` declares them, with the structure `ceilbf16` describes.
 
 Returns::
 As `modf`, `frexp` and `ldexp`.
@@ -1216,16 +1203,15 @@ Synopsis::
 +
 [source,c]
 ----
-#include <stdint.h>
-typedef struct { uint16_t bits; } bf16_t;  /* the program's own */
-int ilogbbf16(bf16_t x);
-long llogbbf16(bf16_t x);
-bf16_t logbbf16(bf16_t x);
+#include <math.h>
+int ilogbbf16(bfloat16 x);
+long llogbbf16(bfloat16 x);
+bfloat16 logbbf16(bfloat16 x);
 ----
 
 Description::
 These functions are the bfloat16 forms of `ilogb`, `llogb` and `logb`, and do what those do, with their errors and
-special values. No header declares them: a program declares them itself, with the structure `ceilbf16` describes.
+special values. `<math.h>` declares them, with the structure `ceilbf16` describes.
 
 Returns::
 The exponent, or the values of `ilogb` and `logb`.

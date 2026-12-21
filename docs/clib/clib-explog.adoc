@@ -27,7 +27,8 @@ The exponential, logarithmic and power functions of `<math.h>` are LLVM's, for `
 `ERANGE` and raises `FE_OVERFLOW` or `FE_UNDERFLOW`, except where an entry says a function does less. LLVM's functions
 are correctly rounded in each of the four rounding modes, except where an entry says otherwise. Rounding downward or
 toward zero, a result too large becomes the largest finite value, still a range error with `ERANGE` and
-`FE_OVERFLOW`. `_Float16` is computed in software, and the `bfloat16` forms are in the library without a declaration.
+`FE_OVERFLOW`. `_Float16` is computed in software, and the `bfloat16` forms take the type `<math.h>` declares for
+them.
 
 [.function]
 === exp, expf, expf16
@@ -822,9 +823,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <stdint.h>
-typedef struct { uint16_t bits; } bfloat16;
-
+#include <math.h>
 bfloat16 cbrtbf16(bfloat16 x);
 bfloat16 expbf16(bfloat16 x);
 bfloat16 hypotbf16(bfloat16 x, bfloat16 y);
@@ -835,10 +834,10 @@ bfloat16 sqrtbf16(bfloat16 x);
 Description::
 +
 --
-These functions are the `bfloat16` forms of `cbrt`, `exp`, `hypot`, `log` and `sqrt`. The library has them, but no
-header declares them, as ISO C has no `bfloat16` type: a program declares them itself, as the synopsis does. LLVM holds
-a `bfloat16`, the "brain floating point" format of machine learning, in a structure of one 16-bit `bits` member, the
-upper half of the `float` of the same value: a sign bit, the 8 bits of the exponent of a `float`, and 7 bits of
+These functions are the `bfloat16` forms of `cbrt`, `exp`, `hypot`, `log` and `sqrt`, an extension of LLVM's, as ISO C
+has no `bfloat16` type: `<math.h>` declares them, with the type, `typedef struct { unsigned short bits; } bfloat16;`.
+LLVM holds a `bfloat16`, the "brain floating point" format of machine learning, in this structure of one 16-bit member,
+the upper half of the `float` of the same value: a sign bit, the 8 bits of the exponent of a `float`, and 7 bits of
 fraction. The structure is passed and returned in a general register, as Windows x64's calling convention passes a
 2-byte structure, so that Clang's own `+__bf16+` type, passed in an SSE register, cannot stand in for it. A `float`
 becomes a `bfloat16` by its upper 16 bits, rounded or truncated, and a `bfloat16` a `float` by 16 zero bits below its
@@ -863,25 +862,19 @@ Example::
 +
 [source,c]
 ----
+#include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
-/* The library's bfloat16: the upper 16 bits of a float. */
-typedef struct
-{
-    uint16_t bits;
-} bfloat16;
-
-bfloat16 sqrtbf16(bfloat16 x);
-
+/* bfloat16 is the upper 16 bits of a float. */
 static bfloat16 to_bf16(float f)
 {
     uint32_t u;
     bfloat16 b;
 
     memcpy(&u, &f, sizeof u);
-    b.bits = (uint16_t)(u >> 16); /* 2.0 is exact */
+    b.bits = (unsigned short)(u >> 16); /* 2.0 is exact */
     return b;
 }
 
