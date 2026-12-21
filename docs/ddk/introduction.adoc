@@ -178,7 +178,8 @@ function whose behaviour changed, as `dos64k_pci_interrupt()`, which polls a fun
 kernel before ABI 8 and uses its INTx line from ABI 8 on, or a member of a structure a newer kernel reads. A driver
 compares the version with the oldest it can work with, not with `DOS64_DRIVER_ABI`, which is the newest its header
 knows: a driver built for ABI 13 that needs nothing after ABI 5 loads on a kernel of ABI 5. When the kernel is too old,
-the driver says what it needs and returns an error, as `DOS64_E_NOT_SUPPORTED`:
+the driver says on the console, with `dos64k_print()`, the version it needs and the kernel's, and returns an error, as
+`DOS64_E_NOT_SUPPORTED`:
 
 [source,c]
 ----
@@ -189,11 +190,11 @@ static char options[128];
 
 int DriverEntry(const dos64_driver_info *info)
 {
-    // dos64k_print() and dos64k_format() came with ABI 5.
-    if(info->abi < 5)
+    // From ABI 8, dos64k_pci_interrupt() takes a function's INTx line.
+    if(info->abi < 8)
     {
-        dos64k_log("MYDRV.SYS needs a DOS64 of driver ABI 5, not %u",
-                   info->abi);
+        dos64k_print("MYDRV.SYS: needs a DOS64 kernel of driver ABI 8 "
+                     "or later; this one is of ABI %u", info->abi);
         return -DOS64_E_NOT_SUPPORTED;
     }
 
