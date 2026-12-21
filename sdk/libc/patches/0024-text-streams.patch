@@ -1,0 +1,266 @@
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see <https://llvm.org/LICENSE.txt>.
+
+DOS64's text streams drop the CR of each CR LF under the stream's buffer, and write each LF as CR LF, so the bytes in
+the buffer are fewer than the bytes they take in the file. File counted them as file bytes: ftell() on a text stream
+that had read lines gave a position one byte short for each CR LF still in the buffer, and one byte short for each LF
+waiting to be written, and fseek(f, -n, SEEK_CUR), which libc++'s filebuf uses to give back what it did not use,
+landed short of where it meant to. File now asks the platform, through a new platform_unread function, how many file
+bytes the bytes still in its buffer, and those read before them, took there: DOS64's walks back over the file and
+takes CR LF for one byte. ftell() first writes out what a text stream has to write. A seek back from the current
+position is counted in characters, and ftell() gives the file's own offset, which fseek() goes back to.
+
+A short platform read was taken for the end of the file, but DOS64's read gives fewer bytes than asked without being
+there: the console gives one line at a time, and a text file loses its CRs. feof() turned true in the middle of a
+text file after an fread() larger than the buffer, and at the console after one line. Reads now go on until they
+have what was asked, and only a read that gives nothing is the end of the file.
+
+MB_CUR_MAX was 1, but DOS64's multibyte functions convert UTF-8, whose characters take up to 4 bytes. It is 4 on
+DOS64.
+
+--- a/include/llvm-libc-macros/stdlib-macros.h
++++ b/include/llvm-libc-macros/stdlib-macros.h
+@@ -18,8 +18,14 @@
+ #define EXIT_FAILURE 1
+ 
+ #ifndef MB_CUR_MAX
++#if defined(__DOS64__)
++// DOS64: the multibyte functions convert UTF-8 in every locale, whose
++// characters take up to 4 bytes.
++#define MB_CUR_MAX 4
++#else
+ // We only support the "C" locale right now, so this is a constant byte.
+ #define MB_CUR_MAX 1
++#endif
+ #endif // MB_CUR_MAX
+ 
+ #define RAND_MAX 2147483647
+--- a/src/__support/File/file.h
++++ b/src/__support/File/file.h
+@@ -66,6 +66,11 @@
+   // file position indicator.
+   using SeekFunc = ErrorOr<off_t>(File *, off_t, int);
+   using CloseFunc = int(File *);
++  // DOS64: the number of bytes of the platform file that the last |count|
++  // bytes read from it take there, the file being where the reads left it.
++  // Text streams, whose line ends the platform translates under the buffer,
++  // need it to find positions; without it, a byte is a byte.
++  using UnreadFunc = ErrorOr<off_t>(File *, size_t);
+ 
+   using ModeFlags = uint32_t;
+ 
+@@ -102,6 +107,7 @@
+   ReadFunc *platform_read;
+   SeekFunc *platform_seek;
+   CloseFunc *platform_close;
++  UnreadFunc *platform_unread = nullptr;
+ 
+   Mutex mutex;
+ 
+@@ -165,6 +171,12 @@
+                    static_cast<ModeFlags>(OpenMode::PLUS));
+   }
+ 
++  constexpr void set_platform_unread(UnreadFunc *uf) { platform_unread = uf; }
++
++private:
++  // The bytes of the platform file that |count| bytes read take there.
++  off_t platform_bytes(size_t count);
++
+ public:
+   // We want this constructor to be constexpr so that global file objects
+   // like stdout do not require invocation of the constructor which can
+--- a/src/__support/File/file.cpp
++++ b/src/__support/File/file.cpp
+@@ -286,42 +286,53 @@
+ FileIOResult File::read_unlocked_fbf(uint8_t *data, size_t len) {
+   // Read data from the buffer first.
+   size_t available_data = copy_data_from_buf(data, len);
+-  if (available_data == len)
+-    return available_data;
+ 
+-  // Update the dataref to reflect that fact that we have already
+-  // copied |available_data| into |data|.
+-  size_t to_fetch = len - available_data;
+-  cpp::span<uint8_t> dataref(static_cast<uint8_t *>(data) + available_data,
+-                             to_fetch);
+-
+-  if (to_fetch > bufsize) {
+-    FileIOResult result = platform_read(this, dataref.data(), to_fetch);
+-    size_t fetched_size = result.value;
+-    if (result.has_error() || fetched_size < to_fetch) {
+-      if (!result.has_error())
+-        eof = true;
+-      else
++  // DOS64: a platform read may give fewer bytes than asked without being at
++  // the end of the file: a device gives a line at a time, and a text stream
++  // drops the CR of each CR LF. So read on until |len| bytes came, and only a
++  // read that gives nothing is the end of the file.
++  while (available_data < len) {
++    // Update the dataref to reflect that fact that we have already
++    // copied |available_data| into |data|.
++    size_t to_fetch = len - available_data;
++    cpp::span<uint8_t> dataref(static_cast<uint8_t *>(data) + available_data,
++                               to_fetch);
++
++    if (to_fetch > bufsize) {
++      pos = read_limit = 0;
++      FileIOResult result = platform_read(this, dataref.data(), to_fetch);
++      size_t fetched_size = result.value;
++      if (result.has_error()) {
+         err = true;
+-      return {available_data + fetched_size, result.error};
++        return {available_data + fetched_size, result.error};
++      }
++      if (fetched_size == 0) {
++        eof = true;
++        return available_data;
++      }
++      available_data += fetched_size;
++      continue;
+     }
+-    return len;
+-  }
+ 
+-  // Fetch and buffer another buffer worth of data.
+-  FileIOResult result = platform_read(this, buf, bufsize);
+-  size_t fetched_size = result.value;
+-  read_limit += fetched_size;
+-  size_t transfer_size = fetched_size >= to_fetch ? to_fetch : fetched_size;
+-  inline_memcpy(dataref.data(), buf, transfer_size);
+-  pos += transfer_size;
+-  if (result.has_error() || fetched_size < to_fetch) {
+-    if (!result.has_error())
+-      eof = true;
+-    else
++    // Fetch and buffer another buffer worth of data.
++    pos = read_limit = 0;
++    FileIOResult result = platform_read(this, buf, bufsize);
++    size_t fetched_size = result.value;
++    read_limit = fetched_size;
++    size_t transfer_size = fetched_size >= to_fetch ? to_fetch : fetched_size;
++    inline_memcpy(dataref.data(), buf, transfer_size);
++    pos = transfer_size;
++    available_data += transfer_size;
++    if (result.has_error()) {
+       err = true;
++      return {available_data, result.error};
++    }
++    if (fetched_size == 0) {
++      eof = true;
++      return available_data;
++    }
+   }
+-  return {transfer_size + available_data, result.error};
++  return available_data;
+ }
+ 
+ FileIOResult File::read_unlocked_nbf(uint8_t *data, size_t len) {
+@@ -331,17 +342,23 @@
+     return available_data;
+ 
+   // Directly copy the data into |data|.
+-  cpp::span<uint8_t> dataref(static_cast<uint8_t *>(data) + available_data,
+-                             len - available_data);
+-  FileIOResult result = platform_read(this, dataref.data(), dataref.size());
+-
+-  if (result.has_error() || result < dataref.size()) {
+-    if (!result.has_error())
+-      eof = true;
+-    else
++  // DOS64: as in read_unlocked_fbf, read on after a short read, and only a
++  // read that gives nothing is the end of the file.
++  while (available_data < len) {
++    cpp::span<uint8_t> dataref(static_cast<uint8_t *>(data) + available_data,
++                               len - available_data);
++    FileIOResult result = platform_read(this, dataref.data(), dataref.size());
++    available_data += result.value;
++    if (result.has_error()) {
+       err = true;
++      return {available_data, result.error};
++    }
++    if (result.value == 0) {
++      eof = true;
++      break;
++    }
+   }
+-  return {result + available_data, result.error};
++  return available_data;
+ }
+ 
+ int File::ungetc_unlocked(int c) {
+@@ -402,11 +419,21 @@
+       err = true;
+       return Error(buf_result.error);
+     }
+-  } else if (prev_op == FileOp::READ && whence == SEEK_CUR) {
++  }
++  if (whence == SEEK_CUR) {
+     // More data could have been read out from the platform file than was
+     // required. So, we have to adjust the offset we pass to platform seek
+     // function. Note that read_limit >= pos is always true.
+-    offset -= (read_limit - pos);
++    // DOS64: a move back, through those bytes and the ones read before them,
++    // is counted in bytes of the platform file, which a text stream's line
++    // ends make more.
++    off_t back = (prev_op == FileOp::READ ? static_cast<off_t>(read_limit - pos)
++                                          : 0) -
++                 offset;
++    if (back > 0)
++      offset = -platform_bytes(static_cast<size_t>(back));
++    else
++      offset = -back;
+   }
+   auto result = platform_seek(this, offset, whence);
+   if (!result.has_value())
+@@ -426,18 +453,38 @@
+ 
+ ErrorOr<off_t> File::tell() {
+   FileLock lock(this);
++  // DOS64: what a text stream has in its buffer to write takes more bytes in
++  // the file, so it goes out first, and the position is the file's.
++  if (platform_unread != nullptr && prev_op == FileOp::WRITE && pos > 0) {
++    FileIOResult buf_result = platform_write(this, buf, pos);
++    if (buf_result.has_error() || buf_result.value < pos) {
++      err = true;
++      return Error(buf_result.error);
++    }
++    pos = 0;
++  }
+   auto seek_target = eof ? SEEK_END : SEEK_CUR;
+   auto result = platform_seek(this, 0, seek_target);
+   if (!result.has_value() || result.value() < 0)
+     return Error(result.error());
+   off_t platform_offset = result.value();
+   if (prev_op == FileOp::READ)
+-    return platform_offset - (read_limit - pos);
++    return platform_offset - platform_bytes(read_limit - pos);
+   if (prev_op == FileOp::WRITE)
+     return platform_offset + pos;
+   return platform_offset;
+ }
+ 
++off_t File::platform_bytes(size_t count) {
++  if (platform_unread == nullptr || count == 0)
++    return static_cast<off_t>(count);
++  auto result = platform_unread(this, count);
++  // A platform file that cannot be read back is taken a byte for a byte.
++  if (!result.has_value())
++    return static_cast<off_t>(count);
++  return result.value();
++}
++
+ int File::flush_unlocked() {
+   if (prev_op == FileOp::WRITE && pos > 0) {
+     FileIOResult buf_result = platform_write(this, buf, pos);
+@@ -448,7 +495,7 @@
+     pos = 0;
+   } else if (prev_op == FileOp::READ) {
+     if (read_limit > pos) {
+-      if (!platform_seek(this, -static_cast<off_t>(read_limit - pos), SEEK_CUR)
++      if (!platform_seek(this, -platform_bytes(read_limit - pos), SEEK_CUR)
+                .has_value()) {
+         // We ignore seek errors for non-seekable files (like pipes) as per
+         // POSIX.

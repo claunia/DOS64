@@ -62,7 +62,8 @@ A binary stream takes and gives the file's bytes as they are. Ctrl+Z, which ende
 is a character like the others in either: DOS64's text files do not end in one.
 
 A character device, as the console or a printer, always has its lines in CR LF: what is written to it turns LF into
-CR LF, and what is read from it loses its CRs, in either mode.
+CR LF, and what is read from it loses its CRs, in either mode. The console gives a line at a time: a read that asks for
+more waits for the next lines, and only Ctrl+Z ends its input.
 
 The standard streams, `stdin`, `stdout` and `stderr`, are text streams. A program that reads or writes binary data
 through them, as a compressor that writes to its standard output, makes them binary with `dos64_set_binary`, in
@@ -77,8 +78,10 @@ it is flushed or closed, or, line buffered, at each LF; and all of them when the
 === Positions
 
 `fseek` and `ftell` take and give a `long`, which has 32 bits on DOS64: they reach the first 2 GiB of a file. Past
-them, `dos64_fseek64` and `dos64_ftell64` take and give a 64-bit position. In a text stream, as ISO C says, a position
-that `ftell` gave is only for `fseek` to go back to.
+them, `dos64_fseek64` and `dos64_ftell64` take and give a 64-bit position. In a text stream too, `ftell` gives the
+offset in the file, where each line end takes its two bytes, CR LF, and `fseek` from `SEEK_SET` goes back to it. A move
+back from `SEEK_CUR` counts characters, a line end one, as C++'s file streams expect when they give back what they read
+ahead.
 
 === Handles
 

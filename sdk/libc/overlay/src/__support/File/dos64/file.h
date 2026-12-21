@@ -23,10 +23,13 @@ namespace LIBC_NAMESPACE_DECL {
 FileIOResult dos64_file_write(File *, const void *, size_t);
 FileIOResult dos64_file_read(File *, void *, size_t);
 ErrorOr<off_t> dos64_file_seek(File *, off_t, int);
+ErrorOr<off_t> dos64_file_unread(File *, size_t);
 int dos64_file_close(File *);
 
-// A stream on a DOS64 handle. On character devices, such as the console, line
-// ends are CR LF on the device and LF in the program; files are left alone.
+// A stream on a DOS64 handle. On character devices, such as the console, and
+// in text mode, line ends are CR LF outside and LF in the program. A text
+// stream's positions are the file's: File asks dos64_file_unread how many
+// bytes of the file the bytes still in its buffer took there.
 class Dos64File : public File {
   int handle;
   signed char device; // -1 until asked, then 1 for a character device.
@@ -40,7 +43,9 @@ public:
       : File(&dos64_file_write, &dos64_file_read, &dos64_file_seek,
              &dos64_file_close, buffer, buffer_size, buffer_mode, owned,
              modeflags),
-        handle(file_handle), device(-1), text(text_mode) {}
+        handle(file_handle), device(-1), text(text_mode) {
+    set_platform_unread(&dos64_file_unread);
+  }
 
   int get_handle() const { return handle; }
   bool is_device();

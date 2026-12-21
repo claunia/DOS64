@@ -234,8 +234,8 @@ objects of `size` bytes from `ptr`. In a text stream, they translate CR LF and L
 that reads and writes data as it is opens its file with `b`.
 
 Returns::
-The number of whole objects read or written, less than `nmemb` at the end of the file or on an error, which `feof` and
-`ferror` tell apart.
+The number of whole objects read or written, less than `nmemb` only at the end of the file or on an error, which `feof`
+and `ferror` tell apart. A read goes on until it has `nmemb` objects: from the console, it waits for more lines.
 
 Errors::
 The error DOS64 gave, as the Errors chapter turns it into a value of `errno`: `EIO` for a device that failed, `ENOSPC`
@@ -413,8 +413,9 @@ The `fseek` function moves the position of `stream` to `offset` bytes from `when
 file, `SEEK_CUR`, the position, or `SEEK_END`, its end. It writes what the stream holds first, forgets a character
 `ungetc` put back, and clears the end of file. `ftell` gives the position. `rewind` goes back to the beginning, and
 clears the error too. A `long` has 32 bits on DOS64: past 2 GiB, a program uses `dos64_fseek64` and `dos64_ftell64`. In
-a text stream, a position `ftell` gave is only for `fseek` to go back to, from `SEEK_SET`. A device, as the console or a
-printer, has no position: it is always 0.
+a text stream, `ftell` gives the offset in the file, where a line end takes two bytes, CR LF, and writes out what the
+stream holds first; `fseek` from `SEEK_SET` goes back to it. A move back from `SEEK_CUR` counts characters, a line end
+one. A device, as the console or a printer, has no position: it is always 0.
 
 Returns::
 `fseek`: 0, or -1 on an error; `ftell`: the position, or -1 on an error.

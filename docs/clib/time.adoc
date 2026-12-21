@@ -26,8 +26,7 @@ The library has one locale, `"C"`: `setlocale` takes `"C"` and the empty name, w
 too, and refuses the others, giving NULL. Its decimal point is `.`, and `localeconv` gives no grouping nor currency.
 The functions of `<ctype.h>` and `<wctype.h>` know ASCII's letters and digits alone. Multibyte characters are UTF-8,
 as DOS64's file names are, up to 4 bytes each, and wide characters UTF-32: `mbrtowc`, `wcrtomb` and the others
-convert between them. `MB_CUR_MAX` is 1 all the same, as LLVM's library defines it for its `"C"` locale: a buffer
-for one multibyte character is `MB_LEN_MAX` bytes, 4.
+convert between them. `MB_CUR_MAX` is 4, as `MB_LEN_MAX`: a buffer for one multibyte character is 4 bytes.
 
 DOS64's country, with its date and number formats and its code page, is not the C library's locale: a program reads
 it with `dos64_get_country`, described in the DOS64 SDK Reference. The functions of `<locale.h>` that take a locale,

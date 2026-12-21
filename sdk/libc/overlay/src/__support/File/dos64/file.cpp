@@ -141,6 +141,64 @@ ErrorOr<off_t> dos64_file_seek(File *f, off_t offset, int whence) {
   return static_cast<off_t>(result);
 }
 
+ErrorOr<off_t> dos64_file_unread(File *f, size_t count) {
+  auto *file = reinterpret_cast<Dos64File *>(f);
+  if (!file->is_text() || file->is_device())
+    return static_cast<off_t>(count);
+
+  // Text mode: the bytes were read with the CR of each CR LF dropped. Walk
+  // back over the file from where the reads left it, a block at a time, and
+  // take a CR LF for one byte, as dos64_file_read did.
+  unsigned handle = static_cast<unsigned>(file->get_handle());
+  long long end = syscall(DOS64_SYS_SEEK, handle, 0ULL,
+                          static_cast<unsigned>(DOS64_SEEK_CURRENT));
+  if (end < 0)
+    return Error(to_errno(end));
+
+  char block[512];
+  long long at = end;
+  size_t left = count;
+  bool after_lf = false; // The byte last walked over was an LF.
+  int error = 0;
+  while ((left > 0 || after_lf) && at > 0) {
+    long long start =
+        at > static_cast<long long>(sizeof(block)) ? at - sizeof(block) : 0;
+    long long got =
+        syscall(DOS64_SYS_SEEK, handle, static_cast<unsigned long long>(start),
+                static_cast<unsigned>(DOS64_SEEK_SET));
+    if (got >= 0)
+      got = syscall(DOS64_SYS_READ, handle,
+                    reinterpret_cast<unsigned long long>(block),
+                    static_cast<unsigned long long>(at - start));
+    if (got != at - start) {
+      error = got < 0 ? to_errno(got) : EIO;
+      break;
+    }
+    for (; at > start && (left > 0 || after_lf); --at) {
+      char c = block[at - 1 - start];
+      if (after_lf) {
+        after_lf = false;
+        if (c == '\r')
+          continue;
+      }
+      if (left == 0)
+        break;
+      --left;
+      after_lf = c == '\n';
+    }
+    if (left == 0 && !after_lf)
+      break;
+  }
+
+  syscall(DOS64_SYS_SEEK, handle, static_cast<unsigned long long>(end),
+          static_cast<unsigned>(DOS64_SEEK_SET));
+  if (error != 0)
+    return Error(error);
+  // Bytes before the start of the file count one each, so that a seek there
+  // fails as it would.
+  return static_cast<off_t>(end - at) + static_cast<off_t>(left);
+}
+
 int dos64_file_close(File *f) {
   File::remove_file(f);
   auto *file = reinterpret_cast<Dos64File *>(f);
