@@ -1418,22 +1418,39 @@ DHCP, PING and DNS through `IPHETH.SYS` each time it is plugged in.
 ## M25. Wi-Fi
 
 DOS64 joins wireless networks: a Wi-Fi card is a network card like any other to the stack above it, with a network to
-find and join first. The drivers take their devices' firmware from linux-firmware, bundled with its licenses.
+find and join first. The kernel's 802.11 layer does scanning, joining and WPA for every Wi-Fi driver (D289); a driver
+gives it frames, channels and keys. The drivers take their devices' firmware from linux-firmware, bundled with its
+licenses.
 
-- [ ] Wi-Fi: Intel's AX200/AX210 family first (`8086:2725`, seen on real hardware), with linux-firmware's iwlwifi
-      microcode, scanning, WPA2/WPA3-Personal, and NET.CFG settings for the network's name and passphrase
+- [ ] Wi-Fi over USB, first: Realtek's 802.11n WLAN Adapter (`0bda:8176`, the RTL8188CUS, 802.11n at 2.4 GHz, one
+      stream; seen on real hardware) in `RTL8XXXU.SYS`, ported from OpenBSD's `rtwn` and `urtwn` (ISC), with
+      linux-firmware's `rtlwifi/rtl8192cufw_*.bin`: the chip brought up (chip ID, EFUSE, firmware, MAC, baseband and
+      RF, calibration), channels set and frames received, the networks heard logged
+- [ ] The kernel's 802.11 layer (D289): driver ABI 15 for Wi-Fi devices (sending and receiving 802.11 frames, setting
+      the channel, installing keys), mbedTLS's primitives in the kernel, scanning (probe requests and beacons, on
+      every channel the device has) and the networks heard, the system calls that scan, join, leave and tell the state;
+      `RTL8XXXU.SYS` on it
+- [ ] Joining an open network: authentication, association with the network's rates, 802.11 to Ethernet and back
+      (LLC/SNAP), so that the card is an interface of the stack and gets its address by DHCP; deauthentication,
+      disassociation and lost beacons
+- [ ] WPA2-Personal: the passphrase's PMK (PBKDF2), the 4-way handshake and the group key handshake (EAPOL-Key), CCMP,
+      in the device's hardware when it has it (`RTL8XXXU.SYS` does)
+- [ ] WPA3-Personal: SAE (mbedTLS's elliptic curves) and protected management frames
 - [ ] Wi-Fi in `NET`, `IPCONFIG` and `NET.CFG`: `NET` lists the networks in range with their strength and security,
       joins one by its name and passphrase and leaves it; `IPCONFIG` shows a wireless card's network, signal and
       security with its addresses; `NET.CFG` keeps the networks to join when DOS64 starts, with their passphrases;
-      their `/?` texts and HELP topics
-- [ ] Wi-Fi over USB: a driver for Realtek's RTL8811CU (`0bda:c811`, 802.11ac, one stream; Linux's `rtw88_8821cu`),
-      with linux-firmware's `rtw88` firmware for it, with the scanning, WPA2/WPA3-Personal and NET.CFG settings of the
-      first Wi-Fi task
-- [ ] Wi-Fi over USB: a driver for TP-Link's TL-WN725N (`0bda:8179`, Realtek's RTL8188EUS, 802.11n at 2.4 GHz, one
-      stream; Linux's `rtl8xxxu`), with linux-firmware's firmware for it, as the RTL8811CU's
-- [ ] Wi-Fi over USB: Realtek's 802.11n WLAN Adapter (`0bda:8176`, the RTL8188CUS, 802.11n at 2.4 GHz, one stream;
-      seen on real hardware), in the TL-WN725N's driver, as Linux's `rtl8xxxu` takes both, with linux-firmware's
-      `rtlwifi/rtl8192cufw_TMSC.bin`
+      their `/?` texts and HELP topics; CONFIGURE's pages for them
+- [ ] The User's Guide's chapter on wireless networks: what DOS64 needs (a supported card and its driver, loaded by
+      `INSTALLHW` or `CONFIGURE`), listing the networks in range with `NET`, joining one with its passphrase,
+      keeping it in `NET.CFG` to join it when DOS64 starts, seeing the connection with `IPCONFIG`, leaving it, and the
+      messages when a passphrase is wrong, a network is out of range or the card has no driver; with the screens, taken
+      on real hardware, every network's name and address in them blurred
+- [ ] Wi-Fi over USB: TP-Link's TL-WN725N (`0bda:8179`, Realtek's RTL8188EUS, 802.11n at 2.4 GHz, one stream) in
+      `RTL8XXXU.SYS`, as OpenBSD's `urtwn` takes both, with linux-firmware's `rtlwifi/rtl8188eufw.bin`
+- [ ] Wi-Fi over USB: a driver for Realtek's RTL8811CU (`0bda:c811`, 802.11ac, one stream), with linux-firmware's
+      `rtw88` firmware for it
+- [ ] Wi-Fi on PCI Express: Intel's AX200/AX210 family (`8086:2725`, seen on real hardware), with linux-firmware's
+      iwlwifi microcode
 
 **Exit criteria:** on real hardware, each of the adapters lists the networks in range, joins a WPA2 and a WPA3
 network from `NET` and from `NET.CFG` when DOS64 starts, gets an address by DHCP and answers PING; `IPCONFIG` shows
