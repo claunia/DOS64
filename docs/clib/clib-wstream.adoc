@@ -22,7 +22,7 @@
 
 The functions of `<wchar.h>` described here read and write streams in wide characters. The streams hold UTF-8, which
 they convert to and from UTF-32 as they read and write, and the text streams turn CR LF and LF into each other as the
-byte functions do. LLVM's library does not have the wide formatted functions yet, but `swprintf`, which fails.
+byte functions do. Of the wide formatted functions, the library has `swprintf` alone, which is DOS64's.
 
 [.function]
 === fgetwc, getwc, getwchar
@@ -237,15 +237,17 @@ int swprintf(wchar_t *restrict s, size_t n,
 ----
 
 Description::
-The `swprintf` function is declared, as the wide strings of libc{pp} need it to link, but LLVM's library does not write
-wide strings yet: it writes nothing, and fails. A program writes the string with `snprintf` and converts it with
-`mbsrtowcs`.
+The `swprintf` function writes its arguments as `format` says into the wide string `s`, of room for `n` wide characters,
+with a terminating zero, as `snprintf` does into a string; its conversions are those of `printf`, `%s` a string of
+`char` and `%ls` a wide string. LLVM's library has none yet that works: DOS64 gives its own, which writes the format's
+result in UTF-8 with `vsnprintf` and converts it to wide characters.
 
 Returns::
--1, always.
+The wide characters written, without the terminating zero; a negative value when they did not all fit in `n`, the string
+then holding those that did, or on an error.
 
 Errors::
-`ENOSYS`, always.
+`EILSEQ` for a format, or a result, that cannot be converted; `ENOMEM` when there was no memory.
 
 See Also::
 `snprintf`, `mbsrtowcs`
