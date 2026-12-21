@@ -60,3 +60,11 @@ include::assembly.adoc[]
 include::samples.adoc[]
 
 include::reference.adoc[]
+
+include::ref-processes.adoc[]
+
+include::ref-console.adoc[]
+
+include::ref-files.adoc[]
+
+include::ref-directories.adoc[]

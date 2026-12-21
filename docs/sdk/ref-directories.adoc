@@ -1,0 +1,891 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The SDK's book: the reference's directory and name functions, DOS64's calls of group 03h.
+
+== Directory and Name Functions
+
+These functions search directories, make and remove them, name, rename and delete files, read and set their
+attributes, times and passwords, and give a file's full name, as INT 21h's directory functions did, with DR-DOS's
+passwords and security and the delete protection of MIRROR and UNDELETE. They are DOS64's calls of group 03h, with
+the helpers for names that make no call. Names are long names, in UTF-8, and paths may hold `\` or `/`.
+
+[.function]
+=== dos64_find_first
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_find_first(const char *pattern, unsigned attributes,
+                         dos64_find_data *data);
+----
+
+Description::
+The `dos64_find_first` function starts a search for the files and directories `pattern` names, with DOS's wildcards, `*`
+and `?`, in its last part, as INT 21h AH=4Eh did; `attributes` adds the hidden and system files and the directories,
+with `DOS64_ATTR_HIDDEN`, `DOS64_ATTR_SYSTEM` and `DOS64_ATTR_DIRECTORY`, to the ordinary files every search finds. The
+first match goes in the `dos64_find_data` at `data`: its `dos64_file_info`, its long name and its 8.3 name, both in
+UTF-8; the short name is empty on a file system without one. A search that finds nothing where it was named looks in
+APPEND's directories when APPEND says so.
+
+Returns::
+A search handle, for `dos64_find_next` and `dos64_find_close`.
+
+Errors::
+`DOS64_E_NO_MORE_FILES` when nothing matches, and as for any path: `DOS64_E_FILE_NOT_FOUND`, `DOS64_E_PATH_NOT_FOUND`,
+`DOS64_E_INVALID_DRIVE`, and `DOS64_E_INVALID_PASSWORD`.
+
+See Also::
+`dos64_find_next`, `dos64_find_close`, `dos64_match_name`
+
+Example::
++
+[source,c]
+----
+#include <stdio.h>
+#include <dos64/dos64.h>
+
+int main(void)
+{
+    dos64_find_data found;
+    int64_t         search;
+
+    search = dos64_find_first("C:\\DOS64\\*.EXE", 0, &found);
+
+    if(search < 0) return 1;
+
+    do
+        printf("%-13s %10llu\n", found.short_name,
+               (unsigned long long)found.info.size);
+    while(dos64_find_next(search, &found) >= 0);
+
+    dos64_find_close(search);
+    return 0;
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_find_next
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_find_next(int64_t search, dos64_find_data *data);
+----
+
+Description::
+The `dos64_find_next` function gives the next match of the search `search` in the `dos64_find_data` at `data`, as INT
+21h AH=4Fh did.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_NO_MORE_FILES` when there are no more, and `DOS64_E_INVALID_HANDLE`.
+
+See Also::
+`dos64_find_first`, `dos64_find_close`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_find_close
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_find_close(int64_t search);
+----
+
+Description::
+The `dos64_find_close` function ends the search `search`, freeing its handle. A program's searches end when it does.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_HANDLE`.
+
+See Also::
+`dos64_find_first`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_mkdir
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_mkdir(const char *path);
+----
+
+Description::
+The `dos64_mkdir` function makes the directory `path`, as INT 21h AH=39h did.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_PATH_NOT_FOUND` when the directory it would be in does not exist, `DOS64_E_ACCESS_DENIED` or
+`DOS64_E_FILE_EXISTS` when the name is taken, and `DOS64_E_WRITE_PROTECT`.
+
+See Also::
+`dos64_rmdir`, `dos64_chdir`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_rmdir
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_rmdir(const char *path);
+----
+
+Description::
+The `dos64_rmdir` function removes the directory `path`, which must be empty, as INT 21h AH=3Ah did. A directory's own
+password goes with it.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_PATH_NOT_FOUND` for no directory, `DOS64_E_DIRECTORY_NOT_EMPTY`, `DOS64_E_CURRENT_DIRECTORY` for a current
+directory, and `DOS64_E_WRITE_PROTECT`.
+
+See Also::
+`dos64_mkdir`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_chdir
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_chdir(const char *path);
+----
+
+Description::
+The `dos64_chdir` function changes the current directory of the drive `path` names, or of the current drive, as INT 21h
+AH=3Bh and DOS's `CHDIR` did. It does not change the current drive, which `dos64_set_drive` does.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_PATH_NOT_FOUND` and `DOS64_E_INVALID_DRIVE`.
+
+See Also::
+`dos64_getcwd`, `dos64_set_drive`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_getcwd
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_getcwd(int drive, char *buffer, size_t size);
+----
+
+Description::
+The `dos64_getcwd` function gives the current directory of `drive`, 1 for A:, or 0 for the current drive, as a full path
+with its drive, as `C:\DOS64`, in `buffer` of `size` bytes.
+
+Returns::
+The length of the path.
+
+Errors::
+`DOS64_E_INVALID_DRIVE`, and `DOS64_E_BUFFER_TOO_SMALL`.
+
+See Also::
+`dos64_chdir`, `dos64_get_drive`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_rename
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_rename(const char *from, const char *to);
+----
+
+Description::
+The `dos64_rename` function renames the file or directory `from` to `to`, or moves it to another directory of the same
+drive, as INT 21h AH=56h did.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_PATH_NOT_FOUND`, `DOS64_E_NOT_SAME_DEVICE` for another drive, `DOS64_E_ACCESS_DENIED` or `DOS64_E_FILE_EXISTS`
+when `to` is taken, and `DOS64_E_SHARING_VIOLATION` for an open file.
+
+See Also::
+`dos64_delete`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_delete
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_delete(const char *path);
+----
+
+Description::
+The `dos64_delete` function deletes the files `path` names, as INT 21h AH=41h did; wildcards delete every match. Open
+files are left. The drive's delete protection, Delete Tracker or Delete Sentry, keeps what it keeps of them.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_FILE_NOT_FOUND`, `DOS64_E_ACCESS_DENIED` for a read-only file, and `DOS64_E_SHARING_VIOLATION` when only open
+files matched.
+
+See Also::
+`dos64_rename`, `dos64_set_protection`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_get_attributes, dos64_set_attributes
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_get_attributes(const char *path);
+int64_t dos64_set_attributes(const char *path, unsigned attributes);
+----
+
+Description::
+The `dos64_get_attributes` function gives the attributes of the file or directory `path`, as INT 21h AX=4300h did:
+`DOS64_ATTR_READ_ONLY`, `_HIDDEN`, `_SYSTEM`, `_VOLUME`, `_DIRECTORY` and `_ARCHIVE`. `dos64_set_attributes` sets the
+read-only, hidden, system and archive ones, as AX=4301h did.
+
+Returns::
+`dos64_get_attributes`: the attributes; `dos64_set_attributes`: 0.
+
+Errors::
+`DOS64_E_FILE_NOT_FOUND`, `DOS64_E_PATH_NOT_FOUND`, `DOS64_E_INVALID_DRIVE`, and `DOS64_E_INVALID_PASSWORD`.
+
+See Also::
+`dos64_get_info`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_get_info
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_get_info(const char *path, dos64_file_info *info);
+----
+
+Description::
+The `dos64_get_info` function describes the file or directory `path` in the `dos64_file_info` at `info`: its size, the
+times it was created, modified and accessed, its attributes, and its drive, 0 for A:.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_FILE_NOT_FOUND`, `DOS64_E_PATH_NOT_FOUND`, `DOS64_E_INVALID_DRIVE`, and `DOS64_E_INVALID_PASSWORD`.
+
+See Also::
+`dos64_handle_info`, `dos64_set_times`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_set_times
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_set_times(const char *path, const dos64_time *created,
+                        const dos64_time *modified,
+                        const dos64_time *accessed);
+----
+
+Description::
+The `dos64_set_times` function sets the times the file or directory `path` was created, modified and accessed; a NULL
+time is left as it is.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_FILE_NOT_FOUND`, `DOS64_E_PATH_NOT_FOUND`, `DOS64_E_INVALID_DRIVE`, and `DOS64_E_INVALID_PASSWORD`.
+`DOS64_E_ACCESS_DENIED` for a read-only file.
+
+See Also::
+`dos64_set_file_times`, `dos64_get_info`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_truename, dos64_short_name
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_truename(const char *path, char *buffer, size_t size);
+int64_t dos64_short_name(const char *path, char *buffer, size_t size);
+----
+
+Description::
+The `dos64_truename` function gives the full, canonical path of `path`, as INT 21h AH=60h did: its drive, the
+directories from the root, and the long names, with SUBST, JOIN and ASSIGN undone and `.` and `..` taken away.
+`dos64_short_name` gives the same path in 8.3 names. Each writes it to `buffer` of `size` bytes.
+
+Returns::
+The length of the path.
+
+Errors::
+`DOS64_E_FILE_NOT_FOUND`, `DOS64_E_PATH_NOT_FOUND`, `DOS64_E_INVALID_DRIVE`, and `DOS64_E_INVALID_PASSWORD`.
+`DOS64_E_BUFFER_TOO_SMALL`.
+
+See Also::
+`dos64_split_path`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_match_name
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_match_name(const char *pattern, const char *name);
+----
+
+Description::
+The `dos64_match_name` function tells whether `name` matches `pattern` as a search matches names: `*` matches any run of
+characters and `?` any one, without regard to case in the active code page; `*.*` matches every name, and a pattern
+ending in `.` the names without an extension.
+
+Returns::
+1 when it matches, 0 otherwise.
+
+See Also::
+`dos64_find_first`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_set_append, dos64_get_append
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_set_append(const char *directories, unsigned flags);
+int64_t dos64_get_append(char *buffer, size_t size);
+----
+
+Description::
+The `dos64_set_append` function sets APPEND's directories, as `"C:\DATA;D:\MORE"`, or keeps them with NULL, and how they
+are used, `flags`: an existing file opened that is not found is looked for in each of them, by its name;
+`DOS64_APPEND_SEARCH` has searches and running programs use them too, `DOS64_APPEND_PATH` has a name given with a drive
+or directory looked for there too, and `DOS64_APPEND_ENVIRONMENT` takes the list from each program's `APPEND` variable
+instead. `dos64_get_append` gives the list in `buffer` of `size` bytes, or nothing with NULL.
+
+Returns::
+`dos64_set_append`: 0; `dos64_get_append`: the `DOS64_APPEND_*` flags.
+
+Errors::
+`DOS64_E_BUFFER_TOO_SMALL`.
+
+See Also::
+`dos64_open`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_set_protection, dos64_get_protection
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_set_protection(int drive,
+                             const dos64_delete_protection *protection);
+int64_t dos64_get_protection(int drive,
+                             dos64_delete_protection *protection);
+----
+
+Description::
+The `dos64_set_protection` function sets how `drive`, 1 for A:, keeps the files deleted on it, as MIRROR /T and UNDELETE
+/S do; `dos64_get_protection` tells how it does. The `dos64_delete_protection` gives the `mode`: `DOS64_PROTECT_NONE`;
+`DOS64_PROTECT_TRACKER`, the Delete Tracker, which records in `\PCTRACKR.DEL` where each deleted file's data was, as
+many as `entries`; or `DOS64_PROTECT_SENTRY`, the Delete Sentry, which moves the deleted files that match `patterns`, as
+`"*.* -*.TMP"`, into a hidden `\SENTRY` directory, and purges them after `days` and past `percent` of the drive.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_DRIVE`, and `DOS64_E_INVALID_PARAMETER` for another mode.
+
+See Also::
+`dos64_purge_sentry`, `dos64_delete`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_purge_sentry
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_purge_sentry(int drive);
+----
+
+Description::
+The `dos64_purge_sentry` function deletes the files the Delete Sentry keeps on `drive`, 1 for A:, as UNDELETE /PURGE
+does.
+
+Returns::
+How many files it deleted.
+
+Errors::
+`DOS64_E_INVALID_DRIVE`.
+
+See Also::
+`dos64_set_protection`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_password_get
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_password_get(const char *path);
+----
+
+Description::
+The `dos64_password_get` function gives the password level of the file or directory `path`, DR-DOS's rights word, as
+PASSWORD set it: `DOS64_PASSWORD_DELETE`, deleting, renaming and changing its attributes need the password;
+`DOS64_PASSWORD_WRITE`, writing too; `DOS64_PASSWORD_READ`, reading, or for a directory going into it, too. The
+directories on the way need their passwords, after their names.
+
+Returns::
+The level, or 0 without a password.
+
+Errors::
+`DOS64_E_FILE_NOT_FOUND`, `DOS64_E_PATH_NOT_FOUND`, `DOS64_E_INVALID_DRIVE`, and `DOS64_E_INVALID_PASSWORD`.
+
+See Also::
+`dos64_password_set`, `dos64_password_global`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_password_set
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_password_set(const char *path, const char *password,
+                           unsigned level);
+----
+
+Description::
+The `dos64_password_set` function gives the file or directory `path` the password `password` with the level `level`, a
+`DOS64_PASSWORD_*` or any rights word, as PASSWORD does; level 0 removes its password, and a NULL `password` with a
+level changes the level of the password it has. One it has already is given after its name, as `NAME;OLD`, or as the
+global password. Only the first eight characters of a password count, in either case.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_FILE_NOT_FOUND`, `DOS64_E_PATH_NOT_FOUND`, `DOS64_E_INVALID_DRIVE`, and `DOS64_E_INVALID_PASSWORD`.
+`DOS64_E_INVALID_DATA` for a NULL `password` on a file without one, and `DOS64_E_INVALID_NAME` for a blank password, the
+root, or the file passwords are kept in.
+
+See Also::
+`dos64_password_get`, `dos64_password_global`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_password_global
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_password_global(const char *password);
+----
+
+Description::
+The `dos64_password_global` function sets the global password, tried for every file and directory that has one, until it
+is removed; NULL removes it.
+
+Returns::
+0.
+
+See Also::
+`dos64_password_set`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_security_get
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_security_get(dos64_security_info *info);
+----
+
+Description::
+The `dos64_security_get` function describes DR-DOS's system security in the `dos64_security_info` at `info`: whether it
+is on, DOS64 having started from a disk with a Master Key, how many secured drives are closed until a Master Key is
+given, and the security directory.
+
+Returns::
+0.
+
+See Also::
+`dos64_security_set`, `dos64_security_key`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_security_key
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_security_key(const char *key);
+----
+
+Description::
+The `dos64_security_key` function tells which key `key` is, as LOGIN asks: the User Key in `USER.SYS` while security is
+on, or a Master Key, of the disk DOS64 started from or of another, whose secured drives it opens.
+
+Returns::
+`DOS64_SECURITY_USER` or `DOS64_SECURITY_MASTER`.
+
+Errors::
+`DOS64_E_INVALID_PASSWORD` for neither.
+
+See Also::
+`dos64_security_set`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_security_directory
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_security_directory(const char *path);
+----
+
+Description::
+The `dos64_security_directory` function sets the security directory, which holds `USER.SYS`, `LOGIN.TXT` and
+`LOGIN.ERR`.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_PATH_NOT_FOUND`.
+
+See Also::
+`dos64_security_get`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_security_set
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_security_set(const char *master, const char *new_master,
+                           const char *new_user);
+----
+
+Description::
+The `dos64_security_set` function turns system security on, securing the FAT partitions of the disk DOS64 started from,
+or changes its keys to `new_master` and `new_user`; a NULL `new_master` turns it off. While it is on, `master` must be
+its Master Key. The partitions take DR-DOS's secured types on an MBR disk, and DOS64's secured type on a GPT one.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_PASSWORD` for another Master Key, `DOS64_E_INVALID_NAME` for keys that are not, and
+`DOS64_E_NOT_SUPPORTED` when DOS64 did not start from a partitioned disk.
+
+See Also::
+`dos64_security_get`, `dos64_security_key`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_loader_volume
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_loader_volume(dos64_loader_volume_info *volume);
+----
+
+Description::
+The `dos64_loader_volume` function describes the volume the firmware started DOS64's loader from, which holds
+`LOADER.INI` in `\EFI\DOS64`, in the `dos64_loader_volume_info` at `volume`: its drive, 1 for A:, when it has one, else
+0, with its disk and its first sector and size there, as the EFI System partition has no drive.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_FILE_NOT_FOUND` when DOS64 does not know it.
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_stricmp, dos64_strnicmp
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int dos64_stricmp(const char *a, const char *b);
+int dos64_strnicmp(const char *a, const char *b, size_t count);
+----
+
+Description::
+The `dos64_stricmp` function compares the strings `a` and `b` without regard to case, as DOS compares names: ASCII
+letters in upper case, other bytes as they are; `dos64_strnicmp` compares at most `count` bytes. They make no system
+call.
+
+Returns::
+Less than, equal to, or greater than 0, as `strcmp` does.
+
+See Also::
+`dos64_match_name`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_split_path
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+dos64_path_parts *dos64_split_path(const char *path,
+                                   dos64_path_parts *parts);
+----
+
+Description::
+The `dos64_split_path` function splits `path` into its drive, `"C:"`, its directory with its final separator,
+`"\DOS64\"`, its name, `"COMMAND"`, and its extension with its dot, `".COM"`, in the `dos64_path_parts` at `parts`, as
+DOS compilers' `fnsplit` and `_splitpath` did. `\` and `/` both separate directories; the extension is the last dot of
+the last part and what follows it, and `.` and `..` are names. Parts too long for their fields are cut short. It makes
+no system call.
+
+Returns::
+`parts`.
+
+See Also::
+`dos64_make_path`, `dos64_truename`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_make_path
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_make_path(const dos64_path_parts *parts, char *buffer,
+                        size_t size);
+----
+
+Description::
+The `dos64_make_path` function joins the parts of `parts` into a path in `buffer` of `size` bytes, adding the colon, the
+directory's final separator and the extension's dot when they are missing, as `fnmerge` and `_makepath` did. It makes no
+system call.
+
+Returns::
+The length of the path.
+
+Errors::
+`DOS64_E_BUFFER_TOO_SMALL`, the buffer left empty.
+
+See Also::
+`dos64_split_path`
+
+Example::
++
+[source,c]
+----
+#include <stdio.h>
+#include <dos64/dos64.h>
+
+int main(void)
+{
+    dos64_path_parts parts;
+    char             path[300];
+
+    dos64_split_path("C:\\DOS64\\COMMAND.COM", &parts);
+    snprintf(parts.extension, sizeof(parts.extension), "INI");
+    dos64_make_path(&parts, path, sizeof(path));
+    printf("%s\n", path);
+    return 0;
+}
+----
++
+produces the following:
++
+....
+C:\DOS64\COMMAND.INI
+....
+
+Systems::
+DOS64

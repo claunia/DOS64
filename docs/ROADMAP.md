@@ -1214,7 +1214,7 @@ code it describes.
         target and its executables and DLLs, the C and C++ runtimes, the libraries and their licences, assembly with
         NASM and `dos64.inc`, and the samples; a host test that fails when a function of `<dos64/dos64.h>` has no
         reference entry, as HELP's does for programs
-  - [ ] The reference's entries for processes, the console, file handles, directories and names (groups 00h to 03h)
+  - [x] The reference's entries for processes, the console, file handles, directories and names (groups 00h to 03h)
   - [ ] The entries for memory, time, devices and their IOCTLs, and drives (groups 04h to 07h)
   - [ ] The entries for the system, hooks and multiplex services, video and system information (groups 08h to 0Bh)
   - [ ] The entries for the mouse, the network, audio, the serial and parallel ports, national language support and

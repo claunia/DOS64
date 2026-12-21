@@ -1,0 +1,592 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The SDK's book: the reference's console and keyboard functions, DOS64's calls of group 01h.
+
+== Console and Keyboard Functions
+
+These functions read the keyboard and write the screen through the console, CON, as INT 21h's console functions did,
+and read and set the keyboard itself, as INT 16h did. They are DOS64's calls of group 01h. Text written to the console
+in cooked mode is checked for Ctrl+C, and its tabs are expanded; the screen's own text modes and graphics are the
+video functions'.
+
+[.function]
+=== dos64_console_read
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_console_read(unsigned flags);
+----
+
+Description::
+The `dos64_console_read` function reads a byte from standard input, the console unless it was redirected, waiting until
+one is typed, as INT 21h AH=08h did, or AH=01h when `flags` is `DOS64_CONSOLE_ECHO`, which writes it to standard output.
+From the console in cooked mode, Ctrl+C is a break, which ends the program unless its handler says otherwise; keys
+without a character, as the arrows, give 0 and then their scan code. With the console in UTF-8, a character typed comes
+as the bytes of its UTF-8 sequence, one a call.
+
+Returns::
+The byte read.
+
+Errors::
+`DOS64_E_READ_FAULT` at the end of a redirected input.
+
+See Also::
+`dos64_console_status`, `dos64_console_line`, `dos64_keyboard_read`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_console_status
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_console_status(void);
+----
+
+Description::
+The `dos64_console_status` function tells whether a character is waiting to be read from the console, without waiting,
+as INT 21h AH=0Bh did.
+
+Returns::
+1 when a character is waiting, 0 otherwise.
+
+See Also::
+`dos64_console_read`, `dos64_console_flush`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_console_write
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_console_write(const void *buffer, size_t bytes);
+----
+
+Description::
+The `dos64_console_write` function writes `bytes` bytes of `buffer` to standard output, the console unless it was
+redirected, as INT 21h AH=40h did on handle 1.
+
+Returns::
+The bytes written.
+
+See Also::
+`dos64_write`, `dos64_console_encoding`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_console_line, dos64_console_line_template
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_console_line(char *buffer, size_t size);
+int64_t dos64_console_line_template(char *buffer, size_t size,
+                                    const char *template_line);
+----
+
+Description::
+The `dos64_console_line` function reads a line from the console, as INT 21h AH=0Ah did, with DOS's editing keys: F1 and
+F3 take characters from the template, Delete skips one, Insert inserts, and Escape starts again. Its template is the
+previous line read; `dos64_console_line_template` gives `template_line` instead, as a program gave AH=0Ah a line to
+edit. The line goes to `buffer`, at most `size` bytes with its terminating zero, without its end.
+
+Returns::
+The length of the line.
+
+Errors::
+`DOS64_E_BAD_POINTER` for a `size` of 0.
+
+See Also::
+`dos64_console_read`
+
+Example::
++
+[source,c]
+----
+#include <stdio.h>
+#include <dos64/dos64.h>
+
+int main(void)
+{
+    char name[64];
+
+    dos64_console_write("Your name? ", 11);
+    dos64_console_line(name, sizeof(name));
+    printf("\r\nHello, %s!\n", name);
+    return 0;
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_console_mode
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_console_mode(unsigned mode);
+----
+
+Description::
+The `dos64_console_mode` function sets the console's mode, as INT 21h AX=4401h set bit 5 of the device information:
+`DOS64_CONSOLE_RAW` reads and writes the bytes as they are, without Ctrl+C checks, line editing or tab expansion; 0 is
+cooked mode, DOS's own.
+
+Returns::
+The mode before.
+
+See Also::
+`dos64_console_read`, `dos64_ioctl`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_console_encoding
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_console_encoding(int encoding);
+----
+
+Description::
+The `dos64_console_encoding` function sets how the program's text on the console is encoded. With `DOS64_CONSOLE_UTF8`,
+which native programs start with, what they write is UTF-8, shown in the active code page, and characters typed come as
+UTF-8. With `DOS64_CONSOLE_CODEPAGE`, bytes go to the screen and come from the keyboard as they are, in the code page.
+-1 only asks.
+
+Returns::
+The encoding before.
+
+See Also::
+`dos64_console_write`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_console_ansi
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_console_ansi(void);
+----
+
+Description::
+The `dos64_console_ansi` function tells whether the console carries out ANSI escape sequences, as it does once ANSI.SYS
+is loaded, or drops them. Native programs ask this where DOS programs asked INT 2Fh AX=1A00h.
+
+Returns::
+1 when ANSI.SYS is loaded, 0 otherwise.
+
+See Also::
+`dos64_console_attribute`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_console_flush
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_console_flush(void);
+----
+
+Description::
+The `dos64_console_flush` function discards what was typed and not read, as INT 21h AH=0Ch did, so that a question is
+not answered by keys typed before it was asked.
+
+Returns::
+0.
+
+See Also::
+`dos64_console_status`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_console_attribute
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_console_attribute(int attribute);
+----
+
+Description::
+The `dos64_console_attribute` function sets the colours that text written to the console gets, as a text mode attribute
+byte: the background in bits 4 to 6, blinking in bit 7, and the foreground in bits 0 to 3. -1 only asks.
+
+Returns::
+The attribute before.
+
+See Also::
+`dos64_console_ansi`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_keyboard_state
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_keyboard_state(int locks);
+----
+
+Description::
+The `dos64_keyboard_state` function sets the lock keys, Scroll Lock, Num Lock and Caps Lock, to those of
+`DOS64_KEY_SCROLL_LOCK`, `DOS64_KEY_NUM_LOCK` and `DOS64_KEY_CAPS_LOCK` that `locks` holds, and the keyboard's lights
+with them; -1 only asks.
+
+Returns::
+The shift state, as INT 16h AH=12h gave it: `DOS64_KEY_RIGHT_SHIFT`, `_LEFT_SHIFT`, `_CTRL`, `_ALT`, the three locks,
+`_INSERT`, and in the second byte `DOS64_KEY_LEFT_CTRL`, `_LEFT_ALT`, `_RIGHT_CTRL` and `_RIGHT_ALT`.
+
+See Also::
+`dos64_keyboard_read`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_keyboard_stuff
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_keyboard_stuff(unsigned key);
+----
+
+Description::
+The `dos64_keyboard_stuff` function puts a key word, its scan code in the high byte and its character in the low one, in
+the type-ahead buffer as if it had been typed, as INT 16h AH=05h did.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_GENERAL_FAILURE` when the buffer is full.
+
+See Also::
+`dos64_keyboard_read`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_keyboard_raw
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_keyboard_raw(int mode);
+----
+
+Description::
++
+--
+The `dos64_keyboard_raw` function sets the keyboard's mode; -1 only asks. The mode lasts until the program that set it
+ends, and Ctrl+Alt+Del restarts the computer in every mode.
+
+`DOS64_KEYBOARD_MODE_NORMAL`::: Keys go through the layout to the type-ahead buffer, as ever.
+
+`DOS64_KEYBOARD_MODE_RAW`::: For a program that emulates a keyboard: keys no longer go through the layout to the
+type-ahead buffer, and their presses and releases are kept for `dos64_keyboard_events` instead.
+
+`DOS64_KEYBOARD_MODE_KEYS`::: For games and graphical programs: keys go through the layout, the locks and the access
+aids as ever, but what they give is kept for `dos64_keyboard_keys` instead of the type-ahead buffer, each press and
+release with the key word it gave. Resident programs' keyboard hooks see no keys meanwhile.
+--
+
+Returns::
+The mode before.
+
+See Also::
+`dos64_keyboard_keys`, `dos64_keyboard_events`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_keyboard_keys
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_keyboard_keys(dos64_key_event *events, size_t count,
+                            uint64_t milliseconds);
+----
+
+Description::
+The `dos64_keyboard_keys` function takes up to `count` of the key events `DOS64_KEYBOARD_MODE_KEYS` kept, the oldest
+first, into `events`. When none is waiting it waits up to `milliseconds` for one: 0 not at all, and
+`DOS64_KEYBOARD_WAIT` until one comes. Each `dos64_key_event` gives the key, as a scan code set 1 make code with 0x80
+added for the keys sent with an E0 prefix; its flags, `DOS64_KEY_EVENT_RELEASED`, `_REPEAT` for a press the key's repeat
+makes, and `_CHARACTER` for another key word of the key before, as a dead key's; the key word it gave, or 0; the shift
+state after it; and the time, in milliseconds since DOS64 started. 256 events are kept; those past them are lost until
+they are read.
+
+Returns::
+How many events it took.
+
+See Also::
+`dos64_keyboard_raw`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_keyboard_events
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_keyboard_events(uint16_t *events, size_t count);
+----
+
+Description::
+The `dos64_keyboard_events` function takes up to `count` of the key events raw mode kept, without waiting, into
+`events`: each the key's scan code set 1 make code, 0x80 added for the keys sent with an E0 prefix, and
+`DOS64_KEYBOARD_RELEASED` when it was released. A key held down repeats its press.
+
+Returns::
+How many events it took.
+
+See Also::
+`dos64_keyboard_raw`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_keyboard_read
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_keyboard_read(void);
+----
+
+Description::
+The `dos64_keyboard_read` function takes the next key word from the type-ahead buffer, without waiting, as INT 16h
+AH=10h gives it: the scan code in the high byte and the character in the low one, 0 for a key without one. A program
+that turns raw mode on takes the keys typed before it with it.
+
+Returns::
+The key word.
+
+Errors::
+`DOS64_E_NOT_READY` when no key is waiting.
+
+See Also::
+`dos64_keyboard_stuff`, `dos64_console_read`
+
+Example::
++
+[source,c]
+----
+#include <stdio.h>
+#include <dos64/dos64.h>
+
+int main(void)
+{
+    int64_t key;
+
+    printf("Press a key\n");
+
+    while((key = dos64_keyboard_read()) < 0) dos64_sleep(10);
+
+    printf("Scan code %02X, character %02X\n", (unsigned)(key >> 8),
+           (unsigned)(key & 0xFF));
+    return 0;
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_keyboard_typematic
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_keyboard_typematic(unsigned rate, unsigned delay);
+----
+
+Description::
+The `dos64_keyboard_typematic` function sets how a key held down repeats, as MODE CON RATE= DELAY= does: `rate` from 1,
+2 times a second, to 32, 30 times; `delay` from 1, a quarter of a second, to 4, a second. 0 keeps either as it is.
+
+Returns::
+The rate before, with the delay before in bits 8 to 15.
+
+See Also::
+`dos64_access_set`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_access_get, dos64_access_set
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_access_get(dos64_access_settings *settings, int defaults);
+int64_t dos64_access_set(const dos64_access_settings *settings);
+----
+
+Description::
+The `dos64_access_get` function gives the keyboard's access aids, as the ACCESS program shows them: StickyKeys,
+MouseKeys, ToggleKeys, the Keyboard Response group (RepeatKeys, SlowKeys and BounceKeys), ShowSounds, SerialKeys and
+TimeOut, whether each is on and its settings, as the keys that turn them on and off left them; with `defaults` non-zero,
+AccessDOS's defaults instead. `dos64_access_set` sets them; an aid turned off lets go of the keys and buttons it holds.
+The structure's `size` member is set to its size before either is called.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_PARAMETER` for another `size`, or a setting out of its range.
+
+See Also::
+`dos64_keyboard_typematic`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_keyboard_secure
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_keyboard_secure(int on);
+----
+
+Description::
+The `dos64_keyboard_secure` function turns the keyboard's secure mode on with 1 and off with 0, as LOCK uses it:
+Ctrl+Alt+Del does not restart the computer, Ctrl+Break is no break, and resident programs' keyboard and Ctrl+C hooks see
+no keys. It ends with the program that turned it on. -1 only asks.
+
+Returns::
+The setting before.
+
+See Also::
+`dos64_keyboard_raw`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_is_console
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int dos64_is_console(int64_t handle);
+----
+
+Description::
+The `dos64_is_console` function tells whether `handle` is the console, as the device information of its IOCTL says: a
+character device that is the standard input or output. It is what C's `isatty` would answer.
+
+Returns::
+1 when it is the console, 0 otherwise.
+
+See Also::
+`dos64_ioctl`
+
+Systems::
+DOS64

@@ -1,0 +1,533 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The SDK's book: the reference's file functions, DOS64's calls of group 02h.
+
+== File Functions
+
+These functions read and write files and devices through handles, as INT 21h's handle functions did. They are DOS64's
+calls of group 02h. A handle is a number of 0 or more; 0, 1 and 2 are the standard input, output and error, which a
+program gets open. C's streams work on these handles: `dos64_fileno` gives a stream's, and `dos64_fdopen` makes a
+stream of one.
+
+[.function]
+=== dos64_open
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_open(const char *path, unsigned flags,
+                   unsigned attributes);
+----
+
+Description::
++
+--
+The `dos64_open` function opens the file `path` and gives a handle to it, as INT 21h AH=3Dh and AH=6Ch did. `flags` is
+one access, `DOS64_OPEN_READ`, `DOS64_OPEN_WRITE` or `DOS64_OPEN_READ_WRITE`, with:
+
+`DOS64_OPEN_SHARE_*`::: The sharing mode, which says what others opening the file meanwhile may do:
+`DOS64_OPEN_SHARE_COMPAT`, DOS 2's compatibility mode, the default; `_DENY_ALL`, no other open; `_DENY_WRITE`, others
+may read; `_DENY_READ`, others may write; `_DENY_NONE`, others may do as they like.
+
+`DOS64_OPEN_CREATE`::: Creates the file when it does not exist, with the attributes `attributes`.
+
+`DOS64_OPEN_TRUNCATE`::: Empties the file when it exists.
+
+`DOS64_OPEN_EXCLUSIVE`::: With `DOS64_OPEN_CREATE`, fails when the file exists.
+
+`DOS64_OPEN_APPEND`::: Every write goes to the end of the file.
+
+`DOS64_OPEN_NO_INHERIT`::: The programs the program runs do not get the handle.
+
+A file not found where it was named is looked for in APPEND's directories, unless it is created. A file with a password
+needs it, after its name as `NAME;PASSWORD`, or as the global password.
+--
+
+Returns::
+The handle.
+
+Errors::
+`DOS64_E_FILE_NOT_FOUND`, `DOS64_E_PATH_NOT_FOUND`, `DOS64_E_ACCESS_DENIED` for a read-only file opened to write or a
+directory, `DOS64_E_INVALID_ACCESS` for flags that are not, `DOS64_E_FILE_EXISTS` with `DOS64_OPEN_EXCLUSIVE`,
+`DOS64_E_SHARING_VIOLATION` when sharing modes refuse it after the retries `dos64_sharing_retry` sets,
+`DOS64_E_TOO_MANY_OPEN`, and `DOS64_E_INVALID_PASSWORD`.
+
+See Also::
+`dos64_create`, `dos64_close`, `dos64_sharing_retry`, `dos64_fdopen`
+
+Example::
++
+[source,c]
+----
+#include <stdio.h>
+#include <dos64/dos64.h>
+
+int main(void)
+{
+    char    line[128];
+    unsigned flags  = DOS64_OPEN_READ | DOS64_OPEN_SHARE_DENY_WRITE;
+    int64_t  handle = dos64_open("C:\\CONFIG.SYS", flags, 0);
+
+    if(handle < 0) return 1;
+
+    int64_t got = dos64_read(handle, line, sizeof(line) - 1);
+
+    line[got > 0 ? got : 0] = 0;
+    printf("%s", line);
+    dos64_close(handle);
+    return 0;
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_create
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_create(const char *path, unsigned attributes);
+----
+
+Description::
+The `dos64_create` function creates the file `path` with the attributes `attributes`, `DOS64_ATTR_*`, or empties it when
+it exists, and opens it to read and write, as INT 21h AH=3Ch did. It is `dos64_open` with `DOS64_OPEN_READ_WRITE`,
+`DOS64_OPEN_CREATE` and `DOS64_OPEN_TRUNCATE`.
+
+Returns::
+The handle.
+
+Errors::
+As `dos64_open`'s, and `DOS64_E_DISK_FULL` when the directory has no room.
+
+See Also::
+`dos64_open`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_close
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_close(int64_t handle);
+----
+
+Description::
+The `dos64_close` function closes `handle`, as INT 21h AH=3Eh did: what is cached for the file is written, the program's
+locks on it go, and the handle is free for the next open.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_HANDLE` for a handle that is not open.
+
+See Also::
+`dos64_open`, `dos64_flush`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_read
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_read(int64_t handle, void *buffer, size_t bytes);
+----
+
+Description::
+The `dos64_read` function reads up to `bytes` bytes from `handle`'s position into `buffer`, and moves the position past
+them, as INT 21h AH=3Fh did. On the console it reads a line, as DOS did.
+
+Returns::
+The bytes read: fewer than asked near the end, and 0 at the end.
+
+Errors::
+`DOS64_E_INVALID_HANDLE` for a handle that is not open. `DOS64_E_ACCESS_DENIED` for a handle opened only to write, and
+`DOS64_E_LOCK_VIOLATION` for bytes another program locked.
+
+See Also::
+`dos64_write`, `dos64_seek`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_write
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_write(int64_t handle, const void *buffer, size_t bytes);
+----
+
+Description::
+The `dos64_write` function writes `bytes` bytes of `buffer` at `handle`'s position, or at the end for a handle opened
+with `DOS64_OPEN_APPEND`, and moves the position past them, as INT 21h AH=40h did. Writing no bytes sets the file's size
+to the position, as on DOS.
+
+Returns::
+The bytes written: fewer than given when the disk is full.
+
+Errors::
+`DOS64_E_INVALID_HANDLE` for a handle that is not open. `DOS64_E_ACCESS_DENIED` for a handle opened only to read, and
+`DOS64_E_LOCK_VIOLATION`.
+
+See Also::
+`dos64_read`, `dos64_truncate`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_seek
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_seek(int64_t handle, int64_t offset, int whence);
+----
+
+Description::
+The `dos64_seek` function moves `handle`'s position by `offset` bytes from `whence`: `DOS64_SEEK_SET`, the start,
+`DOS64_SEEK_CURRENT`, the position, or `DOS64_SEEK_END`, the end, as INT 21h AH=42h did, with 64-bit offsets. A position
+past the end is allowed: a write there grows the file.
+
+Returns::
+The new position.
+
+Errors::
+`DOS64_E_INVALID_HANDLE` for a handle that is not open. `DOS64_E_SEEK` for a position before the start, and
+`DOS64_E_INVALID_FUNCTION` for another `whence`.
+
+See Also::
+`dos64_read`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_duplicate
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_duplicate(int64_t handle);
+----
+
+Description::
+The `dos64_duplicate` function gives another handle to `handle`'s file, sharing its position, as INT 21h AH=45h did.
+Closing it writes what is cached, and leaves the first open.
+
+Returns::
+The new handle.
+
+Errors::
+`DOS64_E_INVALID_HANDLE` for a handle that is not open. `DOS64_E_TOO_MANY_OPEN`.
+
+See Also::
+`dos64_redirect`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_redirect
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_redirect(int64_t handle, int64_t target);
+----
+
+Description::
+The `dos64_redirect` function makes `target` a handle to `handle`'s file, closing it first if it was open, as INT 21h
+AH=46h did: the way a program sends its standard output, handle 1, to a file.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_HANDLE` for a handle that is not open.
+
+See Also::
+`dos64_duplicate`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_truncate
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_truncate(int64_t handle);
+----
+
+Description::
+The `dos64_truncate` function sets the size of `handle`'s file to its position, as writing no bytes does.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_HANDLE` for a handle that is not open. `DOS64_E_ACCESS_DENIED` for a handle opened only to read.
+
+See Also::
+`dos64_seek`, `dos64_write`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_flush
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_flush(int64_t handle);
+----
+
+Description::
+The `dos64_flush` function writes what is cached for `handle`'s file to its disk, and its directory entry, as INT 21h
+AH=68h did.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_HANDLE` for a handle that is not open.
+
+See Also::
+`dos64_close`, `dos64_commit_buffers`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_handle_info
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_handle_info(int64_t handle, dos64_file_info *info);
+----
+
+Description::
+The `dos64_handle_info` function describes `handle`'s file in the `dos64_file_info` at `info`: its size, the times it
+was created, modified and accessed, as `dos64_time`, its attributes, and its drive, 0 for A:.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_HANDLE` for a handle that is not open.
+
+See Also::
+`dos64_get_info`, `dos64_set_file_times`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_set_file_times
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_set_file_times(int64_t handle, const dos64_time *created,
+                             const dos64_time *modified,
+                             const dos64_time *accessed);
+----
+
+Description::
+The `dos64_set_file_times` function sets the times `handle`'s file was created, modified and accessed, as INT 21h
+AX=5701h did; a NULL time is left as it is. Closing the file keeps them, though it was written to.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_HANDLE` for a handle that is not open.
+
+See Also::
+`dos64_set_times`, `dos64_handle_info`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_sharing_retry
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_sharing_retry(unsigned retries, unsigned pause);
+----
+
+Description::
+The `dos64_sharing_retry` function sets how many times an open that sharing modes refuse is tried again, and how many
+milliseconds apart, before it fails, as INT 21h AX=440Bh did: 3 times, 1 millisecond apart, at first. 0 `retries` leaves
+the number as it is.
+
+Returns::
+0.
+
+See Also::
+`dos64_open`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_lock
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_lock(int64_t handle, uint64_t start, uint64_t length,
+                   int action);
+----
+
+Description::
+The `dos64_lock` function locks `length` bytes of `handle`'s file from `start` when `action` is `DOS64_LOCK_RANGE`, as
+INT 21h AH=5Ch did, or unlocks them with `DOS64_UNLOCK_RANGE`; an unlock names a range locked through the same handle,
+exactly. Others reading or writing locked bytes get `DOS64_E_LOCK_VIOLATION`, or, for a file in compatibility mode, the
+critical error "Lock violation". Ranges may not overlap, the program's own neither. A range of no bytes locks nothing.
+The program's locks go when it closes its last handle to the file, or ends. On a server's share, the server holds the
+lock too, for its other clients.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_HANDLE` for a handle that is not open. `DOS64_E_LOCK_VIOLATION` for a range that overlaps one locked,
+or an unlock that names none, `DOS64_E_SHARING_BUFFER_FULL` when the system holds as many locks as it can, and
+`DOS64_E_INVALID_FUNCTION` for a device.
+
+See Also::
+`dos64_open`
+
+Example::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+
+/* Adds one to a counter at the start of a shared file. */
+int count(int64_t handle)
+{
+    uint32_t value = 0;
+
+    if(dos64_lock(handle, 0, sizeof(value), DOS64_LOCK_RANGE) < 0)
+        return -1;
+
+    dos64_seek(handle, 0, DOS64_SEEK_SET);
+    dos64_read(handle, &value, sizeof(value));
+    value++;
+    dos64_seek(handle, 0, DOS64_SEEK_SET);
+    dos64_write(handle, &value, sizeof(value));
+    dos64_lock(handle, 0, sizeof(value), DOS64_UNLOCK_RANGE);
+    return (int)value;
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_get_file_extents
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_get_file_extents(int64_t handle, uint64_t first,
+                               dos64_extent *extents, uint32_t max);
+----
+
+Description::
+The `dos64_get_file_extents` function tells where `handle`'s file is on its drive, as DEFRAG and UNDELETE need to know:
+runs of the drive's sectors, numbered as the drive IOCTLs number them, in the file's order, from the run `first`, at
+most `max` of them in `extents`. Each `dos64_extent` is a first sector and a count.
+
+Returns::
+How many runs it gave: fewer than `max` when the file ends.
+
+Errors::
+`DOS64_E_INVALID_HANDLE` for a handle that is not open. `DOS64_E_NOT_SUPPORTED` on a drive whose file system cannot
+tell, as a network drive.
+
+See Also::
+`dos64_ioctl`
+
+Systems::
+DOS64

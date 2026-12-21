@@ -1,0 +1,682 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The SDK's book: the reference's process functions, DOS64's calls of group 00h.
+
+== Process Functions
+
+These functions run programs and end them, keep them resident, give a program its own information and its parent's
+environment, set its handlers, and debug other programs. They are DOS64's calls of group 00h, what INT 21h's process
+functions gave DOS programs, with the helpers that go with them.
+
+[.function]
+=== dos64_syscall, dos64_syscall2
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+static inline int64_t dos64_syscall(uint64_t number, uint64_t a,
+                                    uint64_t b, uint64_t c, uint64_t d,
+                                    uint64_t e, uint64_t f);
+static inline dos64_result dos64_syscall2(uint64_t number, uint64_t a,
+                                          uint64_t b, uint64_t c,
+                                          uint64_t d, uint64_t e,
+                                          uint64_t f);
+----
+
+Description::
++
+--
+The `dos64_syscall` function makes the system call `number`, a `DOS64_SYS_*` constant of `<dos64/syscalls.h>`, with up
+to six arguments, `a` to `f`; those the call does not take are given as 0. It is how a program makes a call that
+`<dos64/dos64.h>` has no function for. `dos64_syscall2` does the same for the few calls that give two results: the
+second, which the kernel leaves in RDX, is the `second` member of the `dos64_result` it returns.
+
+Both are inline: they put the number in RAX and the arguments in RDI, RSI, RDX, R10, R8 and R9, and run the `syscall`
+instruction.
+--
+
+Returns::
+The call's result, 0 or more when it succeeded; `dos64_syscall2` gives it in the `value` member of its `dos64_result`.
+
+Errors::
+The call's error, a `DOS64_E_*` code negated.
+
+See Also::
+`dos64_to_errno`
+
+Example::
++
+[source,c]
+----
+#include <stdio.h>
+#include <dos64/dos64.h>
+
+int main(void)
+{
+    int64_t drive = dos64_syscall(DOS64_SYS_GET_DRIVE, 0, 0, 0, 0, 0, 0);
+
+    printf("The current drive is %c:\n", (int)('A' + drive));
+    return 0;
+}
+----
++
+produces the following:
++
+....
+The current drive is C:
+....
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_exit
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+_Noreturn void dos64_exit(int code);
+----
+
+Description::
+The `dos64_exit` function ends the program at once with the exit code `code`, which its parent reads with
+`dos64_return_code` and COMMAND.COM's `IF ERRORLEVEL` tests. It closes the program's files, sockets and other handles
+and frees its memory, but runs neither the C library's `atexit` functions nor its streams' flushing: a C program ends
+with `exit` for those.
+
+Returns::
+It does not return.
+
+See Also::
+`dos64_keep_resident`, `dos64_return_code`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_exec
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_exec(const char *path, const char *command_line,
+                   const char *environment, uint64_t flags);
+----
+
+Description::
++
+--
+The `dos64_exec` function runs the program `path`, a DOS64 program or a DOS program, which the VDM runs, and waits for
+it to end, as INT 21h AH=4Bh did. `command_line` is what follows the program's name, or NULL for nothing. `environment`
+is the child's environment, `NAME=value` strings each ending with a zero byte, then an empty string; NULL gives the
+child a copy of the program's own. `flags` is reserved, and is 0.
+
+The child inherits the program's handles, but those opened with `DOS64_OPEN_NO_INHERIT`.
+--
+
+Returns::
+The child's exit code, with how it ended, a `dos64_ending`, in bits 8 to 15: `DOS64_ENDED_NORMALLY`,
+`DOS64_ENDED_CTRL_C`, `DOS64_ENDED_CRITICAL` (aborted at a critical error), `DOS64_ENDED_RESIDENT` (it stayed resident)
+or `DOS64_ENDED_FAULT` (it raised an exception, which `dos64_last_fault` describes).
+
+Errors::
+`DOS64_E_FILE_NOT_FOUND` and `DOS64_E_PATH_NOT_FOUND` for a program that is not there, `DOS64_E_BAD_FORMAT` for a file
+that is no program, `DOS64_E_NOT_A_PROGRAM` for a DOS program when the VDM is not installed, `DOS64_E_MODULE_NOT_FOUND`
+for a DLL the program needs that is nowhere, `DOS64_E_PROC_NOT_FOUND` for a function a DLL lacks,
+`DOS64_E_DLL_INIT_FAILED` when a DLL refuses to start, `DOS64_E_NO_MEMORY`, and `DOS64_E_BAD_ENVIRONMENT` for an
+environment that is too large.
+
+See Also::
+`dos64_return_code`, `dos64_last_fault`, `dos64_environment_changes`
+
+Example::
++
+[source,c]
+----
+#include <stdio.h>
+#include <dos64/dos64.h>
+
+int main(void)
+{
+    int64_t result = dos64_exec("C:\\DOS64\\MEM.EXE", "/C", NULL, 0);
+
+    if(result < 0)
+        printf("MEM did not run: error %lld\n", (long long)-result);
+    else
+        printf("MEM ended with code %lld\n", (long long)(result & 0xFF));
+
+    return 0;
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_keep_resident
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+_Noreturn void dos64_keep_resident(int code, uint64_t keep_bytes);
+----
+
+Description::
+The `dos64_keep_resident` function ends the program with the exit code `code`, but keeps it in memory, as INT 21h AH=31h
+kept a DOS program: its hooks, services and handlers stay, and are called as before. `keep_bytes` is how much of the
+program's image stays, from its start; 0 keeps all of it.
+
+Returns::
+It does not return.
+
+See Also::
+`dos64_release_resident`, `dos64_hook`, `dos64_service_add`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_release_resident
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_release_resident(void);
+----
+
+Description::
+The `dos64_release_resident` function is called by a resident program, from one of its hooks or services, to be
+unloaded, as a TSR's uninstaller did: its hooks and services are taken away at once, and once the callback returns, the
+kernel frees the program, with its files, sockets and memory.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_ACCESS_DENIED` when the caller is not a resident program's callback.
+
+See Also::
+`dos64_keep_resident`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_return_code
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_return_code(void);
+----
+
+Description::
+The `dos64_return_code` function gives the exit code of the last program the program ran, with how it ended in bits 8 to
+15, as INT 21h AH=4Dh did.
+
+Returns::
+The code in bits 0 to 7, and its `dos64_ending` in bits 8 to 15, as `dos64_exec` returns them.
+
+See Also::
+`dos64_exec`, `dos64_last_fault`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_last_fault
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_last_fault(dos64_fault *fault);
+----
+
+Description::
+The `dos64_last_fault` function describes the exception that ended the last program the program ran, when its ending is
+`DOS64_ENDED_FAULT`: the exception's vector and name, the processor's error code, the address of the instruction, for a
+page fault the address it accessed, and the program or DLL the instruction is in, with its offset there. It fills the
+`dos64_fault` at `fault`.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_FILE_NOT_FOUND` when the last program did not end by an exception.
+
+See Also::
+`dos64_exec`, `dos64_return_code`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_parent_setenv
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_parent_setenv(const char *name, const char *value);
+----
+
+Description::
+The `dos64_parent_setenv` function sets the variable `name` of the parent's environment to `value`, or, with an empty or
+NULL `value`, removes it, as DOS programs changed COMMAND.COM's master environment. The change waits for the parent,
+which takes it with `dos64_environment_changes` once the program ends. The program's own environment, in its
+`dos64_pib`, is its own to change.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_FUNCTION` for a program without a parent, `DOS64_E_INVALID_NAME` for a name that is empty or holds an
+`=`, and `DOS64_E_BAD_ENVIRONMENT` when the changes waiting would pass 32 KB.
+
+See Also::
+`dos64_environment_changes`, `dos64_get_pib`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_environment_changes
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_environment_changes(char *buffer, size_t size);
+----
+
+Description::
+The `dos64_environment_changes` function gives the changes the program's children asked for with `dos64_parent_setenv`,
+the oldest first, as `NAME=value` strings each ending with a zero byte, then an empty string; `NAME=` removes `NAME`. It
+forgets them once given. A NULL `buffer` asks how large they are, and keeps them.
+
+Returns::
+The bytes they take, or 0 when there are none.
+
+Errors::
+`DOS64_E_BUFFER_TOO_SMALL` when `size` is less, keeping them.
+
+See Also::
+`dos64_parent_setenv`, `dos64_exec`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_get_pib
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+dos64_pib *dos64_get_pib(void);
+----
+
+Description::
+The `dos64_get_pib` function gives the program's process information block, `dos64_pib`, which plays the part of DOS's
+program segment prefix: its size and version, the program's id and its parent's, the program's full path, its command
+line as given, its environment, as `NAME=value` strings ended by an empty one, with the room it has, and where its image
+and its stack are.
+
+Returns::
+A pointer to the program's `dos64_pib`, which lasts as long as the program.
+
+See Also::
+`dos64_parent_setenv`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_log
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_log(const char *tag, const char *text);
+----
+
+Description::
+The `dos64_log` function writes a line to the kernel's log, as `[tag] text`, for diagnostics that would clutter the
+screen. The log is what the `KLOG$` device reads, and what the first serial port shows when LOADER.INI sends the log
+there. `tag` is cut to 15 bytes and `text` to 255.
+
+Returns::
+0.
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_set_handler
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_set_handler(int which, void *handler);
+----
+
+Description::
++
+--
+The `dos64_set_handler` function installs one of the program's handlers, as a DOS program set INT 23h and INT 24h;
+`which` is one of:
+
+`DOS64_HANDLER_CTRL_C`::: `int handler(void)`, called when Ctrl+C or Ctrl+Break ends a console operation: it returns 1
+to go on, or 0 to end the program.
+
+`DOS64_HANDLER_CRITICAL_ERROR`::: `int handler(const dos64_critical_error *error)`, called for a critical error, as a
+drive not ready or a sharing violation in compatibility mode: the drive, or 0xFF for a character device and its name,
+whether it was writing, the error, and the answers allowed; it returns `DOS64_CRITICAL_IGNORE`, `_RETRY`, `_ABORT` or
+`_FAIL`.
+
+A NULL `handler` puts the system's own back, which asks the user.
+--
+
+Returns::
+The previous handler.
+
+Errors::
+`DOS64_E_INVALID_FUNCTION` for another `which`.
+
+See Also::
+`dos64_set_break`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_set_break
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_set_break(int setting);
+----
+
+Description::
+The `dos64_set_break` function sets BREAK, as the `BREAK` command and `CONFIG.SYS` do: with `setting` 1, Ctrl+C and
+Ctrl+Break are checked at every system call; with 0, only when the console is read or written. -1 only asks.
+
+Returns::
+The setting before: 1 or 0.
+
+See Also::
+`dos64_set_handler`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_debug_load
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_debug_load(const char *path, const char *command_line,
+                         dos64_debug_registers *registers);
+----
+
+Description::
+The `dos64_debug_load` function, for debuggers, loads the program `path` with its command line, its DLLs started, and
+stops it at its entry point, giving its registers in `registers`. A NULL `path` gives a program of nothing but a stack,
+which runs code the debugger keeps in its own memory, allocated with `DOS64_MEMORY_EXECUTE`, from the RIP it sets. One
+program is debugged at a time.
+
+Returns::
+The loaded program's `dos64_pib`, as an address.
+
+Errors::
+As `dos64_exec`'s, and `DOS64_E_ACCESS_DENIED` while another program is being debugged.
+
+See Also::
+`dos64_debug_run`, `dos64_debug_end`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_debug_run
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_debug_run(dos64_debug_registers *registers, uint64_t flags,
+                        dos64_debug_event *event);
+----
+
+Description::
+The `dos64_debug_run` function runs the program being debugged from the registers `registers` gives, until it stops, and
+updates them. `flags` is `DOS64_DEBUG_STEP` to run one instruction, or 0. `event` tells why it stopped: its `kind`, and
+for an exception its vector, error code and the address a page fault accessed, or for the program's end its exit code.
+
+Returns::
+The event's kind: `DOS64_DEBUG_EVENT_STEP`, `DOS64_DEBUG_EVENT_BREAKPOINT` (an INT 3, RIP past it),
+`DOS64_DEBUG_EVENT_EXCEPTION`, or `DOS64_DEBUG_EVENT_ENDED`, after which the program is gone.
+
+Errors::
+`DOS64_E_INVALID_FUNCTION` when no program is being debugged.
+
+See Also::
+`dos64_debug_load`, `dos64_debug_read`, `dos64_debug_write`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_debug_read, dos64_debug_write
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_debug_read(uint64_t address, void *buffer,
+                         uint64_t bytes);
+int64_t dos64_debug_write(uint64_t address, const void *buffer,
+                          uint64_t bytes);
+----
+
+Description::
+The `dos64_debug_read` function reads `bytes` of the memory of the program being debugged, from `address`, into
+`buffer`; `dos64_debug_write` writes them there, into read-only code too, as a debugger sets breakpoints. Each stops
+where the memory is not mapped.
+
+Returns::
+The bytes read or written, fewer where the memory ends.
+
+See Also::
+`dos64_debug_run`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_debug_end
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_debug_end(void);
+----
+
+Description::
+The `dos64_debug_end` function ends the program being debugged, as if it had ended itself.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_FUNCTION` when no program is being debugged.
+
+See Also::
+`dos64_debug_load`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_debug_port
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_debug_port(uint16_t port, unsigned bytes, uint32_t value,
+                         int write);
+----
+
+Description::
+The `dos64_debug_port` function reads or writes the I/O port `port`, as DEBUG's `I` and `O` commands do: `bytes` is 1, 2
+or 4, and `write` 1 writes `value`, 0 reads.
+
+Returns::
+The value read, or the value written.
+
+Errors::
+`DOS64_E_INVALID_DATA` for another size.
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_expand_arguments
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int dos64_expand_arguments(int argc, char *argv[], const char *switches,
+                           char ***expanded);
+----
+
+Description::
+The `dos64_expand_arguments` function expands the wildcards of the program's arguments, which COMMAND.COM leaves to
+programs, as Microsoft C's `setargv` did: each argument after the program's name that holds `*` or `?` becomes the files
+it matches, in the order of the directory, each with the argument's directory before it; one that matches nothing stays
+as it is. Arguments that begin with a character of `switches`, as `"-/"`, are switches and stay as they are, until one
+that is `--`; NULL means none. The new list, ended by NULL, goes in `expanded`. It makes no system call of its own
+beyond the searches.
+
+Returns::
+The number of arguments in the new list, or -1 when memory runs out.
+
+See Also::
+`dos64_find_first`
+
+Example::
++
+[source,c]
+----
+#include <stdio.h>
+#include <dos64/dos64.h>
+
+int main(int argc, char *argv[])
+{
+    char **files;
+    int    count = dos64_expand_arguments(argc, argv, "/", &files);
+
+    for(int i = 1; i < count; i++) printf("%s\n", files[i]);
+
+    return 0;
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_to_errno
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int dos64_to_errno(int64_t result);
+----
+
+Description::
+The `dos64_to_errno` function gives the `errno` value that matches a `DOS64_E_*` code, negated as the calls return it or
+not: `ENOENT` for `DOS64_E_FILE_NOT_FOUND`, `EACCES` for `DOS64_E_ACCESS_DENIED` and the sharing and lock violations,
+and so on, for programs that report errors as C does. It makes no system call.
+
+Returns::
+The `errno` value; `EINVAL` for a code it has none for.
+
+See Also::
+`dos64_syscall`
+
+Systems::
+DOS64
