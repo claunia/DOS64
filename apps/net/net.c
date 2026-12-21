@@ -37,6 +37,31 @@
 #include <stdlib.h>
 #include <string.h>
 
+/** Prints @p line, broken between words so that no line passes 79 columns, the width of the screen less one. */
+static void print_wrapped(const char *line)
+{
+    enum
+    {
+        WIDTH = 79
+    };
+
+    while(strlen(line) > WIDTH)
+    {
+        size_t cut = WIDTH;
+
+        while(cut && line[cut] != ' ') cut--;
+
+        if(!cut) cut = WIDTH;
+
+        printf("%.*s\n", (int)cut, line);
+        line += cut;
+
+        while(*line == ' ') line++;
+    }
+
+    printf("%s\n", line);
+}
+
 static int error(int64_t code)
 {
     const char *text;
@@ -72,7 +97,11 @@ static int error(int64_t code)
             break;
     }
 
-    printf("Error %lld: %s\n", (long long)-code, text);
+    char line[256];
+
+    snprintf(line, sizeof(line), "Error %lld: %s", (long long)-code, text);
+    print_wrapped(line);
+
     return 1;
 }
 
@@ -206,8 +235,10 @@ static int use(int argc, char **argv)
             password = a;
         else
         {
-            puts("Error: the syntax of this command is NET USE [drive: | * | LPTn:] [\\\\computer\\share\n"
-                 "       [password | ?]] [/USER:[domain\\]name] | NET USE drive: | LPTn: /DELETE");
+            puts("Error: the syntax of this command is\n"
+                 "NET USE [drive: | * | LPTn:] [\\\\computer\\share [password | ?]]\n"
+                 "        [/USER:[domain\\]name]\n"
+                 "NET USE drive: | LPTn: /DELETE");
             return 1;
         }
     }
@@ -263,7 +294,7 @@ static int use(int argc, char **argv)
 
     if(r == -DOS64_E_INVALID_DRIVE)
     {
-        puts("Error 15: The drive letter is not valid: it must be from C: to the LASTDRIVE letter.");
+        print_wrapped("Error 15: The drive letter is not valid: it must be from C: to the LASTDRIVE letter.");
         return 1;
     }
 
@@ -419,7 +450,7 @@ static int net_time(int argc, char **argv)
     // Without a server, that of the first network drive.
     if(!server && !(server = first_server(first, sizeof(first))))
     {
-        puts("Error: name a computer, as NET TIME \\\\computer, or connect a drive to one first.");
+        print_wrapped("Error: name a computer, as NET TIME \\\\computer, or connect a drive to one first.");
         return 1;
     }
 
@@ -472,7 +503,7 @@ static int view(int argc, char **argv)
     // DOS64 has no browser to list the workgroup's computers: only a computer's shares.
     if(!server)
     {
-        puts("Error: name a computer, as NET VIEW \\\\computer: DOS64 does not browse the workgroup.");
+        print_wrapped("Error: name a computer, as NET VIEW \\\\computer: DOS64 does not browse the workgroup.");
         return 1;
     }
 
@@ -523,7 +554,8 @@ static int password(int argc, char **argv)
         }
         else if(option(argv[i], "DOMAIN"))
         {
-            puts("Error: DOS64 does not find domain controllers: name the computer, as NET PASSWORD \\\\computer.");
+            print_wrapped("Error: DOS64 does not find domain controllers: name the computer, as "
+                          "NET PASSWORD \\\\computer.");
             return 1;
         }
         else if(n < 3)
@@ -534,7 +566,7 @@ static int password(int argc, char **argv)
 
     if(!named && !first_server(change.server, sizeof(change.server)))
     {
-        puts("Error: name a computer, as NET PASSWORD \\\\computer, or connect a drive to one first.");
+        print_wrapped("Error: name a computer, as NET PASSWORD \\\\computer, or connect a drive to one first.");
         return 1;
     }
 
@@ -976,11 +1008,13 @@ static int stop(int argc, char **argv)
 static void help(const char *command)
 {
     if(command && !dos64_stricmp(command, "USE"))
-        puts("NET USE [drive: | * | LPTn:] [\\\\computer\\share [password | ?]] [/USER:[domain\\]name]\n"
+        puts("NET USE [drive: | * | LPTn:] [\\\\computer\\share [password | ?]]\n"
+             "        [/USER:[domain\\]name]\n"
              "NET USE drive: | LPTn: /DELETE\n"
              "\n"
-             "Connects a share to a drive letter, or a printer share to LPT1: to LPT3:, disconnects\n"
-             "one, or alone lists them. Without /USER:, the user NET LOGON gave is used.");
+             "Connects a share to a drive letter, or a printer share to LPT1: to LPT3:,\n"
+             "disconnects one, or alone lists them. Without /USER:, the user NET LOGON gave\n"
+             "is used.");
     else if(command && !dos64_stricmp(command, "LOGON"))
         puts("NET LOGON [[domain\\]user [password | ?]] [/DOMAIN:name]\n"
              "\n"
