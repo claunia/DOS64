@@ -14,6 +14,8 @@
  */
 
 #include "src/math/sinh.h"
+#include "src/__support/FPUtil/FEnvImpl.h"
+#include "src/__support/FPUtil/FPBits.h"
 #include "src/__support/common.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/math/exp.h"
@@ -37,6 +39,13 @@ LLVM_LIBC_FUNCTION(double, sinh, (double x)) {
   } else {
     double w = math::exp(0.5 * a);
     result = (0.5 * w) * w;
+    // sinh(x) overflows from 710.48: a range error, which exp only reports
+    // itself from 1419.57.
+    if (result == fputil::FPBits<double>::inf().get_val() &&
+        a != fputil::FPBits<double>::inf().get_val()) {
+      fputil::set_errno_if_required(ERANGE);
+      fputil::raise_except_if_required(FE_OVERFLOW | FE_INEXACT);
+    }
   }
   return x < 0 ? -result : result;
 }

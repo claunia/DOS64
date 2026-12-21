@@ -80,7 +80,7 @@ LIBC_INLINE double erfc_large(double y) {
     }
     return exp_minus_square(y) * (num + C[7]) / (den + D[7]);
   }
-  if (y >= 26.55) // Below the smallest double.
+  if (y >= 27.3) // Below half the smallest subnormal double from 27.226.
     return 0;
   double ysq = 1 / (y * y);
   double num = P[5] * ysq, den = ysq;
@@ -89,7 +89,15 @@ LIBC_INLINE double erfc_large(double y) {
     den = (den + Q[i]) * ysq;
   }
   double result = (INV_SQRT_PI - ysq * (num + P[4]) / (den + Q[4])) / y;
-  return exp_minus_square(y) * result;
+  if (y < 26.5)
+    return exp_minus_square(y) * result;
+  // erfc(y) is subnormal from 26.55: exp(-y^2) is computed times e^416, so
+  // that only the last product is rounded to a subnormal. head has at most 9
+  // significant bits, so that 416 - head * head is exact.
+  double head = fputil::trunc(y * 16) / 16;
+  double rest = (y - head) * (y + head);
+  return math::exp(416 - head * head) * math::exp(-rest) * result *
+         math::exp(-416.0);
 }
 
 } // namespace calerf

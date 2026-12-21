@@ -13,6 +13,8 @@
  */
 
 #include "src/math/cosh.h"
+#include "src/__support/FPUtil/FEnvImpl.h"
+#include "src/__support/FPUtil/FPBits.h"
 #include "src/__support/common.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/math/exp.h"
@@ -36,7 +38,15 @@ LLVM_LIBC_FUNCTION(double, cosh, (double x)) {
   if (a < 709.78)
     return 0.5 * math::exp(a);
   double w = math::exp(0.5 * a);
-  return (0.5 * w) * w;
+  double result = (0.5 * w) * w;
+  // cosh(x) overflows from 710.48: a range error, which exp only reports
+  // itself from 1419.57.
+  if (result == fputil::FPBits<double>::inf().get_val() &&
+      a != fputil::FPBits<double>::inf().get_val()) {
+    fputil::set_errno_if_required(ERANGE);
+    fputil::raise_except_if_required(FE_OVERFLOW | FE_INEXACT);
+  }
+  return result;
 }
 
 } // namespace LIBC_NAMESPACE_DECL

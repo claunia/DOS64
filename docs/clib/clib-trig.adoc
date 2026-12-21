@@ -489,8 +489,8 @@ Returns::
 The tangent of π times `x`; ±∞ at a pole; a NaN for ±∞.
 
 Errors::
-A domain error for ±∞: `errno` is set to `EDOM`, and `FE_INVALID` raised. At a pole, `errno` is set to `EDOM`, not the
-`ERANGE` of C23's pole errors, and `FE_DIVBYZERO` raised.
+A domain error for ±∞: `errno` is set to `EDOM`, and `FE_INVALID` raised. A pole error at a pole: `errno` is set to
+`ERANGE`, and `FE_DIVBYZERO` raised.
 
 See Also::
 `tan`, `sinpif`, `cospif`, `atanpif16`
@@ -629,9 +629,7 @@ error, the largest finite value of the type when the rounding mode rounds the re
 with no error; a signaling NaN raises `FE_INVALID` and gives a quiet NaN.
 
 `sinhf` and `sinhf16` are correctly rounded, in each of the four rounding modes. LLVM has no `double` form: DOS64 adds
-`sinh`, from `expm1` and `exp`, which is not correctly rounded but within about 2 units in the last place. Past the
-overflow it gives ∞ and raises `FE_OVERFLOW`, but sets `errno` to `ERANGE` only from about 1419.6 on, where the `exp` it
-calls overflows too.
+`sinh`, from `expm1` and `exp`, which is not correctly rounded but within about 2 units in the last place.
 --
 
 Returns::
@@ -671,9 +669,7 @@ error, the largest finite value of the type when rounding downward or toward zer
 signaling NaN raises `FE_INVALID` and gives a quiet NaN.
 
 `coshf` and `coshf16` are correctly rounded, in each of the four rounding modes. LLVM has no `double` form: DOS64 adds
-`cosh`, from `expm1` and `exp`, which is not correctly rounded but within about 1 unit in the last place. Past the
-overflow it gives ∞ and raises `FE_OVERFLOW`, but sets `errno` to `ERANGE` only from about 1419.6 on, where the `exp` it
-calls overflows too.
+`cosh`, from `expm1` and `exp`, which is not correctly rounded but within about 1 unit in the last place.
 --
 
 Returns::

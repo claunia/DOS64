@@ -474,9 +474,8 @@ These functions give `x` multiplied by `y`, plus `z`, computed as one operation 
 result: neither the product nor the sum is rounded on the way, as `fma` does for one type.
 
 When one of `x` and `y` is zero, or an argument is infinite or a NaN, LLVM computes `x * y {plus} z` in the type of the
-arguments and converts it. When `z` alone is zero, it does the same, and the product is then rounded twice, to the type
-of the arguments and then to that of the result: the result can be one unit in the last place from the nearest, and a
-product too large for the type of the result raises `FE_OVERFLOW` without setting `errno`.
+arguments and converts it, which is exact for a zero product. When `z` alone is zero, the product is rounded once to
+the type of the result, as any other: a product too large for it sets `ERANGE` and raises `FE_OVERFLOW`.
 --
 
 Returns::
@@ -518,8 +517,7 @@ Description::
 `<math.h>` does not declare these functions: a program declares the ones it calls with `uint16_t` results, as `bf16add`
 explains.
 
-The functions give `x` multiplied by `y`, plus `z`, rounded once to bfloat16, as `ffma` does to `float`, with the same
-exception when `z` alone is zero.
+The functions give `x` multiplied by `y`, plus `z`, rounded once to bfloat16, as `ffma` does to `float`.
 --
 
 Returns::
@@ -562,8 +560,8 @@ Returns::
 The square root, rounded to the type of the result, or a NaN for a negative `x`.
 
 Errors::
-A negative `x`, negative infinity included, gives a NaN without raising `FE_INVALID` or setting `errno`, which ISO C
-would have them do. Other results are rounded as the chapter's introduction says.
+A negative `x`, negative infinity included, gives a NaN, raises `FE_INVALID` and sets `errno` to `EDOM`, a domain
+error. Other results are rounded as the chapter's introduction says.
 
 See Also::
 `sqrt`, `fdiv`

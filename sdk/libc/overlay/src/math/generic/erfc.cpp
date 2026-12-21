@@ -12,6 +12,8 @@
  */
 
 #include "src/math/erfc.h"
+#include "src/__support/FPUtil/FEnvImpl.h"
+#include "src/__support/FPUtil/FPBits.h"
 #include "src/__support/common.h"
 #include "src/__support/macros/config.h"
 #include "src/math/generic/calerf.h"
@@ -25,7 +27,14 @@ LLVM_LIBC_FUNCTION(double, erfc, (double x)) {
   if (y <= 0.46875)
     return 1 - calerf::erf_small(x);
   double result = calerf::erfc_large(y);
-  return x < 0 ? 2 - result : result;
+  if (x < 0)
+    return 2 - result;
+  // erfc(x) underflows to zero from 27.226: a range error.
+  if (result == 0 && y != fputil::FPBits<double>::inf().get_val()) {
+    fputil::set_errno_if_required(ERANGE);
+    fputil::raise_except_if_required(FE_UNDERFLOW | FE_INEXACT);
+  }
+  return result;
 }
 
 } // namespace LIBC_NAMESPACE_DECL

@@ -241,15 +241,15 @@ nearest, and halfway values to the even integer, as `roundeven`, in the default 
 `FE_UPWARD`; down, as `floor`, in `FE_DOWNWARD`; and toward zero, as `trunc`, in `FE_TOWARDZERO`. An infinity, a zero or
 a NaN comes back as it is.
 
-ISO C has `rint` raise `FE_INEXACT` when the result differs from `x`. LLVM finds out the rounding mode with an inexact
-addition of its own, so that `rint` raises `FE_INEXACT` at every call, even when `x` is already an integer.
+`rint` raises `FE_INEXACT` when the result differs from `x`, as ISO C asks, and no exception when `x` is already an
+integer.
 --
 
 Returns::
 The value of `x` rounded to an integer in the current rounding mode.
 
 Errors::
-No `errno`; `FE_INEXACT` is raised at every call.
+No `errno`; `FE_INEXACT` when the result differs from `x`.
 
 See Also::
 `nearbyint`, `lrint`, `roundeven`, `fesetround`
@@ -309,17 +309,14 @@ float128 nearbyintf128(float128 x);
 ----
 
 Description::
-The `nearbyint` functions round `x` to an integer value in the current rounding mode, as `rint` does. ISO C makes them
-differ from `rint` only in that they never raise `FE_INEXACT`; LLVM finds out the rounding mode with an inexact
-addition, so that on DOS64 they raise `FE_INEXACT` at every call, as `rint` does, and the two are the same. A program
-that must keep the flag as it was saves the flags with `fegetexceptflag` before the call and puts them back with
-`fesetexceptflag` after it.
+The `nearbyint` functions round `x` to an integer value in the current rounding mode, as `rint` does. They differ from
+`rint` only in that they never raise `FE_INEXACT`, so that a program can round without touching the flags it tests.
 
 Returns::
 The value of `x` rounded to an integer in the current rounding mode.
 
 Errors::
-No `errno`; `FE_INEXACT` is raised at every call.
+None: no `errno`, and no floating-point exception.
 
 See Also::
 `rint`, `roundeven`, `fesetround`, `fegetexceptflag`
@@ -432,13 +429,15 @@ The `lrint` and `llrint` functions round `x` to an integer in the current roundi
 `long` or a `long long`. A `long` has 32 bits on DOS64: `lrint` holds the values from -2^31^ to 2^31^{nbsp}-{nbsp}1, and
 `llrint` those up to 2^63^{nbsp}-{nbsp}1. When the rounded value does not fit, or `x` is an infinity or a NaN, they set
 `errno` to `EDOM`, raise `FE_INVALID`, and give `LONG_MAX` or `LLONG_MAX` when `x` is positive, `LONG_MIN` or
-`LLONG_MIN` when it is negative, a NaN going by its sign bit. As `rint`, they raise `FE_INEXACT` at every call.
+`LLONG_MIN` when it is negative, a NaN going by its sign bit. As `rint`, they raise `FE_INEXACT` when the value fits
+and differs from `x`.
 
 Returns::
 The rounded value, or the largest or smallest value of the type when it does not fit.
 
 Errors::
-`EDOM` and `FE_INVALID` when the value does not fit, and for an infinity or a NaN; `FE_INEXACT` at every call.
+`EDOM` and `FE_INVALID` when the value does not fit, and for an infinity or a NaN; `FE_INEXACT` when the result differs
+from `x`.
 
 See Also::
 `rint`, `lround`, `fesetround`
@@ -644,12 +643,14 @@ the even one when `x` / `y` is halfway between two: the result has a magnitude o
 either sign. `remainder(7.5, 2)` is -0.5, as 7.5 / 2 rounds to 4, and a zero result has the sign of `x`. The result is
 exact, whatever the current rounding mode. A finite `x` with an infinite `y` gives `x`, and a NaN gives a NaN.
 
-When `x` is infinite or `y` is a zero, they give a NaN. ISO C calls this a domain error, but LLVM neither raises
-`FE_INVALID` nor sets `errno` for it.
+When `x` is infinite or `y` is a zero, they give a NaN, set `errno` to `EDOM` and raise `FE_INVALID`, a domain error.
 --
 
 Returns::
 The remainder, or a NaN.
+
+Errors::
+`EDOM` and `FE_INVALID` when `x` is infinite or `y` is a zero.
 
 See Also::
 `remquo`, `fmod`
@@ -677,11 +678,15 @@ Description::
 The `remquo` functions give the remainder of `x` by `y`, as `remainder` does, and store at `quo` the low bits of the
 quotient _n_, which lets the program find the octant of an angle reduced by a multiple of π/4: a value with the sign of
 `x` / `y` and a magnitude congruent with that of _n_ modulo 8. LLVM keeps 3 bits, so that the value is from -8 to 8:
-`remquo(29, 3, &q)` gives -1 for 29 - 10 × 3, and stores 2 in `q`. When `x` or `y` is a NaN, `x` is infinite or `y` is a
-zero, they give a NaN, store nothing at `quo`, and, as `remainder`, neither raise `FE_INVALID` nor set `errno`.
+`remquo(29, 3, &q)` gives -1 for 29 - 10 × 3, and stores 2 in `q`. When `x` or `y` is a NaN, they give a NaN and store
+nothing at `quo`. When `x` is infinite or `y` is a zero, they give a NaN, store 0 at `quo`, set `errno` to `EDOM` and
+raise `FE_INVALID`, as `remainder` does.
 
 Returns::
 The remainder, or a NaN.
+
+Errors::
+`EDOM` and `FE_INVALID` when `x` is infinite or `y` is a zero.
 
 See Also::
 `remainder`, `fmod`
@@ -969,15 +974,14 @@ The `logb` functions give the exponent of `x`, the integer part of log~2~ |`x`|,
 `logb(48)` is 5. A subnormal number gives its true exponent. A NaN gives the NaN.
 
 A zero gives -`HUGE_VAL`, sets `errno` to `ERANGE` and raises `FE_DIVBYZERO`. An infinity of either sign gives
-+infinity; LLVM raises `FE_DIVBYZERO` for it as well, which ISO C does not, but does not set `errno`. The `_Float16`
-form, `logbf16`, is with the logarithms.
++infinity, with no error. The `_Float16` form, `logbf16`, is with the logarithms.
 --
 
 Returns::
 The exponent, -`HUGE_VAL` or +infinity.
 
 Errors::
-`ERANGE` and `FE_DIVBYZERO` for a zero; `FE_DIVBYZERO` for an infinity.
+`ERANGE` and `FE_DIVBYZERO` for a zero.
 
 See Also::
 `ilogb`, `frexp`, `logbf16`, `log2`

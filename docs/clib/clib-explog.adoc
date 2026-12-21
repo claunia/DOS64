@@ -238,8 +238,7 @@ The power, less 1; infinity when it is too large.
 
 Errors::
 `ERANGE` with `FE_OVERFLOW` when the result is too large. When `x` is so far below 0 that the result rounds to -1 (from
--25 on for `exp2m1f`, from about -7.53 on for `exp10m1f`), `exp2m1f` and `exp10m1f` also set `ERANGE` and raise
-`FE_UNDERFLOW`, though -1 is no underflow; the `_Float16` forms raise `FE_INEXACT` alone there.
+-25 on for `exp2m1f`, from about -7.53 on for `exp10m1f`), `FE_INEXACT` alone: -1 is no underflow.
 
 See Also::
 `exp2`, `exp10`, `expm1`, `log2p1f16`
@@ -533,7 +532,7 @@ Returns::
 The exponent of `x`; minus infinity for 0; infinity for an infinite `x`.
 
 Errors::
-For ±0, `FE_DIVBYZERO` and `ERANGE`. An infinite `x` raises `FE_DIVBYZERO` too, which ISO C does not ask for.
+For ±0, `FE_DIVBYZERO` and `ERANGE`. An infinite `x` raises nothing.
 
 See Also::
 `logb`, `ilogb`, `frexp`, `log2`, `log_bf16`
@@ -571,7 +570,8 @@ errors where the result is infinite. It is ±0 for an odd integer `y` above 0 an
 * Otherwise a NaN in `x` or `y` gives a NaN.
 
 `powf` is correctly rounded in every rounding mode, and `pow` within 1 ulp, as LLVM records it. For a `y` of 1/2, 1 and
-2 both compute `sqrt(x)`, `x` and `x * x`, and `pow` also takes the reciprocals of those for -1/2, -1 and -2.
+2 both compute `sqrt(x)`, `x` and `x * x`, and `pow` also takes the reciprocals of those for -1/2, -1 and -2, where the
+result can neither overflow nor underflow.
 --
 
 Returns::
@@ -579,10 +579,8 @@ Returns::
 
 Errors::
 For 0 to a negative power, `FE_DIVBYZERO` and `EDOM`, a domain error where ISO C allows a domain or a pole error. For a
-negative `x` and a `y` that is no integer, `FE_INVALID` and `EDOM`. `powf` sets `ERANGE` with `FE_OVERFLOW` or
-`FE_UNDERFLOW` when the result is too large or rounds to 0. `pow` raises `FE_OVERFLOW` and `FE_UNDERFLOW` but leaves
-`errno` as it was; neither sets `errno` when `y` is one of the powers they compute directly: `pow(0, -1)` raises
-`FE_DIVBYZERO` alone, and `pow(-2, 0.5)` `FE_INVALID` alone.
+negative `x` and a `y` that is no integer, `FE_INVALID` and `EDOM`. `ERANGE` with `FE_OVERFLOW` or `FE_UNDERFLOW` when
+the result is too large or rounds to 0.
 
 See Also::
 `exp`, `exp2`, `sqrt`, `cbrt`, `hypot`
@@ -730,8 +728,7 @@ Returns::
 The hypotenuse; infinity when it is too large.
 
 Errors::
-When the result is too large, `FE_OVERFLOW`; `hypotf16` also sets `ERANGE`, `hypot` and `hypotf` leave `errno` as it
-was. A signaling NaN raises `FE_INVALID`.
+`ERANGE` with `FE_OVERFLOW` when the result is too large. A signaling NaN raises `FE_INVALID`.
 
 See Also::
 `sqrt`, `cabs`
@@ -800,16 +797,16 @@ LLVM has no `double` form yet, and DOS64 gives its own, from W. J. Cody's ration
 1969): it is within 7 ulp of the correctly rounded result. The `float` and `long double` forms, `erfcf` and `erfcl`, are
 not in the library.
 
-The values: `erfc(-INFINITY)` is 2, `erfc(±0)` is 1, `erfc(INFINITY)` is +0, and a NaN gives a NaN. `erfc` gives 0 from
-`x` 26.55 on, where the result is in the subnormal range down to about 27.2, which it does not give.
+The values: `erfc(-INFINITY)` is 2, `erfc(±0)` is 1, `erfc(INFINITY)` is +0, and a NaN gives a NaN. The result of
+`erfc` is in the subnormal range from `x` about 26.55 on, and rounds to 0 from about 27.23 on.
 --
 
 Returns::
 The complementary error function, from 0 to 2.
 
 Errors::
-`erfcf16` sets `ERANGE` with `FE_UNDERFLOW` when the result is 0 for a large `x`. `erfc` sets no error and raises no
-exception when it gives 0.
+`ERANGE` with `FE_UNDERFLOW` when the result is 0 for a large finite `x`. A result in the subnormal range comes without
+`errno`.
 
 See Also::
 `erf`
@@ -852,8 +849,8 @@ The natural logarithm is `log_bf16`, not `logbbf16` nor `logbf16`: `logbf16` is 
 
 They behave as the other forms do: `expbf16` sets `ERANGE` with `FE_OVERFLOW` or `FE_UNDERFLOW` when the result is too
 large or 0; `log_bf16` gives `-INFINITY` for ±0 with `FE_DIVBYZERO`, leaving `errno`, and a NaN for a negative `x` with
-`FE_INVALID` and `EDOM`. But `sqrtbf16` gives a NaN for a negative `x` without raising `FE_INVALID` or setting `errno`,
-and `hypotbf16` gives `INFINITY` when the result is too large without raising `FE_OVERFLOW`.
+`FE_INVALID` and `EDOM`; `sqrtbf16` gives a NaN for a negative `x` with `FE_INVALID` and `EDOM`; and `hypotbf16` gives
+`INFINITY` when the result is too large with `FE_OVERFLOW` and `ERANGE`.
 --
 
 Returns::
