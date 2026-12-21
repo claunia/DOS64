@@ -2318,3 +2318,8 @@ line in the SDK's README, and a test or sample program run in a LEMU scenario; a
 - [ ] libssh2 (BSD-3-Clause) on mbedTLS, which rsync's SSH transport needs, for SSH and SFTP in any program
 - [ ] GoogleTest (BSD-3-Clause, already a submodule for the host's tests) built for DOS64, and Unity (MIT) for C:
       programs' own unit tests run on DOS64
+- [ ] USB drivers loaded and unloaded by themselves: when a USB device is plugged in that no loaded driver takes, the
+      kernel finds the driver whose `.hwids` declares it (as INSTALLHW reads them) in `\DOS64` and loads it, and
+      unloads a driver so loaded once no device it took is left; the driver ABI's unloading (an entry point that undoes
+      what the driver registered, which drivers have not had), a `CONFIG.SYS` setting to turn it off, the kernel's log
+      of each, and HELP's topic
