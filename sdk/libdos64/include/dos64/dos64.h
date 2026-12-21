@@ -601,6 +601,37 @@ extern "C"
     /** Sounds the PC speaker and the default device at @p hz for @p milliseconds, without waiting; 0 Hz silences. */
     int64_t dos64_beep(unsigned hz, unsigned milliseconds);
 
+    /**
+     * Country @p country's information and tables in code page @p codepage, 0 for the current country and for the
+     * country's own code page; returns the country.
+     */
+    int64_t dos64_get_country(unsigned country, unsigned codepage, dos64_country_info *info);
+    /** Makes @p country the current country; needs NLSFUNC. */
+    int64_t dos64_set_country(unsigned country);
+    /** The active code page; the system code page, COUNTRY='s, goes to @p system when not NULL. */
+    int64_t dos64_get_codepage(unsigned *system);
+    /** Makes @p codepage the active code page; needs NLSFUNC unless @p flags has DOS64_NLS_SELECT_DEVICE. */
+    int64_t dos64_set_codepage(unsigned codepage, unsigned flags);
+    /**
+     * Installs NLSFUNC with a country file, or with COUNTRY='s for "", or only asks with NULL; returns 1 when it was
+     * installed already.
+     */
+    int64_t dos64_nlsfunc(const char *country_file);
+    /** The code pages the current country has data for, @p count of them at most; returns how many there are. */
+    int64_t dos64_get_codepages(uint16_t *codepages, size_t count);
+    /** Gives the console a font of @p height rows, 16 or 8, for @p codepage, or forgets its fonts with NULL. */
+    int64_t dos64_prepare_font(unsigned codepage, unsigned height, const uint8_t *glyphs);
+    /** The code pages the console has fonts for so far, @p count of them at most; returns how many there are. */
+    int64_t dos64_get_font_codepages(uint16_t *codepages, size_t count);
+    /** Installs a keyboard layout, a record of KEYBOARD.SYS, as KEYB does. */
+    int64_t dos64_keyb_install(const void *layout, size_t bytes);
+    /** The keyboard layout. */
+    int64_t dos64_keyb_get_info(dos64_keyb_info *info);
+    /** Uses the US layout with 0, or the installed one with 1, as Ctrl+Alt+F1 and Ctrl+Alt+F2 do. */
+    int64_t dos64_keyb_select(int installed);
+    /** The DBCS lead byte table of @p country in @p codepage, as INT 21h AX=6507h; returns its bytes. */
+    int64_t dos64_get_dbcs_table(unsigned country, unsigned codepage, uint8_t *table, size_t size);
+
     /** DOS64's version, major << 8 | minor; the DOS version programs see goes to @p dos_version when not NULL. */
     int64_t dos64_version(unsigned *dos_version);
 

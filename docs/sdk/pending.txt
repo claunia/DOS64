@@ -19,3 +19,15 @@
 # The functions of <dos64/dos64.h> that have no entry in the SDK's reference yet, one a line, in the header's order.
 # Each task of M22 that writes their entries takes them out; the sdk_reference test checks the list against the
 # header and the entries, so that a new function gets its entry or a line here.
+dos64_get_country
+dos64_set_country
+dos64_get_codepage
+dos64_set_codepage
+dos64_nlsfunc
+dos64_get_codepages
+dos64_prepare_font
+dos64_get_font_codepages
+dos64_keyb_install
+dos64_keyb_get_info
+dos64_keyb_select
+dos64_get_dbcs_table

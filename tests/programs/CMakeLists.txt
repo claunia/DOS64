@@ -77,6 +77,9 @@ if(DOS64_BUILD_SDK)
     dos64_add_sdk_program(mouse7 "${PROJECT_SOURCE_DIR}/tests/sdk/mouse7" MOUSE7.EXE)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/mouse7/MOUSE7.EXE" DESTINATION TESTS/MOUSE7.EXE
                      DEPENDS sdk-program-mouse7)
+    dos64_add_sdk_program(nlstest "${PROJECT_SOURCE_DIR}/tests/sdk/nlstest" NLSTEST.EXE)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/nlstest/NLSTEST.EXE" DESTINATION TESTS/NLSTEST.EXE
+                     DEPENDS sdk-program-nlstest)
     dos64_add_sdk_program(holdtest "${PROJECT_SOURCE_DIR}/tests/sdk/holdtest" HOLDTEST.EXE)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/holdtest/HOLDTEST.EXE" DESTINATION TESTS/HOLDTEST.EXE
                      DEPENDS sdk-program-holdtest)

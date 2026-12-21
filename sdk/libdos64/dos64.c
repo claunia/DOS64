@@ -591,6 +591,47 @@ int64_t dos64_version(unsigned *dos_version)
     return r.value;
 }
 
+int64_t dos64_get_country(unsigned country, unsigned codepage, dos64_country_info *info)
+{ return dos64_syscall(DOS64_SYS_NLS_COUNTRY_INFO, country, codepage, (uint64_t)(info), 0, 0, 0); }
+
+int64_t dos64_set_country(unsigned country) { return dos64_syscall(DOS64_SYS_NLS_SET_COUNTRY, country, 0, 0, 0, 0, 0); }
+
+int64_t dos64_get_codepage(unsigned *system)
+{
+    dos64_result r = dos64_syscall2(DOS64_SYS_NLS_GET_CODEPAGE, 0, 0, 0, 0, 0, 0);
+
+    if(system) *system = (unsigned)r.second;
+
+    return r.value;
+}
+
+int64_t dos64_set_codepage(unsigned codepage, unsigned flags)
+{ return dos64_syscall(DOS64_SYS_NLS_SET_CODEPAGE, codepage, flags, 0, 0, 0, 0); }
+
+int64_t dos64_nlsfunc(const char *country_file)
+{ return dos64_syscall(DOS64_SYS_NLS_INSTALL, (uint64_t)(country_file), 0, 0, 0, 0, 0); }
+
+int64_t dos64_get_codepages(uint16_t *codepages, size_t count)
+{ return dos64_syscall(DOS64_SYS_NLS_CODEPAGES, (uint64_t)(codepages), count, 0, 0, 0, 0); }
+
+int64_t dos64_prepare_font(unsigned codepage, unsigned height, const uint8_t *glyphs)
+{ return dos64_syscall(DOS64_SYS_NLS_PREPARE_FONT, codepage, height, (uint64_t)(glyphs), 0, 0, 0); }
+
+int64_t dos64_get_font_codepages(uint16_t *codepages, size_t count)
+{ return dos64_syscall(DOS64_SYS_NLS_FONT_CODEPAGES, (uint64_t)(codepages), count, 0, 0, 0, 0); }
+
+int64_t dos64_keyb_install(const void *layout, size_t bytes)
+{ return dos64_syscall(DOS64_SYS_KEYB_INSTALL, (uint64_t)(layout), bytes, 0, 0, 0, 0); }
+
+int64_t dos64_keyb_get_info(dos64_keyb_info *info)
+{ return dos64_syscall(DOS64_SYS_KEYB_INFO, (uint64_t)(info), 0, 0, 0, 0, 0); }
+
+int64_t dos64_keyb_select(int installed)
+{ return dos64_syscall(DOS64_SYS_KEYB_SELECT, (uint64_t)(installed != 0), 0, 0, 0, 0, 0); }
+
+int64_t dos64_get_dbcs_table(unsigned country, unsigned codepage, uint8_t *table, size_t size)
+{ return dos64_syscall(DOS64_SYS_NLS_DBCS, country, codepage, (uint64_t)(table), size, 0, 0); }
+
 int64_t dos64_mouse_reset(void) { return dos64_syscall(DOS64_SYS_MOUSE_RESET, 0, 0, 0, 0, 0, 0); }
 
 int64_t dos64_mouse_show(void) { return dos64_syscall(DOS64_SYS_MOUSE_SHOW, 0, 0, 0, 0, 0, 0); }
