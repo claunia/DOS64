@@ -1445,11 +1445,17 @@ licenses.
       MACID configuration, as OpenBSD's `rtwn_r92c_ra_init()`), RTS/CTS protection, the short slot and preamble; then
       40 MHz channels
 - [ ] WPA3-Personal: SAE (mbedTLS's elliptic curves) and protected management frames
+- [ ] Hidden networks: joining a network that does not beacon its name, with directed probe requests for it; `NET`
+      asking for the name of a hidden network chosen in `NET SCAN`'s list
+- [ ] The 802.11 layer at 5 GHz: a list of rates for each band in ABI 15, so that probe requests at 5 GHz list no
+      CCK rate; a table of networks larger than 64 for each device, which a scan of both bands fills in a city
+- [ ] Reconnecting: a network lost, or a deauthentication of the access point, joined again by itself, with its
+      passphrase kept for it while it is joined; roaming to a stronger access point of the same name
 - [x] Wi-Fi in `NET`: `NET SCAN` scans and lists the networks in range, one line per name with its signal, security,
       channel and band, in a lib/tui dialog that joins one (its passphrase asked for in a masked field), follows the
       join to DHCP's address, rescans and leaves, or as a table with `/LIST` or redirected output; `NET JOIN` joins
       one by its name, with `/KEY:file` or the passphrase asked for, and `NET LEAVE` leaves it; their `/?` texts and
-      HELP topic; to be tried on real hardware, joining WPA2 networks with each adapter
+      HELP topic; tried on real hardware, joining a WPA2 network with each adapter
 - [ ] Wi-Fi in `IPCONFIG`: a wireless card's network, signal and security shown with its addresses; its `/?` text and
       HELP topic
 - [ ] Wi-Fi in `NET.CFG`: the networks to join when DOS64 starts, with their passphrases, joined as `NET JOIN` joins
@@ -1466,17 +1472,24 @@ licenses.
       bands, tried on real hardware
 - [x] `RTW88.SYS` joining open and WPA2-Personal networks through the 802.11 layer: port 0 as a station of the BSSID,
       data frames by the queues of their TID at the layer's rate, protected frames passed as they are for the layer's
-      CCMP (D292), to be tried on real hardware
+      CCMP (D292), tried on real hardware
+- [ ] CCMP in `RTW88.SYS`'s hardware: the keys in the chip's CAM (`rtw88`'s `rtw_sec_write_cam()`), through ABI 15's
+      `set_key` and `delete_key`
 - [ ] `RTW88.SYS` at 802.11n and ac's rates: the firmware's rate adaptation (its RA and media status H2C commands),
       HT and VHT capabilities, QoS data and aggregation; then 40 and 80 MHz channels
 - [x] Wi-Fi on PCI Express: Intel's AX200/AX210 family (`8086:2725`, seen on real hardware), with linux-firmware's
       iwlwifi microcode, in `IWX.SYS`, ported from OpenBSD's `iwx` (D293): the AX200 and AX210 brought up (microcode,
-      ALIVE, platform NVM, NVM and channels) and listening for the 802.11 layer's scan, to be tried on real hardware
+      ALIVE, platform NVM, NVM and channels) and listening for the 802.11 layer's scan, tried on an AX210
 - [x] `IWX.SYS` joins open and WPA2-Personal networks (D293): a station of the network as OpenBSD's `iwx_auth()` and
       `iwx_run()` make it, the access point's parameters read from its frames, the firmware's rate scaling, CCMP in the
-      802.11 layer; to be tried on real hardware, then DHCP and PING through it
+      802.11 layer; tried on an AX210, with DHCP and PING through it
 - [ ] CCMP in `IWX.SYS`'s firmware: ADD_STA_KEY (OpenBSD's `iwx_add_sta_key()`) through ABI 15's `set_key` and
       `delete_key`
+- [ ] `IWX.SYS` on more cards: the AX200 (`8086:2723`) tried on real hardware, and the `so-a0-gf-a0` microcode for the
+      AX210s whose MAC is not the Ty one
+- [ ] `IWX.SYS`'s scan by its firmware (OpenBSD's `iwx_umac_scan()`), and 6 GHz: ABI 15's channels told apart by their
+      band as well as their number, and a call for a device that scans by itself, delivering what it hears and saying
+      when it is done
 
 **Exit criteria:** on real hardware, each of the adapters lists the networks in range, joins a WPA2 and a WPA3
 network from `NET` and from `NET.CFG` when DOS64 starts, gets an address by DHCP and answers PING; `IPCONFIG` shows
