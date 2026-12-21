@@ -1467,9 +1467,14 @@ licenses.
       bits, captured in monitor mode; the TL-WN725N's at AMRR's MCS 7 on 40 MHz, captured too)
 - [ ] RTS/CTS protection and the short preamble in `RTL8XXXU.SYS`: the HT Operation's protection mode and the ERP's,
       as FreeBSD's `r92c_tx_protection()`
-- [ ] Block Ack sessions: A-MPDUs received, their frames reordered by the layer or by the device, the access point's
-      ADDBA requests accepted, as D297's layer declines them; and A-MPDUs sent. Without them a station takes a turn at
-      the air for each frame: 13 Mbit/s down and 9 up through `RTL8XXXU.SYS` at MCS 7 on 40 MHz (D307)
+- [x] Block Ack sessions (D309): A-MPDUs received, their frames reordered by the layer or by the device, the access
+      point's ADDBA requests accepted, as D297's layer declined them; and A-MPDUs sent. Without them a station takes a
+      turn at the air for each frame: 13 Mbit/s down and 9 up through `RTL8XXXU.SYS` at MCS 7 on 40 MHz (D307)
+      (2026-12-21: a TL-WN725N at 58 to 64 Mbit/s down and 23 to 27 up)
+- [ ] A-MPDUs sent by the RTL8188C and RTL8192C in `RTL8XXXU.SYS`, tried on real hardware: their descriptor's
+      aggregation bits are written and unit tested (D309), and no such adapter was plugged in to try them
+- [ ] TCP's ACKs sent as frames come in over Wi-Fi, not at the 802.11 layer's next tick: a download through
+      `RTL8XXXU.SYS` with A-MPDUs waits on DOS64's window most of its time (D309)
 - [ ] 40 MHz channels for 802.11n in `IWX.SYS` (D312): its HT capabilities' 40 MHz bits, which the layer advertises
       when the network operates 40 MHz (D297), its PHY context, ADD_STA and rate scaling at 40 MHz, which D306 brought
       with 802.11ax's widths; the station back on 20 MHz, the access point told with a Notify Channel Width frame,

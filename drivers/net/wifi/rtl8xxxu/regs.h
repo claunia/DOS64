@@ -1141,6 +1141,10 @@ struct r92c_tx_desc_usb
 #define R92C_TXDW1_CIPHER_RC4  1
 #define R92C_TXDW1_CIPHER_AES  3
 
+/* FreeBSD's r92c_tx_desc.h: the least spacing of an A-MPDU's frames, as the HT capabilities' field tells it. */
+#define R92C_TXDW2_AMPDU_DEN_M 0x00700000
+#define R92C_TXDW2_AMPDU_DEN_S 20
+
 #define R92C_TXDW3_HWSEQEN 0x8000
 
 #define R92C_TXDW4_RTSRATE_M 0x0000001f
@@ -1159,6 +1163,10 @@ struct r92c_tx_desc_usb
 #define R92C_TXDW5_DATARATE_M 0x0000003f
 #define R92C_TXDW5_DATARATE_S 0
 #define R92C_TXDW5_SGI        0x00000040
+
+/* FreeBSD's r92c_tx_desc.h: the frames an A-MPDU of this one has at most, halved. */
+#define R92C_TXDW6_MAX_AGG_M 0x0000f800
+#define R92C_TXDW6_MAX_AGG_S 11
 
 /* Rate adaptation modes; 802.11b, g and n's is FreeBSD's r92c_tx_desc.h's. */
 #define R92C_RAID_11BGN 0
@@ -1238,6 +1246,7 @@ struct r92c_tx_desc_usb
 /* The transmit descriptor's fields of the RTL8188E. */
 #define R88E_TXDW1_MACID_M 0x0000003f
 #define R88E_TXDW1_MACID_S 0
+#define R88E_TXDW2_AGGEN   0x00001000 /* FreeBSD's r88e_tx_desc.h. */
 #define R88E_TXDW2_AGGBK   0x00010000
 #define R92C_TXDW2_CCX_RPT 0x00080000
 

@@ -32,7 +32,9 @@
  * of AES, as urtwn_tx_fill_desc() sets it, for the chip to encrypt. Once the access point is known (D297), a data
  * frame goes as urtwn_tx_fill_desc() sends it to the rate adaptation, the firmware's or AMRR's with the RTL8188E's
  * report of it asked for, by the queue of its TID as FreeBSD's r92c_fill_tx_desc() selects it, with the short guard
- * interval at an MCS. RTS and CTS protection and the RTL8192E's descriptor are left out. Nothing here touches the
+ * interval at an MCS; and in an A-MPDU, in a Block Ack session (D309), as FreeBSD's r92c_fill_tx_desc() and
+ * r88e_tx_enable_ampdu() ask for one: the aggregation's enable bit, the least spacing of its frames and their
+ * number. RTS and CTS protection and the RTL8192E's descriptor are left out. Nothing here touches the
  * device, so the host's unit tests compile it.
  */
 
@@ -267,6 +269,47 @@ size_t rtl8xxxu_tx_link_descriptor(uint8_t *descriptor, const uint8_t *frame, si
     put32(descriptor + offsetof(struct r92c_tx_desc_usb, txdw5), txdw5);
     checksum(descriptor);
     return RTL8XXXU_TX_DESCRIPTOR;
+}
+
+/** A 32-bit word of a descriptor. */
+static uint32_t get32(const uint8_t *p)
+{ return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
+
+unsigned rtl8xxxu_tx_max_agg(unsigned buffer)
+{
+    unsigned window = buffer / 2;
+
+    return window == 0 ? 1 : window > 0x1F ? 0x1F : window;
+}
+
+void rtl8xxxu_tx_aggregate(uint8_t *descriptor, uint32_t chip, unsigned density, unsigned max_agg)
+{
+    uint8_t *w1    = descriptor + offsetof(struct r92c_tx_desc_usb, txdw1);
+    uint8_t *w2    = descriptor + offsetof(struct r92c_tx_desc_usb, txdw2);
+    uint8_t *w6    = descriptor + offsetof(struct r92c_tx_desc_usb, txdw6);
+    uint32_t txdw1 = get32(w1), txdw2 = get32(w2);
+
+    // The enable bit where the break bit was: the RTL8188E's are TXDW2's.
+    if(chip & RTL8XXXU_CHIP_88E)
+        txdw2 = (txdw2 & ~(uint32_t)R88E_TXDW2_AGGBK) | R88E_TXDW2_AGGEN;
+    else
+        txdw1 = (txdw1 & ~(uint32_t)R92C_TXDW1_AGGBK) | R92C_TXDW1_AGGEN;
+
+    put32(w1, txdw1);
+    put32(w2, RW(txdw2, R92C_TXDW2_AMPDU_DEN, density & 7));
+    put32(w6, RW(get32(w6), R92C_TXDW6_MAX_AGG, max_agg & 0x1F));
+    put16(descriptor + 2 * R92C_TXDESC_SUMOFFSET, 0);
+    checksum(descriptor);
+}
+
+bool rtl8xxxu_tx_is_eapol(const uint8_t *frame, size_t length)
+{
+    if(length < 24 || ((frame[0] >> 2) & 3) != 2) return false;
+
+    // After the header, with QoS Control, and the CCMP header of a protected frame: LLC/SNAP's EtherType, 888E.
+    size_t at = 24 + (frame[0] & 0x80 ? 2 : 0) + (frame[1] & 0x40 ? 8 : 0) + 6;
+
+    return length >= at + 2 && frame[at] == 0x88 && frame[at + 1] == 0x8E;
 }
 
 void rtl8xxxu_tx_encrypt(uint8_t *descriptor)

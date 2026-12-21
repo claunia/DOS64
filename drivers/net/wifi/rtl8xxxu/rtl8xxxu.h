@@ -265,6 +265,27 @@ extern "C"
      */
     void rtl8xxxu_tx_encrypt(uint8_t *descriptor);
 
+    /**
+     * The descriptor's MAX_AGG of a Block Ack session whose receiver's window holds @p buffer frames, as FreeBSD's
+     * r92c_calculate_tx_agg_window() reckons it: half the window, 1 to 31.
+     */
+    unsigned rtl8xxxu_tx_max_agg(unsigned buffer);
+
+    /**
+     * Has the chip send the frame of @p descriptor, filled by rtl8xxxu_tx_link_descriptor(), in an A-MPDU with those
+     * that wait in its queue, as FreeBSD's r92c_fill_tx_desc() does for a frame of a Block Ack session: the
+     * aggregation's enable bit in place of its break bit, TXDW1's of the RTL8188C and RTL8192C and TXDW2's of the
+     * RTL8188E (@p chip), the least spacing of the access point's HT capabilities, @p density, and @p max_agg; and
+     * the checksum again.
+     */
+    void rtl8xxxu_tx_aggregate(uint8_t *descriptor, uint32_t chip, unsigned density, unsigned max_agg);
+
+    /**
+     * Whether a data frame carries EAPOL, in the clear or after a CCMP header, the chip's to encrypt: the handshakes'
+     * frames, which are not sent in an A-MPDU.
+     */
+    bool rtl8xxxu_tx_is_eapol(const uint8_t *frame, size_t length);
+
     /// Keys (cam.c): the CAM's entries, as rtwn_set_key() and rtwn_delete_key() write them through CAMWRITE and
     /// CAMCMD. Group keys take entries 0 to 3 by their key ID, the pairwise key entry 4.
 #define RTL8XXXU_CAM_PAIRWISE 4
@@ -318,7 +339,8 @@ extern "C"
 
     /**
      * The chip's HT capabilities, as dos64_wifi_ht takes them: every chain listening, 40 MHz, the short guard interval
-     * at 20 and 40 MHz, A-MPDUs of 64 KiB, MCS 0 to 7 for each receive chain, and the streams sent when they are fewer.
+     * at 20 and 40 MHz, A-MPDUs of 64 KiB with 16 microseconds between their frames, MCS 0 to 7 for each receive chain,
+     * and the streams sent when they are fewer.
      */
     void rtl8xxxu_ht_capabilities(uint32_t chip, uint16_t *capabilities, uint8_t *ampdu, uint8_t mcs[16]);
 
@@ -337,6 +359,8 @@ extern "C"
         uint8_t  center;     ///< The channel the radio is tuned to: at 40 MHz, the one between both.
         uint32_t rates;      ///< The rates both have, by rate index: bits 0-11 legacy, 12-27 MCS 0-15.
         uint32_t basic;      ///< The basic rates.
+        uint8_t  density;    ///< The least spacing of the frames of an A-MPDU the access point takes, as its HT
+                             ///< capabilities tell it: 0 for none, 7 for 16 microseconds.
         uint8_t  max_rate;   ///< The fastest rate index of the rates, and of the basic ones.
         uint8_t  max_basic;
         uint8_t  ladder[RTL8XXXU_RATE_COUNT];  ///< AMRR's rates from the slowest: the MCS on an HT network.

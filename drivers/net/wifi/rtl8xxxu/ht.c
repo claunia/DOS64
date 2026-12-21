@@ -70,7 +70,7 @@ void rtl8xxxu_ht_capabilities(uint32_t chip, uint16_t *capabilities, uint8_t *am
         DOS64_WIFI_HT_SMPS_OFF | DOS64_WIFI_HT_SHORT_GI_20 | DOS64_WIFI_HT_40MHZ | DOS64_WIFI_HT_SHORT_GI_40 | 0x1000;
 
     // A-MPDUs of 64 KiB with 16 microseconds between MPDUs, as FreeBSD's rtwn takes them: the chip hands each MPDU
-    // on with a descriptor of its own, as urtwn_rxeof() walks them. The layer declines Block Ack, so none come yet.
+    // on with a descriptor of its own, as urtwn_rxeof() walks them, and answers them with Block Acks itself.
     *ampdu = 0x03 | 0x07 << 2;
 
     // MCS 0 to 7 for each chain that receives; the streams it sends when they are fewer.
@@ -123,6 +123,9 @@ bool rtl8xxxu_link_init(rtl8xxxu_link *link, uint32_t chip, const dos64_wifi_pee
         mcs &= rtl8xxxu_tx_chains(chip) > 1 ? 0xFFFFu : 0xFFu;
         link->rates |= mcs << RTL8XXXU_RATE_MCS0;
         link->ht = mcs != 0;
+
+        // The least spacing of the frames of an A-MPDU sent to it: the A-MPDU Parameters' bits 2 to 4.
+        link->density = (peer->ht.ampdu >> 2) & 7;
     }
 
     if(!link->rates) return false;

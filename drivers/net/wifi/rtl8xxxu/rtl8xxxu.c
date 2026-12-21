@@ -59,9 +59,16 @@
  * reports of frames sent, every 2 seconds (urtwn_calib_cb()). The slot, and with QoS the network's EDCA parameters,
  * are set as rtwn_updateslot() and rtwn_updateedca() set them; data frames go by their TID's queue and endpoint.
  *
- * Left out: the RTL8188F, RTL8192E and RTL8723A, the PCI chips, WEP and TKIP keys, A-MPDUs sent, TSF synchronization
- * and power saving, RTS and CTS protection, the short preamble, the LEDs, the periodic temperature calibration, and
- * powering the chip off when the driver lets it go.
+ * Block Ack sessions (D309): the chip receives A-MPDUs and answers each with a Block Ack itself, as it does under
+ * FreeBSD's rtwn, which tells it nothing of a session; the driver hands their frames on as they come, with the access
+ * point's Block Ack Requests, the one kind of control frame a network's filter lets in (rtwn_run()'s RXFLTMAP1), and
+ * the layer puts them in order. In a session the layer set up to send in, the frames of its TID go with the
+ * descriptor's aggregation bits, as FreeBSD's r92c_fill_tx_desc() sets them (tx.c), and the chip sends those that wait
+ * in its queue in one A-MPDU; the handshakes' frames are kept out of them.
+ *
+ * Left out: the RTL8188F, RTL8192E and RTL8723A, the PCI chips, WEP and TKIP keys, TSF synchronization and power
+ * saving, RTS and CTS protection, the short preamble, the LEDs, the periodic temperature calibration, and powering
+ * the chip off when the driver lets it go.
  */
 
 #include <dos64/driver.h>
@@ -289,6 +296,12 @@ typedef struct
     int           timer;
     uint32_t      rate_changes, qos_sent;
     unsigned      ht_frames_shown;
+
+    // The Block Ack sessions block_ack told of (D309): the TIDs whose frames go in A-MPDUs, a bit each, with the
+    // descriptor's MAX_AGG of each; those A-MPDUs come in; and what came of them.
+    uint8_t  tx_ba, rx_ba;
+    uint8_t  tx_ba_max[8];
+    uint32_t tx_aggregated, rx_bars;
 } rtl8xxxu;
 
 /// The devices, by slot: a listen's and deferred work's context is its slot, which empties as it goes.
@@ -2057,9 +2070,10 @@ static void filter_bssid(rtl8xxxu *r, const uint8_t bssid[6])
     write_2(r, R92C_BSSID + 4, (uint16_t)(bssid[4] | bssid[5] << 8));
     write_1(r, R92C_INIRTS_RATE_SEL, 3);
 
-    // Data and management frames; no control frames, which a scan's filter let in.
+    // Data and management frames; of the control frames, which a scan's filter let in, the Block Ack Requests
+    // alone, subtype 8, as FreeBSD's rtwn_run() takes them: they move the windows of the layer's sessions.
     write_2(r, R92C_RXFLTMAP0, 0xFFFF);
-    write_2(r, R92C_RXFLTMAP1, 0x0000);
+    write_2(r, R92C_RXFLTMAP1, 1 << 8);
     write_2(r, R92C_RXFLTMAP2, 0xFFFF);
     write_1(r, R92C_TXPAUSE, 0x00);
     write_4(r, R92C_RCR,
@@ -2150,6 +2164,23 @@ static int wifi_transmit(void *context, const void *frame, size_t length, unsign
         if((f[0] & 0x80) && ++r->qos_sent <= QOS_SHOWN)
             trace(r, "QoS data frame %u sent: TID %u, queue %u, %zu bytes, %s", r->qos_sent,
                   rtl8xxxu_tx_tid(frame, length), ac, length, index < 0 ? "at the firmware's rate" : "at AMRR's rate");
+
+        // In a Block Ack session of its TID: for the chip to send in an A-MPDU, but the handshakes' frames.
+        unsigned tid = rtl8xxxu_tx_tid(frame, length);
+
+        if((f[0] & 0x80) && tid < 8 && (r->tx_ba >> tid & 1) && !rtl8xxxu_tx_is_eapol(frame, length))
+        {
+            rtl8xxxu_tx_aggregate(r->tx, r->chip, r->link.density, r->tx_ba_max[tid]);
+
+            if(++r->tx_aggregated <= QOS_SHOWN)
+                trace(r,
+                      "QoS data frame of TID %u, sequence number %u, %zu bytes, sent for an A-MPDU: least spacing "
+                      "%u, MAX_AGG %u; TXDW1 %08X, TXDW2 %08X, TXDW6 %08X",
+                      tid, (unsigned)((f[22] | f[23] << 8) >> 4), length, r->link.density, r->tx_ba_max[tid],
+                      (unsigned)(r->tx[4] | r->tx[5] << 8 | r->tx[6] << 16 | (uint32_t)r->tx[7] << 24),
+                      (unsigned)(r->tx[8] | r->tx[9] << 8 | r->tx[10] << 16 | (uint32_t)r->tx[11] << 24),
+                      (unsigned)(r->tx[24] | r->tx[25] << 8 | r->tx[26] << 16 | (uint32_t)r->tx[27] << 24));
+        }
     }
     else if(data)
     {
@@ -2233,6 +2264,11 @@ static void frame_received(void *context, const rtl8xxxu_rx_frame *f)
             trace(r, "frame %u on channel %u: %u bytes, type %u subtype %u, at %s%s", r->frames_shown, r->channel,
                   f->length, (p[0] >> 2) & 3, p[0] >> 4, rate, f->ht ? " (HT)" : "");
     }
+
+    // A Block Ack Request, the one control frame the filter of a network lets in.
+    if(f->length >= 16 && (f->frame[0] & 0xFC) == 0x84 && ++r->rx_bars <= KEYS_SHOWN)
+        trace(r, "Block Ack Request %u received: %u bytes, BAR control %02X%02X, for the layer's window", r->rx_bars,
+              f->length, f->length >= 18 ? f->frame[17] : 0, f->length >= 18 ? f->frame[16] : 0);
 
     // A data frame the chip decrypted goes without its MIC; one of a key in the CAM it did not decrypt, not at all.
     const uint8_t *p      = f->frame;
@@ -2495,6 +2531,10 @@ static void unlink_peer(rtl8xxxu *r)
 {
     r->linked = false;
 
+    // Every Block Ack session ended with the connection.
+    r->tx_ba = 0;
+    r->rx_ba = 0;
+
     // Back to 20 MHz on the channel.
     if(r->link.bw40) set_chan(r, r->channel);
 
@@ -2516,6 +2556,53 @@ static void unlink_peer(rtl8xxxu *r)
     edca_init(r);
     write_1(r, R92C_SLOT, DUR_DS_SLOT);
     trace(r, "the access point is gone: rate adaptation stopped, EDCA 802.11g's, slot %u us", DUR_DS_SLOT);
+}
+
+/**
+ * A Block Ack session of the layer's (D309). The chip receives A-MPDUs and answers them with Block Acks itself, as it
+ * does for FreeBSD's rtwn, which tells it nothing of a session: one to receive in is only noted. One to send in has
+ * the frames of its TID go with the descriptor's aggregation bits from then on, for the chip to put those waiting in
+ * its queue in an A-MPDU.
+ */
+static int wifi_block_ack(void *context, const dos64_wifi_block_ack *session)
+{
+    rtl8xxxu *r = context;
+
+    if(r->dead || r->gone) return -DOS64_E_NOT_READY;
+
+    if(session->tid >= 8 || !r->linked || !r->link.ht) return -DOS64_E_NOT_SUPPORTED;
+
+    uint8_t bit = (uint8_t)(1u << session->tid);
+
+    switch(session->action)
+    {
+        case DOS64_WIFI_BA_RX_START:
+            r->rx_ba |= bit;
+            trace(r,
+                  "Block Ack session of TID %u: A-MPDUs received, of up to %u frames from sequence number %u, which "
+                  "the chip acknowledges",
+                  session->tid, session->buffer, session->start);
+            return 0;
+        case DOS64_WIFI_BA_RX_STOP:
+            r->rx_ba &= (uint8_t)~bit;
+            trace(r, "Block Ack session of TID %u, A-MPDUs received, ended", session->tid);
+            return 0;
+        case DOS64_WIFI_BA_TX_START:
+            r->tx_ba |= bit;
+            r->tx_ba_max[session->tid] = (uint8_t)rtl8xxxu_tx_max_agg(session->buffer);
+            trace(r,
+                  "Block Ack session of TID %u: A-MPDUs sent, the access point's window %u frames, from sequence "
+                  "number %u: MAX_AGG %u, least spacing %u",
+                  session->tid, session->buffer, session->start, r->tx_ba_max[session->tid], r->link.density);
+            return 0;
+        case DOS64_WIFI_BA_TX_STOP:
+            r->tx_ba &= (uint8_t)~bit;
+            trace(r, "Block Ack session of TID %u, A-MPDUs sent, ended: %u frames sent for A-MPDUs so far",
+                  session->tid, r->tx_aggregated);
+            return 0;
+        default:
+            return -DOS64_E_NOT_SUPPORTED;
+    }
 }
 
 static void calibrate(void *slot);
@@ -2678,9 +2765,13 @@ static bool start_wifi(rtl8xxxu *r)
     memcpy(r->wifi.mac, r->mac, 6);
 
     // 802.11n (D297): the rate adaptation chooses data frames' rates, QoS data frames go by their TID's queue.
-    r->wifi.flags    = DOS64_WIFI_DEVICE_RATE_CONTROL | DOS64_WIFI_DEVICE_QOS;
-    r->wifi.set_peer = wifi_set_peer;
-    r->wifi.get_rate = wifi_get_rate;
+    // Block Ack sessions (D309): A-MPDUs received, which the chip acknowledges, their frames left to the layer to put
+    // in order; and sent, by the chip, in the sessions the layer sets up.
+    r->wifi.flags     = DOS64_WIFI_DEVICE_RATE_CONTROL | DOS64_WIFI_DEVICE_QOS | DOS64_WIFI_DEVICE_AMPDU_RX |
+                        DOS64_WIFI_DEVICE_AMPDU_TX;
+    r->wifi.set_peer  = wifi_set_peer;
+    r->wifi.get_rate  = wifi_get_rate;
+    r->wifi.block_ack = wifi_block_ack;
     rtl8xxxu_ht_capabilities(r->chip, &r->wifi.ht.capabilities, &r->wifi.ht.ampdu, r->wifi.ht.mcs);
     r->wifi.wide.widths = DOS64_WIFI_WIDTH_40;
 

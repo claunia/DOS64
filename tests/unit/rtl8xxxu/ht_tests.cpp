@@ -595,3 +595,144 @@ TEST(Rtl8xxxu40Mhz, DescriptorsAt40Mhz)
     EXPECT_EQ(le32(d + 16), 0x00000048u);
     EXPECT_EQ(le32(d + 20) & R92C_TXDW5_SGI, 0u);
 }
+
+/// A-MPDUs sent in a Block Ack session (D309).
+
+namespace
+{
+
+/** The descriptor's checksum, as urtwn_tx() reckons it: its 16-bit words exclusive-ored are 0 with it in place. */
+uint16_t folded(const uint8_t *d)
+{
+    uint16_t sum = 0;
+
+    for(unsigned i = 0; i < RTL8XXXU_TX_DESCRIPTOR / 2; i++) sum ^= uint16_t(d[2 * i] | d[2 * i + 1] << 8);
+
+    return sum;
+}
+
+}  // namespace
+
+TEST(Rtl8xxxuAmpdu, MaxAggOfTheAccessPointsWindow)
+{
+    // FreeBSD's r92c_calculate_tx_agg_window(): half the window, never 0, never more than the field holds.
+    EXPECT_EQ(rtl8xxxu_tx_max_agg(64), 31u);
+    EXPECT_EQ(rtl8xxxu_tx_max_agg(62), 31u);
+    EXPECT_EQ(rtl8xxxu_tx_max_agg(32), 16u);
+    EXPECT_EQ(rtl8xxxu_tx_max_agg(8), 4u);
+    EXPECT_EQ(rtl8xxxu_tx_max_agg(1), 1u);
+    EXPECT_EQ(rtl8xxxu_tx_max_agg(0), 1u);
+    EXPECT_EQ(rtl8xxxu_tx_max_agg(1024), 31u);
+}
+
+TEST(Rtl8xxxuAmpdu, TheAccessPointsLeastSpacing)
+{
+    // A-MPDU Parameters 17h: 64 KiB, and a least spacing of 5, 4 microseconds.
+    auto          p = peer(true, 0xFF, 0x00, 0);
+    rtl8xxxu_link link;
+
+    p.ht.ampdu = 0x17;
+    ASSERT_TRUE(rtl8xxxu_link_init(&link, RTL8XXXU_CHIP_88E, &p));
+    EXPECT_EQ(link.density, 5);
+
+    // Without HT there is none.
+    p          = peer(false, 0, 0, 0);
+    p.ht.ampdu = 0x17;
+    ASSERT_TRUE(rtl8xxxu_link_init(&link, RTL8XXXU_CHIP_88E, &p));
+    EXPECT_EQ(link.density, 0);
+}
+
+TEST(Rtl8xxxuAmpdu, DescriptorOfTheRtl8188c)
+{
+    // The firmware's rate, TID 0: TXDW1 had the aggregation's break bit.
+    auto          f = data_frame(true, 0);
+    auto          p = peer(true, 0xFF, 0x00, DOS64_WIFI_HT_SHORT_GI_20);
+    rtl8xxxu_link link;
+    uint8_t       d[RTL8XXXU_TX_DESCRIPTOR], before[RTL8XXXU_TX_DESCRIPTOR];
+
+    ASSERT_TRUE(rtl8xxxu_link_init(&link, RTL8XXXU_CHIP_88C, &p));
+    rtl8xxxu_tx_link_descriptor(d, f.data(), f.size(), RTL8XXXU_CHIP_88C, &link, -1, false);
+    std::memcpy(before, d, sizeof(d));
+    EXPECT_EQ(le32(d + 4), uint32_t(R92C_TXDW1_AGGBK));
+
+    // Its enable bit instead, a least spacing of 5 in TXDW2, 31 frames in TXDW6, and the checksum again.
+    rtl8xxxu_tx_aggregate(d, RTL8XXXU_CHIP_88C, 5, 31);
+    EXPECT_EQ(le32(d + 4), uint32_t(R92C_TXDW1_AGGEN));
+    EXPECT_EQ(le32(d + 8), 0x00500000u);
+    EXPECT_EQ(le32(d + 24), 0x0000F800u);
+    EXPECT_EQ(folded(d), 0);
+
+    // Nothing else changes.
+    EXPECT_EQ(std::memcmp(d, before, 4), 0);
+    EXPECT_EQ(std::memcmp(d + 12, before + 12, 12), 0);
+
+    // A TID of the video queue keeps its queue; fields larger than theirs are cut.
+    f = data_frame(true, 5);
+    rtl8xxxu_tx_link_descriptor(d, f.data(), f.size(), RTL8XXXU_CHIP_88C, &link, -1, false);
+    rtl8xxxu_tx_aggregate(d, RTL8XXXU_CHIP_88C, 0xFF, 0xFF);
+    EXPECT_EQ(le32(d + 4), 0x00000520u);
+    EXPECT_EQ(le32(d + 8), 0x00700000u);
+    EXPECT_EQ(le32(d + 24), 0x0000F800u);
+    EXPECT_EQ(folded(d), 0);
+}
+
+TEST(Rtl8xxxuAmpdu, DescriptorOfTheRtl8188e)
+{
+    // AMRR's MCS 7 with its report asked for: the RTL8188E's bits are TXDW2's, 1000h to enable, 10000h to break.
+    auto          f = data_frame(true, 0);
+    auto          p = peer(true, 0xFF, 0x00, DOS64_WIFI_HT_SHORT_GI_20);
+    rtl8xxxu_link link;
+    uint8_t       d[RTL8XXXU_TX_DESCRIPTOR];
+
+    ASSERT_TRUE(rtl8xxxu_link_init(&link, RTL8XXXU_CHIP_88E, &p));
+    rtl8xxxu_tx_link_descriptor(d, f.data(), f.size(), RTL8XXXU_CHIP_88E, &link, RTL8XXXU_RATE_MCS0 + 7, true);
+    EXPECT_EQ(le32(d + 8), R88E_TXDW2_AGGBK | R92C_TXDW2_CCX_RPT);
+
+    rtl8xxxu_tx_aggregate(d, RTL8XXXU_CHIP_88E, 7, 16);
+    EXPECT_EQ(le32(d + 4), 0x00000000u);
+    EXPECT_EQ(le32(d + 8), R88E_TXDW2_AGGEN | R92C_TXDW2_CCX_RPT | 0x00700000u);
+    EXPECT_EQ(le32(d + 24), 0x00008000u);
+    EXPECT_EQ(le32(d + 20), 0x0001FF53u | R92C_TXDW5_SGI);
+    EXPECT_EQ(folded(d), 0);
+
+    // Encrypted by the chip too: the cipher, the aggregation kept.
+    rtl8xxxu_tx_encrypt(d);
+    EXPECT_EQ(le32(d + 4), 0x00C00000u);
+    EXPECT_EQ(le32(d + 8) & R88E_TXDW2_AGGEN, uint32_t(R88E_TXDW2_AGGEN));
+    EXPECT_EQ(folded(d), 0);
+}
+
+TEST(Rtl8xxxuAmpdu, TheHandshakesFramesAreToldApart)
+{
+    // A QoS data frame with LLC/SNAP and EAPOL's EtherType, in the clear and after a CCMP header.
+    std::vector<uint8_t> f(60, 0);
+
+    f[0]      = 0x88;
+    f[1]      = 0x01;
+    f[26 + 6] = 0x88;
+    f[26 + 7] = 0x8E;
+    EXPECT_TRUE(rtl8xxxu_tx_is_eapol(f.data(), f.size()));
+    f[1] = 0x41;
+    EXPECT_FALSE(rtl8xxxu_tx_is_eapol(f.data(), f.size()));
+    f[26 + 6]     = 0;
+    f[26 + 8 + 6] = 0x88;
+    f[26 + 8 + 7] = 0x8E;
+    EXPECT_TRUE(rtl8xxxu_tx_is_eapol(f.data(), f.size()));
+
+    // Without QoS Control, two bytes sooner; an IP frame, a management frame and a short one are none.
+    std::vector<uint8_t> g(60, 0);
+
+    g[0]      = 0x08;
+    g[24 + 6] = 0x88;
+    g[24 + 7] = 0x8E;
+    EXPECT_TRUE(rtl8xxxu_tx_is_eapol(g.data(), g.size()));
+    g[24 + 6] = 0x08;
+    g[24 + 7] = 0x00;
+    EXPECT_FALSE(rtl8xxxu_tx_is_eapol(g.data(), g.size()));
+    g[24 + 6] = 0x88;
+    g[24 + 7] = 0x8E;
+    g[0]      = 0xD0;
+    EXPECT_FALSE(rtl8xxxu_tx_is_eapol(g.data(), g.size()));
+    g[0] = 0x08;
+    EXPECT_FALSE(rtl8xxxu_tx_is_eapol(g.data(), 31));
+}

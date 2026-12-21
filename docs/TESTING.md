@@ -413,6 +413,31 @@ way with `WGET` against the HTTP timer on the host. The passphrase was in no log
   are counted as replayed by CCMP's packet number, the layer filtering no duplicates by sequence number: 84 of 28,000
   at 40 MHz, 259 of 27,000 at 20 MHz, 31 of 23,500 at 5 GHz.
 - **Left:** aggregation, as for `RTL8XXXU.SYS`: without A-MPDUs 135 Mbit/s of air gives 14.7 Mbit/s.
+**2026-12-21: throughput over Wi-Fi with A-MPDUs** (D309). The same transfers, 16 MB each way with `WGET` through a
+TL-WN725N (`RTL8XXXU.SYS`, RTL8188EUS, 40 MHz, WPA3) passed to QEMU with KVM, while other adapters were tried on the
+same network, which moves the figures from run to run.
+
+| Layer and driver                                             | Down              | Up
+|--------------------------------------------------------------|-------------------|------------------
+| Before: Block Ack sessions declined                          | 13.9 Mbit/s       | 8.1 Mbit/s
+| Sessions accepted and asked for, a ring of 64 transfers      | 40.4 to 48.7      | 26.0 to 26.9
+| With the ring of 1 MiB of transfers                          | 58.2 and 64.3     | 23.2
+
+- **The log:** `Block Ack session of TID 0 accepted: A-MPDUs received, a window of 64 frames`, the same of TID 6,
+  `Block Ack session of TID 0 agreed by the access point: A-MPDUs sent by the device, of up to 64 frames`, the
+  driver's `QoS data frame of TID 0 ... sent for an A-MPDU: least spacing 0, MAX_AGG 31; ... TXDW2 00081000`, and the
+  frames out of order as they came (`frame 30 of TID 0 came before 25: held`). After two downloads and an upload, the
+  layer's counters: 24,926 frames received in order, 3,489 held for one before them, 343 before the window, none
+  given up; the driver's: 39,781 frames in 47,372 transfers, none dropped for want of room.
+- **What told of the ring:** with 64 transfers the driver's new counters showed 97 dropped for want of room in each
+  download, the layer 13 to 48 frames given up after 100 ms, and the host's `TCP_INFO` 51 to 75 segments sent again;
+  with the ring of bytes, none of the three.
+- **Block Ack Requests:** the filter lets them in, and the driver logged them; none came for a session that was on
+  in the last runs, so the window's move by one is proven by the unit tests alone.
+- **Left:** the download waits on DOS64's TCP window (`rwnd_limited` 1.80 of 2.09 s), its ACKs going out at the
+  layer's tick. The RTL8188C's and RTL8192C's A-MPDUs sent are untried: no such adapter was plugged in. In two of
+  six runs the station lost the access point while idle, its beacons not heard for 2 seconds, with the declined
+  sessions of before too: other adapters were sending on the channel.
 
 ## 4. Before every commit
 
