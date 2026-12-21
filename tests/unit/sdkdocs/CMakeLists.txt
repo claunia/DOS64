@@ -38,3 +38,11 @@ dos64_add_unit_test(ddk_reference_tests SOURCES ddk_reference_tests.cpp)
 target_compile_definitions(ddk_reference_tests PRIVATE
     "DOS64_DRIVER_HEADER=\"${PROJECT_SOURCE_DIR}/kernel/include/dos64/driver.h\""
     "DOS64_DDK_DOCS=\"${PROJECT_SOURCE_DIR}/docs/ddk\"")
+
+# The text-mode user interface guide's reference against <tui/tui.h> and <tui/dos64.h>: every function has its entry in
+# docs/tui or is listed as pending, and no entry names a function the headers do not have (D273).
+dos64_add_unit_test(tui_reference_tests SOURCES tui_reference_tests.cpp)
+set(tui_headers "${PROJECT_SOURCE_DIR}/lib/tui/include/tui")
+target_compile_definitions(tui_reference_tests PRIVATE
+    "DOS64_TUI_HEADERS=\"${tui_headers}/tui.h\", \"${tui_headers}/dos64.h\""
+    "DOS64_TUI_DOCS=\"${PROJECT_SOURCE_DIR}/docs/tui\"")

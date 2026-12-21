@@ -1,0 +1,244 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The guide's first chapter: what the library is, its look, its parts, its licence, and how a program is built with it.
+
+== Introduction
+
+DOS64's full-screen programs share one library for their screens: the text-mode user interface library, `lib/tui`. It
+gives a program a screen of character cells to draw on, a menu bar with pull-down menus, dialogs with buttons, fields,
+check boxes, radio buttons and lists, message boxes, and views that show more than a dialog holds: tabs, tables, trees,
+gauges and graphs. It reads the keyboard and the mouse, and turns what the user does into events the program and its
+dialogs take.
+
+These programs of DOS64 are written with it:
+
+[cols="1,4"]
+|===
+|Program |What it is
+
+|`EDIT`
+|The editor.
+
+|`SCANDISK`
+|Checks a drive's file system and surface, and repairs them.
+
+|`DEFRAG`
+|Puts each file of a drive in one piece.
+
+|`SYSINFO`
+|Tells about the computer and DOS64, on pages of tabs, tables and trees.
+
+|`CONFIGURE`
+|Offers every setting of DOS64, a page at a time, in a wizard.
+
+|`PKG`
+|Installs, upgrades and removes packages.
+
+|`HELP`
+|Shows DOS64's help, its topics joined by links.
+
+|`MIXER`
+|Sets the sound cards' volumes.
+
+|`SCHEDULER`
+|Keeps a calendar of commands to run at their times.
+
+|`SETUP`
+|Installs DOS64 on a hard disk.
+
+|`INSTALLHW`
+|Finds the drivers the computer's hardware needs, and adds them to `CONFIG.SYS`.
+
+|`ACCESS`
+|Sets the keyboard's, the mouse's and the sound's access aids.
+|===
+
+A program of one's own that uses the library looks and works as these do, and a user who knows one of them knows it
+too.
+
+=== The Look of MS-DOS 6
+
+The library follows the full-screen programs of MS-DOS 6, its EDIT and its ScanDisk above all, in their look, their
+colours and their keys. The desktop is blue. The menu bar on the first row and the menus that drop from it are grey,
+each item with a letter in bright white that chooses it. kbd:[Alt] pressed and let go alone, or kbd:[F10], takes the
+user to the menu bar, and kbd:[Alt] with a menu's letter opens that menu. Dialogs are grey windows with a single line
+around them, their title centred on the top edge, and a dark shadow two columns wide to their right and one row deep
+below them. Their buttons are written between angle brackets; kbd:[Tab] and kbd:[Shift+Tab] move from control to
+control, and kbd:[Alt] with a control's letter goes straight to it. A message box is a small dialog with a text and a
+row of buttons; when it reports an error, it is red. The status bar on the last row is cyan, and names the keys that
+matter at the moment.
+
+The mouse works throughout: a menu opens with a click on its title and follows a drag, a button is pressed with a
+click, a list scrolls with its scroll bar, and the wheel scrolls the list under the pointer.
+
+A program may use a second set of colours for monochrome screens, as MS-DOS's programs did with `/B`, and its own
+colours where it needs them.
+
+=== The Library's Parts
+
+The library has six parts. A program uses the ones it needs:
+
+The screen::
+The cells that make the screen, and the functions that draw on them: characters, text, labels with their letters,
+frames, shadows and the status bar. The screen keeps what is drawn in memory and shows the rows that changed when it is
+asked to. It is the subject of the next chapter.
+
+Menus::
+The menu bar, its pull-down menus and their items, which may be disabled, checked or separators. The program draws the
+bar; the library runs it from the event that opened it until the user chooses a command or leaves.
+
+Dialogs::
+A dialog is a frame of controls the program describes in an array: labels, buttons, fields, check boxes, radio buttons,
+lists, progress bars, and canvases the program draws itself. The library draws it and runs it until a button is
+pressed, or shows it without waiting, as a progress window.
+
+Message boxes::
+A message box asks or tells in one call: a title, lines of text and a row of buttons, given as strings.
+
+Views::
+Tabs, tables, trees, gauges, bar graphs and scroll bars, for windows of information larger than a dialog. Each keeps
+its state in the program's structure, is drawn where the program says, and takes the events the program gives it.
+
+The backend::
+What connects a screen to a display and a keyboard. DOS64's backend shows the cells on DOS64's text screen, and reads
+its keyboard and its mouse. A program may give a backend of its own instead, as the library's own tests do, which keep
+the screen in memory and play back the keys and the clicks a test gives them.
+
+The functions are declared in `<tui/tui.h>`, but for the three of DOS64's backend, which `<tui/dos64.h>` declares.
+
+=== Licence
+
+The library is licensed Apache-2.0 WITH LLVM-exception, as the SDK's runtime is: the start-up code, `libdos64` and
+LLVM's runtimes, which the SDK links into every program. So is `lib/nls`, the code pages its backend needs. A program
+of any licence may compile them in, a closed one too: the exception asks nothing of a program that only embeds them,
+and the Apache License asks only that their notices be kept with their sources, where these are distributed.
+
+=== Building a Program
+
+The library is not a library file to link with. It comes with DOS64's sources, and a program built with the SDK
+compiles its source files with its own:
+
+[cols="2,3"]
+|===
+|Files |What they are
+
+|`lib/tui/src/screen.c`
+|The screen, drawing, events and the colour themes. Every program needs it.
+
+|`lib/tui/src/menu.c`
+|The menu bar and its menus.
+
+|`lib/tui/src/dialog.c`
+|Dialogs and message boxes.
+
+|`lib/tui/src/views.c`
+|Tabs, tables, trees, gauges, graphs and scroll bars.
+
+|`lib/tui/backend/dos64.c`
+|DOS64's backend: the screen, the keyboard and the mouse.
+
+|`lib/nls/src/codepages.c`, `console.c`, `dbcs.c`, `nls.c`
+|The code pages, with which DOS64's backend draws lines and boxes in the console's code page.
+|===
+
+The include directories are `lib/tui/include` and `lib/nls/include`. With CMake and the SDK's
+toolchain file, a program named `FIRST.EXE` is built from `first.c` as follows, with `DOS64` set to the directory of
+DOS64's sources:
+
+[source,cmake]
+----
+cmake_minimum_required(VERSION 3.25)
+project(first LANGUAGES C)
+
+set(DOS64 "" CACHE PATH "DOS64's sources")
+set(lib "${DOS64}/lib")
+
+add_executable(first
+    first.c
+    "${lib}/nls/src/codepages.c"
+    "${lib}/nls/src/console.c"
+    "${lib}/nls/src/dbcs.c"
+    "${lib}/nls/src/nls.c"
+    "${lib}/tui/backend/dos64.c"
+    "${lib}/tui/src/dialog.c"
+    "${lib}/tui/src/menu.c"
+    "${lib}/tui/src/screen.c"
+    "${lib}/tui/src/views.c")
+target_include_directories(first PRIVATE "${lib}/nls/include"
+                           "${lib}/tui/include")
+target_compile_options(first PRIVATE -Wall -Wextra
+                       -Wno-missing-field-initializers)
+set_target_properties(first PROPERTIES OUTPUT_NAME FIRST SUFFIX ".EXE"
+                      C_STANDARD 17)
+----
+
+It is configured and built as every program of the SDK is:
+
+----
+cmake -S first -B build -G Ninja -DDOS64=$HOME/dos64 \
+      -DCMAKE_TOOLCHAIN_FILE=$SDK/cmake/dos64-toolchain.cmake
+cmake --build build
+----
+
+A program that has no menus, no dialogs or no views may leave out `menu.c`, `dialog.c` or `views.c`. DOS64's own
+programs build with `-Wall -Wextra` and add `-Wno-missing-field-initializers`, as they describe controls and menu items
+with initializers that leave out the members they do not use.
+
+=== A First Program
+
+This program opens DOS64's screen, fills it with the desktop's blue, writes a line and the status bar, waits for a key
+and closes the screen, which puts back what it showed before:
+
+[source,c]
+----
+#include <stdio.h>
+
+#include <tui/dos64.h>
+
+int main(void)
+{
+    tui_screen screen;
+    tui_event  event;
+
+    if(!tui_dos64_open(&screen, NULL))
+    {
+        printf("FIRST: the screen cannot be used\n");
+        return 1;
+    }
+
+    tui_rect all = {0, 0, (int)screen.rows, (int)screen.columns};
+
+    tui_fill(&screen, all, ' ', screen.theme->desktop);
+    tui_text(&screen, 2, 4, 40, "Hello from DOS64.",
+             screen.theme->desktop, false);
+    tui_status(&screen, "Press any key to leave");
+
+    // tui_event_next() shows what was drawn, then waits.
+    while(tui_event_next(&screen, &event, true))
+        if(event.kind == TUI_EVENT_KEY) break;
+
+    tui_dos64_close(&screen);
+    return 0;
+}
+----
+
+`tui_dos64_open()` gives the screen the size of DOS64's text screen and MS-DOS's colours, which `screen.theme` holds.
+The drawing functions change only the cells in memory: nothing shows until `tui_event_next()` shows what changed,
+before it waits. A click of the mouse is an event too, of the kind `TUI_EVENT_MOUSE`, and the loop goes on waiting
+after it. Once the screen is closed, the program writes to the console again as any other does.

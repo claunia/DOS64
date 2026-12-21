@@ -1,0 +1,419 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The guide's sample chapter: a to-do list built step by step. Its listings are included from the program's real
+// source by tags, so that the book always shows the code that is built.
+
+== A Sample Program, Step by Step
+
+This chapter builds a small but complete program with the library: a to-do list, kept in a text file. It has a menu
+bar, a table of the tasks, a dialog to add and change them, message boxes, a progress window, a status bar, keys of
+its own and the mouse, and it runs on colour and monochrome screens. It is the sample program of this book.
+
+Each section shows a part of the program's source, as it is in the program, and says what it does and why. The
+complete source closes the chapter.
+
+=== What the Program Does
+
+The program is named `TUISAMPL`. It reads a list of tasks from a file, `TODO.TXT` unless another is named, and shows
+them in a table under a menu bar. Each task has a text, a due date, a priority, a category, and whether it is done:
+
+----
+TUISAMPL [/B] [file]
+----
+
+`/B`, or `/MONO`, uses the colours of a monochrome screen. A file that does not exist yet gives an empty list, saved
+under its name.
+
+The file is plain text, a task on each line: done (`X`) or not (`-`), the priority (`H`, `N` or `L`), the due date as
+`YYYY-MM-DD` or nothing, the category and the text, separated by bars:
+
+----
+-|H|2027-01-15|Work|Send the quarterly report
+X|N|2026-12-20|Shopping|Buy wrapping paper
+-|L||Home|Fix the squeaky door
+----
+
+The user works with the menus, as in EDIT, or with keys of the program's own, which the status bar lists:
+kbd:[Ins] adds a task, kbd:[Enter] changes the one selected, kbd:[Del] deletes it, kbd:[Space] marks it done,
+kbd:[F2] saves the list, kbd:[F3] opens another and kbd:[F1] lists the keys. With the mouse, a click selects a task, a
+double click changes it, the wheel scrolls the table, and a click on a key of the status bar does what the key does.
+
+=== The Build File
+
+The library is built with the program: its sources are compiled with the program's own, from the `lib` directory of
+DOS64's sources. This build file names them:
+
+[source,cmake]
+----
+include::../../tests/sdk/tuisample/CMakeLists.txt[tag=build]
+----
+
+`screen.c` has the screen, drawing and the status bar; `menu.c` the menu bar; `dialog.c` the dialogs and message
+boxes; `views.c` the table and the other views. `backend/dos64.c` puts the screen on DOS64's text screen and reads
+the keyboard and the mouse. `lib/nls` holds the code pages, with which the backend shows the lines, shades and check
+marks of code page 437 in the code page the console uses. A program without views can leave `views.c` out.
+
+`-Wno-missing-field-initializers` lets the program describe its menus and controls with designated initializers that
+name only the fields they need: the others are zero, which the library takes as "none" or "no".
+
+The program builds as any project for DOS64, with the SDK's toolchain file, `DOS64_LIB` naming the `lib` directory
+when the project is not in DOS64's sources:
+
+----
+cmake -S tuisample -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE=$SDK/cmake/dos64-toolchain.cmake -DDOS64_LIB=$DOS64/lib
+cmake --build build
+----
+
+`TUISAMPL.EXE` is then in `build`.
+
+=== The Program's Data
+
+The program includes `<tui/dos64.h>`, which declares the functions that open and close DOS64's screen and includes
+`<tui/tui.h>`, with the rest of the library. `<dos64/dos64.h>` gives `dos64_sleep()` and `dos64_stricmp()`; the
+files are read and written with the C library alone.
+
+[source,c]
+----
+include::../../tests/sdk/tuisample/tuisample.c[tag=includes]
+----
+
+The tasks are kept in an array, in the order of the file. The screen is a variable of the program's: every part of
+the program draws on it, and the library keeps nothing of its own outside it.
+
+[source,c]
+----
+include::../../tests/sdk/tuisample/tuisample.c[tag=data]
+----
+
+=== Opening the Screen
+
+`main()` reads the command line, opens the screen, loads the list, runs the program and closes the screen:
+
+[source,c]
+----
+include::../../tests/sdk/tuisample/tuisample.c[tag=main]
+----
+
+`tui_dos64_open()` makes a screen as large as the text screen DOS64 shows: 80 columns by 25 lines, or as many as the
+text mode has. It saves what the text screen shows and where the cursor is, to put them back when the program ends, and
+starts from the same cells, so nothing changes on the screen until the program draws. It hides the text cursor and,
+when there is a mouse, resets it and shows its pointer. Its second argument is the theme, the colours of everything the
+library draws; `NULL` gives MS-DOS 6's.
+
+It fails when the screen cannot be read or memory is short. The program then says so with `printf()`, as it does
+for its switches: while the screen is open, the program owns it, and text written to the console would land among the
+library's cells.
+
+The check mark that the table shows before a done task is code page 437's character `0xFB`. `tui_line()` gives the
+byte that shows it in the code page the console uses, or the nearest character it has; a program that draws lines or
+symbols of code page 437 by itself passes them through `tui_line()` the same way.
+
+=== The Menu Bar
+
+A menu bar is an array of menus, each an array of items. An item has its label, with an ampersand before the letter
+that chooses it, the name of its shortcut key, shown on its right, the command that choosing it gives, and flags:
+
+[source,c]
+----
+include::../../tests/sdk/tuisample/tuisample.c[tag=menus]
+----
+
+The commands are the program's own numbers. 0 is not one of them: `tui_menu_run()` returns 0 when the user leaves
+the menus without choosing. A separator is an item with `TUI_ITEM_SEPARATOR`, and nothing else.
+
+The shortcut is only a name the menu shows. The key itself is the program's to read: the library does not know that
+kbd:[F2] saves. The main loop does, below.
+
+The item arrays are not `const`, as the program changes their flags while it runs: `TUI_ITEM_DISABLED` greys an
+item out and keeps it from being chosen, and `TUI_ITEM_CHECKED` puts a check mark before it, as EDIT does for its
+options. Before each event, the program sets them from its state: the items that act on the selected task are
+disabled when the list is empty, and the View menu's two items are checked when their options are on.
+
+[source,c]
+----
+include::../../tests/sdk/tuisample/tuisample.c[tag=loop]
+----
+
+=== The Main Loop
+
+`run()`, above, is the program's main loop. Each time round it draws the whole screen, waits for an event, and turns
+it into a command:
+
+* `tui_menu_opens()` says whether the event opens the menu bar: kbd:[Alt] pressed and let go alone, kbd:[F10],
+kbd:[Alt] with a menu's letter, or a mouse button pressed on a menu's title. `tui_menu_run()` then runs the menus
+from that event, with the keyboard and the mouse, as EDIT's run, and returns the command chosen, or 0. It puts back
+what the menus covered.
+* Otherwise the table takes the event if it is one of its keys or the mouse is on it, as the next section shows.
+* Otherwise `shortcut()` gives the command of a key of the program's own.
+
+`tui_event_next()` shows what was drawn before it waits, so the loop never calls `tui_flush()` itself. Drawing all
+of the screen each time is simple and fast enough: the library writes to its cells, and shows only the rows from the
+first to the last that changed.
+
+[source,c]
+----
+include::../../tests/sdk/tuisample/tuisample.c[tag=shortcuts]
+----
+
+`shortcut()` leaves the keys with kbd:[Ctrl] or kbd:[Alt] alone: kbd:[Alt] and a letter belongs to the menus, and
+kbd:[Alt+F2] is not kbd:[F2]. Characters arrive as themselves, kbd:[Enter] as 13 and kbd:[Space] as 32; the other
+keys are the `TUI_KEY_` constants, and the function keys follow `TUI_KEY_F1` in order.
+
+`obey()` carries out a command, whether it came from a menu, a key or the mouse:
+
+[source,c]
+----
+include::../../tests/sdk/tuisample/tuisample.c[tag=obey]
+----
+
+=== The Table
+
+The tasks are shown in a table: a `tui_table` with the columns' headings and widths, the number of rows, and a
+function that gives the text of each cell when the table is drawn. The table keeps no text of its own, so it always
+shows the tasks as they are.
+
+[source,c]
+----
+include::../../tests/sdk/tuisample/tuisample.c[tag=table]
+----
+
+A column of width 0 takes what the others leave of the table's width; one blank separates the columns. `right` aligns
+a column's text to the right, as numbers want. `headings` gives the table a line of headings, in the theme's
+`heading` colours; `selected` is the row selected, or -1 for a table whose rows are not chosen.
+
+The rows are not the tasks themselves: the View menu hides the done tasks and sorts the others by their due date. So
+`shown` holds, in the table's order, the index of the task of each row, and `list_tasks()` fills it again after each
+change, keeping the same task selected when it is still shown:
+
+[source,c]
+----
+include::../../tests/sdk/tuisample/tuisample.c[tag=order]
+----
+
+`draw()` draws the screen: a window filling it between the menu bar and the status bar, with the file's name in its
+frame, the table inside it, and the status bar with its keys:
+
+[source,c]
+----
+include::../../tests/sdk/tuisample/tuisample.c[tag=draw]
+----
+
+`tui_table_draw()` draws the rows from `top` on, the selected one in the list's selected colours when the table has the
+focus, and a scroll bar on its right edge when there are more rows than lines. It keeps the selection in sight: when
+`list_tasks()` selects another row, as after a task is added or the list sorted, the table scrolls to it, and when a
+task is deleted or hidden and the rows are fewer, the selection stays on the last of them.
+
+In the main loop, `tui_table_event()` gives the table its keys and the mouse: the arrow keys, kbd:[PgUp],
+kbd:[PgDn], kbd:[Home] and kbd:[End] move the selection; a click selects a row; the wheel scrolls three lines; and
+the scroll bar's arrows scroll a line and its track a page. It returns true when it took the event. Other keys, such
+as kbd:[Enter] and kbd:[Space], it leaves to the program.
+
+`tui_status()` fills the last line with the status bar's colours and writes its text from the second column. MS-DOS
+6's programs list their keys there, as `F1=Help`; the program builds its text from the same table of keys that the
+mouse uses, as its section shows.
+
+=== The Dialog
+
+Adding and changing a task use the same dialog. A dialog is a `tui_dialog`, with its title, its size and its place
+(-1 centres it), and an array of controls, each placed in rows and columns inside the dialog's frame:
+
+[source,c]
+----
+include::../../tests/sdk/tuisample/tuisample.c[tag=dialog]
+----
+
+The task's text and its due date are fields: each edits a buffer of the program's, of `size` bytes with the final
+zero. A label before a field, with a letter after an ampersand, gives the field the focus when the user presses
+kbd:[Alt] and the letter: kbd:[Alt+T] goes to the text, kbd:[Alt+D] to the date. Away from a field, the letter alone
+does it.
+
+`Done` is a check box. High, Normal and Low are radio buttons of one group: choosing one clears the others. The
+category is a list, framed, with its label over it: its `items` are the categories, and `selected` the one chosen.
+In a list, a letter moves to the next item that starts with it; kbd:[Alt] and the letter is still a control's.
+
+The buttons end the dialog: kbd:[Enter] presses the focused button, or the default one, `OK`, from any other control;
+kbd:[Esc] presses the cancel button. kbd:[Tab] and kbd:[Shift+Tab] go from control to control in the array's order.
+
+The dialog checks nothing that is typed: it returns when a button is pressed, with what the user left in the controls.
+The program checks it, and when something is wrong it says so and runs the dialog again:
+
+[source,c]
+----
+include::../../tests/sdk/tuisample/tuisample.c[tag=check]
+----
+
+`tui_dialog_run()` returns the id of the button pressed, or the cancel button's on kbd:[Esc]. It saves what the
+dialog covers and puts it back before it returns, so the dialog can be run again as it is: the fields keep their
+text, the check box and the radio buttons their state, and `focus` names the control that has the focus. The program
+sets it to the field that is wrong, so that the user is put back where the mistake is.
+
+`select_all` selects a field's whole text, so that what the user types replaces it, as in DOS's and Windows' dialogs.
+The library selects it when kbd:[Tab] or a letter brings the focus to the field; for the first focus of a dialog, the
+program sets it, as here for the task's text and for a wrong date.
+
+The date is checked by a function of the program's own:
+
+[source,c]
+----
+include::../../tests/sdk/tuisample/tuisample.c[tag=date]
+----
+
+=== Message Boxes
+
+A message box is one call: `tui_message()` shows a title, lines of text separated by `\n`, centred, and buttons
+separated by `|`, and returns the index of the button pressed. The first button is the default one; kbd:[Esc] presses
+the last. Its last argument, `true`, draws it in the error colours, white on red in MS-DOS 6's, as the checks above do.
+
+Before the program leaves, opens another list or starts a new one, it asks whether to save the changes:
+
+[source,c]
+----
+include::../../tests/sdk/tuisample/tuisample.c[tag=ask_save]
+----
+
+`Cancel` has no letter, but it is the last button, so kbd:[Esc] presses it, as the user expects. An ampersand in a
+button's label marks its letter, as in the dialogs; an ampersand in the text is shown as it is.
+
+Deleting a task asks first; the other commands on the tasks run the dialog:
+
+[source,c]
+----
+include::../../tests/sdk/tuisample/tuisample.c[tag=commands]
+----
+
+The keys are shown in a message box too. Its lines are centred one by one, so the program pads them to the same
+length, which keeps the keys and their descriptions in columns:
+
+[source,c]
+----
+include::../../tests/sdk/tuisample/tuisample.c[tag=help]
+----
+
+=== Saving and Loading
+
+Reading or writing a long file takes time, and a program shows that it is working with a progress window, as ScanDisk
+does. A progress window is a dialog that does not wait for the user: `tui_dialog_show()` saves what it covers and
+draws it; the program changes its controls and draws it again with `tui_dialog_draw()` as the work goes on; and
+`tui_dialog_hide()` puts back what it covered.
+
+[source,c]
+----
+include::../../tests/sdk/tuisample/tuisample.c[tag=progress]
+----
+
+The dialog's controls are a label and a progress bar, which fills from 0 to its `maximum` in full blocks. The dialog's
+`focus` is -1, as it has no control the user works. `tui_dialog_draw()` does not show what it drew: the program calls
+`tui_flush()`, as nothing waits for an event while the work goes on.
+
+A to-do list is small, and DOS64 writes it before the window could be seen. So the sample waits `PACE` milliseconds a
+step, with `dos64_sleep()`, for the reader to see the window work. A real program leaves the wait out.
+
+Saving writes each task as a line, and moves the bar a task at a time:
+
+[source,c]
+----
+include::../../tests/sdk/tuisample/tuisample.c[tag=save]
+----
+
+The file is opened in binary mode, and each line ends with a carriage return and a line feed, as DOS's text files
+do. Loading reads a line at a time, and moves the bar by the bytes read, out of the file's size:
+
+[source,c]
+----
+include::../../tests/sdk/tuisample/tuisample.c[tag=load]
+----
+
+`fgets()` keeps the end of the line; `parse()` cuts it, whether it is a carriage return and a line feed or a line
+feed alone. A line that is not a task is passed over. A date that is not one is dropped, and a category the program
+does not know becomes Other, so that a file edited by hand cannot put a task out of the program's range.
+
+The name of a file to open, or to save a new list under, is asked for with a small dialog of a field and two buttons,
+checked as the task's dialog is:
+
+[source,c]
+----
+include::../../tests/sdk/tuisample/tuisample.c[tag=name]
+----
+
+=== The Mouse
+
+The library gives the program the mouse as events: a button pressed or let go, the pointer moved to another cell, the
+wheel turned, or a button held, each with the row and the column of the cell under the pointer. The menus and the
+dialogs use it by themselves, and the table when `tui_table_event()` is given the event. The program uses it for two
+things more:
+
+[source,c]
+----
+include::../../tests/sdk/tuisample/tuisample.c[tag=mouse]
+----
+
+`status_click()` turns a click on a key of the status bar into that key, so the main loop then treats it as if the
+key had been pressed: a click on `F2=Save` saves, and on `Alt=Menus` it opens the menu bar. It acts as soon as the
+button is pressed, as the menus and the dialogs do; the release that follows comes to whatever the key opened, which
+passes it over.
+
+`on_task()` says whether the event is a double click on a task. The library sets `double_click` when the left button
+is pressed twice on the same cell within half a second; `tui_table_event()` has already selected the row clicked, so
+the main loop then changes the task selected, as kbd:[Enter] does. A double click on the scroll bar or under the last
+row changes nothing.
+
+=== Monochrome Screens
+
+MS-DOS 6's programs take `/B` for a monochrome screen, and DOS64's do too. The theme is the only difference: the
+library has two, `tui_theme_dos`, MS-DOS 6's colours, and `tui_theme_mono`, which uses only what a monochrome
+screen shows: normal, bright and reverse video.
+
+[source,c]
+----
+include::../../tests/sdk/tuisample/tuisample.c[tag=switches]
+----
+
+The program passes the theme it wants to `tui_dos64_open()`:
+
+[source,c]
+----
+include::../../tests/sdk/tuisample/tuisample.c[tag=open]
+----
+
+Every function of the library takes its colours from `screen.theme`, so changing it changes all that is drawn from
+then on. The program's own drawing does the same: `draw()` takes the window's colours from the theme, never as numbers
+of its own, so it follows the theme as the library does.
+
+=== Closing
+
+When the main loop ends, the program closes the screen:
+
+[source,c]
+----
+include::../../tests/sdk/tuisample/tuisample.c[tag=close]
+----
+
+`tui_dos64_close()` puts back what the screen showed when the program started, and the cursor where it was, hides
+the mouse pointer and frees the screen's memory. The user is back at the prompt as they left it. A program that must
+end from deep in its code closes the screen before it calls `exit()`; otherwise the screen stays as the program drew
+it.
+
+=== The Complete Program
+
+This is the whole of the sample program's source, as the sections above showed it in parts:
+
+[source,c]
+----
+include::../../tests/sdk/tuisample/tuisample.c[tags=**]
+----

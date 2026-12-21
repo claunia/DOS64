@@ -1,0 +1,295 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The guide's chapter on the keyboard and the mouse: events, keys and modifiers, the mouse's buttons, moves, wheel,
+// double clicks and repeats, what the library's menus, dialogs and views do with them, what a program does with the
+// rest, and the mouse cursor.
+
+== The Keyboard and the Mouse
+
+Everything the user does reaches a program as an event: a key, or something done with the mouse. The library's
+menus, dialogs and message boxes take the events while they run; between them, the program takes them in its own
+loop, and gives those it does not use itself to the views it shows. This chapter describes the events, what the
+library does with each, and what is left for the program.
+
+=== Events
+
+An event is a `tui_event`:
+
+[source,c]
+----
+typedef struct
+{
+    tui_event_kind kind;
+    uint16_t       key;
+    uint8_t        modifiers;
+    uint8_t        buttons;
+    uint8_t        pressed;
+    uint8_t        released;
+    int8_t         wheel;
+    bool           double_click;
+    bool           repeat;
+    uint16_t       row, column;
+} tui_event;
+----
+
+Its `kind` is `TUI_EVENT_KEY` for a key, which `key` and `modifiers` describe, or `TUI_EVENT_MOUSE` for the mouse,
+which the other members describe; the members that do not belong to its kind are zero.
+
+The `tui_event_next()` function gives the next event. It first shows what the program drew, so that the user sees the
+screen as it is before deciding what to do, then waits for an event when its last argument is true:
+
+[source,c]
+----
+tui_event event;
+
+if(tui_event_next(&screen, &event, true))
+    handle_event(&event);
+----
+
+With `false`, it only looks: it returns false at once when no event is waiting, so a program at work sees whether the
+user pressed kbd:[Esc] without stopping. On DOS64, waiting returns only with an event, and true; a program still
+checks what it returns, as another backend may have no more events to give, in which case the library's menus return
+0 and its dialogs end as with kbd:[Esc].
+
+=== Keys
+
+A key that types a character is that character, in the screen's code page: kbd:[A] is `'a'`, kbd:[Shift+A] is `'A'`,
+and a letter with an accent is its byte in the code page, as the screen shows it. While a DOS64 screen is open, the
+console gives the program the code page's bytes rather than UTF-8. kbd:[Enter] is 13, `'\r'`; kbd:[Esc] is 27;
+kbd:[Tab] is 9, `'\t'`; and kbd:[Backspace] is 8.
+
+The keys that type nothing are the values of `<tui/tui.h>` above 255:
+
+[cols="2,3",options="header"]
+|===
+|Key |Value
+
+|kbd:[Up], kbd:[Down], kbd:[Left], kbd:[Right]
+|`TUI_KEY_UP`, `TUI_KEY_DOWN`, `TUI_KEY_LEFT`, `TUI_KEY_RIGHT`
+
+|kbd:[Home], kbd:[End]
+|`TUI_KEY_HOME`, `TUI_KEY_END`
+
+|kbd:[PgUp], kbd:[PgDn]
+|`TUI_KEY_PAGE_UP`, `TUI_KEY_PAGE_DOWN`
+
+|kbd:[Ins], kbd:[Del]
+|`TUI_KEY_INSERT`, `TUI_KEY_DELETE`
+
+|kbd:[Shift+Tab]
+|`TUI_KEY_BACKTAB`
+
+|kbd:[Alt] pressed and let go alone
+|`TUI_KEY_ALT`
+
+|kbd:[F1] to kbd:[F12]
+|`TUI_KEY_F1` to `TUI_KEY_F12`
+|===
+
+The function keys follow each other, so kbd:[F3] is `TUI_KEY_F1 {plus} 2` and kbd:[F10] is `TUI_KEY_F1 {plus} 9`.
+
+=== Shift, Ctrl and Alt
+
+An event's `modifiers` are the keys that were held when the key was read: `TUI_MOD_SHIFT`, `TUI_MOD_CTRL` and
+`TUI_MOD_ALT`, combined. A program tests them as it needs:
+
+[source,c]
+----
+bool shift = event.modifiers & TUI_MOD_SHIFT;
+bool ctrl  = event.modifiers & TUI_MOD_CTRL;
+
+if(event.key == TUI_KEY_RIGHT && ctrl)
+    next_word(shift);
+----
+
+Each of them comes as DOS gives it:
+
+* kbd:[Shift] with a character key gives the shifted character. kbd:[Shift] with the arrows, kbd:[Home], kbd:[End],
+kbd:[PgUp], kbd:[PgDn], kbd:[Ins], kbd:[Del] and kbd:[F1] to kbd:[F12] gives the same key, with `TUI_MOD_SHIFT`, as
+EDIT selects text with kbd:[Shift] and the arrows.
+* kbd:[Ctrl] with a letter gives its control character, from 1 for kbd:[Ctrl+A] to 26 for kbd:[Ctrl+Z], with
+`TUI_MOD_CTRL`: the letter's code less 64, as `'Z' - 64`. As kbd:[Ctrl+H], kbd:[Ctrl+I], kbd:[Ctrl+M] and kbd:[Ctrl+[]
+give 8, 9, 13 and 27, as kbd:[Backspace], kbd:[Tab], kbd:[Enter] and kbd:[Esc] do, a program tells them apart by
+`TUI_MOD_CTRL`. kbd:[Ctrl] with the arrows, the keys above them, kbd:[Tab] and kbd:[F1] to kbd:[F12] gives the same
+key, with `TUI_MOD_CTRL`.
+* kbd:[Alt] with a letter gives the letter in capitals, with `TUI_MOD_ALT`, whether kbd:[Shift] is held or not:
+kbd:[Alt+F] is `'F'` with `TUI_MOD_ALT`. kbd:[Alt] with a digit of the top row gives the digit, with `TUI_MOD_ALT`, as
+EDIT's kbd:[Alt+1] to kbd:[Alt+9] for its files. kbd:[Alt] with kbd:[F1] to kbd:[F12], the arrows, the keys above
+them, kbd:[Backspace], kbd:[Enter], kbd:[Tab] and kbd:[Esc] gives the same key, with `TUI_MOD_ALT`, as EDIT's
+kbd:[Alt+Backspace], which undoes; with a sign, such as kbd:[-], kbd:[=] or kbd:[;], it gives that sign, as the keys
+of the US layout show it, with `TUI_MOD_ALT`. kbd:[Alt] with the keypad's digits types a character by its code, as in
+DOS: the program gets the character.
+* kbd:[Alt] pressed and let go with no key pressed while it was down gives `TUI_KEY_ALT`, which opens the menus, as in
+MS-DOS 6's programs.
+
+=== The Mouse
+
+A mouse event happens in a cell of the screen, at its `row` and `column`, counted from 0. Its `buttons` are the buttons
+down after it, `TUI_MOUSE_LEFT`, `TUI_MOUSE_RIGHT` and `TUI_MOUSE_MIDDLE`, combined, and its `modifiers` the keys held,
+as for a key. What else it holds says what happened:
+
+[cols="2,5",options="header"]
+|===
+|Event |What it holds
+
+|A button pressed
+|`pressed` holds the button. For the left one, `double_click` is true when it was pressed on the same cell less than
+half a second before: the second press of a double click.
+
+|A button let go
+|`released` holds the button.
+
+|The pointer moved
+|Neither `pressed` nor `released`, nor `wheel`, nor `repeat`: the pointer is now on the cell at `row` and `column`. With
+a button down in `buttons`, it is a drag. An event comes only when the pointer reaches another cell.
+
+|The wheel turned
+|`wheel` holds the steps it turned, positive towards the user, which scrolls down, and negative away from the user,
+which scrolls up.
+
+|Buttons held
+|`repeat` is true: the left or the right button has been held where it is for 400 milliseconds, and an event comes
+every 60 milliseconds while it stays held, as a scroll bar's arrow wants, which scrolls while it is held.
+|===
+
+A click is thus two events: the button pressed, then let go. DOS64 counts the presses and the releases that happen
+between two looks at the mouse, so that a quick click is never lost, and gives them to the program in order, each
+where it happened.
+
+=== What the Library Does With Them
+
+While a menu, a dialog or a message box runs, it takes every event; the program sees none until it returns. In
+short, and as the chapters on them describe in full:
+
+[cols="1,4",options="header"]
+|===
+|Where |Keys and clicks
+
+|The menu bar
+|kbd:[Alt], kbd:[F10] and kbd:[Alt] with a title's letter open it; then the arrows, kbd:[Home], kbd:[End],
+kbd:[Enter], the letters, kbd:[Esc]. Any button of the mouse opens and chooses, pressed on a title or let go on an
+item; the wheel does nothing.
+
+|Dialogs
+|kbd:[Tab], kbd:[Shift+Tab], kbd:[Enter], kbd:[Space], kbd:[Esc], kbd:[Alt] and the letters, the arrows on buttons,
+radio buttons and lists; kbd:[PgUp], kbd:[PgDn], kbd:[Home] and kbd:[End] in lists; the characters, kbd:[Left],
+kbd:[Right], kbd:[Home], kbd:[End], kbd:[Del], kbd:[Backspace] and kbd:[Ins], which turns overtyping on and off, in
+fields, before the dialog's own keys; and the dialog's own keys. The left
+button gives the focus, puts a field's cursor where it is pressed, presses buttons when let go on them, changes
+check boxes, chooses radio buttons, selects items and scrolls lists, held and repeating on their scroll bars; a double
+click on an item of a list presses the default button; the wheel scrolls the list under the pointer.
+
+|Tabs
+|kbd:[Ctrl+PgUp] and kbd:[Ctrl+PgDn] show the tab before or after, and kbd:[Alt] with a tab's letter shows that one;
+with the focus, kbd:[Left] and kbd:[Right] too. Pressing the left button on a tab shows it.
+
+|Tables
+|With the focus, the arrows, kbd:[PgUp], kbd:[PgDn], kbd:[Home] and kbd:[End] move the selection, or scroll a table
+without one. Pressing the left button on a row, or moving over the rows with it held, selects; on the scroll bar, its
+arrows and its track scroll, repeating while it is held; the wheel scrolls three lines a step.
+
+|Trees
+|With the focus, the arrows, kbd:[PgUp], kbd:[PgDn], kbd:[Home] and kbd:[End] move the selection; kbd:[Right] opens a
+node or goes to its first child, kbd:[Left] closes it or goes to its parent; kbd:[Enter] and kbd:[Space] open or close
+it, and the plus and minus keys open and close it. Pressing the left button on a node selects it; on its `{plus}` or
+`-`, or a double click, opens or closes it; the scroll bar and the wheel scroll.
+|===
+
+The right and the middle buttons do nothing in dialogs and views, and a dialog does nothing with a click outside it.
+
+A view is not run as a dialog is: it takes only the events the program gives it, with its function for events, and
+says whether the event changed it or was its own. A view without the focus still takes the mouse events in its area,
+and the tabs their kbd:[Ctrl] and kbd:[Alt] keys, so that a program gives every event to each of its views, and keeps
+for itself those that none used.
+
+=== Events in a Program's Own Loop
+
+Between menus and dialogs, the program takes the events in its own loop, as the chapter on menus shows. It gives each
+event, in this order:
+
+. to the menus, when `tui_menu_opens()` says it opens them;
+. to its shortcuts, the keys that give commands, such as kbd:[F1] for help;
+. to the views it shows, or to its own window, as EDIT gives the keys left to its text, which types them.
+
+A key that nobody uses is left: a program does nothing for a key it does not know, rather than beep or complain.
+
+The mouse is the program's to follow over its own window. EDIT, for one, scrolls its window with the wheel, moves its
+cursor where the left button is pressed, selects text as the pointer is dragged, and stops selecting when the button
+is let go. Such a program keeps in a variable of its own whether a drag it started is going on, as the release may
+come anywhere:
+
+[source,c]
+----
+static bool selecting;
+
+static void handle_mouse(const tui_event *event)
+{
+    if(event->wheel)
+    {
+        scroll(3 * event->wheel);
+        return;
+    }
+
+    if(event->released & TUI_MOUSE_LEFT)
+    {
+        selecting = false;
+        return;
+    }
+
+    if(!(event->buttons & TUI_MOUSE_LEFT) || event->repeat) return;
+
+    if(event->pressed & TUI_MOUSE_LEFT)
+    {
+        if(!inside_text(event->row, event->column)) return;
+
+        move_cursor(event->row, event->column,
+                    event->modifiers & TUI_MOD_SHIFT);
+
+        if(event->double_click) select_word();
+
+        selecting = true;
+    }
+    else if(selecting)
+        extend_selection(event->row, event->column);
+}
+----
+
+A program at work, which does not wait, looks with `tui_event_next()` and `false` between two steps of its work, and
+keeps the events it does not use for later, or leaves them, as the progress window of the chapter on dialogs does with
+the keys other than kbd:[Esc].
+
+=== The Mouse Cursor
+
+The `tui_dos64_open()` function resets the mouse and shows its cursor when DOS64 has a mouse; the mouse's events come
+from then on. `tui_dos64_close()` hides the cursor. A computer with no mouse gives no mouse events, and the library's
+menus and dialogs work as they do with one.
+
+A program that should not use the mouse calls `tui_dos64_use_mouse()` with `false` before it opens its screen: the
+screen then shows no mouse cursor and gives no mouse events.
+
+[source,c]
+----
+tui_dos64_use_mouse(!no_mouse);
+
+if(!tui_dos64_open(&screen, NULL)) return 1;
+----
+
+SETUP does so, as it is used with the keyboard, as MS-DOS's was; DEFRAG does with `/G0`, and ScanDisk when its
+settings say so. Every program of DOS64 can be used with the keyboard alone, and whatever the mouse
+does in a program of the reader's has a key too.

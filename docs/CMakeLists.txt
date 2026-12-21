@@ -34,3 +34,8 @@ dos64_add_manual(cpplib SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/cpplib/CPPLIB.adoc" 
 
 file(GLOB ddk_chapters CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/ddk/*.adoc")
 dos64_add_manual(ddk SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/ddk/DDK.adoc" OUTPUT DDK.pdf DEPENDS ${ddk_chapters})
+
+file(GLOB tui_chapters CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tui/*.adoc")
+set(tui_sample "${PROJECT_SOURCE_DIR}/tests/sdk/tuisample")
+dos64_add_manual(tui SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/tui/TUI.adoc" OUTPUT TUI.pdf
+                 DEPENDS ${tui_chapters} "${tui_sample}/tuisample.c" "${tui_sample}/CMakeLists.txt")

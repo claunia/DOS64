@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The guide to writing text-mode user interfaces with lib/tui, made into TUI.pdf (D273): the guide, a sample program
+// built step by step, then the reference of <tui/tui.h> and <tui/dos64.h>.
+
+= DOS64 Text-Mode User Interface Guide
+:doctype: book
+:revnumber: 0.1
+:version-label: Version
+:toc:
+:toclevels: 2
+:sectnums:
+:sectnumlevels: 2
+:chapter-signifier:
+:toc-title: Table of Contents
+:source-highlighter:
+:experimental:
+
+[preface]
+== Preface
+
+This book describes the text-mode user interface library that DOS64's full-screen programs share, EDIT, SCANDISK,
+DEFRAG, SYSINFO, CONFIGURE and the others: how a program opens the screen, gives it a menu bar, asks with dialogs and
+message boxes, shows information in tabs, tables, trees, gauges and graphs, and takes the keyboard and the mouse, in
+the look and the colours of MS-DOS 6. Its first chapters are the guide; then a sample program is built step by step;
+the reference that follows describes each function of `<tui/tui.h>` and `<tui/dos64.h>` in an entry of its own.
+
+It is written for programmers who know C and want their programs for DOS64 to look and work as DOS64's own do. Calling
+DOS64 itself is described in the DOS64 SDK Reference, and the C library in the DOS64 C Library Reference.
+
+Names that a program or a user types are written in Courier: `tui_open()`, `EDIT`, `Alt+F`.
+
+include::introduction.adoc[]
+
+include::screen.adoc[]
+
+include::menus.adoc[]
+
+include::dialogs.adoc[]
+
+include::views.adoc[]
+
+include::keyboard.adoc[]
+
+include::colours.adoc[]
+
+include::codepages.adoc[]
+
+include::sample.adoc[]
+
+include::reference.adoc[]
+
+include::ref-screen.adoc[]
+
+include::ref-menus.adoc[]
+
+include::ref-dialogs.adoc[]
+
+include::ref-views.adoc[]

@@ -1,0 +1,3 @@
+# The sample program of the Text-Mode User Interface Guide, which shows its source in listings of at most 74 columns.
+BasedOnStyle: InheritParentConfig
+ColumnLimit: 74

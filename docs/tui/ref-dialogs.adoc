@@ -1,0 +1,282 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The reference of the dialogs' and message boxes' functions of <tui/tui.h>: drawing a dialog, running it, showing
+// and hiding one that does not wait, and message boxes.
+
+== Dialog and Message Box Functions
+
+These functions draw and run dialogs, which the program describes in a `tui_dialog` and an array of `tui_control`, and
+show message boxes, as the chapter on dialogs and message boxes describes.
+
+[.function]
+=== tui_dialog_draw
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <tui/tui.h>
+void tui_dialog_draw(tui_screen *screen, tui_dialog *dialog);
+----
+
+Description::
++
+--
+The `tui_dialog_draw` function draws `dialog` on `screen` as it is now: its frame, filled, with its title centred on
+the top edge, its shadow, and each of its controls, the one with the focus last. It is drawn in the dialog's colours of
+the screen's theme, or in its error colours when the dialog's `error` is true. A canvas's `paint` function is called.
+
+It hides the text cursor first, and shows it again in the field, the check box or the radio button that has the
+focus, with `tui_cursor`: a line under the character, or a block while the screen's `overtype` is true. It saves
+nothing of what the dialog covers: `tui_dialog_show` and `tui_dialog_run` do. The cells it draws are shown by
+`tui_flush` or by the next wait for an event.
+
+A program calls it to update a dialog shown with `tui_dialog_show` after it changed the dialog's controls, as a
+progress bar's `value`.
+--
+
+See Also::
+`tui_dialog_show`, `tui_dialog_hide`, `tui_dialog_run`, `tui_flush`
+
+Example::
++
+[source,c]
+----
+#include <tui/tui.h>
+
+static void advance(tui_screen *screen, tui_dialog *dialog,
+                    uint64_t done)
+{
+    // The second control is the dialog's progress bar.
+    dialog->controls[1].value = done;
+    tui_dialog_draw(screen, dialog);
+    tui_flush(screen);
+}
+----
+
+Systems::
+DOS64, host
+
+[.function]
+=== tui_dialog_run
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <tui/tui.h>
+int tui_dialog_run(tui_screen *screen, tui_dialog *dialog);
+----
+
+Description::
++
+--
+The `tui_dialog_run` function runs `dialog` on `screen`: it saves what is under the dialog and its shadow, then draws
+the dialog and takes an event, again and again, until the user presses a button, presses kbd:[Esc], or presses one of
+the dialog's own keys. Then it puts back what was under the dialog, hides the text cursor and shows the screen.
+
+When the dialog's `focus` is not a control that can take the focus, the first one that can has it. The keys and the
+mouse do what the chapter on dialogs describes: kbd:[Tab] and kbd:[Shift+Tab] move the focus, kbd:[Alt] with a
+letter goes to that control, kbd:[Enter] presses the button with the focus or the first default button, kbd:[Esc]
+the cancel button unless it is disabled, and the control with the focus takes the other keys. The dialog's own keys,
+in its `keys`, are looked at before any other, each for its key with its modifiers alone, but for the keys a field
+with the focus edits with: the characters, kbd:[Left], kbd:[Right], kbd:[Home], kbd:[End], kbd:[Backspace], kbd:[Del]
+and kbd:[Ins], without kbd:[Ctrl] or kbd:[Alt], which go to the field. Each field's cursor is put at the end of its
+text when the function starts. kbd:[Ins] in a field turns the screen's `overtype` on or off, and it stays so when the
+function returns; while it is on, a character typed replaces the one at the cursor.
+
+What the user typed and chose stays in the controls: the fields' text, the check boxes' and radio buttons' `checked`,
+the lists' `selected`, `top` and `checks`, and the dialog's `focus`. A program reads them when the function returns,
+and may run the dialog again as it is.
+--
+
+Returns::
+The `id` of the button pressed, or of the dialog's key pressed. kbd:[Esc] gives the cancel button's `id`, or
+`TUI_DIALOG_ESCAPE` when the dialog has no cancel button; so does the end of the backend's events, even while the
+cancel button is disabled.
+
+See Also::
+`tui_dialog_draw`, `tui_message`
+
+Example::
++
+[source,c]
+----
+#include <tui/tui.h>
+
+static bool ask_name(tui_screen *screen, char *name, size_t size)
+{
+    tui_control controls[] = {
+        {.kind = TUI_LABEL, .row = 1, .column = 2,
+         .label = "&Name:"},
+        {.kind = TUI_FIELD, .row = 1, .column = 9, .width = 30,
+         .text = name, .size = size, .select_all = true},
+        {.kind = TUI_BUTTON, .row = 3, .column = 10, .label = "OK",
+         .id = 1, .is_default = true},
+        {.kind = TUI_BUTTON, .row = 3, .column = 22,
+         .label = "Cancel", .id = 0, .is_cancel = true},
+    };
+    tui_dialog dialog = {.title = "Name", .row = -1, .column = -1,
+                         .rows = 7, .columns = 44,
+                         .controls = controls, .count = 4,
+                         .focus = 1};
+
+    return tui_dialog_run(screen, &dialog) == 1;
+}
+----
+
+Systems::
+DOS64, host
+
+[.function]
+=== tui_dialog_show, tui_dialog_hide
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <tui/tui.h>
+uint16_t *tui_dialog_show(tui_screen *screen, tui_dialog *dialog);
+void tui_dialog_hide(tui_screen *screen, tui_dialog *dialog,
+                     uint16_t *saved);
+----
+
+Description::
++
+--
+The `tui_dialog_show` function shows a dialog that does not wait for the user, such as a window of progress: it saves
+the cells under `dialog` and its shadow, in memory from the backend, draws the dialog with `tui_dialog_draw`, shows
+the screen, and returns at once. The program then works, changes the dialog's controls, and draws it again with
+`tui_dialog_draw` and `tui_flush`.
+
+The `tui_dialog_hide` function takes the dialog away: it puts back the cells `saved`, which `tui_dialog_show` gave,
+frees them, hides the text cursor and shows the screen. The dialog must be where it was when it was shown, with the
+same size.
+
+A dialog shown this way takes no events: the program looks for the keys it wants, such as kbd:[Esc] to stop, with
+`tui_event_next` without waiting. Its `focus` is usually -1, as it has no control to focus.
+--
+
+Returns::
+`tui_dialog_show`: the cells it saved, to give to `tui_dialog_hide`, or NULL when memory was short, in which case the
+dialog is shown all the same, but `tui_dialog_hide` cannot put back what was under it.
+
+See Also::
+`tui_dialog_draw`, `tui_event_next`, `tui_save`, `tui_restore`
+
+Example::
++
+[source,c]
+----
+#include <tui/tui.h>
+
+static void copy_all(tui_screen *screen, unsigned count)
+{
+    tui_control controls[] = {
+        {.kind = TUI_LABEL, .row = 1, .column = 2,
+         .label = "Copying the files..."},
+        {.kind = TUI_PROGRESS, .row = 3, .column = 2, .width = 36,
+         .maximum = count},
+    };
+    tui_dialog dialog = {.title = "Copy", .row = -1, .column = -1,
+                         .rows = 7, .columns = 42,
+                         .controls = controls, .count = 2,
+                         .focus = -1};
+    uint16_t  *saved = tui_dialog_show(screen, &dialog);
+
+    for(unsigned i = 0; i < count; i++)
+    {
+        copy_file(i);
+        controls[1].value = i + 1;
+        tui_dialog_draw(screen, &dialog);
+        tui_flush(screen);
+    }
+
+    tui_dialog_hide(screen, &dialog, saved);
+}
+----
+
+Systems::
+DOS64, host
+
+[.function]
+=== tui_message
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <tui/tui.h>
+int tui_message(tui_screen *screen, const char *title,
+                const char *text, const char *buttons, bool error);
+----
+
+Description::
++
+--
+The `tui_message` function shows a message box, centred on `screen`, and waits until the user presses one of its
+buttons. Its `title` is centred on its frame, and may be NULL for none. Its `text` is one line, or several separated
+by `\n`, each centred, shown as it is, ampersands included; at most 16 lines are shown, of at most 76 characters
+each. Its `buttons` are the buttons' labels separated by `|`, as `"&Yes|&No|Cancel"`, with their letters marked by
+an ampersand; at most 4, of at most 23 characters each, which stand in a row centred under the text. With `error`, the
+box is drawn in the error colours.
+
+The first button has the focus and is the default one, which kbd:[Enter] presses; the last is the cancel button,
+which kbd:[Esc] presses. The buttons' letters press them with or without kbd:[Alt]; kbd:[Tab], kbd:[Shift+Tab],
+kbd:[Left] and kbd:[Right] move between them; the mouse presses one when its left button is let go on it. What was
+under the box is put back before the function returns.
+--
+
+Returns::
+The index of the button pressed, from 0 for the first. kbd:[Esc] gives the last button's index, which is 0 when there
+is one button.
+
+See Also::
+`tui_dialog_run`
+
+Example::
++
+[source,c]
+----
+#include <tui/tui.h>
+
+static bool may_leave(tui_screen *screen, bool changed)
+{
+    if(!changed) return true;
+
+    switch(tui_message(screen, "EDIT",
+                       "The file has changed.\nSave it now?",
+                       "&Yes|&No|Cancel", false))
+    {
+        case 0:
+            return save_file(screen);
+        case 1:
+            return true;
+        default:
+            return false;
+    }
+}
+----
+
+Systems::
+DOS64, host

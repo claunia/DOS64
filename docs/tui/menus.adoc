@@ -1,0 +1,350 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The guide's chapter on menus: the menu bar and its menus as data, drawing, opening and running them, the main loop
+// of a program with a menu bar, its shortcuts, and the status bar.
+
+== Menus
+
+A full-screen program of DOS64 has a menu bar on the top row of the screen and a status bar on the bottom one, as
+MS-DOS 6's EDIT has. The bar holds the titles of the menus; each title opens a pull-down menu of items, and choosing an
+item gives the program a command to carry out. The library keeps no menus of its own: a program describes its menu bar
+in a few arrays, draws it, and when the user opens it, lets the library run it until a command is chosen or the user
+leaves.
+
+=== The Menu Bar as Data
+
+Three structures of `<tui/tui.h>` describe a menu bar. An item of a menu is a `tui_menu_item`:
+
+[source,c]
+----
+typedef struct
+{
+    const char *label;     // With its letter after '&'.
+    const char *shortcut;  // Shown on the right, or NULL.
+    int         command;   // What tui_menu_run() returns.
+    uint8_t     flags;     // TUI_ITEM_*.
+} tui_menu_item;
+----
+
+The `label` is the item's text, with an ampersand before the letter that chooses it: `"&Open..."` shows `Open...`
+with its `O` marked, and the user chooses it with kbd:[O] while the menu is open. Two ampersands, `&&`, show one, and
+mark nothing. The `command` is a number of the program's own, which it gets back when the item is chosen.
+
+A menu is a `tui_menu`: its title on the bar, with its letter marked the same way, and its items. The menu bar is a
+`tui_menu_bar`: the menus from left to right, and the row of the screen it is on, which is 0, the top row, in every
+program of DOS64:
+
+[source,c]
+----
+typedef struct
+{
+    const char          *label;
+    const tui_menu_item *items;
+    unsigned             count;
+} tui_menu;
+
+typedef struct
+{
+    tui_menu *menus;
+    unsigned  count;
+    int       row;
+} tui_menu_bar;
+----
+
+A program gives its commands numbers in an enumeration, starting at 1, as `tui_menu_run()` returns 0 when no command
+was chosen. The menus of a small program then read:
+
+[source,c]
+----
+enum
+{
+    CMD_NEW = 1,
+    CMD_OPEN,
+    CMD_SAVE,
+    CMD_EXIT,
+    CMD_WRAP,
+    CMD_ABOUT
+};
+
+static tui_menu_item file_items[] = {
+    {"&New",     NULL,     CMD_NEW,  0},
+    {"&Open...", "F3",     CMD_OPEN, 0},
+    {"&Save",    "Ctrl+S", CMD_SAVE, 0},
+    {"",         NULL,     0,        TUI_ITEM_SEPARATOR},
+    {"E&xit",    NULL,     CMD_EXIT, 0},
+};
+
+static tui_menu_item options_items[] = {
+    {"&Word Wrap", NULL, CMD_WRAP, 0},
+};
+
+static tui_menu_item help_items[] = {
+    {"&About...", NULL, CMD_ABOUT, 0},
+};
+
+static tui_menu menus[] = {
+    {"&File",    file_items,    5},
+    {"&Options", options_items, 1},
+    {"&Help",    help_items,    1},
+};
+
+static tui_menu_bar bar = {menus, 3, 0};
+----
+
+Each menu's letter and each item's letter should be different from the others of the same menu, as the first one
+found is the one taken. As in MS-DOS, an item that opens a dialog ends its label with three dots, and the letters are
+letters or digits of the label, as the user types them.
+
+=== Separators, Check Marks and Disabled Items
+
+An item's `flags` change how it looks and what it does:
+
+[cols="2,5",options="header"]
+|===
+|Flag |What it does
+
+|`TUI_ITEM_SEPARATOR`
+|The item is a line across the menu, between groups of items. Its label, shortcut and command are not used. The
+highlight passes over it, and it cannot be chosen.
+
+|`TUI_ITEM_CHECKED`
+|A check mark is shown before the label, as EDIT shows one before an option that is on.
+
+|`TUI_ITEM_DISABLED`
+|The item is shown in grey and cannot be chosen: neither Enter, its letter nor the mouse chooses it. The highlight
+still reaches it, as in MS-DOS's EDIT, so that the user sees what it is.
+|===
+
+The flags may be combined, as a disabled item that is checked. The library reads them each time it draws a menu, so
+a program changes them in its arrays, which are therefore not `const`, just before it lets the user open the menus:
+it checks the items whose options are on, and disables the commands that cannot be carried out now. EDIT disables Cut,
+Copy and Clear while no text is selected, and Paste while the clipboard is empty:
+
+[source,c]
+----
+static void update_menus(void)
+{
+    file_items[2].flags = changed ? 0 : TUI_ITEM_DISABLED;
+    options_items[0].flags = word_wrap ? TUI_ITEM_CHECKED : 0;
+}
+----
+
+A menu's `count` may change too: EDIT's View menu lists the files it has open, one item each, and sets the menu's
+`count` to the items it filled in. A menu with no item to choose, empty or of separators alone, opens with nothing
+highlighted, and kbd:[Enter] chooses nothing in it.
+
+=== Shortcuts
+
+An item's `shortcut` is a text shown at the right of the item, such as `"Ctrl+S"` or `"F3"`, which tells the user that
+a key gives the same command without opening the menus. The library only shows it: the key is the program's to read,
+as the section on shortcuts below describes. The menu is made wide enough for the longest label and the longest
+shortcut, with room between them.
+
+=== Drawing the Bar
+
+The `tui_menu_bar_draw()` function draws the bar on its row, across the whole width of the screen, in the menu bar's
+colours: the titles one after the other from the second column, each with a blank on either side.
+
+[source,c]
+----
+tui_menu_bar_draw(&screen, &bar, -1, false);
+----
+
+Its last two arguments are what the bar looks like while the menus run: the title that is highlighted, or -1 for
+none, and whether the titles' letters are marked. A program draws it with -1 and `false`, as the bar looks while the
+user is not in the menus: no title highlighted, and the letters not marked, as in MS-DOS 6, where they show only while
+the bar is highlighted. A program draws its bar each time it draws its whole screen, before it waits for the user.
+
+=== Opening the Menus
+
+The user opens the menus as in MS-DOS:
+
+* kbd:[Alt] pressed and let go alone, or kbd:[F10], highlights the bar's first title and marks the titles' letters;
+* kbd:[Alt] with a title's letter, as kbd:[Alt+F], opens that menu at once;
+* pressing a mouse button on a title opens that menu.
+
+The `tui_menu_opens()` function tells whether an event is one of these, so that the program's loop gives it to
+`tui_menu_run()` rather than taking it itself. It knows only the menus' letters: kbd:[Alt] with a letter that no
+title has does not open them, and the program may give such a key a meaning of its own. kbd:[F10] opens the menus
+alone: kbd:[Shift+F10], kbd:[Ctrl+F10] and kbd:[Alt+F10] are the program's keys, as other function keys are.
+
+=== Running the Menus
+
+The `tui_menu_run()` function runs the menus from the event that opened them, until the user chooses an item or
+leaves them. It returns the item's command, or 0. Whatever it drew is gone when it returns: the screen under the open
+menu is put back, the bar is drawn again with no title highlighted and no letters marked, and the screen is shown.
+
+Opened with kbd:[Alt] or kbd:[F10], the bar is highlighted on its first title and no menu is open; opened with
+kbd:[Alt] and a letter, or the mouse, that title's menu is open with its first item highlighted. Then the keys are
+MS-DOS 6's:
+
+[cols="2,5",options="header"]
+|===
+|Key |What it does
+
+|kbd:[Left], kbd:[Right]
+|Go to the title before or after, round from the last to the first. A menu that was open closes, and the new title's
+opens, with its first item highlighted.
+
+|kbd:[Down], kbd:[Enter]
+|On the bar, open the highlighted title's menu.
+
+|kbd:[Up], kbd:[Down]
+|In an open menu, highlight the item above or below, round from the last to the first, passing over separators.
+
+|kbd:[Home], kbd:[End]
+|In an open menu, highlight the first or the last item.
+
+|kbd:[Enter]
+|In an open menu, choose the highlighted item, unless it is disabled.
+
+|A letter
+|On the bar, open the menu with that letter. In an open menu, choose the item with that letter at once, unless it is
+disabled; a letter no item has does nothing.
+
+|kbd:[Alt] and a letter
+|Open the menu with that letter, wherever the user is.
+
+|kbd:[Esc], kbd:[Alt], kbd:[F10]
+|Leave the menus, choosing nothing. kbd:[F10] with kbd:[Shift], kbd:[Ctrl] or kbd:[Alt] does nothing in them.
+|===
+
+Letters are taken in capitals or in small letters alike. With the mouse, as in EDIT:
+
+* Pressing a button on a title opens its menu; the menu stays open when the button is let go on the title.
+* Moving the pointer through the menu with the button held highlights the item under it, and letting go of the
+button on an item chooses it, unless it is disabled or a separator. Pressing on an item and letting go there, a click,
+chooses it too.
+* Moving onto another title with the button held opens that title's menu.
+* Pressing a button anywhere else, or letting it go anywhere but on a title or an item after pressing it in the menus,
+leaves the menus. The click that leaves them is used up: the program does not get it. A release whose press the menus
+did not see, as that of a click on a status bar's kbd:[Alt] that the program turned into `TUI_KEY_ALT`, does
+nothing in them.
+
+The wheel does nothing in the menus. Every mouse button does the same, as the menus do not tell them apart.
+
+=== The Main Loop
+
+A program with a menu bar spends its life in one loop: it draws its screen, waits for an event, and gives the event
+to the menus, to its own shortcuts or to what it shows. The loop of the small program above:
+
+[source,c]
+----
+bool done = false;
+
+while(!done)
+{
+    tui_event event;
+    int       command = 0;
+
+    draw_screen(&screen);
+
+    if(!tui_event_next(&screen, &event, true)) continue;
+
+    if(tui_menu_opens(&bar, &event))
+    {
+        update_menus();
+        command = tui_menu_run(&screen, &bar, &event);
+    }
+    else if(!(command = shortcut(&event)))
+        handle_event(&event);
+
+    switch(command)
+    {
+        case CMD_NEW:
+            new_file();
+            break;
+        case CMD_OPEN:
+            open_file();
+            break;
+        case CMD_EXIT:
+            done = ask_to_save();
+            break;
+        default:
+            break;
+    }
+}
+----
+
+Here `draw_screen()` fills the screen, draws the bar with `tui_menu_bar_draw()` and the status bar with
+`tui_status()`, and the program's own window between them. As the program draws its whole screen at the top of each
+turn, what a menu or a dialog left on it does not matter. `tui_event_next()` shows the screen before it waits, so the
+program never calls `tui_flush()` in this loop.
+
+The program asks `tui_menu_opens()` before it handles a mouse event of its own, as a click on the bar's titles is
+the menus', and before its own keys, as kbd:[Alt] with a menu's letter is too. It sets its menus' flags just before
+`tui_menu_run()`, when they show what is true now.
+
+=== Shortcuts Outside the Menus
+
+The keys shown beside items, and the others a program has, such as kbd:[F1] for help, work while the menus are
+closed, and the program reads them itself. It does so in a function of its own, called before the keys go to what the
+program shows, so that a shortcut is never typed into a document. EDIT's handles its function keys and kbd:[Alt] with
+a digit, which shows that file, and gives back whether it took the key; its other shortcuts, such as kbd:[Ctrl+Z] for
+Undo and kbd:[Shift+Del] for Cut, are read with its editing keys. In the program above, the function gives the
+command the key stands for, so that a shortcut and its menu item run the same code:
+
+[source,c]
+----
+static int shortcut(const tui_event *event)
+{
+    bool ctrl = event->modifiers & TUI_MOD_CTRL;
+
+    if(event->kind != TUI_EVENT_KEY) return 0;
+
+    if(event->key == TUI_KEY_F1 + 2) return CMD_OPEN;
+
+    // Ctrl+S comes as character 19, Ctrl and S.
+    if(ctrl && event->key == 'S' - 64)
+        return changed ? CMD_SAVE : 0;
+
+    return 0;
+}
+----
+
+A shortcut whose item is disabled does nothing, as the item would: the function checks what `update_menus()`
+checks, or calls it and reads the item's flags. How each key comes to the program, kbd:[Ctrl] with a letter among
+them, is in the chapter on the keyboard and the mouse.
+
+=== The Status Bar
+
+The status bar is the last row of the screen. The `tui_status()` function fills it in the status bar's colours and
+writes a text from its second column, in which an ampersand marks a letter, as in labels:
+
+[source,c]
+----
+tui_status(&screen, " &F1=Help   Alt=Menus   F3=Open");
+----
+
+Each ampersand marks the character after it, so a status bar marks as many keys as it names, as
+`"&F1=Help  &F3=Open"` does; two ampersands show one. A program usually tells there which keys it has, as MS-DOS 6's
+programs do, and writes more on the same row with `tui_text()` once `tui_status()` has drawn it: EDIT shows the line
+and the column of its cursor at the right of the row:
+
+[source,c]
+----
+int width = (int)strlen(position);
+
+tui_text(&screen, (int)screen.rows - 1,
+         (int)screen.columns - width - 1, width, position,
+         screen.theme->status, false);
+----
+
+A program changes the status bar's text as what the keys do changes, as EDIT does while the user sizes a window
+with the arrows, and draws it again with the rest of its screen each turn of its loop.

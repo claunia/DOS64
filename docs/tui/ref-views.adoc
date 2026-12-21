@@ -1,0 +1,496 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The reference's chapter on the views: the scroll bar, tabs, tables, trees, gauges and graphs.
+
+== View Functions
+
+These functions draw the views, the parts of windows larger than a dialog, and give them the events. A view keeps its
+state in a structure the program owns, is drawn where the program says, and takes the events the program gives it,
+with the focus when the program says it has it. The chapter on views tells how a program lays out a window of them.
+
+[.function]
+=== tui_scroll_bar
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <tui/tui.h>
+void tui_scroll_bar(tui_screen *screen, int row, int column,
+                    int height, int top, int total, int shown,
+                    uint8_t attribute);
+----
+
+Description::
++
+--
+The `tui_scroll_bar` function draws a vertical scroll bar in column `column`, from row `row`, `height` cells high, in
+`attribute`: an arrow up in its first cell, an arrow down in its last, and between them a track of light shade with a
+full block, the thumb. The thumb shows where `top`, the first of `shown` lines shown at a time, lies among `total`
+lines: at the top of the track for the first line, at its bottom for the last page. When `total` is not more than
+`shown`, the thumb is at the top.
+
+A scroll bar less than three cells high is not drawn. The shade and the block are drawn through `tui_line`, so they
+show in every code page.
+
+Tables and trees draw their own scroll bars; a program draws one for a window it draws itself, and handles the clicks
+on it: an arrow scrolls a line, the track above or below the thumb a page.
+--
+
+See Also::
+`tui_table_draw`, `tui_tree_draw`, `tui_line`
+
+Example::
++
+[source,c]
+----
+#include <tui/tui.h>
+
+/* A document of count lines, from line top, in rect. */
+void draw_document(tui_screen *screen, tui_rect rect,
+                   const char *const *lines, int count, int top)
+{
+    const tui_theme *t     = screen->theme;
+    int              width = rect.columns - 1;
+
+    tui_fill(screen, rect, ' ', t->list);
+
+    for(int r = 0; r < rect.rows && top + r < count; r++)
+        tui_text(screen, rect.row + r, rect.column, width,
+                 lines[top + r], t->list, false);
+
+    if(count > rect.rows)
+        tui_scroll_bar(screen, rect.row, rect.column + width,
+                       rect.rows, top, count, rect.rows, t->list);
+}
+----
+
+Systems::
+DOS64, host
+
+[.function]
+=== tui_tabs_draw, tui_tabs_event
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <tui/tui.h>
+
+typedef struct
+{
+    const char *const *labels;
+    unsigned           count;
+    int                selected;
+} tui_tabs;
+
+void tui_tabs_draw(tui_screen *screen, int row, int column,
+                   int width, const tui_tabs *tabs, bool focused);
+bool tui_tabs_event(tui_tabs *tabs, int row, int column, int width,
+                    const tui_event *event, bool focused);
+----
+
+Description::
++
+--
+A `tui_tabs` is a row of `count` tabs, whose labels are `labels`, each with its letter after an ampersand; `selected`
+is the index of the tab shown.
+
+The `tui_tabs_draw` function draws the tabs in row `row`, from column `column`, in at most `width` cells. It fills
+those cells in the theme's `tab` colour and draws each tab as its label with a blank on each side, the letter in
+`tab_hotkey`. The tab shown is in `tab_selected`, its letter too; when `focused`, the blanks on each side of it are
+triangles pointing at it. A tab that does not fit whole in `width` is not drawn, nor those after it.
+
+The `tui_tabs_event` function gives the tabs the event `event`, with the same `row`, `column` and `width` as they are
+drawn with:
+
+* kbd:[Ctrl+PgDn] selects the next tab and kbd:[Ctrl+PgUp] the one before, the first coming after the last;
+* when `focused`, kbd:[Right] and kbd:[Left] do the same;
+* Alt with a tab's letter selects that tab;
+* a press of the left button on a tab in row `row` selects it; a tab that is not drawn, as it does not fit, is not
+selected.
+
+Alt with a letter that a menu of the menu bar also has opens that menu when the program gives the event to
+`tui_menu_opens` first.
+--
+
+Returns::
+`tui_tabs_event`: true when another tab is selected, false when the event did not change the tab shown, or when there
+are no tabs.
+
+See Also::
+`tui_label`, `tui_menu_opens`
+
+Example::
++
+[source,c]
+----
+#include <tui/tui.h>
+
+static const char *const labels[] = {"&General", "&Memory",
+                                     "&Disks"};
+static tui_tabs tabs = {labels, 3, 0};
+
+void draw_page(tui_screen *screen, int page);
+
+/* Gives the tabs an event; a new tab shows its page. */
+void tabs_event(tui_screen *screen, const tui_event *e, bool focused)
+{
+    if(tui_tabs_event(&tabs, 1, 0, (int)screen->columns, e, focused))
+    {
+        tui_tabs_draw(screen, 1, 0, (int)screen->columns, &tabs,
+                      focused);
+        draw_page(screen, tabs.selected);
+    }
+}
+----
+
+Systems::
+DOS64, host
+
+[.function]
+=== tui_table_draw, tui_table_event
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <tui/tui.h>
+
+typedef struct
+{
+    const char *heading;
+    int         width;
+    bool        right;
+} tui_column;
+
+typedef struct
+{
+    const tui_column *columns;
+    unsigned          column_count;
+    unsigned          rows;
+    const char *(*cell)(void *context, unsigned row,
+                        unsigned column);
+    void *context;
+    bool  headings;
+    int   selected;
+    int   top;
+    int   drawn;
+} tui_table;
+
+void tui_table_draw(tui_screen *screen, tui_rect rect,
+                    tui_table *table, bool focused);
+bool tui_table_event(tui_table *table, tui_rect rect,
+                     const tui_event *event, bool focused);
+----
+
+Description::
++
+--
+A `tui_table` is a table of `rows` rows in `column_count` columns, described by `columns`: each column has a
+`heading`, a `width` in cells, and its text aligned to the right when `right`. One column may have a width of 0; it
+takes the cells the others leave. Columns are separated by a blank. A table has 16 columns at most.
+
+The table holds no text: `cell` gives the text of each cell, called with `context`, the row and the column as the cell
+is drawn; NULL is an empty cell. The text is used at once, so it may be in a buffer that the next call reuses.
+
+When `headings` is true, the first line of the table shows the columns' headings. `selected` is the row selected, or
+-1 for a table whose rows are not chosen; `top` is the first row shown. `drawn` is the library's: the row selected
+when the table was last drawn.
+
+The `tui_table_draw` function draws the table in `rect`. The rows are in the theme's `list` colour, the headings in
+`heading`, and the selected row in `list_selected` when `focused`, in `field` when not. A text longer than its column
+is cut. When the table has more rows than the lines it shows, and shows three lines or more, the last column of `rect`
+holds a scroll bar. A table of more than 16 columns is not drawn.
+
+Before it draws, the function keeps `selected` and `top` in range, and brings into sight a row selected since the
+table was last drawn, by the program or by an event, and the selection when fewer rows left it past the last one. A
+selection the wheel or the scroll bar scrolled out of sight stays out of it.
+
+The `tui_table_event` function gives the table the event `event`, with the same `rect` as it is drawn in. When
+`focused`, kbd:[Up], kbd:[Down], kbd:[PgUp], kbd:[PgDn], kbd:[Home] and kbd:[End] move the selection and scroll the
+table so that the selected row is shown, or, in a table without a selection, scroll it. In `rect`, focused or not:
+
+* in a table with a selection, the left button on a row selects it, while it is held too, so that dragging the pointer
+moves the selection;
+* the left button on the scroll bar's arrows scrolls a line, and on its track a page, again and again while it is held;
+* the wheel scrolls three rows a step, leaving the selection where it is.
+
+It keeps `selected` and `top` in range.
+--
+
+Returns::
+`tui_table_event`: true when the table took the event: one of its keys, or any mouse event in `rect`, the headings'
+line included. False for other keys, for keys when not `focused`, for mouse events outside `rect`, and for a `rect`
+with no line for rows.
+
+See Also::
+`tui_scroll_bar`, `tui_tree_draw`
+
+Example::
++
+[source,c]
+----
+#include <tui/tui.h>
+
+static const char *const names[] = {"Processor", "Memory",
+                                    "Disks", "Network"};
+static const tui_column column[] = {{"", 0, false}};
+
+static const char *name(void *context, unsigned row,
+                        unsigned column)
+{
+    (void)context;
+    (void)column;
+    return names[row];
+}
+
+static tui_table pages = {.columns = column, .column_count = 1,
+                          .rows = 4, .cell = name, .selected = 0};
+
+/* The list of pages; true when another page is selected. */
+bool pages_event(tui_screen *screen, const tui_event *e,
+                 bool focused)
+{
+    tui_rect rect  = {2, 1, 10, 20};
+    int      old   = pages.selected;
+
+    tui_table_event(&pages, rect, e, focused);
+    tui_table_draw(screen, rect, &pages, focused);
+    return pages.selected != old;
+}
+----
+
+Systems::
+DOS64, host
+
+[.function]
+=== tui_tree_draw, tui_tree_event
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <tui/tui.h>
+
+typedef struct
+{
+    const char *label;
+    uint8_t     depth;
+    bool        open;
+} tui_tree_node;
+
+typedef struct
+{
+    tui_tree_node *nodes;
+    unsigned       count;
+    int            selected;
+    int            top;
+} tui_tree;
+
+void tui_tree_draw(tui_screen *screen, tui_rect rect,
+                   tui_tree *tree, bool focused);
+bool tui_tree_event(tui_tree *tree, tui_rect rect,
+                    const tui_event *event, bool focused);
+----
+
+Description::
++
+--
+A `tui_tree` is a tree of `count` nodes, `nodes`, in the order they are shown: each node's children come right after
+it, one `depth` deeper, the top nodes at depth 0. A node has children when the node after it is deeper; its children
+are shown when it is `open`. `selected` is the index in `nodes` of the node selected, and `top` the first line shown,
+counted among the nodes shown.
+
+The `tui_tree_draw` function draws the tree in `rect`, in the theme's `list` colour: each node two cells further in
+than its parent, with lines joining it to its parent, a `+` before a closed node with children and a `-` before an open
+one, then its label. The selected node's label is in `list_selected` when `focused`, in `field` when not. When more
+nodes are shown than `rect` has rows, and it has three rows or more, its last column holds a scroll bar. Labels are cut
+at the edge of `rect`. A tree may have any number of nodes.
+
+The `tui_tree_event` function gives the tree the event `event`, with the same `rect` as it is drawn in. When
+`focused`:
+
+* kbd:[Up], kbd:[Down], kbd:[PgUp], kbd:[PgDn], kbd:[Home] and kbd:[End] move the selection among the nodes shown;
+* kbd:[Right] opens a closed node with children, and on an open one selects its first child;
+* kbd:[Left] closes an open node with children, and on any other selects its parent, if it has one;
+* kbd:[Enter] and kbd:[Space] open a closed node and close an open one; kbd:[+] opens it and kbd:[-] closes it.
+
+In `rect`, focused or not, a press of the left button selects the node on its line, and opens or closes it when it is on
+the node's `+` or `-`, or is a double click. The left button on the scroll bar's arrows scrolls a line and on its track
+a page, again and again while it is held, and the wheel scrolls three lines a step.
+
+After a key or a click, the tree opens the parents of the selected node and scrolls so that it is shown.
+--
+
+Returns::
+`tui_tree_event`: true when the tree took the event: one of its keys, or any mouse event in `rect`. False for other
+keys, for keys when not `focused`, for mouse events outside `rect`, and for a tree with no nodes.
+
+See Also::
+`tui_table_draw`, `tui_scroll_bar`
+
+Example::
++
+[source,c]
+----
+#include <tui/tui.h>
+
+static tui_tree_node nodes[] = {
+    {"C:\\", 0, true},
+    {"DOS64", 1, false},
+    {"NLS", 2, false},
+    {"APPS", 1, false},
+    {"BIN", 2, false},
+};
+static tui_tree tree = {nodes, 5, 0, 0};
+
+void show_directory(const char *name);
+
+/* The tree of directories; a new selection shows its files. */
+void tree_event(tui_screen *screen, const tui_event *e, bool focused)
+{
+    tui_rect rect = {2, 1, 18, 26};
+    int      old  = tree.selected;
+
+    if(!tui_tree_event(&tree, rect, e, focused)) return;
+
+    tui_tree_draw(screen, rect, &tree, focused);
+
+    if(tree.selected != old)
+        show_directory(nodes[tree.selected].label);
+}
+----
+
+Systems::
+DOS64, host
+
+[.function]
+=== tui_gauge
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <tui/tui.h>
+void tui_gauge(tui_screen *screen, int row, int column, int width,
+               uint64_t value, uint64_t maximum, const char *text,
+               uint8_t attribute, uint8_t done_attribute);
+----
+
+Description::
++
+--
+The `tui_gauge` function draws a bar of `width` cells from column `column` of row `row`, which shows `value` out of
+`maximum`: as many cells as `value` is of `width`, rounded down, are full blocks in `done_attribute`, from the left,
+and the rest light shade in `attribute`. A `value` above `maximum` fills the bar; a `maximum` of 0 leaves it empty.
+
+When `text` is not NULL, it is drawn centred over the bar: over the empty part in `attribute`, and over the full part
+in `done_attribute` with its foreground and background swapped. On a screen of a double-byte code page, a pair of
+`text` is written whole, in the colours of its first cell, and a pair the bar's ends would cut is left out.
+--
+
+See Also::
+`tui_graph`, `tui_dialog_draw`
+
+Example::
++
+[source,c]
+----
+#include <stdio.h>
+#include <tui/tui.h>
+
+void show_progress(tui_screen *screen, uint64_t done, uint64_t total)
+{
+    const tui_theme *t = screen->theme;
+    char             text[8];
+
+    snprintf(text, sizeof(text), "%u%%",
+             total ? (unsigned)(done * 100 / total) : 0);
+    tui_gauge(screen, 12, 10, 60, done, total, text, t->progress,
+              t->progress_done);
+    tui_flush(screen);
+}
+----
+
+Systems::
+DOS64, host
+
+[.function]
+=== tui_graph
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <tui/tui.h>
+void tui_graph(tui_screen *screen, tui_rect rect,
+               const uint32_t *values, unsigned count,
+               uint32_t maximum, uint8_t attribute);
+----
+
+Description::
++
+--
+The `tui_graph` function draws a bar graph of the `count` values of `values` in `rect`: one column for each value, from
+the left column, its bar rising from the bottom row in proportion to the value out of `maximum`, which fills the whole
+height. Each bar is counted in half cells, full blocks up to its last half, which is a lower half block, so that `rect`
+shows twice as many steps as it has rows. A value above `maximum` is drawn as `maximum`.
+
+When there are more values than `rect` has columns, the last ones are drawn. The bars are in the foreground of
+`attribute`, on its background, which fills the rest of `rect`. With a `maximum` of 0, only the background is drawn.
+--
+
+See Also::
+`tui_gauge`
+
+Example::
++
+[source,c]
+----
+#include <string.h>
+#include <tui/tui.h>
+
+#define HISTORY 60
+
+static uint32_t load[HISTORY];
+static unsigned count;
+
+/* Adds a second's load, in percent, and draws the last minute. */
+void add_load(tui_screen *screen, tui_rect rect, uint32_t percent)
+{
+    if(count == HISTORY)
+        memmove(load, load + 1, (HISTORY - 1) * sizeof(load[0]));
+    else
+        count++;
+
+    load[count - 1] = percent;
+    tui_graph(screen, rect, load, count, 100,
+              screen->theme->progress);
+}
+----
+
+Systems::
+DOS64, host

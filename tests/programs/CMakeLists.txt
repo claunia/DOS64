@@ -119,6 +119,10 @@ if(DOS64_BUILD_SDK)
     dos64_add_sdk_program(tuidemo "${PROJECT_SOURCE_DIR}/tests/sdk/tuidemo" TUIDEMO.EXE)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/tuidemo/TUIDEMO.EXE" DESTINATION TESTS/TUIDEMO.EXE
                      DEPENDS sdk-program-tuidemo)
+    dos64_add_sdk_program(tuisample "${PROJECT_SOURCE_DIR}/tests/sdk/tuisample" TUISAMPL.EXE)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/tuisample/TUISAMPL.EXE" DESTINATION TESTS/TUISAMPL.EXE
+                     DEPENDS sdk-program-tuisample)
+    dos64_stage_file(FILE "${PROJECT_SOURCE_DIR}/tests/sdk/tuisample/TODO.TXT" DESTINATION TESTS/TODO.TXT)
     dos64_add_sdk_program(mousetst "${PROJECT_SOURCE_DIR}/tests/sdk/mousetst" MOUSETST.EXE)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/mousetst/MOUSETST.EXE" DESTINATION TESTS/MOUSETST.EXE
                      DEPENDS sdk-program-mousetst)

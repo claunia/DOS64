@@ -1,0 +1,214 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The reference of the menu bar's functions of <tui/tui.h>: drawing the bar, telling whether an event opens it, and
+// running it.
+
+== Menu Functions
+
+These functions draw a program's menu bar and run its menus, from the `tui_menu_bar`, `tui_menu` and `tui_menu_item`
+structures the program fills in, as the chapter on menus describes.
+
+[.function]
+=== tui_menu_bar_draw
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <tui/tui.h>
+void tui_menu_bar_draw(tui_screen *screen, const tui_menu_bar *bar,
+                       int highlighted, bool letters);
+----
+
+Description::
++
+--
+The `tui_menu_bar_draw` function draws the menu bar `bar` on its row of `screen`, across the screen's whole width, in
+the theme's `menu_bar` colours. The menus' titles stand one after the other from the second column, each with a blank
+on either side.
+
+The title at index `highlighted` is drawn in the `menu_selected` colours, and none when it is -1. With `letters`, the
+titles' letters are marked in the `menu_hotkey` colours, or `menu_selected_hotkey` on the highlighted title; without,
+they are in the colours of the rest of their title. A program draws its bar with -1 and `false`, which is how it looks
+while the menus are closed; `tui_menu_run` draws it the other ways while the menus run.
+
+The bar is drawn into the screen's cells, which `tui_flush` or the next wait for an event shows.
+--
+
+See Also::
+`tui_menu_opens`, `tui_menu_run`, `tui_status`
+
+Example::
++
+[source,c]
+----
+#include <tui/tui.h>
+
+static void draw_screen(tui_screen *screen, const tui_menu_bar *bar)
+{
+    tui_fill(screen,
+             (tui_rect){1, 0, (int)screen->rows - 2,
+                        (int)screen->columns},
+             ' ', screen->theme->desktop);
+    tui_menu_bar_draw(screen, bar, -1, false);
+    tui_status(screen, " &F1=Help   Alt=Menus");
+}
+----
+
+Systems::
+DOS64, host
+
+[.function]
+=== tui_menu_opens
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <tui/tui.h>
+bool tui_menu_opens(const tui_menu_bar *bar, const tui_event *event);
+----
+
+Description::
++
+--
+The `tui_menu_opens` function tells whether `event` opens the menu bar `bar`, so that a program gives it to
+`tui_menu_run` rather than handling it itself. These events open it:
+
+* `TUI_KEY_ALT`: kbd:[Alt] pressed and let go alone;
+* `TUI_KEY_F1 {plus} 9` with no modifiers: kbd:[F10] alone;
+* a letter with `TUI_MOD_ALT` that is the letter of one of the bar's titles, in capitals or not;
+* any button of the mouse pressed on the bar's row, over one of its titles.
+
+kbd:[Alt] with a letter that no title has does not open the bar, nor does kbd:[F10] with kbd:[Shift], kbd:[Ctrl] or
+kbd:[Alt].
+--
+
+Returns::
+True when the event opens the menu bar, false when it does not.
+
+See Also::
+`tui_menu_run`, `tui_event_next`
+
+Example::
++
+[source,c]
+----
+#include <tui/tui.h>
+
+tui_event event;
+
+if(tui_event_next(&screen, &event, true) &&
+   tui_menu_opens(&bar, &event))
+    command = tui_menu_run(&screen, &bar, &event);
+----
+
+Systems::
+DOS64, host
+
+[.function]
+=== tui_menu_run
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <tui/tui.h>
+int tui_menu_run(tui_screen *screen, const tui_menu_bar *bar,
+                 const tui_event *event);
+----
+
+Description::
++
+--
+The `tui_menu_run` function runs the menu bar `bar` on `screen`, from `event`, the event that opened it, for which
+`tui_menu_opens` returned true, until the user chooses an item or leaves the menus.
+
+After kbd:[Alt] or kbd:[F10], the first title is highlighted with the titles' letters marked, and no menu is open.
+After kbd:[Alt] with a title's letter, or a mouse button pressed on a title, that title's menu is open, its first item
+that is not a separator highlighted. Any other event starts as kbd:[Alt] does.
+
+Then kbd:[Left] and kbd:[Right] go from title to title, round from the last to the first; kbd:[Down] or kbd:[Enter]
+opens the highlighted title's menu; kbd:[Up], kbd:[Down], kbd:[Home] and kbd:[End] move through an open menu, past its
+separators; kbd:[Enter] chooses the highlighted item; a letter opens the menu with that letter while none is open, and
+chooses the item with that letter in an open menu; kbd:[Alt] with a letter opens that letter's menu; kbd:[Esc],
+kbd:[Alt] and kbd:[F10] alone leave. With the mouse, a press on a title opens its menu, which stays open when the
+button is let go there; letting go of the button on an item chooses it, after a click or a drag through the menu; a
+press anywhere else, or letting go anywhere but on a title or an item, leaves. Only a release whose press the function
+saw does anything: the release of a press that came before `event` is passed over. The wheel does nothing.
+
+Disabled items can be highlighted but not chosen. Separators can be neither.
+
+Before it returns, it puts back what was under the menu it opened, draws the bar with no title highlighted and no
+letters marked, and shows the screen.
+
+A menu with no item, or with separators alone, opens with nothing highlighted, and nothing in it can be chosen.
+--
+
+Returns::
+The `command` of the item chosen, or 0 when the user left the menus without choosing one, or when the screen's
+backend gave no more events.
+
+See Also::
+`tui_menu_opens`, `tui_menu_bar_draw`
+
+Example::
++
+[source,c]
+----
+#include <tui/tui.h>
+
+enum { CMD_OPEN = 1, CMD_EXIT };
+
+static tui_menu_item file_items[] = {
+    {"&Open...", "F3", CMD_OPEN, 0},
+    {"",         NULL, 0,        TUI_ITEM_SEPARATOR},
+    {"E&xit",    NULL, CMD_EXIT, 0},
+};
+
+static tui_menu     menus[] = {{"&File", file_items, 3}};
+static tui_menu_bar bar     = {menus, 1, 0};
+
+static bool run_once(tui_screen *screen)
+{
+    tui_event event;
+
+    tui_menu_bar_draw(screen, &bar, -1, false);
+
+    if(!tui_event_next(screen, &event, true)) return false;
+
+    if(tui_menu_opens(&bar, &event))
+        switch(tui_menu_run(screen, &bar, &event))
+        {
+            case CMD_OPEN:
+                open_file(screen);
+                break;
+            case CMD_EXIT:
+                return false;
+        }
+
+    return true;
+}
+----
+
+Systems::
+DOS64, host

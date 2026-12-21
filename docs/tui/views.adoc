@@ -1,0 +1,344 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The guide's chapter on the views: the scroll bar, tabs, tables, trees, gauges and graphs, and windows laid out
+// with them.
+
+== Views
+
+A dialog asks the user something and goes away. Some programs show far more than a dialog holds, and keep it on the
+screen while the user looks through it: SYSINFO lists its pages on the left of the screen and shows the page chosen on
+the right, and DEFRAG's report shows a tree of directories beside a table of their files. The library's _views_ are
+the parts such windows are made of: tabs, tables, trees, gauges and graphs, and the scroll bar they share with the
+dialogs' lists.
+
+=== Views and Dialogs
+
+A dialog runs itself. `tui_dialog_run()` draws it, reads the events, moves the focus from control to control, and
+returns when a button is pressed. A view does none of this. The program:
+
+* places it, giving the rectangle or the row and the columns it takes on the screen;
+* draws it, calling its draw function each time the screen is drawn;
+* gives it the events, calling its event function with each event the program reads, and says whether the view has
+the focus;
+* keeps its state, in a structure of the program's own: the table's selected row and the first row shown, the tab
+shown, which nodes of a tree are open.
+
+A view keeps nothing anywhere else, so a program may have as many as it wants, draw one or several of them in a window
+of its own making, and decide itself which one takes the keys. Frames, titles and the window around the views are drawn
+by the program with `tui_fill()` and `tui_frame()`.
+
+The event functions return true when the view took the event, so that a program gives an event to one view after
+another until one takes it. Keys go to a view only when the program says it has the focus. The mouse goes to the view
+the pointer is in, focused or not, as the views look at where each mouse event happened.
+
+Views draw in the theme's colours of the dialogs' lists: the window, the selected row with the focus, and without it
+the colours of a field. Tabs and tables' headings have colours of their own. The chapter on colours names them.
+
+=== The Scroll Bar
+
+`tui_scroll_bar()` draws a vertical scroll bar in one column: an arrow up in its first row, an arrow down in its last,
+and between them a track of light shade with a full block, the thumb, where the lines shown lie among all the lines. It
+is the scroll bar of MS-DOS 6's lists, and of the dialogs' lists. It takes the first line shown, the number of lines,
+and how many are shown at a time; with fewer lines than are shown, the thumb stays at the top. A scroll bar needs three
+rows at least: one less draws nothing.
+
+Tables and trees draw their scroll bar themselves, in their rectangle's last column, when they have more rows than they
+show and their rectangle is three rows high or more, and they take the mouse on it. A program draws one with
+`tui_scroll_bar()` for a window of its own, as SYSINFO does for the page it shows, and handles its clicks itself. The
+views take the clicks this way, and a program does well to do the same:
+
+* a click on an arrow scrolls a line, and holding the button scrolls on, as the mouse repeats the event;
+* a click on the track above or below the thumb scrolls a page;
+* the wheel scrolls three lines a step.
+
+The thumb is not dragged.
+
+=== Tabs
+
+Tabs are a row of labels, one of which is shown, as the pages of a notebook are. The program keeps
+them in a `tui_tabs`: the labels, their number, and the index of the one shown in `selected`. Each label marks its
+letter with an ampersand, as menus and controls do.
+
+`tui_tabs_draw()` draws them from a column of a row, in at most as many cells as it is given. The row is filled in the
+tabs' colour; each tab is its label with a blank on each side, its letter in the colour of tabs' letters. The tab shown
+is in its own colour, and with the focus it has a small triangle on each side pointing at it. A tab that does not fit
+whole is left out, with those after it.
+
+`tui_tabs_event()` gives the tabs an event:
+
+* kbd:[Ctrl+PgDn] shows the next tab and kbd:[Ctrl+PgUp] the one before, from the last to the first and back, focused
+or not;
+* with the focus, kbd:[Right] and kbd:[Left] do the same;
+* Alt with a tab's letter shows that tab;
+* a press of the left button on a tab shows it, of the tabs that are drawn.
+
+It returns true only when another tab is shown, so that the program then draws the new tab's page. A program with a
+menu bar gives the tabs Alt with a letter before the menu bar sees it, or gives them letters that no menu has, as
+`tui_menu_opens()` takes Alt with a menu's letter.
+
+What lies under the tabs is the program's: it draws the page of the tab shown, with the views it wants.
+
+=== Tables
+
+A table shows rows of text in columns, under the columns' headings, as SYSINFO's list of pages and DEFRAG's list of
+files do. Its rows may be chosen, one at a time, or only looked at.
+
+The program describes the columns in an array of `tui_column`: each one's heading, its width in cells, and whether its
+text is aligned to the right, as numbers are. One column may have a width of 0, and takes the cells the others leave.
+Columns are separated by a blank. A table has 16 columns at most: one with more is not drawn.
+
+The table itself is a `tui_table`:
+
+`columns`, `column_count`:: The columns.
+
+`rows`:: The number of rows.
+
+`cell`, `context`:: The function that gives the text of a cell, and what it is given.
+
+`headings`:: The first line of the table shows the headings, in the headings' colour.
+
+`selected`:: The row selected, or -1 for a table whose rows are not chosen.
+
+`top`:: The first row shown.
+
+`drawn`:: The library's own: the row selected when the table was last drawn. The program leaves it alone.
+
+The table holds no text. As it draws each cell, it calls `cell` with `context`, the row and the column, and shows the
+text the function gives, cut at the column's width; NULL is an empty cell. The text needs to last only until the cell is
+drawn, so one buffer serves for every cell, as in the example below. A table of a million rows thus costs nothing more
+than one of ten, and its text is always what the program has now.
+
+With a selected row, the table is a list to choose from: the arrows move the selection, and it is drawn in the selected
+colours, those of a field when the table does not have the focus, so that the user sees where it is. With `selected`
+at -1, the table is a list of names and values, as SYSINFO's pages are: the arrows scroll it.
+
+`tui_table_draw()` draws the table in a rectangle, with its scroll bar in the last column when it has more rows than it
+shows. It keeps `top` in range and the selection in sight: a row the program selected since the table was last drawn, as
+after filling it again, is scrolled to, and when the table has fewer rows than before, the selection moves to its last
+row and the table shows it. A table the wheel scrolled away from its selection stays as the wheel left it.
+`tui_table_event()` gives it an event. With the focus, kbd:[Up], kbd:[Down], kbd:[PgUp], kbd:[PgDn], kbd:[Home] and
+kbd:[End] move the selection, which the table keeps in view, or scroll the table when it has none. The mouse, in the
+rectangle:
+
+* the left button on a row selects it, and holding it down while moving the pointer selects the rows it passes over;
+* the left button on the scroll bar scrolls, as the scroll bar does;
+* the wheel scrolls the table, leaving the selection where it was.
+
+The table takes every mouse event in its rectangle, the headings' line included, and returns true for them. It takes
+no other key: Enter, which most programs use to open what is selected, is the program's, after the table has had the
+event. This program shows a table of files, and a message box with a file's name when Enter is pressed:
+
+[source,c]
+----
+#include <stdio.h>
+#include <tui/dos64.h>
+
+typedef struct
+{
+    const char *name;
+    unsigned    size;
+} file;
+
+static const file files[] = {
+    {"AUTOEXEC.BAT", 112}, {"COMMAND.COM", 70144},
+    {"CONFIG.SYS", 96},    {"README.TXT", 5120},
+};
+
+static const tui_column columns[] = {
+    {"Name", 0, false},
+    {"Size", 8, true},
+};
+
+static const char *cell(void *context, unsigned row, unsigned column)
+{
+    static char size[16];
+
+    (void)context;
+
+    if(column == 0) return files[row].name;
+
+    snprintf(size, sizeof(size), "%u", files[row].size);
+    return size;
+}
+
+int main(void)
+{
+    tui_screen screen;
+    tui_table  table = {.columns = columns, .column_count = 2,
+                        .rows = 4, .cell = cell, .headings = true,
+                        .selected = 0};
+    tui_rect   window = {1, 1, 12, 32}, inside = {2, 2, 10, 30};
+
+    if(!tui_dos64_open(&screen, NULL)) return 1;
+
+    for(;;)
+    {
+        const tui_theme *t = screen.theme;
+        tui_event        e;
+
+        tui_fill(&screen, window, ' ', t->list);
+        tui_frame(&screen, window, t->list, true, "Files", t->list);
+        tui_table_draw(&screen, inside, &table, true);
+        tui_status(&screen, "Enter=Open  Esc=Exit");
+
+        if(!tui_event_next(&screen, &e, true)) continue;
+
+        if(tui_table_event(&table, inside, &e, true)) continue;
+
+        if(e.kind != TUI_EVENT_KEY) continue;
+
+        if(e.key == 27) break;
+
+        if(e.key == '\r')
+            tui_message(&screen, "Open", files[table.selected].name,
+                        "OK", false);
+    }
+
+    tui_dos64_close(&screen);
+    return 0;
+}
+----
+
+=== Trees
+
+A tree shows nodes under nodes, as the directories of a disk are, each one's children under it and further in, joined
+to it by lines. The program gives the nodes in a list, in the order they are shown, each with its depth: 0 for the
+nodes at the top, and a node's children right after it, one deeper, with their own children after each of them. A node
+has children when the node after it is deeper. Each node is a `tui_tree_node`: its label, its depth, and whether it is
+open, its children shown.
+
+The tree is a `tui_tree`: the nodes, their number, the index of the selected node in `selected`, and in `top` the first
+line shown, counted among the nodes shown, not among all the nodes. The nodes are the program's, and the tree changes
+only their `open`.
+
+`tui_tree_draw()` draws the tree in a rectangle: each node two cells further in than its parent, joined to it with
+lines, a `+` before a closed node with children and a `-` before an open one, and its label after it. The selected
+node's label is in the selected colours, as a table's row is. When more nodes are shown than the rectangle has rows, and
+it has three rows or more, its last column holds a scroll bar.
+
+`tui_tree_event()` gives the tree an event. With the focus:
+
+* kbd:[Up], kbd:[Down], kbd:[PgUp], kbd:[PgDn], kbd:[Home] and kbd:[End] move the selection among the nodes shown;
+* kbd:[Right] opens a closed node, and on an open one goes to its first child;
+* kbd:[Left] closes an open node, and on another goes to its parent;
+* kbd:[Enter] and kbd:[Space] open a closed node and close an open one, kbd:[+] opens it and kbd:[-] closes it.
+
+In the rectangle, a press of the left button selects the node on its line; on the node's `+` or `-`, or with a double
+click anywhere on its line, it also opens or closes it. The left button on the scroll bar and the wheel scroll the tree
+as they scroll a table.
+
+As it takes a key or a click, the tree opens the parents of the selected node and moves `top` so that the node is in
+view. A program that sets `selected` itself, to show a directory it has found, does the same before it draws the tree.
+A program that closes a node itself moves the selection out of it first, to the node it closes, as the tree does: a
+selected node that is not shown is not drawn.
+
+A program shows what belongs to the selected node beside the tree, as DEFRAG shows the files of the selected directory
+in a table: after each event it compares `selected` with the node it shows, and when they differ, it fills the table
+again.
+
+=== Gauges and Graphs
+
+`tui_gauge()` draws a bar of one row that fills from the left as a value grows towards its maximum, as ScanDisk's and
+Defrag's progress bars do. Its done part is full blocks, in one attribute, and the rest light shade, in another, both
+given by the call: SYSINFO draws its memory and disk bars with the theme's `progress` and `progress_done`. A text, such
+as `42%`, can be drawn over the middle of the bar; where the bar is full, the text takes the done part's colours with
+the foreground and the background swapped, so that it is read over it. On a screen of a double-byte code page, a
+character of two bytes in the text is drawn whole, in the colours of its first cell. A maximum of 0 draws an empty bar.
+
+`tui_graph()` draws a bar graph in a rectangle, as a monitor of the processor's load does: one column for each value,
+from the left, its bar rising from the bottom row as high as the value is of the maximum. Bars are counted in half
+cells, the last one a lower half block, so that a graph of ten rows shows twenty steps. When there are more values than
+columns, the last ones are shown: a program that adds a value at the end of its array each second sees the graph move to
+the left. The bars are in the attribute's foreground, on its background, which fills the rest of the rectangle.
+
+[source,c]
+----
+uint32_t load[60];   /* The last minute, a value each second. */
+unsigned count;      /* How many there are. */
+
+void draw_load(tui_screen *screen, tui_rect rect)
+{
+    tui_graph(screen, rect, load, count, 100,
+              screen->theme->progress);
+}
+----
+
+=== A Window of Views
+
+SYSINFO's screen is a model of a window of views. Under the menu bar, its left window lists the pages in a table of one
+column, with a selected row; its right window shows the page selected, which SYSINFO draws itself, line by line, with a
+scroll bar. The status bar is at the bottom. One window has the focus at a time, and it has a double frame, the other a
+single one.
+
+The program keeps which window has the focus in a variable of its own, and gives it to each view as it draws it and as
+it gives it the events. kbd:[Tab] and kbd:[Shift+Tab] move the focus from one window to the other, and a click in a
+window gives it the focus. Each time round its loop, the program:
+
+. draws the whole screen: the menu bar, each window's frame, double for the one with the focus, the views in them,
+and the status bar;
+. waits for an event with `tui_event_next()`, which shows what was drawn;
+. gives the event to the menu bar first, when `tui_menu_opens()` says it opens it, then looks at its own keys:
+kbd:[Esc], kbd:[F1], kbd:[F5], kbd:[Tab];
+. gives it to the views, one after the other, each told whether it has the focus, until one takes it;
+. looks at what changed: when the table's selection is another page, it collects that page.
+
+DEFRAG's report of fragmented files works the same way with a tree of the directories on the left and a table of the
+selected directory's files on the right. Its loop, cut down to the views:
+
+[source,c]
+----
+bool on_tree = true;
+
+for(;;)
+{
+    /* The frames, double for the window with the focus. */
+    tui_frame(screen, left_frame, t->dialog, on_tree,
+              "Directories", t->dialog_title);
+    tui_frame(screen, right_frame, t->dialog, !on_tree,
+              "Files", t->dialog_title);
+    tui_tree_draw(screen, left, &tree, on_tree);
+    tui_table_draw(screen, right, &table, !on_tree);
+
+    tui_event e;
+
+    if(!tui_event_next(screen, &e, true)) continue;
+
+    if(e.kind == TUI_EVENT_KEY && e.key == 27) break;
+
+    if(e.kind == TUI_EVENT_KEY &&
+       (e.key == '\t' || e.key == TUI_KEY_BACKTAB))
+    {
+        on_tree = !on_tree;
+        continue;
+    }
+
+    /* A click gives the focus to the window it is in. */
+    if(e.kind == TUI_EVENT_MOUSE && e.pressed)
+        on_tree = e.column < right_frame.column;
+
+    if(!tui_tree_event(&tree, left, &e, on_tree))
+        tui_table_event(&table, right, &e, !on_tree);
+
+    if(tree.selected != shown)
+        show_files(&table, shown = tree.selected);
+}
+----
+
+Drawing everything again after each event keeps the program simple: nothing on the screen is ever left as it was before
+a change. Each view draws from its structure alone, so the screen always shows what the structures hold.

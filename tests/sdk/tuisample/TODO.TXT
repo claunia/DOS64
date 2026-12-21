@@ -1,0 +1,12 @@
+-|H|2027-01-15|Work|Send the quarterly report
+-|N|2027-01-08|Home|Pay the electricity bill
+X|N|2026-12-20|Shopping|Buy wrapping paper
+-|L||Home|Fix the squeaky door
+-|N|2027-01-10|Health|Book a dental check-up
+-|H|2026-12-31|Shopping|Order the cake for New Year
+X|H|2026-12-18|Work|Back up the file server
+-|N|2027-02-01|Work|Renew the domain names
+-|L||Other|Sort the old photographs
+-|N|2027-01-05|Home|Return the library books
+X|L|2026-12-15|Health|Collect the new glasses
+-|N||Shopping|Buy batteries for the remote

@@ -1,0 +1,898 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The reference's chapter on the screen: opening and closing it, events, drawing, and DOS64's own screen.
+
+== The Screen and Drawing
+
+These functions open and close a screen, show what changed on it, give the events, and draw on its cells: characters,
+text, labels, frames, shadows and the status bar, and save and restore areas under windows. The last ones open and
+close DOS64's own screen, with its backend. The drawing functions write into the cells in memory only, and clip what
+they draw to the screen; what they draw shows at the next `tui_flush()`, which every function that waits for the user
+calls first.
+
+[.function]
+=== tui_open, tui_close
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <tui/tui.h>
+bool tui_open(tui_screen *screen, unsigned columns, unsigned rows,
+              const tui_backend *backend, const tui_theme *theme);
+void tui_close(tui_screen *screen);
+----
+
+Description::
++
+--
+The `tui_open` function sets up `screen` as a screen of `columns` cells by `rows` with a backend of the program's own,
+`backend`, which it copies, and the colours `theme`, or MS-DOS 6's, `tui_theme_dos`, when `theme` is NULL. It takes
+the cells from the backend's `allocate`, makes each a blank in light grey on black, and marks every row to be shown
+at the next flush. The screen's `overtype` starts false: typing inserts.
+
+`tui_close` gives the cells back with the backend's `free`. It may be called again, or after a `tui_open` that
+failed, and then does nothing. A screen without cells, one whose `tui_open` failed or that was closed, shows nothing:
+`tui_flush` does not call the backend for it.
+
+On DOS64, a program opens the screen with `tui_dos64_open` instead, which gives it DOS64's backend and the text
+screen's size.
+--
+
+Returns::
+`tui_open`: true, or false when `allocate` gives no memory.
+
+See Also::
+`tui_dos64_open`, `tui_flush`, `tui_event_next`
+
+Example::
++
+[source,c]
+----
+#include <stdlib.h>
+#include <tui/tui.h>
+
+static void present(void *context, const uint16_t *cells,
+                    unsigned columns, unsigned top, unsigned count)
+{
+    (void)context, (void)cells, (void)columns, (void)top, (void)count;
+}
+
+static bool next_event(void *context, tui_event *event, bool wait)
+{
+    (void)context, (void)event, (void)wait;
+    return false;
+}
+
+static void cursor(void *context, unsigned row, unsigned column,
+                   tui_cursor_shape shape)
+{
+    (void)context, (void)row, (void)column, (void)shape;
+}
+
+int main(void)
+{
+    tui_screen  screen;
+    tui_backend backend = {.present    = present,
+                           .next_event = next_event,
+                           .cursor     = cursor,
+                           .allocate   = malloc,
+                           .free       = free};
+
+    if(!tui_open(&screen, 80, 25, &backend, NULL)) return 1;
+
+    tui_text(&screen, 0, 0, 80, "In memory", 0x07, false);
+    tui_close(&screen);
+    return 0;
+}
+----
+
+Systems::
+DOS64, and other systems with a backend of their own
+
+[.function]
+=== tui_flush
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <tui/tui.h>
+void tui_flush(tui_screen *screen);
+----
+
+Description::
++
+--
+The `tui_flush` function shows what was drawn since the last flush. The screen keeps the first and the last row that
+changed, in `dirty_top` and `dirty_bottom`; `tui_flush` gives the backend's `present` those rows and every row between
+them, whole, and then none is changed. With nothing changed, it does nothing.
+
+`tui_event_next` flushes before it looks for an event, and so do the menus, the dialogs and the message boxes, which
+wait through it, as they finish, and `tui_dialog_show` and `tui_dialog_hide`. A program calls `tui_flush` itself when
+it draws without waiting, as between two steps of its work.
+--
+
+See Also::
+`tui_event_next`, `tui_dialog_show`
+
+Example::
++
+[source,c]
+----
+#include <stdio.h>
+#include <dos64/dos64.h>
+#include <tui/tui.h>
+
+void count_down(tui_screen *screen, int seconds)
+{
+    char text[16];
+
+    for(int i = seconds; i >= 0; i--)
+    {
+        snprintf(text, sizeof(text), "%d", i);
+        tui_text(screen, 10, 40, 4, text, 0x1F, true);
+        tui_flush(screen);
+        dos64_sleep(1000);
+    }
+}
+----
+
+Systems::
+DOS64, and other systems with a backend of their own
+
+[.function]
+=== tui_event_next
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <tui/tui.h>
+bool tui_event_next(tui_screen *screen, tui_event *event, bool wait);
+----
+
+Description::
++
+--
+The `tui_event_next` function flushes the screen, sets every member of `event` to zero, and asks the backend for the
+next event: a key, or something the mouse did. With `wait` true it waits until there is one; with `wait` false it only
+looks, and returns at once.
+
+A key event has `kind` `TUI_EVENT_KEY`, the key in `key`, a character or a `TUI_KEY_*` code, and the keys held with it
+in `modifiers`. A mouse event has `kind` `TUI_EVENT_MOUSE`, the cell in `row` and `column`, the buttons down in
+`buttons`, those the event pressed and let go of in `pressed` and `released`, the wheel's steps in `wheel`, and
+`double_click` and `repeat`. The chapters on the screen and on the keyboard and the mouse describe them.
+--
+
+Returns::
+True with an event in `event`. False when `wait` is false and there is none, or when the backend has no more events
+to give; DOS64's backend never returns false while it waits.
+
+See Also::
+`tui_flush`, `tui_menu_opens`, `tui_dialog_run`
+
+Example::
++
+[source,c]
+----
+#include <tui/tui.h>
+
+/* Waits for Enter or Esc, or a click: true for Enter or a click. */
+bool confirm(tui_screen *screen)
+{
+    tui_event event;
+
+    while(tui_event_next(screen, &event, true))
+    {
+        if(event.kind == TUI_EVENT_MOUSE &&
+           (event.pressed & TUI_MOUSE_LEFT))
+            return true;
+
+        if(event.kind == TUI_EVENT_KEY && event.key == 13)
+            return true;
+
+        if(event.kind == TUI_EVENT_KEY && event.key == 27)
+            return false;
+    }
+
+    return false;
+}
+----
+
+Systems::
+DOS64, and other systems with a backend of their own
+
+[.function]
+=== tui_put
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <tui/tui.h>
+void tui_put(tui_screen *screen, int row, int column, uint8_t character,
+             uint8_t attribute);
+----
+
+Description::
++
+--
+The `tui_put` function writes `character` in `attribute` into the cell at `row` and `column`. A cell outside the
+screen is not written.
+
+On a double-byte code page's screen, a character two cells wide whose half `tui_put` overwrites loses its other half
+too, which becomes a blank: the chapter on code pages tells why.
+--
+
+See Also::
+`tui_fill`, `tui_text`, `tui_line`, `tui_put_pair`
+
+Example::
++
+[source,c]
+----
+#include <tui/tui.h>
+
+/* A check mark, or a blank, between brackets. */
+void mark(tui_screen *screen, int row, int column, bool on)
+{
+    uint8_t colour = screen->theme->dialog;
+
+    tui_put(screen, row, column, '[', colour);
+    tui_put(screen, row, column + 1,
+            on ? tui_line(screen, 0xFB) : ' ', colour);
+    tui_put(screen, row, column + 2, ']', colour);
+}
+----
+
+Systems::
+DOS64, and other systems with a backend of their own
+
+[.function]
+=== tui_put_pair
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <tui/tui.h>
+void tui_put_pair(tui_screen *screen, int row, int column, uint8_t lead,
+                  uint8_t trail, uint8_t attribute);
+----
+
+Description::
+The `tui_put_pair` function writes a character of a double-byte code page, its `lead` byte and its `trail` byte, in
+`attribute`, into the cells at `column` and the one after it, as such a character is two cells wide. In the last
+column, where half of it would not show, it writes a blank instead. A cell outside the screen is not written. The
+chapter on code pages describes double-byte code pages; `tui_text` and `tui_label` call `tui_put_pair` by themselves.
+
+See Also::
+`tui_lead_byte`, `tui_put`, `tui_text`
+
+Systems::
+DOS64, and other systems with a backend of their own
+
+[.function]
+=== tui_lead_byte
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <tui/tui.h>
+bool tui_lead_byte(const tui_screen *screen, uint8_t byte);
+----
+
+Description::
+The `tui_lead_byte` function tells whether `byte` starts a character of two bytes on the screen's code page: it is
+in one of the ranges of the backend's `lead_bytes`. On a single-byte code page's screen, whose backend has no lead
+bytes, it is always false. A program that walks through text of its own, as an editor through its lines, uses it to
+keep a character's two bytes together.
+
+Returns::
+True when `byte` is a lead byte.
+
+See Also::
+`tui_put_pair`, `tui_text`
+
+Systems::
+DOS64, and other systems with a backend of their own
+
+[.function]
+=== tui_line
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <tui/tui.h>
+uint8_t tui_line(const tui_screen *screen, uint8_t character);
+----
+
+Description::
+The `tui_line` function gives the byte that shows code page 437's `character` on the screen: one of its lines, boxes,
+shades and blocks, or another of its characters from 0x80 on, as the check mark, 0xFB. On a screen of code page 437
+it is `character` itself; on another code page, the byte that code page has for it, or the nearest one, or an ASCII
+character. Bytes below 0x80 are given back as they are. A program draws every character of code page 437 above 0x7F
+through `tui_line`, so that it shows on every code page.
+
+Returns::
+The byte to write.
+
+See Also::
+`tui_put`, `tui_fill`
+
+Example::
++
+[source,c]
+----
+#include <tui/tui.h>
+
+/* A horizontal line across a window. */
+void rule(tui_screen *screen, tui_rect window, int row)
+{
+    uint8_t line = tui_line(screen, 0xC4);
+
+    for(int c = 1; c < window.columns - 1; c++)
+        tui_put(screen, window.row + row, window.column + c, line,
+                screen->theme->dialog);
+}
+----
+
+Systems::
+DOS64, and other systems with a backend of their own
+
+[.function]
+=== tui_fill
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <tui/tui.h>
+void tui_fill(tui_screen *screen, tui_rect rect, uint8_t character,
+              uint8_t attribute);
+----
+
+Description::
+The `tui_fill` function writes `character` in `attribute` into every cell of the area `rect`. The cells outside the
+screen are not written.
+
+See Also::
+`tui_put`, `tui_line`, `tui_frame`
+
+Example::
++
+[source,c]
+----
+#include <tui/tui.h>
+
+/* The desktop: a shade between the menu bar and the status bar. */
+void desktop(tui_screen *screen)
+{
+    tui_rect area = {1, 0, (int)screen->rows - 2,
+                     (int)screen->columns};
+
+    tui_fill(screen, area, tui_line(screen, 0xB1),
+             screen->theme->desktop);
+}
+----
+
+Systems::
+DOS64, and other systems with a backend of their own
+
+[.function]
+=== tui_text
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <tui/tui.h>
+int tui_text(tui_screen *screen, int row, int column, int width,
+             const char *text, uint8_t attribute, bool pad);
+----
+
+Description::
++
+--
+The `tui_text` function writes the string `text` in `attribute` from the cell at `row` and `column`, at most `width`
+cells of it: the rest is left out. With `pad` true, it then writes blanks to the end of `width`, so that a shorter
+text covers a longer one written there before. The text is written as it is, an ampersand included.
+
+On a double-byte code page's screen, a character of two bytes takes two cells, and one that does not fit whole at the
+end of `width` leaves a blank there.
+--
+
+Returns::
+The cells the text took, without the blanks of `pad`.
+
+See Also::
+`tui_label`, `tui_put`
+
+Example::
++
+[source,c]
+----
+#include <tui/tui.h>
+
+/* A field of 12 cells showing a file's name. */
+void show_name(tui_screen *screen, const char *name)
+{
+    tui_text(screen, 4, 20, 12, name, screen->theme->field, true);
+}
+----
+
+Systems::
+DOS64, and other systems with a backend of their own
+
+[.function]
+=== tui_label
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <tui/tui.h>
+int tui_label(tui_screen *screen, int row, int column, const char *label,
+              uint8_t attribute, uint8_t hot_attribute);
+----
+
+Description::
++
+--
+The `tui_label` function writes a label from the cell at `row` and `column`: `label` without the ampersands that mark
+its letters, in `attribute`, and each character after an ampersand in `hot_attribute`, as the menus, the buttons and
+the status bar show it. The first marked character is the label's letter, which `tui_label_hotkey` gives; the others
+are marked as well, as the keys a status bar names are.
+
+`&&` is written as one ampersand, not marked. The label takes the cells `tui_label_width` counts. The label is not
+cut: it is written whole, as far as the screen goes.
+--
+
+Returns::
+The cells the label took.
+
+See Also::
+`tui_label_width`, `tui_label_hotkey`, `tui_text`, `tui_status`
+
+Example::
++
+[source,c]
+----
+#include <tui/tui.h>
+
+/* A label centred on a row of a window. */
+void centre(tui_screen *screen, tui_rect window, int row,
+            const char *label)
+{
+    int at = window.column +
+             (window.columns - tui_label_width(label)) / 2;
+
+    tui_label(screen, window.row + row, at, label,
+              screen->theme->dialog, screen->theme->dialog_hotkey);
+}
+----
+
+Systems::
+DOS64, and other systems with a backend of their own
+
+[.function]
+=== tui_label_width, tui_label_hotkey
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <tui/tui.h>
+int tui_label_width(const char *label);
+char tui_label_hotkey(const char *label);
+----
+
+Description::
++
+--
+The `tui_label_width` function counts the cells `label` takes on the screen: its bytes, less one for each ampersand
+followed by a character. It does not draw.
+
+The `tui_label_hotkey` function gives the letter `label` marks with an ampersand, the first character after an
+ampersand that is not another ampersand. A lower-case letter of ASCII is given in capitals, so that it compares with
+the key of an event with kbd:[Alt], which is in capitals too.
+--
+
+Returns::
+`tui_label_width`: the cells. `tui_label_hotkey`: the letter, or 0 when the label marks none.
+
+See Also::
+`tui_label`
+
+Example::
++
+[source,c]
+----
+#include <tui/tui.h>
+
+/* Whether an event chooses the label: Alt with its letter. */
+bool chooses(const tui_event *event, const char *label)
+{
+    char letter = tui_label_hotkey(label);
+
+    return letter && event->kind == TUI_EVENT_KEY &&
+           (event->modifiers & TUI_MOD_ALT) &&
+           event->key == (uint8_t)letter;
+}
+----
+
+Systems::
+DOS64, and other systems with a backend of their own
+
+[.function]
+=== tui_frame
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <tui/tui.h>
+void tui_frame(tui_screen *screen, tui_rect rect, uint8_t attribute,
+               bool double_line, const char *title,
+               uint8_t title_attribute);
+----
+
+Description::
++
+--
+The `tui_frame` function draws a frame on the edge of the area `rect`, in `attribute`: the lines of its sides and its
+four corners, single lines, or double ones when `double_line` is true. The lines are code page 437's, through
+`tui_line`. The inside of the area is not touched.
+
+When `title` is not NULL nor empty, it is written centred on the top edge in `title_attribute`, with a blank on each
+side, as MS-DOS's windows have it; a title longer than the frame is cut. The title is written as it is: an ampersand
+in it is not a mark.
+--
+
+See Also::
+`tui_fill`, `tui_shadow`, `tui_line`
+
+Example::
++
+[source,c]
+----
+#include <tui/tui.h>
+
+void window(tui_screen *screen, tui_rect area, const char *title)
+{
+    const tui_theme *theme = screen->theme;
+
+    tui_fill(screen, area, ' ', theme->dialog);
+    tui_frame(screen, area, theme->dialog, false, title,
+              theme->dialog_title);
+    tui_shadow(screen, area);
+}
+----
+
+Systems::
+DOS64, and other systems with a backend of their own
+
+[.function]
+=== tui_shadow
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <tui/tui.h>
+void tui_shadow(tui_screen *screen, tui_rect rect);
+----
+
+Description::
+The `tui_shadow` function casts the shadow of MS-DOS's windows from the area `rect`: on the two columns to its right,
+from its second row to the row below it, and on the row below it, from its third column on. The cells there keep their
+characters and take the theme's `shadow` attribute, dark grey on black in MS-DOS's colours, so that what lies under
+the shadow can still be read. To be taken away with what it falls on, the area saved under a window with a shadow is
+one row deeper and two columns wider than the window.
+
+See Also::
+`tui_frame`, `tui_save`
+
+Example::
++
+See `tui_frame`.
+
+Systems::
+DOS64, and other systems with a backend of their own
+
+[.function]
+=== tui_save, tui_restore
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <tui/tui.h>
+uint16_t *tui_save(tui_screen *screen, tui_rect rect);
+void tui_restore(tui_screen *screen, tui_rect rect, uint16_t *saved);
+----
+
+Description::
++
+--
+The `tui_save` function copies the cells of the area `rect` into a block from the backend's `allocate`, so that what
+a window covers can be put back. The area may lie partly off the screen. On a double-byte code page's screen it also
+keeps the half outside the area of a character the area's edge cuts.
+
+The `tui_restore` function writes the cells `saved` back into the area `rect`, which must be the one given to
+`tui_save`, and frees the block with the backend's `free`. A character two cells wide that the area's edge cut, and
+whose outer half drawing over the area left blank, is put back whole. With `saved` NULL it does nothing.
+--
+
+Returns::
+`tui_save`: the copy, or NULL when there is no memory, which `tui_restore` then takes as nothing to put back.
+
+See Also::
+`tui_shadow`, `tui_dialog_show`
+
+Example::
++
+[source,c]
+----
+#include <tui/tui.h>
+
+void notice(tui_screen *screen, const char *text)
+{
+    tui_rect  box   = {10, 20, 5, 40};
+    tui_rect  under = {box.row, box.column, box.rows + 1,
+                       box.columns + 2};
+    uint16_t *saved = tui_save(screen, under);
+    tui_event event;
+
+    tui_fill(screen, box, ' ', screen->theme->dialog);
+    tui_frame(screen, box, screen->theme->dialog, false, "Notice",
+              screen->theme->dialog_title);
+    tui_shadow(screen, box);
+    tui_text(screen, box.row + 2, box.column + 2, box.columns - 4,
+             text, screen->theme->dialog, false);
+
+    tui_event_next(screen, &event, true);
+    tui_restore(screen, under, saved);
+}
+----
+
+Systems::
+DOS64, and other systems with a backend of their own
+
+[.function]
+=== tui_status
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <tui/tui.h>
+void tui_status(tui_screen *screen, const char *text);
+----
+
+Description::
+The `tui_status` function draws the status bar on the screen's last row: it fills the row in the theme's `status`
+attribute and writes `text` on it from the second column as a label, each key marked with an ampersand in the
+`status_hotkey` attribute, as `tui_label` does.
+
+See Also::
+`tui_label`
+
+Example::
++
+[source,c]
+----
+#include <tui/tui.h>
+
+void status(tui_screen *screen, bool editing)
+{
+    tui_status(screen, editing ? " &F1=Help   Esc=Cancel"
+                               : " &F1=Help   Alt=Menus");
+}
+----
+
+Systems::
+DOS64, and other systems with a backend of their own
+
+[.function]
+=== tui_cursor
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <tui/tui.h>
+void tui_cursor(tui_screen *screen, int row, int column, bool visible);
+----
+
+Description::
++
+--
+The `tui_cursor` function places the text cursor at `row` and `column` and shows it, shaped as the screen's Insert
+state says: with `overtype` false, `TUI_CURSOR_INSERT`, a thin line under the character; with it true,
+`TUI_CURSOR_OVERTYPE`, a block over the whole character. With `visible` false, or a cell off the screen, it hides the
+cursor. It gives the backend's `cursor` the place and the shape, and does nothing when the backend has no `cursor`.
+
+The dialogs place the cursor with it in the control that has the focus, and a program places it in the text it edits
+itself. A program that changes `overtype` calls `tui_cursor` again for the cursor to take its new shape; the dialogs
+do it as they draw.
+--
+
+See Also::
+`tui_dialog_draw`, `tui_dialog_run`
+
+Example::
++
+[source,c]
+----
+#include <tui/tui.h>
+
+/* Ins toggles overtyping in the program's own text, as in its fields. */
+void insert_key(tui_screen *screen, int row, int column)
+{
+    screen->overtype = !screen->overtype;
+    tui_cursor(screen, row, column, true);
+}
+----
+
+Systems::
+DOS64, and other systems with a backend of their own
+
+[.function]
+=== tui_dos64_open, tui_dos64_close
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <tui/dos64.h>
+bool tui_dos64_open(tui_screen *screen, const tui_theme *theme);
+void tui_dos64_close(tui_screen *screen);
+----
+
+Description::
++
+--
+The `tui_dos64_open` function opens `screen` on DOS64's text screen, with DOS64's backend, in the colours `theme`, or
+MS-DOS 6's when `theme` is NULL. The screen is as large as the text screen in its video mode, or 80 columns by 25 rows
+when the mode cannot be read. The function saves what the text screen shows, the cursor's place and shape, and the
+console's encoding; it hides the cursor, and switches the console to code page bytes, so that typed characters come
+in the console's code page as the cells hold them. The screen's cells start as a copy of what the text screen showed.
+When the screen is to use the mouse, as it does unless `tui_dos64_use_mouse` said otherwise, and there is one, the
+function resets the mouse and shows its pointer.
+
+DOS64's backend shapes the text cursor as MS-DOS 6's EDIT does, for the height of the characters in the video mode:
+while inserting it covers the last two scan lines of the character, and while overtyping the whole of it.
+
+The `tui_dos64_close` function hides the mouse pointer, puts back what the text screen showed, the cursor and the
+console's encoding, and frees the screen's cells, as `tui_close` does.
+
+DOS64's backend keeps what it saved in one place, so a program has one such screen open at a time.
+--
+
+Returns::
+`tui_dos64_open`: true, or false when the text screen cannot be read or there is not the memory for the screen.
+
+See Also::
+`tui_dos64_use_mouse`, `tui_open`, `tui_event_next`
+
+Example::
++
+[source,c]
+----
+#include <stdio.h>
+#include <tui/dos64.h>
+
+int main(void)
+{
+    tui_screen screen;
+    tui_event  event;
+
+    if(!tui_dos64_open(&screen, NULL))
+    {
+        printf("The screen cannot be used\n");
+        return 1;
+    }
+
+    tui_status(&screen, "Press &Enter");
+
+    while(tui_event_next(&screen, &event, true))
+        if(event.kind == TUI_EVENT_KEY && event.key == 13) break;
+
+    tui_dos64_close(&screen);
+    printf("%u columns, %u rows\n", screen.columns, screen.rows);
+    return 0;
+}
+----
++
+produces the following, after Enter:
++
+....
+80 columns, 25 rows
+....
+
+Systems::
+DOS64
+
+[.function]
+=== tui_dos64_use_mouse
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <tui/dos64.h>
+void tui_dos64_use_mouse(bool enabled);
+----
+
+Description::
+The `tui_dos64_use_mouse` function tells whether the screens `tui_dos64_open` opens from now on use the mouse. With
+`enabled` false they leave it alone: they neither reset it nor show its pointer, and give no mouse events. A screen
+already open is not changed. Screens use the mouse until this function is called with false.
+
+See Also::
+`tui_dos64_open`
+
+Example::
++
+[source,c]
+----
+#include <string.h>
+#include <tui/dos64.h>
+
+int main(int argc, char **argv)
+{
+    tui_screen screen;
+
+    for(int i = 1; i < argc; i++)
+        if(!strcmp(argv[i], "/NOMOUSE"))
+            tui_dos64_use_mouse(false);
+
+    if(!tui_dos64_open(&screen, NULL)) return 1;
+
+    /* ... */
+
+    tui_dos64_close(&screen);
+    return 0;
+}
+----
+
+Systems::
+DOS64

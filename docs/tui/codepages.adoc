@@ -1,0 +1,169 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The guide's chapter on code pages: the screen's bytes, code page 437's lines in every code page, double-byte code
+// pages, what a program does, and how DOS64's backend learns the code page.
+
+== Code Pages
+
+The screen of DOS shows characters of a code page: each cell holds a byte, and the font of the active code page gives
+it its shape. The same byte is a line in code page 437, a letter with an accent in code page 850, and half of a
+Japanese character in code page 932. The library writes bytes into the cells, and so does a program, so both need to
+know what the bytes mean on the screen they draw on. This chapter tells what the library does for the program, and what
+the program does itself.
+
+=== The Screen's Characters
+
+The cells of a screen hold the bytes of the code page active when the screen was opened, as the cells of DOS's text
+screen did. A text the program draws with `tui_text()`, a label, a dialog's title or a list's item is written as it
+is, byte by byte, and the user sees the characters those bytes are in that code page.
+
+DOS64's native programs and DOS64 itself keep their text in UTF-8, and the console turns it into the code page as it
+writes it. The library's screens do not go through that: their cells are written as they are. So while the screen is
+open, the text a program gives the library is in the code page's bytes, not in UTF-8. ASCII is the same in both and in
+every code page, so a program whose text is ASCII has nothing to do.
+
+The keyboard follows the screen: while a screen is open, a key that types a character gives its byte in the code page,
+not its UTF-8, so that what the user types in a field can be shown in the field as it is.
+
+=== Lines, Boxes and Shades
+
+The library draws frames, menus' separators, scroll bars, progress bars, gauges, graphs, trees and check marks with
+characters of code page 437: its lines and corners, single and double, its shades and blocks, and its check mark. Most
+code pages have some of them at other bytes, or none at all. The library therefore never writes those bytes as they
+are: it asks `tui_line()` for the byte that shows each one on the screen.
+
+`tui_line()` takes a character of code page 437 and gives the byte that shows it. Below 0x80 a byte is itself: ASCII,
+and the glyphs of bytes 0x01 to 0x1F that every DOS font has, such as the arrows of the scroll bars, the triangles of
+the tabs and the bullet of radio buttons. From 0x80, it looks the character up in the backend's `glyphs` table, which
+gives a byte for each of code page 437's characters from 0x80 to 0xFF; when the backend has no table, the byte is
+itself, as on a screen in code page 437.
+
+DOS64's backend fills the table for the code page when it opens the screen. For each character it takes, in this
+order:
+
+. the code page's own byte for the same character, as code page 850 has the single and double lines and the shades;
+. in a double-byte code page, for the lines, corners, shades and blocks, ASCII lines drawn the same in every one of
+them: `-`, `|` and `=` for the lines, `+` for the corners, `:` and `#` for the shades, `#` for the full block and a
+blank for the half blocks;
+. the nearest character the code page has, the one the console shows for that character too;
+. ASCII: `*` for the check mark, `#` for the small square, `o` for the degree sign, `.` for the dots, `=` for the sign
+of identity, `+` for the plus-minus sign, `<` and `>` for the guillemets, the ASCII lines above for the lines and
+shades, and `?` for anything else.
+
+In code page 437, and in a code page DOS64's tables do not describe, the backend has no table and the bytes are drawn as
+they are.
+
+The library's windows thus have frames in every code page, of lines where the code page has lines, and of ASCII where
+it has none. A program does the same for what it draws itself, by passing each such character through `tui_line()`:
+
+[source,c]
+----
+/* A line under a heading, to the window's edge. */
+for(int c = column; c < column + width; c++)
+    tui_put(screen, row, c, tui_line(screen, 0xC4), t->heading);
+----
+
+=== Double-Byte Code Pages
+
+The code pages of Japan, China, Korea and Taiwan, 932, 936, 949 and 950, have more characters than a byte holds. Their
+characters beyond ASCII are pairs of bytes: a _lead byte_, of ranges each code page sets, and a _trail byte_ after it.
+DOS64's screen shows a pair as one character two cells wide, the lead byte in the first cell and the trail byte, of
+0x40 or more, in the second, as DOS/V's screen did. A character of two bytes takes two cells, and one of one byte takes
+one, so the length in bytes of a text in such a code page is the number of cells it takes. Column widths, labels and
+fields thus count bytes as they count cells in every other code page.
+
+Half a character is not a character, and the library never shows one:
+
+* `tui_put_pair()` writes a lead and a trail byte at once, in two cells; in the last column, where the second half has
+no room, it writes a blank.
+* `tui_put()`, writing over half of a pair, turns the other half into a blank, so that it does not join the cell next to
+it into another character. A frame or a menu that falls across a pair thus blanks the half outside it.
+* `tui_text()`, `tui_label()` and `tui_gauge()` write pairs with `tui_put_pair()`, and `tui_text()` writes a blank for a
+pair that does not fit in its width. A lead byte followed by a byte below 0x40, which no trail byte is, is written
+alone, as the screen shows it.
+* `tui_save()` keeps, with an area, the halves of pairs its edges cut, and `tui_restore()` puts them back when they are
+still blank, so that what was under a window comes back whole.
+* Text fields take a pair as one character: a lead byte needs room for its trail byte, kbd:[Backspace] and kbd:[Del]
+take the whole pair, the cursor steps over it, and a field scrolled to the left never shows the second half of one. A
+typed character of two bytes comes as two key events, the lead byte and then the trail byte; a lead byte followed by a
+key that cannot be a trail byte is dropped.
+* Message boxes cut their lines between characters, never inside a pair.
+
+`tui_lead_byte()` tells whether a byte is a lead byte on the screen's code page. A program that walks through text
+itself, to cut it, to move a cursor in it, or to write it with `tui_put()`, steps over a lead byte and the trail byte
+after it together:
+
+[source,c]
+----
+/* The bytes of text that fit in width cells, cut between characters. */
+size_t fit(const tui_screen *screen, const char *text, int width)
+{
+    size_t n = 0;
+
+    while(text[n])
+    {
+        size_t length = tui_lead_byte(screen, (uint8_t)text[n]) &&
+                        (uint8_t)text[n + 1] >= 0x40 ? 2 : 1;
+
+        if(n + length > (size_t)width) break;
+
+        n += length;
+    }
+
+    return n;
+}
+----
+
+In a single-byte code page `tui_lead_byte()` always returns false, so the same code serves every code page.
+
+=== What a Program Does
+
+A program drawn with the library works in every code page when it:
+
+* gives the library text in the code page's bytes. Text that is ASCII is. Text kept in UTF-8, as a native program
+keeps its own, a file's name the user typed outside the screen, or what DOS64 gives in UTF-8, is converted to the
+active code page before it is drawn. A character the code page does not have is drawn as the nearest it has or as `?`,
+as the console would.
+* draws lines, boxes, shades, blocks and the check mark through `tui_line()`, with code page 437's bytes, never with
+the bytes written as they are, which are letters in other code pages, and never as UTF-8.
+* writes text with `tui_text()` and `tui_label()`, and its own fields and cursors with `tui_lead_byte()`, so that the
+pairs of a double-byte code page stay whole.
+* takes typed characters as bytes of the code page, a pair as two of them.
+
+The arrows, triangles and the other glyphs below 0x20 are the same in every DOS font and need nothing.
+
+=== How DOS64's Backend Learns the Code Page
+
+`tui_dos64_open()` asks DOS64 for the active code page and, as it opens the screen:
+
+* switches the program's console from UTF-8 to the code page's bytes with `dos64_console_encoding()` and
+`DOS64_CONSOLE_CODEPAGE`, keeping what it was, so that the keyboard gives typed characters as code page bytes.
+`tui_dos64_close()` puts back the encoding the console had;
+* fills the `glyphs` table for the code page, as above, with the code page tables of DOS64's national language
+support, which the program links with the library;
+* asks DOS64 for the code page's DBCS lead byte table, and, when it has ranges, gives them to the screen as its
+`lead_bytes`: pairs of a first and a last lead byte, ending with two zeros, which `tui_lead_byte()` looks through. In a
+single-byte code page `lead_bytes` is NULL.
+
+The screen keeps the code page it was opened in. A program that changes the active code page, with
+`dos64_set_codepage()`, closes its screen and opens it again, so that its lines and its pairs follow; a program that
+wants to know the code page, to convert its text, asks `dos64_get_codepage()`.
+
+A backend of a program's own, for another screen, gives its own `glyphs` and `lead_bytes`, or NULL for code page 437's
+bytes and no pairs.

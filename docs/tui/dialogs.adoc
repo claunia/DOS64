@@ -1,0 +1,459 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The guide's chapter on dialogs and message boxes: a dialog as data, its controls, the focus, running a dialog, its
+// own keys, dialogs that do not wait, error dialogs, message boxes, and checking what the user typed.
+
+== Dialogs and Message Boxes
+
+A dialog is a framed window over the program's screen that asks the user something: a file's name, a few options, a
+choice from a list. It holds controls, as MS-DOS 6's dialogs do: labels, buttons, text fields, check boxes, radio
+buttons, lists, progress bars, and areas the program draws itself. The library draws the dialog, takes the keys and
+the clicks until the user presses a button, puts back what was under it, and tells the program which button it was.
+What the user typed and chose is then in the controls, where the program reads it.
+
+A message box is a dialog the library makes from a text and the names of its buttons, for a question or a message in
+one call.
+
+=== A Dialog as Data
+
+A dialog is a `tui_dialog`, and its controls an array of `tui_control`, both the program's, usually local variables
+of the function that asks:
+
+[source,c]
+----
+typedef struct
+{
+    const char  *title;
+    int          row, column;
+    int          rows, columns;
+    tui_control *controls;
+    unsigned     count;
+    int          focus;
+    bool         error;
+
+    const tui_dialog_key *keys;
+    unsigned              key_count;
+} tui_dialog;
+----
+
+The `title` is centred on the frame's top edge. The `row` and `column` are where the frame's top left corner is on
+the screen, or -1 to centre the dialog on that axis, as most dialogs are. The `rows` and `columns` are its size,
+the frame included. The dialog casts a shadow two columns wide on its right and one row high below it, as MS-DOS's
+windows do, cut where the screen ends. The `focus` is the index of the control that has the focus when the
+dialog opens; `error` draws the dialog in the error colours; `keys` are keys of the dialog's own, described below.
+
+Each control's `row` and `column` count from the first row and the first column inside the frame, so a control at row
+0 and column 0 is just inside its top left corner. A dialog of 7 rows has 5 inside its frame, rows 0 to 4; one of 30
+columns has 28, columns 0 to 27.
+
+A dialog that asks for a line to go to, as EDIT's Go to Line does:
+
+[source,c]
+----
+char        text[8] = "";
+tui_control controls[] = {
+    {.kind = TUI_LABEL, .row = 1, .column = 2,
+     .label = "&Line number:"},
+    {.kind = TUI_FIELD, .row = 1, .column = 17, .width = 8,
+     .text = text, .size = sizeof(text)},
+    {.kind = TUI_BUTTON, .row = 3, .column = 4, .label = "OK",
+     .id = 1, .is_default = true},
+    {.kind = TUI_BUTTON, .row = 3, .column = 14,
+     .label = "Cancel", .id = 0, .is_cancel = true},
+};
+tui_dialog dialog = {.title = "Go to Line", .row = -1,
+                     .column = -1, .rows = 7, .columns = 30,
+                     .controls = controls, .count = 4,
+                     .focus = 1};
+
+if(tui_dialog_run(&screen, &dialog) == 1)
+    go_to_line(text);
+----
+
+Designated initializers suit controls well: the members a control does not name are zero, which is what each of them
+should be by default.
+
+=== The Controls
+
+A control's `kind` says what it is; the members it uses depend on it. Every control may be `disabled`: it is still
+drawn, but neither the keys nor the mouse reach it.
+
+==== Labels
+
+A `TUI_LABEL` is text, its `label`, written at its row and column in the dialog's colours. An ampersand marks a letter,
+shown in the dialog's letter colour; two show one ampersand. A label that marks several letters shows each of them in
+the letter colour, and the first is the one that reaches the control. A label's letter gives the focus to the control
+after the label in the array that can take it, so a label before a field names the field and lets the user reach it with
+kbd:[Alt] and the letter, as `"&Line number:"` does above. A label never has the focus itself.
+
+A label with a `width` is cut to that many cells; one without is written whole, and its text must then fit inside the
+frame. A label's text may change while the dialog shows, as the program's to update between two draws of a dialog that
+does not wait: a `width` keeps a long text inside the frame.
+
+==== Buttons
+
+A `TUI_BUTTON` is its `label` between angle brackets, with a blank on each side: `< OK >`, as wide as the label and
+four cells more. A button with a `width` takes that many cells, its label centred between the brackets, as
+`<   OK   >` and `< Cancel >` of the same width do in MS-DOS 6's DEFRAG, so that the buttons of a row match. The button
+with the focus has its brackets highlighted. Pressing a button
+ends the dialog, and `tui_dialog_run()` returns the button's `id`. The user presses it with kbd:[Enter] or
+kbd:[Space] while it has the focus, with its letter, or with the mouse: pressing the left button on it and letting go
+there, so that moving away before letting go presses nothing.
+
+A button's `id` is any number, different for each button, but `TUI_DIALOG_ESCAPE`, which `tui_dialog_run()` returns
+for kbd:[Esc] in a dialog that has no cancel button.
+
+==== Default and Cancel Buttons
+
+One button of a dialog may be its default, with `is_default`: kbd:[Enter] presses it wherever the focus is, but on
+another button, which kbd:[Enter] presses instead. A double click on an item of a list presses it too. So a user
+types a name in a field and presses kbd:[Enter] for OK, as in every dialog of MS-DOS. A default button that is
+disabled is not pressed. Of several default buttons, the first in the array is the one pressed.
+
+One button may be the cancel button, with `is_cancel`: kbd:[Esc] presses it, wherever the focus is. While it is
+disabled, kbd:[Esc] does nothing: the user cannot leave the dialog that way until the program enables it again. A dialog
+that only informs has one button, both default and cancel:
+
+[source,c]
+----
+{.kind = TUI_BUTTON, .row = 5, .column = 16, .label = "OK",
+ .id = 1, .is_default = true, .is_cancel = true},
+----
+
+==== Fields
+
+A `TUI_FIELD` is one line of text to type, `width` cells wide, drawn in the field's colours, which are brighter
+while it has the focus. Its text is the program's: `text` points to a buffer of `size` bytes, which holds the text,
+ended with a zero, before the dialog runs and after it. What the field shows first is what the buffer holds, so the
+program puts a value there to propose it, or an empty string. The user types up to `size` less one bytes.
+
+A field has a cursor, as MS-DOS 6's fields do. What is typed goes in at the cursor, pushing what follows it to the
+right; while overtyping, it replaces the character at the cursor instead, and past the end of the text it is added
+there. kbd:[Ins] turns overtyping on and off, for every field and for the program, as the screen keeps one Insert
+state: the cursor is a thin line under the character while inserting and a block over it while overtyping, as the
+chapter on the screen tells.
+
+kbd:[Left] and kbd:[Right] move the cursor a character, kbd:[Home] and kbd:[End] to the start and the end of
+the text; kbd:[Backspace] takes away the character before the cursor, and kbd:[Del] the one at it. Any character from
+the space up is typed, but kbd:[Ctrl] with a letter types nothing, and kbd:[Alt] with a letter goes to a control.
+Pressing the mouse in the field puts the cursor on the character clicked, or after the text when the click is past it.
+The cursor is at the end of the text when the dialog starts to run, and when the keyboard brings the focus to the
+field. When the text is longer than the field, it scrolls to keep the cursor in sight, showing as much of the text as
+the field holds. On a screen of a double-byte code page, a character of two bytes is typed, taken away, stepped over
+and shown whole: overtyped, a single byte replaces a whole pair, and a pair replaces one character, a single byte or a
+pair, when the text has room for it.
+
+The library keeps the cursor's place in the field's `cursor`, a byte of its text, and the first byte shown in `first`;
+the program leaves them to it.
+
+A field has no label of its own: a `TUI_LABEL` before it names it and gives the letter that reaches it.
+
+A field with `secret` shows a star for each byte of its text, for a password; the text in the buffer is what was
+typed.
+
+A field with `select_all` has its whole text selected, shown in its colours swapped: the first key typed replaces the
+text, and kbd:[Backspace] or kbd:[Del] empties it, as in DOS's and Windows' dialogs; kbd:[Left] and kbd:[Home] end the
+selection with the cursor at the start, kbd:[Right] and kbd:[End] with it at the end. The library selects a field's text
+when the keyboard brings the focus to it, with kbd:[Tab], kbd:[Shift+Tab], a letter or an arrow, and takes the selection
+away when the focus leaves it; a click in the field gives it the focus without selecting. The field that has the focus
+when the dialog opens is selected only when the program sets `select_all` itself, which it does when the field holds a
+value the user will usually replace. An empty field is never selected.
+
+==== Check Boxes
+
+A `TUI_CHECK` is `[X]` or `[ ]` and its `label`, as `checked` is true or false. kbd:[Space] changes it while it has the
+focus; its letter changes it and gives it the focus; pressing the mouse on its box or its label changes it. The
+program sets `checked` before the dialog runs, and reads it after.
+
+==== Radio Buttons
+
+A `TUI_RADIO` is `( )` and its `label`, with a dot between the brackets when it is `checked`. The radio buttons of a
+dialog with the same `group` number are a group, of which one is checked: choosing one clears the others of its group.
+The program checks one of each group before the dialog runs, and reads which is checked after.
+
+The user chooses one with kbd:[Space] while it has the focus, with its letter, or with the mouse. The arrows move from a
+radio button to the one before or after it in its group, round from the last to the first, and choose it, as in
+MS-DOS. Each radio button is a stop of its own for kbd:[Tab], one after the other.
+
+==== Lists
+
+A `TUI_LIST` is a framed box of `height` rows and `width` columns, its frame included, that shows its items one a line.
+Its `items` are `count` strings, which stay the program's and must stay valid while the dialog runs. The item
+`selected` is highlighted, and `top` is the first one shown. The program sets
+both before the dialog runs, `top` so that the selected item shows, and reads `selected` after.
+
+A list's own `label` is written on the row above its box, from its column, and its letter gives the list the focus;
+a `TUI_LABEL` before the list does the same, for a label placed elsewhere.
+
+While the list has the focus, kbd:[Up] and kbd:[Down] select the item above and below, kbd:[PgUp] and kbd:[PgDn] a
+page of items up or down, and kbd:[Home] and kbd:[End] the first and the last; the list scrolls to show the item
+selected. A letter or a digit selects the next item that starts with it, round from the last to the first, passing
+over the blanks and symbols at the start of each item. A letter that no item starts with is taken as a control's
+letter, as everywhere but in fields.
+
+With the mouse, pressing on an item selects it, and moving with the button held selects the item under the pointer.
+A double click on an item presses the default button, as choosing a file in MS-DOS's Open dialog does. A list with
+more items than its box shows, and at least three rows inside its frame, has a scroll bar on its right edge: its
+arrows scroll a line, repeatedly while the button is held on them, the track above or below the thumb scrolls a page,
+and the thumb can be dragged. The wheel scrolls the list under the pointer three lines a step, whether it has the focus
+or not. Scrolling with the mouse leaves the item selected as it was.
+
+==== Lists of Check Boxes
+
+A list whose `checks` points to an array of `count` booleans, one for each item, is a list of check boxes: each item
+is shown after `[X]` or `[ ]` as its boolean is true or false. kbd:[Space] checks or clears the selected item, and so
+does pressing the mouse on an item's box; the program reads the array after the dialog runs. A double click in such a
+list does not press the default button. CONFIGURE lists the drivers it offers this way.
+
+==== Progress Bars
+
+A `TUI_PROGRESS` is a bar of `width` cells that shows `value` out of `maximum`: a full block in each cell done, a light
+shade in the others, as MS-DOS 6's programs draw them. It never has the focus. The program changes `value` and draws
+the dialog again; a dialog that holds a progress bar is usually one that does not wait, as described below.
+
+==== Canvases
+
+A `TUI_CANVAS` is an area of `height` rows and `width` columns that the program draws itself. Each time the dialog is
+drawn, which `tui_dialog_run()` does after every key and click, the library calls the canvas's `paint` function with
+the screen, the screen row and column of the area's top left corner, its size, and the canvas's `context`:
+
+[source,c]
+----
+static void paint_preview(tui_screen *screen, int row, int column,
+                          int width, int height, void *context)
+{
+    const char *text = context;
+
+    tui_fill(screen, (tui_rect){row, column, height, width}, ' ',
+             screen->theme->field);
+    tui_text(screen, row, column, width, text,
+             screen->theme->field, false);
+}
+----
+
+A canvas shows what the other controls hold as the user changes them: CONFIGURE's page for the prompt shows the prompt
+as COMMAND.COM would, from the field the user types it in, by giving the canvas the field's buffer as its context. The
+function draws with the library's drawing functions and stays inside its area. A canvas never has the focus, and the
+mouse does nothing on it.
+
+=== The Focus
+
+One control at a time has the focus: the one the keys go to. It is the control at index `focus` of the array. Labels,
+progress bars, canvases and disabled controls never have it. When the dialog opens with `focus` on one of those, or
+with -1, the first control that can take it has it.
+
+The user moves the focus as in MS-DOS 6:
+
+* kbd:[Tab] moves it to the next control that can take it, in the order of the array, round from the last to the
+first; kbd:[Shift+Tab] to the one before. The order of the array is therefore the order the user goes through the
+dialog in: from top to bottom, and from left to right on a row, with the buttons last.
+* kbd:[Alt] with a control's letter moves it to that control, and does what the letter does there: a button is
+pressed, a check box changes, a radio button is chosen, and a label gives the focus to the control after it. The
+letter alone does the same while the focus is not in a field, where it is typed, and not in a list that has an item
+starting with it.
+* kbd:[Left] and kbd:[Right] on a button move the focus to the control before or after it, as the buttons stand in a
+row; on a radio button, to the one before or after it in its group.
+* Pressing the mouse on a control gives it the focus.
+
+When `tui_dialog_run()` returns, `focus` holds the control that had the focus last, so that the dialog opens there
+again if the program runs it again.
+
+=== Running a Dialog
+
+The `tui_dialog_run()` function saves what is under the dialog and its shadow, draws the dialog, and takes events
+until a button is pressed. It draws the dialog again after each, so that what it shows follows what the user does. It
+then puts back what was under the dialog, hides the cursor, shows the screen, and returns:
+
+* the `id` of the button pressed;
+* for kbd:[Esc], the `id` of the cancel button, or `TUI_DIALOG_ESCAPE` when the dialog has none;
+* for a key of the dialog's own, the `id` given with it.
+
+The keys a dialog has, besides those of the control with the focus:
+
+[cols="2,5",options="header"]
+|===
+|Key |What it does
+
+|kbd:[Tab], kbd:[Shift+Tab]
+|Move the focus to the next or the previous control.
+
+|kbd:[Enter]
+|Presses the button with the focus, or else the default button.
+
+|kbd:[Space]
+|Presses the button with the focus; changes the check box with the focus, or chooses the radio button with it; checks
+or clears the selected item of a list of check boxes.
+
+|kbd:[Esc]
+|Presses the cancel button, or ends the dialog with `TUI_DIALOG_ESCAPE` when it has none; does nothing while the cancel
+button is disabled.
+
+|kbd:[Alt] and a letter
+|Goes to the control with that letter, as described above.
+|===
+
+Of the mouse's buttons, only the left one does anything in a dialog; the wheel scrolls lists. A click outside the
+dialog does nothing.
+
+What the user did is in the controls when `tui_dialog_run()` returns, whichever button ended it: the fields' buffers,
+the check boxes' and radio buttons' `checked`, the lists' `selected` and `checks`. A program that was told Cancel
+does not read them, and as the buffers are its own, it gives a field a copy of the value it shows, which it keeps
+only on OK.
+
+=== Keys of the Dialog's Own
+
+A dialog's `keys` are keys that end it wherever the focus is, each with the `id` it returns, as a button would. They
+are looked at before the control with the focus sees the key, except while a field has the focus: the keys a field
+edits with go to it first. CONFIGURE, a wizard of pages, each a dialog, goes to its summary from any page with
+kbd:[End], and to its index with kbd:[Home]:
+
+[source,c]
+----
+static const tui_dialog_key keys[] = {
+    {TUI_KEY_END,  GO_SUMMARY, 0},
+    {TUI_KEY_HOME, GO_INDEX,   0},
+};
+
+dialog.keys      = keys;
+dialog.key_count = 2;
+----
+
+A key is a character or one of the `TUI_KEY_` values, and its `modifiers` the `TUI_MOD_` values of the keys held with
+it: the entry is taken only for that key with those keys held, and no others. An entry for kbd:[F5] with no modifiers
+is not taken for kbd:[Shift+F5], which may have an entry of its own with `TUI_MOD_SHIFT`. For a character, kbd:[Shift]
+is part of the character and is not compared.
+
+The keys a field edits with are the characters, kbd:[Left], kbd:[Right], kbd:[Home], kbd:[End], kbd:[Backspace],
+kbd:[Del] and kbd:[Ins], held without kbd:[Ctrl] or kbd:[Alt]. While a field has the focus they are its own, and the
+dialog's entries for them are not taken; with the focus anywhere else, the entries are. CONFIGURE's kbd:[Home] and
+kbd:[End] so move the cursor in a field, and go to the index and the summary from the other controls. Any other key,
+as a function key or a key with kbd:[Ctrl], is the dialog's wherever the focus is, and is no longer used by the
+control that has it.
+
+=== Dialogs That Do Not Wait
+
+A program that works for a while shows a window of its progress, which stays on the screen while it works and does not
+wait for the user, as PKG's while it installs packages. The `tui_dialog_show()` function saves what is under the
+dialog, draws it, shows it and returns at once, with the cells it saved. The program then changes the dialog's
+controls as it works, draws it again with `tui_dialog_draw()` and shows the change with `tui_flush()`; at the end,
+`tui_dialog_hide()` puts back what was under it, with the cells `tui_dialog_show()` gave, and shows the screen.
+
+[source,c]
+----
+tui_control controls[] = {
+    {.kind = TUI_LABEL, .row = 1, .column = 2,
+     .label = "Checking the files..."},
+    {.kind = TUI_PROGRESS, .row = 3, .column = 2, .width = 36},
+};
+tui_dialog dialog = {.title = "Progress", .row = -1, .column = -1,
+                     .rows = 7, .columns = 42,
+                     .controls = controls, .count = 2,
+                     .focus = -1};
+uint16_t  *saved = tui_dialog_show(&screen, &dialog);
+
+controls[1].maximum = file_count;
+
+for(unsigned i = 0; i < file_count; i++)
+{
+    tui_event event;
+
+    check_file(i);
+    controls[1].value = i + 1;
+    tui_dialog_draw(&screen, &dialog);
+    tui_flush(&screen);
+
+    // Esc stops the work.
+    if(tui_event_next(&screen, &event, false) &&
+       event.kind == TUI_EVENT_KEY && event.key == 27)
+        break;
+}
+
+tui_dialog_hide(&screen, &dialog, saved);
+----
+
+While such a dialog shows, the program looks at the keyboard with `tui_event_next()` without waiting, so that the
+user can stop the work, and asks with a message box when the work needs an answer: the message box puts back what was
+under it, the progress window included. The dialog must not move nor change its size until it is hidden, as hiding
+it puts the saved cells back where it is then.
+
+=== Error Dialogs
+
+A dialog with `error` is drawn in the error colours, white on red in MS-DOS's scheme, its letters in yellow, for a
+message that something went wrong. Its buttons and fields keep their own colours. Most errors are told with an error
+message box, which the next section describes.
+
+=== Message Boxes
+
+The `tui_message()` function shows a message box and waits until the user presses one of its buttons. It takes a
+title, a text, the buttons, and whether it is an error, drawn in the error colours:
+
+[source,c]
+----
+int answer = tui_message(&screen, "EDIT",
+                         "Save the changes to LETTER.TXT?",
+                         "&Yes|&No|Cancel", false);
+----
+
+The text is one line, or several separated by `\n`, each centred in the box; it is shown as it is, an ampersand
+included. The buttons are their labels separated by `|`, with their letters marked by ampersands, and stand in a row
+centred under the text. The box is as wide as its title, its longest line or its row of buttons, and centred on the
+screen.
+
+The first button is the default and has the focus, so kbd:[Enter] presses it; the last is the cancel button, so
+kbd:[Esc] presses it. A message box with buttons Yes, No and Cancel thus takes kbd:[Esc] as Cancel, and one with OK
+alone takes kbd:[Esc] as OK. The buttons' letters work without kbd:[Alt], as a message box has no field; kbd:[Left],
+kbd:[Right], kbd:[Tab] and kbd:[Shift+Tab] move between the buttons.
+
+`tui_message()` returns the index of the button pressed, from 0 for the first: the answer above is 0 for Yes, 1 for
+No, and 2 for Cancel or kbd:[Esc].
+
+A message box shows at most 16 lines of 76 characters, and 4 buttons of at most 23 characters each; what is more is
+left out. A longer text goes in a dialog of the program's own, with a list to scroll through, as ScanDisk and PKG
+show their logs.
+
+=== Checking What the User Typed
+
+The library does not check what is typed into a field: a field takes any text that fits. A program checks it when
+the dialog returns, and when it is wrong, says why in an error message box and runs the dialog again, with the text
+as the user left it, the focus on the field, and its text selected, so that the user types it again or corrects it:
+
+[source,c]
+----
+for(;;)
+{
+    if(tui_dialog_run(&screen, &dialog) != 1) return false;
+
+    char         *end;
+    unsigned long n = strtoul(text, &end, 10);
+
+    if(*text && !*end && n >= 1 && n <= line_count)
+    {
+        *line = (unsigned)n;
+        return true;
+    }
+
+    tui_message(&screen, "Go to Line",
+                "The line number is not in the file.", "OK", true);
+    dialog.focus           = 1;
+    controls[1].select_all = true;
+}
+----
+
+The dialog is run again with the same structures: the controls still hold what the user typed and chose, and only
+what was wrong changes. CONFIGURE checks each page of its wizard so, before it lets the user go on to the next.
