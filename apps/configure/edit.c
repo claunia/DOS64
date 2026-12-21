@@ -486,6 +486,49 @@ void config_remove_command(config_text *text, const char *program)
     while((i = config_find_command(text, program)) >= 0) remove_line(text, (size_t)i);
 }
 
+/** Whether an AUTOEXEC.BAT line is the first start's: IF EXIST <drive>:\1STBOOT, then @p program run. */
+static bool first_boot_line(const char *line, const char *program)
+{
+    line = skip_spaces(line);
+
+    if(*line == '@') line = skip_spaces(line + 1);
+
+    if(compare_folded(line, "IF", 2) || (line[2] != ' ' && line[2] != '\t')) return false;
+
+    line = skip_spaces(line + 2);
+
+    if(compare_folded(line, "EXIST", 5) || (line[5] != ' ' && line[5] != '\t')) return false;
+
+    line = skip_spaces(line + 5);
+
+    // The file tested: its name, after its drive and directory, is the marker's.
+    size_t      word = strcspn(line, " \t");
+    const char *base = line;
+
+    for(size_t i = 0; i < word; i++)
+        if(line[i] == '\\' || line[i] == ':') base = line + i + 1;
+
+    size_t marker = strlen(CONFIG_FIRST_BOOT);
+
+    if((size_t)(line + word - base) != marker || compare_folded(base, CONFIG_FIRST_BOOT, marker)) return false;
+
+    return runs(skip_spaces(line + word), program);
+}
+
+bool config_remove_first_boot(config_text *text, const char *program)
+{
+    bool found = false;
+
+    for(size_t i = text->count; i-- > 0;)
+        if(first_boot_line(text->lines[i], program))
+        {
+            remove_line(text, i);
+            found = true;
+        }
+
+    return found;
+}
+
 /** The first argument of a line that runs a program: what follows the program's name. */
 static const char *first_argument(const char *line)
 {

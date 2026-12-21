@@ -208,6 +208,12 @@ the firmware started the loader from, usually the EFI System partition,
 which has no drive letter. When CONFIGURE changes AUTOEXEC.BAT, its first
 line is @ECHO OFF, so that its commands are not shown as DOS64 starts.
 
+The first start of a DOS64 that SETUP installed runs CONFIGURE, from the
+line IF EXIST C:\1STBOOT CONFIGURE of AUTOEXEC.BAT, while the file \1STBOOT
+is there. When CONFIGURE is left, whether it wrote the changes or not, it
+deletes \1STBOOT and takes that line out of AUTOEXEC.BAT, keeping the
+others, so that it runs again only when you start it.
+
 CONFIG.SYS and AUTOEXEC.BAT are those of the drive DOS64 started from. The
 settings take effect when DOS64 starts again, but VDM.INI's from the next
 DOS program, as CONFIGURE says when it ends.

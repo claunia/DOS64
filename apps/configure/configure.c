@@ -915,6 +915,62 @@ static void locate(const char *program)
     free(data);
 }
 
+/// The first start of a DOS64 SETUP installed: C:\1STBOOT is there, and AUTOEXEC.BAT runs CONFIGURE while it is.
+
+static struct
+{
+    bool on;       ///< C:\1STBOOT is there.
+    bool line;     ///< AUTOEXEC.BAT has the line that runs CONFIGURE, taken out of its text.
+    bool written;  ///< AUTOEXEC.BAT was written with the changes, without the line.
+    char marker[16];
+} first_boot;
+
+/** At the first start, takes the line that runs CONFIGURE out of AUTOEXEC.BAT's text, as if it had never been there. */
+static void first_boot_read(void)
+{
+    configure_file *autoexec = &configure.files[FILE_AUTOEXEC];
+
+    snprintf(first_boot.marker, sizeof(first_boot.marker), "%c:\\%s", configure.boot, CONFIG_FIRST_BOOT);
+    first_boot.on = dos64_get_info(first_boot.marker, &(dos64_file_info){0}) >= 0;
+
+    if(!first_boot.on) return;
+
+    first_boot.line = config_remove_first_boot(&autoexec->original, "CONFIGURE");
+    config_text_free(&autoexec->text);
+    config_text_copy(&autoexec->text, &autoexec->original);
+}
+
+/**
+ * Once CONFIGURE is left, with the changes written or not, the first start is over: AUTOEXEC.BAT loses the line that
+ * ran it, every other line kept, and the marker goes, so that CONFIGURE runs again only when the user starts it.
+ */
+static void first_boot_done(void)
+{
+    if(!first_boot.on) return;
+
+    configure_file *autoexec = &configure.files[FILE_AUTOEXEC];
+
+    if(first_boot.line && !first_boot.written)
+    {
+        size_t length;
+        char  *data = config_text_write(&autoexec->original, &length);
+        FILE  *f    = data ? fopen(autoexec->path, "wb") : NULL;
+        bool   ok   = f && fwrite(data, 1, length, f) == length;
+
+        if(f && fclose(f)) ok = false;
+
+        free(data);
+
+        if(!ok)
+        {
+            printf("CONFIGURE: %s cannot be written; CONFIGURE runs again at the next start\n", autoexec->path);
+            return;
+        }
+    }
+
+    dos64_delete(first_boot.marker);
+}
+
 int main(int argc, char **argv)
 {
     bool mono = false;
@@ -937,6 +993,7 @@ int main(int argc, char **argv)
     }
 
     locate(dos64_get_pib()->program);
+    first_boot_read();
 
     // The index, every subject's pages, category by category, then the summary.
     static configure_page pages[MAX_PAGES];
@@ -1050,6 +1107,7 @@ int main(int argc, char **argv)
     if(page != count)
     {
         printf("CONFIGURE: nothing was changed\n");
+        first_boot_done();
         return 1;
     }
 
@@ -1086,7 +1144,10 @@ int main(int argc, char **argv)
                 others = true;
 
             if(write_file(&configure.files[f]))
+            {
                 printf("CONFIGURE: %s written\n", configure.files[f].path);
+                first_boot.written = first_boot.written || f == FILE_AUTOEXEC;
+            }
             else
             {
                 printf("CONFIGURE: %s cannot be written\n", configure.files[f].path);
@@ -1104,6 +1165,7 @@ int main(int argc, char **argv)
         if(vdm) printf("CONFIGURE: the VDM's settings take effect from the next DOS program\n");
     }
 
+    first_boot_done();
     result = ok ? 0 : 1;
     return result;
 }

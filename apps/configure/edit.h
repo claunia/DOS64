@@ -32,6 +32,9 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+/** The file in the root of the drive DOS64 was installed on, until its first start has run CONFIGURE. */
+#define CONFIG_FIRST_BOOT "1STBOOT"
+
 #ifdef __cplusplus
 extern "C"
 {
@@ -125,6 +128,12 @@ extern "C"
 
     /** Removes every line that runs @p program for @p argument. */
     void config_remove_command_for(config_text *text, const char *program, const char *argument);
+
+    /**
+     * Removes the lines of AUTOEXEC.BAT that run @p program at the first start only, IF EXIST C:\\1STBOOT CONFIGURE as
+     * SETUP writes it, the marker's drive and directory whatever they are: whether there was one.
+     */
+    bool config_remove_first_boot(config_text *text, const char *program);
 
     /** Adds @p line at the end of the text. */
     bool config_text_append(config_text *text, const char *line);

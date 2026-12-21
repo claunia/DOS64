@@ -368,3 +368,31 @@ TEST(ConfigureEdit, ComparesTextsAndInsertsLines)
     EXPECT_EQ("@ECHO OFF\r\n" + autoexec,
               edited(autoexec, [](config_text &t) { config_text_insert(&t, 0, "@ECHO OFF"); }));
 }
+
+TEST(ConfigureEdit, RemovesTheFirstStartsLineKeepingTheOthers)
+{
+    std::string before =
+        "@ECHO OFF\r\nPATH %PATH%;C:\\FREEDOS\\BIN\r\nIF EXIST C:\\1STBOOT CONFIGURE\r\nPROMPT $P$G\r\n";
+    bool found = false;
+
+    EXPECT_EQ(edited(before, [&](config_text &t) { found = config_remove_first_boot(&t, "CONFIGURE"); }),
+              "@ECHO OFF\r\nPATH %PATH%;C:\\FREEDOS\\BIN\r\nPROMPT $P$G\r\n");
+    EXPECT_TRUE(found);
+}
+
+TEST(ConfigureEdit, FindsTheFirstStartsLineHoweverItIsWritten)
+{
+    std::string before = "@if exist \\1stboot c:\\dos64\\configure.exe\nif   exist d:\\1STBOOT  CONFIGURE /MONO\nREM\n";
+
+    EXPECT_EQ(edited(before, [](config_text &t) { config_remove_first_boot(&t, "CONFIGURE"); }), "REM\n");
+}
+
+TEST(ConfigureEdit, LeavesOtherConditionsAndProgramsAlone)
+{
+    std::string before = "IF EXIST C:\\1STBOOT ECHO first\r\nIF EXIST C:\\FIRST CONFIGURE\r\nCONFIGURE\r\n"
+                         "IF EXIST C:\\X\\1STBOOT.TXT CONFIGURE\r\n";
+    bool        found  = true;
+
+    EXPECT_EQ(edited(before, [&](config_text &t) { found = config_remove_first_boot(&t, "CONFIGURE"); }), before);
+    EXPECT_FALSE(found);
+}
