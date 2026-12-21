@@ -77,6 +77,10 @@
 #               surface scan (default: none)
 #   COM2        any variant: QEMU's character device for COM2, such as tcp:127.0.0.1:5102,nodelay=on to join it to
 #               another computer's serial port, for FILELINK (default: the file <variant>-com2.log)
+#   USB_HOST    any variant: the host's USB devices to pass through, as vendor:product in hexadecimal (lsusb's ID),
+#               separated by blanks, on an xHCI controller of their own, such as a USB CD drive with an audio CD.
+#               The user running the VM needs to write the device's /dev/bus/usb node: as root, setfacl -m
+#               u:<user>:rw /dev/bus/usb/<bus>/<device>, until it is unplugged (default: none)
 #
 # The VM is named dos64-<variant>. COM1 is also logged to build/<preset>/lemu/<variant>-serial.log, COM2 goes to
 # <variant>-com2.log for the tests of the COMn devices, and each variant
@@ -328,6 +332,15 @@ case "${AUDIO_DRIVER:-wav}" in
 esac
 
 [ -n "${AUDIO:-}" ] && args+=(-audiodev "$audiodev")
+
+# The host's USB devices, passed through on a controller of their own.
+if [ -n "${USB_HOST:-}" ]; then
+    args+=(-device qemu-xhci,id=hostxhci)
+
+    for id in $USB_HOST; do
+        args+=(-device "usb-host,bus=hostxhci.0,vendorid=0x${id%%:*},productid=0x${id##*:}")
+    done
+fi
 
 for card in ${AUDIO:-}; do
     case "$card" in
