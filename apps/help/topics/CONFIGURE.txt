@@ -98,6 +98,9 @@ Network card's address
                   has a fixed address every card gets a Protocol TCPIP
                   section of its own, named by Bind; with every card on
                   DHCP, NET.CFG needs none.
+Network client    DEVICE=SMB.SYS in CONFIG.SYS, after the network cards'
+                  drivers: the <SMB.SYS> network client, which NET USE
+                  needs to connect other computers' shares as drives.
 File server       SERVER in AUTOEXEC.BAT, the SMB file server; NET SHARE
                   and NET USER give it its shares and accounts.
 
@@ -174,10 +177,12 @@ Changes    What is done at once, as disk security, then every line each
            writes the files that change. Cancel, or Esc on any page, leaves
            everything as it was.
 
-Keys: Enter or Alt+N goes to the next page, Alt+B to the one before, Home
-to the index and End to the changes, from any page; Esc cancels. In a list,
-a letter goes to the next item that starts with it. Pages that do not
-apply are passed over: the code page's when the country has only one.
+Keys: Enter or Alt+N goes to the next page, Alt+B to the one before,
+Ctrl+Home to the index and Ctrl+End to the changes, from any page; Esc
+cancels. Home and End do the same, but while a field to type in has the
+focus they move its cursor to its start and end. In a list, a letter
+goes to the next item that starts with it. Pages that do not apply are
+passed over: the code page's when the country has only one.
 .page Notes
 CONFIGURE changes only the lines of its settings: every other line of
 CONFIG.SYS, AUTOEXEC.BAT, \DOS64\UNDELETE.INI, \DOS64\NET.CFG,
@@ -193,9 +198,10 @@ which has no drive letter. When CONFIGURE changes AUTOEXEC.BAT, its first
 line is @ECHO OFF, so that its commands are not shown as DOS64 starts.
 
 CONFIG.SYS and AUTOEXEC.BAT are those of the drive DOS64 started from. The
-settings take effect when DOS64 starts again.
+settings take effect when DOS64 starts again, but VDM.INI's from the next
+DOS program, as CONFIGURE says when it ends.
 
 Related: <CONFIG.SYS>, <COUNTRY>, <KEYB>, <TZ>, <RTC>, <NTP>, <MODE>,
 <ANSI.SYS>, <INSTALLHW>, <NE2000.SYS>, <UNDELETE>, <MIRROR>, <XDF>,
-<IPCONFIG>, <SERVER>, <LOGIN>, <MIXER>, <MAXVIEW>, <PROMPT>,
+<IPCONFIG>, <SMB.SYS>, <SERVER>, <LOGIN>, <MIXER>, <MAXVIEW>, <PROMPT>,
 <LOADER.INI>, <AUTOEXEC.BAT>

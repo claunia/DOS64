@@ -101,14 +101,17 @@ unsigned configure_buttons(tui_control *controls, unsigned at, int row, bool fir
 
 int configure_run(const char *title, tui_control *controls, unsigned count, int rows, int focus)
 {
-    // End goes to the changes from any page, and Home to the index.
+    // Ctrl+End goes to the changes from any page, and Ctrl+Home to the index; End and Home too, except while a field
+    // has the focus: there they move its cursor, as in MS-DOS's programs.
     static const tui_dialog_key keys[] = {
-        { TUI_KEY_END, CONFIGURE_SUMMARY},
-        {TUI_KEY_HOME,   CONFIGURE_INDEX}
+        { TUI_KEY_END, CONFIGURE_SUMMARY, TUI_MOD_CTRL},
+        {TUI_KEY_HOME,   CONFIGURE_INDEX, TUI_MOD_CTRL},
+        { TUI_KEY_END, CONFIGURE_SUMMARY,            0},
+        {TUI_KEY_HOME,   CONFIGURE_INDEX,            0}
     };
     tui_dialog dialog = {.title     = title,
                          .keys      = keys,
-                         .key_count = 2,
+                         .key_count = 4,
                          .row       = -1,
                          .column    = -1,
                          .rows      = rows,
@@ -254,7 +257,7 @@ int configure_field_page(const char *title, const char *explanation, const char 
 
         if(r == CONFIGURE_CANCEL) return r;
 
-        // Back, Home and End keep a value only when it is right; Next stays until it is.
+        // Back, Ctrl+Home and Ctrl+End keep a value only when it is right; Next stays until it is.
         if(!valid || valid(edited, why, sizeof(why)))
         {
             snprintf(value, size, "%s", edited);
@@ -752,9 +755,10 @@ static int index_page(bool first)
     int r = configure_list_page("Categories",
                                 "CONFIGURE asks for DOS64's settings on pages in these categories, each showing "
                                 "what is set now and explaining what it does. Choose a category to go to it at "
-                                "once; Next and Back then go on through the others. On any page, Home comes back "
-                                "here, and End goes to the last page, which lists every change before anything "
-                                "is written.",
+                                "once; Next and Back then go on through the others. On any page, Ctrl+Home comes "
+                                "back here, and Ctrl+End goes to the last page, which lists every change before "
+                                "anything is written. Home and End do the same, but on a page with a field to type "
+                                "in they move in the field.",
                                 "The categories:", items, (unsigned)count, &selected, true);
 
     if(r != CONFIGURE_NEXT) return r;
@@ -972,7 +976,7 @@ int main(int argc, char **argv)
 
         char status[80], heading[100];
 
-        snprintf(status, sizeof(status), "Enter=Next  Home=Index  End=Changes  Esc=Cancel  %s", pages[page].title);
+        snprintf(status, sizeof(status), "Ctrl+Home=Index  Ctrl+End=Changes  Esc=Cancel  %s", pages[page].title);
 
         if(of > 1)
             snprintf(heading, sizeof(heading), " DOS64 Configuration: %s, page %d of %d", categories[page], place, of);
@@ -984,7 +988,7 @@ int main(int argc, char **argv)
         tui_text(&configure.screen, 0, 0, (int)configure.screen.columns, heading, configure.screen.theme->menu_bar,
                  true);
         tui_status(&configure.screen, status);
-        configure.screen.backend.cursor(configure.screen.backend.context, 0, 0, false);
+        tui_cursor(&configure.screen, 0, 0, false);
 
         int r = pages[page].show(first);
 
@@ -992,7 +996,7 @@ int main(int argc, char **argv)
 
         if(r == CONFIGURE_SUMMARY || r == CONFIGURE_GOTO || r == CONFIGURE_INDEX)
         {
-            // The summary, the index, or the page the index chose; End on the summary and Home on the index stay.
+            // The summary, the index, or the page the index chose; Ctrl+End and Ctrl+Home stay on their pages.
             page      = r == CONFIGURE_GOTO ? configure.go_to : r == CONFIGURE_INDEX ? 0 : count - 1;
             direction = 1;
             continue;
@@ -1033,10 +1037,17 @@ int main(int argc, char **argv)
             printf("CONFIGURE: %s\n", subjects[s]->action());
     }
 
+    bool vdm = false, others = false;  // Whether VDM.INI, and any other file, are written.
+
     for(int f = 0; f < FILE_COUNT && ok; f++)
         if(changes.changed[f])
         {
             any = true;
+
+            if(f == FILE_VDM)
+                vdm = true;
+            else
+                others = true;
 
             if(write_file(&configure.files[f]))
                 printf("CONFIGURE: %s written\n", configure.files[f].path);
@@ -1050,7 +1061,12 @@ int main(int argc, char **argv)
     if(!any)
         printf("CONFIGURE: nothing changes\n");
     else if(ok)
-        printf("CONFIGURE: the settings take effect when DOS64 starts again\n");
+    {
+        // VDM.INI is read by each DOS program the VDM starts; the rest wait for the next start.
+        if(others || !vdm) printf("CONFIGURE: the settings take effect when DOS64 starts again\n");
+
+        if(vdm) printf("CONFIGURE: the VDM's settings take effect from the next DOS program\n");
+    }
 
     result = ok ? 0 : 1;
     return result;

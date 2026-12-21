@@ -19,7 +19,8 @@
 /**
  * @file network.c
  * @brief CONFIGURE's Network category, when a network card's driver is chosen: each card's address, DHCP or fixed, in
- * \DOS64\NET.CFG's Protocol TCPIP sections; and the SMB server, SERVER, in AUTOEXEC.BAT.
+ * \DOS64\NET.CFG's Protocol TCPIP sections; the network client, SMB.SYS, in CONFIG.SYS after the cards' drivers; and
+ * the SMB server, SERVER, in AUTOEXEC.BAT.
  *
  * One card a driver chosen, at most four, as NET.CFG has four Protocol TCPIP sections. Once NET.CFG has one, a card
  * that none configures has no address, so when any card's address changes every card gets a section of its own,
@@ -59,6 +60,7 @@ static struct
     unsigned count;
     unsigned was_order[CARDS], was_count;
 
+    unsigned client, was_client;  ///< Whether CONFIG.SYS loads SMB.SYS, the network client.
     unsigned server, was_server;
 } c;
 
@@ -304,6 +306,9 @@ static void read(void)
     memcpy(c.was_order, c.order, sizeof(c.order));
     c.was_count = c.count;
 
+    c.client     = config_find_device(configure_original(FILE_CONFIG), "SMB") >= 0;
+    c.was_client = c.client;
+
     // SERVER, or NET START SERVER, starts the SMB server.
     const config_text *autoexec = configure_original(FILE_AUTOEXEC);
 
@@ -417,6 +422,19 @@ CARD_PAGES(1)
 CARD_PAGES(2)
 CARD_PAGES(3)
 
+static int client_page(bool first)
+{
+    static const char *const choices[] = {"&No", "&Yes: SMB.SYS in CONFIG.SYS, after the network cards' drivers"};
+
+    return configure_choice_page(
+        "Network client",
+        "SMB.SYS, the network client, connects the shares of other computers, Windows, Linux with Samba or another "
+        "DOS64's SERVER, as drives: NET USE F: \\\\COMPUTER\\SHARE gives one the letter F:, and NET VIEW lists a "
+        "computer's shares. It is loaded from CONFIG.SYS after the network card's driver, as the network must be up "
+        "first. Without it, NET says that the network client is not loaded.",
+        "Load the network client at start-up:", choices, 2, &c.client, first);
+}
+
 static int server_page(bool first)
 {
     static const char *const choices[] = {"&No", "&Yes: SERVER in AUTOEXEC.BAT"};
@@ -506,9 +524,39 @@ static void apply_cards(void)
     }
 }
 
+/** SMB.SYS's line, after every network card's driver, which brings the network up before it. */
+static void apply_client(void)
+{
+    config_text *config = configure_text(FILE_CONFIG);
+
+    if(!c.client)
+    {
+        if(c.was_client) config_remove_device(config, "SMB");
+
+        return;
+    }
+
+    const char *names[SLOTS];
+    unsigned    count = configure_network_drivers(names, SLOTS);
+    long        smb   = config_find_device(config, "SMB");
+    bool        after = smb >= 0;
+
+    for(unsigned k = 0; k < count; k++) after = after && config_find_device(config, names[k]) < smb;
+
+    if(after) return;
+
+    char line[300];
+
+    // Taken out and added again, it goes at the end of the common part, after the drivers.
+    snprintf(line, sizeof(line), "DEVICE=%s\\SMB.SYS", configure.directory);
+    config_remove_device(config, "SMB");
+    config_set_device(config, "SMB", line);
+}
+
 static void apply(void)
 {
     apply_cards();
+    apply_client();
 
     if(c.server == c.was_server) return;
 
@@ -535,6 +583,7 @@ static const configure_page pages[] = {
     {"Network card 3's address", address_page_2,           fixed_2},
     {          "Network card 4",    card_page_3,        has_card_3},
     {"Network card 4's address", address_page_3,           fixed_3},
+    {          "Network client",    client_page, configure_network},
     {             "File server",    server_page, configure_network},
 };
 

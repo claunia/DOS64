@@ -327,8 +327,9 @@ static int security_page(bool first)
 
     return configure_choice_page(
         "Disk security",
-        "DR-DOS's system security locks the disk DOS64 starts from with two keys of up to 12 letters or digits: the "
-        "User Key, asked for by LOGIN at each start, and the Master Key, which also turns security on and off. "
+        "DR-DOS's system security locks the disk DOS64 starts from with two keys of up to 12 letters, digits, "
+        "apostrophes, underscores or hyphens: the User Key, asked for by LOGIN at each start, and the Master Key, "
+        "which also turns security on and off. "
         "Started from another disk or a diskette, DOS64 reaches nothing on the secured disk without its Master Key, "
         "and other systems leave its partitions alone. A key forgotten cannot be found again: keep the Master Key "
         "safe. It is set as soon as the changes are written.",

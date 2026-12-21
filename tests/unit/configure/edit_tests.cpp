@@ -207,6 +207,25 @@ TEST(ConfigureEdit, FindsSetsAndRemovesDrivers)
               edited(config, [](config_text &t) { config_remove_device(&t, "NE2000"); }));
 }
 
+TEST(ConfigureEdit, MovesTheNetworkClientAfterTheCardsDriver)
+{
+    // The Network client page takes SMB.SYS out and adds it again when a card's driver comes after it.
+    const std::string config = "DEVICE=C:\\DOS64\\SMB.SYS\r\nDEVICE=C:\\DOS64\\E1000.SYS\r\n";
+    config_text       text;
+
+    ASSERT_TRUE(config_text_read(&text, config.data(), config.size()));
+    EXPECT_LT(config_find_device(&text, "SMB"), config_find_device(&text, "E1000"));
+    config_text_free(&text);
+
+    EXPECT_EQ("DEVICE=C:\\DOS64\\E1000.SYS\r\nDEVICE=C:\\DOS64\\SMB.SYS\r\n",
+              edited(config,
+                     [](config_text &t)
+                     {
+                         config_remove_device(&t, "SMB");
+                         config_set_device(&t, "SMB", "DEVICE=C:\\DOS64\\SMB.SYS");
+                     }));
+}
+
 TEST(ConfigureEdit, TellsCommandsApartByTheirFirstArgument)
 {
     const std::string autoexec = "@ECHO OFF\r\nMODE COM2: 9600,N,8,1\r\nmode con lines=50\r\nMODE COM1 BAUD=115200\r\n";

@@ -91,8 +91,8 @@ enum
     CONFIGURE_NEXT = 1,
     CONFIGURE_BACK,
     CONFIGURE_CANCEL,
-    CONFIGURE_SUMMARY,  ///< End, on any page: to the last page, the changes.
-    CONFIGURE_INDEX,    ///< Home, on any page: to the first, the index of categories.
+    CONFIGURE_SUMMARY,  ///< Ctrl+End, or End but on a page with a field: to the last page, the changes.
+    CONFIGURE_INDEX,    ///< Ctrl+Home, or Home but on a page with a field: to the first, the index of categories.
     CONFIGURE_GOTO,     ///< The index: to the page in configure.go_to.
 };
 
