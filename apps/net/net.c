@@ -26,8 +26,9 @@
  * and sets this one's; NET CONFIG shows the workstation; NET START and NET STOP start and stop the workstation, which
  * is the kernel's and always there, and NET START SERVER and NET STOP SERVER the SMB server, \DOS64\SERVER.EXE, a
  * TSR that NET runs and asks to unload through its multiplex service; NET SHARE lists, adds and removes the shares of
- * that server, which keeps them in SERVER.INI, and NET USER its accounts. Errors are told as the Network Client tells
- * them, with their numbers.
+ * that server, which keeps them in SERVER.INI, and NET USER its accounts. NET SCAN, NET JOIN and NET LEAVE find, join
+ * and leave Wi-Fi networks (wifi_cmd.c, wifi_ui.c). Errors are told as the Network Client tells them, with their
+ * numbers.
  */
 
 #include <dos64/dos64.h>
@@ -37,8 +38,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-/** Prints @p line, broken between words so that no line passes 79 columns, the width of the screen less one. */
-static void print_wrapped(const char *line)
+#include "net.h"
+
+void print_wrapped(const char *line)
 {
     enum
     {
@@ -105,7 +107,7 @@ static int error(int64_t code)
     return 1;
 }
 
-static bool option(const char *argument, const char *name)
+bool option(const char *argument, const char *name)
 {
     size_t length = strlen(name);
 
@@ -132,8 +134,7 @@ static void user_of(const char *text, dos64_net_use *use)
     strncpy(use->user, text, sizeof(use->user) - 1);
 }
 
-/** Asks for a password, without showing it. */
-static void ask_password(const char *prompt, char *password, size_t size)
+void ask_password(const char *prompt, char *password, size_t size)
 {
     size_t n = 0;
 
@@ -1072,6 +1073,28 @@ static void help(const char *command)
              "\n"
              "Changes a password on a computer: by default, the user NET LOGON gave on the\n"
              "computer of the first network drive. Passwords not given are asked for.");
+    else if(command && !dos64_stricmp(command, "SCAN"))
+        puts("NET SCAN [interface] [/LIST]\n"
+             "\n"
+             "Scans for Wi-Fi networks with a Wi-Fi interface, the first by default, and\n"
+             "lists them in a window to join one: Enter joins the network selected, asking\n"
+             "for its passphrase, F5 scans again, Leave leaves the network joined, and Esc\n"
+             "ends. /LIST, or output redirected, prints them as a table instead.\n"
+             "interface is the Wi-Fi interface's name, as WLAN0, or its number from 0.");
+    else if(command && !dos64_stricmp(command, "JOIN"))
+        puts("NET JOIN network [/KEY:file | /PASSWORD:?] [/INTERFACE:n]\n"
+             "\n"
+             "Joins a Wi-Fi network by its name, and waits for DHCP to give an address.\n"
+             "/KEY:file reads the passphrase from the first line of a file; /PASSWORD:?,\n"
+             "or nothing for a network that has security, asks for it without showing it.\n"
+             "/INTERFACE:n names the Wi-Fi interface, the first by default. Esc stops.\n"
+             "Exit codes: 0 joined, 1 a wrong parameter, 2 not joined, 3 a wrong\n"
+             "passphrase, 4 a security DOS64 does not do yet, 5 joined without an address.");
+    else if(command && !dos64_stricmp(command, "LEAVE"))
+        puts("NET LEAVE [/INTERFACE:n]\n"
+             "\n"
+             "Leaves the Wi-Fi network joined. /INTERFACE:n names the Wi-Fi interface, the\n"
+             "first by default.");
     else if(command && !dos64_stricmp(command, "TIME"))
         puts("NET TIME [\\\\computer] [/SET [/YES]]\n"
              "\n"
@@ -1082,10 +1105,13 @@ static void help(const char *command)
              "\n"
              "    NET CONFIG    Shows the workstation's settings.\n"
              "    NET HELP      Shows the commands, or one: NET HELP USE.\n"
+             "    NET JOIN      Joins a Wi-Fi network.\n"
+             "    NET LEAVE     Leaves the Wi-Fi network joined.\n"
              "    NET LOGOFF    Disconnects every network drive and printer, and forgets\n"
              "                  the user.\n"
              "    NET LOGON     Gives the user NET USE connects as.\n"
              "    NET PASSWORD  Changes a password on a computer.\n"
+             "    NET SCAN      Lists the Wi-Fi networks in range, to join one.\n"
              "    NET START     Starts the workstation, which DOS64 always runs, or the\n"
              "                  server.\n"
              "    NET SHARE     Lists, adds and removes the server's shares.\n"
@@ -1133,6 +1159,12 @@ int main(int argc, char **argv)
     if(!dos64_stricmp(argv[1], "SHARE")) return share(argc - 2, argv + 2);
 
     if(!dos64_stricmp(argv[1], "USER")) return user(argc - 2, argv + 2);
+
+    if(!dos64_stricmp(argv[1], "SCAN")) return net_scan(argc - 2, argv + 2);
+
+    if(!dos64_stricmp(argv[1], "JOIN")) return net_join(argc - 2, argv + 2);
+
+    if(!dos64_stricmp(argv[1], "LEAVE")) return net_leave(argc - 2, argv + 2);
 
     printf("Error: %s is not a NET command. Type NET HELP for the commands.\n", argv[1]);
     return 1;

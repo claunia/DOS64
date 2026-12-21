@@ -16,12 +16,29 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# Builds NET.EXE with the DOS64 SDK.
+# Builds NET.EXE with the DOS64 SDK, and lib/tui with it for NET SCAN's dialog.
 
 cmake_minimum_required(VERSION 3.25)
 project(net LANGUAGES C)
 
-add_executable(net net.c)
-target_include_directories(net PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../../lib/smb/include")
-target_compile_options(net PRIVATE -Wall -Wextra)
+set(lib "${CMAKE_CURRENT_SOURCE_DIR}/../../lib")
+
+add_executable(net
+    net.c
+    wifi.c
+    wifi_cmd.c
+    wifi_ui.c
+    "${lib}/base/src/string.c"
+    "${lib}/nls/src/codepages.c"
+    "${lib}/nls/src/console.c"
+    "${lib}/nls/src/dbcs.c"
+    "${lib}/nls/src/dbcsfile.c"
+    "${lib}/nls/src/nls.c"
+    "${lib}/tui/backend/dos64.c"
+    "${lib}/tui/src/dialog.c"
+    "${lib}/tui/src/menu.c"
+    "${lib}/tui/src/screen.c")
+target_include_directories(net PRIVATE "${lib}/base/include" "${lib}/nls/include" "${lib}/smb/include"
+                                       "${lib}/tui/include" "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_options(net PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 set_target_properties(net PROPERTIES OUTPUT_NAME NET SUFFIX ".EXE" C_STANDARD 17)

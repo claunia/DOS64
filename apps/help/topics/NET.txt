@@ -2,7 +2,8 @@
 .title NET
 Connects drive letters and printers to the shares of other computers, and
 runs DOS64's SMB server: its shares, its accounts, starting and stopping
-it. It also logs on, changes passwords and reads a server's clock.
+it. It also logs on, changes passwords and reads a server's clock, and
+finds, joins and leaves Wi-Fi networks.
 
 NET command [options]
 NET HELP [command]
@@ -32,6 +33,20 @@ Client commands, which need the network client, SMB.SYS:
   NET STOP [WORKSTATION] [/YES]
       The workstation is part of DOS64; NET STOP disconnects every
       network drive and printer.
+
+Wi-Fi commands, which need a Wi-Fi card's driver:
+  NET SCAN [interface] [/LIST]
+      Scans for the networks in range and lists them in a window, where
+      Enter joins the one selected. /LIST prints them as a table instead.
+  NET JOIN network [/KEY:file | /PASSWORD:?] [/INTERFACE:n]
+      Joins a network by its name and waits for its address. /KEY:file
+      reads the passphrase from the first line of a file; /PASSWORD:? asks
+      for it without showing it.
+  NET LEAVE [/INTERFACE:n]
+      Leaves the network joined.
+  interface, n
+      The Wi-Fi interface, by its name, as WLAN0, or its number from 0;
+      the first by default.
 
 Server commands, for \DOS64\SERVER.EXE:
   NET START SERVER
@@ -99,6 +114,41 @@ is always there. A share removed disconnects the clients that use it. The
 server keeps only each password's NT hash. Removing an account ends its
 sessions. /UNLIMITED is accepted for NET SHARE and ignored.
 
+Wi-Fi:
+NET SCAN scans with the Wi-Fi interface, then shows a window with one line
+for each network name heard, the strongest first: its name, its signal in
+bars and dBm, its security (Open, WEP, WPA, WPA2, WPA2/WPA3, WPA3 or
+Enterprise), its channel and its band. A * marks the network joined; under
+the list are the selected network's access point and what Enter does.
+  Enter (Join)  Joins the network selected: an open one at once, a WPA2 one
+                after asking for its passphrase.
+  F5 (Rescan)   Scans again.
+  Alt+L (Leave) Leaves the network joined.
+  F1 (Help)     Tells the keys.
+  Esc (Cancel)  Ends, leaving the screen as it was.
+While joining, a window shows each step: looking for the network,
+authenticating, associating, checking the passphrase and getting an
+address from DHCP; Esc stops it. A join that fails says why, and offers to
+try again, or to type the passphrase again when it was wrong. A join that
+connects ends NET SCAN, which then shows the address DHCP gave. When NET
+SCAN's output is redirected, or with /LIST, it prints the networks as a
+table, with # for the signal's bars, for batch files.
+
+DOS64 joins open networks and WPA2-Personal ones, also those that offer
+WPA3 beside WPA2. It does not join WEP, WPA, WPA3-only or Enterprise
+networks yet, nor networks that hide their name. A passphrase has 8 to 63
+characters, or is 64 hexadecimal digits; it is never shown nor kept, and is
+wiped from memory once the card has it. While it has joined a network, the
+card cannot scan for others: NET SCAN then lists the networks heard lately,
+and NET LEAVE lets it scan again.
+
+NET JOIN looks for the network among those heard, scanning first when it is
+not there, and asks for the passphrase of a network that has security,
+unless /KEY: gives a file that holds it. It prints each step and the
+address, and stops on Esc. It waits 30 seconds to connect and 15 more for
+DHCP's address. NET.CFG configures the Wi-Fi interface's address as it does
+a network card's: with DHCP unless it gives a fixed one.
+
 Errors are shown with their numbers, as the Network Client and LAN Manager
 showed them: 53 when the server cannot be found, 65 when it refuses the
 user or password, 67 when the share does not exist, 85 when the drive
@@ -114,6 +164,17 @@ Exit codes:
      1215, 2121, 2224, 2221, 1315, 2245); NET START SERVER when the server
      has already started or could not start; NET STOP SERVER when it is
      not started.
+NET JOIN's exit codes are its own:
+  0  Joined, with an address.
+  1  A wrong parameter, no Wi-Fi interface, or a passphrase not valid or
+     that its file cannot give.
+  2  Not joined: the network was not found or did not answer, refused the
+     connection or was lost, or Esc stopped the join.
+  3  The passphrase is wrong, or the network needs one.
+  4  The network's security is not one DOS64 joins yet.
+  5  Joined, but DHCP gave no address in 15 seconds.
+NET SCAN and NET LEAVE end with 0, or 1 when there is no Wi-Fi interface or
+a parameter is wrong.
 
 Related: <SERVER>, <SMB.SYS>, <IPCONFIG>, <PING>, <DEVLOAD>
 .page Examples
@@ -149,3 +210,19 @@ Related: <SERVER>, <SMB.SYS>, <IPCONFIG>, <PING>, <DEVLOAD>
 
   NET SHARE DOCS /DELETE
     Stops sharing DOCS.
+
+  NET SCAN
+    Scans for Wi-Fi networks and shows them, to join one.
+
+  NET SCAN /LIST > NETWORKS.TXT
+    Writes the Wi-Fi networks in range to NETWORKS.TXT as a table.
+
+  NET JOIN HOMENET
+    Joins the Wi-Fi network HOMENET, asking for its passphrase.
+
+  NET JOIN "Office Guests" /KEY:C:\KEYS\GUESTS.TXT
+    Joins Office Guests, with the passphrase on the first line of
+    C:\KEYS\GUESTS.TXT, as a batch file can.
+
+  NET LEAVE
+    Leaves the Wi-Fi network joined.

@@ -1445,10 +1445,15 @@ licenses.
       MACID configuration, as OpenBSD's `rtwn_r92c_ra_init()`), RTS/CTS protection, the short slot and preamble; then
       40 MHz channels
 - [ ] WPA3-Personal: SAE (mbedTLS's elliptic curves) and protected management frames
-- [ ] Wi-Fi in `NET`, `IPCONFIG` and `NET.CFG`: `NET` lists the networks in range with their strength and security,
-      joins one by its name and passphrase and leaves it; `IPCONFIG` shows a wireless card's network, signal and
-      security with its addresses; `NET.CFG` keeps the networks to join when DOS64 starts, with their passphrases;
-      their `/?` texts and HELP topics; CONFIGURE's pages for them
+- [ ] Wi-Fi in `NET`: `NET SCAN` scans and lists the networks in range, one line per name with its signal, security,
+      channel and band, in a lib/tui dialog that joins one (its passphrase asked for in a masked field), follows the
+      join to DHCP's address, rescans and leaves, or as a table with `/LIST` or redirected output; `NET JOIN` joins
+      one by its name, with `/KEY:file` or the passphrase asked for, and `NET LEAVE` leaves it; their `/?` texts and
+      HELP topic; to be tried on real hardware, joining WPA2 networks with each adapter
+- [ ] Wi-Fi in `IPCONFIG`: a wireless card's network, signal and security shown with its addresses; its `/?` text and
+      HELP topic
+- [ ] Wi-Fi in `NET.CFG`: the networks to join when DOS64 starts, with their passphrases, joined as `NET JOIN` joins
+      them; its HELP topic; CONFIGURE's pages for them
 - [ ] The User's Guide's chapter on wireless networks: what DOS64 needs (a supported card and its driver, loaded by
       `INSTALLHW` or `CONFIGURE`), listing the networks in range with `NET`, joining one with its passphrase,
       keeping it in `NET.CFG` to join it when DOS64 starts, seeing the connection with `IPCONFIG`, leaving it, and the

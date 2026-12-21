@@ -5480,3 +5480,19 @@ for 6 GHz, a band in each channel.
 The interrupt only takes the device's causes, from MSI-X's registers or CSR_INT's (the ICT table is not used), and
 defers the rest; a command waits for its answer by reading the receive ring itself, and a 20 ms timer reads it should no
 interrupt come.
+
+### D294: NET's Wi-Fi commands: NET SCAN's dialog, NET JOIN and NET LEAVE
+
+2026-12-21. Wi-Fi is NET's, as Windows' `netsh wlan` and DOS's network commands keep the network in one program: `NET
+SCAN` scans and lists the networks in a lib/tui dialog to join one, `NET JOIN` joins one by its name and `NET LEAVE`
+leaves it, over D290's and D291's system calls. The list has one line per network name, the strongest access point of
+the name, as the layer joins the strongest itself; hidden networks are lines of their own, not joined, as the layer
+probes for no name. A network whose security the layer does not do (WEP, WPA, WPA3 alone, 802.1X) is refused before the
+join, with its security in words. The passphrase is asked for in a dialog field that shows a `*` for each character
+(lib/tui's `secret` fields), or at the console without echo, or read from the first line of a file with `/KEY:` for
+batch files and tests, never from the command line, so that it stays out of the shell's history; it is wiped once
+`DOS64_SYS_WIFI_JOIN` has it. A join is followed through phases made from the layer's states and the network
+interface's address, as IPCONFIG reads it: 30 seconds to connect, then 15 for DHCP. The join, `wifi_join_begin()` and
+`wifi_join_step()`, is apart from the dialog and the console so that NET.CFG's networks can use it. `NET SCAN` prints a
+table instead when its output is not the console, or with `/LIST`. `NET JOIN`'s exit codes tell why it did not join:
+2 for the network, 3 for the passphrase, 4 for its security, 5 for no address.
