@@ -1,0 +1,372 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The DDK's book: the reference's memory functions, of the kernel's heap, DMA, device memory and programs' memory.
+
+== Memory Functions
+
+These functions give a driver memory: the kernel's heap for its own structures, memory a device reads and writes by DMA,
+a device's registers mapped into the kernel's address space, and the memory of the program whose system call the driver
+handles. A driver runs in ring 0, in the kernel's address space, and what it allocates is its own until it frees it: the
+kernel does not keep track of it. A driver whose `DriverEntry` returns an error frees what it took before it returns, as
+the kernel then takes its code away.
+
+[.function]
+=== dos64k_alloc, dos64k_free
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+void *dos64k_alloc(size_t bytes);
+void dos64k_free(void *block);
+----
+
+Description::
++
+--
+The `dos64k_alloc` function gives a block of `bytes` bytes of the kernel's heap, filled with zeros and aligned on 16
+bytes, for the driver's own structures. `dos64k_free` gives back the block `block` that `dos64k_alloc` or
+`dos64k_read_file` gave; with NULL it does nothing.
+
+Both work on the heap with interrupts turned off, so a driver may call them from anywhere, an interrupt handler
+included. A block stays allocated until the driver frees it, whether the driver stays loaded or not. A block that is not
+the heap's, or one freed already, stops DOS64 with a panic.
+
+The heap's memory may lie anywhere in physical memory, above 4 GB too: memory a device reads or writes comes from
+`dos64k_dma_alloc` instead.
+--
+
+Returns::
+`dos64k_alloc`: the block, or NULL when there is no memory or `bytes` is 0.
+
+See Also::
+`dos64k_dma_alloc`, `dos64k_read_file`, `dos64k_physical`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+
+typedef struct
+{
+    uint32_t index;  // The card's PCI function.
+    uint16_t ports;  // Its I/O ports.
+} card;
+
+card *card_new(uint32_t index, uint16_t ports)
+{
+    card *c = dos64k_alloc(sizeof(*c));
+
+    if(!c) return NULL;
+
+    c->index = index;
+    c->ports = ports;
+    return c;
+}
+
+void card_delete(card *c) { dos64k_free(c); }
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_dma_alloc, dos64k_dma_free
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+void *dos64k_dma_alloc(size_t bytes, uint64_t *physical);
+void dos64k_dma_free(void *block, size_t bytes);
+----
+
+Description::
++
+--
+The `dos64k_dma_alloc` function gives memory for a device to read and write by DMA, such as its descriptor rings and
+buffers: `bytes` bytes rounded up to whole pages of 4 KB, physically contiguous, from a page boundary, below 4 GB and
+filled with zeros. It puts in `physical` the block's physical address, which is the one the device is given, and gives
+back the address the driver uses. The memory is cached, as on the PC a device's DMA keeps the processor's caches up to
+date.
+
+`dos64k_dma_free` gives back the pages of the block `block`, with `bytes` as `dos64k_dma_alloc` was given it; with NULL
+it does nothing. The device must have stopped using the memory first. Pages that are free already stop DOS64 with a
+panic.
+
+Both work with interrupts turned off, and may be called from anywhere, but a driver usually takes its DMA memory once,
+when it starts a card.
+--
+
+Returns::
+`dos64k_dma_alloc`: the block, or NULL when `bytes` is 0 or there is no run of free pages below 4 GB as long.
+
+See Also::
+`dos64k_alloc`, `dos64k_physical`, `dos64k_pci_enable`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+
+#define DESCRIPTORS 256
+
+typedef struct
+{
+    uint64_t address;
+    uint32_t length;
+    uint32_t status;
+} descriptor;
+
+static descriptor *ring;
+static uint64_t    ring_physical;
+
+// Makes the ring, and tells the card where it is.
+bool ring_start(volatile uint32_t *registers)
+{
+    ring = dos64k_dma_alloc(DESCRIPTORS * sizeof(descriptor),
+                            &ring_physical);
+
+    if(!ring) return false;
+
+    registers[0x10 / 4] = (uint32_t)ring_physical;
+    registers[0x14 / 4] = 0;  // Below 4 GB.
+    return true;
+}
+
+void ring_stop(void)
+{
+    dos64k_dma_free(ring, DESCRIPTORS * sizeof(descriptor));
+    ring = NULL;
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_physical
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+uint64_t dos64k_physical(const void *address);
+----
+
+Description::
++
+--
+The `dos64k_physical` function gives the physical address of the byte at `address`, in the kernel's address space:
+memory of the heap, DMA memory, the driver's own code and data, or device memory it mapped.
+
+It is the address of that byte only: the next page of a block may lie elsewhere in physical memory, as the pages of a
+driver's own data do, and above 4 GB. A device that needs a buffer in one piece, or below 4 GB, gets it from
+`dos64k_dma_alloc`, which gives its physical address itself.
+--
+
+Returns::
+The physical address, or 0 when `address` is not mapped.
+
+See Also::
+`dos64k_dma_alloc`, `dos64k_map_device`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+
+// A frame of the driver's own, in one page: where the card finds it.
+static uint8_t frame[1536] __attribute__((aligned(4096)));
+
+uint64_t frame_address(void) { return dos64k_physical(frame); }
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_map_device
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+void *dos64k_map_device(uint64_t physical, uint64_t bytes);
+----
+
+Description::
++
+--
+The `dos64k_map_device` function maps `bytes` bytes of device memory at the physical address `physical`, such as a PCI
+card's memory BAR or the registers an ACPI device describes, into the kernel's address space, uncached and writable, and
+gives the address `physical` has there. `physical` need not be on a page boundary.
+
+A mapping lasts as long as DOS64 runs: no function takes it away, and the room for mappings, 64 GB, is shared by the
+kernel and every driver. A driver maps each range of registers once, when it starts the card, and reads and writes the
+registers through `volatile` pointers of the width the device asks for.
+--
+
+Returns::
+The address, or NULL when there is no room for the mapping or no memory for its page tables.
+
+See Also::
+`dos64k_pci_bar`, `dos64k_acpi_device`, `dos64k_physical`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+
+// The card's registers, in its memory BAR 0.
+volatile uint32_t *map_registers(uint32_t index)
+{
+    uint64_t address, size;
+    bool     io;
+
+    if(!dos64k_pci_bar(index, 0, &address, &size, &io) || io)
+        return NULL;
+
+    return dos64k_map_device(address, size);
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_user_read, dos64k_user_write
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+int64_t dos64k_user_read(void *to, const void *user, size_t bytes);
+int64_t dos64k_user_write(void *user, const void *from, size_t bytes);
+----
+
+Description::
++
+--
+The `dos64k_user_read` function copies `bytes` bytes from the program's memory at `user` to the driver's at `to`, and
+`dos64k_user_write` copies `bytes` bytes from the driver's memory at `from` to the program's at `user`.
+
+The program is the one whose system call the kernel is running, as when it calls the network redirector's handler, whose
+arguments point into the program's memory. Each function first checks that every page of the range is the program's, and
+readable, or writable to write it, so that a wrong pointer of a program gives an error, and not a page fault in ring 0;
+it then copies nothing. A length of 0 copies nothing, and succeeds.
+
+From an interrupt handler, deferred work or a timer, the program in memory is whichever ran then: these functions are of
+no use there.
+--
+
+Returns::
+0.
+
+Errors::
+`-DOS64_E_BAD_POINTER`, when the range is not all the program's, or not writable to write it.
+
+See Also::
+`dos64k_user_string`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+#include <dos64/syscalls.h>
+
+// Asks the server for its clock: the redirector's own work.
+extern int64_t server_time(const char *server, uint64_t *time);
+
+int64_t redirector(void *context, uint32_t number,
+                   const uint64_t args[6])
+{
+    char     server[64];
+    uint64_t time;
+    int64_t  r;
+
+    (void)context;
+
+    if(number != DOS64_SYS_NET_SERVER_TIME)
+        return -DOS64_E_INVALID_FUNCTION;
+
+    r = dos64k_user_string(server, (const char *)args[0],
+                           sizeof(server));
+
+    if(r < 0) return r;
+
+    if((r = server_time(server, &time)) < 0) return r;
+
+    return dos64k_user_write((void *)args[1], &time, sizeof(time));
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_user_string
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+int64_t dos64k_user_string(char *to, const char *user, size_t size);
+----
+
+Description::
++
+--
+The `dos64k_user_string` function copies the NUL-terminated string at `user`, in the memory of the program whose system
+call the kernel is running, to the driver's buffer `to` of `size` bytes, the NUL included. It checks each page of the
+program's as it reaches it, so that a string that ends just before memory the program does not have is copied whole.
+
+When the string does not fit, `to` holds its first `size` bytes, without a NUL. As with `dos64k_user_read`, the function
+is of no use outside a system call.
+--
+
+Returns::
+The string's length, without the NUL.
+
+Errors::
+`-DOS64_E_BAD_POINTER`, when the string runs into memory that is not the program's, and `-DOS64_E_INVALID_NAME` when it
+does not fit in `size` bytes, or `size` is 0.
+
+See Also::
+`dos64k_user_read`, `dos64k_user_write`
+
+Systems::
+DOS64

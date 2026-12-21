@@ -1,0 +1,336 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The DDK's book: the reference's PCI and ACPI functions, which find devices and reach their registers.
+
+== PCI and ACPI Functions
+
+These functions find the devices a driver drives and reach their registers: PCI functions, and the devices the ACPI
+namespace describes that are on no bus the kernel scans, as the memory-mapped devices of some virtual machines.
+
+The kernel finds every PCI function as it starts, and numbers them from 0, in the order it found them. That number, the
+index, names the function in every other call of this chapter and in `dos64k_pci_interrupt`. A driver goes through the
+functions with `dos64k_pci_get`, takes those it drives with `dos64k_pci_claim`, asks with `dos64k_pci_bar` where their
+registers are, maps memory registers with `dos64k_map_device`, turns the function on with `dos64k_pci_enable`, and asks
+for its interrupts with `dos64k_pci_interrupt`.
+
+[.function]
+=== dos64k_pci_get
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+int dos64k_pci_get(uint32_t index, dos64_pci_info *info);
+----
+
+Description::
++
+--
+The `dos64k_pci_get` function describes the PCI function `index` in the `dos64_pci_info` at `info`: where it is, in
+`segment`, `bus`, `device` and `function`; what it is, in `class_code`, `subclass` and `prog_if`; its `vendor_id`,
+`device_id`, `subsystem_vendor_id`, `subsystem_id` and `revision`; and in `claimed` whether a driver has taken it with
+`dos64k_pci_claim`.
+
+The indexes go from 0 without gaps, so a driver's loop ends at the first one that fails.
+--
+
+Returns::
+0.
+
+Errors::
+`-DOS64_E_NO_MORE_FILES`, past the last function.
+
+See Also::
+`dos64k_pci_claim`, `dos64k_pci_read`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+
+#define VENDOR 0x10EC
+#define DEVICE 0x8139
+
+// Takes each of the driver's cards: how many there were.
+int find_cards(void (*start)(uint32_t index))
+{
+    dos64_pci_info info;
+    int            found = 0;
+
+    for(uint32_t i = 0; dos64k_pci_get(i, &info) == 0; i++)
+        if(info.vendor_id == VENDOR && info.device_id == DEVICE &&
+           !info.claimed && dos64k_pci_claim(i))
+        {
+            start(i);
+            found++;
+        }
+
+    return found;
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_pci_claim
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+bool dos64k_pci_claim(uint32_t index);
+----
+
+Description::
++
+--
+The `dos64k_pci_claim` function takes the PCI function `index` for the calling driver, so that other drivers see it
+claimed and leave it alone.
+
+A claim is an agreement between drivers: the kernel does not check it in the other calls, which work on any index. Nor
+does it claim the functions its own built-in drivers drive, as its disk and USB controllers: a driver recognises its
+cards by their vendor and device IDs, and not by their class alone.
+--
+
+Returns::
+True; false when a driver has the function already, or there is no function `index`.
+
+See Also::
+`dos64k_pci_get`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_pci_read, dos64k_pci_write
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+uint32_t dos64k_pci_read(uint32_t index, uint16_t offset,
+                         unsigned bytes);
+void dos64k_pci_write(uint32_t index, uint16_t offset, unsigned bytes,
+                      uint32_t value);
+----
+
+Description::
++
+--
+The `dos64k_pci_read` function reads `bytes` bytes, 1, 2 or 4, of the PCI function's configuration space at `offset`,
+and `dos64k_pci_write` writes the low `bytes` bytes of `value` there; any other number of bytes is taken as 4.
+
+A value of 2 bytes is at an even offset, and one of 4 at a multiple of 4, as PCI has them: the low bits of `offset` are
+not used. A write of 1 or 2 bytes reads the double word that holds them and writes it back whole, so the other bytes of
+that double word are written with what was read: bits that a write of 1 clears there, as those of the status register
+beside the command register, are cleared.
+
+The configuration space past its first 256 bytes, PCI Express's, is reached only where the computer gives it in memory.
+--
+
+Returns::
+`dos64k_pci_read`: the value; 0xFFFFFFFF when there is no function `index`, whose writes are ignored.
+
+See Also::
+`dos64k_pci_get`, `dos64k_pci_enable`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+
+#define PCI_INTERRUPT_LINE 0x3C
+#define CARD_POWER         0x40  // A register of the card's.
+
+void card_wake(uint32_t index)
+{
+    uint32_t power = dos64k_pci_read(index, CARD_POWER, 4);
+
+    dos64k_pci_write(index, CARD_POWER, 4, power & ~3u);
+    dos64k_log("card: interrupt line %u",
+               dos64k_pci_read(index, PCI_INTERRUPT_LINE, 1));
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_pci_bar
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+bool dos64k_pci_bar(uint32_t index, uint32_t bar, uint64_t *address,
+                    uint64_t *size, bool *io);
+----
+
+Description::
++
+--
+The `dos64k_pci_bar` function describes the PCI function's base address register `bar`, 0 to 5, or 0 and 1 for a bridge:
+in `address` where its range starts, a physical address in memory or the first I/O port, in `size` how many bytes it
+has, and in `io` whether it is I/O ports.
+
+A 64-bit memory BAR takes two registers: it is asked for by the number of the first, which gives its whole address, and
+the next number is no BAR of its own.
+
+The kernel finds the size as PCI says, writing ones to the register with the function's decoding turned off for the
+while: a driver asks before it starts the card, and never while the card works or from an interrupt handler. A memory
+range is mapped with `dos64k_map_device` before it is used; ports are read and written with the processor's `in` and
+`out` instructions.
+--
+
+Returns::
+True; false when the register is unused, `bar` is past the last, or there is no function `index`.
+
+See Also::
+`dos64k_map_device`, `dos64k_pci_enable`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+
+// The card's ports, in its first I/O BAR: 0 when it has none.
+uint16_t card_ports(uint32_t index)
+{
+    uint64_t address, size;
+    bool     io;
+
+    for(uint32_t bar = 0; bar < 6; bar++)
+        if(dos64k_pci_bar(index, bar, &address, &size, &io) && io)
+            return (uint16_t)address;
+
+    return 0;
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_pci_enable
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+void dos64k_pci_enable(uint32_t index);
+----
+
+Description::
+The `dos64k_pci_enable` function turns on the PCI function's memory and I/O decoding and its bus mastering, in its
+command register, which lets it answer at its BARs, make DMA, and send the memory writes of MSI and MSI-X. The rest of
+the register stays as it was. A driver calls it after it has asked for the BARs, and before it starts the card or asks
+for its interrupts. It does nothing when there is no function `index`.
+
+See Also::
+`dos64k_pci_bar`, `dos64k_pci_interrupt`, `dos64k_dma_alloc`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_acpi_device
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+bool dos64k_acpi_device(const char *id, uint32_t index,
+                        dos64_acpi_device *device);
+----
+
+Description::
++
+--
+The `dos64k_acpi_device` function describes, in the `dos64_acpi_device` at `device`, the present device of the ACPI
+namespace whose `_HID` or `_CID` is `id`, such as `"LNRO0005"`, the one numbered `index` of them from 0, in the
+namespace's order. A device is present when its `_STA` says so.
+
+It gives the device's place in the namespace, in `path`, and the first four memory ranges and four interrupts its `_CRS`
+lists: each range's address in `memory` and length in `memory_length`, their number in `memory_count`; each interrupt in
+`interrupts`, a global system interrupt for an extended interrupt descriptor and the ISA IRQ as it is written for an IRQ
+descriptor, with its trigger and polarity in `interrupt_flags`, `DOS64_ACPI_EDGE` and `DOS64_ACPI_ACTIVE_LOW`, and their
+number in `interrupt_count`. I/O ranges and DMA channels are not given.
+
+It runs the device's ACPI methods, so a driver calls it from `DriverEntry`, and never from an interrupt handler.
+--
+
+Returns::
+True; false when there are no more such devices, the computer has no ACPI namespace, or `id` or `device` is NULL.
+
+See Also::
+`dos64k_gsi_interrupt`, `dos64k_map_device`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+
+extern void device_interrupt(void *context);
+
+// Each virtio device on memory, with its registers and interrupt.
+int find_devices(void)
+{
+    dos64_acpi_device d;
+    int               found = 0;
+
+    for(uint32_t i = 0; dos64k_acpi_device("LNRO0005", i, &d); i++)
+    {
+        if(!d.memory_count || !d.interrupt_count) continue;
+
+        void *registers =
+            dos64k_map_device(d.memory[0], d.memory_length[0]);
+        uint8_t flags = d.interrupt_flags[0];
+
+        if(!registers) continue;
+
+        if(dos64k_gsi_interrupt(d.interrupts[0],
+                                !(flags & DOS64_ACPI_EDGE),
+                                flags & DOS64_ACPI_ACTIVE_LOW,
+                                device_interrupt, registers) == 0)
+            found++;
+    }
+
+    return found;
+}
+----
+
+Systems::
+DOS64

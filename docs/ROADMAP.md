@@ -1238,7 +1238,14 @@ code it describes.
   - [x] The entries for `<stdbit.h>`, `<stdckdint.h>` and `<stdfix.h>`
 - [x] The DOS64 C++ Library Reference, `CPPLIB.PDF`: what libc++ gives on DOS64 and leaves out (threads,
       `<filesystem>`, locales, exceptions), and how its parts rest on the C library and on DOS64
-- [ ] Create the DDK's documentation from AsciiDoc
+- [x] Create the DDK's documentation from AsciiDoc
+  - [x] The book, `DDK.pdf`, and its guide: what a DOS64 driver is (its image, `DriverEntry`, the driver ABI and what a
+        driver may use), building one with the SDK, how DOS64 loads it (`DEVICE=`, `DEVLOAD`, INSTALLHW and the
+        hardware IDs, CONFIGURE's pages), and the kinds of drivers (character and block devices, console filters,
+        network cards, audio, USB, redirectors and network printers); a host test that fails when a function of
+        `<dos64/driver.h>` has no reference entry
+  - [x] The reference's entries for memory, PCI and ACPI, interrupts, timers and the kernel's services
+  - [x] The entries for devices and the console, the network, audio and USB
 - [ ] Write how to make a text-mode user interface with `lib/tui`, in AsciiDoc: opening the screen, menus,
       dialogs and their controls, the views (tabs, tables, trees, gauges and graphs), the keyboard and the mouse,
       MS-DOS 6's colours, code pages, and a sample program built step by step

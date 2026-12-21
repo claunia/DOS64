@@ -1,0 +1,722 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The DDK's book: the reference's device and console functions, as the kernel exports them to drivers.
+
+== Device and Console Functions
+
+These functions add character and block devices, format text, and reach the console: a filter of its output, the text
+screen and the keyboard's buffer, as ANSI.SYS uses them.
+
+[.function]
+=== dos64k_add_char_device
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+int dos64k_add_char_device(const dos64_char_device *device);
+----
+
+Description::
++
+--
+The `dos64k_add_char_device` function adds a character device, which programs open by its name, as `CON` or `PRN`, and
+read and write as a file. The kernel keeps the pointer `device`, which must stay valid as long as DOS64 runs: a device
+is never taken away, so the driver that adds one stays loaded. The `dos64_char_device` it points to has these fields:
+
+[cols="1,3"]
+|===
+|Field |Meaning
+
+|`name`
+|The device's name, without a colon, at most 8 characters, in upper case: programs open it in any case, with a colon
+after it or not.
+
+|`context`
+|The driver's, given back to each function.
+
+|`read`
+|Reads up to `length` bytes into `buffer`: the bytes read, 0 at the end, or a negated `DOS64_E_*` code. NULL for a
+device that is always at its end.
+
+|`write`
+|Writes the `length` bytes at `buffer`: the bytes written, or a negated `DOS64_E_*` code. NULL for a device that takes
+every byte and drops it, as `NUL` does.
+
+|`input_ready`
+|Whether a read would return at once, as INT 21h AH=44h AL=06h asks: nonzero when it would. NULL for always.
+|===
+
+A device added is found before the built-in ones and before those added earlier, as the device chain of DOS had them: a
+driver may add a device with a built-in one's name, which programs then open instead. `read` and `write` run in the
+system call of the program that reads or writes, with the program's own buffer, and may wait. A negated code they give
+is a critical error of the device, as on DOS, which the program's critical error handler answers.
+--
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_PARAMETER` for a NULL `device`, or a name that is empty or longer than 8 characters;
+`DOS64_E_TOO_MANY_OPEN` when 32 devices are added already; `DOS64_E_NO_MEMORY`.
+
+See Also::
+`dos64k_add_block_device`, `dos64k_format`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+
+// TICKS$ reads as the milliseconds since start-up, a line at a time.
+static bool given;
+
+static int64_t ticks_read(void *context, void *buffer, size_t length)
+{
+    char line[24];
+    int  n;
+
+    (void)context;
+
+    // A line, then the end, so that TYPE TICKS$ shows one.
+    if(given)
+    {
+        given = false;
+        return 0;
+    }
+
+    n = dos64k_format(line, sizeof(line), "%llu\r\n",
+                      (unsigned long long)dos64k_ticks());
+
+    if((size_t)n > length) n = (int)length;
+
+    for(int i = 0; i < n; i++) ((char *)buffer)[i] = line[i];
+
+    given = true;
+    return n;
+}
+
+// No write function: what is written to it is taken and dropped.
+static const dos64_char_device ticks = {"TICKS$", NULL, ticks_read,
+                                        NULL, NULL};
+
+int DriverEntry(const dos64_driver_info *info)
+{
+    (void)info;
+    return dos64k_add_char_device(&ticks);
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_add_block_device
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+int dos64k_add_block_device(const dos64_block_device *device);
+----
+
+Description::
++
+--
+The `dos64k_add_block_device` function adds a block device, a disk of sectors, and gives it the next free drive letter
+from C:, as RAMDRIVE.SYS does with its disk. The whole device is one volume, with no partition table: the kernel reads
+the file system on it, FAT or another, as on any drive, so the driver puts one there first, as RAMDRIVE.SYS formats its
+disk. The kernel keeps the pointer `device`, which must stay valid as long as DOS64 runs: a block device is never taken
+away. The `dos64_block_device` it points to has these fields:
+
+[cols="1,3"]
+|===
+|Field |Meaning
+
+|`name`
+|The device's name in messages and the drive list, such as `"ram1"`: at most 15 characters, and no other disk's.
+
+|`context`
+|The driver's, given back to each function.
+
+|`sector_size`
+|The bytes of a sector, as 512.
+
+|`sectors`
+|How many sectors the device has; it does not change.
+
+|`removable`
+|Nonzero for a device whose medium can be taken out: what is written to it goes to it at once. Otherwise the kernel's
+cache keeps what is written, and writes it a moment later.
+
+|`read_only`
+|Nonzero for a device that cannot be written: writes fail as on a write-protected disk.
+
+|`read`
+|Reads `count` sectors from `sector` into `buffer`: 0, or a negated `DOS64_E_*` code.
+
+|`write`
+|Writes `count` sectors from `buffer` at `sector`: 0, or a negated `DOS64_E_*` code. NULL for a device that is only
+read.
+|===
+
+`read` and `write` run in programs' system calls, or in the kernel's deferred work as its cache writes what it held,
+never in an interrupt handler. A negated code they give is a disk error, which the program's critical error handler
+answers.
+--
+
+Returns::
+The drive: 0 for A:, 2 for C:.
+
+Errors::
+`DOS64_E_INVALID_PARAMETER` for a NULL `device`, a NULL `name` or `read`, or a sector size or a size of 0;
+`DOS64_E_TOO_MANY_OPEN` when a disk has the name already, or the kernel has no room for another; `DOS64_E_INVALID_DRIVE`
+when no letter is free up to `LASTDRIVE`; `DOS64_E_NO_MEMORY`.
+
+See Also::
+`dos64k_add_char_device`, `dos64k_read_file`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+#include <dos64/syscalls.h>
+
+#define SECTOR 512
+
+// A disk image, \DOS64\DISK.IMG, read into memory as a read-only drive.
+static uint8_t *image;
+
+static int image_read(void *context, uint64_t sector, uint32_t count,
+                      void *buffer)
+{
+    const uint8_t *from = image + sector * SECTOR;
+    uint8_t       *to   = buffer;
+
+    (void)context;
+
+    for(size_t i = 0; i < (size_t)count * SECTOR; i++) to[i] = from[i];
+
+    return 0;
+}
+
+static dos64_block_device disk = {.name        = "image0",
+                                  .sector_size = SECTOR,
+                                  .read_only   = 1,
+                                  .read        = image_read};
+
+int DriverEntry(const dos64_driver_info *info)
+{
+    size_t size;
+    int    error, drive;
+
+    (void)info;
+    image = dos64k_read_file("DISK.IMG", 256 << 20, &size, &error);
+
+    if(!image) return error;
+
+    disk.sectors = size / SECTOR;
+    drive        = dos64k_add_block_device(&disk);
+
+    if(drive < 0) return drive;
+
+    dos64k_print("IMAGE.SYS: DISK.IMG is drive %c:", 'A' + drive);
+    return 0;
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_format
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+int dos64k_format(char *buffer, size_t size, const char *format, ...);
+----
+
+Description::
++
+--
+The `dos64k_format` function writes text into `buffer`, as C's `snprintf` does: `format` with the arguments after it,
+cut to `size` bytes with the terminating null character, which ends it whenever `size` is not 0. It knows the
+conversions `d`, `i`, `u`, `o`, `x`, `X`, `c`, `s`, `p` and `%`, with their flags, field widths and precisions, `*`
+included, and the lengths `hh`, `h`, `l`, `ll`, `j`, `z` and `t`. It has no floating point conversions, as the kernel
+uses no floating point registers. A NULL string prints as `(null)`, `%p` as `0x` and the address in lower case hex, and
+a conversion it does not know as it is written.
+
+The compiler does not check the arguments against the format, as it does for `snprintf`: each must have the type its
+conversion takes, as `%llu` takes an `unsigned long long`. `dos64k_format` uses no lock and no memory of its own, so a
+driver may call it anywhere, in an interrupt handler too.
+--
+
+Returns::
+The length of the whole text, without the null character, even when `size` cut it.
+
+See Also::
+`dos64k_print`, `dos64k_log`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+
+// TICKS$ reads as the milliseconds since start-up, a line at a time.
+static bool given;
+
+static int64_t ticks_read(void *context, void *buffer, size_t length)
+{
+    char line[24];
+    int  n;
+
+    (void)context;
+
+    // A line, then the end, so that TYPE TICKS$ shows one.
+    if(given)
+    {
+        given = false;
+        return 0;
+    }
+
+    n = dos64k_format(line, sizeof(line), "%llu\r\n",
+                      (unsigned long long)dos64k_ticks());
+
+    if((size_t)n > length) n = (int)length;
+
+    for(int i = 0; i < n; i++) ((char *)buffer)[i] = line[i];
+
+    given = true;
+    return n;
+}
+
+// No write function: what is written to it is taken and dropped.
+static const dos64_char_device ticks = {"TICKS$", NULL, ticks_read,
+                                        NULL, NULL};
+
+int DriverEntry(const dos64_driver_info *info)
+{
+    (void)info;
+    return dos64k_add_char_device(&ticks);
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_set_console_filter
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+void dos64k_set_console_filter(dos64_console_filter filter);
+----
+
+Description::
++
+--
+The `dos64k_set_console_filter` function installs `filter`, a filter of the console's output, as ANSI.SYS does; NULL
+takes it away. The filter is called with each byte written to `CON`, by a program, cooked or raw, or by the kernel, as
+with `dos64k_print`, and puts in `shown` the bytes the console shows for it, none to three, returning how many. What
+else a byte does to the screen, the filter does with the `dos64k_screen_*` functions, as ANSI.SYS carries out its escape
+sequences.
+
+The bytes shown go to the screen as text: a carriage return, a line feed, a backspace and the bell act, and in cooked
+output a tab moves to the next tab stop. Without a filter the console drops ANSI escape sequences, so that they do not
+show as text; with one it leaves them to the filter. There is one filter: the last installed is the one called.
+
+The filter runs in the system call of the program that writes, and must not write to the console itself.
+--
+
+See Also::
+`dos64k_screen_size`, `dos64k_screen_cursor`, `dos64k_screen_attribute`, `dos64k_screen_scroll`, `dos64k_keyboard_stuff`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+
+// A form feed clears the screen, and the bell is silent.
+static size_t filter(uint8_t byte, uint8_t shown[3])
+{
+    uint32_t columns, rows;
+
+    if(byte == 7) return 0;
+
+    if(byte == 12)
+    {
+        dos64k_screen_size(&columns, &rows);
+        dos64k_screen_scroll(0, 0, columns - 1, rows - 1, 0,
+                             dos64k_screen_attribute());
+        dos64k_screen_set_cursor(0, 0);
+        return 0;
+    }
+
+    shown[0] = byte;
+    return 1;
+}
+
+int DriverEntry(const dos64_driver_info *info)
+{
+    (void)info;
+    dos64k_set_console_filter(filter);
+    return 0;
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_screen_size
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+void dos64k_screen_size(uint32_t *columns, uint32_t *rows);
+----
+
+Description::
++
+--
+The `dos64k_screen_size` function gives the size of the text screen in characters: its columns in `columns`, as 80, and
+its rows in `rows`, as 25.
+
+The `dos64k_screen_*` functions are for a console filter, and for a driver's code that runs outside interrupt handlers.
+They work on the page of the text screen that shows.
+--
+
+See Also::
+`dos64k_screen_cursor`, `dos64k_screen_scroll`, `dos64k_set_console_filter`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+
+// A form feed clears the screen, and the bell is silent.
+static size_t filter(uint8_t byte, uint8_t shown[3])
+{
+    uint32_t columns, rows;
+
+    if(byte == 7) return 0;
+
+    if(byte == 12)
+    {
+        dos64k_screen_size(&columns, &rows);
+        dos64k_screen_scroll(0, 0, columns - 1, rows - 1, 0,
+                             dos64k_screen_attribute());
+        dos64k_screen_set_cursor(0, 0);
+        return 0;
+    }
+
+    shown[0] = byte;
+    return 1;
+}
+
+int DriverEntry(const dos64_driver_info *info)
+{
+    (void)info;
+    dos64k_set_console_filter(filter);
+    return 0;
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_screen_cursor, dos64k_screen_set_cursor
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+void dos64k_screen_cursor(uint32_t *column, uint32_t *row);
+void dos64k_screen_set_cursor(uint32_t column, uint32_t row);
+----
+
+Description::
+The `dos64k_screen_cursor` function gives where the cursor is, from 0: its column in `column` and its row in `row`.
+`dos64k_screen_set_cursor` moves it to `column` and `row`, clipped to the screen: the next character the console shows
+goes there.
+
+See Also::
+`dos64k_screen_size`, `dos64k_set_console_filter`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+
+static uint8_t normal;  // The attribute before SO.
+
+// A vertical tab moves the cursor up a line; SO writes in bright
+// colours, and SI back in those before.
+static size_t filter(uint8_t byte, uint8_t shown[3])
+{
+    uint32_t column, row;
+
+    switch(byte)
+    {
+        case 11:
+            dos64k_screen_cursor(&column, &row);
+
+            if(row) dos64k_screen_set_cursor(column, row - 1);
+
+            return 0;
+        case 14:
+            normal = dos64k_screen_attribute();
+            dos64k_screen_set_attribute(normal | 0x08);
+            return 0;
+        case 15:
+            dos64k_screen_set_attribute(normal);
+            return 0;
+        default:
+            shown[0] = byte;
+            return 1;
+    }
+}
+
+int DriverEntry(const dos64_driver_info *info)
+{
+    (void)info;
+    normal = dos64k_screen_attribute();
+    dos64k_set_console_filter(filter);
+    return 0;
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_screen_attribute, dos64k_screen_set_attribute
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+uint8_t dos64k_screen_attribute(void);
+void dos64k_screen_set_attribute(uint8_t attribute);
+----
+
+Description::
+The `dos64k_screen_attribute` function gives the attribute the console writes text with, its colours as the text screen
+has them: the foreground in the low four bits, the background in the high four. `dos64k_screen_set_attribute` sets it to
+`attribute`, for the characters the console shows from then on, as ANSI.SYS does for `ESC [ m`.
+
+Returns::
+`dos64k_screen_attribute`: the attribute.
+
+See Also::
+`dos64k_screen_scroll`, `dos64k_set_console_filter`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+
+static uint8_t normal;  // The attribute before SO.
+
+// A vertical tab moves the cursor up a line; SO writes in bright
+// colours, and SI back in those before.
+static size_t filter(uint8_t byte, uint8_t shown[3])
+{
+    uint32_t column, row;
+
+    switch(byte)
+    {
+        case 11:
+            dos64k_screen_cursor(&column, &row);
+
+            if(row) dos64k_screen_set_cursor(column, row - 1);
+
+            return 0;
+        case 14:
+            normal = dos64k_screen_attribute();
+            dos64k_screen_set_attribute(normal | 0x08);
+            return 0;
+        case 15:
+            dos64k_screen_set_attribute(normal);
+            return 0;
+        default:
+            shown[0] = byte;
+            return 1;
+    }
+}
+
+int DriverEntry(const dos64_driver_info *info)
+{
+    (void)info;
+    normal = dos64k_screen_attribute();
+    dos64k_set_console_filter(filter);
+    return 0;
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_screen_scroll
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+void dos64k_screen_scroll(uint32_t left, uint32_t top, uint32_t right,
+                          uint32_t bottom, int lines,
+                          uint8_t attribute);
+----
+
+Description::
+The `dos64k_screen_scroll` function scrolls the window of the screen from column `left` and row `top` to column `right`
+and row `bottom`, both corners inside it, by `lines` lines, as INT 10h AH=06h and AH=07h did: up when `lines` is
+positive, down when it is negative. The lines that come in at the other end are blank, with `attribute`. A `lines` of 0,
+or more than the window has, blanks it all: so a driver clears the screen, or part of a line. The window is clipped to
+the screen, and a window with its corners the wrong way round does nothing. The cursor does not move.
+
+See Also::
+`dos64k_screen_size`, `dos64k_screen_attribute`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+
+// A form feed clears the screen, and the bell is silent.
+static size_t filter(uint8_t byte, uint8_t shown[3])
+{
+    uint32_t columns, rows;
+
+    if(byte == 7) return 0;
+
+    if(byte == 12)
+    {
+        dos64k_screen_size(&columns, &rows);
+        dos64k_screen_scroll(0, 0, columns - 1, rows - 1, 0,
+                             dos64k_screen_attribute());
+        dos64k_screen_set_cursor(0, 0);
+        return 0;
+    }
+
+    shown[0] = byte;
+    return 1;
+}
+
+int DriverEntry(const dos64_driver_info *info)
+{
+    (void)info;
+    dos64k_set_console_filter(filter);
+    return 0;
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_keyboard_stuff
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+bool dos64k_keyboard_stuff(uint16_t word);
+----
+
+Description::
++
+--
+The `dos64k_keyboard_stuff` function puts a key in the type-ahead buffer, after those typed: `word` has its scan code in
+the high byte and its character in the low, as INT 16h AH=00h gives a key, so `0x1C0D` is Enter. Programs read it as if
+it were typed. ANSI.SYS gives a key's reassigned text with it, each character with no scan code. The buffer holds 64
+keys.
+
+The function turns interrupts off while it changes the buffer, so a driver may call it anywhere, in an interrupt handler
+too.
+--
+
+Returns::
+True; false when the buffer is full, and the key is lost.
+
+See Also::
+`dos64k_set_console_filter`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+
+// Types text, as if from the keyboard: the characters with no scan
+// codes, as ANSI.SYS's key reassignments give them.
+static bool type(const char *text)
+{
+    for(; *text; text++)
+        if(!dos64k_keyboard_stuff((uint8_t)*text)) return false;
+
+    return true;
+}
+
+int DriverEntry(const dos64_driver_info *info)
+{
+    (void)info;
+
+    // The first command typed at the prompt.
+    if(!type("VER\r")) dos64k_log("the keyboard buffer is full");
+
+    return 0;
+}
+----
+
+Systems::
+DOS64

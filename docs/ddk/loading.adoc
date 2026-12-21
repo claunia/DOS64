@@ -1,0 +1,322 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The DDK's book: how DOS64 loads drivers, from CONFIG.SYS, from DEVLOAD and with INSTALLHW, and what a driver
+// declares, documents and says for them.
+
+== Loading a Driver
+
+=== DEVICE= in CONFIG.SYS
+
+A driver is loaded at start-up by a `DEVICE=` line of `CONFIG.SYS`, on the drive DOS64 started from:
+
+----
+DEVICE=C:\DOS64\RAMDRIVE.SYS 8192
+DEVICE=C:\DOS64\NE2000.SYS /IO:300 /IRQ:10 /Q
+----
+
+The line names the driver's file, then what the driver is given. DOS64 takes the path up to the first blank or tab,
+and the rest of the line, from the next character that is neither, becomes the driver's `arguments`, as it was
+written: DOS64 splits nothing, changes no case, and leaves the switches, the quotes and the blanks between words to
+the driver. The arguments are at most 255 characters long, and the path 259.
+
+DOS64 loads the driver as soon as it reaches its line, so the devices and drives a driver adds are there for the
+lines after it, and its interrupts and timers start at once. A line that names a program, a `.EXE` or `.COM` file,
+rather than a driver, is not loaded there: the program runs once the whole file is read, with the programs of the
+`INSTALL` lines.
+
+`DEVICEHIGH=`, and DR-DOS's `HIDEVICE=`, are the same as `DEVICE=`: DOS64 has no upper memory to place drivers in.
+The options that only placed a driver in upper memory, MS-DOS's `/L:` and `/S` and DR-DOS's `SIZE=`, written
+before the file's name, are passed over, so that lines written by `MEMMAKER` load their drivers. The rest of the
+`CONFIG.SYS` syntax applies to the lines that load drivers too: `DEVICE?=` asks before the line, and so does every
+line after kbd:[F8] at start-up; kbd:[F5] skips `CONFIG.SYS`; and the blocks of a boot menu choose which lines run.
+
+=== DEVLOAD
+
+`DEVLOAD` loads a driver from the command line, after DOS64 has started, as a `DEVICE=` line does:
+
+----
+DEVLOAD [/Q] [/H] [drive:][path]driver [arguments]
+----
+
+The words after the driver's name become its `arguments`, separated by one blank each. `/Q` and `/H` before the name are
+those of `DEVLOAD` itself: `/Q` leaves out its `loaded.` message, and `/H`, loading high, is accepted and changes
+nothing. A driver's own `/Q`, which silences the driver, comes after its name:
+
+----
+DEVLOAD /Q C:\DOS64\RAMDRIVE.SYS 1024 /Q
+----
+
+`DEVLOAD` loads the driver through a system call, so `DriverEntry()` runs in that call: what the driver prints comes
+before the message of `DEVLOAD`. The exit code is 0 when the driver loaded, 1 when it did not.
+
+=== The Order of Loading
+
+Before it reads `CONFIG.SYS`, the kernel starts its own drivers: those of AHCI and NVMe disks and of the floppy disk
+controller; the USB host controllers, xHCI, EHCI, OHCI and UHCI, and the USB keyboards, mice and disks on them; the
+PS/2 keyboard and mouse; and the serial ports. The drives of the disks have their letters already.
+
+The lines of `CONFIG.SYS` then run in their order, each driver loaded at its line. A driver may rely on the drivers
+loaded above it, as `SMB.SYS`, the network redirector, relies on the network card's driver, which comes first; a disk a
+driver adds takes the next free drive letter, after those of the lines above it. The `INSTALL` programs follow, then the
+shell, and `DEVLOAD` may load more drivers at any time after.
+
+A USB driver registers as it loads, and is offered at once every USB interface no driver has taken, then each one
+plugged in later. A PCI driver walks the PCI functions in `DriverEntry()`, and claims those it drives with
+`dos64k_pci_claim()`: the first driver to claim one keeps it, and a later driver that walks the same functions sees
+them claimed.
+
+=== Declaring the Hardware
+
+A driver of hardware that can be found, PCI functions, USB devices and the devices of the firmware's ACPI tables,
+declares which it drives, in a `.hwids` section of its image. `INSTALLHW` and `CONFIGURE` read it from the file,
+without loading the driver, to offer the driver when the machine has its hardware.
+
+`DOS64_DRIVER_HWIDS()`, from `<dos64/hwids.h>`, which `<dos64/driver.h>` includes, declares a table of the
+driver's as hardware it drives, with the kind of its entries:
+
+[cols="2,5",options="header"]
+|===
+|Kind |Each entry
+
+|`DOS64_HWIDS_PCI`
+|Starts with a `dos64_pci_match`: the vendor, device, subsystem vendor and subsystem IDs, each matching any when it is
+`DOS64_HWIDS_ANY`, and the class, subclass and programming interface, as `0x040300`, compared under `class_mask`,
+0 for any class.
+
+|`DOS64_HWIDS_USB_ID`
+|Starts with a USB device's vendor and product IDs, two `uint16_t`.
+
+|`DOS64_HWIDS_USB_CLASS`
+|A `dos64_usb_class_match`: an interface's class, subclass and protocol, which must all be equal.
+
+|`DOS64_HWIDS_ACPI`
+|A device's `_HID` or `_CID`, as `"PNP0501"`, in 16 characters with its zero; the device must be present, by its
+`_STA`.
+|===
+
+An entry may be longer than what its kind compares, as when it is the driver's own structure, with the data the
+driver keeps for each card after the IDs; the entry's size is in the record. An entry of zeros, as ends many tables,
+matches nothing. The table is the one the driver uses itself to recognise its hardware, so that what `INSTALLHW`
+offers and what the driver takes do not differ:
+
+[source,c]
+----
+#include <dos64/driver.h>
+
+// Two cards of one maker by their IDs, and any of its sound cards
+// (class 04h, subclass 01h) by their class.
+static const dos64_pci_match cards[] = {
+    {0x1234, 0x0001, DOS64_HWIDS_ANY, DOS64_HWIDS_ANY, 0, 0},
+    {0x1234, 0x0002, DOS64_HWIDS_ANY, DOS64_HWIDS_ANY, 0, 0},
+    {0x1234, DOS64_HWIDS_ANY, DOS64_HWIDS_ANY, DOS64_HWIDS_ANY,
+     0x040100, 0xFFFF00},
+};
+
+DOS64_DRIVER_HWIDS(DOS64_HWIDS_PCI, cards);
+
+// The same card as the firmware's ACPI tables name it.
+static const char acpi_ids[][16] = {"ABCD0001"};
+
+DOS64_DRIVER_HWIDS(DOS64_HWIDS_ACPI, acpi_ids);
+
+/** Whether the driver drives PCI function @p pci, by its table. */
+static bool known(const dos64_pci_info *pci)
+{
+    uint32_t class_code = (uint32_t)pci->class_code << 16 |
+                          (uint32_t)pci->subclass << 8 | pci->prog_if;
+
+    for(size_t i = 0; i < sizeof(cards) / sizeof(cards[0]); i++)
+    {
+        const dos64_pci_match *m = &cards[i];
+
+        if((m->vendor == DOS64_HWIDS_ANY ||
+            m->vendor == pci->vendor_id) &&
+           (m->device == DOS64_HWIDS_ANY ||
+            m->device == pci->device_id) &&
+           ((class_code ^ m->class_code) & m->class_mask) == 0)
+            return true;
+    }
+
+    return false;
+}
+----
+
+The tables must be constant data of the image, which the file holds, and a driver may declare several, of one kind or
+of several. A driver of hardware that cannot be found, as an ISA card, or of none, as a RAM disk, declares nothing.
+
+=== INSTALLHW
+
+`INSTALLHW` matches the hardware DOS64 found, the PCI functions, the USB devices and the present ACPI devices, with
+the drivers in `\DOS64` that declare it, and offers to add a `DEVICE=` line to `CONFIG.SYS` for each driver whose
+hardware is there and has no line yet, and to take out the lines of drivers whose hardware is gone. The lines it adds
+are `DEVICE=C:\DOS64\NAME.SYS`, without arguments, at the end of the file, or in a `[COMMON]` block when `CONFIG.SYS`
+has a boot menu. It does not offer to take out a USB driver's line when its device is unplugged, as the device may
+only be away for now, and it leaves alone every line that gives an `/IO:` switch, which names an ISA card nothing
+can detect.
+
+So a driver is offered by `INSTALLHW` when its file is in `\DOS64` and it declares its hardware. It must then work
+with no arguments at all: from what it finds, with defaults for the rest.
+
+=== ISA Cards
+
+An ISA card has no IDs and cannot be found safely: reading and writing the ports a card might use upsets other cards
+that use them. Its driver therefore probes nothing, and takes where the card is from its command line, with the
+switches DOS64's drivers use for it:
+
+[cols="1,4",options="header"]
+|===
+|Switch |What it gives
+
+|`/IO:port`
+|The card's first I/O port, in hexadecimal, as `/IO:300`. It also tells `INSTALLHW` that the line is the user's.
+
+|`/IRQ:n`
+|Its IRQ, in decimal, 0 to 15. Without it, the driver polls the card, from a timer.
+
+|`/MEM:address`
+|Its shared memory, in hexadecimal, as a segment, `D000`, or a physical address, `D0000`.
+|===
+
+A driver of several cards takes several `/IO:` switches, each followed by its card's `/IRQ:` and `/MEM:`. The ports
+are reached with the processor's `in` and `out` instructions, which ring 0 may run; `dos64k_isa_interrupt()`
+installs the handler of an IRQ, which is refused when the IRQ is the kernel's or another driver's; and
+`dos64k_map_device()` maps the card's memory. A sketch of the switches' reading:
+
+[source,c]
+----
+static uint16_t port;
+static int      irq = -1;
+
+/** A number in @p base at *s: false when there is none. */
+static bool number(const char **s, unsigned base, uint32_t *value)
+{
+    const char *p = *s;
+
+    for(*value = 0;; p++)
+    {
+        unsigned c = (unsigned)(*p | 0x20), digit;
+
+        if(c >= '0' && c <= '9')
+            digit = c - '0';
+        else if(base == 16 && c >= 'a' && c <= 'f')
+            digit = c - 'a' + 10;
+        else
+            break;
+
+        *value = *value * base + digit;
+    }
+
+    if(p == *s) return false;
+
+    *s = p;
+    return true;
+}
+
+/** Whether *s is switch @p name, as /IO:, which it then passes. */
+static bool is_switch(const char **s, const char *name)
+{
+    const char *p = *s;
+
+    if(*p++ != '/') return false;
+
+    for(; *name; name++, p++)
+        if((*p & ~0x20) != *name) return false;
+
+    if(*p++ != ':') return false;
+
+    *s = p;
+    return true;
+}
+
+/** Reads /IO:port and /IRQ:n from the arguments. */
+static int parse(const char *s)
+{
+    uint32_t value;
+
+    while(*s)
+    {
+        if(*s == ' ')
+            s++;
+        else if(is_switch(&s, "IO"))
+        {
+            if(!number(&s, 16, &value) || value < 0x100 || value > 0x3E0)
+                return -DOS64_E_INVALID_PARAMETER;
+
+            port = (uint16_t)value;
+        }
+        else if(is_switch(&s, "IRQ"))
+        {
+            if(!number(&s, 10, &value) || value > 15)
+                return -DOS64_E_INVALID_PARAMETER;
+
+            irq = (int)value;
+        }
+        else
+            return -DOS64_E_INVALID_PARAMETER;
+    }
+
+    return port ? 0 : -DOS64_E_INVALID_PARAMETER;
+}
+----
+
+=== Documenting a Driver
+
+Every driver of DOS64's own has a topic in `HELP`, which gives its `DEVICE=` line with each argument and switch, says
+what it does and how it behaves, the messages it shows, and examples of its lines. `HELP` is DOS64's own
+documentation, made when DOS64 is built, and holds no topics but DOS64's. A driver that does not come with DOS64 has
+its documentation beside it, in its package, which tells the same: the line that loads it, its arguments, its
+switches, `/Q` among them, and what each of its messages means.
+
+`CONFIGURE`, DOS64's wizard of its settings, lists on its Drivers page the drivers of `\DOS64` that declare their
+hardware, as `INSTALLHW` finds them, each checked when `CONFIG.SYS` loads it or when the machine has its hardware.
+A driver of DOS64's own that has settings to ask for, as an ISA card's port, IRQ and memory, has pages of its own
+there, which write its switches on its line. A driver that does not come with DOS64 has no pages: its line is the
+user's to write, from its documentation.
+
+=== When a Driver Does Not Load
+
+A `DEVICE=` line whose driver cannot be loaded shows two lines, and `CONFIG.SYS` goes on with the next:
+
+----
+Bad or missing C:\DOS64\MYDRV.SYS
+Error in CONFIG.SYS line 12
+----
+
+`DEVLOAD` says why, in one line, and ends with exit code 1:
+
+----
+C:\DOS64>DEVLOAD MYDRV.SYS
+Bad or missing MYDRV.SYS: needs a kernel function DOS64 does not have
+----
+
+The reasons are those of the DOS64 Drivers chapter: the file is not found; it is not a DOS64 driver, as a program, a
+DLL or an MS-DOS driver is not; it needs a kernel function this DOS64 does not have; there is not the memory for it;
+or `DriverEntry()` returned an error, `the driver did not start`. As both messages are short, the driver says what
+went wrong itself, with `dos64k_print()`, before it returns: the user then reads, above DOS64's message, which
+argument was wrong or which hardware was not there.
+
+The kernel's log tells more. It names the driver as it loads, with the address it was loaded at; a function it needs
+and the kernel does not export; a module other than `DOS64.SYS` it imports from; and the code `DriverEntry()`
+returned, in a line that ends `did not load` and the code. With what the driver logged itself, that is where a
+driver's problems are looked into, on `COM1` or with `TYPE KLOG$`.
+
+A driver that faults, as by following a bad pointer, stops DOS64 on the panic screen, which shows the fault, the
+registers and the chain of calls, by their addresses, as far as frame pointers let the kernel follow it. `MEM /B`
+shows where each driver's image is, so an address is found in the driver it belongs to, at an offset into its
+image.

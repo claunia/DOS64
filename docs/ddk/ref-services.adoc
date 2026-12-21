@@ -1,0 +1,327 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The DDK's book: the reference's service functions: the log, the console, random bytes, the clock and files.
+
+== Service Functions
+
+These functions are the kernel's services that a driver needs besides its hardware: writing to the kernel's log and to
+the console, random numbers, the date and the time, and reading files, such as a card's firmware.
+
+[.function]
+=== dos64k_log
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+void dos64k_log(const char *format, ...);
+----
+
+Description::
++
+--
+The `dos64k_log` function formats a line as `printf` does, from `format` and the arguments after it, and writes it to
+the kernel's log, after the tag `[driver]`. The log keeps its last 64 KB, which the `KLOG$` device reads, and goes to
+the serial port, the screen, both or neither, as the `log=` setting of `LOADER.INI` says.
+
+The line has at most 255 characters, and `format` ends it without a newline. The conversions are `d`, `i`, `u`, `o`,
+`x`, `X`, `c`, `s`, `p` and `%`, with flags, width and precision, and the length modifiers `hh`, `h`, `l`, `ll`, `j`,
+`z` and `t`; there is no floating point, which a driver does not use. A NULL string prints `(null)`.
+
+The line is written whole with interrupts off, so a driver may log from anywhere, an interrupt handler included.
+--
+
+See Also::
+`dos64k_print`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+
+void card_log(const dos64_pci_info *pci, uint16_t ports)
+{
+    dos64k_log("card: %04X:%04X at %02X:%02X.%u, ports %04Xh",
+               pci->vendor_id, pci->device_id, pci->bus, pci->device,
+               pci->function, ports);
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_print
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+void dos64k_print(const char *format, ...);
+----
+
+Description::
++
+--
+The `dos64k_print` function formats a line as `dos64k_log` does, and writes it to the console, and to the kernel's log.
+The line starts at the beginning of one, after a new line when the cursor is not there, as when a device plugged in
+later speaks in the middle of a program's output, and ends with a carriage return and a line feed, so `format` has none.
+
+It is what a driver says as it loads: a line that starts with the driver's file name, as `NE2000.SYS: ...`, which the
+driver leaves out when its command line has `/Q`. It writes to the screen, and is not for an interrupt handler.
+--
+
+See Also::
+`dos64k_log`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+
+// True when the command line has /Q.
+static bool quiet(const char *arguments)
+{
+    for(const char *s = arguments; *s; s++)
+        if((s[0] == '/' || s[0] == '-') && (s[1] | 0x20) == 'q' &&
+           (!s[2] || s[2] == ' ' || s[2] == '/'))
+            return true;
+
+    return false;
+}
+
+int DriverEntry(const dos64_driver_info *info)
+{
+    if(!quiet(info->arguments))
+        dos64k_print("CARD.SYS: the card's driver, version 1.0");
+
+    return 0;
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_random
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+void dos64k_random(void *buffer, size_t length);
+----
+
+Description::
+The `dos64k_random` function fills `length` bytes at `buffer` with random bytes from the kernel's generator, which the
+`RANDOM$` device reads too. It takes them from the processor's `RDRAND`, where it has one, mixed with the time stamp
+counter and the HPET; without `RDRAND`, the bytes are unpredictable enough for addresses, identifiers and seeds, but not
+for keys.
+
+See Also::
+`dos64k_ticks`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+
+// A card without an address of its own gets a random one, locally
+// administered and not a group's.
+void random_mac(uint8_t mac[6])
+{
+    dos64k_random(mac, 6);
+    mac[0] = (uint8_t)((mac[0] & 0xFE) | 0x02);
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_date_time
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+bool dos64k_date_time(dos64_date_time *now);
+----
+
+Description::
+The `dos64k_date_time` function puts the date and the time now, in the time zone that the `TZ=` of `CONFIG.SYS` names,
+or in UTC without it, in the `dos64_date_time` at `now`: the year, as 2026, the month from 1, the day, the hour from 0
+to 23, the minute and the second. The kernel's clock always has a time, as it starts from the computer's at start-up.
+
+Returns::
+True.
+
+See Also::
+`dos64k_local_time`, `dos64k_ticks`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+
+// A FAT time stamp, for a file the driver makes.
+uint32_t fat_now(void)
+{
+    dos64_date_time t;
+
+    dos64k_date_time(&t);
+    return (uint32_t)(t.year - 1980) << 25 | (uint32_t)t.month << 21 |
+           (uint32_t)t.day << 16 | (uint32_t)t.hour << 11 |
+           (uint32_t)t.minute << 5 | t.second / 2u;
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_local_time, dos64k_utc_time
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+int64_t dos64k_local_time(int64_t utc);
+int64_t dos64k_utc_time(int64_t local);
+----
+
+Description::
++
+--
+The `dos64k_local_time` function gives the local time, in the zone that the `TZ=` of `CONFIG.SYS` names, of the time
+`utc` in UTC, in seconds since 1 January 1970, at the offset from UTC in force then, summer time included; it counts the
+local time in seconds since 1970 too, as if it were UTC. `dos64k_utc_time` does the reverse: it gives the UTC time of
+the local time `local`. Of a local hour that repeats as summer time ends, it takes the first; of one that summer time
+skips, it counts as if the time before went on. Without `TZ=`, both give their argument back.
+
+A network redirector uses them between a server's times, which are UTC's, and those of DOS's files, which are local.
+--
+
+Returns::
+The time, in seconds since 1970.
+
+See Also::
+`dos64k_date_time`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+
+#define FILETIME_1970 116444736000000000LL  // 100 ns since 1601.
+
+// A server's FILETIME as the local time of a file, since 1970.
+int64_t local_of_filetime(uint64_t filetime)
+{
+    int64_t utc = ((int64_t)filetime - FILETIME_1970) / 10000000;
+
+    return dos64k_local_time(utc);
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_read_file
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+void *dos64k_read_file(const char *path, size_t max, size_t *size,
+                       int *error);
+----
+
+Description::
++
+--
+The `dos64k_read_file` function reads the whole file `path`, of at most `max` bytes, into a block of the kernel's heap,
+which the driver frees with `dos64k_free`, and puts its size in `size`. A path without a drive and without a leading
+backslash is from the `\DOS64` directory of the drive DOS64 started from, where a card's firmware goes.
+
+It reads through the file system, and waits: a driver calls it from `DriverEntry`, or as it starts a card, and never
+from an interrupt handler. On an error, `size` is 0 and `error` holds the negated `DOS64_E_*` code; on success, 0.
+Neither may be NULL.
+--
+
+Returns::
+The block, or NULL for an error.
+
+Errors::
+`-DOS64_E_PATH_NOT_FOUND` for a relative path when DOS64 knows no drive it started from, `-DOS64_E_FILE_NOT_FOUND` when
+the file cannot be found or is a directory, `-DOS64_E_BAD_FORMAT` when it is larger than `max`, `-DOS64_E_NO_MEMORY`,
+and `-DOS64_E_READ_FAULT` when it cannot be read whole.
+
+See Also::
+`dos64k_free`, `dos64k_print`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+
+extern bool card_load_firmware(const uint8_t *data, size_t size);
+
+// The card's firmware, from \DOS64\CARD.FW on the boot drive.
+bool firmware(void)
+{
+    size_t   size;
+    int      error;
+    uint8_t *data = dos64k_read_file("CARD.FW", 256 * 1024, &size,
+                                     &error);
+
+    if(!data)
+    {
+        dos64k_print("CARD.SYS: no firmware in CARD.FW (%d)", error);
+        return false;
+    }
+
+    bool loaded = card_load_firmware(data, size);
+
+    dos64k_free(data);
+    return loaded;
+}
+----
+
+Systems::
+DOS64

@@ -31,3 +31,10 @@ dos64_add_unit_test(clib_reference_tests SOURCES clib_reference_tests.cpp)
 target_compile_definitions(clib_reference_tests PRIVATE
     "DOS64_LIBC_ENTRYPOINTS=\"${PROJECT_SOURCE_DIR}/sdk/libc/overlay/config/dos64/entrypoints.txt\""
     "DOS64_CLIB_DOCS=\"${PROJECT_SOURCE_DIR}/docs/clib\"")
+
+# The DDK's reference against <dos64/driver.h>: every function has its entry in docs/ddk or is listed as pending, and no
+# entry names a function the header does not have (D273).
+dos64_add_unit_test(ddk_reference_tests SOURCES ddk_reference_tests.cpp)
+target_compile_definitions(ddk_reference_tests PRIVATE
+    "DOS64_DRIVER_HEADER=\"${PROJECT_SOURCE_DIR}/kernel/include/dos64/driver.h\""
+    "DOS64_DDK_DOCS=\"${PROJECT_SOURCE_DIR}/docs/ddk\"")

@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The DOS64 DDK's book, made into DDK.pdf (D273): the guide to writing drivers, then the reference of
+// <dos64/driver.h>.
+
+= DOS64 DDK Reference
+:doctype: book
+:revnumber: 0.1
+:version-label: Version
+:toc:
+:toclevels: 2
+:sectnums:
+:sectnumlevels: 2
+:chapter-signifier:
+:toc-title: Table of Contents
+:source-highlighter:
+:experimental:
+
+[preface]
+== Preface
+
+This book describes the DOS64 DDK: how drivers for DOS64 are written, built and loaded, and the interface the kernel
+gives them. Its first chapters are the guide: what a DOS64 driver is, how one is built with the SDK, how DOS64 loads
+it, and the kinds of drivers there are, from character devices to network cards. The reference that follows describes
+each function of `<dos64/driver.h>`, the drivers' interface to the kernel, in an entry of its own.
+
+It is written for programmers who know C and have written drivers for DOS or another system. Programs for DOS64 are
+described in the DOS64 SDK Reference.
+
+Names that a program or a user types are written in Courier: `dos64k_alloc()`, `CONFIG.SYS`, `DEVLOAD`.
+
+include::introduction.adoc[]
+
+include::building.adoc[]
+
+include::loading.adoc[]
+
+include::kinds.adoc[]
+
+include::reference.adoc[]
+
+include::ref-memory.adoc[]
+
+include::ref-pci.adoc[]
+
+include::ref-interrupts.adoc[]
+
+include::ref-services.adoc[]
+
+include::ref-devices.adoc[]
+
+include::ref-network.adoc[]
+
+include::ref-audio.adoc[]
+
+include::ref-usb.adoc[]

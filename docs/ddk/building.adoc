@@ -1,0 +1,356 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The DDK's book: building a driver, from the SDK's sample, with CMake, with clang alone and on DOS64.
+
+== Building a Driver
+
+Drivers are built with the DOS64 SDK, the same clang and lld that build programs, and its sysroot, which holds
+`<dos64/driver.h>`, `<dos64/hwids.h>` and the kernel's import library, `dos64krnl.lib`. The SDK's samples include a
+driver, `SAMPLE.SYS`, in `samples/driver`, which this chapter goes through.
+
+=== The Sample Driver
+
+`SAMPLE.SYS` adds a character device, `SAMPLE$`. Reading it gives a greeting, and what is written to it goes to the
+kernel's log:
+
+----
+C:\>DEVLOAD C:\SAMPLE.SYS
+SAMPLE.SYS: the SAMPLE$ device, from C:\SAMPLE.SYS
+C:\SAMPLE.SYS loaded.
+
+C:\>TYPE SAMPLE$
+Hello from SAMPLE.SYS
+
+C:\>ECHO Hi there> SAMPLE$
+----
+
+The text the last line writes to the device goes to the kernel's log, in a line that starts `[driver] SAMPLE$ got`.
+The driver is one file, `sample.c`. It starts with the drivers' header, and the state of its device:
+
+[source,c]
+----
+#include <dos64/driver.h>
+
+static const char greeting[] = "Hello from SAMPLE.SYS\r\n";
+static size_t     position;
+----
+
+`<dos64/driver.h>` is all a driver includes from DOS64: it declares the kernel's functions, the structures of
+devices, and `DriverEntry()`. `position` is how far the greeting has been read. It is static data of the driver's
+image, which lasts as long as the driver.
+
+[source,c]
+----
+static int64_t sample_read(void *context, void *buffer, size_t length)
+{
+    (void)context;
+
+    // The greeting, then the end, then the greeting again for the next
+    // reader.
+    if(position == sizeof(greeting) - 1)
+    {
+        position = 0;
+        return 0;
+    }
+
+    size_t left = sizeof(greeting) - 1 - position;
+
+    if(length > left) length = left;
+
+    for(size_t i = 0; i < length; i++)
+        ((char *)buffer)[i] = greeting[position + i];
+
+    position += length;
+
+    return (int64_t)length;
+}
+----
+
+The kernel calls `sample_read()` when a program reads `SAMPLE$`, in the program's system call, with the program's
+own buffer, which the kernel has checked: the driver writes into it directly. A character device's read gives the
+bytes it read, 0 at the end, or a negated `DOS64_E_*` code. `TYPE` reads until it gets 0, so the greeting ends once
+it has been read whole, and starts again for the next reader. `context` is the pointer the device's structure gives,
+which this device does not need.
+
+[source,c]
+----
+static int64_t sample_write(void *context, const void *buffer,
+                            size_t length)
+{
+    (void)context;
+
+    dos64k_log("SAMPLE$ got %u bytes: %.*s", (unsigned)length,
+               (int)length, (const char *)buffer);
+
+    return (int64_t)length;
+}
+----
+
+A write gives the bytes written. `sample_write()` takes them all, and logs them with `dos64k_log()`, which formats as
+`printf()` does. A driver has no C library: `dos64k_log()`, `dos64k_print()` and `dos64k_format()` are its
+`printf()` and `snprintf()`.
+
+[source,c]
+----
+static const dos64_char_device device = {"SAMPLE$", NULL, sample_read,
+                                         sample_write, NULL};
+----
+
+The device itself: its name, upper case, at most eight characters and without a colon; its context, here none; its
+read and write functions; and its `input_ready` function, which says whether a read would return at once, `NULL`
+when it always would. The kernel keeps a pointer to the structure, not a copy of it, so it is static.
+
+[source,c]
+----
+/** True when the command line has /Q. */
+static bool quiet(const char *arguments)
+{
+    for(const char *s = arguments ? arguments : ""; *s; s++)
+        if((*s == '/' || *s == '-') && (s[1] | 0x20) == 'q' &&
+           (s[2] == 0 || s[2] == ' ' || s[2] == '/'))
+            return true;
+
+    return false;
+}
+----
+
+A driver reads its own arguments: they are a string, what followed the driver's name on its line, and the kernel
+splits nothing. `/Q` is the switch with which every DOS64 driver loads silently.
+
+[source,c]
+----
+int DriverEntry(const dos64_driver_info *info)
+{
+    int r = dos64k_add_char_device(&device);
+
+    // Drivers say what they are as they load, unless their command
+    // line has /Q.
+    if(r == 0 && !quiet(info->arguments))
+        dos64k_print("SAMPLE.SYS: the SAMPLE$ device, from %s",
+                     info->path);
+
+    return r;
+}
+----
+
+`DriverEntry()` adds the device, which programs can open from then on, and, when that worked, says so on the
+console with `dos64k_print()`. It returns what `dos64k_add_char_device()` returned: 0, and the driver stays, or a
+negated `DOS64_E_*` code, and DOS64 unloads it.
+
+=== Building with CMake
+
+The sample's `CMakeLists.txt` is short:
+
+[source,cmake]
+----
+cmake_minimum_required(VERSION 3.25)
+project(sample_driver LANGUAGES C)
+
+add_library(sample MODULE sample.c)
+set_target_properties(sample PROPERTIES OUTPUT_NAME SAMPLE
+                                        SUFFIX ".SYS")
+target_compile_options(sample PRIVATE -mgeneral-regs-only)
+----
+
+A `MODULE` library is a driver: the SDK's platform module links it with `-shared -nostdlib`, without DOS64's start-up
+code, the C library or the compiler's runtime, with `DriverEntry` as its entry point and the native subsystem, and
+with `-ldos64krnl`, the kernel's import library. `OUTPUT_NAME` and `SUFFIX` name the file `SAMPLE.SYS`, as DOS's
+drivers are named; CMake's own suffix for a module is `.sys`. `-mgeneral-regs-only` keeps the compiler away from the
+vector registers, which belong to programs.
+
+It builds as any project for DOS64, with the SDK's toolchain file:
+
+----
+cmake -S $SDK/samples/driver -B build -G Ninja \
+      -DCMAKE_TOOLCHAIN_FILE=$SDK/cmake/dos64-toolchain.cmake
+cmake --build build
+----
+
+`SAMPLE.SYS` is then in `build`. DOS64's own drivers are compiled with two more options, which a larger driver wants
+too:
+
+[source,cmake]
+----
+target_compile_options(mydriver PRIVATE -ffreestanding
+                       -mgeneral-regs-only -mno-stack-arg-probe)
+----
+
+`-ffreestanding` tells clang that there is no C library behind the code, so that it does not take a call of the
+driver's own for a library function. `-mno-stack-arg-probe` lets a function have a frame larger than 4 KiB without
+calling the stack probe routine, which drivers do not have; such a frame is still best avoided, as the kernel's stack
+is small.
+
+A driver that uses mbedTLS's primitives links the SDK's library for drivers and compiles with its configuration:
+
+[source,cmake]
+----
+target_compile_definitions(mydriver PRIVATE
+    "MBEDTLS_CONFIG_FILE=<mbedtls/driver_config.h>")
+target_link_libraries(mydriver PRIVATE mbedcrypto_driver)
+----
+
+=== Building with Clang Alone
+
+Without CMake, clang builds a driver in one command, given the options CMake's module gives it:
+
+----
+$SDK/bin/clang --sysroot=$SDK/sysroot -mgeneral-regs-only \
+    -shared -nostdlib -Wl,--entry,DriverEntry -Wl,--subsystem,native \
+    sample.c -o SAMPLE.SYS -ldos64krnl
+----
+
+[cols="2,5",options="header"]
+|===
+|Option |What it does
+
+|`-mgeneral-regs-only`
+|Compiles without the vector registers.
+
+|`-shared`
+|Links an image to be loaded at any address, with relocations, as a DLL is.
+
+|`-nostdlib`
+|Links neither DOS64's start-up code nor the C library nor the compiler's runtime.
+
+|`-Wl,--entry,DriverEntry`
+|Makes `DriverEntry()` the entry point.
+
+|`-Wl,--subsystem,native`
+|Marks the image as a driver, which is the only image DOS64 loads into the kernel.
+
+|`-ldos64krnl`
+|Links the kernel's import library, from the sysroot, so that the driver's calls import from `DOS64.SYS`.
+|===
+
+clang compiles for `x86_64-pc-dos64` by itself. With several sources, each compiles with `-c` and the same
+`-mgeneral-regs-only`, and the link takes the objects; libraries a driver links, as `-lmbedcrypto_driver`, come
+before `-ldos64krnl`.
+
+What a driver imports is seen with `llvm-readobj --coff-imports SAMPLE.SYS`: every function must come from
+`DOS64.SYS`. A function the kernel does not have, as `strlen`, is an undefined symbol at the link, and a driver that
+imports from another module is refused when it loads.
+
+=== Building on DOS64
+
+With the SDK package installed and `\DEV\DEVVARS` run, DOS64 builds drivers as it builds programs. `\DEV\INCLUDE`
+holds `<dos64/driver.h>` and `\DEV\LIB` `dos64krnl.lib`, which clang finds by itself. The options that make a driver
+are long to type each time, so they go in a response file, which clang reads where `@` names it. `DRIVER.RSP` holds:
+
+----
+-mgeneral-regs-only -shared -nostdlib
+-Wl,--entry,DriverEntry -Wl,--subsystem,native
+----
+
+and the driver builds with:
+
+----
+CLANG @DRIVER.RSP SAMPLE.C -o SAMPLE.SYS -ldos64krnl
+----
+
+CMake on DOS64 has the same platform module, so the sample's `CMakeLists.txt` builds there without a toolchain file:
+
+----
+CMAKE -G Ninja -B BUILD
+NINJA -C BUILD
+----
+
+The driver is then tried at once with `DEVLOAD BUILD\SAMPLE.SYS`. As it stays loaded until DOS64 starts again, a
+second build of the same driver is loaded beside the first: its character devices, found before the first's, hide
+them, while a disk of a name already taken is refused. A driver under development is best tried after a fresh start,
+or in a virtual machine.
+
+=== C{pp} in Drivers
+
+A driver may be written in C{pp}, with the language and without its library: there is no libc{pp}, no exceptions and
+no RTTI in the kernel. It is compiled with clang{pp} and these options besides `-mgeneral-regs-only`:
+
+[cols="2,5",options="header"]
+|===
+|Option |Why
+
+|`-ffreestanding`
+|There is no C or C{pp} library behind the code.
+
+|`-fno-exceptions`
+|Exceptions need the unwinder and the C{pp} runtime, which drivers do not have.
+
+|`-fno-rtti`
+|`typeid` and `dynamic_cast` need the C{pp} runtime too.
+
+|`-fcheck-new`
+|Checks the result of `new`, which is `NULL` when the kernel has no memory left, instead of taking it as never
+`NULL`.
+|===
+
+`DriverEntry()` is declared `extern "C"` by `<dos64/driver.h>`, and the driver defines it so. The driver gives
+`operator new` and `operator delete` from the kernel's memory, and `+__cxa_pure_virtual+` when it has abstract
+classes, as the C{pp} runtime would:
+
+[source,cpp]
+----
+#include <dos64/driver.h>
+#include <stddef.h>
+
+// No C++ library: new and delete are the kernel's memory.
+void *operator new(size_t bytes) { return dos64k_alloc(bytes); }
+void operator delete(void *block) noexcept { dos64k_free(block); }
+void operator delete(void *block, size_t) noexcept
+{
+    dos64k_free(block);
+}
+
+// Called if a pure virtual function ever is: there is no one to tell.
+extern "C" void __cxa_pure_virtual() { __builtin_trap(); }
+
+namespace
+{
+class Device
+{
+public:
+    virtual ~Device() = default;
+    virtual const char *name() const = 0;
+};
+
+class Greeter : public Device
+{
+public:
+    const char *name() const override { return "GREETER"; }
+};
+
+Device *device;  // Made in DriverEntry: no constructor runs here.
+}
+
+extern "C" int DriverEntry(const dos64_driver_info *info)
+{
+    (void)info;
+
+    device = new Greeter;
+
+    if(!device) return -1;
+
+    dos64k_log("%s", device->name());
+    return 0;
+}
+----
+
+Nothing runs a driver's global constructors or destructors: the image starts at `DriverEntry()`, with no start-up
+code before it. Objects of static storage are therefore of types without constructors, or constant-initialized, or
+made by `DriverEntry()` with `new`. A static object inside a function, whose construction needs the C{pp} runtime's
+guards and `atexit()`, fails to link; `-fno-threadsafe-statics` takes the guards away, but not `atexit()` when the
+object has a destructor.

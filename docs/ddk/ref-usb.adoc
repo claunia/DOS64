@@ -1,0 +1,632 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The DDK's book: the reference's USB functions, as the kernel exports them to drivers.
+
+== USB Functions
+
+These functions are for a USB device's driver. It registers with the kernel, which offers it the interfaces of the
+devices plugged in that the kernel's own drivers did not take, and makes its transfers through the kernel's USB
+controllers' drivers.
+
+[.function]
+=== dos64k_usb_register
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+int dos64k_usb_register(const dos64_usb_driver *driver);
+----
+
+Description::
++
+--
+The `dos64k_usb_register` function registers a USB driver. The kernel offers it the USB interfaces its own drivers did
+not take, those of hubs, keyboards and mice, and mass storage devices: at once, before the function returns, those of
+the devices plugged in already, and then those of each device plugged in later. The first driver registered is offered
+an interface first; a driver takes an interface by its `probe` returning true, and may take several of one device. The
+kernel keeps the pointer `driver`. The `dos64_usb_driver` it points to has these fields:
+
+[cols="1,3"]
+|===
+|Field |Meaning
+
+|`name`
+|The driver's name, for the kernel log.
+
+|`context`
+|The driver's, given back to each function.
+
+|`probe`
+|Offered an interface of `device`, which `interface` describes: true takes it. The driver may make transfers here,
+waited for, to set the device up.
+
+|`disconnect`
+|The `device` of which the driver took an interface went away: it is called once for the device, however many of its
+interfaces the driver took. Its transfers fail by then, and once `disconnect` returns, `device` is gone.
+|===
+
+The `dos64_usb_interface` that `probe` is given, in alternate setting 0 of the device's configuration, is the kernel's
+until `probe` returns. Its fields:
+
+[cols="1,3"]
+|===
+|Field |Meaning
+
+|`name`
+|The device's, as the kernel log names it: `"xhci0:3"`, its controller and its port, with the ports of the hubs between,
+as `"xhci0:3.2"`.
+
+|`vendor`, `product`
+|The device's vendor and product IDs.
+
+|`number`
+|The interface's number, which interface requests take in their index.
+
+|`interface_class`, `subclass`, `protocol`
+|What the interface is, as its descriptor says.
+
+|`endpoint_count`, `endpoints`
+|Its endpoints, up to 8: each one's `address`, with `0x80` for IN, its `type`, 0 control, 1 isochronous, 2 bulk or 3
+interrupt, its `max_packet` size and its polling `interval`.
+
+|`config`, `config_length`
+|The whole configuration descriptor the device is set to, for the descriptors of the interface's other alternate
+settings and the class's own.
+|===
+
+`probe` and `disconnect` run in the kernel's deferred work, as devices come and go, or in `dos64k_usb_register` itself;
+never in an interrupt handler. The kernel keeps up to 32 interfaces no driver took for drivers that register later.
+--
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_NOT_READY` for a NULL `driver`, or when 8 drivers are registered.
+
+See Also::
+`dos64k_usb_unregister`, `dos64k_usb_configure_endpoint`, `dos64k_usb_control`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+
+#define GADGETS 4
+
+// A vendor's gadget, 1234h, whose interface FFh reports on an
+// interrupt IN endpoint once vendor request 01h turns it on.
+typedef struct
+{
+    dos64_usb_device *usb;
+    uint32_t          reports;
+} gadget;
+
+static gadget gadgets[GADGETS];
+
+// In the interrupt: the report is the kernel's until this returns.
+static void report(void *context, const uint8_t *data, uint32_t length)
+{
+    gadget *g = context;
+
+    (void)data;
+
+    if(g->usb && length) g->reports++;
+}
+
+static bool probe(void *context, dos64_usb_device *device,
+                  const dos64_usb_interface *interface)
+{
+    gadget *g = NULL;
+
+    (void)context;
+
+    if(interface->vendor != 0x1234 || interface->interface_class != 0xFF)
+        return false;
+
+    for(int i = 0; i < GADGETS && !g; i++)
+        if(!gadgets[i].usb) g = &gadgets[i];
+
+    for(unsigned e = 0; g && e < interface->endpoint_count; e++)
+    {
+        const dos64_usb_endpoint *in = &interface->endpoints[e];
+
+        if(in->type != 3 || !(in->address & 0x80)) continue;
+
+        if(!dos64k_usb_configure_endpoint(device, in) ||
+           dos64k_usb_control(device, 0x41, 0x01, 1, interface->number,
+                              NULL, 0) < 0)
+            return false;
+
+        g->usb     = device;
+        g->reports = 0;
+
+        if(dos64k_usb_listen(device, in->address, in->max_packet, report,
+                             g))
+            return true;
+
+        g->usb = NULL;
+        return false;
+    }
+
+    return false;
+}
+
+// Unplugged: the device is gone once this returns.
+static void disconnect(void *context, dos64_usb_device *device)
+{
+    (void)context;
+
+    for(int i = 0; i < GADGETS; i++)
+        if(gadgets[i].usb == device) gadgets[i].usb = NULL;
+}
+
+static const dos64_usb_driver driver = {"GADGET", NULL, probe,
+                                        disconnect};
+
+int DriverEntry(const dos64_driver_info *info)
+{
+    (void)info;
+    return dos64k_usb_register(&driver);
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_usb_unregister
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+void dos64k_usb_unregister(const dos64_usb_driver *driver);
+----
+
+Description::
+The `dos64k_usb_unregister` function takes the driver `driver` away: the kernel offers it no more interfaces. The
+interfaces it took stay its own, and their devices still call its `disconnect` as they go, so a driver that took any
+stays loaded. A `driver` that is not registered is passed over.
+
+See Also::
+`dos64k_usb_register`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_usb_control
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+int dos64k_usb_control(dos64_usb_device *device, uint8_t request_type,
+                       uint8_t request, uint16_t value, uint16_t index,
+                       void *data, uint16_t length);
+----
+
+Description::
++
+--
+The `dos64k_usb_control` function makes a control transfer on endpoint 0 of `device`, and waits for it: its setup packet
+has `request_type`, `request`, `value`, `index` and `length`, as the USB specification lays it out, and the `length`
+bytes go from `data`, or come into it, as the direction bit, `0x80` of `request_type`, says. With a `length` of 0,
+`data` may be NULL. The transfer gives up after 2 seconds.
+
+As it waits, a driver makes it in `probe`, in deferred work, a timer or a system call, never in an interrupt handler or
+a listening callback.
+--
+
+Returns::
+The bytes moved; a negative number when the device stalls the request, does not answer, or is gone.
+
+See Also::
+`dos64k_usb_transfer`, `dos64k_usb_register`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+
+#define GADGETS 4
+
+// A vendor's gadget, 1234h, whose interface FFh reports on an
+// interrupt IN endpoint once vendor request 01h turns it on.
+typedef struct
+{
+    dos64_usb_device *usb;
+    uint32_t          reports;
+} gadget;
+
+static gadget gadgets[GADGETS];
+
+// In the interrupt: the report is the kernel's until this returns.
+static void report(void *context, const uint8_t *data, uint32_t length)
+{
+    gadget *g = context;
+
+    (void)data;
+
+    if(g->usb && length) g->reports++;
+}
+
+static bool probe(void *context, dos64_usb_device *device,
+                  const dos64_usb_interface *interface)
+{
+    gadget *g = NULL;
+
+    (void)context;
+
+    if(interface->vendor != 0x1234 || interface->interface_class != 0xFF)
+        return false;
+
+    for(int i = 0; i < GADGETS && !g; i++)
+        if(!gadgets[i].usb) g = &gadgets[i];
+
+    for(unsigned e = 0; g && e < interface->endpoint_count; e++)
+    {
+        const dos64_usb_endpoint *in = &interface->endpoints[e];
+
+        if(in->type != 3 || !(in->address & 0x80)) continue;
+
+        if(!dos64k_usb_configure_endpoint(device, in) ||
+           dos64k_usb_control(device, 0x41, 0x01, 1, interface->number,
+                              NULL, 0) < 0)
+            return false;
+
+        g->usb     = device;
+        g->reports = 0;
+
+        if(dos64k_usb_listen(device, in->address, in->max_packet, report,
+                             g))
+            return true;
+
+        g->usb = NULL;
+        return false;
+    }
+
+    return false;
+}
+
+// Unplugged: the device is gone once this returns.
+static void disconnect(void *context, dos64_usb_device *device)
+{
+    (void)context;
+
+    for(int i = 0; i < GADGETS; i++)
+        if(gadgets[i].usb == device) gadgets[i].usb = NULL;
+}
+
+static const dos64_usb_driver driver = {"GADGET", NULL, probe,
+                                        disconnect};
+
+int DriverEntry(const dos64_driver_info *info)
+{
+    (void)info;
+    return dos64k_usb_register(&driver);
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_usb_configure_endpoint
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+bool dos64k_usb_configure_endpoint(dos64_usb_device *device,
+                                   const dos64_usb_endpoint *endpoint);
+----
+
+Description::
+The `dos64k_usb_configure_endpoint` function makes the endpoint `endpoint` of an interface the driver took ready for
+transfers: the controller sets it up as its address, type, packet size and interval say. Each endpoint the driver uses
+with `dos64k_usb_transfer` or `dos64k_usb_listen` is configured first, once. An endpoint of an alternate setting other
+than 0 is configured after the driver selects it with a SET_INTERFACE request, from its descriptor in the interface's
+`config`.
+
+Returns::
+True; false when the controller cannot set it up, or the device is gone.
+
+See Also::
+`dos64k_usb_transfer`, `dos64k_usb_listen`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+
+#define GADGETS 4
+
+// A vendor's gadget, 1234h, whose interface FFh reports on an
+// interrupt IN endpoint once vendor request 01h turns it on.
+typedef struct
+{
+    dos64_usb_device *usb;
+    uint32_t          reports;
+} gadget;
+
+static gadget gadgets[GADGETS];
+
+// In the interrupt: the report is the kernel's until this returns.
+static void report(void *context, const uint8_t *data, uint32_t length)
+{
+    gadget *g = context;
+
+    (void)data;
+
+    if(g->usb && length) g->reports++;
+}
+
+static bool probe(void *context, dos64_usb_device *device,
+                  const dos64_usb_interface *interface)
+{
+    gadget *g = NULL;
+
+    (void)context;
+
+    if(interface->vendor != 0x1234 || interface->interface_class != 0xFF)
+        return false;
+
+    for(int i = 0; i < GADGETS && !g; i++)
+        if(!gadgets[i].usb) g = &gadgets[i];
+
+    for(unsigned e = 0; g && e < interface->endpoint_count; e++)
+    {
+        const dos64_usb_endpoint *in = &interface->endpoints[e];
+
+        if(in->type != 3 || !(in->address & 0x80)) continue;
+
+        if(!dos64k_usb_configure_endpoint(device, in) ||
+           dos64k_usb_control(device, 0x41, 0x01, 1, interface->number,
+                              NULL, 0) < 0)
+            return false;
+
+        g->usb     = device;
+        g->reports = 0;
+
+        if(dos64k_usb_listen(device, in->address, in->max_packet, report,
+                             g))
+            return true;
+
+        g->usb = NULL;
+        return false;
+    }
+
+    return false;
+}
+
+// Unplugged: the device is gone once this returns.
+static void disconnect(void *context, dos64_usb_device *device)
+{
+    (void)context;
+
+    for(int i = 0; i < GADGETS; i++)
+        if(gadgets[i].usb == device) gadgets[i].usb = NULL;
+}
+
+static const dos64_usb_driver driver = {"GADGET", NULL, probe,
+                                        disconnect};
+
+int DriverEntry(const dos64_driver_info *info)
+{
+    (void)info;
+    return dos64k_usb_register(&driver);
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_usb_transfer
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+int dos64k_usb_transfer(dos64_usb_device *device, uint8_t endpoint,
+                        void *data, uint32_t length, uint32_t timeout);
+----
+
+Description::
++
+--
+The `dos64k_usb_transfer` function makes a bulk or interrupt transfer of `length` bytes on the endpoint `endpoint` of
+`device`, its address with `0x80` for IN: to the device from `data`, or from it into `data`. It waits for it, at most
+`timeout` milliseconds. A stall of the endpoint is cleared, so that the next transfer may go.
+
+As it waits, a driver makes it in `probe`, in deferred work, a timer or a system call, never in an interrupt handler or
+a listening callback.
+--
+
+Returns::
+The bytes moved, which may be fewer than `length` on an IN endpoint; -1 for an error or a stall, or when the device is
+gone; -2 when the time ran out.
+
+See Also::
+`dos64k_usb_configure_endpoint`, `dos64k_usb_listen`, `dos64k_usb_control`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+
+// Sends a command on bulk OUT endpoint 02h and reads its answer on
+// bulk IN endpoint 81h, both configured when the interface was taken.
+static int command(dos64_usb_device *usb, const void *out,
+                   uint32_t length, void *answer, uint32_t size)
+{
+    int n = dos64k_usb_transfer(usb, 0x02, (void *)out, length, 1000);
+
+    if(n != (int)length) return n < 0 ? n : -1;
+
+    return dos64k_usb_transfer(usb, 0x81, answer, size, 1000);
+}
+
+int ask_version(dos64_usb_device *usb, uint8_t version[2])
+{
+    static const uint8_t request[1] = {0x01};
+
+    return command(usb, request, sizeof(request), version, 2);
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_usb_listen
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+bool dos64k_usb_listen(dos64_usb_device *device, uint8_t endpoint,
+                       uint16_t length, dos64_usb_callback callback,
+                       void *context);
+----
+
+Description::
++
+--
+The `dos64k_usb_listen` function keeps the IN endpoint `endpoint` of `device` transferring, `length` bytes at a time,
+and calls `callback` with `context` and what each transfer gave, as a keyboard's reports come: in the interrupt, with
+data that is the kernel's until the callback returns, so the callback copies it or acts on it then, and does not wait.
+The endpoint listens until the device goes; there is no stopping it.
+
+`length` is at most 4096 bytes on an interrupt endpoint. On a bulk one it is at most 65535 behind an xHCI controller,
+20480 behind EHCI and 4096 behind OHCI and UHCI.
+--
+
+Returns::
+True; false when the endpoint is not configured, `length` is 0 or too long, or the device is gone.
+
+See Also::
+`dos64k_usb_configure_endpoint`, `dos64k_usb_transfer`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+
+#define GADGETS 4
+
+// A vendor's gadget, 1234h, whose interface FFh reports on an
+// interrupt IN endpoint once vendor request 01h turns it on.
+typedef struct
+{
+    dos64_usb_device *usb;
+    uint32_t          reports;
+} gadget;
+
+static gadget gadgets[GADGETS];
+
+// In the interrupt: the report is the kernel's until this returns.
+static void report(void *context, const uint8_t *data, uint32_t length)
+{
+    gadget *g = context;
+
+    (void)data;
+
+    if(g->usb && length) g->reports++;
+}
+
+static bool probe(void *context, dos64_usb_device *device,
+                  const dos64_usb_interface *interface)
+{
+    gadget *g = NULL;
+
+    (void)context;
+
+    if(interface->vendor != 0x1234 || interface->interface_class != 0xFF)
+        return false;
+
+    for(int i = 0; i < GADGETS && !g; i++)
+        if(!gadgets[i].usb) g = &gadgets[i];
+
+    for(unsigned e = 0; g && e < interface->endpoint_count; e++)
+    {
+        const dos64_usb_endpoint *in = &interface->endpoints[e];
+
+        if(in->type != 3 || !(in->address & 0x80)) continue;
+
+        if(!dos64k_usb_configure_endpoint(device, in) ||
+           dos64k_usb_control(device, 0x41, 0x01, 1, interface->number,
+                              NULL, 0) < 0)
+            return false;
+
+        g->usb     = device;
+        g->reports = 0;
+
+        if(dos64k_usb_listen(device, in->address, in->max_packet, report,
+                             g))
+            return true;
+
+        g->usb = NULL;
+        return false;
+    }
+
+    return false;
+}
+
+// Unplugged: the device is gone once this returns.
+static void disconnect(void *context, dos64_usb_device *device)
+{
+    (void)context;
+
+    for(int i = 0; i < GADGETS; i++)
+        if(gadgets[i].usb == device) gadgets[i].usb = NULL;
+}
+
+static const dos64_usb_driver driver = {"GADGET", NULL, probe,
+                                        disconnect};
+
+int DriverEntry(const dos64_driver_info *info)
+{
+    (void)info;
+    return dos64k_usb_register(&driver);
+}
+----
+
+Systems::
+DOS64

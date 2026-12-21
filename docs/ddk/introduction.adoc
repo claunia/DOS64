@@ -1,0 +1,369 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The DDK's book: what a DOS64 driver is, where it runs and what it may use.
+
+== DOS64 Drivers
+
+A DOS64 driver is a file of its own, a `.SYS`, that DOS64 loads into its kernel while it reads `CONFIG.SYS`, or later
+with `DEVLOAD`. It adds what the kernel does not have by itself: a device programs open by name, a disk with a drive
+letter, a network card, a sound card, a USB device's function, or the network redirector that gives servers' shares
+drive letters. DOS64's own drivers are written this way, and so is every driver that does not come with it.
+
+The drivers of MS-DOS were real-mode programs with a device header and a strategy and an interrupt routine. DOS64's
+have nothing of them: a DOS64 driver is a 64-bit C program that calls the kernel's functions, declared in
+`<dos64/driver.h>`, and gives the kernel its own, in the structures that describe its devices.
+
+=== The Driver Image
+
+A driver is a 64-bit PE32+ image, as programs and DLLs are, built for DOS64's target, `x86_64-pc-dos64`, with the
+SDK's clang and lld. Three things make it a driver rather than a DLL:
+
+* Its subsystem is _native_, which programs and DLLs never are. DOS64 loads nothing else as a driver, so that a
+program cannot be run in the kernel by mistake.
+* Its entry point is `DriverEntry()`.
+* Its imports name one module, `DOS64.SYS`: the kernel. The SDK's import library of the kernel, `dos64krnl.lib`,
+gives the linker the functions `DOS64.SYS` exports. A driver cannot import from a DLL.
+
+DOS64 reads the whole file, which may be up to 64 MiB long, lays its sections out in the drivers' area of the
+kernel's address space, applies its relocations and binds its imports to the kernel's functions. Each section then
+gets the protection it asks for: code can be run but not written, and data written but not run. An unmapped page
+separates each driver from the next. Only then does DOS64 call `DriverEntry()`.
+
+A driver that needs a function the kernel does not export is not started: DOS64 writes to its log which function is
+missing, and the load fails. A driver built against a newer `<dos64/driver.h>` than the kernel's, that calls one of
+the newer functions, thus fails to load on an older DOS64 rather than failing as it runs.
+
+=== Where a Driver Runs
+
+A driver runs in the kernel: in ring 0, in the kernel's address space, with the kernel's privileges. Nothing protects
+the kernel from it. A pointer gone wrong, a write past the end of a block or an instruction the processor refuses
+stops the whole machine on the kernel's panic screen, which shows the registers and the chain of calls. The memory
+DOS64 gives the driver, the devices' registers it maps and the hardware's ports are all reachable at once, with no
+system call between them.
+
+DOS64 runs on one processor, and a driver's code runs until it returns, unless an interrupt comes in. There are no
+threads in the kernel that could run beside it. What a driver shares with its own interrupt handlers it protects by
+keeping the handlers short and by reading what they leave in one instruction; it needs no locks against other
+processors.
+
+=== DriverEntry
+
+`DriverEntry()` is the driver's start. DOS64 calls it once, as the driver loads:
+
+[source,c]
+----
+int DriverEntry(const dos64_driver_info *info);
+----
+
+The structure it gets tells the driver how it was loaded:
+
+[cols="1,4",options="header"]
+|===
+|Member |What it holds
+
+|`size`
+|The size of the structure, which may grow: a driver reads a member added later only when `size` covers it.
+
+|`abi`
+|The driver ABI version of the kernel that loads the driver, `DOS64_DRIVER_ABI` as the kernel was built.
+
+|`path`
+|The driver's file, its full path, as `C:\DOS64\SAMPLE.SYS`.
+
+|`arguments`
+|What followed the file's name on its `DEVICE=` line, or on the command line of `DEVLOAD`, without the blanks before
+it: an empty string, never `NULL`, when there was nothing.
+|===
+
+`path` and `arguments` are copies of the kernel's, which the next driver to load overwrites. A driver that needs its
+arguments after `DriverEntry()` returns makes a copy of its own.
+
+`DriverEntry()` sets the driver up. It reads its arguments, looks for its hardware, takes the memory it needs, starts
+the hardware, installs its interrupt handlers and timers, and adds its devices. Then it returns 0, and the driver
+stays loaded.
+
+When it cannot work, because its hardware is not there, an argument is wrong or there is not the memory it needs, it
+returns a negated `DOS64_E_*` code, from `<dos64/syscalls.h>`, and DOS64 unloads it: it unmaps the image and frees
+its memory at once. Before returning an error, the driver gives back everything it took: the interrupt handlers it
+installed, the timers it added, the memory and the PCI functions' interrupts. The kernel undoes none of it, and a
+handler or a timer left behind would call code that is no longer there. A driver adds its devices last, as there is
+no function to take a character or a block device away: once one is added, `DriverEntry()` returns 0.
+
+The code a driver returns decides what `DEVLOAD` tells the user:
+
+[cols="2,3",options="header"]
+|===
+|`DriverEntry()` returns |`DEVLOAD` says
+
+|`-DOS64_E_FILE_NOT_FOUND`, `-DOS64_E_PATH_NOT_FOUND`
+|`not found`
+
+|`-DOS64_E_BAD_FORMAT`
+|`not a DOS64 driver`
+
+|`-DOS64_E_PROC_NOT_FOUND`
+|`needs a kernel function DOS64 does not have`
+
+|`-DOS64_E_NO_MEMORY`
+|`not enough memory`
+
+|any other negative number
+|`the driver did not start`
+|===
+
+As these words are short, a driver says why it did not load in its own words, with `dos64k_print()`, before it
+returns.
+
+=== Unloading
+
+A driver that loaded stays loaded until DOS64 starts again: there is no unloading. The functions of
+`<dos64/driver.h>` that take something away, as `dos64k_pci_interrupt_free()`, `dos64k_timer_remove()` and
+`dos64k_net_unregister()`, are there for a driver that gives back what it took halfway through `DriverEntry()`, or
+that lets one device go while it keeps others, as when a USB device is unplugged.
+
+`MEM` lists the drivers loaded, with the memory their images take; `MEM /M:SAMPLE.SYS` shows one of them, with the
+arguments it was loaded with, and `MEM /I` the devices each driver added.
+
+=== The Driver ABI Version
+
+`DOS64_DRIVER_ABI`, in `<dos64/driver.h>`, is the version of the drivers' interface, which grows by one each time
+the interface does. A kernel tells its own in `info->abi`:
+
+[cols="1,6",options="header"]
+|===
+|ABI |What it added
+
+|3 |PCI functions, DMA memory, interrupts, deferred work, timers and network cards.
+|4 |Network cards' promiscuous mode.
+|5 |Reading files, ISA interrupts, `dos64k_print()` and `dos64k_format()`.
+|6 |USB devices.
+|7 |Devices of the ACPI namespace.
+|8 |PCI functions' INTx interrupts routed through ACPI, global system interrupts and vectors of a driver's own.
+|9 |The network redirector.
+|10 |Audio devices.
+|11 |Local time in the time zone, and back.
+|12 |Network printers.
+|===
+
+A missing function already keeps a driver from loading, so the version is for what the linker cannot see: a
+function whose behaviour changed, as `dos64k_pci_interrupt()`, which polls a function without MSI or MSI-X on a
+kernel before ABI 8 and uses its INTx line from ABI 8 on, or a member of a structure a newer kernel reads. A driver
+checks the version it was written for, says what it needs and returns:
+
+[source,c]
+----
+#include <dos64/driver.h>
+#include <dos64/syscalls.h>
+
+static char options[128];
+
+int DriverEntry(const dos64_driver_info *info)
+{
+    // dos64k_print() and dos64k_format() came with ABI 5.
+    if(info->abi < 5)
+    {
+        dos64k_log("MYDRV.SYS needs a newer DOS64");
+        return -DOS64_E_BAD_FORMAT;
+    }
+
+    // The strings last only until the next driver loads.
+    dos64k_format(options, sizeof(options), "%s", info->arguments);
+
+    return 0;
+}
+----
+
+=== What a Driver May Use
+
+A driver has the functions of `<dos64/driver.h>` and nothing else of DOS64's. It may not call `<dos64/dos64.h>`,
+whose functions are system calls, made from ring 3, nor the C library, which makes system calls too and uses the
+vector registers. The SDK links a driver without either: a call to `strlen()` or `printf()` fails to link, as an
+undefined symbol. Instead, the kernel gives its drivers:
+
+* `memcpy()`, `memmove()`, `memset()` and `memcmp()`, which the compiler also calls by itself to copy structures and
+fill arrays;
+* `dos64k_format()`, which formats text as `snprintf()` does, and `dos64k_log()` and `dos64k_print()`, which format
+as `printf()` does, all without floating point numbers;
+* `dos64k_alloc()` and `dos64k_free()` for memory, and the rest of the reference that follows.
+
+The headers a driver includes are `<dos64/driver.h>`, which includes `<dos64/hwids.h>`, `<stdint.h>`, `<stddef.h>`
+and `<stdbool.h>`; `<dos64/syscalls.h>` for the `DOS64_E_*` codes and the other constants of DOS64's interface; and
+the compiler's headers that declare only types and macros, as `<stdarg.h>` and `<limits.h>`. The compiler's runtime
+library is not linked either, so the few operations it implements, as dividing `+__int128+` numbers, fail to link.
+
+==== No Vector Registers
+
+The kernel does not save programs' x87, SSE and AVX registers when it is entered: they hold the program's values while
+the kernel runs, and it saves them only when it switches from one program to another. A driver that used them would
+change a program's numbers under it. Drivers are therefore compiled with `-mgeneral-regs-only`, which keeps clang to
+the general registers: floating point types are then refused by the compiler, and copies and loops that clang would
+otherwise make with SSE instructions use the general registers. A driver does its arithmetic in integers, in fixed
+point where it needs fractions.
+
+==== The Stack
+
+A driver runs on the kernel's stack, which is 64 KiB long and is shared by everything the kernel does at the time: the
+system calls of the program that runs, those of the programs that started it, which wait below it, and the interrupts
+that come in. A driver keeps its frames small: a few hundred bytes is usual, and buffers of kilobytes come from
+`dos64k_alloc()`. A function whose frame is larger than 4 KiB makes clang call a routine that probes the stack, which
+drivers do not have, and fails to link, unless it is compiled with `-mno-stack-arg-probe`, as DOS64's own drivers are.
+The stack has no guard below it: recursion without a bound, or a large frame, overwrites the kernel's memory.
+
+==== Memory
+
+`dos64k_alloc()` gives zeroed memory of the kernel's heap, of any size, which `dos64k_free()` gives back: the driver's
+own structures and buffers. Memory a device reads and writes itself comes from `dos64k_dma_alloc()`: whole pages,
+physically contiguous and below 4 GiB, with their physical address. `dos64k_map_device()` maps a device's registers, as
+a PCI base address register gives them, uncached. A driver's static data, in its image, is memory too, and lasts as long
+as the driver, which is until DOS64 starts again.
+
+The kernel keeps the pointers a driver gives it, to the structures of its devices: a `dos64_char_device`, a
+`dos64_block_device`, a `dos64_net_device`. They are static data, or memory from `dos64k_alloc()` that the driver
+never frees.
+
+==== Contexts
+
+The kernel calls a driver's code in four kinds of places, which allow different things:
+
+[cols="2,3,4",options="header"]
+|===
+|Context |When |What the driver may do
+
+|`DriverEntry()`
+|As the driver loads: at its `CONFIG.SYS` line, or in the system call of `DEVLOAD`.
+|Anything: take memory, read files, wait with `dos64k_sleep()`, and add devices, interrupt handlers and timers.
+
+|A device's functions
+|When a program uses the device: reads and writes of a character device or a disk, a network card's frames, an audio
+device's start and stop, a redirector's calls. The kernel calls them in the program's system call, or from its own
+deferred work.
+|Wait, take memory, and call the kernel's functions, interrupts being on. The program waits meanwhile.
+
+|An interrupt handler
+|When the device interrupts: the handlers of `dos64k_pci_interrupt()`, `dos64k_isa_interrupt()`,
+`dos64k_gsi_interrupt()` and `dos64k_vector_interrupt()`, and the callbacks of `dos64k_usb_listen()`.
+|Read and write the device's registers, quiet it, note what it asked for, and queue deferred work with
+`dos64k_defer()`; `dos64k_audio_fill()` and `dos64k_log()` too. Interrupts are off; it must never wait.
+
+|Deferred work and timers
+|The functions of `dos64k_defer()`, and of `dos64k_timer_add()`, which the kernel runs when it next waits or a system
+call returns; a PCI function's handler when it is polled.
+|What a device's functions may, `dos64k_net_receive()` among it, but for long waits, which hold up every other
+driver's deferred work.
+|===
+
+An interrupt handler runs with interrupts off, on the stack of whatever it interrupted, and its device's interrupt
+stays asserted until the handler quiets it. A handler checks whether its device asked for anything, as another
+device may share its line, acknowledges what it finds, and leaves the work to deferred work:
+
+[source,c]
+----
+#define STATUS 0x10  // The card's status register, in 32-bit words.
+
+typedef struct
+{
+    volatile uint32_t *registers;
+    volatile uint32_t  pending;
+    volatile bool      queued;
+} card;
+
+static void card_work(void *context)
+{
+    card *c = context;
+
+    c->queued = false;
+
+    // Taken in one instruction, which an interrupt cannot split.
+    uint32_t events = __atomic_exchange_n(&c->pending, 0,
+                                          __ATOMIC_SEQ_CST);
+
+    // Here the frames go to dos64k_net_receive(), outside the interrupt.
+    (void)events;
+}
+
+static void card_interrupt(void *context)
+{
+    card    *c      = context;
+    uint32_t status = c->registers[STATUS];
+
+    if(!status) return;  // Another function on the same line.
+
+    c->registers[STATUS] = status;  // Acknowledged: the line goes quiet.
+    c->pending |= status;
+
+    if(!c->queued) c->queued = dos64k_defer(card_work, c);
+}
+----
+
+Deferred work runs whenever the kernel waits, and so does it while a driver waits in `dos64k_sleep()`: a driver's
+timer may run while the same driver waits in one of its device's functions. What both use is left consistent before
+each wait.
+
+=== Cryptography
+
+The SDK holds mbedTLS's primitives built for drivers, without the vector registers and with the kernel's memory:
+`libmbedcrypto_driver.a`, configured by `<mbedtls/driver_config.h>`. It has AES, in CBC, CTR, GCM and CCM modes,
+CMAC, MD5, SHA-1, SHA-224, SHA-256, SHA-384 and SHA-512, and mbedTLS's cipher and message digest layers over them.
+It has no random generator, for which a driver calls `dos64k_random()`, and no public key cryptography.
+
+A driver compiles with that configuration, which every source including mbedTLS's headers must see, and links the
+library before the kernel's:
+
+----
+-DMBEDTLS_CONFIG_FILE="<mbedtls/driver_config.h>"
+-lmbedcrypto_driver -ldos64krnl
+----
+
+[source,c]
+----
+#include <dos64/driver.h>
+#include <mbedtls/sha256.h>
+
+int DriverEntry(const dos64_driver_info *info)
+{
+    unsigned char digest[32];
+    const char   *text   = info->arguments;
+    size_t        length = 0;
+
+    while(text[length]) length++;
+
+    if(mbedtls_sha256((const unsigned char *)text, length, digest, 0))
+        return -1;
+
+    dos64k_log("SHA-256 starts %02x%02x%02x%02x", digest[0], digest[1],
+               digest[2], digest[3]);
+    return 0;
+}
+----
+
+=== Logging
+
+`dos64k_log()` writes a line to the kernel's log, tagged `[driver]`, as `printf()` formats it: what a driver found,
+what it set up and what went wrong, for whoever looks into a problem. The log goes to the first serial port, `COM1`,
+unless the loader's `LOADER.INI` sends it to the screen or nowhere, and the kernel keeps its last 64 KiB in memory,
+which the `KLOG$` device reads: `TYPE KLOG$` shows it, and `COPY KLOG$ LOG.TXT` saves it.
+
+`dos64k_print()` writes the line to the console as well, on a line of its own: what a driver says as it loads, its
+name, its version and the hardware it found, as MS-DOS's drivers did. A driver that is given `/Q` on its command
+line says nothing on the console and logs the same text instead, as DOS64's own drivers do.
+
+Each line, after formatting, is at most 255 characters long; what goes beyond is cut. The formats are those of
+`printf()` without floating point: `%d`, `%i`, `%u`, `%x`, `%X`, `%o`, `%c`, `%s`, `%p` and `%%`, with flags, widths,
+precisions, `*`, and the sizes `hh`, `h`, `l`, `ll`, `j`, `z` and `t`. A `long` has 32 bits on DOS64, as on Windows:
+a 64-bit number is printed with `ll`, or cast to an `unsigned` when it fits.

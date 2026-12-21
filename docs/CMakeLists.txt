@@ -18,7 +18,7 @@
 #
 # DOS64's manuals (D273). STYLE.pdf is how they are written, and the specimen of their look; SDK.pdf the SDK's book,
 # its programmer's guide and the reference of <dos64/dos64.h>; CLIB.pdf the DOS64 C Library Reference; CPPLIB.pdf the
-# DOS64 C++ Library Reference.
+# DOS64 C++ Library Reference; DDK.pdf the DDK's book, its guide to drivers and the reference of <dos64/driver.h>.
 
 dos64_add_manual(style SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/style/STYLE.adoc" OUTPUT STYLE.pdf)
 
@@ -31,3 +31,6 @@ dos64_add_manual(clib SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/clib/CLIB.adoc" OUTPUT
 file(GLOB cpplib_chapters CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/cpplib/*.adoc")
 dos64_add_manual(cpplib SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/cpplib/CPPLIB.adoc" OUTPUT CPPLIB.pdf
                  DEPENDS ${cpplib_chapters})
+
+file(GLOB ddk_chapters CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/ddk/*.adoc")
+dos64_add_manual(ddk SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/ddk/DDK.adoc" OUTPUT DDK.pdf DEPENDS ${ddk_chapters})

@@ -1,0 +1,356 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The DDK's book: the reference's audio functions, as the kernel exports them to drivers.
+
+== Audio Functions
+
+These functions are for a sound card's driver. It registers its card's audio device, which plays, and may record, 16-bit
+stereo at one rate; the kernel mixes the programs' streams into each period the card plays, and hands them what it
+records.
+
+[.function]
+=== dos64k_audio_register
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+int dos64k_audio_register(dos64_audio_device *device);
+----
+
+Description::
++
+--
+The `dos64k_audio_register` function adds a sound card's audio device, which plays, and may record, 16-bit stereo at one
+rate. Programs open streams on it, in their own formats and rates, which the kernel converts and mixes; the driver sees
+only its card's format. The device stays the driver's: the kernel keeps the pointer `device` until
+`dos64k_audio_unregister`. The `dos64_audio_device` it points to has these fields:
+
+[cols="1,3"]
+|===
+|Field |Meaning
+
+|`name`
+|The card's name, which programs are told, as `"Intel HD Audio"`.
+
+|`rate`
+|The frames a second it plays, and records, at: from 8000 to 192000.
+
+|`volumes`
+|Its volume controls: `1 << DOS64_AUDIO_VOLUME_MASTER` for its master volume, and so with `PCM`, `LINE`, `MIC` and
+`CD`, the constants of `<dos64/syscalls.h>`.
+
+|`input`
+|True when it records.
+
+|`context`
+|The driver's.
+
+|`index`
+|The kernel's: the device's number, set as it registers.
+
+|`start`
+|Starts playing: from then on, each period, the driver calls `dos64k_audio_fill` for the next. True when it started.
+
+|`stop`
+|Stops playing, when no stream plays any more.
+
+|`start_input`, `stop_input`
+|Start and stop recording: from `start_input` on, each period recorded goes to `dos64k_audio_captured`. NULL for a
+device that does not record.
+
+|`set_volume`
+|Sets the volume control `control`, a `DOS64_AUDIO_VOLUME_*`, to `left` and `right`, each from 0 to 100. NULL for none.
+|===
+
+A device plays while programs' streams play on it, or a beep, and records while streams record. The kernel calls
+`start`, `stop`, `start_input` and `stop_input` with interrupts off, as a stream opens or closes, so they must not wait:
+they start or stop the card's DMA and return. A `start` that gives false fails the stream's opening with
+`DOS64_E_GENERAL_FAILURE`. `set_volume` is called in a program's system call; as the device registers, it is called for
+each of its controls with 80, the volume every control starts at.
+--
+
+Returns::
+The device's number, from 0.
+
+Errors::
+`DOS64_E_INVALID_PARAMETER` for a NULL `device`, `start` or `stop`, or a rate out of its range; `DOS64_E_NO_MEMORY` when
+4 devices are registered, or for want of memory.
+
+See Also::
+`dos64k_audio_unregister`, `dos64k_audio_fill`, `dos64k_audio_captured`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+#include <dos64/syscalls.h>
+
+#define PERIOD 1024  // Frames a period: the card interrupts after each.
+
+typedef struct
+{
+    dos64_audio_device audio;
+    volatile uint32_t *registers;
+    int16_t           *buffer;  // Two periods, played in turn.
+    uint64_t           physical;
+    unsigned           played;  // The period the card plays now.
+} card;
+
+static bool card_start(dos64_audio_device *device)
+{
+    card *c = device->context;
+
+    // Both periods are filled before the card plays the first.
+    dos64k_audio_fill(device, c->buffer, 2 * PERIOD);
+    c->played       = 0;
+    c->registers[0] = 1;  // Runs.
+    return true;
+}
+
+static void card_stop(dos64_audio_device *device)
+{
+    ((card *)device->context)->registers[0] = 0;
+}
+
+static void card_volume(dos64_audio_device *device, unsigned control,
+                        unsigned left, unsigned right)
+{
+    card *c = device->context;
+
+    if(control == DOS64_AUDIO_VOLUME_MASTER)
+        c->registers[2] = left * 255 / 100 | right * 255 / 100 << 8;
+}
+
+// At the end of each period: it is filled again while the card plays
+// the other.
+static void card_interrupt(void *context)
+{
+    card *c = context;
+
+    if(!(c->registers[1] & 1)) return;  // Not this card's.
+
+    c->registers[1] = 1;  // Acknowledged.
+    dos64k_audio_fill(&c->audio, c->buffer + 2 * PERIOD * c->played,
+                      PERIOD);
+    c->played ^= 1;
+}
+
+int add_card(card *c, uint32_t pci)
+{
+    c->buffer = dos64k_dma_alloc(4 * PERIOD * sizeof(int16_t),
+                                 &c->physical);
+
+    if(!c->buffer) return -DOS64_E_NO_MEMORY;
+
+    // The card is told c->physical and 48000 Hz here.
+    c->audio.name       = "Example audio";
+    c->audio.rate       = 48000;
+    c->audio.volumes    = 1u << DOS64_AUDIO_VOLUME_MASTER;
+    c->audio.context    = c;
+    c->audio.start      = card_start;
+    c->audio.stop       = card_stop;
+    c->audio.set_volume = card_volume;
+
+    int r = dos64k_pci_interrupt(pci, card_interrupt, c);
+
+    if(r >= 0 && (r = dos64k_audio_register(&c->audio)) < 0)
+        dos64k_pci_interrupt_free(pci);
+
+    if(r < 0) dos64k_dma_free(c->buffer, 4 * PERIOD * sizeof(int16_t));
+
+    return r;
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_audio_unregister
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+void dos64k_audio_unregister(dos64_audio_device *device);
+----
+
+Description::
+The `dos64k_audio_unregister` function takes the audio device `device` away, as when its card goes. The kernel stops it,
+with `stop` and `stop_input`, if it plays or records. The streams programs have open on it stay open, but nothing plays
+or records them: their writes and reads give up, and closing them is quiet. Once it returns, the kernel calls none of
+the device's functions, and the driver must no longer call `dos64k_audio_fill` or `dos64k_audio_captured` for it. A
+`device` that is not registered is passed over.
+
+See Also::
+`dos64k_audio_register`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_audio_fill
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+void dos64k_audio_fill(dos64_audio_device *device, int16_t *out,
+                       uint32_t frames);
+----
+
+Description::
++
+--
+The `dos64k_audio_fill` function writes the next `frames` frames for the device `device` to play to `out`: 16-bit signed
+samples, left then right, `2 * frames` of them. Each stream that plays on the device is converted to the device's rate
+and mixed in at its volume, with the beep when one sounds, the system's volume over them, and the sum clipped to 16
+bits. Where nothing plays, the frames are silence.
+
+The driver calls it each period, while the device plays, for the period the card is to play next: from its interrupt
+handler, or from deferred work or a timer for a card without interrupts. It may ask for any number of frames, and in
+`start`, before the card plays, for the first periods.
+--
+
+See Also::
+`dos64k_audio_register`, `dos64k_audio_captured`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+#include <dos64/syscalls.h>
+
+#define PERIOD 1024  // Frames a period: the card interrupts after each.
+
+typedef struct
+{
+    dos64_audio_device audio;
+    volatile uint32_t *registers;
+    int16_t           *buffer;  // Two periods, played in turn.
+    uint64_t           physical;
+    unsigned           played;  // The period the card plays now.
+} card;
+
+static bool card_start(dos64_audio_device *device)
+{
+    card *c = device->context;
+
+    // Both periods are filled before the card plays the first.
+    dos64k_audio_fill(device, c->buffer, 2 * PERIOD);
+    c->played       = 0;
+    c->registers[0] = 1;  // Runs.
+    return true;
+}
+
+static void card_stop(dos64_audio_device *device)
+{
+    ((card *)device->context)->registers[0] = 0;
+}
+
+static void card_volume(dos64_audio_device *device, unsigned control,
+                        unsigned left, unsigned right)
+{
+    card *c = device->context;
+
+    if(control == DOS64_AUDIO_VOLUME_MASTER)
+        c->registers[2] = left * 255 / 100 | right * 255 / 100 << 8;
+}
+
+// At the end of each period: it is filled again while the card plays
+// the other.
+static void card_interrupt(void *context)
+{
+    card *c = context;
+
+    if(!(c->registers[1] & 1)) return;  // Not this card's.
+
+    c->registers[1] = 1;  // Acknowledged.
+    dos64k_audio_fill(&c->audio, c->buffer + 2 * PERIOD * c->played,
+                      PERIOD);
+    c->played ^= 1;
+}
+
+int add_card(card *c, uint32_t pci)
+{
+    c->buffer = dos64k_dma_alloc(4 * PERIOD * sizeof(int16_t),
+                                 &c->physical);
+
+    if(!c->buffer) return -DOS64_E_NO_MEMORY;
+
+    // The card is told c->physical and 48000 Hz here.
+    c->audio.name       = "Example audio";
+    c->audio.rate       = 48000;
+    c->audio.volumes    = 1u << DOS64_AUDIO_VOLUME_MASTER;
+    c->audio.context    = c;
+    c->audio.start      = card_start;
+    c->audio.stop       = card_stop;
+    c->audio.set_volume = card_volume;
+
+    int r = dos64k_pci_interrupt(pci, card_interrupt, c);
+
+    if(r >= 0 && (r = dos64k_audio_register(&c->audio)) < 0)
+        dos64k_pci_interrupt_free(pci);
+
+    if(r < 0) dos64k_dma_free(c->buffer, 4 * PERIOD * sizeof(int16_t));
+
+    return r;
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_audio_captured
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+void dos64k_audio_captured(dos64_audio_device *device, const int16_t *in,
+                           uint32_t frames);
+----
+
+Description::
++
+--
+The `dos64k_audio_captured` function hands the kernel the `frames` frames at `in` that the device `device` recorded:
+16-bit signed samples, left then right. The kernel converts them to each recording stream's format and rate and puts
+them in its buffer, for the program to read; with no stream recording, it drops them.
+
+The driver calls it each period, while the device records, from its interrupt handler, or from deferred work or a timer.
+--
+
+See Also::
+`dos64k_audio_register`, `dos64k_audio_fill`
+
+Systems::
+DOS64

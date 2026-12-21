@@ -1,0 +1,905 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The DDK's book: the kinds of drivers, character and block devices, console filters, network cards, audio
+// devices, USB device drivers, and network redirectors and printers.
+
+== Kinds of Drivers
+
+A driver gives the kernel devices, and the kernel makes them DOS64's: a character device becomes a name that every
+program can open, a block device a drive letter, a network card an interface of the kernel's TCP/IP, and a sound card
+a device that the kernel's mixer plays on. Each kind has a structure of `<dos64/driver.h>`, which the driver fills in
+with its functions, and a call that hands it to the kernel:
+
+[cols="2,3,3",options="header"]
+|===
+|Kind |The driver fills in |And gives it with
+
+|Character device |`dos64_char_device` |`dos64k_add_char_device()`
+|Block device |`dos64_block_device` |`dos64k_add_block_device()`
+|Console filter |a `dos64_console_filter` function |`dos64k_set_console_filter()`
+|Network card |`dos64_net_device` |`dos64k_net_register()`
+|Audio device |`dos64_audio_device` |`dos64k_audio_register()`
+|USB device driver |`dos64_usb_driver` |`dos64k_usb_register()`
+|Network redirector |a `dos64_redirector` function |`dos64k_redirector_register()`
+|Network printer |`dos64_network_printer` |`dos64k_network_printer_add()`
+|===
+
+One driver may give several devices, and of several kinds: SMB.SYS is the network redirector, and gives network drives
+and network printers.
+
+The kernel keeps the pointer to each structure it is given, and calls the functions in it for as long as DOS64 runs:
+the structure stays where it is, in the driver's static data or in memory from `dos64k_alloc()`, and is never freed. A
+driver that loaded stays loaded, so its code stays too. Each section that follows says what such a driver gives the
+kernel, what the kernel calls and when, what the driver calls, and shows a driver of that kind cut down to its bones.
+The listings compile with the DDK as they are; what a real card would do in them is left to a comment.
+
+=== Where the Kernel Calls a Driver
+
+A driver runs in four contexts, and what it may do depends on which:
+
+`DriverEntry`::
+The driver's start, when `CONFIG.SYS` loads it as DOS64 starts, or when `DEVLOAD` loads it later, in that program's
+system call. The driver may wait, allocate memory, find its hardware and hand the kernel its devices.
+
+A system call::
+The kernel calls the driver for a program: to read or write a device the program opened, to read or write the
+sectors of a file on the driver's drive, to send a frame for a program's connection, or for NET's calls. The driver
+may wait, with `dos64k_sleep()` or the kernel's TCP calls; while it waits, the kernel runs the work drivers deferred.
+
+An interrupt::
+The handler that `dos64k_pci_interrupt()`, `dos64k_isa_interrupt()` and their kin install, and a USB endpoint's
+callback, run in the interrupt, with interrupts off. They must be short and must not wait: a handler quiets its
+device, notes what the device asked for, and defers the rest with `dos64k_defer()`.
+
+Deferred work::
+What `dos64k_defer()` queues, and what `dos64k_timer_add()` runs, runs outside interrupts, when the kernel next waits
+or a system call returns. It may call what an interrupt handler may not, such as `dos64k_net_receive()`, but it
+should not wait for long, as the program that is running waits for it.
+
+The sections below say in which of these contexts the kernel calls each of a driver's functions.
+
+=== Character Devices
+
+A character device is a name, such as DOS's `CON`, `PRN` or `NUL`, that a program opens as a file: in every directory
+and on every drive, with or without an extension or a colon after it, so that `ECHO$`, `ECHO$:` and
+`C:\TEMP\ECHO$.TXT` all open the device `ECHO$`. DOS64 compares the names without regard to case. A driver's device is
+found before the kernel's own devices and before those that drivers added earlier, so that a driver may take the name
+of one of DOS's devices, as DOS's device chain allowed; its name also hides a file of that name in every directory,
+so device names usually end in `$`, which file names seldom have.
+
+The driver fills in a `dos64_char_device`:
+
+`name`:: The device's name: upper case, at most 8 characters, without a colon or a dot.
+`context`:: A pointer given back to each of its functions.
+`read`:: Reads up to `length` bytes into `buffer`: the bytes read, 0 at the end, or a negated `DOS64_E_*` code. `NULL`
+makes every read give 0, the end.
+`write`:: Writes `length` bytes from `buffer`: the bytes written, or a negated `DOS64_E_*` code. `NULL` takes every
+byte and drops it, as `NUL` does.
+`input_ready`:: Whether a read would return at once. `NULL` says it always would.
+
+`dos64k_add_char_device()` adds the device: 0, `-DOS64_E_INVALID_PARAMETER` for a name that is empty or longer than 8
+characters, and `-DOS64_E_TOO_MANY_OPEN` when the kernel already has 32 devices from drivers. The kernel keeps the
+pointer and the name's: both must stay valid.
+
+The kernel calls `read` and `write` in the system call of the program that reads or writes the device, with the
+program's own buffer, which the kernel has checked, or one of the kernel's: the driver reads and writes it directly.
+They may wait: a read that returns 0 tells the program that the file has ended, so a device that will have more, as a
+serial port, waits for at least a byte, with `dos64k_sleep()`, before it returns. A negated code makes the kernel's
+critical error, as on DOS: "Not ready writing device ECHO$" for `-DOS64_E_NOT_READY`, then Abort, Retry, Ignore or Fail.
+The kernel calls `input_ready` for the IOCTL that asks whether input is ready, and for the console's status call when
+the device is a program's standard input.
+
+A device has no IOCTL functions of its own. The kernel answers the IOCTLs a program makes on a handle of the device
+itself: the device information gives `DOS64_DEVICE_CHAR`, setting it is accepted and changes nothing, input status is
+`input_ready`, and output status is always ready. A driver that needs to be told more than bytes takes commands in
+what is written to it, as printers take escape sequences. The driver is not told when a program opens or closes the
+device.
+
+This driver adds `ECHO$`, which gives back what was written to it, until a program reads it all:
+
+[source,c]
+----
+#include <dos64/driver.h>
+#include <dos64/syscalls.h>
+
+// ECHO$: what one program writes, the next one reads back.
+#define RING 4096
+
+static uint8_t ring[RING];
+static size_t  head, count;
+
+static int64_t echo_read(void *context, void *buffer, size_t length)
+{
+    uint8_t *out  = buffer;
+    size_t   done = 0;
+
+    (void)context;
+
+    // Nothing left is the end of the file, as on a DOS device.
+    for(; done < length && count; done++, count--)
+    {
+        out[done] = ring[head];
+        head      = (head + 1) % RING;
+    }
+
+    return (int64_t)done;
+}
+
+static int64_t echo_write(void *context, const void *buffer,
+                          size_t length)
+{
+    const uint8_t *in   = buffer;
+    size_t         done = 0;
+
+    (void)context;
+
+    for(; done < length && count < RING; done++, count++)
+        ring[(head + count) % RING] = in[done];
+
+    // Full: DOS's critical error, "Not ready writing device ECHO$".
+    return done || !length ? (int64_t)done : -DOS64_E_NOT_READY;
+}
+
+static int echo_ready(void *context)
+{
+    (void)context;
+    return count != 0;
+}
+
+static const dos64_char_device echo = {
+    .name        = "ECHO$",
+    .read        = echo_read,
+    .write       = echo_write,
+    .input_ready = echo_ready,
+};
+
+int DriverEntry(const dos64_driver_info *info)
+{
+    int r = dos64k_add_char_device(&echo);
+
+    if(r == 0) dos64k_print("ECHO.SYS: the ECHO$ device, from %s",
+                            info->path);
+
+    return r;
+}
+----
+
+=== Block Devices
+
+A block device is a disk, made of sectors of one size, which the kernel gives the next free drive letter: the first
+letter from `C:` that no drive has. Its file system starts at its first sector: the kernel reads no partition table on
+a driver's device. The kernel mounts FAT, exFAT and its other file systems on it as on any disk, and `FORMAT` formats
+it, as a hard disk, when it has none yet. Through the drive letter, programs read and write its files, and its
+sectors with the drive IOCTLs.
+
+The driver fills in a `dos64_block_device`:
+
+`name`:: For the kernel's messages and the list of disks, such as `ram0`, unique among DOS64's disks, at most 15
+characters.
+`context`:: A pointer given back to each of its functions.
+`sector_size`, `sectors`:: The size of a sector in bytes, and how many there are; neither may be 0.
+`removable`:: The media may be taken out, as a floppy disk's. The kernel then writes the sectors it is given to the
+device at once, and tells programs that the drive is a floppy drive. A fixed device has its writes kept in the disk
+cache and written later, as DOS64's own hard disks have.
+`read_only`:: The kernel fails writes with a write protect error without calling `write`.
+`read`:: Reads `count` sectors from `sector` into `buffer`: 0, or a negated `DOS64_E_*` code.
+`write`:: Writes `count` sectors from `buffer` to `sector`: 0, or a negated `DOS64_E_*` code. `NULL` for a device
+that cannot be written.
+
+`dos64k_add_block_device()` adds the device and gives it its drive: the drive, 2 for `C:`, or a negated `DOS64_E_*`
+code, `-DOS64_E_INVALID_PARAMETER` when `read`, `sector_size`, `sectors` or `name` is missing, `-DOS64_E_TOO_MANY_OPEN`
+when a disk has the name already or the kernel's table of disks is full, and `-DOS64_E_INVALID_DRIVE` when no letter up
+to `LASTDRIVE` is free. The kernel copies the name, but keeps the pointer to the structure.
+
+The kernel calls `read` and `write` in a program's system call, through its disk cache, and from deferred work, when
+the cache writes what it kept. The sectors are within the device, as the kernel checks them first. The buffer is the
+kernel's, or the program's own for long transfers, which go around the cache: a driver that moves the sectors by DMA
+finds each page's physical address with `dos64k_physical()`, or copies them through memory of its own from
+`dos64k_dma_alloc()`. They may wait for the device. Whatever error code they give, the program sees a general failure
+on the drive, as the kernel does not pass a driver's code on.
+
+The drive IOCTLs that format floppy disks track by track, which `FORMAT` uses on DOS64's floppy drives and USB floppy
+drives, are the kernel's floppy drivers' only: on a driver's drive, removable or not, they fail with
+`DOS64_E_NOT_SUPPORTED`, and `FORMAT` formats the drive as a disk, writing its file system over the sectors there are.
+A driver has no way to tell the kernel that its media changed, nor to change `sectors` once the device is added: a
+driver for removable media gives a device of the size of its media, and the media is taken to stay.
+
+The driver formats the text it says with `dos64k_format()`, as `snprintf()` does, when it builds names such as `ram0`,
+`ram1` and on, as RAMDRIVE.SYS does to find a name no other disk has.
+
+This driver adds a disk of 1 MB in memory, for `FORMAT` to format:
+
+[source,c]
+----
+#include <dos64/driver.h>
+#include <dos64/syscalls.h>
+
+#define SECTOR  512
+#define SECTORS 2048  // 1 MiB
+
+static uint8_t *disk;
+
+static int disk_read(void *context, uint64_t sector, uint32_t count,
+                     void *buffer)
+{
+    uint8_t *out = buffer;
+
+    (void)context;
+
+    // The kernel checked the range: sector + count <= SECTORS.
+    for(size_t i = 0; i < (size_t)count * SECTOR; i++)
+        out[i] = disk[sector * SECTOR + i];
+
+    return 0;
+}
+
+static int disk_write(void *context, uint64_t sector, uint32_t count,
+                      const void *buffer)
+{
+    const uint8_t *in = buffer;
+
+    (void)context;
+
+    for(size_t i = 0; i < (size_t)count * SECTOR; i++)
+        disk[sector * SECTOR + i] = in[i];
+
+    return 0;
+}
+
+static dos64_block_device device = {
+    .name        = "mem0",
+    .sector_size = SECTOR,
+    .sectors     = SECTORS,
+    .read        = disk_read,
+    .write       = disk_write,
+};
+
+int DriverEntry(const dos64_driver_info *info)
+{
+    (void)info;
+
+    if(!(disk = dos64k_alloc((size_t)SECTORS * SECTOR)))
+        return -DOS64_E_NO_MEMORY;
+
+    int drive = dos64k_add_block_device(&device);
+
+    if(drive < 0)
+    {
+        dos64k_free(disk);
+        return drive;
+    }
+
+    dos64k_print("MEMDISK.SYS: 1 MB on %c:, for FORMAT", 'A' + drive);
+    return 0;
+}
+----
+
+=== Console Filters
+
+The console shows what programs write to `CON`, and what the kernel itself writes there. Without a filter it drops
+ANSI's escape sequences, an escape, `[`, parameters and a final byte, so that they do not show as text. A console
+filter, such as ANSI.SYS installs, gets each byte instead, cooked or raw, and returns what the console shows for it:
+from none to three bytes, put in `shown`. What else it does to the screen it does with `dos64k_screen_cursor()`,
+`dos64k_screen_set_cursor()`, `dos64k_screen_attribute()`, `dos64k_screen_set_attribute()` and `dos64k_screen_scroll()`,
+and a reply that a program reads, as ANSI's cursor position report, it puts after the keys typed with
+`dos64k_keyboard_stuff()`.
+
+`dos64k_set_console_filter()` installs the filter, and with `NULL` takes it away; there is one, so a second filter
+replaces the first, and no call tells a driver which filter there was before. Once a filter is installed the console
+drops no escape sequence by itself: the filter gets them all, and those it leaves in `shown` show.
+
+The kernel calls the filter wherever the console is written: in a program's system call, as the kernel prints a
+message, and in deferred work, when a driver prints a line as a device is plugged in. It must not wait, and must not
+write to the console itself, with `dos64k_print()`, as that would call it again.
+
+ANSI.SYS keeps the state of the sequence it reads between the calls, carries out each one through the screen functions,
+and gives the other bytes back as they are. This filter does one thing: a form feed clears the screen:
+
+[source,c]
+----
+#include <dos64/driver.h>
+
+// FF.SYS: a form feed written to CON clears the screen.
+static size_t filter(uint8_t byte, uint8_t shown[3])
+{
+    uint32_t columns, rows;
+
+    if(byte != '\f')
+    {
+        shown[0] = byte;
+        return 1;
+    }
+
+    dos64k_screen_size(&columns, &rows);
+    dos64k_screen_scroll(0, 0, columns - 1, rows - 1, 0,
+                         dos64k_screen_attribute());
+    dos64k_screen_set_cursor(0, 0);
+    return 0;
+}
+
+int DriverEntry(const dos64_driver_info *info)
+{
+    (void)info;
+
+    dos64k_set_console_filter(filter);
+    return 0;
+}
+----
+
+=== Network Cards
+
+A network card's driver gives the kernel an Ethernet interface, which the kernel names `eth0`, `eth1` and on, and on
+which its TCP/IP runs: DHCP, the sockets programs open, NET's network drives, and the packet channels of programs that
+send their own frames. The kernel has no driver of its own for any card.
+
+The driver fills in a `dos64_net_device`:
+
+`driver`:: Its name in `NET.CFG`, upper case, such as `"E1000"`: the kernel finds the card's link section, and the
+TCP/IP section that binds to it, by this name.
+`context`:: A pointer given back to each of its functions.
+`mac`:: The card's address, which the driver reads from the card.
+`mtu`:: The largest payload a frame carries, without the Ethernet header: 1500, which 0 also means.
+`open`:: Starts the card with `mac` and `mtu`: 0, or a negated `DOS64_E_*` code.
+`stop`:: Stops it.
+`transmit`:: Sends one frame, from the destination address to the end of the payload, without the checksum: 0, or
+`-DOS64_E_NOT_READY` while the card has no room for it.
+`set_promiscuous`:: Receives every frame, whatever its destination, or with `false` only those for `mac`, broadcasts
+and multicasts. `NULL` for a card that always receives everything.
+
+The last two members, `name` and `index`, are the kernel's.
+
+`dos64k_net_register()` adds the card and opens it. Before it calls `open`, the kernel sets `mtu` and `mac` as the
+card's link section in `NET.CFG` says: a `NODE ADDRESS` replaces the address, and an `MTU` lowers the MTU. It returns
+the card's index, the number in its name, with `name` filled in, or `-DOS64_E_INVALID_PARAMETER` without `transmit` or
+`driver`, `-DOS64_E_TOO_MANY_OPEN` when there are 8 cards, or what `open` gave. The kernel then starts TCP/IP on the
+card as the TCP/IP section of `NET.CFG` that binds to it says, with DHCP or with the address it gives; a card that no
+section configures has no address. `dos64k_net_unregister()` takes the card away, calling `stop`, as a USB card's driver
+does when it is unplugged.
+
+The kernel calls `transmit` outside interrupts: in a program's system call, in deferred work as its timers resend and
+as it answers what it received, and within `dos64k_net_receive()` itself. It must not wait for long. Frames go in
+order: while `transmit` gives `-DOS64_E_NOT_READY`, the kernel keeps up to 16 frames waiting and drops those that come
+after them, and sends them when the driver calls `dos64k_net_transmit_ready()`. Any other error drops the frame.
+
+The card's interrupt handler quiets the card and defers the rest: `dos64k_net_receive()` must not be called in an
+interrupt, as the kernel handles the frame there and then, and may send an answer. Deferred work hands each frame
+received to `dos64k_net_receive()`, from the destination address to the end of the payload, between 14 and 1536
+bytes; the kernel copies it, so the driver gives its receive buffer back to the card when the call returns. It calls
+`dos64k_net_transmit_ready()` when the card has room again, and `dos64k_net_carrier()` when its link goes up or down,
+which NET's interface information shows.
+
+A PCI card is found by its IDs, as the next listing finds its own, and its interrupt comes through
+`dos64k_pci_interrupt()`. An ISA card has no IDs, and probing its ports could upset other ISA hardware, so its user
+names it on the driver's command line, as NE2000.SYS and WD8003.SYS take them: `/IO:300` starts a card at port 300h,
+and an `/IRQ:n` after it gives its interrupt, which the driver takes with `dos64k_isa_interrupt()`. Several `/IO:`
+give several cards. A card without `/IRQ:` is polled: the driver checks it every millisecond from
+`dos64k_timer_add()`.
+
+[source,c]
+----
+#include <dos64/driver.h>
+#include <dos64/syscalls.h>
+
+// An imaginary PCI card, 1234:5678, with its registers in BAR 0.
+enum { STATUS, CONTROL, TX_ADDRESS, TX_LENGTH };
+#define ST_RX   0x1u  // Frames wait.
+#define ST_TX   0x2u  // The frame sent is out.
+#define ST_LINK 0x4u  // The link is up.
+
+typedef struct
+{
+    volatile uint32_t *regs;
+    uint8_t           *tx;  // DMA memory for the frame sent.
+    uint64_t           tx_physical;
+    bool               tx_busy, queued;
+    uint32_t           seen;  // Status bits the interrupt saw.
+    dos64_net_device   net;
+} card;
+
+// The card's receive ring: the next frame, or false.
+static bool next_frame(card *c, const void **frame, size_t *length)
+{
+    (void)c, (void)frame, (void)length;
+    return false;
+}
+
+static void service(void *context)  // Deferred work.
+{
+    card       *c = context;
+    const void *frame;
+    size_t      length;
+
+    c->queued     = false;
+    uint32_t seen = __atomic_exchange_n(&c->seen, 0, __ATOMIC_SEQ_CST);
+
+    while(next_frame(c, &frame, &length))
+        dos64k_net_receive(&c->net, frame, length);
+
+    if(seen & ST_TX)
+    {
+        c->tx_busy = false;
+        dos64k_net_transmit_ready(&c->net);
+    }
+
+    dos64k_net_carrier(&c->net, c->regs[STATUS] & ST_LINK);
+}
+
+static void interrupt(void *context)  // In the interrupt.
+{
+    card    *c      = context;
+    uint32_t status = c->regs[STATUS];
+
+    if(!(status & (ST_RX | ST_TX)))
+        return;  // Another device's, on a shared line.
+
+    c->regs[STATUS] = status;  // Quiets the card.
+    __atomic_or_fetch(&c->seen, status, __ATOMIC_SEQ_CST);
+
+    if(!c->queued) c->queued = dos64k_defer(service, c);
+}
+
+static int transmit(void *context, const void *frame, size_t length)
+{
+    card *c = context;
+
+    if(c->tx_busy) return -DOS64_E_NOT_READY;
+
+    for(size_t i = 0; i < length; i++)
+        c->tx[i] = ((const uint8_t *)frame)[i];
+
+    c->tx_busy          = true;
+    c->regs[TX_ADDRESS] = (uint32_t)c->tx_physical;
+    c->regs[TX_LENGTH]  = (uint32_t)length;  // Sends it.
+    return 0;
+}
+
+static int start(void *context)
+{
+    ((card *)context)->regs[CONTROL] = 1;  // And net.mac set.
+    return 0;
+}
+
+static void stop(void *context) { ((card *)context)->regs[CONTROL] = 0; }
+
+static bool add(uint32_t index)
+{
+    uint64_t address, size;
+    bool     io;
+    card    *c = dos64k_alloc(sizeof(*c));
+
+    if(!c || !dos64k_pci_bar(index, 0, &address, &size, &io) || io ||
+       !(c->regs = dos64k_map_device(address, size)) ||
+       !(c->tx = dos64k_dma_alloc(1536, &c->tx_physical)))
+        return false;
+
+    dos64k_pci_enable(index);
+    c->net = (dos64_net_device){.driver = "XNIC", .context = c,
+                                .open = start, .stop = stop,
+                                .transmit = transmit};
+    // The card's address, read from it, goes in c->net.mac.
+
+    if(dos64k_pci_interrupt(index, interrupt, c) < 0) return false;
+
+    if(dos64k_net_register(&c->net) < 0)
+    {
+        dos64k_pci_interrupt_free(index);
+        return false;
+    }
+
+    dos64k_print("XNIC.SYS: %s", c->net.name);
+    return true;
+}
+
+int DriverEntry(const dos64_driver_info *info)
+{
+    dos64_pci_info pci;
+    int            cards = 0;
+
+    (void)info;
+
+    for(uint32_t i = 0; dos64k_pci_get(i, &pci) == 0; i++)
+        if(pci.vendor_id == 0x1234 && pci.device_id == 0x5678 &&
+           !pci.claimed && dos64k_pci_claim(i) && add(i))
+            cards++;
+
+    return cards ? 0 : -DOS64_E_FILE_NOT_FOUND;
+}
+----
+
+=== Audio Devices
+
+A sound card's driver gives the kernel a device that plays, and records, 16-bit stereo at one rate, the card's. The
+kernel's mixer does the rest: programs open streams at their own rates and formats, which the kernel converts to the
+device's rate and mixes, each with its volume and under the system's volume, with the PC speaker's tones and a CD's
+audio. A driver moves periods of mixed samples to the card, and recorded ones from it.
+
+The driver fills in a `dos64_audio_device`:
+
+`name`:: The card, as programs see it in the device information.
+`rate`:: The rate it plays and records at, from 8000 to 192000.
+`volumes`:: `+1 << DOS64_AUDIO_VOLUME_*+` for each volume control the card has: master, PCM, line, microphone, CD.
+`input`:: The card records.
+`context`:: The driver's.
+`start`, `stop`:: Start and stop playing.
+`start_input`, `stop_input`:: Start and stop recording; `NULL` for a card that does not record.
+`set_volume`:: Sets volume control `control`, a `DOS64_AUDIO_VOLUME_*`, its left and right from 0 to 100; `NULL` without
+controls.
+
+The kernel sets `index`. `dos64k_audio_register()` adds the device: its index, `-DOS64_E_INVALID_PARAMETER` without
+`start` or `stop`, or with a rate out of range, or `-DOS64_E_NO_MEMORY` when there are 4 devices. As it registers it,
+the kernel sets each of its controls to 80, through `set_volume`.
+
+The kernel calls `start` when the first stream plays on the device, or the speaker sounds on it, and `stop` when the
+last stops; `start_input` and `stop_input` likewise for the streams that record. It calls them with interrupts off,
+so they must not wait: they start or stop the card's engine and return. From `start` on, each period the driver calls
+`dos64k_audio_fill()` for the next one, in the card's interrupt or in deferred work: the kernel writes the frames the
+streams have, mixed, and silence where they have none. A driver usually fills its whole buffer in `start`, then each
+period as the card finishes playing it. A recording card hands each period recorded to `dos64k_audio_captured()`. The
+kernel calls `set_volume` in the system call of a program that sets a volume, such as MIXER.
+
+[source,c]
+----
+#include <dos64/driver.h>
+#include <dos64/syscalls.h>
+
+// An imaginary card that plays a ring of two periods from DMA
+// memory, and interrupts at the end of each.
+#define FRAMES 1024  // Frames a period: 23 ms at 44100 Hz.
+enum { STATUS, CONTROL, BUFFER, PERIOD };
+
+typedef struct
+{
+    volatile uint32_t *regs;
+    int16_t           *ring;  // Two periods of 16-bit stereo.
+    uint64_t           ring_physical;
+    dos64_audio_device device;
+} card;
+
+static void interrupt(void *context)  // In the interrupt.
+{
+    card    *c    = context;
+    uint32_t done = c->regs[STATUS];  // 1 or 2: the period played.
+
+    if(!done) return;
+
+    c->regs[STATUS] = done;
+    dos64k_audio_fill(&c->device, c->ring + (done - 1) * FRAMES * 2,
+                      FRAMES);
+}
+
+// Called with interrupts off: no waiting.
+static bool start(dos64_audio_device *device)
+{
+    card *c = device->context;
+
+    dos64k_audio_fill(device, c->ring, 2 * FRAMES);
+    c->regs[BUFFER]  = (uint32_t)c->ring_physical;
+    c->regs[PERIOD]  = FRAMES;
+    c->regs[CONTROL] = 1;
+    return true;
+}
+
+static void stop(dos64_audio_device *device)
+{ ((card *)device->context)->regs[CONTROL] = 0; }
+
+static void set_volume(dos64_audio_device *device, unsigned control,
+                       unsigned left, unsigned right)
+{
+    (void)device, (void)control, (void)left, (void)right;
+    // The card's mixer, set here.
+}
+
+static bool add(card *c, uint32_t index)
+{
+    c->ring   = dos64k_dma_alloc(2 * FRAMES * 4, &c->ring_physical);
+    c->device = (dos64_audio_device){
+        .name = "Imaginary card", .rate = 44100, .context = c,
+        .volumes = 1u << DOS64_AUDIO_VOLUME_MASTER,
+        .start = start, .stop = stop, .set_volume = set_volume};
+
+    if(!c->ring || dos64k_pci_interrupt(index, interrupt, c) < 0)
+        return false;
+
+    int n = dos64k_audio_register(&c->device);
+
+    if(n < 0)
+    {
+        dos64k_pci_interrupt_free(index);
+        return false;
+    }
+
+    dos64k_print("XAUDIO.SYS: audio device %d", n);
+    return true;
+}
+
+int DriverEntry(const dos64_driver_info *info)
+{
+    dos64_pci_info pci;
+    card          *c;
+
+    (void)info;
+
+    for(uint32_t i = 0; dos64k_pci_get(i, &pci) == 0; i++)
+        if(pci.vendor_id == 0x1234 && pci.device_id == 0x5679 &&
+           !pci.claimed && dos64k_pci_claim(i) &&
+           (c = dos64k_alloc(sizeof(*c))))
+        {
+            uint64_t address, size;
+            bool     io;
+
+            dos64k_pci_enable(i);
+
+            if(dos64k_pci_bar(i, 0, &address, &size, &io) && !io &&
+               (c->regs = dos64k_map_device(address, size)) &&
+               add(c, i))
+                return 0;
+        }
+
+    return -DOS64_E_FILE_NOT_FOUND;
+}
+----
+
+=== USB Device Drivers
+
+The kernel has the USB host controllers' drivers, the hubs', and its own class drivers: keyboards and mice, and mass
+storage. A driver for another USB device registers with the kernel, and is offered every interface that the kernel's
+drivers did not take: those of the devices already plugged in, in the order they came, and those of each device
+plugged in afterwards. It may take several interfaces of one device, as a network adapter's driver takes its control
+and its data interfaces.
+
+The driver fills in a `dos64_usb_driver`, with its `name`, its `context` and two functions:
+
+`probe`:: Offered an interface, with its device's vendor and product IDs, its number, class, subclass and protocol,
+its endpoints in alternate setting 0, and the whole configuration descriptor, for the class descriptors a driver
+reads: `true` takes the interface. The driver may make transfers here, to set the device up.
+`disconnect`:: A device of which the driver took an interface went away; the device is gone once it returns.
+
+`dos64k_usb_register()` adds the driver: 0, or `-DOS64_E_NOT_READY` when there are 8. It offers the driver the
+interfaces set aside so far within the call, from `DriverEntry`; the kernel offers those plugged in later in deferred
+work, as hubs report them, and calls `disconnect` there too. A driver for devices that come and go stays loaded with
+none there, and says so as it loads.
+
+Within `probe` and afterwards, the driver moves data with:
+
+`dos64k_usb_control()`:: A control transfer on endpoint 0, waited for.
+`dos64k_usb_configure_endpoint()`:: Sets up an endpoint of an interface the driver took, before its first transfer.
+`dos64k_usb_transfer()`:: A bulk or interrupt transfer, waited for, with a timeout.
+`dos64k_usb_listen()`:: Keeps an IN endpoint transferring, and gives each transfer to a callback, in the interrupt;
+the data is the kernel's until the callback returns.
+
+The transfers that wait are for `probe`, system calls and deferred work, never for an interrupt. Once a device is
+gone, they fail. A listened endpoint is not stopped by a call of the driver's, so its callback checks that its device
+is still there, as the driver below does.
+
+[source,c]
+----
+#include <dos64/driver.h>
+#include <dos64/syscalls.h>
+
+// An imaginary thermometer, 1234:0001, whose interface sends a
+// reading on an interrupt IN endpoint.
+static dos64_usb_device *volatile thermometer;
+static volatile int16_t          reading;  // For a THERMO$ device.
+
+static void report(void *context, const uint8_t *data, uint32_t length)
+{
+    (void)context;
+
+    // In the interrupt: the device may have gone since.
+    if(thermometer && length >= 2)
+        reading = (int16_t)(data[0] | data[1] << 8);
+}
+
+static bool probe(void *context, dos64_usb_device *device,
+                  const dos64_usb_interface *interface)
+{
+    (void)context;
+
+    if(thermometer || interface->vendor != 0x1234 ||
+       interface->product != 0x0001)
+        return false;
+
+    for(unsigned i = 0; i < interface->endpoint_count; i++)
+    {
+        const dos64_usb_endpoint *e = &interface->endpoints[i];
+
+        if(e->type != 3 || !(e->address & 0x80)) continue;
+
+        // Vendor request 1 turns the readings on.
+        if(dos64k_usb_control(device, 0x41, 1, 1, interface->number,
+                              NULL, 0) < 0 ||
+           !dos64k_usb_configure_endpoint(device, e))
+            return false;
+
+        thermometer = device;
+
+        if(!dos64k_usb_listen(device, e->address, e->max_packet,
+                              report, NULL))
+        {
+            thermometer = NULL;
+            return false;
+        }
+
+        dos64k_print("THERMO.SYS: a thermometer on %s",
+                     interface->name);
+        return true;
+    }
+
+    return false;
+}
+
+static void disconnect(void *context, dos64_usb_device *device)
+{
+    (void)context;
+
+    if(device == thermometer) thermometer = NULL;
+}
+
+static const dos64_usb_driver driver = {
+    .name = "THERMO", .probe = probe, .disconnect = disconnect};
+
+int DriverEntry(const dos64_driver_info *info)
+{
+    (void)info;
+
+    // Stays loaded with no thermometer: it is taken when plugged in.
+    return dos64k_usb_register(&driver);
+}
+----
+
+=== Network Redirectors and Printers
+
+NET's calls, `NET USE`, `NET VIEW`, `NET LOGON` and the others, are system calls of the kernel's, but the kernel has
+no network file system of its own: it passes them to the network redirector a driver registered, and without one they
+fail with `DOS64_E_NO_REDIRECTOR`, which NET explains. SMB.SYS is DOS64's redirector, for Windows' and Samba's shares.
+There is one redirector: `dos64k_redirector_register()` gives `-DOS64_E_ACCESS_DENIED` when another driver is it
+already.
+
+The redirector is a function, which the kernel calls with the call's number, from `DOS64_SYS_NET_USE` to
+`DOS64_SYS_NET_PASSWORD`, and its six arguments as the program gave them. It returns the call's result, or a negated
+`DOS64_E_*` code, as each call's description in the SDK says. It runs in the program's system call, and may wait: it
+connects to servers with the kernel's TCP, `dos64k_tcp_connect()`, `dos64k_tcp_send()`, `dos64k_tcp_receive()` and
+`dos64k_tcp_close()`, which wait as the kernel's own calls do. The arguments that are pointers point into the
+program's memory, which the redirector reaches only through `dos64k_user_read()`, `dos64k_user_write()` and
+`dos64k_user_string()`, as these check it.
+
+A share connected as a drive is a volume of the kernel's file system interface, the table of functions through which
+the kernel's file calls reach a file system: SMB.SYS builds its volumes with the kernel's file system library, which
+the DDK does not describe yet. `dos64k_network_drive_add()` gives the volume its drive letter, the one asked for or,
+when the index is negative, the highest free one, as `NET USE *` does. `dos64k_network_drive_remove()` takes it away,
+refusing while files are open on it unless forced, and `dos64k_network_drive()` tells whether a drive is a network
+drive, and which share it is. The kernel unmounts the volume when its drive is taken away and its last file closes,
+and the redirector ends the connection then.
+
+A printer share takes LPT1, LPT2 or LPT3: what programs print there goes into print jobs on the server.
+`dos64k_network_printer_add()` gives the kernel the job's three functions, in a `dos64_network_printer`, with a
+context for them:
+
+`begin`:: Begins a job, named after the program that prints: 0, or a negated `DOS64_E_*` code, which the program's
+write gets.
+`write`:: Adds bytes to the job: how many it took, or a negated `DOS64_E_*` code.
+`end`:: Ends the job, which the server then prints.
+
+The kernel does the rest, as DOS's network printing did: it begins a job when a program prints, sends the setup
+string a program set first, expands tabs in text mode, and ends the job when the handle that printed closes, when the
+program ends, when a program flushes the printer, or when `dos64k_network_printer_remove()` gives the port back. It
+calls the three functions in the system call of the program that prints, or that ends, and they may wait.
+
+This redirector does printers only, and sends LPT1's jobs to a network printer's raw port, 9100, after
+`+NET USE LPT1: \\PRINTER\RAW+`; NET's other calls fail with `DOS64_E_INVALID_FUNCTION`:
+
+[source,c]
+----
+#include <dos64/driver.h>
+#include <dos64/syscalls.h>
+
+// RAWPRINT.SYS: NET USE LPT1: \\host\RAW sends LPT1's jobs to a
+// printer's port 9100.
+typedef struct
+{
+    char    host[64];
+    int64_t tcp;
+} printer;
+
+static printer printers[3];
+
+static int64_t job_begin(void *context, const char *name)
+{
+    printer *p = context;
+
+    (void)name;
+    p->tcp = dos64k_tcp_connect(p->host, 9100, 5000);
+    return p->tcp < 0 ? p->tcp : 0;
+}
+
+static int64_t job_write(void *context, const void *data, size_t length)
+{
+    printer *p = context;
+
+    return dos64k_tcp_send(p->tcp, data, length, 30000)
+               ? (int64_t)length
+               : -DOS64_E_WRITE_FAULT;
+}
+
+static void job_end(void *context)
+{
+    dos64k_tcp_close(((printer *)context)->tcp);
+}
+
+static const dos64_network_printer jobs = {job_begin, job_write,
+                                           job_end};
+
+static int64_t use(const void *argument)
+{
+    dos64_net_use u;
+    int64_t       r = dos64k_user_read(&u, argument, sizeof(u));
+
+    if(r < 0) return r;
+
+    if(u.drive || u.printer < 1 || u.printer > 3)
+        return -DOS64_E_INVALID_PARAMETER;
+
+    if(dos64k_network_printer(u.printer - 1, NULL, 0))
+        return -DOS64_E_ALREADY_ASSIGNED;
+
+    // "\\host\share": the host, up to its backslash.
+    printer *p = &printers[u.printer - 1];
+    size_t   n = 0;
+
+    u.unc[sizeof(u.unc) - 1] = '\0';
+
+    if(u.unc[0] != '\\' || u.unc[1] != '\\')
+        return -DOS64_E_BAD_NETWORK_PATH;
+
+    for(; n < sizeof(p->host) - 1 && u.unc[n + 2] &&
+          u.unc[n + 2] != '\\'; n++)
+        p->host[n] = u.unc[n + 2];
+
+    p->host[n] = '\0';
+    r          = dos64k_network_printer_add(u.printer - 1, u.unc,
+                                            &jobs, p);
+    return r < 0 ? r : u.printer;
+}
+
+static int64_t redirect(void *context, uint32_t number,
+                        const uint64_t args[6])
+{
+    (void)context;
+
+    switch(number)
+    {
+        case DOS64_SYS_NET_USE:
+            return use((const void *)args[0]);
+        case DOS64_SYS_NET_UNUSE:  // (0, force, printer)
+            if(args[0] || args[2] < 1 || args[2] > 3)
+                return -DOS64_E_INVALID_DRIVE;
+
+            return dos64k_network_printer_remove((int)args[2] - 1);
+        default:
+            return -DOS64_E_INVALID_FUNCTION;
+    }
+}
+
+int DriverEntry(const dos64_driver_info *info)
+{
+    (void)info;
+
+    return dos64k_redirector_register("RAWPRINT", redirect, NULL);
+}
+----

@@ -1,0 +1,448 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The DDK's book: the reference's interrupt, deferred work and timer functions, and the time since start-up.
+
+== Interrupt, Timer and Deferred Work Functions
+
+These functions call a driver's code when its device interrupts, later outside the interrupt, and at intervals, and give
+it the time. A driver's interrupts come on vectors of its own, of the 16 that the kernel keeps for drivers and that
+every driver shares, whether through a PCI function's MSI-X, MSI or INTx line, a global system interrupt or a vector the
+driver gives its device itself; ISA IRQs keep the vectors they have.
+
+An interrupt handler is called in the interrupt, with interrupts turned off, and the kernel acknowledges the interrupt
+controller after it returns. It does as little as it can: it asks its device whether it interrupted, quiets it, and
+leaves the rest to deferred work with `dos64k_defer`. It never waits: it does not call `dos64k_sleep`, read a file or
+use the network, and `dos64k_ticks` does not move while it runs.
+
+Deferred work runs with interrupts on, outside interrupts, when the kernel next waits, as it does when the computer is
+idle or a program waits for a key, and when a system call returns: a program that computes without making system calls
+delays it. It may call what the kernel gives drivers, and wait; while it waits, other deferred work runs, which may be
+another run of the same function. Timers, and the PCI interrupts the kernel has to poll, run as deferred work too.
+
+[.function]
+=== dos64k_pci_interrupt, dos64k_pci_interrupt_free
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+int dos64k_pci_interrupt(uint32_t index, dos64_callback handler,
+                         void *context);
+void dos64k_pci_interrupt_free(uint32_t index);
+----
+
+Description::
++
+--
+The `dos64k_pci_interrupt` function calls `handler`, with `context`, on the interrupts of the PCI function `index`. It
+takes one of the drivers' vectors, and sets the function's first MSI-X message to it; without MSI-X, its MSI, with one
+message; without either, its INTx line, through the I/O APIC, where ACPI's `_PRT` routes it.
+
+An INTx line is level triggered, and other functions may share its global system interrupt: the kernel calls each of
+their handlers on each interrupt, so a handler checks whether its device asks for anything, and quiets it before it
+returns, or the interrupt comes again at once. Where there is no interrupt to be had, as with INTx without the I/O APIC,
+the kernel turns the function's INTx line off and polls: it calls `handler` about every millisecond from deferred work,
+and not in an interrupt.
+
+A driver calls `dos64k_pci_enable` first, as MSI and MSI-X are memory writes of the device, and turns its device's
+interrupts on after the call, as `handler` may be called as soon as it returns. It asks once for each function.
+
+`dos64k_pci_interrupt_free` takes the handler away, and frees the vector; the last INTx line on a global system
+interrupt masks it. It does not turn off the function's MSI or MSI-X: the driver turns its device's interrupts off
+first.
+--
+
+Returns::
+`dos64k_pci_interrupt`: 3 for INTx, 2 for MSI-X, 1 for MSI, and 0 for polling.
+
+Errors::
+`-DOS64_E_INVALID_PARAMETER` when there is no function `index` or `handler` is NULL, and `-DOS64_E_NOT_READY` when every
+vector of the drivers is taken.
+
+See Also::
+`dos64k_pci_enable`, `dos64k_defer`, `dos64k_gsi_interrupt`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+
+#define STATUS 0x3E  // The card's interrupt status register.
+
+typedef struct
+{
+    volatile uint16_t *registers;
+    volatile bool      pending;
+} card;
+
+static void card_work(void *context)
+{
+    card *c = context;
+
+    c->pending = false;
+    // Takes the frames the card received.
+}
+
+static void card_interrupt(void *context)
+{
+    card    *c      = context;
+    uint16_t status = c->registers[STATUS / 2];
+
+    if(!status) return;  // Another function's, on a shared line.
+
+    c->registers[STATUS / 2] = status;  // Quiets the card.
+
+    if(!c->pending) c->pending = dos64k_defer(card_work, c);
+}
+
+int card_interrupts(uint32_t index, card *c)
+{
+    dos64k_pci_enable(index);
+    return dos64k_pci_interrupt(index, card_interrupt, c);
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_isa_interrupt, dos64k_isa_interrupt_free
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+int dos64k_isa_interrupt(uint32_t irq, dos64_callback handler,
+                         void *context);
+void dos64k_isa_interrupt_free(uint32_t irq);
+----
+
+Description::
++
+--
+The `dos64k_isa_interrupt` function calls `handler`, with `context`, in the interrupt, on ISA IRQ `irq`, 0 to 15 but 2,
+which chains the second interrupt controller. With the I/O APIC, the IRQ goes to the global system interrupt that ACPI's
+overrides name, with their trigger and polarity, and is edge triggered and active high without one; with the 8259
+controllers, it is unmasked there. An ISA IRQ is not shared.
+
+`dos64k_isa_interrupt_free` masks the IRQ and takes the handler away; it does nothing for an IRQ no driver has. A driver
+frees only its own.
+--
+
+Returns::
+`dos64k_isa_interrupt`: 0.
+
+Errors::
+`-DOS64_E_INVALID_PARAMETER` for an IRQ past 15, IRQ 2, or a NULL `handler`, `-DOS64_E_ACCESS_DENIED` when the kernel or
+another driver handles the IRQ, and `-DOS64_E_NOT_READY` when the I/O APIC cannot route it.
+
+See Also::
+`dos64k_gsi_interrupt`, `dos64k_defer`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+#include <dos64/syscalls.h>
+
+extern void card_interrupt(void *context);
+
+// The card's IRQ, from /IRQ: on the command line.
+int card_irq(uint32_t irq, void *card)
+{
+    int r = dos64k_isa_interrupt(irq, card_interrupt, card);
+
+    if(r == -DOS64_E_ACCESS_DENIED)
+        dos64k_print("CARD.SYS: IRQ %u is taken", irq);
+
+    return r;
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_gsi_interrupt, dos64k_gsi_interrupt_free
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+int dos64k_gsi_interrupt(uint32_t gsi, bool level, bool active_low,
+                         dos64_callback handler, void *context);
+void dos64k_gsi_interrupt_free(uint32_t gsi);
+----
+
+Description::
++
+--
+The `dos64k_gsi_interrupt` function calls `handler`, with `context`, in the interrupt, on the global system interrupt
+`gsi`, which the I/O APIC routes to one of the drivers' vectors, level triggered when `level` is true and edge triggered
+otherwise, active low when `active_low` is true and active high otherwise: as a device's `_CRS` says, which
+`dos64k_acpi_device` gives. Global system interrupts are the I/O APIC's, so the function needs it.
+
+`dos64k_gsi_interrupt_free` masks the global system interrupt, takes the handler away, and frees the vector; it does
+nothing for one that `dos64k_gsi_interrupt` did not give, such as a PCI function's INTx line.
+--
+
+Returns::
+`dos64k_gsi_interrupt`: 0.
+
+Errors::
+`-DOS64_E_INVALID_PARAMETER` for a NULL `handler`, `-DOS64_E_ACCESS_DENIED` when a driver has the global system
+interrupt already, or it is one of the first 16 and its ISA IRQ is handled, and `-DOS64_E_NOT_READY` when the computer
+has no I/O APIC, none of them has the input, or every vector of the drivers is taken.
+
+See Also::
+`dos64k_acpi_device`, `dos64k_isa_interrupt`, `dos64k_pci_interrupt`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_vector_interrupt, dos64k_vector_interrupt_free
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+int dos64k_vector_interrupt(dos64_callback handler, void *context);
+void dos64k_vector_interrupt_free(int vector);
+----
+
+Description::
++
+--
+The `dos64k_vector_interrupt` function takes one of the drivers' vectors, and calls `handler`, with `context`, in the
+interrupt, on it. It routes nothing: it is for a device that the driver tells the vector itself, such as Xen's event
+channel upcall, which the driver gives the vector number. The interrupt is delivered to the processor's local APIC.
+
+`dos64k_vector_interrupt_free` takes the handler of vector `vector` away, and frees it; it does nothing for a vector
+that `dos64k_vector_interrupt` did not give.
+--
+
+Returns::
+`dos64k_vector_interrupt`: the vector, 70h to 7Fh.
+
+Errors::
+`-DOS64_E_INVALID_PARAMETER` for a NULL `handler`, and `-DOS64_E_NOT_READY` when every vector of the drivers is taken.
+
+See Also::
+`dos64k_pci_interrupt`, `dos64k_gsi_interrupt`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_defer
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+bool dos64k_defer(dos64_callback function, void *context);
+----
+
+Description::
++
+--
+The `dos64k_defer` function queues a call of `function` with `context`, to run as deferred work: outside interrupts,
+with interrupts on, when the kernel next waits or a system call returns. It is the way an interrupt handler leaves the
+rest of its work for later, and may be called from anywhere.
+
+The queue holds 256 calls, for the kernel and every driver, which run in the order they were queued, each once. When it
+is full, the call is lost, and the kernel notes in its log how many were. A driver whose device interrupts often keeps
+one call queued at a time, with a flag that the deferred function clears, as the example of `dos64k_pci_interrupt` does.
+--
+
+Returns::
+True; false when the queue is full.
+
+See Also::
+`dos64k_pci_interrupt`, `dos64k_timer_add`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+
+static volatile bool pending;
+
+static void receive(void *context)
+{
+    (void)context;
+    pending = false;
+    // Hands the kernel what the card received.
+}
+
+void card_interrupt(void *context)
+{
+    if(!pending) pending = dos64k_defer(receive, context);
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_timer_add, dos64k_timer_remove
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+int dos64k_timer_add(uint32_t milliseconds, dos64_callback function,
+                     void *context);
+void dos64k_timer_remove(int timer);
+----
+
+Description::
++
+--
+The `dos64k_timer_add` function calls `function`, with `context`, every `milliseconds` milliseconds, the first time
+after one interval, as deferred work. The interval is counted from when a call is queued, and a call is not queued again
+while one waits, so a late call delays those after it: a timer is for work at intervals, as checking whether a card's
+link is up, and not for keeping time, which `dos64k_ticks` does. The kernel has 16 timers, for every driver.
+
+`dos64k_timer_remove` stops the timer `timer`: its function is not called again, even when a call was queued already. It
+may be called from the timer's own function. A number that is not a timer is ignored; a driver stops only its own.
+--
+
+Returns::
+`dos64k_timer_add`: the timer's number, from 0.
+
+Errors::
+`-DOS64_E_INVALID_PARAMETER` for a NULL `function` or an interval of 0, and `-DOS64_E_NOT_READY` when every timer is
+taken.
+
+See Also::
+`dos64k_defer`, `dos64k_ticks`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+
+extern bool card_link_up(void *card);
+
+static int link_timer = -1;
+
+static void link_check(void *card)
+{
+    static bool up;
+    bool        now = card_link_up(card);
+
+    if(now != up) dos64k_log("card: link %s", now ? "up" : "down");
+
+    up = now;
+}
+
+bool link_start(void *card)
+{
+    link_timer = dos64k_timer_add(1000, link_check, card);
+    return link_timer >= 0;
+}
+
+void link_stop(void)
+{
+    dos64k_timer_remove(link_timer);
+    link_timer = -1;
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_ticks, dos64k_sleep
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+uint64_t dos64k_ticks(void);
+void dos64k_sleep(uint64_t milliseconds);
+----
+
+Description::
++
+--
+The `dos64k_ticks` function gives the milliseconds since DOS64 started, which the timer's interrupt counts. It may be
+called from anywhere, but the count does not move while interrupts are off, as in an interrupt handler.
+
+The `dos64k_sleep` function waits at least `milliseconds` milliseconds, and returns at once for 0. While it waits, the
+kernel runs deferred work, and halts the processor until the next interrupt when there is none. It is for `DriverEntry`,
+deferred work, timers, and the functions the kernel calls in a program's system call, such as a device's `read`; never
+for an interrupt handler.
+
+A wait of microseconds, as for a register to settle, reads a register of the device in a loop; so does a longer one in
+work that must not let other deferred work run meanwhile, until `dos64k_ticks` says the time is up.
+--
+
+Returns::
+`dos64k_ticks`: the milliseconds.
+
+See Also::
+`dos64k_timer_add`, `dos64k_defer`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+
+#define RESET 0x01
+
+// Resets the card: false when it does not finish in a second.
+bool card_reset(volatile uint8_t *command)
+{
+    *command = RESET;
+
+    for(uint64_t until = dos64k_ticks() + 1000; *command & RESET;)
+    {
+        if(dos64k_ticks() > until) return false;
+
+        dos64k_sleep(1);
+    }
+
+    return true;
+}
+----
+
+Systems::
+DOS64

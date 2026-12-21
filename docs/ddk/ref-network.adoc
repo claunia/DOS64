@@ -1,0 +1,1154 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The DDK's book: the reference's network functions, as the kernel exports them to drivers.
+
+== Network Functions
+
+These functions are for two kinds of drivers. A network card's driver registers its cards, hands the kernel the frames
+they receive and tells it of their links. A network redirector, as SMB.SYS is, answers NET's system calls, gives
+servers' shares drive letters and printers, and talks to the servers through the kernel's TCP.
+
+[.function]
+=== dos64k_net_register
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+int dos64k_net_register(dos64_net_device *device);
+----
+
+Description::
++
+--
+The `dos64k_net_register` function adds an Ethernet card, and opens it. The kernel keeps the pointer `device` until
+`dos64k_net_unregister`, names the card, as `eth0`, applies to it the section of `NET.CFG` with its driver's name, and
+then hands the TCP/IP stack what it receives. The `dos64_net_device` it points to has these fields:
+
+[cols="1,3"]
+|===
+|Field |Meaning
+
+|`driver`
+|The name of its section in `NET.CFG`, in upper case, as `"E1000"`: several cards of a driver share it.
+
+|`context`
+|The driver's, given back to each function.
+
+|`mac`
+|The card's Ethernet address. The `NODE ADDRESS` of `NET.CFG` replaces it before the card opens.
+
+|`mtu`
+|The most bytes a frame carries, without the Ethernet header: 1500, which a 0 means too. The `MTU` of `NET.CFG` may
+lower it.
+
+|`open`
+|Starts the card, with the address in `mac` and the `mtu`: 0, or a negated `DOS64_E_*` code. NULL for a card that
+needs no start.
+
+|`stop`
+|Stops the card, as it is taken away. NULL for none.
+
+|`transmit`
+|Sends a frame, from its destination address to the end of its payload, without the frame check sequence: 0, or
+`-DOS64_E_NOT_READY` while the card has no room for it, or another negated code when it cannot send it.
+
+|`set_promiscuous`
+|With `on` true, has the card receive every frame on the network; with false, only those for `mac`, broadcasts and
+multicasts, as it was opened. NULL for a card that receives everything always.
+
+|`name`, `index`
+|The kernel's: the card's name, as `"eth0"`, and its number, set as it registers.
+|===
+
+`open` is called before `dos64k_net_register` returns; the card is known to the kernel then, so `open` may already
+report its link with `dos64k_net_carrier`. A card the kernel has no room for in the network stack is registered still,
+but has no address.
+
+`transmit` is called by the network stack, outside interrupt handlers, with frames of 14 to 1536 bytes, and should not
+wait: a card with no room returns `-DOS64_E_NOT_READY`, and the kernel keeps that frame and those after it, up to 16,
+until the driver calls `dos64k_net_transmit_ready`; it drops those past 16. A frame `transmit` fails with any other code
+is counted as a transmit error, and lost. `set_promiscuous` is called with true when the first of the programs' packet
+channels on the card opens, as each has an Ethernet address of its own, and with false when the last closes.
+--
+
+Returns::
+The card's number, from 0, which its name has.
+
+Errors::
+`DOS64_E_INVALID_PARAMETER` for a NULL `device`, `driver` or `transmit`; `DOS64_E_TOO_MANY_OPEN` when 8 cards are
+registered; `DOS64_E_NO_MEMORY`; or the code `open` gave.
+
+See Also::
+`dos64k_net_unregister`, `dos64k_net_receive`, `dos64k_net_carrier`, `dos64k_net_transmit_ready`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+#include <dos64/syscalls.h>
+
+typedef struct
+{
+    dos64_net_device net;
+    uint32_t         pci;
+    // The card's registers and rings follow.
+} card;
+
+static void card_set_address(card *c, const uint8_t mac[6])
+{
+    (void)c;
+    (void)mac;  // Writes the address into the card's filter.
+}
+
+static int card_open(void *context)
+{
+    card *c = context;
+
+    // NET.CFG's NODE ADDRESS may have changed mac.
+    card_set_address(c, c->net.mac);
+    return 0;  // Then turns on receiving and the interrupts.
+}
+
+static void card_stop(void *context) { (void)context; }
+
+static int card_transmit(void *context, const void *frame,
+                         size_t length)
+{
+    (void)context;
+    (void)frame;
+    (void)length;
+    return -DOS64_E_NOT_READY;  // Or 0, once the frame is queued.
+}
+
+int add_card(card *c, uint32_t pci, const uint8_t mac[6])
+{
+    c->pci          = pci;
+    c->net.driver   = "EXAMPLE";
+    c->net.context  = c;
+    c->net.mtu      = 1500;
+    c->net.open     = card_open;
+    c->net.stop     = card_stop;
+    c->net.transmit = card_transmit;
+
+    for(int i = 0; i < 6; i++) c->net.mac[i] = mac[i];
+
+    int index = dos64k_net_register(&c->net);
+
+    if(index >= 0) dos64k_print("EXAMPLE.SYS: %s", c->net.name);
+
+    return index;
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_net_unregister
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+void dos64k_net_unregister(dos64_net_device *device);
+----
+
+Description::
++
+--
+The `dos64k_net_unregister` function takes the card `device` away, as when it is unplugged: the network stack forgets
+its addresses, the programs' packet channels on it neither send nor receive any more, the kernel calls its `stop`, and
+drops the frames that wait to be sent. Once it returns, the kernel no longer calls the card's functions, and the driver
+may free `device`. A `device` that is not registered is passed over.
+
+A driver calls it outside interrupt handlers.
+--
+
+See Also::
+`dos64k_net_register`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_net_receive
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+void dos64k_net_receive(dos64_net_device *device, const void *frame,
+                        size_t length);
+----
+
+Description::
++
+--
+The `dos64k_net_receive` function hands the kernel the frame of `length` bytes at `frame` that the card `device`
+received, from its destination address to the end of its payload, without the frame check sequence. The kernel copies
+it, or is done with it, before it returns: the driver may use its buffer again at once. The kernel gives it to the
+programs' packet channels it is for, and then to the TCP/IP stack, unless it was for one channel alone. A frame shorter
+than 14 bytes or longer than 1536 is counted as dropped.
+
+The function is not for an interrupt handler: the handler quiets the card and queues deferred work with `dos64k_defer`,
+which takes the frames in.
+--
+
+See Also::
+`dos64k_net_register`, `dos64k_defer`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+
+typedef struct
+{
+    dos64_net_device net;
+    bool             link;
+    uint8_t          frame[1536];
+} card;
+
+// The card's registers, read and acknowledged: stand-ins here.
+static uint32_t card_cause(card *c) { (void)c; return 0; }
+static size_t   card_next_frame(card *c) { (void)c; return 0; }
+static bool     card_link(card *c) { (void)c; return false; }
+
+// The interrupt quiets the card and leaves the work for later.
+static void card_work(void *context);
+
+static void card_interrupt(void *context)
+{
+    card *c = context;
+
+    if(card_cause(c)) dos64k_defer(card_work, c);
+}
+
+// Outside the interrupt: frames in, room to send, the link.
+static void card_work(void *context)
+{
+    card  *c = context;
+    size_t length;
+
+    while((length = card_next_frame(c)) != 0)
+        dos64k_net_receive(&c->net, c->frame, length);
+
+    dos64k_net_transmit_ready(&c->net);
+
+    if(card_link(c) != c->link)
+    {
+        c->link = !c->link;
+        dos64k_net_carrier(&c->net, c->link);
+    }
+}
+
+int start_card(card *c, uint32_t pci)
+{
+    return dos64k_pci_interrupt(pci, card_interrupt, c);
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_net_carrier
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+void dos64k_net_carrier(dos64_net_device *device, bool up);
+----
+
+Description::
++
+--
+The `dos64k_net_carrier` function tells the kernel whether the link of the card `device` is up, `up` true, or down, as
+when a cable is plugged in or pulled out. The kernel notes a change in its log, and gives the link to programs that ask
+about the interface, as IPCONFIG does. A card is registered with its link down; its driver calls this once it knows the
+link is up. The kernel sends and receives through the card all the same.
+
+A driver calls it outside interrupt handlers, as from its deferred work or its timer.
+--
+
+See Also::
+`dos64k_net_register`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+
+typedef struct
+{
+    dos64_net_device net;
+    bool             link;
+    uint8_t          frame[1536];
+} card;
+
+// The card's registers, read and acknowledged: stand-ins here.
+static uint32_t card_cause(card *c) { (void)c; return 0; }
+static size_t   card_next_frame(card *c) { (void)c; return 0; }
+static bool     card_link(card *c) { (void)c; return false; }
+
+// The interrupt quiets the card and leaves the work for later.
+static void card_work(void *context);
+
+static void card_interrupt(void *context)
+{
+    card *c = context;
+
+    if(card_cause(c)) dos64k_defer(card_work, c);
+}
+
+// Outside the interrupt: frames in, room to send, the link.
+static void card_work(void *context)
+{
+    card  *c = context;
+    size_t length;
+
+    while((length = card_next_frame(c)) != 0)
+        dos64k_net_receive(&c->net, c->frame, length);
+
+    dos64k_net_transmit_ready(&c->net);
+
+    if(card_link(c) != c->link)
+    {
+        c->link = !c->link;
+        dos64k_net_carrier(&c->net, c->link);
+    }
+}
+
+int start_card(card *c, uint32_t pci)
+{
+    return dos64k_pci_interrupt(pci, card_interrupt, c);
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_net_transmit_ready
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+void dos64k_net_transmit_ready(dos64_net_device *device);
+----
+
+Description::
++
+--
+The `dos64k_net_transmit_ready` function tells the kernel that the card `device` has room to send again, after its
+`transmit` gave `-DOS64_E_NOT_READY`. The kernel sends the frames that wait, in order, calling `transmit` until they are
+sent or the card has no room again. A driver may call it whenever frames sent leave room, as at each of its transmit
+interrupts: with no frames waiting it does nothing.
+
+As it calls `transmit`, it is not for an interrupt handler: the handler queues deferred work with `dos64k_defer`, which
+calls it.
+--
+
+See Also::
+`dos64k_net_register`, `dos64k_defer`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+
+typedef struct
+{
+    dos64_net_device net;
+    bool             link;
+    uint8_t          frame[1536];
+} card;
+
+// The card's registers, read and acknowledged: stand-ins here.
+static uint32_t card_cause(card *c) { (void)c; return 0; }
+static size_t   card_next_frame(card *c) { (void)c; return 0; }
+static bool     card_link(card *c) { (void)c; return false; }
+
+// The interrupt quiets the card and leaves the work for later.
+static void card_work(void *context);
+
+static void card_interrupt(void *context)
+{
+    card *c = context;
+
+    if(card_cause(c)) dos64k_defer(card_work, c);
+}
+
+// Outside the interrupt: frames in, room to send, the link.
+static void card_work(void *context)
+{
+    card  *c = context;
+    size_t length;
+
+    while((length = card_next_frame(c)) != 0)
+        dos64k_net_receive(&c->net, c->frame, length);
+
+    dos64k_net_transmit_ready(&c->net);
+
+    if(card_link(c) != c->link)
+    {
+        c->link = !c->link;
+        dos64k_net_carrier(&c->net, c->link);
+    }
+}
+
+int start_card(card *c, uint32_t pci)
+{
+    return dos64k_pci_interrupt(pci, card_interrupt, c);
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_tcp_connect, dos64k_tcp_close
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+int64_t dos64k_tcp_connect(const char *host, uint16_t port,
+                           uint32_t milliseconds);
+void dos64k_tcp_close(int64_t tcp);
+----
+
+Description::
++
+--
+The `dos64k_tcp_connect` function opens a TCP connection, through the kernel's TCP/IP stack, to port `port` of `host`, a
+name, which DNS resolves, or an address as `192.168.1.10`. It waits up to `milliseconds` for the server to accept.
+`dos64k_tcp_close` closes the connection `tcp`, and the kernel forgets it; a `tcp` that is not open is passed over.
+
+These functions are a network redirector's, as SMB.SYS talks to its servers with them. They wait as the kernel's own
+calls do: the program that made the system call waits with them, and the kernel runs its deferred work meanwhile, the
+network's included. So a driver calls them only where the kernel may wait: in a system call it handles, as a
+redirector's, or in `DriverEntry`; never in an interrupt handler.
+--
+
+Returns::
+`dos64k_tcp_connect`: the connection, a number from 0.
+
+Errors::
+`DOS64_E_BAD_NETWORK_PATH` when the name does not resolve, no route leads to the address, the server refuses the
+connection or does not answer in time; `DOS64_E_NO_MEMORY` when the stack has no connection free.
+
+See Also::
+`dos64k_tcp_send`, `dos64k_tcp_receive`, `dos64k_redirector_register`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+
+// Asks a server its time by the Time Protocol of RFC 868: it sends
+// the seconds since 1900, four bytes, and closes the connection.
+static bool server_seconds(const char *server, uint32_t *seconds)
+{
+    uint8_t reply[4];
+    int64_t tcp = dos64k_tcp_connect(server, 37, 5000);
+
+    if(tcp < 0) return false;
+
+    bool ok = dos64k_tcp_receive(tcp, reply, sizeof(reply), 5000);
+
+    dos64k_tcp_close(tcp);
+
+    if(ok)
+        *seconds = (uint32_t)reply[0] << 24 | (uint32_t)reply[1] << 16 |
+                   (uint32_t)reply[2] << 8 | reply[3];
+
+    return ok;
+}
+
+int DriverEntry(const dos64_driver_info *info)
+{
+    uint32_t seconds;
+
+    (void)info;
+
+    if(server_seconds("time.example.com", &seconds))
+        dos64k_log("%s: %u", dos64k_host_name(), (unsigned)seconds);
+
+    return 0;
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_tcp_send, dos64k_tcp_receive
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+bool dos64k_tcp_send(int64_t tcp, const void *data, size_t length,
+                     uint32_t milliseconds);
+bool dos64k_tcp_receive(int64_t tcp, void *data, size_t length,
+                        uint32_t milliseconds);
+----
+
+Description::
++
+--
+The `dos64k_tcp_send` function sends all the `length` bytes at `data` on the connection `tcp`, waiting while the
+connection has no room for them. `dos64k_tcp_receive` receives exactly `length` bytes into `data`, waiting for them.
+Each gives up when `milliseconds` go by without any progress: the time starts again with each piece sent or received, so
+a long transfer that moves takes as long as it needs.
+
+They wait as `dos64k_tcp_connect` does, in a system call the driver handles or in `DriverEntry`.
+--
+
+Returns::
+True when all the bytes went or came; false when the time ran out, the connection closed or failed, or `tcp` is not a
+connection. `dos64k_tcp_receive` gives false too when the other end closes the connection before `length` bytes came;
+the bytes that came before are in `data`.
+
+See Also::
+`dos64k_tcp_connect`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+
+// Asks a server its time by the Time Protocol of RFC 868: it sends
+// the seconds since 1900, four bytes, and closes the connection.
+static bool server_seconds(const char *server, uint32_t *seconds)
+{
+    uint8_t reply[4];
+    int64_t tcp = dos64k_tcp_connect(server, 37, 5000);
+
+    if(tcp < 0) return false;
+
+    bool ok = dos64k_tcp_receive(tcp, reply, sizeof(reply), 5000);
+
+    dos64k_tcp_close(tcp);
+
+    if(ok)
+        *seconds = (uint32_t)reply[0] << 24 | (uint32_t)reply[1] << 16 |
+                   (uint32_t)reply[2] << 8 | reply[3];
+
+    return ok;
+}
+
+int DriverEntry(const dos64_driver_info *info)
+{
+    uint32_t seconds;
+
+    (void)info;
+
+    if(server_seconds("time.example.com", &seconds))
+        dos64k_log("%s: %u", dos64k_host_name(), (unsigned)seconds);
+
+    return 0;
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_host_name
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+const char *dos64k_host_name(void);
+----
+
+Description::
+The `dos64k_host_name` function gives the computer's name on the network, the `HOST_NAME` of the first TCP/IP section of
+`NET.CFG` that has one, or `DOS64` when none has. A redirector gives it to servers as the workstation's name, as SMB.SYS
+does. The text is the kernel's: the driver reads it, and does not free it.
+
+Returns::
+The name.
+
+See Also::
+`dos64k_tcp_connect`, `dos64k_redirector_register`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+
+// Asks a server its time by the Time Protocol of RFC 868: it sends
+// the seconds since 1900, four bytes, and closes the connection.
+static bool server_seconds(const char *server, uint32_t *seconds)
+{
+    uint8_t reply[4];
+    int64_t tcp = dos64k_tcp_connect(server, 37, 5000);
+
+    if(tcp < 0) return false;
+
+    bool ok = dos64k_tcp_receive(tcp, reply, sizeof(reply), 5000);
+
+    dos64k_tcp_close(tcp);
+
+    if(ok)
+        *seconds = (uint32_t)reply[0] << 24 | (uint32_t)reply[1] << 16 |
+                   (uint32_t)reply[2] << 8 | reply[3];
+
+    return ok;
+}
+
+int DriverEntry(const dos64_driver_info *info)
+{
+    uint32_t seconds;
+
+    (void)info;
+
+    if(server_seconds("time.example.com", &seconds))
+        dos64k_log("%s: %u", dos64k_host_name(), (unsigned)seconds);
+
+    return 0;
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_redirector_register
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+int dos64k_redirector_register(const char *name,
+                               dos64_redirector handler, void *context);
+----
+
+Description::
++
+--
+The `dos64k_redirector_register` function makes the driver the network redirector, the driver that gives servers' shares
+drive letters and printers, as SMB.SYS does. NET's system calls, from `DOS64_SYS_NET_USE` to `DOS64_SYS_NET_PASSWORD`,
+then go to `handler`; without a redirector they fail with `DOS64_E_NO_REDIRECTOR`, which NET explains. `name`, as
+`"SMB"`, names the redirector; the kernel keeps the pointer. There is one redirector, and it is never taken away: the
+driver stays loaded.
+
+The handler is called with `context`, the call's number in `number` and its arguments in `args`, as the program gave
+them, in the program's system call: an argument that points to memory points to the program's, which the driver reaches
+with `dos64k_user_read`, `dos64k_user_write` and `dos64k_user_string`. It returns the call's result, or a negated
+`DOS64_E_*` code, and may wait, as for the server with `dos64k_tcp_connect`. Each call's arguments, and what it returns,
+are the system call's, as `<dos64/syscalls.h>` describes them; a call the redirector does not know returns
+`-DOS64_E_INVALID_FUNCTION`.
+
+The redirector gives a share a drive with `dos64k_network_drive_add`, and a printer share a printer with
+`dos64k_network_printer_add`.
+--
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_PARAMETER` for a NULL `handler`; `DOS64_E_ACCESS_DENIED` when another driver is the redirector.
+
+See Also::
+`dos64k_network_drive_add`, `dos64k_network_printer_add`, `dos64k_tcp_connect`, `dos64k_user_read`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+#include <dos64/syscalls.h>
+
+// NET TIME \\SERVER through the Time Protocol of RFC 868, on port 37:
+// the redirector's other calls are left out.
+static int64_t server_time(const uint64_t args[6])
+{
+    char        server[256];
+    uint8_t     reply[4];
+    const char *name = server;
+    int64_t     r, tcp;
+    uint64_t    time;
+
+    r = dos64k_user_string(server, (const char *)args[0], sizeof(server));
+
+    if(r < 0) return r;
+
+    while(*name == '\\') name++;
+
+    if((tcp = dos64k_tcp_connect(name, 37, 5000)) < 0) return tcp;
+
+    bool ok = dos64k_tcp_receive(tcp, reply, sizeof(reply), 5000);
+
+    dos64k_tcp_close(tcp);
+
+    if(!ok) return -DOS64_E_BAD_NETWORK_PATH;
+
+    // Seconds since 1900, as FILETIME's 100 ns since 1601.
+    time = (uint64_t)reply[0] << 24 | (uint64_t)reply[1] << 16 |
+           (uint64_t)reply[2] << 8 | reply[3];
+    time = (time + 9435484800ULL) * 10000000;
+
+    return dos64k_user_write((void *)args[1], &time, sizeof(time));
+}
+
+static int64_t redirect(void *context, uint32_t number,
+                        const uint64_t args[6])
+{
+    (void)context;
+
+    if(number == DOS64_SYS_NET_SERVER_TIME) return server_time(args);
+
+    return -DOS64_E_INVALID_FUNCTION;
+}
+
+int DriverEntry(const dos64_driver_info *info)
+{
+    (void)info;
+
+    int r = dos64k_redirector_register("TIME", redirect, NULL);
+
+    if(r < 0) dos64k_print("TIME.SYS: another redirector is loaded");
+
+    return r;
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_network_drive_add
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+int64_t dos64k_network_drive_add(int index, const char *unc,
+                                 void *volume);
+----
+
+Description::
++
+--
+The `dos64k_network_drive_add` function gives a share a drive letter, as NET USE does: drive `index`, 0 for A:, or the
+highest free letter when `index` is negative, as NET USE * does. `unc` is the share's name, as `\\SERVER\SHARE`, which
+`dos64k_network_drive` and the drive list give. `volume` is the share as a volume of the kernel's file system interface,
+which the kernel's file calls on the drive go through: that interface is the kernel's own, not this book's, and a
+redirector is built with it, as SMB.SYS is.
+
+When the drive goes, with `dos64k_network_drive_remove`, and its last file is closed, the kernel unmounts the volume:
+the redirector's unmount, where it ends its connection to the server, and frees what the volume held.
+--
+
+Returns::
+The drive: 0 for A:.
+
+Errors::
+`DOS64_E_INVALID_PARAMETER` for an `index` past Z:, a NULL `unc` or `volume`; `DOS64_E_ALREADY_ASSIGNED` when the letter
+is in use, is A: or B:, or no letter is free, or `unc` is 512 bytes or longer; `DOS64_E_NO_MEMORY` when the kernel
+cannot take the volume.
+
+See Also::
+`dos64k_network_drive_remove`, `dos64k_network_drive`, `dos64k_redirector_register`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_network_drive_remove
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+int64_t dos64k_network_drive_remove(int index, bool force);
+----
+
+Description::
+The `dos64k_network_drive_remove` function takes the network drive `index`, 0 for A:, away, as NET USE /DELETE does.
+While files are open on it, it fails, unless `force` is true: the letter then goes at once, and the volume stays for the
+files open until the last is closed. The kernel unmounts the volume when it has no files open, at once or then, and the
+redirector ends its connection as it does.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_DRIVE` when the drive is not a network drive; `DOS64_E_SHARING_VIOLATION` while files are open on it,
+without `force`.
+
+See Also::
+`dos64k_network_drive_add`, `dos64k_network_drive`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+
+// Logs the network drives, and those with files open on them.
+static void log_drives(void)
+{
+    char unc[260];
+    bool busy;
+
+    for(int i = 0; i < 26; i++)
+        if(dos64k_network_drive(i, unc, sizeof(unc), &busy))
+            dos64k_log("%c: is %s%s", 'A' + i, unc,
+                       busy ? ", with files open" : "");
+}
+
+// Takes every network drive away that has no file open.
+static void remove_idle(void)
+{
+    for(int i = 0; i < 26; i++)
+        if(dos64k_network_drive_remove(i, false) == 0)
+            dos64k_log("%c: is gone", 'A' + i);
+}
+
+void tidy(void)
+{
+    log_drives();
+    remove_idle();
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_network_drive
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+bool dos64k_network_drive(int index, char *unc, size_t size,
+                          bool *busy);
+----
+
+Description::
+The `dos64k_network_drive` function tells whether drive `index`, 0 for A:, is a network drive. When it is, it puts the
+share's name in `unc`, cut to `size` bytes with its null character, and in `busy` whether files are open on it, as the
+redirector needs to know before it disconnects a server. `unc` and `busy` may each be NULL.
+
+Returns::
+True for a network drive; false otherwise.
+
+See Also::
+`dos64k_network_drive_add`, `dos64k_network_drive_remove`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+
+// Logs the network drives, and those with files open on them.
+static void log_drives(void)
+{
+    char unc[260];
+    bool busy;
+
+    for(int i = 0; i < 26; i++)
+        if(dos64k_network_drive(i, unc, sizeof(unc), &busy))
+            dos64k_log("%c: is %s%s", 'A' + i, unc,
+                       busy ? ", with files open" : "");
+}
+
+// Takes every network drive away that has no file open.
+static void remove_idle(void)
+{
+    for(int i = 0; i < 26; i++)
+        if(dos64k_network_drive_remove(i, false) == 0)
+            dos64k_log("%c: is gone", 'A' + i);
+}
+
+void tidy(void)
+{
+    log_drives();
+    remove_idle();
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_network_printer_add
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+int64_t dos64k_network_printer_add(int index, const char *unc,
+                                   const dos64_network_printer *printer,
+                                   void *context);
+----
+
+Description::
++
+--
+The `dos64k_network_printer_add` function sends what a printer prints to a printer share, as NET USE LPT1: does: `index`
+0 for LPT1, to 2 for LPT3, and `unc` the share's name, as `\\SERVER\LASER`. What LPTn prints from then on goes into
+print jobs, which `printer` carries out on the server with `context`: its functions are called in the program that
+prints, in its system call, and may wait.
+
+The kernel decides what a job holds and when it ends, as the redirector of DOS did. It begins one with the first byte
+printed, giving `begin` the printing program's name, then sends the printer's setup string, if a program set one, then
+what is printed: in text mode, DOS's default, with tabs turned into blanks to the next column of eight. A job ends when
+the handle that printed it is closed, when the program that printed ends while jobs are separate (DOS's default), or
+when it is flushed, by a program or as the printer is disconnected. The `dos64_network_printer` at `printer` has these
+fields:
+
+[cols="1,3"]
+|===
+|Field |Meaning
+
+|`begin`
+|Begins a job named `name` on the server: 0, or a negated `DOS64_E_*` code, which the program's write gives.
+
+|`write`
+|Adds the `length` bytes at `data` to the job: how many it took, which the kernel follows with the rest, or a negated
+`DOS64_E_*` code. Taking none is a write fault.
+
+|`end`
+|Ends the job, which the server then prints.
+|===
+
+The kernel copies the three functions and the share's name, up to 259 bytes: `printer` and `unc` need not stay valid.
+The setup string and the mode stay the printer's, as programs set them, when the share changes.
+--
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_PARAMETER` for an `index` other than 0 to 2, a NULL `unc` or `printer`, or a NULL function in it;
+`DOS64_E_ALREADY_ASSIGNED` when the printer is a network printer already.
+
+See Also::
+`dos64k_network_printer_remove`, `dos64k_network_printer`, `dos64k_redirector_register`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+
+// Print jobs that only count their bytes, in the kernel log.
+typedef struct
+{
+    size_t bytes;
+} job;
+
+static int64_t job_begin(void *context, const char *name)
+{
+    job *j = context;
+
+    j->bytes = 0;
+    dos64k_log("a job of %s begins", name);
+    return 0;
+}
+
+static int64_t job_write(void *context, const void *data, size_t length)
+{
+    job *j = context;
+
+    (void)data;
+    j->bytes += length;
+    return (int64_t)length;
+}
+
+static void job_end(void *context)
+{
+    dos64k_log("the job ends: %zu bytes", ((job *)context)->bytes);
+}
+
+static const dos64_network_printer jobs = {job_begin, job_write,
+                                           job_end};
+static job lpt2_job;
+
+int DriverEntry(const dos64_driver_info *info)
+{
+    char unc[260];
+
+    (void)info;
+
+    int64_t r = dos64k_network_printer_add(1, "\\\\SERVER\\LASER", &jobs,
+                                           &lpt2_job);
+
+    if(r == 0 && dos64k_network_printer(1, unc, sizeof(unc)))
+        dos64k_print("LPT2 prints on %s", unc);
+
+    return (int)r;
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_network_printer_remove
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+int64_t dos64k_network_printer_remove(int index);
+----
+
+Description::
+The `dos64k_network_printer_remove` function gives LPTn, `index` 0 for LPT1, back to its port, as NET USE LPT1: /DELETE
+does. A job begun is ended first, with the job's `end`, so that the server prints it.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_DRIVE` when the printer is not a network printer.
+
+See Also::
+`dos64k_network_printer_add`, `dos64k_network_printer`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_network_printer
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+bool dos64k_network_printer(int index, char *unc, size_t size);
+----
+
+Description::
+The `dos64k_network_printer` function tells whether LPTn, `index` 0 for LPT1, is a network printer. When it is, it puts
+the share's name in `unc`, cut to `size` bytes with its null character; `unc` may be NULL.
+
+Returns::
+True for a network printer; false otherwise.
+
+See Also::
+`dos64k_network_printer_add`, `dos64k_network_printer_remove`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+
+// Print jobs that only count their bytes, in the kernel log.
+typedef struct
+{
+    size_t bytes;
+} job;
+
+static int64_t job_begin(void *context, const char *name)
+{
+    job *j = context;
+
+    j->bytes = 0;
+    dos64k_log("a job of %s begins", name);
+    return 0;
+}
+
+static int64_t job_write(void *context, const void *data, size_t length)
+{
+    job *j = context;
+
+    (void)data;
+    j->bytes += length;
+    return (int64_t)length;
+}
+
+static void job_end(void *context)
+{
+    dos64k_log("the job ends: %zu bytes", ((job *)context)->bytes);
+}
+
+static const dos64_network_printer jobs = {job_begin, job_write,
+                                           job_end};
+static job lpt2_job;
+
+int DriverEntry(const dos64_driver_info *info)
+{
+    char unc[260];
+
+    (void)info;
+
+    int64_t r = dos64k_network_printer_add(1, "\\\\SERVER\\LASER", &jobs,
+                                           &lpt2_job);
+
+    if(r == 0 && dos64k_network_printer(1, unc, sizeof(unc)))
+        dos64k_print("LPT2 prints on %s", unc);
+
+    return (int)r;
+}
+----
+
+Systems::
+DOS64

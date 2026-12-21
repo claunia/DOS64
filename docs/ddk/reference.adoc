@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The DDK's book: the reference of <dos64/driver.h>, a chapter for each kind of function. Each entry is a section with
+// the role "function", as docs/style/STYLE.adoc writes it; pending.txt lists the functions that have none yet, and the
+// ddk_reference test checks both against the header.
+
+== Kernel Functions
+
+The chapters that follow describe each function of `<dos64/driver.h>`, in an entry of its own: memory, PCI and ACPI,
+interrupts and timers, the kernel's services, devices and the console, the network, audio and USB. An entry gives, as
+each applies:
+
+Synopsis:: The header to include and the function's prototype.
+
+Description:: What it does, its arguments named in Courier, and in which context a driver may call it.
+
+Returns:: What it gives back.
+
+Errors:: What it gives back when it fails.
+
+See Also:: The functions near it.
+
+Example:: A part of a driver that uses it.
+
+Systems:: Where it runs: DOS64, as every function of this book does.
+
+Every function needs `#include <dos64/driver.h>`, which declares the structures and constants the entries name.
