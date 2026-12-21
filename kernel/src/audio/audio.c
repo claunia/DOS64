@@ -58,6 +58,7 @@ typedef struct
     bool              input;
     bool              nonblocking;
     uint32_t          left, right;  ///< Its volume, 0 to 256.
+    bool              cd;           ///< A CD's audio, the kernel's: the device's CD volume scales it too (D267).
     audio_ring        ring;
     audio_resampler   resampler;
     volatile uint64_t frames;  ///< The device's frames played or recorded.
@@ -177,7 +178,16 @@ DOS64_KERNEL_API void dos64k_audio_fill(dos64_audio_device *device, int16_t *out
 
             if(!s->used || s->input || s->device != device->index) continue;
 
-            uint32_t made = audio_mix(&s->resampler, &s->ring, d->sums, part, s->left, s->right);
+            uint32_t left = s->left, right = s->right;
+
+            // A CD's audio played on the card answers to the CD volume, which the card's own control does not reach.
+            if(s->cd)
+            {
+                left  = left * d->volume[DOS64_AUDIO_VOLUME_CD][0] / 100;
+                right = right * d->volume[DOS64_AUDIO_VOLUME_CD][1] / 100;
+            }
+
+            uint32_t made = audio_mix(&s->resampler, &s->ring, d->sums, part, left, right);
 
             s->frames += made;
         }
@@ -276,33 +286,28 @@ static void close_stream(stream *s)
     kfree(data);
 }
 
-static int64_t sys_open(syscall_frame *frame)
+/**
+ * Opens a stream on device @p index, -1 for the default, for @p owner, a process or KERNEL_OWNER, its ring @p wanted
+ * bytes, a quarter of a second when 0: its number, or a negated DOS64_E_* code.
+ */
+static int64_t open_stream(int64_t index, const audio_format *format, bool input, uint32_t wanted, uint64_t owner)
 {
-    process           *p     = process_current();
-    int64_t            index = (int64_t)SYSCALL_ARG0(frame);
-    dos64_audio_format format;
-    int64_t            status = user_read(&format, (const void *)SYSCALL_ARG1(frame), sizeof(format));
-
-    if(status < 0) return status;
-
-    if(!p) return SYSCALL_ERROR(DOS64_E_ACCESS_DENIED);
-
-    bool input = (format.flags & DOS64_AUDIO_INPUT) != 0;
-
     // -1 is the default device.
     if(index < 0) index = default_of(input);
 
     if(index < 0 || index >= DEVICES || !devices[index].device) return SYSCALL_ERROR(DOS64_E_NO_AUDIO);
 
     device_slot *d = &devices[index];
-    audio_format f = {format.rate, format.channels, format.bits};
+    audio_format f = *format;
 
     if(!audio_format_valid(&f)) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
 
     if(input && (!d->device->input || !d->device->start_input)) return SYSCALL_ERROR(DOS64_E_NO_AUDIO);
 
     // The ring: a power of two, a quarter of a second unless asked otherwise.
-    uint32_t wanted = format.buffer ? format.buffer : f.rate * audio_frame_bytes(&f) / 4, size = 4096;
+    uint32_t size = 4096;
+
+    if(!wanted) wanted = f.rate * audio_frame_bytes(&f) / 4;
 
     while(size < wanted && size < RING_MAX) size <<= 1;
 
@@ -319,7 +324,7 @@ static int64_t sys_open(syscall_frame *frame)
 
     base_memset(&s, 0, sizeof(s));
     s.used   = true;
-    s.owner  = p->id;
+    s.owner  = owner;
     s.device = (int)index;
     s.input  = input;
     s.left = s.right = VOLUME_FULL;
@@ -350,6 +355,79 @@ static int64_t sys_open(syscall_frame *frame)
     }
 
     return number;
+}
+
+static int64_t sys_open(syscall_frame *frame)
+{
+    process           *p = process_current();
+    dos64_audio_format format;
+    int64_t            status = user_read(&format, (const void *)SYSCALL_ARG1(frame), sizeof(format));
+
+    if(status < 0) return status;
+
+    if(!p) return SYSCALL_ERROR(DOS64_E_ACCESS_DENIED);
+
+    audio_format f = {format.rate, format.channels, format.bits};
+
+    return open_stream((int64_t)SYSCALL_ARG0(frame), &f, (format.flags & DOS64_AUDIO_INPUT) != 0, format.buffer, p->id);
+}
+
+/// The kernel's own streams, as CD audio's (D267): no process owns them, so none reaches or closes them.
+
+#define KERNEL_OWNER 0  ///< Processes are numbered from 1.
+
+static stream *kernel_stream(int number)
+{
+    return number >= 0 && number < STREAMS && streams[number].used && streams[number].owner == KERNEL_OWNER
+               ? &streams[number]
+               : NULL;
+}
+
+int audio_kernel_open(const audio_format *format, uint32_t ring, bool cd)
+{
+    int64_t number = open_stream(-1, format, false, ring, KERNEL_OWNER);
+
+    if(number >= 0) streams[number].cd = cd;
+
+    return (int)number;
+}
+
+uint32_t audio_kernel_room(int number)
+{
+    stream *s = kernel_stream(number);
+
+    return s ? audio_ring_free(&s->ring) : 0;
+}
+
+uint32_t audio_kernel_queued(int number)
+{
+    stream *s = kernel_stream(number);
+
+    return s ? audio_ring_used(&s->ring) : 0;
+}
+
+uint32_t audio_kernel_write(int number, const void *data, uint32_t length)
+{
+    stream *s = kernel_stream(number);
+
+    return s ? audio_ring_write(&s->ring, data, length) : 0;
+}
+
+void audio_kernel_volume(int number, uint8_t left, uint8_t right)
+{
+    stream *s = kernel_stream(number);
+
+    if(!s) return;
+
+    s->left  = left * VOLUME_FULL / 255u;
+    s->right = right * VOLUME_FULL / 255u;
+}
+
+void audio_kernel_close(int number)
+{
+    stream *s = kernel_stream(number);
+
+    if(s) close_stream(s);
 }
 
 /** WRITE and READ: moves bytes between the program and the ring, waiting for room or data unless it does not wait. */

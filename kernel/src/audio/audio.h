@@ -24,7 +24,10 @@
 #ifndef DOS64_KERNEL_AUDIO_AUDIO_H
 #define DOS64_KERNEL_AUDIO_AUDIO_H
 
+#include <stdbool.h>
 #include <stdint.h>
+
+#include "audio/mixer.h"
 
 /** Registers the audio system calls. */
 void audio_syscalls_init(void);
@@ -40,5 +43,25 @@ void audio_beep_release(void);
 
 /** Closes the streams of a process that ended. */
 void audio_process_ended(uint64_t owner);
+
+/**
+ * Opens a stream of the kernel's own on the default device, which no process reaches or closes, its ring @p ring bytes;
+ * with @p cd, a CD's audio, which the device's CD volume scales too (D267). Its number, or a negated DOS64_E_* code,
+ * DOS64_E_NO_AUDIO without a sound card.
+ */
+int audio_kernel_open(const audio_format *format, uint32_t ring, bool cd);
+
+/** The bytes a kernel stream takes now, and those written that have not played. */
+uint32_t audio_kernel_room(int number);
+uint32_t audio_kernel_queued(int number);
+
+/** Writes to a kernel stream, without waiting: the bytes it took. */
+uint32_t audio_kernel_write(int number, const void *data, uint32_t length);
+
+/** A kernel stream's volume, each channel 0 to 255. */
+void audio_kernel_volume(int number, uint8_t left, uint8_t right);
+
+/** Closes a kernel stream, dropping what had not played. */
+void audio_kernel_close(int number);
 
 #endif  // DOS64_KERNEL_AUDIO_AUDIO_H
