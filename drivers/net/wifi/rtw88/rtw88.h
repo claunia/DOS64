@@ -404,8 +404,8 @@ extern "C"
      * Fills the RTW88_TX_DESCRIPTOR bytes at @p descriptor for a data frame of @p length bytes at the descriptor's
      * rate @p rate, as rtw_tx_data_pkt_info_update() with a fixed rate and rtw_tx_fill_tx_desc() do: the queue of its
      * TID, MAC ID 0, 802.11b and g's rate table at 2.4 GHz and g's at 5 GHz, the rate used as given, without falling
-     * back, no security type, which rtw88_tx_encrypt() sets for a frame the chip encrypts, and the chip's sequence
-     * numbers, the transfer holding one frame. Returns RTW88_TX_DESCRIPTOR.
+     * back, no security type, which rtw88_tx_encrypt() sets for a frame the chip encrypts, the chip's sequence
+     * numbers, or the layer's for a QoS data frame, the transfer holding one frame. Returns RTW88_TX_DESCRIPTOR.
      */
     size_t rtw88_tx_data_descriptor(uint8_t *descriptor, const uint8_t *frame, size_t length, unsigned rate,
                                     bool five_ghz);
@@ -424,9 +424,27 @@ extern "C"
      * Fills the RTW88_TX_DESCRIPTOR bytes at @p descriptor for a data frame to the access point at the firmware's
      * rate adaptation, as rtw_tx_data_pkt_info_update() and rtw_tx_fill_tx_desc() do for a station: the queue of its
      * TID, the MAC ID and rate table of the RA, the highest rate as the one to start from, without USE_RATE, falling
-     * back as the RA does, the channel's width, and the chip's sequence numbers. Returns RTW88_TX_DESCRIPTOR.
+     * back as the RA does, the channel's width, and the sequence number: the layer's for a QoS data frame, its TID's,
+     * as rtw88 sends mac80211's, the chip's for one without QoS. Returns RTW88_TX_DESCRIPTOR.
      */
     size_t rtw88_tx_data_descriptor_rc(uint8_t *descriptor, const uint8_t *frame, size_t length, const rtw88_tx_rc *rc);
+
+    /**
+     * The descriptor's MAX_AGG_NUM, in units of two frames, for an access point of A-MPDU parameters @p ampdu (its HT
+     * capabilities') in a Block Ack session of @p window frames: get_tx_ampdu_factor()'s, 3, 7, 15 or 31 by the
+     * exponent of its longest A-MPDU, and half the window at most.
+     */
+    unsigned rtw88_tx_max_agg(uint8_t ampdu, unsigned window);
+
+    /**
+     * Has the chip send the QoS data frame of @p descriptor, already filled, in an A-MPDU with those waiting in its
+     * queue, as rtw_tx_data_pkt_info_update() does a frame mac80211 marks IEEE80211_TX_CTL_AMPDU: AGG_EN, the least
+     * spacing of the access point's A-MPDU parameters @p ampdu, and @p max_agg.
+     */
+    void rtw88_tx_aggregate(uint8_t *descriptor, uint8_t ampdu, unsigned max_agg);
+
+    /** Whether a data frame carries EAPOL, a handshake's, which goes outside A-MPDUs. */
+    bool rtw88_tx_is_eapol(const uint8_t *frame, size_t length);
 
     /**
      * Fills the descriptor of an H2C packet of @p size bytes, as rtw_usb_write_data_h2c() does: the H2C queue, no

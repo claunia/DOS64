@@ -208,7 +208,10 @@ TEST(Rtw88Tx, DescriptorOfAProtectedQosFrameAt5Ghz)
     f[1] |= 0x40;
     rtw88_tx_data_descriptor(d, f.data(), f.size(), RTW88_RATE_6M, true);
 
-    EXPECT_EQ(le32(d + 0), 0x84300078u);
+    // A QoS data frame keeps the layer's sequence number: neither DISQSELSEQ nor EN_HWSEQ.
+    EXPECT_EQ(le32(d + 0), 0x04300078u);
+    EXPECT_EQ(le32(d + 32), 0u);
+    EXPECT_EQ(le32(d + 36), 0x00123000u);
     // Voice's TID 6, 802.11g's rate table (7), security type 0.
     EXPECT_EQ(le32(d + 4), 0x00070600u);
     EXPECT_EQ(le32(d + 16), uint32_t(RTW88_RATE_6M));
@@ -243,15 +246,24 @@ TEST(Rtw88Tx, DescriptorOfAQosFrameAtTheFirmwaresRate)
 
     ASSERT_EQ(rtw88_tx_data_descriptor_rc(d, f.data(), f.size(), &rc), size_t(RTW88_TX_DESCRIPTOR));
 
-    EXPECT_EQ(le32(d + 0), 0x84300064u);
+    // The layer's sequence number, a QoS data frame's: neither DISQSELSEQ nor EN_HWSEQ.
+    EXPECT_EQ(le32(d + 0), 0x04300064u);
     // MAC ID 0, voice's TID 6, the RA's rate table 10 (ARFR1_AC_1SS).
     EXPECT_EQ(le32(d + 4), 0x000A0600u);
     // Neither USE_RATE nor DISDATAFB: the firmware's RA, starting from VHT-MCS 9 of one stream, at 80 MHz.
     EXPECT_EQ(le32(d + 12), 0u);
     EXPECT_EQ(le32(d + 16), 0x35u);
     EXPECT_EQ(le32(d + 20), 0x40u);
-    EXPECT_EQ(le32(d + 32), 0x00008000u);
+    EXPECT_EQ(le32(d + 32), 0u);
     EXPECT_EQ(le32(d + 36), 0x00123000u);
+    EXPECT_EQ(xor16(d), 0);
+
+    // One without QoS, at the RA too, is numbered by the chip.
+    auto n = data_frame(100);
+
+    rtw88_tx_data_descriptor_rc(d, n.data(), n.size(), &rc);
+    EXPECT_EQ(le32(d + 0), 0x84300064u);
+    EXPECT_EQ(le32(d + 32), 0x00008000u);
     EXPECT_EQ(xor16(d), 0);
 
     // Best effort, 802.11n at 20 MHz from MCS 7.
@@ -262,6 +274,74 @@ TEST(Rtw88Tx, DescriptorOfAQosFrameAtTheFirmwaresRate)
     EXPECT_EQ(le32(d + 4), 0x00030000u);
     EXPECT_EQ(le32(d + 16), 0x13u);
     EXPECT_EQ(le32(d + 20), 0u);
+}
+
+TEST(Rtw88Tx, DescriptorOfAFrameForAnAmpdu)
+{
+    auto              f = data_frame(100, 0);
+    uint8_t           d[RTW88_TX_DESCRIPTOR];
+    const rtw88_tx_rc rc = {0, 10, RTW88_RATE_VHT1SS_MCS9, RTW88_BW_80, false, false};
+
+    // get_tx_ampdu_factor(): 8, 16, 32 and 64 KiB are 3, 7, 15 and 31 pairs of frames; half the window at most.
+    EXPECT_EQ(rtw88_tx_max_agg(0x00, 64), 3u);
+    EXPECT_EQ(rtw88_tx_max_agg(0x01, 64), 7u);
+    EXPECT_EQ(rtw88_tx_max_agg(0x02, 64), 15u);
+    EXPECT_EQ(rtw88_tx_max_agg(0x17, 64), 31u);
+    EXPECT_EQ(rtw88_tx_max_agg(0x17, 32), 16u);
+    EXPECT_EQ(rtw88_tx_max_agg(0x17, 8), 4u);
+    EXPECT_EQ(rtw88_tx_max_agg(0x17, 1), 0u);
+
+    // A-MPDUs of 64 KiB, 4 microseconds between their frames (density 5): AGG_EN, AMPDU_DEN 5, MAX_AGG_NUM 31.
+    rtw88_tx_data_descriptor_rc(d, f.data(), f.size(), &rc);
+
+    const uint32_t w1 = le32(d + 4), w4 = le32(d + 16), w5 = le32(d + 20), w9 = le32(d + 36);
+
+    rtw88_tx_aggregate(d, 0x17, rtw88_tx_max_agg(0x17, 64));
+    EXPECT_EQ(le32(d + 0), 0x04300064u);
+    EXPECT_EQ(le32(d + 8), 0x00501000u);
+    EXPECT_EQ(le32(d + 12), 0x003E0000u);
+    EXPECT_EQ(le32(d + 32), 0u);
+    // The rest as it was, the security type too once the chip encrypts it.
+    EXPECT_EQ(le32(d + 4), w1);
+    EXPECT_EQ(le32(d + 16), w4);
+    EXPECT_EQ(le32(d + 20), w5);
+    EXPECT_EQ(le32(d + 36), w9);
+    EXPECT_EQ(xor16(d), 0);
+
+    rtw88_tx_encrypt(d);
+    EXPECT_EQ(le32(d + 4), w1 | 0x00C00000u);
+    EXPECT_EQ(le32(d + 8), 0x00501000u);
+    EXPECT_EQ(xor16(d), 0);
+}
+
+TEST(Rtw88Tx, TellsTheHandshakesFramesApart)
+{
+    // LLC/SNAP after the header: of a QoS data frame, 26 bytes; with CCMP's header, 8 more.
+    auto f = data_frame(100, 0);
+
+    EXPECT_FALSE(rtw88_tx_is_eapol(f.data(), f.size()));
+    f[32] = 0x88;
+    f[33] = 0x8E;
+    EXPECT_TRUE(rtw88_tx_is_eapol(f.data(), f.size()));
+    f[1] |= 0x40;
+    EXPECT_FALSE(rtw88_tx_is_eapol(f.data(), f.size()));
+    f[40] = 0x88;
+    f[41] = 0x8E;
+    EXPECT_TRUE(rtw88_tx_is_eapol(f.data(), f.size()));
+
+    // Without QoS, 2 bytes before; and never a management frame, nor one cut short.
+    auto n = data_frame(100);
+
+    n[30] = 0x88;
+    n[31] = 0x8E;
+    EXPECT_TRUE(rtw88_tx_is_eapol(n.data(), n.size()));
+    EXPECT_FALSE(rtw88_tx_is_eapol(n.data(), 31));
+
+    auto p = probe_request(100);
+
+    p[30] = 0x88;
+    p[31] = 0x8E;
+    EXPECT_FALSE(rtw88_tx_is_eapol(p.data(), p.size()));
 }
 
 TEST(Rtw88Tx, DescriptorOfAnH2cPacket)

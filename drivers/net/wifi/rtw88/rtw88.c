@@ -59,10 +59,19 @@
  * the H2C mailboxes as rtw_sta_add() does (ra.c); data frames to it then go at the RA's rates, 802.11n and ac's, by the
  * queue of their TID, and the RA's reports, C2H commands in the bulk IN transfers, tell get_rate the rate in use.
  *
- * Left out: the other rtw88 chips, PCI and SDIO, the firmware's IQK and power saving, WEP and TKIP keys, aggregation,
- * beamforming, the power by rate and the regulatory limits of the transmit power, the power tracking by temperature,
- * DIG and the other dynamic mechanisms, beamforming, Bluetooth coexistence beyond giving the antenna to Wi-Fi, the LED,
- * switching to USB 3, and powering the chip off when the driver lets it go.
+ * Block Ack sessions (D309, D316): the chip receives A-MPDUs and answers each with a Block Ack itself, told nothing of
+ * a session, as under rtw88, whose rtw_ops_ampdu_action() does nothing to receive in one; the driver hands their frames
+ * on as they come, with the access point's Block Ack Requests, which the station's filter lets in, and the layer puts
+ * them in order. In a session the layer set up to send in, the QoS data frames of its TID go with the descriptor's
+ * AGG_EN, AMPDU_DEN and MAX_AGG_NUM, as rtw_tx_data_pkt_info_update() sets them (tx.c), and the chip sends those that
+ * wait in its queue in one A-MPDU; the handshakes' frames are kept out. QoS data frames keep the layer's sequence
+ * numbers, as rtw88 sends mac80211's.
+ *
+ * Left out: the other rtw88 chips, PCI and SDIO, the firmware's IQK and power saving, WEP and TKIP keys, several
+ * frames in a bulk transfer either way (rtw88's USB aggregation), the power by rate and the regulatory limits of the
+ * transmit power, the power tracking by temperature, DIG and the other dynamic mechanisms, beamforming, Bluetooth
+ * coexistence beyond giving the antenna to Wi-Fi, the LED, switching to USB 3, and powering the chip off when the
+ * driver lets it go.
  */
 
 #include <dos64/driver.h>
@@ -186,6 +195,12 @@ typedef struct
     uint8_t  cam_groups;
     bool     sec_engine;
     uint32_t rx_decrypted, rx_encrypted, rx_key_drops, tx_encrypted;
+
+    // The Block Ack sessions block_ack told of (D309): the TIDs whose frames go in A-MPDUs, a bit each, with the
+    // descriptor's MAX_AGG_NUM of each; those A-MPDUs come in; the access point's A-MPDU parameters; and what came.
+    uint8_t  tx_ba, rx_ba, ampdu;
+    uint8_t  tx_ba_max[8];
+    uint32_t tx_aggregated, rx_bars;
 
     // The access point set_peer told of (D297, D304): the firmware's RA for it, MAC ID 0, and the rate it reports.
     bool            associated;
@@ -1748,6 +1763,19 @@ static int wifi_transmit(void *context, const void *frame, size_t length, unsign
     else
         rtw88_tx_descriptor(r->tx, f, length, (unsigned)index, five);
 
+    // In a Block Ack session of its TID: for the chip to send in an A-MPDU, but the handshakes' frames.
+    if(ra && (f[0] & 0x80) && (r->tx_ba >> qsel & 1) && !rtw88_tx_is_eapol(f, length))
+    {
+        rtw88_tx_aggregate(r->tx, r->ampdu, r->tx_ba_max[qsel]);
+
+        if(++r->tx_aggregated <= DATA_SHOWN)
+            trace(r,
+                  "QoS data frame of TID %u, sequence number %u, %zu bytes, sent for an A-MPDU: least spacing %u, "
+                  "MAX_AGG_NUM %u; descriptor words 2 and 3: %02X%02X%02X%02X %02X%02X%02X%02X",
+                  qsel, (unsigned)((f[22] | f[23] << 8) >> 4), length, (r->ampdu >> 2) & 7u, r->tx_ba_max[qsel],
+                  r->tx[11], r->tx[10], r->tx[9], r->tx[8], r->tx[15], r->tx[14], r->tx[13], r->tx[12]);
+    }
+
     if(encrypt)
     {
         rtw88_tx_encrypt(r->tx);
@@ -1839,6 +1867,11 @@ static void frame_received(void *context, const rtw88_rx_frame *f)
               p[13], p[14], p[15], rtw88_rate_name(f->rate, rate_name, sizeof(rate_name)), 20u << (f->bw & 3),
               f->signal, f->enc_type, f->swdec, f->decrypted, f->icv_error);
     }
+
+    // A Block Ack Request in a session, which moves the layer's window; a scan's filter lets in other networks'.
+    if(r->rx_ba && f->length >= 16 && (f->frame[0] & 0xFC) == 0x84 && ++r->rx_bars <= KEYS_SHOWN)
+        trace(r, "Block Ack Request %u received: %u bytes, BAR control %02X%02X, for the layer's window", r->rx_bars,
+              f->length, f->length >= 18 ? f->frame[17] : 0, f->length >= 18 ? f->frame[16] : 0);
 
     // A data frame the chip decrypted goes without its MIC; one of a key in the CAM it did not decrypt, not at all.
     const uint8_t *p      = f->frame;
@@ -2037,6 +2070,7 @@ static void wifi_delete_key(void *context, const dos64_wifi_key *key)
  */
 static int wifi_set_peer(void *context, const dos64_wifi_peer *peer);
 static int wifi_get_rate(void *context, dos64_wifi_rate *rate);
+static int wifi_block_ack(void *context, const dos64_wifi_block_ack *session);
 
 static void declare_wide(rtw88 *r)
 {
@@ -2046,7 +2080,10 @@ static void declare_wide(rtw88 *r)
     bool eighty = r->hw_bw == 0 || r->hw_bw == 7;
     bool vht    = eighty && (r->hw_ptcl == 0 || r->hw_ptcl == 3);
 
-    r->wifi.flags           = DOS64_WIFI_DEVICE_RATE_CONTROL | DOS64_WIFI_DEVICE_QOS;
+    // Block Ack sessions (D309): A-MPDUs received, which the chip acknowledges, their frames left to the layer to put
+    // in order, as rtw88 leaves them to mac80211; and sent, by the chip, in the sessions the layer sets up.
+    r->wifi.flags           = DOS64_WIFI_DEVICE_RATE_CONTROL | DOS64_WIFI_DEVICE_QOS | DOS64_WIFI_DEVICE_AMPDU_RX |
+                              DOS64_WIFI_DEVICE_AMPDU_TX;
     r->wifi.ht.capabilities = DOS64_WIFI_HT_SMPS_OFF | DOS64_WIFI_HT_SHORT_GI_20 | DOS64_WIFI_HT_RX_STBC_1 |
                               (forty ? DOS64_WIFI_HT_40MHZ | DOS64_WIFI_HT_SHORT_GI_40 | 0x1000 : 0);
     r->wifi.ht.ampdu        = 0x03 | 0x04 << 2;  // IEEE80211_HT_MAX_AMPDU_64K, IEEE80211_HT_MPDU_DENSITY_2.
@@ -2069,8 +2106,9 @@ static void declare_wide(rtw88 *r)
             390,
         };
 
-    r->wifi.set_peer = wifi_set_peer;
-    r->wifi.get_rate = wifi_get_rate;
+    r->wifi.set_peer  = wifi_set_peer;
+    r->wifi.get_rate  = wifi_get_rate;
+    r->wifi.block_ack = wifi_block_ack;
 
     say(r, "802.11n%s, channels of 20%s%s MHz: the firmware chooses the rates", vht ? " and 802.11ac" : "",
         forty ? ", 40" : "", eighty ? ", 80" : "");
@@ -2131,6 +2169,14 @@ static int peer_gone(rtw88 *r)
 
     r->associated = false;
     r->rate_known = false;
+
+    // Every Block Ack session ended with the connection.
+    if(r->tx_ba || r->rx_ba)
+        trace(r, "the Block Ack sessions end: %u frames sent for A-MPDUs, %u Block Ack Requests received",
+              r->tx_aggregated, r->rx_bars);
+
+    r->tx_ba = 0;
+    r->rx_ba = 0;
     rtw88_h2c_media_status(0, false, h2c);
 
     bool ok = h2c_command(r, "media status (MAC ID 0 disconnected)", h2c);
@@ -2143,6 +2189,8 @@ static int peer_gone(rtw88 *r)
 
     write32_mask(r, RTW_PORT0_AID, 0x7FF, 0);
     trace(r, "the access point is gone: %u RA reports, %u rate changes", r->ra_reports, r->rate_changes);
+    trace(r, "received so far: %u transfers, %u frames, %u reports; %u transfers dropped for want of room",
+          r->stats.transfers, r->stats.frames, r->stats.c2h, r->rx_overruns);
     return ok ? 0 : -DOS64_E_WRITE_FAULT;
 }
 
@@ -2182,6 +2230,13 @@ static int wifi_set_peer(void *context, const dos64_wifi_peer *peer)
     r->peer_channel = peer->channel;
     r->peer_center  = center;
     r->peer_bw      = bw;
+
+    // No Block Ack session yet; the access point's A-MPDU parameters, for those to send in.
+    r->tx_ba         = 0;
+    r->rx_ba         = 0;
+    r->tx_aggregated = 0;
+    r->rx_bars       = 0;
+    r->ampdu         = peer->flags & DOS64_WIFI_PEER_HT ? peer->ht.ampdu : 0;
 
     // PORT_SET_AID, and the EDCA parameters.
     write32_mask(r, RTW_PORT0_AID, 0x7FF, peer->aid & 0x7FF);
@@ -2251,6 +2306,61 @@ static int wifi_get_rate(void *context, dos64_wifi_rate *rate)
     }
 
     return 0;
+}
+
+/**
+ * A Block Ack session of the layer's (D309), as rtw_ops_ampdu_action() takes mac80211's. The chip receives A-MPDUs and
+ * answers them with Block Acks without being told of a session, and rtw88 leaves their order to mac80211: one to
+ * receive in is only noted, and the layer puts its frames in order. One to send in has the QoS data frames of its TID
+ * go with the descriptor's aggregation bits from then on (RTW_TXQ_AMPDU), for the chip to put those waiting in its
+ * queue in an A-MPDU.
+ */
+static int wifi_block_ack(void *context, const dos64_wifi_block_ack *session)
+{
+    rtw88 *r = context;
+
+    if(r->dead || r->gone) return -DOS64_E_NOT_READY;
+
+    if(session->tid >= 8 || !r->associated || !(r->ra.wireless & (RTW88_WIRELESS_HT | RTW88_WIRELESS_VHT)))
+        return -DOS64_E_NOT_SUPPORTED;
+
+    uint8_t bit = (uint8_t)(1u << session->tid);
+
+    switch(session->action)
+    {
+        case DOS64_WIFI_BA_RX_START:
+            r->rx_ba |= bit;
+            trace(r,
+                  "Block Ack session of TID %u: A-MPDUs received, of up to %u frames from sequence number %u, which "
+                  "the chip acknowledges",
+                  session->tid, session->buffer, session->start);
+            return 0;
+        case DOS64_WIFI_BA_RX_STOP:
+            r->rx_ba &= (uint8_t)~bit;
+            trace(r, "Block Ack session of TID %u, A-MPDUs received, ended", session->tid);
+            return 0;
+        case DOS64_WIFI_BA_TX_START:
+        {
+            unsigned max = rtw88_tx_max_agg(r->ampdu, session->buffer);
+
+            if(!max) return -DOS64_E_NOT_SUPPORTED;
+
+            r->tx_ba_max[session->tid] = (uint8_t)max;
+            r->tx_ba |= bit;
+            trace(r,
+                  "Block Ack session of TID %u: A-MPDUs sent, the access point's window %u frames, from sequence "
+                  "number %u: MAX_AGG_NUM %u, least spacing %u, of A-MPDU parameters %02X",
+                  session->tid, session->buffer, session->start, max, (r->ampdu >> 2) & 7u, r->ampdu);
+            return 0;
+        }
+        case DOS64_WIFI_BA_TX_STOP:
+            r->tx_ba &= (uint8_t)~bit;
+            trace(r, "Block Ack session of TID %u, A-MPDUs sent, ended: %u frames sent for A-MPDUs so far",
+                  session->tid, r->tx_aggregated);
+            return 0;
+        default:
+            return -DOS64_E_NOT_SUPPORTED;
+    }
 }
 
 /** The firmware's reports: its RA's of the rate it sends at (rtw_fw_c2h_cmd_handle()'s C2H_RA_RPT). */

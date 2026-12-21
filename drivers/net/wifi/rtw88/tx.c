@@ -53,6 +53,9 @@
 #define W1_RATE_ID(n)       (((uint32_t)(n) & 0x1F) << 16)
 #define W1_SEC_TYPE(n)      (((uint32_t)(n) & 0x03) << 22)
 #define W1_SEC_TYPE_MASK    W1_SEC_TYPE(3)
+#define W2_AGG_EN           (1u << 12)
+#define W2_AMPDU_DEN(n)     (((uint32_t)(n) & 0x07) << 20)
+#define W3_MAX_AGG_NUM(n)   (((uint32_t)(n) & 0x1F) << 17)
 #define SEC_TYPE_CCMP       3  ///< rtw_tx_pkt_info_update_sec()'s for WLAN_CIPHER_SUITE_CCMP.
 #define W3_HW_SSN_SEL(n)    (((uint32_t)(n) & 0x03) << 6)
 #define W3_USE_RATE         (1u << 8)
@@ -149,15 +152,20 @@ size_t rtw88_tx_data_descriptor(uint8_t *d, const uint8_t *frame, size_t length,
 
     memset(d, 0, RTW88_TX_DESCRIPTOR);
 
-    // The chip numbers the frame, from the counter its management frames take too: the layer leaves it to the device.
-    put32(d + 0, W0_TXPKTSIZE(length) | W0_OFFSET(RTW88_TX_DESCRIPTOR) | (bmc ? W0_BMC : 0) | W0_LS | W0_DISQSELSEQ);
+    // The chip numbers a frame without QoS, from the counter its management frames take too: the layer leaves it to
+    // the device. A QoS data frame keeps the number the layer gave it, its TID's, as rtw88 keeps mac80211's: a Block
+    // Ack session's window is of those numbers.
+    bool hwseq = !(frame[0] & FC0_QOS);
+
+    put32(d + 0, W0_TXPKTSIZE(length) | W0_OFFSET(RTW88_TX_DESCRIPTOR) | (bmc ? W0_BMC : 0) | W0_LS |
+                     (hwseq ? W0_DISQSELSEQ : 0));
     // MAC ID 0, the access point's; the queue of the frame's TID; no security type, which rtw88_tx_encrypt() sets.
     put32(d + 4, W1_QSEL(rtw88_tx_data_qsel(frame, length)) | W1_RATE_ID(five_ghz ? RATEID_G : RATEID_BG));
     // The layer's rate, as dm_info->fix_rate gives it, without falling back; the chip retries and waits for the ACK.
     put32(d + 12, W3_HW_SSN_SEL(0) | W3_USE_RATE | W3_DISDATAFB);
     put32(d + 16, W4_DATARATE(rate));
     put32(d + 28, W7_DMA_TXAGG_NUM(1));
-    put32(d + 32, W8_EN_HWSEQ);
+    put32(d + 32, hwseq ? W8_EN_HWSEQ : 0);
     put32(d + 36, W9_SW_SEQ(seq));
 
     rtw88_tx_checksum(d);
@@ -171,18 +179,51 @@ size_t rtw88_tx_data_descriptor_rc(uint8_t *d, const uint8_t *frame, size_t leng
 
     memset(d, 0, RTW88_TX_DESCRIPTOR);
 
-    put32(d + 0, W0_TXPKTSIZE(length) | W0_OFFSET(RTW88_TX_DESCRIPTOR) | (bmc ? W0_BMC : 0) | W0_LS | W0_DISQSELSEQ);
+    // The layer's sequence number for a QoS data frame, the chip's for another, as above.
+    bool hwseq = !(frame[0] & FC0_QOS);
+
+    put32(d + 0, W0_TXPKTSIZE(length) | W0_OFFSET(RTW88_TX_DESCRIPTOR) | (bmc ? W0_BMC : 0) | W0_LS |
+                     (hwseq ? W0_DISQSELSEQ : 0));
     put32(d + 4, W1_MACID(rc->mac_id) | W1_QSEL(rtw88_tx_data_qsel(frame, length)) | W1_RATE_ID(rc->rate_id));
     // Neither USE_RATE nor DISDATAFB: the firmware's RA chooses the rate, starting from the highest both have.
     put32(d + 12, W3_HW_SSN_SEL(0));
     put32(d + 16, W4_DATARATE(rc->rate));
     put32(d + 20, W5_DATA_BW(rc->bw) | (rc->ldpc ? W5_DATA_LDPC : 0) | W5_DATA_STBC(rc->stbc ? 1 : 0));
     put32(d + 28, W7_DMA_TXAGG_NUM(1));
-    put32(d + 32, W8_EN_HWSEQ);
+    put32(d + 32, hwseq ? W8_EN_HWSEQ : 0);
     put32(d + 36, W9_SW_SEQ(seq));
 
     rtw88_tx_checksum(d);
     return RTW88_TX_DESCRIPTOR;
+}
+
+unsigned rtw88_tx_max_agg(uint8_t ampdu, unsigned window)
+{
+    // get_tx_ampdu_factor(): the exponent of the longest A-MPDU, 8 KiB at least, in the descriptor's unit of two
+    // frames; and no more than the window the access point agreed to.
+    unsigned max = (4u << (ampdu & 3)) - 1;
+
+    if(window < 2) return 0;
+
+    return max > window / 2 ? window / 2 : max;
+}
+
+void rtw88_tx_aggregate(uint8_t *d, uint8_t ampdu, unsigned max_agg)
+{
+    // rtw_tx_fill_tx_desc()'s ampdu_en, ampdu_density (get_tx_ampdu_density()) and ampdu_factor.
+    put32(d + 8, get32(d + 8) | W2_AGG_EN | W2_AMPDU_DEN(ampdu >> 2));
+    put32(d + 12, get32(d + 12) | W3_MAX_AGG_NUM(max_agg));
+    rtw88_tx_checksum(d);
+}
+
+bool rtw88_tx_is_eapol(const uint8_t *frame, size_t length)
+{
+    if(!rtw88_tx_is_data(frame, length)) return false;
+
+    // After the header, with QoS Control, and the CCMP header of a protected frame: LLC/SNAP's EtherType, 888E.
+    size_t at = 24 + (frame[0] & FC0_QOS ? 2 : 0) + (frame[1] & 0x40 ? 8 : 0) + 6;
+
+    return length >= at + 2 && frame[at] == 0x88 && frame[at + 1] == 0x8E;
 }
 
 size_t rtw88_tx_h2c_descriptor(uint8_t *d, size_t size)

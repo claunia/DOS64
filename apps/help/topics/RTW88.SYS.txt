@@ -68,8 +68,12 @@ JOIN shows as the speed of the connection. The adapter takes the
 channel's width the network uses, 20, 40 or 80 MHz, as it joins, and
 the network's settings for each kind of traffic (WMM).
 
-The driver is ported from Linux's rtw88 driver. It does not aggregate
-frames, which faster speeds would need to be used in full, nor use 160 MHz
+On an 802.11n or 802.11ac network the adapter receives and sends
+aggregated frames (A-MPDUs), several frames at one turn at the air, in
+the Block Ack sessions DOS64 sets up with the access point; the system's
+log tells each session and the first frames sent in one.
+
+The driver is ported from Linux's rtw88 driver. It does not use 160 MHz
 channels, which the RTL8811CU and RTL8821CU do not have. It sends at a
 fixed power, the one the adapter's settings give, and the RTL8821CU's
 Bluetooth is not used.
