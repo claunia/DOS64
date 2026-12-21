@@ -815,7 +815,10 @@ static bool listen(usb_device *d, uint8_t address, uint16_t length, usb_report_c
     ohci_controller *hc = of(d);
     device_state    *s  = d->host_data;
 
-    if(!s || !s->endpoints[endpoint_index(address)].used || length > PAGE_SIZE) return false;
+    // An IN endpoint other than 0, which nobody listens to yet.
+    if(!s || !(address & 0x80) || !(address & 15) || !s->endpoints[endpoint_index(address)].used ||
+       s->endpoints[endpoint_index(address)].callback || !length || length > PAGE_SIZE)
+        return false;
 
     endpoint *ep    = &s->endpoints[endpoint_index(address)];
     uint64_t  flags = cpu_save_flags_and_disable();
@@ -834,6 +837,23 @@ static bool listen(usb_device *d, uint8_t address, uint16_t length, usb_report_c
 
     cpu_restore_flags(flags);
     return ok;
+}
+
+/**
+ * Stops listening to an endpoint: its transfer is taken back, the data toggle carrying on in its ED, and it is free
+ * for transfers again.
+ */
+static void unlisten(usb_device *d, uint8_t address)
+{
+    ohci_controller *hc = of(d);
+    device_state    *s  = d->host_data;
+
+    if(!s || !s->endpoints[endpoint_index(address)].used || !s->endpoints[endpoint_index(address)].callback) return;
+
+    endpoint *ep = &s->endpoints[endpoint_index(address)];
+
+    stop_listening(hc, ep);
+    cancel(hc, ep);
 }
 
 // ----- Polling
@@ -1002,7 +1022,8 @@ static const usb_host_ops ops = {.add_device         = add_device,
                                  .configure_endpoint = configure_endpoint,
                                  .transfer           = transfer,
                                  .clear_halt         = clear_halt,
-                                 .listen             = listen};
+                                 .listen             = listen,
+                                 .unlisten           = unlisten};
 
 /** Takes the controller from SMM or from a firmware driver, leaving it in reset. */
 static void take_ownership(ohci_controller *hc)

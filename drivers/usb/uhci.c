@@ -804,20 +804,32 @@ static bool clear_halt(usb_device *d, uint8_t address)
     return true;
 }
 
-/** Makes the listened endpoint's descriptor active again, for its next report. */
+/**
+ * Makes the listened endpoint's descriptors active again, for its next report: a packet each, the last one shorter
+ * when the length is not a multiple of the packet size; a short packet ends the report.
+ */
 static void arm_report(uhci_controller *hc, endpoint *ep)
 {
-    usb_device *d       = ep->device;
-    uint8_t     address = ep->address;
-    uhci_td    *t       = ep->first;
+    usb_device *d      = ep->device;
+    uint32_t    packet = ep->max_packet;
+    uhci_td    *t      = ep->first;
 
-    t->link   = LINK_TERMINATE;
-    t->buffer = (uint32_t)ep->buffer_physical;
-    t->token  = td_token(d, address, PID_IN, ep->toggle, ep->length);
+    // The queue head may still stop at one of them, after a short packet: it leaves them before they change.
+    ep->qh->element = LINK_TERMINATE;
     __sync_synchronize();
-    t->status = td_status(d, false);
+
+    for(uint32_t i = 0; i < ep->count; i++, t = i < ep->count ? cell_at(hc, t->link) : t)
+    {
+        uint32_t part = ep->length - i * packet < packet ? ep->length - i * packet : packet;
+
+        t->buffer = (uint32_t)ep->buffer_physical + i * packet;
+        t->token  = td_token(d, ep->address, PID_IN, (ep->toggle + i) & 1, part);
+        __sync_synchronize();
+        t->status = td_status(d, true);
+    }
+
     __sync_synchronize();
-    ep->qh->element = physical_of(hc, t);
+    ep->qh->element = physical_of(hc, ep->first);
 }
 
 static bool listen(usb_device *d, uint8_t address, uint16_t length, usb_report_callback callback, void *context_)
@@ -825,14 +837,17 @@ static bool listen(usb_device *d, uint8_t address, uint16_t length, usb_report_c
     uhci_controller *hc = of(d);
     device_state    *s  = d->host_data;
 
-    if(!s || !s->endpoints[endpoint_index(address)].used || !length || length > PAGE_SIZE) return false;
+    if(!s || !(address & 0x80) || !s->endpoints[endpoint_index(address)].used || !length || length > PAGE_SIZE)
+        return false;
 
     endpoint *ep = &s->endpoints[endpoint_index(address)];
 
-    // A report is one packet.
-    if(length > ep->max_packet) length = ep->max_packet;
+    if(ep->callback) return false;
 
-    if(ep->callback || !build_chain(hc, ep, 1)) return false;
+    // The chain of a listen that ended after its errors is taken back; then a descriptor for each packet of the report.
+    if(ep->first) take_back(hc, ep);
+
+    if(length > ep->buffer_size || !build_chain(hc, ep, (length + ep->max_packet - 1u) / ep->max_packet)) return false;
 
     uint64_t flags = cpu_save_flags_and_disable();
     bool     ok    = false;
@@ -858,23 +873,61 @@ static bool listen(usb_device *d, uint8_t address, uint16_t length, usb_report_c
     return ok;
 }
 
+/**
+ * Stops listening to an endpoint: its descriptors are taken back, and it is free for transfers again. Its queue head
+ * leaves the schedule while they are counted, so that the packets of the report under way that went through move the
+ * data toggle, and the next transfer or listen starts with the one the device expects.
+ */
+static void unlisten(usb_device *d, uint8_t address)
+{
+    uhci_controller *hc = of(d);
+    device_state    *s  = d->host_data;
+
+    if(!s || !s->endpoints[endpoint_index(address)].used || !s->endpoints[endpoint_index(address)].callback) return;
+
+    endpoint *ep = &s->endpoints[endpoint_index(address)];
+
+    stop_listening(hc, ep);
+    unlink_qh(hc, ep);
+
+    uint32_t moved, completed;
+
+    read_chain(hc, ep, 0, ep->count - 1, &moved, &completed);
+    ep->toggle      = (uint8_t)((ep->toggle + completed) & 1);
+    ep->qh->element = LINK_TERMINATE;
+    free_chain(hc, ep);
+    link_qh(hc, ep);
+}
+
 // ----- Polling
 
 static void queue_port_work(uhci_controller *hc);
 
-/** A listened endpoint's report has come, or its descriptor failed: give it to the class driver, and ask again. */
+/** A listened endpoint's report has come, or a descriptor failed: give it to the class driver, and ask again. */
 static void poll_listener(uhci_controller *hc, endpoint *ep, uint32_t slot)
 {
-    uhci_td *t      = ep->first;
-    uint32_t status = t->status;
+    uint32_t element = ep->qh->element;
 
-    if(status & TD_ACTIVE) return;
+    // Done when the element pointer ends the chain, or stops at a descriptor that failed or moved a short packet; an
+    // inactive one that moved a whole packet is one the element pointer is about to leave.
+    if(!(element & LINK_TERMINATE))
+    {
+        const uhci_td *t      = cell_at(hc, element);
+        uint32_t       status = t->status;
 
-    if(!(status & TD_FAILED))
+        if(status & TD_ACTIVE || !(status & TD_FAILED || td_moved(t) < td_length(t))) return;
+    }
+
+    uint32_t moved, completed;
+    uint32_t error = read_chain(hc, ep, 0, ep->count - 1, &moved, &completed);
+
+    // Every packet that went through flipped the toggle, a short one too.
+    ep->toggle = (uint8_t)((ep->toggle + completed) & 1);
+
+    if(!error)
     {
         ep->errors = 0;
-        ep->toggle ^= 1;
-        ep->callback(ep->context, ep->buffer, td_moved(t));
+        ep->callback(ep->context, ep->buffer, moved);
     }
     else if(++ep->errors >= 3)
     {
@@ -1044,7 +1097,8 @@ static const usb_host_ops ops = {.add_device         = add_device,
                                  .configure_endpoint = configure_endpoint,
                                  .transfer           = transfer,
                                  .clear_halt         = clear_halt,
-                                 .listen             = listen};
+                                 .listen             = listen,
+                                 .unlisten           = unlisten};
 
 static bool allocate_memory(uhci_controller *hc)
 {

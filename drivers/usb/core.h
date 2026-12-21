@@ -73,6 +73,9 @@ typedef struct
     int (*transfer)(usb_device *device, uint8_t endpoint, void *data, uint32_t length, uint32_t timeout);
     bool (*clear_halt)(usb_device *device, uint8_t endpoint);
     bool (*listen)(usb_device *device, uint8_t endpoint, uint16_t length, usb_report_callback callback, void *context);
+
+    /** Stops listening to an endpoint, which is free for transfers or another listen after it. */
+    void (*unlisten)(usb_device *device, uint8_t endpoint);
 } usb_host_ops;
 
 /** Times a port's device may fail to enumerate in a row before the port is tried only now and then. */
@@ -167,7 +170,10 @@ int usb_transfer(usb_device *device, uint8_t endpoint, void *data, uint32_t leng
 /** Clears a halted endpoint: the controller's state and the device's (CLEAR_FEATURE ENDPOINT_HALT). */
 bool usb_clear_halt(usb_device *device, uint8_t endpoint);
 
-/** Keeps reading an interrupt IN endpoint, @p length bytes at a time, calling @p callback with each report. */
+/**
+ * Keeps reading an IN endpoint, @p length bytes at a time (a transfer ends at a short packet too), calling @p callback
+ * with each report. An endpoint already listened to is refused.
+ */
 bool usb_listen(usb_device *device, uint8_t endpoint, uint16_t length, usb_report_callback callback, void *context);
 
 /** Attaches the drivers of a newly addressed device's configuration; called by the core and by hubs. */

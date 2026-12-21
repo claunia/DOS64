@@ -672,7 +672,7 @@ its endpoints in alternate setting 0, and the whole configuration descriptor, fo
 reads: `true` takes the interface. The driver may make transfers here, to set the device up.
 `disconnect`:: A device of which the driver took an interface went away; the device is gone once it returns.
 
-`dos64k_usb_register()` adds the driver: 0, or `-DOS64_E_NOT_READY` when there are 8. It offers the driver the
+`dos64k_usb_register()` adds the driver: 0, or `-DOS64_E_TOO_MANY_OPEN` when there are 8. It offers the driver the
 interfaces set aside so far within the call, from `DriverEntry`; the kernel offers those plugged in later in deferred
 work, as hubs report them, and calls `disconnect` there too. A driver for devices that come and go stays loaded with
 none there, and says so as it loads.
@@ -686,8 +686,9 @@ Within `probe` and afterwards, the driver moves data with:
 the data is the kernel's until the callback returns.
 
 The transfers that wait are for `probe`, system calls and deferred work, never for an interrupt. Once a device is
-gone, they fail. A listened endpoint is not stopped by a call of the driver's, so its callback checks that its device
-is still there, as the driver below does.
+gone, they fail. A listened endpoint is stopped only when its device goes or the driver unregisters with
+`dos64k_usb_unregister()`, which calls `disconnect` for each device the driver holds and offers its interfaces to the
+other drivers again; its callback still checks that its device is there, as the driver below does.
 
 [source,c]
 ----

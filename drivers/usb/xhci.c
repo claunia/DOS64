@@ -1019,8 +1019,11 @@ static bool listen(usb_device *d, uint8_t address, uint16_t length, usb_report_c
     slot_state      *s     = hc->slots[d->address];
     uint32_t         index = endpoint_index(address);
 
-    // A bulk endpoint's buffer takes a transfer of up to 64 KiB, such as a USB network adapter's batch of frames.
-    if(!s || !s->endpoints[index].used || !length || length > s->endpoints[index].buffer_size) return false;
+    // A bulk endpoint's buffer takes a transfer of up to 64 KiB, such as a USB network adapter's batch of frames. An
+    // endpoint already listened to keeps its listener.
+    if(!s || index < 2 || !(address & 0x80) || !s->endpoints[index].used || s->endpoints[index].callback || !length ||
+       length > s->endpoints[index].buffer_size)
+        return false;
 
     endpoint *ep    = &s->endpoints[index];
     uint64_t  flags = cpu_save_flags_and_disable();
@@ -1032,6 +1035,33 @@ static bool listen(usb_device *d, uint8_t address, uint16_t length, usb_report_c
     doorbell(hc, d->address, index);
     cpu_restore_flags(flags);
     return true;
+}
+
+/**
+ * Stops listening to an endpoint: it is stopped (or reset, when its last report failed and halted it) and its ring
+ * moved past the report's TRB, so that it is free for transfers again.
+ */
+static void unlisten(usb_device *d, uint8_t address)
+{
+    xhci_controller *hc    = of(d);
+    slot_state      *s     = d->gone ? NULL : hc->slots[d->address];
+    uint32_t         index = endpoint_index(address);
+
+    if(!s || index < 2 || !s->endpoints[index].used || !s->endpoints[index].callback) return;
+
+    endpoint *ep    = &s->endpoints[index];
+    uint64_t  flags = cpu_save_flags_and_disable();
+
+    ep->callback    = NULL;
+    ep->failed_code = 0;
+    ep->restarts    = 0;
+    cpu_restore_flags(flags);
+
+    uint32_t target = index << 16 | (uint32_t)d->address << 24;
+
+    if(command(hc, 0, TRB_STOP_EP << 10 | target) != CC_SUCCESS) command(hc, 0, TRB_RESET_EP << 10 | target);
+
+    command(hc, (ep->ring.physical + ep->ring.enqueue * sizeof(trb)) | ep->ring.cycle, TRB_SET_DEQUEUE << 10 | target);
 }
 
 // ----- Ports
@@ -1220,7 +1250,8 @@ static const usb_host_ops ops = {.add_device         = add_device,
                                  .configure_endpoint = configure_endpoint,
                                  .transfer           = transfer,
                                  .clear_halt         = clear_halt,
-                                 .listen             = listen};
+                                 .listen             = listen,
+                                 .unlisten           = unlisten};
 
 static bool start_controller(xhci_controller *hc)
 {

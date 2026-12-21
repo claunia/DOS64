@@ -704,6 +704,20 @@ static bool listen(usb_device *d, uint8_t address, uint16_t length, usb_report_c
     return true;
 }
 
+/**
+ * Stops listening to an endpoint: its transfer is taken back, the data toggle kept, and it is free for transfers
+ * again.
+ */
+static void unlisten(usb_device *d, uint8_t address)
+{
+    ehci_endpoint *ep = endpoint_of(d, address);
+
+    if(!ep || !ep->callback) return;
+
+    stop_listening(ep);
+    reset_endpoint(ep, true);
+}
+
 /** On each timer tick: the reports that came, and whether a port changed. */
 static void queue_port_work(ehci_controller *hc);
 
@@ -974,7 +988,8 @@ static const usb_host_ops ops = {.add_device         = add_device,
                                  .configure_endpoint = configure_endpoint,
                                  .transfer           = transfer,
                                  .clear_halt         = clear_halt,
-                                 .listen             = listen};
+                                 .listen             = listen,
+                                 .unlisten           = unlisten};
 
 /** A queue head that does nothing (halted, with no transfers), for the head of a schedule. */
 static void idle_queue_head(volatile uint32_t *qh, uint32_t link, uint32_t chars, uint32_t caps)

@@ -95,13 +95,17 @@ settings and the class's own.
 
 `probe` and `disconnect` run in the kernel's deferred work, as devices come and go, or in `dos64k_usb_register` itself;
 never in an interrupt handler. The kernel keeps up to 32 interfaces no driver took for drivers that register later.
+
+A device is held by 8 drivers at most, the kernel's own among them. A driver that holds none of the device's
+interfaces yet is offered one only when there is room for it, so that a driver that takes an interface is always told,
+by its `disconnect`, when the device goes; the kernel log says when there was none.
 --
 
 Returns::
 0.
 
 Errors::
-`DOS64_E_NOT_READY` for a NULL `driver`, or when 8 drivers are registered.
+`DOS64_E_INVALID_PARAMETER` for a NULL `driver`; `DOS64_E_TOO_MANY_OPEN` when 8 drivers are registered.
 
 See Also::
 `dos64k_usb_unregister`, `dos64k_usb_configure_endpoint`, `dos64k_usb_control`
@@ -207,12 +211,20 @@ void dos64k_usb_unregister(const dos64_usb_driver *driver);
 ----
 
 Description::
-The `dos64k_usb_unregister` function takes the driver `driver` away: the kernel offers it no more interfaces. The
-interfaces it took stay its own, and their devices still call its `disconnect` as they go, so a driver that took any
-stays loaded. A `driver` that is not registered is passed over.
++
+--
+The `dos64k_usb_unregister` function takes the driver `driver` away: the kernel offers it no more interfaces, and lets
+go of each device it holds as if the device went away. Its listening endpoints stop, so that their callbacks are no
+longer called, then its `disconnect` is called for each device, before the function returns; the interfaces it took are
+offered to the other drivers again, or kept for one that registers later. Once it returns, the kernel calls nothing of
+the driver's, which may then be unloaded. A `driver` that is not registered and holds no device is passed over.
+
+The endpoints the driver listened to are free again, with their data toggles where the device expects them: a driver
+that takes the interface afterwards may listen to them, or make transfers on them.
+--
 
 See Also::
-`dos64k_usb_register`
+`dos64k_usb_register`, `dos64k_usb_listen`
 
 Systems::
 DOS64
@@ -531,14 +543,19 @@ Description::
 The `dos64k_usb_listen` function keeps the IN endpoint `endpoint` of `device` transferring, `length` bytes at a time,
 and calls `callback` with `context` and what each transfer gave, as a keyboard's reports come: in the interrupt, with
 data that is the kernel's until the callback returns, so the callback copies it or acts on it then, and does not wait.
-The endpoint listens until the device goes; there is no stopping it.
+A transfer ends when `length` bytes came, or at a packet shorter than the endpoint's packet size, so it may give fewer.
+
+The endpoint listens until the device goes, or until the driver unregisters: there is no call that stops it alone. An
+endpoint has one listener: a second listen of it fails. The driver listens to the endpoints of a device it holds, or of
+the device its `probe` is looking at; the kernel keeps up to 32 listening endpoints of drivers at a time.
 
 `length` is at most 4096 bytes on an interrupt endpoint. On a bulk one it is at most 65535 behind an xHCI controller,
 20480 behind EHCI and 4096 behind OHCI and UHCI.
 --
 
 Returns::
-True; false when the endpoint is not configured, `length` is 0 or too long, or the device is gone.
+True; false when the endpoint is not configured, is not IN, or is listened to already, when `length` is 0 or too
+long, when the driver does not hold the device, when 32 endpoints are listened to, or when the device is gone.
 
 See Also::
 `dos64k_usb_configure_endpoint`, `dos64k_usb_transfer`
