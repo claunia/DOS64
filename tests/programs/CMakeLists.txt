@@ -40,7 +40,7 @@ endforeach()
 
 dos64_stage_file(TARGET testdll DESTINATION TESTS/TESTDLL.DLL)
 
-foreach(program dlltest nodll)
+foreach(program dlltest dllloop nodll)
     string(TOUPPER ${program} name)
     dos64_add_program(${program} crt0.c tls.c ${program}.c)
     set_target_properties(${program} PROPERTIES OUTPUT_NAME ${name})

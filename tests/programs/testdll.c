@@ -20,7 +20,8 @@
  * @file testdll.c
  * @brief A test DLL: exports, a per-module TLS variable, and its entry point reporting on AUX.
  *
- * DLLTEST.EXE imports from it. Its entry point says on AUX when it attaches and detaches.
+ * DLLTEST.EXE imports from it. Its entry point says on AUX when it attaches and detaches, and refuses to start when the
+ * program's environment has TESTDLL=REFUSE, for DLLLOOP.EXE.
  */
 
 #include "dos64.h"
@@ -46,6 +47,15 @@ int dos64_dll_start(void *module, uint32_t reason, void *reserved)
 {
     (void)module;
     (void)reserved;
+
+    const dos64_pib *pib    = (const dos64_pib *)DOS64_CALL0(DOS64_SYS_GET_PIB);
+    const char      *refuse = reason ? test_getenv(pib, "TESTDLL") : NULL;
+
+    if(refuse && !test_strcmp(refuse, "REFUSE"))
+    {
+        test_write(DOS64_STDAUX, "TESTDLL.DLL: refused to start\r\n");
+        return 0;
+    }
 
     attached = (int)reason;
     test_write(DOS64_STDAUX, reason ? "TESTDLL.DLL: attached\r\n" : "TESTDLL.DLL: detached\r\n");

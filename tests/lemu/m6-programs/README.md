@@ -16,8 +16,10 @@ runs a program and logs `ended: code <c>, ending <e>`. Each test program reports
 
 1. Run each self-checking program with `serial-write` `exec C:\TESTS\<NAME>.EXE\r`. Every one must report
    `all passed`, then end with code 0 and ending 0: `SYSTEM`, `DIRS`, `FILES`, `HANDLES` (it prints its steps
-   instead), `CONSOLE`, `DEVICES`, `UEFIVAR`, `CRITICAL`, `VIDEO`, `GRAPHICS` and `DLLTEST`. `DLLTEST` imports from
-   `TESTDLL.DLL`, which says `attached` and `detached` on AUX around it.
+   instead), `CONSOLE`, `DEVICES`, `UEFIVAR`, `CRITICAL`, `VIDEO`, `GRAPHICS`, `DLLTEST` and `DLLLOOP`. `DLLTEST`
+   imports from `TESTDLL.DLL`, which says `attached` and `detached` on AUX around it. `DLLLOOP` runs `DLLTEST` 26
+   times, with the DLL starting and refusing to start, and `NODLL` as often, and writes the free memory and the kernel
+   heap in use before and after the last 25 rounds: they must be the same.
 2. `exec C:\TESTS\PIBTEST.EXE one two  three\r` ends with code 0: the PIB holds the program's path, its command line
    as typed, its environment, image and stack.
 3. `exec C:\TESTS\PARENT.EXE\r` ends with code 0: it runs `CHILD.EXE` and checks its return code, the handles it
