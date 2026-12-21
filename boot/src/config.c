@@ -29,6 +29,8 @@
  *   runtime=off                  no SetVirtualAddressMap: the kernel does without the firmware's runtime services
  *   edid=dump                    every EDID the firmware gives is written to \\EFI\\DOS64, as EDID<n>A.BIN and
  *                                EDID<n>D.BIN, to see what a machine's firmware gives
+ *   logo=C:\\LOGO.SYS|off|<path>  the start-up logo: C:\\LOGO.SYS, the default; none; or another BMP file on C:, the
+ *                                drive DOS64 starts from, where DOS64.SYS is found (D271)
  */
 
 #include <base/string.h>
@@ -110,6 +112,35 @@ static void apply(loader_config *config, const char *key, size_t key_length, con
     {
         config->dump_edid = true;
         return;
+    }
+
+    // logo=C:\LOGO.SYS, the default, off, or another BMP file on C:, the drive DOS64 starts from (D271).
+    if(key_length == 4 && !base_strncasecmp(key, "logo", 4) && value_length)
+    {
+        config->no_logo = value_length == 3 && !base_strncasecmp(value, "off", 3);
+        config->logo[0] = '\0';
+
+        if(config->no_logo) return;
+
+        // C: is where DOS64.SYS is: the only drive the loader knows.
+        if(value_length >= 2 && value[1] == ':')
+        {
+            if((value[0] | 0x20) != 'c')
+            {
+                log_info("LOADER.INI: the logo can only be on C:, the drive DOS64 starts from");
+                return;
+            }
+
+            value += 2;
+            value_length -= 2;
+        }
+
+        if(value_length && value_length < sizeof(config->logo))
+        {
+            base_memcpy(config->logo, value, value_length);
+            config->logo[value_length] = '\0';
+            return;
+        }
     }
 
     log_info("LOADER.INI: ignoring %.*s=%.*s", (int)key_length, key, (int)value_length, value);

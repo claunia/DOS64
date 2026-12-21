@@ -1314,9 +1314,17 @@ List: each task names the interrupt functions it comes from, whose entries are r
         AUTOEXEC.BAT to run it; its HELP topic
   - [x] ALARM: a program that only sets the time the computer switches itself on (a date and time, or a time, the next
         one), shows it, and cancels it; its HELP topic and `/?`
-- [ ] A boot logo: as MS-DOS 7's LOGO.SYS (INT 2Fh AX=160Eh), a logo shown while DOS64 starts, DOS64's own in
-      `docs/logo` unless a file gives another, until the first prompt or Esc, which shows the start-up's lines; set in
-      LOADER.INI or CONFIG.SYS
+- [ ] A boot logo: as MS-DOS 7's LOGO.SYS, a logo shown while DOS64 starts, DOS64's own in `docs/logo` unless a file
+      gives another, until the first prompt or Esc, which shows the start-up's lines; set in LOADER.INI, as the logo
+      is on the screen before CONFIG.SYS is read
+  - [x] The loader: `logo=` in LOADER.INI, off or a BMP file (8, 24 or 32 bits, uncompressed) on C:, the drive DOS64
+        starts from, found as DOS64.SYS is: `C:\LOGO.SYS` as on MS-DOS 7 without it, made from `docs/logo` when DOS64
+        is built, and given to the kernel in BootInfo; none with `log=screen` or `both`. Unit tests of the BMP
+        reading
+  - [ ] The kernel: the logo drawn when the screen starts, centred on black and scaled down to fit, the console's
+        text kept behind it; taken away, the text shown, when a program first reads the keyboard, at Esc, or when a
+        program takes the screen (a graphics mode, the text memory, a mode set); its memory freed then
+  - [ ] CONFIGURE's page for `logo=`, and the LOADER.INI HELP topic
 - [ ] The mouse driver's later calls: MS Mouse 6 and 7's acceleration profiles (INT 33h AX=2Bh to 2Dh), the sample rate
       (1Ch), handlers chosen by the shift keys (18h and 19h), the cursor's hot spot (2Ah) and the virtual coordinates
       (26h and 31h), for DOS64's programs and the VDM's, and a page for the mouse's speed in CONFIGURE

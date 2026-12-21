@@ -169,6 +169,8 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *system_table)
 
     if(config.dump_edid) info_dump_edid(root);
 
+    logo_load(root, &config, info);
+
     dos64_memory_region *regions = (dos64_memory_region *)(info + 1);
     uint32_t             count   = memory_map_convert(&map, regions, map_capacity);
     uint64_t             free    = 0;

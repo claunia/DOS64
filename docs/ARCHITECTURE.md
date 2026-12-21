@@ -4963,3 +4963,19 @@ Its resident part keeps its time, under the name SCHEDULER, two minutes before t
 minute and when the events are read again, so that SCHEDULER /LOAD in AUTOEXEC.BAT is resident when the event's time
 comes; unloading it cancels the time. With ALARM's time on 25 December and a daily event at 08:30 that wakes the
 computer, DOS64 switched off with SCHEDULER's 08:28 in the RTC, the earlier of the two.
+
+### D271: A logo covers the screen while DOS64 starts, LOGO.SYS as on MS-DOS 7
+
+MS-DOS 7 showed a picture while it started, LOGO.SYS, a BMP in the root of the boot drive, until Windows or the
+prompt took the screen, and Esc took it away to show what was written behind it. DOS64 does the same with its own
+logo (`docs/logo`).
+
+The logo is on the screen before the kernel reads CONFIG.SYS, so the loader reads it, and LOADER.INI sets it: `logo=`
+takes a BMP file on C:, the drive DOS64 starts from, or `off`; without it, `logo=C:\LOGO.SYS`. The loader knows no
+drive letters, so C: is where it finds DOS64.SYS: its own volume first, then the others; another letter is refused in
+its log. `C:\LOGO.SYS` is made when DOS64 is built (`tools/logo/mklogo.py`), from the PNG laid over black, as an
+uncompressed 24-bit BMP, which any paint program reads and writes. The loader reads uncompressed BMPs of 1, 4, 8, 24
+and 32 bits (`boot/src/bmp.c`, unit tested), 32 bits with an alpha channel laid over black, up to 4096 pixels each
+way, decodes it into pages of their own, DOS64_MEMORY_LOGO, and gives them to the kernel in BootInfo version 4. With
+the log on the screen (`log=screen` or `both`) there is no logo: who asked to see the log sees it. INT 2Fh
+AX=160Eh, MS-DOS 7's own logo call, is not given: what it did is not known, and no program DOS64 runs needs it.

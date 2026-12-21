@@ -75,6 +75,8 @@ typedef struct
     uint32_t flags;       ///< DOS64_BOOT_* for the kernel: log=screen.
     bool     no_runtime;  ///< runtime=off: no SetVirtualAddressMap, and no runtime services for the kernel.
     bool     dump_edid;   ///< edid=dump: every EDID the firmware gives is written to \EFI\DOS64.
+    bool     no_logo;     ///< logo=off: no start-up logo.
+    char     logo[128];   ///< logo=C:\path: the start-up logo's BMP file, without C:; empty for \LOGO.SYS.
 } loader_config;
 
 /// Virtual address where the direct map of all physical memory starts.
@@ -206,5 +208,11 @@ EFI_STATUS exit_boot_services(efi_memory_map *map, const dos64_boot_info *info);
  * @return The virtual address of the runtime services table, or 0 when the firmware refused.
  */
 uint64_t set_virtual_address_map(efi_memory_map *map);
+
+/**
+ * Reads the start-up logo, LOADER.INI's or \LOGO.SYS, where DOS64.SYS is looked for, into memory of its own, for the
+ * kernel to show (D271); none with logo=off or the log on the screen.
+ */
+void logo_load(EFI_FILE_PROTOCOL *root, const loader_config *config, dos64_boot_info *info);
 
 #endif  // DOS64_BOOT_LOADER_H

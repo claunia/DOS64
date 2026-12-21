@@ -35,7 +35,7 @@
 
 /// "DOS64BI" plus a zero, little endian.
 #define DOS64_BOOTINFO_MAGIC   0x0049423436534F44ULL
-#define DOS64_BOOTINFO_VERSION 3
+#define DOS64_BOOTINFO_VERSION 4
 
 /// Maximum size of the copy of the UEFI device path of the boot volume.
 #define DOS64_BOOT_DEVICE_PATH_MAX 512
@@ -63,7 +63,8 @@ typedef enum
     DOS64_MEMORY_KERNEL,            ///< The kernel image.
     DOS64_MEMORY_KERNEL_STACK,      ///< The stack the kernel starts on.
     DOS64_MEMORY_BOOT_INFO,         ///< This structure and the memory map.
-    DOS64_MEMORY_PAGE_TABLES        ///< The page tables built by the loader.
+    DOS64_MEMORY_PAGE_TABLES,       ///< The page tables built by the loader.
+    DOS64_MEMORY_LOGO               ///< The start-up logo's pixels, free once the kernel has taken the logo away.
 } dos64_memory_type;
 
 /** One run of physical pages of the same type. Pages are 4 KiB. */
@@ -143,6 +144,11 @@ typedef struct
     uint32_t loader_device_path_size;  ///< Bytes used in loader_device_path.
     uint32_t reserved4;
     uint8_t  loader_device_path[DOS64_BOOT_DEVICE_PATH_MAX];  ///< The volume the loader and LOADER.INI are on (D262).
+
+    // Version 4.
+    uint64_t logo_physical;  ///< The start-up logo's pixels, 0x00RRGGBB, the top row first; 0 for no logo (D271).
+    uint32_t logo_width;
+    uint32_t logo_height;
 } dos64_boot_info;
 
 /** The kernel entry point, called with the Microsoft x64 ABI, interrupts disabled and the loader's page tables. */
