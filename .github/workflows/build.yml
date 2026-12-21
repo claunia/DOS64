@@ -95,71 +95,7 @@ jobs:
 
   toolchain:
     name: Cross toolchain
-    runs-on: ubuntu-24.04
-    timeout-minutes: 360
-    outputs:
-      key: ${{ steps.key.outputs.key }}
-    env:
-      CCACHE_MAXSIZE: 2G
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          submodules: recursive
-
-      # What the toolchain is made from, as cmake/Dos64Toolchain.cmake's stamp: LLVM's commit, DOS64's changes to llvm,
-      # clang and lld, the scripts that make it, and the host's LLVM.
-      - name: Toolchain key
-        id: key
-        env:
-          CHANGES: >-
-            ${{ hashFiles('sdk/llvm/**', 'sdk/clang/**', 'sdk/lld/**', 'cmake/Dos64Toolchain.cmake',
-            'sdk/cmake/PrepareLlvmSource.cmake') }}
-        run: |
-          llvm="$(git rev-parse HEAD:third_party/llvm-project)"
-          echo "key=toolchain-llvm${LLVM_VERSION}-${llvm}-${CHANGES}" >> "$GITHUB_OUTPUT"
-
-      - name: Look for the toolchain
-        id: cached
-        uses: actions/cache/restore@v6
-        with:
-          path: ${{ env.TOOLCHAIN_PATHS }}
-          key: ${{ steps.key.outputs.key }}
-          lookup-only: true
-
-      - uses: ./.github/actions/setup
-        if: steps.cached.outputs.cache-hit != 'true'
-        with:
-          llvm-version: ${{ env.LLVM_VERSION }}
-          ccache-version: ${{ env.CCACHE_VERSION }}
-          ccache-sha256: ${{ env.CCACHE_SHA256 }}
-
-      - name: Restore ccache
-        if: steps.cached.outputs.cache-hit != 'true'
-        uses: actions/cache/restore@v6
-        with:
-          path: .ccache
-          key: ccache-toolchain-${{ github.run_id }}
-          restore-keys: ccache-toolchain-
-
-      # Configuring the target build makes the toolchain first; the rest of the configuration is the build job's.
-      - name: Build the toolchain
-        if: steps.cached.outputs.cache-hit != 'true'
-        timeout-minutes: 320
-        run: cmake --preset uefi-debug
-
-      - name: Save the toolchain
-        if: steps.cached.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: ${{ env.TOOLCHAIN_PATHS }}
-          key: ${{ steps.key.outputs.key }}
-
-      - name: Save ccache
-        if: always() && steps.cached.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: .ccache
-          key: ccache-toolchain-${{ github.run_id }}
+    uses: ./.github/workflows/toolchain.yml
 
   build:
     name: Build
