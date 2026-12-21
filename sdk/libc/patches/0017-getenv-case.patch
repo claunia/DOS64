@@ -1,0 +1,36 @@
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see <https://llvm.org/LICENSE.txt>.
+
+getenv() looks a variable up without regard to case on DOS64, as DOS's names have none: COMMAND.COM's SET makes
+PATH, and getenv("Path") found nothing. dos64_setenv() already treated the names so (D122).
+
+--- a/src/stdlib/environ_internal.cpp
++++ b/src/stdlib/environ_internal.cpp
+@@ -84,9 +84,25 @@
+ 
+   for (size_t i = 0; i < count; i++) {
+     cpp::string_view current(env_array[i]);
++#if defined(__DOS64__)
++    // DOS's names have no case: PATH, Path and path are one variable.
++    bool same = current.size() > name.size() && current[name.size()] == '=';
++    for (size_t c = 0; same && c < name.size(); ++c) {
++      char a = current[c];
++      char b = name[c];
++      if (a >= 'a' && a <= 'z')
++        a = static_cast<char>(a - 'a' + 'A');
++      if (b >= 'a' && b <= 'z')
++        b = static_cast<char>(b - 'a' + 'A');
++      same = a == b;
++    }
++    if (same)
++      return i;
++#else
+     if (current.starts_with(name) && current.size() > name.size() &&
+         current[name.size()] == '=')
+       return i;
++#endif
+   }
+ 
+   return cpp::nullopt;
