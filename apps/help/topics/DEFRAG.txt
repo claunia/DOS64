@@ -68,7 +68,7 @@ files whole first: a gap between them that no file fits stays free.
 DEFRAG locks the drive while it works, so no file may be open on it; on the
 drive DOS64 started from, run it from the prompt with no other program
 running. Every move copies the data to free space first and frees the old
-clusters last: should the power fail, the files are whole, and CHKDSK
+clusters last: should the power fail, the files are whole, and <SCANDISK>
 reclaims the clusters lost. DEFRAG needs one free cluster.
 
 Exit codes: 0 done, 1 an invalid switch or no screen, 2 too little free

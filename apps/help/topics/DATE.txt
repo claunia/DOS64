@@ -12,7 +12,8 @@ order of day, month and year, separated by -, / or a period. A first
 number of four digits is taken as the year, followed by the month and the
 day. A two-digit year from 80 to 99 is in the 1900s, any other in the
 2000s; the year must be from 1980 to 2099. The time of day is not changed.
-An invalid date is refused with "Invalid date" and exit code 1.
+An invalid date is refused with Invalid date "text", the text as it was
+typed, and exit code 1.
 
 The date is the system's, kept in the computer's clock, so it stays set
 after DOS64 restarts.

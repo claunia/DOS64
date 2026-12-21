@@ -12,7 +12,9 @@ on, so a batch file can play tunes. Ctrl+C stops it between tones.
 Anything that is not a number, a blank or a comma is refused with exit
 code 1.
 
-BEEP uses the PC speaker. Machines and virtual machines without one stay
+BEEP sounds on the PC speaker and, with its driver loaded (<HDA.SYS> or
+<AC97.SYS>), on the default sound device too, so machines and virtual
+machines without a speaker are heard as well. Without either, BEEP is
 silent.
 
 Related: <OPTION>, <COMMAND.INI>, <DELAY>

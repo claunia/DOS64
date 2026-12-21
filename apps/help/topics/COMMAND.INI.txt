@@ -61,7 +61,7 @@ Settings, with their defaults
   Descriptions=Yes|No  Whether COPY, MOVE, REN and DEL keep descriptions
                        with their files. Default: Yes.
   DirHistory=n         The directory history's size, 256 to 65535 bytes.
-                       Default: 256.
+                       Default: none, which keeps 64 directories.
   EditMode=mode        Overstrike, Insert, InitOverstrike or InitInsert:
                        the mode each line starts in; the Init ones keep
                        the mode of the line before. Default: Overstrike.
@@ -74,7 +74,7 @@ Settings, with their defaults
   HistDups=mode        Off keeps repeated lines, First keeps the older
                        one, Last the newer one. Default: Off.
   History=n            The history's size, 256 to 65535 bytes.
-                       Default: 1024.
+                       Default: none, which keeps 256 lines.
   HistLogName=file     The file LOG /H writes. Default: COMHLOG in the
                        root of the boot drive.
   HistMin=n            Shorter lines are not kept, 0 to 511. Default: 0.

@@ -11,7 +11,9 @@ answers SCSI commands, with or without a disc in it. When no such drive is
 found, or the drive refuses the command (a program may have locked the
 medium in), it shows "Can't eject media" and ends with exit code 1.
 
-The EJECT program does the same from outside the shell.
+EJECTMEDIA only opens the tray or releases the medium: the drive and its
+letter stay. To remove a whole disk safely, such as a USB flash drive,
+writing out its files and freeing its letters, use the <EJECT> program.
 
 Related: <CLOSETRAY>, <EJECT>
 .page Examples
