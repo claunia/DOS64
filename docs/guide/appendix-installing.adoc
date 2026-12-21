@@ -189,7 +189,8 @@ Formatting
 Installing the packages: 100%
 Writing the loader
 Making the UEFI boot entry
-DOS64 is installed on disk 2. Restart the computer to start it from there.
+DOS64 is installed on disk 2 (Samsung SSD 870 EVO 500GB).
+Restart the computer to start it from there.
 ----
 +
 SETUP asks before it erases a disk or formats a partition, unless you give `/Y`. Answer kbd:[Y] and press

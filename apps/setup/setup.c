@@ -864,9 +864,11 @@ static void usage(void)
 static const char *text_step;      ///< The step text_progress shows.
 static bool        text_counting;  ///< Its line, with its percentage, is still open.
 
-/** Ends the line of a step with a percentage. */
-static void text_end(void)
+/** Ends the line of a step with a percentage: at 100% when @p finished, as the last piece may not reach it. */
+static void text_end(bool finished)
 {
+    if(text_counting && finished) out("\r%s: 100%%", text_step);
+
     if(text_counting) out("\n");
 
     text_counting = false;
@@ -882,7 +884,7 @@ static bool text_progress(void *context, const char *step, const char *path, uin
 
     if(step != text_step)
     {
-        text_end();
+        text_end(true);
         text_step     = step;
         text_counting = total > 0;
         percent       = 101;
@@ -988,13 +990,13 @@ static int unattended(setup_state *s, int disk, char drive, int free_region, int
 
     if(!setup_install(s, text_progress, NULL, &stopped))
     {
-        text_end();
+        text_end(false);
         out("%s\n", stopped ? "Setup was stopped." : s->error);
         return stopped ? SETUP_STOPPED : SETUP_ERROR;
     }
 
-    text_end();
-    out("DOS64 is installed on %s. Restart the computer to start it from there.\n", setup_disk_name(s, s->disk));
+    text_end(true);
+    out("DOS64 is installed on %s.\nRestart the computer to start it from there.\n", setup_disk_name(s, s->disk));
 
     if(s->boot_entry_failed && s->loader_own)
         out("The UEFI boot entry could not be made: the loader is in the disk's\n"
