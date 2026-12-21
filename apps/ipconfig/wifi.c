@@ -276,13 +276,14 @@ void ipconfig_wifi_counters(const dos64_wifi_interface *wifi, const dos64_wifi_s
 {
     char value[96];
 
-    snprintf(value, sizeof(value), "%llu received, %llu sent, %llu not sent", (unsigned long long)wifi->rx_frames,
+    // Values of 33 columns at most beside the labels' 46, for lines of 79: counts of millions of frames fit.
+    snprintf(value, sizeof(value), "%llu in, %llu out, %llu unsent", (unsigned long long)wifi->rx_frames,
              (unsigned long long)wifi->tx_frames, (unsigned long long)wifi->tx_errors);
     print_line(print, context, "802.11 Frames", value);
 
     if(state->state != DOS64_WIFI_STATE_CONNECTED) return;
 
-    snprintf(value, sizeof(value), "%llu received, %llu sent, %llu dropped", (unsigned long long)state->rx_data,
+    snprintf(value, sizeof(value), "%llu in, %llu out, %llu dropped", (unsigned long long)state->rx_data,
              (unsigned long long)state->tx_data, (unsigned long long)state->rx_dropped);
     print_line(print, context, "Data Frames", value);
     snprintf(value, sizeof(value), "%llu not decrypted, %llu replayed", (unsigned long long)state->decrypt_errors,

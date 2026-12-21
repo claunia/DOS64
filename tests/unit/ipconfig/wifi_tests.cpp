@@ -160,8 +160,8 @@ TEST(IpconfigWifi, AllAddsTheAccessPointAndTheCounters)
 
     ipconfig_wifi_counters(&card, &state, Collect, &lines);
     EXPECT_EQ((std::vector<std::string>{
-                  "        802.11 Frames . . . . . . . . . . . : 5120 received, 1342 sent, 3 not sent",
-                  "        Data Frames . . . . . . . . . . . . : 1234 received, 987 sent, 12 dropped",
+                  "        802.11 Frames . . . . . . . . . . . : 5120 in, 1342 out, 3 unsent",
+                  "        Data Frames . . . . . . . . . . . . : 1234 in, 987 out, 12 dropped",
                   "        Frames Refused. . . . . . . . . . . : 1 not decrypted, 0 replayed",
               }),
               lines);
@@ -191,7 +191,7 @@ TEST(IpconfigWifi, ShowsACardNotJoinedAsDisconnected)
                   "        Description . . . . . . . . . . . . : RTL8XXXU Wi-Fi card",
                   "        Physical Address. . . . . . . . . . : 00-E0-4C-81-88-01",
                   "        Networks Heard. . . . . . . . . . . : 5, in 2 scans",
-                  "        802.11 Frames . . . . . . . . . . . : 5120 received, 1342 sent, 3 not sent",
+                  "        802.11 Frames . . . . . . . . . . . : 5120 in, 1342 out, 3 unsent",
               }),
               Disconnected(state, true));
 }
