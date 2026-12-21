@@ -1256,7 +1256,7 @@ interfaces with `lib/tui` and the User's Guide from their AsciiDoc sources, and 
 Services DOS and the BIOS gave programs that DOS64 has not got yet, found in release 61 of Ralf Brown's Interrupt
 List: each task names the interrupt functions it comes from, whose entries are read before it is done.
 
-- [ ] File sharing modes and record locking: open's sharing modes (compatibility, deny all, deny write, deny read, deny
+- [x] File sharing modes and record locking: open's sharing modes (compatibility, deny all, deny write, deny read, deny
       none: INT 21h AH=3Dh's mode bits) and the locking of byte ranges (AH=5Ch, the sharing retry count of AX=440Bh),
       honoured for DOS64's programs, the VDM's DOS programs and the SMB server's clients, whose opens and locks map to
       them
@@ -1273,7 +1273,7 @@ List: each task names the interrupt functions it comes from, whose entries are r
   - [x] The SMB redirector: DOS64's opens and locks on a server's share sent to the server, as CREATE's ShareAccess and
         SMB2 LOCK, so that the server's other clients meet them
   - [x] The SDK's and HELP's documentation
-  - [ ] A LEMU scenario: two programs, a DOS program in the VDM, and a Windows client, sharing a file
+  - [x] A LEMU scenario: two programs, a DOS program in the VDM, and a Windows client, sharing a file
 - [x] Network printers: `NET USE LPT1: \\server\printer` connects a server's printer share, and what goes to LPTn goes
       to it, as INT 21h AX=5F03h did for printers, with the setup strings and modes of AX=5E02h to 5E05h and AX=5D07h to
       5D09h; PRINT and `COPY file LPT1` print on it

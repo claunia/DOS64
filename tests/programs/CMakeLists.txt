@@ -71,6 +71,9 @@ if(DOS64_BUILD_SDK)
     dos64_add_sdk_program(sharetest "${PROJECT_SOURCE_DIR}/tests/sdk/sharetest" SHARETEST.EXE)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/sharetest/SHARETEST.EXE" DESTINATION TESTS/SHARETEST.EXE
                      DEPENDS sdk-program-sharetest)
+    dos64_add_sdk_program(holdtest "${PROJECT_SOURCE_DIR}/tests/sdk/holdtest" HOLDTEST.EXE)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/holdtest/HOLDTEST.EXE" DESTINATION TESTS/HOLDTEST.EXE
+                     DEPENDS sdk-program-holdtest)
     dos64_add_sdk_program(printtest "${PROJECT_SOURCE_DIR}/tests/sdk/printtest" PRINTTEST.EXE)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/printtest/PRINTTEST.EXE" DESTINATION TESTS/PRINTTEST.EXE
                      DEPENDS sdk-program-printtest)

@@ -145,9 +145,10 @@ Each milestone has a directory in `tests/lemu/`, such as `tests/lemu/m1-boot/`, 
 |           | (`tests/lemu/m20-syscalls`)
 | M21       | Each program's scenario: CONFIGURE's files boot, archives and hashes match Linux's, WGET, NTP
 |           | (`tests/lemu/m21-ntp`, `tests/lemu/m21-compressors`)
-| M23       | Two programs, and an SMB client, opening a file with sharing modes and locking ranges; COPY, PRINT, a
-|           | program and a DOS program printing on Samba's printer share (`tests/lemu/m23-printers`); a CD's audio
-|           | played in QEMU; DOS64's logo while it starts; the clock's alarm calling a program
+| M23       | Two programs, a DOS program and a Windows client opening a file with sharing modes and locking ranges
+|           | (`tests/lemu/m23-sharing`); COPY, PRINT, a program and a DOS program printing on Samba's printer share
+|           | (`tests/lemu/m23-printers`); a CD's audio played in QEMU; DOS64's logo while it starts; the clock's alarm
+|           | calling a program
 | M24       | On real hardware, an iPhone pairs once, then tethers (DHCP, PING, DNS) each time it is plugged in
 
 ### Debugging with LEMU
