@@ -140,6 +140,34 @@ int sched_due(const schedule *s, long from, long to, int first)
     return -1;
 }
 
+long sched_next_wake(const schedule *s, long after)
+{
+    long best = -1;
+
+    for(int i = 0; i < s->count; i++)
+    {
+        const sched_event *e = &s->events[i];
+
+        if(!e->wake) continue;
+
+        // Each day from the one of @p after on, until one later than the best found.
+        for(long day = after / (24 * 60); day <= after / (24 * 60) + 550; day++)
+        {
+            long at = day * 24 * 60 + e->hour * 60 + e->minute;
+
+            if(best >= 0 && at >= best) break;
+
+            if(at > after && sched_occurs(s, e, sched_from_day_number(day)))
+            {
+                best = at;
+                break;
+            }
+        }
+    }
+
+    return best;
+}
+
 static bool same(const char *a, const char *b)
 {
     for(; *a && *b; a++, b++)
@@ -224,6 +252,8 @@ void sched_read(const char *text, size_t length, schedule *s)
                 sscanf(value, "%d:%d", &e->hour, &e->minute);
             else if(same(p, "Command"))
                 snprintf(e->command, sizeof(e->command), "%s", value);
+            else if(same(p, "Wake"))
+                e->wake = same(value, "Yes");
             else if(same(p, "Frequency"))
                 for(int k = 0; k < SCHED_FREQUENCIES; k++)
                     if(same(value, frequencies[k])) e->frequency = k;
@@ -284,6 +314,8 @@ size_t sched_write(const schedule *s, char *out, size_t size)
 
         put(&w, "\r\n[Event]\r\nDate=%04d-%02d-%02d\r\nTime=%02d:%02d\r\nFrequency=%s\r\nCommand=%s\r\n", e->date.year,
             e->date.month, e->date.day, e->hour, e->minute, sched_frequency_name(e->frequency), e->command);
+
+        if(e->wake) put(&w, "Wake=Yes\r\n");
     }
 
     return w.full ? 0 : w.length;

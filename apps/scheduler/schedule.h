@@ -66,6 +66,7 @@ extern "C"
         sched_date date;  ///< Its first day.
         int        hour, minute;
         int        frequency;
+        bool       wake;  ///< The computer switches itself on for it, when it is off (D270).
         char       command[SCHED_COMMAND];
     } sched_event;
 
@@ -99,6 +100,12 @@ extern "C"
      * event @p first on; -1 when none does. Only the last day's worth of minutes is looked at.
      */
     int sched_due(const schedule *s, long from, long to, int first);
+
+    /**
+     * The first minute after @p after, minutes since 1 January 1980, at which an event that wakes the computer
+     * occurs, looking a year and a half ahead; -1 when none does.
+     */
+    long sched_next_wake(const schedule *s, long after);
 
     /** Reads SCHEDULER.INI's text into @p s, which starts as sched_defaults() gives it. */
     void sched_read(const char *text, size_t length, schedule *s);

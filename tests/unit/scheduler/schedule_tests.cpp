@@ -138,6 +138,7 @@ TEST(Scheduler, File)
     s.events[s.count++] = Event(SCHED_MONTHLY_WEEKDAY, {2026, 12, 19}, 7, 5);
     s.events[s.count++] = Event(SCHED_BIWEEKLY, {2027, 1, 2}, 23, 59);
     snprintf(s.events[1].command, sizeof(s.events[1].command), "XCOPY C:\\DOCS D:\\ /S");
+    s.events[1].wake = true;
 
     char   text[4096];
     size_t length = sched_write(&s, text, sizeof(text));
@@ -161,6 +162,7 @@ TEST(Scheduler, File)
         EXPECT_EQ(r.events[i].hour, s.events[i].hour);
         EXPECT_EQ(r.events[i].minute, s.events[i].minute);
         EXPECT_EQ(r.events[i].frequency, s.events[i].frequency);
+        EXPECT_EQ(r.events[i].wake, s.events[i].wake);
         EXPECT_STREQ(r.events[i].command, s.events[i].command);
     }
 
@@ -301,3 +303,36 @@ TEST(Scheduler, Moves)
 }
 
 }  // namespace
+
+TEST(Scheduler, NextWake)
+{
+    schedule s;
+
+    sched_defaults(&s);
+
+    auto minute = [](sched_date d, int hour, int minute) { return sched_day_number(d) * 24 * 60 + hour * 60 + minute; };
+
+    // Only the events that wake the computer count.
+    s.events[s.count++] = Event(SCHED_DAILY, {2026, 12, 1}, 6, 0);
+    EXPECT_EQ(sched_next_wake(&s, minute({2026, 12, 21}, 1, 0)), -1);
+
+    s.events[s.count++] = Event(SCHED_WEEKLY, {2026, 12, 4}, 8, 30);  // Fridays.
+    s.events[1].wake    = true;
+    EXPECT_EQ(sched_next_wake(&s, minute({2026, 12, 21}, 1, 0)), minute({2026, 12, 25}, 8, 30));
+
+    // At its minute, the next one.
+    EXPECT_EQ(sched_next_wake(&s, minute({2026, 12, 25}, 8, 30)), minute({2027, 1, 1}, 8, 30));
+
+    // The earlier of two.
+    s.events[0].wake = true;
+    EXPECT_EQ(sched_next_wake(&s, minute({2026, 12, 21}, 7, 0)), minute({2026, 12, 22}, 6, 0));
+
+    // One time only, gone by.
+    schedule once;
+
+    sched_defaults(&once);
+    once.events[once.count++] = Event(SCHED_ONCE, {2026, 12, 24}, 20, 0);
+    once.events[0].wake       = true;
+    EXPECT_EQ(sched_next_wake(&once, minute({2026, 12, 21}, 0, 0)), minute({2026, 12, 24}, 20, 0));
+    EXPECT_EQ(sched_next_wake(&once, minute({2026, 12, 24}, 20, 0)), -1);
+}

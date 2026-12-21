@@ -4957,3 +4957,9 @@ Without the FADT's day and month alarm registers, as on QEMU, the RTC only match
 itself on the next time the time comes. QEMU does not wake from S5, so the switch-off was tested with -no-shutdown and
 the log: ALARM's 20:00:00 went into the RTC as 20h:00h:00h with status B 22h (AIE, 24 hours), and RTC_EN into PM1a's
 enable register (0400h).
+
+SCHEDULER's events can wake the computer, each with "Wake the computer for this task" (`Wake=Yes` in SCHEDULER.INI).
+Its resident part keeps its time, under the name SCHEDULER, two minutes before the next such event, looked at each
+minute and when the events are read again, so that SCHEDULER /LOAD in AUTOEXEC.BAT is resident when the event's time
+comes; unloading it cancels the time. With ALARM's time on 25 December and a daily event at 08:30 that wakes the
+computer, DOS64 switched off with SCHEDULER's 08:28 in the RTC, the earlier of the two.

@@ -412,6 +412,7 @@ static bool event_window(sched_event *e)
 {
     char date[16], time[16], command[SCHED_COMMAND];
     int  frequency = e->frequency;
+    bool wake      = e->wake;
 
     sched_format_date(e->date, date);
     sched_format_time(e->hour, e->minute, time);
@@ -434,14 +435,16 @@ static bool event_window(sched_event *e)
             {.kind = TUI_RADIO, .row = 6, .column = 28, .label = frequency_labels[6], .group = 1},
             {.kind = TUI_LABEL, .row = 9, .column = 2, .label = "&Command:"},
             {.kind = TUI_FIELD, .row = 10, .column = 2, .width = 56, .text = command, .size = sizeof(command)},
-            {.kind = TUI_BUTTON, .row = 12, .column = 8, .label = "OK", .id = 1, .is_default = true},
-            {.kind = TUI_BUTTON, .row = 12, .column = 22, .label = "Cancel", .id = 0, .is_cancel = true},
-            {.kind = TUI_BUTTON, .row = 12, .column = 40, .label = "B&rowse...", .id = 2},
+            {.kind = TUI_CHECK, .row = 12, .column = 2, .label = "Wake the computer for this ta&sk", .checked = wake},
+            {.kind = TUI_BUTTON, .row = 14, .column = 8, .label = "OK", .id = 1, .is_default = true},
+            {.kind = TUI_BUTTON, .row = 14, .column = 22, .label = "Cancel", .id = 0, .is_cancel = true},
+            {.kind = TUI_BUTTON, .row = 14, .column = 40, .label = "B&rowse...", .id = 2},
         };
 
         enum
         {
-            FIRST_RADIO = 5
+            FIRST_RADIO = 5,
+            WAKE        = 14
         };
 
         controls[FIRST_RADIO + frequency].checked = true;
@@ -449,7 +452,7 @@ static bool event_window(sched_event *e)
         tui_dialog dialog = {.title    = "Schedule or Edit an Event",
                              .row      = -1,
                              .column   = -1,
-                             .rows     = 15,
+                             .rows     = 17,
                              .columns  = 62,
                              .controls = controls,
                              .count    = sizeof(controls) / sizeof(controls[0]),
@@ -459,6 +462,8 @@ static bool event_window(sched_event *e)
 
         for(int f = 0; f < SCHED_FREQUENCIES; f++)
             if(controls[FIRST_RADIO + f].checked) frequency = f;
+
+        wake = controls[WAKE].checked;
 
         focus = dialog.focus;
 
@@ -502,6 +507,7 @@ static bool event_window(sched_event *e)
         }
 
         changed.frequency = frequency;
+        changed.wake      = wake;
         snprintf(changed.command, sizeof(changed.command), "%s", text);
         *e = changed;
         return true;

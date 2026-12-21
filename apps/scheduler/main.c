@@ -32,6 +32,9 @@
  * event at once, Esc leaves it out this time), runs the event's command through COMMAND.COM, whatever program is
  * running, and puts the screen back for it. /U unloads it. SCHEDULER.INI is beside SCHEDULER.EXE; the resident part
  * reads it again when its service is asked to.
+ *
+ * The resident part also keeps the time the computer switches itself on (DOS64_SYS_WAKE, D270) two minutes before the
+ * next event that wakes it, for SCHEDULER /LOAD in AUTOEXEC.BAT to be resident when its time comes.
  */
 
 #include <ctype.h>
@@ -48,6 +51,7 @@
 #define SIGNATURE 0x5343484544ULL  ///< "SCHED".
 
 #define WARNING_SECONDS 15
+#define WAKE_EARLY      2  ///< Minutes before an event that the computer switches itself on, to start DOS64 by then.
 
 enum
 {
@@ -60,6 +64,7 @@ static char     ini_path[300], comspec[300];
 static schedule plan;
 static long     last_minute;  ///< The minute the hook last looked at, since 1 January 1980.
 static bool     busy;
+static long     wake_minute = -1;  ///< The wake time set, minutes since 1 January 1980; -1 for none.
 
 static dos64_video_state video;
 
@@ -201,6 +206,35 @@ static void run_event(const sched_event *e)
 
 // ----- The resident part
 
+/** Sets the time the computer switches itself on before the next event that wakes it, or cancels it without one. */
+static void keep_wake(long now)
+{
+    long next = sched_next_wake(&plan, now + WAKE_EARLY);
+    long at   = next < 0 ? -1 : next - WAKE_EARLY;
+
+    if(at == wake_minute) return;
+
+    wake_minute = at;
+
+    if(at < 0)
+    {
+        dos64_wake(DOS64_WAKE_CANCEL, SERVICE, NULL);
+        return;
+    }
+
+    sched_date day  = sched_from_day_number(at / (24 * 60));
+    dos64_time when = {(uint16_t)day.year,
+                       (uint8_t)day.month,
+                       (uint8_t)day.day,
+                       (uint8_t)(at % (24 * 60) / 60),
+                       (uint8_t)(at % 60),
+                       0,
+                       0};
+
+    // Where the computer cannot switch itself on, there is nothing to keep.
+    dos64_wake(DOS64_WAKE_SET, SERVICE, &when);
+}
+
 static uint64_t timer_hook(void *context, uint64_t tick)
 {
     (void)context;
@@ -218,7 +252,8 @@ static uint64_t timer_hook(void *context, uint64_t tick)
         run_event(&plan.events[i]);
 
     last_minute = now;
-    busy        = false;
+    keep_wake(now);
+    busy = false;
     return 0;
 }
 
@@ -233,8 +268,10 @@ static int64_t service(void *context, uint64_t function, uint64_t argument)
             return (int64_t)SIGNATURE;
         case SCHED_RELOAD:
             read_schedule(&plan);
+            keep_wake(now_minute());
             return plan.count;
         case SCHED_UNLOAD:
+            dos64_wake(DOS64_WAKE_CANCEL, SERVICE, NULL);
             return dos64_release_resident();
         default:
             return -1;
@@ -303,6 +340,7 @@ int main(int argc, char **argv)
         snprintf(comspec, sizeof(comspec), "%s", shell ? shell : "C:\\DOS64\\COMMAND.COM");
         read_schedule(&plan);
         last_minute = now_minute();
+        keep_wake(last_minute);
 
         if(dos64_hook(DOS64_HOOK_TIMER, (void *)timer_hook, NULL) <= 0 ||
            dos64_service_add(SERVICE, (void *)service, NULL) < 0)

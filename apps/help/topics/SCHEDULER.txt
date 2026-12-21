@@ -44,14 +44,22 @@ click adds an event on it.
 
 The Schedule or Edit an Event window takes the date, as mm/dd/yy; the time,
 as hh:mm with a or p after it (7:00p), or in 24 hours (19:00); how often the
-event occurs; and its command, up to 127 characters, typed or chosen among
-the programs of a directory with Browse. Saving the changes has the
-resident part, when it is loaded, read them at once.
+event occurs; its command, up to 127 characters, typed or chosen among the
+programs of a directory with Browse; and whether it wakes the computer.
+Saving the changes has the resident part, when it is loaded, read them at
+once.
 
 Load SCHEDULER in AUTOEXEC.BAT to have the events run whenever DOS64 is
-on. An event missed while the computer was off does not run later.
+on. An event missed while the computer was off does not run later, unless
+it wakes the computer: "Wake the computer for this task" has the computer
+switch itself on two minutes before the event when DOS64 has switched it
+off with REBOOT /P, so that AUTOEXEC.BAT loads SCHEDULER in time to run it.
+The resident part keeps that time for the next such event, and it is
+SCHEDULER's own: <ALARM> sets another, and the computer switches itself on
+at the earlier of them. The computer has to have an alarm in its clock that
+can switch it on; see <ALARM>.
 
-Related: <AUTOEXEC.BAT>, <PRINT>, <COMMAND>
+Related: <AUTOEXEC.BAT>, <ALARM>, <PRINT>, <COMMAND>
 .page Examples
   SCHEDULER
     Shows the calendar, to add, change and delete events.
