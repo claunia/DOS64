@@ -28,9 +28,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <tui/tui.h>
 #include "buffer.h"
 #include "syntax.h"
-#include <tui/tui.h>
 
 #define MAX_DOCUMENTS 9
 #define MAX_SYNTAXES  64
