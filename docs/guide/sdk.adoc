@@ -76,7 +76,9 @@ into programs and object files.
 |===
 
 The sample programs come built, each beside its sources in its directory of `\DEV\SAMPLES`: `HELLO\HELLO.EXE`, in C,
-`HELLOCPP\HELLOCPP.EXE`, in C{pp}, `HELLOASM\HELLOASM.EXE`, in assembly language, and `DRIVER\SAMPLE.SYS`, a driver.
+`HELLOCPP\HELLOCPP.EXE`, in C{pp}, `HELLOASM\HELLOASM.EXE`, in assembly language, `DRIVER\SAMPLE.SYS`, a driver, and
+some twenty more, which work with files, drives, the keyboard, the mouse, the screen, sound and the network.
+`\DEV\SAMPLES\README.TXT` tells what each one shows.
 
 === Setting Up the SDK for a Session
 
@@ -165,7 +167,7 @@ C:\DEV\SAMPLES>MAKE
 ----
 +
 MAKE shows each command as it runs it, and builds each sample in its directory: `HELLO\HELLO.EXE`,
-`HELLOCPP\HELLOCPP.EXE`, `HELLOASM\HELLOASM.EXE` and `DRIVER\SAMPLE.SYS`.
+`HELLOCPP\HELLOCPP.EXE`, `HELLOASM\HELLOASM.EXE`, `DRIVER\SAMPLE.SYS` and the others.
 . Run the C sample:
 +
 ----

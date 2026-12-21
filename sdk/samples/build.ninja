@@ -60,5 +60,70 @@ build build/sample.obj: cc driver/sample.c
   cflags = -O2 -Wall -mgeneral-regs-only
 build driver/sample.sys: linkdriver build/sample.obj
 
-build all: phony hello/hello.exe hellocpp/hellocpp.exe helloasm/helloasm.exe driver/sample.sys
+build build/args.obj: cc args/args.c
+build args/args.exe: link build/args.obj
+
+build build/child.obj: cc child/child.c
+build child/child.exe: link build/child.obj
+
+build build/filelist.obj: cc filelist/filelist.c
+build filelist/filelist.exe: link build/filelist.obj
+
+build build/fileio.obj: cc fileio/fileio.c
+build fileio/fileio.exe: link build/fileio.obj
+
+build build/drives.obj: cc drives/drives.c
+build drives/drives.exe: link build/drives.obj
+
+build build/sieve.obj: cc sieve/sieve.c
+build sieve/sieve.exe: link build/sieve.obj
+
+build build/bigclock.obj: cc bigclock/bigclock.c
+build bigclock/bigclock.exe: link build/bigclock.obj
+
+build build/keys.obj: cc keys/keys.c
+build keys/keys.exe: link build/keys.obj
+
+build build/textui.obj: cc textui/textui.c
+build textui/textui.exe: link build/textui.obj
+
+build build/mouse.obj: cc mouse/mouse.c
+build mouse/mouse.exe: link build/mouse.obj
+
+build build/modes.obj: cc modes/modes.c
+build modes/modes.exe: link build/modes.obj
+
+build build/grdemo.obj: cc grdemo/grdemo.c
+build grdemo/grdemo.exe: link build/grdemo.obj
+
+build build/beep.obj: cc beep/beep.c
+build beep/beep.exe: link build/beep.obj
+
+build build/tone.obj: cc tone/tone.c
+build tone/tone.exe: link build/tone.obj
+
+build build/resolve.obj: cc resolve/resolve.c
+build resolve/resolve.exe: link build/resolve.obj
+
+build build/tcpecho.obj: cc tcpecho/tcpecho.c
+build tcpecho/tcpecho.exe: link build/tcpecho.obj
+
+build build/udpecho.obj: cc udpecho/udpecho.c
+build udpecho/udpecho.exe: link build/udpecho.obj
+
+build build/httpget.obj: cc httpget/httpget.c
+build httpget/httpget.exe: link build/httpget.obj
+  libs = -ldos64tls -lmbedtls -lmbedx509 -lmbedcrypto
+
+build build/tsrclock.obj: cc tsrclock/tsrclock.c
+build tsrclock/tsrclock.exe: link build/tsrclock.obj
+
+build build/wordfreq.obj: cxx wordfreq/wordfreq.cpp
+build wordfreq/wordfreq.exe: linkcxx build/wordfreq.obj
+
+build all: phony hello/hello.exe hellocpp/hellocpp.exe helloasm/helloasm.exe driver/sample.sys args/args.exe $
+    child/child.exe filelist/filelist.exe fileio/fileio.exe drives/drives.exe sieve/sieve.exe $
+    bigclock/bigclock.exe keys/keys.exe textui/textui.exe mouse/mouse.exe modes/modes.exe $
+    grdemo/grdemo.exe beep/beep.exe tone/tone.exe resolve/resolve.exe tcpecho/tcpecho.exe $
+    udpecho/udpecho.exe httpget/httpget.exe tsrclock/tsrclock.exe wordfreq/wordfreq.exe
 default all

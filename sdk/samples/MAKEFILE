@@ -17,10 +17,14 @@ CFLAGS = -O2 -Wall
 CXXFLAGS = -O2 -Wall -std=c++20
 
 # The samples built from one C or C++ source of their name, by the pattern rules below.
-PROGRAMS = hello/hello.exe hellocpp/hellocpp.exe
+PROGRAMS = hello/hello.exe hellocpp/hellocpp.exe args/args.exe child/child.exe filelist/filelist.exe \
+           fileio/fileio.exe drives/drives.exe sieve/sieve.exe bigclock/bigclock.exe keys/keys.exe \
+           textui/textui.exe mouse/mouse.exe modes/modes.exe grdemo/grdemo.exe beep/beep.exe tone/tone.exe \
+           resolve/resolve.exe tcpecho/tcpecho.exe udpecho/udpecho.exe tsrclock/tsrclock.exe \
+           wordfreq/wordfreq.exe
 
 # The samples built by rules of their own.
-OTHERS = helloasm/helloasm.exe driver/sample.sys
+OTHERS = helloasm/helloasm.exe driver/sample.sys httpget/httpget.exe
 
 all: $(PROGRAMS) $(OTHERS)
 
@@ -35,6 +39,10 @@ helloasm/helloasm.obj: helloasm/helloasm.asm
 
 helloasm/helloasm.exe: helloasm/helloasm.obj
 	$(CC) -nostdlib $(LDFLAGS) $< -o $@
+
+# HTTPGET uses the SDK's TLS client, on mbedTLS.
+httpget/httpget.exe: httpget/httpget.c
+	$(CC) $(CFLAGS) $< -o $@ -ldos64tls -lmbedtls -lmbedx509 -lmbedcrypto
 
 # A driver runs in the kernel, which leaves the vector registers to programs: it is compiled without them, and linked
 # without the C library, starting at DriverEntry and importing the kernel's functions from dos64krnl.lib.

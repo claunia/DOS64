@@ -465,7 +465,11 @@ ExternalProject_Add(sdk-host-nasm
 # The SDK's samples (D303): sdk/samples built at once, as a user of the SDK builds them, each in its directory. They go
 # to \DEV\SAMPLES with their sources, each beside its own, and the makefile and build.ninja that build them all there.
 set(sdk_samples
-    hello/HELLO.EXE hellocpp/HELLOCPP.EXE helloasm/HELLOASM.EXE driver/SAMPLE.SYS)
+    hello/HELLO.EXE hellocpp/HELLOCPP.EXE helloasm/HELLOASM.EXE driver/SAMPLE.SYS args/ARGS.EXE child/CHILD.EXE
+    filelist/FILELIST.EXE fileio/FILEIO.EXE drives/DRIVES.EXE sieve/SIEVE.EXE bigclock/BIGCLOCK.EXE keys/KEYS.EXE
+    textui/TEXTUI.EXE mouse/MOUSE.EXE modes/MODES.EXE grdemo/GRDEMO.EXE beep/BEEP.EXE tone/TONE.EXE
+    resolve/RESOLVE.EXE tcpecho/TCPECHO.EXE udpecho/UDPECHO.EXE httpget/HTTPGET.EXE tsrclock/TSRCLOCK.EXE
+    wordfreq/WORDFREQ.EXE)
 
 dos64_add_sdk_program(samples "${CMAKE_CURRENT_SOURCE_DIR}/samples" ${sdk_samples}
                       CMAKE_ARGS "-DDOS64_SDK_NASM=${host_nasm}")

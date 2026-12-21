@@ -52,7 +52,9 @@ On a host, the SDK is a directory with these parts:
 mbedTLS, `libdos64tls`, Zstandard and zlib.
 
 |`samples`
-|`hello` in C, `hellocpp` in C{pp}, `helloasm` in assembly, and `driver`, a sample driver.
+|`hello` in C, `hellocpp` in C{pp}, `helloasm` in assembly, `driver`, a sample driver, and samples of files,
+drives, the console, the mouse, video, sound, the network, resident programs and C{pp}, with a CMake project that
+builds them all.
 |===
 
 On DOS64, `\DEV` holds the same: the tools in `\DEV\BIN`, the headers in `\DEV\INCLUDE`, the libraries in `\DEV\LIB`,

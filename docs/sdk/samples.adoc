@@ -22,7 +22,8 @@
 
 The SDK's samples are in its `samples` directory on a host, each a CMake project in a directory of its own, with a
 CMake project that builds them all, and in `\DEV\SAMPLES` on DOS64, with a makefile and a `build.ninja` that build them
-all. DOS64 comes with them built, each beside its sources: `\DEV\SAMPLES\HELLO\HELLO.EXE`.
+all. DOS64 comes with them built, each beside its sources: `\DEV\SAMPLES\HELLO\HELLO.EXE`. Each is small and
+commented, to be read beside this book's reference; `README.TXT` there lists them, with the functions each calls.
 
 `hello`:: A C program: it greets, shows its arguments and the `PATH`, uses the heap and formats the time. It ends with
 code 3 when its first argument is `fail`, for `ERRORLEVEL` to test.
@@ -36,6 +37,62 @@ library.
 `driver`:: `SAMPLE.SYS`, a driver: a character device, `SAMPLE$`, that reads as a greeting and logs what is written
 to it. It is loaded with `DEVICE=SAMPLE.SYS` in `CONFIG.SYS`, or with `DEVLOAD SAMPLE.SYS`. Drivers are the DDK's
 subject, and its book describes them.
+
+`args`:: A program and what it is given: its command line as typed, its arguments as C splits them, with wildcards
+expanded by `dos64_expand_arguments`, its environment, its own path and its PIB, from `dos64_get_pib`.
+
+`child`:: Programs run by another, with `dos64_exec`: `COMMAND /C SET` given an environment of its own, and `COMMAND
+/C VER` with its standard output in a file, by `dos64_duplicate` and `dos64_redirect`; how each ended. `CHILD program
+arguments` runs another.
+
+`filelist`:: A directory listed with `dos64_find_first`, `dos64_find_next` and `dos64_find_close`: long and short
+names, sizes, attributes and times, sorted; `/S` lists the directories below it too.
+
+`fileio`:: A file with a long name made, written, read, sought, truncated, a range of it locked, dated, made read-only,
+renamed and deleted, with its short and full names, by the file handle calls.
+
+`drives`:: Every drive letter: its kind, file system, label, serial number, free space and disk model, and the SUBST,
+JOIN and ASSIGN in effect.
+
+`sieve`:: The sieve of Eratosthenes timed with `dos64_microseconds`, a first benchmark.
+
+`bigclock`:: The local time in big digits, drawn again each second into the text screen's cells, with the date, the
+time zone, UTC and the time since start-up.
+
+`keys`:: The keyboard as a game sees it, with `dos64_keyboard_raw` and `dos64_keyboard_keys`: each key's press and
+release, its scan code, character and shift state; the lock lights turned on in turn and the key repeat set.
+
+`textui`:: The text screen of a full-screen program: coloured cells, the 16 backgrounds with blinking off, a window
+that scrolls, the cursor's shape, and 43 and 50 rows.
+
+`mouse`:: The mouse's position, buttons and wheel shown as they change, a handler that counts its events, and the
+area the pointer may go in.
+
+`modes`:: Every video mode with its size, colours and pages; `/T` sets each graphics mode in turn and draws in its
+mapped screen.
+
+`grdemo`:: Points, lines, rectangles, circles, an ellipse, fills, a palette and text, drawn into VGA's 320 by 200 mode
+of 256 colours through its mapped screen.
+
+`beep`:: Tones and a tune on the PC speaker and the sound card at once, with `dos64_beep`.
+
+`tone`:: The audio devices listed, then a sine, a square, a triangle and a sawtooth wave played through a stream.
+
+`resolve`:: The network interfaces with their addresses, routers and DNS servers, and host names resolved through DNS.
+
+`tcpecho`:: A TCP echo server that serves several clients at once with `dos64_poll`, and its client, which times the
+echo.
+
+`udpecho`:: The same with UDP datagrams, the client trying again when an answer is lost.
+
+`httpget`:: A page fetched over HTTP, or over HTTPS with the SDK's TLS client, which checks the server's certificate,
+and saved to a file.
+
+`tsrclock`:: A resident program that shows the time in a corner of the screen from a timer hook, and offers a
+multiplex service that a second run calls to unload it.
+
+`wordfreq`:: C{pp}: the words of text files counted with `<filesystem>`, `<fstream>`, containers and algorithms, and
+exceptions for what goes wrong.
 
 On a host, a sample builds as any CMake project, with the SDK's toolchain file, and the `samples` directory builds them
 all, each in a directory of the build's:

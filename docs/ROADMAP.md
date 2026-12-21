@@ -1892,7 +1892,7 @@ and Open Watcom 2.0, but the samples are written for DOS64 and their code is nev
       `<dos64/syscalls.h>`, in an `<ioctl.h>` of their own; DOS64's programs, the ports and the samples moved to them
 - [x] The SDK's samples, built, go in `\DEV\SAMPLES` beside their sources, not in `\SAMPLES` at the root of the drive:
       the staging, SETUP and the packages, and the docs, HELP topics and LEMU scenarios that name `\SAMPLES`
-- [ ] Many more SDK samples in `sdk/samples`, covering DOS64's API well beyond HELLO: files and folders, long names
+- [x] Many more SDK samples in `sdk/samples`, covering DOS64's API well beyond HELLO: files and folders, long names
       and the drives, the console and the keyboard, the mouse, changing the video mode and drawing on the screen,
       emitting audio, opening sockets (TCP and UDP clients and servers, DNS, TLS), the clock and timers, processes and
       their environment, TSRs, loadable drivers, and C++. Ideas come from Microsoft's SDKs' samples (the Windows SDK,

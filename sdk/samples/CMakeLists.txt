@@ -12,7 +12,9 @@
 cmake_minimum_required(VERSION 3.25)
 project(dos64_samples LANGUAGES C CXX)
 
-set(samples hello hellocpp helloasm driver)
+set(samples
+    hello hellocpp helloasm driver args child filelist fileio drives sieve bigclock keys textui mouse modes grdemo beep
+    tone resolve tcpecho udpecho httpget tsrclock wordfreq)
 
 foreach(sample IN LISTS samples)
     add_subdirectory(${sample})
