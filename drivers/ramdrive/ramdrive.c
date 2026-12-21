@@ -143,10 +143,11 @@ int DriverEntry(const dos64_driver_info *info)
     int         numbers = 0;
     char        line[160];
 
+    // ABI 5 brought dos64k_print() and dos64k_format(), which it uses.
     if(info->abi < 5)
     {
-        dos64k_log("RAMDRIVE.SYS needs a newer DOS64");
-        return -DOS64_E_INVALID_FUNCTION;
+        dos64k_print("RAMDRIVE.SYS: needs a DOS64 kernel of driver ABI 5 or later; this one is of ABI %u", info->abi);
+        return -DOS64_E_NOT_SUPPORTED;
     }
 
     // DiskSize, SectorSize and NumEntries, in that order, and the switches anywhere.
