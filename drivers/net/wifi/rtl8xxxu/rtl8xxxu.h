@@ -183,6 +183,31 @@ extern "C"
                                   rtl8xxxu_rx_handler handler, void *context, rtl8xxxu_rx_stats *stats);
 
     /**
+     * The transfers received and not yet taken apart: a ring of bytes, each transfer after its length, so that it
+     * holds as many as fit, hundreds of one frame each, where a transfer's whole room for each held 64. The interrupt
+     * puts, deferred work takes: one of each, without a lock.
+     */
+    typedef struct
+    {
+        uint8_t          *data;
+        uint32_t          size;  ///< Its bytes, a multiple of 4.
+        volatile uint32_t head;  ///< Where the next transfer is put,
+        volatile uint32_t tail;  ///< and where the oldest one is: equal when it is empty.
+    } rtl8xxxu_ring;
+
+    /** Sets a ring up on the @p size bytes at @p data, cut to a multiple of 4. */
+    void rtl8xxxu_ring_init(rtl8xxxu_ring *ring, uint8_t *data, uint32_t size);
+
+    /** Puts a transfer of @p length bytes in the ring, in one piece: false when it has no room for it. */
+    bool rtl8xxxu_ring_put(rtl8xxxu_ring *ring, const uint8_t *data, uint32_t length);
+
+    /** The oldest transfer of the ring and its @p length, left in it; NULL when the ring is empty. */
+    const uint8_t *rtl8xxxu_ring_peek(rtl8xxxu_ring *ring, uint32_t *length);
+
+    /** Takes the oldest transfer, which rtl8xxxu_ring_peek() gave, out of the ring. */
+    void rtl8xxxu_ring_drop(rtl8xxxu_ring *ring);
+
+    /**
      * The signal of a frame at @p rate in dBm from its PHY status, as rtwn_get_rssi() reckons it for the RTL8192C and
      * rtwn_r88e_get_rssi() for the RTL8188E, by @p chip.
      */

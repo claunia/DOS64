@@ -72,9 +72,9 @@
 #include "tables.h"
 
 #define DEVICES_MAX  4
-#define RX_SLOTS     64
-#define RX_SIZE      16384  ///< urtwn's URTWN_RXBUFSZ.
-#define RX_SIZE_USB1 4096   ///< What a full-speed controller can listen with: without the chip's aggregation then.
+#define RX_RING      (1024 * 1024)  ///< The bytes of transfers received that wait to be taken apart.
+#define RX_SIZE      16384          ///< urtwn's URTWN_RXBUFSZ.
+#define RX_SIZE_USB1 4096  ///< What a full-speed controller can listen with: without the chip's aggregation then.
 #define FIRMWARE_MAX (64 * 1024)
 #define FRAMES_SHOWN 8                                ///< The first frames received go in the log.
 #define ERRORS_SHOWN 8                                ///< And the first transfers that fail.
@@ -255,9 +255,8 @@ typedef struct
 
     // Receiving: each bulk IN transfer, copied in the interrupt, taken apart in deferred work.
     uint8_t          *rx;
-    uint32_t          rx_size;
-    uint32_t          rx_length[RX_SLOTS];
-    volatile unsigned rx_head, rx_tail;
+    uint32_t          rx_size;  ///< The longest transfer listened for.
+    rtl8xxxu_ring     rx_ring;
     volatile bool     rx_queued;
     volatile uint32_t rx_overruns;
     bool              listening;
@@ -1922,14 +1921,13 @@ static void process(void *slot)
 
     r->rx_queued = false;
 
-    while(r->rx_tail != r->rx_head && !r->dead)
-    {
-        unsigned tail = r->rx_tail;
+    const uint8_t *transfer;
+    uint32_t       length;
 
-        __atomic_thread_fence(__ATOMIC_ACQUIRE);
-        rtl8xxxu_rx_transfer(r->rx + (size_t)tail * r->rx_size, r->rx_length[tail], r->chip, r->cck_high_power,
-                             frame_received, r, &r->stats);
-        r->rx_tail = (tail + 1) % RX_SLOTS;
+    while(!r->dead && (transfer = rtl8xxxu_ring_peek(&r->rx_ring, &length)) != NULL)
+    {
+        rtl8xxxu_rx_transfer(transfer, length, r->chip, r->cck_high_power, frame_received, r, &r->stats);
+        rtl8xxxu_ring_drop(&r->rx_ring);
     }
 
     leave(r);
@@ -1942,18 +1940,11 @@ static void received(void *slot, const uint8_t *data, uint32_t length)
 
     if(!r || !r->listening || r->dead || length == 0) return;
 
-    unsigned next = (r->rx_head + 1) % RX_SLOTS;
-
-    if(next == r->rx_tail || length > r->rx_size)
+    if(length > r->rx_size || !rtl8xxxu_ring_put(&r->rx_ring, data, length))
     {
         r->rx_overruns++;
         return;
     }
-
-    memcpy(r->rx + (size_t)r->rx_head * r->rx_size, data, length);
-    r->rx_length[r->rx_head] = length;
-    __atomic_thread_fence(__ATOMIC_RELEASE);
-    r->rx_head = next;
 
     if(!r->rx_queued)
     {
@@ -1967,7 +1958,7 @@ static void received(void *slot, const uint8_t *data, uint32_t length)
 static bool start_rx(rtl8xxxu *r, void *slot)
 {
     r->rx_size = RX_SIZE;
-    r->rx      = dos64k_alloc((size_t)RX_SLOTS * RX_SIZE);
+    r->rx      = dos64k_alloc(RX_RING);
 
     if(!r->rx)
     {
@@ -1975,6 +1966,7 @@ static bool start_rx(rtl8xxxu *r, void *slot)
         return false;
     }
 
+    rtl8xxxu_ring_init(&r->rx_ring, r->rx, RX_RING);
     r->listening = true;
 
     if(dos64k_usb_listen(r->usb, r->in, RX_SIZE, received, slot))

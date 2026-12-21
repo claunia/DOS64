@@ -339,3 +339,138 @@ TEST(Rtl8xxxuRx88e, OfdmSignal)
 }
 
 }  // namespace
+
+/// The ring the transfers wait in.
+
+namespace
+{
+
+/** A transfer of @p length bytes, each @p mark. */
+std::vector<uint8_t> transfer_of(uint32_t length, uint8_t mark) { return std::vector<uint8_t>(length, mark); }
+
+/** Takes the oldest transfer out of the ring: its bytes, or nothing for an empty ring. */
+bool take(rtl8xxxu_ring *ring, std::vector<uint8_t> *out)
+{
+    uint32_t       length = 0;
+    const uint8_t *data   = rtl8xxxu_ring_peek(ring, &length);
+
+    if(!data) return false;
+
+    out->assign(data, data + length);
+    rtl8xxxu_ring_drop(ring);
+    return true;
+}
+
+}  // namespace
+
+TEST(Rtl8xxxuRing, TransfersComeOutInTheirOrder)
+{
+    std::vector<uint8_t> memory(256), out;
+    rtl8xxxu_ring        ring;
+
+    rtl8xxxu_ring_init(&ring, memory.data(), 256);
+    EXPECT_FALSE(take(&ring, &out));
+
+    // Of any length, one of no bytes and one of an odd number too.
+    ASSERT_TRUE(rtl8xxxu_ring_put(&ring, transfer_of(10, 1).data(), 10));
+    ASSERT_TRUE(rtl8xxxu_ring_put(&ring, transfer_of(1, 2).data(), 0));
+    ASSERT_TRUE(rtl8xxxu_ring_put(&ring, transfer_of(33, 3).data(), 33));
+    ASSERT_TRUE(take(&ring, &out));
+    EXPECT_EQ(out, transfer_of(10, 1));
+    ASSERT_TRUE(take(&ring, &out));
+    EXPECT_TRUE(out.empty());
+    ASSERT_TRUE(take(&ring, &out));
+    EXPECT_EQ(out, transfer_of(33, 3));
+    EXPECT_FALSE(take(&ring, &out));
+}
+
+TEST(Rtl8xxxuRing, AFullRingTakesNoMoreUntilItIsEmptied)
+{
+    std::vector<uint8_t> memory(256), out;
+    rtl8xxxu_ring        ring;
+
+    rtl8xxxu_ring_init(&ring, memory.data(), 256);
+
+    // 60 bytes and their length are 64: three fit, and the fourth would have the head catch the tail up.
+    for(uint8_t n = 0; n < 3; n++) ASSERT_TRUE(rtl8xxxu_ring_put(&ring, transfer_of(60, n).data(), 60));
+
+    EXPECT_FALSE(rtl8xxxu_ring_put(&ring, transfer_of(60, 9).data(), 60));
+    EXPECT_TRUE(rtl8xxxu_ring_put(&ring, transfer_of(56, 3).data(), 56));
+    EXPECT_FALSE(rtl8xxxu_ring_put(&ring, transfer_of(0, 9).data(), 0));
+
+    // One taken makes room at the start, for one that leaves the tail its place.
+    ASSERT_TRUE(take(&ring, &out));
+    EXPECT_EQ(out, transfer_of(60, 0));
+    EXPECT_FALSE(rtl8xxxu_ring_put(&ring, transfer_of(60, 9).data(), 60));
+    EXPECT_TRUE(rtl8xxxu_ring_put(&ring, transfer_of(56, 4).data(), 56));
+
+    for(uint8_t n = 1; n < 5; n++)
+    {
+        ASSERT_TRUE(take(&ring, &out));
+        EXPECT_EQ(out, transfer_of(n < 3 ? 60 : 56, n));
+    }
+
+    EXPECT_FALSE(take(&ring, &out));
+
+    // One as large as the ring, or larger, never fits; in an empty ring, one of up to half of it always does,
+    // wherever the ring's head is, and a longer one when the head is where it has room in one piece.
+    EXPECT_FALSE(rtl8xxxu_ring_put(&ring, transfer_of(252, 9).data(), 252));
+    EXPECT_TRUE(rtl8xxxu_ring_put(&ring, transfer_of(120, 5).data(), 120));
+    ASSERT_TRUE(take(&ring, &out));
+    EXPECT_EQ(out, transfer_of(120, 5));
+
+    rtl8xxxu_ring_init(&ring, memory.data(), 256);
+    EXPECT_FALSE(rtl8xxxu_ring_put(&ring, transfer_of(252, 9).data(), 252));
+    EXPECT_TRUE(rtl8xxxu_ring_put(&ring, transfer_of(248, 6).data(), 248));
+    ASSERT_TRUE(take(&ring, &out));
+    EXPECT_EQ(out, transfer_of(248, 6));
+}
+
+TEST(Rtl8xxxuRing, GoesRoundManyTimesWithTransfersOfEveryLength)
+{
+    std::vector<uint8_t>              memory(1024);
+    std::vector<std::vector<uint8_t>> waiting;
+    rtl8xxxu_ring                     ring;
+    std::vector<uint8_t>              out;
+    unsigned                          put = 0, taken = 0, refused = 0;
+
+    rtl8xxxu_ring_init(&ring, memory.data(), 1023);
+    EXPECT_EQ(ring.size, 1020u);
+
+    // Lengths and marks that go through every place of the ring's end; two put for each one taken until it is
+    // full, then as many taken as put.
+    for(unsigned n = 0; n < 20000; n++)
+    {
+        auto t = transfer_of((n * 37) % 200, uint8_t(n));
+
+        if(rtl8xxxu_ring_put(&ring, t.data(), uint32_t(t.size())))
+        {
+            waiting.push_back(t);
+            put++;
+        }
+        else
+            refused++;
+
+        if(n % 2 || waiting.size() > 8)
+        {
+            ASSERT_TRUE(take(&ring, &out)) << n;
+            ASSERT_EQ(out, waiting.front()) << n;
+            waiting.erase(waiting.begin());
+            taken++;
+        }
+    }
+
+    while(take(&ring, &out))
+    {
+        ASSERT_FALSE(waiting.empty());
+        ASSERT_EQ(out, waiting.front());
+        waiting.erase(waiting.begin());
+        taken++;
+    }
+
+    EXPECT_TRUE(waiting.empty());
+    EXPECT_EQ(put, taken);
+    EXPECT_GT(put, 15000u);
+    EXPECT_EQ(ring.head, ring.tail);
+    (void)refused;
+}

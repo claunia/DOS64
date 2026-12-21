@@ -27,9 +27,12 @@
  * the chip packs in a transfer, with the RTL8188E's reports of frames sent counted as urtwn counts them for AMRR,
  * urtwn_rx_frame()'s checks of each, rtwn_get_rssi() for the RTL8192C and rtwn_r88e_get_rssi() for the RTL8188E, and
  * urtwn_rx_frame()'s and urtwn_ccmp_decap()'s telling of a frame the chip decrypted with a key of its CAM. OpenBSD's
- * radiotap header is left out, and the average of the signal for the firmware is ht.c's. Nothing here touches the
- * device, so the host's unit tests compile it.
+ * radiotap header is left out, and the average of the signal for the firmware is ht.c's. The ring the transfers wait
+ * in, between the interrupt that copies them and the deferred work that takes them apart, is DOS64's. Nothing here
+ * touches the device, so the host's unit tests compile it.
  */
+
+#include <string.h>
 
 #include "rtl8xxxu.h"
 
@@ -37,8 +40,85 @@
 #define ALIGNMENT  127  ///< Each frame of a transfer starts 128 bytes aligned.
 #define SHORTEST   10   ///< The shortest 802.11 frame, an ACK: frame control, duration, address, FCS.
 
+#define RING_WRAP   0xFFFFFFFFu  ///< In place of a length: the next transfer is at the ring's start.
+#define RING_HEADER 4            ///< A transfer's length, before it.
+
 static uint32_t le32(const uint8_t *p)
 { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
+
+/// The ring of transfers: each is its length, in the host's order, and its bytes, up to a multiple of 4. The head
+/// never catches the tail up, so that they are equal only when the ring is empty.
+
+static uint32_t ring_word(const rtl8xxxu_ring *ring, uint32_t at)
+{
+    uint32_t word;
+
+    memcpy(&word, ring->data + at, sizeof(word));
+    return word;
+}
+
+void rtl8xxxu_ring_init(rtl8xxxu_ring *ring, uint8_t *data, uint32_t size)
+{
+    ring->data = data;
+    ring->size = size & ~3u;
+    ring->head = 0;
+    ring->tail = 0;
+}
+
+bool rtl8xxxu_ring_put(rtl8xxxu_ring *ring, const uint8_t *data, uint32_t length)
+{
+    uint32_t head = ring->head, tail = ring->tail;
+    uint32_t need = RING_HEADER + ((length + 3) & ~3u);
+
+    if(length >= RING_WRAP - 8 || need >= ring->size) return false;
+
+    if(head >= tail)
+    {
+        // After the head, to the ring's end; at the very end only when the head may go round to the start.
+        if(head + need > ring->size || (head + need == ring->size && tail == 0))
+        {
+            // At the start, before the tail: the rest of the ring is skipped.
+            if(need >= tail) return false;
+
+            uint32_t wrap = RING_WRAP;
+
+            if(head < ring->size) memcpy(ring->data + head, &wrap, sizeof(wrap));
+
+            head = 0;
+        }
+    }
+    else if(need >= tail - head)
+        return false;
+
+    memcpy(ring->data + head, &length, sizeof(length));
+    memcpy(ring->data + head + RING_HEADER, data, length);
+    head += need;
+    __atomic_thread_fence(__ATOMIC_RELEASE);
+    ring->head = head == ring->size ? 0 : head;
+    return true;
+}
+
+const uint8_t *rtl8xxxu_ring_peek(rtl8xxxu_ring *ring, uint32_t *length)
+{
+    uint32_t head = ring->head;
+
+    __atomic_thread_fence(__ATOMIC_ACQUIRE);
+
+    if(ring->tail == head) return NULL;
+
+    // The rest of the ring was skipped: the transfer is at its start.
+    if(ring_word(ring, ring->tail) == RING_WRAP) ring->tail = 0;
+
+    *length = ring_word(ring, ring->tail);
+    return ring->data + ring->tail + RING_HEADER;
+}
+
+void rtl8xxxu_ring_drop(rtl8xxxu_ring *ring)
+{
+    uint32_t tail = ring->tail + RING_HEADER + ((ring_word(ring, ring->tail) + 3) & ~3u);
+
+    ring->tail = tail == ring->size ? 0 : tail;
+}
 
 /** rtwn_r88e_get_rssi(): the RTL8188E's PHY status is struct r88e_rx_phystat. */
 static int8_t r88e_rssi(uint8_t rate, const uint8_t *phy_status, bool cck_high_power)
