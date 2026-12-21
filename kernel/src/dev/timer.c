@@ -169,7 +169,8 @@ uint64_t timer_dos_ticks(void) { return ticks * PIT_FREQUENCY / 65536 / TIMER_HZ
 
 void timer_sleep(uint64_t milliseconds)
 {
-    uint64_t until = ticks + milliseconds;
+    // The tick under way has partly gone: one more, so that the wait is never shorter than asked.
+    uint64_t until = milliseconds ? ticks + milliseconds + 1 : ticks;
 
     while(ticks < until) kernel_wait();
 }
