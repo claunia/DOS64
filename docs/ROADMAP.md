@@ -1445,7 +1445,7 @@ licenses.
       MACID configuration, as OpenBSD's `rtwn_r92c_ra_init()`), RTS/CTS protection, the short slot and preamble; then
       40 MHz channels
 - [ ] WPA3-Personal: SAE (mbedTLS's elliptic curves) and protected management frames
-- [ ] Wi-Fi in `NET`: `NET SCAN` scans and lists the networks in range, one line per name with its signal, security,
+- [x] Wi-Fi in `NET`: `NET SCAN` scans and lists the networks in range, one line per name with its signal, security,
       channel and band, in a lib/tui dialog that joins one (its passphrase asked for in a masked field), follows the
       join to DHCP's address, rescans and leaves, or as a table with `/LIST` or redirected output; `NET JOIN` joins
       one by its name, with `/KEY:file` or the passphrase asked for, and `NET LEAVE` leaves it; their `/?` texts and
