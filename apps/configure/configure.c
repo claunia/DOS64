@@ -37,6 +37,7 @@
 #include <efiboot/efiboot.h>
 #include <tui/dos64.h>
 #include <tui/tui.h>
+#include <wificfg/wificfg.h>
 
 #include "configure.h"
 
@@ -582,10 +583,23 @@ static void add_change(const char *text)
 
 static void add_line(void *context, char kind, const char *line)
 {
-    char text[120];
+    char            text[WIFICFG_LINE + 8], masked[WIFICFG_LINE];
+    wificfg_network network;
+    size_t          length = wificfg_content(line, strlen(line));
 
     *(bool *)context = true;
+
+    // NET.CFG's Wi-Fi passphrases are not shown: a star for each character.
+    if(wificfg_keyword(line, length, "Network") && !wificfg_parse_network(line, length, &network) &&
+       network.passphrase_length)
+    {
+        memset(network.passphrase, '*', network.passphrase_length);
+        wificfg_format_network(&network, masked, sizeof(masked));
+        line = masked;
+    }
+
     snprintf(text, sizeof(text), "  %c %s", kind, line);
+    memset(&network, 0, sizeof(network));
     add_change(text);
 }
 

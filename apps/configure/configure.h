@@ -180,6 +180,9 @@ bool configure_setting_dialog(const char *title, const char *help, const char *d
 /** Whether a network card's driver is chosen in the Hardware category, or loaded by CONFIG.SYS before it is seen. */
 bool configure_network(void);
 
+/** Whether a Wi-Fi card's driver is chosen in the Hardware category, or loaded by CONFIG.SYS before it is seen. */
+bool configure_wifi(void);
+
 /** Whether a sound card's driver is chosen in the Hardware category, or loaded by CONFIG.SYS before it is seen. */
 bool configure_sound(void);
 

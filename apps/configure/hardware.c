@@ -61,11 +61,15 @@ static struct
     isa_card ne2000, was_ne2000, wd8003, was_wd8003;
 } c;
 
-/// DOS64's network card drivers, as NETDRIVERS lists them: the Time and Network categories need one.
-static const char *const network_drivers[] = {"3C905",   "ASIX",    "AX88179", "E1000",   "E1000E", "EEPRO100",
-                                              "IGB",     "IPHETH",  "NE2000",  "PCNET",   "RHINE",  "ROCKER",
-                                              "RTL8125", "RTL8139", "RTL8152", "RTL8168", "TG3",    "TULIP",
-                                              "USBNET",  "VIRTIO",  "VMXNET3", "WD8003",  "XENNET"};
+/// DOS64's network card drivers, as NETDRIVERS lists them: the Time and Network categories need one. A Wi-Fi card is a
+/// network card once it has joined a network, which NET.CFG's Protocol TCPIP sections configure too.
+static const char *const network_drivers[] = {
+    "3C905",  "ASIX",  "AX88179", "E1000",  "E1000E",  "EEPRO100", "IGB",     "IPHETH",  "IWX",
+    "NE2000", "PCNET", "RHINE",   "ROCKER", "RTL8125", "RTL8139",  "RTL8152", "RTL8168", "RTL8XXXU",
+    "RTW88",  "TG3",   "TULIP",   "USBNET", "VIRTIO",  "VMXNET3",  "WD8003",  "XENNET"};
+
+/// The Wi-Fi drivers among them: the Network category's Wi-Fi networks page needs one.
+static const char *const wifi_drivers[] = {"IWX", "RTL8XXXU", "RTW88"};
 
 /** The driver @p name, without its extension: its index in the list, or -1. */
 static int find(const char *name)
@@ -105,6 +109,19 @@ bool configure_sound(void)
         int d = find(sound_drivers[i]);
 
         if(d >= 0 ? c.checks[d] : config_find_device(configure_original(FILE_CONFIG), sound_drivers[i]) >= 0)
+            return true;
+    }
+
+    return false;
+}
+
+bool configure_wifi(void)
+{
+    for(size_t i = 0; i < sizeof(wifi_drivers) / sizeof(wifi_drivers[0]); i++)
+    {
+        int d = find(wifi_drivers[i]);
+
+        if(d >= 0 ? c.checks[d] : config_find_device(configure_original(FILE_CONFIG), wifi_drivers[i]) >= 0)
             return true;
     }
 

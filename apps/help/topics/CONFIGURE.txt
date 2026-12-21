@@ -98,6 +98,14 @@ Network card's address
                   has a fixed address every card gets a Protocol TCPIP
                   section of its own, named by Bind; with every card on
                   DHCP, NET.CFG needs none.
+Wi-Fi networks    With a Wi-Fi card's driver chosen: the networks DOS64
+                  joins by itself as it starts and when a card is added,
+                  those of NET.CFG's Wi-Fi section for every card, in the
+                  order they are tried. Add asks for a network's name and
+                  its passphrase, shown as stars, none for an open
+                  network; a name listed gets the new passphrase. Remove
+                  takes one out, Up and Down move it. NET.CFG keeps the
+                  passphrases in the clear: see <NET.CFG>.
 Network client    DEVICE=SMB.SYS in CONFIG.SYS, after the network cards'
                   drivers: the <SMB.SYS> network client, which NET USE
                   needs to connect other computers' shares as drives.
@@ -188,7 +196,10 @@ CONFIGURE changes only the lines of its settings: every other line of
 CONFIG.SYS, AUTOEXEC.BAT, \DOS64\UNDELETE.INI, \DOS64\NET.CFG,
 \DOS64\VDM\VDM.INI, COMMAND.INI and LOADER.INI stays as it was, but for
 NET.CFG's Protocol TCPIP sections, which are written anew when a card's
-address changes, keeping the options CONFIGURE does not ask for. With a
+address changes, keeping the options CONFIGURE does not ask for, and the
+Network lines of NET.CFG's Wi-Fi section for every card, written anew in
+their order when they change; sections bound to one card stay as they
+are. The Changes page shows a Wi-Fi passphrase as stars. With a
 boot menu's blocks, CONFIG.SYS's settings go in its common part, before the
 first block or in a [COMMON] block. The old files are kept as CONFIG.BAK,
 AUTOEXEC.BAK, UNDELETE.BAK, NET.BAK, VDM.BAK, COMMAND.BAK and LOADER.BAK; a

@@ -67,9 +67,12 @@ add_executable(configure
     "${lib}/tui/backend/dos64.c"
     "${lib}/tui/src/dialog.c"
     "${lib}/tui/src/menu.c"
-    "${lib}/tui/src/screen.c")
+    "${lib}/tui/src/screen.c"
+    "${lib}/wificfg/src/edit.c"
+    "${lib}/wificfg/src/line.c")
 target_include_directories(configure PRIVATE "${lib}/base/include" "${lib}/efiboot/include" "${lib}/fs/include"
                                              "${lib}/hwmatch/include" "${lib}/nls/include" "${lib}/part/include"
-                                             "${lib}/shell/include" "${lib}/tui/include" "${CMAKE_CURRENT_SOURCE_DIR}")
+                                             "${lib}/shell/include" "${lib}/tui/include" "${lib}/wificfg/include"
+                                             "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(configure PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 set_target_properties(configure PROPERTIES OUTPUT_NAME CONFIGURE SUFFIX ".EXE" C_STANDARD 17)

@@ -19,13 +19,18 @@
 /**
  * @file network.c
  * @brief CONFIGURE's Network category, when a network card's driver is chosen: each card's address, DHCP or fixed, in
- * \DOS64\NET.CFG's Protocol TCPIP sections; the network client, SMB.SYS, in CONFIG.SYS after the cards' drivers; and
- * the SMB server, SERVER, in AUTOEXEC.BAT.
+ * \DOS64\NET.CFG's Protocol TCPIP sections; with a Wi-Fi card's driver, the Wi-Fi networks NET.CFG saves for DOS64 to
+ * join (D296); the network client, SMB.SYS, in CONFIG.SYS after the cards' drivers; and the SMB server, SERVER, in
+ * AUTOEXEC.BAT.
  *
  * One card a driver chosen, at most four, as NET.CFG has four Protocol TCPIP sections. Once NET.CFG has one, a card
  * that none configures has no address, so when any card's address changes every card gets a section of its own,
  * named by BIND; options of a card's section CONFIGURE does not ask for, as Host_Name, are kept. With every card on
  * DHCP and nothing else, NET.CFG needs none, DHCP being what every card does without it.
+ *
+ * The Wi-Fi networks are those of NET.CFG's first Wi-Fi section without Bind, the one every Wi-Fi card joins: listed in
+ * their order, which is the order they are tried in, added with their passphrase, typed in a field that shows stars,
+ * removed, and moved up and down. Sections bound to one card are kept as they are; lib/wificfg edits the text.
  */
 
 #include <ctype.h>
@@ -34,12 +39,14 @@
 #include <string.h>
 
 #include <dos64/dos64.h>
+#include <wificfg/wificfg.h>
 
 #include "configure.h"
 
 #define CARDS  4
-#define SLOTS  24
+#define SLOTS  32
 #define EXTRAS 8
+#define WIFI   16  ///< The Wi-Fi networks the page keeps, as many as NET.CFG's sections have.
 
 typedef struct
 {
@@ -62,6 +69,14 @@ static struct
 
     unsigned client, was_client;  ///< Whether CONFIG.SYS loads SMB.SYS, the network client.
     unsigned server, was_server;
+
+    // The Wi-Fi networks of NET.CFG's section for every card, in their order.
+    wificfg_network wifi[WIFI];
+    unsigned        wifi_count;
+    bool            wifi_changed;
+    int             wifi_selected;
+    char            wifi_labels[WIFI][72];
+    char           *wifi_items[WIFI];
 } c;
 
 /// NET.CFG.
@@ -314,6 +329,19 @@ static void read(void)
 
     c.server     = config_find_command(autoexec, "SERVER") >= 0 || net_start_server(autoexec) >= 0;
     c.was_server = c.server;
+
+    size_t length;
+    char  *netcfg = config_text_write(text, &length);
+
+    c.wifi_count = netcfg ? wificfg_list(netcfg, length, NULL, 0, c.wifi, WIFI) : 0;
+
+    if(c.wifi_count > WIFI) c.wifi_count = WIFI;
+
+    if(netcfg)
+    {
+        memset(netcfg, 0, length);
+        free(netcfg);
+    }
 }
 
 /// The pages.
@@ -421,6 +449,211 @@ CARD_PAGES(0)
 CARD_PAGES(1)
 CARD_PAGES(2)
 CARD_PAGES(3)
+
+/// The Wi-Fi networks.
+
+enum
+{
+    WIFI_ADD = 100,
+    WIFI_REMOVE,
+    WIFI_UP,
+    WIFI_DOWN,
+};
+
+static void wifi_labels(void)
+{
+    for(unsigned k = 0; k < c.wifi_count; k++)
+    {
+        char name[33];
+
+        for(unsigned i = 0; i < c.wifi[k].ssid_length; i++)
+            name[i] = c.wifi[k].ssid[i] >= 0x20 && c.wifi[k].ssid[i] <= 0x7E ? (char)c.wifi[k].ssid[i] : '?';
+
+        name[c.wifi[k].ssid_length] = '\0';
+        snprintf(c.wifi_labels[k], sizeof(c.wifi_labels[k]), "%2u. %-32s %s", k + 1, name,
+                 c.wifi[k].passphrase_length ? "with its passphrase" : "open, no passphrase");
+        c.wifi_items[k] = c.wifi_labels[k];
+    }
+}
+
+static bool valid_wifi(char **values, char *why, size_t size)
+{
+    size_t name = strlen(values[0]), passphrase = strlen(values[1]);
+
+    if(!name || name > WIFICFG_SSID_MAX || !wificfg_writable(values[0], name))
+        snprintf(why, size, "The network's name has 1 to 32 characters, as NET SCAN shows it, and no control one.");
+    else if(passphrase > WIFICFG_PASSPHRASE_MAX || (passphrase && !wificfg_writable(values[1], passphrase)))
+        snprintf(why, size, "The passphrase has up to 64 characters: 8 to 63, or 64 hexadecimal digits, for WPA2.");
+    else
+        return true;
+
+    return false;
+}
+
+/** Asks for a network's name and passphrase: saves it, in the place of the one of its name or at the end. */
+static void add_wifi(void)
+{
+    char name[WIFICFG_SSID_MAX + 2] = "", passphrase[WIFICFG_PASSPHRASE_MAX + 2] = "";
+
+    for(;;)
+    {
+        tui_control controls[20];
+        unsigned    n    = 0;
+        int         rows = 1 + configure_explain(controls, &n, 1,
+                                                 "The network's name, as NET SCAN lists it, and its passphrase, "
+                                                 "which the field shows as stars: none for an open network.");
+
+        controls[n++]  = (tui_control){.kind = TUI_LABEL, .row = rows + 1, .column = 2, .label = "&Network name:"};
+        unsigned field = n;
+        controls[n++]  = (tui_control){.kind       = TUI_FIELD,
+                                       .row        = rows + 1,
+                                       .column     = 20,
+                                       .width      = 34,
+                                       .text       = name,
+                                       .size       = sizeof(name),
+                                       .select_all = true};
+        controls[n++]  = (tui_control){.kind = TUI_LABEL, .row = rows + 3, .column = 2, .label = "&Passphrase:"};
+        controls[n++]  = (tui_control){.kind   = TUI_FIELD,
+                                       .row    = rows + 3,
+                                       .column = 20,
+                                       .width  = 34,
+                                       .text   = passphrase,
+                                       .size   = sizeof(passphrase),
+                                       .secret = true};
+        controls[n++]  = (tui_control){
+            .kind = TUI_BUTTON, .row = rows + 5, .column = 18, .label = "OK", .id = 1, .is_default = true};
+        controls[n++] = (tui_control){
+            .kind = TUI_BUTTON, .row = rows + 5, .column = 32, .label = "Cancel", .id = 0, .is_cancel = true};
+
+        int   r        = configure_run("Add a Wi-Fi network", controls, n, rows + 8, (int)field);
+        char *values[] = {name, passphrase}, why[120];
+
+        if(r != 1) break;
+
+        if(!valid_wifi(values, why, sizeof(why)))
+        {
+            tui_message(&configure.screen, "Add a Wi-Fi network", why, "OK", true);
+            continue;
+        }
+
+        wificfg_network network = {0};
+        unsigned        at      = c.wifi_count;
+
+        memcpy(network.ssid, name, strlen(name));
+        network.ssid_length = (uint8_t)strlen(name);
+        memcpy(network.passphrase, passphrase, strlen(passphrase));
+        network.passphrase_length = (uint8_t)strlen(passphrase);
+
+        for(unsigned k = 0; k < c.wifi_count; k++)
+            if(c.wifi[k].ssid_length == network.ssid_length && !memcmp(c.wifi[k].ssid, name, network.ssid_length))
+                at = k;
+
+        if(at < WIFI)
+        {
+            c.wifi[at] = network;
+
+            if(at == c.wifi_count) c.wifi_count++;
+
+            c.wifi_selected = (int)at;
+            c.wifi_changed  = true;
+        }
+        else
+            tui_message(&configure.screen, "Add a Wi-Fi network", "NET.CFG keeps up to 16 Wi-Fi networks.", "OK", true);
+
+        memset(&network, 0, sizeof(network));
+        break;
+    }
+
+    memset(passphrase, 0, sizeof(passphrase));
+}
+
+static int wifi_page(bool first)
+{
+    for(;;)
+    {
+        tui_control controls[24];
+        unsigned    n        = 0;
+        int         explains = configure_explain(
+            controls, &n, 1,
+            "The Wi-Fi networks DOS64 joins by itself, when it starts and whenever a Wi-Fi card is added: after a "
+            "scan, the first of this list that is in range, then the next when it cannot be joined. NET.CFG keeps "
+            "them with their passphrases, as they are typed: keep NET.CFG as you would keep a password. NET JOIN "
+            "/SAVE adds one too, and NET FORGET takes one out.");
+        int top    = 1 + explains + 1;
+        int height = 15 - top;
+
+        if(height < 5) height = 5;
+
+        wifi_labels();
+
+        if(c.wifi_selected >= (int)c.wifi_count) c.wifi_selected = c.wifi_count ? (int)c.wifi_count - 1 : 0;
+
+        controls[n++] =
+            (tui_control){.kind = TUI_LABEL, .row = top, .column = 2, .label = "&Networks, tried in order:"};
+        unsigned list = n;
+        controls[n++] = (tui_control){.kind     = TUI_LIST,
+                                      .row      = top + 1,
+                                      .column   = 2,
+                                      .width    = 56,
+                                      .height   = height,
+                                      .items    = (const char *const *)c.wifi_items,
+                                      .count    = c.wifi_count,
+                                      .selected = c.wifi_selected,
+                                      .top      = c.wifi_selected > height - 3 ? c.wifi_selected - (height - 3) : 0};
+        controls[n++] = (tui_control){
+            .kind = TUI_BUTTON, .row = top + 1, .column = 60, .width = 12, .label = "&Add", .id = WIFI_ADD};
+        controls[n++] = (tui_control){.kind     = TUI_BUTTON,
+                                      .row      = top + 3,
+                                      .column   = 60,
+                                      .width    = 12,
+                                      .label    = "&Remove",
+                                      .id       = WIFI_REMOVE,
+                                      .disabled = !c.wifi_count};
+        controls[n++] = (tui_control){.kind     = TUI_BUTTON,
+                                      .row      = top + 5,
+                                      .column   = 60,
+                                      .width    = 12,
+                                      .label    = "&Up",
+                                      .id       = WIFI_UP,
+                                      .disabled = c.wifi_count < 2};
+        controls[n++] = (tui_control){.kind     = TUI_BUTTON,
+                                      .row      = top + 7,
+                                      .column   = 60,
+                                      .width    = 12,
+                                      .label    = "Do&wn",
+                                      .id       = WIFI_DOWN,
+                                      .disabled = c.wifi_count < 2};
+        n             = configure_buttons(controls, n, top + height + 2, first, "&Next");
+
+        int r = configure_run("Wi-Fi networks", controls, n, top + height + 5, (int)list);
+        int k = controls[list].selected;
+
+        c.wifi_selected = k;
+
+        if(r == WIFI_ADD)
+            add_wifi();
+        else if(r == WIFI_REMOVE && k >= 0 && k < (int)c.wifi_count)
+        {
+            memmove(&c.wifi[k], &c.wifi[k + 1], (c.wifi_count - (unsigned)k - 1) * sizeof(c.wifi[0]));
+            memset(&c.wifi[--c.wifi_count], 0, sizeof(c.wifi[0]));
+            c.wifi_changed = true;
+        }
+        else if((r == WIFI_UP && k > 0 && k < (int)c.wifi_count) ||
+                (r == WIFI_DOWN && k >= 0 && k + 1 < (int)c.wifi_count))
+        {
+            int             other = r == WIFI_UP ? k - 1 : k + 1;
+            wificfg_network swap  = c.wifi[k];
+
+            c.wifi[k]       = c.wifi[other];
+            c.wifi[other]   = swap;
+            c.wifi_selected = other;
+            c.wifi_changed  = true;
+            memset(&swap, 0, sizeof(swap));
+        }
+        else if(r != WIFI_UP && r != WIFI_DOWN && r != WIFI_REMOVE)
+            return r;
+    }
+}
 
 static int client_page(bool first)
 {
@@ -553,9 +786,35 @@ static void apply_client(void)
     config_set_device(config, "SMB", line);
 }
 
+/** The Wi-Fi networks, when they changed, in the place of those of NET.CFG's section for every card. */
+static void apply_wifi(void)
+{
+    if(!c.wifi_changed) return;
+
+    config_text *text = configure_text(FILE_NETCFG);
+    size_t       length, result_length;
+    char        *before = config_text_write(text, &length);
+    char        *after  = before ? wificfg_set_networks(before, length, c.wifi, c.wifi_count, &result_length) : NULL;
+    config_text  edited;
+
+    if(after && config_text_read(&edited, after, result_length))
+    {
+        config_text_free(text);
+        *text = edited;
+    }
+
+    if(before) memset(before, 0, length);
+
+    if(after) memset(after, 0, result_length);
+
+    free(before);
+    free(after);
+}
+
 static void apply(void)
 {
     apply_cards();
+    apply_wifi();
     apply_client();
 
     if(c.server == c.was_server) return;
@@ -583,6 +842,7 @@ static const configure_page pages[] = {
     {"Network card 3's address", address_page_2,           fixed_2},
     {          "Network card 4",    card_page_3,        has_card_3},
     {"Network card 4's address", address_page_3,           fixed_3},
+    {          "Wi-Fi networks",      wifi_page,    configure_wifi},
     {          "Network client",    client_page, configure_network},
     {             "File server",    server_page, configure_network},
 };
