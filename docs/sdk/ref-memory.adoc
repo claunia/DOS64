@@ -1,0 +1,196 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The SDK's book: the reference's memory functions, DOS64's calls of group 04h.
+
+== Memory Functions
+
+These functions give the program memory beyond what C's `malloc` manages, and are DOS64's calls of group 04h. Memory
+comes in whole pages of 4 KB, and is the program's until it frees it or ends.
+
+[.function]
+=== dos64_allocate
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+void *dos64_allocate(size_t bytes, unsigned flags);
+----
+
+Description::
+The `dos64_allocate` function gives the program a new block of `bytes` bytes of memory, in whole pages, as INT 21h
+AH=48h did, with `flags`: `DOS64_MEMORY_ZERO` fills it with zeros, and `DOS64_MEMORY_EXECUTE` lets code run from it. The
+block is the program's until it frees it or ends. C's `malloc` takes its memory from here; a program uses this for large
+blocks, or for code.
+
+Returns::
+The block's address; for an error, a negated `DOS64_E_*` code cast to a pointer, which `DOS64_FAILED` tells.
+
+Errors::
+`DOS64_E_NO_MEMORY`, for no memory or a size of 0.
+
+See Also::
+`dos64_free`, `dos64_resize`, `dos64_query`
+
+Example::
++
+[source,c]
+----
+#include <stdio.h>
+#include <dos64/dos64.h>
+
+int main(void)
+{
+    char *block = dos64_allocate(1 << 20, DOS64_MEMORY_ZERO);
+
+    if(DOS64_FAILED(block)) return 1;
+
+    printf("A block of %lld bytes\n", (long long)dos64_query(block));
+    dos64_free(block);
+    return 0;
+}
+----
++
+produces the following:
++
+....
+A block of 1048576 bytes
+....
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_free
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_free(void *block);
+----
+
+Description::
+The `dos64_free` function frees the block `block` that `dos64_allocate` gave, as INT 21h AH=49h did.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_BLOCK` for an address that is no block of the program's.
+
+See Also::
+`dos64_allocate`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_resize
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_resize(void *block, size_t bytes);
+----
+
+Description::
+The `dos64_resize` function makes the block `block` `bytes` bytes long, in whole pages, where it is, as INT 21h AH=4Ah
+did: it never moves.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_BLOCK`, `DOS64_E_INVALID_PARAMETER` for a size of 0, and `DOS64_E_NO_MEMORY` when the pages after it
+are taken.
+
+See Also::
+`dos64_allocate`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_query
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_query(void *block);
+----
+
+Description::
+The `dos64_query` function gives the size of the block `block`, in whole pages; with NULL, how much memory is free for
+programs.
+
+Returns::
+The size in bytes.
+
+Errors::
+`DOS64_E_INVALID_BLOCK`.
+
+See Also::
+`dos64_allocate`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_map_low, dos64_unmap_low, dos64_unmap_low_pages
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_map_low(void *block, uint64_t linear);
+int64_t dos64_unmap_low(uint64_t linear);
+int64_t dos64_unmap_low_pages(uint64_t linear, uint64_t pages);
+----
+
+Description::
+These functions are the VDM's, for the memory DOS programs use. `dos64_map_low` shows the whole block `block` of the
+program's own also at `linear`, a page-aligned address below 4 GB: the same memory at two addresses, code included.
+`dos64_unmap_low` takes the alias at `linear` away; it goes too when the block is freed or shrunk, or the program ends.
+`dos64_unmap_low_pages` takes `pages` pages from `linear` out of an alias, so that accesses there fault, until the alias
+goes.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_ACCESS_DENIED` when the addresses are taken, and `DOS64_E_INVALID_BLOCK`.
+
+See Also::
+`dos64_allocate`
+
+Systems::
+DOS64

@@ -68,3 +68,11 @@ include::ref-console.adoc[]
 include::ref-files.adoc[]
 
 include::ref-directories.adoc[]
+
+include::ref-memory.adoc[]
+
+include::ref-time.adoc[]
+
+include::ref-devices.adoc[]
+
+include::ref-drives.adoc[]

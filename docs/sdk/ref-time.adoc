@@ -1,0 +1,223 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The SDK's book: the reference's time functions, DOS64's calls of group 05h.
+
+== Time Functions
+
+These functions read and set the date and time, convert between UTC and local time, time and wait, and set the time
+the computer switches itself on. They are DOS64's calls of group 05h. DOS64's clock counts UTC, and gives local time in
+the zone of `CONFIG.SYS`'s `TZ=`; C's `time` and `localtime` give the same.
+
+[.function]
+=== dos64_get_time, dos64_set_time
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_get_time(dos64_time *time);
+int64_t dos64_set_time(const dos64_time *time);
+----
+
+Description::
+The `dos64_get_time` function gives the local date and time, in the zone of `CONFIG.SYS`'s `TZ=`, in the `dos64_time` at
+`time`: its year, month, day, hour, minute, second and hundredths, as INT 21h AH=2Ah and AH=2Ch did. `dos64_set_time`
+sets them, and the computer's clock, as DATE and TIME do.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_DATA` for a date before 1980 or after 2099, or one that is not.
+
+See Also::
+`dos64_get_utc`, `dos64_time_zone_info`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_ticks, dos64_microseconds
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_ticks(void);
+int64_t dos64_microseconds(void);
+----
+
+Description::
+The `dos64_ticks` function gives the milliseconds since DOS64 started, and `dos64_microseconds` the microseconds, on the
+same clock: for timing, as the time of day can be set back.
+
+Returns::
+The milliseconds, or the microseconds.
+
+See Also::
+`dos64_sleep`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_get_utc, dos64_set_utc
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_get_utc(void);
+int64_t dos64_set_utc(int64_t microseconds);
+----
+
+Description::
+The `dos64_get_utc` function gives the time in UTC, in microseconds since 1 January 1970. `dos64_set_utc` sets the clock
+from it, and the RTC as `RTC=` says it keeps time, as NTP does.
+
+Returns::
+`dos64_get_utc`: the microseconds; `dos64_set_utc`: 0.
+
+Errors::
+`DOS64_E_INVALID_DATA` for a time before 1980 or after 2099.
+
+See Also::
+`dos64_get_time`, `dos64_convert_time`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_time_zone_info
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_time_zone_info(dos64_time_zone *zone);
+----
+
+Description::
+The `dos64_time_zone_info` function describes the time zone, from `CONFIG.SYS`'s `TZ=`, in the `dos64_time_zone` at
+`zone`, whose `size` the caller sets first: its IANA name, as `Europe/Madrid`, the abbreviation of the local time now,
+as `CEST`, its offset east of UTC in seconds, whether summer time is in force, and whether the RTC keeps UTC.
+
+Returns::
+0.
+
+See Also::
+`dos64_convert_time`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_convert_time
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_convert_time(dos64_zone_time *time, unsigned how);
+----
+
+Description::
+The `dos64_convert_time` function gives a time in UTC and in local time, from either, in the zone and at the offset in
+force then, in the `dos64_zone_time` at `time`. With `DOS64_CONVERT_FROM_UTC` its `utc` is given, with
+`DOS64_CONVERT_FROM_LOCAL` its `local`, both in seconds since 1970. Of a local hour that repeats as summer time ends,
+the first is taken, unless `DOS64_CONVERT_SECOND` is added; of one that summer time skips, as if the time before went
+on. The offset and whether it is summer time come back with it.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_PARAMETER` for other flags.
+
+See Also::
+`dos64_time_zone_info`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_sleep
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_sleep(uint64_t milliseconds);
+----
+
+Description::
+The `dos64_sleep` function waits `milliseconds` milliseconds, letting resident programs and the system work meanwhile.
+
+Returns::
+0.
+
+See Also::
+`dos64_ticks`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_wake
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_wake(int operation, const char *name, dos64_time *time);
+----
+
+Description::
+The `dos64_wake` function sets, reads or cancels the time the computer switches itself on, once DOS64 has switched it
+off, as ALARM and SCHEDULER do. Each program keeps its time under a `name` of its own, up to 15 characters, so that one
+does not undo another's; as DOS64 switches the computer off, the earliest still to come is set into the clock's alarm.
+`operation` is `DOS64_WAKE_SET`, `DOS64_WAKE_GET` or `DOS64_WAKE_CANCEL`, and `time` is local time. The times last until
+DOS64 switches the computer off or restarts.
+
+Returns::
+0 when the time is set or cancelled; for `DOS64_WAKE_GET`, 1 with the time in `time`, or 0 when the name has none.
+
+Errors::
+`DOS64_E_INVALID_DATA` for a time gone by, `DOS64_E_NOT_SUPPORTED` where the clock has no alarm that can switch the
+computer on, and `DOS64_E_NO_MEMORY` when too many programs have one.
+
+See Also::
+`dos64_get_time`
+
+Systems::
+DOS64

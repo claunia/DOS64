@@ -1,0 +1,86 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The SDK's book: the reference's device function, DOS64's call of group 06h.
+
+== Device Functions
+
+This function asks devices and drives what DOS's IOCTL asked them. It is DOS64's call of group 06h.
+
+[.function]
+=== dos64_ioctl
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_ioctl(int64_t handle, unsigned function,
+                    uint64_t argument);
+----
+
+Description::
++
+--
+The `dos64_ioctl` function asks the device or the drive of a handle for `function`, with `argument`, as INT 21h AH=44h
+did. The file and device functions take a handle:
+
+`DOS64_IOCTL_GET_INFO`::: The device information: `DOS64_DEVICE_CHAR` for a character device, with `DOS64_DEVICE_STDIN`,
+`_STDOUT`, `_NUL`, `_CLOCK`, `_RAW` and `_EOF`; for a file, its drive, 0 for A:.
+
+`DOS64_IOCTL_SET_INFO`::: Sets `DOS64_DEVICE_RAW` on a device, from `argument`.
+
+`DOS64_IOCTL_INPUT`, `DOS64_IOCTL_OUTPUT`::: 1 when input is waiting, or output can be written.
+
+`DOS64_IOCTL_FILE_EXTENTS`::: Where a file is on its drive, which `dos64_get_file_extents` asks.
+
+The drive functions take a drive in place of the handle: 0 for the current one, 1 for A:, or a disk from
+`DOS64_DISK_FIRST` on, in the order DOS64 found them:
+
+`DOS64_IOCTL_DISK_INFO`::: The drive's or disk's information, in a `dos64_disk_info`.
+
+`DOS64_IOCTL_READ_SECTORS`, `DOS64_IOCTL_WRITE_SECTORS`::: Reads or writes sectors, at most 1 MB, by a
+`dos64_sector_request`; a volume is written only while the caller holds its lock.
+
+`DOS64_IOCTL_LOCK_VOLUME`, `DOS64_IOCTL_UNLOCK_VOLUME`::: Dismounts a volume and keeps other programs off it, as FORMAT
+and CHKDSK /F do, and ends that.
+
+`DOS64_IOCTL_REMOVE_DISK`::: Removes the disk a drive is on safely, as EJECT does.
+
+`DOS64_IOCTL_IDENTIFY`, `DOS64_IOCTL_SMART`::: What the device says of itself, and its health.
+
+`DOS64_IOCTL_SCSI`::: Passes a SCSI command to the drive's device, as an ATAPI CD drive's.
+
+`DOS64_IOCTL_FLOPPY_INFO`, `DOS64_IOCTL_FORMAT_TRACK`, and the raw floppy functions::: FORMAT's and XDF's.
+
+Each function's argument and errors are described with its constant in `<dos64/syscalls.h>`.
+--
+
+Returns::
+What the function gives: its information, 1 or 0, or 0.
+
+Errors::
+`DOS64_E_INVALID_HANDLE`, `DOS64_E_INVALID_DRIVE`, `DOS64_E_INVALID_FUNCTION` for another function, and
+`DOS64_E_NOT_SUPPORTED` where a device cannot do it.
+
+See Also::
+`dos64_is_console`, `dos64_get_file_extents`, `dos64_get_drive_info`
+
+Systems::
+DOS64

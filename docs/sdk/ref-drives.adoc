@@ -1,0 +1,279 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The SDK's book: the reference's drive functions, DOS64's calls of group 07h.
+
+== Drive Functions
+
+These functions give the current drive and describe drives, and make drives of directories and of other drives, as
+SUBST, ASSIGN and JOIN do. They are DOS64's calls of group 07h. A drive is 1 for A: in most of them, and 0 for the
+current one; the current drive's own functions count from 0 for A:, as INT 21h's did.
+
+[.function]
+=== dos64_get_drive, dos64_set_drive
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_get_drive(void);
+int64_t dos64_set_drive(int drive);
+----
+
+Description::
+The `dos64_get_drive` function gives the current drive, 0 for A:, as INT 21h AH=19h did. `dos64_set_drive` makes `drive`
+current, 0 for A:, as AH=0Eh did: a drive that is not there is ignored, as on DOS.
+
+Returns::
+`dos64_get_drive`: the drive; `dos64_set_drive`: the number of drive letters, as `LASTDRIVE` sets it.
+
+See Also::
+`dos64_get_drive_info`, `dos64_chdir`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_get_drive_info
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_get_drive_info(int drive, dos64_drive_info *info);
+----
+
+Description::
+The `dos64_get_drive_info` function describes `drive`, 1 for A:, or 0 for the current one, in the `dos64_drive_info` at
+`info`: its file system's name, as `FAT32` or `exFAT`, its label and serial number, its cluster size, its clusters and
+those free, as INT 21h AH=36h gave the free space, its kind, `DOS64_DRIVE_FLOPPY`, `_FIXED`, `_CDROM`, `_RAM` or
+`_NETWORK`, and whether it is a SUBST or an assigned drive.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_DRIVE`, and `DOS64_E_NOT_READY` for a drive without its disk.
+
+See Also::
+`dos64_set_label`, `dos64_ioctl`
+
+Example::
++
+[source,c]
+----
+#include <stdio.h>
+#include <dos64/dos64.h>
+
+int main(void)
+{
+    dos64_drive_info drive;
+
+    if(dos64_get_drive_info(3, &drive) < 0) return 1;
+
+    uint64_t free = drive.free_clusters * drive.cluster_size / 1024;
+
+    printf("C: is %s, %llu KB free\n", drive.filesystem,
+           (unsigned long long)free);
+    return 0;
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_set_label
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_set_label(int drive, const char *label);
+----
+
+Description::
+The `dos64_set_label` function sets the volume label of `drive`, 1 for A:, or 0 for the current one, to `label`, as
+LABEL does.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_DRIVE`, a SUBST or an assigned letter included, and `DOS64_E_WRITE_PROTECT` where the file system
+cannot change its label.
+
+See Also::
+`dos64_get_drive_info`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_floppy_letter
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_floppy_letter(unsigned letter);
+----
+
+Description::
+A single floppy drive is both A: and B:, as in DOS, one letter at a time. The `dos64_floppy_letter` function tells which
+letter it is now when `letter` is 0, as DOS kept it at 0050h:0004h, and makes it the other letter when `letter` is 1 for
+A: or 2 for B:, without asking for that letter's diskette, as a program does that asked for it on its own screen. What
+was written to the other letter's diskette is written out first.
+
+Returns::
+The letter the drive is: 1 for A:, 2 for B:, or 0 when neither has been used yet.
+
+Errors::
+`DOS64_E_INVALID_FUNCTION` when A: and B: are not one drive.
+
+See Also::
+`dos64_hook`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_subst, dos64_unsubst, dos64_subst_path
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_subst(int drive, const char *path);
+int64_t dos64_unsubst(int drive);
+int64_t dos64_subst_path(int drive, char *buffer, size_t size);
+----
+
+Description::
+The `dos64_subst` function makes `drive`, 1 for A:, a SUBST drive for the directory `path` of another drive, as SUBST
+does: a path on it means the directory on its host. `dos64_unsubst` ends a SUBST drive, and `dos64_subst_path` gives the
+directory it stands for, as `C:\DIR`, in `buffer` of `size` bytes.
+
+Returns::
+`dos64_subst` and `dos64_unsubst`: 0; `dos64_subst_path`: the length of the path.
+
+Errors::
+`DOS64_E_INVALID_DRIVE` for a letter past `LASTDRIVE` or in use, or for `dos64_unsubst` and `dos64_subst_path` one that
+is no SUBST drive or is current, `DOS64_E_PATH_NOT_FOUND` for no directory, and `DOS64_E_BUFFER_TOO_SMALL`.
+
+See Also::
+`dos64_join`, `dos64_assign`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_assign, dos64_assigned
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_assign(int drive, int to);
+int64_t dos64_assigned(int drive);
+----
+
+Description::
+The `dos64_assign` function sends `drive`'s requests to drive `to`, both 1 for A:, as ASSIGN does; `to` 0 ends that. The
+disk IOCTLs are not sent on, as MS-DOS's were not. `dos64_assigned` tells which drive `drive` is assigned to.
+
+Returns::
+`dos64_assign`: 0; `dos64_assigned`: the drive, 1 for A:, or 0 when it is not assigned.
+
+Errors::
+`DOS64_E_INVALID_DRIVE` when `to` is no drive, is the drive itself or is assigned, or another drive is assigned to
+`drive`.
+
+See Also::
+`dos64_subst`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_join, dos64_unjoin, dos64_join_path
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_join(int drive, const char *path);
+int64_t dos64_unjoin(int drive);
+int64_t dos64_join_path(int drive, char *buffer, size_t size);
+----
+
+Description::
+The `dos64_join` function joins `drive`, 1 for A:, to the empty directory `path` of another drive, as JOIN does: the
+directory is the drive's root, and the drive's letter is no drive until `dos64_unjoin`. `dos64_join_path` gives the
+directory a joined drive is, as `C:\MNT`, in `buffer` of `size` bytes.
+
+Returns::
+`dos64_join` and `dos64_unjoin`: 0; `dos64_join_path`: the length of the path.
+
+Errors::
+`DOS64_E_INVALID_DRIVE` when either drive is not one of its own, as a SUBST drive or a share, the drive is current or
+has drives joined to it, the path is a root, or for `dos64_unjoin` and `dos64_join_path` the drive is not joined;
+`DOS64_E_PATH_NOT_FOUND` for no directory, and `DOS64_E_ACCESS_DENIED` when it is not empty.
+
+See Also::
+`dos64_subst`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_xdf
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_xdf(int setting);
+----
+
+Description::
+The `dos64_xdf` function turns IBM's XDF view of the floppy controller's drives on with 1, as XDF.COM does, and off with
+0, as XDF /U does: with it on, an XDF diskette is read and written as its logical sectors, which the FAT driver mounts.
+The diskettes in the drives are looked at again when it changes. -1 only asks.
+
+Returns::
+The setting before.
+
+Systems::
+DOS64
