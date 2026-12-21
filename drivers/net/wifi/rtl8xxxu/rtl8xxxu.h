@@ -5,6 +5,7 @@
  * Copyright (c) 2014 Kevin Lo <kevlo@FreeBSD.org>
  * Copyright (c) 2015 Stefan Sperling <stsp@openbsd.org>
  * Copyright (c) 2016 Nathanial Sloss <nathanialsloss@yahoo.com.au>
+ * Copyright (c) 2016 Andriy Voskoboinyk <avos@FreeBSD.org>
  * Copyright (c) 2026 Natalia Portillo.
  *
  * Permission to use, copy, modify, and distribute this software for any
@@ -22,16 +23,18 @@
 /**
  * @file rtl8xxxu.h
  * @brief RTL8XXXU.SYS's logic that needs no device, which the host's unit tests compile: the chip's identification,
- * its EFUSE ROM, its firmware's file and header, its transmit power, the frames of a bulk IN transfer, and the
- * descriptor of a frame sent.
+ * its EFUSE ROM, its firmware's file and header, its transmit power, the frames of a bulk IN transfer, the
+ * descriptor of a frame sent, and 802.11n's capabilities and rate adaptation.
  *
  * Ported from OpenBSD's rtwn.c (1.63) and if_urtwn.c (1.115), ISC license, by Damien Bergamini, Kevin Lo, Stefan
- * Sperling and Nathanial Sloss, for the RTL8188C, RTL8192C and RTL8188E on USB only.
+ * Sperling and Nathanial Sloss, and for 802.11n from FreeBSD's rtwn, ISC license, by Andriy Voskoboinyk, for the
+ * RTL8188C, RTL8192C and RTL8188E on USB only.
  */
 
 #ifndef RTL8XXXU_H
 #define RTL8XXXU_H
 
+#include <dos64/driver.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -159,6 +162,9 @@ extern "C"
         uint32_t truncated;   ///< Transfers whose descriptors run past their end.
         uint32_t empty;       ///< Transfers whose first descriptor tells of no frame.
         uint32_t reports;     ///< The RTL8188E's reports of frames sent and of the chip's, which are not frames.
+        uint32_t tx_acked;    ///< Of the RTL8188E's reports of frames sent, those acknowledged, as urtwn counts them,
+        uint32_t tx_retried;  ///< and those retried.
+        uint8_t  tx_final_rate;  ///< The rate index the last frame reported went at, at last.
     } rtl8xxxu_rx_stats;
 
     typedef void (*rtl8xxxu_rx_handler)(void *context, const rtl8xxxu_rx_frame *frame);
@@ -276,6 +282,102 @@ extern "C"
      * Management frames, which the chip is not given to decrypt, go as they came: the layer protects and checks them.
      */
     unsigned rtl8xxxu_rx_security(const uint8_t *frame, uint32_t length, int pairwise_index, uint8_t group_keys);
+
+/// 802.11n and the rate adaptation (ht.c).
+#define RTL8XXXU_RATE_COUNT 28  ///< The rate indexes: CCK 0-3, OFDM 4-11, MCS 0-15 12-27.
+
+    /** The rate of rate index @p rate_index in kbit/s: 802.11n's at 20 or 40 MHz, with either guard interval. */
+    uint32_t rtl8xxxu_rate_kbps(unsigned rate_index, bool bw40, bool short_gi);
+
+    /**
+     * The chip's HT capabilities, as dos64_wifi_ht takes them: every chain listening, the short guard interval at
+     * 20 MHz, A-MPDUs of 64 KiB, MCS 0 to 7 for each receive chain, and the streams sent when they are fewer.
+     */
+    void rtl8xxxu_ht_capabilities(uint32_t chip, uint16_t *capabilities, uint8_t *ampdu, uint8_t mcs[16]);
+
+    /** The connection to the access point, as set_peer tells it: what the rate adaptation and the descriptors take. */
+    typedef struct
+    {
+        bool     ht;         ///< HT: MCS in the rates.
+        bool     qos;        ///< QoS data frames, and the network's EDCA parameters.
+        bool     short_gi;   ///< The short guard interval, which both take at the width used.
+        bool     force_11b;  ///< The RTL8188E's 802.11b mode with an access point of 802.11b's rates alone.
+        uint8_t  mode;       ///< The rate adaptation's mode, R92C_RAID_*.
+        uint8_t  slot;       ///< The slot time in microseconds: 9 when the access point uses the short slot, else 20.
+        uint8_t  primary;    ///< The channel.
+        uint8_t  center;     ///< The channel the radio is tuned to.
+        uint32_t rates;      ///< The rates both have, by rate index: bits 0-11 legacy, 12-27 MCS 0-15.
+        uint32_t basic;      ///< The basic rates.
+        uint8_t  max_rate;   ///< The fastest rate index of the rates, and of the basic ones.
+        uint8_t  max_basic;
+        uint8_t  ladder[RTL8XXXU_RATE_COUNT];  ///< AMRR's rates from the slowest: the MCS on an HT network.
+        unsigned ladder_count;
+    } rtl8xxxu_link;
+
+    /**
+     * The connection to the access point @p peer, as rtwn_ra_init() reckons its rates and FreeBSD's r92c_init_ra()
+     * adds the MCS both have, those of the streams the chip sends: false when they have no rate in common.
+     */
+    bool rtl8xxxu_link_init(rtl8xxxu_link *link, uint32_t chip, const dos64_wifi_peer *peer);
+
+    /** MACID_CONFIG's mask: the mode in its top 4 bits, then the rates, or only the basic ones for group frames. */
+    uint32_t rtl8xxxu_ra_mask(const rtl8xxxu_link *link, bool broadcast);
+
+    /** The bytes of R92C_CMD_MACID_CONFIG (struct r92c_fw_cmd_macid_cfg) for MAC ID @p macid. */
+    void rtl8xxxu_macid_config(uint8_t macid, uint32_t mask, bool short_gi, uint8_t command[5]);
+
+    /**
+     * Lays out the firmware's command @p id with its @p length bytes, up to 5, as rtwn_fw_cmd() writes it for the
+     * RTL8188C and RTL8192C: @p box goes in HMEBOX, written last as it starts the firmware, and @p ext before it in
+     * HMEBOX_EXT, for a command longer than 3 bytes, which is then extended. Returns whether it is.
+     */
+    bool rtl8xxxu_h2c(uint8_t id, const uint8_t *message, unsigned length, uint32_t *box, uint16_t *ext);
+
+    /**
+     * The average signal the firmware's rate adaptation is told, as rtwn_update_avgrssi() keeps it: a frame's
+     * signal @p rssi in dBm at rate index @p rate taken into @p average, -1 for none yet.
+     */
+    int rtl8xxxu_avg_pwdb(uint32_t chip, unsigned rate, int rssi, int average);
+
+    /** An EDCA_*_PARAM register's value for the access category @p edca, with a slot of @p slot microseconds. */
+    uint32_t rtl8xxxu_edca_param(const dos64_wifi_edca *edca, unsigned slot);
+
+    /** ACMHWCTRL's value: hardware admission control, with the queues it is mandatory for. */
+    uint8_t rtl8xxxu_acm(const dos64_wifi_edca edca[4]);
+
+    /** AMRR's state for the access point (struct ieee80211_amrr_node), and the rate it chose, in the link's ladder. */
+    typedef struct
+    {
+        unsigned success, success_threshold;
+        bool     recovery;
+        unsigned txcnt, retrycnt;  ///< Frames acknowledged, and frames retried, since the last choice.
+        unsigned rate;
+    } rtl8xxxu_amrr;
+
+    void rtl8xxxu_amrr_init(rtl8xxxu_amrr *amrr);
+
+    /**
+     * ieee80211_amrr_choose(): one rate up after enough frames with few retries, one down with many, among the @p
+     * count rates. Returns 1, -1, or 0 for no change.
+     */
+    int rtl8xxxu_amrr_choose(rtl8xxxu_amrr *amrr, unsigned count);
+
+    /** The TID of a QoS data frame, 0 for any other frame. */
+    unsigned rtl8xxxu_tx_tid(const uint8_t *frame, size_t length);
+
+    /** The access category of TID @p tid, RTL8XXXU_AC_*, as 802.11's user priorities map to them. */
+    unsigned rtl8xxxu_tid_ac(unsigned tid);
+
+    /**
+     * Fills the RTL8XXXU_TX_DESCRIPTOR bytes at @p descriptor for a unicast data frame to the access point of @p link,
+     * as urtwn_tx_fill_desc() and FreeBSD's r92c_fill_tx_desc() do: the BSS's MAC ID, the queue of its TID, the link's
+     * rate adaptation mode, and its QoS or the chip's sequence numbers. With @p rate_index -1, the firmware's rate
+     * adaptation chooses its rate (the RTL8188C and RTL8192C); else the frame goes at that rate, the short guard
+     * interval for an MCS when the link has it, with the RTL8188E's report of it sent when @p report. Returns
+     * RTL8XXXU_TX_DESCRIPTOR.
+     */
+    size_t rtl8xxxu_tx_link_descriptor(uint8_t *descriptor, const uint8_t *frame, size_t length, uint32_t chip,
+                                       const rtl8xxxu_link *link, int rate_index, bool report);
 
 #ifdef __cplusplus
 }

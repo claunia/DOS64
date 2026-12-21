@@ -17,8 +17,11 @@ to list. It scans once as the adapter is plugged in, and again whenever a
 program asks.
 
 An adapter joins an open network, or a WPA2-Personal or WPA3-Personal one
-with its passphrase, at 802.11b and g's speeds, up to 54 Mbit/s; a network
-that takes both WPA2 and WPA3 is joined with WPA3. Once joined, the adapter
+with its passphrase; a network that takes both WPA2 and WPA3 is joined with
+WPA3. An 802.11n network is joined at 802.11n's speeds on a 20 MHz channel:
+up to 72.2 Mbit/s with one antenna (the RTL8188CUS and RTL8188EUS) and
+144.4 Mbit/s with two (the RTL8192CU). Other networks are joined at 802.11b
+and g's speeds, up to 54 Mbit/s. Once joined, the adapter
 is a network interface like a network card, which DHCP configures as
 NET.CFG says, under the driver's name, RTL8XXXU. NET SCAN lists the
 networks and joins one, and NET JOIN joins one by its name. The networks
@@ -61,9 +64,20 @@ The adapter encrypts and decrypts a WPA2 or WPA3 network's data frames
 itself, with the keys DOS64 agrees with the access point; DOS64 encrypts
 and decrypts the protected management frames, and any frame of a key the
 adapter does not take. The system's log tells each key put in the adapter
-and the first frames it decrypted. The adapter sends data at 24 Mbit/s, or
-11 on a network of 802.11b only. 802.11n's speeds, WPA and WEP are not
-supported in this version.
+and the first frames it decrypted. WPA and WEP are not supported in this
+version.
+
+The adapter chooses the speed it sends data at by itself, from the rates
+both it and the network have, faster while frames get through and slower
+when they need to be sent again: the RTL8188CUS and RTL8192CU's firmware
+does it, told the signal every 2 seconds; for the RTL8188EUS, the driver
+does it every 2 seconds, from the adapter's reports of the frames it sent.
+IPCONFIG shows the speed: the one the RTL8188EUS uses, and the fastest the
+RTL8188CUS and RTL8192CU may use, as their firmware does not tell its
+choice. On a network with WMM, data frames go with the network's
+priorities and timing. The system's log tells the network's rates, the
+speeds allowed, each change of speed, and the first frames received at
+802.11n's speeds.
 
 The driver is ported from OpenBSD's urtwn driver.
 

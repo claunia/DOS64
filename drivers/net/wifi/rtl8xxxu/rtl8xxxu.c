@@ -5,6 +5,7 @@
  * Copyright (c) 2014 Kevin Lo <kevlo@FreeBSD.org>
  * Copyright (c) 2015 Stefan Sperling <stsp@openbsd.org>
  * Copyright (c) 2016 Nathanial Sloss <nathanialsloss@yahoo.com.au>
+ * Copyright (c) 2016 Andriy Voskoboinyk <avos@FreeBSD.org>
  * Copyright (c) 2026 Natalia Portillo.
  *
  * Permission to use, copy, modify, and distribute this software for any
@@ -25,7 +26,8 @@
  * kernel's 802.11 layer.
  *
  * Ported from OpenBSD's urtwn(4) and rtwn (if_urtwn.c 1.115, rtwn.c 1.63, r92creg.h 1.32, ISC license, by Damien
- * Bergamini, Kevin Lo, Stefan Sperling and Nathanial Sloss) to DOS64's driver interface, for the RTL8188C, RTL8192C
+ * Bergamini, Kevin Lo, Stefan Sperling and Nathanial Sloss), with what OpenBSD's rtwn lacks of 802.11n from FreeBSD's
+ * rtwn (ISC license, by Andriy Voskoboinyk), to DOS64's driver interface, for the RTL8188C, RTL8192C
  * and RTL8188E on USB only: the chip's identification, its EFUSE ROM, powering it on, the LLT, DMA, MAC, baseband and
  * RF set-up, the 8051's firmware from linux-firmware, the receive filter, EDCA, the CAM, IQ and LC calibration, the PA
  * bias, and setting a 20 MHz channel are rtwn's and urtwn's, in the order rtwn_init() runs them, and sending a
@@ -49,10 +51,17 @@
  * one run shows where it stops; so are the first frames received and sent, the keys put in the CAM, by entry, ID and
  * kind, never their bytes, and the first frames the chip decrypted and passed encrypted.
  *
- * Left out: the RTL8188F, RTL8192E and RTL8723A, the PCI chips, the firmware's commands and rate adaptation, the
- * RTL8188E's reports of frames sent for AMRR, WEP and TKIP keys, 802.11n's rates and 40 MHz channels, TSF
- * synchronization and power saving, RTS and CTS protection, the short slot and preamble, the LEDs, the periodic
- * temperature calibration, and powering the chip off when the driver lets it go.
+ * 802.11n (D297): the device declares its HT capabilities, QoS and rate control (ht.c). Once associated, set_peer
+ * tells it of the access point, and the rate adaptation is set up for it as rtwn_ra_init() does: on the RTL8188C and
+ * RTL8192C, the firmware's, by its MACID_CONFIG commands (rtwn_r92c_ra_init()) with the MCS and the short guard
+ * interval as FreeBSD's r92c_init_ra() adds them, after FreeBSD's media status, and told the average signal every 2
+ * seconds (rtwn_calib()); on the RTL8188E, which has none in its firmware, urtwn's AMRR in the driver, from the chip's
+ * reports of frames sent, every 2 seconds (urtwn_calib_cb()). The slot, and with QoS the network's EDCA parameters,
+ * are set as rtwn_updateslot() and rtwn_updateedca() set them; data frames go by their TID's queue and endpoint.
+ *
+ * Left out: the RTL8188F, RTL8192E and RTL8723A, the PCI chips, WEP and TKIP keys, A-MPDUs sent, TSF synchronization
+ * and power saving, RTS and CTS protection, the short preamble, the LEDs, the periodic temperature calibration, and
+ * powering the chip off when the driver lets it go.
  */
 
 #include <dos64/driver.h>
@@ -75,6 +84,10 @@
 #define CAM_TRIES    10                               ///< CAMCMD's reads before a CAM write is taken as timed out.
 #define CCMP_MIC     8                                ///< The MIC's bytes the chip leaves after a frame it decrypted.
 #define KEYS_SHOWN   8                                ///< Frames decrypted, passed encrypted, dropped, logged.
+#define CALIB_MS     2000                             ///< urtwn_next_calib()'s period: the rate adaptation's.
+#define RATES_SHOWN  32                               ///< The rate changes logged, then one in a hundred.
+#define QOS_SHOWN    8                                ///< And the first QoS data frames sent.
+#define FW_TRIES     100                              ///< HMETFR's reads before a mailbox is taken as busy.
 
 /// The chips' vendor request, to read and write registers.
 #define R92C_REQ_REGS          0x05
@@ -262,6 +275,19 @@ typedef struct
     int      cam_pairwise;
     uint8_t  cam_groups;
     uint32_t rx_decrypted, rx_encrypted, rx_key_drops, tx_encrypted;
+
+    // The access point set_peer told of, and the rate adaptation for it: the RTL8188C and RTL8192C's firmware's, told
+    // the average signal every 2 seconds; the RTL8188E's AMRR, from its reports of frames sent, every 2 seconds.
+    void         *slot;
+    unsigned      fwcur;  ///< The firmware's next mailbox.
+    bool          linked;
+    rtl8xxxu_link link;
+    rtl8xxxu_amrr amrr;
+    uint32_t      amrr_acked, amrr_retried;  ///< The reports' counts AMRR last took.
+    int           avg_pwdb;
+    int           timer;
+    uint32_t      rate_changes, qos_sent;
+    unsigned      ht_frames_shown;
 } rtl8xxxu;
 
 /// The devices, by slot: a listen's and deferred work's context is its slot, which empties as it goes.
@@ -1841,6 +1867,7 @@ static void leave(rtl8xxxu *r)
 }
 
 static void frame_received(void *context, const rtl8xxxu_rx_frame *f);
+static void rate_text(char *text, size_t size, unsigned rate_index);
 
 static void process(void *slot)
 {
@@ -2048,18 +2075,22 @@ static int wifi_set_filter(void *context, unsigned filter, const uint8_t bssid[6
 }
 
 /**
- * Sends a frame in one bulk OUT transfer, after its descriptor: a unicast data frame with its rate by the best effort
- * queue's endpoint, any other frame by the management queue's.
+ * Sends a frame in one bulk OUT transfer, after its descriptor: a unicast data frame by its TID's queue's endpoint, at
+ * the rate adaptation's rate once set_peer told of the access point, or at the rate the layer gives; any other frame
+ * by the management queue's.
  */
 static int wifi_transmit(void *context, const void *frame, size_t length, unsigned rate)
 {
-    rtl8xxxu *r     = context;
-    int       index = rtl8xxxu_tx_rate(rate);
+    rtl8xxxu      *r     = context;
+    const uint8_t *f     = frame;
+    int            index = rtl8xxxu_tx_rate(rate);
+    bool           udata = rtl8xxxu_tx_is_data(frame, length);
 
     // A protected data frame, when the pairwise key is in the CAM, is the chip's to encrypt: it goes as a data frame
     // even without a rate, as an EAPOL frame's, at 1 Mbit/s then, as urtwn sends every data frame.
-    bool encrypt = rtl8xxxu_tx_is_data(frame, length) && (((const uint8_t *)frame)[1] & 0x40) && r->cam_pairwise >= 0;
-    bool data    = (rate || encrypt) && rtl8xxxu_tx_is_data(frame, length);
+    bool encrypt = udata && (f[1] & 0x40) && r->cam_pairwise >= 0;
+    bool linked  = udata && r->linked && rate == 0;
+    bool data    = (rate || encrypt || linked) && udata;
 
     if(length < 24 || RTL8XXXU_TX_DESCRIPTOR + length > TX_SIZE || index < 0) return -DOS64_E_INVALID_PARAMETER;
 
@@ -2068,8 +2099,26 @@ static int wifi_transmit(void *context, const void *frame, size_t length, unsign
     r->busy++;
     r->sending = true;
 
-    if(data)
+    unsigned ac = RTL8XXXU_AC_VO;
+
+    if(linked)
+    {
+        // The rate adaptation's: the RTL8188E's AMRR's rate, reported back; the firmware's for the others.
+        bool r88e = (r->chip & RTL8XXXU_CHIP_88E) != 0;
+
+        index = r88e ? r->link.ladder[r->amrr.rate] : -1;
+        rtl8xxxu_tx_link_descriptor(r->tx, frame, length, r->chip, &r->link, index, r88e);
+        ac = rtl8xxxu_tid_ac(rtl8xxxu_tx_tid(frame, length));
+
+        if((f[0] & 0x80) && ++r->qos_sent <= QOS_SHOWN)
+            trace(r, "QoS data frame %u sent: TID %u, queue %u, %zu bytes, %s", r->qos_sent,
+                  rtl8xxxu_tx_tid(frame, length), ac, length, index < 0 ? "at the firmware's rate" : "at AMRR's rate");
+    }
+    else if(data)
+    {
         rtl8xxxu_tx_data_descriptor(r->tx, frame, length, (unsigned)index, r->chip);
+        ac = RTL8XXXU_AC_BE;
+    }
     else
         rtl8xxxu_tx_descriptor(r->tx, frame, length, (unsigned)index);
 
@@ -2077,7 +2126,7 @@ static int wifi_transmit(void *context, const void *frame, size_t length, unsign
 
     memcpy(r->tx + RTL8XXXU_TX_DESCRIPTOR, frame, length);
 
-    unsigned pipe     = rtl8xxxu_tx_pipe(r->ntx, data ? RTL8XXXU_AC_BE : RTL8XXXU_AC_VO);
+    unsigned pipe     = rtl8xxxu_tx_pipe(r->ntx, ac);
     uint32_t transfer = (uint32_t)(RTL8XXXU_TX_DESCRIPTOR + length);
     int      got      = dos64k_usb_transfer(r->usb, r->out[pipe], r->tx, transfer, TX_TIMEOUT);
 
@@ -2085,8 +2134,7 @@ static int wifi_transmit(void *context, const void *frame, size_t length, unsign
     if(got == (int)transfer && r->out_max_packet[pipe] && transfer % r->out_max_packet[pipe] == 0)
         got = dos64k_usb_transfer(r->usb, r->out[pipe], r->tx, 0, TX_TIMEOUT) == 0 ? (int)transfer : -1;
 
-    const uint8_t *f  = frame;
-    bool           ok = got == (int)transfer;
+    bool ok = got == (int)transfer;
 
     if(ok)
         r->sent++;
@@ -2115,22 +2163,32 @@ static void frame_received(void *context, const rtl8xxxu_rx_frame *f)
 {
     rtl8xxxu *r = context;
 
-    if(r->frames_shown < FRAMES_SHOWN)
+    // The signal the firmware's rate adaptation is told, while joined.
+    if(r->linked && f->rssi_known) r->avg_pwdb = rtl8xxxu_avg_pwdb(r->chip, f->rate, f->rssi, r->avg_pwdb);
+
+    // The first frames, and the first HT frames once joined: their type and subtype, and their transmitter.
+    bool show = r->frames_shown < FRAMES_SHOWN || (r->linked && f->ht && r->ht_frames_shown < FRAMES_SHOWN);
+
+    if(show)
     {
-        // The first frames: their type and subtype, and their transmitter when they have one.
         const uint8_t *p = f->frame;
+        char           rate[16];
 
         r->frames_shown++;
 
+        if(r->linked && f->ht) r->ht_frames_shown++;
+
+        rate_text(rate, sizeof(rate), f->rate < RTL8XXXU_RATE_COUNT ? f->rate : 0);
+
         if(f->length >= 16)
             trace(r,
-                  "frame %u on channel %u: %u bytes, type %u subtype %u, rate %u%s, %d dBm%s, from %02X:%02X:%02X:"
+                  "frame %u on channel %u: %u bytes, type %u subtype %u, at %s%s, %d dBm%s, from %02X:%02X:%02X:"
                   "%02X:%02X:%02X",
-                  r->frames_shown, r->channel, f->length, (p[0] >> 2) & 3, p[0] >> 4, f->rate, f->ht ? " (HT)" : "",
+                  r->frames_shown, r->channel, f->length, (p[0] >> 2) & 3, p[0] >> 4, rate, f->ht ? " (HT)" : "",
                   f->rssi, f->rssi_known ? "" : " (none)", p[10], p[11], p[12], p[13], p[14], p[15]);
         else
-            trace(r, "frame %u on channel %u: %u bytes, type %u subtype %u, rate %u%s", r->frames_shown, r->channel,
-                  f->length, (p[0] >> 2) & 3, p[0] >> 4, f->rate, f->ht ? " (HT)" : "");
+            trace(r, "frame %u on channel %u: %u bytes, type %u subtype %u, at %s%s", r->frames_shown, r->channel,
+                  f->length, (p[0] >> 2) & 3, p[0] >> 4, rate, f->ht ? " (HT)" : "");
     }
 
     // A data frame the chip decrypted goes without its MIC; one of a key in the CAM it did not decrypt, not at all.
@@ -2265,6 +2323,266 @@ static void wifi_delete_key(void *context, const dos64_wifi_key *key)
     leave(r);
 }
 
+/// 802.11n and the rate adaptation (ht.c): set_peer, the firmware's commands, AMRR and get_rate.
+
+/**
+ * Sends the RTL8188C or RTL8192C's firmware a command, as rtwn_fw_cmd() does: once its mailbox is empty, the extended
+ * bytes first, then the mailbox's word, which starts the firmware.
+ */
+static bool fw_cmd(rtl8xxxu *r, uint8_t id, const uint8_t *message, unsigned length)
+{
+    unsigned tries = 0;
+
+    while(read_1(r, R92C_HMETFR) & (1u << r->fwcur))
+        if(++tries >= FW_TRIES || r->failed)
+        {
+            trace(r, "firmware command %u not sent: mailbox %u stays busy (HMETFR %02X)", id, r->fwcur,
+                  read_1(r, R92C_HMETFR));
+            return false;
+        }
+
+    uint32_t box;
+    uint16_t ext;
+
+    if(rtl8xxxu_h2c(id, message, length, &box, &ext)) write_2(r, R92C_HMEBOX_EXT(r->fwcur), ext);
+
+    write_4(r, R92C_HMEBOX(r->fwcur), box);
+    r->fwcur = (r->fwcur + 1) % R92C_H2C_NBOX;
+    return !r->failed;
+}
+
+/** The text of a rate index, for the log: "MCS 7", "54 Mbit/s". */
+static void rate_text(char *text, size_t size, unsigned rate_index)
+{
+    uint32_t kbps = rtl8xxxu_rate_kbps(rate_index, false, false);
+
+    if(rate_index >= RTL8XXXU_RATE_MCS0)
+        dos64k_format(text, size, "MCS %u", rate_index - RTL8XXXU_RATE_MCS0);
+    else
+        dos64k_format(text, size, "%u%s Mbit/s", kbps / 1000, kbps % 1000 ? ".5" : "");
+}
+
+/** The EDCA parameters of the network's WMM, as rtwn_updateedca() sets them, and the slot, as rtwn_updateslot(). */
+static void update_edca(rtl8xxxu *r, const dos64_wifi_peer *peer)
+{
+    static const uint16_t reg[4] = {R92C_EDCA_BE_PARAM, R92C_EDCA_BK_PARAM, R92C_EDCA_VI_PARAM, R92C_EDCA_VO_PARAM};
+
+    write_1(r, R92C_SLOT, r->link.slot);
+
+    if(!r->link.qos)
+    {
+        trace(r, "slot %u us; EDCA stays 802.11g's, without QoS", r->link.slot);
+        return;
+    }
+
+    for(unsigned ac = 0; ac < 4; ac++) write_4(r, reg[ac], rtl8xxxu_edca_param(&peer->edca[ac], r->link.slot));
+
+    write_1(r, R92C_ACMHWCTRL, rtl8xxxu_acm(peer->edca));
+    trace(r, "slot %u us; EDCA of the network's WMM: BE %08X, BK %08X, VI %08X, VO %08X, ACMHWCTRL %02X", r->link.slot,
+          read_4(r, R92C_EDCA_BE_PARAM), read_4(r, R92C_EDCA_BK_PARAM), read_4(r, R92C_EDCA_VI_PARAM),
+          read_4(r, R92C_EDCA_VO_PARAM), read_1(r, R92C_ACMHWCTRL));
+}
+
+/**
+ * The RTL8188C and RTL8192C's rate adaptation, in their firmware: FreeBSD's media status of the station joined
+ * (JOINBSS_RPT), then rtwn_r92c_ra_init()'s MACID_CONFIG of the broadcast MAC ID with the basic rates and of the BSS's
+ * with every rate both have, the MCS among them and the short guard interval as FreeBSD's r92c_send_ra_cmd() adds
+ * them, and the first rates of each.
+ */
+static void ra_init_92c(rtl8xxxu *r)
+{
+    uint8_t status = R92C_MSTATUS_ASSOC, command[5];
+    bool    joined = fw_cmd(r, R92C_CMD_JOINBSS_RPT, &status, 1);
+
+    rtl8xxxu_macid_config(R92C_MACID_BC, rtl8xxxu_ra_mask(&r->link, true), false, command);
+
+    bool bc = fw_cmd(r, R92C_CMD_MACID_CONFIG, command, sizeof(command));
+
+    write_1(r, R92C_INIDATA_RATE_SEL(R92C_MACID_BC), r->link.max_basic);
+    rtl8xxxu_macid_config(R92C_MACID_BSS, rtl8xxxu_ra_mask(&r->link, false), r->link.short_gi, command);
+
+    bool bss = fw_cmd(r, R92C_CMD_MACID_CONFIG, command, sizeof(command));
+
+    write_1(r, R92C_INIDATA_RATE_SEL(R92C_MACID_BSS), r->link.max_rate);
+
+    char fastest[16];
+
+    rate_text(fastest, sizeof(fastest), r->link.max_rate);
+    trace(r,
+          "the firmware's rate adaptation: media status %s; MACID_CONFIG broadcast %08X %s, BSS %08X%s %s (mode %u, "
+          "up to %s)",
+          joined ? "sent" : "not sent", rtl8xxxu_ra_mask(&r->link, true), bc ? "sent" : "not sent",
+          rtl8xxxu_ra_mask(&r->link, false), r->link.short_gi ? " with the short guard interval" : "",
+          bss ? "sent" : "not sent", r->link.mode, fastest);
+}
+
+/**
+ * The RTL8188E's, in the driver, as rtwn_r88e_ra_init() and urtwn set it up: the RTS rate and the response rates of
+ * the rates both have, the chip's reports of frames sent turned on, and AMRR from the slowest rate.
+ */
+static void ra_init_88e(rtl8xxxu *r)
+{
+    write_1(r, R92C_INIRTS_RATE_SEL, r->link.max_basic);
+    write_4(r, R92C_RRSR, RW(read_4(r, R92C_RRSR), R92C_RRSR_RATE_BITMAP, r->link.rates & 0xFFF));
+    write_1(r, R88E_TX_RPT_CTRL, read_1(r, R88E_TX_RPT_CTRL) | R88E_TX_RPT_CTRL_EN);
+
+    rtl8xxxu_amrr_init(&r->amrr);
+    r->amrr_acked   = r->stats.tx_acked;
+    r->amrr_retried = r->stats.tx_retried;
+
+    char first[16], last[16];
+
+    rate_text(first, sizeof(first), r->link.ladder[0]);
+    rate_text(last, sizeof(last), r->link.ladder[r->link.ladder_count - 1]);
+    trace(r,
+          "the driver's rate adaptation (AMRR): %u rates, %s to %s, from %s%s; mode %u%s; RRSR %08X, TX_RPT_CTRL %02X",
+          r->link.ladder_count, first, last, first, r->link.short_gi ? ", the short guard interval" : "", r->link.mode,
+          r->link.force_11b ? " (802.11b's alone)" : "", read_4(r, R92C_RRSR), read_1(r, R88E_TX_RPT_CTRL));
+}
+
+/** Undoes set_peer as rtwn_newstate() leaves its RUN state: no media status, 802.11g's EDCA, the long slot. */
+static void unlink_peer(rtl8xxxu *r)
+{
+    r->linked = false;
+
+    if(r->timer >= 0)
+    {
+        dos64k_timer_remove(r->timer);
+        r->timer = -1;
+    }
+
+    if(r->chip & RTL8XXXU_CHIP_88E)
+        write_4(r, R92C_RRSR, RW(read_4(r, R92C_RRSR), R92C_RRSR_RATE_BITMAP, R92C_RRSR_RATE_CCK_ONLY_1M));
+    else
+    {
+        uint8_t status = R92C_MSTATUS_DISASSOC;
+
+        fw_cmd(r, R92C_CMD_JOINBSS_RPT, &status, 1);
+    }
+
+    edca_init(r);
+    write_1(r, R92C_SLOT, DUR_DS_SLOT);
+    trace(r, "the access point is gone: rate adaptation stopped, EDCA 802.11g's, slot %u us", DUR_DS_SLOT);
+}
+
+static void calibrate(void *slot);
+
+static int wifi_set_peer(void *context, const dos64_wifi_peer *peer)
+{
+    rtl8xxxu *r = context;
+
+    if(r->dead || r->gone) return -DOS64_E_NOT_READY;
+
+    r->busy++;
+
+    if(!peer)
+    {
+        if(r->linked) unlink_peer(r);
+
+        int result = r->failed ? -DOS64_E_NOT_READY : 0;
+
+        leave(r);
+        return result;
+    }
+
+    if(!rtl8xxxu_link_init(&r->link, r->chip, peer))
+    {
+        trace(r, "the access point has no rate the chip sends");
+        leave(r);
+        return -DOS64_E_NOT_SUPPORTED;
+    }
+
+    const uint8_t *b = peer->bssid;
+
+    trace(r,
+          "the access point %02X:%02X:%02X:%02X:%02X:%02X, AID %u, channel %u: %s%s, rates %07X, basic %03X, HT "
+          "capabilities %04X, MCS %02X %02X",
+          b[0], b[1], b[2], b[3], b[4], b[5], peer->aid, peer->channel, r->link.ht ? "802.11n" : "802.11b and g",
+          r->link.qos ? " with QoS" : "", r->link.rates, r->link.basic, peer->ht.capabilities, peer->ht.mcs[0],
+          peer->ht.mcs[1]);
+
+    write_2(r, R92C_BCN_INTERVAL, peer->interval);
+    update_edca(r, peer);
+
+    if(r->chip & RTL8XXXU_CHIP_88E)
+        ra_init_88e(r);
+    else
+        ra_init_92c(r);
+
+    r->avg_pwdb = -1;
+    r->linked   = true;
+
+    if(r->timer < 0) r->timer = dos64k_timer_add(CALIB_MS, calibrate, r->slot);
+
+    int result = r->failed ? -DOS64_E_NOT_READY : 0;
+
+    leave(r);
+    return result;
+}
+
+/**
+ * Every 2 seconds while joined, as urtwn_calib_cb() and rtwn_calib(): the RTL8188E's AMRR chooses the rate from the
+ * reports of frames sent; the RTL8188C and RTL8192C's firmware is told the average signal, for its rate adaptation.
+ * Skipped while the device is busy with the layer's calls.
+ */
+static void calibrate(void *slot)
+{
+    rtl8xxxu *r = *(rtl8xxxu *volatile *)slot;
+
+    if(!r || r->busy || r->dead || r->gone || !r->linked) return;
+
+    r = enter(slot);
+
+    if(r->chip & RTL8XXXU_CHIP_88E)
+    {
+        r->amrr.txcnt += r->stats.tx_acked - r->amrr_acked;
+        r->amrr.retrycnt += r->stats.tx_retried - r->amrr_retried;
+        r->amrr_acked   = r->stats.tx_acked;
+        r->amrr_retried = r->stats.tx_retried;
+
+        unsigned txcnt = r->amrr.txcnt, retrycnt = r->amrr.retrycnt;
+        int      change = rtl8xxxu_amrr_choose(&r->amrr, r->link.ladder_count);
+
+        if(change && (++r->rate_changes <= RATES_SHOWN || r->rate_changes % 100 == 0))
+        {
+            char rate[16], final[16];
+
+            rate_text(rate, sizeof(rate), r->link.ladder[r->amrr.rate]);
+            rate_text(final, sizeof(final), r->stats.tx_final_rate < RTL8XXXU_RATE_COUNT ? r->stats.tx_final_rate : 0);
+            trace(r, "AMRR: %s to %s, after %u frames acknowledged, %u retried; the last report's rate %s",
+                  change > 0 ? "up" : "down", rate, txcnt, retrycnt, final);
+        }
+    }
+    else if(r->avg_pwdb >= 0)
+    {
+        // struct r92c_fw_cmd_rssi: the BSS's MAC ID, a reserved byte, the signal.
+        uint8_t command[3] = {R92C_MACID_BSS, 0, (uint8_t)r->avg_pwdb};
+
+        fw_cmd(r, R92C_CMD_RSSI_SETTING, command, sizeof(command));
+    }
+
+    leave(r);
+}
+
+/**
+ * The rate data goes to the access point at: the RTL8188E's AMRR's choice; for the RTL8188C and RTL8192C, whose
+ * firmware tells the host nothing of its choice, the fastest rate its rate adaptation is allowed.
+ */
+static int wifi_get_rate(void *context, dos64_wifi_rate *rate)
+{
+    rtl8xxxu *r = context;
+
+    if(!r->linked) return -DOS64_E_NOT_READY;
+
+    unsigned index = r->chip & RTL8XXXU_CHIP_88E ? r->link.ladder[r->amrr.rate] : r->link.max_rate;
+    bool     sgi   = index >= RTL8XXXU_RATE_MCS0 && r->link.short_gi;
+
+    rate->kbps  = rtl8xxxu_rate_kbps(index, false, sgi);
+    rate->mcs   = index >= RTL8XXXU_RATE_MCS0 ? (uint8_t)(index - RTL8XXXU_RATE_MCS0) : DOS64_WIFI_NO_MCS;
+    rate->flags = sgi ? DOS64_WIFI_RATE_SHORT_GI : 0;
+    return 0;
+}
+
 /** Makes the adapter a Wi-Fi device of the kernel's, which tunes it and scans with it from then on. */
 static bool start_wifi(rtl8xxxu *r)
 {
@@ -2287,6 +2605,20 @@ static bool start_wifi(rtl8xxxu *r)
     r->wifi.set_key       = wifi_set_key;
     r->wifi.delete_key    = wifi_delete_key;
     memcpy(r->wifi.mac, r->mac, 6);
+
+    // 802.11n (D297): the rate adaptation chooses data frames' rates, QoS data frames go by their TID's queue.
+    r->wifi.flags    = DOS64_WIFI_DEVICE_RATE_CONTROL | DOS64_WIFI_DEVICE_QOS;
+    r->wifi.set_peer = wifi_set_peer;
+    r->wifi.get_rate = wifi_get_rate;
+    rtl8xxxu_ht_capabilities(r->chip, &r->wifi.ht.capabilities, &r->wifi.ht.ampdu, r->wifi.ht.mcs);
+
+    const uint8_t *m = r->wifi.ht.mcs;
+
+    trace(r,
+          "802.11n: HT capabilities %04X, A-MPDU parameters %02X, MCS %02X %02X, TX MCS set %02X; data rates by %s; "
+          "QoS data frames",
+          r->wifi.ht.capabilities, r->wifi.ht.ampdu, m[0], m[1], m[12],
+          r->chip & RTL8XXXU_CHIP_88E ? "the driver's AMRR" : "the firmware's rate adaptation");
 
     // Registered before the layer's first calls, which it makes as it registers: frames go to it from then on.
     r->registered = true;
@@ -2324,6 +2656,9 @@ static bool bring_up(rtl8xxxu *r, void *slot)
     }
 
     trace(r, "SYS_CFG %08X, HPON_FSM %08X, MCUFWDL %08X", sys_cfg, hpon_fsm, read_4(r, R92C_MCUFWDL));
+
+    r->slot  = slot;
+    r->fwcur = 0;
 
     if(!rtl8xxxu_identify(r->usb_chip, sys_cfg, hpon_fsm, &r->chip, &r->cut))
     {
@@ -2561,6 +2896,7 @@ static bool rtl8xxxu_probe(void *context, dos64_usb_device *usb, const dos64_usb
     r->usb_chip     = id->chip;
     r->ntx          = ntx;
     r->cam_pairwise = -1;
+    r->timer        = -1;
     memcpy(r->out, out, sizeof(out));
     memcpy(r->out_max_packet, out_max_packet, sizeof(out_max_packet));
 
@@ -2617,6 +2953,11 @@ static void rtl8xxxu_disconnect(void *context, dos64_usb_device *usb)
         devices[i]   = NULL;
         r->gone      = true;
         r->listening = false;
+        r->linked    = false;
+
+        if(r->timer >= 0) dos64k_timer_remove(r->timer);
+
+        r->timer = -1;
 
         // The layer calls the device no more once this returns.
         if(r->registered) dos64k_wifi_unregister(&r->wifi);

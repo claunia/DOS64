@@ -3,6 +3,7 @@
  * This file is part of DOS64.
  * Copyright (c) 2010 Damien Bergamini <damien.bergamini@free.fr>
  * Copyright (c) 2015 Stefan Sperling <stsp@openbsd.org>
+ * Copyright (c) 2016 Andriy Voskoboinyk <avos@FreeBSD.org>
  * Copyright (c) 2026 Natalia Portillo.
  *
  * Permission to use, copy, modify, and distribute this software for any
@@ -24,8 +25,10 @@
  * Ported from OpenBSD's r92creg.h (1.32, ISC license, by Damien Bergamini and Stefan Sperling): its MAC, baseband,
  * USB and RF (6052) registers and their bits for the RTL8188C and RTL8192C, the EFUSE ROM's layout, the firmware's
  * header, the receive descriptor and PHY status, and the USB transmit descriptor and its bits (with if_urtwn.c's
- * checksum's place); and the RTL8188E's registers and fields that its USB chip uses, with its ROM's USB layout. The
- * RTL8188F, RTL8192E and RTL8723A's registers, the PCI chips' interrupts and descriptors, and the firmware's commands
+ * checksum's place); the RTL8188E's registers and fields that its USB chip uses, with its ROM's USB layout; and the
+ * firmware's commands the driver sends. FreeBSD's rtwn (r92c_tx_desc.h, r92c_fw_cmd.h, ISC license, by Andriy
+ * Voskoboinyk) gives the transmit descriptor's 40 MHz bits, the rate adaptation's mode of 802.11b, g and n, and the
+ * media status command. The RTL8188F, RTL8192E and RTL8723A's registers and the PCI chips' interrupts and descriptors
  * are left out.
  */
 
@@ -1146,19 +1149,42 @@ struct r92c_tx_desc_usb
 #define R92C_TXDW4_HWSEQ     0x00000080
 #define R92C_TXDW4_DRVRATE   0x00000100
 
+/* FreeBSD's r92c_tx_desc.h: the width and side of a frame of 40 MHz. */
+#define R92C_TXDW4_DATA_SCO_M 0x00300000
+#define R92C_TXDW4_DATA_SCO_S 20
+#define R92C_TXDW4_SCO_SCA    1 /* The secondary channel above. */
+#define R92C_TXDW4_SCO_SCB    2 /* The secondary channel below. */
+#define R92C_TXDW4_DATA_BW40  0x02000000
+
 #define R92C_TXDW5_DATARATE_M 0x0000003f
 #define R92C_TXDW5_DATARATE_S 0
+#define R92C_TXDW5_SGI        0x00000040
 
-/* Rate adaptation modes. */
-#define R92C_RAID_11GN 1
-#define R92C_RAID_11N  3
-#define R92C_RAID_11BG 4
-#define R92C_RAID_11G  5 /* "pure" 11g */
-#define R92C_RAID_11B  6
+/* Rate adaptation modes; 802.11b, g and n's is FreeBSD's r92c_tx_desc.h's. */
+#define R92C_RAID_11BGN 0
+#define R92C_RAID_11GN  1
+#define R92C_RAID_11N   3
+#define R92C_RAID_11BG  4
+#define R92C_RAID_11G   5 /* "pure" 11g */
+#define R92C_RAID_11B   6
 
 /* The firmware's MAC IDs. */
 #define R92C_MACID_BSS 0
 #define R92C_MACID_BC  4 /* Broadcast. */
+
+/* Host to firmware commands (H2C) of the RTL8188C and RTL8192C's firmware. */
+#define R92C_CMD_JOINBSS_RPT  2
+#define R92C_CMD_RSSI_SETTING 5
+#define R92C_CMD_MACID_CONFIG 6
+#define R92C_CMD_FLAG_EXT     0x80
+
+/* R92C_CMD_MACID_CONFIG's MAC ID byte. */
+#define R92C_MACID_VALID   0x80
+#define R92C_MACID_SHORTGI 0x20
+
+/* R92C_CMD_JOINBSS_RPT's media status (FreeBSD's r92c_fw_cmd.h). */
+#define R92C_MSTATUS_DISASSOC 0x00
+#define R92C_MSTATUS_ASSOC    0x01
 
 /*
  * The RTL8188E's own registers, bits and fields.
@@ -1168,6 +1194,15 @@ struct r92c_tx_desc_usb
 #define R88E_HIMRE       0x0b8
 #define R88E_HISRE       0x0bc
 #define R88E_TX_RPT_CTRL 0x4ec
+
+/* Bits for R88E_TX_RPT_CTRL. */
+#define R88E_TX_RPT_CTRL_EN 0x01
+
+/* The RTL8188E's report of a frame sent (struct r88e_tx_rpt_ccx), after a receive descriptor. */
+#define R88E_RPTB1_PKT_OK      0x40
+#define R88E_RPTB2_RETRY_CNT_M 0x3f
+#define R88E_RPTB2_RETRY_CNT_S 0
+#define R88E_RPT_FINAL_RATE    5 /* The byte of the rate the frame went at last. */
 
 /* Bits for R92C_RSV_CTRL. */
 #define R88E_RSV_CTRL_MIO_EN  0x0100

@@ -23,9 +23,11 @@
 
 set(rtl8xxxu "${PROJECT_SOURCE_DIR}/drivers/net/wifi/rtl8xxxu")
 
-dos64_add_unit_test(rtl8xxxu_tests SOURCES cam_tests.cpp rom_tests.cpp rx_tests.cpp tx_tests.cpp "${rtl8xxxu}/cam.c"
-                                           "${rtl8xxxu}/rom.c" "${rtl8xxxu}/rx.c" "${rtl8xxxu}/tables.c"
-                                           "${rtl8xxxu}/tx.c")
-target_include_directories(rtl8xxxu_tests PRIVATE "${rtl8xxxu}")
+dos64_add_unit_test(rtl8xxxu_tests SOURCES cam_tests.cpp ht_tests.cpp rom_tests.cpp rx_tests.cpp tx_tests.cpp
+                                           "${rtl8xxxu}/cam.c" "${rtl8xxxu}/ht.c" "${rtl8xxxu}/rom.c" "${rtl8xxxu}/rx.c"
+                                           "${rtl8xxxu}/tables.c" "${rtl8xxxu}/tx.c")
+target_include_directories(rtl8xxxu_tests PRIVATE "${rtl8xxxu}" "${PROJECT_SOURCE_DIR}/kernel/include")
+# ht.c takes <dos64/driver.h>'s access point and HT capabilities, whose functions' __declspec the host has no use for.
+target_compile_options(rtl8xxxu_tests PRIVATE -fdeclspec -Wno-ignored-attributes)
 target_compile_definitions(rtl8xxxu_tests
                            PRIVATE RTLWIFI_DIR="${PROJECT_SOURCE_DIR}/third_party/linux-firmware/rtlwifi")

@@ -24,10 +24,10 @@
  * @brief RTL8XXXU.SYS: the frames of a bulk IN transfer, and their signal.
  *
  * Ported from OpenBSD's if_urtwn.c (1.115) and rtwn.c (1.63), ISC license: urtwn_rxeof()'s walk through the frames
- * the chip packs in a transfer, with the RTL8188E's reports of frames sent left out of it, urtwn_rx_frame()'s checks
- * of each, rtwn_get_rssi() for the RTL8192C and rtwn_r88e_get_rssi() for the RTL8188E, and urtwn_rx_frame()'s and
- * urtwn_ccmp_decap()'s telling of a frame the chip decrypted with a key of its CAM. OpenBSD's radiotap header, its
- * average of the signal for the firmware and AMRR's counting of the reports are left out. Nothing here touches the
+ * the chip packs in a transfer, with the RTL8188E's reports of frames sent counted as urtwn counts them for AMRR,
+ * urtwn_rx_frame()'s checks of each, rtwn_get_rssi() for the RTL8192C and rtwn_r88e_get_rssi() for the RTL8188E, and
+ * urtwn_rx_frame()'s and urtwn_ccmp_decap()'s telling of a frame the chip decrypted with a key of its CAM. OpenBSD's
+ * radiotap header is left out, and the average of the signal for the firmware is ht.c's. Nothing here touches the
  * device, so the host's unit tests compile it.
  */
 
@@ -110,6 +110,19 @@ unsigned rtl8xxxu_rx_transfer(const uint8_t *data, uint32_t length, uint32_t chi
     if(r88e && MS(le32(data + 12), R88E_RXDW3_RPT) == R88E_RXDW3_RPT_TX1)
     {
         stats->reports++;
+
+        // urtwn_rxeof() counts the frame AMRR is told of: acknowledged, and retried.
+        if(length >= DESCRIPTOR + 8)
+        {
+            const uint8_t *report = data + DESCRIPTOR;
+
+            if(report[1] & R88E_RPTB1_PKT_OK) stats->tx_acked++;
+
+            if(MS(report[2], R88E_RPTB2_RETRY_CNT) > 0) stats->tx_retried++;
+
+            stats->tx_final_rate = report[R88E_RPT_FINAL_RATE];
+        }
+
         return 0;
     }
 

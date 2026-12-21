@@ -23,6 +23,6 @@
 cmake_minimum_required(VERSION 3.25)
 project(rtl8xxxu LANGUAGES C)
 
-add_library(rtl8xxxu MODULE rtl8xxxu.c cam.c rom.c rx.c tables.c tx.c)
+add_library(rtl8xxxu MODULE rtl8xxxu.c cam.c ht.c rom.c rx.c tables.c tx.c)
 target_compile_options(rtl8xxxu PRIVATE -Wall -Wextra -ffreestanding -mgeneral-regs-only -mno-stack-arg-probe)
 set_target_properties(rtl8xxxu PROPERTIES OUTPUT_NAME RTL8XXXU SUFFIX ".SYS" C_STANDARD 17)
