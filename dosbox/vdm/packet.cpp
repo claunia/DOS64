@@ -41,7 +41,7 @@
 #include "misc/support.h"
 #include "network/ethernet.h"
 
-#include <dos64/dos64.h>
+#include <dos64.h>
 
 #include <algorithm>
 #include <cstdio>

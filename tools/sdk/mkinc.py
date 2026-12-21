@@ -17,11 +17,11 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# Makes dos64/syscalls.inc, NASM's view of <dos64/syscalls.h> for programs written in assembly (D265): its constants,
-# function-like macros and enumerations, and its structures as NASM's struc names them, a name_size and a name.member
-# for each member, nested members as name.member.member. All are %define, not equ, which would put each in every
-# program's symbol table. The structures' offsets and sizes are those clang lays out for DOS64's target, from its
-# record layout dump, so that they are the C programs' own.
+# Makes dos64/syscalls.inc, NASM's view of <dos64/syscalls.h> and <ioctl.h> for programs written in assembly (D265,
+# D302): their constants, function-like macros and enumerations, and their structures as NASM's struc names them, a
+# name_size and a name.member for each member, nested members as name.member.member. All are %define, not equ, which
+# would put each in every program's symbol table. The structures' offsets and sizes are those clang lays out for
+# DOS64's target, from its record layout dump, so that they are the C programs' own.
 
 import argparse
 import re
@@ -36,8 +36,8 @@ HEADER_NOTE = """; SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 ; Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see
 ; <https://llvm.org/LICENSE.txt> for the license and its exceptions.
 ;
-; DOS64's system calls for NASM, made from <dos64/syscalls.h> by tools/sdk/mkinc.py when the SDK is built (D265): do
-; not change it. Include it through dos64.inc, which adds the macros that make the calls.
+; DOS64's system calls for NASM, made from <dos64/syscalls.h> and <ioctl.h> by tools/sdk/mkinc.py when the SDK is
+; built (D265, D302): do not change it. Include it through dos64.inc, which adds the macros that make the calls.
 """
 
 CAST = re.compile(r"\(\s*(?:const\s+)?(?:u?int(?:8|16|32|64)_t|unsigned|int|long|char|size_t)\s*\)")
@@ -208,21 +208,26 @@ def structures(dump_parts, names, header):
     return out
 
 def main():
-    parser = argparse.ArgumentParser(description="Makes dos64/syscalls.inc from dos64/syscalls.h.")
-    parser.add_argument("--header", required=True, help="kernel/include/dos64/syscalls.h")
+    parser = argparse.ArgumentParser(description="Makes dos64/syscalls.inc from dos64/syscalls.h and <ioctl.h>.")
+    parser.add_argument("--header", required=True, action="append",
+                        help="kernel/include/dos64/syscalls.h, then kernel/include/ioctl.h (D302); each in an include "
+                             "directory, which its name is relative to")
     parser.add_argument("--clang", required=True, help="the SDK's clang, which knows DOS64's target")
     parser.add_argument("--output", required=True)
     arguments = parser.parse_args()
+    out = [HEADER_NOTE.rstrip("\n"), "", "%ifndef DOS64_SYSCALLS_INC", "%define DOS64_SYSCALLS_INC"]
 
-    with open(arguments.header, encoding="utf-8") as f:
-        text = f.read()
+    for header in arguments.header:
+        with open(header, encoding="utf-8") as f:
+            text = f.read()
 
-    header_dir = arguments.header.rsplit("/", 2)[0]
-    out = [HEADER_NOTE.rstrip("\n"), "", "%ifndef DOS64_SYSCALLS_INC", "%define DOS64_SYSCALLS_INC", ""]
-    out += defines(logical_lines(text))
-    out += [""] + enumerations(text)
-    out += structures(layouts(arguments.clang, header_dir, "dos64/syscalls.h"), typedef_names(text),
-                      "dos64/syscalls.h")
+        header_dir, name = header.rsplit("/include/", 1)
+        header_dir += "/include"
+        out += ["", f"; <{name}>", ""]
+        out += defines(logical_lines(text))
+        out += [""] + enumerations(text)
+        out += structures(layouts(arguments.clang, header_dir, name), typedef_names(text), name)
+
     out += ["", "%endif"]
 
     with open(arguments.output, "w", encoding="utf-8", newline="\n") as f:

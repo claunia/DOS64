@@ -26,7 +26,8 @@
 #include <stdio.h>
 #include <string.h>
 
-#include <dos64/dos64.h>
+#include <dos64.h>
+#include <ioctl.h>
 
 #define POLL_MS 1    ///< How long a wait sleeps between looks at the port.
 #define KEYS_MS 50   ///< How often a wait looks at the keyboard for Ctrl-C.

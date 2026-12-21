@@ -25,6 +25,7 @@
  * Run with a 1.44M disk image whose last track may be overwritten in drive A:.
  */
 
+#include <ioctl.h>
 #include "dos64.h"
 
 #define A 1

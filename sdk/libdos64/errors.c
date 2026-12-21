@@ -12,7 +12,7 @@
  * std::errc, as the C++ library and ported programs do (D111).
  */
 
-#include <dos64/dos64.h>
+#include <dos64.h>
 
 #include <errno.h>
 

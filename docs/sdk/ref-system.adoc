@@ -31,7 +31,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_version(unsigned *dos_version);
 ----
 
@@ -54,7 +54,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_reboot(void);
 int64_t dos64_power_off(void);
 ----
@@ -81,7 +81,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_power_setting(int setting);
 ----
 
@@ -109,7 +109,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_get_power_status(dos64_power_status *status);
 ----
 
@@ -134,7 +134,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_uefi_get_variable(const char *name,
                                 const dos64_guid *vendor,
                                 uint32_t *attributes, void *buffer,
@@ -168,7 +168,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_uefi_set_variable(const char *name,
                                 const dos64_guid *vendor,
                                 uint32_t attributes, const void *buffer,
@@ -200,7 +200,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_uefi_next_variable(char *name, size_t size,
                                  dos64_guid *vendor);
 ----

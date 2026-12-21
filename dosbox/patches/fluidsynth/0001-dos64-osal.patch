@@ -16,7 +16,7 @@ time.h, which POSIX's sys/types.h brings elsewhere.
  
 +#if defined(__DOS64__)
 +/* DOS64 has its own comparisons in place of POSIX's */
-+#include <dos64/dos64.h>
++#include <dos64.h>
 +#define FLUID_STRCASECMP         dos64_stricmp
 +#define FLUID_STRNCASECMP        dos64_strnicmp
 +#else

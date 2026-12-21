@@ -33,7 +33,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_open(const char *path, unsigned flags,
                    unsigned attributes);
 ----
@@ -79,7 +79,7 @@ Example::
 [source,c]
 ----
 #include <stdio.h>
-#include <dos64/dos64.h>
+#include <dos64.h>
 
 int main(void)
 {
@@ -109,7 +109,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_create(const char *path, unsigned attributes);
 ----
 
@@ -138,7 +138,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_close(int64_t handle);
 ----
 
@@ -166,7 +166,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_read(int64_t handle, void *buffer, size_t bytes);
 ----
 
@@ -195,7 +195,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_write(int64_t handle, const void *buffer, size_t bytes);
 ----
 
@@ -225,7 +225,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_seek(int64_t handle, int64_t offset, int whence);
 ----
 
@@ -255,7 +255,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_duplicate(int64_t handle);
 ----
 
@@ -283,7 +283,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_redirect(int64_t handle, int64_t target);
 ----
 
@@ -311,7 +311,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_truncate(int64_t handle);
 ----
 
@@ -338,7 +338,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_flush(int64_t handle);
 ----
 
@@ -366,7 +366,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_handle_info(int64_t handle, dos64_file_info *info);
 ----
 
@@ -394,7 +394,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_set_file_times(int64_t handle, const dos64_time *created,
                              const dos64_time *modified,
                              const dos64_time *accessed);
@@ -424,7 +424,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_sharing_retry(unsigned retries, unsigned pause);
 ----
 
@@ -450,7 +450,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_lock(int64_t handle, uint64_t start, uint64_t length,
                    int action);
 ----
@@ -478,7 +478,7 @@ Example::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 
 /* Adds one to a counter at the start of a shared file. */
 int count(int64_t handle)
@@ -509,7 +509,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_get_file_extents(int64_t handle, uint64_t first,
                                dos64_extent *extents, uint32_t max);
 ----

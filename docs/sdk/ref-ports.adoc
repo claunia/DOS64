@@ -31,7 +31,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_port_get(unsigned port, dos64_port_settings *settings);
 int64_t dos64_port_set(unsigned port,
                        const dos64_port_settings *settings);
@@ -63,7 +63,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_port_break(unsigned port, unsigned milliseconds);
 ----
 

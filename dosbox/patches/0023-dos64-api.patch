@@ -30,7 +30,7 @@ left out.
  #endif
  
 +#if defined(__DOS64__)
-+#include <dos64/dos64.h>
++#include <dos64.h>
 +#endif
 +
  class CodePageHandler;
@@ -372,7 +372,7 @@ left out.
 +#if defined(__DOS64__)
 +// DOS64 gives DOS64's API and ISO C rather than POSIX (D111).
 +#include <cstdint>
-+#include <dos64/dos64.h>
++#include <dos64.h>
 +#include <dos64/stdio.h>
 +#else
  #include <sys/stat.h>
@@ -483,7 +483,7 @@ left out.
  #define strncasecmp(a, b, n) _strnicmp(a, b, n)
 +#elif defined(__DOS64__)
 +// DOS64's comparisons, as MSVC's (D111).
-+#include <dos64/dos64.h>
++#include <dos64.h>
 +#define strcasecmp(a, b)     dos64_stricmp(a, b)
 +#define strncasecmp(a, b, n) dos64_strnicmp(a, b, n)
  #endif

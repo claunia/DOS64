@@ -103,7 +103,7 @@ A listing is a source block, in Courier, its lines as they are, never wrapped:
 [source,c]
 ----
 #include <stdio.h>
-#include <dos64/dos64.h>
+#include <dos64.h>
 
 int main(void)
 {
@@ -187,7 +187,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_floppy_letter(unsigned letter);
 ----
 
@@ -202,7 +202,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_floppy_letter(unsigned letter);
 ----
 
@@ -226,7 +226,7 @@ Example::
 [source,c]
 ----
 #include <stdio.h>
-#include <dos64/dos64.h>
+#include <dos64.h>
 
 int main(void)
 {
@@ -260,7 +260,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_wake(int operation, const char *name, dos64_time *time);
 ----
 

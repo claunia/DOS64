@@ -21,7 +21,7 @@
 == The DOS64 SDK
 
 DOS64 is a 64-bit operating system with the interface and the utilities of MS-DOS. Its programs are 64-bit PE32+
-executables for DOS64's own target, `x86_64-pc-dos64`, which call the system through `<dos64/dos64.h>` and the
+executables for DOS64's own target, `x86_64-pc-dos64`, which call the system through `<dos64.h>` and the
 standard C and C{pp} libraries. The SDK builds them: it is clang and lld, which know DOS64's target, with DOS64's C and
 C{pp} libraries, its start-up code and its headers, and the libraries programs most often need.
 
@@ -44,8 +44,8 @@ On a host, the SDK is a directory with these parts:
 |The CMake toolchain file, with the platform module it uses in `cmake/Platform`.
 
 |`sysroot/include`
-|The C and C{pp} headers, `<dos64/dos64.h>` with `<dos64/syscalls.h>`, mbedTLS's headers, `<dos64/tls.h>`,
-`<zstd.h>` and `<zlib.h>`, and `dos64/dos64.inc` for NASM.
+|The C and C{pp} headers, `<dos64.h>` with `<dos64/syscalls.h>` and `<ioctl.h>`, mbedTLS's headers,
+`<dos64/tls.h>`, `<zstd.h>` and `<zlib.h>`, and `dos64/dos64.inc` for NASM.
 
 |`sysroot/lib`
 |The start-up code, `crt1.o` and `dllcrt1.o`, LLVM libc, libdos64, compiler-rt, libunwind, libc{pp}abi, libc{pp},
@@ -61,12 +61,12 @@ with clang's own under `\DEV\LIB\clang`, and the samples in `\DEV\SAMPLES`.
 === The Libraries Programs Get
 
 C:: ISO C's library, its C23 functions included, from LLVM libc, and nothing of POSIX: files, directories, the
-console, memory and time beyond ISO C are DOS64's own calls in `<dos64/dos64.h>`. `<dos64/stdio.h>` adds a stream's
+console, memory and time beyond ISO C are DOS64's own calls in `<dos64.h>`. `<dos64/stdio.h>` adds a stream's
 handle and 64-bit seeking. C11's threads, `<threads.h>`, are cooperative: one runs until it waits, sleeps or yields.
 
 C{pp}:: libc{pp}, with exceptions, iostreams, threads, `<filesystem>` and `<fstream>`, in the C locale.
 
-DOS64:: `<dos64/dos64.h>`: a function for every system call, `dos64_syscall()` to make one directly, and helpers in
+DOS64:: `<dos64.h>`: a function for every system call, `dos64_syscall()` to make one directly, and helpers in
 DOS's manner for names and paths. Its functions are this book's reference.
 
 TLS and cryptography:: mbedTLS 3.6, and `<dos64/tls.h>`, which runs a TLS client over a DOS64 socket, checking the

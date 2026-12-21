@@ -12,7 +12,7 @@
  * setargv expands them on Windows.
  */
 
-#include <dos64/dos64.h>
+#include <dos64.h>
 
 #include <stdlib.h>
 #include <string.h>

@@ -41,7 +41,7 @@
  */
 
 #include <ctype.h>
-#include <dos64/dos64.h>
+#include <dos64.h>
 #include <dos64/tls.h>
 #include <stdarg.h>
 #include <stdio.h>

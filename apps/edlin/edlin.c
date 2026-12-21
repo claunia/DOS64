@@ -37,7 +37,7 @@
 #include "dynstr.h"
 #include "edlib.h"
 #define EXTERN /* force a declaration */
-#include <dos64/dos64.h>
+#include <dos64.h>
 #include <string.h>
 #include "msgs.h"
 #ifdef USE_CATGETS

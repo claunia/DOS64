@@ -29,7 +29,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include <dos64/dos64.h>
+#include <dos64.h>
+#include <ioctl.h>
 
 /// Where the firmware looks for a loader of its own accord, as it starts removable media: DOS64's loader goes there.
 #define EFIBOOT_LOADER_PATH "\\EFI\\BOOT\\BOOTX64.EFI"

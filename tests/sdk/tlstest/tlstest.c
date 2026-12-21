@@ -32,7 +32,7 @@
  */
 
 #include <ctype.h>
-#include <dos64/dos64.h>
+#include <dos64.h>
 #include <dos64/tls.h>
 #include <mbedtls/aes.h>
 #include <mbedtls/base64.h>

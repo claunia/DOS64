@@ -25,7 +25,7 @@
 
 #include <gtest/gtest.h>
 
-#include <dos64/dos64.h>
+#include <dos64.h>
 
 TEST(Errors, NegatedOrNot)
 {

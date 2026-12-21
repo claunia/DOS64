@@ -33,7 +33,7 @@
  * (rpc.c).
  */
 
-#include <dos64/dos64.h>
+#include <dos64.h>
 #include <smb/crypto.h>
 #include <smb/ntlm.h>
 #include <stdio.h>

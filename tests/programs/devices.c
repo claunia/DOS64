@@ -23,6 +23,7 @@
  * COM2 must be present, as the test VM's second serial port, and COM4 absent, which is a critical error.
  */
 
+#include <ioctl.h>
 #include "dos64.h"
 
 static int fail(const dos64_critical_error *e)

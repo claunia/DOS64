@@ -36,7 +36,7 @@
 #include "dos/dos.h"
 #include "dos/dos_system.h"
 
-#include <dos64/dos64.h>
+#include <dos64.h>
 
 #include <array>
 #include <cstdio>

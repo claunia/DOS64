@@ -265,7 +265,7 @@ A program that calls DOS64 itself turns DOS64's errors into `errno` values with 
 
 [source,c++]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 #include <iostream>
 #include <system_error>
 

@@ -27,7 +27,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <dos64/dos64.h>
+#include <dos64.h>
 #include <shell/attrib.h>
 #include <shell/functions.h>
 #include <shell/select.h>

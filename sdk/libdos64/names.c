@@ -15,7 +15,7 @@
  * _splitpath() gave them.
  */
 
-#include <dos64/dos64.h>
+#include <dos64.h>
 
 #include <string.h>
 

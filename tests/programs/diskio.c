@@ -24,6 +24,7 @@
  * Run from the prompt of the disk variant, with no files open on C:. The writes put back what was read.
  */
 
+#include <ioctl.h>
 #include "dos64.h"
 
 static uint8_t disk_sector[512], volume_sector[512], again[512];

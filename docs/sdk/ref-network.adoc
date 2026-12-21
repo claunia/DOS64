@@ -34,7 +34,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_net_interface_info(unsigned index,
                                  dos64_net_interface *info);
 ----
@@ -64,7 +64,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_net_dhcp(unsigned index, int action);
 ----
 
@@ -89,7 +89,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_net_ping(dos64_net_echo *echo);
 ----
 
@@ -115,7 +115,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_net_resolve(const char *name, uint32_t *addresses,
                           size_t count);
 ----
@@ -145,7 +145,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_net_map(const dos64_net_use *use);
 int64_t dos64_net_unmap(unsigned drive, int force);
 int64_t dos64_net_unmap_printer(unsigned printer);
@@ -182,7 +182,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_net_printer(unsigned printer, unsigned operation,
                           uint64_t value, uint64_t length);
 ----
@@ -215,7 +215,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_net_logon(const dos64_net_use *logon);
 int64_t dos64_net_logoff(int force);
 int64_t dos64_net_who(dos64_net_use *logon);
@@ -247,7 +247,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_net_server_time(const char *server, uint64_t *filetime);
 ----
 
@@ -275,7 +275,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_net_view(const dos64_net_use *server,
                        dos64_net_share *shares, size_t count);
 ----
@@ -304,7 +304,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_net_change_password(const dos64_net_password *change);
 ----
 
@@ -329,7 +329,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_socket(int type);
 int64_t dos64_close_socket(int64_t socket);
 int64_t dos64_shutdown(int64_t socket);
@@ -354,7 +354,7 @@ Example::
 [source,c]
 ----
 #include <stdio.h>
-#include <dos64/dos64.h>
+#include <dos64.h>
 
 int main(void)
 {
@@ -392,7 +392,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_connect(int64_t socket, uint32_t address, uint16_t port);
 ----
 
@@ -420,7 +420,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_bind(int64_t socket, uint16_t port);
 int64_t dos64_listen(int64_t socket, unsigned backlog);
 int64_t dos64_accept(int64_t socket, dos64_net_peer *peer);
@@ -451,7 +451,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_send(int64_t socket, const void *buffer, size_t length);
 int64_t dos64_receive(int64_t socket, void *buffer, size_t length);
 int64_t dos64_peek(int64_t socket, void *buffer, size_t length);
@@ -483,7 +483,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_send_to(int64_t socket, const void *buffer, size_t length,
                       uint32_t address, uint16_t port);
 int64_t dos64_receive_from(int64_t socket, void *buffer, size_t length,
@@ -514,7 +514,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_set_socket_option(int64_t socket, int option,
                                 uint32_t value);
 ----
@@ -544,7 +544,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_poll(dos64_net_poll *sockets, size_t count,
                    uint32_t milliseconds);
 ----
@@ -571,7 +571,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_socket_info(int64_t socket, dos64_net_socket_info *info);
 ----
 
@@ -596,7 +596,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_packet_open(unsigned index, dos64_net_packet_info *info);
 int64_t dos64_packet_close(int64_t channel);
 int64_t dos64_packet_send(int64_t channel, const void *frame,
@@ -629,7 +629,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_wifi_interface_info(unsigned index,
                                   dos64_wifi_interface *info);
 ----
@@ -659,7 +659,7 @@ Example::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 #include <stdio.h>
 
 int main(void)
@@ -686,7 +686,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_wifi_scan(unsigned index);
 int64_t dos64_wifi_scanning(unsigned index);
 ----
@@ -719,7 +719,7 @@ Example::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 #include <stdio.h>
 
 int main(void)
@@ -750,7 +750,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_wifi_networks(unsigned index, dos64_wifi_network *networks,
                             size_t count);
 ----
@@ -809,7 +809,7 @@ Example::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 #include <stdio.h>
 
 int main(void)
@@ -837,7 +837,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_wifi_join(unsigned index,
                         const dos64_wifi_join_request *request);
 ----
@@ -889,7 +889,7 @@ Example::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -938,7 +938,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_wifi_leave(unsigned index);
 ----
 
@@ -964,7 +964,7 @@ Example::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 
 int main(void) { return dos64_wifi_leave(0) < 0; }
 ----
@@ -980,7 +980,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_wifi_state_info(unsigned index, dos64_wifi_state *state);
 ----
 
@@ -1083,7 +1083,7 @@ Example::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 #include <stdio.h>
 
 int main(void)

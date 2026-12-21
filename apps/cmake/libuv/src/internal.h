@@ -13,7 +13,7 @@
 #ifndef UV_DOS64_INTERNAL_H
 #define UV_DOS64_INTERNAL_H
 
-#include <dos64/dos64.h>
+#include <dos64.h>
 
 #include "uv-common.h"
 

@@ -23,7 +23,7 @@
 The C library of the DOS64 SDK is LLVM's, from LLVM 23.1.8, built for the `x86_64-pc-dos64` target with a layer
 that carries its files, time, memory and threads out on DOS64's calls. It gives ISO C17's library, much of C23's, and
 LLVM's floating and fixed point extensions. It gives nothing of POSIX: a program that needs what ISO C does not have,
-as directories or a file's details, uses DOS64's own interface, `<dos64/dos64.h>`, as a Windows program uses Win32.
+as directories or a file's details, uses DOS64's own interface, `<dos64.h>`, as a Windows program uses Win32.
 
 The library is linked statically into each program: `CLANG` links it unless told not to, and there is nothing to
 install with a program that uses it.

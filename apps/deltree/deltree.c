@@ -33,7 +33,7 @@
 #include <string.h>
 
 #include <copy/copy.h>
-#include <dos64/dos64.h>
+#include <dos64.h>
 
 #define PATH_BYTES 1024
 #define WIPE_BYTES 65536  ///< What /O writes at a time.

@@ -37,7 +37,7 @@
  * only; one removed ends the sessions it logged on.
  */
 
-#include <dos64/dos64.h>
+#include <dos64.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

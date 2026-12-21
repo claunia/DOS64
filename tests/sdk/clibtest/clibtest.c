@@ -43,7 +43,7 @@
 #include <time.h>
 #include <wchar.h>
 
-#include <dos64/dos64.h>
+#include <dos64.h>
 #include <dos64/stdio.h>
 #include <dos64/stdlib.h>
 

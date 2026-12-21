@@ -38,9 +38,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <dos64/dos64.h>
+#include <dos64.h>
 #include <floppy/floppy.h>
 #include <fs/format.h>
+#include <ioctl.h>
 #include <mirror/volume.h>
 #include <nls/dbcsfile.h>
 

@@ -76,6 +76,14 @@ add_custom_command(OUTPUT "${syscalls_header}"
     DEPENDS "${PROJECT_SOURCE_DIR}/kernel/include/dos64/syscalls.h"
     VERBATIM)
 
+# <ioctl.h>, the IOCTL functions' numbers and structures, which <dos64/syscalls.h> includes (D302).
+set(ioctl_header "${DOS64_SYSROOT}/include/ioctl.h")
+
+add_custom_command(OUTPUT "${ioctl_header}"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${PROJECT_SOURCE_DIR}/kernel/include/ioctl.h" "${ioctl_header}"
+    DEPENDS "${PROJECT_SOURCE_DIR}/kernel/include/ioctl.h"
+    VERBATIM)
+
 # What drivers build against: the driver interface, the hardware IDs it declares and the kernel's import library.
 set(driver_header "${DOS64_SYSROOT}/include/dos64/driver.h")
 set(hwids_header "${DOS64_SYSROOT}/include/dos64/hwids.h")
@@ -99,19 +107,21 @@ add_custom_command(OUTPUT "${kernel_import_library}"
     VERBATIM)
 
 # The same calls for programs written in assembly with NASM (D265): dos64/syscalls.inc, made from syscalls.h with the
-# structures' layouts from the SDK's clang. dos64/dos64.inc, libdos64's, includes it.
+# structures' layouts from the SDK's clang, with <ioctl.h>'s. dos64/dos64.inc, libdos64's, includes it.
 find_program(DOS64_PYTHON NAMES python3 REQUIRED)
 set(syscalls_include "${DOS64_SYSROOT}/include/dos64/syscalls.inc")
 
 add_custom_command(OUTPUT "${syscalls_include}"
     COMMAND "${DOS64_PYTHON}" "${PROJECT_SOURCE_DIR}/tools/sdk/mkinc.py"
-            --header "${PROJECT_SOURCE_DIR}/kernel/include/dos64/syscalls.h" --clang "${DOS64_SDK_HOST}/bin/clang"
+            --header "${PROJECT_SOURCE_DIR}/kernel/include/dos64/syscalls.h"
+            --header "${PROJECT_SOURCE_DIR}/kernel/include/ioctl.h" --clang "${DOS64_SDK_HOST}/bin/clang"
             --output "${syscalls_include}"
-    DEPENDS "${PROJECT_SOURCE_DIR}/kernel/include/dos64/syscalls.h" "${PROJECT_SOURCE_DIR}/tools/sdk/mkinc.py"
+    DEPENDS "${PROJECT_SOURCE_DIR}/kernel/include/dos64/syscalls.h" "${PROJECT_SOURCE_DIR}/kernel/include/ioctl.h"
+            "${PROJECT_SOURCE_DIR}/tools/sdk/mkinc.py"
     COMMENT "Making dos64/syscalls.inc"
     VERBATIM)
 
-add_custom_target(sdk-headers DEPENDS "${syscalls_header}" "${driver_header}" "${hwids_header}"
+add_custom_target(sdk-headers DEPENDS "${syscalls_header}" "${ioctl_header}" "${driver_header}" "${hwids_header}"
                                       "${kernel_import_library}" "${syscalls_include}")
 
 # clang and lld for the host, which know DOS64's triple, x86_64-pc-dos64 (D123): cmake/Dos64Toolchain.cmake makes

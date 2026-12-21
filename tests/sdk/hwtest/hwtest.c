@@ -26,7 +26,7 @@
  * than past the last, with exit code 0 or 1.
  */
 
-#include <dos64/dos64.h>
+#include <dos64.h>
 #include <stdio.h>
 
 static int pci(void)

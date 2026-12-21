@@ -32,7 +32,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_mouse_reset(void);
 ----
 
@@ -53,7 +53,7 @@ Example::
 [source,c]
 ----
 #include <stdio.h>
-#include <dos64/dos64.h>
+#include <dos64.h>
 
 int main(void)
 {
@@ -85,7 +85,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_mouse_show(void);
 int64_t dos64_mouse_hide(void);
 ----
@@ -111,7 +111,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_mouse_get_status(dos64_mouse_status *status);
 int64_t dos64_mouse_set_position(int x, int y);
 ----
@@ -139,7 +139,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_mouse_presses(int button, dos64_mouse_count *count);
 int64_t dos64_mouse_releases(int button, dos64_mouse_count *count);
 ----
@@ -170,7 +170,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_mouse_range_x(int minimum, int maximum);
 int64_t dos64_mouse_range_y(int minimum, int maximum);
 ----
@@ -196,7 +196,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_mouse_graphics_cursor(int hot_x, int hot_y,
                                     const uint16_t masks[32]);
 ----
@@ -223,7 +223,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_mouse_text_cursor(unsigned type, unsigned first,
                                 unsigned second);
 ----
@@ -253,7 +253,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_mouse_mickeys(int32_t *x, int32_t *y);
 ----
 
@@ -278,7 +278,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_mouse_handler(unsigned mask, uint64_t (*handler)(void *,
                             uint64_t, uint64_t, uint64_t),
                             void *context);
@@ -309,7 +309,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_mouse_alt_handler(unsigned mask,
                                 uint64_t (*handler)(void *, uint64_t,
                                 uint64_t, uint64_t), void *context);
@@ -345,7 +345,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_mouse_ratio(int x, int y);
 int64_t dos64_mouse_double_speed(unsigned threshold);
 ----
@@ -372,7 +372,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_mouse_exclude(int left, int top, int right, int bottom);
 ----
 
@@ -397,7 +397,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_mouse_state_size(void);
 int64_t dos64_mouse_save(void *buffer);
 int64_t dos64_mouse_restore(const void *buffer);
@@ -425,7 +425,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_mouse_set_sensitivity(unsigned x, unsigned y,
                                     unsigned threshold);
 int64_t dos64_mouse_get_sensitivity(dos64_mouse_sensitivity *sensitivity);
@@ -453,7 +453,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_mouse_enable(int enabled);
 ----
 
@@ -475,7 +475,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_mouse_get_info(dos64_mouse_info *info);
 ----
 
@@ -501,7 +501,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_mouse_rate(unsigned rate);
 ----
 
@@ -527,7 +527,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_mouse_get_cursor(dos64_mouse_cursor *cursor);
 int64_t dos64_mouse_get_ranges(dos64_mouse_ranges *ranges);
 ----
@@ -555,7 +555,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_mouse_set_profiles(const dos64_mouse_profiles *profiles,
                                  unsigned active);
 int64_t dos64_mouse_get_profiles(dos64_mouse_profiles *profiles);

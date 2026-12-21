@@ -20,7 +20,8 @@
 
 == Device Functions
 
-This function asks devices and drives what DOS's IOCTL asked them. It is DOS64's call of group 06h.
+This function asks devices and drives what DOS's IOCTL asked them. It is DOS64's call of group 06h, and its functions
+are in `<ioctl.h>`, which a program may include by itself.
 
 [.function]
 === dos64_ioctl
@@ -30,7 +31,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_ioctl(int64_t handle, unsigned function,
                     uint64_t argument);
 ----
@@ -69,9 +70,14 @@ and CHKDSK /F do, and ends that.
 
 `DOS64_IOCTL_SCSI`::: Passes a SCSI command to the drive's device, as an ATAPI CD drive's.
 
-`DOS64_IOCTL_FLOPPY_INFO`, `DOS64_IOCTL_FORMAT_TRACK`, and the raw floppy functions::: FORMAT's and XDF's.
+`DOS64_IOCTL_FLOPPY_INFO`, `DOS64_IOCTL_FORMAT_TRACK`::: A floppy drive's formats, and a track formatted, as FORMAT
+does.
 
-Each function's argument and errors are described with its constant in `<dos64/syscalls.h>`.
+`DOS64_IOCTL_FLOPPY_READ_RAW`, `DOS64_IOCTL_FLOPPY_WRITE_RAW`, `DOS64_IOCTL_FLOPPY_FORMAT_RAW`::: A sector read or
+written by its ID, and a track formatted with any IDs, for formats such as XDF's.
+
+The functions' numbers, the device information's bits and the structures they take are in `<ioctl.h>`, which
+`<dos64.h>` includes; each function's argument and errors are described with its constant there.
 --
 
 Returns::

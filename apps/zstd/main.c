@@ -22,7 +22,7 @@
  * COMMAND.COM leaves to programs, are expanded, as a Unix shell expands them and MSVC's setargv on Windows.
  */
 
-#include <dos64/dos64.h>
+#include <dos64.h>
 
 #include <stdio.h>
 

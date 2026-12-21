@@ -16,7 +16,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# Builds NLSTEST.EXE with the DOS64 SDK: the national language support functions of <dos64/dos64.h>.
+# Builds NLSTEST.EXE with the DOS64 SDK: the national language support functions of <dos64.h>.
 
 cmake_minimum_required(VERSION 3.25)
 project(nlstest LANGUAGES C)

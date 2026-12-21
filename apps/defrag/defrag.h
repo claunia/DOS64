@@ -24,7 +24,8 @@
 #ifndef DOS64_DEFRAG_DEFRAG_H
 #define DOS64_DEFRAG_DEFRAG_H
 
-#include <dos64/dos64.h>
+#include <dos64.h>
+#include <ioctl.h>
 
 #include "map.h"
 #include "sort.h"

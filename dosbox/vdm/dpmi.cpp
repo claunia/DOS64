@@ -50,7 +50,7 @@
 #include "hardware/pci_bus.h"
 #include "hardware/port.h"
 
-#include <dos64/dos64.h>
+#include <dos64.h>
 #include <dpmi/descriptor.h>
 
 #include <array>

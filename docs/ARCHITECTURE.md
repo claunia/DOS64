@@ -206,8 +206,9 @@ Function numbers are grouped as in INT 21h, with a group in the high byte and th
 | `0x0E` | Ports: serial and parallel port settings, for `MODE` (D046), and serial breaks (D068)
 | `0x0F` | National language support: country information, code pages, console fonts, keyboard layouts (D048)
 
-The concrete function table lives in `kernel/include/dos64/syscalls.h`. That header is the single source of truth and
-is also installed in the SDK.
+The concrete function table lives in `kernel/include/dos64/syscalls.h`, with the IOCTL functions' in
+`kernel/include/ioctl.h` (D302). Those headers are the single source of truth and are also installed in the SDK, where
+`<dos64.h>` declares a function for each call.
 
 ### 4.6 TSRs and hooks
 
@@ -5962,3 +5963,28 @@ setting, and still read, wrote and compared a file; the `usb-storage` disk, give
 `NO_RESIDUE`, `NO_MODE_SENSE`, `FIRST_READ`, `SYNC_WRITES` and `MAX_64`, logged them and copied, compared and
 checked a 4 MiB file, and with `CAPACITY_COUNT` showed one sector less, its partition then running past the end. A
 real device of the lists is still to be seen.
+
+### D302: The SDK's API in `<dos64.h>`, and the IOCTL functions in `<ioctl.h>`
+
+2026-12-21. DOS's compilers had the DOS calls in `<dos.h>`; the SDK has DOS64's in `<dos64.h>`, at the top of the
+sysroot's `include` directory: what was `<dos64/dos64.h>`, the syscall instruction's inline functions, a typed function
+for each system call, and the helpers for names and paths, moved whole (`sdk/libdos64/include/dos64.h`). It includes
+`<dos64/syscalls.h>` and `<ioctl.h>`. `<dos64/dos64.h>` stays, only including `<dos64.h>`, so that programs written
+for it, and the parts of DOS64 not moved yet, still build. `<dos.h>` keeps the DOS compilers' own functions (D221),
+`<dos64/stdio.h>`, `<dos64/stdlib.h>` and `<dos64/pipe.h>` their extensions to the C library, and `<dos64/tls.h>` its
+TLS client.
+
+The IOCTL functions' numbers, `DOS64_IOCTL_*`, with what they give and take (the device information's
+`DOS64_DEVICE_*` bits, `DOS64_DISK_FIRST`, the identities, the floppy data rates and the structures, from
+`dos64_extent` to `dos64_scsi_request`), leave the system calls' numbers for `kernel/include/ioctl.h`, which the SDK
+installs as `<ioctl.h>`; `DOS64_SYS_IOCTL` stays in `<dos64/syscalls.h>`. The kernel and the drivers use them too, so
+the header is the kernel's, as `syscalls.h` is, and Apache-2.0 WITH LLVM-exception as it is (D027). `syscalls.h`
+includes it, so that what includes only `syscalls.h` (the kernel, the C library's operating system layer, drivers) gets
+them as before. `dos64/syscalls.inc` for NASM is made from both headers, in one file as before (D265).
+
+DOS64's programs, the ports and their patches (libc++'s included), the VDM, the SDK's tests and samples, and the
+manuals now include `<dos64.h>`. NET, IPCONFIG, CONFIGURE, the Wi-Fi test, USB's drivers and LLVM libc's operating
+system layer were being changed by other work as this was done, and keep `<dos64/dos64.h>` until they are next
+changed; so do clang's and LLVM's patches and overlay, which are also the host's toolchain's sources, so that a change
+to them builds the toolchain again for every build that shares it. The SDK Reference names each IOCTL function, which
+`sdk_reference_tests` checks against `<ioctl.h>`.

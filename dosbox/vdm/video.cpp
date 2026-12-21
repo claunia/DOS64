@@ -34,7 +34,7 @@
 #include "ints/int10.h"
 #include "misc/video.h"
 
-#include <dos64/dos64.h>
+#include <dos64.h>
 
 #include <algorithm>
 #include <cstdint>

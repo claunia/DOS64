@@ -32,7 +32,7 @@
 #include <string.h>
 #include <threads.h>
 
-#include <dos64/dos64.h>
+#include <dos64.h>
 #include <dos64/pipe.h>
 
 #define AUX 3

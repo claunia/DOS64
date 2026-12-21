@@ -27,7 +27,7 @@
  * Each ends with "APPTEST: passed" or "APPTEST: FAILED", and exit code 0 or 1.
  */
 
-#include <dos64/dos64.h>
+#include <dos64.h>
 #include <stdio.h>
 
 int main(int argc, char **argv)

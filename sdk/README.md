@@ -10,8 +10,8 @@ target, `x86_64-pc-dos64`, linked against DOS64's own C and C++ libraries.
 | `bin`, `lib`                  | clang and lld for the host, which know `x86_64-pc-dos64`, clang's headers, and NASM
 | `cmake/dos64-toolchain.cmake` | The CMake toolchain file
 | `cmake/Platform/DOS64.cmake`  | The CMake platform module the toolchain file uses
-| `sysroot/include`             | C and C++ headers, `<dos64/dos64.h>` with `<dos64/syscalls.h>`, mbedTLS's headers,
-|                               | `<dos64/tls.h>`, `<zstd.h>` and `<zlib.h>`; `dos64/dos64.inc` for NASM
+| `sysroot/include`             | C and C++ headers, `<dos64.h>` with `<dos64/syscalls.h>` and `<ioctl.h>`, mbedTLS's
+|                               | headers, `<dos64/tls.h>`, `<zstd.h>` and `<zlib.h>`; `dos64/dos64.inc` for NASM
 | `sysroot/lib`                 | `crt1.o`, `dllcrt1.o`, LLVM libc, libdos64, compiler-rt, libunwind, libc++abi, libc++,
 |                               | mbedTLS (`libmbedtls`, `libmbedx509`, `libmbedcrypto`), `libdos64tls`, Zstandard
 |                               | (`libzstd`) and zlib (`libz`)
@@ -40,13 +40,13 @@ HELLO.EXE` builds a program, and `bin/clang++` a C++ one.
 ## What programs get
 
 - **C:** ISO C's library, C23's functions included, and nothing of POSIX (D111): files, directories, the console,
-  memory and time beyond ISO C are DOS64's own calls in `<dos64/dos64.h>`. `<dos64/stdio.h>` adds a stream's handle
+  memory and time beyond ISO C are DOS64's own calls in `<dos64.h>`. `<dos64/stdio.h>` adds a stream's handle
   and 64-bit seeking (`dos64_fileno`, `dos64_fseek64`, `dos64_ftell64`, D114). C11's `<threads.h>` threads are
   cooperative: one runs until it waits, sleeps or yields (D084, D113). There are no signals or `fork`; `abort()` ends
   the program with code 3.
 - **C++:** libc++ with exceptions, iostreams, threads, `<filesystem>`, `<fstream>` and `std::random_device` (from
   `RANDOM$`), without time zones or wide characters, and in the C locale only. There are no symbolic or hard links.
-- **DOS64:** `<dos64/dos64.h>` has a function for every system call, such as `dos64_video_set_mode()` and
+- **DOS64:** `<dos64.h>` has a function for every system call, such as `dos64_video_set_mode()` and
   `dos64_hook()`, and `dos64_syscall()` for making one directly, with DOS-style helpers: `dos64_stricmp`,
   `dos64_match_name`, `dos64_split_path`, `dos64_is_console` and `dos64_to_errno`.
 - **Files** opened without `b` are text mode, as in DOS's C compilers: `\n` is written as CR LF, and CR LF reads

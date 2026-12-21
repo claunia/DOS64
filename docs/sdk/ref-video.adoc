@@ -32,7 +32,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_video_get_mode(dos64_video_mode *mode);
 int64_t dos64_video_mode_info(unsigned mode, dos64_video_mode *info);
 int64_t dos64_video_next_mode(int64_t after);
@@ -65,7 +65,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_video_set_mode(unsigned mode, unsigned flags);
 ----
 
@@ -94,7 +94,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_video_text_rows(unsigned rows);
 ----
 
@@ -122,7 +122,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_video_set_cursor(unsigned row, unsigned column,
                                unsigned page);
 int64_t dos64_video_get_cursor(unsigned page, unsigned *row,
@@ -154,7 +154,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_video_cursor_shape(unsigned first, unsigned last,
                                  int hidden);
 ----
@@ -181,7 +181,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_video_set_page(unsigned page);
 ----
 
@@ -205,7 +205,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_video_scroll(const dos64_rect *window, int lines,
                            unsigned attribute);
 ----
@@ -229,7 +229,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_video_read_cells(unsigned row, unsigned column,
                                uint16_t *cells, size_t count);
 int64_t dos64_video_write_cells(unsigned row, unsigned column,
@@ -261,7 +261,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_video_write_char(unsigned character, int attribute,
                                size_t count);
 ----
@@ -287,7 +287,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_video_teletype(unsigned character, unsigned colour);
 ----
 
@@ -313,7 +313,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_video_write_string(unsigned row, unsigned column,
                                  const void *text, size_t length,
                                  unsigned attribute, unsigned flags);
@@ -341,7 +341,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_video_set_pixel(unsigned x, unsigned y, uint32_t colour,
                               unsigned flags);
 int64_t dos64_video_get_pixel(unsigned x, unsigned y);
@@ -372,7 +372,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_video_set_dac(unsigned first, unsigned count,
                             const dos64_rgb *colours);
 int64_t dos64_video_get_dac(unsigned first, unsigned count,
@@ -404,7 +404,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_video_set_palette(const uint8_t registers[17]);
 int64_t dos64_video_get_palette(uint8_t registers[17]);
 ----
@@ -431,7 +431,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_video_blink(int blink);
 ----
 
@@ -453,7 +453,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_video_load_font(unsigned height, unsigned first,
                               unsigned count, const uint8_t *bitmaps);
 int64_t dos64_video_get_font(unsigned height, uint8_t *bitmaps);
@@ -481,7 +481,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_video_edid(uint8_t *buffer, size_t size);
 ----
 
@@ -503,7 +503,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_video_map_screen(dos64_video_map *map);
 ----
 
@@ -531,7 +531,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_video_present(const dos64_rect *area);
 ----
 
@@ -556,7 +556,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_video_wait_retrace(void);
 ----
 
@@ -581,7 +581,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_video_save_restore(dos64_video_state *state, int save);
 ----
 

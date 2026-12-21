@@ -37,7 +37,7 @@ libc++ on DOS64: std::random_device reads the RANDOM$ device through DOS64's own
  
 -#if defined(_LIBCPP_USING_GETENTROPY)
 +#if defined(_LIBCPP_USING_DOS64_RANDOM)
-+#  include <dos64/dos64.h>
++#  include <dos64.h>
 +#elif defined(_LIBCPP_USING_GETENTROPY)
  #  include <sys/random.h>
  #elif defined(_LIBCPP_USING_DEV_RANDOM)

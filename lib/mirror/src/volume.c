@@ -33,7 +33,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <dos64/dos64.h>
+#include <dos64.h>
+#include <ioctl.h>
 
 #define PIECE_SECTORS 1024   ///< Sectors read or written at a time.
 #define FILE_RUNS     65536  ///< Runs of MIRROR.FIL looked at.

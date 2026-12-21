@@ -139,7 +139,7 @@ Example::
 [source,c]
 ----
 #include <stdio.h>
-#include <dos64/dos64.h>
+#include <dos64.h>
 #include <tui/tui.h>
 
 void count_down(tui_screen *screen, int seconds)

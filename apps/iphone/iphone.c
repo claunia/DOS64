@@ -27,7 +27,7 @@
  */
 
 #include <ctype.h>
-#include <dos64/dos64.h>
+#include <dos64.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>

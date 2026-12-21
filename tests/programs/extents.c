@@ -24,6 +24,7 @@
  * Run from the prompt of the disk variant: it makes C:\EXT1.TMP and C:\EXT2.TMP, and deletes them.
  */
 
+#include <ioctl.h>
 #include "dos64.h"
 
 #define DRIVE_C 3

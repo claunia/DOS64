@@ -28,7 +28,7 @@
  * Without a sound card the device does not open, and the mixer runs without sound.
  */
 
-#include <dos64/dos64.h>
+#include <dos64.h>
 #include <SDL.h>
 
 #include <cerrno>

@@ -31,7 +31,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#include <dos64/dos64.h>
+#include <dos64.h>
 
 static volatile unsigned main_calls, shift_calls;
 

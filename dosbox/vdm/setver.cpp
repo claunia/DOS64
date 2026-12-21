@@ -25,7 +25,7 @@
  * puts the version found in the program's PSP, where INT 21h AH=30h reads it; the others keep VDM.INI's [dos] ver.
  */
 
-#include <dos64/dos64.h>
+#include <dos64.h>
 
 #include <cctype>
 #include <cstdint>

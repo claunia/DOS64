@@ -22,7 +22,7 @@
 
 #include <cpuid.h>
 
-#include <dos64/dos64.h>
+#include <dos64.h>
 
 /** mbedTLS's clock for TLS's timeouts and session ages (MBEDTLS_PLATFORM_MS_TIME_ALT): milliseconds since start-up. */
 int64_t mbedtls_ms_time(void) { return dos64_ticks(); }

@@ -28,8 +28,9 @@
 #include <stdint.h>
 #include <stdio.h>
 
-#include <dos64/dos64.h>
+#include <dos64.h>
 #include <fs/check.h>
+#include <ioctl.h>
 
 #define MAX_LISTED 64
 

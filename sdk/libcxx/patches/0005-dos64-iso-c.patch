@@ -218,7 +218,7 @@ from ISO C's strerror(), which DOS64's cooperative threads may share; and print'
  #  include <io.h>
  #  include <windows.h>
 +#elif defined(__DOS64__)
-+#  include <dos64/dos64.h>
++#  include <dos64.h>
 +#  include <dos64/stdio.h>
  #elif __has_include(<unistd.h>)
  #  include <unistd.h>

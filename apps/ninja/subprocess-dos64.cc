@@ -18,7 +18,7 @@
 
 #include "subprocess.h"
 
-#include <dos64/dos64.h>
+#include <dos64.h>
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>

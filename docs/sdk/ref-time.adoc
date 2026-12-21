@@ -32,7 +32,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_get_time(dos64_time *time);
 int64_t dos64_set_time(const dos64_time *time);
 ----
@@ -62,7 +62,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_ticks(void);
 int64_t dos64_microseconds(void);
 ----
@@ -88,7 +88,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_get_utc(void);
 int64_t dos64_set_utc(int64_t microseconds);
 ----
@@ -117,7 +117,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_time_zone_info(dos64_time_zone *zone);
 ----
 
@@ -143,7 +143,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_convert_time(dos64_zone_time *time, unsigned how);
 ----
 
@@ -176,7 +176,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_sleep(uint64_t milliseconds);
 ----
 
@@ -200,7 +200,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_wake(int operation, const char *name, dos64_time *time);
 ----
 

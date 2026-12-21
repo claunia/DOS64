@@ -28,7 +28,7 @@
 #include <string.h>
 
 #include <base/crc32.h>
-#include <dos64/dos64.h>
+#include <dos64.h>
 #include <efiboot/efiboot.h>
 #include <pkg/resolve.h>
 

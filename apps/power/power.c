@@ -31,7 +31,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include <dos64/dos64.h>
+#include <dos64.h>
 
 static const char *const settings[] = {"OFF", "STD", "ADV:MIN", "ADV:REG", "ADV:MAX"};
 

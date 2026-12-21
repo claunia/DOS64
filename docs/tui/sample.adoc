@@ -88,7 +88,7 @@ cmake --build build
 === The Program's Data
 
 The program includes `<tui/dos64.h>`, which declares the functions that open and close DOS64's screen and includes
-`<tui/tui.h>`, with the rest of the library. `<dos64/dos64.h>` gives `dos64_sleep()` and `dos64_stricmp()`; the
+`<tui/tui.h>`, with the rest of the library. `<dos64.h>` gives `dos64_sleep()` and `dos64_stricmp()`; the
 files are read and written with the C library alone.
 
 [source,c]

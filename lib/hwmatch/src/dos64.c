@@ -25,7 +25,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <dos64/dos64.h>
+#include <dos64.h>
 #include <hwmatch/hwmatch.h>
 
 static bool read_at(void *context, uint32_t offset, void *buffer, uint32_t length)

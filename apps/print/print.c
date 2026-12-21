@@ -37,7 +37,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <dos64/dos64.h>
+#include <dos64.h>
+#include <ioctl.h>
 
 #define SERVICE    "PRINT"
 #define QUEUE_MAX  32

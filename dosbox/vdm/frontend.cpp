@@ -38,7 +38,7 @@
 #include "nls.h"
 #include "text.h"
 
-#include <dos64/dos64.h>
+#include <dos64.h>
 
 // The log: DOS64's kernel log, which KLOG$ reads, never the screen, which is the DOS program's (DOS64's patch 0009).
 

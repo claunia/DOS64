@@ -22,7 +22,7 @@
  * path, from its Process Info Block.
  */
 
-#include <dos64/dos64.h>
+#include <dos64.h>
 #include <string.h>
 #include <whereami.h>
 

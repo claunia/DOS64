@@ -31,7 +31,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_hook(int event, void *callback, void *context);
 int64_t dos64_unhook(int64_t hook);
 ----
@@ -74,7 +74,7 @@ Example::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 
 /* Beeps once a minute, 1092 ticks, while other programs run. */
 static uint64_t chime(void *context, uint64_t tick)
@@ -104,7 +104,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_service_add(const char *name, void *callback,
                           void *context);
 int64_t dos64_service_remove(const char *name);

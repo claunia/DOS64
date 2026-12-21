@@ -168,7 +168,7 @@ tell them in full:
 The SDK gives ISO C, ISO C{pp} and DOS64's own interface, and nothing else: none of POSIX's headers,
 as `<unistd.h>`, `<fcntl.h>`, `<sys/types.h>`, `<sys/stat.h>`, `<dirent.h>`, `<pthread.h>`, `<dlfcn.h>`,
 `<langinfo.h>` and `<sys/socket.h>`, nor Windows', as `<windows.h>` and `<io.h>`, is there. What code from other
-systems does with them, a DOS64 program does with the C{pp} library or with `<dos64/dos64.h>`:
+systems does with them, a DOS64 program does with the C{pp} library or with `<dos64.h>`:
 
 [cols="2,3",options="header"]
 |===
@@ -204,7 +204,7 @@ others, as DOS64 is neither of them:
 #include <cstdlib>
 #include <string>
 #if defined(__DOS64__)
-#include <dos64/dos64.h>
+#include <dos64.h>
 #endif
 
 // Runs a command of the system's shell: its exit code, or -1.
@@ -279,7 +279,7 @@ returns 1, and ends when it returns 0:
 ----
 #include <atomic>
 #include <iostream>
-#include <dos64/dos64.h>
+#include <dos64.h>
 
 static std::atomic<bool> stop;
 

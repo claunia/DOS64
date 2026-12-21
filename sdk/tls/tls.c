@@ -22,7 +22,7 @@
  * in \DOS64\CERTS: copying a company CA's certificate there imports it.
  */
 
-#include <dos64/dos64.h>
+#include <dos64.h>
 #include <dos64/tls.h>
 #include <mbedtls/ctr_drbg.h>
 #include <mbedtls/entropy.h>

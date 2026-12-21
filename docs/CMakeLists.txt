@@ -17,7 +17,7 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 # DOS64's manuals (D273). STYLE.pdf is how they are written, and the specimen of their look; SDK.pdf the SDK's book,
-# its programmer's guide and the reference of <dos64/dos64.h>; CLIB.pdf the DOS64 C Library Reference; CPPLIB.pdf the
+# its programmer's guide and the reference of <dos64.h>; CLIB.pdf the DOS64 C Library Reference; CPPLIB.pdf the
 # DOS64 C++ Library Reference; DDK.pdf the DDK's book, its guide to drivers and the reference of <dos64/driver.h>.
 # All but STYLE.pdf go in \DOS64\DOCS, for the DOCS package.
 

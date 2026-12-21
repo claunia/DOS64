@@ -38,7 +38,8 @@
 #include "misc/cross.h"
 #include "misc/logging.h"
 
-#include <dos64/dos64.h>
+#include <dos64.h>
+#include <ioctl.h>
 
 #include <array>
 #include <cstring>

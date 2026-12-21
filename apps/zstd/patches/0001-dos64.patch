@@ -19,7 +19,7 @@ DOS64 gives as a handler's call, deleting the output half made as SIGINT does el
  #  include <stdio.h>    /* fileno */
  #  define IS_CONSOLE(stdStream) isatty(fileno(stdStream))
 +#elif defined(__DOS64__)
-+#  include <dos64/dos64.h>  /* dos64_is_console */
++#  include <dos64.h>  /* dos64_is_console */
 +#  include <dos64/stdio.h>  /* dos64_fileno */
 +#  define IS_CONSOLE(stdStream) dos64_is_console(dos64_fileno(stdStream))
  #elif defined(MSDOS) || defined(OS2)
@@ -43,7 +43,7 @@ DOS64 gives as a handler's call, deleting the output half made as SIGINT does el
  #include <stddef.h>       /* size_t, ptrdiff_t */
  #include <stdio.h>        /* FILE */
 +#if defined(__DOS64__)
-+#  include <dos64/dos64.h>  /* dos64_file_info */
++#  include <dos64.h>  /* dos64_file_info */
 +#else
  #include <sys/types.h>    /* stat, utime */
  #include <sys/stat.h>     /* stat, chmod */
@@ -103,7 +103,7 @@ DOS64 gives as a handler's call, deleting the output half made as SIGINT does el
  #  include <io.h>         /* _chmod */
  #  define ZSTD_USE_UTIMENSAT 0
 +#elif defined(__DOS64__)
-+#  include <dos64/dos64.h>  /* DOS64's files, in place of POSIX's */
++#  include <dos64.h>  /* DOS64's files, in place of POSIX's */
 +#  include <dos64/stdio.h>  /* dos64_fileno */
 +#  include <string.h>       /* strerror, memcpy */
 +#  define fileno(stream) dos64_fileno(stream)
@@ -352,7 +352,7 @@ DOS64 gives as a handler's call, deleting the output half made as SIGINT does el
  #include <limits.h>     /* INT_MAX */
  #include <signal.h>
 +#if defined(__DOS64__)
-+#  include <dos64/dos64.h>  /* DOS64's files and Ctrl-C, in place of POSIX's */
++#  include <dos64.h>  /* DOS64's files and Ctrl-C, in place of POSIX's */
 +#  include <dos64/stdio.h>  /* dos64_fdopen, dos64_fileno */
 +#  define fileno(stream) dos64_fileno(stream)
 +#endif
@@ -477,7 +477,7 @@ DOS64 gives as a handler's call, deleting the output half made as SIGINT does el
      @return : a non-zero value if exeName matches test, excluding the extension
     */
 +#if defined(__DOS64__)
-+#include <dos64/dos64.h>  /* dos64_strnicmp */
++#include <dos64.h>  /* dos64_strnicmp */
 +#endif
  static int exeNameMatch(const char* exeName, const char* test)
  {

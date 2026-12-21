@@ -14,7 +14,7 @@
  * <dos64/syscalls.h>.
  */
 
-#include <dos64/dos64.h>
+#include <dos64.h>
 
 _Noreturn void dos64_exit(int code)
 {

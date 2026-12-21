@@ -27,7 +27,7 @@
 
 #include <ansi/parser.h>
 #include <ansi/screen.h>
-#include <dos64/dos64.h>
+#include <dos64.h>
 
 #define FILE_BYTES (64 * 1024)  ///< Of a screen's text, at most.
 #define PATH_BYTES 1024

@@ -29,7 +29,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include <dos64/dos64.h>
+#include <dos64.h>
 
 static volatile unsigned calls;       ///< Of the event handler.
 static volatile unsigned conditions;  ///< All the conditions it was called for.

@@ -35,7 +35,7 @@
 #include "hardware/memory.h"
 #include "ints/int10.h"
 
-#include <dos64/dos64.h>
+#include <dos64.h>
 
 #include <chrono>
 #include <vector>

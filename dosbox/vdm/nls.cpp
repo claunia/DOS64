@@ -36,7 +36,7 @@
 #include "dos/dos_keyboard_layout.h"
 #include "dos/dos_system.h"
 
-#include <dos64/dos64.h>
+#include <dos64.h>
 
 #include <cctype>
 #include <string>

@@ -28,7 +28,7 @@
 #ifndef DOS64_MAKE_H
 #define DOS64_MAKE_H
 
-#include <dos64/dos64.h>
+#include <dos64.h>
 #include <dos64/stdio.h>
 #include <stddef.h>
 #include <stdint.h>

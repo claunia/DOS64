@@ -28,7 +28,7 @@
  * "NETTEST: passed" or why it failed.
  */
 
-#include <dos64/dos64.h>
+#include <dos64.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>

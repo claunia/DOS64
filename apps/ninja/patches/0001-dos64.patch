@@ -58,7 +58,7 @@ guesses one job, and its subprocesses (src/subprocess-dos64.cc in DOS64's port) 
  #include <stdio.h>
  #include <string.h>
 +#ifdef __DOS64__
-+#include <dos64/dos64.h>
++#include <dos64.h>
 +#include <time.h>
 +#else
  #include <sys/stat.h>
@@ -202,7 +202,7 @@ guesses one job, and its subprocesses (src/subprocess-dos64.cc in DOS64's port) 
  #define ENABLE_VIRTUAL_TERMINAL_PROCESSING 0x4
  #endif
 +#elif defined(__DOS64__)
-+#include <dos64/dos64.h>
++#include <dos64.h>
  #else
  #include <unistd.h>
  #include <sys/ioctl.h>
@@ -258,7 +258,7 @@ guesses one job, and its subprocesses (src/subprocess-dos64.cc in DOS64's port) 
  #include <unistd.h>
 +#elif defined(__DOS64__)
 +#include "getopt.h"
-+#include <dos64/dos64.h>
++#include <dos64.h>
  #else
  #include <getopt.h>
  #include <unistd.h>
@@ -372,7 +372,7 @@ guesses one job, and its subprocesses (src/subprocess-dos64.cc in DOS64's port) 
  #include <stdlib.h>
  #include <string.h>
 +#ifdef __DOS64__
-+#include <dos64/dos64.h>
++#include <dos64.h>
 +#else
 +#include <fcntl.h>
  #include <sys/stat.h>

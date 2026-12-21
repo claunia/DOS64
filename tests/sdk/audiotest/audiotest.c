@@ -31,7 +31,7 @@
  * Each ends with "AUDIOTEST: passed" or "AUDIOTEST: FAILED", and exit code 0 or 1.
  */
 
-#include <dos64/dos64.h>
+#include <dos64.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>

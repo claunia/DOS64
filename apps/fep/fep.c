@@ -36,7 +36,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <dos64/dos64.h>
+#include <dos64.h>
 #include <nls/codepage.h>
 
 #include "ime.h"

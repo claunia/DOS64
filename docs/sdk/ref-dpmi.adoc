@@ -31,7 +31,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_dpmi_set_descriptor(unsigned index, uint64_t descriptor);
 int64_t dos64_dpmi_get_descriptor(unsigned index, uint64_t *descriptor);
 int64_t dos64_dpmi_run(dos64_dpmi_context *context);

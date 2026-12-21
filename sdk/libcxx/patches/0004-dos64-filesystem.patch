@@ -17,7 +17,7 @@ links, which fail as unsupported, and its only permission is read-only. A drive'
  #  include <windows.h>
  #  include <winioctl.h>
 +#elif defined(__DOS64__)
-+#  include <dos64/dos64.h>
++#  include <dos64.h>
 +#  include <errno.h>
 +#  include <string.h>
  #else
@@ -303,7 +303,7 @@ links, which fail as unsupported, and its only permission is read-only. A drive'
  #  define NOMINMAX
  #  include <windows.h>
 +#elif defined(__DOS64__)
-+#  include <dos64/dos64.h>
++#  include <dos64.h>
 +#  include <time.h>
  #else
  #  include <fcntl.h>
@@ -403,7 +403,7 @@ links, which fail as unsupported, and its only permission is read-only. A drive'
  #  define NOMINMAX
  #  include <windows.h>
 +#elif defined(__DOS64__)
-+#  include <dos64/dos64.h>
++#  include <dos64.h>
  #else
  #  include <dirent.h> // for DIR & friends
  #  include <fcntl.h>  // values for fchmodat
@@ -491,7 +491,7 @@ links, which fail as unsupported, and its only permission is read-only. A drive'
  #  define NOMINMAX
  #  include <windows.h>
 +#elif defined(__DOS64__)
-+#  include <dos64/dos64.h>
++#  include <dos64.h>
 +#  include <string.h>
  #else
  #  include <dirent.h> // for DIR & friends
@@ -602,7 +602,7 @@ links, which fail as unsupported, and its only permission is read-only. A drive'
  #  define NOMINMAX
  #  include <windows.h>
 +#elif defined(__DOS64__)
-+#  include <dos64/dos64.h>
++#  include <dos64.h>
  #else
  #  include <dirent.h>
  #  include <sys/stat.h>

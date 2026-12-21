@@ -18,7 +18,7 @@
  */
 /**
  * @file nlstest.c
- * @brief NLSTEST.EXE: the national language support functions of <dos64/dos64.h>, DOS64's calls of group 0Fh.
+ * @brief NLSTEST.EXE: the national language support functions of <dos64.h>, DOS64's calls of group 0Fh.
  *
  * Calls each of them, shows what it gave, and checks what can be checked without changing the system for good: the
  * current country against its information, another country's, the code pages, the keyboard, the DBCS tables, the
@@ -28,7 +28,7 @@
 
 #include <stdio.h>
 
-#include <dos64/dos64.h>
+#include <dos64.h>
 
 static int failures;
 

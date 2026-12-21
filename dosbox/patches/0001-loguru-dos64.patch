@@ -16,7 +16,7 @@ current directory and the log file's directories use DOS64's API rather than POS
  	#define localtime_r(a, b) localtime_s(b, a) // No localtime_r with MSVC, but arguments are swapped for localtime_s
 +#elif defined(__DOS64__)
 +	// DOS64's API rather than POSIX's (D111)
-+	#include <dos64/dos64.h>
++	#include <dos64.h>
 +	#include <signal.h>
  #else
  	#include <signal.h>

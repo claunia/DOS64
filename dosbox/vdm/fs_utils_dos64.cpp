@@ -31,7 +31,7 @@
 #include "misc/cross.h"
 #include "utils/fs_utils.h"
 
-#include <dos64/dos64.h>
+#include <dos64.h>
 
 #include <cstring>
 #include <ctime>

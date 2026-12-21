@@ -26,7 +26,7 @@ decompresses.
 +      handles, which have no text mode.  COMMAND.COM leaves wildcards to the
 +      program, which expands them with dos64_expand_arguments().  Files have
 +      long names on FAT and exFAT, so the suffix stays .gz.  */
-+#  include <dos64/dos64.h>
++#  include <dos64.h>
 +#  define EXPAND(argc,argv) \
 +     ((argc) = dos64_expand_arguments ((argc), (argv), "-", &(argv)))
 +#  define OS_CODE  0x00

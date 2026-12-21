@@ -41,7 +41,7 @@
 #include "dos/dos.h"
 #include "hardware/memory.h"
 
-#include <dos64/dos64.h>
+#include <dos64.h>
 
 #include <array>
 #include <cctype>

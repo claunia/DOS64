@@ -38,7 +38,8 @@
 #include <string.h>
 
 #include <base/crc32.h>
-#include <dos64/dos64.h>
+#include <dos64.h>
+#include <ioctl.h>
 #include <mirror/volume.h>
 
 #define DRIVES     26

@@ -41,7 +41,7 @@ to the system, as files, the environment, time and errors. The reference that fo
 functions in an entry of its own.
 
 It is written for programmers who know C. It describes the functions as ISO C does, and says where DOS64's differ or
-where ISO C lets the system choose. DOS64's own interface, `<dos64/dos64.h>`, is described in the DOS64 SDK
+where ISO C lets the system choose. DOS64's own interface, `<dos64.h>`, is described in the DOS64 SDK
 Reference, and the C{pp} library in the DOS64 C{pp} Library Reference.
 
 Names that a program or a user types are written in Courier: `fopen()`, `CONFIG.SYS`, `CLANG`.

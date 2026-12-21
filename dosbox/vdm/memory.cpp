@@ -36,7 +36,7 @@
 #include "dos/programs/mem.h"
 #include "hardware/memory.h"
 
-#include <dos64/dos64.h>
+#include <dos64.h>
 
 #include <algorithm>
 #include <cstring>

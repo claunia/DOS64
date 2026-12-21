@@ -75,7 +75,7 @@ them to choose its Windows or its Unix part tests `+__DOS64__+` first, and gets 
 [source,c]
 ----
 #if defined(__DOS64__)
-#include <dos64/dos64.h>
+#include <dos64.h>
 #elif defined(_WIN32)
 #include <windows.h>
 #else
@@ -128,7 +128,7 @@ errors as C does. The C library's own functions set `errno`, as ISO C says.
 
 === The System's Calls
 
-`<dos64/dos64.h>` has a function for every system call DOS64 has, which this book's reference describes. Each is
+`<dos64.h>` has a function for every system call DOS64 has, which this book's reference describes. Each is
 named after what it does, `dos64_` before it, and takes its arguments as C ones. `dos64_syscall()` makes a call by its
 number, `DOS64_SYS_*`, with up to six arguments, for a call the header has no function for:
 
@@ -136,6 +136,12 @@ number, `DOS64_SYS_*`, with up to six arguments, for a call the header has no fu
 ----
 int64_t result = dos64_syscall(DOS64_SYS_GET_DRIVE, 0, 0, 0, 0, 0, 0);
 ----
+
+`<dos64.h>` is the SDK's API in one header, as DOS's compilers had the DOS calls in `<dos.h>`. It includes
+`<dos64/syscalls.h>`, with the calls' numbers, error codes, flags and structures, and `<ioctl.h>`, with the functions
+of `dos64_ioctl()` and the structures they take, which a program may also include by themselves. Programs written for
+earlier versions of the SDK include `<dos64/dos64.h>`, which includes `<dos64.h>`. `<dos.h>` has the functions DOS's
+compilers had, as `_dos_findfirst()`, for programs written for them.
 
 A call goes to the kernel with the `syscall` instruction, its number in RAX and its arguments in RDI, RSI, RDX, R10,
 R8 and R9; its result comes back in RAX. RCX and R11 are lost, and every other register is kept.

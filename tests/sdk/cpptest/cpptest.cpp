@@ -48,7 +48,7 @@
 #include <thread>
 #include <vector>
 
-#include <dos64/dos64.h>
+#include <dos64.h>
 
 namespace fs = std::filesystem;
 

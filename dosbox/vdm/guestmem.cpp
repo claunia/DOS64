@@ -26,7 +26,7 @@
  * the linear addresses it has in the emulated PC. The alias goes with the block.
  */
 
-#include <dos64/dos64.h>
+#include <dos64.h>
 
 #include <cstddef>
 #include <cstdint>

@@ -25,7 +25,7 @@
  * reports on AUX: "UVTEST.EXE: all passed" or the mask of failed checks, which is also its exit code.
  */
 
-#include <dos64/dos64.h>
+#include <dos64.h>
 #include <dos64/stdlib.h>
 #include <stdio.h>
 #include <stdlib.h>

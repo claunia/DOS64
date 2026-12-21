@@ -14,7 +14,7 @@
 #include <dos.h>
 #include <string.h>
 
-#include <dos64/dos64.h>
+#include <dos64.h>
 
 unsigned char _osmajor = 7, _osminor = 10;
 

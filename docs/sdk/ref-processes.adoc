@@ -32,7 +32,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 static inline int64_t dos64_syscall(uint64_t number, uint64_t a,
                                     uint64_t b, uint64_t c, uint64_t d,
                                     uint64_t e, uint64_t f);
@@ -47,7 +47,7 @@ Description::
 --
 The `dos64_syscall` function makes the system call `number`, a `DOS64_SYS_*` constant of `<dos64/syscalls.h>`, with up
 to six arguments, `a` to `f`; those the call does not take are given as 0. It is how a program makes a call that
-`<dos64/dos64.h>` has no function for. `dos64_syscall2` does the same for the few calls that give two results: the
+`<dos64.h>` has no function for. `dos64_syscall2` does the same for the few calls that give two results: the
 second, which the kernel leaves in RDX, is the `second` member of the `dos64_result` it returns.
 
 Both are inline: they put the number in RAX and the arguments in RDI, RSI, RDX, R10, R8 and R9, and run the `syscall`
@@ -68,7 +68,7 @@ Example::
 [source,c]
 ----
 #include <stdio.h>
-#include <dos64/dos64.h>
+#include <dos64.h>
 
 int main(void)
 {
@@ -96,7 +96,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 _Noreturn void dos64_exit(int code);
 ----
 
@@ -123,7 +123,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_exec(const char *path, const char *command_line,
                    const char *environment, uint64_t flags);
 ----
@@ -159,7 +159,7 @@ Example::
 [source,c]
 ----
 #include <stdio.h>
-#include <dos64/dos64.h>
+#include <dos64.h>
 
 int main(void)
 {
@@ -185,7 +185,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 _Noreturn void dos64_keep_resident(int code, uint64_t keep_bytes);
 ----
 
@@ -211,7 +211,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_release_resident(void);
 ----
 
@@ -240,7 +240,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_return_code(void);
 ----
 
@@ -265,7 +265,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_last_fault(dos64_fault *fault);
 ----
 
@@ -295,7 +295,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_parent_setenv(const char *name, const char *value);
 ----
 
@@ -326,7 +326,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_environment_changes(char *buffer, size_t size);
 ----
 
@@ -355,7 +355,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 dos64_pib *dos64_get_pib(void);
 ----
 
@@ -382,7 +382,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_log(const char *tag, const char *text);
 ----
 
@@ -405,7 +405,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 void *dos64_thread_storage_create(void);
 ----
 
@@ -441,7 +441,7 @@ Example::
 [source,c]
 ----
 #include <stdio.h>
-#include <dos64/dos64.h>
+#include <dos64.h>
 
 static _Thread_local int counter = 5;
 
@@ -473,7 +473,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_thread_storage_free(void *storage);
 ----
 
@@ -503,7 +503,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_set_handler(int which, void *handler);
 ----
 
@@ -544,7 +544,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_critical_ask(const dos64_critical_error *error);
 ----
 
@@ -566,7 +566,7 @@ Example::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 
 static int aborted;
 
@@ -604,7 +604,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_set_break(int setting);
 ----
 
@@ -629,7 +629,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_debug_load(const char *path, const char *command_line,
                          dos64_debug_registers *registers);
 ----
@@ -660,7 +660,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_debug_run(dos64_debug_registers *registers, uint64_t flags,
                         dos64_debug_event *event);
 ----
@@ -691,7 +691,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_debug_read(uint64_t address, void *buffer,
                          uint64_t bytes);
 int64_t dos64_debug_write(uint64_t address, const void *buffer,
@@ -720,7 +720,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_debug_end(void);
 ----
 
@@ -747,7 +747,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_debug_port(uint16_t port, unsigned bytes, uint32_t value,
                          int write);
 ----
@@ -773,7 +773,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int dos64_expand_arguments(int argc, char *argv[], const char *switches,
                            char ***expanded);
 ----
@@ -797,7 +797,7 @@ Example::
 [source,c]
 ----
 #include <stdio.h>
-#include <dos64/dos64.h>
+#include <dos64.h>
 
 int main(int argc, char *argv[])
 {
@@ -821,7 +821,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int dos64_to_errno(int64_t result);
 ----
 

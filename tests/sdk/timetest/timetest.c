@@ -26,7 +26,7 @@
  * fails is said; it ends with "TIMETEST: passed" or "TIMETEST: FAILED", and exit code 0 or 1.
  */
 
-#include <dos64/dos64.h>
+#include <dos64.h>
 #include <stdio.h>
 #include <string.h>
 #include <time.h>

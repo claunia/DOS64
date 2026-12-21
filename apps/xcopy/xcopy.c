@@ -33,7 +33,7 @@
 #include <string.h>
 
 #include <copy/copy.h>
-#include <dos64/dos64.h>
+#include <dos64.h>
 #include <shell/select.h>
 
 _Static_assert(sizeof(copy_time) == sizeof(dos64_time), "copy_time is laid out as dos64_time");

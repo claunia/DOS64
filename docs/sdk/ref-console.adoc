@@ -33,7 +33,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_console_read(unsigned flags);
 ----
 
@@ -64,7 +64,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_console_status(void);
 ----
 
@@ -89,7 +89,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_console_write(const void *buffer, size_t bytes);
 ----
 
@@ -114,7 +114,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_console_line(char *buffer, size_t size);
 int64_t dos64_console_line_template(char *buffer, size_t size,
                                     const char *template_line);
@@ -140,7 +140,7 @@ Example::
 [source,c]
 ----
 #include <stdio.h>
-#include <dos64/dos64.h>
+#include <dos64.h>
 
 int main(void)
 {
@@ -164,7 +164,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_console_mode(unsigned mode);
 ----
 
@@ -190,7 +190,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_console_encoding(int encoding);
 ----
 
@@ -217,7 +217,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_console_ansi(void);
 ----
 
@@ -242,7 +242,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_console_flush(void);
 ----
 
@@ -267,7 +267,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_console_attribute(int attribute);
 ----
 
@@ -292,7 +292,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_keyboard_state(int locks);
 ----
 
@@ -319,7 +319,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_keyboard_stuff(unsigned key);
 ----
 
@@ -347,7 +347,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_keyboard_raw(int mode);
 ----
 
@@ -384,7 +384,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_keyboard_keys(dos64_key_event *events, size_t count,
                             uint64_t milliseconds);
 ----
@@ -415,7 +415,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_keyboard_events(uint16_t *events, size_t count);
 ----
 
@@ -441,7 +441,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_keyboard_read(void);
 ----
 
@@ -464,7 +464,7 @@ Example::
 [source,c]
 ----
 #include <stdio.h>
-#include <dos64/dos64.h>
+#include <dos64.h>
 
 int main(void)
 {
@@ -491,7 +491,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_keyboard_typematic(unsigned rate, unsigned delay);
 ----
 
@@ -516,7 +516,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_access_get(dos64_access_settings *settings, int defaults);
 int64_t dos64_access_set(const dos64_access_settings *settings);
 ----
@@ -548,7 +548,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_keyboard_secure(int on);
 ----
 
@@ -574,7 +574,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int dos64_is_console(int64_t handle);
 ----
 

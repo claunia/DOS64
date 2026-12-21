@@ -87,7 +87,7 @@ network. CPack has no RPM generator, as rpmbuild cannot run on DOS64.
  
 -#if !defined(_WIN32)
 +#if defined(__DOS64__)
-+#  include <dos64/dos64.h>
++#  include <dos64.h>
 +#elif !defined(_WIN32)
  #  include <langinfo.h>
  #endif
@@ -330,7 +330,7 @@ network. CPack has no RPM generator, as rpmbuild cannot run on DOS64.
 +   be opened.  */
 +#include <cerrno> // errno
 +
-+#include <dos64/dos64.h>
++#include <dos64.h>
 +
 +#include "cmFileLock.h"
 +
@@ -432,7 +432,7 @@ network. CPack has no RPM generator, as rpmbuild cannot run on DOS64.
 +#elif defined(__DOS64__)
 +#  include <cerrno>
 +
-+#  include <dos64/dos64.h>
++#  include <dos64.h>
  #else
  #  include <cerrno>
  
@@ -1061,7 +1061,7 @@ network. CPack has no RPM generator, as rpmbuild cannot run on DOS64.
 +   other names: DOS64's. */
 +#  include <stdio.h>
 +
-+#  include <dos64/dos64.h>
++#  include <dos64.h>
 +#  include <dos64/stdio.h>
 +#  define isatty(fd) dos64_is_console(fd)
 +#  define fileno(file) ((int)dos64_fileno(file))
@@ -1119,7 +1119,7 @@ network. CPack has no RPM generator, as rpmbuild cannot run on DOS64.
  
 -#  include <unistd.h>
 +#  ifdef __DOS64__
-+#    include <dos64/dos64.h>
++#    include <dos64.h>
 +#  else
 +#    include <unistd.h>
 +#  endif
@@ -1206,7 +1206,7 @@ network. CPack has no RPM generator, as rpmbuild cannot run on DOS64.
  // include wincrypt.h after windows.h
  #  include <wincrypt.h>
 +#elif defined(__DOS64__)
-+#  include <dos64/dos64.h>
++#  include <dos64.h>
 +#  include <dos64/stdlib.h>
  #else
  #  include <unistd.h>

@@ -65,7 +65,7 @@
 #include "dynstr.h"
 #include "msgs.h"
 #ifdef HAVE_DOS64
-#include <dos64/dos64.h>
+#include <dos64.h>
 #endif
 
 /* typedefs */

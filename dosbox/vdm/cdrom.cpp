@@ -34,7 +34,8 @@
 #include "dos/cdrom.h"
 #include "hardware/memory.h"
 
-#include <dos64/dos64.h>
+#include <dos64.h>
+#include <ioctl.h>
 
 #include <cstdio>
 #include <cstring>

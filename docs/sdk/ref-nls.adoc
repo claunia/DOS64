@@ -34,7 +34,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_get_country(unsigned country, unsigned codepage,
                           dos64_country_info *info);
 ----
@@ -63,7 +63,7 @@ Example::
 [source,c]
 ----
 #include <stdio.h>
-#include <dos64/dos64.h>
+#include <dos64.h>
 
 int main(void)
 {
@@ -96,7 +96,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_set_country(unsigned country);
 ----
 
@@ -126,7 +126,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_get_codepage(unsigned *system);
 int64_t dos64_set_codepage(unsigned codepage, unsigned flags);
 ----
@@ -159,7 +159,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_nlsfunc(const char *country_file);
 ----
 
@@ -189,7 +189,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_get_codepages(uint16_t *codepages, size_t count);
 int64_t dos64_get_font_codepages(uint16_t *codepages, size_t count);
 ----
@@ -216,7 +216,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_prepare_font(unsigned codepage, unsigned height,
                            const uint8_t *glyphs);
 ----
@@ -247,7 +247,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_keyb_install(const void *layout, size_t bytes);
 int64_t dos64_keyb_get_info(dos64_keyb_info *info);
 int64_t dos64_keyb_select(int installed);
@@ -278,7 +278,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_get_dbcs_table(unsigned country, unsigned codepage,
                              uint8_t *table, size_t size);
 ----

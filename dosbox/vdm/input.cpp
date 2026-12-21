@@ -33,7 +33,7 @@
 #include "hardware/memory.h"
 #include "ints/bios.h"
 
-#include <dos64/dos64.h>
+#include <dos64.h>
 
 #include <cstring>
 

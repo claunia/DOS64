@@ -33,7 +33,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <dos64/dos64.h>
+#include <dos64.h>
 
 #define PATH_BYTES     1024
 #define PASSWORD_CHARS 8  ///< Characters of a password that count.

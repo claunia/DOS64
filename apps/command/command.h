@@ -31,7 +31,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include <dos64/dos64.h>
+#include <dos64.h>
 #include <shell/edit.h>
 #include <shell/parse.h>
 #include <shell/ranges.h>

@@ -33,7 +33,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_get_memory_info(dos64_memory_info *info);
 int64_t dos64_get_memory_map(uint64_t index, dos64_memory_range *range);
 int64_t dos64_get_free_memory(uint64_t index,
@@ -69,7 +69,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_get_module_info(uint64_t index, dos64_module_info *info);
 ----
 
@@ -98,7 +98,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_get_buffer_info(dos64_buffer_info *info);
 int64_t dos64_get_buffer_disk(uint64_t index, dos64_buffer_disk *disk);
 ----
@@ -128,7 +128,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_set_buffers(dos64_buffer_settings *settings);
 ----
 
@@ -156,7 +156,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_buffer_mode(uint64_t index, int mode);
 ----
 
@@ -185,7 +185,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_commit_buffers(unsigned flags);
 ----
 
@@ -210,7 +210,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_set_vdm_memory(const dos64_vdm_memory *memory,
                              const dos64_vdm_block *blocks,
                              uint64_t count);
@@ -243,7 +243,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_get_pci_function(unsigned index,
                                dos64_pci_function *info);
 int64_t dos64_get_pci_config(unsigned index, dos64_pci_config *config);
@@ -275,7 +275,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_get_usb_device(unsigned index,
                              dos64_usb_device_info *info);
 ----
@@ -304,7 +304,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_get_acpi_device(unsigned index,
                               dos64_acpi_device_info *info);
 ----
@@ -333,7 +333,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_get_acpi_table(unsigned index, dos64_acpi_table_info *info,
                              void *table, size_t size);
 ----
@@ -363,7 +363,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_get_smbios(dos64_smbios_info *info, void *table,
                          size_t size);
 ----

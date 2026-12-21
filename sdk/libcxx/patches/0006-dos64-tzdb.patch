@@ -16,7 +16,7 @@ a TZ that is a zone's name still comes first.
  
 +#if defined(__DOS64__)
 +#  include <cstdlib>
-+#  include <dos64/dos64.h>
++#  include <dos64.h>
 +#endif
 +
  // Contains a parser for the IANA time zone data files.

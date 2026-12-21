@@ -21,7 +21,7 @@
  * @brief DOS64's files as SMB2 sees them: times, attributes and paths.
  */
 
-#include <dos64/dos64.h>
+#include <dos64.h>
 #include <stdio.h>
 #include <string.h>
 

@@ -21,7 +21,7 @@ dos64_expand_arguments(), as COMMAND.COM leaves them to programs.
 +#if defined __DOS64__
 +/* DOS64: lzip's files are DOS64's handles, read and written with its calls,
 +   and what is kept of an input file is dos64_handle_info()'s details. */
-+#include <dos64/dos64.h>
++#include <dos64.h>
 +typedef dos64_file_info File_info;
 +#else
  struct stat;
@@ -162,7 +162,7 @@ dos64_expand_arguments(), as COMMAND.COM leaves them to programs.
 +#if defined __DOS64__
 +/* DOS64: files are DOS64's handles, opened, closed and described with its
 +   calls; Ctrl-C comes as a call of DOS64's handler, not as a signal. */
-+#include <dos64/dos64.h>
++#include <dos64.h>
 +#define STDIN_HANDLE DOS64_STDIN
 +#define STDOUT_HANDLE DOS64_STDOUT
 +#else

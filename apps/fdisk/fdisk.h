@@ -28,7 +28,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include <dos64/dos64.h>
+#include <dos64.h>
+#include <ioctl.h>
 #include <part/part.h>
 
 #define MAX_DISKS 16

@@ -24,7 +24,7 @@
  * checks, which is also its exit code.
  */
 
-#include <dos64/dos64.h>
+#include <dos64.h>
 #include <threads.h>
 #include <atomic>
 #include <cerrno>

@@ -32,7 +32,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_get_drive(void);
 int64_t dos64_set_drive(int drive);
 ----
@@ -58,7 +58,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_get_drive_info(int drive, dos64_drive_info *info);
 ----
 
@@ -82,7 +82,7 @@ Example::
 [source,c]
 ----
 #include <stdio.h>
-#include <dos64/dos64.h>
+#include <dos64.h>
 
 int main(void)
 {
@@ -109,7 +109,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_get_disk_model(int drive, char *model, size_t size);
 ----
 
@@ -134,7 +134,7 @@ Example::
 [source,c]
 ----
 #include <stdio.h>
-#include <dos64/dos64.h>
+#include <dos64.h>
 
 int main(void)
 {
@@ -170,7 +170,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_set_label(int drive, const char *label);
 ----
 
@@ -199,7 +199,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_floppy_letter(unsigned letter);
 ----
 
@@ -229,7 +229,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_subst(int drive, const char *path);
 int64_t dos64_unsubst(int drive);
 int64_t dos64_subst_path(int drive, char *buffer, size_t size);
@@ -261,7 +261,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_assign(int drive, int to);
 int64_t dos64_assigned(int drive);
 ----
@@ -291,7 +291,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_join(int drive, const char *path);
 int64_t dos64_unjoin(int drive);
 int64_t dos64_join_path(int drive, char *buffer, size_t size);
@@ -324,7 +324,7 @@ Synopsis::
 +
 [source,c]
 ----
-#include <dos64/dos64.h>
+#include <dos64.h>
 int64_t dos64_xdf(int setting);
 ----
 

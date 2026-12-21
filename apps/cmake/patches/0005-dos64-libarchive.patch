@@ -60,7 +60,7 @@ time, without a time zone, and has no users or groups to look up.
 +#include <stdio.h>
 +#include <time.h>
 +
-+#include <dos64/dos64.h>
++#include <dos64.h>
 +
 +typedef int64_t dev_t;
 +typedef int64_t ino_t;

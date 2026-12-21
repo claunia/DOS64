@@ -28,7 +28,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include <dos64/dos64.h>
+#include <dos64.h>
 
 static void usage(void)
 {

@@ -24,6 +24,7 @@
  * Needs C:\\DOS64\\DEVLOAD.EXE and C:\\SAMPLES\\SAMPLE.SYS, which the SDK builds.
  */
 
+#include <ioctl.h>
 #include "dos64.h"
 
 static const char greeting[] = "Hello from SAMPLE.SYS\r\n";

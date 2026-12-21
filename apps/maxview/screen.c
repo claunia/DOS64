@@ -24,7 +24,7 @@
  * drawing never has to hide it (D229).
  */
 
-#include <dos64/dos64.h>
+#include <dos64.h>
 
 #include "schemes.h"
 #include "screen.h"

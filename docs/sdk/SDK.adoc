@@ -16,7 +16,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 //
-// The DOS64 SDK's book, made into SDK.pdf (D273): the programmer's guide, then the reference of <dos64/dos64.h>.
+// The DOS64 SDK's book, made into SDK.pdf (D273): the programmer's guide, then the reference of <dos64.h>.
 
 = DOS64 SDK Reference
 :doctype: book
@@ -37,7 +37,7 @@
 This book describes the DOS64 SDK: the compilers, libraries and tools with which programs for DOS64 are built, on
 another computer or on DOS64 itself. Its first chapters are the programmer's guide: what the SDK holds, how it is
 installed, how programs are built, what a DOS64 program is, and how one is written in assembly. The reference that
-follows describes each function of `<dos64/dos64.h>`, DOS64's own interface, in an entry of its own.
+follows describes each function of `<dos64.h>`, DOS64's own interface, in an entry of its own.
 
 It is written for programmers who know C, and who have written programs for DOS or another system before. It does
 not teach C, nor the standard C and C{pp} libraries, which DOS64 gives as ISO C and C{pp} describe them; it tells where

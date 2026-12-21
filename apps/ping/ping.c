@@ -24,7 +24,7 @@
  * shows the statistics. Hosts are IPv4 addresses or names, which DNS resolves.
  */
 
-#include <dos64/dos64.h>
+#include <dos64.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>

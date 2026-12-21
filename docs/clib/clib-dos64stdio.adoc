@@ -81,7 +81,7 @@ Example::
 [source,c]
 ----
 #include <stdio.h>
-#include <dos64/dos64.h>
+#include <dos64.h>
 #include <dos64/stdio.h>
 
 int main(void)

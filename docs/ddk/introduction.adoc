@@ -207,7 +207,7 @@ int DriverEntry(const dos64_driver_info *info)
 
 === What a Driver May Use
 
-A driver has the functions of `<dos64/driver.h>` and nothing else of DOS64's. It may not call `<dos64/dos64.h>`,
+A driver has the functions of `<dos64/driver.h>` and nothing else of DOS64's. It may not call `<dos64.h>`,
 whose functions are system calls, made from ring 3, nor the C library, which makes system calls too and uses the
 vector registers. The SDK links a driver without either: a call to `strlen()` or `printf()` fails to link, as an
 undefined symbol. Instead, the kernel gives its drivers:
