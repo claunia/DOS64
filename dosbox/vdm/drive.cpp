@@ -544,10 +544,19 @@ void VDM_MountDrives()
         dos64_drive_info info  = {};
         int64_t result         = sys(DOS64_SYS_DRIVE_INFO, index + 1ULL, reinterpret_cast<uint64_t>(&info), 0, 0, 0, 0);
 
-        // A drive without its medium is still there.
-        if(result < 0 && result != -DOS64_E_NOT_READY) continue;
+        // A drive without its medium is still there; so is one whose medium holds no file system, as a CD of music
+        // alone, whose device says what it is.
+        if(result < 0)
+        {
+            dos64_disk_info disk = {};
 
-        if(result < 0) info.kind = letter < 'C' ? DOS64_DRIVE_FLOPPY : DOS64_DRIVE_CDROM;
+            if(result == -DOS64_E_NOT_READY)
+                info.kind = letter < 'C' ? DOS64_DRIVE_FLOPPY : DOS64_DRIVE_CDROM;
+            else if(dos64_ioctl(index + 1, DOS64_IOCTL_DISK_INFO, reinterpret_cast<uint64_t>(&disk)) >= 0)
+                info.kind = disk.kind;
+            else
+                continue;
+        }
 
         Drives.at(index) = std::make_shared<Dos64Drive>(letter, info);
 
