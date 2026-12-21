@@ -221,7 +221,8 @@ void cd_audio_pump(cd_audio *cd)
 
     if(r < 0)
     {
-        cd->error = (int32_t)r;
+        cd->error   = (int32_t)r;
+        cd->stopped = digital_position(cd);
         close_stream(cd);
         cd->state = DOS64_CD_STOPPED;
         return;
@@ -231,7 +232,8 @@ void cd_audio_pump(cd_audio *cd)
     if(cd->next >= cd->end && !cd->ops.queued(cd->ops.context))
     {
         close_stream(cd);
-        cd->state = DOS64_CD_STOPPED;
+        cd->stopped = cd->end;
+        cd->state   = DOS64_CD_STOPPED;
     }
 }
 
@@ -255,6 +257,14 @@ static int64_t sub_channel(cd_audio *cd, uint32_t *position, uint8_t *track, uin
 
 int64_t cd_audio_stop(cd_audio *cd)
 {
+    // Where it was, for the position a stopped drive tells.
+    if(cd->state == DOS64_CD_PAUSED)
+        cd->stopped = cd->paused;
+    else if(cd->state == DOS64_CD_PLAYING && cd->digital)
+        cd->stopped = digital_position(cd);
+    else if(cd->state == DOS64_CD_PLAYING && sub_channel(cd, &cd->stopped, NULL, NULL) < 0)
+        cd->stopped = cd->start;
+
     if(cd->state != DOS64_CD_STOPPED && !cd->digital)
     {
         uint8_t stop[12]  = {STOP_PLAY_SCAN};
@@ -395,18 +405,19 @@ static const dos64_cd_track *track_of(const cd_audio *cd, uint32_t lba)
 
 int64_t cd_audio_status(cd_audio *cd, dos64_cd_audio_status *status)
 {
-    uint32_t position = cd->state == DOS64_CD_PAUSED ? cd->paused : cd->start;
+    uint32_t position = cd->state == DOS64_CD_PAUSED ? cd->paused : cd->stopped;
     uint8_t  track = 0, index = 0;
 
     if(cd->digital && cd->state == DOS64_CD_PLAYING)
     {
+        position = digital_position(cd);
+
         if(cd->next >= cd->end && !cd->ops.queued(cd->ops.context))
         {
             close_stream(cd);
-            cd->state = DOS64_CD_STOPPED;
+            cd->stopped = position = cd->end;
+            cd->state              = DOS64_CD_STOPPED;
         }
-
-        position = digital_position(cd);
     }
     else if(!cd->digital && cd->state != DOS64_CD_STOPPED)
     {
@@ -418,7 +429,8 @@ int64_t cd_audio_status(cd_audio *cd, dos64_cd_audio_status *status)
 
             if(audio < 0) cd->error = (int32_t)audio;
 
-            cd->state = DOS64_CD_STOPPED;
+            cd->stopped = position = audio == AUDIO_COMPLETED ? cd->end : position;
+            cd->state              = DOS64_CD_STOPPED;
         }
         else if(audio == AUDIO_PAUSED)
             cd->state = DOS64_CD_PAUSED;

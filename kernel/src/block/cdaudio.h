@@ -64,6 +64,7 @@ typedef struct
     uint32_t     start, end;  ///< The range playing, end the sector after it.
     uint32_t     next;        ///< On the sound card: the next sector to read.
     uint32_t     paused;      ///< Where it paused.
+    uint32_t     stopped;     ///< Where it stopped: the range's end when it played to it, as a drive tells it.
     uint8_t      left, right;
     int32_t      error;
     bool         have_toc;

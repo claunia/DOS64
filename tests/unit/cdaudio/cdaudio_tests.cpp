@@ -275,7 +275,9 @@ TEST_F(CdAudio, TheSoundCardPlaysWhatIsReadAndTheEndStopsIt)
 
     cd_audio_pump(cd);
     EXPECT_EQ(drive.sectors_read, 50u);
-    EXPECT_EQ(status().state, DOS64_CD_STOPPED);
+    s = status();
+    EXPECT_EQ(s.state, DOS64_CD_STOPPED);
+    EXPECT_EQ(s.position, 1050u);  // Where it stopped, as a drive tells it.
     EXPECT_FALSE(stream.open);
 }
 
@@ -298,6 +300,11 @@ TEST_F(CdAudio, PausingOnTheSoundCardResumesWhereItWas)
     EXPECT_EQ(stream.first_sector, (uint8_t)2007);
     EXPECT_EQ(status().state, DOS64_CD_PLAYING);
     EXPECT_EQ(cd_audio_resume(cd), -DOS64_E_INVALID_FUNCTION);
+
+    // Stopped, it is where it stopped.
+    played(5);
+    ASSERT_EQ(cd_audio_stop(cd), 0);
+    EXPECT_EQ(status().position, 2012u);
 }
 
 TEST_F(CdAudio, ADriveThatReadsNoAudioPlaysItself)
@@ -324,8 +331,11 @@ TEST_F(CdAudio, ADriveThatReadsNoAudioPlaysItself)
     ASSERT_EQ(cd_audio_resume(cd), 0);
     EXPECT_EQ(status().state, DOS64_CD_PLAYING);
 
-    drive.audio_status = 0x13;  // Completed.
-    EXPECT_EQ(status().state, DOS64_CD_STOPPED);
+    drive.audio_status         = 0x13;  // Completed.
+    dos64_cd_audio_status done = status();
+
+    EXPECT_EQ(done.state, DOS64_CD_STOPPED);
+    EXPECT_EQ(done.position, 2500u);
 }
 
 TEST_F(CdAudio, WithoutASoundCardTheDrivePlays)
