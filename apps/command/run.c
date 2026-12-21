@@ -354,7 +354,15 @@ int run_program(const char *path, const char *arguments)
 
     if(result < 0)
     {
-        if(!password_refused(path)) err_print("Cannot run \"%s\" (error %lld)\n", path, -result);
+        const char *text = error_text((int)-result);
+
+        if(password_refused(path)) return 1;
+
+        // What went wrong, in words where COMMAND.COM has them, and its number.
+        if(text)
+            err_print("Cannot run \"%s\": %s (error %lld)\n", path, text, -result);
+        else
+            err_print("Cannot run \"%s\" (error %lld)\n", path, -result);
 
         return 1;
     }

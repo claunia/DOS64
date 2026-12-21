@@ -531,7 +531,67 @@ Errors::
 `DOS64_E_INVALID_FUNCTION` for another `which`.
 
 See Also::
-`dos64_set_break`
+`dos64_set_break`, `dos64_critical_ask`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_critical_ask
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_critical_ask(const dos64_critical_error *error);
+----
+
+Description::
+The `dos64_critical_ask` function asks the user on the console what to do about the critical error `error` describes,
+with the question DOS64 asks a program that has no critical error handler of its own: the error and the drive or
+device, as "Not ready reading drive A", then "Abort, Retry, Ignore, Fail?" with the answers the error allows. It only
+asks: a critical error handler calls it to put the question as DOS64 does, then does what it chooses with the answer.
+COMMAND.COM's own handler does so, and ends the command, not itself, when the user chooses Abort.
+
+Returns::
+`DOS64_CRITICAL_IGNORE`, `DOS64_CRITICAL_RETRY`, `DOS64_CRITICAL_ABORT` or `DOS64_CRITICAL_FAIL`, one of those
+`error` allows.
+
+See Also::
+`dos64_set_handler`
+
+Example::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+
+static int aborted;
+
+// Asks as DOS64 does, but fails the call on Abort, so that the
+// program can stop what it was doing instead of ending.
+static int critical(const dos64_critical_error *error)
+{
+    int64_t answer = dos64_critical_ask(error);
+
+    if(answer == DOS64_CRITICAL_ABORT)
+    {
+        aborted = 1;
+        return DOS64_CRITICAL_FAIL;
+    }
+
+    return (int)answer;
+}
+
+int main(void)
+{
+    dos64_set_handler(DOS64_HANDLER_CRITICAL_ERROR, (void *)critical);
+    // ...
+    return 0;
+}
+----
 
 Systems::
 DOS64

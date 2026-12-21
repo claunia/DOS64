@@ -1045,10 +1045,8 @@ static bool fn_execstr(char **argv, int argc, char *out, size_t size)
     return true;
 }
 
-static bool fn_errtext(char **argv, int argc, char *out, size_t size)
+const char *error_text(int code)
 {
-    (void)argc;
-
     static const struct
     {
         int         code;
@@ -1082,20 +1080,36 @@ static bool fn_errtext(char **argv, int argc, char *out, size_t size)
         { 36,             "Sharing buffer exceeded"},
         { 39,                           "Disk full"},
         { 50,                       "Not supported"},
+        { 53,              "Network path not found"},
+        { 65,               "Network access denied"},
+        { 67,              "Network name not found"},
         { 80,                         "File exists"},
         { 82,         "Cannot make directory entry"},
         { 83,                      "Fail on INT 24"},
+        { 85,                    "Already assigned"},
         { 86,                    "Invalid password"},
         { 87,                   "Invalid parameter"},
+        {123,                        "Invalid name"},
+        {126,                   "Library not found"},
+        {127,          "Library function not found"},
         {145,                 "Directory not empty"},
+        {258,   "Virtual DOS Machine not installed"},
+        {259,               "Library did not start"},
     };
 
-    int code = atoi(argv[0]);
-
     for(size_t i = 0; i < sizeof(errors) / sizeof(errors[0]); i++)
-        if(errors[i].code == code) return put(out, size, "%s", errors[i].text);
+        if(errors[i].code == code) return errors[i].text;
 
-    return put(out, size, "%s", "");
+    return NULL;
+}
+
+static bool fn_errtext(char **argv, int argc, char *out, size_t size)
+{
+    (void)argc;
+
+    const char *text = error_text(atoi(argv[0]));
+
+    return put(out, size, "%s", text ? text : "");
 }
 
 // ----- .INI files

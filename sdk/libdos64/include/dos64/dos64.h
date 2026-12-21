@@ -105,6 +105,8 @@ extern "C"
     int64_t        dos64_thread_storage_free(void *storage);
     /** Installs a DOS64_HANDLER_* handler; returns the previous one. */
     int64_t        dos64_set_handler(int which, void *handler);
+    /** Asks the user DOS's question about a critical error; returns the DOS64_CRITICAL_* answer, without acting on it. */
+    int64_t        dos64_critical_ask(const dos64_critical_error *error);
     /** BREAK: 1 on, 0 off, -1 to ask; returns the old setting. */
     int64_t        dos64_set_break(int setting);
     /** Reads a character from the console; DOS64_CONSOLE_ECHO echoes it. */

@@ -139,6 +139,9 @@ static int prompt(const dos64_critical_error *e)
     {
         con_print(question);
 
+        // Keys typed before the question do not answer it, as DOS took the answer with INT 21h function 0Ch.
+        con_flush_input();
+
         int c = con_read_char(true, false, false);
 
         con_print("\r\n");
@@ -235,4 +238,23 @@ static bool check(int64_t *result)
     }
 }
 
-void critical_init(void) { syscall_critical = check; }
+/** DOS64_SYS_CRITICAL_ASK: DOS's question, for a handler that chooses itself what the answer does. */
+static int64_t sys_critical_ask(syscall_frame *frame)
+{
+    dos64_critical_error e;
+
+    if(user_read(&e, (const void *)SYSCALL_ARG0(frame), sizeof(e)) < 0) return SYSCALL_ERROR(DOS64_E_BAD_POINTER);
+
+    e.device[sizeof(e.device) - 1] = '\0';
+    e.allowed &= ALL_ACTIONS;
+
+    if(!e.allowed) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+
+    return prompt(&e);
+}
+
+void critical_init(void)
+{
+    syscall_critical = check;
+    syscall_register(DOS64_SYS_CRITICAL_ASK, sys_critical_ask);
+}

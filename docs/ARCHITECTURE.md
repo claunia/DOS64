@@ -5178,3 +5178,16 @@ sector that cannot be written stays dirty and moves to the newest end, and the n
 all, the transfer goes to its device around the cache. The cache asks each disk its media generation: a dirty sector of
 an older one, of a diskette taken out or changed, is dropped and counted as lost, not written to the new one. A failed
 write to a removable disk checks its media. Every error is the error of the device the transfer was for.
+
+### D281: COMMAND.COM has a critical error handler of its own, and Abort ends the command
+
+2026-12-21. On MS-DOS, Abort at "Abort, Retry, Fail?" during an internal command ended the command, not COMMAND.COM,
+and a batch program went on with its next line (checked on MS-DOS 6.22). DOS64's COMMAND.COM had no handler unless /F
+or CritFail asked for one, so the kernel ended it, and the primary shell's end left the system without a shell.
+COMMAND.COM now always installs its handler: with CritFail or /F it answers Fail; otherwise it asks the user with
+DOS64_SYS_CRITICAL_ASK (libdos64's `dos64_critical_ask()`), which puts DOS64's own question and returns the answer
+without acting on it, and turns Abort into Fail with a flag that stops the command quietly, as Ctrl-C does. Programs
+COMMAND.COM starts still get the kernel's question, where Abort ends them. When the command interpreter cannot be
+started, or the primary one ends, the kernel asks for one to start, as MS-DOS did, instead of the test console it had
+before COMMAND.COM could run, which is gone. DIR reports why a search failed ("Fail on INT 24") instead of "File not
+found", as MS-DOS 6.22 does.

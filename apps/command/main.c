@@ -120,6 +120,7 @@ static void interactive(void)
     {
         show_prompt();
         shell.interrupted = false;
+        shell.aborted     = false;
 
         // Test scenarios wait for this line on the kernel log's serial port (docs/TESTING.md).
         if(!announced)
@@ -137,9 +138,25 @@ static void interactive(void)
     }
 }
 
-static int critical_fail(const dos64_critical_error *error)
+/**
+ * COMMAND.COM's own critical-error handler, always installed, as DOS's COMMAND.COM had its INT 24h handler. It asks
+ * DOS's question, or with CritFail or /F answers Fail without asking. Abort ends the command that met the error, not
+ * COMMAND.COM: the call fails, and the command stops with nothing more said, back at the prompt or the batch file's
+ * next line. The programs it runs have no handler of its: they get DOS64's question, and Abort ends them.
+ */
+static int critical_error(const dos64_critical_error *error)
 {
-    (void)error;
+    // After Abort the command's later calls fail without asking again, until it stops.
+    if(shell.critical_fail || shell.aborted) return DOS64_CRITICAL_FAIL;
+
+    int64_t answer = dos64_critical_ask(error);
+
+    if(answer < 0) return DOS64_CRITICAL_FAIL;
+
+    if(answer != DOS64_CRITICAL_ABORT) return (int)answer;
+
+    shell.aborted     = true;
+    shell.interrupted = true;
 
     return DOS64_CRITICAL_FAIL;
 }
@@ -320,7 +337,7 @@ int main(int argc, char **argv, char **envp)
         setting_apply(name, equals ? equals + 1 : "", NULL, 0);
     }
 
-    if(shell.critical_fail) dos64_set_handler(DOS64_HANDLER_CRITICAL_ERROR, (void *)critical_fail);
+    dos64_set_handler(DOS64_HANDLER_CRITICAL_ERROR, (void *)critical_error);
 
     run_automatic("COMSTART", arguments);
 

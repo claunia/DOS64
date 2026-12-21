@@ -73,6 +73,9 @@ void err_print(const char *format, ...)
     vsnprintf(text, sizeof(text), format, arguments);
     va_end(arguments);
 
+    // A command ended by Abort says nothing more, as DOS's did.
+    if(shell.aborted) return;
+
     // An error, for ON ERROR; ON ERROR without MSG keeps its message, which LOG /E still records.
     shell.error_raised = true;
 

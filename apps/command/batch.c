@@ -290,7 +290,8 @@ static int run_lines(batch *b)
 
         if(*text == ':' || !*text) continue;
 
-        if(shell.verbose == 2 || (b->echo && *text != '@'))
+        // /Y shows the line once, as its question.
+        if(!shell.single_step && (shell.verbose == 2 || (b->echo && *text != '@')))
         {
             show_prompt();
             out_print("%s\n", text);
@@ -316,6 +317,13 @@ static int run_lines(batch *b)
 
         shell.error_raised = false;
         code               = run_line(text);
+
+        // Abort ended the line's command; the batch file goes on with its next line, as DOS's did.
+        if(shell.aborted)
+        {
+            shell.aborted     = false;
+            shell.interrupted = false;
+        }
 
         // ON ERROR and ON ERRORMSG run their command after an error.
         const char *handler = b->on_error ? b->on_error : b->on_error_message;

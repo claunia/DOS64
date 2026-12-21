@@ -53,17 +53,18 @@ enum
 typedef struct
 {
     shell_syntax  syntax;
-    int           exit_code;                     ///< %?: of the last program.
-    int           internal_code;                 ///< %_?: of the last internal command.
-    bool          exiting;                       ///< EXIT was given.
-    bool          permanent;                     ///< /P: EXIT does not end this shell.
-    unsigned      eval_min;                      ///< The fewest decimals @EVAL shows.
-    unsigned      eval_max;                      ///< The most decimals @EVAL shows.
-    int           ending;                        ///< %??: how the last program ended (dos64_ending).
-    int           system_error;                  ///< %_syserr: the last error the system gave.
-    char          boot_drive;                    ///< %_boot.
-    bool          in_pipe;                       ///< Reading from a pipe.
-    volatile bool interrupted;                   ///< Ctrl-C or Ctrl-Break was pressed: what runs stops.
+    int           exit_code;      ///< %?: of the last program.
+    int           internal_code;  ///< %_?: of the last internal command.
+    bool          exiting;        ///< EXIT was given.
+    bool          permanent;      ///< /P: EXIT does not end this shell.
+    unsigned      eval_min;       ///< The fewest decimals @EVAL shows.
+    unsigned      eval_max;       ///< The most decimals @EVAL shows.
+    int           ending;         ///< %??: how the last program ended (dos64_ending).
+    int           system_error;   ///< %_syserr: the last error the system gave.
+    char          boot_drive;     ///< %_boot.
+    bool          in_pipe;        ///< Reading from a pipe.
+    volatile bool interrupted;    ///< Ctrl-C or Ctrl-Break was pressed: what runs stops.
+    volatile bool aborted;        ///< A critical error was answered Abort: the command stops, saying nothing more.
     char          start_directory[PATH_BYTES];   ///< %_startpath.
     char          command_line[LINE_MAX_BYTES];  ///< %_cmdline: the line being run.
 
@@ -408,6 +409,9 @@ const char *file_passwords(const char *path);
  */
 bool file_part(const char **at, char *part, size_t size);
 void file_passwords_end(void);
+
+/** The text of system error @p code, as @ERRTEXT gives it, or NULL for one it does not know. */
+const char *error_text(int code);
 
 /** After a system call failed through system_result: says "Invalid password" for @p path when that is why. */
 bool password_refused(const char *path);

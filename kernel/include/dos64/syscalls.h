@@ -87,6 +87,13 @@ extern "C"
  * the program's memory, DOS64_E_ACCESS_DENIED when GS:58h points to it.
  */
 #define DOS64_SYS_TLS_FREE            0x0010
+/**
+ * (const dos64_critical_error *): asks the user on the console what to do about a critical error, with the question
+ * DOS64 asks for a program without a critical-error handler ("Not ready reading drive A", "Abort, Retry, Fail?", as the
+ * error allows), and returns the DOS64_CRITICAL_* answer. For a handler that asks DOS's question but chooses itself
+ * what an answer does, as COMMAND.COM's own: there Abort ends the command, not COMMAND.COM.
+ */
+#define DOS64_SYS_CRITICAL_ASK        0x0011
 
     // Functions 0x40 to 0x4F of the group: debugging, for DEBUG. A program loaded with DEBUG_LOAD waits, stopped at
     // its entry, until DEBUG_RUN runs it; it runs until it stops (a step, a breakpoint, an exception) or ends, and

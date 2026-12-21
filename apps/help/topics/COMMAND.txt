@@ -47,6 +47,11 @@ root of the boot drive.
 
 The exit code of COMMAND /C is the exit code of the command it ran.
 
+A disk or device error met by an internal command asks "Abort, Retry,
+Fail?" as for any program. Abort ends that command, not COMMAND.COM: the
+prompt comes back, or a batch file goes on with its next line. With /F or
+CritFail=Yes the command gets the failure without asking.
+
 Related: <COMMAND.INI>, <SHELL>, <AUTOEXEC.BAT>, <CONFIG.SYS>, <EXIT>,
 <BATCH>, <VARIABLES>
 .page Examples

@@ -60,6 +60,9 @@ int64_t dos64_thread_storage_free(void *storage)
 int64_t dos64_set_handler(int which, void *handler)
 { return dos64_syscall(DOS64_SYS_SET_HANDLER, (uint64_t)(which), (uint64_t)(handler), 0, 0, 0, 0); }
 
+int64_t dos64_critical_ask(const dos64_critical_error *error)
+{ return dos64_syscall(DOS64_SYS_CRITICAL_ASK, (uint64_t)(error), 0, 0, 0, 0, 0); }
+
 int64_t dos64_set_break(int setting) { return dos64_syscall(DOS64_SYS_BREAK, (uint64_t)(setting), 0, 0, 0, 0, 0); }
 
 int64_t dos64_console_read(unsigned flags)

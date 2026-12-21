@@ -784,8 +784,18 @@ static void list_name(dir_state *state, const char *name)
         // A drive that is not there, or no longer after "Not ready reading drive" was failed, has no files to find.
         int drive = name[0] && name[1] == ':' ? toupper((unsigned char)name[0]) - 'A' : (int)dos64_get_drive();
 
+        // A search that failed for another reason than finding nothing says why, as "Fail on INT 24" after a
+        // critical error was failed, as DOS's DIR did.
+        int         failure = (int)-first_failure;
+        const char *text    = failure != DOS64_E_FILE_NOT_FOUND && failure != DOS64_E_PATH_NOT_FOUND &&
+                                      failure != DOS64_E_NO_MORE_FILES && failure != DOS64_E_INVALID_PASSWORD
+                                  ? error_text(failure)
+                                  : NULL;
+
         if(!drive_there(drive))
             err_print("Invalid drive specification \"%c:\"\n", 'A' + drive);
+        else if(text)
+            err_print("%s \"%s\"\n", text, name);
         else if(first_failure != -DOS64_E_INVALID_PASSWORD || !password_refused(name))
             err_print("File not found \"%s\"\n", name);
 
