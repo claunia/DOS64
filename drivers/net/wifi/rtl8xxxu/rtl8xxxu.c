@@ -2572,7 +2572,7 @@ static int wifi_set_peer(void *context, const dos64_wifi_peer *peer)
     if(r->link.bw40)
         set_chan(r, r->link.primary);
     else if(peer->flags & DOS64_WIFI_PEER_40MHZ)
-        trace(r, "40 MHz told, without a secondary channel in the HT operation (%02X): on 20 MHz",
+        trace(r, "the network allows 40 MHz, but the station was joined on 20 MHz (its HT operation %02X)",
               peer->ht_operation[1]);
 
     if(r->timer < 0) r->timer = dos64k_timer_add(CALIB_MS, calibrate, r->slot);
@@ -2679,6 +2679,7 @@ static bool start_wifi(rtl8xxxu *r)
     r->wifi.set_peer = wifi_set_peer;
     r->wifi.get_rate = wifi_get_rate;
     rtl8xxxu_ht_capabilities(r->chip, &r->wifi.ht.capabilities, &r->wifi.ht.ampdu, r->wifi.ht.mcs);
+    r->wifi.wide.widths = DOS64_WIFI_WIDTH_40;
 
     const uint8_t *m = r->wifi.ht.mcs;
 

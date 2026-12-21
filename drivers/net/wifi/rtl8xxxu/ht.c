@@ -144,10 +144,12 @@ bool rtl8xxxu_link_init(rtl8xxxu_link *link, uint32_t chip, const dos64_wifi_pee
         link->force_11b = true;
     }
 
-    // 40 MHz, when the layer joined on it: the secondary channel above or below, the radio on the channel between.
+    // 40 MHz, when the layer joined on it (the peer's wide.width, when the kernel's peer has it): the secondary channel
+    // above or below, the radio on the channel between.
     unsigned offset = peer->ht_operation[1] & 3;
+    bool     wide   = peer->size >= offsetof(dos64_wifi_peer, wide) + sizeof(peer->wide) && peer->wide.width == 40;
 
-    if(link->ht && (peer->flags & DOS64_WIFI_PEER_40MHZ) && (offset == 1 || offset == 3))
+    if(link->ht && wide && (offset == 1 || offset == 3))
     {
         link->bw40 = true;
         link->sco  = offset == 1 ? R92C_TXDW4_SCO_SCA : R92C_TXDW4_SCO_SCB;

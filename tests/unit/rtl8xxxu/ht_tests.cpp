@@ -436,6 +436,8 @@ dos64_wifi_peer peer_40mhz(uint8_t channel, uint8_t offset, uint16_t ht_capabili
 
     p.channel = channel;
     p.flags |= DOS64_WIFI_PEER_40MHZ;
+    p.wide.width      = 40;
+    p.wide.center     = uint8_t(offset == 1 ? channel + 2 : channel - 2);
     p.ht_operation[0] = channel;
     p.ht_operation[1] = uint8_t(offset | 0x04);
     return p;
@@ -466,8 +468,9 @@ TEST(Rtl8xxxu40Mhz, LinkOfANetworkOf40Mhz)
     EXPECT_FALSE(link.short_gi);
 
     // Without the layer's 40 MHz, or without a secondary channel: 20 MHz.
-    p = peer_40mhz(6, 1, DOS64_WIFI_HT_SHORT_GI_40);
-    p.flags &= uint8_t(~DOS64_WIFI_PEER_40MHZ);
+    p             = peer_40mhz(6, 1, DOS64_WIFI_HT_SHORT_GI_40);
+    p.wide.width  = 20;
+    p.wide.center = p.channel;
     ASSERT_TRUE(rtl8xxxu_link_init(&link, RTL8XXXU_CHIP_88C, &p));
     EXPECT_FALSE(link.bw40);
     EXPECT_EQ(link.center, 6);

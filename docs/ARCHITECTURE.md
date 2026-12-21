@@ -5813,14 +5813,13 @@ parameters and why 802.11n or QoS is or is not used, the HT Capabilities sent, w
 answer, each command with its flags and bitmaps, the rate changes, and the A-MSDUs and declined Block Ack sessions
 beside the counters.
 
-2026-12-21, extended. The station joins on a network's 40 MHz when the device takes it: its HT Capabilities element
-keeps the device's 40 MHz bits, and `set_peer`'s `DOS64_WIFI_PEER_40MHZ`, which told before that the network allowed
-40 MHz without any device using it, now tells the device to tune to it, when the access point operates a 40 MHz
-channel for its stations (a secondary channel above or below and any width in its HT Operation), takes 40 MHz and is
-not 40 MHz intolerant, as 20/40 MHz coexistence asks at 2.4 GHz, the device declared `DOS64_WIFI_HT_40MHZ`, and the
-secondary channel is one of the band's, 1 to 13 at 2.4 GHz. A device that does not declare 40 MHz, `IWX.SYS` so far,
-joins on 20 MHz as before. An access point that later goes back to 20 MHz, as coexistence may make it, is not
-followed: the station stays as it joined until it joins again.
+2026-12-21, extended. The station joins on a network's 40 MHz when the device takes it, as D304's channel width says
+(the device's `wide.widths`, the peer's `wide.width` and `wide.center`; `DOS64_WIFI_PEER_40MHZ` keeps telling that the
+network allows 40 MHz): when the access point operates a 40 MHz channel for its stations (a secondary channel above
+or below and any width in its HT Operation), takes 40 MHz and is not 40 MHz intolerant, as 20/40 MHz coexistence asks
+at 2.4 GHz, and the secondary channel, 4 channels away, is one of 2.4 GHz's, 1 to 13. A device that does not declare
+40 MHz, `IWX.SYS` so far, joins on 20 MHz as before. An access point that later goes back to 20 MHz, as coexistence
+may make it, is not followed: the station stays as it joined until it joins again.
 
 ### D298: CCMP in the device: data frames by the device, management frames by the layer
 
