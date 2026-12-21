@@ -1484,9 +1484,15 @@ licenses.
       `delete_key`
 - [ ] `IWX.SYS` on more cards: the AX200 (`8086:2723`) tried on real hardware, and the `so-a0-gf-a0` microcode for the
       AX210s whose MAC is not the Ty one
-- [ ] `IWX.SYS`'s scan by its firmware (OpenBSD's `iwx_umac_scan()`), and 6 GHz: ABI 15's channels told apart by their
-      band as well as their number, and a call for a device that scans by itself, delivering what it hears and saying
-      when it is done
+- [ ] The regulatory country: `CONFIG.SYS`'s `COUNTRY=` code, as the kernel's NLS keeps it, mapped to ISO 3166's two
+      letters and given to the 802.11 layer and its devices, which take from it the channels they may send on and those
+      they only listen to; `IWX.SYS` tells its firmware with MCC_UPDATE, so that the card opens the bands the country
+      allows, 6 GHz in Spain among them; the world's rules when `CONFIG.SYS` names no country
+- [ ] 6 GHz on `IWX.SYS`: networks found by the reduced neighbor reports of 2.4 and 5 GHz beacons and on the
+      preferred scanning channels, ABI 15's channels told apart by their band as well as their number, 802.11ax's HE
+      capabilities and the 6 GHz band capabilities in the association, WPA3 alone as 6 GHz allows; the scan by the
+      firmware (OpenBSD's `iwx_umac_scan()`), with a call for a device that scans by itself, delivering what it hears
+      and saying when it is done
 
 **Exit criteria:** on real hardware, each of the adapters lists the networks in range, joins a WPA2 and a WPA3
 network from `NET` and from `NET.CFG` when DOS64 starts, gets an address by DHCP and answers PING; `IPCONFIG` shows
