@@ -18,11 +18,11 @@
 #
 # Unit tests of IWX.SYS, built from the driver's own sources: the devices and their microcode, the microcode file and
 # the platform NVM file, the NVM's channels, the commands built and the notifications read, and the station's commands
-# and the access point's frames read, and 802.11n's.
+# and the access point's frames read, and 802.11n's; wider channels, 6 GHz and 802.11ax.
 
 set(iwx "${PROJECT_SOURCE_DIR}/drivers/net/wifi/iwx")
 
-dos64_add_unit_test(iwx_tests SOURCES cmd_tests.cpp fw_tests.cpp ht_tests.cpp nvm_tests.cpp rx_tests.cpp
+dos64_add_unit_test(iwx_tests SOURCES cmd_tests.cpp fw_tests.cpp he_tests.cpp ht_tests.cpp nvm_tests.cpp rx_tests.cpp
                                       station_tests.cpp "${iwx}/cmd.c" "${iwx}/fw.c" "${iwx}/nvm.c" "${iwx}/rx.c")
 target_include_directories(iwx_tests PRIVATE "${iwx}")
 target_compile_definitions(iwx_tests

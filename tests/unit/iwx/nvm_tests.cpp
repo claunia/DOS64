@@ -77,34 +77,65 @@ TEST(IwxNvm, TheAnswerIsRead)
     EXPECT_TRUE(iwx_parse_nvm(&r, sizeof(iwx_nvm_get_info_rsp_v3), false, true, &nvm));
 }
 
-TEST(IwxNvm, ChannelsOfBothBandsWithout6Ghz)
+TEST(IwxNvm, ChannelsOfEveryBand)
 {
     iwx_nvm_get_info_rsp r = answer();
     iwx_channel          c[IWX_CHANNELS_MAX];
 
-    // 12 and 13 passive, 14 not valid; 52 has radar; the 6 GHz entries are left out.
+    // 12 and 13 passive, 14 not valid; 52 has radar; 6 GHz's channel 1 allows 160 MHz, 5 GHz's 36 40 MHz.
     r.regulatory.channel_profile[11] = IWX_NVM_CHANNEL_VALID;
     r.regulatory.channel_profile[12] = IWX_NVM_CHANNEL_VALID;
     r.regulatory.channel_profile[13] = 0;
     r.regulatory.channel_profile[18] |= IWX_NVM_CHANNEL_RADAR;
+    r.regulatory.channel_profile[14] |= IWX_NVM_CHANNEL_40MHZ;
+    r.regulatory.channel_profile[51] |= IWX_NVM_CHANNEL_40MHZ | IWX_NVM_CHANNEL_80MHZ | IWX_NVM_CHANNEL_160MHZ;
 
     unsigned n = iwx_nvm_channels(&r, true, true, true, c);
 
-    ASSERT_EQ(n, 50u);
+    ASSERT_EQ(n, 109u);
     EXPECT_EQ(c[0].number, 1);
     EXPECT_EQ(c[0].mhz, 2412);
-    EXPECT_EQ(c[0].flags, 0);
+    EXPECT_EQ(c[0].flags & IWX_CHANNEL_PASSIVE, 0);
     EXPECT_EQ(c[11].number, 12);
-    EXPECT_EQ(c[11].flags, IWX_CHANNEL_PASSIVE);
+    EXPECT_EQ(c[11].flags & IWX_CHANNEL_PASSIVE, IWX_CHANNEL_PASSIVE);
     EXPECT_EQ(c[13].number, 36);
     EXPECT_EQ(c[13].mhz, 5180);
+    EXPECT_EQ(c[13].flags, IWX_CHANNEL_NO_80MHZ | IWX_CHANNEL_NO_160MHZ);
     EXPECT_EQ(c[17].number, 52);
-    EXPECT_EQ(c[17].flags, IWX_CHANNEL_PASSIVE);
-    EXPECT_EQ(c[n - 1].number, 181);
-    EXPECT_EQ(c[n - 1].mhz, 5905);
+    EXPECT_EQ(c[17].flags & IWX_CHANNEL_PASSIVE, IWX_CHANNEL_PASSIVE);
+    EXPECT_EQ(c[49].number, 181);
+    EXPECT_EQ(c[49].mhz, 5905);
 
-    // Without 5 GHz.
-    EXPECT_EQ(iwx_nvm_channels(&r, true, true, false, c), 13u);
+    // 6 GHz's, by their frequency: channel 1 at 5955 MHz, of every width, to 233 at 7115 MHz.
+    EXPECT_EQ(c[50].number, 1);
+    EXPECT_EQ(c[50].mhz, 5955);
+    EXPECT_EQ(c[50].flags, 0);
+    EXPECT_EQ(c[51].number, 5);
+    EXPECT_EQ(c[51].mhz, 5975);
+    EXPECT_EQ(c[51].flags, IWX_CHANNEL_NO_40MHZ | IWX_CHANNEL_NO_80MHZ | IWX_CHANNEL_NO_160MHZ);
+    EXPECT_EQ(c[n - 1].number, 233);
+    EXPECT_EQ(c[n - 1].mhz, 7115);
+
+    // Without the ultra high band, 2.4 and 5 GHz alone; without 5 GHz, 2.4 and 6 GHz.
+    EXPECT_EQ(iwx_nvm_channels(&r, true, false, true, c), 50u);
+    EXPECT_EQ(iwx_nvm_channels(&r, true, true, false, c), 13u + 59u);
+}
+
+TEST(IwxNvm, BandsByFrequency)
+{
+    EXPECT_EQ(iwx_mhz_band(2484), IWX_PHY_BAND_24);
+    EXPECT_EQ(iwx_mhz_band(5885), IWX_PHY_BAND_5);
+    EXPECT_EQ(iwx_mhz_band(5935), IWX_PHY_BAND_6);
+    EXPECT_EQ(iwx_mhz_band(7115), IWX_PHY_BAND_6);
+    EXPECT_EQ(iwx_mhz_number(5935), 2u);
+    EXPECT_EQ(iwx_mhz_number(6135), 37u);
+    EXPECT_EQ(iwx_mhz_number(5180), 36u);
+    EXPECT_EQ(iwx_mhz_number(2437), 6u);
+    EXPECT_EQ(iwx_mhz(IWX_PHY_BAND_6, 1), 5955u);
+    EXPECT_EQ(iwx_mhz(IWX_PHY_BAND_6, 2), 5935u);
+    EXPECT_EQ(iwx_mhz(IWX_PHY_BAND_5, 36), 5180u);
+    EXPECT_EQ(iwx_mhz(IWX_PHY_BAND_24, 14), 2484u);
+    EXPECT_EQ(iwx_mhz(IWX_PHY_BAND_24, 15), 0u);
 }
 
 TEST(IwxNvm, Version3ChannelsAre16Bits)
@@ -118,7 +149,7 @@ TEST(IwxNvm, Version3ChannelsAre16Bits)
     ASSERT_EQ(iwx_nvm_channels(&r, false, false, true, c), 2u);
     EXPECT_EQ(c[0].number, 1);
     EXPECT_EQ(c[1].number, 36);
-    EXPECT_EQ(c[1].flags, IWX_CHANNEL_PASSIVE);
+    EXPECT_EQ(c[1].flags & IWX_CHANNEL_PASSIVE, IWX_CHANNEL_PASSIVE);
 }
 
 TEST(IwxNvm, MccAnswerGivesTheChannels)
@@ -137,7 +168,7 @@ TEST(IwxNvm, MccAnswerGivesTheChannels)
     ASSERT_EQ(iwx_mcc_channels(buffer.data(), buffer.size(), false, true, c, &mcc), 2);
     EXPECT_EQ(mcc, 'Z' << 8 | 'Z');
     EXPECT_EQ(c[1].number, 3);
-    EXPECT_EQ(c[1].flags, IWX_CHANNEL_PASSIVE);
+    EXPECT_EQ(c[1].flags & IWX_CHANNEL_PASSIVE, IWX_CHANNEL_PASSIVE);
     EXPECT_EQ(iwx_mcc_channels(buffer.data(), buffer.size() - 1, false, true, c, &mcc), -1);
 }
 

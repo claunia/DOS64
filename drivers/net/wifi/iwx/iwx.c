@@ -208,14 +208,18 @@ typedef struct
     bool      dead, rfkill;
 
     iwx_nvm            nvm;
-    iwx_ht_caps        ht;  ///< The device's 802.11n, of its NVM.
+    iwx_ht_caps        ht;   ///< The device's 802.11n, of its NVM.
+    iwx_vht_caps       vht;  ///< Its 802.11ac.
+    iwx_he_caps        he;   ///< And its 802.11ax.
     uint8_t            mac[6];
     iwx_channel        channels[IWX_CHANNELS_MAX];
     dos64_wifi_channel wifi_channels[IWX_CHANNELS_MAX];
     unsigned           channel_count;
     int                rate_n_flags_version;
-    int                mode;  ///< MODE_*.
-    unsigned           channel;
+    int                mode;           ///< MODE_*.
+    iwx_chandef        chan;           ///< The PHY context's channel: of 0 MHz before the first.
+    char               country[2];     ///< The country the 802.11 layer told, as MCC_UPDATE took it.
+    unsigned           country_tries;  ///< MCC_UPDATEs sent for it.
 
     // The access points heard, for the one the layer joins: iwx keeps them in net80211's nodes.
     iwx_bss  heard[HEARD_MAX];
@@ -1484,7 +1488,10 @@ static void deliver(iwx_softc *sc, uint8_t *payload, size_t maxlen)
 
     if(sc->mode == MODE_STATION) station_frame(sc, &f);
 
-    if(sc->registered) dos64k_wifi_receive(&sc->wifi, f.frame, f.length, f.signal, iwx_channel_mhz(f.channel));
+    // The frame's channel is a number of the band tuned, which tells 6 GHz's from 2.4 GHz's.
+    if(sc->registered)
+        dos64k_wifi_receive(&sc->wifi, f.frame, f.length, f.signal,
+                            sc->chan.mhz ? iwx_mhz(iwx_mhz_band(sc->chan.mhz), f.channel) : iwx_channel_mhz(f.channel));
 }
 
 /**
@@ -1518,13 +1525,23 @@ static void tlc_update(iwx_softc *sc, const struct iwx_tlc_update_notif *n)
 
     if(sc->rate_changes++ < RATES_SHOWN || sc->rate_changes % 100 == 0)
     {
-        char mcs[16] = "";
+        char mcs[48] = "";
 
-        if(rate.mcs != 0xFF) dos64k_format(mcs, sizeof(mcs), "MCS %u, ", rate.mcs);
+        if(rate.he)
+            dos64k_format(mcs, sizeof(mcs), "HE-MCS %u, %u stream%s, %s us GI, %ux HE-LTF, ", rate.mcs, rate.nss,
+                          rate.nss == 1 ? "" : "s",
+                          rate.gi == 2   ? "3.2"
+                          : rate.gi == 1 ? "1.6"
+                                         : "0.8",
+                          rate.ltf);
+        else if(rate.vht)
+            dos64k_format(mcs, sizeof(mcs), "VHT-MCS %u, %u stream%s, ", rate.mcs, rate.nss, rate.nss == 1 ? "" : "s");
+        else if(rate.mcs != 0xFF)
+            dos64k_format(mcs, sizeof(mcs), "MCS %u, ", rate.mcs);
 
-        trace(sc, "station: rate %u: %s%u.%u Mbit/s%s%s (rate_n_flags %08X, version %d)", sc->rate_changes, mcs,
-              rate.kbps / 1000, rate.kbps % 1000 / 100, rate.short_gi ? ", short GI" : "", rate.wide ? ", 40 MHz" : "",
-              n->rate, v2 ? 2 : 1);
+        trace(sc, "station: rate %u: %s%u.%u Mbit/s%s, %u MHz (rate_n_flags %08X, version %d)", sc->rate_changes, mcs,
+              (rate.kbps + 50) / 1000, (rate.kbps + 50) % 1000 / 100, rate.short_gi && !rate.he ? ", short GI" : "",
+              rate.width, n->rate, v2 ? 2 : 1);
     }
 }
 
@@ -1825,6 +1842,19 @@ static int send_simple(iwx_softc *sc, uint32_t id, const void *data, size_t leng
     return r;
 }
 
+/** Whether the firmware takes the ultra high band's channels, 6 GHz's. */
+static bool uhb(iwx_softc *sc) { return iwx_fw_has_capa(&sc->fw, IWX_UCODE_TLV_CAPA_ULTRA_HB_CHANNELS); }
+
+/** A 20 MHz channel of frequency @p mhz. */
+static iwx_chandef narrow(unsigned mhz) { return (iwx_chandef){(uint16_t)mhz, 20, (uint16_t)mhz}; }
+
+static const char *band_name(unsigned mhz)
+{
+    uint8_t band = iwx_mhz_band(mhz);
+
+    return band == IWX_PHY_BAND_24 ? "2.4 GHz" : band == IWX_PHY_BAND_5 ? "5 GHz" : "6 GHz";
+}
+
 /** NVM_GET_INFO, iwx_nvm_get(): the device's address, bands and channels. */
 static bool nvm_get(iwx_softc *sc)
 {
@@ -1873,23 +1903,53 @@ static bool nvm_get(iwx_softc *sc)
     return true;
 }
 
+/**
+ * The channels, a line for each band: their numbers, "p" for passive ones, and the widest channel each may be in,
+ * "/40", "/80", none for 160 MHz and "/20" for 20 MHz alone.
+ */
 static void log_channels(iwx_softc *sc, const char *from)
 {
-    char     line[180];
-    size_t   at      = 0;
-    unsigned passive = 0;
+    static const uint8_t bands[3] = {IWX_PHY_BAND_24, IWX_PHY_BAND_5, IWX_PHY_BAND_6};
 
-    for(unsigned i = 0; i < sc->channel_count; i++)
+    trace(sc, "%u channels from %s", sc->channel_count, from);
+
+    for(unsigned b = 0; b < 3; b++)
     {
-        if(sc->channels[i].flags & IWX_CHANNEL_PASSIVE) passive++;
+        char     line[200];
+        size_t   at    = 0;
+        unsigned count = 0, passive = 0;
 
-        if(at + 6 < sizeof(line))
-            at += (size_t)dos64k_format(line + at, sizeof(line) - at, "%s%u%s", i ? " " : "", sc->channels[i].number,
-                                        sc->channels[i].flags & IWX_CHANNEL_PASSIVE ? "p" : "");
+        line[0] = 0;
+
+        for(unsigned i = 0; i < sc->channel_count; i++)
+        {
+            const iwx_channel *ch = &sc->channels[i];
+
+            if(iwx_mhz_band(ch->mhz) != bands[b]) continue;
+
+            count++;
+
+            if(ch->flags & IWX_CHANNEL_PASSIVE) passive++;
+
+            const char *w = ch->flags & IWX_CHANNEL_NO_40MHZ    ? "/20"
+                            : ch->flags & IWX_CHANNEL_NO_80MHZ  ? "/40"
+                            : ch->flags & IWX_CHANNEL_NO_160MHZ ? "/80"
+                                                                : "";
+
+            if(at + 12 < sizeof(line))
+                at += (size_t)dos64k_format(line + at, sizeof(line) - at, "%s%u%s%s", count > 1 ? " " : "", ch->number,
+                                            ch->flags & IWX_CHANNEL_PASSIVE ? "p" : "", w);
+        }
+
+        if(count)
+            trace(sc, "  %s: %u channels, %u passive (p), widest past 20 MHz unless /20, /40 or /80: %s",
+                  band_name(bands[b] == IWX_PHY_BAND_24  ? 2412
+                            : bands[b] == IWX_PHY_BAND_5 ? 5180
+                                                         : 5955),
+                  count, passive, line);
+        else if(bands[b] == IWX_PHY_BAND_6)
+            trace(sc, "  6 GHz: no channel%s", sc->dev->uhb ? "" : " (the device has no 6 GHz)");
     }
-
-    line[at < sizeof(line) ? at : sizeof(line) - 1] = 0;
-    trace(sc, "%u channels from %s, %u of them passive (p): %s", sc->channel_count, from, passive, line);
 }
 
 static uint8_t valid_tx_ant(iwx_softc *sc)
@@ -1924,10 +1984,50 @@ static void setup_ht(iwx_softc *sc)
           h->mimo ? "MCS 0 to 15, two streams" : "MCS 0 to 7, one stream", valid_tx_ant(sc), valid_rx_ant(sc));
 }
 
-/** MCC_UPDATE with "ZZ", the world, iwx_send_update_mcc_cmd(): the channels the firmware allows then. */
-static bool update_mcc(iwx_softc *sc)
+/** The device's 802.11ac, iwx_setup_vht_rates(), of its NVM and its antennas; logged. */
+static void setup_vht(iwx_softc *sc)
 {
-    struct iwx_mcc_update_cmd cmd;
+    if(!iwx_vht_capabilities(&sc->nvm, &sc->ht, valid_tx_ant(sc), &sc->vht))
+    {
+        trace(sc, "802.11ac: %s", sc->nvm.vht ? "not without 802.11n" : "not enabled in the NVM's SKU");
+        return;
+    }
+
+    trace(sc, "802.11ac: VHT capabilities %08X, VHT-MCS %04X (%s), up to 80 MHz", (unsigned)sc->vht.capabilities,
+          sc->vht.mcs, sc->ht.mimo ? "0 to 9, two streams" : "0 to 9, one stream");
+}
+
+/** The device's 802.11ax, of its NVM, its antennas and its channels; logged. */
+static void setup_he(iwx_softc *sc)
+{
+    const iwx_he_caps *h = &sc->he;
+
+    if(!iwx_he_capabilities(&sc->nvm, &sc->ht, valid_tx_ant(sc), sc->dev->uhb && uhb(sc), sc->channels,
+                            sc->channel_count, &sc->he))
+    {
+        trace(sc, "802.11ax: %s", sc->nvm.he ? "not without 802.11n" : "not enabled in the NVM's SKU");
+        return;
+    }
+
+    trace(
+        sc,
+        "802.11ax: HE PHY capabilities %02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X (40 MHz at 2.4 GHz, 40 and 80 at 5 "
+        "and 6 GHz%s, LDPC, STBC), HE-MCS %04X, at 160 MHz %04X: %s; 6 GHz band capabilities %04X",
+        h->phy[0], h->phy[1], h->phy[2], h->phy[3], h->phy[4], h->phy[5], h->phy[6], h->phy[7], h->phy[8], h->phy[9],
+        h->phy[10], h->phy[0] & 0x08 ? ", 160" : "", h->mcs[0], h->mcs[2],
+        h->mimo ? "HE-MCS 0 to 11, two streams" : "HE-MCS 0 to 11, one stream", h->band_6ghz);
+}
+
+/**
+ * MCC_UPDATE, iwx_send_update_mcc_cmd(): "ZZ", the NVM's own domain, as iwx sends it while the device starts, or the
+ * 802.11 layer's country; the channels the firmware allows then, its answer's status, country and source logged.
+ */
+static bool update_mcc(iwx_softc *sc, const char alpha2[2])
+{
+    iwx_command c;
+    bool        zz      = alpha2[0] == 'Z' && alpha2[1] == 'Z';
+    bool        current = iwx_fw_has_api(&sc->fw, IWX_UCODE_TLV_API_WIFI_MCC_UPDATE) ||
+                          iwx_fw_has_capa(&sc->fw, IWX_UCODE_TLV_CAPA_LAR_MULTI_MCC);
 
     if(iwx_lookup_notif_ver(&sc->fw, IWX_LONG_GROUP, IWX_MCC_UPDATE_CMD) >= 8 &&
        iwx_lookup_notif_ver(&sc->fw, IWX_LONG_GROUP, IWX_MCC_UPDATE_CMD) != IWX_FW_CMD_VER_UNKNOWN)
@@ -1936,14 +2036,16 @@ static bool update_mcc(iwx_softc *sc)
         return false;
     }
 
-    memset(&cmd, 0, sizeof(cmd));
-    cmd.mcc       = 'Z' << 8 | 'Z';
-    cmd.source_id = iwx_fw_has_api(&sc->fw, IWX_UCODE_TLV_API_WIFI_MCC_UPDATE) ||
-                            iwx_fw_has_capa(&sc->fw, IWX_UCODE_TLV_CAPA_LAR_MULTI_MCC)
-                        ? IWX_MCC_SOURCE_GET_CURRENT
-                        : IWX_MCC_SOURCE_OLD_FW;
+    // "ZZ" as iwx: the current domain asked for. A country as the host's MCC API gives it, which OpenBSD does not do.
+    iwx_build_mcc(&c, alpha2,
+                  zz ? (current ? IWX_MCC_SOURCE_GET_CURRENT : IWX_MCC_SOURCE_OLD_FW)
+                     : (current ? IWX_MCC_SOURCE_MCC_API : IWX_MCC_SOURCE_OLD_FW));
 
-    if(send_simple(sc, IWX_MCC_UPDATE_CMD, &cmd, sizeof(cmd), "MCC_UPDATE")) return false;
+    if(send(sc, &c) < 0)
+    {
+        say(sc, "MCC_UPDATE of \"%c%c\": the firmware does not take it", alpha2[0], alpha2[1]);
+        return false;
+    }
 
     size_t         length;
     const uint8_t *rsp = resp_payload(sc, &length);
@@ -1957,7 +2059,25 @@ static bool update_mcc(iwx_softc *sc)
         return false;
     }
 
-    trace(sc, "regulatory domain %c%c", mcc >> 8, mcc & 0xFF);
+    struct iwx_mcc_update_resp_v4 head;
+
+    memcpy(&head, rsp, sizeof(head));
+    trace(sc,
+          "MCC_UPDATE of \"%c%c\" (source %u): regulatory domain %c%c, status %u (%s), capabilities %04X, source %u, "
+          "%u channels",
+          alpha2[0], alpha2[1], c.data[2], mcc >> 8, mcc & 0xFF, head.status,
+          head.status == IWX_MCC_RESP_NEW_CHAN_PROFILE    ? "new channel profile"
+          : head.status == IWX_MCC_RESP_SAME_CHAN_PROFILE ? "same channel profile"
+          : head.status == IWX_MCC_RESP_INVALID           ? "invalid"
+          : head.status == IWX_MCC_RESP_NVM_DISABLED      ? "NVM disabled"
+          : head.status == IWX_MCC_RESP_ILLEGAL           ? "illegal"
+          : head.status == IWX_MCC_RESP_LOW_PRIORITY      ? "low priority"
+                                                          : "other",
+          head.cap, head.source_id, head.n_channels);
+
+    if(!zz && ((mcc >> 8) != (uint8_t)alpha2[0] || (mcc & 0xFF) != (uint8_t)alpha2[1]))
+        say(sc, "the firmware keeps the regulatory domain %c%c rather than \"%c%c\"", mcc >> 8, mcc & 0xFF, alpha2[0],
+            alpha2[1]);
 
     if(n > 0)
     {
@@ -2004,6 +2124,8 @@ static bool init_hw(iwx_softc *sc)
 
     log_channels(sc, "the NVM");
     setup_ht(sc);
+    setup_vht(sc);
+    setup_he(sc);
 
     if(sc->rfkill)
     {
@@ -2063,7 +2185,7 @@ static bool init_hw(iwx_softc *sc)
         // A listener has no power saving to set: iwx_set_pslevel() does nothing in monitor mode.
         if(sc->nvm.lar)
         {
-            if(!update_mcc(sc)) break;
+            if(!update_mcc(sc, "ZZ")) break;
 
             log_channels(sc, "the regulatory domain");
         }
@@ -2092,19 +2214,32 @@ static bool binding_cdb(iwx_softc *sc) { return iwx_fw_has_capa(&sc->fw, IWX_UCO
 
 static bool rlc_v2(iwx_softc *sc) { return iwx_lookup_cmd_ver(&sc->fw, IWX_DATA_PATH_GROUP, IWX_RLC_CONFIG_CMD) == 2; }
 
-static int phy_context(iwx_softc *sc, uint32_t action, unsigned channel)
+static int phy_context(iwx_softc *sc, uint32_t action, const iwx_chandef *def)
 {
     iwx_command c;
     int         version = iwx_lookup_cmd_ver(&sc->fw, IWX_LONG_GROUP, IWX_PHY_CONTEXT_CMD);
 
     if(!sc->rx_chains) sc->rx_chains = 1;
 
-    if(!iwx_build_phy_context(&c, action, channel, valid_rx_ant(sc),
-                              iwx_fw_has_capa(&sc->fw, IWX_UCODE_TLV_CAPA_ULTRA_HB_CHANNELS), cdb(sc), version,
-                              rlc_v2(sc), sc->rx_chains))
+    if(!iwx_build_phy_context(&c, action, def, valid_rx_ant(sc), uhb(sc), cdb(sc), version, rlc_v2(sc), sc->rx_chains))
     {
-        trace(sc, "PHY_CONTEXT of version %d, which IWX.SYS does not know", version);
+        trace(sc, "PHY_CONTEXT of version %d%s, which IWX.SYS does not know", version,
+              iwx_mhz_band(def->mhz) == IWX_PHY_BAND_6 && !uhb(sc) ? " without the ultra high band, at 6 GHz" : "");
         return -DOS64_E_NOT_SUPPORTED;
+    }
+
+    // Wider channels, and 6 GHz's, are logged with the command's channel information.
+    if(action != IWX_FW_CTXT_ACTION_REMOVE && (def->width > 20 || iwx_mhz_band(def->mhz) == IWX_PHY_BAND_6))
+    {
+        uint8_t width, ctrl_pos;
+
+        iwx_chandef_info(def, &width, &ctrl_pos);
+        trace(sc,
+              "PHY_CONTEXT %s: band %u (%s), channel %u (%u MHz), %u MHz wide centred on %u MHz: width %u, control "
+              "position %u, %u receive chains, %s",
+              action == IWX_FW_CTXT_ACTION_ADD ? "added" : "modified", iwx_mhz_band(def->mhz), band_name(def->mhz),
+              iwx_mhz_number(def->mhz), def->mhz, def->width, def->center_mhz, width, ctrl_pos, sc->rx_chains,
+              uhb(sc) ? "the ultra high band's channel information" : "the channel information of version 1");
     }
 
     int r = send(sc, &c);
@@ -2118,11 +2253,11 @@ static int phy_context(iwx_softc *sc, uint32_t action, unsigned channel)
     return r;
 }
 
-static int binding(iwx_softc *sc, uint32_t action, unsigned channel)
+static int binding(iwx_softc *sc, uint32_t action, unsigned mhz)
 {
     iwx_command c;
 
-    iwx_build_binding(&c, action, channel, cdb(sc));
+    iwx_build_binding(&c, action, mhz, cdb(sc));
 
     int r = send(sc, &c);
 
@@ -2277,13 +2412,14 @@ static int flush_station(iwx_softc *sc, uint8_t sta_id)
     return r < 0 ? r : u;
 }
 
-/** The listener on @p channel: PHY context, MAC context, binding, station, queue and smart FIFO. */
-static int start_listening(iwx_softc *sc, unsigned channel)
+/** The listener on @p mhz: PHY context, MAC context, binding, station, queue and smart FIFO. */
+static int start_listening(iwx_softc *sc, unsigned mhz)
 {
     iwx_command c;
     int         r;
+    iwx_chandef def = narrow(mhz);
 
-    if((r = phy_context(sc, IWX_FW_CTXT_ACTION_ADD, channel)) < 0)
+    if((r = phy_context(sc, IWX_FW_CTXT_ACTION_ADD, &def)) < 0)
     {
         trace(sc, "the PHY context cannot be added (error %d)", -r);
         return r;
@@ -2297,7 +2433,7 @@ static int start_listening(iwx_softc *sc, unsigned channel)
         return r;
     }
 
-    if((r = binding(sc, IWX_FW_CTXT_ACTION_ADD, channel)) < 0)
+    if((r = binding(sc, IWX_FW_CTXT_ACTION_ADD, mhz)) < 0)
     {
         trace(sc, "the binding cannot be added (error %d)", -r);
         return r;
@@ -2330,10 +2466,12 @@ static int start_listening(iwx_softc *sc, unsigned channel)
         if((r = send(sc, &c)) < 0) trace(sc, "the smart FIFO cannot be set (error %d)", -r);
     }
 
-    sc->mode    = MODE_LISTENER;
-    sc->channel = channel;
-    trace(sc, "listening on channel %u: PHY context, listener MAC context, binding, station %u and queue %u added",
-          channel, IWX_MONITOR_STA_ID, IWX_DQA_INJECT_MONITOR_QUEUE);
+    sc->mode = MODE_LISTENER;
+    sc->chan = def;
+    trace(sc,
+          "listening on channel %u of %s (%u MHz): PHY context, listener MAC context, binding, station %u and queue %u "
+          "added",
+          iwx_mhz_number(mhz), band_name(mhz), mhz, IWX_MONITOR_STA_ID, IWX_DQA_INJECT_MONITOR_QUEUE);
     return 0;
 }
 
@@ -2355,7 +2493,7 @@ static int stop_listening(iwx_softc *sc)
 
     if((r = send_logged(sc, &c, "REMOVE_STA of the monitor")) < 0) return r;
 
-    if((r = binding(sc, IWX_FW_CTXT_ACTION_REMOVE, sc->channel)) < 0)
+    if((r = binding(sc, IWX_FW_CTXT_ACTION_REMOVE, sc->chan.mhz)) < 0)
     {
         trace(sc, "the binding cannot be removed (error %d)", -r);
         return r;
@@ -2365,7 +2503,7 @@ static int stop_listening(iwx_softc *sc)
 
     if((r = send_logged(sc, &c, "MAC_CONTEXT removing the listener")) < 0) return r;
 
-    if((r = phy_context(sc, IWX_FW_CTXT_ACTION_REMOVE, sc->channel)) < 0)
+    if((r = phy_context(sc, IWX_FW_CTXT_ACTION_REMOVE, &sc->chan)) < 0)
     {
         trace(sc, "the PHY context cannot be removed (error %d)", -r);
         return r;
@@ -2406,8 +2544,10 @@ static int start_station(iwx_softc *sc, const uint8_t bssid[6])
 {
     iwx_command c;
     int         r;
-    unsigned    channel = sc->channel;
+    unsigned    channel = sc->chan.mhz;
 
+    // Authenticated and associated on the primary channel's 20 MHz: the width follows once the layer tells of it.
+    sc->chan = narrow(channel);
     find_heard(sc, bssid);
     sc->beacon_seen   = false;
     sc->te_active     = false;
@@ -2424,10 +2564,10 @@ static int start_station(iwx_softc *sc, const uint8_t bssid[6])
     sc->sta_rx_shown = sc->sta_tx_shown = sc->data_rx_shown = sc->data_tx_shown = sc->notif_shown = 0;
     sc->sent                                                                                      = 0;
 
-    trace(sc, "station: joining %02X:%02X:%02X:%02X:%02X:%02X on channel %u", bssid[0], bssid[1], bssid[2], bssid[3],
-          bssid[4], bssid[5], channel);
+    trace(sc, "station: joining %02X:%02X:%02X:%02X:%02X:%02X on channel %u of %s (%u MHz)", bssid[0], bssid[1],
+          bssid[2], bssid[3], bssid[4], bssid[5], iwx_mhz_number(channel), band_name(channel), channel);
 
-    if((r = phy_context(sc, IWX_FW_CTXT_ACTION_ADD, channel)) < 0)
+    if((r = phy_context(sc, IWX_FW_CTXT_ACTION_ADD, &sc->chan)) < 0)
     {
         trace(sc, "station: the PHY context cannot be added (error %d)", -r);
         return r;
@@ -2484,7 +2624,7 @@ rm_mac:
     iwx_build_station_mac(&c, IWX_FW_CTXT_ACTION_REMOVE, sc->mac, &sc->bss, channel, false);
     send_logged(sc, &c, "MAC_CONTEXT removing the station");
 rm_phy:
-    phy_context(sc, IWX_FW_CTXT_ACTION_REMOVE, channel);
+    phy_context(sc, IWX_FW_CTXT_ACTION_REMOVE, &sc->chan);
     trace(sc, "station: not added (error %d)", -r);
     return r;
 }
@@ -2492,6 +2632,8 @@ rm_phy:
 /** The streams of the connection: 0 for a legacy one, 2 for an 802.11n one where both have two, else 1. */
 static unsigned streams(const iwx_softc *sc)
 {
+    if(sc->bss.he && sc->he.he) return sc->he.mimo && (sc->bss.he_mcs[0] >> 2 & 3) != 3 ? 2 : 1;
+
     if(!sc->bss.ht || !sc->ht.ht) return 0;
 
     return sc->ht.mimo && sc->bss.rx_mcs[1] ? 2 : 1;
@@ -2505,20 +2647,28 @@ static int configure_link(iwx_softc *sc)
 {
     iwx_command c;
     int         r, first = 0;
-    unsigned    chains = sc->bss.ht && sc->ht.mimo ? 2 : 1;
+    unsigned    chains = (sc->bss.ht && sc->ht.mimo) || (sc->bss.he && sc->he.mimo) ? 2 : 1;
+    iwx_chandef wide   = {sc->chan.mhz, sc->bss.width ? sc->bss.width : 20,
+                          sc->bss.center_mhz ? sc->bss.center_mhz : sc->chan.mhz};
 
-    // iwx_run(): an HT node's PHY context receives on two chains with MIMO.
-    if(chains != sc->rx_chains)
+    // iwx_run(): an HT or HE node's PHY context receives on two chains with MIMO, on the channel's width the layer
+    // chose, as iwx_phy_ctxt_update() changes it for 40, 80 and 160 MHz.
+    if(chains != sc->rx_chains || wide.width != sc->chan.width || wide.center_mhz != sc->chan.center_mhz)
     {
         sc->rx_chains = chains;
 
-        if((r = phy_context(sc, IWX_FW_CTXT_ACTION_MODIFY, sc->channel)) < 0)
+        if((r = phy_context(sc, IWX_FW_CTXT_ACTION_MODIFY, &wide)) < 0)
         {
-            trace(sc, "station: the PHY context cannot take %u receive chains (error %d)", chains, -r);
+            trace(sc, "station: the PHY context cannot take %u receive chains on %u MHz (error %d)", chains, wide.width,
+                  -r);
             first = r;
         }
         else
-            trace(sc, "station: PHY context of %u receive chains%s", chains, rlc_v2(sc) ? ", by RLC_CONFIG" : "");
+        {
+            sc->chan = wide;
+            trace(sc, "station: PHY context of %u receive chains%s, %u MHz wide centred on %u MHz", chains,
+                  rlc_v2(sc) ? ", by RLC_CONFIG" : "", wide.width, wide.center_mhz);
+        }
     }
 
     iwx_build_ap_station(&c, sc->bss.bssid, true, &sc->bss, &sc->ht);
@@ -2530,10 +2680,20 @@ static int configure_link(iwx_softc *sc)
     if((r = send_add_sta(sc, &c, "ADD_STA modifying the access point")) < 0 && !first) first = r;
 
     if(r == 0)
-        trace(sc, "station: station %u modified: %s, flags %08X of mask %08X", IWX_STATION_ID,
-              sc->bss.ht && sc->ht.ht ? "an HT node" : "a legacy node", a.station_flags, a.station_flags_msk);
+        trace(sc, "station: station %u modified: %s, flags %08X of mask %08X (FAT_EN %u: %u MHz)", IWX_STATION_ID,
+              sc->bss.he && sc->he.he      ? "an HE node"
+              : sc->bss.vht && sc->vht.vht ? "a VHT node"
+              : sc->bss.ht && sc->ht.ht    ? "an HT node"
+                                           : "a legacy node",
+              a.station_flags, a.station_flags_msk, (a.station_flags & IWX_STA_FLG_FAT_EN_MSK) >> 26,
+              20u << ((a.station_flags & IWX_STA_FLG_FAT_EN_MSK) >> 26));
 
-    iwx_build_station_mac(&c, IWX_FW_CTXT_ACTION_MODIFY, sc->mac, &sc->bss, sc->channel, true);
+    // The firmware's API of this firmware has HE's station context, STA_HE_CTXT_CMD, which OpenBSD's iwx does not
+    // define: it is not sent, the access point's HE capabilities going to TLC_MNG_CONFIG alone.
+    if(sc->bss.he && sc->he.he)
+        trace(sc, "station: an HE node: no STA_HE_CTXT_CMD (not in OpenBSD's iwx), the HE-MCS go by TLC_MNG_CONFIG");
+
+    iwx_build_station_mac(&c, IWX_FW_CTXT_ACTION_MODIFY, sc->mac, &sc->bss, sc->chan.mhz, true);
 
     struct iwx_mac_ctx_cmd m;
 
@@ -2567,7 +2727,7 @@ static int configure_link(iwx_softc *sc)
     // they go at the best of its legacy rates up to 24 Mbit/s.
     int version = iwx_lookup_cmd_ver(&sc->fw, IWX_DATA_PATH_GROUP, IWX_TLC_MNG_CONFIG_CMD);
 
-    if(!iwx_build_tlc(&c, version, &sc->bss, &sc->ht))
+    if(!iwx_build_tlc(&c, version, &sc->bss, &sc->ht, &sc->vht, &sc->he))
         trace(sc, "station: no rate of the access point known: data frames at a legacy rate");
     else if((r = send_logged(sc, &c, "TLC_MNG_CONFIG")) == 0)
     {
@@ -2579,21 +2739,36 @@ static int configure_link(iwx_softc *sc)
 
             memcpy(&t, c.data, sizeof(t));
             trace(sc,
-                  "station: the firmware's rate scaling set (TLC_MNG_CONFIG version 4): mode %u, width %u, chains %X, "
-                  "rates %04X, MCS %04X %04X, short GI %X, flags %X, longest MPDU %u",
-                  t.mode, t.max_ch_width, t.chains, t.non_ht_rates, t.ht_rates[IWX_TLC_NSS_1][0],
-                  t.ht_rates[IWX_TLC_NSS_2][0], t.sgi_ch_width_supp, t.flags, t.max_mpdu_len);
+                  "station: the firmware's rate scaling set (TLC_MNG_CONFIG version 4): mode %u (%s), width %u, chains "
+                  "%X, rates %04X, MCS up to 80 MHz %04X %04X, at 160 MHz %04X %04X, short GI %X, flags %X, longest "
+                  "MPDU %u",
+                  t.mode,
+                  t.mode == IWX_TLC_MNG_MODE_HE    ? "HE"
+                  : t.mode == IWX_TLC_MNG_MODE_VHT ? "VHT"
+                  : t.mode == IWX_TLC_MNG_MODE_HT  ? "HT"
+                                                   : "legacy",
+                  t.max_ch_width, t.chains, t.non_ht_rates, t.ht_rates[IWX_TLC_NSS_1][0], t.ht_rates[IWX_TLC_NSS_2][0],
+                  t.ht_rates[IWX_TLC_NSS_1][1], t.ht_rates[IWX_TLC_NSS_2][1], t.sgi_ch_width_supp, t.flags,
+                  t.max_mpdu_len);
         }
         else
         {
             struct iwx_tlc_config_cmd_v3 t;
 
             memcpy(&t, c.data, sizeof(t));
-            trace(sc,
-                  "station: the firmware's rate scaling set (TLC_MNG_CONFIG version %d): mode %u, width %u, chains %X, "
-                  "rates %04X, MCS %04X %04X, short GI %X, flags %X, longest MPDU %u",
-                  version, t.mode, t.max_ch_width, t.chains, t.non_ht_rates, t.ht_rates[IWX_TLC_NSS_1][0],
-                  t.ht_rates[IWX_TLC_NSS_2][0], t.sgi_ch_width_supp, t.flags, t.max_mpdu_len);
+            trace(
+                sc,
+                "station: the firmware's rate scaling set (TLC_MNG_CONFIG version %d): mode %u (%s), width %u, chains "
+                "%X, rates %04X, MCS up to 80 MHz %04X %04X, at 160 MHz %04X %04X, short GI %X, flags %X, longest "
+                "MPDU %u",
+                version, t.mode,
+                t.mode == IWX_TLC_MNG_MODE_HE    ? "HE"
+                : t.mode == IWX_TLC_MNG_MODE_VHT ? "VHT"
+                : t.mode == IWX_TLC_MNG_MODE_HT  ? "HT"
+                                                 : "legacy",
+                t.max_ch_width, t.chains, t.non_ht_rates, t.ht_rates[IWX_TLC_NSS_1][0], t.ht_rates[IWX_TLC_NSS_2][0],
+                t.ht_rates[IWX_TLC_NSS_1][1], t.ht_rates[IWX_TLC_NSS_2][1], t.sgi_ch_width_supp, t.flags,
+                t.max_mpdu_len);
         }
     }
     else
@@ -2653,6 +2828,7 @@ static int run_station(iwx_softc *sc)
 
     trace(sc, "station: associated %llu ms after joining%s%s", (unsigned long long)(dos64k_ticks() - sc->sta_started),
           !sc->peer_known ? ", before the layer told of the network"
+          : sc->bss.he    ? ", 802.11ax"
           : sc->bss.ht    ? ", 802.11n"
                           : ", legacy",
           first ? ", with errors" : "");
@@ -2667,11 +2843,12 @@ static void apply_peer(iwx_softc *sc)
 
     int r = configure_link(sc);
 
-    trace(sc, "station: %s settings applied%s",
-          sc->bss.ht    ? "802.11n"
+    trace(sc, "station: %s settings applied on %u MHz%s",
+          sc->bss.he    ? "802.11ax"
+          : sc->bss.ht  ? "802.11n"
           : sc->bss.qos ? "QoS"
                         : "legacy",
-          r ? ", with errors" : "");
+          sc->chan.width, r ? ", with errors" : "");
 }
 
 static void run_work(void *context)
@@ -2695,7 +2872,7 @@ static int stop_station(iwx_softc *sc)
 {
     iwx_command c;
     int         r;
-    unsigned    channel = sc->channel;
+    unsigned    channel = sc->chan.mhz;
 
     sc->mode          = MODE_NONE;
     sc->assoc_pending = false;
@@ -2754,11 +2931,14 @@ static int stop_station(iwx_softc *sc)
 
     if((r = send_logged(sc, &c, "MAC_CONTEXT removing the station")) < 0) return r;
 
-    if((r = phy_context(sc, IWX_FW_CTXT_ACTION_REMOVE, channel)) < 0)
+    if((r = phy_context(sc, IWX_FW_CTXT_ACTION_REMOVE, &sc->chan)) < 0)
     {
         trace(sc, "station: the PHY context cannot be removed (error %d)", -r);
         return r;
     }
+
+    // The listener that follows is on the primary channel's 20 MHz.
+    sc->chan = narrow(channel);
 
     trace(sc,
           "station: left %02X:%02X:%02X:%02X:%02X:%02X after %llu ms: queue, station %u, binding, MAC and PHY "
@@ -2770,13 +2950,14 @@ static int stop_station(iwx_softc *sc)
 
 static int wifi_set_channel(void *context, const dos64_wifi_channel *channel)
 {
-    iwx_softc *sc = context;
-    unsigned   n  = channel->number;
-    int        r;
+    iwx_softc  *sc = context;
+    unsigned    n  = channel->mhz;
+    iwx_chandef to = narrow(n);
+    int         r;
 
     if(sc->dead) return -DOS64_E_NOT_READY;
 
-    if(!iwx_channel_mhz(n)) return -DOS64_E_INVALID_PARAMETER;
+    if(!iwx_mhz_number(n) || iwx_mhz(iwx_mhz_band(n), iwx_mhz_number(n)) != n) return -DOS64_E_INVALID_PARAMETER;
 
     if(sc->ops_busy) return -DOS64_E_NOT_READY;
 
@@ -2789,29 +2970,30 @@ static int wifi_set_channel(void *context, const dos64_wifi_channel *channel)
         return r;
     }
 
-    if(n == sc->channel)
+    if(n == sc->chan.mhz && sc->chan.width == 20)
     {
         sc->ops_busy = false;
         return 0;
     }
 
-    bool band_change = (n <= 14) != (sc->channel <= 14);
+    bool band_change = iwx_mhz_band(n) != iwx_mhz_band(sc->chan.mhz);
 
     if(band_change && binding_cdb(sc))
     {
         // The PHY context is added again on the other band, as iwx_phy_ctxt_update() does; the binding, which names
-        // it and its band's LMAC, goes first and comes back after.
-        if((r = binding(sc, IWX_FW_CTXT_ACTION_REMOVE, sc->channel)) == 0 &&
-           (r = phy_context(sc, IWX_FW_CTXT_ACTION_REMOVE, sc->channel)) == 0 &&
-           (r = phy_context(sc, IWX_FW_CTXT_ACTION_ADD, n)) == 0)
+        // it and its band's LMAC, goes first and comes back after. 5 and 6 GHz are bands of their own to the PHY
+        // context, though of one LMAC.
+        if((r = binding(sc, IWX_FW_CTXT_ACTION_REMOVE, sc->chan.mhz)) == 0 &&
+           (r = phy_context(sc, IWX_FW_CTXT_ACTION_REMOVE, &sc->chan)) == 0 &&
+           (r = phy_context(sc, IWX_FW_CTXT_ACTION_ADD, &to)) == 0)
             r = binding(sc, IWX_FW_CTXT_ACTION_ADD, n);
 
-        if(r < 0) trace(sc, "channel %u: the band cannot be changed (error %d)", n, -r);
+        if(r < 0) trace(sc, "%u MHz: the band cannot be changed (error %d)", n, -r);
     }
-    else if((r = phy_context(sc, IWX_FW_CTXT_ACTION_MODIFY, n)) < 0)
-        trace(sc, "channel %u: the PHY context cannot be modified (error %d)", n, -r);
+    else if((r = phy_context(sc, IWX_FW_CTXT_ACTION_MODIFY, &to)) < 0)
+        trace(sc, "%u MHz: the PHY context cannot be modified (error %d)", n, -r);
 
-    if(r == 0) sc->channel = n;
+    if(r == 0) sc->chan = to;
 
     sc->ops_busy = false;
     return r;
@@ -2840,11 +3022,11 @@ static int wifi_set_filter(void *context, unsigned filter, const uint8_t bssid[6
             trace(sc, "the station cannot be taken away (error %d)", -r);
 
         // Before the first channel is set, the listener waits for it.
-        if(r == 0 && sc->mode == MODE_NONE && sc->channel) r = start_listening(sc, sc->channel);
+        if(r == 0 && sc->mode == MODE_NONE && sc->chan.mhz) r = start_listening(sc, sc->chan.mhz);
     }
     else if(sc->mode == MODE_STATION && same_address(sc->bss.bssid, bssid))
         r = 0;
-    else if(!sc->channel)
+    else if(!sc->chan.mhz)
         r = -DOS64_E_NOT_READY;
     else
     {
@@ -2872,7 +3054,7 @@ static unsigned fallback_rate(const iwx_softc *sc, unsigned basic)
     {
         unsigned r = sc->bss.rates[i] & 0x7Fu;
 
-        if(r <= 48 && r > best && (sc->channel <= 14 || r >= 12)) best = r;
+        if(r <= 48 && r > best && (iwx_mhz_band(sc->chan.mhz) == IWX_PHY_BAND_24 || r >= 12)) best = r;
     }
 
     return best ? best : basic;
@@ -2896,7 +3078,8 @@ static int wifi_set_peer(void *context, const dos64_wifi_peer *peer)
 
     if(sc->dead) return -DOS64_E_NOT_READY;
 
-    if(sc->mode != MODE_STATION || !same_address(peer->bssid, sc->bss.bssid) || peer->size < sizeof(*peer))
+    if(sc->mode != MODE_STATION || !same_address(peer->bssid, sc->bss.bssid) ||
+       peer->size < offsetof(dos64_wifi_peer, edca) + sizeof(peer->edca))
     {
         trace(sc, "station: told of %02X:%02X:%02X:%02X:%02X:%02X, which is not the access point joined",
               peer->bssid[0], peer->bssid[1], peer->bssid[2], peer->bssid[3], peer->bssid[4], peer->bssid[5]);
@@ -2916,15 +3099,61 @@ static int wifi_set_peer(void *context, const dos64_wifi_peer *peer)
     for(int i = 0; i < 4; i++)
         b->edca[i] = (iwx_edca){peer->edca[i].ecw_min, peer->edca[i].ecw_max, peer->edca[i].aifsn, peer->edca[i].txop};
 
+    // A kernel before wider channels gives a smaller peer: 20 MHz; before 6 GHz and 802.11ax, no HE and no band.
+    bool wide  = peer->size >= offsetof(dos64_wifi_peer, wide) + sizeof(peer->wide);
+    bool grown = peer->size >= offsetof(dos64_wifi_peer, he) + sizeof(peer->he);
+
+    b->vht        = wide && (peer->wide.flags & DOS64_WIFI_WIDE_VHT) && sc->vht.vht;
+    b->vht_caps   = b->vht ? peer->wide.vht.capabilities : 0;
+    b->vht_rx_mcs = b->vht ? peer->wide.vht.rx_mcs : 0xFFFF;
+    b->he         = grown && (peer->flags & DOS64_WIFI_PEER_HE) && sc->he.he;
+    b->width      = wide && peer->wide.width ? peer->wide.width : 20;
+
+    // The centre: its frequency of a kernel that gives it, else its channel's number in the band tuned.
+    if(grown && peer->he.center_mhz)
+        b->center_mhz = peer->he.center_mhz;
+    else
+        b->center_mhz = (uint16_t)(wide ? iwx_mhz(iwx_mhz_band(sc->chan.mhz), peer->wide.center) : sc->chan.mhz);
+
+    // The width the PHY context takes: 40 MHz of 802.11n, 80 of 802.11ac, 160 of 802.11ax.
+    if(!b->he && !b->vht && !b->ht) b->width = 20;
+
+    if(!b->he && !b->vht && b->width > 40) b->width = 40;
+
+    if(!b->he && b->width > 80) b->width = 80;
+
+    if(b->width == 20 || !b->center_mhz) b->center_mhz = sc->chan.mhz;
+
+    if(b->he)
+    {
+        memcpy(b->he_phy, peer->he.he.phy, sizeof(b->he_phy));
+        memcpy(b->he_mcs, peer->he.he.mcs, sizeof(b->he_mcs));
+    }
+    else
+    {
+        memset(b->he_phy, 0, sizeof(b->he_phy));
+        memset(b->he_mcs, 0, sizeof(b->he_mcs));
+    }
+
     if(!b->aid) b->aid = peer->aid;
 
     if(!b->dtim_period) b->dtim_period = peer->dtim_period;
 
     trace(sc,
           "station: the layer tells of the access point: AID %u, %s%s, its HT capabilities %04X, A-MPDU parameters "
-          "%02X, MCS %02X %02X, HT protection %u, secondary channel %u (not used), DTIM period %u",
-          peer->aid, b->ht ? "802.11n" : "legacy", b->qos ? " with QoS" : "", peer->ht.capabilities, peer->ht.ampdu,
-          peer->ht.mcs[0], peer->ht.mcs[1], b->ht_protection, peer->ht_operation[1] & 3u, peer->dtim_period);
+          "%02X, MCS %02X %02X, HT protection %u, secondary channel %u, DTIM period %u",
+          peer->aid,
+          b->he    ? "802.11ax"
+          : b->vht ? "802.11ac"
+          : b->ht  ? "802.11n"
+                   : "legacy",
+          b->qos ? " with QoS" : "", peer->ht.capabilities, peer->ht.ampdu, peer->ht.mcs[0], peer->ht.mcs[1],
+          b->ht_protection, peer->ht_operation[1] & 3u, peer->dtim_period);
+    trace(sc,
+          "station: the channel: %u MHz, %u MHz wide centred on %u MHz; VHT capabilities %08X, VHT-MCS RX %04X; HE PHY "
+          "%02X%02X%02X%02X, HE-MCS RX %04X TX %04X, at 160 MHz RX %04X TX %04X",
+          sc->chan.mhz, b->width, b->center_mhz, (unsigned)b->vht_caps, b->vht_rx_mcs, b->he_phy[0], b->he_phy[1],
+          b->he_phy[2], b->he_phy[3], b->he_mcs[0], b->he_mcs[1], b->he_mcs[2], b->he_mcs[3]);
 
     if(b->qos)
         trace(sc,
@@ -2969,10 +3198,17 @@ static int wifi_get_rate(void *context, dos64_wifi_rate *rate)
 
     if(sc->mode != MODE_STATION || !sc->rate.kbps) return -DOS64_E_NOT_READY;
 
-    rate->kbps = sc->rate.kbps;
-    rate->mcs  = sc->rate.mcs;
-    rate->flags =
-        (uint8_t)((sc->rate.short_gi ? DOS64_WIFI_RATE_SHORT_GI : 0) | (sc->rate.wide ? DOS64_WIFI_RATE_40MHZ : 0));
+    rate->kbps  = sc->rate.kbps;
+    rate->mcs   = sc->rate.mcs;
+    rate->flags = (uint8_t)((sc->rate.short_gi ? DOS64_WIFI_RATE_SHORT_GI : 0) |
+                            (sc->rate.width == 40 ? DOS64_WIFI_RATE_40MHZ : 0) |
+                            (sc->rate.width == 80 ? DOS64_WIFI_RATE_80MHZ : 0) |
+                            (sc->rate.width >= 160 ? DOS64_WIFI_RATE_160MHZ : 0) |
+                            (sc->rate.vht ? DOS64_WIFI_RATE_VHT : 0) | (sc->rate.he ? DOS64_WIFI_RATE_HE : 0));
+
+    // nss and gi are bytes every kernel's structure has, reserved before them.
+    rate->nss = sc->rate.he || sc->rate.vht ? sc->rate.nss : 0;
+    rate->gi  = sc->rate.he ? sc->rate.gi : 0;
     return 0;
 }
 
@@ -3011,7 +3247,7 @@ static int wifi_transmit(void *context, const void *frame, size_t length, unsign
 
     // The lowest basic rate unless told: 1 Mbit/s at 2.4 GHz, 6 Mbit/s at 5 GHz, where CCK is not sent. A data frame
     // the layer leaves to the firmware's rate scaling goes, without it, at the access point's best up to 24 Mbit/s.
-    unsigned basic = sc->channel <= 14 ? 2 : 12;
+    unsigned basic = iwx_mhz_band(sc->chan.mhz) == IWX_PHY_BAND_24 ? 2 : 12;
     unsigned data  = rate ? rate : fallback_rate(sc, basic);
     uint32_t rate_n_flags;
     uint32_t flags = iwx_tx_flags(f, length, sc->mode == MODE_STATION && sc->rate_scaling, rate ? rate : basic, data,
@@ -3066,20 +3302,89 @@ static int wifi_transmit(void *context, const void *frame, size_t length, unsign
 
     if(sc->sent++ < SENT_SHOWN)
         trace(sc,
-              "sending a frame of type %u subtype %u%s, %zu bytes, to %02X:%02X:%02X:%02X:%02X:%02X on channel %u, "
+              "sending a frame of type %u subtype %u%s, %zu bytes, to %02X:%02X:%02X:%02X:%02X:%02X on %u MHz, "
               "rate %u, TX flags %X, rate_n_flags %08X",
               (f[0] >> 2) & 3, f[0] >> 4, f[1] & 0x40 ? " (protected)" : "", length, f[4], f[5], f[6], f[7], f[8], f[9],
-              sc->channel, rate, flags | IWX_TX_FLAGS_ENCRYPT_DIS, rate_n_flags);
+              sc->chan.mhz, rate, flags | IWX_TX_FLAGS_ENCRYPT_DIS, rate_n_flags);
 
+    return 0;
+}
+
+/** The layer's channels of the firmware's: passive ones, and the widths each allows. */
+static void wifi_channels(iwx_softc *sc)
+{
+    for(unsigned i = 0; i < sc->channel_count; i++)
+    {
+        uint8_t f = sc->channels[i].flags;
+
+        sc->wifi_channels[i] =
+            (dos64_wifi_channel){sc->channels[i].mhz, sc->channels[i].number,
+                                 (uint8_t)((f & IWX_CHANNEL_PASSIVE ? DOS64_WIFI_CHANNEL_PASSIVE : 0) |
+                                           (f & IWX_CHANNEL_NO_40MHZ ? DOS64_WIFI_CHANNEL_NO_40MHZ : 0) |
+                                           (f & IWX_CHANNEL_NO_80MHZ ? DOS64_WIFI_CHANNEL_NO_80MHZ : 0) |
+                                           (f & IWX_CHANNEL_NO_160MHZ ? DOS64_WIFI_CHANNEL_NO_160MHZ : 0))};
+    }
+
+    sc->wifi.channel_count = (uint16_t)sc->channel_count;
+    sc->wifi.channels      = sc->wifi_channels;
+}
+
+/**
+ * The 802.11 layer's country: MCC_UPDATE with it, on firmware of location aware regulatory, and the channels the
+ * firmware then allows given to the layer, 6 GHz's among them where the country has them. Logged.
+ */
+static int wifi_set_country(void *context, const char country[2])
+{
+    iwx_softc *sc = context;
+
+    if(sc->dead) return -DOS64_E_NOT_READY;
+
+    // "00", the world's, is the NVM's own domain to the firmware, "ZZ".
+    char alpha2[2] = {country[0], country[1]};
+
+    if(alpha2[0] == '0' && alpha2[1] == '0') alpha2[0] = alpha2[1] = 'Z';
+
+    sc->country[0] = alpha2[0];
+    sc->country[1] = alpha2[1];
+
+    if(!sc->nvm.lar)
+    {
+        trace(sc, "country \"%c%c\": the NVM's location aware regulatory is off, its channels stay", country[0],
+              country[1]);
+        return 0;
+    }
+
+    if(sc->ops_busy) return -DOS64_E_NOT_READY;
+
+    sc->ops_busy = true;
+
+    int r = nic_lock(sc) ? 0 : -DOS64_E_NOT_READY;
+
+    if(r == 0)
+    {
+        sc->country_tries++;
+
+        if(!update_mcc(sc, alpha2)) r = -DOS64_E_GENERAL_FAILURE;
+
+        nic_unlock(sc);
+    }
+
+    sc->ops_busy = false;
+
+    if(r < 0)
+    {
+        trace(sc, "country \"%c%c\": MCC_UPDATE failed (error %d): the channels stay", country[0], country[1], -r);
+        return r;
+    }
+
+    log_channels(sc, "the country's regulatory domain");
+    wifi_channels(sc);
     return 0;
 }
 
 static bool start_wifi(iwx_softc *sc)
 {
-    for(unsigned i = 0; i < sc->channel_count; i++)
-        sc->wifi_channels[i] = (dos64_wifi_channel){
-            sc->channels[i].mhz, sc->channels[i].number,
-            (uint8_t)(sc->channels[i].flags & IWX_CHANNEL_PASSIVE ? DOS64_WIFI_CHANNEL_PASSIVE : 0)};
+    wifi_channels(sc);
 
     if(sc->channel_count == 0)
     {
@@ -3087,14 +3392,12 @@ static bool start_wifi(iwx_softc *sc)
         return false;
     }
 
-    sc->wifi.size          = sizeof(sc->wifi);
-    sc->wifi.driver        = "IWX";
-    sc->wifi.context       = sc;
-    sc->wifi.channel_count = (uint16_t)sc->channel_count;
-    sc->wifi.channels      = sc->wifi_channels;
-    sc->wifi.set_channel   = wifi_set_channel;
-    sc->wifi.set_filter    = wifi_set_filter;
-    sc->wifi.transmit      = wifi_transmit;
+    sc->wifi.size        = sizeof(sc->wifi);
+    sc->wifi.driver      = "IWX";
+    sc->wifi.context     = sc;
+    sc->wifi.set_channel = wifi_set_channel;
+    sc->wifi.set_filter  = wifi_set_filter;
+    sc->wifi.transmit    = wifi_transmit;
     memcpy(sc->wifi.mac, sc->mac, 6);
 
     // The firmware's rate scaling chooses the data frames' rate; QoS data frames go as the others do; 802.11n as the
@@ -3102,6 +3405,35 @@ static bool start_wifi(iwx_softc *sc)
     sc->wifi.flags    = DOS64_WIFI_DEVICE_RATE_CONTROL | DOS64_WIFI_DEVICE_QOS;
     sc->wifi.set_peer = wifi_set_peer;
     sc->wifi.get_rate = wifi_get_rate;
+
+    // The firmware keeps the regulatory rules: its channels are those of the NVM, or of the country MCC_UPDATE gave.
+    sc->wifi.flags |= DOS64_WIFI_DEVICE_REGULATORY;
+    sc->wifi.set_country = wifi_set_country;
+
+    // The widths the firmware tunes itself as set_peer tells, 40 MHz of 802.11n, 80 MHz of 802.11ac, and 160 MHz of
+    // 802.11ax where a channel allows it; 802.11ac's VHT capabilities, as the NVM allows it.
+    if(sc->ht.ht)
+    {
+        sc->wifi.wide.widths = DOS64_WIFI_WIDTH_40 | (sc->vht.vht || sc->he.he ? DOS64_WIFI_WIDTH_80 : 0) |
+                               (sc->he.he && (sc->he.phy[0] & 0x08) ? DOS64_WIFI_WIDTH_160 : 0);
+    }
+
+    if(sc->vht.vht)
+    {
+        sc->wifi.wide.vht.capabilities = sc->vht.capabilities;
+        sc->wifi.wide.vht.rx_mcs       = sc->vht.mcs;
+        sc->wifi.wide.vht.tx_mcs       = sc->vht.mcs;
+    }
+
+    // 802.11ax, as the NVM allows it: the HE capabilities, and at 6 GHz the band's.
+    if(sc->he.he)
+    {
+        sc->wifi.flags |= DOS64_WIFI_DEVICE_HE;
+        memcpy(sc->wifi.he.mac, sc->he.mac, sizeof(sc->wifi.he.mac));
+        memcpy(sc->wifi.he.phy, sc->he.phy, sizeof(sc->wifi.he.phy));
+        memcpy(sc->wifi.he.mcs, sc->he.mcs, sizeof(sc->wifi.he.mcs));
+        sc->wifi.he.band_6ghz = sc->he.band_6ghz;
+    }
 
     if(sc->ht.ht)
     {

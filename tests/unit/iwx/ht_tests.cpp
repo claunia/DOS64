@@ -33,6 +33,9 @@
 namespace
 {
 
+/// 2.4 GHz's channel 6, of 20 MHz.
+const iwx_chandef ch6 = {2437, 20, 2437};
+
 template <typename T>
 T as(const iwx_command &c)
 {
@@ -106,7 +109,7 @@ TEST(IwxHt, CapabilitiesOfTheNvm)
     EXPECT_TRUE(h.ht);
     EXPECT_TRUE(h.mimo);
     EXPECT_TRUE(h.tx_stbc);
-    EXPECT_EQ(h.capabilities, 0x01AC);
+    EXPECT_EQ(h.capabilities, 0x01EE);  // With 40 MHz and its short guard interval, as iwx_attach().
     EXPECT_EQ(h.ampdu, 0x17);
     EXPECT_EQ(h.mcs[0], 0xFF);
     EXPECT_EQ(h.mcs[1], 0xFF);
@@ -117,7 +120,7 @@ TEST(IwxHt, CapabilitiesOfTheNvm)
     ASSERT_TRUE(iwx_ht_capabilities(&n, 1, 1, &h));
     EXPECT_FALSE(h.mimo);
     EXPECT_FALSE(h.tx_stbc);
-    EXPECT_EQ(h.capabilities, 0x012C);
+    EXPECT_EQ(h.capabilities, 0x016E);
     EXPECT_EQ(h.mcs[1], 0x00);
 
     // MIMO disabled in the SKU.
@@ -138,7 +141,7 @@ TEST(IwxHt, PhyContextOfTwoChains)
     iwx_command c;
 
     // Without RLC_CONFIG: the chains in the PHY context, valid A and B, two idle and two active.
-    ASSERT_TRUE(iwx_build_phy_context(&c, IWX_FW_CTXT_ACTION_MODIFY, 6, 3, false, true, 4, false, 2));
+    ASSERT_TRUE(iwx_build_phy_context(&c, IWX_FW_CTXT_ACTION_MODIFY, &ch6, 3, false, true, 4, false, 2));
 
     iwx_phy_context_cmd p = as<iwx_phy_context_cmd>(c);
 
@@ -190,7 +193,7 @@ TEST(IwxHt, MacContextWithQosAndHtProtection)
     iwx_command c;
     iwx_bss     b = ht_access_point();
 
-    iwx_build_station_mac(&c, IWX_FW_CTXT_ACTION_MODIFY, own, &b, 6, true);
+    iwx_build_station_mac(&c, IWX_FW_CTXT_ACTION_MODIFY, own, &b, 2437, true);
 
     iwx_mac_ctx_cmd m = as<iwx_mac_ctx_cmd>(c);
 
@@ -210,24 +213,24 @@ TEST(IwxHt, MacContextWithQosAndHtProtection)
 
     // No protection, 0, and 20 MHz protection, 2, which only a 40 MHz channel needs.
     b.ht_protection = 0;
-    iwx_build_station_mac(&c, IWX_FW_CTXT_ACTION_MODIFY, own, &b, 6, true);
+    iwx_build_station_mac(&c, IWX_FW_CTXT_ACTION_MODIFY, own, &b, 2437, true);
     m = as<iwx_mac_ctx_cmd>(c);
     EXPECT_EQ(m.protection_flags, 0u);
     b.ht_protection = 2;
-    iwx_build_station_mac(&c, IWX_FW_CTXT_ACTION_MODIFY, own, &b, 6, true);
+    iwx_build_station_mac(&c, IWX_FW_CTXT_ACTION_MODIFY, own, &b, 2437, true);
     m = as<iwx_mac_ctx_cmd>(c);
     EXPECT_EQ(m.protection_flags, 0u);
 
     // Non-member protection, 1, as mixed.
     b.ht_protection = 1;
-    iwx_build_station_mac(&c, IWX_FW_CTXT_ACTION_MODIFY, own, &b, 6, true);
+    iwx_build_station_mac(&c, IWX_FW_CTXT_ACTION_MODIFY, own, &b, 2437, true);
     m = as<iwx_mac_ctx_cmd>(c);
     EXPECT_EQ(m.protection_flags, uint32_t(IWX_MAC_PROT_FLG_HT_PROT | IWX_MAC_PROT_FLG_FAT_PROT));
 
     // Without QoS nor HT: the defaults of Table 9-155, no QoS flags.
     b.ht  = false;
     b.qos = false;
-    iwx_build_station_mac(&c, IWX_FW_CTXT_ACTION_MODIFY, own, &b, 6, true);
+    iwx_build_station_mac(&c, IWX_FW_CTXT_ACTION_MODIFY, own, &b, 2437, true);
     m = as<iwx_mac_ctx_cmd>(c);
     EXPECT_EQ(m.qos_flags, 0u);
     EXPECT_EQ(m.protection_flags, 0u);
@@ -246,7 +249,7 @@ TEST(IwxHt, RateScalingOfAnHtNode)
 
     // Version 4, byte for byte: station 0, 20 MHz, HT, chains A and B, short GI at 20 MHz, STBC, the twelve rates,
     // MCS 0 to 7 and 8 to 15 in the first entry of each stream's, 3839-byte MPDUs.
-    ASSERT_TRUE(iwx_build_tlc(&c, 4, &b, &h));
+    ASSERT_TRUE(iwx_build_tlc(&c, 4, &b, &h, nullptr, nullptr));
     ASSERT_EQ(c.length, sizeof(iwx_tlc_config_cmd_v4));
 
     const uint8_t v4[] = {0x00,
@@ -282,7 +285,7 @@ TEST(IwxHt, RateScalingOfAnHtNode)
     EXPECT_EQ(memcmp(c.data, v4, sizeof(v4)), 0);
 
     // Version 3: its own layout, sgi_ch_width_supp after max_mpdu_len.
-    ASSERT_TRUE(iwx_build_tlc(&c, 3, &b, &h));
+    ASSERT_TRUE(iwx_build_tlc(&c, 3, &b, &h, nullptr, nullptr));
 
     iwx_tlc_config_cmd_v3 t3 = as<iwx_tlc_config_cmd_v3>(c);
 
@@ -298,7 +301,7 @@ TEST(IwxHt, RateScalingOfAnHtNode)
     // A device of one stream and one antenna sending, an access point without short GI nor STBC: MCS 0 to 7 alone.
     ASSERT_TRUE(iwx_ht_capabilities(&n, 1, 1, &h));
     b.ht_caps = 0x000C;
-    ASSERT_TRUE(iwx_build_tlc(&c, 4, &b, &h));
+    ASSERT_TRUE(iwx_build_tlc(&c, 4, &b, &h, nullptr, nullptr));
 
     iwx_tlc_config_cmd_v4 t = as<iwx_tlc_config_cmd_v4>(c);
 
@@ -310,19 +313,19 @@ TEST(IwxHt, RateScalingOfAnHtNode)
 
     // The access point's MCS meet the device's: one that receives MCS 0 to 3.
     b.rx_mcs[0] = 0x0F;
-    ASSERT_TRUE(iwx_build_tlc(&c, 4, &b, &h));
+    ASSERT_TRUE(iwx_build_tlc(&c, 4, &b, &h, nullptr, nullptr));
     t = as<iwx_tlc_config_cmd_v4>(c);
     EXPECT_EQ(t.ht_rates[IWX_TLC_NSS_1][0], 0x000F);
 
     // A legacy network, or a device without 802.11n: a non-HT node.
     b.ht = false;
-    ASSERT_TRUE(iwx_build_tlc(&c, 4, &b, &h));
+    ASSERT_TRUE(iwx_build_tlc(&c, 4, &b, &h, nullptr, nullptr));
     t = as<iwx_tlc_config_cmd_v4>(c);
     EXPECT_EQ(t.mode, IWX_TLC_MNG_MODE_NON_HT);
     EXPECT_EQ(t.ht_rates[IWX_TLC_NSS_1][0], 0);
     EXPECT_EQ(t.max_mpdu_len, IWX_MAX_LEN);
     b.ht = true;
-    ASSERT_TRUE(iwx_build_tlc(&c, 4, &b, nullptr));
+    ASSERT_TRUE(iwx_build_tlc(&c, 4, &b, nullptr, nullptr, nullptr));
     t = as<iwx_tlc_config_cmd_v4>(c);
     EXPECT_EQ(t.mode, IWX_TLC_MNG_MODE_NON_HT);
 }
@@ -365,9 +368,18 @@ TEST(IwxHt, RatesTheFirmwareTells)
     iwx_rate_info(IWX_RATE_MCS_CCK_MSK | 3, true, &r);
     EXPECT_EQ(r.kbps, 11000u);
 
-    // VHT: not known.
+    // VHT: VHT-MCS 9 of one stream at 20 MHz, 86.7 Mbit/s; of two at 80 MHz with the short guard interval, 866.7.
     iwx_rate_info(IWX_RATE_MCS_VHT_MSK | 9, true, &r);
-    EXPECT_EQ(r.kbps, 0u);
+    EXPECT_TRUE(r.vht);
+    EXPECT_EQ(r.nss, 1);
+    EXPECT_EQ(r.kbps, 86667u);
+    iwx_rate_info(IWX_RATE_MCS_VHT_MSK | 9 | IWX_RATE_MCS_NSS_MSK | IWX_RATE_MCS_CHAN_WIDTH_80 | IWX_RATE_MCS_SGI_MSK,
+                  true, &r);
+    EXPECT_EQ(r.kbps, 866667u);
+    iwx_rate_info(IWX_RATE_MCS_VHT_MSK_V1 | 7 | 1u << IWX_RATE_VHT_MCS_NSS_POS | IWX_RATE_MCS_CHAN_WIDTH_40_V1, false,
+                  &r);
+    EXPECT_EQ(r.nss, 2);
+    EXPECT_EQ(r.kbps, 270000u);
 
     // The first version: HT bit, MCS 12 (MIMO2's code 4), short GI: 86.6 Mbit/s; a legacy PLCP, 24 Mbit/s.
     iwx_rate_info(IWX_RATE_MCS_HT_MSK_V1 | IWX_RATE_MCS_SGI_MSK_V1 | 12, false, &r);

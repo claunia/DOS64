@@ -56,21 +56,28 @@
  * @file cmd.c
  * @brief IWX.SYS: the firmware commands that put the device on a channel, listening, and the TX command of a frame.
  *
- * Ported from OpenBSD's if_iwx.c 1.230: iwx_phy_ctxt_cmd_v3_v4() and iwx_phy_ctxt_cmd_uhb_v3_v4() for a 20 MHz
- * channel, iwx_phy_send_rlc(), iwx_mac_ctxt_cmd_common(), iwx_mac_ctxt_cmd_fill_sta() and iwx_mac_ctxt_cmd() in
- * monitor mode and for a station, iwx_ack_rates(), iwx_binding_cmd(), iwx_add_sta_cmd() for the monitor's station and
- * for the access point's, iwx_rm_sta_cmd(), iwx_drain_sta() and iwx_flush_sta_tids(), iwx_enable_txq()'s and
- * iwx_disable_txq()'s commands, iwx_schedule_session_protection() and iwx_unprotect_session(), iwx_rs_init_v3() and
- * iwx_rs_init_v4() with iwx_rs_ht_rates() for a non-HT node and an HT one, iwx_allow_mcast(), iwx_set_pslevel() at
- * level 0, iwx_fill_sf_command(), and iwx_tx_fill_cmd() and iwx_tx() for frames sent at a legacy rate or at the
- * firmware's rate scaling, never encrypted by the firmware. Each builds the command's bytes, which iwx.c sends.
+ * Ported from OpenBSD's if_iwx.c 1.230: iwx_phy_ctxt_cmd_v3_v4() and iwx_phy_ctxt_cmd_uhb_v3_v4() with
+ * iwx_get_vht_ctrl_pos() for channels of 20 to 160 MHz, iwx_phy_send_rlc(), iwx_mac_ctxt_cmd_common(),
+ * iwx_mac_ctxt_cmd_fill_sta() and iwx_mac_ctxt_cmd() in monitor mode and for a station, iwx_ack_rates(),
+ * iwx_binding_cmd(), iwx_add_sta_cmd() for the monitor's station and for the access point's, iwx_rm_sta_cmd(),
+ * iwx_drain_sta() and iwx_flush_sta_tids(), iwx_enable_txq()'s and iwx_disable_txq()'s commands,
+ * iwx_schedule_session_protection() and iwx_unprotect_session(), iwx_rs_init_v3() and iwx_rs_init_v4() with
+ * iwx_rs_ht_rates() for a non-HT node and an HT one, iwx_allow_mcast(), iwx_set_pslevel() at level 0,
+ * iwx_fill_sf_command(), and iwx_tx_fill_cmd() and iwx_tx() for frames sent at a legacy rate or at the firmware's rate
+ * scaling, never encrypted by the firmware. Each builds the command's bytes, which iwx.c sends.
  *
  * Where net80211's node gave iwx the access point's parameters, iwx_bss gives them, from its frames (rx.c), and from
  * what the 802.11 layer tells of an 802.11n or QoS connection (D297): the access point's HT capabilities and
  * protection, and WMM's EDCA parameters. Without WMM the EDCA parameters are those of IEEE 802.11-2020, Table 9-155,
- * which net80211 uses then. 802.11n is on 20 MHz channels alone: no 40 MHz, as the layer does not use it yet. The ack
- * rates' bitmaps count the rates of the 11b and 11a sets in order, as TLC_MNG_CONFIG's do: iwx's iwx_ack_rates()
- * counts them in its own table, where MIMO rates come between them.
+ * which net80211 uses then. The ack rates' bitmaps count the rates of the 11b and 11a sets in order, as
+ * TLC_MNG_CONFIG's do: iwx's iwx_ack_rates() counts them in its own table, where MIMO rates come between them.
+ *
+ * The channel is a frequency, its band the firmware's IWX_PHY_BAND_6 at 6 GHz, which the PHY context takes in the
+ * channel information of the ultra high band's firmware, and the width the 802.11 layer chose (D305, D306): 40 MHz of
+ * 802.11n, or 80 and 160 MHz of 802.11ax at 6 GHz, as iwx_phy_ctxt_cmd_uhb_v3_v4() does for 802.11ac's. OpenBSD's iwx
+ * has no 802.11ax: its station is told of an HE node by TLC_MNG_CONFIG's IWX_TLC_MNG_MODE_HE, with the HE-MCS of each
+ * number of streams in the HT rates' places by width, as the firmware's API defines them, and the 160 MHz FAT_EN of
+ * ADD_STA; the HE station context, STA_HE_CTXT_CMD, which the firmware's API has and iwxreg.h does not, is not sent.
  */
 
 #include <string.h>
@@ -84,16 +91,75 @@ static void set_command(iwx_command *c, uint32_t id, const void *data, size_t le
     memcpy(c->data, data, length);
 }
 
-static bool is_2ghz(unsigned channel) { return channel <= 14; }
+static bool is_2ghz(unsigned mhz) { return mhz < IWX_MHZ_5GHZ; }
 
-bool iwx_build_phy_context(iwx_command *c, uint32_t action, unsigned channel, uint8_t valid_rx_ant, bool uhb, bool cdb,
-                           int cmd_version, bool rlc_v2, unsigned chains)
+void iwx_chandef_info(const iwx_chandef *def, uint8_t *width, uint8_t *ctrl_pos)
+{
+    // iwx_get_vht_ctrl_pos(): the primary channel's distance from the centre, in channel numbers.
+    int offset = ((int)def->mhz - (int)def->center_mhz) / 5;
+
+    *ctrl_pos = IWX_PHY_VHT_CTRL_POS_1_BELOW;
+
+    switch(def->width)
+    {
+        case 160:
+            *width = IWX_PHY_VHT_CHANNEL_MODE160;
+            break;
+        case 80:
+            *width = IWX_PHY_VHT_CHANNEL_MODE80;
+            break;
+        case 40:
+            *width = IWX_PHY_VHT_CHANNEL_MODE40;
+            break;
+        default:
+            *width = IWX_PHY_VHT_CHANNEL_MODE20;
+            return;
+    }
+
+    switch(offset)
+    {
+        case -14:
+            *ctrl_pos = IWX_PHY_VHT_CTRL_POS_4_BELOW;
+            break;
+        case -10:
+            *ctrl_pos = IWX_PHY_VHT_CTRL_POS_3_BELOW;
+            break;
+        case -6:
+            *ctrl_pos = IWX_PHY_VHT_CTRL_POS_2_BELOW;
+            break;
+        case 2:
+            *ctrl_pos = IWX_PHY_VHT_CTRL_POS_1_ABOVE;
+            break;
+        case 6:
+            *ctrl_pos = IWX_PHY_VHT_CTRL_POS_2_ABOVE;
+            break;
+        case 10:
+            *ctrl_pos = IWX_PHY_VHT_CTRL_POS_3_ABOVE;
+            break;
+        case 14:
+            *ctrl_pos = IWX_PHY_VHT_CTRL_POS_4_ABOVE;
+            break;
+        default:
+            *ctrl_pos = IWX_PHY_VHT_CTRL_POS_1_BELOW;
+            break;
+    }
+}
+
+bool iwx_build_phy_context(iwx_command *c, uint32_t action, const iwx_chandef *def, uint8_t valid_rx_ant, bool uhb,
+                           bool cdb, int cmd_version, bool rlc_v2, unsigned chains)
 {
     if(cmd_version != 3 && cmd_version != 4) return false;
 
     uint32_t id_and_color = IWX_FW_CMD_ID_AND_COLOR(IWX_PHY_ID, IWX_COLOR);
-    uint32_t lmac_id      = is_2ghz(channel) || !cdb ? IWX_LMAC_24G_INDEX : IWX_LMAC_5G_INDEX;
-    uint8_t  band         = is_2ghz(channel) ? IWX_PHY_BAND_24 : IWX_PHY_BAND_5;
+    uint32_t lmac_id      = is_2ghz(def->mhz) || !cdb ? IWX_LMAC_24G_INDEX : IWX_LMAC_5G_INDEX;
+    uint8_t  band         = iwx_mhz_band(def->mhz);
+    unsigned channel      = iwx_mhz_number(def->mhz);
+    uint8_t  width, ctrl_pos;
+
+    // 6 GHz's channels need the larger channel information of the ultra high band's firmware.
+    if(band == IWX_PHY_BAND_6 && !uhb) return false;
+
+    iwx_chandef_info(def, &width, &ctrl_pos);
 
     // One chain, idle and active, as iwx_auth() adds it, two for MIMO as iwx_run() updates it; the chains are the RLC
     // command's when it is of version 2.
@@ -112,8 +178,8 @@ bool iwx_build_phy_context(iwx_command *c, uint32_t action, unsigned channel, ui
         cmd.lmac_id      = lmac_id;
         cmd.ci.band      = band;
         cmd.ci.channel   = channel;
-        cmd.ci.width     = IWX_PHY_VHT_CHANNEL_MODE20;
-        cmd.ci.ctrl_pos  = IWX_PHY_VHT_CTRL_POS_1_BELOW;
+        cmd.ci.width     = width;
+        cmd.ci.ctrl_pos  = ctrl_pos;
         cmd.rxchain_info = rxchain;
         set_command(c, IWX_PHY_CONTEXT_CMD, &cmd, sizeof(cmd));
     }
@@ -127,8 +193,8 @@ bool iwx_build_phy_context(iwx_command *c, uint32_t action, unsigned channel, ui
         cmd.lmac_id      = lmac_id;
         cmd.ci.band      = band;
         cmd.ci.channel   = (uint8_t)channel;
-        cmd.ci.width     = IWX_PHY_VHT_CHANNEL_MODE20;
-        cmd.ci.ctrl_pos  = IWX_PHY_VHT_CTRL_POS_1_BELOW;
+        cmd.ci.width     = width;
+        cmd.ci.ctrl_pos  = ctrl_pos;
         cmd.rxchain_info = rxchain;
         set_command(c, IWX_PHY_CONTEXT_CMD, &cmd, sizeof(cmd));
     }
@@ -175,7 +241,7 @@ void iwx_build_listener_mac(iwx_command *c, uint32_t action, const uint8_t addre
     set_command(c, IWX_MAC_CONTEXT_CMD, &cmd, sizeof(cmd));
 }
 
-void iwx_build_binding(iwx_command *c, uint32_t action, unsigned channel, bool cdb)
+void iwx_build_binding(iwx_command *c, uint32_t action, unsigned mhz, bool cdb)
 {
     struct iwx_binding_cmd cmd;
 
@@ -187,7 +253,7 @@ void iwx_build_binding(iwx_command *c, uint32_t action, unsigned channel, bool c
 
     for(int i = 1; i < IWX_MAX_MACS_IN_BINDING; i++) cmd.macs[i] = IWX_FW_CTXT_INVALID;
 
-    cmd.lmac_id = is_2ghz(channel) || !cdb ? IWX_LMAC_24G_INDEX : IWX_LMAC_5G_INDEX;
+    cmd.lmac_id = is_2ghz(mhz) || !cdb ? IWX_LMAC_24G_INDEX : IWX_LMAC_5G_INDEX;
     set_command(c, IWX_BINDING_CONTEXT_CMD, &cmd, sizeof(cmd));
 }
 
@@ -400,7 +466,7 @@ size_t iwx_build_tx(uint8_t *command, bool gen3, const uint8_t *frame, size_t he
 
 /// Station mode.
 
-void iwx_ack_rates(const iwx_bss *bss, unsigned channel, uint32_t *cck, uint32_t *ofdm)
+void iwx_ack_rates(const iwx_bss *bss, unsigned mhz, uint32_t *cck, uint32_t *ofdm)
 {
     // The firmware's bitmaps count the 11b rates, then the 11a ones, in order: the rates[] table's indices.
     int lowest_cck = -1, lowest_ofdm = -1;
@@ -419,7 +485,7 @@ void iwx_ack_rates(const iwx_bss *bss, unsigned channel, uint32_t *cck, uint32_t
 
         if(i < RIDX_OFDM)
         {
-            if(!is_2ghz(channel)) continue;
+            if(!is_2ghz(mhz)) continue;
 
             *cck |= 1u << i;
 
@@ -484,8 +550,8 @@ static bool has_ofdm(const iwx_bss *bss)
     return false;
 }
 
-void iwx_build_station_mac(iwx_command *c, uint32_t action, const uint8_t address[6], const iwx_bss *bss,
-                           unsigned channel, bool assoc)
+void iwx_build_station_mac(iwx_command *c, uint32_t action, const uint8_t address[6], const iwx_bss *bss, unsigned mhz,
+                           bool assoc)
 {
     struct iwx_mac_ctx_cmd cmd;
 
@@ -502,15 +568,15 @@ void iwx_build_station_mac(iwx_command *c, uint32_t action, const uint8_t addres
         memcpy(cmd.bssid_addr, bss->bssid, 6);
         uint32_t cck, ofdm;
 
-        iwx_ack_rates(bss, channel, &cck, &ofdm);
+        iwx_ack_rates(bss, mhz, &cck, &ofdm);
         cmd.cck_rates  = cck;
         cmd.ofdm_rates = ofdm;
 
         // Short preamble and short slot as the access point's capabilities tell; at 5 GHz the slot is short.
         cmd.cck_short_preamble = bss->capabilities & 0x0020 ? IWX_MAC_FLG_SHORT_PREAMBLE : 0;
-        cmd.short_slot         = !is_2ghz(channel) || (bss->capabilities & 0x0400) ? IWX_MAC_FLG_SHORT_SLOT : 0;
+        cmd.short_slot         = !is_2ghz(mhz) || (bss->capabilities & 0x0400) ? IWX_MAC_FLG_SHORT_SLOT : 0;
 
-        const edca *table = is_2ghz(channel) && !has_ofdm(bss) ? edca_cck : edca_ofdm;
+        const edca *table = is_2ghz(mhz) && !has_ofdm(bss) ? edca_cck : edca_ofdm;
 
         // The network's EDCA parameters with QoS, WMM's; the defaults without.
         for(int i = 0; i < 4; i++)
@@ -529,14 +595,17 @@ void iwx_build_station_mac(iwx_command *c, uint32_t action, const uint8_t addres
         if(bss->qos) cmd.qos_flags |= IWX_MAC_QOS_FLG_UPDATE_EDCA;
 
         // HT protection, as the network's HT operation asks for it: non-member or mixed protection, 1 and 3; 20 MHz
-        // protection, 2, only protects a 40 MHz channel, which is not used.
+        // protection, 2, of a 40 MHz channel, the station's.
         if(bss->ht)
         {
             if(bss->ht_protection == 1 || bss->ht_protection == 3)
                 cmd.protection_flags |= IWX_MAC_PROT_FLG_HT_PROT | IWX_MAC_PROT_FLG_FAT_PROT;
-
-            cmd.qos_flags |= IWX_MAC_QOS_FLG_TGN;
+            else if(bss->ht_protection == 2 && bss->width >= 40)
+                cmd.protection_flags |= IWX_MAC_PROT_FLG_HT_PROT | IWX_MAC_PROT_FLG_FAT_PROT;
         }
+
+        // TGN, "HT is enabled": an HE station is a high-throughput one, at 6 GHz too, where HT's elements are not.
+        if(bss->ht || bss->he) cmd.qos_flags |= IWX_MAC_QOS_FLG_TGN;
 
         if(bss->protection) cmd.protection_flags |= IWX_MAC_PROT_FLG_TGG_PROTECT;
 
@@ -582,15 +651,31 @@ void iwx_build_ap_station(iwx_command *c, const uint8_t bssid[6], bool update, c
     cmd.add_modify        = update ? 1 : 0;
     cmd.station_flags_msk = IWX_STA_FLG_FAT_EN_MSK | IWX_STA_FLG_MIMO_EN_MSK;
 
-    // An HT node: MIMO2 when the access point receives MCS 8 to 15 and the device has two streams; 20 MHz, no FAT;
-    // the largest A-MPDU it takes, up to 1 MiB, and the spacing of its MPDUs.
+    // The channel's width it may be sent at, FAT_EN, as iwx_add_sta_cmd() sets it of the node's channel.
+    if(bss && (bss->ht || bss->he))
+        cmd.station_flags |= bss->width >= 160  ? IWX_STA_FLG_FAT_EN_160MHZ
+                             : bss->width >= 80 ? IWX_STA_FLG_FAT_EN_80MHZ
+                             : bss->width >= 40 ? IWX_STA_FLG_FAT_EN_40MHZ
+                                                : IWX_STA_FLG_FAT_EN_20MHZ;
+
+    // An HE node at 6 GHz, without HT: MIMO2 when the access point receives two streams and the device has them.
+    if(bss && bss->he && !bss->ht && caps && caps->mimo && (bss->he_mcs[0] >> 2 & 3) != 3)
+        cmd.station_flags |= IWX_STA_FLG_MIMO_EN_MIMO2;
+
+    // An HT node: MIMO2 when the access point receives MCS 8 to 15 and the device has two streams; the largest A-MPDU
+    // it takes, up to 1 MiB, and the spacing of its MPDUs.
     if(bss && bss->ht && caps && caps->ht)
     {
         uint32_t aggsize = bss->ampdu & 0x03;
 
         cmd.station_flags_msk |= IWX_STA_FLG_MAX_AGG_SIZE_MSK | IWX_STA_FLG_AGG_MPDU_DENS_MSK;
 
-        if(caps->mimo && bss->rx_mcs[1]) cmd.station_flags |= IWX_STA_FLG_MIMO_EN_MIMO2;
+        if(caps->mimo && (bss->rx_mcs[1] || (bss->he && (bss->he_mcs[0] >> 2 & 3) != 3) ||
+                          (bss->vht && (bss->vht_rx_mcs >> 2 & 3) != 3)))
+            cmd.station_flags |= IWX_STA_FLG_MIMO_EN_MIMO2;
+
+        // A VHT node's largest A-MPDU is its VHT capabilities', as iwx takes it.
+        if(bss->vht) aggsize = bss->vht_caps >> 23 & 7;
 
         if(aggsize > IWX_STA_FLG_MAX_AGG_SIZE_1024K >> IWX_STA_FLG_MAX_AGG_SIZE_SHIFT)
             aggsize = IWX_STA_FLG_MAX_AGG_SIZE_1024K >> IWX_STA_FLG_MAX_AGG_SIZE_SHIFT;
@@ -689,7 +774,45 @@ void iwx_build_session_protection(iwx_command *c, uint32_t action, uint32_t dura
     set_command(c, iwx_cmd_id(IWX_SESSION_PROTECTION_CMD, IWX_MAC_CONF_GROUP, 0), &cmd, sizeof(cmd));
 }
 
-bool iwx_build_tlc(iwx_command *c, int cmd_version, const iwx_bss *bss, const iwx_ht_caps *caps)
+uint16_t iwx_he_mcs_bitmap(uint16_t a, uint16_t b, unsigned nss)
+{
+    unsigned x = a >> 2 * (nss - 1) & 3, y = b >> 2 * (nss - 1) & 3;
+
+    // 0: MCS 0 to 7, 1: 0 to 9, 2: 0 to 11, 3: none; the lesser of both.
+    if(nss < 1 || nss > 8 || x == 3 || y == 3) return 0;
+
+    unsigned m = x < y ? x : y;
+
+    return m == 0 ? 0x00FF : m == 1 ? 0x03FF : 0x0FFF;
+}
+
+/** TLC_MNG_CONFIG's width, IWX_TLC_MNG_CH_WIDTH_*, of a channel of @p width MHz. */
+static uint8_t tlc_width(unsigned width)
+{
+    return width >= 160  ? IWX_TLC_MNG_CH_WIDTH_160MHZ
+           : width >= 80 ? IWX_TLC_MNG_CH_WIDTH_80MHZ
+           : width >= 40 ? IWX_TLC_MNG_CH_WIDTH_40MHZ
+                         : IWX_TLC_MNG_CH_WIDTH_20MHZ;
+}
+
+/** iwx_rs_vht_rates(): the VHT-MCS bitmap of @p nss streams an access point's map gives; MCS 9 not on 20 MHz. */
+static uint16_t vht_rates(uint16_t map, unsigned nss, unsigned width)
+{
+    switch(map >> 2 * (nss - 1) & 3)
+    {
+        case 0:
+            return 0x00FF;
+        case 1:
+            return 0x01FF;
+        case 2:
+            return width > 20 ? 0x03FF : 0x01FF;
+        default:
+            return 0;
+    }
+}
+
+bool iwx_build_tlc(iwx_command *c, int cmd_version, const iwx_bss *bss, const iwx_ht_caps *caps,
+                   const iwx_vht_caps *vht, const iwx_he_caps *he)
 {
     // iwx_rs_rval2idx(): the index in the 11g rate set, which is the rates[] table's.
     uint16_t non_ht = 0;
@@ -700,34 +823,100 @@ bool iwx_build_tlc(iwx_command *c, int cmd_version, const iwx_bss *bss, const iw
 
     if(!non_ht) return false;
 
-    // An HT node, iwx_rs_ht_rates(): the MCS both have, of one stream, and of two with MIMO, each from bit 0; short GI
-    // at 20 MHz when both have it; STBC when the device sends it and the access point receives it. On 20 MHz alone.
-    bool     ht     = bss->ht && caps && caps->ht;
-    bool     mimo   = ht && caps->mimo;
-    uint16_t siso   = ht ? (uint16_t)(bss->rx_mcs[0] & caps->mcs[0]) : 0;
-    uint16_t mimo2  = mimo ? (uint16_t)(bss->rx_mcs[1] & caps->mcs[1]) : 0;
-    uint8_t  sgi    = ht && (bss->ht_caps & caps->capabilities & 0x0020) ? 1u << IWX_TLC_MNG_CH_WIDTH_20MHZ : 0;
-    uint16_t flags  = ht && caps->tx_stbc && (bss->ht_caps & 0x0300) ? IWX_TLC_MNG_CFG_FLAGS_STBC_MSK : 0;
-    uint8_t  chains = mimo ? IWX_TLC_MNG_CHAIN_A_MSK | IWX_TLC_MNG_CHAIN_B_MSK : IWX_TLC_MNG_CHAIN_A_MSK;
-    uint8_t  mode   = ht ? IWX_TLC_MNG_MODE_HT : IWX_TLC_MNG_MODE_NON_HT;
-    uint16_t mpdu   = ht ? IWX_HT_MAX_LEN : IWX_MAX_LEN;
-    uint32_t id     = iwx_cmd_id(IWX_TLC_MNG_CONFIG_CMD, IWX_DATA_PATH_GROUP, 0);
+    uint16_t mcs[IWX_TLC_NSS_MAX][IWX_TLC_MCS_PER_BW_NUM_V4];
+    uint16_t flags = 0, mpdu;
+    uint8_t  sgi   = 0, mode, chains;
+    unsigned width = bss->width ? bss->width : 20;
+
+    memset(mcs, 0, sizeof(mcs));
+
+    if(bss->he && he && he->he)
+    {
+        // An HE node: the HE-MCS the device sends and the access point receives, of each number of streams, up to 80
+        // MHz and at 160 MHz, in the places of iwx_rs_vht_rates()' MCS; LDPC when both take it, STBC when the access
+        // point receives it and the device sends it.
+        mode = IWX_TLC_MNG_MODE_HE;
+
+        for(unsigned nss = 1; nss <= (he->mimo ? 2u : 1u); nss++)
+        {
+            mcs[nss - 1][IWX_TLC_MCS_PER_BW_80] = iwx_he_mcs_bitmap(bss->he_mcs[0], he->mcs[1], nss);
+
+            if(width >= 160) mcs[nss - 1][IWX_TLC_MCS_PER_BW_160] = iwx_he_mcs_bitmap(bss->he_mcs[2], he->mcs[3], nss);
+        }
+
+        if((bss->he_phy[1] & 0x20) && (he->phy[1] & 0x20)) flags |= IWX_TLC_MNG_CFG_FLAGS_LDPC_MSK;
+
+        if((bss->he_phy[2] & 0x08) && (he->phy[2] & 0x04)) flags |= IWX_TLC_MNG_CFG_FLAGS_STBC_MSK;
+
+        chains = mcs[IWX_TLC_NSS_2][IWX_TLC_MCS_PER_BW_80] ? IWX_TLC_MNG_CHAIN_A_MSK | IWX_TLC_MNG_CHAIN_B_MSK
+                                                           : IWX_TLC_MNG_CHAIN_A_MSK;
+        mpdu   = IWX_HE_MAX_LEN;
+    }
+    else if(bss->vht && vht && vht->vht && caps && caps->ht)
+    {
+        // A VHT node, iwx_rs_init_v4(): the VHT-MCS of each number of streams up to 80 MHz, short GI at 20 and 40 MHz
+        // as the HT capabilities tell and at 80 MHz as the VHT ones do, STBC when it receives it.
+        mode                                      = IWX_TLC_MNG_MODE_VHT;
+        mcs[IWX_TLC_NSS_1][IWX_TLC_MCS_PER_BW_80] = vht_rates(bss->vht_rx_mcs, 1, width);
+        mcs[IWX_TLC_NSS_2][IWX_TLC_MCS_PER_BW_80] = caps->mimo ? vht_rates(bss->vht_rx_mcs, 2, width) : 0;
+
+        if(bss->ht_caps & caps->capabilities & 0x0020) sgi |= 1u << IWX_TLC_MNG_CH_WIDTH_20MHZ;
+
+        if(width >= 40 && (bss->ht_caps & caps->capabilities & 0x0040)) sgi |= 1u << IWX_TLC_MNG_CH_WIDTH_40MHZ;
+
+        if(width >= 80 && (bss->vht_caps & vht->capabilities & 0x20)) sgi |= 1u << IWX_TLC_MNG_CH_WIDTH_80MHZ;
+
+        if(caps->tx_stbc && (bss->vht_caps & 0x0700)) flags |= IWX_TLC_MNG_CFG_FLAGS_STBC_MSK;
+
+        chains = mcs[IWX_TLC_NSS_2][IWX_TLC_MCS_PER_BW_80] ? IWX_TLC_MNG_CHAIN_A_MSK | IWX_TLC_MNG_CHAIN_B_MSK
+                                                           : IWX_TLC_MNG_CHAIN_A_MSK;
+        mpdu   = IWX_HE_MAX_LEN;
+
+        if(width > 80) width = 80;
+    }
+    else if(bss->ht && caps && caps->ht)
+    {
+        // An HT node, iwx_rs_ht_rates(): the MCS both have, of one stream, and of two with MIMO, each from bit 0; short
+        // GI at 20 and 40 MHz when both have it; STBC when the device sends it and the access point receives it.
+        mode                                      = IWX_TLC_MNG_MODE_HT;
+        mcs[IWX_TLC_NSS_1][IWX_TLC_MCS_PER_BW_80] = (uint16_t)(bss->rx_mcs[0] & caps->mcs[0]);
+        mcs[IWX_TLC_NSS_2][IWX_TLC_MCS_PER_BW_80] = caps->mimo ? (uint16_t)(bss->rx_mcs[1] & caps->mcs[1]) : 0;
+
+        if(bss->ht_caps & caps->capabilities & 0x0020) sgi |= 1u << IWX_TLC_MNG_CH_WIDTH_20MHZ;
+
+        if(width >= 40 && (bss->ht_caps & caps->capabilities & 0x0040)) sgi |= 1u << IWX_TLC_MNG_CH_WIDTH_40MHZ;
+
+        if(caps->tx_stbc && (bss->ht_caps & 0x0300)) flags |= IWX_TLC_MNG_CFG_FLAGS_STBC_MSK;
+
+        chains = caps->mimo ? IWX_TLC_MNG_CHAIN_A_MSK | IWX_TLC_MNG_CHAIN_B_MSK : IWX_TLC_MNG_CHAIN_A_MSK;
+        mpdu   = IWX_HT_MAX_LEN;
+
+        if(width > 40) width = 40;
+    }
+    else
+    {
+        mode   = IWX_TLC_MNG_MODE_NON_HT;
+        chains = IWX_TLC_MNG_CHAIN_A_MSK;
+        mpdu   = IWX_MAX_LEN;
+        width  = 20;
+    }
+
+    uint32_t id = iwx_cmd_id(IWX_TLC_MNG_CONFIG_CMD, IWX_DATA_PATH_GROUP, 0);
 
     if(cmd_version == 4)
     {
         struct iwx_tlc_config_cmd_v4 cmd;
 
         memset(&cmd, 0, sizeof(cmd));
-        cmd.sta_id                                         = IWX_STATION_ID;
-        cmd.max_ch_width                                   = IWX_TLC_MNG_CH_WIDTH_20MHZ;
-        cmd.mode                                           = mode;
-        cmd.chains                                         = chains;
-        cmd.sgi_ch_width_supp                              = sgi;
-        cmd.flags                                          = flags;
-        cmd.non_ht_rates                                   = non_ht;
-        cmd.ht_rates[IWX_TLC_NSS_1][IWX_TLC_MCS_PER_BW_80] = siso;
-        cmd.ht_rates[IWX_TLC_NSS_2][IWX_TLC_MCS_PER_BW_80] = mimo2;
-        cmd.max_mpdu_len                                   = mpdu;
+        cmd.sta_id            = IWX_STATION_ID;
+        cmd.max_ch_width      = tlc_width(width);
+        cmd.mode              = mode;
+        cmd.chains            = chains;
+        cmd.sgi_ch_width_supp = sgi;
+        cmd.flags             = flags;
+        cmd.non_ht_rates      = non_ht;
+        memcpy(cmd.ht_rates, mcs, sizeof(cmd.ht_rates));
+        cmd.max_mpdu_len = mpdu;
         set_command(c, id, &cmd, sizeof(cmd));
         return true;
     }
@@ -736,18 +925,31 @@ bool iwx_build_tlc(iwx_command *c, int cmd_version, const iwx_bss *bss, const iw
     struct iwx_tlc_config_cmd_v3 cmd;
 
     memset(&cmd, 0, sizeof(cmd));
-    cmd.sta_id                                         = IWX_STATION_ID;
-    cmd.max_ch_width                                   = IWX_TLC_MNG_CH_WIDTH_20MHZ;
-    cmd.mode                                           = mode;
-    cmd.chains                                         = chains;
-    cmd.flags                                          = flags;
-    cmd.non_ht_rates                                   = non_ht;
-    cmd.ht_rates[IWX_TLC_NSS_1][IWX_TLC_MCS_PER_BW_80] = siso;
-    cmd.ht_rates[IWX_TLC_NSS_2][IWX_TLC_MCS_PER_BW_80] = mimo2;
-    cmd.max_mpdu_len                                   = mpdu;
-    cmd.sgi_ch_width_supp                              = sgi;
+    cmd.sta_id       = IWX_STATION_ID;
+    cmd.max_ch_width = tlc_width(width);
+    cmd.mode         = mode;
+    cmd.chains       = chains;
+    cmd.flags        = flags;
+    cmd.non_ht_rates = non_ht;
+
+    for(int n = 0; n < IWX_TLC_NSS_MAX; n++)
+        for(int w = 0; w < IWX_TLC_MCS_PER_BW_NUM_V3; w++) cmd.ht_rates[n][w] = mcs[n][w];
+
+    cmd.max_mpdu_len      = mpdu;
+    cmd.sgi_ch_width_supp = sgi;
     set_command(c, id, &cmd, sizeof(cmd));
     return true;
+}
+
+void iwx_build_mcc(iwx_command *c, const char alpha2[2], uint8_t source)
+{
+    struct iwx_mcc_update_cmd cmd;
+
+    // The two letters, the first in the high byte, as iwx_send_update_mcc_cmd() writes "ZZ".
+    memset(&cmd, 0, sizeof(cmd));
+    cmd.mcc       = (uint16_t)((uint8_t)alpha2[0] << 8 | (uint8_t)alpha2[1]);
+    cmd.source_id = source;
+    set_command(c, IWX_MCC_UPDATE_CMD, &cmd, sizeof(cmd));
 }
 
 void iwx_build_mcast_filter(iwx_command *c, const uint8_t bssid[6])

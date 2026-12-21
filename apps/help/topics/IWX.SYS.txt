@@ -6,18 +6,37 @@ AX201 and AX211, which are built into Intel's processors' chipsets.
 
 Each card brought up becomes a Wi-Fi device of DOS64's, named WLAN0, WLAN1
 and on, which DOS64 itself drives: it scans the channels of 2.4 GHz and
-5 GHz for the networks in range, sending a probe request on each channel
-that allows one, and keeps the networks heard, with their name, address,
-channel, signal and security, for programs to list. It scans once as the
-driver loads, and again whenever a program asks. The 6 GHz channels of the
-AX210 are not used.
+5 GHz, and the AX210's of 6 GHz, for the networks in range, sending a
+probe request on each channel that allows one, and keeps the networks
+heard, with their name, address, channel, signal and security, for
+programs to list. At 6 GHz it sends probe requests only on the 15
+preferred scanning channels, 5, 21, 37 and so on to 229, and listens on
+the others; the 2.4 and 5 GHz access points that name their 6 GHz
+neighbours tell it where to ask too. It scans once as the driver loads,
+and again whenever a program asks; a scan of the three bands takes about
+16 seconds.
+
+The card's channels are those the country allows: the driver tells the
+card's microcode the country of CONFIG.SYS's COUNTRY line, and takes the
+channels it opens for that country, 6 GHz's among them where the country
+has them, as in Spain and the rest of Europe from 5945 to 6425 MHz.
+Without a COUNTRY line, the card keeps the channels its own settings give
+it.
 
 A card joins an open network, or a WPA2-Personal or WPA3-Personal one with
 its passphrase; a network that takes both WPA2 and WPA3 is joined with
-WPA3. An 802.11n network is joined at 802.11n's speeds, on a 20 MHz
-channel: up to 72.2 Mbit/s on one stream, and up to 144.4 Mbit/s on two
-with a card of two antennas and an access point that has two streams too.
-Other networks are joined at 802.11a, b and g's speeds, up to 54 Mbit/s.
+WPA3. A 6 GHz network takes WPA3-Personal alone, as 6 GHz requires; when
+the same network is heard at 6 GHz well enough, it is joined there rather
+than at 2.4 or 5 GHz. The AX210 joins a 6 GHz network at 802.11ax's
+speeds (Wi-Fi 6E), on the network's channel of 20, 40, 80 or 160 MHz: up
+to 2402 Mbit/s on two streams at 160 MHz. An 802.11ax network at 2.4 GHz
+is joined at 802.11ax's speeds too, and one at 5 GHz at 802.11ax's or
+802.11ac's on an 80 MHz channel: up to 1201 Mbit/s on two streams. An
+802.11n network is joined at 802.11n's speeds, on a 40 MHz channel where
+the network has one: up to 150 Mbit/s on one stream, and up to 300 Mbit/s
+on two with a card of two antennas and an access point that has two
+streams too. Other networks are joined at 802.11a, b and g's speeds, up
+to 54 Mbit/s. 160 MHz channels at 5 GHz are to come.
 Either way the card chooses the fastest speed that gets through, and
 changes it as the signal does; WIFITEST JOIN shows the speed it sends at
 once joined. Once joined, the card is a network interface like a network
@@ -50,10 +69,14 @@ Each step of the set-up goes in the system's log, with the registers and
 the microcode's answers that tell how it went, the first frames received
 and the first frames sent. Each scan goes there too: on each channel,
 whether the probe request went out and what was heard, then every network
-found. So does each join: the card's settings for the network, its 802.11n
-capabilities and the access point's, the speeds the card may choose among,
-the access point's answers, the first frames sent with how many tries they
-took, the first data frames received, and each speed the card changes to.
+found. So do the country told to the card, the microcode's answer and the
+channels it then allows, band by band, with the widest channel each may
+be in; the 6 GHz access points 2.4 and 5 GHz ones name; and each join: the
+card's settings for the network, its 802.11n and 802.11ax capabilities and
+the access point's, the channel's width, the speeds the card may choose
+among, the access point's answers, the first frames sent with how many
+tries they took, the first data frames received, and each speed the card
+changes to, with its HE-MCS, streams and guard interval.
 When a step fails, the driver says so, leaves the card stopped, and does
 not stay loaded unless another card came up.
 
@@ -63,15 +86,19 @@ DOS64 encrypts and decrypts the frames of a WPA2 or WPA3 network itself,
 its protected management frames too; the card sends and receives them as
 they are.
 
-The driver is ported from OpenBSD's iwx driver. 40 MHz channels, the
-aggregation of frames, 802.11ac and ax, and the card's power saving are to
-come.
+The driver is ported from OpenBSD's iwx driver, its 6 GHz and 802.11ax
+written from the 802.11ax standard. The aggregation of frames, the card's
+own scan and its power saving are to come.
 
 Related: <NETDRIVERS>, <RTL8XXXU.SYS>, <INSTALLHW>, <DEVICE>, <DEVLOAD>
 .page Examples
   DEVICE=C:\DOS64\IWX.SYS
     Takes the Intel Wi-Fi cards, each a Wi-Fi device that scans for the
     networks in range as the driver loads.
+
+  COUNTRY=034
+  DEVICE=C:\DOS64\IWX.SYS
+    Opens the channels Spain allows, 6 GHz's to 6425 MHz among them.
 
   \TESTS\WIFITEST JOIN 0 HomeNet C:\HOMENET.TXT
     Joins the network HomeNet with the first card, with the passphrase on

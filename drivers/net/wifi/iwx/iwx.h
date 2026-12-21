@@ -191,8 +191,24 @@ extern "C"
         uint8_t  flags;  ///< IWX_CHANNEL_*.
     } iwx_channel;
 
-#define IWX_CHANNEL_PASSIVE 0x01  ///< As DOS64_WIFI_CHANNEL_PASSIVE: not active, or radar to watch for.
-#define IWX_CHANNELS_MAX    51    ///< 14 at 2.4 GHz and 37 at 5 GHz.
+#define IWX_CHANNEL_PASSIVE   0x01  ///< As DOS64_WIFI_CHANNEL_PASSIVE: not active, or radar to watch for.
+#define IWX_CHANNEL_NO_40MHZ  0x02  ///< As DOS64_WIFI_CHANNEL_NO_40MHZ: no 40 MHz channel holds it,
+#define IWX_CHANNEL_NO_80MHZ  0x04  ///< nor an 80 MHz one,
+#define IWX_CHANNEL_NO_160MHZ 0x08  ///< nor a 160 MHz one.
+#define IWX_CHANNELS_MAX      110   ///< 14 at 2.4 GHz, 37 at 5 GHz and 59 at 6 GHz.
+
+/// Bands, by their frequency, and their channels' numbers (D305).
+#define IWX_MHZ_5GHZ 4900  ///< 5 GHz from here,
+#define IWX_MHZ_6GHZ 5925  ///< and 6 GHz from here, channel n at 5950 + 5n MHz and channel 2 at 5935 MHz.
+
+    /** The firmware's band of a frequency, IWX_PHY_BAND_*. */
+    uint8_t iwx_mhz_band(unsigned mhz);
+
+    /** The number of a frequency's channel in its band. */
+    unsigned iwx_mhz_number(unsigned mhz);
+
+    /** The frequency of channel @p number of band @p band, IWX_PHY_BAND_*: 0 for none. */
+    unsigned iwx_mhz(uint8_t band, unsigned number);
 
     typedef struct
     {
@@ -221,8 +237,8 @@ extern "C"
     bool iwx_ht_capabilities(const iwx_nvm *nvm, uint8_t valid_tx_ant, uint8_t valid_rx_ant, iwx_ht_caps *caps);
 
     /**
-     * The channels of a channel profile, @p count entries of 32 bits when @p v4, else of 16: those valid, at 2.4 GHz
-     * and, when @p band_5, at 5 GHz, 6 GHz left out, in @p channels: how many.
+     * The channels of a channel profile, @p count entries of 32 bits when @p v4, else of 16: those valid, at 2.4 GHz,
+     * at 5 GHz when @p band_5 and at 6 GHz when @p uhb, in @p channels, each with the widths it allows: how many.
      */
     unsigned iwx_channel_map(const void *profile, unsigned count, bool v4, bool uhb, bool band_5,
                              iwx_channel *channels);
@@ -245,6 +261,17 @@ extern "C"
     /** The center frequency of channel @p number: 2.4 GHz to 14, 5 GHz from 32. */
     unsigned iwx_channel_mhz(unsigned number);
 
+    /** A channel as the PHY context takes it: its primary channel's frequency, its width and its centre frequency. */
+    typedef struct
+    {
+        uint16_t mhz;
+        uint16_t width;       ///< 20, 40, 80 or 160 MHz.
+        uint16_t center_mhz;  ///< mhz at 20 MHz.
+    } iwx_chandef;
+
+    /** The PHY context's width and control channel position of @p def, IWX_PHY_VHT_*, as iwx_get_vht_ctrl_pos(). */
+    void iwx_chandef_info(const iwx_chandef *def, uint8_t *width, uint8_t *ctrl_pos);
+
     /** What a command is: its ID, with its group and version, iwx_cmd_id(), and its bytes. */
     typedef struct
     {
@@ -261,10 +288,11 @@ extern "C"
 #define IWX_MONITOR_STA_ID 2  ///< if_iwxvar.h's: the station of a listener.
 
     /**
-     * Its PHY context on @p channel, 20 MHz, as iwx_phy_ctxt_cmd(), of @p chains receive chains, idle and active, 1,
-     * or 2 for an HT network with MIMO, as iwx_run() updates it: false for a version it does not know.
+     * Its PHY context on @p def, its band, channel, width and control channel position, as iwx_phy_ctxt_cmd(), of
+     * @p chains receive chains, idle and active, 1, or 2 for a network with MIMO, as iwx_run() updates it: false for a
+     * version it does not know, or 6 GHz without the firmware's ultra high band channels.
      */
-    bool iwx_build_phy_context(iwx_command *c, uint32_t action, unsigned channel, uint8_t valid_rx_ant, bool uhb,
+    bool iwx_build_phy_context(iwx_command *c, uint32_t action, const iwx_chandef *def, uint8_t valid_rx_ant, bool uhb,
                                bool cdb, int cmd_version, bool rlc_v2, unsigned chains);
 
     /** The RLC_CONFIG command of the PHY context, iwx_phy_send_rlc(), of @p chains receive chains. */
@@ -276,8 +304,8 @@ extern "C"
      */
     void iwx_build_listener_mac(iwx_command *c, uint32_t action, const uint8_t address[6], bool assoc);
 
-    /** The binding of the MAC context to the PHY context, as iwx_binding_cmd(), on the LMAC of @p channel. */
-    void iwx_build_binding(iwx_command *c, uint32_t action, unsigned channel, bool cdb);
+    /** The binding of the MAC context to the PHY context, as iwx_binding_cmd(), on the LMAC of frequency @p mhz. */
+    void iwx_build_binding(iwx_command *c, uint32_t action, unsigned mhz, bool cdb);
 
     /** The station of the monitor, iwx_add_sta_cmd() in monitor mode. */
     void iwx_build_monitor_station(iwx_command *c);
@@ -311,7 +339,8 @@ extern "C"
 #define IWX_STATION_ID 0     ///< if_iwxvar.h's: the station of the access point joined.
 #define IWX_RATES_MAX  16    ///< Rates an access point lists, of both its elements.
 #define IWX_MAX_LEN    2312  ///< net80211's IEEE80211_MAX_LEN: the longest MPDU of a non-HT station.
-#define IWX_HT_MAX_LEN 3839  ///< And of an HT station, as iwx tells TLC_MNG_CONFIG.
+#define IWX_HT_MAX_LEN 3839  ///< And of an HT station, as iwx tells TLC_MNG_CONFIG,
+#define IWX_HE_MAX_LEN 3895  ///< and of an HE station, the HE 6 GHz Band Capabilities' it declares.
 
     /** An access category's EDCA parameters, as net80211's ieee80211_edca_ac_params. */
     typedef struct
@@ -343,6 +372,14 @@ extern "C"
         uint8_t  rx_mcs[2];      ///< the MCS 0 to 7 and 8 to 15 it receives,
         uint8_t  ht_protection;  ///< and its HT Operation's protection mode, 0 to 3.
         iwx_edca edca[4];        ///< By access category: best effort, background, video, voice.
+        bool     vht;            ///< The connection is 802.11ac's: the access point's VHT capabilities below apply.
+        uint32_t vht_caps;       ///< Its VHT Capabilities Information,
+        uint16_t vht_rx_mcs;     ///< and the VHT-MCS it receives, two bits a number of streams.
+        bool     he;             ///< The connection is 802.11ax's: the access point's HE capabilities below apply.
+        uint8_t  he_phy[11];     ///< Its HE PHY capabilities,
+        uint16_t he_mcs[4];      ///< and its RX and TX HE-MCS maps up to 80 MHz and at 160 MHz.
+        uint16_t width;          ///< The channel's width the station uses, in MHz; 0 until told, as 20.
+        uint16_t center_mhz;     ///< And its centre frequency.
     } iwx_bss;
 
     /**
@@ -364,15 +401,16 @@ extern "C"
      * 802.11n one.
      */
     void iwx_build_station_mac(iwx_command *c, uint32_t action, const uint8_t address[6], const iwx_bss *bss,
-                               unsigned channel, bool assoc);
+                               unsigned mhz, bool assoc);
 
-    /** The ack rates of iwx_ack_rates(): the basic rates of @p bss, and the mandatory ones below them. */
-    void iwx_ack_rates(const iwx_bss *bss, unsigned channel, uint32_t *cck, uint32_t *ofdm);
+    /** The ack rates of iwx_ack_rates(): the basic rates of @p bss, and the mandatory ones below them, on @p mhz. */
+    void iwx_ack_rates(const iwx_bss *bss, unsigned mhz, uint32_t *cck, uint32_t *ofdm);
 
     /**
      * The access point's station, IWX_STATION_ID, iwx_add_sta_cmd(): added, or modified; of an HT node when @p bss is
      * an 802.11n network's and @p caps has 802.11n: its largest A-MPDU and MPDU density, MIMO2 when both have two
-     * streams. @p bss and @p caps may be NULL, for a non-HT node.
+     * streams; of an HE node at 6 GHz, MIMO2 by its HE-MCS map; the channel's width, FAT_EN, of the connection's.
+     * @p bss and @p caps may be NULL, for a non-HT node.
      */
     void iwx_build_ap_station(iwx_command *c, const uint8_t bssid[6], bool update, const iwx_bss *bss,
                               const iwx_ht_caps *caps);
@@ -392,13 +430,60 @@ extern "C"
     /** iwx_schedule_session_protection() and iwx_unprotect_session(): the firmware kept on the channel. */
     void iwx_build_session_protection(iwx_command *c, uint32_t action, uint32_t duration_tu);
 
+    /** The device's 802.11ac, as iwx_attach() and iwx_setup_vht_rates() set net80211's up. */
+    typedef struct
+    {
+        bool     vht;           ///< The NVM's SKU enables 802.11ac.
+        uint32_t capabilities;  ///< VHT Capabilities Information.
+        uint16_t mcs;           ///< The VHT-MCS received and sent, two bits a number of streams.
+    } iwx_vht_caps;
+
+    /**
+     * The device's 802.11ac of its NVM and antennas, as iwx_setup_vht_rates(): MPDUs of 3895 bytes, A-MPDUs of 1 MiB,
+     * short GI at 80 MHz, RX STBC of one stream, TX STBC with two sending antennas, the antenna pattern bits of one
+     * antenna, VHT-MCS 0 to 9 of one stream, of two with MIMO. Without iwx's 160 MHz, which the 802.11 layer does not
+     * use at 5 GHz: an access point would otherwise send it 160 MHz frames. @p caps all 0 without it.
+     */
+    bool iwx_vht_capabilities(const iwx_nvm *nvm, const iwx_ht_caps *ht, uint8_t valid_tx_ant, iwx_vht_caps *caps);
+
+    /** The device's 802.11ax: the HE capabilities it declares, as the HE Capabilities element carries them. */
+    typedef struct
+    {
+        bool     he;         ///< The NVM's SKU enables 802.11ax.
+        bool     mimo;       ///< Two streams.
+        uint8_t  mac[6];     ///< HE MAC Capabilities Information.
+        uint8_t  phy[11];    ///< HE PHY Capabilities Information.
+        uint16_t mcs[6];     ///< RX and TX HE-MCS maps up to 80 MHz, at 160 MHz, at 80+80 MHz.
+        uint16_t band_6ghz;  ///< HE 6 GHz Band Capabilities Information: 0 without 6 GHz.
+    } iwx_he_caps;
+
+    /**
+     * The device's 802.11ax of its NVM, its antennas and its channels: 40 MHz at 2.4 GHz, 40 and 80 MHz at 5 and 6
+     * GHz, and 160 MHz when one of its channels allows it; LDPC, the 0.8 us guard interval with 1x HE-LTF, RX STBC, TX
+     * STBC with two sending antennas, 16 us of nominal packet padding as no PPE thresholds are given; HE-MCS 0 to 11
+     * of one stream, or two with MIMO; and at 6 GHz the 802.11n's A-MPDU parameters, 3895-byte MPDUs and SM power save
+     * off. @p caps all 0 without it: whether it has it.
+     */
+    bool iwx_he_capabilities(const iwx_nvm *nvm, const iwx_ht_caps *ht, uint8_t valid_tx_ant, bool uhb,
+                             const iwx_channel *channels, unsigned count, iwx_he_caps *caps);
+
+    /** The HE-MCS bitmap, MCS 0 to 7, 9 or 11 from bit 0, that both HE-MCS maps give for @p nss streams: 0 for none. */
+    uint16_t iwx_he_mcs_bitmap(uint16_t a, uint16_t b, unsigned nss);
+
     /**
      * TLC_MNG_CONFIG of iwx_rs_init_v3() and iwx_rs_init_v4() for the access point's station, with the rates of
-     * @p bss, of an HT node on 20 MHz when it is an 802.11n network's and @p caps, which may be NULL, has 802.11n: the
-     * MCS both have of one stream, and of two with MIMO, short GI at 20 MHz when both have it, STBC when the device
-     * sends it and the access point receives it. False for a version iwx does not know, or no rate.
+     * @p bss: of an HE node when it is an 802.11ax network's and @p he, which may be NULL, has 802.11ax, the HE-MCS
+     * both have of each number of streams by width, LDPC and STBC when both take them; else of a VHT node when it is an
+     * 802.11ac network's and @p vht, which may be NULL, has 802.11ac, as iwx_rs_vht_rates(); else of an HT node when it
+     * is an 802.11n network's and @p caps, which may be NULL, has 802.11n: the MCS both have of one stream, and of two
+     * with MIMO, short GI at 20 and 40 MHz when both have it, STBC when the device sends it and the access point
+     * receives it; the width of @p bss. False for a version iwx does not know, or no rate.
      */
-    bool iwx_build_tlc(iwx_command *c, int cmd_version, const iwx_bss *bss, const iwx_ht_caps *caps);
+    bool iwx_build_tlc(iwx_command *c, int cmd_version, const iwx_bss *bss, const iwx_ht_caps *caps,
+                       const iwx_vht_caps *vht, const iwx_he_caps *he);
+
+    /** MCC_UPDATE of country @p alpha2, as iwx_send_update_mcc_cmd() sends "ZZ", from source @p source. */
+    void iwx_build_mcc(iwx_command *c, const char alpha2[2], uint8_t source);
 
     /** iwx_allow_mcast(): every group frame of the network of @p bssid passed up. */
     void iwx_build_mcast_filter(iwx_command *c, const uint8_t bssid[6]);
@@ -455,10 +540,16 @@ extern "C"
     /** A rate the firmware tells, as iwx_rs_update() reads it, and its speed. */
     typedef struct
     {
-        uint32_t kbps;      ///< 0 for one IWX.SYS does not know: VHT's, HE's.
-        uint8_t  mcs;       ///< 802.11n's MCS, or 0xFF for a legacy rate.
-        bool     short_gi;  ///< Of the short guard interval.
+        uint32_t kbps;      ///< 0 for one IWX.SYS does not know: VHT's.
+        uint8_t  mcs;       ///< 802.11n's MCS, the HE-MCS with he, or 0xFF for a legacy rate.
+        bool     short_gi;  ///< Of the short guard interval, 802.11n's.
         bool     wide;      ///< Of a 40 MHz channel or wider.
+        bool     vht;       ///< A VHT rate, of nss streams.
+        bool     he;        ///< An HE rate:
+        uint8_t  nss;       ///< its streams,
+        uint8_t  gi;        ///< its guard interval, 0 for 0.8 us, 1 for 1.6, 2 for 3.2,
+        uint8_t  ltf;       ///< its HE-LTF, 1, 2 or 4 times,
+        uint16_t width;     ///< and its channel's width, in MHz, as of every rate.
     } iwx_rate;
 
     /** Reads a rate_n_flags, of its second version when @p v2, the TLC notification's from its third. */

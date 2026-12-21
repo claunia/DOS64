@@ -30,6 +30,9 @@
 namespace
 {
 
+/// 20 MHz channels: 2.4 GHz's 6 and 1, 5 GHz's 149.
+const iwx_chandef ch6 = {2437, 20, 2437}, ch1 = {2412, 20, 2412}, ch149 = {5745, 20, 5745};
+
 template <typename T>
 T as(const iwx_command &c)
 {
@@ -63,7 +66,7 @@ TEST(IwxCommands, PhyContextOnA20MhzChannel)
 {
     iwx_command c;
 
-    ASSERT_TRUE(iwx_build_phy_context(&c, IWX_FW_CTXT_ACTION_ADD, 6, 3, false, true, 4, false, 1));
+    ASSERT_TRUE(iwx_build_phy_context(&c, IWX_FW_CTXT_ACTION_ADD, &ch6, 3, false, true, 4, false, 1));
     EXPECT_EQ(c.id, uint32_t(IWX_PHY_CONTEXT_CMD));
 
     iwx_phy_context_cmd p = as<iwx_phy_context_cmd>(c);
@@ -77,7 +80,7 @@ TEST(IwxCommands, PhyContextOnA20MhzChannel)
               3u << IWX_PHY_RX_CHAIN_VALID_POS | 1u << IWX_PHY_RX_CHAIN_CNT_POS | 1u << IWX_PHY_RX_CHAIN_MIMO_CNT_POS);
 
     // At 5 GHz the larger structure, on the 5 GHz LMAC with CDB, the chains left to the RLC command.
-    ASSERT_TRUE(iwx_build_phy_context(&c, IWX_FW_CTXT_ACTION_MODIFY, 149, 3, true, true, 4, true, 1));
+    ASSERT_TRUE(iwx_build_phy_context(&c, IWX_FW_CTXT_ACTION_MODIFY, &ch149, 3, true, true, 4, true, 1));
 
     iwx_phy_context_cmd_uhb u = as<iwx_phy_context_cmd_uhb>(c);
 
@@ -87,7 +90,7 @@ TEST(IwxCommands, PhyContextOnA20MhzChannel)
     EXPECT_EQ(u.rxchain_info, 0u);
 
     // A version iwx does not know.
-    EXPECT_FALSE(iwx_build_phy_context(&c, IWX_FW_CTXT_ACTION_ADD, 1, 3, false, false, 5, false, 1));
+    EXPECT_FALSE(iwx_build_phy_context(&c, IWX_FW_CTXT_ACTION_ADD, &ch1, 3, false, false, 5, false, 1));
 }
 
 TEST(IwxCommands, BindingListenerAndStation)
@@ -95,7 +98,7 @@ TEST(IwxCommands, BindingListenerAndStation)
     iwx_command   c;
     const uint8_t mac[6] = {0x00, 0x1B, 0x21, 0x33, 0x44, 0x55};
 
-    iwx_build_binding(&c, IWX_FW_CTXT_ACTION_ADD, 36, false);
+    iwx_build_binding(&c, IWX_FW_CTXT_ACTION_ADD, 5180, false);
 
     iwx_binding_cmd b = as<iwx_binding_cmd>(c);
 

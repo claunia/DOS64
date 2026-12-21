@@ -172,7 +172,7 @@ TEST(IwxStation, AckRatesAddTheMandatoryOnes)
     uint32_t cck, ofdm;
 
     // 1 to 11 Mbit/s basic at 2.4 GHz; no basic OFDM rate: 6 Mbit/s only.
-    iwx_ack_rates(&b, 6, &cck, &ofdm);
+    iwx_ack_rates(&b, 2437, &cck, &ofdm);
     EXPECT_EQ(cck, 0x0Fu);
     EXPECT_EQ(ofdm, 0x01u);
 
@@ -181,7 +181,7 @@ TEST(IwxStation, AckRatesAddTheMandatoryOnes)
 
     memcpy(b.rates, a, sizeof(a));
     b.rate_count = sizeof(a);
-    iwx_ack_rates(&b, 36, &cck, &ofdm);
+    iwx_ack_rates(&b, 5180, &cck, &ofdm);
     EXPECT_EQ(cck, 0x01u);
     EXPECT_EQ(ofdm, 0x15u);
 
@@ -190,7 +190,7 @@ TEST(IwxStation, AckRatesAddTheMandatoryOnes)
 
     memcpy(b.rates, c, sizeof(c));
     b.rate_count = sizeof(c);
-    iwx_ack_rates(&b, 1, &cck, &ofdm);
+    iwx_ack_rates(&b, 2412, &cck, &ofdm);
     EXPECT_EQ(cck, 0x03u);
     EXPECT_EQ(ofdm, 0x15u);
 }
@@ -206,7 +206,7 @@ TEST(IwxStation, TheStationsMacContext)
     EXPECT_EQ(offsetof(iwx_mac_ctx_cmd, sta), 100u);
     EXPECT_EQ(sizeof(iwx_mac_data_sta), 44u);
 
-    iwx_build_station_mac(&c, IWX_FW_CTXT_ACTION_ADD, own, &b, 6, false);
+    iwx_build_station_mac(&c, IWX_FW_CTXT_ACTION_ADD, own, &b, 2437, false);
     EXPECT_EQ(c.id, uint32_t(IWX_MAC_CONTEXT_CMD));
 
     const uint8_t *p = c.data;
@@ -244,7 +244,7 @@ TEST(IwxStation, TheStationsMacContext)
     EXPECT_EQ(u32(p + 136), 5u);
 
     // Associated: the next DTIM, one beacon interval after the beacon heard, in the device's time and in the TSF.
-    iwx_build_station_mac(&c, IWX_FW_CTXT_ACTION_MODIFY, own, &b, 6, true);
+    iwx_build_station_mac(&c, IWX_FW_CTXT_ACTION_MODIFY, own, &b, 2437, true);
 
     iwx_mac_ctx_cmd m = as<iwx_mac_ctx_cmd>(c);
 
@@ -255,20 +255,20 @@ TEST(IwxStation, TheStationsMacContext)
     EXPECT_EQ(m.sta.assoc_id, 5u);
 
     // Removed: only its ID and the action.
-    iwx_build_station_mac(&c, IWX_FW_CTXT_ACTION_REMOVE, own, &b, 6, false);
+    iwx_build_station_mac(&c, IWX_FW_CTXT_ACTION_REMOVE, own, &b, 2437, false);
     m = as<iwx_mac_ctx_cmd>(c);
     EXPECT_EQ(m.action, uint32_t(IWX_FW_CTXT_ACTION_REMOVE));
     EXPECT_EQ(m.mac_type, 0u);
 
     // At 5 GHz the slot is short whatever the capabilities say; an 11b network takes the DSSS parameters.
     b.capabilities = 0x0001;
-    iwx_build_station_mac(&c, IWX_FW_CTXT_ACTION_ADD, own, &b, 36, false);
+    iwx_build_station_mac(&c, IWX_FW_CTXT_ACTION_ADD, own, &b, 5180, false);
     m = as<iwx_mac_ctx_cmd>(c);
     EXPECT_EQ(m.short_slot, uint32_t(IWX_MAC_FLG_SHORT_SLOT));
     EXPECT_EQ(m.cck_short_preamble, 0u);
 
     b.rate_count = 4;
-    iwx_build_station_mac(&c, IWX_FW_CTXT_ACTION_ADD, own, &b, 1, false);
+    iwx_build_station_mac(&c, IWX_FW_CTXT_ACTION_ADD, own, &b, 2412, false);
     m = as<iwx_mac_ctx_cmd>(c);
     EXPECT_EQ(m.ac[IWX_GEN2_EDCA_TX_FIFO_BE].cw_min, 31);
     EXPECT_EQ(m.ac[IWX_GEN2_EDCA_TX_FIFO_VI].edca_txop, 188 * 32);
@@ -364,7 +364,7 @@ TEST(IwxStation, RateScalingOfANonHtNode)
     EXPECT_EQ(offsetof(iwx_tlc_config_cmd_v3, non_ht_rates), 10u);
     EXPECT_EQ(offsetof(iwx_tlc_config_cmd_v4, non_ht_rates), 10u);
 
-    ASSERT_TRUE(iwx_build_tlc(&c, 4, &b, nullptr));
+    ASSERT_TRUE(iwx_build_tlc(&c, 4, &b, nullptr, nullptr, nullptr));
     EXPECT_EQ(c.id, uint32_t(IWX_WIDE_ID(IWX_DATA_PATH_GROUP, IWX_TLC_MNG_CONFIG_CMD)));
 
     iwx_tlc_config_cmd_v4 t = as<iwx_tlc_config_cmd_v4>(c);
@@ -381,7 +381,7 @@ TEST(IwxStation, RateScalingOfANonHtNode)
 
     memcpy(b.rates, a, sizeof(a));
     b.rate_count = sizeof(a);
-    ASSERT_TRUE(iwx_build_tlc(&c, 3, &b, nullptr));
+    ASSERT_TRUE(iwx_build_tlc(&c, 3, &b, nullptr, nullptr, nullptr));
 
     iwx_tlc_config_cmd_v3 v3 = as<iwx_tlc_config_cmd_v3>(c);
 
@@ -389,7 +389,7 @@ TEST(IwxStation, RateScalingOfANonHtNode)
     EXPECT_EQ(v3.max_mpdu_len, IWX_MAX_LEN);
 
     b.rate_count = 0;
-    EXPECT_FALSE(iwx_build_tlc(&c, 4, &b, nullptr));
+    EXPECT_FALSE(iwx_build_tlc(&c, 4, &b, nullptr, nullptr, nullptr));
 }
 
 TEST(IwxStation, GroupFramesPowerAndSmartFifo)

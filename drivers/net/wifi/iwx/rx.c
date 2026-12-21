@@ -357,13 +357,129 @@ static uint32_t plcp_kbps(unsigned plcp)
     return 0;
 }
 
+/**
+ * An HE SU PPDU's rate in kbit/s (IEEE 802.11ax-2021 27.5): data subcarriers by width, coded bits a subcarrier carries
+ * in twelfths by HE-MCS, the symbol in 0.1 us by guard interval. 0 for none.
+ */
+static uint32_t he_kbps(unsigned mcs, unsigned nss, unsigned width, unsigned gi)
+{
+    static const uint16_t subcarriers[] = {234, 468, 980, 1960};
+    static const uint8_t  twelfths[12]  = {6, 12, 18, 24, 36, 48, 54, 60, 72, 80, 90, 100};
+    static const uint8_t  symbol[3]     = {136, 144, 160};
+
+    unsigned w = width == 20 ? 0 : width == 40 ? 1 : width == 80 ? 2 : width == 160 ? 3 : 4;
+
+    if(mcs > 11 || nss < 1 || nss > 2 || w > 3 || gi > 2) return 0;
+
+    uint64_t bits = (uint64_t)subcarriers[w] * twelfths[mcs] * nss * 10000;
+    uint64_t per  = 12u * symbol[gi];
+
+    return (uint32_t)((bits + per / 2) / per);
+}
+
+/** A VHT rate in kbit/s (IEEE 802.11-2020 21.5): data subcarriers by width, bits in twelfths by VHT-MCS, the symbol in
+ *  0.1 us, 4 or 3.6 with the short guard interval. 0 for none. */
+static uint32_t vht_kbps(unsigned mcs, unsigned nss, unsigned width, bool short_gi)
+{
+    static const uint16_t subcarriers[] = {52, 108, 234, 468};
+    static const uint8_t  twelfths[10]  = {6, 12, 18, 24, 36, 48, 54, 60, 72, 80};
+
+    unsigned w = width == 20 ? 0 : width == 40 ? 1 : width == 80 ? 2 : width == 160 ? 3 : 4;
+
+    if(mcs > 9 || nss < 1 || nss > 2 || w > 3) return 0;
+
+    uint64_t bits = (uint64_t)subcarriers[w] * twelfths[mcs] * nss * 10000;
+    uint64_t per  = 12u * (short_gi ? 36u : 40u);
+
+    return (uint32_t)((bits + per / 2) / per);
+}
+
+/**
+ * The guard interval and HE-LTF of an HE rate's GI/LTF field, by its HE type, as the firmware's API tells them for
+ * each version of rate_n_flags: SU and extended SU, MU, trigger-based.
+ */
+static void he_gi_ltf(iwx_rate *rate, unsigned type, unsigned gi_ltf, bool v1_sgi)
+{
+    // Guard interval 0 for 0.8 us, 1 for 1.6, 2 for 3.2.
+    static const uint8_t su_gi[5] = {0, 0, 1, 2, 0}, su_ltf[5] = {1, 2, 2, 4, 4};
+    static const uint8_t mu_gi[4] = {0, 0, 1, 2}, mu_ltf[4] = {4, 2, 2, 4};
+    static const uint8_t tb_gi[3] = {1, 1, 2}, tb_ltf[3] = {1, 2, 4};
+
+    // The first version's 3 is 4x HE-LTF with 3.2 us, or with 0.8 us when its bit 13 is set.
+    if(type <= 1 && gi_ltf == 3 && v1_sgi) gi_ltf = 4;
+
+    if(type <= 1 && gi_ltf < 5)
+    {
+        rate->gi  = su_gi[gi_ltf];
+        rate->ltf = su_ltf[gi_ltf];
+    }
+    else if(type == 2 && gi_ltf < 4)
+    {
+        rate->gi  = mu_gi[gi_ltf];
+        rate->ltf = mu_ltf[gi_ltf];
+    }
+    else if(type == 3 && gi_ltf < 3)
+    {
+        rate->gi  = tb_gi[gi_ltf];
+        rate->ltf = tb_ltf[gi_ltf];
+    }
+}
+
 void iwx_rate_info(uint32_t rate_n_flags, bool v2, iwx_rate *rate)
 {
+    static const uint16_t widths[8] = {20, 40, 80, 160, 320, 0, 0, 0};
+
     memset(rate, 0, sizeof(*rate));
-    rate->mcs = 0xFF;
+    rate->mcs   = 0xFF;
+    rate->width = widths[(rate_n_flags & (v2 ? IWX_RATE_MCS_CHAN_WIDTH_MSK : IWX_RATE_MCS_CHAN_WIDTH_MSK_V1)) >>
+                         IWX_RATE_MCS_CHAN_WIDTH_POS];
 
     bool     ht, cck;
     unsigned mcs = 0;
+
+    // 802.11ax's: the HE-MCS, its streams, the guard interval and HE-LTF of its type.
+    bool he = v2 ? (rate_n_flags & IWX_RATE_MCS_MOD_TYPE_MSK) == IWX_RATE_MCS_HE_MSK
+                 : (rate_n_flags & (1u << IWX_RATE_MCS_HE_POS_V1)) != 0;
+
+    if(he)
+    {
+        rate->he   = true;
+        rate->wide = rate->width > 20;
+        rate->mcs  = (uint8_t)(rate_n_flags & IWX_RATE_MCS_CODE_MSK);
+
+        if(v2)
+        {
+            rate->nss = rate_n_flags & IWX_RATE_MCS_NSS_MSK ? 2 : 1;
+            he_gi_ltf(rate, (rate_n_flags & IWX_RATE_MCS_HE_TYPE_MSK) >> IWX_RATE_MCS_HE_TYPE_POS,
+                      (rate_n_flags & IWX_RATE_MCS_HE_GI_LTF_MSK) >> IWX_RATE_MCS_HE_GI_LTF_POS, false);
+        }
+        else
+        {
+            rate->nss = (uint8_t)(((rate_n_flags & IWX_RATE_VHT_MCS_NSS_MSK) >> IWX_RATE_VHT_MCS_NSS_POS) + 1);
+            he_gi_ltf(rate, (rate_n_flags & IWX_RATE_MCS_HE_TYPE_MSK_V1) >> IWX_RATE_MCS_HE_TYPE_POS_V1,
+                      (rate_n_flags & IWX_RATE_MCS_HE_GI_LTF_MSK_V1) >> IWX_RATE_MCS_HE_GI_LTF_POS,
+                      (rate_n_flags & IWX_RATE_MCS_SGI_MSK_V1) != 0);
+        }
+
+        rate->kbps = he_kbps(rate->mcs, rate->nss, rate->width, rate->gi);
+        return;
+    }
+
+    // 802.11ac's: the VHT-MCS, its streams, the short guard interval.
+    bool vht = v2 ? (rate_n_flags & IWX_RATE_MCS_MOD_TYPE_MSK) == IWX_RATE_MCS_VHT_MSK
+                  : (rate_n_flags & IWX_RATE_MCS_VHT_MSK_V1) != 0;
+
+    if(vht)
+    {
+        rate->vht      = true;
+        rate->wide     = rate->width > 20;
+        rate->mcs      = (uint8_t)(rate_n_flags & IWX_RATE_MCS_CODE_MSK);
+        rate->short_gi = (rate_n_flags & (v2 ? IWX_RATE_MCS_SGI_MSK : IWX_RATE_MCS_SGI_MSK_V1)) != 0;
+        rate->nss      = v2 ? (rate_n_flags & IWX_RATE_MCS_NSS_MSK ? 2 : 1)
+                            : (uint8_t)(((rate_n_flags & IWX_RATE_VHT_MCS_NSS_MSK) >> IWX_RATE_VHT_MCS_NSS_POS) + 1);
+        rate->kbps     = vht_kbps(rate->mcs, rate->nss, rate->width, rate->short_gi);
+        return;
+    }
 
     if(v2)
     {
@@ -377,7 +493,7 @@ void iwx_rate_info(uint32_t rate_n_flags, bool v2, iwx_rate *rate)
         if(ht)
             mcs = IWX_RATE_HT_MCS_INDEX(rate_n_flags);
         else if(type != IWX_RATE_MCS_CCK_MSK && type != IWX_RATE_MCS_LEGACY_OFDM_MSK)
-            return;  // VHT, HE: not known here.
+            return;  // VHT's: not known here.
         else
         {
             unsigned index = rate_n_flags & IWX_RATE_LEGACY_RATE_MSK;
