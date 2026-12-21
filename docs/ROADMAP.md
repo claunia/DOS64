@@ -1249,33 +1249,33 @@ code it describes.
 - [x] Write how to make a text-mode user interface with `lib/tui`, in AsciiDoc: opening the screen, menus,
       dialogs and their controls, the views (tabs, tables, trees, gauges and graphs), the keyboard and the mouse,
       MS-DOS 6's colours, code pages, and a sample program built step by step
-- [ ] The User's Guide, in AsciiDoc, in the style of the PC DOS 7 User's Guide (archive.org item `pc-dos-7.0`): a
+- [x] The User's Guide, in AsciiDoc, in the style of the PC DOS 7 User's Guide (archive.org item `pc-dos-7.0`): a
       book of tasks, in parts and chapters, each task a numbered procedure with its notes and the screens it shows,
       ending in troubleshooting, appendices and an index; it leaves each command's switches to HELP, as PC DOS's left
       them to its Command Reference. Its text is DOS64's own: the IBM guide gives the shape, never the words
-  - [ ] The book's frame: About This Book (who it is for, how it is organized, its conventions), the parts, the index,
+  - [x] The book's frame: About This Book (who it is for, how it is organized, its conventions), the parts, the index,
         and DOS64's screens as figures, taken from LEMU
-  - [ ] Installing: SETUP, its screens and the first start of DOS64; the SDK and the packages chosen at install
-  - [ ] DOS's concepts: drives, files and long file names, directories and paths, wildcards, the command prompt,
+  - [x] Installing: SETUP, its screens and the first start of DOS64; the SDK and the packages chosen at install
+  - [x] DOS's concepts: drives, files and long file names, directories and paths, wildcards, the command prompt,
         internal and external commands, and getting help with HELP and `/?`
-  - [ ] Configuring the system: `CONFIG.SYS`, `AUTOEXEC.BAT` and `COMMAND.INI`, CONFIGURE, the drivers, and the
+  - [x] Configuring the system: `CONFIG.SYS`, `AUTOEXEC.BAT` and `COMMAND.INI`, CONFIGURE, the drivers, and the
         country, keyboard and code pages (KEYB, NLSFUNC, MODE)
-  - [ ] Managing disks: FORMAT, LABEL, SYS, DISKCOPY, CHKDSK, SCANDISK and DEFRAG, the file systems DOS64 reads and
+  - [x] Managing disks: FORMAT, LABEL, SYS, DISKCOPY, CHKDSK, SCANDISK and DEFRAG, the file systems DOS64 reads and
         writes, and partitioning a hard disk with FDISK
-  - [ ] COMMAND.COM: batch programs, redirecting input and output, pipes and filters, and the command line's editing
+  - [x] COMMAND.COM: batch programs, redirecting input and output, pipes and filters, and the command line's editing
         keys, history and aliases
-  - [ ] Working with the text editor: EDIT, and EDLIN
-  - [ ] Connecting computers: the network (IPCONFIG, NET, SERVER, FTP, TELNET, WGET, NTP), and FILELINK
-  - [ ] Protecting data: BACKUP, UNDELETE, MIRROR and UNFORMAT, PASSWORD, LOCK and LOGIN, and running programs at
+  - [x] Working with the text editor: EDIT, and EDLIN
+  - [x] Connecting computers: the network (IPCONFIG, NET, SERVER, FTP, TELNET, WGET, NTP), and FILELINK
+  - [x] Protecting data: BACKUP, UNDELETE, MIRROR and UNFORMAT, PASSWORD, LOCK and LOGIN, and running programs at
         their time with SCHEDULER
-  - [ ] Memory and speed: MEM, SMARTDRV, POWER, and SYSINFO's benchmarks
-  - [ ] Running DOS programs: the VDM and its settings, 16-bit and 32-bit DOS programs, DPMI, SETVER, and the demos in
+  - [x] Memory and speed: MEM, SMARTDRV, POWER, and SYSINFO's benchmarks
+  - [x] Running DOS programs: the VDM and its settings, 16-bit and 32-bit DOS programs, DPMI, SETVER, and the demos in
         `C:\DEMOS`
-  - [ ] The optional tools: MAXVIEW, packages with PKG, sound with MIXER, REXX, and the SDK in `\DEV`
-  - [ ] Troubleshooting: the messages at start-up, the critical errors and their Abort, Retry, Ignore, Fail, starting
+  - [x] The optional tools: MAXVIEW, packages with PKG, sound with MIXER, REXX, and the SDK in `\DEV`
+  - [x] Troubleshooting: the messages at start-up, the critical errors and their Abort, Retry, Ignore, Fail, starting
         without the commands of `CONFIG.SYS` and `AUTOEXEC.BAT`, and recovering a disk or a deleted file, each with
         what to do
-  - [ ] The appendices: more about installing (SETUP's switches, installing without its screens), accessibility with
+  - [x] The appendices: more about installing (SETUP's switches, installing without its screens), accessibility with
         ACCESS, and the notices: DOS64's license and those of the programs that come with it
 - [ ] Write in `AGENTS.md` that the documentation is updated every time the SDK or the DDK is modified, and the User's
       Guide every time a program or a setting it describes changes
