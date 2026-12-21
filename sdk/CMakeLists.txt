@@ -288,7 +288,7 @@ ExternalProject_Add(sdk-libcxx
         -DLLVM_INCLUDE_TESTS=OFF
     BUILD_ALWAYS ON
     INSTALL_BYPRODUCTS "${DOS64_SYSROOT}/lib/libc++.a" "${DOS64_SYSROOT}/lib/libc++abi.a"
-    DEPENDS sdk-libc sdk-builtins sdk-libunwind)
+    DEPENDS sdk-libc sdk-builtins sdk-libunwind sdk-libdos64)
 
 # mbedTLS (third_party/mbedtls, Apache-2.0), for programs' TLS and cryptography: built by its own CMake with DOS64's
 # configuration, its default with mbedtls/dos64_config.h appended, which is also installed as the sysroot's
