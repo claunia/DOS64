@@ -160,12 +160,17 @@ set(sdk_cmake_args
     -DCMAKE_BUILD_TYPE=Release
     -DDOS64_SDK_BOOTSTRAP=ON)
 
+# LLVM's runtimes run on DOS64: their configure shows DOS64's triple for the default target rather than the machine
+# building them. The compiler's target is the toolchain file's; the "host triple" they show is the building machine's,
+# which they find themselves, for their tests.
+set(sdk_runtime_triples -DLLVM_DEFAULT_TARGET_TRIPLE=x86_64-pc-dos64)
+
 # Each runs its own build every time, which does nothing when nothing changed.
 ExternalProject_Add(sdk-libc
     SOURCE_DIR "${llvm_source}/runtimes"
     BINARY_DIR "${DOS64_SDK_DIR}/libc-build"
     DOWNLOAD_COMMAND ""
-    CMAKE_ARGS ${sdk_cmake_args}
+    CMAKE_ARGS ${sdk_cmake_args} ${sdk_runtime_triples}
         -DLLVM_ENABLE_RUNTIMES=libc
         -DLLVM_LIBC_FULL_BUILD=ON
         -DLIBC_TARGET_OS_DOS64=ON
@@ -188,7 +193,7 @@ ExternalProject_Add(sdk-builtins
     SOURCE_DIR "${llvm_source}/runtimes"
     BINARY_DIR "${DOS64_SDK_DIR}/builtins-build"
     DOWNLOAD_COMMAND ""
-    CMAKE_ARGS ${sdk_cmake_args}
+    CMAKE_ARGS ${sdk_cmake_args} ${sdk_runtime_triples}
         -DLLVM_ENABLE_RUNTIMES=compiler-rt
         -DCOMPILER_RT_BUILD_BUILTINS=ON
         -DCOMPILER_RT_BUILD_SANITIZERS=OFF
@@ -227,7 +232,7 @@ ExternalProject_Add(sdk-libunwind
     SOURCE_DIR "${llvm_source}/runtimes"
     BINARY_DIR "${DOS64_SDK_DIR}/libunwind-build"
     DOWNLOAD_COMMAND ""
-    CMAKE_ARGS ${sdk_cmake_args}
+    CMAKE_ARGS ${sdk_cmake_args} ${sdk_runtime_triples}
         -DLLVM_ENABLE_RUNTIMES=libunwind
         -DLIBUNWIND_ENABLE_SHARED=OFF
         -DLIBUNWIND_ENABLE_STATIC=ON
@@ -248,7 +253,7 @@ ExternalProject_Add(sdk-libcxx
     BINARY_DIR "${DOS64_SDK_DIR}/libcxx-build"
     DOWNLOAD_COMMAND ""
     LIST_SEPARATOR |
-    CMAKE_ARGS ${sdk_cmake_args}
+    CMAKE_ARGS ${sdk_cmake_args} ${sdk_runtime_triples}
         "-DLLVM_ENABLE_RUNTIMES=libcxxabi|libcxx"
         -DRUNTIMES_USE_LIBC=llvm-libc
         -DLIBCXX_CXX_ABI=libcxxabi
