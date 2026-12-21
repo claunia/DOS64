@@ -83,9 +83,12 @@ device that does not record.
 
 A device plays while programs' streams play on it, or a beep, and records while streams record. The kernel calls
 `start`, `stop`, `start_input` and `stop_input` with interrupts off, as a stream opens or closes, so they must not wait:
-they start or stop the card's DMA and return. A `start` that gives false fails the stream's opening with
-`DOS64_E_GENERAL_FAILURE`. `set_volume` is called in a program's system call; as the device registers, it is called for
-each of its controls with 80, the volume every control starts at.
+they start or stop the card's DMA and return. With interrupts off the ticks stand still, so a wait there for the card to
+answer, as for its engine to halt, counts reads of the card's register instead, a few thousand at most, and never
+`dos64k_ticks` or `dos64k_sleep`. A `start` that gives false fails the stream's opening with
+`DOS64_E_GENERAL_FAILURE`, and the kernel calls no `stop` for it: the device counts as playing only once `start` has
+given true, and likewise for `start_input`. `set_volume` is called in a program's system call; as the device registers,
+it is called for each of its controls with 80, the volume every control starts at.
 --
 
 Returns::
@@ -201,8 +204,9 @@ Description::
 The `dos64k_audio_unregister` function takes the audio device `device` away, as when its card goes. The kernel stops it,
 with `stop` and `stop_input`, if it plays or records. The streams programs have open on it stay open, but nothing plays
 or records them: their writes and reads give up, and closing them is quiet. Once it returns, the kernel calls none of
-the device's functions, and the driver must no longer call `dos64k_audio_fill` or `dos64k_audio_captured` for it. A
-`device` that is not registered is passed over.
+the device's functions, and sets its `index` to -1. An interrupt that comes late, after it returns, may still call
+`dos64k_audio_fill`, which then writes silence, or `dos64k_audio_captured`, which drops the frames; the driver should
+still free its interrupt before its buffers. A `device` that is not registered is passed over.
 
 See Also::
 `dos64k_audio_register`
@@ -229,7 +233,7 @@ Description::
 The `dos64k_audio_fill` function writes the next `frames` frames for the device `device` to play to `out`: 16-bit signed
 samples, left then right, `2 * frames` of them. Each stream that plays on the device is converted to the device's rate
 and mixed in at its volume, with the beep when one sounds, the system's volume over them, and the sum clipped to 16
-bits. Where nothing plays, the frames are silence.
+bits. Where nothing plays, the frames are silence, as they all are for a device that is not registered.
 
 The driver calls it each period, while the device plays, for the period the card is to play next: from its interrupt
 handler, or from deferred work or a timer for a card without interrupts. It may ask for any number of frames, and in
@@ -344,7 +348,8 @@ Description::
 --
 The `dos64k_audio_captured` function hands the kernel the `frames` frames at `in` that the device `device` recorded:
 16-bit signed samples, left then right. The kernel converts them to each recording stream's format and rate and puts
-them in its buffer, for the program to read; with no stream recording, it drops them.
+them in its buffer, for the program to read; with no stream recording, or for a device that is not registered, it drops
+them.
 
 The driver calls it each period, while the device records, from its interrupt handler, or from deferred work or a timer.
 --

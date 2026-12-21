@@ -124,6 +124,12 @@
 #define PATH_MAX_LEN  6
 #define CARDS         4  ///< As many as the kernel has audio devices.
 
+/**
+ * The reads of a register a wait inside start and stop makes at most, which the kernel calls with interrupts off, so
+ * that the ticks stand still there. A read of the controller's memory takes about a microsecond: some 10 ms in all.
+ */
+#define WAIT_READS 10000
+
 typedef struct
 {
     uint32_t caps;
@@ -531,7 +537,8 @@ static void halt(hda *c, stream *st)
 {
     st->running = false;
     w32(c, sd(st, SD_CTL), r32(c, sd(st, SD_CTL)) & ~(uint32_t)(SD_CTL_RUN | SD_CTL_IOCE));
-    wait_for(c, sd(st, SD_CTL), 4, SD_CTL_RUN, 0, 10);
+
+    for(unsigned n = 0; n < WAIT_READS && (r32(c, sd(st, SD_CTL)) & SD_CTL_RUN); n++) {}
     w32(c, INTCTL, r32(c, INTCTL) & ~(1u << st->index));
 }
 
@@ -805,13 +812,15 @@ static int add_card(hda *c, uint32_t index, const dos64_pci_info *pci, bool sile
     // Each line of the announcement is a call of its own.
     if(!silent)
     {
-        dos64k_print("HDA.SYS: audio device %d, %s, DAC %u, %u pin%s%s", device, c->name, c->dac, c->pin_count,
-                     c->pin_count == 1 ? "" : "s",
-                     !c->adc                                      ? ""
-                     : c->input_control == DOS64_AUDIO_VOLUME_MIC ? ", microphone"
-                                                                  : ", line in");
+        dos64k_print("HDA.SYS: audio device %d, %s, DAC %u, %u pin%s", device, c->name, c->dac, c->pin_count,
+                     c->pin_count == 1 ? "" : "s");
         dos64k_print("    PCI %02X:%02X.%u, memory %llXh-%llXh, %s", pci->bus, pci->device, pci->function,
                      (unsigned long long)address, (unsigned long long)(address + size - 1), modes[mode]);
+
+        // The input on a line of its own: the first line is nearly 80 columns already.
+        if(c->adc)
+            dos64k_print("    Records from %s",
+                         c->input_control == DOS64_AUDIO_VOLUME_MIC ? "the microphone" : "the line in");
     }
 
     dos64k_log("hda: codec %u, AFG %u, DAC %u, %u output pins, ADC %u from pin %u", c->codec, c->afg, c->dac,
@@ -829,7 +838,12 @@ DOS64_DRIVER_HWIDS(DOS64_HWIDS_PCI, hda_ids);
 
 int DriverEntry(const dos64_driver_info *info)
 {
-    if(info->abi < DOS64_DRIVER_ABI) return -DOS64_E_BAD_FORMAT;
+    // ABI 10 brought audio devices.
+    if(info->abi < 10)
+    {
+        dos64k_print("HDA.SYS: needs a DOS64 kernel of driver ABI 10 or later; this one is of ABI %u", info->abi);
+        return -DOS64_E_NOT_SUPPORTED;
+    }
 
     bool           silent = quiet(info->arguments);
     unsigned       count = 0, found = 0;
@@ -852,7 +866,7 @@ int DriverEntry(const dos64_driver_info *info)
             }
         }
 
-    if(!found) dos64k_print("HDA.SYS: no High Definition Audio controller was found");
+    if(!found && !silent) dos64k_print("HDA.SYS: no High Definition Audio controller was found");
 
     return count ? 0 : error;
 }

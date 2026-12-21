@@ -159,11 +159,27 @@ DOS64_KERNEL_API void dos64k_audio_unregister(dos64_audio_device *device)
 
     kfree(devices[index].sums);
     base_memset(&devices[index], 0, sizeof(devices[index]));
+    device->index = -1;
     cpu_restore_flags(flags);
 }
 
+/** Whether @p device is registered: a driver's interrupt may come after it unregistered. Interrupts off. */
+static bool registered(const dos64_audio_device *device)
+{ return device && device->index >= 0 && device->index < DEVICES && devices[device->index].device == device; }
+
 DOS64_KERNEL_API void dos64k_audio_fill(dos64_audio_device *device, int16_t *out, uint32_t frames)
 {
+    // Interrupts off, as unregistering turns them off: a polled driver fills from deferred work.
+    uint64_t flags = cpu_save_flags_and_disable();
+
+    // A device no longer registered plays silence.
+    if(!registered(device))
+    {
+        base_memset(out, 0, (size_t)frames * 2 * sizeof(int16_t));
+        cpu_restore_flags(flags);
+        return;
+    }
+
     device_slot *d = &devices[device->index];
 
     while(frames)
@@ -219,11 +235,16 @@ DOS64_KERNEL_API void dos64k_audio_fill(dos64_audio_device *device, int16_t *out
         out += 2 * part;
         frames -= part;
     }
+
+    cpu_restore_flags(flags);
 }
 
 DOS64_KERNEL_API void dos64k_audio_captured(dos64_audio_device *device, const int16_t *in, uint32_t frames)
 {
-    for(int i = 0; i < STREAMS; i++)
+    uint64_t flags = cpu_save_flags_and_disable();
+
+    // What a device no longer registered recorded goes nowhere.
+    for(int i = 0; registered(device) && i < STREAMS; i++)
     {
         stream *s = &streams[i];
 
@@ -232,6 +253,8 @@ DOS64_KERNEL_API void dos64k_audio_captured(dos64_audio_device *device, const in
         audio_capture(&s->resampler, in, frames, &s->ring);
         s->frames += frames;
     }
+
+    cpu_restore_flags(flags);
 }
 
 /// Programs' side.
@@ -335,22 +358,28 @@ static int64_t open_stream(int64_t index, const audio_format *format, bool input
     else
         audio_resampler_init(&s.resampler, &f, d->device->rate);
 
-    uint64_t flags = cpu_save_flags_and_disable();
-    bool     ok    = true;
+    uint64_t  flags = cpu_save_flags_and_disable();
+    unsigned *count = input ? &d->recording : &d->playing;
+    bool      ok    = true;
 
     streams[number] = s;
 
-    // The first stream of its kind starts the device.
-    if(input && !d->recording++)
-        ok = d->device->start_input(d->device);
-    else if(!input && !d->playing++)
-        ok = d->device->start(d->device);
+    // The first stream of its kind starts the device, and counts only once it has: one that failed is never stopped.
+    if(!d->device)
+        ok = false;
+    else if(!*count)
+        ok = input ? d->device->start_input(d->device) : d->device->start(d->device);
+
+    if(ok)
+        ++*count;
+    else
+        streams[number].used = false;
 
     cpu_restore_flags(flags);
 
     if(!ok)
     {
-        close_stream(&streams[number]);
+        kfree(data);
         return SYSCALL_ERROR(DOS64_E_GENERAL_FAILURE);
     }
 

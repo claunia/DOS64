@@ -32,7 +32,8 @@ from a DAC to an output pin is used:
   them.
 
 The announcement names the device number, the codec, the DAC and the pins
-used, then the PCI address, the memory and the interrupt.
+used, then the PCI address, the memory and the interrupt, and last, for a
+device that records, its input: the microphone or the line in.
 
 The HDMI and DisplayPort audio of graphics cards are High Definition Audio
 controllers too. Their codecs have none of the pins above, so they do not

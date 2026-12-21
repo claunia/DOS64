@@ -86,6 +86,12 @@
 
 #define CARDS 4  ///< As many as the kernel has audio devices.
 
+/**
+ * The reads of a register a wait inside start and stop makes at most, which the kernel calls with interrupts off, so
+ * that the ticks stand still there. A read of a device's port takes about a microsecond: some 10 ms in all.
+ */
+#define WAIT_READS 10000
+
 typedef struct ac97 ac97;
 
 /** A bus master box and its cyclic buffer. */
@@ -198,11 +204,11 @@ static void reset_box(box *b)
 {
     outb(reg(b, BOX_CR), 0);
 
-    for(uint64_t until = dos64k_ticks() + 10; !(inb(reg(b, BOX_SR)) & SR_DCH) && dos64k_ticks() <= until;) {}
+    for(unsigned n = 0; n < WAIT_READS && !(inb(reg(b, BOX_SR)) & SR_DCH); n++) {}
 
     outb(reg(b, BOX_CR), CR_RR);
 
-    for(uint64_t until = dos64k_ticks() + 10; (inb(reg(b, BOX_CR)) & CR_RR) && dos64k_ticks() <= until;) {}
+    for(unsigned n = 0; n < WAIT_READS && (inb(reg(b, BOX_CR)) & CR_RR); n++) {}
 
     outb(reg(b, BOX_SR), SR_CLEAR);
 }
@@ -444,7 +450,12 @@ static bool quiet(const char *arguments)
 /** Every controller the driver knows, up to CARDS: loaded when one at least plays. */
 int DriverEntry(const dos64_driver_info *info)
 {
-    if(info->abi < DOS64_DRIVER_ABI) return -DOS64_E_BAD_FORMAT;
+    // ABI 10 brought audio devices.
+    if(info->abi < 10)
+    {
+        dos64k_print("AC97.SYS: needs a DOS64 kernel of driver ABI 10 or later; this one is of ABI %u", info->abi);
+        return -DOS64_E_NOT_SUPPORTED;
+    }
 
     bool           silent = quiet(info->arguments);
     unsigned       count = 0, found = 0;
@@ -467,7 +478,7 @@ int DriverEntry(const dos64_driver_info *info)
             }
         }
 
-    if(!found) dos64k_print("AC97.SYS: no AC'97 controller was found");
+    if(!found && !silent) dos64k_print("AC97.SYS: no AC'97 controller was found");
 
     return count ? 0 : error;
 }

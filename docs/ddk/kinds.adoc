@@ -547,7 +547,9 @@ the kernel sets each of its controls to 80, through `set_volume`.
 
 The kernel calls `start` when the first stream plays on the device, or the speaker sounds on it, and `stop` when the
 last stops; `start_input` and `stop_input` likewise for the streams that record. It calls them with interrupts off,
-so they must not wait: they start or stop the card's engine and return. From `start` on, each period the driver calls
+so they must not wait: they start or stop the card's engine and return. The ticks stand still there, so a wait for the
+card to answer counts reads of its register, a few thousand at most. A `start` that gives false fails the opening, and
+the kernel calls no `stop` for it. From `start` on, each period the driver calls
 `dos64k_audio_fill()` for the next one, in the card's interrupt or in deferred work: the kernel writes the frames the
 streams have, mixed, and silence where they have none. A driver usually fills its whole buffer in `start`, then each
 period as the card finishes playing it. A recording card hands each period recorded to `dos64k_audio_captured()`. The
