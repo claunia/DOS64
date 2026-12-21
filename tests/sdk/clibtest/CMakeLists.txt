@@ -22,5 +22,5 @@ cmake_minimum_required(VERSION 3.25)
 project(clibtest LANGUAGES C)
 
 add_executable(clibtest clibtest.c)
-target_compile_options(clibtest PRIVATE -Wall -Wextra)
+target_compile_options(clibtest PRIVATE -Wall -Wextra -ffixed-point)
 set_target_properties(clibtest PROPERTIES OUTPUT_NAME CLIBTEST SUFFIX ".EXE" C_STANDARD 17)

@@ -26,8 +26,16 @@
  * Ends with how many checks failed.
  */
 
+#include <complex.h>
 #include <errno.h>
+#include <fenv.h>
+#include <float.h>
+#include <limits.h>
 #include <locale.h>
+#include <math.h>
+#include <stdbit.h>
+#include <stdfix.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -56,6 +64,166 @@ static size_t bytes_of(const char *path, char *data, size_t size)
     if(file) fclose(file);
 
     return got;
+}
+
+// The checks read the floating-point environment: the compiler must not compute their calls itself, nor leave them out.
+#pragma STDC FENV_ACCESS ON
+
+/** Where FE() puts each result, so that the call is made. */
+static volatile long double sink;
+
+/** Clears the exceptions and errno, evaluates @p e, and gives the exceptions it raised. */
+#define FE(e) (feclearexcept(FE_ALL_EXCEPT), errno = 0, sink = (e), fetestexcept(FE_ALL_EXCEPT))
+
+/** The floating-point environment and complex numbers (libc patch 0021). */
+static void fenv_checks(void)
+{
+    feclearexcept(FE_ALL_EXCEPT);
+    fesetexcept(FE_INVALID);
+    fesetexcept(FE_INEXACT);
+    check("fesetexcept keeps the other flags", fetestexcept(FE_INVALID | FE_INEXACT) == (FE_INVALID | FE_INEXACT));
+    feclearexcept(FE_ALL_EXCEPT);
+    fesetexcept(FE_OVERFLOW);
+    {
+        fexcept_t flags = FE_INVALID;
+        fesetexceptflag(&flags, FE_INVALID | FE_DIVBYZERO);
+        check("fesetexceptflag leaves flags outside excepts", fetestexcept(FE_OVERFLOW) == FE_OVERFLOW);
+        check("fesetexceptflag sets the flags named", fetestexcept(FE_INVALID | FE_DIVBYZERO) == FE_INVALID);
+    }
+    feclearexcept(FE_ALL_EXCEPT);
+    fesetexcept(FE_DIVBYZERO);
+    {
+        fexcept_t flags = FE_INVALID | FE_OVERFLOW;
+        check("fetestexceptflag gives *flagp & excepts",
+              fetestexceptflag(&flags, FE_INVALID | FE_DIVBYZERO) == FE_INVALID);
+    }
+    feclearexcept(FE_ALL_EXCEPT);
+    check("cproj(inf + 0i) has +0", !signbit(cimag(cproj(CMPLX(INFINITY, 0.0)))));
+    check("cproj(1 - inf i) has -0", signbit(cimag(cproj(CMPLX(1.0, -INFINITY)))));
+}
+
+/** The math functions' errors and exceptions (libc patch 0023 and DOS64's sinh, cosh and erfc). */
+static void math_checks(void)
+{
+    check("nearbyint raises no FE_INEXACT", FE(nearbyint(2.5)) == 0);
+    check("rint of an integer raises nothing", FE(rint(2.0)) == 0);
+    check("rint(2.5) raises FE_INEXACT", FE(rint(2.5)) == FE_INEXACT);
+    check("lrint(2.0) raises nothing", FE(lrint(2.0)) == 0);
+    check("logb(INFINITY) raises nothing", FE(logb(INFINITY)) == 0);
+    check("remainder(1, 0) is EDOM with FE_INVALID", (FE(remainder(1.0, 0.0)) & FE_INVALID) && errno == EDOM);
+    {
+        int quotient = 77;
+        errno        = 0;
+        check("remquo(INFINITY, 2) is EDOM and stores 0",
+              isnan(remquo(INFINITY, 2.0, &quotient)) && errno == EDOM && quotient == 0);
+    }
+    check("sqrt(-1) is EDOM with FE_INVALID", (FE(sqrt(-1.0)) & FE_INVALID) && errno == EDOM);
+    check("fsqrt(-1) is EDOM with FE_INVALID", (FE(fsqrt(-1.0)) & FE_INVALID) && errno == EDOM);
+    errno = 0;
+    check("pow(10, 400) sets ERANGE", pow(10.0, 400.0) == HUGE_VAL && errno == ERANGE);
+    check("pow(10, 1e300) is +inf", pow(10.0, 1e300) == INFINITY);
+    errno = 0;
+    check("pow(10, -1e300) is 0 with ERANGE", pow(10.0, -1e300) == 0.0 && errno == ERANGE);
+    check("pow(1e-200, -2) overflows", FE(pow(1e-200, -2.0)) == (FE_OVERFLOW | FE_INEXACT) && errno == ERANGE);
+    errno = 0;
+    check("pow(-4, 0.5) is EDOM", isnan(pow(-4.0, 0.5)) && errno == EDOM);
+    errno = 0;
+    check("hypot(1.5e308, 1.5e308) sets ERANGE", isinf(hypot(1.5e308, 1.5e308)) && errno == ERANGE);
+    errno = 0;
+    check("hypotf(3e38, 3e38) sets ERANGE", isinf(hypotf(3e38f, 3e38f)) && errno == ERANGE);
+    check("ffma rounds once when z is 0", ffma(0x1.00000dc4p+0, 0x1.ffffe678015f8p-1, 0.0) == 0x1.000002p+0f);
+    check("ffma(-1e-200, 1e-200, 0) is -0", signbit(ffma(-1e-200, 1e-200, 0.0)));
+    check("exp2m1f(-30) raises only FE_INEXACT", FE(exp2m1f(-30.0f)) == FE_INEXACT && errno == 0);
+    errno = 0;
+    check("tanpif(0.5) is a pole error: ERANGE", isinf(tanpif(0.5f)) && errno == ERANGE);
+    errno = 0;
+    check("sinh(710.6) sets ERANGE", sinh(710.6) == HUGE_VAL && errno == ERANGE);
+    errno = 0;
+    check("cosh(-1000) sets ERANGE", cosh(-1000.0) == HUGE_VAL && errno == ERANGE);
+    check("erfc(26.6) is subnormal, not 0", erfc(26.6) > 0 && erfc(26.6) < DBL_MIN);
+    errno = 0;
+    check("erfc(28) is 0 with ERANGE", erfc(28.0) == 0 && errno == ERANGE);
+}
+
+/** The declarations of <math.h> (libc patch 0020). */
+static void declaration_checks(void)
+{
+    {
+        double snan = __builtin_nans(""), quiet = 0;
+        check("canonicalize(sNaN) returns 0 with a quiet NaN",
+              canonicalize(&quiet, &snan) == 0 && isnan(quiet) && !issignaling(quiet));
+        feclearexcept(FE_ALL_EXCEPT);
+        check("iscanonical(sNaN) is true, without FE_INVALID", iscanonical(snan) && !fetestexcept(FE_INVALID));
+        check("issignaling", issignaling(snan) && !issignaling(1.0f) && !issignaling(1.0L));
+        double       payload = 0;
+        const double nan42   = __builtin_nan("0x2a");
+        check("setpayloadsig returns 0", setpayloadsig(&payload, 5.0) == 0 && issignaling(payload));
+        check("getpayload takes a const", getpayload(&nan42) == 42.0);
+    }
+}
+
+/** C23's bits and the fixed-point numbers (libc patches 0020 and 0022). */
+static void bit_checks(void)
+{
+    check("stdc_bit_ceil_uc overflow gives 0", stdc_bit_ceil_uc(UCHAR_MAX) == 0);
+    check("stdc_bit_ceil_us overflow gives 0", stdc_bit_ceil_us(USHRT_MAX) == 0);
+    check("stdc_bit_ceil_ui overflow gives 0", stdc_bit_ceil_ui(0x80000001u) == 0);
+    check("stdc_bit_ceil_ul overflow gives 0", stdc_bit_ceil_ul(ULONG_MAX) == 0);
+    check("stdc_bit_ceil_ull overflow gives 0", stdc_bit_ceil_ull(0x8000000000000001ull) == 0);
+    check("stdc_bit_ceil_ui largest power", stdc_bit_ceil_ui(0x7fffffffu) == 0x80000000u);
+    char fixed[64];
+    snprintf(fixed, sizeof(fixed), "%k %r %k %hk %lk", -1.25k, FRACT_MIN, ACCUM_MIN, -3.5hk, -1.25lk);
+    check("printf of negative fixed-point values",
+          !strcmp(fixed, "-1.250000 -1.000000 -65536.000000 -3.500000 -1.250000"));
+    check("rdivi(1, -1) is -1", rdivi(1, -1) == FRACT_MIN);
+    check("rdivi(-1, -1) saturates", rdivi(-1, -1) == FRACT_MAX);
+    check("lkbits takes int_lk_t", lkbits(-((int_lk_t)1 << 31)) == -1.0lk);
+}
+
+/** Text streams' positions, reads, MB_CUR_MAX and swprintf (libc patch 0024 and DOS64's swprintf). */
+static void stream_checks(void)
+{
+    FILE       *file      = fopen("POS.TXT", "wb");
+    char        first[16] = {0}, again[16] = {0};
+    long        position;
+    static char big[6000];
+
+    fputs("alpha\r\nbravo\r\ncharlie\r\ndelta\r\n", file);
+    fclose(file);
+    file = fopen("POS.TXT", "r");
+    fread(first, 1, 8, file);
+    position = ftell(file);
+    check("ftell in a text stream is the file offset", position == 9);
+    fread(first, 1, 10, file);
+    check("fseek to the position ftell gave", fseek(file, position, SEEK_SET) == 0);
+    fread(again, 1, 10, file);
+    check("reading again after fseek(ftell) gives the same", memcmp(first, again, 10) == 0);
+    fseek(file, 0, SEEK_SET);
+    fread(first, 1, 14, file);
+    fseek(file, -6, SEEK_CUR);
+    fread(again, 1, 6, file);
+    check("fseek back from SEEK_CUR counts characters", memcmp(first + 8, again, 6) == 0);
+    fclose(file);
+    file = fopen("POS.TXT", "w");
+    fputs("one\ntwo\n", file);
+    check("ftell of a text stream being written counts CR LF", ftell(file) == 10);
+    fclose(file);
+    remove("POS.TXT");
+
+    file = fopen("BIG.TXT", "wb");
+    for(int i = 0; i < 400; i++) fputs("line of text\r\n", file);
+    fclose(file);
+    file = fopen("BIG.TXT", "r");
+    check("a large fread of a text file is whole, without EOF", fread(big, 1, 3000, file) == 3000 && !feof(file));
+    check("fread to the end gives the rest and EOF", fread(big, 1, 3000, file) == 2200 && feof(file));
+    fclose(file);
+    remove("BIG.TXT");
+    check("MB_CUR_MAX is 4", MB_CUR_MAX == 4);
+
+    wchar_t wide[32];
+    check("swprintf writes a wide string",
+          swprintf(wide, 32, L"%d %ls %.2f", 42, L"\u00F1", 2.5) == 9 && !wcscmp(wide, L"42 \u00F1 2.50"));
+    check("swprintf gives -1 when it does not fit", swprintf(wide, 4, L"%s", "toolong") < 0 && !wcscmp(wide, L"too"));
 }
 
 int main(void)
@@ -141,6 +309,12 @@ int main(void)
 
     check("CLOCKS_PER_SEC is 1000", CLOCKS_PER_SEC == 1000);
     check("time is after 2025", time(NULL) > 1735689600);
+
+    fenv_checks();
+    math_checks();
+    declaration_checks();
+    bit_checks();
+    stream_checks();
 
     printf("CLIBTEST: %d failed\n", failures);
     return failures != 0;
