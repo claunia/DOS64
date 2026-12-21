@@ -420,7 +420,7 @@ static void pci_details(doc *d, const dos64_pci_function *f, const dos64_pci_con
     doc_pair(d, "Class", "%s%s%s (%02X%02X%02X)", or_dash(sub ? sub : klass), iface ? ", " : "", iface ? iface : "",
              f->class_code, f->subclass, f->prog_if);
     doc_pair(d, "Revision", "%02X", f->revision);
-    doc_pair(d, "Driver", "%s", f->claimed ? "A driver has it" : "None loaded, or DOS64's own");
+    doc_pair(d, "Driver", "%s", f->claimed ? "A driver has it" : "None loaded");
 
     if(!c) return;
 

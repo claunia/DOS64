@@ -47,7 +47,7 @@ Description::
 The `dos64k_pci_get` function describes the PCI function `index` in the `dos64_pci_info` at `info`: where it is, in
 `segment`, `bus`, `device` and `function`; what it is, in `class_code`, `subclass` and `prog_if`; its `vendor_id`,
 `device_id`, `subsystem_vendor_id`, `subsystem_id` and `revision`; and in `claimed` whether a driver has taken it with
-`dos64k_pci_claim`.
+`dos64k_pci_claim`, or the kernel drives it itself.
 
 The indexes go from 0 without gaps, so a driver's loop ends at the first one that fails.
 --
@@ -109,9 +109,10 @@ Description::
 The `dos64k_pci_claim` function takes the PCI function `index` for the calling driver, so that other drivers see it
 claimed and leave it alone.
 
-A claim is an agreement between drivers: the kernel does not check it in the other calls, which work on any index. Nor
-does it claim the functions its own built-in drivers drive, as its disk and USB controllers: a driver recognises its
-cards by their vendor and device IDs, and not by their class alone.
+The functions the kernel drives itself are claimed from the start: AHCI and NVMe disk controllers, USB host
+controllers, and serial ports whose first BAR is I/O ports. Only a claimed function's driver asks for its interrupts
+with `dos64k_pci_interrupt`; the other calls of this chapter work on any index, as a driver looks at a function before
+it claims it.
 --
 
 Returns::
@@ -145,11 +146,13 @@ The `dos64k_pci_read` function reads `bytes` bytes, 1, 2 or 4, of the PCI functi
 and `dos64k_pci_write` writes the low `bytes` bytes of `value` there; any other number of bytes is taken as 4.
 
 A value of 2 bytes is at an even offset, and one of 4 at a multiple of 4, as PCI has them: the low bits of `offset` are
-not used. A write of 1 or 2 bytes reads the double word that holds them and writes it back whole, so the other bytes of
-that double word are written with what was read: bits that a write of 1 clears there, as those of the status register
-beside the command register, are cleared.
+not used. A write of 1 or 2 bytes reads the double word that holds them and writes it back whole, with the other bytes
+as they were read, but for the bits that a write of 1 clears, which are written as zeros so they stay as they are: the
+status register beside the command register, a bridge's secondary status, and PCI Express's device, link, slot and
+root status. A write of 4 bytes is the driver's whole value.
 
-The configuration space past its first 256 bytes, PCI Express's, is reached only where the computer gives it in memory.
+The configuration space past its first 256 bytes, PCI Express's, is reached only where the computer gives it in memory;
+elsewhere it reads as 0xFFFFFFFF and its writes are ignored.
 --
 
 Returns::
@@ -203,14 +206,15 @@ has, and in `io` whether it is I/O ports.
 A 64-bit memory BAR takes two registers: it is asked for by the number of the first, which gives its whole address, and
 the next number is no BAR of its own.
 
-The kernel finds the size as PCI says, writing ones to the register with the function's decoding turned off for the
-while: a driver asks before it starts the card, and never while the card works or from an interrupt handler. A memory
-range is mapped with `dos64k_map_device` before it is used; ports are read and written with the processor's `in` and
-`out` instructions.
+The kernel sized every BAR when it found the PCI functions, before any driver started, and gives what it found then:
+asking does not touch the device, so a driver may ask at any time. The second register of a 64-bit BAR is unused. A
+memory range is mapped with `dos64k_map_device` before it is used; ports are read and written with the processor's `in`
+and `out` instructions.
 --
 
 Returns::
-True; false when the register is unused, `bar` is past the last, or there is no function `index`.
+True; false when the register is unused or the second of a 64-bit BAR, `bar` is past the last, or there is no
+function `index`.
 
 See Also::
 `dos64k_map_device`, `dos64k_pci_enable`
@@ -284,9 +288,11 @@ namespace's order. A device is present when its `_STA` says so.
 
 It gives the device's place in the namespace, in `path`, and the first four memory ranges and four interrupts its `_CRS`
 lists: each range's address in `memory` and length in `memory_length`, their number in `memory_count`; each interrupt in
-`interrupts`, a global system interrupt for an extended interrupt descriptor and the ISA IRQ as it is written for an IRQ
-descriptor, with its trigger and polarity in `interrupt_flags`, `DOS64_ACPI_EDGE` and `DOS64_ACPI_ACTIVE_LOW`, and their
-number in `interrupt_count`. I/O ranges and DMA channels are not given.
+`interrupts`, always a global system interrupt, with its trigger and polarity in `interrupt_flags`, `DOS64_ACPI_EDGE`
+and `DOS64_ACPI_ACTIVE_LOW`, and their number in `interrupt_count`. An extended interrupt descriptor gives the global
+system interrupt itself; an IRQ descriptor gives an ISA IRQ, which comes on the global system interrupt, with the
+trigger and polarity, that ACPI's interrupt source overrides give it, and on the same number without one. I/O ranges
+and DMA channels are not given.
 
 It runs the device's ACPI methods, so a driver calls it from `DriverEntry`, and never from an interrupt handler.
 --

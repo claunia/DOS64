@@ -63,19 +63,60 @@ typedef struct
     volatile bool  queued;  ///< Its poll waits in the deferred work queue.
 } interrupt;
 
+/** A driver's timer: free while its function is NULL and no run of it waits in the deferred work queue. */
 typedef struct
 {
     dos64_callback function;
     void          *context;
     uint32_t       period;
     uint64_t       next;
-    volatile bool  queued;
+    volatile bool  queued;  ///< Its run waits in the deferred work queue.
 } timer;
 
 static bool      claimed[PCI_MAX_DEVICES];
 static interrupt interrupts[VECTOR_COUNT];
 static timer     timers[TIMER_COUNT];
 static bool      ticking;
+
+/**
+ * Whether the kernel's own drivers take function @p d: AHCI and NVMe controllers, USB host controllers, and the
+ * serial ports whose first BAR is I/O ports. They start before any loadable driver, so these are never one's.
+ */
+static bool kernel_drives(uint32_t index, const pci_device *d)
+{
+    pci_bar bar;
+
+    if(d->class_code == 0x01)
+        return (d->subclass == 0x06 && d->prog_if == 0x01) || (d->subclass == 0x08 && d->prog_if == 0x02);
+
+    if(d->class_code == 0x0C && d->subclass == 0x03)
+        return d->prog_if == 0x00 || d->prog_if == 0x10 || d->prog_if == 0x20 || d->prog_if == 0x30;
+
+    return d->class_code == 0x07 && d->subclass == 0x00 && pci_cached_bar(index, 0, &bar) && bar.io;
+}
+
+/** Whether a driver, loadable or the kernel's own, has function @p index. */
+static bool is_claimed(uint32_t index, const pci_device *d) { return claimed[index] || kernel_drives(index, d); }
+
+/** The GSI ISA IRQ @p irq comes on, as ACPI's interrupt source overrides route it. */
+static uint32_t isa_gsi(uint32_t irq)
+{
+    uint32_t gsi = irq;
+
+    for(uint32_t i = 0; i < acpi_info.override_count; i++)
+        if(acpi_info.overrides[i].irq == irq) gsi = acpi_info.overrides[i].gsi;
+
+    return gsi;
+}
+
+/** Whether an ISA IRQ that comes on @p gsi is the kernel's or a driver's. */
+static bool isa_has_gsi(uint32_t gsi)
+{
+    for(uint32_t irq = 0; irq < 16; irq++)
+        if(isa_gsi(irq) == gsi && idt_handler((uint8_t)(IRQ_ISA_BASE + irq))) return true;
+
+    return false;
+}
 
 DOS64_KERNEL_API int dos64k_pci_get(uint32_t index, dos64_pci_info *info)
 {
@@ -98,7 +139,7 @@ DOS64_KERNEL_API int dos64k_pci_get(uint32_t index, dos64_pci_info *info)
         .subsystem_vendor_id = (uint16_t)subsystem,
         .subsystem_id        = (uint16_t)(subsystem >> 16),
         .revision            = d->revision,
-        .claimed             = claimed[index],
+        .claimed             = is_claimed(index, d),
     };
 
     return 0;
@@ -106,7 +147,9 @@ DOS64_KERNEL_API int dos64k_pci_get(uint32_t index, dos64_pci_info *info)
 
 DOS64_KERNEL_API bool dos64k_pci_claim(uint32_t index)
 {
-    if(!pci_get(index) || claimed[index]) return false;
+    const pci_device *d = pci_get(index);
+
+    if(!d || is_claimed(index, d)) return false;
 
     claimed[index] = true;
     return true;
@@ -135,15 +178,9 @@ DOS64_KERNEL_API void dos64k_pci_write(uint32_t index, uint16_t offset, unsigned
 
     if(!d) return;
 
+    // A byte or a word goes into the double word around it, without clearing the status bits beside it.
     if(bytes == 1)
-    {
-        // A byte goes into the double word around it.
-        uint16_t aligned = offset & ~3;
-        unsigned shift   = (offset & 3) * 8;
-        uint32_t word    = pci_read32(d, aligned);
-
-        pci_write32(d, aligned, (word & ~(0xFFU << shift)) | (value & 0xFF) << shift);
-    }
+        pci_write8(d, offset, (uint8_t)value);
     else if(bytes == 2)
         pci_write16(d, offset, (uint16_t)value);
     else
@@ -152,10 +189,11 @@ DOS64_KERNEL_API void dos64k_pci_write(uint32_t index, uint16_t offset, unsigned
 
 DOS64_KERNEL_API bool dos64k_pci_bar(uint32_t index, uint32_t bar, uint64_t *address, uint64_t *size, bool *io)
 {
-    const pci_device *d = pci_get(index);
-    pci_bar           b;
+    pci_bar b;
 
-    if(!d || bar > 5 || !pci_read_bar(d, bar, &b) || b.size == 0) return false;
+    // As the scan sized it, before any driver started: sizing it again would stop a device at work for a moment. The
+    // upper half of a 64-bit BAR has no range of its own.
+    if(!pci_cached_bar(index, bar, &b)) return false;
 
     *address = b.address;
     *size    = b.size;
@@ -193,11 +231,17 @@ static void run_polled(void *argument)
 
 static void run_timer(void *argument)
 {
-    timer *t = argument;
+    timer   *t     = argument;
+    uint64_t flags = cpu_save_flags_and_disable();
+
+    // Read together, so an interrupt that removes the timer and adds another cannot mix the two.
+    dos64_callback function = t->function;
+    void          *context  = t->context;
 
     t->queued = false;
+    cpu_restore_flags(flags);
 
-    if(t->function) t->function(t->context);
+    if(function) function(context);
 }
 
 static void tick(uint64_t ticks)
@@ -228,9 +272,12 @@ static void tick(uint64_t ticks)
     }
 }
 
-static void start_ticking(void)
+/** Hooks tick() on the timer's tick, once: false when the timer has no room for it, and nothing would fire. */
+static bool start_ticking(void)
 {
     if(!ticking) ticking = timer_on_tick(tick);
+
+    return ticking;
 }
 
 /** A free place in the pool of drivers' vectors, or -1. */
@@ -256,6 +303,13 @@ DOS64_KERNEL_API int dos64k_pci_interrupt(uint32_t index, dos64_callback handler
 
     if(!d || !handler) return -DOS64_E_INVALID_PARAMETER;
 
+    // A function is a driver's that claimed it, and has one handler: a second would take another vector and leave the
+    // first's.
+    if(!claimed[index]) return -DOS64_E_ACCESS_DENIED;
+
+    for(uint32_t n = 0; n < VECTOR_COUNT; n++)
+        if(interrupts[n].used && interrupts[n].pci == index) return -DOS64_E_ACCESS_DENIED;
+
     int free = free_vector();
 
     if(free < 0) return -DOS64_E_NOT_READY;
@@ -274,7 +328,8 @@ DOS64_KERNEL_API int dos64k_pci_interrupt(uint32_t index, dos64_callback handler
     uint32_t gsi;
     bool     level, active_low;
 
-    if(irq_uses_apic() && pci_intx_route(d, &gsi, &level, &active_low))
+    // A GSI that an ISA IRQ of the kernel or of a driver comes on is theirs: the function is polled instead.
+    if(irq_uses_apic() && pci_intx_route(d, &gsi, &level, &active_low) && !isa_has_gsi(gsi))
     {
         const interrupt *sharer = NULL;
 
@@ -300,10 +355,17 @@ DOS64_KERNEL_API int dos64k_pci_interrupt(uint32_t index, dos64_callback handler
         }
     }
 
-    // Polled, with no interrupt to be had: the INTx line is kept quiet.
+    // Polled, with no interrupt to be had: the INTx line is kept quiet. Polling needs the tick, without which nothing
+    // would call the handler.
     pci_write16(d, PCI_COMMAND, pci_read16(d, PCI_COMMAND) | PCI_COMMAND_NO_INTERRUPTS);
+
+    if(!start_ticking())
+    {
+        i->used = false;
+        return -DOS64_E_NOT_READY;
+    }
+
     i->polled = true;
-    start_ticking();
     return 0;
 }
 
@@ -312,8 +374,13 @@ DOS64_KERNEL_API void dos64k_pci_interrupt_free(uint32_t index)
     for(uint32_t n = 0; n < VECTOR_COUNT; n++)
         if(interrupts[n].used && interrupts[n].pci == index)
         {
-            uint64_t flags = cpu_save_flags_and_disable();
-            int64_t  gsi   = interrupts[n].intx ? interrupts[n].gsi : -1;
+            const pci_device *d     = pci_get(index);
+            uint64_t          flags = cpu_save_flags_and_disable();
+            int64_t           gsi   = interrupts[n].intx ? interrupts[n].gsi : -1;
+
+            // The function is kept from interrupting: its INTx line off, then its MSI and MSI-X.
+            pci_write16(d, PCI_COMMAND, pci_read16(d, PCI_COMMAND) | PCI_COMMAND_NO_INTERRUPTS);
+            pci_disable_msi(d);
 
             interrupts[n].used    = false;
             interrupts[n].handler = NULL;
@@ -365,8 +432,8 @@ DOS64_KERNEL_API int dos64k_gsi_interrupt(uint32_t gsi, bool level, bool active_
     for(int n = 0; n < VECTOR_COUNT; n++)
         if(interrupts[n].used && interrupts[n].gsi == (int64_t)gsi) return -DOS64_E_ACCESS_DENIED;  // INTx's too.
 
-    // An ISA IRQ's GSI that the kernel or a driver took is theirs.
-    if(gsi < 16 && idt_handler((uint8_t)(IRQ_ISA_BASE + gsi))) return -DOS64_E_ACCESS_DENIED;
+    // The GSI of an ISA IRQ that the kernel or a driver took, as the overrides route it, is theirs.
+    if(isa_has_gsi(gsi)) return -DOS64_E_ACCESS_DENIED;
 
     int n = free_vector();
 
@@ -418,6 +485,10 @@ DOS64_KERNEL_API int dos64k_isa_interrupt(uint32_t irq, dos64_callback handler, 
 
     if(isa[irq].handler || idt_handler((uint8_t)(IRQ_ISA_BASE + irq))) return -DOS64_E_ACCESS_DENIED;
 
+    // So is its GSI, as the overrides route it, when a driver took that through the I/O APIC, or a PCI INTx line.
+    for(int n = 0; n < VECTOR_COUNT && irq_uses_apic(); n++)
+        if(interrupts[n].used && interrupts[n].gsi == (int64_t)isa_gsi(irq)) return -DOS64_E_ACCESS_DENIED;
+
     isa[irq].handler = handler;
     isa[irq].context = context;
 
@@ -440,7 +511,10 @@ DOS64_KERNEL_API void dos64k_isa_interrupt_free(uint32_t irq)
     cpu_restore_flags(flags);
 }
 
-/** Takes a memory range or an interrupt of a device's _CRS. */
+/**
+ * Takes a memory range or an interrupt of a device's _CRS. An IRQ descriptor gives an ISA IRQ: its GSI, trigger and
+ * polarity are those of its interrupt source override where it has one; an extended interrupt gives the GSI itself.
+ */
 static bool acpi_resource(void *context, const aml_resource *resource)
 {
     dos64_acpi_device *d = context;
@@ -458,8 +532,27 @@ static bool acpi_resource(void *context, const aml_resource *resource)
     else if(resource->type == AML_RESOURCE_IRQ || resource->type == AML_RESOURCE_INTERRUPT)
         for(uint8_t i = 0; i < resource->count && d->interrupt_count < 4; i++)
         {
-            d->interrupt_flags[d->interrupt_count] = resource->flags & (AML_IRQ_EDGE | AML_IRQ_ACTIVE_LOW);
-            d->interrupts[d->interrupt_count++]    = resource->numbers[i];
+            uint32_t number = resource->numbers[i];
+            uint8_t  flags  = resource->flags & (AML_IRQ_EDGE | AML_IRQ_ACTIVE_LOW);
+
+            for(uint32_t o = 0; resource->type == AML_RESOURCE_IRQ && o < acpi_info.override_count; o++)
+            {
+                const acpi_override *override = &acpi_info.overrides[o];
+
+                if(override->irq != number) continue;
+
+                // MPS INTI flags: polarity in bits 0-1 and trigger mode in bits 2-3, 1 high or edge, 3 low or level, 0
+                // as the bus conforms to, which leaves the descriptor's.
+                if((override->flags & 3) == 1) flags &= (uint8_t)~AML_IRQ_ACTIVE_LOW;
+                if((override->flags & 3) == 3) flags |= AML_IRQ_ACTIVE_LOW;
+                if((override->flags >> 2 & 3) == 1) flags |= AML_IRQ_EDGE;
+                if((override->flags >> 2 & 3) == 3) flags &= (uint8_t)~AML_IRQ_EDGE;
+
+                number = override->gsi;
+            }
+
+            d->interrupt_flags[d->interrupt_count] = flags;
+            d->interrupts[d->interrupt_count++]    = number;
         }
 
     return true;
@@ -527,18 +620,30 @@ DOS64_KERNEL_API int dos64k_timer_add(uint32_t milliseconds, dos64_callback func
 {
     if(!function || milliseconds == 0) return -DOS64_E_INVALID_PARAMETER;
 
+    if(!start_ticking()) return -DOS64_E_NOT_READY;
+
+    // With interrupts off, so tick() never sees a slot half written. A removed timer whose run still waits in the
+    // deferred work queue keeps its slot until that run, which then does nothing.
+    uint64_t flags = cpu_save_flags_and_disable();
+
     for(int n = 0; n < TIMER_COUNT; n++)
-        if(!timers[n].function)
+        if(!timers[n].function && !timers[n].queued)
         {
             timers[n] = (timer){function, context, milliseconds, timer_ticks() + milliseconds, false};
-            start_ticking();
+            cpu_restore_flags(flags);
             return n;
         }
 
+    cpu_restore_flags(flags);
     return -DOS64_E_NOT_READY;
 }
 
 DOS64_KERNEL_API void dos64k_timer_remove(int n)
 {
-    if(n >= 0 && n < TIMER_COUNT) timers[n].function = NULL;
+    if(n < 0 || n >= TIMER_COUNT) return;
+
+    uint64_t flags = cpu_save_flags_and_disable();
+
+    timers[n].function = NULL;
+    cpu_restore_flags(flags);
 }

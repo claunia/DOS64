@@ -277,6 +277,9 @@ bool vmm_user_access(uint64_t virtual_, bool write)
 
 void *vmm_map_device(uint64_t physical, uint64_t bytes, unsigned flags)
 {
+    // Nothing to map, or more than the window holds: the sum below would wrap.
+    if(bytes == 0 || bytes > DEVICE_WINDOW_SIZE) return NULL;
+
     uint64_t offset = physical & 0xFFF;
     uint64_t pages  = (offset + bytes + PAGE_SIZE - 1) / PAGE_SIZE;
     uint64_t saved  = cpu_save_flags_and_disable();
@@ -291,7 +294,16 @@ void *vmm_map_device(uint64_t physical, uint64_t bytes, unsigned flags)
     device_window_next += pages * PAGE_SIZE;
     cpu_restore_flags(saved);
 
-    if(!vmm_map(base, physical - offset, pages, flags)) return NULL;
+    if(!vmm_map(base, physical - offset, pages, flags))
+    {
+        // The window is given back, unless another mapping took the addresses after it meanwhile.
+        saved = cpu_save_flags_and_disable();
+
+        if(device_window_next == base + pages * PAGE_SIZE) device_window_next = base;
+
+        cpu_restore_flags(saved);
+        return NULL;
+    }
 
     return (void *)(base + offset);
 }

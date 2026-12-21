@@ -21,7 +21,8 @@
  * @brief PCI configuration space, enumeration and device setup.
  *
  * Configuration space is reached through the memory-mapped ECAM window ACPI's MCFG table describes, or through the
- * legacy 0xCF8/0xCFC ports without one. Devices are found once at start-up by walking the buses behind bridges.
+ * legacy 0xCF8/0xCFC ports without one, which reach only its first 256 bytes: past them, reads give all ones and writes
+ * are dropped. Only segment 0 is reached. Devices are found once at start-up by walking the buses behind bridges.
  * Interrupts use MSI or MSI-X, else the legacy INTx line, which ACPI's _PRT routes to a GSI.
  */
 
@@ -91,8 +92,14 @@ const pci_device *pci_find_class(uint8_t class_code, uint8_t subclass, uint8_t p
 uint8_t  pci_read8(const pci_device *device, uint16_t offset);
 uint16_t pci_read16(const pci_device *device, uint16_t offset);
 uint32_t pci_read32(const pci_device *device, uint16_t offset);
-void     pci_write16(const pci_device *device, uint16_t offset, uint16_t value);
 void     pci_write32(const pci_device *device, uint16_t offset, uint32_t value);
+
+/**
+ * Writes a part of a double word, the rest of which is written back as read, but for the status bits a one would clear
+ * (the status register beside the command register, and the like), which are written as zeros: they stay as they were.
+ */
+void pci_write16(const pci_device *device, uint16_t offset, uint16_t value);
+void pci_write8(const pci_device *device, uint16_t offset, uint8_t value);
 
 /** A decoded base address register. */
 typedef struct
@@ -103,7 +110,10 @@ typedef struct
     bool     prefetchable;
 } pci_bar;
 
-/** Decodes BAR @p index (0 to 5), measuring its size. Returns false when it is not implemented. */
+/**
+ * Decodes BAR @p index (0 to 5), measuring its size, which turns the device's decoding off for a moment: once its
+ * driver has started, pci_cached_bar instead. Returns false when it is not implemented.
+ */
 bool pci_read_bar(const pci_device *device, uint32_t index, pci_bar *bar);
 
 /** BAR @p bar of function @p index as the scan sized it, without touching the device: false for an unused one. */
@@ -127,5 +137,8 @@ bool pci_enable_msi(const pci_device *device, uint8_t vector);
  * @return false when the device has no MSI-X capability or no such entry.
  */
 bool pci_enable_msix(const pci_device *device, uint32_t entry, uint8_t vector);
+
+/** Turns the device's MSI and MSI-X off, where it has them. */
+void pci_disable_msi(const pci_device *device);
 
 #endif  // DOS64_KERNEL_BUS_PCI_H

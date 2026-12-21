@@ -21,7 +21,8 @@
  * @brief Random bytes: from the processor's RDRAND when it has one, mixed into a splitmix64 state with the time
  * stamp counter and the HPET; on processors without RDRAND, from that state alone.
  *
- * Without RDRAND the bytes are unpredictable enough for games and seeds, not for keys.
+ * Without RDRAND the bytes are unpredictable enough for games and seeds, not for keys. The state changes with
+ * interrupts off, as drivers may ask for bytes from an interrupt.
  */
 
 #include "dev/random.h"
@@ -62,9 +63,13 @@ static uint64_t next(void)
 
     if(rdrand_present) rdrand(&hardware);
 
-    state += 0x9E3779B97F4A7C15ULL ^ rdtsc() ^ (hpet_available() ? hpet_microseconds() : 0) ^ hardware;
+    uint64_t mix   = 0x9E3779B97F4A7C15ULL ^ rdtsc() ^ (hpet_available() ? hpet_microseconds() : 0) ^ hardware;
+    uint64_t flags = cpu_save_flags_and_disable();
 
-    uint64_t z = state;
+    // An interrupt between reading the state and storing it back would give its caller and this one the same bytes.
+    uint64_t z = state += mix;
+
+    cpu_restore_flags(flags);
 
     z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
     z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
@@ -88,7 +93,10 @@ void random_bytes(void *buffer, size_t length)
 
 void random_stir(const void *buffer, size_t length)
 {
-    const uint8_t *in = buffer;
+    const uint8_t *in    = buffer;
+    uint64_t       flags = cpu_save_flags_and_disable();
 
     for(size_t i = 0; i < length; i++) state = (state ^ in[i]) * 0x100000001B3ULL;
+
+    cpu_restore_flags(flags);
 }

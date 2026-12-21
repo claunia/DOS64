@@ -235,7 +235,8 @@ registers through `volatile` pointers of the width the device asks for.
 --
 
 Returns::
-The address, or NULL when there is no room for the mapping or no memory for its page tables.
+The address, or NULL when `bytes` is 0, there is no room for the mapping, or no memory for its page tables. A mapping
+that fails for want of memory gives its room back.
 
 See Also::
 `dos64k_pci_bar`, `dos64k_acpi_device`, `dos64k_physical`

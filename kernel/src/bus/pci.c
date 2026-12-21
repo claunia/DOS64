@@ -35,8 +35,10 @@
 #define LEGACY_DATA    0xCFC
 
 #define CAPABILITY_MSI      0x05
+#define CAPABILITY_EXPRESS  0x10
 #define CAPABILITY_MSIX     0x11
 #define STATUS_CAPABILITIES 0x0010
+#define LEGACY_LIMIT        0x100  ///< The ports reach only the first 256 bytes of a function's configuration space.
 
 static pci_device devices[PCI_MAX_DEVICES];
 static uint32_t   device_count;
@@ -47,15 +49,18 @@ static pci_bar bars[PCI_MAX_DEVICES][6];
 static uint8_t bars_valid[PCI_MAX_DEVICES];  ///< A bit for each BAR that holds a range.
 static uint8_t scanned[256 / 8];             ///< The buses scanned.
 
-/// The ECAM window of segment 0, if ACPI describes one: bus_start's configuration space is at ecam.
+/// The ECAM window of segment ecam_segment, if ACPI describes one: bus_start's configuration space is at ecam. Only
+/// segment 0 is scanned, and the ports reach only it.
 static volatile uint8_t *ecam;
+static uint16_t          ecam_segment;
 static uint8_t           ecam_bus_start;
 static uint8_t           ecam_bus_end;
 
-/** Address of a register in the ECAM window, or NULL when the bus is outside it. */
-static volatile uint8_t *ecam_address(uint8_t bus, uint8_t device, uint8_t function, uint16_t offset)
+/** Address of a register in the ECAM window, or NULL when the segment, the bus or the offset is outside it. */
+static volatile uint8_t *ecam_address(uint16_t segment, uint8_t bus, uint8_t device, uint8_t function, uint16_t offset)
 {
-    if(!ecam || bus < ecam_bus_start || bus > ecam_bus_end) return NULL;
+    // Past its 4 KB, a function's configuration space would run into the next function's.
+    if(!ecam || segment != ecam_segment || bus < ecam_bus_start || bus > ecam_bus_end || offset >= 0x1000) return NULL;
 
     return ecam + ((uint64_t)(bus - ecam_bus_start) << 20 | (uint64_t)device << 15 | (uint64_t)function << 12 | offset);
 }
@@ -63,11 +68,15 @@ static volatile uint8_t *ecam_address(uint8_t bus, uint8_t device, uint8_t funct
 static uint32_t legacy_select(uint8_t bus, uint8_t device, uint8_t function, uint16_t offset)
 { return 0x80000000U | (uint32_t)bus << 16 | (uint32_t)device << 11 | (uint32_t)function << 8 | (offset & 0xFC); }
 
+/** Reads a double word of segment 0's configuration space: all ones where neither ECAM nor the ports reach. */
 static uint32_t raw_read32(uint8_t bus, uint8_t device, uint8_t function, uint16_t offset)
 {
-    volatile uint8_t *mapped = ecam_address(bus, device, function, offset);
+    volatile uint8_t *mapped = ecam_address(0, bus, device, function, offset);
 
     if(mapped) return *(volatile uint32_t *)mapped;
+
+    // The ports would read offset 0x100 and up from the first 256 bytes instead.
+    if(offset >= LEGACY_LIMIT) return 0xFFFFFFFF;
 
     uint64_t flags = cpu_save_flags_and_disable();
 
@@ -82,13 +91,15 @@ static uint32_t raw_read32(uint8_t bus, uint8_t device, uint8_t function, uint16
 
 static void raw_write32(uint8_t bus, uint8_t device, uint8_t function, uint16_t offset, uint32_t value)
 {
-    volatile uint8_t *mapped = ecam_address(bus, device, function, offset);
+    volatile uint8_t *mapped = ecam_address(0, bus, device, function, offset);
 
     if(mapped)
     {
         *(volatile uint32_t *)mapped = value;
         return;
     }
+
+    if(offset >= LEGACY_LIMIT) return;
 
     uint64_t flags = cpu_save_flags_and_disable();
 
@@ -98,7 +109,7 @@ static void raw_write32(uint8_t bus, uint8_t device, uint8_t function, uint16_t 
 }
 
 uint32_t pci_read32(const pci_device *d, uint16_t offset)
-{ return raw_read32(d->bus, d->device, d->function, offset & ~3); }
+{ return d->segment == 0 ? raw_read32(d->bus, d->device, d->function, offset & ~3) : 0xFFFFFFFF; }
 
 uint16_t pci_read16(const pci_device *d, uint16_t offset)
 { return (uint16_t)(pci_read32(d, offset) >> ((offset & 2) * 8)); }
@@ -107,16 +118,49 @@ uint8_t pci_read8(const pci_device *d, uint16_t offset)
 { return (uint8_t)(pci_read32(d, offset) >> ((offset & 3) * 8)); }
 
 void pci_write32(const pci_device *d, uint16_t offset, uint32_t value)
-{ raw_write32(d->bus, d->device, d->function, offset & ~3, value); }
-
-void pci_write16(const pci_device *d, uint16_t offset, uint16_t value)
 {
-    uint32_t shift = (offset & 2) * 8;
-    uint32_t word  = pci_read32(d, offset);
-
-    word = (word & ~(0xFFFFU << shift)) | (uint32_t)value << shift;
-    pci_write32(d, offset, word);
+    if(d->segment == 0) raw_write32(d->bus, d->device, d->function, offset & ~3, value);
 }
+
+static uint8_t find_capability(const pci_device *d, uint8_t id);
+
+/**
+ * The bits of the double word at @p aligned that are cleared by writing ones to them: the status registers beside the
+ * command register and beside a bridge's I/O base and limit, PCI Express's device, link and slot status, and its root
+ * status's PME bit.
+ */
+static uint32_t write_one_to_clear(const pci_device *d, uint16_t aligned)
+{
+    if(aligned == PCI_COMMAND || (d->header_type == 1 && aligned == 0x1C)) return 0xFFFF0000U;
+
+    if(aligned < 0x40 || aligned >= LEGACY_LIMIT) return 0;
+
+    uint8_t express = find_capability(d, CAPABILITY_EXPRESS);
+
+    if(!express) return 0;
+
+    if(aligned == express + 0x08 || aligned == express + 0x10 || aligned == express + 0x18) return 0xFFFF0000U;
+
+    return aligned == express + 0x20 ? 0x00010000U : 0;
+}
+
+/**
+ * Writes @p bytes bytes of @p value at @p offset, inside one double word: the rest of it is written back as read,
+ * but for the bits that a one would clear, which are written as zeros.
+ */
+static void write_part(const pci_device *d, uint16_t offset, unsigned bytes, uint32_t value)
+{
+    uint16_t aligned = offset & ~3;
+    uint32_t shift   = (offset & 3) * 8;
+    uint32_t mask    = (bytes == 1 ? 0xFFU : 0xFFFFU) << shift;
+    uint32_t word    = pci_read32(d, aligned) & ~write_one_to_clear(d, aligned);
+
+    pci_write32(d, aligned, (word & ~mask) | (value << shift & mask));
+}
+
+void pci_write16(const pci_device *d, uint16_t offset, uint16_t value) { write_part(d, offset & ~1, 2, value); }
+
+void pci_write8(const pci_device *d, uint16_t offset, uint8_t value) { write_part(d, offset, 1, value); }
 
 static void scan_bus(uint8_t bus, int depth);
 
@@ -179,6 +223,7 @@ static bool map_ecam(uint64_t base, uint8_t start, uint8_t end)
 
     if(!ecam) return false;
 
+    ecam_segment   = 0;
     ecam_bus_start = start;
     ecam_bus_end   = end;
     return true;
@@ -471,7 +516,8 @@ bool pci_cached_bar(uint32_t index, uint32_t bar, pci_bar *out)
     return true;
 }
 
-bool pci_has_extended(const pci_device *d) { return ecam_address(d->bus, d->device, d->function, 0x100) != NULL; }
+bool pci_has_extended(const pci_device *d)
+{ return ecam_address(d->segment, d->bus, d->device, d->function, LEGACY_LIMIT) != NULL; }
 
 const pci_device *pci_find_class(uint8_t class_code, uint8_t subclass, uint8_t prog_if, uint32_t index)
 {
@@ -602,7 +648,8 @@ bool pci_enable_msix(const pci_device *d, uint32_t entry, uint8_t vector)
     uint32_t entries = (control & 0x7FF) + 1U;
     pci_bar  bar;
 
-    if(entry >= entries || !pci_read_bar(d, table & 7, &bar) || bar.io) return false;
+    // The BAR as the scan sized it: sizing it again would turn the device's decoding off while it may be at work.
+    if(entry >= entries || !pci_cached_bar((uint32_t)(d - devices), table & 7, &bar) || bar.io) return false;
 
     volatile uint32_t *slot = vmm_map_device(bar.address + (table & ~7U) + entry * 16ULL, 16, VMM_WRITE | VMM_UNCACHED);
 
@@ -621,4 +668,14 @@ bool pci_enable_msix(const pci_device *d, uint32_t entry, uint8_t vector)
     pci_write16(d, PCI_COMMAND, pci_read16(d, PCI_COMMAND) | PCI_COMMAND_NO_INTERRUPTS);
 
     return true;
+}
+
+void pci_disable_msi(const pci_device *d)
+{
+    uint8_t msi  = find_capability(d, CAPABILITY_MSI);
+    uint8_t msix = find_capability(d, CAPABILITY_MSIX);
+
+    if(msi) pci_write16(d, msi + 2, (uint16_t)(pci_read16(d, msi + 2) & ~0x0001));
+
+    if(msix) pci_write16(d, msix + 2, (uint16_t)(pci_read16(d, msix + 2) & ~0x8000));
 }

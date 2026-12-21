@@ -62,20 +62,25 @@ returns, or the interrupt comes again at once. Where there is no interrupt to be
 the kernel turns the function's INTx line off and polls: it calls `handler` about every millisecond from deferred work,
 and not in an interrupt.
 
-A driver calls `dos64k_pci_enable` first, as MSI and MSI-X are memory writes of the device, and turns its device's
-interrupts on after the call, as `handler` may be called as soon as it returns. It asks once for each function.
+An INTx line whose global system interrupt is that of an ISA IRQ the kernel or a driver has, which is edge triggered,
+is not used either: the function is polled.
 
-`dos64k_pci_interrupt_free` takes the handler away, and frees the vector; the last INTx line on a global system
-interrupt masks it. It does not turn off the function's MSI or MSI-X: the driver turns its device's interrupts off
-first.
+Only the driver that claimed the function with `dos64k_pci_claim` asks for its interrupts, and once: a function has one
+handler. A driver calls `dos64k_pci_enable` first, as MSI and MSI-X are memory writes of the device, and turns its
+device's interrupts on after the call, as `handler` may be called as soon as it returns.
+
+`dos64k_pci_interrupt_free` turns the function's interrupts off, setting the interrupt disable bit of its command
+register and turning its MSI and MSI-X off, takes the handler away, and frees the vector; the last INTx line on a global
+system interrupt masks it. The driver may then ask again, as when it restarts its card.
 --
 
 Returns::
 `dos64k_pci_interrupt`: 3 for INTx, 2 for MSI-X, 1 for MSI, and 0 for polling.
 
 Errors::
-`-DOS64_E_INVALID_PARAMETER` when there is no function `index` or `handler` is NULL, and `-DOS64_E_NOT_READY` when every
-vector of the drivers is taken.
+`-DOS64_E_INVALID_PARAMETER` when there is no function `index` or `handler` is NULL, `-DOS64_E_ACCESS_DENIED` when no
+driver claimed the function or it has a handler already, and `-DOS64_E_NOT_READY` when every vector of the drivers is
+taken, or the function would be polled and the kernel cannot add the poll to the timer's interrupt.
 
 See Also::
 `dos64k_pci_enable`, `dos64k_defer`, `dos64k_gsi_interrupt`
@@ -155,7 +160,8 @@ Returns::
 
 Errors::
 `-DOS64_E_INVALID_PARAMETER` for an IRQ past 15, IRQ 2, or a NULL `handler`, `-DOS64_E_ACCESS_DENIED` when the kernel or
-another driver handles the IRQ, and `-DOS64_E_NOT_READY` when the I/O APIC cannot route it.
+another driver handles the IRQ, or, with the I/O APIC, has the global system interrupt it comes on, and
+`-DOS64_E_NOT_READY` when the I/O APIC cannot route it.
 
 See Also::
 `dos64k_gsi_interrupt`, `dos64k_defer`
@@ -215,8 +221,9 @@ Returns::
 
 Errors::
 `-DOS64_E_INVALID_PARAMETER` for a NULL `handler`, `-DOS64_E_ACCESS_DENIED` when a driver has the global system
-interrupt already, or it is one of the first 16 and its ISA IRQ is handled, and `-DOS64_E_NOT_READY` when the computer
-has no I/O APIC, none of them has the input, or every vector of the drivers is taken.
+interrupt already, or an ISA IRQ that the kernel or a driver handles comes on it, as ACPI's overrides route them, and
+`-DOS64_E_NOT_READY` when the computer has no I/O APIC, none of them has the input, or every vector of the drivers is
+taken.
 
 See Also::
 `dos64k_acpi_device`, `dos64k_isa_interrupt`, `dos64k_pci_interrupt`
@@ -336,8 +343,11 @@ after one interval, as deferred work. The interval is counted from when a call i
 while one waits, so a late call delays those after it: a timer is for work at intervals, as checking whether a card's
 link is up, and not for keeping time, which `dos64k_ticks` does. The kernel has 16 timers, for every driver.
 
-`dos64k_timer_remove` stops the timer `timer`: its function is not called again, even when a call was queued already. It
-may be called from the timer's own function. A number that is not a timer is ignored; a driver stops only its own.
+`dos64k_timer_remove` stops the timer `timer`: its function is not called again, even when a call was queued already;
+its number is given to a new timer only after that call has gone. It may be called from the timer's own function. A
+number that is not a timer is ignored; a driver stops only its own.
+
+Both functions may be called from anywhere, an interrupt handler included.
 --
 
 Returns::
@@ -345,7 +355,7 @@ Returns::
 
 Errors::
 `-DOS64_E_INVALID_PARAMETER` for a NULL `function` or an interval of 0, and `-DOS64_E_NOT_READY` when every timer is
-taken.
+taken, or the kernel cannot add the timers to the timer's interrupt.
 
 See Also::
 `dos64k_defer`, `dos64k_ticks`

@@ -57,7 +57,8 @@ bool vmm_translate(uint64_t virtual_, uint64_t *physical);
 
 /**
  * Maps device memory, such as a PCI BAR or a framebuffer outside the direct map, into the device window.
- * @return The virtual address of @p physical, or NULL when the window is full.
+ * @return The virtual address of @p physical, or NULL for 0 bytes, when the window is full, or when there is no
+ *         memory for page tables.
  */
 void *vmm_map_device(uint64_t physical, uint64_t bytes, unsigned flags);
 

@@ -140,7 +140,7 @@ Description::
 The `dos64k_random` function fills `length` bytes at `buffer` with random bytes from the kernel's generator, which the
 `RANDOM$` device reads too. It takes them from the processor's `RDRAND`, where it has one, mixed with the time stamp
 counter and the HPET; without `RDRAND`, the bytes are unpredictable enough for addresses, identifiers and seeds, but not
-for keys.
+for keys. It may be called from anywhere, an interrupt handler included.
 
 See Also::
 `dos64k_ticks`
