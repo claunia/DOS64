@@ -147,7 +147,7 @@ static void interactive(void)
 static int critical_error(const dos64_critical_error *error)
 {
     // After Abort the command's later calls fail without asking again, until it stops.
-    if(shell.critical_fail || shell.aborted) return DOS64_CRITICAL_FAIL;
+    if(shell.critical_fail || shell.critical_quiet || shell.aborted) return DOS64_CRITICAL_FAIL;
 
     int64_t answer = dos64_critical_ask(error);
 

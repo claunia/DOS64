@@ -840,8 +840,21 @@ static int drive_of(const char *text)
     return isalpha((unsigned char)text[0]) ? toupper((unsigned char)text[0]) - 'A' + 1 : 0;
 }
 
+/**
+ * What DOS64 says of a drive. A drive that is not ready, as a CD drive without a disc, gives no critical error's
+ * question: the functions that ask about drives, as @READY and @LABEL, say what they find, as 4DOS's do.
+ */
 static bool drive_info(const char *text, dos64_drive_info *info)
-{ return dos64_get_drive_info(drive_of(text), info) >= 0; }
+{
+    bool quiet = shell.critical_quiet;
+
+    shell.critical_quiet = true;
+
+    bool found = dos64_get_drive_info(drive_of(text), info) >= 0;
+
+    shell.critical_quiet = quiet;
+    return found;
+}
 
 static bool fn_disk(char **argv, int argc, char *out, size_t size, char which)
 {

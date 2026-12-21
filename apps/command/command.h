@@ -78,6 +78,7 @@ typedef struct
     bool     batch_echo;                           ///< BatchEcho: batch files echo until ECHO OFF.
     bool     no_clobber;                           ///< NoClobber: > does not overwrite.
     bool     critical_fail;                        ///< CritFail or /F: critical errors fail without asking.
+    bool     critical_quiet;                       ///< A function asks about a drive: its errors fail unasked.
     bool     append_to_directories;                ///< AppendToDir: completion puts \ after directories.
     bool     complete_hidden;                      ///< CompleteHidden.
     bool     descriptions;                         ///< Descriptions: commands keep DESCRIPT.ION.

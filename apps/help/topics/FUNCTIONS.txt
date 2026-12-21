@@ -139,6 +139,8 @@ Drives
   @READY[d]            1 when the drive can be read, else 0.
   @REMOVABLE[d]        1 for a floppy disk drive.
   @CDROM[d]            1 for a CD-ROM drive.
+A drive that is not ready, as a CD drive without a disc, asks nothing:
+these functions give -1, an empty label or 0.
   @REMOTE[d]           0.
   @DEVICE[name]        1 when name is a character device, as NUL or COM1.
   @LPT[n]              0.
