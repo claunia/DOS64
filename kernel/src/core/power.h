@@ -24,6 +24,17 @@
 #ifndef DOS64_KERNEL_CORE_POWER_H
 #define DOS64_KERNEL_CORE_POWER_H
 
+#include <stdbool.h>
+#include <stdint.h>
+
+#define POWER_WAKE_NAME 16  ///< A wake time's name, up to 15 characters.
+
+/** The wake time set under @p name, in UTC seconds since 1970: false when it has none. */
+bool power_wake_get(const char *name, int64_t *seconds);
+
+/** Sets the wake time of @p name, in UTC seconds since 1970, or cancels it with 0: false when there is no room. */
+bool power_wake_set(const char *name, int64_t seconds);
+
 /** Restarts the machine. */
 _Noreturn void power_reboot(void);
 

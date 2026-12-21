@@ -118,6 +118,8 @@ typedef struct
     uint8_t      reset_value;
     bool         has_reset_register;
     uint8_t      century_register;  ///< CMOS register holding the century, 0 when none.
+    uint8_t      day_alarm;         ///< CMOS register of the RTC alarm's day of the month, 0 when none.
+    uint8_t      month_alarm;       ///< CMOS register of the RTC alarm's month, 0 when none.
     uint16_t     boot_flags;        ///< IA-PC boot architecture flags.
 
     // HPET
@@ -181,8 +183,11 @@ typedef aml_floppy acpi_floppy;
  */
 bool acpi_floppy_info(acpi_floppy *out);
 
-/** Enters the S5 sleep state (soft off) through the PM1 control registers. Returns only if that fails. */
-void acpi_power_off(void);
+/**
+ * Enters the S5 sleep state (soft off) through the PM1 control registers, with the RTC's alarm enabled as a wake event
+ * (RTC_EN) when @p rtc_wake. Returns only if that fails.
+ */
+void acpi_power_off(bool rtc_wake);
 
 /** Switches the firmware into ACPI mode (SCI_EN) through the FADT's SMI command, if it is not there yet. */
 void acpi_enable_mode(void);

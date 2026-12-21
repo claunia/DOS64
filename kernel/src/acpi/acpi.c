@@ -287,6 +287,12 @@ static void parse_fadt(const acpi_header *fadt)
         }
 
     // Offsets from the ACPI specification's FADT layout; later fields exist only in longer tables.
+    if(fadt->length > 107)
+    {
+        acpi_info.day_alarm   = p[106];
+        acpi_info.month_alarm = p[107];
+    }
+
     if(fadt->length > 108) acpi_info.century_register = p[108];
     if(fadt->length >= 111) base_memcpy(&acpi_info.boot_flags, p + 109, 2);
 

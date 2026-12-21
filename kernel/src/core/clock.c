@@ -160,3 +160,9 @@ void clock_local(rtc_time *time, uint8_t *hundredths)
 }
 
 bool clock_set_local(const rtc_time *time) { return clock_set_utc(tz_utc_of(&zone, seconds_of(time)) * 1000000); }
+
+int64_t clock_utc_of_local(const rtc_time *time) { return tz_utc_of(&zone, seconds_of(time)); }
+
+rtc_time clock_local_of(int64_t seconds) { return time_of(tz_local(&zone, seconds)); }
+
+rtc_time clock_rtc_of(int64_t seconds) { return time_of(rtc_utc ? seconds : tz_local(&zone, seconds)); }

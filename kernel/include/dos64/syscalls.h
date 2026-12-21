@@ -478,6 +478,20 @@ extern "C"
  */
 #define DOS64_SYS_CONVERT_TIME 0x0508
 
+/**
+ * (DOS64_WAKE_*, name, dos64_time *): the times the computer switches itself on, through the RTC's alarm, when DOS64
+ * has switched it off (D270). Each program sets its own under a name, such as "ALARM", up to 15 characters, so that
+ * one does not undo another's; the earliest still to come is set into the RTC as DOS64 switches the computer off. The
+ * times are local time; they last until DOS64 switches the computer off or restarts it. DOS64_WAKE_GET returns 1 and
+ * the name's time, or 0 when it has none; DOS64_WAKE_SET fails with DOS64_E_INVALID_DATA for a time gone by, and with
+ * DOS64_E_NOT_SUPPORTED where the computer has no RTC alarm that can switch it on.
+ */
+#define DOS64_SYS_WAKE 0x0509
+
+#define DOS64_WAKE_GET    0
+#define DOS64_WAKE_SET    1
+#define DOS64_WAKE_CANCEL 2
+
 #define DOS64_CONVERT_FROM_UTC   0x00  ///< dos64_zone_time.utc is given.
 #define DOS64_CONVERT_FROM_LOCAL 0x01  ///< dos64_zone_time.local is given.
 #define DOS64_CONVERT_SECOND     0x02  ///< From local time, the second of a repeated hour, standard time's.

@@ -24,6 +24,7 @@
 #include <base/string.h>
 
 #include "core/clock.h"
+#include "core/power.h"
 #include "core/syscall.h"
 #include "dev/rtc.h"
 #include "dev/timer.h"
@@ -148,8 +149,58 @@ static int64_t sys_sleep(syscall_frame *frame)
     return 0;
 }
 
+static int64_t sys_wake(syscall_frame *frame)
+{
+    char       name[POWER_WAKE_NAME];
+    dos64_time time;
+    int64_t    seconds;
+    int64_t    status = user_string(name, (const char *)SYSCALL_ARG1(frame), sizeof(name));
+
+    if(status < 0) return status;
+
+    if(!name[0]) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+
+    switch(SYSCALL_ARG0(frame))
+    {
+        case DOS64_WAKE_GET:
+        {
+            if(!power_wake_get(name, &seconds)) return 0;
+
+            rtc_time local = clock_local_of(seconds);
+
+            time   = (dos64_time){local.year, local.month, local.day, local.hour, local.minute, local.second, 0};
+            status = user_write((void *)SYSCALL_ARG2(frame), &time, sizeof(time));
+            return status < 0 ? status : 1;
+        }
+        case DOS64_WAKE_SET:
+        {
+            if((status = user_read(&time, (const void *)SYSCALL_ARG2(frame), sizeof(time))) < 0) return status;
+
+            if(time.year < 1980 || time.year > 2099 || !time.month || time.month > 12 || !time.day || time.day > 31 ||
+               time.hour > 23 || time.minute > 59 || time.second > 59)
+                return SYSCALL_ERROR(DOS64_E_INVALID_DATA);
+
+            rtc_time local = {time.year, time.month, time.day, time.hour, time.minute, time.second};
+
+            seconds = clock_utc_of_local(&local);
+
+            if(seconds <= clock_utc() / 1000000) return SYSCALL_ERROR(DOS64_E_INVALID_DATA);
+
+            if(!rtc_can_wake()) return SYSCALL_ERROR(DOS64_E_NOT_SUPPORTED);
+
+            return power_wake_set(name, seconds) ? 0 : SYSCALL_ERROR(DOS64_E_NO_MEMORY);
+        }
+        case DOS64_WAKE_CANCEL:
+            power_wake_set(name, 0);
+            return 0;
+        default:
+            return SYSCALL_ERROR(DOS64_E_INVALID_FUNCTION);
+    }
+}
+
 void time_syscalls_init(void)
 {
+    syscall_register(DOS64_SYS_WAKE, sys_wake);
     syscall_register(DOS64_SYS_GET_TIME, sys_get_time);
     syscall_register(DOS64_SYS_SET_TIME, sys_set_time);
     syscall_register(DOS64_SYS_TICKS, sys_ticks);

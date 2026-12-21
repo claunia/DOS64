@@ -45,4 +45,14 @@ void rtc_init(void);
 bool rtc_get(rtc_time *time);
 bool rtc_set(const rtc_time *time);
 
+/** Whether the computer has an RTC alarm that can switch it on: the CMOS RTC with ACPI, or the firmware's. */
+bool rtc_can_wake(void);
+
+/**
+ * Sets the RTC's alarm to @p time, in the RTC's own time, for it to switch the computer on, or turns it off when
+ * @p time is NULL: the CMOS RTC's alarm registers, with the FADT's day and month alarm registers where it has them, or
+ * the firmware's SetWakeupTime without one. False when neither can.
+ */
+bool rtc_set_wake(const rtc_time *time);
+
 #endif  // DOS64_KERNEL_DEV_RTC_H

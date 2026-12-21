@@ -280,6 +280,8 @@ extern "C"
     int64_t        dos64_set_label(int drive, const char *label);
     /** A single floppy drive's letter: 1 for A:, 2 for B:; @p letter 0 asks, 1 or 2 sets it without asking (D268). */
     int64_t        dos64_floppy_letter(unsigned letter);
+    /** The time the computer switches itself on, set by each program under a name: DOS64_WAKE_* (D270). */
+    int64_t        dos64_wake(int operation, const char *name, dos64_time *time);
     /** Makes a drive (1 for A:) a SUBST drive for the directory @p path. */
     int64_t        dos64_subst(int drive, const char *path);
     /** Ends a SUBST drive (1 for A:). */

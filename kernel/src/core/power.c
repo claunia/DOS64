@@ -26,15 +26,87 @@
 #include "acpi/acpi.h"
 #include "arch/cpu.h"
 #include "block/bcache.h"
+#include "core/clock.h"
 #include "core/kernel.h"
 #include "core/log.h"
 #include "core/power.h"
 #include "dev/font.h"
 #include "dev/framebuffer.h"
 #include "dev/hpet.h"
+#include "dev/rtc.h"
 #include "fs/vfs.h"
 #include "storage/nvme.h"
 #include "usb/xhci.h"
+
+#include <base/string.h>
+
+#define WAKES       8
+#define WAKE_MARGIN 10  ///< Seconds a wake time must be ahead when the computer switches off, for it to be off by then.
+
+/** The times programs want the computer switched on at, each under its name (D270). */
+static struct
+{
+    char    name[POWER_WAKE_NAME];
+    int64_t seconds;  ///< UTC since 1970; 0 when free.
+} wakes[WAKES];
+
+bool power_wake_get(const char *name, int64_t *seconds)
+{
+    for(int i = 0; i < WAKES; i++)
+        if(wakes[i].seconds && !base_strcasecmp(wakes[i].name, name))
+        {
+            *seconds = wakes[i].seconds;
+            return true;
+        }
+
+    return false;
+}
+
+bool power_wake_set(const char *name, int64_t seconds)
+{
+    int free = -1;
+
+    for(int i = 0; i < WAKES; i++)
+        if(wakes[i].seconds && !base_strcasecmp(wakes[i].name, name))
+        {
+            wakes[i].seconds = seconds;
+            return true;
+        }
+        else if(!wakes[i].seconds && free < 0)
+            free = i;
+
+    if(!seconds) return true;
+
+    if(free < 0) return false;
+
+    base_strlcpy(wakes[free].name, name, sizeof(wakes[free].name));
+    wakes[free].seconds = seconds;
+    return true;
+}
+
+/** Sets the earliest wake time still ahead into the RTC's alarm, or turns the alarm off: true when one is set. */
+static bool arm_wake(void)
+{
+    int64_t now  = clock_utc() / 1000000;
+    int     next = -1;
+
+    for(int i = 0; i < WAKES; i++)
+        if(wakes[i].seconds > now + WAKE_MARGIN && (next < 0 || wakes[i].seconds < wakes[next].seconds)) next = i;
+
+    if(next < 0)
+    {
+        rtc_set_wake(NULL);
+        return false;
+    }
+
+    rtc_time local = clock_local_of(wakes[next].seconds), rtc = clock_rtc_of(wakes[next].seconds);
+    bool     set = rtc_set_wake(&rtc);
+
+    klog("power", "%s the computer on at %04u-%02u-%02u %02u:%02u:%02u for %s",
+         set ? "the RTC's alarm switches" : "the RTC's alarm cannot switch", local.year, local.month, local.day,
+         local.hour, local.minute, local.second, wakes[next].name);
+    return set;
+}
 
 static void uefi_reset(EFI_RESET_TYPE type)
 {
@@ -112,6 +184,8 @@ _Noreturn void power_off(void)
     klog("power", "halting the USB controllers");
     xhci_shutdown();
 
+    bool wake = arm_wake();
+
     // ACPI's S5 first, as Linux does: the firmware's ResetSystem hangs on some machines instead of returning. It comes
     // second, for machines without the S5 state. \_PTS(5) tells the firmware first, with interrupts still on.
     aml_namespace *ns = acpi_namespace();
@@ -133,7 +207,7 @@ _Noreturn void power_off(void)
 
     cpu_disable_interrupts();
 
-    acpi_power_off();
+    acpi_power_off(wake);
     klog("power", "asking the firmware (ResetSystem)");
     uefi_reset(EfiResetShutdown);
 

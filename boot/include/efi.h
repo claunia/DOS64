@@ -438,8 +438,8 @@ typedef struct
     EFI_TABLE_HEADER Hdr;
     EFI_STATUS(EFIAPI *GetTime)(EFI_TIME *Time, EFI_TIME_CAPABILITIES *Capabilities);
     EFI_STATUS(EFIAPI *SetTime)(const EFI_TIME *Time);
-    void *GetWakeupTime;
-    void *SetWakeupTime;
+    EFI_STATUS(EFIAPI *GetWakeupTime)(bool *Enabled, bool *Pending, EFI_TIME *Time);
+    EFI_STATUS(EFIAPI *SetWakeupTime)(bool Enable, EFI_TIME *Time);
     EFI_STATUS(EFIAPI *SetVirtualAddressMap)(UINTN MemoryMapSize, UINTN DescriptorSize, uint32_t DescriptorVersion,
                                              EFI_MEMORY_DESCRIPTOR *VirtualMap);
     void *ConvertPointer;

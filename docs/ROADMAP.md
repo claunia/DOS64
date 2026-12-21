@@ -1306,7 +1306,7 @@ List: each task names the interrupt functions it comes from, whose entries are r
         kernel does not ask over the VDM's screen
 - [ ] Waking the computer: the computer switched on by itself at a time, through the RTC's alarm and ACPI's RTC wake,
       for SCHEDULER's events and the ALARM program
-  - [ ] The kernel: `DOS64_SYS_WAKE`, the date and time the computer switches itself on, set into the RTC's alarm
+  - [x] The kernel: `DOS64_SYS_WAKE`, the date and time the computer switches itself on, set into the RTC's alarm
         (the FADT's day and month alarm registers where it has them) and ACPI's RTC_EN when DOS64 switches it off, or
         through UEFI's SetWakeupTime; the RTC's alarm turned off when none is set. The SDK's documentation
   - [ ] SCHEDULER: "Wake the computer for this task" in the Schedule or Edit an Event window, kept in SCHEDULER.INI;

@@ -547,7 +547,7 @@ static void quiet_events(void)
     }
 }
 
-void acpi_power_off(void)
+void acpi_power_off(bool rtc_wake)
 {
     uint64_t control = 0;
 
@@ -561,6 +561,23 @@ void acpi_power_off(void)
     // Linux's sequence (acpi_hw_legacy_sleep): clear the wake and fixed event status, clear and disable the GPEs,
     // write SLP_TYP alone, flush the caches, then write it again with SLP_EN.
     quiet_events();
+
+    // The RTC's alarm switches the computer on again: RTC_EN, bit 10 of PM1's enable registers, after the status.
+    if(rtc_wake && acpi_info.pm1_event_length)
+    {
+        const acpi_address *events[2] = {&acpi_info.pm1a_event, &acpi_info.pm1b_event};
+
+        for(int i = 0; i < 2; i++)
+        {
+            uint64_t enable = 0;
+
+            if(!block_access(events[i], acpi_info.pm1_event_length / 2u, 2, &enable, false)) continue;
+
+            enable |= 1u << 10;
+            block_access(events[i], acpi_info.pm1_event_length / 2u, 2, &enable, true);
+            klog("power", "RTC wake enabled in PM1%c's enable register: %04llx", 'a' + i, (unsigned long long)enable);
+        }
+    }
 
     const acpi_address *registers[2] = {&acpi_info.pm1a_control, &acpi_info.pm1b_control};
 

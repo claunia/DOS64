@@ -4932,3 +4932,27 @@ monitor's was 0.4 mm, between black bars. So Sapphire keeps GEM's look and drops
 - **Themes:** MAXVIEW's colour schemes, GEM's palette with DR DOS 6's eight colour sets, its fills and its frames,
   become Sapphire's themes, one chosen for the whole of DOS64 and used by every program, in CONFIGURE and in MAXVIEW's
   Color Schemes dialog. A theme may give any colour, not only GEM's 16.
+
+### D270: The computer switches itself on at a time through the RTC's alarm, set as DOS64 switches it off
+
+A PC's RTC has an alarm, and ACPI lets it switch a computer in S5 on again: RTC_EN in PM1's enable register makes the
+alarm a wake event. DOS64 uses it for programs that want the computer on at a time: SCHEDULER for its events, and
+ALARM, which does nothing else. The BIOS's own alarm, INT 1Ah AH=06h and INT 4Ah, is not given to DOS programs: none
+of DOS64's needs it.
+
+`DOS64_SYS_WAKE` keeps the times, each program's under a name of its own ("ALARM", "SCHEDULER") so that one does not
+undo another's; they are local time, kept as UTC, and last until DOS64 switches the computer off or restarts. A time
+gone by is refused, and every time where the computer has neither the CMOS RTC (with ACPI's PM1 event block) nor the
+firmware's SetWakeupTime. As DOS64 switches the computer off, the earliest time still at least ten seconds ahead is
+set into the RTC's alarm, as Linux's rtc-cmos sets it: seconds, minutes and hours in registers 01h, 03h and 05h, in
+the RTC's own encoding (BCD or binary, 12 or 24 hours), the day and month in the registers the FADT names (offsets 106
+and 107) where it names them, and AIE in status B, the alarm's flag cleared by reading status C; the time is the
+RTC's, UTC or local as RTC= says. Then, after `\_PTS(5)` and the clearing of the wake status, RTC_EN (bit 10) is set
+in PM1's enable registers before S5. Without a time, the RTC's alarm is turned off, so that an earlier one does not
+switch the computer on again. A computer without the CMOS RTC gets the time through UEFI's SetWakeupTime. The alarm's
+registers are read back into the log, for a computer that does not switch itself on.
+
+Without the FADT's day and month alarm registers, as on QEMU, the RTC only matches the time, so the computer switches
+itself on the next time the time comes. QEMU does not wake from S5, so the switch-off was tested with -no-shutdown and
+the log: ALARM's 20:00:00 went into the RTC as 20h:00h:00h with status B 22h (AIE, 24 hours), and RTC_EN into PM1a's
+enable register (0400h).

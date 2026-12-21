@@ -60,4 +60,13 @@ void clock_local(rtc_time *time, uint8_t *hundredths);
 /** Sets the clock to a local time, of the zone; false when the RTC cannot be written. */
 bool clock_set_local(const rtc_time *time);
 
+/** A local time of the zone in UTC seconds since 1970; of a repeated hour, the first. */
+int64_t clock_utc_of_local(const rtc_time *time);
+
+/** UTC @p seconds since 1970 as local time of the zone. */
+rtc_time clock_local_of(int64_t seconds);
+
+/** UTC @p seconds since 1970 as the RTC keeps time: UTC, or local time as RTC= says. */
+rtc_time clock_rtc_of(int64_t seconds);
+
 #endif

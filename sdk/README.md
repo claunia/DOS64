@@ -74,6 +74,9 @@ HELLO.EXE` builds a program, and `bin/clang++` a C++ one.
   letter's diskette, with the new letter and the current one; returning 1 says the program asked for it on its own
   screen, as a full-screen program does, and the kernel's line is not shown (D268). `dos64_floppy_letter()` tells
   which letter the drive is, and makes it the other one without asking, as INT 2Fh AX=4A00h and 0050h:0004h did.
+- **Switching the computer on:** `dos64_wake()` sets the date and time the computer switches itself on, once DOS64 has
+  switched it off, under a name of the program's own, so that ALARM's and SCHEDULER's do not undo each other; DOS64
+  sets the earliest into the RTC's alarm as it switches off (D270).
 - **TLS and cryptography:** mbedTLS 3.6, its default configuration without what needs POSIX (its sockets, timers and
   file reading), its entropy from the processor's RDSEED or RDRAND (D146). `<dos64/tls.h>` runs a TLS client over a
   DOS64 socket, checking the server's certificate against `\DOS64\CERTS\CACERT.PEM` on the boot drive, or
