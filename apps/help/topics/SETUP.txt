@@ -62,7 +62,7 @@ PKG does, and records so that PKG can upgrade and remove them:
   DEMOS          The VDM's demos, in \DEMOS.
   SDK            clang and its libraries, in \DEV, and the samples built,
                  in \SAMPLES, for building programs on DOS64 itself.
-  DOCS           DOS64's manuals, as PDF files, in \DOCS.
+  DOCS           DOS64's manuals, as PDF files, in \DOS64\DOCS.
   TESTS          DOS64's test programs, in \TESTS, left out unless asked.
 
 \PACKAGES\SETUP.INI says which of them Setup installs always, which it

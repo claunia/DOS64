@@ -5227,9 +5227,9 @@ keeps its own decoder for the rest of the identify data.
 ### D286: The manuals are the DOCS package
 
 2026-12-21. DOS64's manuals, the User's Guide, the SDK's, the C and C++ libraries', the DDK's and the TUI library's
-(D273), are a package of their own, DOCS, as the demos and the SDK are: their PDF files, staged in `\DOCS` when the
-build makes them, so that PKG installs, upgrades and removes them as any package, and a build without asciidoctor-pdf
-makes none. The manuals' own style guide is for writing them, and stays out.
+(D273), are a package of their own, DOCS, as the demos and the SDK are: their PDF files, staged in `\DOS64\DOCS` when
+the build makes them, so that PKG installs, upgrades and removes them as any package, and a build without
+asciidoctor-pdf makes none. The manuals' own style guide is for writing them, and stays out.
 
 ### D287: SETUP.INI says what SETUP installs, and /WITH and /WITHOUT choose components
 

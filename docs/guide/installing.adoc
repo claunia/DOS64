@@ -274,8 +274,8 @@ The programming tools: the clang compiler and its libraries, make, NASM, ninja a
 programs, for building programs on DOS64 itself. The chapter on programming with the SDK tells how to use them.
 DOS64 manuals::
 indexterm:[manuals]
-This book and DOS64's other manuals, as PDF files in `\DOCS`: the SDK's, the C and C{pp} libraries', the DDK's, for
-writing drivers, and the guide to writing text-mode programs, to read on another computer or to print.
+This book and DOS64's other manuals, as PDF files in `\DOS64\DOCS`: the SDK's, the C and C{pp} libraries', the DDK's,
+for writing drivers, and the guide to writing text-mode programs, to read on another computer or to print.
 DOS64 test programs::
 The programs that test DOS64, in `\TESTS`. They are for checking DOS64 itself, and are left out unless you choose
 them.

@@ -22,7 +22,7 @@
 #
 #   dos64_add_manual(<name> SOURCE <file.adoc> OUTPUT <file.pdf> [PACKAGE] [DEPENDS <files>...])
 #       makes the PDF in the build's docs directory, at every build that changes its sources or the style; DEPENDS
-#       names the files the book includes, as its chapters and pictures; PACKAGE stages it in \DOCS, in capitals, for
+#       names the files the book includes, as its chapters and pictures; PACKAGE stages it in \DOS64\DOCS, in capitals,
 #       the DOCS package
 
 find_program(DOS64_ASCIIDOCTOR_PDF asciidoctor-pdf)
@@ -59,6 +59,6 @@ function(dos64_add_manual name)
 
     if(MANUAL_PACKAGE)
         string(TOUPPER "${MANUAL_OUTPUT}" staged)
-        dos64_stage_file(FILE "${output}" DESTINATION DOCS/${staged} DEPENDS manual_${name})
+        dos64_stage_file(FILE "${output}" DESTINATION DOS64/DOCS/${staged} DEPENDS manual_${name})
     endif()
 endfunction()

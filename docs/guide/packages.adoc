@@ -48,7 +48,7 @@ programs. It is always installed. It can be upgraded, but never removed.
 for building programs on DOS64, and its sample programs. The chapter "Programming with the SDK" tells about it.
 
 |DOCS
-|`\DOCS`
+|`\DOS64\DOCS`
 |DOS64's manuals as PDF files: this User's Guide, the SDK's, the C and C{pp} libraries', the DDK's and the guide to
 writing text-mode programs.
 

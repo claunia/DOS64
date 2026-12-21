@@ -41,8 +41,8 @@ PKG INSTALL SDK
 It goes in `\DEV` on the drive DOS64 is installed on, with its samples built in `\SAMPLES`. It depends on the DOS64
 package, and takes some 320 MB.
 
-This book, and the references of the C and C{pp} libraries, of the DDK and of the text-mode user interface library,
-come as PDF files in the DOCS package, which SETUP installs in `\DOCS` unless it is left out, and PKG installs later
+This book, and the references of the C and C{pp} libraries, of the DDK and of the text-mode user interface library, come
+as PDF files in the DOCS package, which SETUP installs in `\DOS64\DOCS` unless it is left out, and PKG installs later
 with `PKG INSTALL DOCS`.
 
 `\DEV\DEVVARS.BAT` puts `\DEV\BIN` on the `PATH`, and has NASM find `dos64.inc` in `\DEV\INCLUDE`, as Visual C{pp}'s

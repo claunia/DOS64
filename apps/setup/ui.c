@@ -60,8 +60,8 @@ static const char help_text[] =
     "partition, which is formatted or keeps its files, as an installation of DOS64 there is updated. A FAT drive "
     "gets an EFI System partition beside it, for the loader the firmware starts, unless its disk has one already; "
     "an exFAT drive must have one, as the firmware reads only FAT.\n\n"
-    "DOS64 itself always goes; the demos, the SDK in \\DEV, the manuals in \\DOCS and DOS64's test programs are yours "
-    "to choose. Setup then makes the firmware's boot entry for DOS64, first in its boot order unless you say "
+    "DOS64 itself always goes; the demos, the SDK in \\DEV, the manuals in \\DOS64\\DOCS and DOS64's test programs are "
+    "yours to choose. Setup then makes the firmware's boot entry for DOS64, first in its boot order unless you say "
     "otherwise.\n\n"
     "Keys: UP and DOWN ARROW choose, ENTER goes on, ESC goes back, F3 leaves Setup.";
 
