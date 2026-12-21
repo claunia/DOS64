@@ -91,6 +91,7 @@
 #define CAM_TRIES    10                               ///< CAMCMD's reads before a CAM write is taken as timed out.
 #define CCMP_MIC     8                                ///< The MIC's bytes the chip leaves after a frame it decrypted.
 #define KEYS_SHOWN   8                                ///< Frames decrypted, passed encrypted, dropped, logged.
+#define STATS_EVERY  15                               ///< Rate adaptation periods between the counters in the log.
 #define CALIB_MS     2000                             ///< urtwn_next_calib()'s period: the rate adaptation's.
 #define RATES_SHOWN  32                               ///< The rate changes logged, then one in a hundred.
 #define QOS_SHOWN    8                                ///< And the first QoS data frames sent.
@@ -268,6 +269,7 @@ typedef struct
     volatile uint32_t rx_overruns;
     bool              listening;
     rtl8xxxu_rx_stats stats;
+    uint32_t          calibrations, stats_logged;  ///< The timer's ticks, and the frames received as last logged.
     unsigned          frames_shown;
 
     // The kernel's 802.11 layer: the device it drives, and the frames it sends.
@@ -2687,6 +2689,18 @@ static void calibrate(void *slot)
     if(!r || r->busy || r->dead || r->gone || !r->linked) return;
 
     r = enter(slot);
+
+    // What was received, every 30 seconds while frames come: the transfers and frames, and what was dropped of them.
+    if(++r->calibrations % STATS_EVERY == 0 && r->stats.frames != r->stats_logged)
+    {
+        r->stats_logged = r->stats.frames;
+        trace(r,
+              "received %u transfers, %u frames; dropped: FCS %u, ICV %u, short %u, cut %u, empty %u, no room %u; "
+              "%u reports; sent %u, %u for A-MPDUs, %u failed",
+              r->stats.transfers, r->stats.frames, r->stats.crc_errors, r->stats.icv_errors, r->stats.too_short,
+              r->stats.truncated, r->stats.empty, r->rx_overruns, r->stats.reports, r->sent, r->tx_aggregated,
+              r->send_failures);
+    }
 
     if(r->chip & RTL8XXXU_CHIP_88E)
     {
