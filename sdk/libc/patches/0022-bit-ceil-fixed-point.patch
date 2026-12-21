@@ -8,9 +8,10 @@ undefined: stdc_bit_ceil_uc and stdc_bit_ceil_us gave 0 and the wider forms 1. C
 is not representable, and every form gives 0 now; cpp::bit_ceil's other users never reach that size. printf's %r and
 %k took a negative fixed-point value as sign and magnitude, while Clang stores the signed fixed-point types in two's
 complement: printf("%k", -1.25k) wrote -65534.750000. The value is negated before its integral and fractional parts
-are taken, in a type wide enough for the most negative one, and LLVM's tests and fuzzer, which gave sign and
-magnitude bits, give two's complement ones. rdivi checked the limits of fract before it applied the sign of a power
-of two divisor, so rdivi(1, -1) saturated to FRACT_MAX instead of giving -1: the sign comes first now.
+are taken, in a type wide enough for the most negative one, and LLVM's fuzzer, which gave sign and magnitude bits,
+gives two's complement ones. LLVM's printf test, which does the same, is left alone: the prepared tree links LLVM's
+tests from the submodule, which a patch must not change. rdivi checked the limits of fract before it applied the sign
+of a power of two divisor, so rdivi(1, -1) saturated to FRACT_MAX instead of giving -1: the sign comes first now.
 
 --- a/src/__support/CPP/bit.h
 +++ b/src/__support/CPP/bit.h
@@ -98,112 +99,6 @@ of two divisor, so rdivi(1, -1) saturated to FRACT_MAX instead of giving -1: the
    } while (false)
  
  #define APPLY_FX_LENGTH_MODIFIER(LENGTH_MODIFIER)                              \
---- a/test/src/stdio/sprintf_test.cpp
-+++ b/test/src/stdio/sprintf_test.cpp
-@@ -3361,16 +3361,18 @@
-   written = LIBC_NAMESPACE::sprintf(buff, "%k", 0x0); // 0.0
-   ASSERT_STREQ_LEN(written, buff, "0.000000");
- 
--  written = LIBC_NAMESPACE::sprintf(buff, "%k", 0x80000000); // -0.0
--  ASSERT_STREQ_LEN(written, buff, "-0.000000");
-+  // DOS64: Clang stores the signed fixed-point types in two's complement, so
-+  // the negative values below are given in two's complement.
-+  written = LIBC_NAMESPACE::sprintf(buff, "%k", 0x80000000); // accum min
-+  ASSERT_STREQ_LEN(written, buff, "-65536.000000");
- 
--  written = LIBC_NAMESPACE::sprintf(buff, "%r", 0xffff); // -fract max
-+  written = LIBC_NAMESPACE::sprintf(buff, "%r", 0x8001); // -fract max
-   ASSERT_STREQ_LEN(written, buff, "-0.999969");
- 
-   written = LIBC_NAMESPACE::sprintf(buff, "%R", 0xffff); // unsigned fract max
-   ASSERT_STREQ_LEN(written, buff, "0.999985");
- 
--  written = LIBC_NAMESPACE::sprintf(buff, "%k", 0xffffffff); // -accum max
-+  written = LIBC_NAMESPACE::sprintf(buff, "%k", 0x80000001); // -accum max
-   ASSERT_STREQ_LEN(written, buff, "-65535.999969");
- 
-   written =
-@@ -3388,13 +3390,13 @@
-   written = LIBC_NAMESPACE::sprintf(buff, "%hk", 0x0); // 0.0
-   ASSERT_STREQ_LEN(written, buff, "0.000000");
- 
--  written = LIBC_NAMESPACE::sprintf(buff, "%hk", 0xffff); // -short accum max
-+  written = LIBC_NAMESPACE::sprintf(buff, "%hk", 0x8001); // -short accum max
-   ASSERT_STREQ_LEN(written, buff, "-255.992188");
- 
-   written = LIBC_NAMESPACE::sprintf(buff, "%hr", 0x0); // 0.0
-   ASSERT_STREQ_LEN(written, buff, "0.000000");
- 
--  written = LIBC_NAMESPACE::sprintf(buff, "%hr", 0xff); // -short fract max
-+  written = LIBC_NAMESPACE::sprintf(buff, "%hr", 0x81); // -short fract max
-   ASSERT_STREQ_LEN(written, buff, "-0.992188");
- 
-   written = LIBC_NAMESPACE::sprintf(buff, "%hK", 0x0); // 0.0
-@@ -3415,14 +3417,14 @@
-   ASSERT_STREQ_LEN(written, buff, "0.000000");
- 
-   written = LIBC_NAMESPACE::sprintf(buff, "%lk",
--                                    0xffffffffffffffff); //-long accum max
-+                                    0x8000000000000001); //-long accum max
-   ASSERT_STREQ_LEN(written, buff, "-4294967296.000000");
- 
-   written = LIBC_NAMESPACE::sprintf(buff, "%lr", 0x0); // 0.0
-   ASSERT_STREQ_LEN(written, buff, "0.000000");
- 
-   written = LIBC_NAMESPACE::sprintf(buff, "%lr",
--                                    0xffffffff); //-long fract max
-+                                    0x80000001); //-long fract max
-   ASSERT_STREQ_LEN(written, buff, "-1.000000");
- 
-   written = LIBC_NAMESPACE::sprintf(buff, "%lK", 0x0ll); // 0.0
-@@ -3445,19 +3447,19 @@
-   written = LIBC_NAMESPACE::sprintf(buff, "%10k", 0x0000a000); // 1.25
-   ASSERT_STREQ_LEN(written, buff, "  1.250000");
- 
--  written = LIBC_NAMESPACE::sprintf(buff, "%10k", 0x8000a000); //-1.25
-+  written = LIBC_NAMESPACE::sprintf(buff, "%10k", 0xffff6000); //-1.25
-   ASSERT_STREQ_LEN(written, buff, " -1.250000");
- 
-   written = LIBC_NAMESPACE::sprintf(buff, "%8k", 0x0000a000); // 1.25
-   ASSERT_STREQ_LEN(written, buff, "1.250000");
- 
--  written = LIBC_NAMESPACE::sprintf(buff, "%9k", 0x8000a000); //-1.25
-+  written = LIBC_NAMESPACE::sprintf(buff, "%9k", 0xffff6000); //-1.25
-   ASSERT_STREQ_LEN(written, buff, "-1.250000");
- 
-   written = LIBC_NAMESPACE::sprintf(buff, "%4k", 0x0000a000); // 1.25
-   ASSERT_STREQ_LEN(written, buff, "1.250000");
- 
--  written = LIBC_NAMESPACE::sprintf(buff, "%4k", 0x8000a000); //-1.25
-+  written = LIBC_NAMESPACE::sprintf(buff, "%4k", 0xffff6000); //-1.25
-   ASSERT_STREQ_LEN(written, buff, "-1.250000");
- 
-   // Precision Tests.
-@@ -3483,13 +3485,13 @@
-   written = LIBC_NAMESPACE::sprintf(buff, "%+k", 0x0000a000); // 1.25
-   ASSERT_STREQ_LEN(written, buff, "+1.250000");
- 
--  written = LIBC_NAMESPACE::sprintf(buff, "%+k", 0x8000a000); //-1.25
-+  written = LIBC_NAMESPACE::sprintf(buff, "%+k", 0xffff6000); //-1.25
-   ASSERT_STREQ_LEN(written, buff, "-1.250000");
- 
-   written = LIBC_NAMESPACE::sprintf(buff, "% k", 0x0000a000); // 1.25
-   ASSERT_STREQ_LEN(written, buff, " 1.250000");
- 
--  written = LIBC_NAMESPACE::sprintf(buff, "% k", 0x8000a000); //-1.25
-+  written = LIBC_NAMESPACE::sprintf(buff, "% k", 0xffff6000); //-1.25
-   ASSERT_STREQ_LEN(written, buff, "-1.250000");
- 
-   // unsigned variants ignore sign flags.
-@@ -3511,7 +3513,7 @@
-   written = LIBC_NAMESPACE::sprintf(buff, "%010k", 0x0000c000); // 1.5
-   ASSERT_STREQ_LEN(written, buff, "001.500000");
- 
--  written = LIBC_NAMESPACE::sprintf(buff, "%010k", 0x8000c000); //-1.5
-+  written = LIBC_NAMESPACE::sprintf(buff, "%010k", 0xffff4000); //-1.5
-   ASSERT_STREQ_LEN(written, buff, "-01.500000");
- 
-   written = LIBC_NAMESPACE::sprintf(buff, "%+- #0k", 0); // 0.0
 --- a/fuzzing/stdio/printf_fixed_conv_fuzz.cpp
 +++ b/fuzzing/stdio/printf_fixed_conv_fuzz.cpp
 @@ -57,13 +57,11 @@
