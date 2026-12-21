@@ -1662,17 +1662,24 @@ as well as at its prompt.
 ## M30. Installable file systems
 
 File systems that DOS64 reads from drivers loaded only when they are needed, beside the FAT, exFAT and ISO 9660 that
-the kernel has built in, so that the disks of Windows and Linux can be read.
+the kernel has built in, so that the disks of Windows and Linux, and DVDs and Blu-ray discs, can be read.
 
 - [ ] Installable file systems: file system drivers as `.IFS` files, loaded by a new `IFS=` directive in CONFIG.SYS,
       or by the kernel itself, only when it finds a drive with a file system that one of DOS64's `.IFS` drivers reads
 - [ ] NTFS, read-only, as `NTFS.IFS`
 - [ ] ext4, read-only, as `EXT4.IFS`
 - [ ] btrfs, read-only, as `BTRFS.IFS`
+- [ ] UDF as `UDF.IFS`: DVDs and Blu-ray discs, CDs and DVDs written in packets, and hard disks and USB drives formatted
+      UDF, as Windows and macOS format them. UDF 1.02 to 2.60 read first: its anchors and volume descriptors, partition
+      maps (physical, sparable, virtual with its VAT for discs written once, and 2.50's metadata partition), file
+      entries and extended file entries, long names in OSTA's Unicode with 8.3 aliases, and its times; then writing, on
+      hard disks and rewritable media. Its HELP topic, its CONFIGURE page, and a LEMU scenario with images `mkudffs`
+      makes, on a CD and a hard disk
 
 **Exit criteria:** in LEMU, disks formatted with NTFS, ext4 and btrfs on Windows and Linux get drive letters, with
 their drivers loaded by `IFS=` and by the kernel when it finds them, and `DIR` and `COPY` read their files, long
-names included, as they are on the systems that wrote them.
+names included, as they are on the systems that wrote them; a UDF CD and hard disk made by `mkudffs` are read, and
+the hard disk written.
 
 ---
 
@@ -2164,12 +2171,6 @@ Wanted someday, not scheduled in any milestone.
       (D087), and the VDM keeps its own frontend. Their headers and libraries go in the SDK's sysroot, with CMake
       package files so that `find_package(SDL2)` and `find_package(SDL3)` work, a sample program for each, and the
       SDK's documentation
-- [ ] UDF as an installable file system, `UDF.IFS` (with the `IFS=` task's interface): DVDs and Blu-ray discs, CDs and
-      DVDs written in packets, and hard disks and USB drives formatted UDF, as Windows and macOS format them. UDF 1.02
-      to 2.60 read first: its anchors and volume descriptors, partition maps (physical, sparable, virtual with its
-      VAT for discs written once, and 2.50's metadata partition), file entries and extended file entries, long names
-      in OSTA's Unicode with 8.3 aliases, and its times; then writing, on hard disks and rewritable media. Its HELP
-      topic, its CONFIGURE page, and a LEMU scenario with images `mkudffs` makes, on a CD and a hard disk
 
 ## SDK libraries
 
