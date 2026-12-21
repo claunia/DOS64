@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# This file is part of DOS64.
+# Copyright (c) 2026 Natalia Portillo.
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+# General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <https://www.gnu.org/licenses/>.
+#
+#
+# Unit tests of RTW88.SYS, built from the driver's own sources: the chip's identification, its EFUSE, its firmware's
+# header, the power sequences, the tables and their conditions, the transmit power, the queues, the frames of a bulk IN
+# transfer, and the descriptor of a frame sent.
+
+set(rtw88 "${PROJECT_SOURCE_DIR}/drivers/net/wifi/rtw88")
+
+dos64_add_unit_test(rtw88_tests SOURCES chip_tests.cpp phy_tests.cpp rx_tests.cpp tx_tests.cpp "${rtw88}/chip.c"
+                                        "${rtw88}/phy.c" "${rtw88}/rx.c" "${rtw88}/tables.c" "${rtw88}/tx.c")
+target_include_directories(rtw88_tests PRIVATE "${rtw88}")
+target_compile_definitions(rtw88_tests PRIVATE RTW88_DIR="${PROJECT_SOURCE_DIR}/third_party/linux-firmware/rtw88")

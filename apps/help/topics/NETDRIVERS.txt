@@ -23,6 +23,7 @@ RTL8139.SYS   Realtek RTL8139 and clones                      PCI
 RTL8152.SYS   Realtek RTL8152, RTL8153, RTL8156 (USB)         USB
 RTL8168.SYS   Realtek RTL8168/RTL8111, RTL8411 gigabit        PCI Express
 RTL8XXXU.SYS  Realtek RTL8188CUS, RTL8192CU Wi-Fi (scans)     USB
+RTW88.SYS     Realtek RTL8811CU, RTL8821CU Wi-Fi (scans)      USB
 TG3.SYS       Broadcom Tigon3, BCM5700 to BCM5704             PCI
 TULIP.SYS     DEC Tulip 21040, 21041, 21140, 21142/21143      PCI
 USBNET.SYS    USB CDC-ECM, CDC-NCM and RNDIS devices          USB
@@ -64,16 +65,16 @@ lines are written by hand.
 The drivers use a single queue in each direction, copy frames in and out
 of buffers of their own, and do no checksum or segmentation offloads.
 
-RTL8XXXU.SYS, a Wi-Fi driver, cannot join a network yet: its adapter is a
-Wi-Fi device of DOS64's, which scans for the networks in range for the
-programs that ask, but no network interface.
+RTL8XXXU.SYS and RTW88.SYS, Wi-Fi drivers, cannot join a network yet:
+their adapters are Wi-Fi devices of DOS64's, which scan for the networks in
+range for the programs that ask, but no network interfaces.
 
 SMB.SYS, FTP, TELNET, PING and other network programs need a card's driver
 loaded first.
 
 Related: <E1000.SYS>, <RTL8139.SYS>, <3C905.SYS>, <NE2000.SYS>,
-<VIRTIO.SYS>, <USBNET.SYS>, <RTL8XXXU.SYS>, <IPCONFIG>, <SMB.SYS>,
-<INSTALLHW>, <DEVICE>, <DEVLOAD>
+<VIRTIO.SYS>, <USBNET.SYS>, <RTL8XXXU.SYS>, <RTW88.SYS>, <IPCONFIG>,
+<SMB.SYS>, <INSTALLHW>, <DEVICE>, <DEVLOAD>
 .page Examples
   DEVICE=C:\DOS64\E1000.SYS
     Loads the driver of Intel's 8254x cards at startup.

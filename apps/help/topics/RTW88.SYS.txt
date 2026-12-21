@@ -1,0 +1,55 @@
+.topic RTW88.SYS
+.title Realtek RTL8811CU and RTL8821CU USB Wi-Fi driver
+RTW88.SYS takes USB Wi-Fi adapters built on Realtek's RTL8811CU and
+RTL8821CU (802.11ac, one antenna, 2.4 and 5 GHz), such as 0BDA:C811 and
+the adapters of Edimax, D-Link and Mercusys made with them. Like the other
+USB drivers, it stays loaded with no adapter plugged in, and takes each
+adapter as it is plugged in, at startup or later.
+
+Each adapter brought up becomes a Wi-Fi device of DOS64's, named WLAN0,
+WLAN1 and on, which DOS64 itself drives: it scans the channels of both
+bands for the networks in range, sending a probe request on each channel
+where it may, and keeps the networks heard, with their name, address,
+channel, signal and security, for programs to list. It scans once as the
+adapter is plugged in, and again whenever a program asks. It cannot join
+a network yet, and the adapter is not a network interface.
+
+Syntax (in CONFIG.SYS, or after DEVLOAD):
+
+  DEVICE=[drive:][path]RTW88.SYS [/Q]
+
+  /Q  Does not announce the driver nor the adapters; they still go in the
+      system's log.
+.page Notes
+When an adapter is plugged in, the driver powers its chip on, reads its
+settings and its address, loads the chip's firmware, sets up the radio,
+gives the antenna to Wi-Fi, starts listening, and gives the adapter to
+DOS64 as a Wi-Fi device, whose name it shows.
+
+The firmware is \DOS64\FIRMWARE\rtw88\rtw8821c_fw.bin, with Realtek's
+licence beside it.
+
+On 5 GHz, the channels where radars may be (52 to 144) and those above
+are only listened to: a probe request is sent there only once a network
+was heard on that channel. Channels 12 to 14 of 2.4 GHz are treated the
+same way.
+
+Each step of the set-up goes in the system's log, with the chip's
+registers that tell how it went, the first frames received and the first
+frames sent. When a step fails, the driver says so and leaves the adapter
+idle until it is unplugged.
+
+The driver is ported from Linux's rtw88 driver. Scanning is all it does
+in this version: joining networks, WPA and the adapter's place among the
+network interfaces are to come. It sends at a fixed power, the one the
+adapter's settings give, and the RTL8821CU's Bluetooth is not used.
+
+Related: <NETDRIVERS>, <RTL8XXXU.SYS>, <DEVICE>, <DEVLOAD>
+.page Examples
+  DEVICE=C:\DOS64\RTW88.SYS
+    Takes the Realtek 802.11ac USB Wi-Fi adapters, each a Wi-Fi device that
+    scans for the networks in range as it is plugged in.
+
+  DEVLOAD C:\DOS64\RTW88.SYS /Q
+    Loads the driver from the command line, without announcing it nor its
+    adapters.

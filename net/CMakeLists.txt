@@ -76,6 +76,9 @@ if(DOS64_BUILD_SDK)
     dos64_add_sdk_program(net-rtl8xxxu "${PROJECT_SOURCE_DIR}/drivers/net/wifi/rtl8xxxu" RTL8XXXU.SYS)
     dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/net-rtl8xxxu/RTL8XXXU.SYS" DESTINATION DOS64/RTL8XXXU.SYS
                      DEPENDS sdk-program-net-rtl8xxxu)
+    dos64_add_sdk_program(net-rtw88 "${PROJECT_SOURCE_DIR}/drivers/net/wifi/rtw88" RTW88.SYS)
+    dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/net-rtw88/RTW88.SYS" DESTINATION DOS64/RTW88.SYS
+                     DEPENDS sdk-program-net-rtw88)
 endif()
 
 # The SMB client, a loadable network redirector (D147): SMB.SYS in \DOS64, for DEVICE= or DEVLOAD.

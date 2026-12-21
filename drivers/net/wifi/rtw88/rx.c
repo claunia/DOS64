@@ -1,0 +1,157 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2018-2019 Realtek Corporation.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions
+ * are met:
+ * 1. Redistributions of source code must retain the above copyright
+ *    notice, this list of conditions and the following disclaimer.
+ * 2. Redistributions in binary form must reproduce the above copyright
+ *    notice, this list of conditions and the following disclaimer in the
+ *    documentation and/or other materials provided with the distribution.
+ * 3. Neither the name of the copyright holder nor the names of its
+ *    contributors may be used to endorse or promote products derived from
+ *    this software without specific prior written permission.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+ * "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+ * LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+ * A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+ * HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+ * SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+ * LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+ * DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+ * THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+ * (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+ * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ */
+/**
+ * @file rx.c
+ * @brief RTW88.SYS: the frames of a bulk IN transfer, and their signal.
+ *
+ * Ported from Linux's rtw88 (usb.c's rtw_usb_rx_handler(), rx.c's rtw_rx_query_rx_desc(), rtw8821c.c's
+ * query_phy_status() and get_cck_rx_pwr(); by Realtek, BSD-3-Clause).
+ */
+
+#include "rtw88.h"
+
+/// The receive descriptor (struct rtw_rx_desc).
+#define W0_PKT_LEN(w)       ((w) & 0x3FFF)
+#define W0_CRC32            (1u << 14)
+#define W0_ICV_ERR          (1u << 15)
+#define W0_DRV_INFO_SIZE(w) (((w) >> 16) & 0x0F)
+#define W0_SHIFT(w)         (((w) >> 24) & 0x03)
+#define W0_PHYST            (1u << 26)
+#define W2_C2H              (1u << 28)
+#define W3_RX_RATE(w)       ((w) & 0x7F)
+
+#define PHY_STATUS_SIZE 4  ///< The PHY status's size, in units of 8 bytes.
+#define MPDU_MAX        11454
+
+static uint32_t le32(const uint8_t *p)
+{ return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
+
+/// The LNA's gain by index, for the board without and with an external LNA (lna_gain_table_0 and _1).
+static const int8_t lna_gain_0[8]  = {22, 8, -6, -22, -31, -40, -46, -52};
+static const int8_t lna_gain_1[16] = {10, 6, 2, -2, -6, -10, -14, -17, -20, -24, -28, -31, -34, -37, -40, -44};
+
+bool rtw88_rx_signal(const uint8_t *phy_status, uint8_t rfe_option, int8_t *signal)
+{
+    switch(phy_status[0] & 0x0F)
+    {
+        case 0:
+        {
+            // CCK: the LNA's index from two fields, and the VGA's.
+            uint32_t w3  = le32(phy_status + 12);
+            unsigned vga = (w3 >> 8) & 0x1F;
+            unsigned lna = ((w3 >> 23) & 1) << 3 | ((w3 >> 13) & 0x07);
+
+            if(rfe_option == 0 ? lna >= sizeof(lna_gain_0) : lna >= sizeof(lna_gain_1))
+                *signal = -120;
+            else
+                *signal = (int8_t)((rfe_option == 0 ? lna_gain_0[lna] : lna_gain_1[lna]) - 2 * (int)vga);
+
+            return true;
+        }
+        case 1:
+        {
+            // OFDM: path A's power, from -110 dBm, and no lower than -120.
+            int power = (int)((le32(phy_status) >> 8) & 0xFF) - 110;
+
+            *signal = (int8_t)(power < -120 ? -120 : power);
+            return true;
+        }
+        default:
+            return false;
+    }
+}
+
+unsigned rtw88_rx_transfer(const uint8_t *data, uint32_t length, uint8_t rfe_option, rtw88_rx_handler handler,
+                           void *context, rtw88_rx_stats *stats)
+{
+    unsigned handed = 0;
+    uint32_t at     = 0;
+
+    stats->transfers++;
+
+    while(at + RTW88_RX_DESCRIPTOR < length)
+    {
+        const uint8_t *d          = data + at;
+        uint32_t       w0         = le32(d);
+        uint32_t       pkt_len    = W0_PKT_LEN(w0);
+        uint32_t       drv_info   = W0_DRV_INFO_SIZE(w0);
+        uint32_t       shift      = W0_SHIFT(w0);
+        bool           phy_status = (w0 & W0_PHYST) != 0;
+        uint8_t        rate       = (uint8_t)W3_RX_RATE(le32(d + 12));
+
+        // What rtw_rx_query_rx_desc() refuses ends the transfer, as there is no telling where the next one is.
+        if(rate >= RTW88_RATE_MAX || (drv_info && drv_info != PHY_STATUS_SIZE) || (phy_status && !drv_info) ||
+           pkt_len > MPDU_MAX)
+        {
+            stats->invalid++;
+            break;
+        }
+
+        drv_info *= 8;
+
+        uint32_t offset = RTW88_RX_DESCRIPTOR + drv_info + shift;
+        uint32_t size   = offset + pkt_len;
+
+        if(at + size > length)
+        {
+            stats->truncated++;
+            break;
+        }
+
+        if(le32(d + 8) & W2_C2H)
+            stats->c2h++;
+        else if(pkt_len <= RTW88_FCS)
+            stats->invalid++;
+        else if(w0 & W0_CRC32)
+            stats->crc_errors++;
+        else if(w0 & W0_ICV_ERR)
+            stats->icv_errors++;
+        else
+        {
+            rtw88_rx_frame f = {
+                .frame  = d + offset,
+                .length = pkt_len - RTW88_FCS,
+                .rate   = rate,
+            };
+
+            if(phy_status) f.signal_known = rtw88_rx_signal(d + RTW88_RX_DESCRIPTOR + shift, rfe_option, &f.signal);
+
+            stats->frames++;
+            handed++;
+            handler(context, &f);
+        }
+
+        // The next one, 8 bytes aligned.
+        at += (size + 7) & ~7u;
+    }
+
+    return handed;
+}

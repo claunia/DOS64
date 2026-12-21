@@ -1,0 +1,328 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2018-2019 Realtek Corporation.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions
+ * are met:
+ * 1. Redistributions of source code must retain the above copyright
+ *    notice, this list of conditions and the following disclaimer.
+ * 2. Redistributions in binary form must reproduce the above copyright
+ *    notice, this list of conditions and the following disclaimer in the
+ *    documentation and/or other materials provided with the distribution.
+ * 3. Neither the name of the copyright holder nor the names of its
+ *    contributors may be used to endorse or promote products derived from
+ *    this software without specific prior written permission.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+ * "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+ * LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+ * A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+ * HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+ * SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+ * LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+ * DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+ * THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+ * (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+ * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ */
+/**
+ * @file rtw88.h
+ * @brief RTW88.SYS's logic that needs no device, which the host's unit tests compile: the chip's identification, its
+ * EFUSE map and what it holds, the firmware's header, the power sequences, the configuration tables and their
+ * conditions, the transmit power of each rate, the queues' pages and endpoints, the frames of a bulk IN transfer and
+ * their signal, and the descriptor of a frame sent.
+ *
+ * Ported from Linux's rtw88 (main.c, mac.c, efuse.c, fw.c, phy.c, rx.c, tx.c, usb.c and rtw8821c.c, by Realtek,
+ * "GPL-2.0 OR BSD-3-Clause", taken under BSD-3-Clause), for the RTL8821C on USB only.
+ */
+
+#ifndef RTW88_H
+#define RTW88_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C"
+{
+#endif
+
+    /// The chip, from REG_SYS_CFG1 (rtw_chip_parameter_setup()).
+    typedef struct
+    {
+        uint8_t cut;       ///< Its version: 0 for the A cut.
+        bool    mp_chip;   ///< A chip made in quantity; else a test chip.
+        bool    two_path;  ///< Two RF paths (2T2R): not an RTL8821C, which has one.
+    } rtw88_chip;
+
+    /** Tells the chip from its SYS_CFG1 register, as rtw_chip_parameter_setup() does. */
+    void rtw88_identify(uint32_t sys_cfg1, rtw88_chip *chip);
+
+/// The EFUSE: 512 bytes, of which the last 96 are protected, and a logical map of 512 (rtw8821c_hw_spec).
+#define RTW88_EFUSE_PHYSICAL 512
+#define RTW88_EFUSE_PROTECT  96
+#define RTW88_EFUSE_LOGICAL  512
+
+    /**
+     * Builds the logical map out of the physical EFUSE, as rtw_dump_logical_efuse_map() does: each header of one or two
+     * bytes tells which block of 8 bytes its words go to, a bit for each word left out, until a header of 0xFF. What no
+     * header gives stays 0xFF. Returns the bytes of the physical map used, or -1 when a block runs past the maps' ends.
+     */
+    int rtw88_efuse_logical(const uint8_t *physical, uint8_t *logical);
+
+    /// The RTL8821C's EFUSE as the driver uses it (struct rtw8821c_efuse, rtw8821c_read_efuse()).
+    typedef struct
+    {
+        uint16_t rtl_id;
+        uint8_t  rfe_option;  ///< The board's front end: 0, 2, 4 and 6 are known.
+        uint8_t  rf_board_option, crystal_cap, pa_type, lna_type_2g, lna_type_5g, channel_plan;
+        uint8_t  country[2];
+        uint8_t  bt_setting, regd, thermal_meter, swing_2g, swing_5g;
+        uint8_t  pkg_type;     ///< 1 when rfe_option's bit 5 is set.
+        bool     rfe_btg;      ///< The 2.4 GHz path goes by the BT switch.
+        bool     share_ant;    ///< Wi-Fi and Bluetooth share the antenna.
+        bool     btcoex;       ///< The board has Bluetooth.
+        uint8_t  mac[6];       ///< The USB one, at 0x107.
+        uint16_t vid, pid;     ///< Its USB IDs, at 0x100.
+        uint8_t  cck_base[6];  ///< 2.4 GHz CCK base power index, by channel group, of path A.
+        uint8_t  bw40_base_2g[5];
+        int8_t   ofdm_diff_2g;  ///< OFDM's difference to the 1SS base, signed 4 bits.
+        uint8_t  bw40_base_5g[14];
+        int8_t   ofdm_diff_5g;
+    } rtw88_efuse;
+
+    /**
+     * Takes what the driver uses out of the logical map, as rtw8821c_read_efuse() and rtw_chip_efuse_info_setup() do,
+     * with their defaults for what was never written.
+     */
+    void rtw88_efuse_parse(const uint8_t *logical, rtw88_efuse *efuse);
+
+    /** True for an RFE option rtw88 knows (rtw8821c_rfe_defs): 0, 2, 4 and 6. */
+    bool rtw88_rfe_supported(uint8_t rfe_option);
+
+    /** True when the board's AGC table for the BT switch is loaded too (RTW_DEF_RFE_EXT): RFE 2 and 4. */
+    bool rtw88_rfe_agc_btg(uint8_t rfe_option);
+
+/// The firmware's header (struct rtw_fw_hdr): 64 bytes, and 8 of checksum after each memory's image.
+#define RTW88_FW_HEADER   64
+#define RTW88_FW_CHECKSUM 8
+
+    /** A firmware image of the RTL8821C's 3081 CPU: its header, and the images of its memories. */
+    typedef struct
+    {
+        uint16_t       signature, version;
+        uint8_t        subversion, subindex;
+        uint32_t       feature;
+        uint8_t        month, day, hour, minute;
+        uint16_t       year;
+        uint8_t        mem_usage;
+        uint16_t       h2c_version;
+        uint32_t       dmem_address, imem_address, emem_address;  ///< Without bit 31.
+        const uint8_t *dmem, *imem, *emem;                        ///< emem NULL without one.
+        uint32_t       dmem_size, imem_size, emem_size;           ///< With their checksum's 8 bytes.
+    } rtw88_firmware;
+
+    /** Reads a firmware file's header, as check_firmware_size() checks it: false when its sizes do not add up. */
+    bool rtw88_firmware_parse(const uint8_t *data, size_t size, rtw88_firmware *firmware);
+
+/// The power sequences (struct rtw_pwr_seq_cmd, rtw_pwr_seq_parser()).
+#define RTW88_PWR_CMD_READ    0
+#define RTW88_PWR_CMD_WRITE   1
+#define RTW88_PWR_CMD_POLLING 2
+#define RTW88_PWR_CMD_DELAY   3
+#define RTW88_PWR_CMD_END     4
+
+#define RTW88_PWR_ADDR_MAC  0
+#define RTW88_PWR_ADDR_SDIO 3
+
+#define RTW88_PWR_INTF_SDIO 0x01
+#define RTW88_PWR_INTF_USB  0x02
+#define RTW88_PWR_INTF_PCI  0x04
+#define RTW88_PWR_INTF_ALL  0x0F
+#define RTW88_PWR_CUT_ALL   0xFF
+
+#define RTW88_PWR_DELAY_US 0
+#define RTW88_PWR_DELAY_MS 1
+
+    typedef struct
+    {
+        uint16_t offset;
+        uint8_t  cut_mask, intf_mask;
+        uint8_t  base, cmd;
+        uint8_t  mask, value;
+    } rtw88_pwr_cmd;
+
+    /** What a power sequence does to the device: registers of 8 bits, and waits. */
+    typedef struct
+    {
+        void *context;
+        uint8_t (*read8)(void *context, uint16_t address);
+        void (*write8)(void *context, uint16_t address, uint8_t value);
+        void (*delay_us)(void *context, uint32_t us);
+        /** A poll: true once (read8(address) & mask) == value, after the tries the driver gives it. */
+        bool (*poll)(void *context, uint16_t address, uint8_t mask, uint8_t value);
+    } rtw88_pwr_io;
+
+    /**
+     * Runs the commands of @p sequences, NULL-terminated, that are for USB and for the chip's @p cut, as
+     * rtw_pwr_seq_parser() does. Returns -1 when all went, else the index in its sequence of the poll that timed out,
+     * and its sequence in @p failed_sequence.
+     */
+    int rtw88_pwr_run(const rtw88_pwr_cmd *const *sequences, uint8_t cut, const rtw88_pwr_io *io,
+                      unsigned *failed_sequence);
+
+    /// The configuration tables' conditions (struct rtw_phy_cond, rtw_phy_setup_phy_cond()).
+
+    /** The driver's own condition word: its cut (15 for A), package (15 when 0), USB, and RFE option. */
+    uint32_t rtw88_phy_condition(uint8_t cut, uint8_t pkg_type, uint8_t rfe_option);
+
+    typedef void (*rtw88_table_writer)(void *context, uint32_t address, uint32_t data);
+
+    /**
+     * Walks a table of address and data pairs, as rtw_parse_tbl_phy_cond() does: pairs whose first word has bit 31 set
+     * open a branch (if, else-if, else, end-if), bit 30 tells its condition was given, and the pairs between them are
+     * written only for the branch whose condition matches @p condition. Returns the pairs written.
+     */
+    unsigned rtw88_table_walk(const uint32_t *table, size_t words, uint32_t condition, rtw88_table_writer write,
+                              void *context);
+
+/// The rates of the descriptors (enum rtw_rate_index).
+#define RTW88_RATE_1M   0x00
+#define RTW88_RATE_11M  0x03
+#define RTW88_RATE_6M   0x04
+#define RTW88_RATE_54M  0x0B
+#define RTW88_RATE_MCS0 0x0C
+#define RTW88_RATE_MAX  0x54  ///< DESC_RATE_MAX.
+
+/// The highest transmit power index (rtw8821c_hw_spec.max_power_index).
+#define RTW88_POWER_MAX 0x3F
+
+    /** The channel group of the EFUSE's power for @p channel and @p rate (rtw_get_channel_group()). */
+    uint8_t rtw88_channel_group(uint8_t channel, uint8_t rate);
+
+    /**
+     * The transmit power index of path A for @p rate on @p channel, a CCK or OFDM rate, at 20 MHz: the EFUSE's base
+     * for its group, with OFDM's difference, as rtw_phy_get_2g_tx_power_index() and rtw_phy_get_5g_tx_power_index()
+     * reckon it, at most RTW88_POWER_MAX. The power by rate and the regulatory limits are not added: they only lower
+     * it or raise the lower rates.
+     */
+    uint8_t rtw88_tx_power_index(const rtw88_efuse *efuse, uint8_t channel, uint8_t rate);
+
+/// The queues' DMA mappings (enum rtw_dma_mapping), and the descriptors' queue selection (TX_DESC_QSEL_*).
+#define RTW88_DMA_EXTRA  0
+#define RTW88_DMA_LOW    1
+#define RTW88_DMA_NORMAL 2
+#define RTW88_DMA_HIGH   3
+
+#define RTW88_QSEL_BEACON 16
+#define RTW88_QSEL_HIGH   17
+#define RTW88_QSEL_MGMT   18
+#define RTW88_QSEL_H2C    19
+
+    /** The DMA mapping of each queue for a device of @p bulk_out endpoints (struct rtw_rqpn, rqpn_table_8821c). */
+    typedef struct
+    {
+        uint8_t vo, vi, be, bk, mg, hi;
+    } rtw88_rqpn;
+
+    /** The TX pages of each queue (struct rtw_page_table, page_table_8821c). */
+    typedef struct
+    {
+        uint16_t hq, nq, lq, exq, gapq;
+    } rtw88_page_table;
+
+    /** The tables' entries for @p bulk_out endpoints, 2 to 4 on USB: false for another number. */
+    bool rtw88_queues(unsigned bulk_out, rtw88_rqpn *rqpn, rtw88_page_table *pages);
+
+    /** The bulk OUT endpoint's index, from 0, of queue selection @p qsel (rtw_usb_parse()): -1 for none. */
+    int rtw88_qsel_endpoint(const rtw88_rqpn *rqpn, unsigned qsel);
+
+    /** The TX FIFO's pages (rtw_set_trx_fifo_info()), for the 3081 CPU's chips. */
+    typedef struct
+    {
+        uint16_t txff_pages, reserved_pages, acq_pages, boundary;
+        uint16_t h2c_info, h2c_static, h2cq, cpu_instruction, fw_txbuf, csi_buf, driver;
+    } rtw88_fifo;
+
+    /** Lays the RTL8821C's TX FIFO out: false when the reserved pages do not fit. */
+    bool rtw88_fifo_layout(rtw88_fifo *fifo);
+
+    /// Receiving (rx.c): the descriptor before each frame of a bulk IN transfer, and the PHY status after it.
+#define RTW88_RX_DESCRIPTOR 24
+#define RTW88_FCS           4
+
+    /** A frame received, as its descriptor and PHY status tell it. */
+    typedef struct
+    {
+        const uint8_t *frame;   ///< The 802.11 frame, from its frame control field, without its FCS.
+        uint32_t       length;  ///< Its bytes.
+        uint8_t        rate;    ///< RTW88_RATE_*.
+        bool           signal_known;
+        int8_t         signal;  ///< dBm, when the PHY status came with the frame.
+    } rtw88_rx_frame;
+
+    /** What rtw88_rx_transfer() saw. */
+    typedef struct
+    {
+        uint32_t transfers;   ///< Bulk IN transfers.
+        uint32_t frames;      ///< Frames handed on.
+        uint32_t c2h;         ///< The firmware's reports, which are not frames.
+        uint32_t crc_errors;  ///< Frames dropped for a bad FCS.
+        uint32_t icv_errors;  ///< Frames dropped for a bad ICV.
+        uint32_t invalid;     ///< Descriptors rtw_rx_query_rx_desc() would refuse.
+        uint32_t truncated;   ///< Frames running past their transfer's end.
+    } rtw88_rx_stats;
+
+    typedef void (*rtw88_rx_handler)(void *context, const rtw88_rx_frame *frame);
+
+    /**
+     * Takes the frames out of a bulk IN transfer, as rtw_usb_rx_handler() and rtw_rx_query_rx_desc() do: each a
+     * 24-byte descriptor, the PHY status of 32 bytes when there is one, a shift, and the frame with its FCS, the next
+     * one 8 bytes aligned. Frames with a bad FCS or ICV are dropped; each other one goes to @p handler without its FCS.
+     * @p rfe_option chooses the CCK frames' LNA table. Returns the frames handed on.
+     */
+    unsigned rtw88_rx_transfer(const uint8_t *data, uint32_t length, uint8_t rfe_option, rtw88_rx_handler handler,
+                               void *context, rtw88_rx_stats *stats);
+
+    /**
+     * The signal of a frame in dBm from its PHY status, as the RTL8821C's query_phy_status() reckons it: page 0 for
+     * CCK, from the LNA and VGA's gains, page 1 for OFDM, from its power. false for another page.
+     */
+    bool rtw88_rx_signal(const uint8_t *phy_status, uint8_t rfe_option, int8_t *signal);
+
+/// Transmitting (tx.c): the descriptor before each frame, in the same bulk OUT transfer.
+#define RTW88_TX_DESCRIPTOR 48  ///< rtw8821c_hw_spec.tx_pkt_desc_sz.
+
+    /**
+     * The descriptor's rate for @p rate in 500 kbit/s: 0 leaves it to the band, CCK's 1 Mbit/s at 2.4 GHz and OFDM's
+     * 6 Mbit/s at 5 GHz, as rtw_tx_pkt_info_update_rate() chooses. -1 for a rate the chip does not send a management
+     * frame at, CCK's at 5 GHz among them.
+     */
+    int rtw88_tx_rate(unsigned rate, bool five_ghz);
+
+    /**
+     * Fills the RTW88_TX_DESCRIPTOR bytes at @p descriptor for a management frame of @p length bytes at the
+     * descriptor's rate @p rate, as rtw_tx_mgmt_pkt_info_update() and rtw_tx_fill_tx_desc() do: the management queue,
+     * the band's rate table, the rate used as given and not lowered, the chip's sequence numbers, and the descriptor's
+     * checksum, the transfer holding one frame. Returns RTW88_TX_DESCRIPTOR.
+     */
+    size_t rtw88_tx_descriptor(uint8_t *descriptor, const uint8_t *frame, size_t length, unsigned rate, bool five_ghz);
+
+    /**
+     * Fills the descriptor of @p size bytes for the reserved pages, as rtw_usb_write_data_rsvd_page() does: the
+     * beacon queue, the last segment, and the checksum. Returns RTW88_TX_DESCRIPTOR.
+     */
+    size_t rtw88_tx_reserved_descriptor(uint8_t *descriptor, size_t size);
+
+    /** Reckons the descriptor's checksum, as fill_txdesc_checksum_common() does over its first 32 bytes. */
+    void rtw88_tx_checksum(uint8_t *descriptor);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif  // RTW88_H

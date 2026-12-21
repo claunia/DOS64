@@ -5420,3 +5420,29 @@ functions waits for a USB transfer, then never finds the layer half way through 
 network's filter as OpenBSD's `rtwn_newstate()` does for a station in RUN state, the BSSID register, the media status
 of an infrastructure network, data frames received and the AC queues going, and sends unicast data by the best effort
 queue at the layer's rate, as `urtwn_tx_fill_desc()` does for the RTL8188E, with the chip's retries.
+
+### D292: RTW88.SYS, the RTL8811CU and RTL8821CU, ported from Linux's rtw88 under BSD-3-Clause
+
+2026-12-21. Realtek's RTL8811CU and RTL8821CU (USB `0bda:c811` and the other IDs of `rtw8821cu.c`), 802.11ac with one
+stream at 2.4 and 5 GHz, are a different family from RTL8XXXU.SYS's: a 3081 CPU instead of an 8051, a firmware loaded
+through the reserved pages and the DDMA, a 48-byte TX descriptor, tables with conditions on the board's front end
+(its RFE option), cut and package. OpenBSD has no driver for them; Linux's `rtw88`, by Realtek, is "GPL-2.0 OR
+BSD-3-Clause", and DOS64 takes it under BSD-3-Clause, which GPL-3.0-or-later takes with its notice kept in each file.
+The driver is `RTW88.SYS` in `drivers/net/wifi/rtw88`, named after the Linux driver it comes from, as RTL8XXXU.SYS is,
+so that the family's other chips can join it; for now it knows the RTL8821C only, and refuses a chip of two RF paths
+and the RFE options `rtw88` has no tables for (0, 2, 4 and 6 are known).
+
+It brings the chip up in `rtw_core_start()`'s order, in one power-on where Linux powers the chip twice: the power
+sequence, the EFUSE, the firmware (linux-firmware's `rtw88/rtw8821c_fw.bin`, in `\DOS64\FIRMWARE\rtw88` with its
+licence), the TX DMA's queues and pages and the H2C queue, the MAC, the baseband, AGC and RF tables walked with their
+conditions, the antenna given to Wi-Fi as `rtw88`'s coexistence does for a board without Bluetooth, and a 20 MHz
+channel. It sends no H2C command: scanning needs none. The transmit power of each rate is the EFUSE's base for its
+channel group, with OFDM's difference, without the power by rate and the regulatory limits, which only lower it or
+raise the lower rates. It registers with the 802.11 layer (D290) with both bands' channels: 2.4 GHz's, 12 to 14
+passive, and 5 GHz's of 20 MHz, 36 to 48 active, the radar channels 52 to 144 and 149 to 165 passive. Its pure
+logic, the EFUSE, the firmware's header, the power sequences, the tables' conditions, the power, the queues, receiving
+and the descriptors, lives in files the host's tests compile.
+
+ABI 15 gives a device one list of rates, of 802.11b and g, which the layer puts in every probe request: at 5 GHz they
+still list CCK's, which a network there does not take. A list of rates for each band would be ABI 15's to add; the
+driver sends the probe requests themselves at OFDM's 6 Mbit/s at 5 GHz.
