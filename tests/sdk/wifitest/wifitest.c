@@ -18,24 +18,39 @@
  */
 /**
  * @file wifitest.c
- * @brief WIFITEST.EXE: lists the Wi-Fi interfaces, scans with each, and shows the networks heard (D289, D290).
+ * @brief WIFITEST.EXE: lists the Wi-Fi interfaces, scans with each, shows the networks heard, and joins and leaves a
+ * network (D289, D290, D291).
  *
  *     WIFITEST [index]
+ *     WIFITEST JOIN index ssid [passphrase-file]
+ *     WIFITEST LEAVE index
  *
  * Every Wi-Fi interface without an argument, or the one of @p index. For each, its name, driver, address and channel,
  * then a scan, waited for up to 15 seconds, then the networks heard, the strongest first, with their address,
- * channel, signal, security and name, and the interface's frame counters. Ends with "WIFITEST: passed", or "WIFITEST:
- * FAILED" when a call fails, or when there is no Wi-Fi interface, with exit code 0 or 1. It lets the 802.11 layer be
- * tried on real hardware before NET knows Wi-Fi.
+ * channel, signal, security and name, and the interface's frame counters.
+ *
+ * JOIN joins the network named @p ssid, open, or with the passphrase on the first line of @p passphrase-file, which is
+ * never shown: only its length. It shows each state the connection goes through for up to 20 seconds; once connected,
+ * it waits up to 15 more for DHCP to give the network interface an address, as IPCONFIG would show it, and shows the
+ * connection and the address. LEAVE leaves the network.
+ *
+ * Ends with "WIFITEST: passed", or "WIFITEST: FAILED" when a call fails, there is no Wi-Fi interface, or a join ends
+ * without an address, with exit code 0 or 1. It lets the 802.11 layer be tried on real hardware before NET knows
+ * Wi-Fi.
  */
 
+#include <ctype.h>
 #include <dos64/dos64.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #define MAX_NETWORKS 64
 #define WAIT_MS      15000
 #define STEP_MS      100
+#define JOIN_MS      20000
+#define DHCP_MS      15000
 
 /** The name of a network's security, from its DOS64_WIFI_SECURITY_* flags. */
 static const char *security_name(unsigned security)
@@ -140,11 +155,242 @@ static int scan(unsigned index)
     return 0;
 }
 
+static const char *state_name(unsigned state)
+{
+    static const char *const names[] = {"disconnected",    "searching", "authenticating", "associating",
+                                        "4-way handshake", "connected", "failed"};
+
+    return state < sizeof(names) / sizeof(names[0]) ? names[state] : "?";
+}
+
+static const char *failure_name(unsigned failure)
+{
+    static const char *const names[] = {"none",
+                                        "network not found",
+                                        "its security is not supported",
+                                        "the passphrase does not suit the network",
+                                        "no answer from the access point",
+                                        "refused by the access point",
+                                        "wrong passphrase",
+                                        "the 4-way handshake failed",
+                                        "deauthenticated by the access point",
+                                        "disassociated by the access point",
+                                        "access point lost",
+                                        "device error"};
+
+    return failure < sizeof(names) / sizeof(names[0]) ? names[failure] : "?";
+}
+
+static void show_ipv4(const char *what, uint32_t address)
+{ printf("  %-12s %u.%u.%u.%u\n", what, address >> 24, address >> 16 & 255, address >> 8 & 255, address & 255); }
+
+/** Shows a connection's state, with its network once it has one. */
+static void show_state(const dos64_wifi_state *s)
+{
+    char name[33];
+
+    memcpy(name, s->ssid, sizeof(name));
+    name[s->ssid_length < 32 ? s->ssid_length : 32] = 0;
+
+    printf("  State:       %s", state_name(s->state));
+
+    if(s->state == DOS64_WIFI_STATE_FAILED)
+    {
+        printf(": %s", failure_name(s->failure));
+
+        if(s->status) printf(" (status %u)", s->status);
+        if(s->reason) printf(" (reason %u)", s->reason);
+    }
+
+    printf("\n");
+
+    if(s->state < DOS64_WIFI_STATE_AUTHENTICATING || s->state > DOS64_WIFI_STATE_CONNECTED) return;
+
+    printf("  Network:     \"%s\", %02X:%02X:%02X:%02X:%02X:%02X, channel %u (%u MHz), %d dBm\n", name, s->bssid[0],
+           s->bssid[1], s->bssid[2], s->bssid[3], s->bssid[4], s->bssid[5], s->channel, s->mhz, s->signal);
+    printf("  Security:    %s; data at %u%s Mbit/s\n", security_name(s->security), s->rate / 2,
+           s->rate & 1 ? ".5" : "");
+}
+
+/** Reads the passphrase: the first line of @p path, without its line end. Its length, or -1. */
+static int read_passphrase(const char *path, char *out, size_t size)
+{
+    FILE *file = fopen(path, "rb");
+
+    if(!file) return -1;
+
+    char line[128];
+    int  length = -1;
+
+    if(fgets(line, sizeof(line), file))
+    {
+        size_t n = strcspn(line, "\r\n");
+
+        if(n < size)
+        {
+            memcpy(out, line, n);
+            length = (int)n;
+        }
+    }
+
+    memset(line, 0, sizeof(line));
+    fclose(file);
+    return length;
+}
+
+static int join(unsigned index, const char *ssid, const char *passphrase_file)
+{
+    dos64_wifi_join_request request     = {.size = sizeof(request)};
+    size_t                  ssid_length = strlen(ssid);
+
+    if(ssid_length == 0 || ssid_length > sizeof(request.ssid))
+    {
+        printf("A network's name has 1 to 32 characters.\n");
+        return 1;
+    }
+
+    memcpy(request.ssid, ssid, ssid_length);
+    request.ssid_length = (uint8_t)ssid_length;
+
+    if(passphrase_file)
+    {
+        int length = read_passphrase(passphrase_file, request.passphrase, sizeof(request.passphrase));
+
+        if(length < 0)
+        {
+            printf("%s cannot be read, or its first line is too long.\n", passphrase_file);
+            return 1;
+        }
+
+        request.passphrase_length = (uint8_t)length;
+        printf("Passphrase: %d characters, from %s\n", length, passphrase_file);
+    }
+    else
+        printf("No passphrase: an open network\n");
+
+    int64_t r = dos64_wifi_join(index, &request);
+
+    memset(&request, 0, sizeof(request));
+
+    if(r < 0)
+    {
+        printf("Wi-Fi interface %u cannot join \"%s\": error %lld\n", index, ssid, (long long)-r);
+        return 1;
+    }
+
+    printf("Joining \"%s\" with Wi-Fi interface %u\n", ssid, index);
+
+    dos64_wifi_state state = {.size = sizeof(state)};
+    int              last  = -1;
+    unsigned         waited;
+
+    for(waited = 0; waited <= JOIN_MS; waited += STEP_MS)
+    {
+        if((r = dos64_wifi_state_info(index, &state)) < 0)
+        {
+            printf("The state cannot be read: error %lld\n", (long long)-r);
+            return 1;
+        }
+
+        if(state.state != last)
+        {
+            printf("%5u ms: %s\n", waited, state_name(state.state));
+            last = state.state;
+        }
+
+        if(state.state == DOS64_WIFI_STATE_CONNECTED || state.state == DOS64_WIFI_STATE_FAILED ||
+           state.state == DOS64_WIFI_STATE_DISCONNECTED)
+            break;
+
+        dos64_sleep(STEP_MS);
+    }
+
+    if(state.state != DOS64_WIFI_STATE_CONNECTED)
+    {
+        show_state(&state);
+        return 1;
+    }
+
+    // DHCP: the network interface's address, as IPCONFIG shows it.
+    dos64_net_interface net        = {.size = sizeof(net)};
+    bool                configured = false;
+
+    for(unsigned dhcp = 0; dhcp <= DHCP_MS; dhcp += STEP_MS)
+    {
+        if(dos64_wifi_state_info(index, &state) < 0 || state.state != DOS64_WIFI_STATE_CONNECTED) break;
+
+        if(state.net_index >= 0 && dos64_net_interface_info((unsigned)state.net_index, &net) == 0 && net.address)
+        {
+            printf("%5u ms: address %u.%u.%u.%u\n", waited + dhcp, net.address >> 24, net.address >> 16 & 255,
+                   net.address >> 8 & 255, net.address & 255);
+            configured = true;
+            break;
+        }
+
+        dos64_sleep(STEP_MS);
+    }
+
+    show_state(&state);
+
+    if(state.net_index >= 0 && dos64_net_interface_info((unsigned)state.net_index, &net) == 0)
+    {
+        printf("  Interface:   %s, network interface %d\n", net.name, state.net_index);
+        show_ipv4("Address:", net.address);
+        show_ipv4("Subnet mask:", net.netmask);
+        show_ipv4("Router:", net.router);
+
+        for(int d = 0; d < 3 && net.dns[d]; d++) show_ipv4("DNS server:", net.dns[d]);
+    }
+
+    printf("  Frames:      %llu data received, %llu sent, %llu dropped, %llu not decrypted, %llu replayed\n",
+           (unsigned long long)state.rx_data, (unsigned long long)state.tx_data, (unsigned long long)state.rx_dropped,
+           (unsigned long long)state.decrypt_errors, (unsigned long long)state.replays);
+
+    if(!configured) printf("No address from DHCP in %u seconds.\n", DHCP_MS / 1000);
+
+    return configured ? 0 : 1;
+}
+
+static int leave(unsigned index)
+{
+    int64_t r = dos64_wifi_leave(index);
+
+    if(r < 0)
+    {
+        printf("Wi-Fi interface %u cannot leave its network: error %lld\n", index, (long long)-r);
+        return 1;
+    }
+
+    printf("Wi-Fi interface %u left its network\n", index);
+    return 0;
+}
+
+/** Whether a word is @p command, whatever its case. */
+static bool is(const char *word, const char *command)
+{
+    while(*word && toupper((unsigned char)*word) == *command)
+    {
+        word++;
+        command++;
+    }
+
+    return !*word && !*command;
+}
+
 int main(int argc, char **argv)
 {
     int failed = 0;
 
-    if(argc > 1)
+    if(argc >= 4 && is(argv[1], "JOIN"))
+        failed = join((unsigned)atoi(argv[2]), argv[3], argc > 4 ? argv[4] : NULL);
+    else if(argc >= 3 && is(argv[1], "LEAVE"))
+        failed = leave((unsigned)atoi(argv[2]));
+    else if(argc > 1 && (is(argv[1], "JOIN") || is(argv[1], "LEAVE")))
+    {
+        printf("WIFITEST [index]\nWIFITEST JOIN index ssid [passphrase-file]\nWIFITEST LEAVE index\n");
+        failed = 1;
+    }
+    else if(argc > 1)
         failed = scan((unsigned)atoi(argv[1]));
     else
     {

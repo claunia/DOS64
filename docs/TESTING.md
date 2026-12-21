@@ -154,7 +154,12 @@ Each milestone has a directory in `tests/lemu/`, such as `tests/lemu/m1-boot/`, 
 | M24       | On real hardware, an iPhone pairs once, then tethers (DHCP, PING, DNS) each time it is plugged in
 | M25       | On real hardware, `\TESTS\WIFITEST.EXE` lists each Wi-Fi adapter, scans with it and shows the networks in
 |           | range with their channel, signal and security; the kernel log shows each channel's probe request and the
-|           | frames heard there
+|           | frames heard there. `WIFITEST JOIN 0 <ssid> <passphrase file>` joins a WPA2-Personal network (a WPA2/WPA3
+|           | transition network too) and `WIFITEST JOIN 0 <ssid>` an open one: the states go by, DHCP gives an
+|           | address, then PING and DNS work through the adapter; the kernel log shows the authentication, the
+|           | association, each EAPOL message with its replay counter and MIC check, the keys installed, the network
+|           | interface and its first data frames; `WIFITEST LEAVE 0` deauthenticates. The host's `wifi_tests` play
+|           | the access point of the 4-way and group key handshakes, with IEEE 802.11's PSK and CCMP test vectors
 
 ### Debugging with LEMU
 
