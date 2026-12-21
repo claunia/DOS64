@@ -91,6 +91,11 @@ static struct
 
 const nls_country *nls_current(void) { return &current; }
 
+/// The country CONFIG.SYS's COUNTRY named, or a program chose since; 0 while none was.
+static uint16_t named_country;
+
+uint16_t nls_named_country(void) { return named_country; }
+
 /** Reads a whole file into the kernel heap; NULL when it cannot. */
 static uint8_t *read_file(const char *path, size_t max, size_t *size, int64_t *error)
 {
@@ -481,6 +486,7 @@ bool nls_startup(uint16_t country, uint16_t codepage, const char *file, bool giv
 
     if(status < 0 && given) klog("nls", "COUNTRY=%u,%u: error %d", country, codepage, (int)-status);
 
+    named_country = given && status >= 0 ? current.country : 0;
     return status >= 0 || !given;
 }
 
@@ -561,7 +567,11 @@ static int64_t sys_set_country(syscall_frame *frame)
     // The code page stays when the new country has it.
     int64_t status = select(country, current.codepage);
 
-    return status == SYSCALL_ERROR(DOS64_E_INVALID_DATA) ? select(country, 0) : status;
+    if(status == SYSCALL_ERROR(DOS64_E_INVALID_DATA)) status = select(country, 0);
+
+    if(status >= 0) named_country = current.country;
+
+    return status;
 }
 
 static int64_t sys_get_codepage(syscall_frame *frame)

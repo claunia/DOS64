@@ -49,4 +49,10 @@ uint16_t nls_country_codepage(uint16_t country, uint16_t codepage, const char *f
 /** The current country and its tables for the active code page. */
 const nls_country *nls_current(void);
 
+/**
+ * The country CONFIG.SYS's COUNTRY named, or a program chose since, as its DOS code: 0 when none was, the United
+ * States' formats then being only a default. The 802.11 layer's regulatory country (D305).
+ */
+uint16_t nls_named_country(void);
+
 #endif  // DOS64_KERNEL_CORE_NLS_H
