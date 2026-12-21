@@ -84,7 +84,7 @@
 #define MBEDTLS_KEY_EXCHANGE_ECDHE_ECDSA_ENABLED
 #define MBEDTLS_SSL_MAX_CONTENT_LEN 16384
 
-// Memory from the kernel, and text through the library's own snprintf (format.c).
+// Memory from the kernel, and text through the kernel's dos64k_vformat() (format.c, driver ABI 14).
 #define MBEDTLS_PLATFORM_C
 #define MBEDTLS_PLATFORM_MEMORY
 #define MBEDTLS_PLATFORM_NO_STD_FUNCTIONS
