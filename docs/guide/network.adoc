@@ -45,7 +45,8 @@ driver and its address.
 To use a network, you need:
 
 * A network card, or a network adapter plugged in by USB, that DOS64 has a driver for, connected by its cable to the
-network. "`Installing the Network Card's Driver`" lists the cards.
+network. "`Installing the Network Card's Driver`" lists the cards. A Wi-Fi card joins a wireless network instead, as
+"`Joining a Wireless Network`" tells.
 * An address for the card on the network. Most networks have a DHCP server, usually the router at home or the
 office's, that gives one: then you have nothing to set. Otherwise, the network's administrator gives you a fixed
 address, with the network's other settings.
@@ -89,6 +90,8 @@ DOS64 has drivers for these cards:
 |WD8003.SYS |Western Digital and SMC WD8003E, on ISA
 |XENNET.SYS |The network of a Xen virtual machine
 |===
+
+The drivers of Wi-Fi cards are listed in "`Installing the Wi-Fi Card's Driver`".
 
 You do not have to know which of these your card is: INSTALLHW and CONFIGURE find it for you. The driver is loaded
 by a DEVICE= line in your CONFIG.SYS file, so it loads every time DOS64 starts.
