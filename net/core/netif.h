@@ -51,6 +51,13 @@ typedef void (*netif_receiver)(int index, const uint8_t *frame, size_t length);
 /** NET.CFG from the boot drive's \DOS64, read when the first card is added, or the defaults. */
 const netcfg *netif_config(void);
 
+/**
+ * Reads NET.CFG from the boot drive's \DOS64 again into @p config, the defaults when it is not there, without logging
+ * its errors, which netif_config() logged: as the 802.11 layer does for each Wi-Fi device added, so that networks saved
+ * since DOS64 started are joined (D296). False when it is not there or cannot be read.
+ */
+bool netif_read_config(netcfg *config);
+
 /** Sets what receives the frames: the stack. */
 void netif_set_receiver(netif_receiver receiver);
 

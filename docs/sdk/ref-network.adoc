@@ -861,6 +861,10 @@ authenticates with the access point, by SAE for WPA3-Personal, associates with i
 agrees its keys with it; it is then a network interface, numbered as `dos64_net_interface_info` numbers them, which the
 network's DHCP server configures unless `NET.CFG` says otherwise. A network the interface joined before is left first.
 
+DOS64 joins the Wi-Fi networks that `NET.CFG` saves by itself, when it starts and whenever a Wi-Fi card is added. Once
+a program joins a network with `dos64_wifi_join`, or leaves one with `dos64_wifi_leave`, the card no longer joins them
+by itself until it is added again or DOS64 restarts: the program has the card.
+
 The passphrase is never written to the kernel's log. The kernel keeps only the key it makes of it for WPA2, and the
 passphrase itself until the join starts, for WPA3's SAE. The program should clear its own copy once the call returns.
 
@@ -942,7 +946,8 @@ Description::
 --
 The `dos64_wifi_leave` function has Wi-Fi interface `index` leave the network it joined, telling the access point, or
 stop joining one. The network interface it was goes away, with its address, and the interface's state becomes
-`DOS64_WIFI_STATE_DISCONNECTED`. An interface that joined no network stays as it is.
+`DOS64_WIFI_STATE_DISCONNECTED`. An interface that joined no network stays as it is. A network left is not joined
+again by itself, even one that `NET.CFG` saves, until the card is added again or DOS64 restarts.
 --
 
 Returns::

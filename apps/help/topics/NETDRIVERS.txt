@@ -68,15 +68,15 @@ of buffers of their own, and do no checksum or segmentation offloads.
 
 RTL8XXXU.SYS, RTW88.SYS and IWX.SYS, Wi-Fi drivers, scan for the networks
 in range and join open, WPA2-Personal and WPA3-Personal networks, through
-NET SCAN and NET JOIN; a card joined to a network becomes a network
-interface.
+NET SCAN and NET JOIN, or by themselves those NET.CFG's Wi-Fi sections
+save; a card joined to a network becomes a network interface.
 
 SMB.SYS, FTP, TELNET, PING and other network programs need a card's driver
 loaded first.
 
 Related: <E1000.SYS>, <RTL8139.SYS>, <3C905.SYS>, <NE2000.SYS>,
 <VIRTIO.SYS>, <USBNET.SYS>, <RTL8XXXU.SYS>, <RTW88.SYS>, <IWX.SYS>,
-<IPCONFIG>,
+<IPCONFIG>, <NET.CFG>,
 <SMB.SYS>, <INSTALLHW>, <DEVICE>, <DEVLOAD>
 .page Examples
   DEVICE=C:\DOS64\E1000.SYS

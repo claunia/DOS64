@@ -1,0 +1,107 @@
+.topic NET.CFG
+.title NET.CFG (the network's settings)
+NET.CFG holds the network's settings: the network cards' Ethernet
+addresses, the IP address of each card, by DHCP or fixed, and the Wi-Fi
+networks to join. DOS64 reads it from \DOS64\NET.CFG on the drive it
+started from. The file is optional: without it, every card asks DHCP for
+its address and no Wi-Fi network is joined by itself. <CONFIGURE> writes
+it, NET JOIN /SAVE and NET FORGET change its Wi-Fi networks, and it may be
+written with <EDIT> too.
+
+Its settings come in sections, as Novell's and Microsoft's network clients
+had them: a section's name starts at the left margin, and its settings are
+indented below it. Case does not matter. A ; starts a comment, except
+between double quotes, and so does # as a line's first character.
+
+  Link Driver driver    A network card driver's settings, named as its
+                        file without .SYS (E1000, VIRTIO...), or AUTO for
+                        every driver no section names:
+    Node Address addr   The card's Ethernet address, as 525400123456.
+    MTU n               The largest packet it sends, 576 to 9000.
+    Frame Ethernet_II   The only frame type there is.
+  Protocol TCPIP        A card's IP settings, up to four sections:
+    IP_Address addr     A fixed address, or DHCP, which is the default.
+    IP_Netmask mask     The subnet mask of a fixed address.
+    IP_Router addr      The router, the default gateway.
+    DNS_Server addr     A DNS server; up to three lines.
+    Domain_Name name    The domain added to names without a dot.
+    Host_Name name      The computer's name.
+    Bind driver [#n]    The card: its driver, and #2 for its second card.
+  Wi-Fi                 Wi-Fi networks to join, up to four sections: see
+                        the Wi-Fi page.
+
+A Protocol TCPIP section without Bind takes the first card no other
+section names. With no Protocol TCPIP section, every card uses DHCP; with
+one, a card that no section takes has no address.
+
+A line DOS64 does not understand is left out, and the kernel's log tells
+its number and what is wrong; the rest is read. NET.CFG is read as the
+first network card is added, and its Wi-Fi networks again whenever a Wi-Fi
+card is added.
+.page Wi-Fi
+A Wi-Fi section lists the networks DOS64 joins by itself, as it starts and
+whenever a Wi-Fi card is added, as a USB adapter plugged in:
+
+  Wi-Fi
+      Bind driver [#n]
+      Network "name" Passphrase "passphrase"
+      Network "name"
+
+  Network     A network's name, as NET SCAN lists it, and its passphrase;
+              an open network has none. Up to 16 networks in all.
+  Bind        Optional: the Wi-Fi card the section's networks are for, by
+              its driver, as RTL8XXXU, and #2 for its second card. A card
+              joins the networks of the section that names it, or else
+              those of the first section without Bind.
+
+Names and passphrases are written between double quotes, and a quote
+within one is written twice: Network "Cafe ""Central""". One without
+blanks, quotes or ; may be written without quotes. Every other character
+is kept as it is, those beyond ASCII too, and case matters: Home and HOME
+are two networks. A name has 1 to 32 characters; a passphrase has 8 to 63
+characters, or 64 hexadecimal digits, for WPA2, and 1 to 64 for a network
+of WPA3 alone. Control characters, as a tab, cannot be written, so a
+network whose name has one cannot be saved.
+
+After the card's first scan, DOS64 joins the first network of the list
+that is in range, in the file's order, which is the order of preference:
+not the strongest. When it cannot be joined, as for a wrong passphrase or
+an access point that does not answer, the next one in range is tried, and
+each once. When none is joined, DOS64 tries again only after another scan,
+as NET SCAN's, or when the card is added again. When a connection to a
+saved network ends, DOS64 scans and tries the list again. Once NET JOIN,
+NET SCAN or NET LEAVE joins or leaves a network, DOS64 joins none by
+itself until the card is added again or DOS64 restarts. Each step is in
+the kernel's log, with a passphrase's length, never the passphrase.
+
+NET.CFG holds the passphrases as they were typed, in the clear, as Novell's
+NET.CFG held passwords: anyone who can read the file can read them. Keep
+NET.CFG as you would keep a password, and leave it out of copies you give
+away.
+
+NET JOIN network /SAVE saves a network once it is joined, and NET SCAN asks
+whether to, after a join; NET FORGET network takes it out. CONFIGURE's
+Wi-Fi networks page lists, adds, removes and orders them.
+
+Related: <NET>, <CONFIGURE>, <IPCONFIG>, <NETDRIVERS>, <RTL8XXXU.SYS>,
+<RTW88.SYS>, <IWX.SYS>
+.page Examples
+  Protocol TCPIP
+      IP_Address 192.168.1.20
+      IP_Netmask 255.255.255.0
+      IP_Router 192.168.1.1
+      DNS_Server 192.168.1.1
+      Bind E1000
+    Gives E1000.SYS's card a fixed address.
+
+  Wi-Fi
+      Network "Home" Passphrase "correct horse battery"
+      Network "Office Guests"
+    Joins Home when it is in range, or else the open network Office
+    Guests.
+
+  Wi-Fi
+      Bind RTW88
+      Network "Lab" Passphrase "x;y ""quoted"" z"
+    Joins Lab with RTW88.SYS's card only; its passphrase is
+    x;y "quoted" z.

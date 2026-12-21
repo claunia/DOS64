@@ -275,3 +275,81 @@ TEST(NetCfg, BindOfAMissingCardConfiguresNothing)
     EXPECT_TRUE(Parse("Protocol TCPIP\n  Bind E1000\n", config).empty());
     EXPECT_EQ(nullptr, netcfg_find_tcpip(&config, cards, 1, 0));
 }
+
+TEST(NetCfg, ReadsWiFiSections)
+{
+    netcfg config;
+    auto   errors = Parse("Protocol TCPIP\r\n"
+                          "    IP_Address DHCP\r\n"
+                          "wi-fi ; the networks to join\r\n"
+                          "    Network \"Home; mine\" Passphrase \"a \"\"quoted\"\" one\" ; a comment\r\n"
+                          "    network Office\r\n"
+                          "Wi-Fi\r\n"
+                          "    Bind iwx #2\r\n"
+                          "    Network \"Caf\xC3\xA9\"\r\n",
+                          config);
+
+    EXPECT_TRUE(errors.empty());
+    EXPECT_FALSE(config.every_card);
+    ASSERT_EQ(2, config.wifi_section_count);
+    EXPECT_STREQ("", config.wifi_sections[0].bind);
+    EXPECT_STREQ("IWX", config.wifi_sections[1].bind);
+    EXPECT_EQ(2, config.wifi_sections[1].bind_number);
+    ASSERT_EQ(3, config.wifi_count);
+    EXPECT_EQ(std::string("Home; mine"), std::string(reinterpret_cast<const char *>(config.wifi[0].network.ssid),
+                                                     config.wifi[0].network.ssid_length));
+    EXPECT_STREQ("a \"quoted\" one", config.wifi[0].network.passphrase);
+    EXPECT_EQ(0, config.wifi[0].section);
+    EXPECT_EQ(0, config.wifi[1].network.passphrase_length);
+    EXPECT_EQ(1, config.wifi[2].section);
+    EXPECT_EQ(5, config.wifi[2].network.ssid_length);
+
+    EXPECT_EQ(1, netcfg_find_wifi(&config, "IWX", 2));
+    EXPECT_EQ(0, netcfg_find_wifi(&config, "IWX", 1));
+    EXPECT_EQ(0, netcfg_find_wifi(&config, "RTL8XXXU", 1));
+}
+
+TEST(NetCfg, WiFiSectionsBoundOnly)
+{
+    netcfg config;
+
+    EXPECT_TRUE(Parse("Wi-Fi\n  Bind RTW88\n  Network A\n", config).empty());
+    EXPECT_TRUE(config.every_card);
+    EXPECT_EQ(0, netcfg_find_wifi(&config, "rtw88", 1));
+    EXPECT_EQ(-1, netcfg_find_wifi(&config, "RTW88", 2));
+    EXPECT_EQ(-1, netcfg_find_wifi(&config, "IWX", 1));
+
+    netcfg_default(&config);
+    EXPECT_EQ(-1, netcfg_find_wifi(&config, "IWX", 1));
+}
+
+TEST(NetCfg, ReportsBadWiFiLines)
+{
+    netcfg config;
+    auto   errors = Parse("Wi-Fi\n"
+                          "  Network \"not ended\n"            // 2
+                          "  Network \"x\" Passphrase \"\"\n"  // 3
+                          "  Network \"tab\there\"\n"          // 4
+                          "  Bind IWX #0\n"                    // 5
+                          "  Frame Ethernet_II\n"              // 6
+                          "  Network \"Good\" Passphrase \"12345678\"\n",
+                          config);
+
+    ASSERT_EQ(5u, errors.size());
+    EXPECT_EQ(2u, errors[0].line);
+    EXPECT_EQ(3u, errors[1].line);
+    EXPECT_EQ(4u, errors[2].line);
+    EXPECT_EQ(5u, errors[3].line);
+    EXPECT_EQ(6u, errors[4].line);
+    ASSERT_EQ(1, config.wifi_count);
+    EXPECT_STREQ("12345678", config.wifi[0].network.passphrase);
+    EXPECT_STREQ("", config.wifi_sections[0].bind);
+}
+
+TEST(NetCfg, SemicolonsInQuotesAreNoCommentsElsewhereTheyAre)
+{
+    netcfg config;
+
+    EXPECT_TRUE(Parse("Protocol TCPIP\n  Host_Name DOS64 ; \"quoted\n", config).empty());
+    EXPECT_STREQ("DOS64", config.tcpip[0].host_name);
+}

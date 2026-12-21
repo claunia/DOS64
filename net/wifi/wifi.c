@@ -32,6 +32,11 @@
  * connected, the device becomes a network interface of the stack, as a NIC driver's card, and DHCP configures it; it
  * goes away as the connection ends, and the filter takes every frame again.
  *
+ * The networks NET.CFG saves for a device (D296) are read again as it is added, and joined by the layer itself once a
+ * scan ends while the device has joined none: the first heard, in NET.CFG's order, then the next when a join fails,
+ * each tried once in a round. A connection of theirs that ends starts a scan, and a round again; any other scan that
+ * ends with the device idle does too. A program's join or leave stops it until the device is added again.
+ *
  * The device's functions may wait, and the kernel's deferred work, the driver's receiving included, may run while they
  * do: the device's busy flag keeps the layer's calls from overlapping, and its generation tells a step that the device
  * went away while it waited. The layer never calls the device while it takes a frame in: what it sends then waits for
@@ -43,6 +48,7 @@
 #include <dos64/driver.h>
 #include <dos64/syscalls.h>
 #include <net/addr.h>
+#include <net/autojoin.h>
 #include <net/wifi.h>
 
 #include "core/log.h"
@@ -108,6 +114,14 @@ typedef struct
     unsigned     queue_head, queue_count;
     bool         receiving;  ///< A frame received is being handled: nothing calls the device.
     uint64_t     counts_logged;
+
+    // NET.CFG's networks, which the layer joins itself (D296).
+    wificfg_network saved[NETCFG_MAX_WIFI];
+    unsigned        saved_count;
+    uint32_t        saved_tried;      ///< A bit for each tried in this round.
+    int             saved_current;    ///< The one being joined, or connected; -1 for none.
+    bool            saved_connected;  ///< It connected.
+    bool            auto_off;         ///< A program joined or left: not until the device is added again.
 
     // The network interface it is while connected.
     dos64_net_device net;
@@ -222,7 +236,15 @@ static void log_network(const wifi_interface *i, const wifi_bss *b, const char *
          rate / 2, rate & 1 ? ".5" : "", ssid, b->hidden ? " (hidden)" : "");
 }
 
-/** Ends a scan: back to the channel before it, with the filter as it was, and the networks heard logged. */
+// NET.CFG's networks, below with the system calls.
+static void auto_round(wifi_interface *i);
+static void auto_check(wifi_interface *i);
+static void auto_load(wifi_interface *i);
+
+/**
+ * Ends a scan: back to the channel before it, with the filter as it was, and the networks heard logged; then NET.CFG's
+ * networks are joined, when the device is idle.
+ */
 static void finish(wifi_interface *i)
 {
     dos64_wifi_device *d          = i->device;
@@ -245,6 +267,8 @@ static void finish(wifi_interface *i)
          i->probes_failed, i->channels[back].number);
 
     for(unsigned n = 0; n < i->table.count; n++) log_network(i, &i->table.entries[n], "");
+
+    auto_round(i);
 }
 
 /** Runs the scan's steps that are due on interface @p i. */
@@ -788,6 +812,7 @@ static void service(wifi_interface *i)
     if(!flush(i)) return;
 
     log_counts(i, now);
+    auto_check(i);
     i->busy = false;
 
     if(i->net_blocked && i->net_registered && !i->queue_count)
@@ -854,6 +879,9 @@ DOS64_KERNEL_API int dos64k_wifi_register(dos64_wifi_device *device)
     i->device = device;
     klog("wifi", "%s: %s device %s, %u channels from %u to %u MHz", device->name, device->driver,
          net_format_mac(device->mac, mac), i->channel_count, i->channels[0].mhz, i->channels[i->channel_count - 1].mhz);
+
+    // NET.CFG's networks, joined after the first scan.
+    auto_load(i);
 
     // Every frame, on the first channel; then a first scan.
     i->busy = true;
@@ -1057,6 +1085,217 @@ static int64_t sys_networks(syscall_frame *frame)
     return n;
 }
 
+/**
+ * Starts joining network @p ssid, of access point @p bssid or the strongest when NULL, with @p passphrase, wiped here:
+ * PSK's PMK made at once when the passphrase is one PSK takes, else kept for SAE until the join starts. 0, or
+ * -DOS64_E_INVALID_PARAMETER for a name or passphrase no join takes.
+ */
+static int request_join(wifi_interface *i, const uint8_t *ssid, uint8_t ssid_length, const uint8_t *bssid,
+                        char *passphrase, size_t phrase)
+{
+    uint8_t pmk[WIFI_PMK_LENGTH];
+    bool    valid = ssid_length >= 1 && ssid_length <= WIFI_SSID_MAX && phrase <= WIFI_PASSWORD_MAX;
+    bool    psk   = false;
+
+    // The PMK of PSK, PBKDF2's 4096 rounds, when the passphrase is one PSK takes; SAE takes any of 1 to 64
+    // characters, and reckons with it as it joins.
+    if(valid && phrase)
+    {
+        psk   = wifi_passphrase_valid(passphrase, phrase) && wifi_pmk(passphrase, phrase, ssid, ssid_length, pmk);
+        valid = psk || wifi_sae_password_valid(passphrase, phrase);
+    }
+
+    if(!valid)
+    {
+        base_memset(passphrase, 0, phrase);
+        base_memset(pmk, 0, sizeof(pmk));
+        return -DOS64_E_INVALID_PARAMETER;
+    }
+
+    if(i->joining || i->sta.state != DOS64_WIFI_STATE_DISCONNECTED) leave(i);
+
+    char    name[40];
+    uint8_t zero[6] = {0};
+
+    base_memcpy(i->join_ssid, ssid, ssid_length);
+    i->join_ssid_length = ssid_length;
+    base_memcpy(i->join_bssid, bssid ? bssid : zero, 6);
+    i->join_any     = !bssid || !base_memcmp(bssid, zero, 6);
+    i->join_scanned = false;
+    i->pmk_valid    = psk;
+    base_memcpy(i->pmk, pmk, sizeof(pmk));
+    base_memset(pmk, 0, sizeof(pmk));
+    base_memcpy(i->password, passphrase, phrase);
+    i->password_length = (uint8_t)phrase;
+    base_memset(passphrase, 0, phrase);
+
+    i->sta.state   = DOS64_WIFI_STATE_SEARCHING;
+    i->sta.failure = DOS64_WIFI_FAIL_NONE;
+    i->sta.status  = 0;
+    i->sta.reason  = 0;
+    i->joining     = true;
+
+    wifi_printable_ssid(i->join_ssid, i->join_ssid_length, name, sizeof(name));
+
+    if(phrase)
+        klog("wifi", "%s: joining \"%s\" asked, with a passphrase of %zu characters%s", name_of(i), name, phrase,
+             psk ? "" : ", which only SAE takes");
+    else
+        klog("wifi", "%s: joining \"%s\" asked, without a passphrase", name_of(i), name);
+
+    return start_timer(i) ? 0 : -DOS64_E_NOT_READY;
+}
+
+/// NET.CFG's networks (D296).
+
+/** The printable name of saved network @p k. */
+static void saved_name(const wifi_interface *i, int k, char *out, size_t size)
+{ wifi_printable_ssid(i->saved[k].ssid, i->saved[k].ssid_length, out, size); }
+
+/** Forgets NET.CFG's networks, their passphrases wiped. */
+static void auto_forget(wifi_interface *i)
+{
+    base_memset(i->saved, 0, sizeof(i->saved));
+    i->saved_count     = 0;
+    i->saved_tried     = 0;
+    i->saved_current   = -1;
+    i->saved_connected = false;
+}
+
+/** Reads the networks NET.CFG saves for the device being added, and logs how many, never their passphrases. */
+static void auto_load(wifi_interface *i)
+{
+    static netcfg scratch;
+    unsigned      number = 1;
+
+    auto_forget(i);
+
+    // Which of its driver's devices it is, from 1, as Bind numbers them.
+    for(wifi_interface *k = interfaces; k < i; k++)
+        if(k->device && !base_strcasecmp(k->device->driver, i->device->driver)) number++;
+
+    netif_read_config(&scratch);
+
+    unsigned count  = wifi_autojoin_networks(&scratch, i->device->driver, number, i->saved, NETCFG_MAX_WIFI);
+    unsigned others = scratch.wifi_count;
+
+    base_memset(&scratch, 0, sizeof(scratch));
+    i->saved_count = count < NETCFG_MAX_WIFI ? count : NETCFG_MAX_WIFI;
+
+    if(i->saved_count)
+        klog("wifi", "%s: NET.CFG saves %u network%s to join, after the scan", name_of(i), i->saved_count,
+             i->saved_count == 1 ? "" : "s");
+    else if(others)
+        klog("wifi", "%s: none of NET.CFG's %u Wi-Fi networks is for it: their sections' Bind names another device",
+             name_of(i), others);
+}
+
+/** Whether the device has joined no network, nor joins one: a round may start. */
+static bool auto_idle(const wifi_interface *i)
+{
+    return !i->joining && !i->joined && !i->net_registered &&
+           (i->sta.state == DOS64_WIFI_STATE_DISCONNECTED || i->sta.state == DOS64_WIFI_STATE_FAILED);
+}
+
+/** Joins the next saved network heard, not yet tried in this round; or ends the round, saying why. */
+static void auto_next(wifi_interface *i)
+{
+    for(;;)
+    {
+        int  k = wifi_autojoin_choose(i->saved, i->saved_count, i->saved_tried, &i->table);
+        char name[40];
+
+        i->saved_current   = -1;
+        i->saved_connected = false;
+
+        if(k < 0)
+        {
+            if(i->saved_tried)
+                klog("wifi", "%s: no other network of NET.CFG's was heard: none joined", name_of(i));
+            else
+                klog("wifi", "%s: none of NET.CFG's %u network%s was heard", name_of(i), i->saved_count,
+                     i->saved_count == 1 ? "" : "s");
+
+            return;
+        }
+
+        char passphrase[WIFICFG_PASSPHRASE_MAX + 1];
+        int  r;
+
+        i->saved_tried |= 1u << k;
+        saved_name(i, k, name, sizeof(name));
+        klog("wifi", "%s: joining \"%s\", NET.CFG's network %d of %u", name_of(i), name, k + 1, i->saved_count);
+
+        base_memcpy(passphrase, i->saved[k].passphrase, sizeof(passphrase));
+        r = request_join(i, i->saved[k].ssid, i->saved[k].ssid_length, NULL, passphrase, i->saved[k].passphrase_length);
+        base_memset(passphrase, 0, sizeof(passphrase));
+
+        if(r == 0)
+        {
+            i->saved_current = k;
+            return;
+        }
+
+        klog("wifi", "%s: \"%s\" cannot be joined (error %d): its passphrase in NET.CFG is not one a network takes",
+             name_of(i), name, -r);
+    }
+}
+
+/** A round, when the device is idle, has NET.CFG's networks and no program took it over: after each scan. */
+static void auto_round(wifi_interface *i)
+{
+    if(i->auto_off || !i->saved_count || i->saved_current >= 0 || !auto_idle(i)) return;
+
+    i->saved_tried = 0;
+    auto_next(i);
+}
+
+/** Follows the join of a saved network at each tick: the next one when it fails, a new round when it is lost. */
+static void auto_check(wifi_interface *i)
+{
+    if(i->auto_off || i->saved_current < 0 || i->joining) return;
+
+    char name[40];
+
+    saved_name(i, i->saved_current, name, sizeof(name));
+
+    if(i->sta.state == DOS64_WIFI_STATE_CONNECTED && !i->saved_connected)
+    {
+        i->saved_connected = true;
+        klog("wifi", "%s: joined \"%s\", from NET.CFG", name_of(i), name);
+        return;
+    }
+
+    // The connection is torn down at the next tick: then the device may scan.
+    if(i->sta.state != DOS64_WIFI_STATE_FAILED || i->joined || i->net_registered) return;
+
+    const char *why = wifi_failure_name(i->sta.failure);
+
+    if(i->saved_connected)
+    {
+        klog("wifi", "%s: the connection to \"%s\" ended (%s): scanning to join NET.CFG's networks again", name_of(i),
+             name, why);
+        i->saved_current   = -1;
+        i->saved_connected = false;
+        start_scan(i);
+        return;
+    }
+
+    klog("wifi", "%s: \"%s\" not joined (%s): NET.CFG's next network heard is tried", name_of(i), name, why);
+    auto_next(i);
+}
+
+/** A program joins or leaves: NET.CFG's networks are left to it until the device is added again. */
+static void auto_stop(wifi_interface *i, const char *what)
+{
+    if(i->auto_off || !i->saved_count) return;
+
+    klog("wifi", "%s: a program %s: NET.CFG's networks are not joined again until the device is added again",
+         name_of(i), what);
+    auto_forget(i);
+    i->auto_off = true;
+}
+
 static int64_t sys_join(syscall_frame *frame)
 {
     wifi_interface *i = interface_at(SYSCALL_ARG0(frame));
@@ -1074,62 +1313,24 @@ static int64_t sys_join(syscall_frame *frame)
 
     base_memset(&join, 0, sizeof(join));
 
-    if((r = user_read(&join, from, size < sizeof(join) ? size : sizeof(join))) < 0) return r;
-
-    uint8_t pmk[WIFI_PMK_LENGTH];
-    bool    valid =
-        join.ssid_length >= 1 && join.ssid_length <= WIFI_SSID_MAX && join.passphrase_length <= WIFI_PASSWORD_MAX;
-    size_t phrase = join.passphrase_length;
-    bool   psk    = false;
-
-    // The PMK of PSK, PBKDF2's 4096 rounds, when the passphrase is one PSK takes; SAE takes any of 1 to 64
-    // characters, and reckons with it as it joins. The request's copy is wiped at once.
-    if(valid && phrase)
+    if((r = user_read(&join, from, size < sizeof(join) ? size : sizeof(join))) < 0)
     {
-        psk   = wifi_passphrase_valid(join.passphrase, phrase) &&
-                wifi_pmk(join.passphrase, phrase, (const uint8_t *)join.ssid, join.ssid_length, pmk);
-        valid = psk || wifi_sae_password_valid(join.passphrase, phrase);
+        base_memset(&join, 0, sizeof(join));
+        return r;
     }
 
-    if(!valid)
-    {
-        base_memset(join.passphrase, 0, sizeof(join.passphrase));
-        base_memset(pmk, 0, sizeof(pmk));
-        return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
-    }
+    // The request's copy of the passphrase is wiped by the join, which checks the name and passphrase first.
+    int e = join.passphrase_length > WIFI_PASSWORD_MAX
+                ? -DOS64_E_INVALID_PARAMETER
+                : request_join(i, (const uint8_t *)join.ssid, join.ssid_length, join.bssid, join.passphrase,
+                               join.passphrase_length);
 
-    if(i->joining || i->sta.state != DOS64_WIFI_STATE_DISCONNECTED) leave(i);
+    base_memset(&join, 0, sizeof(join));
 
-    char    ssid[40];
-    uint8_t zero[6] = {0};
+    if(e < 0) return SYSCALL_ERROR(-e);
 
-    base_memcpy(i->join_ssid, join.ssid, join.ssid_length);
-    i->join_ssid_length = join.ssid_length;
-    base_memcpy(i->join_bssid, join.bssid, 6);
-    i->join_any     = !base_memcmp(join.bssid, zero, 6);
-    i->join_scanned = false;
-    i->pmk_valid    = psk;
-    base_memcpy(i->pmk, pmk, sizeof(pmk));
-    base_memset(pmk, 0, sizeof(pmk));
-    base_memcpy(i->password, join.passphrase, phrase);
-    i->password_length = (uint8_t)phrase;
-    base_memset(join.passphrase, 0, sizeof(join.passphrase));
-
-    i->sta.state   = DOS64_WIFI_STATE_SEARCHING;
-    i->sta.failure = DOS64_WIFI_FAIL_NONE;
-    i->sta.status  = 0;
-    i->sta.reason  = 0;
-    i->joining     = true;
-
-    wifi_printable_ssid(i->join_ssid, i->join_ssid_length, ssid, sizeof(ssid));
-
-    if(phrase)
-        klog("wifi", "%s: joining \"%s\" asked, with a passphrase of %zu characters%s", name_of(i), ssid, phrase,
-             psk ? "" : ", which only SAE takes");
-    else
-        klog("wifi", "%s: joining \"%s\" asked, without a passphrase", name_of(i), ssid);
-
-    return start_timer(i) ? 0 : SYSCALL_ERROR(DOS64_E_NOT_READY);
+    auto_stop(i, "joined a network");
+    return 0;
 }
 
 static int64_t sys_leave(syscall_frame *frame)
@@ -1138,7 +1339,11 @@ static int64_t sys_leave(syscall_frame *frame)
 
     if(!i) return SYSCALL_ERROR(DOS64_E_NO_MORE_FILES);
 
-    if(i->joining || i->sta.state != DOS64_WIFI_STATE_DISCONNECTED) leave(i);
+    if(i->joining || i->sta.state != DOS64_WIFI_STATE_DISCONNECTED)
+    {
+        auto_stop(i, "left the network");
+        leave(i);
+    }
 
     return 0;
 }

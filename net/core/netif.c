@@ -70,48 +70,68 @@ static void config_error(void *context, unsigned line, const char *message)
     klog("net", "NET.CFG line %u: %s", line, message);
 }
 
-const netcfg *netif_config(void)
+/**
+ * Reads NET.CFG into @p config, on top of the defaults, its errors told to @p error when it is not NULL, and with
+ * @p log what it holds logged. False when it is not there or cannot be read.
+ */
+static bool read_config(netcfg *config, netcfg_error error, bool log)
 {
-    if(config_read) return &config;
-
-    config_read = true;
-    netcfg_default(&config);
+    netcfg_default(config);
 
     int boot = drives_boot();
 
-    if(boot < 0) return &config;
+    if(boot < 0) return false;
 
     char       path[] = "?:\\DOS64\\NET.CFG";
     fs_volume *volume;
     fs_entry   entry;
     size_t     length;
+    bool       read = false;
 
     path[0] = (char)('A' + boot);
 
     if(vfs_lookup(path, &volume, &entry) != FS_OK || entry.size > NETCFG_MAX_BYTES)
     {
-        klog("net", "no %s: every card, by DHCP", path);
-        return &config;
+        if(log) klog("net", "no %s: every card, by DHCP", path);
+
+        return false;
     }
 
     char *text = kmalloc((size_t)entry.size + 1);
 
     if(text && vfs_read_file(path, text, (size_t)entry.size, &length) == FS_OK)
     {
-        unsigned errors = netcfg_parse(text, length, &config, config_error, NULL);
+        unsigned errors = netcfg_parse(text, length, config, error, NULL);
 
-        if(config.every_card)
-            klog("net", "%s: %u link sections, every card by DHCP, %u errors", path, config.link_count, errors);
-        else
-            klog("net", "%s: %u link sections, %u TCP/IP sections, %u errors", path, config.link_count,
-                 config.tcpip_count, errors);
+        read = true;
+
+        if(log && config->every_card)
+            klog("net", "%s: %u link sections, every card by DHCP, %u Wi-Fi networks, %u errors", path,
+                 config->link_count, config->wifi_count, errors);
+        else if(log)
+            klog("net", "%s: %u link sections, %u TCP/IP sections, %u Wi-Fi networks, %u errors", path,
+                 config->link_count, config->tcpip_count, config->wifi_count, errors);
+
+        // The passphrases are kept in the configuration only.
+        base_memset(text, 0, length);
     }
-    else
+    else if(log)
         klog("net", "cannot read %s", path);
 
     kfree(text);
+    return read;
+}
+
+const netcfg *netif_config(void)
+{
+    if(config_read) return &config;
+
+    config_read = true;
+    read_config(&config, config_error, true);
     return &config;
 }
+
+bool netif_read_config(netcfg *config) { return read_config(config, NULL, false); }
 
 void netif_set_receiver(netif_receiver r) { receiver = r; }
 

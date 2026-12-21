@@ -25,6 +25,6 @@ dos64_add_unit_test(net_tests
             tcp_tests.cpp "${net}/core/addr.c" "${net}/core/checksum.c" "${net}/core/dhcp.c" "${net}/core/dns.c"
             "${net}/core/icmp.c" "${net}/core/netcfg.c" "${net}/core/printers.c" "${net}/core/stack.c"
             "${net}/core/tcp.c" "${net}/core/udp.c"
-    LIBRARIES dos64_base)
+    LIBRARIES dos64_base dos64_wificfg)
 target_include_directories(net_tests PRIVATE "${net}/include" "${net}"
                                              "${PROJECT_SOURCE_DIR}/kernel/include")

@@ -21,7 +21,9 @@ with its passphrase, at 802.11b and g's speeds, up to 54 Mbit/s; a network
 that takes both WPA2 and WPA3 is joined with WPA3. Once joined, the adapter
 is a network interface like a network card, which DHCP configures as
 NET.CFG says, under the driver's name, RTL8XXXU. NET SCAN lists the
-networks and joins one, and NET JOIN joins one by its name.
+networks and joins one, and NET JOIN joins one by its name. The networks
+NET.CFG's Wi-Fi sections save are joined by themselves as the adapter is
+added: see <NET.CFG>.
 
 Syntax (in CONFIG.SYS, or after DEVLOAD):
 

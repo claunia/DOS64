@@ -37,10 +37,14 @@
  *         Bind VIRTIO             ; the card it configures: its driver, and #2 for the driver's second card
  *     Protocol TCPIP              ; another card's, up to four sections
  *         IP_Address DHCP
+ *     Wi-Fi                       ; the Wi-Fi networks to join, up to four sections (D296, lib/wificfg)
+ *         Bind RTL8XXXU           ; optional: the adapter, as TCP/IP's Bind names a card
+ *         Network "Home" Passphrase "correct horse"
  *
  * Each Protocol TCPIP section configures one card: the one its BIND names (the driver's first card without a number),
  * or, without BIND, the first card no other section's BIND names and no earlier section took. With no Protocol TCPIP
- * section, every card asks DHCP for its address.
+ * section, every card asks DHCP for its address. A Wi-Fi adapter joins the networks of the Wi-Fi section whose Bind
+ * names it, or else of the first without Bind.
  */
 
 #ifndef DOS64_NET_NETCFG_H
@@ -49,6 +53,8 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+
+#include <wificfg/wificfg.h>
 
 #ifdef __cplusplus
 extern "C"
@@ -60,6 +66,9 @@ extern "C"
 #define NETCFG_MAX_DNS   3
 #define NETCFG_NAME      16  ///< A driver's name, with its terminator.
 #define NETCFG_TEXT      64  ///< A host or domain name, with its terminator.
+
+#define NETCFG_MAX_WIFI_SECTIONS 4
+#define NETCFG_MAX_WIFI          16  ///< Wi-Fi networks, in every section.
 
     /** A Link Driver section: the settings of a NIC driver's cards. */
     typedef struct
@@ -85,6 +94,20 @@ extern "C"
         uint8_t  bind_number;        ///< Which of the driver's cards, from 1: BIND's "#2", or 1.
     } netcfg_tcpip;
 
+    /** A Wi-Fi section: the adapter its networks are for. */
+    typedef struct
+    {
+        char    bind[NETCFG_NAME];  ///< The adapter's driver, upper case; empty without Bind, for every adapter.
+        uint8_t bind_number;        ///< Which of the driver's adapters, from 1.
+    } netcfg_wifi_section;
+
+    /** A Wi-Fi network to join, of a Wi-Fi section. */
+    typedef struct
+    {
+        wificfg_network network;
+        uint8_t         section;  ///< Its section, in wifi_sections.
+    } netcfg_wifi;
+
     typedef struct
     {
         netcfg_link  links[NETCFG_MAX_LINKS];
@@ -92,6 +115,11 @@ extern "C"
         netcfg_tcpip tcpip[NETCFG_MAX_TCPIP];
         uint8_t      tcpip_count;
         bool         every_card;  ///< No Protocol TCPIP section: tcpip[0], DHCP, applies to every card.
+
+        netcfg_wifi_section wifi_sections[NETCFG_MAX_WIFI_SECTIONS];
+        uint8_t             wifi_section_count;
+        netcfg_wifi         wifi[NETCFG_MAX_WIFI];  ///< In the file's order.
+        uint8_t             wifi_count;
     } netcfg;
 
     /** Told of each line that is wrong, by its number from 1, before the parse goes on with the next. */
@@ -115,6 +143,12 @@ extern "C"
      */
     const netcfg_tcpip *netcfg_find_tcpip(const netcfg *config, const char *const *drivers, unsigned count,
                                           unsigned card);
+
+    /**
+     * The Wi-Fi section whose networks the @p number th Wi-Fi adapter of @p driver, from 1, joins: the one whose Bind
+     * names it, or else the first without Bind. Its index in wifi_sections, or -1 for none.
+     */
+    int netcfg_find_wifi(const netcfg *config, const char *driver, unsigned number);
 
 #ifdef __cplusplus
 }

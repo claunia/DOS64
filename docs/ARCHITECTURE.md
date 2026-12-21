@@ -2851,7 +2851,9 @@ by several components. `lib/smb` came back with the SMB server, SERVER.EXE: the 
 SMB.SYS share (`crypto.c`, `ntlm.c`). `lib/efiboot` came with SETUP: the UEFI boot entries that it and SYS make, and the
 loader on the EFI System partition, which SYS and PKG write. `lib/pkg` came with the packages: their format, which PKG,
 SETUP and the host tools share (D213). `lib/ansi` came back with LOCK: the parser of ANSI.SYS reads LOCK's screens too,
-LOCK.TXT and LOCK.ERR, which are drawn whether ANSI.SYS is loaded or not.
+LOCK.TXT and LOCK.ERR, which are drawn whether ANSI.SYS is loaded or not. `lib/wificfg` came with NET.CFG's Wi-Fi
+networks: the syntax of their lines, which the kernel, NET and CONFIGURE share, and the edits of NET.CFG's text that NET
+and CONFIGURE make (D296).
 
 ### D155: FTP, Microsoft's FTP's commands with FTPS by default
 
@@ -5643,3 +5645,53 @@ authenticated, the new authentication gone with the old association. Before the 
 deauthentication or disassociation of reason 6, 7 or 9 starts the authentication again, once, as a station coming back
 does; SAE's password element is kept for it until the station is connected, and wiped then, so that the passphrase is
 still not kept.
+
+### D296: NET.CFG's Wi-Fi networks, joined by the 802.11 layer itself
+
+2026-12-21. NET.CFG keeps the Wi-Fi networks to join, and the kernel's 802.11 layer joins them itself, not a program, so
+that a USB adapter plugged in long after AUTOEXEC.BAT joins too, as one there at start-up does.
+
+The syntax follows NET.CFG's sections: a `Wi-Fi` section, at the left margin, with one indented line per network,
+`Network "name" Passphrase "passphrase"`, without Passphrase for an open network, and an optional `Bind driver [#n]` as
+Protocol TCPIP's. A card joins the networks of the section whose Bind names it, by its driver and which of that driver's
+Wi-Fi cards it is, or else those of the first section without Bind; up to four sections and 16 networks. Names and
+passphrases go between double quotes, a quote within doubled, as BASIC and CSV write them: an SSID is 0 to 32 bytes of
+any value and a passphrase may have blanks, quotes and semicolons. Bytes of 80h and up are kept as they are; control
+characters cannot be written, so a name or passphrase with one cannot be saved, which NET and CONFIGURE say. A `;`
+within quotes no longer starts a comment, for every section. One without blank, quote or `;` may be written bare. The
+passphrase is kept as typed, in the clear, as Novell's NET.CFG kept passwords: storing the PSK instead would not do for
+WPA3, whose SAE needs the password itself, and would not protect the network any better, as the PSK joins it as well.
+HELP says plainly that NET.CFG then holds it and is to be kept as a password; the kernel's log gives only its length,
+and the texts NET and CONFIGURE read and write are wiped once used.
+
+The syntax is `lib/wificfg` (D154: the kernel, NET and CONFIGURE share it): `line.c`, freestanding, reads and writes a
+line and finds a line's comment, quotes and all, and the kernel's `netcfg.c` reads NET.CFG's lines with it; `edit.c`,
+which NET and CONFIGURE compile, lists, saves, forgets and orders the networks in NET.CFG's text, every other line kept
+as it was, as CONFIGURE's own edits keep them. `NET JOIN /SAVE` saves a network once joined, in the section the card
+joins, a new section without Bind at the end when there is none, on the line of the network of the name when there is
+one; `NET SCAN`'s dialog asks "Join name again when DOS64 starts?" after a join that connected, unless NET.CFG has it
+already with that passphrase; `NET FORGET name` takes it out of every section, and a section left with nothing but blank
+lines goes. NET writes NET.$$$ beside NET.CFG and renames it, so that a failure leaves NET.CFG as it was. CONFIGURE's
+Network category gains a Wi-Fi networks page, with a Wi-Fi card's driver chosen: the networks of the section for every
+card, listed in their order, added with a passphrase field that shows stars, removed, moved up and down; its summary
+shows a passphrase as stars. RTL8XXXU, RTW88 and IWX join the network drivers CONFIGURE knows, so that a Wi-Fi card gets
+its Protocol TCPIP section when another card's address is fixed.
+
+The layer reads NET.CFG again as each Wi-Fi device registers (`netif_read_config()`, without logging its errors a second
+time), so that a network saved since DOS64 started is joined when an adapter is plugged in, and keeps the networks of
+the device's section until the device goes. When a scan ends with the device idle, its first scan as it is added
+included, a round starts: the first network of the list, in NET.CFG's order, that the scan heard, through the same path
+as `DOS64_SYS_WIFI_JOIN`, whose strongest access point of the name is joined. The file's order, not the strongest
+network, decides, as the user's preference does in Windows and in wpa_supplicant's priorities: a home network is
+preferred to a stronger neighbour's that happens to be saved too. A join that fails, for a wrong passphrase, a network
+that does not answer or refuses, is logged with why, and the next network heard is tried; each is tried once a round,
+and a round that joins none ends, without retrying: another scan, as NET SCAN's, or the device added again starts the
+next. A connection of a saved network that ends, lost or ended by the access point, starts a scan, and a round. A
+program's join or leave, `NET JOIN`, `NET SCAN`'s or `NET LEAVE`, stops the layer joining by itself until the device is
+added again or DOS64 restarts, and wipes the networks it kept, so that `NET LEAVE` of a network joined by itself is not
+undone at once. The log has each step: how many networks NET.CFG saves for the device, "joining "name", NET.CFG's
+network 2 of 3", "joined "name", from NET.CFG", "not joined (wrong passphrase): NET.CFG's next network heard is tried",
+"none of NET.CFG's networks was heard", "the connection ended: scanning to join NET.CFG's networks again", and "a
+program left the network: NET.CFG's networks are not joined again until the device is added again". Which networks a
+card joins, and which it tries next from a table of networks heard, are `net/wifi/autojoin.c`, which touches no device,
+so the host's tests check them from a NET.CFG text.

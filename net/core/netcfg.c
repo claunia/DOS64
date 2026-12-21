@@ -24,6 +24,7 @@
 #include <base/string.h>
 #include <net/addr.h>
 #include <net/netcfg.h>
+#include <wificfg/wificfg.h>
 
 typedef enum
 {
@@ -31,6 +32,7 @@ typedef enum
     SECTION_SKIP,  ///< One that is not known: its options are left out.
     SECTION_LINK,
     SECTION_TCPIP,
+    SECTION_WIFI,
 } section;
 
 typedef struct
@@ -128,7 +130,21 @@ static void begin_section(parser *p, word rest)
     word    first  = next_word(&rest, false);
     word    second = next_word(&rest, false);
 
-    if(is(first, "LINK") && is(second, "DRIVER"))
+    if(wificfg_is_section(first.text, first.length) && second.length == 0)
+    {
+        if(config->wifi_section_count == NETCFG_MAX_WIFI_SECTIONS)
+            report(p, "Too many Wi-Fi sections");
+        else
+        {
+            netcfg_wifi_section *wifi = &config->wifi_sections[config->wifi_section_count++];
+
+            base_memset(wifi, 0, sizeof(*wifi));
+            wifi->bind_number = 1;
+            p->current        = SECTION_WIFI;
+            return;
+        }
+    }
+    else if(is(first, "LINK") && is(second, "DRIVER"))
     {
         word name = remainder(rest);
 
@@ -283,6 +299,43 @@ static void tcpip_option(parser *p, word rest)
         report(p, "Unknown option");
 }
 
+/** A Wi-Fi section's option: a network to join, or the adapter it is for. */
+static void wifi_option(parser *p, word rest)
+{
+    netcfg              *config  = p->config;
+    uint8_t              current = (uint8_t)(config->wifi_section_count - 1);
+    netcfg_wifi_section *section = &config->wifi_sections[current];
+    const char          *wrong;
+
+    if(wificfg_keyword(rest.text, rest.length, "NETWORK"))
+    {
+        wificfg_network network;
+
+        if((wrong = wificfg_parse_network(rest.text, rest.length, &network)) != NULL)
+            report(p, wrong);
+        else if(config->wifi_count == NETCFG_MAX_WIFI)
+            report(p, "Too many Wi-Fi networks");
+        else
+        {
+            config->wifi[config->wifi_count].network   = network;
+            config->wifi[config->wifi_count++].section = current;
+        }
+
+        base_memset(&network, 0, sizeof(network));
+    }
+    else if(wificfg_keyword(rest.text, rest.length, "BIND"))
+    {
+        if((wrong = wificfg_parse_bind(rest.text, rest.length, section->bind, &section->bind_number)) != NULL)
+        {
+            report(p, wrong);
+            section->bind[0]     = '\0';
+            section->bind_number = 1;
+        }
+    }
+    else
+        report(p, "Unknown option");
+}
+
 void netcfg_default(netcfg *config)
 {
     base_memset(config, 0, sizeof(*config));
@@ -311,21 +364,8 @@ unsigned netcfg_parse(const char *text, size_t length, netcfg *config, netcfg_er
         at = end + 1;
 
         // Comments, the carriage return and trailing blanks go. '#' starts a comment only as a line's first character
-        // past its blanks: elsewhere it is BIND's card number.
-        size_t first = 0;
-
-        while(first < line.length && blank(line.text[first])) first++;
-
-        if(first < line.length && line.text[first] == '#') line.length = first;
-
-        for(size_t i = 0; i < line.length; i++)
-            if(line.text[i] == ';')
-            {
-                line.length = i;
-                break;
-            }
-
-        while(line.length && (blank(line.text[line.length - 1]) || line.text[line.length - 1] == '\r')) line.length--;
+        // past its blanks: elsewhere it is BIND's card number; ';' within a Wi-Fi network's quotes is no comment.
+        line.length = wificfg_content(line.text, line.length);
 
         if(line.length == 0) continue;
 
@@ -347,6 +387,9 @@ unsigned netcfg_parse(const char *text, size_t length, netcfg *config, netcfg_er
                 break;
             case SECTION_TCPIP:
                 tcpip_option(&p, line);
+                break;
+            case SECTION_WIFI:
+                wifi_option(&p, line);
                 break;
         }
     }
@@ -415,4 +458,23 @@ const netcfg_tcpip *netcfg_find_tcpip(const netcfg *config, const char *const *d
         if(!config->tcpip[t].bind[0] && place-- == 0) return &config->tcpip[t];
 
     return NULL;
+}
+
+int netcfg_find_wifi(const netcfg *config, const char *driver, unsigned number)
+{
+    int general = -1;
+
+    for(unsigned w = 0; w < config->wifi_section_count; w++)
+    {
+        const netcfg_wifi_section *section = &config->wifi_sections[w];
+
+        if(!section->bind[0])
+        {
+            if(general < 0) general = (int)w;
+        }
+        else if(!base_strcasecmp(section->bind, driver) && section->bind_number == number)
+            return (int)w;
+    }
+
+    return general;
 }

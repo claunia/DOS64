@@ -1735,10 +1735,14 @@ extern "C"
  * configures as NET.CFG says. A network joined before is left first. DOS64_E_INVALID_PARAMETER for a name of no or
  * more than 32 bytes, or a passphrase of more than 64 characters; DOS64_E_NO_MORE_FILES for no such interface. While
  * the interface joins or has joined a network, DOS64_SYS_WIFI_SCAN gives DOS64_E_NOT_READY: it would leave its channel.
+ * A join, as a leave, stops the 802.11 layer joining NET.CFG's networks by itself until the card is added again (D296).
  */
 #define DOS64_SYS_WIFI_JOIN 0x0C74
 
-/** (index from 0): leaves the network joined, or stops joining one: the interface is no network interface any more. */
+/**
+ * (index from 0): leaves the network joined, or stops joining one: the interface is no network interface any more, and
+ * does not join NET.CFG's networks by itself until the card is added again (D296).
+ */
 #define DOS64_SYS_WIFI_LEAVE 0x0C75
 
 /** (index from 0, dos64_wifi_state *): the state of the interface's connection, and the network joined. */
