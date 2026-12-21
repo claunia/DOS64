@@ -5560,10 +5560,11 @@ channels, the commands and the notifications, is in files the host's tests compi
 
 The microcode is linux-firmware's, of the API iwx loads, 77: `iwlwifi-cc-a0-77.ucode` for the AX200, and
 `iwlwifi-ty-a0-gf-a0-77.ucode` with `iwlwifi-ty-a0-gf-a0.pnvm` for the AX210, chosen by the chip's MAC type, 42h, or by
-the subsystems iwx lists; an AX210 of the So MAC needs `iwlwifi-so-a0-gf-a0-77.ucode`, not bundled, and the driver names
-it. They go in `\DOS64\FIRMWARE\iwlwifi` with Intel's licence. The device loads its microcode itself from the context
-information, and is brought up as iwx does: power-up, microcode, ALIVE, platform NVM, INIT_COMPLETE, NVM, then
-`iwx_init_hw()`'s commands, once, rather than iwx's two runs at attach and at start.
+the subsystems iwx lists; an AX210 of the So MAC takes `iwlwifi-so-a0-gf-a0-77.ucode` and `iwlwifi-so-a0-gf-a0.pnvm`,
+bundled since 2026-12-21. Only the AX210 of the Ty MAC has been tried: the AX200 and the So MAC's AX210 follow iwx's
+code for them with no card to try them on. They go in `\DOS64\FIRMWARE\iwlwifi` with Intel's licence. The device loads
+its microcode itself from the context information, and is brought up as iwx does: power-up, microcode, ALIVE, platform
+NVM, INIT_COMPLETE, NVM, then `iwx_init_hw()`'s commands, once, rather than iwx's two runs at attach and at start.
 
 Intel's firmware scans by itself, a command whose results come as frames and a notification at the end; D290's layer
 scans by tuning the device, sending probe requests and listening, and has no call for a device that scans. IWX.SYS fits

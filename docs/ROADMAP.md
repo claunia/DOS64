@@ -1515,8 +1515,9 @@ licenses.
       802.11 layer; tried on an AX210, with DHCP and PING through it
 - [ ] CCMP in `IWX.SYS`'s firmware: ADD_STA_KEY (OpenBSD's `iwx_add_sta_key()`) through ABI 15's `set_key` and
       `delete_key`
-- [ ] `IWX.SYS` on more cards: the AX200 (`8086:2723`) tried on real hardware, and the `so-a0-gf-a0` microcode for the
-      AX210s whose MAC is not the Ty one
+- [x] `IWX.SYS` on more cards: the AX200 (`8086:2723`), by iwx's code for it, and the `so-a0-gf-a0` microcode and
+      platform NVM for the AX210s whose MAC is not the Ty one. Neither has been tried on real hardware: there is no
+      such card to try them on
 - [ ] The regulatory country: `CONFIG.SYS`'s `COUNTRY=` code, as the kernel's NLS keeps it, mapped to ISO 3166's two
       letters and given to the 802.11 layer and its devices, which take from it the channels they may send on and those
       they only listen to; `IWX.SYS` tells its firmware with MCC_UPDATE, so that the card opens the bands the country

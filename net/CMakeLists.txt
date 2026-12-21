@@ -126,7 +126,8 @@ dos64_stage_file(FILE "${firmware}/LICENSES/LICENCE.rtlwifi_firmware.txt"
 
 # Intel's microcode for IWX.SYS's AX200 and AX210, of API 77 as OpenBSD's iwx loads, and the AX210's platform NVM,
 # unmodified from linux-firmware, with Intel's licence beside them.
-foreach(file iwlwifi-cc-a0-77.ucode iwlwifi-ty-a0-gf-a0-77.ucode iwlwifi-ty-a0-gf-a0.pnvm)
+foreach(file iwlwifi-cc-a0-77.ucode iwlwifi-ty-a0-gf-a0-77.ucode iwlwifi-ty-a0-gf-a0.pnvm
+        iwlwifi-so-a0-gf-a0-77.ucode iwlwifi-so-a0-gf-a0.pnvm)
     dos64_stage_file(FILE "${firmware}/intel/iwlwifi/${file}" DESTINATION DOS64/FIRMWARE/iwlwifi/${file})
 endforeach()
 

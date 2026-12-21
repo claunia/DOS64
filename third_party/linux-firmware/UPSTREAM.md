@@ -81,8 +81,8 @@ folder that RTW88.SYS loads. WHENCE's `rtw88` entry gives it with the rest of th
 
 The microcode of Intel's Wi-Fi 6 AX200 and Wi-Fi 6E AX210, the files of linux-firmware's `intel/iwlwifi` folder that
 IWX.SYS loads, and the AX210's platform NVM. They are of API 77, the version OpenBSD's iwx(4), which IWX.SYS is ported
-from, loads (its `iwx-cc-a0-77` and `iwx-ty-a0-gf-a0-77`): `cc-a0` for the AX200, `ty-a0-gf-a0` for the AX210 of the
-Ty MAC with the GF radio. They are installed unmodified in `\DOS64\FIRMWARE\iwlwifi`, with Intel's licence beside them.
+from, loads (its `iwx-cc-a0-77`, `iwx-ty-a0-gf-a0-77` and `iwx-so-a0-gf-a0-77`): `cc-a0` for the AX200, `ty-a0-gf-a0` for the
+AX210 of the Ty MAC with the GF radio, `so-a0-gf-a0` for the AX210 of the So MAC. They are installed unmodified in `\DOS64\FIRMWARE\iwlwifi`, with Intel's licence beside them.
 
 | Item         | Value
 |--------------|-------
@@ -98,3 +98,5 @@ Ty MAC with the GF radio. They are installed unmodified in `\DOS64\FIRMWARE\iwlw
 | `intel/iwlwifi/iwlwifi-cc-a0-77.ucode`       | 74.563a6e92.0     | `1866a58a1daee56b120362122d5f7548b443b53d33f2558a7e4407d58fd27dab`
 | `intel/iwlwifi/iwlwifi-ty-a0-gf-a0-77.ucode` | 74.f92b5fed.0     | `fd8977dbfacfe50b8a6601479aa9ffd21d01e274e4a9efd13935dd9d667fd45b`
 | `intel/iwlwifi/iwlwifi-ty-a0-gf-a0.pnvm`     | none in WHENCE    | `9697e327f8171454b3c19b1ec9449753d5b934d4e91722f469616818a6d477b0`
+| `intel/iwlwifi/iwlwifi-so-a0-gf-a0-77.ucode` | 74.f92b5fed.0     | `87590ea9535a8939fddb296bc7622f3a900f28f47b45cb4e435a2a1d5f496ccd`
+| `intel/iwlwifi/iwlwifi-so-a0-gf-a0.pnvm`     | none in WHENCE    | `78abe08cf33bc209b96a887c7e3db8855a1d9650edacf849c4fa0d4596bcfac5`

@@ -154,6 +154,33 @@ TEST(IwxFirmware, TheAx210sHasItsImageLoader)
     EXPECT_LE(fw.lmac_count + fw.umac_count, unsigned(IWX_MAX_DRAM_ENTRY));
 }
 
+TEST(IwxFirmware, TheSoMacsIsRead)
+{
+    // The AX210 of the So MAC's microcode, which no card here has tried: it is read as the Ty MAC's is.
+    std::vector<uint8_t> file = read_file("iwlwifi-so-a0-gf-a0-77.ucode");
+    static iwx_firmware  fw;
+
+    ASSERT_FALSE(file.empty());
+    ASSERT_EQ(iwx_parse_firmware(file.data(), file.size(), &fw), IWX_FW_OK);
+    EXPECT_NE(fw.iml, nullptr);
+    EXPECT_GT(fw.iml_length, 0u);
+    EXPECT_GT(fw.lmac_count, 0u);
+    EXPECT_GT(fw.umac_count, 0u);
+    EXPECT_LE(fw.lmac_count + fw.umac_count, unsigned(IWX_MAX_DRAM_ENTRY));
+    EXPECT_EQ(fw.lmac_count, 15u);
+    EXPECT_EQ(fw.umac_count, 16u);
+    EXPECT_EQ(fw.paging_count, 24u);
+
+    // Its platform NVM comes with it. Which of its parts a card takes its SKU tells, and none here has told one: a
+    // SKU that is nobody's finds none.
+    std::vector<uint8_t> pnvm     = read_file("iwlwifi-so-a0-gf-a0.pnvm");
+    const uint32_t       other[3] = {0x12345678, 0, 0};
+    iwx_pnvm             p;
+
+    ASSERT_FALSE(pnvm.empty());
+    EXPECT_FALSE(iwx_parse_pnvm(pnvm.data(), pnvm.size(), other, 0x37 << 4, 0x10D << 12, &p));
+}
+
 TEST(IwxFirmware, ItsTlvsAreRead)
 {
     std::vector<uint8_t> f = header(), flags, sku, api, capa;
