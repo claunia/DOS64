@@ -21,6 +21,21 @@
 
 target_include_directories(kernel PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_sources(kernel PRIVATE storage/ahci.c storage/fdc.c storage/nvme.c
-    usb/ehci.c usb/hid.c usb/hub.c usb/loadable.c usb/ohci.c usb/storage.c usb/uas.c usb/uas_iu.c usb/uhci.c usb/usb.c
-    usb/xhci.c)
+    usb/ehci.c usb/hid.c usb/hub.c usb/loadable.c usb/ohci.c usb/quirks.c usb/storage.c usb/uas.c usb/uas_iu.c
+    usb/uhci.c usb/usb.c usb/xhci.c)
 target_link_libraries(kernel PRIVATE dos64_usb)
+
+# The USB mass storage driver's quirks table, from Linux's lists of unusual devices.
+find_program(DOS64_PYTHON NAMES python3 REQUIRED)
+set(usb_quirks_lists "${PROJECT_SOURCE_DIR}/third_party/linux-usb-storage")
+
+add_custom_command(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/usb_quirks.inc"
+    COMMAND "${DOS64_PYTHON}" -I "${PROJECT_SOURCE_DIR}/tools/usb/mkquirks.py"
+            --output "${CMAKE_CURRENT_BINARY_DIR}/usb_quirks.inc" "${usb_quirks_lists}/unusual_devs.h"
+    DEPENDS "${PROJECT_SOURCE_DIR}/tools/usb/mkquirks.py" "${usb_quirks_lists}/unusual_devs.h"
+            "${usb_quirks_lists}/unusual_uas.h"
+    COMMENT "Generating the USB mass storage quirks table"
+    VERBATIM)
+add_custom_target(dos64_usb_quirks DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/usb_quirks.inc")
+add_dependencies(kernel dos64_usb_quirks)
+target_include_directories(kernel PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
