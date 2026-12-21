@@ -31,16 +31,21 @@
  * setting a 20 MHz channel are rtwn's and urtwn's, in the order rtwn_init() runs them, and sending a management frame
  * is urtwn_tx()'s (tx.c). Linux's rtl8xxxu and rtlwifi are GPL-2.0-only, and were not used.
  *
- * Once brought up, each adapter is a Wi-Fi device of the kernel's 802.11 layer (driver ABI 15, D289): the layer scans
- * with it, tuning its channels, setting its receive filter and sending probe requests through it, and the driver hands
- * it every frame received. The bulk IN endpoint is listened to from the start, each transfer copied into a ring in the
- * interrupt and its frames taken out in deferred work (rx.c). A frame sent goes in one bulk OUT transfer, after its
- * descriptor, by the endpoint of the management queue. Each step of the bring-up is logged, with the registers that
- * tell how it went, so that the log of one run shows where it stops; so are the first frames received and sent.
+ * Once brought up, each adapter is a Wi-Fi device of the kernel's 802.11 layer (driver ABI 15, D289, D291): the layer
+ * scans with it and joins networks, tuning its channels, setting its receive filter, every frame or a joined network's
+ * as rtwn_newstate()'s RUN state sets it, and sending frames through it; the driver hands it every frame received. The
+ * bulk IN endpoint is listened to from the start, each transfer copied into a ring in the interrupt and its frames
+ * taken out in deferred work (rx.c). A frame sent goes in one bulk OUT transfer, after its descriptor: a unicast data
+ * frame by the best effort queue's endpoint at the rate the layer gives, any other by the management queue's (tx.c).
+ * The layer does CCMP: no key goes in the CAM, so the chip sends frames as they are and hands those it receives
+ * undecrypted, as it does for OpenBSD's TKIP and WEP, which net80211 does in software. Each step of the bring-up is
+ * logged, with the registers that tell how it went, so that the log of one run shows where it stops; so are the first
+ * frames received and sent.
  *
- * Left out: the RTL8188E, RTL8188F, RTL8192E and RTL8723A, the PCI chips, data frames and the receive filter of a
- * network joined, the firmware's commands, rate adaptation, keys and hardware encryption, 40 MHz channels, the LEDs,
- * the periodic temperature calibration, and powering the chip off when the driver lets it go.
+ * Left out: the RTL8188E, RTL8188F, RTL8192E and RTL8723A, the PCI chips, the firmware's commands and rate adaptation,
+ * keys and hardware encryption, 802.11n's rates and 40 MHz channels, TSF synchronization and power saving, RTS and CTS
+ * protection, the short slot and preamble, the LEDs, the periodic temperature calibration, and powering the chip off
+ * when the driver lets it go.
  */
 
 #include <dos64/driver.h>
@@ -1720,6 +1725,9 @@ static const dos64_wifi_channel channels[] = {
 /** Lets every frame in, from any BSSID, as OpenBSD's rtwn_newstate() does for a scan, and its monitor mode. */
 static void filter_all(rtl8xxxu *r)
 {
+    // No link, as a network left.
+    write_1(r, R92C_MSR, (read_1(r, R92C_MSR) & ~R92C_MSR_NETTYPE_MASK) | R92C_MSR_NETTYPE_NOLINK);
+
     // Any BSSID; the gain for scanning.
     write_4(r, R92C_RCR, read_4(r, R92C_RCR) & ~(R92C_RCR_CBSSID_DATA | R92C_RCR_CBSSID_BCN));
 
@@ -1738,6 +1746,38 @@ static void filter_all(rtl8xxxu *r)
 
     trace(r, "receive filter: RCR %08X, RXFLTMAP0 %04X, RXFLTMAP1 %04X, RXFLTMAP2 %04X", read_4(r, R92C_RCR),
           read_2(r, R92C_RXFLTMAP0), read_2(r, R92C_RXFLTMAP1), read_2(r, R92C_RXFLTMAP2));
+}
+
+/**
+ * Takes the frames of the network of @p bssid, as rtwn_newstate() does for the AUTH and RUN states of a station: the
+ * gain under link, the media status of an infrastructure network, the BSSID, the RTS rate of 802.11b and g, data
+ * frames, the AC queues going again, and beacons and data of that BSSID only. Management frames to the station still
+ * come from any BSSID, as RCR's AAP takes them; the layer drops those of other networks.
+ */
+static void filter_bssid(rtl8xxxu *r, const uint8_t bssid[6])
+{
+    for(unsigned i = 0; i < R92C_MAX_CHAINS; i++)
+        bb_write(r, R92C_OFDM0_AGCCORE1(i), RW(bb_read(r, R92C_OFDM0_AGCCORE1(i)), R92C_OFDM0_AGCCORE1_GAIN, 0x32));
+
+    write_1(r, R92C_MSR, (read_1(r, R92C_MSR) & ~R92C_MSR_NETTYPE_MASK) | R92C_MSR_NETTYPE_INFRA);
+    write_4(r, R92C_BSSID + 0,
+            (uint32_t)bssid[0] | (uint32_t)bssid[1] << 8 | (uint32_t)bssid[2] << 16 | (uint32_t)bssid[3] << 24);
+    write_2(r, R92C_BSSID + 4, (uint16_t)(bssid[4] | bssid[5] << 8));
+    write_1(r, R92C_INIRTS_RATE_SEL, 3);
+
+    // Data and management frames; no control frames, which a scan's filter let in.
+    write_2(r, R92C_RXFLTMAP0, 0xFFFF);
+    write_2(r, R92C_RXFLTMAP1, 0x0000);
+    write_2(r, R92C_RXFLTMAP2, 0xFFFF);
+    write_1(r, R92C_TXPAUSE, 0x00);
+    write_4(r, R92C_RCR,
+            (read_4(r, R92C_RCR) & ~(R92C_RCR_ADF | R92C_RCR_ACF)) | R92C_RCR_CBSSID_DATA | R92C_RCR_CBSSID_BCN);
+
+    trace(r,
+          "receive filter: BSSID %02X:%02X:%02X:%02X:%02X:%02X, MSR %02X, RCR %08X, RXFLTMAP1 %04X, RXFLTMAP2 %04X, "
+          "TXPAUSE %02X",
+          bssid[0], bssid[1], bssid[2], bssid[3], bssid[4], bssid[5], read_1(r, R92C_MSR), read_4(r, R92C_RCR),
+          read_2(r, R92C_RXFLTMAP1), read_2(r, R92C_RXFLTMAP2), read_1(r, R92C_TXPAUSE));
 }
 
 /** The layer's calls take the device as deferred work does, so that unplugging it meanwhile does not free it. */
@@ -1762,14 +1802,16 @@ static int wifi_set_filter(void *context, unsigned filter, const uint8_t bssid[6
 {
     rtl8xxxu *r = context;
 
-    (void)bssid;
-
-    if(filter != DOS64_WIFI_FILTER_ALL) return -DOS64_E_NOT_SUPPORTED;
+    if(filter != DOS64_WIFI_FILTER_ALL && filter != DOS64_WIFI_FILTER_BSSID) return -DOS64_E_NOT_SUPPORTED;
 
     if(r->dead || r->gone) return -DOS64_E_NOT_READY;
 
     r->busy++;
-    filter_all(r);
+
+    if(filter == DOS64_WIFI_FILTER_BSSID)
+        filter_bssid(r, bssid);
+    else
+        filter_all(r);
 
     int result = r->failed ? -DOS64_E_NOT_READY : 0;
 
@@ -1777,11 +1819,15 @@ static int wifi_set_filter(void *context, unsigned filter, const uint8_t bssid[6
     return result;
 }
 
-/** Sends a frame in one bulk OUT transfer, after its descriptor, by the management queue's endpoint. */
+/**
+ * Sends a frame in one bulk OUT transfer, after its descriptor: a unicast data frame with its rate by the best effort
+ * queue's endpoint, any other frame by the management queue's.
+ */
 static int wifi_transmit(void *context, const void *frame, size_t length, unsigned rate)
 {
     rtl8xxxu *r     = context;
     int       index = rtl8xxxu_tx_rate(rate);
+    bool      data  = rate && rtl8xxxu_tx_is_data(frame, length);
 
     if(length < 24 || RTL8XXXU_TX_DESCRIPTOR + length > TX_SIZE || index < 0) return -DOS64_E_INVALID_PARAMETER;
 
@@ -1790,10 +1836,14 @@ static int wifi_transmit(void *context, const void *frame, size_t length, unsign
     r->busy++;
     r->sending = true;
 
-    rtl8xxxu_tx_descriptor(r->tx, frame, length, (unsigned)index);
+    if(data)
+        rtl8xxxu_tx_data_descriptor(r->tx, frame, length, (unsigned)index);
+    else
+        rtl8xxxu_tx_descriptor(r->tx, frame, length, (unsigned)index);
+
     memcpy(r->tx + RTL8XXXU_TX_DESCRIPTOR, frame, length);
 
-    unsigned pipe     = rtl8xxxu_tx_pipe(r->ntx, RTL8XXXU_AC_VO);
+    unsigned pipe     = rtl8xxxu_tx_pipe(r->ntx, data ? RTL8XXXU_AC_BE : RTL8XXXU_AC_VO);
     uint32_t transfer = (uint32_t)(RTL8XXXU_TX_DESCRIPTOR + length);
     int      got      = dos64k_usb_transfer(r->usb, r->out[pipe], r->tx, transfer, TX_TIMEOUT);
 
@@ -2002,7 +2052,8 @@ static bool bring_up(rtl8xxxu *r, void *slot)
     bb_write(r, R92C_FPGA0_RFMOD, bb_read(r, R92C_FPGA0_RFMOD) | R92C_RFMOD_CCK_EN);
     bb_write(r, R92C_FPGA0_RFMOD, bb_read(r, R92C_FPGA0_RFMOD) | R92C_RFMOD_OFDM_EN);
 
-    // Invalidate every CAM entry; decryption and encryption with the default keys; hardware sequence numbers.
+    // Invalidate every CAM entry; decryption and encryption with the default keys, of which none is installed, so that
+    // the chip passes protected frames as they are to the 802.11 layer's CCMP; hardware sequence numbers.
     write_4(r, R92C_CAMCMD, R92C_CAMCMD_POLLING | R92C_CAMCMD_CLR);
     write_2(r, R92C_SECCFG,
             R92C_SECCFG_TXUCKEY_DEF | R92C_SECCFG_RXUCKEY_DEF | R92C_SECCFG_TXENC_ENA | R92C_SECCFG_RXENC_ENA |

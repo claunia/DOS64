@@ -12,8 +12,14 @@ WLAN1 and on, which DOS64 itself drives: it scans the channels for the
 networks in range, sending a probe request on each, and keeps the networks
 heard, with their name, address, channel, signal and security, for programs
 to list. It scans once as the adapter is plugged in, and again whenever a
-program asks. It cannot join a network yet, and the adapter is not a
-network interface.
+program asks.
+
+An adapter joins an open network, or a WPA2-Personal one with its
+passphrase, at 802.11b and g's speeds, up to 54 Mbit/s; a network that
+takes both WPA2 and WPA3 is joined with WPA2. Once joined, the adapter is a
+network interface like a network card, which DHCP configures as NET.CFG
+says, under the driver's name, RTL8XXXU. NET does not join networks yet:
+the test program \TESTS\WIFITEST.EXE does, with WIFITEST JOIN.
 
 Syntax (in CONFIG.SYS, or after DEVLOAD):
 
@@ -40,15 +46,26 @@ request went out and what was heard, then every network found. When a
 step fails, the driver says so and leaves the adapter idle until it is
 unplugged.
 
-The driver is ported from OpenBSD's urtwn driver. Scanning is all it does
-in this version: joining networks, WPA and the adapter's place among the
-network interfaces are to come.
+Each join goes in the system's log too: the authentication and the
+association, each message of WPA2's handshake, the keys installed (never
+the keys themselves, nor the passphrase), the network interface and its
+first frames, and why a join failed or a connection ended.
+
+DOS64 encrypts and decrypts the frames itself; the adapter sends data at
+24 Mbit/s, or 11 on a network of 802.11b only. 802.11n's speeds, WPA3
+alone, WPA and WEP are not supported in this version.
+
+The driver is ported from OpenBSD's urtwn driver.
 
 Related: <NETDRIVERS>, <USBNET.SYS>, <DEVICE>, <DEVLOAD>
 .page Examples
   DEVICE=C:\DOS64\RTL8XXXU.SYS
     Takes the Realtek USB Wi-Fi adapters, each a Wi-Fi device that scans
     for the networks in range as it is plugged in.
+
+  \TESTS\WIFITEST JOIN 0 HomeNet C:\HOMENET.TXT
+    Joins the network HomeNet with the first adapter, with the passphrase
+    on the first line of C:\HOMENET.TXT, and shows the address DHCP gave.
 
   DEVLOAD C:\DOS64\RTL8XXXU.SYS /Q
     Loads the driver from the command line, without announcing it nor its

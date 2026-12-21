@@ -22,11 +22,13 @@
  * @file tx.c
  * @brief RTL8XXXU.SYS: the transmit descriptor of a frame sent, and the bulk OUT endpoint it goes by.
  *
- * Ported from OpenBSD's if_urtwn.c (1.115), ISC license: urtwn_tx_fill_desc()'s descriptor for a frame that is not
- * unicast data, which goes in the management queue at a rate the driver chooses, its checksum as urtwn_tx() reckons
- * it, and urtwn_open_pipes()'s mapping of the access categories to the bulk OUT endpoints. Data frames, their rate
- * adaptation and protection, encryption (CCMP's header) and the RTL8188E's and RTL8192E's descriptors are left out
- * until the 802.11 layer joins networks. Nothing here touches the device, so the host's unit tests compile it.
+ * Ported from OpenBSD's if_urtwn.c (1.115), ISC license: urtwn_tx_fill_desc()'s descriptors, for a frame that is not
+ * unicast data, which goes in the management queue at a rate the driver chooses, and for a unicast data frame, which
+ * goes in the best effort queue to the BSS's MAC ID; their checksum as urtwn_tx() reckons it, and urtwn_open_pipes()'s
+ * mapping of the access categories to the bulk OUT endpoints. A data frame is sent at the rate the 802.11 layer gives,
+ * as urtwn's RTL8188E branch sends at AMRR's, rather than at the firmware's rate adaptation; RTS and CTS protection,
+ * the chip's encryption (the 802.11 layer does CCMP) and the RTL8188E's and RTL8192E's descriptors are left out.
+ * Nothing here touches the device, so the host's unit tests compile it.
  */
 
 #include <string.h>
@@ -61,6 +63,17 @@ int rtl8xxxu_tx_rate(unsigned rate)
     return -1;
 }
 
+/** The descriptor's checksum: its first 16-bit words, exclusive-ored. */
+static void checksum(uint8_t *descriptor)
+{
+    uint16_t sum = 0;
+
+    for(unsigned i = 0; i < R92C_TXDESC_SUMSIZE / 2; i++)
+        sum ^= (uint16_t)(descriptor[2 * i] | descriptor[2 * i + 1] << 8);
+
+    put16(descriptor + 2 * R92C_TXDESC_SUMOFFSET, sum);
+}
+
 size_t rtl8xxxu_tx_descriptor(uint8_t *descriptor, const uint8_t *frame, size_t length, unsigned rate_index)
 {
     uint32_t txdw0, txdw1, txdw4, txdw5;
@@ -89,14 +102,52 @@ size_t rtl8xxxu_tx_descriptor(uint8_t *descriptor, const uint8_t *frame, size_t 
     put16(descriptor + offsetof(struct r92c_tx_desc_usb, txdseq), txdseq);
     put32(descriptor + offsetof(struct r92c_tx_desc_usb, txdw4), txdw4);
     put32(descriptor + offsetof(struct r92c_tx_desc_usb, txdw5), txdw5);
+    checksum(descriptor);
+    return RTL8XXXU_TX_DESCRIPTOR;
+}
 
-    // The checksum: the descriptor's 16-bit words, exclusive-ored.
-    uint16_t sum = 0;
+bool rtl8xxxu_tx_is_data(const uint8_t *frame, size_t length)
+{
+    // A data frame, to one station: the access point, in a station's frames.
+    return length >= 24 && ((frame[0] >> 2) & 3) == 2 && !(frame[4] & 0x01);
+}
 
-    for(unsigned i = 0; i < R92C_TXDESC_SUMSIZE / 2; i++)
-        sum ^= (uint16_t)(descriptor[2 * i] | descriptor[2 * i + 1] << 8);
+size_t rtl8xxxu_tx_data_descriptor(uint8_t *descriptor, const uint8_t *frame, size_t length, unsigned rate_index)
+{
+    uint32_t txdw0, txdw1, txdw4, txdw5;
+    uint16_t txdseq;
+    bool     cck = rate_index <= RTL8XXXU_RATE_CCK11;
 
-    put16(descriptor + 2 * R92C_TXDESC_SUMOFFSET, sum);
+    memset(descriptor, 0, RTL8XXXU_TX_DESCRIPTOR);
+
+    txdw0 = SM(R92C_TXDW0_PKTLEN, (uint32_t)length) | SM(R92C_TXDW0_OFFSET, RTL8XXXU_TX_DESCRIPTOR) | R92C_TXDW0_OWN |
+            R92C_TXDW0_FSG | R92C_TXDW0_LSG;
+
+    // The best effort queue, to the BSS; 802.11b's rate table for a CCK rate, else 802.11b and g's.
+    txdw1 = SM(R92C_TXDW1_MACID, R92C_MACID_BSS) | SM(R92C_TXDW1_QSEL, R92C_TXDW1_QSEL_BE) |
+            SM(R92C_TXDW1_RAID, cck ? R92C_RAID_11B : R92C_RAID_11BG) | R92C_TXDW1_AGGBK;
+
+    // The rate given, and RTS at CCK's 1 Mbit/s or OFDM's 24, should the chip protect it; its fallback limits.
+    txdw4 = SM(R92C_TXDW4_RTSRATE, cck ? 0 : 8) | R92C_TXDW4_DRVRATE;
+    txdw5 = 0x0001FF00 | SM(R92C_TXDW5_DATARATE, rate_index);
+
+    // The frame's sequence number; one without QoS has the chip's own.
+    txdseq = (uint16_t)((frame[22] | frame[23] << 8) >> 4);
+
+    if(frame[0] & 0x80)
+        txdw4 |= R92C_TXDW4_QOS;
+    else
+    {
+        txdw4 |= R92C_TXDW4_HWSEQ;
+        txdseq |= R92C_TXDW3_HWSEQEN;
+    }
+
+    put32(descriptor + offsetof(struct r92c_tx_desc_usb, txdw0), txdw0);
+    put32(descriptor + offsetof(struct r92c_tx_desc_usb, txdw1), txdw1);
+    put16(descriptor + offsetof(struct r92c_tx_desc_usb, txdseq), txdseq);
+    put32(descriptor + offsetof(struct r92c_tx_desc_usb, txdw4), txdw4);
+    put32(descriptor + offsetof(struct r92c_tx_desc_usb, txdw5), txdw5);
+    checksum(descriptor);
     return RTL8XXXU_TX_DESCRIPTOR;
 }
 

@@ -18,7 +18,8 @@
  */
 /**
  * @file tx_tests.cpp
- * @brief Tests of RTL8XXXU.SYS's transmit path: the descriptor of a management frame, its rate and its endpoint.
+ * @brief Tests of RTL8XXXU.SYS's transmit path: the descriptors of a management frame and of a data frame, their rates
+ * and their endpoints.
  */
 
 #include <gtest/gtest.h>
@@ -89,6 +90,72 @@ TEST(Rtl8xxxuTx, UnicastAtAnotherRate)
     for(int i = 0; i < 16; i++) sum ^= uint16_t(d[2 * i] | d[2 * i + 1] << 8);
 
     EXPECT_EQ(sum, 0);
+}
+
+/** A data frame to the access point, To DS, of @p length bytes, QoS data when @p qos, with sequence number 9. */
+std::vector<uint8_t> data_frame(size_t length, bool qos)
+{
+    std::vector<uint8_t> f(length, 0);
+
+    f[0]  = qos ? 0x88 : 0x08;
+    f[1]  = 0x41;  // To DS, protected.
+    f[4]  = 0x02;
+    f[22] = 0x90;
+    return f;
+}
+
+TEST(Rtl8xxxuTx, DescriptorOfADataFrame)
+{
+    auto    f = data_frame(100, false);
+    uint8_t d[RTL8XXXU_TX_DESCRIPTOR];
+
+    ASSERT_TRUE(rtl8xxxu_tx_is_data(f.data(), f.size()));
+    ASSERT_EQ(rtl8xxxu_tx_data_descriptor(d, f.data(), f.size(), unsigned(rtl8xxxu_tx_rate(48))),
+              size_t(RTL8XXXU_TX_DESCRIPTOR));
+
+    // 100 bytes after the descriptor, to one station: no BMCAST.
+    EXPECT_EQ(le32(d + 0), 0x8C200064u);
+    // The BSS's MAC ID 0, the best effort queue (0), 802.11b and g's rates (4), no aggregation.
+    EXPECT_EQ(le32(d + 4), 0x00040040u);
+    // The chip's sequence numbers.
+    EXPECT_EQ(d[14] | d[15] << 8, 0x8009);
+    // RTS at OFDM 24 (8), the driver's rate, the chip's sequence numbers; OFDM 24 Mbit/s (8) with its fallback limits.
+    EXPECT_EQ(le32(d + 16), 0x00000188u);
+    EXPECT_EQ(le32(d + 20), 0x0001FF08u);
+
+    uint16_t sum = 0;
+
+    for(int i = 0; i < 16; i++) sum ^= uint16_t(d[2 * i] | d[2 * i + 1] << 8);
+
+    EXPECT_EQ(sum, 0);
+}
+
+TEST(Rtl8xxxuTx, DataFrameAtACckRateAndWithQos)
+{
+    auto    f = data_frame(60, true);
+    uint8_t d[RTL8XXXU_TX_DESCRIPTOR];
+
+    rtl8xxxu_tx_data_descriptor(d, f.data(), f.size(), unsigned(rtl8xxxu_tx_rate(22)));
+
+    // 802.11b's rate table (6), RTS at CCK 1 Mbit/s; QoS data numbers its own frames.
+    EXPECT_EQ(le32(d + 4), 0x00060040u);
+    EXPECT_EQ(le32(d + 16), 0x00000140u);
+    EXPECT_EQ(le32(d + 20), 0x0001FF03u);
+    EXPECT_EQ(d[14] | d[15] << 8, 0x0009);
+}
+
+TEST(Rtl8xxxuTx, WhichFramesAreData)
+{
+    auto f = data_frame(40, false);
+
+    EXPECT_TRUE(rtl8xxxu_tx_is_data(f.data(), f.size()));
+    f[4] = 0x01;  // To a group.
+    EXPECT_FALSE(rtl8xxxu_tx_is_data(f.data(), f.size()));
+
+    auto probe = probe_request(40, 0);
+
+    probe[4] = 0x02;
+    EXPECT_FALSE(rtl8xxxu_tx_is_data(probe.data(), probe.size()));
 }
 
 TEST(Rtl8xxxuTx, Rates)

@@ -1150,4 +1150,8 @@ struct r92c_tx_desc_usb
 #define R92C_RAID_11G  5 /* "pure" 11g */
 #define R92C_RAID_11B  6
 
+/* The firmware's MAC IDs. */
+#define R92C_MACID_BSS 0
+#define R92C_MACID_BC  4 /* Broadcast. */
+
 #endif  // RTL8XXXU_REGS_H

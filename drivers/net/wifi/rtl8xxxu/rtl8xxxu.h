@@ -176,6 +176,18 @@ extern "C"
      */
     size_t rtl8xxxu_tx_descriptor(uint8_t *descriptor, const uint8_t *frame, size_t length, unsigned rate_index);
 
+    /** Whether a frame is unicast data, which goes by rtl8xxxu_tx_data_descriptor() when the layer gives its rate. */
+    bool rtl8xxxu_tx_is_data(const uint8_t *frame, size_t length);
+
+    /**
+     * Fills the RTL8XXXU_TX_DESCRIPTOR bytes at @p descriptor for a unicast data frame of @p length bytes at the rate
+     * of index @p rate_index, as urtwn_tx_fill_desc() does for one: the best effort queue, the BSS's MAC ID, the rate
+     * table of 802.11b for a CCK rate and of 802.11b and g for an OFDM one, the rate fixed by the driver as urtwn's
+     * RTL8188E branch fixes AMRR's, the chip's sequence numbers for a frame without QoS; and its checksum. The chip
+     * retries it until acknowledged. Returns RTL8XXXU_TX_DESCRIPTOR.
+     */
+    size_t rtl8xxxu_tx_data_descriptor(uint8_t *descriptor, const uint8_t *frame, size_t length, unsigned rate_index);
+
     /**
      * The bulk OUT endpoint, from 0 for the first, of the @p ntx the chip has, that access category @p ac goes by, as
      * urtwn_open_pipes() maps them: voice, and management frames, by the first.
