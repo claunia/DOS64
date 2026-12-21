@@ -26,8 +26,8 @@ set(linux "${CMAKE_CURRENT_SOURCE_DIR}/../linux")
 
 # USBNET.SYS takes the USB network classes, IPHETH.SYS iPhones, and each vendor's module its chips. All link the
 # common part, usbnet.c; IPHETH.SYS also iPhones' protocols, iphone.c, lockdown.c, pairing.c, plist.c,
-# random.c and usbmux.c, with the SDK's libmbedtls_driver (D288).
-set(ipheth ipheth,iphone,lockdown,pairing,plist,random,usbmux)
+# random.c, tls.c and usbmux.c, with the SDK's libmbedtls_driver (D288).
+set(ipheth ipheth,iphone,lockdown,pairing,plist,random,tls,usbmux)
 
 foreach(module usbnet:classes ipheth:${ipheth} asix:asix ax88179:ax88179 rtl8152:rtl8152)
     string(REPLACE ":" ";" module "${module}")

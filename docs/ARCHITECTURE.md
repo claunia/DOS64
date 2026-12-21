@@ -5281,3 +5281,12 @@ again every two seconds, on the drivers' timer and on each LIST of the program t
 the EscrowBag the answer brings and the Wi-Fi address. `IPHONE.EXE` lists, pairs and unpairs. The iPhone 16 Pro Max
 paired so, its certificates named as above. Everything that reaches an iPhone's usbmux goes through one gate, as the
 kernel runs deferred work while a USB transfer waits: a drain or a command that finds it held is left to its holder.
+
+Each time a paired iPhone is plugged in, IPHETH.SYS reads its record and sends StartSession with its HostID and
+SystemBUID; on EnableSessionSSL the host is a TLS 1.2 client on the same connection (`tls.c`), showing the host's
+certificate and key and not checking the device's, and lockdown's messages go inside it from then on. The session is
+kept open while the iPhone is plugged in. With it, the iPhone 16 Pro Max on iOS 26.3.1 tethers: it sends its frames in
+CDC-NCM transfer blocks, each starting with NTH16's signature, as Linux's ipheth takes them in its NCM mode, and takes
+the host's frames as they are; IPHETH.SYS reads a transfer that starts with the signature as USBNET.SYS reads a CDC-NCM
+device's, and any other as a frame behind 2 bytes of padding, in receive slots of 16 KiB. An iPhone answering
+InvalidHostID has forgotten the computer, and is listed so until it is paired again.

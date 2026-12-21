@@ -41,9 +41,10 @@ may have; loading all of them does no harm.
   in transfer blocks; RNDIS devices put a header before each frame.
 * IPHETH.SYS asks the iPhone every second whether Personal Hotspot is on.
   An iPhone passes frames only to a computer it trusts: IPHONE PAIR pairs
-  this computer with it, and the pairing is kept in \DOS64\LOCKDOWN.
-  IPHETH.SYS does not yet open the session a paired iPhone needs each
-  time it is plugged in, so iPhone tethering does not work for now.
+  this computer with it, and the pairing is kept in \DOS64\LOCKDOWN. Each
+  time a paired iPhone is plugged in, IPHETH.SYS opens the session it needs
+  with it, and the iPhone tethers. Recent iPhones send their frames in
+  NCM's transfer blocks, older ones one at a time; both are taken.
 * ASIX.SYS, AX88179.SYS and RTL8152.SYS check the link every second.
 * ASIX.SYS and AX88179.SYS take every multicast group, and leave out jumbo
   frames and power saving. They have not yet been tried on real adapters.

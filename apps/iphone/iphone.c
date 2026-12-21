@@ -373,16 +373,19 @@ static int unpair(const iphone *chosen)
 static const char *describe(const char *state)
 {
     static const char *const names[][2] = {
-        { "starting",          "Starting"},
-        { "unpaired",        "Not paired"},
-        {   "paired",            "Paired"},
-        {  "pairing",           "Pairing"},
-        {    "trust", "Waiting for Trust"},
-        {   "locked",            "Locked"},
-        {   "denied",       "Not trusted"},
-        {     "save", "Paired, not saved"},
-        {"unpairing",         "Unpairing"},
-        {   "failed",            "Failed"},
+        { "starting",            "Starting"},
+        { "unpaired",          "Not paired"},
+        {   "paired",              "Paired"},
+        {  "pairing",             "Pairing"},
+        {    "trust",   "Waiting for Trust"},
+        {   "locked",              "Locked"},
+        {   "denied",         "Not trusted"},
+        {     "save",   "Paired, not saved"},
+        {"unpairing",           "Unpairing"},
+        {   "failed",              "Failed"},
+        {  "opening",          "Connecting"},
+        {  "session",   "Paired, connected"},
+        {"forgotten", "Forgotten by iPhone"},
     };
 
     for(size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++)

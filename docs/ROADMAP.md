@@ -1398,10 +1398,12 @@ DOS64 a computer the iPhone trusts, from what libimobiledevice and usbmuxd show 
 - [x] Pairing: the `Pair` request, the Trust prompt on the iPhone (waiting while it is shown, and the messages when it
       is denied or the phone is locked), and the pairing record (`HostID`, `SystemBUID`, keys, certificates, the
       escrow bag) stored on the boot drive in `\DOS64\LOCKDOWN`
-- [ ] Session: `StartSession` with the stored record and TLS over the usbmux connection, on each connection of a
+- [x] Session: `StartSession` with the stored record and TLS over the usbmux connection, on each connection of a
       paired iPhone; a phone that has forgotten the pairing (`InvalidHostID`) is paired again
-- [ ] `IPHETH.SYS` runs the session before it starts tethering, and chooses the configuration Linux uses for it
+- [x] `IPHETH.SYS` runs the session before it starts tethering, and chooses the configuration Linux uses for it
       (configuration 4 on a recent iPhone)
+- [ ] DNS through the iPhone: its own DNS server, 172.20.10.1, answers DOS64's queries REFUSED (RCODE 5), with or
+      without EDNS0, while DHCP, PING and DNS through another server work; find what it wants of a client
 - [ ] A program to pair, list and forget iPhones, like `idevicepair` (`pair`, `validate`, `unpair`)
 - [ ] The User's Guide tells how to share a phone's Internet connection through its USB cable, in the network
       chapter: an Android phone, with USB tethering turned on in its settings, through `USBNET.SYS` (RNDIS or NCM, as

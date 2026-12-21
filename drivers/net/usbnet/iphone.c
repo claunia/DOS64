@@ -38,6 +38,7 @@
 
 #include "lockdown.h"
 #include "pairing.h"
+#include "tls.h"
 #include "usbmux.h"
 #include "usbnet.h"
 
@@ -78,10 +79,13 @@ enum state
     STATE_SAVE,       ///< Paired: the record waits for the program, RECORD.
     STATE_UNPAIRING,  ///< Unpair sent.
     STATE_FAILED,     ///< lockdown failed; error says why.
+    STATE_OPENING,    ///< StartSession sent, or its TLS shaking hands.
+    STATE_SESSION,    ///< The session is open: the iPhone tethers.
+    STATE_FORGOTTEN,  ///< The iPhone no longer knows the record's host: pair again.
 };
 
-static const char *const state_names[] = {"starting", "unpaired", "paired", "pairing",   "trust",
-                                          "locked",   "denied",   "save",   "unpairing", "failed"};
+static const char *const state_names[] = {"starting", "unpaired",  "paired", "pairing", "trust",   "locked",   "denied",
+                                          "save",     "unpairing", "failed", "opening", "session", "forgotten"};
 
 /** A command of the program's, waiting for deferred work. */
 enum command
@@ -114,7 +118,9 @@ struct iphone
     pairing_record    *record;  ///< While pairing, and unpairing.
     u8                 escrow[ESCROW_MAX];
     u32                escrow_length;
-    char              *record_text;            ///< The record, in STATE_SAVE.
+    char              *record_text;  ///< The record, in STATE_SAVE.
+    iphone_tls        *tls;          ///< The session's, once StartSession asks for it.
+    char               session_id[64];
     u32                unsent_at, unsent_end;  ///< What the iPhone's window did not take yet, in unsent.
     u8                 unsent[LOCKDOWN_OUT_MAX];
     u32                ring_length[RING_SLOTS];
@@ -212,8 +218,8 @@ static bool flush(struct iphone *p)
     return true;
 }
 
-/** lockdown's bytes to the connection: those its window does not take wait for it to be writable. */
-static bool lockdown_send(void *context, const uint8_t *data, uint32_t length)
+/** Bytes to the connection, as they are: those its window does not take wait for it to be writable. */
+static bool raw_send(void *context, const uint8_t *data, uint32_t length)
 {
     struct iphone *p = context;
 
@@ -222,6 +228,16 @@ static bool lockdown_send(void *context, const uint8_t *data, uint32_t length)
     memcpy(p->unsent + p->unsent_end, data, length);
     p->unsent_end += length;
     return flush(p);
+}
+
+/** lockdown's bytes: through the session's TLS once it is open, else as they are. */
+static bool lockdown_send(void *context, const uint8_t *data, uint32_t length)
+{
+    struct iphone *p = context;
+
+    if(p->tls) return iphone_tls_ready(p->tls) && iphone_tls_write(p->tls, data, length) == 0;
+
+    return raw_send(p, data, length);
 }
 
 static void fail(struct iphone *p, const char *why)
@@ -564,9 +580,105 @@ static void start_unpairing(struct iphone *p)
     if(!lockdown_request(&p->lockdown, "Unpair", unpair_fields, p->record)) fail(p, "Unpair could not be sent");
 }
 
+static void start_session_fields(plist_writer *w, void *context)
+{
+    const pairing_record *r = context;
+
+    plist_key(w, "HostID");
+    plist_string(w, r->host_id);
+    plist_key(w, "SystemBUID");
+    plist_string(w, r->system_buid);
+}
+
+/** Reads the iPhone's record, and sends StartSession with its HostID and SystemBUID. */
+static void open_session(struct iphone *p)
+{
+    plist_arena arena = {0};
+    char       *text  = NULL, path[96];
+
+    record_path(p, path, sizeof(path));
+
+    plist_node *root = read_plist(path, &arena, &text);
+
+    if(!p->record) p->record = dos64k_alloc(sizeof(*p->record));
+
+    size_t      n[2]        = {0};
+    const u8   *certificate = plist_get_data(root, "HostCertificate", &n[0]);
+    const u8   *key         = plist_get_data(root, "HostPrivateKey", &n[1]);
+    const char *id          = plist_get_string(root, "HostID");
+    const char *buid        = plist_get_string(root, "SystemBUID");
+
+    if(!p->record || !certificate || !key || !id || !buid || n[0] >= PAIRING_PEM_MAX || n[1] >= PAIRING_PEM_MAX)
+    {
+        free_plist(&arena, text);
+        fail(p, "the pairing record cannot be read");
+        return;
+    }
+
+    memset(p->record, 0, sizeof(*p->record));
+    memcpy(p->record->host_certificate, certificate, n[0]);
+    memcpy(p->record->host_key, key, n[1]);
+    set_text(p->record->host_id, sizeof(p->record->host_id), id);
+    set_text(p->record->system_buid, sizeof(p->record->system_buid), buid);
+    free_plist(&arena, text);
+
+    p->state = STATE_OPENING;
+
+    if(!lockdown_request(&p->lockdown, "StartSession", start_session_fields, p->record))
+        fail(p, "StartSession could not be sent");
+}
+
+static void session_answered(struct iphone *p, const plist_node *reply, const char *error)
+{
+    if(error)
+    {
+        // The iPhone forgot this computer: it trusts it again only once paired again.
+        if(same(error, "InvalidHostID"))
+        {
+            p->state = STATE_FORGOTTEN;
+            dos64k_log("%s: the iPhone no longer knows this computer: pair it again", p->name);
+            return;
+        }
+
+        char why[64];
+
+        dos64k_format(why, sizeof(why), "StartSession failed: %s", error);
+        fail(p, why);
+        return;
+    }
+
+    set_text(p->session_id, sizeof(p->session_id), plist_get_string(reply, "SessionID"));
+
+    if(!plist_get_boolean(reply, "EnableSessionSSL", false))
+    {
+        p->state = STATE_SESSION;
+        dos64k_log("%s: session %s open, without TLS", p->name, p->session_id);
+        return;
+    }
+
+    int r = 0;
+
+    p->tls = iphone_tls_start(p->record->host_certificate, strlen(p->record->host_certificate), p->record->host_key,
+                              strlen(p->record->host_key), raw_send, p, iphone_random, NULL, &r);
+
+    if(!p->tls)
+    {
+        char why[64];
+
+        dos64k_format(why, sizeof(why), "the session's TLS could not start: -0x%04x", (unsigned)-r);
+        fail(p, why);
+    }
+}
+
 static void lockdown_answered(void *context, const char *request, const plist_node *reply, const char *error)
 {
     struct iphone *p = context;
+
+    if(same(request, "StartSession"))
+    {
+        session_answered(p, reply, error);
+        return;
+    }
 
     if(same(request, "Pair"))
     {
@@ -647,6 +759,9 @@ static void lockdown_answered(void *context, const char *request, const plist_no
     p->step++;
 
     if(!ask(p)) fail(p, "lockdown could not be asked");
+
+    // A paired iPhone tethers once its session is open.
+    if(p->step == STEP_IDLE && p->state == STATE_PAIRED) open_session(p);
 }
 
 static void connected(void *context, usbmux_connection *c, bool accepted)
@@ -672,7 +787,34 @@ static void received(void *context, usbmux_connection *c, const uint8_t *data, u
     struct iphone *p = context;
 
     (void)c;
-    lockdown_input(&p->lockdown, data, length);
+
+    if(!p->tls)
+    {
+        lockdown_input(&p->lockdown, data, length);
+        return;
+    }
+
+    int r = iphone_tls_input(p->tls, data, length);
+
+    if(r)
+    {
+        char why[64];
+
+        dos64k_format(why, sizeof(why), "the session's TLS failed: -0x%04x", (unsigned)-r);
+        fail(p, why);
+        return;
+    }
+
+    if(iphone_tls_ready(p->tls) && p->state == STATE_OPENING)
+    {
+        p->state = STATE_SESSION;
+        dos64k_log("%s: session %s open", p->name, p->session_id);
+    }
+
+    // What lockdown said inside it.
+    u8 plain[1024];
+
+    for(int n; (n = iphone_tls_read(p->tls, plain, sizeof(plain))) > 0;) lockdown_input(&p->lockdown, plain, (u32)n);
 }
 
 static void writable(void *context, usbmux_connection *c)
@@ -901,13 +1043,13 @@ static void run_line(const char *line)
         bool pair = same(verb, "PAIR");
 
         if(p->step != STEP_IDLE || p->command != COMMAND_NONE || p->state == STATE_PAIRING || p->state == STATE_TRUST ||
-           p->state == STATE_LOCKED || p->state == STATE_UNPAIRING)
+           p->state == STATE_LOCKED || p->state == STATE_UNPAIRING || p->state == STATE_OPENING)
         {
             respond("ERROR The iPhone is busy\r\n");
             return;
         }
 
-        if(!pair && p->state != STATE_PAIRED)
+        if(!pair && p->state != STATE_PAIRED && p->state != STATE_SESSION && p->state != STATE_FORGOTTEN)
         {
             respond("ERROR The iPhone is not paired with this computer\r\n");
             return;
@@ -1074,6 +1216,8 @@ static void free_iphone(void *context)
 {
     struct iphone *p = context;
 
+    iphone_tls_stop(p->tls);
+
     if(p->record) dos64k_free(p->record);
 
     if(p->record_text) dos64k_free(p->record_text);
@@ -1093,7 +1237,8 @@ void iphone_disconnect(dos64_usb_device *usb)
     for(int i = 0; i < IPHONES_MAX; i++)
         if(iphones[i] == p) iphones[i] = NULL;
 
-    p->gone = true;
+    p->gone       = true;
+    p->connection = NULL;
     local_irq_restore(flags);
 
     stop_retrying(p);

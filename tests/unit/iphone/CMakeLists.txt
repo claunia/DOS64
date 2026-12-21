@@ -17,11 +17,12 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 # Unit tests of IPHETH.SYS's iPhone protocols, built from the driver's own sources: usbmux, property lists,
-# lockdown and the pairing records, with mbedTLS.
+# lockdown, the pairing records and the session's TLS, with mbedTLS.
 
 set(usbnet "${PROJECT_SOURCE_DIR}/drivers/net/usbnet")
 
-dos64_add_unit_test(iphone_tests SOURCES lockdown_tests.cpp pairing_tests.cpp plist_tests.cpp usbmux_tests.cpp
-                                         "${usbnet}/lockdown.c" "${usbnet}/pairing.c" "${usbnet}/plist.c"
-                                         "${usbnet}/usbmux.c" LIBRARIES dos64_mbedtls_full)
+dos64_add_unit_test(iphone_tests SOURCES lockdown_tests.cpp pairing_tests.cpp plist_tests.cpp tls_tests.cpp
+                                         usbmux_tests.cpp "${usbnet}/lockdown.c" "${usbnet}/pairing.c"
+                                         "${usbnet}/plist.c" "${usbnet}/tls.c" "${usbnet}/usbmux.c"
+                                         LIBRARIES dos64_mbedtls_full)
 target_include_directories(iphone_tests PRIVATE "${usbnet}")
