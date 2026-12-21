@@ -81,6 +81,15 @@ int wifi_bss_add(wifi_bss_table *table, const wifi_beacon *beacon, uint8_t heard
     else
         bss->rsn_length = 0;
 
+    // And its RSN Extension element, likewise: it tells whether SAE takes hash-to-element.
+    if(beacon->rsnx && beacon->rsnx_length <= WIFI_RSNX_MAX)
+    {
+        base_memcpy(bss->rsnx, beacon->rsnx, beacon->rsnx_length);
+        bss->rsnx_length = beacon->rsnx_length;
+    }
+    else
+        bss->rsnx_length = 0;
+
     if(beacon->rate_count)
     {
         base_memcpy(bss->rates, beacon->rates, beacon->rate_count);

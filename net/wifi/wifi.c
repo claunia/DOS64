@@ -101,6 +101,8 @@ typedef struct
     bool         join_any;  ///< Any access point of the name.
     uint8_t      pmk[WIFI_PMK_LENGTH];
     bool         pmk_valid;
+    char         password[WIFI_PASSWORD_MAX];  ///< SAE's, until the join starts: then wiped.
+    uint8_t      password_length;
     bool         joined;  ///< The device is tuned and filtered for the station's network.
     queued_frame queue[QUEUED];
     unsigned     queue_head, queue_count;
@@ -644,12 +646,20 @@ static bool teardown(wifi_interface *i)
     return true;
 }
 
+/** Wipes the PMK and the password a join keeps until it starts. */
+static void forget_secrets(wifi_interface *i)
+{
+    base_memset(i->pmk, 0, sizeof(i->pmk));
+    base_memset(i->password, 0, sizeof(i->password));
+    i->pmk_valid       = false;
+    i->password_length = 0;
+}
+
 /** Ends a join before it started: the station fails with @p failure. */
 static void join_failed(wifi_interface *i, uint8_t failure)
 {
     i->joining = false;
-    base_memset(i->pmk, 0, sizeof(i->pmk));
-    i->pmk_valid = false;
+    forget_secrets(i);
     wifi_sta_fail(&i->sta, failure);
 }
 
@@ -722,9 +732,9 @@ static bool start_join(wifi_interface *i)
         return true;
     }
 
-    wifi_sta_join(&i->sta, &bss, i->pmk_valid ? i->pmk : NULL, timer_ticks());
-    base_memset(i->pmk, 0, sizeof(i->pmk));
-    i->pmk_valid = false;
+    wifi_sta_join(&i->sta, &bss, i->pmk_valid ? i->pmk : NULL, i->password_length ? i->password : NULL,
+                  i->password_length, timer_ticks());
+    forget_secrets(i);
     return true;
 }
 
@@ -742,6 +752,11 @@ static void log_counts(wifi_interface *i, uint64_t now)
          name_of(i), (unsigned long long)s->rx_data, (unsigned long long)s->tx_data, (unsigned long long)s->rx_dropped,
          (unsigned long long)s->decrypt_errors, (unsigned long long)s->replays, (unsigned long long)s->rx_unprotected,
          (unsigned long long)s->eapol_rx, (unsigned long long)s->eapol_tx, s->signal);
+
+    if(s->pmf)
+        klog("wifi", "%s: protected management frames: %llu received, %llu sent, %llu in the clear not taken",
+             name_of(i), (unsigned long long)s->mgmt_protected_rx, (unsigned long long)s->mgmt_protected_tx,
+             (unsigned long long)s->mgmt_unprotected);
 }
 
 /** The station's work at each tick: frames sent, keys installed, the join, the network interface, the timeouts. */
@@ -787,8 +802,7 @@ static void leave(wifi_interface *i)
 {
     i->joining      = false;
     i->join_scanned = false;
-    base_memset(i->pmk, 0, sizeof(i->pmk));
-    i->pmk_valid = false;
+    forget_secrets(i);
     wifi_sta_leave(&i->sta);
     start_timer(i);
 }
@@ -1063,16 +1077,23 @@ static int64_t sys_join(syscall_frame *frame)
     if((r = user_read(&join, from, size < sizeof(join) ? size : sizeof(join))) < 0) return r;
 
     uint8_t pmk[WIFI_PMK_LENGTH];
-    bool    valid  = join.ssid_length >= 1 && join.ssid_length <= WIFI_SSID_MAX && join.passphrase_length <= 64;
-    size_t  phrase = join.passphrase_length;
+    bool    valid =
+        join.ssid_length >= 1 && join.ssid_length <= WIFI_SSID_MAX && join.passphrase_length <= WIFI_PASSWORD_MAX;
+    size_t phrase = join.passphrase_length;
+    bool   psk    = false;
 
-    // The PMK, PBKDF2's 4096 rounds: the passphrase is wiped once it is made.
-    if(valid && phrase) valid = wifi_pmk(join.passphrase, phrase, (const uint8_t *)join.ssid, join.ssid_length, pmk);
-
-    base_memset(join.passphrase, 0, sizeof(join.passphrase));
+    // The PMK of PSK, PBKDF2's 4096 rounds, when the passphrase is one PSK takes; SAE takes any of 1 to 64
+    // characters, and reckons with it as it joins. The request's copy is wiped at once.
+    if(valid && phrase)
+    {
+        psk   = wifi_passphrase_valid(join.passphrase, phrase) &&
+                wifi_pmk(join.passphrase, phrase, (const uint8_t *)join.ssid, join.ssid_length, pmk);
+        valid = psk || wifi_sae_password_valid(join.passphrase, phrase);
+    }
 
     if(!valid)
     {
+        base_memset(join.passphrase, 0, sizeof(join.passphrase));
         base_memset(pmk, 0, sizeof(pmk));
         return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
     }
@@ -1087,9 +1108,12 @@ static int64_t sys_join(syscall_frame *frame)
     base_memcpy(i->join_bssid, join.bssid, 6);
     i->join_any     = !base_memcmp(join.bssid, zero, 6);
     i->join_scanned = false;
-    i->pmk_valid    = phrase != 0;
+    i->pmk_valid    = psk;
     base_memcpy(i->pmk, pmk, sizeof(pmk));
     base_memset(pmk, 0, sizeof(pmk));
+    base_memcpy(i->password, join.passphrase, phrase);
+    i->password_length = (uint8_t)phrase;
+    base_memset(join.passphrase, 0, sizeof(join.passphrase));
 
     i->sta.state   = DOS64_WIFI_STATE_SEARCHING;
     i->sta.failure = DOS64_WIFI_FAIL_NONE;
@@ -1100,7 +1124,8 @@ static int64_t sys_join(syscall_frame *frame)
     wifi_printable_ssid(i->join_ssid, i->join_ssid_length, ssid, sizeof(ssid));
 
     if(phrase)
-        klog("wifi", "%s: joining \"%s\" asked, with a passphrase of %zu characters", name_of(i), ssid, phrase);
+        klog("wifi", "%s: joining \"%s\" asked, with a passphrase of %zu characters%s", name_of(i), ssid, phrase,
+             psk ? "" : ", which only SAE takes");
     else
         klog("wifi", "%s: joining \"%s\" asked, without a passphrase", name_of(i), ssid);
 

@@ -18,13 +18,15 @@
  */
 /**
  * @file crypto.c
- * @brief The 802.11 layer's primitives on mbedTLS: SHA-1's HMAC, PBKDF2, AES's key unwrap and AES-CCM (D289, D291).
+ * @brief The 802.11 layer's primitives on mbedTLS: SHA-1's and SHA-256's HMAC, PBKDF2, AES's key unwrap, AES-CCM and
+ * AES-CMAC (D289, D291, D295).
  *
- * The only file of the layer that includes mbedTLS: in the kernel it is built with the kernel's configuration of it,
- * net/wifi/mbedtls/config.h, and in the unit tests with the host's whole mbedTLS.
+ * With sae.c, the only files of the layer that include mbedTLS: in the kernel they are built with the kernel's
+ * configuration of it, net/wifi/mbedtls/config.h, and in the unit tests with the host's whole mbedTLS.
  */
 
 #include <mbedtls/ccm.h>
+#include <mbedtls/cmac.h>
 #include <mbedtls/md.h>
 #include <mbedtls/nist_kw.h>
 #include <mbedtls/pkcs5.h>
@@ -45,6 +47,20 @@ int wifi_hmac_sha1(const uint8_t *key, size_t key_length, const uint8_t *data, s
     const mbedtls_md_info_t *sha1 = mbedtls_md_info_from_type(MBEDTLS_MD_SHA1);
 
     return sha1 && !mbedtls_md_hmac(sha1, key, key_length, data, length, out) ? 0 : -1;
+}
+
+int wifi_hmac_sha256(const uint8_t *key, size_t key_length, const uint8_t *data, size_t length, uint8_t out[32])
+{
+    const mbedtls_md_info_t *sha256 = mbedtls_md_info_from_type(MBEDTLS_MD_SHA256);
+
+    return sha256 && !mbedtls_md_hmac(sha256, key, key_length, data, length, out) ? 0 : -1;
+}
+
+int wifi_aes_cmac(const uint8_t key[16], const uint8_t *data, size_t length, uint8_t out[16])
+{
+    const mbedtls_cipher_info_t *aes = mbedtls_cipher_info_from_type(MBEDTLS_CIPHER_AES_128_ECB);
+
+    return aes && !mbedtls_cipher_cmac(aes, key, 128, data, length, out) ? 0 : -1;
 }
 
 int wifi_aes_unwrap(const uint8_t kek[16], const uint8_t *in, size_t length, uint8_t *out)

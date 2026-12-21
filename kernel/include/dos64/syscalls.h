@@ -1729,12 +1729,12 @@ extern "C"
 #define DOS64_SYS_WIFI_NETWORKS 0x0C73
 
 /**
- * (index from 0, const dos64_wifi_join_request *): joins a network, and returns at once (D291). A network not heard in
- * the last minute is scanned for first; the strongest access point of the name is joined. DOS64_SYS_WIFI_STATE follows
- * the join: once connected, the interface is a network interface, which DHCP configures as NET.CFG says. A network
- * joined before is left first. DOS64_E_INVALID_PARAMETER for a name of no or more than 32 bytes, or a passphrase that
- * is not 8 to 63 characters, or 64 hexadecimal digits; DOS64_E_NO_MORE_FILES for no such interface. While the
- * interface joins or has joined a network, DOS64_SYS_WIFI_SCAN gives DOS64_E_NOT_READY: it would leave its channel.
+ * (index from 0, const dos64_wifi_join_request *): joins a network, and returns at once (D291, D295). A network not
+ * heard in the last minute is scanned for first; the strongest access point of the name is joined, with WPA3's SAE when
+ * it takes it. DOS64_SYS_WIFI_STATE follows the join: once connected, the interface is a network interface, which DHCP
+ * configures as NET.CFG says. A network joined before is left first. DOS64_E_INVALID_PARAMETER for a name of no or
+ * more than 32 bytes, or a passphrase of more than 64 characters; DOS64_E_NO_MORE_FILES for no such interface. While
+ * the interface joins or has joined a network, DOS64_SYS_WIFI_SCAN gives DOS64_E_NOT_READY: it would leave its channel.
  */
 #define DOS64_SYS_WIFI_JOIN 0x0C74
 
@@ -1747,7 +1747,7 @@ extern "C"
 /// The states of a connection, in dos64_wifi_state's state.
 #define DOS64_WIFI_STATE_DISCONNECTED   0  ///< No network joined, nor being joined.
 #define DOS64_WIFI_STATE_SEARCHING      1  ///< Scanning for the network, not heard lately.
-#define DOS64_WIFI_STATE_AUTHENTICATING 2  ///< 802.11's authentication with the access point.
+#define DOS64_WIFI_STATE_AUTHENTICATING 2  ///< 802.11's authentication with the access point: SAE's, for WPA3.
 #define DOS64_WIFI_STATE_ASSOCIATING    3  ///< Association with it.
 #define DOS64_WIFI_STATE_HANDSHAKE      4  ///< WPA's 4-way handshake, which agrees the keys.
 #define DOS64_WIFI_STATE_CONNECTED      5  ///< Joined: the interface sends and receives.
@@ -1756,11 +1756,11 @@ extern "C"
 /// Why a join failed or a connection ended, in dos64_wifi_state's failure.
 #define DOS64_WIFI_FAIL_NONE        0
 #define DOS64_WIFI_FAIL_NOT_FOUND   1  ///< No access point of the name answered a scan.
-#define DOS64_WIFI_FAIL_UNSUPPORTED 2  ///< Its security is not one DOS64 does yet: WEP, WPA, WPA3 alone, 802.1X.
+#define DOS64_WIFI_FAIL_UNSUPPORTED 2  ///< Its security is not one DOS64 does yet: WEP, WPA, TKIP, 802.1X.
 #define DOS64_WIFI_FAIL_PASSPHRASE  3  ///< A network with security joined without a passphrase, or an open one with.
 #define DOS64_WIFI_FAIL_NO_ANSWER   4  ///< The access point did not answer the authentication or association.
 #define DOS64_WIFI_FAIL_REFUSED     5  ///< It refused the authentication or association: status has its code.
-#define DOS64_WIFI_FAIL_WRONG_PASSPHRASE 6   ///< The handshake did not go past its second message: a wrong passphrase.
+#define DOS64_WIFI_FAIL_WRONG_PASSPHRASE 6   ///< The handshake, or SAE's confirm, was not taken: a wrong passphrase.
 #define DOS64_WIFI_FAIL_HANDSHAKE        7   ///< The handshake failed otherwise, as when it did not start.
 #define DOS64_WIFI_FAIL_DEAUTHENTICATED  8   ///< The access point ended the connection: reason has its code.
 #define DOS64_WIFI_FAIL_DISASSOCIATED    9   ///< The access point ended the association: reason has its code.
@@ -2838,10 +2838,10 @@ extern "C"
     {
         uint32_t size;               ///< Of this structure, set by the caller.
         uint8_t  ssid_length;        ///< The name's bytes, 1 to 32.
-        uint8_t  passphrase_length;  ///< 0 for an open network; 8 to 63 characters, or 64 hexadecimal digits.
+        uint8_t  passphrase_length;  ///< 0 for an open network; WPA2's 8 to 63, or 64 hex digits; WPA3's 1 to 64.
         uint8_t  reserved[2];
         char     ssid[32];
-        char     passphrase[64];  ///< Not terminated. WPA2-Personal's: never logged, and wiped once used.
+        char     passphrase[64];  ///< Not terminated. WPA2 or WPA3-Personal's: never logged, and wiped once used.
         uint8_t  bssid[6];        ///< The access point to join; all 0 for the strongest of the name.
         uint8_t  reserved2[2];
     } dos64_wifi_join_request;
@@ -2860,7 +2860,7 @@ extern "C"
         uint8_t  channel;   ///< Its channel's number.
         int8_t   signal;    ///< In dBm, as last heard; DOS64_WIFI_NO_SIGNAL when the card did not tell.
         uint16_t mhz;       ///< Its channel's frequency.
-        uint16_t security;  ///< DOS64_WIFI_SECURITY_* of the connection: RSN and PSK for WPA2-Personal, 0 for open.
+        uint16_t security;  ///< DOS64_WIFI_SECURITY_* of the connection: RSN and PSK for WPA2, RSN and SAE for WPA3.
         uint8_t  rate;      ///< The rate data is sent at, in 500 kbit/s.
         uint8_t  reserved;
         int32_t  net_index;       ///< The network interface it is, from 0, or -1 while it is none.

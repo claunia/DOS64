@@ -18,8 +18,8 @@
  */
 /**
  * @file platform.c
- * @brief What the kernel's mbedTLS asks of the kernel: its memory, from the kernel's heap, and strcmp(), which it calls
- * to look a hash up by name and the kernel has no symbol for.
+ * @brief What the kernel's mbedTLS asks of the kernel: its memory, from the kernel's heap, strcmp(), which it calls to
+ * look a hash up by name, and strlen(), which the bignums' reading of text calls, which the kernel has no symbols for.
  */
 
 #include <base/string.h>
@@ -28,9 +28,10 @@
 
 #include "mm/kheap.h"
 
-void *dos64_wifi_mbedtls_calloc(size_t count, size_t size);
-void  dos64_wifi_mbedtls_free(void *block);
-int   strcmp(const char *a, const char *b);
+void  *dos64_wifi_mbedtls_calloc(size_t count, size_t size);
+void   dos64_wifi_mbedtls_free(void *block);
+int    strcmp(const char *a, const char *b);
+size_t strlen(const char *s);
 
 void *dos64_wifi_mbedtls_calloc(size_t count, size_t size)
 {
@@ -47,3 +48,5 @@ void dos64_wifi_mbedtls_free(void *block)
 }
 
 int strcmp(const char *a, const char *b) { return base_strcmp(a, b); }
+
+size_t strlen(const char *s) { return base_strlen(s); }

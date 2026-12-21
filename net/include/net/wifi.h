@@ -18,8 +18,9 @@
  */
 /**
  * @file wifi.h
- * @brief The kernel's 802.11 layer's logic, which touches no device (D289, D290, D291): management frames built and
- * read, the networks heard, the scan's steps through the channels, data frames, and the station that joins a network.
+ * @brief The kernel's 802.11 layer's logic, which touches no device (D289, D290, D291, D295): management frames built
+ * and read, the networks heard, the scan's steps through the channels, data frames, and the station that joins a
+ * network.
  *
  * The kernel's side, net/wifi/wifi.c, drives the devices with it; the host's unit tests compile it too.
  */
@@ -28,6 +29,7 @@
 #define DOS64_NET_WIFI_H
 
 #include <dos64/syscalls.h>
+#include <net/sae.h>
 #include <net/wpa.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -48,6 +50,7 @@ extern "C"
 #define WIFI_FRAME_MAX    2346   ///< The longest 802.11 frame, without its FCS: 2312 bytes of body.
 #define WIFI_RATE_BASIC   0x80   ///< In a Supported Rates element, a rate every station of the network must have.
 #define WIFI_RSN_MAX      64     ///< The bytes of a network's RSN element kept, its ID and length included.
+#define WIFI_RSNX_MAX     16     ///< And of its RSN Extension element.
 
     /** A channel, as the layer goes through them: dos64_wifi_channel's fields. */
     typedef struct
@@ -76,6 +79,8 @@ extern "C"
         uint8_t        rate_count;
         const uint8_t *rsn;  ///< The RSN element, from its ID; NULL without one.
         uint8_t        rsn_length;
+        const uint8_t *rsnx;  ///< The RSN Extension element, from its ID; NULL without one.
+        uint8_t        rsnx_length;
     } wifi_beacon;
 
     /** Reads a beacon or probe response: false for any other frame, or one too short for its fixed fields. */
@@ -108,10 +113,12 @@ extern "C"
         bool     ht;
         uint8_t  rates[WIFI_RATES_MAX];
         uint8_t  rate_count;
-        uint8_t  rsn[WIFI_RSN_MAX];  ///< Its RSN element, from its ID, as it beacons it; 0 bytes without one.
-        uint8_t  rsn_length;         ///< 0 too when it is longer than WIFI_RSN_MAX.
-        uint32_t heard;              ///< Beacons and probe responses heard.
-        uint64_t last;               ///< When it was last heard, in milliseconds.
+        uint8_t  rsn[WIFI_RSN_MAX];    ///< Its RSN element, from its ID, as it beacons it; 0 bytes without one.
+        uint8_t  rsn_length;           ///< 0 too when it is longer than WIFI_RSN_MAX.
+        uint8_t  rsnx[WIFI_RSNX_MAX];  ///< Its RSN Extension element, likewise.
+        uint8_t  rsnx_length;
+        uint32_t heard;  ///< Beacons and probe responses heard.
+        uint64_t last;   ///< When it was last heard, in milliseconds.
     } wifi_bss;
 
     /** The networks a device heard. */
@@ -204,13 +211,29 @@ extern "C"
 #define WIFI_SUBTYPE_DISASSOC       10
 #define WIFI_SUBTYPE_AUTH           11
 #define WIFI_SUBTYPE_DEAUTH         12
+#define WIFI_SUBTYPE_ACTION         13
 
 #define WIFI_CAPABILITY_ESS        0x0001
 #define WIFI_CAPABILITY_PRIVACY    0x0010
 #define WIFI_CAPABILITY_SHORT_SLOT 0x0400
 
-#define WIFI_REASON_LEAVING      3   ///< Deauthenticated because the station leaves.
-#define WIFI_REASON_RSN_MISMATCH 17  ///< The RSN element of the 4-way handshake differs from the beacon's.
+#define WIFI_REASON_LEAVING              3   ///< Deauthenticated because the station leaves.
+#define WIFI_REASON_CLASS2_FROM_NONAUTH  6   ///< A class 2 frame from a station not authenticated (Table 9-90).
+#define WIFI_REASON_CLASS3_FROM_NONASSOC 7   ///< A class 3 frame from a station not associated.
+#define WIFI_REASON_NOT_AUTHENTICATED    9   ///< Asking to associate without having authenticated.
+#define WIFI_REASON_RSN_MISMATCH         17  ///< The RSN element of the 4-way handshake differs from the beacon's.
+
+#define WIFI_AUTH_OPEN 0  ///< Authentication algorithms: open system,
+#define WIFI_AUTH_SAE  3  ///< and SAE.
+
+#define WIFI_STATUS_ANTI_CLOGGING   76   ///< SAE: commit again, with the token given.
+#define WIFI_STATUS_UNSUPPORTED_GRP 77   ///< SAE: the group is not one the access point takes.
+#define WIFI_STATUS_TRY_LATER       30   ///< Association refused for now: an SA Query checks the old association.
+#define WIFI_STATUS_SAE_H2E         126  ///< SAE: the commit's password element is hash-to-element's.
+
+#define WIFI_ACTION_SA_QUERY   8  ///< The SA Query category, and its actions:
+#define WIFI_SA_QUERY_REQUEST  0
+#define WIFI_SA_QUERY_RESPONSE 1
 
 #define WIFI_LISTEN_INTERVAL 10  ///< Beacon intervals between the station's wakes: it never sleeps.
 
@@ -225,11 +248,13 @@ extern "C"
         uint16_t       reason;     ///< Deauthentication and disassociation.
         uint16_t       aid;        ///< Association response: the association ID, without its two top bits.
         uint16_t       capabilities;
+        const uint8_t *body;  ///< The frame's body after its fixed fields: SAE's fields, an action frame's.
+        size_t         body_length;
     } wifi_mgmt;
 
     /**
-     * Reads an authentication, association response, deauthentication or disassociation frame: false for any other
-     * frame, or one too short for its fixed fields.
+     * Reads an authentication, association response, deauthentication, disassociation or action frame, whose body,
+     * in the clear, follows its 24-byte header: false for any other frame, or one too short for its fixed fields.
      */
     bool wifi_parse_mgmt(const uint8_t *frame, size_t length, wifi_mgmt *mgmt);
 
@@ -243,27 +268,51 @@ extern "C"
     /**
      * Builds an association request from @p mac to @p bssid: @p capabilities, WIFI_LISTEN_INTERVAL, the SSID, the
      * Supported Rates and Extended Supported Rates of @p rates, with their basic bits, and the @p rsn_length bytes of
-     * the RSN element @p rsn, from its ID, when not 0. Its length, or 0 when @p size is too small.
+     * the RSN element @p rsn, from its ID, and of the RSN Extension element @p rsnx, each when not 0. Its length, or 0
+     * when @p size is too small.
      */
     size_t wifi_assoc_request(uint8_t *frame, size_t size, const uint8_t mac[6], const uint8_t bssid[6],
                               uint16_t sequence, uint16_t capabilities, const uint8_t *ssid, uint8_t ssid_length,
-                              const uint8_t *rates, unsigned rate_count, const uint8_t *rsn, size_t rsn_length);
+                              const uint8_t *rates, unsigned rate_count, const uint8_t *rsn, size_t rsn_length,
+                              const uint8_t *rsnx, size_t rsnx_length);
+
+    /**
+     * Builds an SAE commit, authentication transaction 1, from @p mac to @p bssid (12.4.7.4): status @p status,
+     * 0 for hunting and pecking or WIFI_STATUS_SAE_H2E, group 19, the anti-clogging token when @p token_length is not
+     * 0, in an Anti-Clogging Token Container element for hash-to-element, the scalar and the element. Its length, or 0
+     * when @p size is too small.
+     */
+    size_t wifi_sae_commit_frame(uint8_t *frame, size_t size, const uint8_t mac[6], const uint8_t bssid[6],
+                                 uint16_t sequence, uint16_t status, const uint8_t *token, size_t token_length,
+                                 const uint8_t scalar[WIFI_SAE_SCALAR], const uint8_t element[WIFI_SAE_ELEMENT]);
+
+    /** Builds an SAE confirm, authentication transaction 2: send-confirm and confirm. Its length, 64, or 0. */
+    size_t wifi_sae_confirm_frame(uint8_t *frame, size_t size, const uint8_t mac[6], const uint8_t bssid[6],
+                                  uint16_t sequence, uint16_t send_confirm, const uint8_t confirm[32]);
+
+    /** Builds an SA Query request or response (9.6.9), in the clear, of transaction @p id: its length, 28, or 0. */
+    size_t wifi_sa_query(uint8_t *frame, size_t size, const uint8_t mac[6], const uint8_t bssid[6], uint16_t sequence,
+                         uint8_t action, const uint8_t id[2]);
 
     /** Builds a deauthentication frame from @p mac to @p bssid with @p reason: its length, 26, or 0. */
     size_t wifi_deauth(uint8_t *frame, size_t size, const uint8_t mac[6], const uint8_t bssid[6], uint16_t sequence,
                        uint16_t reason);
 
 /// The suites of the RSN element (9.4.2.24.2, 9.4.2.24.3), as bits of their types under 00-0F-AC.
-#define WIFI_CIPHER_TKIP (1u << 2)
-#define WIFI_CIPHER_CCMP (1u << 4)
-#define WIFI_AKM_8021X   (1u << 1)
-#define WIFI_AKM_PSK     (1u << 2)
-#define WIFI_AKM_SAE     (1u << 8)
+#define WIFI_CIPHER_TKIP     (1u << 2)
+#define WIFI_CIPHER_CCMP     (1u << 4)
+#define WIFI_CIPHER_BIP_CMAC (1u << 6)  ///< BIP-CMAC-128, a group management cipher.
+#define WIFI_AKM_8021X       (1u << 1)
+#define WIFI_AKM_PSK         (1u << 2)
+#define WIFI_AKM_PSK_SHA256  (1u << 6)
+#define WIFI_AKM_SAE         (1u << 8)
 
 #define WIFI_RSN_CAPABILITY_MFPR 0x0040  ///< Management frame protection required.
 #define WIFI_RSN_CAPABILITY_MFPC 0x0080  ///< Management frame protection capable.
 
-#define WIFI_RSN_PSK_CCMP 22  ///< The length of the RSN element wifi_rsn_psk_ccmp() builds.
+#define WIFI_RSN_PSK_CCMP 22    ///< The length of the RSN element wifi_rsn_psk_ccmp() builds.
+#define WIFI_RSN_STA_MAX  32    ///< The longest the station builds: with a PMKID count and a group management cipher.
+#define WIFI_RSNX_H2E     0x20  ///< The RSN Extension's first byte: SAE's hash-to-element.
 
     /** What an RSN element offers. */
     typedef struct
@@ -272,6 +321,8 @@ extern "C"
         uint32_t pairwise;  ///< WIFI_CIPHER_* bits.
         uint32_t akms;      ///< WIFI_AKM_* bits, and the other types of 00-0F-AC.
         uint16_t capabilities;
+        bool     group_mgmt_named;  ///< It names its group management cipher, BIP-CMAC-128 otherwise.
+        uint32_t group_mgmt;        ///< That cipher's bit, as WIFI_CIPHER_BIP_CMAC; 0 for another organisation's.
     } wifi_rsn;
 
     /** Reads an RSN element, from its ID, with the defaults of the fields it leaves out: false when malformed. */
@@ -282,6 +333,13 @@ extern "C"
      * WIFI_RSN_PSK_CCMP.
      */
     size_t wifi_rsn_psk_ccmp(uint8_t out[WIFI_RSN_PSK_CCMP]);
+
+    /**
+     * Builds the station's RSN element: version 1, CCMP as group and pairwise cipher, the AKM @p akm (WIFI_AKM_PSK,
+     * WIFI_AKM_PSK_SHA256 or WIFI_AKM_SAE), @p capabilities, and when @p group_mgmt, a PMKID count of 0 and
+     * BIP-CMAC-128 as group management cipher. Its length.
+     */
+    size_t wifi_rsn_build(uint8_t out[WIFI_RSN_STA_MAX], uint32_t akm, uint16_t capabilities, bool group_mgmt);
 
     /**
      * The rates of a network the device has too, with their basic bits as the network gives them, in @p out: how
@@ -331,14 +389,20 @@ extern "C"
     size_t wifi_ethernet_to_data(const uint8_t *ethernet, size_t length, const uint8_t bssid[6], const uint8_t mac[6],
                                  size_t room, uint8_t *out, size_t size);
 
-    /// The station (sta.c, D291): joining a network, WPA2-Personal's handshakes, and the data path.
+    /// The station (sta.c, D291, D295): joining a network, SAE, WPA2 and WPA3-Personal's handshakes, protected
+    /// management frames, and the data path.
 
-#define WIFI_TRIES        3      ///< Authentication and association requests sent before giving up.
-#define WIFI_TRY_MS       200    ///< Milliseconds waited for each answer.
-#define WIFI_HANDSHAKE_MS 10000  ///< Milliseconds the 4-way handshake may take after the association.
-#define WIFI_SILENT_PROBE 10     ///< Beacon intervals without a frame of the access point before a probe request.
-#define WIFI_SILENT_LOST  20     ///< And before the connection is lost.
-#define WIFI_TIDS         17     ///< Receive packet numbers kept: one for each TID, and one for frames without QoS.
+#define WIFI_TRIES          3      ///< Authentication and association requests sent before giving up.
+#define WIFI_TRY_MS         200    ///< Milliseconds waited for each answer.
+#define WIFI_HANDSHAKE_MS   10000  ///< Milliseconds the 4-way handshake may take after the association.
+#define WIFI_SILENT_PROBE   10     ///< Beacon intervals without a frame of the access point before a probe request.
+#define WIFI_SILENT_LOST    20     ///< And before the connection is lost.
+#define WIFI_TIDS           17     ///< Receive packet numbers kept: one for each TID, and one for frames without QoS.
+#define WIFI_SAE_TRIES      5      ///< SAE commits and confirms sent before giving up,
+#define WIFI_SAE_TRY_MS     500    ///< each waited for this long: the access point reckons as long as the station.
+#define WIFI_SAE_TOKEN_MAX  128    ///< The longest anti-clogging token taken.
+#define WIFI_SA_QUERY_TRIES 5      ///< SA Query requests sent before the access point is taken as gone,
+#define WIFI_SA_QUERY_MS    201    ///< each waited for this long: about a second in all.
 
     /** A key of the connection. */
     typedef struct
@@ -349,7 +413,22 @@ extern "C"
         uint8_t  index;     ///< Its key ID.
         uint8_t  tk[WIFI_TK_LENGTH];
         uint64_t rx_pn[WIFI_TIDS];  ///< The last packet number received, for the replay check.
+        uint64_t rx_pn_mgmt;        ///< And of protected management frames, which have their own (12.5.3.4.4).
     } wifi_sta_key;
+
+    /** An IGTK, BIP-CMAC-128's key, of key ID 4 or 5. */
+    typedef struct
+    {
+        bool     valid;
+        uint16_t index;
+        uint8_t  key[WIFI_IGTK_LENGTH];
+        uint64_t ipn;  ///< The last IPN received: replays have one not past it.
+    } wifi_sta_igtk;
+
+/// SAE's steps, in wifi_sta's sae_step, while the state is DOS64_WIFI_STATE_AUTHENTICATING.
+#define WIFI_SAE_NONE      0  ///< Open system authentication.
+#define WIFI_SAE_COMMITTED 1  ///< The commit was sent: the access point's is waited for.
+#define WIFI_SAE_CONFIRMED 2  ///< The confirm was sent: the access point's is waited for.
 
     /** What the station asks of the kernel's side. */
     typedef struct
@@ -390,10 +469,26 @@ extern "C"
         uint8_t  data_rate;
         uint8_t  ap_rsn[WIFI_RSN_MAX];  ///< The access point's RSN element, as its beacons give it.
         uint8_t  ap_rsn_length;
-        uint8_t  rsn[WIFI_RSN_PSK_CCMP];  ///< The station's.
+        uint8_t  ap_rsnx[WIFI_RSNX_MAX];  ///< And its RSN Extension element.
+        uint8_t  ap_rsnx_length;
+        uint8_t  rsn[WIFI_RSN_STA_MAX];  ///< The station's.
         uint8_t  rsn_length;
+        uint8_t  rsnx[3];  ///< The station's RSN Extension element, with hash-to-element: 0 bytes without.
+        uint8_t  rsnx_length;
+        uint32_t akm;  ///< WIFI_AKM_PSK, WIFI_AKM_PSK_SHA256 or WIFI_AKM_SAE; 0 for an open network.
+        bool     pmf;  ///< Management frames are protected: both sides are capable of it.
         uint8_t  pmk[WIFI_PMK_LENGTH];
         int8_t   signal;
+
+        // SAE.
+        uint8_t  sae_step;  ///< WIFI_SAE_*.
+        bool     sae_h2e;   ///< Its password element is hash-to-element's, else hunting and pecking's.
+        wifi_sae sae;
+        uint8_t  sae_token[WIFI_SAE_TOKEN_MAX];  ///< The access point's anti-clogging token, sent with the commit.
+        uint16_t sae_token_length;
+        uint16_t send_confirm;
+        uint8_t  pmkid[WIFI_SAE_PMKID];
+        bool     pmkid_valid;
 
         // The state.
         uint8_t  state;    ///< DOS64_WIFI_STATE_*.
@@ -402,7 +497,8 @@ extern "C"
         unsigned tries;
         uint64_t deadline;  ///< When the step waited for times out.
         uint64_t last_heard, connected_at;
-        bool     probed;  ///< A probe request went to the silent access point.
+        bool     probed;     ///< A probe request went to the silent access point.
+        bool     restarted;  ///< The authentication was started again once, the access point having forgotten it.
         uint16_t sequence;
 
         // The 4-way handshake.
@@ -418,12 +514,22 @@ extern "C"
         unsigned message1s;
 
         // The keys, and the next packet number sent.
-        wifi_sta_key pairwise;
-        wifi_sta_key group[4];
-        uint64_t     tx_pn;
+        wifi_sta_key  pairwise;
+        wifi_sta_key  group[4];
+        wifi_sta_igtk igtk[2];  ///< Key IDs 4 and 5.
+        uint64_t      tx_pn;
+
+        // The SA Query the station sent, as an unprotected deauthentication or disassociation came.
+        bool     sa_query;
+        uint8_t  sa_query_id[2];
+        unsigned sa_query_tries;
+        uint64_t sa_query_next;
+        uint8_t  sa_query_failure;  ///< What ends the connection when the access point does not answer.
+        uint16_t sa_query_reason;
 
         // Counters.
         uint64_t rx_data, tx_data, rx_dropped, decrypt_errors, replays, eapol_rx, eapol_tx, rx_unprotected;
+        uint64_t mgmt_protected_rx, mgmt_protected_tx, mgmt_unprotected;  ///< Protected management frames.
     } wifi_sta;
 
     /** Sets a station up for a device of address @p mac and @p rates (NULL for 802.11b and g's twelve). */
@@ -431,11 +537,14 @@ extern "C"
                        unsigned rate_count);
 
     /**
-     * Starts joining @p bss, on whose channel the device listens, with the PMK of its passphrase, or NULL for an
-     * open network: sends the authentication request. DOS64_WIFI_FAIL_NONE, or why it cannot join, with the station
-     * in DOS64_WIFI_STATE_FAILED.
+     * Starts joining @p bss, on whose channel the device listens, with the PMK of its passphrase for PSK, NULL when it
+     * is not one PSK takes, and the passphrase itself for SAE, NULL for an open network: chooses the AKM, SAE when the
+     * network offers it, and sends the authentication request, or SAE's commit, whose password element is reckoned
+     * here. DOS64_WIFI_FAIL_NONE, or why it cannot join, with the station in DOS64_WIFI_STATE_FAILED. The passphrase
+     * is not kept.
      */
-    int wifi_sta_join(wifi_sta *sta, const wifi_bss *bss, const uint8_t *pmk, uint64_t now);
+    int wifi_sta_join(wifi_sta *sta, const wifi_bss *bss, const uint8_t *pmk, const char *password,
+                      size_t password_length, uint64_t now);
 
     /** Leaves the network, sending a deauthentication when authenticated: DOS64_WIFI_STATE_DISCONNECTED. */
     void wifi_sta_leave(wifi_sta *sta);

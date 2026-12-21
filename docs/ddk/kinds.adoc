@@ -539,8 +539,9 @@ system calls, which list the cards, scan, give the networks heard, and join and 
 card is a network interface of the kernel's TCP/IP like a network card's, which the layer registers itself: the
 driver registers no `dos64_net_device` of its own. Driver ABI 15 brought this kind of device.
 
-The layer joins open networks and WPA2-Personal's, with CCMP, at 802.11b and g's rates. It does CCMP itself, in
-software, unless the driver installs the keys in its card.
+The layer joins open networks, WPA2-Personal's and WPA3-Personal's, with CCMP, at 802.11b and g's rates, and protects
+management frames when the network can. It does CCMP itself, in software, unless the driver installs the keys in its
+card, and BIP, which protects management frames sent to a group, always.
 
 The driver fills in a `dos64_wifi_device`:
 
@@ -574,12 +575,14 @@ is retried by the card until acknowledged, as cards do.
 `set_key`, `delete_key`:: For a card that does CCMP itself: installs a `dos64_wifi_key`, of `cipher`
 `DOS64_WIFI_CIPHER_CCMP`, key ID `index`, a group key or the pairwise key as `group` says, for the access point `peer`
 (all 0xFF for a group key), `length` bytes of `key`; and takes one out. Once a key is in, the card encrypts the
-protected frames it sends, which the layer gives with their CCMP header, its packet number set, and without their MIC,
+protected frames it sends, data and management frames, which the layer gives with their CCMP header, its packet number
+set, and without their MIC,
 and decrypts those it receives with that key, handing them on with their Protected bit and CCMP header kept and their
 MIC taken off once checked, and dropping those whose MIC is wrong; the layer checks the packet numbers. `set_key`
 returns 0, or a negated `DOS64_E_*` code for a key the card cannot take, which the layer then does in software. `NULL`
 for a card without encryption: the layer does CCMP for every key, and the card sends and receives protected frames as
-they are, never changing or dropping them, as a card's decryption without a key may.
+they are, management frames with the Protected bit too, never changing or dropping them, as a card's decryption without
+a key may.
 
 The last two members, `name` and `index`, are the kernel's.
 
@@ -603,8 +606,9 @@ request, to which every access point there answers, and listens for 120 ms; on a
 there or when a network was heard there in the last minute. At the end it tunes the channel the card was on before,
 and sets the filter back. A scan of 13 channels takes about two seconds.
 
-To join a network, the layer tunes its channel and sets the filter to `DOS64_WIFI_FILTER_BSSID`; it authenticates and
-associates with the access point at the network's rates, and agrees WPA2-Personal's keys with it by EAPOL frames. Once
+To join a network, the layer tunes its channel and sets the filter to `DOS64_WIFI_FILTER_BSSID`; it authenticates with
+the access point, by SAE's authentication frames for WPA3-Personal, associates with it at the network's rates, and
+agrees the keys of WPA2 or WPA3-Personal with it by EAPOL frames. Once
 connected, it registers the card as a network interface, named as network cards are, `eth1` say, which DHCP configures,
 and turns the frames the stack sends into 802.11 data frames, encrypted, and those the card receives back into
 Ethernet frames. As the connection ends, the interface goes away, the keys are taken out, and the filter is set back to

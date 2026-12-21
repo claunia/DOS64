@@ -309,7 +309,7 @@ bytes_t eapol_of(bytes_t frame, const uint8_t *tk = nullptr)
 void associate(Station &s, const wifi_bss &bss, const uint8_t *pmk)
 {
     s.sent.clear();
-    ASSERT_EQ(wifi_sta_join(&s.sta, &bss, pmk, 0), DOS64_WIFI_FAIL_NONE);
+    ASSERT_EQ(wifi_sta_join(&s.sta, &bss, pmk, nullptr, 0, 0), DOS64_WIFI_FAIL_NONE);
     ASSERT_EQ(s.sent.size(), 1u);
     s.receive(auth_response(0), 10);
     ASSERT_EQ(s.sta.state, DOS64_WIFI_STATE_ASSOCIATING);
@@ -322,7 +322,7 @@ TEST(WifiStation, OpenNetwork)
     Station  s;
     wifi_bss bss = network(0);
 
-    ASSERT_EQ(wifi_sta_join(&s.sta, &bss, nullptr, 0), DOS64_WIFI_FAIL_NONE);
+    ASSERT_EQ(wifi_sta_join(&s.sta, &bss, nullptr, nullptr, 0, 0), DOS64_WIFI_FAIL_NONE);
     EXPECT_EQ(s.sta.state, DOS64_WIFI_STATE_AUTHENTICATING);
     ASSERT_EQ(s.sent.size(), 1u);
     EXPECT_EQ(s.sent[0][0], 0xB0);
@@ -376,11 +376,14 @@ TEST(WifiStation, FourWayHandshakeAndData)
 
     associate(s, bss, ap.pmk);
 
-    // The association request asked for CCMP and PSK, with privacy.
+    // The association request asked for CCMP and PSK, with privacy, and protected management frames, as the network
+    // is capable of them.
     const bytes_t &assoc = s.sent[1];
-    uint8_t        ours[WIFI_RSN_PSK_CCMP];
+    uint8_t        ours[WIFI_RSN_STA_MAX];
 
-    wifi_rsn_psk_ccmp(ours);
+    ASSERT_EQ(wifi_rsn_build(ours, WIFI_AKM_PSK, WIFI_RSN_CAPABILITY_MFPC, false), 22u);
+    EXPECT_EQ(hex(ours, 22), "30140100000fac040100000fac040100000fac028000");
+    EXPECT_TRUE(s.sta.pmf);
     EXPECT_EQ(hex(assoc.data() + 24, 2), "1104");
     EXPECT_EQ(hex(assoc.data() + assoc.size() - 22, 22), hex(ours, 22));
     ASSERT_EQ(s.sta.state, DOS64_WIFI_STATE_HANDSHAKE);
@@ -520,10 +523,16 @@ TEST(WifiStation, FourWayHandshakeAndData)
     EXPECT_GT(s.sta.tx_pn, sent_pn);
     EXPECT_EQ(s.sta.state, DOS64_WIFI_STATE_CONNECTED);
 
-    // Leaving: a deauthentication, encrypted nothing, and the keys forgotten.
+    // Leaving: a deauthentication, protected with the pairwise key, and the keys forgotten.
     wifi_sta_leave(&s.sta);
     ASSERT_EQ(s.sent.size(), 7u);
-    EXPECT_EQ(hex(s.sent[6].data() + 24, 2), "0300");
+
+    bytes_t leaving = s.sent[6];
+    size_t  body    = 0;
+
+    EXPECT_EQ(hex(leaving.data(), 2), "c040");
+    ASSERT_TRUE(wifi_ccmp_decrypt(ap.tk, leaving.data(), leaving.size(), 24, &body));
+    EXPECT_EQ(hex(leaving.data() + 32, body), "0300");
     EXPECT_EQ(s.sta.state, DOS64_WIFI_STATE_DISCONNECTED);
     EXPECT_FALSE(s.sta.pairwise.valid);
 }
@@ -653,7 +662,7 @@ TEST(WifiStation, AuthenticationRetriesThenGivesUp)
     Station  s;
     wifi_bss bss = network(0);
 
-    ASSERT_EQ(wifi_sta_join(&s.sta, &bss, nullptr, 1000), DOS64_WIFI_FAIL_NONE);
+    ASSERT_EQ(wifi_sta_join(&s.sta, &bss, nullptr, nullptr, 0, 1000), DOS64_WIFI_FAIL_NONE);
     wifi_sta_tick(&s.sta, 1000 + WIFI_TRY_MS - 1);
     EXPECT_EQ(s.sent.size(), 1u);
     wifi_sta_tick(&s.sta, 1000 + WIFI_TRY_MS);
@@ -674,7 +683,7 @@ TEST(WifiStation, AssociationRetriesThenGivesUp)
     Station  s;
     wifi_bss bss = network(0);
 
-    ASSERT_EQ(wifi_sta_join(&s.sta, &bss, nullptr, 0), DOS64_WIFI_FAIL_NONE);
+    ASSERT_EQ(wifi_sta_join(&s.sta, &bss, nullptr, nullptr, 0, 0), DOS64_WIFI_FAIL_NONE);
     s.receive(auth_response(0), 50);
 
     for(uint64_t t = 50 + WIFI_TRY_MS; t <= 50 + 3 * WIFI_TRY_MS; t += WIFI_TRY_MS) wifi_sta_tick(&s.sta, t);
@@ -690,12 +699,12 @@ TEST(WifiStation, Refusals)
     Station  s;
     wifi_bss bss = network(0);
 
-    wifi_sta_join(&s.sta, &bss, nullptr, 0);
+    wifi_sta_join(&s.sta, &bss, nullptr, nullptr, 0, 0);
     s.receive(auth_response(1), 10);
     EXPECT_EQ(s.sta.failure, DOS64_WIFI_FAIL_REFUSED);
     EXPECT_EQ(s.sta.status, 1);
 
-    wifi_sta_join(&s.sta, &bss, nullptr, 0);
+    wifi_sta_join(&s.sta, &bss, nullptr, nullptr, 0, 0);
     s.receive(auth_response(0), 10);
     s.receive(assoc_response(17), 20);
     EXPECT_EQ(s.sta.failure, DOS64_WIFI_FAIL_REFUSED);
@@ -708,28 +717,35 @@ TEST(WifiStation, UnsupportedNetworks)
     uint8_t pmk[32] = {};
 
     wifi_bss wep = network(DOS64_WIFI_SECURITY_WEP);
-    EXPECT_EQ(wifi_sta_join(&s.sta, &wep, pmk, 0), DOS64_WIFI_FAIL_UNSUPPORTED);
+    EXPECT_EQ(wifi_sta_join(&s.sta, &wep, pmk, nullptr, 0, 0), DOS64_WIFI_FAIL_UNSUPPORTED);
 
+    // WPA3 alone with a passphrase PSK takes but no password for SAE: the passphrase does not suit it.
     wifi_bss sae = network(DOS64_WIFI_SECURITY_RSN | DOS64_WIFI_SECURITY_SAE, rsn({8}));
-    EXPECT_EQ(wifi_sta_join(&s.sta, &sae, pmk, 0), DOS64_WIFI_FAIL_UNSUPPORTED);
+    EXPECT_EQ(wifi_sta_join(&s.sta, &sae, pmk, nullptr, 0, 0), DOS64_WIFI_FAIL_PASSPHRASE);
 
-    auto required = rsn({2});
+    // 802.1X alone.
+    wifi_bss enterprise = network(DOS64_WIFI_SECURITY_RSN | DOS64_WIFI_SECURITY_ENTERPRISE, rsn({1}));
+    EXPECT_EQ(wifi_sta_join(&s.sta, &enterprise, pmk, "password", 8, 0), DOS64_WIFI_FAIL_UNSUPPORTED);
 
-    required[required.size() - 2] = 0xC0;
+    // Protected management frames required, with a group management cipher other than BIP-CMAC-128.
+    auto gmac = rsn({2});
 
-    wifi_bss pmf = network(DOS64_WIFI_SECURITY_RSN | DOS64_WIFI_SECURITY_PSK, required);
-    EXPECT_EQ(wifi_sta_join(&s.sta, &pmf, pmk, 0), DOS64_WIFI_FAIL_UNSUPPORTED);
+    gmac[gmac.size() - 2] = 0xC0;
+    gmac.insert(gmac.end(), {0, 0, 0x00, 0x0F, 0xAC, 11});
+    gmac[1]      = uint8_t(gmac.size() - 2);
+    wifi_bss pmf = network(DOS64_WIFI_SECURITY_RSN | DOS64_WIFI_SECURITY_PSK, gmac);
+    EXPECT_EQ(wifi_sta_join(&s.sta, &pmf, pmk, nullptr, 0, 0), DOS64_WIFI_FAIL_UNSUPPORTED);
     EXPECT_TRUE(s.logged_line("protected management frames"));
 
     wifi_bss ht               = network(0);
     ht.rates[ht.rate_count++] = 0xFF;
-    EXPECT_EQ(wifi_sta_join(&s.sta, &ht, nullptr, 0), DOS64_WIFI_FAIL_UNSUPPORTED);
+    EXPECT_EQ(wifi_sta_join(&s.sta, &ht, nullptr, nullptr, 0, 0), DOS64_WIFI_FAIL_UNSUPPORTED);
 
     wifi_bss secured = network(wpa2_wpa3, transition_rsn());
-    EXPECT_EQ(wifi_sta_join(&s.sta, &secured, nullptr, 0), DOS64_WIFI_FAIL_PASSPHRASE);
+    EXPECT_EQ(wifi_sta_join(&s.sta, &secured, nullptr, nullptr, 0, 0), DOS64_WIFI_FAIL_PASSPHRASE);
 
     wifi_bss open = network(0);
-    EXPECT_EQ(wifi_sta_join(&s.sta, &open, pmk, 0), DOS64_WIFI_FAIL_PASSPHRASE);
+    EXPECT_EQ(wifi_sta_join(&s.sta, &open, pmk, nullptr, 0, 0), DOS64_WIFI_FAIL_PASSPHRASE);
 
     EXPECT_EQ(s.sta.state, DOS64_WIFI_STATE_FAILED);
     EXPECT_TRUE(s.sent.empty());

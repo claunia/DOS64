@@ -18,11 +18,12 @@
  */
 /**
  * @file ccmp.c
- * @brief The 802.11 layer's CCMP, in software, for the devices that do not encrypt themselves (D291).
+ * @brief The 802.11 layer's CCMP, in software, for the devices that do not encrypt themselves (D291, D295).
  *
  * Written from IEEE 802.11-2020 12.5.3: the CCMP header (12.5.3.2), the additional authentication data built from the
- * MAC header (12.5.3.3.3), the nonce (12.5.3.3.4), and AES-CCM with an 8-byte MIC and 2-byte lengths. Data frames
- * only, with three addresses: the station's. Nothing here touches a device, so the host's unit tests compile it.
+ * MAC header (12.5.3.3.3), the nonce (12.5.3.3.4), and AES-CCM with an 8-byte MIC and 2-byte lengths. Data frames and
+ * individually addressed management frames, which protected management frames protect the same way, with three
+ * addresses: the station's. Nothing here touches a device, so the host's unit tests compile it.
  */
 
 #include <base/string.h>
@@ -36,6 +37,7 @@
 #define FC0_QOS        0x80  ///< In a data frame's subtype: QoS data, with its QoS Control field after the header.
 #define EXT_IV         0x20
 #define QOS_CONTROL_AT 24
+#define NONCE_MGMT     0x10  ///< The nonce flags' Management bit.
 
 void wifi_ccmp_header(uint8_t *at, uint64_t pn, unsigned key_index)
 {
@@ -60,18 +62,19 @@ bool wifi_ccmp_read_header(const uint8_t *at, uint64_t *pn, unsigned *key_index)
 }
 
 /**
- * The AAD and nonce of a data frame's MAC header of @p header bytes, 24 or more, and its packet number: the AAD's
- * length, the frame control field with its subtype bits, Retry, Power Management and More Data masked, Protected set
+ * The AAD and nonce of a frame's MAC header of @p header bytes, 24 or more, and its packet number: the AAD's length,
+ * the frame control field with a data frame's subtype bits, Retry, Power Management and More Data masked, Protected set
  * and Order masked in a QoS frame, the three addresses, the sequence control with its sequence number masked, and the
- * QoS Control's TID.
+ * QoS Control's TID; a management frame's nonce has its Management flag set.
  */
 static size_t aad_nonce(const uint8_t *frame, size_t header, uint64_t pn, uint8_t aad[32], uint8_t nonce[13])
 {
-    bool    qos      = (frame[0] & FC0_QOS) && header >= QOS_CONTROL_AT + 2;
-    uint8_t priority = qos ? frame[QOS_CONTROL_AT] & 0x0F : 0;
-    size_t  length   = 22;
+    bool    management = ((frame[0] >> 2) & 3) == 0;
+    bool    qos        = !management && (frame[0] & FC0_QOS) && header >= QOS_CONTROL_AT + 2;
+    uint8_t priority   = qos ? frame[QOS_CONTROL_AT] & 0x0F : 0;
+    size_t  length     = 22;
 
-    aad[0] = frame[0] & 0x8F;
+    aad[0] = management ? frame[0] : frame[0] & 0x8F;
     aad[1] = (uint8_t)((frame[1] & ~(FC1_RETRY | FC1_POWER | FC1_MORE_DATA | (qos ? FC1_ORDER : 0))) | FC1_PROTECTED);
     base_memcpy(aad + 2, frame + 4, 18);
     aad[20] = frame[22] & 0x0F;
@@ -84,7 +87,7 @@ static size_t aad_nonce(const uint8_t *frame, size_t header, uint64_t pn, uint8_
         length  = 24;
     }
 
-    nonce[0] = priority;
+    nonce[0] = management ? NONCE_MGMT : priority;
     base_memcpy(nonce + 1, frame + 10, 6);
 
     for(int i = 0; i < 6; i++) nonce[7 + i] = (uint8_t)(pn >> (40 - 8 * i));

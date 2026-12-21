@@ -18,13 +18,16 @@
  */
 /**
  * @file sta.c
- * @brief The 802.11 layer's station (D291): joining a network, WPA2-Personal's handshakes, and its data frames.
+ * @brief The 802.11 layer's station (D291, D295): joining a network, SAE, WPA2 and WPA3-Personal's handshakes,
+ * protected management frames, and its data frames.
  *
- * A join goes through open system authentication and association, each request sent up to WIFI_TRIES times, each
- * waited for WIFI_TRY_MS; then, for WPA2-Personal, the 4-way handshake (IEEE 802.11-2020 12.7.6), which installs the
- * pairwise and group keys; the group key handshake (12.7.7) changes the group key later. The connection ends when the
- * access point deauthenticates or disassociates the station, or is not heard for WIFI_SILENT_LOST beacon intervals.
- * Data frames are turned into Ethernet frames and back, and CCMP is done here unless the device installed the key.
+ * A join goes through open system authentication, or SAE's commit and confirm (IEEE 802.11-2020 12.4) when the network
+ * offers SAE, and association, each request sent up to its tries, each waited for; then, with security, the 4-way
+ * handshake (12.7.6), which installs the pairwise and group keys, and the IGTK when management frames are protected
+ * (12.6); the group key handshake (12.7.7) changes the group keys later. The connection ends when the access point
+ * deauthenticates or disassociates the station, with a protected frame once management frames are protected, or when
+ * it is not heard for WIFI_SILENT_LOST beacon intervals. Data frames are turned into Ethernet frames and back, and CCMP
+ * is done here unless the device installed the key.
  *
  * Nothing here touches a device: the kernel's side, wifi.c, queues the frames built, and hands in those received and
  * the time; the host's unit tests play the access point. The passphrase and the keys are never logged.
@@ -44,6 +47,8 @@
 #define KEY_DATA_MAX             256
 #define REASON_HANDSHAKE_TIMEOUT 15
 #define ERRORS_LOGGED            5  ///< Decryption failures and replays logged before they are only counted.
+#define MGMT_HEADER              24
+#define MGMT_ROOM                (WIFI_CCMP_HEADER + WIFI_CCMP_MIC)  ///< What protecting a management frame adds.
 
 static const uint8_t broadcast[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
 
@@ -88,6 +93,14 @@ const char *wifi_failure_name(unsigned failure)
     return failure < sizeof(names) / sizeof(names[0]) ? names[failure] : "?";
 }
 
+static const char *akm_name(uint32_t akm)
+{
+    return akm == WIFI_AKM_SAE          ? "SAE"
+           : akm == WIFI_AKM_PSK_SHA256 ? "PSK-SHA256"
+           : akm == WIFI_AKM_PSK        ? "PSK"
+                                        : "none";
+}
+
 static uint16_t next_sequence(wifi_sta *s)
 {
     uint16_t sequence = s->sequence;
@@ -96,20 +109,28 @@ static uint16_t next_sequence(wifi_sta *s)
     return sequence;
 }
 
-/** Forgets the keys, the PMK and the handshake's state. */
+static uint16_t le16(const uint8_t *p) { return (uint16_t)(p[0] | p[1] << 8); }
+
+/** Forgets the keys, the PMK, SAE's values and the handshake's state. */
 static void wipe(wifi_sta *s)
 {
     base_memset(s->pmk, 0, sizeof(s->pmk));
+    base_memset(&s->sae, 0, sizeof(s->sae));
+    base_memset(s->sae_token, 0, sizeof(s->sae_token));
     base_memset(&s->tptk, 0, sizeof(s->tptk));
     base_memset(&s->ptk, 0, sizeof(s->ptk));
     base_memset(&s->pairwise, 0, sizeof(s->pairwise));
     base_memset(s->group, 0, sizeof(s->group));
+    base_memset(s->igtk, 0, sizeof(s->igtk));
     base_memset(s->anonce, 0, sizeof(s->anonce));
     base_memset(s->snonce, 0, sizeof(s->snonce));
-    s->tptk_valid    = false;
-    s->ptk_valid     = false;
-    s->replay_valid  = false;
-    s->message2_sent = false;
+    s->sae_token_length = 0;
+    s->sae_step         = WIFI_SAE_NONE;
+    s->tptk_valid       = false;
+    s->ptk_valid        = false;
+    s->replay_valid     = false;
+    s->message2_sent    = false;
+    s->sa_query         = false;
 }
 
 void wifi_sta_init(wifi_sta *sta, const wifi_sta_ops *ops, const uint8_t mac[6], const uint8_t *rates,
@@ -134,11 +155,45 @@ static void send_frame(wifi_sta *s, const uint8_t *frame, size_t length)
     if(length && s->ops.send) s->ops.send(s->ops.context, frame, length, 0);
 }
 
+/** Whether management frames are protected now: negotiated, and the pairwise key installed. */
+static bool protecting(const wifi_sta *s) { return s->pmf && s->pairwise.valid; }
+
+/**
+ * Sends a robust management frame built at @p frame, with MGMT_ROOM bytes of room after it: protected with CCMP and
+ * the pairwise key once management frames are protected (12.6.8), its body after the CCMP header.
+ */
+static void send_robust(wifi_sta *s, uint8_t *frame, size_t length)
+{
+    if(length > MGMT_HEADER && protecting(s))
+    {
+        uint64_t pn   = ++s->tx_pn;
+        size_t   body = length - MGMT_HEADER;
+
+        base_memmove(frame + MGMT_HEADER + WIFI_CCMP_HEADER, frame + MGMT_HEADER, body);
+
+        if(s->pairwise.hardware)
+        {
+            frame[1] |= FC1_PROTECTED;
+            wifi_ccmp_header(frame + MGMT_HEADER, pn, s->pairwise.index);
+            length += WIFI_CCMP_HEADER;
+        }
+        else
+            length = wifi_ccmp_encrypt(s->pairwise.tk, pn, s->pairwise.index, frame, MGMT_HEADER, body);
+
+        s->mgmt_protected_tx++;
+    }
+
+    send_frame(s, frame, length);
+}
+
 static void send_deauth(wifi_sta *s, uint16_t reason)
 {
-    uint8_t frame[32];
+    uint8_t frame[32 + MGMT_ROOM];
+    bool    protect = protecting(s);
 
-    send_frame(s, frame, wifi_deauth(frame, sizeof(frame), s->mac, s->bssid, next_sequence(s), reason));
+    send_robust(s, frame, wifi_deauth(frame, sizeof(frame), s->mac, s->bssid, next_sequence(s), reason));
+
+    if(protect) say(s, "deauthentication sent protected: reason %u", reason);
 }
 
 static void send_auth(wifi_sta *s, uint64_t now)
@@ -152,9 +207,42 @@ static void send_auth(wifi_sta *s, uint64_t now)
         s->bssid[3], s->bssid[4], s->bssid[5], s->tries, WIFI_TRIES);
 }
 
+static void send_sae_commit(wifi_sta *s, uint64_t now)
+{
+    uint8_t frame[24 + 8 + WIFI_SAE_SCALAR + WIFI_SAE_ELEMENT + 3 + WIFI_SAE_TOKEN_MAX];
+
+    s->tries++;
+    s->deadline = now + WIFI_SAE_TRY_MS;
+    send_frame(s, frame,
+               wifi_sae_commit_frame(frame, sizeof(frame), s->mac, s->bssid, next_sequence(s),
+                                     s->sae_h2e ? WIFI_STATUS_SAE_H2E : 0, s->sae_token, s->sae_token_length,
+                                     s->sae.scalar, s->sae.element));
+    say(s, "SAE commit sent to %02X:%02X:%02X:%02X:%02X:%02X: group %u, %s, status %u, try %u of %u%s", s->bssid[0],
+        s->bssid[1], s->bssid[2], s->bssid[3], s->bssid[4], s->bssid[5], WIFI_SAE_GROUP,
+        s->sae_h2e ? "hash-to-element" : "hunting and pecking", s->sae_h2e ? WIFI_STATUS_SAE_H2E : 0, s->tries,
+        WIFI_SAE_TRIES, s->sae_token_length ? ", with the anti-clogging token" : "");
+}
+
+static void send_sae_confirm(wifi_sta *s, uint64_t now)
+{
+    uint8_t frame[64], confirm[32];
+
+    if(s->send_confirm < 0xFFFF) s->send_confirm++;
+
+    s->tries++;
+    s->deadline = now + WIFI_SAE_TRY_MS;
+
+    if(!wifi_sae_confirm(&s->sae, s->send_confirm, confirm)) return;
+
+    send_frame(
+        s, frame,
+        wifi_sae_confirm_frame(frame, sizeof(frame), s->mac, s->bssid, next_sequence(s), s->send_confirm, confirm));
+    say(s, "SAE confirm sent: send-confirm %u, try %u of %u", s->send_confirm, s->tries, WIFI_SAE_TRIES);
+}
+
 static void send_assoc(wifi_sta *s, uint64_t now)
 {
-    uint8_t  frame[160];
+    uint8_t  frame[200];
     uint16_t capabilities = WIFI_CAPABILITY_ESS | WIFI_CAPABILITY_SHORT_SLOT;
 
     if(s->capabilities & WIFI_CAPABILITY_PRIVACY) capabilities |= WIFI_CAPABILITY_PRIVACY;
@@ -163,9 +251,11 @@ static void send_assoc(wifi_sta *s, uint64_t now)
     s->deadline = now + WIFI_TRY_MS;
     send_frame(s, frame,
                wifi_assoc_request(frame, sizeof(frame), s->mac, s->bssid, next_sequence(s), capabilities, s->ssid,
-                                  s->ssid_length, s->rates, s->rate_count, s->rsn, s->rsn_length));
-    say(s, "associating, try %u of %u: %u rates%s", s->tries, WIFI_TRIES, s->rate_count,
-        s->rsn_length ? ", RSN element of CCMP and PSK" : "");
+                                  s->ssid_length, s->rates, s->rate_count, s->rsn, s->rsn_length, s->rsnx,
+                                  s->rsnx_length));
+    say(s, "associating, try %u of %u: %u rates%s%s%s%s", s->tries, WIFI_TRIES, s->rate_count,
+        s->rsn_length ? ", RSN element of CCMP and " : "", s->rsn_length ? akm_name(s->akm) : "",
+        s->pmf ? ", management frames protected" : "", s->rsnx_length ? ", RSN Extension of hash-to-element" : "");
 }
 
 /** Ends the attempt or the connection, deauthenticating with @p reason when not 0. */
@@ -194,12 +284,25 @@ void wifi_sta_leave(wifi_sta *sta)
     sta->failure = DOS64_WIFI_FAIL_NONE;
 }
 
-/** Whether the network's security is one the station takes: DOS64_WIFI_FAIL_NONE, or why not. */
-static int check_security(wifi_sta *s, const wifi_bss *bss, bool passphrase)
+/** Whether the network's rates ask for SAE's hash-to-element alone: its basic BSS membership selector, 123. */
+static bool h2e_only(const wifi_bss *bss)
+{
+    for(unsigned i = 0; i < bss->rate_count; i++)
+        if(bss->rates[i] == (WIFI_RATE_BASIC | 123)) return true;
+
+    return false;
+}
+
+/**
+ * Whether the network's security is one the station takes, and how it joins: the AKM, SAE when the network offers
+ * it and a passphrase is given, else PSK-SHA256, else PSK; and protected management frames, when both sides are
+ * capable of them. DOS64_WIFI_FAIL_NONE, or why not.
+ */
+static int choose_security(wifi_sta *s, const wifi_bss *bss, bool psk, bool password)
 {
     if(!bss->security)
     {
-        if(passphrase)
+        if(psk || password)
         {
             say(s, "an open network, joined with a passphrase: refused, as it would not be encrypted");
             return DOS64_WIFI_FAIL_PASSPHRASE;
@@ -222,15 +325,20 @@ static int check_security(wifi_sta *s, const wifi_bss *bss, bool passphrase)
         return DOS64_WIFI_FAIL_UNSUPPORTED;
     }
 
-    say(s, "its RSN element: group cipher %s, pairwise ciphers %08X, AKMs %08X, capabilities %04X",
+    say(s, "its RSN element: group cipher %s, pairwise ciphers %08X, AKMs %08X, capabilities %04X, %s",
         rsn.group == WIFI_CIPHER_CCMP   ? "CCMP"
         : rsn.group == WIFI_CIPHER_TKIP ? "TKIP"
                                         : "other",
-        rsn.pairwise, rsn.akms, rsn.capabilities);
+        rsn.pairwise, rsn.akms, rsn.capabilities,
+        !rsn.group_mgmt_named                    ? "no group management cipher named"
+        : rsn.group_mgmt == WIFI_CIPHER_BIP_CMAC ? "group management cipher BIP-CMAC-128"
+                                                 : "another group management cipher");
 
-    if(!(rsn.akms & WIFI_AKM_PSK))
+    bool sae = rsn.akms & WIFI_AKM_SAE, psk256 = rsn.akms & WIFI_AKM_PSK_SHA256, psk2 = rsn.akms & WIFI_AKM_PSK;
+
+    if(!sae && !psk256 && !psk2)
     {
-        say(s, "it takes no PSK: %s is not supported", wifi_security_name(bss->security));
+        say(s, "it takes neither SAE nor PSK: %s is not supported", wifi_security_name(bss->security));
         return DOS64_WIFI_FAIL_UNSUPPORTED;
     }
 
@@ -240,22 +348,82 @@ static int check_security(wifi_sta *s, const wifi_bss *bss, bool passphrase)
         return DOS64_WIFI_FAIL_UNSUPPORTED;
     }
 
-    if(rsn.capabilities & WIFI_RSN_CAPABILITY_MFPR)
+    // Protected management frames, with BIP-CMAC-128, the default, for the group's.
+    bool mfpc = rsn.capabilities & WIFI_RSN_CAPABILITY_MFPC, mfpr = rsn.capabilities & WIFI_RSN_CAPABILITY_MFPR;
+    bool bip = !rsn.group_mgmt_named || rsn.group_mgmt == WIFI_CIPHER_BIP_CMAC;
+
+    if(mfpr && !bip)
     {
-        say(s, "it requires protected management frames, which are not supported yet");
+        say(s, "it requires protected management frames with a group management cipher other than BIP-CMAC-128");
         return DOS64_WIFI_FAIL_UNSUPPORTED;
     }
 
-    if(!passphrase)
+    if(!psk && !password)
     {
         say(s, "it needs a passphrase");
         return DOS64_WIFI_FAIL_PASSPHRASE;
     }
 
+    if(sae && password)
+        s->akm = WIFI_AKM_SAE;
+    else if(psk256 && psk)
+        s->akm = WIFI_AKM_PSK_SHA256;
+    else if(psk2 && psk)
+        s->akm = WIFI_AKM_PSK;
+    else
+    {
+        say(s, "the passphrase does not suit it: PSK takes 8 to 63 characters, or 64 hexadecimal digits");
+        return DOS64_WIFI_FAIL_PASSPHRASE;
+    }
+
+    s->pmf = mfpc && bip;
+
+    uint16_t capabilities = s->pmf ? WIFI_RSN_CAPABILITY_MFPC | (mfpr ? WIFI_RSN_CAPABILITY_MFPR : 0) : 0;
+
+    s->rsn_length = (uint8_t)wifi_rsn_build(s->rsn, s->akm, capabilities, s->pmf && rsn.group_mgmt_named);
+    say(s, "joining with %s%s; management frames %s", akm_name(s->akm),
+        s->akm == WIFI_AKM_SAE ? (psk2 || psk256 ? ", WPA3-Personal of a WPA2/WPA3 network" : ", WPA3-Personal")
+                               : ", WPA2-Personal",
+        s->pmf ? (mfpr ? "protected, as the network requires" : "protected") : "not protected");
     return DOS64_WIFI_FAIL_NONE;
 }
 
-int wifi_sta_join(wifi_sta *sta, const wifi_bss *bss, const uint8_t *pmk, uint64_t now)
+/** Reckons SAE's password element and commit for the network: false when they cannot be. */
+static bool sae_prepare(wifi_sta *s, const wifi_bss *bss, const char *password, size_t length)
+{
+    if(!s->ops.random || length > WIFI_SAE_PASSWORD_MAX) return false;
+
+    bool ok;
+
+    s->sae_h2e = h2e_only(bss) || (bss->rsnx_length >= 3 && (bss->rsnx[2] & WIFI_RSNX_H2E));
+
+    if(s->sae_h2e)
+    {
+        uint8_t pt[WIFI_SAE_ELEMENT];
+
+        ok = wifi_sae_pt(s->ssid, s->ssid_length, (const uint8_t *)password, length, NULL, 0, pt) &&
+             wifi_sae_pwe_h2e(pt, s->mac, s->bssid, s->ops.random, s->ops.context, s->sae.pwe);
+        base_memset(pt, 0, sizeof(pt));
+
+        // The station's RSN Extension element says it does hash-to-element.
+        s->rsnx[0]     = 244;
+        s->rsnx[1]     = 1;
+        s->rsnx[2]     = WIFI_RSNX_H2E;
+        s->rsnx_length = 3;
+    }
+    else
+        ok = wifi_sae_pwe_hnp((const uint8_t *)password, length, s->mac, s->bssid, s->ops.random, s->ops.context,
+                              s->sae.pwe);
+
+    say(s, "SAE: the password element by %s%s, %s", s->sae_h2e ? "hash-to-element" : "hunting and pecking",
+        s->sae_h2e ? (h2e_only(bss) ? ", which the network requires" : ", which the network offers") : "",
+        ok ? "reckoned" : "not reckoned");
+
+    return ok && wifi_sae_commit(&s->sae, s->ops.random, s->ops.context);
+}
+
+int wifi_sta_join(wifi_sta *sta, const wifi_bss *bss, const uint8_t *pmk, const char *password, size_t password_length,
+                  uint64_t now)
 {
     wifi_sta_ops ops = sta->ops;
     uint8_t      mac[6], rates[WIFI_RATES_MAX], rate_count = sta->device_rate_count;
@@ -273,7 +441,9 @@ int wifi_sta_join(wifi_sta *sta, const wifi_bss *bss, const uint8_t *pmk, uint64
     sta->signal       = bss->signal;
     sta->last_heard   = now;
 
-    int failure = check_security(sta, bss, pmk != NULL);
+    if(!password) password_length = 0;
+
+    int failure = choose_security(sta, bss, pmk != NULL, password_length != 0);
 
     if(failure)
     {
@@ -293,15 +463,25 @@ int wifi_sta_join(wifi_sta *sta, const wifi_bss *bss, const uint8_t *pmk, uint64
         return DOS64_WIFI_FAIL_UNSUPPORTED;
     }
 
+    if(h2e_only(bss) && sta->akm != WIFI_AKM_SAE)
+    {
+        say(sta, "it takes SAE's hash-to-element alone, and SAE is not used");
+        end(sta, DOS64_WIFI_FAIL_UNSUPPORTED, 0);
+        return DOS64_WIFI_FAIL_UNSUPPORTED;
+    }
+
     sta->data_rate = wifi_data_rate(sta->rates, sta->rate_count);
 
     if(bss->security)
     {
-        sta->security = DOS64_WIFI_SECURITY_RSN | DOS64_WIFI_SECURITY_PSK;
-        base_memcpy(sta->pmk, pmk, WIFI_PMK_LENGTH);
+        sta->security =
+            DOS64_WIFI_SECURITY_RSN | (sta->akm == WIFI_AKM_SAE ? DOS64_WIFI_SECURITY_SAE : DOS64_WIFI_SECURITY_PSK);
         base_memcpy(sta->ap_rsn, bss->rsn, bss->rsn_length);
         sta->ap_rsn_length = bss->rsn_length;
-        sta->rsn_length    = (uint8_t)wifi_rsn_psk_ccmp(sta->rsn);
+        base_memcpy(sta->ap_rsnx, bss->rsnx, bss->rsnx_length);
+        sta->ap_rsnx_length = bss->rsnx_length;
+
+        if(sta->akm != WIFI_AKM_SAE) base_memcpy(sta->pmk, pmk, WIFI_PMK_LENGTH);
     }
 
     char name[40];
@@ -311,11 +491,28 @@ int wifi_sta_join(wifi_sta *sta, const wifi_bss *bss, const uint8_t *pmk, uint64
         "joining \"%s\", %02X:%02X:%02X:%02X:%02X:%02X on channel %u, %s, beacon interval %u TU; data at %u%s "
         "Mbit/s",
         name, sta->bssid[0], sta->bssid[1], sta->bssid[2], sta->bssid[3], sta->bssid[4], sta->bssid[5], sta->channel,
-        sta->security ? "WPA2-Personal (PSK, CCMP)" : "open", sta->interval, sta->data_rate / 2,
-        sta->data_rate & 1 ? ".5" : "");
+        !sta->security             ? "open"
+        : sta->akm == WIFI_AKM_SAE ? "WPA3-Personal (SAE, CCMP)"
+                                   : "WPA2-Personal (PSK, CCMP)",
+        sta->interval, sta->data_rate / 2, sta->data_rate & 1 ? ".5" : "");
 
     sta->state = DOS64_WIFI_STATE_AUTHENTICATING;
-    send_auth(sta, now);
+
+    if(sta->akm == WIFI_AKM_SAE)
+    {
+        if(!sae_prepare(sta, bss, password, password_length))
+        {
+            say(sta, "SAE's commit cannot be reckoned");
+            end(sta, DOS64_WIFI_FAIL_HANDSHAKE, 0);
+            return DOS64_WIFI_FAIL_HANDSHAKE;
+        }
+
+        sta->sae_step = WIFI_SAE_COMMITTED;
+        send_sae_commit(sta, now);
+    }
+    else
+        send_auth(sta, now);
+
     return DOS64_WIFI_FAIL_NONE;
 }
 
@@ -325,9 +522,14 @@ static void connected(wifi_sta *s, uint64_t now)
 
     s->state        = DOS64_WIFI_STATE_CONNECTED;
     s->connected_at = now;
+    base_memset(&s->sae, 0, sizeof(s->sae));
     wifi_printable_ssid(s->ssid, s->ssid_length, name, sizeof(name));
-    say(s, "connected to \"%s\", %02X:%02X:%02X:%02X:%02X:%02X, channel %u, %s, AID %u", name, s->bssid[0], s->bssid[1],
-        s->bssid[2], s->bssid[3], s->bssid[4], s->bssid[5], s->channel, s->security ? "WPA2-Personal" : "open", s->aid);
+    say(s, "connected to \"%s\", %02X:%02X:%02X:%02X:%02X:%02X, channel %u, %s%s, AID %u", name, s->bssid[0],
+        s->bssid[1], s->bssid[2], s->bssid[3], s->bssid[4], s->bssid[5], s->channel,
+        !s->security             ? "open"
+        : s->akm == WIFI_AKM_SAE ? "WPA3-Personal"
+                                 : "WPA2-Personal",
+        s->pmf ? ", management frames protected" : "", s->aid);
 }
 
 bool wifi_sta_connected(const wifi_sta *sta)
@@ -341,41 +543,110 @@ static uint64_t intervals_ms(const wifi_sta *s, unsigned n, uint64_t floor)
     return ms < floor ? floor : ms;
 }
 
+/// SA Query (11.13): whether the access point still has the association an unprotected frame said it ended.
+
+static void send_sa_query(wifi_sta *s, uint8_t action, const uint8_t id[2])
+{
+    uint8_t frame[28 + MGMT_ROOM];
+
+    send_robust(s, frame, wifi_sa_query(frame, sizeof(frame), s->mac, s->bssid, next_sequence(s), action, id));
+}
+
+static void sa_query_next(wifi_sta *s, uint64_t now)
+{
+    s->sa_query_tries++;
+    s->sa_query_next = now + WIFI_SA_QUERY_MS;
+    send_sa_query(s, WIFI_SA_QUERY_REQUEST, s->sa_query_id);
+    say(s, "SA Query request %02X%02X sent, try %u of %u", s->sa_query_id[0], s->sa_query_id[1], s->sa_query_tries,
+        WIFI_SA_QUERY_TRIES);
+}
+
+static void sa_query_start(wifi_sta *s, uint8_t failure, uint16_t reason, uint64_t now)
+{
+    if(s->sa_query) return;
+
+    s->sa_query         = true;
+    s->sa_query_tries   = 0;
+    s->sa_query_failure = failure;
+    s->sa_query_reason  = reason;
+
+    if(s->ops.random) s->ops.random(s->ops.context, s->sa_query_id, 2);
+
+    sa_query_next(s, now);
+}
+
 void wifi_sta_tick(wifi_sta *sta, uint64_t now)
 {
     switch(sta->state)
     {
         case DOS64_WIFI_STATE_AUTHENTICATING:
         case DOS64_WIFI_STATE_ASSOCIATING:
+        {
             if(now < sta->deadline) return;
 
-            if(sta->tries >= WIFI_TRIES)
+            bool     sae   = sta->state == DOS64_WIFI_STATE_AUTHENTICATING && sta->sae_step != WIFI_SAE_NONE;
+            unsigned tries = sae ? WIFI_SAE_TRIES : WIFI_TRIES;
+
+            if(sta->tries >= tries)
             {
+                // A confirm never answered: the access point found it wrong, of another password.
+                if(sae && sta->sae_step == WIFI_SAE_CONFIRMED)
+                {
+                    say(sta, "no answer to the SAE confirm after %u tries: the access point did not take it",
+                        sta->tries);
+                    end(sta, DOS64_WIFI_FAIL_WRONG_PASSPHRASE, 0);
+                    return;
+                }
+
                 say(sta, "no answer to the %s after %u tries",
-                    sta->state == DOS64_WIFI_STATE_AUTHENTICATING ? "authentication" : "association", sta->tries);
+                    sae                                             ? "SAE commit"
+                    : sta->state == DOS64_WIFI_STATE_AUTHENTICATING ? "authentication"
+                                                                    : "association",
+                    sta->tries);
                 end(sta, DOS64_WIFI_FAIL_NO_ANSWER,
                     sta->state == DOS64_WIFI_STATE_ASSOCIATING ? WIFI_REASON_LEAVING : 0);
                 return;
             }
 
-            if(sta->state == DOS64_WIFI_STATE_AUTHENTICATING)
+            if(sae && sta->sae_step == WIFI_SAE_COMMITTED)
+                send_sae_commit(sta, now);
+            else if(sae)
+                send_sae_confirm(sta, now);
+            else if(sta->state == DOS64_WIFI_STATE_AUTHENTICATING)
                 send_auth(sta, now);
             else
                 send_assoc(sta, now);
 
             return;
+        }
         case DOS64_WIFI_STATE_HANDSHAKE:
             if(now >= sta->deadline)
             {
                 say(sta, "the 4-way handshake did not end in %u ms: %u first messages, %s", WIFI_HANDSHAKE_MS,
                     sta->message1s, sta->message2_sent ? "the second sent, the third never right" : "none answered");
-                end(sta, sta->message2_sent ? DOS64_WIFI_FAIL_WRONG_PASSPHRASE : DOS64_WIFI_FAIL_HANDSHAKE,
+                end(sta,
+                    sta->message2_sent && sta->akm != WIFI_AKM_SAE ? DOS64_WIFI_FAIL_WRONG_PASSPHRASE
+                                                                   : DOS64_WIFI_FAIL_HANDSHAKE,
                     REASON_HANDSHAKE_TIMEOUT);
                 return;
             }
 
             break;
         case DOS64_WIFI_STATE_CONNECTED:
+            if(sta->sa_query && now >= sta->sa_query_next)
+            {
+                if(sta->sa_query_tries >= WIFI_SA_QUERY_TRIES)
+                {
+                    say(sta, "no answer to the SA Query: the access point ended the association, reason %u",
+                        sta->sa_query_reason);
+                    sta->reason = sta->sa_query_reason;
+                    end(sta, sta->sa_query_failure, 0);
+                    return;
+                }
+
+                sa_query_next(sta, now);
+            }
+
             break;
         default:
             return;
@@ -437,6 +708,16 @@ size_t wifi_sta_encapsulate(wifi_sta *sta, const uint8_t *ethernet, size_t lengt
     return wifi_ccmp_encrypt(sta->pairwise.tk, pn, sta->pairwise.index, out, WIFI_DATA_HEADER, msdu);
 }
 
+/// The 4-way and group key handshakes.
+
+/** The key descriptor version of the connection's AKM (Table 12-11): 0, the AKM's, for SAE; 3; 2 for PSK. */
+static uint16_t key_version(const wifi_sta *s)
+{
+    return s->akm == WIFI_AKM_SAE          ? WIFI_KEY_INFO_VERSION_AKM
+           : s->akm == WIFI_AKM_PSK_SHA256 ? WIFI_KEY_INFO_VERSION_3
+                                           : WIFI_KEY_INFO_VERSION_2;
+}
+
 /** Sends an EAPOL frame to the access point: encrypted once the pairwise key is installed. */
 static void send_eapol(wifi_sta *s, const uint8_t *eapol, size_t length)
 {
@@ -481,6 +762,23 @@ static void install_group(wifi_sta *s, const wifi_key_data *data, const uint8_t 
     for(int t = 0; t < WIFI_TIDS; t++) k->rx_pn[t] = pn ? pn - 1 : 0;
 }
 
+/** Installs the IGTK of the key data, unless it is the one installed: false when it gives none that fits. */
+static bool install_igtk(wifi_sta *s, const wifi_key_data *data)
+{
+    if(!data->igtk_valid || data->igtk_index < WIFI_IGTK_INDEX_LOW || data->igtk_index > WIFI_IGTK_INDEX_HIGH)
+        return false;
+
+    wifi_sta_igtk *k = &s->igtk[data->igtk_index - WIFI_IGTK_INDEX_LOW];
+
+    if(k->valid && !base_memcmp(k->key, data->igtk, WIFI_IGTK_LENGTH)) return true;
+
+    base_memcpy(k->key, data->igtk, WIFI_IGTK_LENGTH);
+    k->index = data->igtk_index;
+    k->ipn   = data->igtk_ipn ? data->igtk_ipn - 1 : 0;
+    k->valid = true;
+    return true;
+}
+
 /** Unwraps a message's key data with the KEK into @p plain: its length, or -1. */
 static int unwrap(const wifi_eapol_key *key, const uint8_t kek[16], uint8_t plain[KEY_DATA_MAX])
 {
@@ -498,6 +796,14 @@ static void message1(wifi_sta *s, const wifi_eapol_key *key, uint64_t now)
     say(s, "EAPOL-Key 1 of 4: replay counter %llu, %u bytes of key data", (unsigned long long)key->replay,
         key->data_length);
 
+    // SAE's PMKID, which the access point gives in the clear.
+    wifi_key_data data;
+
+    if(s->akm == WIFI_AKM_SAE && !(key->info & WIFI_KEY_INFO_ENCRYPTED) &&
+       wifi_key_data_parse(key->data, key->data_length, &data) && data.pmkid)
+        say(s, "EAPOL-Key 1 of 4 names PMKID %s SAE's",
+            s->pmkid_valid && !base_memcmp(data.pmkid, s->pmkid, WIFI_SAE_PMKID) ? "the same as" : "another than");
+
     // A new ANonce: a new SNonce and PTK; the same again, a retransmission, has the same answer.
     if(!s->tptk_valid || base_memcmp(s->anonce, key->nonce, WIFI_NONCE))
     {
@@ -505,7 +811,11 @@ static void message1(wifi_sta *s, const wifi_eapol_key *key, uint64_t now)
 
         if(s->ops.random) s->ops.random(s->ops.context, s->snonce, WIFI_NONCE);
 
-        s->tptk_valid = wifi_derive_ptk(s->pmk, s->bssid, s->mac, s->anonce, s->snonce, &s->tptk);
+        // The KDF of SHA-256 for SAE and PSK-SHA256, the PRF of SHA-1 for PSK (12.7.1.3).
+        if(s->akm == WIFI_AKM_PSK)
+            s->tptk_valid = wifi_derive_ptk(s->pmk, s->bssid, s->mac, s->anonce, s->snonce, &s->tptk);
+        else
+            s->tptk_valid = wifi_derive_ptk_sha256(s->pmk, s->bssid, s->mac, s->anonce, s->snonce, &s->tptk);
 
         if(!s->tptk_valid)
         {
@@ -514,18 +824,27 @@ static void message1(wifi_sta *s, const wifi_eapol_key *key, uint64_t now)
         }
     }
 
+    // The key data: the station's RSN element, and its RSN Extension element when the association had it.
+    uint8_t elements[WIFI_RSN_STA_MAX + sizeof(s->rsnx)];
+
+    base_memcpy(elements, s->rsn, s->rsn_length);
+    base_memcpy(elements + s->rsn_length, s->rsnx, s->rsnx_length);
+
     uint8_t version = key->version >= 2 ? 2 : 1;
     uint8_t eapol[EAPOL_MAX];
-    size_t  length = wifi_eapol_key_build(eapol, sizeof(eapol), version,
-                                          WIFI_KEY_INFO_VERSION_2 | WIFI_KEY_INFO_PAIRWISE | WIFI_KEY_INFO_MIC,
-                                          key->replay, s->snonce, s->rsn, s->rsn_length, s->tptk.kck);
+    size_t  length =
+        wifi_eapol_key_build(eapol, sizeof(eapol), version, key_version(s) | WIFI_KEY_INFO_PAIRWISE | WIFI_KEY_INFO_MIC,
+                             key->replay, s->snonce, elements, (size_t)s->rsn_length + s->rsnx_length, s->tptk.kck);
 
     if(!length) return;
 
     send_eapol(s, eapol, length);
     s->message2_sent = true;
-    say(s, "EAPOL-Key 2 of 4 sent: %zu bytes, replay counter %llu, with the station's RSN element", length,
-        (unsigned long long)key->replay);
+    say(s,
+        "EAPOL-Key 2 of 4 sent: %zu bytes, replay counter %llu, key descriptor version %u, MIC by %s, with the "
+        "station's RSN element%s",
+        length, (unsigned long long)key->replay, key_version(s), s->akm == WIFI_AKM_PSK ? "HMAC-SHA1" : "AES-CMAC",
+        s->rsnx_length ? " and RSN Extension element" : "");
 }
 
 static void message3(wifi_sta *s, const wifi_eapol_key *key, uint8_t *eapol, size_t length, uint64_t now)
@@ -571,13 +890,22 @@ static void message3(wifi_sta *s, const wifi_eapol_key *key, uint8_t *eapol, siz
         return;
     }
 
-    say(s, "EAPOL-Key 3 of 4: replay counter %llu, MIC right, %d bytes of key data, %s RSN element, GTK %s",
-        (unsigned long long)key->replay, n, data.rsn ? "an" : "no", data.gtk_length ? "given" : "missing");
+    say(s,
+        "EAPOL-Key 3 of 4: replay counter %llu, MIC right, %d bytes of key data, %s RSN element, %s RSN Extension "
+        "element, GTK %s, IGTK %s",
+        (unsigned long long)key->replay, n, data.rsn ? "an" : "no", data.rsnx ? "an" : "no",
+        data.gtk_length ? "given" : "missing", data.igtk_valid ? "given" : "missing");
 
-    // Its RSN element is the beacon's, byte for byte, or someone changed the association's (12.7.6.4).
-    if(!data.rsn || data.rsn_length != s->ap_rsn_length || base_memcmp(data.rsn, s->ap_rsn, s->ap_rsn_length))
+    // Its RSN and RSN Extension elements are the beacon's, byte for byte, or someone changed the association's
+    // (12.7.6.4): a downgrade from SAE, or from hash-to-element.
+    bool rsnx_same = (data.rsnx ? data.rsnx_length : 0) == s->ap_rsnx_length &&
+                     (!s->ap_rsnx_length || !base_memcmp(data.rsnx, s->ap_rsnx, s->ap_rsnx_length));
+
+    if(!data.rsn || data.rsn_length != s->ap_rsn_length || base_memcmp(data.rsn, s->ap_rsn, s->ap_rsn_length) ||
+       !rsnx_same)
     {
-        say(s, "the RSN element of EAPOL-Key 3 of 4 is not the one the access point beacons");
+        say(s, "the %s of EAPOL-Key 3 of 4 is not the one the access point beacons",
+            rsnx_same ? "RSN element" : "RSN Extension element");
         base_memset(plain, 0, sizeof(plain));
         end(s, DOS64_WIFI_FAIL_HANDSHAKE, WIFI_REASON_RSN_MISMATCH);
         return;
@@ -594,10 +922,10 @@ static void message3(wifi_sta *s, const wifi_eapol_key *key, uint8_t *eapol, siz
 
     // Message 4, before the new key is installed: with the key in use, or none.
     uint8_t reply[WIFI_EAPOL_KEY_FIXED];
-    size_t  reply_length = wifi_eapol_key_build(reply, sizeof(reply), key->version >= 2 ? 2 : 1,
-                                                WIFI_KEY_INFO_VERSION_2 | WIFI_KEY_INFO_PAIRWISE | WIFI_KEY_INFO_MIC |
-                                                    WIFI_KEY_INFO_SECURE,
-                                                key->replay, NULL, NULL, 0, s->tptk.kck);
+    size_t  reply_length =
+        wifi_eapol_key_build(reply, sizeof(reply), key->version >= 2 ? 2 : 1,
+                             key_version(s) | WIFI_KEY_INFO_PAIRWISE | WIFI_KEY_INFO_MIC | WIFI_KEY_INFO_SECURE,
+                             key->replay, NULL, NULL, 0, s->tptk.kck);
 
     send_eapol(s, reply, reply_length);
     say(s, "EAPOL-Key 4 of 4 sent: %zu bytes, replay counter %llu", reply_length, (unsigned long long)key->replay);
@@ -614,7 +942,16 @@ static void message3(wifi_sta *s, const wifi_eapol_key *key, uint8_t *eapol, siz
     s->ptk       = s->tptk;
     s->ptk_valid = true;
     install_group(s, &data, key->rsc);
-    say(s, "keys installed: the pairwise key, CCMP, and group key %u, CCMP", data.gtk_index);
+
+    bool igtk = s->pmf && install_igtk(s, &data);
+
+    say(s, "keys installed: the pairwise key, CCMP, and group key %u, CCMP%s", data.gtk_index,
+        igtk     ? ", and the IGTK, BIP-CMAC-128"
+        : s->pmf ? "; no IGTK of BIP-CMAC-128 given: group management frames are not taken"
+                 : "");
+
+    if(igtk) say(s, "IGTK %u installed: management frames protected from now on", data.igtk_index);
+
     base_memset(plain, 0, sizeof(plain));
     base_memset(&data, 0, sizeof(data));
 
@@ -659,14 +996,16 @@ static void group_message1(wifi_sta *s, const wifi_eapol_key *key, uint8_t *eapo
 
     install_group(s, &data, key->rsc);
 
+    bool igtk = s->pmf && install_igtk(s, &data);
+
     uint8_t reply[WIFI_EAPOL_KEY_FIXED];
     size_t  reply_length = wifi_eapol_key_build(reply, sizeof(reply), key->version >= 2 ? 2 : 1,
-                                                WIFI_KEY_INFO_VERSION_2 | WIFI_KEY_INFO_MIC | WIFI_KEY_INFO_SECURE,
-                                                key->replay, NULL, NULL, 0, s->ptk.kck);
+                                                key_version(s) | WIFI_KEY_INFO_MIC | WIFI_KEY_INFO_SECURE, key->replay,
+                                                NULL, NULL, 0, s->ptk.kck);
 
     send_eapol(s, reply, reply_length);
-    say(s, "group key handshake: replay counter %llu, MIC right, group key %u installed, message 2 of 2 sent",
-        (unsigned long long)key->replay, data.gtk_index);
+    say(s, "group key handshake: replay counter %llu, MIC right, group key %u%s installed, message 2 of 2 sent",
+        (unsigned long long)key->replay, data.gtk_index, igtk ? " and the IGTK" : "");
     base_memset(plain, 0, sizeof(plain));
     base_memset(&data, 0, sizeof(data));
 }
@@ -687,9 +1026,10 @@ static void eapol_received(wifi_sta *s, uint8_t *eapol, size_t length, uint64_t 
         return;
     }
 
-    if((key.info & WIFI_KEY_INFO_VERSION) != WIFI_KEY_INFO_VERSION_2)
+    if((key.info & WIFI_KEY_INFO_VERSION) != key_version(s))
     {
-        say(s, "EAPOL-Key frame of key descriptor version %u: not supported", key.info & WIFI_KEY_INFO_VERSION);
+        say(s, "EAPOL-Key frame of key descriptor version %u, not %u, %s's: not supported",
+            key.info & WIFI_KEY_INFO_VERSION, key_version(s), akm_name(s->akm));
         end(s, DOS64_WIFI_FAIL_UNSUPPORTED, REASON_HANDSHAKE_TIMEOUT);
         return;
     }
@@ -708,8 +1048,305 @@ static void eapol_received(wifi_sta *s, uint8_t *eapol, size_t length, uint64_t 
         say(s, "EAPOL-Key frame of Key Information %04X: ignored", key.info);
 }
 
+/// SAE's frames: the access point's commit and confirm.
+
+static void sae_commit_received(wifi_sta *s, const wifi_mgmt *m, uint64_t now)
+{
+    const uint8_t *body = m->body;
+    size_t         n    = m->body_length;
+
+    if(m->status == WIFI_STATUS_ANTI_CLOGGING)
+    {
+        if(s->sae_step != WIFI_SAE_COMMITTED || n < 2) return;
+
+        // The group, then the token: in its container for hash-to-element.
+        const uint8_t *token  = body + 2;
+        size_t         length = n - 2;
+
+        if(s->sae_h2e)
+        {
+            if(length < 3 || token[0] != 255 || token[2] != 93 || token[1] < 1 || (size_t)token[1] + 2 > length)
+            {
+                say(s, "SAE: an anti-clogging token asked for, without its container: ignored");
+                return;
+            }
+
+            length = token[1] - 1u;
+            token += 3;
+        }
+
+        if(!length || length > WIFI_SAE_TOKEN_MAX)
+        {
+            say(s, "SAE: an anti-clogging token of %zu bytes: ignored", length);
+            return;
+        }
+
+        base_memcpy(s->sae_token, token, length);
+        s->sae_token_length = (uint16_t)length;
+        s->tries            = 0;
+        say(s, "SAE: the access point asks for its anti-clogging token, %zu bytes, with the commit (status %u)", length,
+            m->status);
+        send_sae_commit(s, now);
+        return;
+    }
+
+    uint16_t expected = s->sae_h2e ? WIFI_STATUS_SAE_H2E : 0;
+
+    if(m->status != expected)
+    {
+        s->status = m->status;
+        say(s, "SAE commit refused: status %u%s", m->status,
+            m->status == WIFI_STATUS_UNSUPPORTED_GRP ? ", group 19 not taken"
+            : m->status == 0 || m->status == WIFI_STATUS_SAE_H2E
+                ? ", the other way to the password element than the station's"
+                : "");
+        end(s, DOS64_WIFI_FAIL_REFUSED, 0);
+        return;
+    }
+
+    // Group, scalar, element; the elements after them are not needed.
+    if(n < 2 + WIFI_SAE_SCALAR + WIFI_SAE_ELEMENT || le16(body) != WIFI_SAE_GROUP)
+    {
+        say(s, "SAE commit received: status %u, group %u, %zu bytes: not one of group 19, ignored", m->status,
+            n >= 2 ? le16(body) : 0, n);
+        return;
+    }
+
+    const uint8_t *scalar = body + 2, *element = body + 2 + WIFI_SAE_SCALAR;
+
+    if(s->sae_step == WIFI_SAE_CONFIRMED)
+    {
+        // The access point's commit again, as the station's confirm was lost: the confirm again.
+        if(!base_memcmp(scalar, s->sae.peer_scalar, WIFI_SAE_SCALAR))
+        {
+            say(s, "SAE commit received again: the confirm sent again");
+            send_sae_confirm(s, now);
+        }
+
+        return;
+    }
+
+    if(s->sae_step != WIFI_SAE_COMMITTED) return;
+
+    int result = wifi_sae_process(&s->sae, scalar, element, s->ops.random, s->ops.context);
+
+    if(result != WIFI_SAE_OK)
+    {
+        say(s, "SAE commit received: status %u, group %u, %s: ignored", m->status, WIFI_SAE_GROUP,
+            result == WIFI_SAE_REFLECTION ? "the station's own reflected"
+            : result == WIFI_SAE_INVALID  ? "its scalar or element not valid"
+                                          : "its shared secret not reckoned");
+        return;
+    }
+
+    say(s, "SAE commit received: status %u, group %u, %s; the shared secret and keys reckoned", m->status,
+        WIFI_SAE_GROUP, s->sae_h2e ? "hash-to-element" : "hunting and pecking");
+    s->sae_step     = WIFI_SAE_CONFIRMED;
+    s->tries        = 0;
+    s->send_confirm = 0;
+    send_sae_confirm(s, now);
+}
+
+static void sae_confirm_received(wifi_sta *s, const wifi_mgmt *m, uint64_t now)
+{
+    if(s->sae_step != WIFI_SAE_CONFIRMED) return;
+
+    if(m->status)
+    {
+        s->status = m->status;
+        say(s, "SAE confirm refused: status %u", m->status);
+        end(s, DOS64_WIFI_FAIL_REFUSED, 0);
+        return;
+    }
+
+    if(m->body_length < 2 + 32)
+    {
+        say(s, "SAE confirm received: %zu bytes, too short: ignored", m->body_length);
+        return;
+    }
+
+    uint16_t send_confirm = le16(m->body);
+
+    if(!wifi_sae_confirm_ok(&s->sae, send_confirm, m->body + 2))
+    {
+        say(s, "SAE confirm received: send-confirm %u, its confirm wrong: ignored", send_confirm);
+        return;
+    }
+
+    // Accepted: the PMK and PMKID are SAE's; the rest of it is forgotten, but for the password element, which an
+    // authentication started again (restart()) needs until the station is connected.
+    uint8_t pwe[WIFI_SAE_ELEMENT];
+
+    base_memcpy(s->pmk, s->sae.pmk, WIFI_PMK_LENGTH);
+    base_memcpy(s->pmkid, s->sae.pmkid, WIFI_SAE_PMKID);
+    s->pmkid_valid = true;
+    base_memcpy(pwe, s->sae.pwe, sizeof(pwe));
+    base_memset(&s->sae, 0, sizeof(s->sae));
+    base_memcpy(s->sae.pwe, pwe, sizeof(pwe));
+    base_memset(pwe, 0, sizeof(pwe));
+    s->sae_step = WIFI_SAE_NONE;
+
+    say(s,
+        "SAE confirm received: send-confirm %u, verified; authenticated, PMKID "
+        "%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X%02X",
+        send_confirm, s->pmkid[0], s->pmkid[1], s->pmkid[2], s->pmkid[3], s->pmkid[4], s->pmkid[5], s->pmkid[6],
+        s->pmkid[7], s->pmkid[8], s->pmkid[9], s->pmkid[10], s->pmkid[11], s->pmkid[12], s->pmkid[13], s->pmkid[14],
+        s->pmkid[15]);
+    s->state = DOS64_WIFI_STATE_ASSOCIATING;
+    s->tries = 0;
+    send_assoc(s, now);
+}
+
+/// Management frames.
+
+/** Whether an action frame's category is robust (Table 9-51): protected once management frames are. */
+static bool robust_category(uint8_t category)
+{
+    switch(category)
+    {
+        case 4:    // Public.
+        case 7:    // HT.
+        case 11:   // Unprotected WNM.
+        case 15:   // Self-protected.
+        case 20:   // Unprotected DMG.
+        case 21:   // VHT.
+        case 22:   // Unprotected S1G.
+        case 127:  // Vendor-specific; 126, vendor-specific protected, is robust.
+            return false;
+        default:
+            return true;
+    }
+}
+
+/**
+ * Decrypts a protected management frame with the pairwise key, in place, its body back after its header: its new
+ * length, or 0 when it is not to be taken.
+ */
+static size_t unprotect(wifi_sta *s, uint8_t *frame, size_t length)
+{
+    uint64_t pn;
+    unsigned index;
+    size_t   plaintext;
+
+    if(!protecting(s) || length < MGMT_HEADER + WIFI_CCMP_HEADER + WIFI_CCMP_MIC ||
+       !wifi_ccmp_read_header(frame + MGMT_HEADER, &pn, &index))
+        return 0;
+
+    if(s->pairwise.hardware)
+        plaintext = length - MGMT_HEADER - WIFI_CCMP_HEADER;
+    else if(!wifi_ccmp_decrypt(s->pairwise.tk, frame, length, MGMT_HEADER, &plaintext))
+    {
+        if(++s->decrypt_errors <= ERRORS_LOGGED)
+            say(s, "protected management frame of subtype %u not decrypted: its MIC is wrong", frame[0] >> 4);
+
+        return 0;
+    }
+
+    if(pn <= s->pairwise.rx_pn_mgmt)
+    {
+        if(++s->replays <= ERRORS_LOGGED)
+            say(s, "protected management frame replayed: packet number %llu, last %llu", (unsigned long long)pn,
+                (unsigned long long)s->pairwise.rx_pn_mgmt);
+
+        return 0;
+    }
+
+    s->pairwise.rx_pn_mgmt = pn;
+    s->mgmt_protected_rx++;
+    base_memmove(frame + MGMT_HEADER, frame + MGMT_HEADER + WIFI_CCMP_HEADER, plaintext);
+    frame[1] &= (uint8_t)~FC1_PROTECTED;
+    return MGMT_HEADER + plaintext;
+}
+
+/** Whether a group addressed robust management frame's MMIE is right, of an IGTK installed, and new. */
+static bool bip_ok(wifi_sta *s, const uint8_t *frame, size_t length)
+{
+    unsigned id;
+    uint64_t ipn;
+
+    if(!wifi_bip_read(frame, length, &id, &ipn) || id < WIFI_IGTK_INDEX_LOW || id > WIFI_IGTK_INDEX_HIGH) return false;
+
+    wifi_sta_igtk *k = &s->igtk[id - WIFI_IGTK_INDEX_LOW];
+
+    if(!k->valid || !wifi_bip_verify(k->key, frame, length)) return false;
+
+    if(ipn <= k->ipn)
+    {
+        s->replays++;
+        return false;
+    }
+
+    k->ipn = ipn;
+    s->mgmt_protected_rx++;
+    return true;
+}
+
+static void action_received(wifi_sta *s, const wifi_mgmt *m)
+{
+    if(!s->pmf || m->body_length < 4 || m->body[0] != WIFI_ACTION_SA_QUERY) return;
+
+    const uint8_t *id = m->body + 2;
+
+    if(m->body[1] == WIFI_SA_QUERY_REQUEST)
+    {
+        // The access point asks whether the station still has its association: it answers, protected.
+        send_sa_query(s, WIFI_SA_QUERY_RESPONSE, id);
+        say(s, "SA Query request %02X%02X received: answered", id[0], id[1]);
+    }
+    else if(m->body[1] == WIFI_SA_QUERY_RESPONSE && s->sa_query && !base_memcmp(id, s->sa_query_id, 2))
+    {
+        s->sa_query = false;
+        say(s,
+            "SA Query response %02X%02X received: the access point keeps the association, the unprotected frame "
+            "was not its",
+            id[0], id[1]);
+    }
+}
+
+/**
+ * An access point that still has the station's last association, one left without a deauthentication, ends it when the
+ * station authenticates again, and with it the new authentication: before the association completes, a
+ * deauthentication or disassociation saying the station is not authenticated or associated (reasons 6, 7 and 9)
+ * starts the authentication again, once, as a station that comes back does. SAE's password element is kept for it.
+ */
+static bool restart(wifi_sta *s, const wifi_mgmt *m, uint64_t now)
+{
+    if(s->restarted || s->state > DOS64_WIFI_STATE_ASSOCIATING) return false;
+
+    if(m->reason != WIFI_REASON_CLASS2_FROM_NONAUTH && m->reason != WIFI_REASON_CLASS3_FROM_NONASSOC &&
+       m->reason != WIFI_REASON_NOT_AUTHENTICATED)
+        return false;
+
+    s->restarted        = true;
+    s->state            = DOS64_WIFI_STATE_AUTHENTICATING;
+    s->tries            = 0;
+    s->sae_token_length = 0;
+    s->send_confirm     = 0;
+    s->pmkid_valid      = false;
+
+    say(s, "%s by the access point, reason %u, in state associating: authenticating again",
+        m->subtype == WIFI_SUBTYPE_DEAUTH ? "deauthenticated" : "disassociated", m->reason);
+
+    if(s->akm != WIFI_AKM_SAE)
+    {
+        send_auth(s, now);
+        return true;
+    }
+
+    if(!wifi_sae_commit(&s->sae, s->ops.random, s->ops.context))
+    {
+        say(s, "SAE's commit cannot be reckoned");
+        end(s, DOS64_WIFI_FAIL_HANDSHAKE, 0);
+        return true;
+    }
+
+    s->sae_step = WIFI_SAE_COMMITTED;
+    send_sae_commit(s, now);
+    return true;
+}
+
 /** A management frame of the access point's. */
-static void mgmt_received(wifi_sta *s, const uint8_t *frame, size_t length, int8_t signal, uint64_t now)
+static void mgmt_received(wifi_sta *s, uint8_t *frame, size_t length, int8_t signal, uint64_t now)
 {
     unsigned subtype = frame[0] >> 4;
 
@@ -719,14 +1356,72 @@ static void mgmt_received(wifi_sta *s, const uint8_t *frame, size_t length, int8
         return;
     }
 
+    bool group = frame[4] & 1;
+
+    if(group ? base_memcmp(frame + 4, broadcast, 6) : base_memcmp(frame + 4, s->mac, 6)) return;
+
+    // A protected frame: CCMP with the pairwise key, and its own replay counter.
+    bool protected_frame = frame[1] & FC1_PROTECTED;
+
+    if(protected_frame)
+    {
+        if(group || !(length = unprotect(s, frame, length))) return;
+    }
+
     wifi_mgmt m;
 
-    if(!wifi_parse_mgmt(frame, length, &m) || (base_memcmp(m.da, s->mac, 6) && base_memcmp(m.da, broadcast, 6))) return;
+    if(!wifi_parse_mgmt(frame, length, &m)) return;
+
+    // Once management frames are protected, robust ones in the clear are not taken: a group's must have its MMIE; a
+    // unicast deauthentication or disassociation asks the access point with an SA Query whether it was its own.
+    bool robust = m.subtype == WIFI_SUBTYPE_DEAUTH || m.subtype == WIFI_SUBTYPE_DISASSOC ||
+                  (m.subtype == WIFI_SUBTYPE_ACTION && robust_category(m.body[0]));
+
+    if(robust && !protected_frame && protecting(s))
+    {
+        if(group)
+        {
+            if(!bip_ok(s, frame, length))
+            {
+                if(++s->mgmt_unprotected <= ERRORS_LOGGED)
+                    say(s, "group management frame of subtype %u without a right MMIE: ignored", m.subtype);
+
+                return;
+            }
+        }
+        else
+        {
+            s->mgmt_unprotected++;
+
+            if(m.subtype == WIFI_SUBTYPE_ACTION) return;
+
+            say(s, "unprotected %s, reason %u: ignored; asking the access point with an SA Query",
+                m.subtype == WIFI_SUBTYPE_DEAUTH ? "deauthentication" : "disassociation", m.reason);
+            sa_query_start(
+                s, m.subtype == WIFI_SUBTYPE_DEAUTH ? DOS64_WIFI_FAIL_DEAUTHENTICATED : DOS64_WIFI_FAIL_DISASSOCIATED,
+                m.reason, now);
+            return;
+        }
+    }
 
     switch(m.subtype)
     {
         case WIFI_SUBTYPE_AUTH:
-            if(s->state != DOS64_WIFI_STATE_AUTHENTICATING || m.algorithm != 0 || m.sequence != 2) return;
+            if(s->state != DOS64_WIFI_STATE_AUTHENTICATING) return;
+
+            if(s->sae_step != WIFI_SAE_NONE)
+            {
+                if(m.algorithm != WIFI_AUTH_SAE) return;
+
+                if(m.sequence == 1)
+                    sae_commit_received(s, &m, now);
+                else if(m.sequence == 2)
+                    sae_confirm_received(s, &m, now);
+
+                return;
+            }
+
+            if(m.algorithm != WIFI_AUTH_OPEN || m.sequence != 2) return;
 
             if(m.status)
             {
@@ -743,6 +1438,17 @@ static void mgmt_received(wifi_sta *s, const uint8_t *frame, size_t length, int8
             return;
         case WIFI_SUBTYPE_ASSOC_RESPONSE:
             if(s->state != DOS64_WIFI_STATE_ASSOCIATING) return;
+
+            // Refused for now: the access point checks the association it still has with an SA Query (11.13).
+            if(m.status == WIFI_STATUS_TRY_LATER && s->tries < WIFI_TRIES)
+            {
+                say(s,
+                    "association refused for now (status %u): the access point checks its old one; again in a "
+                    "second",
+                    m.status);
+                s->deadline = now + 1000;
+                return;
+            }
 
             if(m.status)
             {
@@ -763,29 +1469,42 @@ static void mgmt_received(wifi_sta *s, const uint8_t *frame, size_t length, int8
 
             s->state    = DOS64_WIFI_STATE_HANDSHAKE;
             s->deadline = now + WIFI_HANDSHAKE_MS;
-            say(s, "waiting for the 4-way handshake");
+            say(s, "waiting for the 4-way handshake, %s", akm_name(s->akm));
             return;
         case WIFI_SUBTYPE_DEAUTH:
         case WIFI_SUBTYPE_DISASSOC:
         {
             if(s->state < DOS64_WIFI_STATE_AUTHENTICATING || s->state > DOS64_WIFI_STATE_CONNECTED) return;
 
+            if(restart(s, &m, now)) return;
+
             bool    deauth  = m.subtype == WIFI_SUBTYPE_DEAUTH;
             uint8_t failure = deauth ? DOS64_WIFI_FAIL_DEAUTHENTICATED : DOS64_WIFI_FAIL_DISASSOCIATED;
 
-            // Ended after the second message of the handshake: the access point found its MIC wrong.
-            if(s->state == DOS64_WIFI_STATE_HANDSHAKE && s->message2_sent) failure = DOS64_WIFI_FAIL_WRONG_PASSPHRASE;
+            // Ended after the second message of the handshake: the access point found its MIC wrong. Not with SAE,
+            // whose confirm already proved the password.
+            if(s->state == DOS64_WIFI_STATE_HANDSHAKE && s->message2_sent && s->akm != WIFI_AKM_SAE)
+                failure = DOS64_WIFI_FAIL_WRONG_PASSPHRASE;
 
             s->reason = m.reason;
-            say(s, "%s by the access point: reason %u, in state %s", deauth ? "deauthenticated" : "disassociated",
+            say(s, "%s by the access point%s: reason %u, in state %s", deauth ? "deauthenticated" : "disassociated",
+                protected_frame          ? ", protected"
+                : group && protecting(s) ? ", BIP right"
+                                         : "",
                 m.reason, wifi_state_name(s->state));
             end(s, failure, 0);
             return;
         }
+        case WIFI_SUBTYPE_ACTION:
+            if(protected_frame) action_received(s, &m);
+
+            return;
         default:
             return;
     }
 }
+
+/// Data frames.
 
 /** The receive packet number check of a key, for the TID @p tid: false for a replay. */
 static bool fresh(wifi_sta *s, wifi_sta_key *k, unsigned tid, uint64_t pn)

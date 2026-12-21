@@ -18,19 +18,23 @@
  */
 /**
  * @file wpa.c
- * @brief The 802.11 layer's WPA2-Personal keys and EAPOL-Key frames (D291).
+ * @brief The 802.11 layer's WPA2-Personal and WPA3-Personal keys and EAPOL-Key frames (D291, D295).
  *
- * Written from IEEE 802.11-2020: the PRF (12.7.1.2), the PSK of a passphrase (J.4), the PTK of CCMP (12.7.1.3, Table
- * 12-8), the EAPOL-Key frame (12.7.2, Figure 12-32) with key descriptor version 2's HMAC-SHA1-128 MIC, and the KDEs of
- * the key data (12.7.2, Table 12-9). Nothing here touches a device, so the host's unit tests compile it.
+ * Written from IEEE 802.11-2020: the PRF (12.7.1.2), the KDF (12.7.1.7.2), the PSK of a passphrase (J.4), the PTK of
+ * CCMP (12.7.1.3, Table 12-8), the EAPOL-Key frame (12.7.2, Figure 12-32) with key descriptor version 2's
+ * HMAC-SHA1-128 MIC and the AES-128-CMAC of version 3 and of SAE's AKM (Table 12-11), and the KDEs of the key data
+ * (12.7.2, Table 12-9): GTK, PMKID and IGTK. Nothing here touches a device, so the host's unit tests compile it.
  */
 
 #include <base/string.h>
 #include <net/wpa.h>
 
 #define ELEMENT_RSN    48
+#define ELEMENT_RSNX   244
 #define ELEMENT_VENDOR 221
-#define KDE_GTK        1  ///< The GTK KDE's data type, after the OUI 00-0F-AC.
+#define KDE_GTK        1  ///< The KDEs' data types, after the OUI 00-0F-AC.
+#define KDE_PMKID      4
+#define KDE_IGTK       9
 #define PSK_ITERATIONS 4096
 
 static uint16_t be16(const uint8_t *p) { return (uint16_t)(p[0] << 8 | p[1]); }
@@ -66,6 +70,12 @@ bool wifi_passphrase_valid(const char *passphrase, size_t length)
         if(passphrase[i] < 0x20 || passphrase[i] > 0x7E) return false;
 
     return true;
+}
+
+bool wifi_sae_password_valid(const char *password, size_t length)
+{
+    (void)password;
+    return length >= 1 && length <= WIFI_PASSWORD_MAX;
 }
 
 bool wifi_pmk(const char *passphrase, size_t length, const uint8_t *ssid, size_t ssid_length,
@@ -117,26 +127,87 @@ int wifi_prf(const uint8_t *key, size_t key_length, const char *label, const uin
     return 0;
 }
 
-bool wifi_derive_ptk(const uint8_t pmk[WIFI_PMK_LENGTH], const uint8_t aa[6], const uint8_t spa[6],
-                     const uint8_t anonce[WIFI_NONCE], const uint8_t snonce[WIFI_NONCE], wifi_ptk *ptk)
+int wifi_kdf_sha256(const uint8_t *key, size_t key_length, const char *label, const uint8_t *context,
+                    size_t context_length, uint8_t *out, unsigned bits)
 {
-    uint8_t data[6 + 6 + WIFI_NONCE + WIFI_NONCE], out[48];
-    bool    aa_first     = base_memcmp(aa, spa, 6) < 0;
-    bool    anonce_first = base_memcmp(anonce, snonce, WIFI_NONCE) < 0;
+    uint8_t input[2 + 64 + 128 + 2];
+    size_t  label_length = base_strlen(label);
+    size_t  length       = bits / 8;
+    size_t  at           = 2 + label_length + context_length;
+
+    if(bits % 8 || at + 2 > sizeof(input)) return -1;
+
+    base_memcpy(input + 2, label, label_length);
+    base_memcpy(input + 2 + label_length, context, context_length);
+    input[at]     = (uint8_t)bits;
+    input[at + 1] = (uint8_t)(bits >> 8);
+
+    for(uint16_t i = 1; length > 0; i++)
+    {
+        uint8_t digest[32];
+
+        input[0] = (uint8_t)i;
+        input[1] = (uint8_t)(i >> 8);
+
+        if(wifi_hmac_sha256(key, key_length, input, at + 2, digest)) return -1;
+
+        size_t n = length < sizeof(digest) ? length : sizeof(digest);
+
+        base_memcpy(out, digest, n);
+        base_memset(digest, 0, sizeof(digest));
+        out += n;
+        length -= n;
+    }
+
+    base_memset(input, 0, sizeof(input));
+    return 0;
+}
+
+/** The data of the PTK's derivation: the lower and higher of the addresses, then of the nonces. */
+static void ptk_data(const uint8_t aa[6], const uint8_t spa[6], const uint8_t anonce[WIFI_NONCE],
+                     const uint8_t snonce[WIFI_NONCE], uint8_t data[6 + 6 + WIFI_NONCE + WIFI_NONCE])
+{
+    bool aa_first     = base_memcmp(aa, spa, 6) < 0;
+    bool anonce_first = base_memcmp(anonce, snonce, WIFI_NONCE) < 0;
 
     base_memcpy(data, aa_first ? aa : spa, 6);
     base_memcpy(data + 6, aa_first ? spa : aa, 6);
     base_memcpy(data + 12, anonce_first ? anonce : snonce, WIFI_NONCE);
     base_memcpy(data + 12 + WIFI_NONCE, anonce_first ? snonce : anonce, WIFI_NONCE);
+}
+
+static void split_ptk(const uint8_t out[48], wifi_ptk *ptk)
+{
+    base_memcpy(ptk->kck, out, 16);
+    base_memcpy(ptk->kek, out + 16, 16);
+    base_memcpy(ptk->tk, out + 32, 16);
+}
+
+bool wifi_derive_ptk_sha256(const uint8_t pmk[WIFI_PMK_LENGTH], const uint8_t aa[6], const uint8_t spa[6],
+                            const uint8_t anonce[WIFI_NONCE], const uint8_t snonce[WIFI_NONCE], wifi_ptk *ptk)
+{
+    uint8_t data[6 + 6 + WIFI_NONCE + WIFI_NONCE], out[48];
+
+    ptk_data(aa, spa, anonce, snonce, data);
+
+    bool ok = !wifi_kdf_sha256(pmk, WIFI_PMK_LENGTH, "Pairwise key expansion", data, sizeof(data), out, 384);
+
+    if(ok) split_ptk(out, ptk);
+
+    base_memset(out, 0, sizeof(out));
+    return ok;
+}
+
+bool wifi_derive_ptk(const uint8_t pmk[WIFI_PMK_LENGTH], const uint8_t aa[6], const uint8_t spa[6],
+                     const uint8_t anonce[WIFI_NONCE], const uint8_t snonce[WIFI_NONCE], wifi_ptk *ptk)
+{
+    uint8_t data[6 + 6 + WIFI_NONCE + WIFI_NONCE], out[48];
+
+    ptk_data(aa, spa, anonce, snonce, data);
 
     bool ok = !wifi_prf(pmk, WIFI_PMK_LENGTH, "Pairwise key expansion", data, sizeof(data), out, sizeof(out));
 
-    if(ok)
-    {
-        base_memcpy(ptk->kck, out, 16);
-        base_memcpy(ptk->kek, out + 16, 16);
-        base_memcpy(ptk->tk, out + 32, 16);
-    }
+    if(ok) split_ptk(out, ptk);
 
     base_memset(out, 0, sizeof(out));
     return ok;
@@ -168,15 +239,30 @@ bool wifi_eapol_key_parse(const uint8_t *eapol, size_t length, wifi_eapol_key *k
     return WIFI_EAPOL_KEY_FIXED + (size_t)key->data_length <= body + 4;
 }
 
-/** The MIC of an EAPOL-Key frame whose MIC field is zeros: HMAC-SHA1's first 16 bytes over it. False on failure. */
+/**
+ * The MIC of an EAPOL-Key frame whose MIC field is zeros, by its key descriptor version: HMAC-SHA1's first 16 bytes
+ * over it for version 2, AES-128-CMAC for 3 and for SAE's AKM-defined 0. False on failure, or for another version.
+ */
 static bool compute_mic(const uint8_t kck[16], const uint8_t *eapol, size_t length, uint8_t mic[16])
 {
     uint8_t digest[20];
 
-    if(length < WIFI_EAPOL_KEY_FIXED || wifi_hmac_sha1(kck, 16, eapol, length, digest)) return false;
+    if(length < WIFI_EAPOL_KEY_FIXED) return false;
 
-    base_memcpy(mic, digest, 16);
-    return true;
+    switch(be16(eapol + 5) & WIFI_KEY_INFO_VERSION)
+    {
+        case WIFI_KEY_INFO_VERSION_2:
+            if(wifi_hmac_sha1(kck, 16, eapol, length, digest)) return false;
+
+            base_memcpy(mic, digest, 16);
+            base_memset(digest, 0, sizeof(digest));
+            return true;
+        case WIFI_KEY_INFO_VERSION_3:
+        case WIFI_KEY_INFO_VERSION_AKM:
+            return !wifi_aes_cmac(kck, eapol, length, mic);
+        default:
+            return false;
+    }
 }
 
 bool wifi_eapol_key_mic_ok(const uint8_t kck[16], uint8_t *eapol, size_t length)
@@ -248,14 +334,23 @@ bool wifi_key_data_parse(const uint8_t *data, size_t length, wifi_key_data *out)
 
         if(at + 2 + n > length) return false;
 
+        bool kde = id == ELEMENT_VENDOR && n >= 4 && e[0] == 0x00 && e[1] == 0x0F && e[2] == 0xAC;
+
         if(id == ELEMENT_RSN && !out->rsn)
         {
             out->rsn        = data + at;
             out->rsn_length = 2 + (size_t)n;
         }
-        else if(id == ELEMENT_VENDOR && n >= 6 && e[0] == 0x00 && e[1] == 0x0F && e[2] == 0xAC && e[3] == KDE_GTK)
+        else if(id == ELEMENT_RSNX && !out->rsnx)
+        {
+            out->rsnx        = data + at;
+            out->rsnx_length = 2 + (size_t)n;
+        }
+        else if(kde && e[3] == KDE_GTK)
         {
             // The GTK KDE: its key ID and Tx bit, a reserved byte, then the GTK.
+            if(n < 6) return false;
+
             size_t gtk = (size_t)n - 6;
 
             if(gtk > WIFI_GTK_MAX || gtk == 0) return false;
@@ -263,6 +358,26 @@ bool wifi_key_data_parse(const uint8_t *data, size_t length, wifi_key_data *out)
             out->gtk_index  = e[4] & 0x03;
             out->gtk_length = (uint8_t)gtk;
             base_memcpy(out->gtk, e + 6, gtk);
+        }
+        else if(kde && e[3] == KDE_PMKID)
+        {
+            if(n < 4 + 16) return false;
+
+            out->pmkid = e + 4;
+        }
+        else if(kde && e[3] == KDE_IGTK)
+        {
+            // The IGTK KDE: its key ID (2), its IPN (6), then the IGTK; BIP-CMAC-128's has 16 bytes.
+            if(n < 4 + 8 + WIFI_IGTK_LENGTH) return false;
+
+            out->igtk_index = (uint16_t)(e[4] | e[5] << 8);
+            out->igtk_ipn   = 0;
+
+            for(int i = 5; i >= 0; i--) out->igtk_ipn = out->igtk_ipn << 8 | e[6 + i];
+
+            out->igtk_valid = n == 4 + 8 + WIFI_IGTK_LENGTH;
+
+            if(out->igtk_valid) base_memcpy(out->igtk, e + 12, WIFI_IGTK_LENGTH);
         }
 
         at += 2 + (size_t)n;

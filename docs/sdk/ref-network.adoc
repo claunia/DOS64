@@ -852,21 +852,22 @@ join goes on, and `dos64_wifi_state_info` tells how it goes. The program sets th
 `size`:: `sizeof(dos64_wifi_join_request)`.
 `ssid`, `ssid_length`:: The network's name, 1 to 32 bytes, not terminated.
 `passphrase`, `passphrase_length`:: For a network with WPA2-Personal, its passphrase, 8 to 63 characters, or the
-64 hexadecimal digits of its key; not terminated. A `passphrase_length` of 0 for an open network.
+64 hexadecimal digits of its key; for one with WPA3-Personal alone, its password, 1 to 64 characters; not terminated.
+A `passphrase_length` of 0 for an open network.
 `bssid`:: The address of the access point to join, or all 0 for the one heard strongest of those with the name.
 
 A network not heard in the last minute is scanned for first. The card then goes to the network's channel,
-authenticates and associates with the access point, and, for WPA2-Personal, agrees its keys with it; it is then a
-network interface, numbered as `dos64_net_interface_info` numbers them, which the network's DHCP server configures
-unless `NET.CFG` says otherwise. A network the interface joined before is left first.
+authenticates with the access point, by SAE for WPA3-Personal, associates with it, and, for WPA2 and WPA3-Personal,
+agrees its keys with it; it is then a network interface, numbered as `dos64_net_interface_info` numbers them, which the
+network's DHCP server configures unless `NET.CFG` says otherwise. A network the interface joined before is left first.
 
-The passphrase is never written to the kernel's log, and the kernel keeps only the key it makes of it. The program
-should clear its own copy once the call returns.
+The passphrase is never written to the kernel's log. The kernel keeps only the key it makes of it for WPA2, and the
+passphrase itself until the join starts, for WPA3's SAE. The program should clear its own copy once the call returns.
 
-Open networks and WPA2-Personal networks, CCMP's, are joined, and so is a network that takes WPA3's SAE beside
-WPA2's passphrase. WEP, WPA, WPA2 with TKIP, WPA3 alone, 802.1X's logons and a network that requires protected
-management frames are not: the join fails with `DOS64_WIFI_FAIL_UNSUPPORTED`. The card joins at 802.11b and g's
-rates.
+Open networks, WPA2-Personal networks and WPA3-Personal networks, CCMP's, are joined. A network that takes both
+WPA3's SAE and WPA2's passphrase is joined with SAE, as WPA3. Management frames are protected when the network can
+protect them, and a network that requires it is joined too. WEP, WPA, WPA2 with TKIP and 802.1X's logons are not: the
+join fails with `DOS64_WIFI_FAIL_UNSUPPORTED`. The card joins at 802.11b and g's rates.
 --
 
 Returns::
@@ -874,7 +875,7 @@ Returns::
 
 Errors::
 `DOS64_E_NO_MORE_FILES` when there is no Wi-Fi interface `index`; `DOS64_E_INVALID_PARAMETER` for a name of no or more
-than 32 bytes, or a passphrase of neither form; `DOS64_E_BAD_POINTER` when `request` cannot be read.
+than 32 bytes, or a passphrase of more than 64 characters; `DOS64_E_BAD_POINTER` when `request` cannot be read.
 
 See Also::
 `dos64_wifi_state_info`, `dos64_wifi_leave`, `dos64_wifi_networks`, `dos64_net_interface_info`
@@ -994,13 +995,13 @@ The `dos64_wifi_state_info` function describes the connection of Wi-Fi interface
 |Scans for the network to join, not heard in the last minute.
 
 |`DOS64_WIFI_STATE_AUTHENTICATING`
-|Authenticates with the access point.
+|Authenticates with the access point: by SAE's commit and confirm for WPA3-Personal.
 
 |`DOS64_WIFI_STATE_ASSOCIATING`
 |Associates with it.
 
 |`DOS64_WIFI_STATE_HANDSHAKE`
-|Agrees the keys of WPA2-Personal with it, by the 4-way handshake.
+|Agrees the keys of WPA2 or WPA3-Personal with it, by the 4-way handshake.
 
 |`DOS64_WIFI_STATE_CONNECTED`
 |Joined the network: it sends and receives, as network interface `net_index`.
@@ -1032,7 +1033,8 @@ the connection, as IEEE 802.11 numbers them:
 |The access point refused the station, with `status`.
 
 |`DOS64_WIFI_FAIL_WRONG_PASSPHRASE`
-|The access point did not take the keys the passphrase made.
+|The access point did not take the keys the passphrase made, or did not answer SAE's confirm, which the password
+makes.
 
 |`DOS64_WIFI_FAIL_HANDSHAKE`
 |The handshake failed otherwise.
@@ -1049,9 +1051,10 @@ the connection, as IEEE 802.11 numbers them:
 
 From `DOS64_WIFI_STATE_AUTHENTICATING` on, it gives the network: its access point's address in `bssid`, its name in
 `ssid` and `ssid_length`, its channel as `channel` and `mhz`, its signal in dBm as last heard, its security as
-`DOS64_WIFI_SECURITY_*` flags, `DOS64_WIFI_SECURITY_RSN` and `DOS64_WIFI_SECURITY_PSK` for WPA2-Personal and none for
-an open network, and the rate data is sent at, in `rate`, in 500 kbit/s. Once connected, `connected_ms` tells for how
-long, and the counters, the data frames received and sent, dropped, not decrypted and replayed.
+`DOS64_WIFI_SECURITY_*` flags, `DOS64_WIFI_SECURITY_RSN` and `DOS64_WIFI_SECURITY_PSK` for WPA2-Personal,
+`DOS64_WIFI_SECURITY_RSN` and `DOS64_WIFI_SECURITY_SAE` for WPA3-Personal, and none for an open network, and the
+rate data is sent at, in `rate`, in 500 kbit/s. Once connected, `connected_ms` tells for how long, and the counters,
+the data frames received and sent, dropped, not decrypted and replayed.
 --
 
 Returns::

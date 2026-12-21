@@ -25,22 +25,26 @@ target_sources(kernel PRIVATE core/addr.c core/checksum.c core/dhcp.c core/dns.c
                               core/stack.c
                               core/tcp.c core/udp.c)
 
-# wifi: the kernel's 802.11 layer (D289, D290, D291), which the Wi-Fi drivers register their devices with; all but
-# wifi.c touch no device, and are unit tested on the host.
-target_sources(kernel PRIVATE wifi/bss.c wifi/ccmp.c wifi/data.c wifi/frame.c wifi/scan.c wifi/sta.c wifi/wifi.c
-                              wifi/wpa.c)
+# wifi: the kernel's 802.11 layer (D289, D290, D291, D295), which the Wi-Fi drivers register their devices with; all
+# but wifi.c touch no device, and are unit tested on the host.
+target_sources(kernel PRIVATE wifi/bss.c wifi/ccmp.c wifi/data.c wifi/frame.c wifi/pmf.c wifi/scan.c wifi/sta.c
+                              wifi/wifi.c wifi/wpa.c)
 
-# mbedTLS's primitives for WPA2-Personal, in the kernel (D289, D291): SHA-1, HMAC, PBKDF2, AES, CCM and AES's key wrap,
-# configured by wifi/mbedtls/config.h as the drivers' are, without vector code and with the kernel's memory. crypto.c,
-# the layer's only file that includes mbedTLS, is built with them; wifi/mbedtls/include has the few C library headers
+# mbedTLS's primitives for WPA2-Personal and WPA3-Personal, in the kernel (D289, D291, D295): SHA-1, SHA-256, HMAC,
+# PBKDF2, AES, CCM, CMAC, AES's key wrap, and the bignums and elliptic curves of SAE's P-256, configured by
+# wifi/mbedtls/config.h as the drivers' are, without vector code and with the kernel's memory. crypto.c and sae.c, the
+# layer's only files that include mbedTLS, are built with them; wifi/mbedtls/include has the few C library headers
 # mbedTLS includes, which the kernel's freestanding build lacks.
 set(mbedtls "${PROJECT_SOURCE_DIR}/third_party/mbedtls")
-add_library(dos64_wifi_mbedtls STATIC wifi/crypto.c wifi/mbedtls/platform.c "${mbedtls}/library/aes.c"
+add_library(dos64_wifi_mbedtls STATIC wifi/crypto.c wifi/sae.c wifi/mbedtls/platform.c "${mbedtls}/library/aes.c"
+                                      "${mbedtls}/library/bignum.c" "${mbedtls}/library/bignum_core.c"
                                       "${mbedtls}/library/ccm.c" "${mbedtls}/library/cipher.c"
-                                      "${mbedtls}/library/cipher_wrap.c" "${mbedtls}/library/constant_time.c"
-                                      "${mbedtls}/library/md.c" "${mbedtls}/library/nist_kw.c"
-                                      "${mbedtls}/library/pkcs5.c" "${mbedtls}/library/platform.c"
-                                      "${mbedtls}/library/platform_util.c" "${mbedtls}/library/sha1.c")
+                                      "${mbedtls}/library/cipher_wrap.c" "${mbedtls}/library/cmac.c"
+                                      "${mbedtls}/library/constant_time.c" "${mbedtls}/library/ecp.c"
+                                      "${mbedtls}/library/ecp_curves.c" "${mbedtls}/library/md.c"
+                                      "${mbedtls}/library/nist_kw.c" "${mbedtls}/library/pkcs5.c"
+                                      "${mbedtls}/library/platform.c" "${mbedtls}/library/platform_util.c"
+                                      "${mbedtls}/library/sha1.c" "${mbedtls}/library/sha256.c")
 target_include_directories(dos64_wifi_mbedtls PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/wifi/mbedtls/include"
                                                       "${CMAKE_CURRENT_SOURCE_DIR}/wifi/mbedtls" "${mbedtls}/include"
                                                       "${mbedtls}/library" "${CMAKE_CURRENT_SOURCE_DIR}/include"

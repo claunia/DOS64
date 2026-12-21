@@ -58,7 +58,7 @@ TEST(WifiJoinFrames, AssociationRequest)
     EXPECT_EQ(hex(rsn, 22), "30140100000fac040100000fac040100000fac020000");
 
     size_t n = wifi_assoc_request(f, sizeof(f), station, home, 2, 0x0411, reinterpret_cast<const uint8_t *>("HomeNet"),
-                                  7, rates, sizeof(rates), rsn, sizeof(rsn));
+                                  7, rates, sizeof(rates), rsn, sizeof(rsn), nullptr, 0);
 
     ASSERT_EQ(n, 24u + 4 + 9 + 10 + 6 + 22);
     EXPECT_EQ(hex(f, n), "00000000"

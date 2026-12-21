@@ -5557,3 +5557,77 @@ interface's address, as IPCONFIG reads it: 30 seconds to connect, then 15 for DH
 `wifi_join_step()`, is apart from the dialog and the console so that NET.CFG's networks can use it. `NET SCAN` prints a
 table instead when its output is not the console, or with `/LIST`. `NET JOIN`'s exit codes tell why it did not join:
 2 for the network, 3 for the passphrase, 4 for its security, 5 for no address.
+
+### D295: WPA3-Personal: SAE, protected management frames, and the choice of the AKM
+
+2026-12-21. D291's layer joins WPA3-Personal networks: SAE (IEEE 802.11-2020 12.4) as authentication algorithm 3, then
+the 4-way handshake of AKM 00-0F-AC:8, and protected management frames (12.6), which WPA3 requires.
+
+SAE is `net/wifi/sae.c`, for group 19, NIST's P-256, alone, the group WPA3-Personal requires and every access point
+offers; another group's refusal, status 77, ends the join as refused. Its arithmetic is mbedTLS's bignums and
+elliptic curves, the kernel's build of mbedTLS growing by bignum, bignum_core, ecp and ecp_curves with P-256 and its
+NIST reduction alone, SHA-256 and CMAC, configured as before, with `MBEDTLS_HAVE_ASM`'s general register
+multiplications and `MBEDTLS_NO_UDBL_DIVISION`, as the kernel has no 128-bit division of the compiler's run time. Like
+`crypto.c`, `sae.c` is the only other file of the layer that includes mbedTLS; it reaches the points' coordinates,
+which mbedTLS 3 makes private, with `MBEDTLS_ALLOW_PRIVATE_ACCESS`, as hostap does. Its functions take and give
+scalars and points as bytes, as the frames carry them, so that the station, `sta.c`, holds no mbedTLS type.
+
+The password element is hash-to-element's (12.4.4.2.3, the simplified SWU method, without a password identifier)
+when the network's RSN Extension element has SAE-H2E, or its basic rates the hash-to-element-only selector, 123; the
+commit then has status 126, and the station's association request and EAPOL-Key message 2 carry an RSN Extension
+element of SAE-H2E. Otherwise it is hunting and pecking's (12.4.4.2.2), which many access points still use, with
+status 0. Where the standard asks for constant time, the layer does as far as mbedTLS lets it: hunting and pecking
+always does its 40 rounds, keeps the first point found with masks, and blinds its quadratic residue test with a random
+square and a known residue or non-residue; hash-to-element selects with mbedTLS's constant-time assignment; powers are
+mbedTLS's constant-time exponentiation, and scalar multiplications mbedTLS's, with randomised coordinates. The
+password element is reckoned as the join starts, when the access point's address is known, in the layer's tick: the
+passphrase is kept by the system call until then, beside PSK's PMK, and wiped. Rand and mask are random of [2, r),
+from the kernel's random bytes. The access point's commit is checked (scalar of (1, r), element on the curve, not a
+reflection of the station's own), the shared secret's x gives the KCK and PMK by KDF-512 and the PMKID; the confirm,
+send-confirm 1 and up, is HMAC-SHA256 of both commits. An anti-clogging token, status 76, is sent back with the same
+commit, after the group, or in its container element for hash-to-element. Commits and confirms are sent up to 5 times,
+500 ms apart, as an access point reckons as long as the station; a confirm never answered is a wrong passphrase, as
+the access point drops a confirm it cannot check. The state stays `DOS64_WIFI_STATE_AUTHENTICATING` through SAE.
+
+AKM 8's handshake uses key descriptor version 0, whose MIC is AES-128-CMAC and whose key data is wrapped with AES's key
+wrap (Table 12-11), and the PTK of KDF-SHA256-384 (12.7.1.7.2); message 1's PMKID KDE is compared with SAE's, and
+logged. PSK-SHA256, AKM 6, the same KDF with version 3, is joined too, so that a WPA2 network that requires protected
+management frames is.
+
+The AKM is SAE whenever the network offers it and a passphrase is given, so a WPA2/WPA3 transition network is joined
+with WPA3; else PSK-SHA256, else PSK. A way to force WPA2 on a transition network is not needed yet. The PMK of PSK is
+still made by the system call when the passphrase is one PSK takes; SAE takes 1 to 64 characters, which the system call
+now accepts, and NET too for a network of WPA3 alone, keeping WPA2's 8 to 63 elsewhere. `dos64_wifi_state`'s security
+is RSN and SAE for a connection of SAE. Enterprise, WEP, WPA and TKIP stay unsupported.
+
+Management frames are protected when the network's RSN element has MFPC and its group management cipher is BIP-CMAC-128,
+named or by default: the station's RSN element then has MFPC, MFPR when the network's has it, and names BIP-CMAC-128
+after a PMKID count of 0 when the network names it. A network requiring protection with another group management cipher
+is refused. Message 3's IGTK KDE is installed, and the group key handshake's. Once the pairwise key is in, the
+station's deauthentication and SA Query frames go protected by CCMP with the pairwise key, CCMP's nonce with its
+Management flag and its AAD with the frame's subtype; the access point's protected unicast management frames are
+decrypted and checked against their own replay counter; group addressed deauthentications and disassociations need a
+right BIP-CMAC-128 MMIE of an IGTK installed and a new IPN (`net/wifi/pmf.c`). An unprotected unicast
+deauthentication or disassociation is not obeyed: the station asks the access point with an SA Query, protected, 5
+times 201 ms apart, and ends the connection with the frame's reason only when it is not answered, as when the access
+point lost its state; the access point's SA Query requests are answered. An association refused with status 30, the
+access point checking an old association, is tried again a second later. A WPA2 network with MFPC now has its
+management frames protected too.
+
+The drivers need nothing new: RTL8XXXU.SYS, RTW88.SYS and IWX.SYS have no `set_key`, send what the layer builds, the
+protected management frames' CCMP header within the body as for data, and hand protected frames up as they came. The
+kernel log tells each step: the commits and confirms sent and received, their status, group and method, the token,
+the confirm verified, the PMKID, the handshake's key descriptor version and MIC, the IGTK, the protected management
+frames counted and the SA Queries; never the passphrase nor key material. The unit tests check SAE against IEEE
+802.11-2020 Annex J.10's vectors for group 19, hunting and pecking's commit, KCK, PMK and PMKID and hash-to-element's
+password element, as hostap's tests give them; AES-CMAC against RFC 4493's; BIP on Annex J's broadcast
+deauthentication against a MIC reckoned with mbedTLS; and a whole SAE and AKM 8 join against a test access point, with
+SA Query both ways and BIP.
+
+An access point that still has the station's last association, one left without a deauthentication as when the
+computer is reset, ends it as the station authenticates again: tried on a real router, it sent a disassociation
+protected with the old keys, then answered the association request with a deauthentication of reason 9, the station not
+authenticated, the new authentication gone with the old association. Before the association completes, a
+deauthentication or disassociation of reason 6, 7 or 9 starts the authentication again, once, as a station coming back
+does; SAE's password element is kept for it until the station is connected, and wiped then, so that the passphrase is
+still not kept.
