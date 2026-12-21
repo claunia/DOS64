@@ -1402,6 +1402,12 @@ DOS64 a computer the iPhone trusts, from what libimobiledevice and usbmuxd show 
 - [ ] `IPHETH.SYS` runs the session before it starts tethering, and chooses the configuration Linux uses for it
       (configuration 4 on a recent iPhone)
 - [ ] A program to pair, list and forget iPhones, like `idevicepair` (`pair`, `validate`, `unpair`)
+- [ ] The User's Guide tells how to share a phone's Internet connection through its USB cable, in the network
+      chapter: an Android phone, with USB tethering turned on in its settings, through `USBNET.SYS` (RNDIS or NCM, as
+      the phone offers); and an iPhone, with Personal Hotspot turned on, through `IPHETH.SYS`, trusting the computer
+      on the phone the first time and forgetting the pairing with the new program; the lines `CONFIG.SYS` and
+      `AUTOEXEC.BAT` need, what CONFIGURE offers for them, checking the connection with `NET` and `PING`, and the
+      messages when the phone is locked, the trust is denied or tethering is off; with the screens
 
 **Exit criteria:** on real hardware, a recent iPhone with Personal Hotspot shows the Trust prompt once, then gets
 DHCP, PING and DNS through `IPHETH.SYS` each time it is plugged in.
