@@ -44,6 +44,13 @@ administrator gives it to you.
 * A network whose security DOS64 can join: an open network, or one with WPA2-Personal or WPA3-Personal, as most
 networks at home and in offices are. "`The Networks DOS64 Can Join`" tells which.
 
+indexterm:[COUNTRY,Wi-Fi]
+indexterm:[Wi-Fi card,country]
+Each country has its own rules for the channels a Wi-Fi card may send on, and DOS64 takes the country from the
+COUNTRY line of CONFIG.SYS, which also chooses its date, time and number formats. Without that line, the card keeps
+to the rules that every country allows, which leave out some channels, and the 6 GHz band altogether. Setting your
+country, as `COUNTRY=034` for Spain, lets the card use every channel your country allows. See <<config-country>>.
+
 [[wireless-driver]]
 === Installing the Wi-Fi Card's Driver
 
@@ -366,11 +373,11 @@ Wireless LAN adapter eth0:
         Connection-specific DNS Suffix. . . : claunia.com
         Wi-Fi Interface . . . . . . . . . . : wlan0, RTL8XXXU
         Network (SSID). . . . . . . . . . . : Claunia.com
-        Channel . . . . . . . . . . . . . . : 1 (2.4 GHz)
+        Channel . . . . . . . . . . . . . . : 1 (2.4 GHz, 40 MHz)
         Signal. . . . . . . . . . . . . . . : -42 dBm (excellent)
         Security. . . . . . . . . . . . . . : WPA3-Personal
-        Data Rate . . . . . . . . . . . . . : 24 Mbit/s
-        Connected For . . . . . . . . . . . : 11 seconds
+        Data Rate . . . . . . . . . . . . . : 30 Mbit/s, MCS 1
+        Connected For . . . . . . . . . . . : 57 seconds
         IP Address. . . . . . . . . . . . . : 172.21.3.163
         Subnet Mask . . . . . . . . . . . . : 255.255.0.0
         Default Gateway . . . . . . . . . . : 172.21.254.254
@@ -382,8 +389,10 @@ interface, wlan0, is the name NET uses for the card.
 The signal is excellent down to -55 dBm, good down to -67 dBm, fair down to -75 dBm, and weak below. A weak signal
 makes the connection slow, or lost: move the computer, or its adapter, nearer the access point.
 
-`IPCONFIG /ALL` adds the card's own address, the access point's address (its BSSID), the channel's frequency, and
-how many frames the card has sent and received:
+The channel's width shows when it is wider than 20 MHz, and the data rate's MCS when the card chose the rate: an
+802.11n network's MCS, 802.11ac's VHT-MCS or 802.11ax's HE-MCS. `IPCONFIG /ALL` adds the card's own address, the
+access point's address (its BSSID), the country whose radio rules the card follows, the channel's frequency, the
+spatial streams and guard interval of the rate, and how many frames the card has sent and received:
 
 [%autofit]
 ----
@@ -402,22 +411,25 @@ Wireless LAN adapter eth0:
         Wi-Fi Interface . . . . . . . . . . : wlan0, RTL8XXXU
         Network (SSID). . . . . . . . . . . : Claunia.com
         Access Point (BSSID). . . . . . . . : 36-C5-99-E1-A1-54
-        Channel . . . . . . . . . . . . . . : 1 (2.4 GHz, 2412 MHz)
+        Regulatory Country. . . . . . . . . : ES
+        Channel . . . . . . . . . . . . . . : 1 (2.4 GHz, 2412 MHz, 40 MHz)
         Signal. . . . . . . . . . . . . . . : -42 dBm (excellent)
         Security. . . . . . . . . . . . . . : WPA3-Personal
-        Data Rate . . . . . . . . . . . . . : 24 Mbit/s
-        Connected For . . . . . . . . . . . : 16 seconds
+        Data Rate . . . . . . . . . . . . . : 30 Mbit/s, MCS 1
+        Spatial Streams . . . . . . . . . . : 1
+        Guard Interval. . . . . . . . . . . : 0.4 us (short)
+        Connected For . . . . . . . . . . . : 1 minute
         IP Address. . . . . . . . . . . . . : 172.21.3.163
         Subnet Mask . . . . . . . . . . . . : 255.255.0.0
         Default Gateway . . . . . . . . . . : 172.21.254.254
         DHCP Server . . . . . . . . . . . . : 172.21.254.254
         DNS Servers . . . . . . . . . . . . : 172.21.254.254
         NTP Servers . . . . . . . . . . . . : 172.21.254.254
-        Lease Expires . . . . . . . . . . . : in 59 minutes
-        Packets . . . . . . . . . . . . . . : 35 received, 3 sent
-        Bytes . . . . . . . . . . . . . . . : 6111 received, 744 sent
-        802.11 Frames . . . . . . . . . . . : 25514 received, 45 sent, 0 not sent
-        Data Frames . . . . . . . . . . . . : 35 received, 3 sent, 4 dropped
+        Lease Expires . . . . . . . . . . . : in 44 minutes
+        Packets . . . . . . . . . . . . . . : 236 received, 39 sent
+        Bytes . . . . . . . . . . . . . . . : 33649 received, 3394 sent
+        802.11 Frames . . . . . . . . . . . : 3035 in, 90 out, 0 unsent
+        Data Frames . . . . . . . . . . . . : 236 in, 39 out, 5 dropped
         Frames Refused. . . . . . . . . . . : 0 not decrypted, 0 replayed
 ----
 
