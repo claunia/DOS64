@@ -1486,12 +1486,12 @@ licenses.
 - [x] `RTW88.SYS` joining open and WPA2-Personal networks through the 802.11 layer: port 0 as a station of the BSSID,
       data frames by the queues of their TID at the layer's rate, protected frames passed as they are for the layer's
       CCMP (D292), tried on real hardware
-- [ ] CCMP in `RTW88.SYS`'s hardware: the keys in the chip's CAM (`rtw88`'s `rtw_sec_write_cam()`), through ABI 15's
+- [x] CCMP in `RTW88.SYS`'s hardware: the keys in the chip's CAM (`rtw88`'s `rtw_sec_write_cam()`), through ABI 15's
       `set_key` and `delete_key`
 - [ ] `RTW88.SYS` at 802.11n's rates (D292, D297): the firmware's rate adaptation (its general and PHY information,
       RA and media status H2C commands, its RA reports as `get_rate`), HT capabilities, QoS data by the queue of their
       TID with the network's EDCA parameters; tried on real hardware, an RTL8811CU at an 802.11n router
-- [ ] `RTW88.SYS` at 802.11ac's rates on 40 and 80 MHz channels (D304): the layer's VHT capabilities and widths
+- [x] `RTW88.SYS` at 802.11ac's rates on 40 and 80 MHz channels (D304): the layer's VHT capabilities and widths
       through ABI 15's growth, the chip tuned to the network's width, VHT's RA; tried on real hardware, an RTL8811CU at
       an 802.11ac router on 80 MHz
 - [ ] Aggregation in `RTW88.SYS`: A-MPDUs received with Block Ack sessions, which the layer declines now, and sent
