@@ -67,8 +67,9 @@ The drivers use a single queue in each direction, copy frames in and out
 of buffers of their own, and do no checksum or segmentation offloads.
 
 RTL8XXXU.SYS, RTW88.SYS and IWX.SYS, Wi-Fi drivers, scan for the networks
-in range and join open and WPA2-Personal networks, through NET SCAN and
-NET JOIN; a card joined to a network becomes a network interface.
+in range and join open, WPA2-Personal and WPA3-Personal networks, through
+NET SCAN and NET JOIN; a card joined to a network becomes a network
+interface.
 
 SMB.SYS, FTP, TELNET, PING and other network programs need a card's driver
 loaded first.

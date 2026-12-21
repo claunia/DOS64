@@ -13,12 +13,13 @@ where it may, and keeps the networks heard, with their name, address,
 channel, signal and security, for programs to list. It scans once as the
 adapter is plugged in, and again whenever a program asks.
 
-An adapter joins an open network, or a WPA2-Personal one with its
-passphrase, on either band, at 802.11a, b and g's speeds; a network that
-takes both WPA2 and WPA3 is joined with WPA2. Once joined, the adapter is a
-network interface like a network card, which DHCP configures as NET.CFG
-says, under the driver's name, RTW88. NET does not join networks yet: the
-test program \TESTS\WIFITEST.EXE does, with WIFITEST JOIN.
+An adapter joins an open network, or a WPA2-Personal or WPA3-Personal one
+with its passphrase, on either band, at 802.11a, b and g's speeds; a
+network that takes both WPA2 and WPA3 is joined with WPA3. Once joined, the
+adapter is a network interface like a network card, which DHCP configures
+as NET.CFG says, under the driver's name, RTW88. NET SCAN and NET JOIN join
+networks, and so does the test program \TESTS\WIFITEST.EXE, with WIFITEST
+JOIN.
 
 Syntax (in CONFIG.SYS, or after DEVLOAD):
 
@@ -46,8 +47,9 @@ frames sent. So does joining: the chip's settings for the network, and the
 first data frames sent and received. When a step fails, the driver says so
 and leaves the adapter idle until it is unplugged.
 
-DOS64 encrypts and decrypts a WPA2 network's frames itself; the adapter
-sends and receives them as they are. Data frames go at the speed DOS64
+DOS64 encrypts and decrypts a WPA2 or WPA3 network's frames itself, its
+protected management frames too; the adapter sends and receives them as
+they are. Data frames go at the speed DOS64
 chooses for the network, which the adapter does not lower when frames are
 lost: it sends each again until the access point acknowledges it, or gives
 up.

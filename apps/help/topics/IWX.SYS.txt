@@ -12,13 +12,13 @@ channel, signal and security, for programs to list. It scans once as the
 driver loads, and again whenever a program asks. The 6 GHz channels of the
 AX210 are not used.
 
-A card joins an open network, or a WPA2-Personal one with its passphrase,
-at 802.11a, b and g's speeds, up to 54 Mbit/s, the card choosing the
-fastest that gets through; a network that takes both WPA2 and WPA3 is
-joined with WPA2. Once joined, the card is a network interface like a
-network card, which DHCP configures as NET.CFG says, under the driver's
-name, IWX. NET does not join networks yet: the test program
-\TESTS\WIFITEST.EXE does, with WIFITEST JOIN.
+A card joins an open network, or a WPA2-Personal or WPA3-Personal one with
+its passphrase, at 802.11a, b and g's speeds, up to 54 Mbit/s, the card
+choosing the fastest that gets through; a network that takes both WPA2 and
+WPA3 is joined with WPA3. Once joined, the card is a network interface like
+a network card, which DHCP configures as NET.CFG says, under the driver's
+name, IWX. NET SCAN and NET JOIN join networks, and so does the test
+program \TESTS\WIFITEST.EXE, with WIFITEST JOIN.
 
 Syntax (in CONFIG.SYS, or after DEVLOAD):
 
@@ -52,11 +52,12 @@ up.
 
 A card switched off by the computer's wireless switch is not started.
 
-DOS64 encrypts and decrypts the frames of a WPA2 network itself; the card
-sends and receives them as they are.
+DOS64 encrypts and decrypts the frames of a WPA2 or WPA3 network itself,
+its protected management frames too; the card sends and receives them as
+they are.
 
-The driver is ported from OpenBSD's iwx driver. WPA3, 802.11n and 802.11ac,
-and the card's power saving are to come.
+The driver is ported from OpenBSD's iwx driver. 802.11n and 802.11ac, and
+the card's power saving are to come.
 
 Related: <NETDRIVERS>, <RTL8XXXU.SYS>, <INSTALLHW>, <DEVICE>, <DEVLOAD>
 .page Examples
