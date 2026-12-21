@@ -1,0 +1,42 @@
+.topic ALARM
+.title ALARM
+Sets the time the computer switches itself on, after DOS64 has switched it
+off with REBOOT /P.
+
+ALARM [[date] time]
+ALARM /C
+
+  date  The day, written as DATE takes it. Without one, the time is today's,
+        or tomorrow's when it has already gone by today.
+  time  The time, as hh:mm or hh:mm:ss, with a or p after it on a 12-hour
+        clock.
+  /C    Cancels the time set.
+
+Type ALARM without parameters to show the time set.
+.page Notes
+The computer's clock, the RTC, has an alarm that can switch the computer on.
+ALARM gives DOS64 the time, and DOS64 sets it into the alarm as it switches
+the computer off. The time lasts until then: DOS64 forgets it when it
+restarts, and once the computer has switched itself on.
+
+SCHEDULER sets its own time for the events that wake the computer. Each keeps
+its time apart, and the computer switches itself on at the earlier of them.
+
+Some computers have no alarm that can switch them on, or have it turned off
+in their firmware's setup; ALARM then says so, or the computer stays off. On
+computers whose clock cannot hold the day, the computer switches itself on
+at the time the next time it comes.
+
+Exit codes: 0 when the time is set, shown or cancelled, 1 otherwise.
+
+Related: <REBOOT>, <SCHEDULER>, <TIME>, <DATE>
+.page Examples
+  ALARM 7:30
+    Switches the computer on at half past seven, today or tomorrow.
+
+  ALARM 12-24-26 18:00
+    Switches the computer on at six in the evening on 24 December 2026, with
+    the United States' order of the date.
+
+  ALARM /C
+    Cancels it.

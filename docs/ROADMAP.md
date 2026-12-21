@@ -1312,7 +1312,7 @@ List: each task names the interrupt functions it comes from, whose entries are r
   - [ ] SCHEDULER: "Wake the computer for this task" in the Schedule or Edit an Event window, kept in SCHEDULER.INI;
         the resident part keeps the wake time two minutes before the next such event, for SCHEDULER /LOAD in
         AUTOEXEC.BAT to run it; its HELP topic
-  - [ ] ALARM: a program that only sets the time the computer switches itself on (a date and time, or a time, the next
+  - [x] ALARM: a program that only sets the time the computer switches itself on (a date and time, or a time, the next
         one), shows it, and cancels it; its HELP topic and `/?`
 - [ ] A boot logo: as MS-DOS 7's LOGO.SYS (INT 2Fh AX=160Eh), a logo shown while DOS64 starts, DOS64's own in
       `docs/logo` unless a file gives another, until the first prompt or Esc, which shows the start-up's lines; set in
