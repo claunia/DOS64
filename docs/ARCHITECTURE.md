@@ -5064,3 +5064,11 @@ bold labels with their colons, the section numbers without their dot, and the en
 the manuals are written, and the specimen of every element they use; the build makes it into `STYLE.pdf`.
 `cmake/Dos64Docs.cmake`'s `dos64_add_manual()` makes each book, dated by SOURCE_DATE_EPOCH when it is set; without
 asciidoctor-pdf on the host the manuals are left out, and the build says so.
+
+The SDK's book is `docs/sdk/SDK.adoc`, a file for each chapter: the programmer's guide (the SDK and its licences,
+installing it, building programs, what a DOS64 program is, assembly, the samples), then the reference of
+`<dos64/dos64.h>`, which its tasks write a group of calls at a time. The host test `sdk_reference_tests` keeps the
+reference and the header together, as HELP's test keeps its topics and the programs: every function of the header,
+each line that declares a name beginning with `dos64_` and a parenthesis, has an entry, a section with the role
+`function` whose title names it, or a line in `docs/sdk/pending.txt`, never both; and every entry and line names one
+of the header's. A new function then gets its entry, or at least its line in the list.

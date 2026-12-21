@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The SDK's book: installing the SDK on a host and on DOS64.
+
+== Installing the SDK
+
+=== On Another Computer
+
+The SDK for a host is the archive `dos64-sdk-0.1.0.tar.gz`, named with DOS64's version, which DOS64's build makes
+with its `sdk-package` target, in its `sdk/package` directory. It is unpacked anywhere; the directory it makes,
+`dos64-sdk`, is the SDK, and is called `$SDK` in this book.
+
+The SDK needs, beside its own programs, llvm-ar, llvm-ranlib, llvm-nm and llvm-objcopy from the host's LLVM, and
+CMake 3.25 or newer to build with CMake. Its own clang compiles: the host's clang does not know DOS64's target.
+
+=== On DOS64
+
+On DOS64 the SDK is the SDK package, `SDK.PKG`. SETUP installs it with DOS64, unless its `/NOSDK` or `/M` switch
+leaves it out; then PKG installs it later:
+
+----
+PKG INSTALL SDK
+----
+
+It goes in `\DEV` on the drive DOS64 is installed on, with its samples built in `\SAMPLES`. It depends on the DOS64
+package, and takes some 320 MB.
+
+`\DEV\DEVVARS.BAT` puts `\DEV\BIN` on the `PATH`, and has NASM find `dos64.inc` in `\DEV\INCLUDE`, as Visual C{pp}'s
+`VCVARS` did. It is run once in a session before building, or from `AUTOEXEC.BAT`:
+
+----
+CALL C:\DEV\DEVVARS
+----

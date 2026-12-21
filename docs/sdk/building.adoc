@@ -1,0 +1,86 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The SDK's book: building programs, on a host and on DOS64.
+
+== Building Programs
+
+=== With CMake on Another Computer
+
+A CMake project builds for DOS64 with the SDK's toolchain file, which gives CMake the SDK's clang and lld, DOS64's
+target and its sysroot:
+
+----
+cmake -S samples/hello -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE=$SDK/cmake/dos64-toolchain.cmake
+cmake --build build
+----
+
+`HELLO.EXE` is then in `build`, and runs on DOS64. The project itself needs nothing of DOS64's: `add_executable()`
+makes a program, `add_library(... SHARED ...)` a DLL with its import library, and `find_package()` finds the
+libraries the SDK holds. Two cache variables change what the toolchain file takes: `DOS64_SYSROOT`, another sysroot
+than the SDK's own, and `DOS64_SDK_BIN`, another directory of clang and lld.
+
+An executable is named as the project names it; DOS64 runs `.EXE` files, so a project that wants DOS's upper case
+names gives them:
+
+[source,cmake]
+----
+add_executable(hello hello.c)
+set_target_properties(hello PROPERTIES OUTPUT_NAME HELLO SUFFIX ".EXE")
+----
+
+=== Without CMake
+
+The SDK's clang builds a program by itself, given the SDK's sysroot:
+
+----
+$SDK/bin/clang --sysroot=$SDK/sysroot hello.c -o HELLO.EXE
+$SDK/bin/clang++ --sysroot=$SDK/sysroot hellocpp.cpp -o HELLOCPP.EXE
+----
+
+It compiles for `x86_64-pc-dos64`, links DOS64's start-up code and its C library, and, for `clang{pp}`, libc{pp}. A
+library of the SDK's is named to the linker as on other systems: `-lz` for zlib, `-lzstd` for Zstandard, and
+`-ldos64tls -lmbedtls -lmbedx509 -lmbedcrypto` for TLS.
+
+=== On DOS64
+
+With the SDK package installed and `\DEV\DEVVARS` run, DOS64 builds its own programs. clang reads its configuration
+from beside `CLANG.EXE`, so it needs no `--sysroot` and no target:
+
+----
+CLANG HELLO.C -o HELLO.EXE
+CLANG++ HELLOCPP.CPP -o HELLOCPP.EXE
+----
+
+GNU make and ninja run the build files of DOS's and of Unix's projects. In `\DEV\SAMPLES`, `MAKE` builds the samples
+from their makefile and `MAKE CLEAN` takes them away; `NINJA` builds them from `build.ninja`. In a makefile, `CC` and
+`CXX` are clang and clang{pp} unless the makefile sets them.
+
+CMake runs on DOS64 too, with the Ninja or the Unix Makefiles generator, and CTest and CPack with it:
+
+----
+CMAKE -G Ninja -B BUILD
+NINJA -C BUILD
+----
+
+It finds clang without a toolchain file, as the compiler DOS64 has. A first configuration takes some minutes, most of
+them loading clang to try the compiler.
+
+NOTE: DOS64 runs one program at a time and has no links. Each of LLVM's tools is there once, under the name it is run
+by, and its other names are batch files: `CLANG{pp}.BAT` runs clang as clang{pp}, and `LLD-LINK.BAT` runs lld as
+lld-link.

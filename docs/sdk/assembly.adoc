@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The SDK's book: programs in x86-64 assembly with NASM and dos64.inc.
+
+== Programs in Assembly
+
+DOS64's programs can be written in x86-64 assembly for NASM, without the C library. `dos64/dos64.inc`, in the SDK's
+`sysroot/include` and in `\DEV\INCLUDE` on DOS64, gives them DOS64's whole interface: every constant of
+`<dos64/syscalls.h>`, made from it when the SDK is built; each structure's members as offsets, as
+`dos64_pib.command_line`, and its size, as `dos64_pib_size`, laid out as clang lays them out for C; and three macros.
+
+`dos64_entry`:: The program's entry point, `dos64_start`, and the header, in a `.dos64` section, that DOS64 runs only
+programs with. The process information block, `dos64_pib`, is in RCX. RSP is 8 bytes below a multiple of 16, as after
+a call, with 32 bytes of shadow space above it, but the entry point never returns.
+
+`dos64_call` _number_, _a_, _b_, _c_, _d_, _e_, _f_:: A system call, with its number in RAX and its arguments in RDI,
+RSI, RDX, R10, R8 and R9, as many as it takes. Its result is in RAX, a negated `DOS64_E_*` code for an error; RCX and
+R11 are lost, and every other register is kept.
+
+`dos64_exit` _code_:: Ends the program.
+
+=== Assembling and Linking
+
+NASM assembles the program into a COFF object, which clang links without the C library:
+
+----
+nasm -f win64 -I $SDK/sysroot/include/ helloasm.asm -o helloasm.obj
+$SDK/bin/clang --sysroot=$SDK/sysroot -nostdlib helloasm.obj -o HELLOASM.EXE
+----
+
+`-nostdlib` leaves the C library and its start-up code out, and keeps the entry point of `dos64_entry`. With CMake,
+the toolchain file gives NASM to the `ASM_NASM` language, with the include directory and the `win64` format; the
+`helloasm` sample is such a project. On DOS64, `\DEV\DEVVARS` sets `NASMENV`, so that NASM finds `dos64.inc` by itself:
+
+----
+NASM -f win64 HELLOASM.ASM -o HELLOASM.OBJ
+CLANG -nostdlib HELLOASM.OBJ -o HELLOASM.EXE
+----
+
+Assembly that calls the C library or libdos64's functions starts at `main` instead, links without `-nostdlib`, and
+calls them with the Microsoft x64 convention: the first four arguments in RCX, RDX, R8 and R9, 32 bytes of shadow
+space above the return address, and RAX for the result.

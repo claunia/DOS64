@@ -1209,7 +1209,7 @@ code it describes.
 - [x] A look and feel like Open Watcom's documentation, for the PDF files: its page layout, fonts, headings and
       the way it presents functions, with their prototypes, descriptions, return values and examples
 - [ ] Create the SDK's documentation from AsciiDoc
-  - [ ] The book, `SDK.pdf`, and its programmer's guide: what the SDK is and holds, installing it on a host and on
+  - [x] The book, `SDK.pdf`, and its programmer's guide: what the SDK is and holds, installing it on a host and on
         DOS64 (`\DEV`), building with CMake and without, on the host and on DOS64 (`CLANG`, `MAKE`, `NINJA`), the
         target and its executables and DLLs, the C and C++ runtimes, the libraries and their licences, assembly with
         NASM and `dos64.inc`, and the samples; a host test that fails when a function of `<dos64/dos64.h>` has no

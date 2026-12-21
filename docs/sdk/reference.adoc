@@ -1,0 +1,45 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The SDK's book: the reference of <dos64/dos64.h>, a chapter for each group of DOS64's calls. Each entry is a section
+// with the role "function", as docs/style/STYLE.adoc writes it; pending.txt lists the functions that have none yet,
+// and the sdk_reference test checks both against the header.
+
+== Library Functions
+
+This chapter describes each function of `<dos64/dos64.h>`, in an entry of its own, in the order of DOS64's system
+calls: processes, the console, file handles, directories and names, memory, time, devices, drives, the system, hooks
+and services, video, system information, the mouse, the network, audio, the serial and parallel ports, national
+language support, and DPMI. An entry gives, as each applies:
+
+Synopsis:: The header to include and the function's prototype.
+
+Description:: What it does, its arguments named in Courier.
+
+Returns:: What it gives back when it succeeds.
+
+Errors:: The `DOS64_E_*` codes it gives back, negated, when it fails.
+
+See Also:: The functions near it.
+
+Example:: A program that uses it, and what it produces.
+
+Systems:: Where it runs: DOS64, as every function of this chapter does.
+
+Every function needs `#include <dos64/dos64.h>`, which also brings `<dos64/syscalls.h>` with the constants and
+structures the entries name.

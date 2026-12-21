@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# This file is part of DOS64.
+# Copyright (c) 2026 Natalia Portillo.
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+# General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <https://www.gnu.org/licenses/>.
+#
+# The SDK's reference against <dos64/dos64.h>: every function has its entry in docs/sdk or is listed as pending, and
+# no entry names a function the header does not have (D273).
+
+dos64_add_unit_test(sdk_reference_tests SOURCES sdk_reference_tests.cpp)
+target_compile_definitions(sdk_reference_tests PRIVATE
+    "DOS64_HEADER=\"${PROJECT_SOURCE_DIR}/sdk/libdos64/include/dos64/dos64.h\""
+    "DOS64_SDK_DOCS=\"${PROJECT_SOURCE_DIR}/docs/sdk\"")

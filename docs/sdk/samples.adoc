@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The SDK's book: the samples.
+
+== The Samples
+
+The SDK's samples are in its `samples` directory on a host, each a CMake project, and in `\DEV\SAMPLES` on DOS64,
+with a makefile and a `build.ninja` that build them all. DOS64 comes with them built, in `\SAMPLES`.
+
+`hello`:: A C program: it greets, shows its arguments and the `PATH`, uses the heap and formats the time. It ends with
+code 3 when its first argument is `fail`, for `ERRORLEVEL` to test.
+
+`hellocpp`:: A C{pp} program: a static constructor, strings, containers and algorithms, `iostream`, and an exception
+thrown five calls down and caught.
+
+`helloasm`:: A program in x86-64 assembly for NASM, on the macros of `dos64.inc` alone, without the C
+library.
+
+`driver`:: `SAMPLE.SYS`, a driver: a character device, `SAMPLE$`, that reads as a greeting and logs what is written
+to it. It is loaded with `DEVICE=SAMPLE.SYS` in `CONFIG.SYS`, or with `DEVLOAD SAMPLE.SYS`. Drivers are the DDK's
+subject, and its book describes them.
+
+On a host, a sample builds as any CMake project, with the SDK's toolchain file:
+
+----
+cmake -S $SDK/samples/hellocpp -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE=$SDK/cmake/dos64-toolchain.cmake
+cmake --build build
+----
+
+On DOS64, in `\DEV\SAMPLES` after `\DEV\DEVVARS`, `MAKE` or `NINJA` builds the three programs.

@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The SDK's book: what a DOS64 program is, its DLLs, files, paths and errors.
+
+== DOS64 Programs
+
+=== The Target
+
+A DOS64 program is a 64-bit PE32+ executable, as Windows' are, for DOS64's own target, `x86_64-pc-dos64`: it is not
+a Windows program, and calls nothing of Windows. Its functions follow the Microsoft x64 calling convention, as UEFI's
+do. `long` is 32 bits wide, as on Windows, and `wchar_t` 32 bits, as on Unix; `__DOS64__` is defined in every
+compilation.
+
+A program starts at `main()`, given its arguments as DOS's command line splits them, with the environment that
+`getenv()` reads, and ends when `main()` returns or `exit()` is called; its exit code is what `ERRORLEVEL` tests
+afterwards. `abort()` ends it with code 3. There are no signals, and no `fork()`: a program runs another with DOS64's
+calls, and waits for it, as on DOS.
+
+=== DLLs
+
+A CMake `add_library(... SHARED ...)` target, or clang's `-shared`, makes a `.dll` with its import library, which
+the programs that use it link. A DLL may define
+
+[source,c]
+----
+int DllMain(void *module, unsigned reason, void *reserved);
+----
+
+which DOS64 calls with `reason` 1 when a program that uses the DLL starts, and 0 when it ends. DOS64 looks for a
+program's DLLs in the program's own directory, then in `\DOS64` on the drive it started from, then along the `PATH`.
+
+=== Files and Paths
+
+Paths are DOS paths: a drive letter, `\` or `/` between the names, and long names, which DOS64's file systems keep.
+Names are not case-sensitive.
+
+A file opened by `fopen()` without `b` in its mode is a text file, as in DOS's C compilers: `\n` is written as CR LF,
+and CR LF reads back as `\n`. A binary stream keeps the bytes as they are. `fopen()` opens a file in compatibility
+mode; `dos64_open()` takes a sharing mode in its flags, as INT 21h AH=3Dh took it, and `dos64_fdopen()` makes a stream
+of the handle it gives.
+
+=== Errors
+
+Each of DOS64's calls gives back a result of 0 or more when it succeeds, and a negated error code when it fails:
+`-DOS64_E_FILE_NOT_FOUND`, `-DOS64_E_ACCESS_DENIED`, and the other `DOS64_E_*` codes of `<dos64/syscalls.h>`, whose
+numbers are DOS's extended error codes. A program tests the result for being below 0:
+
+[source,c]
+----
+int64_t handle = dos64_open("C:\\AUTOEXEC.BAT", DOS64_OPEN_READ, 0);
+
+if(handle < 0)
+{
+    printf("Cannot open it: error %lld\n", (long long)-handle);
+    return 1;
+}
+----
+
+`dos64_to_errno()` turns such a result into the `errno` value the C library gives for it, for programs that report
+errors as C does. The C library's own functions set `errno`, as ISO C says.
+
+=== The System's Calls
+
+`<dos64/dos64.h>` has a function for every system call DOS64 has, which this book's reference describes. Each is
+named after what it does, `dos64_` before it, and takes its arguments as C ones. `dos64_syscall()` makes a call by its
+number, `DOS64_SYS_*`, with up to six arguments, for a call the header has no function for:
+
+[source,c]
+----
+int64_t result = dos64_syscall(DOS64_SYS_GET_DRIVE, 0, 0, 0, 0, 0, 0);
+----
+
+A call goes to the kernel with the `syscall` instruction, its number in RAX and its arguments in RDI, RSI, RDX, R10,
+R8 and R9; its result comes back in RAX. RCX and R11 are lost, and every other register is kept.

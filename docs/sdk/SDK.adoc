@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The DOS64 SDK's book, made into SDK.pdf (D273): the programmer's guide, then the reference of <dos64/dos64.h>.
+
+= DOS64 SDK Reference
+:doctype: book
+:revnumber: 0.1
+:version-label: Version
+:toc:
+:toclevels: 2
+:sectnums:
+:sectnumlevels: 2
+:chapter-signifier:
+:toc-title: Table of Contents
+:source-highlighter:
+:experimental:
+
+[preface]
+== Preface
+
+This book describes the DOS64 SDK: the compilers, libraries and tools with which programs for DOS64 are built, on
+another computer or on DOS64 itself. Its first chapters are the programmer's guide: what the SDK holds, how it is
+installed, how programs are built, what a DOS64 program is, and how one is written in assembly. The reference that
+follows describes each function of `<dos64/dos64.h>`, DOS64's own interface, in an entry of its own.
+
+It is written for programmers who know C, and who have written programs for DOS or another system before. It does
+not teach C, nor the standard C and C{pp} libraries, which DOS64 gives as ISO C and C{pp} describe them; it tells where
+DOS64's differ.
+
+Names that a program or a user types are written in Courier: `dos64_open()`, `CONFIG.SYS`, `CLANG`. In the
+synopsis of a command, what is in brackets may be left out, and what is in italics is replaced by the program's own
+name or value.
+
+include::introduction.adoc[]
+
+include::installing.adoc[]
+
+include::building.adoc[]
+
+include::programs.adoc[]
+
+include::assembly.adoc[]
+
+include::samples.adoc[]
+
+include::reference.adoc[]
