@@ -134,7 +134,8 @@ indexterm:[CONFIG.SYS,error messages]
 `Error in CONFIG.SYS line` _n_
 |The driver or the program named in line _n_ of CONFIG.SYS was not found, or did not start. Check its drive, path and
 file name. If the file is there, the driver may not have found the hardware it is for, or may need other switches:
-type `HELP` and the driver's name.
+type `HELP` and the driver's name. When the line above says the driver is for a newer DOS64, or needs a newer driver ABI
+version, update DOS64, or use a version of the driver made for this one.
 
 |`Unrecognized command in CONFIG.SYS` +
 `Error in CONFIG.SYS line` _n_

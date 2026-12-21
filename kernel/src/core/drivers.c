@@ -604,7 +604,19 @@ static int64_t bind(const pe_image *image, uint8_t *memory, const char *path)
                    PE_OK ||
                forwarder)
             {
-                klog("driver", "%s needs %s, which DOS64.SYS does not export", path, import.name ? import.name : "?");
+                // Said on the console, as a driver says why it did not start, in lines that fit the screen.
+                const char *name = base_strrchr(path, '\\');
+
+                name = name ? name + 1 : path;
+
+                if(import.name)
+                    dos64k_print("%s: needs %s(), which this DOS64 does not have.", name, import.name);
+                else
+                    dos64k_print("%s: needs function %u of DOS64.SYS, which this DOS64 does not have.", name,
+                                 import.ordinal);
+
+                dos64k_print("It is for a newer DOS64 than this one, of driver ABI %u.", DOS64_DRIVER_ABI);
+
                 return -DOS64_E_PROC_NOT_FOUND;
             }
 

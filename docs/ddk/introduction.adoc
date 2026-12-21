@@ -45,8 +45,9 @@ kernel's address space, applies its relocations and binds its imports to the ker
 gets the protection it asks for: code can be run but not written, and data written but not run. An unmapped page
 separates each driver from the next. Only then does DOS64 call `DriverEntry()`.
 
-A driver that needs a function the kernel does not export is not started: DOS64 writes to its log which function is
-missing, and the load fails. A driver built against a newer `<dos64/driver.h>` than the kernel's, that calls one of
+A driver that needs a function the kernel does not export is not started: DOS64 says on the console which function is
+missing, and that the driver is for a newer DOS64 than the kernel, whose driver ABI version it gives, and the load
+fails. A driver built against a newer `<dos64/driver.h>` than the kernel's, that calls one of
 the newer functions, thus fails to load on an older DOS64 rather than failing as it runs.
 
 === Where a Driver Runs
