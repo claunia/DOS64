@@ -227,6 +227,30 @@ same commit as the change:
 
 Every page explains what its setting does, and CONFIGURE's HELP topic lists it.
 
+## Manuals
+
+The manuals in `docs/` describe what DOS64 is now, so they change with it, in the same commit as the change:
+
+| Manual                         | Source         | Updated when                                                       |
+|--------------------------------|----------------|--------------------------------------------------------------------|
+| SDK Reference                  | `docs/sdk/`    | `libdos64`, `<dos64/syscalls.h>`, the SDK's tools or `\DEV` change |
+| C Library Reference            | `docs/clib/`   | LLVM libc's DOS64 layer, its patches or its entry points change    |
+| C++ Library Reference          | `docs/cpplib/` | libc++, libunwind, compiler-rt, their patches or options change    |
+| DDK Reference                  | `docs/ddk/`    | `<dos64/driver.h>`, the driver ABI or how drivers load change      |
+| Text-Mode User Interface Guide | `docs/tui/`    | `lib/tui` changes                                                  |
+| User's Guide                   | `docs/guide/`  | a program, a setting, a screen or a message it describes changes   |
+
+- A new function in a public header gets its entry in the reference, or a line in the manual's `pending.txt` until it
+  has one. The reference tests in `tests/unit/sdkdocs/` fail when a function has neither, or when an entry names one
+  that no longer exists; the C++ Library Reference has no such test.
+- A changed screen in the User's Guide or the TUI guide gets its picture taken again, on DOS64.
+- The manuals describe the correct behaviour. A fault found while writing them is fixed, not described with a way
+  around it.
+- They follow [docs/style/STYLE.adoc](docs/style/STYLE.adoc), and never cite decision numbers, repository files or
+  patches.
+- The manual's target (`manual_sdk`, `manual_clib`, `manual_cpplib`, `manual_ddk`, `manual_tui` or `manual_guide`)
+  builds without warnings.
+
 ## Commit Guidelines
 
 These rules are mandatory for every commit.

@@ -1277,7 +1277,7 @@ code it describes.
         what to do
   - [x] The appendices: more about installing (SETUP's switches, installing without its screens), accessibility with
         ACCESS, and the notices: DOS64's license and those of the programs that come with it
-- [ ] Write in `AGENTS.md` that the documentation is updated every time the SDK or the DDK is modified, and the User's
+- [x] Write in `AGENTS.md` that the documentation is updated every time the SDK or the DDK is modified, and the User's
       Guide every time a program or a setting it describes changes
 - [ ] The documentation as an optional package, DOCS.PKG (`packages/DOCS.INI`, D213), apart from DOS64's: its PDF
       files in `\DOCS`, made when DOS64 is built, offered by SETUP and installed or removed with PKG, and on the images
