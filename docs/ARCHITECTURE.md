@@ -5191,3 +5191,10 @@ COMMAND.COM starts still get the kernel's question, where Abort ends them. When 
 started, or the primary one ends, the kernel asks for one to start, as MS-DOS did, instead of the test console it had
 before COMMAND.COM could run, which is gone. DIR reports why a search failed ("Fail on INT 24") instead of "File not
 found", as MS-DOS 6.22 does.
+
+### D284: DOS64's version is major.minor.patch, the build's project version
+
+2026-12-21. VER said "DOS64 0.01" from the kernel's own numbers while the packages said 0.1.0 from CMake's project
+version. The kernel now takes its version from the project's, passed when it is compiled, and DOS64_SYS_VERSION gives
+it as major << 16 | minor << 8 | patch (DOS64_RELEASE); VER prints "DOS64 0.1.0 (DOS 7.10)", and SYSINFO, MAXVIEW and
+CMake's system information read it so. The DOS version DOS programs see does not change.

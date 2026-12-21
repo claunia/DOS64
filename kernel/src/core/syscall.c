@@ -27,13 +27,12 @@
 #include "core/powersave.h"
 #include "core/syscall.h"
 #include "core/work.h"
+#include "fs/vfs.h"
 #include "mm/pmm.h"
 #include "mm/vmm.h"
 
 #define GROUPS         0x10
 #define USER_SPACE_END 0x0000800000000000ULL
-#define DOS64_MAJOR    0
-#define DOS64_MINOR    1
 #define DOS_COMPATIBLE DOS64_VERSION(7, 10)
 
 static syscall_handler table[GROUPS][256];
@@ -145,7 +144,8 @@ static int64_t sys_version(syscall_frame *frame)
 {
     frame->rdx = DOS_COMPATIBLE;
 
-    return DOS64_VERSION(DOS64_MAJOR, DOS64_MINOR);
+    // The project's version, given by the build (kernel/CMakeLists.txt), as the packages have it.
+    return DOS64_RELEASE(DOS64_MAJOR, DOS64_MINOR, DOS64_PATCH);
 }
 
 void syscall_init(void)

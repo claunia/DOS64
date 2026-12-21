@@ -740,14 +740,16 @@ static int cmd_ver(const char *arguments)
     unsigned dos;
     int64_t  version = dos64_version(&dos);
 
-    out_print("\nDOS64 %u.%02u (DOS %u.%02u) with its 4DOS-compatible COMMAND.COM\n", (unsigned)(version >> 8),
-              (unsigned)(version & 0xFF), dos >> 8, dos & 0xFF);
+    unsigned major = (unsigned)(version >> 16) & 0xFF, minor = (unsigned)(version >> 8) & 0xFF,
+             patch = (unsigned)version & 0xFF;
+
+    out_print("\nDOS64 %u.%u.%u (DOS %u.%02u) with its 4DOS-compatible COMMAND.COM\n", major, minor, patch, dos >> 8,
+              dos & 0xFF);
 
     // /R: the revisions of the shell and the system.
     if(has_option(arguments, 'R'))
-        out_print("COMMAND.COM revision %u.%02u, compatible with 4DOS 8.00\nDOS64 kernel revision %u.%02u\n",
-                  (unsigned)(version >> 8), (unsigned)(version & 0xFF), (unsigned)(version >> 8),
-                  (unsigned)(version & 0xFF));
+        out_print("COMMAND.COM revision %u.%u.%u, compatible with 4DOS 8.00\nDOS64 kernel revision %u.%u.%u\n", major,
+                  minor, patch, major, minor, patch);
 
     return 0;
 }

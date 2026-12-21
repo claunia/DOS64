@@ -31,7 +31,7 @@ int main(dos64_pib *pib)
 
     (void)pib;
 
-    if(DOS64_CALL0(DOS64_SYS_VERSION) != DOS64_VERSION(0, 1)) failed |= 1 << 0;
+    if(DOS64_CALL0(DOS64_SYS_VERSION) != DOS64_RELEASE(0, 1, 0)) failed |= 1 << 0;
 
     // Drives.
     dos64_drive_info info;

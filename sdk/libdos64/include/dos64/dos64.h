@@ -641,7 +641,10 @@ extern "C"
     /** The DBCS lead byte table of @p country in @p codepage, as INT 21h AX=6507h; returns its bytes. */
     int64_t dos64_get_dbcs_table(unsigned country, unsigned codepage, uint8_t *table, size_t size);
 
-    /** DOS64's version, major << 8 | minor; the DOS version programs see goes to @p dos_version when not NULL. */
+    /**
+     * DOS64's version, major << 16 | minor << 8 | patch, as DOS64_RELEASE makes it; the DOS version programs see goes
+     * to @p dos_version when not NULL.
+     */
     int64_t dos64_version(unsigned *dos_version);
 
     /**

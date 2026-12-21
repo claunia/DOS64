@@ -905,7 +905,7 @@ extern "C"
 
     // Group 0x08: system.
 
-/** (): DOS64's version; RDX gets the DOS version programs see, 7.10. */
+/** (): DOS64's version, as DOS64_RELEASE makes it; RDX gets the DOS version programs see, 7.10. */
 #define DOS64_SYS_VERSION 0x0800
 
 /**
@@ -957,6 +957,9 @@ extern "C"
 #define DOS64_UEFI_RUNTIME      0x04
 
 #define DOS64_VERSION(major, minor) ((major) << 8 | (minor))
+
+/// DOS64's own version, major.minor.patch, as its packages have it: what DOS64_SYS_VERSION returns.
+#define DOS64_RELEASE(major, minor, patch) ((major) << 16 | (minor) << 8 | (patch))
 
     // Group 0x09: TSR hooks and multiplex services.
 

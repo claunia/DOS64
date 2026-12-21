@@ -121,7 +121,9 @@ void page_summary(doc *d)
 
     doc_heading(d, "System");
 
-    if(version >= 0) doc_pair(d, "DOS64", "%lld.%02lld", (long long)(version >> 8), (long long)(version & 0xFF));
+    if(version >= 0)
+        doc_pair(d, "DOS64", "%lld.%lld.%lld", (long long)(version >> 16 & 0xFF), (long long)(version >> 8 & 0xFF),
+                 (long long)(version & 0xFF));
 
     doc_pair(d, "DOS version", "%u.%02u", dos >> 8, dos & 0xFF);
     doc_pair(d, "Started from", "%c:", sysinfo_boot_drive());
@@ -158,7 +160,9 @@ void page_dos64(doc *d)
 
     doc_heading(d, "DOS64");
 
-    if(version >= 0) doc_pair(d, "Version", "%lld.%02lld", (long long)(version >> 8), (long long)(version & 0xFF));
+    if(version >= 0)
+        doc_pair(d, "Version", "%lld.%lld.%lld", (long long)(version >> 16 & 0xFF), (long long)(version >> 8 & 0xFF),
+                 (long long)(version & 0xFF));
 
     doc_pair(d, "DOS version", "%u.%02u, as DOS programs see it", dos >> 8, dos & 0xFF);
     doc_pair(d, "Started from", "%c:", sysinfo_boot_drive());

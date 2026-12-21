@@ -244,7 +244,8 @@ static void information(ui *u)
                              "Copyright (c) 2026 Natalia Portillo.",
                              "GPL-3.0-or-later"};
 
-    snprintf(line, sizeof(line), "DOS64 %u.%02u", (unsigned)(version >> 8) & 0xFF, (unsigned)(version & 0xFF));
+    snprintf(line, sizeof(line), "DOS64 %u.%u.%u", (unsigned)(version >> 16) & 0xFF, (unsigned)(version >> 8) & 0xFF,
+             (unsigned)(version & 0xFF));
     snprintf(lines[5], sizeof(lines[5]), "%s", line);
 
     enum

@@ -156,6 +156,10 @@ target_include_directories(kernel PRIVATE src include "${PROJECT_SOURCE_DIR}/boo
 
 # The functions <dos64/driver.h> declares are exported, and dos64krnl.lib lets drivers import them.
 target_compile_definitions(kernel PRIVATE DOS64_KERNEL_BUILD=1)
+
+# DOS64's version, which VER shows, is the project's, which the packages have too.
+target_compile_definitions(kernel PRIVATE DOS64_MAJOR=${PROJECT_VERSION_MAJOR} DOS64_MINOR=${PROJECT_VERSION_MINOR}
+                                          DOS64_PATCH=${PROJECT_VERSION_PATCH})
 set(DOS64_KERNEL_IMPORT_LIBRARY "${CMAKE_CURRENT_BINARY_DIR}/dos64krnl.lib" CACHE INTERNAL "")
 target_link_options(kernel PRIVATE "LINKER:--out-implib,${DOS64_KERNEL_IMPORT_LIBRARY}")
 target_link_libraries(kernel PRIVATE dos64_base dos64_cpi dos64_dpmi dos64_floppy dos64_fs dos64_kbd dos64_nls

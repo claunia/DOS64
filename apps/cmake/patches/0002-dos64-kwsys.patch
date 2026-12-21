@@ -224,8 +224,8 @@ dynamic loading or processes, and the system information DOS64 gives.
 +  // networking.
 +  int64_t version = dos64_version(nullptr);
 +  this->OSName = "DOS64";
-+  this->OSRelease = std::to_string(version >> 8) + "." +
-+    std::to_string(version & 0xFF);
++  this->OSRelease = std::to_string(version >> 16 & 0xFF) + "." +
++    std::to_string(version >> 8 & 0xFF) + "." + std::to_string(version & 0xFF);
 +  this->OSVersion = this->OSRelease;
 +  this->OSPlatform = "x86_64";
 +  this->OSIs64Bit = true;
