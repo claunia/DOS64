@@ -1444,7 +1444,7 @@ licenses.
       two streams), QoS data and the network's EDCA parameters, rate adaptation (`RTL8XXXU.SYS`'s firmware's, its H2C
       MACID configuration, as OpenBSD's `rtwn_r92c_ra_init()`), RTS/CTS protection, the short slot and preamble; then
       40 MHz channels
-- [ ] WPA3-Personal: SAE (mbedTLS's elliptic curves) and protected management frames
+- [x] WPA3-Personal: SAE (mbedTLS's elliptic curves) and protected management frames
 - [ ] The 802.11 layer at 5 GHz: a list of rates for each band in ABI 15, so that probe requests at 5 GHz list no
       CCK rate; a table of networks larger than 64 for each device, which a scan of both bands fills in a city
 - [x] Wi-Fi in `NET`: `NET SCAN` scans and lists the networks in range, one line per name with its signal, security,
