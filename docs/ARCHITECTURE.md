@@ -5730,3 +5730,17 @@ goes to the layer without the MIC's 8 bytes the chip leaves; a unicast one of an
 group key cannot pass for the pairwise key. Management frames are not the chip's: the descriptor's bit 27, which
 OpenBSD names `DECRYPTED` and does not read, is logged with the first frames decrypted and passed encrypted, for
 real hardware to tell.
+
+`RTW88.SYS` takes them as `rtw88`'s `rtw_ops_set_key()` does with the default key search `rtw_sec_enable_sec_engine()`
+chooses: a group key in the entry of its key ID, 0 to 3, with the broadcast address, the pairwise key in the first free
+entry from 4, or the one it has, with the access point's, each of the entry's eight words written from the last by
+`rtw_sec_write_cam()`'s `RTW_SEC_WRITE_REG` and `RTW_SEC_CMD_REG`, whose polling bit is waited for. D292's security
+engine stays off at start-up, its CAM cleared, and goes on with the first key, `REG_CR`'s bit and `RTW_SEC_CONFIG`'s
+as `rtw_sec_enable_sec_engine()` sets them, and off again as the last is taken out. A protected data frame to the
+access point, the pairwise key in the CAM, has the descriptor's security type of CCMP, 3, as
+`rtw_tx_pkt_info_update_sec()` sets it; management frames go without, as mac80211 encrypts them in software for
+`rtw88` (`IEEE80211_KEY_FLAG_SW_MGMT_TX`). A frame received is the chip's by its descriptor, as `rtw_rx_query_rx_desc()`
+reads it: a protected data frame of a key in the CAM that came decrypted, a cipher and no `SWDEC`, goes to the layer
+without the MIC's 8 bytes the receive configuration's `APP_MIC` keeps; one with `SWDEC` or a wrong ICV is dropped, and
+so is a unicast one of another key ID. A protected management frame with `SWDEC` goes to the layer as it came; one the
+chip decrypted, which the layer could not tell, is dropped and logged.

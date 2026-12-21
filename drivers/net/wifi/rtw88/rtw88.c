@@ -46,13 +46,17 @@
  * the driver hands it every frame received with its signal and frequency. The bulk IN endpoint is listened to from the
  * start, each transfer copied into a ring in the interrupt and its frames taken out in deferred work. To join a
  * network, the layer sets the filter of its BSSID, which makes port 0 a station linked to it, and sends its management
- * frames, by the management queue, and its data frames, by the queue of their TID at the rate it gives. The layer does
- * CCMP: the security engine stays off and its CAM empty, so protected frames go and come as they are. Each step is
- * logged with the registers that tell how it went, so that the log of one run shows where it stops.
+ * frames, by the management queue, and its data frames, by the queue of their TID at the rate it gives. The CCMP keys
+ * the layer agrees go in the security engine's CAM as rtw_ops_set_key() puts them (sec.c), D298, the engine on while
+ * the CAM has one: the chip encrypts the protected data frames sent, their descriptor's security type saying CCMP, and
+ * decrypts the data frames received, which go to the layer without their MIC (rx.c); management frames go and come as
+ * they are, for the layer's CCMP, as mac80211 does them in software for rtw88. Each step is logged with the registers
+ * that tell how it went, so that the log of one run shows where it stops; so are the keys put in the CAM, by entry, ID
+ * and kind, never their bytes, and the first frames the chip decrypted and passed encrypted.
  *
  * Left out: the other rtw88 chips, PCI and SDIO, the firmware's H2C commands (its general and PHY information, IQK,
- * rate adaptation, media status, power saving), keys in the CAM, aggregation, 40 and 80 MHz channels, the power by rate
- * and the regulatory limits of the transmit power, the power tracking by temperature, DIG and the other dynamic
+ * rate adaptation, media status, power saving), WEP and TKIP keys, aggregation, 40 and 80 MHz channels, the power by
+ * rate and the regulatory limits of the transmit power, the power tracking by temperature, DIG and the other dynamic
  * mechanisms, beamforming, Bluetooth coexistence beyond giving the antenna to Wi-Fi, the LED, switching to USB 3, and
  * powering the chip off when the driver lets it go.
  */
@@ -77,6 +81,9 @@
 #define DATA_SHOWN   16  ///< The first data frames sent and received, logged with their descriptors.
 #define TX_SIZE      (RTW88_TX_DESCRIPTOR + FW_CHUNK + 1)  ///< The firmware's chunks are the largest.
 #define TX_TIMEOUT   1000
+#define CAM_TRIES    10  ///< RTW_SEC_CMD_REG's reads before a CAM write is taken as timed out.
+#define CCMP_MIC     8   ///< The MIC's bytes the receive configuration's APP_MIC leaves after a frame decrypted.
+#define KEYS_SHOWN   8   ///< Frames decrypted, passed encrypted, dropped, logged.
 
 /// The chips' vendor request, to read and write registers (usb.h).
 #define RTW_USB_CMD_REQ        0x05
@@ -159,6 +166,14 @@ typedef struct
     uint32_t          sent, send_failures;
     uint32_t          data_sent, data_failures, data_received;
     bool              station;  ///< Port 0 is a station of the BSSID set_filter gave.
+
+    // The CCMP keys in the CAM: the entries used, the pairwise key's entry and ID (-1 for none), the group keys' by
+    // their ID; whether the security engine is on; what came of them.
+    uint32_t cam_map;
+    int      cam_pairwise_entry, cam_pairwise;
+    uint8_t  cam_groups;
+    bool     sec_engine;
+    uint32_t rx_decrypted, rx_encrypted, rx_key_drops, tx_encrypted;
 } rtw88;
 
 static rtw88 *volatile devices[DEVICES_MAX];
@@ -1464,8 +1479,8 @@ static void port_config(rtw88 *r, const rtw88_port *port, const uint8_t bssid[6]
 
 /**
  * The security engine off and its CAM empty, so that the chip sends the frames it is given as they are and passes
- * protected frames up as they were received, for the layer's CCMP: rtw_sec_clear_cam() for every entry, and neither
- * rtw_sec_enable_sec_engine()'s bits in REG_CR nor in RTW_SEC_CONFIG.
+ * protected frames up as they were received, for the layer's CCMP, until it has a key: rtw_sec_clear_cam() for every
+ * entry, and neither rtw_sec_enable_sec_engine()'s bits in REG_CR nor in RTW_SEC_CONFIG, which the first key sets.
  */
 static void security_off(rtw88 *r)
 {
@@ -1593,7 +1608,10 @@ static int wifi_transmit(void *context, const void *frame, size_t length, unsign
 
     bool     data = rtw88_tx_is_data(f, length);
     unsigned qsel = data ? rtw88_tx_data_qsel(f, length) : RTW88_QSEL_MGMT;
-    uint32_t size = (uint32_t)(RTW88_TX_DESCRIPTOR + length);
+
+    // A protected data frame to the access point, when the pairwise key is in the CAM, is the chip's to encrypt.
+    bool     encrypt = data && (f[1] & 0x40) && !(f[4] & 0x01) && r->cam_pairwise >= 0;
+    uint32_t size    = (uint32_t)(RTW88_TX_DESCRIPTOR + length);
 
     r->busy++;
     r->sending = true;
@@ -1602,6 +1620,12 @@ static int wifi_transmit(void *context, const void *frame, size_t length, unsign
         rtw88_tx_data_descriptor(r->tx, f, length, (unsigned)index, five);
     else
         rtw88_tx_descriptor(r->tx, f, length, (unsigned)index, five);
+
+    if(encrypt)
+    {
+        rtw88_tx_encrypt(r->tx);
+        r->tx_encrypted++;
+    }
 
     memcpy(r->tx + RTW88_TX_DESCRIPTOR, frame, length);
 
@@ -1628,8 +1652,12 @@ static int wifi_transmit(void *context, const void *frame, size_t length, unsign
             trace(r,
                   "sent data frame %u, %zu bytes%s, to %02X:%02X:%02X:%02X:%02X:%02X on channel %u: queue %u, rate %d, "
                   "bulk OUT endpoint %02X: %s (%d)",
-                  r->data_sent + r->data_failures, length, f[1] & 0x40 ? ", protected" : "", f[4], f[5], f[6], f[7],
-                  f[8], f[9], r->channel, qsel, index, ep >= 0 ? r->out[ep] : 0, ok ? "done" : "failed", got);
+                  r->data_sent + r->data_failures, length,
+                  encrypt       ? ", for the chip to encrypt"
+                  : f[1] & 0x40 ? ", encrypted by the layer"
+                                : "",
+                  f[4], f[5], f[6], f[7], f[8], f[9], r->channel, qsel, index, ep >= 0 ? r->out[ep] : 0,
+                  ok ? "done" : "failed", got);
             trace(r, "its descriptor: %02X%02X%02X%02X %02X%02X%02X%02X %02X%02X%02X%02X %02X%02X%02X%02X ...", d[3],
                   d[2], d[1], d[0], d[7], d[6], d[5], d[4], d[15], d[14], d[13], d[12], d[19], d[18], d[17], d[16]);
         }
@@ -1680,9 +1708,186 @@ static void frame_received(void *context, const rtw88_rx_frame *f)
             p[14], p[15], f->rate, f->signal, f->enc_type, f->swdec, f->decrypted, f->icv_error);
     }
 
+    // A data frame the chip decrypted goes without its MIC; one of a key in the CAM it did not decrypt, not at all.
+    const uint8_t *p      = f->frame;
+    uint32_t       length = f->length;
+    unsigned       sec    = rtw88_rx_security(f, r->cam_pairwise, r->cam_groups);
+
+    if(sec == RTW88_RX_DROP)
+    {
+        if(++r->rx_key_drops <= KEYS_SHOWN)
+            trace(
+                r,
+                "a protected frame of type %u subtype %u, %u bytes, dropped: security %u, SWDEC %u, decrypted %u, ICV "
+                "error %u",
+                (p[0] >> 2) & 3, p[0] >> 4, length, f->enc_type, f->swdec, f->decrypted, f->icv_error);
+
+        return;
+    }
+
+    if(sec == RTW88_RX_DECRYPTED)
+    {
+        length -= CCMP_MIC;
+
+        if(++r->rx_decrypted <= KEYS_SHOWN)
+            trace(r, "data frame decrypted by the chip: %u bytes, to %02X:%02X:%02X:%02X:%02X:%02X; security %u",
+                  f->length, p[4], p[5], p[6], p[7], p[8], p[9], f->enc_type);
+    }
+    else if(length >= 24 && (p[1] & 0x40) && ++r->rx_encrypted <= KEYS_SHOWN)
+        trace(r,
+              "protected frame of type %u subtype %u passed encrypted, for the layer: %u bytes; security %u, SWDEC %u",
+              (p[0] >> 2) & 3, p[0] >> 4, length, f->enc_type, f->swdec);
+
     if(r->registered)
-        dos64k_wifi_receive(&r->wifi, f->frame, f->length, f->signal_known ? f->signal : DOS64_WIFI_NO_SIGNAL,
+        dos64k_wifi_receive(&r->wifi, p, length, f->signal_known ? f->signal : DOS64_WIFI_NO_SIGNAL,
                             channel_mhz(r->channel));
+}
+
+/// The CCMP keys of the security engine's CAM (sec.c), as rtw_ops_set_key() puts them.
+
+/** Writes register writes of the CAM, waiting for each command: RTW_SEC_CMD_REG's polling bit stays set until done. */
+static bool cam_apply(rtw88 *r, const rtw88_reg_write *writes, unsigned count, unsigned entry)
+{
+    for(unsigned i = 0; i < count && !r->failed; i++)
+    {
+        write32(r, writes[i].address, writes[i].value);
+
+        if(writes[i].address != RTW_SEC_CMD_REG) continue;
+
+        unsigned tries = 0;
+
+        while(read32(r, RTW_SEC_CMD_REG) & RTW_SEC_CMD_POLLING)
+            if(++tries >= CAM_TRIES || r->failed)
+            {
+                trace(r, "CAM entry %u: the write of word %u timed out (SEC_CMD %08X)", entry, writes[i].value & 7,
+                      read32(r, RTW_SEC_CMD_REG));
+                return false;
+            }
+    }
+
+    return !r->failed;
+}
+
+/** The security engine on, as rtw_sec_enable_sec_engine() turns it on, or off as start-up leaves it: as keys need. */
+static void sec_engine(rtw88 *r, bool on)
+{
+    if(r->sec_engine == on) return;
+
+    r->sec_engine = on;
+
+    if(on)
+    {
+        write16(r, REG_CR, read16(r, REG_CR) | BIT_MAC_SEC_EN);
+        write16(r, RTW_SEC_CONFIG, rtw88_sec_config(read16(r, RTW_SEC_CONFIG)));
+    }
+    else
+    {
+        write16(r, REG_CR, read16(r, REG_CR) & ~BIT_MAC_SEC_EN);
+        write16(r, RTW_SEC_CONFIG, 0);
+    }
+
+    trace(r, "security engine %s: CR %08X, SEC_CONFIG %04X", on ? "on" : "off", read32(r, REG_CR),
+          read16(r, RTW_SEC_CONFIG));
+}
+
+static int wifi_set_key(void *context, const dos64_wifi_key *key)
+{
+    rtw88 *r = context;
+
+    if(key->cipher != DOS64_WIFI_CIPHER_CCMP || key->length != 16) return -DOS64_E_NOT_SUPPORTED;
+
+    if(key->index > 3) return -DOS64_E_INVALID_PARAMETER;
+
+    if(r->dead || r->gone) return -DOS64_E_NOT_READY;
+
+    static const uint8_t group_address[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+    int                  entry = rtw88_sec_cam_entry(key->group, key->index, r->cam_pairwise_entry, r->cam_map);
+
+    if(entry < 0) return -DOS64_E_TOO_MANY_OPEN;
+
+    r->busy++;
+
+    // A key the entry had is the chip's no longer, whatever comes of the write.
+    if(key->group)
+        r->cam_groups &= (uint8_t)~(1u << key->index);
+    else
+        r->cam_pairwise = -1;
+
+    sec_engine(r, true);
+
+    rtw88_reg_write writes[RTW88_SEC_CAM_WRITES];
+    unsigned n  = rtw88_sec_cam_write((unsigned)entry, key->group, key->index, key->group ? group_address : key->peer,
+                                      key->key, writes);
+    bool     ok = cam_apply(r, writes, n, (unsigned)entry);
+
+    memset(writes, 0, sizeof(writes));
+
+    if(ok)
+    {
+        r->cam_map |= 1u << entry;
+
+        if(key->group)
+            r->cam_groups |= (uint8_t)(1u << key->index);
+        else
+        {
+            r->cam_pairwise_entry = entry;
+            r->cam_pairwise       = key->index;
+        }
+    }
+    else
+    {
+        // Half written: made invalid, so that the chip does not decrypt with it.
+        n = rtw88_sec_cam_clear((unsigned)entry, writes);
+        cam_apply(r, writes, n, (unsigned)entry);
+        r->cam_map &= ~(1u << entry);
+
+        if(!key->group) r->cam_pairwise_entry = -1;
+
+        if(!r->cam_map) sec_engine(r, false);
+    }
+
+    trace(r, "%s key %u, CCMP, %s CAM entry %d%s", key->group ? "group" : "pairwise", key->index,
+          ok ? "in" : "not put in", entry, ok ? "" : " (the layer does its CCMP)");
+
+    leave(r);
+    return ok ? 0 : -DOS64_E_WRITE_FAULT;
+}
+
+static void wifi_delete_key(void *context, const dos64_wifi_key *key)
+{
+    rtw88 *r = context;
+
+    if(key->index > 3) return;
+
+    int entry = key->group ? ((r->cam_groups >> key->index) & 1 ? key->index : -1)
+                           : (r->cam_pairwise == key->index ? r->cam_pairwise_entry : -1);
+
+    if(entry < 0) return;
+
+    if(key->group)
+        r->cam_groups &= (uint8_t)~(1u << key->index);
+    else
+    {
+        r->cam_pairwise       = -1;
+        r->cam_pairwise_entry = -1;
+    }
+
+    r->cam_map &= ~(1u << entry);
+
+    if(r->dead || r->gone) return;
+
+    r->busy++;
+
+    rtw88_reg_write writes[2];
+    unsigned        n = rtw88_sec_cam_clear((unsigned)entry, writes);
+
+    trace(r, "%s key %u taken out of CAM entry %d%s", key->group ? "group" : "pairwise", key->index, entry,
+          cam_apply(r, writes, n, (unsigned)entry) ? "" : ": failed");
+
+    // The last key out: the engine off again, as start-up leaves it.
+    if(!r->cam_map) sec_engine(r, false);
+
+    leave(r);
 }
 
 static bool start_wifi(rtw88 *r)
@@ -1695,6 +1900,8 @@ static bool start_wifi(rtw88 *r)
     r->wifi.set_channel   = wifi_set_channel;
     r->wifi.set_filter    = wifi_set_filter;
     r->wifi.transmit      = wifi_transmit;
+    r->wifi.set_key       = wifi_set_key;
+    r->wifi.delete_key    = wifi_delete_key;
     memcpy(r->wifi.mac, r->efuse.mac, 6);
 
     r->registered = true;
@@ -1878,9 +2085,11 @@ static bool rtw88_probe(void *context, dos64_usb_device *usb, const dos64_usb_in
         return false;
     }
 
-    r->usb     = usb;
-    r->product = id->name;
-    r->ntx     = ntx;
+    r->usb                = usb;
+    r->product            = id->name;
+    r->ntx                = ntx;
+    r->cam_pairwise_entry = -1;
+    r->cam_pairwise       = -1;
     memcpy(r->out, out, sizeof(out));
     memcpy(r->out_max_packet, out_max_packet, sizeof(out_max_packet));
 

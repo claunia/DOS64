@@ -50,6 +50,9 @@
 #define W0_DISQSELSEQ       (1u << 31)
 #define W1_QSEL(n)          (((uint32_t)(n) & 0x1F) << 8)
 #define W1_RATE_ID(n)       (((uint32_t)(n) & 0x1F) << 16)
+#define W1_SEC_TYPE(n)      (((uint32_t)(n) & 0x03) << 22)
+#define W1_SEC_TYPE_MASK    W1_SEC_TYPE(3)
+#define SEC_TYPE_CCMP       3  ///< rtw_tx_pkt_info_update_sec()'s for WLAN_CIPHER_SUITE_CCMP.
 #define W3_HW_SSN_SEL(n)    (((uint32_t)(n) & 0x03) << 6)
 #define W3_USE_RATE         (1u << 8)
 #define W3_DISDATAFB        (1u << 10)
@@ -144,7 +147,7 @@ size_t rtw88_tx_data_descriptor(uint8_t *d, const uint8_t *frame, size_t length,
 
     // The chip numbers the frame, from the counter its management frames take too: the layer leaves it to the device.
     put32(d + 0, W0_TXPKTSIZE(length) | W0_OFFSET(RTW88_TX_DESCRIPTOR) | (bmc ? W0_BMC : 0) | W0_LS | W0_DISQSELSEQ);
-    // MAC ID 0, the access point's; the queue of the frame's TID; no security type: the layer encrypts.
+    // MAC ID 0, the access point's; the queue of the frame's TID; no security type, which rtw88_tx_encrypt() sets.
     put32(d + 4, W1_QSEL(rtw88_tx_data_qsel(frame, length)) | W1_RATE_ID(five_ghz ? RATEID_G : RATEID_BG));
     // The layer's rate, as dm_info->fix_rate gives it, without falling back; the chip retries and waits for the ACK.
     put32(d + 12, W3_HW_SSN_SEL(0) | W3_USE_RATE | W3_DISDATAFB);
@@ -155,6 +158,12 @@ size_t rtw88_tx_data_descriptor(uint8_t *d, const uint8_t *frame, size_t length,
 
     rtw88_tx_checksum(d);
     return RTW88_TX_DESCRIPTOR;
+}
+
+void rtw88_tx_encrypt(uint8_t *d)
+{
+    put32(d + 4, (get32(d + 4) & ~W1_SEC_TYPE_MASK) | W1_SEC_TYPE(SEC_TYPE_CCMP));
+    rtw88_tx_checksum(d);
 }
 
 size_t rtw88_tx_reserved_descriptor(uint8_t *d, size_t size)

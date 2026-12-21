@@ -32,8 +32,9 @@
  * @file rx.c
  * @brief RTW88.SYS: the frames of a bulk IN transfer, and their signal.
  *
- * Ported from Linux's rtw88 (usb.c's rtw_usb_rx_handler(), rx.c's rtw_rx_query_rx_desc(), rtw8821c.c's
- * query_phy_status() and get_cck_rx_pwr(); by Realtek, BSD-3-Clause).
+ * Ported from Linux's rtw88 (usb.c's rtw_usb_rx_handler(), rx.c's rtw_rx_query_rx_desc() and
+ * rtw_rx_fill_rx_status()'s frames decrypted, rtw8821c.c's query_phy_status() and get_cck_rx_pwr(); by Realtek,
+ * BSD-3-Clause). What mac80211 does with a frame decrypted, taking its MIC off, is the driver's, for the 802.11 layer.
  */
 
 #include "rtw88.h"
@@ -163,4 +164,43 @@ unsigned rtw88_rx_transfer(const uint8_t *data, uint32_t length, uint8_t rfe_opt
     }
 
     return handed;
+}
+
+/** The bytes of a data frame's MAC header: 24, 30 with four addresses, 2 more with QoS, 4 more with HT Control. */
+static uint32_t data_header(const uint8_t *frame)
+{
+    uint32_t length = (frame[1] & 0x03) == 0x03 ? 30 : 24;
+
+    if(frame[0] & 0x80)
+    {
+        length += 2;
+
+        if(frame[1] & 0x80) length += 4;
+    }
+
+    return length;
+}
+
+unsigned rtw88_rx_security(const rtw88_rx_frame *f, int pairwise_index, uint8_t group_keys)
+{
+    const uint8_t *frame = f->frame;
+    uint32_t       type  = (frame[0] >> 2) & 3;
+
+    if(f->length < 24 || !(frame[1] & 0x40) || type == 1) return RTW88_RX_AS_IS;
+
+    // Management frames are the layer's to decrypt: one the chip decrypted could not be told from one it did not.
+    if(type == 0) return f->decrypted ? RTW88_RX_DROP : RTW88_RX_AS_IS;
+
+    bool     group  = frame[4] & 0x01;
+    uint32_t header = data_header(frame);
+    bool     ccmp   = f->length >= header + 16 && (frame[header + 3] & 0x20);
+    unsigned id     = ccmp ? frame[header + 3] >> 6 : 0;
+    bool     ours   = group ? ccmp && (group_keys & (1u << id)) : pairwise_index >= 0;
+
+    // Of no key the chip has: as it came, for the layer, unless the chip decrypted it all the same.
+    if(!ours) return f->decrypted ? RTW88_RX_DROP : RTW88_RX_AS_IS;
+
+    if(!ccmp || f->icv_error || !f->decrypted || (!group && (int)id != pairwise_index)) return RTW88_RX_DROP;
+
+    return RTW88_RX_DECRYPTED;
 }

@@ -48,9 +48,12 @@ frames sent. So does joining: the chip's settings for the network, and the
 first data frames sent and received. When a step fails, the driver says so
 and leaves the adapter idle until it is unplugged.
 
-DOS64 encrypts and decrypts a WPA2 or WPA3 network's frames itself, its
-protected management frames too; the adapter sends and receives them as
-they are. Data frames go at the speed DOS64
+The adapter encrypts and decrypts a WPA2 or WPA3 network's data frames
+itself, with the keys DOS64 agrees with the access point; DOS64 encrypts
+and decrypts the protected management frames, which the adapter sends and
+receives as they are, and any frame of a key the adapter does not take.
+The system's log tells each key put in the adapter and the first frames it
+decrypted. Data frames go at the speed DOS64
 chooses for the network, which the adapter does not lower when frames are
 lost: it sends each again until the access point acknowledges it, or gives
 up.

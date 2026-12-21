@@ -19,12 +19,13 @@
 #
 # Unit tests of RTW88.SYS, built from the driver's own sources: the chip's identification, its EFUSE, its firmware's
 # header, the power sequences, the tables and their conditions, the transmit power, the queues, the frames of a bulk IN
-# transfer, the descriptors of the frames sent, and port 0's settings for a scan and a station.
+# transfer and those the chip decrypted, the descriptors of the frames sent and of those it encrypts, port 0's settings
+# for a scan and a station, and the security engine's CAM and configuration.
 
 set(rtw88 "${PROJECT_SOURCE_DIR}/drivers/net/wifi/rtw88")
 
-dos64_add_unit_test(rtw88_tests SOURCES chip_tests.cpp phy_tests.cpp port_tests.cpp rx_tests.cpp tx_tests.cpp
-                                        "${rtw88}/chip.c" "${rtw88}/phy.c" "${rtw88}/port.c" "${rtw88}/rx.c"
-                                        "${rtw88}/tables.c" "${rtw88}/tx.c")
+dos64_add_unit_test(rtw88_tests SOURCES chip_tests.cpp phy_tests.cpp port_tests.cpp rx_tests.cpp sec_tests.cpp
+                                        tx_tests.cpp "${rtw88}/chip.c" "${rtw88}/phy.c" "${rtw88}/port.c"
+                                        "${rtw88}/rx.c" "${rtw88}/sec.c" "${rtw88}/tables.c" "${rtw88}/tx.c")
 target_include_directories(rtw88_tests PRIVATE "${rtw88}")
 target_compile_definitions(rtw88_tests PRIVATE RTW88_DIR="${PROJECT_SOURCE_DIR}/third_party/linux-firmware/rtw88")

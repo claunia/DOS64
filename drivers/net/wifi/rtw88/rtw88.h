@@ -331,8 +331,8 @@ extern "C"
      * Fills the RTW88_TX_DESCRIPTOR bytes at @p descriptor for a data frame of @p length bytes at the descriptor's
      * rate @p rate, as rtw_tx_data_pkt_info_update() with a fixed rate and rtw_tx_fill_tx_desc() do: the queue of its
      * TID, MAC ID 0, 802.11b and g's rate table at 2.4 GHz and g's at 5 GHz, the rate used as given, without falling
-     * back, no security type, as the frame comes encrypted or in the clear as it is to be sent, and the chip's
-     * sequence numbers, the transfer holding one frame. Returns RTW88_TX_DESCRIPTOR.
+     * back, no security type, which rtw88_tx_encrypt() sets for a frame the chip encrypts, and the chip's sequence
+     * numbers, the transfer holding one frame. Returns RTW88_TX_DESCRIPTOR.
      */
     size_t rtw88_tx_data_descriptor(uint8_t *descriptor, const uint8_t *frame, size_t length, unsigned rate,
                                     bool five_ghz);
@@ -345,6 +345,69 @@ extern "C"
 
     /** Reckons the descriptor's checksum, as fill_txdesc_checksum_common() does over its first 32 bytes. */
     void rtw88_tx_checksum(uint8_t *descriptor);
+
+    /**
+     * Has the chip encrypt the frame of @p descriptor, filled by rtw88_tx_data_descriptor(), with the CCMP key of the
+     * CAM, as rtw_tx_pkt_info_update_sec() does for a frame of a CCMP key the chip has: the security type 3 in the
+     * descriptor's second word, and the checksum again. The frame comes with its CCMP header, its packet number set,
+     * and the chip adds its MIC, which the descriptor's size does not count.
+     */
+    void rtw88_tx_encrypt(uint8_t *descriptor);
+
+    /// The security engine (sec.c): the CAM's entries and its configuration, as rtw88's sec.c writes them, with the
+    /// default key search: group keys in entries 0 to 3 by their key ID, the pairwise key in the first free from 4.
+#define RTW88_SEC_CAM_ENTRIES  32  ///< rtwdev->sec.total_cam_num.
+#define RTW88_SEC_DEFAULT_KEYS 4   ///< RTW_SEC_DEFAULT_KEY_NUM.
+#define RTW88_SEC_CAM_WRITES   16  ///< The eight words of an entry, each a write of the content and one of the command.
+
+    /** A register write: its address and its 32-bit value. */
+    typedef struct
+    {
+        uint16_t address;
+        uint32_t value;
+    } rtw88_reg_write;
+
+    /**
+     * The CAM entry of a key, as rtw_ops_set_key() chooses it: a group key's ID, 0 to 3; for the pairwise key, the
+     * entry it has, @p pairwise_entry, else the first after the group keys' free in @p cam_map, as
+     * rtw_sec_get_free_cam() finds it. -1 for none.
+     */
+    int rtw88_sec_cam_entry(bool group, uint8_t index, int pairwise_entry, uint32_t cam_map);
+
+    /**
+     * The register writes of rtw_sec_write_cam() for the CCMP key @p key of key ID @p index in CAM entry @p entry: for
+     * each of its eight words, from the last to the first, which makes the entry valid, the content in
+     * RTW_SEC_WRITE_REG and the write's command in RTW_SEC_CMD_REG, polling. The first word has the key ID, AES (4),
+     * the group bit, the valid bit and @p address's first two bytes, the access point's for the pairwise key and all
+     * 0xFF for a group key; the second its last four; then the key's four words. Returns RTW88_SEC_CAM_WRITES.
+     */
+    unsigned rtw88_sec_cam_write(unsigned entry, bool group, uint8_t index, const uint8_t address[6],
+                                 const uint8_t key[16], rtw88_reg_write writes[RTW88_SEC_CAM_WRITES]);
+
+    /** The register writes of rtw_sec_clear_cam(): entry @p entry's first word, 0, which makes it invalid. */
+    unsigned rtw88_sec_cam_clear(unsigned entry, rtw88_reg_write writes[2]);
+
+    /**
+     * RTW_SEC_CONFIG as rtw_sec_enable_sec_engine() sets it from @p config: encryption and decryption, and the default
+     * keys for unicast and group frames both ways. The engine's own bit is REG_CR's BIT_MAC_SEC_EN.
+     */
+    uint16_t rtw88_sec_config(uint16_t config);
+
+/// What becomes of a frame received with keys in the CAM (rtw88_rx_security()).
+#define RTW88_RX_AS_IS     0  ///< Handed on as received: in the clear, or for the 802.11 layer to decrypt.
+#define RTW88_RX_DECRYPTED 1  ///< Decrypted by the chip: handed on without its MIC, its CCMP header kept.
+#define RTW88_RX_DROP      2  ///< Of a key the chip has, which it did not decrypt, or whose MIC was wrong.
+
+    /**
+     * Tells what becomes of a frame received, by its descriptor's flags as rtw_rx_query_rx_desc() reads them and by
+     * the keys in the CAM: the pairwise key's ID @p pairwise_index (-1 for none) for a frame to the station, @p
+     * group_keys's bit of its key ID for one to a group. A protected data frame of a key the chip has, its Extended IV
+     * set, is the chip's: decrypted, it goes without the MIC's 8 bytes the receive configuration's APP_MIC keeps;
+     * with SWDEC, or a wrong ICV, it is dropped; a unicast one of another key ID too, so that a group key cannot pass
+     * for the pairwise key. Other frames go as they came, management frames for the layer's CCMP, but for one the chip
+     * decrypted all the same, which the layer could not tell from one it did not: dropped.
+     */
+    unsigned rtw88_rx_security(const rtw88_rx_frame *frame, int pairwise_index, uint8_t group_keys);
 
     /// Port 0's settings (port.c): for a scan, and for a station of the network joined.
     typedef struct
