@@ -161,7 +161,8 @@ int64_t dos64_video_cursor_shape(unsigned first, unsigned last,
 
 Description::
 The `dos64_video_cursor_shape` function sets the scan lines the text cursor covers, `first` to `last`, as INT 10h AH=01h
-did; `hidden` non-zero hides it.
+did; `hidden` non-zero hides it. The scan lines count sixteenths of the character cell, from 0 at its top to 15 at its
+bottom, whatever the font's height: 14 to 15 is the thin underline of insert mode, 0 to 15 the whole cell.
 
 Returns::
 0.
