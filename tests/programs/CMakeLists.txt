@@ -80,6 +80,9 @@ if(DOS64_BUILD_SDK)
     dos64_add_sdk_program(nlstest "${PROJECT_SOURCE_DIR}/tests/sdk/nlstest" NLSTEST.EXE)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/nlstest/NLSTEST.EXE" DESTINATION TESTS/NLSTEST.EXE
                      DEPENDS sdk-program-nlstest)
+    dos64_add_sdk_program(clibtest "${PROJECT_SOURCE_DIR}/tests/sdk/clibtest" CLIBTEST.EXE)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/clibtest/CLIBTEST.EXE" DESTINATION TESTS/CLIBTEST.EXE
+                     DEPENDS sdk-program-clibtest)
     dos64_add_sdk_program(holdtest "${PROJECT_SOURCE_DIR}/tests/sdk/holdtest" HOLDTEST.EXE)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/holdtest/HOLDTEST.EXE" DESTINATION TESTS/HOLDTEST.EXE
                      DEPENDS sdk-program-holdtest)
