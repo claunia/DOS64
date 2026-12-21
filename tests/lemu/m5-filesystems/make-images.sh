@@ -21,10 +21,10 @@
 # files of the build plus files with long names:
 #   Long File Name.txt, naïve café.txt, LongNameWithoutSpaces.txt, Directory With A Long Name/inside.txt
 # The images:
-#   m5-floppy.img  1.44 MB FAT12 floppy
-#   m5-fat16.img   64 MiB disk, FAT16 EFI System partition
-#   m5-fat32.img   64 MiB disk, FAT32 EFI System partition
-#   m5-exfat.img   64 MiB disk, 8 MiB FAT EFI System partition for the loader, exFAT partition for the rest
+#   m5-floppy.img  1.44 MB FAT12 floppy, with the loader and the kernel without their debugging information
+#   m5-fat16.img   disk with a FAT16 system partition and an EFI System partition
+#   m5-fat32.img   disk with a FAT32 system partition and an EFI System partition
+#   m5-exfat.img   disk with an 8 MiB FAT EFI System partition for the loader, exFAT partition for the rest
 #   m5.iso         ISO9660 CD with Joliet and Rock Ridge names, booting through El Torito
 #
 # Usage: tests/lemu/m5-filesystems/make-images.sh [preset]
@@ -53,14 +53,18 @@ printf 'A long name the debug monitor can type.\r\n' > "$files/LongNameWithoutSp
 mkdir "$files/Directory With A Long Name"
 printf 'Inside.\r\n' > "$files/Directory With A Long Name/inside.txt"
 
-# The floppy holds what fits on it: the loader, the kernel and the files with long names.
+# The floppy holds what fits on it: the loader and the kernel, stripped of their debugging information, which is more
+# than half of their size, and the files with long names.
 floppy="$(mktemp -d)"
 trap 'rm -rf "$files" "$floppy"' EXIT
-cp -r "$files/EFI" "$files/DOS64.SYS" "$files/Long File Name.txt" "$files/naïve café.txt" \
-    "$files/LongNameWithoutSpaces.txt" "$files/Directory With A Long Name" "$floppy/"
+cp -r "$files/Long File Name.txt" "$files/naïve café.txt" "$files/LongNameWithoutSpaces.txt" \
+    "$files/Directory With A Long Name" "$floppy/"
+mkdir -p "$floppy/EFI/BOOT"
+"${LLVM_OBJCOPY:-llvm-objcopy}" --strip-debug "$files/EFI/BOOT/BOOTX64.EFI" "$floppy/EFI/BOOT/BOOTX64.EFI"
+"${LLVM_OBJCOPY:-llvm-objcopy}" --strip-debug "$files/DOS64.SYS" "$floppy/DOS64.SYS"
 
 "$mkimage" floppy --output "$out/m5-floppy.img" --root "$floppy" --label M5FLOPPY
-"$mkimage" disk --output "$out/m5-fat16.img" --root "$files" --size 64 --fs fat16 --label M5FAT16
-"$mkimage" disk --output "$out/m5-fat32.img" --root "$files" --size 64 --fs fat32 --label M5FAT32
-"$mkimage" disk --output "$out/m5-exfat.img" --root "$files" --size 64 --fs exfat --label M5EXFAT
+"$mkimage" disk --output "$out/m5-fat16.img" --root "$files" --fs fat16 --label M5FAT16
+"$mkimage" disk --output "$out/m5-fat32.img" --root "$files" --fs fat32 --label M5FAT32
+"$mkimage" disk --output "$out/m5-exfat.img" --root "$files" --fs exfat --label M5EXFAT
 "$mkimage" iso --output "$out/m5.iso" --root "$files" --label M5CD

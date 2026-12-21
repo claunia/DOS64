@@ -7,10 +7,9 @@ Checks MD5DEEP, SHA1DEEP, SHA256DEEP and XXHDEEP (D258) against md5deep, hashdee
 On the host, a directory `d` with `a.txt` (`alpha`), `b.txt` (`beta`), `sub/c.txt` (`gamma`), `z.bin` (3000 zeros),
 `big.txt` (2500000 bytes of text) and the empty `empty.txt`. Linux makes the references: `md5deep -r -l d`,
 `sha256deep -z -r -l d`, `hashdeep -c sha1 -r -l d`, `xxhsum -H1` of each file, `md5deep -p 1000 -l d/z.bin`, and
-`KNOWN.TXT` with `hashdeep -c md5,sha256 -r -l d`. A copy of `dos64.img` gets `d` and `KNOWN.TXT` in `C:\T`, copied
-with `mcopy -s -m`, and an `AUTOEXEC.BAT` that runs the checks from `C:\T`, their output and exit codes sent to AUX,
-then `REBOOT /P`; QEMU runs it with KVM, COM1 to a file.
-
+`KNOWN.TXT` with `hashdeep -c md5,sha256 -r -l d`. A disk made by `make-disk.sh` gets `d` and `KNOWN.TXT` in `C:\T`,
+copied with `mcopy -s -m`, and an `AUTOEXEC.BAT` that runs the checks from `C:\T`, their output and exit codes sent to
+AUX, then `REBOOT /P`; QEMU runs it with KVM, COM1 to a file.
 ## Checks
 
 1. `MD5DEEP -r -l d`, `SHA256DEEP -z -r -l d`, `SHA1DEEP -c sha1 -r -l d` (its header aside) and `XXHDEEP -r -l d`

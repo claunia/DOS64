@@ -22,12 +22,12 @@
 #
 # Usage: tests/lemu/m27-usb/uas.sh [extra QEMU arguments...]
 #
-# Boots a copy of dos64.img from AHCI with the disks of make-disks.sh (fresh copies: D: and E: on USB 3, G: and H:
-# on USB 2) and a Bulk-Only disk of 256 MiB on a second xHCI controller (F:), and an AUTOEXEC.BAT that writes what it
-# does to COM1 and switches off. For each drive: TYPE HELLO.TXT, COPY of a 32 MB file of random bytes to it and back
-# to NUL, each timed, FC /B against the original, DIR and CHKDSK. The USB 3 disk is then taken away and given back
-# through QEMU's monitor (a usb-uas added later is attached by its "attached" property), and its files compared
-# again.
+# Boots a FAT disk made by tests/lemu/vms/make-disk.sh from AHCI with the disks of make-disks.sh (fresh copies: D: and
+# E: on USB 3, G: and H: on USB 2) and a Bulk-Only disk of 256 MiB on a second xHCI controller (F:), and an AUTOEXEC.BAT
+# that writes what it does to COM1 and switches off. For each drive: TYPE HELLO.TXT, COPY of a 32 MB file of random
+# bytes to it and back to NUL, each timed, FC /B against the original, DIR and CHKDSK. The USB 3 disk is then taken away
+# and given back through QEMU's monitor (a usb-uas added later is attached by its "attached" property), and its files
+# compared again.
 # Prints the log between UAS-BEGIN and UAS-END, then a line for each check, and exits with the number that failed.
 #
 # Environment:
@@ -41,7 +41,6 @@ root="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 preset="${PRESET:-uefi-debug}"
 qemu="${QEMU:-qemu-system-x86_64}"
 accel="${ACCEL:--accel kvm -cpu host}"
-images="$root/build/$preset/images"
 state="$root/build/$preset/lemu"
 work="$state/m27-uas"
 vars="$work/vars.fd"
@@ -59,7 +58,7 @@ mformat -i "$work/bot.img@@1M" -F -T 522240 -h 16 -s 63 -v BOT ::
 boot="$work/boot.img"
 batch="$work/autoexec.bat"
 
-cp --sparse=always "$images/dos64.img" "$boot"
+PRESET="$preset" "$root/tests/lemu/vms/make-disk.sh" "$boot" >/dev/null
 head -c 33554432 /dev/urandom >"$work/big.bin"
 mcopy -o -i "$boot@@1M" "$work/big.bin" ::/BIG.BIN
 

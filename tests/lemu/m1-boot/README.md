@@ -5,7 +5,7 @@ and starts the kernel.
 
 ## Steps
 
-For the `disk` and `floppy` variants:
+For the `disk` and `usb-boot` variants:
 
 1. Start the VM paused: `tests/lemu/vms/run-vm.sh <variant> -S &`.
 2. `vm-wait` until `dos64-<variant>` is up, then `vm-power resume`.

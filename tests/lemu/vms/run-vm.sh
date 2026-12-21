@@ -22,46 +22,57 @@
 # Usage: tests/lemu/vms/run-vm.sh <variant> [extra QEMU arguments...]
 #
 # Variants:
-#   disk     boots build/<preset>/images/dos64.img from an AHCI hard disk
-#   cdrom    boots build/<preset>/images/dos64.iso from an AHCI CD-ROM drive
-#   floppy   boots build/<preset>/images/dos64-floppy.img, attached as a USB drive because OVMF has no floppy driver
-#   storage  boots dos64.img like disk, with the M4 test disks (see tests/lemu/m4-storage) and dos64.iso on the same
-#            AHCI controller
-#   usb      boots dos64.img like disk, without PS/2, with an xHCI controller, a USB keyboard, a hub with another
+#   disk     boots build/<preset>/images/dos64-usb.img, or DISK_IMAGE, from an AHCI hard disk
+#   cdrom    boots build/<preset>/images/dos64-dvd.iso from an AHCI CD-ROM drive
+#   storage  boots the disk like disk, with the M4 test disks (see tests/lemu/m4-storage) and dos64-dvd.iso on the
+#            same AHCI controller
+#   usb      boots the disk like disk, without PS/2, with an xHCI controller, a USB keyboard, a hub with another
 #            keyboard, a mouse and a tablet, and a flash drive, build/<preset>/lemu/usb-stick.img (64 MiB, one FAT
 #            partition), made when missing (see tests/lemu/m11-hardware)
-#   usb-boot boots dos64.img from a USB flash drive, without PS/2 and with no AHCI disk
-#   ohci     boots dos64.img like disk, without PS/2, with an OHCI controller, a USB keyboard and a hub with another
+#   usb-boot boots the disk from a USB flash drive, without PS/2 and with no AHCI disk
+#   ohci     boots the disk like disk, without PS/2, with an OHCI controller, a USB keyboard and a hub with another
 #            keyboard (see tests/lemu/m11-hardware)
-#   uhci     boots dos64.img like disk, without PS/2, with a PIIX3 UHCI controller, a USB keyboard, and a hub with
+#   uhci     boots the disk like disk, without PS/2, with a PIIX3 UHCI controller, a USB keyboard, and a hub with
 #            another keyboard, a mouse and a flash drive, build/<preset>/lemu/uhci-stick.img (8 MiB, FAT without a
 #            partition table, with HELLO.TXT and a 1 MiB BIG.BIN), made when missing (see tests/lemu/m11-hardware)
-#   ehci     boots dos64.img like disk, without PS/2, with an ICH9 EHCI controller and its two UHCI companions, a
+#   ehci     boots the disk like disk, without PS/2, with an ICH9 EHCI controller and its two UHCI companions, a
 #            high speed USB keyboard and a full speed hub (see tests/lemu/m11-hardware)
-#   uas      boots dos64.img like disk, with a USB Attached SCSI disk on xHCI (USB 3, with streams) and another on
+#   uas      boots the disk like disk, with a USB Attached SCSI disk on xHCI (USB 3, with streams) and another on
 #            EHCI (USB 2, without), each with two units, one FAT and one exFAT partition, build/<preset>/lemu/uas*.img,
 #            made when missing (see tests/lemu/m27-usb)
+#   install-usb
+#            boots the disk from a USB flash drive on xHCI, with a blank 2 GiB disk on AHCI,
+#            build/<preset>/lemu/install.img, made when missing, to install DOS64 on with SETUP; delete it for a
+#            fresh one
+#   install-dvd
+#            boots dos64-dvd.iso from an AHCI CD-ROM drive, with the same blank disk, install.img
+#   installed
+#            boots install.img, once SETUP has installed DOS64 on it
 #   m5-floppy, m5-fat16, m5-fat32, m5-exfat, m5-cdrom
 #            boot the M5 filesystem images (see tests/lemu/m5-filesystems); m5-floppy also attaches a copy of the
 #            floppy as an AHCI disk, as the kernel has no USB driver yet
-#   blank    boots dos64.img like disk, with a blank 1 GiB second disk, build/<preset>/lemu/blank.img, made when
+#   blank    boots the disk like disk, with a blank 1 GiB second disk, build/<preset>/lemu/blank.img, made when
 #            missing; delete it for a fresh one (see tests/lemu/m10-utilities)
-#   software boots dos64.img like disk, with the games the tester supplies as a second disk (D:),
+#   software boots the disk like disk, with the games the tester supplies as a second disk (D:),
 #            build/<preset>/lemu/m12-software.img, made by tests/lemu/m12-vdm/make-software.sh
-#   matrix   boots dos64.img like disk, with the DPMI test matrix's programs as a second disk (D:),
+#   matrix   boots the disk like disk, with the DPMI test matrix's programs as a second disk (D:),
 #            build/<preset>/lemu/m13-matrix.img, made by tests/lemu/m13-dpmi/make-matrix.sh
 #   shell    boots build/<preset>/lemu/shell.img, which runs the shell test suite and powers off (see
 #            tests/lemu/shell)
-#   nvme     boots dos64.img from an NVMe drive, with no AHCI disk, and adds a second NVMe controller with two
+#   nvme     boots the disk from an NVMe drive, with no AHCI disk, and adds a second NVMe controller with two
 #            namespaces: build/<preset>/lemu/nvme-ns1.img (256 MiB, 512-byte sectors) and nvme-ns2.img (64 MiB,
 #            4096-byte sectors), each with one unformatted FAT partition, made when missing; delete them for fresh ones
 #   nvme-shell
 #            boots shell.img from an NVMe drive, like shell
-#   net      boots dos64.img like disk, with a network card on QEMU's user network (NIC_MODEL, virtio-net-pci by
+#   net      boots the disk like disk, with a network card on QEMU's user network (NIC_MODEL, virtio-net-pci by
 #            default) whose 10.0.2.100 port 445 reaches the host's port SMB_PORT, where
 #            tests/lemu/m15-network/start-samba.sh serves a share (see tests/lemu/m15-network)
 #
 # Environment:
+#   DISK_IMAGE  the disk the variants boot, as a copy that a test has changed, or a disk made by make-disk.sh
+#               (default: build/<preset>/images/dos64-usb.img, the USB image, whose start-up menu starts it live
+#               after ten seconds, or at once with Enter)
+#   DVD_IMAGE   the DVD the variants use (default: build/<preset>/images/dos64-dvd.iso)
 #   LEMU_QEMU   LEMU's qemu-system-x86_64 (default: qemu-system-x86_64 from PATH; a stock QEMU runs the VM, but the
 #               LEMU MCP tools will not see it)
 #   PRESET      build preset whose images to use (default: uefi-debug)
@@ -96,7 +107,7 @@ root="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 variant="${1:-}"
 
 if [ -z "$variant" ]; then
-    sed -n '20,65p' "$0"
+    sed -n '20,102p' "$0"
     exit 2
 fi
 
@@ -107,6 +118,8 @@ preset="${PRESET:-uefi-debug}"
 ovmf_code="${OVMF_CODE:-/usr/share/edk2/x64/OVMF_CODE.4m.fd}"
 ovmf_vars="${OVMF_VARS:-/usr/share/edk2/x64/OVMF_VARS.4m.fd}"
 images="$root/build/$preset/images"
+disk="${DISK_IMAGE:-$images/dos64-usb.img}"
+dvd="${DVD_IMAGE:-$images/dos64-dvd.iso}"
 state="$root/build/$preset/lemu"
 
 mkdir -p "$state"
@@ -128,13 +141,13 @@ args=(
 
 case "$variant" in
     disk)
-        args+=(-drive "if=none,id=disk0,format=raw,file=$images/dos64.img"
+        args+=(-drive "if=none,id=disk0,format=raw,file=$disk"
             -device ide-hd,drive=disk0,bus=ahci.0)
         ;;
     usb)
         # No PS/2: an xHCI controller with a keyboard, and a hub with another (see tests/lemu/m11-hardware).
         args+=(-machine q35,i8042=off
-            -drive "if=none,id=disk0,format=raw,file=$images/dos64.img"
+            -drive "if=none,id=disk0,format=raw,file=$disk"
             -device ide-hd,drive=disk0,bus=ahci.0
             -device qemu-xhci,id=xhci -device usb-kbd,bus=xhci.0,port=1
             -device usb-hub,bus=xhci.0,port=2,id=hub -device usb-kbd,bus=xhci.0,port=2.1
@@ -154,14 +167,14 @@ case "$variant" in
     usb-boot)
         # Started from a USB flash drive, with no disk on AHCI.
         args+=(-machine q35,i8042=off
-            -drive "if=none,id=disk0,format=raw,file=$images/dos64.img"
+            -drive "if=none,id=disk0,format=raw,file=$disk"
             -device qemu-xhci,id=xhci -device usb-kbd,bus=xhci.0
             -device usb-storage,bus=xhci.0,drive=disk0,bootindex=0)
         ;;
     ohci)
         # No PS/2: an OHCI controller with a keyboard, and a hub with another (see tests/lemu/m11-hardware).
         args+=(-machine q35,i8042=off
-            -drive "if=none,id=disk0,format=raw,file=$images/dos64.img"
+            -drive "if=none,id=disk0,format=raw,file=$disk"
             -device ide-hd,drive=disk0,bus=ahci.0
             -device pci-ohci,id=ohci -device usb-kbd,bus=ohci.0,port=1,id=k1
             -device usb-hub,bus=ohci.0,port=2,id=hub -device usb-kbd,bus=ohci.0,port=2.1)
@@ -177,7 +190,7 @@ case "$variant" in
         fi
 
         args+=(-machine q35,i8042=off
-            -drive "if=none,id=disk0,format=raw,file=$images/dos64.img"
+            -drive "if=none,id=disk0,format=raw,file=$disk"
             -device ide-hd,drive=disk0,bus=ahci.0
             -device piix3-usb-uhci,id=uhci -device usb-kbd,bus=uhci.0,port=1,id=k1
             -device usb-hub,bus=uhci.0,port=2,id=hub -device usb-kbd,bus=uhci.0,port=2.1
@@ -188,7 +201,7 @@ case "$variant" in
     ehci)
         # No PS/2: an EHCI controller with a keyboard, and a full speed hub that goes to a UHCI companion.
         args+=(-machine q35,i8042=off
-            -drive "if=none,id=disk0,format=raw,file=$images/dos64.img"
+            -drive "if=none,id=disk0,format=raw,file=$disk"
             -device ide-hd,drive=disk0,bus=ahci.0
             -device ich9-usb-ehci1,id=ehci,addr=1d.7,multifunction=on
             -device ich9-usb-uhci1,masterbus=ehci.0,firstport=0,addr=1d.0,multifunction=on
@@ -200,7 +213,7 @@ case "$variant" in
         # exFAT on USB 2 (see tests/lemu/m27-usb).
         "$root/tests/lemu/m27-usb/make-disks.sh" "$state"
 
-        args+=(-drive "if=none,id=disk0,format=raw,file=$images/dos64.img"
+        args+=(-drive "if=none,id=disk0,format=raw,file=$disk"
             -device ide-hd,drive=disk0,bus=ahci.0
             -device qemu-xhci,id=xhci -device usb-uas,bus=xhci.0,id=uas3
             -drive "if=none,id=u3a,format=raw,file=$state/uas3-fat.img"
@@ -213,8 +226,23 @@ case "$variant" in
             -drive "if=none,id=u2b,format=raw,file=$state/uas2-exfat.img"
             -device scsi-hd,bus=uas2.0,scsi-id=0,lun=1,drive=u2b)
         ;;
+    install-usb)
+        [ -f "$state/install.img" ] || truncate -s 2G "$state/install.img"
+        args+=(-drive "if=none,id=stick,format=raw,file=$disk"
+            -device qemu-xhci,id=xhci -device usb-storage,bus=xhci.0,drive=stick,bootindex=0
+            -drive "if=none,id=disk1,format=raw,file=$state/install.img" -device ide-hd,drive=disk1,bus=ahci.1)
+        ;;
+    install-dvd)
+        [ -f "$state/install.img" ] || truncate -s 2G "$state/install.img"
+        args+=(-drive "if=none,id=cd0,format=raw,media=cdrom,readonly=on,file=$dvd"
+            -device ide-cd,drive=cd0,bus=ahci.0,bootindex=0
+            -drive "if=none,id=disk1,format=raw,file=$state/install.img" -device ide-hd,drive=disk1,bus=ahci.1)
+        ;;
+    installed)
+        args+=(-drive "if=none,id=disk1,format=raw,file=$state/install.img" -device ide-hd,drive=disk1,bus=ahci.0)
+        ;;
     cdrom)
-        args+=(-drive "if=none,id=cd0,format=raw,media=cdrom,readonly=on,file=$images/dos64.iso"
+        args+=(-drive "if=none,id=cd0,format=raw,media=cdrom,readonly=on,file=$dvd"
             -device ide-cd,drive=cd0,bus=ahci.0)
         ;;
     storage)
@@ -225,16 +253,12 @@ case "$variant" in
             fi
         done
 
-        args+=(-drive "if=none,id=disk0,format=raw,file=$images/dos64.img"
+        args+=(-drive "if=none,id=disk0,format=raw,file=$disk"
             -device ide-hd,drive=disk0,bus=ahci.0,bootindex=0
             -drive "if=none,id=disk1,format=raw,file=$state/m4-mbr.img" -device ide-hd,drive=disk1,bus=ahci.1
             -drive "if=none,id=disk2,format=raw,file=$state/m4-gpt.img" -device ide-hd,drive=disk2,bus=ahci.2
-            -drive "if=none,id=cd0,format=raw,media=cdrom,readonly=on,file=$images/dos64.iso"
+            -drive "if=none,id=cd0,format=raw,media=cdrom,readonly=on,file=$dvd"
             -device ide-cd,drive=cd0,bus=ahci.3)
-        ;;
-    floppy)
-        args+=(-drive "if=none,id=fd0,format=raw,file=$images/dos64-floppy.img"
-            -device qemu-xhci,id=xhci -device usb-storage,drive=fd0,bus=xhci.0)
         ;;
     software)
         if [ ! -f "$state/m12-software.img" ]; then
@@ -242,7 +266,7 @@ case "$variant" in
             exit 1
         fi
 
-        args+=(-drive "if=none,id=disk0,format=raw,file=$images/dos64.img"
+        args+=(-drive "if=none,id=disk0,format=raw,file=$disk"
             -device ide-hd,drive=disk0,bus=ahci.0
             -drive "if=none,id=software,format=raw,file=$state/m12-software.img"
             -device ide-hd,drive=software,bus=ahci.1)
@@ -253,7 +277,7 @@ case "$variant" in
             exit 1
         fi
 
-        args+=(-drive "if=none,id=disk0,format=raw,file=$images/dos64.img"
+        args+=(-drive "if=none,id=disk0,format=raw,file=$disk"
             -device ide-hd,drive=disk0,bus=ahci.0
             -drive "if=none,id=matrix,format=raw,file=$state/m13-matrix.img"
             -device ide-hd,drive=matrix,bus=ahci.1)
@@ -275,7 +299,7 @@ case "$variant" in
             second="blkdebug:$config:$second"
         fi
 
-        args+=(-drive "if=none,id=disk0,format=raw,file=$images/dos64.img"
+        args+=(-drive "if=none,id=disk0,format=raw,file=$disk"
             -device ide-hd,drive=disk0,bus=ahci.0,bootindex=0
             -drive "if=none,id=disk1,format=raw,file=$second" -device ide-hd,drive=disk1,bus=ahci.1)
         ;;
@@ -293,7 +317,7 @@ case "$variant" in
         [ -f "$state/nvme-ns2.img" ] || { truncate -s 64M "$state/nvme-ns2.img" &&
             echo 'start=256, type=06' | sfdisk -q --sector-size 4096 "$state/nvme-ns2.img"; }
 
-        args+=(-drive "if=none,id=nvme0,format=raw,file=$images/dos64.img"
+        args+=(-drive "if=none,id=nvme0,format=raw,file=$disk"
             -device nvme,drive=nvme0,serial=DOS64BOOT,bootindex=0
             -device nvme,id=nvme1,serial=DOS64SECOND
             -drive "if=none,id=ns1,format=raw,file=$state/nvme-ns1.img" -device nvme-ns,drive=ns1,bus=nvme1,nsid=1
@@ -305,7 +329,7 @@ case "$variant" in
         # -device of its own: one -nic makes has no MSI-X (QEMU gives a -nic virtio card no vectors).
         # NET_HOSTFWD, such as tcp:127.0.0.1:4450-:445, lets the host reach a server in the guest.
         forward="guestfwd=tcp:10.0.2.100:445-cmd:nc 127.0.0.1 ${SMB_PORT:-4445}${NET_HOSTFWD:+,hostfwd=$NET_HOSTFWD}"
-        args+=(-drive "if=none,id=disk0,format=raw,file=$images/dos64.img" -device ide-hd,drive=disk0,bus=ahci.0
+        args+=(-drive "if=none,id=disk0,format=raw,file=$disk" -device ide-hd,drive=disk0,bus=ahci.0
             -netdev "user,id=net0,$forward" -device "${NIC_MODEL:-virtio-net-pci},netdev=net0")
         ;;
     nvme-shell)

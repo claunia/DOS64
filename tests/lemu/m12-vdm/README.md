@@ -67,10 +67,11 @@ without KVM: the VDM takes several seconds to start a program, so give each wait
    `G =100\n`, `Q\n` and `ECHO %?\n`, all at once. The screen dump shows FreeDOS DEBUG assembling at `0100` and
    `0103`, `Unexpected breakpoint interrupt`, `AX=1234` and `IP=0104`, then `-Q`, the prompt, and `0` from ECHO.
 6. **The VDM's settings for CONFIGURE.** `type-text` `C:\DOS64\VDM\VDM /SETTINGS C:\VDMSET.TXT\n`; once the prompt is
-   back, `vm-power quit`. Take the file out of the image with `mcopy -i build/uefi-debug/images/dos64.img@@1048576
-   ::VDMSET.TXT`, and compare it with `tools/vdm/settings.txt`, its line ends aside: they must not differ. When they do,
-   as after DOSBox Staging is updated, the listing goes in `tools/vdm/settings.txt` and `tools/vdm/gen_settings.py`
-   makes CONFIGURE's table again from it.
+   back, `vm-power quit`. Take the file out of the disk, one made by `tests/lemu/vms/make-disk.sh disk.img` and started
+   with `DISK_IMAGE=disk.img`, with `mcopy -i disk.img@@1048576 ::VDMSET.TXT`, and compare it with
+   `tools/vdm/settings.txt`, its line ends aside: they must not differ. When they do, as after DOSBox Staging is
+   updated, the listing goes in `tools/vdm/settings.txt` and `tools/vdm/gen_settings.py` makes CONFIGURE's table again
+   from it.
 
 ## Expected result
 

@@ -241,11 +241,12 @@ The shell's ATTRIB is internal, so these steps run `ATTRIB.EXE`.
 
 ## XCOPY
 
-The XCOPY, DELTREE and REPLACE steps use a tree made on the host in the system partition of a copy of `dos64.img`
-(at offset 1 MiB, with mtools) before the `disk` variant starts: `C:\SRC` with `Long File Name.txt`, `A.TXT`,
-`RO.TXT` (read-only), `HID.TXT` (hidden), `SYS.DAT` (system) and `X.BAK` (archive attribute cleared); the
-directories `Sub Directory` (with `A.TXT` and `Deeper\Deep note.txt`), `EMPTY`, `OBJ` (with `MAIN.O`) and `HIDDIR`
-(hidden, with `IN.TXT`); and `C:\EXCL.LST` holding the line `\obj\`. `ECHO %?` shows each exit code.
+The XCOPY, DELTREE and REPLACE steps use a tree made on the host in the system partition of a disk made by
+`tests/lemu/vms/make-disk.sh` (at offset 1 MiB, with mtools) before the `disk` variant starts it, with `DISK_IMAGE`:
+`C:\SRC` with `Long File Name.txt`, `A.TXT`, `RO.TXT` (read-only), `HID.TXT` (hidden), `SYS.DAT` (system) and `X.BAK`
+(archive attribute cleared); the directories `Sub Directory` (with `A.TXT` and `Deeper\Deep note.txt`), `EMPTY`, `OBJ`
+(with `MAIN.O`) and `HIDDIR` (hidden, with `IN.TXT`); and `C:\EXCL.LST` holding the line `\obj\`. `ECHO %?` shows each
+exit code.
 
 1. **A tree.** `XCOPY C:\SRC C:\D1\ /S /E` says `Reading source file(s)...`, lists the seven files that are neither
    hidden nor system as `C:\SRC\...`, long names included, and `7 File(s) copied`; exit code 0. `DIR /S /A /B C:\D1`

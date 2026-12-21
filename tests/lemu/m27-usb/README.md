@@ -1,9 +1,9 @@
 # M27: more USB devices
 
 ## USB Attached SCSI
-
-`uas.sh` runs by itself, without the LEMU MCP tools, as `tests/lemu/m19-speed/bench.sh` does: it boots a copy of
-`dos64.img` with an `AUTOEXEC.BAT` that writes what it does to COM1, drives QEMU's monitor to unplug and plug a disk,
+ `uas.sh` runs by itself, without the LEMU MCP tools, as `tests/lemu/m19-speed/bench.sh` does: it boots a FAT disk made
+by `tests/lemu/vms/make-disk.sh` with an `AUTOEXEC.BAT` that writes what it does to COM1, drives QEMU's monitor to
+unplug and plug a disk,
 prints the log and a PASS or FAIL line for each check, and exits with the number that failed.
 
     tests/lemu/m27-usb/uas.sh

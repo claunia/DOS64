@@ -38,13 +38,28 @@ tests/lemu/vms/run-vm.sh disk -S &
 
 | Variant  | Boot device
 |----------|-------------
-| `disk`   | `dos64.img` on an AHCI hard disk
-| `cdrom`  | `dos64.iso` on an AHCI CD-ROM drive
-| `floppy` | `dos64-floppy.img` on a USB drive, since OVMF has no floppy driver
-| `storage` | `dos64.img` plus the M4 test disks and `dos64.iso`, all on one AHCI controller
+| `disk`   | `dos64-usb.img`, the USB image, on an AHCI hard disk, or the disk `DISK_IMAGE` names
+| `cdrom`  | `dos64-dvd.iso`, the DVD image, on an AHCI CD-ROM drive
+| `storage` | The disk plus the M4 test disks and `dos64-dvd.iso`, all on one AHCI controller
+| `usb-boot` | The disk on a USB flash drive, with no AHCI disk and no PS/2
+| `install-usb` | The disk on a USB flash drive, with a blank 2 GiB disk, `install.img`, on AHCI, for SETUP
+| `install-dvd` | `dos64-dvd.iso` on an AHCI CD-ROM drive, with the same blank disk
+| `installed` | `install.img`, once SETUP has installed DOS64 on it
 | `m5-*`   | The M5 filesystem images: `m5-floppy`, `m5-fat16`, `m5-fat32`, `m5-exfat`, `m5-cdrom`
-| `blank`  | `dos64.img` plus a blank 1 GiB disk, `blank.img`, kept until deleted
-| `shell`  | `shell.img`, a copy of `dos64.img` that runs the shell test suite and powers off
+| `blank`  | The disk plus a blank 1 GiB disk, `blank.img`, kept until deleted
+| `shell`  | `shell.img`, a disk of `make-disk.sh` that runs the shell test suite and powers off
+
+The USB and DVD images start with their start-up menu, which chooses `Start live demonstration` after ten seconds; the
+log says `the [MENU] menu shows 2 items, choosing LIVE in 10 s` when it shows, and Enter (LEMU's `key`) chooses at
+once. A test that puts files on the disk from the host, with mtools, which reads FAT and not the USB image's exFAT,
+starts from a FAT disk that [vms/make-disk.sh](vms/make-disk.sh) makes from the build's packages, every one installed,
+without the menu, and gives it to the VM with `DISK_IMAGE`:
+
+```sh
+tests/lemu/vms/make-disk.sh build/uefi-debug/lemu/test.img
+mcopy -o -i build/uefi-debug/lemu/test.img@@1M CONFIG.SYS ::/CONFIG.SYS
+DISK_IMAGE=build/uefi-debug/lemu/test.img tests/lemu/vms/run-vm.sh disk -S &
+```
 
 Each VM is named `dos64-<variant>`. Extra arguments go to QEMU: `-S` starts the VM paused, so that nothing is missed
 before the agent attaches. `DISPLAY_UI=sdl` opens a window.

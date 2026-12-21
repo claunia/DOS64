@@ -1,11 +1,11 @@
 # M19: a drive that goes away
 
 A disk that leaves while DOS64 runs keeps its letter, which answers "Not ready" until the disk is back or ejected
-(D249). The VM is LEMU's QEMU with the live image on a removable USB 3 flash drive and nothing else:
+(D249). The VM is LEMU's QEMU with the USB image on a removable USB 3 flash drive and nothing else:
 
     qemu-system-x86_64 -name dos64-lost -machine q35 -m 512 -nodefaults -vga std -display none \
         <the firmware's two pflash drives> -serial file:lost-serial.log -device qemu-xhci,id=x \
-        -drive if=none,id=stick,format=raw,file=<a copy of dos64-usb-live.img> \
+        -drive if=none,id=stick,format=raw,file=<a copy of dos64-usb.img> \
         -device usb-storage,bus=x.0,drive=stick,removable=on,bootindex=0
 
 The disk is pulled out with `hmp`'s `device_del /machine/peripheral-anon/device[0]` and plugged in with `drive_add 0
@@ -13,8 +13,8 @@ if=none,id=again,format=raw,file=<the copy>` and `device_add usb-storage,bus=x.0
 
 1. **The steps seen on real hardware lose nothing.** `SCANDISK C:`, `DEFRAG C: /F` stopped with Esc and Enter after
    some seconds, `SYSINFO /R`, then `SYSINFO /?` and `DIR`: the usage and the directory are shown. The same with
-   `dos64-exfat.img`'s exFAT drive, with `-m 8192` for a cache of 16384 buffers, and after `COPY`ing and deleting
-   files so that DEFRAG has clusters to move.
+   `-m 8192` for a cache of 16384 buffers, after `COPY`ing and deleting files so that DEFRAG has clusters to move, and
+   with a FAT32 disk made by `tests/lemu/vms/make-disk.sh <disk> --fs fat32` in the stick's place.
 2. **The drive goes.** With the disk pulled out, Enter shows the prompt `Current drive is no longer valid>`;
    `SYSINFO /?` answers `Unknown command "SYSINFO"` without a question; `DIR` asks `Not ready reading drive C` and
    `Abort, Retry, Ignore, Fail?`, and `F` gives `Invalid drive specification "C:"`.

@@ -22,10 +22,11 @@
 #
 # Usage: tests/lemu/m19-speed/integrity.sh <ahci|nvme|xhci|ehci|ohci|uhci> <fat32|exfat> <megabytes>
 #
-# Boots a copy of dos64.img from AHCI with a test disk on the controller, D:, formatted on the host. AUTOEXEC.BAT
-# copies a random file of that many megabytes from C: to D:, on D: again and back to C:, compares it there with FC,
-# and switches off. The host then compares what came back with the file it made and checks the test disk with
-# fsck.fat or fsck.exfat. Prints PASS or FAIL and returns 0 or 1. Full speed controllers move 1 MB/s: give them 2.
+# Boots a FAT disk of DOS64 made by tests/lemu/vms/make-disk.sh from AHCI with a test disk on the controller, D:,
+# formatted on the host. AUTOEXEC.BAT copies a random file of that many megabytes from C: to D:, on D: again and back to
+# C:, compares it there with FC, and switches off. The host then compares what came back with the file it made and
+# checks the test disk with fsck.fat or fsck.exfat. Prints PASS or FAIL and returns 0 or 1. Full speed controllers move
+# 1 MB/s: give them 2.
 #
 # Environment: PRESET, QEMU and ACCEL, as for bench.sh.
 
@@ -35,7 +36,6 @@ root="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 preset="${PRESET:-uefi-debug}"
 qemu="${QEMU:-qemu-system-x86_64}"
 accel="${ACCEL:--accel kvm -cpu host}"
-images="$root/build/$preset/images"
 state="$root/build/$preset/lemu"
 vars="$state/m19-vars.fd"
 log="$state/m19-serial.log"
@@ -56,7 +56,7 @@ disk="$state/m19-test.img"
 big="$state/m19-big.bin"
 batch="$state/m19-autoexec.bat"
 
-cp --sparse=always "$images/dos64.img" "$boot"
+PRESET="$preset" "$root/tests/lemu/vms/make-disk.sh" "$boot" >/dev/null
 head -c $((megabytes * 1048576 + 12345)) /dev/urandom >"$big"
 mcopy -o -i "$boot@@1M" "$big" ::/BIG.BIN
 printf '%s\r\n' 'PATH C:\DOS64' 'ECHO M19-BEGIN > AUX' 'COPY C:\BIG.BIN D:\BIG.BIN' 'COPY D:\BIG.BIN D:\BIG2.BIN' \

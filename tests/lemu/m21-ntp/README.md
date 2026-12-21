@@ -1,7 +1,7 @@
 # M21: NTP and the time zone
 
-NTP.EXE (D254) and the kernel's clock with IANA's time zones (D255). A copy of `dos64.img` with a `CONFIG.SYS` of the
-step's, started in LEMU's QEMU with a virtio card on QEMU's user network:
+NTP.EXE (D254) and the kernel's clock with IANA's time zones (D255). A disk made by `tests/lemu/vms/make-disk.sh` with a
+`CONFIG.SYS` of the step's, started in LEMU's QEMU with a virtio card on QEMU's user network:
 
     qemu-system-x86_64 -name dos64-ntp -machine q35 -m 512 -display none <the firmware's two pflash drives> \
         -serial file:ntp-serial.log -device ahci,id=ahci -drive if=none,id=disk0,format=raw,file=ntp.img \

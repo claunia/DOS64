@@ -22,10 +22,11 @@
 #
 # Usage: tests/lemu/m19-speed/bench.sh [extra QEMU arguments...]
 #
-# Boots a copy of dos64.img from AHCI with sparse disks of 8 GiB on AHCI, NVMe and USB 3 (xHCI) and of 256 MiB on
-# USB 2 (EHCI) and full speed USB (OHCI and UHCI), and an AUTOEXEC.BAT that copies a file of 64 MB to NUL, starts
-# clang twice and writes SYSINFO's report, with their times on COM1, then switches off. The lines of the report with
-# the speeds are printed. The host reads a sparse file at gigabytes a second, so what is measured is DOS64's path.
+# Boots a FAT disk of DOS64 made by tests/lemu/vms/make-disk.sh from AHCI with sparse disks of 8 GiB on AHCI, NVMe and
+# USB 3 (xHCI) and of 256 MiB on USB 2 (EHCI) and full speed USB (OHCI and UHCI), and an AUTOEXEC.BAT that copies a file
+# of 64 MB to NUL, starts clang twice and writes SYSINFO's report, with their times on COM1, then switches off. The
+# lines of the report with the speeds are printed. The host reads a sparse file at gigabytes a second, so what is
+# measured is DOS64's path.
 #
 # Environment:
 #   PRESET  build preset whose images to use (default: uefi-debug)
@@ -38,7 +39,6 @@ root="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 preset="${PRESET:-uefi-debug}"
 qemu="${QEMU:-qemu-system-x86_64}"
 accel="${ACCEL:--accel kvm -cpu host}"
-images="$root/build/$preset/images"
 state="$root/build/$preset/lemu"
 vars="$state/m19-vars.fd"
 log="$state/m19-serial.log"
@@ -48,7 +48,7 @@ mkdir -p "$state"
 boot="$state/m19-boot.img"
 batch="$state/m19-autoexec.bat"
 
-cp --sparse=always "$images/dos64.img" "$boot"
+PRESET="$preset" "$root/tests/lemu/vms/make-disk.sh" "$boot" >/dev/null
 head -c 67108864 /dev/urandom >"$state/m19-big.bin"
 mcopy -o -i "$boot@@1M" "$state/m19-big.bin" ::/BIG.BIN
 printf '%s\r\n' 'PATH C:\DOS64;C:\DEV\BIN' 'ECHO M19-BEGIN > AUX' 'ECHO COPY BIG.BIN NUL > AUX' 'TIMER ON > NUL' \

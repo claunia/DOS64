@@ -367,8 +367,8 @@ second disk with an exFAT partition as D: (`-device ide-hd,bus=ide.2`), MK.BAT r
 
 ## SETUP
 
-The CD (`dos64.iso`, first in the boot order) with a blank 1 GiB disk as disk 1, and a 512 MiB MBR disk as disk 2 with
-a 200 MiB FAT16 partition (type 06h) holding KEEP.TXT and free space after it.
+The DVD (`dos64-dvd.iso`, first in the boot order), started with `Start installation`, with a blank 1 GiB disk as disk
+1, and a 512 MiB MBR disk as disk 2 with a 200 MiB FAT16 partition (type 06h) holding KEEP.TXT and free space after it.
 
 1. **The screens.** `SETUP` shows the welcome, then the disks, where the one it runs from is marked, then where DOS64
    goes on the chosen disk: erasing it, its free space, or its partitions with their drive letters, the EFI System
@@ -376,8 +376,8 @@ a 200 MiB FAT16 partition (type 06h) holding KEEP.TXT and free space after it.
    they take, and the boot entry; Components toggles the demos, the SDK and the test programs.
 2. **Erasing a disk.** On disk 1, with the test programs, Y installs it in under a minute. On the host, `sfdisk -d`
    shows a GPT with a FAT32 basic data partition at 1 MiB and an 8 MiB EFI System partition after it; `fsck.fat -n`
-   finds both clean, and every file of `stage` that the components hold is the same on the disk.
-3. **Starting it.** Without the CD, the firmware starts DOS64 from disk 1; `SYS /LIST` shows Boot#### DOS64 first, on
+   finds both clean, and every file of `stage-live` that the components hold is the same on the disk.
+3. **Starting it.** Without the DVD, the firmware starts DOS64 from disk 1; `SYS /LIST` shows Boot#### DOS64 first, on
    GPT #2 BOOTX64.EFI.
 4. **Free space.** `SETUP /DISK:2 /FREE /FS:EXFAT /WITHOUT:SDK /Y` adds an EFI System partition and an exFAT one after
    it; `fsck.exfat -n` finds it clean and its files are the source's.
@@ -393,8 +393,8 @@ a 200 MiB FAT16 partition (type 06h) holding KEEP.TXT and free space after it.
 
 ## REXX
 
-The live USB image (`dos64-usb-live.img`), with TEST.REX, HALT.REX, BAD.REX, RXU.REX, HELLO.BAT, DOUBLE.BAT,
-PLAIN.BAT, ENV.BAT and TESTDUMP.BAT copied to its root with mtools. TEST.REX:
+A disk made by `tests/lemu/vms/make-disk.sh`, every package installed, with TEST.REX, HALT.REX, BAD.REX, RXU.REX,
+HELLO.BAT, DOUBLE.BAT, PLAIN.BAT, ENV.BAT and TESTDUMP.BAT copied to its root with mtools. TEST.REX:
 
 ```rexx
 /* DOS64's REXX test */
@@ -642,10 +642,10 @@ the boot shows).
 ## LOGIN
 
 A copy of the disk of the PASSWORD scenario that DR DOS 6 was installed on, with security turned on by its SETUP, the
-Master Key MASTERKEY1 and the User Key USERKEY, is attached as D: (`-drive if=none,id=dr,format=raw,file=secure.img
--device ide-hd,drive=dr,bus=ahci.1`). dos64.img, copied first and put back after, gets `INSTALL=C:\DOS64\LOGIN.EXE
-C:\DOS64` at the end of its CONFIG.SYS, with mtools, and a small program of the SDK's that calls
-`dos64_security_set()`, as CONFIGURE will.
+Master Key MASTERKEY1 and the User Key USERKEY, is attached as D:
+(`-drive if=none,id=dr,format=raw,file=secure.img -device ide-hd,drive=dr,bus=ahci.1`). A disk made by
+`tests/lemu/vms/make-disk.sh`, started with `DISK_IMAGE`, gets `INSTALL=C:\DOS64\LOGIN.EXE C:\DOS64` at the end of its
+CONFIG.SYS, with mtools, and a small program of the SDK's that calls `dos64_security_set()`, as CONFIGURE will.
 
 1. **Another disk secured.** At start-up LOGIN shows LOGIN.TXT: the blue DOS64 box, `System security`, the Key box.
    `userkey` shows LOGIN.ERR's red box, `The key is not right.`, until Enter: DOS64 did not start from D:, and only its
@@ -670,7 +670,8 @@ tests/lemu/vms/run-vm.sh disk`. DR DOS 6 is the installed disk of the PASSWORD s
 calibrated in loops, are far too short, and without `nodelay` the 40 ms of TCP's delayed ACKs make it time out. DR's
 FILELINK finds its port's IRQ by writing the MSR, which raises no interrupt on QEMU's UART, so each run of it is
 stopped where it gives up (`debug-run` at CS:338Fh) and sent on as if IRQ 4 had answered (CS:338Bh, AL = 0Ch). Its
-C:\T holds R.TXT, with the read password FPW, and others. dos64.img is copied first and put back after.
+C:\T holds R.TXT, with the read password FPW, and others. DOS64 starts from a disk made by
+`tests/lemu/vms/make-disk.sh`, with `DISK_IMAGE`.
 
 1. **DOS64 master, DR slave.** DR runs `FILELINK SLAVE COM1:9600` in C:\T. On DOS64, `FILELINK DIR COM2:9600` lists
    C:\T as DR's own master does: `DIRECTORY` for . and .., `--a-h-  458  12-20-26  12:42a  c:\t\r.txt`, and

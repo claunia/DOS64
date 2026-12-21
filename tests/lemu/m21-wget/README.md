@@ -5,14 +5,15 @@ Checks WGET, GNU Wget ported to DOS64's API (D256): its connections on DOS64's s
 
 ## Setup
 
-Build the uefi-debug preset. A copy of `dos64.img` gets a `CONFIG.SYS` with `DEVICE=C:\DOS64\VIRTIO.SYS`,
-`C:\DOS64\WGET.INI` with `user_agent = DOS64-INI-TEST`, and an `AUTOEXEC.BAT` that runs the checks, their output and
-exit codes sent to AUX, then `REBOOT /P`; QEMU runs it with KVM, `-netdev user,id=net0 -device
-virtio-net-pci,netdev=net0` and COM1 to a file. On the host, `python3 -m http.server 8088 --bind 127.0.0.1` serves a
-directory with `A.LOG` (288894 bytes) and `docs/`: `index.html` linking `a.txt` (dated 2020), `b.txt`, `c.zip`,
-`sub/d.txt` and `e%3Af.txt`, the file `e:f.txt`. `tests/lemu/m15-network/start-ftp-server.sh` serves `FTP.TXT`, its
-`proftpd.conf` given `MasqueradeAddress 10.0.2.2` beside `PassivePorts`, so that passive mode's address is one the
-guest reaches through QEMU's NAT. The guest reaches the host at 10.0.2.2. From `C:\WG`:
+Build the uefi-debug preset. A disk made by `tests/lemu/vms/make-disk.sh` gets a `CONFIG.SYS` with
+`DEVICE=C:\DOS64\VIRTIO.SYS`, `C:\DOS64\WGET.INI` with `user_agent = DOS64-INI-TEST`, and an `AUTOEXEC.BAT` that runs
+the checks, their output and exit codes sent to AUX, then `REBOOT /P`; QEMU runs it with KVM,
+`-netdev user,id=net0 -device virtio-net-pci,netdev=net0` and COM1 to a file. On the host,
+`python3 -m http.server 8088 --bind 127.0.0.1` serves a directory with `A.LOG` (288894 bytes) and `docs/`: `index.html`
+linking `a.txt` (dated 2020), `b.txt`, `c.zip`, `sub/d.txt` and `e%3Af.txt`, the file `e:f.txt`.
+`tests/lemu/m15-network/start-ftp-server.sh` serves `FTP.TXT`, its `proftpd.conf` given `MasqueradeAddress 10.0.2.2`
+beside `PassivePorts`, so that passive mode's address is one the guest reaches through QEMU's NAT. The guest reaches the
+host at 10.0.2.2. From `C:\WG`:
 
 ## WGET over HTTP and FTP
 

@@ -17,8 +17,8 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# Makes build/<preset>/lemu/shell.img, a copy of dos64.img whose AUTOEXEC.BAT runs the shell test suite, for the
-# shell variant of run-vm.sh. Needs mtools.
+# Makes build/<preset>/lemu/shell.img, a FAT disk of DOS64 made by tests/lemu/vms/make-disk.sh whose AUTOEXEC.BAT runs
+# the shell test suite, for the shell variant of run-vm.sh. Needs mtools.
 #
 # Usage: tests/lemu/shell/make-image.sh [preset]
 
@@ -28,13 +28,8 @@ root="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 build="$root/build/${1:-uefi-debug}"
 image="$build/lemu/shell.img"
 
-if [ ! -f "$build/images/dos64.img" ]; then
-    echo "make-image.sh: build the ${1:-uefi-debug} preset first" >&2
-    exit 1
-fi
-
 mkdir -p "$build/lemu"
-cp "$build/images/dos64.img" "$image"
+PRESET="${1:-uefi-debug}" "$root/tests/lemu/vms/make-disk.sh" "$image" >/dev/null
 
 # The system partition starts 1 MiB into the disk.
 mcopy -o -i "$image@@1M" "$root/tests/lemu/shell/AUTOEXEC.BAT" ::/AUTOEXEC.BAT

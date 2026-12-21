@@ -6,9 +6,10 @@ checks on the host.
 
 ## Setup
 
-Build the uefi-debug preset. Put in `dos64.img` a `CONFIG.SYS` of `REM before CONFIGURE` and `FILES=40`, and an
-`AUTOEXEC.BAT` of `@ECHO OFF`, `PATH C:\DOS64` and `PROMPT $P$G` (`mcopy -o -i build/uefi-debug/images/dos64.img@@1M`).
-Start the `disk` variant with HD Audio and a floppy controller's drive, for the Sound volumes and XDF pages:
+Build the uefi-debug preset. Put in a disk made by `tests/lemu/vms/make-disk.sh`, `disk.img`, a `CONFIG.SYS` of
+`REM before CONFIGURE` and `FILES=40`, and an `AUTOEXEC.BAT` of `@ECHO OFF`, `PATH C:\DOS64` and `PROMPT $P$G`
+(`mcopy -o -i disk.img@@1M`). Start the `disk` variant from it, with `DISK_IMAGE=disk.img`, HD Audio and a floppy
+controller's drive, for the Sound volumes and XDF pages:
 
     truncate -s 1474560 fd.img
     AUDIO=hda LEMU_QEMU=... tests/lemu/vms/run-vm.sh disk -accel tcg -drive if=none,id=fd0,format=raw,file=fd.img \

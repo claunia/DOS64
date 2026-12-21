@@ -71,20 +71,23 @@ fields read and write.
 |-----------------|-------
 | Machine         | QEMU `q35`, 1 CPU, 512 MiB RAM
 | Firmware        | OVMF from `/usr/share/edk2/x64` (`OVMF_CODE.4m.fd` with a per-VM copy of `OVMF_VARS.4m.fd`)
-| Disk            | AHCI controller; the boot image `build/<preset>/images/dos64.img`
-| CD-ROM          | ATAPI on AHCI; `build/<preset>/images/dos64.iso` for ISO boot tests
-| NVMe            | Variant `nvme`: `dos64.img` on NVMe, no AHCI disk, and a controller of 512-byte and 4 KiB namespaces
+| Disk            | AHCI controller; the boot image `build/<preset>/images/dos64-usb.img`, the USB image (exFAT), or a
+|                 | FAT disk that `tests/lemu/vms/make-disk.sh` makes when a test puts files on it from the host
+| CD-ROM          | ATAPI on AHCI; `build/<preset>/images/dos64-dvd.iso`, the DVD image, for ISO boot tests
+| NVMe            | Variant `nvme`: the disk on NVMe, no AHCI disk, and a controller of 512-byte and 4 KiB namespaces
 | NVMe shell      | Variant `nvme-shell`: the M9 shell suite booted from NVMe
 | USB             | Variant `usb`: no PS/2; xHCI with a keyboard, a hub with another and a flash drive
-| USB boot        | Variant `usb-boot`: `dos64.img` on a USB flash drive, no AHCI disk, no PS/2
-| USB installer   | `dos64-usb-installer.img` on an xHCI flash drive, `bootindex=0`, a blank AHCI disk: starts SETUP
-| USB live        | `dos64-usb-live.img` on an xHCI flash drive, `bootindex=0`: every package installed
+| USB boot        | Variant `usb-boot`: the disk on a USB flash drive, no AHCI disk, no PS/2
+| Installing      | Variants `install-usb` and `install-dvd`: the USB image on an xHCI flash drive, or the DVD image,
+|                 | first in the boot order, and a blank AHCI disk for SETUP; `installed` starts that disk
 | Serial          | COM1, read through LEMU's serial tools
 | Display         | Standard VGA with GOP via OVMF, captured with LEMU's screenshot tool
-| Variants        | Floppy (FAT12), exFAT with ESP, NVMe, USB input and storage without PS/2, network cards
+| Variants        | FAT12, FAT16, FAT32 and exFAT, NVMe, USB input and storage without PS/2, network cards
 
-VM definitions and launch notes are in `tests/lemu/vms/`. Images are built by `tools/mkimage`, run from the
-`images` build target, and the CD and the USB images, which hold the packages, from the `package-images` target.
+VM definitions and launch notes are in `tests/lemu/vms/`. The two images, which hold the packages, are built by
+`tools/mkimage`, run from the `images` build target, which the default build makes. Both start with a menu that
+chooses `Start live demonstration` after ten seconds, and logs `the [MENU] menu shows 2 items, choosing LIVE in 10 s`
+when it shows: a scenario presses Enter to go on at once, or waits for the next marker.
 
 ### Conventions
 
@@ -215,10 +218,11 @@ program ran on the VDM's DPMI host, in compatibility mode, rather than fully in 
 
 ## 3. Real hardware
 
-The image for a USB flash drive is the `uefi-debug` image with `log=both` in `\EFI\DOS64\LOADER.INI` on both
-partitions, an `AUTOEXEC.BAT` that saves the start-up log to `C:\KLOG.TXT` (`COPY KLOG$ C:\KLOG.TXT`), and a test
-plan in `C:\TESTPLAN.TXT`. Start-up problems are found from the log on the screen and in `KLOG.TXT`; addresses it
-reports are looked up in the unstripped `DOS64.SYS` with `llvm-addr2line`.
+The image for a USB flash drive is the `uefi-debug` build's USB image, `dos64-usb.img`, with `log=both` in
+`\EFI\DOS64\LOADER.INI` on both partitions, a line in its `AUTOEXEC.BAT` that saves the start-up log to
+`C:\KLOG.TXT` (`COPY KLOG$ C:\KLOG.TXT`), and a test plan in `C:\TESTPLAN.TXT`; mtools reaches the EFI System
+partition, and Linux's exFAT driver, or DOS64 itself, the exFAT one. Start-up problems are found from the log on the
+screen and in `KLOG.TXT`; addresses it reports are looked up in the unstripped `DOS64.SYS` with `llvm-addr2line`.
 
 ### Results
 

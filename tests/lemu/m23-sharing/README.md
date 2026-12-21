@@ -8,12 +8,13 @@ locks.
 
 Build the uefi-debug preset, which stages `HOLDTEST.EXE` and `SHAREDOS.COM` in `C:\TESTS`. Make a SERVER.INI with
 `tests/lemu/m15-network/make-server-ini.py SERVER.INI` (share `SHARE` of `C:\SHARE`, user `dos64`, password
-`Dos64Test!`) and copy it to `C:\DOS64` with `mcopy -o -i build/uefi-debug/images/dos64.img@@1M SERVER.INI
-::/DOS64/`. Start the `net` variant with the server's port forwarded: `NET_HOSTFWD=tcp:127.0.0.1:4450-:445
-tests/lemu/vms/run-vm.sh net -accel kvm -cpu host &`. The Windows client is a Windows 11 24H2 or later machine reached
-by SSH: `ssh -N -R 127.0.0.1:4450:127.0.0.1:4450 user@windows &` lets it reach the forward, and `scp
-tests/lemu/m23-sharing/client.ps1 user@windows:` gives it the client, which each step runs as `ssh user@windows
-"powershell -NoProfile -ExecutionPolicy Bypass -File client.ps1 -Mode mode"`.
+`Dos64Test!`) and copy it to `C:\DOS64` of a disk made by `tests/lemu/vms/make-disk.sh` with
+`mcopy -o -i disk.img@@1M SERVER.INI ::/DOS64/`. Start the `net` variant from it with the server's port forwarded:
+`DISK_IMAGE=disk.img NET_HOSTFWD=tcp:127.0.0.1:4450-:445 tests/lemu/vms/run-vm.sh net -accel kvm -cpu host &`. The
+Windows client is a Windows 11 24H2 or later machine reached by SSH:
+`ssh -N -R 127.0.0.1:4450:127.0.0.1:4450 user@windows &` lets it reach the forward, and
+`scp tests/lemu/m23-sharing/client.ps1 user@windows:` gives it the client, which each step runs as
+`ssh user@windows "powershell -NoProfile -ExecutionPolicy Bypass -File client.ps1 -Mode mode"`.
 
 Type each command after the last has finished: keys typed while a program runs are lost when the keyboard buffer
 fills. `HOLDTEST file mode start length command` opens the file with the mode in hexadecimal (12 reading and writing,

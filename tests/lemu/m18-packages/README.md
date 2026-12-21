@@ -8,9 +8,10 @@ if=none,id=r,format=raw,file=repo.img -device ide-hd,drive=r,bus=ahci.2"`; it is
 
 1. **An untrusted signature.** `PKG LIST /AVAILABLE` says repository D's signature does not verify with a key of
    `\DOS64\PKGKEYS`, and offers nothing, with `/UNSIGNED` too.
-2. **Trusting the key.** With the test key's public half copied to `C:\DOS64\PKGKEYS\TEST.PEM` (`mcopy` into the
-   image), `PKG LIST /AVAILABLE` lists CPIDOS 3.0a, DEBUG 2.51, DEMOS and DOS64; `PKG SEARCH editing` finds DEBUG;
-   `PKG INFO DEMOS` shows its licenses, that it is available from D and that it depends on DOS64.
+2. **Trusting the key.** With the test key's public half copied to `C:\DOS64\PKGKEYS\TEST.PEM` (`mcopy` into a disk made
+   by `tests/lemu/vms/make-disk.sh`, started with `DISK_IMAGE`), `PKG LIST /AVAILABLE` lists CPIDOS 3.0a, DEBUG 2.51,
+   DEMOS and DOS64; `PKG SEARCH editing` finds DEBUG; `PKG INFO DEMOS` shows its licenses, that it is available from D
+   and that it depends on DOS64.
 3. **Installing what a package needs.** `PKG INSTALL DEMOS` lists DOS64 then DEMOS and asks; `Y` installs both, DOS64's
    files, as the image has them already, taken as its own.
 4. **FreeDOS.** `PKG INSTALL DEBUG /Y` installs it in `C:\FREEDOS`; `PKG LIST` lists DOS64, DEMOS and DEBUG; `PKG
@@ -20,10 +21,10 @@ if=none,id=r,format=raw,file=repo.img -device ide-hd,drive=r,bus=ahci.2"`; it is
    C:\DEMOS\README.TXT`, `PKG REMOVE DEBUG DEMOS /Y` removes both, keeping `C:\DEMOS\README.TXT` and saying so;
    `C:\FREEDOS` is gone, and `C:\DEMOS` holds only README.TXT.
 
-6. **Upgrading DOS64.** With a repository of DOS64 0.1.1 (`mkpkg build --version 0.1.1`) and the floppy build's
-   stripped loader copied over the boot disk's `\EFI\BOOT\BOOTX64.EFI` on its EFI System partition, `PKG INSTALL
-   DOS64 /Y` says the loader on the EFI System partition is updated and names the boot entry; on the host, the
-   partition's loader is the build's. `PKG INSTALL DOS64 /Y /FORCE` installs it again and says the loader is up to
+6. **Upgrading DOS64.** With a repository of DOS64 0.1.1 (`mkpkg build --version 0.1.1`) and the loader stripped with
+   `llvm-objcopy --strip-debug` copied over the boot disk's `\EFI\BOOT\BOOTX64.EFI` on its EFI System partition,
+   `PKG INSTALL DOS64 /Y` says the loader on the EFI System partition is updated and names the boot entry; on the host,
+   the partition's loader is the build's. `PKG INSTALL DOS64 /Y /FORCE` installs it again and says the loader is up to
    date. `SYS E:` onto a disk with a FAT partition and an empty EFI System partition formats it and writes the loader.
 
 7. **A network repository.** With the network variant's card (`DEVLOAD C:\DOS64\VIRTIO.SYS`) and the repository's
@@ -48,24 +49,26 @@ if=none,id=r,format=raw,file=repo.img -device ide-hd,drive=r,bus=ahci.2"`; it is
    all 16, `PKG INFO CHOICE DEBUG /UNSIGNED` gives CHOICE 4.4a from FDBASE, the first of the four with that version, and
    DEBUG 2.51 from DOS64, newer than FreeDOS's 2.50; `PKG LIST /AVAILABLE /UNSIGNED` lists CHOICE once.
 
-10. **The USB images.** `dos64-usb-installer.img` on a USB flash drive (`-device qemu-xhci,id=x -drive
-    if=none,id=u0,format=raw,file=usb.img -device usb-storage,bus=x.0,drive=u0,bootindex=0`), with a blank disk on
-    AHCI and fresh firmware variables, boots to SETUP's welcome; after F3, `PKG LIST` lists DOS64 alone, `PKG LIST
-    /AVAILABLE` DEMOS, DOS64 (installed), SDK and TESTS, and `PKG REPO` repository C, `C:\PACKAGES`, signed.
-    `dos64-usb-live.img` boots to the prompt; `PKG LIST` lists DEMOS, DOS64, SDK and TESTS, `PKG VERIFY` finds each
-    as installed, and `C:\DOS64\LICENSES` holds their licenses.
-11. **SETUP from packages.** From `dos64-usb-installer.img` on the USB flash drive and a blank 2 GB disk on AHCI,
-    SETUP's components list DOS64 (always), DOS64 demos, DOS64 SDK and DOS64 test programs, unchosen, each with its
-    size; with disk 1 erased and the settings as proposed, Setup shows its slides about DOS64 over the yellow bar
-    and the file it writes in the status bar, and ends with DOS64 installed. Started from that disk with the stick
-    still in, `PKG LIST` lists DOS64, DEMOS and SDK, `PKG VERIFY DOS64 DEMOS` finds them as installed, and `PKG
-    INSTALL TESTS /Y` installs the tests from the stick's `D:\PACKAGES`.
-12. **PKG's screens.** From `dos64-usb-installer.img`, after F3 leaves SETUP, `PKG` opens its screens: the groups
-    (All, Installed, Upgrades, Marked, Demos, System, Development), the four packages with DOS64 installed, and the
-    one chosen described. Typing `test` leaves TESTS alone; Esc clears the search; Space marks DEMOS and TESTS (+),
-    F9 asks and applies them, the bar filling as each installs, and the log says both are done; the list then shows
-    them installed. Space on TESTS marks it to remove (-), F9 removes it. File, Repositories lists C:\PACKAGES,
-    signed, and Add asks for a name and a location.
+10. **The USB image.** `dos64-usb.img` on a USB flash drive, with a blank 2 GB disk on AHCI and fresh firmware
+    variables (`tests/lemu/vms/run-vm.sh install-usb`), shows the start-up menu, `Start live demonstration` chosen,
+    counting down from 10, and the log says `the [MENU] menu shows 2 items, choosing LIVE in 10 s`. Live, after the ten
+    seconds, the prompt follows `Type SETUP to install DOS64 on this computer`; `PKG LIST` lists DEMOS, DOCS, DOS64, SDK
+    and TESTS, and `DIR C:\ /B | SORT` lists `PACKAGES` among the root's files. The DVD, `dos64-dvd.iso`
+    (`install-dvd`), shows the same menu, and Enter starts it live: RAMDRIVE.SYS makes D:, `ECHO %TEMP% %TMP%` shows
+    `D:\ D:\`, `DIR C:\ /B | SORT` works, `ECHO x > C:\X.TXT` and `COPY C:\CONFIG.SYS C:\C2.SYS` cannot create their
+    files, and `ECHO hello > D:\H.TXT` and `TYPE D:\H.TXT` work; with the SDK, `CLANG -o HELLO.EXE HELLO.C` builds
+    `\DEV\SAMPLES\HELLO.C`, copied to D:, which runs.
+11. **SETUP from packages.** From the live USB image, `SETUP`: with one other disk, Setup goes from its welcome to
+    where DOS64 goes on disk 1 (QEMU HARDDISK), the stick not offered; the settings propose a GPT, FAT32, all the room,
+    DOS64, DEMOS, DOCS and SDK and the first boot entry, and Y installs DOS64; its last screen asks to remove the DVD
+    or the USB stick, and says CONFIGURE runs first. Started from that disk alone (`installed`), CONFIGURE shows its
+    categories; Esc twice leaves it with `CONFIGURE: nothing was changed`, after which `C:\AUTOEXEC.BAT` holds
+    `@ECHO OFF` alone and `C:\1STBOOT` is gone; `PKG LIST` lists DOS64, DEMOS, DOCS and SDK. `REBOOT` starts DOS64 to
+    the prompt, without CONFIGURE. The same from the DVD, `SETUP` at its live prompt, installs DOS64 from the disc; at
+    its first start, Ctrl+End and Write in CONFIGURE say `CONFIGURE: nothing changes`, and leave the same AUTOEXEC.BAT.
+12. **PKG's screens.** From `dos64-usb.img` on AHCI (`disk`), started live, `PKG` opens its screens: the groups (All,
+    Installed, Upgrades, Marked, Demos, Documentation, System, Development), the five packages, every one installed and
+    available from C, and the one chosen described. File, Repositories lists C, signed, `C:\PACKAGES`.
 
 ## Expected result
 

@@ -4,7 +4,7 @@ Checks that the toolchain produces a UEFI application OVMF boots, from every boo
 
 ## Steps
 
-For each variant (`disk`, `cdrom`, `floppy`):
+For each variant (`disk`, `cdrom`, `usb-boot`):
 
 1. Start the VM paused: `tests/lemu/vms/run-vm.sh <variant> -S &`.
 2. `vm-wait` until `dos64-<variant>` is up, then `vm-power resume`.

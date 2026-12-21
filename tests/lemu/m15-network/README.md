@@ -105,9 +105,9 @@ buffer fills.
     without TLS. With `FTP_TLS_PROTOCOL=TLSv1.2`, TLS 1.2 sessions are resumed too.
 18. SMB server: `tests/lemu/m15-network/make-server-ini.py SERVER.INI` writes a SERVER.INI (share `SHARE` of
     `C:\SHARE`, user `dos64`, password `Dos64Test!`); copy it to `C:\DOS64` and a file or two into `C:\SHARE`
-    (`mcopy -i build/uefi-debug/images/dos64.img@@1M ...`), and start the `net` variant with
-    `NET_HOSTFWD=tcp:127.0.0.1:4450-:445`. `SERVER` says that DOS64 serves 1 share on port 445. From the host,
-    `smbclient //127.0.0.1/SHARE -p 4450 -U 'dos64%Dos64Test!'` lists the share, with each of
+    of a disk made by `tests/lemu/vms/make-disk.sh` (`mcopy -i disk.img@@1M ...`), and start the `net` variant with
+    `DISK_IMAGE=disk.img NET_HOSTFWD=tcp:127.0.0.1:4450-:445`. `SERVER` says that DOS64 serves 1 share on port 445.
+    From the host, `smbclient //127.0.0.1/SHARE -p 4450 -U 'dos64%Dos64Test!'` lists the share, with each of
     `--option='client max protocol=SMB2_02'` (and `SMB2_10`, `SMB3_00`, `SMB3_02`, `SMB3_11`, as min too); `put` and
     `get` of a 2 MB file give back the same MD5; `mkdir`, `cd`, `put` to a long name with spaces, `rename`,
     `allinfo` (its 8.3 alias), `del` and `rmdir` work. A wrong password, an unknown share and `-N` (a guest) are

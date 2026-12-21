@@ -1,7 +1,8 @@
 # M21: the compressors
 
-BZIP2, ZSTD, LZIP and GZIP (D256), on a copy of `dos64.img` with test files made on Linux in `C:\BZ` and the
-others' directories, in LEMU's QEMU. What DOS64 writes is copied out with mtools and checked with Linux's programs.
+BZIP2, ZSTD, LZIP and GZIP (D256), on a disk made by `tests/lemu/vms/make-disk.sh` with test files made on Linux in
+`C:\BZ` and the others' directories, in LEMU's QEMU. What DOS64 writes is copied out with mtools and checked with
+Linux's programs.
 
 ## BZIP2
 

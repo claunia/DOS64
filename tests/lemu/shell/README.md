@@ -11,7 +11,7 @@ Runs a batch test suite that touches every internal command of COMMAND.COM and c
 | `SUB.BTM` and the others | Batch files the suite calls, for CALL, SHIFT, QUIT, ON and CANCEL
 | `AUTOEXEC.BAT`  | Runs the suite into `C:\SHELL.OUT`, sends that to COM2 between markers, and powers off
 | `expected.txt`  | The transcript, without the markers
-| `make-image.sh` | Makes `build/<preset>/lemu/shell.img`: `dos64.img` with the suite's `AUTOEXEC.BAT`
+| `make-image.sh` | Makes `build/<preset>/lemu/shell.img`: a disk of `make-disk.sh` with the suite's `AUTOEXEC.BAT`
 | `check.sh`      | Compares the transcript in the COM2 log with `expected.txt`
 
 The build puts the `.BTM` files in `C:\TESTS\SHELL` on every image. The markers around the transcript are

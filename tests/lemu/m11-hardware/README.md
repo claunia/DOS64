@@ -54,7 +54,7 @@ Build the uefi-debug preset. The steps say which variant of `tests/lemu/vms/run-
 
 ## NVMe
 
-Start the VM with `tests/lemu/vms/run-vm.sh nvme`: it boots `dos64.img` from an NVMe drive, with no AHCI disk, and
+Start the VM with `tests/lemu/vms/run-vm.sh nvme`: it boots `dos64-usb.img` from an NVMe drive, with no AHCI disk, and
 adds a second NVMe controller of two namespaces, one of 256 MiB in 512-byte sectors and one of 64 MiB in 4 KiB
 sectors, each with an unformatted FAT partition (delete `build/uefi-debug/lemu/nvme-ns*.img` for fresh ones).
 

@@ -5,8 +5,9 @@ and DR-DOS's commands. The `CONFIG.SYS` files are in this directory; CFGINFO, CF
 
 ## Setup
 
-Build the uefi-debug preset. Each step boots a copy of `build/uefi-debug/images/dos64.img` with one of the files below
-as `C:\CONFIG.SYS`: `mcopy -o -i copy.img@@1M <file> ::/CONFIG.SYS`, then start it as the `disk` variant would. The
+Build the uefi-debug preset. Each step boots a disk made by `tests/lemu/vms/make-disk.sh copy.img` with one of the files
+below as `C:\CONFIG.SYS`: `mcopy -o -i copy.img@@1M <file> ::/CONFIG.SYS`, then `DISK_IMAGE=copy.img` starts it in the
+`disk` variant. The
 kernel logs what it does with `CONFIG.SYS` on COM1, as `[config]` and `[driver]` lines, and the test programs report
 on AUX, which is COM1 too.
 
