@@ -1,0 +1,345 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+// The C++ library's book: std::filesystem on DOS paths and DOS64's files.
+
+== The File System
+
+`<filesystem>` is there, on DOS64's own calls rather than POSIX's, as libc{pp} rests on Win32's on Windows: it reads a
+file's details with `dos64_get_info`, walks directories with `dos64_find_first` and `dos64_find_next`, copies files
+with DOS64's handles, resolves names with `dos64_truename`, and sets times with `dos64_set_times`. Its paths follow
+DOS's rules, as libc{pp} follows Windows' there. What DOS has not, links and most permissions, it does
+not pretend to have.
+
+=== Paths
+
+A `std::filesystem::path` holds a DOS path in `char`, in UTF-8, as DOS64's names are: its `value_type` is `char`, as
+on Unix, not `wchar_t`, as on Windows, and `native()`, `string()`, `c_str()` and `u8string()` give the same bytes. A
+path made from a wide string, and `wstring()`, convert between UTF-8 and the C library's UTF-32 `wchar_t`. The parts
+of a path are found by libc{pp}'s parser with Windows' rules:
+
+* `\` and `/` both separate names. `\` is the preferred separator, `path::preferred_separator`; `make_preferred`
+  turns every `/` into `\`, `generic_string` and the other generic observers, `generic_u8string`, `generic_wstring`,
+  `generic_u16string` and `generic_u32string`, turn every `\` into `/`, and the separators that `/` and
+  `lexically_normal` add are `\`.
+* The root name is a drive letter and its colon, `C:`, and the root directory the separator after it. A path is
+  absolute only with both: `C:\DOS64` is absolute, while `\DOS64` is on the current drive and `C:DOS64` in the current
+  directory of drive C, so that neither is.
+* A network name, `\\SERVER`, is a root name too, with the share as the path's first name, as on Windows. DOS64's file
+  calls do not take such paths, however: a share is reached through the drive letter `NET USE` gives it, and a status
+  of `\\SERVER\SHARE\FILE` is "not found".
+* `p / q` follows Windows' rules: when `q` is absolute, or has a root name other than that of `p`, `q` replaces `p`;
+  when `q` has a root directory, it replaces all of `p` but its root name; otherwise `q` is appended, after a `\`
+  unless `p` ends in a separator or is only a root name, `C:`. Root names are compared as they are written, so that
+  `path("C:\\A") / "c:B"` is `c:B`.
+* Paths compare, and `hash_value` hashes them, element by element as they are written: `\` and `/` are the same, but
+  case is not, so that `path("C:\\A") == path("c:\\a")` is false although they name the same file. `equivalent`, or
+  `canonical` on both, tells whether two paths name one file.
+
+`absolute` puts the current directory before a relative path, `current_path() / p`, so that a path on another drive
+without a root directory, `D:WORK`, stays as it is: `canonical` and `weakly_canonical` resolve it against drive D's
+current directory. `operator<<` writes a path quoted, as the standard says, with each `\` doubled: a program that shows
+a path to a user writes `p.string()`.
+
+This program takes paths apart:
+
+[source,c++]
+----
+#include <filesystem>
+#include <iostream>
+
+namespace fs = std::filesystem;
+
+static void show(const fs::path &p)
+{
+    std::cout << p.string() << "\n  elements:";
+    for (const fs::path &e : p)
+        std::cout << " [" << e.string() << ']';
+    std::cout << "\n  root_name [" << p.root_name().string()
+              << "] root_directory [" << p.root_directory().string()
+              << "]\n  parent_path [" << p.parent_path().string()
+              << "] filename [" << p.filename().string()
+              << "] extension [" << p.extension().string()
+              << "]\n  absolute " << (p.is_absolute() ? "yes" : "no")
+              << ", normal " << p.lexically_normal().string()
+              << "\n  generic " << p.generic_string() << '\n';
+}
+
+int main()
+{
+    show("C:\\DEV\\CPPTEST\\Data.txt");
+    show("C:FOO.TXT");
+    show("\\DOS64\\");
+    show("D:/A/./B/../C.D");
+    std::cout << (fs::path("C:\\A") / "B").string() << ' '
+              << (fs::path("C:\\A") / "\\B").string() << ' '
+              << (fs::path("C:\\A") / "D:B").string() << ' '
+              << (fs::path("C:") / "B").string() << '\n';
+}
+----
+
+produces the following:
+
+....
+C:\DEV\CPPTEST\Data.txt
+  elements: [C:] [\] [DEV] [CPPTEST] [Data.txt]
+  root_name [C:] root_directory [\]
+  parent_path [C:\DEV\CPPTEST] filename [Data.txt] extension [.txt]
+  absolute yes, normal C:\DEV\CPPTEST\Data.txt
+  generic C:/DEV/CPPTEST/Data.txt
+C:FOO.TXT
+  elements: [C:] [FOO.TXT]
+  root_name [C:] root_directory []
+  parent_path [C:] filename [FOO.TXT] extension [.TXT]
+  absolute no, normal C:FOO.TXT
+  generic C:FOO.TXT
+\DOS64\
+  elements: [\] [DOS64] []
+  root_name [] root_directory [\]
+  parent_path [\DOS64] filename [] extension []
+  absolute no, normal \DOS64\
+  generic /DOS64/
+D:/A/./B/../C.D
+  elements: [D:] [/] [A] [.] [B] [..] [C.D]
+  root_name [D:] root_directory [/]
+  parent_path [D:/A/./B/..] filename [C.D] extension [.D]
+  absolute yes, normal D:\A\C.D
+  generic D:/A/./B/../C.D
+C:\A\B C:\B D:B C:B
+....
+
+=== Names
+
+DOS64 finds a name whatever its case, and keeps the case it was created with: `C:\CONFIG.SYS` and `c:/config.sys` are
+one file, and `equivalent` says so. Long names are kept where the file system keeps them, as VFAT, exFAT and Joliet
+do, and a file is found by its long name or its short one, `PROGRA~1`; directories list long names, and `canonical`
+gives them. A path DOS64 resolves holds at most 511 bytes of UTF-8.
+
+The names of DOS's devices, `CON`, `PRN`, `AUX`, `NUL`, `CLOCK$`, `COM1` to `COM4`, `LPT1` to `LPT3` and those drivers
+add, are devices in every directory and with any extension, as on DOS. They are not files to `<filesystem>`:
+`status("NUL")`, or `status("C:\\TMP\\NUL.TXT")`, is `file_type::not_found`, `exists` is false and `canonical` fails,
+while a file stream opens them, as `fopen` does.
+
+`+*+` and `?` are not patterns here: `+status("*.TXT")+` names no file, and `+remove("*.TMP")+` removes none. A program
+expands wildcards with a `directory_iterator`, or with `dos64_find_first`.
+
+=== Files and Their Status
+
+A file is a regular file or a directory, and the root of a drive, which has no directory entry, is a directory when
+its drive is there. DOS's directories hold neither links nor sockets nor pipes, and its devices are not files, so that
+`status` gives no other type: `is_symlink`, `is_character_file`, `is_block_file`, `is_fifo` and `is_socket` are always
+false, `symlink_status` is `status`, and `hard_link_count` is 1. `file_size` gives a file's size; a directory has none,
+and `file_size` fails with `errc::is_a_directory`.
+
+DOS's only permission is the read-only attribute. `status` gives every read and execute bit, `0555`, and every write
+bit too, `0777`, unless the file is read-only. `permissions` computes the permissions it is asked for, and then looks
+at `perms::owner_write` alone: without it the file becomes read-only, with it writable, and the other bits change
+nothing. Taking every write bit away from a file of `0777` gives `0555`, and so does taking `owner_write` alone away;
+libc{pp} on Windows, by contrast, makes a file read-only only when every write bit is gone.
+
+The hidden, system and archive attributes have no `perms`: `<filesystem>` neither shows them nor changes them, and a
+program reads and sets them with `dos64_get_attributes` and `dos64_set_attributes`.
+
+`last_write_time` gives and sets the time a file was last written, as precisely as its file system keeps it: to
+2 seconds on FAT, whose odd seconds are kept as the even second before them, and to a hundredth of a second at best,
+as DOS64 keeps times. FAT keeps no time before 1980, and a file without a time gives the start of 1970. DOS keeps a
+file's times in local time, in DOS64's zone, and libc{pp} converts them to UTC and back with `dos64_convert_time`, at
+the offset in force at the time, as the C library's `stat` does: a file's time is a `file_time_type`
+in UTC, which compares with `file_time_type::clock::now()` in any zone, and `last_write_time` sets the local time of
+the UTC time it is given. A local time that summer time skips is taken as if the time before went on, and one that
+repeats as it ends as the first, summer's.
+
+=== Directories
+
+`directory_iterator` and `recursive_directory_iterator` search a directory with `dos64_find_first` and
+`dos64_find_next` for every entry, hidden and system ones and directories included; `.` and `..` are left out. They
+come in the order the directory keeps them, which on FAT is not sorted: a program that shows them in order sorts them.
+Each entry's path is the directory's path with the name appended, and each entry keeps what the search gave, its type,
+size, permissions and last write time, so that a `directory_entry` answers those without asking DOS64 again.
+`directory_options::skip_permission_denied` skips a directory DOS64 refuses to search, and
+`follow_directory_symlink` changes nothing, as there are no links.
+
+`create_directory` makes a directory, and `create_directories` the directories of a path that are not there yet.
+Both return false for a directory that is there, as the standard says: DOS64 answers "access denied" when a
+directory's name is taken, which libc{pp} takes for "file exists" when the name is there. A file of that name makes
+`create_directory` fail with `errc::file_exists`.
+
+This program walks a directory and the directories under it, the current one or the one it is given, and shows each
+file's size:
+
+[source,c++]
+----
+#include <cstdint>
+#include <filesystem>
+#include <iomanip>
+#include <iostream>
+#include <system_error>
+
+namespace fs = std::filesystem;
+
+int main(int argc, char *argv[])
+{
+    fs::path root = argc > 1 ? fs::path(argv[1]) : fs::current_path();
+    std::error_code ec;
+    fs::recursive_directory_iterator it(root, ec), end;
+    std::uintmax_t files = 0, bytes = 0;
+
+    for (; !ec && it != end; it.increment(ec)) {
+        const fs::directory_entry &e = *it;
+        fs::path name = e.path().lexically_relative(root);
+        if (e.is_directory()) {
+            std::cout << "      <DIR> " << name.string() << '\n';
+            continue;
+        }
+        std::uintmax_t size = e.file_size();
+        std::cout << std::setw(11) << size << " " << name.string()
+                  << "\n";
+        files++;
+        bytes += size;
+    }
+    if (ec) {
+        std::cerr << root.string() << ": " << ec.message() << '\n';
+        return 1;
+    }
+    std::cout << files << " files, " << bytes << " bytes\n";
+}
+----
+
+=== Operations
+
+`equivalent`::
+DOS has no file numbers, so DOS64's libc{pp} gives each file one, a hash of the canonical path `dos64_truename`
+gives, and `equivalent` compares those with the drives: two paths are one file in any case, through `/` or `\`, and
+through SUBST, JOIN and ASSIGN. A path that is not there makes it fail with `errc::not_supported`.
+
+`canonical` and `weakly_canonical`::
+`canonical` gives the path `dos64_truename` gives for a file that is there: a drive and a root directory, `\`
+between names, no `.` or `..`, each name as the directory keeps it, long and in its own case, and SUBST, JOIN and
+ASSIGN undone, so that the drive is the one the file is on. `weakly_canonical` does so for the part of a path that is
+there, and appends the rest.
+
+`copy_file` and `copy`::
+`copy_file` copies a file's contents with DOS64's handles, 64 KiB at a time, and its read-only attribute; the copy is
+written now, so that its time is not the original's, as it is after COPY. `copy_options::skip_existing`,
+`overwrite_existing` and `update_existing` work as the standard says, the last comparing the times above. A file
+that is read-only is not overwritten: it fails with `errc::permission_denied`. `copy` copies files and directories as
+the standard says, with `copy_file` for each file; with `copy_options::create_symlinks` or `create_hard_links` it
+fails with `errc::not_supported`.
+
+`rename`::
+`rename` renames a file or a directory, and moves it to another directory of the same drive; to another drive it
+fails with `errc::cross_device_link`. As the standard says, a file takes the place of a file of the new name, which
+DOS's rename does not do: libc{pp} deletes the other file first, hidden and system ones too, then renames, so that the
+two steps are not one, and a read-only file in the way makes it fail with `errc::permission_denied`, as on Windows. A
+directory takes no other's place.
+
+`remove` and `remove_all`::
+`remove` deletes a file or an empty directory, and `remove_all` a directory with everything in it, with a
+`directory_iterator`, as on Windows. A hidden or system file is deleted as any other, as on Windows, although DEL leaves
+them: libc{pp} takes those attributes away first, and puts them back when the file stays. A read-only file is not
+deleted: it fails with `errc::permission_denied`, as on Windows, and a program takes its read-only attribute away
+first with `permissions`.
+
+`resize_file`::
+`resize_file` makes a file shorter or longer, through DOS64's seek and truncation.
+
+`space`::
+`space` gives the capacity and the free space of the drive a path is on, from `dos64_get_drive_info`: its clusters
+and its free clusters, times the size of a cluster. `free` and `available` are the same, as DOS has no space kept
+for anyone.
+
+`temp_directory_path`::
+`temp_directory_path` gives the first of the environment variables `TMPDIR`, `TMP`, `TEMP` and `TEMPDIR` that is set,
+as it is written, and fails with `errc::not_a_directory` when that is not a directory. With none set, it gives `\`,
+the root of the current drive, as DOS has no directory of its own for temporary files; `AUTOEXEC.BAT` sets `TEMP`
+to give one.
+
+`current_path`::
+`current_path()` gives the current drive and its current directory, `C:\` or `C:\DEV`. `current_path(p)` makes `p`
+the current directory of its drive, and makes that drive the current one when `p` names a drive, as CD and a drive
+change on the command line do together.
+
+Links::
+`create_symlink`, `create_directory_symlink` and `create_hard_link` fail with `errc::not_supported`, whose message is
+"Operation not supported". `read_symlink` fails with `errc::invalid_argument` for a file that is there, as the file
+is no link, and so does `copy_symlink`.
+
+=== Errors
+
+The functions that take a `std::error_code` give errors of `std::generic_category()`, the C library's `errno` values
+that `dos64_to_errno` makes of DOS64's errors; those that take none throw `std::filesystem::filesystem_error` with the
+same codes, which compare equal to the `std::errc` values below. The errors a program meets most are these; the C
+Library Reference lists every one.
+
+[cols="2,3"]
+|===
+|`errc` |DOS64's error
+
+|`no_such_file_or_directory`
+|A file or a path not found, a drive that is not there, a device's name, a network path
+
+|`permission_denied`
+|Access denied: a read-only file written, renamed onto or deleted, a name taken, a sharing or lock violation, a wrong
+password
+
+|`read_only_file_system`
+|A write-protected disk or a file system DOS64 does not write
+
+|`no_space_on_device`
+|The disk is full
+
+|`no_such_device`
+|`space` of a drive that is not there
+
+|`io_error`
+|The drive is not ready, or reading or writing it failed
+
+|`cross_device_link`
+|A rename to another drive
+
+|`directory_not_empty`
+|A directory removed with files in it
+
+|`not_supported`
+|Links, and `equivalent` of a path that is not there
+|===
+
+A missing file gives `errc::no_such_file_or_directory`, whose message is "No such file or directory":
+
+[source,c++]
+----
+#include <filesystem>
+#include <iostream>
+#include <system_error>
+
+int main()
+{
+    std::error_code ec;
+    auto size = std::filesystem::file_size("C:\\NOFILE.TXT", ec);
+    if (ec == std::errc::no_such_file_or_directory)
+        std::cout << "not there: " << ec.message() << '\n';
+    else if (!ec)
+        std::cout << size << " bytes\n";
+}
+----
+
+produces the following, when `C:\NOFILE.TXT` is not there:
+
+....
+not there: No such file or directory
+....

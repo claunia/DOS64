@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The DOS64 C++ Library Reference, made into CPPLIB.pdf (D273): what libc++ gives on DOS64, what it leaves out, and
+// how its parts rest on the C library and on DOS64.
+
+= DOS64 C{pp} Library Reference
+:doctype: book
+:revnumber: 0.1
+:version-label: Version
+:toc:
+:toclevels: 2
+:sectnums:
+:sectnumlevels: 2
+:chapter-signifier:
+:toc-title: Table of Contents
+:source-highlighter:
+:experimental:
+
+[preface]
+== Preface
+
+This book describes the C{pp} library of the DOS64 SDK: LLVM's libc{pp}, with libc{pp}abi and libunwind, built for
+DOS64. It does not describe the library's classes and functions one by one, as the C{pp} standard does that, and
+https://en.cppreference.com/ and LLVM's https://libcxx.llvm.org/ are where a programmer looks them up; it tells what
+the library is on DOS64: which of the standard's parts are there, how they do what the standard leaves to the system,
+as threads, files, locales and time, and what they leave out.
+
+It is written for programmers who know C{pp}. The C library under libc{pp} is described in the DOS64 C Library
+Reference, and DOS64's own interface in the DOS64 SDK Reference.
+
+Names that a program or a user types are written in Courier: `std::thread`, `CONFIG.SYS`, `CLANG`.
+
+include::introduction.adoc[]
+
+include::threads.adoc[]
+
+include::filesystem.adoc[]
+
+include::streams.adoc[]
+
+include::time.adoc[]
+
+include::leftout.adoc[]

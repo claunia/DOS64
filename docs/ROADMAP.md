@@ -1236,7 +1236,7 @@ code it describes.
         `<assert.h>`, `<errno.h>` and `<threads.h>`
   - [x] The entries for `<math.h>`, `<complex.h>` and `<fenv.h>`
   - [x] The entries for `<stdbit.h>`, `<stdckdint.h>` and `<stdfix.h>`
-- [ ] The DOS64 C++ Library Reference, `CPPLIB.PDF`: what libc++ gives on DOS64 and leaves out (threads,
+- [x] The DOS64 C++ Library Reference, `CPPLIB.PDF`: what libc++ gives on DOS64 and leaves out (threads,
       `<filesystem>`, locales, exceptions), and how its parts rest on the C library and on DOS64
 - [ ] Create the DDK's documentation from AsciiDoc
 - [ ] Write how to make a text-mode user interface with `lib/tui`, in AsciiDoc: opening the screen, menus,

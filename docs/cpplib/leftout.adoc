@@ -1,0 +1,308 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+// The C++ library's book: what libc++ leaves out on DOS64, or does otherwise.
+
+== What the Library Leaves Out
+
+C{pp} code brought from another system meets four kinds of difference on DOS64: a data model of its own; the parts of
+the standard that libc{pp} 23 does not have on any system, or has only as experimental; the parts of the C library
+under it that LLVM's libc does not have yet; and the absence of POSIX and of Windows. This chapter gives each, as the
+SDK's `CLANG{pp}` shows them with `-std=c{pp}23` and `-std=c{pp}26`, and how a port gets DOS64 sections of its own.
+
+=== The Data Model
+
+A DOS64 program has the types of neither Unix nor Windows, but some of each:
+
+[cols="1,3",options="header"]
+|===
+|Type |On DOS64
+
+|`long` |32 bits, as on Windows x64. `long long`, `std::size_t`, `std::ptrdiff_t` and pointers have 64. Code from Unix
+that keeps a pointer, a size or a file position in a `long` loses its high half.
+|`wchar_t` |32 bits, a UTF-32 code unit, as on Unix: a `std::wstring` holds one character in each element, never a
+UTF-16 pair as on Windows.
+|`long double` |The x87 extended type, with a 64-bit significand, in 16 bytes. It is not `double`, as on Windows; see
+<<_the_c_library_underneath>> for the functions it lacks.
+|===
+
+The compiler defines `+__DOS64__+` and `+__x86_64__+`, and none of `_WIN32`, `_WIN64`, `_MSC_VER`, `+__unix__+`,
+`+__linux__+` or `+__APPLE__+`. Code that picks `#if defined(_WIN32)` and takes POSIX in its `#else` takes the POSIX
+branch on DOS64, and stops on the first header of it: a port puts its DOS64 section first, as
+<<_porting_to_dos64>> shows.
+
+=== Headers
+
+Every header of the C{pp} standard's list compiles but these:
+
+[cols="2,3",options="header"]
+|===
+|Header |On DOS64
+
+|`<contracts>`, `<debugging>`, `<generator>`, `<hazard_pointer>`, `<hive>`, `<inplace_vector>`, `<linalg>`, `<rcu>`,
+`<simd>`, `<spanstream>`, `<stacktrace>`, `<stdfloat>`
+|Not there: libc{pp} 23 does not have them, on DOS64 or on any other system, and `#include` stops the compiler.
+|===
+
+These are there, but some of what they declare needs Clang's `-fexperimental-library`, as on any system:
+
+[cols="2,3",options="header"]
+|===
+|Header |What needs `-fexperimental-library`
+
+|`<execution>` |The execution policies, `std::execution::seq`, `par`, `par_unseq` and `unseq`, and so every algorithm of
+`<algorithm>` and `<numeric>` that takes one. Without it the header declares none of them.
+|`<syncstream>` |`std::osyncstream` and `std::syncbuf`.
+|`<chrono>` |The time zone database: `std::chrono::tzdb`, `current_zone`, `zoned_time` and the others.
+|`<optional>` |C{pp}26's iteration over a `std::optional`.
+|===
+
+`-fexperimental-library` links `libc{pp}experimental.a` too. Three more differences of libc{pp} are the same on every
+system: `<text_encoding>` needs `-std=c{pp}26`; of C{pp}17's mathematical special functions, `<cmath>` has only
+`std::hermite`, not `std::riemann_zeta`, `std::cyl_bessel_j`, `std::legendre`, `std::expint` and the others; and in
+C{pp}26, `std::wstring_convert` and the facets of `<codecvt>` are gone, as C{pp}26 removes them.
+
+The standard library modules are there as sources, not built: a program that says `import std;` builds the module
+first, from `share/libc{pp}/v1/std.cppm` in the SDK's system root, with `--precompile`, and gives the result to the
+compiler with `-fmodule-file=std=std.pcm`. `lib/libc{pp}.modules.json` describes `std` and `std.compat` for the build
+systems that read it.
+
+=== The C Library Underneath
+
+libc{pp} takes `<cstdio>`, `<cstdlib>`, `<cmath>` and the other C headers from LLVM's C library, which does not have
+all of ISO C yet; the C Library Reference lists what it lacks. In C{pp}, a name it lacks shows itself in one of three
+ways: the compiler does not know it in `std`, the linker does not find it, or it is there and fails.
+
+==== Not Declared
+
+A C{pp} program that uses one of these does not compile: the compiler says "reference to unresolved using
+declaration", or that `std` has no such member.
+
+[cols="2,3",options="header"]
+|===
+|Name |What a program uses instead
+
+|`std::system` |`dos64_exec`, which runs a program and waits for its end; a command of the shell is run as
+`COMMAND.COM /C`, as in <<_porting_to_dos64>>.
+|`std::tmpfile`, `std::tmpnam`, `L_tmpnam`, `TMP_MAX` |`std::fopen` with the `"x"` mode, in
+`std::filesystem::temp_directory_path()`, under a name the program makes: see the example below.
+|`std::freopen` |`dos64_redirect`, which makes a handle, as 1 for the standard output, refer to another file.
+|`std::fgetpos`, `std::fsetpos` |`std::ftell` and `std::fseek`, or `dos64_ftell64` and `dos64_fseek64` past 2 GiB; or a
+file stream, whose positions have 64 bits.
+|`std::signal`, `std::raise` |`dos64_set_handler`, for Ctrl+C and for critical errors. `<csignal>` keeps
+`std::sig_atomic_t` and the `SIG` names.
+|`std::mbrtoc8`, `c8rtomb`, `mbrtoc16`, `c16rtomb`, `mbrtoc32`, `c32rtomb` |`std::mbrtowc` and `std::wcrtomb`: as a
+`wchar_t` is UTF-32, these convert between UTF-8 and `char32_t` in all but name.
+|`std::wprintf`, `fwprintf`, `vwprintf`, `vfwprintf`, `vswprintf`, and the `wscanf` family |`std::wcout` and the wide
+streams, or `std::format` with a wide format string.
+|`std::wcsftime` |`std::put_time` on a wide stream, or `std::format` of a `<chrono>` time.
+|`std::wctrans`, `std::towctrans` |`std::towupper` and `std::towlower`.
+|===
+
+==== Declared, but Not Linked
+
+These compile, as `<math.h>` declares them, but the C library does not define them, and the linker stops with
+"undefined symbol":
+
+* of `<cmath>` for `double`: `std::acosh`, `asinh`, `atanh`, `tgamma` and `lgamma`;
+* for `float`: `std::erfc`, `tgamma` and `lgamma`;
+* for `long double`: the trigonometric and hyperbolic functions and their inverses, `exp`, `exp2`, `expm1`, `log`,
+  `log10`, `log1p`, `log2`, `pow`, `cbrt`, `hypot` of two arguments, `erf`, `erfc`, `tgamma`, `lgamma` and `fma`. Its
+  `sqrt`, `fabs`, `atan2`, `fmod`, the rounding functions, `frexp`, `ldexp`, `modf` and the others are there;
+* `std::complex<long double>`, whose `abs`, `exp`, `log`, `pow`, `sqrt` and trigonometric and hyperbolic functions
+  call the `long double` functions above; `<complex>` computes the functions of a complex number itself, as libc{pp}
+  does on every system, from those of its real type, so that `std::complex<float>` and `std::complex<double>` have them
+  all. A `std::valarray<long double>` lacks the same;
+* `std::atomic` of a type of 16 bytes, which calls `+__atomic_load_16+`, `+__atomic_store_16+`,
+  `+__atomic_compare_exchange_16+` and `+__atomic_is_lock_free+`, and of a larger type, which calls `+__atomic_load+`
+  and `+__atomic_store+`: the SDK has no `libatomic`. Clang's `-mcx16` makes the 16-byte ones `CMPXCHG16B`
+  instructions, which DOS64's baseline processor, x86-64-v1, may lack; a larger type is protected by a
+  `std::mutex` instead.
+
+Input and output of `long double`, with streams, `std::format`, `std::to_chars` and `std::stold`, works.
+
+==== Formatting Wide Strings
+
+`std::swprintf` is the C library's, which DOS64 gives over the narrow `printf`, as LLVM's library has none that works
+yet: `std::to_wstring` of a floating-point number, which calls it, works. The other wide formatted functions are not
+declared; `std::format` writes wide strings with `L` formats, and the wide streams write to files.
+
+=== What DOS64 Does Otherwise
+
+Some parts are there and work, but give what DOS gives, which is less than what other systems do. The other chapters
+tell them in full:
+
+* *Links:* DOS's file systems have none. `std::filesystem::create_symlink`, `create_directory_symlink` and
+  `create_hard_link` fail with `std::errc::not_supported`, `read_symlink` with `std::errc::invalid_argument`, and
+  `hard_link_count` is always 1.
+* *Permissions:* only the read-only attribute. A file's `perms` are `0777`, or `0555` when it is read-only, and
+  `std::filesystem::permissions` sets or clears that attribute alone.
+* *Locales:* `"C"` alone. `std::locale("")` is the `"C"` locale, and a locale of any other name throws
+  `std::runtime_error`; DOS64's country is read with `dos64_get_country`.
+* *The text encoding:* `std::text_encoding::environment()`, which reads the encoding of the user's locale, finds none
+  in the `"C"` locale, and is `std::text_encoding::id::unknown`, with an empty name, so that `environment_is` is false
+  for every encoding. `std::text_encoding::literal()` is UTF-8, the encoding Clang gives string literals.
+* *Parallelism:* threads take turns on one processor, so that `std::execution::par` and `std::thread` give the same
+  results as on other systems, but no speed.
+* *Stack traces:* there is no `<stacktrace>`. A program that wants the return addresses of its calls walks its stack
+  with libunwind, through `+_Unwind_Backtrace+` and `+_Unwind_GetIP+` of `<unwind.h>`; DOS64 gives no names for them,
+  and the address and size of each module that `dos64_get_module_info` gives tell which module each is in.
+
+=== No POSIX and No Windows
+
+The SDK gives ISO C, ISO C{pp} and DOS64's own interface, and nothing else: none of POSIX's headers,
+as `<unistd.h>`, `<fcntl.h>`, `<sys/types.h>`, `<sys/stat.h>`, `<dirent.h>`, `<pthread.h>`, `<dlfcn.h>`,
+`<langinfo.h>` and `<sys/socket.h>`, nor Windows', as `<windows.h>` and `<io.h>`, is there. What code from other
+systems does with them, a DOS64 program does with the C{pp} library or with `<dos64/dos64.h>`:
+
+[cols="2,3",options="header"]
+|===
+|Elsewhere |On DOS64
+
+|`pthread_t`, `HANDLE` of a thread |`std::thread`, whose `native_handle()` is a C11 `thrd_t`, or `<threads.h>`.
+|File descriptors, `open`, `read`, `fileno`, `isatty` |Streams; `dos64_open`, `dos64_read` and DOS64's other handle
+calls; `dos64_fileno` of a `FILE`, and C{pp}26's `native_handle()` of a file stream, a DOS64 handle;
+`dos64_is_console`.
+|`stat`, `opendir`, `FindFirstFile` |`<filesystem>`, or `dos64_get_info` and `dos64_find_first`.
+|`dlopen`, `LoadLibrary` |None: a program uses a DLL by importing from it when it is linked, and DOS64 loads the DLL
+with the program. No call loads one while the program runs.
+|`fork`, `exec`, `popen`, `CreateProcess` |`dos64_exec`, which runs a program and waits for it: one program runs at a
+time.
+|Signals, `SetConsoleCtrlHandler` |`dos64_set_handler`.
+|`setenv`, `putenv`, `SetEnvironmentVariable` |`dos64_setenv`, in `<dos64/stdlib.h>`; `std::getenv` reads.
+|`sleep`, `usleep`, `Sleep` |`std::this_thread::sleep_for`, or `dos64_sleep`.
+|Sockets |`dos64_socket`, `dos64_net_resolve` and DOS64's other network calls.
+|`errno` of a system call |DOS64's calls return a negated error, which `dos64_to_errno` makes an `errno` value, for
+`std::error_code` and `std::errc`.
+|===
+
+=== Porting to DOS64
+
+A program is ported to DOS64 as it is ported to Windows: it gets a DOS64 section beside its Unix and Windows ones, in
+`+#if defined(__DOS64__)+`, which calls `libdos64` and ISO C{pp} directly. DOS64 has no POSIX layer to borrow, in the
+SDK or in a port: what DOS64 cannot do yet becomes a DOS64 call, never a POSIX one. The DOS64 section comes before the
+others, as DOS64 is neither of them:
+
+[source,c++]
+----
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+#if defined(__DOS64__)
+#include <dos64/dos64.h>
+#endif
+
+// Runs a command of the system's shell: its exit code, or -1.
+static int run(const std::string &command)
+{
+#if defined(__DOS64__)
+    const char *shell = std::getenv("COMSPEC");
+    std::string line = "/C " + command;
+    int64_t result = dos64_exec(shell ? shell : "C:\\COMMAND.COM",
+                                line.c_str(), nullptr, 0);
+    return result < 0 ? -1 : static_cast<int>(result & 0xFF);
+#else
+    return std::system(command.c_str());
+#endif
+}
+
+int main()
+{
+    std::printf("DIR ended with %d\n", run("DIR /W"));
+}
+----
+
+`COMSPEC` names the shell, which DOS64 sets to `COMMAND.COM` on the boot drive. `dos64_exec` gives the code the
+program ended with in its low byte, and how it ended above it.
+
+A temporary file is made as `std::tmpfile` makes it elsewhere, in the directory `std::filesystem::temp_directory_path`
+gives, which is the one `TMPDIR`, `TMP`, `TEMP` or `TEMPDIR` names, or the root of the current drive. The `"x"` of
+the mode makes `std::fopen` fail when the file is there, so that two programs never take the same name; unlike a
+file of `std::tmpfile`, it stays when the program ends, and the program removes it:
+
+[source,c++]
+----
+#include <cstdio>
+#include <filesystem>
+#include <string>
+
+namespace fs = std::filesystem;
+
+// What std::tmpfile does elsewhere: a new file in the temporary
+// directory, opened for update; its name is kept to remove it.
+static std::FILE *make_temp(fs::path &name)
+{
+    for (int i = 0; i < 1000; i++)
+    {
+        name = fs::temp_directory_path() / ("~T" + std::to_string(i) +
+                                            ".TMP");
+        if (std::FILE *f = std::fopen(name.string().c_str(), "w+bx"))
+            return f;
+    }
+    return nullptr;
+}
+
+int main()
+{
+    fs::path name;
+    std::FILE *f = make_temp(name);
+    if (!f)
+        return 1;
+    std::fputs("scratch\n", f);
+    std::fclose(f);
+    fs::remove(name);
+}
+----
+
+A program that handled `SIGINT` gives DOS64 a handler for Ctrl+C and Ctrl+Break instead, which DOS64 calls as DOS
+called INT 23h: for Ctrl+Break at the program's next call of DOS64, and for Ctrl+C at its next console call, or at any
+call when `BREAK` is on. Streams write with DOS64's handle calls, not its console calls, so that a program that only
+writes sees Ctrl+C only with `BREAK` on, which this one turns on while it runs. The program goes on when the handler
+returns 1, and ends when it returns 0:
+
+[source,c++]
+----
+#include <atomic>
+#include <iostream>
+#include <dos64/dos64.h>
+
+static std::atomic<bool> stop;
+
+// Called for Ctrl+C or Ctrl+Break, as SIGINT's handler is elsewhere:
+// 1 lets the program go on.
+static int on_break()
+{
+    stop = true;
+    return 1;
+}
+
+int main()
+{
+    int64_t old_break = dos64_set_break(1);
+    dos64_set_handler(DOS64_HANDLER_CTRL_C,
+                      reinterpret_cast<void *>(&on_break));
+    long long n = 0;
+    while (!stop)
+    {
+        if (++n % 100000 == 0)
+            std::cout << n << '\r' << std::flush;
+    }
+    std::cout << "\nstopped at " << n << '\n';
+    dos64_set_break(static_cast<int>(old_break));
+}
+----

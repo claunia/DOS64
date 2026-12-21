@@ -17,7 +17,8 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 # DOS64's manuals (D273). STYLE.pdf is how they are written, and the specimen of their look; SDK.pdf the SDK's book,
-# its programmer's guide and the reference of <dos64/dos64.h>; CLIB.pdf the DOS64 C Library Reference.
+# its programmer's guide and the reference of <dos64/dos64.h>; CLIB.pdf the DOS64 C Library Reference; CPPLIB.pdf the
+# DOS64 C++ Library Reference.
 
 dos64_add_manual(style SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/style/STYLE.adoc" OUTPUT STYLE.pdf)
 
@@ -26,3 +27,7 @@ dos64_add_manual(sdk SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/sdk/SDK.adoc" OUTPUT SD
 
 file(GLOB clib_chapters CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/clib/*.adoc")
 dos64_add_manual(clib SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/clib/CLIB.adoc" OUTPUT CLIB.pdf DEPENDS ${clib_chapters})
+
+file(GLOB cpplib_chapters CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/cpplib/*.adoc")
+dos64_add_manual(cpplib SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/cpplib/CPPLIB.adoc" OUTPUT CPPLIB.pdf
+                 DEPENDS ${cpplib_chapters})

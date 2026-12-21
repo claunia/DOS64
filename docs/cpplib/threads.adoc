@@ -1,0 +1,211 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+// The C++ library's book: threads, their synchronization, and the parallel algorithms on DOS64.
+
+== Threads
+
+=== Cooperative Threads
+
+`<thread>`, `<mutex>`, `<shared_mutex>`, `<condition_variable>`, `<future>`, `<semaphore>`, `<latch>`, `<barrier>`,
+`<stop_token>` and `<atomic>` are all there. libc{pp} is built on the C library's C11 threads, `<threads.h>`, which
+DOS64 gives as cooperative threads of the program, fibers. DOS64 runs one program at a time, on one processor, and
+its kernel has no threads; a program's threads take turns in it, each running until it waits:
+
+* for a mutex, a condition variable or `std::call_once`, which another thread holds;
+* for another thread to end, in `join`, or for a future's value;
+* in `std::this_thread::sleep_for`, `sleep_until` or `yield`;
+* in an atomic's `wait`, and so in a semaphore, a latch or a barrier, which poll and sleep, as told below.
+
+Then the next thread in a ring that can go on runs; the program's first thread is in the ring, and a new thread
+joins it last, so that it first runs at the next wait of a thread already there. Nothing interrupts a thread between
+its waits: a thread that computes without waiting holds the others up, and code written for threads that run at
+once calls `std::this_thread::yield` now and then in its long loops. Waking a thread, by unlocking a mutex or
+notifying a condition variable, does not make it run: it runs at the next wait of the thread that woke it. Input and
+output wait in DOS64, not in the program, and do not let another thread run.
+
+`std::thread::hardware_concurrency()` is 1. A `std::thread` is a C11 thread with a stack of 1 MiB, and its
+`native_handle()` is the C library's `thrd_t`, a pointer to its fiber; `std::thread::id` holds the same pointer.
+Each thread has its own `errno`, and its own C11 thread-specific storage, `tss_t`, which libc{pp} keeps each
+thread's own data in.
+
+When the program's first thread returns from `main` or calls `exit`, the program ends, whatever its other threads
+are doing: those still running are not run again, as on any system.
+
+=== Thread-Local Storage
+
+Each thread has its own copy of the program's thread-local storage, as on other systems: a `thread_local` variable,
+of the program or of one of its DLLs, is one variable for each thread, which starts with the value it was declared
+with. The program's first thread has the copy DOS64 made when the program started; the C library asks DOS64 for a new
+one for each thread it starts, and frees it once the thread has ended and been joined or detached. A thread switch
+points the processor at the copy of the thread that runs next, which adds a single store to the switch.
+
+A `thread_local` object with a constructor or a destructor is constructed in each thread the first time that thread
+uses it, and destroyed when that thread ends, with the destructors of its C11 thread-specific storage: libc{pp}abi
+keeps each thread's list of destructors in its own thread-local storage, and runs it from a key's destructor. The
+program's first thread destroys its objects when the program ends, with the static objects' destructors. A thread
+that calls `exit` destroys its own objects, not the other threads'.
+
+libc{pp}abi keeps the exceptions being caught and the count of those not yet caught in a `thread_local` object, so
+each thread has its own: a thread that waits inside a `catch` block, by locking a mutex or sleeping, may let others
+throw and catch in the meantime, and its `throw;` and `std::current_exception` still see its own exception.
+
+=== Mutexes and Condition Variables
+
+`std::mutex` and `std::recursive_mutex` are C11's `mtx_t`. A thread that locks a mutex another holds waits until it
+is unlocked; unlocking it lets one thread that waits for it go on. A recursive mutex counts its locks in the
+thread that holds it. `std::timed_mutex`, `std::recursive_timed_mutex` and `std::shared_mutex` are libc{pp}'s own,
+built on a mutex and a condition variable; `std::shared_timed_mutex` as well.
+
+`std::condition_variable` is C11's `cnd_t`: `notify_one` lets one thread that waits on it go on, `notify_all` every
+one. `std::condition_variable_any` is a condition variable with a mutex of its own, and waits with a
+`std::stop_token` as well. `std::call_once` is libc{pp}'s, on a mutex and a condition variable of its own: a thread
+that calls it while another runs the function waits.
+
+A thread that waits without a time for something no other thread will ever do waits for ever. When every thread of
+the program waits so, none can go on again, and the C library aborts the program instead of letting it hang: it
+writes `Abnormal program termination` to the standard error and ends with the exit code 3, without running `atexit`
+functions or destructors. This is what two threads that lock two mutexes in opposite order do, or a thread that
+locks a `std::mutex` it already holds, once the other threads end or wait too, or `main` joining a thread that waits
+for `main`.
+
+=== Futures and Tasks
+
+`std::promise`, `std::future`, `std::shared_future` and `std::packaged_task` are libc{pp}'s, on a mutex and a
+condition variable: `get` and `wait` wait for the value as a condition variable does. `std::async` with
+`std::launch::async`, or with the default policy, makes a thread, which libc{pp} detaches, and its future's `get`
+waits for it; with `std::launch::deferred`, the function runs in the thread that calls `get`.
+
+=== Sleeping and Timed Waits
+
+`std::this_thread::sleep_for` and `sleep_until` with `steady_clock` call C11's `thrd_sleep`, which waits a number of
+milliseconds, rounded up, while the other threads run. `sleep_until` with another clock waits on a condition variable
+until that clock reaches the time. A wait with a time, as `std::condition_variable::wait_for` or
+`std::timed_mutex::try_lock_for`, goes to C11's timed functions with a time of `system_clock`; DOS64 turns it into a
+deadline of the monotonic clock, in milliseconds, rounded up and a millisecond more, so that the wait ends at its time
+or a little after, never before. A later change of the date or time does not move it.
+
+When every thread of the program waits with a time, or some with one and the others without, DOS64 lets the
+processor rest until the nearest time. `steady_clock` counts DOS64's ticks, a thousand a second, with the
+microseconds since the last tick, so that a wait is precise to about a millisecond.
+
+A program that has one thread left sleeps in DOS64's `DOS64_SYS_SLEEP` instead, which counts whole ticks from the
+one under way: the sleep ends up to a millisecond before its time, as `steady_clock` measures it. CPPTEST measured
+`sleep_for(50ms)` alone in its program as less than 50 ms. A program that must not wake early checks the clock
+after the sleep and sleeps the rest, as `sleep_until` with `system_clock` does.
+
+=== Atomics, Semaphores, Latches and Barriers
+
+`std::atomic` is lock-free for the types of 1, 2, 4 and 8 bytes, as on any x86-64 system, and
+`is_always_lock_free` says so. Between a program's threads, which never run at once, atomics cost little more than
+plain variables; they keep their meaning for code shared with other systems. An atomic of a larger type, which
+other systems lock with a function of `libatomic`, does not link on DOS64, where there is none: the linker does not
+find `+__atomic_load_16+` or `+__atomic_load+`. Compiled with `-mcx16`, for processors with the `CMPXCHG16B`
+instruction, an atomic of 16 bytes is lock-free and links.
+
+DOS64 has no call that waits for a value to change, so libc{pp} waits in its own way, for every `wait` of an atomic
+and for `std::atomic_flag`, `std::counting_semaphore`, `std::binary_semaphore`, `std::latch` and `std::barrier`,
+which are built on them. The waiting thread looks at the value, yields, and then sleeps half as long as it has
+waited, rounded up to a millisecond, and 8 ms at a time after waiting 128 ms. `notify_one` and `notify_all` do
+nothing: the waiting thread sees the change when it next looks, up to about 65 ms later, or 9 ms once it has waited
+128 ms. A thread that waits so is sleeping, not waiting without a time, so that a program whose threads wait for each
+other through atomics or semaphores hangs instead of being aborted. Code that needs to go on as soon as a value
+changes uses a condition variable.
+
+=== Stopping Threads
+
+`std::jthread` and `std::stop_token` work as on any system: the `jthread` destructor requests a stop and joins. The
+thread sees the request only when it runs, so that a thread that checks `stop_requested` in a loop yields in it, or
+the thread that waits for it to stop never runs again. `std::stop_callback` runs its function in the thread that
+requests the stop.
+
+=== Parallel Algorithms
+
+The algorithms of `<algorithm>` and `<numeric>` that take an execution policy are experimental in libc{pp}, as the
+time zone database is: a program that uses `std::execution::par` or `par_unseq` is compiled and linked with Clang's
+`-fexperimental-library`. libc{pp} is built with its backend of `std::thread`, which in libc{pp} 23 makes no threads:
+it runs each algorithm in the thread that calls it, and gives the same results as the sequential one, and no speed,
+as DOS64 has one processor.
+
+=== A Producer and a Consumer
+
+A thread produces numbers into a queue, and another takes them, under a mutex, waiting on a condition variable when
+the queue is empty:
+
+[source,c++]
+----
+#include <condition_variable>
+#include <mutex>
+#include <print>
+#include <queue>
+#include <thread>
+
+std::mutex lock;
+std::condition_variable changed;
+std::queue<int> items;
+bool finished = false;
+
+void produce()
+{
+    for (int i = 1; i <= 100; i++)
+    {
+        std::lock_guard held(lock);
+        items.push(i);
+        changed.notify_one();
+    }
+    std::lock_guard held(lock);
+    finished = true;
+    changed.notify_one();
+}
+
+void consume(long &sum, int &count)
+{
+    std::unique_lock held(lock);
+    for (;;)
+    {
+        changed.wait(held, [] { return finished || !items.empty(); });
+        if (items.empty())
+            return;
+        sum += items.front();
+        count++;
+        items.pop();
+    }
+}
+
+int main()
+{
+    long sum = 0;
+    int count = 0;
+    std::thread consumer(consume, std::ref(sum), std::ref(count));
+    std::thread producer(produce);
+
+    producer.join();
+    consumer.join();
+    std::println("{} items, sum {}", count, sum);
+}
+----
+
+produces the following:
+
+....
+100 items, sum 5050
+....
+
+On DOS64 the consumer runs first, finds the queue empty and waits; the producer then puts in all the numbers without
+waiting, as nothing makes it, and the consumer takes them all when the producer has ended. A producer that calls
+`std::this_thread::yield()` after each number, outside the lock, lets the consumer take each as it comes.

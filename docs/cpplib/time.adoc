@@ -1,0 +1,277 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+// The C++ library's book: <chrono>'s clocks and its time zone database on DOS64.
+
+== Time
+
+=== Clocks
+
+DOS64 keeps two clocks, which the C library reads and libc{pp} reads through it, with `timespec_get`:
+
+* UTC, in microseconds since 1970-01-01 00:00:00 UTC, which DOS64 takes from the computer's real-time clock when it
+  starts, or when the zone or `RTC=` changes, and then counts with its timer; `DATE`, `TIME` and NTP set it.
+* The microseconds since DOS64 started, which nothing sets.
+
+Both go on with DOS64's timer, which ticks every millisecond; with an HPET they are to the microsecond within the
+tick, and without one they move a millisecond at a time.
+
+`std::chrono::system_clock` is the first: UTC, from `timespec_get` with `TIME_UTC`, counted from the epoch of
+`time_t`, 1970-01-01 00:00:00 UTC, without leap seconds, as POSIX time is. Its `duration` is `microseconds`, as in
+libc{pp} everywhere, and its `now` gives the same second as the C library's `time`. `to_time_t` and `from_time_t`
+convert with `time_t`, which has 64 bits. The clock is never before 1980, DOS's first year.
+
+`std::chrono::steady_clock` is the second, from `timespec_get` with C23's `TIME_MONOTONIC`, the C library's
+`CLOCK_MONOTONIC`: its epoch is DOS64's start, and setting the time never moves it. Its `duration` is `nanoseconds`,
+but it counts in whole microseconds. `std::chrono::high_resolution_clock` is `steady_clock`.
+
+`std::chrono::file_clock`, the clock of `std::filesystem::file_time_type`, is a clock of its own with `system_clock`
+time: UTC from `TIME_UTC`, from 1970, in nanoseconds held in a 128-bit integer, so that `file_clock::to_sys` and
+`from_sys` only change the type. DOS keeps files' times in local time, to 2 seconds on FAT; the File System chapter
+tells how they become `file_time_type`.
+
+These clocks are only as right as DOS64's: `CONFIG.SYS` names the zone with `TZ=`, without which DOS64 takes the
+real-time clock's time as UTC, and says `RTC=UTC` when the real-time clock holds UTC rather than local time.
+
+=== Calendars and Formatting
+
+The calendar of `<chrono>`, `year_month_day`, `weekday`, `hh_mm_ss` and the others, and the formatting of times with
+`std::format`, `std::print` and `operator<<`, are libc{pp}'s, the same as on any system: they only compute. They write
+in the "C" locale, the only one there is on DOS64 (see the Streams, Locales and the Rest chapter): `%c`, `%x` and `%X`
+give the "C" locale's forms, and `%a`, `%b` and `%p` English names.
+
+`%Z` and `%z` take the zone from what is formatted: a `zoned_time` gives its zone's abbreviation and offset at its time,
+as `CEST` and `{plus}0200` (`%Ez` gives `{plus}02:00`), and a `sys_time` gives `UTC` and `{plus}0000`. A `local_time`
+has no zone, and a format that asks it for `%Z` or `%z` is refused when the program is compiled. A `system_clock` time
+written with `{}` has its microseconds: `2026-12-21 05:25:18.123456`.
+
+=== The Time Zone Database
+
+The time zone database of `<chrono>` is there: `get_tzdb`, `locate_zone`, `current_zone`, `zoned_time`, `utc_clock`,
+`tai_clock` and `gps_clock`, the leap seconds, and the exceptions of local times. libc{pp} counts it as experimental,
+so a program that uses any of it is compiled and linked with Clang's `-fexperimental-library`: without it the
+compiler knows none of these names, and an object file compiled with it does not link without it, as the database is
+in `libc{pp}experimental.a`, which the switch links:
+
+....
+CLANG++ -std=c++23 -fexperimental-library ZONES.CPP -o ZONES.EXE
+....
+
+The database is IANA's, the release DOS64 comes with: 2026f, as `get_tzdb().version` gives, with 345 zones and 253
+links, the old names of IANA's `backward` file among them. libc{pp} reads it from two text files in `\DOS64\ZONEINFO`
+on the boot drive, the drive of the `COMSPEC` variable, or `C:` without it:
+
+* `tzdata.zi`, the zones and their rules, some 105 KB, which DOS64 makes from IANA's sources as IANA's own build does;
+* `leap-seconds.list`, the leap seconds, IANA's file.
+
+They are beside the zones the kernel reads, which are the same release compiled by `zic`. libc{pp} reads them the
+first time the program needs the database, which is when it first calls `get_tzdb`, `locate_zone`, `current_zone`, or
+names a zone to `zoned_time`, and keeps it in memory until the program ends.
+
+Without `tzdata.zi`, that first call throws `std::runtime_error`, whose message begins
+`corrupt tzdb: expected character '#'` and goes on with the byte 0xFF, the end of the file, which libc{pp} reads as a
+character; every later call tries again. Without `leap-seconds.list` the database has no leap seconds, and nothing
+says so. A name that is no zone or link of the database makes `locate_zone` throw `std::runtime_error`,
+`tzdb: requested time zone not found`.
+
+`remote_version` reads the version of `tzdata.zi` again, as the file is now, and `reload_tzdb` loads the file again
+when that version is not the one loaded, putting the new database at the front of `get_tzdb_list()`, the old one
+staying for the times and zones that refer to it. A program that runs long calls them to take a newer database that
+an update of DOS64 put in `\DOS64\ZONEINFO` while it ran.
+
+=== The Current Zone
+
+`current_zone` gives the zone DOS64 runs in, and asks each time it is called:
+
+. An environment variable `TZ` that holds the name of a zone or link of the database, such as `Asia/Tokyo`, comes
+first, as on Unix. Others are ignored: DOS64 puts in `TZ`, for C programs, its zone's POSIX rule, as
+`CET-1CEST,M3.5.0,M10.5.0/3`, which names no zone.
+. Then the zone that `TZ=` named in `CONFIG.SYS`, as `TZ=Europe/Madrid`, which the kernel gives with
+`dos64_time_zone_info`.
+. Without `TZ=` in `CONFIG.SYS`, the kernel's zone is `UTC`.
+
+The name is looked up in the database, so that a link gives the zone it names: `UTC` gives `Etc/UTC`, and
+`US/Eastern`, `America/New_York`. When the database has no zone of that name, `current_zone` throws
+`std::runtime_error`, `tzdb: the time zone 'name' is not found in the database`.
+
+A program can thus be run in another zone with `SET TZ=Asia/Tokyo` before it, but only for libc{pp}: the C library's
+`localtime` and `mktime` take no notice of the `TZ` variable, and always convert in the zone of `CONFIG.SYS`.
+
+This program writes the time now, in DOS64's zone and in Tokyo:
+
+[source,c++]
+----
+#include <chrono>
+#include <print>
+
+int main()
+{
+    auto now = std::chrono::system_clock::now();
+
+    std::println("Here: {:%Y-%m-%d %H:%M %Z}",
+                 std::chrono::zoned_time(std::chrono::current_zone(),
+                                         now));
+    std::println("Tokyo: {:%H:%M %Z}",
+                 std::chrono::zoned_time("Asia/Tokyo", now));
+}
+----
+
+Compiled with `CLANG{pp} -std=c{pp}23 -fexperimental-library NOW.CPP -o NOW.EXE`, it writes, at 00:00 UTC on 1 July
+2026 with `TZ=Europe/Madrid` in `CONFIG.SYS`, `Here: 2026-07-01 02:00 CEST` and `Tokyo: 09:00 JST`.
+
+=== Local Times in Zones
+
+A `zoned_time` joins a zone and a time, which it keeps as UTC, a `sys_time`; built from a `local_time`, the time on a
+clock of that zone, it finds the UTC with the zone's rules then, summer time included. A `zoned_time` built from
+another takes its time to a new zone. This program takes a meeting at 09:00 in Madrid, on the day Spain changes to
+summer time, to New York, Tokyo and UTC:
+
+[source,c++]
+----
+#include <chrono>
+#include <print>
+
+using namespace std::chrono;
+
+int main()
+{
+    // A meeting at 09:00 in Madrid on the day summer time starts there.
+    auto madrid = locate_zone("Europe/Madrid");
+    zoned_time meeting(madrid, local_days{2026y / March / 29} + 9h);
+
+    std::println("{:%Y-%m-%d %H:%M %Z (%z)}", meeting);
+    for (auto name : {"America/New_York", "Asia/Tokyo", "Etc/UTC"})
+        std::println("{:%Y-%m-%d %H:%M %Z (%z)}",
+                     zoned_time(name, meeting));
+}
+----
+
+produces the following:
+
+....
+2026-03-29 09:00 CEST (+0200)
+2026-03-29 03:00 EDT (-0400)
+2026-03-29 16:00 JST (+0900)
+2026-03-29 07:00 UTC (+0000)
+....
+
+Where a zone moves its clocks, a local time may not exist, as those of the hour after 02:00 on the morning summer time
+starts in Madrid, or may exist twice, as those of the hour after 02:00 on the morning it ends. A `zoned_time` built from
+such a time throws `std::chrono::nonexistent_local_time` or `std::chrono::ambiguous_local_time`, both
+`std::runtime_error`, with the message the standard gives them. Given a `choose`, it does not: `choose::earliest`
+takes the first of two times, summer time's, and `choose::latest` the second; for a time that does not exist, both
+give the instant the clocks moved, 03:00 in Madrid. `time_zone::get_info` with a `local_time` tells which case a time
+is, as a `local_info`. This program shows both cases at 02:30:
+
+[source,c++]
+----
+#include <chrono>
+#include <print>
+#include <stdexcept>
+
+using namespace std::chrono;
+
+int main()
+{
+    auto madrid = locate_zone("Europe/Madrid");
+    auto skipped = local_days{2026y / March / 29} + 2h + 30min;
+    auto repeated = local_days{2026y / October / 25} + 2h + 30min;
+
+    for (auto t : {skipped, repeated}) {
+        try {
+            zoned_time z(madrid, t);
+        } catch (const std::runtime_error& e) {
+            std::println("{}", e.what());
+        }
+    }
+    for (auto c : {choose::earliest, choose::latest}) {
+        zoned_time z(madrid, repeated, c);
+        std::println("{:%H:%M %Z} is {:%H:%M} UTC", z,
+                     z.get_sys_time());
+    }
+    std::println("{:%H:%M %Z}",
+                 zoned_time(madrid, skipped, choose::latest));
+}
+----
+
+produces the following:
+
+....
+2026-03-29 02:30:00 is in a gap between
+2026-03-29 02:00:00 CET and
+2026-03-29 03:00:00 CEST which are both equivalent to
+2026-03-29 01:00:00 UTC
+2026-10-25 02:30:00 is ambiguous.  It could be
+2026-10-25 02:30:00 CEST == 2026-10-25 00:30:00 UTC or
+2026-10-25 02:30:00 CET == 2026-10-25 01:30:00 UTC
+02:30 CEST is 00:30 UTC
+02:30 CET is 01:30 UTC
+03:00 CEST
+....
+
+=== Leap Seconds
+
+`utc_clock` counts the leap seconds that `system_clock` leaves out, `tai_clock` counts from 1958 in TAI, which runs
+ahead of UTC by 10 seconds and the leap seconds since 1972, and `gps_clock` from 1980 in GPS time, 19 seconds behind
+TAI. They take the leap seconds from `leap-seconds.list`, `get_tzdb().leap_seconds`: the 27 up to the one at the end of
+2016. Their `now` is the time of `system_clock`, which counts no leap seconds. `get_leap_second_info` tells whether a
+`utc_time` is in a leap second and how many have gone by.
+
+[source,c++]
+----
+#include <chrono>
+#include <print>
+
+using namespace std::chrono;
+
+int main()
+{
+    auto last = sys_days{2017y / January / 1} - 1s;
+    auto u = utc_clock::from_sys(last);
+
+    std::println("{} leap seconds", get_tzdb().leap_seconds.size());
+    for (int i = 0; i < 3; i++, u += 1s)
+        std::println("{:%F %T} UTC = {:%F %T} TAI", u,
+                     tai_clock::from_utc(u));
+    std::println("{}", get_leap_second_info(u).elapsed);
+}
+----
+
+produces the following:
+
+....
+27 leap seconds
+2016-12-31 23:59:59 UTC = 2017-01-01 00:00:35 TAI
+2016-12-31 23:59:60 UTC = 2017-01-01 00:00:36 TAI
+2017-01-01 00:00:00 UTC = 2017-01-01 00:00:37 TAI
+27s
+....
+
+libc{pp} has no `clock_cast`, which C{pp}20 has: a time goes from one clock to another through each clock's
+`to_utc` and `from_utc`, or `to_sys` and `from_sys`. Nor has it `std::chrono::parse` and the `from_stream`
+functions, which read times from a stream.
+
+=== The C Library's Local Time
+
+The C library's `localtime` and `mktime` and libc{pp}'s zones agree, as they come from the same release of IANA's
+database, 2026f, but they do not read the same files: the C library asks the kernel, which converts in the zone of
+`CONFIG.SYS` with the TZif file that `zic` compiled for it, as `\DOS64\ZONEINFO\Europe\Madrid`, while libc{pp} reads
+every zone from `tzdata.zi`. The C library converts only in the zone of `CONFIG.SYS`, and libc{pp} in any zone. In an
+hour that repeats, `mktime` with a `tm_isdst` of 0 takes the second, standard time's, as `choose::latest` does, and
+otherwise the first; `localtime` gives the abbreviation in `tm_zone` and the offset in `tm_gmtoff`, as `%Z` and `%z`
+of a `zoned_time` in that zone give them.

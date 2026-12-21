@@ -1,0 +1,253 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+// The C++ library's book: what libc++ is on DOS64, how programs use it, and its run-time support.
+
+== The C{pp} Library on DOS64
+
+=== What It Is
+
+The SDK's C{pp} library is LLVM's, from LLVM 23.1.8, in three parts:
+
+libc{pp}:: the standard library, `_LIBCPP_VERSION` 230108: containers, strings, streams, `<format>`, `<chrono>`,
+`<filesystem>`, threads and the rest.
+libc{pp}abi:: the run-time support the compiler calls: exceptions, RTTI, `dynamic_cast`, the guards of local static
+objects, `operator new` and `operator delete`, and `std::terminate`.
+libunwind:: the unwinder, which walks the stack when an exception is thrown.
+
+They are built for `x86_64-pc-dos64` over the SDK's C library, LLVM's libc, and DOS64's interface: libc{pp} takes its
+files, time, memory and threads from them, and nothing from POSIX or Windows. Its threads are C11's, which DOS64
+makes cooperative fibers, as the Threads chapter tells.
+
+The three are static libraries, linked into every C{pp} program; there is nothing to install with a program. They are
+licensed Apache-2.0 WITH LLVM-exception, which asks nothing of the programs built with them.
+
+=== Building a Program
+
+`CLANG{pp}` compiles a C{pp} program and links it. After the program's own objects and libraries, it names these to
+the linker, in this order:
+
+----
+-lc++ -lc++abi -lunwind -lc -lm -ldos64 -lclang_rt.builtins-x86_64
+----
+
+that is, libc{pp}, libc{pp}abi and libunwind, then the C library, its mathematics, libdos64 and the compiler's own
+functions, after the start-up code, `crt1.o`, or `dllcrt1.o` for a DLL. With `-fexperimental-library`,
+`-lc{pp}experimental` comes before them. `-nostdlib{pp}` leaves the three C{pp} libraries out, and
+`-nostdlib` all of them. `CLANG`, the C compiler, links none of the C{pp} libraries.
+
+This program adds up the numbers on its command line:
+
+[source,c++]
+----
+#include <cstdio>
+#include <print>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+static long long parse(const std::string &text)
+{
+    std::size_t used;
+    long long value = std::stoll(text, &used);
+
+    if (used != text.size())
+        throw std::invalid_argument("not a number: " + text);
+    return value;
+}
+
+int main(int argc, char *argv[])
+{
+    std::vector<std::string> numbers(argv + 1, argv + argc);
+    long long sum = 0;
+
+    try
+    {
+        for (const std::string &number : numbers)
+            sum += parse(number);
+    }
+    catch (const std::exception &e)
+    {
+        std::println(stderr, "SUM: {}", e.what());
+        return 1;
+    }
+
+    std::println("{}", sum);
+    return 0;
+}
+----
+
+On DOS64, with the SDK's `\DEV\DEVVARS` run, it is built with:
+
+----
+CLANG++ -std=c++23 SUM.CPP -o SUM.EXE
+----
+
+and on another computer with the SDK's clang and sysroot, or with CMake and the SDK's toolchain file, as the DOS64 SDK
+Reference tells:
+
+----
+$SDK/bin/clang++ --sysroot=$SDK/sysroot -std=c++23 sum.cpp -o SUM.EXE
+----
+
+`SUM 1 2 39`, `SUM 1 x2` and `SUM 1 2x` produce the following, the last two on the standard error with the exit code
+1:
+
+....
+42
+SUM: stoll: no conversion
+SUM: not a number: 2x
+....
+
+=== Standards
+
+A program is compiled as C{pp}17 with GNU's extensions, `-std=gnu{pp}17`, Clang's default, unless it asks for
+another: `-std=c{pp}20`, `c{pp}23` and `c{pp}26`, or their `gnu{pp}` forms, give what libc{pp} 23 has of
+each, as on any system: `<format>`, `<ranges>`, `<print>`, `<expected>`, `<flat_map>`, `<mdspan>`,
+`<text_encoding>` and the others. libc{pp}'s status pages, at https://libcxx.llvm.org/, tell what it has of each
+standard.
+
+The library is built with all its parts: threads, `<filesystem>`, localization, wide characters, Unicode,
+`std::random_device`, the monotonic clock and the time zone database. What libc{pp} counts as experimental is
+declared only with Clang's `-fexperimental-library`, which also links `libc{pp}experimental.a`:
+
+* the time zone database of `<chrono>`: `std::chrono::tzdb`, `zoned_time`, `current_zone` and `locate_zone`;
+* `<syncstream>`: `std::osyncstream` and `std::syncbuf`;
+* the parallel algorithms: the execution policies of `<execution>`, `std::execution::par` and the others, which on
+  DOS64 run on cooperative threads and give no speed.
+
+The library checks nothing that the standard leaves undefined, as libc{pp}'s hardening mode is `none` by default. A
+program compiled with `-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST`, or `_EXTENSIVE` or `_DEBUG`, has its
+indices and preconditions checked, and a failed check ends it as an uncaught exception does, with a message and the
+exit code 3.
+
+=== Modules
+
+`import std;` and `import std.compat;` work, with C{pp}23 or later, but the build has to make the modules, as with
+libc{pp} on any system: the SDK installs their sources in its sysroot, `share/libc{pp}/v1/std.cppm` and
+`std.compat.cppm`, and `lib/libc{pp}.modules.json`, which describes them, but no module built from them. On
+another computer, a program is built with them in three steps: the module, the program, and the module's object
+linked with it:
+
+----
+$SDK/bin/clang++ --sysroot=$SDK/sysroot -std=c++23 --precompile \
+    -Wno-reserved-module-identifier \
+    $SDK/sysroot/share/libc++/v1/std.cppm -o std.pcm
+$SDK/bin/clang++ --sysroot=$SDK/sysroot -std=c++23 \
+    -fmodule-file=std=std.pcm -c hello.cpp -o hello.o
+$SDK/bin/clang++ --sysroot=$SDK/sysroot -c std.pcm -o std.o
+$SDK/bin/clang++ --sysroot=$SDK/sysroot hello.o std.o -o HELLO.EXE
+----
+
+`std.compat` is made the same way from `std.compat.cppm`, with `-fmodule-file=std=std.pcm`.
+
+CMake does not build them yet. Its `CXX_MODULE_STD`, which CMake 3.30 and later have, and its named modules in
+general, scan the sources with `clang-scan-deps`, which the SDK does not have: the system's knows nothing of DOS64's
+target and does not find libc{pp}'s headers. CMake also asks the compiler which standard library it has, and where
+`libc{pp}.modules.json` is, without the target the toolchain file gives, and gets no answer. On DOS64 itself
+the SDK's `\DEV` has neither the modules' sources nor `clang-scan-deps`. Headers work everywhere.
+
+=== Exceptions and RTTI
+
+Exceptions and RTTI are on, as on any system; `-fno-exceptions` and `-fno-rtti` turn them off for a program that does
+without. A DOS64 program follows Windows x64's calling convention, but its exceptions are unwound as Unix's are, not
+with Windows' SEH: the compiler puts DWARF unwind tables in the image's `.eh_frame` section, which the linker shortens
+to `.eh_fram`, and the personality routine is `+__gxx_personality_v0+`. To find the tables of a frame, libunwind asks
+DOS64 which image holds its address, with `DOS64_SYS_FIND_MODULE`, and reads that image's sections, whether it is the
+program or one of its DLLs.
+
+An exception that nothing catches, or one that leaves a `noexcept` function, ends the program through
+`std::terminate`. Its handler, unless `std::set_terminate` gave another, writes what the exception was to the standard
+error and calls `abort`, which writes its own message and ends the program with the exit code 3, as DOS's C compilers
+did:
+
+....
+libc++abi: terminating due to uncaught exception of type std::runtime_error: deep
+Abnormal program termination
+....
+
+The stack is not unwound then, so the destructors of the objects it holds do not run.
+
+=== Start and End
+
+The start-up code runs the constructors of the program's static objects before `main`. Within a translation unit
+they run in the order of their definitions. Between translation units, the order is the opposite of the linker's: the
+compiler lists each unit's in the `.ctors` section, in the order the objects are given to the linker, and the start-up
+code runs that list from its end, as MinGW does. `clang{pp} a.cpp b.cpp` thus constructs the objects of `b.cpp`
+first. A program that needs an order between units does not count on this, and builds its objects on first use, in a
+function's local static object, instead. Those are built once, the first time the function runs, even when several
+threads call it at once.
+
+Each static object with a destructor has it registered with `atexit` when it is constructed, as Clang does on
+Windows: when the program returns from `main` or calls `exit`, the destructors run in the opposite order of the
+constructions, mixed with the functions the program gave `atexit`, last registered first. `quick_exit`, `_Exit`,
+`abort` and `std::terminate` run none of them.
+
+Each of a program's threads has its own copy of its thread-local storage, so a `thread_local` object is one object
+for each thread: constructed when the thread first uses it, and destroyed when the thread ends, or when the program
+ends for the main thread. The Threads chapter tells more.
+
+=== Memory
+
+`operator new` takes its memory from `malloc`, and `operator new` with an alignment from `aligned_alloc`; when there is
+none, it calls the handler `std::set_new_handler` gave, if any, and tries again, else it throws `std::bad_alloc`, or
+gives a null pointer in its `nothrow` forms. `operator delete` gives the memory back with `free`. Memory comes from
+the C library's heap, which the C Library Reference describes: a program has the memory DOS64 does not use, far past
+the 640 KB of DOS's programs.
+
+=== The ABI
+
+DOS64's C{pp} ABI is the Itanium C{pp} ABI, which Clang and GCC follow on Unix, on a target whose images are PE32{plus}
+and whose functions follow Windows x64's calling convention:
+
+* names are mangled as Itanium says, not as Microsoft's compilers mangle them: `int dos::Shape::sides(long, wchar_t)`
+  is `_ZN3dos5Shape5sidesElw`, and libc{pp}'s classes are in `+std::__1+`, as
+  `+_ZNSt3__112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEEE+`; `extern "C"` names have no underscore before
+  them;
+* classes, virtual tables, RTTI and exceptions are laid out as Itanium says;
+* arguments go in RCX, RDX, R8 and R9 and on the stack, as on Windows x64: a member function gets `this` in RCX, and a
+  function that returns an object in memory gets its address in RCX, before `this`;
+* `long` has 32 bits, as on Windows, but `wchar_t` has 32 bits, as on Unix; `long double` is the x87's 80-bit
+  extended precision, in 16 bytes, and `operator new` aligns to 16 bytes.
+
+Objects and libraries compiled by Microsoft's compilers, or by MinGW's GCC, whose `wchar_t` has 16 bits and whose
+standard library is libstdc{pp}, cannot be linked with a DOS64 program; C{pp} code is compiled again with the SDK.
+
+=== DLLs
+
+A DLL written in C{pp} is built as a C DLL is, with `-shared`, the functions it exports marked
+`+__declspec(dllexport)+`. Since the libraries are static, each DLL has its own copy of libc{pp}, libc{pp}abi,
+libunwind and the C library, as each program has, with their state: its own heap, its own `std::cout` and `stdout`
+with their buffers, its own `errno`, handlers, locale and `atexit` list. Its static objects are constructed when the
+program that uses it starts, before the program's own, and destroyed when that program ends, after them.
+
+What crosses between a DLL and the program has to respect that:
+
+* Memory is given back by the image that allocated it. A `free`, and so an `operator delete`, of another image's
+  memory does nothing: a `std::string` or a `std::vector` made in a DLL and destroyed in the program leaks its memory.
+* Each image has its own copy of the RTTI of a type it uses, `std::runtime_error` among them, as on Windows, and
+  libc{pp} compares RTTI by the types' names, as it does there: a `catch` clause, `dynamic_cast` or
+  `typeid` in one image recognizes the types of another's objects. An exception that a DLL throws unwinds into the
+  program, as libunwind finds the frames of both, and the program catches it by its type. Two types of the same name
+  that are each local to their image, as those of an anonymous namespace, are taken for one type, as on Windows.
+* A DLL exports only what it marks `+__declspec(dllexport)+`: the libraries' own functions, libunwind's API among
+  them, stay inside it.
+
+A DLL's interface is best plain: C types, and memory that the DLL frees itself, as with C DLLs. An exception that
+leaves a DLL carries the DLL's memory with it, which the program's handler frees as its own, so that it leaks: a DLL
+catches its exceptions and turns them into error results before its functions return.

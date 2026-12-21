@@ -1,0 +1,331 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+// The C++ library's book: streams, locales, std::print, errors and random numbers on DOS64.
+
+== Streams, Locales and the Rest
+
+=== The Standard Streams
+
+`std::cin`, `std::cout`, `std::cerr` and `std::clog` read and write the C library's `stdin`, `stdout` and `stderr`,
+handles 0, 1 and 2. libc{pp} keeps no buffer of its own for them: each character goes to the C library's stream, so
+that the C{pp} and the C streams can be mixed in any order, and the C library's buffering is theirs. `stdout` is line
+buffered, so that `std::cout` writes out at each LF and at `std::flush`; `stderr` is not buffered; `std::clog` writes
+to `stderr` too. `std::cin` is tied to `std::cout`, which is flushed before each read, so that a prompt without an LF
+shows before the program waits.
+
+`std::ios::sync_with_stdio(false)` changes nothing in libc{pp}: its standard streams stay on the C library's, and the
+call only returns what the one before was given.
+
+The standard streams are text streams, whose LF is CR LF outside, as the C library's are. A program that writes binary
+data to its standard output, as a compressor does, makes `stdout` binary with `dos64_set_binary(stdout, 1)`, from
+`<dos64/stdio.h>`, before it writes. The console, as any character device, has its lines in CR LF in either mode.
+
+What a native program writes to the console is UTF-8, and what it reads from it too: DOS64's `CON` turns it into the
+active code page and back. A character the code page lacks is shown as the nearest it has, or `?`.
+When the standard output is redirected to a file, the file gets the UTF-8 bytes unchanged.
+
+=== Reading the Console
+
+The C library reads its handles with DOS64's calls, and the console gives what is read from it a line at a time:
+DOS64's `CON` reads the line, which the user edits as at DOS's prompt, with Backspace, Esc to start again, and DOS's
+template keys, F1 to F6, Insert and Delete, on the line typed before, then gives it whole when Enter is pressed. A line
+holds at most 255 characters. Neither libc{pp} nor the C library edits anything; `stdin` has a buffer of 1024 bytes,
+which takes the line as it comes.
+
+So `std::cin >> n` waits for a whole line, takes what it needs from it, and leaves the rest for the next read, as on
+any system. Ctrl+C on the line ends the program, or calls its handler of Ctrl+C. Ctrl+Z, or F6, gives the character
+1Ah, which is a character like the others to the C library: the console never ends, and a loop that reads lines with
+`std::getline(std::cin, line)` until it fails ends only at the end of a file or a pipe the standard input is
+redirected from, or with Ctrl+C at the console. A program that reads keys one by one, without a line, calls DOS64's
+console calls, described in the DOS64 SDK Reference.
+
+=== File Streams
+
+`std::ifstream`, `std::ofstream` and `std::fstream` open their files through the C library, as `fopen` does: libc{pp}
+turns their mode into a mode of `fopen`, which DOS64's `dos64_open` takes as the C Library Reference describes.
+`std::ios::ate` is left out of that mode, and makes libc{pp} go to the end of the file once it is open.
+
+[cols="3,1,3",options="header"]
+|===
+|`std::ios` mode |`fopen` |Opens
+
+|`out`, `out\|trunc` |`"w"` |To write, made empty, or made.
+|`app`, `out\|app` |`"a"` |To write at its end, or made.
+|`in` |`"r"` |To read. The file must exist.
+|`in\|out` |`"r{plus}"` |To read and write. The file must exist.
+|`in\|out\|trunc` |`"w{plus}"` |To read and write, made empty, or made.
+|`in\|app`, `in\|out\|app` |`"a{plus}"` |To read, and to write at its end, or made.
+|`out\|noreplace`, `out\|trunc\|noreplace` |`"wx"` |To write; made, or refused when it exists.
+|`in\|out\|trunc\|noreplace` |`"w{plus}x"` |To read and write; made, or refused when it exists.
+|===
+
+Each of these with `binary` has a `b` too, `"wb"`, `"r{plus}b"`, `"wbx"`, `"w{plus}bx"`, and opens a binary stream;
+any other combination, as `trunc` without `out`, or `in{vbar}out{vbar}noreplace` without `trunc`, does not open, and
+the stream fails. `std::ios::noreplace`, of C{pp}23, is DOS64's exclusive creation, `DOS64_OPEN_EXCLUSIVE`:
+a file that exists is not opened, and `errno` is `EEXIST`.
+
+A file's name is a DOS path, in UTF-8, as the File System chapter says; a `std::filesystem::path` is taken as it is.
+Devices open by their names, as `fopen` opens them: `std::ofstream printer("PRN")` writes to the printer.
+
+==== Text and Binary
+
+Without `std::ios::binary` a file stream is a text stream, as the C library's: each LF written is CR LF in the file,
+and each CR LF read is LF. With it, the file's bytes are read and written as they are, and so are the bytes of a
+structure or an array that a program writes with `write`. The following writes four numbers to a binary file and reads
+them back:
+
+[source,c++]
+----
+#include <cstdint>
+#include <fstream>
+#include <iostream>
+#include <vector>
+
+int main()
+{
+    std::vector<std::uint32_t> out{1, 10, 0x0A0D0A0D, 4000000000u};
+
+    std::ofstream file("NUMBERS.DAT", std::ios::binary);
+    file.write(reinterpret_cast<const char*>(out.data()),
+               static_cast<std::streamsize>(out.size() * 4));
+    file.close();
+
+    std::ifstream in("NUMBERS.DAT", std::ios::binary);
+    in.seekg(0, std::ios::end);
+    auto size = static_cast<std::size_t>(in.tellg());
+    in.seekg(0);
+
+    std::vector<std::uint32_t> back(size / 4);
+    in.read(reinterpret_cast<char*>(back.data()),
+            static_cast<std::streamsize>(size));
+
+    std::cout << size << " bytes:";
+    for (auto value : back)
+        std::cout << ' ' << std::hex << value;
+    std::cout << '\n';
+}
+----
+
+produces the following:
+
+....
+16 bytes: 1 a a0d0a0d ee6b2800
+....
+
+Without `std::ios::binary`, the 0Ah bytes of 10 and of the third number would be written as CR LF, and the file would
+have 19 bytes.
+
+==== Positions
+
+A file stream's positions have 64 bits: `std::streamoff` is `long long`, and libc{pp} seeks and tells with the C
+library's `dos64_fseek64` and `dos64_ftell64`, so that `seekg`, `seekp`, `tellg` and `tellp` reach past 2 GiB, where
+the C library's `fseek` and `ftell`, on a 32-bit `long`, stop.
+
+The positions are those of the file's bytes, which a binary stream reads as they are. In a text stream they are not:
+a stream that has read lines ending in CR LF and holds some of them in its buffer counts the CR LF of each of those
+lines as one byte when it gives its position, so that `tellg` gives a position past the right one by a byte for each
+line not yet read, and the stream, which goes back to that position to give it, reads on from there, past what it had
+not given yet. A program that takes or sets positions in a file reads it as a binary stream, and turns its CR LF
+into LF itself if it needs to. Writing has no such trouble: `tellp` and `seekp` are right in either mode.
+
+==== The Native Handle
+
+C{pp}26's `native_handle()` of a file stream, with `-std=c{plus}{plus}26`, gives the DOS64 handle of its file, an
+`int`, as the C library's `dos64_fileno` gives it, for DOS64's calls on the same file, as `dos64_lock` or
+`dos64_is_console`. The stream keeps it: the program does not close it.
+
+=== Wide Streams and Conversions
+
+`wchar_t` has 32 bits and holds a Unicode character, and the narrow text of DOS64, its files, file names and console,
+is UTF-8. `std::wcout`, `std::wcin`, `std::wofstream` and the other wide streams convert between the two with the
+locale's `std::codecvt<wchar_t, char, std::mbstate_t>`, which converts with the C library's `wcrtomb`, `mbrtowc` and
+their kin: UTF-32 inside, UTF-8 outside, in the `"C"` locale, the only one. `std::wcout << L"\u20AC"` writes the three
+bytes of the euro sign's UTF-8 to `stdout`, and `std::wofstream` writes UTF-8 to its file, with CR LF as a text stream.
+Bytes that are not UTF-8 end a wide input stream there, as the end of its file would.
+
+The C library's `MB_CUR_MAX` is 4, as a character takes up to 4 bytes in UTF-8, so that the facet's `encoding()` is
+0, a width that varies, and its `max_length()` 4. A wide file stream's positions are then those of its bytes, which
+`tellg` and `tellp` give, with the characters read but not yet taken measured back in UTF-8, and `seekg` and `seekp` go
+back to; a move by a number of characters from the current position or the end, with an offset other than 0, fails,
+as the standard has it for such encodings.
+
+The conversions of `char8_t`, `char16_t` and `char32_t`, `std::codecvt<char16_t, char8_t, std::mbstate_t>` and the
+others, and the deprecated `std::codecvt_utf8`, `std::codecvt_utf16` and `std::wstring_convert` are libc{pp}'s own,
+the same on every system: they do not depend on the C library.
+
+=== Formatting and Printing
+
+`std::format`, `std::format_to` and `std::vformat` are libc{pp}'s, the same on every system. Numbers are written with
+`std::to_chars`, without the locale, unless their format has `L`, which takes the global locale's `std::numpunct`: in
+the `"C"` locale, `.` and no grouping, so that `L` changes nothing on DOS64. `long double`, which has 80 bits and a
+64-bit mantissa on DOS64, is formatted as a `double`, as libc{pp} does on every system.
+
+[source,c++]
+----
+#include <format>
+#include <numbers>
+#include <print>
+
+int main()
+{
+    double pi = std::numbers::pi;
+
+    std::println("[{:>10}] [{:<10}] [{:^10}]", 42, 42, 42);
+    std::println("{:#x} {:#o} {:#b} {:08X}", 255, 8, 5, 48879u);
+    std::println("{:+} {:e} {:.3f} {:g}", 7, pi, pi, 1234567.0);
+    std::println("{:L} {:.2Lf}", 1234567, 1234.5);
+    std::println("{}", 0.1 + 0.2);
+
+    std::string line = std::format("{1} {0}", "world", "hello");
+    std::println("{}", line);
+}
+----
+
+produces the following:
+
+....
+[        42] [42        ] [    42    ]
+0xff 010 0b101 0000BEEF
++7 3.141593e+00 3.142 1.23457e+06
+1234567 1234.50
+0.30000000000000004
+hello world
+....
+
+`std::print` and `std::println`, of C{pp}23, write the formatted text to the C stream they are given, `stdout` when
+none is, with `fwrite`, as it is: UTF-8, which the console turns into its code page. They do the same whether the
+stream is the console or a file: libc{pp} looks for a terminal only on Windows, where it writes to the console with
+Windows' wide calls. The function libc{pp} keeps for that check on other systems, which asks `dos64_is_console` on
+DOS64, is in the library for programs built with older headers, and nothing calls it. With a stream, `std::print`
+writes through `std::ostream`, as `<<` does.
+
+The functions `std::to_chars` and `std::from_chars` of `<charconv>` are libc{pp}'s too, without the locale and
+without the C library: `from_chars` parses with the code libc{pp} shares with LLVM's libc, for `float` and `double`.
+`to_chars` of a `long double` converts it to `double` first, as on every system.
+
+The streams' `<<` and `>>` of numbers go through the locale's `std::num_put` and `std::num_get`, which format with the
+C library's `snprintf`: `std::cout << 1234567.0` writes `1.23457e+06`, as on any system.
+
+=== Locales
+
+The C library has one locale, `"C"`, and libc{pp}'s locales rest on it: a `std::locale` of any name is the `"C"`
+locale, under its name, or is not made.
+
+* `std::locale::classic()` and the global locale, until `std::locale::global` changes it, are named `"C"`.
+* `std::locale("")`, the user's locale, is the `"C"` locale named `""`: libc{pp} keeps the name a locale is given, and
+  DOS64 takes the empty name for `"C"`. It behaves as `std::locale::classic()`, but is not equal to it, as two locales
+  with names are equal when their names are. `std::locale("POSIX")` is the same, named `"POSIX"`.
+* A locale of any other name, as `std::locale("es_ES.UTF-8")`, throws `std::runtime_error`, whose `what()` names the
+  first facet that could not be made: `collate_byname<char>::collate_byname failed to construct for es_ES.UTF-8`. So do
+  the `_byname` facets of such a name, and the constructors that combine a locale with a named one's categories.
+
+What the facets of the `"C"` locale give:
+
+* `std::numpunct`: `.` for the decimal point and no grouping; `"true"` and `"false"`.
+* `std::ctype<char>` and `std::ctype<wchar_t>`: ASCII's classes alone. Characters above 127, the bytes of UTF-8 and the
+  wide characters beyond ASCII, have no class, not even `print`, and `toupper` and `tolower` leave them as they are.
+* `std::collate`: the order of the characters' codes. `char` strings are compared as unsigned bytes, as the C
+  library's `strcoll` compares them, so that UTF-8 text sorts by its characters' codes and the bytes above 127 come
+  after ASCII's, in `std::locale::classic()` and the global locale as in a locale made by name, as `std::locale("")`.
+* `std::time_put` and `std::time_get`: English, as the C library's `strftime` writes in the `"C"` locale.
+* `std::moneypunct`: no currency symbol, no grouping and no fractional digits.
+* `std::messages`: no catalogs; `open` fails.
+
+DOS64's country, with its decimal separator, its date format and its currency, is not a locale: a program that writes
+numbers, dates or money in the user's way reads it with `dos64_get_country`, described in the DOS64 SDK Reference, and
+writes them with it. C{pp}26's `std::text_encoding::environment()`, and a locale's `encoding()`, is UTF-8, DOS64's
+encoding in every locale.
+
+=== Errors
+
+`std::error_code` and `std::system_error` take their values from the C library's `errno`, whose numbers are Linux's,
+and their messages from its `strerror`. The two categories are distinct objects, `std::generic_category()` named
+`"generic"` and `std::system_category()` named `"system"`, so that an error code of one is not equal to one of the
+other with the same value, but on DOS64 they have the same messages, and `std::system_category()` takes each of its
+values for the generic one: an error code of either compares equal to the `std::errc` of its value. The library's own
+errors, from `<filesystem>`, file streams and threads, are of the generic category.
+
+A program that calls DOS64 itself turns DOS64's errors into `errno` values with `dos64_to_errno` first:
+
+[source,c++]
+----
+#include <dos64/dos64.h>
+#include <iostream>
+#include <system_error>
+
+int main()
+{
+    int64_t handle = dos64_open("SETUP.INI", DOS64_OPEN_READ, 0);
+    try {
+        if (handle < 0)
+            throw std::system_error(dos64_to_errno(handle),
+                                    std::generic_category(), "SETUP.INI");
+        dos64_close(handle);
+    } catch (const std::system_error& e) {
+        std::cerr << e.what() << '\n';
+        if (e.code() == std::errc::no_such_file_or_directory)
+            return 2;
+        return 1;
+    }
+}
+----
+
+Without the file, it writes `SETUP.INI: No such file or directory` and ends with the exit code 2.
+
+=== Random Numbers
+
+`std::random_device` reads DOS64's `RANDOM$` device through DOS64's calls: each number it gives opens the device,
+reads 4 bytes from it and closes it, and an error in any of them throws `std::system_error`. It takes the tokens
+`"/dev/urandom"`, its default, and `"RANDOM$"`; any other throws `std::system_error` with `ENOENT`. Its `entropy()` is
+32, the bits of its `unsigned int`.
+
+`RANDOM$` gives bytes without end. DOS64 makes them from a state of 64 bits that it mixes, at each 8 bytes, with the
+processor's RDRAND, when it has one, its time stamp counter and the HPET's time, through splitmix64; what a program
+writes to `RANDOM$` is mixed into the state too. With RDRAND the bytes are good for keys; without it, they are good
+for games and seeds, but not for keys.
+
+`std::random_device` is for seeds: the engines of `<random>`, which are libc{pp}'s and the same on every system, give
+the numbers, and give the same ones everywhere from the same seed.
+
+[source,c++]
+----
+#include <iostream>
+#include <random>
+
+int main()
+{
+    std::random_device device;
+    std::mt19937_64 engine(
+        (static_cast<std::uint64_t>(device()) << 32) | device());
+    std::uniform_int_distribution<int> die(1, 6);
+
+    std::cout << "entropy " << device.entropy() << ", dice:";
+    for (int i = 0; i < 5; ++i)
+        std::cout << ' ' << die(engine);
+    std::cout << '\n';
+}
+----
+
+=== Regular Expressions
+
+`<regex>` works, as libc{pp} has it on every system, with the `"C"` locale's facets: `[[:alpha:]]`, `\w`, `\d` and the
+other classes know ASCII alone, `std::regex::icase` folds ASCII's letters alone, and ranges and `std::regex::collate`
+compare characters by their values. A pattern of UTF-8 text matches the same bytes in the text, but a class or a `.`
+takes a byte, not a character: a program that matches characters beyond ASCII one by one uses `std::wregex` on wide
+strings, where `.` takes a character, though the classes still know ASCII alone.
