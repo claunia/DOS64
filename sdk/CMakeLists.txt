@@ -353,14 +353,15 @@ ExternalProject_Add(sdk-zlib
     DEPENDS sdk-libc sdk-builtins sdk-libdos64)
 
 # mbedTLS's primitives for loadable drivers, without SIMD: libmbedcrypto_driver, configured by
-# <mbedtls/driver_config.h> (D148).
+# <mbedtls/driver_config.h> (D148), and libmbedtls_driver, with TLS and certificates, by <mbedtls/driver_tls_config.h>
+# (D288).
 ExternalProject_Add(sdk-mbedtls-driver
     SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/mbedtls/driver"
     BINARY_DIR "${DOS64_SDK_DIR}/mbedtls-driver-build"
     DOWNLOAD_COMMAND ""
     CMAKE_ARGS ${sdk_cmake_args} "-DMBEDTLS_SOURCE=${mbedtls_source}"
     BUILD_ALWAYS ON
-    INSTALL_BYPRODUCTS "${DOS64_SYSROOT}/lib/libmbedcrypto_driver.a"
+    INSTALL_BYPRODUCTS "${DOS64_SYSROOT}/lib/libmbedcrypto_driver.a" "${DOS64_SYSROOT}/lib/libmbedtls_driver.a"
     DEPENDS sdk-mbedtls)
 
 # <dos64/tls.h>: a TLS client over DOS64's sockets, on mbedTLS.
@@ -383,7 +384,8 @@ set(DOS64_SDK_LIBRARIES
     "${DOS64_SYSROOT}/lib/libdos64.a" "${DOS64_SYSROOT}/lib/libunwind.a" "${DOS64_SYSROOT}/lib/libc++.a"
     "${DOS64_SYSROOT}/lib/libc++abi.a" "${DOS64_SYSROOT}/lib/libmbedtls.a" "${DOS64_SYSROOT}/lib/libmbedx509.a"
     "${DOS64_SYSROOT}/lib/libmbedcrypto.a" "${DOS64_SYSROOT}/lib/libdos64tls.a"
-    "${DOS64_SYSROOT}/lib/libmbedcrypto_driver.a" "${DOS64_SYSROOT}/lib/libzstd.a" "${DOS64_SYSROOT}/lib/libz.a"
+    "${DOS64_SYSROOT}/lib/libmbedcrypto_driver.a" "${DOS64_SYSROOT}/lib/libmbedtls_driver.a"
+    "${DOS64_SYSROOT}/lib/libzstd.a" "${DOS64_SYSROOT}/lib/libz.a"
     CACHE INTERNAL "")
 
 # Programs built with the SDK, as a user of the SDK would build them: external projects with the toolchain file. The

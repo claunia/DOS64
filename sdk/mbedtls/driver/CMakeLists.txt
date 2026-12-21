@@ -37,5 +37,15 @@ target_compile_definitions(mbedcrypto_driver PRIVATE "MBEDTLS_CONFIG_FILE=\"driv
 target_compile_options(mbedcrypto_driver PRIVATE -ffreestanding -mgeneral-regs-only -mno-stack-arg-probe)
 set_target_properties(mbedcrypto_driver PROPERTIES C_STANDARD 17)
 
-install(TARGETS mbedcrypto_driver ARCHIVE DESTINATION lib)
-install(FILES driver_config.h DESTINATION include/mbedtls)
+# libmbedtls_driver: all of mbedTLS that driver_tls_config.h asks for, each source compiling to nothing when its
+# module is left out, for drivers that need TLS and certificates (D288).
+file(GLOB tls_sources "${library}/*.c")
+add_library(mbedtls_driver STATIC platform.c string.c format.c strchr.c strncmp.c strncpy.c strstr.c ${tls_sources})
+target_include_directories(mbedtls_driver PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${MBEDTLS_SOURCE}/include"
+                                                  "${library}")
+target_compile_definitions(mbedtls_driver PRIVATE "MBEDTLS_CONFIG_FILE=\"driver_tls_config.h\"")
+target_compile_options(mbedtls_driver PRIVATE -ffreestanding -mgeneral-regs-only -mno-stack-arg-probe)
+set_target_properties(mbedtls_driver PROPERTIES C_STANDARD 17)
+
+install(TARGETS mbedcrypto_driver mbedtls_driver ARCHIVE DESTINATION lib)
+install(FILES driver_config.h driver_tls_config.h DESTINATION include/mbedtls)
