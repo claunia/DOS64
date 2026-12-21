@@ -2448,9 +2448,7 @@ static void ra_init_92c(rtl8xxxu *r)
 
     write_1(r, R92C_INIDATA_RATE_SEL(R92C_MACID_BSS), r->link.max_rate);
 
-    if(r->link.bw40)
-        trace(r, "on the network's 40 MHz: frames received at 40 MHz; those sent at the firmware's rate go at 20 MHz, "
-                 "as FreeBSD's rtwn sends them");
+    if(r->link.bw40) trace(r, "on the network's 40 MHz: frames received and sent at 40 MHz");
 
     char fastest[16];
 
@@ -2630,9 +2628,9 @@ static void calibrate(void *slot)
 }
 
 /**
- * The rate data goes to the access point at: the RTL8188E's AMRR's choice, at 40 MHz on the network's 40; for the
+ * The rate data goes to the access point at, at 40 MHz on the network's 40: the RTL8188E's AMRR's choice; for the
  * RTL8188C and RTL8192C, whose firmware tells the host nothing of its choice, the fastest rate its rate adaptation is
- * allowed, at 20 MHz, as their frames go even on the network's 40 MHz.
+ * allowed.
  */
 static int wifi_get_rate(void *context, dos64_wifi_rate *rate)
 {
@@ -2643,7 +2641,7 @@ static int wifi_get_rate(void *context, dos64_wifi_rate *rate)
     unsigned index = r->chip & RTL8XXXU_CHIP_88E ? r->link.ladder[r->amrr.rate] : r->link.max_rate;
     bool     sgi   = index >= RTL8XXXU_RATE_MCS0 && r->link.short_gi;
 
-    bool wide = index >= RTL8XXXU_RATE_MCS0 && r->link.bw40 && (r->chip & RTL8XXXU_CHIP_88E);
+    bool wide = index >= RTL8XXXU_RATE_MCS0 && r->link.bw40;
 
     rate->kbps  = rtl8xxxu_rate_kbps(index, wide, sgi);
     rate->mcs   = index >= RTL8XXXU_RATE_MCS0 ? (uint8_t)(index - RTL8XXXU_RATE_MCS0) : DOS64_WIFI_NO_MCS;

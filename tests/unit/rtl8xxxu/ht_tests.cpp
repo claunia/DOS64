@@ -295,7 +295,8 @@ TEST(Rtl8xxxuHt, DescriptorOfAQosDataFrameAtTheFirmwaresRate)
     // RTS at OFDM's 24, QoS with the layer's sequence number, no driver's rate: the firmware chooses.
     EXPECT_EQ(le32(d + 16), 0x00000048u);
     EXPECT_EQ(d[14] | d[15] << 8, 0x0009);
-    EXPECT_EQ(le32(d + 20), 0x0001FF0Bu);
+    // The firmware's rate, with the short GI the access point has at 20 MHz.
+    EXPECT_EQ(le32(d + 20), 0x0001FF0Bu | R92C_TXDW5_SGI);
 
     // A frame without QoS keeps the chip's sequence numbers, in the best effort queue.
     f = data_frame(false, 0);
@@ -569,8 +570,20 @@ TEST(Rtl8xxxu40Mhz, DescriptorsAt40Mhz)
     rtl8xxxu_tx_link_descriptor(d, f.data(), f.size(), RTL8XXXU_CHIP_88E, &link, RTL8XXXU_RATE_OFDM54, true);
     EXPECT_EQ(le32(d + 16), 0x00000148u);
 
-    // The firmware's rate, on the RTL8188C: as FreeBSD's rtwn sends it, without the 40 MHz bits.
+    // The firmware's rate, on the RTL8188C: the 40 MHz bits too, which its firmware takes, and the short GI.
     ASSERT_TRUE(rtl8xxxu_link_init(&link, RTL8XXXU_CHIP_88C, &p));
     rtl8xxxu_tx_link_descriptor(d, f.data(), f.size(), RTL8XXXU_CHIP_88C, &link, -1, false);
+    EXPECT_EQ(le32(d + 16), 0x00000048u | R92C_TXDW4_DATA_BW40 | 2u << 20);
+    EXPECT_EQ(le32(d + 20) & R92C_TXDW5_SGI, R92C_TXDW5_SGI);
+
+    // On a network of 20 MHz, neither the 40 MHz bits nor, without the access point's short GI at 20 MHz, the GI.
+    auto narrow = peer_40mhz(11, 3, DOS64_WIFI_HT_SHORT_GI_40);
+
+    narrow.flags &= ~DOS64_WIFI_PEER_40MHZ;
+    narrow.wide.width  = 20;
+    narrow.wide.center = narrow.channel;
+    ASSERT_TRUE(rtl8xxxu_link_init(&link, RTL8XXXU_CHIP_88C, &narrow));
+    rtl8xxxu_tx_link_descriptor(d, f.data(), f.size(), RTL8XXXU_CHIP_88C, &link, -1, false);
     EXPECT_EQ(le32(d + 16), 0x00000048u);
+    EXPECT_EQ(le32(d + 20) & R92C_TXDW5_SGI, 0u);
 }

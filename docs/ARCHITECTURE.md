@@ -5366,9 +5366,12 @@ firmware tells the host nothing of its choice, so it is the fastest rate the mas
 network's 40 MHz, which the layer gives the device only when it declared it, the chips tune as `rtwn_set_chan()`'s
 40 MHz path, which OpenBSD has for the RTL8188E as for the others but never takes, the radio on the channel between
 the primary and the secondary one as FreeBSD tunes it, where OpenBSD leaves an "XXX center freq!", with the
-transmit power of 40 MHz. The RTL8188E's frames at AMRR's MCS carry the descriptor's 40 MHz width and side; those the
-RTL8188C and RTL8192C's firmware chooses the rate of go without them, at 20 MHz, as FreeBSD's `rtwn` sends them,
-until real hardware shows that the firmware takes them: those chips receive at 40 MHz and send at 20 MHz's rates.
+transmit power of 40 MHz. The RTL8188E's frames at AMRR's MCS carry the descriptor's 40 MHz width and side, and so
+do those the RTL8188C and RTL8192C's firmware chooses the rate of, which FreeBSD's `rtwn` sends without them. An
+RTL8188CUS's frames, captured from the air by a second adapter in monitor mode, went at MCS 7 on 20 MHz (65 Mbit/s)
+without the bits and at MCS 7 on 40 MHz (135 Mbit/s) with them, with less than half the retries; its upload went
+from 6.1 to 9.5 Mbit/s. Their descriptor asks for the short guard interval too, as the MACID configuration does;
+whether the firmware takes it is not known, as the capturing adapter's driver tells no guard interval.
 
 ### D290: The 802.11 layer's scan: ABI 15's Wi-Fi device, its timing, and the Wi-Fi system calls
 

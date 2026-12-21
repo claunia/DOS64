@@ -239,9 +239,14 @@ size_t rtl8xxxu_tx_link_descriptor(uint8_t *descriptor, const uint8_t *frame, si
     }
 
     // At 40 MHz, FreeBSD's r92c_tx_set_ht40(): the frame's width and its secondary channel's side, at an MCS of the
-    // driver's; a frame at the firmware's rate stays without them, as FreeBSD's rtwn sends it, at 20 MHz.
-    if(link->bw40 && rate_index >= RTL8XXXU_RATE_MCS0)
-        txdw4 |= R92C_TXDW4_DATA_BW40 | SM(R92C_TXDW4_DATA_SCO, (uint32_t)link->sco);
+    // driver's or at the firmware's rate. The RTL8188C's firmware sends at 20 MHz without them, at 40 MHz with them,
+    // as an RTL8188CUS's frames, captured from the air, show. Its short guard interval is asked for in the descriptor
+    // too, as in the MACID configuration.
+    bool ht = rate_index >= RTL8XXXU_RATE_MCS0 || (rate_index < 0 && link->ht);
+
+    if(ht && link->bw40) txdw4 |= R92C_TXDW4_DATA_BW40 | SM(R92C_TXDW4_DATA_SCO, (uint32_t)link->sco);
+
+    if(rate_index < 0 && link->ht && link->short_gi) txdw5 |= R92C_TXDW5_SGI;
 
     // The frame's sequence number; one without QoS has the chip's own.
     txdseq = (uint16_t)((frame[22] | frame[23] << 8) >> 4);
