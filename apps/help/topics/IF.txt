@@ -18,7 +18,10 @@ for that exact code.
 
 EXIST finds hidden, system and read-only files too, but never directories:
 use ISDIR or DIREXIST for those, which also hold for a root such as C:\.
-ISLABEL looks for a label in the batch file running.
+A device such as NUL is in every directory that exists, as in DOS, so the
+old test IF EXIST C:\TEMP\NUL holds when C:\TEMP is a directory, and
+IF EXIST D:\NUL when drive D: is there. ISLABEL looks for a label in the
+batch file running.
 
 Conditions joined by .AND., .OR. and .XOR. are checked from left to right,
 without precedence; use parentheses to group them. NOT applies to the

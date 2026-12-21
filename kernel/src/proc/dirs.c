@@ -55,6 +55,7 @@ typedef struct
     int        drive;
     uint8_t    attributes;
     bool       hide_passwords;  ///< The volume keeps passwords in a file of each directory, which no search shows.
+    bool       device;          ///< A search for a device, which found it and has no more.
     char       pattern[FS_NAME_MAX];
 } search;
 
@@ -92,7 +93,7 @@ static int64_t search_next(search *s, dos64_find_data *out)
     fs_entry  e;
     fs_status status;
 
-    if(!vfs_valid(s->volume)) return SYSCALL_ERROR(DOS64_E_NO_MORE_FILES);
+    if(s->device || !vfs_valid(s->volume)) return SYSCALL_ERROR(DOS64_E_NO_MORE_FILES);
 
     while((status = s->volume->driver->dir_read(s->dir, &e)) == FS_OK)
         if(matches(s, &e))
@@ -116,8 +117,12 @@ static void search_close(search *s)
 {
     if(!s->owner) return;
 
-    s->volume->driver->dir_close(s->dir);
-    vfs_release(s->volume);
+    if(!s->device)
+    {
+        s->volume->driver->dir_close(s->dir);
+        vfs_release(s->volume);
+    }
+
     s->owner = 0;
 }
 
@@ -152,6 +157,7 @@ static int64_t search_open(const char *path, uint8_t attributes, const passwords
         return status == FS_NOT_DIRECTORY ? SYSCALL_ERROR(DOS64_E_PATH_NOT_FOUND) : syscall_fs_error(status);
 
     s->owner          = p->id;
+    s->device         = false;
     s->attributes     = attributes;
     s->hide_passwords = !fs_password_drdos_volume(s->volume);
     vfs_hold(s->volume);
@@ -170,14 +176,53 @@ static int64_t user_path(char *path, const char *from, passwords_given *given)
     return status;
 }
 
+/**
+ * Finds a device, as DOS did: in any directory that exists, whatever the attributes asked for, with its name and no
+ * size or dates. "IF EXIST C:\TEMP\NUL" finds NUL while C:\TEMP is a directory.
+ */
+static int64_t find_device(const char *path, const char *device, dos64_find_data *out)
+{
+    process *p = process_current();
+    search  *s = NULL;
+
+    for(int i = 0; i < SEARCHES && !s; i++)
+        if(!searches[i].owner) s = &searches[i];
+
+    if(!s || !p) return SYSCALL_ERROR(DOS64_E_TOO_MANY_OPEN);
+
+    dos64_find_data data;
+
+    base_memset(&data, 0, sizeof(data));
+    data.info.drive = (uint8_t)(path[0] && path[1] == ':' ? (path[0] | 0x20) - 'a' : vfs_current_drive());
+    base_strlcpy(data.short_name, device, sizeof(data.short_name));
+    base_strlcpy(data.name, device, sizeof(data.name));
+
+    int64_t status = user_write(out, &data, sizeof(data));
+
+    if(status < 0) return status;
+
+    *s = (search){.owner = p->id, .device = true};
+
+    return (int64_t)(s - searches) + 1;
+}
+
 static int64_t sys_find_first(syscall_frame *frame)
 {
-    char            path[PATH_BYTES];
+    char            path[PATH_BYTES], device[9];
     search         *s;
     passwords_given given;
     int64_t         status = user_path(path, (const char *)SYSCALL_ARG0(frame), &given);
 
-    if(status >= 0) status = search_open(path, (uint8_t)SYSCALL_ARG1(frame), &given, &s);
+    if(status >= 0)
+    {
+        fs_status named = vfs_device(path, device);
+
+        if(named == FS_OK) return find_device(path, device, (dos64_find_data *)SYSCALL_ARG2(frame));
+
+        if(named == FS_NOT_DIRECTORY) return SYSCALL_ERROR(DOS64_E_PATH_NOT_FOUND);
+
+        status = search_open(path, (uint8_t)SYSCALL_ARG1(frame), &given, &s);
+    }
 
     if(status < 0) return status;
 
@@ -693,7 +738,11 @@ int64_t dirs_true_path(const char *path, bool short_names, char *out, size_t siz
     int        drive;
     fs_volume *volume;
 
-    if(vfs_device(path, device)) return (int64_t)base_strlcpy(out, device, size);
+    fs_status named = vfs_device(path, device);
+
+    if(named == FS_OK) return (int64_t)base_strlcpy(out, device, size);
+
+    if(named == FS_NOT_DIRECTORY) return SYSCALL_ERROR(DOS64_E_PATH_NOT_FOUND);
 
     if(vfs_resolve(path, &drive, canonical, sizeof(canonical)) != FS_OK) return SYSCALL_ERROR(DOS64_E_PATH_NOT_FOUND);
 

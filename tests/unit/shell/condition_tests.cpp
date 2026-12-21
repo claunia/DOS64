@@ -31,8 +31,9 @@
 namespace
 {
 
-std::set<std::string> files = {"A.TXT", "B.TXT"}, directories = {"DOS"}, variables = {"PATH"};
-int                   level = 3;
+std::set<std::string> files = {"A.TXT", "B.TXT", "C:\\TEMP\\NUL", "C:\\MY FILES\\NUL"}, directories = {"DOS"},
+                      variables = {"PATH"};
+int                   level     = 3;
 
 bool in(const std::set<std::string> &set, const char *name)
 {
@@ -114,6 +115,11 @@ TEST(ShellCondition, StatusTests)
     EXPECT_TRUE(truth("EXIST \"b.txt\""));
     EXPECT_FALSE(truth("exist c.txt"));
     EXPECT_TRUE(truth("isdir dos"));
+
+    // DOS's test for a directory, which the system's search answers: the path reaches the test whole.
+    EXPECT_TRUE(truth("exist C:\\TEMP\\NUL"));
+    EXPECT_TRUE(truth("not exist C:\\NOSUCH\\NUL"));
+    EXPECT_TRUE(truth("exist \"C:\\My Files\\NUL\""));
     EXPECT_TRUE(truth("direxist dos"));
     EXPECT_TRUE(truth("defined path"));
     EXPECT_FALSE(truth("defined nothing"));

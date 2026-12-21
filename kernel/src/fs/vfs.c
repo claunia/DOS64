@@ -561,15 +561,50 @@ bool vfs_valid(fs_volume *volume)
     return true;
 }
 
-bool vfs_device(const char *path, char device[9])
+fs_status vfs_device(const char *path, char device[9])
 {
     char         canonical[FS_PATH_MAX];
     int          drive;
     fs_path_kind kind;
 
-    return fs_path_resolve(path, vfs_assigned(current_drive), directory_of, NULL, canonical, sizeof(canonical), &drive,
-                           &kind) == FS_PATH_OK &&
-           kind == FS_PATH_DEVICE && fs_device_name(canonical, device);
+    if(fs_path_resolve(path, vfs_assigned(current_drive), directory_of, NULL, canonical, sizeof(canonical), &drive,
+                       &kind) != FS_PATH_OK ||
+       kind != FS_PATH_DEVICE || !fs_device_name(canonical, device))
+        return FS_NOT_FOUND;
+
+    // What precedes the device's name: nothing, "X:", or a directory ending with its separator.
+    size_t length = base_strlen(path);
+
+    while(length && path[length - 1] != '\\' && path[length - 1] != '/' && !(length == 2 && path[1] == ':')) length--;
+
+    if(!length) return FS_OK;
+
+    char directory[FS_PATH_MAX];
+
+    if(length >= sizeof(directory)) return FS_NAME_INVALID;
+
+    base_memcpy(directory, path, length);
+    directory[length] = '\0';
+
+    // A server's share has its devices on the server.
+    if((directory[0] == '\\' || directory[0] == '/') && (directory[1] == '\\' || directory[1] == '/')) return FS_OK;
+
+    // As on DOS, a device is in every directory that exists, and in \DEV, which needs none: "C:\TEMP\NUL" names NUL
+    // while C:\TEMP is a directory, which makes IF EXIST C:\TEMP\NUL DOS's test for a directory.
+    const char *below = directory[1] == ':' ? directory + 2 : directory;
+
+    if(!base_strcasecmp(below, "\\DEV\\") || !base_strcasecmp(below, "/DEV/"))
+    {
+        if(below == directory) return FS_OK;
+
+        base_strlcpy(directory + 2, "\\", sizeof(directory) - 2);
+    }
+
+    fs_volume *volume;
+    fs_entry   entry;
+    fs_status  status = vfs_lookup(directory, &volume, &entry);
+
+    return status == FS_OK && (entry.attributes & FS_ATTR_DIRECTORY) ? FS_OK : FS_NOT_DIRECTORY;
 }
 
 fs_status vfs_parent(const char *path, int *drive, fs_volume **volume, fs_entry *directory, char *name, size_t size)

@@ -149,9 +149,13 @@ static fs_status open_entry(fs_volume *volume, const fs_entry *entry, uint32_t m
 static int64_t open_path(const char *path, uint32_t mode, uint8_t attributes, const passwords_given *given,
                          open_file **out)
 {
-    char device[9];
+    char      device[9];
+    fs_status named = vfs_device(path, device);
 
-    if(vfs_device(path, device)) return open_device(device, mode, out);
+    if(named == FS_OK) return open_device(device, mode, out);
+
+    // A device in a directory that is not there, as DOS: "C:\NOSUCH\NUL" is no NUL.
+    if(named == FS_NOT_DIRECTORY) return SYSCALL_ERROR(DOS64_E_PATH_NOT_FOUND);
 
     // Its directories need their passwords, and an existing file one for reading or writing, as its level says.
     uint16_t  needs   = (mode & DOS64_OPEN_ACCESS) == DOS64_OPEN_WRITE ? FS_DRDOS_NEEDS_WRITE

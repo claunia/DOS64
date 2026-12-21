@@ -153,8 +153,12 @@ void vfs_release(fs_volume *volume);
 /** False for a volume whose media went away: its files must not be used. */
 bool vfs_valid(fs_volume *volume);
 
-/** True when a path names a character device, in any directory: "NUL", "C:\\TEMP\\NUL.TXT". */
-bool vfs_device(const char *path, char device[9]);
+/**
+ * Whether a path names a character device, as DOS did: in any directory that exists, and in \\DEV, "NUL",
+ * "C:\\TEMP\\NUL.TXT", "C:\\DEV\\COM1". FS_OK when it does, with its name in @p device; FS_NOT_DIRECTORY when it
+ * names one in a directory or on a drive that is not there ("path not found"); FS_NOT_FOUND when it names no device.
+ */
+fs_status vfs_device(const char *path, char device[9]);
 
 /**
  * Finds the directory a path's last name would go in, for creating it: the drive, the volume, the directory entry and
