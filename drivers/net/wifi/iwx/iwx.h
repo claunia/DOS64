@@ -269,18 +269,105 @@ extern "C"
     bool iwx_build_queue(iwx_command *c, int cmd_version, uint8_t sta_id, uint8_t tid, unsigned slots,
                          uint64_t descriptors, uint64_t byte_counts);
 
-    /** The smart FIFO in its full on state without a network, iwx_sf_config(IWX_SF_FULL_ON). */
-    void iwx_build_sf_full_on(iwx_command *c);
-
     /** The rate_n_flags of a frame sent at @p rate, in 500 kbit/s, as iwx_tx_fill_cmd() for a management frame. */
     uint32_t iwx_rate_n_flags(unsigned rate, int version);
 
     /**
      * The TX command of an 802.11 frame of @p length bytes: its header, @p header bytes of it, goes in the command, of
-     * the AX210's layout when @p gen3. The size of the command, without its header.
+     * the AX210's layout when @p gen3, padded to 4 bytes. Never encrypted by the firmware: the 802.11 layer gives
+     * protected frames encrypted. @p rate_n_flags is the rate to send at, 0 for the firmware's rate scaling; @p flags
+     * adds IWX_TX_FLAGS_* to those. The size of the command, without its header and padding.
      */
     size_t iwx_build_tx(uint8_t *command, bool gen3, const uint8_t *frame, size_t header, size_t length,
-                        uint32_t rate_n_flags);
+                        uint32_t rate_n_flags, uint32_t flags);
+
+    /**
+     * iwx_tx_fill_cmd()'s choice for a frame: a management, control or group frame at @p rate, in 500 kbit/s; a data
+     * frame to the access point at the firmware's rate scaling when @p rate_scaling, else at @p data_rate. An EAPOL
+     * frame goes at high priority. Its rate_n_flags in @p rate_n_flags, 0 for rate scaling; its IWX_TX_FLAGS_*.
+     */
+    uint32_t iwx_tx_flags(const uint8_t *frame, size_t length, bool rate_scaling, unsigned rate, unsigned data_rate,
+                          int version, uint32_t *rate_n_flags);
+
+    /// Station mode (iwx_auth(), iwx_run(), iwx_run_stop(), iwx_deauth()).
+
+#define IWX_STATION_ID 0     ///< if_iwxvar.h's: the station of the access point joined.
+#define IWX_RATES_MAX  16    ///< Rates an access point lists, of both its elements.
+#define IWX_MAX_LEN    2312  ///< net80211's IEEE80211_MAX_LEN: the longest MPDU of a non-HT station.
+
+    /** What the driver knows of an access point, from its beacons, probe responses and association response. */
+    typedef struct
+    {
+        uint8_t  bssid[6];
+        uint16_t interval;      ///< Beacon interval, in TUs; 0 when not heard.
+        uint16_t capabilities;  ///< Its capability information.
+        uint8_t  dtim_period;   ///< From its TIM element; 0 when no beacon was heard.
+        uint8_t  dtim_count;
+        bool     protection;            ///< Its ERP element asks for protection of OFDM frames.
+        uint8_t  rates[IWX_RATES_MAX];  ///< In 500 kbit/s, with the basic bit, 0x80.
+        uint8_t  rate_count;
+        uint16_t aid;      ///< From the association response, without its two top bits.
+        uint64_t tsf;      ///< The timestamp of its last beacon or probe response.
+        uint32_t rx_time;  ///< The device's time, in microseconds, at which that was received.
+    } iwx_bss;
+
+    /**
+     * Takes what a beacon or a probe response of @p length bytes tells into @p bss, its BSSID too: false for another
+     * frame. @p rx_time is the device's time of its reception.
+     */
+    bool iwx_parse_beacon(const uint8_t *frame, size_t length, uint32_t rx_time, iwx_bss *bss);
+
+    /**
+     * Reads an (re)association response of @p length bytes: false for another frame. Its status in @p status, and
+     * when it is 0, its association ID and rates into @p bss.
+     */
+    bool iwx_parse_assoc_response(const uint8_t *frame, size_t length, uint16_t *status, iwx_bss *bss);
+
+    /**
+     * The MAC context of a station of the network of @p bss, on @p channel, as iwx_mac_ctxt_cmd() makes it: associated
+     * when @p assoc, with the AID and the beacon timing of @p bss.
+     */
+    void iwx_build_station_mac(iwx_command *c, uint32_t action, const uint8_t address[6], const iwx_bss *bss,
+                               unsigned channel, bool assoc);
+
+    /** The ack rates of iwx_ack_rates(): the basic rates of @p bss, and the mandatory ones below them. */
+    void iwx_ack_rates(const iwx_bss *bss, unsigned channel, uint32_t *cck, uint32_t *ofdm);
+
+    /** The access point's station, IWX_STATION_ID, iwx_add_sta_cmd() of a non-HT node: added, or modified. */
+    void iwx_build_ap_station(iwx_command *c, const uint8_t bssid[6], bool update);
+
+    /** iwx_rm_sta_cmd() of station @p sta_id. */
+    void iwx_build_remove_station(iwx_command *c, uint8_t sta_id);
+
+    /** iwx_drain_sta(): station @p sta_id's frames drained, or no longer. */
+    void iwx_build_drain(iwx_command *c, uint8_t sta_id, bool drain);
+
+    /** iwx_flush_sta_tids(): the frames queued for station @p sta_id's TIDs @p tids dropped. */
+    void iwx_build_flush(iwx_command *c, uint8_t sta_id, uint16_t tids);
+
+    /** iwx_disable_txq(): the queue of station @p sta_id and TID @p tid taken away. */
+    bool iwx_build_queue_remove(iwx_command *c, int cmd_version, uint8_t sta_id, uint8_t tid);
+
+    /** iwx_schedule_session_protection() and iwx_unprotect_session(): the firmware kept on the channel. */
+    void iwx_build_session_protection(iwx_command *c, uint32_t action, uint32_t duration_tu);
+
+    /**
+     * TLC_MNG_CONFIG of iwx_rs_init() for the access point's station, of a non-HT node with the rates of @p bss: false
+     * for a version iwx does not know, or no rate.
+     */
+    bool iwx_build_tlc(iwx_command *c, int cmd_version, const iwx_bss *bss);
+
+    /** iwx_allow_mcast(): every group frame of the network of @p bssid passed up. */
+    void iwx_build_mcast_filter(iwx_command *c, const uint8_t bssid[6]);
+
+    /** iwx_set_pslevel() at level 0: the device's power command, and the MAC's with its keep-alive period. */
+    void iwx_build_power(iwx_command *device, iwx_command *mac, const iwx_bss *bss);
+
+    /** iwx_sf_config(): the smart FIFO in @p state, IWX_SF_*, of a legacy network joined when @p joined. */
+    void iwx_build_sf(iwx_command *c, uint32_t state, bool joined);
+
+    /** The length of an 802.11 header: 24 bytes, and the fourth address, QoS and HT control when it has them. */
+    size_t iwx_header_length(const uint8_t *frame);
 
     /// Notifications (iwx_rx_pkt(), iwx_rx_mpdu_mq()).
 
@@ -298,6 +385,8 @@ extern "C"
         int            signal;  ///< dBm.
         uint8_t        channel;
         uint32_t       rate_n_flags;
+        uint32_t       status;   ///< IWX_RX_MPDU_RES_STATUS_*: the CRC, the decryption.
+        uint32_t       rx_time;  ///< The device's time, in microseconds, at which it began.
     } iwx_rx_frame;
 
     /**

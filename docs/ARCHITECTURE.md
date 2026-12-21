@@ -5471,7 +5471,7 @@ CAM is left for a task of its own, as for `RTL8XXXU.SYS`. The log shows the port
 frames sent with their descriptor, queue, rate and USB result, and the first ones received with their descriptor's
 security flags.
 
-### D293: IWX.SYS, Intel's AX200 and AX210, ported from OpenBSD's iwx, a listener for the 802.11 layer's scan
+### D293: IWX.SYS, Intel's AX200 and AX210, ported from OpenBSD's iwx, the layer's listener and a station
 
 2026-12-21. Intel's Wi-Fi 6 cards (M25) get `IWX.SYS`, in `drivers/net/wifi/iwx`, ported from OpenBSD's `iwx(4)`
 (`if_iwx.c` 1.230, `if_iwxreg.h` 1.75), under the ISC licence, with the BSD licence of the Intel iwlwifi modules it was
@@ -5504,6 +5504,43 @@ for 6 GHz, a band in each channel.
 The interrupt only takes the device's causes, from MSI-X's registers or CSR_INT's (the ICT table is not used), and
 defers the rest; a command waits for its answer by reading the receive ring itself, and a 20 ms timer reads it should no
 interrupt come.
+
+Station mode, the same day. D291's layer joins by tuning the channel and calling `set_filter` with the BSSID; IWX.SYS
+answers as iwx changes state, without a change to ABI 15. The listener goes as `iwx_deauth()` takes it away (the
+monitor's station flushed, its queue removed with SCD_QUEUE_CONFIG's third version, the station, binding, MAC and PHY
+contexts removed), and `iwx_auth()` makes the device a station of the network: a PHY context on the channel, a MAC
+context of the BSS_STA type with the BSSID, the ack rates and the EDCA parameters, its binding, the access point's
+station, 0, a link station of its address, the queue of the management TID on queue 1 for it, and a session protection
+of nine beacon intervals that keeps the firmware on the channel while the layer authenticates and associates. The
+layer's authentication, association, EAPOL and data frames all go on that queue, which iwx gives the frames that are not
+QoS ones: the layer's station is a non-HT one without WMM, its association request offering neither. They are
+acknowledged and retried by the firmware. `set_filter(DOS64_WIFI_FILTER_ALL)` takes the station away as `iwx_run_stop()`
+and `iwx_deauth()` do, after the frames queued, such as the layer's deauthentication, are given 200 ms to go, and brings
+the listener back.
+
+What net80211's node gives iwx of the access point, the layer does not pass: the driver reads it from the frames it
+receives, as they go by. Every beacon and probe response heard, while scanning too, is kept for its BSSID (its interval,
+DTIM, capabilities, ERP protection, rates, timestamp and the device's time of its reception), 64 access points at most,
+the oldest replaced; the joined one's go on being read. When the access point's association response with status 0 goes
+by, its AID and rates are taken, and `iwx_run()` is done from deferred work, or before the next frame sent, whichever
+comes first, not from the receive ring's reading, where commands cannot be waited for: the station modified, the MAC
+context associated with the AID, the beacon interval and the next DTIM in the device's time and in the TSF, the smart
+FIFO full on, MCAST_FILTER passing every group frame, power saving off with its keep-alive period, and TLC_MNG_CONFIG
+for a non-HT node with the access point's rates. The beacons stay passed up once associated, where iwx stops them, since
+the layer counts them to tell a lost access point. iwx's ack rates count the rates in its own table, where MIMO rates
+come between the OFDM ones; IWX.SYS counts them in the 11b and 11a sets' order, as TLC_MNG_CONFIG does. The default EDCA
+parameters are IEEE 802.11-2020's, as net80211 sets them without WMM.
+
+Data frames to the access point go without a rate, at the firmware's rate scaling, as iwx sends them; should
+TLC_MNG_CONFIG not be taken, they go at the rate the layer gives. Management and group frames go at the rate given, the
+lowest basic one by default; EAPOL frames at high priority, as iwx sends them while the keys are agreed. CCMP stays the
+layer's (D291): IWX.SYS has no `set_key`, every TX command has ENCRYPT_DIS, as iwx's frames that net80211 encrypts, and
+the Protected bit and the CCMP header go as the layer set them; with no key in the firmware, protected frames received
+come up as they were, the RX_MPDU status not decrypted, and are not dropped for it (`iwx_rx_hwdecrypt()` drops only
+those the firmware should have decrypted with a key it has). The firmware's CCMP, with ADD_STA_KEY, would save the CPU's
+AES; it waits for the software's to be proven on this card. The kernel log tells each step: the access point as heard,
+each context and its answer, the session protection's notifications, the association with its AID and timing, the rate
+scaling's, the TX status and tries of the first frames, and the RX_MPDU status of the first data frames.
 
 ### D294: NET's Wi-Fi commands: NET SCAN's dialog, NET JOIN and NET LEAVE
 

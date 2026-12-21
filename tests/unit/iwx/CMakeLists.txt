@@ -17,12 +17,13 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 # Unit tests of IWX.SYS, built from the driver's own sources: the devices and their microcode, the microcode file and
-# the platform NVM file, the NVM's channels, the commands built and the notifications read.
+# the platform NVM file, the NVM's channels, the commands built and the notifications read, and the station's commands
+# and the access point's frames read.
 
 set(iwx "${PROJECT_SOURCE_DIR}/drivers/net/wifi/iwx")
 
-dos64_add_unit_test(iwx_tests SOURCES cmd_tests.cpp fw_tests.cpp nvm_tests.cpp rx_tests.cpp "${iwx}/cmd.c"
-                                      "${iwx}/fw.c" "${iwx}/nvm.c" "${iwx}/rx.c")
+dos64_add_unit_test(iwx_tests SOURCES cmd_tests.cpp fw_tests.cpp nvm_tests.cpp rx_tests.cpp station_tests.cpp
+                                      "${iwx}/cmd.c" "${iwx}/fw.c" "${iwx}/nvm.c" "${iwx}/rx.c")
 target_include_directories(iwx_tests PRIVATE "${iwx}")
 target_compile_definitions(iwx_tests
                            PRIVATE IWLWIFI_DIR="${PROJECT_SOURCE_DIR}/third_party/linux-firmware/intel/iwlwifi")

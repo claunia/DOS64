@@ -10,8 +10,15 @@ and on, which DOS64 itself drives: it scans the channels of 2.4 GHz and
 that allows one, and keeps the networks heard, with their name, address,
 channel, signal and security, for programs to list. It scans once as the
 driver loads, and again whenever a program asks. The 6 GHz channels of the
-AX210 are not used. It cannot join a network yet, and the card is not a
-network interface.
+AX210 are not used.
+
+A card joins an open network, or a WPA2-Personal one with its passphrase,
+at 802.11a, b and g's speeds, up to 54 Mbit/s, the card choosing the
+fastest that gets through; a network that takes both WPA2 and WPA3 is
+joined with WPA2. Once joined, the card is a network interface like a
+network card, which DHCP configures as NET.CFG says, under the driver's
+name, IWX. NET does not join networks yet: the test program
+\TESTS\WIFITEST.EXE does, with WIFITEST JOIN.
 
 Syntax (in CONFIG.SYS, or after DEVLOAD):
 
@@ -37,20 +44,29 @@ Each step of the set-up goes in the system's log, with the registers and
 the microcode's answers that tell how it went, the first frames received
 and the first frames sent. Each scan goes there too: on each channel,
 whether the probe request went out and what was heard, then every network
-found. When a step fails, the driver says so, leaves the card stopped, and
-does not stay loaded unless another card came up.
+found. So does each join: the card's settings for the network, the access
+point's answers, the first frames sent with how many tries they took, and
+the first data frames received. When a step fails, the driver says so,
+leaves the card stopped, and does not stay loaded unless another card came
+up.
 
 A card switched off by the computer's wireless switch is not started.
 
-The driver is ported from OpenBSD's iwx driver. Scanning is all it does in
-this version: joining networks, WPA and the card's place among the network
-interfaces are to come.
+DOS64 encrypts and decrypts the frames of a WPA2 network itself; the card
+sends and receives them as they are.
+
+The driver is ported from OpenBSD's iwx driver. WPA3, 802.11n and 802.11ac,
+and the card's power saving are to come.
 
 Related: <NETDRIVERS>, <RTL8XXXU.SYS>, <INSTALLHW>, <DEVICE>, <DEVLOAD>
 .page Examples
   DEVICE=C:\DOS64\IWX.SYS
     Takes the Intel Wi-Fi cards, each a Wi-Fi device that scans for the
     networks in range as the driver loads.
+
+  \TESTS\WIFITEST JOIN 0 HomeNet C:\HOMENET.TXT
+    Joins the network HomeNet with the first card, with the passphrase on
+    the first line of C:\HOMENET.TXT, and shows the address DHCP gave.
 
   DEVLOAD C:\DOS64\IWX.SYS /Q
     Loads the driver from the command line, without announcing it nor its

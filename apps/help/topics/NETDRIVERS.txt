@@ -14,7 +14,7 @@ E1000E.SYS    Intel 8257x gigabit (82571 to 82574, 82583)     PCI Express
 EEPRO100.SYS  Intel EtherExpress PRO/100 (8255x, 82562)       PCI
 IGB.SYS       Intel 82575, 82576, 82580, I350, I210/I211      PCI Express
 IPHETH.SYS    iPhone USB tethering                            USB
-IWX.SYS       Intel Wi-Fi 6 AX200, Wi-Fi 6E AX210 (scans)     PCI Express
+IWX.SYS       Intel Wi-Fi 6 AX200, Wi-Fi 6E AX210 Wi-Fi       PCI Express
 NE2000.SYS    NE2000 and clones (Realtek RTL8029 and others)  PCI, ISA
 PCNET.SYS     AMD PCnet-PCI, Am79C970 to Am79C978             PCI
 RHINE.SYS     VIA Rhine, Rhine-II, Rhine-III                  PCI

@@ -57,10 +57,19 @@
  * @brief IWX.SYS: the firmware commands that put the device on a channel, listening, and the TX command of a frame.
  *
  * Ported from OpenBSD's if_iwx.c 1.230: iwx_phy_ctxt_cmd_v3_v4() and iwx_phy_ctxt_cmd_uhb_v3_v4() for a 20 MHz
- * channel, iwx_phy_send_rlc(), iwx_mac_ctxt_cmd_common() and iwx_mac_ctxt_cmd() in monitor mode, iwx_binding_cmd(),
- * iwx_add_sta_cmd() for the monitor's station, iwx_enable_txq()'s command, iwx_fill_sf_command() without a network,
- * and iwx_tx_fill_cmd() and iwx_tx() for a management frame sent at a legacy rate. Each builds the command's bytes,
- * which iwx.c sends.
+ * channel, iwx_phy_send_rlc(), iwx_mac_ctxt_cmd_common(), iwx_mac_ctxt_cmd_fill_sta() and iwx_mac_ctxt_cmd() in
+ * monitor mode and for a station, iwx_ack_rates(), iwx_binding_cmd(), iwx_add_sta_cmd() for the monitor's station and
+ * for the access point's, iwx_rm_sta_cmd(), iwx_drain_sta() and iwx_flush_sta_tids(), iwx_enable_txq()'s and
+ * iwx_disable_txq()'s commands, iwx_schedule_session_protection() and iwx_unprotect_session(), iwx_rs_init_v3() and
+ * iwx_rs_init_v4() for a non-HT node, iwx_allow_mcast(), iwx_set_pslevel() at level 0, iwx_fill_sf_command(), and
+ * iwx_tx_fill_cmd() and iwx_tx() for frames sent at a legacy rate or at the firmware's rate scaling, never encrypted
+ * by the firmware. Each builds the command's bytes, which iwx.c sends.
+ *
+ * The station is a non-HT one, as the 802.11 layer joins: its association request offers no HT capabilities. Where
+ * net80211's node gave iwx the access point's parameters, iwx_bss gives them, from its frames (rx.c); the default
+ * EDCA parameters are those of IEEE 802.11-2020, Table 9-155, which net80211 uses without WMM. The ack rates' bitmaps
+ * count the rates of the 11b and 11a sets in order, as TLC_MNG_CONFIG's do: iwx's iwx_ack_rates() counts them in its
+ * own table, where MIMO rates come between them.
  */
 
 #include <string.h>
@@ -229,27 +238,39 @@ bool iwx_build_queue(iwx_command *c, int cmd_version, uint8_t sta_id, uint8_t ti
     return true;
 }
 
-void iwx_build_sf_full_on(iwx_command *c)
+void iwx_build_sf(iwx_command *c, uint32_t state, bool joined)
 {
-    static const uint32_t timeouts[IWX_SF_NUM_SCENARIO][IWX_SF_NUM_TIMEOUT_TYPES] = {
+    // iwx_sf_full_timeout_def[] without a network, iwx_sf_full_timeout[] in one.
+    static const uint32_t timeouts_def[IWX_SF_NUM_SCENARIO][IWX_SF_NUM_TIMEOUT_TYPES] = {
         {IWX_SF_SINGLE_UNICAST_AGING_TIMER_DEF, IWX_SF_SINGLE_UNICAST_IDLE_TIMER_DEF},
         {   IWX_SF_AGG_UNICAST_AGING_TIMER_DEF,    IWX_SF_AGG_UNICAST_IDLE_TIMER_DEF},
         {         IWX_SF_MCAST_AGING_TIMER_DEF,          IWX_SF_MCAST_IDLE_TIMER_DEF},
         {            IWX_SF_BA_AGING_TIMER_DEF,             IWX_SF_BA_IDLE_TIMER_DEF},
         {         IWX_SF_TX_RE_AGING_TIMER_DEF,          IWX_SF_TX_RE_IDLE_TIMER_DEF},
     };
+    static const uint32_t timeouts[IWX_SF_NUM_SCENARIO][IWX_SF_NUM_TIMEOUT_TYPES] = {
+        {IWX_SF_SINGLE_UNICAST_AGING_TIMER, IWX_SF_SINGLE_UNICAST_IDLE_TIMER},
+        {   IWX_SF_AGG_UNICAST_AGING_TIMER,    IWX_SF_AGG_UNICAST_IDLE_TIMER},
+        {         IWX_SF_MCAST_AGING_TIMER,          IWX_SF_MCAST_IDLE_TIMER},
+        {            IWX_SF_BA_AGING_TIMER,             IWX_SF_BA_IDLE_TIMER},
+        {         IWX_SF_TX_RE_AGING_TIMER,          IWX_SF_TX_RE_IDLE_TIMER},
+    };
     struct iwx_sf_cfg_cmd cmd;
 
-    // Without a network: the scan's watermark, and MIMO2's for full on.
+    // iwx_fill_sf_command(): the scan's watermark; for full on, MIMO2's without a network, a legacy node's in one.
     memset(&cmd, 0, sizeof(cmd));
-    cmd.state                           = IWX_SF_FULL_ON;
+    cmd.state                           = state;
     cmd.watermark[IWX_SF_LONG_DELAY_ON] = IWX_SF_W_MARK_SCAN;
-    cmd.watermark[IWX_SF_FULL_ON]       = IWX_SF_W_MARK_MIMO2;
+    cmd.watermark[IWX_SF_FULL_ON] = joined && state == IWX_SF_FULL_ON ? IWX_SF_W_MARK_LEGACY : IWX_SF_W_MARK_MIMO2;
 
     for(int i = 0; i < IWX_SF_NUM_SCENARIO; i++)
         for(int j = 0; j < IWX_SF_NUM_TIMEOUT_TYPES; j++) cmd.long_delay_timeouts[i][j] = IWX_SF_LONG_DELAY_AGING_TIMER;
 
-    memcpy(cmd.full_on_timeouts, timeouts, sizeof(timeouts));
+    if(joined && state == IWX_SF_FULL_ON)
+        memcpy(cmd.full_on_timeouts, timeouts, sizeof(timeouts));
+    else
+        memcpy(cmd.full_on_timeouts, timeouts_def, sizeof(timeouts_def));
+
     set_command(c, IWX_REPLY_SF_CFG_CMD, &cmd, sizeof(cmd));
 }
 
@@ -303,12 +324,43 @@ uint32_t iwx_rate_n_flags(unsigned rate, int version)
     return flags;
 }
 
-size_t iwx_build_tx(uint8_t *command, bool gen3, const uint8_t *frame, size_t header, size_t length,
-                    uint32_t rate_n_flags)
+static bool is_multicast(const uint8_t *address) { return address[0] & 1; }
+
+uint32_t iwx_tx_flags(const uint8_t *frame, size_t length, bool rate_scaling, unsigned rate, unsigned data_rate,
+                      int version, uint32_t *rate_n_flags)
 {
-    // Its rate, unencrypted; the MAC header's size in words, padded to 4 bytes in the command.
-    uint32_t flags          = IWX_TX_FLAGS_CMD_RATE | IWX_TX_FLAGS_ENCRYPT_DIS;
+    unsigned type  = (frame[0] >> 2) & 3;
+    uint32_t flags = 0;
+
+    // Management, control and group frames at the rate given, a basic one; data frames to the access point at the
+    // firmware's rate scaling, as iwx, or at the layer's rate when the firmware has none.
+    if(type != 2 || is_multicast(frame + 4) || !rate_scaling)
+    {
+        flags |= IWX_TX_FLAGS_CMD_RATE;
+        *rate_n_flags = iwx_rate_n_flags(type == 2 && !is_multicast(frame + 4) ? data_rate : rate, version);
+    }
+    else
+        *rate_n_flags = 0;
+
+    // iwx sends at high priority while the keys are agreed: the EAPOL frames, sent in the clear before the keys.
+    static const uint8_t eapol[8] = {0xAA, 0xAA, 0x03, 0x00, 0x00, 0x00, 0x88, 0x8E};
+    size_t               header   = iwx_header_length(frame);
+
+    if(type == 2 && !(frame[1] & 0x40) && length >= header + sizeof(eapol) &&
+       memcmp(frame + header, eapol, sizeof(eapol)) == 0)
+        flags |= IWX_TX_FLAGS_HIGH_PRI;
+
+    return flags;
+}
+
+size_t iwx_build_tx(uint8_t *command, bool gen3, const uint8_t *frame, size_t header, size_t length,
+                    uint32_t rate_n_flags, uint32_t flags)
+{
+    // Unencrypted by the firmware, as iwx sends what net80211 encrypted; the MAC header's size in words, padded to 4
+    // bytes in the command.
     uint32_t offload_assist = IWX_TX_CMD_OFFLD_MH_SIZE((header / 2) & IWX_TX_CMD_OFFLD_MH_MASK);
+
+    flags |= IWX_TX_FLAGS_ENCRYPT_DIS;
 
     if(header & 3) offload_assist |= IWX_TX_CMD_OFFLD_PAD;
 
@@ -323,6 +375,7 @@ size_t iwx_build_tx(uint8_t *command, bool gen3, const uint8_t *frame, size_t he
         tx.rate_n_flags   = rate_n_flags;
         memcpy(command, &tx, sizeof(tx));
         memcpy(command + sizeof(tx), frame, header);
+        memset(command + sizeof(tx) + header, 0, header & 3 ? 4 - (header & 3) : 0);
         return sizeof(tx);
     }
 
@@ -335,5 +388,322 @@ size_t iwx_build_tx(uint8_t *command, bool gen3, const uint8_t *frame, size_t he
     tx.rate_n_flags   = rate_n_flags;
     memcpy(command, &tx, sizeof(tx));
     memcpy(command + sizeof(tx), frame, header);
+    memset(command + sizeof(tx) + header, 0, header & 3 ? 4 - (header & 3) : 0);
     return sizeof(tx);
+}
+
+/// Station mode.
+
+void iwx_ack_rates(const iwx_bss *bss, unsigned channel, uint32_t *cck, uint32_t *ofdm)
+{
+    // The firmware's bitmaps count the 11b rates, then the 11a ones, in order: the rates[] table's indices.
+    int lowest_cck = -1, lowest_ofdm = -1;
+
+    *cck  = 0;
+    *ofdm = 0;
+
+    for(int i = 0; i < (int)(sizeof(rates) / sizeof(rates[0])); i++)
+    {
+        bool basic = false;
+
+        for(unsigned n = 0; n < bss->rate_count; n++)
+            if((bss->rates[n] & 0x7F) == rates[i].rate && (bss->rates[n] & 0x80)) basic = true;
+
+        if(!basic) continue;
+
+        if(i < RIDX_OFDM)
+        {
+            if(!is_2ghz(channel)) continue;
+
+            *cck |= 1u << i;
+
+            if(lowest_cck < 0) lowest_cck = i;
+        }
+        else
+        {
+            *ofdm |= 1u << (i - RIDX_OFDM);
+
+            if(lowest_ofdm < 0) lowest_ofdm = i;
+        }
+    }
+
+    // The mandatory rates below the lowest basic one answer too: 24, 12 and always 6 Mbit/s; 11, 5.5, 2 and always 1.
+    if(lowest_ofdm > 8) *ofdm |= 1u << (8 - RIDX_OFDM);
+
+    if(lowest_ofdm > 6) *ofdm |= 1u << (6 - RIDX_OFDM);
+
+    *ofdm |= 1u;
+
+    for(int i = 1; i <= 3; i++)
+        if(lowest_cck > i) *cck |= 1u << i;
+
+    *cck |= 1u;
+}
+
+/// The default EDCA parameters of a station (IEEE 802.11-2020, Table 9-155), as net80211 sets them without WMM.
+typedef struct
+{
+    uint8_t  ecwmin, ecwmax, aifsn;
+    uint16_t txop;  ///< In units of 32 microseconds.
+} edca;
+
+static const edca edca_ofdm[4] = {
+    {4, 10, 3,  0}, // Best effort.
+    {4, 10, 7,  0}, // Background.
+    {3,  4, 2, 94}, // Video.
+    {2,  3, 2, 47}, // Voice.
+};
+
+static const edca edca_cck[4] = {
+    {5, 10, 3,   0},
+    {5, 10, 7,   0},
+    {4,  5, 2, 188},
+    {3,  4, 2, 102},
+};
+
+/// iwx_ac_to_tx_fifo[]: the FIFO of each access category, best effort, background, video and voice.
+static const uint8_t ac_to_tx_fifo[4] = {IWX_GEN2_EDCA_TX_FIFO_BE, IWX_GEN2_EDCA_TX_FIFO_BK, IWX_GEN2_EDCA_TX_FIFO_VI,
+                                         IWX_GEN2_EDCA_TX_FIFO_VO};
+
+/** Whether the access point has an OFDM rate: else, at 2.4 GHz, it is an 802.11b network. */
+static bool has_ofdm(const iwx_bss *bss)
+{
+    for(unsigned n = 0; n < bss->rate_count; n++)
+    {
+        uint8_t r = bss->rates[n] & 0x7F;
+
+        if(r >= 12 && r != 22) return true;
+    }
+
+    return false;
+}
+
+void iwx_build_station_mac(iwx_command *c, uint32_t action, const uint8_t address[6], const iwx_bss *bss,
+                           unsigned channel, bool assoc)
+{
+    struct iwx_mac_ctx_cmd cmd;
+
+    // iwx_mac_ctxt_cmd_common() of a station.
+    memset(&cmd, 0, sizeof(cmd));
+    cmd.id_and_color = IWX_FW_CMD_ID_AND_COLOR(IWX_MAC_ID, IWX_COLOR);
+    cmd.action       = action;
+
+    if(action != IWX_FW_CTXT_ACTION_REMOVE)
+    {
+        cmd.mac_type = IWX_FW_MAC_TYPE_BSS_STA;
+        cmd.tsf_id   = IWX_TSF_ID_A;
+        memcpy(cmd.node_addr, address, 6);
+        memcpy(cmd.bssid_addr, bss->bssid, 6);
+        uint32_t cck, ofdm;
+
+        iwx_ack_rates(bss, channel, &cck, &ofdm);
+        cmd.cck_rates  = cck;
+        cmd.ofdm_rates = ofdm;
+
+        // Short preamble and short slot as the access point's capabilities tell; at 5 GHz the slot is short.
+        cmd.cck_short_preamble = bss->capabilities & 0x0020 ? IWX_MAC_FLG_SHORT_PREAMBLE : 0;
+        cmd.short_slot         = !is_2ghz(channel) || (bss->capabilities & 0x0400) ? IWX_MAC_FLG_SHORT_SLOT : 0;
+
+        const edca *table = is_2ghz(channel) && !has_ofdm(bss) ? edca_cck : edca_ofdm;
+
+        for(int i = 0; i < 4; i++)
+        {
+            int txf = ac_to_tx_fifo[i];
+
+            cmd.ac[txf].cw_min     = (uint16_t)((1u << table[i].ecwmin) - 1);
+            cmd.ac[txf].cw_max     = (uint16_t)((1u << table[i].ecwmax) - 1);
+            cmd.ac[txf].aifsn      = table[i].aifsn;
+            cmd.ac[txf].fifos_mask = (uint8_t)(1u << txf);
+            cmd.ac[txf].edca_txop  = (uint16_t)(table[i].txop * 32);
+        }
+
+        if(bss->protection) cmd.protection_flags |= IWX_MAC_PROT_FLG_TGG_PROTECT;
+
+        // Group frames, and the beacons: iwx passes them up until it knows the DTIM; the 802.11 layer counts the
+        // access point's beacons to tell whether it is still there, so they always are.
+        cmd.filter_flags = IWX_MAC_FILTER_ACCEPT_GRP | IWX_MAC_FILTER_IN_BEACON;
+
+        // iwx_mac_ctxt_cmd_fill_sta().
+        uint32_t dtim_off = (uint32_t)bss->dtim_count * bss->interval * 1024;
+
+        cmd.sta.is_assoc = assoc;
+
+        if(assoc)
+        {
+            cmd.sta.dtim_time                = bss->rx_time + dtim_off;
+            cmd.sta.dtim_tsf                 = bss->tsf + dtim_off;
+            cmd.sta.assoc_beacon_arrive_time = bss->rx_time;
+        }
+
+        cmd.sta.bi              = bss->interval;
+        cmd.sta.dtim_interval   = (uint32_t)bss->interval * bss->dtim_period;
+        cmd.sta.data_policy     = 0;
+        cmd.sta.listen_interval = 10;
+        cmd.sta.assoc_id        = bss->aid;
+    }
+
+    set_command(c, IWX_MAC_CONTEXT_CMD, &cmd, sizeof(cmd));
+}
+
+void iwx_build_ap_station(iwx_command *c, const uint8_t bssid[6], bool update)
+{
+    struct iwx_add_sta_cmd cmd;
+
+    // A link station of the address of the access point, no HT.
+    memset(&cmd, 0, sizeof(cmd));
+    cmd.sta_id         = IWX_STATION_ID;
+    cmd.station_type   = IWX_STA_LINK;
+    cmd.mac_id_n_color = IWX_FW_CMD_ID_AND_COLOR(IWX_MAC_ID, IWX_COLOR);
+
+    if(!update) memcpy(cmd.addr, bssid, 6);
+
+    cmd.add_modify        = update ? 1 : 0;
+    cmd.station_flags_msk = IWX_STA_FLG_FAT_EN_MSK | IWX_STA_FLG_MIMO_EN_MSK;
+    set_command(c, IWX_ADD_STA, &cmd, sizeof(cmd));
+}
+
+void iwx_build_remove_station(iwx_command *c, uint8_t sta_id)
+{
+    struct iwx_rm_sta_cmd cmd;
+
+    memset(&cmd, 0, sizeof(cmd));
+    cmd.sta_id = sta_id;
+    set_command(c, IWX_REMOVE_STA, &cmd, sizeof(cmd));
+}
+
+void iwx_build_drain(iwx_command *c, uint8_t sta_id, bool drain)
+{
+    struct iwx_add_sta_cmd cmd;
+
+    memset(&cmd, 0, sizeof(cmd));
+    cmd.mac_id_n_color    = IWX_FW_CMD_ID_AND_COLOR(IWX_MAC_ID, IWX_COLOR);
+    cmd.sta_id            = sta_id;
+    cmd.add_modify        = IWX_STA_MODE_MODIFY;
+    cmd.station_flags     = drain ? IWX_STA_FLG_DRAIN_FLOW : 0;
+    cmd.station_flags_msk = IWX_STA_FLG_DRAIN_FLOW;
+    set_command(c, IWX_ADD_STA, &cmd, sizeof(cmd));
+}
+
+void iwx_build_flush(iwx_command *c, uint8_t sta_id, uint16_t tids)
+{
+    struct iwx_tx_path_flush_cmd cmd;
+
+    memset(&cmd, 0, sizeof(cmd));
+    cmd.sta_id   = sta_id;
+    cmd.tid_mask = tids;
+    set_command(c, IWX_TXPATH_FLUSH, &cmd, sizeof(cmd));
+}
+
+bool iwx_build_queue_remove(iwx_command *c, int cmd_version, uint8_t sta_id, uint8_t tid)
+{
+    if(cmd_version == 0 || cmd_version == IWX_FW_CMD_VER_UNKNOWN)
+    {
+        struct iwx_tx_queue_cfg_cmd cmd;
+
+        // The "queue enabled" flag cleared.
+        memset(&cmd, 0, sizeof(cmd));
+        cmd.sta_id = sta_id;
+        cmd.tid    = tid;
+        set_command(c, IWX_SCD_QUEUE_CFG, &cmd, sizeof(cmd));
+        return true;
+    }
+
+    if(cmd_version != 3) return false;
+
+    struct iwx_scd_queue_cfg_cmd cmd;
+
+    memset(&cmd, 0, sizeof(cmd));
+    cmd.operation         = IWX_SCD_QUEUE_REMOVE;
+    cmd.u.remove.sta_mask = 1u << sta_id;
+    cmd.u.remove.tid      = tid;
+    set_command(c, IWX_WIDE_ID(IWX_DATA_PATH_GROUP, IWX_SCD_QUEUE_CONFIG_CMD), &cmd, sizeof(cmd));
+    return true;
+}
+
+void iwx_build_session_protection(iwx_command *c, uint32_t action, uint32_t duration_tu)
+{
+    struct iwx_session_prot_cmd cmd;
+
+    memset(&cmd, 0, sizeof(cmd));
+    cmd.id_and_color = IWX_FW_CMD_ID_AND_COLOR(IWX_MAC_ID, IWX_COLOR);
+    cmd.action       = action;
+    cmd.conf_id      = IWX_SESSION_PROTECT_CONF_ASSOC;
+    cmd.duration_tu  = action == IWX_FW_CTXT_ACTION_REMOVE ? 0 : duration_tu;
+    set_command(c, iwx_cmd_id(IWX_SESSION_PROTECTION_CMD, IWX_MAC_CONF_GROUP, 0), &cmd, sizeof(cmd));
+}
+
+bool iwx_build_tlc(iwx_command *c, int cmd_version, const iwx_bss *bss)
+{
+    // iwx_rs_rval2idx(): the index in the 11g rate set, which is the rates[] table's.
+    uint16_t non_ht = 0;
+
+    for(unsigned n = 0; n < bss->rate_count; n++)
+        for(int i = 0; i < (int)(sizeof(rates) / sizeof(rates[0])); i++)
+            if(rates[i].rate == (bss->rates[n] & 0x7F)) non_ht |= (uint16_t)(1u << i);
+
+    if(!non_ht) return false;
+
+    uint32_t id = iwx_cmd_id(IWX_TLC_MNG_CONFIG_CMD, IWX_DATA_PATH_GROUP, 0);
+
+    // A non-HT node on a 20 MHz channel, on chain A.
+    if(cmd_version == 4)
+    {
+        struct iwx_tlc_config_cmd_v4 cmd;
+
+        memset(&cmd, 0, sizeof(cmd));
+        cmd.sta_id       = IWX_STATION_ID;
+        cmd.max_ch_width = IWX_TLC_MNG_CH_WIDTH_20MHZ;
+        cmd.mode         = IWX_TLC_MNG_MODE_NON_HT;
+        cmd.chains       = IWX_TLC_MNG_CHAIN_A_MSK;
+        cmd.non_ht_rates = non_ht;
+        cmd.max_mpdu_len = IWX_MAX_LEN;
+        set_command(c, id, &cmd, sizeof(cmd));
+        return true;
+    }
+
+    // iwx_rs_init() takes any other version for the third.
+    struct iwx_tlc_config_cmd_v3 cmd;
+
+    memset(&cmd, 0, sizeof(cmd));
+    cmd.sta_id       = IWX_STATION_ID;
+    cmd.max_ch_width = IWX_TLC_MNG_CH_WIDTH_20MHZ;
+    cmd.mode         = IWX_TLC_MNG_MODE_NON_HT;
+    cmd.chains       = IWX_TLC_MNG_CHAIN_A_MSK;
+    cmd.non_ht_rates = non_ht;
+    cmd.max_mpdu_len = IWX_MAX_LEN;
+    set_command(c, id, &cmd, sizeof(cmd));
+    return true;
+}
+
+void iwx_build_mcast_filter(iwx_command *c, const uint8_t bssid[6])
+{
+    struct iwx_mcast_filter_cmd cmd;
+
+    // Rounded up to 4 bytes, as iwx sends it: the structure is 12.
+    memset(&cmd, 0, sizeof(cmd));
+    cmd.filter_own = 1;
+    cmd.port_id    = 0;
+    cmd.count      = 0;
+    cmd.pass_all   = 1;
+    memcpy(cmd.bssid, bssid, 6);
+    set_command(c, IWX_MCAST_FILTER_CMD, &cmd, sizeof(cmd));
+}
+
+void iwx_build_power(iwx_command *device, iwx_command *mac, const iwx_bss *bss)
+{
+    struct iwx_device_power_cmd dcmd;
+    struct iwx_mac_power_cmd    mcmd;
+
+    // Level 0: no power saving, of the device or of the station.
+    memset(&dcmd, 0, sizeof(dcmd));
+    set_command(device, IWX_POWER_TABLE_CMD, &dcmd, sizeof(dcmd));
+
+    // The keep-alive period, at least three DTIM intervals and 25 seconds, in seconds.
+    uint32_t dtim_msec  = (uint32_t)(bss->dtim_period ? bss->dtim_period : 1) * bss->interval;
+    uint32_t keep_alive = 3 * dtim_msec > 25000 ? 3 * dtim_msec : 25000;
+
+    memset(&mcmd, 0, sizeof(mcmd));
+    mcmd.id_and_color       = IWX_FW_CMD_ID_AND_COLOR(IWX_MAC_ID, IWX_COLOR);
+    mcmd.keep_alive_seconds = (uint16_t)((keep_alive + 999) / 1000);
+    set_command(mac, IWX_MAC_PM_POWER_TABLE, &mcmd, sizeof(mcmd));
 }

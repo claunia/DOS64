@@ -71,15 +71,26 @@
  * the monitor's station and its queue, by which frames are sent. Tuning modifies the PHY context; changing band moves
  * the binding to the other band's LMAC when the firmware has one for each (D293).
  *
+ * To join a network the layer filters its BSSID: the listener goes, as iwx_deauth() takes it away, and the device
+ * becomes a station of the network, as iwx_auth() makes it, with the access point's station and the management
+ * queue, by which the layer's authentication, association and data frames go, acknowledged and retried by the
+ * firmware, and a session protection that keeps the firmware on the channel meanwhile. When the access point's
+ * association response goes by, iwx_run() tells the firmware of the association, its AID and the beacon timing, and
+ * starts the firmware's rate scaling for the data frames. What net80211's node gives iwx of the access point is read
+ * from its frames as they go by: its beacons, heard while scanning too, and its association response. The layer does
+ * CCMP: no key goes in the firmware, which sends the frames as they are given and hands up the protected ones it
+ * receives as they came (D293). Every frame again takes the station away, as iwx_run_stop() and iwx_deauth() do, and
+ * brings the listener back.
+ *
  * The interrupt only takes the device's causes and leaves the work to deferred work, which hands the frames received
  * to the layer; a command waits for its answer by reading the receive ring itself, so that it needs no interrupt.
- * Each step of the bring-up is logged with the registers that tell how it went, so that one run on real hardware
- * shows where it stops.
+ * Each step of the bring-up and of the station is logged with the registers or the statuses that tell how it went, so
+ * that one run on real hardware shows where it stops.
  *
  * Left out: the AX201 and AX211 (integrated, they need their SoC's settings), the Bz devices, MSI without MSI-X (the
  * ICT table is not used: the causes are read from their registers), the firmware's debug destination and its error
- * dumps but for the error's name, joining a network, keys and data frames, block acknowledgements, rate scaling,
- * power saving, the firmware's own scan, statistics, temperature and RF kill but for logging, and stopping the device.
+ * dumps but for the error's name, the firmware's encryption, HT and VHT, QoS, block acknowledgements, power saving,
+ * the firmware's own scan, statistics, temperature and RF kill but for logging, and stopping the device.
  */
 
 #include <dos64/driver.h>
@@ -101,6 +112,16 @@
 #define UNKNOWN_SHOWN 16    ///< And the first notifications not handled.
 #define TX_PAYLOAD    2048  ///< A frame's body, after its header, sent from the monitor's queue.
 #define TX_HIMARK     224   ///< if_iwxvar.h's IWX_TX_RING_HIMARK: frames queued before the queue counts as full.
+#define HEARD_MAX     64    ///< Access points whose beacons are remembered, for the one joined.
+#define STA_SHOWN     24    ///< In a network: the access point's management frames, and those sent, logged.
+#define DATA_SHOWN    8     ///< And the first data frames received and their TX statuses.
+#define NOTIF_SHOWN   8     ///< And the firmware's notifications of the station: missed beacons, its rate.
+#define TX_IDLE_WAIT  200   ///< Milliseconds the frames queued are given to go before a station is taken away.
+
+/// What the device is, for the 802.11 layer.
+#define MODE_NONE     0  ///< Nothing: no context in the firmware.
+#define MODE_LISTENER 1  ///< A listener taking every frame, for scanning.
+#define MODE_STATION  2  ///< A station of a network, joining it or joined.
 
 #define IWX_RX_MQ_RING_COUNT_DOS64 512  ///< if_iwxvar.h's IWX_RX_MQ_RING_COUNT, IWX_MQ_RX_TABLE_SIZE.
 
@@ -181,8 +202,25 @@ typedef struct
     dos64_wifi_channel wifi_channels[IWX_CHANNELS_MAX];
     unsigned           channel_count;
     int                rate_n_flags_version;
-    bool               listening;
+    int                mode;  ///< MODE_*.
     unsigned           channel;
+
+    // The access points heard, for the one the layer joins: iwx keeps them in net80211's nodes.
+    iwx_bss  heard[HEARD_MAX];
+    uint64_t heard_at[HEARD_MAX];
+
+    // The station: the access point, and what was done of iwx_auth() and iwx_run().
+    iwx_bss  bss;
+    bool     beacon_seen;    ///< A beacon of the access point was heard since the station was added.
+    bool     te_active;      ///< The session protection is on.
+    bool     assoc_pending;  ///< The access point answered the association: iwx_run() is due.
+    bool     associated;     ///< iwx_run() was done.
+    bool     rate_scaling;   ///< The firmware's rate scaling took the access point's rates.
+    bool     ops_busy;       ///< A change of the contexts is under way: the commands are not nested.
+    uint64_t sta_started;
+    unsigned sta_rx_shown, sta_tx_shown, data_rx_shown, data_tx_shown, notif_shown;
+    uint8_t  slot_fc[TX_RING];  ///< The frame control of the frame of each slot of the queue, for its status.
+    uint16_t slot_len[TX_RING];
 
     dos64_wifi_device wifi;
     bool              registered;
@@ -198,7 +236,7 @@ static void trace(const iwx_softc *sc, const char *format, ...) __attribute__((f
 
 static void trace(const iwx_softc *sc, const char *format, ...)
 {
-    char    line[200];
+    char    line[224];
     va_list arguments;
 
     va_start(arguments, format);
@@ -1267,6 +1305,139 @@ static int send(iwx_softc *sc, const iwx_command *c) { return send_cmd(sc, c->id
 
 /// The receive ring: iwx_notif_intr() and iwx_rx_pkt().
 
+static void run_work(void *context);
+
+static bool same_address(const uint8_t *a, const uint8_t *b) { return memcmp(a, b, 6) == 0; }
+
+/** Remembers what a beacon or probe response tells of its access point; the one joined's goes in sc->bss too. */
+static void remember(iwx_softc *sc, const iwx_rx_frame *f)
+{
+    iwx_bss  b;
+    unsigned slot = 0;
+
+    memset(&b, 0, sizeof(b));
+
+    if(!iwx_parse_beacon(f->frame, f->length, f->rx_time, &b)) return;
+
+    // Its place, or the oldest's.
+    for(unsigned i = 0; i < HEARD_MAX; i++)
+    {
+        if(sc->heard_at[i] && same_address(sc->heard[i].bssid, b.bssid))
+        {
+            slot = i;
+            break;
+        }
+
+        if(sc->heard_at[i] < sc->heard_at[slot]) slot = i;
+    }
+
+    iwx_bss *h = &sc->heard[slot];
+
+    if(!sc->heard_at[slot] || !same_address(h->bssid, b.bssid)) memset(h, 0, sizeof(*h));
+
+    // A probe response has no TIM: the DTIM a beacon told stays.
+    uint8_t period = b.dtim_period ? b.dtim_period : h->dtim_period;
+    uint8_t count  = b.dtim_period ? b.dtim_count : h->dtim_count;
+
+    if(!b.rate_count)
+    {
+        memcpy(b.rates, h->rates, sizeof(b.rates));
+        b.rate_count = h->rate_count;
+    }
+
+    *h                 = b;
+    h->dtim_period     = period;
+    h->dtim_count      = count;
+    sc->heard_at[slot] = dos64k_ticks();
+
+    if(sc->mode != MODE_STATION || !same_address(b.bssid, sc->bss.bssid)) return;
+
+    // The access point joined: its timing, and its rates unless the association response gave them.
+    sc->bss.interval     = b.interval;
+    sc->bss.capabilities = b.capabilities;
+    sc->bss.tsf          = b.tsf;
+    sc->bss.rx_time      = b.rx_time;
+    sc->bss.protection   = b.protection;
+
+    if(period)
+    {
+        sc->bss.dtim_period = period;
+        sc->bss.dtim_count  = count;
+    }
+
+    if(!sc->bss.aid && b.rate_count)
+    {
+        memcpy(sc->bss.rates, b.rates, sizeof(b.rates));
+        sc->bss.rate_count = b.rate_count;
+    }
+
+    if(!sc->beacon_seen && (f->frame[0] >> 4) == 8)
+    {
+        sc->beacon_seen = true;
+        trace(sc,
+              "station: first beacon of the access point, %llu ms after joining: interval %u TU, DTIM %u of %u, "
+              "capabilities %04X, %u rates%s",
+              (unsigned long long)(dos64k_ticks() - sc->sta_started), b.interval, count, period, b.capabilities,
+              b.rate_count, b.protection ? ", protection" : "");
+    }
+}
+
+/** The station's view of a frame of its network: the association, and the first frames logged. */
+static void station_frame(iwx_softc *sc, const iwx_rx_frame *f)
+{
+    const uint8_t *p    = f->frame;
+    unsigned       type = (p[0] >> 2) & 3, subtype = p[0] >> 4;
+
+    if(f->length < 24) return;
+
+    bool from_ap = same_address(p + 10, sc->bss.bssid);
+    bool to_us   = same_address(p + 4, sc->mac);
+
+    if(type == 0 && from_ap && to_us)
+    {
+        uint16_t status = 0xFFFF;
+        iwx_bss  b      = sc->bss;
+
+        if(iwx_parse_assoc_response(p, f->length, &status, &b))
+        {
+            trace(sc, "station: association response, status %u%s, AID %u, %u rates", status,
+                  status == 0 ? "" : " (refused)", status == 0 ? b.aid : 0, status == 0 ? b.rate_count : 0);
+
+            if(status == 0 && !sc->associated)
+            {
+                sc->bss           = b;
+                sc->assoc_pending = true;
+
+                // iwx_run() sends commands, which wait: not from here, where the receive ring is read.
+                if(!dos64k_defer(run_work, sc)) trace(sc, "station: iwx_run() not queued: done at the next frame sent");
+            }
+        }
+        else if(sc->sta_rx_shown < STA_SHOWN)
+        {
+            sc->sta_rx_shown++;
+            trace(sc, "station: management frame of subtype %u from the access point, %u bytes, %d dBm%s", subtype,
+                  f->length, f->signal,
+                  subtype == 11   ? " (authentication)"
+                  : subtype == 12 ? " (deauthentication)"
+                  : subtype == 10 ? " (disassociation)"
+                                  : "");
+        }
+    }
+    else if(type == 2 && from_ap && sc->data_rx_shown < DATA_SHOWN)
+    {
+        // The device leaves protected frames as they came: no key is in it, the layer decrypts.
+        sc->data_rx_shown++;
+        trace(sc,
+              "station: data frame %u received: subtype %u, %u bytes, to %02X:%02X:%02X:%02X:%02X:%02X, %s, RX_MPDU "
+              "status %08X (security %u%s%s), rate %08X, %d dBm",
+              sc->data_rx_shown, subtype, f->length, p[4], p[5], p[6], p[7], p[8], p[9],
+              p[1] & 0x40 ? "protected" : "in the clear", f->status,
+              (f->status & IWX_RX_MPDU_RES_STATUS_SEC_ENC_MSK) >> 8,
+              f->status & IWX_RX_MPDU_RES_STATUS_DEC_DONE ? ", decrypted" : "",
+              f->status & IWX_RX_MPDU_RES_STATUS_MIC_OK ? ", MIC OK" : "", f->rate_n_flags, f->signal);
+    }
+}
+
 static void deliver(iwx_softc *sc, uint8_t *payload, size_t maxlen)
 {
     iwx_rx_frame f;
@@ -1291,6 +1462,10 @@ static void deliver(iwx_softc *sc, uint8_t *payload, size_t maxlen)
               p[12], p[13], p[14], p[15]);
     }
 
+    remember(sc, &f);
+
+    if(sc->mode == MODE_STATION) station_frame(sc, &f);
+
     if(sc->registered) dos64k_wifi_receive(&sc->wifi, f.frame, f.length, f.signal, iwx_channel_mhz(f.channel));
 }
 
@@ -1313,17 +1488,68 @@ static void notification(iwx_softc *sc, struct iwx_rx_packet *pkt, uint32_t code
 
             unsigned status = r.status.status & IWX_TX_STATUS_MSK;
             bool     failed = status != IWX_TX_STATUS_SUCCESS && status != IWX_TX_STATUS_DIRECT_DONE;
+            unsigned idx    = pkt->hdr.idx % TX_RING;
+            uint8_t  fc     = sc->slot_fc[idx];
+            bool     data   = ((fc >> 2) & 3) == 2;
 
             if(failed) sc->tx_failed++;
 
             if(sc->txq[1].queued) sc->txq[1].queued--;
 
-            if(sc->sent_shown < SENT_SHOWN || (failed && sc->tx_failed % 100 == 1))
+            bool shown = sc->mode == MODE_STATION
+                             ? (data ? sc->data_tx_shown++ < DATA_SHOWN : sc->sta_tx_shown++ < STA_SHOWN)
+                             : sc->sent_shown < SENT_SHOWN;
+
+            if(shown || (failed && sc->tx_failed % 100 == 1))
             {
-                sc->sent_shown++;
-                trace(sc, "frame sent: status %X, %u tries, rate %08X", status, r.failure_frame + 1u, r.initial_rate);
+                if(sc->mode != MODE_STATION) sc->sent_shown++;
+
+                trace(sc, "frame sent: type %u subtype %u, %u bytes: status %X%s, %u tries, rate %08X", (fc >> 2) & 3,
+                      fc >> 4, sc->slot_len[idx], status, failed ? " (failed)" : "", r.failure_frame + 1u,
+                      r.initial_rate);
             }
 
+            break;
+        }
+        case IWX_WIDE_ID(IWX_MAC_CONF_GROUP, IWX_SESSION_PROTECTION_NOTIF):
+        {
+            struct iwx_session_prot_notif n;
+
+            if(length < sizeof(n)) break;
+
+            memcpy(&n, pkt->data, sizeof(n));
+            trace(sc, "station: session protection %s, status %u (%s), configuration %u", n.start ? "started" : "ended",
+                  n.status, n.status == 1 ? "done" : "failed", n.conf_id);
+
+            if(n.status == 1 && n.start == 0 && n.conf_id == IWX_SESSION_PROTECT_CONF_ASSOC) sc->te_active = false;
+
+            break;
+        }
+        case IWX_MISSED_BEACONS_NOTIFICATION:
+        case IWX_WIDE_ID(IWX_MAC_CONF_GROUP, IWX_MISSED_BEACONS_NOTIF):
+        {
+            struct iwx_missed_beacons_notif n;
+
+            if(length < sizeof(n) || sc->notif_shown >= NOTIF_SHOWN) break;
+
+            // The 802.11 layer tells a lost access point by itself: only logged.
+            memcpy(&n, pkt->data, sizeof(n));
+            sc->notif_shown++;
+            trace(sc, "station: %u beacons missed in a row, %u since the last frame; %u received of %u expected",
+                  n.consec_missed_beacons, n.consec_missed_beacons_since_last_rx, n.num_recvd_beacons,
+                  n.num_expected_beacons);
+            break;
+        }
+        case IWX_WIDE_ID(IWX_DATA_PATH_GROUP, IWX_TLC_MNG_UPDATE_NOTIF):
+        {
+            struct iwx_tlc_update_notif n;
+
+            if(length < sizeof(n) || sc->notif_shown >= NOTIF_SHOWN) break;
+
+            memcpy(&n, pkt->data, sizeof(n));
+            sc->notif_shown++;
+            trace(sc, "station: the firmware's rate scaling: station %u, flags %X, rate %08X", n.sta_id, n.flags,
+                  n.rate);
             break;
         }
         case IWX_ALIVE:
@@ -1779,7 +2005,8 @@ static bool init_hw(iwx_softc *sc)
     return ok;
 }
 
-/// The 802.11 layer's device: a listener, as iwx_auth() and iwx_run() set up in monitor mode.
+/// The 802.11 layer's device: a listener, as iwx_auth() and iwx_run() set up in monitor mode, for scanning; a station
+/// of the network joined, as they set up in station mode.
 
 /** Whether each band has its LMAC, which the PHY context and the binding name, as iwx tells it. */
 static bool cdb(iwx_softc *sc) { return iwx_fw_has_capa(&sc->fw, IWX_UCODE_TLV_CAPA_CDB_SUPPORT); }
@@ -1804,7 +2031,7 @@ static int phy_context(iwx_softc *sc, uint32_t action, unsigned channel)
 
     int r = send(sc, &c);
 
-    if(r == 0 && rlc_v2(sc))
+    if(r == 0 && action != IWX_FW_CTXT_ACTION_REMOVE && rlc_v2(sc))
     {
         iwx_build_rlc(&c, valid_rx_ant(sc));
         r = send(sc, &c);
@@ -1828,6 +2055,148 @@ static int binding(iwx_softc *sc, uint32_t action, unsigned channel)
     }
 
     return r;
+}
+
+/** Sends @p c, naming it @p what in the log when the firmware does not take it: 0, or a negated DOS64_E_* code. */
+static int send_logged(iwx_softc *sc, const iwx_command *c, const char *what)
+{
+    int r = send(sc, c);
+
+    if(r < 0) trace(sc, "%s: not taken (error %d)", what, -r);
+
+    return r;
+}
+
+/** An ADD_STA command, its status checked as iwx_send_cmd_pdu_status() does. */
+static int send_add_sta(iwx_softc *sc, const iwx_command *c, const char *what)
+{
+    int r = send_logged(sc, c, what);
+
+    if(r == 0 && (resp_status(sc) & IWX_ADD_STA_STATUS_MASK) != IWX_ADD_STA_SUCCESS)
+    {
+        trace(sc, "%s: status %lld", what, (long long)resp_status(sc));
+        r = -DOS64_E_GENERAL_FAILURE;
+    }
+
+    return r;
+}
+
+/** iwx_enable_txq(): queue 1 for station @p sta_id's TID 15, the management TID, which non-QoS data frames use too. */
+static int enable_queue(iwx_softc *sc, uint8_t sta_id)
+{
+    tx_ring    *ring    = &sc->txq[1];
+    int         version = iwx_lookup_cmd_ver(&sc->fw, IWX_DATA_PATH_GROUP, IWX_SCD_QUEUE_CONFIG_CMD);
+    iwx_command c;
+    int         r;
+
+    // iwx_reset_tx_ring(): the queue starts again at 0, as the firmware wants it.
+    memset(ring->desc.vaddr, 0, ring->desc.size);
+    memset(ring->bc.vaddr, 0, ring->bc.size);
+    ring->cur = ring->cur_hw = ring->queued = 0;
+
+    if(!iwx_build_queue(&c, version, sta_id, IWX_MGMT_TID, TX_RING, ring->desc.paddr, ring->bc.paddr))
+    {
+        trace(sc, "SCD_QUEUE_CONFIG of version %d, which IWX.SYS does not know", version);
+        return -DOS64_E_NOT_SUPPORTED;
+    }
+
+    if((r = send_logged(sc, &c, "SCD_QUEUE_CONFIG")) < 0) return r;
+
+    size_t                      length;
+    const uint8_t              *rsp = resp_payload(sc, &length);
+    struct iwx_tx_queue_cfg_rsp q;
+
+    if(!rsp || length != sizeof(q))
+    {
+        trace(sc, "the queue's answer has %zu bytes", length);
+        return -DOS64_E_GENERAL_FAILURE;
+    }
+
+    memcpy(&q, rsp, sizeof(q));
+
+    // iwx does not take another queue than the one it asks for.
+    if(q.queue_number != IWX_DQA_MGMT_QUEUE || q.write_pointer != 0)
+    {
+        trace(sc, "the firmware gave queue %u at %u, not queue %u at 0", q.queue_number, q.write_pointer,
+              IWX_DQA_MGMT_QUEUE);
+        return -DOS64_E_GENERAL_FAILURE;
+    }
+
+    trace(sc, "queue %u of station %u, TID %u, enabled (SCD_QUEUE_CONFIG version %d)", IWX_DQA_MGMT_QUEUE, sta_id,
+          IWX_MGMT_TID, version);
+    return 0;
+}
+
+/** iwx_disable_txq(), as iwx_rm_sta() does: only the third version of SCD_QUEUE_CONFIG needs it. */
+static int disable_queue(iwx_softc *sc, uint8_t sta_id)
+{
+    int         version = iwx_lookup_cmd_ver(&sc->fw, IWX_DATA_PATH_GROUP, IWX_SCD_QUEUE_CONFIG_CMD);
+    iwx_command c;
+
+    if(version == 0 || version == IWX_FW_CMD_VER_UNKNOWN) return 0;
+
+    if(!iwx_build_queue_remove(&c, version, sta_id, IWX_MGMT_TID)) return -DOS64_E_NOT_SUPPORTED;
+
+    int r = send_logged(sc, &c, "SCD_QUEUE_CONFIG removing the queue");
+
+    if(r == 0)
+    {
+        sc->txq[1].queued = 0;
+        trace(sc, "queue %u of station %u removed", IWX_DQA_MGMT_QUEUE, sta_id);
+    }
+
+    return r;
+}
+
+/** Gives the frames queued a moment to go, as a deauthentication the layer sent before leaving. */
+static void wait_tx_idle(iwx_softc *sc)
+{
+    uint64_t until = dos64k_ticks() + TX_IDLE_WAIT;
+
+    while(sc->txq[1].queued && !sc->dead && dos64k_ticks() < until)
+    {
+        collect(sc);
+        service(sc);
+        dos64k_sleep(1);
+    }
+
+    if(sc->txq[1].queued) trace(sc, "%u frames still queued after %u ms: flushed", sc->txq[1].queued, TX_IDLE_WAIT);
+}
+
+/** iwx_flush_sta(): station @p sta_id drained, its queued frames dropped, and undrained. */
+static int flush_station(iwx_softc *sc, uint8_t sta_id)
+{
+    iwx_command c;
+    int         r;
+
+    iwx_build_drain(&c, sta_id, true);
+
+    if((r = send_add_sta(sc, &c, "ADD_STA draining the station")) < 0) return r;
+
+    iwx_build_flush(&c, sta_id, 0xFFFF);
+
+    if((r = send_logged(sc, &c, "TXPATH_FLUSH")) == 0)
+    {
+        size_t                           length;
+        const uint8_t                   *rsp = resp_payload(sc, &length);
+        struct iwx_tx_path_flush_cmd_rsp f;
+
+        if(rsp && length == sizeof(f))
+        {
+            memcpy(&f, rsp, sizeof(f));
+            trace(sc, "station %u flushed: %u queues", f.sta_id, f.num_flushed_queues);
+        }
+        else
+            trace(sc, "station %u flushed: an answer of %zu bytes", sta_id, length);
+
+        sc->txq[1].queued = 0;
+    }
+
+    iwx_build_drain(&c, sta_id, false);
+
+    int u = send_add_sta(sc, &c, "ADD_STA undraining the station");
+
+    return r < 0 ? r : u;
 }
 
 /** The listener on @p channel: PHY context, MAC context, binding, station, queue and smart FIFO. */
@@ -1858,55 +2227,17 @@ static int start_listening(iwx_softc *sc, unsigned channel)
 
     iwx_build_monitor_station(&c);
 
-    if((r = send(sc, &c)) == 0 && (resp_status(sc) & IWX_ADD_STA_STATUS_MASK) != IWX_ADD_STA_SUCCESS)
-    {
-        trace(sc, "ADD_STA: status %lld", (long long)resp_status(sc));
-        r = -DOS64_E_GENERAL_FAILURE;
-    }
-
-    if(r < 0)
+    if((r = send_add_sta(sc, &c, "ADD_STA of the monitor")) < 0)
     {
         trace(sc, "the monitor's station cannot be added (error %d)", -r);
         return r;
     }
 
-    // iwx_enable_txq(): the monitor's queue, which must be the one asked for, at its start.
-    tx_ring *ring    = &sc->txq[1];
-    int      version = iwx_lookup_cmd_ver(&sc->fw, IWX_DATA_PATH_GROUP, IWX_SCD_QUEUE_CONFIG_CMD);
-
-    memset(ring->desc.vaddr, 0, ring->desc.size);
-    memset(ring->bc.vaddr, 0, ring->bc.size);
-    ring->cur = ring->cur_hw = ring->queued = 0;
-
-    if(!iwx_build_queue(&c, version, IWX_MONITOR_STA_ID, IWX_MGMT_TID, TX_RING, ring->desc.paddr, ring->bc.paddr))
-    {
-        trace(sc, "SCD_QUEUE_CONFIG of version %d, which IWX.SYS does not know", version);
-        return -DOS64_E_NOT_SUPPORTED;
-    }
-
-    if((r = send(sc, &c)) < 0)
+    // iwx_enable_txq(): the monitor's queue, IWX_DQA_INJECT_MONITOR_QUEUE, which is the management queue's number.
+    if((r = enable_queue(sc, IWX_MONITOR_STA_ID)) < 0)
     {
         trace(sc, "the monitor's queue cannot be added (error %d)", -r);
         return r;
-    }
-
-    size_t                      length;
-    const uint8_t              *rsp = resp_payload(sc, &length);
-    struct iwx_tx_queue_cfg_rsp q;
-
-    if(!rsp || length != sizeof(q))
-    {
-        trace(sc, "the queue's answer has %zu bytes", length);
-        return -DOS64_E_GENERAL_FAILURE;
-    }
-
-    memcpy(&q, rsp, sizeof(q));
-
-    if(q.queue_number != IWX_DQA_INJECT_MONITOR_QUEUE || q.write_pointer != 0)
-    {
-        trace(sc, "the firmware gave queue %u at %u, not queue %u at 0", q.queue_number, q.write_pointer,
-              IWX_DQA_INJECT_MONITOR_QUEUE);
-        return -DOS64_E_GENERAL_FAILURE;
     }
 
     // iwx_run() in monitor mode: the MAC context as if joined, the smart FIFO full on.
@@ -1916,15 +2247,321 @@ static int start_listening(iwx_softc *sc, unsigned channel)
 
     if(!iwx_fw_has_api(&sc->fw, IWX_UCODE_TLV_API_SMART_FIFO_OFFLOAD))
     {
-        iwx_build_sf_full_on(&c);
+        iwx_build_sf(&c, IWX_SF_FULL_ON, false);
 
         if((r = send(sc, &c)) < 0) trace(sc, "the smart FIFO cannot be set (error %d)", -r);
     }
 
-    sc->listening = true;
-    sc->channel   = channel;
+    sc->mode    = MODE_LISTENER;
+    sc->channel = channel;
     trace(sc, "listening on channel %u: PHY context, listener MAC context, binding, station %u and queue %u added",
           channel, IWX_MONITOR_STA_ID, IWX_DQA_INJECT_MONITOR_QUEUE);
+    return 0;
+}
+
+/** iwx_deauth() in monitor mode: the listener's queue, station, binding, MAC and PHY contexts taken away. */
+static int stop_listening(iwx_softc *sc)
+{
+    iwx_command c;
+    int         r;
+
+    sc->mode = MODE_NONE;
+    wait_tx_idle(sc);
+
+    // A failed flush is only logged: the station goes anyway.
+    flush_station(sc, IWX_MONITOR_STA_ID);
+
+    if((r = disable_queue(sc, IWX_MONITOR_STA_ID)) < 0) return r;
+
+    iwx_build_remove_station(&c, IWX_MONITOR_STA_ID);
+
+    if((r = send_logged(sc, &c, "REMOVE_STA of the monitor")) < 0) return r;
+
+    if((r = binding(sc, IWX_FW_CTXT_ACTION_REMOVE, sc->channel)) < 0)
+    {
+        trace(sc, "the binding cannot be removed (error %d)", -r);
+        return r;
+    }
+
+    iwx_build_listener_mac(&c, IWX_FW_CTXT_ACTION_REMOVE, sc->mac, false);
+
+    if((r = send_logged(sc, &c, "MAC_CONTEXT removing the listener")) < 0) return r;
+
+    if((r = phy_context(sc, IWX_FW_CTXT_ACTION_REMOVE, sc->channel)) < 0)
+    {
+        trace(sc, "the PHY context cannot be removed (error %d)", -r);
+        return r;
+    }
+
+    trace(sc, "the listener is taken away: queue, station %u, binding, MAC and PHY contexts removed",
+          IWX_MONITOR_STA_ID);
+    return 0;
+}
+
+/** What the access point @p bssid told in the beacons heard, as net80211's node: its interval, DTIM and rates. */
+static void find_heard(iwx_softc *sc, const uint8_t bssid[6])
+{
+    memset(&sc->bss, 0, sizeof(sc->bss));
+
+    for(unsigned i = 0; i < HEARD_MAX; i++)
+        if(sc->heard_at[i] && same_address(sc->heard[i].bssid, bssid))
+        {
+            sc->bss     = sc->heard[i];
+            sc->bss.aid = 0;
+            trace(sc,
+                  "station: the access point was heard %llu ms ago: interval %u TU, DTIM period %u, capabilities "
+                  "%04X, %u rates",
+                  (unsigned long long)(dos64k_ticks() - sc->heard_at[i]), sc->bss.interval, sc->bss.dtim_period,
+                  sc->bss.capabilities, sc->bss.rate_count);
+            break;
+        }
+
+    memcpy(sc->bss.bssid, bssid, 6);
+}
+
+/**
+ * iwx_auth() of a station: a PHY context on the channel, the MAC context of a station of the network, the binding, the
+ * access point's station, the management queue, and the session protection that keeps the firmware on the channel
+ * while the layer authenticates and associates.
+ */
+static int start_station(iwx_softc *sc, const uint8_t bssid[6])
+{
+    iwx_command c;
+    int         r;
+    unsigned    channel = sc->channel;
+
+    find_heard(sc, bssid);
+    sc->beacon_seen   = false;
+    sc->te_active     = false;
+    sc->assoc_pending = false;
+    sc->associated    = false;
+    sc->rate_scaling  = false;
+    sc->sta_started   = dos64k_ticks();
+    sc->sta_rx_shown = sc->sta_tx_shown = sc->data_rx_shown = sc->data_tx_shown = sc->notif_shown = 0;
+    sc->sent                                                                                      = 0;
+
+    trace(sc, "station: joining %02X:%02X:%02X:%02X:%02X:%02X on channel %u", bssid[0], bssid[1], bssid[2], bssid[3],
+          bssid[4], bssid[5], channel);
+
+    if((r = phy_context(sc, IWX_FW_CTXT_ACTION_ADD, channel)) < 0)
+    {
+        trace(sc, "station: the PHY context cannot be added (error %d)", -r);
+        return r;
+    }
+
+    iwx_build_station_mac(&c, IWX_FW_CTXT_ACTION_ADD, sc->mac, &sc->bss, channel, false);
+
+    if((r = send_logged(sc, &c, "MAC_CONTEXT adding the station")) < 0) goto rm_phy;
+
+    struct iwx_mac_ctx_cmd m;
+
+    memcpy(&m, c.data, sizeof(m));
+    trace(sc,
+          "station: MAC context added: type %u, ack rates CCK %X OFDM %X, short preamble %X, short slot %X, "
+          "protection %X, filter %X",
+          m.mac_type, m.cck_rates, m.ofdm_rates, m.cck_short_preamble, m.short_slot, m.protection_flags,
+          m.filter_flags);
+
+    if((r = binding(sc, IWX_FW_CTXT_ACTION_ADD, channel)) < 0)
+    {
+        trace(sc, "station: the binding cannot be added (error %d)", -r);
+        goto rm_mac;
+    }
+
+    iwx_build_ap_station(&c, bssid, false);
+
+    if((r = send_add_sta(sc, &c, "ADD_STA of the access point")) < 0) goto rm_binding;
+
+    trace(sc, "station: station %u of the access point added", IWX_STATION_ID);
+
+    // iwx_enable_mgmt_queue(): the queue of the management TID, which takes the frames that are not QoS ones.
+    if((r = enable_queue(sc, IWX_STATION_ID)) < 0) goto rm_sta;
+
+    // Nine beacon intervals, as iwx asks for.
+    uint32_t duration = sc->bss.interval ? sc->bss.interval * 9u : 900;
+
+    iwx_build_session_protection(&c, IWX_FW_CTXT_ACTION_ADD, duration);
+
+    if((r = send_logged(sc, &c, "SESSION_PROTECTION")) < 0) goto rm_queue;
+
+    sc->te_active = true;
+    sc->mode      = MODE_STATION;
+    trace(sc, "station: session protection of %u TU asked for; authenticating", duration);
+    return 0;
+
+rm_queue:
+    disable_queue(sc, IWX_STATION_ID);
+rm_sta:
+    iwx_build_remove_station(&c, IWX_STATION_ID);
+    send_logged(sc, &c, "REMOVE_STA of the access point");
+rm_binding:
+    binding(sc, IWX_FW_CTXT_ACTION_REMOVE, channel);
+rm_mac:
+    iwx_build_station_mac(&c, IWX_FW_CTXT_ACTION_REMOVE, sc->mac, &sc->bss, channel, false);
+    send_logged(sc, &c, "MAC_CONTEXT removing the station");
+rm_phy:
+    phy_context(sc, IWX_FW_CTXT_ACTION_REMOVE, channel);
+    trace(sc, "station: not added (error %d)", -r);
+    return r;
+}
+
+/**
+ * iwx_run() once the access point answered the association: the station and the MAC context told of it, with the
+ * AID and the beacon timing, the smart FIFO, every group frame, no power saving, and the firmware's rate scaling.
+ */
+static int run_station(iwx_softc *sc)
+{
+    iwx_command c, d;
+    int         r, first = 0;
+
+    sc->assoc_pending = false;
+    sc->associated    = true;
+
+    // What the firmware is told when no beacon was heard: net80211's node has them from the scan.
+    if(!sc->bss.interval)
+    {
+        sc->bss.interval = 100;
+        trace(sc, "station: no beacon interval heard: 100 TU taken");
+    }
+
+    if(!sc->bss.dtim_period)
+    {
+        sc->bss.dtim_period = 1;
+        trace(sc, "station: no DTIM period heard: 1 taken");
+    }
+
+    iwx_build_ap_station(&c, sc->bss.bssid, true);
+
+    if((r = send_add_sta(sc, &c, "ADD_STA modifying the access point")) < 0) first = r;
+
+    iwx_build_station_mac(&c, IWX_FW_CTXT_ACTION_MODIFY, sc->mac, &sc->bss, sc->channel, true);
+
+    if((r = send_logged(sc, &c, "MAC_CONTEXT associating the station")) < 0 && !first) first = r;
+
+    if(r == 0)
+        trace(sc, "station: MAC context associated: AID %u, beacon interval %u TU, DTIM period %u, DTIM time %u",
+              sc->bss.aid, sc->bss.interval, sc->bss.dtim_period,
+              sc->bss.rx_time + (uint32_t)sc->bss.dtim_count * sc->bss.interval * 1024);
+
+    if(!iwx_fw_has_api(&sc->fw, IWX_UCODE_TLV_API_SMART_FIFO_OFFLOAD))
+    {
+        iwx_build_sf(&c, IWX_SF_FULL_ON, true);
+
+        if((r = send_logged(sc, &c, "SF_CFG full on")) < 0 && !first) first = r;
+    }
+
+    iwx_build_mcast_filter(&c, sc->bss.bssid);
+
+    if((r = send_logged(sc, &c, "MCAST_FILTER")) < 0 && !first) first = r;
+
+    iwx_build_power(&d, &c, &sc->bss);
+
+    if((r = send_logged(sc, &d, "POWER_TABLE")) < 0 && !first) first = r;
+
+    if((r = send_logged(sc, &c, "MAC_PM_POWER_TABLE")) < 0 && !first) first = r;
+
+    // iwx_rs_init(): the firmware chooses the data frames' rate among the access point's. Without it, they go at the
+    // rate the layer gives.
+    int version = iwx_lookup_cmd_ver(&sc->fw, IWX_DATA_PATH_GROUP, IWX_TLC_MNG_CONFIG_CMD);
+
+    if(!iwx_build_tlc(&c, version, &sc->bss))
+        trace(sc, "station: no rate of the access point known: data frames at the layer's rate");
+    else if((r = send_logged(sc, &c, "TLC_MNG_CONFIG")) == 0)
+    {
+        sc->rate_scaling = true;
+        trace(sc, "station: the firmware's rate scaling set (TLC_MNG_CONFIG version %d, rates %04X)", version,
+              version == 4 ? ((struct iwx_tlc_config_cmd_v4 *)c.data)->non_ht_rates
+                           : ((struct iwx_tlc_config_cmd_v3 *)c.data)->non_ht_rates);
+    }
+    else
+        trace(sc, "station: data frames at the layer's rate");
+
+    trace(sc, "station: associated %llu ms after joining%s", (unsigned long long)(dos64k_ticks() - sc->sta_started),
+          first ? ", with errors" : "");
+    return first;
+}
+
+static void run_work(void *context)
+{
+    iwx_softc *sc = context;
+
+    if(sc->dead || sc->mode != MODE_STATION || !sc->assoc_pending || sc->ops_busy) return;
+
+    sc->ops_busy = true;
+    run_station(sc);
+    sc->ops_busy = false;
+}
+
+/** iwx_run_stop() and iwx_deauth() of a station: every context of the network taken away. */
+static int stop_station(iwx_softc *sc)
+{
+    iwx_command c;
+    int         r;
+    unsigned    channel = sc->channel;
+
+    sc->mode          = MODE_NONE;
+    sc->assoc_pending = false;
+    wait_tx_idle(sc);
+
+    if(sc->associated)
+    {
+        // iwx_run_stop(): the station disassociated in the firmware.
+        flush_station(sc, IWX_STATION_ID);
+
+        if(!iwx_fw_has_api(&sc->fw, IWX_UCODE_TLV_API_SMART_FIFO_OFFLOAD))
+        {
+            iwx_build_sf(&c, IWX_SF_INIT_OFF, false);
+            send_logged(sc, &c, "SF_CFG off");
+        }
+
+        struct iwx_beacon_filter_cmd bf;
+
+        memset(&bf, 0, sizeof(bf));
+        send_simple(sc, IWX_REPLY_BEACON_FILTERING_CMD, &bf, sizeof(bf), "BEACON_FILTERING");
+
+        iwx_build_station_mac(&c, IWX_FW_CTXT_ACTION_MODIFY, sc->mac, &sc->bss, channel, false);
+        send_logged(sc, &c, "MAC_CONTEXT disassociating the station");
+        sc->associated   = false;
+        sc->rate_scaling = false;
+    }
+
+    // iwx_deauth().
+    if(sc->te_active)
+    {
+        iwx_build_session_protection(&c, IWX_FW_CTXT_ACTION_REMOVE, 0);
+
+        if(send_logged(sc, &c, "SESSION_PROTECTION removing it") == 0) sc->te_active = false;
+    }
+
+    flush_station(sc, IWX_STATION_ID);
+
+    if((r = disable_queue(sc, IWX_STATION_ID)) < 0) return r;
+
+    iwx_build_remove_station(&c, IWX_STATION_ID);
+
+    if((r = send_logged(sc, &c, "REMOVE_STA of the access point")) < 0) return r;
+
+    if((r = binding(sc, IWX_FW_CTXT_ACTION_REMOVE, channel)) < 0)
+    {
+        trace(sc, "station: the binding cannot be removed (error %d)", -r);
+        return r;
+    }
+
+    iwx_build_station_mac(&c, IWX_FW_CTXT_ACTION_REMOVE, sc->mac, &sc->bss, channel, false);
+
+    if((r = send_logged(sc, &c, "MAC_CONTEXT removing the station")) < 0) return r;
+
+    if((r = phy_context(sc, IWX_FW_CTXT_ACTION_REMOVE, channel)) < 0)
+    {
+        trace(sc, "station: the PHY context cannot be removed (error %d)", -r);
+        return r;
+    }
+
+    trace(sc,
+          "station: left %02X:%02X:%02X:%02X:%02X:%02X after %llu ms: queue, station %u, binding, MAC and PHY "
+          "contexts removed",
+          sc->bss.bssid[0], sc->bss.bssid[1], sc->bss.bssid[2], sc->bss.bssid[3], sc->bss.bssid[4], sc->bss.bssid[5],
+          (unsigned long long)(dos64k_ticks() - sc->sta_started), IWX_STATION_ID);
     return 0;
 }
 
@@ -1938,9 +2575,22 @@ static int wifi_set_channel(void *context, const dos64_wifi_channel *channel)
 
     if(!iwx_channel_mhz(n)) return -DOS64_E_INVALID_PARAMETER;
 
-    if(!sc->listening) return start_listening(sc, n);
+    if(sc->ops_busy) return -DOS64_E_NOT_READY;
 
-    if(n == sc->channel) return 0;
+    sc->ops_busy = true;
+
+    if(sc->mode == MODE_NONE)
+    {
+        r            = start_listening(sc, n);
+        sc->ops_busy = false;
+        return r;
+    }
+
+    if(n == sc->channel)
+    {
+        sc->ops_busy = false;
+        return 0;
+    }
 
     bool band_change = (n <= 14) != (sc->channel <= 14);
 
@@ -1960,61 +2610,112 @@ static int wifi_set_channel(void *context, const dos64_wifi_channel *channel)
 
     if(r == 0) sc->channel = n;
 
+    sc->ops_busy = false;
     return r;
 }
 
+/**
+ * Every frame: the listener, as for scanning. A network's: a station of it. Each change takes away what the device
+ * was, as iwx_deauth() does, and sets up what it becomes, as iwx_auth() does.
+ */
 static int wifi_set_filter(void *context, unsigned filter, const uint8_t bssid[6])
 {
     iwx_softc *sc = context;
+    int        r  = 0;
 
-    (void)bssid;
+    if(sc->dead || sc->ops_busy) return -DOS64_E_NOT_READY;
 
-    // The listener takes every frame from the start.
-    if(filter != DOS64_WIFI_FILTER_ALL) return -DOS64_E_NOT_SUPPORTED;
+    if(filter == DOS64_WIFI_FILTER_BSSID && !bssid) return -DOS64_E_INVALID_PARAMETER;
 
-    return sc->dead ? -DOS64_E_NOT_READY : 0;
+    if(filter != DOS64_WIFI_FILTER_ALL && filter != DOS64_WIFI_FILTER_BSSID) return -DOS64_E_NOT_SUPPORTED;
+
+    sc->ops_busy = true;
+
+    if(filter == DOS64_WIFI_FILTER_ALL)
+    {
+        if(sc->mode == MODE_STATION && (r = stop_station(sc)) < 0)
+            trace(sc, "the station cannot be taken away (error %d)", -r);
+
+        // Before the first channel is set, the listener waits for it.
+        if(r == 0 && sc->mode == MODE_NONE && sc->channel) r = start_listening(sc, sc->channel);
+    }
+    else if(sc->mode == MODE_STATION && same_address(sc->bss.bssid, bssid))
+        r = 0;
+    else if(!sc->channel)
+        r = -DOS64_E_NOT_READY;
+    else
+    {
+        if(sc->mode == MODE_STATION)
+            r = stop_station(sc);
+        else if(sc->mode == MODE_LISTENER)
+            r = stop_listening(sc);
+
+        if(r < 0)
+            trace(sc, "the device cannot leave what it was (error %d)", -r);
+        else
+            r = start_station(sc, bssid);
+    }
+
+    sc->ops_busy = false;
+    return r;
 }
 
-/** iwx_tx() for a management frame: the TX command and the header in the command, the body after it. */
+/** iwx_tx(): the TX command with the frame's header, the body after it, on the queue of the management TID. */
 static int wifi_transmit(void *context, const void *frame, size_t length, unsigned rate)
 {
-    iwx_softc     *sc     = context;
-    tx_ring       *ring   = &sc->txq[1];
-    const uint8_t *f      = frame;
-    size_t         header = 24;
+    iwx_softc     *sc   = context;
+    tx_ring       *ring = &sc->txq[1];
+    const uint8_t *f    = frame;
 
-    if(sc->dead || !sc->listening) return -DOS64_E_NOT_READY;
+    if(sc->dead || sc->mode == MODE_NONE) return -DOS64_E_NOT_READY;
+
+    if(length < 24) return -DOS64_E_INVALID_PARAMETER;
+
+    size_t header = iwx_header_length(f);
 
     if(length < header || length - header > TX_PAYLOAD) return -DOS64_E_INVALID_PARAMETER;
 
     if(ring->queued >= TX_HIMARK) return -DOS64_E_NOT_READY;
 
+    // The firmware is told of the association before the first frame after it, should the deferred work not have run.
+    if(sc->mode == MODE_STATION && sc->assoc_pending && !sc->ops_busy)
+    {
+        sc->ops_busy = true;
+        run_station(sc);
+        sc->ops_busy = false;
+
+        if(sc->dead || sc->mode != MODE_STATION) return -DOS64_E_NOT_READY;
+    }
+
     // The lowest basic rate unless told: 1 Mbit/s at 2.4 GHz, 6 Mbit/s at 5 GHz, where CCK is not sent.
-    if(rate == 0) rate = sc->channel <= 14 ? 2 : 12;
+    unsigned basic = sc->channel <= 14 ? 2 : 12;
+    uint32_t rate_n_flags;
+    uint32_t flags = iwx_tx_flags(f, length, sc->mode == MODE_STATION && sc->rate_scaling, rate ? rate : basic,
+                                  rate ? rate : basic, sc->rate_n_flags_version, &rate_n_flags);
 
     unsigned               idx   = ring->cur;
     struct iwx_device_cmd *cmd   = (struct iwx_device_cmd *)ring->cmd.vaddr + idx;
     struct iwx_tfh_tfd    *desc  = (struct iwx_tfh_tfd *)ring->desc.vaddr + idx;
     uint64_t               paddr = ring->cmd.paddr + idx * sizeof(struct iwx_device_cmd);
     uint8_t               *body  = (uint8_t *)ring->payload.vaddr + idx * TX_PAYLOAD;
+    size_t                 pad   = header & 3 ? 4 - (header & 3) : 0;
     size_t                 size;
 
     memset(cmd, 0, sizeof(*cmd));
     cmd->hdr.code = IWX_TX_CMD;
-    cmd->hdr.qid  = 1;
+    cmd->hdr.qid  = IWX_DQA_MGMT_QUEUE;
     cmd->hdr.idx  = (uint8_t)idx;
-    size          = iwx_build_tx(cmd->data, sc->family >= IWX_FAMILY_AX210, f, header, length,
-                                 iwx_rate_n_flags(rate, sc->rate_n_flags_version));
+    size          = iwx_build_tx(cmd->data, sc->family >= IWX_FAMILY_AX210, f, header, length, rate_n_flags, flags);
     memcpy(body, f + header, length - header);
 
-    // The first 20 bytes, the rest of the command with the header, and the body.
+    // The first 20 bytes, the rest of the command with the header and its padding, and the body.
     unsigned num_tbs = length > header ? 3 : 2;
 
     memset(desc, 0, sizeof(*desc));
     desc->num_tbs       = (uint16_t)num_tbs;
     desc->tbs[0].tb_len = IWX_FIRST_TB_SIZE;
     desc->tbs[0].addr   = paddr;
-    desc->tbs[1].tb_len = (uint16_t)(sizeof(struct iwx_cmd_header) + size + header - IWX_FIRST_TB_SIZE);
+    desc->tbs[1].tb_len = (uint16_t)(sizeof(struct iwx_cmd_header) + size + header + pad - IWX_FIRST_TB_SIZE);
     desc->tbs[1].addr   = paddr + IWX_FIRST_TB_SIZE;
 
     if(num_tbs == 3)
@@ -2032,16 +2733,19 @@ static int wifi_transmit(void *context, const void *frame, size_t length, unsign
     else
         ((struct iwx_agn_scd_bc_tbl *)ring->bc.vaddr)->tfd_offset[idx] = (uint16_t)((length + 3) / 4 | chunks << 12);
 
-    ring->cur    = (ring->cur + 1) % TX_RING;
-    ring->cur_hw = (ring->cur_hw + 1) % sc->max_tfd_queue_size;
+    sc->slot_fc[idx]  = f[0];
+    sc->slot_len[idx] = (uint16_t)length;
+    ring->cur         = (ring->cur + 1) % TX_RING;
+    ring->cur_hw      = (ring->cur_hw + 1) % sc->max_tfd_queue_size;
     ring->queued++;
-    WRITE(sc, IWX_HBUS_TARG_WRPTR, 1u << 16 | ring->cur_hw);
+    WRITE(sc, IWX_HBUS_TARG_WRPTR, (uint32_t)IWX_DQA_MGMT_QUEUE << 16 | ring->cur_hw);
 
     if(sc->sent++ < SENT_SHOWN)
         trace(sc,
-              "sending a frame of type %u subtype %u, %zu bytes, to %02X:%02X:%02X:%02X:%02X:%02X on channel %u, "
-              "rate %u",
-              (f[0] >> 2) & 3, f[0] >> 4, length, f[4], f[5], f[6], f[7], f[8], f[9], sc->channel, rate);
+              "sending a frame of type %u subtype %u%s, %zu bytes, to %02X:%02X:%02X:%02X:%02X:%02X on channel %u, "
+              "rate %u, TX flags %X, rate_n_flags %08X",
+              (f[0] >> 2) & 3, f[0] >> 4, f[1] & 0x40 ? " (protected)" : "", length, f[4], f[5], f[6], f[7], f[8], f[9],
+              sc->channel, rate, flags | IWX_TX_FLAGS_ENCRYPT_DIS, rate_n_flags);
 
     return 0;
 }
