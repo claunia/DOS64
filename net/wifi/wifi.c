@@ -1205,6 +1205,14 @@ DOS64_KERNEL_API void dos64k_wifi_receive(dos64_wifi_device *device, const void 
         i->receiving = true;
         wifi_sta_receive(&i->sta, i->rx, length, signal, timer_ticks());
         i->receiving = false;
+
+        // What the stack sent as it took the frame, TCP's ACKs above all, waited: it goes now, not at the next tick,
+        // a turn at the air later. The drivers hand frames on from their deferred work, where they may send.
+        if(i->net_blocked && i->net_registered && !i->queue_count && !i->busy)
+        {
+            i->net_blocked = false;
+            dos64k_net_transmit_ready(&i->net);
+        }
     }
 }
 
