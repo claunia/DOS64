@@ -25,10 +25,11 @@ target_sources(kernel PRIVATE core/addr.c core/checksum.c core/dhcp.c core/dns.c
                               core/stack.c
                               core/tcp.c core/udp.c)
 
-# wifi: the kernel's 802.11 layer (D289, D290, D291, D295, D296, D297, D298, D304, D305, D306), which the Wi-Fi drivers
-# register their devices with; all but wifi.c touch no device, and are unit tested on the host.
-target_sources(kernel PRIVATE wifi/autojoin.c wifi/band.c wifi/bss.c wifi/ccmp.c wifi/data.c wifi/frame.c wifi/he.c
-                              wifi/keys.c wifi/peer.c wifi/pmf.c wifi/scan.c wifi/sta.c wifi/wifi.c wifi/wpa.c)
+# wifi: the kernel's 802.11 layer (D289, D290, D291, D295, D296, D297, D298, D304, D305, D306, D309), which the Wi-Fi
+# drivers register their devices with; all but wifi.c touch no device, and are unit tested on the host.
+target_sources(kernel PRIVATE wifi/autojoin.c wifi/band.c wifi/blockack.c wifi/bss.c wifi/ccmp.c wifi/data.c
+                              wifi/frame.c wifi/he.c wifi/keys.c wifi/peer.c wifi/pmf.c wifi/reorder.c wifi/scan.c
+                              wifi/sta.c wifi/wifi.c wifi/wpa.c)
 
 # mbedTLS's primitives for WPA2-Personal and WPA3-Personal, in the kernel (D289, D291, D295): SHA-1, SHA-256, HMAC,
 # PBKDF2, AES, CCM, CMAC, AES's key wrap, and the bignums and elliptic curves of SAE's P-256, configured by

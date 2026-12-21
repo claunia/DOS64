@@ -33,8 +33,8 @@
  * capabilities too an 802.11n network, its association request carrying them (D297), on 40 MHz when both allow it;
  * one with 802.11ax's HE capabilities an 802.11ax network at 2.4 and 6 GHz with them, on the 6 GHz network's width up
  * to the device's (D306). A 6 GHz network is joined only with WPA3-Personal, SAE's hash-to-element and protected
- * management frames (IEEE 802.11ax-2021 12.13.2). A-MSDUs received are taken apart; the access point's Block Ack
- * sessions are declined, the devices leaving A-MPDUs' reordering to no one.
+ * management frames (IEEE 802.11ax-2021 12.13.2). A-MSDUs received are taken apart; the Block Ack sessions, in which
+ * A-MPDUs are received and sent, are blockack.c's (D309), which hands the frames of a session back in their order.
  *
  * Nothing here touches a device: the kernel's side, wifi.c, queues the frames built, and hands in those received and
  * the time; the host's unit tests play the access point. The passphrase and the keys are never logged.
@@ -49,6 +49,7 @@
 #define TYPE_DATA                2
 #define SUBTYPE_PROBE_RESPONSE   5
 #define SUBTYPE_BEACON           8
+#define TYPE_CONTROL             1
 #define FC1_PROTECTED            0x40
 #define EAPOL_MAX                400  ///< The longest EAPOL-Key frame the station takes.
 #define KEY_DATA_MAX             256
@@ -138,6 +139,7 @@ static void wipe(wifi_sta *s)
     s->replay_valid     = false;
     s->message2_sent    = false;
     s->sa_query         = false;
+    wifi_ba_reset(s);
 }
 
 void wifi_sta_device(wifi_sta *sta, uint32_t flags, const uint8_t *ht_cap)
@@ -215,6 +217,10 @@ static void send_robust(wifi_sta *s, uint8_t *frame, size_t length)
 
     send_frame(s, frame, length);
 }
+
+void wifi_sta_send_robust(wifi_sta *sta, uint8_t *frame, size_t length) { send_robust(sta, frame, length); }
+
+uint16_t wifi_sta_next_sequence(wifi_sta *sta) { return next_sequence(sta); }
 
 static void send_deauth(wifi_sta *s, uint16_t reason)
 {
@@ -812,6 +818,10 @@ int wifi_sta_join(wifi_sta *sta, const wifi_bss *bss, const uint8_t *pmk, const 
     bool         vht_valid = sta->device_vht_valid, he_valid = sta->device_he_valid;
     wifi_he      he = sta->device_he;
 
+    wifi_reorder_pool *pool = sta->reorder_pool;
+
+    // The frames the last connection's sessions held are dropped.
+    wifi_ba_reset(sta);
     base_memcpy(mac, sta->mac, 6);
     base_memcpy(rates, sta->device_rates, sizeof(rates));
     base_memcpy(ht, sta->device_ht, sizeof(ht));
@@ -820,6 +830,7 @@ int wifi_sta_join(wifi_sta *sta, const wifi_bss *bss, const uint8_t *pmk, const 
     wifi_sta_device(sta, flags, ht_valid ? ht : NULL);
     wifi_sta_device_wide(sta, widths, vht_valid ? vht : NULL);
     wifi_sta_device_he(sta, he_valid ? &he : NULL);
+    wifi_sta_reorder_pool(sta, pool);
 
     base_memcpy(sta->bssid, bss->bssid, 6);
     base_memcpy(sta->ssid, bss->ssid, bss->ssid_length);
@@ -1011,6 +1022,8 @@ static void sa_query_start(wifi_sta *s, uint8_t failure, uint16_t reason, uint64
 
 void wifi_sta_tick(wifi_sta *sta, uint64_t now)
 {
+    wifi_ba_tick(sta, now);
+
     switch(sta->state)
     {
         case DOS64_WIFI_STATE_AUTHENTICATING:
@@ -1137,6 +1150,7 @@ size_t wifi_sta_encapsulate(wifi_sta *sta, const uint8_t *ethernet, size_t lengt
         out[22]           = (uint8_t)(sta->qos_sequence << 4);
         out[23]           = (uint8_t)(sta->qos_sequence >> 4);
         sta->qos_sequence = (sta->qos_sequence + 1) & 0xFFF;
+        wifi_ba_sent(sta, 0);
     }
 
     sta->tx_data++;
@@ -1736,43 +1750,12 @@ static bool bip_ok(wifi_sta *s, const uint8_t *frame, size_t length)
     return true;
 }
 
-/**
- * The access point's Block Ack action (11.5): an ADDBA request is answered, declined, since no device reorders the
- * frames of an A-MPDU for the layer; never left unanswered, as the access point would wait for it. Once associated.
- */
-static void block_ack_received(wifi_sta *s, const wifi_mgmt *m)
+static void action_received(wifi_sta *s, const wifi_mgmt *m, bool protected_frame, uint64_t now)
 {
-    if(s->state < DOS64_WIFI_STATE_HANDSHAKE || m->body_length < 2) return;
-
-    const uint8_t *b = m->body;
-
-    if(b[1] == WIFI_ADDBA_REQUEST && m->body_length >= 9)
-    {
-        // Dialog token, Block Ack Parameter Set, timeout, starting sequence control.
-        uint16_t parameters = le16(b + 3), timeout = le16(b + 5), start = le16(b + 7);
-        uint8_t  frame[40 + MGMT_ROOM];
-
-        s->addba_declined++;
-        send_robust(s, frame,
-                    wifi_addba_response(frame, sizeof(frame), s->mac, s->bssid, next_sequence(s), b[2],
-                                        WIFI_STATUS_DECLINED, parameters, timeout));
-
-        if(s->addba_declined <= ERRORS_LOGGED)
-            say(s,
-                "Block Ack session asked for, TID %u, %u frames, %s, starting at %u, timeout %u TU: declined (status "
-                "%u), no A-MPDU",
-                (parameters >> 2) & 0x0F, parameters >> 6, parameters & 0x02 ? "immediate" : "delayed", start >> 4,
-                timeout, WIFI_STATUS_DECLINED);
-    }
-    else if(b[1] == WIFI_DELBA && m->body_length >= 6)
-        say(s, "Block Ack session of TID %u ended by the access point, reason %u", le16(b + 2) >> 12, le16(b + 4));
-}
-
-static void action_received(wifi_sta *s, const wifi_mgmt *m, bool protected_frame)
-{
+    // The Block Ack action (9.6.4): the sessions' set-up and end.
     if(m->body_length >= 1 && m->body[0] == WIFI_ACTION_BLOCK_ACK)
     {
-        block_ack_received(s, m);
+        wifi_ba_action(s, m->body, m->body_length, now);
         return;
     }
 
@@ -2001,7 +1984,7 @@ static void mgmt_received(wifi_sta *s, uint8_t *frame, size_t length, int8_t sig
             return;
         }
         case WIFI_SUBTYPE_ACTION:
-            action_received(s, &m, protected_frame);
+            action_received(s, &m, protected_frame, now);
             return;
         default:
             return;
@@ -2097,6 +2080,22 @@ static void data_received(wifi_sta *s, uint8_t *frame, size_t length, uint64_t n
         return;
     }
 
+    unsigned tid      = d.tid < WIFI_TIDS ? d.tid : WIFI_TIDS - 1;
+    uint16_t sequence = le16(frame + 22);
+
+    // A frame of a Block Ack session goes through its window, which hands it on in its order, and drops duplicates.
+    if(d.qos && !group && wifi_ba_data(s, tid, sequence >> 4, frame, length, now)) return;
+
+    wifi_sta_data_accepted(s, frame, length, now);
+}
+
+void wifi_sta_data_accepted(wifi_sta *s, uint8_t *frame, size_t length, uint64_t now)
+{
+    wifi_data d;
+
+    if(!wifi_parse_data(frame, length, &d)) return;
+
+    bool     group  = d.a1[0] & 1;
     uint8_t *msdu   = frame + d.header;
     size_t   size   = length - d.header;
     unsigned tid    = d.tid < WIFI_TIDS ? d.tid : WIFI_TIDS - 1;
@@ -2175,10 +2174,19 @@ static void data_received(wifi_sta *s, uint8_t *frame, size_t length, uint64_t n
 
 void wifi_sta_receive(wifi_sta *sta, uint8_t *frame, size_t length, int8_t signal, uint64_t now)
 {
-    if(sta->state < DOS64_WIFI_STATE_AUTHENTICATING || sta->state > DOS64_WIFI_STATE_CONNECTED || length < 24) return;
+    if(sta->state < DOS64_WIFI_STATE_AUTHENTICATING || sta->state > DOS64_WIFI_STATE_CONNECTED || length < 16) return;
 
     // Only the access point's frames: its address is the transmitter's.
     if(base_memcmp(frame + 10, sta->bssid, 6)) return;
+
+    // A control frame, shorter than the others: a Block Ack Request, for a session's window.
+    if(((frame[0] >> 2) & 3) == TYPE_CONTROL)
+    {
+        wifi_ba_control(sta, frame, length, now);
+        return;
+    }
+
+    if(length < 24) return;
 
     sta->last_heard = now;
     sta->probed     = false;

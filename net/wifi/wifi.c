@@ -42,6 +42,10 @@
  * each tried once in a round. A connection of theirs that ends starts a scan, and a round again; any other scan that
  * ends with the device idle does too. A program's join or leave stops it until the device is added again.
  *
+ * A device that receives A-MPDUs and leaves their frames' order to the layer (D309) gets, as it is added, the memory
+ * its Block Ack sessions hold frames in until those before them come; the sessions are blockack.c's, which the tick
+ * has tell the device of each.
+ *
  * The device's functions may wait, and the kernel's deferred work, the driver's receiving included, may run while they
  * do: the device's busy flag keeps the layer's calls from overlapping, and its generation tells a step that the device
  * went away while it waited. The layer never calls the device while it takes a frame in: what it sends then waits for
@@ -141,6 +145,9 @@ typedef struct
     bool             net_blocked;  ///< The stack was told to wait: tell it when to go on.
     uint8_t          tx[WIFI_FRAME_MAX];
     uint8_t          rx[WIFI_FRAME_MAX];
+
+    // The frames its Block Ack sessions hold (D309): NULL for a device that takes none, or reorders itself.
+    wifi_reorder_pool *reorder;
 } wifi_interface;
 
 static wifi_interface interfaces[WIFI_DEVICES];
@@ -899,6 +906,16 @@ static void log_counts(wifi_interface *i, uint64_t now)
              (unsigned long long)s->mgmt_unprotected);
 
     wifi_peer_log_counts(i->device, s);
+
+    if(s->ba_rx_sessions || s->ba_tx_sessions)
+        klog("wifi",
+             "%s: Block Ack sessions: %llu to receive A-MPDUs in, %llu to send them in; frames received in order "
+             "%llu, held for one before them %llu, duplicates %llu, before the window %llu, dropped %llu; frames "
+             "missing given up %llu; Block Ack Requests %llu",
+             name_of(i), (unsigned long long)s->ba_rx_sessions, (unsigned long long)s->ba_tx_sessions,
+             (unsigned long long)s->ba_in_order, (unsigned long long)s->ba_held, (unsigned long long)s->ba_duplicates,
+             (unsigned long long)s->ba_old, (unsigned long long)s->ba_dropped, (unsigned long long)s->ba_given_up,
+             (unsigned long long)s->ba_bars);
 }
 
 /** The station's work at each tick: frames sent, keys installed, the join, the network interface, the timeouts. */
@@ -911,6 +928,9 @@ static void service(wifi_interface *i)
     i->busy = true;
 
     if(!tell_peer(i) || !flush(i) || !wifi_keys_install(&i->sta, i->device, &i->generation)) return;
+
+    // The Block Ack sessions that wait for the device: their answers go with the flush below.
+    if(!wifi_ba_service(&i->sta, i->device, &i->generation)) return;
 
     if(!station_active(i) && (i->joined || i->net_registered) && !teardown(i)) return;
 
@@ -984,6 +1004,17 @@ DOS64_KERNEL_API int dos64k_wifi_register(dos64_wifi_device *device)
     wifi_sta_init(&i->sta, &ops, device->mac, device->rates, device->rates ? device->rate_count : 0);
     wifi_device_caps(device, &i->sta);
 
+    // A device that receives A-MPDUs without putting their frames in order: the layer holds them.
+    if((i->sta.device_flags & WIFI_DEVICE_AMPDU_RX) && !(i->sta.device_flags & WIFI_DEVICE_REORDER))
+    {
+        i->reorder = kzalloc(sizeof(*i->reorder));
+
+        if(!i->reorder)
+            klog("wifi", "%s: no memory to hold the frames of A-MPDUs: Block Ack sessions are declined", device->name);
+
+        wifi_sta_reorder_pool(&i->sta, i->reorder);
+    }
+
     char mac[NET_MAC_TEXT];
     int  r = device->start ? device->start(device->context) : 0;
 
@@ -991,6 +1022,8 @@ DOS64_KERNEL_API int dos64k_wifi_register(dos64_wifi_device *device)
     {
         klog("wifi", "%s (%s, %s): cannot start it, error %d", device->name, device->driver,
              net_format_mac(device->mac, mac), -r);
+        kfree(i->reorder);
+        i->reorder = NULL;
         return r;
     }
 
@@ -1010,6 +1043,8 @@ DOS64_KERNEL_API int dos64k_wifi_register(dos64_wifi_device *device)
     {
         klog("wifi", "%s: the country's rules leave it no channel", device->name);
         i->device = NULL;
+        kfree(i->reorder);
+        i->reorder = NULL;
 
         if(device->stop) device->stop(device->context);
 
@@ -1050,6 +1085,7 @@ DOS64_KERNEL_API void dos64k_wifi_unregister(dos64_wifi_device *device)
 
     if(device->stop) device->stop(device->context);
 
+    kfree(i->reorder);
     base_memset(i, 0, sizeof(*i));
     i->generation = generation + 1;
     stop_timer_if_idle();

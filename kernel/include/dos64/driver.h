@@ -586,6 +586,39 @@ extern "C"
     0x04                           ///< It keeps the country's rules itself: its channels are already those
                                    ///< the country allows, passive where it only lets the device listen.
 #define DOS64_WIFI_DEVICE_HE 0x08  ///< It does 802.11ax: he has its HE capabilities.
+#define DOS64_WIFI_DEVICE_AMPDU_RX \
+    0x10  ///< It receives A-MPDUs and acknowledges them with Block Acks itself (D309): the layer accepts
+          ///< the access point's Block Ack sessions, and puts their frames back in order: the device hands
+          ///< on the access point's Block Ack Requests too, control frames of 20 bytes.
+#define DOS64_WIFI_DEVICE_REORDER \
+    0x20  ///< With DOS64_WIFI_DEVICE_AMPDU_RX: it hands the frames of a session on in the order of their
+          ///< sequence numbers itself, without duplicates: the layer takes them as they come.
+#define DOS64_WIFI_DEVICE_AMPDU_TX \
+    0x40  ///< It sends A-MPDUs in the sessions block_ack starts (D309): the layer asks the access point for
+          ///< one for each TID it sends data frames of.
+
+#define DOS64_WIFI_BA_RX_START 1  ///< dos64_wifi_block_ack's action: the access point asks to send A-MPDUs,
+#define DOS64_WIFI_BA_RX_STOP  2  ///< and its session ended.
+#define DOS64_WIFI_BA_TX_START 3  ///< The access point agreed to receive A-MPDUs,
+#define DOS64_WIFI_BA_TX_STOP  4  ///< and that session ended.
+
+    /**
+     * A Block Ack session of one TID with the access point (IEEE 802.11-2020 10.25), as block_ack tells it (D309):
+     * immediate Block Ack, the only policy the layer takes. The access point's capabilities, its A-MPDUs' longest
+     * length and the spacing of their frames among them, are set_peer's.
+     */
+    typedef struct
+    {
+        uint32_t size;    ///< sizeof(dos64_wifi_block_ack) as the kernel was built: the structure may grow.
+        uint8_t  action;  ///< DOS64_WIFI_BA_*.
+        uint8_t  tid;     ///< 0 to 7.
+        uint8_t  amsdu;   ///< 1 when the session's frames may be A-MSDUs.
+        uint8_t  reserved;
+        uint16_t buffer;   ///< The frames the receiver's window holds, 1 to 64: an A-MPDU has no more.
+        uint16_t start;    ///< The sequence number of the session's first frame.
+        uint16_t timeout;  ///< TUs without a frame after which the session ends; 0 for never.
+        uint8_t  reserved2[2];
+    } dos64_wifi_block_ack;
 
     /** A Wi-Fi device a driver adds. The kernel keeps the pointer, and names it, as "wlan0". */
     typedef struct dos64_wifi_device
@@ -673,6 +706,22 @@ extern "C"
         int (*set_country)(void *context, const char country[2]);
 
         dos64_wifi_he he;  ///< Its HE capabilities, with DOS64_WIFI_DEVICE_HE.
+
+        // Grown for Block Ack sessions (D309): read when size takes it in.
+
+        /**
+         * Tells the device of a Block Ack session, with DOS64_WIFI_DEVICE_AMPDU_RX or DOS64_WIFI_DEVICE_AMPDU_TX: 0,
+         * or a negated DOS64_E_* code. DOS64_WIFI_BA_RX_START comes before the layer answers the access point's ADDBA
+         * request, and its result is the answer: 0 accepts the session, whose frames the device acknowledges with
+         * Block Acks and hands on as they come, or in order with DOS64_WIFI_DEVICE_REORDER; anything else declines
+         * it. DOS64_WIFI_BA_TX_START comes once the access point agreed to the layer's ADDBA request: from then on the
+         * device may send the QoS data frames of that TID, which the layer numbers, in A-MPDUs of up to buffer frames;
+         * when it returns an error the layer ends the session. A start for a TID that has a session replaces it. The
+         * stops tell that a session ended, by a DELBA or its timeout; every session ends with the connection, which
+         * set_peer tells with NULL, without a stop. NULL for none: the device takes every session of its flags, and
+         * needs not be told.
+         */
+        int (*block_ack)(void *context, const dos64_wifi_block_ack *session);
     } dos64_wifi_device;
 
     /**

@@ -541,7 +541,11 @@ chooses the rate of the data frames to the access point itself, which `transmit`
 parameters `set_peer` gives, so that the layer joins a network with WMM with QoS; `DOS64_WIFI_DEVICE_REGULATORY` when
 it keeps the country's rules itself, its channels being those the country allows, passive where it may only listen,
 which the layer then takes as they are, rather than leaving out those the country's rules do not allow;
-`DOS64_WIFI_DEVICE_HE` when it does 802.11ax, `he` having its capabilities. 0 for none.
+`DOS64_WIFI_DEVICE_HE` when it does 802.11ax, `he` having its capabilities; `DOS64_WIFI_DEVICE_AMPDU_RX` when it
+receives A-MPDUs and answers them with Block Acks itself, so that the layer accepts the access point's Block Ack
+sessions and puts their frames in order, the card handing on the access point's Block Ack Requests as well, or, with
+`DOS64_WIFI_DEVICE_REORDER` too, takes them as the card hands them on, in order and without duplicates;
+`DOS64_WIFI_DEVICE_AMPDU_TX` when it sends A-MPDUs in the sessions `block_ack` starts. 0 for none.
 
 |`ht`
 |With `DOS64_WIFI_DEVICE_QOS`, the card's 802.11n capabilities, a `dos64_wifi_ht` as the HT Capabilities element
@@ -596,6 +600,19 @@ carries them: `mac` and `phy`, its HE MAC and PHY capabilities, whose first PHY 
 `_NONE`; and `band_6ghz`, its HE 6 GHz Band Capabilities, 0 for a card without 6 GHz. The layer advertises them to an
 802.11ax network at 2.4 GHz, at 5 GHz with 802.11ac and at 6 GHz; it joins a 6 GHz network only with them, and only with
 WPA3-Personal, SAE's hash-to-element and protected management frames, as 6 GHz requires.
+
+|`block_ack`
+|With `DOS64_WIFI_DEVICE_AMPDU_RX` or `DOS64_WIFI_DEVICE_AMPDU_TX`, tells the card of a Block Ack session of one TID
+with the access point, of immediate Block Ack, in a `dos64_wifi_block_ack`: `size`, the structure's as the kernel was
+built; `action`; `tid`, 0 to 7; `amsdu`, 1 when its frames may be A-MSDUs; `buffer`, the frames the receiver's window
+holds, 1 to 64; `start`, the sequence number of its first frame; and `timeout`, the TUs without a frame after which it
+ends, 0 for never. `DOS64_WIFI_BA_RX_START` comes before the layer answers the access point's request, and its result
+is the answer: 0 accepts the session, anything else declines it. `DOS64_WIFI_BA_TX_START` comes once the access point
+agreed to the layer's request: from then on the card may send the QoS data frames of that TID in A-MPDUs of up to
+`buffer` frames; on an error the layer ends the session. A start for a TID that has a session replaces it.
+`DOS64_WIFI_BA_RX_STOP` and `DOS64_WIFI_BA_TX_STOP` tell that a session ended; every session ends with the connection,
+which `set_peer` tells with NULL, without a stop. 0, or a negated `DOS64_E_*` code. NULL for none: the card takes every
+session of its flags.
 |===
 
 The kernel calls `start` before `dos64k_wifi_register` returns, then `set_country`, then sets the filter to

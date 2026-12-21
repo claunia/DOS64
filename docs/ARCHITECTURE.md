@@ -6484,3 +6484,69 @@ CONFIGURE and the manual for what was only ever needed to test.
 The 20 MHz channel at 2.4 GHz was tried with a driver built for the run without its 40 and 80 MHz channels, not kept,
 since the router has no 20 MHz network: `RTW88.SYS` gets no switch to give up widths either, for the same reason.
 Aggregation stays the next task.
+
+### D309: Block Ack sessions: A-MPDUs received and sent, ABI 15 grown, the layer's window, and RTL8XXXU.SYS
+
+2026-12-21. D297's layer declined the access point's Block Ack sessions, and D307 showed what that costs: a frame at
+each turn at the air, 14 Mbit/s down and 10 up at MCS 7 on 40 MHz. The layer now sets sessions up both ways, for any
+driver, and `RTL8XXXU.SYS` is the first to use them: 58 to 64 Mbit/s down and 23 to 27 up through a TL-WN725N.
+
+**ABI 15 grows**, as for D297, at the end of `dos64_wifi_device`, read when its `size` takes it in:
+
+- Three flags. `DOS64_WIFI_DEVICE_AMPDU_RX`: the device receives A-MPDUs and acknowledges them with Block Acks
+  itself, as every chip does, the answer being due 16 microseconds after the frame. `DOS64_WIFI_DEVICE_REORDER`: it
+  also hands their frames on in order and without duplicates, as a firmware with a reorder buffer does; without it the
+  layer does both, and the device hands on the access point's Block Ack Requests too. `DOS64_WIFI_DEVICE_AMPDU_TX`: it
+  sends A-MPDUs. They count for a device with HT capabilities alone.
+- `block_ack`, which tells the device of a session of one TID in a `dos64_wifi_block_ack`: the action, the TID, whether
+  A-MSDUs may be in it, the frames of the receiver's window, the first sequence number and the timeout.
+  `DOS64_WIFI_BA_RX_START` comes before the access point is answered, and the device's result is the answer, so that a
+  driver whose firmware needs a session set up, or has no room for another, decides. `DOS64_WIFI_BA_TX_START` comes
+  once the access point agreed: from then on the device may aggregate that TID's QoS data frames, which the layer
+  numbers; an error has the layer end the session with a DELBA. The stops tell of a DELBA or a timeout. Every session
+  ends with the connection, which `set_peer(NULL)` tells, without a stop; a start for a TID with a session replaces it.
+  A device without `block_ack` takes every session of its flags. What an A-MPDU sent may be, its longest length and
+  the least spacing of its frames, is the access point's HT capabilities', which `set_peer` already gives.
+
+The device is told from the tick, as keys are (D298), never while a frame is taken in: a request is noted as it comes,
+and answered at the next tick, 10 ms at most, once the device took it.
+
+**Receiving** (`net/wifi/blockack.c`, `reorder.c`). Sessions of immediate Block Ack are taken, for TIDs 0 to 7, with
+a window of 64 frames at most, the number 802.11n's Block Ack answers; delayed Block Ack, other TIDs and a device
+without the flag are declined with status 37, at once. A-MSDUs are allowed in a session as the request asks. The
+window is IEEE 802.11-2020 10.25.6.6's: the frame waited for is released with those held after it; one further in
+the window is held; one past it moves the window, what leaves it released in order; one before it is a duplicate, and
+dropped. A Block Ack Request moves the window's start. A frame missing is given up after 100 ms (`WIFI_BA_HOLE_MS`),
+at the tick, as an access point that gave a frame up may send no Block Ack Request; a session's timeout, when it has
+one, ends it with a DELBA. The frames held are in memory the layer allocates for the device as it is added, 64 frames
+of the longest length shared by its TIDs, 249 KiB: none for a device that reorders itself or receives no A-MPDU. A
+frame goes through the window as it came, before CCMP: its packet number is checked as it is released, in order, so
+that a frame sent again does not pass for a replay.
+
+**Sending.** For a device with `DOS64_WIFI_DEVICE_AMPDU_TX`, once 8 data frames of a TID went on the connection the
+station asks for a session of 64 frames from the next sequence number, without A-MSDUs, which it does not send, and
+without a timeout; 3 times, a second apart, then not again on that connection, nor when the access point refuses.
+One the access point ends later is asked for again after 15 seconds. The layer sends TID 0 alone (D297), so one
+session. The layer does not send a Block Ack Request when the device gives a frame up, as it is not told: the access
+point's own timeout releases what waits behind the gap.
+
+**`RTL8XXXU.SYS`** declares receiving and sending, and leaves the order to the layer. The chips answer A-MPDUs with
+Block Acks without being told of a session, as under FreeBSD's `rtwn`, whose net80211 reorders: `block_ack` only notes
+those to receive in. The receive filter of a network lets Block Ack Requests in, `RXFLTMAP1`'s bit 8 as
+`rtwn_run()` sets it. In a session to send in, a frame's descriptor has the aggregation's enable bit in place of its
+break bit, `R92C_TXDW1_AGGEN` or the RTL8188E's `R88E_TXDW2_AGGEN`, the least spacing of the access point's HT
+capabilities (`R92C_TXDW2_AMPDU_DEN`) and half the window, 31 at most, in `R92C_TXDW6_MAX_AGG`, as FreeBSD's
+`r92c_fill_tx_desc()` and `r92c_calculate_tx_agg_window()` set them; the handshakes' EAPOL frames are kept out. The
+chip aggregates what waits in its queue: the driver still sends a frame in each bulk OUT transfer, and the chip's USB
+transmit aggregation, several frames in a transfer, was not needed for A-MPDUs to form. The RTL8188C and RTL8192C's
+descriptors are written and unit tested, and untried: no such adapter was plugged in.
+
+A fault showed with the first A-MPDUs: the driver's ring of 64 received transfers (D307) overflowed 97 times in a
+download, the access point now sending 64 frames in a burst while deferred work waits for a system call to end, and
+each overflow was a frame the chip had already acknowledged, which TCP sent again, 51 to 75 segments in 16 MB. The
+ring is of bytes now, 1 MiB, each transfer after its length: 600 frames where it held 64, with the same memory. The
+driver's counters of what it received and dropped go to the log every 30 seconds while frames come.
+
+Left: the download is now limited by the station's TCP window, the sender waiting on it 1.8 of 2.1 seconds, as the
+stack's ACKs go out at the layer's tick; the upload by the one bulk OUT transfer a frame. `RTW88.SYS` and `IWX.SYS`
+declare none of it yet.

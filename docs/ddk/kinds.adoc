@@ -610,6 +610,11 @@ gives them a rate of 0. `DOS64_WIFI_DEVICE_QOS`: the card sends QoS data frames,
 category, with the network's EDCA parameters, so that the layer joins a network with WMM with QoS, its data frames of
 TID 0. `DOS64_WIFI_DEVICE_REGULATORY`: the card keeps the country's rules itself, as a firmware told the country does,
 so that its channels are taken as they are. `DOS64_WIFI_DEVICE_HE`: the card does 802.11ax, `he` telling how.
+`DOS64_WIFI_DEVICE_AMPDU_RX`: the card receives A-MPDUs and answers them with Block Acks itself, so that the layer
+accepts the access point's Block Ack sessions; with `DOS64_WIFI_DEVICE_REORDER` it also hands their frames on in the
+order of their sequence numbers, without duplicates, and without it the layer puts them in order, the card handing on
+the access point's Block Ack Requests too. `DOS64_WIFI_DEVICE_AMPDU_TX`: the card sends A-MPDUs, in the sessions
+`block_ack` tells it of.
 `ht`:: With `DOS64_WIFI_DEVICE_QOS`, the card's HT capabilities, a `dos64_wifi_ht` as 802.11's HT Capabilities element
 carries them: `capabilities`, of `DOS64_WIFI_HT_*` bits such as `DOS64_WIFI_HT_SHORT_GI_20`; `ampdu`, its A-MPDU
 parameters; `mcs`, its Supported MCS Set, bit n of the first ten bytes for MCS n, `0xFF` in the first byte for MCS 0 to
@@ -645,6 +650,17 @@ capabilities as the HE Capabilities element carries them, the widths it takes in
 streams (`DOS64_WIFI_HE_MCS_0_7`, `_0_9`, `_0_11`, `_NONE`), and its HE 6 GHz Band Capabilities, 0 without 6 GHz. No
 PPE thresholds: a card that needs packet extension says so in the PHY's nominal packet padding. The channels it tunes
 itself are `wide`'s, `DOS64_WIFI_WIDTH_160` among them for 160 MHz.
+`block_ack`:: Tells the card of a Block Ack session of one TID, 0 to 7, with the access point, in a
+`dos64_wifi_block_ack`: its `action`, its `tid`, whether its frames may be A-MSDUs, `amsdu`, the frames the
+receiver's window holds, `buffer`, 64 at most, the sequence number of its first frame, `start`, and its `timeout` in
+TUs, 0 for none. `DOS64_WIFI_BA_RX_START` comes when the access point asks to send A-MPDUs, before the layer answers:
+what the card returns is the answer, 0 to accept the session and an error to decline it. `DOS64_WIFI_BA_TX_START`
+comes once the access point agreed to a session the layer asked for, which it does for each TID it sends data frames
+of: from then on the card may send that TID's QoS data frames in A-MPDUs of up to `buffer` frames, spaced as the
+access point's HT capabilities ask, which `set_peer` gave; when it returns an error, the layer ends the session.
+`DOS64_WIFI_BA_RX_STOP` and `DOS64_WIFI_BA_TX_STOP` tell that a session ended, by the access point or by its timeout.
+Every session ends with the connection, which `set_peer` tells with `NULL`, without a stop; a start for a TID that has
+a session replaces it. `NULL` for none: the card takes every session of its flags.
 
 Last comes `wide`, a `dos64_wifi_wide` for wider channels and 802.11ac, which a driver without them leaves 0. Its
 `widths` has `DOS64_WIFI_WIDTH_40` for a card that tunes 40 MHz channels, `DOS64_WIFI_WIDTH_80` for one that tunes 80
@@ -657,8 +673,10 @@ network at 5 GHz, for a card with HT capabilities and 80 MHz channels, with MPDU
 card without 802.11ac.
 
 A data frame the layer sends as QoS data, with QoS Control after its header, is numbered by the layer, for its TID;
-the others are the card's to number. The layer takes QoS data frames and A-MSDUs in, and declines the access point's
-Block Ack sessions, so that no A-MPDU comes: the card need not reorder their frames.
+the others are the card's to number. The layer takes QoS data frames and A-MSDUs in. For a card without
+`DOS64_WIFI_DEVICE_AMPDU_RX` it declines the access point's Block Ack sessions, so that no A-MPDU comes. For one with
+it, the layer keeps each session's window: a frame that comes before one missing is held, up to 64 frames and 100
+ms, and a frame that comes twice is dropped.
  `dos64k_wifi_register()` adds the card and calls `start`; then, before it returns, the layer calls `set_country`, sets
 the filter to `DOS64_WIFI_FILTER_ALL`, tunes the first channel, and starts a first scan, so that the kernel log tells at
 once what the card hears. It returns the card's index, the number in its name, or `-DOS64_E_INVALID_PARAMETER` for a

@@ -28,6 +28,7 @@
 #include <gtest/gtest.h>
 
 #include <cstring>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -1639,11 +1640,517 @@ TEST(WifiStation, DeclinesBlockAckSessions)
     EXPECT_EQ(s.sta.addba_declined, 1u);
     EXPECT_TRUE(s.logged_line("Block Ack session asked for, TID 0, 64 frames, immediate, starting at 5"));
 
-    // A DELBA is only logged; a request too short is not answered.
+    EXPECT_TRUE(s.logged_line("declined (status 37), no A-MPDU"));
+
+    // A DELBA of no session changes nothing; a request too short is not answered.
     s.receive(management(13, {3, 2, 0x00, 0x00, 0x27, 0x00}), 40);
+    s.receive(management(13, {3, 2, 0x00, 0x08, 0x27, 0x00}), 40);
     s.receive(management(13, {3, 0, 9, 0x02}), 41);
     EXPECT_EQ(s.sent.size(), 1u);
-    EXPECT_TRUE(s.logged_line("ended by the access point, reason 39"));
+
+    // Nor does the station ask for a session to send in, however many frames it sends.
+    bytes_t ethernet(router, router + 6);
+    uint8_t out[WIFI_FRAME_MAX];
+
+    ethernet.insert(ethernet.end(), station, station + 6);
+    ethernet.insert(ethernet.end(), {0x08, 0x00, 1, 2, 3});
+
+    for(int n = 0; n < 20; n++) wifi_sta_encapsulate(&s.sta, ethernet.data(), ethernet.size(), out, sizeof(out));
+
+    wifi_sta_tick(&s.sta, 50);
+    EXPECT_EQ(s.sent.size(), 1u);
+}
+
+/// Block Ack sessions (blockack.c, D309).
+
+/** A test device with block_ack: what it was told, and what it answers a session it is to receive or send in. */
+struct AmpduDevice
+{
+    dos64_wifi_device                 wifi       = {};
+    unsigned                          generation = 1;
+    int                               rx_result = 0, tx_result = 0;
+    bool                              go_away = false;
+    std::vector<dos64_wifi_block_ack> told;
+
+    AmpduDevice()
+    {
+        wifi.size      = sizeof(wifi);
+        wifi.context   = this;
+        wifi.block_ack = block_ack;
+    }
+
+    static int block_ack(void *context, const dos64_wifi_block_ack *session)
+    {
+        auto *d = static_cast<AmpduDevice *>(context);
+
+        EXPECT_EQ(session->size, sizeof(*session));
+        d->told.push_back(*session);
+
+        if(d->go_away) d->generation++;
+
+        return session->action == DOS64_WIFI_BA_RX_START   ? d->rx_result
+               : session->action == DOS64_WIFI_BA_TX_START ? d->tx_result
+                                                           : 0;
+    }
+
+    bool service(Station &s) { return wifi_ba_service(&s.sta, &wifi, &generation); }
+};
+
+/** A station of a device with @p flags and the HT capabilities, joined to the 802.11n network, with a pool. */
+struct AmpduStation : Station
+{
+    std::unique_ptr<wifi_reorder_pool> pool = std::make_unique<wifi_reorder_pool>();
+
+    explicit AmpduStation(uint32_t flags, bool with_pool = true)
+    {
+        auto ht = device_ht();
+
+        pool->used = 0;
+        wifi_sta_device(&sta, WIFI_DEVICE_QOS | flags, ht.data());
+
+        if(with_pool) wifi_sta_reorder_pool(&sta, pool.get());
+
+        wifi_bss bss = ht_network();
+
+        associate(*this, bss, nullptr);
+        EXPECT_EQ(sta.state, DOS64_WIFI_STATE_CONNECTED);
+        sent.clear();
+    }
+
+    /** A QoS data frame of TID @p tid and sequence number @p sequence from the access point, its last byte @p mark. */
+    void data(unsigned sequence, uint8_t mark, uint64_t now, uint8_t tid = 0, bool retry = false)
+    {
+        bytes_t f = qos_data_frame(station, tid, false, {0xAA, 0xAA, 0x03, 0, 0, 0, 0x08, 0x00, 0x45, mark});
+
+        f[1] |= retry ? 0x08 : 0;
+        f[22] = uint8_t(sequence << 4);
+        f[23] = uint8_t(sequence >> 4);
+        receive(f, now);
+    }
+
+    /** The last bytes of the frames delivered, in their order. */
+    bytes_t marks() const
+    {
+        bytes_t out;
+
+        for(const auto &f : delivered) out.push_back(f.back());
+
+        return out;
+    }
+
+    /** Sends @p count data frames to the network. */
+    void send_data(unsigned count)
+    {
+        bytes_t ethernet(router, router + 6);
+        uint8_t out[WIFI_FRAME_MAX];
+
+        ethernet.insert(ethernet.end(), station, station + 6);
+        ethernet.insert(ethernet.end(), {0x08, 0x00, 1, 2, 3});
+
+        for(unsigned n = 0; n < count; n++)
+            EXPECT_NE(wifi_sta_encapsulate(&sta, ethernet.data(), ethernet.size(), out, sizeof(out)), 0u);
+    }
+};
+
+/** An ADDBA request of the access point's: its dialog token, TID, buffer, timeout and starting sequence number. */
+bytes_t addba_request(uint8_t dialog, unsigned tid, unsigned buffer, unsigned timeout, unsigned start,
+                      bool immediate = true, bool amsdu = false)
+{
+    unsigned parameters = (amsdu ? 1u : 0u) | (immediate ? 2u : 0u) | tid << 2 | buffer << 6;
+
+    return management(13, {3, 0, dialog, uint8_t(parameters), uint8_t(parameters >> 8), uint8_t(timeout),
+                           uint8_t(timeout >> 8), uint8_t(start << 4), uint8_t(start >> 4)});
+}
+
+/** A DELBA of the access point's: of a session it sends in with @p initiator, else of one it receives in. */
+bytes_t delba(unsigned tid, bool initiator, unsigned reason)
+{ return management(13, {3, 2, 0x00, uint8_t(tid << 4 | (initiator ? 0x08 : 0)), uint8_t(reason), 0x00}); }
+
+/** A compressed Block Ack Request of the access point's for @p tid, the window from @p start on. */
+bytes_t block_ack_request(unsigned tid, unsigned start, const uint8_t *to = station)
+{
+    bytes_t f = {0x84, 0x00, 0x00, 0x00};
+
+    f.insert(f.end(), to, to + 6);
+    f.insert(f.end(), home, home + 6);
+    f.insert(f.end(), {0x04, uint8_t(tid << 4), uint8_t(start << 4), uint8_t(start >> 4)});
+    return f;
+}
+
+TEST(WifiBlockAck, AcceptsASessionOnceTheDeviceIsTold)
+{
+    AmpduStation s(WIFI_DEVICE_AMPDU_RX);
+    AmpduDevice  d;
+
+    // Dialog token 9, immediate Block Ack of TID 0 for 64 frames with A-MSDUs, timeout 0, starting at 5: not
+    // answered until the device took it.
+    s.receive(addba_request(9, 0, 64, 0, 5, true, true), 30);
+    EXPECT_TRUE(s.sent.empty());
+    EXPECT_EQ(s.sta.ba_rx[0].state, WIFI_BA_ASKED);
+
+    ASSERT_TRUE(d.service(s));
+    ASSERT_EQ(d.told.size(), 1u);
+    EXPECT_EQ(d.told[0].action, DOS64_WIFI_BA_RX_START);
+    EXPECT_EQ(d.told[0].tid, 0);
+    EXPECT_EQ(d.told[0].amsdu, 1);
+    EXPECT_EQ(d.told[0].buffer, 64);
+    EXPECT_EQ(d.told[0].start, 5);
+    EXPECT_EQ(d.told[0].timeout, 0);
+
+    // The answer: success, the parameters asked for, the timeout.
+    ASSERT_EQ(s.sent.size(), 1u);
+    EXPECT_EQ(hex(s.sent[0].data(), s.sent[0].size()), "d0000000"
+                                                       "021122334455"
+                                                       "020000000001"
+                                                       "021122334455"
+                                                       "2000"
+                                                       "0301090000031000"
+                                                       "00");
+    EXPECT_EQ(s.sta.ba_rx[0].state, WIFI_BA_ACTIVE);
+    EXPECT_EQ(s.sta.ba_rx_sessions, 1u);
+    EXPECT_EQ(s.sta.addba_declined, 0u);
+    EXPECT_TRUE(s.logged_line("Block Ack session of TID 0 accepted: A-MPDUs received, a window of 64 frames from "
+                              "sequence number 5, A-MSDUs in it, timeout 0 TU, frames put in order by the layer"));
+
+    // Told once: nothing more waits.
+    ASSERT_TRUE(d.service(s));
+    EXPECT_EQ(d.told.size(), 1u);
+    EXPECT_EQ(s.sent.size(), 1u);
+}
+
+TEST(WifiBlockAck, AWindowLargerThanTheLayersIsCutAndOneOfAnySizeTaken)
+{
+    AmpduStation s(WIFI_DEVICE_AMPDU_RX);
+    AmpduDevice  d;
+
+    // 256 frames asked for: 64 granted. A buffer of 0 leaves the size to the station: 64 too.
+    s.receive(addba_request(1, 0, 256, 100, 0), 30);
+    s.receive(addba_request(2, 5, 0, 0, 7), 30);
+    s.receive(addba_request(3, 6, 16, 0, 9), 30);
+    ASSERT_TRUE(d.service(s));
+    ASSERT_EQ(s.sent.size(), 3u);
+    EXPECT_EQ(hex(s.sent[0].data() + 24, 9), "030101000002106400");
+    EXPECT_EQ(hex(s.sent[1].data() + 24, 9), "030102000016100000");
+    EXPECT_EQ(hex(s.sent[2].data() + 24, 9), "03010300001a040000");
+    EXPECT_EQ(s.sta.ba_rx[0].reorder.size, 64);
+    EXPECT_EQ(s.sta.ba_rx[5].reorder.start, 7);
+    EXPECT_EQ(s.sta.ba_rx[6].reorder.size, 16);
+}
+
+TEST(WifiBlockAck, DeclinesWhatItCannotTake)
+{
+    AmpduStation s(WIFI_DEVICE_AMPDU_RX);
+    AmpduDevice  d;
+
+    // Delayed Block Ack, and a TID past the user priorities: declined at once, the device not asked.
+    s.receive(addba_request(4, 0, 64, 0, 0, false), 30);
+    s.receive(addba_request(5, 9, 64, 0, 0), 31);
+    ASSERT_EQ(s.sent.size(), 2u);
+    EXPECT_EQ(hex(s.sent[0].data() + 24, 5), "0301042500");
+    EXPECT_EQ(hex(s.sent[1].data() + 24, 5), "0301052500");
+    EXPECT_TRUE(s.logged_line("delayed Block Ack is not done"));
+    EXPECT_TRUE(s.logged_line("not a TID sessions are kept for"));
+    ASSERT_TRUE(d.service(s));
+    EXPECT_TRUE(d.told.empty());
+
+    // A device that refuses the session: declined, and its frames taken as they come.
+    d.rx_result = -DOS64_E_NOT_SUPPORTED;
+    s.receive(addba_request(6, 0, 64, 0, 10), 40);
+    ASSERT_TRUE(d.service(s));
+    ASSERT_EQ(s.sent.size(), 3u);
+    EXPECT_EQ(hex(s.sent[2].data() + 24, 5), "0301062500");
+    EXPECT_EQ(s.sta.ba_rx[0].state, WIFI_BA_NONE);
+    EXPECT_EQ(s.sta.addba_declined, 3u);
+    s.data(12, 1, 50);
+    s.data(11, 2, 51);
+    EXPECT_EQ(s.marks(), (bytes_t{1, 2}));
+
+    // Without memory to hold frames in, and without a device that receives A-MPDUs: declined.
+    AmpduStation t(WIFI_DEVICE_AMPDU_RX, false);
+
+    t.receive(addba_request(7, 0, 64, 0, 0), 30);
+    ASSERT_EQ(t.sent.size(), 1u);
+    EXPECT_EQ(hex(t.sent[0].data() + 24, 5), "0301072500");
+}
+
+TEST(WifiBlockAck, PutsTheFramesOfASessionInOrder)
+{
+    AmpduStation s(WIFI_DEVICE_AMPDU_RX);
+    AmpduDevice  d;
+
+    s.receive(addba_request(1, 0, 64, 0, 100), 30);
+    ASSERT_TRUE(d.service(s));
+
+    // 100, then 103 and 102 before 101, and each again: delivered once, in order.
+    s.data(100, 0, 40);
+    s.data(103, 3, 41);
+    s.data(102, 2, 41);
+    EXPECT_EQ(s.marks(), (bytes_t{0}));
+    s.data(103, 3, 42, 0, true);
+    s.data(100, 0, 42, 0, true);
+    s.data(101, 1, 43);
+    s.data(101, 1, 43, 0, true);
+    EXPECT_EQ(s.marks(), (bytes_t{0, 1, 2, 3}));
+    EXPECT_EQ(s.sta.rx_data, 4u);
+    EXPECT_EQ(s.sta.ba_in_order, 2u);
+    EXPECT_EQ(s.sta.ba_held, 2u);
+    EXPECT_EQ(s.sta.ba_duplicates, 1u);
+    EXPECT_EQ(s.sta.ba_old, 2u);
+    EXPECT_TRUE(s.logged_line("frame 103 of TID 0 came before 101: held, 1 in the window"));
+
+    // Another TID has no session: its frames go as they come, and a group's frames too.
+    s.data(9, 20, 44, 3);
+    s.data(8, 21, 44, 3);
+    EXPECT_EQ(s.marks(), (bytes_t{0, 1, 2, 3, 20, 21}));
+
+    // A frame missing is given up after a while, at the tick.
+    s.data(105, 5, 50);
+    s.data(106, 6, 51);
+    wifi_sta_tick(&s.sta, 50 + WIFI_BA_HOLE_MS - 1);
+    EXPECT_EQ(s.marks().size(), 6u);
+    wifi_sta_tick(&s.sta, 50 + WIFI_BA_HOLE_MS);
+    EXPECT_EQ(s.marks(), (bytes_t{0, 1, 2, 3, 20, 21, 5, 6}));
+    EXPECT_EQ(s.sta.ba_given_up, 1u);
+    EXPECT_TRUE(
+        s.logged_line("TID 0: 1 frames missing given up after 100 ms, the window now from sequence number 107"));
+
+    // The one given up, come late, is dropped.
+    s.data(104, 4, 200);
+    EXPECT_EQ(s.marks().size(), 8u);
+    EXPECT_EQ(s.sta.ba_old, 3u);
+    EXPECT_EQ(s.pool->used, 0u);
+}
+
+TEST(WifiBlockAck, ABlockAckRequestMovesTheWindow)
+{
+    AmpduStation s(WIFI_DEVICE_AMPDU_RX);
+    AmpduDevice  d;
+
+    s.receive(addba_request(1, 0, 64, 0, 10), 30);
+    ASSERT_TRUE(d.service(s));
+    s.data(12, 2, 40);
+    s.data(14, 4, 40);
+
+    // Of another station's, of a TID without a session, and too short: nothing.
+    s.receive(block_ack_request(0, 13, router), 41);
+    s.receive(block_ack_request(4, 13), 41);
+    s.receive(bytes_t{0x84, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x01, 0x02, 0x11, 0x22, 0x33, 0x44, 0x55},
+              41);
+    EXPECT_TRUE(s.marks().empty());
+
+    // To 13: 12 is released, 10 and 11 given up; then 13 comes, and 14 follows.
+    s.receive(block_ack_request(0, 13), 42);
+    EXPECT_EQ(s.marks(), (bytes_t{2}));
+    EXPECT_EQ(s.sta.ba_bars, 1u);
+    EXPECT_EQ(s.sta.ba_given_up, 2u);
+    s.data(13, 3, 43);
+    EXPECT_EQ(s.marks(), (bytes_t{2, 3, 4}));
+    EXPECT_TRUE(s.logged_line("Block Ack Request of TID 0: the window moves from sequence number 10 to 13, 2 frames "
+                              "given up"));
+}
+
+TEST(WifiBlockAck, ASessionEndsWithADelbaItsTimeoutAndTheConnection)
+{
+    AmpduStation s(WIFI_DEVICE_AMPDU_RX);
+    AmpduDevice  d;
+
+    s.receive(addba_request(1, 0, 64, 0, 10), 30);
+    s.receive(addba_request(2, 1, 64, 50, 0), 30);
+    ASSERT_TRUE(d.service(s));
+    s.sent.clear();
+    s.data(11, 1, 40);
+
+    // The access point ends TID 0's: what its window holds is released, and the device told.
+    s.receive(delba(0, true, 37), 45);
+    EXPECT_EQ(s.marks(), (bytes_t{1}));
+    EXPECT_EQ(s.sta.ba_rx[0].state, WIFI_BA_ENDING);
+    ASSERT_TRUE(d.service(s));
+    ASSERT_EQ(d.told.size(), 3u);
+    EXPECT_EQ(d.told[2].action, DOS64_WIFI_BA_RX_STOP);
+    EXPECT_EQ(d.told[2].tid, 0);
+    EXPECT_EQ(s.sta.ba_rx[0].state, WIFI_BA_NONE);
+    EXPECT_TRUE(s.logged_line("Block Ack session of TID 0, A-MPDUs received, ended by the access point, reason 37"));
+
+    // From then on its frames go as they come.
+    s.data(13, 3, 46);
+    s.data(12, 2, 46);
+    EXPECT_EQ(s.marks(), (bytes_t{1, 3, 2}));
+
+    // TID 1's has a timeout of 50 TU, 51.2 ms: a frame at 60 keeps it until 111.
+    s.data(0, 9, 60, 1);
+    wifi_sta_tick(&s.sta, 111);
+    EXPECT_TRUE(s.sent.empty());
+    wifi_sta_tick(&s.sta, 112);
+    ASSERT_EQ(s.sent.size(), 1u);
+    EXPECT_EQ(hex(s.sent[0].data() + 24, 6), "030200102700");
+    EXPECT_EQ(s.sta.ba_rx[1].state, WIFI_BA_ENDING);
+    ASSERT_TRUE(d.service(s));
+    EXPECT_EQ(d.told.back().action, DOS64_WIFI_BA_RX_STOP);
+    EXPECT_EQ(d.told.back().tid, 1);
+
+    // Leaving the network forgets every session, the frames held dropped, without a word to the device, which
+    // learns of the connection's end.
+    s.receive(addba_request(3, 2, 64, 0, 0), 120);
+    ASSERT_TRUE(d.service(s));
+    s.data(5, 5, 121, 2);
+    EXPECT_NE(s.pool->used, 0u);
+
+    size_t told = d.told.size();
+
+    wifi_sta_leave(&s.sta);
+    EXPECT_EQ(s.sta.ba_rx[2].state, WIFI_BA_NONE);
+    EXPECT_EQ(s.pool->used, 0u);
+    ASSERT_TRUE(d.service(s));
+    EXPECT_EQ(d.told.size(), told);
+    EXPECT_EQ(s.marks().size(), 4u);
+}
+
+TEST(WifiBlockAck, ADeviceThatReordersGetsNoWindow)
+{
+    // No pool is needed, and the frames of the session go as the device hands them on.
+    AmpduStation s(WIFI_DEVICE_AMPDU_RX | WIFI_DEVICE_REORDER, false);
+    AmpduDevice  d;
+
+    s.receive(addba_request(1, 0, 64, 0, 10), 30);
+    ASSERT_TRUE(d.service(s));
+    ASSERT_EQ(s.sent.size(), 1u);
+    EXPECT_EQ(hex(s.sent[0].data() + 24, 5), "0301010000");
+    EXPECT_TRUE(s.logged_line("frames put in order by the device"));
+    s.data(12, 2, 40);
+    s.data(11, 1, 40);
+    EXPECT_EQ(s.marks(), (bytes_t{2, 1}));
+    s.receive(block_ack_request(0, 20), 41);
+    EXPECT_EQ(s.sta.ba_bars, 0u);
+}
+
+TEST(WifiBlockAck, AsksForASessionToSendIn)
+{
+    AmpduStation s(WIFI_DEVICE_AMPDU_TX);
+    AmpduDevice  d;
+
+    // Not before data frames went.
+    s.send_data(WIFI_BA_AFTER - 1);
+    wifi_sta_tick(&s.sta, 100);
+    EXPECT_TRUE(s.sent.empty());
+    s.send_data(1);
+    wifi_sta_tick(&s.sta, 110);
+
+    // The request: dialog token 1, immediate Block Ack of TID 0 for 64 frames, no A-MSDU, no timeout, from the
+    // next sequence number, 8.
+    ASSERT_EQ(s.sent.size(), 1u);
+    EXPECT_EQ(hex(s.sent[0].data(), s.sent[0].size()), "d0000000"
+                                                       "021122334455"
+                                                       "020000000001"
+                                                       "021122334455"
+                                                       "2000"
+                                                       "030001021000008000");
+    EXPECT_EQ(s.sta.ba_tx[0].state, WIFI_BA_ASKED);
+    ASSERT_TRUE(d.service(s));
+    EXPECT_TRUE(d.told.empty());
+
+    // An answer of another dialog token is not it. The access point agrees, to 32 frames: the device is told.
+    s.receive(management(13, {3, 1, 7, 0, 0, 0x02, 0x08, 0, 0}), 120);
+    EXPECT_EQ(s.sta.ba_tx[0].state, WIFI_BA_ASKED);
+    s.receive(management(13, {3, 1, 1, 0, 0, 0x02, 0x08, 0, 0}), 121);
+    EXPECT_EQ(s.sta.ba_tx[0].state, WIFI_BA_AGREED);
+    ASSERT_TRUE(d.service(s));
+    ASSERT_EQ(d.told.size(), 1u);
+    EXPECT_EQ(d.told[0].action, DOS64_WIFI_BA_TX_START);
+    EXPECT_EQ(d.told[0].tid, 0);
+    EXPECT_EQ(d.told[0].buffer, 32);
+    EXPECT_EQ(d.told[0].start, 8);
+    EXPECT_EQ(s.sta.ba_tx[0].state, WIFI_BA_ACTIVE);
+    EXPECT_EQ(s.sta.ba_tx_sessions, 1u);
+    EXPECT_TRUE(s.logged_line("Block Ack session of TID 0 agreed by the access point: A-MPDUs sent by the device, of "
+                              "up to 32 frames, from sequence number 8"));
+
+    // Nothing more is asked while it is on.
+    s.receive(beacon(home, 0x0401, ssid("HomeNet")), 5000);
+    wifi_sta_tick(&s.sta, 5000);
+    EXPECT_EQ(s.sent.size(), 1u);
+
+    // The access point ends it: the device is told, and the session asked for again later.
+    s.receive(delba(0, false, 37), 6000);
+    EXPECT_EQ(s.sta.ba_tx[0].state, WIFI_BA_ENDING);
+    ASSERT_TRUE(d.service(s));
+    ASSERT_EQ(d.told.size(), 2u);
+    EXPECT_EQ(d.told[1].action, DOS64_WIFI_BA_TX_STOP);
+    s.receive(beacon(home, 0x0401, ssid("HomeNet")), 6000 + WIFI_BA_AGAIN - 1);
+    wifi_sta_tick(&s.sta, 6000 + WIFI_BA_AGAIN - 1);
+    EXPECT_EQ(s.sent.size(), 1u);
+    s.receive(beacon(home, 0x0401, ssid("HomeNet")), 6000 + WIFI_BA_AGAIN);
+    wifi_sta_tick(&s.sta, 6000 + WIFI_BA_AGAIN);
+    ASSERT_EQ(s.sent.size(), 2u);
+    EXPECT_EQ(hex(s.sent[1].data() + 24, 9), "030002021000008000");
+}
+
+TEST(WifiBlockAck, GivesUpASessionToSendInThatIsRefusedOrNotAnswered)
+{
+    AmpduStation s(WIFI_DEVICE_AMPDU_TX);
+    AmpduDevice  d;
+
+    // No answer: asked three times, a second apart, then not again.
+    s.send_data(WIFI_BA_AFTER);
+
+    for(uint64_t now = 100; now <= 100 + 5 * WIFI_BA_TRY_MS; now += WIFI_BA_TRY_MS / 2)
+    {
+        s.receive(beacon(home, 0x0401, ssid("HomeNet")), now);
+        wifi_sta_tick(&s.sta, now);
+    }
+
+    EXPECT_EQ(s.sent.size(), 3u);
+    EXPECT_EQ(s.sta.ba_tx[0].state, WIFI_BA_REFUSED);
+    EXPECT_TRUE(s.logged_line("no answer after 3 requests"));
+
+    // Refused by the access point, status 37.
+    AmpduStation t(WIFI_DEVICE_AMPDU_TX);
+
+    t.send_data(WIFI_BA_AFTER);
+    wifi_sta_tick(&t.sta, 100);
+    t.receive(management(13, {3, 1, 1, 37, 0, 0x02, 0x10, 0, 0}), 110);
+    EXPECT_EQ(t.sta.ba_tx[0].state, WIFI_BA_REFUSED);
+    ASSERT_TRUE(d.service(t));
+    EXPECT_TRUE(d.told.empty());
+    EXPECT_TRUE(t.logged_line("refused by the access point, status 37"));
+
+    // Agreed, but the device does not take it: the access point is told the session is over.
+    AmpduStation u(WIFI_DEVICE_AMPDU_TX);
+
+    d.tx_result = -DOS64_E_NOT_SUPPORTED;
+    u.send_data(WIFI_BA_AFTER);
+    wifi_sta_tick(&u.sta, 100);
+    u.receive(management(13, {3, 1, 1, 0, 0, 0x02, 0x10, 0, 0}), 110);
+    ASSERT_TRUE(d.service(u));
+    ASSERT_EQ(u.sent.size(), 2u);
+    EXPECT_EQ(hex(u.sent[1].data() + 24, 6), "030200082500");
+    EXPECT_EQ(u.sta.ba_tx[0].state, WIFI_BA_REFUSED);
+
+    // A device that goes away while it is told: the service says so.
+    AmpduStation v(WIFI_DEVICE_AMPDU_RX);
+
+    d.go_away = true;
+    v.receive(addba_request(1, 0, 64, 0, 0), 30);
+    EXPECT_FALSE(d.service(v));
+}
+
+TEST(WifiBlockAck, ADeviceWithoutBlockAckTakesEverySession)
+{
+    AmpduStation      s(WIFI_DEVICE_AMPDU_RX | WIFI_DEVICE_AMPDU_TX);
+    dos64_wifi_device device     = {};
+    unsigned          generation = 1;
+
+    // A driver built before block_ack, and one built after it that has none.
+    device.size = offsetof(dos64_wifi_device, block_ack);
+    s.receive(addba_request(1, 0, 64, 0, 0), 30);
+    ASSERT_TRUE(wifi_ba_service(&s.sta, &device, &generation));
+    EXPECT_EQ(s.sta.ba_rx[0].state, WIFI_BA_ACTIVE);
+
+    device.size = sizeof(device);
+    s.send_data(WIFI_BA_AFTER);
+    wifi_sta_tick(&s.sta, 100);
+    s.receive(management(13, {3, 1, 1, 0, 0, 0x02, 0x10, 0, 0}), 110);
+    ASSERT_TRUE(wifi_ba_service(&s.sta, &device, &generation));
+    EXPECT_EQ(s.sta.ba_tx[0].state, WIFI_BA_ACTIVE);
 }
 
 }  // namespace

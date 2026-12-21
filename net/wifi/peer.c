@@ -49,7 +49,13 @@ void wifi_device_caps(const dos64_wifi_device *device, wifi_sta *sta)
 
     if(ht) wifi_ht_capabilities(element, device->ht.capabilities, device->ht.ampdu, device->ht.mcs);
 
-    wifi_sta_device(sta, flags & (WIFI_DEVICE_RATE_CONTROL | WIFI_DEVICE_QOS), ht ? element : NULL);
+    // Block Ack sessions (D309) are an HT device's.
+    uint32_t ampdu =
+        ht ? flags & (DOS64_WIFI_DEVICE_AMPDU_RX | DOS64_WIFI_DEVICE_REORDER | DOS64_WIFI_DEVICE_AMPDU_TX) : 0;
+
+    if(!(ampdu & DOS64_WIFI_DEVICE_AMPDU_RX)) ampdu &= ~(uint32_t)DOS64_WIFI_DEVICE_REORDER;
+
+    wifi_sta_device(sta, (flags & (WIFI_DEVICE_RATE_CONTROL | WIFI_DEVICE_QOS)) | ampdu, ht ? element : NULL);
 
     // 802.11ax's HE capabilities, of a device of QoS (D306).
     bool    he = HAS(device, he) && (flags & DOS64_WIFI_DEVICE_HE) && (flags & DOS64_WIFI_DEVICE_QOS);
@@ -73,6 +79,13 @@ void wifi_device_caps(const dos64_wifi_device *device, wifi_sta *sta)
          flags & DOS64_WIFI_DEVICE_RATE_CONTROL ? "the device" : "the layer",
          HAS(device, set_peer) && device->set_peer ? ", told of the access point" : "",
          HAS(device, get_rate) && device->get_rate ? ", telling its rate" : "");
+
+    if(ht)
+        klog("wifi", "%s: A-MPDUs: %s; %s", device->name,
+             !(ampdu & DOS64_WIFI_DEVICE_AMPDU_RX) ? "not received, the access point's Block Ack sessions declined"
+             : ampdu & DOS64_WIFI_DEVICE_REORDER   ? "received, their frames put in order by the device"
+                                                   : "received, their frames put in order by the layer",
+             ampdu & DOS64_WIFI_DEVICE_AMPDU_TX ? "sent, in the sessions the layer asks for" : "not sent");
 
     if(ht)
     {

@@ -741,6 +741,117 @@ extern "C"
 #define WIFI_SA_QUERY_TRIES 5      ///< SA Query requests sent before the access point is taken as gone,
 #define WIFI_SA_QUERY_MS    201    ///< each waited for this long: about a second in all.
 
+    /// Block Ack sessions (reorder.c, blockack.c, D309): the frames of an A-MPDU put back in order.
+
+#define WIFI_BA_TIDS    8      ///< The TIDs a session is kept for: 0 to 7, the user priorities.
+#define WIFI_BA_WINDOW  64     ///< The frames a session's window holds at most, as 802.11n's Block Ack does.
+#define WIFI_BA_HOLE_MS 100    ///< Milliseconds a frame missing is waited for, while later ones are held.
+#define WIFI_BA_TRIES   3      ///< ADDBA requests sent for a TID before the station gives it up,
+#define WIFI_BA_TRY_MS  1000   ///< each waited for this long,
+#define WIFI_BA_AFTER   8      ///< once this many data frames of the TID were sent on the connection.
+#define WIFI_BA_AGAIN   15000  ///< Milliseconds before a session the access point ended is asked for again.
+#define WIFI_SEQUENCES  4096   ///< Sequence numbers: 12 bits.
+
+    /** The frames the sessions of a station hold: one for each place of a window, shared by its TIDs. */
+    typedef struct
+    {
+        uint64_t used;  ///< A bit for each frame in use.
+        uint16_t length[WIFI_BA_WINDOW];
+        uint8_t  data[WIFI_BA_WINDOW][WIFI_FRAME_MAX];
+    } wifi_reorder_pool;
+
+    /** A session's receive window (10.25.6.6): the frames held until those before them come. */
+    typedef struct
+    {
+        uint16_t start;                 ///< The sequence number waited for: the window's first.
+        uint16_t size;                  ///< The window's frames, 1 to WIFI_BA_WINDOW.
+        uint16_t held;                  ///< Frames held.
+        uint64_t since;                 ///< When the frame missing at the window's start began to be waited for.
+        int8_t   slot[WIFI_BA_WINDOW];  ///< By sequence number modulo WIFI_BA_WINDOW: the pool's frame, -1 for none.
+    } wifi_reorder;
+
+/// What wifi_reorder_input() made of a frame.
+#define WIFI_REORDER_RELEASED  0  ///< In order: released, with those held that follow it.
+#define WIFI_REORDER_HELD      1  ///< Ahead of a frame missing: held.
+#define WIFI_REORDER_DUPLICATE 2  ///< Held already: dropped.
+#define WIFI_REORDER_OLD       3  ///< Before the window: a duplicate of one released, or one given up; dropped.
+#define WIFI_REORDER_DROPPED   4  ///< Nowhere to hold it: dropped.
+
+    /** Takes a frame released, in the order of its sequence number: it may change it in place. */
+    typedef void (*wifi_reorder_release)(void *context, uint8_t *frame, size_t length);
+
+    /** Starts a window of @p size frames, 1 to WIFI_BA_WINDOW, that waits for sequence number @p start. */
+    void wifi_reorder_start(wifi_reorder *reorder, uint16_t start, unsigned size);
+
+    /**
+     * A frame of sequence number @p sequence came: released at once when it is the one waited for, with those held
+     * that follow it; held, copied into @p pool, when it is further in the window; and when it is past the window, the
+     * window moves so that it is its last, the frames that leave it released in order, those missing given up. One
+     * before the window, or held already, is dropped. WIFI_REORDER_*. @p release may be called with @p frame itself.
+     */
+    unsigned wifi_reorder_input(wifi_reorder *reorder, wifi_reorder_pool *pool, uint16_t sequence, uint8_t *frame,
+                                size_t length, uint64_t now, wifi_reorder_release release, void *context);
+
+    /**
+     * Moves the window's start to @p start, as a Block Ack Request tells: the frames held before it are released in
+     * order, those missing given up, then those that follow in order. Nothing when @p start is not ahead of the
+     * window's start. Returns the sequence numbers given up.
+     */
+    unsigned wifi_reorder_move(wifi_reorder *reorder, wifi_reorder_pool *pool, uint16_t start, uint64_t now,
+                               wifi_reorder_release release, void *context);
+
+    /**
+     * Gives up the frame missing at the window's start once it was waited for @p ms milliseconds: the window moves
+     * to the first frame held, which is released with those that follow it. Returns the sequence numbers given up.
+     */
+    unsigned wifi_reorder_expire(wifi_reorder *reorder, wifi_reorder_pool *pool, uint64_t now, uint64_t ms,
+                                 wifi_reorder_release release, void *context);
+
+    /**
+     * Empties the window, as its session ends: the frames held are released in order, or dropped when @p release is
+     * NULL. Returns how many there were.
+     */
+    unsigned wifi_reorder_flush(wifi_reorder *reorder, wifi_reorder_pool *pool, wifi_reorder_release release,
+                                void *context);
+
+/// A session's state, each way.
+#define WIFI_BA_NONE 0  ///< No session.
+#define WIFI_BA_ASKED \
+    1                      ///< Receiving: the access point asked, and the device is to be told before the answer.
+                           ///< Sending: the station asked, and waits for the answer.
+#define WIFI_BA_AGREED  2  ///< Sending: the access point agreed, and the device is to be told.
+#define WIFI_BA_ACTIVE  3  ///< The session is on.
+#define WIFI_BA_ENDING  4  ///< It ended, and the device is to be told.
+#define WIFI_BA_REFUSED 5  ///< Sending: not asked for again on this connection.
+
+    /** A session the station receives A-MPDUs in, of one TID. */
+    typedef struct
+    {
+        uint8_t      state;  ///< WIFI_BA_*.
+        uint8_t      dialog;
+        bool         amsdu;    ///< A-MSDUs may come in it.
+        bool         device;   ///< The device was told of it, and is told of its end.
+        uint16_t     buffer;   ///< Its window's frames.
+        uint16_t     timeout;  ///< TUs without a frame after which it ends; 0 for never.
+        uint16_t     start;    ///< The sequence number it started at.
+        uint64_t     last;     ///< When its last frame came.
+        wifi_reorder reorder;
+    } wifi_ba_rx;
+
+    /** A session the station sends A-MPDUs in, of one TID. */
+    typedef struct
+    {
+        uint8_t  state;  ///< WIFI_BA_*.
+        uint8_t  dialog;
+        uint8_t  tries;
+        bool     amsdu;
+        uint16_t buffer;  ///< The frames the access point's window holds.
+        uint16_t timeout;
+        uint16_t start;     ///< The sequence number of its first frame.
+        uint32_t frames;    ///< Data frames of the TID sent on the connection.
+        uint64_t deadline;  ///< When the answer is given up, or when the session may be asked for again.
+    } wifi_ba_tx;
+
     /** A key of the connection. */
     typedef struct
     {
@@ -789,6 +900,9 @@ extern "C"
 #define WIFI_DEVICE_RATE_CONTROL 0x01  ///< DOS64_WIFI_DEVICE_RATE_CONTROL: it chooses the data frames' rate itself.
 #define WIFI_DEVICE_QOS          0x02  ///< DOS64_WIFI_DEVICE_QOS: it sends QoS data frames.
 #define WIFI_DEVICE_HE           0x08  ///< DOS64_WIFI_DEVICE_HE: it does 802.11ax, of wifi_sta_device_he()'s.
+#define WIFI_DEVICE_AMPDU_RX     0x10  ///< DOS64_WIFI_DEVICE_AMPDU_RX: it receives A-MPDUs and acknowledges them.
+#define WIFI_DEVICE_REORDER      0x20  ///< DOS64_WIFI_DEVICE_REORDER: it hands their frames on in order itself.
+#define WIFI_DEVICE_AMPDU_TX     0x40  ///< DOS64_WIFI_DEVICE_AMPDU_TX: it sends A-MPDUs in the sessions set up.
 
 /// The wider channels a device tunes itself, as the station is told by wifi_sta_device_wide().
 #define WIFI_WIDTH_40  0x01  ///< DOS64_WIFI_WIDTH_40.
@@ -916,6 +1030,17 @@ extern "C"
         uint64_t mgmt_protected_rx, mgmt_protected_tx, mgmt_unprotected;  ///< Protected management frames.
         uint64_t amsdu_rx;        ///< A-MSDUs received, whose MSDUs count in rx_data.
         uint64_t addba_declined;  ///< Block Ack sessions the access point asked for, declined.
+
+        // Block Ack sessions (D309), by TID: those the station receives A-MPDUs in, and those it sends them in.
+        wifi_reorder_pool *reorder_pool;  ///< Where frames are held; NULL when none are: the device reorders, or
+                                          ///< no session is taken.
+        wifi_ba_rx         ba_rx[WIFI_BA_TIDS];
+        wifi_ba_tx         ba_tx[WIFI_BA_TIDS];
+        uint8_t            ba_dialog;                       ///< The dialog token of the last ADDBA request sent.
+        uint64_t           ba_now;                          ///< The time, for the frames a window releases.
+        uint64_t           ba_rx_sessions, ba_tx_sessions;  ///< Sessions started, each way.
+        uint64_t           ba_in_order, ba_held, ba_duplicates, ba_old, ba_given_up, ba_dropped, ba_bars;
+        uint64_t           ba_bars_unused;  ///< Block Ack Requests that found no window to move.
     } wifi_sta;
 
     /** Sets a station up for a device of address @p mac and @p rates (NULL for 802.11b and g's twelve). */
@@ -987,10 +1112,60 @@ extern "C"
     const char *wifi_state_name(unsigned state);
     const char *wifi_failure_name(unsigned failure);
 
-    /// Keys in a device that does CCMP itself (keys.c, D298): it encrypts and decrypts the data frames of the keys it
-    /// takes; management frames, and the keys it refuses, stay the station's.
+    /// Block Ack sessions (blockack.c, D309). The access point's ADDBA request is accepted for a device that
+    /// receives A-MPDUs, immediate Block Ack alone: the device is told at the next tick, then the answer goes. The
+    /// frames of the session go through its window, but for a device that reorders itself. For a device that sends
+    /// A-MPDUs, the station asks for a session of each TID it sends data frames of, and tells the device once the
+    /// access point agreed. Sessions end with a DELBA, either way, with their timeout, and with the connection.
 
     struct dos64_wifi_device;
+
+    /** Gives the station the frames its sessions hold; NULL for none. Kept across joins. */
+    void wifi_sta_reorder_pool(wifi_sta *sta, wifi_reorder_pool *pool);
+
+    /** A Block Ack action frame of the access point's, @p body from its category: ADDBA request or response, DELBA. */
+    void wifi_ba_action(wifi_sta *sta, const uint8_t *body, size_t length, uint64_t now);
+
+    /** A control frame of the access point's: a Block Ack Request moves its session's window. */
+    void wifi_ba_control(wifi_sta *sta, const uint8_t *frame, size_t length, uint64_t now);
+
+    /**
+     * A QoS data frame for the station, of @p tid and sequence number @p sequence: true when a session took it, which
+     * hands it, and those it releases, to wifi_sta_data_accepted() in order; false when there is none, or the device
+     * reorders, and the frame is the caller's to take.
+     */
+    bool wifi_ba_data(wifi_sta *sta, unsigned tid, uint16_t sequence, uint8_t *frame, size_t length, uint64_t now);
+
+    /** A QoS data frame of @p tid is being sent: counted, so that its session is asked for. */
+    void wifi_ba_sent(wifi_sta *sta, unsigned tid);
+
+    /** The sessions' timeouts at @p now: frames missing given up, sessions idle ended, ADDBA requests sent. */
+    void wifi_ba_tick(wifi_sta *sta, uint64_t now);
+
+    /** Forgets every session, the frames held dropped, as the connection ends or starts. */
+    void wifi_ba_reset(wifi_sta *sta);
+
+    /**
+     * Tells @p device's block_ack of the sessions that wait for it: one the access point asked for, which is then
+     * answered, accepted or declined as the device says; one the access point agreed to, which the device then sends
+     * A-MPDUs in; and those ended. A device without block_ack is told nothing, and takes them all. false when the
+     * device went away while it waited, which *@p generation changing tells.
+     */
+    bool wifi_ba_service(wifi_sta *sta, struct dos64_wifi_device *device, const volatile unsigned *generation);
+
+    /// What sta.c gives blockack.c.
+
+    /** Sends a robust management frame built at @p frame, with 16 bytes of room after it: protected when they are. */
+    void wifi_sta_send_robust(wifi_sta *sta, uint8_t *frame, size_t length);
+
+    /** The sequence number of the station's next management frame. */
+    uint16_t wifi_sta_next_sequence(wifi_sta *sta);
+
+    /** A data frame for the station, in its order: decrypted, checked for replay, its MSDUs delivered. */
+    void wifi_sta_data_accepted(wifi_sta *sta, uint8_t *frame, size_t length, uint64_t now);
+
+    /// Keys in a device that does CCMP itself (keys.c, D298): it encrypts and decrypts the data frames of the keys it
+    /// takes; management frames, and the keys it refuses, stay the station's.
 
     /**
      * Offers @p device's set_key the station's keys not offered yet, the pairwise key first: one it takes is the

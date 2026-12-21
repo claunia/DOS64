@@ -24,13 +24,16 @@
 set(net "${PROJECT_SOURCE_DIR}/net")
 
 dos64_add_unit_test(wifi_tests
-    SOURCES autojoin_tests.cpp band_tests.cpp bss_tests.cpp ccmp_tests.cpp data_tests.cpp frame_tests.cpp he_tests.cpp
-            join_tests.cpp pmf_tests.cpp sae_tests.cpp scan_tests.cpp sta_tests.cpp wpa3_tests.cpp wpa_tests.cpp
-            "${net}/wifi/autojoin.c" "${net}/wifi/band.c" "${net}/wifi/bss.c" "${net}/wifi/ccmp.c"
-            "${net}/wifi/crypto.c" "${net}/wifi/data.c" "${net}/wifi/frame.c" "${net}/wifi/he.c" "${net}/wifi/keys.c"
-            "${net}/wifi/pmf.c" "${net}/wifi/sae.c" "${net}/wifi/scan.c" "${net}/wifi/sta.c" "${net}/wifi/wpa.c"
+    SOURCES autojoin_tests.cpp band_tests.cpp bss_tests.cpp ccmp_tests.cpp data_tests.cpp frame_tests.cpp
+            he_tests.cpp join_tests.cpp pmf_tests.cpp reorder_tests.cpp sae_tests.cpp scan_tests.cpp
+            sta_tests.cpp wpa3_tests.cpp wpa_tests.cpp
+            "${net}/wifi/autojoin.c" "${net}/wifi/band.c" "${net}/wifi/blockack.c" "${net}/wifi/bss.c"
+            "${net}/wifi/ccmp.c" "${net}/wifi/crypto.c" "${net}/wifi/data.c" "${net}/wifi/frame.c" "${net}/wifi/he.c"
+            "${net}/wifi/keys.c" "${net}/wifi/pmf.c" "${net}/wifi/reorder.c" "${net}/wifi/sae.c" "${net}/wifi/scan.c"
+            "${net}/wifi/sta.c" "${net}/wifi/wpa.c"
             "${net}/core/addr.c" "${net}/core/netcfg.c"
     LIBRARIES dos64_base dos64_mbedtls_full dos64_wificfg)
 target_include_directories(wifi_tests PRIVATE "${net}/include" "${PROJECT_SOURCE_DIR}/kernel/include")
-# keys.c and its tests take <dos64/driver.h>'s Wi-Fi device, whose functions' __declspec the host has no use for.
+# keys.c, blockack.c and their tests take <dos64/driver.h>'s Wi-Fi device, whose functions' __declspec the host has no
+# use for.
 target_compile_options(wifi_tests PRIVATE -fdeclspec -Wno-ignored-attributes)
