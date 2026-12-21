@@ -22,7 +22,8 @@
  *
  * Checks the behaviour the book describes where ISO C lets the system choose, and LLVM libc's that DOS64 patches:
  * getenv() without regard to case, strcoll_l() in strcoll()'s order, text streams' CR LF, rename() over a file, UTF-8
- * conversions, the "C" locale, errno's messages and printf()'s conversions. Ends with how many checks failed.
+ * conversions, the "C" locale, errno's messages, printf()'s conversions, rand()'s period and strftime()'s zone.
+ * Ends with how many checks failed.
  */
 
 #include <errno.h>
@@ -33,6 +34,7 @@
 #include <time.h>
 #include <wchar.h>
 
+#include <dos64/dos64.h>
 #include <dos64/stdio.h>
 #include <dos64/stdlib.h>
 
@@ -112,6 +114,31 @@ int main(void)
 
     check("dos64_fileno: stdout is handle 1", dos64_fileno(stdout) == 1);
     check("dos64_set_binary: stdout was text", dos64_set_binary(stdout, 1) == 0 && dos64_set_binary(stdout, 0) == 1);
+    srand(1);
+    int first[4] = {rand(), rand(), rand(), rand()};
+
+    for(int i = 4; i < 131064; i++) rand();
+
+    int again[4] = {rand(), rand(), rand(), rand()};
+    check("rand: no repeat after 131064 numbers", memcmp(first, again, sizeof(first)) != 0);
+    srand(0);
+    check("srand(0): not every number 0", rand() | rand() | rand());
+    srand(1);
+    check("srand(1) starts as rand without srand", rand() == first[0]);
+
+    dos64_time_zone zone = {.size = sizeof(zone)};
+    time_t          now  = time(NULL);
+    char            expected[16];
+
+    dos64_time_zone_info(&zone);
+    strftime(line, sizeof(line), "%Z %z", localtime(&now));
+    snprintf(expected, sizeof(expected), "%s %c%02d%02d", zone.abbreviation, zone.offset < 0 ? '-' : '+',
+             abs(zone.offset) / 3600, abs(zone.offset) % 3600 / 60);
+    printf("Zone %s: %s\n", zone.name, line);
+    check("strftime: %Z %z of localtime are the zone's", !strcmp(line, expected));
+    strftime(line, sizeof(line), "%Z %z", gmtime(&now));
+    check("strftime: %Z %z of gmtime are GMT +0000", !strcmp(line, "GMT +0000"));
+
     check("CLOCKS_PER_SEC is 1000", CLOCKS_PER_SEC == 1000);
     check("time is after 2025", time(NULL) > 1735689600);
 

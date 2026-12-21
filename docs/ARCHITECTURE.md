@@ -5072,3 +5072,15 @@ reference and the header together, as HELP's test keeps its topics and the progr
 each line that declares a name beginning with `dos64_` and a parenthesis, has an entry, a section with the role
 `function` whose title names it, or a line in `docs/sdk/pending.txt`, never both; and every entry and line names one
 of the header's. A new function then gets its entry, or at least its line in the list.
+
+### D274: A struct tm carries its zone's offset and abbreviation
+
+2026-12-21. LLVM libc's `strftime` wrote `%z` and `%Z` from `struct tm`'s `tm_gmtoff` and `tm_zone`, which it gives only
+on Linux; elsewhere it wrote `+0000` and `UTC`, so that on DOS64, whose `localtime` is in `CONFIG.SYS`'s zone since
+D257, a program printing a local time with its zone wrote the wrong one. DOS64's `struct tm` now has the two fields too
+(libc patch 0019), as glibc's and BSD's have: `localtime` and `mktime` set the offset and the abbreviation in force at
+the time, and `gmtime` sets 0 and `GMT`. `tm_zone` points into a table of the abbreviations seen, which the library
+keeps for the program's life, as a zone has few. The kernel gives the abbreviation of any time: `DOS64_SYS_CONVERT_TIME`
+fills `dos64_zone_time`'s new `abbreviation` when asked with `DOS64_CONVERT_ABBREVIATION`, and otherwise reads and
+writes the structure without it, so that callers built before it are left alone. A `struct tm` is 16 bytes longer:
+programs built with the SDK before this change are rebuilt.
