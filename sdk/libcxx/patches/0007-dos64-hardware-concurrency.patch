@@ -1,0 +1,21 @@
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see <https://llvm.org/LICENSE.txt>.
+
+std::thread::hardware_concurrency() on DOS64 is 1: a program's threads are cooperative and take turns on one processor
+(D084). libc++ knew no way to count DOS64's processors and gave 0, "not computable", so that programs sized their
+worker pools on guesses.
+
+--- a/src/thread.cpp
++++ b/src/thread.cpp
+@@ -76,6 +76,9 @@
+   return static_cast<unsigned>(result);
+ #elif defined(_LIBCPP_WIN32API)
+   return static_cast<unsigned>(GetActiveProcessorCount(ALL_PROCESSOR_GROUPS));
++#elif defined(__DOS64__)
++  // A DOS64 program's threads take turns on one processor (D084).
++  return 1;
+ #else // defined(CTL_HW) && defined(HW_NCPU)
+   // TODO: grovel through /proc or check cpuid on x86 and similar
+   // instructions on other architectures.
