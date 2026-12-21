@@ -228,6 +228,8 @@ static uint16_t read_key(void)
     uint64_t until = timeout_seconds ? timer_ticks() + timeout_seconds * 1000ULL : 0;
     uint16_t word;
 
+    // A question about CONFIG.SYS's lines needs them seen (D271).
+    screen_logo_hide();
     screen_flush();
 
     while(!keyboard_read(&word))

@@ -46,6 +46,7 @@
 #include "console/access.h"
 #include "console/keyboard.h"
 #include "console/keyevents.h"
+#include "console/screen.h"
 #include "console/serialkeys.h"
 #include "console/showsounds.h"
 #include "core/log.h"
@@ -808,7 +809,19 @@ static void aid_tick(uint64_t ticks)
 }
 
 /** Every keyboard's keys, PS/2 and USB, go through the aids first. */
-static void physical_key(kbd_event event) { access_event(&aids, event, timer_ticks()); }
+/** A key of any keyboard: PS/2, USB or SerialKeys'. */
+static void physical_key(kbd_event event)
+{
+    // Esc takes the start-up logo away, to show what DOS64 wrote behind it, and goes no further (D271).
+    if(event.key == KEY_ESCAPE && screen_logo_shown())
+    {
+        if(!event.released) screen_logo_hide();
+
+        return;
+    }
+
+    access_event(&aids, event, timer_ticks());
+}
 
 void keyboard_key(kbd_event event) { physical_key(event); }
 

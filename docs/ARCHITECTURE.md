@@ -4979,3 +4979,14 @@ and 32 bits (`boot/src/bmp.c`, unit tested), 32 bits with an alpha channel laid 
 way, decodes it into pages of their own, DOS64_MEMORY_LOGO, and gives them to the kernel in BootInfo version 4. With
 the log on the screen (`log=screen` or `both`) there is no logo: who asked to see the log sees it. INT 2Fh
 AX=160Eh, MS-DOS 7's own logo call, is not given: what it did is not known, and no program DOS64 runs needs it.
+
+The kernel draws the logo as the screen starts (`console/screen.c`), centred on black, scaled down by averaging when
+it is wider than two thirds of the screen or taller than half of it. The text screen goes on behind it: its cells
+change unseen, and nothing is drawn over the logo. It goes away when DOS64 needs the screen seen: a program reading
+the keyboard (the console's reads, as the first prompt, the critical error's and the floppy's prompts, and the
+keyboard calls), the boot menu and F8's questions, Esc, and a program taking the screen (a graphics mode, the text
+memory mapped, a mode set). The kernel's own wait for F5 and F8 does not take it away. Esc is taken from every
+keyboard before anything else sees it, and goes no further. Taking it away only marks it, as Esc comes in an
+interrupt; the screen's next redraw draws every cell again, and frees the logo's pages. Tested in QEMU: the logo
+stayed through a DELAY 20 in AUTOEXEC.BAT and left at the prompt, the line AUTOEXEC.BAT wrote behind it then shown;
+Esc in the middle of the DELAY showed it at once, and the DELAY went on.

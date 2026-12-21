@@ -175,7 +175,7 @@ void screen_set_dbcs(const uint8_t *lead_bytes, screen_wide_glyph glyph);
 #define SCREEN_OVERLAYS         3            ///< Overlays the screen shows at once.
 #define SCREEN_PROGRAM_OVERLAYS 2            ///< Those programs may set, 0 and 1; the next is the kernel's.
 #define SCREEN_OVERLAY_SOUNDS   2            ///< The kernel's: ShowSounds's symbol for a sound (D237).
-#define SCREEN_AT_CURSOR 0xFFFFFFFFU  ///< screen_set_overlay's column: from the cursor of the page shown.
+#define SCREEN_AT_CURSOR        0xFFFFFFFFU  ///< screen_set_overlay's column: from the cursor of the page shown.
 
 /**
  * Shows @p count cells (character | attribute << 8) over the screen from (@p column, @p row) on, the cells under them
@@ -199,6 +199,12 @@ bool   screen_restore_state(const void *buffer);
 
 /** Draws every changed cell now. */
 void screen_flush(void);
+
+/** Whether the start-up logo is shown (D271). */
+bool screen_logo_shown(void);
+
+/** Takes the start-up logo away, at the next flush, for the text behind it to be seen; from interrupts too. */
+void screen_logo_hide(void);
 
 /**
  * The cells of every page, SCREEN_COLUMNS to a row and SCREEN_MAX_ROWS * SCREEN_COLUMNS to a page, for mapping into a

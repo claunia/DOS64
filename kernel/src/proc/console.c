@@ -352,6 +352,9 @@ static int64_t sys_keyboard_keys(syscall_frame *frame)
 
     if(!count) return 0;
 
+    // A program reading the keyboard needs its screen seen (D271).
+    screen_logo_hide();
+
     uint64_t start = timer_ticks();
     size_t   taken;
 
@@ -391,6 +394,7 @@ static int64_t sys_keyboard_events(syscall_frame *frame)
     if(count > 0x10000 || !user_access(events, count * sizeof(uint16_t), true))
         return SYSCALL_ERROR(DOS64_E_BAD_POINTER);
 
+    screen_logo_hide();
     return (int64_t)keyboard_raw_read(events, count);
 }
 
@@ -400,6 +404,7 @@ static int64_t sys_keyboard_read(syscall_frame *frame)
 
     uint16_t word;
 
+    screen_logo_hide();
     return keyboard_read(&word) ? word : SYSCALL_ERROR(DOS64_E_NOT_READY);
 }
 

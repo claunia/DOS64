@@ -1321,7 +1321,7 @@ List: each task names the interrupt functions it comes from, whose entries are r
         starts from, found as DOS64.SYS is: `C:\LOGO.SYS` as on MS-DOS 7 without it, made from `docs/logo` when DOS64
         is built, and given to the kernel in BootInfo; none with `log=screen` or `both`. Unit tests of the BMP
         reading
-  - [ ] The kernel: the logo drawn when the screen starts, centred on black and scaled down to fit, the console's
+  - [x] The kernel: the logo drawn when the screen starts, centred on black and scaled down to fit, the console's
         text kept behind it; taken away, the text shown, when a program first reads the keyboard, at Esc, or when a
         program takes the screen (a graphics mode, the text memory, a mode set); its memory freed then
   - [ ] CONFIGURE's page for `logo=`, and the LOADER.INI HELP topic

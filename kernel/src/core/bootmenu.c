@@ -61,6 +61,9 @@ static void put(uint32_t row, uint32_t column, const char *text, uint8_t attribu
 
 static void draw(const config_menu *menu, unsigned selected, int seconds_left)
 {
+    // The menu is to be seen, not the start-up logo (D271).
+    screen_logo_hide();
+
     uint8_t normal  = (uint8_t)(menu->background << 4 | menu->foreground);
     // The highlight swaps the colours; a background takes only 3 bits, as the top one makes text blink.
     uint8_t inverse = (uint8_t)((menu->foreground & 7) << 4 | menu->background);

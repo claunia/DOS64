@@ -90,6 +90,9 @@ uint16_t con_read_key(void)
 {
     uint16_t word;
 
+    // Asking for a key, as the first prompt does, needs what is asked seen (D271).
+    screen_logo_hide();
+
     con_flush_text();
     screen_flush();
 

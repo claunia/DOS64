@@ -80,7 +80,7 @@ void pmm_init(void)
         if(map[i].type == DOS64_MEMORY_USABLE || map[i].type == DOS64_MEMORY_RECLAIMABLE ||
            map[i].type == DOS64_MEMORY_KERNEL || map[i].type == DOS64_MEMORY_KERNEL_STACK ||
            map[i].type == DOS64_MEMORY_BOOT_INFO || map[i].type == DOS64_MEMORY_PAGE_TABLES ||
-           map[i].type == DOS64_MEMORY_ACPI_RECLAIMABLE)
+           map[i].type == DOS64_MEMORY_ACPI_RECLAIMABLE || map[i].type == DOS64_MEMORY_LOGO)
             total_pages += map[i].pages;
 
     add_regions(DOS64_MEMORY_USABLE);

@@ -128,6 +128,9 @@ bool graphics_enter(uint32_t width, uint32_t height, uint32_t bits)
 {
     release();
 
+    // A program drawing on the screen wants it seen.
+    screen_logo_hide();
+
     if(!framebuffer_available()) return false;
 
     if(bits == 32)
