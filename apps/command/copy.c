@@ -359,8 +359,9 @@ static bool copy_file(void *context, const char *path, const dos64_find_data *da
         return true;
     }
 
-    // The directories the target goes in are made first, so that it has its full name.
-    if(!on(state, 'N') && state->kind != TO_DEVICE) make_parents(target);
+    // With /S the directories of the tree the target goes in are made first; without it the target's directory must be
+    // there, as COPY x C:\NOSUCH\NUL says "Path not found" on DOS.
+    if(on(state, 'S') && !on(state, 'N') && state->kind != TO_DEVICE) make_parents(target);
 
     full_name(path, from, sizeof(from));
     full_name(target, to, sizeof(to));
