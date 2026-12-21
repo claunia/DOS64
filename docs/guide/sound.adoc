@@ -1,0 +1,267 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The User's Guide's chapter on sound: the sound card drivers, MIXER, the beep, and the sound of DOS programs.
+
+== Sound
+
+((Sound)) on DOS64 comes from the computer's sound card, and from its PC speaker for beeps. Once the sound card's
+driver is loaded, DOS64's programs and the DOS programs you run play their sound through it, and you set its volumes
+with MIXER. This chapter tells how to load the driver, how to use MIXER, how to make DOS64 beep, and how DOS programs
+get their sound.
+
+=== Loading the Sound Card's Driver
+
+indexterm:[sound card,drivers]
+DOS64 has two sound card drivers, each a file in `\DOS64`:
+
+[cols="1,3",options="header"]
+|===
+| Driver | Sound cards
+| `HDA.SYS` indexterm:[HDA.SYS] | Intel High Definition Audio, the sound of most PCs made since 2004, of any maker.
+| `AC97.SYS` indexterm:[AC97.SYS] | AC'97 sound of the Intel ICH kind, the sound of many PCs from 1997 to 2005, made by
+Intel, AMD or NVIDIA.
+|===
+
+Each driver takes up to four sound cards of its kind. Each card it takes becomes an audio device of DOS64, numbered
+from 0.
+
+The easiest way to load the right driver is INSTALLHW, which finds the drivers your computer's hardware needs and adds
+them to `CONFIG.SYS`. You can also add the line yourself.
+
+To load the sound card's driver with INSTALLHW:
+
+. At the command prompt, type:
++
+----
+C:\>INSTALLHW
+----
++
+INSTALLHW lists the drivers that fit the hardware of your computer. The sound card's driver, `HDA.SYS` or
+`AC97.SYS`, is checked to be added.
+. Press kbd:[Enter], and answer that you want to write `CONFIG.SYS`.
+. Restart your computer.
+
+To load the driver by adding its line to `CONFIG.SYS` yourself:
+
+. Open `CONFIG.SYS` in the text editor:
++
+----
+C:\>EDIT C:\CONFIG.SYS
+----
+. Add the line of your sound card's driver, such as:
++
+----
+DEVICE=C:\DOS64\HDA.SYS
+----
+. Save the file, leave the editor and restart your computer.
+
+When DOS64 starts, the driver announces each sound card it takes: its device number and its codec, and then where
+the card is in the computer. For an Intel High Definition Audio card it looks like this:
+
+----
+HDA.SYS: audio device 0, Intel HD Audio, codec 10EC:0269, DAC 2, 2 pins
+    PCI 00:1B.0, memory F7F10000h-F7F13FFFh, MSI
+----
+
+The codec, the numbers and the addresses differ from computer to computer. A card that records has a third line,
+`Records from the microphone` or `Records from the line in`, the input it records from.
+
+Notes:
+
+* To try a driver before you change `CONFIG.SYS`, load it at the command prompt with DEVLOAD, such as
+`DEVLOAD C:\DOS64\HDA.SYS`. It stays loaded until you restart the computer.
+* When a driver finds no card of its kind, it says so, as `HDA.SYS: no High Definition Audio controller was found`,
+and does not load. Try the other driver, or check that the sound card is enabled in your computer's firmware setup.
+* The `/Q` switch loads the driver without its announcement. For the drivers' other details, type `HELP HDA.SYS` or
+`HELP AC97.SYS`.
+* The sound of a graphics card's HDMI or DisplayPort output is a High Definition Audio controller too, but it has no
+speakers or line output of its own, and does not play.
+* VIA's and SiS's AC'97 sound is not taken by `AC97.SYS`.
+
+=== Setting the Volume with MIXER
+
+indexterm:[MIXER]
+MIXER sets the volumes of your sound cards, chooses the cards that play and record, tests them, and sets the sound
+cards that DOS programs see. It works on a full screen with four tabs: Mixer, Devices, Test and VDM.
+
+DOS64 starts every sound card at a volume of 80 of 100. Use MIXER when that is too loud or too soft.
+
+To set the volume:
+
+. At the command prompt, type:
++
+----
+C:\>MIXER
+----
++
+The Mixer tab shows a slider for the system volume, which is the volume of everything DOS64 plays, then one slider
+for each volume your sound card has: Master, PCM, Line, Mic and CD, as far as the card has them. The card's name is
+above them.
++
+.MIXER's Mixer tab
+image::sound-mixer.png[]
+. Press kbd:[Left] or kbd:[Right] to go to the slider you want.
+. Press kbd:[Up] to make it louder or kbd:[Down] to make it softer, by 2 each time. kbd:[PgUp] and kbd:[PgDn] move it
+by 10, kbd:[Home] to 100 and kbd:[End] to 0.
++
+The new volume applies at once, so you can hear it while a program plays.
+. To keep the volumes, press kbd:[F2]. MIXER saves them in `MIXER.INI`, in `\DOS64`.
+. Press kbd:[Esc] to leave MIXER. If you changed something and did not save it, MIXER asks `Save the settings?`;
+choose Yes, No, or Cancel to stay in MIXER.
+
+Notes:
+
+* Each slider moves the left and right sides together. Press kbd:[Space] to unlink them, so that you can set each side
+by itself; the slider then shows `unlinked`. Press kbd:[M] to mute a slider, and again to bring its sound back.
+* With the mouse, click a slider where you want it, or drag it, or turn the wheel over it. Click a tab to show it, or
+press kbd:[Alt] and the tab's letter, such as kbd:[Alt+D] for Devices.
+* When you have more than one sound card, press kbd:[Tab] to reach the card's name, then kbd:[Left] and kbd:[Right] to
+show the other cards.
+* kbd:[F1] shows MIXER's keys. MIXER with no sound card's driver loaded says `No sound card: load its driver, such as
+HDA.SYS or AC97.SYS.`
+* If your screen is monochrome, type `MIXER /B`.
+
+==== Setting the Saved Volumes at Every Start
+
+The volumes you save with kbd:[F2] are set again only when `MIXER /LOAD` runs. To have them set each time DOS64 starts,
+put it in `AUTOEXEC.BAT`:
+
+. Open `AUTOEXEC.BAT` in the text editor:
++
+----
+C:\>EDIT C:\AUTOEXEC.BAT
+----
+. Add this line:
++
+----
+MIXER /LOAD
+----
+. Save the file and leave the editor.
+
+CONFIGURE adds the same line for you, on its Sound volumes page, when you answer Yes. MIXER finds each card by its
+name, so the saved volumes still fit when you add a sound card or take one out.
+
+=== Choosing the Sound Card That Plays
+
+When your computer has more than one sound card, such as one on the motherboard and one on a card, or a microphone
+input on one and not on the other, you choose which one plays and which one records. Programs and beeps use these
+unless they name another device.
+
+To choose them:
+
+. Start MIXER, and press kbd:[Alt+D] to show the Devices tab.
++
+The tab has two lists: Plays on, with the devices that play, and Records from, with the devices that record. Below
+them, MIXER shows the rate the highlighted device works at and the volumes it has.
++
+.MIXER's Devices tab
+image::sound-devices.png[]
+. Press kbd:[Up] or kbd:[Down] to highlight the device that should play, and press kbd:[Enter] or kbd:[Space] to
+choose it. Its mark moves to it.
+. Press kbd:[Tab] to go to the other list, and choose the device that records in the same way.
+. Press kbd:[F2] to save your choice, and kbd:[Esc] to leave.
+
+=== Testing the Sound
+
+MIXER can play a tone on a sound card, to tell whether its speakers are connected and its left and right sides are
+the right way round, and can record from it and play what it recorded.
+
+To test the sound:
+
+. Start MIXER, and press kbd:[Alt+T] to show the Test tab.
++
+.MIXER's Test tab
+image::sound-test.png[]
+. To test playing, highlight the device in the Play a tone on list and press kbd:[Enter]. MIXER plays a tone on the
+left side, then on the right one.
+. To test recording, press kbd:[Tab] to go to the Record from list, highlight the device, and press kbd:[Enter]. MIXER
+records three seconds, showing the levels of the left and right sides as it goes, then plays them back.
+
+If the tone is not heard, check that the speakers are on and connected to the card's output, and that neither the
+system volume nor the card's Master volume is at 0 or muted on the Mixer tab. When a recording shows no levels, MIXER
+says `The device sends nothing to record.`: check the microphone or the line input, and their volume on the Mixer tab.
+
+=== Making DOS64 Beep
+
+indexterm:[BEEP]
+indexterm:[beep]
+DOS64 beeps when a program writes the bell character, and the BEEP command beeps when you, or a batch program, want it
+to. A beep sounds on the PC speaker and, at the same time, on the sound card that plays, so that you hear it on a
+computer whose speaker is not connected too.
+
+To beep from the command prompt or a batch program:
+
+* Type `BEEP` for the default beep, a short tone of 440 Hz:
++
+----
+C:\>BEEP
+----
+* Give the tones you want, each as its frequency in hertz and its length, in eighteenths of a second. This plays
+three rising notes:
++
+----
+C:\>BEEP 523 4 659 4 784 8
+----
+
+A frequency below 20 is a pause instead of a tone. BEEP waits until each tone has ended, so a batch program can play a
+short tune before it goes on, and kbd:[Ctrl+C] stops it between tones.
+
+The default beep's tone and length are the BeepFreq and BeepLength settings of `COMMAND.INI`. For BEEP's details, type
+`HELP BEEP`.
+
+=== Sound in DOS Programs
+
+indexterm:[VDM,sound]
+indexterm:[Sound Blaster]
+The DOS programs you run on DOS64, such as games, find the sound cards they were written for: a Sound Blaster 16, an
+AdLib's FM music, a PC speaker and an MPU-401 MIDI port. DOS64's Virtual DOS Machine, the VDM, makes them, and plays
+what the program sends them on your sound card, at the volumes MIXER sets. MIDI music is played by a synthesizer with
+a General MIDI sound font that comes with DOS64.
+
+Programs that ask where their Sound Blaster is find it as most were set up for: address 220h, IRQ 7, DMA 1 and high
+DMA 5. Most programs need no change. When a program was set up for another card, or another address, change the cards
+the VDM gives every DOS program in MIXER:
+
+. Start MIXER, and press kbd:[Alt+V] to show the VDM tab.
++
+The tab lists the settings of the sound cards DOS programs see: the Sound Blaster's type, its address, IRQ, DMA and
+high DMA, its FM synthesis, the Gravis Ultrasound and its address, IRQ and DMA, the PC speaker, the MIDI device, the
+sound font, and the MT-32's model.
++
+.MIXER's VDM tab
+image::sound-vdm.png[]
+. Press kbd:[Up] or kbd:[Down] to highlight a setting.
+. Press kbd:[Left] or kbd:[Right], or kbd:[Space] or kbd:[Enter], to change its value. For instance, choose Sound
+Blaster Pro 2 in Sound Blaster for a game that knows no Sound Blaster 16.
+. Press kbd:[F2] to save the settings, and kbd:[Esc] to leave.
+
+The DOS programs you start after saving take the new settings. A program that has settings of its own keeps them; the
+chapter on running DOS programs tells how to give a program its own.
+
+Notes:
+
+* The Gravis Ultrasound is off until you turn it on. The programs that play MIDI music through it, and some games,
+need its instrument patches, which DOS64 does not include: copy the `ULTRASND` directory of a Gravis driver installed
+from its own disks into `C:\ULTRASND`.
+* Games written for a Roland MT-32 or CM-32L sound best on one. The VDM can be one, but needs the ROMs of a real one,
+which DOS64 does not include. Copy them into `\DOS64\VDM\MT32-ROMS`, and choose Roland MT-32 in MIDI.
+* You can add other General MIDI sound fonts, `.SF2` or `.SF3` files, by copying them into
+`\DOS64\VDM\SOUNDFONTS`. MIXER then offers them in Sound font.
+* Games that play their music from a CD play it through the sound card, at the CD volume MIXER sets.
+* For more about the VDM's sound, type `HELP VDM`.

@@ -1,0 +1,520 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The User's Guide's chapter on the text editors: EDIT, its screen, menus, keys, searching, documents, windows,
+// printing and settings, as tasks; and EDLIN, the line editor, in brief.
+
+[[editor]]
+== Working with the Text Editor
+
+A ((text editor)) creates and changes text files: batch programs, CONFIG.SYS and AUTOEXEC.BAT, notes, lists, and the
+sources of programs. DOS64 has two of them:
+
+* EDIT, the DOS64 Editor, is a full-screen editor with menus. You see a whole screen of the file and move around it
+with the arrow keys or the mouse. It edits up to nine files at once, in one or two windows, and shows the parts of
+program sources, batch programs and settings files in colours of their own. Use EDIT for almost everything.
+* EDLIN is a line editor: it works on a line at a time, with one-letter commands. It is small and works through any
+console, even a serial terminal, and it can take its commands from a file. See <<editor-edlin>>.
+
+A text editor is not a word processor. EDIT writes only the characters you type, with no fonts, page layout or
+formatting codes: what DOS64 and its programs need in their files.
+
+[[editor-starting]]
+=== Starting EDIT
+
+indexterm:[EDIT]
+indexterm:[EDIT,starting]
+. At the prompt, type `EDIT` and the name of the file to create or change, then press kbd:[Enter]. For example:
++
+----
+EDIT C:\AUTOEXEC.BAT
+----
++
+When the file exists, EDIT shows it. When it does not, EDIT shows an empty document with the file's name, and creates
+the file when you save it. Type `EDIT` alone for an empty document with no name, called Untitled1.
+
+You can name several files, or use wildcards, and EDIT opens each in a document of its own, up to nine. For example,
+`EDIT *.BAT` opens every batch program of the current directory. See <<editor-documents>>.
+
+These switches change how EDIT starts:
+
+[cols="1,5"]
+|===
+|Switch |What it does
+
+|`/R`
+|Opens the files read-only, so that you can read them without changing them by mistake.
+
+|`/H`
+|Shows 50 lines on the screen, instead of 25.
+
+|`/B`
+|Uses black and white, for a monochrome screen.
+|===
+
+For its other switches, type `HELP EDIT`.
+
+==== The EDIT Screen
+
+.The EDIT screen
+image::editor-screen.png[]
+
+The EDIT screen has these parts:
+
+* The ((menu bar)), on the top line, with the menus File, Edit, Search, View, Options and Help.
+* The window, which shows the document. The document's name is on the top of its frame, followed by an asterisk (*)
+when you have changed it and not saved it yet. Scroll bars are on its right and bottom sides.
+* The ((status bar)), on the bottom line. On its left are the keys for help, the menus and the windows. On its right, it
+tells you about the document: the language it is coloured as, such as Batch; how its text is written, such as CP437
+for the code page or UTF-8; its line ends, CRLF for DOS's or LF for Unix's; INS when what you type is inserted, or OVR
+when it replaces the text under the cursor; and the line and column of the cursor. R/O comes first when the document
+is read-only.
+
+==== Using the Menus
+
+indexterm:[EDIT,menus]
+. Press kbd:[Alt] or kbd:[F10]. The first letter of each menu's name is highlighted.
+. Press the highlighted letter of the menu you want, such as kbd:[F] for File. The menu opens.
+. Press the highlighted letter of a command, or move to it with kbd:[Up] and kbd:[Down] and press kbd:[Enter].
+kbd:[Left] and kbd:[Right] move to the next menu. Commands shown dimmed cannot be used at the moment; Cut, for example,
+needs some text selected.
+
+To close a menu without choosing, press kbd:[Esc]. With a mouse, click a menu's name, then the command.
+
+Commands whose name ends with three dots, such as Open\..., open a dialog box, which asks for what the command needs.
+In a dialog box, kbd:[Tab] moves from one part to the next, kbd:[Space] turns a check box on or off, kbd:[Enter]
+presses the OK button and kbd:[Esc] cancels. kbd:[Alt] and a highlighted letter goes straight to a part.
+
+Some commands have a key of their own, shown on the right of the menu, such as kbd:[F3] for Repeat Last Find. Pressing
+the key does the command without opening the menu.
+
+==== Getting Help
+
+indexterm:[EDIT,help]
+Press kbd:[F1] to see EDIT's keys, in a list you can scroll through. The Help menu also has Getting Started, a short
+introduction to EDIT, and About. Press kbd:[Enter] or kbd:[Esc] to close the help.
+
+[[editor-creating]]
+=== Creating and Saving a File
+
+indexterm:[EDIT,saving a file]
+In this task you write a short note and save it in a file.
+
+. Type `EDIT` at the prompt. EDIT shows an empty document, Untitled1.
+. Type your text. Press kbd:[Enter] at the end of each line: EDIT does not start new lines by itself. A line can be
+longer than the window; the window then scrolls sideways as you type.
+. Press kbd:[Alt], kbd:[F], then kbd:[A] for Save As. The Save As dialog box opens.
++
+.The Save As dialog box
+image::editor-save-as.png[]
+. Type the file's name in File Name, such as `C:\WORK\NOTE.TXT`, and press kbd:[Enter]. EDIT saves the file, and its
+name shows on the window's frame.
+
+Under the name, the Save As dialog box shows the current directory, its files in Files, and its subdirectories and the
+drives in Dirs/Drives. Choosing a directory or a drive in Dirs/Drives moves there.
+
+Two rows of choices at the bottom say how the file is written. You need not change them for most files:
+
+* The characters: in the code page DOS64 shows on the screen, such as Code page 437; or in UTF-8, the encoding of most
+text files today, with or without a mark at its start; or in UTF-16.
+* The line ends: CR+LF, as DOS and Windows write them; LF, as Unix writes them; or CR alone.
+
+Once the document has a name, File, Save (kbd:[Alt], kbd:[F], kbd:[S]) saves it again under the same name. When you
+choose Save for a document without a name, EDIT asks for one, as Save As does. When the name you give is that of a
+file that exists, EDIT asks whether to replace it.
+
+EDIT keeps each file as it found it: a file in UTF-8 or with Unix line ends is saved in UTF-8 or with Unix line ends.
+When you type characters that the file's code page cannot hold, EDIT asks, as it saves, whether to save the file in
+UTF-8 instead.
+
+=== Opening a File
+
+indexterm:[EDIT,opening a file]
+. Press kbd:[Alt], kbd:[F], then kbd:[O] for Open. The Open dialog box shows the files of the current directory.
+. Type the name of the file in File Name, or press kbd:[Tab] to move to Files and choose the file with the arrow keys.
+To look in another directory or drive, choose it in Dirs/Drives.
+. Press kbd:[Enter]. EDIT opens the file in a document of its own, and the documents you had open stay open.
+
+EDIT reads text in the code page, in UTF-8 and in UTF-16, with DOS's or Unix's line ends, and shows it right. A file
+marked read-only is opened read-only: to keep your changes, save them under another name with Save As.
+
+[[editor-moving]]
+=== Moving around in a File
+
+indexterm:[EDIT,moving the cursor]
+The ((cursor)) shows where what you type goes. These keys move it:
+
+[cols="2,5"]
+|===
+|Key |Moves the cursor
+
+|kbd:[Left], kbd:[Right], kbd:[Up], kbd:[Down]
+|One character or line.
+
+|kbd:[Ctrl+Left], kbd:[Ctrl+Right]
+|One word left or right.
+
+|kbd:[Home]
+|To the first character of the line that is not a blank; pressed again, to the start of the line.
+
+|kbd:[End]
+|To the end of the line.
+
+|kbd:[PgUp], kbd:[PgDn]
+|One window up or down.
+
+|kbd:[Ctrl+Home], kbd:[Ctrl+End]
+|To the start or the end of the document.
+
+|kbd:[Ctrl+Q] then kbd:[E], kbd:[Ctrl+Q] then kbd:[X]
+|To the top or the bottom line of the window.
+|===
+
+These keys move the text in the window, the cursor staying where it is in the text when it can:
+
+[cols="2,5"]
+|===
+|Key |Scrolls
+
+|kbd:[Ctrl+Up], kbd:[Ctrl+Down]
+|One line up or down.
+
+|kbd:[Ctrl+PgUp], kbd:[Ctrl+PgDn]
+|One window left or right.
+|===
+
+To go to a line by its number, choose Search, Go to Line (kbd:[Alt], kbd:[S], kbd:[G]), type the number and press
+kbd:[Enter].
+
+With a mouse, click where you want the cursor. The mouse wheel scrolls the window, and the scroll bars move through
+the document: click their arrows to move a line, the bar beside the box to move a window, or drag the box.
+
+EDIT also has the keys of WordStar, which many DOS editors shared: kbd:[Ctrl+E], kbd:[Ctrl+X], kbd:[Ctrl+S] and
+kbd:[Ctrl+D] move up, down, left and right; kbd:[Ctrl+A] and kbd:[Ctrl+F] a word left and right; kbd:[Ctrl+R] and
+kbd:[Ctrl+C] a window up and down. Press kbd:[F1] for the full list.
+
+==== Using Bookmarks
+
+indexterm:[EDIT,bookmarks]
+A bookmark marks a place in a document, so that you can come back to it from anywhere. EDIT has four, numbered 0 to 3.
+
+. Put the cursor where you want the bookmark.
+. Press kbd:[Ctrl+K], then a digit from kbd:[0] to kbd:[3].
+
+To go back to the bookmark, press kbd:[Ctrl+Q], then its digit.
+
+[[editor-editing]]
+=== Typing and Deleting Text
+
+indexterm:[EDIT,inserting text]
+What you type goes in at the cursor, and the text after it moves to the right: INS shows on the status bar. To type
+over the text instead, press kbd:[Ins]; OVR shows. Press kbd:[Ins] again to insert again. The cursor shows it too: a
+thin line under the character while you insert, a block over it while you type over. The boxes you type in, in dialog
+boxes, do the same, and kbd:[Ins] there changes it for the whole of EDIT.
+
+kbd:[Enter] splits the line at the cursor. kbd:[Tab] moves to the next tab stop, with blanks or with a tab character,
+as the settings say; see <<editor-settings>>.
+
+These keys delete text:
+
+[cols="2,5"]
+|===
+|Key |Deletes
+
+|kbd:[Backspace]
+|The character before the cursor; at the start of a line, it joins the line to the one before.
+
+|kbd:[Del]
+|The character under the cursor, or the text selected; at the end of a line, it joins the next line to it.
+
+|kbd:[Ctrl+T]
+|From the cursor to the start of the next word.
+
+|kbd:[Ctrl+Q] then kbd:[Y]
+|From the cursor to the end of the line.
+
+|kbd:[Ctrl+Y]
+|The whole line.
+|===
+
+kbd:[Ctrl+N] inserts an empty line at the cursor. To type a character that is a key, such as a form feed (kbd:[Ctrl+L])
+or an escape character (kbd:[Esc]), press kbd:[Ctrl+P] first: the next key is typed as it is.
+
+==== Undoing a Change
+
+indexterm:[EDIT,undo]
+. Press kbd:[Ctrl+Z], or choose Edit, Undo. EDIT takes back your last change.
+. Press it again to take back the change before, and so on.
+
+To do again what you undid, press kbd:[Ctrl+Shift+Z], or choose Edit, Redo.
+
+[[editor-selecting]]
+=== Selecting Text
+
+indexterm:[EDIT,selecting text]
+Before you can move, copy or delete a part of the text, you select it. Selected text is shown in other colours.
+
+* With the keyboard: hold down kbd:[Shift] and move the cursor with any of the keys that move it. For example,
+kbd:[Shift+Down] selects to the same place on the next line, and kbd:[Shift+End] to the end of the line.
+* With a mouse: drag the pointer over the text with the left button held down, or click where the selection starts and
+kbd:[Shift] and click where it ends.
+* To select the whole document, choose Edit, Select All.
+
+Moving the cursor without kbd:[Shift] ends the selection.
+
+With several lines selected, kbd:[Tab] indents them all by a tab stop, and kbd:[Shift+Tab] takes the indent back.
+
+=== Cutting, Copying and Pasting Text
+
+indexterm:[EDIT,cut and paste]
+indexterm:[clipboard]
+EDIT keeps text you cut or copy in the ((clipboard)), from which you can paste it, as often as you like, in the same
+document or in another one.
+
+To move text:
+
+. Select the text.
+. Press kbd:[Shift+Del], or choose Edit, Cut. The text goes from the document to the clipboard.
+. Move the cursor where the text is to go.
+. Press kbd:[Shift+Ins], or choose Edit, Paste.
+
+To copy text, do the same with kbd:[Ctrl+Ins], or Edit, Copy, in step 2: the text stays where it is, and a copy goes to
+the clipboard.
+
+To delete text without putting it in the clipboard, select it and press kbd:[Del], or choose Edit, Clear.
+
+[[editor-finding]]
+=== Finding Text
+
+indexterm:[EDIT,finding text]
+. Choose Search, Find (kbd:[Alt], kbd:[S], kbd:[F]). The Find dialog box opens.
++
+.The Find dialog box
+image::editor-find.png[]
+. Type the text to find in Find What. When you had selected some text on one line, it is there already.
+. Choose the options you need:
+** Match Upper/Lowercase finds the text only in the same capital and small letters as you typed it.
+** Whole Word finds it only as a whole word, not as a part of a longer one.
+** Search Backward searches toward the start of the document.
+. Press kbd:[Enter]. EDIT selects the next place where the text is. When it is nowhere, EDIT says "Match not found."
+
+To find the next place, press kbd:[F3], or choose Search, Repeat Last Find.
+
+[[editor-replacing]]
+=== Replacing Text
+
+indexterm:[EDIT,replacing text]
+. Choose Search, Replace (kbd:[Alt], kbd:[S], kbd:[E]). The Replace dialog box opens.
+. Type the text to find in Find What, and the text to put in its place in Replace With. Choose Match Upper/Lowercase
+or Whole Word if you need them.
+. Choose one of the buttons:
+** Find and Verify shows each place, from the cursor on, and asks "Change this occurrence?". Choose Change to replace
+it, Skip to leave it, or Cancel to stop.
+** Change All replaces the text everywhere in the document without asking.
++
+When it is done, EDIT says how many places it changed.
+
+If you change your mind, kbd:[Ctrl+Z] takes back the replacements.
+
+[[editor-documents]]
+=== Working with Several Files
+
+indexterm:[EDIT,several files]
+EDIT keeps up to nine documents open at once, so that you can copy text from one to another, or look at one while you
+write another.
+
+* File, New opens a new, empty document, and File, Open opens a file in a document of its own.
+* The View menu lists the open documents, with a check by the one shown. Choose one to show it, or press kbd:[Alt] and
+its number, kbd:[Alt+1] to kbd:[Alt+9].
+* File, Close closes the document shown, asking first whether to save it when you have changed it.
+* File, Save All saves every document you have changed.
+
+==== Splitting the Screen into Two Windows
+
+indexterm:[EDIT,windows]
+To see two documents at once, or two parts of the same one, split the screen into two windows.
+
+. Choose View, Split Window, or press kbd:[Ctrl+F6]. The screen shows two windows, one above the other, both on the
+same document. The window you work in has its name highlighted on its frame.
+. Press kbd:[F6] to move to the other window. Show another document in it from the View menu, or with kbd:[Alt] and its
+number, if you like.
+. To change the windows' sizes, choose View, Size Window, or press kbd:[Ctrl+F8]. Press kbd:[Up] and kbd:[Down] to
+move the line between them, then kbd:[Enter].
+. To go back to one window, choose View, Close Window, or press kbd:[Ctrl+F4]. The window you are in is closed; its
+document stays open.
+
+.Two windows
+image::editor-windows.png[]
+
+=== Printing a File
+
+indexterm:[EDIT,printing]
+. To print only a part of the document, select it first.
+. Choose File, Print (kbd:[Alt], kbd:[F], kbd:[P]). The Print dialog box opens.
+. Choose Selected Text Only or Complete Document.
+. In Printer, PRN is the printer on the first printer port. Type another device, such as LPT2, if your printer is
+elsewhere.
+. Press kbd:[Enter]. EDIT prints the text, and starts a new page after it.
+
+When the printer is not ready, or there is none, EDIT says that the document cannot be printed.
+
+[[editor-settings]]
+=== Changing EDIT's Settings
+
+indexterm:[EDIT,settings]
+indexterm:[EDIT.INI]
+. Choose Options, Settings (kbd:[Alt], kbd:[O], kbd:[S]). The Settings dialog box opens.
++
+.The Settings dialog box
+image::editor-settings.png[]
+. Change what you need:
+** Tab Stops: how many columns apart the tab stops are, from 1 to 64. The usual value is 8.
+** Tab key inserts tab characters: when it is on, kbd:[Tab] puts a tab character in the text; when it is off, it puts
+blanks up to the next tab stop.
+** Syntax highlighting: whether program sources, batch programs and settings files are shown in colours.
+** New files: the line ends and the characters of new documents, as Save As offers them.
+. Press kbd:[Enter].
+
+Options, Colors sets the colours of each part of the screen: choose the Item, its Foreground and Background colours,
+and Set; Defaults puts back EDIT's own colours. Options, Syntax Highlighting turns the colouring on or off at once.
+
+EDIT keeps its settings and colours in the file EDIT.INI, in the directory EDIT.EXE is in, and uses them each time it
+starts.
+
+The colouring of each language comes from a definition file in the SYNTAX directory beside EDIT.EXE. EDIT chooses the
+definition by the file's name, such as .BAT for batch programs; if you know how, you can add definitions for other
+languages there.
+
+=== Leaving EDIT
+
+indexterm:[EDIT,leaving]
+. Choose File, Exit (kbd:[Alt], kbd:[F], kbd:[X]).
+. When a document has changes you have not saved, EDIT shows it and asks:
++
+----
+NOTE.TXT has changed.
+Save the changes?
+----
++
+Choose Yes to save it, No to leave it as it was on the disk, or Cancel to go back to EDIT.
+
+EDIT asks this for each document you changed, then ends, and you are back at the prompt.
+
+[[editor-edlin]]
+=== Using EDLIN
+
+indexterm:[EDLIN]
+EDLIN is the line editor DOS has had since its first version. It shows and changes a file a line at a time, with
+commands of one letter typed at its prompt, an asterisk (*). Use EDLIN when EDIT cannot be used, such as on a
+serial terminal, or to change files from a batch program, with EDLIN's commands in a file whose contents are
+redirected to it. For everything else, EDIT is easier.
+
+==== Starting EDLIN
+
+Type `EDLIN` and the name of the file. EDLIN reads the file and says `End of input file`, or `New file` when the file
+does not exist, then shows its prompt:
+
+----
+C:\>EDLIN NOTES.TXT
+New file
+*
+----
+
+EDLIN does not edit files ending in .BAK, which it keeps as the copies of the files it saves, nor read-only files.
+
+==== EDLIN's Commands
+
+EDLIN's commands work on lines, named by their numbers. The ((current line)), marked with an asterisk when EDLIN lists
+the lines, is the one the commands work on when you give no number. Instead of a number, `.` is the current line, `$`
+the last line, `#` the line after the last, and `{plus}n` or `-n` the line _n_ lines after or before the current
+one. In the list below, _line_, _from_ and _to_ stand for such line numbers, and what is in brackets may be left out.
+
+[cols="2,5"]
+|===
+|Command |What it does
+
+|`+line+`
+|Edits the line: EDLIN shows it, and you type it again. kbd:[Enter] alone leaves it as it was.
+
+|`+[line]I+`
+|Inserts lines before the line, until you press kbd:[F6] (or kbd:[Ctrl+Z]) and kbd:[Enter] at the start of a line.
+
+|`+[from][,to]L+`
+|Lists the lines, by default those around the current line.
+
+|`+[from][,to]P+`
+|Lists a screen of lines, and makes the last one the current line.
+
+|`+[from][,to]D+`
+|Deletes the lines.
+
+|`+from,to,lineC+`
+|Copies the lines before the line.
+
+|`+from,to,lineM+`
+|Moves the lines before the line.
+
+|`+[from][,to]Stext+`
+|Searches the lines for the text.
+
+|`+[from][,to]Rold^Znew+`
+|Replaces the old text with the new one in the lines. The ^Z between them is typed with kbd:[F6] or kbd:[Ctrl+Z].
+
+|`+[line]Tfile+`
+|Inserts a file before the line.
+
+|`E`
+|Saves the file and ends EDLIN.
+
+|`Q`
+|Ends EDLIN without saving, after asking.
+
+|`?`
+|Lists the commands.
+|===
+
+When you edit a line, the old line is the template of the DOS editing keys: kbd:[F1] copies a character of it,
+kbd:[F3] the rest of it, and so on; see <<editing-keys-template>>.
+
+==== Creating a File with EDLIN
+
+In this task you create a file of two lines, list it, and save it.
+
+. Type `EDLIN NOTES.TXT`. EDLIN says `New file`.
+. Type `I` and press kbd:[Enter] to insert lines. EDLIN shows the number of each new line:
++
+----
+*I
+       1:*First line
+       2:*Second line
+       3:*^Z
+----
++
+Type each line and press kbd:[Enter]. On line 3, press kbd:[F6] and kbd:[Enter] to stop inserting.
+. Type `L` to list the lines. The asterisk shows the current line:
++
+----
+*L
+       1: First line
+       2:*Second line
+----
+. To change line 1, type `1`. EDLIN shows the line and waits for its new text; type it and press kbd:[Enter].
+. Type `E` to save the file and end EDLIN.
+
+When EDLIN saves a file that existed, it keeps the old one as a .BAK file of the same name. For EDLIN's other
+commands and how they work, type `HELP EDLIN`, or `?` at EDLIN's prompt.

@@ -1,0 +1,337 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The User's Guide's chapter on packages: what they are, the packages DOS64 offers, and installing, upgrading,
+// checking and removing them with PKG, from its screens and from the command prompt.
+
+== Installing and Removing Packages
+
+DOS64 and the programs that come with it are installed in ((packages)). A package holds a set of files that belong
+together, such as DOS64 itself or its programming tools, with a name, a version, a description, the other packages it
+needs and the licences of what it holds. ((PKG)) installs packages, upgrades them to newer versions and removes them.
+It remembers every file each package put on your disk, so that it can check them and remove a package whole, without
+leaving anything behind or taking a file another package needs.
+
+PKG also installs FreeDOS's packages, whose programs run in DOS64 as other DOS programs do.
+
+=== The Packages DOS64 Offers
+
+These packages come with DOS64, on its CD and in its repository on the Internet:
+
+[cols="1,2,4"]
+|===
+|Package |Installed in |What it holds
+
+|DOS64
+|`\DOS64`, and the root directory
+|DOS64 itself: its loader, its kernel, COMMAND.COM, its commands, programs and drivers, and the VDM that runs DOS
+programs. It is always installed. It can be upgraded, but never removed.
+
+|SDK
+|`\DEV` and `\SAMPLES`
+|The DOS64 SDK: the compilers and linker (clang and lld), make, NASM, ninja and CMake, with the C and C{pp} libraries,
+for building programs on DOS64, and its sample programs. The chapter "Programming with the SDK" tells about it.
+
+|DEMOS
+|`\DEMOS`
+|Turbo C 2.01 and the shareware episode of Wolfenstein 3D, which show DOS programs running in the VDM.
+
+|TESTS
+|`\TESTS`
+|The programs and scripts DOS64's developers use to test it. You do not need them to use DOS64.
+|===
+
+The SDK, DEMOS and TESTS packages need the DOS64 package, which is always there.
+
+==== Where packages put their files
+
+Packages are installed on the drive DOS64 started from:
+
+* DOS64's own packages go where the table above says.
+* Other programs that come with DOS64 but are not part of it each go in a directory of their own, `\APPS\`__name__,
+with their programs in `\APPS\BIN`. While any of them is installed, `AUTOEXEC.BAT` adds `\APPS\BIN` to the PATH, so
+that you can run them from any directory.
+* FreeDOS's packages go in `\FREEDOS`, laid out as FreeDOS lays them out. While any of them is installed,
+`AUTOEXEC.BAT` adds `\FREEDOS\BIN` to the PATH.
+
+PKG adds the line to `AUTOEXEC.BAT` when it installs the first package of a kind, and takes it out when it removes the
+last. Until DOS64 starts again, it tells you the PATH command to type, such as:
+
+----
+C:\AUTOEXEC.BAT now adds C:\APPS\BIN to the PATH; until DOS64 starts again, type
+PATH %PATH%;C:\APPS\BIN
+----
+
+PKG keeps its records of the installed packages in `\DOS64\PACKAGES`.
+
+==== Where packages come from
+
+indexterm:[PKG,repositories]
+PKG installs packages from ((repositories)): directories, on any drive, or addresses on the Internet, that hold
+packages and an index of them. Unless you give it others, PKG uses:
+
+* The `\PACKAGES` directory of every drive that has one, as DOS64's CD has. The repository is named after its drive's
+letter.
+* DOS64's own repository on the Internet, named DOS64, when your network is set up. The chapter on connecting
+computers tells how to set up the network.
+
+DOS64's repositories and packages are signed. PKG checks each signature, and never installs a package whose signature
+does not match: you can be sure it is the package DOS64 made, unchanged.
+
+=== Using PKG's Screens
+
+indexterm:[PKG,full-screen interface]
+PKG without a command opens its screens, where you can look through the packages, mark those to install, upgrade or
+remove, and do it all at once.
+
+To start PKG's screens:
+
+. Type:
++
+----
+C:\>PKG
+----
++
+PKG reads its repositories' indexes, then shows its screen.
+
+.PKG's screen
+image::packages-pkg-screen.png[]
+
+The screen has these parts:
+
+Groups::
+The list on the left. `All` shows every package, `Installed` those installed, `Upgrades` those that have a newer
+version, `Marked` those you marked; then come the packages' groups, such as `System`, `Development` and `Demos`.
+
+Packages::
+The table on the right, with the packages of the group chosen: a mark, the name, the version installed, the version
+available, the size, and the title.
+
+Description::
+Below them, the package selected: its title, its versions and where it comes from, its size, its group, the packages
+it needs, its licences, and what it is.
+
+Status line::
+The keys you can use, at the bottom of the screen.
+
+These keys work in PKG's screen:
+
+[cols="1,3"]
+|===
+|kbd:[Tab] |Goes between the groups and the packages.
+|kbd:[Up], kbd:[Down] |Choose a group or a package.
+|kbd:[Space] |Marks the package selected, or takes its mark away.
+|kbd:[Enter] |Shows the package's whole description.
+|kbd:[F9] |Does what is marked.
+|kbd:[F5] |Fetches the network repositories' indexes again.
+|kbd:[Alt] |Goes to the menus: File, Packages and Help.
+|kbd:[Esc] |Clears the search; with no search, leaves PKG.
+|===
+
+==== Finding a package
+
+To find a package, type part of its name or of what it is, such as `editor`. The packages table shows only those whose
+name, title or description has what you typed, and the line above the table shows it after `Search:`. kbd:[Backspace]
+deletes the last letter, and kbd:[Esc] clears the search.
+
+==== Installing, upgrading and removing packages
+
+To install, upgrade or remove packages from PKG's screen:
+
+. Select a package and press kbd:[Space] to mark it. The mark shows in the first column:
++
+--
+* `+`: to install, for a package that is not installed.
+* `^`: to upgrade, for an installed package that has a newer version. Press kbd:[Space] again to mark it for removal
+instead.
+* `-`: to remove, for an installed package.
+--
++
+Press kbd:[Space] until the mark is gone to change your mind.
+. Mark every other package you want.
+. Press kbd:[F9].
++
+PKG lists what it will install, upgrade and remove. The packages they need are installed with them.
+. Choose `Apply`.
++
+PKG shows its progress as it works, then what it did.
+. Choose `OK`.
+
+`Clear the marks`, in the Packages menu, takes every mark away.
+
+==== Adding and removing repositories
+
+. From the File menu, choose `Repositories`.
++
+The Repositories dialog lists them, with whether each is signed, unsigned or unusable.
+. To add one, choose `Add`, type its name and its location, and choose `OK`. The location is a directory, such as
+`D:\PACKAGES`, or an address starting with `http://` or `https://`.
+. To remove one, select it and choose `Remove`.
+. Choose `Close`.
+
+=== Using PKG at the Command Prompt
+
+Each of PKG's tasks is also a command you can type, or put in a batch program. This section shows the commands you
+need most. For the others and for PKG's switches, type `HELP PKG`.
+
+==== Listing the packages
+
+indexterm:[PKG,listing packages]
+To list the packages installed:
+
+----
+C:\>PKG LIST
+DOS64            0.1.0        DOS64
+SDK              0.1.0        DOS64 SDK
+----
+
+A package that has a newer version shows `(upgrade)` after its title.
+
+To list the packages the repositories offer, type `PKG LIST /AVAILABLE`. To find a package, type `PKG SEARCH` and a
+word, such as `PKG SEARCH editor`. To see everything about one, its description, its versions, the packages it
+needs and its licences, type `PKG INFO` and its name, such as `PKG INFO DEMOS`.
+
+==== Installing a package
+
+indexterm:[PKG,installing packages]
+To install a package:
+
+. Type `PKG INSTALL` and the package's name. For example:
++
+----
+C:\>PKG INSTALL DEMOS
+Packages to install or upgrade:
+  DEMOS            0.1.0            3 MB
+Install them, 3 MB to read (Y/N)?
+----
++
+PKG lists the package, and every package it needs that is not installed yet, in the order it installs them.
+. Type `Y` and press kbd:[Enter].
++
+PKG installs them, showing how far it has got, then:
++
+----
+Installing DEMOS 0.1.0: done
+----
+
+A package from the Internet is downloaded into `\DOS64\PKGCACHE`, and deleted once it is installed. If the download is
+cut short, PKG goes on from where it stopped the next time.
+
+A package's files are its own. If a file it holds is there already, belonging to another package, or to none and with
+other contents, PKG does not install the package, and lists the files in the way.
+
+==== Upgrading packages
+
+indexterm:[PKG,upgrading packages]
+To fetch the repositories' newest indexes and see how many of your packages have newer versions:
+
+----
+C:\>PKG UPDATE
+----
+
+To upgrade every package that has a newer version:
+
+. Type:
++
+----
+C:\>PKG UPGRADE
+----
++
+PKG lists the packages it will upgrade and asks.
+. Type `Y` and press kbd:[Enter].
+
+To upgrade only some packages, type their names after `PKG UPGRADE`.
+
+When you have changed a configuration file of a package, the upgrade keeps your version, and puts the new one beside
+it with `.NEW` after its name, so that you can compare them.
+
+When DOS64 itself is upgraded, PKG also updates its loader on the EFI System partition, then says:
+
+----
+DOS64 was upgraded: restart the computer to start the new version.
+----
+
+Restart the computer to use the new version.
+
+==== Removing a package
+
+indexterm:[PKG,removing packages]
+To remove a package:
+
+. Type `PKG REMOVE` and the package's name. For example:
++
+----
+C:\>PKG REMOVE DEMOS
+Packages to remove: DEMOS
+Remove them (Y/N)?
+----
+. Type `Y` and press kbd:[Enter].
++
+----
+Removing DEMOS: done
+----
+
+PKG does not remove a package another installed package needs, nor DOS64 itself. The files of the package you changed
+since it was installed are kept, and PKG lists them.
+
+==== Checking the installed packages
+
+indexterm:[PKG,verifying packages]
+To check that the files of your packages are still as they were installed:
+
+----
+C:\>PKG VERIFY
+DOS64            as installed
+SDK              as installed
+----
+
+A package whose files were changed or deleted shows `changed or missing files:`, with their list. Installing it again
+with `PKG INSTALL` and the `/FORCE` switch puts its files back.
+
+To list the files a package installed, type `PKG FILES` and its name. To find which package a file belongs to, type
+`PKG OWNER` and the file's name.
+
+=== Installing FreeDOS's Packages
+
+indexterm:[PKG,FreeDOS packages]
+FreeDOS offers many DOS programs as packages, in repositories on the Internet or on its CD. PKG installs them in
+`\FREEDOS`, and their programs run in the VDM.
+
+FreeDOS's repositories and packages are not signed, so PKG uses them only when you add the `/UNSIGNED` switch.
+
+To install a package from FreeDOS's repositories:
+
+. Add FreeDOS's repositories, with the address of its list of them typed on one line:
++
+----
+C:\>PKG REPO ADD FD http://www.ibiblio.org/pub/micro/pc-stuff/freedos/
+files/repositories/1.3/fdnpkg.cfg
+----
++
+PKG adds each of FreeDOS's repositories, named FD-BASE, FD-UTIL and so on.
+. Install the package, such as FreeDOS's CHOICE:
++
+----
+C:\>PKG INSTALL CHOICE /UNSIGNED
+----
+
+To install a FreeDOS package from a file you have, such as one on a diskette, type its whole name:
+
+----
+C:\>PKG INSTALL A:\DEBUG.ZIP /UNSIGNED
+----

@@ -1,0 +1,215 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The User's Guide's chapter on REXX: running a REXX program, a first program, REXX in batch work, and where to
+// learn more.
+
+== Using REXX
+
+indexterm:[REXX]
+((REXX)) is a programming language made to be easy to read and to write, the language PC DOS 7 came with. DOS64's
+REXX is Regina REXX, which follows the REXX standard and adds functions of its own, and DOS64 adds the utilities of
+PC DOS 7's REXX for working with drives, files and the screen. A REXX program is a text file, written with any text
+editor, such as EDIT, and REXX runs it as it is: there is nothing to compile.
+
+REXX is a good choice for batch work that grows beyond what a batch program does easily: arithmetic, asking
+questions, working on text, and deciding what to do next from what a command answered.
+
+This chapter takes you through a first program, then shows how REXX programs take arguments, run commands and work as
+batch programs.
+
+=== Writing and Running a First Program
+
+A REXX program starts with a comment, a line between `+/*+` and `+*/+`. The comment tells REXX, and you, what the
+program is. Each line after it is an instruction.
+
+To write and run your first REXX program:
+
+. Open a new file named `HELLO.REX` in the text editor:
++
+----
+C:\>EDIT HELLO.REX
+----
+. Type these two lines:
++
+----
+/* HELLO.REX: greets you */
+SAY 'Hello from REXX!'
+----
+. Save the file and leave the editor.
+. Run the program with REXX:
++
+----
+C:\>REXX HELLO.REX
+Hello from REXX!
+----
+
+SAY shows what follows it on the screen. Text between quotes is shown as it is; words without quotes are variables,
+which REXX replaces with their values.
+
+==== Asking a Question
+
+A program can ask you something and use the answer. Type this program as `ASK.REX`:
+
+----
+/* ASK.REX: asks your name */
+SAY 'What is your name?'
+PARSE PULL name
+SAY 'Hello,' name
+----
+
+When you run it, it waits for you to type an answer and press kbd:[Enter]:
+
+----
+C:\>REXX ASK.REX
+What is your name?
+Ana
+Hello, Ana
+----
+
+PARSE PULL reads a line you type into the variable `name`. PULL alone reads it too, but in capital letters.
+
+=== Giving a Program Its Arguments
+
+The words you type after the program's name are its arguments, as a batch program's parameters are. The program
+takes them with PARSE ARG. Type this program as `SQUARE.REX`:
+
+----
+/* SQUARE.REX: squares a number */
+PARSE ARG n .
+IF \DATATYPE(n, 'N') THEN DO
+   SAY 'Give a number, as SQUARE 12'
+   EXIT 1
+END
+SAY n 'squared is' n * n
+----
+
+Then run it with a number:
+
+----
+C:\>REXX SQUARE.REX 12
+12 squared is 144
+----
+
+The `EXIT 1` ends the program with exit code 1, which a batch program that ran it tests with `IF ERRORLEVEL 1`. A
+program that ends without EXIT, or with `EXIT 0`, ends with code 0.
+
+=== Running Commands from a REXX Program
+
+A line of a REXX program that REXX does not know as an instruction is a command: REXX works out its value, as it
+does for SAY, and gives it to COMMAND.COM, as if you had typed it at the prompt. Write commands between quotes, so that
+REXX does not take the asterisks and slashes in them for arithmetic. After the command, the variable `RC` holds its
+exit code.
+
+Type this program as `COPYREX.REX`:
+
+----
+/* COPYREX.REX: copies the REXX programs to a disk */
+PARSE ARG drive .
+IF drive = '' THEN drive = 'A:'
+'COPY *.REX' drive
+IF RC \= 0 THEN SAY 'The copy failed, with code' RC
+ELSE SAY 'The REXX programs are on' drive
+----
+
+Run it as `REXX COPYREX.REX A:` to copy your REXX programs to the disk in drive A.
+
+=== Using REXX Programs as Batch Programs
+
+As on PC DOS 7, a batch file whose first line starts with a REXX comment, `+/*+`, is a REXX program. You run it by
+typing its name, as any batch program, and COMMAND.COM has REXX run it. When it ends, COMMAND.COM, or the batch
+program that ran it, goes on, with the REXX program's exit code as `ERRORLEVEL`.
+
+To make a REXX batch program:
+
+. Open a new file named `WHEN.BAT` in the text editor:
++
+----
+C:\>EDIT WHEN.BAT
+----
+. Type these lines:
++
+----
+/* WHEN.BAT: shows the date and the time */
+SAY 'Today is' DATE() 'and it is' TIME()
+----
+. Save the file and leave the editor.
+. Type its name to run it:
++
+----
+C:\>WHEN
+Today is 21 Dec 2026 and it is 14:05:09
+----
+
+Notes:
+
+* A REXX program without an extension in its name, given to REXX, is looked for as a `.BAT`, `.REXX`, `.REX` and
+`.CMD` file, in the current directory and then along the `PATH`. So are the functions a REXX program calls that are
+in files of their own.
+* A REXX program can set the environment variables of COMMAND.COM, which stay set when it ends. This program sets
+`PROJECT`:
++
+----
+/* PROJECT.BAT: sets PROJECT to a directory */
+CALL VALUE 'PROJECT', 'C:\WORK\GAME', 'DOSENVIRONMENT'
+----
++
+After it runs, `ECHO %PROJECT%` shows `C:\WORK\GAME`. An empty value removes the variable.
+
+=== Using the PC DOS Utilities
+
+REXX on DOS64 has PC DOS 7's REXX utilities built in: functions whose names start with RX, which change the current
+drive and directory, create and delete files and directories, tell how much space a drive has, read the keyboard,
+and write to the screen. This program shows the free space of drive C:
+
+----
+/* FREE.REX: shows drive C's free space */
+PARSE VALUE RXDINFO('C:') WITH drive free total label
+SAY 'Drive' drive 'has' free 'bytes free of' total
+----
+
+----
+C:\>REXX FREE.REX
+Drive C: has 1532051456 bytes free of 4290772992
+----
+
+Type `HELP REXX` for the list of the utilities and what each gives.
+
+=== Finding Mistakes in a Program
+
+When a program does not do what you meant, REXX can show each line as it runs it, with the values it works out. Give
+REXX the `-tR` switch:
+
+----
+C:\>REXX -tR SQUARE.REX 12
+----
+
+REXX shows each instruction, then the result of each expression in it, so that you can see where the program takes
+another way than you thought. The `-i` switch stops after each line, so that you go through the program at your own
+pace. The TRACE instruction, put in the program, does the same for a part of it.
+
+=== Learning More About REXX
+
+For REXX's switches, the PC DOS utilities and how REXX works on DOS64, type `HELP REXX`. To see which version of
+Regina REXX you have, type `REXX -v`.
+
+The REXX language itself, its instructions and its built-in functions, and Regina's own functions, are described in
+Regina's manual, which comes with DOS64 as `C:\DOS64\DOC\REXX\REGINA.PDF`. It is a PDF file, to read on another
+computer, or printed; Regina's authors also publish it at Regina REXX's web site,
+`https://regina-rexx.sourceforge.io`. Most books about REXX, written for IBM's REXX on OS/2, PC DOS or mainframes,
+also apply, as REXX is the same language on each.

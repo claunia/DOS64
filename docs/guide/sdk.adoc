@@ -1,0 +1,218 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The User's Guide's chapter on the SDK: what is in \DEV, building a first program on DOS64 itself, and the books
+// for programmers.
+
+== Programming with the SDK
+
+indexterm:[SDK]
+DOS64 can build its own programs. Its software development kit, the ((SDK)), holds the compilers, the libraries and
+the build tools that DOS64's programs are made with, so that you can write a program in C, C{pp} or assembly language
+on DOS64 and build it there.
+
+This chapter tells what the SDK holds, how to set it up, and how to build a first program. Writing programs is the
+subject of the programmers' books, named at the end of the chapter.
+
+=== Installing the SDK
+
+SETUP installs the SDK with DOS64, in `\DEV` on the drive DOS64 is installed on, unless you leave it out. It takes
+some 320 MB. If you left it out, install it with PKG:
+
+----
+C:\>PKG INSTALL SDK
+----
+
+The chapter on packages tells more about PKG.
+
+=== What Is in the SDK
+
+indexterm:[DEV directory]
+The SDK is in `\DEV`, in these directories:
+
+[cols="1,3",options="header"]
+|===
+| Directory | What it holds
+| `\DEV\BIN` | The programs: the compilers, the linker, the build tools and the assembler.
+| `\DEV\INCLUDE` | The header files of the C and C{pp} libraries and of DOS64's own functions, and NASM's include file
+for DOS64.
+| `\DEV\LIB` | The libraries programs are linked with.
+| `\DEV\SHARE\CMAKE` | CMake's modules, with the one that teaches CMake about DOS64.
+| `\DEV\SAMPLES` | The sources of three sample programs, with the files that build them.
+|===
+
+The programs in `\DEV\BIN` are these:
+
+[cols="1,3",options="header"]
+|===
+| Program | What it does
+| `CLANG` indexterm:[CLANG] | Compiles C programs, and links them into a program.
+| `CLANG{plus}{plus}` | Compiles C{pp} programs, and links them.
+| `LD.LLD`, `LLD-LINK` | Link object files into a program. CLANG runs the linker for you, so you seldom need these.
+| `MAKE` indexterm:[MAKE] | GNU make: builds a program by the rules of a makefile, doing again only what changed.
+| `NINJA` indexterm:[NINJA] | Ninja: builds a program by the rules of a `build.ninja` file, fast.
+| `CMAKE`, `CTEST`, `CPACK` indexterm:[CMAKE] | CMake: makes the build files for a project, from its
+`CMakeLists.txt`; with CTest, which runs a project's tests, and CPack, which packs it.
+| `NASM`, `NDISASM` indexterm:[NASM] | The Netwide Assembler, for programs in x86-64 assembly language, and its
+disassembler.
+| `LLVM-AR`, `LLVM-NM`, `LLVM-OBJCOPY`, `LLVM-OBJDUMP`, `LLVM-READOBJ`, `LLVM-RC` | Tools that make libraries and look
+into programs and object files.
+|===
+
+The three sample programs come built, in `\SAMPLES`: `HELLO.EXE`, in C, `HELLOCPP.EXE`, in C{pp}, and
+`HELLOASM.EXE`, in assembly language. Their sources are in `\DEV\SAMPLES`.
+
+=== Setting Up the SDK for a Session
+
+indexterm:[DEVVARS]
+The SDK's programs are not on the `PATH` until you run `DEVVARS`, in `\DEV`. It puts `\DEV\BIN` on the `PATH`, and
+tells NASM where its include file is. Run it once in each session before you build:
+
+----
+C:\>CALL C:\DEV\DEVVARS
+----
+
+To have the SDK ready each time DOS64 starts, add that line to your `AUTOEXEC.BAT`.
+
+=== Building Your First Program
+
+This task writes a program in C that greets you, and builds it.
+
+. Set up the SDK, if you have not yet in this session:
++
+----
+C:\>CALL C:\DEV\DEVVARS
+----
+. Make a directory for the program, and change to it:
++
+----
+C:\>MD \WORK
+C:\>CD \WORK
+----
+. Open a new file named `FIRST.C` in the text editor:
++
+----
+C:\WORK>EDIT FIRST.C
+----
+. Type this program:
++
+----
+#include <stdio.h>
+
+int main(void)
+{
+    puts("My first DOS64 program!");
+    return 0;
+}
+----
+. Save the file and leave the editor.
+. Compile and link the program with CLANG:
++
+----
+C:\WORK>CLANG FIRST.C -o FIRST.EXE
+----
++
+CLANG says nothing when all goes well. When it finds a mistake, it shows the file, the line and the column where it
+found it, and what is wrong: correct it in the editor and type the command again.
+. Run your program:
++
+----
+C:\WORK>FIRST
+My first DOS64 program!
+----
+
+A program in C{pp} is built in the same way with `CLANG{plus}{plus}`, such as `CLANG{plus}{plus} FIRST.CPP -o
+FIRST.EXE`.
+
+=== Building the Samples
+
+The sample programs in `\DEV\SAMPLES` come with a makefile and a `build.ninja` file, so that MAKE and NINJA can build
+all three at once.
+
+To build the samples with MAKE:
+
+. Set up the SDK, if you have not yet in this session, with `CALL C:\DEV\DEVVARS`.
+. Change to the samples' directory:
++
+----
+C:\>CD \DEV\SAMPLES
+----
+. Type:
++
+----
+C:\DEV\SAMPLES>MAKE
+----
++
+MAKE shows each command as it runs it, and builds `HELLO.EXE`, `HELLOCPP.EXE` and `HELLOASM.EXE` in the same
+directory.
+. Run the C sample:
++
+----
+C:\DEV\SAMPLES>HELLO
+----
++
+It greets you, then shows its arguments, the `PATH` and the time.
+
+Notes:
+
+* Type `MAKE CLEAN` to delete what MAKE built.
+* `NINJA` builds the same programs from `build.ninja`, in a directory named `BUILD`. `NINJA -t clean` deletes them.
+* MAKE and NINJA build again only what changed: change `HELLO.C` and only `HELLO.EXE` is built again.
+
+=== Building a Program with CMake
+
+CMake makes the build files of a project from its `CMakeLists.txt`, a file that names the program and its source
+files. Many programs whose sources you find are built with CMake, and CMake builds them on DOS64 too.
+
+To build the first program with CMake:
+
+. In `C:\WORK`, where `FIRST.C` is, write a file named `CMakeLists.txt` with these lines:
++
+----
+cmake_minimum_required(VERSION 3.20)
+project(first C)
+add_executable(first FIRST.C)
+----
+. Have CMake make the build files for Ninja, in a directory named `BUILD`:
++
+----
+C:\WORK>CMAKE -G Ninja -B BUILD
+----
++
+The first time takes some minutes, most of them spent trying the compiler.
+. Build the program with NINJA:
++
+----
+C:\WORK>NINJA -C BUILD
+----
++
+The program is `BUILD\first.exe`.
+
+CMake also makes makefiles for MAKE, with `-G "Unix Makefiles"`.
+
+=== Learning More About Programming DOS64
+
+The SDK's books tell how to write programs for DOS64:
+
+* The DOS64 SDK Reference: how to build programs, on DOS64 and on another computer, with the SDK's tools, and every
+function DOS64 gives programs.
+* The DOS64 C Library Reference: the functions of the C library.
+* The DOS64 C{pp} Library Reference: the C{pp} library.
+* The DOS64 Text-Mode User Interface Guide: how to give a program menus, dialogs and windows on the text screen, as
+DOS64's own programs have.
+* The DOS64 DDK Reference: how to write drivers.

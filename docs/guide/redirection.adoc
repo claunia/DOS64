@@ -1,0 +1,364 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The User's Guide's chapter on redirection: sending a command's output to a file or a device, reading its input
+// from a file, pipes and the filters MORE, FIND and SORT, and several commands on one line.
+
+[[redirection]]
+== Redirecting Input and Output
+
+Most commands read what you type at the keyboard and write what they have to say on the screen. The keyboard is their
+((standard input)), and the screen their ((standard output)). Error messages go to a third place, ((standard error)),
+which is also the screen.
+
+You can send a command's output somewhere else, such as to a file or to the printer, and you can make a command read
+its input from a file instead of the keyboard. This is ((redirection)). You can also pass what one command writes to
+another command, which works on it in turn: this is a ((pipe)). Commands made to work in pipes, such as MORE, FIND and
+SORT, are ((filters)).
+
+The characters that redirect are these:
+
+[cols="1,4"]
+|===
+|Character |What it does
+
+|`>`
+|Writes the command's output to a file or device, replacing what the file held.
+
+|`>>`
+|Adds the command's output to the end of a file.
+
+|`<`
+|Makes the command read its input from a file.
+
+|`\|`
+|Passes the output of the command on its left to the command on its right, as its input.
+|===
+
+The examples in this chapter use a small text file, PHONE.TXT, which holds these four lines:
+
+----
+Smith, Anne      555-0134
+Garcia, Luis     555-0178
+Brown, Peter     555-0112
+Adams, Carol     555-0190
+----
+
+You can create it with EDIT to try the examples yourself; see <<editor>>.
+
+=== Redirecting Command Output to a File
+
+indexterm:[redirection,to a file]
+To keep what a command shows, send it to a file with `>`. Type the command, then `>` and the file's name. For example,
+to keep the listing of the directory C:\DOS64 in a file:
+
+. Type:
++
+----
+DIR C:\DOS64 > DOS64.TXT
+----
++
+Nothing is shown on the screen: the listing went into DOS64.TXT.
+. To see the file, type:
++
+----
+TYPE DOS64.TXT
+----
+
+When the file exists, `>` replaces what it held. To add the output at the end of the file instead, use `>>`. When the
+file does not exist, `>>` creates it. For example, these two commands put the listings of two directories in one
+file:
+
+----
+DIR C:\DOS64 > LISTING.TXT
+DIR C:\WORK >> LISTING.TXT
+----
+
+The file name may be in double quotes, and may come anywhere on the command line: `> LISTING.TXT DIR C:\WORK` works too.
+
+==== Keeping Redirection from Replacing Files
+
+indexterm:[NoClobber]
+A `>` typed by mistake replaces a file you wanted to keep. To guard against that, turn on NoClobber:
+
+----
+SETDOS /N1
+----
+
+With NoClobber on, `>` does not replace a file that exists, and `>>` does not create one that does not. When you do want
+to replace the file, put `!` right after the `>`, as in `DIR >! LISTING.TXT`. To keep NoClobber on from one start to the
+next, put `NoClobber=Yes` in COMMAND.INI, COMMAND.COM's settings file; type `HELP COMMAND.INI` for that file.
+
+==== Redirecting Error Messages
+
+indexterm:[redirection,error messages]
+`>` sends only the output, not the error messages, which still appear on the screen. To send both to the file, put
+`&` after the `>`:
+
+----
+XCOPY C:\WORK A:\ /S >& COPY.LOG
+----
+
+`>>&` adds both to the end of a file, and `>&>` sends the error messages alone, leaving the output on the screen.
+
+=== Redirecting Command Input from a File
+
+indexterm:[redirection,from a file]
+A command that reads its input from the keyboard can read it from a file instead, with `<`. Type the command, then `<`
+and the file's name. For example, SORT sorts the lines it reads:
+
+----
+C:\>SORT < PHONE.TXT
+Adams, Carol     555-0190
+Brown, Peter     555-0112
+Garcia, Luis     555-0178
+Smith, Anne      555-0134
+----
+
+Input and output can be redirected in the same command. This one sorts PHONE.TXT into a new file, SORTED.TXT:
+
+----
+SORT < PHONE.TXT > SORTED.TXT
+----
+
+=== Sending Output to a Device
+
+indexterm:[devices]
+indexterm:[NUL]
+indexterm:[PRN]
+Instead of a file, you can name a device. These are the device names DOS64 knows:
+
+[cols="1,4"]
+|===
+|Device |What it is
+
+|NUL
+|Nowhere: what is written to it is thrown away, and it gives nothing to read.
+
+|CON
+|The console: the screen for output, the keyboard for input.
+
+|PRN, LPT1 to LPT3
+|The printer, and the printer ports. PRN is LPT1.
+
+|AUX, COM1 to COM4
+|The serial ports. AUX is COM1.
+|===
+
+To print the phone list, send it to the printer:
+
+----
+TYPE PHONE.TXT > PRN
+----
+
+To run a command without seeing its messages, send them to NUL. This is useful in batch programs:
+
+----
+COPY PHONE.TXT A:\ > NUL
+----
+
+=== Passing Information through Filter Commands
+
+indexterm:[pipe]
+A pipe, `|`, joins two commands: what the command on the left writes becomes the input of the command on the right.
+The command on the right is usually a filter, which reads its input, does something with it, and writes the result.
+DOS64 has three filters, and other commands work in pipes too:
+
+[cols="1,4"]
+|===
+|Command |What it does with its input
+
+|MORE
+|Shows it one screen at a time.
+
+|FIND
+|Shows only the lines that hold a text you give.
+
+|SORT
+|Shows its lines in order.
+|===
+
+DOS64 runs one program at a time, so a pipe goes through a temporary file: the command on the left runs to its end,
+writing to the file, then the command on the right reads it. The file is made in the directory the TEMP variable
+names, or else TMP, or else in the root directory of the current drive, and is deleted afterwards. Set TEMP to a
+directory on your hard disk in AUTOEXEC.BAT, as in `SET TEMP=C:\TEMP`, so that pipes work even when the current drive
+is a diskette or a CD-ROM.
+
+==== Controlling the Screen Display with MORE
+
+indexterm:[MORE]
+A long listing scrolls off the screen before you can read it. MORE shows what it gets one screen at a time, and waits
+at the bottom of each one, showing `-- More --`.
+
+. Type a command whose output is long, followed by `| MORE`. For example:
++
+----
+DIR C:\DOS64 | MORE
+----
++
+MORE shows the first screen, with `-- More --` on its last line.
+. Press kbd:[Space] for the next screen, or kbd:[Enter] for the next line.
+. To stop before the end, press kbd:[Q].
+
+MORE can also show files by itself: `MORE README.TXT` shows README.TXT a screen at a time. At the `-- More --` prompt,
+kbd:[?] lists MORE's other keys, and `HELP MORE` its switches.
+
+==== Searching for Text with FIND
+
+indexterm:[FIND]
+FIND shows the lines that hold a text. Put the text in double quotes. FIND searches a file you name, or its input. To
+find Garcia's number in the phone list:
+
+----
+C:\>FIND "Garcia" PHONE.TXT
+
+---------- PHONE.TXT
+Garcia, Luis     555-0178
+----
+
+FIND shows the name of each file before its lines. When it reads its input through a pipe, it shows the lines alone:
+
+----
+C:\>TYPE PHONE.TXT | FIND "Brown"
+Brown, Peter     555-0112
+----
+
+FIND tells capital and small letters apart: `"brown"` does not find Brown. These switches change what FIND does:
+
+[cols="1,4"]
+|===
+|Switch |What it does
+
+|`/I`
+|Finds the text in capital or small letters.
+
+|`/V`
+|Shows the lines that do not hold the text.
+
+|`/C`
+|Shows only how many lines hold it.
+
+|`/N`
+|Shows the number of each line before it.
+|===
+
+For example, to count the lines of the phone list that hold 555:
+
+----
+C:\>FIND /C "555" PHONE.TXT
+
+---------- PHONE.TXT: 4
+----
+
+For FIND's other switches, type `HELP FIND`.
+
+==== Sorting Text with SORT
+
+indexterm:[SORT]
+SORT shows the lines of a file, or of its input, in alphabetical order. It sorts by the rules of your country, so
+capital and small letters, and accented letters, come where your language puts them.
+
+----
+C:\>SORT PHONE.TXT
+Adams, Carol     555-0190
+Brown, Peter     555-0112
+Garcia, Luis     555-0178
+Smith, Anne      555-0134
+----
+
+`/R` sorts the other way round, from Z to A. `/{plus}n` sorts by the characters from column _n_ on: the phone numbers
+start in column 18, so `SORT /+18 PHONE.TXT` sorts the list by number. For SORT's other switches, type `HELP SORT`.
+
+=== Combining Commands with Redirection Characters
+
+indexterm:[redirection,combining]
+You can join several commands with pipes, and redirect the output of the last one. Each command works on what the
+one before it wrote.
+
+. To make a sorted list of everyone in the phone list but Smith, in a file OTHERS.TXT, type:
++
+----
+TYPE PHONE.TXT | FIND /V "Smith" | SORT > OTHERS.TXT
+----
++
+TYPE writes the list, FIND passes on the lines without Smith, SORT puts them in order, and `>` writes them to
+OTHERS.TXT.
+. To see the result, type `TYPE OTHERS.TXT`:
++
+----
+C:\>TYPE OTHERS.TXT
+Adams, Carol     555-0190
+Brown, Peter     555-0112
+Garcia, Luis     555-0178
+----
+
+Another example lists the files of the current directory, sorted, a screen at a time:
+
+----
+DIR /B | SORT | MORE
+----
+
+==== Seeing and Keeping Output at Once
+
+indexterm:[TEE]
+With `>`, the output goes to a file and you do not see it. To see it and keep it in a file at the same time, pass it
+through TEE, which copies what it reads to the screen and to the files you name:
+
+----
+DIR /S | TEE FILES.TXT
+----
+
+`TEE /A` adds to the end of the files instead of replacing them.
+
+=== Running Several Commands on One Line
+
+indexterm:[command separator]
+You can type several commands on one line, separated by a caret, `^`. COMMAND.COM runs them one after the other:
+
+----
+CD \WORK ^ DIR *.TXT
+----
+
+Two more separators run the second command only in some cases:
+
+[cols="1,4"]
+|===
+|Separator |The second command runs
+
+|`&&`
+|Only when the first one worked.
+
+|`\|\|`
+|Only when the first one failed.
+|===
+
+For example, this line copies the phone list quietly, and says so only when the copy fails:
+
+----
+COPY PHONE.TXT A:\ > NUL || ECHO The copy failed
+----
+
+Parentheses group commands, so that one redirection takes the output of them all:
+
+----
+(DIR C:\DOS64 ^ DIR C:\WORK) > LISTING.TXT
+----
+
+If you know other command shells, note that a single `&` does not separate commands in COMMAND.COM: it is plain text.
+To use a redirection or separator character as plain text, put the text in double quotes. For more about
+redirection, pipes and separators, type `HELP REDIRECTION`.

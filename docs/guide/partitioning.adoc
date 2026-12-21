@@ -1,0 +1,372 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The User's Guide's chapter on partitioning a hard disk: MBR and GPT partitions, FDISK's screens for creating,
+// deleting, activating and showing partitions, FDISK from the command line, and formatting after FDISK.
+
+[[partitioning]]
+== Partitioning Your Hard Disk
+
+indexterm:[partitions]
+indexterm:[FDISK]
+Before a new hard disk can hold files, it must be divided into partitions, and each partition formatted. This chapter
+tells:
+
+* What partitions are, and the two kinds of partition table DOS64 uses
+* How to use FDISK to create, delete and show partitions, and to set the active partition
+* How to format the partitions afterwards
+
+SETUP partitions and formats the disk you install DOS64 on, so you need FDISK only for another disk, or to change the
+partitions of a disk later.
+
+[CAUTION]
+====
+Deleting a partition, or changing a disk's partition table, loses every file on the partitions concerned. Back up the
+files you want to keep before you change a disk's partitions. Saving the partition tables with `MIRROR /PARTN` first,
+(see <<protecting-mirror>>), lets you put them back if something goes wrong.
+====
+
+=== Understanding Hard Disk Partitions
+
+indexterm:[partitions,understanding]
+A partition is a part of a hard disk that DOS64 uses as a drive of its own, with its own letter and its own file
+system. A disk may be one partition, or several: one for DOS64 and its programs, and another for your files, say, or
+one for each operating system on the computer.
+
+Where each partition starts and ends is written in the disk's partition table, at its start. DOS64 knows the two kinds
+of partition table that computers use:
+
+==== MBR Disks
+
+indexterm:[MBR]
+indexterm:[master boot record]
+The master boot record (MBR) is the table every version of DOS reads. It holds four entries, so a disk has at most four
+partitions of these kinds:
+
+Primary DOS partition::
+indexterm:[partitions,primary]
+A partition that is a drive. The first primary partition of the first hard disk is drive C:.
+
+Extended DOS partition::
+indexterm:[partitions,extended]
+indexterm:[logical drives]
+A partition that is not a drive itself, but holds logical DOS drives, as many as you want, each a drive with a letter
+of its own. A disk has at most one extended partition. It lets a disk have more than four drives.
+
+EFI System partition::
+indexterm:[EFI System partition]
+A small partition that holds what the computer's firmware starts DOS64 from. It gets no drive letter.
+
+One primary partition of an MBR disk can be the active partition, the one an older computer starts from. FDISK makes
+the first primary partition of a disk active when it creates it.
+
+==== GPT Disks
+
+indexterm:[GPT]
+The GUID Partition Table (GPT) is the newer kind. It takes disks larger than 2 TB and many more partitions, and keeps a
+copy of itself at the end of the disk. A GPT disk has no extended partitions, logical drives or active partition: it
+has only partitions, each a drive, and its EFI System partition. Other versions of DOS cannot read GPT disks.
+
+==== Starting DOS64 from a Disk
+
+Computers start DOS64 through their UEFI firmware, which reads the EFI System partition of the disk. A disk that DOS64
+starts from has:
+
+* A FAT partition holding DOS64, and an EFI System partition, which SETUP and SYS make and fill; or
+* A FAT partition alone, which then holds what the firmware needs itself.
+
+The firmware cannot read exFAT, so a disk whose DOS64 partition is formatted as exFAT needs an EFI System partition.
+
+==== How the Partitions Get Their Drive Letters
+
+DOS64 gives the first primary partition of each hard disk its letter first, C: for the first disk, D: for the second
+and so on. Then come the logical drives of each disk, then the other primary partitions. Adding a hard disk, or a
+partition to the first disk, can therefore change the letters of your other drives.
+
+=== Starting FDISK
+
+indexterm:[FDISK,starting]
+To start FDISK:
+
+. Type `FDISK` and press kbd:[Enter].
++
+When the first hard disk is larger than 512 MB, FDISK first asks whether to use FAT32 for the partitions you create:
++
+.Asking for large disk support
+image::partitioning-large-disk.png[]
++
+Press kbd:[Enter] to answer `Y`, which suits most disks. FAT32 makes better use of large disks, and DOS64, Windows 95
+OSR2 and later versions of Windows read it. Type `N` and press kbd:[Enter] only for partitions that versions of DOS
+older than MS-DOS 7.1 must read: they will be FAT16, of 2 GB at most.
+. FDISK shows its options:
++
+.FDISK Options
+image::partitioning-options.png[]
++
+The top of the screen shows the current hard disk, the one FDISK works on, and whether it is an MBR or a GPT disk.
+
+FDISK's options are:
+
+[cols="1,3",options="header"]
+|===
+|Option |What it does
+|1. Create DOS partition or Logical DOS Drive |Makes a primary, extended or EFI System partition, or logical drives.
+|2. Set active partition |Makes a primary partition the active one, on an MBR disk.
+|3. Delete partition or Logical DOS Drive |Removes a partition or a logical drive.
+|4. Display partition information |Shows the partitions of the current hard disk.
+|5. Change current fixed disk drive |Chooses another hard disk to work on, when the computer has more than one.
+|6. Change partition table type (MBR or GPT) |Gives a disk without partitions an MBR or a GPT.
+|===
+
+To choose an option, type its number and press kbd:[Enter]. On every screen, kbd:[Esc] goes back to the screen before,
+and on the FDISK Options screen it leaves FDISK.
+
+Each change is written to the disk at once. The partitions you create get their drive letters only after DOS64
+restarts, and must then be formatted.
+
+=== Creating Partitions
+
+indexterm:[partitions,creating]
+To create a partition, choose option 1 on the FDISK Options screen. On an MBR disk, FDISK shows:
+
+.Create DOS Partition or Logical DOS Drive
+image::partitioning-create-menu.png[]
+
+On a GPT disk, the screen offers only *1. Create DOS Partition* and *2. Create EFI System Partition*.
+
+==== Creating a Primary DOS Partition
+
+To create a primary partition:
+
+. Choose option 1 on the FDISK Options screen, then *1. Create Primary DOS Partition*.
+. If the disk has no partitions yet, FDISK asks whether to use the whole disk and make the partition active:
++
+----
+Do you wish to use the maximum available size for a Primary DOS Partition
+and make the partition active (Y/N).....................? [Y]
+----
++
+Press kbd:[Enter] to give the whole disk to one partition. FDISK creates it, makes it active, and says
+`Primary DOS Partition created and made active`. Press kbd:[Esc] to go back to the FDISK Options screen; you have
+finished.
++
+To make a smaller partition, type `N` and press kbd:[Enter].
+. FDISK shows the partitions the disk has and the space left:
++
+.Creating a primary partition
+image::partitioning-create-primary.png[]
+. Type the size of the partition in megabytes, or a share of the disk followed by `%`, as `50%`, and press kbd:[Enter].
+The size shown at first is all the space left.
++
+FDISK creates the partition and says `Primary DOS Partition created`. Each partition starts on a whole megabyte of the
+disk, so its size may be a little less than you asked for.
+. Press kbd:[Esc] to go back to the FDISK Options screen.
+
+On a GPT disk, *1. Create DOS Partition* makes a partition in the same way, without the question about the whole
+disk: it is a GPT basic data partition.
+
+==== Creating an Extended Partition and Logical Drives
+
+On an MBR disk, to have more drives than the four entries of the partition table allow, create an extended partition
+and divide it into logical drives:
+
+. Choose option 1 on the FDISK Options screen, then *2. Create Extended DOS Partition*.
+. Type the size of the extended partition, or press kbd:[Enter] to give it all the space left. FDISK says
+`Extended DOS Partition created`.
+. Press kbd:[Esc]. FDISK goes on to create the logical drives:
++
+.Creating logical drives
+image::partitioning-create-logical.png[]
+. Type the size of the first logical drive, in megabytes or as a share with `%`, and press kbd:[Enter]. FDISK creates it
+and asks for the size of the next one, until the extended partition is full.
+. Press kbd:[Esc] when you have created the logical drives you want.
+
+To add logical drives later to an extended partition that has room, choose *3. Create Logical DOS Drive(s) in the
+Extended DOS Partition*.
+
+==== Creating an EFI System Partition
+
+A disk that is to start DOS64 from an exFAT partition needs an EFI System partition. Create it before the other
+partitions, so that it comes first on the disk:
+
+. Choose option 1 on the FDISK Options screen, then *4. Create EFI System Partition* (on a GPT disk, *2. Create EFI
+System Partition*).
+. Type its size and press kbd:[Enter]. A few megabytes are enough for DOS64's loader; give it 100 MB or more if other
+operating systems will share it.
+
+SYS formats the EFI System partition and puts the loader on it: see <<disks-sys>>.
+
+=== Setting the Active Partition
+
+indexterm:[active partition]
+On an MBR disk, the active partition is the one an older computer, one that starts from its BIOS, starts from. FDISK
+makes a disk's first primary partition active; you need to change it only when the disk has several operating systems.
+
+To make another primary partition active:
+
+. Choose option 2 on the FDISK Options screen. FDISK shows the disk's partitions, with an `A` in the Status column of
+the active one:
++
+.Set Active Partition
+image::partitioning-active.png[]
+. Type the number of the partition to make active and press kbd:[Enter]. FDISK says `The partition is now active`.
+. Press kbd:[Esc] to go back to the FDISK Options screen.
+
+GPT disks have no active partition.
+
+=== Deleting Partitions and Logical Drives
+
+indexterm:[partitions,deleting]
+[CAUTION]
+====
+Deleting a partition or a logical drive erases every file on it. Back up the files you want to keep first.
+====
+
+To delete a partition or a logical drive:
+
+. Choose option 3 on the FDISK Options screen. On an MBR disk, FDISK asks what to delete:
++
+--
+* *1. Delete Primary DOS Partition*
+* *2. Delete Extended DOS Partition*
+* *3. Delete Logical DOS Drive(s) in the Extended DOS Partition*
+* *4. Delete Non-DOS Partition*, a partition of another operating system, or an EFI System partition
+--
++
+Type the number of your choice and press kbd:[Enter]. On a GPT disk, FDISK goes straight to the next step.
+. FDISK shows the partitions, or the logical drives, and asks which one to delete:
++
+.Deleting a partition
+image::partitioning-delete.png[]
++
+Type the partition's number, or for a logical drive its drive letter, and press kbd:[Enter].
+. If the partition has a volume label, FDISK asks for it, to be sure you delete the right one. Type the label and
+press kbd:[Enter]. If it does not match, FDISK deletes nothing.
+. FDISK asks `Are you sure (Y/N)`. Type `Y` and press kbd:[Enter]. FDISK deletes the partition and says
+`Partition deleted`, or `Logical drive deleted`.
+. Press kbd:[Esc] to go back to the FDISK Options screen.
+
+An extended partition can be deleted only after all its logical drives have been.
+
+=== Displaying Partition Information
+
+indexterm:[partitions,displaying]
+To see a disk's partitions, choose option 4 on the FDISK Options screen:
+
+.Display Partition Information
+image::partitioning-display.png[]
+
+For each partition, FDISK shows:
+
+Partition:: Its drive letter, if it has one, and its number.
+Status:: `A` for the active partition.
+Type:: `PRI DOS` for a primary partition, `EXT DOS` for an extended one, `EFI SYS` for an EFI System partition, `DATA`
+for a partition of a GPT disk, and `Non-DOS` for a partition of another operating system.
+Volume Label:: The label of the drive.
+Mbytes:: Its size, in megabytes of 1,048,576 bytes.
+System:: The file system it is formatted with, such as `FAT32` or `EXFAT`, or `UNKNOWN` when it is not formatted yet.
+Usage:: The share of the disk it takes.
+
+When the disk has logical drives, FDISK asks whether to show them too. Press kbd:[Enter] to see them, and kbd:[Esc] to
+go back to the FDISK Options screen.
+
+Drive letters change only when DOS64 restarts: on a disk you have changed, FDISK shows no letters until then.
+
+=== Working on Another Hard Disk
+
+When the computer has more than one hard disk, FDISK works on one at a time, the current one. To choose another:
+
+. Choose option 5 on the FDISK Options screen. FDISK lists the hard disks, with their size, their free space and their
+partition table.
+. Type the number of the disk and press kbd:[Enter].
+
+The screens that follow work on that disk.
+
+=== Changing the Partition Table Type
+
+A new disk has no partition table, and FDISK gives it an MBR when you create its first partition. To give a disk a GPT
+instead, or to change the table of a disk that has no partitions:
+
+. Choose option 6 on the FDISK Options screen.
++
+.Change Partition Table Type
+image::partitioning-table-type.png[]
+. Type `1` for an MBR, which every version of DOS reads, or `2` for a GPT, which takes larger disks and more
+partitions, and press kbd:[Enter].
+
+FDISK changes the table only of a disk that has no partitions. To change that of a disk that has some, delete them
+first.
+
+=== Leaving FDISK
+
+To leave FDISK, press kbd:[Esc] on the FDISK Options screen.
+
+If you changed any partitions, FDISK says that DOS64 must restart for the changes to take effect:
+
+.Restarting after FDISK
+image::partitioning-restart.png[]
+
+Press kbd:[Esc] to restart DOS64. The new partitions get their drive letters as DOS64 starts again.
+
+To leave FDISK without restarting, start it as `FDISK /Q`. The changes then take effect the next time DOS64 starts.
+
+=== Using FDISK from the Command Line
+
+FDISK can also do one thing from the command line, without its screens, as in a batch program. To see the partitions
+of every hard disk, type:
+
+----
+C:\>FDISK /STATUS
+
+Fixed disk 1: 2048 Mbytes, MBR, 0 Mbytes free
+Partition Drv Status Type     Volume Label    Mbytes  System
+  1       C:    A    PRI DOS  DOS64            2039  FAT32
+  2                  EFI SYS  EFI                 8  FAT12
+----
+
+Other examples:
+
+* `FDISK 2 /PRI` creates a primary partition of all the free space of the second hard disk.
+* `FDISK 2 /CLEAR /GPT` erases the second hard disk's partitions and gives it an empty GPT.
+* `FDISK 2 /ESP:200` creates an EFI System partition of 200 MB on the second hard disk.
+* `FDISK /DELETE /LOG:5` deletes the logical drive numbered 5 on the first hard disk.
+
+After a change, FDISK reminds you to restart DOS64; add `/REBOOT` to have it restart DOS64 itself. For FDISK's other
+switches, type `HELP FDISK`.
+
+=== Formatting Your Hard Disk after Using FDISK
+
+indexterm:[formatting,after FDISK]
+A partition or logical drive that FDISK has created must be formatted before it can hold files.
+
+To format the new drives:
+
+. Restart DOS64, if FDISK has not done so, so that the new partitions get their drive letters.
+. Type `VOL` and the letter of the new drive, to be sure which drive it is. A new drive gives an error, as it has no
+file system yet.
+. Format the drive with FORMAT (see <<disks-format>>). For example, if the new drive is E:, type:
++
+----
+C:\>FORMAT E:
+----
++
+FORMAT chooses FAT12, FAT16 or FAT32 by the partition, or the file system you give with `/FS`, such as
+`FORMAT E: /FS:EXFAT`.
+. To make the drive start DOS64, use SYS, or format it with `FORMAT E: /S` (see <<disks-sys>>).
+
+Format each new drive in turn.

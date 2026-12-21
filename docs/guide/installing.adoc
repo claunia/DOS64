@@ -1,0 +1,368 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The User's Guide's chapter on installing DOS64: what it needs, SETUP and its screens step by step, the first start
+// of DOS64, and the SDK and the packages chosen at install.
+
+[[installing]]
+== Installing
+
+indexterm:[installing DOS64]
+This chapter tells how to install DOS64 on the hard disk of your computer with its installation program, SETUP, and
+what you see when DOS64 starts for the first time. A standard installation is one of these:
+
+* Installing DOS64 on a new hard disk, or on a disk whose files you no longer need, which SETUP erases.
+* Installing DOS64 in the free space of a disk, beside the partitions that are already there.
+* Installing DOS64 on a partition of a disk, which SETUP formats, or which keeps its files when you update an
+installation of DOS64 that is there.
+
+To install DOS64 without SETUP's screens, to reinstall it, to install it beside another operating system, or to use
+DOS64 from a USB stick without installing it, see <<appendix-installing>>.
+
+[[installing-needs]]
+=== What DOS64 Needs
+
+indexterm:[system requirements]
+indexterm:[UEFI]
+DOS64 is a 64-bit operating system for the computers of today. Your computer needs:
+
+* A 64-bit x86 processor: any Intel or AMD processor made for 64-bit operating systems.
+* UEFI firmware, as almost every PC made since 2012 has. DOS64 does not need the firmware's compatibility support
+module (CSM), sometimes called the legacy BIOS, and the computer may have none.
+* At least 512 MB of memory.
+* A graphics card that the firmware can show a picture with. DOS64 draws its text screen on it.
+* A keyboard, PS/2 or USB. A mouse is optional.
+* A hard disk to install DOS64 on: a SATA hard disk or solid-state drive, an NVMe drive, or a USB disk. DOS64 itself
+takes about 105 MB, and about 420 MB with the demos and the SDK.
+* A drive to install from: a CD or DVD drive for DOS64's CD, or a USB port for DOS64's installation USB stick.
+
+[[installing-before]]
+=== Before You Begin
+
+Take a few minutes to check these things before you install DOS64:
+
+* *Back up your files.* SETUP may erase a whole disk, or a partition, as you choose. Copy any files you want to keep
+to another disk first.
+* *Turn off Secure Boot.* DOS64's loader is not signed with the keys that Secure Boot checks, so a firmware with
+Secure Boot turned on refuses to start it. Turn it off in the firmware's settings, usually under Security or Boot.
+* *Set the SATA ports to AHCI.* DOS64 sees the SATA disks of a computer whose firmware runs them as AHCI, which most
+do. If the firmware's settings offer IDE, RAID or Intel RST modes for the SATA ports, choose AHCI.
+* *Find the key that opens the firmware's boot menu.* To start the computer from DOS64's CD or USB stick, you choose
+it in the firmware's boot menu, which a key opens as the computer starts, such as kbd:[F12], kbd:[F11], kbd:[F8] or
+kbd:[Esc]. The computer's manual, or a line on its first screen, tells which.
+* *Know which disk is which.* SETUP lists the disks by their number and size. If the computer has more than one hard
+disk, note their sizes, so that you choose the right one.
+
+[[installing-media]]
+==== The CD and the USB stick
+
+DOS64 comes on a CD and on an installation USB stick. Both start DOS64 and hold its packages: the programs and files
+that SETUP installs. You need only one of them:
+
+DOS64's CD::
+indexterm:[CD,DOS64's]
+The disc made from the image `dos64.iso`. When you start the computer from it, DOS64 starts from the CD and shows
+its prompt; you then type `SETUP`.
+
+The installation USB stick::
+indexterm:[USB stick,installation]
+A USB stick onto which the image `dos64-usb-installer.img` has been written. When you start the computer from it,
+DOS64 starts from the stick and runs SETUP by itself.
+
+How to write the images onto a CD or a USB stick is told in <<appendix-installing>>.
+
+[[installing-setup]]
+=== Installing DOS64 with SETUP
+
+indexterm:[SETUP]
+SETUP installs DOS64 with screens like those of MS-DOS 6's Setup: a blue screen of text with the keys you can press
+on its bottom line. You use SETUP with the keyboard:
+
+* kbd:[Up] and kbd:[Down] choose a line of a list; kbd:[PgUp], kbd:[PgDn], kbd:[Home] and kbd:[End] move further.
+* kbd:[Enter] takes the line chosen, or goes on to the next screen.
+* kbd:[Esc] goes back to the screen before.
+* kbd:[F1] shows SETUP's help. Press any key to go back.
+* kbd:[F3] leaves SETUP. It first asks whether you really want to leave without installing DOS64: press kbd:[F3]
+again to leave, or kbd:[Enter] to go back to SETUP.
+
+SETUP writes nothing on any disk until you confirm, on its last screen before the installation, that it may.
+
+To install DOS64:
+
+. Start the computer from DOS64's CD or installation USB stick:
+.. Put the CD in the drive, or plug the USB stick in.
+.. Turn the computer on, or restart it if it is on.
+.. Open the firmware's boot menu with its key, choose the CD or DVD drive or the USB stick, and press kbd:[Enter].
++
+If the computer has no other operating system, the firmware may start DOS64 by itself, without the boot menu.
++
+"Starting DOS64..." shows at the top of the screen. From the CD, DOS64 then shows its prompt, `C:\>`. From the
+installation USB stick, it goes on to SETUP by itself: go on with step 3.
+. At the `C:\>` prompt, type:
++
+----
+C:\>SETUP
+----
++
+SETUP's Welcome screen shows.
++
+.SETUP's Welcome screen
+image::installing-welcome.png[]
+. Press kbd:[Enter] to install DOS64.
++
+If the computer has more than one disk SETUP can install on, the "Choose the disk" screen lists them, each with its
+number, its size and its partition table: GPT, MBR, "no partitions" for a new disk, or "damaged table". The disk that
+DOS64 started from, the installation USB stick, is marked "(Setup's disk)".
++
+.Choosing the disk
+image::installing-disk.png[]
+. If SETUP asks which disk, press kbd:[Up] or kbd:[Down] to choose the disk to install DOS64 on, and press
+kbd:[Enter].
++
+The "Choose where DOS64 goes" screen lists the places on the disk that DOS64 can go:
++
+--
+Erase the whole disk::
+SETUP erases the disk and every partition on it, and gives it a new partition table. Choose this for a new disk, or
+for a disk whose files you no longer need. A disk that is new, with no partitions yet, offers only this.
+Free space::
+DOS64 gets a new partition in a free part of the disk, and the partitions there are stay as they are. Each free part
+is listed with its size and where it starts. Free space that the partition table has no room for, as when an MBR
+disk has its four partitions already, is shown with "(no room in the partition table)", and cannot be chosen.
+Partition::
+DOS64 goes on a partition that is there. Each partition is listed with its number, its size and, when it has a drive
+letter, its letter, file system and label. The EFI System partition, which holds the firmware's programs, cannot be
+chosen, nor can the partition that SETUP runs from.
+--
++
+.Choosing where DOS64 goes
+image::installing-where.png[]
+. Press kbd:[Up] or kbd:[Down] to choose where DOS64 goes, and press kbd:[Enter].
++
+The settings screen shows how SETUP is going to install DOS64, and how much room it takes. SETUP has chosen the best
+settings for what you chose: for a whole disk, a GPT partition table and a FAT32 drive that takes all the room, with
+DOS64, the demos and the SDK.
++
+.The settings
+image::installing-settings.png[]
+. To change a setting, press kbd:[Up] or kbd:[Down] to choose it and press kbd:[Enter], then choose its new value as
+<<installing-settings>> tells. SETUP comes back to the settings screen.
+. When all the settings are correct, choose "The settings are correct." and press kbd:[Enter].
++
+If DOS64 cannot go where you chose with these settings, SETUP stays on the settings screen and says why below them,
+such as "There is not enough room on the disk." Change the settings, or press kbd:[Esc] to choose another place.
++
+Otherwise SETUP asks before it writes on the disk. When it is going to erase files, its title is WARNING, and it says
+which, such as "All the files on disk 1, and its partitions, will be lost."
++
+.SETUP asks before it installs DOS64
+image::installing-confirm.png[]
+. Press kbd:[Y] to install DOS64, or kbd:[N] to go back to the settings.
++
+SETUP installs DOS64. While it does, it tells you about DOS64 on pages that change every few seconds, and shows how
+much of the installation is done over a bar that fills. The bottom line shows the name of each file as SETUP writes
+it.
++
+.SETUP installing DOS64
+image::installing-progress.png[]
++
+When it has finished, SETUP says "DOS64 is now installed."
++
+.The installation is complete
+image::installing-done.png[]
+. Take the CD out of its drive, or unplug the USB stick, and press kbd:[Enter].
++
+The computer restarts, and DOS64 starts from the disk you installed it on, as <<installing-first-start>> tells.
+
+Notes:
+
+* To stop the installation while SETUP copies the files, press kbd:[F3]. SETUP asks whether to stop: press kbd:[F3]
+to stop, or kbd:[Enter] to go on. A disk whose installation was stopped does not start DOS64: run SETUP again.
+* If SETUP could not install DOS64, it says why, and "DOS64 is not installed: the disk does not start it." Press
+kbd:[Enter] to leave SETUP. <<appendix-installing-trouble>> tells what to do.
+* On the last screen, when SETUP did not write a new partition table, kbd:[F3] goes back to DOS64's prompt without
+restarting. After a new partition table, the computer must restart: DOS64 gives the new partitions their drive
+letters only when it starts again.
+
+[[installing-settings]]
+==== Changing the settings
+
+These are the settings that SETUP shows. Some show only for some places: the partition table only for a disk that is
+erased, the size only for a new partition, and "Format it" only for a partition that is there.
+
+Install on::
+Where DOS64 goes: the disk, erased, its free space, or its partition. Choose it to go back to the "Choose where DOS64
+goes" screen. To choose another disk, press kbd:[Esc] on that screen.
+
+Partition table::
+indexterm:[partition table,GPT]
+indexterm:[partition table,MBR]
+indexterm:[GPT]
+indexterm:[MBR]
+The partition table that an erased disk gets. GPT, which UEFI computers use, is SETUP's choice. MBR is the table of
+older systems; choose it if another system that reads only MBR disks is to use the disk too.
+
+Format it::
+Whether SETUP formats the partition you chose. "Yes, its files are lost" formats it: everything on it is erased. "No,
+its files stay" writes DOS64's files over those of the partition and leaves its other files alone, as when you update
+an installation of DOS64 that is there. A partition keeps its files only when it holds FAT or exFAT.
+
+File system::
+indexterm:[file systems,choosing]
+The file system of DOS64's drive. FAT16, which MS-DOS reads, takes at most 2 GB. FAT32, which Windows 95 OSR2 and
+later read, is SETUP's choice when the partition is large enough. exFAT suits large disks. The file systems that do not
+fit the partition are shown, and cannot be chosen. When the partition keeps its files, it keeps its file system too.
++
+exFAT needs an EFI System partition on its disk, because the firmware reads only FAT: DOS64's loader goes there. When
+SETUP formats a partition as exFAT on a disk without one, it makes the partition's first 8 MB an EFI System partition.
+The other file systems need none: a FAT drive on a disk without an EFI System partition holds the loader itself.
+
+Size::
+The size of DOS64's new partition, in megabytes: "All the room" there is, unless you type another. Choose it, type the
+size, from the smallest to the largest that SETUP shows, and press kbd:[Enter]. Leave the size empty for all the room.
+The room left after DOS64's partition stays free, for other partitions.
+
+Components::
+What SETUP installs. Choose it to see the components, each with the room it takes, then press kbd:[Enter] on a
+component to install it, [X], or leave it out, [ ]. When the list is correct, choose "The list is correct." and press
+kbd:[Enter]. <<installing-components>> tells what each holds.
+
+Boot entry::
+indexterm:[boot entry]
+The entry that SETUP makes for DOS64 in the firmware's list of operating systems to start, its boot order: "First in
+the firmware's boot order", so that the computer starts DOS64 by itself, which is SETUP's choice; "Last in the
+firmware's boot order", so that another system goes on starting first; or "None", and you start DOS64 from the
+firmware's boot menu. Without an entry, the firmware still starts DOS64 from its disk when no other entry starts.
+
+Below the settings, SETUP shows how much room DOS64 and the components chosen take, and how large the partition is.
+
+[[installing-components]]
+==== The components
+
+indexterm:[components]
+indexterm:[packages,installed by SETUP]
+The components are DOS64's packages, which SETUP installs from the CD or the USB stick. It records each one as PKG,
+DOS64's package manager, does, so that you can later upgrade or remove them with PKG:
+
+DOS64::
+DOS64 itself: its kernel, COMMAND.COM, its programs and drivers in `\DOS64`, and the loader that the firmware starts.
+It is always installed.
+DOS64 demos::
+indexterm:[demos]
+Two DOS programs that show how DOS64 runs the programs of DOS: Turbo C 2.01 and the shareware episode of Wolfenstein
+3D, in `\DEMOS`. The chapter on running DOS programs tells how to use them.
+DOS64 SDK::
+indexterm:[SDK,installing]
+The programming tools: the clang compiler and its libraries, make, NASM, ninja and CMake, in `\DEV`, with sample
+programs, for building programs on DOS64 itself. The chapter on programming with the SDK tells how to use them.
+DOS64 test programs::
+The programs that test DOS64, in `\TESTS`. They are for checking DOS64 itself, and are left out unless you choose
+them.
+
+A component that another one needs is installed with it. Before it installs them, SETUP checks every package against
+the signatures of DOS64's keys, so that a damaged or changed package is never installed.
+
+Notes:
+
+* SETUP installs only the packages of DOS64's CD or USB stick, and never from the network. FreeDOS's packages, and
+those of other places, are installed with PKG once DOS64 is installed.
+* SETUP makes no CONFIG.SYS and no AUTOEXEC.BAT: DOS64 starts with its usual settings without them. The chapter on
+configuring your system tells how to make them, and how CONFIGURE does it for you.
+
+[[installing-first-start]]
+=== Starting DOS64 for the First Time
+
+indexterm:[starting DOS64]
+indexterm:[logo]
+When the computer restarts after SETUP, the firmware starts DOS64 from the disk you installed it on. This is what you
+see:
+
+. The DOS64 logo covers the screen while DOS64 starts and finds its disks. Press kbd:[Esc] if you want to see the
+messages that DOS64 writes behind it.
++
+.The DOS64 logo
+image::installing-logo.png[]
+. "Starting DOS64..." shows at the top of the screen for two seconds. While it shows, kbd:[F5] starts DOS64 without
+the commands of CONFIG.SYS and AUTOEXEC.BAT, and kbd:[F8] asks before each of them. The chapter on troubleshooting
+tells when to use them.
+. DOS64 carries out CONFIG.SYS, starts its command interpreter, COMMAND.COM, which carries out AUTOEXEC.BAT, and
+shows the prompt:
++
+----
+Starting DOS64...
+
+C:\>_
+----
++
+.DOS64's prompt
+image::installing-first-start.png[]
+
+DOS64 is ready. The drive it starts from is always drive C:, and the prompt `C:\>` says that C: is the current drive.
+Type a command and press kbd:[Enter] to carry it out, as <<concepts>> tells.
+
+Here are some things to do first:
+
+* Type `HELP` to see the contents of DOS64's help, as <<concepts-help>> tells.
+* Type `CONFIGURE` to set up DOS64 for your computer, your country and keyboard, and your network. The chapter on
+configuring your system tells how.
+* Type `INSTALLHW` to have DOS64 find the drivers that your computer's sound and network cards need.
+* Type `PKG LIST` to see the packages installed:
++
+----
+C:\>PKG LIST
+DOS64            0.1.0         DOS64
+DEMOS            0.1.0         DOS64 demos
+SDK              0.1.0         DOS64 SDK
+----
+
+indexterm:[REBOOT]
+To turn the computer off, type `REBOOT /P` at the prompt: DOS64 writes what it still holds for the disks and turns the
+computer off. To restart the computer, type `REBOOT`, or press kbd:[Ctrl+Alt+Del].
+
+[[installing-later]]
+=== Installing the SDK and Other Packages Later
+
+indexterm:[PKG]
+indexterm:[packages,installing later]
+If you left the demos or the SDK out when you installed DOS64, you can install them later with PKG, from DOS64's CD or
+USB stick, without running SETUP again.
+
+To install the SDK, or any other component left out:
+
+. Put DOS64's CD in its drive, or plug in its USB stick.
+. At the prompt, type `PKG INSTALL` and the name of the package: `SDK` for the SDK, `DEMOS` for the demos. For
+example:
++
+----
+C:\>PKG INSTALL SDK
+----
++
+PKG finds the package on the CD or the USB stick, lists what it is going to install, and asks before it does.
+. Press kbd:[Y] to install it.
+
+To leave a component out later, remove it with `PKG REMOVE`, as in `PKG REMOVE DEMOS`. DOS64 itself is never removed.
+The chapter on packages tells more about PKG, and about the other packages that you can install.
+
+The SDK goes in `\DEV` on the drive DOS64 is installed on. Before you build a program in a session, run
+`\DEV\DEVVARS.BAT`, which lets you run the SDK's programs from any directory:
+
+----
+C:\>CALL C:\DEV\DEVVARS
+----
+
+The chapter on programming with the SDK tells how to build your first program.

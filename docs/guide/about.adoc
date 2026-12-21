@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The User's Guide's preface: who the book is for, how it is organized, its conventions and DOS64's other
+// documentation.
+
+[preface]
+== About This Book
+
+This book tells how to use DOS64: how to install it, how to work with its files, disks and programs, how to set it up
+for your computer, your country and your network, and what to do when something goes wrong. It is a book of tasks:
+each section says what a task is for, then takes you through it in numbered steps, with the screens you see on the way.
+
+It is written for everyone who uses DOS64, whether you have used MS-DOS, PC DOS or DR-DOS before or not. If you know
+DOS, most of what you knew still holds, and the book points out where DOS64 does more or works otherwise.
+
+=== How This Book Is Organized
+
+The book has two parts, three appendices and an index.
+
+Part 1, Using DOS64, covers the tasks of every day: installing DOS64 and starting it for the first time, DOS's
+concepts, configuring your system, managing disks and partitioning a hard disk, working with COMMAND.COM, its batch
+programs, its redirection and its editing keys, the text editor, connecting computers through the network, protecting
+your data, memory and speed, running the DOS programs you already have, and troubleshooting.
+
+Part 2, Using the Optional Tools, covers the programs that you may install with DOS64 or later: MAXVIEW, the packages,
+sound, REXX, and the programming tools of the SDK.
+
+Appendix A tells more about installing, Appendix B describes DOS64's help for people with disabilities, and Appendix C
+gives the notices of DOS64 and of the programs that come with it.
+
+=== Conventions
+
+This book uses these conventions:
+
+* What you type is shown in Courier, such as `DIR /W`. You may type commands in capital or small letters: DOS64 does
+not tell them apart. Press kbd:[Enter] after a command to run it.
+* Keys are shown as they are marked on the keyboard, such as kbd:[Enter], kbd:[Esc] or kbd:[F1]. Two keys joined by a
+plus sign, such as kbd:[Ctrl+C], are pressed together: hold down the first and press the second.
+* Words in italics in a command, such as `TYPE` _file_, stand for what you type in their place.
+* The prompt in the examples is `C:\>`, though yours may show another drive or directory.
+
+=== Other DOS64 Documentation
+
+This book does not list every switch of every command. For those, DOS64 has HELP: type `HELP` and the name of a
+command, such as `HELP COPY`, or type the command with `/?`, such as `COPY /?`, for a summary of its syntax. Chapter 2
+tells how to use HELP.
+
+Programmers have their own books: the DOS64 SDK Reference, the DOS64 C Library Reference, the DOS64 C{pp} Library
+Reference, the DOS64 Text-Mode User Interface Guide, and the DOS64 DDK Reference for those who write drivers.

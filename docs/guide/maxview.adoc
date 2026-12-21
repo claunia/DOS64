@@ -1,0 +1,464 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The User's Guide's chapter on MAXVIEW, DOS64's graphical shell: starting it, its windows, working with files and
+// folders, running programs, its menus, options and accessories.
+
+== Using MAXVIEW
+
+((MAXVIEW)) is DOS64's graphical shell. It shows your drives, folders and files in windows, as pictures or as lists,
+and lets you copy, delete, rename and find them, protect them with passwords and run programs, with the mouse or with
+the keyboard. If you have used DR DOS 6's ViewMAX, you will find MAXVIEW laid out the same way.
+
+MAXVIEW comes with DOS64: it is in the `\DOS64` directory, with the other commands, so you do not install it apart.
+
+=== Starting MAXVIEW
+
+MAXVIEW needs a VGA display, on which it works in 640 by 480 graphics. A mouse helps, but every task can be done with
+the keyboard.
+
+To start MAXVIEW:
+
+. At the command prompt, type:
++
+----
+C:\>MAXVIEW
+----
++
+The MAXVIEW screen appears, with the menu bar at the top and two windows below it.
+
+.The MAXVIEW screen
+image::maxview-screen.png[]
+
+If your display cannot show 640 by 480 graphics, MAXVIEW does not start and says so:
+
+----
+C:\>MAXVIEW
+MAXVIEW needs a VGA 640x480 display.
+----
+
+NOTE: To start MAXVIEW each time DOS64 starts, add a line with `MAXVIEW` at the end of your `AUTOEXEC.BAT` file.
+The chapter on configuring your system tells how to change `AUTOEXEC.BAT`.
+
+=== The Parts of the MAXVIEW Screen
+
+indexterm:[MAXVIEW,windows]
+The MAXVIEW screen has these parts:
+
+Menu bar::
+The line at the top, with the menus File, Options, View, Help and MAXVIEW. Each holds the commands of its kind.
+
+Top window::
+The current drive when MAXVIEW starts. Its left side is the drive's tree of folders, titled with the drive's letter,
+such as `Drive C:`; its right side shows what the folder chosen in the tree holds. Its title is the folder's path
+and the files it shows, such as `C:\DOS64\*.*`.
+
+Bottom window::
+The drives, titled `Disk Drives:`. Each drive is an icon, with its kind under it: DISKETTE, HARD DISK, CD-ROM, NETWORK
+or RAM DISK.
+
+Information line::
+The line at the bottom of each window. It tells how many folders and files the window shows, how many bytes they
+hold, and in what order they are sorted.
+
+Each window has a title bar, a close box in its top left corner, a box in its top right corner to make it fill the
+screen, and scroll bars. The window you work in, the active one, has its title bar highlighted.
+
+Every folder shows a `New Folder` icon before what it holds: opening it makes a new folder there.
+
+==== Moving around with the keyboard
+
+These keys work in a window:
+
+[cols="1,3"]
+|===
+|kbd:[Tab] or kbd:[Shift+Tab] |Goes to the next window, or the one before.
+|Arrow keys |Move the selection frame from icon to icon.
+|kbd:[Space] |Selects the icon in the frame, or takes its selection away.
+|kbd:[Esc] |Takes away every selection.
+|kbd:[Enter] |Opens the folder, drive or file in the frame.
+|kbd:[PgUp] or kbd:[PgDn] |Goes up or down a page.
+|kbd:[Home] or kbd:[End] |Goes to the first icon or the last.
+|kbd:[F5] |Reads the window's folder again.
+|kbd:[Alt+F4] |Goes back to the folder the window showed before.
+|kbd:[Alt+F5] |Makes the window fill the screen, or gives it back its own size.
+|===
+
+To use a menu, press kbd:[Alt] with the letter underlined in its name, such as kbd:[Alt+F] for File, then the letter
+underlined in the command. kbd:[F10] drops down the MAXVIEW menu, and kbd:[F1] the Help menu.
+
+In a dialog, kbd:[Tab] goes from item to item, kbd:[Space] checks a box or chooses a button, kbd:[Enter] takes the
+settings and kbd:[Esc] leaves the dialog without changing anything. kbd:[F1], or the `?` button in its corner, shows
+the dialog's own help.
+
+==== Using the mouse
+
+To select an icon, click it. To select more than one, hold down kbd:[Shift] while you click each, or drag a rectangle
+around them from an empty part of the window. To open a folder, a drive or a file, double-click its icon. To make a
+window active, click in it.
+
+=== Getting Help in MAXVIEW
+
+indexterm:[MAXVIEW,help]
+The Help menu lists the keys you can use, in four topics.
+
+To see the keys of a part of MAXVIEW:
+
+. Press kbd:[F1].
++
+The Help menu drops down.
+. Choose `Menus`, `Dialogs`, `Windows` or `Trees`.
++
+A dialog lists the keys of the menus, the dialogs, the windows or the trees of folders, with what each does.
+. Press kbd:[Enter] to close it.
+
+=== Opening Drives and Folders
+
+To see what a drive or a folder holds:
+
+. Select the drive's icon in the bottom window, or a folder's icon in either window.
+. Press kbd:[Enter], or double-click the icon.
++
+The window shows what the drive or the folder holds. In the top window, the tree on the left shows where the folder
+is.
+
+To go back up a level, choose View, then `Close`, or click the window's close box. From a drive's root folder, the
+window goes back to showing the drives.
+
+==== Using the tree
+
+In the top window, the tree shows the drive's folders. A folder with others inside it has `[+]` beside its name, or
+`[-]` when they are shown.
+
+. Press kbd:[Tab] until the tree is active, or click in it.
+. Move the selection frame to a folder with kbd:[Up] or kbd:[Down].
+. Press kbd:[Enter] or kbd:[Space] to show what the folder holds, on the right.
+
+To show the folders one level below, press kbd:[+]; to show every level below, press kbd:[Alt++]. To hide them, press
+kbd:[-].
+
+To hide the tree and use the whole window for the folder's contents, choose View, then `Hide tree`. `Show tree` gives
+it back.
+
+==== Changing how a window shows files
+
+indexterm:[MAXVIEW,View menu]
+The View menu changes the active window:
+
+* `Show as text` lists the folders and files by name, with their size, date and time and attributes. `Show as icons`
+goes back to pictures.
+* `Name order`, `Type order`, `Size order` and `Date order` sort what the window shows.
+* `Wildcards` shows only the files that match the name you type, such as `*.BAT`: `?` stands for any one character,
+`*` for any number of them.
+* `Refresh`, or kbd:[F5], reads the folder again, when another program may have changed it.
+* `Resize`, or kbd:[Alt+F5], makes the window fill the screen, or gives it back its own size.
+
+=== Making a Folder
+
+To make a new folder:
+
+. Open the folder in which you want the new one.
+. Open its `New Folder` icon: double-click it, or select it and press kbd:[Enter].
++
+The New Folder dialog appears.
+. Type the new folder's name and press kbd:[Enter].
++
+The folder appears in the window.
+
+If a file or folder with that name is there already, MAXVIEW says:
+
+----
+The folder cannot be made: a file or
+folder of that name may be there.
+----
+
+=== Copying Files and Folders
+
+indexterm:[MAXVIEW,copying files]
+MAXVIEW copies from one window to the other.
+
+To copy files or folders:
+
+. In one window, open the folder you want to copy to.
+. In the other window, open the folder that holds what you want to copy, and select the files and folders.
+. From the File menu, choose `Copy`.
++
+The Copy Folders / Files dialog tells how many folders and files will be copied.
+. Choose `OK`.
++
+MAXVIEW copies them, with everything the folders hold.
+
+With the mouse you can also drag the icons you selected onto a folder, a drive or the other window: they are copied
+there.
+
+If the folder you copy to has a file or folder with the same name, the Name Conflict During Copy dialog appears. Type
+a new name for the copy and choose `OK`, or keep the name to copy over the one there. `Stop` ends the copying.
+
+NOTE: The Preferences dialog, in the Options menu, says whether MAXVIEW asks before copying and before writing over
+a file.
+
+=== Deleting Files and Folders
+
+indexterm:[MAXVIEW,deleting files]
+To delete files or folders:
+
+. Select them.
+. From the File menu, choose `Delete`.
++
+The Delete Folders / Files dialog tells how many folders and files will be deleted.
+. Choose `OK`.
++
+MAXVIEW deletes them, and the folders with everything they hold.
+
+A read-only file is not deleted: MAXVIEW tells you to make it Read/Write first, as the next section explains.
+
+If you delete a file by mistake, choose `Undelete` from the File menu straight away: it runs UNDELETE in the folder
+the window shows. The chapter on protecting your data tells how UNDELETE recovers files.
+
+=== Renaming and Looking at Information
+
+indexterm:[MAXVIEW,renaming files]
+The `Info/Rename` command of the File menu tells about the file, the folder or the drive selected:
+
+* For a file, the File Information / Rename dialog shows its size and when it was last changed. You can type a new
+name, and choose `Read/Write` or `Read-Only`: a read-only file cannot be changed or deleted.
+* For a folder, the Folder Information / Rename dialog shows when it was made and how many folders, files and bytes it
+holds. You can type a new name.
+* For a drive, the Disk Information dialog shows its label, the folders and files it holds, and the bytes used and
+available.
+
+To rename a file or a folder:
+
+. Select it.
+. From the File menu, choose `Info/Rename`.
+. Type the new name in the `Name` field.
+. Choose `OK`.
+
+=== Looking at What a File Holds
+
+To read a file without opening it in a program:
+
+. Select the file.
+. From the File menu, choose `Show contents`.
++
+A window shows the file. Its information line tells how many lines and bytes it has. A file that is not text is shown
+in hexadecimal.
+. Use the arrow keys, kbd:[PgUp] and kbd:[PgDn] to move through it. kbd:[Ctrl+T] switches between text and
+hexadecimal.
+. Press kbd:[Esc] to close the window.
+
+=== Finding a File
+
+To find a file on a drive:
+
+. From the File menu, choose `Find`.
++
+The Find File dialog appears.
+. In `File to find`, type the name of the file. You may use `?` and `*`, such as `*.TXT`.
+. In `Drive to search`, type the drive's letter.
+. Choose `Find`.
++
+The files found are listed in the dialog.
+. To see one of them in its window, select it and choose `Go To`.
+
+.Finding a file
+image::maxview-find.png[]
+
+=== Running Programs
+
+indexterm:[MAXVIEW,running programs]
+To run a program from MAXVIEW:
+
+. Select the program's icon: a file whose name ends in `.EXE`, `.COM`, `.BAT` or `.BTM`.
+. Press kbd:[Enter], or double-click it, or choose `Open/Run` from the File menu.
++
+The Open Application dialog asks for the program's parameters.
+. Type what the program is to be given, such as a document's name, or nothing, and choose `OK`.
++
+The screen is cleared and the program runs in text mode. When it ends, DOS64 shows:
++
+----
+Press any key to return to MAXVIEW
+----
+. Press any key to go back to MAXVIEW.
+
+==== Opening a document
+
+A document is a file that a program works on, such as a text file. MAXVIEW knows which program opens some kinds of
+documents: EDIT opens files ending in `.TXT`, `.INI` and `.LOG`, and REXX runs those ending in `.REX`.
+
+To open a document, select it and press kbd:[Enter], or double-click it. MAXVIEW starts its program with the document.
+The program is looked for in the document's folder, then in the directories of the PATH.
+
+When MAXVIEW does not know the document's kind, the Open a File dialog asks which program to open it with. Type the
+program's name, such as `EDIT`, and choose `OK`.
+
+==== Teaching MAXVIEW which program opens a document
+
+To tell MAXVIEW which program opens a kind of document:
+
+. Select the program's icon.
+. From the Options menu, choose `Configure application`.
++
+The Configure Application dialog appears.
+
+.The Configure Application dialog
+image::maxview-configure.png[]
+. In the `Documents` fields, type the extensions of the documents it opens, such as `DOC`.
+. Check `Takes parameters` if MAXVIEW is to ask for parameters each time it starts the program.
+. Choose the icons that show the program and its documents.
+. Choose `Install`.
+
+`Remove` in the same dialog makes MAXVIEW forget a program configured before.
+
+==== Using DOS commands
+
+To type commands at the command prompt without leaving MAXVIEW:
+
+. From the Options menu, choose `Enter DOS commands`.
++
+COMMAND.COM starts, in the folder of the active window.
+. Type your commands.
+. Type `EXIT` to go back to MAXVIEW.
+
+=== Formatting a Diskette
+
+To format a diskette from MAXVIEW:
+
+. Put the diskette in its drive.
+. In the drives' window, select the diskette drive's icon.
+. From the File menu, choose `Format diskette`.
++
+FORMAT runs, as the chapter on managing disks describes.
+
+MAXVIEW formats only diskettes. To format a hard disk, use FORMAT at the command prompt.
+
+=== Protecting Files and Folders with Passwords
+
+indexterm:[MAXVIEW,passwords]
+MAXVIEW gives files and folders passwords, as the PASSWORD command does. The chapter on protecting your data tells
+more about passwords.
+
+To give a file or a folder a password:
+
+. Select the file or the folder.
+. From the File menu, choose `Password`.
++
+The Assign / Remove File Password dialog appears, or the Assign / Remove Folder Password dialog for a folder.
+. Type the password. It can have letters, digits and signs, but no blanks and none of
+`; . , \ / : * ? " < > | {plus} = [ ]`.
+. For a file, choose what the password protects:
++
+--
+* `Delete`: the file cannot be deleted or renamed without it.
+* `Delete/Write`: nor changed.
+* `Delete/Write/Read`: nor read at all.
+--
++
+A folder's password protects everything in it.
+. Choose `Assign`.
+
+To take a password away, select the file or folder, choose `Password`, type its password and choose `Remove`.
+
+When you open or work on a file or folder that has a password, the Password Protected dialog asks for it. MAXVIEW
+remembers each password you type until you leave it.
+
+If you use one password for many files, choose `Global password` from the Options menu and type it: MAXVIEW tries it
+for every file and folder that has a password, until you remove it or DOS64 starts again.
+
+=== Using the Calculator and the Clock
+
+indexterm:[MAXVIEW,Calculator]
+indexterm:[MAXVIEW,Clock]
+The MAXVIEW menu has two accessories: the Calculator and the Clock. Each opens in a window of its own, in front of the
+others. Drag its title bar to move it; press kbd:[Alt+F4] or click its close box to put it away. kbd:[Tab] reaches
+the accessories after the windows.
+
+To use the Calculator:
+
+. Press kbd:[F10] and choose `Calculator`.
+. Type the numbers and the signs `+`, `-`, `*` and `/`, or click its keys, and press kbd:[Enter] or `=` for the
+result.
++
+`C` clears the calculation, `EC` the last number typed; `MC`, `MR`, `M+` and `M-` clear, recall, add to and subtract
+from its memory.
+
+To set the date and time with the Clock:
+
+. Press kbd:[F10] and choose `Clock`.
++
+The Clock shows the time and the date.
+. Press kbd:[Left] or kbd:[Right] to go to the hour, the minutes, am or pm, the day, the month or the year.
+. Press kbd:[Up] or kbd:[Down], or type its digits, to change it.
++
+The computer's date and time change at once.
+
+To set an alarm:
+
+. In the Clock, press kbd:[Enter]: the `C` in its corner turns to `A`, and the Clock shows the alarm's time.
+. Set the alarm's time as you set the clock's.
+. Press kbd:[Space] to turn the alarm on: its note is no longer dimmed.
+. Press kbd:[Enter] to show the time again.
+
+The alarm sounds at its time while MAXVIEW runs, whether the Clock shows or not.
+
+=== Setting MAXVIEW's Preferences
+
+indexterm:[MAXVIEW,preferences]
+To change how MAXVIEW works:
+
+. From the Options menu, choose `Preferences`.
++
+The Set Preferences dialog appears.
+
+.The Set Preferences dialog
+image::maxview-preferences.png[]
+. Check or clear these:
++
+--
+* `Confirm deletes`, `Confirm copies` and `Confirm overwrites`: MAXVIEW asks before it deletes, copies or writes over
+a file.
+* `Save configuration on exit`: MAXVIEW saves its settings each time you leave it.
+* `Sound effects`: MAXVIEW beeps when it refuses something.
+* `Click to drop down menus`: the menus drop down only when you click them, not when the pointer passes over them.
+* `Double Click Speed`: how fast you must click twice for a double click, from `Slow` to `Fast`.
+--
+. Choose `OK`.
+
+==== Choosing the colours
+
+. From the Options menu, choose `Color schemes`.
+. Select a scheme in the list: Monochrome, Color, LCD/Plasma, Bright, Pastel, Pasture, Trad or Sunset. The dialog shows
+how it looks.
+. Choose `OK`.
+
+==== Saving the settings
+
+Choose `Save preferences` from the Options menu to keep your settings for the next time. MAXVIEW saves the
+preferences, the folders both windows show and how, the programs configured and the colour scheme in `MAXVIEW.INI`,
+beside `MAXVIEW.EXE` in `\DOS64`, and reads them when it starts.
+
+=== Leaving MAXVIEW
+
+To leave MAXVIEW and go back to the command prompt:
+
+. From the File menu, choose `Exit to DOS`.
+
+If `Save configuration on exit` is checked in the preferences, MAXVIEW saves its settings first.
+
+To see MAXVIEW's version, choose `Information` from the MAXVIEW menu.

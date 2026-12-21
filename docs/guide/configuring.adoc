@@ -1,0 +1,929 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The User's Guide's chapter on configuring the system: the start-up files, starting without them, CONFIG.SYS's
+// directives, drivers, multiple configurations, CONFIGURE, the country, keyboard and code pages, and the clock.
+
+[[configuring]]
+== Configuring Your System
+
+indexterm:[configuring]
+Configuring your computer is setting it up so that DOS64, your hardware and your programs work the way you want. It can
+be as simple as changing the prompt, or as large as setting up a network card. DOS64 keeps its configuration in a few
+text files, which it reads each time it starts:
+
+* indexterm:[CONFIG.SYS]CONFIG.SYS sets up the system itself: it loads the drivers of your hardware, sets the country,
+the time zone and DOS64's limits, and names the command interpreter.
+* indexterm:[AUTOEXEC.BAT]AUTOEXEC.BAT is a batch program that COMMAND.COM runs as soon as DOS64 has started. It holds
+the commands you want carried out every time: the search path, the prompt, the keyboard layout, the network.
+* indexterm:[COMMAND.INI]COMMAND.INI holds the settings of COMMAND.COM itself: how its command line edits, how long a
+history it keeps, and many more.
+
+All three are optional. A DOS64 just installed has none of them and works with its own defaults: the United States
+country and keyboard, the UTC time zone, the drivers built into DOS64, and COMMAND.COM as the shell. You add them, or
+let CONFIGURE write them for you, when you want something else.
+
+[cols="1,1",options="header"]
+|===
+|To |See
+|Learn where the files are and in what order DOS64 reads them |<<config-files>>
+|Start DOS64 without some or all of their commands |<<config-bypass>>
+|Change CONFIG.SYS and use its directives |<<config-sys>>
+|Add the driver of a new piece of hardware |<<config-drivers>>
+|Choose between several configurations each time DOS64 starts |<<config-menus>>
+|Change AUTOEXEC.BAT or COMMAND.INI |<<config-autoexec>>
+|Set everything up with a wizard that explains each setting |<<config-configure>>
+|Use your country's formats, keyboard and characters |<<config-country>>
+|Set the clock and the time zone |<<config-clock>>
+|===
+
+CONFIG.SYS controls the basic parts of the system. If you make a mistake in it, DOS64 may not start the way you
+expect. When that happens, start DOS64 without your start-up files, as <<config-bypass>> tells, and correct the
+mistake.
+
+[[config-files]]
+=== The Start-up Files
+
+indexterm:[start-up files]
+When you turn the computer on, its firmware starts the DOS64 loader, and the loader starts DOS64. DOS64 then:
+
+. Shows `Starting DOS64...`, and waits two seconds for you to press kbd:[F5] or kbd:[F8]. While DOS64's logo covers
+the screen, the message is behind it; the keys work all the same.
+. Reads CONFIG.SYS from the root directory of the drive it started from, usually `C:\CONFIG.SYS`. If CONFIG.SYS has a
+start-up menu, DOS64 shows it first and carries out the lines of the configuration you choose.
+. Runs the programs that CONFIG.SYS's INSTALL lines name.
+. Starts the command interpreter, COMMAND.COM, unless CONFIG.SYS names another.
+. COMMAND.COM reads COMMAND.INI, which it looks for next to COMMAND.COM, usually `C:\COMMAND.INI`.
+. COMMAND.COM runs AUTOEXEC.BAT, from the root directory of the same drive, usually `C:\AUTOEXEC.BAT`, and then
+shows its prompt.
+
+The files are plain text. Edit them with a text editor that saves plain text, such as DOS64's own, EDIT; never with a
+word processor, which saves its documents in a format of its own. DOS64 reads CONFIG.SYS only when it starts, so a
+change to it, or to AUTOEXEC.BAT, takes effect the next time DOS64 starts.
+
+indexterm:[LOADER.INI]
+A fourth file, LOADER.INI, holds the settings of the loader itself: the graphics mode DOS64 uses, the logo it shows
+while it starts, and where it writes its start-up messages. It is on the disk's EFI System partition, which has no
+drive letter, so you change it with CONFIGURE, in its Loader category. Type `HELP LOADER.INI` for its settings.
+
+[[config-bypass]]
+=== Starting Without Your Start-up Commands
+
+indexterm:[start-up files,bypassing]
+If DOS64 does not start the way it should, and you think a line of CONFIG.SYS or AUTOEXEC.BAT is the cause, you can
+start DOS64 without their commands. You have three choices:
+
+* Skip CONFIG.SYS and AUTOEXEC.BAT altogether, with kbd:[F5].
+* Have DOS64 ask you about each line of CONFIG.SYS and AUTOEXEC.BAT, with kbd:[F8].
+* Have DOS64 always ask about one line of CONFIG.SYS, by writing a question mark in it.
+
+==== Skipping Your Start-up Files
+
+indexterm:[F5 key,skipping the start-up files]
+To start DOS64 without CONFIG.SYS and AUTOEXEC.BAT:
+
+. Start or restart your computer.
+. As soon as DOS64's logo appears, or the message `Starting DOS64...`, press kbd:[F5].
++
+DOS64 says:
++
+----
+DOS64 is bypassing your CONFIG.SYS and AUTOEXEC.BAT files.
+----
+
+DOS64 starts with its own defaults: no drivers loaded from CONFIG.SYS, the United States country and keyboard, and
+`C:\COMMAND.COM` as the command interpreter. The search path is `C:\DOS64`, so DOS64's commands work. The hardware
+whose drivers CONFIG.SYS loads, such as a network or a sound card, does not work until you start DOS64 normally.
+
+Correct the start-up file, then restart the computer to start DOS64 normally.
+
+==== Confirming Each Line
+
+indexterm:[F8 key,confirming start-up lines]
+To choose which lines of CONFIG.SYS and AUTOEXEC.BAT are carried out:
+
+. Start or restart your computer.
+. As soon as DOS64's logo appears, or the message `Starting DOS64...`, press kbd:[F8].
++
+DOS64 shows each line of CONFIG.SYS in turn, and asks whether to carry it out:
++
+----
+DOS64 will prompt you to confirm each CONFIG.SYS command.
+FILES=255 [Y,N]?
+----
+. Press kbd:[Y] to carry out the line, or kbd:[N] to skip it. You can also press:
++
+* kbd:[Esc] to carry out this line and all the rest of CONFIG.SYS without asking.
+* kbd:[F5] to skip the rest of CONFIG.SYS and all of AUTOEXEC.BAT.
+. When CONFIG.SYS is done, COMMAND.COM asks about AUTOEXEC.BAT:
++
+----
+Process C:\AUTOEXEC.BAT (Y/N)?
+----
++
+Press kbd:[N] to skip it, or kbd:[Y] to go through it in the same way, a line at a time:
++
+----
+KEYB SP (Y/N)?
+----
++
+Press kbd:[Y] or kbd:[N] for each line. kbd:[Esc] or kbd:[Ctrl+C] ends AUTOEXEC.BAT there.
+
+If CONFIG.SYS has a start-up menu, kbd:[F5] and kbd:[F8] work there too: press one of them while the menu is shown.
+
+==== Asking About One Line Every Time
+
+indexterm:[CONFIG.SYS,question mark]
+A line you want to decide on each time DOS64 starts can ask the question by itself. Write a question mark before the
+directive, or just after it:
+
+----
+?DEVICE=C:\DOS64\RAMDRIVE.SYS 4096
+----
+
+DOS64 then asks `DEVICE=C:\DOS64\RAMDRIVE.SYS 4096 [Y,N]?` each time it starts. You can put your own question between
+quotation marks instead:
+
+----
+?"Make a RAM disk"DEVICE=C:\DOS64\RAMDRIVE.SYS 4096
+----
+
+DOS64 then asks `Make a RAM disk (Y/N)?`.
+
+indexterm:[TIMEOUT]
+Normally DOS64 waits for your answer as long as it takes. A `TIMEOUT` line before the question sets how many seconds
+it waits; when the time runs out, the line is carried out:
+
+----
+TIMEOUT 5
+?"Make a RAM disk"DEVICE=C:\DOS64\RAMDRIVE.SYS 4096
+----
+
+==== Taking Away the Wait
+
+indexterm:[SWITCHES]
+The two seconds DOS64 waits for kbd:[F5] and kbd:[F8] can be taken away with a `SWITCHES` line in CONFIG.SYS:
+
+* `SWITCHES=/F` starts without waiting. kbd:[F5] and kbd:[F8] still work if you press them early, while the computer
+starts.
+* `SWITCHES=/N` does not show `Starting DOS64...` and turns kbd:[F5] and kbd:[F8] off altogether.
+
+NOTE: With `SWITCHES=/N`, you cannot skip a CONFIG.SYS that keeps DOS64 from starting. Keep another way to start
+DOS64, such as its installation CD or USB stick, if you use it.
+
+[[config-sys]]
+=== Changing CONFIG.SYS
+
+indexterm:[CONFIG.SYS,editing]
+Each line of CONFIG.SYS is a directive, an equals sign, and the directive's value, such as `FILES=255`. The equals
+sign may be left out or have blanks around it: `FILES 255` and `FILES = 255` are the same. Capital and small letters
+are the same. A line that starts with `REM` or with a semicolon is a comment, which DOS64 passes over; use comments to
+say why a line is there.
+
+DOS64 carries out the lines in the order they come. When a line has a mistake, DOS64 says so as it starts, with the
+number of the line, and carries out the rest of the file:
+
+----
+Error in CONFIG.SYS line 4
+----
+
+To change CONFIG.SYS:
+
+. Make a copy of it, so that you can go back to it:
++
+----
+C:\>COPY C:\CONFIG.SYS C:\CONFIG.OLD
+----
+. Open it in the text editor:
++
+----
+C:\>EDIT C:\CONFIG.SYS
+----
++
+If you have no CONFIG.SYS yet, EDIT starts a new one.
+. Add or change the lines you need, each on a line of its own.
+. Save the file and leave the editor.
+. Restart the computer, so that DOS64 reads the file again: type `REBOOT`, or press kbd:[Ctrl+Alt+Del].
+
+If DOS64 then does not start as it should, start it without CONFIG.SYS, as <<config-bypass>> tells, and copy
+`C:\CONFIG.OLD` back over `C:\CONFIG.SYS`.
+
+TIP: CONFIGURE changes the lines of CONFIG.SYS for you, explaining each setting, and keeps the old file as
+`C:\CONFIG.BAK`. See <<config-configure>>.
+
+==== The Directives You Use Most
+
+indexterm:[CONFIG.SYS,directives]
+These are the CONFIG.SYS directives you are most likely to need. Each has its topic in HELP, such as `HELP FILES`, and
+`HELP CONFIG.SYS` lists them all.
+
+[cols="1,3",options="header"]
+|===
+|Directive |What it is for
+|`BREAK` |Whether kbd:[Ctrl+C] can stop a program at any moment (`BREAK=ON`), or only while it reads the keyboard or
+writes on the screen (`BREAK=OFF`).
+|`BUFFERS` |The size of DOS64's disk cache. See the chapter on memory and speed.
+|`COUNTRY` |The country, its code page, and the file they come from. See <<config-country>>.
+|`DEVICE` |Loads a driver. See <<config-drivers>>.
+|`FILES` |How many files all programs together can have open at once.
+|`INSTALL` |Runs a program once CONFIG.SYS has been read, before the command interpreter starts.
+|`LASTDRIVE` |The last drive letter drivers and commands such as SUBST can use.
+|`MOUSE` |How fast the mouse moves the pointer.
+|`NUMLOCK` |Whether Num Lock is on or off when DOS64 starts.
+|`RTC` |Whether the computer's clock holds local time or UTC. See <<config-clock>>.
+|`SET` |Puts a variable in the environment, for AUTOEXEC.BAT and every program.
+|`SHELL` |The command interpreter, and its options.
+|`SWITCHES` |Options for how DOS64 starts.
+|`TZ` |The time zone. See <<config-clock>>.
+|===
+
+DOS64 takes the CONFIG.SYS files of MS-DOS, PC DOS and DR-DOS. Lines that matter only to those systems' memory, such
+as `DOS=HIGH,UMB` and `STACKS=9,256`, are accepted and do nothing. `DEVICEHIGH` loads a driver as `DEVICE` does, and
+`BUFFERS=20` or `FILES=30` from an old file are harmless: DOS64 never makes its cache or its file table smaller than
+its own.
+
+==== Letting More Files Be Open
+
+indexterm:[FILES]
+DOS64 lets 128 files be open at once, in all programs together. A program that opens many files, such as a database,
+may tell you it needs more. To let up to 255 files be open:
+
+. Add this line to CONFIG.SYS:
++
+----
+FILES=255
+----
+. Restart the computer.
+
+`FILES` takes a number from 8 to 4096.
+
+==== Limiting the Drive Letters
+
+indexterm:[LASTDRIVE]
+Every letter from A: to Z: can be a drive. Some old programs need to know the last letter in use. To make M: the last
+letter:
+
+. Add this line to CONFIG.SYS:
++
+----
+LASTDRIVE=M
+----
+. Restart the computer.
+
+`LASTDRIVE` never takes a letter away from a drive that exists.
+
+==== Setting a Variable for Every Program
+
+indexterm:[SET,in CONFIG.SYS]
+A `SET` line puts a variable in the environment before COMMAND.COM starts, so that it is there for AUTOEXEC.BAT and
+every program. For example, to tell programs to keep their temporary files in `C:\TEMP`:
+
+. Make the directory, if you have not done so:
++
+----
+C:\>MD C:\TEMP
+----
+. Add this line to CONFIG.SYS:
++
+----
+SET TEMP=C:\TEMP
+----
+. Restart the computer.
+
+You can set variables in AUTOEXEC.BAT with the SET command too.
+
+==== Choosing the Command Interpreter
+
+indexterm:[SHELL]
+Without a `SHELL` line, DOS64 starts `C:\COMMAND.COM /P`: COMMAND.COM as the permanent command interpreter, which
+runs AUTOEXEC.BAT. A `SHELL` line gives it other options, or starts another program in its place. For example, to
+have COMMAND.COM run `C:\START.BAT` instead of AUTOEXEC.BAT:
+
+----
+SHELL=C:\COMMAND.COM /P:C:\START.BAT
+----
+
+Type `HELP COMMAND` for COMMAND.COM's other options. If DOS64 cannot start the program a `SHELL` line names, it says
+`Bad or missing Command Interpreter` and asks which one to start instead: type `C:\COMMAND.COM /P`, and correct the
+line.
+
+==== Setting Num Lock and the Mouse
+
+indexterm:[NUMLOCK]indexterm:[MOUSE]
+To have Num Lock off when DOS64 starts, so that the keypad moves the cursor, add `NUMLOCK=OFF` to CONFIG.SYS;
+`NUMLOCK=ON` turns it on. Without the line, DOS64 leaves Num Lock as the computer set it.
+
+To make the mouse pointer move faster, add a `MOUSE` line with the speed across and down, from 1 to 100; 50 is the
+usual speed:
+
+----
+MOUSE=70,70
+----
+
+The speed applies to DOS64's programs and to the DOS programs it runs. Type `HELP MOUSE` for its acceleration
+settings.
+
+[[config-drivers]]
+=== Loading Drivers
+
+indexterm:[drivers]
+A ((driver)) is a program that makes DOS64 work with a piece of hardware, or adds a device or a drive. DOS64 has
+drivers built in for what every computer has: its disks, its keyboard and mouse, its screen, its USB controllers and
+its ports. Other hardware, such as network cards and sound cards, needs a driver loaded from CONFIG.SYS. DOS64's
+drivers are the `.SYS` files in `C:\DOS64`.
+
+The drivers of MS-DOS cannot be used: DOS64's drivers are made for DOS64. DOS64 has its own drivers for the hardware
+it supports, and its DOS programs get what they need from DOS64.
+
+You can load drivers in three ways:
+
+* Let INSTALLHW find the drivers your hardware needs and add them to CONFIG.SYS.
+* Add a `DEVICE` line to CONFIG.SYS yourself.
+* Load a driver at once, without restarting, with DEVLOAD.
+
+==== Finding the Drivers Your Hardware Needs
+
+indexterm:[INSTALLHW]
+INSTALLHW looks at the hardware DOS64 found in your computer, its PCI cards, USB devices and the devices the firmware
+describes, and matches them with DOS64's drivers. It adds the drivers your hardware needs to CONFIG.SYS, and takes out
+the lines of drivers whose hardware is no longer there, as when you have taken a card out.
+
+To set up the drivers of your hardware:
+
+. Type:
++
+----
+C:\>INSTALLHW
+----
++
+INSTALLHW lists the drivers, each with what it does to CONFIG.SYS and the hardware it is for:
++
+--
+* *Add*: a driver that fits hardware this computer has and that CONFIG.SYS does not load yet. It is checked, to be
+added.
+* *Take out*: a driver CONFIG.SYS loads, whose hardware is not there. It is checked, to be taken out. A USB device's
+driver is not checked, as its device may only be unplugged.
+* *Set up*: a driver CONFIG.SYS already loads, whose hardware is there.
+--
++
+.INSTALLHW
+image::configuring-installhw.png[]
+. Use kbd:[Up] and kbd:[Down] to choose a line, and kbd:[Space] to check or uncheck it.
+. Press kbd:[Enter]. INSTALLHW asks whether to write the changes to CONFIG.SYS; press kbd:[Y].
++
+INSTALLHW writes CONFIG.SYS, keeping the old one as `C:\CONFIG.BAK`.
+. Restart the computer. The drivers load as DOS64 starts.
+
+To leave INSTALLHW without changing anything, press kbd:[Esc]. kbd:[F1] tells what the lines and keys are.
+
+INSTALLHW cannot find cards that plug into an ISA slot, as such cards cannot tell what they are. Add their drivers
+yourself, or with CONFIGURE, which asks for their settings.
+
+==== Adding a Driver Yourself
+
+indexterm:[DEVICE]
+To load a driver each time DOS64 starts, add a `DEVICE` line to CONFIG.SYS, with the driver's path and, after it,
+what the driver is to be given. Each driver's topic in HELP, such as `HELP RAMDRIVE.SYS`, tells what it takes.
+
+For example, to make a RAM disk of 16 MB each time DOS64 starts:
+
+. Add this line to CONFIG.SYS:
++
+----
+DEVICE=C:\DOS64\RAMDRIVE.SYS 16384
+----
+. Restart the computer.
++
+As DOS64 starts, the driver says which drive letter its disk got:
++
+----
+RAMDRIVE: RAM disk D:, 16384 KB, 512-byte sectors, 64 directory entries
+----
+
+A driver is loaded as soon as its line is reached, so a line after it can use the drive or device it adds. If DOS64
+cannot load it, it says so and goes on with the next line:
+
+----
+Bad or missing C:\DOS64\RAMDRIV.SYS
+Error in CONFIG.SYS line 2
+----
+
+indexterm:[HIMEM]indexterm:[EMM386]
+If your CONFIG.SYS comes from MS-DOS, its `DEVICE=C:\DOS\HIMEM.SYS` and `DEVICE=C:\DOS\EMM386.EXE` lines can stay,
+with DOS64's paths: `DEVICE=C:\DOS64\HIMEM.EXE` and `DEVICE=C:\DOS64\EMM386.EXE`. On DOS64 they are programs that
+set up the memory of the DOS programs DOS64 runs; the chapter on memory and speed tells more about them.
+
+==== Loading a Driver Without Restarting
+
+indexterm:[DEVLOAD]
+DEVLOAD loads a driver at once, from the command line, as a `DEVICE` line would at start-up. Use it to try a driver
+before you add it to CONFIG.SYS, or to load one you need only now. For example:
+
+----
+C:\>DEVLOAD C:\DOS64\RAMDRIVE.SYS 4096
+RAMDRIVE: RAM disk D:, 4096 KB, 512-byte sectors, 64 directory entries
+C:\DOS64\RAMDRIVE.SYS loaded.
+----
+
+The driver stays loaded until DOS64 restarts. When it cannot be loaded, DEVLOAD says `Bad or missing`, with the
+driver's name and why.
+
+==== Running Programs at Start-up
+
+indexterm:[INSTALL]
+An `INSTALL` line runs a program once CONFIG.SYS has been read, before the command interpreter starts. Give the
+program's full path and its extension, as the search path is not set yet. For example:
+
+----
+INSTALL=C:\DOS64\NLSFUNC.EXE
+----
+
+Up to 16 programs can be run this way. A program you want to run at every start can also go in AUTOEXEC.BAT, which is
+usually simpler.
+
+[[config-menus]]
+=== Using Multiple Configurations
+
+indexterm:[multiple configurations]indexterm:[start-up menu]
+CONFIG.SYS can offer a menu of configurations when DOS64 starts. Use one when you need the computer set up in
+different ways at different times: with the network or without it, with a RAM disk or not, or for each person who
+uses the computer.
+
+A CONFIG.SYS with a menu is made of blocks. Each starts with its name between square brackets, on a line of its own:
+
+* `[MENU]` holds the menu: a `MENUITEM` line for each configuration, and optionally a `MENUDEFAULT` line.
+* `[COMMON]` holds lines carried out whichever configuration is chosen. There may be several `[COMMON]` blocks.
+* Every other block holds the lines of one configuration, and is named by its `MENUITEM` line.
+
+Lines before the first block are carried out whichever configuration is chosen, too.
+
+==== Making a Start-up Menu
+
+indexterm:[MENUITEM]indexterm:[MENUDEFAULT]
+To make a menu that starts DOS64 with or without the network:
+
+. Open CONFIG.SYS in the text editor.
+. Write the blocks, putting the lines you already have in a `[COMMON]` block, or before the first block:
++
+----
+[MENU]
+MENUITEM=NET, Start with the network
+MENUITEM=PLAIN, Start without the network
+MENUDEFAULT=NET, 10
+
+[COMMON]
+FILES=255
+COUNTRY=034,850
+
+[NET]
+DEVICE=C:\DOS64\E1000.SYS
+
+[PLAIN]
+----
++
+Each `MENUITEM` line names a block, then, after a comma, what the menu shows for it. `MENUDEFAULT` names the item
+chosen first, and how many seconds DOS64 waits before it starts with it. The `[PLAIN]` block has no lines: choosing
+it carries out the common lines only.
+. Save the file and restart the computer.
++
+DOS64 shows the menu:
++
+.The start-up menu
+image::configuring-startup-menu.png[]
+. Press the number of a configuration, or move to it with kbd:[Up] and kbd:[Down], and press kbd:[Enter].
++
+If you press nothing, DOS64 starts with the default configuration when the time shown runs out. Any key stops the
+count, and the menu then waits for you.
+
+A menu shows up to nine configurations. `SUBMENU` adds an item that opens another menu, and `MENUCOLOR` sets the
+menu's colours; type `HELP SUBMENU` and `HELP MENUCOLOR` for them. A block can take in the lines of another with
+`INCLUDE`.
+
+==== Doing Different Things in AUTOEXEC.BAT
+
+indexterm:[CONFIG variable]
+DOS64 puts the name of the block you chose in the environment variable `CONFIG`. AUTOEXEC.BAT can test it to do
+different things for each configuration. For example, to start the file server only with the network:
+
+----
+IF "%CONFIG%" == "NET" SERVER
+----
+
+==== Other Ways to Choose
+
+DOS64 also takes the CONFIG.SYS commands DR-DOS used to choose lines: labels, `GOTO`, `GOSUB`, `RETURN`, `SWITCH` to
+choose a label with a key, and `ECHO`, `CLS` and `CPOS` to draw a menu of your own. Type `HELP CONFIG.SYS` and look at
+its Notes and Examples pages for them.
+
+[[config-autoexec]]
+=== Changing AUTOEXEC.BAT and COMMAND.INI
+
+==== AUTOEXEC.BAT
+
+indexterm:[AUTOEXEC.BAT,editing]
+AUTOEXEC.BAT is a batch program like any other: it can hold any command, and any of the batch commands the chapter
+on batch programs describes. COMMAND.COM runs it after CONFIG.SYS, before it shows its first prompt. Use it for the
+commands that set up your session. A usual one:
+
+----
+@ECHO OFF
+PATH %PATH%;C:\UTILS
+PROMPT $P$G
+SET TEMP=C:\TEMP
+KEYB SP
+MIXER /LOAD
+----
+
+The lines:
+
+* `@ECHO OFF` keeps the commands from being shown as they run.
+* `PATH %PATH%;C:\UTILS` makes COMMAND.COM look for programs in `C:\UTILS` too. DOS64 starts with the search path
+`C:\DOS64`; keep `%PATH%` at its start, so that DOS64's commands are still found.
+* `PROMPT $P$G` shows the current drive and directory in the prompt.
+* `SET TEMP=C:\TEMP` names the directory for temporary files.
+* `KEYB SP` installs the Spanish keyboard layout. See <<config-country>>.
+* `MIXER /LOAD` sets the sound volumes as they were saved.
+
+To change AUTOEXEC.BAT:
+
+. Make a copy of it: `COPY C:\AUTOEXEC.BAT C:\AUTOEXEC.OLD`.
+. Open it in the text editor: `EDIT C:\AUTOEXEC.BAT`.
+. Add or change the commands, save the file, and leave the editor.
+. Restart the computer, so that COMMAND.COM runs the new AUTOEXEC.BAT.
+
+==== COMMAND.INI
+
+indexterm:[COMMAND.INI,editing]
+COMMAND.INI holds COMMAND.COM's settings, one on each line, as `Name=Value`. It takes the settings of 4DOS's
+4DOS.INI, so you can use such a file as it is. For example, to start the command line in insert mode, keep a longer
+history of commands, and keep redirection from replacing files:
+
+----
+[COMMAND]
+EditMode=InitInsert
+History=4096
+NoClobber=Yes
+----
+
+COMMAND.COM reads the file each time it starts: after you change it, restart the computer, or type `COMMAND` to start
+another COMMAND.COM with the new settings and `EXIT` to leave it.
+
+Type `HELP COMMAND.INI` for every setting, with its default. The SETDOS command changes many of them while COMMAND.COM
+runs, and CONFIGURE's COMMAND.COM category lists them all, explaining each.
+
+[[config-configure]]
+=== Configuring with CONFIGURE
+
+indexterm:[CONFIGURE]
+CONFIGURE is DOS64's configuration wizard. It asks for each of DOS64's settings on a page of its own, shows what is set
+now, and explains what the setting does. It then writes the lines CONFIG.SYS, AUTOEXEC.BAT and DOS64's other
+settings files need, leaving every other line of them as it was. You do not need to know the directives: CONFIGURE
+knows them.
+
+==== Going Through CONFIGURE
+
+To configure DOS64 with CONFIGURE:
+
+. Type:
++
+----
+C:\>CONFIGURE
+----
++
+The first page lists the categories of settings:
++
+.CONFIGURE's categories
+image::configuring-configure-categories.png[]
+. To go through every page from the first, press kbd:[Enter] with the first category chosen. To go straight to one
+category, choose it with kbd:[Up] and kbd:[Down], then press kbd:[Enter].
+. On each page, read what the setting does, and choose or type its value. The top line names the category, and the
+page's place among its pages.
++
+.A page of CONFIGURE: the country
+image::configuring-configure-country.png[]
+. Press kbd:[Enter], or choose Next, to go to the next page. These keys work on every page:
++
+[cols="1,3"]
+|===
+|kbd:[Enter] or kbd:[Alt+N] |The next page.
+|kbd:[Alt+B] |The page before.
+|kbd:[Ctrl+Home] |The first page, with the categories.
+|kbd:[Ctrl+End] |The last page, with the changes.
+|kbd:[Esc] |Leaves CONFIGURE without changing anything.
+|===
++
+kbd:[Home] and kbd:[End] alone also go to the first and the last page, except while a field to type in has the
+cursor, where they move it to the start and the end of the field.
++
+What you choose is kept as you go back and forth. Pages that do not apply are passed over: the network's pages when
+no network card's driver is chosen, for instance.
+. On the last page, Changes, read the list of changes. Each file is named, with the lines it gains, marked `+`, and
+the lines it loses, marked `-`.
++
+.CONFIGURE's changes
+image::configuring-configure-changes.png[]
+. Choose Write and press kbd:[Enter] to make the changes, or press kbd:[Esc] to leave everything as it was.
++
+CONFIGURE says what it wrote:
++
+----
+CONFIGURE: C:\CONFIG.SYS written
+CONFIGURE: C:\AUTOEXEC.BAT written
+CONFIGURE: the settings take effect when DOS64 starts again
+----
++
+When you changed only the VDM's settings, those of DOS programs, CONFIGURE says instead
+`CONFIGURE: the VDM's settings take effect from the next DOS program`, and there is no need to restart.
+. Restart the computer, unless CONFIGURE said only that.
+
+CONFIGURE keeps each file's old copy, with the extension `.BAK`: `C:\CONFIG.BAK`, `C:\AUTOEXEC.BAK`, and so on. To go
+back to the old configuration, copy it over the new file. If your CONFIG.SYS has a start-up menu, CONFIGURE puts its
+settings where every configuration gets them: before the first block, or in a `[COMMON]` block.
+
+==== CONFIGURE's Categories
+
+[cols="1,3",options="header"]
+|===
+|Category |Its pages
+|Regional settings |The country, the code page and the keyboard layout. See <<config-country>>.
+|Time |The time zone, whether the computer's clock holds local time or UTC, and setting the clock from a time server.
+See <<config-clock>>.
+|Screen |25, 43 or 50 lines on the screen, and whether to load ANSI.SYS, for programs that colour their output and
+move the cursor as terminals do.
+|System |kbd:[Ctrl+C] checking, the disk cache, the open files, the last drive letter, Num Lock, the mouse's speed and
+acceleration, the command interpreter, and the start-up switches.
+|Loader |The loader's settings: where the start-up messages go, the logo shown while DOS64 starts, the graphics mode,
+and two settings for computers whose firmware has trouble starting DOS64.
+|Hardware |The drivers of your hardware, as INSTALLHW finds them, and the settings of ISA network cards.
+|Network |For each network card, whether it gets its address from the network (DHCP) or has a fixed one, whether to
+load the network client, which connects other computers' shares, and whether to start the file server.
+|Serial ports |The speed and other settings of each serial port.
+|Disks |Protection of deleted files for UNDELETE, MIRROR, XDF diskettes, and the disk security that LOGIN uses.
+|VDM |Every setting of the virtual DOS machine that runs DOS programs.
+|COMMAND.COM |The prompt, with a preview of it, and every setting of COMMAND.INI.
+|Start-up |Loading the saved sound volumes, and starting MAXVIEW, the graphical shell, when DOS64 starts.
+|Review |The changes.
+|===
+
+For each page and what it sets, type `HELP CONFIGURE` and look at its Pages page.
+
+[[config-country]]
+=== Setting Up Your Country and Keyboard
+
+indexterm:[country]indexterm:[code page]indexterm:[keyboard layout]
+DOS64 adapts to the country you are in and the language you write. Three settings do it:
+
+* The ((country)) decides how dates, times, numbers and money are written, and how names are sorted and put in
+capitals. Germany writes 21.12.2026, the United States 12-21-2026.
+* The ((code page)) is the set of 256 characters that text files and the screen use: which letters, accents and
+symbols the bytes 128 to 255 stand for. Code page 437 is the original PC's; 850 has most Western European letters, and
+858 adds the euro sign to it. Each country has the code pages that suit it.
+* The ((keyboard layout)) decides which character each key types, as printed on the keyboards of that language.
+
+indexterm:[COUNTRY.SYS]indexterm:[KEYBOARD.SYS]
+The countries and their code pages are in `C:\DOS64\COUNTRY.SYS`, and the keyboard layouts in
+`C:\DOS64\KEYBOARD.SYS`. Each keyboard layout works with any code page: when the code page changes, the keys type
+that code page's characters.
+
+[cols="1,2",options="header"]
+|===
+|Command or line |What it sets
+|`COUNTRY=` in CONFIG.SYS |The country and code page DOS64 starts with.
+|`KEYB` |The keyboard layout.
+|`NLSFUNC` |Lets the country and code page be changed while DOS64 runs.
+|`CHCP` |The code page, while DOS64 runs.
+|`COUNTRY` |The country, while DOS64 runs.
+|`MODE CON CP` |The screen's code page, and the fonts of code pages.
+|===
+
+==== Setting Up a Non-US Country and Keyboard
+
+indexterm:[COUNTRY,in CONFIG.SYS]indexterm:[KEYB]indexterm:[NLSFUNC]
+This task sets DOS64 up for Spain: the Spanish formats in code page 850, and the Spanish keyboard. For another
+country, use its country code and keyboard code instead: the tables after the task list some of them, and
+`HELP COUNTRY.SYS` and `HELP KEYB` tell more.
+
+. Open CONFIG.SYS in the text editor:
++
+----
+C:\>EDIT C:\CONFIG.SYS
+----
+. Add a `COUNTRY` line with the country code and the code page, and an `INSTALL` line for NLSFUNC, so that the code
+page can be changed later:
++
+----
+COUNTRY=034,850
+INSTALL=C:\DOS64\NLSFUNC.EXE
+----
++
+If you leave the code page out, as in `COUNTRY=034`, DOS64 takes the country's own.
+. Save CONFIG.SYS, and open AUTOEXEC.BAT:
++
+----
+C:\>EDIT C:\AUTOEXEC.BAT
+----
+. Add a `KEYB` line with the keyboard code:
++
+----
+KEYB SP
+----
+. Save AUTOEXEC.BAT and restart the computer.
+. Check the settings:
++
+----
+C:\>COUNTRY
+Country code: 34
+
+C:\>CHCP
+Active code page: 850
+
+C:\>KEYB
+Current keyboard code: SP  code page: 850
+Current CON code page: 850
+----
++
+The `DATE` command now shows and asks for the date in the Spanish order, day first.
+
+CONFIGURE does the same in its Regional settings category: the Country page writes the `COUNTRY` line, and the
+Keyboard page the `KEYB` line, as `KEYB SP,850`.
+
+If DOS64 cannot use the country or the code page, it says `Invalid country code or code page` as it starts, and
+keeps the United States. If KEYB cannot use the keyboard code, it says `Invalid keyboard code specified`.
+
+Some countries and their codes:
+
+[cols="2,1,1,1",options="header"]
+|===
+|Country |Country code |Code pages |Keyboard code
+|Belgium |032 |850, 858, 437 |BE
+|Brazil |055 |850, 860, 437 |BR
+|Canada (French) |002 |863, 850 |CF
+|Denmark |045 |850, 865 |DK
+|France |033 |850, 858, 437 |FR
+|Germany |049 |850, 858, 437 |GR
+|Italy |039 |850, 858, 437 |IT
+|Latin America |003 |850, 437 |LA
+|Netherlands |031 |850, 858, 437 |NL
+|Norway |047 |850, 865 |NO
+|Portugal |351 |860, 850, 858 |PO
+|Spain |034 |850, 858, 437 |SP
+|Sweden |046 |850, 437 |SV
+|Switzerland |041 |850, 858, 437 |SF, SG
+|United Kingdom |044 |437, 850 |UK
+|United States |001 |437, 850 |US
+|===
+
+The first code page of each country is the one DOS64 takes when `COUNTRY` gives none.
+
+==== Switching Between Your Layout and the US One
+
+indexterm:[KEYB,switching layouts]
+Once KEYB has installed a layout, you can switch to the United States layout and back at any time:
+
+* kbd:[Ctrl+Alt+F1] switches to the US layout.
+* kbd:[Ctrl+Alt+F2] switches back to the layout KEYB installed.
+
+DOS programs that DOS64 runs get the same layout.
+
+==== Changing the Code Page
+
+indexterm:[CHCP]
+To change the code page while DOS64 runs, NLSFUNC must have been run, from CONFIG.SYS as in the task above, or by
+typing `NLSFUNC`. Then:
+
+. Type `CHCP` and the code page:
++
+----
+C:\>CHCP 858
+----
++
+The screen, the keyboard and the country's formats change together to the new code page.
+. To see the code page in use, type `CHCP` alone:
++
+----
+C:\>CHCP
+Active code page: 858
+----
+
+The code page must be one the country has in COUNTRY.SYS. Without NLSFUNC, CHCP says `NLSFUNC not installed`.
+
+indexterm:[MODE,code pages]
+MODE changes only the screen's code page, and does not need NLSFUNC:
+
+----
+C:\>MODE CON CP SELECT=850
+MODE select code page function completed
+----
+
+`MODE CON CP` shows the code page in use and those prepared. Type `HELP MODE` for preparing the fonts of other code
+pages.
+
+==== Changing the Country
+
+indexterm:[COUNTRY command]
+The COUNTRY command changes the country while DOS64 runs, once NLSFUNC has been run. For example, to use the formats
+of the United Kingdom:
+
+----
+C:\>COUNTRY 44
+----
+
+When the new country does not have the code page in use, DOS64 changes to the country's own code page too. The
+change lasts until DOS64 restarts; the `COUNTRY` line of CONFIG.SYS sets the country DOS64 starts with.
+
+[[config-clock]]
+=== Setting the Clock and the Time Zone
+
+indexterm:[clock]indexterm:[time zone]
+DOS64 keeps the time in ((UTC)), the time of the world's clocks, and gives you and your programs local time, in your
+time zone. It knows the time zones of the whole world, with their summer time, which comes and goes by itself on the
+right days. Until you set the time zone, DOS64 takes it to be UTC.
+
+==== Setting the Time Zone
+
+indexterm:[TZ]
+Time zones are named by an area and a city in it, as `Europe/Madrid`, `America/New_York` or `Asia/Kolkata`: choose
+the city of your zone, usually the largest city in your country or region. The zones are the files in
+`C:\DOS64\ZONEINFO`; `DIR C:\DOS64\ZONEINFO\EUROPE` lists those of Europe, for example.
+
+To set the time zone:
+
+. Add a `TZ` line to CONFIG.SYS, with the zone's name:
++
+----
+TZ=Europe/Madrid
+----
+. Restart the computer.
+
+`TIMEZONE=` is the same as `TZ=`. If DOS64 does not know the zone, it says `Error in CONFIG.SYS line` with the line's
+number, and keeps UTC.
+
+CONFIGURE sets the time zone in its Time category: choose the area on one page, and the city on the next.
+
+==== Telling DOS64 What the Computer's Clock Holds
+
+indexterm:[RTC]
+The computer has a clock of its own, which keeps the time while it is off. DOS64 reads it when it starts. Windows
+keeps local time in it, Linux and macOS keep UTC. DOS64 takes it to hold local time, as DOS and Windows do. If your
+computer also starts Linux or macOS, tell DOS64 that its clock holds UTC:
+
+. Add this line to CONFIG.SYS:
++
+----
+RTC=UTC
+----
+. Restart the computer.
+
+With local time, DOS64 moves the computer's clock an hour forward or back itself when summer time starts and ends. If
+the computer also starts Windows, which does the same, the clock may be moved twice; set the time again if it is.
+
+==== Setting the Date and Time
+
+indexterm:[DATE]indexterm:[TIME]
+To set the time:
+
+. Type:
++
+----
+C:\>TIME
+Mon  Dec 21, 2026  10:30:12
+
+New time (hh:mm:ss):
+----
+. Type the new time, in hours, minutes and seconds, and press kbd:[Enter]. Press kbd:[Enter] alone to keep the time
+as it is.
+
+You can also give the time on the command line, as `TIME 10:45`. DATE shows the date and asks for a new one in the
+same way, in your country's order of day, month and year; `DATE 2026-12-21` sets the date in any country. DOS64 writes
+the new date and time in the computer's clock, so they stay set when you restart.
+
+==== Setting the Clock from the Network
+
+indexterm:[NTP]
+If your computer is on a network that reaches the Internet, NTP sets the clock from a time server, to within a
+fraction of a second:
+
+----
+C:\>NTP
+----
+
+NTP asks the time servers the network gives, then public ones, and says how far the clock was from the right time. To
+set the clock each time DOS64 starts, add an `NTP` line to AUTOEXEC.BAT; the driver of your network card must be
+loaded from CONFIG.SYS. To keep it right while DOS64 runs, use `NTP /R`, which stays in memory and sets the clock
+again every hour. CONFIGURE's Time category adds either line for you. Type `HELP NTP` for its other switches, and see
+the chapter on connecting computers for setting up the network.

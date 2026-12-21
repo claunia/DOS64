@@ -1,0 +1,871 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The User's Guide's chapter on connecting computers: the network card's driver, the address, names, PING, the
+// shares of other computers and DOS64's own, FTP, TELNET, WGET, the clock from the network, and FILELINK's cable.
+
+[[network]]
+== Connecting Computers
+
+DOS64 can work with other computers in two ways: through a network, as offices and homes have them, and through a
+cable joining two computers' serial ports.
+
+Through the network, you can:
+
+* Use the files of another computer, a Windows computer, a Linux computer running Samba, a file server or another
+DOS64, as a drive of your own, such as F:.
+* Print on a printer that another computer shares.
+* Share your own directories with the other computers of the network.
+* Send and receive files with FTP, and download them from the Web with WGET.
+* Work on another computer from your keyboard with TELNET.
+* Set your computer's clock from a time server.
+
+Through a cable, FILELINK sends files from one computer to the other, even when one of them runs DR DOS 6.
+
+This chapter takes you through each of these tasks, starting with what makes the network work: the network card's
+driver and its address.
+
+=== What You Need for the Network
+
+To use a network, you need:
+
+* A network card, or a network adapter plugged in by USB, that DOS64 has a driver for, connected by its cable to the
+network. "`Installing the Network Card's Driver`" lists the cards.
+* An address for the card on the network. Most networks have a DHCP server, usually the router at home or the
+office's, that gives one: then you have nothing to set. Otherwise, the network's administrator gives you a fixed
+address, with the network's other settings.
+* For the files and printers of other computers, the network client, SMB.SYS, and a user name and password that
+those computers accept.
+
+=== Installing the Network Card's Driver
+
+indexterm:[network card,driver]
+indexterm:[driver,network card]
+Each network card needs its driver, a file ending in .SYS in the \DOS64 directory. A driver takes every card it
+knows: when your computer has two cards of the same kind, one driver serves both. Each card becomes a network
+interface, named eth0 for the first, eth1 for the second, and so on.
+
+DOS64 has drivers for these cards:
+
+[cols="1,3",options="header"]
+|===
+|Driver |Cards
+|3C905.SYS |3Com EtherLink XL (3C900, 3C905, 3C905B, 3C905C)
+|ASIX.SYS |USB adapters with ASIX's AX88172, AX88178 and AX88772 chips
+|AX88179.SYS |USB 3.0 gigabit adapters with ASIX's AX88179 or AX88178A chips
+|E1000.SYS |Intel's 8254x gigabit cards (82540 to 82547)
+|E1000E.SYS |Intel's 8257x gigabit cards (82571 to 82574, 82583)
+|EEPRO100.SYS |Intel EtherExpress PRO/100
+|IGB.SYS |Intel 82575, 82576, 82580, I350, I210 and I211
+|IPHETH.SYS |An iPhone sharing its connection by USB
+|NE2000.SYS |NE2000 cards and their clones, on PCI or ISA
+|PCNET.SYS |AMD PCnet-PCI cards
+|RHINE.SYS |VIA Rhine, Rhine-II and Rhine-III
+|ROCKER.SYS |QEMU's rocker switch
+|RTL8125.SYS |Realtek RTL8125 2.5 gigabit cards
+|RTL8139.SYS |Realtek RTL8139 and its clones
+|RTL8152.SYS |USB adapters with Realtek's RTL8152, RTL8153 or RTL8156 chips
+|RTL8168.SYS |Realtek RTL8168, RTL8111 and RTL8411 gigabit cards
+|TG3.SYS |Broadcom Tigon3 cards (BCM5700 to BCM5704)
+|TULIP.SYS |DEC Tulip cards (21040, 21041, 21140, 21142, 21143)
+|USBNET.SYS |USB network adapters and phones that share their connection (CDC-ECM, CDC-NCM, RNDIS)
+|VIRTIO.SYS |The virtio network cards of virtual machines
+|VMXNET3.SYS |VMware's vmxnet3 virtual card
+|WD8003.SYS |Western Digital and SMC WD8003E, on ISA
+|XENNET.SYS |The network of a Xen virtual machine
+|===
+
+You do not have to know which of these your card is: INSTALLHW and CONFIGURE find it for you. The driver is loaded
+by a DEVICE= line in your CONFIG.SYS file, so it loads every time DOS64 starts.
+
+==== Finding the Driver with INSTALLHW
+
+indexterm:[INSTALLHW]
+INSTALLHW looks at the cards and devices your computer has, and adds to CONFIG.SYS the lines of the drivers they
+need. It finds network cards on PCI and PCI Express, and network adapters on USB.
+
+To add the network card's driver with INSTALLHW:
+
+. At the command prompt, type:
++
+----
+INSTALLHW
+----
++
+INSTALLHW shows a list of drivers. The drivers that fit your hardware and are not loaded yet are checked, to be
+added.
++
+.INSTALLHW with a network card's driver to add
+image::network-installhw.png[]
+. Check that your network card's driver is in the list, and checked. To check or uncheck a driver, move to it with
+kbd:[Up] or kbd:[Down] and press kbd:[Space].
+. Press kbd:[Enter], and answer the question to write CONFIG.SYS. INSTALLHW keeps the old file as CONFIG.BAK.
+. Restart DOS64. As the driver loads, it shows the card it found: its interface, eth0, its name and its Ethernet
+address.
+
+Notes:
+
+* INSTALLHW also offers the drivers of your other hardware, such as the sound card. Leave them checked if you want
+them too.
+* ISA cards cannot be found this way. See "`Using an ISA Network Card`".
+* For INSTALLHW's other switches, type `HELP INSTALLHW`.
+
+==== Choosing the Driver with CONFIGURE
+
+indexterm:[CONFIGURE,network]
+CONFIGURE offers the same drivers on its Drivers page, in its Hardware category, and goes on to the network's pages
+when you choose a network card's driver.
+
+To choose the driver with CONFIGURE:
+
+. At the command prompt, type:
++
+----
+CONFIGURE
+----
+. Press kbd:[Enter] to go through the pages, or choose Hardware on the Categories page, until you reach the Drivers
+page.
+. Move to your network card's driver and press kbd:[Space] to check it.
+. Press kbd:[Enter] to go on. CONFIGURE then shows the Network card page, described in "`Getting an Address`".
+. On the last page, check the changes CONFIGURE lists and choose Write.
+. Restart DOS64.
+
+==== Using an ISA Network Card
+
+indexterm:[NE2000.SYS]
+indexterm:[WD8003.SYS]
+indexterm:[ISA network card]
+An ISA card, an NE2000 or a WD8003E, cannot be found by INSTALLHW or CONFIGURE: you tell its driver where the card
+is, with the I/O port and the interrupt (IRQ) the card is set to. The card's own setup program, or its jumpers, tell
+you which these are.
+
+To set up an ISA card:
+
+. Start CONFIGURE, and check NE2000.SYS or WD8003.SYS on the Drivers page.
+. On the next pages, type the card's I/O port, such as 300, and its IRQ, such as 10. For a WD8003E, type also the
+address of its memory, such as D0000.
+. On the last page, choose Write, and restart DOS64.
+
+The line CONFIGURE writes in CONFIG.SYS looks like this:
+
+----
+DEVICE=C:\DOS64\NE2000.SYS /IO:300 /IRQ:10
+----
+
+You can also type that line in CONFIG.SYS yourself, with EDIT. For the switches of these drivers, type
+`HELP NE2000.SYS`.
+
+==== Loading the Driver without Restarting
+
+indexterm:[DEVLOAD]
+When you have just plugged in a USB adapter, or want to try a driver before adding it to CONFIG.SYS, you can load it
+from the command prompt with DEVLOAD.
+
+To load a driver at once, type DEVLOAD and the driver's file. For example, for an RTL8139 card:
+
+----
+DEVLOAD C:\DOS64\RTL8139.SYS
+----
+
+The driver stays loaded until DOS64 restarts. A driver for PCI cards that finds none of its cards does not stay
+loaded. The USB drivers stay loaded, and take each adapter as you plug it in.
+
+=== Getting an Address
+
+indexterm:[IP address]
+indexterm:[DHCP]
+Every computer on a network has an address, such as 192.168.1.37, that the others reach it at. With the address
+come three other settings:
+
+* The subnet mask, such as 255.255.255.0, which says which addresses are on the same network.
+* The router, or gateway, which takes what goes to other networks, such as the Internet.
+* The DNS servers, which turn names, such as www.example.com, into addresses.
+
+Most networks have a DHCP server, which lends each computer an address and the other settings as it starts. DOS64
+asks for them by itself: when you loaded the network card's driver, you have nothing else to set.
+
+==== Giving a Card a Fixed Address
+
+indexterm:[NET.CFG]
+A network without a DHCP server, or a computer that the others must always find at the same address, needs a fixed
+address. The network's administrator tells you the address, the subnet mask, the router and the DNS servers to use.
+
+To give a card a fixed address:
+
+. Start CONFIGURE, and go to the Network card page, in the Network category.
++
+.CONFIGURE's Network card page
+image::network-configure-card.png[]
+. Choose "`A fixed address, typed on the next page`", and press kbd:[Enter].
+. On the Network card's address page, type the IP address, the subnet mask, the router and up to three DNS servers,
+separated by blanks. You may leave the router and the DNS servers empty on a network that does not reach others.
++
+.CONFIGURE's Network card's address page
+image::network-configure-address.png[]
+. When your computer has more cards, CONFIGURE asks the same for each. Choose DHCP for those that get their address
+from a DHCP server.
+. On the last page, choose Write, and restart DOS64.
+
+CONFIGURE keeps the address in the file NET.CFG, in the \DOS64 directory. DOS64 reads it as it starts. A NET.CFG with
+a fixed address looks like this:
+
+----
+Protocol TCPIP
+    IP_Address 192.168.1.20
+    IP_Netmask 255.255.255.0
+    IP_Router 192.168.1.1
+    DNS_Server 192.168.1.1
+    Bind E1000
+----
+
+Bind names the card, by its driver's name. You can write NET.CFG yourself with EDIT: its settings start at the left
+margin and their values are indented below them. Two more values are useful there: Host_Name, the name your computer
+gives itself on the network, and Domain_Name, the domain added to names that have no dot in them.
+
+==== Seeing the Address with IPCONFIG
+
+indexterm:[IPCONFIG]
+IPCONFIG shows the address each card has, whether DHCP gave it or NET.CFG.
+
+To see your computer's address, type:
+
+----
+IPCONFIG
+----
+
+IPCONFIG lists each card with its address, its subnet mask and its router (the default gateway):
+
+----
+C:\>IPCONFIG
+
+DOS64 IP Configuration
+
+Ethernet adapter eth0:
+
+        Connection-specific DNS Suffix. . . : home.lan
+        IP Address. . . . . . . . . . . . . : 192.168.1.37
+        Subnet Mask . . . . . . . . . . . . : 255.255.255.0
+        Default Gateway . . . . . . . . . . : 192.168.1.1
+----
+
+To see everything, the DNS servers and the DHCP lease included, type:
+
+----
+IPCONFIG /ALL
+----
+
+IPCONFIG /ALL adds the computer's name, the card's driver and Ethernet address, whether the card uses DHCP, the DHCP
+server, the DNS servers, the time servers the DHCP server gave, when the lease ends, and how much the card has sent
+and received:
+
+----
+C:\>IPCONFIG /ALL
+
+DOS64 IP Configuration
+
+        Host Name . . . . . . . . . . . . . : DOS64
+
+Ethernet adapter eth0:
+
+        Connection-specific DNS Suffix. . . : home.lan
+        Description . . . . . . . . . . . . : E1000 network card
+        Physical Address. . . . . . . . . . : 52-54-00-12-34-56
+        Dhcp Enabled. . . . . . . . . . . . : Yes
+        IP Address. . . . . . . . . . . . . : 192.168.1.37
+        Subnet Mask . . . . . . . . . . . . : 255.255.255.0
+        Default Gateway . . . . . . . . . . : 192.168.1.1
+        DHCP Server . . . . . . . . . . . . : 192.168.1.1
+        DNS Servers . . . . . . . . . . . . : 192.168.1.1
+        Lease Expires . . . . . . . . . . . : in 23 hours 58 minutes
+        Packets . . . . . . . . . . . . . . : 214 received, 187 sent
+        Bytes . . . . . . . . . . . . . . . : 61344 received, 15210 sent
+----
+
+Notes:
+
+* A card whose cable is not plugged in shows "`Media disconnected`".
+* When a card has no address, 0.0.0.0, the DHCP server has not answered yet. Wait a few seconds and type IPCONFIG
+again; if it still has none, check the cable and see "`Renewing the Address`".
+* When IPCONFIG lists no adapter at all, no network card's driver is loaded. See "`Installing the Network Card's
+Driver`".
+
+==== Renewing the Address
+
+A card's address from DHCP is lent for a time, the lease, which DOS64 renews by itself. You may want to ask for a new
+one at once, after you plugged the cable into another network, or when the card got no address as DOS64 started.
+
+To get a new address from the DHCP server, type:
+
+----
+IPCONFIG /RENEW
+----
+
+IPCONFIG asks the DHCP server again for every card that uses DHCP, and shows the new addresses. To give the
+addresses back, without asking for new ones, type `IPCONFIG /RELEASE`. Either may name one card, such as
+`IPCONFIG /RENEW eth0`. A card with a fixed address has no lease to renew.
+
+For IPCONFIG's other switches, type `HELP IPCONFIG`.
+
+=== Using Names on the Network
+
+indexterm:[DNS]
+indexterm:[names,computer]
+Wherever a command asks for a computer, you can type its address, such as 192.168.1.10, or its name, such as
+www.example.com or FILESRV. DOS64 asks the DNS servers for the address of a name: those of NET.CFG, or else those the
+DHCP server gave. IPCONFIG /ALL shows which they are.
+
+A name without a dot, such as FILESRV, gets the network's domain added, the DNS suffix that IPCONFIG shows, so that
+FILESRV is looked for as FILESRV.home.lan. Many routers at home and DNS servers at the office know the computers of
+their network this way. When the DNS server does not know a computer, use its address: IPCONFIG on DOS64, or the
+computer's own network settings, tell you what it is.
+
+=== Checking the Connection with PING
+
+indexterm:[PING]
+PING asks another computer to answer, and shows how long each answer takes. It tells you whether the network works,
+and whether a computer can be reached.
+
+To check the connection:
+
+. Ping your router first, at the address IPCONFIG shows as the default gateway. For example, type:
++
+----
+PING 192.168.1.1
+----
++
+PING sends four requests, one a second, and shows each answer:
++
+----
+C:\>PING 192.168.1.1
+
+Pinging 192.168.1.1 with 32 bytes of data:
+Reply from 192.168.1.1: bytes=32 time<1ms TTL=64
+Reply from 192.168.1.1: bytes=32 time<1ms TTL=64
+Reply from 192.168.1.1: bytes=32 time=1ms TTL=64
+Reply from 192.168.1.1: bytes=32 time<1ms TTL=64
+
+Ping statistics for 192.168.1.1:
+    Packets: Sent = 4, Received = 4, Lost = 0 (0% loss),
+Approximate round trip times in milli-seconds:
+    Minimum = 0ms, Maximum = 1ms, Average = 0ms
+----
+. When the router answers, ping a computer by its name, such as `PING www.example.com`. An answer tells you that the
+DNS servers work too.
+
+Notes:
+
+* "`Request timed out.`" means that no answer came back: the computer is off, it is not on your network, or it does
+not answer pings, as many Windows computers do not.
+* "`Ping request could not find host`" means that the DNS servers do not know the name, or cannot be reached.
+* When no card has an address, PING says so. See "`Seeing the Address with IPCONFIG`".
+* `PING -t` pings until you press kbd:[Ctrl+C]. For PING's other switches, type `HELP PING`.
+
+=== Using the Files of Other Computers
+
+indexterm:[network drive]
+indexterm:[share]
+Windows, Samba on Linux, file servers and DOS64 itself share their directories and printers with the network. Each
+shared directory or printer, a share, has a name, and you name it with the computer's: `\\FILESRV\PUBLIC` is the
+share PUBLIC of the computer FILESRV. DOS64 connects a share to a drive letter, such as F:, and you then use it as
+any other drive: DIR, COPY, EDIT and all your programs, DOS programs too, work on its files.
+
+The computers speak SMB with each other, the protocol of Windows' file sharing. DOS64 speaks every version Windows
+and Samba use, with the signing and encryption they ask for.
+
+==== Loading the Network Client
+
+indexterm:[SMB.SYS]
+The network client, SMB.SYS, connects the shares. It is a driver, loaded by CONFIG.SYS after the network card's.
+
+To load the network client with CONFIGURE:
+
+. Start CONFIGURE, and go to the Network client page, in the Network category. CONFIGURE shows the page once a
+network card's driver is chosen.
+. Choose "`Yes: SMB.SYS in CONFIG.SYS, after the network cards' drivers`".
+. On the last page, check the changes CONFIGURE lists and choose Write. CONFIGURE adds this line to CONFIG.SYS, after
+the line of your network card's driver:
++
+----
+DEVICE=C:\DOS64\SMB.SYS
+----
+. Restart DOS64.
+
+You can also add the line yourself: type `EDIT C:\CONFIG.SYS`, add the line after the one of your network card's
+driver, save the file, leave EDIT and restart DOS64.
+
+To load it at once, without restarting, type `DEVLOAD C:\DOS64\SMB.SYS`. When SMB.SYS is not loaded, the NET commands
+that use other computers' shares say that the network client is not loaded.
+
+==== Logging On
+
+indexterm:[NET LOGON]
+indexterm:[NET,LOGON]
+A computer that shares files asks who you are: a user name, and a password. On a network with a domain, such as an
+office's, the user is the domain's, written as _domain_\_user_. You can give the user each time you connect a share,
+or once with NET LOGON, which every later connection uses.
+
+To log on:
+
+. Type NET LOGON, your user name and a question mark, which has NET ask for the password. For example:
++
+----
+NET LOGON ANNA ?
+----
+. Type your password and press kbd:[Enter]. The password is not shown as you type it.
++
+----
+C:\>NET LOGON ANNA ?
+Type your password:
+You are logged on as ANNA.
+The command completed successfully.
+----
+
+Notes:
+
+* DOS64 keeps your user and password in memory until you log off or restart. It never writes them on the disk.
+* Without a logon, DOS64 connects as nobody, anonymously, which some servers allow for their public shares.
+* To log off, type `NET LOGOFF`. It also disconnects every network drive and printer, after asking.
+
+==== Seeing What a Computer Shares
+
+indexterm:[NET VIEW]
+indexterm:[NET,VIEW]
+To list a computer's shares, type NET VIEW and the computer's name, after two backslashes. For example:
+
+----
+NET VIEW \\FILESRV
+----
+
+NET VIEW lists each share with its type, Disk for a directory or Print for a printer, and its comment. DOS64 does not
+list the computers of the network: you name the computer.
+
+==== Connecting a Network Drive
+
+indexterm:[NET USE]
+indexterm:[NET,USE]
+To connect a share as a drive:
+
+. Type NET USE, the drive letter, and the share. For example, to connect the share PUBLIC of FILESRV as drive F:,
+type:
++
+----
+NET USE F: \\FILESRV\PUBLIC
+----
++
+When the share is connected, NET says:
++
+----
+The command completed successfully.
+----
+. Use the drive as any other. For example, type `DIR F:` to see its files.
+
+Notes:
+
+* To have NET choose the drive letter, type an asterisk in its place: `NET USE * \\FILESRV\PUBLIC` takes the highest
+free letter, and says which:
++
+----
+C:\>NET USE * \\FILESRV\PUBLIC
+Drive Z: is now connected to \\FILESRV\PUBLIC.
+
+The command completed successfully.
+----
+* To connect as another user than the one you logged on as, add /USER: and the user, and a question mark for the
+password: `NET USE F: \\FILESRV\DATA ? /USER:OFFICE\ANNA`.
+* The drive letters you can use go from C: to the one CONFIG.SYS's LASTDRIVE= gives, Z: unless it says otherwise.
+* To see your connections, type `NET USE` alone. It lists each drive and printer with the share it is connected to.
+* When a server cannot be reached, NET says "`Error 53`"; when it refuses your user or password, "`Error 65`"; and when
+the share does not exist, "`Error 67`".
+* The drive stays connected until you disconnect it or restart DOS64. To connect it every time, put the NET USE
+command in AUTOEXEC.BAT, after a NET LOGON command.
+
+==== Disconnecting a Network Drive
+
+To disconnect a drive, type NET USE, the drive letter, and /DELETE. For example:
+
+----
+C:\>NET USE F: /DELETE
+F: was deleted successfully.
+----
+
+A drive with files open on it is not disconnected: close the program that uses them first.
+
+==== Changing Your Password on a Server
+
+indexterm:[NET PASSWORD]
+To change your password on a computer, type NET PASSWORD and the computer:
+
+----
+NET PASSWORD \\FILESRV
+----
+
+NET asks for your old password, then twice for the new one, without showing them. It changes the password of the
+user you logged on as, unless you name another after the computer: `NET PASSWORD \\FILESRV ANNA`. Without a computer,
+NET PASSWORD changes the password on the computer of your first network drive.
+
+==== Printing on a Network Printer
+
+indexterm:[network printer]
+indexterm:[NET USE,printers]
+A printer that another computer shares can take the place of LPT1, LPT2 or LPT3. What you print there, with COPY,
+PRINT or any program, goes to the shared printer.
+
+To use a network printer:
+
+. Connect the printer share to LPT1. For example, for the printer LASER of FILESRV, type:
++
+----
+NET USE LPT1: \\FILESRV\LASER
+----
+. Print as you would on a printer of your own. For example, to print REPORT.TXT, type:
++
+----
+COPY REPORT.TXT LPT1
+----
++
+The server prints each job when the program that prints closes the printer or ends.
+. To have LPT1 print on your own printer port again, type:
++
+----
+NET USE LPT1: /DELETE
+----
+
+DOS programs print on the network printer too, when they print on LPT1 or PRN.
+
+For NET's other commands and switches, type `HELP NET`.
+
+=== Sharing Your Files with Other Computers
+
+indexterm:[SERVER]
+indexterm:[file server]
+DOS64's file server, SERVER, shares your directories with the other computers of the network: Windows computers,
+Linux computers and other DOS64 computers connect them as they connect any shared directory. SERVER stays in memory,
+and serves them while you go on working.
+
+Only the people you give an account to can use your shares. DOS64 has no permissions of its own for each file: a
+person who connects a share can read, change and delete its files.
+
+==== Starting the File Server
+
+indexterm:[NET START SERVER]
+To start the file server, type:
+
+----
+NET START SERVER
+----
+
+NET starts SERVER, which stays in memory:
+
+----
+C:\>NET START SERVER
+The Server service is starting.
+The Server service was started successfully.
+----
+
+To start it every time DOS64 starts, choose "`Yes: SERVER in AUTOEXEC.BAT`" on CONFIGURE's File server page, in the
+Network category.
+
+==== Sharing a Directory
+
+indexterm:[NET SHARE]
+indexterm:[NET,SHARE]
+To share a directory, with the server started:
+
+. Type NET SHARE, the name you give the share, an equals sign and the directory. You may add a remark, which the
+other computers show beside the share. For example, to share C:\DOCS as DOCS, type:
++
+----
+NET SHARE DOCS=C:\DOCS /REMARK:"Documents"
+----
++
+NET says:
++
+----
+DOCS was shared successfully.
+----
+. To see your shares, type `NET SHARE`. To stop sharing a directory, type NET SHARE, its share name and /DELETE:
+`NET SHARE DOCS /DELETE`.
+
+The server keeps your shares in the file SERVER.INI, in \DOS64, and shares them again whenever it starts.
+
+==== Adding an Account
+
+indexterm:[NET USER]
+indexterm:[NET,USER]
+A computer that connects your shares logs on with one of the server's accounts. Without an account, no one can
+connect.
+
+To add an account:
+
+. Type NET USER, the user's name, an asterisk and /ADD. For example:
++
+----
+NET USER ANNA * /ADD
+----
+. Type the account's password, and type it again to confirm it. The password is not shown.
++
+----
+C:\>NET USER ANNA * /ADD
+Type a password for the user:
+Retype the password to confirm:
+The command completed successfully.
+----
+
+To change an account's password, type `NET USER ANNA *`. To remove the account, type `NET USER ANNA /DELETE`. To list
+the accounts, type `NET USER`.
+
+==== Connecting to DOS64 from Another Computer
+
+The other computers reach your shares by your computer's address, which IPCONFIG shows, or by its name, when their
+DNS server knows it. For example, on a Windows computer, to connect the share DOCS of the DOS64 computer at
+192.168.1.37 as drive Z:, type at Windows' command prompt:
+
+----
+NET USE Z: \\192.168.1.37\DOCS /USER:ANNA
+----
+
+Windows asks for ANNA's password. You can also type `\\192.168.1.37\DOCS` in the address bar of Windows' File
+Explorer. From another DOS64, type `NET USE F: \\192.168.1.37\DOCS ? /USER:ANNA`.
+
+==== Stopping the File Server
+
+To stop the file server, type:
+
+----
+NET STOP SERVER
+----
+
+SERVER ends the other computers' connections, closes the files they had open, and leaves memory.
+
+For SERVER's settings, such as the name it gives itself and its encryption, type `HELP SERVER`.
+
+=== Transferring Files with FTP
+
+indexterm:[FTP]
+FTP sends files to, and receives files from, a computer that runs an FTP server. It encrypts the connection with TLS
+whenever the server can.
+
+To receive a file from an FTP server:
+
+. Type FTP and the server's name. For example:
++
+----
+FTP ftp.example.com
+----
++
+FTP connects, and asks for your user name and password on the server. For a public server, type `anonymous` as the
+user name, and your e-mail address as the password. You then see the `ftp>` prompt.
+. Go to the server's directory that has the file, with the cd command. For example:
++
+----
+ftp> cd pub
+----
+. Choose the directory on your computer that the file goes to, with the lcd command:
++
+----
+ftp> lcd C:\DOWNLOAD
+----
+. Type binary, so that the file is copied as it is, and get with the file's name:
++
+----
+ftp> binary
+ftp> get README.TXT
+----
+. To end FTP, type `bye`.
+
+Notes:
+
+* put sends a file to the server, and mget and mput receive and send several files: `mget *.ZIP`. dir lists the
+server's directory. At the `ftp>` prompt, `help` lists every command.
+* When the server has no TLS, FTP says that the password and the files go unencrypted, and goes on.
+* The first time a server shows a certificate that DOS64 cannot check, such as one the server made for itself, FTP
+shows it and asks whether to accept it once, always, or not at all.
+* For FTP's other switches, type `HELP FTP`.
+
+=== Using Another Computer with TELNET
+
+indexterm:[TELNET]
+TELNET connects to another computer's TELNET server, and shows its screen, so that you work with its programs from
+your keyboard. Routers, Unix computers and bulletin board systems often have one.
+
+To connect to another computer:
+
+. Type TELNET and the computer's name or address. For example:
++
+----
+TELNET server.example.com
+----
+. Log on as the other computer asks, and work with it.
+. When you log off, the connection ends and the DOS64 prompt comes back.
+
+Notes:
+
+* To end the connection yourself, press kbd:[Ctrl+\]] and type `QUIT` at the `telnet>` prompt.
+* TELNET uses the whole screen at its size: to have 50 lines, type `MODE CON LINES=50` before TELNET.
+* TELNET does not encrypt anything: your password crosses the network as you type it.
+* For TELNET's other switches, type `HELP TELNET`.
+
+=== Downloading Files with WGET
+
+indexterm:[WGET]
+WGET downloads files from the Web, by HTTP and HTTPS, and from FTP servers. It goes on by itself when a connection
+breaks, and can download a whole site.
+
+To download a file, type WGET and the file's address (its URL). For example:
+
+----
+WGET https://www.example.com/FILES/DOC.ZIP
+----
+
+WGET saves DOC.ZIP in the current directory, showing how far it has got.
+
+Notes:
+
+* When a download stopped before its end, type the same command with -c to go on from where it stopped:
+`WGET -c https://www.example.com/FILES/BIG.ISO`.
+* `WGET -P D:\DOWNLOAD` and the URL save the file in D:\DOWNLOAD.
+* WGET checks the certificates of HTTPS sites, and stops when it cannot trust one.
+* WGET has many switches, to download sites and choose their files. Type `HELP WGET` for them.
+
+=== Setting the Clock from the Network
+
+indexterm:[NTP]
+indexterm:[clock,setting from the network]
+NTP sets your computer's clock from a time server on the network, to within a fraction of a second. It asks the time
+servers the DHCP server gave first, then public servers on the Internet.
+
+To set the clock once, type:
+
+----
+NTP
+----
+
+NTP says which server gave the time, and how far ahead or behind your clock was, such as "`Clock set to 2026-12-21
+10:15:02.31 CET from 0.pool.ntp.org (162.159.200.1); it was 2.40 s behind.`"
+
+To keep the clock set:
+
+. Type `NTP /R`. NTP sets the clock now, and stays in memory to set it again every 60 minutes, while you go on
+working.
+. To have it do so every time DOS64 starts, choose it on CONFIGURE's Time server page, in the Time category, which
+puts NTP /R in AUTOEXEC.BAT.
+
+Notes:
+
+* NTP shows the time in your time zone, the one CONFIG.SYS's TZ= names. Choose it on CONFIGURE's Time zone page.
+* `NTP /N` shows how far your clock is from the server's, without setting it. `NTP /S` shows when the NTP that stays
+in memory last set the clock.
+* indexterm:[NET TIME]You can also set the clock from a Windows or Samba server, with NET TIME: `NET TIME
+\\FILESRV /SET` asks, then sets your clock to the server's time.
+* For NTP's other switches, type `HELP NTP`.
+
+=== Connecting Two Computers with a Cable
+
+indexterm:[FILELINK]
+indexterm:[null-modem cable]
+FILELINK copies files between two computers joined by a cable between their serial ports, without a network. It
+lists the other computer's files, sends files to it and takes files from it, with their subdirectories when you ask.
+The other computer may run DOS64, or DR DOS 6, whose FILELINK DOS64's understands.
+
+One computer, the slave, waits for commands: you type nothing on it. On the other, the master, you type the commands
+that list, send and receive files.
+
+==== What You Need for FILELINK
+
+To use FILELINK, you need:
+
+* A free serial port, COM1 to COM4, on each computer.
+* A null-modem cable, which joins the two ports with their send and receive lines crossed. A plain serial cable, for
+modems, does not work.
+
+==== Setting the Port
+
+Each computer needs to know the port the cable is plugged into, and the speed. The speed must be the same on both;
+9600 baud works on most computers, and you can try faster speeds once it does.
+
+To set the port, on each computer:
+
+. Type FILELINK SETUP, the port, a colon and the speed. For example:
++
+----
+FILELINK SETUP COM1:9600
+----
++
+FILELINK says:
++
+----
+FILELINK configured for COM1:9600
+----
+
+FILELINK keeps the port in the file FILELINK.CFG, beside FILELINK.EXE. To see the port it uses, type
+`FILELINK SETUP` alone. You can also give the port on any command instead: `FILELINK DIR COM2:19200`.
+
+==== Starting the Slave
+
+To have a computer wait for the other's commands, type on it:
+
+----
+FILELINK SLAVE
+----
+
+The slave carries out the master's commands until you press kbd:[Ctrl+C] on it, or the master ends it. The files it
+receives go to the directory it was started in, unless the master names another. To protect the slave's files from
+being overwritten, start it with `FILELINK SLAVE /X`.
+
+==== Listing, Sending and Receiving Files
+
+On the master:
+
+* To list the slave's files, type FILELINK DIR and, if you want, which files. For example:
++
+----
+FILELINK DIR C:\REPORTS\*.*
+----
+* To send files to the slave, type FILELINK TRANSMIT, the files, and the directory they go to on the slave. For
+example:
++
+----
+FILELINK TRANSMIT *.DOC C:\LETTERS
+----
+* To take files from the slave, type FILELINK RECEIVE, the slave's files, and the directory they go to on the master.
+For example, to take the slave's C:\REPORTS, with its subdirectories:
++
+----
+FILELINK RECEIVE C:\REPORTS\*.* C:\REPORTS /S
+----
+
+FILELINK shows each file it transfers, and at the end how many it transferred.
+
+Notes:
+
+* The commands can be shortened to their first three letters: DIR, TRA and REC.
+* /U transfers only the files that the destination lacks, or has older. /M transfers the files changed since the
+last time, for backing up what changed.
+* FILELINK transfers files by their short 8.3 names, and keeps their dates, times and attributes.
+* For FILELINK's other switches, type `HELP FILELINK`.
+
+==== Ending the Connection
+
+To end FILELINK on the slave from the master, type:
+
+----
+FILELINK QUIT
+----
+
+FILELINK says "`Remote FILELINK terminated`", and the slave's prompt comes back. You can also press kbd:[Ctrl+C] on the
+slave.

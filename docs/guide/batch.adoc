@@ -1,0 +1,866 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The User's Guide's chapter on batch programs: what they are, writing and running them, their parameters and
+// variables, the commands that control their flow, AUTOEXEC.BAT, and an example built step by step.
+
+[[batch]]
+== Working with Batch Programs
+
+As you work with DOS64, you may find that you type the same commands again and again: change to a directory, copy
+some files, start a program. You can write those commands in a file once, and from then on type only the file's name.
+Such a file is a ((batch program)), also called a batch file, and COMMAND.COM runs its commands one after the other, as
+if you had typed them yourself.
+
+A batch program is a plain text file. Each of its lines is a command, the same command you would type at the prompt.
+For example, if you often copy your letters and your reports to a diskette, you may type:
+
+----
+CD \WORK\LETTERS
+COPY *.TXT A:\
+CD \WORK\REPORTS
+COPY *.TXT A:\
+----
+
+Put these four lines in a file named, say, SAVEDOCS.BAT, and typing `SAVEDOCS` does all four.
+
+Batch programs help you in two ways:
+
+* They save you work. You remember one name instead of several commands, and you do not have to type them again or
+look them up.
+* They let you make commands of your own. A batch program can take parameters, ask questions, show messages, and do
+one thing or another depending on what it finds, so it does exactly the task you need.
+
+=== Understanding Batch Program Commands
+
+Every command you can type at the prompt can be put in a batch program: internal commands such as `COPY`, and programs
+such as `XCOPY` or `FORMAT`. Some commands are made for batch programs. These are the ones you use most:
+
+[cols="1,4"]
+|===
+|Command |What it does
+
+|`@`
+|Put before a command, keeps that one line from being shown while the batch program runs.
+
+|`CALL`
+|Runs another batch program, then comes back to the next line of this one.
+
+|`CHOICE`
+|Asks a question and waits for one of the keys you name.
+
+|`ECHO`
+|Shows a message, or turns the showing of the commands on or off.
+
+|`FOR`
+|Runs a command for each file, or each word, of a list.
+
+|`GOTO`
+|Goes on from another line of the batch program, marked with a label.
+
+|`IF`
+|Runs a command only when a condition holds.
+
+|`PAUSE`
+|Waits for a key to be pressed.
+
+|`REM`
+|Marks a remark, a note for whoever reads the batch program.
+
+|`SHIFT`
+|Moves the parameters down by one, so that more than nine can be reached.
+|===
+
+COMMAND.COM has more commands for batch programs, which 4DOS users know: `IFF` for blocks of commands that run under a
+condition, `SWITCH` to choose among values, `DO` for loops, `GOSUB` and `RETURN` for subroutines, `INPUT` and `INKEY`
+to read what the user types, `QUIT` and `CANCEL` to end a batch program, `SETLOCAL` and `ENDLOCAL` to keep its changes
+to itself, and `TEXT` to show several lines at once. This chapter shows the most useful of them. For all of them, type
+`HELP BATCH`.
+
+=== Creating a Batch Program
+
+You can create a batch program with any editor that saves plain text. DOS64's editor, EDIT, is the easiest to use; see
+<<editor>>. For a batch program of one or two lines, the `COPY` command will also do.
+
+==== Naming a Batch Program
+
+indexterm:[batch program,naming]
+A batch program's name ends in .BAT. COMMAND.COM also runs files ending in .BTM, the extension 4DOS used for its
+faster batch files; on DOS64 both kinds work the same way.
+
+Do not give a batch program the name of a command. COMMAND.COM runs its internal commands first, so a batch program
+named DIR.BAT never runs when you type `DIR`. And when a directory holds a program and a batch program with the same
+name, such as FORMAT.EXE and FORMAT.BAT, the program runs first. Choose a name of your own, such as MYFORMAT.BAT.
+
+==== Creating a Batch Program with EDIT
+
+In this task you create a directory for your batch programs and write a small one in it, HELLO.BAT.
+
+. Make the directory and change to it. Type:
++
+----
+MD C:\BATCH
+CD C:\BATCH
+----
+. Start the editor with the name of the new file. Type:
++
+----
+EDIT HELLO.BAT
+----
++
+EDIT shows an empty document, with HELLO.BAT at the top of its window.
+. Type these lines, pressing kbd:[Enter] at the end of each:
++
+----
+ECHO Hello!
+ECHO This is my first batch program.
+----
+. Press kbd:[Alt], then kbd:[F] for the File menu, then kbd:[S] for Save. EDIT writes the file.
+. Press kbd:[Alt], kbd:[F], then kbd:[X] for Exit. You are back at the prompt.
+
+==== Creating a Batch Program with the COPY Command
+
+indexterm:[COPY,creating a batch program]
+For a short batch program, you can type its lines straight into a file with `COPY CON`. CON is the console: COPY reads
+what you type until you end it with kbd:[Ctrl+Z].
+
+. Type the command, with the name of the file to create:
++
+----
+COPY CON GOWORK.BAT
+----
+. Type the lines of the batch program, pressing kbd:[Enter] at the end of each:
++
+----
+CD \WORK
+DIR /W
+----
+. Press kbd:[F6], or kbd:[Ctrl+Z]. The screen shows `^Z`. Then press kbd:[Enter].
++
+COPY writes the file and says:
++
+----
+     1 file copied
+----
+
+To change the file afterwards, use EDIT: COPY CON can only write a file anew.
+
+=== Running a Batch Program
+
+indexterm:[batch program,running]
+To run a batch program, type its name, with or without .BAT, and press kbd:[Enter]. To run HELLO.BAT from the task
+above, type:
+
+----
+HELLO
+----
+
+COMMAND.COM looks for the batch program as it looks for any program: first in the current directory, then in the
+directories of the search path, which the PATH variable holds. So that you can run your batch programs from any
+directory, add their directory to the path. Type:
+
+----
+PATH %PATH%;C:\BATCH
+----
+
+To keep this change, put the same line in your AUTOEXEC.BAT; see <<batch-autoexec>>.
+
+When a batch program takes parameters, type them after its name, separated by blanks:
+
+----
+SAVEWORK A:
+----
+
+As it runs, the batch program shows each of its commands after the prompt, then what the command does. Running
+HELLO.BAT looks like this:
+
+----
+C:\BATCH>HELLO
+C:\BATCH>ECHO Hello!
+Hello!
+C:\BATCH>ECHO This is my first batch program.
+This is my first batch program.
+C:\BATCH>
+----
+
+To show only the messages and not the commands, see <<batch-messages>>.
+
+=== Stopping a Batch Program
+
+indexterm:[batch program,stopping]
+To stop a batch program before it ends, press kbd:[Ctrl+C] or kbd:[Ctrl+Break]. The command that runs is stopped, and
+COMMAND.COM asks whether to end the batch program:
+
+----
+Cancel batch job C:\BATCH\SAVEWORK.BAT (Y/N/A)?
+----
+
+Press kbd:[Y] to end the batch program, or kbd:[N] to go on with its next command. When one batch program has called
+another, kbd:[A] ends them all.
+
+=== Testing a Batch Program
+
+Write a long batch program in stages, and try each stage before you write the next. That way you know that one part
+works before you build on it.
+
+When a line of a batch program is wrong, COMMAND.COM shows why and goes on with the next line. With the commands shown
+as they run, you can see which line the message belongs to:
+
+----
+C:\BATCH>COPPY A.TXT B.TXT
+Unknown command "COPPY"
+----
+
+If the batch program starts with `@ECHO OFF`, take that line out while you test it, or change it to a remark, so that
+the commands are shown again.
+
+To follow a batch program one line at a time, turn on single-step mode before you run it:
+
+. Type:
++
+----
+SETDOS /Y1
+----
+. Run the batch program. Before each line, COMMAND.COM shows it and asks:
++
+----
+COPY *.TXT A:\ (Y/N)?
+----
++
+Press kbd:[Y] to run the line, or kbd:[N] to pass over it. kbd:[Esc] ends the batch program.
+. When you are done, type `SETDOS /Y0` to turn single-step mode off.
+
+[[batch-messages]]
+=== Displaying Messages with a Batch Program
+
+indexterm:[ECHO]
+The `ECHO` command shows a message. For example, to remind the user to put in a diskette, the batch program has the
+line:
+
+----
+ECHO Put a diskette in drive A:
+----
+
+To show an empty line, type a period right after ECHO, with no blank: `ECHO.`
+
+While the commands are shown, this message appears twice: once as the command `ECHO Put a diskette in drive A:` after
+the prompt, and once as the message. To stop showing the commands, make this the first line of the batch program:
+
+----
+@ECHO OFF
+----
+
+`ECHO OFF` stops the showing of the commands that follow it, and the `@` before it keeps the line itself from being
+shown. An `@` before any line hides only that line. `ECHO ON` shows the commands again.
+
+To show several lines of text at once, put them between `TEXT` and `ENDTEXT`. The lines are shown as they are, without
+the need for ECHO on each:
+
+----
+TEXT
+This batch program copies your work to a diskette.
+Have a formatted diskette ready.
+ENDTEXT
+----
+
+==== Pausing a Batch Program
+
+indexterm:[PAUSE]
+The `PAUSE` command stops the batch program until a key is pressed. It gives the user time to read a message or to
+put in a diskette. PAUSE shows:
+
+----
+Press any key when ready...
+----
+
+You can give PAUSE a message of your own, which it shows instead:
+
+----
+PAUSE Put the backup diskette in drive A: and press a key
+----
+
+==== Including Remarks in a Batch Program
+
+indexterm:[REM]
+A remark is a line that tells what the batch program, or a part of it, does. It is for the people who read the batch
+program, you included, some months later. Start a remark with `REM`:
+
+----
+REM Copy the reports to the diskette
+----
+
+A line that starts with a colon is a label, which is never run, so lines starting with `::` are remarks too. Even on a
+REM line, the redirection characters work; do not put `>`, `<` or `|` in a remark.
+
+[[batch-parameters]]
+=== Using Replaceable Parameters
+
+indexterm:[batch program,parameters]
+A batch program can do the same work on different files or drives, when you tell it which ones on its command line.
+The words you type after the batch program's name are its parameters, and in the batch program `%1` stands for the
+first one, `%2` for the second, and so on up to `%9`. These are ((replaceable parameters)): before each line runs,
+COMMAND.COM puts the parameters in their place.
+
+For example, COPYTO.BAT copies a file to a drive:
+
+----
+@ECHO OFF
+COPY %1 %2
+ECHO %1 copied to %2
+----
+
+When you type `COPYTO REPORT.TXT A:`, `%1` is REPORT.TXT and `%2` is A:, so the batch program runs
+`COPY REPORT.TXT A:`. A parameter that was not typed is empty.
+
+A few more forms are useful:
+
+[cols="1,4"]
+|===
+|Form |What it stands for
+
+|`%0`
+|The batch program's own name.
+
+|`%#`
+|How many parameters were typed.
+
+|`%&`
+|All the parameters, from `%1` on.
+
+|`%2&`
+|The parameters from the second on; any number may come before the `&`.
+|===
+
+A parameter that holds blanks is typed in double quotes, such as `COPYTO "MY REPORT.TXT" A:`; the quotes stay part of
+it.
+
+==== Using More Than Nine Parameters
+
+indexterm:[SHIFT]
+The `SHIFT` command moves the parameters down: `%2` becomes `%1`, `%3` becomes `%2`, and so on. Used in a loop, it
+lets a batch program work on any number of parameters. This batch program copies every file named on its command line
+to drive A:
+
+----
+@ECHO OFF
+:NEXT
+IF "%1" == "" GOTO END
+COPY %1 A:\
+SHIFT
+GOTO NEXT
+:END
+----
+
+=== Using Environment Variables
+
+indexterm:[environment variables]
+indexterm:[SET]
+Environment variables hold text under a name. DOS64 and its programs read some of them, such as PATH, the directories
+searched for programs, and PROMPT, the prompt. You can make your own with the `SET` command, and use them in batch
+programs to keep a value for later:
+
+----
+SET BACKUP=A:
+----
+
+In a command, `%BACKUP%` stands for the variable's value. COMMAND.COM also takes `%BACKUP`, without the closing `%`,
+as 4DOS did: the name ends at the first character that cannot be part of it.
+
+----
+COPY *.TXT %BACKUP%\
+----
+
+To see every variable, type `SET` alone. To remove a variable, give it no value: `SET BACKUP=`
+
+==== Using COMMAND.COM's Own Variables
+
+Some variables are not in the environment: COMMAND.COM works out their value each time you use them. Their names start
+with an underscore. These are a few of them:
+
+[cols="1,3"]
+|===
+|Variable |Its value
+
+|`%_DATE`
+|Today's date, in your country's format.
+
+|`%_TIME`
+|The time.
+
+|`%_DOWF`
+|The day of the week, such as Monday.
+
+|`%_CWD`
+|The current drive and directory, such as C:\WORK.
+
+|`%?`
+|The exit code of the last program, which `IF ERRORLEVEL` tests.
+|===
+
+For example, `ECHO Today is %_DOWF, %_DATE` shows the day and the date. For the full list, type `HELP VARIABLES`.
+
+==== Keeping a Batch Program's Changes to Itself
+
+indexterm:[SETLOCAL]
+indexterm:[ENDLOCAL]
+A batch program that sets variables or changes directory leaves those changes behind when it ends. To keep them to
+the batch program, put `SETLOCAL` before the changes. When the batch program ends, or at `ENDLOCAL`, COMMAND.COM puts
+back the variables, the aliases and the current drive and directory as they were at SETLOCAL.
+
+=== Controlling the Flow of a Batch Program
+
+A batch program runs its lines from the first to the last, unless you tell it otherwise. The commands in this section
+make it skip lines, go back, repeat lines, and do one thing or another depending on what it finds.
+
+==== Running a Command under a Condition: IF
+
+indexterm:[IF]
+The `IF` command runs a command only when a condition holds. These conditions are the most used:
+
+[cols="2,3"]
+|===
+|Condition |Holds when
+
+|`"%1" == "text"`
+|The two texts are the same, without regard to capital and small letters.
+
+|`EXIST` _file_
+|The file exists.
+
+|`ISDIR` _directory_
+|The directory exists.
+
+|`DEFINED` _variable_
+|The environment variable is set.
+
+|`ERRORLEVEL` _number_
+|The last program's exit code is the number or higher.
+|===
+
+`NOT` before a condition reverses it. For example:
+
+----
+IF "%1" == "" GOTO USAGE
+IF EXIST C:\CONFIG.BAK DEL C:\CONFIG.BAK
+IF NOT ISDIR D:\BACKUP MD D:\BACKUP
+----
+
+Put both sides of a comparison in double quotes, as in `"%1" == ""`: when the parameter is empty, there is still
+something to compare.
+
+Programs leave an exit code when they end, a number that says how things went: 0 usually means that all went well.
+`IF ERRORLEVEL` _n_ holds when the code is _n_ or higher, so test the highest numbers first:
+
+----
+IF ERRORLEVEL 2 GOTO SECOND
+IF ERRORLEVEL 1 GOTO FIRST
+----
+
+COMMAND.COM's internal commands, such as COPY, do not change the exit code. To act on whether one of them worked, join
+it to the next command with `&&`, which runs the next command only when the first one worked, or with `||`, which runs
+it only when the first one failed:
+
+----
+COPY REPORT.TXT A:\ || ECHO The report was not copied
+----
+
+IF can also run one command when the condition holds and another when it does not. Put the first command in
+parentheses, then `ELSE`:
+
+----
+IF EXIST REPORT.TXT (TYPE REPORT.TXT) ELSE ECHO There is no report
+----
+
+For all the conditions, type `HELP IF`.
+
+==== Going to Another Line: GOTO
+
+indexterm:[GOTO]
+A ((label)) is a line that starts with a colon and a name, such as `:END`. The `GOTO` command makes the batch program
+go on from the line after the label. GOTO END goes to `:END`; capital and small letters do not matter.
+
+----
+IF "%1" == "" GOTO USAGE
+COPY %1 A:\
+GOTO END
+:USAGE
+ECHO Type the name of a file to copy.
+:END
+----
+
+When the label does not exist, COMMAND.COM says so and the batch program ends.
+
+==== Asking a Question: CHOICE
+
+indexterm:[CHOICE]
+The `CHOICE` program shows a question and waits for one of the keys you list after `/C:`. It leaves the place of the
+key pressed as its exit code: 1 for the first key, 2 for the second, and so on. Without `/C:`, the keys are Y and N.
+
+----
+CHOICE /C:YN Copy the files now
+IF ERRORLEVEL 2 GOTO END
+----
+
+CHOICE shows the keys in brackets after the question, and the key pressed after them:
+
+----
+Copy the files now[Y,N]?Y
+----
+
+`/T:` chooses a key by itself when none is pressed in time: `CHOICE /C:YN /T:N,10` chooses N after 10 seconds. For
+its other switches, type `HELP CHOICE`.
+
+==== Running a Command for Each File: FOR
+
+indexterm:[FOR]
+The `FOR` command runs a command once for each item of a list, with a variable holding the item. The list may hold file
+names with wildcards, which stand for the files they match:
+
+----
+FOR %%F IN (*.BAK *.TMP) DO DEL %%F
+----
+
+This deletes every .BAK and .TMP file of the current directory. In a batch program, the variable is usually written
+with two percent signs, `%%F`, as MS-DOS needs; COMMAND.COM also takes `%F`, at the prompt and in batch programs alike.
+
+`FOR /L` counts instead: `FOR /L %%N IN (1,1,5) DO ECHO Pass %%N` shows Pass 1 to Pass 5. For FOR's other forms, type
+`HELP FOR`.
+
+==== Running One Batch Program from Another: CALL
+
+indexterm:[CALL]
+When a batch program names another batch program, the second one takes the place of the first: once it ends, the
+first one does not go on. To come back, run the second one with `CALL`:
+
+----
+CALL SETPATHS.BAT
+ECHO The paths are set.
+----
+
+The ECHO line runs once SETPATHS.BAT has ended. Batch programs can call each other up to 16 deep.
+
+==== Running a Block of Commands: IFF
+
+indexterm:[IFF]
+IF runs one command. When you want several commands to run under a condition, use `IFF`, which starts a block of lines.
+`THEN` ends the condition; `ELSEIFF` checks another condition when the first did not hold, `ELSE` starts the lines that
+run when no condition held, and `ENDIFF` ends the block:
+
+----
+IFF EXIST %1 THEN
+  COPY %1 A:\
+  ECHO %1 copied.
+ELSEIFF ISDIR %1 THEN
+  XCOPY %1 A:\ /S
+ELSE
+  ECHO %1 not found.
+ENDIFF
+----
+
+Only one branch runs. The blanks at the start of the lines are not needed; they only make the block easier to read.
+
+==== Choosing among Values: SWITCH
+
+indexterm:[SWITCH]
+`SWITCH` compares a value with the values of its `CASE` lines and runs the lines of the first one that matches.
+`DEFAULT` starts the lines that run when none matches, and `ENDSWITCH` ends the block. With it, a batch program can act
+on the key pressed at a CHOICE question, which `%?` gives:
+
+----
+CHOICE /C:ARQ Add, Remove or Quit
+SWITCH %?
+CASE 1
+  ECHO Adding
+CASE 2
+  ECHO Removing
+DEFAULT
+  QUIT
+ENDSWITCH
+----
+
+A CASE can take several values, joined by `.OR.`, as in `CASE A .OR. ADD`.
+
+==== Repeating Lines: DO
+
+indexterm:[DO]
+`DO` repeats the lines up to its `ENDDO`. It can repeat them a number of times, for each file or word of a list, while
+or until a condition holds, or with a variable counting:
+
+----
+DO F IN *.TXT
+  ECHO Printing %F
+  COPY %F PRN > NUL
+ENDDO
+----
+
+----
+DO I = 1 TO 3
+  ECHO Pass %I
+ENDDO
+----
+
+----
+DO WHILE NOT EXIST C:\READY.FLG
+  DELAY 5
+ENDDO
+----
+
+The first loop prints every .TXT file, the second shows Pass 1 to Pass 3, and the third waits, checking every five
+seconds, until the file C:\READY.FLG exists. `LEAVE` ends a loop at once, and `ITERATE` goes on to its next pass.
+`DO FOREVER` repeats until a LEAVE or a GOTO.
+
+==== Using Subroutines: GOSUB
+
+indexterm:[GOSUB]
+A subroutine is a part of a batch program that other parts run, as often as they need it. It starts at a label and ends
+at `RETURN`. `GOSUB` runs it, then comes back to the line after the GOSUB. Words in brackets on the label line take the
+values given to GOSUB:
+
+----
+GOSUB SHOW REPORT.TXT
+GOSUB SHOW LETTER.TXT
+QUIT
+:SHOW [file]
+ECHO ----- %file
+TYPE %file
+RETURN
+----
+
+`QUIT` ends the batch program, so that it does not run into the subroutine after its last GOSUB.
+
+==== Asking for Text: INPUT
+
+indexterm:[INPUT]
+`INPUT` shows a prompt and puts the line the user types in a variable. Write the variable's name with two percent
+signs, so that INPUT gets the name and not its value:
+
+----
+INPUT Name of the report: %%REPORT
+EDIT %REPORT
+----
+
+To wait for a single key, use `INKEY` the same way. For their switches, type `HELP INPUT` or `HELP INKEY`.
+
+=== Using Variable Functions
+
+indexterm:[variable functions]
+A ((variable function)) is written `%@`, a name, and its arguments in brackets. Before the command runs, COMMAND.COM
+puts the function's result in its place, as it does with variables. Functions work on text, numbers, dates and files.
+These are some of the most useful:
+
+[cols="2,3"]
+|===
+|Function |Its result
+
+|`%@UPPER[text]`
+|The text in capital letters.
+
+|`%@LEN[text]`
+|How many characters the text has.
+
+|`%@EVAL[expression]`
+|The result of a calculation, such as `%@EVAL[2 * 21]`.
+
+|`%@NAME[file]`
+|The file's name without its extension.
+
+|`%@EXT[file]`
+|The file's extension.
+
+|`%@FILESIZE[file,k]`
+|The file's size, in kilobytes.
+
+|`%@DISKFREE[C:,m]`
+|The free space on drive C:, in megabytes.
+|===
+
+For example, this batch program counts the .TXT files of the current directory:
+
+----
+@ECHO OFF
+SET N=0
+DO F IN *.TXT
+  SET N=%@EVAL[%N + 1]
+ENDDO
+ECHO There are %N text files.
+----
+
+And this line copies a file only when it is smaller than 1,400 kilobytes, so that it fits on a diskette:
+
+----
+IF %@FILESIZE[%1,k] LT 1400 COPY %1 A:\
+----
+
+You can also define functions of your own with the `FUNCTION` command. For every function, type `HELP FUNCTIONS`.
+
+[[batch-autoexec]]
+=== Using the AUTOEXEC.BAT File
+
+indexterm:[AUTOEXEC.BAT]
+AUTOEXEC.BAT is a batch program that COMMAND.COM runs each time DOS64 starts, before it shows its first prompt. It is in
+the root directory of the drive DOS64 starts from, usually C:\AUTOEXEC.BAT. It holds the commands that set up your
+work: the search path, the prompt, environment variables, the keyboard layout, and any program you want started
+straight away. It is an ordinary batch program, so everything in this chapter works in it.
+
+A usual AUTOEXEC.BAT looks like this:
+
+----
+@ECHO OFF
+PATH %PATH%;C:\BATCH
+PROMPT $P$G
+SET TEMP=C:\TEMP
+KEYB SP
+----
+
+DOS64 starts with the path set to its own directory, \DOS64. The PATH line adds the directory of your batch programs
+after it. The other lines set the prompt to show the current directory, name a directory for temporary files, and
+choose the Spanish keyboard layout.
+
+To change your AUTOEXEC.BAT:
+
+. Type:
++
+----
+EDIT C:\AUTOEXEC.BAT
+----
+. Add or change the lines you need, then save the file: press kbd:[Alt], kbd:[F], kbd:[S].
+. Leave the editor: press kbd:[Alt], kbd:[F], kbd:[X].
+. Restart DOS64, for example by typing `REBOOT`. Your changes take effect as it starts.
+
+When a change to AUTOEXEC.BAT keeps DOS64 from starting as it should, two keys help you while DOS64 starts, when it
+shows "Starting DOS64":
+
+* kbd:[F5] skips CONFIG.SYS and AUTOEXEC.BAT.
+* kbd:[F8] asks about each line of CONFIG.SYS, then whether to run AUTOEXEC.BAT. Answer kbd:[Y], and each line of
+AUTOEXEC.BAT is shown and asks whether to run it.
+
+When CONFIG.SYS has a start-up menu, the CONFIG variable holds the name of the item chosen, so that AUTOEXEC.BAT can do
+different things for each, as in `IF "%CONFIG%" == "NET" NET START SERVER`.
+
+[[batch-example]]
+=== Building a Batch Program Step by Step
+
+In this section you build a batch program, SAVEWORK.BAT, that copies the text files of the directory C:\WORK to the
+drive you name, such as a diskette. You build it in stages, and try each stage before you go on.
+
+==== Step 1: Copying the Files
+
+. Type `EDIT C:\BATCH\SAVEWORK.BAT` and type these lines:
++
+----
+@ECHO OFF
+REM SAVEWORK.BAT: copies the text files of C:\WORK to a drive
+XCOPY C:\WORK\*.TXT %1\
+----
+. Save the file and leave EDIT.
+. Put a diskette in drive A: and type `SAVEWORK A:`. XCOPY copies the files to A:\ and lists them as it goes.
+
+==== Step 2: Explaining How to Use It
+
+When you type SAVEWORK without a drive, `%1` is empty and XCOPY copies the files to the root directory of the current
+drive: not what you want. Make the batch program check its parameter and explain how to use it.
+
+. Type `EDIT C:\BATCH\SAVEWORK.BAT` again, and change the lines to these:
++
+----
+@ECHO OFF
+REM SAVEWORK.BAT: copies the text files of C:\WORK to a drive
+IF "%1" == "" GOTO USAGE
+XCOPY C:\WORK\*.TXT %1\
+GOTO END
+:USAGE
+ECHO Type SAVEWORK and a drive, such as SAVEWORK A:
+:END
+----
+. Save the file, leave EDIT, and type `SAVEWORK` alone. The batch program shows:
++
+----
+Type SAVEWORK and a drive, such as SAVEWORK A:
+----
+
+==== Step 3: Checking the Drive
+
+When the drive does not exist, or has no disk in it, XCOPY fails. Check first that the drive's root directory can be
+reached, with `IF NOT ISDIR`, and say so when it cannot. Add these lines after the IF line of step 2:
+
+----
+IF NOT ISDIR %1\ GOTO NODRIVE
+----
+
+And these before `:END`:
+
+----
+GOTO END
+:NODRIVE
+ECHO Drive %1 is not ready.
+----
+
+==== Step 4: Asking before Copying
+
+Make the batch program say what it is about to do, and ask before it does it. Put these lines before the XCOPY line:
+
+----
+ECHO Copying the files of C:\WORK to %1
+CHOICE /C:YN Copy them now
+IF ERRORLEVEL 2 GOTO END
+----
+
+Pressing kbd:[N] gives CHOICE the exit code 2, and the batch program goes to its end.
+
+==== Step 5: Checking the Copy and Keeping a Log
+
+Last, make the batch program check that XCOPY worked, and write the date of each copy in a log file. XCOPY's own
+listing is sent to NUL, so that only the batch program's messages are shown; see <<redirection>>. Here is the whole
+batch program:
+
+----
+@ECHO OFF
+REM SAVEWORK.BAT: copies the text files of C:\WORK to a drive
+IF "%1" == "" GOTO USAGE
+IF NOT ISDIR %1\ GOTO NODRIVE
+ECHO Copying the files of C:\WORK to %1
+CHOICE /C:YN Copy them now
+IF ERRORLEVEL 2 GOTO END
+XCOPY C:\WORK\*.TXT %1\ > NUL
+IF ERRORLEVEL 1 GOTO FAILED
+ECHO %_DATE %_TIME copied to %1 >> C:\WORK\SAVED.LOG
+ECHO Done.
+GOTO END
+:USAGE
+ECHO Type SAVEWORK and a drive, such as SAVEWORK A:
+GOTO END
+:NODRIVE
+ECHO Drive %1 is not ready.
+GOTO END
+:FAILED
+ECHO The files could not be copied.
+:END
+----
+
+XCOPY leaves an exit code of 1 or more when it copied nothing or failed, so `IF ERRORLEVEL 1` catches both. The `>>`
+adds a line at the end of SAVED.LOG each time. Running it looks like this:
+
+----
+C:\>SAVEWORK A:
+Copying the files of C:\WORK to A:
+Copy them now[Y,N]?Y
+Done.
+C:\>
+----
+
+To see what the batch program has done, type `TYPE C:\WORK\SAVED.LOG`.

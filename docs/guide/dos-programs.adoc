@@ -1,0 +1,410 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The User's Guide's chapter on running DOS programs: the VDM, 16-bit and 32-bit programs, DPMI, the VDM's settings
+// and a program's own, sound and graphics, SETVER, what does not run, and the demos in C:\DEMOS.
+
+[[dos-programs]]
+== Running DOS Programs
+
+DOS64 is a 64-bit system, but it runs the programs written for MS-DOS, PC DOS and DR-DOS: the 16-bit programs of the
+1980s and the 32-bit programs, mostly games, that DOS extenders such as DOS/4GW ran. You start them as you always
+did, by typing their names, and they find your drives, your files, your keyboard and your printers where they expect
+them.
+
+This chapter tells how DOS64 runs them, how to change what they see, such as their sound card, their screen and their
+speed, and how to try the two programs that come with DOS64 for this: Turbo C and Wolfenstein 3D.
+
+=== How DOS64 Runs DOS Programs
+
+indexterm:[VDM]
+indexterm:[Virtual DOS Machine]
+DOS64's own programs, such as its commands and utilities, run on the processor as it is, in 64-bit mode. A DOS
+program was written for another processor mode, and for a PC whose hardware it often uses itself. DOS64 runs it in
+the Virtual DOS Machine, the VDM: an emulated PC, with its own processor, screen adapter, sound cards and memory,
+built on DOSBox Staging.
+
+You never start the VDM yourself. When you run a DOS program, from the prompt, a batch program or another program,
+DOS64 starts the VDM in its place, the VDM runs the program, and ends with it. DOS64 knows a DOS program by its
+contents, not by its name:
+
+* .COM files, and .EXE files that are plain DOS programs, run in the VDM.
+* 32-bit DOS programs, those of DOS extenders such as DOS/4GW, PMODE/W, DOS/32A, DJGPP and HX, run in the VDM too.
+Their 32-bit code runs on the processor itself, for speed. See "`Running 32-Bit DOS Programs`".
+* DOS64's own programs run without the VDM.
+
+=== Starting a DOS Program
+
+To start a DOS program:
+
+. Go to the program's directory, if it is not on your PATH. For example:
++
+----
+CD \GAMES\PINBALL
+----
+. Type the program's name, and any parameters it takes, and press kbd:[Enter]. For example:
++
+----
+PINBALL
+----
+. Use the program as you would on a PC running MS-DOS.
+. Leave the program as it tells you. The DOS64 prompt comes back when it ends.
+
+What you see:
+
+* A program that writes text, such as a DOS utility, writes it on the screen as it is, below what was there, as
+DOS64's own programs do. The screen keeps its size, 25 or 50 lines.
+* A program that uses graphics, such as a game, has the whole screen. Its picture is made larger to fill the
+screen, keeping its proportions. When the program ends, the screen shows DOS64's text again, as it was before the
+program started.
+
+Notes:
+
+* The program's exit code is DOS64's: ERRORLEVEL in a batch program tells it, as it did on DOS.
+* A batch program can start DOS programs one after another, as on DOS: each one runs in a VDM of its own.
+* To debug a 16-bit program, type DEBUG and the program, as on DOS: DOS64's DEBUG hands it to a 16-bit debugger that
+runs in the VDM.
+
+=== What DOS Programs See
+
+The VDM gives DOS programs a PC with everything they expect, taken from DOS64:
+
+Drives and files::
+Your drives under the same letters, with the same files, directories and labels, the network drives that NET USE
+connected, and those of SUBST and JOIN. Programs see the short 8.3 names of files, and those that know Windows 95's
+long names see the long names too. With one floppy drive, a program going from A: to B: is asked, on its screen, to
+put in the other diskette, as on DOS.
+
+CD-ROM drives::
+Your CD and DVD drives, as MSCDEX gave them, under their letters. Games that play their music from the CD play it.
+
+Memory::
+640 KB of conventional memory, upper memory, the high memory area (HMA), extended memory (XMS) and expanded memory
+(EMS), with VCPI for the DOS extenders that use it. HIMEM and EMM386 turn them on and off, and MEM shows them. See the
+chapter on memory.
+
+Keyboard, country and code page::
+DOS64's keyboard layout, its country's formats and its code page, which KEYB, COUNTRY= and CHCP set.
+
+Mouse::
+A mouse driver, already loaded: you do not load one of your own.
+
+Printers::
+LPT1 to LPT3 and PRN, which print on your printer, or on a network printer that NET USE connected.
+
+Environment::
+DOS64's environment variables, such as PATH and TEMP, and the program's command line.
+
+Sound::
+A Sound Blaster 16, an AdLib, a PC speaker and a MIDI port, played on your sound card. See "`Sound in DOS
+Programs`".
+
+Network::
+A packet driver, for the DOS programs that bring their own TCP/IP, such as mail and Web programs. See "`DOS Programs
+on the Network`".
+
+=== Running 32-Bit DOS Programs
+
+indexterm:[DPMI]
+indexterm:[DOS extender]
+Many DOS programs written after 1990, especially games, are 32-bit programs: a DOS extender, such as DOS/4GW, starts
+them in real mode, then switches the processor to protected mode, through DPMI, the DOS Protected Mode Interface.
+
+DOS64 has its own DPMI host. A 32-bit program that asks for DPMI gets it from DOS64, and its 32-bit code runs on your
+processor at its full speed, not emulated. Only what it asks of DOS and the BIOS goes to the VDM's emulated PC. You
+have nothing to set: such programs simply run, and run fast.
+
+==== Running a Program Fully Emulated
+
+A few programs misbehave on the processor itself, usually by expecting a PC's exact timing or hardware, and work
+when the VDM emulates them entirely, as it does 16-bit programs. They are then slower.
+
+To run one program fully emulated:
+
+. With EDIT, make a file named as the program, with the extension .VDM, in the program's directory. For a program
+named OLDTOOL.EXE, the file is OLDTOOL.VDM.
+. Put these two lines in it:
++
+----
+[dpmi]
+host = off
+----
+. Save the file, and start the program again.
+
+indexterm:[DPMS]
+To run every 32-bit program fully emulated, type `DPMS OFF`. Type `DPMS ON` to run them on the processor again. The
+setting stays until you change it, after restarts too.
+
+=== Changing the VDM's Settings
+
+indexterm:[VDM.INI]
+The VDM's settings say what PC it emulates: its screen adapter, its memory, its processor's speed, its sound cards
+and much more. They are kept in the file VDM.INI, in the \DOS64\VDM directory, and every DOS program started
+afterwards takes them. A setting that VDM.INI does not give has its usual value, which suits most programs.
+
+==== Changing the Settings with CONFIGURE
+
+indexterm:[CONFIGURE,VDM settings]
+CONFIGURE's VDM settings page lists every setting the VDM has, with its section, its name and its value. The settings
+VDM.INI gives are marked with an asterisk; the others have their usual value.
+
+To change a setting with CONFIGURE:
+
+. At the command prompt, type `CONFIGURE`.
+. Choose VDM on the Categories page, and press kbd:[Enter] until you reach the VDM settings page.
++
+.CONFIGURE's VDM settings page
+image::dos-programs-configure-vdm.png[]
+. Move to the setting you want, such as [cpu] cpu_cycles, and choose Change.
+. CONFIGURE shows what the setting does and its usual value, and lists the values it takes, each explained, or gives
+you a field to type it in. Choose or type the new value.
++
+.Changing a VDM setting in CONFIGURE
+image::dos-programs-configure-vdm-change.png[]
+. To give a setting its usual value back, choose Default instead.
+. On the last page, check the changes, and choose Write. The DOS programs you start afterwards take the new settings.
+
+==== Settings for One Program
+
+indexterm:[VDM settings,for one program]
+A program may need settings of its own, such as another screen adapter, or a slower processor. As a PIF file did on
+Windows, a file of settings for one program overrides VDM.INI for that program alone. It has the format of VDM.INI,
+and is either:
+
+* A file named as the program, with the extension .VDM, in the program's own directory: GAME.VDM for GAME.EXE.
+* A file named as the program, with the extension .INI, in the \DOS64\VDM\PROGRAMS directory: GAME.INI, for GAME.EXE
+wherever it is.
+
+When both are there, the .VDM file beside the program wins.
+
+To give a program settings of its own:
+
+. With EDIT, make the file. For example, for GAME.EXE in C:\GAMES\GAME, type:
++
+----
+EDIT C:\GAMES\GAME\GAME.VDM
+----
+. Type each setting under its section, in square brackets, as name = value. For example, for a slower VGA PC whose
+music plays on an emulated Roland MT-32:
++
+----
+[dosbox]
+machine = svga_paradise
+[cpu]
+cpu_cycles = 8000
+[midi]
+mididevice = mt32
+----
+. Save the file, and start the program.
+
+==== The Settings Most Often Changed
+
+[cols="2,3",options="header"]
+|===
+|Setting |What it does
+|[dosbox] machine |The screen adapter, or the whole machine: hercules, cga, tandy, pcjr, ega, svga_paradise (closest
+to IBM's VGA) or svga_s3, the usual one, and others.
+|[dosbox] memsize |The PC's memory, in megabytes: 16 unless changed.
+|[cpu] cpu_cycles |The processor's speed for 16-bit programs. See "`Making a Program Run at the Right Speed`".
+|[sblaster] sbtype |The Sound Blaster: sb16, the usual one, older models, or none.
+|[gus] gus |on adds a Gravis Ultrasound.
+|[midi] mididevice |Where MIDI music plays: fluidsynth, the usual one, mt32, or none.
+|[dos] ver |The DOS version programs are told: 5.0 unless changed. See "`Telling a Program Another DOS Version`".
+|[dpmi] host |off runs 32-bit programs fully emulated.
+|===
+
+=== Sound in DOS Programs
+
+indexterm:[sound,DOS programs]
+DOS programs hear a Sound Blaster 16 at address 220h, IRQ 7, DMA 1 and high DMA 5; an AdLib's FM music at 388h; a PC
+speaker; and an MPU-401 MIDI port at 330h. The BLASTER environment variable tells programs where the Sound Blaster
+is, as its driver did on DOS. When a game's setup program asks for its sound card, choose the Sound Blaster 16 at
+those settings, and General MIDI on port 330h for the music, if it offers it.
+
+What they play comes out of your computer's sound card, at the volumes MIXER sets. MIXER's VDM tab changes the sound
+cards that every DOS program hears; the chapter on sound tells how, and how to add a Gravis Ultrasound, a Roland
+MT-32 and other sound fonts.
+
+A game may need another card than the others. Give it its own in its own settings, as "`Settings for One Program`"
+tells. For example, for a game that plays its music on a Roland MT-32, once its ROMs are in \DOS64\VDM\MT32-ROMS:
+
+----
+[midi]
+mididevice = mt32
+----
+
+Or, for a game that knows only the older Sound Blaster Pro 2:
+
+----
+[sblaster]
+sbtype = sbpro2
+----
+
+=== Graphics in DOS Programs
+
+The VDM emulates an S3 Trio64 graphics card, which has the VGA's modes and the VESA modes that later games used. Most
+programs run on it as they are.
+
+Older programs written for one adapter may need that one: a program for Hercules, CGA or EGA, or one written for a
+Tandy 1000 or a PCjr, with their own graphics and sound. Give such a program its machine in its own settings, with
+[dosbox] machine, as "`Settings for One Program`" tells. For example:
+
+----
+[dosbox]
+machine = cga
+----
+
+=== Making a Program Run at the Right Speed
+
+indexterm:[cpu_cycles]
+Many 16-bit programs, especially games, were written for the PCs of their time, and run too fast on a faster one.
+The VDM runs 16-bit programs at a set speed, about that of a 386SX at 20 MHz, which [cpu] cpu_cycles gives as the
+instructions it carries out each millisecond: 3000.
+
+To make a program run faster or slower:
+
+. Give the program its own settings, as "`Settings for One Program`" tells.
+. Set cpu_cycles to the speed of the PC it was written for. For example, for a 486 at 33 MHz:
++
+----
+[cpu]
+cpu_cycles = 12000
+----
++
+Roughly, 300 is an 8088 at 4.77 MHz, 1500 a 286 at 12 MHz, 6000 a 386 at 33 MHz, 25000 a 486 at 66 MHz, and 50000 a
+Pentium at 90 MHz.
+. Start the program, and change the value until it runs as it should.
+
+32-bit programs that run on DOS64's DPMI host run at your processor's full speed, whatever cpu_cycles says.
+
+=== Telling a Program Another DOS Version
+
+indexterm:[SETVER]
+The VDM tells DOS programs that they run on DOS 5.0. A few old programs refuse to run on any DOS version but the one
+they were written for, and say so as they start. SETVER tells such a program the version it wants.
+
+To tell a program another version:
+
+. Type SETVER, the program's file name, and the version. For example, to tell OLDGAME.EXE that it runs on DOS 3.30:
++
+----
+C:\>SETVER OLDGAME.EXE 3.30
+Version table successfully updated
+The change takes effect the next time OLDGAME.EXE starts
+----
+. Start the program.
+
+Notes:
+
+* Type `SETVER` alone to list the programs and their versions.
+* To take a program out of the list, type SETVER, its file name and /DELETE: `SETVER OLDGAME.EXE /DELETE`.
+* DOS64 needs no SETVER line in CONFIG.SYS, and no restart.
+* For SETVER's other switches, type `HELP SETVER`.
+
+=== DOS Programs on the Network
+
+indexterm:[packet driver]
+DOS programs use DOS64's network in two ways:
+
+* Network drives and printers that NET USE connected are theirs too, and programs that connect them through DOS's
+network functions connect DOS64's.
+* Programs with their own TCP/IP, such as DOS mail, FTP and Web programs, find a packet driver on interrupt 60h, on
+DOS64's first network card. Set their packet driver interrupt to 60h. They get an address of their own on the
+network, by DHCP or as you set it in the program.
+
+Programs that bring a driver of their own for an NE2000 card can have one: set [ethernet] ne2000 = on in their
+settings, and they find the card at port 300h, interrupt 3.
+
+=== Programs That Do Not Run
+
+Most DOS programs run in the VDM, but not all:
+
+* Windows programs do not run: DOS64 is not Windows. Most say so themselves when you start them.
+* Programs that read and write the disks' sectors themselves, such as DOS's disk repair, defragmenting and unerase
+tools, cannot reach DOS64's disks through the VDM. Use DOS64's own CHKDSK, SCANDISK, DEFRAG and UNDELETE.
+* Programs that need hardware the VDM does not emulate, such as a scanner's card, do not find it.
+
+When a 32-bit program misbehaves, try it fully emulated first, as "`Running a Program Fully Emulated`" tells. When a
+16-bit program runs too fast or too slowly, see "`Making a Program Run at the Right Speed`".
+
+=== Trying the Demos
+
+indexterm:[demos]
+indexterm:[C:\DEMOS]
+DOS64 comes with two DOS programs that show what the VDM does, in the C:\DEMOS directory, when you installed the
+demos with DOS64: Turbo C 2.01, Borland's C compiler of 1989, and the first episode of Wolfenstein 3D, id Software's
+game of 1992. Both belong to their owners. The file C:\DEMOS\README.TXT tells about them.
+
+==== Building a Program with Turbo C
+
+indexterm:[Turbo C]
+Turbo C's integrated environment edits, compiles and runs C programs, in text mode, with menus.
+
+To build and run the sample program HELLO.C:
+
+. Go to Turbo C's directory, and start it with the program to open:
++
+----
+CD \DEMOS\TC
+TC HELLO.C
+----
++
+Turbo C shows HELLO.C in its editor.
++
+.Turbo C with HELLO.C
+image::dos-programs-turbo-c.png[]
+. Press kbd:[Ctrl+F9]. Turbo C compiles HELLO.C, links it, and runs it.
+. Press kbd:[Alt+F5] to see what the program wrote. Press any key to go back to the editor.
+. Press kbd:[Alt+X] to leave Turbo C.
+
+Notes:
+
+* kbd:[F9] builds the program without running it, into HELLO.EXE, which you can then run from the prompt, in the VDM.
+* The directory EXAMPLES has more programs to try, such as MicroCalc, a spreadsheet made of several files, which the
+project MCALC.PRJ builds: open it with Turbo C's Project menu.
+* TCC is Turbo C's command-line compiler. To use it, add Turbo C's directory to the PATH first:
++
+----
+PATH %PATH%;C:\DEMOS\TC
+TCC HELLO.C
+----
+* The files README and HELPME!.DOC are Borland's notes on this version.
+
+==== Playing Wolfenstein 3D
+
+indexterm:[Wolfenstein 3D]
+Wolfenstein 3D is a game in VGA graphics, with music on the AdLib and sound effects on the Sound Blaster, which the
+VDM plays on your sound card.
+
+To play Wolfenstein 3D:
+
+. Start it from its directory:
++
+----
+CD \DEMOS\WOLF3D
+WOLF3D
+----
++
+.Wolfenstein 3D's menu
+image::dos-programs-wolf3d.png[]
+. Choose New Game on its menu, then the episode and how hard the game is.
+. Move with the arrow keys, shoot with kbd:[Ctrl] and open doors with kbd:[Space].
+. To leave the game, press kbd:[F10] and answer yes.
+
+When the game ends, the DOS64 prompt comes back with the screen as it was. The file VENDOR.DOC is the game's licence
+to be given away.

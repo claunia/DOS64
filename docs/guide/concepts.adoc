@@ -1,0 +1,732 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The User's Guide's chapter on DOS's concepts: drives, files and their names, directories and paths, wildcards, the
+// command prompt, internal and external commands, the basic tasks with files and directories, and getting help.
+
+[[concepts]]
+== Learning DOS's Concepts
+
+If you have not used DOS before, this chapter tells what you need to know to work with DOS64:
+
+* Drives and their letters
+* Files, their names and their extensions
+* Directories and paths
+* Wildcards
+* The command prompt, and internal and external commands
+
+It then takes you through the tasks you do every day with files and directories: listing, viewing, copying, renaming,
+moving and deleting them, and making and removing directories. It ends with how to get help with HELP and `/?`.
+
+If you know MS-DOS or PC DOS, skim this chapter for what DOS64 does more: long file names everywhere, and a command
+interpreter with the commands of 4DOS.
+
+[[concepts-drives]]
+=== Drives and Drive Letters
+
+indexterm:[drives]
+indexterm:[drive letters]
+DOS64 keeps your programs and documents on disks: hard disks, solid-state drives, USB sticks, CDs and diskettes. Each
+part of a disk that holds files is a ((drive)), and DOS64 gives each drive a letter followed by a colon, such as `C:`.
+A hard disk may be divided into several parts, called partitions, each of them a drive of its own.
+
+DOS64 gives the letters as DOS did:
+
+A: and B:::
+The diskette drives. A computer with one diskette drive uses it as both A: and B:, and asks for the right diskette
+when you use the other letter.
+C:::
+The drive DOS64 started from: the hard disk you installed DOS64 on, or DOS64's CD or USB stick when you start the
+computer from them.
+D: and on::
+The other partitions of the hard disks, then the CD and DVD drives, then the drives in memory. A USB disk plugged in
+while DOS64 runs gets the next free letter.
+
+The EFI System partition, which holds the loader that the computer's firmware starts, gets no letter: it belongs to
+the firmware. Network drives, the shared folders of other computers, get the letters you choose for them, as the
+chapter on connecting computers tells.
+
+[[concepts-current-drive]]
+==== The current drive
+
+indexterm:[current drive]
+indexterm:[drives,changing]
+DOS64 works on one drive at a time, the ((current drive)), which the prompt shows: at `C:\>`, it is C:. A command
+that names no drive works on the current drive.
+
+To make another drive the current one, type its letter and a colon, and press kbd:[Enter]. For example, to work on
+drive D:
+
+----
+C:\>D:
+
+D:\>_
+----
+
+To work with a file on another drive without changing the current drive, put the drive's letter before the file's
+name, as in `TYPE D:\README.TXT`.
+
+When you type the letter of a drive that is not there, DOS64 says so:
+
+----
+C:\>Q:
+Invalid drive specification "Q:"
+----
+
+[[concepts-files]]
+=== Files and Their Names
+
+indexterm:[files]
+indexterm:[file names]
+All information on a disk is kept in ((files)). A program is a file, and so is each document, picture or list that you
+or your programs keep. Each file has a name, which you use to work with it.
+
+A file name has two parts, separated by a period: the name itself, and an extension that tells what kind of file it
+is. In `REPORT.TXT`, the name is REPORT and the extension TXT.
+
+[[concepts-long-names]]
+==== Long file names
+
+indexterm:[long file names]
+indexterm:[file names,long]
+DOS64 uses ((long file names)) on every drive: FAT, exFAT and CDs alike. A file name in DOS64:
+
+* May have up to 255 characters, the extension included.
+* May hold spaces, several periods, and the letters of any language, such as `Letter to the bank.txt` or
+`Año 2026.Presupuesto.txt`.
+* May not hold any of these characters: `\ / : * ? " < > |`. The backslash separates directories, the colon follows
+a drive letter, and `*` and `?` are wildcards.
+* May not be the name of a device, such as CON, PRN, AUX, NUL, COM1 to COM4 or LPT1 to LPT3, with or without an
+extension: those names are the devices themselves.
+
+DOS64 keeps the capital and small letters of a name as you typed them, but does not tell them apart: `REPORT.TXT`,
+`report.txt` and `Report.Txt` are the same file.
+
+When you type a name with spaces in a command, put it in double quotes, so that DOS64 takes it as one name:
+
+----
+C:\LETTERS>COPY BANK.TXT "Letter to the bank.txt"
+C:\LETTERS\BANK.TXT => C:\LETTERS\Letter to the bank.txt
+     1 file copied
+----
+
+[[concepts-short-names]]
+==== Short names: 8.3
+
+indexterm:[short file names]
+indexterm:[8.3 names]
+The file names of MS-DOS had at most eight characters, a period, and an extension of at most three, called 8.3 names:
+`REPORT.TXT`, `AUTOEXEC.BAT`. Each file with a long name also has a short 8.3 name on FAT drives, which DOS64 makes
+from the long one, such as `LETTER~1.TXT` for `Letter to the bank.txt`. The programs of DOS, which know only 8.3
+names, see the short ones.
+
+You may type either name: DOS64 finds the file by its long name or by its short one. To see the short names, list a
+directory with `DIR /X`.
+
+A short name has only capital letters, digits, and these characters: `_ ^ $ ~ ! # % & - { } @ ' ( )`.
+A name that fits these rules, such as `SMITH.DOC`, is its own short name.
+
+[[concepts-extensions]]
+==== Extensions
+
+indexterm:[extensions]
+The extension tells DOS64 and you what kind of file a file is. Some extensions you meet often:
+
+[cols="1,4"]
+|===
+|Extension |Kind of file
+
+|.COM, .EXE
+|Programs. Typing the program's name runs it.
+
+|.BAT, .BTM
+|Batch programs: lists of commands that COMMAND.COM carries out, as the chapter on batch programs tells.
+
+|.SYS
+|Drivers, loaded from CONFIG.SYS, and some of DOS64's own files, such as DOS64.SYS.
+
+|.TXT
+|Text that you can read with TYPE, LIST or EDIT.
+
+|.INI
+|Settings of a program, as text.
+
+|.PKG
+|A package, which PKG installs.
+|===
+
+A file needs no extension, and may have one of any length, but programs look for their files by their extensions:
+keep the usual ones.
+
+[[concepts-directories]]
+=== Directories and Paths
+
+indexterm:[directories]
+A disk may hold thousands of files. To keep them in order, you put them in ((directories)), as you put papers in the
+folders of a filing cabinet. A directory may hold files, and other directories, its subdirectories.
+
+Each drive has one directory to start with, its ((root directory)), shown by a backslash: `C:\` is the root directory
+of drive C:. All the other directories are in it, or in its subdirectories. A directory that holds another is that
+directory's parent. For example, drive C: of an installed DOS64 holds, among others:
+
+----
+C:\                  The root directory
+   DEMOS             The demos
+   DEV               The SDK
+   DOS64             DOS64's programs, drivers and help
+      VDM            The settings of the DOS programs' VDM
+   COMMAND.COM       The command interpreter
+   DOS64.SYS         DOS64 itself
+----
+
+Directories have names as files do, but usually without an extension.
+
+[[concepts-paths]]
+==== Paths
+
+indexterm:[paths]
+A ((path)) tells where a file or a directory is: the drive, then each directory from the root down to it, each
+followed by a backslash, and last the file's name:
+
+----
+C:\LETTERS\OLD\BANK.TXT
+----
+
+Here C: is the drive, `\` the root directory, LETTERS a directory in it, OLD a subdirectory of LETTERS, and
+BANK.TXT the file.
+
+A path that starts with a backslash starts at the root directory: it is a full path. A path that does not starts at
+the current directory: it is a relative path. Two special names help in relative paths:
+
+* `.` is the current directory.
+* `..` is its parent: the directory that holds it. `..\OLD` is the OLD directory beside the current one.
+
+[[concepts-current-directory]]
+==== The current directory
+
+indexterm:[current directory]
+Each drive has a ((current directory)), the one you work in, which the prompt shows: at `C:\LETTERS>`, the current
+directory of C: is LETTERS. A file named without a path is looked for there. When DOS64 starts, the current
+directory of every drive is its root directory.
+
+To change the current directory, use CD, as <<concepts-cd>> tells.
+
+[[concepts-wildcards]]
+=== Wildcards
+
+indexterm:[wildcards]
+indexterm:[* (wildcard)]
+indexterm:[? (wildcard)]
+To work with many files at once, you name them with ((wildcards)): characters that stand for others. The two that DOS
+has always had are:
+
+`*`:: Any characters, as many as there are, or none.
+`?`:: Any one character. At the end of a name or of an extension, also no character.
+
+[cols="1,2,2"]
+|===
+|Name |Means |For example
+
+|`*.TXT`
+|Every file whose extension is TXT
+|`BANK.TXT`, `Letter to the bank.txt`
+
+|`REPORT.*`
+|Every file named REPORT, with any extension
+|`REPORT.TXT`, `REPORT.DOC`
+
+|`M*`
+|Every file whose name starts with M
+|`MEMO.TXT`, `MARCH.XLS`, `MUSIC`
+
+|`??.*`
+|Every file whose name has two characters or fewer
+|`AB.TXT`, `Q.DOC`
+
+|`*.*` or `*`
+|Every file
+|All of them
+|===
+
+DOS64's commands take more than these: a set of characters in square brackets, as in `[a-c]*` for the names that
+start with A, B or C, and several names joined by semicolons, as in `*.TXT;*.DOC`. Letters match whatever their
+case, and a pattern matches a file when it matches either its long name or its short one. Type `HELP WILDCARDS` to
+learn more.
+
+[[concepts-prompt]]
+=== The Command Prompt
+
+indexterm:[command prompt]
+indexterm:[prompt]
+When DOS64 is ready for a command, it shows its ((prompt)): the current drive and directory, followed by a `>` sign,
+and the cursor after it:
+
+----
+C:\LETTERS>_
+----
+
+To give DOS64 a command:
+
+. Type the command, such as `DIR`, then what it is to work on and its switches, separated by spaces. A ((switch)) is a
+slash and a letter or word, such as `/W`, which changes what the command does.
+. Press kbd:[Enter].
++
+DOS64 carries out the command, then shows the prompt again.
+
+You may type commands in capital or small letters. While you type, kbd:[Backspace] erases the character before the
+cursor, the arrow keys move along the line, and kbd:[Esc] erases the whole line. kbd:[Up] brings back the commands you
+typed before. The chapter on the command line's editing keys tells them all.
+
+To stop a command before it has finished, press kbd:[Ctrl+C].
+
+When DOS64 does not know a command, it says so:
+
+----
+C:\>DIRR
+Unknown command "DIRR"
+----
+
+Check the spelling, and type the command again.
+
+The prompt can show other things, such as the date or the time. Type `HELP PROMPT` to learn how to change it.
+
+[[concepts-commands]]
+=== Internal and External Commands
+
+indexterm:[internal commands]
+indexterm:[external commands]
+indexterm:[COMMAND.COM]
+The program that shows the prompt and carries out your commands is the command interpreter, COMMAND.COM. Many
+commands are part of it: they are ((internal commands)), always ready, such as DIR, COPY, DEL, CD and TYPE.
+
+The other commands are ((external commands)): programs, each a file of its own, such as FORMAT, FDISK, EDIT and XCOPY.
+DOS64's programs are in the `\DOS64` directory of drive C:. When you type a command that is not an internal one,
+COMMAND.COM looks for a program of that name, with the extension .COM, .EXE, .BTM or .BAT, first in the current
+directory, then in each directory of the PATH. The PATH holds `C:\DOS64` unless you change it, so that you can run
+DOS64's programs from any directory. Type `HELP PATH` to learn how to add your own directories.
+
+To run a program that is in no directory of the PATH, type its path before its name, as in `D:\TOOLS\SORTIT`.
+
+[[concepts-working]]
+=== Working with Files and Directories
+
+The tasks in this section use a few internal and external commands, each with the switches it needs. Every command
+has more: for its other switches, type `HELP` and the command's name, as <<concepts-help>> tells.
+
+[[concepts-dir]]
+==== Listing the files in a directory
+
+indexterm:[DIR]
+indexterm:[directories,listing]
+DIR lists the files and directories of a directory: their date and time, their size, and their names.
+
+To list the files of the current directory, type:
+
+----
+C:\LETTERS>DIR
+ Volume in drive C is DOS64           Serial number is 0df6:2b15
+ Directory of  C:\LETTERS\*
+
+12-21-2026   7:04          <DIR>  .
+12-21-2026   7:04          <DIR>  ..
+12-21-2026   7:04             11  BANK.TXT
+12-21-2026   7:04             11  Letter to the bank.txt
+12-21-2026   7:04             11  SMITH.DOC
+             33 bytes in 3 files and 0 dirs    49,152 bytes allocated
+    134,217,728 bytes free
+----
+
+`<DIR>` marks a directory. At the end, DIR counts the files and their bytes, and tells how much room the drive has
+free.
+
+Some ways to use DIR:
+
+[cols="1,3"]
+|===
+|Type |To
+
+|`DIR \DOS64`
+|List another directory.
+
+|`DIR *.TXT`
+|List only the files whose names match the wildcards.
+
+|`DIR /W`
+|Show only the names, as many on a line as fit.
+
+|`DIR /P`
+|Stop after each screen; press a key to see the next.
+
+|`DIR /S`
+|List the subdirectories too.
+
+|`DIR /X`
+|Show the short 8.3 names beside the long ones.
+|===
+
+To find a file in every directory of a drive, give its name with `/S` from the root directory, as in
+`DIR \BANK.TXT /S`.
+
+[[concepts-type]]
+==== Viewing a text file
+
+indexterm:[TYPE]
+TYPE shows what a text file holds:
+
+----
+C:\LETTERS>TYPE BANK.TXT
+Dear Ann,
+----
+
+A long file scrolls off the screen. To read it a screen at a time, use `LIST BANK.TXT`, which lets you move through
+the file with the arrow keys, kbd:[PgUp] and kbd:[PgDn], and leave it with kbd:[Esc].
+
+[[concepts-md]]
+==== Making a directory
+
+indexterm:[MD]
+indexterm:[directories,making]
+MD (make directory) makes a new directory.
+
+To make a directory:
+
+. Make the drive you want the directory on the current one.
+. Type `MD` and the new directory's name or path. For example, to make a LETTERS directory in the root directory:
++
+----
+C:\>MD \LETTERS
+----
+
+To make a subdirectory in the current directory, type its name alone, as in `MD OLD`.
+
+[[concepts-cd]]
+==== Changing the current directory
+
+indexterm:[CD]
+indexterm:[directories,changing]
+CD (change directory) makes another directory the current one.
+
+[cols="1,3"]
+|===
+|Type |To
+
+|`CD \LETTERS`
+|Go to the LETTERS directory, in the root directory.
+
+|`CD OLD`
+|Go to the OLD subdirectory of the current directory.
+
+|`CD ..`
+|Go up to the parent directory.
+
+|`CD \`
+|Go to the root directory.
+
+|`CD`
+|See the current directory.
+|===
+
+CD changes the current directory of a drive, without making that drive the current one. To change both at once, use
+CDD, as in `CDD D:\GAMES`.
+
+When the directory is not there, CD says so:
+
+----
+C:\>CD \NOWHERE
+Invalid directory "\NOWHERE"
+----
+
+[[concepts-copy]]
+==== Copying files
+
+indexterm:[COPY]
+indexterm:[files,copying]
+COPY copies files to another directory or drive, or makes a copy under another name. It shows each file it copies.
+
+To copy a file:
+
+. Type `COPY`, the name of the file to copy, and where it goes: a directory, a drive, or a new name. For example, to
+copy BANK.TXT to the OLD directory:
++
+----
+C:\LETTERS>COPY BANK.TXT OLD
+C:\LETTERS\BANK.TXT => C:\LETTERS\OLD\BANK.TXT
+     1 file copied
+----
+
+To copy a file and give the copy another name, give the new name:
+
+----
+C:\LETTERS>COPY BANK.TXT SMITH.DOC
+C:\LETTERS\BANK.TXT => C:\LETTERS\SMITH.DOC
+     1 file copied
+----
+
+To copy many files, name them with wildcards. For example, to copy every .TXT file of the current directory to the
+diskette in drive A:, type `COPY *.TXT A:\`.
+
+Without a place to go, COPY copies the files into the current directory: `COPY A:\NOTES.TXT` copies NOTES.TXT from
+the diskette to where you are.
+
+CAUTION: COPY writes over a file of the same name in the place it copies to, without asking. To have it ask first,
+add `/R`, and answer kbd:[Y] to replace the file, kbd:[N] to leave it, or kbd:[R] to replace it and the rest.
+
+[[concepts-ren]]
+==== Renaming files
+
+indexterm:[REN]
+indexterm:[files,renaming]
+REN (rename) gives a file a new name. The file stays where it is.
+
+To rename a file, type `REN`, its name, and its new name:
+
+----
+C:\LETTERS>REN BANK.TXT OLDBANK.TXT
+C:\LETTERS\BANK.TXT -> C:\LETTERS\OLDBANK.TXT
+     1 file renamed
+----
+
+With wildcards, REN renames many files at once. For example, `REN *.TXT *.OLD` gives every .TXT file of the current
+directory the extension .OLD.
+
+To move a file to another directory, use MOVE, which takes the same names as COPY:
+
+----
+C:\LETTERS>MOVE OLDBANK.TXT OLD
+C:\LETTERS\OLDBANK.TXT -> C:\LETTERS\OLD\OLDBANK.TXT
+     1 file moved
+----
+
+[[concepts-del]]
+==== Deleting files
+
+indexterm:[DEL]
+indexterm:[files,deleting]
+DEL (delete) deletes files.
+
+CAUTION: Check what you delete before you do it. To see which files wildcards name, list them first with DIR, as in
+`DIR *.TMP`. A file deleted by mistake can often be brought back with UNDELETE, as the chapter on protecting your data
+tells, but only if you do it soon.
+
+To delete a file, type `DEL` and its name:
+
+----
+C:\LETTERS>DEL JONES.DOC
+Deleting C:\LETTERS\JONES.DOC
+     1 file deleted               11 bytes freed
+----
+
+With wildcards, DEL deletes every file they name, as in `DEL *.TMP`. When you name every file of a directory, with
+`*.*` or the directory's name, DEL asks first:
+
+----
+C:\LETTERS>DEL *.*
+Delete C:\LETTERS\*.*, are you sure (Y/N)? Y
+----
+
+Press kbd:[Y] to delete them, or kbd:[N] to keep them. To have DEL ask about each file, add `/P`.
+
+DEL does not delete read-only files: see <<concepts-attrib>>.
+
+[[concepts-rd]]
+==== Removing a directory
+
+indexterm:[RD]
+indexterm:[directories,removing]
+RD (remove directory) removes a directory that is empty. To remove a directory:
+
+. Delete the files in it, and remove its subdirectories.
+. Make sure that it is not the current directory: go to its parent with `CD ..`.
+. Type `RD` and the directory's name, as in `RD OLD`.
+
+A directory that still holds files or directories is not removed:
+
+----
+C:\>RD C:\LETTERS\OLD
+Unable to remove directory "C:\LETTERS\OLD"
+----
+
+[[concepts-deltree]]
+==== Deleting a directory and everything in it
+
+indexterm:[DELTREE]
+DELTREE deletes a directory with all its files and subdirectories, in one command. It asks first:
+
+----
+C:\>DELTREE C:\SAVED
+Delete directory "C:\SAVED" and all its subdirectories? [yn] Y
+Deleting C:\SAVED...
+----
+
+CAUTION: DELTREE deletes everything in the directory, hidden and read-only files too. Check what the directory holds
+with `DIR /S` before you answer kbd:[Y].
+
+[[concepts-xcopy]]
+==== Copying directories
+
+indexterm:[XCOPY]
+indexterm:[directories,copying]
+XCOPY copies files as COPY does, and copies whole directories, their subdirectories included, with `/S`. When the
+place to copy to ends with a backslash, XCOPY makes it a directory if it is not there yet.
+
+To copy a directory and its subdirectories, type `XCOPY`, the directory, the place it goes, and `/S`:
+
+----
+C:\>XCOPY C:\LETTERS C:\SAVED\ /S
+Reading source file(s)...
+C:\LETTERS\Letter to the bank.txt
+C:\LETTERS\OLD\OLDBANK.TXT
+2 File(s) copied
+----
+
+`/S` leaves out the subdirectories that hold no files; add `/E` to copy them too.
+
+[[concepts-attrib]]
+==== Protecting a file from changes
+
+indexterm:[ATTRIB]
+indexterm:[attributes]
+indexterm:[read-only files]
+Each file has ((attributes)), marks that DOS64 keeps with it:
+
+R (read-only):: The file cannot be changed or deleted.
+H (hidden):: The file is not listed by DIR, unless asked.
+S (system):: The file belongs to the operating system.
+A (archive):: The file has changed since it was last backed up.
+
+ATTRIB shows and changes them. A plus sign sets an attribute, a minus sign clears it. To make a file read-only:
+
+----
+C:\LETTERS>ATTRIB +R OLD\OLDBANK.TXT
+R__A_  C:\LETTERS\OLD\OLDBANK.TXT
+----
+
+ATTRIB shows each file's attributes, with a letter for those set. To change or delete the file again, clear the
+attribute with `ATTRIB -R OLD\OLDBANK.TXT`. To see the attributes of files, type `ATTRIB` and their names, as in
+`ATTRIB *.*`.
+
+[[concepts-help]]
+=== Getting Help
+
+indexterm:[help]
+DOS64 tells you how to use each of its commands in two ways: HELP, which shows the full help of a command, program,
+driver or setting on a screen of its own, and `/?`, which shows a short summary of a command at the prompt.
+
+[[concepts-help-help]]
+==== Using HELP
+
+indexterm:[HELP]
+HELP has a topic for every command, program and driver of DOS64, for each CONFIG.SYS directive, and for subjects such
+as wildcards or batch programs. Most topics have pages: the main one, with what the command does, its syntax and its
+switches; Notes, with the details; and Examples.
+
+To see the help of a command:
+
+. Type `HELP` and the command's name. For example, for COPY:
++
+----
+C:\>HELP COPY
+----
++
+HELP shows the topic. Its name is at the top, under the menu bar, and the names of its pages below, in angle
+brackets, such as <Notes> and <Examples>. The keys you use most are on the bottom line.
++
+.HELP showing the help of COPY
+image::concepts-help-copy.png[]
+. Read the topic with kbd:[Up], kbd:[Down], kbd:[PgUp], kbd:[PgDn], kbd:[Home] and kbd:[End].
+. To see another page, press kbd:[Tab] until its name is chosen, and press kbd:[Enter].
+. Press kbd:[Esc] to leave HELP.
+
+To see the list of all the topics, type `HELP` alone. HELP shows its contents, the topics by subject.
+
+.HELP's contents
+image::concepts-help-contents.png[]
+
+The words in angle brackets, such as <COPY>, are links to other topics. To follow a link, press kbd:[Tab] or
+kbd:[Shift+Tab] until it is chosen, and press kbd:[Enter], or click it with the mouse. These keys move about:
+
+[cols="1,3"]
+|===
+|Key |What it does
+
+|kbd:[Tab], kbd:[Shift+Tab]
+|Chooses the next or the previous link.
+
+|kbd:[Enter]
+|Follows the link chosen.
+
+|kbd:[Alt+B] or kbd:[Backspace]
+|Goes back to where you were before.
+
+|kbd:[Alt+C]
+|Shows the contents.
+
+|kbd:[Alt+N], kbd:[Alt+P]
+|Shows the next or the previous topic.
+
+|kbd:[F1]
+|Shows the help on HELP itself.
+
+|kbd:[Esc]
+|Lets go of the link chosen, or, when none is, leaves HELP.
+|===
+
+The mouse works too: click a link to follow it, roll the wheel or click the scroll bar to move through the text, and
+click the keys on the bottom line.
+
+To find a word in every topic:
+
+. Press kbd:[Alt] or kbd:[F10] to reach the menu bar, and choose Find from the Search menu.
+. Type the word in the Find What box. To find it only in the same capital and small letters, check Match
+Upper/Lowercase.
+. Choose OK.
++
+HELP shows the first place the word is in, chosen. If no topic has it, HELP says "Match not found."
+. To find the next place, press kbd:[F3].
+
+To print the page you see, choose Print from the File menu, and choose OK: HELP prints it on PRN, the printer.
+
+To keep a topic's help in a file, send HELP's output to it, as the chapter on redirecting input and output tells.
+HELP then writes the topic as plain text:
+
+----
+C:\>HELP COPY > COPY.TXT
+----
+
+When HELP has no topic for what you typed, it says "No help is available for" and the name, and shows its contents.
+
+[[concepts-help-summary]]
+==== Seeing a command's summary with /?
+
+indexterm:[/? switch]
+Every command shows a short summary of itself, its syntax and its switches, when you type it with `/?` and nothing
+else. For example:
+
+----
+C:\>MD /?
+Creates one or more directories.
+
+MD [/S] [drive:]path [[drive:]path...]
+
+  [drive:]path  The directory to create.
+  /S            Creates the missing directories above it as well.
+----
+
+In a summary, the parts in square brackets are optional, and the words in small letters stand for what you type in
+their place. A long summary scrolls off the screen: send it through MORE to read it a screen at a time, as in
+`DIR /? | MORE`.

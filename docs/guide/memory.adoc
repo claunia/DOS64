@@ -1,0 +1,571 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The User's Guide's chapter on memory and speed: DOS64's memory and the VDM's, MEM, the memory of DOS programs, the
+// disk cache with SMARTDRV, RAM disks, POWER, and SYSINFO's pages and benchmarks.
+
+[[memory]]
+== Memory and Speed
+
+indexterm:[memory]
+This chapter tells how DOS64 uses your computer's memory and how to see it, how to give DOS programs the kinds of
+memory they need, how to make your disks faster with the disk cache and a RAM disk, how DOS64 saves power, and how to
+look at your computer and measure its speed with SYSINFO.
+
+[cols="1,1",options="header"]
+|===
+|To |See
+|Understand how DOS64 and DOS programs use memory |<<memory-how>>
+|See how much memory is used and free, and by what |<<memory-mem>>
+|Give DOS programs expanded, extended or upper memory |<<memory-dos>>
+|Make your disks faster |<<memory-cache>> and <<memory-ramdisk>>
+|Save power, or give a slow program its speed back |<<memory-power>>
+|See what your computer has, and measure its speed |<<memory-sysinfo>>
+|===
+
+[[memory-how]]
+=== How DOS64 Uses Memory
+
+indexterm:[memory,native programs]indexterm:[conventional memory]
+MS-DOS ran its programs in the first 640 KB of memory, conventional memory, and much of the work of setting it up went
+into keeping that memory free: loading drivers high, managing extended and expanded memory, and optimizing with
+MEMMAKER or RAMBoost. DOS64 has none of that to do.
+
+DOS64 is a 64-bit system. Its own programs, those made for DOS64 such as its commands, run in 64-bit mode and can use
+all of the computer's memory: there is no 640 KB limit, no upper memory and no memory managers. Drivers do not take
+memory from programs, so it does not matter where in CONFIG.SYS they are loaded. `DEVICEHIGH` and `LOADHIGH` work as
+`DEVICE` and loading a program normally do, and `DOS=HIGH` does nothing.
+
+indexterm:[VDM,memory]
+The DOS programs you already have, written for MS-DOS and its kind, run in DOS64's virtual DOS machine, the VDM. The
+VDM gives each of them a PC of its own, with the memory DOS programs expect:
+
+[cols="1,3",options="header"]
+|===
+|Memory |What it is
+|Conventional memory |The first 640 KB, where every DOS program runs.
+|Upper memory |Blocks between 640 KB and 1 MB, where programs and their drivers can be loaded high.
+|High memory area (HMA) |The first 64 KB above 1 MB.
+|Extended memory (XMS) |The memory above 1 MB, which programs reach through the XMS 3.0 interface.
+|Expanded memory (EMS) |Memory seen through a window below 1 MB, as LIM EMS 4.0 gives it.
+|DPMI and VCPI |The interfaces through which 32-bit DOS programs run in protected mode.
+|===
+
+The VDM gives DOS programs all of these by itself, so most programs simply run. Its memory exists only while a DOS
+program runs, and the program's memory is its own: one DOS program cannot use up the memory of another, nor of
+DOS64's programs. The chapter on running DOS programs tells more about the VDM.
+
+[[memory-mem]]
+=== Seeing How Memory Is Used
+
+indexterm:[MEM]
+MEM shows how much memory there is, how much is used and free, and what uses it: DOS64 itself, its drivers, and the
+programs that run or stay resident. It also shows the memory the DOS programs in the VDM get.
+
+==== Seeing How Much Memory Is Free
+
+To see how much memory is used and free:
+
+. Type:
++
+----
+C:\>MEM
+----
++
+MEM measures the VDM's memory, which takes about a second, then shows the summary. On a computer with 4 GB of memory
+it may show:
++
+----
+Memory Type         Total   =    Used    +    Free
+----------------  ----------  ----------  ----------
+Native            4,093,640K     24,312K  4,069,328K
+Firmware            100,664K    100,664K          0K
+----------------  ----------  ----------  ----------
+Total memory      4,194,304K    124,976K  4,069,328K
+
+Largest executable program size  4,069,328K (4,166,991,872 bytes)
+Largest contiguous free block    4,031,488K (4,128,243,712 bytes)
+DOS64 is resident in the kernel's half of the address space.
+
+VDM Memory Type     Total   =    Used    +    Free
+----------------  ----------  ----------  ----------
+Conventional            640K         37K        603K
+Upper                    64K          0K         64K
+Extended (XMS)       15,360K         64K     15,296K
+----------------  ----------  ----------  ----------
+Total memory         16,064K        101K     15,963K
+Total under 1 MB        704K         37K        667K
+
+Total Expanded (EMS)                 8,192K (8,388,608 bytes)
+Free Expanded (EMS)                  8,192K (8,388,608 bytes)
+
+Largest executable program size        603K (617,472 bytes)
+Largest free upper memory block         64K (65,536 bytes)
+The high memory area is available: 64K free.
+VCPI is available; DPMI programs run on the native host.
+----
++
+Your figures depend on your computer and your settings.
+
+The first table is DOS64's own memory:
+
+* *Native* is the memory DOS64 manages, for itself, its drivers and its programs. Its Free figure is the memory
+DOS64's programs can still use, which is also the largest program DOS64 can run.
+* *Firmware* is the memory the computer's firmware keeps for itself, which DOS64 cannot use.
+
+The second table is the memory DOS programs get in the VDM, as its settings give it. The upper memory, EMS and HMA
+lines are there when the VDM gives them. The last line tells whether DOS programs can use VCPI, and whether 32-bit DOS
+programs run on DOS64's own DPMI host, at the processor's full speed, or fully emulated.
+
+indexterm:[MEMORY]
+The MEMORY command, built into COMMAND.COM, shows only the free memory, with the size of the environment and the
+command history.
+
+==== Seeing What Uses Memory
+
+indexterm:[MEM,/CLASSIFY]
+To see what is in memory and how much each part takes:
+
+. Type:
++
+----
+C:\>MEM /C /P
+----
++
+MEM lists each part, a screen at a time: DOS64's kernel, its heap and its system memory, each driver, each program
+that runs or stays resident, the firmware's memory and the free memory, each with its size. Then it lists the
+programs DOS programs have below 1 MB in the VDM, and the summary.
+. Press any key when MEM asks, to see the next screen.
+
+To see the memory of one driver or program, give its name after `/M`, with or without its extension:
+
+----
+C:\>MEM /M SMB
+----
+
+If the driver or program is not in memory, MEM says so: `SMB is not currently in memory.`
+
+==== Other Views of Memory
+
+MEM has other views of memory, for those who want to know more. Each ends with the summary, but `/F`.
+
+[cols="1,3",options="header"]
+|===
+|Command |What it shows
+|`MEM /F` |The runs of free memory, with their addresses, and the largest.
+|`MEM /D` |The firmware's map of memory, how the kernel uses its memory, and every block of every program.
+|`MEM /B` |The blocks of memory of the kernel, the drivers, the firmware and the programs.
+|`MEM /I` |The devices, by name, with the driver that added each.
+|`MEM /S` |The disk cache's buffers, disk by disk.
+|`MEM /M` |A map of the computer's memory, a character for each part of it.
+|`MEM /A` |All of the above.
+|===
+
+Add `/P` to any of them to see the output a screen at a time. For the others, type `HELP MEM`.
+
+[[memory-dos]]
+=== Giving DOS Programs the Memory They Need
+
+The VDM gives DOS programs expanded memory, extended memory, upper memory and the high memory area, unless you turn
+them off. Some old programs work only without one of them, or say they found a memory manager they do not like. Three
+commands turn them on and off for the DOS programs started afterwards:
+
+[cols="1,3",options="header"]
+|===
+|Command |What it turns on or off
+|`HIMEM` |Extended memory (XMS) and the high memory area.
+|`EMM386` |Expanded memory (EMS), VCPI and upper memory.
+|`DPMS` |DOS64's own DPMI host, which runs 32-bit DOS programs at the processor's full speed.
+|===
+
+They do not stay in memory. Each changes a setting of the VDM, which every DOS program started afterwards gets, and
+which stays as it is when you restart, until you change it again. Their names and switches are those of MS-DOS's and
+DR-DOS's memory managers, so `DEVICE=` lines naming them in an old CONFIG.SYS keep working once their paths are
+DOS64's, as `DEVICE=C:\DOS64\EMM386.EXE`.
+
+==== Turning Expanded and Upper Memory Off
+
+indexterm:[EMM386]
+For a DOS program that does not work with expanded memory:
+
+. Type:
++
+----
+C:\>EMM386 OFF
+EMM386: expanded and upper memory for DOS programs, through DOS64's VDM
+
+EMM386 is turned off.
+
+  Expanded memory (EMS)      off
+  VCPI                       off
+  Upper memory blocks (UMB)  off
+----
+. Run the program.
+. When you are done with it, turn expanded and upper memory on again:
++
+----
+C:\>EMM386 ON
+----
+
+`EMM386` alone shows what is on. `EMM386 NOEMS` gives upper memory without expanded memory. Type `HELP EMM386` for
+the other switches.
+
+==== Turning Extended Memory Off
+
+indexterm:[HIMEM]
+For a DOS program that does not work with extended memory, type `HIMEM /OFF` before you run it, and `HIMEM` afterwards
+to turn extended memory and the high memory area on again. HIMEM says which way they are.
+
+==== Running a 32-bit DOS Program Fully Emulated
+
+indexterm:[DPMS]
+32-bit DOS programs, such as games made with DOS/4GW, normally run on DOS64's own DPMI host, at the processor's full
+speed. If one of them does not work that way, run it fully emulated, as on a plain PC, which is slower:
+
+. Type:
++
+----
+C:\>DPMS OFF
+----
+. Run the program.
+. Turn the native host on again for the others:
++
+----
+C:\>DPMS ON
+----
+
+A single program can also have settings of its own, which apply only to it, with the native host off or the memory it
+needs. The chapter on running DOS programs tells how.
+
+[[memory-cache]]
+=== Speeding Up Your Disks with the Disk Cache
+
+indexterm:[disk cache]indexterm:[SMARTDRV]
+DOS64 keeps the parts of your disks that programs read and write in a ((disk cache)), in memory. A program that reads
+the same part of a disk again gets it from memory, which is much faster than the disk. Written data waits in the cache
+for a moment, so that several writes go to the disk together.
+
+The cache is DOS64's own, always there from the moment DOS64 starts: you do not need to load anything. By itself,
+DOS64 gives it a 128th of the computer's memory, at least 1 MB and at most 64 MB. SMARTDRV shows the cache and changes
+its settings.
+
+==== Seeing the Disk Cache
+
+To see the cache's size and how each drive is cached, type:
+
+----
+C:\>SMARTDRV
+DOS64 SMARTDRV, the disk cache
+
+Cache size: 33,554,432 bytes
+
+            Disk Caching Status
+drive   read cache   write cache   buffering
+--------------------------------------------
+  C:       yes           yes          no
+  D:       yes           no           no
+
+Write behind data is written after 2,000 ms without writes,
+and before each program ends.
+
+For help, type "SMARTDRV /?".
+----
+
+For each drive, the table says whether the cache keeps what is read, and whether written data waits in the cache.
+Hard disks start with both; removable disks, such as diskettes, USB drives and CDs, keep what is read but write at
+once, so that you can take them out. `SMARTDRV /S` adds how often programs found what they read in the cache (the
+hits) and how often it had to be read from the disk (the misses).
+
+==== Making the Cache Larger
+
+A larger cache keeps more of your disks in memory. It helps most when you work with large files, or with many files
+again and again, and your computer has memory to spare.
+
+To make the cache 64 MB at every start:
+
+. Add this line to CONFIG.SYS:
++
+----
+BUFFERS=16384
+----
++
+indexterm:[BUFFERS]
+`BUFFERS` gives the cache's size in buffers of 4 KB, from 1 to 16384. A number smaller than the size DOS64 chose by
+itself changes nothing.
+. Restart the computer.
+
+To change the size at once, give SMARTDRV the size in KB, from 64 to 65536:
+
+----
+C:\>SMARTDRV 65536
+----
+
+The size SMARTDRV sets lasts until DOS64 restarts. To have it at every start, put the SMARTDRV line in AUTOEXEC.BAT.
+
+==== Choosing How Each Drive Is Cached
+
+Give SMARTDRV the drive letter, followed by:
+
+* nothing, to cache only what is read: written data goes to the disk at once.
+* `{plus}`, to cache what is written too.
+* `-`, not to cache the drive at all.
+
+For example, to have written data go at once to drive C:'s disk, so that nothing waits in the cache if the power
+fails:
+
+----
+C:\>SMARTDRV C
+----
+
+Each disk is set as a whole, for all its drives. `SMARTDRV /X` makes written data go at once to every disk. Put the
+command in AUTOEXEC.BAT to have it at every start.
+
+==== Making Sure Data Is on the Disk
+
+Data waiting in the cache is written to the disk as soon as no program has written for two seconds, and when each
+program ends. To write it all at once, for example before you turn the computer off with its power switch, type:
+
+----
+C:\>SMARTDRV /C
+----
+
+DOS64 writes the cache's data to the disks by itself when you restart with `REBOOT`, kbd:[Ctrl+Alt+Del] or
+`REBOOT /P`. Before you take out a removable disk whose writes you have set to be cached, use EJECT, which writes its
+data out first.
+
+For SMARTDRV's other switches, type `HELP SMARTDRV`.
+
+[[memory-ramdisk]]
+=== Using a RAM Disk
+
+indexterm:[RAM disk]indexterm:[RAMDRIVE.SYS]
+A ((RAM disk)) is a disk made in memory. It is far faster than any disk, but what it holds is lost when the computer
+restarts or is turned off. Use it for temporary files, or for files you copy to it to work on and then copy back.
+
+To make a RAM disk of 64 MB at every start, and have programs keep their temporary files on it:
+
+. Add this line to CONFIG.SYS:
++
+----
+DEVICE=C:\DOS64\RAMDRIVE.SYS 65536
+----
+. Restart the computer.
++
+As DOS64 starts, RAMDRIVE.SYS says which drive letter the disk got:
++
+----
+RAMDRIVE: RAM disk D:, 65536 KB, 512-byte sectors, 64 directory entries
+----
+. Add a line to AUTOEXEC.BAT, with that drive letter, so that programs put their temporary files on it:
++
+----
+SET TEMP=D:\
+----
+. Restart the computer again.
+
+The size is in KB, from 16 to 4194304 (4 GB). Each `DEVICE` line for RAMDRIVE.SYS makes one more RAM disk. To make
+one now, without restarting, use DEVLOAD, as in `DEVLOAD C:\DOS64\RAMDRIVE.SYS 4096`. Type `HELP RAMDRIVE.SYS` for
+its other settings.
+
+CAUTION: Copy what you want to keep from the RAM disk to another disk before you turn off or restart the computer.
+
+TIP: Defragmenting a hard disk also makes it faster. The chapter on managing disks tells how to use DEFRAG.
+
+[[memory-power]]
+=== Saving Power
+
+indexterm:[POWER]indexterm:[power management]
+Whenever a program waits for a key, for time to pass or for a device, DOS64 halts the processor until something
+happens, which saves power and keeps the processor cool. Some programs, such as many games and editors, do not wait:
+they keep asking whether a key was pressed, again and again, and so keep the processor busy. POWER sets how DOS64
+deals with them.
+
+==== Seeing the Power State
+
+To see the setting and the state of the power, type:
+
+----
+C:\>POWER
+Setting:   ADV:REG
+Processor: idle 97% of the time since DOS64 started
+AC line:   no AC adapter tells
+Batteries: none
+----
+
+The lines are:
+
+* *Setting*: the setting in effect.
+* *Processor*: how much of the time the processor was halted since DOS64 started, and, when it has happened, how many
+times a program that kept asking was halted.
+* *AC line*: whether the computer is on mains power or on batteries, when it tells.
+* *Batteries*: for a portable computer, each battery: whether it is charging, its charge and the time it has left or
+needs to be full, and how much of its first capacity it still holds.
+
+A desktop computer, and a virtual machine, have no batteries.
+
+==== Choosing How Much Power to Save
+
+DOS64 starts with the setting `ADV:REG`: a program that keeps asking for a key or the time, and finds none, is halted
+until the next key, mouse movement or tick of the clock. A program that does any other work is never slowed down.
+
+To change the setting:
+
+. Type `POWER` with the setting:
++
+[cols="1,3"]
+|===
+|`POWER ADV:MAX` |Halts such programs at once: saves the most power, for working on batteries.
+|`POWER ADV:REG` |Halts them soon. The setting DOS64 starts with.
+|`POWER ADV:MIN` |Halts them later, for programs that run too slowly with `ADV:REG`.
+|`POWER STD` |Halts only programs that wait; those that keep asking run on.
+|===
++
+POWER shows the new setting and the state.
+
+If a program, often a game, runs too slowly or jerkily, type `POWER ADV:MIN`, or `POWER STD` if that is not enough,
+before you run it. The setting lasts until DOS64 restarts; put the POWER line in AUTOEXEC.BAT to have it at every
+start.
+
+[[memory-sysinfo]]
+=== Looking at Your Computer with SYSINFO
+
+indexterm:[SYSINFO]
+SYSINFO tells you everything about your computer and DOS64: the processor, the memory, the mainboard and its
+firmware, the disks and their health, the video, sound and network cards, the ports, the drives, the drivers and the
+programs in memory. It also measures how fast the processor, its memory and the disks are.
+
+==== Moving Around SYSINFO
+
+To look at your computer:
+
+. Type:
++
+----
+C:\>SYSINFO
+----
++
+SYSINFO shows the list of its pages on the left, and the page chosen on the right:
++
+.SYSINFO
+image::memory-sysinfo.png[]
+. Choose a page with kbd:[Up] and kbd:[Down], or by clicking it with the mouse. SYSINFO collects what the page shows
+the first time you choose it, which may take a moment.
+. To read a long page, press kbd:[Tab] to move to it, then use the arrow keys, kbd:[PgUp], kbd:[PgDn], kbd:[Home] and
+kbd:[End], or the mouse's wheel. kbd:[Tab] goes back to the list.
+. Press kbd:[Esc] to leave SYSINFO.
+
+These keys work too:
+
+[cols="1,3"]
+|===
+|kbd:[F5] |Collects the page again, to see what changed.
+|kbd:[Ctrl+S] |Saves a report of every page in a file.
+|kbd:[F1] |Tells about SYSINFO, and the versions of the lists of devices it names them from.
+|kbd:[Alt] |Opens the menus: File, with Save report, Refresh and Exit, and Help.
+|===
+
+The pages:
+
+[cols="1,3",options="header"]
+|===
+|Page |What it shows
+|Summary |The processor, the memory, DOS64's version and the drives.
+|DOS64 |DOS64's version, and its memory: installed, free and in use.
+|Drives |Each drive's type, file system, label, size and free space.
+|Drivers and programs |The kernel, the drivers, the devices, and the programs that run or stay resident.
+|Environment |The environment's variables, and the current directory.
+|Startup files |CONFIG.SYS and AUTOEXEC.BAT.
+|Processor |The processor's name, maker, family and model, its speed measured, its cores, threads and caches.
+|Processor features |Every feature of the processor SYSINFO knows, present or not.
+|Memory |The memory installed, managed and free, and each memory module, with its size, type, speed and maker.
+|Mainboard and firmware |The computer, its mainboard, its case and its firmware, as the firmware describes them.
+|SMBIOS |Everything the firmware tells about the computer in its SMBIOS tables.
+|ACPI |The firmware's ACPI tables, and the devices they describe.
+|PCI |Every card and device on the PCI bus, by name.
+|USB |Every USB device, by name, and the port it is plugged into.
+|Storage |Every disk, CD or DVD drive and USB disk: its model, capacity and features, and its health, from what the
+disk records of itself.
+|Video |The screen's mode, every mode the display adapter has, the display, and the display controllers.
+|Sound |Each sound device, its volumes and settings.
+|Network |Each network card: its addresses, its link, the router and name servers, and what it sent and received.
+|Ports |The serial ports, COM1 to COM4, and the parallel ports, LPT1 to LPT3.
+|Keyboard and mouse |The lock keys, the keys' repeat, the mouse, and the keyboards and mice plugged in.
+|Processor benchmark |Measures the processor and its memory.
+|Disk benchmark |Measures the disks.
+|===
+
+==== Saving a Report
+
+When you ask someone for help with your computer, they may want to know what it has. SYSINFO writes every page in a
+text file you can send them.
+
+To save a report:
+
+. In SYSINFO, press kbd:[Ctrl+S].
+. Type the file's name, such as `A:\PC.TXT`, and press kbd:[Enter].
++
+SYSINFO collects every page and writes them in the file.
+
+You can also write the report without the screens, from the command line or a batch program:
+
+----
+C:\>SYSINFO /R:A:\PC.TXT
+Writing the report...
+The report is written in A:\PC.TXT.
+----
+
+Without a file name, `SYSINFO /R` writes `SYSINFO.TXT` in the current directory.
+
+==== Measuring Your Computer's Speed
+
+indexterm:[benchmarks]indexterm:[SYSINFO,benchmarks]
+SYSINFO's last two pages measure your computer's speed, so that you can compare it with another computer, or see
+whether a change made it faster.
+
+To measure the processor and its memory:
+
+. In SYSINFO, choose the Processor benchmark page.
++
+SYSINFO measures for about four seconds, on one processor, then shows the results:
++
+.SYSINFO's processor benchmark
+image::memory-sysinfo-benchmark.png[]
++
+* *Integer*: how many prime sieves it computes a second, and how many megabytes a second it checks with CRC-32.
+* *Floating point*: how fast it multiplies matrices, in millions of floating-point operations a second (MFLOPS).
+* *Memory bandwidth*: how many megabytes a second it reads, writes and copies.
+* *Latency of a load*: how long reading one value takes, through blocks of memory from 4 KB to 64 MB. The time rises
+as each block outgrows each of the processor's caches, and then is the memory's own.
++
+Larger figures are faster, but for the latencies, where smaller ones are.
+. To measure again, press kbd:[F5].
+
+To measure the disks:
+
+. Choose the Disk benchmark page.
++
+For each disk, SYSINFO measures how fast it reads in large pieces, one after the other, how many small pieces it
+reads a second from places all over the disk, with their access time, and how fast DOS64's disk cache gives back
+what it holds. It only reads the disks, never writing them.
++
+Then, on each hard disk drive with room, it writes a temporary file of 16 MB, SYSINFO.TMP, measures how fast it was
+written, and deletes it.
+. To measure again, press kbd:[F5].
+
+Close other programs before you measure, such as resident ones that work in the background: they slow the measuring
+down. For SYSINFO's switches, type `HELP SYSINFO`.

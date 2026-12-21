@@ -1,0 +1,609 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The User's Guide's chapter on troubleshooting: the messages at start-up, starting without CONFIG.SYS and
+// AUTOEXEC.BAT, critical errors, recovering a disk or a deleted file, and problems with programs, memory and the
+// network, each with what to do.
+
+== Troubleshooting
+
+This chapter tells what to do when something goes wrong: when DOS64 does not start, or starts with messages you do
+not expect; when a drive or a device reports an error; when a disk is damaged or a file was deleted by mistake; and
+when a program, the memory or the network does not work as it should. Each problem comes with what it means and what
+to do about it.
+
+=== When DOS64 Does Not Start
+
+DOS64 starts in two stages. First the computer's UEFI firmware runs the DOS64 loader, which reads the kernel,
+DOS64.SYS, from the disk. Then the kernel starts its drivers, carries out ((CONFIG.SYS)) and runs COMMAND.COM, which
+carries out ((AUTOEXEC.BAT)). A problem in the first stage stops DOS64 before you see its prompt; a problem in the
+second usually only shows a message and DOS64 goes on.
+
+==== Messages from the Loader
+
+indexterm:[loader,messages]
+When the loader cannot start DOS64, it shows a message that begins with `DOS64 loader error:`, waits ten seconds so
+that you can read it, and gives the computer back to its firmware, which may try the next disk in its boot order.
+
+[cols="2,3",options="header"]
+|===
+|Message |What to do
+
+|`DOS64 loader error: cannot read \DOS64.SYS`
+|The disk the firmware started from has no DOS64 kernel, or it cannot be read. Make sure the right disk is first in
+the firmware's boot order. If it is, the system files are missing or damaged: start DOS64 from its installation disc
+and use `SYS` to copy them to the disk again.
+
+|`DOS64 loader error: DOS64.SYS is not a valid kernel`
+|DOS64.SYS is damaged. Copy the system files again with `SYS`, as above.
+
+|`DOS64 loader error: no memory for the kernel`
+|The firmware did not give the loader enough memory. Check that the computer has the memory DOS64 needs, and that
+the firmware's settings do not reserve most of it for something else, such as the graphics adapter.
+
+|`DOS64 loader error: cannot leave the boot services`
+|The firmware refused to hand the computer over to DOS64. Restart the computer and try again; if it happens every time,
+update the computer's firmware.
+|===
+
+==== When the Screen Stays Still
+
+indexterm:[LOADER.INI]
+If the computer stops while DOS64 starts, with the logo on the screen or a blank screen and no message, DOS64 can show
+you how far it got. Its loader takes its settings from the file LOADER.INI, in the directory \EFI\DOS64 of the
+disk's EFI System partition. CONFIGURE changes it in its Loader category; when DOS64 does not start at all, change it
+on another computer that can read the disk.
+
+To see what DOS64 does while it starts:
+
+. Add these two lines to LOADER.INI:
++
+----
+log=both
+runtime=off
+----
++
+The first shows DOS64's progress on the screen instead of the logo. The second leaves out a step that some firmware
+gets wrong, and that is a common reason for a computer to stop while DOS64 starts.
+. Restart the computer.
++
+The loader writes what it does on the screen. When it hands the computer over to DOS64, it paints a row of small white
+squares at the top of the screen, one for each step it finishes, and the kernel paints three more. Then the kernel's
+own messages follow.
+. If the computer stops again, note the last message on the screen, or count the squares: they tell how far DOS64
+got. Give that information to whoever helps you with the problem.
+
+If DOS64 now starts, keep `runtime=off`: the firmware's runtime services were the cause. Without them, DOS64 still
+keeps the time and switches the computer off, but it cannot list or change the firmware's boot entries.
+
+For the other settings of LOADER.INI, type `HELP LOADER.INI`.
+
+==== When DOS64 Stops with a Fatal Error
+
+indexterm:[fatal error]
+Very rarely, DOS64 itself meets an error it cannot recover from. It then clears the screen and shows a report that
+starts like this:
+
+----
+DOS64 has stopped because of a fatal error.
+
+Exception 14: page fault, error code 2
+----
+
+The report goes on with the state of the processor and ends with:
+
+----
+The system is halted. Restart the computer.
+----
+
+To recover:
+
+. Write down the line that starts with `Exception`, or take a photograph of the screen.
+. Restart the computer with its power or reset button: the keyboard no longer answers.
+. If the error comes back at every start, start without your CONFIG.SYS and AUTOEXEC.BAT, as
+<<troubleshooting-bypass>> tells. If DOS64 then starts, confirm each line, as <<troubleshooting-confirm>> tells, to find
+the driver or the program that causes it, and leave it out.
+
+=== Messages While DOS64 Starts
+
+While it carries out CONFIG.SYS, DOS64 reports each line it cannot carry out. While its logo covers the screen you
+do not see the messages, but they are on the screen behind it when the logo goes, at the first prompt. You can also
+press kbd:[Esc] while the logo is shown, to take it away and see what DOS64 writes.
+
+indexterm:[CONFIG.SYS,error messages]
+[cols="2,3",options="header"]
+|===
+|Message |What to do
+
+|`Bad or missing` _file_ +
+`Error in CONFIG.SYS line` _n_
+|The driver or the program named in line _n_ of CONFIG.SYS was not found, or did not start. Check its drive, path and
+file name. If the file is there, the driver may not have found the hardware it is for, or may need other switches:
+type `HELP` and the driver's name.
+
+|`Unrecognized command in CONFIG.SYS` +
+`Error in CONFIG.SYS line` _n_
+|Line _n_ has a word DOS64 does not know as a CONFIG.SYS directive. Check its spelling. Type `HELP CONFIG.SYS` for the
+directives DOS64 knows.
+
+|`Invalid country code or code page` +
+`Error in CONFIG.SYS line` _n_
+|The COUNTRY line names a country or a code page DOS64 does not have, or a country file that is not there. DOS64
+starts with the United States settings. Type `HELP COUNTRY` for the countries and code pages.
+
+|`Not enough memory for FILES=` _n_
+|The FILES line asks for more files than DOS64 can give. Make the number smaller.
+
+|`Out of environment space`
+|A SET line in CONFIG.SYS did not fit in the environment. Shorten the variables, or remove those that are not needed.
+
+|`Bad or missing Command Interpreter:` _file_
+|DOS64 cannot start its command interpreter: the program the SHELL line names, or C:\COMMAND.COM. See
+<<troubleshooting-shell>>.
+|===
+
+To find out what a line does, you can have DOS64 ask before it carries it out, as <<troubleshooting-confirm>> tells.
+
+[[troubleshooting-bypass]]
+=== Starting Without Your CONFIG.SYS and AUTOEXEC.BAT
+
+indexterm:[F5 key,starting without CONFIG.SYS]indexterm:[starting DOS64,without CONFIG.SYS and AUTOEXEC.BAT]
+When a line of CONFIG.SYS or AUTOEXEC.BAT stops DOS64 from starting, or leaves it in a state where you cannot work,
+you can start DOS64 without them, and then correct them.
+
+To start DOS64 without CONFIG.SYS and AUTOEXEC.BAT:
+
+. Restart the computer.
+. When DOS64 starts, press kbd:[F5]. DOS64 waits for it for two seconds after it shows `Starting DOS64...`. While the
+logo covers the screen you do not see that message, but the key still works: you may press kbd:[F5] a few times as
+soon as the logo appears.
++
+DOS64 says:
++
+----
+DOS64 is bypassing your CONFIG.SYS and AUTOEXEC.BAT files.
+----
++
+and shows the command prompt.
+. Correct CONFIG.SYS or AUTOEXEC.BAT with EDIT, such as:
++
+----
+C:\>EDIT C:\CONFIG.SYS
+----
+. Restart the computer.
+
+Notes:
+
+* DOS64 starts with its own settings: none of the drivers of CONFIG.SYS is loaded, the country is the United States,
+and the command interpreter is C:\COMMAND.COM. The drivers DOS64 has built in, such as those of the disks, the
+keyboard and the screen, still work.
+* kbd:[F5] also works when CONFIG.SYS shows a start-up menu: press it while the menu is shown.
+* If CONFIG.SYS has the line `SWITCHES=/N`, DOS64 does not wait for kbd:[F5] or kbd:[F8], and they do nothing. To
+start without that CONFIG.SYS, start DOS64 from its installation disc and change the file on the hard disk.
+
+[[troubleshooting-confirm]]
+=== Confirming Each Line of CONFIG.SYS and AUTOEXEC.BAT
+
+indexterm:[F8 key,confirming CONFIG.SYS lines]
+When you do not know which line causes a problem, DOS64 can ask you about each line of CONFIG.SYS and AUTOEXEC.BAT
+before it carries it out. You can then leave out one line at a time until you find it.
+
+To confirm each line:
+
+. Restart the computer.
+. When DOS64 starts, press kbd:[F8], at the same moment you would press kbd:[F5].
++
+DOS64 says:
++
+----
+DOS64 will prompt you to confirm each CONFIG.SYS command.
+----
++
+and shows the first line of CONFIG.SYS, with a question:
++
+----
+DEVICE=C:\DOS64\HDA.SYS [Y,N]?
+----
+. For each line, press kbd:[Y] to carry it out, or kbd:[N] to leave it out. You can also press:
++
+--
+* kbd:[Esc] to carry out this line and all the others without asking again.
+* kbd:[F5] to leave out the rest of CONFIG.SYS and all of AUTOEXEC.BAT.
+--
+. When CONFIG.SYS is done, the command interpreter asks whether to run AUTOEXEC.BAT:
++
+----
+Process C:\AUTOEXEC.BAT (Y/N)?
+----
++
+Press kbd:[Y] to run it, asking about each of its lines in the same way, or kbd:[N] to skip it.
+
+When you have found the line that causes the problem, correct it or remove it with EDIT, and restart the computer.
+
+Notes:
+
+* A line you want DOS64 to ask about every time can have a question mark before its equal sign, such as
+`DEVICE?=C:\DOS64\ANSI.SYS`. Type `HELP CONFIG.SYS` for more.
+* With CONFIG.SYS's TIMEOUT directive, a question left unanswered for that time carries out the line.
+
+[[troubleshooting-shell]]
+=== When the Command Interpreter Cannot Be Started
+
+indexterm:[COMMAND.COM,missing]
+If DOS64 shows
+
+----
+Bad or missing Command Interpreter: C:\COMMAND.COM
+----
+
+it cannot find or start the command interpreter. Either the SHELL line of CONFIG.SYS names a program that is not
+there, or COMMAND.COM was deleted or damaged. DOS64 then asks which command interpreter to start instead:
+
+----
+Type the command interpreter to start, such as C:\COMMAND.COM /P:
+----
+
+To recover:
+
+. Type the full path of COMMAND.COM, followed by `/P`, such as `C:\COMMAND.COM /P`, and press kbd:[Enter]. DOS64 asks
+again until it can start the one you type.
+. If DOS64 now starts, correct the SHELL line of CONFIG.SYS with EDIT.
+. If COMMAND.COM itself is missing, restart the computer and press kbd:[F5], as <<troubleshooting-bypass>> tells; if
+the message comes back, start DOS64 from its installation disc, and copy the system files to the hard disk again with
+`SYS C:`.
+
+=== Critical Errors: Abort, Retry, Ignore, Fail
+
+indexterm:[critical errors]indexterm:[Abort, Retry, Ignore, Fail]
+When a drive or a device cannot do what a program asks of it, such as when there is no diskette in the drive, DOS64
+stops the program and asks you what to do. This is a _critical error_. The first line says what went wrong and on
+which drive or device, and the second lists what you can do:
+
+----
+C:\>DIR A:
+
+Not ready reading drive A
+Abort, Retry, Ignore, Fail?
+----
+
+To answer a critical error:
+
+. Read the first line, and correct the problem if you can: put the diskette in the drive, close its door, take off
+its write protection, switch on the printer, or plug the disk back in.
+. Press the first letter of one of the choices:
++
+--
+kbd:[R] (Retry):: Tries again. Choose it once you have corrected the problem.
+kbd:[F] (Fail):: Tells the program that what it asked for failed. The program goes on, and usually reports an error of
+its own. Choose it when you cannot correct the problem but want the program to go on.
+kbd:[A] (Abort):: Ends the program, or the command, and returns to the prompt. Work the program had not saved is lost.
+kbd:[I] (Ignore):: Lets the program go on as if nothing had gone wrong. What it read or wrote may be wrong, so choose
+it only when you know the program does not need what failed.
+--
+
+Some errors do not offer all four choices; the line shows those that apply.
+
+These are the critical errors, and what to do about each:
+
+[cols="2,3",options="header"]
+|===
+|Message |What to do
+
+|`Not ready reading drive` _x_ +
+`Not ready writing drive` _x_
+|There is no diskette or disc in the drive, its door is open, or the disk was unplugged. Put it in, or plug it back in,
+and press kbd:[R].
+
+|`Write protect error writing drive` _x_
+|The diskette or the disk is protected against writing. Take off its protection, or put in another one, and press
+kbd:[R]; or press kbd:[F] to give up writing.
+
+|`Seek error`, `Read fault error`, `Write fault error` or `General failure`, with the drive
+|The disk cannot be read or written where the program asked. Press kbd:[R] once or twice; if the error stays, press
+kbd:[F], then check the disk with SCANDISK, as <<troubleshooting-disk>> tells. `General failure` on a diskette often
+means it is not formatted, or is formatted for another kind of drive.
+
+|`Not ready writing device` _name_
+|The printer, or the device on a serial port, is not switched on, is not ready, or has run out of paper. Make it
+ready, and press kbd:[R].
+
+|`Sharing violation reading drive` _x_ +
+`Lock violation reading drive` _x_
+|Another program, or another computer on the network, is using the file, or the part of it the program asked for. Close
+the file in the other program, and press kbd:[R].
+|===
+
+Notes:
+
+* A program can answer critical errors by itself; then you do not see the question.
+* indexterm:[COMMAND.COM,/F switch]If you want every critical error to fail by itself, without asking, as when DOS64
+runs unattended, start COMMAND.COM with the `/F` switch, or set `CritFail=Yes` in COMMAND.INI. Type `HELP COMMAND` and
+`HELP COMMAND.INI` for more.
+
+[[troubleshooting-disk]]
+=== Recovering a Damaged Disk
+
+indexterm:[CHKDSK]indexterm:[SCANDISK]
+A disk can be damaged when the computer loses power or is restarted while a program writes to it, or when a disk wears
+out. A damaged disk shows itself by critical errors, by files that cannot be read or are cut short, or by free space
+that does not add up. CHKDSK finds such damage without changing anything; SCANDISK finds it and repairs it.
+
+To check a disk and repair it:
+
+. Close every program that has files open on the drive.
+. Type `CHKDSK` and the drive's letter, such as:
++
+----
+C:\>CHKDSK A:
+The volume has lost clusters, in use but in no file or directory
+4 lost allocation units found in 2 chains.
+
+Volume Serial Number is 1A2B-3C4D
+
+      1,457,664 bytes total disk space
+              0 bytes in 0 hidden files
+            512 bytes in 1 directories
+         22,528 bytes in 10 user files
+          2,048 bytes in lost allocation units
+      1,432,576 bytes available on disk
+
+            512 bytes in each allocation unit
+          2,847 total allocation units on disk
+          2,798 available allocation units on disk
+
+1 error found. Run SCANDISK A: to correct it.
+----
++
+If CHKDSK finds no error, the disk is not damaged, and you can stop here.
+. Type `SCANDISK` and the drive's letter, such as `SCANDISK A:`.
++
+SCANDISK checks each area of the drive, shows each problem it finds, and asks you whether to repair it.
++
+.SCANDISK asking before a repair
+image::troubleshooting-scandisk.png[]
+. Before its first repair, SCANDISK offers to keep what it changes in an undo file on another drive. Accept it, and
+choose another drive to hold the file, such as a diskette, so that you can undo the repairs later with
+`SCANDISK /UNDO`.
+. When SCANDISK has checked the drive, it offers to scan the disk's surface for sectors that cannot be read. Accept it
+when the disk gave read or write errors: SCANDISK moves what it can out of those sectors and marks them so that they
+are not used again.
+
+Notes:
+
+* The lost allocation units SCANDISK saves become files named FILE0000.CHK, FILE0001.CHK and so on, in the drive's
+root directory. Look at them with `TYPE` or EDIT: if they hold nothing you need, delete them.
+* To repair a drive without questions, as in a batch program, type `SCANDISK` _drive_ `/AUTOFIX`.
+* For the other switches of CHKDSK and SCANDISK, type `HELP CHKDSK` and `HELP SCANDISK`.
+
+=== Recovering a Disk Formatted by Mistake
+
+indexterm:[UNFORMAT]
+When FORMAT formats a drive, it first saves a copy of the drive's system area: where every file and directory was.
+While nothing new has been written to the drive, UNFORMAT can put it back as it was.
+
+To recover a drive formatted by mistake:
+
+. Do not copy anything to the drive, or run any program that writes to it.
+. Type `UNFORMAT` and the drive's letter, with `/J` to check first that the copy matches the drive:
++
+----
+C:\>UNFORMAT D: /J
+----
+. If the check succeeds, type the command again without `/J`:
++
+----
+C:\>UNFORMAT D:
+----
++
+UNFORMAT says when the copy was saved and what saved it, and asks before it writes it back.
+. When UNFORMAT has finished, check the drive with `CHKDSK D:`.
+
+Notes:
+
+* If FORMAT was given `/U`, it saved no copy. UNFORMAT can then still search the drive for the directories that were
+on it, with `UNFORMAT` _drive_ `/U`. The files that were in the root directory are lost, and the directories it finds
+come back with the names SUBDIR.1, SUBDIR.2 and so on, which you rename. Type `UNFORMAT D: /U /TEST` first to see what
+it would find.
+* MIRROR saves the same copy without formatting, so that UNFORMAT can also repair a drive whose system area is
+damaged. MIRROR /PARTN saves the hard disks' partition tables, which `UNFORMAT /PARTN` puts back. The chapter about
+protecting your data tells how to use them.
+* Type `HELP UNFORMAT` for the other switches.
+
+=== Recovering a Deleted File
+
+indexterm:[UNDELETE]indexterm:[deleted files,recovering]
+When you delete a file, its data stays on the disk until another file is written over it. UNDELETE can find a deleted
+file and put it back. It works best when the drive is protected by the Delete Sentry or the Delete Tracker, which the
+chapter about protecting your data describes; without them, it can still put back most files deleted a short while
+ago.
+
+To put back a deleted file:
+
+. Do not copy or save anything to the drive: a new file could be written over the deleted one.
+. Change to the directory the file was in, and type `UNDELETE` with the file's name, or without one to see every
+deleted file of the directory.
++
+UNDELETE says how many deleted files it found with each way it knows, and lists them one by one. For each it shows
+its name, size, date and attributes, and whether its data can still be put back:
++
+----
+C:\LETTERS>UNDELETE
+Directory: C:\LETTERS\
+File specifications: *.*
+
+    Delete Sentry: 0 deleted files.
+    Delete Tracker: 0 deleted files.
+    Directory entries: 1 deleted file.
+
+Using the directory entries.
+
+?ETTER.TXT                       2310  12-14-2026 10:42  A...
+    Its data can be put back.
+    Put it back (Y/N)?
+----
+. Press kbd:[Y] to put the file back, or kbd:[N] to go on to the next one.
+. If the first character of the file's name was lost, as the `?` shows, type it:
++
+----
+    Type the first character for ?ETTER.TXT: L
+LETTER.TXT is put back.
+
+1 file put back.
+----
+
+Notes:
+
+* A file whose data "is partly overwritten" can still be put back, but part of it is wrong. A file whose data "is
+overwritten" cannot be put back.
+* To list the deleted files without putting any back, type `UNDELETE /LIST`.
+* Type `HELP UNDELETE` for the other switches.
+
+=== Problems with Programs
+
+[cols="2,3",options="header"]
+|===
+|Problem |What to do
+
+|COMMAND.COM says `Unknown command` and the name you typed.
+|indexterm:[Unknown command]Check the spelling. If it is a program, check that it is in the current directory or in a
+directory of the PATH, or type its full path. Type `SET PATH` to see the PATH.
+
+|COMMAND.COM says `Cannot run` and the program's name, with what went wrong and its error number.
+|The most common errors: the file is not found (error 2); there is not enough memory (error 8); the file is not a
+program, or is damaged (error 11); the program needs a library file (DLL) that is not there (error 126), or one that
+lacks what it needs (error 127); a DOS program cannot be run because the Virtual DOS Machine is not installed
+(error 258). Copy the program again, or install what it needs.
+
+|COMMAND.COM says the program `ended by an exception`.
+|indexterm:[exception]The program met an error and DOS64 stopped it. The rest of DOS64 is not affected. The message
+names the error and where it happened, for the program's author. Run the program again; if it happens every time,
+report it to the program's author.
+
+|A program stops answering.
+|Press kbd:[Ctrl+Break] or kbd:[Ctrl+C] to stop it. If nothing happens, press kbd:[Ctrl+Alt+Del] to restart the
+computer.
+
+|A DOS program says it needs another version of DOS.
+|indexterm:[SETVER]Give it the version it asks for with SETVER, such as `SETVER GAME.EXE 3.30`. Type `HELP SETVER`.
+
+|A DOS program runs too fast or too slowly.
+|DOS programs run in the Virtual DOS Machine, whose speed for old programs is set by `cpu_cycles` in its settings.
+Give the program settings of its own, as the chapter about running DOS programs tells.
+
+|A 32-bit DOS program, such as one using DOS/4GW, stops or misbehaves, but runs on MS-DOS.
+|indexterm:[DPMS]Run it fully emulated: give it its own settings with `host = off` in a `[dpmi]` section, or type
+`DPMS OFF` to do so for every DOS program. Type `HELP DPMS`.
+
+|A DOS program shows no sound, or no music.
+|Load the driver of the sound card and set the volumes with MIXER, as the chapter about sound tells.
+|===
+
+=== Memory Problems
+
+indexterm:[MEM]indexterm:[memory,problems]
+DOS64's own programs use all of the computer's memory, and seldom run out of it. DOS programs see the memory a PC
+running MS-DOS had: conventional memory, upper memory, extended (XMS) and expanded (EMS) memory. Each DOS program gets
+it afresh from the Virtual DOS Machine, so one program cannot take another's memory.
+
+To see how memory is used, type `MEM`. `MEM /C` lists the programs and drivers and the memory each uses.
+
+[cols="2,3",options="header"]
+|===
+|Problem |What to do
+
+|A DOS program says it needs extended memory (XMS).
+|indexterm:[HIMEM]Type `HIMEM` to turn extended memory on for DOS programs.
+
+|A DOS program says it needs expanded memory (EMS).
+|indexterm:[EMM386]Type `EMM386 ON` to turn expanded memory on for DOS programs.
+
+|A DOS program says there is not enough memory.
+|Type `MEM` to see the memory DOS programs get. Turn on the kind of memory the program needs, with HIMEM or EMM386, or
+give the program more memory in its own settings, with `memsize` in a `[dosbox]` section. Type `HELP VDM`.
+
+|DOS64 itself, or a native program, says there is not enough memory.
+|Close the programs you no longer need, and remove the resident programs and drivers you do not use from CONFIG.SYS
+and AUTOEXEC.BAT. `MEM /C` shows which take the most.
+|===
+
+=== Network Problems
+
+indexterm:[network,problems]indexterm:[IPCONFIG]indexterm:[PING]
+When the network does not work, find first how far it gets: whether DOS64 has a network card, whether the card has an
+address, whether another computer answers, and only then whether its shares can be used.
+
+To find a network problem:
+
+. Type `IPCONFIG`. It shows each network card with its address.
+. Type `PING` and the address of the default gateway IPCONFIG showed, then the name of the computer you want to reach,
+such as `PING SERVER`.
+. Find the message you see in the table below, and do what it says.
+
+[cols="2,3",options="header"]
+|===
+|Message |What to do
+
+|IPCONFIG says `No network adapter`.
+|No network card's driver is loaded. Type `INSTALLHW` to find the driver your card needs, and load it with a DEVICE
+line in CONFIG.SYS. Type `HELP NETDRIVERS` for the list of drivers.
+
+|IPCONFIG shows `Media disconnected`.
+|The network cable is not plugged in, or the other end, such as the switch, is off.
+
+|IPCONFIG shows no address, or says `no DHCP server answered` after `IPCONFIG /RENEW`.
+|No DHCP server gave the card an address. Check that the network has one, such as your router, or give the card a fixed
+address in \DOS64\NET.CFG, which CONFIGURE sets in its network pages.
+
+|PING says `Request timed out.`
+|The other computer does not answer. Check that it is switched on and connected. Some computers, such as those running
+Windows with its firewall on, do not answer PING at all, though they work.
+
+|PING says `Ping request could not find host` _name_.
+|The name cannot be turned into an address. Check its spelling, and that IPCONFIG /ALL shows a DNS server. Try the
+computer's address instead of its name.
+
+|NET says `The network client is not loaded`.
+|Load SMB.SYS, the network client, with a DEVICE line in CONFIG.SYS, or with DEVLOAD.
+
+|NET says `The computer name specified in the network path cannot be located.`
+|The computer cannot be found or reached. Check its name, and that PING reaches it.
+
+|NET says `Access denied: the server refused the user name or password.`
+|Give the user name and password the other computer expects, with `/USER:` in NET USE. Type `HELP NET`.
+
+|NET says `The network name cannot be found.`
+|The other computer has no share of that name. Type `NET VIEW \\SERVER`, with the other computer's name, to
+list its shares.
+
+|NET says `The local device name is already in use.`
+|The drive letter is already used. Choose another letter, or type `NET USE *` to let DOS64 choose one.
+|===
+
+=== Getting More Information
+
+indexterm:[KLOG$]
+DOS64 keeps a log of what it does while it starts and runs: the drivers it loads, the hardware they find, the drives
+it gives letters to and the problems it meets. The log is in the device KLOG$. To save it in a file, to read it or to
+send it to someone who helps you:
+
+----
+C:\>COPY KLOG$ C:\KLOG.TXT
+----
+
+Then read C:\KLOG.TXT with EDIT. SYSINFO also shows what DOS64 found in the computer: its processor, memory, disks,
+devices and drivers. Type `HELP SYSINFO`.

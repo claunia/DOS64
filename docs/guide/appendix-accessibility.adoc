@@ -1,0 +1,291 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The User's Guide's Appendix B: DOS64's access aids, which ACCESS sets, and the other settings that make DOS64
+// easier to use for people with disabilities.
+
+[appendix]
+== Accessibility for People with Disabilities
+
+((Accessibility)) DOS64 has access aids for people who find the keyboard, the mouse or the computer's sounds hard to
+use. They are part of DOS64 itself, not a program you have to load: they work in every program, the DOS programs you
+run in the VDM included, from the moment DOS64 starts.
+
+The aids are:
+
+StickyKeys:: Lets you press Shift, Ctrl and Alt one at a time instead of together. To restart the computer, for
+example, you press kbd:[Ctrl], then kbd:[Alt], then kbd:[Del].
+MouseKeys:: Lets you move the mouse pointer and press its buttons with the numeric keypad.
+ToggleKeys:: Sounds a high beep when you turn Caps Lock, Num Lock or Scroll Lock on, and a low beep when you turn it
+off.
+The Keyboard Response group:: RepeatKeys, which sets how fast a key you hold down repeats, or stops it repeating;
+SlowKeys, which takes a key only once you have held it down for a while; and BounceKeys, which leaves out a key
+pressed again too soon, when a finger bounces on it.
+SerialKeys:: Lets a device on a serial port, such as a communication aid, type and move the mouse pointer.
+ShowSounds:: Shows each sound the computer makes, as a small note in the top left corner of the screen or as the whole
+screen flashing.
+TimeOut:: Turns the aids off when nobody has used the keyboard or the mouse for a while, so that the next person at
+the computer finds it as usual.
+
+You set the aids with ACCESS, a program after AccessDOS, the access aids the Trace Center made for DOS. The keys that
+turn StickyKeys, MouseKeys, ToggleKeys and the Keyboard Response group on and off always work, whether ACCESS has ever
+run or not.
+
+=== Turning the Aids On and Off from the Keyboard
+
+You do not need to start any program to turn an aid on. Each of these keys turns its aid on, or off if it is on:
+
+[cols="2,3",options="header"]
+|===
+|Press |To turn on or off
+|kbd:[Shift] five times in a row |StickyKeys
+|Left kbd:[Alt], left kbd:[Shift] and kbd:[Num Lock] together |MouseKeys
+|kbd:[Num Lock] held down for five seconds |ToggleKeys
+|The right kbd:[Shift] held down for eight seconds |The Keyboard Response group
+|===
+
+When an aid goes on, DOS64 sounds a siren that rises; when it goes off, a siren that falls. If ShowSounds is on, a
+note in the top left corner of the screen shows an arrow pointing up or down at the same time.
+
+==== The Keyboard Response Group's Emergency Settings
+
+When you hold the right kbd:[Shift] down, DOS64 sounds three short beeps after four seconds, to warn you, and turns
+the Keyboard Response group on or off at eight. If the group went on and you keep holding the key:
+
+* At 12 seconds, its first emergency settings take over: keys do not repeat, and BounceKeys leaves out a key pressed
+again within one second. DOS64 sounds the siren twice.
+* At 16 seconds, its second emergency settings take over: keys do not repeat, and SlowKeys takes a key only once it has
+been held down for two seconds. DOS64 sounds the siren three times.
+
+The emergency settings are for someone who cannot use the keyboard as it is set and cannot reach ACCESS to change it.
+
+=== Starting ACCESS
+
+indexterm:[ACCESS] ACCESS shows the aids' settings in menus and dialogs, lets you change them, gives them to the aids
+and keeps them for the next time DOS64 starts.
+
+To start ACCESS:
+
+. Type `ACCESS` and press kbd:[Enter].
++
+ACCESS opens with its Adjust menu pulled down, with the settings the aids have now.
++
+.ACCESS and its Adjust menu
+image::appendix-accessibility-menus.png[]
+
+. Choose an aid in the Adjust menu with kbd:[Up] and kbd:[Down] and press kbd:[Enter], or press the highlighted
+letter of its name.
++
+ACCESS shows the aid's dialog: a line for each of its settings, with the choices beside it. Arrows on both sides mark
+the line you are on, and the status line at the bottom of the screen asks what the line sets.
++
+.The StickyKeys dialog
+image::appendix-accessibility-stickykeys.png[]
+
+. Press kbd:[Up] and kbd:[Down] to choose a line, and kbd:[Left] and kbd:[Right] to choose its value.
+
+. Press kbd:[Enter] to keep the changes, or kbd:[Esc] to leave them. Press kbd:[F1] in any dialog for help on that aid.
+
+. When you have set every aid you want, choose Install/Run from the File menu, and choose Yes.
++
+ACCESS gives the settings to the aids, leaves, and says:
++
+----
+The access aids now have these settings.
+----
+
+To leave ACCESS without changing the aids, choose Cancel/Quit from the File menu, and choose Yes. ACCESS says:
+
+----
+The aids are left as they are.
+----
+
+ACCESS's menus work as those of every DOS64 program do: press kbd:[Alt] or kbd:[F10] to reach the menu bar, or
+kbd:[Alt] and the highlighted letter of a menu to open it. The Help menu explains ACCESS and each aid.
+
+If your screen shows only one colour, or is a laptop's LCD, start ACCESS with `ACCESS /M` or `ACCESS /L` so that every
+part of its screens can be seen. For its other switches, type `HELP ACCESS`.
+
+=== Pressing Keys One at a Time with StickyKeys
+
+indexterm:[StickyKeys] With StickyKeys on, Shift, Ctrl and Alt stay down for you:
+
+* Press a modifier once, and it is latched: it is down for the next key you press, and then let go. To type a capital
+A, press kbd:[Shift], then kbd:[A].
+* Press it twice, and it is locked: it stays down for every key until you press it a third time.
+* Hold it down while you press another key, and it works as it does without StickyKeys.
+
+In the StickyKeys dialog you choose:
+
+StickyKeys On:: Whether StickyKeys is on.
+Sound when turned on or off:: Whether the sirens sound when kbd:[Shift] pressed five times turns StickyKeys on or off.
+Sound when pressing a modifier:: Whether a beep sounds when Shift, Ctrl or Alt is latched, locked or let go.
+Sound when pressing any key:: Whether every key clicks while StickyKeys is on.
+Turn off when pressing 2 keys at once:: Whether two keys pressed together turn StickyKeys off, for someone who
+presses keys together when they can.
+Lock a modifier pressed twice:: Whether a modifier pressed twice stays down until it is pressed again.
+
+=== Using the Keypad as a Mouse with MouseKeys
+
+indexterm:[MouseKeys] With MouseKeys on, the numeric keypad is a mouse:
+
+[cols="1,3",options="header"]
+|===
+|Key |What it does
+|kbd:[1] to kbd:[4], kbd:[6] to kbd:[9] |Move the pointer that way: a little at first, then faster while you hold the
+key down
+|kbd:[/] |Makes the left button the one the other keys press
+|kbd:[*] |Makes both buttons the ones the other keys press
+|kbd:[-] |Makes the right button the one the other keys press
+|kbd:[5] |Clicks the button
+|kbd:[+] |Double clicks the button
+|kbd:[0] |Holds the button down, to drag
+|kbd:[.] |Lets the button go
+|===
+
+While MouseKeys is on, kbd:[Num Lock] gives you the keypad back for numbers or cursor keys; press it again for the
+mouse.
+
+In the MouseKeys dialog you choose whether MouseKeys is on, whether its sirens sound, the pointer's top speed in
+pixels a second, and how many seconds a key is held before the pointer reaches that speed.
+
+The programs that use the mouse take the keypad's moves and clicks as a mouse's.
+
+=== Hearing the Lock Keys with ToggleKeys
+
+indexterm:[ToggleKeys] With ToggleKeys on, Caps Lock, Num Lock and Scroll Lock beep high when they turn on and low when
+they turn off, so that you know how they are without looking at the keyboard's lights. In the ToggleKeys dialog you
+choose whether ToggleKeys is on and whether the sirens sound when kbd:[Num Lock] held turns it on or off.
+
+=== Changing How Keys Are Taken
+
+indexterm:[RepeatKeys] indexterm:[SlowKeys] indexterm:[BounceKeys] The Keyboard Response group changes how DOS64
+takes the keys you press. Its three aids go on and off together. In the Keyboard Response dialog you choose:
+
+Enable the group:: Whether the group is on.
+Sound on enable:: Whether the sirens sound when the right kbd:[Shift] held turns the group on or off.
+Repeat rate:: For RepeatKeys: how many seconds go between the repeats of a key you hold down, or Off, so that keys
+never repeat.
+Delay until repeat:: For RepeatKeys: how many seconds you hold a key down before it starts repeating.
+Acceptance delay:: For SlowKeys: how many seconds you hold a key down before DOS64 takes it, or Off. A key let go
+sooner is left out, so that keys brushed by mistake are not typed.
+Key click feedback:: For SlowKeys: whether a click sounds when you press a key, and again when DOS64 takes it.
+Debounce time:: For BounceKeys: how many seconds after you let a key go DOS64 takes it again, or Off.
+
+SlowKeys and BounceKeys cannot both be on: set the acceptance delay or the debounce time to Off. If both are set when
+you press kbd:[Enter], ACCESS says so and keeps the dialog open.
+
+The Keyboard Response group changes how DOS64 takes keys only while it is on. To change how fast keys repeat for
+everyone, without the group, use MODE, as "Other Help" tells below.
+
+=== Typing from a Communication Aid with SerialKeys
+
+indexterm:[SerialKeys] SerialKeys lets a device plugged into a serial port type keys, hold and combine them, move the
+mouse pointer and press its buttons, as if they came from the keyboard and the mouse. It understands the commands
+AccessDOS's SerialKeys understood, so a communication aid made for AccessDOS works with DOS64.
+
+To use a communication aid:
+
+. Plug the device into a serial port of the computer.
+. Start ACCESS, and choose SerialKeys from the Adjust menu.
+. Set SerialKeys On to Yes.
+. Set Serial port to the port the device is plugged into, COM1 to COM4.
+. Set Baud rate to the speed the device sends at. 300 is the one to start with: many aids start at it.
+. Press kbd:[Enter], then choose Install/Run from the File menu, and choose Yes.
+
+While SerialKeys is on, the serial port is its own: other programs cannot use it. If the device and SerialKeys stop
+understanding each other, the device can send three NUL characters in a row, which reset SerialKeys to 300 baud.
+
+=== Seeing Sounds with ShowSounds
+
+indexterm:[ShowSounds] ShowSounds shows the sounds you might not hear. In the ShowSounds dialog you choose one of:
+
+Visual note on:: A note in the top left corner of the screen for each sound, for as long as the sound lasts and at
+least a second. Beside the note, an arrow pointing up shows that an aid went on, one pointing down that an aid went
+off, and a dot a beep. A program's beep shows the note alone.
+Screen flash on:: The whole screen flashing for each sound instead.
+
+ShowSounds works on the text screen, in DOS64's programs and in the DOS programs of the VDM; it cannot show the sounds
+of a program that uses a graphics mode.
+
+=== Turning the Aids Off When You Leave with TimeOut
+
+indexterm:[TimeOut] TimeOut turns StickyKeys, MouseKeys, ToggleKeys and the Keyboard Response group off when nobody has
+pressed a key or used the mouse for a time, so that someone else can use the computer as usual. SerialKeys and
+ShowSounds stay as they are. In the TimeOut dialog you choose whether TimeOut is on, after how many minutes it turns the
+aids off (5, 10, 15 or 30), and whether a siren sounds when it does.
+
+=== Keeping the Settings for the Next Start
+
+indexterm:[ACCESS,saving settings] Each time DOS64 starts, the aids start from their usual settings, with StickyKeys,
+MouseKeys, ToggleKeys and the Keyboard Response group off. To have your own settings each time, save them, then have
+AUTOEXEC.BAT install them.
+
+To save the settings:
+
+. Start ACCESS and set the aids as you want them.
+. Choose Save Settings from the File menu, and choose Yes.
++
+ACCESS keeps the settings in ACCESS.INI, in the directory ACCESS is in. It saves SlowKeys and BounceKeys off, so that
+DOS64 never starts with a keyboard that leaves out keys.
+
+To install the saved settings every time DOS64 starts:
+
+. Open AUTOEXEC.BAT in the editor: type `EDIT C:\AUTOEXEC.BAT` and press kbd:[Enter].
+. Add this line:
++
+----
+ACCESS /A
+----
+. Save AUTOEXEC.BAT and restart DOS64.
++
+When AUTOEXEC.BAT runs ACCESS, it says:
++
+----
+ACCESS will install your saved settings in 20 seconds.
+  Esc    leaves the aids as they are.
+  Enter  shows ACCESS's menus, with the default settings.
+  Any other key installs them at once.
+----
++
+If nobody presses a key, ACCESS installs the saved settings after 20 seconds. kbd:[Esc] leaves the aids off, for
+someone who does not need them; kbd:[Enter] opens ACCESS's menus, with the settings the aids have when DOS64 starts.
+
+To install the saved settings without the wait, put `ACCESS /X` in AUTOEXEC.BAT instead.
+
+=== Other Help
+
+Besides the aids, these settings of DOS64 help many people:
+
+Larger characters:: `MODE CON COLS=40` shows 40 columns on the screen instead of 80, so that each character is twice as
+wide. `MODE 80` goes back. indexterm:[MODE,larger characters]
+Fewer characters on the screen:: If the screen shows 43 or 50 lines, `MODE CON LINES=25` makes the characters taller.
+Key repeat:: `MODE CON RATE=`_r_ `DELAY=`_d_ sets how fast keys repeat and how long you hold a key before it repeats,
+for every program. A low rate and the longest delay, `MODE CON RATE=1 DELAY=4`, suit people who hold keys down long.
+The mouse's speed:: The MOUSE directive in CONFIG.SYS sets how fast the mouse moves the pointer. Type `HELP MOUSE`.
+Colours:: Programs with full screens, such as EDIT, HELP and SETUP, take `/B` for a monochrome screen's colours,
+which have more contrast on many screens. The COLOR command sets the colours of the command prompt.
+Keyboard layouts:: KEYB loads the layout of your language, or the Dvorak layout with `KEYB DV`, which puts the
+letters used most under the fingers at rest. Type `HELP KEYB`.
+The keyboard alone:: Every program of DOS64 can be used without a mouse. In the programs with menus, kbd:[Alt] or
+kbd:[F10] reaches the menu bar, kbd:[Alt] and a highlighted letter opens a menu or presses a button, kbd:[Tab] moves
+between the parts of a dialog, and kbd:[F1] shows help.
+Help:: Each command shows its syntax with `/?`, and HELP explains it at length, in text you can read at your own pace.
+
+Put the MODE lines you want in AUTOEXEC.BAT to have them each time DOS64 starts. For their other switches, type
+`HELP MODE`.

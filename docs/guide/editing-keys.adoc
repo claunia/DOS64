@@ -1,0 +1,428 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The User's Guide's chapter on the command line: COMMAND.COM's editing keys, its history and history windows, file
+// name completion, aliases and DOSKEY's macros, and DOS's editing keys in the programs that read a line.
+
+[[editing-keys]]
+== Using the Command Line's Editing Keys
+
+COMMAND.COM helps you type commands. You can move along the line you are typing and change any part of it, call back
+the commands you typed before, have it finish file names for you, and give a long command a short name of your own.
+All of this is part of COMMAND.COM and always there: unlike MS-DOS and PC DOS, DOS64 needs no DOSKEY program loaded
+for it. The DOSKEY command still works, for those who know it; see <<editing-keys-doskey>>.
+
+[[editing-keys-editing]]
+=== Editing the Command Line
+
+indexterm:[command line,editing]
+indexterm:[editing keys]
+Until you press kbd:[Enter], you can change anything on the command line. These keys move the cursor and delete text:
+
+[cols="2,5"]
+|===
+|Key |What it does
+
+|kbd:[Left], kbd:[Right]
+|Moves one character left or right.
+
+|kbd:[Ctrl+Left], kbd:[Ctrl+Right]
+|Moves one word left or right.
+
+|kbd:[Home], kbd:[End]
+|Moves to the start or the end of the line.
+
+|kbd:[Backspace]
+|Deletes the character before the cursor.
+
+|kbd:[Del]
+|Deletes the character under the cursor.
+
+|kbd:[Ctrl+L]
+|Deletes the word on the left of the cursor.
+
+|kbd:[Ctrl+R], kbd:[Ctrl+Backspace]
+|Deletes the word on the right of the cursor.
+
+|kbd:[Ctrl+Home]
+|Deletes from the start of the line to the cursor.
+
+|kbd:[Ctrl+End]
+|Deletes from the cursor to the end of the line.
+
+|kbd:[Esc]
+|Clears the whole line.
+
+|kbd:[Ins]
+|Switches between overstrike and insert; see <<editing-keys-insert>>.
+
+|kbd:[Enter]
+|Runs the line, wherever the cursor is in it.
+
+|kbd:[Ctrl+C], kbd:[Ctrl+Break]
+|Gives up the line without running it.
+|===
+
+For example, to correct a mistake at the start of a long command:
+
+. Type the command, with a mistake in its first word:
++
+----
+COPPY C:\WORK\REPORT.TXT A:\
+----
+. Press kbd:[Home] to go to the start of the line, then kbd:[Right] three times to put the cursor on the second P.
+. Press kbd:[Del]. The line reads `COPY C:\WORK\REPORT.TXT A:\`.
+. Press kbd:[Enter] to run it. You do not have to go back to the end of the line first.
+
+[[editing-keys-insert]]
+=== Choosing Insert or Overstrike Mode
+
+indexterm:[insert mode]
+indexterm:[overstrike mode]
+When you type in the middle of a line, what you type either replaces the characters under the cursor (overstrike
+mode) or pushes them to the right (insert mode). COMMAND.COM starts each line in overstrike mode, with a thin cursor.
+kbd:[Ins] switches to insert mode, and the cursor becomes a block; kbd:[Ins] again switches back. Each new line starts
+in overstrike mode again.
+
+If you would rather type in insert mode, you can make it the mode each line starts in:
+
+* For the rest of this session, type `SETDOS /M1`. `SETDOS /M0` goes back to overstrike.
+* For good, put this line in COMMAND.INI, COMMAND.COM's settings file:
++
+----
+EditMode=Insert
+----
++
+`EditMode=InitInsert` starts the first line in insert mode, then keeps the mode of the line before, as you left it with
+kbd:[Ins]. Type `HELP COMMAND.INI` to learn where the file is and what else it sets.
+
+[[editing-keys-history]]
+=== Recalling Commands You Typed
+
+indexterm:[command history]
+COMMAND.COM keeps the commands you type in a list, the ((command history)), so that you can call them back, run them
+again, or change them and run them. A command typed the same as the one before it is kept once.
+
+[cols="2,5"]
+|===
+|Key |What it does
+
+|kbd:[Up]
+|Shows the command before the one shown, going back through the history.
+
+|kbd:[Down]
+|Shows the command after the one shown.
+
+|kbd:[F3]
+|Copies the rest of the last command, from the cursor's column on, to the line.
+
+|kbd:[Ctrl+E]
+|Shows the last command of the history.
+
+|kbd:[Ctrl+D]
+|Removes the command shown from the history, and shows the one before.
+
+|kbd:[Ctrl+K]
+|Keeps the line in the history without running it, and clears the line.
+
+|kbd:[Ctrl+Enter]
+|Runs the line, and moves it to the end of the history.
+|===
+
+To run a command again:
+
+. Press kbd:[Up] until the command shows on the line.
+. Change it if you need to, with the editing keys.
+. Press kbd:[Enter].
+
+==== Searching the History
+
+indexterm:[command history,searching]
+kbd:[Up] and kbd:[Down] search, too. When you have typed the start of a command, they show only the commands of the
+history that start with it. For example, to call back the last COPY command you typed:
+
+. Type `CO`.
+. Press kbd:[Up]. The line shows the last command that starts with CO, such as `COPY C:\WORK\REPORT.TXT A:\`.
+. Press kbd:[Up] again for the COPY command before it, then kbd:[Enter] to run the one you want.
+
+==== Choosing a Command from the History Window
+
+indexterm:[history window]
+The history window shows many commands at once, for you to choose one.
+
+. Press kbd:[PgUp] or kbd:[PgDn]. A window opens in the upper right corner of the screen, with the commands of the
+history. If you typed the start of a command first, the window holds only the commands that start with it.
++
+.The history window
+image::editing-keys-history.png[]
+. Move to the command you want with kbd:[Up], kbd:[Down], kbd:[PgUp], kbd:[PgDn], kbd:[Home] and kbd:[End].
+kbd:[Left] and kbd:[Right] scroll long commands sideways.
+. Do one of these:
+** Press kbd:[Enter] to run the command.
+** Press kbd:[Ctrl+Enter] to put it on the command line, where you can change it before you run it.
+** Press kbd:[Ctrl+D] to remove it from the history.
+** Press kbd:[Esc] to close the window without choosing.
+
+==== Going Back to a Directory
+
+indexterm:[directory history]
+COMMAND.COM also remembers the directories you left, in the directory history.
+
+. Press kbd:[Ctrl+PgUp] or kbd:[Ctrl+PgDn]. A window shows the directories you left.
++
+.The directory history window
+image::editing-keys-directories.png[]
+. Move to the directory you want, and press kbd:[Enter]. COMMAND.COM changes to it.
+
+The `DIRHISTORY` command lists the same directories.
+
+==== Showing and Saving the History
+
+indexterm:[HISTORY]
+The `HISTORY` command lists the history, the oldest command first. `HISTORY /P` stops after each screen.
+
+The history lasts until you restart DOS64. To keep it, save it to a file, and read it back the next time:
+
+. Before you restart, type:
++
+----
+HISTORY > C:\HISTORY.TXT
+----
+. After DOS64 starts again, type:
++
+----
+HISTORY /R C:\HISTORY.TXT
+----
++
+To have this done each time DOS64 starts, put the line in AUTOEXEC.BAT.
+
+`HISTORY /F` empties the history. The size of the history, and what happens to commands repeated or called back, are
+set in COMMAND.INI; type `HELP HISTORY`.
+
+[[editing-keys-completion]]
+=== Completing File Names
+
+indexterm:[file name completion]
+indexterm:[Tab key]
+You need not type the whole of a long file or directory name: type its start and press kbd:[Tab], and COMMAND.COM
+finishes it with the first name that starts that way. Press kbd:[Tab] again for the next name, and so on.
+
+. Type the start of a command and a name, for example:
++
+----
+CD C:\DO
+----
+. Press kbd:[Tab]. The line reads `CD C:\DOS64`, or another name starting with DO, if there is one before it.
+. Press kbd:[Tab] until the name you want shows, then go on typing, or press kbd:[Enter].
+
+These keys complete names:
+
+[cols="2,5"]
+|===
+|Key |What it does
+
+|kbd:[Tab], kbd:[F9]
+|Shows the next name that matches.
+
+|kbd:[Shift+Tab], kbd:[F8]
+|Goes back to the name before.
+
+|kbd:[F10]
+|Keeps the name shown, and adds the next one that matches after it.
+|===
+
+The word may hold wildcards: `*.TXT` and kbd:[Tab] goes through the text files. At the start of a line, only programs,
+batch programs and directories are offered, the directories with a `\` after them. A word that starts with `%` is
+completed with the names of the environment variables. A name with a blank in it is put in double quotes.
+
+[[editing-keys-aliases]]
+=== Using Aliases
+
+indexterm:[ALIAS]
+indexterm:[aliases]
+An ((alias)) is a name of your own for a command, or for several. When the first word you type is an alias,
+COMMAND.COM puts the command it stands for in its place. Aliases save you typing, and let you give commands the names
+you are used to.
+
+==== Creating an Alias
+
+. Type `ALIAS`, the name, an equal sign and the command. For example, to make D list the current directory in columns,
+a screen at a time:
++
+----
+ALIAS D=DIR /W /P
+----
+. Type the alias's name to use it:
++
+----
+D
+----
++
+COMMAND.COM runs `DIR /W /P`.
+
+What you type after the alias's name is added at the end of its command, so `D C:\DOS64` runs `DIR /W /P C:\DOS64`.
+
+An alias can also stand for several commands, joined by `^`, the command separator. Put the value in back quotes, so
+that the separator is kept in the alias instead of ending the ALIAS command:
+
+----
+ALIAS BACK=`CD .. ^ DIR /W`
+----
+
+To put the words typed after the alias somewhere else than at its end, use `%1` for the first word, `%2` for the
+second, and so on, as a batch program uses its parameters; see <<batch-parameters>>. Back quotes around the value
+keep the `%` signs as they are until the alias runs:
+
+----
+ALIAS SAVE=`COPY %1 A:\%1`
+----
+
+==== Showing and Removing Aliases
+
+* `ALIAS` alone lists every alias, as _name_=__command__:
++
+----
+C:\>ALIAS
+BACK=CD .. ^ DIR /W
+D=DIR /W /P
+----
+* `ALIAS D` shows the command of the alias D.
+* `UNALIAS D` removes the alias D, and `UNALIAS *` removes them all.
+* To run a command that an alias hides, put a `*` before it: `*DIR` runs DIR itself, even when DIR is an alias.
+
+==== Keeping Your Aliases
+
+indexterm:[aliases,saving]
+COMMAND.COM keeps aliases in its memory, so they last until you restart DOS64. To have them each time:
+
+. Save them in a file:
++
+----
+ALIAS > C:\ALIASES.TXT
+----
++
+The file holds a line for each alias, as _name_=__command__. You can also write such a file yourself with EDIT.
+. Add this line to your AUTOEXEC.BAT, so that DOS64 reads them back as it starts:
++
+----
+ALIAS /R C:\ALIASES.TXT
+----
+
+==== Giving a Command to a Key
+
+indexterm:[aliases,keystroke]
+An alias whose name is `@` and the name of a key puts its command on the line when you press that key. Two `@` signs
+run the command at once instead:
+
+----
+ALIAS @F5=DIR /W
+ALIAS @@Alt-H=HELP
+----
+
+Now kbd:[F5] puts `DIR /W` on the command line, for you to add to it or run with kbd:[Enter], and kbd:[Alt+H] starts
+HELP straight away. Keys are named as F1 to F12, Alt-X, Ctrl-F5, Shift-F2 and so on. The keys COMMAND.COM uses for
+editing, such as kbd:[F3] or kbd:[Tab], cannot be given to an alias.
+
+[[editing-keys-doskey]]
+=== Using DOSKEY Macros
+
+indexterm:[DOSKEY]
+indexterm:[macros]
+On MS-DOS and PC DOS, the DOSKEY program kept the command history and macros. On DOS64, DOSKEY is one of COMMAND.COM's
+own commands, and it works on COMMAND.COM's history and aliases: a DOSKEY ((macro)) is an alias. You can use the DOSKEY
+commands you know, and need not load anything first.
+
+A macro takes DOSKEY's codes: `$1` to `$9` are the words typed after its name, `$*` all of them, and `$T` separates
+commands. For example:
+
+. Type:
++
+----
+DOSKEY LL=DIR /W $*
+----
+. Type `LL C:\DOS64`. The macro runs `DIR /W C:\DOS64`.
+
+These DOSKEY commands are the most used:
+
+[cols="2,5"]
+|===
+|Command |What it does
+
+|`DOSKEY /MACROS`
+|Lists the macros, with DOSKEY's codes.
+
+|`DOSKEY /HISTORY`
+|Lists the command history.
+
+|`DOSKEY /INSERT`, `DOSKEY /OVERSTRIKE`
+|Makes each new line start in insert or overstrike mode.
+
+|`DOSKEY` __name__=
+|Removes the macro.
+|===
+
+`DOSKEY /MACROS > MACROS.TXT` saves the macros in a file, but a file of aliases, as in <<editing-keys-aliases>>, is
+the way to have them back each time DOS64 starts.
+
+[[editing-keys-template]]
+=== Using DOS Editing Keys in Other Programs
+
+indexterm:[template]
+indexterm:[editing keys,DOS]
+Programs that ask you to type a line, such as EDLIN, read it through DOS64 with the editing keys DOS has always had.
+These keys work with a ((template)): the last line you typed, which you can copy from, all or in part, to the new one.
+
+[cols="2,5"]
+|===
+|Key |What it does
+
+|kbd:[F1], kbd:[Right]
+|Copies one character of the template.
+
+|kbd:[F2] and a character
+|Copies the template up to that character.
+
+|kbd:[F3]
+|Copies the rest of the template.
+
+|kbd:[F4] and a character
+|Skips the template up to that character.
+
+|kbd:[F5]
+|Makes the line you typed the template, and starts the line again. An `@` shows that it did.
+
+|kbd:[F6]
+|Puts a kbd:[Ctrl+Z], the end of a file, on the line; it shows as `^Z`.
+
+|kbd:[Del]
+|Skips one character of the template.
+
+|kbd:[Ins]
+|Switches insert on or off.
+
+|kbd:[Esc]
+|Gives up the line and starts again. A `\` shows that it did.
+
+|kbd:[Backspace]
+|Deletes the character before the cursor.
+|===
+
+COMMAND.COM can read command lines with these keys too, as MS-DOS's did, instead of its own editing keys. Type
+`SETDOS /L1` to use them for the rest of the session, and `SETDOS /L0` to have COMMAND.COM's keys back, or put
+`LineInput=Yes` in COMMAND.INI to use them always. With DOS's keys, the history, the windows and file name
+completion are not there.

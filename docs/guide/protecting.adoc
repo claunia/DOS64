@@ -1,0 +1,678 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The User's Guide's chapter on protecting data: BACKUP and RESTORE, UNDELETE and its delete protection, MIRROR and
+// UNFORMAT, PASSWORD, LOCK and LOGIN, and running programs at their time with SCHEDULER.
+
+[[protecting]]
+== Protecting Your Data
+
+Files are lost to a disk that fails, a command typed in haste, or a person who should not have seen them. This chapter
+tells how DOS64 guards against each:
+
+* Backing up your files, and restoring them
+* Getting back files you deleted, and protecting a drive so that they come back whole
+* Saving a disk's system area, and getting back a disk that was formatted by mistake
+* Protecting files and directories with passwords, locking the computer while you are away, and asking for a key when
+DOS64 starts
+* Running programs, such as your backups, at the times you set
+
+=== Backing Up Your Files
+
+indexterm:[BACKUP]
+indexterm:[backing up files]
+A backup is a copy of your files kept apart from them, on diskettes, another disk or a network drive, so that you can
+get them back when the disk that holds them fails. BACKUP copies the files you choose into backup files, which RESTORE
+reads to put each file back in the directory it came from. A backup keeps each file's long name, its directory, its
+date and time and its attributes.
+
+Back up the files you cannot do without regularly: those you have changed every day, all of them every week, say.
+
+==== Backing Up Files to Diskettes
+
+To back up a directory and its subdirectories to diskettes:
+
+. Have enough formatted diskettes, and number them from 1.
+. Type `BACKUP`, the directory to back up, the diskette drive and `/S`, and press kbd:[Enter]:
++
+----
+C:\>BACKUP C:\DOCS A: /S
+
+*** Backing up files to A: ***
+Insert backup diskette 01 in drive A:
+Press any key to continue . . .
+----
+. Put diskette 1 in the drive and press any key. BACKUP lists the files as it backs them up:
++
+----
+Diskette Number: 01
+
+\DOCS\LETTER TO ANNA.TXT
+\DOCS\BUDGET.XLS
+\DOCS\REPORTS\DECEMBER.DOC
+----
++
+If the diskette holds an older backup, BACKUP first warns that its backup files will be erased and waits for a key.
+The other files on the diskette are kept.
+. When the diskette is full, BACKUP asks for the next one:
++
+----
+Insert backup diskette 02 in drive A:
+Press any key to continue . . .
+----
++
+Put it in and press any key. A file that does not fit on one diskette goes on over the next.
+. When BACKUP has finished, take out the last diskette and keep the diskettes together, in their order.
+
+==== Backing Up Files to a Hard Disk or a Directory
+
+BACKUP also backs up to another hard disk, a USB disk or a network drive:
+
+* With a drive letter, as in `BACKUP C:\DOCS E: /S`, the backup goes in the drive's \BACKUP directory.
+* With a directory, as in `BACKUP C:\ D:\SAVES /S`, it goes in that directory. BACKUP makes the directory if it is not
+there.
+
+A backup is two files, BACKUP.001 with the files themselves and CONTROL.001 that describes them; on diskettes, each
+diskette has its pair. Do not change or rename them.
+
+==== Backing Up Only the Files That Changed
+
+A full backup of a disk takes a long time. Once you have one, back up only the files changed since, and add them to
+the backup:
+
+----
+C:\>BACKUP C:\ D:\SAVES /S /M /A
+----
+
+`/M` backs up only the files changed since they were last backed up: BACKUP clears each file's archive attribute as it
+backs it up, and DOS64 sets it again when the file changes. `/A` adds them to the backup there is rather than erasing
+it. Without `/A`, BACKUP erases the backup in the destination, after a warning, before it writes the new one.
+
+To back up only the files changed since a date, add `/D:` and the date, as in `/D:12-01-2026`. To keep a list of the
+files backed up, add `/L`: the list goes in BACKUP.LOG, in the root directory of the drive backed up. For BACKUP's
+other switches, type `HELP BACKUP`.
+
+[TIP]
+====
+SCHEDULER can run your backups for you, at night or every Friday: see <<protecting-scheduler>>.
+====
+
+==== Restoring Files from a Backup
+
+indexterm:[RESTORE]
+indexterm:[restoring files]
+RESTORE puts the files of a backup back where they were backed up from. It reads the backups of DOS64's BACKUP and of
+those of MS-DOS 3.3 to 5.
+
+To restore files:
+
+. Type `RESTORE`, where the backup is, and the files to restore, and press kbd:[Enter]. For example, to restore the
+directory C:\DOCS and its subdirectories from diskettes:
++
+----
+C:\>RESTORE A: C:\DOCS\*.* /S
+
+*** Restoring files from A:\ ***
+Insert backup diskette 01 in drive A:
+Press any key to continue . . .
+----
+. Put in backup diskette 1 and press any key. RESTORE shows when the files were backed up and lists them as it
+restores them:
++
+----
+*** Files were backed up 12-21-2026 ***
+\DOCS\LETTER TO ANNA.TXT
+\DOCS\BUDGET.XLS
+\DOCS\REPORTS\DECEMBER.DOC
+----
+. When RESTORE asks for the next diskette, put it in and press any key. A diskette out of its order is refused, and
+asked for again.
+
+Each file goes back to its own directory, which RESTORE makes if it is not there. To restore a backup from a hard disk
+or a directory, give its drive or directory, as in `RESTORE D:\SAVES C:\DOCS\*.* /S`.
+
+Some useful ways of restoring:
+
+* Give a directory's name, as in `RESTORE D:\SAVES C:\DOCS /S`, to bring back a whole directory, even one that was
+deleted.
+* Add `/N` to restore only the files that are no longer on the disk, and leave the others as they are.
+* Add `/P` to have RESTORE ask before replacing a read-only file, or one changed since it was backed up.
+* Add `/D` to list the files RESTORE would restore, restoring none.
+
+For RESTORE's other switches, type `HELP RESTORE`.
+
+[[protecting-undelete]]
+=== Recovering Deleted Files
+
+indexterm:[UNDELETE]
+indexterm:[deleted files,recovering]
+When you delete a file, DOS64 does not erase its data at once: it marks the place the file took as free. UNDELETE can
+put the file back as long as nothing else has been written over that place. The sooner you try, the better your
+chances: do not copy or save files on the drive until you have undeleted what you need.
+
+==== Delete Protection Methods
+
+indexterm:[delete protection]
+indexterm:[Delete Sentry]
+indexterm:[Delete Tracker]
+How well UNDELETE can put a file back depends on how the drive is protected. DOS64 offers three levels:
+
+Delete Sentry::
+The surest. A file you delete is not deleted, but moved into a hidden directory, \SENTRY, on its drive, and UNDELETE
+moves it back whole. The files kept there take room on the drive: DOS64 deletes them for good after a number of days,
+7 unless you change it, and deletes the oldest when they take more than a share of the drive, 20 percent unless you
+change it.
+
+Delete Tracker::
+A file you delete is deleted, but a hidden file, PCTRACKR.DEL, remembers where its data was, even when it was in
+pieces. UNDELETE puts it back whole as long as nothing has been written over it. It takes almost no room.
+
+Directory entries::
+Without protection, UNDELETE has only what the file's directory entry still says: where its data started and how
+long it was. A file whose data was in one piece comes back whole, while nothing has been written over it; one in
+pieces may come back damaged. On FAT drives, a file whose long name is lost has lost the first letter of its name too,
+and UNDELETE asks you for it.
+
+==== Protecting a Drive
+
+To protect the current drive with the Delete Sentry, type:
+
+----
+C:\>UNDELETE /S
+Drive C: is protected by the Delete Sentry.
+----
+
+To protect another drive, add its letter, as in `UNDELETE /SD`. To protect a drive with the Delete Tracker instead,
+type `UNDELETE /T` and its letter, as in `UNDELETE /TC`.
+
+UNDELETE keeps these settings in the file UNDELETE.INI, in the \DOS64 directory. To have them every time DOS64
+starts, put this line in your AUTOEXEC.BAT:
+
+----
+UNDELETE /LOAD
+----
+
+You can also set each drive's protection in CONFIGURE's Disks category, which adds that line for you.
+
+To see each drive's protection, type `UNDELETE /STATUS`. To turn the protection off on every drive, type
+`UNDELETE /UNLOAD`. To empty a drive's Delete Sentry, and free the room its files take, type `UNDELETE /PURGE` and the
+drive's letter, as in `UNDELETE /PURGEC`.
+
+UNDELETE.INI also says how many days the Delete Sentry keeps files, what share of the drive they may take, and which
+files it keeps: all but the .TMP files, say. For UNDELETE's other switches and settings, type `HELP UNDELETE`.
+
+==== Undeleting Files
+
+To get back files you deleted:
+
+. Go to the directory the files were in, as in `CD \LETTERS`.
+. Type `UNDELETE` and the name of the file, or a pattern, and press kbd:[Enter]. Without a name, UNDELETE looks for
+every file deleted from the directory.
++
+UNDELETE says how many deleted files each method finds, and uses the first that finds some: the Delete Sentry, then
+the Delete Tracker, then the directory entries:
++
+----
+C:\LETTERS>UNDELETE REPORT.TXT
+Directory: C:\LETTERS\
+File specifications: REPORT.TXT
+
+    Delete Sentry: 0 deleted files.
+    Delete Tracker: 0 deleted files.
+    Directory entries: 1 deleted file.
+
+Using the directory entries.
+
+REPORT.TXT                       2816  12-18-2026 10:42  A...
+    Its data can be put back.
+    Put it back (Y/N)?
+----
++
+For each file, UNDELETE shows its name, size, date and attributes, and whether its data can still be put back.
+. Press kbd:[Y] to put the file back, or kbd:[N] to leave it. When UNDELETE asks for the first character of the name,
+type it.
++
+When you have answered for every file, UNDELETE puts back those you chose:
++
+----
+REPORT.TXT is put back.
+
+1 file put back.
+----
+
+Some other ways of using UNDELETE:
+
+* `UNDELETE /LIST` lists the deleted files it finds, and puts none back.
+* `UNDELETE /ALL` puts back every deleted file whose data is whole, without asking. Files whose names lost their first
+character get one that makes a name no other file has.
+* `UNDELETE /DOS`, `/DT` or `/DS` uses only the directory entries, the Delete Tracker or the Delete Sentry.
+
+A file that says its data is partly overwritten comes back damaged: you may still find part of what it held. A file
+whose data is overwritten cannot be put back; look for it in your backup.
+
+[[protecting-mirror]]
+=== Saving a Disk's System Area
+
+indexterm:[MIRROR]
+indexterm:[system area]
+A disk's system area is its boot sector, its file allocation tables and its root directory: what tells where each
+file is. If it is damaged, or the disk is formatted by mistake, the files are still there but cannot be found. MIRROR
+saves a copy of the system area of a FAT or exFAT drive, so that UNFORMAT can put it back.
+
+To save a drive's system area, type `MIRROR` and its letter:
+
+----
+C:\>MIRROR C:
+Saving the system area of drive C:
+Drive C:'s system area is saved.
+----
+
+MIRROR keeps the copy in MIRROR.FIL, a hidden file in the drive's root directory, and the copy it saved before in
+MIRROR.BAK. A copy tells where the files were when it was saved, not where those created or changed since are: run
+MIRROR often, by putting the line `MIRROR C:` in your AUTOEXEC.BAT. CONFIGURE's Disks category can add it for you.
+
+You do not need MIRROR to undo a format: FORMAT saves a copy of the system area itself before it formats a drive.
+
+==== Saving the Partition Tables
+
+The partition tables tell where each partition of a hard disk is (see the chapter <<partitioning>>). To save those of
+every hard disk on a diskette:
+
+. Put a formatted diskette in drive A:.
+. Type `MIRROR /PARTN` and press kbd:[Enter]. MIRROR asks where to save them:
++
+----
+C:\>MIRROR /PARTN
+The partition tables of the fixed disks are saved in PARTNSAV.FIL, for
+UNFORMAT /PARTN to put back. Keep it on a diskette, away from the disks.
+
+Drive to save it on (Enter for A:)?
+----
+. Press kbd:[Enter] to save them on A:, or type another drive letter and press kbd:[Enter].
+. Label the diskette and keep it in a safe place.
+
+Save them again each time you change your partitions with FDISK.
+
+[[protecting-unformat]]
+=== Unformatting a Disk
+
+indexterm:[UNFORMAT]
+indexterm:[formatting,undoing]
+UNFORMAT puts back a drive that was formatted by mistake, or whose system area was damaged, from the copy FORMAT or
+MIRROR saved. It works on FAT and exFAT drives.
+
+[IMPORTANT]
+====
+Use UNFORMAT as soon as you find the mistake. Every file written on the drive after the format can damage what
+UNFORMAT puts back.
+====
+
+To unformat a drive:
+
+. Type `UNFORMAT` and the drive letter, and press kbd:[Enter]. For example, for a diskette formatted by mistake:
++
+----
+C:\>UNFORMAT A:
+UNFORMAT puts drive A: back as the image says: files written to it since
+the image was saved are lost, and so are files the image's FAT no longer
+describes as they are now.
+
+The last image was saved by FORMAT at 10:15 on 12-21-2026,
+of a FAT12 volume labelled WORK.
+
+The image is checked: 6 of its 33 sectors differ from the drive now.
+
+Put back the system area of drive A: (Y/N)?
+----
++
+When the drive also has an older copy, in MIRROR.BAK, UNFORMAT describes both and asks which to use: press kbd:[L] for
+the last one, or kbd:[P] for the prior one.
+. Press kbd:[Y] to put the drive back:
++
+----
+Drive A: is put back. Run CHKDSK on it to check its files.
+----
+. Check the drive with CHKDSK, and repair it with ScanDisk if CHKDSK finds errors.
+
+After a format, the drive comes back exactly as it was, if nothing was written to it since. After damage, it comes back
+as it was when MIRROR last saved it: files created, changed or deleted since may be wrong, which ScanDisk then repairs.
+
+To see what UNFORMAT would do without changing anything, add `/TEST`; to check the copy against the drive, add `/J`.
+
+==== Unformatting Without a Copy of the System Area
+
+A drive formatted with `/U`, or whose copy is lost, can still be put back in part. UNFORMAT then searches the drive for
+the subdirectories the format left, and rebuilds the system area from them:
+
+. Type `UNFORMAT` and the drive letter, and press kbd:[Enter]. When there is no copy to use, UNFORMAT says so and
+searches the disk.
++
+It lists the directories and files it finds, and asks whether to rebuild the drive with them.
+. Press kbd:[Y] to rebuild the drive.
+. Rename the directories it brought back, as the next paragraph tells, and check the drive with CHKDSK.
+
+This way loses the files that were in the root directory. The directories that were there come back as SUBDIR.1,
+SUBDIR.2 and so on: rename them with REN. A file that was in pieces comes back damaged. To see what UNFORMAT would find
+without changing anything, type `UNFORMAT` with the drive letter and `/U /TEST`.
+
+==== Putting Back the Partition Tables
+
+If a hard disk's partitions are lost, put back the partition tables that `MIRROR /PARTN` saved:
+
+. Put the diskette with PARTNSAV.FIL in drive A:.
+. Type `UNFORMAT /PARTN` and press kbd:[Enter], then press kbd:[Enter] again to read it from A:.
+. For each disk saved, UNFORMAT asks whether to write its partition tables back. Press kbd:[Y] for the disk that lost
+its partitions.
+. Restart DOS64, so that it uses the partitions again.
+
+To see what PARTNSAV.FIL holds without writing anything, type `UNFORMAT /PARTN /L`. For UNFORMAT's other switches, type
+`HELP UNFORMAT`.
+
+=== Protecting Files with Passwords
+
+indexterm:[PASSWORD]
+indexterm:[passwords,files and directories]
+PASSWORD gives a file or a directory a password, so that only those who know it can read, change or delete the file,
+or use the directory. The protection holds for every program that runs on DOS64.
+
+DOS64 keeps the passwords on FAT and exFAT drives. Diskettes and drives with FAT12 or FAT16 keep them as DR-DOS 6
+did, so DR-DOS reads the files DOS64 protected and DOS64 those DR-DOS protected. CD drives and network drives have no
+passwords.
+
+A password is up to eight characters; more are ignored, and letters may be typed in either case. It cannot have spaces
+or the characters `; . , \ / : * ? " < > | + = [ ]`.
+
+==== Choosing What a Password Protects
+
+A file's password protects it at one of three levels:
+
+[cols="1,1,3",options="header"]
+|===
+|Switch |Shown as |The password is needed to
+|`/R` |`rwd` |Read, write or delete the file.
+|`/W` |`-wd` |Write or delete it. Anyone may read it.
+|`/D` |`--d` |Delete or rename it, or change its attributes.
+|===
+
+A directory's password, given with `/P`, is needed to use the directory at all: to go into it, list it, or reach
+anything in it.
+
+==== Giving a File a Password
+
+To give a file a password, type `PASSWORD`, the file's name, the level and the password. For example, to let only those
+who know LUCKY read REPORT.TXT:
+
+----
+C:\LETTERS>PASSWORD REPORT.TXT /R:LUCKY
+rwd  C:REPORT.TXT
+----
+
+PASSWORD shows the file's level afterwards. You may give several names, or a pattern, as in `PASSWORD *.DOC /W:SIMON`;
+add `/S` to protect the files of the subdirectories too. To type the password without it being shown, give `*` for
+it, as in `/R:*`: PASSWORD asks for it twice.
+
+To see the level of each file in the current directory, type `PASSWORD` alone:
+
+----
+C:\LETTERS>PASSWORD
+---  C:BUDGET.TXT
+rwd  C:REPORT.TXT
+----
+
+`---` is a file without a password.
+
+==== Using a Protected File
+
+To use a protected file, type its password after its name, with a semicolon:
+
+----
+C:\LETTERS>TYPE REPORT.TXT;LUCKY
+----
+
+Every program takes the password in the same way, after the name of the file. Without it, DOS64 refuses to open the
+file.
+
+When you will use many protected files with the same password, set it as the global password instead:
+
+----
+C:\>PASSWORD /G:LUCKY
+----
+
+DOS64 then tries it for every protected file and directory, until you type `PASSWORD /NG` or DOS64 restarts.
+
+==== Protecting a Directory
+
+To protect a directory, give its name with `/P`:
+
+----
+C:\>PASSWORD C:\PRIVATE /P:WINSTON
+----
+
+To go into it, type `CD C:\PRIVATE;WINSTON`. A directory you are in needs no password while you stay in it.
+
+==== Changing or Removing a Password
+
+A file that has a password needs it to be changed. Give it after the name:
+
+* To remove a file's password, type `PASSWORD REPORT.TXT;LUCKY /N`.
+* To give it another password, type `PASSWORD REPORT.TXT;LUCKY /R:NEWWORD`.
+* To keep the password but change its level, give the level without a password, as in `PASSWORD REPORT.TXT;LUCKY /D`.
+* To remove a directory's password, type `PASSWORD C:\PRIVATE;WINSTON /NP`.
+
+If you leave out the password, PASSWORD asks for it. For PASSWORD's other switches, type `HELP PASSWORD`.
+
+[WARNING]
+====
+A forgotten password cannot be found again. Keep a note of your passwords in a safe place.
+====
+
+=== Locking Your Computer
+
+indexterm:[LOCK]
+indexterm:[locking the computer]
+When you leave your computer for a while with your work open, LOCK keeps anyone else from using it. The programs and
+files stay as they are; the keyboard answers only to the password until it is typed.
+
+To lock the computer:
+
+. Type `LOCK` and a password of up to 12 letters, digits or signs, and press kbd:[Enter]. For example:
++
+----
+C:\>LOCK GONE4LUNCH
+----
++
+LOCK clears the screen and shows that the computer is locked:
++
+.The computer locked
+image::protecting-lock.png[]
++
+While it is locked, kbd:[Ctrl+C], kbd:[Ctrl+Break] and kbd:[Ctrl+Alt+Del] do nothing, nor do the keys of resident
+programs.
+. To unlock it, type the password and press kbd:[Enter]. LOCK clears the screen and ends.
++
+A wrong password shows a message; press kbd:[Enter] and type it again. kbd:[Backspace] takes back the last character
+typed, and kbd:[Esc] all of them.
+
+When system security is on, as the next section tells, type `LOCK` without a password: the User Key or the Master Key
+then unlocks the computer.
+
+The screens LOCK shows are the files LOCK.TXT and LOCK.ERR in the \DOS64 directory. You can change them with the
+editor to show what you want, such as your name and where you have gone. For more, type `HELP LOCK`.
+
+[[protecting-login]]
+=== Asking for a Key When DOS64 Starts
+
+indexterm:[LOGIN]
+indexterm:[system security]
+indexterm:[Master Key]
+indexterm:[User Key]
+System security keeps anyone without a key from using your computer, or from reaching the files of its hard disk by
+starting DOS64 from a diskette or a USB disk. It has two keys, each up to 12 letters, digits, apostrophes, underscores
+or hyphens:
+
+User Key:: The key you type each time DOS64 starts.
+Master Key:: A key that also lets you in, and that is needed to turn security off or change the keys. Keep it safe:
+a forgotten Master Key cannot be found again.
+
+While security is on, the FAT partitions of the disk DOS64 starts from are secured. DOS64 started from another disk, a
+diskette or a CD, reaches nothing on them until that disk's Master Key is given. Disks that DR-DOS 6 secured work in the
+same way, with their own keys.
+
+==== Turning System Security On
+
+You turn system security on with CONFIGURE:
+
+. Type `CONFIGURE` and press kbd:[Enter], and go to the Disks category.
+. On the Disk security page, choose *Turn it on, with the keys typed next*, and choose *Next*.
+. On the Security keys page, type the new Master Key, then again to check it; then the new User Key, and again. The
+keys are shown as stars. Choose *Next*.
+. Go to the last page and choose *Write*.
+
+CONFIGURE secures the disk and adds a line to CONFIG.SYS that runs LOGIN each time DOS64 starts:
+
+----
+INSTALL=C:\DOS64\LOGIN.EXE C:\DOS64
+----
+
+DOS64 must have been started from a partitioned hard disk for security to be turned on.
+
+==== Starting DOS64 with System Security
+
+Each time DOS64 starts, LOGIN asks for a key:
+
+.LOGIN asking for a key
+image::protecting-login.png[]
+
+Type the User Key or the Master Key and press kbd:[Enter]. A wrong key shows a message; press kbd:[Enter] and try
+again. While LOGIN waits, no other key does anything, kbd:[Ctrl+Alt+Del] included.
+
+==== Changing the Keys or Turning Security Off
+
+. Type `CONFIGURE` and press kbd:[Enter], and go to the Disks category.
+. On the Disk security page, choose *Change its keys* or *Turn it off*, and choose *Next*.
+. Type the Master Key, and choose *Next*.
+. To change the keys, type the new ones on the Security keys page, and choose *Next*.
+. Go to the last page and choose *Write*.
+
+LOGIN's screens are the files LOGIN.TXT and LOGIN.ERR in the \DOS64 directory, which you can change as LOCK's. For
+more, type `HELP LOGIN`.
+
+[[protecting-scheduler]]
+=== Running Programs at Their Time
+
+indexterm:[SCHEDULER]
+indexterm:[scheduling programs]
+SCHEDULER runs commands at the times you set: a backup every Friday evening, a reminder each morning, a program once on
+a given day. You set the events on a calendar, and SCHEDULER, resident in memory, runs each one when its time comes,
+whatever program is running at the time.
+
+An event occurs one time only, daily, on workdays only, weekly, monthly on a fixed day (the 15th, say), monthly on a
+fixed weekday (the second Tuesday, say), or every other week.
+
+==== Loading SCHEDULER
+
+SCHEDULER runs the events only while it is resident. To load it, type:
+
+----
+C:\>SCHEDULER /LOAD
+SCHEDULER is resident, with 2 events scheduled.
+----
+
+To have it load each time DOS64 starts, put the line `SCHEDULER /LOAD` in your AUTOEXEC.BAT. To remove it from memory,
+type `SCHEDULER /U`.
+
+==== Scheduling an Event
+
+To schedule a command:
+
+. Type `SCHEDULER` and press kbd:[Enter]. SCHEDULER shows the month's calendar, with a mark on the days that have
+events, and the Scheduled Events list below it:
++
+.SCHEDULER's calendar
+image::protecting-scheduler-calendar.png[]
+. Choose the day of the event. Use the arrow keys: kbd:[Left] and kbd:[Right] move a day, kbd:[Up] and kbd:[Down] a
+week, kbd:[PgUp] and kbd:[PgDn] a month, kbd:[Ctrl+Left] and kbd:[Ctrl+Right] a year, and kbd:[Home] goes back to
+today. You can also click a day with the mouse.
+. Choose *Add*, or press kbd:[Ins] or kbd:[Enter]. SCHEDULER opens the Schedule or Edit an Event window:
++
+.Scheduling an event
+image::protecting-scheduler-event.png[]
+. Fill it in:
++
+--
+Date:: The day of the event, as mm/dd/yy. It is the day you chose.
+Time:: The time, as hh:mm followed by `a` or `p`, as `7:00p`, or in 24 hours, as `19:00`.
+Frequency:: How often the event occurs.
+Command:: The command to run, as you would type it at the prompt, up to 127 characters. Choose *Browse* to find a
+program in a directory instead.
+Wake the computer for this task:: Whether to switch the computer on for the event, as the note below tells.
+--
+. Choose *OK*. The event appears in the Scheduled Events list.
+. Choose *Exit*, or press kbd:[Esc]. SCHEDULER asks whether to save the changes:
++
+.Saving the changes
+image::protecting-scheduler-close.png[]
++
+With *Save the changes in the schedule* checked, choose *OK*. SCHEDULER saves the events in SCHEDULER.INI, in the
+\DOS64 directory, and the resident SCHEDULER reads them at once.
+
+To start SCHEDULER with a command already in the window, type it after SCHEDULER, as in
+`SCHEDULER BACKUP C:\WORK A: /S`.
+
+==== Changing and Deleting Events
+
+To change an event:
+
+. Type `SCHEDULER` and press kbd:[Enter].
+. Press kbd:[Tab] to go to the Scheduled Events list, and choose the event with the arrow keys.
+. Choose *Edit*, or press kbd:[Enter]. Change the event in its window and choose *OK*.
+
+To delete an event, choose it in the list and choose *Delete*, or press kbd:[Del].
+
+Leave SCHEDULER with *Exit* and choose *OK* to save the changes.
+
+==== Setting SCHEDULER's Options
+
+Choose *Options* to set:
+
+.SCHEDULER's options
+image::protecting-scheduler-options.png[]
+
+Workdays:: The days of the week on which the events that occur on workdays only run.
+The list shows the events of:: The day chosen on the calendar, its month, or all of them.
+
+==== When an Event's Time Comes
+
+When an event's time comes, SCHEDULER stops the program that is running and warns that the event is about to run:
+
+.An event about to run
+image::protecting-scheduler-warning.png[]
+
+After 15 seconds, or at once when you press kbd:[Enter], SCHEDULER runs the command, as if typed at the prompt. Press
+kbd:[Esc] to leave the event out this time. When the command ends, the program that was running goes on, with its
+screen as it was.
+
+[NOTE]
+====
+An event whose time comes while the computer is off does not run later. To have the computer switch itself on for an
+event, check *Wake the computer for this task*, switch the computer off with `REBOOT /P`, and load SCHEDULER in your
+AUTOEXEC.BAT: the computer switches itself on two minutes before the event, in time for SCHEDULER to run it. The
+computer's clock must be able to switch it on; type `HELP ALARM` to find out.
+====
+
+For more about SCHEDULER, type `HELP SCHEDULER`.

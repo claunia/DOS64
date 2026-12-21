@@ -1,0 +1,877 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The User's Guide's chapter on managing disks: the disks and drives DOS64 knows, its file systems, formatting,
+// labelling, making a disk start DOS64, copying diskettes, checking and defragmenting disks, RAM drives, SUBST, JOIN,
+// ASSIGN and removing disks safely.
+
+[[disks]]
+== Managing Disks
+
+Disks keep your files when the computer is off. This chapter tells:
+
+* What kinds of disks and drives DOS64 works with, and the file systems it reads and writes
+* How to format a disk and give it a label
+* How to make a disk that starts DOS64
+* How to copy and compare diskettes
+* How to check a disk for errors and repair it, and how to defragment it
+* How to make a drive in memory, give a directory a drive letter of its own, and join or assign drives
+* How to remove a USB disk safely
+
+Partitioning a hard disk with FDISK has a chapter of its own, <<partitioning>>. Getting back a disk that was
+formatted by mistake is told in the chapter <<protecting>>.
+
+=== Kinds of Disks and Drives
+
+indexterm:[disks,kinds of]
+indexterm:[drives,kinds of]
+DOS64 works with these disks and drives:
+
+Hard disks and solid-state drives (SSD)::
+indexterm:[hard disk]
+indexterm:[SSD]
+Disks attached to the computer's SATA ports. They are fixed disks: they stay in the computer, and are divided into
+partitions, each a drive of its own (see the chapter <<partitioning>>).
+
+NVMe drives::
+indexterm:[NVMe]
+Solid-state drives on the computer's PCI Express bus, such as the M.2 cards of most recent computers. DOS64 uses them
+as it uses other hard disks.
+
+USB disks::
+indexterm:[USB,disks]
+indexterm:[USB,flash drives]
+USB flash drives (also called USB sticks), external hard disks, memory card readers, and USB floppy disk and CD or DVD
+drives. A USB disk gets its drive letters when you plug it in, even after DOS64 has started. Before you unplug it,
+remove it with EJECT: see <<disks-eject>>.
+
+Diskettes::
+indexterm:[diskettes]
+indexterm:[floppy disks,see diskettes]
+The 3.5-inch and 5.25-inch diskettes of the computer's own diskette drives, or of a USB diskette drive.
+
+CD and DVD drives::
+indexterm:[CD-ROM drives]
+indexterm:[DVD drives]
+Drives on the SATA ports or on USB. DOS64 reads their discs; it does not write them.
+
+RAM drives::
+A drive that lives in the computer's memory, which RAMDRIVE.SYS makes. It is very fast, and loses what it holds when
+the computer restarts or turns off. See <<disks-ramdrive>>.
+
+Network drives::
+indexterm:[network drives]
+The shared folders of other computers, connected to a drive letter with NET USE. They are described in the chapter on
+connecting computers.
+
+==== How Drives Get Their Letters
+
+indexterm:[drive letters]
+DOS64 gives the drives their letters in the order DOS always has:
+
+. A: and B: go to the diskette drives. A computer with one diskette drive has both A: and B:, which are the same drive:
+when a program uses the other letter, DOS64 asks you to put the right diskette in.
+. C: goes to the first partition of the first hard disk, then the next letters to the first partition of each other
+hard disk.
+. The logical drives of the hard disks get the next letters, then the hard disks' other partitions.
+. CD and DVD drives come last, then RAM drives, then the drives that SUBST and NET USE make.
+
+The EFI System partition, which holds what the computer's firmware starts DOS64 from, gets no drive letter.
+
+==== Kinds of Diskettes
+
+indexterm:[diskettes,capacities]
+Diskettes come in two sizes and several capacities. A drive reads the diskettes of its own capacity and the smaller
+ones of its size:
+
+[cols="2,3,2",options="header"]
+|===
+|Diskette |Capacities |Drive that formats it
+|5.25-inch, double density |160K, 180K, 320K or 360K |360K or 1.2M
+|5.25-inch, high density |1.2M |1.2M
+|3.5-inch, double density |720K |720K, 1.44M or 2.88M
+|3.5-inch, high density |1.44M, or 1.68M (Microsoft's DMF) |1.44M or 2.88M
+|3.5-inch, extra density |2.88M |2.88M
+|===
+
+DOS64 also reads IBM's XDF diskettes, which hold 1.86 MB on a 3.5-inch high density diskette; see
+<<disks-xdf>>.
+
+If you are not sure whether a diskette suits a drive, put it in and type `DIR A:`. A diskette that the drive cannot
+read, or that has never been formatted, gives an error message.
+
+=== File Systems DOS64 Uses
+
+indexterm:[file systems]
+A file system is the way a disk keeps its files and directories. DOS64 reads and writes these:
+
+[cols="1,3",options="header"]
+|===
+|File system |What DOS64 does with it
+|FAT12 |indexterm:[FAT12]Reads and writes it, with long file names. Diskettes and drives smaller than 16 MB use it.
+|FAT16 |indexterm:[FAT16]Reads and writes it, with long file names. For drives up to 2 GB.
+|FAT32 |indexterm:[FAT32]Reads and writes it, with long file names. For drives up to 2 TB.
+|exFAT |indexterm:[exFAT]Reads and writes it. For large drives and files of 4 GB and more, as USB flash drives and
+memory cards often have.
+|ISO 9660 |indexterm:[ISO 9660]Reads it, with its Joliet and Rock Ridge long names. CDs and DVDs use it. DOS64 does not
+write it.
+|===
+
+Network drives keep the file system of the computer that shares them: DOS64 reads and writes their files as that
+computer allows.
+
+FAT12, FAT16, FAT32 and exFAT drives can be formatted, checked, repaired and defragmented with the programs of this
+chapter. Every file has a long name and a short 8.3 name, so that programs written for MS-DOS find it too.
+
+[[disks-format]]
+=== Formatting a Disk
+
+indexterm:[FORMAT]
+indexterm:[formatting,disks]
+A disk must be formatted before it can hold files. Formatting writes an empty file system on it: the boot sector, the
+file allocation tables and an empty root directory. Diskettes bought unformatted, a new partition made with FDISK and
+a disk whose files you no longer want are all formatted with FORMAT.
+
+[CAUTION]
+====
+Formatting a disk erases what it holds. Before you format a disk, type `DIR` with its drive letter to see what is on
+it. If you format a disk by mistake, UNFORMAT can usually put it back, as long as you have written nothing on it since:
+see <<protecting-unformat>>.
+====
+
+FORMAT keeps what it is about to write over, the disk's old system area, in a hidden file on the disk, unless you
+format it with `/U`. That is what lets UNFORMAT undo the format.
+
+FORMAT does not format CD and DVD drives, drives that are read only, or the drives made with SUBST and ASSIGN. A hard
+disk must be partitioned with FDISK before its partitions can be formatted.
+
+==== Formatting a Diskette
+
+To format a diskette:
+
+. Type the following, with the letter of the diskette drive, and press kbd:[Enter]:
++
+----
+C:\>FORMAT A:
+Insert new diskette for drive A:
+and press ENTER when ready...
+----
+. Put the diskette in the drive and press kbd:[Enter].
++
+FORMAT looks at the diskette's format. A diskette that has the drive's format already is only verified, and FORMAT
+saves the information UNFORMAT needs; a new diskette, or one of another format, is formatted track by track. FORMAT
+shows how far it is:
++
+----
+Checking existing disk format.
+Saving UNFORMAT information.
+
+Verifying 1.44M
+100 percent completed.
+Format complete.
+
+Volume label (11 characters, ENTER for none)?
+----
+. Type a name for the diskette, its volume label, and press kbd:[Enter]; or press kbd:[Enter] alone for none.
++
+FORMAT shows what the diskette holds:
++
+----
+         1,457,664 bytes total disk space
+         1,457,152 bytes available on disk
+
+               512 bytes in each allocation unit.
+             2,846 allocation units available on disk.
+
+Volume Serial Number is 2A1F-0C33
+
+Format another (Y/N)?
+----
+. Type `Y` and press kbd:[Enter] to format another diskette in the same way, or type `N` and press kbd:[Enter] to go
+back to the prompt.
+
+The lines FORMAT shows at the end tell:
+
+bytes total disk space:: How much the diskette holds.
+bytes in bad sectors:: How much of the diskette cannot be used because it cannot be read. The line appears only when
+FORMAT found such sectors. Do not keep important files on a diskette with bad sectors.
+bytes available on disk:: How much is free for your files. The hidden file in which FORMAT keeps the UNFORMAT
+information takes a little of it.
+allocation units:: indexterm:[allocation units]The disk is divided into allocation units, also called clusters: each
+file takes one or more of them. The size of a unit times the units available gives the bytes available.
+Volume Serial Number:: indexterm:[volume serial number]A number FORMAT gives the disk, which DOS64 uses to tell disks
+apart. It changes only when the disk is formatted again.
+
+[NOTE]
+====
+If the diskette is write-protected, FORMAT stops with `Write protect error`. Slide the tab of a 3.5-inch diskette to
+close its hole, or remove the sticker from the notch of a 5.25-inch diskette, and start again.
+====
+
+==== Formatting a Diskette of Another Capacity
+
+A drive formats diskettes of its own capacity unless you tell it otherwise. To format a smaller diskette, give its
+capacity with `/F`. For example, to format a 720K diskette in a 1.44M drive, type:
+
+----
+C:\>FORMAT A: /F:720
+----
+
+`/F` takes 160, 180, 320, 360, 720, 1.2, 1.44, 1.68 and 2.88. If the drive cannot format that capacity, FORMAT says
+`Parameters not supported by drive`.
+
+==== Formatting a Hard Disk Drive
+
+To format a partition of a hard disk, or a USB disk:
+
+. Type `FORMAT` and the drive letter, and press kbd:[Enter]. For example:
++
+----
+C:\>FORMAT D:
+
+WARNING, ALL DATA ON NON-REMOVABLE DISK
+DRIVE D: WILL BE LOST!
+Proceed with Format (Y/N)?
+----
++
+On a USB disk, FORMAT asks you to insert the disk and press kbd:[Enter] instead.
+. Type `Y` and press kbd:[Enter] to format the drive, or `N` to leave it as it is.
++
+FORMAT saves the UNFORMAT information, then reads every sector of the drive, to be sure it can be read, before it
+writes the new file system:
++
+----
+Saving UNFORMAT information.
+
+Full format of 2048.00M as FAT32
+100 percent completed.
+Format complete.
+
+Volume label (11 characters, ENTER for none)?
+----
+. Type a volume label and press kbd:[Enter], or press kbd:[Enter] alone for none. FORMAT shows the space on the
+drive, as for a diskette.
+
+A drive that has files open on it, such as the drive DOS64 started from, cannot be formatted. FORMAT says that the
+drive is in use.
+
+==== Choosing the File System
+
+FORMAT chooses the file system by the partition's type, which FDISK set: FAT12 or FAT16 for the FAT types, FAT32 for
+the FAT32 types and exFAT for an exFAT partition. On a disk without partitions, such as many USB flash drives, it
+goes by the size: FAT12 below 16 MB, FAT16 below 512 MB, FAT32 up to 32 GB, and exFAT above.
+
+To choose another, give it with `/FS`: `FAT`, `FAT12`, `FAT16`, `FAT32` or `EXFAT`. For example, to format a USB
+flash drive E: as exFAT, type:
+
+----
+C:\>FORMAT E: /FS:EXFAT
+----
+
+Choose FAT32 for a disk that other versions of DOS should read, and exFAT for files of 4 GB or more.
+
+==== Formatting Quickly
+
+indexterm:[quick format]
+A full format reads every sector of the drive before it writes the file system, which takes a long time on a large
+disk. If the drive was formatted before and gave no errors, add `/Q` for a quick format, which skips that reading:
+
+----
+C:\>FORMAT D: /Q
+----
+
+On a diskette, `/Q` works only when the diskette already has the format asked for.
+
+To give the label at once, so that FORMAT does not ask for it, add `/V:` and the label, as in `FORMAT A: /V:LETTERS`.
+For FORMAT's other switches, type `HELP FORMAT`.
+
+=== Labelling a Disk
+
+indexterm:[LABEL]
+indexterm:[volume label]
+Each disk can have a name of up to 11 characters, its volume label, which DIR and VOL show. The label may have
+spaces in it, but not the characters `* ? / \ | . , ; : + = < > [ ] ( ) & ^` and `"`.
+
+==== Seeing a Disk's Label
+
+indexterm:[VOL]
+To see a disk's label and serial number, type `VOL` and the drive letter:
+
+----
+C:\>VOL A:
+ Volume in drive A is WORK           Serial number is 2a1f:0c33
+----
+
+VOL alone shows those of the current drive. A drive without a label is shown as `unlabeled`.
+
+==== Giving a Disk a Label
+
+To give a disk a label, or change it:
+
+. Type `LABEL` and the drive letter, and press kbd:[Enter]:
++
+----
+C:\>LABEL A:
+Volume in drive A is WORK
+Volume Serial Number is 2A1F-0C33
+Volume label (11 characters, ENTER for none)?
+----
+. Type the new label and press kbd:[Enter].
+
+You may also give the label on the command line, as in `LABEL A:LETTERS 2026`, and LABEL sets it at once.
+
+==== Removing a Disk's Label
+
+To remove the label:
+
+. Type `LABEL` and the drive letter, and press kbd:[Enter].
+. Press kbd:[Enter] without typing a label. LABEL asks:
++
+----
+Delete current volume label (Y/N)?
+----
+. Type `Y` and press kbd:[Enter].
+
+LABEL works on FAT and exFAT drives. It cannot label a CD, nor a drive made with SUBST or ASSIGN.
+
+[[disks-sys]]
+=== Making a Disk That Starts DOS64
+
+indexterm:[SYS]
+indexterm:[system disk]
+indexterm:[startup disk]
+A disk that starts DOS64, a startup disk, is worth having for the day your computer does not start from its hard
+disk. A USB flash drive makes a good one; so does a second hard disk, or a diskette.
+
+DOS64 starts through the computer's UEFI firmware. A disk that starts it holds these files:
+
+[cols="1,2",options="header"]
+|===
+|File |What it is
+|`\DOS64.SYS` |The DOS64 kernel. It is a hidden, system and read-only file.
+|`\COMMAND.COM` |The command interpreter, which shows the prompt.
+|`\LOGO.SYS` |The picture shown as DOS64 starts, when there is one. A hidden, system and read-only file.
+|`\EFI\BOOT\BOOTX64.EFI` |The loader, which the firmware runs and which starts DOS64. On an EFI System partition
+that another operating system's loader already uses, it is `\EFI\DOS64\BOOTX64.EFI` instead.
+|===
+
+The loader goes on the disk's EFI System partition when it has one, and on the drive itself when it has none. The
+firmware cannot read exFAT, so an exFAT drive needs an EFI System partition on its disk; FDISK makes one (see the
+chapter <<partitioning>>).
+
+You cannot make a startup disk by copying these files with COPY or XCOPY: use SYS, or FORMAT with `/S`.
+
+==== Making a Startup Disk with SYS
+
+To make a formatted disk start DOS64:
+
+. Type `SYS` and the drive letter, and press kbd:[Enter]. For example, if the USB flash drive is drive E:, type:
++
+----
+C:\>SYS E:
+System transferred
+UEFI boot entry Boot0004, "DOS64 (RESCUE)"
+----
++
+SYS copies the system files from the drive DOS64 started from. It also adds an entry for the drive to the firmware's
+list of boot entries, named after the drive's label, so that you can choose it in the firmware's boot menu.
+. Copy the programs you need to the disk as well. SYS copies only the system. For example, to copy all of DOS64's
+programs, type:
++
+----
+C:\>XCOPY C:\DOS64 E:\DOS64 /S /E /I
+----
+
+To format a disk and make it start DOS64 in one step, use FORMAT with `/S`:
+
+----
+C:\>FORMAT E: /S
+----
+
+==== Choosing the Disk the Computer Starts From
+
+SYS also manages the firmware's boot entries:
+
+* To see them, type `SYS /LIST`. The entries are listed in the order the firmware tries them, each with its number,
+its name and where it starts from. `>` marks the one the firmware starts first.
+* To make a drive the one the firmware starts first as you make it a startup disk, add `/DEFAULT`, as in
+`SYS E: /DEFAULT`.
+* To make another entry the first, type `SYS /DEFAULT:` and its number as `SYS /LIST` shows it, as in
+`SYS /DEFAULT:0003`.
+
+To copy the system without touching the boot entries, add `/NOBOOT`. For SYS's other switches, type `HELP SYS`.
+
+=== Copying and Comparing Diskettes
+
+indexterm:[DISKCOPY]
+indexterm:[diskettes,copying]
+DISKCOPY copies a whole diskette to another, track by track, so that the copy is the same as the original, with its
+system files, its label and every file. Use it to make a working copy of a program's diskettes and keep the originals
+safe. To copy only some files, use COPY or XCOPY instead.
+
+The two diskettes must be of the same size and capacity. A target diskette that is not formatted, or has another
+format, is formatted as it is written: DISKCOPY says `Formatting while copying`. Whatever the target held is lost.
+
+==== Copying a Diskette with One Drive
+
+To copy a diskette when your computer has one diskette drive:
+
+. Write-protect the original diskette, so that it cannot be written by mistake.
+. Type the following and press kbd:[Enter]:
++
+----
+C:\>DISKCOPY A: A:
+
+Insert SOURCE diskette in drive A:
+
+Press any key to continue . . .
+----
+. Put the original diskette in the drive and press any key. DISKCOPY reads the whole diskette:
++
+----
+Copying 80 tracks
+18 sectors per track, 2 side(s)
+
+Insert TARGET diskette in drive A:
+
+Press any key to continue . . .
+----
+. Take the original out, put the target diskette in, and press any key. DISKCOPY writes the copy and gives it a serial
+number of its own:
++
+----
+Volume Serial Number is 07EA-0C15
+
+Copy another diskette (Y/N)?
+----
+. Press kbd:[Y] to copy another diskette, or kbd:[N] to go back to the prompt.
+
+With two drives of the same kind, type `DISKCOPY A: B:` with the original in A: and the target in B:. Add `/V` to have
+DISKCOPY read each track back after writing it.
+
+If a track of the original cannot be read, DISKCOPY copies what it can and warns that the target diskette may be
+unusable.
+
+==== Saving a Diskette as an Image File
+
+DISKCOPY also copies a diskette to a file on your hard disk, an image file, and an image file back to a diskette. An
+image keeps the whole diskette, so you can make new copies of it at any time without the original. For example:
+
+----
+C:\>DISKCOPY A: C:\IMAGES\DISK1.IMG
+----
+
+copies the diskette in A: to the file DISK1.IMG, and
+
+----
+C:\>DISKCOPY C:\IMAGES\DISK1.IMG A:
+----
+
+writes it to the diskette in A:. Add `/M` to write several diskettes from the same image, or from the same original,
+without reading it again: DISKCOPY asks only for the next target.
+
+==== Comparing Two Diskettes
+
+indexterm:[DISKCOMP]
+To check that a copy is the same as its original, use DISKCOMP, which compares two diskettes, or a diskette and an
+image file, track by track:
+
+----
+C:\>DISKCOMP A: A:
+----
+
+DISKCOMP asks for each diskette in turn, as DISKCOPY does. It reports each track that differs by its side and track,
+or `Compare OK` when none does. The serial numbers are not compared, since each copy gets its own.
+
+For the other switches of these commands, type `HELP DISKCOPY` or `HELP DISKCOMP`.
+
+[[disks-xdf]]
+==== Using and Copying XDF Diskettes
+
+indexterm:[XDF]
+indexterm:[XDFCOPY]
+XDF, IBM's eXtended Density Format, holds 1.86 MB on a 3.5-inch high density diskette and 1.52 MB on a 5.25-inch one.
+PC DOS 7 and OS/2 came on such diskettes.
+
+To read the files of XDF diskettes:
+
+. Type `XDF` and press kbd:[Enter]. From then on, an XDF diskette in the drive is used like any other: DIR, COPY and the
+other commands read and write its files.
+. To turn XDF off again, type `XDF /U`.
+
+To read XDF diskettes every time DOS64 starts, put the line `XDF` in your AUTOEXEC.BAT, or choose it in CONFIGURE's
+Disks category.
+
+DISKCOPY does not copy XDF diskettes: use XDFCOPY, which formats the target diskette as XDF as it writes it. With one
+drive, type:
+
+----
+C:\>XDFCOPY A: A:
+----
+
+XDFCOPY also makes an image file of an XDF diskette, as in `XDFCOPY A: C:\DISKS\DISK1.XDF`, and writes one to a
+diskette, as in `XDFCOPY C:\DISKS\DISK1.XDF A:`.
+
+Only the computer's own diskette drives read XDF diskettes: the 5.25-inch ones in 1.2M drives, and the 3.5-inch ones
+in 1.44M and 2.88M drives. USB diskette drives read only the standard formats.
+
+=== Checking a Disk
+
+A disk's file system can be damaged when the computer is switched off or restarted while a program is writing, when a
+USB disk is unplugged without EJECT, or when a program goes wrong. The damage shows as lost allocation units (space
+that is in use but belongs to no file), cross-linked files (two files that claim the same space), or directory entries
+that make no sense. A disk can also wear, so that some of its sectors can no longer be read.
+
+DOS64 has two programs to check a disk. CHKDSK reports the disk's state and the errors on it, and changes nothing.
+ScanDisk checks the disk more thoroughly, repairs what it finds, and scans the disk's surface for sectors that cannot be
+read. Both work on FAT and exFAT drives.
+
+==== Checking a Disk with CHKDSK
+
+indexterm:[CHKDSK]
+To see the state of a drive, type `CHKDSK` and the drive letter:
+
+----
+C:\>CHKDSK A:
+Volume WORK created 12-21-2026 10:15a
+Volume Serial Number is 2A1F-0C33
+
+      1,457,664 bytes total disk space
+            512 bytes in 1 hidden files
+            512 bytes in 1 directories
+        209,920 bytes in 7 user files
+      1,246,720 bytes available on disk
+
+            512 bytes in each allocation unit
+          2,847 total allocation units on disk
+          2,435 available allocation units on disk
+----
+
+CHKDSK without a drive letter checks the current drive. If it finds errors, it lists them before the report, and ends
+with a line telling how many there are and to run ScanDisk to correct them.
+
+Add `/V` to list every file and directory on the drive. Give a file name, as in `CHKDSK C:\DATA\*.DBF`, to see which
+of those files are fragmented, that is, kept in several pieces on the disk.
+
+[[disks-scandisk]]
+==== Checking and Repairing a Disk with ScanDisk
+
+indexterm:[SCANDISK]
+indexterm:[disks,repairing]
+ScanDisk checks a drive's areas one by one: the media descriptor (the boot sector), the file allocation tables, the
+directory structure, the file system and the free space. Then it offers to scan the disk's surface.
+
+ScanDisk needs the drive to itself to repair it, so close the programs that have files open on the drive first. On
+the drive DOS64 started from, run it from the prompt with no other program running. When the drive is in use, ScanDisk
+says so, and checks it without repairing anything.
+
+To check and repair a drive:
+
+. Type `SCANDISK` and the drive letter, and press kbd:[Enter]. For example, `SCANDISK C:`. Without a drive letter,
+ScanDisk checks the current drive.
++
+ScanDisk shows the areas it checks, marking the one it is checking and those it has done:
++
+.ScanDisk checking a drive
+image::disks-scandisk-checking.png[]
++
+Choose *Pause* to stop for a moment, *More Info* to read what the area being checked is, or *Exit* to stop.
+. If ScanDisk finds a problem, it shows what it is and how it would fix it:
++
+.ScanDisk has found a problem
+image::disks-scandisk-problem.png[]
++
+Choose *Fix It* to fix it as ScanDisk says, *Other Fix* when it offers another way, *More Info* to read more about it,
+or *Don't Fix* to leave it.
+. Before its first repair, ScanDisk asks whether to keep undo information, so that you can undo its repairs later:
++
+.Saving undo information
+image::disks-scandisk-undo.png[]
++
+Choose the drive to keep it on, such as a diskette drive with a diskette in it, or *Skip Undo*. The undo information
+cannot be kept on the drive being repaired.
+. When ScanDisk has checked the file system, it asks whether to scan the disk's surface. Choose *Yes* to scan it, or
+*No* to skip it.
++
+The surface scan reads every cluster of the drive, which takes a while on a large disk. A map shows the drive's
+clusters as they are read:
++
+.ScanDisk's surface scan
+image::disks-scandisk-surface.png[]
++
+The data of a cluster that cannot be read is moved elsewhere, as far as it can be, and the cluster is marked bad so
+that it is never used again.
+. At the end, ScanDisk says what it found and fixed. Choose *View Log* to see the details, which you can save in a
+file, or *Exit* to go back to the prompt.
+
+Lost allocation units that ScanDisk fixes are saved as files in the root directory of the drive, named FILE0000.CHK,
+FILE0001.CHK and so on. Look at them with TYPE or EDIT: if they hold nothing you need, delete them.
+
+==== Undoing ScanDisk's Repairs
+
+If ScanDisk kept undo information and its repairs did more harm than good, put the disk back as it was:
+
+. Put the diskette that holds the undo information, SCANDISK.UND, in its drive.
+. Type `SCANDISK /UNDO` and the letter of the drive that holds it, as in `SCANDISK /UNDO A:`, and press kbd:[Enter].
+. ScanDisk says which drive it will put back, and when it repaired it. Choose *Undo*.
+
+Undo only when nothing has been written to the repaired drive since: what was written since may be damaged.
+
+==== Checking Disks Without Being Asked
+
+ScanDisk can also run by itself, as in a batch program:
+
+* `SCANDISK C: /CHECKONLY` checks drive C: and fixes nothing.
+* `SCANDISK /ALL /AUTOFIX` checks every hard disk and RAM drive and fixes what it finds without asking. It keeps no
+undo information.
+* `SCANDISK C: /SURFACE` scans the surface without asking.
+* `SCANDISK D: /CHECKONLY > REPORT.TXT` writes a report to the file REPORT.TXT instead of showing its screens.
+
+ScanDisk's settings, such as its colours or how many times the surface scan reads each cluster, are in the file
+SCANDISK.INI in the `\DOS64` directory, whose comments tell what each one does. For ScanDisk's other switches, type
+`HELP SCANDISK`.
+
+[[disks-defrag]]
+=== Defragmenting a Disk
+
+indexterm:[DEFRAG]
+indexterm:[defragmenting]
+indexterm:[fragmentation]
+As files are written, deleted and written again, the free space on a disk is broken into pieces, and new files are
+kept in several pieces wherever there is room. A file in pieces, a fragmented file, takes longer to read. DEFRAG puts
+each file back in one piece, and the free space after them, so that the drive is faster.
+
+DEFRAG works on FAT12, FAT16, FAT32 and exFAT drives. It needs the drive to itself: close the programs that have files
+open on it, and on the drive DOS64 started from, run DEFRAG from the prompt with no other program running. It also
+needs some free space on the drive.
+
+Each move copies the data to free space first and frees its old place last. If the power fails while DEFRAG works,
+your files are whole; run ScanDisk afterwards to free the space that was being moved.
+
+[TIP]
+====
+Check the drive with ScanDisk before you defragment it. DEFRAG works best on a drive without errors.
+====
+
+To defragment a drive:
+
+. Type `DEFRAG` and press kbd:[Enter].
++
+DEFRAG asks which drive to optimize. Choose it in the list and choose *OK*.
+. DEFRAG reads the drive and shows its map: each block of the map stands for one or more clusters of the drive. Then
+it recommends a method:
++
+.DEFRAG's recommendation
+image::disks-defrag-recommend.png[]
++
+Choose *Optimize* to use the method recommended, or *Configure* to choose another first. When the drive needs no
+optimization, DEFRAG says so.
+. If you chose *Configure*, choose your settings in DEFRAG's menus, then choose *Begin Optimization* from the Optimize
+menu, or press kbd:[Alt+B].
++
+To open the menus, press kbd:[Alt] or kbd:[F10], or click them with the mouse.
+. DEFRAG optimizes the drive. On the map, the blocks being read show `r` and those being written show `W`:
++
+.DEFRAG optimizing a drive
+image::disks-defrag-running.png[]
++
+To stop, press kbd:[Esc] and choose *Stop*. What DEFRAG has done stays done, and the drive is whole.
+. When DEFRAG has finished, it says that the drive is optimized. Choose *Another Drive* to optimize another drive,
+*Configure* to go back to the menus, or *Exit* to go back to the prompt.
+
+==== Choosing the Optimization Method
+
+Choose *Optimization Method* from the Options menu to choose how DEFRAG reorganizes the drive:
+
+[cols="1,3",options="header"]
+|===
+|Method |What it does
+|Full Optimization |Puts every file in one piece and leaves no gaps between them. The drive is as fast as it can
+be, but this takes the longest.
+|Full, Directories First |The same, with the directories at the start of the drive, where they are found fastest.
+|Full, File Reorder |The same, with the directories first and each directory's files after them, directory by
+directory.
+|Unfragment Files Only |Puts each file in one piece, but may leave gaps between them. It is faster.
+|Unfragment Free Space |Moves the files so that the free space is in one piece, leaving the files in pieces.
+|Directories Only |Puts the directories first, each in one piece, and moves files only out of their way.
+|===
+
+==== DEFRAG's Other Settings
+
+The other commands of the Options menu are:
+
+File Sort:: Sorts the entries of every directory by name, extension, date and time, or size, as DIR would show them.
+Files to Place First:: Files to put at the start of the drive, before the others, such as `*.EXE *.COM`.
+Unmovable Files:: Files that DEFRAG must never move, such as a program's data file that must stay where it is.
+Other Options:: Whether to read back everything written, to check it; whether to clear the unused space when done;
+and whether to move hidden and system files too.
+
+[NOTE]
+====
+Clearing the unused space writes zeros over every free cluster, so that no one can read what deleted files held. It
+also means that UNDELETE can no longer put those files back.
+====
+
+The Information menu shows the drive's statistics, a report of the files in pieces directory by directory, and lets
+you walk the map with the arrow keys: kbd:[Enter] lists the files that have clusters in a block.
+
+==== Defragmenting from the Command Line
+
+With a drive and a method, DEFRAG optimizes the drive at once without asking anything, and ends. For example:
+
+----
+C:\>DEFRAG C: /F
+----
+
+optimizes drive C: fully. `/U` unfragments files only, `/FD` puts the directories first, and `/SN` also sorts each
+directory by name. For DEFRAG's other switches, type `HELP DEFRAG`.
+
+[[disks-ramdrive]]
+=== Using a RAM Drive
+
+indexterm:[RAMDRIVE.SYS]
+indexterm:[RAM drive]
+A RAM drive is a drive that lives in your computer's memory. It is much faster than a disk, but it loses everything it
+holds when the computer restarts or is turned off. It is a good place for temporary files, never for files you want
+to keep.
+
+To make a RAM drive each time DOS64 starts:
+
+. Open CONFIG.SYS in the editor, as in `EDIT C:\CONFIG.SYS`.
+. Add a line that loads RAMDRIVE.SYS, with the drive's size in kilobytes. For a RAM drive of 16 MB:
++
+----
+DEVICE=C:\DOS64\RAMDRIVE.SYS 16384
+----
+. Save CONFIG.SYS and restart DOS64.
++
+As DOS64 starts, RAMDRIVE.SYS says which drive letter the RAM drive got:
++
+----
+RAMDRIVE: RAM disk D:, 16384 KB, 512-byte sectors, 64 directory entries
+----
++
+The RAM drive gets the next free letter, after those of the disks and CD drives.
+. To have programs keep their temporary files on it, add a line to AUTOEXEC.BAT with its letter:
++
+----
+SET TEMP=D:\
+----
+
+Each line that loads RAMDRIVE.SYS makes one more RAM drive. Without a size, the drive has 64 KB. To make a RAM drive
+without restarting, load RAMDRIVE.SYS with DEVLOAD, as in `DEVLOAD C:\DOS64\RAMDRIVE.SYS 4096`. For its other
+settings, type `HELP RAMDRIVE.SYS`.
+
+=== Giving a Directory a Drive Letter
+
+indexterm:[SUBST]
+SUBST makes a directory a drive of its own. A long path you use often, such as C:\PROJECTS\LETTERS\2026, can then be
+reached by one letter, and old programs that know only drive letters can reach it too.
+
+To give a directory a drive letter, type `SUBST`, the new drive letter and the directory:
+
+----
+C:\>SUBST L: C:\PROJECTS\LETTERS\2026
+----
+
+From then on, L:\ is the directory C:\PROJECTS\LETTERS\2026, for every program. To see the drives SUBST made, type
+`SUBST` alone:
+
+----
+C:\>SUBST
+L: => C:\PROJECTS\LETTERS\2026
+----
+
+To end the drive, type `SUBST L: /D`.
+
+The letter must not be in use, and must be within the letters that LASTDRIVE in CONFIG.SYS allows. FORMAT, LABEL,
+CHKDSK, ScanDisk and SYS work on real drives only, not on those of SUBST.
+
+=== Joining a Drive to a Directory
+
+indexterm:[JOIN]
+JOIN does the opposite of SUBST: it makes a drive a directory of another drive. Its files are then found under that
+directory, as if the two drives were one.
+
+To join drive D: to the directory C:\DISK2, type:
+
+----
+C:\>JOIN D: C:\DISK2
+----
+
+The directory must be empty, and JOIN makes it if it is not there. While the drive is joined, its own letter cannot be
+used: its files are reached through C:\DISK2. To list the drives joined, type `JOIN` alone; to end the join, type
+`JOIN D: /D`.
+
+=== Sending a Drive's Requests to Another Drive
+
+indexterm:[ASSIGN]
+Some old programs only look for their files on drive A: or B:. ASSIGN sends the requests for one drive to another, so
+that such a program finds its files on your hard disk. For example:
+
+----
+C:\>ASSIGN A=C
+----
+
+sends every request for drive A: to drive C:. To list the drives assigned, type `ASSIGN /STATUS`; to end every
+assignment, type `ASSIGN` alone.
+
+Use ASSIGN only for the programs that need it, and end it when they are done: while it is on, nothing can reach the
+real drive A:. FORMAT, DISKCOPY and the programs that work on whole disks still use the drive you name.
+
+[[disks-eject]]
+=== Removing a Disk Safely
+
+indexterm:[EJECT]
+indexterm:[USB,removing disks]
+DOS64 may still have something to write to a USB disk when a program has finished with it. Before you unplug a USB
+flash drive or an external disk, remove it with EJECT, which writes out everything, stops the disk, and frees its drive
+letters.
+
+To remove a USB disk:
+
+. Close any program that uses files on the disk.
+. Type `EJECT` and the disk's drive letter, and press kbd:[Enter]:
++
+----
+C:\>EJECT E:
+E: has been removed: the disk can now be unplugged.
+----
++
+Every drive on the same disk is removed with it.
+. Unplug the disk.
+
+To see which disks can be removed, type `EJECT` alone:
+
+----
+C:\>EJECT
+usb0     E:                           7633 MiB  removable
+----
+
+When a file is open on the disk, EJECT says that the disk cannot be removed, and leaves it as it was. The disk DOS64
+started from cannot be removed.
+
+If you unplug a disk without EJECT, its drive letter stays, and using it gives a `Not ready` error until you plug the
+disk in again. Type `EJECT` with its letter to free the letter.
+
+==== Opening and Closing a CD Drive's Tray
+
+indexterm:[EJECTMEDIA]
+indexterm:[CLOSETRAY]
+To open the tray of a CD or DVD drive, type `EJECTMEDIA` and the drive letter, as in `EJECTMEDIA F:`. To close a tray
+that has a motor, type `CLOSETRAY F:`. Without a drive letter, both use the first CD or DVD drive.

@@ -1,0 +1,123 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The User's Guide's Appendix C: DOS64's licence, the licences of the programs and data that come with it, and the
+// trademarks the book names.
+
+[appendix]
+== Notices
+
+=== DOS64's Licence
+
+((Licence)) DOS64 is free software: you can give it to others and change it under the terms of the GNU General Public
+License, version 3 or, at your option, any later version, as the Free Software Foundation publishes it. DOS64 comes
+with no warranty, not even the implied warranty that it can be sold or that it fits any purpose. The licence tells the
+details.
+
+Some parts of DOS64 are under the Apache License, version 2.0, with the LLVM Exceptions instead, the licence of the
+LLVM compilers and their libraries. They are the parts that the programs you build become made of, so that you may
+give those programs whatever licence you choose:
+
+* The SDK's runtime: the C and C{pp} libraries' DOS64 parts, DOS64's own library for programs, and the definitions of
+DOS64's system calls.
+* The library DOS64's programs draw their full screens with: their menus, dialogs, lists and windows.
+* The code pages and the national language support that library uses to draw its boxes and lines in any code page.
+
+DOS64 is installed with the text of each licence. Each package puts them in its own directory of
+`C:\DOS64\LICENSES`, named after the package: `C:\DOS64\LICENSES\DOS64` for DOS64 itself, `C:\DOS64\LICENSES\SDK` for
+the SDK, and so on. Each licence is in a file named after the part it covers, and `SOURCE.TXT`, beside them, says
+where to get the source code the package was made from.
+
+To read DOS64's own licence:
+
+. Type `CD \DOS64\LICENSES\DOS64` and press kbd:[Enter].
+. Type `DIR` and press kbd:[Enter] to see the licences of the DOS64 package.
+. Type `MORE < DOS64.TXT` and press kbd:[Enter].
++
+MORE shows the licence a screen at a time: press kbd:[Space] for the next one.
+
+=== The Programs and Data That Come with DOS64
+
+DOS64 comes with programs and data that others wrote, each under its own licence. Some are part of DOS64's programs,
+such as the compression libraries, the cryptography that WGET, FTP and PKG use, and the VDM, which is made from DOSBox
+Staging; others are programs of their own, such as GNU Make or NASM. The table lists each of them, the version DOS64
+has, its licence, and the package that installs it. Their licences are in `C:\DOS64\LICENSES`, under the package's
+name, as the previous section tells.
+
+[cols="7,4,8,3",options="header"]
+|===
+|Program or data |Version |Licence |Package
+
+|LLVM's C and C{pp} runtime libraries |23.1.8 |Apache License 2.0 with LLVM Exceptions |DOS64
+|Mbed TLS |3.6.8 |Apache License 2.0 |DOS64
+|Zstandard |1.5.7 |BSD 3-Clause License |DOS64
+|zlib |1.3.2 |zlib License |DOS64
+|bzip2 |1.0.8 |bzip2 licence |DOS64
+|GNU gzip |1.15 |GNU GPL 3 or later |DOS64
+|lzip |1.26 |GNU GPL 2 or later |DOS64
+|xxHash |0.8.4 |BSD 2-Clause License |DOS64
+|GNU Wget |1.25.0 |GNU GPL 3 or later, with its exception for OpenSSL |DOS64
+|Regina REXX |3.9.6 |GNU LGPL 2 or later |DOS64
+|EDLIN, from FreeDOS |2.24 |GNU GPL 2 or later |DOS64
+|EXE2BIN, from FreeDOS and Open Watcom |1.5a |Sybase Open Watcom Public License 1.0 |DOS64
+|DEBUG, from FreeDOS |2.51 |MIT License |DOS64
+|DOSBox Staging, in the VDM |0.83.1 |GNU GPL 2 or later |DOS64
+|SDL |2.32.10 |zlib License |DOS64
+|SpeexDSP |1.2.1 |BSD 3-Clause License |DOS64
+|iir1 |1.11.1 |MIT License |DOS64
+|FluidSynth |2.6.4 |GNU LGPL 2.1 or later |DOS64
+|Munt, the MT-32 emulator |2.8.6 |GNU LGPL 2.1 or later |DOS64
+|GCE-Math |1.18.0 |Apache License 2.0 |DOS64
+|GeneralUser GS, the VDM's sound font |2.0.3 |GeneralUser GS License 2.0 |DOS64
+|CPIDOS, FreeDOS's code page files |3.0a |GNU GPL 2 or later |DOS64
+|KEYB layouts, from FreeDOS |3.1a |GNU GPL 2 or later |DOS64
+|GNU Unifont, for the screen's characters |18.0.02 |GNU GPL 2 or later with the font exception, or SIL Open Font
+License 1.1 |DOS64
+|ICU's character set tables |2026-12 |Unicode License v3 |DOS64
+|GNU libiconv's code page 853 |2026-12 |GNU LGPL 2.1 or later |DOS64
+|Unihan, Unicode's Chinese, Japanese and Korean characters |18.0.0 |Unicode License v3 |DOS64
+|SKK-JISYO, the Japanese dictionary |2019-04-27 |GNU GPL 2 or later |DOS64
+|The PCI ID repository |2026-12-19 |GNU GPL 2 or later, or BSD 3-Clause License |DOS64
+|The USB ID repository |2026-11-25 |GNU GPL 3 or later |DOS64
+|The IANA time zone database |2026f |Public domain |DOS64
+|Mozilla's root certificates |2026-12-03 |Mozilla Public License 2.0 |DOS64
+|Realtek's network card firmware, from linux-firmware |20261019 |Realtek's redistribution licence |DOS64
+
+|LLVM: Clang, LLD and their tools |23.1.8 |Apache License 2.0 with LLVM Exceptions |SDK
+|GNU Make |4.4.1 |GNU GPL 3 or later |SDK
+|NASM |3.02 |BSD 2-Clause License |SDK
+|Ninja |1.13.2 |Apache License 2.0 |SDK
+|CMake, with the libraries built into it |4.5.1 |BSD 3-Clause License; its libraries keep their own |SDK
+|The SDK's samples |{revnumber} |GNU GPL 3 or later |SDK
+
+|Turbo C |2.01 |Borland's licence for its antique software |DEMOS
+|Wolfenstein 3D, its shareware episode |1.4 |Apogee's shareware licence |DEMOS
+|===
+
+The packages you install later from FreeDOS's repositories with PKG bring their own licences, in the directories
+those packages make.
+
+=== Trademarks
+
+MS-DOS and Windows are trademarks of Microsoft Corporation. PC DOS is a trademark of International Business Machines
+Corporation. DR-DOS and ViewMAX belong to their owners. 4DOS is a trademark of JP Software Inc. Turbo C belongs to its
+owner, and Wolfenstein 3D to its owner. AccessDOS is a product of the Trace Center. Other names of companies, products
+and services in this book may be trademarks of others.
+
+DOS64 is not affiliated with Microsoft, IBM, JP Software or any other owner of these trademarks, nor endorsed by them.
+Their names are used only to say which programs DOS64 works like or works with.

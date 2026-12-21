@@ -1,0 +1,399 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The User's Guide's appendix on installing: SETUP's switches, installing without its screens, reinstalling and
+// updating, installing on a second disk or beside another system, the CD and USB images, and troubleshooting SETUP.
+
+[appendix]
+[[appendix-installing]]
+== More About Installing
+
+This appendix tells more about installing DOS64 than the chapter on installing does: how to make DOS64's CD and USB
+sticks from their images, how to use DOS64 from a USB stick without installing it, SETUP's switches, how to install
+without SETUP's screens, how to reinstall or update DOS64, how to install it on a second disk or beside another
+operating system, and what to do when SETUP cannot install DOS64.
+
+[[appendix-installing-images]]
+=== Making DOS64's CD and USB Sticks
+
+indexterm:[images of DOS64]
+DOS64 comes as three images, files that hold a whole disc or disk:
+
+`dos64.iso`::
+indexterm:[CD,DOS64's]
+DOS64's CD. It starts DOS64 from the CD, and holds DOS64's packages, which SETUP installs.
+
+`dos64-usb-installer.img`::
+indexterm:[USB stick,installation]
+The installation USB stick. It starts DOS64 from the stick and runs SETUP, which installs the packages that the
+stick holds.
+
+`dos64-usb-live.img`::
+indexterm:[USB stick,live]
+The live USB stick. It holds DOS64 installed, with every package: the demos, the SDK and the test programs. Use it to
+try DOS64, or to carry it from one computer to another, without installing it on a hard disk.
+
+To make DOS64's CD, write `dos64.iso` to a blank CD or DVD with the disc-writing program of another computer, choosing
+to write it as an image, not as a file.
+
+To make a USB stick, write `dos64-usb-installer.img` or `dos64-usb-live.img` onto it with a program that writes disk
+images on another computer: on Windows, a program such as Rufus or balenaEtcher; on Linux or macOS, `dd` or the same
+programs.
+
+CAUTION: Writing an image onto a USB stick erases everything the stick held. Make sure you choose the stick, and not
+another disk.
+
+The image takes only the start of the stick; the rest stays free. FDISK can make a partition there later.
+
+To start DOS64 from the CD or a stick, choose it in the firmware's boot menu as the chapter on installing tells.
+DOS64 then starts from it and gives it the letter C:, as it gives the drive it starts from.
+
+[[appendix-installing-live]]
+==== Using DOS64 from the live USB stick
+
+The live USB stick works as a hard disk with DOS64 installed. Start the computer from it, and DOS64 shows its prompt,
+`C:\>`, with every package installed. What you change on it, as your files, CONFIG.SYS or AUTOEXEC.BAT, stays on the
+stick.
+
+To install DOS64 on the computer's hard disk, start it from the CD or from the installation USB stick instead: the
+live stick does not hold the packages that SETUP installs from.
+
+[[appendix-installing-vm]]
+==== Using the images in a virtual machine
+
+The images also start DOS64 in a virtual machine, such as QEMU, VirtualBox or VMware, when its firmware is UEFI. Give
+the virtual machine UEFI firmware rather than a BIOS, a SATA (AHCI) or NVMe disk for DOS64, and 512 MB of memory or
+more. Then connect `dos64.iso` to its CD drive, or one of the USB images as a disk, and start it.
+
+[[appendix-installing-switches]]
+=== SETUP's Switches
+
+indexterm:[SETUP,switches]
+SETUP with no switches shows its screens. Its switches change what the screens propose, or install DOS64 without
+them:
+
+----
+SETUP [/B] [/M]
+SETUP /DISK:n [/FREE[:r] | /PART:p [/KEEP]] [options]
+SETUP drive: [/KEEP] [options]
+----
+
+[cols="1,4"]
+|===
+|Switch |What it does
+
+|`/B`
+|Shows the screens in the colours of a monochrome screen.
+
+|`/M`
+|Installs only DOS64, without the demos and the SDK. With the screens, the components start with only DOS64 chosen.
+
+|`/DISK:` _n_
+|Installs DOS64 on disk _n_, without the screens. Disks are numbered as FDISK numbers them. Without `/FREE` or
+`/PART`, the whole disk is erased.
+
+|`/FREE` or `/FREE:` _r_
+|Installs DOS64 in the free space of the disk: in its first free part, or in free part _r_.
+
+|`/PART:` _p_
+|Installs DOS64 on partition _p_ of the disk, as FDISK numbers them, and formats it unless `/KEEP` is given.
+
+|_drive_`:`
+|Installs DOS64 on the partition of that drive, and formats it unless `/KEEP` is given.
+
+|`/KEEP`
+|Keeps the files of the partition, and writes DOS64's over them. The partition must hold FAT or exFAT.
+|===
+
+These options go with `/DISK` or a drive:
+
+[cols="1,4"]
+|===
+|Option |What it does
+
+|`/FS:` _fs_
+|The file system: `FAT16`, `FAT32` or `EXFAT`. Without it, SETUP chooses FAT32 when the partition is large enough,
+or FAT16, and a partition that keeps its files keeps its own.
+
+|`/GPT`, `/MBR`
+|The partition table of an erased disk: GPT, which SETUP uses without either, or MBR.
+
+|`/SIZE:` _mb_
+|The size of the new partition, in megabytes. Without it, the partition takes all the room there is.
+
+|`/NODEMOS`
+|Leaves the demos out.
+
+|`/NOSDK`
+|Leaves the SDK out.
+
+|`/TESTS`
+|Installs DOS64's test programs too.
+
+|`/NOBOOT`
+|Makes no boot entry in the firmware for DOS64.
+
+|`/LAST`
+|Puts DOS64's boot entry last in the firmware's boot order, instead of first.
+
+|`/Y`
+|Does not ask before erasing a disk or a partition.
+|===
+
+SETUP ends with exit code 0 when it installed DOS64, 1 when it could not, 2 for a switch or a parameter it does not
+know, and 3 when it was stopped or you answered No. A batch program can test them with IF ERRORLEVEL.
+
+[[appendix-installing-unattended]]
+=== Installing Without SETUP's Screens
+
+indexterm:[SETUP,without its screens]
+indexterm:[installing DOS64,unattended]
+With `/DISK` or a drive, SETUP installs DOS64 without its screens: it writes each step on a line of its own, and the
+copying of the files with how much is done. This is useful to install DOS64 on many computers the same way, from a
+batch program, or when you already know what you want.
+
+To install DOS64 without the screens:
+
+. Start the computer from DOS64's CD or USB stick. At the installation USB stick, press kbd:[F3] twice to leave
+SETUP's screens.
+. Find the number of the disk to install on. Type:
++
+----
+C:\>FDISK /STATUS
+----
++
+FDISK lists every disk with its number, its size and its partitions.
+. Type `SETUP /DISK:` and the number of the disk, with the options you want. For example, to erase disk 2 and install
+DOS64 on it without the SDK:
++
+----
+C:\>SETUP /DISK:2 /NOSDK
+All the data on disk 2 will be lost. Proceed (Y/N)? Y
+Writing the partition table
+Formatting
+Installing the packages: 100%
+Writing the loader
+Making the UEFI boot entry
+DOS64 is installed on disk 2. Restart the computer to start it from there.
+----
++
+SETUP asks before it erases a disk or formats a partition, unless you give `/Y`. Answer kbd:[Y] and press
+kbd:[Enter] to go on; any other answer stops SETUP without writing anything.
+. Take out the CD or the USB stick, and restart the computer.
+
+More examples:
+
+----
+SETUP /DISK:1 /FREE /FS:EXFAT
+----
+installs DOS64 on an exFAT partition in the free space of disk 1, which keeps its partitions.
+
+----
+SETUP /DISK:2 /MBR /SIZE:4000 /M /Y
+----
+erases disk 2 without asking, gives it an MBR partition table and a 4,000 MB partition, and installs only DOS64 on
+it.
+
+----
+SETUP /DISK:1 /PART:3 /LAST
+----
+formats partition 3 of disk 1, installs DOS64 on it, and puts DOS64's boot entry last in the firmware's boot order.
+
+When SETUP cannot install DOS64 with the switches given, it says why, as on its screens, and installs nothing. When the
+firmware refuses the boot entry, SETUP still installs DOS64, and says:
+
+----
+The UEFI boot entry could not be made: the firmware starts the loader
+from the disk's \EFI\BOOT, as it starts removable media.
+----
+
+On a disk shared with another operating system, whose loader DOS64 leaves in `\EFI\BOOT`, the message says instead
+that DOS64's loader is in `\EFI\DOS64`: start it from the firmware's boot menu, choosing the file
+`\EFI\DOS64\BOOTX64.EFI`.
+
+[[appendix-installing-reinstall]]
+=== Reinstalling or Updating DOS64
+
+indexterm:[reinstalling DOS64]
+indexterm:[updating DOS64]
+To bring an installed DOS64 up to the version of a newer CD, you can upgrade its packages with PKG, as the chapter on
+packages tells, or install DOS64 again with SETUP, keeping your files. SETUP then writes DOS64's files over the old
+ones, and leaves your other files, CONFIG.SYS and AUTOEXEC.BAT among them, as they are.
+
+SETUP cannot write over the drive DOS64 is running from. So to reinstall DOS64 on your hard disk, start the computer
+from the CD or the installation USB stick:
+
+. Start the computer from DOS64's CD or installation USB stick, and run SETUP, as the chapter on installing tells.
++
+DOS64 now runs from the CD or the stick, which is drive C:, and your hard disk's drive has another letter, such as D:.
+. On the "Choose where DOS64 goes" screen, choose the partition where DOS64 is installed. It shows its drive letter,
+as in "D:, FAT32, "DOS64"".
+. On the settings screen, choose "Format it:" and press kbd:[Enter], then choose "No: keep its files, and write DOS64's
+over them".
+. Check the other settings, choose "The settings are correct." and press kbd:[Enter].
++
+SETUP shows "Ready to install" and says that DOS64's files will be written over those in the partition, and that its
+other files stay.
+. Press kbd:[Y], and go on as for a new installation.
+
+Without the screens, type the drive letter and `/KEEP`:
+
+----
+C:\>SETUP D: /KEEP
+----
+
+Notes:
+
+* Reinstalling does not need the room of a new installation: SETUP counts the files it writes over, and needs free
+space only for the rest. When the drive has too little, SETUP says how much more it needs.
+* To install DOS64 again from the start, erasing what the partition holds, choose "Yes: format the partition, and lose
+its files" instead.
+
+[[appendix-installing-second]]
+=== Installing DOS64 on a Second Disk
+
+You can install DOS64 on any disk of the computer, not only the first: a second hard disk, or a USB disk. The disk
+gets its own EFI System partition, with DOS64's loader, and its own boot entry.
+
+To install DOS64 on a second disk:
+
+. Start SETUP from DOS64's CD or installation USB stick.
+. On the "Choose the disk" screen, choose the disk by its number and size, and press kbd:[Enter].
+. Go on as for any installation.
+
+You can also install DOS64 on another disk from a DOS64 that runs from the hard disk: put DOS64's CD in its drive, or
+plug in its installation USB stick, and run SETUP from that drive, as in:
+
+----
+C:\>D:\DOS64\SETUP
+----
+
+where D: is the letter of the CD or the USB stick. SETUP then installs the packages of that drive. It cannot erase the
+disk that DOS64 is running from, nor install on its drive.
+
+A USB disk with DOS64 installed starts DOS64 on any UEFI computer: choose it in the firmware's boot menu.
+
+[[appendix-installing-beside]]
+=== Installing DOS64 Beside Another Operating System
+
+indexterm:[installing DOS64,beside another system]
+indexterm:[dual boot]
+DOS64 can share a disk with another operating system, such as Windows or Linux. Each one starts from the firmware's
+boot menu, or from its boot order.
+
+To install DOS64 beside another operating system:
+
+. Make room for DOS64 on the disk, if it has none: shrink a partition of the other system with that system's own disk
+tools, which leaves free space after it. DOS64 needs about 105 MB, or about 420 MB with the demos and the SDK.
+. Start SETUP from DOS64's CD or installation USB stick.
+. On the "Choose where DOS64 goes" screen, choose the free space, and press kbd:[Enter].
++
+Do not choose "Erase the whole disk": it erases the other system too.
+. On the settings screen, choose "Boot entry:" and the place of DOS64 in the firmware's boot order:
+* "First in the firmware's boot order", to start DOS64 when you turn the computer on.
+* "Last in the firmware's boot order", to go on starting the other system, and start DOS64 from the firmware's boot
+menu when you want it.
+. Go on as for any installation.
+
+DOS64 uses the disk's EFI System partition, the one the other system's loader is on, and adds its own loader there,
+in `\EFI\DOS64`: the other system's loader, its boot entry, and the loader the firmware starts by itself, in
+`\EFI\BOOT`, stay as they are.
+
+To start the other system or DOS64, open the firmware's boot menu as the computer starts, and choose its entry: DOS64's
+is called DOS64. To change which one starts by itself later, type `SYS /LIST` at DOS64's prompt to see the firmware's
+boot entries, and `SYS /DEFAULT:` and an entry's number to make it the default; `HELP BOOT` tells more.
+
+Notes:
+
+* An MBR disk takes four partitions at most. If the other system has four already, SETUP shows the free space as
+having "(no room in the partition table)". Use a GPT disk, or remove a partition.
+* DOS64 gives a drive letter to every FAT and exFAT partition of the disk, those of the other system too. Partitions
+of the file systems DOS64 does not read, such as NTFS, get none.
+
+[[appendix-installing-trouble]]
+=== When SETUP Cannot Install DOS64
+
+When SETUP cannot go on, it says why: at the bottom of the settings screen, on its last screen, or, without the
+screens, on a line of its own. Here are its messages, and what to do.
+
+There is no hard disk to install DOS64 on::
+DOS64 found no disk to install on: CDs and RAM drives do not count, nor do drives without a disk. Check that the disk
+is connected. A SATA disk is seen when the firmware runs the SATA ports as AHCI: check its setting. A disk on a RAID
+controller is not seen.
+
+Setup cannot find DOS64's files: run it from the drive DOS64 started from::
+SETUP was run from a drive that does not hold DOS64. Start the computer from DOS64's CD or installation USB stick,
+and run SETUP from there.
+
+There are no packages of DOS64 to install, in \PACKAGES.::
+The drive that SETUP runs from does not hold DOS64's packages, as a hard disk with DOS64 installed and the live USB
+stick do not. Run SETUP from DOS64's CD or installation USB stick.
+
+A signature of the packages does not verify with DOS64's keys.::
+A package of the CD or the USB stick is not the one that DOS64's makers signed: it may be damaged, or changed. SETUP
+installs nothing. Make the CD or the USB stick again from its image.
+
+A package is damaged. A file could not be read from the source.::
+The CD or the USB stick could not be read. Clean the CD, or try another drive or USB port, or make the CD or the stick
+again.
+
+Setup cannot erase the disk it runs from. Setup cannot install DOS64 on the drive it runs from, C:.::
+Choose another disk, or another partition. To reinstall DOS64 on the drive it runs from, start the computer from the
+CD or the USB stick instead, as <<appendix-installing-reinstall>> tells.
+
+Drive _d_: is in use: close the files open on it, and run Setup again.::
+A program has a file open on a drive that SETUP must write over. End the program, or start the computer from the CD
+and run SETUP again.
+
+There is not enough room on the disk. The partition table has no room for another partition.::
+The free space chosen cannot hold a new partition for DOS64. Choose another place, make more room with FDISK, or erase
+the whole disk.
+
+DOS64 and the components chosen need _n_ MB, and the partition holds _m_ MB.::
+Leave some components out, or make the partition larger: choose "Size:", or another place with more room.
+
+FAT16 takes 2 GB at most: choose a smaller size, or FAT32 or exFAT.::
+Choose another file system, or a size of 2,000 MB or less.
+
+The partition is too small for the file system chosen.::
+FAT32 needs a partition of 33 MB at least. Choose FAT16, or a larger size.
+
+exFAT needs an EFI System partition on its disk for the loader...::
+SETUP could not make an EFI System partition for an exFAT drive: the partition table has no room for one more, or the
+partition is not a primary one, or it keeps its files. Choose FAT32.
+
+Only a FAT or exFAT drive keeps its files: this partition must be formatted.::
+A partition of another file system, or without one, cannot keep its files. Choose "Yes" for "Format it:", which
+erases the partition, or another partition.
+
+The disk's partition table is damaged: only erasing the whole disk is possible.::
+SETUP cannot read where the partitions of the disk are. If the disk holds files you need, leave SETUP and repair it
+first. Otherwise choose "Erase the whole disk".
+
+The disk could not be read or written. The partition could not be formatted. The disk could not be written.::
+The disk has a fault, or was unplugged. Check its cables, run SETUP again, and if the fault stays, check the disk with
+SCANDISK or use another one.
+
+The firmware refused its boot entry::
+DOS64 is installed, but the firmware did not take its boot entry. The firmware still starts DOS64 from the disk when
+no other boot entry does; otherwise choose the disk in the firmware's boot menu. `SYS` can make the entry later, as
+`HELP SYS` tells.
+
+When the computer does not start DOS64 after SETUP has installed it, check that Secure Boot is off, and choose DOS64's
+disk in the firmware's boot menu. The chapter on troubleshooting tells what to do when DOS64 starts but stops on the
+way.
