@@ -491,11 +491,13 @@ extern "C"
 #define WIFI_SA_QUERY_REQUEST  0
 #define WIFI_SA_QUERY_RESPONSE 1
 
-#define WIFI_ACTION_BLOCK_ACK 3  ///< The Block Ack category (9.6.4), and its actions:
-#define WIFI_ADDBA_REQUEST    0
-#define WIFI_ADDBA_RESPONSE   1
-#define WIFI_DELBA            2
-#define WIFI_STATUS_DECLINED  37  ///< The request is declined: a Block Ack session the station does not take.
+#define WIFI_ACTION_BLOCK_ACK  3  ///< The Block Ack category (9.6.4), and its actions:
+#define WIFI_ADDBA_REQUEST     0
+#define WIFI_ADDBA_RESPONSE    1
+#define WIFI_DELBA             2
+#define WIFI_STATUS_DECLINED   37  ///< The request is declined: a Block Ack session the station does not take.
+#define WIFI_REASON_BA_END     37  ///< A DELBA's reason: the session is ended by the side that sends it.
+#define WIFI_REASON_BA_TIMEOUT 39  ///< And: no frame of the session came for its timeout.
 
 #define WIFI_WMM_INFORMATION 7  ///< The body of WMM's Information element: OUI, type, subtype, version, QoS Info.
 
@@ -564,6 +566,30 @@ extern "C"
     size_t wifi_addba_response(uint8_t *frame, size_t size, const uint8_t mac[6], const uint8_t bssid[6],
                                uint16_t sequence, uint8_t dialog, uint16_t status, uint16_t parameters,
                                uint16_t timeout);
+
+    /**
+     * Builds an ADDBA request (9.6.4.2) from @p mac to @p bssid, in the clear: the dialog token @p dialog, the Block
+     * Ack Parameter Set @p parameters, the @p timeout in TUs and the sequence number @p start of the first frame of
+     * the session. Its length, 33, or 0.
+     */
+    size_t wifi_addba_request(uint8_t *frame, size_t size, const uint8_t mac[6], const uint8_t bssid[6],
+                              uint16_t sequence, uint8_t dialog, uint16_t parameters, uint16_t timeout, uint16_t start);
+
+    /**
+     * Builds a DELBA (9.6.4.4) from @p mac to @p bssid, in the clear, which ends the session of @p tid: one the
+     * station sends in with @p initiator, else one it receives in. Its length, 30, or 0.
+     */
+    size_t wifi_delba(uint8_t *frame, size_t size, const uint8_t mac[6], const uint8_t bssid[6], uint16_t sequence,
+                      unsigned tid, bool initiator, uint16_t reason);
+
+    /** The Block Ack Parameter Set (9.4.1.13) of a session of @p tid and @p buffer frames, immediate. */
+    uint16_t wifi_ba_parameters(bool amsdu, unsigned tid, unsigned buffer);
+
+    /**
+     * Reads a compressed Block Ack Request (9.3.1.7), a control frame of 20 bytes, of one TID: its TID and the
+     * sequence number the window starts at from then on. false for any other frame.
+     */
+    bool wifi_parse_bar(const uint8_t *frame, size_t length, unsigned *tid, uint16_t *start);
 
     /**
      * Builds an SAE commit, authentication transaction 1, from @p mac to @p bssid (12.4.7.4): status @p status,

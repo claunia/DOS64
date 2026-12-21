@@ -150,6 +150,68 @@ TEST(WifiJoinFrames, AddbaResponse)
     EXPECT_EQ(wifi_addba_response(f, 32, station, home, 5, 7, WIFI_STATUS_DECLINED, 0x1002, 0), 0u);
 }
 
+TEST(WifiJoinFrames, AddbaRequestAndDelba)
+{
+    uint8_t f[40];
+
+    // The Block Ack Parameter Set: A-MSDU, immediate, the TID, the buffer's frames.
+    EXPECT_EQ(wifi_ba_parameters(false, 0, 64), 0x1002);
+    EXPECT_EQ(wifi_ba_parameters(true, 5, 16), 0x0417);
+
+    // Dialog token 3, TID 0 of 64 frames, a timeout of 100 TU, from sequence number 0x123.
+    ASSERT_EQ(wifi_addba_request(f, sizeof(f), station, home, 6, 3, 0x1002, 100, 0x123), 33u);
+    EXPECT_EQ(hex(f, 33), "d0000000"
+                          "021122334455"
+                          "020000000001"
+                          "021122334455"
+                          "6000"
+                          "030003021064003012");
+    EXPECT_EQ(wifi_addba_request(f, 32, station, home, 6, 3, 0x1002, 100, 0x123), 0u);
+
+    // A DELBA of TID 5: of a session the station sends in, reason 37, and of one it receives in, reason 39.
+    ASSERT_EQ(wifi_delba(f, sizeof(f), station, home, 7, 5, true, WIFI_REASON_BA_END), 30u);
+    EXPECT_EQ(hex(f, 30), "d0000000"
+                          "021122334455"
+                          "020000000001"
+                          "021122334455"
+                          "7000"
+                          "030200582500");
+    ASSERT_EQ(wifi_delba(f, sizeof(f), station, home, 7, 5, false, WIFI_REASON_BA_TIMEOUT), 30u);
+    EXPECT_EQ(hex(f + 24, 6), "030200502700");
+    EXPECT_EQ(wifi_delba(f, 29, station, home, 7, 5, false, WIFI_REASON_BA_TIMEOUT), 0u);
+}
+
+TEST(WifiJoinFrames, BlockAckRequest)
+{
+    // Compressed, TID 3, from sequence number 0xABC: frame control, duration, RA, TA, BAR Control, starting sequence.
+    auto     f = bytes("8400"
+                       "0000"
+                       "020000000001"
+                       "021122334455"
+                       "0430"
+                       "c0ab");
+    unsigned tid;
+    uint16_t start;
+
+    ASSERT_TRUE(wifi_parse_bar(f.data(), f.size(), &tid, &start));
+    EXPECT_EQ(tid, 3u);
+    EXPECT_EQ(start, 0xABC);
+
+    // With the acknowledgement policy bit, still one.
+    f[16] = 0x05;
+    EXPECT_TRUE(wifi_parse_bar(f.data(), f.size(), &tid, &start));
+
+    // Too short, a multi-TID one, a basic one, and a Block Ack, which is another frame.
+    EXPECT_FALSE(wifi_parse_bar(f.data(), 19, &tid, &start));
+    f[16] = 0x06;
+    EXPECT_FALSE(wifi_parse_bar(f.data(), f.size(), &tid, &start));
+    f[16] = 0x00;
+    EXPECT_FALSE(wifi_parse_bar(f.data(), f.size(), &tid, &start));
+    f[16] = 0x04;
+    f[0]  = 0x94;
+    EXPECT_FALSE(wifi_parse_bar(f.data(), f.size(), &tid, &start));
+}
+
 TEST(WifiJoinFrames, Deauthentication)
 {
     uint8_t f[26];

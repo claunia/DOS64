@@ -29,8 +29,8 @@
  * and its cipher and AKM suites (Tables 9-149, 9-151), RSNXE (9.4.2.241), HT Capabilities (9.4.2.55), HT Operation
  * (9.4.2.56), TIM (9.4.2.5), and the vendor elements of Wi-Fi Alliance: WPA's, and WMM's Information and Parameter
  * elements (WMM's specification 2.2.1 and 2.2.2, the QoS of IEEE 802.11-2020's EDCA, 10.2.3.2). A station's 802.11n
- * frames: the HT Capabilities element of its association request, WMM's Information element, and the Block Ack
- * action's ADDBA response (9.6.4.3).
+ * frames: the HT Capabilities element of its association request, WMM's Information element, the Block Ack
+ * action's ADDBA request and response and its DELBA (9.6.4.2 to 9.6.4.4), and the Block Ack Request read (9.3.1.7).
  */
 
 #include <base/string.h>
@@ -697,6 +697,58 @@ size_t wifi_addba_response(uint8_t *frame, size_t size, const uint8_t mac[6], co
     put_le16(frame + 29, parameters);
     put_le16(frame + 31, timeout);
     return 33;
+}
+
+size_t wifi_addba_request(uint8_t *frame, size_t size, const uint8_t mac[6], const uint8_t bssid[6], uint16_t sequence,
+                          uint8_t dialog, uint16_t parameters, uint16_t timeout, uint16_t start)
+{
+    if(size < 33) return 0;
+
+    // Category, action, the dialog token, the parameters, the timeout, and the Block Ack Starting Sequence Control:
+    // fragment 0 of the first frame's sequence number.
+    mgmt_header(frame, WIFI_SUBTYPE_ACTION, mac, bssid, sequence);
+    frame[24] = WIFI_ACTION_BLOCK_ACK;
+    frame[25] = WIFI_ADDBA_REQUEST;
+    frame[26] = dialog;
+    put_le16(frame + 27, parameters);
+    put_le16(frame + 29, timeout);
+    put_le16(frame + 31, (uint16_t)(start << 4));
+    return 33;
+}
+
+size_t wifi_delba(uint8_t *frame, size_t size, const uint8_t mac[6], const uint8_t bssid[6], uint16_t sequence,
+                  unsigned tid, bool initiator, uint16_t reason)
+{
+    if(size < 30) return 0;
+
+    // Category, action, the DELBA Parameter Set, its initiator bit and TID, and the reason.
+    mgmt_header(frame, WIFI_SUBTYPE_ACTION, mac, bssid, sequence);
+    frame[24] = WIFI_ACTION_BLOCK_ACK;
+    frame[25] = WIFI_DELBA;
+    put_le16(frame + 26, (uint16_t)((tid & 0x0F) << 12 | (initiator ? 0x0800 : 0)));
+    put_le16(frame + 28, reason);
+    return 30;
+}
+
+uint16_t wifi_ba_parameters(bool amsdu, unsigned tid, unsigned buffer)
+{
+    // A-MSDU supported, the policy, immediate, the TID, and the buffer's frames.
+    return (uint16_t)((amsdu ? 0x0001 : 0) | 0x0002 | (tid & 0x0F) << 2 | (buffer & 0x3FF) << 6);
+}
+
+bool wifi_parse_bar(const uint8_t *frame, size_t length, unsigned *tid, uint16_t *start)
+{
+    // A control frame of subtype 8: frame control, duration, RA, TA, BAR Control, Starting Sequence Control.
+    if(length < 20 || (frame[0] & 0xFC) != 0x84) return false;
+
+    uint16_t control = (uint16_t)(frame[16] | frame[17] << 8);
+
+    // The compressed variant alone: not a multi-TID one, nor the basic one no HT station sends.
+    if((control & 0x001E) != 0x0004) return false;
+
+    *tid   = control >> 12;
+    *start = (uint16_t)((frame[18] | frame[19] << 8) >> 4);
+    return true;
 }
 
 size_t wifi_sae_commit_frame(uint8_t *frame, size_t size, const uint8_t mac[6], const uint8_t bssid[6],
