@@ -1637,6 +1637,13 @@ the isochronous transfers that sound needs.
 - [ ] USB HID: find why some devices time out on their first interrupt transfer (seen with keyboard `2109:8888` and
       mouse `258a:1007` behind hubs on real hardware), though they work afterwards
 - [x] USB Attached SCSI (UAS) driver for USB mass storage, alongside Bulk-Only Transport
+- [x] USB mass storage quirks from Linux's lists of unusual devices (`unusual_devs.h`, `unusual_uas.h`), generated
+      into the driver's table when the kernel is built: UAS set aside for Bulk-Only, capacities one block too many,
+      transfer sizes, single units, commands the devices mishandle, forced subclasses and transports; logged when they
+      apply
+- [ ] A user's own USB mass storage quirks, as Linux's `usb-storage.quirks=VID:PID:flags`: a setting (in `LOADER.INI`
+      or `CONFIG.SYS`, decided in the decision log) that adds or replaces a device's quirks, with its CONFIGURE page,
+      its HELP topic, and a LEMU scenario giving QEMU's `usb-uas` and `usb-storage` quirks by it
 - [ ] USB isochronous transfers on xHCI, EHCI, OHCI and UHCI, which every host driver refuses today: a stream of
       transfers queued ahead, one each (micro)frame, with their lengths and status given back; the USB audio driver
       and M28's headset microphones need them

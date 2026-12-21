@@ -5906,3 +5906,59 @@ floppy variant is gone, and `install-usb`, `install-dvd` and `installed` install
 start it. A test that puts files on the disk from the host, with mtools, which reads FAT and not exFAT, makes a FAT
 disk at test time with `tests/lemu/vms/make-disk.sh`, mkimage from the installed tree without the menu, as the shell
 suite's image and M19's speed tests do; M5 makes its FAT12 floppy, with the loader and kernel stripped, itself.
+
+### D301: USB mass storage quirks come from Linux's lists, with DOS64's own quirks
+
+2026-12-21. USB disks, flash drives, card readers and enclosures that do not follow the mass storage specifications
+are many, and Linux has listed them for twenty years: `drivers/usb/storage/unusual_devs.h` for Bulk-Only and
+Control/Bulk(/Interrupt), and `unusual_uas.h` for UAS. DOS64 takes the lists rather than starting its own, which was
+empty (D299). Both are GPL-2.0-or-later, so they are imported unmodified in `third_party/linux-usb-storage` and become
+part of the kernel. The header that defines their quirk flags in Linux, `include/linux/usb_usual.h`, is GPL-2.0-only,
+which GPL-3.0-or-later cannot take: it was not imported, copied or read, and neither was Linux's driver code.
+
+- **The quirks are DOS64's own.** The lists name each quirk (`US_FL_IGNORE_UAS`, `US_FL_FIX_CAPACITY`...);
+  `tools/usb/mkquirks.py` reads those names as plain names and maps each to one of DOS64's quirks, `USB_QUIRK_*` in
+  `drivers/usb/quirks.h`, whose meanings and handling were written from the SCSI (SPC, SBC, MMC) and USB mass storage
+  specifications, the names, and what the lists' own comments say of their devices. A name it does not know is
+  counted and reported, and its entry kept with the quirks it does know; the unit tests fail when an entry in the
+  table has such a name, so that an update gives each new name a meaning.
+- **Generated when the kernel is built.** The generator follows the lists' preprocessor lines (#if, #ifdef, #else,
+  #define, #include, with `defined()` and `IS_ENABLED()`), taking Linux's configuration to have UAS and none of its
+  vendor-specific drivers, and stops at anything else. Updating the lists is replacing the two files. Each entry
+  becomes vendor, product, bcdDevice range, subclass and transport (or the interface's own), whether it is from the
+  UAS list, and the quirks. Entries that need a vendor-specific initialisation (Huawei and other modems' mode
+  switches, SCM's eUSCSI bridges), subclass or transport are left out and counted, as there is no subdriver for them
+  to fake; `USUAL_DEV`'s class entries are left out, as the driver takes those by class. From Linux commit
+  `a3e4404bbb72`: 349 entries, 263 kept (24 of them UAS's), 86 left out for their initialisation, 18 class entries;
+  every name in a kept entry is known.
+- **Lookup.** Through Bulk-Only or CB/CBI, the first entry covering the device's vendor, product and bcdDevice, in the
+  lists' order, with the UAS list's after the other as Linux includes it; through UAS, the first of the UAS list's.
+  UAS is set aside for the device's Bulk-Only setting when either says `NO_UAS`. A forced transport also takes an
+  interface whose class is its vendor's own.
+- **What the driver does** (`drivers/usb/storage.c`): `NO_UAS` Bulk-Only instead of UAS; `IGNORE` not driven;
+  `SINGLE_LUN` no GET MAX LUN or REPORT LUNS, and `NO_REPORT_LUNS` no REPORT LUNS on UAS: unit 0 alone;
+  `CAPACITY_COUNT` one block less than READ CAPACITY says, `CAPACITY_ODD` one less when the count is odd;
+  `NO_CAPACITY_16` never READ CAPACITY (16), `CAPACITY_16` it first; `NO_MODE_SENSE` no MODE SENSE for write
+  protection; `MAX_64`, `MAX_240`, `MAX_PAGE` transfers of at most 64 or 240 blocks or 4 KiB; `SLOW` a millisecond
+  before each command; `FIRST_READ` a READ (10) of block 0 when media arrives, its result dropped; `NO_INQUIRY` no
+  INQUIRY, a removable disk; `CBW_32` the wrapper sent as 32 bytes; `ANY_TAG` the status wrapper's tag not checked;
+  `SYNC_WRITES` SYNCHRONIZE CACHE after each write; `SENSE_AFTER_SYNC` REQUEST SENSE after each SYNCHRONIZE CACHE.
+  Commands that programs send through the block layer's SCSI pass-through: `NO_LOCK` PREVENT ALLOW MEDIUM REMOVAL
+  answered as done; `NO_ATA_PASS`, `NO_REPORT_OPCODES`, `NO_WRITE_SAME`, `NO_DISC_INFO` ATA PASS-THROUGH (12) and
+  (16), REPORT SUPPORTED OPERATION CODES, WRITE SAME (10) and (16), READ DISC INFORMATION refused as invalid
+  operation codes without reaching the device; `NO_FUA` a write's FUA cleared and SYNCHRONIZE CACHE after it.
+- **Quirks that need nothing.** DOS64 already behaves as they ask: `NO_RESIDUE` (the residue is never used),
+  `WRITE_CACHE` (every flush sends SYNCHRONIZE CACHE), `SENSE_ANY` and `SENSE_18` (18 bytes of sense are asked),
+  `CAPACITY_OK` (there is no capacity guess to turn off), `OVERRIDE` (a note that the entry's subclass and transport
+  are needed). They have bits so that the log names them.
+- **Log.** A device with quirks gets `xhci0:1: vvvv:pppp quirks: NAME, NAME`, by its port, one whose UAS is set
+  aside `UAS set aside for Bulk-Only: a quirk says it does not work`, and one with UAS alone that it is used anyway.
+
+A user's own quirks for a device, as Linux's `usb-storage.quirks=`, need a setting with its CONFIGURE page and HELP
+topic, and are a task of M27. QEMU's `usb-storage` (46F4:0001) and `usb-uas` (46F4:0003) have fixed IDs, in none of
+the lists, so they were tried by rewriting two entries of the running kernel's table to their IDs before plugging
+them in: the `usb-uas` disk, given the Apricorn entry's `NO_UAS`, logged that UAS was used anyway, having no Bulk-Only
+setting, and still read, wrote and compared a file; the `usb-storage` disk, given `SINGLE_LUN`, `SLOW`, `ANY_TAG`,
+`NO_RESIDUE`, `NO_MODE_SENSE`, `FIRST_READ`, `SYNC_WRITES` and `MAX_64`, logged them and copied, compared and
+checked a 4 MiB file, and with `CAPACITY_COUNT` showed one sector less, its partition then running past the end. A
+real device of the lists is still to be seen.
