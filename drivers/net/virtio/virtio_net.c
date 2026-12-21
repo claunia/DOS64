@@ -875,7 +875,12 @@ const char dos64_link_name[] = DOS64_LINK_NAME;
 /** Takes the PCI cards, then the virtio-mmio devices the ACPI namespace describes. */
 int DriverEntry(const dos64_driver_info *info)
 {
-    if(info->abi < DOS64_DRIVER_ABI) return -DOS64_E_BAD_FORMAT;
+    // ABI 8 brought the interrupts of ACPI's devices, which virtio-mmio's devices need.
+    if(info->abi < 8)
+    {
+        dos64k_print("VIRTIO.SYS: needs a DOS64 kernel of driver ABI 8 or later; this one is of ABI %u", info->abi);
+        return -DOS64_E_NOT_SUPPORTED;
+    }
 
     dos64_parse_arguments(info->arguments);
 

@@ -40,15 +40,16 @@ Description::
 --
 The `dos64k_add_char_device` function adds a character device, which programs open by its name, as `CON` or `PRN`, and
 read and write as a file. The kernel keeps the pointer `device`, which must stay valid as long as DOS64 runs: a device
-is never taken away, so the driver that adds one stays loaded. The `dos64_char_device` it points to has these fields:
+is never taken away, so the driver that adds one stays loaded, even when its `DriverEntry()` then returns an error. The
+`dos64_char_device` it points to has these fields:
 
 [cols="1,3"]
 |===
 |Field |Meaning
 
 |`name`
-|The device's name, without a colon, at most 8 characters, in upper case: programs open it in any case, with a colon
-after it or not.
+|The device's name, without a colon, at most 8 characters: programs open it in any case, with a colon after it or not.
+The kernel keeps a copy in upper case, which device lists show.
 
 |`context`
 |The driver's, given back to each function.
@@ -65,8 +66,9 @@ every byte and drops it, as `NUL` does.
 |Whether a read would return at once, as INT 21h AH=44h AL=06h asks: nonzero when it would. NULL for always.
 |===
 
-A device added is found before the built-in ones and before those added earlier, as the device chain of DOS had them: a
-driver may add a device with a built-in one's name, which programs then open instead. `read` and `write` run in the
+A device added is found before the built-in ones, as the device chain of DOS had them: a driver may add a device with a
+built-in one's name, which programs then open instead. Two drivers' devices never share a name, in any case: the second
+would hide the first, so it is refused. `read` and `write` run in the
 system call of the program that reads or writes, with the program's own buffer, and may wait. A negated code they give
 is a critical error of the device, as on DOS, which the program's critical error handler answers.
 --
@@ -76,7 +78,8 @@ Returns::
 
 Errors::
 `DOS64_E_INVALID_PARAMETER` for a NULL `device`, or a name that is empty or longer than 8 characters;
-`DOS64_E_TOO_MANY_OPEN` when 32 devices are added already; `DOS64_E_NO_MEMORY`.
+`DOS64_E_FILE_EXISTS` when a device another driver added has the name; `DOS64_E_TOO_MANY_OPEN` when 32 devices are added
+already; `DOS64_E_NO_MEMORY`.
 
 See Also::
 `dos64k_add_block_device`, `dos64k_format`
@@ -145,17 +148,21 @@ Description::
 +
 --
 The `dos64k_add_block_device` function adds a block device, a disk of sectors, and gives it the next free drive letter
-from C:, as RAMDRIVE.SYS does with its disk. The whole device is one volume, with no partition table: the kernel reads
-the file system on it, FAT or another, as on any drive, so the driver puts one there first, as RAMDRIVE.SYS formats its
-disk. The kernel keeps the pointer `device`, which must stay valid as long as DOS64 runs: a block device is never taken
-away. The `dos64_block_device` it points to has these fields:
+from C: up to `LASTDRIVE`, as RAMDRIVE.SYS does with its disk. A removable device takes A: or B: first, when one of them
+is free, as a floppy drive does. The whole device is one volume, with no partition table: the kernel reads the file
+system on it, FAT or another, as on any drive, so the driver puts one there first, as RAMDRIVE.SYS formats its disk.
+The kernel keeps the pointer `device`, which must stay valid as long as DOS64 runs: a block device is never taken away,
+so the driver that adds one stays loaded, even when its `DriverEntry()` then returns an error. When the function fails,
+the kernel keeps nothing of the device, and the driver may free it and its memory. The `dos64_block_device` it points
+to has these fields:
 
 [cols="1,3"]
 |===
 |Field |Meaning
 
 |`name`
-|The device's name in messages and the drive list, such as `"ram1"`: at most 15 characters, and no other disk's.
+|The device's name in messages and the drive list, such as `"ram1"`: at most 15 characters, and no other disk's. A
+longer name is refused, not cut.
 
 |`context`
 |The driver's, given back to each function.
@@ -183,16 +190,39 @@ read.
 
 `read` and `write` run in programs' system calls, or in the kernel's deferred work as its cache writes what it held,
 never in an interrupt handler. A negated code they give is a disk error, which the program's critical error handler
-answers.
+answers. These codes keep their meaning for a program that reads or writes the drive's sectors, as `CHKDSK` and
+`FORMAT` do, and for one that reads or writes a file on the drive, or lists its directories:
+
+[cols="2,3"]
+|===
+|Code |What the program gets
+
+|`DOS64_E_NOT_READY`, `DOS64_E_TIMED_OUT`
+|There is no medium, or the device does not answer: `DOS64_E_NOT_READY`, "Not ready reading drive A".
+
+|`DOS64_E_WRITE_PROTECT`
+|The medium cannot be written: `DOS64_E_WRITE_PROTECT`, "Write protect error writing drive A".
+
+|`DOS64_E_SEEK`
+|The sector is not there: `DOS64_E_SEEK`, "Seek error reading drive A".
+
+|`DOS64_E_NOT_SUPPORTED`
+|The device cannot do that: `DOS64_E_NOT_SUPPORTED`, which is no critical error.
+|===
+
+Any other code is a device error, `DOS64_E_GENERAL_FAILURE`, "General failure reading drive A". The messages are those
+of the prompt the user answers when the program has no critical error handler of its own, with the drive's letter; a
+drive whose first sector cannot be read gives them as soon as a program uses it, as `DIR` does.
 --
 
 Returns::
 The drive: 0 for A:, 2 for C:.
 
 Errors::
-`DOS64_E_INVALID_PARAMETER` for a NULL `device`, a NULL `name` or `read`, or a sector size or a size of 0;
-`DOS64_E_TOO_MANY_OPEN` when a disk has the name already, or the kernel has no room for another; `DOS64_E_INVALID_DRIVE`
-when no letter is free up to `LASTDRIVE`; `DOS64_E_NO_MEMORY`.
+`DOS64_E_INVALID_PARAMETER` for a NULL `device`, a NULL `read`, a `name` that is NULL, empty or longer than 15
+characters, or a sector size or a size of 0; `DOS64_E_FILE_EXISTS` when a disk has the name already, so that the
+driver tries another, as RAMDRIVE.SYS goes from `ram0` to `ram9`; `DOS64_E_TOO_MANY_OPEN` when the kernel has no room
+for another disk; `DOS64_E_INVALID_DRIVE` when no letter is free up to `LASTDRIVE`; `DOS64_E_NO_MEMORY`.
 
 See Also::
 `dos64k_add_char_device`, `dos64k_read_file`
@@ -272,7 +302,7 @@ included, and the lengths `hh`, `h`, `l`, `ll`, `j`, `z` and `t`. It has no floa
 uses no floating point registers. A NULL string prints as `(null)`, `%p` as `0x` and the address in lower case hex, and
 a conversion it does not know as it is written.
 
-The compiler does not check the arguments against the format, as it does for `snprintf`: each must have the type its
+The compiler checks the arguments against the format, as it does for `snprintf`: each must have the type its
 conversion takes, as `%llu` takes an `unsigned long long`. `dos64k_format` uses no lock and no memory of its own, so a
 driver may call it anywhere, in an interrupt handler too.
 --

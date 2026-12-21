@@ -709,7 +709,12 @@ const char dos64_link_name[] = DOS64_LINK_NAME;
  */
 int DriverEntry(const dos64_driver_info *info)
 {
-    if(info->abi < DOS64_DRIVER_ABI) return -DOS64_E_BAD_FORMAT;
+    // ABI 5 brought ISA interrupts and lines on the console, which ISA cards need.
+    if(info->abi < 5)
+    {
+        dos64k_print("NE2000.SYS: needs a DOS64 kernel of driver ABI 5 or later; this one is of ABI %u", info->abi);
+        return -DOS64_E_NOT_SUPPORTED;
+    }
 
     dos64_parse_arguments(info->arguments);
 

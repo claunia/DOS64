@@ -759,7 +759,12 @@ static bool quiet(const char *arguments)
 /** Becomes the network redirector, and stays loaded. */
 int DriverEntry(const dos64_driver_info *info)
 {
-    if(info->abi < DOS64_DRIVER_ABI) return -DOS64_E_BAD_FORMAT;
+    // ABI 12 brought network printers, after the redirector (ABI 9) and local time (ABI 11).
+    if(info->abi < 12)
+    {
+        dos64k_print("SMB.SYS: needs a DOS64 kernel of driver ABI 12 or later; this one is of ABI %u", info->abi);
+        return -DOS64_E_NOT_SUPPORTED;
+    }
 
     int r = dos64k_redirector_register("SMB", redirect, NULL);
 

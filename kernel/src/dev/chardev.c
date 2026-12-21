@@ -471,13 +471,17 @@ static const char_device devices[] = {
 static const char_device *added[ADDED_MAX];
 static unsigned           added_count;
 
-bool chardev_add(const char_device *device)
+int64_t chardev_add(const char_device *device)
 {
-    if(added_count == ADDED_MAX) return false;
+    // A driver's device stands for a built-in one of its name, as DOS's device chain let CON be replaced, but two
+    // drivers' devices never share one: the second would hide the first.
+    if(chardev_is_added(device->name)) return -(int64_t)DOS64_E_FILE_EXISTS;
+
+    if(added_count == ADDED_MAX) return -(int64_t)DOS64_E_TOO_MANY_OPEN;
 
     added[added_count++] = device;
 
-    return true;
+    return 0;
 }
 
 bool chardev_is_added(const char *name)

@@ -120,9 +120,18 @@ static bool assigned(const block_device *device)
     return false;
 }
 
-int drives_add(drive_kind kind, block_device *device)
+int drives_add(drive_kind kind, block_device *device, int limit)
 {
-    for(int i = 2; i < DRIVE_COUNT; i++)
+    // A floppy-like drive takes A: or B: when one is free, as floppy drives do (D069).
+    for(int i = 0; kind == DRIVE_FLOPPY && i < 2 && i < limit; i++)
+        if(drives[i].kind == DRIVE_NONE)
+        {
+            drives[i] = (drive){.kind = kind, .device = device};
+            lost[i]   = false;
+            return i;
+        }
+
+    for(int i = 2; i < DRIVE_COUNT && i < limit; i++)
         if(drives[i].kind == DRIVE_NONE)
         {
             drives[i] = (drive){.kind = kind, .device = device};
@@ -384,7 +393,7 @@ void drives_init(void)
 /** Gives @p device the next free letter from C:, and logs it. */
 static void give(drive_kind kind, block_device *device)
 {
-    int index = drives_add(kind, device);
+    int index = drives_add(kind, device, DRIVE_COUNT);
 
     if(index < 0)
         klog("drives", "%s: no drive letter is free", device->name);

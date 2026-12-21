@@ -54,8 +54,13 @@ static const char *reason(int64_t error)
             return "needs a kernel function DOS64 does not have";
         case DOS64_E_NO_MEMORY:
             return "not enough memory";
-        default:
+        case DOS64_E_READ_FAULT:
+            return "it cannot be read";
+        case DOS64_E_DLL_INIT_FAILED:
+            // DriverEntry() refused to start; the driver says why itself, above.
             return "the driver did not start";
+        default:
+            return "it could not be loaded";
     }
 }
 

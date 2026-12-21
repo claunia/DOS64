@@ -5150,3 +5150,20 @@ DOS64 alone, so no one else's consent was needed. lib/tui no longer uses lib/bas
 sources take `memcpy()`, `memset()` and `strlen()` from the C library, which every program built with the SDK and the
 host tests have. The programs of DOS64 that use them stay GPL-3.0-or-later, as Apache-2.0 code may be part of a GPL-3
 work. The guide to lib/tui (M22) says what a program must keep: the libraries' notices with their sources.
+
+### D279: What a driver's DriverEntry registered is counted, and a driver that fails with some left stays in memory
+
+2026-12-21. The kernel cannot undo what a driver registered before its DriverEntry failed: only the driver knows how to
+quiet its hardware first, and its interrupt handlers, timers, devices and callbacks point into its image. So the loader
+counts them: it binds a driver's imports of the kernel functions that register or release something (interrupts,
+timers, deferred work, network cards, USB and audio drivers, the redirector, network drives and printers, the console
+filter, character and block devices) to wrappers that count the calls made from the image being started, matched by
+the export's address so that imports by ordinal are caught too. Deferred work and USB listens count as held for good.
+A DriverEntry that fails with nothing left is unmapped as before; one that leaves registrations keeps its image mapped,
+in the list of loaded drivers so that MEM shows its memory, and the log says how many it left. The loader gives the
+program that loaded it `DOS64_E_DLL_INIT_FAILED` whatever the driver returned, which DEVLOAD shows as "the driver did
+not start", the driver having printed its reason; the driver's own code goes to the log. A block device the kernel
+refuses leaves nothing behind (no registration, no drive), names longer than 15 characters are refused rather than
+cut, a taken name gives `DOS64_E_FILE_EXISTS`, and a removable device takes A: or B: when one is free, then C: up to
+LASTDRIVE. Driver ABI 13 says so, which RAMDRIVE checks to know whether it may free a refused disk. Drivers check the
+ABI they need, not the header's latest, and give `DOS64_E_NOT_SUPPORTED` with a message naming it.

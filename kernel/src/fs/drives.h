@@ -85,8 +85,12 @@ bool drives_lost(int index);
 /** Gives up a lost letter, as EJECT does for a disk that is already unplugged: false when it is not one. */
 bool drives_forget(int index);
 
-/** Gives the next free letter to a RAM disk created later, as RAMDRIVE.SYS does. Returns the index, or -1. */
-int drives_add(drive_kind kind, block_device *device);
+/**
+ * Gives a device registered later, as a RAM disk RAMDRIVE.SYS creates, the next free letter from C: below @p limit
+ * (DRIVE_COUNT for any, LASTDRIVE's for a driver's disk); a floppy takes A: or B: first, when one is free. Returns the
+ * index, or -1 when none is free.
+ */
+int drives_add(drive_kind kind, block_device *device, int limit);
 
 /**
  * Makes drive @p index a SUBST drive for directory @p path ("\\DIR") of drive @p host. False when the letter is in

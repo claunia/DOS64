@@ -73,7 +73,8 @@ PS/2 keyboard and mouse; and the serial ports. The drives of the disks have thei
 
 The lines of `CONFIG.SYS` then run in their order, each driver loaded at its line. A driver may rely on the drivers
 loaded above it, as `SMB.SYS`, the network redirector, relies on the network card's driver, which comes first; a disk a
-driver adds takes the next free drive letter, after those of the lines above it. The `INSTALL` programs follow, then the
+driver adds takes the next free drive letter up to `LASTDRIVE`, after those of the lines above it, or A: or B: for a
+removable disk when one of them is free. The `INSTALL` programs follow, then the
 shell, and `DEVLOAD` may load more drivers at any time after.
 
 A USB driver registers as it loads, and is offered at once every USB interface no driver has taken, then each one
@@ -307,13 +308,14 @@ Bad or missing MYDRV.SYS: needs a kernel function DOS64 does not have
 
 The reasons are those of the DOS64 Drivers chapter: the file is not found; it is not a DOS64 driver, as a program, a
 DLL or an MS-DOS driver is not; it needs a kernel function this DOS64 does not have; there is not the memory for it;
-or `DriverEntry()` returned an error, `the driver did not start`. As both messages are short, the driver says what
-went wrong itself, with `dos64k_print()`, before it returns: the user then reads, above DOS64's message, which
-argument was wrong or which hardware was not there.
+it cannot be read; or `DriverEntry()` returned an error, whatever its code, `the driver did not start`. As both
+messages are short, the driver says what went wrong itself, with `dos64k_print()`, before it returns: the user then
+reads, above DOS64's message, which argument was wrong or which hardware was not there.
 
 The kernel's log tells more. It names the driver as it loads, with the address it was loaded at; a function it needs
 and the kernel does not export; a module other than `DOS64.SYS` it imports from; and the code `DriverEntry()`
-returned, in a line that ends `did not load` and the code. With what the driver logged itself, that is where a
+returned, in a line that ends `did not load` and the code; and, for a driver that failed with something of it still
+registered, that it stays in memory. With what the driver logged itself, that is where a
 driver's problems are looked into, on `COM1` or with `TYPE KLOG$`.
 
 A driver that faults, as by following a bad pointer, stops DOS64 on the panic screen, which shows the fault, the

@@ -13,7 +13,8 @@
  * A driver is a PE32+ image (.SYS) that DEVICE= in CONFIG.SYS, or DEVLOAD, loads into the kernel. It starts at
  * DriverEntry, runs in ring 0 and imports these functions from DOS64.SYS through the SDK's dos64krnl.lib. Drivers must
  * not use the vector registers (compile with -mgeneral-regs-only), as the kernel keeps programs' in them, and must not
- * call the C library's functions that make syscalls.
+ * call the C library's functions that make syscalls. It includes <dos64/syscalls.h>, for the DOS64_E_* codes its
+ * functions return and the constants they take.
  */
 
 #ifndef DOS64_DRIVER_H
@@ -24,6 +25,7 @@
 #include <stdint.h>
 
 #include <dos64/hwids.h>
+#include <dos64/syscalls.h>
 
 #ifdef __cplusplus
 extern "C"
@@ -41,7 +43,8 @@ extern "C"
 /// 5: reading files, such as a card's firmware, ISA interrupts, and lines on the console (D134, D135).
 /// 6: USB devices (D138).
 /// 10: audio devices (D163). 11: local time in the zone, and back (D257). 12: network printers (D266).
-#define DOS64_DRIVER_ABI 12
+/// 13: a block device the kernel refuses leaves nothing behind, and a removable one may take A: or B:.
+#define DOS64_DRIVER_ABI 13
 
     /** What DriverEntry is told. */
     typedef struct
@@ -55,7 +58,7 @@ extern "C"
     /** A character device a driver adds. The kernel keeps the pointer: it must stay valid. */
     typedef struct
     {
-        const char *name;     ///< Upper case, without a colon, at most 8 characters.
+        const char *name;     ///< Without a colon, at most 8 characters; the kernel keeps it in upper case.
         void       *context;  ///< Given back to each function.
 
         /** Reads up to @p length bytes: the bytes read, 0 at the end, or a negated DOS64_E_* code. */
@@ -71,31 +74,35 @@ extern "C"
     /** A block device a driver adds, which gets a drive letter. The kernel keeps the pointer. */
     typedef struct
     {
-        const char *name;  ///< For messages and the drive list, such as "ram1".
+        const char *name;  ///< For messages and the drive list, such as "ram1": at most 15 characters, unique.
         void       *context;
         uint32_t    sector_size;
         uint64_t    sectors;
         uint8_t     removable;
         uint8_t     read_only;
 
-        /** Reads sectors: 0, or a negated DOS64_E_* code. */
+        /**
+         * Reads sectors: 0, or a negated DOS64_E_* code. DOS64_E_NOT_READY, DOS64_E_WRITE_PROTECT, DOS64_E_SEEK (no
+         * such sector), DOS64_E_TIMED_OUT and DOS64_E_NOT_SUPPORTED keep their meaning; any other is a device error.
+         */
         int (*read)(void *context, uint64_t sector, uint32_t count, void *buffer);
 
-        /** Writes sectors: 0, or a negated DOS64_E_* code. */
+        /** Writes sectors: 0, or a negated DOS64_E_* code, as read. */
         int (*write)(void *context, uint64_t sector, uint32_t count, const void *buffer);
     } dos64_block_device;
 
     /** Writes to the kernel log, as printf does. */
-    DOS64_KERNEL_API void dos64k_log(const char *format, ...);
+    DOS64_KERNEL_API void dos64k_log(const char *format, ...) __attribute__((format(printf, 1, 2)));
 
     /**
      * Writes a line to the console, as printf does, and to the kernel log (ABI 5): what a driver says as it loads,
      * which drivers leave out when their command line has /Q (D135).
      */
-    DOS64_KERNEL_API void dos64k_print(const char *format, ...);
+    DOS64_KERNEL_API void dos64k_print(const char *format, ...) __attribute__((format(printf, 1, 2)));
 
     /** Formats text into @p buffer, as snprintf does: the length the whole text needs (ABI 5). */
-    DOS64_KERNEL_API int dos64k_format(char *buffer, size_t size, const char *format, ...);
+    DOS64_KERNEL_API int dos64k_format(char *buffer, size_t size, const char *format, ...)
+        __attribute__((format(printf, 3, 4)));
 
     /** Zeroed kernel memory, or NULL. */
     DOS64_KERNEL_API void *dos64k_alloc(size_t bytes);
@@ -105,7 +112,7 @@ extern "C"
     DOS64_KERNEL_API uint64_t dos64k_ticks(void);
     DOS64_KERNEL_API void     dos64k_sleep(uint64_t milliseconds);
 
-    /** Maps device memory, such as a PCI BAR, uncached; NULL when it cannot. */
+    /** Maps device memory, such as a PCI BAR, uncached; NULL when it cannot, and for 0 bytes. */
     DOS64_KERNEL_API void *dos64k_map_device(uint64_t physical, uint64_t bytes);
 
     /**
@@ -115,10 +122,18 @@ extern "C"
      */
     DOS64_KERNEL_API void *dos64k_read_file(const char *path, size_t max, size_t *size, int *error);
 
-    /** Adds a character device, found before the built-in ones of the same name. 0 or a negated DOS64_E_* code. */
+    /**
+     * Adds a character device, found before the built-in one of its name, whose name is kept in upper case: 0, or a
+     * negated DOS64_E_* code, DOS64_E_FILE_EXISTS when another driver's device has the name, in any case.
+     */
     DOS64_KERNEL_API int dos64k_add_char_device(const dos64_char_device *device);
 
-    /** Adds a block device with the next free drive letter: the drive, 0 for A:, or a negated DOS64_E_* code. */
+    /**
+     * Adds a block device with the next free drive letter: A: or B: when one is free for a removable device, else from
+     * C: to LASTDRIVE's. Returns the drive, 0 for A:, or a negated DOS64_E_* code: DOS64_E_INVALID_PARAMETER for a
+     * name of more than 15 characters, DOS64_E_FILE_EXISTS when another disk has the name, DOS64_E_INVALID_DRIVE when
+     * no letter is free. On an error nothing of the device is kept, and the driver may free it.
+     */
     DOS64_KERNEL_API int dos64k_add_block_device(const dos64_block_device *device);
 
     /**
@@ -179,14 +194,20 @@ extern "C"
     /** Describes PCI function @p index, from 0: 0, or -DOS64_E_NO_MORE_FILES past the last. */
     DOS64_KERNEL_API int dos64k_pci_get(uint32_t index, dos64_pci_info *info);
 
-    /** Takes PCI function @p index for the calling driver: false when a driver has it already. */
+    /**
+     * Takes PCI function @p index for the calling driver: false when a driver has it already, or when the kernel's own
+     * drivers use it, as AHCI and NVMe controllers, USB controllers and PCI serial ports.
+     */
     DOS64_KERNEL_API bool dos64k_pci_claim(uint32_t index);
 
     /** Reads or writes @p bytes (1, 2 or 4) of configuration space at @p offset. */
     DOS64_KERNEL_API uint32_t dos64k_pci_read(uint32_t index, uint16_t offset, unsigned bytes);
     DOS64_KERNEL_API void     dos64k_pci_write(uint32_t index, uint16_t offset, unsigned bytes, uint32_t value);
 
-    /** Base address register @p bar (0-5): where, how big, and whether it is I/O ports; false when it is unused. */
+    /**
+     * Base address register @p bar (0-5): where, how big, as found when the bus was scanned, and whether it is I/O
+     * ports; false when it is unused, or the upper half of a 64-bit BAR.
+     */
     DOS64_KERNEL_API bool dos64k_pci_bar(uint32_t index, uint32_t bar, uint64_t *address, uint64_t *size, bool *io);
 
     /** Turns on the function's memory and I/O decoding and its bus mastering. */
@@ -196,9 +217,12 @@ extern "C"
      * Calls @p handler on the function's interrupts, through MSI-X or MSI, else its INTx line where ACPI's _PRT routes
      * it (ABI 8), which other functions may share, so the handler must check whether its device asks for anything
      * and quiet it before returning, as the line is level triggered. Without any, it is called every millisecond from
-     * deferred work. Returns 3 for INTx, 2 for MSI-X, 1 for MSI, 0 for polling, or a negated DOS64_E_* code.
+     * deferred work. Returns 3 for INTx, 2 for MSI-X, 1 for MSI, 0 for polling, or a negated DOS64_E_* code:
+     * DOS64_E_ACCESS_DENIED when the driver has not claimed the function, or the function has a handler already.
      */
-    DOS64_KERNEL_API int  dos64k_pci_interrupt(uint32_t index, dos64_callback handler, void *context);
+    DOS64_KERNEL_API int dos64k_pci_interrupt(uint32_t index, dos64_callback handler, void *context);
+
+    /** Takes the handler away, and turns the function's interrupts off: MSI and MSI-X disabled, INTx masked. */
     DOS64_KERNEL_API void dos64k_pci_interrupt_free(uint32_t index);
 
     /**
@@ -216,7 +240,7 @@ extern "C"
         uint64_t memory[4];  ///< The memory ranges' first addresses.
         uint64_t memory_length[4];
         uint8_t  interrupt_count;
-        uint32_t interrupts[4];       ///< Global system interrupts.
+        uint32_t interrupts[4];       ///< Global system interrupts, with the MADT's overrides applied.
         uint8_t  interrupt_flags[4];  ///< DOS64_ACPI_EDGE and DOS64_ACPI_ACTIVE_LOW.
     } dos64_acpi_device;
 
@@ -261,7 +285,11 @@ extern "C"
      */
     DOS64_KERNEL_API bool dos64k_defer(dos64_callback function, void *context);
 
-    /** Runs @p function every @p milliseconds, from deferred work: a timer number, or a negated DOS64_E_* code. */
+    /**
+     * Runs @p function every @p milliseconds, from deferred work: a timer number, or a negated DOS64_E_* code,
+     * DOS64_E_NOT_READY when the kernel's tick cannot be started. It and dos64k_timer_remove() may be called from an
+     * interrupt handler.
+     */
     DOS64_KERNEL_API int  dos64k_timer_add(uint32_t milliseconds, dos64_callback function, void *context);
     DOS64_KERNEL_API void dos64k_timer_remove(int timer);
 
@@ -425,7 +453,9 @@ extern "C"
 
     /**
      * Makes @p handler the network redirector, which NET's system calls go to; without one they fail with
-     * DOS64_E_NO_REDIRECTOR. 0, or DOS64_E_ACCESS_DENIED negated when another driver is the redirector.
+     * DOS64_E_NO_REDIRECTOR. 0, or DOS64_E_ACCESS_DENIED negated when another driver is the redirector. @p name,
+     * such as "SMB", goes in the kernel's log. It is for good: drivers are never unloaded, so there is no call to undo
+     * it, and a driver calls it last, when nothing else can make its DriverEntry() fail.
      */
     DOS64_KERNEL_API int dos64k_redirector_register(const char *name, dos64_redirector handler, void *context);
 
@@ -439,7 +469,9 @@ extern "C"
     /**
      * Gives @p volume, lib/fs's fs_volume of a share named @p unc, which the kernel's file calls go through, drive @p
      * index (0 for A:), or the highest free letter when it is negative, as NET USE * does: the drive's index, or a
-     * negated DOS64_E_* code. The volume's unmounting, when the drive goes and its last file is closed, is the
+     * negated DOS64_E_* code: DOS64_E_INVALID_DRIVE for A:, B: or a letter past LASTDRIVE, DOS64_E_ALREADY_ASSIGNED
+     * for a letter in use, DOS64_E_NO_MORE_FILES when no letter is free, DOS64_E_INVALID_PARAMETER for a @p unc of
+     * 512 bytes or more. The volume's unmounting, when the drive goes and its last file is closed, is the
      * redirector's to clean up after.
      */
     DOS64_KERNEL_API int64_t dos64k_network_drive_add(int index, const char *unc, void *volume);
@@ -473,7 +505,8 @@ extern "C"
 
     /**
      * Sends LPTn's output, @p index 0 for LPT1, to a printer share named @p unc through @p printer: 0, or
-     * DOS64_E_ALREADY_ASSIGNED negated when it is a network printer already.
+     * DOS64_E_ALREADY_ASSIGNED negated when it is a network printer already, DOS64_E_INVALID_PARAMETER negated for a
+     * @p unc of 260 bytes or more. When @p printer's write fails, the job ends, and the next output begins another.
      */
     DOS64_KERNEL_API int64_t dos64k_network_printer_add(int index, const char *unc,
                                                         const dos64_network_printer *printer, void *context);
@@ -500,7 +533,7 @@ extern "C"
     /** This machine's name: NET.CFG's HOST_NAME, or DOS64. */
     DOS64_KERNEL_API const char *dos64k_host_name(void);
 
-    /** Random bytes, from the kernel's generator. */
+    /** Random bytes, from the kernel's generator; may be called from an interrupt handler. */
     DOS64_KERNEL_API void dos64k_random(void *buffer, size_t length);
 
     /** The date and time of the system's clock, local time. */
@@ -522,8 +555,11 @@ extern "C"
     DOS64_KERNEL_API int64_t dos64k_utc_time(int64_t local);
 
     /**
-     * The driver's entry point: 0 to stay loaded, or a negated DOS64_E_* code to be unloaded, which the driver must
-     * then ask for before it adds any device.
+     * The driver's entry point: 0 to stay loaded, or a negated DOS64_E_* code to be unloaded, which the kernel logs
+     * and the program that loaded the driver sees as DOS64_E_DLL_INIT_FAILED. Before failing, the driver takes back
+     * what it registered (handlers, timers, devices of other kinds) and adds no character or block device, which
+     * cannot be taken back: a driver that fails with something of it still registered is not unloaded, but stays in
+     * memory, as one that loaded does.
      */
     int DriverEntry(const dos64_driver_info *info);
 

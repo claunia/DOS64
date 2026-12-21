@@ -57,8 +57,11 @@ typedef struct char_device
 /** Finds a device by name, without regard to case; "CON" and "CON:" are the same. NULL when there is none. */
 const char_device *chardev_find(const char *name);
 
-/** Adds a device, found before the built-in ones and those added earlier of the same name. False when full. */
-bool chardev_add(const char_device *device);
+/**
+ * Adds a device, found before the built-in one of its name: 0, DOS64_E_FILE_EXISTS negated when an added device has
+ * its name already, without regard to case, or DOS64_E_TOO_MANY_OPEN negated when there is no room for another.
+ */
+int64_t chardev_add(const char_device *device);
 
 /** Whether a name, without a colon, is that of an added device. */
 bool chardev_is_added(const char *name);

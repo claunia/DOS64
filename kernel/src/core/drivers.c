@@ -63,6 +63,19 @@ extern const uint8_t __ImageBase[];
 static uint64_t       area_next = DRIVER_AREA_BASE;
 static loaded_driver *loaded, **loaded_end = &loaded;
 
+/**
+ * What the driver being started registered and has not taken back: devices, handlers, timers and the like, which
+ * keep pointers into its image. Counted from the start of its DriverEntry(); a driver that fails with some left keeps
+ * its image, as the kernel cannot take them back.
+ */
+static unsigned held;
+static uint64_t starting_base, starting_end;  ///< The image of the driver being started, while it starts.
+
+/** True when the function was called from the code of the driver being started, and not by another's, as its timer. */
+#define MINE from_starting((uint64_t)__builtin_return_address(0))
+
+static bool from_starting(uint64_t caller) { return caller >= starting_base && caller < starting_end; }
+
 // ----- What DOS64.SYS exports -----
 
 // The compiler calls memcpy, memmove, memset and memcmp by itself, and the C library's versions use the vector
@@ -230,29 +243,61 @@ DOS64_KERNEL_API int dos64k_add_char_device(const dos64_char_device *device)
 {
     if(!device || !device->name || !device->name[0] || base_strlen(device->name) > 8) return -DOS64_E_INVALID_PARAMETER;
 
-    char_device *wrapper = kzalloc(sizeof(*wrapper));
+    // The name, in upper case as DOS's device names are, lives after the wrapper.
+    char_device *wrapper = kzalloc(sizeof(*wrapper) + 9);
 
     if(!wrapper) return -DOS64_E_NO_MEMORY;
 
-    wrapper->name        = device->name;
+    char *name = (char *)(wrapper + 1);
+
+    for(size_t i = 0; device->name[i]; i++) name[i] = (char)base_toupper((unsigned char)device->name[i]);
+
+    wrapper->name        = name;
     wrapper->info        = DOS64_DEVICE_CHAR;
     wrapper->read        = char_read;
     wrapper->write       = char_write;
     wrapper->input_ready = char_ready;
     wrapper->driver      = device;
 
-    if(!chardev_add(wrapper))
+    int64_t added = chardev_add(wrapper);
+
+    if(added < 0)
     {
         kfree(wrapper);
-        return -DOS64_E_TOO_MANY_OPEN;
+        return (int)added;
     }
 
-    klog("driver", "character device %s", device->name);
+    held += MINE;
+    klog("driver", "character device %s", name);
 
     return 0;
 }
 
-static block_status from_driver(int result) { return result >= 0 ? BLOCK_OK : BLOCK_ERROR; }
+/**
+ * A driver's result as the block layer's status: the DOS64_E_* codes it has a status for keep their meaning, so that
+ * DOS's "Not ready" or "Write protect" error reaches the critical error handler and the program; any other is a
+ * device error.
+ */
+static block_status from_driver(int result)
+{
+    if(result >= 0) return BLOCK_OK;
+
+    switch(-result)
+    {
+        case DOS64_E_NOT_READY:
+            return BLOCK_NO_MEDIA;
+        case DOS64_E_WRITE_PROTECT:
+            return BLOCK_WRITE_PROTECTED;
+        case DOS64_E_SEEK:
+            return BLOCK_OUT_OF_RANGE;
+        case DOS64_E_TIMED_OUT:
+            return BLOCK_TIMEOUT;
+        case DOS64_E_NOT_SUPPORTED:
+            return BLOCK_UNSUPPORTED;
+        default:
+            return BLOCK_ERROR;
+    }
+}
 
 static block_status block_submit_driver(block_device *device, const block_request *request)
 {
@@ -275,14 +320,18 @@ static const block_operations driver_block_operations = {block_submit_driver, NU
 
 DOS64_KERNEL_API int dos64k_add_block_device(const dos64_block_device *device)
 {
-    if(!device || !device->read || !device->sector_size || !device->sectors || !device->name)
+    // The block layer's names have BLOCK_NAME_MAX bytes: a longer one is refused, not cut to another disk's.
+    if(!device || !device->read || !device->sector_size || !device->sectors || !device->name || !device->name[0] ||
+       base_strlen(device->name) >= BLOCK_NAME_MAX)
         return -DOS64_E_INVALID_PARAMETER;
+
+    if(block_find(device->name)) return -DOS64_E_FILE_EXISTS;
 
     block_device *wrapper = kzalloc(sizeof(*wrapper));
 
     if(!wrapper) return -DOS64_E_NO_MEMORY;
 
-    base_snprintf(wrapper->name, sizeof(wrapper->name), "%s", device->name);
+    base_strlcpy(wrapper->name, device->name, sizeof(wrapper->name));
     wrapper->kind          = device->removable ? BLOCK_FLOPPY : BLOCK_RAM;
     wrapper->sector_size   = device->sector_size;
     wrapper->sectors       = device->sectors;
@@ -298,17 +347,202 @@ DOS64_KERNEL_API int dos64k_add_block_device(const dos64_block_device *device)
         return -DOS64_E_TOO_MANY_OPEN;
     }
 
-    int letter = drives_add(device->removable ? DRIVE_FLOPPY : DRIVE_RAM, wrapper);
+    // Nothing has used the device yet: without a letter, it goes as it came.
+    int letter = drives_add(device->removable ? DRIVE_FLOPPY : DRIVE_RAM, wrapper, drive_last());
 
-    if(letter < 0 || letter >= drive_last())
+    if(letter < 0)
     {
         klog("driver", "no drive letter left for %s", device->name);
+        block_unregister(wrapper);
+        kfree(wrapper);
         return -DOS64_E_INVALID_DRIVE;
     }
 
+    held += MINE;
     klog("driver", "block device %s is %c:", device->name, 'A' + letter);
 
     return letter;
+}
+
+// ----- What a driver registers -----
+
+// A driver's imports of the functions that register something, or take it back, are bound to these, which count what
+// the driver holds, so that a driver whose DriverEntry() fails is unmapped only when nothing of it is left.
+
+static void taken(bool mine)
+{
+    if(mine && held) held--;
+}
+
+static int counted(bool mine, int result)
+{
+    held += mine && result >= 0;
+    return result;
+}
+
+static int64_t counted64(bool mine, int64_t result)
+{
+    held += mine && result >= 0;
+    return result;
+}
+
+static int count_pci_interrupt(uint32_t index, dos64_callback handler, void *context)
+{ return counted(MINE, dos64k_pci_interrupt(index, handler, context)); }
+
+static void count_pci_interrupt_free(uint32_t index)
+{
+    taken(MINE);
+    dos64k_pci_interrupt_free(index);
+}
+
+static int count_isa_interrupt(uint32_t irq, dos64_callback handler, void *context)
+{ return counted(MINE, dos64k_isa_interrupt(irq, handler, context)); }
+
+static void count_isa_interrupt_free(uint32_t irq)
+{
+    taken(MINE);
+    dos64k_isa_interrupt_free(irq);
+}
+
+static int count_vector_interrupt(dos64_callback handler, void *context)
+{ return counted(MINE, dos64k_vector_interrupt(handler, context)); }
+
+static void count_vector_interrupt_free(int vector)
+{
+    taken(MINE);
+    dos64k_vector_interrupt_free(vector);
+}
+
+static int count_gsi_interrupt(uint32_t gsi, bool level, bool active_low, dos64_callback handler, void *context)
+{ return counted(MINE, dos64k_gsi_interrupt(gsi, level, active_low, handler, context)); }
+
+static void count_gsi_interrupt_free(uint32_t gsi)
+{
+    taken(MINE);
+    dos64k_gsi_interrupt_free(gsi);
+}
+
+/** Work deferred is not taken back: it may still wait to run. */
+static bool count_defer(dos64_callback function, void *context)
+{
+    bool queued = dos64k_defer(function, context);
+
+    held += MINE && queued;
+    return queued;
+}
+
+static int count_timer_add(uint32_t milliseconds, dos64_callback function, void *context)
+{ return counted(MINE, dos64k_timer_add(milliseconds, function, context)); }
+
+static void count_timer_remove(int timer)
+{
+    taken(MINE);
+    dos64k_timer_remove(timer);
+}
+
+static int count_net_register(dos64_net_device *device) { return counted(MINE, dos64k_net_register(device)); }
+
+static void count_net_unregister(dos64_net_device *device)
+{
+    taken(MINE);
+    dos64k_net_unregister(device);
+}
+
+static int count_usb_register(const dos64_usb_driver *driver) { return counted(MINE, dos64k_usb_register(driver)); }
+
+static void count_usb_unregister(const dos64_usb_driver *driver)
+{
+    taken(MINE);
+    dos64k_usb_unregister(driver);
+}
+
+/** A listened endpoint is taken back only when its device goes. */
+static bool count_usb_listen(dos64_usb_device *device, uint8_t endpoint, uint16_t length, dos64_usb_callback callback,
+                             void *context)
+{
+    bool listening = dos64k_usb_listen(device, endpoint, length, callback, context);
+
+    held += MINE && listening;
+    return listening;
+}
+
+static int count_audio_register(dos64_audio_device *device) { return counted(MINE, dos64k_audio_register(device)); }
+
+static void count_audio_unregister(dos64_audio_device *device)
+{
+    taken(MINE);
+    dos64k_audio_unregister(device);
+}
+
+static int count_redirector_register(const char *name, dos64_redirector handler, void *context)
+{ return counted(MINE, dos64k_redirector_register(name, handler, context)); }
+
+static int64_t count_network_drive_add(int index, const char *unc, void *volume)
+{ return counted64(MINE, dos64k_network_drive_add(index, unc, volume)); }
+
+static int64_t count_network_drive_remove(int index, bool force)
+{
+    int64_t result = dos64k_network_drive_remove(index, force);
+
+    if(result >= 0) taken(MINE);
+
+    return result;
+}
+
+static int64_t count_network_printer_add(int index, const char *unc, const dos64_network_printer *printer,
+                                         void *context)
+{ return counted64(MINE, dos64k_network_printer_add(index, unc, printer, context)); }
+
+static int64_t count_network_printer_remove(int index)
+{
+    int64_t result = dos64k_network_printer_remove(index);
+
+    if(result >= 0) taken(MINE);
+
+    return result;
+}
+
+static bool console_filtered;  ///< The driver being started installed a console filter.
+
+static void count_set_console_filter(dos64_console_filter filter)
+{
+    if(MINE)
+    {
+        if(filter && !console_filtered) held++;
+        if(!filter && console_filtered) taken(true);
+
+        console_filtered = filter != NULL;
+    }
+
+    dos64k_set_console_filter(filter);
+}
+
+/** An export, and what a driver's import of it is bound to. */
+typedef struct
+{
+    uint64_t export, counter;
+} counted_export;
+
+#define COUNTED(name) {(uint64_t)dos64k_##name, (uint64_t)count_##name}
+
+static const counted_export counted_exports[] = {
+    COUNTED(pci_interrupt),       COUNTED(pci_interrupt_free),     COUNTED(isa_interrupt),
+    COUNTED(isa_interrupt_free),  COUNTED(vector_interrupt),       COUNTED(vector_interrupt_free),
+    COUNTED(gsi_interrupt),       COUNTED(gsi_interrupt_free),     COUNTED(defer),
+    COUNTED(timer_add),           COUNTED(timer_remove),           COUNTED(net_register),
+    COUNTED(net_unregister),      COUNTED(usb_register),           COUNTED(usb_unregister),
+    COUNTED(usb_listen),          COUNTED(audio_register),         COUNTED(audio_unregister),
+    COUNTED(redirector_register), COUNTED(network_drive_add),      COUNTED(network_drive_remove),
+    COUNTED(network_printer_add), COUNTED(network_printer_remove), COUNTED(set_console_filter),
+};
+
+/** What an import of the kernel's function at @p address is bound to: its counter, or the function itself. */
+static uint64_t bound_to(uint64_t address)
+{
+    for(size_t i = 0; i < sizeof(counted_exports) / sizeof(counted_exports[0]); i++)
+        if(counted_exports[i].export == address) return counted_exports[i].counter;
+
+    return address;
 }
 
 // ----- Loading -----
@@ -362,7 +596,7 @@ static int64_t bind(const pe_image *image, uint8_t *memory, const char *path)
                 return -DOS64_E_PROC_NOT_FOUND;
             }
 
-            *(uint64_t *)(memory + import.slot_rva) = (uint64_t)(__ImageBase + rva);
+            *(uint64_t *)(memory + import.slot_rva) = bound_to((uint64_t)(__ImageBase + rva));
         }
 
         if(status != PE_END) break;
@@ -412,7 +646,8 @@ int64_t driver_load(const char *path, const char *arguments)
     }
 
     pe_image image;
-    int64_t  result = -DOS64_E_BAD_FORMAT;
+    int64_t  result  = -DOS64_E_BAD_FORMAT;
+    bool     started = false;
 
     // Drivers are linked for the native subsystem; programs and DLLs, which would run in ring 0 here, are not.
     if(pe_parse(&image, file, done) != PE_OK || !image.entry_rva || image.subsystem != PE_SUBSYSTEM_NATIVE)
@@ -458,7 +693,13 @@ int64_t driver_load(const char *path, const char *arguments)
         int (*entry_point)(const dos64_driver_info *) = (int (*)(const dos64_driver_info *))(base + image.entry_rva);
 
         klog("driver", "%s at %p", path, (void *)base);
-        result = entry_point(&info);
+        held             = 0;
+        console_filtered = false;
+        started          = true;
+        starting_base    = base;
+        starting_end     = base + pages * PAGE_SIZE;
+        result           = entry_point(&info);
+        starting_base = starting_end = 0;
     }
 
     kfree(file);
@@ -466,14 +707,24 @@ int64_t driver_load(const char *path, const char *arguments)
     if(result != 0)
     {
         klog("driver", "%s did not load (%d)", path, (int)result);
-        vmm_unmap(base, pages);
-        pmm_free(physical, pages);
-        return result;
+
+        // The kernel's own reasons tell what is wrong with the file; a driver that refused to start said why itself.
+        if(started) result = -DOS64_E_DLL_INIT_FAILED;
+
+        // What it left registered would call into its image: it stays, as a driver that loaded does.
+        if(!started || !held)
+        {
+            vmm_unmap(base, pages);
+            pmm_free(physical, pages);
+            return result;
+        }
+
+        klog("driver", "%s left %u registration%s behind, and stays in memory", path, held, held == 1 ? "" : "s");
     }
 
     area_next = base + (pages + 1) * PAGE_SIZE;  // A guard page between drivers.
 
-    // MEM lists it; a driver that loaded stays for good.
+    // MEM lists it; a driver that loaded, or that could not be taken away, stays for good.
     loaded_driver *record = kzalloc(sizeof(*record));
 
     if(record)
@@ -489,7 +740,7 @@ int64_t driver_load(const char *path, const char *arguments)
         loaded_end    = &record->next;
     }
 
-    return 0;
+    return result;
 }
 
 const loaded_driver *driver_at(unsigned index)
@@ -501,10 +752,44 @@ const loaded_driver *driver_at(unsigned index)
     return d;
 }
 
-const loaded_driver *driver_owning(const void *address)
+/** The loaded driver whose image holds @p address, or NULL. */
+static const loaded_driver *image_owning(uint64_t address)
 {
     for(const loaded_driver *d = loaded; d; d = d->next)
-        if((uint64_t)address >= d->base && (uint64_t)address < d->base + d->pages * PAGE_SIZE) return d;
+        if(address >= d->base && address < d->base + d->pages * PAGE_SIZE) return d;
+
+    return NULL;
+}
+
+const loaded_driver *driver_owning(const void *address)
+{
+    const loaded_driver *owner = image_owning((uint64_t)address);
+
+    if(owner || !address) return owner;
+
+    // A device a driver added may be in memory it allocated: its functions are in the driver's image.
+    const char_device *c;
+
+    for(unsigned i = 0; (c = chardev_at(i)) != NULL; i++)
+        if(c->driver == address && c->read == char_read)
+        {
+            const dos64_char_device *d = address;
+
+            if((owner = image_owning((uint64_t)d->read)) || (owner = image_owning((uint64_t)d->write))) return owner;
+
+            return image_owning((uint64_t)d->input_ready);
+        }
+
+    for(uint32_t i = 0; i < block_count(); i++)
+    {
+        const block_device *b = block_get(i);
+
+        if(b->driver != address || b->operations != &driver_block_operations) continue;
+
+        const dos64_block_device *d = address;
+
+        return (owner = image_owning((uint64_t)d->read)) ? owner : image_owning((uint64_t)d->write);
+    }
 
     return NULL;
 }

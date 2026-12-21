@@ -48,7 +48,10 @@ int64_t driver_load(const char *path, const char *arguments);
 /** Driver @p index of those loaded, in the order they were loaded; NULL past the last. */
 const loaded_driver *driver_at(unsigned index);
 
-/** The loaded driver whose image holds @p address, or NULL. */
+/**
+ * The loaded driver whose image holds @p address, or that added the character or block device structure at @p address;
+ * NULL for none.
+ */
 const loaded_driver *driver_owning(const void *address);
 
 /** Registers DOS64_SYS_LOAD_DRIVER. */

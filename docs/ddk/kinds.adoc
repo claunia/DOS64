@@ -85,7 +85,8 @@ so device names usually end in `$`, which file names seldom have.
 
 The driver fills in a `dos64_char_device`:
 
-`name`:: The device's name: upper case, at most 8 characters, without a colon or a dot.
+`name`:: The device's name: at most 8 characters, without a colon or a dot. The kernel keeps it in upper case, and
+refuses a name another driver's device has, in any case.
 `context`:: A pointer given back to each of its functions.
 `read`:: Reads up to `length` bytes into `buffer`: the bytes read, 0 at the end, or a negated `DOS64_E_*` code. `NULL`
 makes every read give 0, the end.
@@ -94,8 +95,9 @@ byte and drops it, as `NUL` does.
 `input_ready`:: Whether a read would return at once. `NULL` says it always would.
 
 `dos64k_add_char_device()` adds the device: 0, `-DOS64_E_INVALID_PARAMETER` for a name that is empty or longer than 8
-characters, and `-DOS64_E_TOO_MANY_OPEN` when the kernel already has 32 devices from drivers. The kernel keeps the
-pointer and the name's: both must stay valid.
+characters, `-DOS64_E_FILE_EXISTS` when a device another driver added has the name, and `-DOS64_E_TOO_MANY_OPEN` when
+the kernel already has 32 devices from drivers. The kernel copies the name, but keeps the pointer to the structure,
+which must stay valid.
 
 The kernel calls `read` and `write` in the system call of the program that reads or writes the device, with the
 program's own buffer, which the kernel has checked, or one of the kernel's: the driver reads and writes it directly.
@@ -183,15 +185,15 @@ int DriverEntry(const dos64_driver_info *info)
 === Block Devices
 
 A block device is a disk, made of sectors of one size, which the kernel gives the next free drive letter: the first
-letter from `C:` that no drive has. Its file system starts at its first sector: the kernel reads no partition table on
-a driver's device. The kernel mounts FAT, exFAT and its other file systems on it as on any disk, and `FORMAT` formats
-it, as a hard disk, when it has none yet. Through the drive letter, programs read and write its files, and its
-sectors with the drive IOCTLs.
+letter from `C:` up to `LASTDRIVE` that no drive has, or `A:` or `B:` for a removable device when one of them is free.
+Its file system starts at its first sector: the kernel reads no partition table on a driver's device. The kernel mounts
+FAT, exFAT and its other file systems on it as on any disk, and `FORMAT` formats it, as a hard disk, when it has none
+yet. Through the drive letter, programs read and write its files, and its sectors with the drive IOCTLs.
 
 The driver fills in a `dos64_block_device`:
 
 `name`:: For the kernel's messages and the list of disks, such as `ram0`, unique among DOS64's disks, at most 15
-characters.
+characters: a longer one is refused, not cut.
 `context`:: A pointer given back to each of its functions.
 `sector_size`, `sectors`:: The size of a sector in bytes, and how many there are; neither may be 0.
 `removable`:: The media may be taken out, as a floppy disk's. The kernel then writes the sectors it is given to the
@@ -203,16 +205,19 @@ cache and written later, as DOS64's own hard disks have.
 that cannot be written.
 
 `dos64k_add_block_device()` adds the device and gives it its drive: the drive, 2 for `C:`, or a negated `DOS64_E_*`
-code, `-DOS64_E_INVALID_PARAMETER` when `read`, `sector_size`, `sectors` or `name` is missing, `-DOS64_E_TOO_MANY_OPEN`
-when a disk has the name already or the kernel's table of disks is full, and `-DOS64_E_INVALID_DRIVE` when no letter up
-to `LASTDRIVE` is free. The kernel copies the name, but keeps the pointer to the structure.
+code, `-DOS64_E_INVALID_PARAMETER` when `read`, `sector_size`, `sectors` or `name` is missing or the name is longer than
+15 characters, `-DOS64_E_FILE_EXISTS` when a disk has the name already, `-DOS64_E_TOO_MANY_OPEN` when the kernel's table
+of disks is full, and `-DOS64_E_INVALID_DRIVE` when no letter up to `LASTDRIVE` is free. On an error the kernel keeps
+nothing of the device, and the driver may free it. The kernel copies the name, but keeps the pointer to the structure.
 
-The kernel calls `read` and `write` in a program's system call, through its disk cache, and from deferred work, when
-the cache writes what it kept. The sectors are within the device, as the kernel checks them first. The buffer is the
+The kernel calls `read` and `write` in a program's system call, through its disk cache, and from deferred work, when the
+cache writes what it kept. The sectors are within the device, as the kernel checks them first. The buffer is the
 kernel's, or the program's own for long transfers, which go around the cache: a driver that moves the sectors by DMA
 finds each page's physical address with `dos64k_physical()`, or copies them through memory of its own from
-`dos64k_dma_alloc()`. They may wait for the device. Whatever error code they give, the program sees a general failure
-on the drive, as the kernel does not pass a driver's code on.
+`dos64k_dma_alloc()`. They may wait for the device. `-DOS64_E_NOT_READY`, `-DOS64_E_WRITE_PROTECT`, `-DOS64_E_SEEK`,
+`-DOS64_E_TIMED_OUT` and `-DOS64_E_NOT_SUPPORTED` keep their meaning for a program that reads or writes the drive's
+sectors, or a file on the drive; any other code is a general failure. A program without a critical error handler of
+its own shows DOS's prompt for them, as "Not ready reading drive A" and "Abort, Retry, Ignore, Fail?".
 
 The drive IOCTLs that format floppy disks track by track, which `FORMAT` uses on DOS64's floppy drives and USB floppy
 drives, are the kernel's floppy drivers' only: on a driver's drive, removable or not, they fail with

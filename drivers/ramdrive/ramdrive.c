@@ -130,9 +130,9 @@ static bool next_number(const char **p, uint64_t *value)
 static void say(bool quiet, const char *text)
 {
     if(quiet)
-        dos64k_log(text);
+        dos64k_log("%s", text);
     else
-        dos64k_print(text);
+        dos64k_print("%s", text);
 }
 
 int DriverEntry(const dos64_driver_info *info)
@@ -162,8 +162,7 @@ int DriverEntry(const dos64_driver_info *info)
 
             if(s != 'e' && s != 'a' && s != 'q')
             {
-                dos64k_format(line, sizeof(line), "RAMDRIVE: invalid switch - %s", p);
-                dos64k_print(line);
+                dos64k_print("RAMDRIVE: invalid switch - %s", p);
                 return -DOS64_E_INVALID_PARAMETER;
             }
 
@@ -174,8 +173,7 @@ int DriverEntry(const dos64_driver_info *info)
 
         if(numbers == 3 || !next_number(&p, &value))
         {
-            dos64k_format(line, sizeof(line), "RAMDRIVE: invalid parameter - %s", p);
-            dos64k_print(line);
+            dos64k_print("RAMDRIVE: invalid parameter - %s", p);
             return -DOS64_E_INVALID_PARAMETER;
         }
 
@@ -192,8 +190,7 @@ int DriverEntry(const dos64_driver_info *info)
     // MS-DOS's sizes, and DOS64's larger disks; 128 and 256-byte sectors, which FAT has no room for, become 512.
     if(kib < MIN_KIB || kib > MAX_KIB)
     {
-        dos64k_format(line, sizeof(line), "RAMDRIVE: the disk size is from %u to %u KB", MIN_KIB, MAX_KIB);
-        dos64k_print(line);
+        dos64k_print("RAMDRIVE: the disk size is from %u to %u KB", MIN_KIB, MAX_KIB);
         return -DOS64_E_INVALID_PARAMETER;
     }
 
@@ -231,8 +228,7 @@ int DriverEntry(const dos64_driver_info *info)
         if(!(disk->chunks[i] = dos64k_alloc(CHUNK)))
         {
             free_disk(disk);
-            dos64k_format(line, sizeof(line), "RAMDRIVE: insufficient memory for %u KB", (unsigned)kib);
-            dos64k_print(line);
+            dos64k_print("RAMDRIVE: insufficient memory for %u KB", (unsigned)kib);
             return -DOS64_E_NO_MEMORY;
         }
 
@@ -253,28 +249,37 @@ int DriverEntry(const dos64_driver_info *info)
         return -DOS64_E_GENERAL_FAILURE;
     }
 
-    // ram0, ram1 and so on: the first name no other disk has.
-    static char               names[10][8];
-    dos64_block_device        block = {.context     = disk,
-                                       .sector_size = disk->sector_size,
-                                       .sectors     = disk->bytes / sector_size,
-                                       .read        = disk_read,
-                                       .write       = disk_write};
-    static dos64_block_device blocks[10];
-    int                       drive = -DOS64_E_GENERAL_FAILURE;
+    // ram0, ram1 and so on: the first name no other disk has. Each DEVICE= line loads an image of its own, with its
+    // own copy of these.
+    static char               name[8];
+    static dos64_block_device block;
+    int                       drive = -DOS64_E_FILE_EXISTS;
 
-    for(int n = 0; n < 10 && drive < 0; n++)
+    block = (dos64_block_device){.name        = name,
+                                 .context     = disk,
+                                 .sector_size = disk->sector_size,
+                                 .sectors     = disk->bytes / sector_size,
+                                 .read        = disk_read,
+                                 .write       = disk_write};
+
+    // Another name only when this one is taken, which a kernel older than ABI 13 told as a full table.
+    for(int n = 0; n < 10 && (drive == -DOS64_E_FILE_EXISTS || (info->abi < 13 && drive == -DOS64_E_TOO_MANY_OPEN));
+        n++)
     {
-        dos64k_format(names[n], sizeof(names[n]), "ram%d", n);
-        blocks[n]      = block;
-        blocks[n].name = names[n];
-        drive          = dos64k_add_block_device(&blocks[n]);
+        dos64k_format(name, sizeof(name), "ram%d", n);
+        drive = dos64k_add_block_device(&block);
     }
 
     if(drive < 0)
     {
-        free_disk(disk);
-        dos64k_print("RAMDRIVE: no drive letter is free");
+        // A kernel older than ABI 13 kept a disk it gave no letter to, and may still read it: its memory stays.
+        if(info->abi >= 13 || drive != -DOS64_E_INVALID_DRIVE) free_disk(disk);
+
+        if(drive == -DOS64_E_INVALID_DRIVE)
+            dos64k_print("RAMDRIVE: no drive letter is free");
+        else
+            dos64k_print("RAMDRIVE: the disk could not be added");
+
         return drive;
     }
 

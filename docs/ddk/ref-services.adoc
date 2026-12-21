@@ -46,6 +46,11 @@ The line has at most 255 characters, and `format` ends it without a newline. The
 `x`, `X`, `c`, `s`, `p` and `%`, with flags, width and precision, and the length modifiers `hh`, `h`, `l`, `ll`, `j`,
 `z` and `t`; there is no floating point, which a driver does not use. A NULL string prints `(null)`.
 
+The compiler checks the arguments against `format`, as it does for `printf`, and warns of one whose type is not the one
+its conversion takes, as an `int` for `%llu`, and of a `format` that is not a string literal. Text that is not the
+driver's own, as its command line, is never the format: it goes in an argument, as `dos64k_log("%s", text)`, as a `%`
+in it would take an argument that is not there.
+
 The line is written whole with interrupts off, so a driver may log from anywhere, an interrupt handler included.
 --
 
@@ -89,7 +94,8 @@ The line starts at the beginning of one, after a new line when the cursor is not
 later speaks in the middle of a program's output, and ends with a carriage return and a line feed, so `format` has none.
 
 It is what a driver says as it loads: a line that starts with the driver's file name, as `NE2000.SYS: ...`, which the
-driver leaves out when its command line has `/Q`. It writes to the screen, and is not for an interrupt handler.
+driver leaves out when its command line has `/Q`. It writes to the screen, and is not for an interrupt handler. The
+compiler checks its arguments, as it does those of `dos64k_log`.
 --
 
 See Also::

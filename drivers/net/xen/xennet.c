@@ -484,7 +484,12 @@ const char dos64_link_name[] = DOS64_LINK_NAME;
 /** Finds Xen and its vifs, and brings each one up. */
 int DriverEntry(const dos64_driver_info *info)
 {
-    if(info->abi < DOS64_DRIVER_ABI) return -DOS64_E_BAD_FORMAT;
+    // ABI 8 brought a vector of the driver's own, which Xen's event channel upcall needs.
+    if(info->abi < 8)
+    {
+        dos64k_print("XENNET.SYS: needs a DOS64 kernel of driver ABI 8 or later; this one is of ABI %u", info->abi);
+        return -DOS64_E_NOT_SUPPORTED;
+    }
 
     dos64_parse_arguments(info->arguments);
 

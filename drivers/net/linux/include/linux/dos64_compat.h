@@ -1088,15 +1088,21 @@ void dos64_parse_arguments(const char *arguments);
 #define DOS64_LINK_NAME DRV_NAME
 #endif
 
-#define module_pci_driver(driver)                                      \
-    const char dos64_link_name[] = DOS64_LINK_NAME;                    \
-    int        DriverEntry(const dos64_driver_info *info)              \
-    {                                                                  \
-        if(info->abi < DOS64_DRIVER_ABI) return -DOS64_E_BAD_FORMAT;   \
-        dos64_parse_arguments(info->arguments);                        \
-        int cards = pci_register_driver(&(driver));                    \
-        if(cards <= 0) dos64k_log("%s: no card found", (driver).name); \
-        return cards > 0 ? 0 : -DOS64_E_FILE_NOT_FOUND;                \
+#define module_pci_driver(driver)                                                                        \
+    const char dos64_link_name[] = DOS64_LINK_NAME;                                                      \
+    int        DriverEntry(const dos64_driver_info *info)                                                \
+    {                                                                                                    \
+        /* ABI 5 brought reading a card's firmware and lines on the console, which linux.c uses. */      \
+        if(info->abi < 5)                                                                                \
+        {                                                                                                \
+            dos64k_print("%s.SYS: needs a DOS64 kernel of driver ABI 5 or later; this one is of ABI %u", \
+                         dos64_link_name, info->abi);                                                    \
+            return -DOS64_E_NOT_SUPPORTED;                                                               \
+        }                                                                                                \
+        dos64_parse_arguments(info->arguments);                                                          \
+        int cards = pci_register_driver(&(driver));                                                      \
+        if(cards <= 0) dos64k_log("%s: no card found", (driver).name);                                   \
+        return cards > 0 ? 0 : -DOS64_E_FILE_NOT_FOUND;                                                  \
     }
 
 #endif  // DOS64_LINUX_COMPAT_H

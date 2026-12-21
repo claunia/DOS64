@@ -101,34 +101,42 @@ stays loaded.
 When it cannot work, because its hardware is not there, an argument is wrong or there is not the memory it needs, it
 returns a negated `DOS64_E_*` code, from `<dos64/syscalls.h>`, and DOS64 unloads it: it unmaps the image and frees
 its memory at once. Before returning an error, the driver gives back everything it took: the interrupt handlers it
-installed, the timers it added, the memory and the PCI functions' interrupts. The kernel undoes none of it, and a
-handler or a timer left behind would call code that is no longer there. A driver adds its devices last, as there is
-no function to take a character or a block device away: once one is added, `DriverEntry()` returns 0.
+installed, the timers it added, its network cards, audio devices and USB registration, the memory and the PCI
+functions' interrupts. The kernel cannot take any of them back, as only the driver knows how to quiet its hardware
+first: it keeps count of what the driver registers and takes back while `DriverEntry()` runs, and when something is
+left at its end, it does not unmap the image, which stays in memory as a driver that loaded does, so that a handler or
+a timer left behind still finds its code. Work deferred with `dos64k_defer()` and USB endpoints listened to count as
+left, as they cannot be taken back. A driver adds its character and block devices last, as there is no function to
+take one away: once one is added, `DriverEntry()` returns 0.
 
-The code a driver returns decides what `DEVLOAD` tells the user:
+`DEVLOAD` tells whether the file could be loaded, and whether `DriverEntry()` refused to start:
 
 [cols="2,3",options="header"]
 |===
-|`DriverEntry()` returns |`DEVLOAD` says
+|What went wrong |`DEVLOAD` says
 
-|`-DOS64_E_FILE_NOT_FOUND`, `-DOS64_E_PATH_NOT_FOUND`
+|The file is not there
 |`not found`
 
-|`-DOS64_E_BAD_FORMAT`
+|The file is not a DOS64 driver, as a program, a DLL or an MS-DOS driver is not
 |`not a DOS64 driver`
 
-|`-DOS64_E_PROC_NOT_FOUND`
+|The driver needs a function this kernel does not have
 |`needs a kernel function DOS64 does not have`
 
-|`-DOS64_E_NO_MEMORY`
+|There is not the memory to load it
 |`not enough memory`
 
-|any other negative number
+|The file cannot be read
+|`it cannot be read`
+
+|`DriverEntry()` returned an error, whatever its code
 |`the driver did not start`
 |===
 
-As these words are short, a driver says why it did not load in its own words, with `dos64k_print()`, before it
-returns.
+The program that loaded the driver gets `DOS64_E_DLL_INIT_FAILED` for a driver that refused to start, and the kernel's
+log has the code `DriverEntry()` returned. As the words of `DEVLOAD` are short, a driver says why it did not load in its
+own words, with `dos64k_print()`, before it returns.
 
 === Unloading
 
@@ -159,12 +167,15 @@ the interface does. A kernel tells its own in `info->abi`:
 |10 |Audio devices.
 |11 |Local time in the time zone, and back.
 |12 |Network printers.
+|13 |A block device the kernel refuses leaves nothing behind; a removable one may take A: or B:.
 |===
 
 A missing function already keeps a driver from loading, so the version is for what the linker cannot see: a
 function whose behaviour changed, as `dos64k_pci_interrupt()`, which polls a function without MSI or MSI-X on a
 kernel before ABI 8 and uses its INTx line from ABI 8 on, or a member of a structure a newer kernel reads. A driver
-checks the version it was written for, says what it needs and returns:
+compares the version with the oldest it can work with, not with `DOS64_DRIVER_ABI`, which is the newest its header
+knows: a driver built for ABI 13 that needs nothing after ABI 5 loads on a kernel of ABI 5. When the kernel is too old,
+the driver says what it needs and returns an error, as `DOS64_E_NOT_SUPPORTED`:
 
 [source,c]
 ----
@@ -178,8 +189,9 @@ int DriverEntry(const dos64_driver_info *info)
     // dos64k_print() and dos64k_format() came with ABI 5.
     if(info->abi < 5)
     {
-        dos64k_log("MYDRV.SYS needs a newer DOS64");
-        return -DOS64_E_BAD_FORMAT;
+        dos64k_log("MYDRV.SYS needs a DOS64 of driver ABI 5, not %u",
+                   info->abi);
+        return -DOS64_E_NOT_SUPPORTED;
     }
 
     // The strings last only until the next driver loads.
