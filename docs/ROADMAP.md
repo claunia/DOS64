@@ -1469,10 +1469,10 @@ licenses.
       CCMP (D292), to be tried on real hardware
 - [ ] `RTW88.SYS` at 802.11n and ac's rates: the firmware's rate adaptation (its RA and media status H2C commands),
       HT and VHT capabilities, QoS data and aggregation; then 40 and 80 MHz channels
-- [ ] Wi-Fi on PCI Express: Intel's AX200/AX210 family (`8086:2725`, seen on real hardware), with linux-firmware's
+- [x] Wi-Fi on PCI Express: Intel's AX200/AX210 family (`8086:2725`, seen on real hardware), with linux-firmware's
       iwlwifi microcode, in `IWX.SYS`, ported from OpenBSD's `iwx` (D293): the AX200 and AX210 brought up (microcode,
       ALIVE, platform NVM, NVM and channels) and listening for the 802.11 layer's scan, to be tried on real hardware
-- [ ] `IWX.SYS` joins open and WPA2-Personal networks (D293): a station of the network as OpenBSD's `iwx_auth()` and
+- [x] `IWX.SYS` joins open and WPA2-Personal networks (D293): a station of the network as OpenBSD's `iwx_auth()` and
       `iwx_run()` make it, the access point's parameters read from its frames, the firmware's rate scaling, CCMP in the
       802.11 layer; to be tried on real hardware, then DHCP and PING through it
 - [ ] CCMP in `IWX.SYS`'s firmware: ADD_STA_KEY (OpenBSD's `iwx_add_sta_key()`) through ABI 15's `set_key` and
