@@ -57,6 +57,8 @@ A setting left at its default has no line.
 Loader, LOADER.INI on the volume the loader starts from:
 Start-up log      log=: the serial port COM1, the screen, both, or nowhere.
                   Off COM1, it is offered in Serial ports.
+Start-up logo     logo=: DOS64's, C:\LOGO.SYS, none, or another BMP picture
+                  on C:, which a page of its own asks for.
 Graphics mode     resolution=: the firmware's mode, or a size the loader
                   takes the closest mode to.
 Firmware's runtime services

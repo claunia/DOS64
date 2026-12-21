@@ -19,7 +19,7 @@
 /**
  * @file loader.c
  * @brief CONFIGURE's Loader category: LOADER.INI's settings, where the loader is (D262): where the log goes, the
- * graphics mode, the firmware's runtime services and the EDID dump.
+ * start-up logo (D271), the graphics mode, the firmware's runtime services and the EDID dump.
  *
  * LOADER.INI's settings may sit under any section; a setting at its default has no line. Where the log goes decides
  * whether the Serial ports category offers COM1.
@@ -44,6 +44,13 @@ enum
 
 static const char *const log_values[] = {"serial", "screen", "both", "none"};
 
+enum
+{
+    LOGO_DOS64,  ///< C:\LOGO.SYS, the default.
+    LOGO_NONE,
+    LOGO_OTHER,
+};
+
 static struct
 {
     unsigned log, was_log;
@@ -53,7 +60,10 @@ static struct
     int      mode, was_mode;
     unsigned runtime, was_runtime;  ///< 0 on, 1 off.
     unsigned edid, was_edid;        ///< 0 no, 1 dump.
-    char     now[32];               ///< The mode in use, as the kernel has it.
+    unsigned logo, was_logo;        ///< LOGO_*.
+    char     picture[128];          ///< LOGO_OTHER's file, as C:\PATH.
+    char     was_picture[128];
+    char     now[32];  ///< The mode in use, as the kernel has it.
 } c;
 
 bool configure_log_serial(void) { return c.log == LOG_SERIAL || c.log == LOG_BOTH; }
@@ -98,6 +108,24 @@ static void read(void)
     c.runtime = config_ini_value(ini, NULL, "runtime", value, sizeof(value)) && !dos64_stricmp(value, "off");
     c.edid    = config_ini_value(ini, NULL, "edid", value, sizeof(value)) && !dos64_stricmp(value, "dump");
 
+    // logo= is a file on C:, the drive DOS64 starts from, or off; without it, C:\LOGO.SYS.
+    char picture[128];
+
+    snprintf(c.picture, sizeof(c.picture), "C:\\LOGO.SYS");
+
+    if(config_ini_value(ini, NULL, "logo", picture, sizeof(picture)))
+    {
+        const char *path = picture[0] && picture[1] == ':' ? picture + 2 : picture;
+
+        if(!dos64_stricmp(picture, "off"))
+            c.logo = LOGO_NONE;
+        else if(dos64_stricmp(path, "\\LOGO.SYS"))
+        {
+            c.logo = LOGO_OTHER;
+            snprintf(c.picture, sizeof(c.picture), "C:%s", path);
+        }
+    }
+
     // The framebuffer's own mode is the one the loader chose.
     for(int64_t m = dos64_video_next_mode(-1); m >= 0; m = dos64_video_next_mode(m))
     {
@@ -111,6 +139,8 @@ static void read(void)
     c.was_mode    = c.mode;
     c.was_runtime = c.runtime;
     c.was_edid    = c.edid;
+    c.was_logo    = c.logo;
+    snprintf(c.was_picture, sizeof(c.was_picture), "%s", c.picture);
 }
 
 static int log_page(bool first)
@@ -140,6 +170,57 @@ static int mode_page(bool first)
              c.now[0] ? c.now : "not known");
 
     return configure_list_page("Graphics mode", explanation, "The mode:", c.modes, c.mode_count, &c.mode, first);
+}
+
+static int logo_page(bool first)
+{
+    static const char *const choices[] = {"&DOS64's, C:\\LOGO.SYS (the default)", "&No logo: logo=off",
+                                          "&Another picture, chosen next"};
+
+    return configure_choice_page(
+        "Start-up logo",
+        "While DOS64 starts, a logo covers the screen until the first prompt, a program that needs the screen, or "
+        "Esc, which shows what was written behind it. It is a BMP picture on C:, the drive DOS64 starts from: "
+        "DOS64's own, C:\\LOGO.SYS, unless another is chosen. With the start-up log on the screen there is no logo. "
+        "LOADER.INI's logo= keeps it.",
+        "The logo:", choices, 3, &c.logo, first);
+}
+
+static bool other_logo(void) { return c.logo == LOGO_OTHER; }
+
+/** A picture on C:, the drive DOS64 starts from, which is there. */
+static bool valid_picture(const char *value, char *why, size_t why_size)
+{
+    const char *path = value[0] && value[1] == ':' ? value + 2 : value;
+    char        here[160];
+
+    if((value[1] == ':' && (value[0] | 0x20) != 'c') || path[0] != '\\')
+    {
+        snprintf(why, why_size, "Type the picture's whole path on C:, such as C:\\PICTURES\\LOGO.BMP.");
+        return false;
+    }
+
+    // C: is the drive DOS64 started from, whichever letter it has now.
+    snprintf(here, sizeof(here), "%c:%s", configure.boot, path);
+
+    if(dos64_get_attributes(here) < 0)
+    {
+        snprintf(why, why_size, "%s is not there.", here);
+        return false;
+    }
+
+    return true;
+}
+
+static int picture_page(bool first)
+{
+    return configure_field_page(
+        "Start-up logo's picture",
+        "The picture covering the screen while DOS64 starts: a BMP file, not compressed, of 1, 4, 8, 24 or 32 bits a "
+        "pixel, up to 4096 pixels each way, which most paint programs write. It is shown centred on black, made "
+        "smaller when it is wider than two thirds of the screen or taller than half of it. It has to be on C:, the "
+        "drive DOS64 starts from.",
+        "The picture:", c.picture, sizeof(c.picture), valid_picture, first);
 }
 
 static int runtime_page(bool first)
@@ -186,13 +267,27 @@ static void apply(void)
     if(c.runtime != c.was_runtime) put("runtime", c.runtime ? "off" : NULL);
 
     if(c.edid != c.was_edid) put("edid", c.edid ? "dump" : NULL);
+
+    if(c.logo != c.was_logo || (c.logo == LOGO_OTHER && dos64_stricmp(c.picture, c.was_picture)))
+    {
+        char picture[sizeof(c.picture) + 2];
+
+        // Always on C:, the only drive the loader knows; DOS64's own, C:\LOGO.SYS, is the default, which needs no line.
+        snprintf(picture, sizeof(picture), "C:%s", c.picture[1] == ':' ? c.picture + 2 : c.picture);
+
+        bool other = c.logo == LOGO_OTHER && dos64_stricmp(picture, "C:\\LOGO.SYS");
+
+        put("logo", c.logo == LOGO_NONE ? "off" : other ? picture : NULL);
+    }
 }
 
 static const configure_page pages[] = {
-    {               "Start-up log",     log_page, NULL},
-    {              "Graphics mode",    mode_page, NULL},
-    {"Firmware's runtime services", runtime_page, NULL},
-    {             "Display's EDID",    edid_page, NULL},
+    {               "Start-up log",     log_page,       NULL},
+    {              "Start-up logo",    logo_page,       NULL},
+    {    "Start-up logo's picture", picture_page, other_logo},
+    {              "Graphics mode",    mode_page,       NULL},
+    {"Firmware's runtime services", runtime_page,       NULL},
+    {             "Display's EDID",    edid_page,       NULL},
 };
 
 const configure_subject configure_loader = {"Loader", read, apply, pages, sizeof(pages) / sizeof(pages[0])};

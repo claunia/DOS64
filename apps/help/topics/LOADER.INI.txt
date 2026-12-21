@@ -32,6 +32,12 @@ Settings:
                            kernel does without them.
   edid=dump                Writes every EDID the firmware gives, the
                            display's description, to \EFI\DOS64.
+  logo=C:\LOGO.SYS         Covers the screen with DOS64's logo while it
+                           starts. This is also what happens without the
+                           setting.
+  logo=C:\path\FILE.BMP    Covers it with another picture, a BMP file on C:.
+  logo=off                 Shows no logo: what DOS64 writes while it starts
+                           is seen.
 .page Notes
 resolution: the graphics mode cannot change once DOS64 runs, so the loader
 picks it before it starts the kernel. Firmware lists every mode the graphics
@@ -74,6 +80,18 @@ EDIDnA.BIN for the one in use and EDIDnD.BIN for the monitor's, n counting
 the handles that have one, and notes in its log what it wrote. SYSINFO's
 Video page shows the display as the EDID DOS64 uses describes it.
 
+logo: as MS-DOS 7 did with its LOGO.SYS, a picture covers the screen while
+DOS64 starts, centred on black, until the first prompt, a program that asks
+for a key or takes the screen, or Esc, which shows what was written behind
+it. The picture is a BMP file, not compressed, of 1, 4, 8, 24 or 32 bits a
+pixel (32 bits with transparency laid over black), up to 4096 pixels each
+way; it is made smaller when it is wider than two thirds of the screen or
+taller than half of it. C: is the drive DOS64 starts from, the one holding
+DOS64.SYS, the only drive the loader knows: another letter is not taken.
+DOS64's own logo is C:\LOGO.SYS, a read-only, hidden and system file, which
+SYS copies with DOS64.SYS. With log=screen or log=both there is no logo, as
+the log is to be seen.
+
 LOADER.INI is read before DOS64.SYS is loaded, so it is on the loader's own
 volume. As the EFI System partition gets no drive letter in DOS64, the file
 is best changed with CONFIGURE, in its Loader category, which finds the
@@ -94,3 +112,6 @@ Related: <BOOT>, <SYS>, <CONFIGURE>, <MODE>, <CONFIG.SYS>
   edid=dump
     Writes the display's EDIDs to \EFI\DOS64, to see what the firmware
     gives.
+
+  logo=C:\PICTURES\SUNSET.BMP
+    Shows SUNSET.BMP while DOS64 starts, in place of DOS64's logo.

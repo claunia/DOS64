@@ -4990,3 +4990,8 @@ keyboard before anything else sees it, and goes no further. Taking it away only 
 interrupt; the screen's next redraw draws every cell again, and frees the logo's pages. Tested in QEMU: the logo
 stayed through a DELAY 20 in AUTOEXEC.BAT and left at the prompt, the line AUTOEXEC.BAT wrote behind it then shown;
 Esc in the middle of the DELAY showed it at once, and the DELAY went on.
+
+CONFIGURE's Loader category asks for it: DOS64's logo, none, or another picture, whose path on C: a page of its own
+takes, checked on the drive DOS64 started from; DOS64's own logo writes no line. `C:\LOGO.SYS` and `C:\DOS64.SYS` are
+read-only, hidden and system files, as DOS's own system files were, on every image mkimage makes and where SYS puts
+them; SYS copies LOGO.SYS with DOS64.SYS when the source has one.
