@@ -291,8 +291,8 @@ int main(int argc, char **argv)
     }
 
     if(r.lost_clusters)
-        printf("%llu lost allocation units found in %llu chains.\n", (unsigned long long)r.lost_clusters,
-               (unsigned long long)r.lost_chains);
+        printf("%llu lost allocation unit%s found in %llu chain%s.\n", (unsigned long long)r.lost_clusters,
+               r.lost_clusters == 1 ? "" : "s", (unsigned long long)r.lost_chains, r.lost_chains == 1 ? "" : "s");
 
     if(r.errors) printf("\n");
 
