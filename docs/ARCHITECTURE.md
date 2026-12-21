@@ -5289,4 +5289,6 @@ kept open while the iPhone is plugged in. With it, the iPhone 16 Pro Max on iOS 
 CDC-NCM transfer blocks, each starting with NTH16's signature, as Linux's ipheth takes them in its NCM mode, and takes
 the host's frames as they are; IPHETH.SYS reads a transfer that starts with the signature as USBNET.SYS reads a CDC-NCM
 device's, and any other as a frame behind 2 bytes of padding, in receive slots of 16 KiB. An iPhone answering
-InvalidHostID has forgotten the computer, and is listed so until it is paired again.
+InvalidHostID has forgotten the computer, and is listed so until it is paired again. The iPhone's DNS server,
+172.20.10.1, answers DOS64's resolver as any other: it refused only example.com and www.example.com, whatever the
+query's shape, as its own resolver refuses them, while www.google.com, github.com and apple.com resolved.
