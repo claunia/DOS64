@@ -17,9 +17,10 @@ steps through it a line at a time, and @file reads another COMMAND.INI. See
 <COMMAND> for all of them.
 
 If the program cannot be run, DOS64 says "Bad or missing Command
-Interpreter". If the shell ends, DOS64 says so and its own console takes
-over. With F5 at start-up the SHELL line is not read, and the default shell
-runs.
+Interpreter"; if the shell ends, DOS64 says so. Either way it then asks for
+the command interpreter to start instead, such as C:\COMMAND.COM /P, until
+one starts. With F5 at start-up the SHELL line is not read, and the default
+shell runs.
 
 Related: <CONFIG.SYS>, <COMMAND>, <AUTOEXEC.BAT>, <COMMAND.INI>
 .page Examples

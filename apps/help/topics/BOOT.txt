@@ -82,8 +82,8 @@ second wait (only keys pressed earlier count), and SWITCHES=/N takes away
 F5 and F8 altogether.
 
 If the shell cannot be started, the kernel says "Bad or missing Command
-Interpreter". When the shell ends, the kernel says so and its own console
-takes over.
+Interpreter"; when the shell ends, it says so. Either way it then asks for
+the command interpreter to start instead, such as C:\COMMAND.COM /P.
 
 Related: <LOADER.INI>, <CONFIG.SYS>, <AUTOEXEC.BAT>, <SYS>, <FDISK>,
 <COMMAND>

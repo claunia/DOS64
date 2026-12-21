@@ -64,7 +64,6 @@
 #include "core/power.h"
 #include "core/powersave.h"
 #include "core/redirect.h"
-#include "core/session.h"
 #include "core/sockets.h"
 #include "core/startup.h"
 #include "core/syscall.h"
@@ -272,8 +271,4 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     klog("kernel", "DOS64: kernel ready");
 
     startup_shell();
-
-    if(framebuffer_available()) session_run();
-
-    kernel_idle();
 }

@@ -30,9 +30,9 @@
 void startup_config(void);
 
 /**
- * Runs SHELL=, by default \COMMAND.COM /P on the boot drive, with the first program's environment. Returns, having
- * said why, when there is none or it ends, for the kernel's own console to take over.
+ * Runs SHELL=, by default \COMMAND.COM /P on the boot drive, with the first program's environment. When there is none
+ * or it ends, it says why and asks for the command interpreter to start instead, as DOS did; it never returns.
  */
-void startup_shell(void);
+_Noreturn void startup_shell(void);
 
 #endif  // DOS64_KERNEL_CORE_STARTUP_H

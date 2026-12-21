@@ -919,6 +919,37 @@ static void run_installs(void)
     settings.starting = 0;
 }
 
+/**
+ * Asks for the command interpreter to start instead, as DOS did after "Bad or missing Command Interpreter", until a
+ * line is typed: it takes SHELL='s place, a program and its switches.
+ */
+static void ask_shell(void)
+{
+    for(;;)
+    {
+        con_print("Type the command interpreter to start, such as C:\\COMMAND.COM /P:\r\n");
+
+        int length = con_read_line(settings.shell, sizeof(settings.shell) - 1, true);
+
+        con_print("\r\n");
+
+        if(length <= 0) continue;
+
+        settings.shell[length] = '\0';
+
+        size_t blanks = 0;
+
+        while(settings.shell[blanks] == ' ' || settings.shell[blanks] == '\t') blanks++;
+
+        if(!settings.shell[blanks]) continue;
+
+        base_memmove(settings.shell, settings.shell + blanks, (size_t)length - blanks + 1);
+        klog("config", "shell typed: %s", settings.shell);
+
+        return;
+    }
+}
+
 void startup_shell(void)
 {
     char program[260];
@@ -930,14 +961,19 @@ void startup_shell(void)
         base_snprintf(settings.shell, sizeof(settings.shell), "%c:\\COMMAND.COM /P", 'A' + (boot >= 0 ? boot : 2));
     }
 
-    const char *arguments = split_command(settings.shell, program, sizeof(program));
+    for(;;)
+    {
+        const char *arguments = split_command(settings.shell, program, sizeof(program));
 
-    klog("config", "shell: %s", settings.shell);
+        klog("config", "shell: %s", settings.shell);
 
-    int64_t result = exec_run(program, arguments, NULL);
+        int64_t result = exec_run(program, arguments, NULL);
 
-    if(result < 0)
-        say("Bad or missing Command Interpreter: %s", program);
-    else
-        say("The command interpreter ended");
+        if(result < 0)
+            say("Bad or missing Command Interpreter: %s", program);
+        else
+            say("The command interpreter ended");
+
+        ask_shell();
+    }
 }
