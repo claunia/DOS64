@@ -1,0 +1,717 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The C library's book: the entries of <wchar.h>'s strings and conversions.
+
+== Wide String Functions
+
+The functions of `<wchar.h>` described here copy, compare, search and measure wide strings, convert between them and
+UTF-8, and convert the numbers they hold. A `wchar_t` has 32 bits and holds a Unicode character, so that a wide string
+holds a character in each of its elements; multibyte strings, as DOS64's file names and the console's text, are UTF-8.
+The wide streams of `<wchar.h>` are described with the other streams.
+
+[.function]
+=== wcscpy, wcsncpy
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <wchar.h>
+wchar_t *wcscpy(wchar_t *restrict s1, const wchar_t *restrict s2);
+wchar_t *wcsncpy(wchar_t *restrict s1, const wchar_t *restrict s2,
+                 size_t n);
+----
+
+Description::
+The `wcscpy` function copies the wide string `s2`, its terminating zero included, to `s1`, as `strcpy` copies a string.
+`wcsncpy` copies `n` wide characters: those of `s2`, then zeros up to `n`; when `s2` has `n` or more, `s1` gets no
+terminating zero. The wide strings must not overlap; when they do, the result is undefined.
+
+Returns::
+`s1`.
+
+See Also::
+`wcpcpy`, `wcslcpy`, `strcpy`
+
+Standard::
+ISO C, from C95.
+
+[.function]
+=== wcpcpy, wcpncpy
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <wchar.h>
+wchar_t *wcpcpy(wchar_t *restrict s1, const wchar_t *restrict s2);
+wchar_t *wcpncpy(wchar_t *restrict s1, const wchar_t *restrict s2,
+                 size_t n);
+----
+
+Description::
+The `wcpcpy` and `wcpncpy` functions copy as `wcscpy` and `wcsncpy` do, and give where the copy ends, so that a program
+appends to it without measuring it again.
+
+Returns::
+`wcpcpy`: a pointer to the terminating zero of `s1`; `wcpncpy`: to the first zero it wrote, or past the `n` wide
+characters when it wrote none.
+
+See Also::
+`wcscpy`
+
+Standard::
+POSIX.
+
+[.function]
+=== wcslcpy, wcslcat
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <wchar.h>
+size_t wcslcpy(wchar_t *restrict s1, const wchar_t *restrict s2,
+               size_t n);
+size_t wcslcat(wchar_t *restrict s1, const wchar_t *restrict s2,
+               size_t n);
+----
+
+Description::
+The `wcslcpy` function copies the wide string `s2` to `s1`, of room for `n` wide characters, as much of it as fits with
+a terminating zero. `wcslcat` appends `s2` to the wide string in `s1` in the same way. Unlike `wcsncpy`, they always end
+`s1` with a zero when `n` is not 0, and write nothing more.
+
+Returns::
+The length of the string they tried to make: that of `s2` for `wcslcpy`, and those of `s1` and `s2` together for
+`wcslcat`. When it is `n` or more, the string was cut.
+
+See Also::
+`wcscpy`, `wcscat`
+
+Standard::
+POSIX.
+
+[.function]
+=== wcscat, wcsncat
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <wchar.h>
+wchar_t *wcscat(wchar_t *restrict s1, const wchar_t *restrict s2);
+wchar_t *wcsncat(wchar_t *restrict s1, const wchar_t *restrict s2,
+                 size_t n);
+----
+
+Description::
+The `wcscat` function appends the wide string `s2` to the wide string `s1`, as `strcat` does; `wcsncat` appends at most
+`n` wide characters of it, and always a terminating zero. The wide strings must not overlap; when they do, the result is
+undefined.
+
+Returns::
+`s1`.
+
+See Also::
+`wcslcat`, `strcat`
+
+Standard::
+ISO C, from C95.
+
+[.function]
+=== wcscmp, wcsncmp
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <wchar.h>
+int wcscmp(const wchar_t *s1, const wchar_t *s2);
+int wcsncmp(const wchar_t *s1, const wchar_t *s2, size_t n);
+----
+
+Description::
+The `wcscmp` function compares the wide strings `s1` and `s2`, wide character by wide character, the first that differ
+deciding, as `strcmp` does; `wcsncmp` compares at most their first `n`.
+
+Returns::
+Less than, equal to or greater than 0, as `s1` is less than, equal to or greater than `s2`.
+
+See Also::
+`wcscoll`, `wmemcmp`, `strcmp`
+
+Standard::
+ISO C, from C95.
+
+[.function]
+=== wcscoll, wcsxfrm
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <wchar.h>
+int wcscoll(const wchar_t *s1, const wchar_t *s2);
+size_t wcsxfrm(wchar_t *restrict s1, const wchar_t *restrict s2,
+               size_t n);
+----
+
+Description::
+The `wcscoll` function compares the wide strings `s1` and `s2` in the order of the locale's collation, and `wcsxfrm`
+transforms `s2` into `s1`, of `n` wide characters, so that `wcscmp` orders transformed strings as `wcscoll` does, as
+`strcoll` and `strxfrm` do for strings. In the `"C"` locale, the library's only one, `wcscoll` is `wcscmp`, and the
+transformed string is the string itself.
+
+Returns::
+`wcscoll`: less than, equal to or greater than 0; `wcsxfrm`: the length of the transformed string, `s1` being left alone
+when it is `n` or more.
+
+See Also::
+`wcscmp`, `strcoll`
+
+Standard::
+ISO C, from C95.
+
+[.function]
+=== wcschr, wcsrchr
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <wchar.h>
+const wchar_t *wcschr(const wchar_t *s, wchar_t c);
+const wchar_t *wcsrchr(const wchar_t *s, wchar_t c);
+----
+
+Description::
+The `wcschr` function looks for the first wide character equal to `c` in the wide string `s`, and `wcsrchr` for the
+last; the terminating zero is part of the string. LLVM's library declares them to give a `const wchar_t *`, where ISO C
+gives `wchar_t *`: a program that writes through the pointer casts it.
+
+Returns::
+A pointer to the wide character found, or NULL when there is none.
+
+See Also::
+`wmemchr`, `wcsstr`, `strchr`
+
+Standard::
+ISO C, from C95.
+
+[.function]
+=== wcsstr
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <wchar.h>
+const wchar_t *wcsstr(const wchar_t *s1, const wchar_t *s2);
+----
+
+Description::
+The `wcsstr` function looks for the first time the wide string `s2` appears in `s1`; an empty `s2` is found at the
+beginning. LLVM's library declares it to give a `const wchar_t *`, where ISO C gives a `wchar_t *`: a program that
+writes through the pointer casts it.
+
+Returns::
+A pointer to where `s2` begins in `s1`, or NULL when it is not there.
+
+See Also::
+`wcschr`, `strstr`
+
+Standard::
+ISO C, from C95.
+
+[.function]
+=== wcsspn, wcscspn, wcspbrk
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <wchar.h>
+size_t wcsspn(const wchar_t *s1, const wchar_t *s2);
+size_t wcscspn(const wchar_t *s1, const wchar_t *s2);
+const wchar_t *wcspbrk(const wchar_t *s1, const wchar_t *s2);
+----
+
+Description::
+These functions look in the wide string `s1` for the wide characters of `s2`, as `strspn`, `strcspn` and `strpbrk` do in
+strings: `wcsspn` measures how many of the first of `s1` are all among them, `wcscspn` how many are none of them, and
+`wcspbrk` finds the first that is among them. LLVM's library declares `wcspbrk` to give a `const wchar_t *`, where ISO C
+gives a `wchar_t *`: a program that writes through the pointer casts it.
+
+Returns::
+`wcsspn` and `wcscspn`: the length measured; `wcspbrk`: a pointer to the wide character found, or NULL.
+
+See Also::
+`wcstok`, `strspn`
+
+Standard::
+ISO C, from C95.
+
+[.function]
+=== wcstok
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <wchar.h>
+wchar_t *wcstok(wchar_t *restrict s1, const wchar_t *restrict s2,
+                wchar_t **restrict ptr);
+----
+
+Description::
+The `wcstok` function splits a wide string into tokens separated by the wide characters of `s2`, as `strtok` does, but
+keeps where it is in `*ptr`, which the program gives each call: the first call gives the string in `s1`, and the next
+ones NULL and the same `ptr`. Several strings may be split at once.
+
+Returns::
+A pointer to the token, or NULL when there are no more.
+
+See Also::
+`wcsspn`, `strtok`
+
+Standard::
+ISO C, from C95.
+
+[.function]
+=== wcslen, wcsnlen
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <wchar.h>
+size_t wcslen(const wchar_t *s);
+size_t wcsnlen(const wchar_t *s, size_t maxlen);
+----
+
+Description::
+The `wcslen` function measures the wide string `s`: its wide characters before the terminating zero, which are its
+Unicode characters. `wcsnlen` stops at `maxlen`.
+
+Returns::
+The length; for `wcsnlen`, at most `maxlen`.
+
+See Also::
+`strlen`, `mbsrtowcs`
+
+Standard::
+ISO C, from C95; `wcsnlen` from POSIX.
+
+[.function]
+=== wcsdup
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <wchar.h>
+wchar_t *wcsdup(const wchar_t *s);
+----
+
+Description::
+The `wcsdup` function copies the wide string `s` into memory it allocates with `malloc`, which the program frees with
+`free`.
+
+Returns::
+The copy, or NULL when there was no memory.
+
+Errors::
+`ENOMEM` when there was no memory.
+
+See Also::
+`strdup`
+
+Standard::
+POSIX.
+
+[.function]
+=== wmemcpy, wmemmove
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <wchar.h>
+wchar_t *wmemcpy(wchar_t *restrict s1, const wchar_t *restrict s2,
+                 size_t n);
+wchar_t *wmemmove(wchar_t *s1, const wchar_t *s2, size_t n);
+----
+
+Description::
+The `wmemcpy` function copies `n` wide characters from `s2` to `s1`, which must not overlap; `wmemmove` copies them as
+if through a buffer of its own, so that they may.
+
+Returns::
+`s1`.
+
+See Also::
+`memcpy`, `memmove`
+
+Standard::
+ISO C, from C95.
+
+[.function]
+=== wmemset
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <wchar.h>
+wchar_t *wmemset(wchar_t *s, wchar_t c, size_t n);
+----
+
+Description::
+The `wmemset` function sets the `n` wide characters at `s` to `c`.
+
+Returns::
+`s`.
+
+See Also::
+`memset`
+
+Standard::
+ISO C, from C95.
+
+[.function]
+=== wmemchr, wmemcmp
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <wchar.h>
+const wchar_t *wmemchr(const wchar_t *s, wchar_t c, size_t n);
+int wmemcmp(const wchar_t *s1, const wchar_t *s2, size_t n);
+----
+
+Description::
+The `wmemchr` function looks for the first wide character equal to `c` among the `n` at `s`. `wmemcmp` compares the
+first `n` wide characters of `s1` and `s2`, the first that differ deciding. LLVM's library declares `wmemchr` to give a
+`const wchar_t *`, where ISO C gives a `wchar_t *`: a program that writes through the pointer casts it.
+
+Returns::
+`wmemchr`: a pointer to the wide character found, or NULL; `wmemcmp`: less than, equal to or greater than 0, as `s1` is
+less than, equal to or greater than `s2`.
+
+See Also::
+`memchr`, `memcmp`
+
+Standard::
+ISO C, from C95.
+
+[.function]
+=== btowc, wctob
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <wchar.h>
+wint_t btowc(int c);
+int wctob(wint_t c);
+----
+
+Description::
+The `btowc` function converts the byte `c` to the wide character it is alone, and `wctob` a wide character to the byte
+that is it alone. In UTF-8 a character is a byte of its own only from 0 to 127: the others take two to four bytes, which
+`mbrtowc` and `wcrtomb` convert.
+
+Returns::
+`btowc`: the wide character, or `WEOF` for `EOF` and the bytes past 127; `wctob`: the byte, or `EOF` for a wide
+character past 127.
+
+See Also::
+`mbrtowc`, `wcrtomb`
+
+Standard::
+ISO C, from C95.
+
+[.function]
+=== mbsinit
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <wchar.h>
+int mbsinit(mbstate_t *ps);
+----
+
+Description::
+The `mbsinit` function tells whether the conversion state `ps` is at its start, between characters: a conversion that
+stopped in a character's middle leaves it otherwise. A NULL `ps` is at its start. A program starts a state with
+`mbstate_t state = {0};`. LLVM's library declares `ps` without the `const` of ISO C, so that a pointer to a constant
+state is cast.
+
+Returns::
+Non-zero when it is at its start, and 0 when it is not.
+
+See Also::
+`mbrtowc`
+
+Standard::
+ISO C, from C95.
+
+[.function]
+=== mbrtowc, mbrlen
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <wchar.h>
+size_t mbrtowc(wchar_t *restrict pwc, const char *restrict s, size_t n,
+               mbstate_t *restrict ps);
+size_t mbrlen(const char *restrict s, size_t n, mbstate_t *restrict ps);
+----
+
+Description::
+The `mbrtowc` function converts the UTF-8 character at `s`, of which it looks at `n` bytes at most, to a wide character
+in `*pwc`, when `pwc` is not NULL. A character cut by `n` is kept in the conversion state `ps`, and the next call
+finishes it. With a NULL `ps`, the function keeps a state of its own. `mbrlen` measures the character without converting
+it.
+
+Returns::
+The bytes the character took; 0 for the terminating zero; `(size_t)-2` when the `n` bytes began a character without
+ending it; `(size_t)-1` when they are not UTF-8.
+
+Errors::
+`EILSEQ` when the bytes are not UTF-8.
+
+See Also::
+`wcrtomb`, `mbsrtowcs`, `btowc`
+
+Standard::
+ISO C, from C95.
+
+[.function]
+=== wcrtomb
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <wchar.h>
+size_t wcrtomb(char *restrict s, wchar_t wc, mbstate_t *restrict ps);
+----
+
+Description::
+The `wcrtomb` function converts the wide character `wc` to UTF-8 at `s`, which has room for `MB_LEN_MAX` bytes, 4. With
+a NULL `s` it writes nothing and puts the state `ps` back at its start. With a NULL `ps`, it keeps a state of its own.
+
+Returns::
+The bytes written, or `(size_t)-1` when `wc` is not a Unicode character.
+
+Errors::
+`EILSEQ` when `wc` is not a Unicode character.
+
+See Also::
+`mbrtowc`, `wcsrtombs`
+
+Standard::
+ISO C, from C95.
+
+[.function]
+=== mbsrtowcs, mbsnrtowcs
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <wchar.h>
+size_t mbsrtowcs(wchar_t *restrict dst, const char **restrict src,
+                 size_t len, mbstate_t *restrict ps);
+size_t mbsnrtowcs(wchar_t *restrict dst, const char **restrict src,
+                  size_t nms, size_t len, mbstate_t *restrict ps);
+----
+
+Description::
+The `mbsrtowcs` function converts the UTF-8 string at `*src` to a wide string in `dst`, of room for `len` wide
+characters, its terminating zero included when it fits. It leaves `*src` past what it converted, or NULL when it reached
+the terminating zero. With a NULL `dst`, it converts nothing and measures. `mbsnrtowcs` converts at most `nms` bytes of
+the string.
+
+Returns::
+The wide characters written, without the terminating zero, or `(size_t)-1` when the string is not UTF-8.
+
+Errors::
+`EILSEQ` when the string is not UTF-8.
+
+See Also::
+`wcsrtombs`, `mbrtowc`
+
+Example::
++
+[source,c]
+----
+#include <stdio.h>
+#include <string.h>
+#include <wchar.h>
+
+int main(void)
+{
+    const char *text = "A\xC3\xB1o 2026";
+    const char *from = text;
+    wchar_t     wide[16];
+    mbstate_t   state = {0};
+    size_t      count = mbsrtowcs(wide, &from, 16, &state);
+
+    printf("%zu bytes, %zu characters, the second U+%04X\n",
+           strlen(text), count, (unsigned)wide[1]);
+    return 0;
+}
+----
++
+produces the following:
++
+....
+9 bytes, 8 characters, the second U+00F1
+....
+
+Standard::
+ISO C, from C95; `mbsnrtowcs` from POSIX.
+
+[.function]
+=== wcsrtombs, wcsnrtombs
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <wchar.h>
+size_t wcsrtombs(char *restrict dst, const wchar_t **restrict src,
+                 size_t len, mbstate_t *restrict ps);
+size_t wcsnrtombs(char *restrict dst, const wchar_t **restrict src,
+                  size_t nwc, size_t len, mbstate_t *restrict ps);
+----
+
+Description::
+The `wcsrtombs` function converts the wide string at `*src` to UTF-8 in `dst`, of `len` bytes, its terminating zero
+included when it fits, and never a character in part. It leaves `*src` past what it converted, or NULL when it reached
+the terminating zero. With a NULL `dst`, it converts nothing and measures. `wcsnrtombs` converts at most `nwc` wide
+characters.
+
+Returns::
+The bytes written, without the terminating zero, or `(size_t)-1` when a wide character is not a Unicode character.
+
+Errors::
+`EILSEQ` when a wide character is not a Unicode character.
+
+See Also::
+`mbsrtowcs`, `wcrtomb`
+
+Standard::
+ISO C, from C95; `wcsnrtombs` from POSIX.
+
+[.function]
+=== wcstol, wcstoll, wcstoul, wcstoull
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <wchar.h>
+long wcstol(const wchar_t *restrict nptr, wchar_t **restrict endptr,
+            int base);
+long long wcstoll(const wchar_t *restrict nptr,
+                  wchar_t **restrict endptr, int base);
+unsigned long wcstoul(const wchar_t *restrict nptr,
+                      wchar_t **restrict endptr, int base);
+unsigned long long wcstoull(const wchar_t *restrict nptr,
+                            wchar_t **restrict endptr, int base);
+----
+
+Description::
+These functions convert the number at the beginning of the wide string `nptr` to an integer, as `strtol` and the others
+do for strings: blanks first, a sign, then digits in `base`, 2 to 36, or with `base` 0 decimal, octal after `0` or
+hexadecimal after `0x`. They leave `*endptr`, when `endptr` is not NULL, at the first wide character after the number,
+or at `nptr` when there was none. A `long` has 32 bits on DOS64, and a `long long` 64.
+
+Returns::
+The number; 0 when there was none; the type's largest or smallest value when it does not fit.
+
+Errors::
+`ERANGE` when the number does not fit; `EINVAL` for a base that is none.
+
+See Also::
+`strtol`, `wcstod`
+
+Standard::
+ISO C, from C95; `wcstoll` and `wcstoull` from C99.
+
+[.function]
+=== wcstod, wcstof, wcstold
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <wchar.h>
+double wcstod(const wchar_t *restrict nptr, wchar_t **restrict endptr);
+float wcstof(const wchar_t *restrict nptr, wchar_t **restrict endptr);
+long double wcstold(const wchar_t *restrict nptr,
+                    wchar_t **restrict endptr);
+----
+
+Description::
+These functions convert the floating-point number at the beginning of the wide string `nptr`, as `strtod` and the others
+do for strings: decimal, hexadecimal after `0x`, `INF`, `INFINITY` or `NAN`, without regard to case. They leave
+`*endptr`, when it is not NULL, at the first wide character after the number, or at `nptr` when there was none.
+
+Returns::
+The number; 0 when there was none; `HUGE_VAL`, with its sign, when it is too large.
+
+Errors::
+`ERANGE` when it is too large or too small.
+
+See Also::
+`strtod`, `wcstol`
+
+Standard::
+ISO C, from C95; `wcstof` and `wcstold` from C99.

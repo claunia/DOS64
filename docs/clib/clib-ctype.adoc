@@ -1,0 +1,395 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The C library's book: the entries of <ctype.h>.
+
+== Character Functions
+
+The functions of `<ctype.h>` classify and convert characters, in the `"C"` locale: their classes are ASCII's.
+
+[.function]
+=== isalnum
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <ctype.h>
+int isalnum(int c);
+----
+
+Description::
+The `isalnum` function tells whether `c` is a letter or a decimal digit: `A` to `Z`, `a` to `z` and `0` to `9`. `c` is
+the value of an `unsigned char` or `EOF`, as `getc` gives; any other value is undefined. The library has the `"C"`
+locale alone, whose classes are ASCII's: the bytes 128 to 255, letters and signs in DOS's code pages, are of none.
+
+Returns::
+Non-zero when `c` is a letter or a decimal digit, and 0 when it is not.
+
+See Also::
+`iswalnum`, `tolower`, `toupper`
+
+Standard::
+ISO C.
+
+[.function]
+=== isalpha
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <ctype.h>
+int isalpha(int c);
+----
+
+Description::
+The `isalpha` function tells whether `c` is a letter: `A` to `Z` and `a` to `z`. `c` is the value of an `unsigned char`
+or `EOF`, as `getc` gives; any other value is undefined. The library has the `"C"` locale alone, whose classes are
+ASCII's: the bytes 128 to 255, letters and signs in DOS's code pages, are of none.
+
+Returns::
+Non-zero when `c` is a letter, and 0 when it is not.
+
+See Also::
+`iswalpha`, `tolower`, `toupper`
+
+Example::
++
+[source,c]
+----
+#include <ctype.h>
+#include <stdio.h>
+
+int main(void)
+{
+    const char *text = "DOS64 has 4 drives!";
+    int         letters = 0, digits = 0, other = 0;
+
+    for(const char *c = text; *c; c++)
+        if(isalpha((unsigned char)*c))
+            letters++;
+        else if(isdigit((unsigned char)*c))
+            digits++;
+        else
+            other++;
+
+    printf("%d letters, %d digits, %d others\n", letters, digits, other);
+    return 0;
+}
+----
++
+produces the following:
++
+....
+12 letters, 3 digits, 4 others
+....
+
+Standard::
+ISO C.
+
+[.function]
+=== isblank
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <ctype.h>
+int isblank(int c);
+----
+
+Description::
+The `isblank` function tells whether `c` is a blank, which separates words on a line: the space and the tab. `c` is the
+value of an `unsigned char` or `EOF`, as `getc` gives; any other value is undefined. The library has the `"C"` locale
+alone, whose classes are ASCII's: the bytes 128 to 255, letters and signs in DOS's code pages, are of none.
+
+Returns::
+Non-zero when `c` is a blank, which separates words on a line, and 0 when it is not.
+
+See Also::
+`iswblank`, `tolower`, `toupper`
+
+Standard::
+ISO C; from C99.
+
+[.function]
+=== iscntrl
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <ctype.h>
+int iscntrl(int c);
+----
+
+Description::
+The `iscntrl` function tells whether `c` is a control character: the codes 0 to 31, and 127. `c` is the value of an
+`unsigned char` or `EOF`, as `getc` gives; any other value is undefined. The library has the `"C"` locale alone, whose
+classes are ASCII's: the bytes 128 to 255, letters and signs in DOS's code pages, are of none.
+
+Returns::
+Non-zero when `c` is a control character, and 0 when it is not.
+
+See Also::
+`iswcntrl`, `tolower`, `toupper`
+
+Standard::
+ISO C.
+
+[.function]
+=== isdigit
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <ctype.h>
+int isdigit(int c);
+----
+
+Description::
+The `isdigit` function tells whether `c` is a decimal digit: `0` to `9`. `c` is the value of an `unsigned char` or
+`EOF`, as `getc` gives; any other value is undefined. The library has the `"C"` locale alone, whose classes are ASCII's:
+the bytes 128 to 255, letters and signs in DOS's code pages, are of none.
+
+Returns::
+Non-zero when `c` is a decimal digit, and 0 when it is not.
+
+See Also::
+`iswdigit`, `tolower`, `toupper`
+
+Standard::
+ISO C.
+
+[.function]
+=== isgraph
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <ctype.h>
+int isgraph(int c);
+----
+
+Description::
+The `isgraph` function tells whether `c` is a printing character other than the space: the codes 33 to 126. `c` is the
+value of an `unsigned char` or `EOF`, as `getc` gives; any other value is undefined. The library has the `"C"` locale
+alone, whose classes are ASCII's: the bytes 128 to 255, letters and signs in DOS's code pages, are of none.
+
+Returns::
+Non-zero when `c` is a printing character other than the space, and 0 when it is not.
+
+See Also::
+`iswgraph`, `tolower`, `toupper`
+
+Standard::
+ISO C.
+
+[.function]
+=== islower
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <ctype.h>
+int islower(int c);
+----
+
+Description::
+The `islower` function tells whether `c` is a lowercase letter: `a` to `z`. `c` is the value of an `unsigned char` or
+`EOF`, as `getc` gives; any other value is undefined. The library has the `"C"` locale alone, whose classes are ASCII's:
+the bytes 128 to 255, letters and signs in DOS's code pages, are of none.
+
+Returns::
+Non-zero when `c` is a lowercase letter, and 0 when it is not.
+
+See Also::
+`iswlower`, `tolower`, `toupper`
+
+Standard::
+ISO C.
+
+[.function]
+=== isprint
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <ctype.h>
+int isprint(int c);
+----
+
+Description::
+The `isprint` function tells whether `c` is a printing character: the codes 32 to 126, the space included. `c` is the
+value of an `unsigned char` or `EOF`, as `getc` gives; any other value is undefined. The library has the `"C"` locale
+alone, whose classes are ASCII's: the bytes 128 to 255, letters and signs in DOS's code pages, are of none.
+
+Returns::
+Non-zero when `c` is a printing character, and 0 when it is not.
+
+See Also::
+`iswprint`, `tolower`, `toupper`
+
+Standard::
+ISO C.
+
+[.function]
+=== ispunct
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <ctype.h>
+int ispunct(int c);
+----
+
+Description::
+The `ispunct` function tells whether `c` is a punctuation character: the printing characters that are neither letters,
+digits nor the space. `c` is the value of an `unsigned char` or `EOF`, as `getc` gives; any other value is undefined.
+The library has the `"C"` locale alone, whose classes are ASCII's: the bytes 128 to 255, letters and signs in DOS's code
+pages, are of none.
+
+Returns::
+Non-zero when `c` is a punctuation character, and 0 when it is not.
+
+See Also::
+`iswpunct`, `tolower`, `toupper`
+
+Standard::
+ISO C.
+
+[.function]
+=== isspace
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <ctype.h>
+int isspace(int c);
+----
+
+Description::
+The `isspace` function tells whether `c` is a white-space character: the space, the tab, the line feed, the vertical
+tab, the form feed and the carriage return. `c` is the value of an `unsigned char` or `EOF`, as `getc` gives; any other
+value is undefined. The library has the `"C"` locale alone, whose classes are ASCII's: the bytes 128 to 255, letters and
+signs in DOS's code pages, are of none.
+
+Returns::
+Non-zero when `c` is a white-space character, and 0 when it is not.
+
+See Also::
+`iswspace`, `tolower`, `toupper`
+
+Standard::
+ISO C.
+
+[.function]
+=== isupper
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <ctype.h>
+int isupper(int c);
+----
+
+Description::
+The `isupper` function tells whether `c` is an uppercase letter: `A` to `Z`. `c` is the value of an `unsigned char` or
+`EOF`, as `getc` gives; any other value is undefined. The library has the `"C"` locale alone, whose classes are ASCII's:
+the bytes 128 to 255, letters and signs in DOS's code pages, are of none.
+
+Returns::
+Non-zero when `c` is an uppercase letter, and 0 when it is not.
+
+See Also::
+`iswupper`, `tolower`, `toupper`
+
+Standard::
+ISO C.
+
+[.function]
+=== isxdigit
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <ctype.h>
+int isxdigit(int c);
+----
+
+Description::
+The `isxdigit` function tells whether `c` is a hexadecimal digit: `0` to `9`, `A` to `F` and `a` to `f`. `c` is the
+value of an `unsigned char` or `EOF`, as `getc` gives; any other value is undefined. The library has the `"C"` locale
+alone, whose classes are ASCII's: the bytes 128 to 255, letters and signs in DOS's code pages, are of none.
+
+Returns::
+Non-zero when `c` is a hexadecimal digit, and 0 when it is not.
+
+See Also::
+`iswxdigit`, `tolower`, `toupper`
+
+Standard::
+ISO C.
+
+[.function]
+=== tolower, toupper
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <ctype.h>
+int tolower(int c);
+int toupper(int c);
+----
+
+Description::
+The `tolower` function converts an uppercase letter to its lowercase, and `toupper` a lowercase letter to its uppercase,
+in the `"C"` locale: `A` to `Z` and `a` to `z` alone. Any other character, `EOF` included, comes back as it is. DOS64's
+country, which knows the letters of its code page, converts the others with the tables of `dos64_get_country`.
+
+Returns::
+The character converted, or `c`.
+
+See Also::
+`isalpha`, `towlower`
+
+Standard::
+ISO C.

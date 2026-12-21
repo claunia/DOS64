@@ -1230,7 +1230,7 @@ code it describes.
         `<dos64/stdio.h>` and `<dos64/stdlib.h>`, what ISO C has that the library leaves out), files and streams, text
         and binary modes, the program's arguments and environment, the locale, time and time zones, threads as fibers,
         and `errno`'s values; a host test that fails when an entry point of the library has no entry
-  - [ ] The entries for `<ctype.h>`, `<wctype.h>`, `<string.h>`, and `<wchar.h>`'s strings and conversions
+  - [x] The entries for `<ctype.h>`, `<wctype.h>`, `<string.h>`, and `<wchar.h>`'s strings and conversions
   - [ ] The entries for `<stdio.h>`, `<wchar.h>`'s streams and `<dos64/stdio.h>`
   - [ ] The entries for `<stdlib.h>`, `<dos64/stdlib.h>`, `<inttypes.h>`, `<locale.h>`, `<time.h>`, `<setjmp.h>`,
         `<assert.h>`, `<errno.h>` and `<threads.h>`

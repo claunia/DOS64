@@ -57,3 +57,11 @@ include::time.adoc[]
 include::errors.adoc[]
 
 include::reference.adoc[]
+
+include::clib-ctype.adoc[]
+
+include::clib-wctype.adoc[]
+
+include::clib-string.adoc[]
+
+include::clib-wchar.adoc[]

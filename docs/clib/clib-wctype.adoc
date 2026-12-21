@@ -1,0 +1,379 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The C library's book: the entries of <wctype.h>.
+
+== Wide Character Functions
+
+The functions of `<wctype.h>` classify and convert wide characters, which are Unicode's, in UTF-32: as those of
+`<ctype.h>`, they know ASCII's characters alone.
+
+[.function]
+=== iswalnum
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <wctype.h>
+int iswalnum(wint_t wc);
+----
+
+Description::
+The `iswalnum` function tells whether `wc` is a letter or a decimal digit: `A` to `Z`, `a` to `z` and `0` to `9`. The
+library knows ASCII's characters alone: a Unicode character past 127, as `é` or `Ω`, is of none of the classes.
+
+Returns::
+Non-zero when `wc` is a letter or a decimal digit, and 0 when it is not.
+
+See Also::
+`isalnum`, `iswctype`, `towlower`
+
+Standard::
+ISO C, from C95.
+
+[.function]
+=== iswalpha
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <wctype.h>
+int iswalpha(wint_t wc);
+----
+
+Description::
+The `iswalpha` function tells whether `wc` is a letter: `A` to `Z` and `a` to `z`. The library knows ASCII's characters
+alone: a Unicode character past 127, as `é` or `Ω`, is of none of the classes.
+
+Returns::
+Non-zero when `wc` is a letter, and 0 when it is not.
+
+See Also::
+`isalpha`, `iswctype`, `towlower`
+
+Standard::
+ISO C, from C95.
+
+[.function]
+=== iswblank
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <wctype.h>
+int iswblank(wint_t wc);
+----
+
+Description::
+The `iswblank` function tells whether `wc` is a blank, which separates words on a line: the space and the tab. The
+library knows ASCII's characters alone: a Unicode character past 127, as `é` or `Ω`, is of none of the classes.
+
+Returns::
+Non-zero when `wc` is a blank, which separates words on a line, and 0 when it is not.
+
+See Also::
+`isblank`, `iswctype`, `towlower`
+
+Standard::
+ISO C, from C95; from C99.
+
+[.function]
+=== iswcntrl
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <wctype.h>
+int iswcntrl(wint_t wc);
+----
+
+Description::
+The `iswcntrl` function tells whether `wc` is a control character: the codes 0 to 31, and 127. The library knows ASCII's
+characters alone: a Unicode character past 127, as `é` or `Ω`, is of none of the classes.
+
+Returns::
+Non-zero when `wc` is a control character, and 0 when it is not.
+
+See Also::
+`iscntrl`, `iswctype`, `towlower`
+
+Standard::
+ISO C, from C95.
+
+[.function]
+=== iswdigit
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <wctype.h>
+int iswdigit(wint_t wc);
+----
+
+Description::
+The `iswdigit` function tells whether `wc` is a decimal digit: `0` to `9`. The library knows ASCII's characters alone: a
+Unicode character past 127, as `é` or `Ω`, is of none of the classes.
+
+Returns::
+Non-zero when `wc` is a decimal digit, and 0 when it is not.
+
+See Also::
+`isdigit`, `iswctype`, `towlower`
+
+Standard::
+ISO C, from C95.
+
+[.function]
+=== iswgraph
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <wctype.h>
+int iswgraph(wint_t wc);
+----
+
+Description::
+The `iswgraph` function tells whether `wc` is a printing character other than the space: the codes 33 to 126. The
+library knows ASCII's characters alone: a Unicode character past 127, as `é` or `Ω`, is of none of the classes.
+
+Returns::
+Non-zero when `wc` is a printing character other than the space, and 0 when it is not.
+
+See Also::
+`isgraph`, `iswctype`, `towlower`
+
+Standard::
+ISO C, from C95.
+
+[.function]
+=== iswlower
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <wctype.h>
+int iswlower(wint_t wc);
+----
+
+Description::
+The `iswlower` function tells whether `wc` is a lowercase letter: `a` to `z`. The library knows ASCII's characters
+alone: a Unicode character past 127, as `é` or `Ω`, is of none of the classes.
+
+Returns::
+Non-zero when `wc` is a lowercase letter, and 0 when it is not.
+
+See Also::
+`islower`, `iswctype`, `towlower`
+
+Standard::
+ISO C, from C95.
+
+[.function]
+=== iswprint
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <wctype.h>
+int iswprint(wint_t wc);
+----
+
+Description::
+The `iswprint` function tells whether `wc` is a printing character: the codes 32 to 126, the space included. The library
+knows ASCII's characters alone: a Unicode character past 127, as `é` or `Ω`, is of none of the classes.
+
+Returns::
+Non-zero when `wc` is a printing character, and 0 when it is not.
+
+See Also::
+`isprint`, `iswctype`, `towlower`
+
+Standard::
+ISO C, from C95.
+
+[.function]
+=== iswpunct
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <wctype.h>
+int iswpunct(wint_t wc);
+----
+
+Description::
+The `iswpunct` function tells whether `wc` is a punctuation character: the printing characters that are neither letters,
+digits nor the space. The library knows ASCII's characters alone: a Unicode character past 127, as `é` or `Ω`, is of
+none of the classes.
+
+Returns::
+Non-zero when `wc` is a punctuation character, and 0 when it is not.
+
+See Also::
+`ispunct`, `iswctype`, `towlower`
+
+Standard::
+ISO C, from C95.
+
+[.function]
+=== iswspace
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <wctype.h>
+int iswspace(wint_t wc);
+----
+
+Description::
+The `iswspace` function tells whether `wc` is a white-space character: the space, the tab, the line feed, the vertical
+tab, the form feed and the carriage return. The library knows ASCII's characters alone: a Unicode character past 127, as
+`é` or `Ω`, is of none of the classes.
+
+Returns::
+Non-zero when `wc` is a white-space character, and 0 when it is not.
+
+See Also::
+`isspace`, `iswctype`, `towlower`
+
+Standard::
+ISO C, from C95.
+
+[.function]
+=== iswupper
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <wctype.h>
+int iswupper(wint_t wc);
+----
+
+Description::
+The `iswupper` function tells whether `wc` is an uppercase letter: `A` to `Z`. The library knows ASCII's characters
+alone: a Unicode character past 127, as `é` or `Ω`, is of none of the classes.
+
+Returns::
+Non-zero when `wc` is an uppercase letter, and 0 when it is not.
+
+See Also::
+`isupper`, `iswctype`, `towlower`
+
+Standard::
+ISO C, from C95.
+
+[.function]
+=== iswxdigit
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <wctype.h>
+int iswxdigit(wint_t wc);
+----
+
+Description::
+The `iswxdigit` function tells whether `wc` is a hexadecimal digit: `0` to `9`, `A` to `F` and `a` to `f`. The library
+knows ASCII's characters alone: a Unicode character past 127, as `é` or `Ω`, is of none of the classes.
+
+Returns::
+Non-zero when `wc` is a hexadecimal digit, and 0 when it is not.
+
+See Also::
+`isxdigit`, `iswctype`, `towlower`
+
+Standard::
+ISO C, from C95.
+
+[.function]
+=== wctype, iswctype
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <wctype.h>
+wctype_t wctype(const char *property);
+int iswctype(wint_t wc, wctype_t desc);
+----
+
+Description::
+The `wctype` function gives the class named `property`: `"alnum"`, `"alpha"`, `"blank"`, `"cntrl"`, `"digit"`,
+`"graph"`, `"lower"`, `"print"`, `"punct"`, `"space"`, `"upper"` or `"xdigit"`. `iswctype` tells whether `wc` is of the
+class `desc`, as the `isw` function of the same name does.
+
+Returns::
+`wctype`: the class, or 0 for a name that is none; `iswctype`: non-zero when `wc` is of the class.
+
+See Also::
+`iswalnum`
+
+Standard::
+ISO C, from C95.
+
+[.function]
+=== towlower, towupper
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <wctype.h>
+wint_t towlower(wint_t wc);
+wint_t towupper(wint_t wc);
+----
+
+Description::
+The `towlower` function converts an uppercase letter to its lowercase, and `towupper` a lowercase letter to its
+uppercase, as `tolower` and `toupper` do: ASCII's letters alone. Any other wide character comes back as it is.
+
+Returns::
+The wide character converted, or `wc`.
+
+See Also::
+`tolower`
+
+Standard::
+ISO C, from C95.

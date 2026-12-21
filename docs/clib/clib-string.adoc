@@ -1,0 +1,595 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The C library's book: the entries of <string.h>.
+
+== String Functions
+
+The functions of `<string.h>` copy, compare, search and measure strings, which end with a zero byte, and memory, which
+the functions whose names begin with `mem` take with its length. Each takes a string or an object that must be there: a
+NULL pointer, where an entry does not say otherwise, is undefined.
+
+[.function]
+=== memcpy
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <string.h>
+void *memcpy(void *restrict s1, const void *restrict s2, size_t n);
+----
+
+Description::
+The `memcpy` function copies `n` bytes from `s2` to `s1`. The objects must not overlap; when they do, the result is
+undefined. `memmove` copies objects that overlap.
+
+Returns::
+`s1`.
+
+See Also::
+`memmove`, `memccpy`, `strcpy`
+
+Standard::
+ISO C.
+
+[.function]
+=== memmove
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <string.h>
+void *memmove(void *s1, const void *s2, size_t n);
+----
+
+Description::
+The `memmove` function copies `n` bytes from `s2` to `s1`, as if through a buffer of their own: the objects may overlap.
+
+Returns::
+`s1`.
+
+See Also::
+`memcpy`
+
+Standard::
+ISO C.
+
+[.function]
+=== memccpy
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <string.h>
+void *memccpy(void *restrict s1, const void *restrict s2, int c,
+              size_t n);
+----
+
+Description::
+The `memccpy` function copies bytes from `s2` to `s1` until it has copied one equal to `c`, as an `unsigned char`, or
+`n` of them. The objects must not overlap; when they do, the result is undefined.
+
+Returns::
+A pointer to the byte after the copy of `c` in `s1`, or NULL when `c` was not among the `n` bytes.
+
+See Also::
+`memcpy`, `strncpy`
+
+Standard::
+ISO C, from C23; POSIX before it.
+
+[.function]
+=== memset, memset_explicit
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <string.h>
+void *memset(void *s, int c, size_t n);
+void *memset_explicit(void *s, int c, size_t n);
+----
+
+Description::
+The `memset` function sets the `n` bytes at `s` to `c`, as an `unsigned char`. `memset_explicit` does the same, and the
+compiler does not leave it out when the memory is not read afterwards, as it may leave out `memset`: a program clears a
+password or a key with it before freeing it.
+
+Returns::
+`s`.
+
+See Also::
+`memcpy`, `wmemset`
+
+Standard::
+ISO C; `memset_explicit` from C23.
+
+[.function]
+=== memchr
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <string.h>
+void *memchr(const void *s, int c, size_t n);
+----
+
+Description::
+The `memchr` function looks for the first byte equal to `c`, as an `unsigned char`, among the `n` bytes at `s`.
+
+Returns::
+A pointer to the byte found, or NULL when there is none.
+
+See Also::
+`strchr`, `wmemchr`
+
+Standard::
+ISO C.
+
+[.function]
+=== memcmp
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <string.h>
+int memcmp(const void *s1, const void *s2, size_t n);
+----
+
+Description::
+The `memcmp` function compares the first `n` bytes of `s1` and `s2`, as `unsigned char` values, the first that differ
+deciding.
+
+Returns::
+Less than, equal to or greater than 0, as `s1` is less than, equal to or greater than `s2`.
+
+See Also::
+`strcmp`, `strncmp`, `wmemcmp`
+
+Standard::
+ISO C.
+
+[.function]
+=== strcpy, strncpy
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <string.h>
+char *strcpy(char *restrict s1, const char *restrict s2);
+char *strncpy(char *restrict s1, const char *restrict s2, size_t n);
+----
+
+Description::
+The `strcpy` function copies the string `s2`, its terminating zero included, to `s1`, which must have room for it.
+`strncpy` copies `n` bytes: those of `s2`, then zeros up to `n`. When `s2` has `n` characters or more, `s1` gets no
+terminating zero. The objects must not overlap; when they do, the result is undefined.
+
+Returns::
+`s1`.
+
+See Also::
+`strcat`, `memccpy`, `strdup`
+
+Example::
++
+[source,c]
+----
+#include <stdio.h>
+#include <string.h>
+
+int main(void)
+{
+    char name[9];
+
+    strncpy(name, "AUTOEXEC.BAT", 8);
+    name[8] = 0;
+    printf("%s\n", name);
+    return 0;
+}
+----
++
+produces the following:
++
+....
+AUTOEXEC
+....
+
+Standard::
+ISO C.
+
+[.function]
+=== strcat, strncat
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <string.h>
+char *strcat(char *restrict s1, const char *restrict s2);
+char *strncat(char *restrict s1, const char *restrict s2, size_t n);
+----
+
+Description::
+The `strcat` function appends the string `s2` to the string `s1`, whose terminating zero its first character replaces;
+`s1` must have room for both. `strncat` appends at most `n` characters of `s2`, and always a terminating zero. The
+objects must not overlap; when they do, the result is undefined.
+
+Returns::
+`s1`.
+
+See Also::
+`strcpy`
+
+Standard::
+ISO C.
+
+[.function]
+=== strcmp, strncmp
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <string.h>
+int strcmp(const char *s1, const char *s2);
+int strncmp(const char *s1, const char *s2, size_t n);
+----
+
+Description::
+The `strcmp` function compares the strings `s1` and `s2`, character by character as `unsigned char` values, the first
+that differ deciding; a string that is the beginning of the other is less. `strncmp` compares at most their first `n`
+characters. Case counts: DOS's names, which do not depend on it, are compared otherwise.
+
+Returns::
+Less than, equal to or greater than 0, as `s1` is less than, equal to or greater than `s2`.
+
+See Also::
+`strcoll`, `memcmp`, `wcscmp`
+
+Standard::
+ISO C.
+
+[.function]
+=== strcoll, strcoll_l
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <string.h>
+int strcoll(const char *s1, const char *s2);
+int strcoll_l(const char *s1, const char *s2, locale_t locale);
+----
+
+Description::
+The `strcoll` function compares the strings `s1` and `s2` in the order of the locale's collation. The `"C"` locale's,
+the library's only one, is the bytes' order: `strcoll` is `strcmp`. `strcoll_l` takes the locale `locale`, which is the
+`"C"` locale.
+
+Returns::
+Less than, equal to or greater than 0, as `s1` comes before, with or after `s2`.
+
+See Also::
+`strcmp`, `strxfrm`
+
+Standard::
+ISO C; `strcoll_l` from POSIX.
+
+[.function]
+=== strxfrm, strxfrm_l
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <string.h>
+size_t strxfrm(char *restrict s1, const char *restrict s2, size_t n);
+size_t strxfrm_l(char *restrict s1, const char *restrict s2, size_t n,
+                 locale_t locale);
+----
+
+Description::
+The `strxfrm` function transforms the string `s2` into `s1`, of `n` bytes, so that `strcmp` on two transformed strings
+orders them as `strcoll` does on the strings. In the `"C"` locale the transformed string is the string itself. When it
+does not fit in `n` bytes, `s1` is left alone; `n` may be 0, and `s1` NULL, to ask how long it is. `strxfrm_l` takes the
+locale `locale`.
+
+Returns::
+The length of the transformed string, without its terminating zero. When it is `n` or more, `s1` was left alone.
+
+See Also::
+`strcoll`
+
+Standard::
+ISO C; `strxfrm_l` from POSIX.
+
+[.function]
+=== strchr, strrchr
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <string.h>
+char *strchr(const char *s, int c);
+char *strrchr(const char *s, int c);
+----
+
+Description::
+The `strchr` function looks for the first character equal to `c`, as a `char`, in the string `s`, and `strrchr` for the
+last; the terminating zero is part of the string, so that `c` may be 0.
+
+Returns::
+A pointer to the character found, or NULL when there is none.
+
+See Also::
+`memchr`, `strstr`, `strpbrk`
+
+Example::
++
+[source,c]
+----
+#include <stdio.h>
+#include <string.h>
+
+int main(void)
+{
+    const char *path = "C:\\DOS64\\HELP.EXE";
+
+    printf("%s\n", strrchr(path, '\\') + 1);
+    return 0;
+}
+----
++
+produces the following:
++
+....
+HELP.EXE
+....
+
+Standard::
+ISO C.
+
+[.function]
+=== strstr
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <string.h>
+char *strstr(const char *s1, const char *s2);
+----
+
+Description::
+The `strstr` function looks for the first time the string `s2` appears in the string `s1`. An empty `s2` is found at the
+beginning of `s1`.
+
+Returns::
+A pointer to where `s2` begins in `s1`, or NULL when it is not there.
+
+See Also::
+`strchr`, `wcsstr`
+
+Standard::
+ISO C.
+
+[.function]
+=== strspn, strcspn, strpbrk
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <string.h>
+size_t strspn(const char *s1, const char *s2);
+size_t strcspn(const char *s1, const char *s2);
+char *strpbrk(const char *s1, const char *s2);
+----
+
+Description::
+These functions look in the string `s1` for the characters of the string `s2`. `strspn` measures how many of the first
+characters of `s1` are all among them; `strcspn` how many are none of them. `strpbrk` finds the first character of `s1`
+that is among them.
+
+Returns::
+`strspn` and `strcspn`: the length measured; `strpbrk`: a pointer to the character found, or NULL.
+
+See Also::
+`strtok`, `strchr`
+
+Standard::
+ISO C.
+
+[.function]
+=== strtok
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <string.h>
+char *strtok(char *restrict s1, const char *restrict s2);
+----
+
+Description::
+The `strtok` function splits a string into tokens separated by the characters of the string `s2`. The first call gives
+`s1`, and the next ones NULL, to go on in the same string; `s2` may differ from one call to the next. Each call skips
+the separators, then replaces the first separator after the token with a zero. `strtok` keeps where it is in the string
+between calls, for the whole program: its threads share it.
+
+Returns::
+A pointer to the token, or NULL when there are no more.
+
+See Also::
+`strspn`, `wcstok`
+
+Example::
++
+[source,c]
+----
+#include <stdio.h>
+#include <string.h>
+
+int main(void)
+{
+    char path[] = "C:\\DOS64;C:\\APPS\\BIN;;D:\\TOOLS";
+
+    for(char *dir = strtok(path, ";"); dir; dir = strtok(NULL, ";"))
+        printf("%s\n", dir);
+
+    return 0;
+}
+----
++
+produces the following:
++
+....
+C:\DOS64
+C:\APPS\BIN
+D:\TOOLS
+....
+
+Standard::
+ISO C.
+
+[.function]
+=== strlen, strnlen_s
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <string.h>
+size_t strlen(const char *s);
+size_t strnlen_s(const char *s, size_t maxsize);
+----
+
+Description::
+The `strlen` function measures the string `s`: its characters before the terminating zero. `strnlen_s` stops at
+`maxsize`, and gives 0 for a NULL `s`.
+
+Returns::
+The length; for `strnlen_s`, at most `maxsize`.
+
+See Also::
+`wcslen`
+
+Standard::
+ISO C; `strnlen_s` from C11's Annex K.
+
+[.function]
+=== strdup, strndup
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <string.h>
+char *strdup(const char *s);
+char *strndup(const char *s, size_t size);
+----
+
+Description::
+The `strdup` function copies the string `s` into memory it allocates with `malloc`; `strndup` copies at most `size`
+characters of it, and always a terminating zero. The program frees the copy with `free`.
+
+Returns::
+The copy, or NULL when there was no memory.
+
+Errors::
+`ENOMEM` when there was no memory.
+
+See Also::
+`strcpy`, `malloc`, `wcsdup`
+
+Standard::
+ISO C, from C23; POSIX before it.
+
+[.function]
+=== strerror
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <string.h>
+char *strerror(int errnum);
+----
+
+Description::
+The `strerror` function gives the message of the error `errnum`, a value of `errno`: those of Linux, as `"No such file
+or directory"` for `ENOENT`, and `"Unknown error"` and the number for one that is none. The program must not change the
+string.
+
+Returns::
+The message.
+
+See Also::
+`perror`
+
+Example::
++
+[source,c]
+----
+#include <errno.h>
+#include <stdio.h>
+#include <string.h>
+
+int main(void)
+{
+    if(!fopen("C:\\NOTHERE.TXT", "r"))
+        printf("NOTHERE.TXT: %s\n", strerror(errno));
+
+    return 0;
+}
+----
++
+produces the following:
++
+....
+NOTHERE.TXT: No such file or directory
+....
+
+Standard::
+ISO C.
