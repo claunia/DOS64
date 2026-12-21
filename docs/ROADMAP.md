@@ -1898,7 +1898,7 @@ and Open Watcom 2.0, but the samples are written for DOS64 and their code is nev
       their environment, TSRs, loadable drivers, and C++. Ideas come from Microsoft's SDKs' samples (the Windows SDK,
       DirectX, the old Win32 and MS-DOS ones) and from everywhere else samples are found; each one small, commented and
       built with the SDK
-- [ ] `sdk/samples/README.TXT`: a list of the samples with what each shows and the API it uses, and the build of all of
+- [x] `sdk/samples/README.TXT`: a list of the samples with what each shows and the API it uses, and the build of all of
       them at once with `MAKE` and `NINJA` in `\DEV\SAMPLES`
 
 ### Programs, files and the system

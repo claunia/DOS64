@@ -1,0 +1,130 @@
+SAMPLES: the DOS64 SDK's sample programs
+
+Each sample is a small program, in a directory of its own, that shows a part
+of DOS64's API: its sources, commented, the CMakeLists.txt that builds it on
+another computer, and on DOS64 the program itself, built. Read a sample's
+source beside the SDK Reference, which describes each function it calls.
+
+Programs and files
+ARGS      Its command line as typed, the arguments as C splits them, with
+          wildcards expanded, its environment, its path and its PIB.
+          dos64_get_pib, dos64_expand_arguments, getenv.
+CHILD     Runs COMMAND /C SET with an environment of its own, and /C VER
+          with its output in a file; shows how each ended. CHILD program
+          [arguments] runs another program.
+          dos64_exec, dos64_duplicate, dos64_redirect, dos64_create.
+FILELIST  A directory listed with long and short names, sizes, attributes
+          and times, sorted; /S lists the directories below too.
+          dos64_find_first, dos64_find_next, dos64_find_close,
+          dos64_truename, dos64_stricmp.
+FILEIO    A file with a long name made, written, read, sought, truncated,
+          locked, dated, made read-only, renamed and deleted.
+          dos64_create, dos64_open, dos64_read, dos64_write, dos64_seek,
+          dos64_truncate, dos64_lock, dos64_set_times,
+          dos64_set_attributes, dos64_short_name, dos64_rename.
+DRIVES    Every drive: kind, file system, label, serial number, free space
+          and disk model, and the SUBST, JOIN and ASSIGN in effect.
+          dos64_get_drive_info, dos64_subst_path, dos64_join_path,
+          dos64_assigned, dos64_get_disk_model.
+SIEVE     The sieve of Eratosthenes, timed: a first benchmark.
+          dos64_microseconds.
+BIGCLOCK  The time in big digits, each second, with the date, the time
+          zone and UTC, until a key is pressed.
+          dos64_get_time, dos64_get_utc, dos64_time_zone_info,
+          dos64_video_write_cells, dos64_sleep.
+
+Console, keyboard and mouse
+KEYS      Each key's press and release, with its scan code, character and
+          shift state; the lock lights and the key repeat. Esc twice ends.
+          dos64_keyboard_raw, dos64_keyboard_keys, dos64_keyboard_state,
+          dos64_keyboard_typematic.
+TEXTUI    Coloured cells, the 16 backgrounds, a window that scrolls, the
+          cursor's shape, and 43 and 50 rows; a key goes on.
+          dos64_video_write_cells, dos64_video_write_string,
+          dos64_video_scroll, dos64_video_blink, dos64_video_cursor_shape,
+          dos64_video_text_rows.
+MOUSE     The mouse's position, buttons and wheel as they change, with a
+          handler counting its events, until a key is pressed.
+          dos64_mouse_reset, dos64_mouse_get_status, dos64_mouse_handler,
+          dos64_mouse_range_y, dos64_mouse_get_info.
+
+Video and sound
+MODES     Every video mode with its size and colours; MODES /T sets each
+          graphics mode and draws in it, going on at each key.
+          dos64_video_next_mode, dos64_video_mode_info,
+          dos64_video_set_mode, dos64_video_map_screen.
+GRDEMO    Points, lines, rectangles, circles, an ellipse, fills, a palette
+          and text in VGA's 320x200 mode of 256 colours.
+          dos64_video_set_mode, dos64_video_map_screen, dos64_video_set_dac,
+          dos64_video_present.
+BEEP      A tune on the PC speaker and the sound card; BEEP hz ms one tone.
+          dos64_beep, dos64_sleep.
+TONE      The audio devices listed, then a sine, a square, a triangle and a
+          sawtooth wave played through a stream; TONE hz at another pitch.
+          dos64_audio_info, dos64_audio_open, dos64_audio_write,
+          dos64_audio_close.
+
+Network
+RESOLVE   The network interfaces with their addresses, and names resolved
+          through DNS: RESOLVE [name...].
+          dos64_net_interface_info, dos64_net_resolve.
+TCPECHO   A TCP echo server for several clients at once, TCPECHO /S [port],
+          and its client, TCPECHO host [port] [text].
+          dos64_socket, dos64_bind, dos64_listen, dos64_accept, dos64_poll,
+          dos64_connect, dos64_send, dos64_receive.
+UDPECHO   The same over UDP: UDPECHO /S [port], UDPECHO host [port] [text].
+          dos64_send_to, dos64_receive_from, dos64_poll.
+HTTPGET   A page fetched over HTTP, or HTTPS with the SDK's TLS client:
+          HTTPGET url [file].
+          dos64_tls_connect, dos64_tls_send, dos64_tls_receive, and the
+          socket calls. Linked with -ldos64tls -lmbedtls -lmbedx509
+          -lmbedcrypto.
+
+Resident programs and drivers
+TSRCLOCK  A TSR that shows the time in the corner of the screen; run again,
+          it unloads itself.
+          dos64_hook, dos64_service_add, dos64_service_call,
+          dos64_keep_resident, dos64_release_resident.
+DRIVER    SAMPLE.SYS, a driver of a character device, SAMPLE$: DEVLOAD
+          DRIVER\SAMPLE.SYS, then TYPE SAMPLE$. Built from the DDK.
+          <dos64/driver.h>: dos64k_add_char_device, dos64k_log.
+
+Languages
+HELLO     C: its arguments, PATH, the heap and the time; HELLO fail ends
+          with code 3, for ERRORLEVEL.
+HELLOCPP  C++: a static constructor, containers, algorithms, iostreams and
+          an exception caught five calls down.
+HELLOASM  x86-64 assembly for NASM, on the macros of dos64.inc, without the
+          C library.
+WORDFREQ  C++: the words of files counted, with <filesystem>, <fstream>,
+          std::map, algorithms and exceptions: WORDFREQ [file or dir...].
+
+Building them on DOS64
+Set up the SDK once in a session, then build every sample with MAKE, or
+with NINJA, in this directory:
+
+    CALL C:\DEV\DEVVARS
+    CD \DEV\SAMPLES
+    MAKE CLEAN
+    MAKE
+
+MAKE builds each program beside its sources, as HELLO\HELLO.EXE, and only
+what changed since it last built it: MAKE CLEAN first builds them all again.
+MAKE hello/hello.exe builds one, named as the makefile names it. NINJA
+builds the same programs from build.ninja, with the objects in BUILD; NINJA
+-t clean removes them. CMake builds a sample too, from its directory: CMAKE
+-G Ninja -B B, then NINJA -C B.
+
+Building them on another computer
+Each directory is a CMake project, and this one builds all of them, with the
+SDK's toolchain file, where the SDK was unpacked in $SDK:
+
+    cmake -S $SDK/samples -B build -G Ninja \
+          -DCMAKE_TOOLCHAIN_FILE=$SDK/cmake/dos64-toolchain.cmake
+    cmake --build build
+
+The programs are in build, each in its sample's directory, as
+build/hello/HELLO.EXE.
+
+The samples are licensed Apache-2.0 WITH LLVM-exception, as the SDK's
+libraries are: take from them what you like.
