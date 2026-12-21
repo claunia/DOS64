@@ -1472,7 +1472,7 @@ licenses.
       HELP topic
 - [x] Wi-Fi in `NET.CFG`: the networks to join when DOS64 starts, with their passphrases, joined as `NET JOIN` joins
       them; its HELP topic; CONFIGURE's pages for them
-- [ ] The User's Guide's chapter on wireless networks: what DOS64 needs (a supported card and its driver, loaded by
+- [x] The User's Guide's chapter on wireless networks: what DOS64 needs (a supported card and its driver, loaded by
       `INSTALLHW` or `CONFIGURE`), listing the networks in range with `NET`, joining one with its passphrase,
       keeping it in `NET.CFG` to join it when DOS64 starts, seeing the connection with `IPCONFIG`, leaving it, and the
       messages when a passphrase is wrong, a network is out of range or the card has no driver; with the screens, taken

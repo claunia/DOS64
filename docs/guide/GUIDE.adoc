@@ -60,6 +60,8 @@ include::editor.adoc[]
 
 include::network.adoc[]
 
+include::wireless.adoc[]
+
 include::protecting.adoc[]
 
 include::memory.adoc[]

@@ -1,0 +1,551 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The User's Guide's chapter on wireless networks: the Wi-Fi cards and their drivers, NET SCAN, NET JOIN, the
+// networks saved in NET.CFG, IPCONFIG, NET LEAVE, the security DOS64 joins, and the messages of a join that fails.
+
+[[wireless]]
+== Joining a Wireless Network
+
+indexterm:[Wi-Fi]
+indexterm:[wireless network]
+A wireless network, or Wi-Fi network, is the network of a router or an access point that computers reach by radio
+instead of a cable. DOS64 joins one with a Wi-Fi card, or a Wi-Fi adapter plugged in by USB: once it has joined the
+network, the card is a network card like any other, which gets its address from the network's DHCP server, and
+everything "`Connecting Computers`" tells, from PING to the files of other computers, works through it.
+
+Unlike a cable, a wireless network has to be chosen, and most ask for a passphrase. This chapter tells how to list the
+networks in range, join one, have DOS64 join it each time it starts, see the connection and leave it.
+
+=== What You Need for a Wireless Network
+
+To join a wireless network, you need:
+
+* A Wi-Fi card or USB adapter that DOS64 has a driver for. "`Installing the Wi-Fi Card's Driver`" lists them.
+* The name of the network, which the router or the access point gives itself, such as Claunia.com. NET SCAN lists the
+names of the networks in range.
+* Its passphrase, unless the network is open. The passphrase is often printed on the router, or the network's
+administrator gives it to you.
+* A network whose security DOS64 can join: an open network, or one with WPA2-Personal or WPA3-Personal, as most
+networks at home and in offices are. "`The Networks DOS64 Can Join`" tells which.
+
+[[wireless-driver]]
+=== Installing the Wi-Fi Card's Driver
+
+indexterm:[Wi-Fi card,driver]
+indexterm:[driver,Wi-Fi card]
+indexterm:[RTL8XXXU.SYS]
+indexterm:[RTW88.SYS]
+indexterm:[IWX.SYS]
+Each Wi-Fi card needs its driver, a file ending in .SYS in the \DOS64 directory, as a network card does. DOS64 has
+drivers for these cards:
+
+[cols="1,3",options="header"]
+|===
+|Driver |Cards
+|RTL8XXXU.SYS |USB adapters with Realtek's RTL8188CUS, RTL8192CU or RTL8188EUS chips, such as Realtek's 802.11n WLAN
+Adapter, TP-Link's TL-WN725N and TL-WN722N version 2, Edimax's EW-7811Un and D-Link's DWA-121, DWA-123 and DWA-125
+|RTW88.SYS |USB adapters with Realtek's RTL8811CU or RTL8821CU chips, which work at 2.4 GHz and 5 GHz
+|IWX.SYS |Intel's Wi-Fi 6 AX200 and Wi-Fi 6E AX210 cards, on PCI Express or in an M.2 slot
+|===
+
+Each card the driver takes becomes a Wi-Fi interface, named wlan0 for the first, wlan1 for the second, and so on. The
+drivers bring the cards' firmware with them, in the \DOS64\FIRMWARE directory: you have nothing else to install.
+
+As for a network card, you need not know which driver your card takes: INSTALLHW and CONFIGURE find it for you, and add
+its DEVICE= line to CONFIG.SYS, so that it loads every time DOS64 starts. The USB drivers stay loaded with no adapter
+plugged in, and take the adapter each time you plug it in.
+
+To add the Wi-Fi card's driver with INSTALLHW:
+
+. Plug the USB adapter in, if your card is one.
+. At the command prompt, type:
++
+----
+INSTALLHW
+----
++
+INSTALLHW lists the drivers that fit your hardware and are not loaded yet, checked to be added. A USB adapter is shown
+by its vendor and product numbers, and where it is plugged in:
++
+.INSTALLHW with a Wi-Fi adapter's driver to add
+image::wireless-installhw.png[]
+. Press kbd:[Enter], and answer the question to write CONFIG.SYS. INSTALLHW keeps the old file as CONFIG.BAK.
+. Restart DOS64.
+
+With CONFIGURE, check the driver on the Drivers page, in the Hardware category, as "`Choosing the Driver with
+CONFIGURE`" tells for a network card. CONFIGURE then offers the Wi-Fi networks page, in the Network category,
+described in "`Joining a Network When DOS64 Starts`".
+
+To load the driver at once, without restarting, type DEVLOAD and the driver's file. For example:
+
+----
+DEVLOAD C:\DOS64\RTL8XXXU.SYS
+----
+
+As it takes the card, the driver shows its chip, its address and the firmware it loaded, and the name of the Wi-Fi
+interface the card becomes, such as wlan0. It then listens for the networks in range.
+
+[[wireless-scan]]
+=== Finding the Networks in Range
+
+indexterm:[NET SCAN]
+indexterm:[NET,SCAN]
+NET SCAN lists the wireless networks your card hears, and joins the one you choose.
+
+To list the networks in range:
+
+. At the command prompt, type:
++
+----
+NET SCAN
+----
++
+NET scans every channel of the card, which takes a few seconds, and shows the networks it heard, the strongest first:
++
+.NET SCAN's list of the networks in range
+image::wireless-scan.png[]
+. Move to a network with kbd:[Up] or kbd:[Down]. Under the list, NET shows the address of its access point, its
+channel, and what pressing kbd:[Enter] does with it.
+. Press kbd:[Enter] to join the network selected, as "`Joining a Network`" tells, or kbd:[Esc] to end.
+
+Each line of the list shows:
+
+Network::
+The network's name. A network that hides its name is shown as (hidden).
+
+Signal::
+How strong the network is heard, in four bars and in dBm: -40 dBm is very strong, and -85 dBm is about as weak as a
+network can be and still be joined.
+
+Security::
+How the network protects itself: Open, WEP, WPA, WPA2, WPA2/WPA3, WPA3 or Enterprise.
+
+Ch and Band::
+The radio channel the network uses, and its band, 2.4 GHz or 5 GHz.
+
+The keys of NET SCAN's list:
+
+[cols="1,3",options="header"]
+|===
+|Key |What it does
+|kbd:[Enter] (Join) |Joins the network selected.
+|kbd:[F5] (Rescan) |Scans again.
+|kbd:[Alt+L] (Leave) |Leaves the network joined, and scans again.
+|kbd:[F1] (Help) |Tells the keys.
+|kbd:[Esc] (Cancel) |Ends, leaving the screen as it was.
+|===
+
+==== Listing the Networks as a Table
+
+indexterm:[NET SCAN,/LIST]
+To print the networks as a table, without the window, as a batch file wants them, type:
+
+----
+NET SCAN /LIST
+----
+
+NET scans, then prints one line for each network, with # for each bar of its signal:
+
+[%autofit]
+----
+C:\>NET SCAN /LIST
+Scanning with wlan0, RTL8XXXU...
+
+  Network                          Signal        Security    Ch Band
+-------------------------------------------------------------------------------
+  Claunia.com                      ####  -40 dBm WPA2/WPA3    1 2.4 GHz
+  Cafe Central                     ###.  -63 dBm Open         6 2.4 GHz
+  Office Guests                    ##..  -71 dBm WPA2        11 2.4 GHz
+  (hidden)                         #...  -80 dBm WPA2         6 2.4 GHz
+  OldRouter                        ....  -88 dBm WEP          1 2.4 GHz
+5 networks heard.
+The command completed successfully.
+----
+
+NET prints the table also when its output is redirected to a file: `NET SCAN > NETWORKS.TXT` writes the networks to
+NETWORKS.TXT.
+
+While it has joined a network, the card cannot scan for others: NET SCAN then shows the networks it heard lately, and
+says so. Leave the network first to scan again.
+
+[[wireless-join]]
+=== Joining a Network
+
+indexterm:[passphrase,Wi-Fi]
+You can join a network from NET SCAN's list, or with the NET JOIN command, which a batch file can use too.
+
+==== Joining from NET SCAN's List
+
+To join a network:
+
+. Type `NET SCAN`, move to the network and press kbd:[Enter].
++
+An open network is joined at once. For a network with security, NET asks for its passphrase:
++
+.The passphrase of the network to join
+image::wireless-passphrase.png[]
+. Type the passphrase and press kbd:[Enter]. NET shows a star for each character you type, never the passphrase
+itself. Mind the case of the letters: Secret and SECRET are two passphrases.
++
+NET joins the network, and shows each step: looking for the network, authenticating and associating with its access
+point, checking the passphrase, and getting an address from the network's DHCP server. Press kbd:[Esc] to stop.
++
+.NET joining a network
+image::wireless-joining.png[]
+. When the network is joined, NET says so, with the address the DHCP server gave, and asks:
++
+----
+Join Claunia.com again when DOS64 starts?
+----
++
+Choose Yes to have DOS64 join the network by itself from now on, as "`Joining a Network When DOS64 Starts`" tells, or
+No to join it only now. NET does not ask when the network is saved already.
++
+NET SCAN then ends, and tells you the card's address:
++
+----
+wlan0 joined Claunia.com: its address is 172.21.3.163.
+----
+
+When the network cannot be joined, NET tells you why, and offers to try again: Retype, to type the passphrase again
+when it was wrong, or Retry. "`When a Network Cannot Be Joined`" tells what each message means.
+
+Type `NET SCAN` again to see the network joined: a star marks it in the list, and the line above the list tells its
+security and the card's address.
+
+.NET SCAN with the network joined
+image::wireless-joined.png[]
+
+==== Joining with NET JOIN
+
+indexterm:[NET JOIN]
+indexterm:[NET,JOIN]
+NET JOIN joins a network by its name, without the window. Type NET JOIN and the network's name, as NET SCAN shows it:
+
+----
+NET JOIN Claunia.com
+----
+
+NET asks for the passphrase of a network with security, without showing it as you type, then shows each step of the
+join and the address the card got:
+
+----
+C:\>NET JOIN Claunia.com
+Type the passphrase of Claunia.com:
+Joining Claunia.com with wlan0. Esc stops.
+Looking for the network...
+Checking the passphrase...
+wlan0 joined Claunia.com: its address is 172.21.3.163.
+The command completed successfully.
+----
+
+Notes:
+
+* Case matters in a network's name: Claunia.com and CLAUNIA.COM are two networks. Put a name with blanks between
+double quotes: `NET JOIN "Cafe Central"`.
+* A batch file cannot type the passphrase. Write it on the first line of a file, and give the file with /KEY:, so that
+NET reads the passphrase from it: `NET JOIN Claunia.com /KEY:C:\WIFI.KEY`. Keep that file as you would keep a password.
+* NET JOIN looks for the network among those heard, and scans first when the network is not among them. It waits 30
+seconds for the network to be joined, and 15 more for the address.
+* NET JOIN ends with an exit code that a batch file can test with IF ERRORLEVEL: 0 when the network is joined with an
+address, 2 when it is not joined, 3 when the passphrase is wrong, 4 when DOS64 cannot join the network's security, and
+5 when the network is joined but no address came. For NET JOIN's other switches, type `HELP NET`.
+
+[[wireless-saved]]
+=== Joining a Network When DOS64 Starts
+
+indexterm:[NET.CFG,Wi-Fi networks]
+DOS64 can join your networks by itself, each time it starts, and each time you plug the Wi-Fi adapter in. It keeps
+them, with their passphrases, in the file NET.CFG, in the \DOS64 directory, which also keeps the network cards'
+addresses. After its first scan, the card joins the first of these networks that is in range, in the order NET.CFG
+lists them; when one cannot be joined, it tries the next.
+
+To save a network in NET.CFG, do one of these:
+
+* In NET SCAN, choose Yes when NET asks whether to join the network again when DOS64 starts.
+* Add /SAVE to NET JOIN: `NET JOIN Claunia.com /SAVE`. NET saves the network once it is joined, and says:
++
+[%autofit]
+----
+Claunia.com is saved in C:\DOS64\NET.CFG: DOS64 joins it when it starts and
+when wlan0 is added.
+----
+* Add the network on CONFIGURE's Wi-Fi networks page, as below.
+
+A network that is not joined is not saved. Saving a network that NET.CFG has already gives it the new passphrase.
+
+==== Choosing the Networks with CONFIGURE
+
+indexterm:[CONFIGURE,Wi-Fi networks]
+CONFIGURE's Wi-Fi networks page, in the Network category, lists the networks NET.CFG keeps, in the order DOS64 tries
+them. CONFIGURE shows the page once a Wi-Fi card's driver is loaded by CONFIG.SYS, or checked on its Drivers page.
+
+.CONFIGURE's Wi-Fi networks page
+image::wireless-configure.png[]
+
+On the page:
+
+* To add a network, choose Add, and type the network's name, as NET SCAN shows it, and its passphrase, which the field
+shows as stars. Leave the passphrase empty for an open network.
+* To take a network out, move to it and choose Remove.
+* To have DOS64 try a network before another, move to it and choose Up or Down.
+
+On the last page, check the changes CONFIGURE lists and choose Write. The networks are joined from the next time DOS64
+starts, or the adapter is plugged in.
+
+==== What NET.CFG Holds
+
+NET.CFG keeps the networks in a Wi-Fi section: each on a line of its own, its name and its passphrase between double
+quotes. With two networks, the second open, the section looks like this:
+
+----
+Wi-Fi
+    Network "Claunia.com" Passphrase "correct horse battery"
+    Network "Cafe Central"
+----
+
+You can also write the section yourself with EDIT. For its other settings, such as the networks of only one of two
+cards, type `HELP NET.CFG`.
+
+IMPORTANT: NET.CFG holds the passphrases as they were typed, in the clear: anyone who can read the file can read them.
+Keep NET.CFG as you would keep a password, and leave it out of the copies of your files that you give others.
+
+==== Forgetting a Network
+
+indexterm:[NET FORGET]
+indexterm:[NET,FORGET]
+To have DOS64 no longer join a network by itself, type NET FORGET and the network's name:
+
+[%autofit]
+----
+C:\>NET FORGET Claunia.com
+Claunia.com is no longer saved in C:\DOS64\NET.CFG: DOS64 no longer joins it by
+itself. A network joined now stays joined.
+The command completed successfully.
+----
+
+NET takes the network and its passphrase out of NET.CFG. You can also remove it on CONFIGURE's Wi-Fi networks page.
+
+Notes:
+
+* Once you join or leave a network with NET, DOS64 joins none by itself until DOS64 starts again or the adapter is
+plugged in again.
+* When the connection to a saved network ends, as when you take the computer out of its range, DOS64 scans, and joins
+the first saved network in range again.
+
+[[wireless-ipconfig]]
+=== Seeing the Connection with IPCONFIG
+
+indexterm:[IPCONFIG,Wi-Fi]
+IPCONFIG shows a Wi-Fi card that has joined a network as a wireless adapter, with the network, its signal and its
+security above its address:
+
+----
+C:\>IPCONFIG
+
+DOS64 IP Configuration
+
+Wireless LAN adapter eth0:
+
+        Connection-specific DNS Suffix. . . : claunia.com
+        Wi-Fi Interface . . . . . . . . . . : wlan0, RTL8XXXU
+        Network (SSID). . . . . . . . . . . : Claunia.com
+        Channel . . . . . . . . . . . . . . : 1 (2.4 GHz)
+        Signal. . . . . . . . . . . . . . . : -42 dBm (excellent)
+        Security. . . . . . . . . . . . . . : WPA3-Personal
+        Data Rate . . . . . . . . . . . . . : 24 Mbit/s
+        Connected For . . . . . . . . . . . : 11 seconds
+        IP Address. . . . . . . . . . . . . : 172.21.3.163
+        Subnet Mask . . . . . . . . . . . . : 255.255.0.0
+        Default Gateway . . . . . . . . . . : 172.21.254.254
+----
+
+Once joined, the card is a network interface of DOS64's, named as the network cards are: eth0 here. Its Wi-Fi
+interface, wlan0, is the name NET uses for the card.
+
+The signal is excellent down to -55 dBm, good down to -67 dBm, fair down to -75 dBm, and weak below. A weak signal
+makes the connection slow, or lost: move the computer, or its adapter, nearer the access point.
+
+`IPCONFIG /ALL` adds the card's own address, the access point's address (its BSSID), the channel's frequency, and
+how many frames the card has sent and received:
+
+[%autofit]
+----
+C:\>IPCONFIG /ALL
+
+DOS64 IP Configuration
+
+        Host Name . . . . . . . . . . . . . : DOS64
+
+Wireless LAN adapter eth0:
+
+        Connection-specific DNS Suffix. . . : claunia.com
+        Description . . . . . . . . . . . . : RTL8XXXU Wi-Fi card
+        Physical Address. . . . . . . . . . : 00-E0-4C-12-34-56
+        Dhcp Enabled. . . . . . . . . . . . : Yes
+        Wi-Fi Interface . . . . . . . . . . : wlan0, RTL8XXXU
+        Network (SSID). . . . . . . . . . . : Claunia.com
+        Access Point (BSSID). . . . . . . . : 36-C5-99-E1-A1-54
+        Channel . . . . . . . . . . . . . . : 1 (2.4 GHz, 2412 MHz)
+        Signal. . . . . . . . . . . . . . . : -42 dBm (excellent)
+        Security. . . . . . . . . . . . . . : WPA3-Personal
+        Data Rate . . . . . . . . . . . . . : 24 Mbit/s
+        Connected For . . . . . . . . . . . : 16 seconds
+        IP Address. . . . . . . . . . . . . : 172.21.3.163
+        Subnet Mask . . . . . . . . . . . . : 255.255.0.0
+        Default Gateway . . . . . . . . . . : 172.21.254.254
+        DHCP Server . . . . . . . . . . . . : 172.21.254.254
+        DNS Servers . . . . . . . . . . . . : 172.21.254.254
+        NTP Servers . . . . . . . . . . . . : 172.21.254.254
+        Lease Expires . . . . . . . . . . . : in 59 minutes
+        Packets . . . . . . . . . . . . . . : 35 received, 3 sent
+        Bytes . . . . . . . . . . . . . . . : 6111 received, 744 sent
+        802.11 Frames . . . . . . . . . . . : 25514 received, 45 sent, 0 not sent
+        Data Frames . . . . . . . . . . . . : 35 received, 3 sent, 4 dropped
+        Frames Refused. . . . . . . . . . . : 0 not decrypted, 0 replayed
+----
+
+A card that has joined no network is shown by its Wi-Fi interface's name, disconnected:
+
+----
+Wireless LAN adapter wlan0:
+
+        Media State . . . . . . . . . . . . : Media disconnected
+        Wi-Fi State . . . . . . . . . . . . : Not joined to a network
+        Wi-Fi Interface . . . . . . . . . . : wlan0, RTL8XXXU
+----
+
+When a join failed, or the connection ended, the Wi-Fi State says so, and a Reason line tells why, such as Wrong
+passphrase or Network not found.
+
+`IPCONFIG /RENEW` asks the network's DHCP server for a new address, as for a network card.
+
+[[wireless-leave]]
+=== Leaving a Network
+
+indexterm:[NET LEAVE]
+indexterm:[NET,LEAVE]
+To leave the network joined, type:
+
+----
+C:\>NET LEAVE
+wlan0 left Claunia.com.
+The command completed successfully.
+----
+
+The card gives up its address, and can scan for other networks again. In NET SCAN's list, Leave (kbd:[Alt+L]) does the
+same, and scans again. Joining another network leaves the one joined first.
+
+A network saved in NET.CFG is not forgotten when you leave it: DOS64 joins it again the next time it starts. To have
+it no longer joined, see "`Forgetting a Network`".
+
+[[wireless-security]]
+=== The Networks DOS64 Can Join
+
+indexterm:[WPA2]
+indexterm:[WPA3]
+A network's security is what NET SCAN shows in its Security column. DOS64 joins these networks:
+
+[cols="1,3",options="header"]
+|===
+|Security |What DOS64 does
+|Open |Joins the network without a passphrase. Anyone in range can read what the network carries: use it only for what
+you would not mind others seeing, or for connections that encrypt themselves, such as HTTPS.
+|WPA2 |Joins the network with its passphrase (WPA2-Personal), and encrypts what the card sends and receives.
+|WPA3 |Joins the network with its passphrase (WPA3-Personal), which protects the passphrase better than WPA2 does.
+|WPA2/WPA3 |The network takes both. DOS64 joins it with WPA3: NET SCAN and IPCONFIG then show WPA3.
+|===
+
+A WPA2 passphrase has 8 to 63 characters, or is 64 hexadecimal digits. That of a network of WPA3 alone has 1 to 64
+characters.
+
+DOS64 does not join these networks:
+
+* WEP and WPA networks, whose old security is no longer safe. Have the router or the access point use WPA2 or WPA3
+instead: most can.
+* Enterprise networks, as those of companies and universities, which ask for a user name and a password of their own
+instead of a passphrase.
+* Networks that hide their name, shown as (hidden) in NET SCAN's list.
+
+NET tells you when it cannot join a network for these reasons, as "`When a Network Cannot Be Joined`" shows.
+
+[[wireless-messages]]
+=== When a Network Cannot Be Joined
+
+indexterm:[Wi-Fi,problems]
+When NET cannot join a network, NET SCAN's window tells why, and NET JOIN prints it after the network's name, such as:
+
+----
+Error: wlan0 could not join Claunia.com. The passphrase is wrong.
+----
+
+Find the message in the table below, and do what it says.
+
+[cols="2,3",options="header"]
+|===
+|Message |What to do
+
+|No Wi-Fi interface: is its driver loaded?
+|No Wi-Fi card's driver is loaded, or the driver found no card: a USB adapter may not be plugged in. Plug it in, and
+load its driver, as "`Installing the Wi-Fi Card's Driver`" tells.
+
+|The passphrase is wrong.
+|Type the passphrase again, minding the case of its letters. In NET SCAN, choose Retype.
+
+|The network was not found: it is out of range, or its name is not right.
+|Check the network's name, as NET SCAN shows it, its case too. When NET SCAN does not list the network, the computer
+is out of its range, or the router is off: move nearer the access point.
+
+|The access point is not heard any more: it is out of range.
+|The connection ended because the network went out of range. Move nearer the access point, and join it again.
+
+|The access point did not answer.
+|The network is too weak to be joined, or the access point is busy. Move nearer the access point, and try again.
+
+|The access point refused the connection, with status _n_.
+|The access point would not take the computer, as when it allows only the computers it knows, or has too many
+already. Check the router's settings.
+
+|The access point ended the connection, with reason _n_.
+|The access point sent the computer away, as when the router restarts or its passphrase changed. Join the network
+again.
+
+|_name_ uses WEP, which DOS64 cannot join yet: it joins open, WPA2, WPA2/WPA3 and WPA3 networks.
+|The network's security is not one DOS64 joins. See "`The Networks DOS64 Can Join`".
+
+|It hides its name, which DOS64 cannot ask for yet: it cannot join it.
+|The network hides its name. Have the router show it, or join another network.
+
+|A passphrase of this network has 8 to 63 characters, or 64 hex digits.
+|The passphrase typed cannot be this network's. Type it again.
+
+|It did not connect in 30 seconds.
+|The network did not answer in time. Move nearer the access point, and try again.
+
+|wlan0 joined Claunia.com, but DHCP gave no address in 15 seconds.
+|The network was joined, but its DHCP server has not answered yet. Wait, and type IPCONFIG: the address shows once it
+comes. If it does not, type `IPCONFIG /RENEW`, or give the card a fixed address, as "`Giving a Card a Fixed
+Address`" tells.
+
+|Error: the passphrase cannot be read from _file_.
+|The file given with /KEY: does not exist, or cannot be read. Check its name and its path.
+|===
+
+For more about NET's Wi-Fi commands, type `HELP NET`; for the driver of your card, type `HELP RTL8XXXU.SYS`,
+`HELP RTW88.SYS` or `HELP IWX.SYS`.
