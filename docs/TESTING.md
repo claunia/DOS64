@@ -152,6 +152,9 @@ Each milestone has a directory in `tests/lemu/`, such as `tests/lemu/m1-boot/`, 
 |           | `FLOPSWAP`); DOS64's logo while it starts; the RTC's alarm and ACPI's RTC wake set as DOS64 switches
 |           | off for ALARM's and SCHEDULER's times, and a real computer switching itself on at them
 | M24       | On real hardware, an iPhone pairs once, then tethers (DHCP, PING, DNS) each time it is plugged in
+| M25       | On real hardware, `\TESTS\WIFITEST.EXE` lists each Wi-Fi adapter, scans with it and shows the networks in
+|           | range with their channel, signal and security; the kernel log shows each channel's probe request and the
+|           | frames heard there
 
 ### Debugging with LEMU
 
