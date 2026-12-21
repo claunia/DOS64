@@ -484,13 +484,14 @@ bool configure_setting_dialog(const char *title, const char *help, const char *d
     for(;;)
     {
         tui_control controls[] = {
-            {.kind   = TUI_LIST,
-             .row    = 1,
-             .column = 2,
-             .width  = 70,
-             .height = 7,
-             .items  = (const char *const *)help_items,
-             .count  = lines},
+            {.kind     = TUI_LIST,
+             .row      = 1,
+             .column   = 2,
+             .width    = 70,
+             .height   = 7,
+             .items    = (const char *const *)help_items,
+             .count    = lines,
+             .selected = -1},
             {.kind = TUI_LABEL, .row = 8, .column = 2, .label = default_text},
             {.kind = TUI_LABEL, .row = 10, .column = 2, .label = "&Value:"},
             count ? (tui_control){.kind     = TUI_LIST,
@@ -702,6 +703,17 @@ static int summary_page(bool first)
 
     make_changes();
 
+    // VDM.INI is read by each DOS program the VDM starts; the other files wait for the next start.
+    bool vdm = changes.changed[FILE_VDM], others = false;
+
+    for(int f = 0; f < FILE_COUNT; f++)
+        if(f != FILE_VDM && changes.changed[f]) others = true;
+
+    const char *when = others && vdm ? "They work from the next start; VDM.INI's from the next DOS program."
+                       : others      ? "They work from the next start."
+                       : vdm         ? "They work from the next DOS program."
+                                     : "";
+
     controls[n++] = (tui_control){.kind   = TUI_LABEL,
                                   .row    = 1,
                                   .column = 2,
@@ -714,10 +726,7 @@ static int summary_page(bool first)
                                   .height = rows - 9,
                                   .items  = (const char *const *)changes.items,
                                   .count  = changes.count};
-    controls[n++] = (tui_control){.kind   = TUI_LABEL,
-                                  .row    = rows - 5,
-                                  .column = 2,
-                                  .label  = "They work from the next start; VDM.INI's from the next DOS program."};
+    controls[n++] = (tui_control){.kind = TUI_LABEL, .row = rows - 5, .column = 2, .label = when};
     n             = configure_buttons(controls, n, rows - 3, first, "&Write");
 
     // The list has the focus, to be read with the arrows and Page Down at once; Enter still writes.
@@ -757,8 +766,8 @@ static int index_page(bool first)
                                 "what is set now and explaining what it does. Choose a category to go to it at "
                                 "once; Next and Back then go on through the others. On any page, Ctrl+Home comes "
                                 "back here, and Ctrl+End goes to the last page, which lists every change before "
-                                "anything is written. Home and End do the same, but on a page with a field to type "
-                                "in they move in the field.",
+                                "anything is written. Home and End do the same, except while a field to type in has "
+                                "the cursor: there they move it.",
                                 "The categories:", items, (unsigned)count, &selected, true);
 
     if(r != CONFIGURE_NEXT) return r;
@@ -992,7 +1001,20 @@ int main(int argc, char **argv)
 
         int r = pages[page].show(first);
 
-        if(r == CONFIGURE_CANCEL) break;
+        // Cancel with changes chosen asks first, as leaving drops them.
+        if(r == CONFIGURE_CANCEL)
+        {
+            make_changes();
+
+            bool pending = changes.count && strncmp(changes.items[0], "Nothing changes", 15) != 0;
+
+            if(!pending ||
+               tui_message(&configure.screen, "CONFIGURE", "Leave CONFIGURE without writing the changes you chose?",
+                           "&Yes|&No", false) == 0)
+                break;
+
+            continue;
+        }
 
         if(r == CONFIGURE_SUMMARY || r == CONFIGURE_GOTO || r == CONFIGURE_INDEX)
         {

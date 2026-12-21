@@ -624,7 +624,7 @@ image::configuring-configure-country.png[]
 |kbd:[Alt+B] |The page before.
 |kbd:[Ctrl+Home] |The first page, with the categories.
 |kbd:[Ctrl+End] |The last page, with the changes.
-|kbd:[Esc] |Leaves CONFIGURE without changing anything.
+|kbd:[Esc] |Leaves CONFIGURE without changing anything, asking first when you have chosen changes.
 |===
 +
 kbd:[Home] and kbd:[End] alone also go to the first and the last page, except while a field to type in has the

@@ -175,7 +175,7 @@ Changes    What is done at once, as disk security, then every line each
            file gains (+) and loses (-), file by file. Write does what is
            done at once first, and writes no file when it fails; then it
            writes the files that change. Cancel, or Esc on any page, leaves
-           everything as it was.
+           everything as it was, asking first when changes were chosen.
 
 Keys: Enter or Alt+N goes to the next page, Alt+B to the one before,
 Ctrl+Home to the index and Ctrl+End to the changes, from any page; Esc
