@@ -47,7 +47,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define MAX_NETWORKS 64
+#define MAX_NETWORKS DOS64_WIFI_NETWORKS_MAX
 #define WAIT_MS      30000
 #define STEP_MS      100
 #define JOIN_MS      20000

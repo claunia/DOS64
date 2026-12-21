@@ -1476,8 +1476,9 @@ licenses.
       when the firmware refuses the wider PHY context. Written and tested on the host, the commands byte for byte at
       2.4 and 5 GHz; to be tried on the AX210 at an 802.11n router on 40 MHz
 - [x] WPA3-Personal: SAE (mbedTLS's elliptic curves) and protected management frames
-- [ ] The 802.11 layer at 5 GHz: a list of rates for each band in ABI 15, so that probe requests at 5 GHz list no
-      CCK rate; a table of networks larger than 64 for each device, which a scan of both bands fills in a city
+- [x] The 802.11 layer at 5 GHz: a list of rates for each band in ABI 15, so that probe requests at 5 GHz list no
+      CCK rate; a table of networks larger than 64 for each device, which a scan of both bands fills in a city (D314:
+      the layer makes each band's list of ABI 15's one, which does not grow; 256 networks, the strongest when more)
 - [x] Wi-Fi in `NET`: `NET SCAN` scans and lists the networks in range, one line per name with its signal, security,
       channel and band, in a lib/tui dialog that joins one (its passphrase asked for in a masked field), follows the
       join to DHCP's address, rescans and leaves, or as a table with `/LIST` or redirected output; `NET JOIN` joins
