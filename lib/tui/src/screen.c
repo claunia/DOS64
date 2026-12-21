@@ -1,27 +1,17 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 /*
  * This file is part of DOS64.
  * Copyright (c) 2026 Natalia Portillo.
  *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but
- * WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
- * General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ * Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see
+ * <https://llvm.org/LICENSE.txt> for the license and its exceptions.
  */
 /**
  * @file screen.c
  * @brief The text-mode user interface: the screen, events, drawing and the colour themes.
  */
 
-#include <base/string.h>
+#include <string.h>
 
 #include <tui/tui.h>
 
@@ -84,7 +74,7 @@ const tui_theme tui_theme_mono = {.desktop              = 0x07,
 
 bool tui_open(tui_screen *screen, unsigned columns, unsigned rows, const tui_backend *backend, const tui_theme *theme)
 {
-    base_memset(screen, 0, sizeof(*screen));
+    memset(screen, 0, sizeof(*screen));
 
     screen->columns = columns;
     screen->rows    = rows;
@@ -139,7 +129,7 @@ bool tui_event_next(tui_screen *screen, tui_event *event, bool wait)
 {
     tui_flush(screen);
 
-    base_memset(event, 0, sizeof(*event));
+    memset(event, 0, sizeof(*event));
     return screen->backend.next_event(screen->backend.context, event, wait);
 }
 
@@ -359,7 +349,7 @@ void tui_frame(tui_screen *screen, tui_rect rect, uint8_t attribute, bool double
 
     if(!title || !*title) return;
 
-    int width = (int)base_strlen(title) + 2;
+    int width = (int)strlen(title) + 2;
 
     if(width > rect.columns - 2) width = rect.columns - 2;
 

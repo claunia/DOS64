@@ -1,20 +1,10 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 /*
  * This file is part of DOS64.
  * Copyright (c) 2026 Natalia Portillo.
  *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but
- * WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
- * General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ * Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see
+ * <https://llvm.org/LICENSE.txt> for the license and its exceptions.
  */
 /**
  * @file menu.c
@@ -26,7 +16,7 @@
  * highlights its items and letting go on one chooses it, as does clicking one; pressing anywhere else leaves.
  */
 
-#include <base/string.h>
+#include <string.h>
 
 #include <tui/tui.h>
 
@@ -101,7 +91,7 @@ static tui_rect menu_box(const tui_screen *screen, const tui_menu_bar *bar, unsi
     {
         int w = tui_label_width(menu->items[i].label) + 4;
 
-        if(menu->items[i].shortcut) w += (int)base_strlen(menu->items[i].shortcut) + 3;
+        if(menu->items[i].shortcut) w += (int)strlen(menu->items[i].shortcut) + 3;
         if(w > width) width = w;
     }
 
@@ -155,7 +145,7 @@ static void draw_menu(tui_screen *screen, const tui_menu_bar *bar, unsigned inde
         tui_label(screen, row, box.column + 2, item->label, normal, hot);
 
         if(item->shortcut)
-            tui_text(screen, row, box.column + box.columns - 2 - (int)base_strlen(item->shortcut), box.columns,
+            tui_text(screen, row, box.column + box.columns - 2 - (int)strlen(item->shortcut), box.columns,
                      item->shortcut, normal, false);
     }
 }

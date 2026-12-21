@@ -1,20 +1,10 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 /*
  * This file is part of DOS64.
  * Copyright (c) 2026 Natalia Portillo.
  *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but
- * WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
- * General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ * Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see
+ * <https://llvm.org/LICENSE.txt> for the license and its exceptions.
  */
 /**
  * @file dialog.c
@@ -30,7 +20,7 @@
  * a page, and whose thumb can be dragged; the wheel scrolls the list under the pointer.
  */
 
-#include <base/string.h>
+#include <string.h>
 
 #include <tui/tui.h>
 
@@ -103,7 +93,7 @@ static void draw_control(tui_screen *screen, const tui_dialog *d, tui_rect frame
         case TUI_FIELD:
         {
             uint8_t attribute = focused ? t->field_focused : t->field;
-            size_t  length    = base_strlen(c->text);
+            size_t  length    = strlen(c->text);
             size_t  need      = length >= (size_t)c->width ? length - (size_t)c->width + 1 : 0;
             size_t  skip      = 0;
 
@@ -301,7 +291,7 @@ static int step_radio(const tui_dialog *d, int index, int step)
  */
 static void edit_field(const tui_screen *screen, tui_control *c, const tui_event *e)
 {
-    size_t length = base_strlen(c->text), last = 0;
+    size_t length = strlen(c->text), last = 0;
 
     for(size_t i = 0; i < length; i += char_length(screen, c->text, i)) last = i;
 
@@ -753,9 +743,9 @@ int tui_message(tui_screen *screen, const char *title, const char *text, const c
     tui_control controls[MESSAGE_LINES + MESSAGE_BUTTONS];
     char        lines[MESSAGE_LINES][160], labels[MESSAGE_BUTTONS][24];
     unsigned    line_count = 0, button_count = 0;
-    int         width = title ? (int)base_strlen(title) + 4 : 0;
+    int         width = title ? (int)strlen(title) + 4 : 0;
 
-    base_memset(controls, 0, sizeof(controls));
+    memset(controls, 0, sizeof(controls));
 
     for(const char *p = text; *p && line_count < MESSAGE_LINES;)
     {
@@ -798,7 +788,7 @@ int tui_message(tui_screen *screen, const char *title, const char *text, const c
 
         size_t kept = n < sizeof(labels[0]) - 1 ? n : sizeof(labels[0]) - 1;
 
-        base_memcpy(labels[button_count], p, kept);
+        memcpy(labels[button_count], p, kept);
         labels[button_count++][kept] = '\0';
         p += n + (p[n] == '|');
     }

@@ -1,20 +1,10 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 /*
  * This file is part of DOS64.
  * Copyright (c) 2026 Natalia Portillo.
  *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
- * the Free Software Foundation, either version 3 of the License, or
- * (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful, but
- * WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
- * General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ * Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see
+ * <https://llvm.org/LICENSE.txt> for the license and its exceptions.
  */
 /**
  * @file views.c
@@ -25,7 +15,7 @@
  * dialogs' lists': arrows that scroll a line, a track that scrolls a page, and the wheel three lines.
  */
 
-#include <base/string.h>
+#include <string.h>
 
 #include <tui/tui.h>
 
@@ -152,7 +142,7 @@ static bool table_scrolls(const tui_table *t, tui_rect r)
 static void put_cell(tui_screen *screen, int row, int column, int width, const char *text, bool right,
                      uint8_t attribute)
 {
-    int length = (int)base_strlen(text ? text : "");
+    int length = (int)strlen(text ? text : "");
 
     if(right && length < width)
     {
@@ -525,7 +515,7 @@ void tui_gauge(tui_screen *screen, int row, int column, int width, uint64_t valu
                uint8_t attribute, uint8_t done_attribute)
 {
     uint64_t done   = maximum ? (value > maximum ? maximum : value) * (uint64_t)width / maximum : 0;
-    int      length = text ? (int)base_strlen(text) : 0;
+    int      length = text ? (int)strlen(text) : 0;
     int      start  = (width - length) / 2;
 
     for(int i = 0; i < width; i++)

@@ -132,9 +132,9 @@ CMake, shell and other files with `#` comments use the same text:
 Files that cannot hold comments, such as JSON, have no header.
 
 The SDK's runtime, which is linked into every program built with the SDK (`sdk/`, DOS64's public header
-`kernel/include/dos64/syscalls.h`, and Sapphire, `lib/sapphire`, by decision D269), is licensed Apache-2.0 WITH
-LLVM-exception instead, like the LLVM runtimes it extends (decision D027). Its files start with this header, or the
-same text in `#` comments:
+`kernel/include/dos64/syscalls.h`, Sapphire, `lib/sapphire`, by decision D269, and the text-mode user interface,
+`lib/tui`, with `lib/nls`, by decision D278), is licensed Apache-2.0 WITH LLVM-exception instead, like the LLVM
+runtimes it extends (decision D027). Its files start with this header, or the same text in `#` comments:
 
 ```c
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception

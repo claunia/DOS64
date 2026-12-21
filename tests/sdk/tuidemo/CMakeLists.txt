@@ -25,7 +25,6 @@ set(lib "${CMAKE_CURRENT_SOURCE_DIR}/../../../lib")
 
 add_executable(tuidemo
     tuidemo.c
-    "${lib}/base/src/string.c"
     "${lib}/nls/src/codepages.c"
     "${lib}/nls/src/console.c"
     "${lib}/nls/src/dbcs.c"
@@ -34,6 +33,6 @@ add_executable(tuidemo
     "${lib}/tui/src/dialog.c"
     "${lib}/tui/src/menu.c"
     "${lib}/tui/src/screen.c")
-target_include_directories(tuidemo PRIVATE "${lib}/base/include" "${lib}/nls/include" "${lib}/tui/include")
+target_include_directories(tuidemo PRIVATE "${lib}/nls/include" "${lib}/tui/include")
 target_compile_options(tuidemo PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 set_target_properties(tuidemo PROPERTIES OUTPUT_NAME TUIDEMO SUFFIX ".EXE" C_STANDARD 17)

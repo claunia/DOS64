@@ -5139,3 +5139,14 @@ told one type apart from itself across images. libc++ is built with `LIBCXX_TYPE
 comparison by name that Windows and MinGW get, which libc++abi's catching and `dynamic_cast` use too. Two types of the
 same name with internal linkage in two images compare equal, as on Windows. libunwind is built with its symbols hidden
 (`LIBUNWIND_HIDE_SYMBOLS`), as on Windows, so that a C++ DLL does not export libunwind's API.
+
+### D278: lib/tui and lib/nls are under the SDK runtime's licence
+
+2026-12-21. Refines D027. A program of any licence built with the SDK should be able to look and work as DOS64's own
+full-screen programs do, so lib/tui, the text-mode user interface library, is licensed Apache-2.0 WITH LLVM-exception,
+as the SDK's runtime and Sapphire (D269) are, and so is all of lib/nls, the code pages, country data, fonts and DBCS
+tables, which lib/tui's DOS64 backend compiles in to draw its lines and boxes in any code page. Both were written for
+DOS64 alone, so no one else's consent was needed. lib/tui no longer uses lib/base, which stays GPL-3.0-or-later: its
+sources take `memcpy()`, `memset()` and `strlen()` from the C library, which every program built with the SDK and the
+host tests have. The programs of DOS64 that use them stay GPL-3.0-or-later, as Apache-2.0 code may be part of a GPL-3
+work. The guide to lib/tui (M22) says what a program must keep: the libraries' notices with their sources.
