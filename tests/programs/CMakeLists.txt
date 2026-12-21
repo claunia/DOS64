@@ -95,6 +95,9 @@ if(DOS64_BUILD_SDK)
     dos64_add_sdk_program(hwtest "${PROJECT_SOURCE_DIR}/tests/sdk/hwtest" HWTEST.EXE)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/hwtest/HWTEST.EXE" DESTINATION TESTS/HWTEST.EXE
                      DEPENDS sdk-program-hwtest)
+    dos64_add_sdk_program(drvfail "${PROJECT_SOURCE_DIR}/tests/sdk/drvfail" DRVFAIL.SYS)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/drvfail/DRVFAIL.SYS" DESTINATION TESTS/DRVFAIL.SYS
+                     DEPENDS sdk-program-drvfail)
     dos64_add_sdk_program(tlstest "${PROJECT_SOURCE_DIR}/tests/sdk/tlstest" TLSTEST.EXE)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/tlstest/TLSTEST.EXE" DESTINATION TESTS/TLSTEST.EXE
                      DEPENDS sdk-program-tlstest)
