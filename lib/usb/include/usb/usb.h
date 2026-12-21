@@ -44,6 +44,7 @@ extern "C"
 #define USB_DESCRIPTOR_HUB           0x29
 #define USB_DESCRIPTOR_SS_HUB        0x2A
 #define USB_DESCRIPTOR_SS_COMPANION  0x30
+#define USB_DESCRIPTOR_PIPE_USAGE    0x24  ///< UAS's pipe usage descriptor, after each of its endpoints.
 
 /// Standard requests.
 #define USB_REQUEST_GET_STATUS        0
@@ -119,7 +120,10 @@ extern "C"
         uint8_t  type;     ///< USB_ENDPOINT_*.
         uint16_t max_packet;
         uint8_t  interval;
-        uint8_t  max_burst;  ///< SuperSpeed companion's bMaxBurst.
+        uint8_t  max_burst;    ///< SuperSpeed companion's bMaxBurst.
+        uint8_t  max_streams;  ///< SuperSpeed companion's MaxStreams, for bulk: 2^n streams, 0 for none.
+        uint8_t  pipe;         ///< Mass storage: UAS's pipe ID from its pipe usage descriptor, 0 without one.
+        uint16_t streams;      ///< Set by a driver before configuring it: the streams it wants, 0 for none.
     } usb_endpoint;
 
     /** An interface of a configuration, with its endpoints and class descriptor. */
@@ -140,6 +144,13 @@ extern "C"
      * False when there are no more.
      */
     bool usb_config_interface(const uint8_t *config, size_t length, unsigned index, usb_interface *out);
+
+    /**
+     * Alternate setting @p alternate of interface @p number in a configuration descriptor of @p length bytes. False
+     * when the interface has no such setting.
+     */
+    bool usb_config_setting(const uint8_t *config, size_t length, uint8_t number, uint8_t alternate,
+                            usb_interface *out);
 
 #ifdef __cplusplus
 }
