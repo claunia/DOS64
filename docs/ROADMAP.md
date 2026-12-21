@@ -1940,7 +1940,10 @@ colour schemes as themes for every program. It is licensed Apache-2.0 WITH LLVM-
 - [ ] The SDK's part: Sapphire's documentation, a sample in `\DEV\SAMPLES` that opens a window with a menu and a
       dialog from a resource file, and its HELP topic
 - [ ] A GEM program ported to Sapphire as the proof, one whose license allows it, chosen then, with what the port
-      needed written down for the next ones
+      needed written down for the next ones. If GEM Paint's and GEM Write's sources are not found, they are recreated
+      instead, as 64 Paint and 64 Write: from watching the originals run, and from their decompilation read only to
+      learn what they do, as the clean room rule has the MS-DOS sources read (AGENTS.md), their code never
+      translated or copied; their own HELP topics, and the same proof of Sapphire
 
 **Exit criteria:** Sapphire's unit tests pass; MAXVIEW hosts it, with several windows, and passes its LEMU scenario;
 the SDK's sample builds on DOS64 with `CLANG`, carries none of Sapphire's components, and runs in MAXVIEW, started
