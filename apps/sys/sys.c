@@ -20,7 +20,8 @@
  * @file sys.c
  * @brief SYS: copies the DOS64 system files to a volume so that it starts DOS64, and manages its UEFI boot entry.
  *
- * The system is the kernel, \DOS64.SYS, and the shell, \COMMAND.COM, which go on the volume, and the loader,
+ * The system is the kernel, \DOS64.SYS, read-only, hidden and system as DOS's IO.SYS was, and the shell, \COMMAND.COM,
+ * which go on the volume, with the start-up logo, \LOGO.SYS, when the source has one (D271), and the loader,
  * \EFI\BOOT\BOOTX64.EFI, which goes on the EFI System partition of the volume's disk. EFI System partitions have no
  * drive letter (D039), so SYS reaches them through the drive IOCTLs of their disk and lib/fs, and formats an empty one
  * first. A FAT volume on a disk without one gets the loader itself; an exFAT volume, which the firmware cannot read,
@@ -35,7 +36,19 @@
 
 #include <efiboot/efiboot.h>
 
-static const char *const system_files[] = {"DOS64.SYS", "COMMAND.COM"};
+#define SYSTEM_ATTRIBUTES (DOS64_ATTR_READ_ONLY | DOS64_ATTR_HIDDEN | DOS64_ATTR_SYSTEM)
+
+/** The files of the system, in the root of the volume. */
+static const struct
+{
+    const char *name;
+    uint8_t     attributes;
+    bool        optional;  ///< Copied when the source has it.
+} system_files[] = {
+    {  "DOS64.SYS", SYSTEM_ATTRIBUTES, false},
+    {"COMMAND.COM",                 0, false},
+    {   "LOGO.SYS", SYSTEM_ATTRIBUTES,  true},
+};
 
 static void out(const char *format, ...) __attribute__((format(printf, 1, 2)));
 
@@ -308,10 +321,14 @@ int main(int argc, char **argv)
     {
         char from[300], to[32];
 
-        snprintf(from, sizeof(from), "%s%s", prefix, system_files[i]);
-        snprintf(to, sizeof(to), "%c:\\%s", target, system_files[i]);
+        snprintf(from, sizeof(from), "%s%s", prefix, system_files[i].name);
+        snprintf(to, sizeof(to), "%c:\\%s", target, system_files[i].name);
+
+        if(system_files[i].optional && dos64_get_attributes(from) < 0) continue;
 
         if(!copy_file(from, to)) return 1;
+
+        if(system_files[i].attributes) dos64_set_attributes(to, system_files[i].attributes);
     }
 
     // The loader where the firmware starts it, and the entry the firmware starts it from, named after the volume.

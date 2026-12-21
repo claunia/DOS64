@@ -21,10 +21,14 @@ The loader goes on the EFI System partition of the drive's disk, which SYS
 formats when it is empty. An exFAT drive needs one; FDISK /ESP creates it.
 .page Notes
 DOS64 starts through UEFI, so there is no boot sector to write. The system
-is three files:
+is these files:
   \DOS64.SYS             The kernel, copied to the drive.
   \COMMAND.COM           The shell, copied to the drive.
+  \LOGO.SYS              The start-up logo, copied when the source has it.
   \EFI\BOOT\BOOTX64.EFI  The loader, which the firmware runs.
+
+DOS64.SYS and LOGO.SYS are read-only, hidden and system files, as DOS's own
+system files were.
 
 The loader goes on the EFI System partition of the drive's disk, when the
 disk has one; that partition has no drive letter, and SYS formats it as FAT
