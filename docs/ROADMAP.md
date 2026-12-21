@@ -2227,6 +2227,12 @@ Wanted someday, not scheduled in any milestone.
       the outline and the links followed, and printed; on a PDF library whose licence allows it, chosen then, as an
       additional application with its package (D247); after Sapphire's milestone. It reads DOCS.PKG's documentation
       (M22)
+- [ ] An image viewer for MAXVIEW, on Sapphire: BMP, PCX, GIF (its animations played), PNG, JPEG and ICO, with the
+      decoders' licences allowing it (such as `stb_image`, MIT or public domain), a picture's header and sizes checked
+      before it is decoded, the decoders fuzzed on the host and a corrupt file refused, not crashing; the picture fitted
+      to its window or at its own size, zoomed, scrolled, rotated by right angles, and the previous and next pictures
+      of its folder shown; opened from MAXVIEW as the application of those documents' types, and from the prompt with
+      a file's name; in `\DOS64` with its HELP topic, `/?` and a LEMU scenario; after Sapphire's milestone
 - [ ] SDL2 and SDL3 in the SDK: both libraries really ported to DOS64, as SDL is to each of its platforms, with a
       backend of DOS64's own for each subsystem (video on DOS64's graphics modes, audio, keyboard, mouse and joysticks,
       threads, timers, files, shared objects where DOS64 has them) on `libdos64` and ISO C, and no POSIX layer (D109,
