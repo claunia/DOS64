@@ -5716,3 +5716,17 @@ not a group key. A new group key, of the group key handshake, replaces the devic
 as the connection ends, every key ID goes to `delete_key`. A new pairwise key the device does not have yet holds the
 stack's frames back until the tick gives it to the device: built before, they would be encrypted by the layer, and by
 the device again with its old key. The log tells each key installed or refused, by its ID, never its bytes.
+
+`RTL8XXXU.SYS` takes CCMP keys as OpenBSD's `urtwn_set_key()` has `rtwn_set_key()` put them, on the RTL8188C, RTL8192C
+and RTL8188E alike, whose CAM and `SECCFG` are the same: a group key in the CAM entry of its key ID, 0 to 3, with an
+address of zeros, the pairwise key in entry 4 with the access point's, each word through `CAMWRITE` and `CAMCMD`, the
+key first and `CTL0` last, which makes the entry valid, `CAMCMD`'s polling bit waited for after each; `SECCFG` stays as
+`rtwn_init()` sets it, encryption and decryption with the default keys, and the CAM cleared at start-up, so that the
+chip passes protected frames as they came until a key is in. A protected data frame to the access point, the pairwise
+key in the CAM, goes with the descriptor's `CIPHER` of AES, by the best effort queue even as an EAPOL frame without a
+rate, as `urtwn` sends every data frame. A frame received is told decrypted as `urtwn_rx_frame()` tells it, a
+protected data frame of a key in the CAM with its Extended IV, those whose ICV the chip found wrong being dropped, and
+goes to the layer without the MIC's 8 bytes the chip leaves; a unicast one of another key ID is dropped, so that a
+group key cannot pass for the pairwise key. Management frames are not the chip's: the descriptor's bit 27, which
+OpenBSD names `DECRYPTED` and does not read, is logged with the first frames decrypted and passed encrypted, for
+real hardware to tell.

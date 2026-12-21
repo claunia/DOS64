@@ -25,9 +25,10 @@
  *
  * Ported from OpenBSD's if_urtwn.c (1.115) and rtwn.c (1.63), ISC license: urtwn_rxeof()'s walk through the frames
  * the chip packs in a transfer, with the RTL8188E's reports of frames sent left out of it, urtwn_rx_frame()'s checks
- * of each, and rtwn_get_rssi() for the RTL8192C and rtwn_r88e_get_rssi() for the RTL8188E. OpenBSD's hardware
- * decryption, its radiotap header, its average of the signal for the firmware and AMRR's counting of the reports are
- * left out. Nothing here touches the device, so the host's unit tests compile it.
+ * of each, rtwn_get_rssi() for the RTL8192C and rtwn_r88e_get_rssi() for the RTL8188E, and urtwn_rx_frame()'s and
+ * urtwn_ccmp_decap()'s telling of a frame the chip decrypted with a key of its CAM. OpenBSD's radiotap header, its
+ * average of the signal for the firmware and AMRR's counting of the reports are left out. Nothing here touches the
+ * device, so the host's unit tests compile it.
  */
 
 #include "rtl8xxxu.h"
@@ -156,6 +157,7 @@ unsigned rtl8xxxu_rx_transfer(const uint8_t *data, uint32_t length, uint32_t chi
                 .length = pktlen,
                 .rate   = (uint8_t)MS(rxdw3, R92C_RXDW3_RATE),
                 .ht     = (rxdw3 & R92C_RXDW3_HT) != 0,
+                .rxdw0  = rxdw0,
             };
 
             // The PHY status comes before the frame, when the chip adds it.
@@ -181,4 +183,40 @@ unsigned rtl8xxxu_rx_transfer(const uint8_t *data, uint32_t length, uint32_t chi
     }
 
     return handed;
+}
+
+/** The bytes of a data frame's MAC header: 24, 30 with four addresses, 2 more with QoS, 4 more with HT Control. */
+static uint32_t data_header(const uint8_t *frame)
+{
+    uint32_t length = (frame[1] & 0x03) == 0x03 ? 30 : 24;
+
+    if(frame[0] & 0x80)
+    {
+        length += 2;
+
+        if(frame[1] & 0x80) length += 4;
+    }
+
+    return length;
+}
+
+unsigned rtl8xxxu_rx_security(const uint8_t *frame, uint32_t length, int pairwise_index, uint8_t group_keys)
+{
+    // Only protected data frames: management frames go to the layer as they came, and control frames have no key.
+    if(length < 24 || !(frame[1] & 0x40) || ((frame[0] >> 2) & 3) != 2) return RTL8XXXU_RX_AS_IS;
+
+    bool     group  = frame[4] & 0x01;
+    uint32_t header = data_header(frame);
+
+    // Too short for a CCMP header and a MIC, or without the Extended IV: not CCMP, nor the chip's to decrypt.
+    if(length < header + 16 || !(frame[header + 3] & 0x20))
+        return (group ? group_keys : pairwise_index >= 0) ? RTL8XXXU_RX_DROP : RTL8XXXU_RX_AS_IS;
+
+    unsigned id = frame[header + 3] >> 6;
+
+    if(group) return group_keys & (1u << id) ? RTL8XXXU_RX_DECRYPTED : RTL8XXXU_RX_AS_IS;
+
+    if(pairwise_index < 0) return RTL8XXXU_RX_AS_IS;
+
+    return (int)id == pairwise_index ? RTL8XXXU_RX_DECRYPTED : RTL8XXXU_RX_DROP;
 }

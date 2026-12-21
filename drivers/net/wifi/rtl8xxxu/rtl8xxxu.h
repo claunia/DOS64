@@ -144,7 +144,8 @@ extern "C"
         uint8_t        rate;    ///< RTL8XXXU_RATE_*: CCK, OFDM or MCS.
         bool           ht;      ///< An HT (802.11n) frame.
         bool           rssi_known;
-        int8_t         rssi;  ///< dBm, when the PHY status came with the frame.
+        int8_t         rssi;   ///< dBm, when the PHY status came with the frame.
+        uint32_t       rxdw0;  ///< The descriptor's first word, whose R92C_RXDW0_DECRYPTED the log shows.
     } rtl8xxxu_rx_frame;
 
     /** What rtl8xxxu_rx_transfer() saw. */
@@ -222,6 +223,59 @@ extern "C"
      * urtwn_open_pipes() maps them: voice, and management frames, by the first.
      */
     unsigned rtl8xxxu_tx_pipe(unsigned ntx, unsigned ac);
+
+    /**
+     * Has the chip encrypt the frame of @p descriptor, filled by rtl8xxxu_tx_data_descriptor(), with the CCMP key of
+     * the CAM, as urtwn_tx_fill_desc() does for a frame of a CCMP key: TXDW1's CIPHER of AES, and the checksum again.
+     * The frame comes with its CCMP header, its packet number set, and the chip adds its MIC, which the descriptor's
+     * length does not count.
+     */
+    void rtl8xxxu_tx_encrypt(uint8_t *descriptor);
+
+    /// Keys (cam.c): the CAM's entries, as rtwn_set_key() and rtwn_delete_key() write them through CAMWRITE and
+    /// CAMCMD. Group keys take entries 0 to 3 by their key ID, the pairwise key entry 4.
+#define RTL8XXXU_CAM_PAIRWISE 4
+#define RTL8XXXU_CAM_WRITES   12  ///< Six words of an entry, each a CAMWRITE and a CAMCMD.
+
+    /** A register write: its address and its 32-bit value. */
+    typedef struct
+    {
+        uint16_t address;
+        uint32_t value;
+    } rtl8xxxu_reg_write;
+
+    /** CAMCMD's command that writes CAMWRITE's word to CAM address @p address, polling till done. */
+    uint32_t rtl8xxxu_cam_command(uint32_t address);
+
+    /** The CAM entry of a key: its key ID for a group key, RTL8XXXU_CAM_PAIRWISE for the pairwise key. */
+    unsigned rtl8xxxu_cam_entry(bool group, uint8_t index);
+
+    /**
+     * The register writes that install the CCMP key @p key of key ID @p index, a group key or the pairwise key of the
+     * access point @p peer, as rtwn_set_key() makes them: the four words of the key, CTL1 with the address's last four
+     * bytes, and CTL0 last, which makes the entry valid, with AES, the key ID and the address's first two bytes; a
+     * group key's address is zeros. Returns the entry.
+     */
+    unsigned rtl8xxxu_cam_set(bool group, uint8_t index, const uint8_t peer[6], const uint8_t key[16],
+                              rtl8xxxu_reg_write writes[RTL8XXXU_CAM_WRITES]);
+
+    /** The register writes that take a key out, as rtwn_delete_key() makes them: CTL0, CTL1, the key, all zeros. */
+    unsigned rtl8xxxu_cam_clear(bool group, uint8_t index, rtl8xxxu_reg_write writes[RTL8XXXU_CAM_WRITES]);
+
+/// What becomes of a frame received with keys in the CAM (rtl8xxxu_rx_security()).
+#define RTL8XXXU_RX_AS_IS     0  ///< Handed on as received: in the clear, or for the 802.11 layer to decrypt.
+#define RTL8XXXU_RX_DECRYPTED 1  ///< Decrypted by the chip: handed on without its MIC, its CCMP header kept.
+#define RTL8XXXU_RX_DROP      2  ///< Of a key the chip has, but not one it could have decrypted.
+
+    /**
+     * Tells what becomes of a frame received, as urtwn_rx_frame() and urtwn_ccmp_decap() tell a frame the chip
+     * decrypted: a protected data frame of a key in the CAM, the pairwise key's ID @p pairwise_index (-1 for none)
+     * for a frame to the station, @p group_keys's bit of its key ID for one to a group, and its CCMP header's Extended
+     * IV set. The chip drops one whose MIC is wrong, and keeps the MIC's 8 bytes of the others, which the driver takes
+     * off. A unicast frame of another key ID is dropped, so that a group key cannot pass for the pairwise key.
+     * Management frames, which the chip is not given to decrypt, go as they came: the layer protects and checks them.
+     */
+    unsigned rtl8xxxu_rx_security(const uint8_t *frame, uint32_t length, int pairwise_index, uint8_t group_keys);
 
 #ifdef __cplusplus
 }

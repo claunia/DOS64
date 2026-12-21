@@ -42,13 +42,15 @@
  * bulk IN endpoint is listened to from the start, each transfer copied into a ring in the interrupt and its frames
  * taken out in deferred work (rx.c). A frame sent goes in one bulk OUT transfer, after its descriptor: a unicast data
  * frame by the best effort queue's endpoint at the rate the layer gives, any other by the management queue's (tx.c).
- * The layer does CCMP: no key goes in the CAM, so the chip sends frames as they are and hands those it receives
- * undecrypted, as it does for OpenBSD's TKIP and WEP, which net80211 does in software. Each step of the bring-up is
- * logged, with the registers that tell how it went, so that the log of one run shows where it stops; so are the first
- * frames received and sent.
+ * The CCMP keys the layer agrees go in the CAM (cam.c), as urtwn_set_key() has rtwn_set_key() put them, D298: the chip
+ * encrypts the protected data frames sent, their descriptor's CIPHER saying AES, and decrypts the data frames received,
+ * which go to the layer without their MIC (rx.c); management frames, protected or not, go and come as they are, for
+ * the layer's CCMP. Each step of the bring-up is logged, with the registers that tell how it went, so that the log of
+ * one run shows where it stops; so are the first frames received and sent, the keys put in the CAM, by entry, ID and
+ * kind, never their bytes, and the first frames the chip decrypted and passed encrypted.
  *
  * Left out: the RTL8188F, RTL8192E and RTL8723A, the PCI chips, the firmware's commands and rate adaptation, the
- * RTL8188E's reports of frames sent for AMRR, keys and hardware encryption, 802.11n's rates and 40 MHz channels, TSF
+ * RTL8188E's reports of frames sent for AMRR, WEP and TKIP keys, 802.11n's rates and 40 MHz channels, TSF
  * synchronization and power saving, RTS and CTS protection, the short slot and preamble, the LEDs, the periodic
  * temperature calibration, and powering the chip off when the driver lets it go.
  */
@@ -70,6 +72,9 @@
 #define SENT_SHOWN   32                               ///< And the first frames sent.
 #define TX_SIZE      (RTL8XXXU_TX_DESCRIPTOR + 2346)  ///< A descriptor and the longest 802.11 frame.
 #define TX_TIMEOUT   1000                             ///< Milliseconds a frame sent may take.
+#define CAM_TRIES    10                               ///< CAMCMD's reads before a CAM write is taken as timed out.
+#define CCMP_MIC     8                                ///< The MIC's bytes the chip leaves after a frame it decrypted.
+#define KEYS_SHOWN   8                                ///< Frames decrypted, passed encrypted, dropped, logged.
 
 /// The chips' vendor request, to read and write registers.
 #define R92C_REQ_REGS          0x05
@@ -252,6 +257,11 @@ typedef struct
     uint8_t          *tx;
     bool              sending;
     uint32_t          sent, send_failures;
+
+    // The CCMP keys in the CAM: the pairwise key's ID, -1 for none, and the group keys' by their ID; what came of them.
+    int      cam_pairwise;
+    uint8_t  cam_groups;
+    uint32_t rx_decrypted, rx_encrypted, rx_key_drops, tx_encrypted;
 } rtl8xxxu;
 
 /// The devices, by slot: a listen's and deferred work's context is its slot, which empties as it goes.
@@ -2045,7 +2055,11 @@ static int wifi_transmit(void *context, const void *frame, size_t length, unsign
 {
     rtl8xxxu *r     = context;
     int       index = rtl8xxxu_tx_rate(rate);
-    bool      data  = rate && rtl8xxxu_tx_is_data(frame, length);
+
+    // A protected data frame, when the pairwise key is in the CAM, is the chip's to encrypt: it goes as a data frame
+    // even without a rate, as an EAPOL frame's, at 1 Mbit/s then, as urtwn sends every data frame.
+    bool encrypt = rtl8xxxu_tx_is_data(frame, length) && (((const uint8_t *)frame)[1] & 0x40) && r->cam_pairwise >= 0;
+    bool data    = (rate || encrypt) && rtl8xxxu_tx_is_data(frame, length);
 
     if(length < 24 || RTL8XXXU_TX_DESCRIPTOR + length > TX_SIZE || index < 0) return -DOS64_E_INVALID_PARAMETER;
 
@@ -2058,6 +2072,8 @@ static int wifi_transmit(void *context, const void *frame, size_t length, unsign
         rtl8xxxu_tx_data_descriptor(r->tx, frame, length, (unsigned)index, r->chip);
     else
         rtl8xxxu_tx_descriptor(r->tx, frame, length, (unsigned)index);
+
+    if(encrypt) rtl8xxxu_tx_encrypt(r->tx);
 
     memcpy(r->tx + RTL8XXXU_TX_DESCRIPTOR, frame, length);
 
@@ -2077,12 +2093,18 @@ static int wifi_transmit(void *context, const void *frame, size_t length, unsign
     else
         r->send_failures++;
 
-    if(r->sent + r->send_failures <= SENT_SHOWN || (!ok && r->send_failures % 100 == 0))
+    if(encrypt) r->tx_encrypted++;
+
+    if(r->sent + r->send_failures <= SENT_SHOWN || (!ok && r->send_failures % 100 == 0) ||
+       (encrypt && r->tx_encrypted <= KEYS_SHOWN))
         trace(r,
-              "sent a frame of type %u subtype %u, %zu bytes, to %02X:%02X:%02X:%02X:%02X:%02X on channel %u at rate "
-              "%d, by bulk OUT endpoint %02X: %s (%d)",
-              (f[0] >> 2) & 3, f[0] >> 4, length, f[4], f[5], f[6], f[7], f[8], f[9], r->channel, index, r->out[pipe],
-              ok ? "done" : "failed", got);
+              "sent a frame of type %u subtype %u, %zu bytes%s, to %02X:%02X:%02X:%02X:%02X:%02X on channel %u at "
+              "rate %d, by bulk OUT endpoint %02X: %s (%d)",
+              (f[0] >> 2) & 3, f[0] >> 4, length,
+              encrypt       ? ", for the chip to encrypt"
+              : f[1] & 0x40 ? ", encrypted by the layer"
+                            : "",
+              f[4], f[5], f[6], f[7], f[8], f[9], r->channel, index, r->out[pipe], ok ? "done" : "failed", got);
 
     r->sending = false;
     leave(r);
@@ -2111,9 +2133,136 @@ static void frame_received(void *context, const rtl8xxxu_rx_frame *f)
                   f->length, (p[0] >> 2) & 3, p[0] >> 4, f->rate, f->ht ? " (HT)" : "");
     }
 
+    // A data frame the chip decrypted goes without its MIC; one of a key in the CAM it did not decrypt, not at all.
+    const uint8_t *p      = f->frame;
+    uint32_t       length = f->length;
+    unsigned       sec    = rtl8xxxu_rx_security(p, length, r->cam_pairwise, r->cam_groups);
+    bool           bit27  = (f->rxdw0 & R92C_RXDW0_DECRYPTED) != 0;
+
+    if(sec == RTL8XXXU_RX_DROP)
+    {
+        if(++r->rx_key_drops <= KEYS_SHOWN)
+            trace(r,
+                  "a protected data frame of %u bytes to %02X:%02X:%02X:%02X:%02X:%02X dropped: not of a key the CAM "
+                  "decrypts with",
+                  length, p[4], p[5], p[6], p[7], p[8], p[9]);
+
+        return;
+    }
+
+    if(sec == RTL8XXXU_RX_DECRYPTED)
+    {
+        length -= CCMP_MIC;
+
+        if(++r->rx_decrypted <= KEYS_SHOWN)
+            trace(r,
+                  "data frame decrypted by the chip: %u bytes, to %02X:%02X:%02X:%02X:%02X:%02X; RXDW0 %08X (bit 27 "
+                  "%u)",
+                  f->length, p[4], p[5], p[6], p[7], p[8], p[9], f->rxdw0, bit27);
+    }
+    else if(length >= 24 && (p[1] & 0x40) && ++r->rx_encrypted <= KEYS_SHOWN)
+        trace(r,
+              "protected frame of type %u subtype %u passed encrypted, for the layer: %u bytes; RXDW0 %08X (bit 27 "
+              "%u)",
+              (p[0] >> 2) & 3, p[0] >> 4, length, f->rxdw0, bit27);
+
     if(r->registered)
-        dos64k_wifi_receive(&r->wifi, f->frame, f->length, f->rssi_known ? f->rssi : DOS64_WIFI_NO_SIGNAL,
+        dos64k_wifi_receive(&r->wifi, p, length, f->rssi_known ? f->rssi : DOS64_WIFI_NO_SIGNAL,
                             r->channel >= 1 && r->channel <= 14 ? channels[r->channel - 1].mhz : 0);
+}
+
+/// The CCMP keys of the CAM (cam.c), as urtwn_set_key_cb() and urtwn_delete_key_cb() have rtwn put them.
+
+/** Writes a CAM entry's words, waiting for each: CAMCMD's POLLING bit stays set until the chip wrote the word. */
+static bool cam_apply(rtl8xxxu *r, const rtl8xxxu_reg_write *writes, unsigned entry)
+{
+    for(unsigned i = 0; i < RTL8XXXU_CAM_WRITES && !r->failed; i++)
+    {
+        write_4(r, writes[i].address, writes[i].value);
+
+        if(writes[i].address != R92C_CAMCMD) continue;
+
+        unsigned tries = 0;
+
+        while(read_4(r, R92C_CAMCMD) & R92C_CAMCMD_POLLING)
+            if(++tries >= CAM_TRIES || r->failed)
+            {
+                trace(r, "CAM entry %u: the write of CAM address %02X timed out (CAMCMD %08X)", entry,
+                      writes[i].value & R92C_CAMCMD_ADDR_M, read_4(r, R92C_CAMCMD));
+                return false;
+            }
+    }
+
+    return !r->failed;
+}
+
+static int wifi_set_key(void *context, const dos64_wifi_key *key)
+{
+    rtl8xxxu *r = context;
+
+    if(key->cipher != DOS64_WIFI_CIPHER_CCMP || key->length != 16) return -DOS64_E_NOT_SUPPORTED;
+
+    if(key->index > 3) return -DOS64_E_INVALID_PARAMETER;
+
+    if(r->dead || r->gone) return -DOS64_E_NOT_READY;
+
+    r->busy++;
+
+    // A key the CAM had in that entry is the chip's no longer, whatever comes of the write.
+    if(key->group)
+        r->cam_groups &= (uint8_t)~(1u << key->index);
+    else
+        r->cam_pairwise = -1;
+
+    rtl8xxxu_reg_write writes[RTL8XXXU_CAM_WRITES];
+    unsigned           entry = rtl8xxxu_cam_set(key->group, key->index, key->peer, key->key, writes);
+    bool               ok    = cam_apply(r, writes, entry);
+
+    memset(writes, 0, sizeof(writes));
+
+    if(ok && key->group)
+        r->cam_groups |= (uint8_t)(1u << key->index);
+    else if(ok)
+        r->cam_pairwise = key->index;
+    else
+    {
+        // Half written: made invalid, so that the chip does not decrypt with it.
+        rtl8xxxu_cam_clear(key->group, key->index, writes);
+        cam_apply(r, writes, entry);
+    }
+
+    trace(r, "%s key %u, CCMP, %s CAM entry %u%s; SECCFG %04X", key->group ? "group" : "pairwise", key->index,
+          ok ? "in" : "not put in", entry, ok ? "" : " (the layer does its CCMP)", read_2(r, R92C_SECCFG));
+
+    leave(r);
+    return ok ? 0 : -DOS64_E_WRITE_FAULT;
+}
+
+static void wifi_delete_key(void *context, const dos64_wifi_key *key)
+{
+    rtl8xxxu *r = context;
+
+    if(key->index > 3) return;
+
+    bool held = key->group ? (r->cam_groups >> key->index) & 1 : r->cam_pairwise == key->index;
+
+    if(!held) return;
+
+    if(key->group)
+        r->cam_groups &= (uint8_t)~(1u << key->index);
+    else
+        r->cam_pairwise = -1;
+
+    if(r->dead || r->gone) return;
+
+    r->busy++;
+
+    rtl8xxxu_reg_write writes[RTL8XXXU_CAM_WRITES];
+    unsigned           entry = rtl8xxxu_cam_clear(key->group, key->index, writes);
+
+    trace(r, "%s key %u taken out of CAM entry %u%s", key->group ? "group" : "pairwise", key->index, entry,
+          cam_apply(r, writes, entry) ? "" : ": failed");
+    leave(r);
 }
 
 /** Makes the adapter a Wi-Fi device of the kernel's, which tunes it and scans with it from then on. */
@@ -2135,6 +2284,8 @@ static bool start_wifi(rtl8xxxu *r)
     r->wifi.set_channel   = wifi_set_channel;
     r->wifi.set_filter    = wifi_set_filter;
     r->wifi.transmit      = wifi_transmit;
+    r->wifi.set_key       = wifi_set_key;
+    r->wifi.delete_key    = wifi_delete_key;
     memcpy(r->wifi.mac, r->mac, 6);
 
     // Registered before the layer's first calls, which it makes as it registers: frames go to it from then on.
@@ -2312,8 +2463,8 @@ static bool bring_up(rtl8xxxu *r, void *slot)
     bb_write(r, R92C_FPGA0_RFMOD, bb_read(r, R92C_FPGA0_RFMOD) | R92C_RFMOD_CCK_EN);
     bb_write(r, R92C_FPGA0_RFMOD, bb_read(r, R92C_FPGA0_RFMOD) | R92C_RFMOD_OFDM_EN);
 
-    // Invalidate every CAM entry; decryption and encryption with the default keys, of which none is installed, so that
-    // the chip passes protected frames as they are to the 802.11 layer's CCMP; hardware sequence numbers.
+    // Invalidate every CAM entry; decryption and encryption with the default keys, of which none is installed until the
+    // layer agrees them, the chip passing protected frames as they are till then; hardware sequence numbers.
     write_4(r, R92C_CAMCMD, R92C_CAMCMD_POLLING | R92C_CAMCMD_CLR);
     write_2(r, R92C_SECCFG,
             R92C_SECCFG_TXUCKEY_DEF | R92C_SECCFG_RXUCKEY_DEF | R92C_SECCFG_TXENC_ENA | R92C_SECCFG_RXENC_ENA |
@@ -2405,10 +2556,11 @@ static bool rtl8xxxu_probe(void *context, dos64_usb_device *usb, const dos64_usb
         return false;
     }
 
-    r->usb      = usb;
-    r->product  = id->name;
-    r->usb_chip = id->chip;
-    r->ntx      = ntx;
+    r->usb          = usb;
+    r->product      = id->name;
+    r->usb_chip     = id->chip;
+    r->ntx          = ntx;
+    r->cam_pairwise = -1;
     memcpy(r->out, out, sizeof(out));
     memcpy(r->out_max_packet, out_max_packet, sizeof(out_max_packet));
 

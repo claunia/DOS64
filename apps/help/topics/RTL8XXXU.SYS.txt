@@ -57,10 +57,13 @@ the keys installed (never the keys themselves, nor the passphrase), the
 network interface and its first frames, and why a join failed or a
 connection ended.
 
-DOS64 encrypts and decrypts the frames itself, its protected management
-frames too; the adapter sends data at 24 Mbit/s, or 11 on a network of
-802.11b only. 802.11n's speeds, WPA and WEP are not supported in this
-version.
+The adapter encrypts and decrypts a WPA2 or WPA3 network's data frames
+itself, with the keys DOS64 agrees with the access point; DOS64 encrypts
+and decrypts the protected management frames, and any frame of a key the
+adapter does not take. The system's log tells each key put in the adapter
+and the first frames it decrypted. The adapter sends data at 24 Mbit/s, or
+11 on a network of 802.11b only. 802.11n's speeds, WPA and WEP are not
+supported in this version.
 
 The driver is ported from OpenBSD's urtwn driver.
 

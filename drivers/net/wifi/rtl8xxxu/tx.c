@@ -27,9 +27,10 @@
  * goes in the best effort queue to the BSS's MAC ID; their checksum as urtwn_tx() reckons it, and urtwn_open_pipes()'s
  * mapping of the access categories to the bulk OUT endpoints. A data frame is sent at the rate the 802.11 layer gives,
  * as urtwn's RTL8188E branch sends at AMRR's, rather than at the firmware's rate adaptation; that branch's MAC ID and
- * aggregation break are the RTL8188E's. RTS and CTS protection, the chip's encryption (the 802.11 layer does CCMP),
- * the RTL8188E's reports of frames sent for AMRR and the RTL8192E's descriptor are left out. Nothing here touches the
- * device, so the host's unit tests compile it.
+ * aggregation break are the RTL8188E's. A protected data frame of the CCMP key in the CAM has the descriptor's CIPHER
+ * of AES, as urtwn_tx_fill_desc() sets it, for the chip to encrypt. RTS and CTS protection, the RTL8188E's reports of
+ * frames sent for AMRR and the RTL8192E's descriptor are left out. Nothing here touches the device, so the host's unit
+ * tests compile it.
  */
 
 #include <string.h>
@@ -160,6 +161,17 @@ size_t rtl8xxxu_tx_data_descriptor(uint8_t *descriptor, const uint8_t *frame, si
     put32(descriptor + offsetof(struct r92c_tx_desc_usb, txdw5), txdw5);
     checksum(descriptor);
     return RTL8XXXU_TX_DESCRIPTOR;
+}
+
+void rtl8xxxu_tx_encrypt(uint8_t *descriptor)
+{
+    uint8_t *w1    = descriptor + offsetof(struct r92c_tx_desc_usb, txdw1);
+    uint32_t txdw1 = (uint32_t)w1[0] | (uint32_t)w1[1] << 8 | (uint32_t)w1[2] << 16 | (uint32_t)w1[3] << 24;
+
+    // The checksum is reckoned with its own word at zero, as urtwn_tx() reckons it on a descriptor just filled.
+    put32(w1, RW(txdw1, R92C_TXDW1_CIPHER, R92C_TXDW1_CIPHER_AES));
+    put16(descriptor + 2 * R92C_TXDESC_SUMOFFSET, 0);
+    checksum(descriptor);
 }
 
 unsigned rtl8xxxu_tx_pipe(unsigned ntx, unsigned ac)
