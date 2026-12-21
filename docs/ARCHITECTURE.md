@@ -2367,8 +2367,8 @@ The kernel runs one (`net/core/ipstack.c`) over the cards drivers register:
 - a card is configured when it registers, from NET.CFG's Protocol TCPIP section that binds to it (D140). An address
   of DHCP starts the DHCP client on it, which renews the lease and gives the address back when the card goes away.
 
-The stack sends nothing larger than the MTU and sets Don't Fragment; fragments that come in are dropped, as TCP keeps
-to its MSS and what else DOS64 sends is small. ICMP answers echo requests, except to broadcasts, and hands replies and
+The stack sets Don't Fragment on what fits the MTU, as TCP keeps to its MSS; what is larger goes in fragments, and
+fragments that come in are put together (D308). ICMP answers echo requests, except to broadcasts, and hands replies and
 the errors about echo requests to the program that waits for them.
 
 Programs reach the network through group 0x0C from function 0x40, after the mouse's:
@@ -6286,3 +6286,25 @@ release: its assets are `dos64-<version>-usb.img`, `dos64-<version>-dvd.iso` and
 every commit for the first tag, cut at 100000 characters with a link to the rest. The files go from the build's job to
 the release's in a cache of that run, which the release's job removes. A tag with a hyphen, as `v1.0.0-rc1`, makes a
 prerelease.
+
+### D308: IPv4 fragments: put together as they come, and sent for what is larger than the MTU
+
+2026-12-21. D130's stack dropped the fragments that came and refused to send more than the MTU: a UDP socket held
+1472 bytes at most, and a larger datagram from another host, or its ping of more than 1472 bytes, was never seen.
+
+- **Coming in:** a fragment for this host goes to its place in one of 4 datagrams kept at a time
+  (`NET_REASSEMBLIES`), told apart by source, destination, protocol and identification, each with room for the
+  65,535 bytes a datagram can have and a bit for each block of 8 bytes that has come (RFC 815's holes, kept as a
+  bitmap). When the last fragment has told the length, the first has given the header and every block has come, the
+  datagram is handed to its protocol whole. One that waits 30 seconds (`NET_REASSEMBLY_MS`) is given up; so is the
+  oldest when a fifth starts. A fragment with more to follow that does not end on a block, one past what a datagram
+  holds and one past the end already told are refused. Fragments that overlap are taken as they come, the later over
+  the earlier. The buffers are the stack's own, 320 KiB with the one large datagrams are built in: nothing is
+  allocated as fragments come.
+- **Going out:** `net_ipv4_send()` cuts what is larger than the interface's MTU into fragments of whole blocks, with
+  one identification and without Don't Fragment. UDP sends up to 65,507 bytes and the sockets take as much; ICMP
+  answers an echo request of any size, in fragments when it came in them. PING's own requests keep to 1472 bytes.
+  Fragments that wait for ARP are held as any frame, 8 of them: the rest of a large datagram to a neighbour not known
+  yet is lost, as with any stack whose hold queue is short.
+
+Tried from the host over Wi-Fi: pings of 3,000 to 65,507 bytes to DOS64, 45 fragments each way, none lost.

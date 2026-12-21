@@ -41,9 +41,10 @@ static void icmp_input(net_stack *s, void *context, const net_ipv4_packet *packe
         case NET_ICMP_ECHO_REQUEST:
         {
             // Echo requests sent to a broadcast address are not answered (RFC 1122, 3.2.2.6 allows it).
-            if(packet->broadcast || length > ECHO_MAX) return;
+            if(packet->broadcast) return;
 
-            uint8_t *reply = s->scratch;
+            // A request that came in fragments is answered in fragments.
+            uint8_t *reply = length > sizeof(s->scratch) ? s->large : s->scratch;
 
             base_memcpy(reply, m, length);
             reply[0] = NET_ICMP_ECHO_REPLY;

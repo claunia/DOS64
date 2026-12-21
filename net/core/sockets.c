@@ -40,8 +40,8 @@
 
 #define SOCKETS       64
 #define UDP_QUEUE     262144
-#define DATAGRAM_MAX  1472
-#define RECORD_HEADER 8  ///< Before each queued datagram: its address, port and length.
+#define DATAGRAM_MAX  65507  ///< What an IPv4 datagram holds of UDP's data: larger than the MTU, it goes in fragments.
+#define RECORD_HEADER 8      ///< Before each queued datagram: its address, port and length.
 #define WAIT_FOREVER  0xFFFFFFFFu
 
 typedef struct

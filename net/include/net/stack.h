@@ -69,7 +69,7 @@ extern "C"
         NET_OK,
         NET_QUEUED,    ///< It waits for ARP to find the next hop.
         NET_NO_ROUTE,  ///< No interface is configured to reach it.
-        NET_TOO_BIG,   ///< Larger than the interface's MTU: the stack does not fragment.
+        NET_TOO_BIG,   ///< Larger than an IPv4 datagram can be, or than what its protocol sends.
         NET_DROPPED,   ///< The card or the ARP queue had no room.
         NET_INVALID,
     } net_result;
@@ -78,6 +78,9 @@ extern "C"
     typedef struct
     {
         uint64_t ipv4_in, ipv4_out, ipv4_bad, ipv4_fragments, ipv4_not_ours, arp_in, arp_out, unknown_type;
+        uint64_t ipv4_reassembled;     ///< Datagrams put together from the fragments counted in ipv4_fragments.
+        uint64_t ipv4_fragments_lost;  ///< Fragments refused, or dropped with a datagram never completed.
+        uint64_t ipv4_fragments_out;   ///< Fragments sent, of datagrams larger than the MTU.
     } net_counters;
 
     typedef struct
@@ -130,6 +133,29 @@ extern "C"
         size_t         length;
         bool           broadcast;  ///< Sent to a broadcast address.
     } net_ipv4_packet;
+
+#define NET_IPV4_MAX       65535  ///< An IPv4 datagram, with its header (RFC 791).
+#define NET_REASSEMBLIES   4      ///< Datagrams put together from their fragments at a time; the oldest gives way.
+#define NET_REASSEMBLY_MS  30000  ///< How long one waits for its fragments.
+#define NET_FRAGMENT_BLOCK 8      ///< Fragments are told in blocks of 8 bytes.
+
+    /** A datagram that comes in fragments, until it has them all (RFC 791, RFC 815). */
+    typedef struct
+    {
+        bool     used;
+        uint32_t source, destination;
+        uint16_t id;
+        uint8_t  protocol;
+        int      slot;  ///< The interface its first fragment came by.
+        uint64_t started;
+        uint32_t total;  ///< Its payload's length, 0 until the last fragment has come.
+        uint32_t fragments;
+        bool     first;  ///< The fragment at offset 0 has come: the header is its.
+        uint8_t  header[60];
+        uint8_t  header_length;
+        uint8_t  have[NET_IPV4_MAX / NET_FRAGMENT_BLOCK / 8 + 1];  ///< A bit for each block that has come.
+        uint8_t  data[NET_IPV4_MAX];
+    } net_reassembly;
 
     /** Handles one protocol's packets. */
     typedef void (*net_protocol_handler)(net_stack *stack, void *context, const net_ipv4_packet *packet);
@@ -292,7 +318,10 @@ extern "C"
         uint64_t         icmp_echoes_answered;
 
         uint8_t frame[NET_ETHER_MAX];  ///< Where frames are built.
-        uint8_t scratch[1500];         ///< Where ICMP builds its messages, off the kernel's stack.
+
+        net_reassembly reassembly[NET_REASSEMBLIES];
+        uint8_t        large[NET_IPV4_MAX];  ///< Where UDP and ICMP build what does not fit in scratch.
+        uint8_t        scratch[1500];        ///< Where ICMP builds its messages, off the kernel's stack.
     };
 
     void net_init(net_stack *stack, const net_platform *platform);

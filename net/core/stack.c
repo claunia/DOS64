@@ -291,9 +291,13 @@ static net_result arp_output(net_stack *s, int slot, uint32_t next_hop, uint8_t 
     return NET_QUEUED;
 }
 
+static void reassembly_tick(net_stack *s);
+
 void net_tick(net_stack *s)
 {
     uint64_t t = now(s);
+
+    reassembly_tick(s);
 
     for(int e = 0; e < NET_ARP_ENTRIES; e++)
     {
@@ -393,32 +397,52 @@ net_result net_ipv4_send(net_stack *s, int slot, uint32_t source, uint32_t desti
 
     net_interface *i = &s->interfaces[slot];
 
-    if(length + NET_IPV4_HEADER > i->mtu) return NET_TOO_BIG;
+    if(length + NET_IPV4_HEADER > NET_IPV4_MAX || i->mtu < NET_IPV4_HEADER + NET_FRAGMENT_BLOCK) return NET_TOO_BIG;
 
-    uint8_t *frame  = s->frame;
-    uint8_t *header = frame + NET_ETHER_HEADER;
-
-    ether_header(frame, broadcast_mac, i->mac, NET_TYPE_IPV4);
-    header[0] = 0x45;
-    header[1] = 0;
-    net_put16(header + 2, (uint16_t)(NET_IPV4_HEADER + length));
-    net_put16(header + 4, s->next_id++);
-    net_put16(header + 6, 0x4000);  // Do not fragment: the stack keeps to the MTU.
-    header[8] = ttl ? ttl : 64;
-    header[9] = protocol;
-    net_put16(header + 10, 0);
-    net_put32(header + 12, source ? source : i->address);
-    net_put32(header + 16, destination);
-    net_put16(header + 10, net_checksum(header, NET_IPV4_HEADER));
-    base_memcpy(header + NET_IPV4_HEADER, payload, length);
-
-    size_t total = NET_ETHER_HEADER + NET_IPV4_HEADER + length;
+    // What fits the MTU goes whole, and says not to fragment it, as TCP's segments count on. What does not goes in
+    // fragments of the MTU, of whole blocks of 8 bytes but the last (RFC 791). Those that wait for ARP are held as any
+    // frame is, NET_ARP_HELD of them: of a large datagram to a neighbour not known yet, the rest is lost.
+    uint16_t   id     = s->next_id++;
+    size_t     piece  = (i->mtu - NET_IPV4_HEADER) / NET_FRAGMENT_BLOCK * NET_FRAGMENT_BLOCK;
+    bool       whole  = length + NET_IPV4_HEADER <= i->mtu;
+    net_result result = NET_OK;
 
     i->counters.ipv4_out++;
 
-    if(is_broadcast(i, destination)) return send_frame(s, slot, frame, total) ? NET_OK : NET_DROPPED;
+    for(size_t at = 0; at < length || at == 0; at += piece)
+    {
+        size_t   size   = whole ? length : length - at < piece ? length - at : piece;
+        bool     more   = !whole && at + size < length;
+        uint8_t *frame  = s->frame;
+        uint8_t *header = frame + NET_ETHER_HEADER;
 
-    return arp_output(s, slot, next_hop, frame, total);
+        ether_header(frame, broadcast_mac, i->mac, NET_TYPE_IPV4);
+        header[0] = 0x45;
+        header[1] = 0;
+        net_put16(header + 2, (uint16_t)(NET_IPV4_HEADER + size));
+        net_put16(header + 4, id);
+        net_put16(header + 6, whole ? 0x4000 : (uint16_t)((more ? 0x2000 : 0) | at / NET_FRAGMENT_BLOCK));
+        header[8] = ttl ? ttl : 64;
+        header[9] = protocol;
+        net_put16(header + 10, 0);
+        net_put32(header + 12, source ? source : i->address);
+        net_put32(header + 16, destination);
+        net_put16(header + 10, net_checksum(header, NET_IPV4_HEADER));
+        base_memcpy(header + NET_IPV4_HEADER, (const uint8_t *)payload + at, size);
+
+        size_t total = NET_ETHER_HEADER + NET_IPV4_HEADER + size;
+
+        if(!whole) i->counters.ipv4_fragments_out++;
+
+        net_result sent = is_broadcast(i, destination) ? (send_frame(s, slot, frame, total) ? NET_OK : NET_DROPPED)
+                                                       : arp_output(s, slot, next_hop, frame, total);
+
+        if(sent != NET_OK && result == NET_OK) result = sent;
+
+        if(whole) break;
+    }
+
+    return result;
 }
 
 bool net_set_protocol(net_stack *s, uint8_t protocol, net_protocol_handler handler, void *context)
@@ -447,6 +471,115 @@ bool net_set_protocol(net_stack *s, uint8_t protocol, net_protocol_handler handl
     return true;
 }
 
+/** Gives up a datagram that waits for its fragments, which are counted lost. */
+static void reassembly_drop(net_stack *s, net_reassembly *r)
+{
+    if(r->slot >= 0 && r->slot < NET_MAX_INTERFACES)
+        s->interfaces[r->slot].counters.ipv4_fragments_lost += r->fragments;
+
+    r->used = false;
+}
+
+static bool block_has(const net_reassembly *r, uint32_t block) { return r->have[block / 8] >> (block % 8) & 1; }
+
+/**
+ * Takes a fragment: its @p length bytes go to their place in the datagram it belongs to, by its source, destination,
+ * protocol and identification. Gives the datagram back once every block of it has come, NULL until then. A fragment
+ * that does not end on a block's boundary though more follow, that goes past what a datagram holds, or past the end
+ * the last fragment told, is refused; so is one of a datagram when NET_REASSEMBLIES others wait and none is older.
+ */
+static net_reassembly *reassemble(net_stack *s, int slot, const uint8_t *header, size_t header_length,
+                                  const uint8_t *payload, size_t length)
+{
+    net_interface  *i      = &s->interfaces[slot];
+    uint16_t        field  = net_get16(header + 6);
+    uint32_t        offset = (uint32_t)(field & 0x1FFF) * NET_FRAGMENT_BLOCK;
+    bool            more   = field & 0x2000;
+    uint32_t        source = net_get32(header + 12), destination = net_get32(header + 16);
+    uint16_t        id = net_get16(header + 4);
+    net_reassembly *r = NULL, *free = NULL, *oldest = NULL;
+
+    i->counters.ipv4_fragments++;
+
+    if(length == 0 || (more && length % NET_FRAGMENT_BLOCK) || offset + length > NET_IPV4_MAX - header_length)
+    {
+        i->counters.ipv4_fragments_lost++;
+        return NULL;
+    }
+
+    for(int n = 0; n < NET_REASSEMBLIES; n++)
+    {
+        net_reassembly *k = &s->reassembly[n];
+
+        if(!k->used)
+        {
+            if(!free) free = k;
+        }
+        else if(k->source == source && k->destination == destination && k->id == id && k->protocol == header[9])
+            r = k;
+        else if(!oldest || k->started < oldest->started)
+            oldest = k;
+    }
+
+    if(!r)
+    {
+        // A new datagram: in a free place, or in the oldest's, which has waited longest for what may never come.
+        if(!free)
+        {
+            reassembly_drop(s, oldest);
+            free = oldest;
+        }
+
+        r = free;
+        base_memset(r, 0, offsetof(net_reassembly, data));
+        r->used        = true;
+        r->source      = source;
+        r->destination = destination;
+        r->id          = id;
+        r->protocol    = header[9];
+        r->slot        = slot;
+        r->started     = now(s);
+    }
+
+    if((r->total && offset + length > r->total) || (!more && r->total && r->total != offset + length))
+    {
+        i->counters.ipv4_fragments_lost++;
+        return NULL;
+    }
+
+    r->fragments++;
+    base_memcpy(r->data + offset, payload, length);
+
+    for(uint32_t block = offset / NET_FRAGMENT_BLOCK; block * NET_FRAGMENT_BLOCK < offset + length; block++)
+        r->have[block / 8] |= (uint8_t)(1 << (block % 8));
+
+    if(!more) r->total = offset + (uint32_t)length;
+
+    if(offset == 0)
+    {
+        r->first         = true;
+        r->header_length = (uint8_t)header_length;
+        base_memcpy(r->header, header, header_length);
+    }
+
+    if(!r->total || !r->first) return NULL;
+
+    for(uint32_t block = 0; block * NET_FRAGMENT_BLOCK < r->total; block++)
+        if(!block_has(r, block)) return NULL;
+
+    i->counters.ipv4_reassembled++;
+    r->used = false;
+    return r;
+}
+
+/** Drops the datagrams whose fragments have not all come in NET_REASSEMBLY_MS. */
+static void reassembly_tick(net_stack *s)
+{
+    for(int n = 0; n < NET_REASSEMBLIES; n++)
+        if(s->reassembly[n].used && now(s) - s->reassembly[n].started >= NET_REASSEMBLY_MS)
+            reassembly_drop(s, &s->reassembly[n]);
+}
+
 static void ipv4_input(net_stack *s, int slot, const uint8_t *header, size_t length)
 {
     net_interface *i = &s->interfaces[slot];
@@ -466,11 +599,30 @@ static void ipv4_input(net_stack *s, int slot, const uint8_t *header, size_t len
     // What padding the frame had goes.
     length = net_get16(header + 2);
 
-    // Fragments are not put together: what DOS64 talks to keeps within the MTU (TCP's MSS, small UDP).
+    uint32_t destination = net_get32(header + 16);
+
+    // An interface without an address takes what comes, as DHCP's offers do.
+    if(i->address && destination != i->address && !is_broadcast(i, destination))
+    {
+        i->counters.ipv4_not_ours++;
+        return;
+    }
+
+    const uint8_t *payload = header + header_length;
+
+    length -= header_length;
+
+    // A fragment waits for the others of its datagram, which is then handed over whole, with its first one's header.
     if(net_get16(header + 6) & 0x3FFF)
     {
-        i->counters.ipv4_fragments++;
-        return;
+        net_reassembly *r = reassemble(s, slot, header, header_length, payload, length);
+
+        if(!r) return;
+
+        header        = r->header;
+        header_length = r->header_length;
+        payload       = r->data;
+        length        = r->total;
     }
 
     net_ipv4_packet packet = {
@@ -482,18 +634,11 @@ static void ipv4_input(net_stack *s, int slot, const uint8_t *header, size_t len
         .tos           = header[1],
         .header        = header,
         .header_length = header_length,
-        .payload       = header + header_length,
-        .length        = length - header_length,
+        .payload       = payload,
+        .length        = length,
     };
 
     packet.broadcast = is_broadcast(i, packet.destination);
-
-    // An interface without an address takes what comes, as DHCP's offers do.
-    if(i->address && packet.destination != i->address && !packet.broadcast)
-    {
-        i->counters.ipv4_not_ours++;
-        return;
-    }
 
     for(unsigned p = 0; p < sizeof(s->protocols) / sizeof(s->protocols[0]); p++)
         if(s->protocols[p].handler && s->protocols[p].protocol == packet.protocol)

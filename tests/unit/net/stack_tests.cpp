@@ -23,6 +23,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstring>
 #include <vector>
 
@@ -311,7 +312,8 @@ TEST_F(Stack, RefusesWhatItCannotSend)
     EXPECT_EQ(NET_NO_ROUTE, net_ipv4_send(&stack, -1, 0, kPeerIp, NET_PROTOCOL_UDP, 0, payload, 1));
     Configure();
 
-    std::vector<uint8_t> big(1481);
+    // More than an IPv4 datagram holds, with its header.
+    std::vector<uint8_t> big(NET_IPV4_MAX - NET_IPV4_HEADER + 1);
 
     EXPECT_EQ(NET_TOO_BIG, net_ipv4_send(&stack, -1, 0, kPeerIp, NET_PROTOCOL_UDP, 0, big.data(), big.size()));
 }
@@ -571,4 +573,191 @@ TEST_F(Stack, ChoosesEphemeralPorts)
     EXPECT_GE(a, 49152);
     EXPECT_GE(b, 49152);
     EXPECT_NE(a, b);
+}
+
+namespace
+{
+/** @p payload cut into fragments of @p piece bytes, as frames from @p source to us. */
+template <typename F>
+std::vector<std::vector<uint8_t>> Pieces(F ipv4, uint32_t source, uint8_t protocol, const std::vector<uint8_t> &payload,
+                                         size_t piece)
+{
+    std::vector<std::vector<uint8_t>> frames;
+
+    for(size_t at = 0; at < payload.size(); at += piece)
+    {
+        size_t size = std::min(piece, payload.size() - at);
+
+        frames.push_back(ipv4(source, protocol, std::vector<uint8_t>(payload.begin() + at, payload.begin() + at + size),
+                              (uint16_t)((at + size < payload.size() ? 0x2000 : 0) | at / 8)));
+    }
+
+    return frames;
+}
+
+std::vector<uint8_t> Pattern(size_t size, unsigned seed)
+{
+    std::vector<uint8_t> data(size);
+
+    for(size_t i = 0; i < size; i++) data[i] = (uint8_t)(i * 7 + i / 251 + seed);
+
+    return data;
+}
+}  // namespace
+
+TEST_F(Stack, PutsFragmentsTogether)
+{
+    Configure();
+    net_udp_init(&stack);
+
+    std::vector<Datagram> got;
+    auto ipv4 = [this](uint32_t source, uint8_t protocol, std::vector<uint8_t> payload, uint16_t fragment)
+    { return Ipv4(source, kOurIp, protocol, payload, fragment); };
+
+    ASSERT_EQ(68, net_udp_bind(&stack, 68, Collect, &got));
+
+    // 3000 bytes of UDP in three fragments: the last first, the first twice.
+    auto data   = Pattern(3000, 1);
+    auto pieces = Pieces(ipv4, kPeerIp, NET_PROTOCOL_UDP, Udp(kPeerIp, kOurIp, 67, 68, data), 1480);
+
+    ASSERT_EQ(3u, pieces.size());
+    Input(pieces[2]);
+    Input(pieces[0]);
+    Input(pieces[0]);
+    EXPECT_TRUE(got.empty());
+    Input(pieces[1]);
+    ASSERT_EQ(1u, got.size());
+    EXPECT_EQ(data, got[0].data);
+    EXPECT_EQ(kPeerIp, got[0].source);
+    EXPECT_EQ(4u, stack.interfaces[slot].counters.ipv4_fragments);
+    EXPECT_EQ(1u, stack.interfaces[slot].counters.ipv4_reassembled);
+    EXPECT_EQ(0u, stack.interfaces[slot].counters.ipv4_fragments_lost);
+
+    // The largest datagram there is: 65507 bytes of data.
+    auto most = Pattern(65507, 2);
+
+    for(const auto &f : Pieces(ipv4, kPeerIp, NET_PROTOCOL_UDP, Udp(kPeerIp, kOurIp, 67, 68, most), 1480)) Input(f);
+
+    ASSERT_EQ(2u, got.size());
+    EXPECT_EQ(most, got[1].data);
+
+    // A fragment with more to follow that does not end on a block of 8 bytes, and one past what a datagram holds.
+    Input(Ipv4(kPeerIp, kOurIp, NET_PROTOCOL_UDP, std::vector<uint8_t>(13), 0x2000));
+    Input(Ipv4(kPeerIp, kOurIp, NET_PROTOCOL_UDP, std::vector<uint8_t>(1480), 0x1FFF));
+    EXPECT_EQ(2u, stack.interfaces[slot].counters.ipv4_fragments_lost);
+    EXPECT_EQ(2u, got.size());
+}
+
+TEST_F(Stack, GivesUpFragmentsThatWaitTooLong)
+{
+    Configure();
+    net_udp_init(&stack);
+
+    std::vector<Datagram> got;
+    auto ipv4 = [this](uint32_t source, uint8_t protocol, std::vector<uint8_t> payload, uint16_t fragment)
+    { return Ipv4(source, kOurIp, protocol, payload, fragment); };
+
+    ASSERT_EQ(68, net_udp_bind(&stack, 68, Collect, &got));
+
+    auto data   = Pattern(2000, 3);
+    auto pieces = Pieces(ipv4, kPeerIp, NET_PROTOCOL_UDP, Udp(kPeerIp, kOurIp, 67, 68, data), 1480);
+
+    // The first fragment, and nothing more for 30 seconds: the second then starts another datagram, never whole.
+    Input(pieces[0]);
+    clock += NET_REASSEMBLY_MS;
+    net_tick(&stack);
+    EXPECT_EQ(1u, stack.interfaces[slot].counters.ipv4_fragments_lost);
+    Input(pieces[1]);
+    EXPECT_TRUE(got.empty());
+
+    // Both, in time.
+    Input(pieces[0]);
+    ASSERT_EQ(1u, got.size());
+    EXPECT_EQ(data, got[0].data);
+
+    // Of more datagrams than are kept at a time, the oldest gives way: five senders' first fragments, a millisecond
+    // apart, then the first sender's second fragment, and the fifth's.
+    got.clear();
+
+    for(uint32_t n = 0; n < NET_REASSEMBLIES + 1; n++)
+    {
+        uint32_t source = 0x0A000210 + n;
+
+        Input(Pieces(ipv4, source, NET_PROTOCOL_UDP, Udp(source, kOurIp, 67, 68, data), 1480)[0]);
+        clock++;
+    }
+
+    Input(Pieces(ipv4, 0x0A000210, NET_PROTOCOL_UDP, Udp(0x0A000210, kOurIp, 67, 68, data), 1480)[1]);
+    EXPECT_TRUE(got.empty());
+
+    uint32_t last = 0x0A000210 + NET_REASSEMBLIES;
+
+    Input(Pieces(ipv4, last, NET_PROTOCOL_UDP, Udp(last, kOurIp, 67, 68, data), 1480)[1]);
+    ASSERT_EQ(1u, got.size());
+    EXPECT_EQ(last, got[0].source);
+    EXPECT_EQ(data, got[0].data);
+}
+
+TEST_F(Stack, SendsWhatIsLargerThanTheMtuInFragments)
+{
+    Configure();
+    net_udp_init(&stack);
+    net_icmp_init(&stack, nullptr, nullptr);
+    KnowPeer();
+
+    // 4000 bytes of UDP: 4008 with its header, in fragments of 1480, 1480 and 1048 bytes with one identification.
+    auto data = Pattern(4000, 4);
+
+    EXPECT_EQ(NET_OK, net_udp_send(&stack, -1, 0, 1234, kPeerIp, 53, data.data(), data.size()));
+    ASSERT_EQ(3u, sent.size());
+
+    const size_t         sizes[]  = {1480, 1480, 1048};
+    const uint16_t       fields[] = {0x2000, 0x2000 | 185, 370};
+    std::vector<uint8_t> whole;
+
+    for(int n = 0; n < 3; n++)
+    {
+        const uint8_t *h = sent[n].data() + 14;
+
+        EXPECT_EQ(NET_IPV4_HEADER + sizes[n], net_get16(h + 2));
+        EXPECT_EQ(net_get16(sent[0].data() + 14 + 4), net_get16(h + 4));
+        EXPECT_EQ(fields[n], net_get16(h + 6));
+        EXPECT_EQ(0, net_checksum(h, NET_IPV4_HEADER));
+        whole.insert(whole.end(), sent[n].begin() + 14 + NET_IPV4_HEADER, sent[n].end());
+    }
+
+    // Together they are the datagram, with its checksum over all of it.
+    EXPECT_EQ(Udp(kOurIp, kPeerIp, 1234, 53, data), whole);
+    EXPECT_EQ(3u, stack.interfaces[slot].counters.ipv4_fragments_out);
+
+    // What fits goes whole, and is not to be fragmented.
+    sent.clear();
+    EXPECT_EQ(NET_OK, net_udp_send(&stack, -1, 0, 1234, kPeerIp, 53, data.data(), 1472));
+    ASSERT_EQ(1u, sent.size());
+    EXPECT_EQ(0x4000, net_get16(sent[0].data() + 14 + 6));
+
+    // More than a datagram holds is refused.
+    std::vector<uint8_t> most(65508);
+
+    EXPECT_EQ(NET_TOO_BIG, net_udp_send(&stack, -1, 0, 1234, kPeerIp, 53, most.data(), most.size()));
+
+    // An echo request that came in fragments is answered in fragments, with its data.
+    auto ipv4 = [this](uint32_t source, uint8_t protocol, std::vector<uint8_t> payload, uint16_t fragment)
+    { return Ipv4(source, kOurIp, protocol, payload, fragment); };
+    auto echo = Icmp(NET_ICMP_ECHO_REQUEST, 0, 0x1234, 7, Pattern(3000, 5));
+
+    sent.clear();
+
+    for(const auto &f : Pieces(ipv4, kPeerIp, NET_PROTOCOL_ICMP, echo, 1480)) Input(f);
+
+    ASSERT_EQ(3u, sent.size());
+
+    std::vector<uint8_t> reply;
+
+    for(const auto &f : sent) reply.insert(reply.end(), f.begin() + 14 + NET_IPV4_HEADER, f.end());
+
+    ASSERT_EQ(echo.size(), reply.size());
+    EXPECT_EQ(NET_ICMP_ECHO_REPLY, reply[0]);
+    EXPECT_EQ(0, net_checksum(reply.data(), reply.size()));
+    EXPECT_TRUE(std::equal(echo.begin() + 8, echo.end(), reply.begin() + 8));
 }

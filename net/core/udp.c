@@ -134,9 +134,10 @@ void net_udp_unbind(net_stack *s, uint16_t port)
 net_result net_udp_send(net_stack *s, int slot, uint32_t source, uint16_t source_port, uint32_t destination,
                         uint16_t destination_port, const void *data, size_t length)
 {
-    uint8_t *d = s->scratch;
+    if(length + NET_UDP_HEADER > NET_IPV4_MAX - NET_IPV4_HEADER) return NET_TOO_BIG;
 
-    if(length + NET_UDP_HEADER > sizeof(s->scratch)) return NET_TOO_BIG;
+    // A datagram larger than the MTU is built aside, and goes in fragments.
+    uint8_t *d = length + NET_UDP_HEADER > sizeof(s->scratch) ? s->large : s->scratch;
 
     // The checksum covers the source address that will be used: the interface's when none is given.
     if(source == 0)
