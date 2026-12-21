@@ -22,17 +22,19 @@
  *
  * Usage:
  *   mkimage disk   --output <file> --root <dir> [--size <MiB>] [--fs fat12|fat16|fat32|exfat] [--type <hex>]
- *                  [--label <name>]
+ *                  [--label <name>] [--add <name>=<path>]...
  *   mkimage floppy --output <file> --root <dir> [--label <name>]
- *   mkimage iso    --output <file> --root <dir> [--label <name>] [--add <name>=<dir>]
+ *   mkimage iso    --output <file> --root <dir> [--label <name>] [--add <name>=<path>]...
  *
  * disk writes an MBR with two partitions: the system, starting at 1 MiB and holding everything, of the FAT type its
  * filesystem has unless --type is given, then at the end of the disk an 8 MiB EFI System Partition holding the EFI
  * directory, from which the firmware starts the loader (D039). An exFAT disk, which firmware cannot read, has its EFI
  * System Partition first and the exFAT partition (type 0x07) after it. floppy writes a 1.44 MB FAT12 image
  * without a partition table. iso writes an ISO9660 image with Joliet and Rock Ridge names and an El Torito EFI boot
- * image holding the EFI directory of the root; --add puts another directory of the host in its root too, under the
- * name given, as the CD has the packages' repository in \PACKAGES.
+ * image holding the EFI directory of the root. --add puts a file or a directory of the host in the root of a disk or an
+ * ISO too, under the name given, as the images have the packages' repository in \PACKAGES and their own CONFIG.SYS;
+ * it may be given several times. Without --size, a disk is as large as its files need on 32 KiB clusters, with a
+ * quarter more, and 128 MiB at least, free for the user.
  *
  * Everything is written through lib/fs. Directories are copied in name order and dated by SOURCE_DATE_EPOCH when it
  * is set, so that the same files give the same images. The system files in a volume's root, DOS64.SYS and LOGO.SYS,
@@ -61,6 +63,8 @@
 #define SECTOR_SIZE      512
 #define PARTITION_OFFSET (1024 * 1024)
 #define ESP_SIZE         (8 * 1024 * 1024)  ///< Of exFAT disks.
+#define MAX_ADDS         16
+#define SIZE_CLUSTER     (32u * 1024)  ///< The cluster a disk's size is reckoned with, the largest it may get.
 
 typedef struct
 {
@@ -71,15 +75,16 @@ typedef struct
     unsigned    size_mib;
     const char *fs;  ///< "fat12", "fat16", "fat32" or "exfat"; NULL chooses by size.
     int         type;
-    const char *add;  ///< "<name>=<dir>": a directory the ISO's root has besides the root's, or NULL.
+    const char *add[MAX_ADDS];  ///< "<name>=<path>": files and directories the root has besides the root's.
+    int         adds;
 } options;
 
 static void usage(void)
 {
     fputs("usage: mkimage disk   --output <file> --root <dir> [--size <MiB>] [--fs fat12|fat16|fat32|exfat] "
-          "[--type <hex>] [--label <name>]\n"
+          "[--type <hex>] [--label <name>] [--add <name>=<path>]...\n"
           "       mkimage floppy --output <file> --root <dir> [--label <name>]\n"
-          "       mkimage iso    --output <file> --root <dir> [--label <name>] [--add <name>=<dir>]\n",
+          "       mkimage iso    --output <file> --root <dir> [--label <name>] [--add <name>=<path>]...\n",
           stderr);
 }
 
@@ -265,8 +270,59 @@ static bool copy_tree(fs_volume *volume, const fs_entry *directory, const char *
     return ok;
 }
 
-/** Mounts a freshly formatted device and copies @p root into it. */
-static bool fill(fs_device *device, const char *root, const char *copy_as)
+/** Splits an --add of "<name>=<path>" into its name, in @p name, and returns its path, or NULL when it is not one. */
+static const char *split_add(const char *add, char *name, size_t size)
+{
+    const char *equals = strchr(add, '=');
+    size_t      length = equals ? (size_t)(equals - add) : 0;
+
+    if(!length || length >= size || !equals[1])
+    {
+        fprintf(stderr, "mkimage: --add %s is not <name>=<path>\n", add);
+        return NULL;
+    }
+
+    memcpy(name, add, length);
+    name[length] = '\0';
+
+    return equals + 1;
+}
+
+/** Copies the --add files and directories of @p opt into the root directory @p top of a volume. */
+static bool fill_adds(fs_volume *volume, const fs_entry *top, const options *opt)
+{
+    bool ok = true;
+
+    for(int i = 0; ok && i < opt->adds; i++)
+    {
+        char        name[256];
+        const char *path = split_add(opt->add[i], name, sizeof(name));
+        struct stat st;
+
+        if(!path) return false;
+
+        if(stat(path, &st))
+        {
+            fprintf(stderr, "mkimage: %s: %s\n", path, strerror(errno));
+            return false;
+        }
+
+        if(S_ISDIR(st.st_mode))
+        {
+            fs_entry made;
+
+            ok = check(volume->driver->create(volume, top, name, FS_ATTR_DIRECTORY, &made), "cannot create", path) &&
+                 copy_tree(volume, &made, path, false);
+        }
+        else
+            ok = copy_file(volume, top, name, path, true);
+    }
+
+    return ok;
+}
+
+/** Mounts a freshly formatted device and copies @p root into it, and the --add files of @p opt when it is given. */
+static bool fill(fs_device *device, const char *root, const char *copy_as, const options *opt)
 {
     fs_volume *volume;
     fs_entry   top;
@@ -282,6 +338,7 @@ static bool fill(fs_device *device, const char *root, const char *copy_as)
         ok = check(volume->driver->create(volume, &top, copy_as, FS_ATTR_DIRECTORY, &top), "cannot create", copy_as);
 
     ok = ok && copy_tree(volume, &top, root, !copy_as);
+    ok = ok && (!opt || fill_adds(volume, &top, opt));
     ok = check(volume->driver->flush(volume), "cannot flush", NULL) && ok;
 
     fs_unmount(volume);
@@ -377,12 +434,60 @@ static bool make_esp(int fd, const options *opt, uint64_t start)
     fs_device  device = part_device(&esp, ESP_SIZE);
 
     snprintf(efi_dir, sizeof(efi_dir), "%s/EFI", opt->root);
-    return format(&device, NULL, "EFI", start / SECTOR_SIZE) && fill(&device, efi_dir, "EFI");
+    return format(&device, NULL, "EFI", start / SECTOR_SIZE) && fill(&device, efi_dir, "EFI", NULL);
+}
+
+/** The bytes the files under @p path take on clusters of SIZE_CLUSTER, a directory taking one cluster at least. */
+static uint64_t clustered_size(const char *path)
+{
+    struct stat st;
+
+    if(stat(path, &st)) return 0;
+
+    if(!S_ISDIR(st.st_mode)) return ((uint64_t)st.st_size + SIZE_CLUSTER - 1) / SIZE_CLUSTER * SIZE_CLUSTER;
+
+    uint64_t       total = SIZE_CLUSTER;
+    DIR           *d     = opendir(path);
+    struct dirent *entry;
+
+    if(!d) return total;
+
+    while((entry = readdir(d)))
+    {
+        if(!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, "..")) continue;
+
+        char child[4096];
+
+        snprintf(child, sizeof(child), "%s/%s", path, entry->d_name);
+        total += clustered_size(child);
+    }
+
+    closedir(d);
+
+    return total;
+}
+
+/** The size of a disk without --size, in MiB: its files, with a quarter more, and 128 MiB at least, free. */
+static unsigned disk_size(const options *opt)
+{
+    uint64_t needed = clustered_size(opt->root);
+
+    for(int i = 0; i < opt->adds; i++)
+    {
+        char        name[256];
+        const char *path = split_add(opt->add[i], name, sizeof(name));
+
+        if(path) needed += clustered_size(path);
+    }
+
+    uint64_t spare = needed / 4 > (128u << 20) ? needed / 4 : 128u << 20;
+
+    return (unsigned)((needed + spare + ESP_SIZE + PARTITION_OFFSET + (1u << 20) - 1) >> 20);
 }
 
 static int make_disk(const options *opt)
 {
-    unsigned size  = opt->size_mib ? opt->size_mib : 64;
+    unsigned size  = opt->size_mib ? opt->size_mib : disk_size(opt);
     bool     exfat = opt->fs && !strcmp(opt->fs, "exfat");
 
     if(size < 10u)
@@ -405,7 +510,7 @@ static int make_disk(const options *opt)
     image_part data   = {fd, start};
     fs_device  device = part_device(&data, length);
     bool       ok     = make_esp(fd, opt, esp_start) && format(&device, opt->fs, opt->label, start / SECTOR_SIZE) &&
-                        fill(&device, opt->root, NULL);
+                        fill(&device, opt->root, NULL, opt);
 
     partition system = {start, length,
                         (uint8_t)(opt->type >= 0 ? opt->type
@@ -429,7 +534,7 @@ static int make_floppy(const options *opt)
     if(fd < 0) return 1;
 
     fs_device device = part_device(&part, 1474560);
-    bool      ok     = format(&device, "fat12", opt->label, 0) && fill(&device, opt->root, NULL);
+    bool      ok     = format(&device, "fat12", opt->label, 0) && fill(&device, opt->root, NULL, NULL);
 
     ok = close(fd) == 0 && ok;
 
@@ -578,27 +683,38 @@ static bool master_iso(const options *opt, const char *boot_image)
     fs_iso_tree *tree  = fs_iso_tree_new(malloc, free);
     path_list    paths = {0};
     struct stat  st;
-    bool         ok = tree && !stat(boot_image, &st) && add_tree(tree, fs_iso_root(tree), opt->root, &paths);
+    bool         ok = tree && add_tree(tree, fs_iso_root(tree), opt->root, &paths);
 
-    // Another directory of the host, in the root under its own name.
-    if(ok && opt->add)
+    // Files and directories of the host, in the root under the names given.
+    for(int i = 0; ok && i < opt->adds; i++)
     {
-        char         name[256];
-        const char  *equals = strchr(opt->add, '=');
-        size_t       length = equals ? (size_t)(equals - opt->add) : 0;
-        fs_iso_node *made   = NULL;
+        char        name[256];
+        const char *path = split_add(opt->add[i], name, sizeof(name));
 
-        if(length && length < sizeof(name))
+        ok = path && !stat(path, &st);
+
+        if(path && !ok) fprintf(stderr, "mkimage: %s: %s\n", path, strerror(errno));
+
+        if(ok && S_ISDIR(st.st_mode))
         {
-            memcpy(name, opt->add, length);
-            name[length] = '\0';
-            made         = fs_iso_add_directory(tree, fs_iso_root(tree), name);
+            fs_iso_node *made = fs_iso_add_directory(tree, fs_iso_root(tree), name);
+
+            if(!made) fprintf(stderr, "mkimage: cannot add %s\n", opt->add[i]);
+
+            ok = made && add_tree(tree, made, path, &paths);
         }
+        else if(ok)
+        {
+            char *kept = keep_path(&paths, path);
 
-        if(!made) fprintf(stderr, "mkimage: cannot add %s\n", opt->add);
+            ok = kept &&
+                 fs_iso_add_file(tree, fs_iso_root(tree), name, (uint64_t)st.st_size, read_host_file, kept, false);
 
-        ok = made && add_tree(tree, made, equals + 1, &paths);
+            if(!ok) fprintf(stderr, "mkimage: cannot add %s\n", opt->add[i]);
+        }
     }
+
+    ok = ok && !stat(boot_image, &st);
 
     fs_iso_options o = {.volume_id = opt->label, .joliet = true, .rock_ridge = true};
 
@@ -656,7 +772,7 @@ static int make_iso(const options *opt)
     if(fd < 0) return 1;
 
     fs_device device = part_device(&part, bytes);
-    bool      ok = format(&device, bytes == 1474560 ? "fat12" : NULL, "EFIBOOT", 0) && fill(&device, efi_dir, "EFI");
+    bool ok = format(&device, bytes == 1474560 ? "fat12" : NULL, "EFIBOOT", 0) && fill(&device, efi_dir, "EFI", NULL);
 
     ok = close(fd) == 0 && ok;
     ok = ok && master_iso(opt, boot_image);
@@ -701,8 +817,8 @@ int main(int argc, char *argv[])
             opt.fs = value;
         else if(!strcmp(arg, "--type"))
             opt.type = (int)strtol(value, NULL, 16);
-        else if(!strcmp(arg, "--add"))
-            opt.add = value;
+        else if(!strcmp(arg, "--add") && opt.adds < MAX_ADDS)
+            opt.add[opt.adds++] = value;
         else
         {
             usage();
