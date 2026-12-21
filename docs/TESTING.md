@@ -439,6 +439,14 @@ same network, which moves the figures from run to run.
   six runs the station lost the access point while idle, its beacons not heard for 2 seconds, with the declined
   sessions of before too: other adapters were sending on the channel.
 
+**2026-12-21: protection in `RTL8XXXU.SYS`** (D310). The same TL-WN725N on the same network, whose beacons have an
+ERP element of 04h, Barker_Preamble_Mode alone, and an HT Operation of 20 MHz protection: the driver's log told
+`protection: HT protection 2, ERP protection not asked for, long preamble: HT frames after RTS and CTS, OFDM frames
+as they are`, and of each of the first frames `protected: RTS and CTS at rate 8, before a frame at rate 19; TXDW4
+02101148`, RTSEN with the 40 MHz bits at MCS 7. With every A-MPDU sent after an RTS: 52.9 and 50.6 Mbit/s down, 23.6
+and 27.4 up, as without it. The RTS and CTS themselves were not captured from the air; a CTS to itself, the RTS at a
+CCK rate and the short preamble need a network with 802.11b stations, and are proven by the unit tests alone.
+
 ## 4. Before every commit
 
 - The code is formatted with `.clang-format` (`tools/check-format.sh`).

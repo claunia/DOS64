@@ -736,3 +736,225 @@ TEST(Rtl8xxxuAmpdu, TheHandshakesFramesAreToldApart)
     g[0] = 0x08;
     EXPECT_FALSE(rtl8xxxu_tx_is_eapol(g.data(), 31));
 }
+
+/// Protection and the short preamble (D310).
+
+namespace
+{
+
+/** The link of an HT access point whose HT Operation's protection is @p mode, with the ERP element @p erp. */
+rtl8xxxu_link protected_link(uint32_t chip, unsigned mode, int erp, bool bw40, uint16_t capabilities = 0x0421)
+{
+    auto          p = peer(true, 0xFF, 0x00, DOS64_WIFI_HT_SHORT_GI_20);
+    rtl8xxxu_link link;
+
+    p.capabilities    = capabilities;
+    p.ht_operation[1] = bw40 ? 0x05 : 0x00;
+    p.ht_operation[2] = uint8_t(mode | 0x04);
+    p.wide.width      = bw40 ? 40 : 20;
+
+    if(erp >= 0)
+    {
+        p.flags |= DOS64_WIFI_PEER_ERP;
+        p.erp = uint8_t(erp);
+    }
+
+    EXPECT_TRUE(rtl8xxxu_link_init(&link, chip, &p));
+    return link;
+}
+
+}  // namespace
+
+TEST(Rtl8xxxuProtection, WhatTheNetworkTellsOfIt)
+{
+    // The HT Operation's protection, and the ERP element's Use_Protection and Barker_Preamble_Mode.
+    auto link = protected_link(RTL8XXXU_CHIP_88E, 3, 0x03, false);
+
+    EXPECT_EQ(link.ht_protection, 3);
+    EXPECT_TRUE(link.erp_protection);
+    EXPECT_TRUE(link.short_preamble);
+
+    link = protected_link(RTL8XXXU_CHIP_88E, 0, 0x04, false);
+    EXPECT_EQ(link.ht_protection, 0);
+    EXPECT_FALSE(link.erp_protection);
+    EXPECT_FALSE(link.short_preamble);
+
+    // An access point without the short preamble in its capabilities; and without an ERP element.
+    link = protected_link(RTL8XXXU_CHIP_88E, 1, -1, false, 0x0401);
+    EXPECT_EQ(link.ht_protection, 1);
+    EXPECT_FALSE(link.erp_protection);
+    EXPECT_FALSE(link.short_preamble);
+
+    // A kernel before the ERP element was told: its peer ends before it, and what is there is not read.
+    auto p = peer(true, 0xFF, 0x00, 0);
+
+    p.flags |= DOS64_WIFI_PEER_ERP;
+    p.erp  = 0x02;
+    p.size = offsetof(dos64_wifi_peer, erp);
+    ASSERT_TRUE(rtl8xxxu_link_init(&link, RTL8XXXU_CHIP_88E, &p));
+    EXPECT_FALSE(link.erp_protection);
+
+    // A network without HT has no HT protection, whatever is where its HT Operation would be.
+    p                 = peer(false, 0, 0, 0);
+    p.ht_operation[2] = 3;
+    ASSERT_TRUE(rtl8xxxu_link_init(&link, RTL8XXXU_CHIP_88E, &p));
+    EXPECT_EQ(link.ht_protection, 0);
+}
+
+TEST(Rtl8xxxuProtection, WhichFramesAreProtected)
+{
+    const int mcs7 = RTL8XXXU_RATE_MCS0 + 7, firmware = -1;
+
+    // No protection asked for: none.
+    auto link = protected_link(RTL8XXXU_CHIP_88E, 0, 0x00, true);
+
+    EXPECT_EQ(rtl8xxxu_tx_protection(&link, mcs7), unsigned(RTL8XXXU_PROT_NONE));
+    EXPECT_EQ(rtl8xxxu_tx_protection(&link, RTL8XXXU_RATE_OFDM54), unsigned(RTL8XXXU_PROT_NONE));
+
+    // Nonmember and mixed protection: every HT frame after RTS and CTS, the firmware's too; OFDM's as they are.
+    for(unsigned mode : {1u, 3u})
+    {
+        link = protected_link(RTL8XXXU_CHIP_88C, mode, 0x00, false);
+        EXPECT_EQ(rtl8xxxu_tx_protection(&link, mcs7), unsigned(RTL8XXXU_PROT_RTSCTS)) << mode;
+        EXPECT_EQ(rtl8xxxu_tx_protection(&link, firmware), unsigned(RTL8XXXU_PROT_RTSCTS)) << mode;
+        EXPECT_EQ(rtl8xxxu_tx_protection(&link, RTL8XXXU_RATE_OFDM54), unsigned(RTL8XXXU_PROT_NONE)) << mode;
+    }
+
+    // 20 MHz protection: the frames of 40 MHz alone.
+    link = protected_link(RTL8XXXU_CHIP_88E, 2, 0x00, false);
+    EXPECT_EQ(rtl8xxxu_tx_protection(&link, mcs7), unsigned(RTL8XXXU_PROT_NONE));
+    link = protected_link(RTL8XXXU_CHIP_88E, 2, 0x00, true);
+    EXPECT_EQ(rtl8xxxu_tx_protection(&link, mcs7), unsigned(RTL8XXXU_PROT_RTSCTS));
+
+    // The ERP element's: HT frames after RTS and CTS, OFDM's after a CTS to itself, CCK's as they are.
+    link = protected_link(RTL8XXXU_CHIP_88E, 0, 0x02, false);
+    EXPECT_EQ(rtl8xxxu_tx_protection(&link, mcs7), unsigned(RTL8XXXU_PROT_RTSCTS));
+    EXPECT_EQ(rtl8xxxu_tx_protection(&link, RTL8XXXU_RATE_OFDM6), unsigned(RTL8XXXU_PROT_CTSONLY));
+    EXPECT_EQ(rtl8xxxu_tx_protection(&link, RTL8XXXU_RATE_CCK11), unsigned(RTL8XXXU_PROT_NONE));
+    EXPECT_EQ(rtl8xxxu_tx_protection(&link, 0), unsigned(RTL8XXXU_PROT_NONE));
+
+    // The firmware's rate on a network of 802.11b and g without HT is taken as an OFDM one.
+    auto p = peer(false, 0, 0, 0);
+
+    p.flags |= DOS64_WIFI_PEER_ERP;
+    p.erp = 0x02;
+    ASSERT_TRUE(rtl8xxxu_link_init(&link, RTL8XXXU_CHIP_88C, &p));
+    EXPECT_EQ(rtl8xxxu_tx_protection(&link, firmware), unsigned(RTL8XXXU_PROT_CTSONLY));
+}
+
+TEST(Rtl8xxxuProtection, TheRateOfTheRtsOrCts)
+{
+    // net80211's control rates: OFDM's 6, 12 or 24 Mbit/s, the fastest that is no faster than the frame.
+    auto link = protected_link(RTL8XXXU_CHIP_88E, 1, 0x00, false);
+
+    EXPECT_EQ(rtl8xxxu_tx_rts_rate(&link, RTL8XXXU_RATE_MCS0), 4u);
+    EXPECT_EQ(rtl8xxxu_tx_rts_rate(&link, RTL8XXXU_RATE_MCS0 + 1), 6u);
+    EXPECT_EQ(rtl8xxxu_tx_rts_rate(&link, RTL8XXXU_RATE_MCS0 + 2), 6u);
+    EXPECT_EQ(rtl8xxxu_tx_rts_rate(&link, RTL8XXXU_RATE_MCS0 + 3), 8u);
+    EXPECT_EQ(rtl8xxxu_tx_rts_rate(&link, RTL8XXXU_RATE_MCS0 + 7), 8u);
+    EXPECT_EQ(rtl8xxxu_tx_rts_rate(&link, RTL8XXXU_RATE_MCS0 + 8), 4u);
+    EXPECT_EQ(rtl8xxxu_tx_rts_rate(&link, RTL8XXXU_RATE_MCS0 + 15), 8u);
+    EXPECT_EQ(rtl8xxxu_tx_rts_rate(&link, RTL8XXXU_RATE_OFDM6), 4u);
+    EXPECT_EQ(rtl8xxxu_tx_rts_rate(&link, RTL8XXXU_RATE_OFDM6 + 1), 4u);
+    EXPECT_EQ(rtl8xxxu_tx_rts_rate(&link, RTL8XXXU_RATE_OFDM6 + 3), 6u);
+    EXPECT_EQ(rtl8xxxu_tx_rts_rate(&link, RTL8XXXU_RATE_OFDM54), 8u);
+
+    // Before the firmware's rate, OFDM's 24.
+    EXPECT_EQ(rtl8xxxu_tx_rts_rate(&link, -1), 8u);
+
+    // With stations of 802.11b to tell: the fastest basic CCK rate, 11 Mbit/s here; 1 Mbit/s when none is basic.
+    link = protected_link(RTL8XXXU_CHIP_88E, 3, 0x03, false);
+    EXPECT_EQ(rtl8xxxu_tx_rts_rate(&link, RTL8XXXU_RATE_MCS0 + 7), 3u);
+    EXPECT_EQ(rtl8xxxu_tx_rts_rate(&link, -1), 3u);
+    link.basic = 0x150;
+    EXPECT_EQ(rtl8xxxu_tx_rts_rate(&link, RTL8XXXU_RATE_OFDM54), 0u);
+}
+
+TEST(Rtl8xxxuProtection, Descriptor)
+{
+    auto    f = data_frame(true, 0);
+    uint8_t d[RTL8XXXU_TX_DESCRIPTOR];
+
+    // The RTL8188E at MCS 7 in mixed mode: RTSEN (1000h), the RTS at OFDM's 24 (8); the driver's rate and QoS stay.
+    auto link = protected_link(RTL8XXXU_CHIP_88E, 3, 0x00, false);
+
+    rtl8xxxu_tx_link_descriptor(d, f.data(), f.size(), RTL8XXXU_CHIP_88E, &link, RTL8XXXU_RATE_MCS0 + 7, true);
+    EXPECT_EQ(le32(d + 16), 0x00000148u);
+    rtl8xxxu_tx_protect(d, &link, RTL8XXXU_RATE_MCS0 + 7);
+    EXPECT_EQ(le32(d + 16), 0x00001148u);
+    EXPECT_EQ(folded(d), 0);
+
+    // At MCS 0 the RTS goes at 6 Mbit/s (4).
+    rtl8xxxu_tx_link_descriptor(d, f.data(), f.size(), RTL8XXXU_CHIP_88E, &link, RTL8XXXU_RATE_MCS0, true);
+    rtl8xxxu_tx_protect(d, &link, RTL8XXXU_RATE_MCS0);
+    EXPECT_EQ(le32(d + 16), 0x00001144u);
+
+    // With stations of 802.11b: the RTS at CCK's 11 Mbit/s (3) with the short preamble (4000000h).
+    link = protected_link(RTL8XXXU_CHIP_88E, 3, 0x03, false);
+    rtl8xxxu_tx_link_descriptor(d, f.data(), f.size(), RTL8XXXU_CHIP_88E, &link, RTL8XXXU_RATE_MCS0 + 7, true);
+    rtl8xxxu_tx_protect(d, &link, RTL8XXXU_RATE_MCS0 + 7);
+    EXPECT_EQ(le32(d + 16), 0x04001143u);
+    EXPECT_EQ(folded(d), 0);
+
+    // An OFDM frame then: a CTS to itself (800h). And the long preamble when a station lacks the short one.
+    link = protected_link(RTL8XXXU_CHIP_88E, 3, 0x07, false);
+    rtl8xxxu_tx_link_descriptor(d, f.data(), f.size(), RTL8XXXU_CHIP_88E, &link, RTL8XXXU_RATE_OFDM54, true);
+    rtl8xxxu_tx_protect(d, &link, RTL8XXXU_RATE_OFDM54);
+    EXPECT_EQ(le32(d + 16), 0x00000943u);
+
+    // The RTL8188C at the firmware's rate, on 40 MHz with 20 MHz protection: RTSEN, OFDM's 24, the 40 MHz bits kept.
+    link = protected_link(RTL8XXXU_CHIP_88C, 2, 0x00, true);
+    rtl8xxxu_tx_link_descriptor(d, f.data(), f.size(), RTL8XXXU_CHIP_88C, &link, -1, false);
+
+    uint32_t before = le32(d + 16);
+
+    EXPECT_EQ(before & (R92C_TXDW4_RTSEN | R92C_TXDW4_CTS2SELF), 0u);
+    EXPECT_NE(before & R92C_TXDW4_DATA_BW40, 0u);
+    rtl8xxxu_tx_protect(d, &link, -1);
+    EXPECT_EQ(le32(d + 16), before | R92C_TXDW4_RTSEN);
+    EXPECT_EQ(folded(d), 0);
+
+    // No protection asked for: the descriptor stays as it was.
+    link = protected_link(RTL8XXXU_CHIP_88C, 0, 0x00, false);
+    rtl8xxxu_tx_link_descriptor(d, f.data(), f.size(), RTL8XXXU_CHIP_88C, &link, -1, false);
+    before = le32(d + 16);
+    rtl8xxxu_tx_protect(d, &link, -1);
+    EXPECT_EQ(le32(d + 16), before);
+    EXPECT_EQ(folded(d), 0);
+}
+
+TEST(Rtl8xxxuProtection, TheShortPreambleOfCckFrames)
+{
+    // A network of 802.11b's rates alone, with the short preamble: CCK's 11 Mbit/s has it, 1 Mbit/s never.
+    auto            f = data_frame(false, 0);
+    dos64_wifi_peer p;
+    rtl8xxxu_link   link;
+    uint8_t         d[RTL8XXXU_TX_DESCRIPTOR];
+    const uint8_t   b_rates[] = {0x82, 0x84, 0x8B, 0x96};
+
+    std::memset(&p, 0, sizeof(p));
+    p.size         = sizeof(p);
+    p.channel      = 6;
+    p.capabilities = 0x0021;
+    p.rate_count   = sizeof(b_rates);
+    std::memcpy(p.rates, b_rates, sizeof(b_rates));
+    ASSERT_TRUE(rtl8xxxu_link_init(&link, RTL8XXXU_CHIP_88E, &p));
+    EXPECT_TRUE(link.short_preamble);
+
+    rtl8xxxu_tx_link_descriptor(d, f.data(), f.size(), RTL8XXXU_CHIP_88E, &link, RTL8XXXU_RATE_CCK11, true);
+    rtl8xxxu_tx_protect(d, &link, RTL8XXXU_RATE_CCK11);
+    EXPECT_NE(le32(d + 16) & R92C_TXDW4_DATA_SHPRE, 0u);
+    EXPECT_EQ(le32(d + 16) & (R92C_TXDW4_RTSEN | R92C_TXDW4_CTS2SELF), 0u);
+    EXPECT_EQ(folded(d), 0);
+
+    rtl8xxxu_tx_link_descriptor(d, f.data(), f.size(), RTL8XXXU_CHIP_88E, &link, 0, true);
+    rtl8xxxu_tx_protect(d, &link, 0);
+    EXPECT_EQ(le32(d + 16) & R92C_TXDW4_DATA_SHPRE, 0u);
+
+    // Without it in the access point's capabilities: the long one.
+    p.capabilities = 0x0001;
+    ASSERT_TRUE(rtl8xxxu_link_init(&link, RTL8XXXU_CHIP_88E, &p));
+    rtl8xxxu_tx_link_descriptor(d, f.data(), f.size(), RTL8XXXU_CHIP_88E, &link, RTL8XXXU_RATE_CCK11, true);
+    rtl8xxxu_tx_protect(d, &link, RTL8XXXU_RATE_CCK11);
+    EXPECT_EQ(le32(d + 16) & R92C_TXDW4_DATA_SHPRE, 0u);
+}

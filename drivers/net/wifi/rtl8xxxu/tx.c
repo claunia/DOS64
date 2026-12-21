@@ -34,7 +34,9 @@
  * report of it asked for, by the queue of its TID as FreeBSD's r92c_fill_tx_desc() selects it, with the short guard
  * interval at an MCS; and in an A-MPDU, in a Block Ack session (D309), as FreeBSD's r92c_fill_tx_desc() and
  * r88e_tx_enable_ampdu() ask for one: the aggregation's enable bit, the least spacing of its frames and their
- * number. RTS and CTS protection and the RTL8192E's descriptor are left out. Nothing here touches the
+ * number. Its protection (D310) is FreeBSD's r92c_tx_protection(): an RTS or a CTS to itself before the frame, by the
+ * HT Operation's protection mode and the ERP element's, at a rate the stations to be told hear, and the short
+ * preamble at CCK's rates. The RTL8192E's descriptor is left out. Nothing here touches the
  * device, so the host's unit tests compile it.
  */
 
@@ -274,6 +276,76 @@ size_t rtl8xxxu_tx_link_descriptor(uint8_t *descriptor, const uint8_t *frame, si
 /** A 32-bit word of a descriptor. */
 static uint32_t get32(const uint8_t *p)
 { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
+
+unsigned rtl8xxxu_tx_protection(const rtl8xxxu_link *link, int rate_index)
+{
+    bool ht = rate_index >= RTL8XXXU_RATE_MCS0 || (rate_index < 0 && link->ht);
+
+    if(ht)
+    {
+        // Stations that are not HT ones, in the network or on its channel; or, at 20 MHz protection, a 40 MHz frame.
+        if(link->erp_protection || link->ht_protection == 1 || link->ht_protection == 3 ||
+           (link->ht_protection == 2 && link->bw40))
+            return RTL8XXXU_PROT_RTSCTS;
+
+        return RTL8XXXU_PROT_NONE;
+    }
+
+    // An OFDM rate, the driver's or the firmware's on a network without HT but with OFDM's rates.
+    bool ofdm = rate_index >= RTL8XXXU_RATE_OFDM6 || (rate_index < 0 && link->max_rate >= RTL8XXXU_RATE_OFDM6);
+
+    return ofdm && link->erp_protection ? RTL8XXXU_PROT_CTSONLY : RTL8XXXU_PROT_NONE;
+}
+
+unsigned rtl8xxxu_tx_rts_rate(const rtl8xxxu_link *link, int rate_index)
+{
+    // For stations of 802.11b to hear: the fastest basic CCK rate, 1 Mbit/s when the network names none.
+    if(link->erp_protection)
+    {
+        unsigned rate = 0;
+
+        for(unsigned i = 0; i <= RTL8XXXU_RATE_CCK11; i++)
+            if(link->basic & 1u << i) rate = i;
+
+        return rate;
+    }
+
+    // The firmware's rate is not known: OFDM's 24 Mbit/s, the RRSR and INIRTS registers having the last word.
+    if(rate_index < 0) return RTL8XXXU_RATE_OFDM6 + 4;
+
+    // MCS 0 answers at 6 Mbit/s, 1 and 2 at 12, the others at 24, each stream alike; OFDM's 6 and 9 at 6, 12 and 18
+    // at 12, the others at 24.
+    unsigned step = rate_index >= RTL8XXXU_RATE_MCS0 ? (unsigned)(rate_index - RTL8XXXU_RATE_MCS0) % 8
+                                                     : (unsigned)(rate_index - RTL8XXXU_RATE_OFDM6) / 2 * 2;
+
+    if(rate_index >= RTL8XXXU_RATE_MCS0) step = step == 0 ? 0 : step <= 2 ? 2 : 4;
+
+    return RTL8XXXU_RATE_OFDM6 + (step > 4 ? 4 : step);
+}
+
+void rtl8xxxu_tx_protect(uint8_t *descriptor, const rtl8xxxu_link *link, int rate_index)
+{
+    uint8_t *w4         = descriptor + offsetof(struct r92c_tx_desc_usb, txdw4);
+    uint32_t txdw4      = get32(w4);
+    unsigned protection = rtl8xxxu_tx_protection(link, rate_index);
+
+    if(protection != RTL8XXXU_PROT_NONE)
+    {
+        unsigned rts = rtl8xxxu_tx_rts_rate(link, rate_index);
+
+        txdw4 |= protection == RTL8XXXU_PROT_CTSONLY ? R92C_TXDW4_CTS2SELF : R92C_TXDW4_RTSEN;
+        txdw4 = RW(txdw4, R92C_TXDW4_RTSRATE, rts);
+
+        if(rts > 0 && rts <= RTL8XXXU_RATE_CCK11 && link->short_preamble) txdw4 |= R92C_TXDW4_RTS_SHORT;
+    }
+
+    // The frame's own preamble, at a CCK rate of the driver's but 1 Mbit/s.
+    if(rate_index > 0 && rate_index <= RTL8XXXU_RATE_CCK11 && link->short_preamble) txdw4 |= R92C_TXDW4_DATA_SHPRE;
+
+    put32(w4, txdw4);
+    put16(descriptor + 2 * R92C_TXDESC_SUMOFFSET, 0);
+    checksum(descriptor);
+}
 
 unsigned rtl8xxxu_tx_max_agg(unsigned buffer)
 {

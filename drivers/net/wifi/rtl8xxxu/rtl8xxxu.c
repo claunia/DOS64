@@ -66,9 +66,13 @@
  * descriptor's aggregation bits, as FreeBSD's r92c_fill_tx_desc() sets them (tx.c), and the chip sends those that wait
  * in its queue in one A-MPDU; the handshakes' frames are kept out of them.
  *
+ * Protection (D310): a data frame to the access point goes after an RTS or a CTS to itself when the network's HT
+ * Operation or ERP element, as set_peer gave them, ask for it, as FreeBSD's r92c_tx_protection() sets the descriptor
+ * (tx.c), and with the short preamble at CCK's rates when the network has it, the chip's own answers too
+ * (rtwn_set_ack_preamble()).
+ *
  * Left out: the RTL8188F, RTL8192E and RTL8723A, the PCI chips, WEP and TKIP keys, TSF synchronization and power
- * saving, RTS and CTS protection, the short preamble, the LEDs, the periodic temperature calibration, and powering
- * the chip off when the driver lets it go.
+ * saving, the LEDs, the periodic temperature calibration, and powering the chip off when the driver lets it go.
  */
 
 #include <dos64/driver.h>
@@ -304,6 +308,7 @@ typedef struct
     uint8_t  tx_ba, rx_ba;
     uint8_t  tx_ba_max[8];
     uint32_t tx_aggregated, rx_bars;
+    uint32_t tx_protected;  ///< Data frames sent after an RTS or a CTS to itself (D310).
 } rtl8xxxu;
 
 /// The devices, by slot: a listen's and deferred work's context is its slot, which empties as it goes.
@@ -2167,6 +2172,15 @@ static int wifi_transmit(void *context, const void *frame, size_t length, unsign
             trace(r, "QoS data frame %u sent: TID %u, queue %u, %zu bytes, %s", r->qos_sent,
                   rtl8xxxu_tx_tid(frame, length), ac, length, index < 0 ? "at the firmware's rate" : "at AMRR's rate");
 
+        // Protected as the network asks (D310): an RTS or a CTS to itself first; and the short preamble.
+        rtl8xxxu_tx_protect(r->tx, &r->link, index);
+
+        if(rtl8xxxu_tx_protection(&r->link, index) != RTL8XXXU_PROT_NONE && ++r->tx_protected <= QOS_SHOWN)
+            trace(r, "data frame %u protected: %s at rate %u, before a frame at rate %d; TXDW4 %08X", r->tx_protected,
+                  rtl8xxxu_tx_protection(&r->link, index) == RTL8XXXU_PROT_RTSCTS ? "RTS and CTS" : "CTS to itself",
+                  rtl8xxxu_tx_rts_rate(&r->link, index), index,
+                  (unsigned)(r->tx[16] | r->tx[17] << 8 | r->tx[18] << 16 | (uint32_t)r->tx[19] << 24));
+
         // In a Block Ack session of its TID: for the chip to send in an A-MPDU, but the handshakes' frames.
         unsigned tid = rtl8xxxu_tx_tid(frame, length);
 
@@ -2557,6 +2571,7 @@ static void unlink_peer(rtl8xxxu *r)
 
     edca_init(r);
     write_1(r, R92C_SLOT, DUR_DS_SLOT);
+    write_4(r, R92C_WMAC_TRXPTCL_CTL, read_4(r, R92C_WMAC_TRXPTCL_CTL) & ~R92C_WMAC_TRXPTCL_CTL_SHORT);
     trace(r, "the access point is gone: rate adaptation stopped, EDCA 802.11g's, slot %u us", DUR_DS_SLOT);
 }
 
@@ -2651,6 +2666,23 @@ static int wifi_set_peer(void *context, const dos64_wifi_peer *peer)
 
     write_2(r, R92C_BCN_INTERVAL, peer->interval);
     update_edca(r, peer);
+
+    // The preamble of the chip's own answers, as FreeBSD's rtwn_set_ack_preamble() sets it, and how frames are
+    // protected (D310).
+    uint32_t trxptcl = read_4(r, R92C_WMAC_TRXPTCL_CTL);
+
+    write_4(r, R92C_WMAC_TRXPTCL_CTL,
+            r->link.short_preamble ? trxptcl | R92C_WMAC_TRXPTCL_CTL_SHORT : trxptcl & ~R92C_WMAC_TRXPTCL_CTL_SHORT);
+    trace(r,
+          "protection: HT protection %u, ERP protection %s, %s preamble: HT frames %s, OFDM frames %s; "
+          "WMAC_TRXPTCL_CTL %08X",
+          r->link.ht_protection, r->link.erp_protection ? "asked for" : "not asked for",
+          r->link.short_preamble ? "short" : "long",
+          rtl8xxxu_tx_protection(&r->link, RTL8XXXU_RATE_MCS0) == RTL8XXXU_PROT_RTSCTS ? "after RTS and CTS"
+                                                                                       : "as they are",
+          rtl8xxxu_tx_protection(&r->link, RTL8XXXU_RATE_OFDM54) == RTL8XXXU_PROT_CTSONLY ? "after a CTS to itself"
+                                                                                          : "as they are",
+          read_4(r, R92C_WMAC_TRXPTCL_CTL));
 
     if(r->chip & RTL8XXXU_CHIP_88E)
         ra_init_88e(r);

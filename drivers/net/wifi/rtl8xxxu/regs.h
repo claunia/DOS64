@@ -1153,6 +1153,12 @@ struct r92c_tx_desc_usb
 #define R92C_TXDW4_HWSEQ     0x00000080
 #define R92C_TXDW4_DRVRATE   0x00000100
 
+/* FreeBSD's r92c_tx_desc.h: protection, and the short preamble. */
+#define R92C_TXDW4_CTS2SELF   0x00000800
+#define R92C_TXDW4_RTSEN      0x00001000
+#define R92C_TXDW4_DATA_SHPRE 0x01000000
+#define R92C_TXDW4_RTS_SHORT  0x04000000
+
 /* FreeBSD's r92c_tx_desc.h: the width and side of a frame of 40 MHz. */
 #define R92C_TXDW4_DATA_SCO_M 0x00300000
 #define R92C_TXDW4_DATA_SCO_S 20

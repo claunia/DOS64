@@ -1465,8 +1465,13 @@ licenses.
       RTL8188C and RTL8192C's firmware sends at 40 MHz with the descriptor's 40 MHz bits (2026-12-21: both joined
       channel 1 with its secondary above, the radio on channel 3; the RTL8188CUS's firmware sends at 40 MHz with the
       bits, captured in monitor mode; the TL-WN725N's at AMRR's MCS 7 on 40 MHz, captured too)
-- [ ] RTS/CTS protection and the short preamble in `RTL8XXXU.SYS`: the HT Operation's protection mode and the ERP's,
-      as FreeBSD's `r92c_tx_protection()`
+- [x] RTS/CTS protection and the short preamble in `RTL8XXXU.SYS` (D310): the HT Operation's protection mode and the
+      ERP's, as FreeBSD's `r92c_tx_protection()` (2026-12-21: a TL-WN725N on a network of 20 MHz protection and long
+      preambles, its 40 MHz frames sent with the descriptor's RTS; not captured from the air)
+- [ ] Protection that follows the network: the ERP element and the HT Operation of later beacons told to the device,
+      as D310 tells them once, when the station joins
+- [ ] RTS and CTS of `RTL8XXXU.SYS` seen on the air, in a capture in monitor mode, and the RTL8188C's and RTL8192C's,
+      and the CTS to itself and the short preamble of a network with 802.11b stations, tried on real hardware (D310)
 - [x] Block Ack sessions (D309): A-MPDUs received, their frames reordered by the layer or by the device, the access
       point's ADDBA requests accepted, as D297's layer declined them; and A-MPDUs sent. Without them a station takes a
       turn at the air for each frame: 13 Mbit/s down and 9 up through `RTL8XXXU.SYS` at MCS 7 on 40 MHz (D307)

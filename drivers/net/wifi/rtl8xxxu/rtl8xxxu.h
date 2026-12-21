@@ -361,7 +361,10 @@ extern "C"
         uint32_t basic;      ///< The basic rates.
         uint8_t  density;    ///< The least spacing of the frames of an A-MPDU the access point takes, as its HT
                              ///< capabilities tell it: 0 for none, 7 for 16 microseconds.
-        uint8_t  max_rate;   ///< The fastest rate index of the rates, and of the basic ones.
+        uint8_t  ht_protection;   ///< The HT Operation's HT Protection: 0 none, 1 nonmember, 2 20 MHz, 3 mixed.
+        bool     erp_protection;  ///< The ERP element asks for protection: stations of 802.11b are about.
+        bool     short_preamble;  ///< Both have the short preamble, and the ERP element does not forbid it.
+        uint8_t  max_rate;        ///< The fastest rate index of the rates, and of the basic ones.
         uint8_t  max_basic;
         uint8_t  ladder[RTL8XXXU_RATE_COUNT];  ///< AMRR's rates from the slowest: the MCS on an HT network.
         unsigned ladder_count;
@@ -464,6 +467,36 @@ extern "C"
      */
     size_t rtl8xxxu_tx_link_descriptor(uint8_t *descriptor, const uint8_t *frame, size_t length, uint32_t chip,
                                        const rtl8xxxu_link *link, int rate_index, bool report);
+
+/// How a frame is protected (rtl8xxxu_tx_protection()), as net80211's IEEE80211_PROT_*.
+#define RTL8XXXU_PROT_NONE    0
+#define RTL8XXXU_PROT_CTSONLY 1  ///< A CTS to the station itself before the frame.
+#define RTL8XXXU_PROT_RTSCTS  2  ///< An RTS, answered by the access point's CTS.
+
+    /**
+     * The protection of a data frame to the access point of @p link at rate index @p rate_index, -1 for the
+     * firmware's rate, as FreeBSD's r92c_tx_get_protmode() chooses it, but by what the network tells where net80211
+     * has a setting: an HT frame by RTS and CTS when the HT Operation's protection is nonmember or mixed, at 20 MHz
+     * protection when the frame is of 40 MHz, and when the ERP element asks for protection; an OFDM frame by a CTS to
+     * itself when the ERP element asks; a CCK frame never.
+     */
+    unsigned rtl8xxxu_tx_protection(const rtl8xxxu_link *link, int rate_index);
+
+    /**
+     * The rate index of the RTS or CTS that protects a frame at @p rate_index, as FreeBSD's r92c_tx_protection()
+     * takes it: OFDM's 24 Mbit/s before the firmware's rate; before an MCS or an OFDM rate, the fastest of OFDM's 6,
+     * 12 and 24 that is no faster, as net80211's control rates are. When the ERP element asks for protection, the
+     * fastest basic CCK rate instead, which stations of 802.11b hear and FreeBSD does not send.
+     */
+    unsigned rtl8xxxu_tx_rts_rate(const rtl8xxxu_link *link, int rate_index);
+
+    /**
+     * Sets the protection of the frame of @p descriptor, filled by rtl8xxxu_tx_link_descriptor() for @p rate_index, as
+     * FreeBSD's r92c_tx_protection() and r92c_fill_tx_desc_shpreamble() do: TXDW4's CTS2SELF or RTSEN, its RTS rate,
+     * with the short preamble at a CCK rate but 1 Mbit/s when the link has it; the short preamble of a frame at such
+     * a CCK rate of the driver's; and the checksum again.
+     */
+    void rtl8xxxu_tx_protect(uint8_t *descriptor, const rtl8xxxu_link *link, int rate_index);
 
 #ifdef __cplusplus
 }
