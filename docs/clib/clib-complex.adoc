@@ -142,9 +142,9 @@ These functions give the projection of `z` on the Riemann sphere. A number with 
 even when the other part is a NaN, becomes positive infinity, with an imaginary part of zero; any other number is given
 unchanged.
 
-ISO C gives that zero the sign of the imaginary part of `z`. LLVM's library gives it a positive sign only when the
-imaginary part is greater than zero: an imaginary part of +0 or a NaN gives -0, so that `cproj(CMPLX(INFINITY, 0.0))` is
-infinity minus 0 _i_. A program that needs the sign uses `copysign(0.0, cimag(z))`.
+That zero has the sign of the imaginary part of `z`, as `copysign(0.0, cimag(z))` gives it:
+`cproj(CMPLX(INFINITY, 0.0))` is infinity plus 0 _i_, and `cproj(CMPLX(1.0, -INFINITY))` infinity minus 0 _i_. A NaN
+imaginary part gives the sign of the NaN.
 --
 
 Returns::

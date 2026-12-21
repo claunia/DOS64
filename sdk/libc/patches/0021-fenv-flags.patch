@@ -1,0 +1,134 @@
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see <https://llvm.org/LICENSE.txt>.
+
+fesetexcept() replaced every exception flag with the ones it named, on x86-64 where the other targets OR them in:
+setting FE_INEXACT cleared FE_INVALID. It now sets the flags named and keeps the others, in MXCSR only, as
+feraiseexcept() does, so that an unmasked exception set in the x87 status word does not trap at the next x87
+instruction. fesetexceptflag() cleared every flag before setting those named by excepts: it now changes only the flags
+named by excepts, to their states in *flagp. fetestexceptflag() returned *flagp ORed with the current flags: C23
+7.6.4.5 asks for the flags named by excepts that are set in *flagp, and it returns those. cproj() gave the zero
+imaginary part of an infinite projection a sign from cimag(z) > 0, so that cproj(INFINITY + 0.0i) had -0.0: it takes
+the sign bit of cimag(z) now, as copysign(0.0, cimag(z)) in ISO C.
+
+--- a/src/__support/FPUtil/FEnvImpl.h
++++ b/src/__support/FPUtil/FEnvImpl.h
+@@ -63,7 +63,8 @@
+ LIBC_INLINE int set_except(int excepts) {
+   LIBC_FENV_ACCESS_ON
+   fexcept_t exc = static_cast<fexcept_t>(excepts);
+-  return fesetexceptflag(&exc, FE_ALL_EXCEPT);
++  // Only the flags named by excepts are set; the others keep their states.
++  return fesetexceptflag(&exc, excepts);
+ }
+ 
+ LIBC_INLINE int raise_except(int excepts) {
+--- a/src/__support/FPUtil/x86_64/FEnvImpl.h
++++ b/src/__support/FPUtil/x86_64/FEnvImpl.h
+@@ -71,14 +71,13 @@
+   return internal::get_macro_from_exception_status(excepts);
+ }
+ 
++// Like raise_except, only the sse flags are set: get_except and test_except
++// read both sets of flags, and a flag set in the x87 status word traps at the
++// next x87 instruction when its exception is unmasked, where fesetexcept must
++// not trap. The sse flags trap only when an instruction raises them.
+ LIBC_INLINE static int set_except(int excepts) {
+   uint16_t x86_excepts = internal::get_status_value_from_except(excepts);
+   sse::set_except(x86_excepts);
+-
+-#ifdef LIBC_TYPES_LONG_DOUBLE_IS_X86_FLOAT80
+-  x87::set_except(x86_excepts);
+-#endif // LIBC_TYPES_LONG_DOUBLE_IS_X86_FLOAT80
+-
+   return 0;
+ }
+ 
+--- a/src/__support/FPUtil/x86_64/fenv_mxcsr_utils.h
++++ b/src/__support/FPUtil/x86_64/fenv_mxcsr_utils.h
+@@ -78,8 +78,12 @@
+       ExceptionFlags::ALL_F);
+ }
+ 
++// Sets the flags named by excepts and keeps the others, as fesetexcept() asks
++// and as the other targets do: _MM_SET_EXCEPTION_STATE replaced them all.
+ LIBC_INLINE static void set_except(uint16_t excepts) {
+-  _MM_SET_EXCEPTION_STATE(excepts);
++  uint32_t mxcsr = get_mxcsr();
++  mxcsr |= excepts & ExceptionFlags::ALL_F;
++  write_mxcsr(mxcsr);
+ }
+ 
+ LIBC_INLINE static void raise_except(uint16_t excepts) {
+--- a/src/__support/FPUtil/x86_64/fenv_x87_utils.h
++++ b/src/__support/FPUtil/x86_64/fenv_x87_utils.h
+@@ -117,17 +117,18 @@
+   return static_cast<uint16_t>((~x87_control) & ExceptionFlags::ALL_F);
+ }
+ 
++// Sets the flags named by excepts and keeps the others, as fesetexcept() asks:
++// it cleared the others. A flag whose exception is unmasked traps at the next
++// x87 instruction once fldenv has set it.
+ LIBC_INLINE static void set_except(uint16_t excepts) {
+   X87StateDescriptor x87_descriptor;
+   get_x87_state_descriptor(x87_descriptor);
+   uint16_t current_excepts =
+       static_cast<uint16_t>(x87_descriptor.status_word & ExceptionFlags::ALL_F);
+-  // Do nothing if excepts are unchanged.
+-  if (current_excepts == excepts)
++  excepts &= ExceptionFlags::ALL_F;
++  // Do nothing if the flags are set already.
++  if ((current_excepts | excepts) == current_excepts)
+     return;
+-  // Clear excepts.
+-  x87_descriptor.status_word &= static_cast<uint16_t>(~ExceptionFlags::ALL_F);
+-  // Set excepts.
+   x87_descriptor.status_word |= excepts;
+   write_x87_state_descriptor(x87_descriptor);
+ }
+--- a/src/__support/complex_basic_ops.h
++++ b/src/__support/complex_basic_ops.h
+@@ -28,7 +28,11 @@
+       fputil::FPBits<real_t>(c_c.imag).is_inf())
+     return cpp::bit_cast<T>(
+         Complex<real_t>{(fputil::FPBits<real_t>::inf(Sign::POS).get_val()),
+-                        static_cast<real_t>(c_c.imag > 0 ? 0.0 : -0.0)});
++                        // ISO C asks for copysign(0.0, cimag(z)): the sign
++                        // bit, so that -0.0 and NaNs with it keep it.
++                        fputil::FPBits<real_t>::zero(
++                            fputil::FPBits<real_t>(c_c.imag).sign())
++                            .get_val()});
+   return c;
+ }
+ 
+--- a/src/fenv/fesetexceptflag.cpp
++++ b/src/fenv/fesetexceptflag.cpp
+@@ -22,9 +22,11 @@
+   // can fit in int type.
+   static_assert(sizeof(int) >= sizeof(fexcept_t),
+                 "fexcept_t value cannot fit in an int value.");
+-  int excepts_to_set = static_cast<int>(*flagp) & excepts;
+-  fputil::clear_except(FE_ALL_EXCEPT);
+-  return fputil::set_except(excepts_to_set);
++  // Only the flags named by excepts change: they take their states in *flagp,
++  // and the others keep theirs. All of them were cleared first.
++  int flags = static_cast<int>(*flagp);
++  fputil::clear_except(excepts & ~flags & FE_ALL_EXCEPT);
++  return fputil::set_except(excepts & flags & FE_ALL_EXCEPT);
+ }
+ 
+ } // namespace LIBC_NAMESPACE_DECL
+--- a/src/fenv/fetestexceptflag.cpp
++++ b/src/fenv/fetestexceptflag.cpp
+@@ -20,7 +20,9 @@
+                    (const fexcept_t *flagp, int excepts)) {
+   static_assert(sizeof(int) >= sizeof(fexcept_t),
+                 "fexcept_t value cannot fit in an int value.");
+-  return *flagp | fputil::test_except(excepts);
++  // C23 7.6.4.5: the flags named by excepts that are set in *flagp, not in the
++  // current environment, which this ORed in.
++  return static_cast<int>(*flagp) & excepts & FE_ALL_EXCEPT;
+ }
+ 
+ } // namespace LIBC_NAMESPACE_DECL
