@@ -5030,3 +5030,13 @@ mouse starts with, any of them left out for its default, as `MOUSE=,,,3`; the ke
 CONFIG.SYS is read, and a reset keeps them. CONFIGURE's System category asks for them on two pages, Mouse speed and
 Mouse acceleration, and writes the line without the fields left at their defaults, or none at all. Set to 70, 60 and 40
 with Fast, they were in force after a restart.
+
+DOS programs get the same in the VDM, from DOSBox's INT 33h driver (patch 0031), which had neither the alternate
+handlers nor the profiles. The alternate handlers are kept beside the driver's state; at each interrupt, the keys held,
+from the BIOS's shift flags at 0040h:0017h, choose one, which is called in place of the event handler with the
+conditions and the keys in AX. The profiles are kept in DOS memory of their own, laid out as AX=002Bh's buffer, so that
+AX=002Ch and 002Dh hand programs a pointer into it, and applied as the mouse moves, from its speed since the last
+movement. The driver starts with DOS64's sensitivity and profiles, as `MOUSE=` set them (`VDM_MouseSettings`), and
+AX=002Bh with BX=FFFFh puts them back. MOUSE7D.COM (`tests/programs16/mouse7d.S`) read MOUSE=70,60,40,2 back from the
+driver, chose and refused profiles, and counted movements in its event handler without Shift and in Shift's alternate
+handler with it.

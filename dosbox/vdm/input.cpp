@@ -35,6 +35,8 @@
 
 #include <dos64/dos64.h>
 
+#include <cstring>
+
 #include <array>
 #include <cstdint>
 
@@ -213,6 +215,29 @@ void poll_mouse()
     if(dos64_mouse_get_status(&status) >= 0 && status.wheel) MOUSE_EventWheel(static_cast<float>(status.wheel));
 }
 }  // namespace
+
+void VDM_MouseSettings(uint16_t sensitivity[3], uint8_t profiles[sizeof(dos64_mouse_profiles)], uint16_t *active)
+{
+    // DOS64's mouse speed and acceleration profiles, as CONFIG.SYS's MOUSE= set them, for DOSBox's INT 33h driver
+    // (DOSBox patch 0031, D272).
+    dos64_mouse_sensitivity now{};
+    dos64_mouse_profiles    loaded{};
+
+    if(dos64_mouse_get_sensitivity(&now) >= 0)
+    {
+        sensitivity[0] = static_cast<uint16_t>(now.x);
+        sensitivity[1] = static_cast<uint16_t>(now.y);
+        sensitivity[2] = static_cast<uint16_t>(now.double_speed);
+    }
+
+    const int64_t in_use = dos64_mouse_get_profiles(&loaded);
+
+    if(in_use > 0)
+    {
+        std::memcpy(profiles, &loaded, sizeof(loaded));
+        *active = static_cast<uint16_t>(in_use);
+    }
+}
 
 void VDM_InputStart()
 {

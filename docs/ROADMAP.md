@@ -1327,7 +1327,7 @@ List: each task names the interrupt functions it comes from, whose entries are r
         text kept behind it; taken away, the text shown, when a program first reads the keyboard, at Esc, or when a
         program takes the screen (a graphics mode, the text memory, a mode set); its memory freed then
   - [x] CONFIGURE's page for `logo=`, and the LOADER.INI HELP topic
-- [ ] The mouse driver's later calls: MS Mouse 6 and 7's acceleration profiles (INT 33h AX=2Bh to 2Dh), the sample rate
+- [x] The mouse driver's later calls: MS Mouse 6 and 7's acceleration profiles (INT 33h AX=2Bh to 2Dh), the sample rate
       (1Ch), handlers chosen by the shift keys (18h and 19h), the cursor's hot spot (2Ah) and the virtual coordinates
       (26h and 31h), for DOS64's programs and the VDM's, and a page for the mouse's speed in CONFIGURE
   - [x] The kernel: four acceleration profiles of up to 32 speeds and factors each, with names, loaded, read and
@@ -1336,7 +1336,7 @@ List: each task names the interrupt functions it comes from, whose entries are r
         the SDK's documentation
   - [x] CONFIG.SYS's `MOUSE=`: the sensitivity across and down, the double speed threshold and the acceleration
         profile the mouse starts with, its HELP page, and a page for the mouse's speed in CONFIGURE
-  - [ ] The VDM: DOSBox's INT 33h driver with the alternate handlers (18h, 19h) and the acceleration profiles (2Bh to
+  - [x] The VDM: DOSBox's INT 33h driver with the alternate handlers (18h, 19h) and the acceleration profiles (2Bh to
         2Dh), started with `MOUSE=`'s sensitivity and profile
 
 **Exit criteria:** programs open files with sharing modes and lock their ranges, print on a server's printer, play

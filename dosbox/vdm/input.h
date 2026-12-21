@@ -24,8 +24,17 @@
 #ifndef DOS64_VDM_INPUT_H
 #define DOS64_VDM_INPUT_H
 
+#include <cstdint>
+
 /** Takes the console's keyboard in raw mode and its mouse; once DOSBox's modules are initialised. */
 void VDM_InputStart();
+
+/**
+ * DOS64's mouse speed and acceleration profiles, as CONFIG.SYS's MOUSE= set them, for DOSBox's INT 33h driver to start
+ * with (DOSBox patch 0031): the sensitivity across, down and of the double speed threshold, the profiles as INT 33h
+ * AX=002Bh lays them out, and the profile in use (D272).
+ */
+void VDM_MouseSettings(uint16_t sensitivity[3], uint8_t profiles[324], uint16_t *active);
 
 /** Gives the emulated keyboard controller and mouse what happened since the last call. */
 void VDM_InputPoll();

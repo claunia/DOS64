@@ -1,0 +1,312 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the GNU General Public License, version 3 or later; see <https://www.gnu.org/licenses/>.
+
+MS Mouse 6 and 7's later functions in the INT 33h driver (D272): up to three alternate handlers called in place of the
+event handler while Shift, Ctrl or Alt are held (AX=0018h and 0019h), and four acceleration profiles, loaded, read and
+chosen (AX=002Bh to 002Dh), kept in DOS memory and applied as the mouse moves. The driver starts with DOS64's mouse
+speed and profiles, as CONFIG.SYS's MOUSE= set them (VDM_MouseSettings, in the VDM's input.cpp).
+
+--- a/src/hardware/input/mouseif_dos_driver.cpp
++++ b/src/hardware/input/mouseif_dos_driver.cpp
+@@ -159,6 +159,63 @@
+ 
+ static RealPt user_callback;
+ 
++#if defined(__DOS64__)
++// MS Mouse 6 and 7's later functions (D272), kept beside the driver's
++// state: up to three alternate handlers chosen by the shift keys, and
++// four acceleration profiles in DOS memory, laid out as AX=002Bh's buffer.
++constexpr uint8_t AltKeys       = 0xe0; // Shift, Ctrl and Alt
++constexpr uint8_t AltConditions = 0x1f; // moved, left and right buttons
++constexpr uint16_t ProfilesSize = 0x144;
++
++struct AltHandler {
++	uint16_t mask    = 0;
++	uint16_t segment = 0;
++	uint16_t offset  = 0;
++};
++
++static AltHandler alt_handlers[3] = {};
++static int alt_chosen             = -1;
++static RealPt profiles_buffer     = 0;
++static uint16_t profile_active    = 1;
++static double last_move_ms        = 0.0;
++
++// DOS64's mouse speed and profiles, as CONFIG.SYS's MOUSE= set them; given
++// by the VDM.
++void VDM_MouseSettings(uint16_t sensitivity[3], uint8_t profiles[ProfilesSize],
++                       uint16_t* active);
++
++static uint8_t keys_held()
++{
++	const auto flags = mem_readb(BIOS_KEYBOARD_FLAGS1);
++	return static_cast<uint8_t>(((flags & 0x03) ? 0x20 : 0) |
++	                            ((flags & 0x04) ? 0x40 : 0) |
++	                            ((flags & 0x08) ? 0x80 : 0));
++}
++
++static uint8_t profile_byte(const uint16_t offset)
++{
++	return real_readb(RealSegment(profiles_buffer),
++	                  static_cast<uint16_t>(RealOffset(profiles_buffer) + offset));
++}
++
++// The factor, in sixteenths, of the last step the speed has reached, in
++// mickeys a thirtieth of a second.
++static float acceleration(const float speed)
++{
++	const auto profile = static_cast<uint16_t>(profile_active - 1);
++	const auto length  = std::min<uint8_t>(profile_byte(profile), 32);
++	uint8_t factor     = 16;
++
++	for (uint16_t step = 0; step < length; ++step) {
++		if (speed < profile_byte(static_cast<uint16_t>(0x04 + profile * 32 + step))) {
++			break;
++		}
++		factor = profile_byte(static_cast<uint16_t>(0x84 + profile * 32 + step));
++	}
++	return static_cast<float>(factor) / 16.0f;
++}
++#endif
++
+ // ***************************************************************************
+ // Model capabilities support
+ // ***************************************************************************
+@@ -1193,6 +1250,12 @@
+ 
+ 	state.SetUserCallbackMask(0);
+ 	mouse_shared.dos_cb_running = false;
++#if defined(__DOS64__)
++	for (auto& handler : alt_handlers) {
++		handler = {};
++	}
++	alt_chosen = -1;
++#endif
+ 
+ 	update_driver_active();
+ 	clear_pending_events();
+@@ -1255,11 +1318,24 @@
+ 		mickey = clamp_to_int16(mickey + MOUSE_ConsumeInt16(precise));
+ 	};
+ 
++#if defined(__DOS64__)
++	// The acceleration profile's factor, for the speed since the last
++	// movement (D272)
++	const auto now     = PIC_FullIndex();
++	const auto elapsed = std::max(now - last_move_ms, 10.0);
++	last_move_ms       = now;
++	const auto speed   = static_cast<float>(
++                (std::fabs(x_rel) + std::fabs(y_rel)) * 1000.0 / elapsed / 30.0);
++	const auto factor  = profiles_buffer ? acceleration(speed) : 1.0f;
++#else
++	constexpr float factor = 1.0f;
++#endif
++
+ 	// Calculate cursor displacement
+-	dx = calculate_d(x_rel,
++	dx = factor * calculate_d(x_rel,
+ 	                 state.GetPixelsPerMickeyX(),
+ 	                 state.GetSensitivityCoeffX());
+-	dy = calculate_d(y_rel,
++	dy = factor * calculate_d(y_rel,
+ 	                 state.GetPixelsPerMickeyY(),
+ 	                 state.GetSensitivityCoeffY());
+ 
+@@ -2107,11 +2183,60 @@
+ 			break;
+ 		}
+ 
++#if defined(__DOS64__)
++	case 0x18: {
++		// MS MOUSE v6.0+ - set alternate mouse user handler (D272):
++		// one for each set of keys, the same keys replacing it, and
++		// none with a null address
++		const auto keys = static_cast<uint16_t>(reg_cx & AltKeys);
++		int free_slot   = -1;
++		if (!keys) {
++			reg_ax = 0xffff;
++			break;
++		}
++		for (auto idx = 0; idx < 3; ++idx) {
++			auto& handler = alt_handlers[idx];
++			const bool used = handler.segment | handler.offset;
++			if (used && (handler.mask & AltKeys) == keys) {
++				handler   = {};
++				free_slot = idx;
++			} else if (!used && free_slot < 0) {
++				free_slot = idx;
++			}
++		}
++		if (!(SegValue(es) | reg_dx)) {
++			reg_ax = 0x0018;
++			break;
++		}
++		if (free_slot < 0) {
++			reg_ax = 0xffff;
++			break;
++		}
++		alt_handlers[free_slot] = {reg_cx, SegValue(es), reg_dx};
++		reg_ax                  = 0x0018;
++		break;
++	}
++	case 0x19: {
++		// MS MOUSE v6.0+ - return alternate mouse user handler
++		const auto keys = static_cast<uint16_t>(reg_cx & AltKeys);
++		reg_cx          = 0;
++		for (const auto& handler : alt_handlers) {
++			if ((handler.segment | handler.offset) &&
++			    (handler.mask & AltKeys) == keys) {
++				reg_cx = handler.mask;
++				reg_bx = handler.segment;
++				reg_dx = handler.offset;
++			}
++		}
++		break;
++	}
++#else
+ 	case 0x18:
+ 	case 0x19:
+ 		// MS MOUSE v6.0+ - set alternate mouse user handler
+ 		LOG_WARNING("MOUSE (DOS): Alternate mouse user handler not implemented");
+ 		break;
++#endif
+ 
+ 	case 0x1a:
+ 		// MS MOUSE v6.0+ - set mouse sensitivity
+@@ -2276,6 +2401,53 @@
+ 		reg_dx = 0x04; // PS/2 mouse type
+ 		break;
+ 
++#if defined(__DOS64__)
++	case 0x2b:
++		// MS MOUSE v7.0+ - load acceleration profiles (D272): FFFFh
++		// puts DOS64's back, as MOUSE= started the driver with
++		if (reg_bx == 0xffff) {
++			uint8_t profiles[ProfilesSize] = {};
++			uint16_t sensitivity[3];
++			VDM_MouseSettings(sensitivity, profiles, &profile_active);
++			MEM_BlockWrite(RealToPhysical(profiles_buffer), profiles, ProfilesSize);
++			reg_ax = 0;
++		} else if (reg_bx >= 1 && reg_bx <= 4) {
++			uint8_t profiles[ProfilesSize];
++			MEM_BlockRead(RealToPhysical(RealMake(SegValue(es), reg_si)),
++			              profiles,
++			              ProfilesSize);
++			MEM_BlockWrite(RealToPhysical(profiles_buffer), profiles, ProfilesSize);
++			profile_active = reg_bx;
++			reg_ax         = 0;
++		} else {
++			reg_ax = 0xfffe;
++		}
++		break;
++	case 0x2c:
++		// MS MOUSE v7.0+ - get acceleration profiles
++		reg_ax = 0;
++		reg_bx = profile_active;
++		SegSet16(es, RealSegment(profiles_buffer));
++		reg_si = RealOffset(profiles_buffer);
++		break;
++	case 0x2d:
++		// MS MOUSE v7.0+ - select acceleration profile
++		if (reg_bx != 0xffff && (reg_bx < 1 || reg_bx > 4)) {
++			reg_ax = 0xfffe;
++			reg_bx = profile_active;
++			break;
++		}
++		if (reg_bx != 0xffff) {
++			profile_active = reg_bx;
++		}
++		reg_ax = 0;
++		reg_bx = profile_active;
++		SegSet16(es, RealSegment(profiles_buffer));
++		reg_si = static_cast<uint16_t>(RealOffset(profiles_buffer) + 0x104 +
++		                               16 * (profile_active - 1));
++		break;
++	case 0x2e:
++#else
+ 	case 0x2b:
+ 		// MS MOUSE v7.0+ - load acceleration profiles
+ 	case 0x2c:
+@@ -2283,6 +2455,7 @@
+ 	case 0x2d:
+ 		// MS MOUSE v7.0+ - select acceleration profile
+ 	case 0x2e:
++#endif
+ 		// MS MOUSE v8.10+ - set acceleration profile names
+ 	case 0x33:
+ 		// MS MOUSE v7.05+ - get/switch accelleration profile
+@@ -2580,6 +2753,26 @@
+ 		pending.has_wheel_moved = false;
+ 	}
+ 
++#if defined(__DOS64__)
++	// The alternate handler of the keys held, in place of the event
++	// handler (D272)
++	alt_chosen      = -1;
++	const auto keys = keys_held();
++	for (auto idx = 0; keys && idx < 3; ++idx) {
++		const auto& handler = alt_handlers[idx];
++		if ((handler.segment | handler.offset) &&
++		    (handler.mask & AltKeys) == keys) {
++			const auto taken = static_cast<uint8_t>(mask & handler.mask &
++			                                        AltConditions);
++			if (!taken) {
++				return 0x00;
++			}
++			alt_chosen = idx;
++			return static_cast<uint8_t>(taken | keys);
++		}
++	}
++#endif
++
+ 	// If DOS driver's client is not interested in this particular
+ 	// type of event - skip it
+ 	if (!(state.GetUserCallbackMask() & mask)) {
+@@ -2595,6 +2788,26 @@
+ 
+ 	mouse_shared.dos_cb_running = true;
+ 
++#if defined(__DOS64__)
++	// An alternate handler gets the conditions with the keys held, which
++	// take the bits of the middle button and the wheel
++	if (alt_chosen >= 0) {
++		const auto& handler = alt_handlers[alt_chosen];
++		reg_ax = mask;
++		reg_bx = state.GetButtons()._data;
++		reg_cx = get_pos_x();
++		reg_dx = get_pos_y();
++		reg_si = static_cast<uint16_t>(state.GetMickeyCounterX());
++		reg_di = static_cast<uint16_t>(state.GetMickeyCounterY());
++		CPU_Push16(RealSegment(user_callback));
++		CPU_Push16(RealOffset(user_callback));
++		CPU_Push16(handler.segment);
++		CPU_Push16(handler.offset);
++		alt_chosen = -1;
++		return;
++	}
++#endif
++
+ 	const bool mouse_moved = mask & enum_val(MouseEventId::MouseHasMoved);
+ 	const bool wheel_moved = mask & enum_val(MouseEventId::WheelHasMoved);
+ 
+@@ -2915,7 +3128,18 @@
+ 	state.SetHidden(1);                   // hide cursor on startup
+ 	state.SetBiosScreenMode(UINT8_MAX);   // non-existing mode
+ 
++#if defined(__DOS64__)
++	// DOS64's mouse speed and acceleration profiles, as CONFIG.SYS's
++	// MOUSE= set them (D272), in the profiles' own DOS memory
++	uint16_t sensitivity[3]          = {50, 50, 50};
++	uint8_t profiles[ProfilesSize]   = {};
++	profiles_buffer = RealMake(DOS_GetMemory((ProfilesSize + 15) / 16), 0);
++	VDM_MouseSettings(sensitivity, profiles, &profile_active);
++	MEM_BlockWrite(RealToPhysical(profiles_buffer), profiles, ProfilesSize);
++	set_sensitivity(sensitivity[0], sensitivity[1], sensitivity[2]);
++#else
+ 	set_sensitivity(50, 50, 50);
++#endif
+ 	reset_hardware();
+ 	reset();
+ 
