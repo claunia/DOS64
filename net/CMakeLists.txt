@@ -116,6 +116,15 @@ dos64_stage_file(FILE "${firmware}/rtw88/rtw8821c_fw.bin" DESTINATION DOS64/FIRM
 dos64_stage_file(FILE "${firmware}/LICENSES/LICENCE.rtlwifi_firmware.txt"
                  DESTINATION DOS64/FIRMWARE/rtw88/LICENCE.rtlwifi_firmware.txt)
 
+# Intel's microcode for IWX.SYS's AX200 and AX210, of API 77 as OpenBSD's iwx loads, and the AX210's platform NVM,
+# unmodified from linux-firmware, with Intel's licence beside them.
+foreach(file iwlwifi-cc-a0-77.ucode iwlwifi-ty-a0-gf-a0-77.ucode iwlwifi-ty-a0-gf-a0.pnvm)
+    dos64_stage_file(FILE "${firmware}/intel/iwlwifi/${file}" DESTINATION DOS64/FIRMWARE/iwlwifi/${file})
+endforeach()
+
+dos64_stage_file(FILE "${firmware}/LICENSES/LICENCE.iwlwifi_firmware"
+                 DESTINATION DOS64/FIRMWARE/iwlwifi/LICENCE.iwlwifi_firmware.txt)
+
 # Mozilla's root certificates, unmodified from curl's bundle, with their licence, MPL-2.0 (D151): <dos64/tls.h> checks
 # servers' certificates against them.
 dos64_stage_file(FILE "${PROJECT_SOURCE_DIR}/third_party/cacert/cacert.pem" DESTINATION DOS64/CERTS/CACERT.PEM)

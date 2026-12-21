@@ -1,4 +1,4 @@
-# linux-firmware: Realtek's Ethernet and Wi-Fi firmware
+# linux-firmware: Realtek's Ethernet and Wi-Fi firmware, and Intel's Wi-Fi firmware
 
 Realtek's microcode for their Ethernet chips, the files of linux-firmware's `rtl_nic` folder that DOS64's Realtek
 drivers, RTL8125.SYS and RTL8168.SYS, load (D134). They are installed unmodified in `\DOS64\FIRMWARE\rtl_nic`, with Realtek's licence beside them.
@@ -73,3 +73,25 @@ folder that RTW88.SYS loads. WHENCE's `rtw88` entry gives it with the rest of th
 | File                    | Version (header)                | SHA-256
 |-------------------------|---------------------------------|---------
 | `rtw88/rtw8821c_fw.bin` | 24.11.0, built 2022-01-10 15:16 | `2ef409bc418549fcf294061dd0cae1fc22fd9da79b60524950b25de18732f3f0`
+
+## Intel's Wi-Fi firmware
+
+The microcode of Intel's Wi-Fi 6 AX200 and Wi-Fi 6E AX210, the files of linux-firmware's `intel/iwlwifi` folder that
+IWX.SYS loads, and the AX210's platform NVM. They are of API 77, the version OpenBSD's iwx(4), which IWX.SYS is ported
+from, loads (its `iwx-cc-a0-77` and `iwx-ty-a0-gf-a0-77`): `cc-a0` for the AX200, `ty-a0-gf-a0` for the AX210 of the
+Ty MAC with the GF radio. They are installed unmodified in `\DOS64\FIRMWARE\iwlwifi`, with Intel's licence beside them.
+
+| Item         | Value
+|--------------|-------
+| Package      | linux-firmware, tag 20261019
+| Origin       | https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git (`intel/iwlwifi/`, `LICENSES/`)
+| Copyright    | Intel Corporation
+| Licence      | Redistributable in binary form, unmodified, with the copyright notice; no reverse engineering: `LICENSES/LICENCE.iwlwifi_firmware` (`LicenseRef-LICENCE.iwlwifi_firmware`)
+| Distribution | With DOS64, unmodified
+| Imported     | 2026-12-21
+
+| File                                        | Version (WHENCE)  | SHA-256
+|---------------------------------------------|-------------------|---------
+| `intel/iwlwifi/iwlwifi-cc-a0-77.ucode`       | 74.563a6e92.0     | `1866a58a1daee56b120362122d5f7548b443b53d33f2558a7e4407d58fd27dab`
+| `intel/iwlwifi/iwlwifi-ty-a0-gf-a0-77.ucode` | 74.f92b5fed.0     | `fd8977dbfacfe50b8a6601479aa9ffd21d01e274e4a9efd13935dd9d667fd45b`
+| `intel/iwlwifi/iwlwifi-ty-a0-gf-a0.pnvm`     | none in WHENCE    | `9697e327f8171454b3c19b1ec9449753d5b934d4e91722f469616818a6d477b0`
