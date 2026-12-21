@@ -1121,9 +1121,15 @@ static void sae_commit_received(wifi_sta *s, const wifi_mgmt *m, uint64_t now)
         {
             say(s, "SAE commit received again: the confirm sent again");
             send_sae_confirm(s, now);
+            return;
         }
 
-        return;
+        // Another commit: the access point started over, as some do when the station's commit comes twice. Its keys
+        // are reckoned again from it, with the station's own commit as it was, and confirmed again: the confirm sent
+        // before was of keys the access point no longer has.
+        say(s, "SAE commit received with another scalar: the access point started over; its keys reckoned again");
+        s->sae_step = WIFI_SAE_COMMITTED;
+        s->tries    = 0;
     }
 
     if(s->sae_step != WIFI_SAE_COMMITTED) return;
@@ -1311,11 +1317,22 @@ static void action_received(wifi_sta *s, const wifi_mgmt *m)
  */
 static bool restart(wifi_sta *s, const wifi_mgmt *m, uint64_t now)
 {
-    if(s->restarted || s->state > DOS64_WIFI_STATE_ASSOCIATING) return false;
+    if(s->state > DOS64_WIFI_STATE_ASSOCIATING) return false;
 
     if(m->reason != WIFI_REASON_CLASS2_FROM_NONAUTH && m->reason != WIFI_REASON_CLASS3_FROM_NONASSOC &&
        m->reason != WIFI_REASON_NOT_AUTHENTICATED)
         return false;
+
+    // While the station authenticates, that it is not authenticated or associated is no news: the answer to a frame
+    // of before, such as a second try of the association the access point refused.
+    if(s->state == DOS64_WIFI_STATE_AUTHENTICATING)
+    {
+        say(s, "%s by the access point, reason %u, while authenticating: of an earlier frame, ignored",
+            m->subtype == WIFI_SUBTYPE_DEAUTH ? "deauthenticated" : "disassociated", m->reason);
+        return true;
+    }
+
+    if(s->restarted) return false;
 
     s->restarted        = true;
     s->state            = DOS64_WIFI_STATE_AUTHENTICATING;

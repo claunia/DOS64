@@ -620,6 +620,11 @@ TEST(WifiWpa3, AuthenticatesAgainWhenTheAccessPointForgotIt)
     EXPECT_EQ(s.sent[3][0], 0xB0);
     EXPECT_TRUE(s.logged_line("authenticating again"));
 
+    // The access point's answer to the association's second try comes now: no news while authenticating.
+    s.receive(management(12, {9, 0}), 25);
+    ASSERT_EQ(s.sta.state, DOS64_WIFI_STATE_AUTHENTICATING);
+    EXPECT_TRUE(s.logged_line("while authenticating: of an earlier frame, ignored"));
+
     // A new commit, another scalar, and the exchange again.
     AccessPoint again(password);
 
@@ -635,6 +640,38 @@ TEST(WifiWpa3, AuthenticatesAgainWhenTheAccessPointForgotIt)
     const uint8_t *sae = reinterpret_cast<const uint8_t *>(&s.sta.sae);
 
     EXPECT_TRUE(std::all_of(sae, sae + sizeof(s.sta.sae), [](uint8_t b) { return b == 0; }));
+}
+
+// An access point that starts SAE over after the station's commit, with a commit of another scalar: the station takes
+// it, its own commit as it was, and confirms the new keys, which the access point accepts.
+TEST(WifiWpa3, AccessPointStartingSaeOver)
+{
+    Station     s;
+    AccessPoint first(password);
+    wifi_bss    bss = network(wpa2_wpa3, rsn_of({2, 8}, 0x008C));
+
+    ASSERT_EQ(wifi_sta_join(&s.sta, &bss, nullptr, password, sizeof(password) - 1, 0), DOS64_WIFI_FAIL_NONE);
+    ASSERT_EQ(s.sent.size(), 1u);
+    s.receive(first.commit(s.sent[0]), 10);
+    ASSERT_EQ(s.sent.size(), 2u);
+    ASSERT_EQ(s.sta.sae_step, WIFI_SAE_CONFIRMED);
+
+    // The access point starts over: a new commit, of another scalar, to the station's same commit.
+    AccessPoint again(password);
+
+    again.next = 0x0123456789ABCDEFull;
+    ASSERT_TRUE(wifi_sae_commit(&again.sae, random_bytes, &again.next));
+
+    s.receive(again.commit(s.sent[0]), 20);
+    ASSERT_EQ(s.sent.size(), 3u);
+    EXPECT_TRUE(s.logged_line("the access point started over"));
+
+    bytes_t confirm = again.confirm(s.sent[2]);
+
+    ASSERT_FALSE(confirm.empty());
+    s.receive(confirm, 30);
+    EXPECT_EQ(s.sta.state, DOS64_WIFI_STATE_ASSOCIATING);
+    EXPECT_EQ(hex(s.sta.pmkid, 16), hex(again.sae.pmkid, 16));
 }
 
 // Only once: the same refusal again ends the join.
