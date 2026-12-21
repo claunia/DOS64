@@ -692,9 +692,11 @@ sample that links into a working program.
 - [x] `NET USER`: the server's accounts, added, changed and removed in `SERVER.INI` (D162)
 - [x] TCP for fast links (D307): 256 KiB each way with the window scale, delayed ACKs, data that comes after a gap
       kept and told with SACK, no pieces of segments; and 256 KiB of unread datagrams in a UDP socket
-- [ ] IPv4 fragments: datagrams that come in pieces put together again, with a limit on what is kept and for how
-      long, and datagrams larger than the MTU sent in pieces, so that UDP sends and takes datagrams of more than 1472
-      bytes; D130's stack drops the ones and refuses the others
+- [x] IPv4 fragments (D308): datagrams that come in pieces put together again, 4 at a time for 30 seconds, and
+      datagrams larger than the MTU sent in pieces, so that UDP sends and takes datagrams of up to 65,507 bytes and
+      large pings are answered; the interface's queue of 256 frames for what answers a frame being received
+- [ ] PING `-l` beyond 1472 bytes, now that the stack fragments: the echo call's limit in `<dos64/syscalls.h>`, the
+      kernel's buffer, PING's switch and its help
 - [ ] TCP's sender reads the peer's SACK blocks, and sends again only what they leave out (RFC 6675), with NewReno's
       partial acknowledgements (RFC 6582) for a peer without them
 
