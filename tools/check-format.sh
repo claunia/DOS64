@@ -21,7 +21,8 @@
 #  - C and C++ files must match .clang-format.
 #  - No file may end with a newline.
 #  - No file may contain more than one consecutive blank line.
-#  - No line may be longer than 120 characters, but the upstream lines that a patch keeps or removes.
+#  - No line may be longer than 120 characters, but the upstream lines that a patch keeps or removes, and the VDM's
+#    settings as VDM /SETTINGS lists them.
 #
 # Usage: tools/check-format.sh [--fix] [--all | <files>...]
 #   With no files, checks the files changed against HEAD, including untracked ones.
@@ -110,12 +111,20 @@ for file in "${files[@]}"; do
         fi
     fi
 
-    # In a patch, the lines it keeps or removes are upstream's, whatever their length: only its own are checked.
+    # In a patch, the lines it keeps or removes are upstream's, whatever their length: only its own are checked. The
+    # listing of the VDM's settings has one line a setting, as VDM /SETTINGS writes it, with DOSBox Staging's help.
     patch=0
-    case "$file" in *.patch) patch=1 ;; esac
+    listing=0
+    case "$file" in
+        *.patch) patch=1 ;;
+        tools/vdm/settings.txt) listing=1 ;;
+    esac
 
-    awk -v f="$file" -v patch=$patch '
-        length > 120 && !(patch && /^[ -]/) { printf "%s:%d: line longer than 120 characters\n", f, FNR; bad = 1 }
+    awk -v f="$file" -v patch=$patch -v listing=$listing '
+        length > 120 && !(patch && /^[ -]/) && !listing {
+            printf "%s:%d: line longer than 120 characters\n", f, FNR
+            bad = 1
+        }
         $0 == "" && prev_blank { printf "%s:%d: more than one consecutive blank line\n", f, FNR; bad = 1 }
         { prev_blank = ($0 == "") }
         END { exit bad }' "$file" || status=1

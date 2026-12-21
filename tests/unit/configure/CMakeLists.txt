@@ -23,3 +23,10 @@ set(configure "${PROJECT_SOURCE_DIR}/apps/configure")
 dos64_add_unit_test(configure_tests SOURCES edit_tests.cpp topic_tests.cpp "${configure}/edit.c")
 target_include_directories(configure_tests PRIVATE "${configure}")
 target_compile_definitions(configure_tests PRIVATE CONFIGURE_SOURCES="${configure}")
+
+# CONFIGURE's table of the VDM's settings must be what tools/vdm/gen_settings.py makes of the listing VDM /SETTINGS
+# wrote, kept in tools/vdm/settings.txt (D263): a table edited by hand, or a listing changed without the table, fails.
+find_program(DOS64_PYTHON NAMES python3 REQUIRED)
+add_test(NAME configure_vdm_table
+    COMMAND "${DOS64_PYTHON}" "${PROJECT_SOURCE_DIR}/tools/vdm/gen_settings.py" --check
+            "${PROJECT_SOURCE_DIR}/tools/vdm/settings.txt" "${configure}/vdmtable.c")

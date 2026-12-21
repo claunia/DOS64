@@ -4672,6 +4672,11 @@ setting's choices, which DOSBox mostly describes in the setting's own text. `too
 help, and each choice with its line of the setting's "Possible values:" list, the line of a `<placeholder>` such as
 `<version>`, or, where DOSBox says nothing of it, an explanation written in `tools/vdm/choices.txt`.
 
+The listing the table was made from is kept as `tools/vdm/settings.txt`, and a unit test runs the script on it with
+`--check`, which fails when the table differs from what the script makes of it: a table edited by hand, or a listing
+changed without the table, is caught by the build's tests. When DOSBox Staging is updated, the M12 scenario compares a
+new listing with the one kept.
+
 ### D264: File sharing modes and record locking as SHARE gave them
 
 2026-12-20. `DOS64_SYS_OPEN` takes the sharing modes of INT 21h AH=3Dh in the same bits: compatibility (0, what every

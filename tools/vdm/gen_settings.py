@@ -22,8 +22,14 @@
 # Run it again, with a new listing from DOS64, when DOSBox Staging is updated:
 #
 #   VDM /SETTINGS C:\VDMSET.TXT                       (in DOS64)
-#   tools/vdm/gen_settings.py VDMSET.TXT apps/configure/vdmtable.c
+#   cp VDMSET.TXT tools/vdm/settings.txt
+#   tools/vdm/gen_settings.py tools/vdm/settings.txt apps/configure/vdmtable.c
+#
+# The listing is kept in tools/vdm/settings.txt: with --check, which the unit tests run, the script writes nothing and
+# fails when the table is not what it makes of the listing, as when one of the two was changed without the other.
 
+import difflib
+import io
 import re
 import sys
 
@@ -142,15 +148,21 @@ def read_overrides(path):
     return overrides
 
 def main():
-    if len(sys.argv) != 3:
-        sys.exit("usage: gen_settings.py listing output.c")
+    arguments = sys.argv[1:]
+    check = arguments[:1] == ["--check"]
+
+    if check:
+        arguments = arguments[1:]
+
+    if len(arguments) != 2:
+        sys.exit("usage: gen_settings.py [--check] listing output.c")
 
     overrides = read_overrides(__file__.rsplit("/", 1)[0] + "/choices.txt")
 
     section = ""
     settings = []
 
-    with open(sys.argv[1], encoding="ascii", errors="replace") as listing:
+    with open(arguments[0], encoding="ascii", errors="replace") as listing:
         for line in listing:
             line = line.rstrip("\r\n")
 
@@ -193,29 +205,46 @@ def main():
 
             settings.append((section, name, kind, default, own, values, choices))
 
-    with open(sys.argv[2], "w", encoding="ascii", newline="\n") as out:
-        out.write(HEADER)
+    out = io.StringIO()
 
-        for index, (section, name, kind, default, own, values, choices) in enumerate(settings):
-            if not values:
-                continue
+    out.write(HEADER)
 
-            out.write(f"static const vdm_choice choices{index}[] = {{\n")
+    for index, (section, name, kind, default, own, values, choices) in enumerate(settings):
+        if not values:
+            continue
 
-            for value in values:
-                out.write(f"    {{{c_string(value)},\n     {c_string(choices.get(value.lower(), ''), 5)}}},\n")
+        out.write(f"static const vdm_choice choices{index}[] = {{\n")
 
-            out.write("};\n\n")
-
-        out.write("const vdm_setting vdm_settings[] = {\n")
-
-        for index, (section, name, kind, default, own, values, choices) in enumerate(settings):
-            listed = f"choices{index}, {len(values)}" if values else "NULL, 0"
-            out.write(f"    {{{c_string(section)}, {c_string(name)}, {c_string(kind)}, {c_string(default)},\n")
-            out.write(f"     {c_string(own, 5)},\n     {listed}}},\n")
+        for value in values:
+            out.write(f"    {{{c_string(value)},\n     {c_string(choices.get(value.lower(), ''), 5)}}},\n")
 
         out.write("};\n\n")
-        out.write("const unsigned vdm_setting_count = sizeof(vdm_settings) / sizeof(vdm_settings[0]);")
-        out.write("\n\n// clang-format on")
+
+    out.write("const vdm_setting vdm_settings[] = {\n")
+
+    for index, (section, name, kind, default, own, values, choices) in enumerate(settings):
+        listed = f"choices{index}, {len(values)}" if values else "NULL, 0"
+        out.write(f"    {{{c_string(section)}, {c_string(name)}, {c_string(kind)}, {c_string(default)},\n")
+        out.write(f"     {c_string(own, 5)},\n     {listed}}},\n")
+
+    out.write("};\n\n")
+    out.write("const unsigned vdm_setting_count = sizeof(vdm_settings) / sizeof(vdm_settings[0]);")
+    out.write("\n\n// clang-format on")
+
+    table = out.getvalue()
+
+    if not check:
+        with open(arguments[1], "w", encoding="ascii", newline="\n") as output:
+            output.write(table)
+
+        return
+
+    with open(arguments[1], encoding="ascii", newline="") as output:
+        current = output.read()
+
+    if current != table:
+        difference = difflib.unified_diff(current.splitlines(True), table.splitlines(True), arguments[1], "generated")
+        sys.stdout.writelines(list(difference)[:200])
+        sys.exit(f"{arguments[1]} is not what gen_settings.py makes of {arguments[0]}: run it again")
 
 main()
