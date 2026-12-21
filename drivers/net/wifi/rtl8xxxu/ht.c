@@ -98,6 +98,16 @@ static void ladder_add(rtl8xxxu_link *link, uint8_t rate)
     link->ladder_count++;
 }
 
+void rtl8xxxu_link_protection(rtl8xxxu_link *link, const dos64_wifi_peer *peer)
+{
+    bool    has_erp = peer->size >= offsetof(dos64_wifi_peer, erp) + sizeof(peer->erp);
+    uint8_t erp     = has_erp && (peer->flags & DOS64_WIFI_PEER_ERP) ? peer->erp : 0;
+
+    link->ht_protection  = link->ht ? peer->ht_operation[2] & 3 : 0;
+    link->erp_protection = (erp & DOS64_WIFI_ERP_USE_PROTECTION) != 0;
+    link->short_preamble = (peer->capabilities & 0x0020) && !(erp & DOS64_WIFI_ERP_BARKER);
+}
+
 bool rtl8xxxu_link_init(rtl8xxxu_link *link, uint32_t chip, const dos64_wifi_peer *peer)
 {
     memset(link, 0, sizeof(*link));
@@ -165,17 +175,12 @@ bool rtl8xxxu_link_init(rtl8xxxu_link *link, uint32_t chip, const dos64_wifi_pee
     // Protection (D310): the HT Operation's HT Protection, the first two bits of its third byte, and the ERP
     // element's Use_Protection, when the kernel's peer has it. The short preamble when the access point has it in its
     // capabilities and the ERP element's Barker_Preamble_Mode does not tell of a station without it.
-    bool    has_erp = peer->size >= offsetof(dos64_wifi_peer, erp) + sizeof(peer->erp);
-    uint8_t erp     = has_erp && (peer->flags & DOS64_WIFI_PEER_ERP) ? peer->erp : 0;
-
-    link->ht_protection  = link->ht ? peer->ht_operation[2] & 3 : 0;
-    link->erp_protection = (erp & DOS64_WIFI_ERP_USE_PROTECTION) != 0;
-    link->short_preamble = (peer->capabilities & 0x0020) && !(erp & DOS64_WIFI_ERP_BARKER);
-    link->qos            = (peer->flags & DOS64_WIFI_PEER_QOS) != 0;
-    link->slot           = peer->capabilities & 0x0400 ? 9 : 20;
-    link->primary        = peer->channel;
-    link->center = (uint8_t)(link->bw40 ? (link->sco == R92C_TXDW4_SCO_SCA ? peer->channel + 2 : peer->channel - 2)
-                                        : peer->channel);
+    rtl8xxxu_link_protection(link, peer);
+    link->qos     = (peer->flags & DOS64_WIFI_PEER_QOS) != 0;
+    link->slot    = peer->capabilities & 0x0400 ? 9 : 20;
+    link->primary = peer->channel;
+    link->center  = (uint8_t)(link->bw40 ? (link->sco == R92C_TXDW4_SCO_SCA ? peer->channel + 2 : peer->channel - 2)
+                                         : peer->channel);
 
     // AMRR's rates: the MCS on an HT network, as FreeBSD's rate control takes them, else the legacy ones.
     uint32_t ladder = link->ht ? link->rates & ~0xFFFu : link->rates;

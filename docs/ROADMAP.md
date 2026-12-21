@@ -1468,8 +1468,8 @@ licenses.
 - [x] RTS/CTS protection and the short preamble in `RTL8XXXU.SYS` (D310): the HT Operation's protection mode and the
       ERP's, as FreeBSD's `r92c_tx_protection()` (2026-12-21: a TL-WN725N on a network of 20 MHz protection and long
       preambles, its 40 MHz frames sent with the descriptor's RTS; not captured from the air)
-- [ ] Protection that follows the network: the ERP element and the HT Operation of later beacons told to the device,
-      as D310 tells them once, when the station joins
+- [x] Protection that follows the network (D317): the ERP element and the HT Operation of later beacons told to the
+      device through ABI 15's `update_peer`, as D310 tells them once, when the station joins; `RTL8XXXU.SYS` follows
 - [ ] RTS and CTS of `RTL8XXXU.SYS` seen on the air, in a capture in monitor mode, and the RTL8188C's and RTL8192C's,
       and the CTS to itself and the short preamble of a network with 802.11b stations, tried on real hardware (D310)
 - [x] Block Ack sessions (D309): A-MPDUs received, their frames reordered by the layer or by the device, the access

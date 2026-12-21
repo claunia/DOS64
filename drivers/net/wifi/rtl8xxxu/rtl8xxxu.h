@@ -371,6 +371,13 @@ extern "C"
     } rtl8xxxu_link;
 
     /**
+     * The link's protection and short preamble (D310), from the HT Operation's HT Protection, the ERP element's
+     * Use_Protection and Barker_Preamble_Mode, and the access point's capabilities: at join, and as later beacons
+     * change them (D317).
+     */
+    void rtl8xxxu_link_protection(rtl8xxxu_link *link, const dos64_wifi_peer *peer);
+
+    /**
      * The connection to the access point @p peer, as rtwn_ra_init() reckons its rates and FreeBSD's r92c_init_ra()
      * adds the MCS both have, those of the streams the chip sends: false when they have no rate in common.
      */

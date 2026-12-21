@@ -301,6 +301,7 @@ typedef struct
     bool          heard;
     int           timer;
     uint32_t      rate_changes, qos_sent;
+    uint32_t      protection_updates;  ///< update_peer's since set_peer (D317).
     unsigned      ht_frames_shown;
 
     // The Block Ack sessions block_ack told of (D309): the TIDs whose frames go in A-MPDUs, a bit each, with the
@@ -2624,6 +2625,49 @@ static int wifi_block_ack(void *context, const dos64_wifi_block_ack *session)
 
 static void calibrate(void *slot);
 
+/** The preamble of the chip's own answers, as FreeBSD's rtwn_set_ack_preamble() sets it, and how frames are protected
+ * (D310), from the link's protection. */
+static void apply_protection(rtl8xxxu *r, bool log)
+{
+    uint32_t trxptcl = read_4(r, R92C_WMAC_TRXPTCL_CTL);
+
+    write_4(r, R92C_WMAC_TRXPTCL_CTL,
+            r->link.short_preamble ? trxptcl | R92C_WMAC_TRXPTCL_CTL_SHORT : trxptcl & ~R92C_WMAC_TRXPTCL_CTL_SHORT);
+
+    if(!log) return;
+
+    trace(r,
+          "protection: HT protection %u, ERP protection %s, %s preamble: HT frames %s, OFDM frames %s; "
+          "WMAC_TRXPTCL_CTL %08X",
+          r->link.ht_protection, r->link.erp_protection ? "asked for" : "not asked for",
+          r->link.short_preamble ? "short" : "long",
+          rtl8xxxu_tx_protection(&r->link, RTL8XXXU_RATE_MCS0) == RTL8XXXU_PROT_RTSCTS ? "after RTS and CTS"
+                                                                                       : "as they are",
+          rtl8xxxu_tx_protection(&r->link, RTL8XXXU_RATE_OFDM54) == RTL8XXXU_PROT_CTSONLY ? "after a CTS to itself"
+                                                                                          : "as they are",
+          read_4(r, R92C_WMAC_TRXPTCL_CTL));
+}
+
+/** The network's protection changed in a later beacon (D317): the link's, and the chip's preamble, follow it. */
+static int wifi_update_peer(void *context, const dos64_wifi_peer *peer)
+{
+    rtl8xxxu *r = context;
+
+    if(r->dead || r->gone || !r->linked) return -DOS64_E_NOT_READY;
+
+    r->busy++;
+    rtl8xxxu_link_protection(&r->link, peer);
+
+    // A router may turn protection on and off every second or so: the first changes, then one in a hundred.
+    ++r->protection_updates;
+    apply_protection(r, r->protection_updates <= 5 || r->protection_updates % 100 == 0);
+
+    int result = r->failed ? -DOS64_E_NOT_READY : 0;
+
+    leave(r);
+    return result;
+}
+
 static int wifi_set_peer(void *context, const dos64_wifi_peer *peer)
 {
     rtl8xxxu *r = context;
@@ -2667,22 +2711,8 @@ static int wifi_set_peer(void *context, const dos64_wifi_peer *peer)
     write_2(r, R92C_BCN_INTERVAL, peer->interval);
     update_edca(r, peer);
 
-    // The preamble of the chip's own answers, as FreeBSD's rtwn_set_ack_preamble() sets it, and how frames are
-    // protected (D310).
-    uint32_t trxptcl = read_4(r, R92C_WMAC_TRXPTCL_CTL);
-
-    write_4(r, R92C_WMAC_TRXPTCL_CTL,
-            r->link.short_preamble ? trxptcl | R92C_WMAC_TRXPTCL_CTL_SHORT : trxptcl & ~R92C_WMAC_TRXPTCL_CTL_SHORT);
-    trace(r,
-          "protection: HT protection %u, ERP protection %s, %s preamble: HT frames %s, OFDM frames %s; "
-          "WMAC_TRXPTCL_CTL %08X",
-          r->link.ht_protection, r->link.erp_protection ? "asked for" : "not asked for",
-          r->link.short_preamble ? "short" : "long",
-          rtl8xxxu_tx_protection(&r->link, RTL8XXXU_RATE_MCS0) == RTL8XXXU_PROT_RTSCTS ? "after RTS and CTS"
-                                                                                       : "as they are",
-          rtl8xxxu_tx_protection(&r->link, RTL8XXXU_RATE_OFDM54) == RTL8XXXU_PROT_CTSONLY ? "after a CTS to itself"
-                                                                                          : "as they are",
-          read_4(r, R92C_WMAC_TRXPTCL_CTL));
+    r->protection_updates = 0;
+    apply_protection(r, true);
 
     if(r->chip & RTL8XXXU_CHIP_88E)
         ra_init_88e(r);
@@ -2813,11 +2843,12 @@ static bool start_wifi(rtl8xxxu *r)
     // 802.11n (D297): the rate adaptation chooses data frames' rates, QoS data frames go by their TID's queue.
     // Block Ack sessions (D309): A-MPDUs received, which the chip acknowledges, their frames left to the layer to put
     // in order; and sent, by the chip, in the sessions the layer sets up.
-    r->wifi.flags     = DOS64_WIFI_DEVICE_RATE_CONTROL | DOS64_WIFI_DEVICE_QOS | DOS64_WIFI_DEVICE_AMPDU_RX |
-                        DOS64_WIFI_DEVICE_AMPDU_TX;
-    r->wifi.set_peer  = wifi_set_peer;
-    r->wifi.get_rate  = wifi_get_rate;
-    r->wifi.block_ack = wifi_block_ack;
+    r->wifi.flags       = DOS64_WIFI_DEVICE_RATE_CONTROL | DOS64_WIFI_DEVICE_QOS | DOS64_WIFI_DEVICE_AMPDU_RX |
+                          DOS64_WIFI_DEVICE_AMPDU_TX;
+    r->wifi.set_peer    = wifi_set_peer;
+    r->wifi.get_rate    = wifi_get_rate;
+    r->wifi.block_ack   = wifi_block_ack;
+    r->wifi.update_peer = wifi_update_peer;
     rtl8xxxu_ht_capabilities(r->chip, &r->wifi.ht.capabilities, &r->wifi.ht.ampdu, r->wifi.ht.mcs);
     r->wifi.wide.widths = DOS64_WIFI_WIDTH_40;
 

@@ -765,6 +765,37 @@ rtl8xxxu_link protected_link(uint32_t chip, unsigned mode, int erp, bool bw40, u
 
 }  // namespace
 
+TEST(Rtl8xxxuProtection, FollowsTheNetwork)
+{
+    // Joined without protection; a later beacon asks for it (D317): the protection changes, the rest of the link stays.
+    auto     link  = protected_link(RTL8XXXU_CHIP_88E, 0, 0x00, true);
+    uint32_t rates = link.rates;
+    auto     p     = peer(true, 0xFF, 0x00, DOS64_WIFI_HT_SHORT_GI_20);
+
+    ASSERT_EQ(rtl8xxxu_tx_protection(&link, RTL8XXXU_RATE_MCS0), unsigned(RTL8XXXU_PROT_NONE));
+
+    p.capabilities    = 0x0421;
+    p.ht_operation[2] = 0x03 | 0x04;
+    p.flags |= DOS64_WIFI_PEER_ERP;
+    p.erp = 0x07;
+    rtl8xxxu_link_protection(&link, &p);
+    EXPECT_EQ(link.ht_protection, 3);
+    EXPECT_TRUE(link.erp_protection);
+    EXPECT_FALSE(link.short_preamble);
+    EXPECT_EQ(link.rates, rates);
+    EXPECT_TRUE(link.bw40);
+    EXPECT_EQ(rtl8xxxu_tx_protection(&link, RTL8XXXU_RATE_MCS0), unsigned(RTL8XXXU_PROT_RTSCTS));
+
+    // And back.
+    p.ht_operation[2] = 0x04;
+    p.erp             = 0x00;
+    rtl8xxxu_link_protection(&link, &p);
+    EXPECT_EQ(link.ht_protection, 0);
+    EXPECT_FALSE(link.erp_protection);
+    EXPECT_TRUE(link.short_preamble);
+    EXPECT_EQ(rtl8xxxu_tx_protection(&link, RTL8XXXU_RATE_MCS0), unsigned(RTL8XXXU_PROT_NONE));
+}
+
 TEST(Rtl8xxxuProtection, WhatTheNetworkTellsOfIt)
 {
     // The HT Operation's protection, and the ERP element's Use_Protection and Barker_Preamble_Mode.
