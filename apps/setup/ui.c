@@ -539,11 +539,11 @@ static bool type_size(ui *u, uint64_t min, uint64_t max, uint64_t *mib)
         put_text(u, row, LEFT + 2, "Size:", u->normal);
         tui_fill(&u->screen, (tui_rect){row, LEFT + 9, 1, 12}, ' ', u->selected);
         put_text(u, row, LEFT + 10, text, u->selected);
-        u->screen.backend.cursor(u->screen.backend.context, (unsigned)row, (unsigned)(LEFT + 10 + length), true);
+        tui_cursor(&u->screen, row, LEFT + 10 + (int)length, true);
 
         int key = next_key(u);
 
-        u->screen.backend.cursor(u->screen.backend.context, 0, 0, false);
+        tui_cursor(&u->screen, 0, 0, false);
 
         if(key >= '0' && key <= '9' && length < 9)
             text[length++] = (char)key, text[length] = '\0';

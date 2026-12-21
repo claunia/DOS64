@@ -109,8 +109,6 @@ typedef struct
     uint8_t     colours[COLOUR_COUNT];
     char        settings_path[PATH_SIZE];
 
-    bool insert;  ///< Insert, not overwrite.
-
     char     find_text[256], replace_text[256];
     unsigned find_flags;
 

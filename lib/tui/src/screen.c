@@ -82,6 +82,10 @@ bool tui_open(tui_screen *screen, unsigned columns, unsigned rows, const tui_bac
     screen->theme   = theme ? theme : &tui_theme_dos;
     screen->cells   = backend->allocate((size_t)columns * rows * sizeof(uint16_t));
 
+    // Nothing to show without cells: tui_flush() keeps away from them.
+    screen->dirty_top    = 1;
+    screen->dirty_bottom = 0;
+
     if(!screen->cells) return false;
 
     for(size_t i = 0; i < (size_t)columns * rows; i++) screen->cells[i] = ' ' | 0x07 << 8;
@@ -95,7 +99,9 @@ void tui_close(tui_screen *screen)
 {
     if(screen->cells) screen->backend.free(screen->cells);
 
-    screen->cells = NULL;
+    screen->cells        = NULL;
+    screen->dirty_top    = 1;
+    screen->dirty_bottom = 0;
 }
 
 static void touch(tui_screen *screen, int top, int bottom)
@@ -117,7 +123,7 @@ static void touch(tui_screen *screen, int top, int bottom)
 
 void tui_flush(tui_screen *screen)
 {
-    if(screen->dirty_top > screen->dirty_bottom) return;
+    if(!screen->cells || screen->dirty_top > screen->dirty_bottom) return;
 
     screen->backend.present(screen->backend.context, screen->cells, screen->columns, (unsigned)screen->dirty_top,
                             (unsigned)(screen->dirty_bottom - screen->dirty_top + 1));
@@ -131,6 +137,21 @@ bool tui_event_next(tui_screen *screen, tui_event *event, bool wait)
 
     memset(event, 0, sizeof(*event));
     return screen->backend.next_event(screen->backend.context, event, wait);
+}
+
+void tui_cursor(tui_screen *screen, int row, int column, bool visible)
+{
+    if(!screen->backend.cursor) return;
+
+    // A cell off the screen hides the cursor, as there is nowhere to show it.
+    if(!visible || row < 0 || column < 0 || row >= (int)screen->rows || column >= (int)screen->columns)
+    {
+        screen->backend.cursor(screen->backend.context, 0, 0, TUI_CURSOR_HIDDEN);
+        return;
+    }
+
+    screen->backend.cursor(screen->backend.context, (unsigned)row, (unsigned)column,
+                           screen->overtype ? TUI_CURSOR_OVERTYPE : TUI_CURSOR_INSERT);
 }
 
 // ----- Drawing
@@ -230,7 +251,7 @@ int tui_text(tui_screen *screen, int row, int column, int width, const char *tex
 
     while(text[n] && n < width)
     {
-        int length = tui_lead_byte(screen, (uint8_t)text[n]) && text[n + 1] ? 2 : 1;
+        int length = tui_lead_byte(screen, (uint8_t)text[n]) && (uint8_t)text[n + 1] >= 0x40 ? 2 : 1;
 
         // Half a pair is not a character.
         if(n + length > width)
@@ -254,26 +275,22 @@ int tui_text(tui_screen *screen, int row, int column, int width, const char *tex
 
 int tui_label(tui_screen *screen, int row, int column, const char *label, uint8_t attribute, uint8_t hot_attribute)
 {
-    int  n   = 0;
-    bool hot = false;
+    int n = 0;
 
+    // Each character after an '&' is marked, as a status bar's keys are; "&&" is an ampersand.
     for(const char *p = label; *p; p++)
     {
         uint8_t colour = attribute;
 
-        if(*p == '&' && p[1] && !hot)
+        if(*p == '&' && p[1])
         {
             p++;
 
-            if(*p != '&')
-            {
-                hot    = true;
-                colour = hot_attribute;
-            }
+            if(*p != '&') colour = hot_attribute;
         }
 
         // A double-byte code page's pair, such as in a file's name, is written whole.
-        if(tui_lead_byte(screen, (uint8_t)*p) && p[1])
+        if(tui_lead_byte(screen, (uint8_t)*p) && (uint8_t)p[1] >= 0x40)
         {
             tui_put_pair(screen, row, column + n, (uint8_t)p[0], (uint8_t)p[1], colour);
             n += 2;

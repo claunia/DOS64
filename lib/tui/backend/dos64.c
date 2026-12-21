@@ -39,8 +39,9 @@
 
 typedef struct
 {
-    uint16_t *saved;  ///< What the screen showed.
-    unsigned  row, column, shape;
+    uint16_t *saved;               ///< What the screen showed.
+    unsigned  row, column, shape;  ///< The cursor as the program had it, put back when the screen closes.
+    unsigned  insert_first;        ///< The first scan line of the insert cursor, in sixteenths of the cell.
     bool      alt_down, alt_used;
     int64_t   encoding;  ///< The console's, put back when the screen closes.
 
@@ -159,18 +160,31 @@ static void present(void *context, const uint16_t *cells, unsigned columns, unsi
     for(unsigned r = top; r < top + count; r++) dos64_video_write_cells(r, 0, cells + (size_t)r * columns, columns);
 }
 
-static void cursor(void *context, unsigned row, unsigned column, bool visible)
+/**
+ * The first scan line of a cursor on the last two scan lines of a cell @p height lines high. DOS64's console takes a
+ * cursor's scan lines in sixteenths of the cell, whatever its height, and scales them to it: this is the first
+ * sixteenth that becomes the cell's last line but one.
+ */
+static unsigned insert_first(unsigned height)
+{
+    if(height < 2 || height > 16) height = 16;
+
+    return ((height - 2) * 16 + height - 1) / height;
+}
+
+static void cursor(void *context, unsigned row, unsigned column, tui_cursor_shape shape)
 {
     (void)context;
 
-    if(!visible)
+    if(shape == TUI_CURSOR_HIDDEN)
     {
         dos64_video_cursor_shape(0, 0, 1);
         return;
     }
 
+    // As MS-DOS 6's EDIT: a line under the character while inserting, the whole cell while overtyping.
     dos64_video_set_cursor(row, column, 0);
-    dos64_video_cursor_shape(state.shape >> 8 & 0xFF, state.shape & 0xFF, 0);
+    dos64_video_cursor_shape(shape == TUI_CURSOR_OVERTYPE ? 0 : state.insert_first, 15, 0);
 }
 
 /** The letter of an Alt key's scan code, or 0: Q to P, A to L, Z to M, and the digits. */
@@ -190,53 +204,117 @@ static uint16_t alt_letter(uint8_t scan)
 /** The key of an extended scan code, with the modifiers it implies. */
 static uint16_t extended_key(uint8_t scan, uint8_t *modifiers)
 {
-    // The Ctrl forms of the arrows and the editing keys have codes of their own: Ctrl is pressed with them, even when
-    // it is let go before the key is read.
-    static const uint8_t ctrl_codes[] = {0x73, 0x74, 0x75, 0x76, 0x77, 0x84, 0x8D, 0x91, 0x92, 0x93};
+    // The Ctrl and Alt forms of the arrows, the editing keys, Tab, Enter, Backspace, Esc and the punctuation, and the
+    // Shift, Ctrl and Alt forms of the function keys, have codes of their own: the key that makes them is held with
+    // them, even when it is let go before the key is read.
+    static const uint8_t ctrl_codes[] = {0x73, 0x74, 0x75, 0x76, 0x77, 0x84, 0x8D, 0x91, 0x92, 0x93, 0x94, 0x89, 0x8A};
+    static const uint8_t alt_codes[]  = {0x01, 0x0E, 0x1A, 0x1B, 0x1C, 0x27, 0x28, 0x29, 0x2B, 0x33, 0x34,
+                                         0x35, 0x37, 0x4A, 0x4E, 0x82, 0x83, 0x97, 0x98, 0x99, 0x9B, 0x9D,
+                                         0x9F, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5, 0xA6, 0x8B, 0x8C};
 
     for(unsigned i = 0; i < sizeof(ctrl_codes); i++)
         if(scan == ctrl_codes[i]) *modifiers |= TUI_MOD_CTRL;
+
+    for(unsigned i = 0; i < sizeof(alt_codes); i++)
+        if(scan == alt_codes[i]) *modifiers |= TUI_MOD_ALT;
+
+    if((scan >= 0x54 && scan <= 0x5D) || scan == 0x87 || scan == 0x88) *modifiers |= TUI_MOD_SHIFT;
+    if(scan >= 0x5E && scan <= 0x67) *modifiers |= TUI_MOD_CTRL;
+    if(scan >= 0x68 && scan <= 0x71) *modifiers |= TUI_MOD_ALT;
 
     switch(scan)
     {
         case 0x48:
         case 0x8D:
+        case 0x98:
             return TUI_KEY_UP;
         case 0x50:
         case 0x91:
+        case 0xA0:
             return TUI_KEY_DOWN;
         case 0x4B:
         case 0x73:
+        case 0x9B:
             return TUI_KEY_LEFT;
         case 0x4D:
         case 0x74:
+        case 0x9D:
             return TUI_KEY_RIGHT;
         case 0x47:
         case 0x77:
+        case 0x97:
             return TUI_KEY_HOME;
         case 0x4F:
         case 0x75:
+        case 0x9F:
             return TUI_KEY_END;
         case 0x49:
         case 0x84:
+        case 0x99:
             return TUI_KEY_PAGE_UP;
         case 0x51:
         case 0x76:
+        case 0xA1:
             return TUI_KEY_PAGE_DOWN;
         case 0x52:
         case 0x92:
+        case 0xA2:
             return TUI_KEY_INSERT;
         case 0x53:
         case 0x93:
+        case 0xA3:
             return TUI_KEY_DELETE;
         case 0x0F:
             return TUI_KEY_BACKTAB;
+        case 0x94:
+        case 0xA5:
+            return '\t';
+        case 0x01:
+            return 27;
+        case 0x0E:
+            return 8;
+        case 0x1C:
+        case 0xA6:
+            return '\r';
         case 0x85:
+        case 0x87:
+        case 0x89:
+        case 0x8B:
+            return TUI_KEY_F1 + 10;
         case 0x86:
-            return (uint16_t)(TUI_KEY_F1 + 10 + scan - 0x85);
+        case 0x88:
+        case 0x8A:
+        case 0x8C:
+            return TUI_KEY_F1 + 11;
         default:
             break;
     }
+
+    // Alt with the punctuation of the US layout's keys, and of the keypad.
+    static const struct
+    {
+        uint8_t scan;
+        char    key;
+    } alt_punctuation[] = {
+        {0x1A,  '['},
+        {0x1B,  ']'},
+        {0x27,  ';'},
+        {0x28, '\''},
+        {0x29,  '`'},
+        {0x2B, '\\'},
+        {0x33,  ','},
+        {0x34,  '.'},
+        {0x35,  '/'},
+        {0x37,  '*'},
+        {0x4A,  '-'},
+        {0x4E,  '+'},
+        {0x82,  '-'},
+        {0x83,  '='},
+        {0xA4,  '/'}
+    };
+
+    for(unsigned i = 0; i < sizeof(alt_punctuation) / sizeof(alt_punctuation[0]); i++)
+        if(scan == alt_punctuation[i].scan) return (uint16_t)alt_punctuation[i].key;
 
     // F1 to F10, alone and with Shift, Ctrl or Alt.
     if(scan >= 0x3B && scan <= 0x44) return (uint16_t)(TUI_KEY_F1 + scan - 0x3B);
@@ -414,12 +492,13 @@ static bool next_event(void *context, tui_event *event, bool wait)
 bool tui_dos64_open(tui_screen *screen, const tui_theme *theme)
 {
     dos64_video_mode mode;
-    unsigned         columns = 80, rows = 25;
+    unsigned         columns = 80, rows = 25, height = 16;
 
     if(dos64_video_get_mode(&mode) >= 0 && mode.columns && mode.rows)
     {
         columns = mode.columns;
         rows    = mode.rows;
+        height  = mode.font_height;
     }
 
     tui_backend backend = {.present    = present,
@@ -431,19 +510,24 @@ bool tui_dos64_open(tui_screen *screen, const tui_theme *theme)
                            .lead_bytes = double_byte() ? dbcs_table + 2 : NULL};
 
     memset(&state, 0, sizeof(state));
-    state.encoding = dos64_console_encoding(DOS64_CONSOLE_CODEPAGE);
+    state.encoding     = dos64_console_encoding(DOS64_CONSOLE_CODEPAGE);
+    state.insert_first = insert_first(height);
     dos64_video_get_cursor(0, &state.row, &state.column, &state.shape);
     state.saved = malloc((size_t)columns * rows * sizeof(uint16_t));
 
-    if(!state.saved || !tui_open(screen, columns, rows, &backend, theme))
+    bool read = state.saved != NULL;
+
+    for(unsigned r = 0; r < rows && read; r++)
+        read = dos64_video_read_cells(r, 0, state.saved + (size_t)r * columns, columns) >= 0;
+
+    if(!read || !tui_open(screen, columns, rows, &backend, theme))
     {
         if(state.encoding >= 0) dos64_console_encoding((int)state.encoding);
 
         free(state.saved);
+        state.saved = NULL;
         return false;
     }
-
-    for(unsigned r = 0; r < rows; r++) dos64_video_read_cells(r, 0, state.saved + (size_t)r * columns, columns);
 
     // The screen starts as it was, so that a program may draw only part of it.
     memcpy(screen->cells, state.saved, (size_t)columns * rows * sizeof(uint16_t));

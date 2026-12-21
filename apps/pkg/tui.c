@@ -828,8 +828,8 @@ int pkg_tui(pkg_state *s)
 
     if(u.log) u.log[0] = '\0';
 
-    u.group_table   = (tui_table){group_columns, 1, 0, group_cell, &u, false, 0, 0};
-    u.package_table = (tui_table){package_columns, 6, 0, package_cell, &u, true, 0, 0};
+    u.group_table   = (tui_table){group_columns, 1, 0, group_cell, &u, false, 0, 0, 0};
+    u.package_table = (tui_table){package_columns, 6, 0, package_cell, &u, true, 0, 0, 0};
     active          = &u;
 
     if(!tui_dos64_open(&u.screen, &tui_theme_dos))

@@ -76,7 +76,8 @@ bool tui_menu_opens(const tui_menu_bar *bar, const tui_event *event)
 
     if(event->kind != TUI_EVENT_KEY) return false;
 
-    if(event->key == TUI_KEY_ALT || event->key == TUI_KEY_F1 + 9) return true;
+    // F10 alone: Shift, Ctrl and Alt with it are the program's keys.
+    if(event->key == TUI_KEY_ALT || (event->key == TUI_KEY_F1 + 9 && !event->modifiers)) return true;
 
     return (event->modifiers & TUI_MOD_ALT) && menu_of_letter(bar, event->key) >= 0;
 }
@@ -150,7 +151,7 @@ static void draw_menu(tui_screen *screen, const tui_menu_bar *bar, unsigned inde
     }
 }
 
-/** The next item from @p from in @p step's direction that is not a separator. */
+/** The next item from @p from in @p step's direction that is not a separator, or -1 when the menu has none. */
 static int step_item(const tui_menu *menu, int from, int step)
 {
     int count = (int)menu->count;
@@ -162,7 +163,7 @@ static int step_item(const tui_menu *menu, int from, int step)
         if(!(menu->items[at].flags & TUI_ITEM_SEPARATOR)) return at;
     }
 
-    return from;
+    return -1;
 }
 
 int tui_menu_run(tui_screen *screen, const tui_menu_bar *bar, const tui_event *event)
@@ -176,6 +177,7 @@ int tui_menu_run(tui_screen *screen, const tui_menu_bar *bar, const tui_event *e
     int       result = 0;
     tui_event e      = *event;
     bool      have   = true;
+    bool      held   = false;  ///< A button pressed in the menus, whose release chooses or leaves.
 
     // Alt and a letter opens that menu at once; the mouse opens the one it is on.
     if(e.kind == TUI_EVENT_KEY && (e.modifiers & TUI_MOD_ALT) && menu_of_letter(bar, e.key) >= 0)
@@ -190,6 +192,7 @@ int tui_menu_run(tui_screen *screen, const tui_menu_bar *bar, const tui_event *e
         {
             current = title_at(bar, e.column);
             open    = true;
+            held    = (e.pressed & TUI_MOUSE_LEFT) != 0;
         }
 
         have = false;
@@ -211,6 +214,7 @@ int tui_menu_run(tui_screen *screen, const tui_menu_bar *bar, const tui_event *e
         {
             const tui_menu *menu = &bar->menus[current];
 
+            // A menu with nothing to choose has no item selected, -1.
             if(selected < 0 || (menu->items[selected].flags & TUI_ITEM_SEPARATOR)) selected = step_item(menu, -1, 1);
 
             area  = with_shadow(menu_box(screen, bar, (unsigned)current));
@@ -239,6 +243,8 @@ int tui_menu_run(tui_screen *screen, const tui_menu_bar *bar, const tui_event *e
             // A press, or a drag: the title or the item under the pointer is highlighted.
             if(e.pressed || (e.buttons && !e.released))
             {
+                if(e.pressed) held = true;
+
                 if(title >= 0 && (title != current || !open))
                 {
                     current  = title;
@@ -250,9 +256,13 @@ int tui_menu_run(tui_screen *screen, const tui_menu_bar *bar, const tui_event *e
                 else if(title < 0 && item < 0 && e.pressed)
                     done = true;
             }
-            else if(e.released)
+            else if(e.released && held)
             {
                 // Let go on an item chooses it; on a title, the menu stays open; elsewhere, after a drag, it closes.
+                // A release whose press the menus did not see, as the one that opened them from a status bar, is not
+                // theirs.
+                held = false;
+
                 if(item >= 0)
                 {
                     if(!(menu->items[item].flags & (TUI_ITEM_DISABLED | TUI_ITEM_SEPARATOR)))
@@ -274,8 +284,10 @@ int tui_menu_run(tui_screen *screen, const tui_menu_bar *bar, const tui_event *e
         {
             case 27:
             case TUI_KEY_ALT:
-            case TUI_KEY_F1 + 9:
                 done = true;
+                break;
+            case TUI_KEY_F1 + 9:
+                done = !e.modifiers;
                 break;
             case TUI_KEY_LEFT:
                 current  = (current + count - 1) % count;
@@ -303,7 +315,7 @@ int tui_menu_run(tui_screen *screen, const tui_menu_bar *bar, const tui_event *e
             case '\r':
                 if(!open)
                     open = true;
-                else if(!(menu->items[selected].flags & TUI_ITEM_DISABLED))
+                else if(selected >= 0 && !(menu->items[selected].flags & TUI_ITEM_DISABLED))
                 {
                     result = menu->items[selected].command;
                     done   = true;

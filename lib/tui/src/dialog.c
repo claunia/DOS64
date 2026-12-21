@@ -26,7 +26,49 @@
 
 /** Bytes of the character at @p at of a field's text: 2 for a double-byte code page's pair, else 1. */
 static size_t char_length(const tui_screen *screen, const char *text, size_t at)
-{ return tui_lead_byte(screen, (uint8_t)text[at]) && text[at + 1] ? 2 : 1; }
+{ return tui_lead_byte(screen, (uint8_t)text[at]) && (uint8_t)text[at + 1] >= 0x40 ? 2 : 1; }
+
+/** Where the character holding byte @p at of a field's text starts; the text's end past it. */
+static size_t char_start(const tui_screen *screen, const char *text, size_t at)
+{
+    size_t length = strlen(text), i = 0;
+
+    if(at >= length) return length;
+
+    while(i + char_length(screen, text, i) <= at) i += char_length(screen, text, i);
+
+    return i;
+}
+
+/** Where the character before byte @p at of a field's text starts, @p at being one's start, or 0. */
+static size_t char_before(const tui_screen *screen, const char *text, size_t at)
+{
+    size_t start = 0;
+
+    for(size_t i = 0; i < at; i += char_length(screen, text, i)) start = i;
+
+    return start;
+}
+
+/**
+ * Keeps a field's cursor on a character of its text and in sight: the text scrolls by whole characters, showing as
+ * much of it as the field holds, with a cell for the cursor after it.
+ */
+static void fit_field(const tui_screen *screen, tui_control *c)
+{
+    size_t length = strlen(c->text), width = c->width > 1 ? (size_t)c->width : 1;
+    size_t full = length >= width ? length - width + 1 : 0, at = 0;
+
+    c->cursor = char_start(screen, c->text, c->cursor);
+
+    if(c->first > c->cursor) c->first = c->cursor;
+    if(c->cursor >= c->first + width) c->first = c->cursor - width + 1;
+    if(c->first > full) c->first = full;
+
+    while(at < c->first) at += char_length(screen, c->text, at);
+
+    c->first = at;
+}
 
 static tui_rect frame_of(const tui_screen *screen, const tui_dialog *d)
 {
@@ -41,11 +83,47 @@ static tui_rect frame_of(const tui_screen *screen, const tui_dialog *d)
 static bool focusable(const tui_control *c)
 { return !c->disabled && c->kind != TUI_LABEL && c->kind != TUI_PROGRESS && c->kind != TUI_CANVAS; }
 
-static int button_width(const tui_control *c) { return tui_label_width(c->label) + 4; }
+/** A button's cells: its width, or its label's with "< " and " >". */
+static int button_width(const tui_control *c) { return c->width > 0 ? c->width : tui_label_width(c->label) + 4; }
+
+/** Writes a label in at most @p width cells, or whole when @p width is 0. */
+static void draw_label(tui_screen *screen, int row, int column, int width, const char *label, uint8_t attribute,
+                       uint8_t hot)
+{
+    char clipped[256];
+    int  cells = 0;
+
+    if(width <= 0 || tui_label_width(label) <= width)
+    {
+        tui_label(screen, row, column, label, attribute, hot);
+        return;
+    }
+
+    // Whole characters, each with its '&' if it has one, while they fit.
+    size_t kept = 0;
+
+    for(const char *p = label; *p;)
+    {
+        size_t      mark  = *p == '&' && p[1] ? 1 : 0;
+        const char *shown = p + mark;
+        size_t      bytes = tui_lead_byte(screen, (uint8_t)shown[0]) && (uint8_t)shown[1] >= 0x40 ? 2 : 1;
+
+        if(cells + (int)bytes > width || kept + mark + bytes >= sizeof(clipped)) break;
+
+        memcpy(clipped + kept, p, mark + bytes);
+        kept += mark + bytes;
+        cells += (int)bytes;
+        p += mark + bytes;
+    }
+
+    clipped[kept] = '\0';
+    tui_label(screen, row, column, clipped, attribute, hot);
+}
 
 /**
  * Gives control @p index the focus: a field that gets it from the keyboard, @p select, has its whole text selected, so
- * that typing replaces it, as in DOS's and Windows' dialogs; the field that had it keeps none.
+ * that typing replaces it, as in DOS's and Windows' dialogs, and its cursor at the end; the field that had it keeps
+ * none.
  */
 static void focus_on(tui_dialog *d, int index, bool select)
 {
@@ -53,8 +131,13 @@ static void focus_on(tui_dialog *d, int index, bool select)
 
     d->focus = index;
 
-    if(index >= 0 && index < (int)d->count && d->controls[index].kind == TUI_FIELD)
-        d->controls[index].select_all = select && d->controls[index].text && d->controls[index].text[0];
+    if(index < 0 || index >= (int)d->count || d->controls[index].kind != TUI_FIELD || !d->controls[index].text) return;
+
+    tui_control *c = &d->controls[index];
+
+    c->select_all = select && c->text[0];
+
+    if(select) c->cursor = strlen(c->text);
 }
 
 /** Whether a list has more items than its box shows, and room for a scroll bar. */
@@ -77,34 +160,33 @@ static void draw_control(tui_screen *screen, const tui_dialog *d, tui_rect frame
     switch(c->kind)
     {
         case TUI_LABEL:
-            tui_label(screen, row, column, c->label, normal, hot);
+            draw_label(screen, row, column, c->width, c->label, normal, hot);
             break;
         case TUI_BUTTON:
         {
-            uint8_t edge = focused ? t->button_focused : t->button;
+            uint8_t edge  = focused ? t->button_focused : t->button;
+            int     width = button_width(c), inside = width - 2, label = tui_label_width(c->label);
 
+            // The label centred between the edges, as "<  OK  >" in a button wider than it.
             tui_put(screen, row, column, '<', edge);
-            tui_put(screen, row, column + 1, ' ', t->button);
-            tui_label(screen, row, column + 2, c->label, t->button, c->disabled ? t->button : t->button_hotkey);
-            tui_put(screen, row, column + button_width(c) - 2, ' ', t->button);
-            tui_put(screen, row, column + button_width(c) - 1, '>', edge);
+            tui_fill(screen, (tui_rect){row, column + 1, 1, inside}, ' ', t->button);
+            draw_label(screen, row, column + 1 + (label < inside ? (inside - label) / 2 : 0), inside, c->label,
+                       t->button, c->disabled ? t->button : t->button_hotkey);
+            tui_put(screen, row, column + width - 1, '>', edge);
             break;
         }
         case TUI_FIELD:
         {
             uint8_t attribute = focused ? t->field_focused : t->field;
             size_t  length    = strlen(c->text);
-            size_t  need      = length >= (size_t)c->width ? length - (size_t)c->width + 1 : 0;
-            size_t  skip      = 0;
-
-            // Whole characters off the left: a double-byte code page's pairs are not cut.
-            while(skip < need) skip += char_length(screen, c->text, skip);
+            size_t  skip      = c->first <= length ? c->first : length;
 
             if(c->secret)
             {
                 tui_fill(screen, (tui_rect){row, column, 1, c->width}, ' ', attribute);
 
-                for(size_t i = skip; i < length; i++) tui_put(screen, row, column + (int)(i - skip), '*', attribute);
+                for(size_t i = skip; i < length && (int)(i - skip) < c->width; i++)
+                    tui_put(screen, row, column + (int)(i - skip), '*', attribute);
             }
             else
                 tui_text(screen, row, column, c->width, c->text + skip, attribute, true);
@@ -120,9 +202,7 @@ static void draw_control(tui_screen *screen, const tui_dialog *d, tui_rect frame
                             (uint8_t)(screen->cells[row * screen->columns + column + i] & 0xFF), inverted);
             }
 
-            if(focused)
-                screen->backend.cursor(screen->backend.context, (unsigned)row, (unsigned)(column + length - skip),
-                                       true);
+            if(focused && c->cursor >= skip) tui_cursor(screen, row, column + (int)(c->cursor - skip), true);
 
             break;
         }
@@ -137,7 +217,7 @@ static void draw_control(tui_screen *screen, const tui_dialog *d, tui_rect frame
             tui_put(screen, row, column + 3, ' ', normal);
             tui_label(screen, row, column + 4, c->label, normal, c->disabled ? normal : hot);
 
-            if(focused) screen->backend.cursor(screen->backend.context, (unsigned)row, (unsigned)(column + 1), true);
+            if(focused) tui_cursor(screen, row, column + 1, true);
 
             break;
         }
@@ -211,10 +291,13 @@ void tui_dialog_draw(tui_screen *screen, tui_dialog *d)
     tui_rect         frame = frame_of(screen, d);
     uint8_t          body  = d->error ? t->error : t->dialog;
 
-    screen->backend.cursor(screen->backend.context, 0, 0, false);
+    tui_cursor(screen, 0, 0, false);
     tui_fill(screen, frame, ' ', body);
     tui_frame(screen, frame, body, false, d->title, d->error ? t->error : t->dialog_title);
     tui_shadow(screen, frame);
+
+    for(unsigned i = 0; i < d->count; i++)
+        if(d->controls[i].kind == TUI_FIELD && d->controls[i].text) fit_field(screen, &d->controls[i]);
 
     // The focused control last, so that the cursor stays where it is.
     for(unsigned i = 0; i < d->count; i++)
@@ -242,7 +325,7 @@ uint16_t *tui_dialog_show(tui_screen *screen, tui_dialog *d)
 void tui_dialog_hide(tui_screen *screen, tui_dialog *d, uint16_t *saved)
 {
     tui_restore(screen, saved_area(screen, d), saved);
-    screen->backend.cursor(screen->backend.context, 0, 0, false);
+    tui_cursor(screen, 0, 0, false);
     tui_flush(screen);
 }
 
@@ -285,35 +368,155 @@ static int step_radio(const tui_dialog *d, int index, int step)
     return index;
 }
 
+/** Whether Insert, held with @p modifiers, toggles overtype: alone, as Shift and Ctrl with it are other keys. */
+static bool toggles_overtype(unsigned key, uint8_t modifiers)
+{ return key == TUI_KEY_INSERT && !(modifiers & (TUI_MOD_SHIFT | TUI_MOD_CTRL | TUI_MOD_ALT)); }
+
 /**
- * Typing and Backspace in a field. In a double-byte code page a lead byte needs room for its trail byte, and Backspace
- * takes a pair whole; a lead byte left without its trail byte goes when the next key cannot be one.
+ * Whether a field with the focus takes @p e before the dialog's own keys: the keys it edits with, without Ctrl or Alt,
+ * which are characters, Left, Right, Home, End, Backspace, Del and Insert.
  */
-static void edit_field(const tui_screen *screen, tui_control *c, const tui_event *e)
+static bool field_edits(const tui_event *e)
 {
-    size_t length = strlen(c->text), last = 0;
+    unsigned key = e->key;
 
-    for(size_t i = 0; i < length; i += char_length(screen, c->text, i)) last = i;
+    if(e->modifiers & (TUI_MOD_CTRL | TUI_MOD_ALT)) return false;
 
-    bool lone_lead = length && tui_lead_byte(screen, (uint8_t)c->text[last]) && last + 1 == length;
+    return (key >= ' ' && key < 0x100) || key == 8 || key == TUI_KEY_LEFT || key == TUI_KEY_RIGHT ||
+           key == TUI_KEY_HOME || key == TUI_KEY_END || key == TUI_KEY_DELETE || toggles_overtype(key, e->modifiers);
+}
 
-    if(lone_lead && (e->key < 0x40 || e->key >= 0x100))
+/**
+ * Puts a character of @p count bytes, one or a double-byte code page's pair, in a field's text at @p at, or over the
+ * character there, a pair whole, while the screen overtypes; at the end of the text it is added either way. Returns
+ * where the cursor goes after it, or @p at when the text has no room for it.
+ */
+static size_t put_character(const tui_screen *screen, tui_control *c, size_t at, const char *bytes, size_t count)
+{
+    size_t length = strlen(c->text);
+    size_t over   = screen->overtype && at < length ? char_length(screen, c->text, at) : 0;
+
+    if(length - over + count >= c->size) return at;
+
+    memmove(c->text + at + count, c->text + at + over, length - at - over + 1);
+    memcpy(c->text + at, bytes, count);
+    return at + count;
+}
+
+/** Whether a field's text has room for a character of @p count bytes at @p at, as put_character() puts it. */
+static bool has_room(const tui_screen *screen, const tui_control *c, size_t at, size_t count)
+{
+    size_t length = strlen(c->text);
+    size_t over   = screen->overtype && at < length ? char_length(screen, c->text, at) : 0;
+
+    return length - over + count < c->size;
+}
+
+/**
+ * A key in a field: the arrows, Home and End move the cursor, Backspace takes the character before it and Del the one
+ * at it, Insert toggles the screen's overtype, and a character is put in at it, or over the one there while
+ * overtyping. In a double-byte code page a lead byte waits in @p lead for its trail byte, and needs room for both; it
+ * goes when the next key cannot be one. True when the field used the key.
+ */
+static bool field_key(tui_screen *screen, tui_control *c, const tui_event *e, int *lead)
+{
+    unsigned key     = e->key;
+    bool     typed   = key >= ' ' && key < 0x100 && !(e->modifiers & TUI_MOD_ALT);
+    bool     moves   = key == TUI_KEY_LEFT || key == TUI_KEY_RIGHT || key == TUI_KEY_HOME || key == TUI_KEY_END;
+    bool     erases  = key == 8 || key == TUI_KEY_DELETE;
+    int      waiting = *lead;
+
+    *lead = -1;
+
+    // Insert keeps the selection, as it changes no text.
+    if(toggles_overtype(key, e->modifiers))
     {
-        c->text[--length] = '\0';
-
-        if(e->key == 8) return;
-
-        for(size_t i = last = 0; i < length; i += char_length(screen, c->text, i)) last = i;
+        screen->overtype = !screen->overtype;
+        return true;
     }
 
-    if(e->key == 8 && length)
-        c->text[last] = '\0';
-    else if(e->key >= ' ' && e->key < 0x100 && e->key != 127 &&
-            length + (tui_lead_byte(screen, (uint8_t)e->key) && !lone_lead ? 2 : 1) < c->size)
+    if(!typed && !moves && !erases) return false;
+
+    // The text selected goes: Backspace and Del leave the field empty, a character takes its place. A move ends the
+    // selection, at its start or its end.
+    if(c->select_all)
     {
-        c->text[length]     = (char)e->key;
-        c->text[length + 1] = '\0';
+        c->select_all = false;
+
+        if(moves)
+        {
+            c->cursor = key == TUI_KEY_LEFT || key == TUI_KEY_HOME ? 0 : strlen(c->text);
+            return true;
+        }
+
+        if(waiting < 0)
+        {
+            c->text[0] = '\0';
+            c->cursor  = 0;
+
+            if(erases) return true;
+        }
     }
+
+    size_t length = strlen(c->text), at = char_start(screen, c->text, c->cursor);
+
+    if(waiting >= 0 && typed && key >= 0x40)
+    {
+        char pair[2] = {(char)waiting, (char)key};
+
+        c->cursor = put_character(screen, c, at, pair, 2);
+        return true;
+    }
+
+    switch(key)
+    {
+        case TUI_KEY_LEFT:
+            at = char_before(screen, c->text, at);
+            break;
+        case TUI_KEY_RIGHT:
+            if(at < length) at += char_length(screen, c->text, at);
+            break;
+        case TUI_KEY_HOME:
+            at = 0;
+            break;
+        case TUI_KEY_END:
+            at = length;
+            break;
+        case 8:
+            if(at)
+            {
+                size_t from = char_before(screen, c->text, at);
+
+                memmove(c->text + from, c->text + at, length - at + 1);
+                at = from;
+            }
+            break;
+        case TUI_KEY_DELETE:
+            if(at < length)
+            {
+                size_t n = char_length(screen, c->text, at);
+
+                memmove(c->text + at, c->text + at + n, length - at - n + 1);
+            }
+            break;
+        default:
+            if(key == 127) break;
+
+            if(tui_lead_byte(screen, (uint8_t)key))
+            {
+                if(has_room(screen, c, at, 2)) *lead = (int)key;
+            }
+            else
+            {
+                char single = (char)key;
+
+                at = put_character(screen, c, at, &single, 1);
+            }
+            break;
+    }
+
+    c->cursor = at;
+    return true;
 }
 
 static void move_list(tui_control *c, int to)
@@ -333,29 +536,14 @@ static void move_list(tui_control *c, int to)
 /** A character in lower case, for ASCII's letters. */
 static char fold(unsigned key) { return (char)(key >= 'A' && key <= 'Z' ? key + 32 : key); }
 
-static bool control_key(const tui_screen *screen, tui_dialog *d, tui_control *c, const tui_event *e)
+static bool control_key(tui_screen *screen, tui_dialog *d, tui_control *c, const tui_event *e, int *lead)
 {
     int shown = c->height - 2;
 
     switch(c->kind)
     {
         case TUI_FIELD:
-            if(e->key == 8 || (e->key >= ' ' && e->key < 0x100 && !(e->modifiers & TUI_MOD_ALT)))
-            {
-                // The text selected goes: Backspace leaves the field empty, a character takes its place.
-                if(c->select_all)
-                {
-                    c->select_all = false;
-                    c->text[0]    = '\0';
-
-                    if(e->key == 8) return true;
-                }
-
-                edit_field(screen, c, e);
-                return true;
-            }
-
-            return false;
+            return field_key(screen, c, e, lead);
         case TUI_CHECK:
             if(e->key != ' ') return false;
 
@@ -434,35 +622,31 @@ static bool control_key(const tui_screen *screen, tui_dialog *d, tui_control *c,
     }
 }
 
-/** Goes to the control with letter @p letter; the id of the button pressed, or -2 when none was. */
-static int hotkey(tui_dialog *d, char letter, bool *found)
+/** Goes to the control with letter @p letter; the button pressed, or -1. */
+static int hotkey(tui_dialog *d, char letter)
 {
-    *found = false;
-
     for(unsigned i = 0; i < d->count; i++)
     {
         tui_control *c = &d->controls[i];
 
         if(!c->label || c->disabled || tui_label_hotkey(c->label) != letter) continue;
 
-        *found = true;
-
         if(c->kind == TUI_LABEL)
         {
             focus_on(d, next_focus(d, (int)i, 1), true);
-            return -2;
+            return -1;
         }
 
         focus_on(d, (int)i, true);
 
-        if(c->kind == TUI_BUTTON) return c->id;
+        if(c->kind == TUI_BUTTON) return (int)i;
         if(c->kind == TUI_CHECK) c->checked = !c->checked;
         if(c->kind == TUI_RADIO) choose_radio(d, (int)i);
 
-        return -2;
+        return -1;
     }
 
-    return -2;
+    return -1;
 }
 
 /** The control at a cell of the screen that the mouse can use, or -1. */
@@ -494,19 +678,19 @@ static void scroll_list(tui_control *c, int lines)
     if(c->top < 0) c->top = 0;
 }
 
-/** The id of the default button, or -2 when there is none. */
-static int default_id(const tui_dialog *d)
+/** The default button, the first if there are several, that is not disabled; -1 when there is none. */
+static int default_button(const tui_dialog *d)
 {
     for(unsigned i = 0; i < d->count; i++)
-        if(d->controls[i].kind == TUI_BUTTON && d->controls[i].is_default && !d->controls[i].disabled)
-            return d->controls[i].id;
+        if(d->controls[i].kind == TUI_BUTTON && d->controls[i].is_default && !d->controls[i].disabled) return (int)i;
 
-    return -2;
+    return -1;
 }
 
 /**
  * A mouse event on a list, @p row and @p column inside its box: its items are selected, its scroll bar scrolls it.
- * @p dragging becomes the list's index while its thumb is dragged. Returns the default button's id on a double click.
+ * @p dragging becomes the list's index while its thumb is dragged. Returns the default button on a double click, else
+ * -1.
  */
 static int list_mouse(tui_dialog *d, tui_rect frame, int index, const tui_event *e, int *dragging)
 {
@@ -520,12 +704,12 @@ static int list_mouse(tui_dialog *d, tui_rect frame, int index, const tui_event 
 
         if(track > 1) c->top = (at < 0 ? 0 : at >= track ? track - 1 : at) * last / (track - 1);
 
-        return -2;
+        return -1;
     }
 
     if(has_scroll_bar(c) && e->column == left + c->width - 1)
     {
-        if(line < 0 || line >= shown) return -2;
+        if(line < 0 || line >= shown) return -1;
 
         if(line == 0)
             scroll_list(c, -1);
@@ -536,10 +720,10 @@ static int list_mouse(tui_dialog *d, tui_rect frame, int index, const tui_event 
         else if(line - 1 != list_thumb(c))
             scroll_list(c, line - 1 < list_thumb(c) ? -shown : shown);
 
-        return -2;
+        return -1;
     }
 
-    if(e->repeat || line < 0 || line >= shown || c->top + line >= (int)c->count) return -2;
+    if(e->repeat || line < 0 || line >= shown || c->top + line >= (int)c->count) return -1;
 
     move_list(c, c->top + line);
 
@@ -547,15 +731,16 @@ static int list_mouse(tui_dialog *d, tui_rect frame, int index, const tui_event 
     if(c->checks && e->pressed && e->column >= left + 2 && e->column <= left + 4)
     {
         c->checks[c->selected] = !c->checks[c->selected];
-        return -2;
+        return -1;
     }
 
-    return e->double_click && !c->checks ? default_id(d) : -2;
+    return e->double_click && !c->checks ? default_button(d) : -1;
 }
 
 /**
  * What a mouse event does to the dialog, over control @p hit or none (-1). @p armed is the button pressed and not yet
- * let go of, which is pressed when it is let go of over it. Returns a button's id when one was pressed, else -2.
+ * let go of, which is pressed when it is let go of over it. Returns the button pressed, or -1. A click in a field puts
+ * its cursor there.
  */
 static int mouse(tui_dialog *d, tui_rect frame, int hit, const tui_event *e, int *armed, int *dragging)
 {
@@ -566,19 +751,19 @@ static int mouse(tui_dialog *d, tui_rect frame, int hit, const tui_event *e, int
     {
         if(m && m->kind == TUI_LIST) scroll_list(m, 3 * e->wheel);
 
-        return -2;
+        return -1;
     }
 
     if(e->released & TUI_MOUSE_LEFT)
     {
-        int pressed = *armed >= 0 && hit == *armed ? d->controls[*armed].id : -2;
+        int pressed = *armed >= 0 && hit == *armed ? *armed : -1;
 
         *armed    = -1;
         *dragging = -1;
         return pressed;
     }
 
-    if(!(e->buttons & TUI_MOUSE_LEFT)) return -2;
+    if(!(e->buttons & TUI_MOUSE_LEFT)) return -1;
 
     // Held: a list's items and scroll bar follow the pointer; nothing else does.
     if(!(e->pressed & TUI_MOUSE_LEFT))
@@ -587,10 +772,10 @@ static int mouse(tui_dialog *d, tui_rect frame, int hit, const tui_event *e, int
 
         if(m && hit == d->focus && m->kind == TUI_LIST) return list_mouse(d, frame, hit, e, dragging);
 
-        return -2;
+        return -1;
     }
 
-    if(!m) return -2;
+    if(!m) return -1;
 
     focus_on(d, hit, false);
 
@@ -605,33 +790,65 @@ static int mouse(tui_dialog *d, tui_rect frame, int hit, const tui_event *e, int
         case TUI_RADIO:
             choose_radio(d, hit);
             break;
+        case TUI_FIELD:
+            m->cursor = m->first + (size_t)(e->column - (frame.column + 1 + m->column));
+            break;
         case TUI_LIST:
             return list_mouse(d, frame, hit, e, dragging);
         default:
             break;
     }
 
-    return -2;
+    return -1;
 }
 
-static int cancel_id(const tui_dialog *d)
+/** The cancel button, or -1; @p disabled set when there is one but it is disabled, so that Esc does nothing. */
+static int cancel_button(const tui_dialog *d, bool *disabled)
 {
+    *disabled = false;
+
     for(unsigned i = 0; i < d->count; i++)
-        if(d->controls[i].kind == TUI_BUTTON && d->controls[i].is_cancel) return d->controls[i].id;
+        if(d->controls[i].kind == TUI_BUTTON && d->controls[i].is_cancel)
+        {
+            if(!d->controls[i].disabled) return (int)i;
+
+            *disabled = true;
+        }
 
     return -1;
 }
 
+/** Whether @p e is one of the dialog's own keys: its key with its modifiers, Shift being part of a character. */
+static bool own_key(const tui_dialog_key *k, const tui_event *e)
+{
+    uint8_t held = e->modifiers & (TUI_MOD_SHIFT | TUI_MOD_CTRL | TUI_MOD_ALT);
+
+    if(e->key < 0x100) held &= (uint8_t)~TUI_MOD_SHIFT;
+
+    return k->key == e->key && (k->modifiers & (TUI_MOD_SHIFT | TUI_MOD_CTRL | TUI_MOD_ALT)) == held;
+}
+
 int tui_dialog_run(tui_screen *screen, tui_dialog *d)
 {
-    tui_rect  frame  = frame_of(screen, d);
-    uint16_t *saved  = tui_save(screen, saved_area(screen, d));
-    int       result = -2;
+    tui_rect  frame   = frame_of(screen, d);
+    uint16_t *saved   = tui_save(screen, saved_area(screen, d));
+    int       pressed = -1;  ///< The button pressed, which ends the dialog.
+    int       result  = TUI_DIALOG_ESCAPE;
+    bool      ended   = false, no_cancel;
     int       armed = -1, dragging = -1;  ///< The button pressed with the mouse, and the list whose thumb is dragged.
+    int       lead = -1;                  ///< A double-byte code page's lead byte typed in a field.
 
     if(d->focus < 0 || d->focus >= (int)d->count || !focusable(&d->controls[d->focus])) d->focus = next_focus(d, -1, 1);
 
-    while(result == -2)
+    // Each field's cursor starts at the end of its text.
+    for(unsigned i = 0; i < d->count; i++)
+        if(d->controls[i].kind == TUI_FIELD && d->controls[i].text)
+        {
+            d->controls[i].cursor = strlen(d->controls[i].text);
+            d->controls[i].first  = 0;
+        }
+
+    while(pressed < 0 && !ended)
     {
         tui_event e;
 
@@ -639,7 +856,7 @@ int tui_dialog_run(tui_screen *screen, tui_dialog *d)
 
         if(!tui_event_next(screen, &e, true))
         {
-            result = cancel_id(d);
+            pressed = cancel_button(d, &no_cancel);
             break;
         }
 
@@ -649,23 +866,24 @@ int tui_dialog_run(tui_screen *screen, tui_dialog *d)
         {
             int hit = control_at(d, frame, e.row, e.column);
 
-            result = mouse(d, frame, hit, &e, &armed, &dragging);
+            lead    = -1;
+            pressed = mouse(d, frame, hit, &e, &armed, &dragging);
             continue;
         }
 
         if(e.kind != TUI_EVENT_KEY) continue;
 
-        // The dialog's own keys come before the controls'.
-        bool own = false;
+        // The dialog's own keys come before the controls', but for those a field with the focus edits with.
+        bool field_first = c && c->kind == TUI_FIELD && c->text && field_edits(&e);
 
-        for(unsigned i = 0; i < d->key_count && !own; i++)
-            if(d->keys[i].key == e.key)
+        for(unsigned i = 0; i < d->key_count && !ended && !field_first; i++)
+            if(own_key(&d->keys[i], &e))
             {
                 result = d->keys[i].id;
-                own    = true;
+                ended  = true;
             }
 
-        if(own) break;
+        if(ended) break;
 
         if(e.key == '\t')
         {
@@ -681,44 +899,36 @@ int tui_dialog_run(tui_screen *screen, tui_dialog *d)
 
         if(e.key == 27)
         {
-            result = cancel_id(d);
-            break;
+            // Esc presses the cancel button; with none, it ends the dialog all the same; a disabled one keeps it.
+            pressed = cancel_button(d, &no_cancel);
+            ended   = !no_cancel;
+            continue;
         }
 
         if(e.key == '\r')
         {
-            if(c && c->kind == TUI_BUTTON)
-            {
-                result = c->id;
-                continue;
-            }
-
-            for(unsigned i = 0; i < d->count; i++)
-                if(d->controls[i].kind == TUI_BUTTON && d->controls[i].is_default && !d->controls[i].disabled)
-                    result = d->controls[i].id;
-
+            pressed = c && c->kind == TUI_BUTTON ? d->focus : default_button(d);
             continue;
         }
 
         if(e.key == ' ' && c && c->kind == TUI_BUTTON)
         {
-            result = c->id;
+            pressed = d->focus;
             continue;
         }
 
         // Alt and a letter always; a letter alone where it is not typed into a field.
         bool alt = e.modifiers & TUI_MOD_ALT;
 
-        if(c && !alt && control_key(screen, d, c, &e)) continue;
+        if(c && !alt && control_key(screen, d, c, &e, &lead)) continue;
+
+        lead = -1;
 
         if(e.key < 0x100 && (alt || !c || c->kind != TUI_FIELD))
         {
-            bool found;
             char letter = (char)(e.key >= 'a' && e.key <= 'z' ? e.key - 32 : e.key);
-            int  id     = hotkey(d, letter, &found);
 
-            if(found && id != -2) result = id;
-
+            pressed = hotkey(d, letter);
             continue;
         }
 
@@ -727,8 +937,10 @@ int tui_dialog_run(tui_screen *screen, tui_dialog *d)
             focus_on(d, next_focus(d, d->focus, e.key == TUI_KEY_LEFT ? -1 : 1), true);
     }
 
+    if(pressed >= 0) result = d->controls[pressed].id;
+
     tui_restore(screen, saved_area(screen, d), saved);
-    screen->backend.cursor(screen->backend.context, 0, 0, false);
+    tui_cursor(screen, 0, 0, false);
     tui_flush(screen);
     return result;
 }

@@ -21,6 +21,7 @@
 #ifndef DOS64_TUI_TUI_H
 #define DOS64_TUI_TUI_H
 
+#include <limits.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -87,6 +88,17 @@ extern "C"
 
     // ----- The screen
 
+    /**
+     * The text cursor's shapes, as MS-DOS 6's EDIT and its dialogs show them: a thin line under the character while
+     * typing puts characters in, a block over it while typing replaces them (overtype).
+     */
+    typedef enum
+    {
+        TUI_CURSOR_HIDDEN,
+        TUI_CURSOR_INSERT,    ///< The last two scan lines of the cell.
+        TUI_CURSOR_OVERTYPE,  ///< The whole cell.
+    } tui_cursor_shape;
+
     /** How a screen reaches the display and the keyboard. */
     typedef struct
     {
@@ -96,8 +108,8 @@ extern "C"
         /** The next event; without @p wait, false at once when there is none. */
         bool (*next_event)(void *context, tui_event *event, bool wait);
 
-        /** Places the text cursor, or hides it. */
-        void (*cursor)(void *context, unsigned row, unsigned column, bool visible);
+        /** Places the text cursor and gives it @p shape, or hides it with TUI_CURSOR_HIDDEN. */
+        void (*cursor)(void *context, unsigned row, unsigned column, tui_cursor_shape shape);
 
         void *(*allocate)(size_t size);
         void (*free)(void *pointer);
@@ -152,6 +164,12 @@ extern "C"
         const tui_theme *theme;
         tui_backend      backend;
         int              dirty_top, dirty_bottom;  ///< Rows changed since the last flush; top > bottom when none.
+        /**
+         * Typing replaces the character at the cursor rather than putting one in: the program's one Insert state, as
+         * in MS-DOS, which Insert toggles in a field and which the program's own editors may share, reading and
+         * setting it. False when the screen opens; tui_cursor() shows it by the cursor's shape.
+         */
+        bool             overtype;
     } tui_screen;
 
     /** Sets up a screen of @p columns x @p rows; the cells come from the backend's allocate. False without memory. */
@@ -164,6 +182,12 @@ extern "C"
 
     /** Waits for the next event, @p wait false to only look. */
     bool tui_event_next(tui_screen *screen, tui_event *event, bool wait);
+
+    /**
+     * Places the text cursor at @p row and @p column, shaped by the screen's Insert state: a line under the character
+     * while inserting, a block while overtyping; @p visible false hides it.
+     */
+    void tui_cursor(tui_screen *screen, int row, int column, bool visible);
 
     // ----- Drawing
 
@@ -192,7 +216,10 @@ extern "C"
      */
     int tui_text(tui_screen *screen, int row, int column, int width, const char *text, uint8_t attribute, bool pad);
 
-    /** Writes a label, its letter after '&' in @p hot_attribute; "&&" is an ampersand. Returns the cells it took. */
+    /**
+     * Writes a label, each character after an '&' in @p hot_attribute, the first being its hotkey; "&&" is an
+     * ampersand. Returns the cells it took, as tui_label_width() counts them.
+     */
     int tui_label(tui_screen *screen, int row, int column, const char *label, uint8_t attribute, uint8_t hot_attribute);
 
     /** The cells a label takes, and its hotkey letter in capitals, or 0. */
@@ -210,7 +237,7 @@ extern "C"
     uint16_t *tui_save(tui_screen *screen, tui_rect rect);
     void      tui_restore(tui_screen *screen, tui_rect rect, uint16_t *saved);
 
-    /** The status bar on the last row: @p text, its keys marked with '&'. */
+    /** The status bar on the last row: @p text, each of its keys marked with '&', as "&F1=Help  &Esc=Exit". */
     void tui_status(tui_screen *screen, const char *text);
 
     // ----- Menus
@@ -243,7 +270,8 @@ extern "C"
 
     void tui_menu_bar_draw(tui_screen *screen, const tui_menu_bar *bar, int highlighted, bool letters);
 
-    /** True when @p event opens the menu bar: Alt alone, F10, or Alt with a menu's letter. */
+    /** True when @p event opens the menu bar: Alt alone, F10 without Shift, Ctrl or Alt, or Alt with a menu's letter.
+     */
     bool tui_menu_opens(const tui_menu_bar *bar, const tui_event *event);
 
     /**
@@ -258,7 +286,7 @@ extern "C"
     {
         TUI_LABEL,     ///< Text; a label with a letter gives the focus to the control after it.
         TUI_BUTTON,    ///< Ends the dialog with its id.
-        TUI_FIELD,     ///< One line of text to edit, in text, of size bytes.
+        TUI_FIELD,     ///< One line of text to edit, in text, of size bytes, with a cursor; Insert toggles overtype.
         TUI_CHECK,     ///< [X] or [ ].
         TUI_RADIO,     ///< (*) or ( ): one of each group.
         TUI_LIST,      ///< A framed list of items to choose from.
@@ -269,9 +297,13 @@ extern "C"
     typedef struct
     {
         tui_control_kind kind;
-        int              row, column, width, height;  ///< Inside the dialog's frame.
+        /**
+         * Inside the dialog's frame. A label with a width is cut to it; a button with one takes that many cells, its
+         * label centred; without, both take what their label needs.
+         */
+        int              row, column, width, height;
         const char      *label;
-        int              id;  ///< Buttons: what the dialog returns.
+        int              id;  ///< Buttons: what the dialog returns, any number but TUI_DIALOG_ESCAPE.
 
         char  *text;  ///< Fields.
         size_t size;
@@ -281,6 +313,11 @@ extern "C"
          * to a field select its text; a click does not; a dialog's first focus does when its owner sets it.
          */
         bool   select_all;
+        /**
+         * Fields: the cursor, a byte of text, and the first byte shown; the library keeps them, putting the cursor at
+         * the end of the text when the dialog starts to run and when the keyboard brings the focus to the field.
+         */
+        size_t cursor, first;
 
         bool checked;  ///< Check boxes and radio buttons.
         int  group;    ///< Radio buttons: one of each group is checked.
@@ -296,16 +333,17 @@ extern "C"
         void (*paint)(tui_screen *screen, int row, int column, int width, int height, void *context);
         void *context;
 
-        bool is_default;  ///< Buttons: Enter presses it, from any control but another button.
-        bool is_cancel;   ///< Buttons: Esc presses it.
+        bool is_default;  ///< Buttons: Enter presses it, from any control but another button; the first, of several.
+        bool is_cancel;   ///< Buttons: Esc presses it; Esc does nothing while it is disabled.
         bool disabled;
     } tui_control;
 
     /** A key that ends a dialog wherever the focus is, before the control with the focus sees it. */
     typedef struct
     {
-        uint16_t key;  ///< A character or TUI_KEY_*.
-        int      id;   ///< What the dialog returns.
+        uint16_t key;        ///< A character or TUI_KEY_*.
+        int      id;         ///< What the dialog returns.
+        uint8_t  modifiers;  ///< TUI_MOD_* held with the key, those alone; Shift is part of a character.
     } tui_dialog_key;
 
     typedef struct
@@ -318,15 +356,23 @@ extern "C"
         int          focus;  ///< The control with the focus.
         bool         error;  ///< Drawn in the error colours.
 
-        const tui_dialog_key *keys;  ///< Keys of the dialog's own, as End for a wizard's last page; NULL for none.
+        /**
+         * Keys of the dialog's own, as End for a wizard's last page; NULL for none. They come before the control with
+         * the focus, except while a field has it: the keys it edits with, without Ctrl or Alt (characters, the arrows
+         * Left and Right, Home, End, Backspace, Del and Insert), are the field's.
+         */
+        const tui_dialog_key *keys;
         unsigned              key_count;
     } tui_dialog;
 
     void tui_dialog_draw(tui_screen *screen, tui_dialog *dialog);
 
+    /** What tui_dialog_run() returns when Esc ends a dialog that has no cancel button. */
+#define TUI_DIALOG_ESCAPE INT_MIN
+
     /**
      * Runs a dialog until a button is pressed, and puts back what was under it: the button's id, or the cancel
-     * button's on Esc, or -1 on Esc when it has none.
+     * button's on Esc, or TUI_DIALOG_ESCAPE on Esc when it has none, or the id of one of its own keys.
      */
     int tui_dialog_run(tui_screen *screen, tui_dialog *dialog);
 
@@ -393,9 +439,14 @@ extern "C"
         bool  headings;  ///< The first line shows the columns' headings.
         int   selected;  ///< The row selected, or -1 for a table whose rows are not chosen.
         int   top;       ///< The first row shown.
+        int   drawn;     ///< The library's: the row selected when the table was last drawn.
     } tui_table;
 
-    void tui_table_draw(tui_screen *screen, tui_rect rect, const tui_table *table, bool focused);
+    /**
+     * Draws the table. A row selected since it was last drawn, by the program or by an event, is brought into sight,
+     * as is the last row when fewer rows leave the selection past them; the first row shown is kept in range.
+     */
+    void tui_table_draw(tui_screen *screen, tui_rect rect, tui_table *table, bool focused);
 
     /**
      * Gives the table an event: with @p focused the arrows, PgUp, PgDn, Home and End, which move the selection or,

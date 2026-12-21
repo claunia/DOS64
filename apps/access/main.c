@@ -263,7 +263,7 @@ static void draw_dialog(const char *title, const row *rows, unsigned n, unsigned
     tui_status(&screen, rows[current].hint);
 
     // The dialog has no text cursor: the arrows show the line.
-    if(screen.backend.cursor) screen.backend.cursor(screen.backend.context, 0, 0, false);
+    tui_cursor(&screen, 0, 0, false);
 }
 
 /** A dialog on the working settings: true when Enter kept the changes; @p check may refuse them, with why. */

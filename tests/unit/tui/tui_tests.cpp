@@ -25,6 +25,7 @@
 #include <cstring>
 #include <deque>
 #include <string>
+#include <vector>
 
 #include <gtest/gtest.h>
 
@@ -40,8 +41,9 @@ struct Screen
     std::deque<tui_event> events;
     int                   presents = 0;
     std::string           watch;  ///< Text to look for each time the screen is shown.
-    bool                  seen       = false;
-    bool                  cursor_on  = false;
+    bool                  seen         = false;
+    bool                  cursor_on    = false;
+    tui_cursor_shape      cursor_shape = TUI_CURSOR_HIDDEN;
     unsigned              cursor_row = 0, cursor_column = 0;
 
     /** @p lead_bytes: the ranges of a double-byte code page's lead bytes, as the backend gives them, or none. */
@@ -69,10 +71,11 @@ struct Screen
             self->events.pop_front();
             return true;
         };
-        backend.cursor = [](void *context, unsigned row, unsigned column, bool visible)
+        backend.cursor = [](void *context, unsigned row, unsigned column, tui_cursor_shape shape)
         {
             auto *self          = static_cast<Screen *>(context);
-            self->cursor_on     = visible;
+            self->cursor_on     = shape != TUI_CURSOR_HIDDEN;
+            self->cursor_shape  = shape;
             self->cursor_row    = row;
             self->cursor_column = column;
         };
@@ -518,13 +521,15 @@ TEST(Tui, FieldsTheKeyboardReachesAreSelected)
     EXPECT_EQ(s.attribute(9, 28), (uint8_t)((focused & 0x07) << 4 | (focused >> 4 & 0x07)));
     EXPECT_EQ(s.attribute(9, 31), focused);
 
-    // A click gives the focus without selecting: what is typed goes after the text.
+    // A click gives the focus without selecting, and puts the cursor where it was, or after the text past it.
     controls[0].select_all = false;
-    s.click(11, 28);
+    s.click(11, 35);
     s.type("0");
+    s.click(11, 28);
+    s.type("1");
     s.key('\r');
     EXPECT_EQ(tui_dialog_run(&s.screen, &d), 10);
-    EXPECT_STREQ(second, "COM30");
+    EXPECT_STREQ(second, "1COM30");
 }
 
 TEST(Tui, DialogWithTheMouse)
@@ -930,4 +935,541 @@ TEST(TuiViews, GaugeAndGraph)
     EXPECT_EQ(s.ch(5, 2), ' ');
     EXPECT_EQ((uint8_t)s.ch(5, 3), 0xDC);
     EXPECT_EQ((uint8_t)s.ch(5, 4), 0xDB);
+}
+
+// ----- What the guide's first readers found
+
+TEST(TuiFixes, EveryMarkedKeyOfALabel)
+{
+    Screen s;
+
+    // Each character after an '&' is marked, and the label takes the cells tui_label_width() counts.
+    EXPECT_EQ(tui_label(&s.screen, 24, 1, "&F1=Help  &Esc=Exit  A&&B", 0x30, 0x3F),
+              tui_label_width("&F1=Help  &Esc=Exit  A&&B"));
+    EXPECT_EQ(s.text(24, 1, 22), "F1=Help  Esc=Exit  A&B");
+    EXPECT_EQ(s.attribute(24, 1), 0x3F);
+    EXPECT_EQ(s.attribute(24, 2), 0x30);
+    EXPECT_EQ(s.attribute(24, 10), 0x3F);
+    EXPECT_EQ(s.attribute(24, 21), 0x30) << "&& is an ampersand, not marked";
+    EXPECT_EQ(tui_label_hotkey("&F1=Help  &Esc=Exit"), 'F') << "the first is the hotkey";
+
+    tui_status(&s.screen, "&F1=Help  &Esc=Exit");
+    EXPECT_EQ(s.attribute(24, 10), tui_theme_dos.status_hotkey);
+}
+
+TEST(TuiFixes, AScreenWithoutMemoryShowsNothing)
+{
+    static int  presents;
+    tui_backend backend{};
+    tui_screen  screen;
+
+    presents         = 0;
+    backend.allocate = [](size_t) -> void * { return nullptr; };
+    backend.free     = std::free;
+    backend.present  = [](void *, const uint16_t *, unsigned, unsigned, unsigned) { presents++; };
+
+    EXPECT_FALSE(tui_open(&screen, 80, 25, &backend, nullptr));
+    tui_flush(&screen);
+    EXPECT_EQ(presents, 0);
+}
+
+TEST(TuiFixes, ALeadByteAndALowByteAreTwoCharacters)
+{
+    static const uint8_t cp932[] = {0x81, 0x9F, 0xE0, 0xFC, 0, 0};
+    Screen               s(cp932);
+
+    // Below 0x40 no byte is a trail byte, for text as for the screen: the lead byte is written alone.
+    EXPECT_EQ(tui_text(&s.screen, 0, 0, 2,
+                       "A\x93"
+                       "1",
+                       0x07, false),
+              2);
+    EXPECT_EQ(s.text(0, 0, 2), "A\x93");
+}
+
+TEST(TuiFixes, APageOfATableWithoutSelection)
+{
+    tui_table t    = make_table(-1);
+    tui_rect  rect = {0, 0, 11, 40};
+    tui_event down = key_event(TUI_KEY_PAGE_DOWN), up = key_event(TUI_KEY_PAGE_UP);
+
+    tui_table_event(&t, rect, &down, true);
+    EXPECT_EQ(t.top, 10) << "one page of ten lines";
+    tui_table_event(&t, rect, &up, true);
+    EXPECT_EQ(t.top, 0);
+}
+
+TEST(TuiFixes, ATableShowsItsSelection)
+{
+    Screen    s;
+    tui_table t    = make_table(25);
+    tui_rect  rect = {0, 0, 11, 40};
+
+    // A row the program selects is brought into sight.
+    tui_table_draw(&s.screen, rect, &t, true);
+    EXPECT_EQ(t.top, 16);
+    EXPECT_EQ(s.text(10, 0, 7), "Name 25");
+
+    // The wheel scrolls away from it, and the table stays where the wheel left it.
+    tui_event wheel = mouse_event(5, 3, 0, -2);
+
+    tui_table_event(&t, rect, &wheel, false);
+    tui_table_draw(&s.screen, rect, &t, true);
+    EXPECT_EQ(t.top, 10);
+
+    // Fewer rows: the selection and the table come back to them.
+    t.rows = 5;
+    tui_table_draw(&s.screen, rect, &t, true);
+    EXPECT_EQ(t.selected, 4);
+    EXPECT_EQ(t.top, 0);
+    EXPECT_EQ(s.text(5, 0, 6), "Name 4");
+}
+
+TEST(TuiFixes, OnlyTheTabsDrawnAreClicked)
+{
+    Screen   s;
+    tui_tabs tabs{tab_labels, 3, 0};
+
+    // In 16 cells "System" and "CPU" fit, "Memory" does not and is not drawn.
+    tui_tabs_draw(&s.screen, 1, 0, 16, &tabs, false);
+    EXPECT_EQ(s.text(1, 13, 3), "   ");
+
+    tui_event click = mouse_event(1, 15, TUI_MOUSE_LEFT);
+
+    EXPECT_FALSE(tui_tabs_event(&tabs, 1, 0, 16, &click, false));
+    EXPECT_EQ(tabs.selected, 0);
+}
+
+TEST(TuiFixes, AGaugeKeepsPairsWhole)
+{
+    static const uint8_t cp932[] = {0x81, 0x9F, 0xE0, 0xFC, 0, 0};
+    Screen               s(cp932);
+
+    tui_gauge(&s.screen, 0, 0, 10, 0, 100, "\x93\xFA\x96\x7B", 0x70, 0x17);
+    EXPECT_EQ(s.text(0, 3, 4), "\x93\xFA\x96\x7B");
+
+    // A pair the bar's edge cuts is not written.
+    tui_gauge(&s.screen, 1, 0, 3, 0, 100, "\x93\xFA\x96\x7B", 0x70, 0x17);
+    EXPECT_EQ(s.text(1, 0, 2), "\x93\xFA");
+    EXPECT_EQ((uint8_t)s.ch(1, 2), 0xB0);
+}
+
+TEST(TuiFixes, ATreeOfManyNodes)
+{
+    Screen                     s;
+    std::vector<tui_tree_node> nodes(5000);
+
+    for(size_t i = 0; i < nodes.size(); i++) nodes[i] = {"Node", (uint8_t)(i ? 1 : 0), true};
+
+    tui_tree  t{nodes.data(), (unsigned)nodes.size(), 0, 0};
+    tui_rect  rect = {0, 0, 10, 40};
+    tui_event end  = key_event(TUI_KEY_END);
+
+    tui_tree_event(&t, rect, &end, true);
+    EXPECT_EQ(t.selected, 4999);
+    EXPECT_EQ(t.top, 4990);
+    tui_tree_draw(&s.screen, rect, &t, true);
+    EXPECT_EQ(s.attribute(9, 3), tui_theme_dos.list_selected);
+}
+
+TEST(TuiFixes, AMenuReleasedAwayFromItsPress)
+{
+    Screen       s;
+    tui_menu_bar bar = {menus, 2, 0};
+    tui_event    alt = key_event(TUI_KEY_ALT);
+
+    // Opened by a press on a status bar's "Alt=Menus": its release there leaves the menus open.
+    s.buttons = TUI_MOUSE_LEFT;
+    s.mouse(24, 3, 0, TUI_MOUSE_LEFT);
+    s.key(TUI_KEY_DOWN);
+    s.key('\r');
+    EXPECT_EQ(tui_menu_run(&s.screen, &bar, &alt), 1);
+}
+
+TEST(TuiFixes, MenusWithNothingToChoose)
+{
+    static const tui_menu_item lines[] = {
+        {"", nullptr, 9, TUI_ITEM_SEPARATOR},
+    };
+    tui_menu empty[] = {
+        {"&Empty", nullptr, 0},
+        {"&Lines",   lines, 1},
+    };
+    Screen       s;
+    tui_menu_bar bar = {empty, 2, 0};
+    tui_event    alt = key_event(TUI_KEY_ALT);
+
+    s.key('\r');
+    s.key(TUI_KEY_DOWN);
+    s.key(TUI_KEY_END);
+    s.key('\r');
+    s.key(TUI_KEY_RIGHT);
+    s.key(TUI_KEY_UP);
+    s.key('\r');
+    s.key(27);
+    EXPECT_EQ(tui_menu_run(&s.screen, &bar, &alt), 0);
+}
+
+TEST(TuiFixes, F10WithAModifierIsTheProgramsKey)
+{
+    Screen       s;
+    tui_menu_bar bar = {menus, 2, 0};
+    tui_event    f10 = key_event(TUI_KEY_F1 + 9), shift_f10 = key_event(TUI_KEY_F1 + 9, TUI_MOD_SHIFT);
+
+    EXPECT_TRUE(tui_menu_opens(&bar, &f10));
+    EXPECT_FALSE(tui_menu_opens(&bar, &shift_f10));
+
+    // In the menus, Shift+F10 does not leave them.
+    s.key(TUI_KEY_F1 + 9, TUI_MOD_SHIFT);
+    s.key(TUI_KEY_DOWN);
+    s.key('\r');
+    EXPECT_EQ(tui_menu_run(&s.screen, &bar, &f10), 1);
+}
+
+namespace
+{
+
+/** A dialog of a field and two buttons. */
+struct Buttons
+{
+    char        text[16] = "";
+    tui_control controls[3]{};
+    tui_dialog  d{};
+
+    Buttons(int first_id, int second_id)
+    {
+        controls[0].kind   = TUI_FIELD;
+        controls[0].row    = 1;
+        controls[0].column = 2;
+        controls[0].width  = 10;
+        controls[0].text   = text;
+        controls[0].size   = sizeof(text);
+        controls[1].kind   = TUI_BUTTON;
+        controls[1].row    = 3;
+        controls[1].column = 2;
+        controls[1].label  = "&First";
+        controls[1].id     = first_id;
+        controls[2].kind   = TUI_BUTTON;
+        controls[2].row    = 3;
+        controls[2].column = 14;
+        controls[2].label  = "&Second";
+        controls[2].id     = second_id;
+        d.title            = "Buttons";
+        d.rows             = 6;
+        d.columns          = 30;
+        d.controls         = controls;
+        d.count            = 3;
+    }
+};
+
+}  // namespace
+
+TEST(TuiFixes, AnyIdEndsADialog)
+{
+    Screen  s;
+    Buttons b(-2, -1);
+
+    s.key('f', TUI_MOD_ALT);
+    EXPECT_EQ(tui_dialog_run(&s.screen, &b.d), -2);
+    s.key('s', TUI_MOD_ALT);
+    EXPECT_EQ(tui_dialog_run(&s.screen, &b.d), -1);
+
+    // Esc without a cancel button gives TUI_DIALOG_ESCAPE, which no button's id is.
+    s.key(27);
+    EXPECT_EQ(tui_dialog_run(&s.screen, &b.d), TUI_DIALOG_ESCAPE);
+}
+
+TEST(TuiFixes, EscKeepsADialogWhoseCancelIsDisabled)
+{
+    Screen  s;
+    Buttons b(1, 2);
+
+    b.controls[1].is_default = true;
+    b.controls[2].is_cancel  = true;
+    b.controls[2].disabled   = true;
+    s.key(27);
+    s.key('\r');
+    EXPECT_EQ(tui_dialog_run(&s.screen, &b.d), 1);
+}
+
+TEST(TuiFixes, TheFirstOfSeveralDefaults)
+{
+    Screen  s;
+    Buttons b(1, 2);
+
+    b.controls[1].is_default = b.controls[2].is_default = true;
+    s.key('\r');
+    EXPECT_EQ(tui_dialog_run(&s.screen, &b.d), 1);
+}
+
+TEST(TuiFixes, ADialogsKeysWithTheirModifiers)
+{
+    Screen               s;
+    Buttons              b(1, 2);
+    const tui_dialog_key keys[] = {
+        {TUI_KEY_F1 + 4, 5,            0},
+        {TUI_KEY_F1 + 4, 6, TUI_MOD_CTRL},
+    };
+
+    b.d.keys      = keys;
+    b.d.key_count = 2;
+    s.key(TUI_KEY_F1 + 4, TUI_MOD_SHIFT);
+    s.key(TUI_KEY_F1 + 4, TUI_MOD_CTRL);
+    EXPECT_EQ(tui_dialog_run(&s.screen, &b.d), 6) << "Shift+F5 is neither F5 nor Ctrl+F5";
+    s.key(TUI_KEY_F1 + 4);
+    EXPECT_EQ(tui_dialog_run(&s.screen, &b.d), 5);
+}
+
+TEST(TuiFixes, AFieldsCursor)
+{
+    Screen  s;
+    Buttons b(1, 2);
+
+    b.controls[1].is_default = true;
+
+    // Typed at the cursor, which the arrows, Home and End move; Backspace takes the character before it, Del the one
+    // at it.
+    strcpy(b.text, "ace");
+    s.key(TUI_KEY_LEFT);
+    s.type("d");
+    s.key(TUI_KEY_LEFT);
+    s.key(TUI_KEY_LEFT);
+    s.type("b");
+    s.key(TUI_KEY_HOME);
+    s.key(TUI_KEY_DELETE);
+    s.type("A");
+    s.key(TUI_KEY_END);
+    s.key(8);
+    s.type("E");
+    s.key(TUI_KEY_RIGHT);
+    s.type("!");
+    s.key('\r');
+    EXPECT_EQ(tui_dialog_run(&s.screen, &b.d), 1);
+    EXPECT_STREQ(b.text, "AbcdE!");
+
+    // A text longer than the field scrolls to keep the cursor in sight.
+    strcpy(b.text, "0123456789ABCD");
+    s.key(TUI_KEY_HOME);
+    s.key(TUI_KEY_RIGHT);
+    s.key(27);
+    s.watch = "123456789";
+    tui_dialog_run(&s.screen, &b.d);
+    EXPECT_TRUE(s.seen) << "from the start after Home";
+    b.d.focus            = 0;
+    b.controls[0].cursor = strlen(b.text);
+    tui_dialog_draw(&s.screen, &b.d);
+    EXPECT_EQ(s.text(2, 3, 10), "56789ABCD ") << "the end, with a cell for the cursor";
+}
+
+TEST(TuiFixes, AFieldsCursorOverPairs)
+{
+    static const uint8_t cp932[] = {0x81, 0x9F, 0xE0, 0xFC, 0, 0};
+    Screen               s(cp932);
+    Buttons              b(1, 2);
+
+    b.controls[1].is_default = true;
+
+    // Left steps over a pair whole; a pair typed goes in at the cursor.
+    strcpy(b.text, "a\x93\xFA"
+                   "b");
+    s.key(TUI_KEY_LEFT);
+    s.key(TUI_KEY_LEFT);
+    s.key(0x96);
+    s.key(0x7B);
+    s.key(TUI_KEY_DELETE);
+    s.key('\r');
+    EXPECT_EQ(tui_dialog_run(&s.screen, &b.d), 1);
+    EXPECT_STREQ(b.text, "a\x96\x7B"
+                         "b");
+}
+
+TEST(TuiFixes, ButtonsAndLabelsOfAWidth)
+{
+    Screen      s;
+    tui_control controls[] = {
+        {.kind = TUI_LABEL, .row = 1, .column = 2, .width = 5, .label = "A long &label"},
+        {.kind = TUI_BUTTON, .row = 3, .column = 2, .width = 10, .label = "OK", .id = 1},
+    };
+    tui_dialog d = {
+        .title = "Widths", .row = 0, .column = 0, .rows = 6, .columns = 30, .controls = controls, .count = 2};
+
+    tui_dialog_draw(&s.screen, &d);
+    EXPECT_EQ(s.text(2, 3, 7), "A lon  ");
+    EXPECT_EQ(s.text(4, 3, 10), "<   OK   >");
+
+    // The whole button is clicked.
+    s.click(4, 11);
+    EXPECT_EQ(tui_dialog_run(&s.screen, &d), 1);
+}
+
+TEST(TuiFixes, InsertTogglesOvertype)
+{
+    Screen  s;
+    Buttons b(1, 2);
+
+    b.controls[1].is_default = true;
+    EXPECT_FALSE(s.screen.overtype) << "a screen opens inserting";
+
+    // Insert toggles the screen's mode, which stays when the dialog ends; Shift and Ctrl with it do not.
+    strcpy(b.text, "abc");
+    s.key(TUI_KEY_INSERT);
+    s.key(TUI_KEY_INSERT, TUI_MOD_SHIFT);
+    s.key(TUI_KEY_INSERT, TUI_MOD_CTRL);
+    s.key('\r');
+    EXPECT_EQ(tui_dialog_run(&s.screen, &b.d), 1);
+    EXPECT_TRUE(s.screen.overtype);
+    EXPECT_STREQ(b.text, "abc");
+
+    s.key(TUI_KEY_INSERT);
+    s.key('\r');
+    tui_dialog_run(&s.screen, &b.d);
+    EXPECT_FALSE(s.screen.overtype);
+}
+
+TEST(TuiFixes, OvertypeReplacesAndAppends)
+{
+    Screen  s;
+    Buttons b(1, 2);
+
+    b.controls[1].is_default = true;
+    s.screen.overtype        = true;
+
+    // Over the characters at the cursor, then added past the end; Backspace and Del take characters away as ever.
+    strcpy(b.text, "abcd");
+    s.key(TUI_KEY_HOME);
+    s.type("XY");
+    s.key(TUI_KEY_END);
+    s.type("ef");
+    s.key(TUI_KEY_LEFT);
+    s.key(TUI_KEY_LEFT);
+    s.key(8);
+    s.key('\r');
+    EXPECT_EQ(tui_dialog_run(&s.screen, &b.d), 1);
+    EXPECT_STREQ(b.text, "XYcef");
+
+    // A full field still takes a character over another, but not one past its end.
+    char full[5] = "1234";
+
+    b.controls[0].text = full;
+    b.controls[0].size = sizeof(full);
+    s.key(TUI_KEY_LEFT);
+    s.type("5");
+    s.type("6");
+    s.key('\r');
+    tui_dialog_run(&s.screen, &b.d);
+    EXPECT_STREQ(full, "1235");
+
+    // The text selected is replaced whole, as when inserting.
+    b.controls[0].text       = b.text;
+    b.controls[0].size       = sizeof(b.text);
+    b.controls[0].select_all = true;
+    strcpy(b.text, "old");
+    s.type("n");
+    s.key('\r');
+    tui_dialog_run(&s.screen, &b.d);
+    EXPECT_STREQ(b.text, "n");
+}
+
+TEST(TuiFixes, OvertypeKeepsPairsWhole)
+{
+    static const uint8_t cp932[] = {0x81, 0x9F, 0xE0, 0xFC, 0, 0};
+    Screen               s(cp932);
+    Buttons              b(1, 2);
+
+    b.controls[1].is_default = true;
+    s.screen.overtype        = true;
+
+    // A single byte over a pair takes the whole pair; a pair over a single byte takes that byte.
+    strcpy(b.text, "\x93\xFA"
+                   "ab");
+    s.key(TUI_KEY_HOME);
+    s.type("x");
+    s.key(0x96);
+    s.key(0x7B);
+    s.key('\r');
+    EXPECT_EQ(tui_dialog_run(&s.screen, &b.d), 1);
+    EXPECT_STREQ(b.text, "x\x96\x7B"
+                         "b");
+
+    // A pair over a single byte needs a byte more: a full field takes no lead byte.
+    char full[4] = "abc";
+
+    b.controls[0].text = full;
+    b.controls[0].size = sizeof(full);
+    s.key(TUI_KEY_HOME);
+    s.key(0x96);
+    s.key('\r');
+    tui_dialog_run(&s.screen, &b.d);
+    EXPECT_STREQ(full, "abc");
+}
+
+TEST(TuiFixes, TheCursorsShapeShowsTheMode)
+{
+    Screen  s;
+    Buttons b(1, 2);
+
+    b.d.focus            = 0;
+    b.controls[0].cursor = 3;
+    strcpy(b.text, "abc");
+    tui_dialog_draw(&s.screen, &b.d);
+    EXPECT_EQ(s.cursor_shape, TUI_CURSOR_INSERT);
+
+    s.screen.overtype = true;
+    tui_dialog_draw(&s.screen, &b.d);
+    EXPECT_EQ(s.cursor_shape, TUI_CURSOR_OVERTYPE);
+    EXPECT_EQ(s.cursor_column, 3u + 3u) << "after the text";
+
+    tui_cursor(&s.screen, 5, 7, true);
+    EXPECT_EQ(s.cursor_shape, TUI_CURSOR_OVERTYPE);
+    EXPECT_EQ(s.cursor_row, 5u);
+    EXPECT_EQ(s.cursor_column, 7u);
+    tui_cursor(&s.screen, 5, 80, true);
+    EXPECT_EQ(s.cursor_shape, TUI_CURSOR_HIDDEN) << "off the screen";
+    tui_cursor(&s.screen, 5, 7, false);
+    EXPECT_EQ(s.cursor_shape, TUI_CURSOR_HIDDEN);
+
+    // Insert in the dialog changes the shape at once.
+    s.screen.overtype = false;
+    s.key(TUI_KEY_INSERT);
+    s.key(27);
+    tui_dialog_run(&s.screen, &b.d);
+    EXPECT_TRUE(s.screen.overtype);
+}
+
+TEST(TuiFixes, AFieldsEditingKeysComeBeforeTheDialogs)
+{
+    Screen               s;
+    Buttons              b(1, 2);
+    const tui_dialog_key keys[] = {
+        {TUI_KEY_HOME, 5,            0},
+        { TUI_KEY_END, 6,            0},
+        {         'q', 7,            0},
+        { TUI_KEY_END, 8, TUI_MOD_CTRL},
+        {  TUI_KEY_F1, 9,            0},
+    };
+
+    b.controls[1].is_default = true;
+    b.d.keys                 = keys;
+    b.d.key_count            = 5;
+
+    // With the field focused, Home, End and q edit it; Ctrl+End and F1 are the dialog's.
+    strcpy(b.text, "bc");
+    s.key(TUI_KEY_HOME);
+    s.type("a");
+    s.key(TUI_KEY_END);
+    s.type("q");
+    s.key(TUI_KEY_END, TUI_MOD_CTRL);
+    EXPECT_EQ(tui_dialog_run(&s.screen, &b.d), 8);
+    EXPECT_STREQ(b.text, "abcq");
+
+    s.key(TUI_KEY_F1);
+    EXPECT_EQ(tui_dialog_run(&s.screen, &b.d), 9);
+
+    // Away from the field, they are the dialog's again.
+    s.key('\t');
+    s.key(TUI_KEY_HOME);
+    EXPECT_EQ(tui_dialog_run(&s.screen, &b.d), 5);
+    b.d.focus = 1;
+    s.key('q');
+    EXPECT_EQ(tui_dialog_run(&s.screen, &b.d), 7);
 }

@@ -315,7 +315,7 @@ void place_cursor(editor *e)
     // The wheel may have scrolled the cursor out of its window.
     bool inside = row >= t.row && row < t.row + t.rows && col >= p->left && cell < t.column + t.columns;
 
-    e->screen.backend.cursor(e->screen.backend.context, (unsigned)row, (unsigned)cell, inside);
+    tui_cursor(&e->screen, row, cell, inside);
 }
 
 // ----- Moving
@@ -457,7 +457,7 @@ static void type_char(editor *e, pane *p, uint32_t c)
     if(!n || !writable(e, d)) return;
 
     // Overwriting replaces the character under the cursor, but never a line's end.
-    if(!e->insert && !has_selection(p) && p->cursor.offset < d->buffer.lines[p->cursor.line].length)
+    if(e->screen.overtype && !has_selection(p) && p->cursor.offset < d->buffer.lines[p->cursor.line].length)
     {
         ed_line *line = &d->buffer.lines[p->cursor.line];
 
@@ -980,7 +980,7 @@ void handle_key(editor *e, const tui_event *event)
             else if(ctrl)
                 copy(e);
             else
-                e->insert = !e->insert;
+                e->screen.overtype = !e->screen.overtype;
 
             return;
         case TUI_KEY_DELETE:
@@ -1046,7 +1046,7 @@ void handle_key(editor *e, const tui_event *event)
                 new_line(e, p, false);
                 break;
             case 'V':
-                e->insert = !e->insert;
+                e->screen.overtype = !e->screen.overtype;
                 break;
             case 'P':
                 e->literal = true;

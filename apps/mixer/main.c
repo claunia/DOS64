@@ -1102,7 +1102,7 @@ static void draw(void)
     else
         draw_vdm();
 
-    m.screen.backend.cursor(m.screen.backend.context, 0, 0, false);
+    tui_cursor(&m.screen, 0, 0, false);
     tui_status(&m.screen, m.tab == TAB_MIXER     ? "&F1=Help  F2=Save  Esc=Exit  Arrows=Volume  Space=Link  M=Mute"
                           : m.tab == TAB_DEVICES ? "&F1=Help  F2=Save  Esc=Exit  Tab=Other list  Enter=Choose"
                           : m.tab == TAB_TEST    ? "&F1=Help  F2=Save  Esc=Exit  Tab=Other list  Enter=Test"

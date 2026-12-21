@@ -192,7 +192,7 @@ static void draw(ui *u)
     tui_status(&u->screen, "F1=About  F5=Refresh  Tab=Window  Ctrl+S=Save report  Alt=Menu  Esc=Exit");
 
     // No text cursor: nothing here is typed in.
-    u->screen.backend.cursor(u->screen.backend.context, 0, 0, false);
+    tui_cursor(&u->screen, 0, 0, false);
 }
 
 static void scroll(ui *u, int lines)

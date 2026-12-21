@@ -108,7 +108,9 @@ bool tui_tabs_event(tui_tabs *tabs, int row, int column, int width, const tui_ev
                 if(tui_label_hotkey(tabs->labels[i]) == (char)e->key) tabs->selected = i;
     }
     else if(e->kind == TUI_EVENT_MOUSE && (e->pressed & TUI_MOUSE_LEFT) && e->row == row)
-        for(int i = 0, at = column; i < count && at < column + width; at += tab_width(tabs->labels[i]), i++)
+        // The tabs drawn: those that fit whole.
+        for(int i = 0, at = column; i < count && at + tab_width(tabs->labels[i]) <= column + width;
+            at += tab_width(tabs->labels[i]), i++)
             if(e->column >= at && e->column < at + tab_width(tabs->labels[i])) tabs->selected = i;
 
     return tabs->selected != old;
@@ -153,50 +155,6 @@ static void put_cell(tui_screen *screen, int row, int column, int width, const c
         tui_text(screen, row, column, width, text ? text : "", attribute, true);
 }
 
-void tui_table_draw(tui_screen *screen, tui_rect r, const tui_table *t, bool focused)
-{
-    const tui_theme *theme = screen->theme;
-    int              widths[16];
-    bool             bar   = table_scrolls(t, r);
-    int              width = r.columns - (bar ? 1 : 0);
-
-    if(t->column_count > 16) return;
-
-    column_widths(t, width, widths);
-    tui_fill(screen, r, ' ', theme->list);
-
-    int row = r.row;
-
-    if(t->headings)
-    {
-        tui_fill(screen, (tui_rect){row, r.column, 1, width}, ' ', theme->heading);
-
-        for(unsigned c = 0, at = (unsigned)r.column; c < t->column_count && (int)at < r.column + width;
-            at += (unsigned)widths[c] + 1, c++)
-            put_cell(screen, row, (int)at, clamp(widths[c], 0, r.column + width - (int)at), t->columns[c].heading,
-                     t->columns[c].right, theme->heading);
-
-        row++;
-    }
-
-    int lines = table_lines(t, r);
-
-    for(int i = 0; i < lines && t->top + i < (int)t->rows; i++)
-    {
-        int     index     = t->top + i;
-        uint8_t attribute = index == t->selected ? (focused ? theme->list_selected : theme->field) : theme->list;
-
-        tui_fill(screen, (tui_rect){row + i, r.column, 1, width}, ' ', attribute);
-
-        for(unsigned c = 0, at = (unsigned)r.column; c < t->column_count && (int)at < r.column + width;
-            at += (unsigned)widths[c] + 1, c++)
-            put_cell(screen, row + i, (int)at, clamp(widths[c], 0, r.column + width - (int)at),
-                     t->cell(t->context, (unsigned)index, c), t->columns[c].right, attribute);
-    }
-
-    if(bar) tui_scroll_bar(screen, row, r.column + r.columns - 1, lines, t->top, (int)t->rows, lines, theme->list);
-}
-
 /** Keeps the selection, or the first row, in range and the selected row shown. */
 static void table_fit(tui_table *t, int lines)
 {
@@ -212,6 +170,62 @@ static void table_fit(tui_table *t, int lines)
     }
 
     t->top = clamp(t->top, 0, rows > lines ? rows - lines : 0);
+}
+
+void tui_table_draw(tui_screen *screen, tui_rect r, tui_table *t, bool focused)
+{
+    const tui_theme *theme = screen->theme;
+    int              widths[16];
+    bool             bar   = table_scrolls(t, r);
+    int              width = r.columns - (bar ? 1 : 0);
+
+    if(t->column_count > 16) return;
+
+    column_widths(t, width, widths);
+    tui_fill(screen, r, ' ', theme->list);
+
+    int lines = table_lines(t, r);
+
+    // A selection that the program moved, or that fewer rows left out, is brought into sight; rows scrolled away from
+    // the selection, as the wheel does, stay where they are.
+    if(lines >= 1)
+    {
+        if(t->selected >= 0 && (t->selected != t->drawn || t->selected >= (int)t->rows))
+            table_fit(t, lines);
+        else
+            t->top = clamp(t->top, 0, (int)t->rows > lines ? (int)t->rows - lines : 0);
+    }
+
+    t->drawn = t->selected;
+
+    int row = r.row;
+
+    if(t->headings)
+    {
+        tui_fill(screen, (tui_rect){row, r.column, 1, width}, ' ', theme->heading);
+
+        for(unsigned c = 0, at = (unsigned)r.column; c < t->column_count && (int)at < r.column + width;
+            at += (unsigned)widths[c] + 1, c++)
+            put_cell(screen, row, (int)at, clamp(widths[c], 0, r.column + width - (int)at), t->columns[c].heading,
+                     t->columns[c].right, theme->heading);
+
+        row++;
+    }
+
+    for(int i = 0; i < lines && t->top + i < (int)t->rows; i++)
+    {
+        int     index     = t->top + i;
+        uint8_t attribute = index == t->selected ? (focused ? theme->list_selected : theme->field) : theme->list;
+
+        tui_fill(screen, (tui_rect){row + i, r.column, 1, width}, ' ', attribute);
+
+        for(unsigned c = 0, at = (unsigned)r.column; c < t->column_count && (int)at < r.column + width;
+            at += (unsigned)widths[c] + 1, c++)
+            put_cell(screen, row + i, (int)at, clamp(widths[c], 0, r.column + width - (int)at),
+                     t->cell(t->context, (unsigned)index, c), t->columns[c].right, attribute);
+    }
+
+    if(bar) tui_scroll_bar(screen, row, r.column + r.columns - 1, lines, t->top, (int)t->rows, lines, theme->list);
 }
 
 bool tui_table_event(tui_table *t, tui_rect r, const tui_event *e, bool focused)
@@ -232,12 +246,13 @@ bool tui_table_event(tui_table *t, tui_rect r, const tui_event *e, bool focused)
                 (*moved)++;
                 break;
             case TUI_KEY_PAGE_UP:
+                // A page: the selection and the rows with it, or the rows alone.
                 *moved -= lines;
-                t->top -= lines;
+                if(moved != &t->top) t->top -= lines;
                 break;
             case TUI_KEY_PAGE_DOWN:
                 *moved += lines;
-                t->top += lines;
+                if(moved != &t->top) t->top += lines;
                 break;
             case TUI_KEY_HOME:
                 *moved = 0;
@@ -291,22 +306,47 @@ bool tui_table_event(tui_table *t, tui_rect r, const tui_event *e, bool focused)
 static bool has_children(const tui_tree *t, unsigned i)
 { return i + 1 < t->count && t->nodes[i + 1].depth > t->nodes[i].depth; }
 
-/** The nodes shown, in order, into @p out; returns how many. */
-static unsigned shown_nodes(const tui_tree *t, unsigned *out, unsigned max)
+/** The node shown after node @p i, which is shown, or the count: a closed node's children are skipped. */
+static unsigned next_shown(const tui_tree *t, unsigned i)
 {
-    unsigned count = 0, hide = 0x100;  // Nodes deeper than a closed node are hidden.
+    unsigned depth = t->nodes[i].depth;
 
-    for(unsigned i = 0; i < t->count && count < max; i++)
-    {
-        if(t->nodes[i].depth > hide) continue;
+    if(t->nodes[i].open) return i + 1;
 
-        hide         = 0x100;
-        out[count++] = i;
+    for(i++; i < t->count && t->nodes[i].depth > depth; i++) {}
 
-        if(!t->nodes[i].open && has_children(t, i)) hide = t->nodes[i].depth;
-    }
+    return i;
+}
+
+/** How many nodes are shown. */
+static int shown_count(const tui_tree *t)
+{
+    int count = 0;
+
+    for(unsigned i = 0; i < t->count; i = next_shown(t, i)) count++;
 
     return count;
+}
+
+/** The node on line @p line of the nodes shown, or the count when there is none. */
+static unsigned node_at(const tui_tree *t, int line)
+{
+    unsigned i = 0;
+
+    for(; i < t->count && line > 0; line--) i = next_shown(t, i);
+
+    return line < 0 ? t->count : i;
+}
+
+/** The line of node @p node among the nodes shown, or -1 when it is hidden. */
+static int line_of(const tui_tree *t, unsigned node)
+{
+    int line = 0;
+
+    for(unsigned i = 0; i < t->count; i = next_shown(t, i), line++)
+        if(i == node) return line;
+
+    return -1;
 }
 
 /** Whether node @p i is the last child of its parent: no later node at its depth before one shallower. */
@@ -331,26 +371,20 @@ static int parent_of(const tui_tree *t, unsigned i)
     return -1;
 }
 
-#define SHOWN_MAX 4096
-
 void tui_tree_draw(tui_screen *screen, tui_rect r, tui_tree *t, bool focused)
 {
     const tui_theme *theme = screen->theme;
-    unsigned        *shown = screen->backend.allocate(SHOWN_MAX * sizeof(unsigned));
+    int              count = shown_count(t);
+    bool             bar   = count > r.rows && r.rows >= 3;
+    int              width = r.columns - (bar ? 1 : 0);
+    unsigned         i     = node_at(t, t->top);
 
     tui_fill(screen, r, ' ', theme->list);
 
-    if(!shown) return;
-
-    unsigned count = shown_nodes(t, shown, SHOWN_MAX);
-    bool     bar   = (int)count > r.rows && r.rows >= 3;
-    int      width = r.columns - (bar ? 1 : 0);
-
-    for(int line = 0; line < r.rows && t->top + line < (int)count; line++)
+    for(int line = 0; line < r.rows && i < t->count; line++, i = next_shown(t, i))
     {
-        unsigned i         = shown[t->top + line];
-        uint8_t  attribute = (int)i == t->selected ? (focused ? theme->list_selected : theme->field) : theme->list;
-        int      column = r.column, depth = t->nodes[i].depth;
+        uint8_t attribute = (int)i == t->selected ? (focused ? theme->list_selected : theme->field) : theme->list;
+        int     column = r.column, depth = t->nodes[i].depth;
 
         tui_fill(screen, (tui_rect){r.row + line, r.column, 1, width}, ' ', theme->list);
 
@@ -379,13 +413,11 @@ void tui_tree_draw(tui_screen *screen, tui_rect r, tui_tree *t, bool focused)
             tui_text(screen, r.row + line, column, r.column + width - column, t->nodes[i].label, attribute, false);
     }
 
-    if(bar) tui_scroll_bar(screen, r.row, r.column + r.columns - 1, r.rows, t->top, (int)count, r.rows, theme->list);
-
-    screen->backend.free(shown);
+    if(bar) tui_scroll_bar(screen, r.row, r.column + r.columns - 1, r.rows, t->top, count, r.rows, theme->list);
 }
 
 /** Keeps the selected node shown and in view, opening its parents. */
-static void tree_fit(tui_tree *t, int lines, unsigned *shown)
+static void tree_fit(tui_tree *t, int lines)
 {
     if(!t->count) return;
 
@@ -393,29 +425,23 @@ static void tree_fit(tui_tree *t, int lines, unsigned *shown)
 
     for(int p = parent_of(t, (unsigned)t->selected); p >= 0; p = parent_of(t, (unsigned)p)) t->nodes[p].open = true;
 
-    unsigned count = shown_nodes(t, shown, SHOWN_MAX);
-    int      line  = 0;
-
-    while(line < (int)count && shown[line] != (unsigned)t->selected) line++;
+    int count = shown_count(t), line = line_of(t, (unsigned)t->selected);
 
     if(line < t->top) t->top = line;
 
     if(line >= t->top + lines) t->top = line - lines + 1;
 
-    t->top = clamp(t->top, 0, (int)count > lines ? (int)count - lines : 0);
+    t->top = clamp(t->top, 0, count > lines ? count - lines : 0);
 }
 
 bool tui_tree_event(tui_tree *t, tui_rect r, const tui_event *e, bool focused)
 {
-    unsigned shown[SHOWN_MAX];
-    unsigned count = t->count ? shown_nodes(t, shown, SHOWN_MAX) : 0;
-    int      line  = 0;
+    int count = shown_count(t);
+    int line  = t->selected >= 0 && t->selected < (int)t->count ? line_of(t, (unsigned)t->selected) : -1;
 
     if(!count) return false;
 
-    while(line < (int)count && shown[line] != (unsigned)t->selected) line++;
-
-    if(line == (int)count) line = 0;
+    if(line < 0) line = 0;
 
     tui_tree_node *node = &t->nodes[t->selected >= 0 && t->selected < (int)t->count ? t->selected : 0];
 
@@ -439,7 +465,7 @@ bool tui_tree_event(tui_tree *t, tui_rect r, const tui_event *e, bool focused)
                 line = 0;
                 break;
             case TUI_KEY_END:
-                line = (int)count - 1;
+                line = count - 1;
                 break;
             case TUI_KEY_RIGHT:
                 if(has_children(t, (unsigned)t->selected) && !node->open)
@@ -454,7 +480,7 @@ bool tui_tree_event(tui_tree *t, tui_rect r, const tui_event *e, bool focused)
                 else if(parent_of(t, (unsigned)t->selected) >= 0)
                 {
                     t->selected = parent_of(t, (unsigned)t->selected);
-                    tree_fit(t, r.rows, shown);
+                    tree_fit(t, r.rows);
                     return true;
                 }
 
@@ -473,10 +499,9 @@ bool tui_tree_event(tui_tree *t, tui_rect r, const tui_event *e, bool focused)
                 return false;
         }
 
-        count       = shown_nodes(t, shown, SHOWN_MAX);
-        line        = clamp(line, 0, (int)count - 1);
-        t->selected = (int)shown[line];
-        tree_fit(t, r.rows, shown);
+        count       = shown_count(t);
+        t->selected = (int)node_at(t, clamp(line, 0, count - 1));
+        tree_fit(t, r.rows);
         return true;
     }
 
@@ -484,28 +509,28 @@ bool tui_tree_event(tui_tree *t, tui_rect r, const tui_event *e, bool focused)
 
     if(e->wheel)
     {
-        t->top = clamp(t->top + WHEEL_LINES * e->wheel, 0, (int)count > r.rows ? (int)count - r.rows : 0);
+        t->top = clamp(t->top + WHEEL_LINES * e->wheel, 0, count > r.rows ? count - r.rows : 0);
         return true;
     }
 
     if(!(e->pressed & TUI_MOUSE_LEFT) && !e->repeat) return true;
 
-    if((int)count > r.rows && r.rows >= 3 && e->column == r.column + r.columns - 1)
+    if(count > r.rows && r.rows >= 3 && e->column == r.column + r.columns - 1)
     {
-        t->top = clamp(scroll_click(e->row - r.row, r.rows, t->top, (int)count, r.rows), 0, (int)count - r.rows);
+        t->top = clamp(scroll_click(e->row - r.row, r.rows, t->top, count, r.rows), 0, count - r.rows);
         return true;
     }
 
-    if(!e->pressed || t->top + e->row - r.row >= (int)count) return true;
+    if(!e->pressed || t->top + e->row - r.row >= count) return true;
 
-    unsigned i      = shown[t->top + e->row - r.row];
+    unsigned i      = node_at(t, t->top + e->row - r.row);
     int      marker = r.column + 2 * t->nodes[i].depth;
 
     t->selected = (int)i;
 
     if(has_children(t, i) && (e->column == marker || e->double_click)) t->nodes[i].open = !t->nodes[i].open;
 
-    tree_fit(t, r.rows, shown);
+    tree_fit(t, r.rows);
     return true;
 }
 
@@ -519,16 +544,25 @@ void tui_gauge(tui_screen *screen, int row, int column, int width, uint64_t valu
     int      start  = (width - length) / 2;
 
     for(int i = 0; i < width; i++)
-    {
-        bool    full = (uint64_t)i < done;
-        uint8_t a    = full ? done_attribute : attribute;
-        char    c    = text && i >= start && i - start < length ? text[i - start] : 0;
+        tui_put(screen, row, column + i, tui_line(screen, (uint64_t)i < done ? 0xDB : 0xB0),
+                (uint64_t)i < done ? done_attribute : attribute);
 
-        // The text shows over the bar in its colours, swapped where the bar is full.
-        if(c)
-            tui_put(screen, row, column + i, (uint8_t)c, full ? (uint8_t)((a >> 4) | (a << 4)) : a);
-        else
-            tui_put(screen, row, column + i, tui_line(screen, full ? 0xDB : 0xB0), a);
+    // The text shows over the bar in its colours, swapped where the bar is full; a double-byte code page's pair whole,
+    // in the colours of its first cell, or not at all where the bar cuts it.
+    for(int n = 0; n < length;)
+    {
+        int     at   = start + n;
+        bool    pair = tui_lead_byte(screen, (uint8_t)text[n]) && (uint8_t)text[n + 1] >= 0x40;
+        uint8_t a    = (uint64_t)at < done ? done_attribute : attribute;
+
+        if((uint64_t)at < done) a = (uint8_t)((a >> 4) | (a << 4));
+
+        if(pair && at >= 0 && at + 1 < width)
+            tui_put_pair(screen, row, column + at, (uint8_t)text[n], (uint8_t)text[n + 1], a);
+        else if(!pair && at >= 0 && at < width)
+            tui_put(screen, row, column + at, (uint8_t)text[n], a);
+
+        n += pair ? 2 : 1;
     }
 }
 

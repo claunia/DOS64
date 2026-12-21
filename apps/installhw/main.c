@@ -258,7 +258,7 @@ static void draw(void)
     tui_text(&s.screen, p.row + p.rows - 3, p.column + 2, p.columns - 4, text, t->dialog, true);
     tui_text(&s.screen, p.row + p.rows - 2, p.column + 2, p.columns - 4,
              "CONFIG.BAK keeps the old file. Drivers of unplugged USB devices stay.", t->dialog, true);
-    s.screen.backend.cursor(s.screen.backend.context, 0, 0, false);
+    tui_cursor(&s.screen, 0, 0, false);
     tui_status(&s.screen, "&F1=Help  Space=Check  Enter=Write CONFIG.SYS  Esc=Quit");
     tui_flush(&s.screen);
 }

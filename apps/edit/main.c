@@ -233,7 +233,7 @@ static void draw_status(editor *e)
 
     snprintf(right, sizeof(right), "%s%s %s %s %s  Line:%zu Col:%zu", d->read_only ? "R/O " : "",
              d->syntax && e->highlight ? ed_syntax_name(d->syntax) : "", encodings[d->buffer.encoding],
-             eols[d->buffer.eol], e->insert ? "INS" : "OVR", p->cursor.line + 1, column);
+             eols[d->buffer.eol], e->screen.overtype ? "OVR" : "INS", p->cursor.line + 1, column);
     tui_status(s, " &F1=Help   Alt=Menus   F6=Window");
 
     int width = (int)strlen(right);
@@ -963,7 +963,6 @@ int main(int argc, char **argv)
 
     e.tab       = 8;
     e.highlight = true;
-    e.insert    = true;
     e.codepage  = active_codepage();
 
     for(int i = 1; i < argc; i++)
