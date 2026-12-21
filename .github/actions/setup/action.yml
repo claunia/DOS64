@@ -35,7 +35,7 @@ inputs:
 runs:
   using: composite
   steps:
-    # The runner's preinstalled SDKs DOS64 does not use: the build and its sources need some 15 GB.
+    # The runner's preinstalled SDKs DOS64 does not use: the toolchain, the SDK and their sources need some 10 GB.
     - name: Free disk space
       shell: bash
       run: |
@@ -46,8 +46,7 @@ runs:
       shell: bash
       run: |
         sudo apt-get update
-        sudo apt-get install -y --no-install-recommends ninja-build python3 patch gawk mtools dosfstools xorriso \
-          p7zip-full acpica-tools ruby-asciidoctor-pdf
+        sudo apt-get install -y --no-install-recommends ninja-build python3 patch gawk
         curl -fsSL -o "$RUNNER_TEMP/llvm.sh" https://apt.llvm.org/llvm.sh
         sudo bash "$RUNNER_TEMP/llvm.sh" "${{ inputs.llvm-version }}"
         sudo apt-get install -y --no-install-recommends "lld-${{ inputs.llvm-version }}" \

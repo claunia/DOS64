@@ -16,12 +16,12 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# DOS64's build on GitHub's runners: the host tests, and the images with the SDK. The cross toolchain, DOS64's clang and
-# lld for the host (D123, D124), takes hours to build: it is cached, under a key made of what cmake/Dos64Toolchain.cmake
-# makes it from, and built in a job of its own only when that changes. ccache keeps what every job compiled, saved even
-# when a job runs out of time, so that the next run goes on from there.
+# DOS64's SDK built on GitHub's runners: the cross toolchain, DOS64's clang and lld for the host (D123, D124), and the
+# SDK's libraries built with it. The toolchain takes hours to build: it is cached, under a key made of what
+# cmake/Dos64Toolchain.cmake makes it from, and built in a job of its own only when that changes. ccache keeps what each
+# job compiled, saved even when a job runs out of time, so that the next run goes on from there. Nothing is published.
 
-name: Build
+name: SDK
 
 on:
   push:
@@ -52,47 +52,6 @@ env:
     build/toolchain/.dos64-toolchain
 
 jobs:
-  host-tests:
-    name: Host tests
-    runs-on: ubuntu-24.04
-    timeout-minutes: 120
-    env:
-      CCACHE_MAXSIZE: 1G
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          submodules: recursive
-
-      - uses: ./.github/actions/setup
-        with:
-          llvm-version: ${{ env.LLVM_VERSION }}
-          ccache-version: ${{ env.CCACHE_VERSION }}
-          ccache-sha256: ${{ env.CCACHE_SHA256 }}
-
-      - name: Restore ccache
-        uses: actions/cache/restore@v6
-        with:
-          path: .ccache
-          key: ccache-host-${{ github.run_id }}
-          restore-keys: ccache-host-
-
-      - name: Configure
-        run: >
-          cmake --preset host-tests -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
-
-      - name: Build
-        run: cmake --build --preset host-tests
-
-      - name: Test
-        run: ctest --preset host-tests --parallel "$(nproc)"
-
-      - name: Save ccache
-        if: always()
-        uses: actions/cache/save@v6
-        with:
-          path: .ccache
-          key: ccache-host-${{ github.run_id }}
-
   toolchain:
     name: Cross toolchain
     runs-on: ubuntu-24.04
@@ -161,8 +120,8 @@ jobs:
           path: .ccache
           key: ccache-toolchain-${{ github.run_id }}
 
-  build:
-    name: Images
+  sdk:
+    name: SDK
     needs: toolchain
     runs-on: ubuntu-24.04
     timeout-minutes: 360
@@ -190,28 +149,21 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: .ccache
-          key: ccache-build-${{ github.run_id }}
-          restore-keys: ccache-build-
+          key: ccache-sdk-${{ github.run_id }}
+          restore-keys: ccache-sdk-
 
       - name: Configure
         run: cmake --preset uefi-debug -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
 
-      # The SDK (LLVM's runtimes, and LLVM itself for DOS64), DOS64, its packages and its images.
-      - name: Build
+      # The SDK's libraries for DOS64: LLVM libc, compiler-rt's builtins, libdos64, libunwind, libc++, mbedTLS, zstd
+      # and zlib.
+      - name: Build the SDK
         timeout-minutes: 320
-        run: cmake --build --preset uefi-debug --target images package-images
+        run: cmake --build --preset uefi-debug --target sdk
 
       - name: Save ccache
         if: always()
         uses: actions/cache/save@v6
         with:
           path: .ccache
-          key: ccache-build-${{ github.run_id }}
-
-      - name: Upload the CD image
-        uses: actions/upload-artifact@v7
-        with:
-          name: dos64-iso
-          path: build/uefi-debug/images/dos64.iso
-          retention-days: 7
-          compression-level: 6
+          key: ccache-sdk-${{ github.run_id }}
