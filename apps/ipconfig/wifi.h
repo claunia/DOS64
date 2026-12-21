@@ -49,8 +49,11 @@ const char *ipconfig_security(unsigned security);
 /** A signal in dBm, and how good it is: "-52 dBm (excellent)"; "Unknown" for DOS64_WIFI_NO_SIGNAL. */
 void ipconfig_signal(int signal, char *out, size_t size);
 
-/** A channel, its band and, with @p all, its frequency: "6 (2.4 GHz)", "36 (5 GHz, 5180 MHz)". */
-void ipconfig_channel(unsigned channel, unsigned mhz, bool all, char *out, size_t size);
+/**
+ * A channel, its band, with @p all its frequency, and its @p width when wider than 20 MHz (0 for unknown): "6 (2.4
+ * GHz)", "36 (5 GHz, 5180 MHz)", "1 (2.4 GHz, 40 MHz)", "85 (6 GHz, 6375 MHz, 160 MHz)".
+ */
+void ipconfig_channel(unsigned channel, unsigned mhz, unsigned width, bool all, char *out, size_t size);
 
 /** The country whose rules a card follows: "ES", "None: the world's rules"; "" from a kernel that does not tell. */
 void ipconfig_country(const dos64_wifi_interface *wifi, char *out, size_t size);
@@ -58,12 +61,20 @@ void ipconfig_country(const dos64_wifi_interface *wifi, char *out, size_t size);
 /** A rate in kbit/s, to 100 kbit/s: "54 Mbit/s", "5.5 Mbit/s", "72.2 Mbit/s", "433.3 Mbit/s". */
 void ipconfig_rate(uint32_t kbps, char *out, size_t size);
 
+/** The connection's channel width in MHz, or 0 from a kernel that does not tell it. */
+unsigned ipconfig_width(const dos64_wifi_state *state);
+
 /**
- * The rate a connection sends data at, as exact as the kernel tells it, with its MCS when the card chose it and the
- * channel's width when wider than 20 MHz: "24 Mbit/s", "144.4 Mbit/s, MCS 15, short GI", "286.8 Mbit/s, HE-MCS 11, 2
- * streams, 0.8 us GI", "1200.9 Mbit/s, HE-MCS 11, 2 streams, 0.8 us GI, 80 MHz".
+ * The rate a connection sends data at, as exact as the kernel tells it, with its MCS when the card chose it: "24
+ * Mbit/s", "144.4 Mbit/s, MCS 15", "325 Mbit/s, VHT-MCS 7", "2402 Mbit/s, HE-MCS 11". Within IPCONFIG's 79 columns.
  */
 void ipconfig_link_rate(const dos64_wifi_state *state, char *out, size_t size);
+
+/** The spatial streams of a rate the card chose: "1", "2"; false when the card tells none. */
+bool ipconfig_streams(const dos64_wifi_state *state, char *out, size_t size);
+
+/** The guard interval of a rate the card chose: "0.8 us", "0.4 us (short)", "3.2 us"; false when it tells none. */
+bool ipconfig_guard_interval(const dos64_wifi_state *state, char *out, size_t size);
 
 /** How long, from milliseconds: "45 seconds", "12 minutes", "1 hour 5 minutes", "2 days 3 hours". */
 void ipconfig_connected_for(uint32_t ms, char *out, size_t size);

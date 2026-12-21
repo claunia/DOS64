@@ -285,9 +285,9 @@ TEST(IpconfigWifi, WordsAndNumbers)
 
     char out[40];
 
-    ipconfig_channel(36, 5180, false, out, sizeof(out));
+    ipconfig_channel(36, 5180, 0, false, out, sizeof(out));
     EXPECT_STREQ("36 (5 GHz)", out);
-    ipconfig_channel(5, 5975, true, out, sizeof(out));
+    ipconfig_channel(5, 5975, 20, true, out, sizeof(out));
     EXPECT_STREQ("5 (6 GHz, 5975 MHz)", out);
     ipconfig_rate(5500, out, sizeof(out));
     EXPECT_STREQ("5.5 Mbit/s", out);
@@ -310,7 +310,11 @@ TEST(IpconfigWifi, WordsAndNumbers)
     r.mcs       = 15;
     r.link      = DOS64_WIFI_LINK_HT | DOS64_WIFI_LINK_DEVICE_RATE | DOS64_WIFI_LINK_SHORT_GI;
     ipconfig_link_rate(&r, line, sizeof(line));
-    EXPECT_STREQ("144.4 Mbit/s, MCS 15, short GI", line);
+    EXPECT_STREQ("144.4 Mbit/s, MCS 15", line);
+    ASSERT_TRUE(ipconfig_streams(&r, line, sizeof(line)));
+    EXPECT_STREQ("2", line);
+    ASSERT_TRUE(ipconfig_guard_interval(&r, line, sizeof(line)));
+    EXPECT_STREQ("0.4 us (short)", line);
 
     r.rate_kbps = 286765;
     r.mcs       = 11;
@@ -319,12 +323,19 @@ TEST(IpconfigWifi, WordsAndNumbers)
     r.width     = 20;
     r.link      = DOS64_WIFI_LINK_HE | DOS64_WIFI_LINK_DEVICE_RATE;
     ipconfig_link_rate(&r, line, sizeof(line));
-    EXPECT_STREQ("286.8 Mbit/s, HE-MCS 11, 2 streams, 0.8 us GI", line);
+    EXPECT_STREQ("286.8 Mbit/s, HE-MCS 11", line);
+    ASSERT_TRUE(ipconfig_guard_interval(&r, line, sizeof(line)));
+    EXPECT_STREQ("0.8 us", line);
 
     r.rate_kbps = 2401961;
     r.width     = 160;
     ipconfig_link_rate(&r, line, sizeof(line));
-    EXPECT_STREQ("2402 Mbit/s, HE-MCS 11, 2 streams, 0.8 us GI, 160 MHz", line);
+    EXPECT_STREQ("2402 Mbit/s, HE-MCS 11", line);
+    EXPECT_EQ(ipconfig_width(&r), 160u);
+    ipconfig_channel(85, 6375, ipconfig_width(&r), true, line, sizeof(line));
+    EXPECT_STREQ("85 (6 GHz, 6375 MHz, 160 MHz)", line);
+    ipconfig_channel(1, 2412, 40, false, line, sizeof(line));
+    EXPECT_STREQ("1 (2.4 GHz, 40 MHz)", line);
 
     // The regulatory country: its letters, the world's, or nothing from a kernel that does not tell.
     auto card = Card(1);

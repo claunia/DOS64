@@ -87,14 +87,17 @@ void ipconfig_signal(int signal, char *out, size_t size)
     snprintf(out, size, "%d dBm (%s)", signal, quality);
 }
 
-void ipconfig_channel(unsigned channel, unsigned mhz, bool all, char *out, size_t size)
+void ipconfig_channel(unsigned channel, unsigned mhz, unsigned width, bool all, char *out, size_t size)
 {
-    const char *band = mhz < 3000 ? "2.4 GHz" : mhz >= 5925 ? "6 GHz" : "5 GHz";
+    const char *band     = mhz < 3000 ? "2.4 GHz" : mhz >= 5925 ? "6 GHz" : "5 GHz";
+    char        wide[16] = "";
+
+    if(width > 20) snprintf(wide, sizeof(wide), ", %u MHz", width);
 
     if(all)
-        snprintf(out, size, "%u (%s, %u MHz)", channel, band, mhz);
+        snprintf(out, size, "%u (%s, %u MHz%s)", channel, band, mhz, wide);
     else
-        snprintf(out, size, "%u (%s)", channel, band);
+        snprintf(out, size, "%u (%s%s)", channel, band, wide);
 }
 
 void ipconfig_rate(uint32_t kbps, char *out, size_t size)
@@ -107,33 +110,57 @@ void ipconfig_rate(uint32_t kbps, char *out, size_t size)
         snprintf(out, size, "%u Mbit/s", (unsigned)(tenths / 10));
 }
 
+// A kernel before 802.11n's growth tells the rate in 500 kbit/s alone; before 802.11ax's, no width, streams nor GI.
+static bool exact_rate(const dos64_wifi_state *state) { return state->size >= offsetof(dos64_wifi_state, reserved2); }
+
+static bool wide_state(const dos64_wifi_state *state)
+{ return state->size >= offsetof(dos64_wifi_state, width) + sizeof(state->width); }
+
+/** Whether the card chose the rate, and tells its MCS. */
+static bool has_mcs(const dos64_wifi_state *state)
+{ return exact_rate(state) && (state->link & DOS64_WIFI_LINK_DEVICE_RATE) && state->mcs != DOS64_WIFI_NO_MCS; }
+
+unsigned ipconfig_width(const dos64_wifi_state *state) { return wide_state(state) ? state->width : 0; }
+
 void ipconfig_link_rate(const dos64_wifi_state *state, char *out, size_t size)
 {
-    // A kernel before 802.11n's growth tells the rate in 500 kbit/s alone; before 802.11ax's, no width.
-    bool     exact = state->size >= offsetof(dos64_wifi_state, reserved2);
-    bool     wide  = state->size >= offsetof(dos64_wifi_state, width) + sizeof(state->width);
-    uint32_t kbps  = exact && state->rate_kbps ? state->rate_kbps : state->rate * 500u;
+    uint32_t kbps = exact_rate(state) && state->rate_kbps ? state->rate_kbps : state->rate * 500u;
 
     ipconfig_rate(kbps, out, size);
 
     size_t at = strlen(out);
 
-    if(at >= size || !exact) return;
+    if(at >= size || !has_mcs(state)) return;
 
-    if((state->link & DOS64_WIFI_LINK_DEVICE_RATE) && state->mcs != DOS64_WIFI_NO_MCS)
-    {
-        if((state->link & DOS64_WIFI_LINK_HE) && wide && state->nss)
-            at += (size_t)snprintf(out + at, size - at, ", HE-MCS %u, %u stream%s, %s us GI", state->mcs, state->nss,
-                                   state->nss == 1 ? "" : "s",
-                                   state->gi == 2   ? "3.2"
-                                   : state->gi == 1 ? "1.6"
-                                                    : "0.8");
-        else
-            at += (size_t)snprintf(out + at, size - at, ", %sMCS %u%s", state->link & DOS64_WIFI_LINK_VHT ? "VHT-" : "",
-                                   state->mcs, state->link & DOS64_WIFI_LINK_SHORT_GI ? ", short GI" : "");
-    }
+    // The width is the channel's line's, the streams and the guard interval /ALL's: each line within 79 columns.
+    snprintf(out + at, size - at, ", %sMCS %u",
+             state->link & DOS64_WIFI_LINK_HE    ? "HE-"
+             : state->link & DOS64_WIFI_LINK_VHT ? "VHT-"
+                                                 : "",
+             state->mcs);
+}
 
-    if(at < size && wide && state->width > 20) snprintf(out + at, size - at, ", %u MHz", state->width);
+bool ipconfig_streams(const dos64_wifi_state *state, char *out, size_t size)
+{
+    if(!has_mcs(state)) return false;
+
+    // 802.11ac and ax tell their streams; 802.11n's MCS holds them, 8 to a stream.
+    unsigned nss = wide_state(state) && state->nss ? state->nss : state->mcs / 8u + 1u;
+
+    snprintf(out, size, "%u", nss);
+    return true;
+}
+
+bool ipconfig_guard_interval(const dos64_wifi_state *state, char *out, size_t size)
+{
+    if(!has_mcs(state)) return false;
+
+    if((state->link & DOS64_WIFI_LINK_HE) && wide_state(state))
+        snprintf(out, size, "%s us", state->gi == 2 ? "3.2" : state->gi == 1 ? "1.6" : "0.8");
+    else
+        snprintf(out, size, "%s", state->link & DOS64_WIFI_LINK_SHORT_GI ? "0.4 us (short)" : "0.8 us");
+
+    return true;
 }
 
 static const char *plural(uint32_t n) { return n == 1 ? "" : "s"; }
@@ -260,13 +287,17 @@ void ipconfig_wifi_joined(const dos64_wifi_interface *wifi, const dos64_wifi_sta
         if(value[0]) print_line(print, context, "Regulatory Country", value);
     }
 
-    ipconfig_channel(state->channel, state->mhz, all, value, sizeof(value));
+    ipconfig_channel(state->channel, state->mhz, ipconfig_width(state), all, value, sizeof(value));
     print_line(print, context, "Channel", value);
     ipconfig_signal(state->signal, value, sizeof(value));
     print_line(print, context, "Signal", value);
     print_line(print, context, "Security", ipconfig_security(state->security));
     ipconfig_link_rate(state, value, sizeof(value));
     print_line(print, context, "Data Rate", value);
+
+    if(all && ipconfig_streams(state, value, sizeof(value))) print_line(print, context, "Spatial Streams", value);
+
+    if(all && ipconfig_guard_interval(state, value, sizeof(value))) print_line(print, context, "Guard Interval", value);
     ipconfig_connected_for(state->connected_ms, value, sizeof(value));
     print_line(print, context, "Connected For", value);
 }
