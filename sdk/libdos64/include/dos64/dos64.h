@@ -234,7 +234,7 @@ extern "C"
     int64_t        dos64_free(void *block);
     /** Resizes a memory block in place. */
     int64_t        dos64_resize(void *block, size_t bytes);
-    /** The size of a block, or with NULL the largest free block. */
+    /** The size of a block, or with NULL the memory free for programs. */
     int64_t        dos64_query(void *block);
     /** Shows a whole block of the program's own also at @p linear, below 4 GiB, for DOS programs. */
     int64_t        dos64_map_low(void *block, uint64_t linear);

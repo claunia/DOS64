@@ -436,17 +436,18 @@ extern "C"
 
     // Group 0x04: memory.
 
-#define DOS64_SYS_ALLOCATE  0x0400  ///< (bytes, DOS64_MEMORY_* flags): returns the address of a new block.
-#define DOS64_SYS_FREE      0x0401  ///< (address)
-#define DOS64_SYS_RESIZE    0x0402  ///< (address, bytes): resizes a block in place.
-#define DOS64_SYS_QUERY     0x0403  ///< (address or NULL): the size of a block, or with NULL the largest free block.
+#define DOS64_SYS_ALLOCATE        0x0400  ///< (bytes, DOS64_MEMORY_* flags): returns the address of a new block.
+#define DOS64_SYS_FREE            0x0401  ///< (address)
+#define DOS64_SYS_RESIZE          0x0402  ///< (address, bytes): resizes a block in place.
+/// (address or NULL): the size of a block, or with NULL the memory free for programs.
+#define DOS64_SYS_QUERY           0x0403
 /**
  * (block, linear): shows a whole block of the program's own also at @p linear, a page-aligned address below 4 GiB,
  * which DOS programs use (D098): the same memory at two addresses, code included. The alias goes when the block is
  * freed or shrunk, or the program ends. DOS64_E_ACCESS_DENIED when the addresses are taken.
  */
-#define DOS64_SYS_MAP_LOW   0x0404
-#define DOS64_SYS_UNMAP_LOW 0x0405  ///< (linear): removes the alias DOS64_SYS_MAP_LOW made there.
+#define DOS64_SYS_MAP_LOW         0x0404
+#define DOS64_SYS_UNMAP_LOW       0x0405  ///< (linear): removes the alias DOS64_SYS_MAP_LOW made there.
 /**
  * (linear, pages): takes pages out of an alias DOS64_SYS_MAP_LOW made, so that accesses there fault: the VDM leaves
  * the emulated devices' memory out of what DPMI clients reach directly (D101). They stay out until the alias goes.
