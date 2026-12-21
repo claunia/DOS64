@@ -55,11 +55,34 @@ static bool seq_ge(uint32_t a, uint32_t b) { return (int32_t)(a - b) >= 0; }
 
 static uint32_t receive_free(const net_tcp_conn *c) { return NET_TCP_BUFFER - c->receive_length; }
 
-static uint16_t window(const net_tcp_conn *c)
+/** The window to advertise, in bytes: what the window field can say of the room, at the connection's scale. */
+static uint32_t window(const net_tcp_conn *c)
 {
-    uint32_t w = receive_free(c);
+    uint32_t w = receive_free(c), most = 65535u << c->rcv_scale;
 
-    return (uint16_t)(w > 65535 ? 65535 : w);
+    if(w > most) w = most;
+
+    return w >> c->rcv_scale << c->rcv_scale;
+}
+
+/** Copies @p size bytes at @p offset of a ring of NET_TCP_BUFFER bytes that starts at @p head out of it. */
+static void ring_read(const uint8_t *ring, uint32_t head, uint32_t offset, uint8_t *out, size_t size)
+{
+    uint32_t at    = (head + offset) % NET_TCP_BUFFER;
+    size_t   first = NET_TCP_BUFFER - at < size ? NET_TCP_BUFFER - at : size;
+
+    base_memcpy(out, ring + at, first);
+    base_memcpy(out + first, ring, size - first);
+}
+
+/** Copies @p size bytes into such a ring, at @p offset. */
+static void ring_write(uint8_t *ring, uint32_t head, uint32_t offset, const uint8_t *in, size_t size)
+{
+    uint32_t at    = (head + offset) % NET_TCP_BUFFER;
+    size_t   first = NET_TCP_BUFFER - at < size ? NET_TCP_BUFFER - at : size;
+
+    base_memcpy(ring + at, in, first);
+    base_memcpy(ring, in + first, size - first);
 }
 
 static uint16_t tcp_checksum(uint32_t source, uint32_t destination, const uint8_t *segment, size_t length)
@@ -75,12 +98,22 @@ static uint16_t tcp_checksum(uint32_t source, uint32_t destination, const uint8_
 }
 
 /** Sends a segment from @p local to @p remote. */
-static void send_raw(net_stack *s, uint32_t local, uint16_t local_port, uint32_t remote, uint16_t remote_port,
-                     uint32_t seq, uint32_t ack, uint8_t flags, uint16_t wnd, uint16_t mss, const uint8_t *data,
-                     size_t length)
+/**
+ * Sends a segment. A SYN's options are its @p mss and, when @p scale is not negative, its window scale. The data is
+ * @p data, or with @p ring the @p length bytes at @p offset of that connection's send buffer.
+ */
+static void send_built(net_stack *s, uint32_t local, uint16_t local_port, uint32_t remote, uint16_t remote_port,
+                       uint32_t seq, uint32_t ack, uint8_t flags, uint16_t wnd, uint16_t mss, int scale, bool sack,
+                       const net_tcp_conn *early, const net_tcp_conn *ring, uint32_t offset, const uint8_t *data,
+                       size_t length)
 {
     uint8_t *t      = s->scratch;
-    size_t   header = NET_TCP_HEADER + (mss ? 4 : 0);
+    unsigned blocks = early && !length ? early->early_count : 0;
+
+    if(blocks > NET_TCP_SACK_BLOCKS) blocks = NET_TCP_SACK_BLOCKS;
+
+    size_t header = NET_TCP_HEADER + (mss ? 4 : 0) + (mss && scale >= 0 ? 4 : 0) + (mss && sack ? 4 : 0) +
+                    (blocks ? 4 + 8 * blocks : 0);
 
     if(header + length > sizeof(s->scratch)) return;
 
@@ -99,17 +132,70 @@ static void send_raw(net_stack *s, uint32_t local, uint16_t local_port, uint32_t
         t[20] = 2;
         t[21] = 4;
         net_put16(t + 22, mss);
+
+        uint8_t *o = t + 24;
+
+        // RFC 7323: a NOP, then the window scale.
+        if(scale >= 0)
+        {
+            o[0] = 1;
+            o[1] = 3;
+            o[2] = 3;
+            o[3] = (uint8_t)scale;
+            o += 4;
+        }
+
+        // RFC 2018: two NOPs, then selective acknowledgements permitted.
+        if(sack)
+        {
+            o[0] = 1;
+            o[1] = 1;
+            o[2] = 4;
+            o[3] = 2;
+        }
     }
 
-    if(length) base_memcpy(t + header, data, length);
+    // RFC 2018: two NOPs, then the runs that came after a gap, the one that last grew first.
+    if(blocks)
+    {
+        uint8_t *o = t + NET_TCP_HEADER;
+
+        o[0] = 1;
+        o[1] = 1;
+        o[2] = 5;
+        o[3] = (uint8_t)(2 + 8 * blocks);
+
+        for(unsigned i = 0; i < blocks; i++)
+        {
+            net_put32(o + 4 + 8 * i, early->early[i].start);
+            net_put32(o + 8 + 8 * i, early->early[i].end);
+        }
+    }
+
+    if(ring)
+        ring_read(ring->send_buffer, ring->send_head, offset, t + header, length);
+    else if(length)
+        base_memcpy(t + header, data, length);
 
     net_put16(t + 16, tcp_checksum(local, remote, t, header + length));
     net_ipv4_send(s, -1, local, remote, NET_PROTOCOL_TCP, 0, t, header + length);
 }
 
-static void send_segment(net_stack *s, net_tcp_conn *c, uint32_t seq, uint8_t flags, const uint8_t *data, size_t length)
+static void send_raw(net_stack *s, uint32_t local, uint16_t local_port, uint32_t remote, uint16_t remote_port,
+                     uint32_t seq, uint32_t ack, uint8_t flags, uint16_t wnd, uint16_t mss, const uint8_t *data,
+                     size_t length)
 {
-    uint16_t mss = 0;
+    send_built(s, local, local_port, remote, remote_port, seq, ack, flags, wnd, mss, -1, false, NULL, NULL, 0, data,
+               length);
+}
+
+/** Sends a segment of the connection's, with the @p length bytes at @p offset of its send buffer. */
+static void send_segment(net_stack *s, net_tcp_conn *c, uint32_t seq, uint8_t flags, uint32_t offset, size_t length)
+{
+    uint16_t mss   = 0;
+    int      scale = -1;
+    bool     sack  = false;
+    uint16_t field;
 
     if(flags & SYN)
     {
@@ -117,11 +203,31 @@ static void send_segment(net_stack *s, net_tcp_conn *c, uint32_t seq, uint8_t fl
         int      slot = net_route(s, c->remote, &next_hop);
 
         mss = (uint16_t)((slot >= 0 ? s->interfaces[slot].mtu : 1500) - NET_IPV4_HEADER - NET_TCP_HEADER);
+
+        // The window scale is offered in a SYN, and answered in a SYN and ACK only when the peer's SYN had it. The
+        // window of a segment with SYN is never scaled.
+        if(c->state == TCP_SYN_SENT || c->scale_seen) scale = NET_TCP_WSCALE;
+
+        // Selective acknowledgements are permitted the same way.
+        sack = c->state == TCP_SYN_SENT || c->sack_seen;
+
+        uint32_t room = receive_free(c);
+
+        c->window_sent = room > 65535 ? 65535 : room;
+        field          = (uint16_t)c->window_sent;
+    }
+    else
+    {
+        c->window_sent = window(c);
+        field          = (uint16_t)(c->window_sent >> c->rcv_scale);
     }
 
-    c->window_sent = window(c);
-    send_raw(s, c->local, c->local_port, c->remote, c->remote_port, seq, c->rcv_nxt, flags, c->window_sent, mss, data,
-             length);
+    // Whatever goes acknowledges what has come.
+    c->rcv_adv     = c->rcv_nxt + c->window_sent;
+    c->ack_pending = 0;
+    c->ack_at      = 0;
+    send_built(s, c->local, c->local_port, c->remote, c->remote_port, seq, c->rcv_nxt, flags, field, mss, scale, sack,
+               c->sack_seen && !(flags & SYN) ? c : NULL, length ? c : NULL, offset, NULL, length);
 }
 
 static void arm_rto(net_stack *s, net_tcp_conn *c)
@@ -165,12 +271,12 @@ static void output(net_stack *s, net_tcp_conn *c, bool ack)
     {
         if(c->snd_nxt == c->iss)
         {
-            send_segment(s, c, c->iss, c->state == TCP_SYN_SENT ? SYN : SYN | ACK, NULL, 0);
+            send_segment(s, c, c->iss, c->state == TCP_SYN_SENT ? SYN : SYN | ACK, 0, 0);
             c->snd_nxt = c->snd_max = c->iss + 1;
             arm_rto(s, c);
         }
         else if(ack && c->state == TCP_SYN_RECEIVED)
-            send_segment(s, c, c->iss, SYN | ACK, NULL, 0);
+            send_segment(s, c, c->iss, SYN | ACK, 0, 0);
 
         return;
     }
@@ -178,7 +284,7 @@ static void output(net_stack *s, net_tcp_conn *c, bool ack)
     if(c->state != TCP_ESTABLISHED && c->state != TCP_CLOSE_WAIT && c->state != TCP_FIN_WAIT_1 &&
        c->state != TCP_CLOSING && c->state != TCP_LAST_ACK)
     {
-        if(ack && c->state != TCP_CLOSED) send_segment(s, c, c->snd_nxt, ACK, NULL, 0);
+        if(ack && c->state != TCP_CLOSED) send_segment(s, c, c->snd_nxt, ACK, 0, 0);
 
         return;
     }
@@ -209,7 +315,11 @@ static void output(net_stack *s, net_tcp_conn *c, bool ack)
 
         if(size > room) size = room;
 
-        send_segment(s, c, c->snd_nxt, ACK | (size == remaining ? PSH : 0), c->send_buffer + offset, size);
+        // RFC 1122, 4.2.3.4: no piece of a segment while others are on their way; the room for a whole one comes
+        // with their acknowledgement.
+        if(size < c->mss && size < remaining && flight) break;
+
+        send_segment(s, c, c->snd_nxt, ACK | (size == remaining ? PSH : 0), offset, size);
 
         if(!c->timing)
         {
@@ -229,7 +339,7 @@ static void output(net_stack *s, net_tcp_conn *c, bool ack)
     // The FIN follows the last byte, once all of it has gone.
     if(c->fin_queued && c->snd_nxt == c->send_base + c->send_length)
     {
-        send_segment(s, c, c->snd_nxt, FIN | ACK, NULL, 0);
+        send_segment(s, c, c->snd_nxt, FIN | ACK, 0, 0);
         c->fin_sent = true;
         c->snd_nxt++;
 
@@ -239,7 +349,7 @@ static void output(net_stack *s, net_tcp_conn *c, bool ack)
         sent = true;
     }
 
-    if(ack && !sent) send_segment(s, c, c->snd_nxt, ACK, NULL, 0);
+    if(ack && !sent) send_segment(s, c, c->snd_nxt, ACK, 0, 0);
 }
 
 static net_tcp_conn *new_connection(net_stack *s)
@@ -313,7 +423,7 @@ int net_tcp_connect(net_stack *s, uint32_t address, uint16_t port)
     c->remote_port = port;
     c->state       = TCP_SYN_SENT;
     c->cwnd        = c->mss;
-    c->ssthresh    = 65535;
+    c->ssthresh    = NET_TCP_BUFFER;
     output(s, c, false);
     return index_of(s, c);
 }
@@ -373,7 +483,7 @@ int net_tcp_send(net_stack *s, int index, const void *data, size_t length)
 
     if(length > room) length = room;
 
-    base_memcpy(c->send_buffer + c->send_length, data, length);
+    ring_write(c->send_buffer, c->send_head, c->send_length, data, length);
     c->send_length += (uint32_t)length;
     output(s, c, false);
     return (int)length;
@@ -389,15 +499,16 @@ int net_tcp_receive(net_stack *s, int index, void *buffer, size_t length)
 
     if(length > c->receive_length) length = c->receive_length;
 
-    uint8_t *out = buffer;
-
-    for(size_t i = 0; i < length; i++) out[i] = c->receive_buffer[(c->receive_head + i) % NET_TCP_BUFFER];
-
+    ring_read(c->receive_buffer, c->receive_head, 0, buffer, length);
     c->receive_head = (c->receive_head + (uint32_t)length) % NET_TCP_BUFFER;
     c->receive_length -= (uint32_t)length;
 
-    // The window grew from small to worth telling: the peer may be waiting for it.
-    if(c->window_sent < c->mss && window(c) >= c->mss && c->state != TCP_CLOSED) output(s, c, true);
+    // The window grew from small to worth telling, or its edge moved on by half the buffer since the peer was last
+    // told: the peer may be waiting for it.
+    uint32_t grown = c->rcv_nxt + window(c) - c->rcv_adv;
+
+    if(((c->window_sent < c->mss && window(c) >= c->mss) || grown >= NET_TCP_BUFFER / 2) && c->state != TCP_CLOSED)
+        output(s, c, true);
 
     return (int)length;
 }
@@ -412,10 +523,7 @@ int net_tcp_peek(const net_stack *s, int index, size_t offset, void *buffer, siz
 
     if(length > c->receive_length - offset) length = c->receive_length - offset;
 
-    uint8_t *out = buffer;
-
-    for(size_t i = 0; i < length; i++) out[i] = c->receive_buffer[(c->receive_head + offset + i) % NET_TCP_BUFFER];
-
+    ring_read(c->receive_buffer, c->receive_head, (uint32_t)offset, buffer, length);
     return (int)length;
 }
 
@@ -518,6 +626,15 @@ static void read_options(net_tcp_conn *c, const uint8_t *options, size_t length)
             if(mss >= 64 && mss < c->mss) c->mss = mss;
         }
 
+        if(kind == 4 && options[at + 1] == 2) c->sack_seen = true;
+
+        // RFC 7323: the window scale, of 14 at most.
+        if(kind == 3 && options[at + 1] == 3)
+        {
+            c->scale_seen = true;
+            c->snd_scale  = options[at + 2] > 14 ? 14 : options[at + 2];
+        }
+
         at += options[at + 1];
     }
 }
@@ -546,7 +663,7 @@ static void rtt_sample(net_tcp_conn *c, uint32_t measured)
 }
 
 /** What an ACK of @p ack means for what was sent. */
-static void process_ack(net_stack *s, net_tcp_conn *c, uint32_t ack, uint32_t seq, uint16_t wnd, size_t length)
+static void process_ack(net_stack *s, net_tcp_conn *c, uint32_t ack, uint32_t seq, uint32_t wnd, size_t length)
 {
     if(seq_gt(ack, c->snd_max))
     {
@@ -562,7 +679,7 @@ static void process_ack(net_stack *s, net_tcp_conn *c, uint32_t ack, uint32_t se
 
         if(data > c->send_length) data = c->send_length;
 
-        base_memmove(c->send_buffer, c->send_buffer + data, c->send_length - data);
+        c->send_head = (c->send_head + data) % NET_TCP_BUFFER;
         c->send_base += data;
         c->send_length -= data;
 
@@ -588,7 +705,7 @@ static void process_ack(net_stack *s, net_tcp_conn *c, uint32_t ack, uint32_t se
         else
             c->cwnd += c->mss * c->mss / (c->cwnd ? c->cwnd : 1) + 1;
 
-        if(c->cwnd > 65535) c->cwnd = 65535;
+        if(c->cwnd > NET_TCP_BUFFER) c->cwnd = NET_TCP_BUFFER;
 
         c->rto_at = c->snd_una == c->snd_max ? 0 : now(s) + c->rto;
     }
@@ -624,8 +741,81 @@ static void process_ack(net_stack *s, net_tcp_conn *c, uint32_t ack, uint32_t se
 
 static bool fin_acknowledged(const net_tcp_conn *c) { return c->fin_sent && c->snd_una == c->snd_max; }
 
+static void early_remove(net_tcp_conn *c, unsigned i)
+{
+    for(unsigned k = i; k + 1 < c->early_count; k++) c->early[k] = c->early[k + 1];
+
+    c->early_count--;
+}
+
+/**
+ * Keeps data that came after a gap: @p length bytes from @p seq, within the window, go to their place in the receive
+ * buffer, past what is in order, and their run is noted, joined with those it touches. False when there are already
+ * as many runs as are kept and it touches none: it is dropped then, and sent again later.
+ */
+static bool early_keep(net_tcp_conn *c, uint32_t seq, const uint8_t *data, uint32_t length)
+{
+    uint32_t start = seq, end = seq + length;
+    bool     touches = false;
+
+    for(unsigned i = 0; i < c->early_count; i++)
+        touches |= seq_le(start, c->early[i].end) && seq_ge(end, c->early[i].start);
+
+    if(!touches && c->early_count == NET_TCP_HOLES) return false;
+
+    ring_write(c->receive_buffer, c->receive_head, c->receive_length + (seq - c->rcv_nxt), data, length);
+
+    for(unsigned i = 0; i < c->early_count;)
+    {
+        if(seq_le(start, c->early[i].end) && seq_ge(end, c->early[i].start))
+        {
+            if(seq_lt(c->early[i].start, start)) start = c->early[i].start;
+
+            if(seq_gt(c->early[i].end, end)) end = c->early[i].end;
+
+            early_remove(c, i);
+        }
+        else
+            i++;
+    }
+
+    // The run that last grew is the first an ACK tells of.
+    for(unsigned k = c->early_count; k > 0; k--) c->early[k] = c->early[k - 1];
+
+    c->early[0].start = start;
+    c->early[0].end   = end;
+    c->early_count++;
+    return true;
+}
+
+/** Takes in what the runs kept hold from rcv_nxt on, now that the data before them has come. */
+static void early_take(net_tcp_conn *c)
+{
+    for(unsigned i = 0; i < c->early_count;)
+    {
+        if(seq_gt(c->early[i].start, c->rcv_nxt))
+        {
+            i++;
+            continue;
+        }
+
+        bool more = seq_gt(c->early[i].end, c->rcv_nxt);
+
+        if(more)
+        {
+            c->receive_length += c->early[i].end - c->rcv_nxt;
+            c->rcv_nxt = c->early[i].end;
+        }
+
+        early_remove(c, i);
+
+        // Runs do not touch one another, but those looked at before are cheap to look at again.
+        if(more) i = 0;
+    }
+}
+
 /** A segment for an existing connection, past SYN-SENT. */
-static void segment_input(net_stack *s, net_tcp_conn *c, uint32_t seq, uint32_t ack, uint8_t flags, uint16_t wnd,
+static void segment_input(net_stack *s, net_tcp_conn *c, uint32_t seq, uint32_t ack, uint8_t flags, uint32_t wnd,
                           const uint8_t *data, size_t length)
 {
     uint32_t space = receive_free(c);
@@ -705,6 +895,11 @@ static void segment_input(net_stack *s, net_tcp_conn *c, uint32_t seq, uint32_t 
 
         ack_now = true;
 
+        // RFC 1122 and 5681: a segment that comes whole and in order, with more to come after it, may wait for the
+        // next one, so that one ACK answers two; any other is answered at once.
+        bool whole = seq == c->rcv_nxt && receiving && length && length <= space && !c->user_closed &&
+                     !(flags & (FIN | PSH)) && !c->early_count;
+
         if(seq_lt(seq, c->rcv_nxt))
         {
             uint32_t old = c->rcv_nxt - seq;
@@ -724,20 +919,35 @@ static void segment_input(net_stack *s, net_tcp_conn *c, uint32_t seq, uint32_t 
         }
 
         if(seq != c->rcv_nxt)
-            flags &= (uint8_t)~FIN;  // Early: dropped, and the ACK says what is wanted.
+        {
+            // Early: kept for when the gap is filled, as far as the window goes, and the ACK says what is wanted and,
+            // to a peer that permits it, what has come. A FIN among it comes again.
+            uint32_t ahead = seq - c->rcv_nxt;
+
+            flags &= (uint8_t)~FIN;
+
+            if(receiving && length && !c->user_closed && ahead < space)
+                early_keep(c, seq, data, (uint32_t)length < space - ahead ? (uint32_t)length : space - ahead);
+        }
         else if(receiving && length)
         {
             uint32_t take = (uint32_t)length < space ? (uint32_t)length : space;
 
             // Once the program has closed, what still comes is acknowledged and thrown away.
-            for(uint32_t i = 0; i < take && !c->user_closed; i++)
-                c->receive_buffer[(c->receive_head + c->receive_length + i) % NET_TCP_BUFFER] = data[i];
-
-            if(!c->user_closed) c->receive_length += take;
+            if(!c->user_closed)
+            {
+                ring_write(c->receive_buffer, c->receive_head, c->receive_length, data, take);
+                c->receive_length += take;
+            }
 
             c->rcv_nxt += take;
 
             if(take < length) flags &= (uint8_t)~FIN;
+
+            if(!c->user_closed)
+                early_take(c);
+            else
+                c->early_count = 0;
         }
 
         if(flags & FIN && seq_ge(c->rcv_nxt, seq + (uint32_t)length) && !c->fin_received)
@@ -768,6 +978,13 @@ static void segment_input(net_stack *s, net_tcp_conn *c, uint32_t seq, uint32_t 
                     break;
             }
         }
+
+        if(whole && ++c->ack_pending < 2)
+        {
+            ack_now = false;
+
+            if(!c->ack_at) c->ack_at = now(s) + NET_TCP_ACK_DELAY;
+        }
     }
 
     output(s, c, ack_now);
@@ -790,7 +1007,7 @@ static void tcp_input(net_stack *s, void *context, const net_ipv4_packet *packet
     uint16_t       from = net_get16(t), to = net_get16(t + 2);
     uint32_t       seq = net_get32(t + 4), ack = net_get32(t + 8);
     uint8_t        flags  = t[13];
-    uint16_t       wnd    = net_get16(t + 14);
+    uint32_t       wnd    = net_get16(t + 14);
     const uint8_t *data   = t + header;
     size_t         length = packet->length - header;
     net_tcp_conn  *c      = NULL;
@@ -827,10 +1044,13 @@ static void tcp_input(net_stack *s, void *context, const net_ipv4_packet *packet
         c->rcv_nxt     = seq + 1;
         c->state       = TCP_SYN_RECEIVED;
         c->cwnd        = c->mss;
-        c->ssthresh    = 65535;
+        c->ssthresh    = NET_TCP_BUFFER;
         c->mss         = 1460;
         read_options(c, t + NET_TCP_HEADER, header - NET_TCP_HEADER);
         c->cwnd = c->mss;
+
+        // The peer scales its windows: so does this side, from the segment after its SYN and ACK.
+        if(c->scale_seen) c->rcv_scale = NET_TCP_WSCALE;
         output(s, c, false);
         return;
     }
@@ -883,6 +1103,12 @@ static void tcp_input(net_stack *s, void *context, const net_ipv4_packet *packet
         read_options(c, t + NET_TCP_HEADER, header - NET_TCP_HEADER);
         c->cwnd = 2u * c->mss;
 
+        // RFC 7323: both scale their windows, or neither does.
+        if(c->scale_seen)
+            c->rcv_scale = NET_TCP_WSCALE;
+        else
+            c->snd_scale = 0;
+
         if(c->timing)
         {
             rtt_sample(c, (uint32_t)(now(s) - c->timed_at));
@@ -894,7 +1120,8 @@ static void tcp_input(net_stack *s, void *context, const net_ipv4_packet *packet
         return;
     }
 
-    segment_input(s, c, seq, ack, flags, wnd, data, length);
+    // The window of a segment without SYN is scaled.
+    segment_input(s, c, seq, ack, flags, flags & SYN ? wnd : wnd << c->snd_scale, data, length);
 }
 
 void net_tcp_tick(net_stack *s)
@@ -937,6 +1164,9 @@ void net_tcp_tick(net_stack *s)
             arm_rto(s, c);
         }
 
+        // A lone segment's ACK, which no second one came to send.
+        if(c->ack_pending && t >= c->ack_at) output(s, c, true);
+
         if(c->persist_at && t >= c->persist_at)
         {
             uint32_t offset = c->snd_nxt - c->send_base;
@@ -946,7 +1176,7 @@ void net_tcp_tick(net_stack *s)
             // One byte past the window: the peer answers with its window.
             if(c->snd_wnd == 0 && offset < c->send_length)
             {
-                send_segment(s, c, c->snd_nxt, ACK, c->send_buffer + offset, 1);
+                send_segment(s, c, c->snd_nxt, ACK, offset, 1);
                 c->snd_nxt++;
 
                 if(seq_gt(c->snd_nxt, c->snd_max)) c->snd_max = c->snd_nxt;

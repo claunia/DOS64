@@ -6222,3 +6222,38 @@ reports' 6 GHz access points; each 6 GHz dwell, passive or preferred; the join (
 management frames required), the HE capabilities both sides have and the width chosen; the PHY context, ADD_STA,
 STA_HE_CTXT_CMD and TLC_MNG_CONFIG with their HE fields; and every rate change with its HE-MCS, streams, guard interval
 and width.
+
+### D307: TCP for fast links: scaled windows, delayed and selective acknowledgements, and what comes early kept
+
+2026-12-21. D130's TCP had 16 KiB to send from and 16 KiB to receive into, no options but the MSS, an ACK for every
+segment, and dropped what came after a gap. On Ethernet in a virtual machine none of it showed: 212 Mbit/s down and
+97 up. Over Wi-Fi, where a round trip takes 10 ms, a 16 MB download through `RTL8XXXU.SYS` ran at 6.5 Mbit/s while the
+air carried frames at 135: the sending host's `TCP_INFO` told it had waited on DOS64's window, 14,924 bytes, for 14.36
+of 14.44 seconds. The stack now does what a window of that kind of link needs:
+
+- **Window scale (RFC 7323):** each way a connection has 256 KiB (`NET_TCP_BUFFER`), and offers a scale of 2 in its
+  SYN, so that its window says all of it; it answers a SYN's scale with its own, and a peer without the option gets
+  windows of 65,535 bytes at most, both ways unscaled. The congestion window goes as far as the buffer. Timestamps are
+  not sent: the round trip is still timed from one segment at a time.
+- **Rings:** the send buffer was moved down with each ACK, 256 KiB at a time now; both buffers are rings, copied in
+  one or two pieces.
+- **Delayed ACK (RFC 1122, RFC 5681):** a segment that comes whole and in order waits for the next, so that one ACK
+  answers two: half the frames go back over a medium where each one costs a turn. A lone one's ACK goes within
+  `NET_TCP_ACK_DELAY`, at the stack's next tick; a segment with PSH or FIN, one out of order, one that fills a gap and
+  one that comes while a gap is open are answered at once.
+- **What comes early is kept, and told (RFC 2018):** data after a gap goes to its place in the receive buffer, past
+  what is in order, as far as the window goes, and up to 8 runs of it are noted (`NET_TCP_HOLES`), joined as they
+  touch; when the gap is filled they are taken in at once. SACK is permitted in the SYN and, to a peer that permits
+  it, an ACK without data tells up to 3 runs, the one that last grew first. With the window grown and without this,
+  the same download fell to 3.7 Mbit/s: the sender then fills the access point's queue until a frame is lost, as TCP
+  does, and each loss cost everything after it, 589 segments sent again. The sender's side does not read the peer's
+  SACK blocks yet: it sends again the first segment not acknowledged after three duplicate ACKs, or all from it after
+  a timeout.
+- **No pieces of segments (RFC 1122, 4.2.3.4):** the sender waits for the room of a whole segment while others are
+  on their way; it sent what room the congestion window's arithmetic left, pieces of some 160 bytes.
+- **The window's update:** a read tells the peer when the window's edge has moved on by half the buffer since it was
+  last told, as well as when it opens from less than a segment.
+
+With these the download runs at 13.2 Mbit/s and the upload at 8.7, both at what the air gives a station that sends and
+receives one frame at each turn: `RTL8XXXU.SYS` waits some 800 us in each bulk OUT transfer for the chip to take the
+next frame. More needs A-MPDUs, M25's Block Ack task.

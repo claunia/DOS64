@@ -27,6 +27,7 @@
 #include <cstring>
 #include <deque>
 #include <functional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -367,4 +368,261 @@ TEST_F(Tcp, AcceptsSeveralConnections)
 
     EXPECT_TRUE((r1 == "one" && r2 == "two") || (r1 == "two" && r2 == "one"));
     EXPECT_EQ(-1, net_tcp_listen(B(), 21, 1));  // Taken.
+}
+
+TEST_F(Tcp, ScalesItsWindowsWithAPeerThatDoes)
+{
+    int client, server;
+
+    Connect(client, server);
+
+    // RFC 7323: both offered the window scale, so both use theirs.
+    EXPECT_EQ(NET_TCP_WSCALE, A()->tcp[client].rcv_scale);
+    EXPECT_EQ(NET_TCP_WSCALE, A()->tcp[client].snd_scale);
+    EXPECT_EQ(NET_TCP_WSCALE, B()->tcp[server].rcv_scale);
+    EXPECT_EQ(NET_TCP_WSCALE, B()->tcp[server].snd_scale);
+
+    // 200000 bytes that nobody reads: more than a window field without a scale can say.
+    std::string sent(200000, '\0');
+
+    for(size_t i = 0; i < sent.size(); i++) sent[i] = (char)(i * 7 + i / 1000);
+
+    size_t at = 0;
+
+    for(int round = 0; round < 1000 && at < sent.size(); round++)
+    {
+        int n = net_tcp_send(A(), client, sent.data() + at, sent.size() - at);
+
+        ASSERT_GE(n, 0);
+        at += (size_t)n;
+        Pump();
+        Advance(NET_TICK_MS);
+    }
+
+    EXPECT_EQ(sent.size(), net_tcp_readable(B(), server));
+    EXPECT_EQ(0u, A()->tcp[client].retries);
+
+    // What A believes of B's window is what B has left, to the scale's 4 bytes.
+    EXPECT_EQ((NET_TCP_BUFFER - 200000u) >> NET_TCP_WSCALE << NET_TCP_WSCALE, A()->tcp[client].snd_wnd);
+    EXPECT_EQ(sent, Read(B(), server));
+}
+
+TEST_F(Tcp, KeepsTo64KWithAPeerWithoutTheWindowScale)
+{
+    int listener = net_tcp_listen(B(), 80, 4);
+    int client   = net_tcp_connect(A(), kIpB, 80);
+
+    ASSERT_GE(listener, 0);
+    ASSERT_GE(client, 0);
+
+    // What comes before A's SYN, its ARP request and the answer, is delivered.
+    for(int guard = 0; guard < 10 && !wire.empty() && FlagsOf(wire.front().second) != 0x02; guard++)
+    {
+        auto [to, frame] = wire.front();
+
+        wire.pop_front();
+        net_input(&sides[to].stack, 1, frame.data(), frame.size());
+    }
+
+    ASSERT_FALSE(wire.empty());
+
+    // A's SYN: its MSS, a NOP and the window scale, two NOPs and SACK permitted. The scale is taken out, as a peer
+    // without it sends its SYN.
+    auto    &syn = wire.front().second;
+    uint8_t *ip  = syn.data() + 14;
+    uint8_t *t   = ip + (ip[0] & 15) * 4;
+
+    ASSERT_EQ(32, (t[12] >> 4) * 4);
+    ASSERT_EQ(3, t[25]);
+    ASSERT_EQ(4, t[30]);
+    ASSERT_EQ(NET_TCP_WSCALE, t[27]);
+
+    uint32_t sum = (uint32_t)(uint16_t)~net_get16(t + 16);
+
+    // The checksum, less the words that go and plus those that come (RFC 1624).
+    sum += (uint16_t)~net_get16(t + 24);
+    sum += (uint16_t)~net_get16(t + 26);
+    t[24] = t[25] = t[26] = t[27] = 1;
+    sum += net_get16(t + 24);
+    sum += net_get16(t + 26);
+
+    while(sum >> 16) sum = (sum & 0xFFFF) + (sum >> 16);
+
+    net_put16(t + 16, (uint16_t)~sum);
+
+    // B's SYN and ACK then has no window scale: its MSS, and SACK permitted.
+    bool answered = false;
+
+    Pump(
+        [&](int to, const std::vector<uint8_t> &f)
+        {
+            if(to == 0 && (FlagsOf(f) & 0x12) == 0x12)
+            {
+                const uint8_t *header = f.data() + 14 + (f[14] & 15) * 4;
+
+                EXPECT_EQ(28, (header[12] >> 4) * 4);
+                EXPECT_EQ(4, header[26]);
+                answered = true;
+            }
+
+            return false;
+        });
+
+    int server = net_tcp_accept(B(), listener);
+
+    ASSERT_TRUE(answered);
+    ASSERT_GE(server, 0);
+    EXPECT_EQ(0, A()->tcp[client].rcv_scale);
+    EXPECT_EQ(0, A()->tcp[client].snd_scale);
+    EXPECT_EQ(0, B()->tcp[server].rcv_scale);
+    EXPECT_EQ(0, B()->tcp[server].snd_scale);
+
+    // Neither window ever says more than the 65535 bytes a window field without a scale can, whatever room there is.
+    std::string sent(100000, 'x');
+    size_t      at = 0;
+
+    for(size_t i = 0; i < sent.size(); i++) sent[i] = (char)(i * 13 + i / 500);
+
+    for(int round = 0; round < 200 && at < sent.size(); round++)
+    {
+        int n = net_tcp_send(A(), client, sent.data() + at, sent.size() - at);
+
+        ASSERT_GE(n, 0);
+        at += (size_t)n;
+        Pump();
+        EXPECT_LE(A()->tcp[client].snd_wnd, 65535u);
+        EXPECT_LE(A()->tcp[client].snd_nxt - A()->tcp[client].snd_una, 65535u);
+        Advance(NET_TICK_MS);
+    }
+
+    EXPECT_EQ(sent.size(), net_tcp_readable(B(), server));
+    EXPECT_EQ(65535u, A()->tcp[client].snd_wnd);
+    EXPECT_EQ(65535u, B()->tcp[server].window_sent);
+    EXPECT_EQ(sent, Read(B(), server));
+}
+
+TEST_F(Tcp, AcknowledgesEverySecondSegmentAndALoneOneLater)
+{
+    int client, server;
+
+    Connect(client, server);
+
+    unsigned data = 0, acks = 0;
+    auto     count = [&](int to, const std::vector<uint8_t> &f)
+    {
+        if(to == 1 && PayloadOf(f)) data++;
+
+        if(to == 0 && !PayloadOf(f) && FlagsOf(f) == 0x10) acks++;
+
+        return false;
+    };
+
+    // B, which accepted, starts with a congestion window of one segment: the first of these 10000 bytes goes alone,
+    // without PSH, and A keeps its ACK back for the next one.
+    std::string sent(10000, 'y');
+
+    ASSERT_EQ(10000, net_tcp_send(B(), server, sent.data(), sent.size()));
+    Pump();
+    EXPECT_EQ(1460u, net_tcp_readable(A(), client));
+    EXPECT_EQ(1, A()->tcp[client].ack_pending);
+    EXPECT_TRUE(wire.empty());
+
+    // No second segment comes: the ACK goes with the tick, and the rest follows.
+    Advance(NET_TICK_MS);
+    EXPECT_EQ(0, A()->tcp[client].ack_pending);
+    Advance(10 * NET_TICK_MS);
+    EXPECT_EQ(sent, Read(A(), client));
+
+    // 150 segments one way: about one ACK for every two, and the last one's, with PSH, at once.
+    std::string more(150 * 1460, 'z');
+    size_t      at = 0;
+
+    for(int round = 0; round < 1000 && at < more.size(); round++)
+    {
+        int n = net_tcp_send(A(), client, more.data() + at, more.size() - at);
+
+        ASSERT_GE(n, 0);
+        at += (size_t)n;
+        Pump(count);
+    }
+
+    Pump(count);
+    EXPECT_EQ(more.size(), net_tcp_readable(B(), server));
+    EXPECT_EQ(0, B()->tcp[server].ack_pending);
+    EXPECT_GE(data, 150u);
+    EXPECT_LE(acks, data * 6 / 10);
+    EXPECT_GE(acks, data / 2);
+}
+
+TEST_F(Tcp, KeepsWhatComesAfterALostSegment)
+{
+    int client, server;
+
+    Connect(client, server);
+    EXPECT_TRUE(A()->tcp[client].sack_seen);
+    EXPECT_TRUE(B()->tcp[server].sack_seen);
+
+    std::string sent(120000, '\0');
+
+    for(size_t i = 0; i < sent.size(); i++) sent[i] = (char)(i * 11 + i / 777);
+
+    unsigned           data = 0, lost = 0, sacks = 0, most_early = 0, again = 0, small = 0;
+    std::set<uint32_t> seen;
+    auto               lose = [&](int to, const std::vector<uint8_t> &f)
+    {
+        if(to == 1 && PayloadOf(f))
+        {
+            uint32_t seq = net_get32(f.data() + 14 + (f[14] & 15) * 4 + 4);
+
+            if(!seen.insert(seq).second) again++;
+
+            if(PayloadOf(f) < 1460 && seq + PayloadOf(f) != A()->tcp[client].iss + 1 + sent.size()) small++;
+
+            if(++data == 20 && !lost++) return true;  // The 20th segment, once.
+        }
+
+        // B's ACKs meanwhile say what came after the gap: two NOPs, then the SACK option.
+        if(to == 0 && !PayloadOf(f))
+        {
+            const uint8_t *t = f.data() + 14 + (f[14] & 15) * 4;
+
+            if((t[12] >> 4) * 4 > 20 && t[20] == 1 && t[21] == 1 && t[22] == 5)
+            {
+                sacks++;
+                EXPECT_EQ(net_get32(t + 8), B()->tcp[server].rcv_nxt);
+                EXPECT_TRUE((int32_t)(net_get32(t + 24) - net_get32(t + 8)) > 0);
+            }
+        }
+
+        if(B()->tcp[server].early_count > most_early) most_early = B()->tcp[server].early_count;
+
+        return false;
+    };
+
+    size_t at = 0;
+
+    for(int round = 0; round < 2000 && net_tcp_readable(B(), server) < sent.size(); round++)
+    {
+        if(at < sent.size())
+        {
+            int n = net_tcp_send(A(), client, sent.data() + at, sent.size() - at);
+
+            ASSERT_GE(n, 0);
+            at += (size_t)n;
+        }
+
+        Pump(lose);
+        Advance(NET_TICK_MS, lose);
+    }
+
+    // What came after the gap was kept, as one run, and told; only the lost segment went twice, not all those after
+    // it. And no segment but the last went short of the MSS while others were on their way (RFC 1122, 4.2.3.4).
+    EXPECT_EQ(1u, lost);
+    EXPECT_EQ(1u, most_early);
+    EXPECT_GT(sacks, 0u);
+    EXPECT_EQ(1u, again);
+    EXPECT_EQ(0u, small);
+    EXPECT_EQ((sent.size() + 1459) / 1460 + 1, data);
+    EXPECT_EQ(0, B()->tcp[server].early_count);
+    EXPECT_EQ(sent, Read(B(), server));
 }

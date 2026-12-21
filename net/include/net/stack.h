@@ -166,8 +166,12 @@ extern "C"
 #define NET_UDP_HEADER 8
 
 #define NET_TCP_CONNECTIONS 16
-#define NET_TCP_BUFFER      16384  ///< Each way, per connection.
+#define NET_TCP_BUFFER      262144  ///< Each way, per connection.
 #define NET_TCP_HEADER      20
+#define NET_TCP_WSCALE      2   ///< The window's scale offered (RFC 7323): windows of up to 65535 << 2, the buffer.
+#define NET_TCP_ACK_DELAY   40  ///< A lone segment's ACK waits at most this long, in ms, and for the tick after it.
+#define NET_TCP_HOLES       8   ///< Runs of data that came after a gap, kept until the gap is filled.
+#define NET_TCP_SACK_BLOCKS 3   ///< Of them, how many an ACK tells the peer of (RFC 2018).
 
     typedef enum
     {
@@ -212,16 +216,31 @@ extern "C"
 
         // Sending.
         uint32_t iss, snd_una, snd_nxt, snd_wnd, snd_wl1, snd_wl2, snd_max;
-        uint32_t send_base;  ///< The sequence number of send_buffer[0].
+        uint32_t send_base;  ///< The sequence number of the first byte kept, at send_head.
         uint16_t mss;
-        uint8_t *send_buffer;
-        uint32_t send_length;
+        uint8_t *send_buffer;  ///< A ring.
+        uint32_t send_head, send_length;
+        uint8_t  snd_scale;  ///< The peer's windows are shifted by it (RFC 7323), 0 when either side has none.
 
         // Receiving.
         uint32_t irs, rcv_nxt;
         uint8_t *receive_buffer;
         uint32_t receive_head, receive_length;
-        uint32_t window_sent;  ///< The window last advertised.
+        uint32_t window_sent;  ///< The window last advertised, in bytes.
+        uint32_t rcv_adv;      ///< The window's right edge last advertised.
+        uint8_t  rcv_scale;    ///< The windows advertised are shifted by it, 0 when the peer has no window scale.
+        bool     scale_seen;   ///< The peer's SYN had the window scale option.
+        uint8_t  ack_pending;  ///< Segments taken and not acknowledged yet (RFC 1122's delayed ACK).
+        bool     sack_seen;    ///< The peer's SYN permitted selective acknowledgements (RFC 2018).
+
+        /** What came after a gap, already in the receive buffer past rcv_nxt; the run that last grew is first. */
+        struct
+        {
+            uint32_t start, end;  ///< Sequence numbers: the first byte, and the one after the last.
+        } early[NET_TCP_HOLES];
+
+        uint8_t  early_count;
+        uint64_t ack_at;  ///< When their ACK goes at the latest.
 
         // Timers and congestion.
         uint64_t rto_at;  ///< 0 when off.
