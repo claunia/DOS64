@@ -1340,8 +1340,8 @@ List: each task names the interrupt functions it comes from, whose entries are r
         2Dh), started with `MOUSE=`'s sensitivity and profile
 
 **Exit criteria:** programs open files with sharing modes and lock their ranges, print on a server's printer, play
-audio CDs, show their own prompt for a single floppy drive's other letter, set the clock's alarm and wake the computer
-at a time, and use the mouse driver's later calls; DOS64 shows its logo while it starts.
+audio CDs, show their own prompt for a single floppy drive's other letter, wake the computer at a time, and use the
+mouse driver's later calls; DOS64 shows its logo while it starts.
 
 ---
 
