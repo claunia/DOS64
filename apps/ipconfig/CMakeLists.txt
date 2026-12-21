@@ -21,6 +21,6 @@
 cmake_minimum_required(VERSION 3.25)
 project(ipconfig LANGUAGES C)
 
-add_executable(ipconfig ipconfig.c)
+add_executable(ipconfig ipconfig.c wifi.c)
 target_compile_options(ipconfig PRIVATE -Wall -Wextra)
 set_target_properties(ipconfig PROPERTIES OUTPUT_NAME IPCONFIG SUFFIX ".EXE" C_STANDARD 17)

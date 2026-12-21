@@ -10,16 +10,36 @@ IPCONFIG [/ALL | /RELEASE [adapter] | /RENEW [adapter]]
     /RENEW    Gets a new DHCP lease for an adapter, or for every adapter.
 
 With no option, shows the address, subnet mask and default gateway of each
-adapter.
+adapter, and for a Wi-Fi card the network joined, its signal and security.
 .page Notes
 Adapters are named as DOS64 names them: eth0, eth1 and so on, in the order
 their drivers found the cards. The switches may start with - or /.
 
+A Wi-Fi card that has joined a network is a network adapter too, shown as
+"Wireless LAN adapter" with its addresses and, above them:
+  Wi-Fi Interface  The Wi-Fi card, as wlan0, and its driver.
+  Network (SSID)   The network joined, '?' for characters it cannot show.
+  Channel          Its channel and band, 2.4, 5 or 6 GHz.
+  Signal           In dBm: excellent from -55, good from -67, fair from
+                   -75, weak below.
+  Security         Open, WPA2-Personal or WPA3-Personal.
+  Data Rate        The rate data is sent at.
+  Connected For    How long it has been connected.
+A Wi-Fi card that has joined no network has no address: it is shown by its
+own name, wlan0, as "Media disconnected", with its Wi-Fi State: not
+joined, searching for the network, authenticating, associating, checking
+the passphrase, or why its join failed or its connection ended (a wrong
+passphrase, the network not found...), and the network it tried. /RELEASE
+and /RENEW take the Wi-Fi card's name too, as wlan0, for its adapter.
+
 /ALL adds the host name, each adapter's driver, its physical (MAC) address,
 whether it uses DHCP, the DHCP server, the DNS servers, the time (NTP)
 servers the lease gave, when the lease expires, and how many packets and
-bytes it has sent and received. An
-adapter whose cable is not connected shows "Media disconnected".
+bytes it has sent and received. An adapter whose cable is not connected
+shows "Media disconnected". For a Wi-Fi card, /ALL adds the access point
+(BSSID), the channel's frequency, the 802.11 frames received, sent and not
+sent, the data frames received, sent and dropped, and those refused as not
+decrypted or replayed; for one not joined, the networks it heard.
 
 Each card's address comes from \DOS64\NET.CFG, which may give each card a
 fixed address or DHCP in a Protocol TCPIP section of its own. Without that
@@ -36,9 +56,11 @@ machine's cards need.
 Exit codes:
   0  Done.
   1  A parameter was wrong, the adapter does not exist or has a fixed
-     address, or the DHCP server did not answer.
+     address, the Wi-Fi card named has joined no network, or the DHCP
+     server did not answer.
 
-Related: <PING>, <NET>, <INSTALLHW>, <E1000.SYS>, <USBNET.SYS>
+Related: <PING>, <NET>, <INSTALLHW>, <E1000.SYS>, <USBNET.SYS>,
+<RTL8XXXU.SYS>
 .page Examples
   IPCONFIG
     Shows each adapter's address, subnet mask and default gateway.
@@ -48,6 +70,10 @@ Related: <PING>, <NET>, <INSTALLHW>, <E1000.SYS>, <USBNET.SYS>
 
   IPCONFIG /RENEW eth0
     Asks the DHCP server for a new lease for the first adapter.
+
+  IPCONFIG /RENEW wlan0
+    Asks for a new lease for the adapter the first Wi-Fi card is, once it
+    has joined a network (NET JOIN).
 
   IPCONFIG /RELEASE
     Gives every adapter's DHCP lease back; IPCONFIG /RENEW gets new

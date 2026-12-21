@@ -21,13 +21,29 @@
  * @brief IPCONFIG: shows the network interfaces' TCP/IP configuration, and gives back or renews DHCP leases.
  *
  * IPCONFIG [/ALL | /RELEASE [adapter] | /RENEW [adapter]], as Microsoft's TCP/IP's IPCONFIG. Adapters are named as
- * DOS64 names them: eth0, eth1 and so on.
+ * DOS64 names them: eth0, eth1 and so on. A Wi-Fi card that has joined a network is a "Wireless LAN adapter", with the
+ * network, signal and security beside its addresses; one that has not is shown by its own name, wlan0, disconnected
+ * (wifi.c).
  */
 
 #include <dos64/dos64.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
+
+#include "wifi.h"
+
+#define WIFI_CARDS 8
+
+/** A Wi-Fi card, and its connection. */
+typedef struct
+{
+    dos64_wifi_interface info;
+    dos64_wifi_state     state;
+} wifi_card;
+
+static wifi_card wifi_cards[WIFI_CARDS];
+static unsigned  wifi_count;
 
 static void usage(void)
 {
@@ -38,24 +54,68 @@ static void usage(void)
          "    /RENEW    Gets a new DHCP lease for an adapter, or for every adapter.\n"
          "\n"
          "With no option, shows the address, subnet mask and default gateway of each\n"
-         "adapter.");
+         "adapter, and for a Wi-Fi card the network joined, its signal and security.");
+}
+
+/** Reads the Wi-Fi cards and their connections. */
+static void read_wifi(void)
+{
+    wifi_count = 0;
+
+    for(unsigned n = 0; wifi_count < WIFI_CARDS; n++)
+    {
+        wifi_card *card = &wifi_cards[wifi_count];
+
+        memset(card, 0, sizeof(*card));
+        card->info.size  = sizeof(card->info);
+        card->state.size = sizeof(card->state);
+
+        if(dos64_wifi_interface_info(n, &card->info) < 0) break;
+
+        // The connection tells which network interface the card is, if any.
+        if(dos64_wifi_state_info(n, &card->state) < 0)
+        {
+            memset(&card->state, 0, sizeof(card->state));
+            card->state.net_index = -1;
+        }
+
+        wifi_count++;
+    }
+}
+
+/** The Wi-Fi card that network interface @p n is, or NULL. */
+static const wifi_card *wifi_of(unsigned n)
+{
+    for(unsigned k = 0; k < wifi_count; k++)
+        if(wifi_cards[k].state.net_index >= 0 && (unsigned)wifi_cards[k].state.net_index == n) return &wifi_cards[k];
+
+    return NULL;
+}
+
+static void print_line(void *context, const char *line)
+{
+    (void)context;
+    puts(line);
+}
+
+/** The Wi-Fi cards that have joined no network, so are no network interface. */
+static void show_disconnected(bool all)
+{
+    for(unsigned k = 0; k < wifi_count; k++)
+        if(wifi_cards[k].state.net_index < 0)
+            ipconfig_wifi_disconnected(&wifi_cards[k].info, &wifi_cards[k].state, all, print_line, NULL);
 }
 
 static void ipv4(uint32_t address)
 { printf("%u.%u.%u.%u\n", address >> 24, address >> 16 & 255, address >> 8 & 255, address & 255); }
 
-/** Pads @p text with dots to the column, dots on even columns as IPCONFIG lines its values up. */
+/** Prints @p text padded with dots to the column of the values. */
 static void label(const char *text)
 {
-    char   padded[37];
-    size_t length = strlen(text);
+    char line[64];
 
-    memcpy(padded, text, length);
-
-    for(size_t i = length; i < 36; i++) padded[i] = i % 2 ? ' ' : '.';
-
-    padded[36] = '\0';
-    printf("        %s: ", padded);
+    ipconfig_line(line, sizeof(line), text, "");
+    fputs(line, stdout);
 }
 
 static void duration(uint32_t seconds)
@@ -76,9 +136,9 @@ static void duration(uint32_t seconds)
         printf("in %u minutes\n", minutes ? minutes : 1);
 }
 
-static void show(const dos64_net_interface *i, bool all)
+static void show(const dos64_net_interface *i, bool all, const wifi_card *wifi)
 {
-    printf("\nEthernet adapter %s:\n\n", i->name);
+    printf("\n%s adapter %s:\n\n", wifi ? "Wireless LAN" : "Ethernet", i->name);
 
     if(!i->link)
     {
@@ -92,12 +152,14 @@ static void show(const dos64_net_interface *i, bool all)
     if(all)
     {
         label("Description");
-        printf("%s network card\n", i->driver);
+        printf("%s %s card\n", i->driver, wifi ? "Wi-Fi" : "network");
         label("Physical Address");
         printf("%02X-%02X-%02X-%02X-%02X-%02X\n", i->mac[0], i->mac[1], i->mac[2], i->mac[3], i->mac[4], i->mac[5]);
         label("Dhcp Enabled");
         puts(i->dhcp ? "Yes" : "No");
     }
+
+    if(wifi) ipconfig_wifi_joined(&wifi->info, &wifi->state, all, print_line, NULL);
 
     if(i->link || i->address)
     {
@@ -157,6 +219,16 @@ static void show(const dos64_net_interface *i, bool all)
     printf("%llu received, %llu sent\n", (unsigned long long)i->rx_packets, (unsigned long long)i->tx_packets);
     label("Bytes");
     printf("%llu received, %llu sent\n", (unsigned long long)i->rx_bytes, (unsigned long long)i->tx_bytes);
+
+    if(wifi) ipconfig_wifi_counters(&wifi->info, &wifi->state, print_line, NULL);
+}
+
+/** Whether @p adapter names network interface @p n: by its name, or by its Wi-Fi card's, as wlan0. */
+static bool names(const char *adapter, unsigned n, const dos64_net_interface *info)
+{
+    const wifi_card *wifi = wifi_of(n);
+
+    return !dos64_stricmp(adapter, info->name) || (wifi && !dos64_stricmp(adapter, wifi->info.name));
 }
 
 /** Releases or renews the leases of @p adapter, or of every adapter when it is NULL. */
@@ -166,13 +238,15 @@ static int lease(int action, const char *adapter)
     bool                found  = false;
     int                 status = 0;
 
+    read_wifi();
+
     for(unsigned n = 0;; n++)
     {
         info.size = sizeof(info);
 
         if(dos64_net_interface_info(n, &info) < 0) break;
 
-        if(adapter && dos64_stricmp(adapter, info.name)) continue;
+        if(adapter && !names(adapter, n, &info)) continue;
 
         found = true;
 
@@ -204,6 +278,14 @@ static int lease(int action, const char *adapter)
 
     if(adapter && !found)
     {
+        for(unsigned k = 0; k < wifi_count; k++)
+            if(!dos64_stricmp(adapter, wifi_cards[k].info.name))
+            {
+                printf("\nThe Wi-Fi adapter %s has joined no network: it has no DHCP lease to %s.\n", adapter,
+                       action == DOS64_DHCP_RELEASE ? "release" : "renew");
+                return 1;
+            }
+
         printf("\nThere is no adapter named %s.\n", adapter);
         return 1;
     }
@@ -211,6 +293,7 @@ static int lease(int action, const char *adapter)
     if(status == 0)
     {
         puts("\nDOS64 IP Configuration");
+        read_wifi();
 
         for(unsigned n = 0;; n++)
         {
@@ -218,8 +301,10 @@ static int lease(int action, const char *adapter)
 
             if(dos64_net_interface_info(n, &info) < 0) break;
 
-            if(!adapter || !dos64_stricmp(adapter, info.name)) show(&info, false);
+            if(!adapter || names(adapter, n, &info)) show(&info, false, wifi_of(n));
         }
+
+        if(!adapter) show_disconnected(false);
     }
 
     return status;
@@ -250,6 +335,7 @@ int main(int argc, char **argv)
     }
 
     puts("\nDOS64 IP Configuration");
+    read_wifi();
 
     dos64_net_interface info;
     unsigned            n = 0;
@@ -267,10 +353,12 @@ int main(int argc, char **argv)
             puts(info.host_name[0] ? info.host_name : "");
         }
 
-        show(&info, all);
+        show(&info, all, wifi_of(n));
     }
 
-    if(n == 0)
+    show_disconnected(all);
+
+    if(n == 0 && wifi_count == 0)
         puts("\nNo network adapter: load the driver of one with DEVICE= or DEVLOAD, such as C:\\DOS64\\VIRTIO.SYS.");
 
     return 0;
