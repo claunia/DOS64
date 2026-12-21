@@ -1431,8 +1431,11 @@ find and join first. The drivers take their devices' firmware from linux-firmwar
       first Wi-Fi task
 - [ ] Wi-Fi over USB: a driver for TP-Link's TL-WN725N (`0bda:8179`, Realtek's RTL8188EUS, 802.11n at 2.4 GHz, one
       stream; Linux's `rtl8xxxu`), with linux-firmware's firmware for it, as the RTL8811CU's
+- [ ] Wi-Fi over USB: Realtek's 802.11n WLAN Adapter (`0bda:8176`, the RTL8188CUS, 802.11n at 2.4 GHz, one stream;
+      seen on real hardware), in the TL-WN725N's driver, as Linux's `rtl8xxxu` takes both, with linux-firmware's
+      `rtlwifi/rtl8192cufw_TMSC.bin`
 
-**Exit criteria:** on real hardware, each of the three adapters lists the networks in range, joins a WPA2 and a WPA3
+**Exit criteria:** on real hardware, each of the adapters lists the networks in range, joins a WPA2 and a WPA3
 network from `NET` and from `NET.CFG` when DOS64 starts, gets an address by DHCP and answers PING; `IPCONFIG` shows
 the network joined.
 
