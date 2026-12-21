@@ -70,6 +70,9 @@ extern void (*work_idle_hook)(void);
 void work_busy_enter(void);
 void work_busy_leave(void);
 
+/** Whether a file system operation or a command to a drive waits halfway: work that reads a drive waits too. */
+bool work_is_busy(void);
+
 /** Runs queued work and halts the CPU until the next interrupt, forever. */
 _Noreturn void kernel_idle(void);
 

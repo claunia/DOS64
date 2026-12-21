@@ -1287,6 +1287,19 @@ List: each task names the interrupt functions it comes from, whose entries are r
 - [ ] CD audio: MSCDEX's audio requests (INT 2Fh AX=1510h: play, stop, resume, the table of contents, the position
       playing, the volume of each channel) as a DOS64 call for ATAPI and USB drives, the VDM's CD audio for games that
       play their music from the disc, and a CD player program
+  - [x] The kernel: `DOS64_SYS_CD_AUDIO` on a CD drive's block device: its table of contents, playing a range of
+        sectors, pause, resume, stop, the position, and the volume of each channel. The audio sectors are read with
+        READ CD and played on the sound card in a stream of the kernel's, mixed with the rest at the CD volume; the
+        drive's PLAY AUDIO MSF, PAUSE/RESUME, STOP and READ SUB-CHANNEL play it where they cannot be read or no sound
+        card is loaded (D267). Unit tests with a simulated drive; the SDK's documentation
+  - [ ] The VDM: MSCDEX's audio requests on DOS64's CD drives (IOCTL input and output's audio status, table of
+        contents, Q channel and volume, and the play, stop and resume requests of INT 2Fh AX=1510h), through DOSBox's
+        MSCDEX by a `CDROM_Interface` of DOS64's
+  - [ ] A CD player program: tracks, play, pause, stop, next and previous, the position and the volume, on lib/tui,
+        with its HELP topic and `/?`
+  - [ ] LEMU: CD audio in LEMU's QEMU (CUE/BIN images with audio tracks, READ CD of their sectors, PLAY AUDIO through
+        QEMU's audio), outside DOS64's repository, then a LEMU scenario that hears the kernel, the VDM and the player
+        play a track with LEMU's sound tool
 - [ ] The prompt for a single floppy drive's other letter: as INT 2Fh AX=4A00h let a program show it, a program can be
       told when the drive is to change from A: to B: and back and show its own "Insert diskette for drive B:", rather
       than the kernel's line on the console breaking a full-screen screen

@@ -47,6 +47,8 @@ dos64_add_kernel_image(kernel
     src/arch/user.c
     src/block/bcache.c
     src/block/cache.c
+    src/block/cdaudio.c
+    src/block/cdplay.c
     src/block/block.c
     src/block/partitions.c
     src/bus/pci.c

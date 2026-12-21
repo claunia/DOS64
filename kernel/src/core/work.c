@@ -114,6 +114,8 @@ void work_busy_enter(void) { busy++; }
 
 void work_busy_leave(void) { busy--; }
 
+bool work_is_busy(void) { return busy != 0; }
+
 void kernel_wait(void)
 {
     work_run_pending();

@@ -788,6 +788,29 @@ extern "C"
 #define DOS64_SYS_SET_LABEL  0x0703  ///< (drive, label)
 
 /**
+ * (drive, 1 for A:; DOS64_CD_*; argument; second): a CD drive's audio, as MSCDEX's audio requests gave it (D267). The
+ * audio sectors are read and played on the sound card, mixed with the rest at the CD volume, or, where the drive cannot
+ * read them or no sound card is loaded, played by the drive itself to its own output. Sectors are logical block
+ * addresses, 75 a second: MSF 00:02:00 is sector 0. DOS64_E_INVALID_DRIVE for a drive that is not a CD drive,
+ * DOS64_E_NOT_READY without a disc, DOS64_E_INVALID_PARAMETER for a range off the disc.
+ */
+#define DOS64_SYS_CD_AUDIO 0x0704
+
+#define DOS64_CD_TOC    0  ///< (dos64_cd_toc *): the disc's table of contents, read again from the disc.
+#define DOS64_CD_PLAY   1  ///< (first sector, sectors): plays them, stopping what played.
+#define DOS64_CD_STOP   2  ///< Stops, forgetting where it was.
+#define DOS64_CD_PAUSE  3  ///< Pauses, keeping where it was.
+#define DOS64_CD_RESUME 4  ///< Plays on from where it paused.
+#define DOS64_CD_STATUS 5  ///< (dos64_cd_audio_status *)
+#define DOS64_CD_VOLUME 6  ///< (left | right << 8, each 0 to 255): each channel's volume, 255 at first.
+
+#define DOS64_CD_STOPPED 0
+#define DOS64_CD_PLAYING 1
+#define DOS64_CD_PAUSED  2
+
+#define DOS64_CD_TRACK_DATA 0x04  ///< dos64_cd_track.control: a data track; audio tracks have it clear.
+
+/**
  * (drive, 1 for A:; path): makes the drive a SUBST drive for a directory of another drive, as SUBST does; a path on a
  * SUBST drive means the directory on its host. DOS64_E_INVALID_DRIVE when the letter is past LASTDRIVE or already in
  * use, DOS64_E_PATH_NOT_FOUND when the directory does not exist.
@@ -2403,6 +2426,40 @@ extern "C"
         uint8_t  enabled;        ///< 0 after DOS64_SYS_MOUSE_DISABLE.
         int32_t  width, height;  ///< The virtual screen: coordinates go from 0 to width - 1 and height - 1.
     } dos64_mouse_info;
+
+    /** A track of a CD's table of contents. */
+    typedef struct
+    {
+        uint32_t start;    ///< Its first sector.
+        uint8_t  number;   ///< 1 to 99.
+        uint8_t  control;  ///< The Q channel's control bits: DOS64_CD_TRACK_DATA, and 0x01 pre-emphasis.
+        uint8_t  reserved[2];
+    } dos64_cd_track;
+
+    /** A CD's table of contents, as DOS64_CD_TOC gives it. */
+    typedef struct
+    {
+        uint32_t       size;  ///< Of this structure, set by the caller.
+        uint8_t        first, last;
+        uint8_t        reserved[2];
+        uint32_t       lead_out;    ///< The sector after the last track: the disc's length.
+        dos64_cd_track tracks[99];  ///< tracks[0] is the first track's, up to the last's.
+    } dos64_cd_toc;
+
+    /** What a CD drive plays, as DOS64_CD_STATUS gives it. */
+    typedef struct
+    {
+        uint32_t size;   ///< Of this structure, set by the caller.
+        uint8_t  state;  ///< DOS64_CD_STOPPED, PLAYING or PAUSED.
+        uint8_t  track, index;
+        uint8_t  digital;      ///< 1 when it plays on the sound card, 0 when the drive plays it.
+        uint32_t position;     ///< The sector playing.
+        uint32_t relative;     ///< Sectors into the track.
+        uint32_t start, end;   ///< The range PLAY gave, the end the sector after it.
+        uint8_t  left, right;  ///< Each channel's volume, 0 to 255.
+        uint8_t  reserved[2];
+        int32_t  error;  ///< The last error playing met, a negated DOS64_E_* code, or 0.
+    } dos64_cd_audio_status;
 
     /** What DOS64_SYS_NET_USE connects. */
     typedef struct

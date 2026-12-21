@@ -4811,3 +4811,32 @@ redirection list, drives then printers, and AX=5F03h and 5F04h to NET USE's call
 password the program gives. A drive connected that way is mounted in the VDM at once, and one disconnected taken away;
 a disk with no letter, which DOS let a program reach by its name, is refused, as DOS64's drives all have one. The user
 data AX=5F03h gives each entry the VDM keeps for AX=5F02h.
+
+### D267: A CD's audio is read and played on the sound card, the drive playing it only as a fallback
+
+2026-12-21. MSCDEX's audio requests had the drive play its audio, which came out of the drive's analog output and
+reached the sound card through a cable. USB drives and most machines now have no such cable, so `DOS64_SYS_CD_AUDIO`
+reads the audio sectors instead, with READ CD, and plays them in a stream of the kernel's on the default sound card:
+2352 bytes a sector, 16-bit stereo at 44.1 kHz, 75 sectors a second. The drive's own commands, PLAY AUDIO MSF,
+PAUSE/RESUME, STOP PLAY/SCAN and READ SUB-CHANNEL, are kept for a drive that cannot read audio sectors or a computer
+without a sound card; the audio control mode page sets the drive's volume either way.
+
+- **One player a drive.** `kernel/src/block/cdaudio.c` holds the logic, on the drive's SCSI commands and the stream as
+  calls, so that its tests stand in for both; `cdplay.c` gives each CD drive letter a player on its block device the
+  first time it is asked for, ATAPI and USB alike, as both pass SCSI commands through.
+- **Filling the stream.** The stream holds a second. While a player plays on the card, the timer asks every 50 ms for
+  the streams to be filled; the deferred work reads only when no disk operation waits halfway (`work_is_busy()`), and
+  otherwise leaves it to the next tick, so that a CD's reads never come in the middle of another command to a drive.
+  A program that keeps the processor without a system call holds the filling up, as it holds the kernel's other
+  deferred work, and the music stops once the stream runs dry.
+- **Where it plays.** On the card, the sector read last less what waits in the stream; from the drive, READ
+  SUB-CHANNEL's position. Pausing on the card closes the stream, dropping what waited, and resuming opens it again
+  from the sector paused at, so that a pause is heard at once.
+- **The kernel's own streams.** `audio.c` gained streams no process owns, which no program reaches and no process's
+  end closes; a CD's is scaled in software by the device's CD volume, which on a card's codec only reaches the analog
+  CD line, and by the channels' volumes MSCDEX's programs set (255 at first).
+- **Playing outlives the program,** as MSCDEX's did: a game's music goes on while it loads its next part.
+
+LEMU's QEMU cannot play a CD's audio: its images have no audio tracks and its ATAPI drive plays nothing. The logic is
+tested on the host with a simulated drive and sound card, the call against QEMU's drive for its table of contents and
+its refusals, and CD audio in LEMU is a task of its own.

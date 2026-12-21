@@ -66,6 +66,10 @@ HELLO.EXE` builds a program, and `bin/clang++` a C++ one.
   server's printer share, what it writes goes into a print job there (D266), which prints when the program closes
   the printer or ends; `dos64_net_printer()` prints the job now, keeps programs' output in one job, gives the setup
   string each job starts with, and turns tab expansion off, as INT 21h AX=5D07h to 5D09h and 5E02h to 5E05h did.
+- **CD audio:** `DOS64_SYS_CD_AUDIO` (D267) reads a CD drive's table of contents and plays, pauses, resumes and stops
+  a range of its sectors, with each channel's volume and where it plays, as MSCDEX's audio requests did. The audio
+  sectors are read and played on the sound card, at the CD volume MIXER sets; where the drive cannot read them, or no
+  sound card is loaded, the drive plays them itself, to its own output. Playing goes on after the program ends.
 - **TLS and cryptography:** mbedTLS 3.6, its default configuration without what needs POSIX (its sockets, timers and
   file reading), its entropy from the processor's RDSEED or RDRAND (D146). `<dos64/tls.h>` runs a TLS client over a
   DOS64 socket, checking the server's certificate against `\DOS64\CERTS\CACERT.PEM` on the boot drive, or

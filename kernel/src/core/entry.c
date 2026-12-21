@@ -38,6 +38,7 @@
 #include "audio/beep.h"
 #include "block/bcache.h"
 #include "block/block.h"
+#include "block/cdplay.h"
 #include "bus/pci.h"
 #include "console/con.h"
 #include "console/keyboard.h"
@@ -201,6 +202,7 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     mouse_syscalls_init();
     dpmi_syscalls_init();
     audio_syscalls_init();
+    cd_audio_syscalls_init();
     beep_syscalls_init();
     hwinfo_syscalls_init();
     ipstack_syscalls_init();
