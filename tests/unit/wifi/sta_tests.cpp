@@ -1320,6 +1320,23 @@ TEST(WifiStation, ChoosesTheChannelWidth)
     bss.ht_op[1] = 0x04;
     wifi_sta_width(&bss, 6, WIFI_WIDTH_40, false, &width, &center);
     EXPECT_EQ(width, 20);
+
+    // A 40 MHz intolerant access point, as 20/40 MHz coexistence asks at 2.4 GHz.
+    bss.ht_op[1] = 0x07;
+    bss.ht_cap[1] |= 0x40;
+    wifi_sta_width(&bss, 6, WIFI_WIDTH_40, false, &width, &center);
+    EXPECT_EQ(width, 20);
+    bss.ht_cap[1] &= (uint8_t)~0x40;
+
+    // A secondary channel that is not one of 2.4 GHz's: below channel 1, or above channel 13.
+    wifi_sta_width(&bss, 3, WIFI_WIDTH_40, false, &width, &center);
+    EXPECT_EQ(width, 20);
+    bss.ht_op[1] = 0x05;
+    wifi_sta_width(&bss, 11, WIFI_WIDTH_40, false, &width, &center);
+    EXPECT_EQ(width, 20);
+    wifi_sta_width(&bss, 9, WIFI_WIDTH_40, false, &width, &center);
+    EXPECT_EQ(width, 40);
+    EXPECT_EQ(center, 11);
 }
 
 TEST(WifiStation, JoinsAVhtNetworkOn80Mhz)

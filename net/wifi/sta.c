@@ -483,10 +483,16 @@ void wifi_sta_width(const wifi_bss *bss, uint8_t channel, uint8_t widths, bool v
 
     if(!(widths & WIFI_WIDTH_40) || !bss->ht || !bss->ht_op_valid) return;
 
-    // The HT Operation's secondary channel, above (1) or below (3), any width allowed, and 40 MHz in its capabilities.
+    // The HT Operation's secondary channel, above (1) or below (3), any width allowed, and 40 MHz in its capabilities;
+    // not when the access point is 40 MHz intolerant, as 20/40 MHz coexistence asks at 2.4 GHz, nor when the secondary
+    // channel, 4 channels away, is not one of 2.4 GHz's, 1 to 13.
     unsigned secondary = bss->ht_op[1] & 3;
 
-    if((secondary != 1 && secondary != 3) || !(bss->ht_op[1] & 0x04) || !(bss->ht_cap[0] & 0x02)) return;
+    if((secondary != 1 && secondary != 3) || !(bss->ht_op[1] & 0x04) || !(bss->ht_cap[0] & 0x02) ||
+       (bss->ht_cap[1] & 0x40))
+        return;
+
+    if(channel <= 14 && (secondary == 1 ? channel + 4 > 13 : channel < 5)) return;
 
     *width  = 40;
     *center = (uint8_t)(secondary == 1 ? channel + 2 : channel - 2);
