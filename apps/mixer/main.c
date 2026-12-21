@@ -1016,9 +1016,9 @@ static void draw_vdm(void)
     }
 
     tui_text(&m.screen, p.row + p.rows - 3, p.column + 2, p.columns - 4,
-             "DOS programs started after F2 saves take these. A program's own settings,", t->dialog, true);
+             "DOS programs started after F2 saves take these settings; a program's", t->dialog, true);
     tui_text(&m.screen, p.row + p.rows - 2, p.column + 2, p.columns - 4,
-             "NAME.VDM beside it or PROGRAMS\\NAME.INI in \\DOS64\\VDM, override them.", t->dialog, true);
+             "NAME.VDM beside it, or \\DOS64\\VDM\\PROGRAMS\\NAME.INI, overrides them.", t->dialog, true);
 }
 
 /** Moves the focused setting to its next or previous choice. */
