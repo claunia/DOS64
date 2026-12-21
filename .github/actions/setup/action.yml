@@ -1,0 +1,75 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# This file is part of DOS64.
+# Copyright (c) 2026 Natalia Portillo.
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+# General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <https://www.gnu.org/licenses/>.
+#
+# The build's host: room on the runner's disk, LLVM's clang and lld, the tools the build runs, and ccache.
+
+name: Set up DOS64's build host
+description: Frees disk space, installs LLVM, the build's tools and ccache, and puts them first on the PATH.
+
+inputs:
+  llvm-version:
+    description: LLVM's major version, from apt.llvm.org
+    required: true
+  ccache-version:
+    description: ccache's version, from its GitHub release
+    required: true
+  ccache-sha256:
+    description: The SHA-256 of ccache's musl-static Linux archive
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # The runner's preinstalled SDKs DOS64 does not use: the build and its sources need some 15 GB.
+    - name: Free disk space
+      shell: bash
+      run: |
+        sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+        df -h /
+
+    - name: Install LLVM ${{ inputs.llvm-version }} and the build's tools
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends ninja-build python3 patch gawk mtools dosfstools xorriso \
+          p7zip-full acpica-tools ruby-asciidoctor-pdf
+        curl -fsSL -o "$RUNNER_TEMP/llvm.sh" https://apt.llvm.org/llvm.sh
+        sudo bash "$RUNNER_TEMP/llvm.sh" "${{ inputs.llvm-version }}"
+        sudo apt-get install -y --no-install-recommends "lld-${{ inputs.llvm-version }}" \
+          "llvm-${{ inputs.llvm-version }}"
+        echo "/usr/lib/llvm-${{ inputs.llvm-version }}/bin" >> "$GITHUB_PATH"
+
+    - name: Install ccache ${{ inputs.ccache-version }}
+      shell: bash
+      run: |
+        name="ccache-${{ inputs.ccache-version }}-linux-x86_64-musl-static"
+        curl -fsSL -o "$RUNNER_TEMP/$name.tar.xz" \
+          "https://github.com/ccache/ccache/releases/download/v${{ inputs.ccache-version }}/$name.tar.xz"
+        echo "${{ inputs.ccache-sha256 }}  $RUNNER_TEMP/$name.tar.xz" | sha256sum -c -
+        tar -xJf "$RUNNER_TEMP/$name.tar.xz" -C "$RUNNER_TEMP"
+        mkdir -p "$RUNNER_TEMP/bin"
+        cp "$RUNNER_TEMP/$name/ccache" "$RUNNER_TEMP/bin/"
+        echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+    - name: Show the tools
+      shell: bash
+      run: |
+        clang --version
+        ld.lld --version
+        ccache --version
+        cmake --version
