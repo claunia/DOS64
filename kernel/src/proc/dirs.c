@@ -37,6 +37,7 @@
 #include "fs/vfs.h"
 #include "mm/kheap.h"
 #include "proc/append.h"
+#include "proc/critical.h"
 #include "proc/dirs.h"
 #include "proc/process.h"
 #include "proc/protect.h"
@@ -104,6 +105,9 @@ static int64_t search_next(search *s, dos64_find_data *out)
 
             return user_write(out, &data, sizeof(data));
         }
+
+    // A disk that fails while its directory is read asks the user, as DOS did: "Not ready reading drive A".
+    if(status == FS_IO_ERROR) critical_note(s->drive, NULL, false, 0);
 
     return status == FS_END ? SYSCALL_ERROR(DOS64_E_NO_MORE_FILES) : syscall_fs_error(status);
 }

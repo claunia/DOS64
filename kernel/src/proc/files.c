@@ -203,8 +203,14 @@ static int64_t open_path(const char *path, uint32_t mode, uint8_t attributes, co
         if(status == FS_OK && !volume->driver->create) status = FS_READ_ONLY;
 
         if(status == FS_OK)
+        {
             status = volume->driver->create(volume, &directory, name,
                                             attributes & (FS_ATTR_READ_ONLY | FS_ATTR_HIDDEN | FS_ATTR_SYSTEM), &entry);
+
+            // The device failed as the entry was made: its own critical error, as "Write protect error writing
+            // drive A".
+            if(status == FS_IO_ERROR) critical_note(drive, NULL, true, 0);
+        }
 
         made = status == FS_OK;
     }
@@ -244,7 +250,8 @@ static int64_t open_path(const char *path, uint32_t mode, uint8_t attributes, co
         {
             sft_release(f);
 
-            if(writing && status == FS_READ_ONLY && on_floppy(drive)) critical_note(drive, NULL, true, 0);
+            if(writing && ((status == FS_READ_ONLY && on_floppy(drive)) || status == FS_IO_ERROR))
+                critical_note(drive, NULL, true, 0);
 
             return writing ? syscall_fs_error(status) : SYSCALL_ERROR(DOS64_E_ACCESS_DENIED);
         }

@@ -268,4 +268,11 @@ void block_scan_partitions(block_device *disk);
 /** A short English description of a status. */
 const char *block_status_text(block_status status);
 
+/**
+ * The DOS error a program gets for a status, as DOS's critical errors gave it: DOS64_E_NOT_READY without media or
+ * when the device did not answer, DOS64_E_WRITE_PROTECT, DOS64_E_SEEK for sectors past the end,
+ * DOS64_E_NOT_SUPPORTED, and DOS64_E_GENERAL_FAILURE for a device error; 0 for BLOCK_OK.
+ */
+uint16_t block_status_error(block_status status);
+
 #endif  // DOS64_KERNEL_BLOCK_BLOCK_H

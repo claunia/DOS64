@@ -66,8 +66,10 @@ void syscall_dispatch(syscall_frame *frame)
 
         for(;;)
         {
-            // What an earlier syscall noted does not count.
+            // What an earlier syscall noted does not count, nor why its sectors failed.
             if(syscall_critical) syscall_critical(NULL);
+
+            vfs_io_forget();
 
             if((result = handler(frame)) >= 0 || !syscall_critical || !syscall_critical(&result)) break;
 
@@ -127,9 +129,11 @@ int64_t syscall_fs_error(fs_status status)
             return SYSCALL_ERROR(DOS64_E_SHARING_VIOLATION);
         case FS_LOCK_VIOLATION:
             return SYSCALL_ERROR(DOS64_E_LOCK_VIOLATION);
+        case FS_IO_ERROR:
+            // The device's own error: "Not ready", "Write protect error", "Seek error"...
+            return SYSCALL_ERROR(vfs_io_error());
         case FS_NOT_FS:
         case FS_CORRUPT:
-        case FS_IO_ERROR:
         default:
             return SYSCALL_ERROR(DOS64_E_GENERAL_FAILURE);
     }

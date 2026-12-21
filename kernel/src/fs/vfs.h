@@ -47,6 +47,15 @@ void vfs_set_codepage(const nls_codepage *codepage);
 /** The volume of a drive, mounting it if needed. */
 fs_status vfs_volume(int drive, fs_volume **volume);
 
+/**
+ * The DOS error for the FS_IO_ERROR a filesystem returned: why the last sector read or write it asked for failed, as
+ * block_status_error() gives it. It is forgotten once told, and is DOS64_E_GENERAL_FAILURE when nothing failed since.
+ */
+uint16_t vfs_io_error(void);
+
+/** Forgets why a sector failed before: each system call starts without a reason recorded. */
+void vfs_io_forget(void);
+
 /** Whether A: and B: are one floppy drive. */
 bool vfs_single_floppy(void);
 

@@ -76,6 +76,8 @@ static const char *error_text(uint16_t error)
             return "Not ready";
         case DOS64_E_WRITE_PROTECT:
             return "Write protect error";
+        case DOS64_E_SEEK:
+            return "Seek error";
         case DOS64_E_READ_FAULT:
             return "Read fault error";
         case DOS64_E_WRITE_FAULT:
@@ -195,9 +197,9 @@ static bool check(int64_t *result)
     uint16_t error = (uint16_t)-*result;
 
     // Only the errors DOS treated as critical.
-    if(error != DOS64_E_NOT_READY && error != DOS64_E_WRITE_PROTECT && error != DOS64_E_READ_FAULT &&
-       error != DOS64_E_WRITE_FAULT && error != DOS64_E_GENERAL_FAILURE && error != DOS64_E_SHARING_VIOLATION &&
-       error != DOS64_E_LOCK_VIOLATION)
+    if(error != DOS64_E_NOT_READY && error != DOS64_E_WRITE_PROTECT && error != DOS64_E_SEEK &&
+       error != DOS64_E_READ_FAULT && error != DOS64_E_WRITE_FAULT && error != DOS64_E_GENERAL_FAILURE &&
+       error != DOS64_E_SHARING_VIOLATION && error != DOS64_E_LOCK_VIOLATION)
         return false;
 
     process *p = process_current();

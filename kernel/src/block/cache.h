@@ -23,7 +23,9 @@
  * The cache holds whole sectors of any devices, each tagged with its device's media generation. Reads fill it from
  * the backend; writes only mark sectors dirty, and dirty sectors reach the backend when they are evicted or flushed.
  * Sectors of an older media generation are dropped, dirty or not, so nothing meant for a removed disk is written to
- * its replacement.
+ * its replacement. A dirty sector that cannot be written back stays dirty but never stops another sector's transfer:
+ * making room skips it and takes the next oldest, and when no room can be made the transfer goes to the backend
+ * around the cache, so a failure is always its own device's.
  */
 
 #ifndef DOS64_CACHE_CACHE_H
@@ -52,6 +54,11 @@ extern "C"
          * buffer, in one transfer. Without it a flush writes sector by sector.
          */
         int (*write_run)(void *context, void *device, uint64_t sector, uint32_t count, const uint8_t *const *data);
+        /**
+         * Optional: the media generation @p device is at now. A dirty sector of an older one, whose disk was changed
+         * or taken out, is dropped and counted lost instead of written back.
+         */
+        uint32_t (*generation)(void *context, void *device);
     } cache_backend;
 
     typedef struct cache_entry cache_entry;
@@ -90,10 +97,16 @@ extern "C"
     void cache_init(cache *c, cache_backend backend, cache_entry *entries, uint8_t *data, uint32_t count,
                     uint32_t sector_size);
 
-    /** Reads one sector of @p size bytes through the cache. */
+    /**
+     * Reads one sector of @p size bytes, the device's sector size, through the cache: from the backend straight into
+     * @p out when no room can be made.
+     */
     int cache_read(cache *c, void *device, uint32_t generation, uint64_t sector, uint32_t size, void *out);
 
-    /** Writes one sector of @p size bytes into the cache; it reaches the backend later. */
+    /**
+     * Writes one sector of @p size bytes, the device's sector size, into the cache; it reaches the backend later. When
+     * no room can be made it goes to the backend now.
+     */
     int cache_write(cache *c, void *device, uint32_t generation, uint64_t sector, uint32_t size, const void *in);
 
     /**

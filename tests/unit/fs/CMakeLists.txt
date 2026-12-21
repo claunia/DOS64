@@ -40,6 +40,7 @@ dos64_add_unit_test(fs_tests
         exfat_format_tests.cpp
         exfat_tests.cpp
         exfat_write_tests.cpp
+        failure_tests.cpp
         fat_format_tests.cpp
         fat_tests.cpp
         fat_write_tests.cpp

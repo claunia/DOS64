@@ -45,6 +45,9 @@ struct Backend
     int                                           reads       = 0;
     int                                           writes      = 0;
     bool                                          fail_writes = false;
+    void                      *fail_device = nullptr;  ///< Writes to it fail, as to a protected disk.
+    std::map<void *, uint32_t> generations;            ///< Each device's media generation now.
+    void *taken_out = nullptr;  ///< A failed write to it finds its disk gone, as a media check does.
 
     static int read(void *context, void *device, uint64_t sector, void *data)
     {
@@ -65,13 +68,21 @@ struct Backend
     {
         auto *self = static_cast<Backend *>(context);
 
-        if(self->fail_writes) return 5;
+        if(self->fail_writes || device == self->fail_device)
+        {
+            if(device == self->taken_out) self->generations[device]++;
+
+            return 5;
+        }
 
         self->writes++;
         self->disk[{device, sector}] = Sector((const uint8_t *)data, (const uint8_t *)data + kSector);
 
         return 0;
     }
+
+    static uint32_t generation(void *context, void *device)
+    { return static_cast<Backend *>(context)->generations[device]; }
 };
 
 struct Fixture
@@ -81,8 +92,12 @@ struct Fixture
     std::vector<uint8_t>     data;
     cache                    c{};
 
-    explicit Fixture(uint32_t count) : entries(count), data(count * kSector)
-    { cache_init(&c, {Backend::read, Backend::write, &backend}, entries.data(), data.data(), count, kSector); }
+    /** With @p generations the cache asks the backend which media generation each device is at. */
+    explicit Fixture(uint32_t count, bool generations = false) : entries(count), data(count * kSector)
+    {
+        cache_init(&c, {Backend::read, Backend::write, &backend, nullptr, generations ? Backend::generation : nullptr},
+                   entries.data(), data.data(), count, kSector);
+    }
 };
 
 Sector filled(uint8_t value) { return Sector(kSector, value); }
@@ -160,8 +175,11 @@ TEST(Cache, FailedWriteBackKeepsTheData)
     Sector  data = filled(9), out(kSector);
 
     cache_write(&f.c, A, 0, 5, kSector, data.data());
-    f.backend.fail_writes = true;
-    EXPECT_EQ(cache_read(&f.c, A, 0, 6, kSector, out.data()), 5);
+    f.backend.fail_writes  = true;
+    f.backend.disk[{A, 6}] = filled(6);
+    EXPECT_EQ(cache_read(&f.c, A, 0, 6, kSector, out.data()), 0) << "read around the cache, which has no room";
+    EXPECT_EQ(out, filled(6));
+    EXPECT_FALSE(cache_peek(&f.c, A, 0, 6, kSector, out.data()));
     EXPECT_EQ(cache_flush(&f.c, NULL), 5);
 
     f.backend.fail_writes = false;
@@ -444,4 +462,93 @@ TEST(Cache, FlushWritesNeighboursTogether)
     EXPECT_EQ(cache_dirty_count(&c), 0u);
     EXPECT_EQ((runs.backend.disk[{A, 21}]), filled(21));
     EXPECT_EQ((runs.backend.disk[{B, 11}]), filled(0xBB));
+}
+
+TEST(Cache, AFailingSectorDoesNotStopAnotherDevice)
+{
+    // A's sector cannot be written, as on a write-protected diskette; B's transfers make room past it.
+    Fixture f(2);
+    Sector  out(kSector);
+
+    f.backend.fail_device = A;
+    ASSERT_EQ(cache_write(&f.c, A, 0, 1, kSector, filled(0xA1).data()), 0);
+    ASSERT_EQ(cache_write(&f.c, B, 0, 1, kSector, filled(0xB1).data()), 0);
+    ASSERT_EQ(cache_write(&f.c, B, 0, 2, kSector, filled(0xB2).data()), 0) << "A's sector is skipped, B's written";
+    EXPECT_EQ((f.backend.disk[{B, 1}]), filled(0xB1));
+    ASSERT_EQ(cache_read(&f.c, B, 0, 3, kSector, out.data()), 0);
+    ASSERT_EQ(cache_read(&f.c, B, 0, 4, kSector, out.data()), 0);
+    EXPECT_EQ((f.backend.disk[{B, 2}]), filled(0xB2));
+
+    // A's sector still waits, and its own flush reports it.
+    EXPECT_TRUE(cache_peek(&f.c, A, 0, 1, kSector, out.data()));
+    EXPECT_EQ(out, filled(0xA1));
+    EXPECT_EQ(cache_dirty_count(&f.c), 1u);
+    EXPECT_EQ(cache_flush(&f.c, B), 0);
+    EXPECT_EQ(cache_flush(&f.c, A), 5);
+}
+
+TEST(Cache, WithoutRoomTransfersGoAroundTheCache)
+{
+    // Every entry holds a sector of A that cannot be written: B's transfers go to the backend, and succeed.
+    Fixture f(2);
+    Sector  out(kSector);
+
+    cache_write(&f.c, A, 0, 1, kSector, filled(1).data());
+    cache_write(&f.c, A, 0, 2, kSector, filled(2).data());
+    f.backend.fail_device = A;
+
+    ASSERT_EQ(cache_write(&f.c, B, 0, 7, kSector, filled(0x77).data()), 0);
+    EXPECT_EQ((f.backend.disk[{B, 7}]), filled(0x77));
+    f.backend.disk[{B, 8}] = filled(0x88);
+    ASSERT_EQ(cache_read(&f.c, B, 0, 8, kSector, out.data()), 0);
+    EXPECT_EQ(out, filled(0x88));
+    EXPECT_EQ(cache_dirty_count(&f.c), 2u);
+
+    // A's own transfer fails with A's own error.
+    EXPECT_EQ(cache_write(&f.c, A, 0, 3, kSector, filled(3).data()), 5);
+
+    f.backend.fail_device = nullptr;
+    ASSERT_EQ(cache_flush(&f.c, nullptr), 0);
+    EXPECT_EQ((f.backend.disk[{A, 1}]), filled(1));
+    EXPECT_EQ((f.backend.disk[{A, 2}]), filled(2));
+}
+
+TEST(Cache, ChangedMediaDropsDirtySectors)
+{
+    Fixture f(1, true);
+    Sector  out(kSector);
+
+    // The diskette was changed after the sector was written: making room drops it rather than writing it.
+    cache_write(&f.c, A, 0, 1, kSector, filled(1).data());
+    f.backend.generations[A] = 1;
+    ASSERT_EQ(cache_read(&f.c, B, 0, 0, kSector, out.data()), 0);
+    EXPECT_EQ(f.backend.writes, 0);
+    EXPECT_EQ(f.c.lost, 1u);
+
+    // A flush drops it too.
+    cache_write(&f.c, A, 1, 2, kSector, filled(2).data());
+    f.backend.generations[A] = 2;
+    EXPECT_EQ(cache_flush(&f.c, nullptr), 0);
+    EXPECT_EQ(f.backend.writes, 0);
+    EXPECT_EQ(f.c.lost, 2u);
+    EXPECT_EQ(cache_dirty_count(&f.c), 0u);
+}
+
+TEST(Cache, MediaTakenOutAsItIsWrittenDropsTheSector)
+{
+    // The write fails and the media check it makes finds the disk gone: the sector is not kept forever.
+    Fixture f(1, true);
+    Sector  out(kSector);
+
+    cache_write(&f.c, A, 0, 1, kSector, filled(1).data());
+    f.backend.fail_device = A;
+    f.backend.taken_out   = A;
+    ASSERT_EQ(cache_read(&f.c, B, 0, 0, kSector, out.data()), 0);
+    EXPECT_EQ(f.c.lost, 1u);
+    EXPECT_EQ(cache_dirty_count(&f.c), 0u);
+    EXPECT_TRUE(cache_peek(&f.c, B, 0, 0, kSector, out.data())) << "B's sector took the entry";
+
+    cache_write(&f.c, A, 1, 1, kSector, filled(1).data());
+    EXPECT_EQ(cache_flush(&f.c, A), 0);
+    EXPECT_EQ(f.c.lost, 2u);
 }

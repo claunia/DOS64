@@ -59,6 +59,26 @@ const char *block_status_text(block_status status)
     return "unknown error";
 }
 
+uint16_t block_status_error(block_status status)
+{
+    switch(status)
+    {
+        case BLOCK_OK:
+            return 0;
+        case BLOCK_NO_MEDIA:
+        case BLOCK_TIMEOUT:
+            return DOS64_E_NOT_READY;
+        case BLOCK_WRITE_PROTECTED:
+            return DOS64_E_WRITE_PROTECT;
+        case BLOCK_OUT_OF_RANGE:
+            return DOS64_E_SEEK;
+        case BLOCK_UNSUPPORTED:
+            return DOS64_E_NOT_SUPPORTED;
+        default:
+            return DOS64_E_GENERAL_FAILURE;
+    }
+}
+
 bool block_register(block_device *device)
 {
     if(device_count == BLOCK_MAX_DEVICES || block_find(device->name)) return false;

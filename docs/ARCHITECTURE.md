@@ -5167,3 +5167,14 @@ refuses leaves nothing behind (no registration, no drive), names longer than 15 
 cut, a taken name gives `DOS64_E_FILE_EXISTS`, and a removable device takes A: or B: when one is free, then C: up to
 LASTDRIVE. Driver ABI 13 says so, which RAMDRIVE checks to know whether it may free a refused disk. Drivers check the
 ABI they need, not the header's latest, and give `DOS64_E_NOT_SUPPORTED` with a message naming it.
+
+### D280: One disk's sector that cannot be written never stops another's transfer
+
+2026-12-21. A write-protected diskette showed that a dirty sector the disk cache could not write back stopped every
+other disk: each transfer that needed room tried to write it first and failed with its error, so creating a file on C:
+gave "Write protect error writing drive C". Now read caching, which removable disks use, writes to the device first and
+keeps the data only when the write succeeded, so a failed write leaves nothing dirty. When the cache makes room, a dirty
+sector that cannot be written stays dirty and moves to the newest end, and the next oldest is taken; with no room at
+all, the transfer goes to its device around the cache. The cache asks each disk its media generation: a dirty sector of
+an older one, of a diskette taken out or changed, is dropped and counted as lost, not written to the new one. A failed
+write to a removable disk checks its media. Every error is the error of the device the transfer was for.

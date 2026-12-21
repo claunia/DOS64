@@ -142,26 +142,71 @@ static cache_entry *lookup(cache *c, void *device, uint32_t generation, uint64_t
     return NULL;
 }
 
-/** Takes the least recently used entry, writing it back first if dirty. Returns NULL when that write fails. */
-static cache_entry *take_oldest(cache *c, int *error)
+/** Whether an entry's media generation is one its device has left: its disk was changed or taken out. */
+static bool stale(const cache *c, const cache_entry *e)
+{ return c->backend.generation && c->backend.generation(c->backend.context, e->device) != e->generation; }
+
+/**
+ * Writes a dirty entry to the backend. One of a disk that was changed or taken out, before or as it failed, is
+ * dropped instead, and counted lost: there is nowhere left to write it.
+ */
+static int write_back(cache *c, cache_entry *e)
 {
-    cache_entry *e = c->oldest;
-
-    if(!e) return NULL;
-
-    if(e->device && e->dirty)
+    if(stale(c, e))
     {
-        *error = c->backend.write(c->backend.context, e->device, e->sector, e->data);
+        forget(c, e);
+        return 0;
+    }
 
-        if(*error) return NULL;
+    int error = c->backend.write(c->backend.context, e->device, e->sector, e->data);
 
+    if(!error)
+    {
         c->writes++;
         set_dirty(c, e, false);
     }
+    else if(stale(c, e))
+    {
+        forget(c, e);
+        return 0;
+    }
 
-    forget(c, e);
+    return error;
+}
 
-    return e;
+/**
+ * Takes the least recently used entry, writing it back first if dirty. A dirty entry that cannot be written stays
+ * dirty, made the newest so it is not tried again at once, and the next oldest is taken: one device's failing sector
+ * never stops another device's transfer. Returns NULL, with the first error, when no entry can be freed.
+ */
+static cache_entry *take_oldest(cache *c, int *error)
+{
+    *error = 0;
+
+    for(uint32_t tried = 0; tried < c->count && c->oldest; tried++)
+    {
+        cache_entry *e = c->oldest;
+
+        if(e->device && e->dirty)
+        {
+            int failed = write_back(c, e);
+
+            if(failed)
+            {
+                if(!*error) *error = failed;
+
+                make_newest(c, e);
+                continue;
+            }
+        }
+
+        forget(c, e);
+        *error = 0;
+
+        return e;
+    }
+
+    return NULL;
 }
 
 int cache_read(cache *c, void *device, uint32_t generation, uint64_t sector, uint32_t size, void *out)
@@ -184,7 +229,8 @@ int cache_read(cache *c, void *device, uint32_t generation, uint64_t sector, uin
 
     e = take_oldest(c, &error);
 
-    if(!e) return error ? error : -1;
+    // Without room, straight from the backend: what kept the cache full is not this read's failure.
+    if(!e) return c->backend.read(c->backend.context, device, sector, out);
 
     // A failed read leaves the free entry where it is, the oldest, to be used first next time.
     error = c->backend.read(c->backend.context, device, sector, e->data);
@@ -213,7 +259,15 @@ int cache_write(cache *c, void *device, uint32_t generation, uint64_t sector, ui
 
         e = take_oldest(c, &error);
 
-        if(!e) return error ? error : -1;
+        // Without room, straight to the backend: what kept the cache full is not this write's failure.
+        if(!e)
+        {
+            error = c->backend.write(c->backend.context, device, sector, in);
+
+            if(!error) c->writes++;
+
+            return error;
+        }
 
         e->device     = device;
         e->generation = generation;
@@ -336,9 +390,12 @@ int cache_flush(cache *c, void *device)
 
         if(!e->device || !e->dirty || (device && e->device != device)) continue;
 
-        int error;
+        int error = 0;
 
-        if(c->backend.write_run)
+        // What was meant for a disk that was changed or taken out is dropped.
+        if(stale(c, e))
+            forget(c, e);
+        else if(c->backend.write_run)
         {
             // A sector whose neighbour before it waits too is written with it, from the first of their run.
             cache_entry *before = e->sector ? find(c, e->device, e->generation, e->sector - 1) : NULL;
@@ -346,17 +403,16 @@ int cache_flush(cache *c, void *device)
             if(before && before->dirty) continue;
 
             error = flush_run(c, e);
-        }
-        else
-        {
-            error = c->backend.write(c->backend.context, e->device, e->sector, e->data);
 
-            if(!error)
+            // A run of a disk that went as it was written is dropped too; its other sectors with the next flush.
+            if(error && stale(c, e))
             {
-                c->writes++;
-                set_dirty(c, e, false);
+                forget(c, e);
+                error = 0;
             }
         }
+        else
+            error = write_back(c, e);
 
         if(error && !first_error) first_error = error;
     }

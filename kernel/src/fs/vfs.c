@@ -80,11 +80,35 @@ static struct
 
 static const nls_codepage *active_codepage(void) { return codepage ? codepage : nls_codepage_find(437); }
 
+/**
+ * Why the last sector read or write a filesystem asked for failed. The filesystems tell only FS_IO_ERROR; the system
+ * call that returns it gives the program the error this says, as DOS's critical errors did.
+ */
+static block_status io_failure = BLOCK_ERROR;
+
+static bool device_done(block_status status)
+{
+    if(status != BLOCK_OK) io_failure = status;
+
+    return status == BLOCK_OK;
+}
+
 static bool device_read(void *context, uint64_t sector, uint32_t count, void *buffer)
-{ return bcache_read(context, sector, count, buffer) == BLOCK_OK; }
+{ return device_done(bcache_read(context, sector, count, buffer)); }
 
 static bool device_write(void *context, uint64_t sector, uint32_t count, const void *buffer)
-{ return bcache_write(context, sector, count, buffer) == BLOCK_OK; }
+{ return device_done(bcache_write(context, sector, count, buffer)); }
+
+void vfs_io_forget(void) { io_failure = BLOCK_ERROR; }
+
+uint16_t vfs_io_error(void)
+{
+    uint16_t error = block_status_error(io_failure);
+
+    io_failure = BLOCK_ERROR;
+
+    return error;
+}
 
 static void device_now(fs_time *time)
 {
@@ -311,6 +335,9 @@ fs_status vfs_volume(int index, fs_volume **volume)
 
         if(status != FS_OK)
         {
+            // A boot sector that cannot be read is DOS's "Not ready reading drive A", or its "General failure".
+            if(status == FS_IO_ERROR) critical_note(index, NULL, false, 0);
+
             m->volume = NULL;
             return status;
         }

@@ -61,11 +61,33 @@ static int backend_read(void *context, void *device, uint64_t sector, void *data
     return block_read(device, sector, 1, data);
 }
 
+/**
+ * A write to a removable disk failed: the disk is looked at now, so that one changed or taken out moves its generation
+ * on and the cache drops what it kept for it instead of keeping it to write forever.
+ */
+static block_status write_failed(block_device *disk, block_status status)
+{
+    if(status != BLOCK_OK && disk->removable)
+    {
+        block_check_media(disk);
+        disk->media_checked = timer_ticks();
+    }
+
+    return status;
+}
+
 static int backend_write(void *context, void *device, uint64_t sector, const void *data)
 {
     (void)context;
 
-    return block_write(device, sector, 1, data);
+    return write_failed(device, block_write(device, sector, 1, data));
+}
+
+static uint32_t backend_generation(void *context, void *device)
+{
+    (void)context;
+
+    return ((block_device *)device)->generation;
 }
 
 /** The disk a device belongs to, and the sector there. */
@@ -83,7 +105,7 @@ static int backend_write_run(void *context, void *device, uint64_t sector, uint3
         {
             block_status status = block_write(disk, sector + i, 1, data[i]);
 
-            if(status != BLOCK_OK) return status;
+            if(status != BLOCK_OK) return write_failed(disk, status);
         }
 
         return BLOCK_OK;
@@ -92,7 +114,7 @@ static int backend_write_run(void *context, void *device, uint64_t sector, uint3
     for(uint32_t i = 0; i < count; i++)
         base_memcpy(run_buffer + (size_t)i * disk->sector_size, data[i], disk->sector_size);
 
-    return block_write(disk, sector, count, run_buffer);
+    return write_failed(disk, block_write(disk, sector, count, run_buffer));
 }
 
 static block_device *root_of(block_device *device, uint64_t *sector)
@@ -190,8 +212,8 @@ bool bcache_init(uint32_t buffers)
 
     if(!run_buffer) run_buffer = kmalloc((size_t)CACHE_RUN_SECTORS * BCACHE_SECTOR_MAX);
 
-    cache_init(&sectors, (cache_backend){backend_read, backend_write, NULL, backend_write_run}, entries,
-               phys_to_virt(data), buffers, BCACHE_SECTOR_MAX);
+    cache_init(&sectors, (cache_backend){backend_read, backend_write, NULL, backend_write_run, backend_generation},
+               entries, phys_to_virt(data), buffers, BCACHE_SECTOR_MAX);
 
     if(!ready) timer_on_tick(on_tick);
 
@@ -347,13 +369,20 @@ block_status bcache_write(block_device *device, uint64_t sector, uint32_t count,
     if(disk->sector_size > BCACHE_SECTOR_MAX || disk->cache_mode == DOS64_CACHE_NONE)
         return block_write(disk, sector, count, buffer);
 
-    // Long writes go to the device; the cached copies of their sectors take the new data.
-    if(count >= DIRECT_SECTORS)
+    // Long writes, and every write with read caching only, go to the device first; the cached copies of their
+    // sectors take the new data only when it got there, so a sector that cannot be written never waits in the cache.
+    if(count >= DIRECT_SECTORS || disk->cache_mode == DOS64_CACHE_READ)
     {
         if((status = block_write(disk, sector, count, buffer)) != BLOCK_OK) return status;
 
         for(uint32_t i = 0; i < count; i++, in += disk->sector_size)
+        {
             cache_written(&sectors, disk, disk->generation, sector + i, disk->sector_size, in);
+
+            // Read caching keeps what was written, as a read would have.
+            if(disk->cache_mode == DOS64_CACHE_READ && count < DIRECT_SECTORS)
+                cache_fill(&sectors, disk, disk->generation, sector + i, disk->sector_size, in);
+        }
 
         return BLOCK_OK;
     }
@@ -364,9 +393,6 @@ block_status bcache_write(block_device *device, uint64_t sector, uint32_t count,
 
         if(error) return (block_status)error;
     }
-
-    // Read caching only: what is written goes to the disk now, and stays cached.
-    if(disk->cache_mode == DOS64_CACHE_READ) return (block_status)cache_flush(&sectors, disk);
 
     last_write = timer_ticks() ? timer_ticks() : 1;
 
