@@ -463,7 +463,7 @@ static int undo_repairs(char letter, bool screen, bool mono)
 
     if(!file)
     {
-        printf(letter ? "There is no ScanDisk undo file on drive %c:.\n" : "There is no ScanDisk undo file.\n", letter);
+        printf(letter ? "There is no ScanDisk undo file on drive %c.\n" : "There is no ScanDisk undo file.\n", letter);
         return 2;
     }
 
@@ -541,8 +541,8 @@ static int undo_repairs(char letter, bool screen, bool mono)
     if(ok) remove(path);
 
     snprintf(text, sizeof(text),
-             ok ? "ScanDisk undid its repairs to drive %c:.\n%llu sectors are as they were."
-                : "ScanDisk could not undo all its repairs to drive %c:.\n%llu sectors were written back.",
+             ok ? "ScanDisk undid its repairs to drive %c.\n%llu sectors are as they were."
+                : "ScanDisk could not undo all its repairs to drive %c.\n%llu sectors were written back.",
              target, (unsigned long long)restored);
 
     if(screen)
@@ -818,7 +818,7 @@ static int report_scan(scan_job *job, const scan_options *options)
 
     if(job->quit)
     {
-        printf("ScanDisk stopped on drive %c:, as SCANDISK.INI says.\n", job->letter);
+        printf("ScanDisk stopped on drive %c, as SCANDISK.INI says.\n", job->letter);
         return 3;
     }
 
@@ -890,7 +890,7 @@ static int report_scan(scan_job *job, const scan_options *options)
 
     if(!r->errors)
     {
-        printf("\nScanDisk found no problems on drive %c:.\n", job->letter);
+        printf("\nScanDisk found no problems on drive %c.\n", job->letter);
         return 0;
     }
 
@@ -898,12 +898,12 @@ static int report_scan(scan_job *job, const scan_options *options)
 
     if(!left)
     {
-        printf("\nScanDisk found and fixed %llu problem%s on drive %c:.\n", (unsigned long long)r->errors,
+        printf("\nScanDisk found and fixed %llu problem%s on drive %c.\n", (unsigned long long)r->errors,
                r->errors == 1 ? "" : "s", job->letter);
         return 0;
     }
 
-    printf("\nScanDisk found %llu problem%s on drive %c:", (unsigned long long)r->errors, r->errors == 1 ? "" : "s",
+    printf("\nScanDisk found %llu problem%s on drive %c", (unsigned long long)r->errors, r->errors == 1 ? "" : "s",
            job->letter);
 
     if(r->fixed)

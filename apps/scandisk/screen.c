@@ -342,7 +342,7 @@ static void ask_undo(ui *u)
     if(!count)
     {
         snprintf(text, sizeof(text),
-                 "ScanDisk cannot keep undo information for drive %c:,\n"
+                 "ScanDisk cannot keep undo information for drive %c,\n"
                  "there is no other drive it can write it to.",
                  job->letter);
         tui_message(&u->screen, "ScanDisk Undo", text, "OK", false);
@@ -359,7 +359,7 @@ static void ask_undo(ui *u)
     strcat(buttons, "&Skip Undo");
     snprintf(text, sizeof(text),
              "Do you want to save undo information, so that you can\n"
-             "undo the repairs ScanDisk makes to drive %c:?\n\n"
+             "undo the repairs ScanDisk makes to drive %c?\n\n"
              "It goes in %s, in the root of the drive you choose.\n"
              "SCANDISK /UNDO writes back what the repairs changed.",
              job->letter, UNDO_NAME);
@@ -750,13 +750,13 @@ int screen_scan(scan_job *job, const scan_options *options)
         draw_main(&u);
 
         if(!r->errors)
-            n = (size_t)snprintf(text, sizeof(text), "ScanDisk did not find any problems on drive %c:.", job->letter);
+            n = (size_t)snprintf(text, sizeof(text), "ScanDisk did not find any problems on drive %c.", job->letter);
         else if(!left)
-            n = (size_t)snprintf(text, sizeof(text), "ScanDisk found and fixed %llu problem%s on drive %c:.",
+            n = (size_t)snprintf(text, sizeof(text), "ScanDisk found and fixed %llu problem%s on drive %c.",
                                  (unsigned long long)r->errors, r->errors == 1 ? "" : "s", job->letter);
         else
             n = (size_t)snprintf(text, sizeof(text),
-                                 "ScanDisk found %llu problem%s on drive %c:,\nand fixed %llu of them.\n"
+                                 "ScanDisk found %llu problem%s on drive %c,\nand fixed %llu of them.\n"
                                  "The log lists them.",
                                  (unsigned long long)r->errors, r->errors == 1 ? "" : "s", job->letter,
                                  (unsigned long long)r->fixed);

@@ -69,7 +69,7 @@ AUX, which is COM1.
     forbids in its short name (not fixed)` and the lost clusters, with the totals; its Save Log button writes the log
     to `C:\SCANDISK.LOG`, which `TYPE` shows; Exit puts the screen back. With the output redirected,
     `SCANDISK E: /SURFACE /NOSUMMARY > C:\SD.TXT` writes a report instead: every area OK, the surface
-    scan OK, and `ScanDisk found no problems on drive E:.` Unit tests check much more (`FsCheck`), including the
+    scan OK, and `ScanDisk found no problems on drive E.` Unit tests check much more (`FsCheck`), including the
     images Linux's tools make.
 12. **SCANDISK repairs, and undoes them.** Keep a copy of D:'s damaged partition on the host. `SCANDISK D:` again,
     and Fix It each time. Before the first repair it offers to save undo information, with a button for each other
@@ -79,7 +79,7 @@ AUX, which is COM1.
     D: made at that time, and Undo writes back what they changed and removes the undo file: D:'s partition is again
     the same, byte for byte, as the damaged copy. `SCANDISK D: /AUTOFIX /NOSAVE /NOSUMMARY > C:\SD.TXT` then fixes
     the same problems without asking: each `(fixed)`, the lost clusters freed rather than saved, and
-    `ScanDisk found and fixed 3 problems on drive D:.`; `fsck.fat -n` finds D: clean.
+    `ScanDisk found and fixed 3 problems on drive D.`; `fsck.fat -n` finds D: clean.
 13. **Bad clusters.** Format D: as FAT16 on the host, copy a file of 70,000 bytes to it, and find a sector of the
     disk in its third cluster. Start the `blank` variant with `BAD_SECTORS=<sector>`. `SCANDISK D: /SURFACE` scans
     the surface, shows that cluster with a red `B` in the map, and then says that the file has data in clusters the
