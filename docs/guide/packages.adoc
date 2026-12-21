@@ -90,8 +90,8 @@ indexterm:[PKG,repositories]
 PKG installs packages from ((repositories)): directories, on any drive, or addresses on the Internet, that hold
 packages and an index of them. Unless you give it others, PKG uses:
 
-* The `\PACKAGES` directory of every drive that has one, as DOS64's CD has. The repository is named after its drive's
-letter.
+* The `\PACKAGES` directory of every drive that has one, as DOS64's DVD and USB stick have. The repository is named
+after its drive's letter.
 * DOS64's own repository on the Internet, named DOS64, when your network is set up. The chapter on connecting
 computers tells how to set up the network.
 

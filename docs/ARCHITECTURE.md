@@ -1319,11 +1319,11 @@ follow), it is selected after the walk as before, and the lines before it find n
 
 ### D063: The floppy image takes the loader and the kernel without their debugging information
 
-2026-12-16. The debug build's DOS64.SYS and BOOTX64.EFI carry DWARF sections, more than half of their size, and with
-the code pages, the double-byte console and the input methods the floppy image had 17 KB left even after D058. The
-floppy is there to start the system, not to debug it: its two files are copies made with `llvm-objcopy --strip-debug`
-(`cmake/Dos64Images.cmake`), 495 KB and 110 KB, which leaves about 850 KB free. The disk, exFAT and CD images, from
-which the kernel is debugged, keep the files as built.
+2026-12-16. Superseded by D300: there is no floppy image. The debug build's DOS64.SYS and BOOTX64.EFI carry DWARF
+sections, more than half of their size, and with the code pages, the double-byte console and the input methods the
+floppy image had 17 KB left even after D058. The floppy is there to start the system, not to debug it: its two files are
+copies made with `llvm-objcopy --strip-debug` (`cmake/Dos64Images.cmake`), 495 KB and 110 KB, which leaves about 850 KB
+free. The disk, exFAT and CD images, from which the kernel is debugged, keep the files as built.
 
 ### D064: DEBUG writes AVX-512 in Intel's syntax, and its EVEX table is checked against LLVM
 
@@ -3804,7 +3804,8 @@ package in `\PACKAGES` as a repository, and starts SETUP when it boots, SETUP in
 with every package installed, with its records, to use DOS64 from the stick. Both are FAT32 disks with an EFI System
 partition, made by mkimage from directories that `mkpkg install` fills from the build's repository with `lib/pkg`, as
 PKG installs on a drive: every package for the live image; DOS64 alone for the installer, beside the repository in
-`\PACKAGES` and an AUTOEXEC.BAT that runs SETUP.
+`\PACKAGES` and an AUTOEXEC.BAT that runs SETUP. (Superseded by D300: one USB image and one DVD, each live and
+installer.)
 
 ### D214: DOS64's built-in PATH is its own directory alone, and AUTOEXEC.BAT adds the rest
 
@@ -5846,3 +5847,62 @@ are cleared, and it fails as a timeout. QEMU's `usb-uas` tests UAS on `qemu-xhci
 with FAT and exFAT on two units each, unplugged and plugged in (`tests/lemu/m27-usb`); the fallback to Bulk-Only, the
 task management and the quirks list wait for a real UAS enclosure. Several commands under way at once, which UAS
 allows and the tags already make room for, would need the block layer to give more than one request at a time.
+
+### D300: Two images, each live and installer: an exFAT USB stick and an ISO9660 DVD, with a start-up menu
+
+2026-12-21. Supersedes D063, and D213's images. The build makes two images, and nothing else: `dos64-usb.img`, an MBR
+disk with an 8 MiB EFI System partition for the loader and an exFAT partition, to be written to a USB stick, and
+`dos64-dvd.iso`, ISO9660 with Joliet and Rock Ridge names and an El Torito EFI boot image, to be written to a DVD. The
+default target makes both, through `images`, after `packages`; `dos64.img`, `dos64-exfat.img`, the floppy, the CD
+and the two USB images of D213 are gone, and with the floppy its loader and kernel stripped of their debugging
+information. The DVD is named for the medium the user writes it to, beside the stick's image: with the SDK it is
+about 640 MB, and grows with each package, past what a CD holds.
+
+Both hold the same: every package installed with its records, as `mkpkg install` makes the tree
+(`<build>/stage-live`), so that DOS64 runs from them ready to use; the repository, the packages with their index,
+SETUP.INI and their signatures, in `\PACKAGES`, which SETUP installs from and PKG offers; and a CONFIG.SYS and an
+AUTOEXEC.BAT of their own (`apps/setup/media`), which mkimage adds to the root with `--add`, now repeatable and taking
+files as well as directories. mkimage sizes a disk itself when no `--size` is given: its files on 32 KiB clusters,
+the largest FAT16 and exFAT take at these sizes, with a quarter more and at least 128 MiB free for the user, which
+takes the place of the sizes the modules asked for (`dos64_require_disk_size`).
+
+The CONFIG.SYS's menu chooses what they do: `Start live demonstration`, the default, and `Start installation`, with
+MENUDEFAULT's ten seconds: long enough to read two lines and press a key, short enough for a computer left to start by
+itself. AUTOEXEC.BAT runs SETUP for INSTALL, and for LIVE says "Type
+SETUP to install DOS64 on this computer". The menu already had what this needs (MENUITEM, MENUDEFAULT's count down,
+blocks); the kernel now also logs when a menu shows, its items and its default with the time, `the [MENU] menu shows 2
+items, choosing LIVE in 10 s`, so that a test reading the serial port knows that the menu waits, and presses Enter or
+waits for the default.
+
+A DVD cannot be written, and the live system must still work: its CONFIG.SYS loads RAMDRIVE.SYS with 32 MB in its
+[COMMON] block, and AUTOEXEC.BAT finds the RAM drive by its label, RAMDRIVE, with `%@LABEL[]` over the letters D: to
+Z:, as its letter follows the computer's disks, and points TEMP and TMP at it. Pipes, compilers and the other
+programs that make temporary files work, clang included; files the user keeps go on another drive; writing on C:
+fails as on any disc, with the program's own message. The USB stick is written as a hard disk, and needs none of
+this: the drive the AUTOEXEC.BAT shared by both looks for is not there.
+
+SETUP never installs on the disk it runs from: not its partition, not its free space, not the whole disk, so that a
+stick larger than its image keeps its image as it was written. That disk is shown in the list of disks, not offered,
+and SETUP asks for a disk only when there are several others; with none, it says so and ends.
+
+The first start of the DOS64 SETUP installs runs CONFIGURE. SETUP adds `IF EXIST C:\1STBOOT CONFIGURE` at the end of
+AUTOEXEC.BAT, making it when there is none, and makes `\1STBOOT`, a line saying what it is. CONFIGURE, when the file
+is there, takes that line out of AUTOEXEC.BAT's text as it reads it, so that the changes it lists never show it, and
+when it is left, whether it wrote the user's changes or not, deletes `\1STBOOT` and writes AUTOEXEC.BAT without the
+line, every other line kept: cancelled, the user has seen what DOS64 asks for and chose to leave it, and is not to be
+asked again at every start; CONFIGURE is one command away. The line goes last, so that the shell, which reads
+AUTOEXEC.BAT by its position in the file, finds the file ended when CONFIGURE has shortened it. When CONFIGURE cannot
+open its screen it does nothing, and runs again at the next start. The edit is `config_remove_first_boot()`, unit
+tested; SETUP's side, `install_first_boot()`, is tested on FAT16, FAT32 and exFAT volumes.
+
+Started from AUTOEXEC.BAT, CONFIGURE was hidden behind the start-up logo of D271: the text-mode user interface asks
+whether a key waits and sleeps, which COMMAND.COM's checks for Ctrl+C between a batch file's lines do too, so that
+cannot take the logo away. A program writing the screen's cells itself, through `dos64_video_write_cells()`, now does,
+as one that sets a mode or maps the screen does.
+
+The tests boot the USB image: tests/lemu's `run-vm.sh` starts `dos64-usb.img` for every variant that started
+`dos64.img`, or the disk `DISK_IMAGE` names, and `dos64-dvd.iso`, or `DVD_IMAGE`, for those that started the CD; the
+floppy variant is gone, and `install-usb`, `install-dvd` and `installed` install DOS64 with SETUP on a blank disk and
+start it. A test that puts files on the disk from the host, with mtools, which reads FAT and not exFAT, makes a FAT
+disk at test time with `tests/lemu/vms/make-disk.sh`, mkimage from the installed tree without the menu, as the shell
+suite's image and M19's speed tests do; M5 makes its FAT12 floppy, with the loader and kernel stripped, itself.

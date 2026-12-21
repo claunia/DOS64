@@ -1,0 +1,33 @@
+; SPDX-License-Identifier: GPL-3.0-or-later
+;
+; This file is part of DOS64.
+; Copyright (c) 2026 Natalia Portillo.
+;
+; This program is free software: you can redistribute it and/or modify
+; it under the terms of the GNU General Public License as published by
+; the Free Software Foundation, either version 3 of the License, or
+; (at your option) any later version.
+;
+; This program is distributed in the hope that it will be useful, but
+; WITHOUT ANY WARRANTY; without even the implied warranty of
+; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+; General Public License for more details.
+;
+; You should have received a copy of the GNU General Public License
+; along with this program. If not, see <https://www.gnu.org/licenses/>.
+;
+;
+; The CONFIG.SYS of DOS64's DVD image, which is live and installs DOS64 too:
+; its menu starts DOS64 from the disc, or SETUP, which installs it on a disk
+; of the computer. LIVE is chosen when ten seconds pass without a key. The
+; disc cannot be written, so a RAM drive of 32 MB holds the temporary files,
+; and AUTOEXEC.BAT points TEMP and TMP at it.
+
+[MENU]
+MENUITEM=LIVE, Start live demonstration
+MENUITEM=INSTALL, Start installation
+MENUDEFAULT=LIVE, 10
+[COMMON]
+DEVICE=C:\DOS64\RAMDRIVE.SYS 32768 512 256 /E
+[LIVE]
+[INSTALL]

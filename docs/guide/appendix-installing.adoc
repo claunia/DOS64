@@ -17,68 +17,71 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 //
 // The User's Guide's appendix on installing: SETUP's switches, installing without its screens, reinstalling and
-// updating, installing on a second disk or beside another system, the CD and USB images, and troubleshooting SETUP.
+// updating, installing on a second disk or beside another system, the DVD and USB images, and troubleshooting SETUP.
 
 [appendix]
 [[appendix-installing]]
 == More About Installing
 
-This appendix tells more about installing DOS64 than the chapter on installing does: how to make DOS64's CD and USB
-sticks from their images, how to use DOS64 from a USB stick without installing it, SETUP's switches, how to install
-without SETUP's screens, how to reinstall or update DOS64, how to install it on a second disk or beside another
-operating system, and what to do when SETUP cannot install DOS64.
+This appendix tells more about installing DOS64 than the chapter on installing does: how to make DOS64's DVD and USB
+stick from their images, how to use DOS64 from them without installing it, SETUP's switches, how to install without
+SETUP's screens, how to reinstall or update DOS64, how to install it on a second disk or beside another operating
+system, and what to do when SETUP cannot install DOS64.
 
 [[appendix-installing-images]]
-=== Making DOS64's CD and USB Sticks
+=== Making DOS64's DVD and USB Stick
 
 indexterm:[images of DOS64]
-DOS64 comes as three images, files that hold a whole disc or disk:
+DOS64 comes as two images, files that hold a whole disc or disk. Both hold the same: DOS64 with every package
+installed, the demos, the SDK, the manuals and the test programs, ready to use, and the packages that SETUP installs,
+in `\PACKAGES`.
 
-`dos64.iso`::
-indexterm:[CD,DOS64's]
-DOS64's CD. It starts DOS64 from the CD, and holds DOS64's packages, which SETUP installs.
+`dos64-dvd.iso`::
+indexterm:[DVD,DOS64's]
+DOS64's DVD.
 
-`dos64-usb-installer.img`::
-indexterm:[USB stick,installation]
-The installation USB stick. It starts DOS64 from the stick and runs SETUP, which installs the packages that the
-stick holds.
+`dos64-usb.img`::
+indexterm:[USB stick,DOS64's]
+DOS64's USB stick.
 
-`dos64-usb-live.img`::
-indexterm:[USB stick,live]
-The live USB stick. It holds DOS64 installed, with every package: the demos, the SDK and the test programs. Use it to
-try DOS64, or to carry it from one computer to another, without installing it on a hard disk.
-
-To make DOS64's CD, write `dos64.iso` to a blank CD or DVD with the disc-writing program of another computer, choosing
+To make DOS64's DVD, write `dos64-dvd.iso` to a blank DVD with the disc-writing program of another computer, choosing
 to write it as an image, not as a file.
 
-To make a USB stick, write `dos64-usb-installer.img` or `dos64-usb-live.img` onto it with a program that writes disk
-images on another computer: on Windows, a program such as Rufus or balenaEtcher; on Linux or macOS, `dd` or the same
-programs.
+To make DOS64's USB stick, write `dos64-usb.img` onto it with a program that writes disk images on another computer:
+on Windows, a program such as Rufus or balenaEtcher; on Linux or macOS, `dd` or the same programs.
 
 CAUTION: Writing an image onto a USB stick erases everything the stick held. Make sure you choose the stick, and not
 another disk.
 
 The image takes only the start of the stick; the rest stays free. FDISK can make a partition there later.
 
-To start DOS64 from the CD or a stick, choose it in the firmware's boot menu as the chapter on installing tells.
-DOS64 then starts from it and gives it the letter C:, as it gives the drive it starts from.
+To start DOS64 from the DVD or the stick, choose it in the firmware's boot menu as the chapter on installing tells.
+DOS64 then starts from it and gives it the letter C:, as it gives the drive it starts from, and shows its start-up
+menu: "Start live demonstration" uses DOS64 from the DVD or the stick, and "Start installation" runs SETUP.
 
 [[appendix-installing-live]]
-==== Using DOS64 from the live USB stick
+==== Using DOS64 from its DVD or USB stick
 
-The live USB stick works as a hard disk with DOS64 installed. Start the computer from it, and DOS64 shows its prompt,
-`C:\>`, with every package installed. What you change on it, as your files, CONFIG.SYS or AUTOEXEC.BAT, stays on the
-stick.
+indexterm:[live demonstration]
+Choose "Start live demonstration" in the start-up menu, or wait ten seconds, and DOS64 shows its prompt, `C:\>`, with
+every package installed: you can use DOS64 and its programs without installing anything.
 
-To install DOS64 on the computer's hard disk, start it from the CD or from the installation USB stick instead: the
-live stick does not hold the packages that SETUP installs from.
+The USB stick works as a hard disk with DOS64 installed. What you change on it, as your files, CONFIG.SYS or
+AUTOEXEC.BAT, stays on the stick.
+
+A DVD cannot be written. DOS64 makes a RAM drive of 32 MB when it starts from the DVD, the next drive letter after
+those of the computer's disks, such as D:, and keeps its temporary files there, as the TEMP and TMP variables say, so
+that pipes and the programs that make temporary files work. What you save there is lost when the computer stops: save
+your files on a hard disk, a USB stick or a network drive instead. Writing on C: fails, as on any disc.
+
+To install DOS64 from the live demonstration, type `SETUP` at the prompt.
 
 [[appendix-installing-vm]]
 ==== Using the images in a virtual machine
 
 The images also start DOS64 in a virtual machine, such as QEMU, VirtualBox or VMware, when its firmware is UEFI. Give
 the virtual machine UEFI firmware rather than a BIOS, a SATA (AHCI) or NVMe disk for DOS64, and 512 MB of memory or
-more. Then connect `dos64.iso` to its CD drive, or one of the USB images as a disk, and start it.
+more. Then connect `dos64-dvd.iso` to its DVD drive, or `dos64-usb.img` as a disk, and start it.
 
 [[appendix-installing-switches]]
 === SETUP's Switches
@@ -167,8 +170,7 @@ batch program, or when you already know what you want.
 
 To install DOS64 without the screens:
 
-. Start the computer from DOS64's CD or USB stick. At the installation USB stick, press kbd:[F3] twice to leave
-SETUP's screens.
+. Start the computer from DOS64's DVD or USB stick, and choose "Start live demonstration" in its start-up menu.
 . Find the number of the disk to install on. Type:
 +
 ----
@@ -193,7 +195,7 @@ Restart the computer to start it from there.
 +
 SETUP asks before it erases a disk or formats a partition, unless you give `/Y`. Answer kbd:[Y] and press
 kbd:[Enter] to go on; any other answer stops SETUP without writing anything.
-. Take out the CD or the USB stick, and restart the computer.
+. Take out the DVD or the USB stick, and restart the computer.
 
 More examples:
 
@@ -235,16 +237,16 @@ that DOS64's loader is in `\EFI\DOS64`: start it from the firmware's boot menu, 
 
 indexterm:[reinstalling DOS64]
 indexterm:[updating DOS64]
-To bring an installed DOS64 up to the version of a newer CD, you can upgrade its packages with PKG, as the chapter on
-packages tells, or install DOS64 again with SETUP, keeping your files. SETUP then writes DOS64's files over the old
-ones, and leaves your other files, CONFIG.SYS and AUTOEXEC.BAT among them, as they are.
+To bring an installed DOS64 up to the version of a newer DVD or USB stick, you can upgrade its packages with PKG, as the
+chapter on packages tells, or install DOS64 again with SETUP, keeping your files. SETUP then writes DOS64's files over
+the old ones, and leaves your other files, CONFIG.SYS and AUTOEXEC.BAT among them, as they are.
 
 SETUP cannot write over the drive DOS64 is running from. So to reinstall DOS64 on your hard disk, start the computer
-from the CD or the installation USB stick:
+from the DVD or the USB stick:
 
-. Start the computer from DOS64's CD or installation USB stick, and run SETUP, as the chapter on installing tells.
+. Start the computer from DOS64's DVD or USB stick, and run SETUP, as the chapter on installing tells.
 +
-DOS64 now runs from the CD or the stick, which is drive C:, and your hard disk's drive has another letter, such as D:.
+DOS64 now runs from the DVD or the stick, which is drive C:, and your hard disk's drive has another letter, such as D:.
 . On the "Choose where DOS64 goes" screen, choose the partition where DOS64 is installed. It shows its drive letter,
 as in "D:, FAT32, "DOS64"".
 . On the settings screen, choose "Format it:" and press kbd:[Enter], then choose "No: keep its files, and write DOS64's
@@ -276,19 +278,20 @@ gets its own EFI System partition, with DOS64's loader, and its own boot entry.
 
 To install DOS64 on a second disk:
 
-. Start SETUP from DOS64's CD or installation USB stick.
+. Start SETUP from DOS64's DVD or USB stick.
 . On the "Choose the disk" screen, choose the disk by its number and size, and press kbd:[Enter].
 . Go on as for any installation.
 
-You can also install DOS64 on another disk from a DOS64 that runs from the hard disk: put DOS64's CD in its drive, or
-plug in its installation USB stick, and run SETUP from that drive, as in:
+You can also install DOS64 on another disk from a DOS64 that runs from the hard disk: put DOS64's DVD in its drive, or
+plug in its USB stick, and run SETUP from that drive, as in:
 
 ----
 C:\>D:\DOS64\SETUP
 ----
 
-where D: is the letter of the CD or the USB stick. SETUP then installs the packages of that drive. It cannot erase the
-disk that DOS64 is running from, nor install on its drive.
+where D: is the letter of the DVD or the USB stick. SETUP then installs the packages of that drive. It cannot erase the
+disk that DOS64 is running from, nor install on its drive, and it never installs on the disk it runs from itself, the
+USB stick.
 
 A USB disk with DOS64 installed starts DOS64 on any UEFI computer: choose it in the firmware's boot menu.
 
@@ -304,7 +307,7 @@ To install DOS64 beside another operating system:
 
 . Make room for DOS64 on the disk, if it has none: shrink a partition of the other system with that system's own disk
 tools, which leaves free space after it. DOS64 needs about 105 MB, or about 420 MB with the demos and the SDK.
-. Start SETUP from DOS64's CD or installation USB stick.
+. Start SETUP from DOS64's DVD or USB stick.
 . On the "Choose where DOS64 goes" screen, choose the free space, and press kbd:[Enter].
 +
 Do not choose "Erase the whole disk": it erases the other system too.
@@ -336,33 +339,34 @@ When SETUP cannot go on, it says why: at the bottom of the settings screen, on i
 screens, on a line of its own. Here are its messages, and what to do.
 
 There is no hard disk to install DOS64 on::
-DOS64 found no disk to install on: CDs and RAM drives do not count, nor do drives without a disk. Check that the disk
+DOS64 found no disk to install on: CDs, DVDs and RAM drives do not count, nor do drives without a disk, nor the USB
+stick SETUP runs from. Check that the disk
 is connected. A SATA disk is seen when the firmware runs the SATA ports as AHCI: check its setting. A disk on a RAID
 controller is not seen.
 
 Setup cannot find DOS64's files: run it from the drive DOS64 started from::
-SETUP was run from a drive that does not hold DOS64. Start the computer from DOS64's CD or installation USB stick,
-and run SETUP from there.
+SETUP was run from a drive that does not hold DOS64. Start the computer from DOS64's DVD or USB stick, and run SETUP
+from there.
 
 There are no packages of DOS64 to install, in \PACKAGES.::
-The drive that SETUP runs from does not hold DOS64's packages, as a hard disk with DOS64 installed and the live USB
-stick do not. Run SETUP from DOS64's CD or installation USB stick.
+The drive that SETUP runs from does not hold DOS64's packages, as a hard disk with DOS64 installed does not. Run SETUP
+from DOS64's DVD or USB stick.
 
 A signature of the packages does not verify with DOS64's keys.::
-A package of the CD or the USB stick is not the one that DOS64's makers signed: it may be damaged, or changed. SETUP
-installs nothing. Make the CD or the USB stick again from its image.
+A package of the DVD or the USB stick is not the one that DOS64's makers signed: it may be damaged, or changed. SETUP
+installs nothing. Make the DVD or the USB stick again from its image.
 
 A package is damaged. A file could not be read from the source.::
-The CD or the USB stick could not be read. Clean the CD, or try another drive or USB port, or make the CD or the stick
-again.
+The DVD or the USB stick could not be read. Clean the DVD, or try another drive or USB port, or make the DVD or the
+stick again.
 
-Setup cannot erase the disk it runs from. Setup cannot install DOS64 on the drive it runs from, C:.::
-Choose another disk, or another partition. To reinstall DOS64 on the drive it runs from, start the computer from the
-CD or the USB stick instead, as <<appendix-installing-reinstall>> tells.
+Setup cannot install DOS64 on the disk it runs from.::
+Choose another disk. To reinstall DOS64 on the disk it runs from, start the computer from the DVD or the USB stick
+instead, as <<appendix-installing-reinstall>> tells.
 
 Drive _d_: is in use: close the files open on it, and run Setup again.::
-A program has a file open on a drive that SETUP must write over. End the program, or start the computer from the CD
-and run SETUP again.
+A program has a file open on a drive that SETUP must write over. End the program, or start the computer from the DVD
+or the USB stick and run SETUP again.
 
 There is not enough room on the disk. The partition table has no room for another partition.::
 The free space chosen cannot hold a new partition for DOS64. Choose another place, make more room with FDISK, or erase

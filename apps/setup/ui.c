@@ -55,7 +55,8 @@ typedef struct
 } ui;
 
 static const char help_text[] =
-    "Setup installs DOS64 on a hard disk, from the drive it runs from: DOS64's CD, or a disk DOS64 started from.\n\n"
+    "Setup installs DOS64 on a hard disk, from the drive it runs from: DOS64's DVD or USB stick, or a disk DOS64 "
+    "started from.\n\n"
     "It goes on the whole disk, which is erased and gets a new partition table, on free space of the disk, or on a "
     "partition, which is formatted or keeps its files, as an installation of DOS64 there is updated. A FAT drive "
     "gets an EFI System partition beside it, for the loader the firmware starts, unless its disk has one already; "

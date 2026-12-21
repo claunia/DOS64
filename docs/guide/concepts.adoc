@@ -51,7 +51,7 @@ A: and B:::
 The diskette drives. A computer with one diskette drive uses it as both A: and B:, and asks for the right diskette
 when you use the other letter.
 C:::
-The drive DOS64 started from: the hard disk you installed DOS64 on, or DOS64's CD or USB stick when you start the
+The drive DOS64 started from: the hard disk you installed DOS64 on, or DOS64's DVD or USB stick when you start the
 computer from them.
 D: and on::
 The other partitions of the hard disks, then the CD and DVD drives, then the drives in memory. A USB disk plugged in

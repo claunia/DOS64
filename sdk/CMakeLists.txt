@@ -593,8 +593,7 @@ if(DOS64_BUILD_LLVM)
 
     # The self-hosted SDK in \DEV on the images (D116): the tools, each once under the name it is run by, GNU make,
     # NASM and NDISASM, ninja, clang's configuration, the sysroot's headers and libraries, the C, C++ and assembly
-    # samples with a makefile and a build.ninja for them, and DEVVARS.BAT, which puts them on the PATH. It needs hard
-    # disk images of 512 MiB.
+    # samples with a makefile and a build.ninja for them, and DEVVARS.BAT, which puts them on the PATH.
     if(DOS64_IMAGE_DEV)
         set(dev_stamp "${DOS64_SDK_DIR}/dev-stage.stamp")
 
@@ -614,6 +613,6 @@ if(DOS64_BUILD_LLVM)
             VERBATIM)
         add_dependencies(sdk-stage-dev sdk-llvm sdk sdk-program-make sdk-program-nasm
                          sdk-program-ninja sdk-program-cmake)
-        dos64_stage_tree(TARGET sdk-stage-dev STAMP "${dev_stamp}" DISK_SIZE 512)
+        dos64_stage_tree(TARGET sdk-stage-dev STAMP "${dev_stamp}")
     endif()
 endif()

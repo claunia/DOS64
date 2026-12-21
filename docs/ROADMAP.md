@@ -1037,13 +1037,13 @@ installs and removes FreeDOS's packages too. SETUP installs them itself, with `l
 - [x] `PKG REPO ADD prefix FDNPKG.CFG`: the FreeDOS repositories its `REPO` lines name, a file or an address, added as
       `prefix-GROUP`
 - [x] Of a package that several repositories have, the newest version; of the same version, the first repository's
-- [x] The USB images: mkimage makes two, to be written to a USB stick and started on a UEFI computer. The installer,
-      `dos64-usb-installer.img`, has DOS64 alone to start from, every package in `\PACKAGES` as a repository, its
-      packages not installed, and starts SETUP when it boots. The live image, `dos64-usb-live.img`, has every package
-      installed, with its records, to use DOS64 from the stick. The other images stay as the tests use them
+- [x] The images: mkimage makes two, each live and installer (D300), to be started on a UEFI computer: the USB
+      stick's, `dos64-usb.img`, exFAT, and the DVD's, `dos64-dvd.iso`, ISO9660, each with every package installed,
+      with its records, every package in `\PACKAGES` as a repository, and a start-up menu that starts DOS64 live or
+      SETUP. They are the only images the build makes
 - [x] SETUP on packages: its components are the repository's packages, the optional ones chosen, installed by SETUP
-      itself through `lib/pkg` with the database, from the local repository only (`\PACKAGES` on the CD or the
-      installer's stick, never the network), reading the index, checking the signatures and recording each package
+      itself through `lib/pkg` with the database, from the local repository only (`\PACKAGES` on the DVD or the
+      USB stick, never the network), reading the index, checking the signatures and recording each package
       as PKG does, without running PKG
 - [x] PKG's TUI, `PKG` without parameters, doing all its commands do: the installed and available packages, DOS64's
       and FreeDOS's, by group, with each one's description, version, size, license and dependencies; search by name

@@ -1,7 +1,8 @@
 .topic SETUP
 .title SETUP
 Installs DOS64 on a hard disk, from the packages of the drive Setup runs
-from, in \PACKAGES: DOS64's CD, or its installer's USB stick. It erases a
+from, in \PACKAGES: DOS64's DVD or its USB stick, which start DOS64 live and
+run Setup when "Start installation" is chosen in their menu. It erases a
 disk and gives it a new GPT or MBR partition table, or uses its free space,
 or one of its partitions, which is formatted or keeps its files, as an
 installation of DOS64 is updated. The demos, the SDK, the manuals and
@@ -97,7 +98,7 @@ Without the entry, the firmware still starts DOS64 from the disk's
 loader in \EFI\DOS64 is started from the firmware's boot menu, by its file.
 
 Setup installs from the drive it runs from when that drive holds
-\DOS64.SYS and \PACKAGES, as DOS64's CD and its installer's USB stick do,
+\DOS64.SYS and \PACKAGES, as DOS64's DVD and USB stick do,
 even when DOS64 started from another drive; otherwise from COMSPEC's drive,
 or the first drive that holds both.
 

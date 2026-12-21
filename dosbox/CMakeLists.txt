@@ -43,9 +43,6 @@ if(DOS64_BUILD_SDK)
     dos64_stage_file(FILE "${generaluser}/GeneralUser-GS.sf2" DESTINATION DOS64/VDM/soundfonts/GeneralUser-GS.sf2)
     dos64_stage_file(FILE "${generaluser}/documentation/LICENSE.txt" DESTINATION DOS64/VDM/soundfonts/LICENSE.TXT)
 
-    # Its 32 MB, with the SDK's \DEV, outgrow 512 MiB on exFAT, whose clusters are 32 KiB at that size.
-    dos64_require_disk_size(640)
-
     # The VDM's settings, which beside VDM.EXE also make DOSBox keep its configuration there.
     dos64_stage_file(FILE "${CMAKE_CURRENT_SOURCE_DIR}/vdm/VDM.INI" DESTINATION DOS64/VDM/VDM.INI)
 

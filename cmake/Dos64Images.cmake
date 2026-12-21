@@ -16,14 +16,13 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# Builds the bootable images of a target build into <build>/images:
-#   dos64.img         MBR hard disk with one EFI System partition (FAT16)
-#   dos64-floppy.img  1.44 MB FAT12 floppy
-#   dos64-exfat.img   MBR hard disk with a small EFI System partition for the loader and an exFAT partition
-#
-# The CD, which has the packages' repository besides, and the USB images are made with the packages (Dos64Packages).
-# The images are made by the host tool mkimage (see Dos64HostTools.cmake). Files are staged in <build>/stage first.
-# Add files to the images with dos64_stage_file().
+# Builds DOS64's two images into <build>/images, each of which starts DOS64 live and installs it with SETUP (D300):
+#   dos64-usb.img  for a USB stick: an exFAT disk with a small EFI System partition for the loader
+#   dos64-dvd.iso  for a DVD: ISO9660 with an El Torito EFI boot image
+# Both hold every package installed, with its records, the packages in \PACKAGES as SETUP's repository, and a CONFIG.SYS
+# whose menu starts the live system or SETUP. They are made by the host tool mkimage (see Dos64HostTools.cmake) from a
+# tree that `mkpkg install` fills from the build's packages (Dos64Packages), which are made from the files staged in
+# <build>/stage first. Add files to the packages with dos64_stage_file().
 
 include_guard(GLOBAL)
 
@@ -69,61 +68,42 @@ function(dos64_stage_file)
 endfunction()
 
 # Adds a tree of files that <target> stages itself, touching <stamp> whenever it changes something, as the SDK's \DEV
-# is staged. Give the hard disk images <size> MiB at least, to hold the tree.
+# is staged.
 #
-#   dos64_stage_tree(TARGET <target> STAMP <file> [DISK_SIZE <MiB>])
+#   dos64_stage_tree(TARGET <target> STAMP <file>)
 function(dos64_stage_tree)
-    cmake_parse_arguments(PARSE_ARGV 0 ARG "" "TARGET;STAMP;DISK_SIZE" "")
+    cmake_parse_arguments(PARSE_ARGV 0 ARG "" "TARGET;STAMP" "")
 
     set_property(GLOBAL APPEND PROPERTY DOS64_STAGED_FILES "${ARG_STAMP}")
     set_property(GLOBAL APPEND PROPERTY DOS64_STAGE_TARGETS ${ARG_TARGET})
-
-    if(ARG_DISK_SIZE)
-        dos64_require_disk_size(${ARG_DISK_SIZE})
-    endif()
 endfunction()
 
-# Gives the hard disk images <size> MiB at least, for files a module stages, such as the VDM's sound font.
-#
-#   dos64_require_disk_size(<MiB>)
-function(dos64_require_disk_size size)
-    get_property(current GLOBAL PROPERTY DOS64_DISK_SIZE)
+# Adds the images target, which makes the two images from the packages of <stamp>'s build. Called by
+# dos64_add_packages_target(). The images are as large as their files need, with room left for the user's.
+function(dos64_add_images_target stamp)
+    set(usb "${DOS64_IMAGES_DIR}/dos64-usb.img")
+    set(dvd "${DOS64_IMAGES_DIR}/dos64-dvd.iso")
+    set(live_root "${CMAKE_BINARY_DIR}/stage-live")
+    set(repository "${CMAKE_BINARY_DIR}/stage-repository")
+    set(media "${PROJECT_SOURCE_DIR}/apps/setup/media")
 
-    if(NOT current OR current LESS size)
-        set_property(GLOBAL PROPERTY DOS64_DISK_SIZE ${size})
-    endif()
-endfunction()
-
-# Adds the images target. Call once, after every module has staged its files.
-function(dos64_add_images_target)
-    get_property(staged GLOBAL PROPERTY DOS64_STAGED_FILES)
-    get_property(stage_targets GLOBAL PROPERTY DOS64_STAGE_TARGETS)
-    get_property(disk_size GLOBAL PROPERTY DOS64_DISK_SIZE)
-
-    if(NOT disk_size)
-        set(disk_size 64)
-    endif()
-
-    set(disk "${DOS64_IMAGES_DIR}/dos64.img")
-    set(floppy "${DOS64_IMAGES_DIR}/dos64-floppy.img")
-    set(exfat "${DOS64_IMAGES_DIR}/dos64-exfat.img")
-    set(floppy_stage "${CMAKE_BINARY_DIR}/stage-floppy")
-
-    add_custom_command(OUTPUT "${disk}" "${floppy}" "${exfat}"
+    add_custom_command(OUTPUT "${usb}" "${dvd}"
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${DOS64_IMAGES_DIR}"
-        COMMAND "${DOS64_MKIMAGE}" disk --output "${disk}" --root "${DOS64_STAGE_DIR}" --size ${disk_size} --fs fat16
-        # A floppy holds only what starts the system: the loader and the kernel, without their debugging information,
-        # which the other images keep (D063).
-        COMMAND "${CMAKE_COMMAND}" -E rm -rf "${floppy_stage}"
-        COMMAND "${CMAKE_COMMAND}" -E make_directory "${floppy_stage}/EFI/BOOT"
-        COMMAND "${DOS64_LLVM_OBJCOPY}" --strip-debug "${DOS64_STAGE_DIR}/EFI/BOOT/BOOTX64.EFI"
-                "${floppy_stage}/EFI/BOOT/BOOTX64.EFI"
-        COMMAND "${DOS64_LLVM_OBJCOPY}" --strip-debug "${DOS64_STAGE_DIR}/DOS64.SYS" "${floppy_stage}/DOS64.SYS"
-        COMMAND "${DOS64_MKIMAGE}" floppy --output "${floppy}" --root "${floppy_stage}"
-        COMMAND "${DOS64_MKIMAGE}" disk --output "${exfat}" --root "${DOS64_STAGE_DIR}" --size ${disk_size} --fs exfat
-        DEPENDS dos64_host_tools ${stage_targets} ${staged}
-        COMMENT "Building disk and floppy images"
+        COMMAND "${CMAKE_COMMAND}" -E rm -rf "${live_root}" "${repository}"
+        # Every package installed, with its records, as PKG installs them on a drive.
+        COMMAND "${DOS64_MKPKG}" install --repository "${DOS64_PACKAGES_DIR}" --root "${live_root}"
+        COMMAND "${CMAKE_COMMAND}" "-DFROM=${DOS64_PACKAGES_DIR}" "-DTO=${repository}"
+                -P "${PROJECT_SOURCE_DIR}/cmake/CopyRepository.cmake"
+        COMMAND "${DOS64_MKIMAGE}" disk --output "${usb}" --root "${live_root}" --fs exfat --label DOS64
+                --add "PACKAGES=${repository}" --add "CONFIG.SYS=${media}/USB-CONFIG.SYS"
+                --add "AUTOEXEC.BAT=${media}/AUTOEXEC.BAT"
+        COMMAND "${DOS64_MKIMAGE}" iso --output "${dvd}" --root "${live_root}" --label DOS64
+                --add "PACKAGES=${repository}" --add "CONFIG.SYS=${media}/DVD-CONFIG.SYS"
+                --add "AUTOEXEC.BAT=${media}/AUTOEXEC.BAT"
+        DEPENDS dos64_host_tools "${stamp}" "${media}/USB-CONFIG.SYS" "${media}/DVD-CONFIG.SYS"
+                "${media}/AUTOEXEC.BAT"
+        COMMENT "Building the USB and DVD images"
         VERBATIM)
 
-    add_custom_target(images ALL DEPENDS "${disk}" "${floppy}" "${exfat}")
+    add_custom_target(images ALL DEPENDS "${usb}" "${dvd}")
 endfunction()
