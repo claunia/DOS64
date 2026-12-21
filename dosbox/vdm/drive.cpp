@@ -330,6 +330,8 @@ public:
     {
         dos64_drive_info now = {};
 
+        VDM_FloppyLetter(static_cast<uint8_t>(letter - 'A'));
+
         if(sys(DOS64_SYS_DRIVE_INFO, static_cast<uint64_t>(letter - 'A' + 1), reinterpret_cast<uint64_t>(&now), 0, 0, 0,
                0) < 0)
             now = drive;
@@ -411,6 +413,9 @@ private:
     std::string full(const char *relative) const
     {
         std::string out = {letter, ':', '\\'};
+
+        // A single floppy drive's other letter asks for its diskette on the VDM's screen.
+        VDM_FloppyLetter(static_cast<uint8_t>(letter - 'A'));
 
         out += relative;
         return out;
@@ -543,12 +548,15 @@ void VDM_UnmountDrive(uint8_t drive)
 
 void VDM_MountDrives()
 {
+    // The letter a single floppy drive is, where DOS kept it (D268).
+    if(const int64_t floppy = dos64_floppy_letter(0); floppy > 0) mem_writeb(0x504, static_cast<uint8_t>(floppy - 1));
+
     for(char letter = 'A'; letter < 'Z'; letter++)
     {
         const auto       index = static_cast<uint8_t>(letter - 'A');
         dos64_drive_info info  = {};
 
-        // The letter of a single floppy drive it is not now is mounted without asking for its diskette.
+        // The letter of a single floppy drive it is not now is mounted without asking for its diskette (D268).
         const int64_t floppy = index < 2 ? dos64_floppy_letter(0) : -1;
         int64_t result = floppy > 0 && floppy != index + 1
                              ? -DOS64_E_NOT_READY

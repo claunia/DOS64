@@ -27,7 +27,9 @@ What programs see:
   - Drives: DOS64's drives under the same letters (all but Z:), with the
     same files, short names, long names (through Windows 95's calls),
     current directories, labels and free space. Network drives, SUBST and
-    JOIN are seen too.
+    JOIN are seen too. With one floppy drive for A: and B:, going from one
+    letter to the other asks for the other diskette on the program's
+    screen, and the program can ask for it itself through INT 2Fh AX=4A00h.
   - Screen: a text-mode program writes on the console as it is, with no
     mode change and nothing cleared. A graphics mode is drawn on the whole
     screen, scaled to fit with its proportions kept; when the program

@@ -270,6 +270,54 @@ void VDM_CriticalInit()
     dos64_set_handler(DOS64_HANDLER_CRITICAL_ERROR, reinterpret_cast<void *>(note));
 }
 
+void VDM_FloppyLetter(uint8_t drive)
+{
+    if(drive > 1) return;
+
+    // Not one drive, already this letter, or neither used yet, when the first used takes it without asking.
+    const int64_t current = dos64_floppy_letter(0);
+
+    if(current <= 0 || current == drive + 1) return;
+
+    bool asked = false;
+
+    // A program running in protected mode is not called, as with INT 24h.
+    if(!cpu.pmode || GETFLAG(VM))
+    {
+        CPU_Regs saved    = cpu_regs;
+        uint16_t saved_ds = SegValue(ds), saved_es = SegValue(es);
+
+        reg_ax = 0x4A00;
+        reg_cx = 0;
+        reg_dh = drive;
+        reg_dl = static_cast<uint8_t>(current - 1);
+        CALLBACK_RunRealInt(0x2F);
+        asked = reg_cx == 0xFFFF;
+
+        cpu_regs = saved;
+        SegSet16(ds, saved_ds);
+        SegSet16(es, saved_es);
+    }
+
+    if(!asked)
+    {
+        char line[64];
+
+        std::snprintf(line, sizeof(line), "\r\nInsert diskette for drive %c: and press any key when ready\r\n",
+                      'A' + drive);
+        print(line);
+
+        const uint16_t saved_ax = reg_ax;
+
+        reg_ah = 0;
+        CALLBACK_RunRealInt(0x16);
+        reg_ax = saved_ax;
+    }
+
+    dos64_floppy_letter(drive + 1u);
+    mem_writeb(0x504, drive);
+}
+
 void VDM_CriticalAbortClear() { abort_pending = false; }
 
 bool VDM_CriticalAbortPending() { return abort_pending; }

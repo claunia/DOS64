@@ -46,4 +46,12 @@ bool VDM_CriticalAbortPending();
 int64_t VDM_CriticalCall(uint64_t number, uint64_t a, uint64_t b, uint64_t c, uint64_t d, uint64_t e, uint64_t f,
                          int64_t ignored);
 
+/**
+ * Before a call on drive @p drive, 0 for A:: when A: and B: are one floppy drive that is the other letter now, asks
+ * for the diskette as DOS did, on the VDM's screen rather than the kernel on the console: the program's INT 2Fh
+ * AX=4A00h first, then "Insert diskette for drive B:" unless it answered CX=FFFFh, and the drive becomes the letter,
+ * kept at 0050h:0004h as in DOS (D268).
+ */
+void VDM_FloppyLetter(uint8_t drive);
+
 #endif  // DOS64_VDM_CRITICAL_H

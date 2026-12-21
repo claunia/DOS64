@@ -4875,3 +4875,14 @@ before its file operation. It fails with invalid function when A: and B: are not
 FLOPTEST.EXE (`tests/sdk/floptest`), on one floppy drive of QEMU's, reads a file through B:, A: and B:: without a
 hook the kernel asks at each change; with one, the hook is called with B: from A:, A: from B: and B: from A:, its own
 line shows in place of the kernel's and nothing waits; the call then makes the drive A: and asks nothing.
+
+DOS programs ask as they did under DOS (`dosbox/vdm/critical.cpp`). Before each of a program's calls on A: or B:
+that goes through a path or asks for the drive's space, the VDM looks at which letter the drive is; when it is the
+other one, it calls the program's INT 2Fh AX=4A00h, then, unless the program answered CX=FFFFh, prints DOS's "Insert
+diskette for drive B: and press any key when ready" on the VDM's screen and reads a key through the BIOS, and makes the
+drive the letter with `DOS64_SYS_FLOPPY_LETTER`, which keeps the kernel from asking over the VDM's screen. The letter
+is kept at 0050h:0004h, from the kernel's when the VDM starts. The VDM mounts the letter the drive is not without
+asking for its diskette, which before stopped the VDM's start at the kernel's line. A program in protected mode gets
+DOS's line without its INT 2Fh, as with INT 24h. FLOPSWAP.COM (`tests/programs16/flopswap.S`) read a file through B:,
+A: and B: with DOS's line on the VDM's screen and no line of the kernel's in its log; with its own INT 2Fh, the handler
+was called with A: from B: and B: from A: and DOS's line did not show.

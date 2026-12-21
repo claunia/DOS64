@@ -1295,13 +1295,13 @@ List: each task names the interrupt functions it comes from, whose entries are r
   - [x] The VDM: MSCDEX's audio requests on DOS64's CD drives (IOCTL input and output's audio status, table of
         contents, Q channel and volume, and the play, stop and resume requests of INT 2Fh AX=1510h), through DOSBox's
         MSCDEX by a `CDROM_Interface` of DOS64's
-- [ ] The prompt for a single floppy drive's other letter: as INT 2Fh AX=4A00h let a program show it, a program can be
+- [x] The prompt for a single floppy drive's other letter: as INT 2Fh AX=4A00h let a program show it, a program can be
       told when the drive is to change from A: to B: and back and show its own "Insert diskette for drive B:", rather
       than the kernel's line on the console breaking a full-screen screen
   - [x] The kernel: a hook, `DOS64_HOOK_FLOPPY`, called with the new letter and the current one before the kernel asks
         for the other letter's diskette, whose answer skips the kernel's line; and a call that gets and sets which
         letter the drive is, as DOS kept it at 0050h:0004h. The SDK's documentation
-  - [ ] The VDM: before a DOS program's call on A: or B: that changes the drive's letter, the program's INT 2Fh
+  - [x] The VDM: before a DOS program's call on A: or B: that changes the drive's letter, the program's INT 2Fh
         AX=4A00h, then DOS's prompt on the VDM's screen unless it answered CX=FFFFh, and the letter set, so that the
         kernel does not ask over the VDM's screen
 - [ ] The clock's alarm: INT 1Ah's alarm (AH=06h, 07h and 09h) and INT 4Ah, a program's handler called at a time it
