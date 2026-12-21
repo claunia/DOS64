@@ -223,13 +223,13 @@ extern "C"
     /** Reads an NVM_GET_INFO response of @p length bytes, v4 when @p v4: false when its length is wrong. */
     bool iwx_parse_nvm(const void *response, size_t length, bool v4, bool lar_supported, iwx_nvm *nvm);
 
-    /** The device's 802.11n, as iwx_setup_ht_rates() and iwx_attach() set net80211's up, on 20 MHz channels alone. */
+    /** The device's 802.11n, as iwx_setup_ht_rates() and iwx_attach() set net80211's up, on 20 and 40 MHz channels. */
     typedef struct
     {
         bool     ht;            ///< The NVM's SKU enables 802.11n.
         bool     mimo;          ///< Two streams: MIMO is not disabled, and two antennas receive.
         bool     tx_stbc;       ///< More than one antenna sends.
-        uint16_t capabilities;  ///< HT Capability Information: short GI at 20 MHz, SM power save off, STBC.
+        uint16_t capabilities;  ///< HT Capability Information: 40 MHz, short GI, SM power save off, STBC.
         uint8_t  ampdu;         ///< A-MPDU Parameters: 64 KiB, 4 microseconds between MPDUs.
         uint8_t  mcs[16];       ///< The Supported MCS Set: MCS 0 to 7, 8 to 15 with MIMO; TX as RX.
     } iwx_ht_caps;
@@ -384,6 +384,30 @@ extern "C"
         uint16_t width;          ///< The channel's width the station uses, in MHz; 0 until told, as 20.
         uint16_t center_mhz;     ///< And its centre frequency.
     } iwx_bss;
+
+    /**
+     * The width the station uses on the channel of @p mhz, as the 802.11 layer chose it, @p width MHz centred on
+     * @p center_mhz, into @p bss, whose ht, vht and he are set: 40 MHz at most for an 802.11n connection, 80 for an
+     * 802.11ac one, 160 for an 802.11ax one, and 20 for any other, or for a centre that is not one of that width
+     * around the primary channel.
+     */
+    void iwx_bss_set_width(iwx_bss *bss, unsigned mhz, unsigned width, unsigned center_mhz);
+
+    /**
+     * Takes @p bss back to the 20 MHz of its primary channel, @p mhz, for a firmware that refused the wider PHY
+     * context: ADD_STA, the MAC context and TLC_MNG_CONFIG are then of 20 MHz. Whether it was wider.
+     */
+    bool iwx_bss_narrow(iwx_bss *bss, unsigned mhz);
+
+#define IWX_NOTIFY_WIDTH_LENGTH 27  ///< A Notify Channel Width frame.
+
+    /**
+     * The Notify Channel Width frame (IEEE 802.11-2020 9.6.11.2) of the station @p address to its access point
+     * @p bssid, in @p frame, IWX_NOTIFY_WIDTH_LENGTH bytes: it receives on 20 MHz alone, or, @p wide, on any width its
+     * HT capabilities told. Sent when the firmware refused the wider PHY context after the association request told
+     * of 40 MHz, so that the access point sends on the primary channel. Its length.
+     */
+    size_t iwx_build_notify_width(uint8_t *frame, const uint8_t address[6], const uint8_t bssid[6], bool wide);
 
     /**
      * Takes what a beacon or a probe response of @p length bytes tells into @p bss, its BSSID too: false for another

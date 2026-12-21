@@ -236,6 +236,7 @@ typedef struct
     bool     peer_known;     ///< It did, and they were done: sc->bss has its HT and QoS.
     bool     ops_busy;       ///< A change of the contexts is under way: the commands are not nested.
     unsigned rx_chains;      ///< The PHY context's receive chains: 1, 2 for an 802.11n network with MIMO.
+    bool     width_told;     ///< The firmware refused the wider channel: the access point is to be told of 20 MHz.
     iwx_rate rate;           ///< The data frames' rate, as the rate scaling last told it; kbps 0 for none yet.
     uint32_t rate_n_flags;   ///< That rate, as the firmware gave it.
     unsigned rate_changes;
@@ -1328,6 +1329,7 @@ static int send(iwx_softc *sc, const iwx_command *c) { return send_cmd(sc, c->id
 /// The receive ring: iwx_notif_intr() and iwx_rx_pkt().
 
 static void run_work(void *context);
+static int  wifi_transmit(void *context, const void *frame, size_t length, unsigned rate);
 
 static bool same_address(const uint8_t *a, const uint8_t *b) { return memcmp(a, b, 6) == 0; }
 
@@ -1978,8 +1980,9 @@ static void setup_ht(iwx_softc *sc)
     }
 
     trace(sc,
-          "802.11n: HT capabilities %04X (short GI at 20 MHz, SM power save off, RX STBC%s), A-MPDU parameters %02X, "
-          "MCS %02X %02X: %s, on 20 MHz; TX antennas %X, RX antennas %X",
+          "802.11n: HT capabilities %04X (40 MHz, short GI at 20 and 40 MHz, SM power save off, RX STBC%s), A-MPDU "
+          "parameters %02X, "
+          "MCS %02X %02X: %s, on 20 and 40 MHz; TX antennas %X, RX antennas %X",
           h->capabilities, h->tx_stbc ? ", TX STBC" : "", h->ampdu, h->mcs[0], h->mcs[1],
           h->mimo ? "MCS 0 to 15, two streams" : "MCS 0 to 7, one stream", valid_tx_ant(sc), valid_rx_ant(sc));
 }
@@ -2655,10 +2658,31 @@ static int configure_link(iwx_softc *sc)
     // chose, as iwx_phy_ctxt_update() changes it for 40, 80 and 160 MHz.
     if(chains != sc->rx_chains || wide.width != sc->chan.width || wide.center_mhz != sc->chan.center_mhz)
     {
-        sc->rx_chains = chains;
+        unsigned before = sc->rx_chains;
 
-        if((r = phy_context(sc, IWX_FW_CTXT_ACTION_MODIFY, &wide)) < 0)
+        sc->rx_chains = chains;
+        r             = phy_context(sc, IWX_FW_CTXT_ACTION_MODIFY, &wide);
+
+        // A wider channel the firmware refuses does not lose the join: the station stays on the primary channel's 20
+        // MHz, its ADD_STA, MAC context and TLC_MNG_CONFIG of 20 MHz too, and the access point, which the association
+        // request told of 40 MHz, is told to send on 20.
+        if(r < 0 && wide.width > 20)
         {
+            trace(sc,
+                  "station: the firmware refuses the PHY context %u MHz wide centred on %u MHz (error %d): the station "
+                  "stays on the 20 MHz of %u MHz",
+                  wide.width, wide.center_mhz, -r, sc->chan.mhz);
+            iwx_bss_narrow(&sc->bss, sc->chan.mhz);
+            wide           = narrow(sc->chan.mhz);
+            sc->width_told = true;
+            r              = 0;
+
+            if(chains != before || sc->chan.width != 20) r = phy_context(sc, IWX_FW_CTXT_ACTION_MODIFY, &wide);
+        }
+
+        if(r < 0)
+        {
+            sc->rx_chains = before;
             trace(sc, "station: the PHY context cannot take %u receive chains on %u MHz (error %d)", chains, wide.width,
                   -r);
             first = r;
@@ -2809,6 +2833,18 @@ static int configure_link(iwx_softc *sc)
         if(!first) first = r;
     }
 
+    // The access point of a refused wider channel is told the station receives on 20 MHz alone.
+    if(sc->width_told)
+    {
+        uint8_t frame[IWX_NOTIFY_WIDTH_LENGTH];
+
+        sc->width_told = false;
+        iwx_build_notify_width(frame, sc->mac, sc->bss.bssid, false);
+        r = wifi_transmit(sc, frame, sizeof(frame), 0);
+        trace(sc, "station: Notify Channel Width of 20 MHz to the access point: %s (error %d)",
+              r < 0 ? "not sent" : "sent", -r);
+    }
+
     return first;
 }
 
@@ -2932,6 +2968,7 @@ static int stop_station(iwx_softc *sc)
 
     sc->peer_pending = false;
     sc->peer_known   = false;
+    sc->width_told   = false;
     sc->rx_chains    = 1;
     memset(&sc->rate, 0, sizeof(sc->rate));
 
@@ -3137,22 +3174,17 @@ static int wifi_set_peer(void *context, const dos64_wifi_peer *peer)
     b->vht_caps   = b->vht ? peer->wide.vht.capabilities : 0;
     b->vht_rx_mcs = b->vht ? peer->wide.vht.rx_mcs : 0xFFFF;
     b->he         = grown && (peer->flags & DOS64_WIFI_PEER_HE) && sc->he.he;
-    b->width      = wide && peer->wide.width ? peer->wide.width : 20;
 
-    // The centre: its frequency of a kernel that gives it, else its channel's number in the band tuned.
+    // The centre: its frequency of a kernel that gives it, else its channel's number in the band tuned. The width
+    // the PHY context takes: 40 MHz of 802.11n, 80 of 802.11ac, 160 of 802.11ax.
+    unsigned center;
+
     if(grown && peer->he.center_mhz)
-        b->center_mhz = peer->he.center_mhz;
+        center = peer->he.center_mhz;
     else
-        b->center_mhz = (uint16_t)(wide ? iwx_mhz(iwx_mhz_band(sc->chan.mhz), peer->wide.center) : sc->chan.mhz);
+        center = wide ? iwx_mhz(iwx_mhz_band(sc->chan.mhz), peer->wide.center) : sc->chan.mhz;
 
-    // The width the PHY context takes: 40 MHz of 802.11n, 80 of 802.11ac, 160 of 802.11ax.
-    if(!b->he && !b->vht && !b->ht) b->width = 20;
-
-    if(!b->he && !b->vht && b->width > 40) b->width = 40;
-
-    if(!b->he && b->width > 80) b->width = 80;
-
-    if(b->width == 20 || !b->center_mhz) b->center_mhz = sc->chan.mhz;
+    iwx_bss_set_width(b, sc->chan.mhz, wide && peer->wide.width ? peer->wide.width : 20, center);
 
     if(b->he)
     {

@@ -1470,8 +1470,11 @@ licenses.
 - [ ] Block Ack sessions: A-MPDUs received, their frames reordered by the layer or by the device, the access point's
       ADDBA requests accepted, as D297's layer declines them; and A-MPDUs sent. Without them a station takes a turn at
       the air for each frame: 13 Mbit/s down and 9 up through `RTL8XXXU.SYS` at MCS 7 on 40 MHz (D307)
-- [ ] 40 MHz channels for 802.11n in `IWX.SYS`: its PHY context and rate scaling at 40 MHz, its HT capabilities'
-      40 MHz bits, which the layer advertises when the network operates 40 MHz (D297)
+- [ ] 40 MHz channels for 802.11n in `IWX.SYS` (D312): its HT capabilities' 40 MHz bits, which the layer advertises
+      when the network operates 40 MHz (D297), its PHY context, ADD_STA and rate scaling at 40 MHz, which D306 brought
+      with 802.11ax's widths; the station back on 20 MHz, the access point told with a Notify Channel Width frame,
+      when the firmware refuses the wider PHY context. Written and tested on the host, the commands byte for byte at
+      2.4 and 5 GHz; to be tried on the AX210 at an 802.11n router on 40 MHz
 - [x] WPA3-Personal: SAE (mbedTLS's elliptic curves) and protected management frames
 - [ ] The 802.11 layer at 5 GHz: a list of rates for each band in ABI 15, so that probe requests at 5 GHz list no
       CCK rate; a table of networks larger than 64 for each device, which a scan of both bands fills in a city

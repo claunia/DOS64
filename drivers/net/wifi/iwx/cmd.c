@@ -146,6 +146,54 @@ void iwx_chandef_info(const iwx_chandef *def, uint8_t *width, uint8_t *ctrl_pos)
     }
 }
 
+void iwx_bss_set_width(iwx_bss *bss, unsigned mhz, unsigned width, unsigned center_mhz)
+{
+    // The width the PHY context takes: 40 MHz of 802.11n, 80 of 802.11ac, 160 of 802.11ax.
+    if(!bss->he && !bss->vht && !bss->ht) width = 20;
+
+    if(!bss->he && !bss->vht && width > 40) width = 40;
+
+    if(!bss->he && width > 80) width = 80;
+
+    if(width != 40 && width != 80 && width != 160) width = 20;
+
+    // A centre that is not the width's from the primary channel is not one: 20 MHz, as iwx_get_vht_ctrl_pos() would
+    // take it for the first position.
+    int offset = (int)mhz - (int)center_mhz;
+
+    if(offset < 0) offset = -offset;
+
+    if(width > 20 && (!center_mhz || offset > (int)width / 2 - 10 || offset % 20 != 10)) width = 20;
+
+    bss->width      = (uint16_t)width;
+    bss->center_mhz = (uint16_t)(width == 20 ? mhz : center_mhz);
+}
+
+bool iwx_bss_narrow(iwx_bss *bss, unsigned mhz)
+{
+    bool wide = bss->width > 20;
+
+    bss->width      = 20;
+    bss->center_mhz = (uint16_t)mhz;
+    return wide;
+}
+
+size_t iwx_build_notify_width(uint8_t *frame, const uint8_t address[6], const uint8_t bssid[6], bool wide)
+{
+    // An action frame to the access point, of the HT category, 7: Notify Channel Width, 0, with the width the station
+    // receives, 0 for 20 MHz and 1 for any its HT capabilities told (IEEE 802.11-2020 9.6.11.2). Numbered by the
+    // device.
+    memset(frame, 0, IWX_NOTIFY_WIDTH_LENGTH);
+    frame[0] = 0xD0;
+    memcpy(frame + 4, bssid, 6);
+    memcpy(frame + 10, address, 6);
+    memcpy(frame + 16, bssid, 6);
+    frame[24] = 7;
+    frame[25] = 0;
+    frame[26] = wide ? 1 : 0;
+    return IWX_NOTIFY_WIDTH_LENGTH;
+}
+
 bool iwx_build_phy_context(iwx_command *c, uint32_t action, const iwx_chandef *def, uint8_t valid_rx_ant, bool uhb,
                            bool cdb, int cmd_version, bool rlc_v2, unsigned chains)
 {

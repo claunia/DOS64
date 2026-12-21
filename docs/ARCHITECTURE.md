@@ -6313,3 +6313,36 @@ prerelease.
   8.7 to 10.5 Mbit/s with it, the download to 14.3, both without a segment sent again.
 
 Tried from the host over Wi-Fi: pings of 3,000 to 65,507 bytes to DOS64, 45 fragments each way, none lost.
+
+### D312: IWX.SYS at an 802.11n network's 40 MHz, and the way back when the firmware refuses it
+
+2026-12-21. The task asked for 40 MHz of 802.11n in `IWX.SYS`; D306 had brought nearly all of it with 802.11ax's
+widths, and this decision records what an HT-only access point on 40 MHz gets, at 2.4 and at 5 GHz, and adds what was
+missing. What was there: the HT capabilities with 40 MHz and its short guard interval, as `iwx_attach()` sets them,
+which the layer advertises when the network operates 40 MHz (D297, D304); `wide.widths` with 40 MHz; and, once
+`set_peer` tells the width and its centre, the PHY context modified to 40 MHz with the control channel below or above
+as `iwx_phy_ctxt_cmd_uhb_v3_v4()` puts it of the secondary channel, ADD_STA's FAT_EN of 40 MHz, the MAC context's HT
+and FAT protection for the HT Operation's 20 MHz protection on a 40 MHz channel, and TLC_MNG_CONFIG of an HT node of
+40 MHz with the short guard interval of each width both have. OpenBSD's iwx does the same of net80211's secondary
+channel offset, on either band.
+
+What was missing:
+
+- The width the layer tells is taken by one function, which the tests run: 40 MHz at most for an HT node, 80 for a VHT
+  one, 160 for an HE one, and 20 for a width or a centre that is not one of that width around the primary channel,
+  which the PHY context would otherwise have taken as 40 MHz with the control channel below.
+- A refused wider PHY context left ADD_STA and TLC_MNG_CONFIG at 40 MHz on a PHY context of 20, the firmware sending
+  40 MHz frames from a radio of 20. Now the station goes back to its primary channel's 20 MHz: the PHY context is
+  modified again for its receive chains alone, ADD_STA, the MAC context and TLC_MNG_CONFIG are of 20 MHz, and, as the
+  association request told the access point of 40 MHz, the driver sends it a Notify Channel Width frame of 20 MHz
+  (IEEE 802.11-2020 9.6.11.2), the HT action frame a station changes its width with, so that it sends on the primary
+  channel. The frame is the driver's and not the layer's because the layer does not know the device narrowed; an
+  access point that ignores it loses the frames it sends on 40 MHz until its rate control gives up on them. The
+  receive chains a refused PHY context did not take are no longer kept as taken.
+
+No card was at hand: the commands are compared byte for byte in the host's tests, with the versions the AX200's and
+AX210's microcode of API 77 have (PHY_CONTEXT 4 with the ultra high band's channel information, TLC_MNG_CONFIG 4), at
+2.4 GHz with the secondary channel above and below and at 5 GHz. The kernel log tells, for the card's run: the HT
+capabilities with 40 MHz as the device registers, the width and centre `set_peer` gave, the PHY context's band,
+channel, width and control position, ADD_STA's FAT_EN, TLC_MNG_CONFIG's width and guard intervals, the refusal and the
+Notify Channel Width frame when there is one, and the rates the firmware then tells, whose width is 40.
