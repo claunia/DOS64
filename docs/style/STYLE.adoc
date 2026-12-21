@@ -74,6 +74,10 @@ Paragraphs are set in Times, ten points, left aligned. Names that a program or a
 switches and commands, are written in Courier with backticks: `dos64_open()`, `CONFIG.SYS`, `/S`, `DIR`. A key is
 written as kbd:[Ctrl+Break]. Words given emphasis are in italics, with _underscores_; *bold* is kept for labels.
 
+A manual speaks to its reader, who does not see DOS64's sources: it never cites the decisions of
+`docs/ARCHITECTURE.md` by their numbers, nor the repository's files and patches. It says what DOS64 does, and why
+where that helps the reader.
+
 Two marks of AsciiDoc's catch names: two plus signs start a passage AsciiDoc leaves as it is, and a backtick before an
 apostrophe makes a curved quote. So C{pp} and clang{pp} are written with the attribute `\{pp}`, as `C\{pp}`, and a
 name in Courier never takes an apostrophe and an s: the macros of `dos64.inc`, not its possessive.
