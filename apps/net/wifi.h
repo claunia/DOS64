@@ -75,7 +75,7 @@ extern "C"
     /** A network's security in words: Open, WEP, WPA, WPA2, WPA2/WPA3, WPA3 or Enterprise. */
     const char *wifi_security_name(unsigned security);
 
-    /** Whether DOS64 joins a network of @p security: an open one, or WPA2-Personal, alone or with WPA3. */
+    /** Whether DOS64 joins a network of @p security: an open one, WPA2-Personal, WPA3-Personal, or both at once. */
     bool wifi_joinable(unsigned security);
 
     /** A network's name to show, at most 32 characters: '?' for bytes that are not printable ASCII, or "(hidden)". */
@@ -101,6 +101,15 @@ extern "C"
 
     /** Whether @p text is a passphrase WPA2 takes: 8 to 63 printable ASCII characters, or 64 hexadecimal digits. */
     bool wifi_passphrase_valid(const char *text);
+
+    /**
+     * Whether @p text is a passphrase a network of @p security takes: WPA3-Personal alone, SAE, takes 1 to 64
+     * characters, any but control characters; the others what WPA2 takes.
+     */
+    bool wifi_passphrase_fits(const char *text, unsigned security);
+
+    /** The rule wifi_passphrase_fits() checks for @p security, in words, for the prompts. */
+    const char *wifi_passphrase_rule(unsigned security);
 
     /**
      * An entry's line, WIFI_LINE_WIDTH cells: a mark ('*' when @p joined), its name, its bars (@p lit and @p unlit

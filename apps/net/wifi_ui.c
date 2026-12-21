@@ -22,9 +22,9 @@
  *
  * NET SCAN scans with a progress window that Esc stops, then lists the networks heard, one line per name, the
  * strongest first, the one joined marked with '*', and under the list the selected network's access point and what
- * Enter does with it. Enter (Join) joins it: an open network at once, a WPA2 one after its passphrase, asked for in a
- * field that shows a '*' for each character and wiped once the 802.11 layer has it; a network of a security DOS64
- * does not do, or that hides its name, is not joined, and a message says why. A progress window shows the join's
+ * Enter does with it. Enter (Join) joins it: an open network at once, a WPA2 or WPA3 one after its passphrase, asked
+ * for in a field that shows a '*' for each character and wiped once the 802.11 layer has it; a network of a security
+ * DOS64 does not do, or that hides its name, is not joined, and a message says why. A progress window shows the join's
  * phases until DHCP gives an address, and Esc stops it; a failure is told in plain words, with Retry, or Retype for a
  * wrong passphrase. F5 (Rescan) scans again, Leave leaves the network joined, F1 (Help) tells the keys, Esc (Cancel)
  * ends. The dialog takes the screen as it is and puts it back; a join that connected ends it, and is told on the
@@ -255,7 +255,7 @@ static void paint_hint(tui_screen *s, int row, int column, int width, int height
                      v->state.state == DOS64_WIFI_STATE_CONNECTED ? "Joined. Leave leaves it."
                                                                   : "Being joined. Leave stops it.");
         else if(!wifi_joinable(security))
-            snprintf(second, sizeof(second), "%s is not supported yet: only open, WPA2 and WPA2/WPA3 networks are.",
+            snprintf(second, sizeof(second), "%s is not supported yet: open, WPA2 and WPA3 networks are.",
                      wifi_security_name(security));
         else if(security)
             snprintf(second, sizeof(second), "Enter asks for its passphrase, then joins it.");
@@ -397,8 +397,8 @@ static void help(void)
                 "OK", false);
 }
 
-/** Asks for a network's passphrase, until it is one WPA2 takes: false when cancelled, @p passphrase wiped. */
-static bool ask_passphrase(const char *name, char *passphrase, size_t size)
+/** Asks for a network's passphrase, until its @p security takes it: false when cancelled, @p passphrase wiped. */
+static bool ask_passphrase(const char *name, unsigned security, char *passphrase, size_t size)
 {
     char escaped[80];
 
@@ -410,7 +410,7 @@ static bool ask_passphrase(const char *name, char *passphrase, size_t size)
         {.kind = TUI_LABEL, .row = 2, .column = 2, .width = 52, .label = escaped},
         {.kind = TUI_LABEL, .row = 4, .column = 2, .label = "&Passphrase:"},
         {.kind = TUI_FIELD, .row = 4, .column = 15, .width = 39, .text = passphrase, .size = size, .secret = true},
-        {.kind = TUI_LABEL, .row = 5, .column = 15, .label = "8 to 63 characters, or 64 hex digits."},
+        {.kind = TUI_LABEL, .row = 5, .column = 15, .label = wifi_passphrase_rule(security)},
         {.kind = TUI_BUTTON, .row = 7, .column = 16, .label = "OK", .width = 10, .id = 1, .is_default = true},
         {.kind = TUI_BUTTON, .row = 7, .column = 30, .label = "Cancel", .width = 10, .id = 0, .is_cancel = true},
     };
@@ -433,9 +433,12 @@ static bool ask_passphrase(const char *name, char *passphrase, size_t size)
             return false;
         }
 
-        if(wifi_passphrase_valid(passphrase)) return true;
+        if(wifi_passphrase_fits(passphrase, security)) return true;
 
-        message("Passphrase", "A passphrase has 8 to 63 characters, or is 64 hexadecimal digits.", true);
+        char rule[80];
+
+        snprintf(rule, sizeof(rule), "A passphrase of this network has %s", wifi_passphrase_rule(security));
+        message("Passphrase", rule, true);
         dialog.focus           = 3;
         controls[3].select_all = true;
     }
@@ -521,7 +524,7 @@ static bool join_network(wifi_view *v, const wifi_entry *entry, char *done, size
     if(!wifi_joinable(n->security))
     {
         snprintf(text, sizeof(text),
-                 "%s uses %s, which DOS64 cannot join yet: it joins open, WPA2 and WPA2/WPA3 networks.", name,
+                 "%s uses %s, which DOS64 cannot join yet: it joins open, WPA2, WPA2/WPA3 and WPA3 networks.", name,
                  wifi_security_name(n->security));
         message("Join", text, true);
         return false;
@@ -541,7 +544,7 @@ static bool join_network(wifi_view *v, const wifi_entry *entry, char *done, size
     {
         passphrase[0] = '\0';
 
-        if(n->security && !ask_passphrase(name, passphrase, sizeof(passphrase))) return false;
+        if(n->security && !ask_passphrase(name, n->security, passphrase, sizeof(passphrase))) return false;
 
         wifi_joining join;
         int64_t      r = wifi_join_begin(&join, v->index, n->ssid, n->ssid_length, passphrase, sizeof(passphrase));

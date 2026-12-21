@@ -47,8 +47,8 @@ bool wifi_joinable(unsigned security)
 {
     if(!security) return true;
 
-    // WPA2-Personal, alone or beside WPA3's SAE, which the layer leaves for the passphrase.
-    return (security & DOS64_WIFI_SECURITY_RSN) && (security & DOS64_WIFI_SECURITY_PSK) &&
+    // WPA2-Personal's PSK, WPA3-Personal's SAE, or both: the layer joins a network of both with SAE.
+    return (security & DOS64_WIFI_SECURITY_RSN) && (security & (DOS64_WIFI_SECURITY_PSK | DOS64_WIFI_SECURITY_SAE)) &&
            !(security & DOS64_WIFI_SECURITY_ENTERPRISE);
 }
 
@@ -150,6 +150,25 @@ bool wifi_passphrase_valid(const char *text)
 
     return (length >= 8 && length <= 63) || hex;
 }
+
+/** Whether a network is WPA3-Personal alone: SAE without PSK, whose passwords may be shorter or longer. */
+static bool sae_only(unsigned security)
+{ return (security & DOS64_WIFI_SECURITY_SAE) && !(security & DOS64_WIFI_SECURITY_PSK); }
+
+bool wifi_passphrase_fits(const char *text, unsigned security)
+{
+    if(!sae_only(security)) return wifi_passphrase_valid(text);
+
+    size_t length = strlen(text);
+
+    for(size_t i = 0; i < length; i++)
+        if((unsigned char)text[i] < 0x20 || text[i] == 0x7F) return false;
+
+    return length >= 1 && length <= 64;  // What a join request holds.
+}
+
+const char *wifi_passphrase_rule(unsigned security)
+{ return sae_only(security) ? "1 to 64 characters." : "8 to 63 characters, or 64 hex digits."; }
 
 void wifi_line(const wifi_entry *entry, bool joined, char lit, char unlit, char *out, size_t size)
 {

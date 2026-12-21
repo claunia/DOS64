@@ -120,8 +120,8 @@ for each network name heard, the strongest first: its name, its signal in
 bars and dBm, its security (Open, WEP, WPA, WPA2, WPA2/WPA3, WPA3 or
 Enterprise), its channel and its band. A * marks the network joined; under
 the list are the selected network's access point and what Enter does.
-  Enter (Join)  Joins the network selected: an open one at once, a WPA2 one
-                after asking for its passphrase.
+  Enter (Join)  Joins the network selected: an open one at once, a WPA2 or
+                WPA3 one after asking for its passphrase.
   F5 (Rescan)   Scans again.
   Alt+L (Leave) Leaves the network joined.
   F1 (Help)     Tells the keys.
@@ -134,13 +134,15 @@ connects ends NET SCAN, which then shows the address DHCP gave. When NET
 SCAN's output is redirected, or with /LIST, it prints the networks as a
 table, with # for the signal's bars, for batch files.
 
-DOS64 joins open networks and WPA2-Personal ones, also those that offer
-WPA3 beside WPA2. It does not join WEP, WPA, WPA3-only or Enterprise
-networks yet, nor networks that hide their name. A passphrase has 8 to 63
-characters, or is 64 hexadecimal digits; it is never shown nor kept, and is
-wiped from memory once the card has it. While it has joined a network, the
-card cannot scan for others: NET SCAN then lists the networks heard lately,
-and NET LEAVE lets it scan again.
+DOS64 joins open networks, WPA2-Personal ones and WPA3-Personal ones. A
+network that offers WPA3 beside WPA2 is joined with WPA3. Management
+frames are protected when the network can protect them, as WPA3 requires.
+It does not join WEP, WPA or Enterprise networks yet, nor networks that
+hide their name. A passphrase has 8 to 63 characters, or is 64 hexadecimal
+digits; that of a network of WPA3 alone has 1 to 64 characters. It is
+never shown nor kept, and is wiped from memory once the card has it. While
+it has joined a network, the card cannot scan for others: NET SCAN then
+lists the networks heard lately, and NET LEAVE lets it scan again.
 
 NET JOIN looks for the network among those heard, scanning first when it is
 not there, and asks for the passphrase of a network that has security,

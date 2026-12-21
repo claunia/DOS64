@@ -74,14 +74,15 @@ TEST(NetWifi, SecurityInWords)
     EXPECT_STREQ(wifi_security_name(DOS64_WIFI_SECURITY_WPA | DOS64_WIFI_SECURITY_ENTERPRISE), "Enterprise");
 }
 
-TEST(NetWifi, JoinsOpenAndWpa2PersonalOnly)
+TEST(NetWifi, JoinsOpenWpa2AndWpa3PersonalOnly)
 {
     EXPECT_TRUE(wifi_joinable(0));
     EXPECT_TRUE(wifi_joinable(WPA2));
     EXPECT_TRUE(wifi_joinable(WPA2 | DOS64_WIFI_SECURITY_SAE));
+    EXPECT_TRUE(wifi_joinable(DOS64_WIFI_SECURITY_RSN | DOS64_WIFI_SECURITY_SAE));
     EXPECT_FALSE(wifi_joinable(DOS64_WIFI_SECURITY_WEP));
     EXPECT_FALSE(wifi_joinable(DOS64_WIFI_SECURITY_WPA | DOS64_WIFI_SECURITY_PSK));
-    EXPECT_FALSE(wifi_joinable(DOS64_WIFI_SECURITY_RSN | DOS64_WIFI_SECURITY_SAE));
+    EXPECT_FALSE(wifi_joinable(DOS64_WIFI_SECURITY_RSN));
     EXPECT_FALSE(wifi_joinable(DOS64_WIFI_SECURITY_RSN | DOS64_WIFI_SECURITY_ENTERPRISE));
     EXPECT_FALSE(wifi_joinable(WPA2 | DOS64_WIFI_SECURITY_ENTERPRISE));
 }
@@ -175,6 +176,28 @@ TEST(NetWifi, Passphrases)
     EXPECT_FALSE(wifi_passphrase_valid("password\t1"));
     EXPECT_FALSE(wifi_passphrase_valid("contrase\xC3\xB1"
                                        "a"));
+}
+
+TEST(NetWifi, PassphrasesOfWpa3)
+{
+    const unsigned wpa3 = DOS64_WIFI_SECURITY_RSN | DOS64_WIFI_SECURITY_SAE;
+
+    // WPA3 alone, SAE: 1 to 64 characters, any but control characters.
+    EXPECT_TRUE(wifi_passphrase_fits("abc", wpa3));
+    EXPECT_TRUE(wifi_passphrase_fits(std::string(64, 'x').c_str(), wpa3));
+    EXPECT_TRUE(wifi_passphrase_fits("contrase\xC3\xB1"
+                                     "a",
+                                     wpa3));
+    EXPECT_FALSE(wifi_passphrase_fits("", wpa3));
+    EXPECT_FALSE(wifi_passphrase_fits(std::string(65, 'x').c_str(), wpa3));
+    EXPECT_FALSE(wifi_passphrase_fits("tab\there", wpa3));
+    EXPECT_STREQ(wifi_passphrase_rule(wpa3), "1 to 64 characters.");
+
+    // With PSK too, or WPA2 alone: WPA2's rule.
+    EXPECT_FALSE(wifi_passphrase_fits("abc", WPA2 | DOS64_WIFI_SECURITY_SAE));
+    EXPECT_TRUE(wifi_passphrase_fits("12345678", WPA2 | DOS64_WIFI_SECURITY_SAE));
+    EXPECT_FALSE(wifi_passphrase_fits("abc", WPA2));
+    EXPECT_STREQ(wifi_passphrase_rule(WPA2), "8 to 63 characters, or 64 hex digits.");
 }
 
 TEST(NetWifi, Lines)

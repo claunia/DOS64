@@ -370,8 +370,8 @@ int net_join(int argc, char **argv)
     if(k >= 0 && !wifi_joinable(security))
     {
         snprintf(line, sizeof(line),
-                 "Error: %s uses %s, which DOS64 cannot join yet: it joins open, WPA2 and WPA2/WPA3 networks.", ssid,
-                 wifi_security_name(security));
+                 "Error: %s uses %s, which DOS64 cannot join yet: it joins open, WPA2, WPA2/WPA3 and WPA3 networks.",
+                 ssid, wifi_security_name(security));
         print_wrapped(line);
         return 4;
     }
@@ -396,10 +396,10 @@ int net_join(int argc, char **argv)
             ask_password(line, passphrase, sizeof(passphrase));
         }
 
-        if(!wifi_passphrase_valid(passphrase))
+        if(!wifi_passphrase_fits(passphrase, k >= 0 ? security : 0))
         {
             wifi_wipe(passphrase, sizeof(passphrase));
-            puts("Error: a passphrase has 8 to 63 characters, or 64 hexadecimal digits.");
+            printf("Error: a passphrase of this network has %s\n", wifi_passphrase_rule(k >= 0 ? security : 0));
             return 1;
         }
     }
