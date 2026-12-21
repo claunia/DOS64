@@ -1608,8 +1608,10 @@ static void sae_confirm_received(wifi_sta *s, const wifi_mgmt *m, uint64_t now)
     if(m->status)
     {
         s->status = m->status;
-        say(s, "SAE confirm refused: status %u", m->status);
-        end(s, DOS64_WIFI_FAIL_REFUSED, 0);
+        // Status 15 says the station's confirm did not check: with SAE, the password is not the network's.
+        say(s, "SAE confirm refused: status %u%s", m->status,
+            m->status == WIFI_STATUS_CHALLENGE_FAIL ? ", the password is wrong" : "");
+        end(s, m->status == WIFI_STATUS_CHALLENGE_FAIL ? DOS64_WIFI_FAIL_WRONG_PASSPHRASE : DOS64_WIFI_FAIL_REFUSED, 0);
         return;
     }
 

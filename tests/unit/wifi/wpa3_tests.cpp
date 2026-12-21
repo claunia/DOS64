@@ -779,6 +779,21 @@ TEST(WifiWpa3, WrongPassword)
     EXPECT_EQ(confirms, WIFI_SAE_TRIES);
 }
 
+// An access point that answers the station's confirm with status 15: the password is wrong, as NET tells it.
+TEST(WifiWpa3, ConfirmRefusedForTheWrongPassword)
+{
+    Station     s;
+    AccessPoint ap(password);
+    wifi_bss    bss = network(wpa2_wpa3, rsn_of({2, 8}, 0x008C));
+
+    ASSERT_EQ(wifi_sta_join(&s.sta, &bss, nullptr, password, sizeof(password) - 1, 0), DOS64_WIFI_FAIL_NONE);
+    s.receive(ap.commit(s.sent[0]), 10);
+    ASSERT_EQ(s.sta.sae_step, WIFI_SAE_CONFIRMED);
+    s.receive(management(11, {3, 0, 2, 0, 15, 0}), 20);
+    EXPECT_EQ(s.sta.failure, DOS64_WIFI_FAIL_WRONG_PASSPHRASE);
+    EXPECT_EQ(s.sta.status, 15);
+}
+
 TEST(WifiWpa3, CommitRefused)
 {
     Station  s;

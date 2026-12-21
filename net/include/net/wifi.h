@@ -467,6 +467,7 @@ extern "C"
 #define WIFI_AUTH_OPEN 0  ///< Authentication algorithms: open system,
 #define WIFI_AUTH_SAE  3  ///< and SAE.
 
+#define WIFI_STATUS_CHALLENGE_FAIL  15   ///< SAE: the station's confirm does not check: its password is wrong.
 #define WIFI_STATUS_ANTI_CLOGGING   76   ///< SAE: commit again, with the token given.
 #define WIFI_STATUS_UNSUPPORTED_GRP 77   ///< SAE: the group is not one the access point takes.
 #define WIFI_STATUS_TRY_LATER       30   ///< Association refused for now: an SA Query checks the old association.
