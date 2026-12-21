@@ -5298,3 +5298,26 @@ sends StartSession with the record, as at each connection, closing it at the ans
 first is left alone; InvalidHostID means the iPhone forgot the computer. ValidatePair is not used: iOS 26 ends the
 connection that sends it, and the session on it. A connection lockdown ends is opened again, and its session with it,
 three times at most until a session opens.
+
+### D289: The kernel does 802.11 for every Wi-Fi driver; RTL8XXXU.SYS first
+
+2026-12-21. Wi-Fi cards of today are SoftMAC devices: the chip sends and receives 802.11 frames and the host does the
+rest, scanning, joining, and WPA's key exchange. DOS64 does it once, in the kernel, as Linux's mac80211 and OpenBSD's
+net80211 do, and not in each driver: `net/wifi`, beside the IP stack. A Wi-Fi driver registers a device through driver
+ABI 15, giving the layer what it has to do with the hardware: send an 802.11 frame, set the channel, install and remove
+keys when the device encrypts itself, and tell the channels and rates it has; it hands each frame it receives to the
+layer, with its signal. The layer scans, keeps the networks heard, joins one, does WPA2-Personal and WPA3-Personal, and
+presents the card to the IP stack as an Ethernet interface, turning frames from 802.3 to 802.11 and back. Programs reach
+it through system calls that scan, join, leave and tell the state, which NET, IPCONFIG and CONFIGURE use, whatever the
+card. Every Wi-Fi driver, Intel's included, is written on that ABI and carries no 802.11 stack of its own: until the
+layer exists, a driver brings its device up and receives, and waits for the layer to scan and join.
+
+WPA needs SHA-1, HMAC, PBKDF2 and AES, and WPA3 elliptic curves, which the kernel did not have: it links mbedTLS's
+primitives, configured as the drivers' are, without SIMD and with the kernel's memory, and CCMP is done in software for
+a device that has no encryption of its own.
+
+The first driver is `RTL8XXXU.SYS`, for Realtek's RTL8188CUS and RTL8192CU USB adapters, ported from OpenBSD's `rtwn`
+and `urtwn`, under the ISC licence, which GPL-3.0-or-later takes with its notice kept; Linux's `rtl8xxxu` and `rtlwifi`,
+GPL-2.0-only, are not used. Its firmware, linux-firmware's `rtlwifi/rtl8192cufw_*.bin`, Realtek's and redistributable
+unmodified, goes in `\DOS64\FIRMWARE\rtlwifi` with its licence, and the driver chooses the file by the chip's vendor and
+cut. It is brought up before the layer exists, scanning by itself, and moves onto the layer's ABI with the layer.
