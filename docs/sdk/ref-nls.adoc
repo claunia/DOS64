@@ -1,0 +1,297 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The SDK's book: the reference's national language support functions, DOS64's calls of group 0Fh.
+
+== National Language Support Functions
+
+These functions give a program the country's conventions and tables, change the country and the code page, give the
+console fonts, and install keyboard layouts: what `COUNTRY.SYS`, NLSFUNC, DISPLAY.SYS and KEYB gave DOS. They are
+DOS64's calls of group 0Fh. The kernel keeps the current country's information and tables, for the active code page,
+from DOS64's `COUNTRY.SYS`; changing the code page changes the console's font and the keyboard layout's characters
+too.
+
+[.function]
+=== dos64_get_country
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_get_country(unsigned country, unsigned codepage,
+                          dos64_country_info *info);
+----
+
+Description::
+The `dos64_get_country` function gives country `country`'s information and tables in code page `codepage`, in the
+`dos64_country_info` at `info`, as INT 21h AH=38h and AX=6501h to 6507h gave them: 0 is the current country, and the
+country's own code page. The information is the date's order, `DOS64_DATE_MDY`, `_DMY` or `_YMD`; the currency's symbol,
+its place, `DOS64_CURRENCY_AFTER`, `_SPACE` and `_DECIMAL`, and its digits; the thousands, decimal, date, time and list
+separators; and whether the clock has 24 hours, `DOS64_TIME_24`. The tables are the upper case of the bytes 80h to FFh,
+for text and for file names, the sorting weight of every byte, and the characters that end a file name. Other countries
+than the current one are read from the country file; their strings and tables are in the code page asked for.
+
+Returns::
+The country.
+
+Errors::
+`DOS64_E_FILE_NOT_FOUND` without the country file, `DOS64_E_BAD_FORMAT` when it is damaged, and `DOS64_E_INVALID_DATA`
+when it lacks the country or the code page.
+
+See Also::
+`dos64_set_country`, `dos64_get_dbcs_table`
+
+Example::
++
+[source,c]
+----
+#include <stdio.h>
+#include <dos64/dos64.h>
+
+int main(void)
+{
+    static dos64_country_info info;
+
+    if(dos64_get_country(0, 0, &info) < 0) return 1;
+
+    printf("Country %u, code page %u\n", info.country, info.codepage);
+    printf("1%s234%s50 %s\n", info.info.thousands, info.info.decimal,
+           info.info.currency);
+    return 0;
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_set_country
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_set_country(unsigned country);
+----
+
+Description::
+The `dos64_set_country` function makes `country` the current country, as `COUNTRY=` and INT 21h AH=38h with DX=FFFFh
+did, keeping the code page when the country has data for it and taking the country's own otherwise. It needs NLSFUNC.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_FUNCTION` without NLSFUNC, `DOS64_E_INVALID_DATA` for country 0, and `DOS64_E_FILE_NOT_FOUND` without
+the country file, `DOS64_E_BAD_FORMAT` when it is damaged, and `DOS64_E_INVALID_DATA` when it lacks the country or the
+code page.
+
+See Also::
+`dos64_get_country`, `dos64_nlsfunc`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_get_codepage, dos64_set_codepage
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_get_codepage(unsigned *system);
+int64_t dos64_set_codepage(unsigned codepage, unsigned flags);
+----
+
+Description::
+The `dos64_get_codepage` function gives the active code page, and the system code page, the one `COUNTRY=` started with,
+in `system` when it is not NULL, as CHCP and INT 21h AX=6601h did. `dos64_set_codepage` makes `codepage` the active code
+page of the current country, as CHCP and AX=6602h did; the console's font and the keyboard layout's characters change
+with it. It needs NLSFUNC, unless `flags` has `DOS64_NLS_SELECT_DEVICE`, which is MODE CON CP SELECT's.
+
+Returns::
+`dos64_get_codepage`: the active code page; `dos64_set_codepage`: 0.
+
+Errors::
+`DOS64_E_INVALID_FUNCTION` without NLSFUNC, `DOS64_E_NOT_SUPPORTED` when the console has no font for the code page, and
+`DOS64_E_FILE_NOT_FOUND` without the country file, `DOS64_E_BAD_FORMAT` when it is damaged, and `DOS64_E_INVALID_DATA`
+when it lacks the country or the code page.
+
+See Also::
+`dos64_get_codepages`, `dos64_nlsfunc`, `dos64_prepare_font`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_nlsfunc
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_nlsfunc(const char *country_file);
+----
+
+Description::
+The `dos64_nlsfunc` function installs NLSFUNC, as the NLSFUNC program does, which lets programs change the country and
+the code page: with the country file `country_file`, or with the one `COUNTRY=` used for an empty string. With NULL, it
+only asks whether it is installed.
+
+Returns::
+1 when NLSFUNC was installed already, or 0.
+
+Errors::
+`DOS64_E_FILE_NOT_FOUND` without the country file, `DOS64_E_BAD_FORMAT` when it is damaged, and `DOS64_E_INVALID_DATA`
+when it lacks the country or the code page.
+
+See Also::
+`dos64_set_country`, `dos64_set_codepage`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_get_codepages, dos64_get_font_codepages
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_get_codepages(uint16_t *codepages, size_t count);
+int64_t dos64_get_font_codepages(uint16_t *codepages, size_t count);
+----
+
+Description::
+The `dos64_get_codepages` function gives the code pages the current country has data for, up to `count` of them, in
+`codepages`; `dos64_get_font_codepages` those the console has fonts for so far, prepared or read from the CPI files of
+`\DOS64`, as MODE CON CP /STATUS lists them.
+
+Returns::
+How many code pages there are.
+
+See Also::
+`dos64_set_codepage`, `dos64_prepare_font`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_prepare_font
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_prepare_font(unsigned codepage, unsigned height,
+                           const uint8_t *glyphs);
+----
+
+Description::
+The `dos64_prepare_font` function gives the console a font for code page `codepage`, as MODE CON CODEPAGE PREPARE does:
+`glyphs` holds 256 characters of `height` rows, 16 for the 25-line modes and 8 for the 43- and 50-line ones, a byte a
+row. NULL forgets the code page's fonts. Without a prepared font, the console looks for the code page in the CPI files
+of `\DOS64`.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_DATA` for code page 0, `DOS64_E_INVALID_PARAMETER` for another height, and `DOS64_E_NO_MEMORY`.
+
+See Also::
+`dos64_get_font_codepages`, `dos64_video_load_font`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_keyb_install, dos64_keyb_get_info, dos64_keyb_select
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_keyb_install(const void *layout, size_t bytes);
+int64_t dos64_keyb_get_info(dos64_keyb_info *info);
+int64_t dos64_keyb_select(int installed);
+----
+
+Description::
+The `dos64_keyb_install` function installs a keyboard layout, one record of DOS64's `KEYBOARD.SYS` of `bytes` bytes, as
+KEYB does; the kernel turns the layout's Unicode characters into the active code page's, again whenever it changes. NULL
+leaves the built-in US layout alone. `dos64_keyb_get_info` describes the layout in a `dos64_keyb_info`: its code, such
+as `GR`, whether one is installed and in use, its layer, its keyboard ID, and its code pages. `dos64_keyb_select` uses
+the US layout with 0, or the installed one with 1, as Ctrl+Alt+F1 and Ctrl+Alt+F2 do.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_DATA` for a layout that is not one, `DOS64_E_NO_MEMORY`, and `DOS64_E_INVALID_FUNCTION` for the
+installed layout when there is none.
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_get_dbcs_table
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_get_dbcs_table(unsigned country, unsigned codepage,
+                             uint8_t *table, size_t size);
+----
+
+Description::
+The `dos64_get_dbcs_table` function gives the DBCS lead byte table of `country` in `codepage`, 0 for the current ones,
+as INT 21h AX=6507h did, in `table` of `size` bytes, at most `DOS64_DBCS_TABLE_SIZE`: a length word, the ranges of the
+bytes that begin a double-byte character, first and last, and 0, 0, which the length counts. Single-byte code pages have
+only the 0, 0. The double-byte code pages 932, 936, 949 and 950 have country data, but the console cannot show them yet,
+so they cannot be made active.
+
+Returns::
+The bytes written.
+
+Errors::
+`DOS64_E_INVALID_PARAMETER` for a table too small, and `DOS64_E_FILE_NOT_FOUND` without the country file,
+`DOS64_E_BAD_FORMAT` when it is damaged, and `DOS64_E_INVALID_DATA` when it lacks the country or the code page.
+
+See Also::
+`dos64_get_country`
+
+Systems::
+DOS64

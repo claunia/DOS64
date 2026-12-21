@@ -21,8 +21,7 @@
 == DPMI Functions
 
 These functions are for the VDM's DPMI host, which runs DOS-extended programs natively rather than emulated. They are
-DOS64's calls of group 0Dh from 00h. National language support's calls, group 0Fh, have no functions of their own in
-`<dos64/dos64.h>`: programs make them with `dos64_syscall`.
+DOS64's calls of group 0Dh from 00h.
 
 [.function]
 === dos64_dpmi_set_descriptor, dos64_dpmi_get_descriptor, dos64_dpmi_run
