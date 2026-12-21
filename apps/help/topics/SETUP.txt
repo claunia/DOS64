@@ -82,8 +82,9 @@ DOS64 is.
 
 Setup writes the disk through its sectors, so the partitions it makes need
 no drive letter: they get one when DOS64 starts again. Drives it writes over
-are locked first, so no file may be open on them. Setup cannot erase the
-disk it runs from, nor install on its own drive. It makes no CONFIG.SYS:
+are locked first, so no file may be open on them. Setup never installs on
+the disk it runs from, as DOS64's USB stick: not on its drive, not in its
+free space. It makes no CONFIG.SYS:
 DOS64 starts with its usual settings without one. It adds to AUTOEXEC.BAT,
 making it when there is none, the line IF EXIST C:\1STBOOT CONFIGURE, and
 makes the file \1STBOOT, so that the first start of DOS64 runs CONFIGURE,

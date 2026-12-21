@@ -515,20 +515,15 @@ bool setup_plan(setup_state *s)
 
     s->error[0] = '\0';
 
-    if(s->choice.where == LAYOUT_ERASE && d->source)
+    // Neither its drive nor the rest of its disk: DOS64's USB stick stays as it was written.
+    if(d->source)
     {
-        error(s, "Setup cannot erase the disk it runs from.");
+        error(s, "Setup cannot install DOS64 on the disk it runs from.");
         return false;
     }
 
     const setup_partition *p =
         s->choice.where == LAYOUT_PARTITION ? setup_partition_numbered(s, s->choice.partition) : NULL;
-
-    if(p && p->source)
-    {
-        error(s, "Setup cannot install DOS64 on the drive it runs from, %c:.", s->source);
-        return false;
-    }
 
     if(s->choice.keep && (!p || (!strstr(p->filesystem, "FAT") && dos64_stricmp(p->filesystem, "exFAT"))))
     {
@@ -1147,9 +1142,16 @@ int main(int argc, char **argv)
 
     find_disks(&s);
 
-    if(!s.disk_count)
+    // The disk Setup runs from, as DOS64's USB stick, is never installed on, not even in its free space.
+    bool other = false;
+
+    for(int i = 0; i < s.disk_count; i++)
+        if(!s.disks[i].source) other = true;
+
+    if(!other)
     {
-        out("There is no hard disk to install DOS64 on\n");
+        out(s.disk_count ? "There is no hard disk to install DOS64 on but the one Setup runs from\n"
+                         : "There is no hard disk to install DOS64 on\n");
         return SETUP_ERROR;
     }
 

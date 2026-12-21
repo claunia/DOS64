@@ -387,6 +387,7 @@ static int choose_disk(ui *u)
     setup_state *s = u->s;
     char         texts[SETUP_MAX_DISKS][96];
     const char  *items[SETUP_MAX_DISKS];
+    bool         enabled[SETUP_MAX_DISKS];
     page         p = {"Choose the disk", "Setup will install DOS64 on the disk you choose. Press UP or DOWN ARROW "
                                          "to choose it, then press ENTER."};
 
@@ -394,10 +395,13 @@ static int choose_disk(ui *u)
     {
         describe_disk(s, i, texts[i], sizeof(texts[i]));
         items[i] = texts[i];
+
+        // The disk Setup runs from is shown, not offered.
+        enabled[i] = !s->disks[i].source;
     }
 
     draw_page(u, &p);
-    return choose(u, draw_page, &p, page_end(u, &p), items, NULL, s->disk_count, s->disk, true);
+    return choose(u, draw_page, &p, page_end(u, &p), items, enabled, s->disk_count, s->disk, true);
 }
 
 /** What a partition is, in a line. */
@@ -1216,14 +1220,18 @@ int setup_ui(setup_state *s)
 
     int result = SETUP_STOPPED;
 
-    // The first disk Setup can erase, else the first.
-    s->disk = 0;
+    // The first disk Setup can install on, which SETUP made sure there is; the disk is asked for only when there are
+    // several.
+    int usable = 0;
+
+    s->disk = -1;
 
     for(int i = 0; i < s->disk_count; i++)
         if(!s->disks[i].source)
         {
-            s->disk = i;
-            break;
+            if(s->disk < 0) s->disk = i;
+
+            usable++;
         }
 
     enum
@@ -1247,7 +1255,7 @@ int setup_ui(setup_state *s)
                 at     = DISK;
                 break;
             case DISK:
-                chosen = s->disk_count > 1 ? choose_disk(&u) : 0;
+                chosen = usable > 1 ? choose_disk(&u) : s->disk;
 
                 if(chosen >= 0)
                 {
@@ -1263,7 +1271,7 @@ int setup_ui(setup_state *s)
                 chosen = choose_where(&u);
 
                 if(chosen == CHOSE_BACK)
-                    at = s->disk_count > 1 ? DISK : WELCOME, chosen = 0;
+                    at = usable > 1 ? DISK : WELCOME, chosen = 0;
                 else
                     at = SETTINGS_PAGE;
 
