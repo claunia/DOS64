@@ -668,6 +668,28 @@ int64_t dos64_mouse_enable(int enabled)
 int64_t dos64_mouse_get_info(dos64_mouse_info *info)
 { return dos64_syscall(DOS64_SYS_MOUSE_INFO, (uint64_t)info, 0, 0, 0, 0, 0); }
 
+int64_t dos64_mouse_alt_handler(unsigned mask, uint64_t (*handler)(void *, uint64_t, uint64_t, uint64_t), void *context)
+{ return dos64_syscall(DOS64_SYS_MOUSE_ALT_HANDLER, mask, (uint64_t)handler, (uint64_t)context, 0, 0, 0); }
+
+int64_t dos64_mouse_get_alt_handler(unsigned mask, dos64_mouse_alternate *handler)
+{ return dos64_syscall(DOS64_SYS_MOUSE_GET_ALT_HANDLER, mask, (uint64_t)handler, 0, 0, 0, 0); }
+
+int64_t dos64_mouse_rate(unsigned rate) { return dos64_syscall(DOS64_SYS_MOUSE_RATE, rate, 0, 0, 0, 0, 0); }
+
+int64_t dos64_mouse_get_cursor(dos64_mouse_cursor *cursor)
+{ return dos64_syscall(DOS64_SYS_MOUSE_CURSOR, (uint64_t)cursor, 0, 0, 0, 0, 0); }
+
+int64_t dos64_mouse_get_ranges(dos64_mouse_ranges *ranges)
+{ return dos64_syscall(DOS64_SYS_MOUSE_RANGES, (uint64_t)ranges, 0, 0, 0, 0, 0); }
+
+int64_t dos64_mouse_set_profiles(const dos64_mouse_profiles *profiles, unsigned active)
+{ return dos64_syscall(DOS64_SYS_MOUSE_SET_PROFILES, (uint64_t)profiles, active, 0, 0, 0, 0); }
+
+int64_t dos64_mouse_get_profiles(dos64_mouse_profiles *profiles)
+{ return dos64_syscall(DOS64_SYS_MOUSE_GET_PROFILES, (uint64_t)profiles, 0, 0, 0, 0, 0); }
+
+int64_t dos64_mouse_profile(unsigned profile) { return dos64_syscall(DOS64_SYS_MOUSE_PROFILE, profile, 0, 0, 0, 0, 0); }
+
 int64_t dos64_net_interface_info(unsigned index, dos64_net_interface *info)
 { return dos64_syscall(DOS64_SYS_NET_INTERFACE, index, (uint64_t)info, 0, 0, 0, 0); }
 

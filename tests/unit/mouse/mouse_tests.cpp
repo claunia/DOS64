@@ -23,6 +23,8 @@
 
 #include <gtest/gtest.h>
 
+#include <string>
+
 #include "dev/mouse_state.h"
 
 namespace
@@ -236,4 +238,49 @@ TEST(Mouse, PixelsMoveAsTheyAre)
     mouse_motion_pixels(&m, -1000, 5000, 0);
     EXPECT_EQ(mouse_x(&m), 0);
     EXPECT_EQ(mouse_y(&m), 192);
+}
+
+TEST(Mouse, AccelerationProfiles)
+{
+    mouse_state m = text_mouse();
+
+    // Normal, the first, adds nothing.
+    EXPECT_EQ(m.profile, 1);
+    EXPECT_EQ(mouse_acceleration(&m, 100), MOUSE_FACTOR_ONE);
+    EXPECT_EQ(std::string(m.profiles.names[0], MOUSE_PROFILE_NAME), "Normal          ");
+
+    // Fast: from 2 mickeys a thirtieth of a second, 1.25; from 4, 1.75; from 16 on, 3.
+    ASSERT_TRUE(mouse_select_profile(&m, 3));
+    EXPECT_EQ(mouse_acceleration(&m, 1), 16);
+    EXPECT_EQ(mouse_acceleration(&m, 2), 20);
+    EXPECT_EQ(mouse_acceleration(&m, 5), 28);
+    EXPECT_EQ(mouse_acceleration(&m, 100), 48);
+    EXPECT_FALSE(mouse_select_profile(&m, 5));
+    EXPECT_EQ(m.profile, 3);
+
+    // 30 mickeys in 100 milliseconds is 9 a thirtieth of a second: 2.25 times, after doubling past the threshold.
+    mouse_set_ratio(&m, 8, 8);
+    mouse_set_position(&m, 0, 0);
+    mouse_motion(&m, 30, 0, 0, 0, 100);
+    EXPECT_EQ(mouse_x(&m), 128);  // 30 x 2 x 2.25 = 135 pixels, rounded down to a cell.
+
+    // Loaded profiles: one of a single step, its unused steps cut to 32.
+    mouse_profiles loaded;
+
+    mouse_default_profiles(&loaded);
+    loaded.lengths[1]    = 200;
+    loaded.lengths[3]    = 1;
+    loaded.speeds[3][0]  = 10;
+    loaded.factors[3][0] = 64;
+    ASSERT_TRUE(mouse_load_profiles(&m, &loaded, 4));
+    EXPECT_EQ(m.profiles.lengths[1], MOUSE_PROFILE_STEPS);
+    EXPECT_EQ(mouse_acceleration(&m, 9), 16);
+    EXPECT_EQ(mouse_acceleration(&m, 10), 64);
+    EXPECT_FALSE(mouse_load_profiles(&m, &loaded, 0));
+
+    // NULL puts DOS64's back; a reset keeps the profiles, as it keeps the sensitivity.
+    ASSERT_TRUE(mouse_load_profiles(&m, nullptr, 2));
+    EXPECT_EQ(m.profiles.lengths[3], 4);
+    mouse_reset(&m, 640, 200, 8, 8);
+    EXPECT_EQ(m.profile, 2);
 }

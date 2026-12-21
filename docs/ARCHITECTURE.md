@@ -4995,3 +4995,32 @@ CONFIGURE's Loader category asks for it: DOS64's logo, none, or another picture,
 takes, checked on the drive DOS64 started from; DOS64's own logo writes no line. `C:\LOGO.SYS` and `C:\DOS64.SYS` are
 read-only, hidden and system files, as DOS's own system files were, on every image mkimage makes and where SYS puts
 them; SYS copies LOGO.SYS with DOS64.SYS when the source has one.
+
+### D272: MS Mouse 6 and 7's later calls, with acceleration profiles of DOS64's own
+
+MS Mouse 6 and 7 added calls DOS64's mouse lacked: alternate handlers chosen by the shift keys (INT 33h AX=0018h and
+0019h), the interrupt rate (001Ch), the hot spot and the cursor's counter read back (002Ah), the ranges read back
+(0026h and 0031h), and acceleration profiles (002Bh to 002Dh). They are DOS64 calls in the mouse's group, each with
+the INT 33h function as its low byte.
+
+An alternate handler has a mask of the conditions it is called for, movement and the left and right buttons', and of
+the keys, Shift, Ctrl and Alt, of which one at least; there are three at most, one for each set of keys, and the same
+keys again replace it. While its keys are held, exactly, it is called in place of the event handler of 000Ch, its
+event's conditions carrying the keys; else the event handler is called as before. They go when their program ends,
+and at a reset, as the event handler does.
+
+The rate is the PS/2 mouse's sample rate: INT 33h's 30, 50, 100 and 200 reports a second become the nearest PS/2 has,
+40, 60, 100 and 200, and 0 stops the reports until another rate. The mouse's interrupt is held off meanwhile; it is
+told to stop reporting, the bytes of a packet on its way read past until it acknowledges, the rate set, and its
+reports started again, the packet decoder starting afresh. USB mice report as they do.
+
+There are four acceleration profiles, laid out as INT 33h AX=002Bh's buffer: each up to 32 steps of a speed and a
+factor, in sixteenths, and a name of 16 characters. The speed is in mickeys a thirtieth of a second, the rate MS
+Mouse's reports had, from the mickeys and the time since the last report, as the double speed threshold measures it;
+the factor is the one of the last step that speed has reached, 1 below the first. It applies after the sensitivity and
+the double speed threshold, which stay as they were. The profiles are DOS64's own, not MS Mouse's curves: Normal, the
+first and the one at start, adds nothing, so that the mouse moves as it did; Moderate, Fast and Fastest speed it up
+from 4, 2 and 1 mickeys a thirtieth of a second, to 1.75, 3 and 4 times. A reset keeps them, as it keeps the
+sensitivity; a program's saved state carries them. MOUSE7.EXE (`tests/sdk/mouse7`) tried them in QEMU: the cursor's
+counter, hot spot and ranges, the profiles and their names, Fast chosen and 9 refused, the movements going to the
+event handler without Shift and to Shift's alternate handler with it, and the rate set.

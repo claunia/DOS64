@@ -506,6 +506,23 @@ extern "C"
     int64_t dos64_mouse_enable(int enabled);
     /** What the mouse is, and the virtual screen. */
     int64_t dos64_mouse_get_info(dos64_mouse_info *info);
+    /** An alternate handler for the Shift, Ctrl and Alt keys of @p mask (DOS64_MOUSE_ALT_*), or none with NULL. */
+    int64_t dos64_mouse_alt_handler(unsigned mask, uint64_t (*handler)(void *, uint64_t, uint64_t, uint64_t),
+                                    void    *context);
+    /** The alternate handler of @p mask's keys: 1, or 0 without one. */
+    int64_t dos64_mouse_get_alt_handler(unsigned mask, dos64_mouse_alternate *handler);
+    /** How often a PS/2 mouse reports: 0 none, 1 30, 2 50, 3 100, 4 200 a second, as INT 33h AX=001Ch. */
+    int64_t dos64_mouse_rate(unsigned rate);
+    /** The cursor's visibility counter and hot spot. */
+    int64_t dos64_mouse_get_cursor(dos64_mouse_cursor *cursor);
+    /** Where the pointer may go, and the virtual screen's most. */
+    int64_t dos64_mouse_get_ranges(dos64_mouse_ranges *ranges);
+    /** Loads the acceleration profiles, or DOS64's with NULL, and chooses one, 1 to 4 (D272). */
+    int64_t dos64_mouse_set_profiles(const dos64_mouse_profiles *profiles, unsigned active);
+    /** The acceleration profiles; returns the one in use. */
+    int64_t dos64_mouse_get_profiles(dos64_mouse_profiles *profiles);
+    /** Chooses acceleration profile 1 to 4, or with 0 only asks; returns the one in use. */
+    int64_t dos64_mouse_profile(unsigned profile);
 
     /** Network interface @p index, from 0 (D129). */
     int64_t dos64_net_interface_info(unsigned index, dos64_net_interface *info);

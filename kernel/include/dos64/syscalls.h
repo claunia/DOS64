@@ -1423,11 +1423,33 @@ extern "C"
 /** (const buffer): puts back what DOS64_SYS_MOUSE_SAVE saved. INT 33h AX=0017h. */
 #define DOS64_SYS_MOUSE_RESTORE 0x0C17
 
+/**
+ * (mask, handler or NULL, context): one of up to three alternate handlers, called in place of DOS64_SYS_MOUSE_HANDLER's
+ * when Shift, Ctrl and Alt are held as the mask says, as INT 33h AX=0018h's. The mask has the conditions it is called
+ * for, DOS64_MOUSE_MOVED and the left and right buttons', and at least one of DOS64_MOUSE_ALT_SHIFT, _CTRL and _ALT;
+ * the handler is called as DOS64_SYS_MOUSE_HANDLER's, its event's conditions with the keys held. NULL removes the one
+ * of the same keys. DOS64_E_INVALID_PARAMETER without a key, DOS64_E_NO_MEMORY with three of other keys (D272).
+ */
+#define DOS64_SYS_MOUSE_ALT_HANDLER 0x0C18
+
+/**
+ * (mask, dos64_mouse_alternate *): the alternate handler of the mask's keys, as INT 33h AX=0019h finds it: returns 1,
+ * or 0 when there is none.
+ */
+#define DOS64_SYS_MOUSE_GET_ALT_HANDLER 0x0C19
+
 /** (across, down, double speed threshold): the sensitivity, 1 to 100 each, 50 normal. INT 33h AX=001Ah. */
 #define DOS64_SYS_MOUSE_SET_SENSITIVITY 0x0C1A
 
 /** (dos64_mouse_sensitivity *): INT 33h AX=001Bh. */
 #define DOS64_SYS_MOUSE_GET_SENSITIVITY 0x0C1B
+
+/**
+ * (rate: 0 none, 1 30, 2 50, 3 100, 4 200 reports a second): how often a PS/2 mouse reports, as INT 33h AX=001Ch set
+ * an InPort mouse's; PS/2 takes the nearest it has, 40, 60, 100 or 200, and 0 stops its reports until another rate.
+ * USB mice report as they do. DOS64_E_INVALID_PARAMETER past 4 (D272).
+ */
+#define DOS64_SYS_MOUSE_RATE 0x0C1C
 
 /** (): stops following the mouse and hides the cursor. INT 33h AX=001Fh. */
 #define DOS64_SYS_MOUSE_DISABLE 0x0C1F
@@ -1441,6 +1463,25 @@ extern "C"
 /** (dos64_mouse_info *): what the mouse is, and the virtual screen. INT 33h AX=0024h, AX=0026h and CuteMouse's 0011h.
  */
 #define DOS64_SYS_MOUSE_INFO 0x0C24
+
+/** (dos64_mouse_cursor *): the cursor's visibility counter and hot spot. INT 33h AX=002Ah. */
+#define DOS64_SYS_MOUSE_CURSOR 0x0C2A
+
+/**
+ * (const dos64_mouse_profiles * or NULL, active profile, 1 to 4): loads the four acceleration profiles, or DOS64's with
+ * NULL, and chooses one, as INT 33h AX=002Bh. The pointer goes faster as the mouse does, by the factor of the last
+ * speed the movement reached in the profile in use, after the sensitivity and the double speed threshold (D272).
+ */
+#define DOS64_SYS_MOUSE_SET_PROFILES 0x0C2B
+
+/** (dos64_mouse_profiles *): the four acceleration profiles; returns the one in use. INT 33h AX=002Ch. */
+#define DOS64_SYS_MOUSE_GET_PROFILES 0x0C2C
+
+/** (profile, 1 to 4, or 0 to ask): chooses the acceleration profile; returns the one in use. INT 33h AX=002Dh. */
+#define DOS64_SYS_MOUSE_PROFILE 0x0C2D
+
+/** (dos64_mouse_ranges *): where the pointer may go, and the virtual screen's most. INT 33h AX=0026h and 0031h. */
+#define DOS64_SYS_MOUSE_RANGES 0x0C31
 
     // Group 0x0C, from 0x40: the network (D129). Addresses are IPv4's, as 32-bit numbers in host order: 10.0.2.15 is
     // 0x0A00020F.
@@ -1654,6 +1695,14 @@ extern "C"
 #define DOS64_MOUSE_EVENT_WHEEL(event)      ((int32_t)(uint32_t)((event) >> 32))
 #define DOS64_MOUSE_EVENT_X(pair)           ((int32_t)(uint32_t)((pair) & 0xFFFFFFFF))
 #define DOS64_MOUSE_EVENT_Y(pair)           ((int32_t)(uint32_t)((pair) >> 32))
+
+/// The keys of an alternate handler's mask (DOS64_SYS_MOUSE_ALT_HANDLER), as INT 33h AX=0018h's.
+#define DOS64_MOUSE_ALT_SHIFT 0x20
+#define DOS64_MOUSE_ALT_CTRL  0x40
+#define DOS64_MOUSE_ALT_ALT   0x80
+
+#define DOS64_MOUSE_PROFILES      4   ///< Acceleration profiles, 1 to 4.
+#define DOS64_MOUSE_PROFILE_STEPS 32  ///< Speeds and factors in each.
 
 #define DOS64_MOUSE_SOFTWARE 0  ///< DOS64_SYS_MOUSE_TEXT_CURSOR: masks over the cell.
 #define DOS64_MOUSE_HARDWARE 1  ///< DOS64_SYS_MOUSE_TEXT_CURSOR: scan lines, as the text cursor.
@@ -2443,6 +2492,42 @@ extern "C"
     {
         uint32_t x, y, double_speed;
     } dos64_mouse_sensitivity;
+
+    /** An alternate handler, as DOS64_SYS_MOUSE_GET_ALT_HANDLER gives it. */
+    typedef struct
+    {
+        uint32_t mask;  ///< Its whole mask, conditions and keys.
+        uint32_t reserved;
+        uint64_t handler;
+        uint64_t context;
+    } dos64_mouse_alternate;
+
+    /** DOS64_SYS_MOUSE_CURSOR. */
+    typedef struct
+    {
+        int32_t shown;         ///< 0 when the cursor shows, below when hidden as many times.
+        int32_t hot_x, hot_y;  ///< The graphics cursor's hot spot, from its top left corner.
+    } dos64_mouse_cursor;
+
+    /** DOS64_SYS_MOUSE_RANGES. */
+    typedef struct
+    {
+        int32_t min_x, min_y, max_x, max_y;  ///< Where the pointer may go, as DOS64_SYS_MOUSE_RANGE_X and _Y set it.
+        int32_t most_x, most_y;              ///< The virtual screen's largest coordinates.
+    } dos64_mouse_ranges;
+
+    /**
+     * The acceleration profiles, laid out as INT 33h AX=002Bh's buffer: each profile's steps, each step a speed, in
+     * mickeys a thirtieth of a second, rising, and its factor in sixteenths, 16 being 1; then their names, padded
+     * with blanks. Unused steps hold 7Fh and 16.
+     */
+    typedef struct
+    {
+        uint8_t lengths[DOS64_MOUSE_PROFILES];
+        uint8_t speeds[DOS64_MOUSE_PROFILES][DOS64_MOUSE_PROFILE_STEPS];
+        uint8_t factors[DOS64_MOUSE_PROFILES][DOS64_MOUSE_PROFILE_STEPS];
+        char    names[DOS64_MOUSE_PROFILES][16];
+    } dos64_mouse_profiles;
 
     /** What the mouse is, as DOS64_SYS_MOUSE_INFO gives it. */
     typedef struct

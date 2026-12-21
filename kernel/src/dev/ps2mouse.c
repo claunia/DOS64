@@ -87,6 +87,31 @@ static int knock(uint8_t first, uint8_t second, uint8_t third)
     return id;
 }
 
+bool ps2mouse_set_rate(uint8_t rate)
+{
+    if(device < 0) return false;
+
+    uint64_t flags = cpu_save_flags_and_disable();
+    uint8_t  answer;
+    bool     ok = false;
+
+    i8042_enable_aux_interrupt(false);
+
+    // Reports stopped, past the bytes of a packet that was on its way when the command went.
+    if(i8042_aux_write(MOUSE_DISABLE))
+        for(int i = 0; i < 16 && i8042_aux_read(&answer, ANSWER_WAIT); i++)
+            if((ok = answer == ACK)) break;
+
+    if(ok && rate) ok = set_rate(rate) && send(MOUSE_ENABLE);
+
+    // A packet cut short starts again.
+    mouse_ps2_init(&decoder, decoder.id);
+    i8042_enable_aux_interrupt(true);
+    i8042_dispatch();
+    cpu_restore_flags(flags);
+    return ok;
+}
+
 static void on_byte(uint8_t byte)
 {
     mouse_packet packet;

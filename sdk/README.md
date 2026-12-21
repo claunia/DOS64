@@ -74,6 +74,10 @@ HELLO.EXE` builds a program, and `bin/clang++` a C++ one.
   letter's diskette, with the new letter and the current one; returning 1 says the program asked for it on its own
   screen, as a full-screen program does, and the kernel's line is not shown (D268). `dos64_floppy_letter()` tells
   which letter the drive is, and makes it the other one without asking, as INT 2Fh AX=4A00h and 0050h:0004h did.
+- **Mouse:** INT 33h's functions as DOS64 calls (`dos64_mouse_*()`), MS Mouse 6 and 7's later ones too (D272): up
+  to three alternate handlers called while Shift, Ctrl or Alt are held, the PS/2 mouse's report rate, the cursor's
+  hot spot and the pointer's ranges read back, and four acceleration profiles, loaded, read and chosen, as
+  `dos64_mouse_set_profiles()` and `dos64_mouse_profile()`.
 - **Switching the computer on:** `dos64_wake()` sets the date and time the computer switches itself on, once DOS64 has
   switched it off, under a name of the program's own, so that ALARM's and SCHEDULER's do not undo each other; DOS64
   sets the earliest into the RTC's alarm as it switches off (D270).

@@ -29,4 +29,7 @@
 /** Looks for a mouse on the auxiliary port, and gives what it reports to the kernel's mouse. */
 bool ps2mouse_init(void);
 
+/** Sets how many reports a second the PS/2 mouse sends, one of 10 to 200; 0 stops them. False without a mouse. */
+bool ps2mouse_set_rate(uint8_t rate);
+
 #endif  // DOS64_KERNEL_DEV_PS2MOUSE_H

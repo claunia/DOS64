@@ -21,6 +21,8 @@
  * @brief A mouse driver's state as INT 33h programs see it.
  */
 
+#include <stddef.h>
+
 #include "dev/mouse_state.h"
 
 #define FINE              256  ///< Steps of fine_x and fine_y in a pixel.
@@ -122,8 +124,77 @@ void mouse_reset(mouse_state *m, int32_t width, int32_t height, int32_t step_x, 
     }
 }
 
+void mouse_default_profiles(mouse_profiles *p)
+{
+    // DOS64's own curves: none, then ever more speed as the mouse moves faster.
+    static const struct
+    {
+        const char *name;
+        uint8_t     length;
+        uint8_t     speeds[4], factors[4];
+    } defaults[MOUSE_PROFILES] = {
+        {  "Normal", 0,           {0},              {0}},
+        {"Moderate", 3, {4, 8, 16, 0},  {20, 24, 28, 0}},
+        {    "Fast", 4, {2, 4, 8, 16}, {20, 28, 36, 48}},
+        { "Fastest", 4, {1, 3, 6, 12}, {24, 36, 48, 64}},
+    };
+
+    for(int i = 0; i < MOUSE_PROFILES; i++)
+    {
+        p->lengths[i] = defaults[i].length;
+
+        // Unused steps hold 7Fh and a factor of 1, as MS Mouse's tables do.
+        for(int s = 0; s < MOUSE_PROFILE_STEPS; s++)
+        {
+            p->speeds[i][s]  = s < defaults[i].length ? defaults[i].speeds[s] : 0x7F;
+            p->factors[i][s] = s < defaults[i].length ? defaults[i].factors[s] : MOUSE_FACTOR_ONE;
+        }
+
+        for(int c = 0; c < MOUSE_PROFILE_NAME; c++) p->names[i][c] = ' ';
+
+        for(int c = 0; defaults[i].name[c]; c++) p->names[i][c] = defaults[i].name[c];
+    }
+}
+
+bool mouse_load_profiles(mouse_state *m, const mouse_profiles *profiles, int32_t active)
+{
+    if(active < 1 || active > MOUSE_PROFILES) return false;
+
+    if(profiles)
+        m->profiles = *profiles;
+    else
+        mouse_default_profiles(&m->profiles);
+
+    for(int i = 0; i < MOUSE_PROFILES; i++)
+        if(m->profiles.lengths[i] > MOUSE_PROFILE_STEPS) m->profiles.lengths[i] = MOUSE_PROFILE_STEPS;
+
+    m->profile = active;
+    return true;
+}
+
+bool mouse_select_profile(mouse_state *m, int32_t profile)
+{
+    if(profile < 1 || profile > MOUSE_PROFILES) return false;
+
+    m->profile = profile;
+    return true;
+}
+
+int32_t mouse_acceleration(const mouse_state *m, int32_t speed)
+{
+    const int i      = m->profile - 1;
+    int32_t   factor = MOUSE_FACTOR_ONE;
+
+    // The factor of the last step the speed has reached.
+    for(int s = 0; s < m->profiles.lengths[i] && speed >= m->profiles.speeds[i][s]; s++)
+        factor = m->profiles.factors[i][s];
+
+    return factor;
+}
+
 void mouse_state_init(mouse_state *m, int32_t width, int32_t height, int32_t step_x, int32_t step_y)
 {
+    mouse_load_profiles(m, NULL, 1);
     m->sensitivity_x      = NORMAL;
     m->sensitivity_y      = NORMAL;
     m->sensitivity_double = NORMAL;
@@ -161,6 +232,12 @@ uint32_t mouse_motion(mouse_state *m, int32_t dx, int32_t dy, int32_t dz, uint8_
             sx *= 2;
             sy *= 2;
         }
+
+        // The acceleration profile's factor, for the speed in mickeys a thirtieth of a second.
+        int32_t factor = mouse_acceleration(m, (int32_t)(speed / 30 < 0x7F ? speed / 30 : 0x7F));
+
+        sx = sx * factor / MOUSE_FACTOR_ONE;
+        sy = sy * factor / MOUSE_FACTOR_ONE;
 
         m->mickeys_x += dx;
         m->mickeys_y += dy;
