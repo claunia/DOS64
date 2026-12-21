@@ -41,9 +41,11 @@ With no switches but these, FDISK shows its menus:
 .page Notes
 The menus follow MS-DOS's FDISK: create a DOS partition or logical drive, set
 the active partition, delete a partition or logical drive, show the
-partitions, change the current fixed disk, and, DOS64's own, change the
-partition table between MBR and GPT. Esc goes back. When FDISK ends after
-changes, it restarts DOS64, unless /Q is given.
+partitions, change the current fixed disk (offered only when there are
+several), and, DOS64's own, change the partition table between MBR and
+GPT. Creating an extended partition goes on to create its logical drives.
+Esc goes back. When FDISK ends after changes, it restarts DOS64, unless /Q
+is given.
 
 Every change is written to the disk at once, and the drives it makes or
 changes are seen after DOS64 restarts. New partitions start on 1 MiB

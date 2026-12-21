@@ -411,6 +411,14 @@ static void create(int kind)
         report(status, kind == 0   ? "Primary DOS Partition created"
                        : kind == 1 ? "Extended DOS Partition created"
                                    : "EFI System Partition created");
+
+        // As MS-DOS's FDISK, a new extended partition goes on to its logical drives.
+        if(kind == 1 && status == FDISK_OK)
+        {
+            kind = 2;
+            continue;
+        }
+
         return;
     }
 }
@@ -705,8 +713,13 @@ static void interactive(void)
         out("3. Delete partition or Logical DOS Drive");
         at(12, 4);
         out("4. Display partition information");
-        at(13, 4);
-        out("5. Change current fixed disk drive");
+        // As MS-DOS's FDISK, changing the disk is offered only when there is another.
+        if(disk_count > 1)
+        {
+            at(13, 4);
+            out("5. Change current fixed disk drive");
+        }
+
         at(14, 4);
         out("6. Change partition table type (MBR or GPT)");
         at(rows - 2, 4);
@@ -714,7 +727,9 @@ static void interactive(void)
         at(16, 4);
         out("Enter choice: ");
 
-        int n = choice(1, 6);
+        int n;
+
+        while((n = choice(1, 6)) == 5 && disk_count < 2) out("\a");
 
         switch(n)
         {
@@ -733,7 +748,7 @@ static void interactive(void)
                 display_menu();
                 break;
             case 5:
-                if(disk_count > 1) change_disk_menu();
+                change_disk_menu();
                 break;
             default:
                 table_menu();
