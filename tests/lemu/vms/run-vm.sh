@@ -80,7 +80,8 @@
 #   USB_HOST    any variant: the host's USB devices to pass through, as vendor:product in hexadecimal (lsusb's ID),
 #               separated by blanks, on an xHCI controller of their own, such as a USB CD drive with an audio CD.
 #               The user running the VM needs to write the device's /dev/bus/usb node: as root, setfacl -m
-#               u:<user>:rw /dev/bus/usb/<bus>/<device>, until it is unplugged (default: none)
+#               u:<user>:rw /dev/bus/usb/<bus>/<device>, until it is unplugged; and QEMU needs libusb, which a LEMU
+#               build has after meson configure -Dlibusb=enabled in its build directory (default: none)
 #
 # The VM is named dos64-<variant>. COM1 is also logged to build/<preset>/lemu/<variant>-serial.log, COM2 goes to
 # <variant>-com2.log for the tests of the COMn devices, and each variant

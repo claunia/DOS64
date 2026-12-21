@@ -4839,4 +4839,7 @@ without a sound card; the audio control mode page sets the drive's volume either
 
 LEMU's QEMU cannot play a CD's audio: its images have no audio tracks and its ATAPI drive plays nothing. The logic is
 tested on the host with a simulated drive and sound card, the call against QEMU's drive for its table of contents and
-its refusals, and CD audio in LEMU is a task of its own.
+its refusals, and on a real USB DVD drive with an audio CD, passed through to the VM (`USB_HOST` in `run-vm.sh`): its
+fourteen tracks were read over USB, and a track played on the VM's HDA card, paused, resumed and stopped, the
+position moving about 75 sectors a second and the recording holding the music. CD audio in LEMU's own drives is a
+task of its own.
