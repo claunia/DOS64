@@ -1,0 +1,54 @@
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see <https://llvm.org/LICENSE.txt>.
+
+fmaximum and fminimum, and fmaximum_mag and fminimum_mag, which fall back on them for equal magnitudes, gave
+a signaling NaN back as it was, without raising FE_INVALID. IEEE 754-2019's maximum and minimum, which C23 7.12.12.4
+and 7.12.12.5 follow, give a quiet NaN and raise the invalid exception for a signaling one: they give the NaN of x when
+x is one, otherwise y's, quieted, and raise FE_INVALID when either signals.
+
+--- a/src/__support/FPUtil/BasicOperations.h
++++ b/src/__support/FPUtil/BasicOperations.h
+@@ -162,14 +162,24 @@
+   return internal::max(x, y);
+ }
+ 
++// IEEE 754-2019's maximum and minimum give a quiet NaN when either argument is
++// a NaN, x's when it is one, and raise FE_INVALID for a signaling NaN.
++// DOS64: LLVM gave a signaling NaN back as it was, without raising FE_INVALID.
++template <typename T>
++LIBC_INLINE constexpr T quiet_nan_of(const FPBits<T> &x, const FPBits<T> &y) {
++  if (x.is_signaling_nan() || y.is_signaling_nan())
++    raise_except_if_required(FE_INVALID);
++  const FPBits<T> &nan = x.is_nan() ? x : y;
++  return FPBits<T>::quiet_nan(nan.sign(), nan.get_explicit_mantissa())
++      .get_val();
++}
++
+ template <typename T, cpp::enable_if_t<cpp::is_floating_point_v<T>, int> = 0>
+ LIBC_INLINE constexpr T fmaximum(T x, T y) {
+   FPBits<T> bitx(x), bity(y);
+ 
+-  if (bitx.is_nan())
+-    return x;
+-  if (bity.is_nan())
+-    return y;
++  if (bitx.is_nan() || bity.is_nan())
++    return quiet_nan_of(bitx, bity);
+   return internal::max(x, y);
+ }
+ 
+@@ -177,10 +187,8 @@
+ LIBC_INLINE constexpr T fminimum(T x, T y) {
+   const FPBits<T> bitx(x), bity(y);
+ 
+-  if (bitx.is_nan())
+-    return x;
+-  if (bity.is_nan())
+-    return y;
++  if (bitx.is_nan() || bity.is_nan())
++    return quiet_nan_of(bitx, bity);
+   return internal::min(x, y);
+ }
+ 

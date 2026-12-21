@@ -366,7 +366,7 @@ and none of them sets `errno`:
 |===
 |Functions |One NaN |Two NaNs |A signaling NaN
 |`fmax`, `fmin` |The other argument |`y` |As a quiet one, with no exception
-|`fmaximum`, `fminimum` |The NaN |`x` |Given back as it is, with no exception
+|`fmaximum`, `fminimum` |The NaN |`x` |The invalid exception, and the NaN made quiet
 |`fmaximum_num`, `fminimum_num` |The other argument |`y` |The invalid exception; of two NaNs, the default NaN
 |`fmaximum_mag`, `fminimum_mag` |The NaN |`x` |As `fmaximum` and `fminimum`
 |`fmaximum_mag_num`, `fminimum_mag_num` |The other argument |`y` |As `fmaximum_num` and `fminimum_num`
@@ -435,12 +435,12 @@ long double fminimuml(long double x, long double y);
 
 Description::
 The `fmaximum` functions give the larger of `x` and `y`, and `fminimum` the smaller, as IEEE 754-2019's maximum and
-minimum: a NaN in either argument gives a NaN, `x` when it is one and `y` otherwise, and +0 is greater than −0. LLVM
-gives that NaN back as it is: a signaling NaN is not made quiet and raises no exception, where IEEE 754 asks for the
-invalid exception and a quiet NaN. They raise no exception.
+minimum: a NaN in either argument gives a quiet NaN, `x` when it is one and `y` otherwise, and +0 is greater than
+−0. A signaling NaN raises the invalid exception and comes back made quiet, with its sign and payload; they raise no
+other exception.
 
 Returns::
-The larger or the smaller argument, or a NaN.
+The larger or the smaller argument, or a quiet NaN.
 
 See Also::
 `fmax`, `fmaximum`, `fmaximum_num`

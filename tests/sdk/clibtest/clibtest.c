@@ -22,7 +22,8 @@
  *
  * Checks the behaviour the book describes where ISO C lets the system choose, and LLVM libc's that DOS64 patches:
  * getenv() without regard to case, strcoll_l() in strcoll()'s order, text streams' CR LF, rename() over a file, UTF-8
- * conversions, the "C" locale, errno's messages, printf()'s conversions, rand()'s period and strftime()'s zone.
+ * conversions, the "C" locale, errno's messages, printf()'s conversions, rand()'s period and strftime()'s zone, and
+ * the math functions' NaNs, signed zeros, overflows in every rounding mode and bfloat16 declarations.
  * Ends with how many checks failed.
  */
 
@@ -143,6 +144,72 @@ static void math_checks(void)
     check("erfc(26.6) is subnormal, not 0", erfc(26.6) > 0 && erfc(26.6) < DBL_MIN);
     errno = 0;
     check("erfc(28) is 0 with ERANGE", erfc(28.0) == 0 && errno == ERANGE);
+}
+
+/** The exceptions the last call of minmax() raised. */
+static int raised;
+
+/** Gives @p f(x, y), with the exceptions it raised in raised: before the result is read, which may raise them too. */
+static double minmax(double (*f)(double, double), double x, double y)
+{
+    feclearexcept(FE_ALL_EXCEPT);
+
+    double result = f(x, y);
+
+    raised = fetestexcept(FE_ALL_EXCEPT);
+    return result;
+}
+
+/** The maximum and minimum functions: IEEE 754's NaNs and signed zeros (libc patch 0026). */
+static void minmax_checks(void)
+{
+    const double snan = __builtin_nans(""), qnan = __builtin_nan("");
+    double       r;
+
+    r = minmax(fmaximum, snan, 1.0);
+    check("fmaximum(sNaN, 1) is a quiet NaN, FE_INVALID", raised == FE_INVALID && isnan(r) && !issignaling(r));
+    r = minmax(fminimum, 1.0, snan);
+    check("fminimum(1, sNaN) is a quiet NaN, FE_INVALID", raised == FE_INVALID && isnan(r) && !issignaling(r));
+    r = minmax(fmaximum_mag, snan, 1.0);
+    check("fmaximum_mag(sNaN, 1) is a quiet NaN", raised == FE_INVALID && isnan(r) && !issignaling(r));
+    r = minmax(fminimum_mag, 1.0, snan);
+    check("fminimum_mag(1, sNaN) is a quiet NaN", raised == FE_INVALID && isnan(r) && !issignaling(r));
+    r = minmax(fmaximum, qnan, 1.0);
+    check("fmaximum(NaN, 1) is the NaN, raising nothing", raised == 0 && isnan(r));
+    r = minmax(fmaximum_mag, 1.0, qnan);
+    check("fmaximum_mag(1, NaN) is the NaN, raising nothing", raised == 0 && isnan(r));
+    r = minmax(fmaximum_num, qnan, 1.0);
+    check("fmaximum_num(NaN, 1) is 1, raising nothing", raised == 0 && r == 1.0);
+    r = minmax(fminimum_mag_num, snan, 1.0);
+    check("fminimum_mag_num(sNaN, 1) is 1, FE_INVALID", raised == FE_INVALID && r == 1.0);
+
+    {
+        feclearexcept(FE_ALL_EXCEPT);
+        float f = fmaximumf(__builtin_nansf(""), 1.0f);
+        check("fmaximumf(sNaN, 1) is a quiet NaN, FE_INVALID",
+              fetestexcept(FE_ALL_EXCEPT) == FE_INVALID && isnan(f) && !issignaling(f));
+        feclearexcept(FE_ALL_EXCEPT);
+        _Float16 h = fminimumf16(1.0f16, __builtin_nansf16(""));
+        check("fminimumf16(1, sNaN) is a quiet NaN, FE_INVALID",
+              fetestexcept(FE_ALL_EXCEPT) == FE_INVALID && issignalingf16(h) == 0 && h != h);
+    }
+
+    // +0 is greater than -0, in every order and every family.
+    double (*const greater[])(double, double) = {fmax, fmaximum, fmaximum_num, fmaximum_mag, fmaximum_mag_num};
+    double (*const smaller[])(double, double) = {fmin, fminimum, fminimum_num, fminimum_mag, fminimum_mag_num};
+    int zeros                                 = 1;
+
+    for(int i = 0; i < 5; i++)
+        zeros &= !signbit(greater[i](-0.0, 0.0)) && !signbit(greater[i](0.0, -0.0)) && signbit(smaller[i](-0.0, 0.0)) &&
+                 signbit(smaller[i](0.0, -0.0));
+
+    check("+0 is greater than -0 for every max and min", zeros);
+    check("fmaximumf and fminimuml take +0 over -0",
+          !signbit(fmaximumf(-0.0f, 0.0f)) && signbit(fminimuml(0.0L, -0.0L)) && !signbit(fmaximuml(-0.0L, 0.0L)));
+    check("fmaximumf16 and fminimum_magf16 take +0 over -0",
+          !signbit((float)fmaximumf16(-0.0f16, 0.0f16)) && signbit((float)fminimum_magf16(0.0f16, -0.0f16)));
+    check("fmaximum_mag(-3, 3) is 3, fminimum_mag(3, -3) -3",
+          fmaximum_mag(-3.0, 3.0) == 3.0 && fminimum_mag(3.0, -3.0) == -3.0);
 }
 
 /** The declarations of <math.h> (libc patch 0020). */
@@ -312,6 +379,7 @@ int main(void)
 
     fenv_checks();
     math_checks();
+    minmax_checks();
     declaration_checks();
     bit_checks();
     stream_checks();
