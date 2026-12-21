@@ -1,0 +1,70 @@
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see <https://llvm.org/LICENSE.txt>.
+
+sqrt(), sqrtf() and sqrtl() of a negative number gave a NaN and raised FE_INVALID, through the processor's
+instruction, but did not set errno to EDOM, although math_errhandling has MATH_ERRNO on DOS64. Clang turns pow(x, 0.5)
+into sqrt(x), so pow lost its domain error too. They set EDOM now; a NaN and -0 are no domain errors.
+
+--- a/src/math/generic/sqrt.cpp
++++ b/src/math/generic/sqrt.cpp
+@@ -8,9 +8,17 @@
+ 
+ #include "src/math/sqrt.h"
+ #include "src/__support/math/sqrt.h"
++#include "hdr/errno_macros.h"
++#include "src/__support/libc_errno.h"
+ 
+ namespace LIBC_NAMESPACE_DECL {
+ 
+-LLVM_LIBC_FUNCTION(double, sqrt, (double x)) { return math::sqrt(x); }
++LLVM_LIBC_FUNCTION(double, sqrt, (double x)) {
++  // The instruction raises FE_INVALID for a negative x; ISO C's domain error
++  // also sets errno, as math_errhandling has MATH_ERRNO on DOS64.
++  if (x < 0.0)
++    libc_errno = EDOM;
++  return math::sqrt(x);
++}
+ 
+ } // namespace LIBC_NAMESPACE_DECL
+--- a/src/math/generic/sqrtf.cpp
++++ b/src/math/generic/sqrtf.cpp
+@@ -8,9 +8,17 @@
+ 
+ #include "src/math/sqrtf.h"
+ #include "src/__support/math/sqrtf.h"
++#include "hdr/errno_macros.h"
++#include "src/__support/libc_errno.h"
+ 
+ namespace LIBC_NAMESPACE_DECL {
+ 
+-LLVM_LIBC_FUNCTION(float, sqrtf, (float x)) { return math::sqrtf(x); }
++LLVM_LIBC_FUNCTION(float, sqrtf, (float x)) {
++  // The instruction raises FE_INVALID for a negative x; ISO C's domain error
++  // also sets errno, as math_errhandling has MATH_ERRNO on DOS64.
++  if (x < 0.0f)
++    libc_errno = EDOM;
++  return math::sqrtf(x);
++}
+ 
+ } // namespace LIBC_NAMESPACE_DECL
+--- a/src/math/generic/sqrtl.cpp
++++ b/src/math/generic/sqrtl.cpp
+@@ -8,10 +8,16 @@
+ 
+ #include "src/math/sqrtl.h"
+ #include "src/__support/math/sqrtl.h"
++#include "hdr/errno_macros.h"
++#include "src/__support/libc_errno.h"
+ 
+ namespace LIBC_NAMESPACE_DECL {
+ 
+ LLVM_LIBC_FUNCTION(long double, sqrtl, (long double x)) {
++  // The instruction raises FE_INVALID for a negative x; ISO C's domain error
++  // also sets errno, as math_errhandling has MATH_ERRNO on DOS64.
++  if (x < 0.0L)
++    libc_errno = EDOM;
+   return math::sqrtl(x);
+ }
+ 

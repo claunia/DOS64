@@ -620,8 +620,8 @@ Returns::
 The square root; a NaN for a negative `x`.
 
 Errors::
-For a negative `x`, the instructions of `sqrt`, `sqrtf` and `sqrtl` raise `FE_INVALID` but leave `errno` as it was;
-`sqrtf128` raises `FE_INVALID` and sets `EDOM`; `sqrtf16` raises nothing and leaves `errno`.
+For a negative `x`, every form raises `FE_INVALID` and sets `EDOM`. A NaN and -0 are no domain errors: `sqrt(-0.0)`
+is -0.
 
 See Also::
 `rsqrtf`, `cbrt`, `hypot`, `pow`
