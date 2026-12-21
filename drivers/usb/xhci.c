@@ -22,7 +22,8 @@
  *
  * Rings of TRBs for commands and transfers, one event ring with MSI or polling on the timer tick, the firmware's
  * handoff, and the root ports with hot-plugging. Transfers wait for their completion; interrupt IN endpoints, once
- * listened to, are queued again as each report arrives.
+ * listened to, are queued again as each report arrives. Bulk endpoints can have streams, a ring each, for USB Attached
+ * SCSI; the transfers of a group, on different endpoints, are queued together and waited for together.
  */
 
 #include <base/format.h>
@@ -46,6 +47,8 @@
 #define RING_TRBS       256       ///< A page of TRBs, the last a link back to the first.
 #define BULK_BYTES      0x10000   ///< A bulk endpoint's bounce buffer, and the most one TRB moves.
 #define BULK_LARGE      0x100000  ///< Its bounce buffer once a transfer is longer, as a disk's are: 16 TRBs.
+#define MAX_STREAMS     16        ///< Streams an endpoint gets at most: UAS's tags, one command at a time here.
+#define MAX_GROUP       4         ///< Transfers usb_transfers() queues together at most.
 
 // Capability registers.
 #define CAP_LENGTH     0x00
@@ -127,6 +130,8 @@
 #define CC_STOPPED 26  ///< And 27: the endpoint was stopped by a command, not an error.
 #define CC_SHORT   13
 
+#define SCT_PRIMARY (1U << 1)  ///< A stream context's type: a primary transfer ring.
+
 typedef struct
 {
     uint64_t parameter;
@@ -148,6 +153,14 @@ typedef struct
     ring     ring;
     uint8_t  type;  ///< USB_ENDPOINT_*.
     uint16_t max_packet;
+
+    // Streams: a ring each, stream IDs 1 to stream_count, named by the stream context array.
+    ring     *streams;  ///< By stream ID; NULL without streams.
+    uint16_t  stream_count;
+    uint64_t *stream_array;
+    uint64_t  stream_array_physical;
+    uint16_t  stream;  ///< The stream of the transfer waited for, 0 for none.
+    ring     *active;  ///< The ring of the transfer waited for: ring, or its stream's.
 
     // A transfer being waited for.
     volatile bool     done;
@@ -191,6 +204,7 @@ typedef struct
     volatile uint8_t *cap, *op, *rt, *db;
     uint32_t          max_slots, max_ports, context_size;
     bool              ac64, msi;
+    uint32_t          max_psa;  ///< MaxPSASize: a stream array has 2^(max_psa + 1) entries at most, 0 without streams.
     const char       *interrupts;  ///< "MSI-X" or "MSI", NULL when polled.
 
     uint64_t *dcbaa;
@@ -364,10 +378,11 @@ static void transfer_event(endpoint *ep, uint32_t code, uint32_t residual, uint6
     // come from an earlier one, as the last TRB's after a short packet does on some controllers.
     if(ep->td_trbs && (code == CC_SUCCESS || code == CC_SHORT))
     {
-        uint64_t index = (at - ep->ring.physical) / sizeof(trb);
-        uint32_t nth   = (uint32_t)((index + RING_TRBS - 1 - ep->td_first) % (RING_TRBS - 1));
+        const ring *r     = ep->active;
+        uint64_t    index = (at - r->physical) / sizeof(trb);
+        uint32_t    nth   = (uint32_t)((index + RING_TRBS - 1 - ep->td_first) % (RING_TRBS - 1));
 
-        if(at < ep->ring.physical || index >= RING_TRBS - 1 || nth >= ep->td_trbs) return;
+        if(at < r->physical || index >= RING_TRBS - 1 || nth >= ep->td_trbs) return;
         if(code == CC_SUCCESS && nth != ep->td_trbs - 1) return;
 
         uint32_t through = (nth + 1) * BULK_BYTES;
@@ -480,18 +495,19 @@ static void poll(uint64_t ticks)
 // ----- Commands
 
 /**
- * Runs a command and waits for it; returns its completion code, 0 when it timed out. A command the controller does not
- * finish in 5 seconds, as Linux waits, is aborted: the ring runs its commands in order, and every command after it
- * would wait behind it. The next doorbell starts the ring again after it. The abort writes only the low half of CRCR:
- * on some controllers a write of the high half after it moves the ring pointer (Linux commit ff0e50d3564f). A ring that
- * does not stop takes no more commands, so that the controller cannot hold up the rest of the system.
+ * Runs a command, @p status in its TRB's status field, and waits for it; returns its completion code, 0 when it timed
+ * out. A command the controller does not finish in 5 seconds, as Linux waits, is aborted: the ring runs its commands
+ * in order, and every command after it would wait behind it. The next doorbell starts the ring again after it. The
+ * abort writes only the low half of CRCR: on some controllers a write of the high half after it moves the ring pointer
+ * (Linux commit ff0e50d3564f). A ring that does not stop takes no more commands, so that the controller cannot hold up
+ * the rest of the system.
  */
-static uint32_t command(xhci_controller *hc, uint64_t parameter, uint32_t control)
+static uint32_t command_status(xhci_controller *hc, uint64_t parameter, uint32_t status, uint32_t control)
 {
     if(hc->commands_dead) return 0;
 
     hc->command_done = false;
-    hc->command_trb  = enqueue(&hc->commands, parameter, 0, control);
+    hc->command_trb  = enqueue(&hc->commands, parameter, status, control);
     doorbell(hc, 0, 0);
 
     if(!wait_flag(hc, &hc->command_done, 5000))
@@ -510,6 +526,10 @@ static uint32_t command(xhci_controller *hc, uint64_t parameter, uint32_t contro
 
     return hc->command_code;
 }
+
+/** Runs a command whose status field is 0, as all but Set TR Dequeue Pointer's on a stream are. */
+static uint32_t command(xhci_controller *hc, uint64_t parameter, uint32_t control)
+{ return command_status(hc, parameter, 0, control); }
 
 static uint8_t *context(xhci_controller *hc, uint8_t *base, uint32_t index) { return base + index * hc->context_size; }
 
@@ -541,6 +561,15 @@ static void free_endpoint(endpoint *ep)
 {
     if(ep->ring.trbs) pmm_free(ep->ring.physical, 1);
     if(ep->buffer) pmm_free(ep->buffer_physical, (ep->buffer_size + PAGE_SIZE - 1) / PAGE_SIZE);
+    if(ep->stream_array) pmm_free(ep->stream_array_physical, 1);
+
+    if(ep->streams)
+    {
+        for(uint32_t i = 1; i <= ep->stream_count; i++)
+            if(ep->streams[i].trbs) pmm_free(ep->streams[i].physical, 1);
+
+        kfree(ep->streams);
+    }
 
     base_memset(ep, 0, sizeof(*ep));
 }
@@ -585,7 +614,37 @@ static bool endpoint_init(xhci_controller *hc, endpoint *ep, uint32_t buffer_siz
     ep->buffer      = dma_alloc(hc, (buffer_size + PAGE_SIZE - 1) / PAGE_SIZE,
                                 buffer_size > PAGE_SIZE ? BULK_BYTES : PAGE_SIZE, &ep->buffer_physical);
     ep->used        = ep->buffer != NULL;
+    ep->active      = &ep->ring;
     return ep->used;
+}
+
+/**
+ * Gives a bulk endpoint @p count streams, a ring each, and the stream context array that names them: its size a power
+ * of two of at least 4, whose entry 0 is reserved. False without the memory. The endpoint context's MaxPStreams, in
+ * @p exponent, makes the array 2^(exponent + 1) entries long.
+ */
+static bool streams_init(xhci_controller *hc, endpoint *ep, uint16_t count, uint32_t *exponent)
+{
+    uint32_t entries = 4;
+
+    while(entries < (uint32_t)count + 1) entries *= 2;
+
+    ep->streams      = kzalloc(sizeof(ring) * (count + 1u));
+    ep->stream_array = dma_alloc(hc, 1, PAGE_SIZE, &ep->stream_array_physical);
+
+    if(!ep->streams || !ep->stream_array) return false;
+
+    for(uint16_t i = 1; i <= count; i++)
+    {
+        if(!ring_init(hc, &ep->streams[i])) return false;
+
+        ep->stream_count        = i;
+        ep->stream_array[i * 2] = ep->streams[i].physical | SCT_PRIMARY | 1;  // Its dequeue cycle state is 1.
+    }
+
+    for(*exponent = 0; 2u << *exponent < entries; (*exponent)++) {}
+
+    return true;
 }
 
 static int control(usb_device *d, const usb_setup *setup, void *data, uint32_t timeout);
@@ -739,17 +798,44 @@ static bool configure_endpoint(usb_device *d, const usb_endpoint *e)
 
     if(e->type == USB_ENDPOINT_ISOCHRONOUS || index < 2) return false;
 
+    // An endpoint configured again, as another alternate setting has it, is dropped and added in one command.
+    bool again = ep->used;
+
     if(ep->used) free_endpoint(ep);
     if(!endpoint_init(hc, ep, e->type == USB_ENDPOINT_BULK ? BULK_BYTES : PAGE_SIZE)) return false;
 
     ep->type       = e->type;
     ep->max_packet = e->max_packet & 0x7FF;
 
+    // Streams, as many as the driver asks, the endpoint has (2^MaxStreams) and the controller takes (2^(MaxPSASize
+    // + 1) - 1, with ID 0 reserved), and MAX_STREAMS.
+    uint16_t streams  = 0;
+    uint32_t exponent = 0;
+
+    if(e->type == USB_ENDPOINT_BULK && e->streams && e->max_streams && hc->max_psa && usb_speed_super(d->speed))
+    {
+        uint32_t most = (2u << hc->max_psa) - 1;
+
+        streams = e->streams;
+
+        if(e->max_streams < 16 && streams > 1u << e->max_streams) streams = (uint16_t)(1u << e->max_streams);
+        if(streams > most) streams = (uint16_t)most;
+        if(streams > MAX_STREAMS) streams = MAX_STREAMS;
+
+        if(!streams_init(hc, ep, streams, &exponent))
+        {
+            klog("xhci", "%s: no memory for the streams of endpoint %02x", d->name, e->address);
+            free_endpoint(ep);
+            return false;
+        }
+    }
+
     uint32_t *slot    = copy_slot_context(hc, s);
     uint32_t  entries = slot[0] >> 27;
 
     if(index > entries) slot[0] = (slot[0] & 0x07FFFFFF) | index << 27;
 
+    ((uint32_t *)context(hc, s->input, 0))[0] = again ? 1U << index : 0;
     ((uint32_t *)context(hc, s->input, 0))[1] = 1U | 1U << index;
 
     uint32_t *c    = (uint32_t *)context(hc, s->input, index + 1);
@@ -761,6 +847,14 @@ static bool configure_endpoint(usb_device *d, const usb_endpoint *e)
     c[1] = 3U << 1 | type << 3 | (uint32_t)e->max_burst << 8 | (uint32_t)ep->max_packet << 16;
     c[2] = (uint32_t)ep->ring.physical | 1;
     c[3] = (uint32_t)(ep->ring.physical >> 32);
+
+    // With streams, MaxPStreams and a linear stream array (LSA), which the dequeue pointer names instead.
+    if(ep->stream_count)
+    {
+        c[0] |= exponent << 10 | 1U << 15;
+        c[2] = (uint32_t)ep->stream_array_physical;
+        c[3] = (uint32_t)(ep->stream_array_physical >> 32);
+    }
     c[4] = (e->type == USB_ENDPOINT_INTERRUPT ? ep->max_packet : 3072) | esit << 16;
 
     uint32_t code = command(hc, s->input_physical, TRB_CONFIGURE_EP << 10 | (uint32_t)d->address << 24);
@@ -775,17 +869,39 @@ static bool configure_endpoint(usb_device *d, const usb_endpoint *e)
     return true;
 }
 
+static uint16_t streams(usb_device *d, uint8_t address)
+{
+    slot_state *s     = d->gone ? NULL : of(d)->slots[d->address];
+    uint32_t    index = endpoint_index(address);
+
+    return s && s->endpoints[index].used ? s->endpoints[index].stream_count : 0;
+}
+
 // ----- Transfers
 
 /**
- * After a transfer timed out: stops the endpoint and moves its ring past the transfer's TRBs, as Linux does. A transfer
- * left on the ring would stay ahead of every later one, and each of those would time out too.
+ * Set TR Dequeue Pointer: moves the endpoint's ring, or the ring of the stream of its last transfer, to where the next
+ * TRB goes, past what is on it.
  */
-static void cancel_transfer(usb_device *d, endpoint *ep, uint32_t index)
+static void set_dequeue(xhci_controller *hc, usb_device *d, endpoint *ep, uint32_t index)
+{
+    const ring *r       = ep->stream ? &ep->streams[ep->stream] : &ep->ring;
+    uint64_t    dequeue = r->physical + r->enqueue * sizeof(trb);
+
+    command_status(hc, dequeue | r->cycle | (ep->stream ? SCT_PRIMARY : 0), (uint32_t)ep->stream << 16,
+                   TRB_SET_DEQUEUE << 10 | index << 16 | (uint32_t)d->address << 24);
+}
+
+/**
+ * After a transfer timed out: stops the endpoint and moves its ring past the transfer's TRBs, as Linux does. A transfer
+ * left on the ring would stay ahead of every later one, and each of those would time out too. One of a group that
+ * did not end with the group is cancelled the same way, without a word (@p quiet).
+ */
+static void cancel_transfer(usb_device *d, endpoint *ep, uint32_t index, bool quiet)
 {
     xhci_controller *hc = of(d);
 
-    if(!ep->timeouts_logged)
+    if(!ep->timeouts_logged && !quiet)
     {
         // The device context's index: endpoint number times two, plus one for IN; 1 is endpoint 0.
         klog("xhci", "%s: transfer on endpoint %u %s timed out, cancelled; later timeouts on it are not logged",
@@ -797,10 +913,15 @@ static void cancel_transfer(usb_device *d, endpoint *ep, uint32_t index)
     }
 
     command(hc, 0, TRB_STOP_EP << 10 | index << 16 | (uint32_t)d->address << 24);
+    set_dequeue(hc, d, ep, index);
+}
 
-    uint64_t dequeue = ep->ring.physical + ep->ring.enqueue * sizeof(trb);
+/** What an endpoint's transfer that ended did: the bytes it moved of @p length, or -1. */
+static int result(const usb_device *d, const endpoint *ep, uint32_t length)
+{
+    if(d->gone || (ep->code != CC_SUCCESS && ep->code != CC_SHORT)) return -1;
 
-    command(hc, dequeue | ep->ring.cycle, TRB_SET_DEQUEUE << 10 | index << 16 | (uint32_t)d->address << 24);
+    return (int)(length - (ep->short_residual < length ? ep->short_residual : length));
 }
 
 /** Waits for an endpoint's transfer; the bytes it moved of @p length, or -1, or -2 on a timeout. */
@@ -808,13 +929,12 @@ static int finish(usb_device *d, endpoint *ep, uint32_t index, uint32_t length, 
 {
     if(!wait_flag(of(d), &ep->done, timeout))
     {
-        if(!d->gone) cancel_transfer(d, ep, index);
+        if(!d->gone) cancel_transfer(d, ep, index, false);
 
         return -2;
     }
-    if(d->gone || (ep->code != CC_SUCCESS && ep->code != CC_SHORT)) return -1;
 
-    return (int)(length - (ep->short_residual < length ? ep->short_residual : length));
+    return result(d, ep, length);
 }
 
 static bool clear_halt(usb_device *d, uint8_t address);
@@ -878,6 +998,44 @@ static void grow_buffer(xhci_controller *hc, endpoint *ep)
     ep->buffer_size     = BULK_LARGE;
 }
 
+/**
+ * Queues a bulk transfer of @p part bytes of the endpoint's bounce buffer, on @p stream or on the endpoint's own ring
+ * (0): one transfer of chained TRBs, each of 64 KiB at most, with an event after the last or at a short packet. Each
+ * TRB says how many packets follow it, 31 at most.
+ */
+static void queue_bulk(xhci_controller *hc, usb_device *d, endpoint *ep, uint32_t index, uint16_t stream, uint32_t part)
+{
+    ring    *r       = stream ? &ep->streams[stream] : &ep->ring;
+    uint32_t packet  = ep->max_packet ? ep->max_packet : 1;
+    uint32_t packets = (part + packet - 1) / packet;
+
+    ep->done           = false;
+    ep->short_residual = 0;
+    ep->stream         = stream;
+    ep->active         = r;
+    ep->td_first       = r->enqueue;
+    ep->td_bytes       = part;
+    ep->td_trbs        = part ? (part + BULK_BYTES - 1) / BULK_BYTES : 1;
+
+    // A transfer of no bytes is one TRB.
+    for(uint32_t at = 0; at < part || (!part && !at); at += BULK_BYTES)
+    {
+        bool     final = part - at <= BULK_BYTES;
+        uint32_t bytes = final ? part - at : BULK_BYTES;
+        uint32_t after = final ? 0 : packets - (at + bytes) / packet;
+
+        if(after > 31) after = 31;
+
+        ep->last = r->physical + r->enqueue * sizeof(trb);
+        enqueue(r, ep->buffer_physical + at, bytes | after << 17,
+                TRB_NORMAL << 10 | TRB_ISP | (final ? TRB_IOC : TRB_CHAIN));
+
+        if(!part) break;
+    }
+
+    doorbell(hc, d->address, index | (uint32_t)stream << 16);
+}
+
 static int transfer(usb_device *d, uint8_t address, void *data, uint32_t length, uint32_t timeout)
 {
     xhci_controller *hc    = of(d);
@@ -892,37 +1050,15 @@ static int transfer(usb_device *d, uint8_t address, void *data, uint32_t length,
 
     if(length > ep->buffer_size) grow_buffer(hc, ep);
 
+    if(ep->stream_count) return -1;  // Its transfers go in streams, through transfers().
+
     while(moved < length)
     {
         uint32_t part = length - moved < ep->buffer_size ? length - moved : ep->buffer_size;
 
         if(!in) base_memcpy(ep->buffer, (uint8_t *)data + moved, part);
 
-        // One transfer of chained TRBs, each of 64 KiB at most, with an event after the last or at a short packet.
-        // Each TRB says how many packets follow it, 31 at most.
-        uint32_t packet  = ep->max_packet ? ep->max_packet : 1;
-        uint32_t packets = (part + packet - 1) / packet;
-
-        ep->done           = false;
-        ep->short_residual = 0;
-        ep->td_first       = ep->ring.enqueue;
-        ep->td_bytes       = part;
-        ep->td_trbs        = (part + BULK_BYTES - 1) / BULK_BYTES;
-
-        for(uint32_t at = 0; at < part; at += BULK_BYTES)
-        {
-            bool     final = part - at <= BULK_BYTES;
-            uint32_t bytes = final ? part - at : BULK_BYTES;
-            uint32_t after = final ? 0 : packets - (at + bytes) / packet;
-
-            if(after > 31) after = 31;
-
-            ep->last = ep->ring.physical + ep->ring.enqueue * sizeof(trb);
-            enqueue(&ep->ring, ep->buffer_physical + at, bytes | after << 17,
-                    TRB_NORMAL << 10 | TRB_ISP | (final ? TRB_IOC : TRB_CHAIN));
-        }
-
-        doorbell(hc, d->address, index);
+        queue_bulk(hc, d, ep, index, 0, part);
 
         int got = finish(d, ep, index, part, timeout);
 
@@ -948,10 +1084,7 @@ static bool clear_halt(usb_device *d, uint8_t address)
     endpoint *ep = &s->endpoints[index];
 
     command(hc, 0, TRB_RESET_EP << 10 | index << 16 | (uint32_t)d->address << 24);
-
-    uint64_t dequeue = ep->ring.physical + ep->ring.enqueue * sizeof(trb);
-
-    command(hc, dequeue | ep->ring.cycle, TRB_SET_DEQUEUE << 10 | index << 16 | (uint32_t)d->address << 24);
+    set_dequeue(hc, d, ep, index);
 
     if(index > 1)
     {
@@ -961,6 +1094,67 @@ static bool clear_halt(usb_device *d, uint8_t address)
     }
 
     return true;
+}
+
+/**
+ * Bulk transfers on different endpoints, queued together in the order given and waited for together: the first one's
+ * end, or the time running out, ends the group, and those that have not ended with it are cancelled. Each moves at most
+ * what its endpoint's bounce buffer holds.
+ */
+static int transfers(usb_device *d, usb_bulk *list, unsigned count, uint32_t timeout)
+{
+    xhci_controller *hc = of(d);
+    slot_state      *s  = d->gone ? NULL : hc->slots[d->address];
+    endpoint        *eps[MAX_GROUP];
+    uint32_t         indexes[MAX_GROUP];
+
+    for(unsigned i = 0; i < count; i++) list[i].moved = -1;
+
+    if(!s || !count || count > MAX_GROUP) return -1;
+
+    for(unsigned i = 0; i < count; i++)
+    {
+        indexes[i] = endpoint_index(list[i].endpoint);
+        eps[i]     = &s->endpoints[indexes[i]];
+
+        if(indexes[i] < 2 || !eps[i]->used || eps[i]->type != USB_ENDPOINT_BULK || eps[i]->callback ||
+           list[i].stream > eps[i]->stream_count || (eps[i]->stream_count && !list[i].stream))
+            return -1;
+
+        for(unsigned j = 0; j < i; j++)
+            if(indexes[j] == indexes[i]) return -1;
+
+        if(list[i].length > eps[i]->buffer_size) grow_buffer(hc, eps[i]);
+        if(list[i].length > eps[i]->buffer_size) return -1;
+    }
+
+    for(unsigned i = 0; i < count; i++)
+    {
+        if(!(list[i].endpoint & 0x80)) base_memcpy(eps[i]->buffer, list[i].data, list[i].length);
+
+        queue_bulk(hc, d, eps[i], indexes[i], list[i].stream, list[i].length);
+    }
+
+    bool ended = wait_flag(hc, &eps[0]->done, timeout);
+
+    // The first one's end comes after the others' (a command's status after its data): what has not ended is cancelled.
+    for(unsigned i = 0; i < count; i++)
+    {
+        if(!eps[i]->done)
+        {
+            if(!d->gone) cancel_transfer(d, eps[i], indexes[i], ended);
+
+            list[i].moved = ended ? -1 : -2;
+            continue;
+        }
+
+        list[i].moved = result(d, eps[i], list[i].length);
+
+        if(list[i].moved > 0 && list[i].endpoint & 0x80)
+            base_memcpy(list[i].data, eps[i]->buffer, (size_t)list[i].moved);
+    }
+
+    return list[0].moved;
 }
 
 /**
@@ -1251,7 +1445,9 @@ static const usb_host_ops ops = {.add_device         = add_device,
                                  .transfer           = transfer,
                                  .clear_halt         = clear_halt,
                                  .listen             = listen,
-                                 .unlisten           = unlisten};
+                                 .unlisten           = unlisten,
+                                 .streams            = streams,
+                                 .transfers          = transfers};
 
 static bool start_controller(xhci_controller *hc)
 {
@@ -1262,6 +1458,7 @@ static bool start_controller(xhci_controller *hc)
     hc->max_ports    = params1 >> 24;
     hc->ac64         = cparams & 1;
     hc->context_size = cparams & 4 ? 64 : 32;
+    hc->max_psa      = cparams >> 12 & 15;
     hc->op           = hc->cap + (read32(hc->cap, CAP_LENGTH) & 0xFF);
     hc->rt           = hc->cap + (read32(hc->cap, CAP_RTSOFF) & ~0x1FU);
     hc->db           = hc->cap + (read32(hc->cap, CAP_DBOFF) & ~3U);

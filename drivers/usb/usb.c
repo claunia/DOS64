@@ -45,8 +45,23 @@ int usb_control(usb_device *d, uint8_t request_type, uint8_t request, uint16_t v
 bool usb_configure_endpoint(usb_device *d, const usb_endpoint *endpoint)
 { return !d->gone && d->host->ops->configure_endpoint(d, endpoint); }
 
+uint16_t usb_streams(usb_device *d, uint8_t endpoint)
+{ return d->gone || !d->host->ops->streams ? 0 : d->host->ops->streams(d, endpoint); }
+
 int usb_transfer(usb_device *d, uint8_t endpoint, void *data, uint32_t length, uint32_t timeout)
 { return d->gone ? -1 : d->host->ops->transfer(d, endpoint, data, length, timeout); }
+
+int usb_transfers(usb_device *d, usb_bulk *list, unsigned count, uint32_t timeout)
+{
+    if(d->gone || !d->host->ops->transfers || !count)
+    {
+        for(unsigned i = 0; i < count; i++) list[i].moved = -1;
+
+        return -1;
+    }
+
+    return d->host->ops->transfers(d, list, count, timeout);
+}
 
 bool usb_clear_halt(usb_device *d, uint8_t endpoint) { return !d->gone && d->host->ops->clear_halt(d, endpoint); }
 

@@ -44,6 +44,17 @@ static inline bool usb_speed_super(uint8_t speed) { return speed >= USB_SPEED_SU
 typedef struct usb_device usb_device;
 typedef struct usb_host   usb_host;
 
+/** One bulk transfer of a group that usb_transfers() queues together. */
+typedef struct
+{
+    uint8_t  endpoint;
+    uint16_t stream;  ///< Its stream, on an endpoint configured with streams; 0 on one without.
+    void    *data;
+    uint32_t length;
+    /// Set by usb_transfers(): the bytes moved, -1 on an error or when it was cancelled, -2 on a timeout.
+    int      moved;
+} usb_bulk;
+
 /** Called, in interrupt context, with each report an interrupt IN endpoint gives. */
 typedef void (*usb_report_callback)(void *context, const uint8_t *data, uint32_t length);
 
@@ -76,6 +87,12 @@ typedef struct
 
     /** Stops listening to an endpoint, which is free for transfers or another listen after it. */
     void (*unlisten)(usb_device *device, uint8_t endpoint);
+
+    /** The streams a bulk endpoint was configured with, stream IDs 1 to that many; 0 for none. NULL: none ever. */
+    uint16_t (*streams)(usb_device *device, uint8_t endpoint);
+
+    /** Bulk transfers on different endpoints, queued together (usb_transfers). NULL when the controller has none. */
+    int (*transfers)(usb_device *device, usb_bulk *list, unsigned count, uint32_t timeout);
 } usb_host_ops;
 
 /** Times a port's device may fail to enumerate in a row before the port is tried only now and then. */
@@ -158,14 +175,29 @@ int usb_control(usb_device *device, uint8_t request_type, uint8_t request, uint1
 int usb_control_timeout(usb_device *device, uint8_t request_type, uint8_t request, uint16_t value, uint16_t index,
                         void *data, uint16_t length, uint32_t timeout);
 
-/** Makes an endpoint of the configuration usable. */
+/**
+ * Makes an endpoint of the configuration usable. A bulk endpoint gets the streams its @c streams asks for, as far as
+ * it and the controller have them: usb_streams() says how many it got.
+ */
 bool usb_configure_endpoint(usb_device *device, const usb_endpoint *endpoint);
+
+/** The streams a bulk endpoint was configured with: stream IDs 1 to that many. 0 without streams. */
+uint16_t usb_streams(usb_device *device, uint8_t endpoint);
 
 /**
  * A bulk (or interrupt) transfer on an endpoint, waiting at most @p timeout milliseconds.
  * @return The bytes moved, or -1 on an error (a stall is cleared, see usb_clear_halt), -2 on a timeout.
  */
 int usb_transfer(usb_device *device, uint8_t endpoint, void *data, uint32_t length, uint32_t timeout);
+
+/**
+ * Bulk transfers on different endpoints, queued in the order of @p list at once and waited for together, at most
+ * @p timeout milliseconds: the first one's end ends the group, and those that have not ended with it are cancelled.
+ * Each one's result goes to its @c moved. Only controllers with streams have it, the transfers of a stream needing
+ * it: USB Attached SCSI queues a command's status, its data and the command itself together.
+ * @return The first one's result: the bytes it moved, -1 on an error, -2 on a timeout.
+ */
+int usb_transfers(usb_device *device, usb_bulk *list, unsigned count, uint32_t timeout);
 
 /** Clears a halted endpoint: the controller's state and the device's (CLEAR_FEATURE ENDPOINT_HALT). */
 bool usb_clear_halt(usb_device *device, uint8_t endpoint);
