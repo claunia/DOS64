@@ -43,9 +43,10 @@ These packages come with DOS64, on its CD and in its repository on the Internet:
 programs. It is always installed. It can be upgraded, but never removed.
 
 |SDK
-|`\DEV` and `\SAMPLES`
+|`\DEV`
 |The DOS64 SDK: the compilers and linker (clang and lld), make, NASM, ninja and CMake, with the C and C{pp} libraries,
-for building programs on DOS64, and its sample programs. The chapter "Programming with the SDK" tells about it.
+for building programs on DOS64, and its sample programs in `\DEV\SAMPLES`. The chapter "Programming with the SDK"
+tells about it.
 
 |DOCS
 |`\DOS64\DOCS`

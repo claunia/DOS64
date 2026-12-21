@@ -145,16 +145,16 @@ Start the `disk` variant as in the setup above.
 2. **/CLASSIFY.** `MEM /C` lists `DOS64.SYS`, `Kernel heap` and `System` as Kernel, `COMMAND.COM` and `MEM.EXE` as
    Program, `Firmware` and `Free`, then the summary; the sizes of the kernel's and programs' lines add up to the
    native Used figure.
-3. **A driver and a TSR.** `DEVLOAD C:\SAMPLES\SAMPLE.SYS hello there`, then `C:\TESTS\TSR.EXE`. `MEM /C` now also
-   lists `SAMPLE.SYS` as Driver (28K) and `TSR.EXE` as Resident, and the free memory went down by their sizes.
+3. **A driver and a TSR.** `DEVLOAD C:\DEV\SAMPLES\DRIVER\SAMPLE.SYS hello there`, then `C:\TESTS\TSR.EXE`. `MEM /C` now
+   also lists `SAMPLE.SYS` as Driver (28K) and `TSR.EXE` as Resident, and the free memory went down by their sizes.
 4. **/DEBUG.** `MEM /D` shows the firmware's memory map (Usable, Usable (boot), UEFI runtime code and data, ACPI,
    Kernel image, Page tables and so on), the kernel's memory, and the modules: `DOS64.SYS` with the devices CON, AUX,
    COM1 to COM4, PRN, LPT1 to LPT3, NUL, CLOCK$ and the disk under it, `SAMPLE.SYS` with `SAMPLE$` under it, then
    the blocks of `TSR.EXE`, `COMMAND.COM` and `MEM.EXE` (Environment, Program, Stack, Data, System), then the summary.
 5. **/FREE.** `MEM /F` lists the free runs with their addresses; their total is the summary's free memory, and the
    largest is its largest contiguous block.
-6. **/MODULE.** `MEM /M sample` shows `SAMPLE.SYS` at FFFFFFFFA0000000 and `Loaded as C:\SAMPLES\SAMPLE.SYS hello
-   there`; `MEM /M:tsr.exe` the blocks of `TSR.EXE` and their total; `MEM /M SAMPLE$` says it is a device of
+6. **/MODULE.** `MEM /M sample` shows `SAMPLE.SYS` at FFFFFFFFA0000000 and `Loaded as C:\DEV\SAMPLES\DRIVER\SAMPLE.SYS
+   hello there`; `MEM /M:tsr.exe` the blocks of `TSR.EXE` and their total; `MEM /M SAMPLE$` says it is a device of
    `SAMPLE.SYS` and uses no memory of its own; `MEM /M nothing` says `NOTHING is not currently in memory.`
 7. **/PAGE.** `MEM /D /P` stops after each screen with `Press any key to continue . . .`, and a key shows the next.
 8. **Errors.** `MEM /X` says `Invalid switch - /X`, `MEM extra` `Too many parameters - extra`; `MEM /C/F` runs
@@ -530,9 +530,9 @@ batch file, since COMMAND passes a line's bytes on unchanged; output is redirect
    compares, `H 10 4` gives `14` and `C`, `R RAX` asks for a new value with `:`.
 3. **Files and disks.** `N C:\DBGOUT.BIN`, `R RCX` to 10, then `W 200` writes 16 bytes; `L 500` loads them back.
    `L 600 2 0 1` reads drive C:'s first sector, which `D 7F0 L 10` shows ending in `55 AA`.
-4. **A program.** `N C:\SAMPLES\HELLO.EXE` and `L` load it stopped at its entry: `R` shows RIP there and `PUSH RBP`.
-   `G` runs it: it prints its lines, then `Program terminated normally (0)`. `XS` says `EMS not installed`, a wrong
-   command puts `^ Error` under it, and `Q` leaves.
+4. **A program.** `N C:\DEV\SAMPLES\HELLO\HELLO.EXE` and `L` load it stopped at its entry: `R` shows RIP there and `PUSH
+   RBP`. `G` runs it: it prints its lines, then `Program terminated normally (0)`. `XS` says `EMS not installed`, a
+   wrong command puts `^ Error` under it, and `Q` leaves.
 
 ## XCOPY /Z
 
@@ -634,7 +634,8 @@ are the same text saved in code page 850 (`é` as 82h, `Ø` as 9Dh: `iconv -t CP
 
 1. **/I.** `MEM /I` lists `Installed Devices` with their names, types and what added them: `CON`, `AUX`, `COM1` to
    `COM4`, `PRN`, `LPT1` to `LPT3`, `NUL` and `CLOCK$` as Device and `hd0` as Disk device, all added by `DOS64.SYS`;
-   after `DEVLOAD C:\SAMPLES\SAMPLE.SYS`, `SAMPLE$` comes first, a Device added by `SAMPLE.SYS`. The summary follows.
+   after `DEVLOAD C:\DEV\SAMPLES\DRIVER\SAMPLE.SYS`, `SAMPLE$` comes first, a Device added by `SAMPLE.SYS`. The summary
+   follows.
 2. **/HELP.** `MEM /HELP` shows the same help as `MEM /?` and `MEM /H`, with `MEM [/A] [/B] [/I] [/S] [/M] [/P]` and
    the line of /I; `MEM /HELPX` says `Invalid switch - /HELPX` and `MEM /I:X` `Invalid switch - /I:X`.
 3. **Together.** `MEM /I /F` lists the devices, the free runs and the summary; `MEM /PROGRAM` shows the same list as
@@ -702,11 +703,11 @@ key types.
 
 ## CONFIG.SYS in UTF-8 or a code page
 
-First, with `COUNTRY=034,850` in `C:\CONFIG.SYS` and a UTF-8 batch file, `MD C:\DRIVERS\CAFÉ`,
-`MD C:\DRIVERS\DRVØ` and `MD C:\ÁPPS`, and copy `C:\SAMPLES\SAMPLE.SYS` into both driver directories and
-`C:\SAMPLES\HELLO.EXE` into `C:\ÁPPS`; with mtools, copy `COMMAND.COM` to `C:\SHØ`. The short names hold code page
-850's bytes (`Ø` is 9Dh, `Á` B5h). Then save this `CONFIG.SYS` in code page 850 (`iconv -t CP850`), its COUNTRY line
-last:
+First, with `COUNTRY=034,850` in `C:\CONFIG.SYS` and a UTF-8 batch file, `MD C:\DRIVERS\CAFÉ`, `MD C:\DRIVERS\DRVØ` and
+`MD C:\ÁPPS`, and copy `C:\DEV\SAMPLES\DRIVER\SAMPLE.SYS` into both driver directories and
+`C:\DEV\SAMPLES\HELLO\HELLO.EXE` into `C:\ÁPPS`; with mtools, copy `COMMAND.COM` to `C:\SHØ`. The short names hold code
+page 850's bytes (`Ø` is 9Dh, `Á` B5h). Then save this `CONFIG.SYS` in code page 850 (`iconv -t CP850`), its COUNTRY
+line last:
 
     DEVICE=C:\DRIVERS\CAFÉ\SAMPLE.SYS
     DEVICE=C:\DRIVERS\DRVØ\SAMPLE.SYS

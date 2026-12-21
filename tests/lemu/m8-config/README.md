@@ -25,10 +25,10 @@ on AUX, which is COM1 too.
    an item, each line is shown with `[Y,N]?` before it is carried out.
 4. **DR-DOS's commands.** Boot with `DRDOS.SYS`. The screen clears, shows its two ECHO lines and waits for 1 or 2;
    `2` makes AUX report `ITEM=two`, and waiting 3 seconds `ITEM=one`. "This is row 10, column 5" appears there.
-5. **Drivers.** Boot with any of the files, then `serial-write` `exec C:\TESTS\DRVTEST.EXE\r`: AUX reports
-   `DRVTEST.EXE: all passed`, after DEVLOAD loaded `C:\SAMPLES\SAMPLE.SYS` and the test used its `SAMPLE$` device. A
-   `DEVICE=C:\SAMPLES\SAMPLE.SYS` line in `CONFIG.SYS` loads it at start-up instead, and a missing driver gives
-   `Bad or missing` and `Error in CONFIG.SYS line n` on the screen.
+5. **Drivers.** Boot with any of the files, then `serial-write` `exec C:\TESTS\DRVTEST.EXE\r`: AUX reports `DRVTEST.EXE:
+   all passed`, after DEVLOAD loaded `C:\DEV\SAMPLES\DRIVER\SAMPLE.SYS` and the test used its `SAMPLE$` device. A
+   `DEVICE=C:\DEV\SAMPLES\DRIVER\SAMPLE.SYS` line in `CONFIG.SYS` loads it at start-up instead, and a missing driver
+   gives `Bad or missing` and `Error in CONFIG.SYS line n` on the screen.
 6. `vm-power quit`.
 
 ## Expected result

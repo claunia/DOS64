@@ -61,8 +61,9 @@ PKG does, and records so that PKG can upgrade and remove them:
 
   DOS64          DOS64.SYS, COMMAND.COM, the loader and \DOS64, always.
   DEMOS          The VDM's demos, in \DEMOS.
-  SDK            clang and its libraries, in \DEV, and the samples built,
-                 in \SAMPLES, for building programs on DOS64 itself.
+  SDK            clang and its libraries, in \DEV, with the samples and
+                 their sources in \DEV\SAMPLES, for building programs on
+                 DOS64 itself.
   DOCS           DOS64's manuals, as PDF files, in \DOS64\DOCS.
   TESTS          DOS64's test programs, in \TESTS, left out unless asked.
 

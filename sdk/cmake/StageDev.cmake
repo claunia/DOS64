@@ -8,11 +8,9 @@
 #
 # Script mode (cmake -P): makes \DEV, the self-hosted SDK (D116), in the images' staging directory.
 #
-#   -DFILES=<dir>       sdk/dev: DEVVARS.BAT, the batch files, and the samples' makefile and
-#                       build.ninja
+#   -DFILES=<dir>       sdk/dev: DEVVARS.BAT and the batch files
 #   -DLLVM=<dir>        LLVM's tools for DOS64, as sdk-llvm installs them
 #   -DSYSROOT=<dir>     the SDK's sysroot: its headers and libraries
-#   -DSAMPLES=<dir>     sdk/samples, whose C, C++ and assembly samples go to \DEV\SAMPLES
 #   -DMAKE_EXE=<file>   GNU make for DOS64, MAKE.EXE
 #   -DNASM=<dir>        where NASM.EXE and NDISASM.EXE for DOS64 are built
 #   -DNINJA_EXE=<file>  ninja for DOS64, NINJA.EXE
@@ -25,11 +23,12 @@
 #   -DSTAMP=<file>      touched when anything in DESTINATION changed, for the images to depend on
 #
 # Each program is there once, under the name it is run by: DOS has no links, so clang++ and lld-link are batch files.
-# Files are only copied when they changed, and files no longer wanted are removed.
+# Files are only copied when they changed, and files no longer wanted are removed, except in \DEV\SAMPLES, which
+# StageSamples.cmake stages (D303).
 
 cmake_minimum_required(VERSION 3.20)
 
-foreach(variable FILES LLVM SYSROOT SAMPLES MAKE_EXE NASM NINJA_EXE CMAKE_EXE CTEST_EXE CPACK_EXE CMAKE_SOURCE
+foreach(variable FILES LLVM SYSROOT MAKE_EXE NASM NINJA_EXE CMAKE_EXE CTEST_EXE CPACK_EXE CMAKE_SOURCE
                  PLATFORM DESTINATION STAMP)
     if(NOT ${variable})
         message(FATAL_ERROR "StageDev.cmake needs -D${variable}=")
@@ -75,9 +74,6 @@ endforeach()
 want_tree("${LLVM}/lib/clang" LIB/clang/)
 want_tree("${SYSROOT}/include" INCLUDE/)
 want_tree("${SYSROOT}/lib" LIB/)
-want(SAMPLES/HELLO.C "${SAMPLES}/hello/hello.c")
-want(SAMPLES/HELLOCPP.CPP "${SAMPLES}/hellocpp/hellocpp.cpp")
-want(SAMPLES/HELLOASM.ASM "${SAMPLES}/helloasm/helloasm.asm")
 
 # Copy what is new or changed.
 set(changed FALSE)
@@ -113,7 +109,7 @@ if(EXISTS "${DESTINATION}")
     file(GLOB_RECURSE present RELATIVE "${DESTINATION}" "${DESTINATION}/*")
 
     foreach(file IN LISTS present)
-        if(NOT DEFINED "kept/${file}")
+        if(NOT DEFINED "kept/${file}" AND NOT file MATCHES "^SAMPLES/")
             file(REMOVE "${DESTINATION}/${file}")
             set(changed TRUE)
         endif()

@@ -21,7 +21,7 @@
  * @brief Checks loadable drivers: DEVLOAD loads SAMPLE.SYS, whose SAMPLE$ device is then read and written; the failure
  * mask goes to AUX.
  *
- * Needs C:\\DOS64\\DEVLOAD.EXE and C:\\SAMPLES\\SAMPLE.SYS, which the SDK builds.
+ * Needs C:\\DOS64\\DEVLOAD.EXE and C:\\DEV\\SAMPLES\\DRIVER\\SAMPLE.SYS, which the SDK builds.
  */
 
 #include <ioctl.h>
@@ -37,9 +37,10 @@ int main(dos64_pib *pib)
     (void)pib;
 
     // DEVLOAD loads the driver and ends with 0; a program is no driver, and makes it end with 1.
-    if(DOS64_CALL3(DOS64_SYS_EXEC, "C:\\DOS64\\DEVLOAD.EXE", "/Q C:\\SAMPLES\\SAMPLE.SYS from DRVTEST", 0) != 0)
+    if(DOS64_CALL3(DOS64_SYS_EXEC, "C:\\DOS64\\DEVLOAD.EXE", "/Q C:\\DEV\\SAMPLES\\DRIVER\\SAMPLE.SYS from DRVTEST",
+                   0) != 0)
         failed |= 1 << 0;
-    if((DOS64_CALL3(DOS64_SYS_EXEC, "C:\\DOS64\\DEVLOAD.EXE", "/Q C:\\SAMPLES\\HELLO.EXE", 0) & 0xFF) != 1)
+    if((DOS64_CALL3(DOS64_SYS_EXEC, "C:\\DOS64\\DEVLOAD.EXE", "/Q C:\\DEV\\SAMPLES\\HELLO\\HELLO.EXE", 0) & 0xFF) != 1)
         failed |= 1 << 1;
     if(DOS64_CALL2(DOS64_SYS_LOAD_DRIVER, "C:\\NOTHERE.SYS", "") != -DOS64_E_FILE_NOT_FOUND) failed |= 1 << 2;
 

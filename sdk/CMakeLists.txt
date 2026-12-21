@@ -445,14 +445,6 @@ function(dos64_add_sdk_program name directory output)
         DEPENDERS build)
 endfunction()
 
-dos64_add_sdk_program(hello "${CMAKE_CURRENT_SOURCE_DIR}/samples/hello" HELLO.EXE)
-dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/hello/HELLO.EXE" DESTINATION SAMPLES/HELLO.EXE
-                 DEPENDS sdk-program-hello)
-
-dos64_add_sdk_program(hellocpp "${CMAKE_CURRENT_SOURCE_DIR}/samples/hellocpp" HELLOCPP.EXE)
-dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/hellocpp/HELLOCPP.EXE" DESTINATION SAMPLES/HELLOCPP.EXE
-                 DEPENDS sdk-program-hellocpp)
-
 # NASM for the host (D265), which assembles programs written in assembly for DOS64 as the SDK's clang compiles C: NASM's
 # own build, configured out of third_party/nasm's tree, without DOS64's patches, which are for NASM on DOS64. NASM's
 # Makefile runs autogen.sh again when configure is older than configure.ac, which a fresh checkout leaves to chance, its
@@ -470,11 +462,31 @@ ExternalProject_Add(sdk-host-nasm
     INSTALL_COMMAND ""
     BUILD_BYPRODUCTS "${host_nasm}")
 
-dos64_add_sdk_program(helloasm "${CMAKE_CURRENT_SOURCE_DIR}/samples/helloasm" HELLOASM.EXE
+# The SDK's samples (D303): sdk/samples built at once, as a user of the SDK builds them, each in its directory. They go
+# to \DEV\SAMPLES with their sources, each beside its own, and the makefile and build.ninja that build them all there.
+set(sdk_samples
+    hello/HELLO.EXE hellocpp/HELLOCPP.EXE helloasm/HELLOASM.EXE driver/SAMPLE.SYS)
+
+dos64_add_sdk_program(samples "${CMAKE_CURRENT_SOURCE_DIR}/samples" ${sdk_samples}
                       CMAKE_ARGS "-DDOS64_SDK_NASM=${host_nasm}")
-add_dependencies(sdk-program-helloasm sdk-host-nasm)
-dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/helloasm/HELLOASM.EXE" DESTINATION SAMPLES/HELLOASM.EXE
-                 DEPENDS sdk-program-helloasm)
+add_dependencies(sdk-program-samples sdk-host-nasm)
+
+set(samples_stamp "${DOS64_SDK_DIR}/samples-stage.stamp")
+list(JOIN sdk_samples "|" samples_outputs)
+
+add_custom_target(sdk-stage-samples
+    COMMAND "${CMAKE_COMMAND}" "-DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/samples"
+            "-DBUILT=${DOS64_SDK_DIR}/programs/samples" "-DOUTPUTS=${samples_outputs}"
+            "-DDESTINATION=${DOS64_STAGE_DIR}/DEV/SAMPLES" "-DSTAMP=${samples_stamp}"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/StageSamples.cmake"
+    BYPRODUCTS "${samples_stamp}"
+    COMMENT "Staging DEV/SAMPLES"
+    VERBATIM)
+add_dependencies(sdk-stage-samples sdk-program-samples)
+dos64_stage_tree(TARGET sdk-stage-samples STAMP "${samples_stamp}")
+
+# Where they were before, \SAMPLES, goes from build directories that staged it, so that the images no longer have it.
+file(REMOVE_RECURSE "${DOS64_STAGE_DIR}/SAMPLES")
 
 # The SDK as it is given to others: sdk-package makes <build>/sdk/package/dos64-sdk and a .tar.gz of it.
 set(package "${DOS64_SDK_DIR}/package/dos64-sdk")
@@ -499,10 +511,6 @@ add_custom_command(OUTPUT "${archive}"
     VERBATIM)
 
 add_custom_target(sdk-package DEPENDS "${archive}")
-
-dos64_add_sdk_program(driver "${CMAKE_CURRENT_SOURCE_DIR}/samples/driver" SAMPLE.SYS)
-dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/driver/SAMPLE.SYS" DESTINATION SAMPLES/SAMPLE.SYS
-                 DEPENDS sdk-program-driver)
 
 # GNU make for DOS64 (D117), from the release in third_party/make with DOS64's port in apps/make.
 dos64_add_sdk_program(make "${PROJECT_SOURCE_DIR}/apps/make" MAKE.EXE)
@@ -604,14 +612,14 @@ if(DOS64_BUILD_LLVM)
         DEPENDERS build)
 
     # The self-hosted SDK in \DEV on the images (D116): the tools, each once under the name it is run by, GNU make,
-    # NASM and NDISASM, ninja, clang's configuration, the sysroot's headers and libraries, the C, C++ and assembly
-    # samples with a makefile and a build.ninja for them, and DEVVARS.BAT, which puts them on the PATH.
+    # NASM and NDISASM, ninja, clang's configuration, the sysroot's headers and libraries, and DEVVARS.BAT, which puts
+    # them on the PATH, beside the samples, which sdk-stage-samples stages.
     if(DOS64_IMAGE_DEV)
         set(dev_stamp "${DOS64_SDK_DIR}/dev-stage.stamp")
 
         add_custom_target(sdk-stage-dev
             COMMAND "${CMAKE_COMMAND}" "-DFILES=${CMAKE_CURRENT_SOURCE_DIR}/dev" "-DLLVM=${DOS64_SDK_DIR}/dev"
-                    "-DSYSROOT=${DOS64_SYSROOT}" "-DSAMPLES=${CMAKE_CURRENT_SOURCE_DIR}/samples"
+                    "-DSYSROOT=${DOS64_SYSROOT}"
                     "-DMAKE_EXE=${DOS64_SDK_DIR}/programs/make/MAKE.EXE" "-DNASM=${DOS64_SDK_DIR}/programs/nasm"
                     "-DNINJA_EXE=${DOS64_SDK_DIR}/programs/ninja/NINJA.EXE"
                     "-DCMAKE_EXE=${DOS64_SDK_DIR}/programs/cmake/bin/cmake.exe"

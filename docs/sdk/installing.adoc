@@ -38,7 +38,8 @@ switch leaves it out; then PKG installs it later:
 PKG INSTALL SDK
 ----
 
-It goes in `\DEV` on the drive DOS64 is installed on, with its samples built in `\SAMPLES`. It depends on the DOS64
+It goes in `\DEV` on the drive DOS64 is installed on, with its samples, built and with their sources, in
+`\DEV\SAMPLES`. It depends on the DOS64
 package, and takes some 320 MB.
 
 This book, and the references of the C and C{pp} libraries, of the DDK and of the text-mode user interface library, come

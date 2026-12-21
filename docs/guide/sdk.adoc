@@ -53,7 +53,8 @@ The SDK is in `\DEV`, in these directories:
 for DOS64.
 | `\DEV\LIB` | The libraries programs are linked with.
 | `\DEV\SHARE\CMAKE` | CMake's modules, with the one that teaches CMake about DOS64.
-| `\DEV\SAMPLES` | The sources of three sample programs, with the files that build them.
+| `\DEV\SAMPLES` | The sample programs, each in a directory of its own with its sources, and the files that build them
+all.
 |===
 
 The programs in `\DEV\BIN` are these:
@@ -74,8 +75,8 @@ disassembler.
 into programs and object files.
 |===
 
-The three sample programs come built, in `\SAMPLES`: `HELLO.EXE`, in C, `HELLOCPP.EXE`, in C{pp}, and
-`HELLOASM.EXE`, in assembly language. Their sources are in `\DEV\SAMPLES`.
+The sample programs come built, each beside its sources in its directory of `\DEV\SAMPLES`: `HELLO\HELLO.EXE`, in C,
+`HELLOCPP\HELLOCPP.EXE`, in C{pp}, `HELLOASM\HELLOASM.EXE`, in assembly language, and `DRIVER\SAMPLE.SYS`, a driver.
 
 === Setting Up the SDK for a Session
 
@@ -142,7 +143,7 @@ FIRST.EXE`.
 === Building the Samples
 
 The sample programs in `\DEV\SAMPLES` come with a makefile and a `build.ninja` file, so that MAKE and NINJA can build
-all three at once.
+all of them at once, each in its own directory.
 
 To build the samples with MAKE:
 
@@ -152,27 +153,34 @@ To build the samples with MAKE:
 ----
 C:\>CD \DEV\SAMPLES
 ----
+. Delete the samples that came built, so that MAKE builds them again:
++
+----
+C:\DEV\SAMPLES>MAKE CLEAN
+----
 . Type:
 +
 ----
 C:\DEV\SAMPLES>MAKE
 ----
 +
-MAKE shows each command as it runs it, and builds `HELLO.EXE`, `HELLOCPP.EXE` and `HELLOASM.EXE` in the same
-directory.
+MAKE shows each command as it runs it, and builds each sample in its directory: `HELLO\HELLO.EXE`,
+`HELLOCPP\HELLOCPP.EXE`, `HELLOASM\HELLOASM.EXE` and `DRIVER\SAMPLE.SYS`.
 . Run the C sample:
 +
 ----
-C:\DEV\SAMPLES>HELLO
+C:\DEV\SAMPLES>HELLO\HELLO
 ----
 +
 It greets you, then shows its arguments, the `PATH` and the time.
 
 Notes:
 
-* Type `MAKE CLEAN` to delete what MAKE built.
-* `NINJA` builds the same programs from `build.ninja`, in a directory named `BUILD`. `NINJA -t clean` deletes them.
-* MAKE and NINJA build again only what changed: change `HELLO.C` and only `HELLO.EXE` is built again.
+* `MAKE hello/hello.exe` builds one sample alone: a target is named as the makefile names it, in lower case and
+with `/`.
+* `NINJA` builds the same programs from `build.ninja`, with the files it makes on the way in a directory named
+`BUILD`. `NINJA -t clean` deletes them.
+* MAKE and NINJA build again only what changed: change `HELLO\HELLO.C` and only `HELLO\HELLO.EXE` is built again.
 
 === Building a Program with CMake
 

@@ -67,9 +67,9 @@ CLANG HELLO.C -o HELLO.EXE
 CLANG++ HELLOCPP.CPP -o HELLOCPP.EXE
 ----
 
-GNU make and ninja run the build files of DOS's and of Unix's projects. In `\DEV\SAMPLES`, `MAKE` builds the samples
-from their makefile and `MAKE CLEAN` takes them away; `NINJA` builds them from `build.ninja`. In a makefile, `CC` and
-`CXX` are clang and clang{pp} unless the makefile sets them.
+GNU make and ninja run the build files of DOS's and of Unix's projects. In `\DEV\SAMPLES`, `MAKE` builds the samples,
+each in its directory, from their makefile and `MAKE CLEAN` takes them away; `NINJA` builds them from `build.ninja`.
+In a makefile, `CC` and `CXX` are clang and clang{pp} unless the makefile sets them.
 
 CMake runs on DOS64 too, with the Ninja or the Unix Makefiles generator, and CTest and CPack with it:
 

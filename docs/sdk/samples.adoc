@@ -20,8 +20,9 @@
 
 == The Samples
 
-The SDK's samples are in its `samples` directory on a host, each a CMake project, and in `\DEV\SAMPLES` on DOS64,
-with a makefile and a `build.ninja` that build them all. DOS64 comes with them built, in `\SAMPLES`.
+The SDK's samples are in its `samples` directory on a host, each a CMake project in a directory of its own, with a
+CMake project that builds them all, and in `\DEV\SAMPLES` on DOS64, with a makefile and a `build.ninja` that build them
+all. DOS64 comes with them built, each beside its sources: `\DEV\SAMPLES\HELLO\HELLO.EXE`.
 
 `hello`:: A C program: it greets, shows its arguments and the `PATH`, uses the heap and formats the time. It ends with
 code 3 when its first argument is `fail`, for `ERRORLEVEL` to test.
@@ -36,11 +37,15 @@ library.
 to it. It is loaded with `DEVICE=SAMPLE.SYS` in `CONFIG.SYS`, or with `DEVLOAD SAMPLE.SYS`. Drivers are the DDK's
 subject, and its book describes them.
 
-On a host, a sample builds as any CMake project, with the SDK's toolchain file:
+On a host, a sample builds as any CMake project, with the SDK's toolchain file, and the `samples` directory builds them
+all, each in a directory of the build's:
 
 ----
 cmake -S $SDK/samples/hellocpp -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE=$SDK/cmake/dos64-toolchain.cmake
 cmake --build build
+cmake -S $SDK/samples -B all -G Ninja -DCMAKE_TOOLCHAIN_FILE=$SDK/cmake/dos64-toolchain.cmake
+cmake --build all
 ----
 
-On DOS64, in `\DEV\SAMPLES` after `\DEV\DEVVARS`, `MAKE` or `NINJA` builds the three programs.
+On DOS64, in `\DEV\SAMPLES` after `\DEV\DEVVARS`, `MAKE` or `NINJA` builds every sample in its directory, and
+`MAKE hello/hello.exe` one of them, named as the makefile names it.

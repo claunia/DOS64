@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+#
+# This file is part of DOS64.
+# Copyright (c) 2026 Natalia Portillo.
+#
+# Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see
+# <https://llvm.org/LICENSE.txt> for the license and its exceptions.
+#
+# Builds every sample of the DOS64 SDK at once: configure this directory with the SDK's toolchain file. Each sample is
+# also a project of its own, in its directory, which builds by itself the same way.
+
+cmake_minimum_required(VERSION 3.25)
+project(dos64_samples LANGUAGES C CXX)
+
+set(samples hello hellocpp helloasm driver)
+
+foreach(sample IN LISTS samples)
+    add_subdirectory(${sample})
+endforeach()

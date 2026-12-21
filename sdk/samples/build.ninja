@@ -1,0 +1,64 @@
+# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+#
+# This file is part of DOS64.
+# Copyright (c) 2026 Natalia Portillo.
+#
+# Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see
+# <https://llvm.org/LICENSE.txt> for the license and its exceptions.
+#
+# The samples' build file for ninja: NINJA in \DEV\SAMPLES, after \DEV\DEVVARS, builds every sample in its own
+# directory, beside its sources, with the self-hosted SDK, its objects in the BUILD directory, and NINJA -t clean
+# removes what it built. NINJA hello/hello.exe builds one. clang reports the headers each source includes, which ninja
+# keeps in its log, so that a changed header builds again what includes it.
+
+cflags = -O2 -Wall
+cxxflags = -O2 -Wall -std=c++20
+
+rule cc
+  command = clang $cflags -MD -MF $out.d -c $in -o $out
+  depfile = $out.d
+  deps = gcc
+  description = CC $out
+
+rule cxx
+  command = clang++ $cxxflags -MD -MF $out.d -c $in -o $out
+  depfile = $out.d
+  deps = gcc
+  description = CXX $out
+
+rule nasm
+  command = nasm -f win64 $in -o $out
+  description = NASM $out
+
+rule link
+  command = clang $in -o $out $libs
+  description = LINK $out
+
+rule linkasm
+  command = clang -nostdlib $in -o $out
+  description = LINK $out
+
+rule linkcxx
+  command = clang++ $in -o $out
+  description = LINK $out
+
+# A driver: compiled without the vector registers, linked without the C library, starting at DriverEntry.
+rule linkdriver
+  command = clang -shared -nostdlib -Wl,--entry,DriverEntry -Wl,--subsystem,native $in -o $out -ldos64krnl
+  description = LINK $out
+
+build build/hello.obj: cc hello/hello.c
+build hello/hello.exe: link build/hello.obj
+
+build build/hellocpp.obj: cxx hellocpp/hellocpp.cpp
+build hellocpp/hellocpp.exe: linkcxx build/hellocpp.obj
+
+build build/helloasm.obj: nasm helloasm/helloasm.asm
+build helloasm/helloasm.exe: linkasm build/helloasm.obj
+
+build build/sample.obj: cc driver/sample.c
+  cflags = -O2 -Wall -mgeneral-regs-only
+build driver/sample.sys: linkdriver build/sample.obj
+
+build all: phony hello/hello.exe hellocpp/hellocpp.exe helloasm/helloasm.exe driver/sample.sys
+default all

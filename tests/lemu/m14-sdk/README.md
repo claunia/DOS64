@@ -13,29 +13,32 @@ about forty seconds a run.
 ## Steps
 
 1. Type `\DEV\DEVVARS`, then `cd \DEV\SAMPLES`.
-2. `CLANG HELLO.C -o HELLO.EXE`, then `HELLO a b`: it shows `Hello from DOS64!` and its two arguments.
-3. `MAKE`: it builds `hello.exe`, `hellocpp.exe` and `helloasm.exe`, NASM assembling the last with `dos64.inc` from
-   `\DEV\INCLUDE`, which DEVVARS's `NASMENV` names, and clang linking it with `-nostdlib`. `HELLOASM one two` shows
+2. `CLANG HELLO\HELLO.C -o HELLO.EXE`, then `HELLO a b`: it shows `Hello from DOS64!` and its two arguments.
+   `DEL HELLO.EXE`.
+3. `MAKE CLEAN` removes the samples that came built, then `MAKE` builds every sample in its directory, among them
+   `hello/hello.exe`, `hellocpp/hellocpp.exe`, `helloasm/helloasm.exe`, NASM assembling the last with `dos64.inc`
+   from `\DEV\INCLUDE`, which DEVVARS's `NASMENV` names, and clang linking it with `-nostdlib`, and
+   `driver/sample.sys`, linked with `-nostdlib` and `-ldos64krnl`. `HELLOASM\HELLOASM one two` shows
    `Hello from x86-64 assembly on DOS64!` and `Command line: one two`. A second `MAKE` says
-   `make: Nothing to be done for 'all'.`, and `MAKE CLEAN` removes the three programs.
-4. `NINJA`: it builds the three in `BUILD`; a second `NINJA` says `ninja: no work to do.`, and `NINJA -t clean`
-   removes them.
+   `make: Nothing to be done for 'all'.`, and `MAKE CLEAN` removes the programs.
+4. `NINJA`: it builds them again, each in its directory, with the objects in `BUILD`; a second `NINJA` says
+   `ninja: no work to do.`, and `NINJA -t clean` removes them.
 5. `cd \TESTS`, then `UVTEST`: AUX reports `UVTEST.EXE: all passed` (timers, idle and async handles, a child's output
    through a pipe and its exit code, a missing program, a working directory, a chain of two programs through
    `uv_pipe()`, and file requests).
 6. `CMAKE --version` shows `cmake version 4.5.1`, with no error about `CMAKE_ROOT`. `CMAKE -E make_directory
-   C:\CMTEST\A`, `CMAKE -E copy C:\DEV\SAMPLES\HELLO.C C:\CMTEST\A\X.C` and `CMAKE -E sha256sum C:\CMTEST\A\X.C` give
-   the hash `sha256sum` gives `sdk/samples/hello/hello.c` on the host. In `C:\`, `CMAKE -E tar czf X.TGZ CMTEST` and
-   `CMAKE -E tar tvf X.TGZ` list `CMTEST/`, `CMTEST/A/` and `CMTEST/A/X.C`, of 1119 bytes; `CMAKE -E rm -rf CMTEST`
+   C:\CMTEST\A`, `CMAKE -E copy C:\DEV\SAMPLES\HELLO\HELLO.C C:\CMTEST\A\X.C` and `CMAKE -E sha256sum C:\CMTEST\A\X.C`
+   give the hash `sha256sum` gives `sdk/samples/hello/hello.c` on the host. In `C:\`, `CMAKE -E tar czf X.TGZ CMTEST`
+   and `CMAKE -E tar tvf X.TGZ` list `CMTEST/`, `CMTEST/A/` and `CMTEST/A/X.C`, of 1119 bytes; `CMAKE -E rm -rf CMTEST`
    removes the directory, and `CMAKE -E tar xvf X.TGZ` brings it back, with the same hash. `CMAKE -E tar cf X.ZIP
    --format=zip CMTEST`, and the same with `--format=7zip`, make archives the host's `bsdtar` extracts. Type each
    command after the last has finished: keys typed while a program runs are lost when the keyboard buffer fills.
 7. In a directory of its own on a writable drive, a `CMakeLists.txt` of `cmake_minimum_required(VERSION 3.25)`,
-   `project(hello C)` and `add_executable(hello hello.c)`, with `HELLO.C` from `\DEV\SAMPLES`: `CMAKE -G Ninja -B B`
-   identifies `Clang 23.1.8`, detects the ABI (`done`), and writes the build files; `NINJA -C B` builds `hello.exe`,
-   which runs, and a second `NINJA -C B` says `ninja: no work to do.` The configuration takes about four minutes,
-   most of them loading clang. `CMAKE -G "Unix Makefiles" -B M` does the same with makefiles; `MAKE -C M` builds
-   `hello.exe`, which runs, and a second `MAKE -C M` only says `[100%] Built target hello`.
+   `project(hello C)` and `add_executable(hello hello.c)`, with `HELLO.C` from `\DEV\SAMPLES\HELLO`: `CMAKE -G Ninja -B
+   B` identifies `Clang 23.1.8`, detects the ABI (`done`), and writes the build files; `NINJA -C B` builds `hello.exe`,
+   which runs, and a second `NINJA -C B` says `ninja: no work to do.` The configuration takes about four minutes, most
+   of them loading clang. `CMAKE -G "Unix Makefiles" -B M` does the same with makefiles; `MAKE -C M` builds `hello.exe`,
+   which runs, and a second `MAKE -C M` only says `[100%] Built target hello`.
 8. In a directory of its own, a `CMakeLists.txt` of `project(none NONE)` and `enable_testing()`, with tests that run
    `${CMAKE_COMMAND} -E echo hello`, `-E false`, `-E echo "the answer is 42"` with `PASS_REGULAR_EXPRESSION`
    `answer is [0-9]+`, and `-E false` with `WILL_FAIL`: `CMAKE -G Ninja -B B` then `CTEST --test-dir B` reports the

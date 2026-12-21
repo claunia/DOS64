@@ -19,7 +19,7 @@ _deps/
 # Generated build files
 Makefile
 *.ninja
-!sdk/dev/SAMPLES/build.ninja
+!sdk/samples/build.ninja
 .ninja_deps
 .ninja_log
 

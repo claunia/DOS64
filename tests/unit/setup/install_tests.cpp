@@ -278,10 +278,11 @@ struct Source
              {"EFI\\BOOT\\BOOTX64.EFI", pattern(120000, 3)},
              {"DOS64\\EDIT.EXE", pattern(70000, 4)},
              {"DOS64\\Country data with a long name.SYS", pattern(5000, 5)},
-             {"DOS64\\NLS\\KEYBOARD.SYS", pattern(0, 6)}}                                                     },
-            {"DEMOS",                                      {{"DEMOS\\WOLF3D\\WOLF3D.EXE", pattern(110000, 7)}}},
-            {  "SDK", {{"DEV\\BIN\\CLANG.EXE", pattern(2500000, 8)}, {"SAMPLES\\HELLO.EXE", pattern(4000, 9)}}},
-            {"TESTS",                                                {{"TESTS\\FILES.EXE", pattern(6000, 10)}}},
+             {"DOS64\\NLS\\KEYBOARD.SYS", pattern(0, 6)}}                                                        },
+            {"DEMOS",                                         {{"DEMOS\\WOLF3D\\WOLF3D.EXE", pattern(110000, 7)}}},
+            {  "SDK",
+             {{"DEV\\BIN\\CLANG.EXE", pattern(2500000, 8)}, {"DEV\\SAMPLES\\HELLO\\HELLO.EXE", pattern(4000, 9)}}},
+            {"TESTS",                                                   {{"TESTS\\FILES.EXE", pattern(6000, 10)}}},
         };
 
         // The loader SETUP puts on the EFI System partition, as the CD has it.

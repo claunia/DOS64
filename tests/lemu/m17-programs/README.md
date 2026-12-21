@@ -495,13 +495,13 @@ what it describes.
 1. **Starting.** `MAXVIEW /?` shows its usage; `HELP MAXVIEW` its topic. `MAXVIEW` shows the menu bar (File, Options,
    View, Help, MAXVIEW), the top window split into C:'s tree and C:\ itself, and the bottom window with the drives, in
    the Color scheme: blue on grey between the windows, cyan and grey scroll bars.
-2. **Running.** `COPY C:\SAMPLES\HELLO.EXE "C:\Hello World.exe"` first. The arrows move the frame to `Hello World.exe`;
-   Enter shows Open Application, `a b` and Enter run it on a cleared screen, `argv[1] = "a"`, and a key comes back.
-   Options' Enter DOS commands gives COMMAND.COM's prompt, and `EXIT` comes back.
+2. **Running.** `COPY C:\DEV\SAMPLES\HELLO\HELLO.EXE "C:\Hello World.exe"` first. The arrows move the frame to `Hello
+   World.exe`; Enter shows Open Application, `a b` and Enter run it on a cleared screen, `argv[1] = "a"`, and a key
+   comes back. Options' Enter DOS commands gives COMMAND.COM's prompt, and `EXIT` comes back.
 3. **Files.** A NOTE.TXT in C:\: File's Show contents shows its text, Ctrl+T in hexadecimal; Copy to C:\DEMOS asks
    first and DIR C:\DEMOS then lists it with its time; Delete asks first and it is gone; File's Undelete runs
    UNDELETE, which puts it back as ?OTE.TXT with its first letter typed. Find with `HELLO*.*` lists
-   C:\SAMPLES\HELLO.EXE, and Go To shows it selected. Format diskette on the hard disk says it formats only
+   C:\DEV\SAMPLES\HELLO\HELLO.EXE, and Go To shows it selected. Format diskette on the hard disk says it formats only
    diskettes. With the mouse, NOTE.TXT dragged onto DEMOS asks to copy it there.
 4. **Applications.** With HELLO.EXE selected, Options' Configure application, `HLO` in the first Documents field,
    Takes parameters off, the Games icons (Up in the Icon type window), Install: HELLO.EXE and any *.HLO show the
@@ -531,7 +531,7 @@ what it describes.
 
 1. **Macros.** `DOSKEY LL=DIR /W $*` and `DOSKEY BACK=CD ..$TCD`; `DOSKEY /M` lists `BACK=CD ..$TCD` and
    `LL=DIR /W $*`, and `ALIAS` the same as `BACK=CD ..^CD` and `LL=DIR /W %$`.
-2. **Running them.** In C:\DOS64, `BACK` goes to C:\ and shows `C:\`; `LL C:\SAMPLES` lists C:\SAMPLES across.
+2. **Running them.** In C:\DOS64, `BACK` goes to C:\ and shows `C:\`; `LL C:\DEV\SAMPLES` lists C:\DEV\SAMPLES across.
 3. **Removing.** `DOSKEY LL=`: `DOSKEY /M` lists only BACK, and `LL` is an unknown command.
 4. **The history.** `DOSKEY /H` lists the lines typed, oldest first, as `HISTORY` does.
 5. **The rest.** `DOSKEY /OVERSTRIKE`: a new line's typed text replaces what is under the cursor; `DOSKEY /INSERT`

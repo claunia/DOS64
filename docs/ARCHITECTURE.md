@@ -5988,3 +5988,18 @@ system layer were being changed by other work as this was done, and keep `<dos64
 changed; so do clang's and LLVM's patches and overlay, which are also the host's toolchain's sources, so that a change
 to them builds the toolchain again for every build that shares it. The SDK Reference names each IOCTL function, which
 `sdk_reference_tests` checks against `<ioctl.h>`.
+
+### D303: The samples in `\DEV\SAMPLES`, each in its directory, built beside its sources
+
+2026-12-21. The SDK's samples were built in `\SAMPLES` at the root of the drive, and their sources, renamed, in
+`\DEV\SAMPLES`. Each sample now has a directory of its own, in `sdk/samples` as in `\DEV\SAMPLES`, which holds its
+sources, the `CMakeLists.txt` that builds it alone on a host, and on DOS64 the program, built: `\DEV\SAMPLES\HELLO`
+holds `HELLO.C`, `CMakeLists.txt` and `HELLO.EXE`. `\SAMPLES` is gone; the SDK package, whose path is `\DEV`, holds
+them.
+
+`sdk/samples` has the files that build them all: a `CMakeLists.txt` for a host, which adds each sample's directory,
+and a `MAKEFILE` and a `build.ninja` for DOS64, which build each program beside its sources, the objects ninja makes
+in `BUILD`. The build makes the samples as a user of the SDK makes them all, one external project of
+`sdk/samples`, and `sdk/cmake/StageSamples.cmake` stages the tree with what it built in `\DEV\SAMPLES`, putting the
+names that fit 8.3 in capitals (`HELLO\HELLO.C`) and keeping long ones (`CMakeLists.txt`). It does so with or without
+the on-target LLVM, which `\DEV`'s other contents need; `StageDev.cmake` leaves `\DEV\SAMPLES` to it.

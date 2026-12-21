@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+#
+# This file is part of DOS64.
+# Copyright (c) 2026 Natalia Portillo.
+#
+# Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see
+# <https://llvm.org/LICENSE.txt> for the license and its exceptions.
+#
+# The samples' makefile: MAKE in \DEV\SAMPLES, after \DEV\DEVVARS, builds every sample in its own directory, beside its
+# sources, with the self-hosted SDK, and MAKE CLEAN removes what it built. MAKE hello/hello.exe builds one. CC and CXX
+# are GNU make's own defaults on DOS64: clang and clang++; NASM assembles the assembly sample into a COFF object,
+# finding dos64.inc through NASMENV, which DEVVARS sets, and clang links it without the C library.
+
+NASM = nasm
+NASMFLAGS = -f win64
+CFLAGS = -O2 -Wall
+CXXFLAGS = -O2 -Wall -std=c++20
+
+# The samples built from one C or C++ source of their name, by the pattern rules below.
+PROGRAMS = hello/hello.exe hellocpp/hellocpp.exe
+
+# The samples built by rules of their own.
+OTHERS = helloasm/helloasm.exe driver/sample.sys
+
+all: $(PROGRAMS) $(OTHERS)
+
+%.exe: %.c
+	$(CC) $(CFLAGS) $< -o $@
+
+%.exe: %.cpp
+	$(CXX) $(CXXFLAGS) $< -o $@
+
+helloasm/helloasm.obj: helloasm/helloasm.asm
+	$(NASM) $(NASMFLAGS) $< -o $@
+
+helloasm/helloasm.exe: helloasm/helloasm.obj
+	$(CC) -nostdlib $(LDFLAGS) $< -o $@
+
+# A driver runs in the kernel, which leaves the vector registers to programs: it is compiled without them, and linked
+# without the C library, starting at DriverEntry and importing the kernel's functions from dos64krnl.lib.
+driver/sample.obj: driver/sample.c
+	$(CC) -O2 -Wall -mgeneral-regs-only -c $< -o $@
+
+driver/sample.sys: driver/sample.obj
+	$(CC) -shared -nostdlib -Wl,--entry,DriverEntry -Wl,--subsystem,native $< -o $@ -ldos64krnl
+
+clean:
+	$(RM) $(PROGRAMS) $(OTHERS) helloasm/helloasm.obj driver/sample.obj
+
+.PHONY: all clean
