@@ -1,0 +1,710 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The C library's book: the entries of <stdbit.h>.
+
+== Bit Functions
+
+The functions of `<stdbit.h>` count and find the zero and one bits of an unsigned integer, and round it to a power of 2.
+Each comes in five forms, by the type of its argument: `_uc` for `unsigned char`, `_us` for `unsigned short`, `_ui` for
+`unsigned int`, `_ul` for `unsigned long` and `_ull` for `unsigned long long`; on DOS64, as on Windows, `unsigned long`
+is 32 bits, like `unsigned int`, and only `unsigned long long` is 64. Positions count from 1, and 0 stands for a bit
+that is not there. The header also has a type-generic macro for each, the name without its suffix, as
+`stdc_leading_zeros(x)`, which picks the form by the type of `x` and takes these five types only: neither signed types
+nor `_BitInt`, which LLVM does not support yet. In C{pp} the header gives overloaded functions of those names instead.
+The header defines `+__STDC_VERSION_STDBIT_H__+` as `202311L`, and `+__STDC_ENDIAN_LITTLE__+`, `+__STDC_ENDIAN_BIG__+`
+and `+__STDC_ENDIAN_NATIVE__+`, the byte order of the machine, which on DOS64 is `+__STDC_ENDIAN_LITTLE__+`. None of the
+functions sets `errno`.
+
+[.function]
+=== stdc_leading_zeros_uc, stdc_leading_zeros_us, stdc_leading_zeros_ui, stdc_leading_zeros_ul, stdc_leading_zeros_ull
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdbit.h>
+unsigned int stdc_leading_zeros_uc(unsigned char value);
+unsigned int stdc_leading_zeros_us(unsigned short value);
+unsigned int stdc_leading_zeros_ui(unsigned int value);
+unsigned int stdc_leading_zeros_ul(unsigned long value);
+unsigned int stdc_leading_zeros_ull(unsigned long long value);
+----
+
+Description::
++
+--
+The `stdc_leading_zeros` functions count the zero bits of `value` from its most significant bit down to the first one
+bit. For 0 they give the width of the type, 8, 16, 32, 32 and 64 bits, and for all ones (`UCHAR_MAX`, `USHRT_MAX`,
+`UINT_MAX`, `ULONG_MAX`, `ULLONG_MAX`) 0.
+
+The `_ul` form takes an `unsigned long`, which is 32 bits on DOS64, as `unsigned int`.
+--
+
+Returns::
+The number of leading zero bits.
+
+See Also::
+`stdc_leading_ones`, `stdc_first_leading_one`, `stdc_bit_width`
+
+Standard::
+ISO C, from C23.
+
+[.function]
+=== stdc_leading_ones_uc, stdc_leading_ones_us, stdc_leading_ones_ui, stdc_leading_ones_ul, stdc_leading_ones_ull
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdbit.h>
+unsigned int stdc_leading_ones_uc(unsigned char value);
+unsigned int stdc_leading_ones_us(unsigned short value);
+unsigned int stdc_leading_ones_ui(unsigned int value);
+unsigned int stdc_leading_ones_ul(unsigned long value);
+unsigned int stdc_leading_ones_ull(unsigned long long value);
+----
+
+Description::
++
+--
+The `stdc_leading_ones` functions count the one bits of `value` from its most significant bit down to the first zero
+bit. For 0 they give 0, and for all ones (`UCHAR_MAX`, `USHRT_MAX`, `UINT_MAX`, `ULONG_MAX`, `ULLONG_MAX`) the width of
+the type, 8, 16, 32, 32 and 64 bits.
+
+The `_ul` form takes an `unsigned long`, which is 32 bits on DOS64, as `unsigned int`.
+--
+
+Returns::
+The number of leading one bits.
+
+See Also::
+`stdc_leading_zeros`, `stdc_first_leading_zero`
+
+Standard::
+ISO C, from C23.
+
+[.function]
+=== stdc_trailing_zeros_uc, stdc_trailing_zeros_us, stdc_trailing_zeros_ui
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdbit.h>
+unsigned int stdc_trailing_zeros_uc(unsigned char value);
+unsigned int stdc_trailing_zeros_us(unsigned short value);
+unsigned int stdc_trailing_zeros_ui(unsigned int value);
+----
+
+Description::
+The `stdc_trailing_zeros` functions count the zero bits of `value` from its least significant bit up to the first one
+bit: for a value that is not 0, the power of 2 that divides it. For 0 they give the width of the type, 8, 16 and 32
+bits, and for all ones (`UCHAR_MAX`, `USHRT_MAX`, `UINT_MAX`) 0.
+
+Returns::
+The number of trailing zero bits.
+
+See Also::
+`stdc_trailing_ones`, `stdc_first_trailing_one`
+
+Standard::
+ISO C, from C23.
+
+[.function]
+=== stdc_trailing_zeros_ul, stdc_trailing_zeros_ull
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdbit.h>
+unsigned int stdc_trailing_zeros_ul(unsigned long value);
+unsigned int stdc_trailing_zeros_ull(unsigned long long value);
+----
+
+Description::
++
+--
+The `stdc_trailing_zeros` functions count the zero bits of `value` from its least significant bit up to the first one
+bit: for a value that is not 0, the power of 2 that divides it. For 0 they give the width of the type, 32 and 64 bits,
+and for all ones (`ULONG_MAX`, `ULLONG_MAX`) 0.
+
+The `_ul` form takes an `unsigned long`, which is 32 bits on DOS64, as `unsigned int`.
+--
+
+Returns::
+The number of trailing zero bits.
+
+See Also::
+`stdc_trailing_ones`, `stdc_first_trailing_one`
+
+Standard::
+ISO C, from C23.
+
+[.function]
+=== stdc_trailing_ones_uc, stdc_trailing_ones_us, stdc_trailing_ones_ui, stdc_trailing_ones_ul, stdc_trailing_ones_ull
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdbit.h>
+unsigned int stdc_trailing_ones_uc(unsigned char value);
+unsigned int stdc_trailing_ones_us(unsigned short value);
+unsigned int stdc_trailing_ones_ui(unsigned int value);
+unsigned int stdc_trailing_ones_ul(unsigned long value);
+unsigned int stdc_trailing_ones_ull(unsigned long long value);
+----
+
+Description::
++
+--
+The `stdc_trailing_ones` functions count the one bits of `value` from its least significant bit up to the first zero
+bit. For 0 they give 0, and for all ones (`UCHAR_MAX`, `USHRT_MAX`, `UINT_MAX`, `ULONG_MAX`, `ULLONG_MAX`) the width of
+the type, 8, 16, 32, 32 and 64 bits.
+
+The `_ul` form takes an `unsigned long`, which is 32 bits on DOS64, as `unsigned int`.
+--
+
+Returns::
+The number of trailing one bits.
+
+See Also::
+`stdc_trailing_zeros`, `stdc_first_trailing_zero`
+
+Standard::
+ISO C, from C23.
+
+[.function]
+=== stdc_first_leading_zero_uc, stdc_first_leading_zero_us, stdc_first_leading_zero_ui
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdbit.h>
+unsigned int stdc_first_leading_zero_uc(unsigned char value);
+unsigned int stdc_first_leading_zero_us(unsigned short value);
+unsigned int stdc_first_leading_zero_ui(unsigned int value);
+----
+
+Description::
+The `stdc_first_leading_zero` functions find the most significant zero bit of `value`, and give its position counted
+from 1 at the most significant bit: one more than the number of leading one bits. For 0 they give 1, and for all ones
+(`UCHAR_MAX`, `USHRT_MAX`, `UINT_MAX`), which has no zero bit, 0.
+
+Returns::
+The position of the first leading zero bit, from 1, or 0 when there is none.
+
+See Also::
+`stdc_first_leading_one`, `stdc_leading_ones`
+
+Standard::
+ISO C, from C23.
+
+[.function]
+=== stdc_first_leading_zero_ul, stdc_first_leading_zero_ull
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdbit.h>
+unsigned int stdc_first_leading_zero_ul(unsigned long value);
+unsigned int stdc_first_leading_zero_ull(unsigned long long value);
+----
+
+Description::
++
+--
+The `stdc_first_leading_zero` functions find the most significant zero bit of `value`, and give its position counted
+from 1 at the most significant bit: one more than the number of leading one bits. For 0 they give 1, and for all ones
+(`ULONG_MAX`, `ULLONG_MAX`), which has no zero bit, 0.
+
+The `_ul` form takes an `unsigned long`, which is 32 bits on DOS64, as `unsigned int`.
+--
+
+Returns::
+The position of the first leading zero bit, from 1, or 0 when there is none.
+
+See Also::
+`stdc_first_leading_one`, `stdc_leading_ones`
+
+Standard::
+ISO C, from C23.
+
+[.function]
+=== stdc_first_leading_one_uc, stdc_first_leading_one_us, stdc_first_leading_one_ui
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdbit.h>
+unsigned int stdc_first_leading_one_uc(unsigned char value);
+unsigned int stdc_first_leading_one_us(unsigned short value);
+unsigned int stdc_first_leading_one_ui(unsigned int value);
+----
+
+Description::
+The `stdc_first_leading_one` functions find the most significant one bit of `value`, and give its position counted from
+1 at the most significant bit: one more than the number of leading zero bits. For 0, which has no one bit, they give 0,
+and for all ones (`UCHAR_MAX`, `USHRT_MAX`, `UINT_MAX`) 1.
+
+Returns::
+The position of the first leading one bit, from 1, or 0 when there is none.
+
+See Also::
+`stdc_first_leading_zero`, `stdc_leading_zeros`, `stdc_bit_width`
+
+Standard::
+ISO C, from C23.
+
+[.function]
+=== stdc_first_leading_one_ul, stdc_first_leading_one_ull
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdbit.h>
+unsigned int stdc_first_leading_one_ul(unsigned long value);
+unsigned int stdc_first_leading_one_ull(unsigned long long value);
+----
+
+Description::
++
+--
+The `stdc_first_leading_one` functions find the most significant one bit of `value`, and give its position counted from
+1 at the most significant bit: one more than the number of leading zero bits. For 0, which has no one bit, they give 0,
+and for all ones (`ULONG_MAX`, `ULLONG_MAX`) 1.
+
+The `_ul` form takes an `unsigned long`, which is 32 bits on DOS64, as `unsigned int`.
+--
+
+Returns::
+The position of the first leading one bit, from 1, or 0 when there is none.
+
+See Also::
+`stdc_first_leading_zero`, `stdc_leading_zeros`, `stdc_bit_width`
+
+Standard::
+ISO C, from C23.
+
+[.function]
+=== stdc_first_trailing_zero_uc, stdc_first_trailing_zero_us, stdc_first_trailing_zero_ui
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdbit.h>
+unsigned int stdc_first_trailing_zero_uc(unsigned char value);
+unsigned int stdc_first_trailing_zero_us(unsigned short value);
+unsigned int stdc_first_trailing_zero_ui(unsigned int value);
+----
+
+Description::
+The `stdc_first_trailing_zero` functions find the least significant zero bit of `value`, and give its position counted
+from 1 at the least significant bit: one more than the number of trailing one bits. For 0 they give 1, and for all ones
+(`UCHAR_MAX`, `USHRT_MAX`, `UINT_MAX`), which has no zero bit, 0.
+
+Returns::
+The position of the first trailing zero bit, from 1, or 0 when there is none.
+
+See Also::
+`stdc_first_trailing_one`, `stdc_trailing_ones`
+
+Standard::
+ISO C, from C23.
+
+[.function]
+=== stdc_first_trailing_zero_ul, stdc_first_trailing_zero_ull
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdbit.h>
+unsigned int stdc_first_trailing_zero_ul(unsigned long value);
+unsigned int stdc_first_trailing_zero_ull(unsigned long long value);
+----
+
+Description::
++
+--
+The `stdc_first_trailing_zero` functions find the least significant zero bit of `value`, and give its position counted
+from 1 at the least significant bit: one more than the number of trailing one bits. For 0 they give 1, and for all ones
+(`ULONG_MAX`, `ULLONG_MAX`), which has no zero bit, 0.
+
+The `_ul` form takes an `unsigned long`, which is 32 bits on DOS64, as `unsigned int`.
+--
+
+Returns::
+The position of the first trailing zero bit, from 1, or 0 when there is none.
+
+See Also::
+`stdc_first_trailing_one`, `stdc_trailing_ones`
+
+Standard::
+ISO C, from C23.
+
+[.function]
+=== stdc_first_trailing_one_uc, stdc_first_trailing_one_us, stdc_first_trailing_one_ui
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdbit.h>
+unsigned int stdc_first_trailing_one_uc(unsigned char value);
+unsigned int stdc_first_trailing_one_us(unsigned short value);
+unsigned int stdc_first_trailing_one_ui(unsigned int value);
+----
+
+Description::
+The `stdc_first_trailing_one` functions find the least significant one bit of `value`, and give its position counted
+from 1 at the least significant bit: one more than the number of trailing zero bits. For 0, which has no one bit, they
+give 0, and for all ones (`UCHAR_MAX`, `USHRT_MAX`, `UINT_MAX`) 1.
+
+Returns::
+The position of the first trailing one bit, from 1, or 0 when there is none.
+
+See Also::
+`stdc_first_trailing_zero`, `stdc_trailing_zeros`
+
+Standard::
+ISO C, from C23.
+
+[.function]
+=== stdc_first_trailing_one_ul, stdc_first_trailing_one_ull
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdbit.h>
+unsigned int stdc_first_trailing_one_ul(unsigned long value);
+unsigned int stdc_first_trailing_one_ull(unsigned long long value);
+----
+
+Description::
++
+--
+The `stdc_first_trailing_one` functions find the least significant one bit of `value`, and give its position counted
+from 1 at the least significant bit: one more than the number of trailing zero bits. For 0, which has no one bit, they
+give 0, and for all ones (`ULONG_MAX`, `ULLONG_MAX`) 1.
+
+The `_ul` form takes an `unsigned long`, which is 32 bits on DOS64, as `unsigned int`.
+--
+
+Returns::
+The position of the first trailing one bit, from 1, or 0 when there is none.
+
+See Also::
+`stdc_first_trailing_zero`, `stdc_trailing_zeros`
+
+Standard::
+ISO C, from C23.
+
+[.function]
+=== stdc_count_zeros_uc, stdc_count_zeros_us, stdc_count_zeros_ui, stdc_count_zeros_ul, stdc_count_zeros_ull
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdbit.h>
+unsigned int stdc_count_zeros_uc(unsigned char value);
+unsigned int stdc_count_zeros_us(unsigned short value);
+unsigned int stdc_count_zeros_ui(unsigned int value);
+unsigned int stdc_count_zeros_ul(unsigned long value);
+unsigned int stdc_count_zeros_ull(unsigned long long value);
+----
+
+Description::
++
+--
+The `stdc_count_zeros` functions count the zero bits of `value`. For 0 they give the width of the type, 8, 16, 32, 32
+and 64 bits, and for all ones (`UCHAR_MAX`, `USHRT_MAX`, `UINT_MAX`, `ULONG_MAX`, `ULLONG_MAX`) 0.
+
+The `_ul` form takes an `unsigned long`, which is 32 bits on DOS64, as `unsigned int`.
+--
+
+Returns::
+The number of zero bits.
+
+See Also::
+`stdc_count_ones`
+
+Standard::
+ISO C, from C23.
+
+[.function]
+=== stdc_count_ones_uc, stdc_count_ones_us, stdc_count_ones_ui, stdc_count_ones_ul, stdc_count_ones_ull
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdbit.h>
+unsigned int stdc_count_ones_uc(unsigned char value);
+unsigned int stdc_count_ones_us(unsigned short value);
+unsigned int stdc_count_ones_ui(unsigned int value);
+unsigned int stdc_count_ones_ul(unsigned long value);
+unsigned int stdc_count_ones_ull(unsigned long long value);
+----
+
+Description::
++
+--
+The `stdc_count_ones` functions count the one bits of `value`, its population count. For 0 they give 0, and for all ones
+(`UCHAR_MAX`, `USHRT_MAX`, `UINT_MAX`, `ULONG_MAX`, `ULLONG_MAX`) the width of the type, 8, 16, 32, 32 and 64 bits.
+
+The `_ul` form takes an `unsigned long`, which is 32 bits on DOS64, as `unsigned int`.
+--
+
+Returns::
+The number of one bits.
+
+See Also::
+`stdc_count_zeros`, `stdc_has_single_bit`
+
+Example::
++
+[source,c]
+----
+#include <stdbit.h>
+#include <stdio.h>
+
+int main(void)
+{
+    unsigned int x = 40;
+    unsigned char c = 0xF0;
+
+    printf("leading zeros:  %u\n", stdc_leading_zeros(x));
+    printf("trailing zeros: %u\n", stdc_trailing_zeros(x));
+    printf("ones:           %u\n", stdc_count_ones(x));
+    printf("first one:      %u\n", stdc_first_trailing_one(x));
+    printf("width:          %u\n", stdc_bit_width(x));
+    printf("floor and ceil: %u %u\n", stdc_bit_floor(x),
+           stdc_bit_ceil(x));
+    printf("single bit:     %d\n", stdc_has_single_bit(x));
+    printf("char ones:      %u\n", stdc_leading_ones(c));
+    return 0;
+}
+----
++
+produces the following:
++
+....
+leading zeros:  26
+trailing zeros: 3
+ones:           2
+first one:      4
+width:          6
+floor and ceil: 32 64
+single bit:     0
+char ones:      4
+....
+
+Standard::
+ISO C, from C23.
+
+[.function]
+=== stdc_has_single_bit_uc, stdc_has_single_bit_us, stdc_has_single_bit_ui
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdbit.h>
+bool stdc_has_single_bit_uc(unsigned char value);
+bool stdc_has_single_bit_us(unsigned short value);
+bool stdc_has_single_bit_ui(unsigned int value);
+----
+
+Description::
+The `stdc_has_single_bit` functions tell whether `value` has exactly one bit set, that is whether it is a power of 2.
+They give false for 0 and for all ones (`UCHAR_MAX`, `USHRT_MAX`, `UINT_MAX`).
+
+Returns::
+True when `value` is a power of 2, false when not.
+
+See Also::
+`stdc_count_ones`, `stdc_bit_floor`, `stdc_bit_ceil`
+
+Standard::
+ISO C, from C23.
+
+[.function]
+=== stdc_has_single_bit_ul, stdc_has_single_bit_ull
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdbit.h>
+bool stdc_has_single_bit_ul(unsigned long value);
+bool stdc_has_single_bit_ull(unsigned long long value);
+----
+
+Description::
++
+--
+The `stdc_has_single_bit` functions tell whether `value` has exactly one bit set, that is whether it is a power of 2.
+They give false for 0 and for all ones (`ULONG_MAX`, `ULLONG_MAX`).
+
+The `_ul` form takes an `unsigned long`, which is 32 bits on DOS64, as `unsigned int`.
+--
+
+Returns::
+True when `value` is a power of 2, false when not.
+
+See Also::
+`stdc_count_ones`, `stdc_bit_floor`, `stdc_bit_ceil`
+
+Standard::
+ISO C, from C23.
+
+[.function]
+=== stdc_bit_width_uc, stdc_bit_width_us, stdc_bit_width_ui, stdc_bit_width_ul, stdc_bit_width_ull
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdbit.h>
+unsigned int stdc_bit_width_uc(unsigned char value);
+unsigned int stdc_bit_width_us(unsigned short value);
+unsigned int stdc_bit_width_ui(unsigned int value);
+unsigned int stdc_bit_width_ul(unsigned long value);
+unsigned int stdc_bit_width_ull(unsigned long long value);
+----
+
+Description::
++
+--
+The `stdc_bit_width` functions give the number of bits `value` needs: the position of its most significant one bit,
+counted from 1 at the least significant bit, which is the width of the type less the number of leading zero bits. For 0
+they give 0, and for all ones (`UCHAR_MAX`, `USHRT_MAX`, `UINT_MAX`, `ULONG_MAX`, `ULLONG_MAX`) the width of the type,
+8, 16, 32, 32 and 64 bits.
+
+The `_ul` form takes an `unsigned long`, which is 32 bits on DOS64, as `unsigned int`.
+--
+
+Returns::
+The number of bits needed to hold `value`.
+
+See Also::
+`stdc_leading_zeros`, `stdc_bit_floor`, `stdc_bit_ceil`
+
+Standard::
+ISO C, from C23.
+
+[.function]
+=== stdc_bit_floor_uc, stdc_bit_floor_us, stdc_bit_floor_ui, stdc_bit_floor_ul, stdc_bit_floor_ull
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdbit.h>
+unsigned char stdc_bit_floor_uc(unsigned char value);
+unsigned short stdc_bit_floor_us(unsigned short value);
+unsigned int stdc_bit_floor_ui(unsigned int value);
+unsigned long stdc_bit_floor_ul(unsigned long value);
+unsigned long long stdc_bit_floor_ull(unsigned long long value);
+----
+
+Description::
++
+--
+The `stdc_bit_floor` functions give the largest power of 2 that is not greater than `value`: its most significant one
+bit, alone. For 0 they give 0, and for all ones (`UCHAR_MAX`, `USHRT_MAX`, `UINT_MAX`, `ULONG_MAX`, `ULLONG_MAX`) the
+type's highest bit, 2 to the power of its width less one.
+
+The `_ul` form takes an `unsigned long`, which is 32 bits on DOS64, as `unsigned int`.
+--
+
+Returns::
+The largest power of 2 not greater than `value`, or 0 for 0.
+
+See Also::
+`stdc_bit_ceil`, `stdc_bit_width`
+
+Standard::
+ISO C, from C23.
+
+[.function]
+=== stdc_bit_ceil_uc, stdc_bit_ceil_us, stdc_bit_ceil_ui, stdc_bit_ceil_ul, stdc_bit_ceil_ull
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdbit.h>
+unsigned char stdc_bit_ceil_uc(unsigned char value);
+unsigned short stdc_bit_ceil_us(unsigned short value);
+unsigned int stdc_bit_ceil_ui(unsigned int value);
+unsigned long stdc_bit_ceil_ul(unsigned long value);
+unsigned long long stdc_bit_ceil_ull(unsigned long long value);
+----
+
+Description::
++
+--
+The `stdc_bit_ceil` functions give the smallest power of 2 that is not less than `value`. For 0 and 1 they give 1. When
+that power does not fit in the type, for a `value` greater than its highest bit (as all ones, `UCHAR_MAX`, `USHRT_MAX`,
+`UINT_MAX`, `ULONG_MAX`, `ULLONG_MAX`), ISO C has them give 0, and so do the forms for `unsigned char` and `unsigned
+short`; but LLVM shifts 1 left by the width of the type there, which the processor takes as a shift by 0, so that the
+forms for `unsigned int`, `unsigned long` and `unsigned long long` give 1. A program that can meet such values checks
+first that `value` is not greater than the type's highest bit.
+
+The `_ul` form takes an `unsigned long`, which is 32 bits on DOS64, as `unsigned int`.
+--
+
+Returns::
+The smallest power of 2 not less than `value`; for a power that does not fit, 0 or 1, as above.
+
+See Also::
+`stdc_bit_floor`, `stdc_bit_width`, `stdc_has_single_bit`
+
+Standard::
+ISO C, from C23.

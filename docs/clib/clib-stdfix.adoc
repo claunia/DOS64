@@ -1,0 +1,549 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The C library's book: the entries of <stdfix.h>.
+
+== Fixed-Point Functions
+
+The functions of `<stdfix.h>`, from ISO/IEC TR 18037, work on fixed-point numbers: `_Fract` numbers, a fraction from -1
+to 1, and `_Accum` numbers, which have an integral part too; `fract`, `accum` and `sat` stand for `_Fract`, `_Accum` and
+`_Sat`. Clang has them in C only with `-ffixed-point`, which the SDK does not add: without it the types, their literals
+and every declaration of `<stdfix.h>` are missing. Their layout is Clang's for x86-64, in two's complement for the
+signed types, with no padding bit, and `<stdfix.h>` has it as macros: `FRACT_FBIT`, `ACCUM_IBIT`, `ACCUM_MIN`,
+`ACCUM_MAX` and `ACCUM_EPSILON`, and the same with `SFRACT`, `LFRACT`, `UFRACT` and so on:
+
+[cols="3,1,1,1,1,4",options="header"]
+|===
+|Type |Suffix |Bits |Integral bits |Fractional bits |Range
+|`short fract` |`hr` |8 |0 |7 |-1 to 1 - 2^-7^
+|`fract` |`r` |16 |0 |15 |-1 to 1 - 2^-15^
+|`long fract` |`lr` |32 |0 |31 |-1 to 1 - 2^-31^
+|`unsigned short fract` |`uhr` |8 |0 |8 |0 to 1 - 2^-8^
+|`unsigned fract` |`ur` |16 |0 |16 |0 to 1 - 2^-16^
+|`unsigned long fract` |`ulr` |32 |0 |32 |0 to 1 - 2^-32^
+|`short accum` |`hk` |16 |8 |7 |-256 to 256 - 2^-7^
+|`accum` |`k` |32 |16 |15 |-65536 to 65536 - 2^-15^
+|`long accum` |`lk` |64 |32 |31 |-2^32^ to 2^32^ - 2^-31^
+|`unsigned short accum` |`uhk` |16 |8 |8 |0 to 256 - 2^-8^
+|`unsigned accum` |`uk` |32 |16 |16 |0 to 65536 - 2^-16^
+|`unsigned long accum` |`ulk` |64 |32 |32 |0 to 2^32^ - 2^-32^
+|===
+
+A constant takes the suffix of its type, in either case: `0.5r`, `2.75k`, `0x1.8p3uk`. A `fract` constant must be below
+1, so that -1 is written `(-0.5r - 0.5r)`, as `FRACT_MIN` is. Arithmetic on a `_Sat` type saturates at the smallest or
+largest value; arithmetic on another one that overflows is undefined. The `bits` functions and their inverses use the
+integer types `int_hr_t`, `uint_uhr_t` and so on, as wide as each fixed-point type. Of the functions of ISO/IEC TR
+18037, LLVM does not give the `mulifx`, `divifx` and `strtofx` groups, nor `fxdivi` but for `rdivi`; it adds square
+roots and exponentials of its own.
+
+`printf` writes the types with `%r` (`fract`), `%R` (`unsigned fract`), `%k` (`accum`) and `%K` (`unsigned accum`), with
+`h` for the short types and `l` for the long ones, as `%hk` and `%lR`, with 6 digits after the point unless the
+precision says otherwise. It reads the bits of a negative value as a sign and a magnitude, though Clang keeps them in
+two's complement, so that it writes a negative value wrongly: `-1.25k` comes out as `-65534.750000`. A program writes
+the sign itself and the absolute value, as the example of `absk` does.
+
+[.function]
+=== abshr, absr, abslr, abshk, absk, abslk
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdfix.h>
+short fract abshr(short fract f);
+fract absr(fract f);
+long fract abslr(long fract f);
+short accum abshk(short accum f);
+accum absk(accum f);
+long accum abslk(long accum f);
+----
+
+Description::
+These functions give the absolute value of `f`, of the signed fixed-point types. The smallest value, -1 for the `fract`
+types and `ACCUM_MIN` and its kin for the `accum` types, has no opposite in its type: its absolute value saturates to
+the largest value of the type.
+
+Returns::
+The absolute value of `f`.
+
+See Also::
+`roundk`, `countlsk`
+
+Example::
++
+[source,c]
+----
+#include <stdfix.h>
+#include <stdio.h>
+
+int main(void)
+{
+    accum x = -1.25k;
+
+    /* printf writes negative values wrongly: write the sign apart */
+    printf("%s%k\n", x < 0 ? "-" : "", absk(x));
+    printf("%r\n", absr(FRACT_MIN));
+    return 0;
+}
+----
++
+produces the following:
++
+....
+-1.250000
+0.999969
+....
+
+Standard::
+ISO/IEC TR 18037.
+
+[.function]
+=== roundhr, roundr, roundlr, roundhk, roundk, roundlk, rounduhr, roundur, roundulr, rounduhk, rounduk, roundulk
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdfix.h>
+short fract roundhr(short fract f, int n);
+fract roundr(fract f, int n);
+long fract roundlr(long fract f, int n);
+short accum roundhk(short accum f, int n);
+accum roundk(accum f, int n);
+long accum roundlk(long accum f, int n);
+unsigned short fract rounduhr(unsigned short fract f, int n);
+unsigned fract roundur(unsigned fract f, int n);
+unsigned long fract roundulr(unsigned long fract f, int n);
+unsigned short accum rounduhk(unsigned short accum f, int n);
+unsigned accum rounduk(unsigned accum f, int n);
+unsigned long accum roundulk(unsigned long accum f, int n);
+----
+
+Description::
+These functions round `f` to `n` bits after the binary point, to the nearest multiple of 2 to the power -`n`; a value
+halfway between two goes up, toward positive infinity, so that 2.5 rounds to 3 and -2.5 to -2. An `n` below 0 counts as
+0, and an `n` of at least the number of fractional bits of the type leaves `f` as it is. A result too large for the type
+saturates to its largest value.
+
+Returns::
+`f` rounded.
+
+See Also::
+`absk`, `idivk`
+
+Example::
++
+[source,c]
+----
+#include <stdfix.h>
+#include <stdio.h>
+
+int main(void)
+{
+    printf("%.3k %.3k %.3k\n", roundk(2.5k, 0), roundk(2.125k, 2),
+           roundk(2.375k, 1));
+    return 0;
+}
+----
++
+produces the following:
++
+....
+3.000 2.250 2.500
+....
+
+Standard::
+ISO/IEC TR 18037.
+
+[.function]
+=== countlshr, countlsr, countlslr, countlshk, countlsk, countlslk
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdfix.h>
+int countlshr(short fract f);
+int countlsr(fract f);
+int countlslr(long fract f);
+int countlshk(short accum f);
+int countlsk(accum f);
+int countlslk(long accum f);
+----
+
+Description::
+These functions count how far `f` can be shifted left without overflowing: the number of its leading bits, after the
+sign bit, that are equal to the sign bit, the bits of a negative `f` being inverted first. For 0, they give the number
+of bits of the type less one: 7 for `countlshr`, 15 for `countlsr`, 31 for `countlslr` and `countlsk`, and so on.
+
+Returns::
+The largest number of bits that `f` can be shifted left by without overflowing.
+
+See Also::
+`countlsuk`, `bitsk`
+
+Example::
++
+[source,c]
+----
+#include <stdfix.h>
+#include <stdio.h>
+
+int main(void)
+{
+    printf("%d %d %d %d\n", countlsk(1.0k), countlsk(0.0k),
+           countlsk(-1.0k), countlsr(0.25r));
+    return 0;
+}
+----
++
+produces the following:
++
+....
+15 31 16 1
+....
+
+Standard::
+ISO/IEC TR 18037.
+
+[.function]
+=== countlsuhr, countlsur, countlsulr, countlsuhk, countlsuk, countlsulk
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdfix.h>
+int countlsuhr(unsigned short fract f);
+int countlsur(unsigned fract f);
+int countlsulr(unsigned long fract f);
+int countlsuhk(unsigned short accum f);
+int countlsuk(unsigned accum f);
+int countlsulk(unsigned long accum f);
+----
+
+Description::
+These functions count the leading zero bits of `f`, of the unsigned fixed-point types: how far it can be shifted left
+without overflowing. For 0, they give the number of bits of the type: 8 for `countlsuhr`, 16 for `countlsur`, and so on.
+
+Returns::
+The largest number of bits that `f` can be shifted left by without overflowing.
+
+See Also::
+`countlsk`
+
+Standard::
+ISO/IEC TR 18037.
+
+[.function]
+=== bitshr, bitsr, bitslr, bitshk, bitsk, bitslk, bitsuhr, bitsur, bitsulr, bitsuhk, bitsuk, bitsulk
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdfix.h>
+int_hr_t bitshr(short fract f);
+int_r_t bitsr(fract f);
+int_lr_t bitslr(long fract f);
+int_hk_t bitshk(short accum f);
+int_k_t bitsk(accum f);
+int_lk_t bitslk(long accum f);
+uint_uhr_t bitsuhr(unsigned short fract f);
+uint_ur_t bitsur(unsigned fract f);
+uint_ulr_t bitsulr(unsigned long fract f);
+uint_uhk_t bitsuhk(unsigned short accum f);
+uint_uk_t bitsuk(unsigned accum f);
+uint_ulk_t bitsulk(unsigned long accum f);
+----
+
+Description::
+These functions give the bits of `f` as an integer, the value of `f` times 2 to the number of its fractional bits:
+`bitsk(1.5k)` is 1.5 × 2^15^, 49152. A negative value gives a negative integer.
+
+Returns::
+The bits of `f`, as the integer type of its width.
+
+See Also::
+`kbits`
+
+Example::
++
+[source,c]
+----
+#include <stdfix.h>
+#include <stdio.h>
+
+int main(void)
+{
+    printf("%d %d %k\n", bitsk(1.5k), bitsr(-0.5r), kbits(0x18000));
+    return 0;
+}
+----
++
+produces the following:
++
+....
+49152 -16384 3.000000
+....
+
+Standard::
+ISO/IEC TR 18037.
+
+[.function]
+=== hrbits, rbits, lrbits, hkbits, kbits, lkbits, uhrbits, urbits, ulrbits, uhkbits, ukbits, ulkbits
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdfix.h>
+short fract hrbits(int_hr_t n);
+fract rbits(int_r_t n);
+long fract lrbits(int_lr_t n);
+short accum hkbits(int_hk_t n);
+accum kbits(int_k_t n);
+long accum lkbits(uint_ulr_t n);
+unsigned short fract uhrbits(uint_uhr_t n);
+unsigned fract urbits(uint_ur_t n);
+unsigned long fract ulrbits(uint_ulr_t n);
+unsigned short accum uhkbits(uint_uhk_t n);
+unsigned accum ukbits(uint_uk_t n);
+unsigned long accum ulkbits(uint_ulk_t n);
+----
+
+Description::
++
+--
+These functions, the inverse of the `bits` functions, give the fixed-point number whose bits are the integer `n`: its
+value is `n` times 2 to minus the number of fractional bits, as `kbits(0x18000)` is 0x18000 × 2^-15^, 3.0.
+
+LLVM declares `lkbits` with an argument of `uint_ulr_t`, a 32-bit `unsigned int`, where ISO/IEC TR 18037 and the
+function itself have `int_lk_t`, a 64-bit `long long`: the argument loses its high 32 bits, and its sign, on the way, so
+that `lkbits` gives only the values from 0 to below 2. A program copies the bits of a `long accum` with `memcpy`
+instead.
+--
+
+Returns::
+The fixed-point number whose bits are `n`.
+
+See Also::
+`bitsk`
+
+Standard::
+ISO/IEC TR 18037.
+
+[.function]
+=== idivr, idivlr, idivk, idivlk, idivur, idivulr, idivuk, idivulk
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdfix.h>
+int idivr(fract x, fract y);
+long int idivlr(long fract x, long fract y);
+int idivk(accum x, accum y);
+long int idivlk(long accum x, long accum y);
+unsigned int idivur(unsigned fract x, unsigned fract y);
+unsigned long int idivulr(unsigned long fract x, unsigned long fract y);
+unsigned int idivuk(unsigned accum x, unsigned accum y);
+unsigned long int idivulk(unsigned long accum x, unsigned long accum y);
+----
+
+Description::
+These functions divide `x` by `y` and give the quotient as an integer, its fraction dropped, toward zero: they divide
+the bits of the two, which have the same scale. A quotient too large for the integer type is undefined; a `y` of 0
+executes an invalid instruction, and DOS64 ends the program for that exception. There are no forms for the short types.
+
+Returns::
+The quotient of `x` and `y`, rounded toward zero.
+
+See Also::
+`rdivi`, `roundk`
+
+Example::
++
+[source,c]
+----
+#include <stdfix.h>
+#include <stdio.h>
+
+int main(void)
+{
+    printf("%d %d %d\n", idivk(7.5k, 2.0k), idivk(-7.5k, 2.0k),
+           idivr(0.5r, 0.25r));
+    return 0;
+}
+----
++
+produces the following:
++
+....
+3 -3 2
+....
+
+Standard::
+ISO/IEC TR 18037.
+
+[.function]
+=== rdivi
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdfix.h>
+fract rdivi(int n, int d);
+----
+
+Description::
++
+--
+The `rdivi` function divides the integer `n` by the integer `d` and gives the quotient as a `fract`. It is exact when
+`d` is a power of two, or minus one, and otherwise an approximation, by Newton's method, which may be a unit or two of
+2^-15^ away from the exact quotient: `rdivi(1, 3)` gives 10922 × 2^-15^, where the nearest is 10923 × 2^-15^. A quotient
+outside the range of `fract` saturates to `FRACT_MIN` or `FRACT_MAX`; a `d` of 0 executes an invalid instruction, and
+DOS64 ends the program for that exception.
+
+LLVM saturates a negative divisor that is a power of two before it gives the quotient its sign, so that `rdivi(1, -1)`,
+and any other quotient of exactly -1 by such a divisor, gives `FRACT_MAX` instead of -1.
+--
+
+Returns::
+The quotient of `n` and `d`, as a `fract`.
+
+See Also::
+`idivr`
+
+Example::
++
+[source,c]
+----
+#include <stdfix.h>
+#include <stdio.h>
+
+int main(void)
+{
+    printf("%r %r\n", rdivi(3, 4), rdivi(1, 8));
+    return 0;
+}
+----
++
+produces the following:
++
+....
+0.750000 0.125000
+....
+
+Standard::
+ISO/IEC TR 18037.
+
+[.function]
+=== exphk, expk
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdfix.h>
+short accum exphk(short accum x);
+accum expk(accum x);
+----
+
+Description::
+These functions give e to the power `x`, from tables and a short polynomial: the error, by LLVM's estimate, is about
+2^-8^ of the result for `exphk` and 2^-16^ for `expk`, besides the last bit. A result too large for the type, for an `x`
+from about 5.56 for `exphk` and 11.09 for `expk`, saturates to its largest value, and one too small to tell from 0, for
+an `x` below about -5.55 and -11.09, is 0.
+
+Returns::
+e to the power `x`.
+
+See Also::
+`sqrtuk`
+
+Standard::
+LLVM.
+
+[.function]
+=== sqrtuhr, sqrtur, sqrtulr, sqrtuhk, sqrtuk
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdfix.h>
+unsigned short fract sqrtuhr(unsigned short fract x);
+unsigned fract sqrtur(unsigned fract x);
+unsigned long fract sqrtulr(unsigned long fract x);
+unsigned short accum sqrtuhk(unsigned short accum x);
+unsigned accum sqrtuk(unsigned accum x);
+----
+
+Description::
+These functions give the square root of `x`, of the unsigned fixed-point types, from a first guess in a table refined by
+Newton's method. The result is close to the exact root, but not always rounded to the nearest: `sqrtuk(2.0uk)` gives
+92681 × 2^-16^, where the nearest is 92682 × 2^-16^. There is no form for `unsigned long accum`.
+
+Returns::
+The square root of `x`.
+
+See Also::
+`uksqrtui`, `expk`
+
+Standard::
+LLVM.
+
+[.function]
+=== uhksqrtus, uksqrtui
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdfix.h>
+unsigned short accum uhksqrtus(unsigned short x);
+unsigned accum uksqrtui(unsigned int x);
+----
+
+Description::
+These functions give the square root of the integer `x` as a fixed-point number, `uhksqrtus` of an `unsigned short` as
+an `unsigned short accum`, and `uksqrtui` of an `unsigned int` as an `unsigned accum`, whose integral bits hold the
+largest root. The result may be a unit of the last place below the exact root, even for a square: `uhksqrtus(65025)`
+gives 255 - 2^-8^.
+
+Returns::
+The square root of `x`.
+
+See Also::
+`sqrtuk`
+
+Standard::
+LLVM.

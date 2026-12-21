@@ -1,0 +1,1236 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The C library's book: the rounding, remainder and decomposition functions of <math.h>.
+
+== Rounding, Remainder and Decomposition Functions
+
+The functions of `<math.h>` in this chapter round floating values to integers, give the remainders of divisions, and
+take numbers apart into their fractions and exponents. Each has a form for `double`, one for `float` with the suffix
+`f`, one for `long double`, the 80-bit format of the x87, with `l`, one for `_Float16` with `f16`, and one for the IEEE
+quadruple format with `f128`, whose type `<math.h>` names `float128`, the `+__float128+` of Clang; the `_Float16` and
+`float128` forms work in software, on the bits of their numbers. On DOS64 `math_errhandling` is `MATH_ERRNO |
+MATH_ERREXCEPT`: an error sets `errno` and raises a floating-point exception, which `fetestexcept` tells. Their results
+are exact but where an entry says otherwise, and only `rint`, `nearbyint`, `lrint`, `llrint`, `ldexp`, `scalbn` and
+`scalbln` follow the current rounding mode, which `fesetround` sets. A `long` has 32 bits on DOS64.
+
+[.function]
+=== ceil, ceilf, ceill, ceilf16, ceilf128
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+double ceil(double x);
+float ceilf(float x);
+long double ceill(long double x);
+_Float16 ceilf16(_Float16 x);
+float128 ceilf128(float128 x);
+----
+
+Description::
+The `ceil` functions give the smallest integer value not less than `x`, as a value of the type of `x`: `ceil(2.1)` is 3,
+and `ceil(-2.9)` is -2. A value between -1 and 0 gives -0. An integer, an infinity, a zero or a NaN comes back as it is.
+They round the same way whatever the current rounding mode, and raise no floating-point exception, `FE_INEXACT` neither.
+
+Returns::
+The value of `x` rounded up.
+
+See Also::
+`floor`, `trunc`, `round`, `rint`, `fromfp`
+
+Standard::
+ISO C; `ceilf` and `ceill` from C99; the `f16` and `f128` forms ISO/IEC TS 18661-3.
+
+[.function]
+=== floor, floorf, floorl, floorf16, floorf128
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+double floor(double x);
+float floorf(float x);
+long double floorl(long double x);
+_Float16 floorf16(_Float16 x);
+float128 floorf128(float128 x);
+----
+
+Description::
+The `floor` functions give the largest integer value not greater than `x`, as a value of the type of `x`: `floor(2.9)`
+is 2, and `floor(-2.1)` is -3. A value between 0 and 1 gives 0. An integer, an infinity, a zero or a NaN comes back as
+it is. They round the same way whatever the current rounding mode, and raise no floating-point exception, `FE_INEXACT`
+neither.
+
+Returns::
+The value of `x` rounded down.
+
+See Also::
+`ceil`, `trunc`, `round`, `rint`, `fromfp`
+
+Standard::
+ISO C; `floorf` and `floorl` from C99; the `f16` and `f128` forms ISO/IEC TS 18661-3.
+
+[.function]
+=== trunc, truncf, truncl, truncf16, truncf128
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+double trunc(double x);
+float truncf(float x);
+long double truncl(long double x);
+_Float16 truncf16(_Float16 x);
+float128 truncf128(float128 x);
+----
+
+Description::
+The `trunc` functions round `x` toward zero, to the integer value nearest to it that is not larger in magnitude: they
+drop its fractional part, as a conversion to an integer type does, but give a value of the type of `x`, which holds
+integers no integer type does. `trunc(-2.9)` is -2, and a value between -1 and 1 gives a zero of the sign of `x`. An
+infinity or a NaN comes back as it is. They raise no floating-point exception.
+
+Returns::
+The value of `x` rounded toward zero.
+
+See Also::
+`ceil`, `floor`, `round`, `modf`, `fromfp`
+
+Standard::
+ISO C, from C99; the `f16` and `f128` forms ISO/IEC TS 18661-3.
+
+[.function]
+=== round, roundf, roundl, roundf16, roundf128
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+double round(double x);
+float roundf(float x);
+long double roundl(long double x);
+_Float16 roundf16(_Float16 x);
+float128 roundf128(float128 x);
+----
+
+Description::
+The `round` functions round `x` to the nearest integer value, and a value halfway between two integers away from zero:
+`round(2.5)` is 3, and `round(-2.5)` is -3. This is the rounding taught at school, not the one of the default rounding
+mode, which takes halfway values to the even integer, as `roundeven` and `rint` do. An infinity, a zero or a NaN comes
+back as it is. They round the same way whatever the current rounding mode, and raise no floating-point exception.
+
+Returns::
+The value of `x` rounded to the nearest integer.
+
+See Also::
+`roundeven`, `rint`, `lround`, `trunc`, `ceil`, `floor`
+
+Example::
++
+[source,c]
+----
+#include <math.h>
+#include <stdio.h>
+
+int main(void)
+{
+    static const double values[] = {2.5, -2.5, 3.5, -0.4, 7.8};
+
+    printf("    x  ceil floor trunc round  even\n");
+    for (int i = 0; i < 5; i++)
+    {
+        double x = values[i];
+
+        printf("%5.1f %5.0f %5.0f %5.0f %5.0f %5.0f\n", x, ceil(x),
+               floor(x), trunc(x), round(x), roundeven(x));
+    }
+    return 0;
+}
+----
++
+produces the following:
++
+....
+    x  ceil floor trunc round  even
+  2.5     3     2     2     3     2
+ -2.5    -2    -3    -2    -3    -2
+  3.5     4     3     3     4     4
+ -0.4    -0    -1    -0    -0    -0
+  7.8     8     7     7     8     8
+....
+
+Standard::
+ISO C, from C99; the `f16` and `f128` forms ISO/IEC TS 18661-3.
+
+[.function]
+=== roundeven, roundevenf, roundevenl, roundevenf16, roundevenf128
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+double roundeven(double x);
+float roundevenf(float x);
+long double roundevenl(long double x);
+_Float16 roundevenf16(_Float16 x);
+float128 roundevenf128(float128 x);
+----
+
+Description::
+The `roundeven` functions round `x` to the nearest integer value, and a value halfway between two integers to the even
+one: `roundeven(2.5)` is 2, and `roundeven(3.5)` is 4. This is the rounding of IEEE 754 and of the default rounding
+mode, which halves the bias of rounding away from zero; unlike `rint`, `roundeven` rounds this way whatever the current
+rounding mode is. An infinity, a zero or a NaN comes back as it is. They raise no floating-point exception.
+
+Returns::
+The value of `x` rounded to the nearest integer.
+
+See Also::
+`round`, `rint`, `nearbyint`
+
+Standard::
+ISO C, from C23; the `f16` and `f128` forms ISO/IEC TS 18661-3.
+
+[.function]
+=== rint, rintf, rintl, rintf16, rintf128
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+double rint(double x);
+float rintf(float x);
+long double rintl(long double x);
+_Float16 rintf16(_Float16 x);
+float128 rintf128(float128 x);
+----
+
+Description::
++
+--
+The `rint` functions round `x` to an integer value in the current rounding mode, which `fesetround` sets: to the
+nearest, and halfway values to the even integer, as `roundeven`, in the default mode `FE_TONEAREST`; up, as `ceil`, in
+`FE_UPWARD`; down, as `floor`, in `FE_DOWNWARD`; and toward zero, as `trunc`, in `FE_TOWARDZERO`. An infinity, a zero or
+a NaN comes back as it is.
+
+ISO C has `rint` raise `FE_INEXACT` when the result differs from `x`. LLVM finds out the rounding mode with an inexact
+addition of its own, so that `rint` raises `FE_INEXACT` at every call, even when `x` is already an integer.
+--
+
+Returns::
+The value of `x` rounded to an integer in the current rounding mode.
+
+Errors::
+No `errno`; `FE_INEXACT` is raised at every call.
+
+See Also::
+`nearbyint`, `lrint`, `roundeven`, `fesetround`
+
+Example::
++
+[source,c]
+----
+#include <fenv.h>
+#include <math.h>
+#include <stdio.h>
+
+int main(void)
+{
+    static const int   modes[] = {FE_TONEAREST, FE_UPWARD, FE_DOWNWARD,
+                                  FE_TOWARDZERO};
+    static const char *names[] = {"to nearest", "upward", "downward",
+                                  "toward zero"};
+
+    for (int i = 0; i < 4; i++)
+    {
+        fesetround(modes[i]);
+        printf("%-12s %4.0f %4.0f %4.0f\n", names[i], rint(2.5),
+               rint(-2.5), nearbyint(3.2));
+    }
+    fesetround(FE_TONEAREST);
+    return 0;
+}
+----
++
+produces the following:
++
+....
+to nearest      2   -2    3
+upward          3   -2    4
+downward        2   -3    3
+toward zero     2   -2    3
+....
+
+Standard::
+ISO C, from C99; the `f16` and `f128` forms ISO/IEC TS 18661-3.
+
+[.function]
+=== nearbyint, nearbyintf, nearbyintl, nearbyintf16, nearbyintf128
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+double nearbyint(double x);
+float nearbyintf(float x);
+long double nearbyintl(long double x);
+_Float16 nearbyintf16(_Float16 x);
+float128 nearbyintf128(float128 x);
+----
+
+Description::
+The `nearbyint` functions round `x` to an integer value in the current rounding mode, as `rint` does. ISO C makes them
+differ from `rint` only in that they never raise `FE_INEXACT`; LLVM finds out the rounding mode with an inexact
+addition, so that on DOS64 they raise `FE_INEXACT` at every call, as `rint` does, and the two are the same. A program
+that must keep the flag as it was saves the flags with `fegetexceptflag` before the call and puts them back with
+`fesetexceptflag` after it.
+
+Returns::
+The value of `x` rounded to an integer in the current rounding mode.
+
+Errors::
+No `errno`; `FE_INEXACT` is raised at every call.
+
+See Also::
+`rint`, `roundeven`, `fesetround`, `fegetexceptflag`
+
+Standard::
+ISO C, from C99; the `f16` and `f128` forms ISO/IEC TS 18661-3.
+
+[.function]
+=== lround, lroundf, lroundl, lroundf16, lroundf128, llround, llroundf, llroundl, llroundf16, llroundf128
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+long lround(double x);
+long lroundf(float x);
+long lroundl(long double x);
+long lroundf16(_Float16 x);
+long lroundf128(float128 x);
+long long llround(double x);
+long long llroundf(float x);
+long long llroundl(long double x);
+long long llroundf16(_Float16 x);
+long long llroundf128(float128 x);
+----
+
+Description::
++
+--
+The `lround` and `llround` functions round `x` to the nearest integer, and a value halfway between two integers away
+from zero, as `round`, and give it as a `long` or a `long long`, whatever the current rounding mode.
+
+A `long` has 32 bits on DOS64, as on Windows, not 64 as on Linux: `lround` holds the values from -2^31^ to
+2^31^{nbsp}-{nbsp}1 alone, and a number such as 3e9, which it gives on Linux, does not fit; `llround` holds them up to
+2^63^{nbsp}-{nbsp}1. When the rounded value does not fit, or `x` is an infinity or a NaN, they set `errno` to `EDOM`,
+raise `FE_INVALID`, and give `LONG_MAX` or `LLONG_MAX` when `x` is positive, `LONG_MIN` or `LLONG_MIN` when it is
+negative; a NaN goes by its sign bit, and `NAN` is positive.
+--
+
+Returns::
+The rounded value, or the largest or smallest value of the type when it does not fit.
+
+Errors::
+`EDOM` and `FE_INVALID` when the value does not fit, and for an infinity or a NaN.
+
+See Also::
+`round`, `lrint`, `fromfp`
+
+Example::
++
+[source,c]
+----
+#include <errno.h>
+#include <limits.h>
+#include <math.h>
+#include <stdio.h>
+
+int main(void)
+{
+    double seconds = 3.0e9;
+    long   l;
+
+    errno = 0;
+    l     = lround(seconds);
+    if (errno == EDOM)
+        printf("%.0f does not fit in a long of %d bits\n", seconds,
+               (int)(sizeof(long) * CHAR_BIT));
+    else
+        printf("%ld\n", l);
+    printf("%lld\n", llround(seconds));
+    return 0;
+}
+----
++
+produces the following:
++
+....
+3000000000 does not fit in a long of 32 bits
+3000000000
+....
+
+Standard::
+ISO C, from C99; the `f16` and `f128` forms ISO/IEC TS 18661-3.
+
+[.function]
+=== lrint, lrintf, lrintl, lrintf16, lrintf128, llrint, llrintf, llrintl, llrintf16, llrintf128
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+long lrint(double x);
+long lrintf(float x);
+long lrintl(long double x);
+long lrintf16(_Float16 x);
+long lrintf128(float128 x);
+long long llrint(double x);
+long long llrintf(float x);
+long long llrintl(long double x);
+long long llrintf16(_Float16 x);
+long long llrintf128(float128 x);
+----
+
+Description::
+The `lrint` and `llrint` functions round `x` to an integer in the current rounding mode, as `rint`, and give it as a
+`long` or a `long long`. A `long` has 32 bits on DOS64: `lrint` holds the values from -2^31^ to 2^31^{nbsp}-{nbsp}1, and
+`llrint` those up to 2^63^{nbsp}-{nbsp}1. When the rounded value does not fit, or `x` is an infinity or a NaN, they set
+`errno` to `EDOM`, raise `FE_INVALID`, and give `LONG_MAX` or `LLONG_MAX` when `x` is positive, `LONG_MIN` or
+`LLONG_MIN` when it is negative, a NaN going by its sign bit. As `rint`, they raise `FE_INEXACT` at every call.
+
+Returns::
+The rounded value, or the largest or smallest value of the type when it does not fit.
+
+Errors::
+`EDOM` and `FE_INVALID` when the value does not fit, and for an infinity or a NaN; `FE_INEXACT` at every call.
+
+See Also::
+`rint`, `lround`, `fesetround`
+
+Standard::
+ISO C, from C99; the `f16` and `f128` forms ISO/IEC TS 18661-3.
+
+[.function]
+=== fromfp, fromfpf, fromfpl, fromfpf16, fromfpf128, fromfpx, fromfpxf, fromfpxl, fromfpxf16, fromfpxf128
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+double fromfp(double x, int rnd, unsigned int width);
+float fromfpf(float x, int rnd, unsigned int width);
+long double fromfpl(long double x, int rnd, unsigned int width);
+_Float16 fromfpf16(_Float16 x, int rnd, unsigned int width);
+float128 fromfpf128(float128 x, int rnd, unsigned int width);
+double fromfpx(double x, int rnd, unsigned int width);
+float fromfpxf(float x, int rnd, unsigned int width);
+long double fromfpxl(long double x, int rnd, unsigned int width);
+_Float16 fromfpxf16(_Float16 x, int rnd, unsigned int width);
+float128 fromfpxf128(float128 x, int rnd, unsigned int width);
+----
+
+Description::
++
+--
+The `fromfp` and `fromfpx` functions round `x` to an integer value in the direction `rnd`, whatever the current rounding
+mode, and check that it fits in a signed integer of `width` bits: for a `width` of _n_, from -2^n-1^ to
+2^n-1^{nbsp}-{nbsp}1. They give the value as a value of the type of `x`, which a program then converts to the integer
+type it chose. `<math.h>` defines the directions:
+
+[cols="2,^1,4",options="header"]
+|===
+|Macro |Value |Rounds
+|`FP_INT_UPWARD` |0 |up, as `ceil`
+|`FP_INT_DOWNWARD` |1 |down, as `floor`
+|`FP_INT_TOWARDZERO` |2 |toward zero, as `trunc`
+|`FP_INT_TONEARESTFROMZERO` |3 |to the nearest, halfway away from zero, as `round`
+|`FP_INT_TONEAREST` |4 |to the nearest, halfway to the even integer, as `roundeven`
+|===
+
+Another value of `rnd` rounds as `FP_INT_TONEAREST`. A `width` larger than the exponents of the type reach lets every
+finite value fit. When `width` is 0, when `x` is an infinity or a NaN, or when the rounded value does not fit, they give
+a quiet NaN and raise `FE_INVALID`; ISO C calls this a domain error, but LLVM does not set `errno` for it. The `fromfp`
+functions raise no other exception; the `fromfpx` functions also raise `FE_INEXACT` when the value they give differs
+from `x`.
+--
+
+Returns::
+The rounded value, or a NaN when it does not fit.
+
+Errors::
+`FE_INVALID` when the value does not fit, `width` is 0, or `x` is an infinity or a NaN; `FE_INEXACT` from `fromfpx` when
+the result differs from `x`. No `errno`.
+
+See Also::
+`ufromfp`, `lround`, `round`, `roundeven`
+
+Example::
++
+[source,c]
+----
+#include <math.h>
+#include <stdio.h>
+
+static void show(double r)
+{
+    if (isnan(r))
+        printf("does not fit\n");
+    else
+        printf("%g\n", r);
+}
+
+int main(void)
+{
+    /* Round to an integer that fits in 8 bits, as a signed char. */
+    show(fromfp(-128.4, FP_INT_TONEAREST, 8));
+    show(fromfp(127.6, FP_INT_TONEAREST, 8));
+    show(fromfp(127.6, FP_INT_TOWARDZERO, 8));
+    /* And as an unsigned char. */
+    show(ufromfp(255.5, FP_INT_DOWNWARD, 8));
+    show(ufromfp(-0.7, FP_INT_TONEAREST, 8));
+    return 0;
+}
+----
++
+produces the following:
++
+....
+-128
+does not fit
+127
+255
+does not fit
+....
+
+Standard::
+ISO C, from C23; the `f16` and `f128` forms ISO/IEC TS 18661-3.
+
+[.function]
+=== ufromfp, ufromfpf, ufromfpl, ufromfpf16, ufromfpf128, ufromfpx, ufromfpxf, ufromfpxl, ufromfpxf16, ufromfpxf128
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+double ufromfp(double x, int rnd, unsigned int width);
+float ufromfpf(float x, int rnd, unsigned int width);
+long double ufromfpl(long double x, int rnd, unsigned int width);
+_Float16 ufromfpf16(_Float16 x, int rnd, unsigned int width);
+float128 ufromfpf128(float128 x, int rnd, unsigned int width);
+double ufromfpx(double x, int rnd, unsigned int width);
+float ufromfpxf(float x, int rnd, unsigned int width);
+long double ufromfpxl(long double x, int rnd, unsigned int width);
+_Float16 ufromfpxf16(_Float16 x, int rnd, unsigned int width);
+float128 ufromfpxf128(float128 x, int rnd, unsigned int width);
+----
+
+Description::
+The `ufromfp` and `ufromfpx` functions round `x` to an integer value in the direction `rnd`, one of the `FP_INT_` macros
+`fromfp` describes, and check that it fits in an unsigned integer of `width` bits: for a `width` of _n_, from 0 to
+2^n^{nbsp}-{nbsp}1. A negative value that rounds to -0 fits; one that rounds below does not. They give the value as a
+value of the type of `x`. When `width` is 0, when `x` is an infinity or a NaN, or when the rounded value does not fit,
+they give a quiet NaN and raise `FE_INVALID`, without setting `errno`. The `ufromfpx` functions also raise `FE_INEXACT`
+when the value they give differs from `x`.
+
+Returns::
+The rounded value, or a NaN when it does not fit.
+
+Errors::
+`FE_INVALID` when the value does not fit, `width` is 0, or `x` is an infinity or a NaN; `FE_INEXACT` from `ufromfpx`
+when the result differs from `x`. No `errno`.
+
+See Also::
+`fromfp`, `lround`
+
+Standard::
+ISO C, from C23; the `f16` and `f128` forms ISO/IEC TS 18661-3.
+
+[.function]
+=== fmod, fmodf, fmodl, fmodf16, fmodf128
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+double fmod(double x, double y);
+float fmodf(float x, float y);
+long double fmodl(long double x, long double y);
+_Float16 fmodf16(_Float16 x, _Float16 y);
+float128 fmodf128(float128 x, float128 y);
+----
+
+Description::
+The `fmod` functions give the remainder of the division of `x` by `y`, `x` - _n_ × `y` for the quotient _n_ truncated
+toward zero: the result has the sign of `x` and a magnitude less than that of `y`. `fmod(7.5, 2)` is 1.5, and `fmod(-7,
+3)` is -1. The result is exact, so that no rounding mode applies and no `FE_INEXACT` is raised. A finite `x` with an
+infinite `y` gives `x`. When `x` is infinite or `y` is a zero, they give a NaN, set `errno` to `EDOM` and raise
+`FE_INVALID`. A NaN gives a NaN, raising `FE_INVALID` for a signaling one alone.
+
+Returns::
+The remainder, or a NaN.
+
+Errors::
+`EDOM` and `FE_INVALID` when `x` is infinite or `y` is a zero.
+
+See Also::
+`remainder`, `remquo`, `modf`
+
+Standard::
+ISO C; `fmodf` and `fmodl` from C99; the `f16` and `f128` forms ISO/IEC TS 18661-3.
+
+[.function]
+=== remainder, remainderf, remainderl, remainderf16, remainderf128
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+double remainder(double x, double y);
+float remainderf(float x, float y);
+long double remainderl(long double x, long double y);
+_Float16 remainderf16(_Float16 x, _Float16 y);
+float128 remainderf128(float128 x, float128 y);
+----
+
+Description::
++
+--
+The `remainder` functions give the remainder of IEEE 754, `x` - _n_ × `y` for the integer _n_ nearest to `x` / `y`, and
+the even one when `x` / `y` is halfway between two: the result has a magnitude of at most half that of `y`, and may have
+either sign. `remainder(7.5, 2)` is -0.5, as 7.5 / 2 rounds to 4, and a zero result has the sign of `x`. The result is
+exact, whatever the current rounding mode. A finite `x` with an infinite `y` gives `x`, and a NaN gives a NaN.
+
+When `x` is infinite or `y` is a zero, they give a NaN. ISO C calls this a domain error, but LLVM neither raises
+`FE_INVALID` nor sets `errno` for it.
+--
+
+Returns::
+The remainder, or a NaN.
+
+See Also::
+`remquo`, `fmod`
+
+Standard::
+ISO C, from C99; the `f16` and `f128` forms ISO/IEC TS 18661-3.
+
+[.function]
+=== remquo, remquof, remquol, remquof16, remquof128
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+double remquo(double x, double y, int *quo);
+float remquof(float x, float y, int *quo);
+long double remquol(long double x, long double y, int *quo);
+_Float16 remquof16(_Float16 x, _Float16 y, int *quo);
+float128 remquof128(float128 x, float128 y, int *quo);
+----
+
+Description::
+The `remquo` functions give the remainder of `x` by `y`, as `remainder` does, and store at `quo` the low bits of the
+quotient _n_, which lets the program find the octant of an angle reduced by a multiple of π/4: a value with the sign of
+`x` / `y` and a magnitude congruent with that of _n_ modulo 8. LLVM keeps 3 bits, so that the value is from -8 to 8:
+`remquo(29, 3, &q)` gives -1 for 29 - 10 × 3, and stores 2 in `q`. When `x` or `y` is a NaN, `x` is infinite or `y` is a
+zero, they give a NaN, store nothing at `quo`, and, as `remainder`, neither raise `FE_INVALID` nor set `errno`.
+
+Returns::
+The remainder, or a NaN.
+
+See Also::
+`remainder`, `fmod`
+
+Example::
++
+[source,c]
+----
+#include <math.h>
+#include <stdio.h>
+
+int main(void)
+{
+    int quo;
+
+    printf("fmod(7.5, 2)      = %g\n", fmod(7.5, 2.0));
+    printf("remainder(7.5, 2) = %g\n", remainder(7.5, 2.0));
+    printf("fmod(-7, 3)       = %g\n", fmod(-7.0, 3.0));
+    printf("remainder(-7, 3)  = %g\n", remainder(-7.0, 3.0));
+    printf("remquo(29, 3)     = %g", remquo(29.0, 3.0, &quo));
+    printf(", quotient %d modulo 8\n", quo % 8);
+    return 0;
+}
+----
++
+produces the following:
++
+....
+fmod(7.5, 2)      = 1.5
+remainder(7.5, 2) = -0.5
+fmod(-7, 3)       = -1
+remainder(-7, 3)  = -1
+remquo(29, 3)     = -1, quotient 2 modulo 8
+....
+
+Standard::
+ISO C, from C99; the `f16` and `f128` forms ISO/IEC TS 18661-3.
+
+[.function]
+=== modf, modff, modfl, modff16, modff128
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+double modf(double value, double *iptr);
+float modff(float value, float *iptr);
+long double modfl(long double value, long double *iptr);
+_Float16 modff16(_Float16 value, _Float16 *iptr);
+float128 modff128(float128 value, float128 *iptr);
+----
+
+Description::
+The `modf` functions split `value` into its integral part, which they store at `iptr`, and its fractional part, which
+they give; both have the sign of `value`. `modf(-3.25, &i)` gives -0.25 and stores -3. An integer gives a zero of its
+sign; an infinity stores the infinity and gives a zero of its sign; a NaN stores and gives the NaN. The parts are exact,
+and no exception is raised.
+
+Returns::
+The fractional part of `value`.
+
+See Also::
+`trunc`, `frexp`, `fmod`
+
+Standard::
+ISO C; `modff` and `modfl` from C99; the `f16` and `f128` forms ISO/IEC TS 18661-3.
+
+[.function]
+=== frexp, frexpf, frexpl, frexpf16, frexpf128
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+double frexp(double value, int *exp);
+float frexpf(float value, int *exp);
+long double frexpl(long double value, int *exp);
+_Float16 frexpf16(_Float16 value, int *exp);
+float128 frexpf128(float128 value, int *exp);
+----
+
+Description::
+The `frexp` functions split `value` into a fraction whose magnitude is from 0.5 to less than 1, which they give, and a
+power of 2, which they store at `exp`, so that `value` is the fraction × 2^`*exp`^: `frexp(48, &e)` gives 0.75 and
+stores 6. A subnormal number is split as well, the smallest `double` giving 0.5 and -1073. A zero gives the zero and
+stores 0. An infinity or a NaN comes back as it is, and the value at `exp` is left as it was, which ISO C leaves
+unspecified. The result is exact.
+
+Returns::
+The fraction.
+
+See Also::
+`ldexp`, `ilogb`, `logb`, `modf`
+
+Example::
++
+[source,c]
+----
+#include <math.h>
+#include <stdio.h>
+
+int main(void)
+{
+    double whole;
+    double fraction = modf(-3.25, &whole);
+    int    exp;
+    double mant = frexp(48.0, &exp);
+
+    printf("modf: %g and %g\n", whole, fraction);
+    printf("frexp: %g * 2^%d\n", mant, exp);
+    printf("ldexp: %g\n", ldexp(mant, exp));
+    printf("ilogb: %d, logb: %g\n", ilogb(48.0), logb(48.0));
+    printf("scalbn: %g\n", scalbn(1.0, -3));
+    return 0;
+}
+----
++
+produces the following:
++
+....
+modf: -3 and -0.25
+frexp: 0.75 * 2^6
+ldexp: 48
+ilogb: 5, logb: 5
+scalbn: 0.125
+....
+
+Standard::
+ISO C; `frexpf` and `frexpl` from C99; the `f16` and `f128` forms ISO/IEC TS 18661-3.
+
+[.function]
+=== ldexp, ldexpf, ldexpl, ldexpf16, ldexpf128
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+double ldexp(double x, int exp);
+float ldexpf(float x, int exp);
+long double ldexpl(long double x, int exp);
+_Float16 ldexpf16(_Float16 x, int exp);
+float128 ldexpf128(float128 x, int exp);
+----
+
+Description::
++
+--
+The `ldexp` functions give `x` × 2^`exp`^, changing the exponent of `x` alone, so that the result is exact while it is a
+normal number. A zero, an infinity or a NaN comes back as it is, as does any `x` with an `exp` of 0.
+
+A result too large overflows: they give an infinity of the sign of `x`, set `errno` to `ERANGE`, and raise `FE_OVERFLOW`
+and `FE_INEXACT`; in the rounding modes that round it toward zero (`FE_TOWARDZERO`, and `FE_DOWNWARD` or `FE_UPWARD`
+against its sign), they give the largest finite value instead, without setting `errno`. A result too small to be normal
+is rounded to a subnormal number, or to a zero, in the current rounding mode: when that loses bits, they set `errno` to
+`ERANGE` and raise `FE_UNDERFLOW` and `FE_INEXACT`; a subnormal result that is exact is no error.
+--
+
+Returns::
+`x` × 2^`exp`^, an infinity, or a zero.
+
+Errors::
+`ERANGE`, with `FE_OVERFLOW` or `FE_UNDERFLOW`, when the result overflows or loses bits as a subnormal number.
+
+See Also::
+`scalbn`, `frexp`, `ilogb`
+
+Standard::
+ISO C; `ldexpf` and `ldexpl` from C99; the `f16` and `f128` forms ISO/IEC TS 18661-3.
+
+[.function]
+=== scalbn, scalbnf, scalbnl, scalbnf16, scalbnf128, scalbln, scalblnf, scalblnl, scalblnf16, scalblnf128
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+double scalbn(double x, int n);
+float scalbnf(float x, int n);
+long double scalbnl(long double x, int n);
+_Float16 scalbnf16(_Float16 x, int n);
+float128 scalbnf128(float128 x, int n);
+double scalbln(double x, long n);
+float scalblnf(float x, long n);
+long double scalblnl(long double x, long n);
+_Float16 scalblnf16(_Float16 x, long n);
+float128 scalblnf128(float128 x, long n);
+----
+
+Description::
+The `scalbn` and `scalbln` functions give `x` × `FLT_RADIX`^`n`^, which is `x` × 2^`n`^, as `FLT_RADIX` is 2: they are
+`ldexp`, with its errors and its rounding. `scalbln` takes a `long` for the times it needs more than an `int`, but a
+`long` has 32 bits on DOS64, as an `int` has, so that it reaches no further than `scalbn`.
+
+Returns::
+`x` × 2^`n`^, an infinity, or a zero.
+
+Errors::
+As `ldexp`.
+
+See Also::
+`ldexp`, `logb`, `ilogb`
+
+Standard::
+ISO C, from C99; the `f16` and `f128` forms ISO/IEC TS 18661-3.
+
+[.function]
+=== ilogb, ilogbf, ilogbl, ilogbf16, ilogbf128, llogb, llogbf, llogbl, llogbf16, llogbf128
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+int ilogb(double x);
+int ilogbf(float x);
+int ilogbl(long double x);
+int ilogbf16(_Float16 x);
+int ilogbf128(float128 x);
+long llogb(double x);
+long llogbf(float x);
+long llogbl(long double x);
+long llogbf16(_Float16 x);
+long llogbf128(float128 x);
+----
+
+Description::
++
+--
+The `ilogb` and `llogb` functions give the exponent of `x`, the integer part of log~2~ |`x`|, as an `int` or a `long`:
+`ilogb(48)` is 5, and `ilogb(0.1)` is -4. A subnormal number gives its true exponent, -1074 for the smallest `double`.
+For a zero, an infinity or a NaN they give the values below, set `errno` to `EDOM`, and raise `FE_INVALID`:
+
+[cols="1,3,3",options="header"]
+|===
+|`x` |`ilogb` |`llogb`
+|Zero |`FP_ILOGB0`, `-INT_MAX - 1` |`FP_LLOGB0`, `-LONG_MAX - 1`
+|Infinity |`INT_MAX` |`LONG_MAX`
+|NaN |`FP_ILOGBNAN`, `INT_MAX` |`FP_LLOGBNAN`, `LONG_MAX`
+|===
+
+A NaN gives the same value as an infinity, as the compiler does not ask for the smallest one; `isnan` tells them apart.
+A `long` has 32 bits on DOS64, so that `llogb` gives the same values as `ilogb`.
+--
+
+Returns::
+The exponent, or one of the values above.
+
+Errors::
+`EDOM` and `FE_INVALID` for a zero, an infinity or a NaN.
+
+See Also::
+`logb`, `frexp`, `ldexp`
+
+Standard::
+ISO C, from C99; `llogb` from C23; the `f16` and `f128` forms ISO/IEC TS 18661-3.
+
+[.function]
+=== logb, logbf, logbl, logbf128
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+double logb(double x);
+float logbf(float x);
+long double logbl(long double x);
+float128 logbf128(float128 x);
+----
+
+Description::
++
+--
+The `logb` functions give the exponent of `x`, the integer part of log~2~ |`x`|, as a value of the type of `x`:
+`logb(48)` is 5. A subnormal number gives its true exponent. A NaN gives the NaN.
+
+A zero gives -`HUGE_VAL`, sets `errno` to `ERANGE` and raises `FE_DIVBYZERO`. An infinity of either sign gives
++infinity; LLVM raises `FE_DIVBYZERO` for it as well, which ISO C does not, but does not set `errno`. The `_Float16`
+form, `logbf16`, is with the logarithms.
+--
+
+Returns::
+The exponent, -`HUGE_VAL` or +infinity.
+
+Errors::
+`ERANGE` and `FE_DIVBYZERO` for a zero; `FE_DIVBYZERO` for an infinity.
+
+See Also::
+`ilogb`, `frexp`, `logbf16`, `log2`
+
+Standard::
+ISO C, from C99; `logbf128` ISO/IEC TS 18661-3.
+
+[.function]
+=== ceilbf16, floorbf16, truncbf16, roundbf16, roundevenbf16, rintbf16, nearbyintbf16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdint.h>
+typedef struct { uint16_t bits; } bf16_t;  /* the program's own */
+bf16_t ceilbf16(bf16_t x);
+bf16_t floorbf16(bf16_t x);
+bf16_t truncbf16(bf16_t x);
+bf16_t roundbf16(bf16_t x);
+bf16_t roundevenbf16(bf16_t x);
+bf16_t rintbf16(bf16_t x);
+bf16_t nearbyintbf16(bf16_t x);
+----
+
+Description::
++
+--
+These functions are the forms of `ceil`, `floor`, `trunc`, `round`, `roundeven`, `rint` and `nearbyint` for bfloat16,
+the format of 16 bits with the 8-bit exponent of `float` and 8 bits of precision, that machine learning uses, and do
+what those do. They and the other `bf16` forms of this chapter are LLVM additions that the library has but no header
+declares, and their type is LLVM's own: a structure holding the 16 bits.
+
+A program declares them itself, with a structure of one `uint16_t`, as the synopsis shows. The Windows x64 calling
+convention, which DOS64 programs follow, passes and returns such a structure in a general register, as LLVM's functions
+expect it. Clang has a `+__bf16+` type of its own, but passes it in an SSE register, and cannot be used for them.
+--
+
+Returns::
+The rounded value.
+
+See Also::
+`ceil`, `floor`, `trunc`, `round`, `roundeven`, `rint`, `nearbyint`
+
+Example::
++
+[source,c]
+----
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+/* No header declares the bf16 forms: the program does. */
+typedef struct
+{
+    uint16_t bits;
+} bf16_t;
+
+bf16_t floorbf16(bf16_t x);
+bf16_t roundbf16(bf16_t x);
+
+static bf16_t to_bf16(float f)
+{
+    uint32_t u;
+
+    memcpy(&u, &f, sizeof u);
+    return (bf16_t){(uint16_t)(u >> 16)};
+}
+
+static float from_bf16(bf16_t b)
+{
+    uint32_t u = (uint32_t)b.bits << 16;
+    float    f;
+
+    memcpy(&f, &u, sizeof f);
+    return f;
+}
+
+int main(void)
+{
+    bf16_t x = to_bf16(-2.5f);
+
+    printf("floor %g, round %g\n", from_bf16(floorbf16(x)),
+           from_bf16(roundbf16(x)));
+    return 0;
+}
+----
++
+produces the following:
++
+....
+floor -3, round -3
+....
+
+Standard::
+LLVM.
+
+[.function]
+=== lroundbf16, llroundbf16, lrintbf16, llrintbf16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdint.h>
+typedef struct { uint16_t bits; } bf16_t;  /* the program's own */
+long lroundbf16(bf16_t x);
+long long llroundbf16(bf16_t x);
+long lrintbf16(bf16_t x);
+long long llrintbf16(bf16_t x);
+----
+
+Description::
+These functions are the bfloat16 forms of `lround`, `llround`, `lrint` and `llrint`, and do what those do, with their
+errors. No header declares them: a program declares them itself, with the structure `ceilbf16` describes.
+
+Returns::
+The rounded value, or the largest or smallest value of the type when it does not fit.
+
+Errors::
+As `lround` and `lrint`.
+
+See Also::
+`lround`, `lrint`, `ceilbf16`
+
+Standard::
+LLVM.
+
+[.function]
+=== fromfpbf16, fromfpxbf16, ufromfpbf16, ufromfpxbf16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdint.h>
+typedef struct { uint16_t bits; } bf16_t;  /* the program's own */
+bf16_t fromfpbf16(bf16_t x, int rnd, unsigned int width);
+bf16_t fromfpxbf16(bf16_t x, int rnd, unsigned int width);
+bf16_t ufromfpbf16(bf16_t x, int rnd, unsigned int width);
+bf16_t ufromfpxbf16(bf16_t x, int rnd, unsigned int width);
+----
+
+Description::
+These functions are the bfloat16 forms of `fromfp`, `fromfpx`, `ufromfp` and `ufromfpx`, and do what those do, with
+their errors. No header declares them: a program declares them itself, with the structure `ceilbf16` describes.
+
+Returns::
+The rounded value, or a NaN when it does not fit.
+
+Errors::
+As `fromfp`.
+
+See Also::
+`fromfp`, `ufromfp`, `ceilbf16`
+
+Standard::
+LLVM.
+
+[.function]
+=== fmodbf16, remainderbf16, remquobf16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdint.h>
+typedef struct { uint16_t bits; } bf16_t;  /* the program's own */
+bf16_t fmodbf16(bf16_t x, bf16_t y);
+bf16_t remainderbf16(bf16_t x, bf16_t y);
+bf16_t remquobf16(bf16_t x, bf16_t y, int *quo);
+----
+
+Description::
+These functions are the bfloat16 forms of `fmod`, `remainder` and `remquo`, and do what those do, with their errors. No
+header declares them: a program declares them itself, with the structure `ceilbf16` describes.
+
+Returns::
+The remainder, or a NaN.
+
+Errors::
+As `fmod`, `remainder` and `remquo`.
+
+See Also::
+`fmod`, `remainder`, `remquo`, `ceilbf16`
+
+Standard::
+LLVM.
+
+[.function]
+=== modfbf16, frexpbf16, ldexpbf16, scalbnbf16, scalblnbf16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdint.h>
+typedef struct { uint16_t bits; } bf16_t;  /* the program's own */
+bf16_t modfbf16(bf16_t value, bf16_t *iptr);
+bf16_t frexpbf16(bf16_t value, int *exp);
+bf16_t ldexpbf16(bf16_t x, int exp);
+bf16_t scalbnbf16(bf16_t x, int n);
+bf16_t scalblnbf16(bf16_t x, long n);
+----
+
+Description::
+These functions are the bfloat16 forms of `modf`, `frexp`, `ldexp`, `scalbn` and `scalbln`, and do what those do, with
+their errors. No header declares them: a program declares them itself, with the structure `ceilbf16` describes.
+
+Returns::
+As `modf`, `frexp` and `ldexp`.
+
+Errors::
+As `ldexp`.
+
+See Also::
+`modf`, `frexp`, `ldexp`, `scalbn`, `ceilbf16`
+
+Standard::
+LLVM.
+
+[.function]
+=== ilogbbf16, llogbbf16, logbbf16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdint.h>
+typedef struct { uint16_t bits; } bf16_t;  /* the program's own */
+int ilogbbf16(bf16_t x);
+long llogbbf16(bf16_t x);
+bf16_t logbbf16(bf16_t x);
+----
+
+Description::
+These functions are the bfloat16 forms of `ilogb`, `llogb` and `logb`, and do what those do, with their errors and
+special values. No header declares them: a program declares them itself, with the structure `ceilbf16` describes.
+
+Returns::
+The exponent, or the values of `ilogb` and `logb`.
+
+Errors::
+As `ilogb` and `logb`.
+
+See Also::
+`ilogb`, `logb`, `ceilbf16`
+
+Standard::
+LLVM.

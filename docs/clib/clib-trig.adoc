@@ -1,0 +1,917 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The C library's book: the trigonometric and hyperbolic functions of <math.h>.
+
+== Trigonometric and Hyperbolic Functions
+
+The functions of `<math.h>` in this chapter give the sine, cosine and tangent of an angle in radians and their inverses,
+C23's forms that measure the angle in half turns, as `sinpif`, and the hyperbolic functions and their inverses.
+`math_errhandling` is `MATH_ERRNO | MATH_ERREXCEPT`: an error both sets `errno` and raises a floating-point exception,
+`FE_INVALID` for a domain error, `FE_DIVBYZERO` for a pole and `FE_OVERFLOW` for an overflow. LLVM has most of them for
+`float`, `double` and `_Float16`; only `atan2` has its `long double` and `float128` forms, and each entry says which
+forms are missing.
+
+[.function]
+=== sin, sinf, sinf16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+double sin(double x);
+float sinf(float x);
+_Float16 sinf16(_Float16 x);
+----
+
+Description::
++
+--
+These functions give the sine of `x`, in radians. The argument is reduced modulo π/2 with enough of π's bits that the
+result is right for every finite `x`, however large: `sin(1e22)` is as exact as `sin(1.0)`.
+
+`sin` of ±0 is ±0, and of a tiny `x` is `x`. ±∞ is a domain error. A NaN gives a NaN, with no error; a signaling NaN
+raises `FE_INVALID` and gives a quiet NaN. The results are correctly rounded, in each of the four rounding modes. The
+`_Float16` form computes in `float` or `double`, as the x86-64 processor has no arithmetic of its own for `_Float16`,
+and its results too are correctly rounded.
+--
+
+Returns::
+The sine of `x`, from -1 to 1; a NaN for ±∞.
+
+Errors::
+A domain error for ±∞: `errno` is set to `EDOM`, and `FE_INVALID` raised.
+
+See Also::
+`cos`, `tan`, `sinpif`, `asin`
+
+Standard::
+ISO C; `sinf` from C99; `sinf16` ISO/IEC TS 18661-3.
+
+[.function]
+=== cos, cosf, cosf16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+double cos(double x);
+float cosf(float x);
+_Float16 cosf16(_Float16 x);
+----
+
+Description::
++
+--
+These functions give the cosine of `x`, in radians, its argument reduced as `sin` reduces it, so that the result is
+right for every finite `x`.
+
+`cos` of ±0 is 1. ±∞ is a domain error. A NaN gives a NaN, with no error; a signaling NaN raises `FE_INVALID` and gives
+a quiet NaN. The results are correctly rounded, in each of the four rounding modes. The `_Float16` form computes in
+`float` or `double`, as the x86-64 processor has no arithmetic of its own for `_Float16`, and its results too are
+correctly rounded.
+--
+
+Returns::
+The cosine of `x`, from -1 to 1; a NaN for ±∞.
+
+Errors::
+A domain error for ±∞: `errno` is set to `EDOM`, and `FE_INVALID` raised.
+
+See Also::
+`sin`, `tan`, `cospif`, `acos`
+
+Standard::
+ISO C; `cosf` from C99; `cosf16` ISO/IEC TS 18661-3.
+
+[.function]
+=== tan, tanf, tanf16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+double tan(double x);
+float tanf(float x);
+_Float16 tanf16(_Float16 x);
+----
+
+Description::
++
+--
+These functions give the tangent of `x`, in radians, its argument reduced as `sin` reduces it. No value of the type is
+an odd multiple of π/2, so that the result is always finite: it grows large near them, but it never overflows.
+
+`tan` of ±0 is ±0. ±∞ is a domain error. A NaN gives a NaN, with no error; a signaling NaN raises `FE_INVALID` and gives
+a quiet NaN. The results are correctly rounded, in each of the four rounding modes. The `_Float16` form computes in
+`float` or `double`, as the x86-64 processor has no arithmetic of its own for `_Float16`, and its results too are
+correctly rounded.
+--
+
+Returns::
+The tangent of `x`; a NaN for ±∞.
+
+Errors::
+A domain error for ±∞: `errno` is set to `EDOM`, and `FE_INVALID` raised.
+
+See Also::
+`sin`, `cos`, `tanpif`, `atan`
+
+Standard::
+ISO C; `tanf` from C99; `tanf16` ISO/IEC TS 18661-3.
+
+[.function]
+=== asin, asinf, asinf16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+double asin(double x);
+float asinf(float x);
+_Float16 asinf16(_Float16 x);
+----
+
+Description::
++
+--
+These functions give the arc sine of `x`, the angle from -π/2 to π/2, in radians, whose sine is `x`.
+
+`asin` of ±0 is ±0, and of ±1 is ±π/2. An `x` beyond -1 to 1, ±∞ among them, is a domain error. A NaN gives a NaN, with
+no error; a signaling NaN raises `FE_INVALID` and gives a quiet NaN. The results are correctly rounded, in each of the
+four rounding modes. The `_Float16` form computes in `float` or `double`, as the x86-64 processor has no arithmetic of
+its own for `_Float16`, and its results too are correctly rounded.
+--
+
+Returns::
+The arc sine of `x`; a NaN when `x` is beyond -1 to 1.
+
+Errors::
+A domain error when `x` is beyond -1 to 1: `errno` is set to `EDOM`, and `FE_INVALID` raised.
+
+See Also::
+`acos`, `atan`, `asinpi`, `sin`
+
+Standard::
+ISO C; `asinf` from C99; `asinf16` ISO/IEC TS 18661-3.
+
+[.function]
+=== acos, acosf, acosf16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+double acos(double x);
+float acosf(float x);
+_Float16 acosf16(_Float16 x);
+----
+
+Description::
++
+--
+These functions give the arc cosine of `x`, the angle from 0 to π, in radians, whose cosine is `x`.
+
+`acos` of 1 is +0, of -1 is π, and of ±0 is π/2. An `x` beyond -1 to 1, ±∞ among them, is a domain error. A NaN gives a
+NaN, with no error; a signaling NaN raises `FE_INVALID` and gives a quiet NaN. The results are correctly rounded, in
+each of the four rounding modes. The `_Float16` form computes in `float` or `double`, as the x86-64 processor has no
+arithmetic of its own for `_Float16`, and its results too are correctly rounded.
+--
+
+Returns::
+The arc cosine of `x`; a NaN when `x` is beyond -1 to 1.
+
+Errors::
+A domain error when `x` is beyond -1 to 1: `errno` is set to `EDOM`, and `FE_INVALID` raised.
+
+See Also::
+`asin`, `atan`, `acospif`, `cos`
+
+Example::
++
+[source,c]
+----
+#include <errno.h>
+#include <math.h>
+#include <stdio.h>
+
+int main(void)
+{
+    double r;
+
+    errno = 0;
+    r = acos(2.0);
+    printf("acos(2) is %s\n", isnan(r) ? "NaN" : "a number");
+    printf("errno is %sEDOM\n", errno == EDOM ? "" : "not ");
+    return 0;
+}
+----
++
+produces the following:
++
+....
+acos(2) is NaN
+errno is EDOM
+....
+
+Standard::
+ISO C; `acosf` from C99; `acosf16` ISO/IEC TS 18661-3.
+
+[.function]
+=== atan, atanf, atanf16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+double atan(double x);
+float atanf(float x);
+_Float16 atanf16(_Float16 x);
+----
+
+Description::
++
+--
+These functions give the arc tangent of `x`, the angle from -π/2 to π/2, in radians, whose tangent is `x`.
+
+`atan` of ±0 is ±0, and of ±∞ is ±π/2; no value is an error. A NaN gives a NaN, with no error; a signaling NaN raises
+`FE_INVALID` and gives a quiet NaN. `atanf` and `atanf16` are correctly rounded in each of the four rounding modes;
+`atan` is within 1 unit in the last place.
+--
+
+Returns::
+The arc tangent of `x`.
+
+See Also::
+`atan2`, `asin`, `acos`, `atanpif16`, `tan`
+
+Standard::
+ISO C; `atanf` from C99; `atanf16` ISO/IEC TS 18661-3.
+
+[.function]
+=== atan2, atan2f, atan2l, atan2f16, atan2f128
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+double atan2(double y, double x);
+float atan2f(float y, float x);
+long double atan2l(long double y, long double x);
+_Float16 atan2f16(_Float16 y, _Float16 x);
+float128 atan2f128(float128 y, float128 x);
+----
+
+Description::
++
+--
+These functions give the angle, from -π to π, in radians, of the point (`x`, `y`) from the positive x axis: the arc
+tangent of `y`/`x`, in the quadrant the signs of both give. The sign of the result is that of `y`, even when `y` is a
+zero. No arguments are an error, not even two zeros:
+
+* `y` ±0 gives ±0 for `x` +0 or positive, and ±π for `x` -0 or negative;
+* `x` ±0 gives π/2 for `y` positive and -π/2 for `y` negative;
+* `y` finite gives ±0 for `x` +∞, and ±π for `x` -∞, the sign that of `y`;
+* `y` ±∞ gives ±π/2 for `x` finite, ±π/4 for `x` +∞, and ±3π/4 for `x` -∞.
+
+A NaN in either argument gives a NaN, with no error; a signaling NaN raises `FE_INVALID`, but in `atan2l` and
+`atan2f128`, which give the quiet NaN alone.
+
+`atan2f` and `atan2f16` are correctly rounded, in each of the four rounding modes; `atan2` and `atan2f128` are within 1
+unit in the last place. `atan2l` converts its arguments to `float128` and rounds what `atan2f128` gives to the x87's
+80-bit `long double`. `float128` is the header's name for Clang's `+__float128+`, as Clang's C has no `_Float128`; its
+arithmetic is done in software.
+--
+
+Returns::
+The angle of (`x`, `y`), from -π to π.
+
+See Also::
+`atan`, `atanpif16`, `hypot`
+
+Example::
++
+[source,c]
+----
+#include <math.h>
+#include <stdio.h>
+
+int main(void)
+{
+    static const double p[][2] = {{1, 1}, {-1, 1}, {-1, -1}, {1, -1},
+                                  {0, -2}};
+    const double degrees = 180 / acos(-1.0);
+
+    for (int i = 0; i < 5; i++)
+        printf("(%2g, %2g) is at %6.1f degrees\n", p[i][0], p[i][1],
+               atan2(p[i][1], p[i][0]) * degrees);
+    return 0;
+}
+----
++
+produces the following:
++
+....
+( 1,  1) is at   45.0 degrees
+(-1,  1) is at  135.0 degrees
+(-1, -1) is at -135.0 degrees
+( 1, -1) is at  -45.0 degrees
+( 0, -2) is at  -90.0 degrees
+....
+
+Standard::
+ISO C; `atan2f` and `atan2l` from C99; `atan2f16` and `atan2f128` ISO/IEC TS 18661-3.
+
+[.function]
+=== sinpif, sinpif16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+float sinpif(float x);
+_Float16 sinpif16(_Float16 x);
+----
+
+Description::
++
+--
+These functions give the sine of π times `x`: `x` is the angle in half turns, and 1 is 180 degrees. As no π enters the
+argument, the results at multiples of 1/2 are exact: `sinpif(0.5f)` is 1, and every integer `x` gives a zero, with the
+sign of `x`.
+
+`sinpif` of ±0 is ±0. ±∞ is a domain error. A NaN gives a NaN, with no error; a signaling NaN raises `FE_INVALID` and
+gives a quiet NaN. The results are correctly rounded, in each of the four rounding modes. The `_Float16` form computes
+in `float` or `double`, as the x86-64 processor has no arithmetic of its own for `_Float16`, and its results too are
+correctly rounded. LLVM has no `double` or `long double` form.
+--
+
+Returns::
+The sine of π times `x`, from -1 to 1; a NaN for ±∞.
+
+Errors::
+A domain error for ±∞: `errno` is set to `EDOM`, and `FE_INVALID` raised.
+
+See Also::
+`sin`, `cospif`, `tanpif`, `asinpi`
+
+Example::
++
+[source,c]
+----
+#include <math.h>
+#include <stdio.h>
+
+int main(void)
+{
+    static const float x[] = {0.0f, 0.25f, 0.5f, 1.0f, 1.5f, 2.0f};
+
+    printf("   x   sinpi   cospi   tanpi\n");
+    for (int i = 0; i < 6; i++)
+        printf("%4.2f %7.4f %7.4f %7.4f\n", (double)x[i],
+               (double)sinpif(x[i]), (double)cospif(x[i]),
+               (double)tanpif(x[i]));
+    return 0;
+}
+----
++
+produces the following:
++
+....
+   x   sinpi   cospi   tanpi
+0.00  0.0000  1.0000  0.0000
+0.25  0.7071  0.7071  1.0000
+0.50  1.0000  0.0000     inf
+1.00  0.0000 -1.0000 -0.0000
+1.50 -1.0000  0.0000    -inf
+2.00  0.0000  1.0000  0.0000
+....
+
+Standard::
+ISO C, from C23; `sinpif16` ISO/IEC TS 18661-3.
+
+[.function]
+=== cospif, cospif16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+float cospif(float x);
+_Float16 cospif16(_Float16 x);
+----
+
+Description::
++
+--
+These functions give the cosine of π times `x`, `x` in half turns. The results at multiples of 1/2 are exact: an even
+integer gives 1, an odd one -1, and an odd multiple of 1/2 gives +0.
+
+`cospif` of ±0 is 1. ±∞ is a domain error. A NaN gives a NaN, with no error; a signaling NaN raises `FE_INVALID` and
+gives a quiet NaN. The results are correctly rounded, in each of the four rounding modes. The `_Float16` form computes
+in `float` or `double`, as the x86-64 processor has no arithmetic of its own for `_Float16`, and its results too are
+correctly rounded. LLVM has no `double` or `long double` form.
+--
+
+Returns::
+The cosine of π times `x`, from -1 to 1; a NaN for ±∞.
+
+Errors::
+A domain error for ±∞: `errno` is set to `EDOM`, and `FE_INVALID` raised.
+
+See Also::
+`cos`, `sinpif`, `tanpif`, `acospif`
+
+Standard::
+ISO C, from C23; `cospif16` ISO/IEC TS 18661-3.
+
+[.function]
+=== tanpif, tanpif16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+float tanpif(float x);
+_Float16 tanpif16(_Float16 x);
+----
+
+Description::
++
+--
+These functions give the tangent of π times `x`, `x` in half turns. An odd multiple of 1/2 is a pole: `n` + 1/2 gives +∞
+for an even integer `n` and -∞ for an odd one. An integer gives a zero: +0 for a positive even integer or a negative odd
+one, -0 for a positive odd one or a negative even one, but from 2^23^ on for `tanpif`, and 2^10^ on for `tanpif16`, a
+zero with the sign of `x` whatever the integer.
+
+`tanpif` of ±0 is ±0. ±∞ is a domain error. A NaN gives a NaN, with no error; a signaling NaN raises `FE_INVALID` and
+gives a quiet NaN. The results are correctly rounded, in each of the four rounding modes. The `_Float16` form computes
+in `float` or `double`, as the x86-64 processor has no arithmetic of its own for `_Float16`, and its results too are
+correctly rounded. LLVM has no `double` or `long double` form.
+--
+
+Returns::
+The tangent of π times `x`; ±∞ at a pole; a NaN for ±∞.
+
+Errors::
+A domain error for ±∞: `errno` is set to `EDOM`, and `FE_INVALID` raised. At a pole, `errno` is set to `EDOM`, not the
+`ERANGE` of C23's pole errors, and `FE_DIVBYZERO` raised.
+
+See Also::
+`tan`, `sinpif`, `cospif`, `atanpif16`
+
+Standard::
+ISO C, from C23; `tanpif16` ISO/IEC TS 18661-3.
+
+[.function]
+=== asinpi, asinpif, asinpif16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+double asinpi(double x);
+float asinpif(float x);
+_Float16 asinpif16(_Float16 x);
+----
+
+Description::
++
+--
+These functions give the arc sine of `x` divided by π: the angle whose sine is `x`, in half turns, from -1/2 to 1/2.
+
+`asinpi` of ±0 is ±0, and of ±1 is ±1/2. An `x` beyond -1 to 1, ±∞ among them, is a domain error. A NaN gives a NaN,
+with no error; a signaling NaN raises `FE_INVALID` and gives a quiet NaN. The results are correctly rounded, in each of
+the four rounding modes. The `_Float16` form computes in `float` or `double`, as the x86-64 processor has no arithmetic
+of its own for `_Float16`, and its results too are correctly rounded.
+--
+
+Returns::
+The arc sine of `x` in half turns; a NaN when `x` is beyond -1 to 1.
+
+Errors::
+A domain error when `x` is beyond -1 to 1: `errno` is set to `EDOM`, and `FE_INVALID` raised.
+
+See Also::
+`asin`, `acospif`, `sinpif`
+
+Standard::
+ISO C, from C23; `asinpif16` ISO/IEC TS 18661-3.
+
+[.function]
+=== acospif, acospif16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+float acospif(float x);
+_Float16 acospif16(_Float16 x);
+----
+
+Description::
++
+--
+These functions give the arc cosine of `x` divided by π: the angle whose cosine is `x`, in half turns, from 0 to 1.
+
+`acospif` of 1 is +0, of -1 is 1, and of ±0 is 1/2. An `x` beyond -1 to 1, ±∞ among them, is a domain error. A NaN gives
+a NaN, with no error; a signaling NaN raises `FE_INVALID` and gives a quiet NaN. The results are correctly rounded, in
+each of the four rounding modes. The `_Float16` form computes in `float` or `double`, as the x86-64 processor has no
+arithmetic of its own for `_Float16`, and its results too are correctly rounded. LLVM has no `double` or `long double`
+form.
+--
+
+Returns::
+The arc cosine of `x` in half turns; a NaN when `x` is beyond -1 to 1.
+
+Errors::
+A domain error when `x` is beyond -1 to 1: `errno` is set to `EDOM`, and `FE_INVALID` raised.
+
+See Also::
+`acos`, `asinpi`, `cospif`
+
+Standard::
+ISO C, from C23; `acospif16` ISO/IEC TS 18661-3.
+
+[.function]
+=== atanpif16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+_Float16 atanpif16(_Float16 x);
+----
+
+Description::
++
+--
+The `atanpif16` function gives the arc tangent of `x` divided by π: the angle whose tangent is `x`, in half turns, from
+-1/2 to 1/2. LLVM has it for `_Float16` alone: a program with another type calls `atan` and divides by π.
+
+`atanpif16` of ±0 is ±0, and of ±∞ is ±1/2; no value is an error. A NaN gives a NaN, with no error; a signaling NaN
+raises `FE_INVALID` and gives a quiet NaN. The result is computed in `double`, and correctly rounded in each of the four
+rounding modes.
+--
+
+Returns::
+The arc tangent of `x` in half turns.
+
+See Also::
+`atan`, `atan2`, `tanpif`
+
+Standard::
+ISO/IEC TS 18661-3, `atanpi` of ISO C from C23.
+
+[.function]
+=== sinh, sinhf, sinhf16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+double sinh(double x);
+float sinhf(float x);
+_Float16 sinhf16(_Float16 x);
+----
+
+Description::
++
+--
+These functions give the hyperbolic sine of `x`, (e^x^ - e^-x^)/2.
+
+`sinh` of ±0 is ±0, and of ±∞ is ±∞. The result overflows, a range error, when the magnitude of `x` passes about 710.5
+for `sinh`, 89.4 for `sinhf` and 11.8 for `sinhf16`: it is then ±`HUGE_VAL` (±∞), or in `sinhf` and `sinhf16`, with no
+error, the largest finite value of the type when the rounding mode rounds the result toward zero. A NaN gives a NaN,
+with no error; a signaling NaN raises `FE_INVALID` and gives a quiet NaN.
+
+`sinhf` and `sinhf16` are correctly rounded, in each of the four rounding modes. LLVM has no `double` form: DOS64 adds
+`sinh`, from `expm1` and `exp`, which is not correctly rounded but within about 2 units in the last place. Past the
+overflow it gives ∞ and raises `FE_OVERFLOW`, but sets `errno` to `ERANGE` only from about 1419.6 on, where the `exp` it
+calls overflows too.
+--
+
+Returns::
+The hyperbolic sine of `x`; ±`HUGE_VAL` when it overflows.
+
+Errors::
+A range error when the result overflows: `errno` is set to `ERANGE`, and `FE_OVERFLOW` raised.
+
+See Also::
+`cosh`, `tanh`, `asinhf`, `exp`
+
+Standard::
+ISO C; `sinhf` from C99; `sinhf16` ISO/IEC TS 18661-3.
+
+[.function]
+=== cosh, coshf, coshf16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+double cosh(double x);
+float coshf(float x);
+_Float16 coshf16(_Float16 x);
+----
+
+Description::
++
+--
+These functions give the hyperbolic cosine of `x`, (e^x^ {plus} e^-x^)/2, which is 1 or more.
+
+`cosh` of ±0 is 1, and of ±∞ is +∞. The result overflows, a range error, when the magnitude of `x` passes about 710.5
+for `cosh`, 89.4 for `coshf` and 11.8 for `coshf16`: it is then `HUGE_VAL` (+∞), or in `coshf` and `coshf16`, with no
+error, the largest finite value of the type when rounding downward or toward zero. A NaN gives a NaN, with no error; a
+signaling NaN raises `FE_INVALID` and gives a quiet NaN.
+
+`coshf` and `coshf16` are correctly rounded, in each of the four rounding modes. LLVM has no `double` form: DOS64 adds
+`cosh`, from `expm1` and `exp`, which is not correctly rounded but within about 1 unit in the last place. Past the
+overflow it gives ∞ and raises `FE_OVERFLOW`, but sets `errno` to `ERANGE` only from about 1419.6 on, where the `exp` it
+calls overflows too.
+--
+
+Returns::
+The hyperbolic cosine of `x`; `HUGE_VAL` when it overflows.
+
+Errors::
+A range error when the result overflows: `errno` is set to `ERANGE`, and `FE_OVERFLOW` raised.
+
+See Also::
+`sinh`, `tanh`, `acoshf`, `exp`
+
+Standard::
+ISO C; `coshf` from C99; `coshf16` ISO/IEC TS 18661-3.
+
+[.function]
+=== tanh, tanhf, tanhf16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+double tanh(double x);
+float tanhf(float x);
+_Float16 tanhf16(_Float16 x);
+----
+
+Description::
++
+--
+These functions give the hyperbolic tangent of `x`, sinh `x` / cosh `x`, from -1 to 1.
+
+`tanh` of ±0 is ±0, and of ±∞ is ±1; no value is an error. A NaN gives a NaN, with no error; a signaling NaN raises
+`FE_INVALID` and gives a quiet NaN.
+
+`tanhf` and `tanhf16` are correctly rounded, in each of the four rounding modes. LLVM has no `double` form: DOS64 adds
+`tanh`, from `expm1`, which is not correctly rounded but within about 2 units in the last place, and gives ±1 once the
+magnitude of `x` reaches 22.
+--
+
+Returns::
+The hyperbolic tangent of `x`.
+
+See Also::
+`sinh`, `cosh`, `atanhf`
+
+Standard::
+ISO C; `tanhf` from C99; `tanhf16` ISO/IEC TS 18661-3.
+
+[.function]
+=== asinhf, asinhf16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+float asinhf(float x);
+_Float16 asinhf16(_Float16 x);
+----
+
+Description::
++
+--
+These functions give the inverse hyperbolic sine of `x`, the value whose hyperbolic sine is `x`: log(`x` {plus} √(`x`^2^
+{plus} 1)).
+
+`asinhf` of ±0 is ±0, and of ±∞ is ±∞; no value is an error. A NaN gives a NaN, with no error; a signaling NaN raises
+`FE_INVALID` and gives a quiet NaN. The results are correctly rounded, in each of the four rounding modes. The
+`_Float16` form computes in `float` or `double`, as the x86-64 processor has no arithmetic of its own for `_Float16`,
+and its results too are correctly rounded. LLVM has no `double` or `long double` form.
+--
+
+Returns::
+The inverse hyperbolic sine of `x`.
+
+See Also::
+`sinh`, `acoshf`, `atanhf`
+
+Standard::
+ISO C, from C99; `asinhf16` ISO/IEC TS 18661-3.
+
+[.function]
+=== acoshf, acoshf16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+float acoshf(float x);
+_Float16 acoshf16(_Float16 x);
+----
+
+Description::
++
+--
+These functions give the inverse hyperbolic cosine of `x`, the value from 0 up whose hyperbolic cosine is `x`: log(`x`
+{plus} √(`x`^2^ - 1)).
+
+`acoshf` of 1 is +0, and of +∞ is +∞. An `x` below 1, -∞ among them, is a domain error. A NaN gives a NaN, with no
+error; a signaling NaN raises `FE_INVALID` and gives a quiet NaN. The results are correctly rounded, in each of the four
+rounding modes. The `_Float16` form computes in `float` or `double`, as the x86-64 processor has no arithmetic of its
+own for `_Float16`, and its results too are correctly rounded. LLVM has no `double` or `long double` form.
+--
+
+Returns::
+The inverse hyperbolic cosine of `x`; a NaN when `x` is below 1.
+
+Errors::
+A domain error when `x` is below 1: `errno` is set to `EDOM`, and `FE_INVALID` raised.
+
+See Also::
+`cosh`, `asinhf`, `atanhf`
+
+Standard::
+ISO C, from C99; `acoshf16` ISO/IEC TS 18661-3.
+
+[.function]
+=== atanhf, atanhf16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+float atanhf(float x);
+_Float16 atanhf16(_Float16 x);
+----
+
+Description::
++
+--
+These functions give the inverse hyperbolic tangent of `x`, the value whose hyperbolic tangent is `x`: log((1 {plus}
+`x`)/(1 - `x`))/2.
+
+`atanhf` of ±0 is ±0. ±1 is a pole: the result is ±∞. An `x` beyond -1 to 1, ±∞ among them, is a domain error. A NaN
+gives a NaN, with no error; a signaling NaN raises `FE_INVALID` and gives a quiet NaN. The results are correctly
+rounded, in each of the four rounding modes. The `_Float16` form computes in `float` or `double`, as the x86-64
+processor has no arithmetic of its own for `_Float16`, and its results too are correctly rounded. LLVM has no `double`
+or `long double` form.
+--
+
+Returns::
+The inverse hyperbolic tangent of `x`; ±∞ for ±1; a NaN when `x` is beyond -1 to 1.
+
+Errors::
+A pole error for ±1: `errno` is set to `ERANGE`, and `FE_DIVBYZERO` raised. A domain error when `x` is beyond -1 to 1:
+`errno` is set to `EDOM`, and `FE_INVALID` raised.
+
+See Also::
+`tanh`, `asinhf`, `acoshf`
+
+Standard::
+ISO C, from C99; `atanhf16` ISO/IEC TS 18661-3.
+
+[.function]
+=== acosbf16, asinbf16, atanbf16, tanbf16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdint.h>
+typedef struct { uint16_t bits; } bf16; /* the program's own */
+bf16 acosbf16(bf16 x);
+bf16 asinbf16(bf16 x);
+bf16 atanbf16(bf16 x);
+bf16 tanbf16(bf16 x);
+----
+
+Description::
++
+--
+These functions are `acos`, `asin`, `atan` and `tan` for bfloat16 numbers, the upper 16 bits of a `float`: its sign, its
+8 bits of exponent and 7 of its 23 of fraction. They are LLVM's additions, and `<math.h>` does not declare them: a
+program declares them itself, with a structure holding the number's bits as a `uint16_t`, as LLVM passes it, as an
+integer. Clang's `+__bf16+` will not do: it is passed in an SSE register, where these functions do not look for it.
+
+Their special values and errors are those of `acos`, `asin`, `atan` and `tan`: `asinbf16`, `atanbf16` and `tanbf16` of
+±0 are ±0, `acosbf16` of 1 is +0 and of -1 is π, an `x` beyond -1 to 1 is a domain error for `acosbf16` and `asinbf16`,
+and ±∞ for `tanbf16`. A NaN gives a NaN, with no error; a signaling NaN raises `FE_INVALID` and gives a quiet NaN. They
+compute in `float`, and their results are correctly rounded, in each of the four rounding modes.
+--
+
+Returns::
+As those of `acos`, `asin`, `atan` and `tan`, in bfloat16.
+
+Errors::
+A domain error as for `acos`, `asin` and `tan`: `errno` is set to `EDOM`, and `FE_INVALID` raised.
+
+See Also::
+`acos`, `asin`, `atan`, `tan`
+
+Example::
++
+[source,c]
+----
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+typedef struct { uint16_t bits; } bf16;
+
+bf16 atanbf16(bf16 x);
+
+static bf16 to_bf16(float f)     /* Truncates: enough for 1. */
+{
+    uint32_t u;
+    bf16 b;
+
+    memcpy(&u, &f, sizeof u);
+    b.bits = (uint16_t)(u >> 16);
+    return b;
+}
+
+static float from_bf16(bf16 b)
+{
+    uint32_t u = (uint32_t)b.bits << 16;
+    float f;
+
+    memcpy(&f, &u, sizeof f);
+    return f;
+}
+
+int main(void)
+{
+    float r = from_bf16(atanbf16(to_bf16(1.0f)));
+
+    printf("atan(1) is about %.4f\n", (double)r);
+    return 0;
+}
+----
+
+Standard::
+LLVM.

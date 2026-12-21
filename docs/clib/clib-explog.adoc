@@ -1,0 +1,916 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The C Library Reference: the exponential, logarithmic, power and error functions of <math.h>.
+
+== Exponential, Logarithmic and Power Functions
+
+The exponential, logarithmic and power functions of `<math.h>` are LLVM's, for `float`, `double` and `_Float16`; the
+`long double` forms are missing except `sqrtl`, as are some others each entry names, and LLVM has no `double` `erf` and
+`erfc` yet, which DOS64 gives of its own. `math_errhandling` is `MATH_ERRNO | MATH_ERREXCEPT`: a domain error sets
+`errno` to `EDOM` and raises `FE_INVALID`, a pole error sets `ERANGE` and raises `FE_DIVBYZERO`, and a range error sets
+`ERANGE` and raises `FE_OVERFLOW` or `FE_UNDERFLOW`, except where an entry says a function does less. LLVM's functions
+are correctly rounded in each of the four rounding modes, except where an entry says otherwise. Rounding downward or
+toward zero, a result too large becomes the largest finite value without `ERANGE` or `FE_OVERFLOW`. `_Float16` is
+computed in software, and the `bfloat16` forms are in the library without a declaration.
+
+[.function]
+=== exp, expf, expf16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+double exp(double x);
+float expf(float x);
+_Float16 expf16(_Float16 x);
+----
+
+Description::
++
+--
+These functions give e, the base of natural logarithms, raised to the power `x`. The `_Float16` form computes in
+software, as the library is built for processors without half-precision arithmetic.
+
+The values: `exp(±0)` is 1, `exp(-INFINITY)` is +0, `exp(INFINITY)` is `INFINITY`, and a NaN gives a NaN. `exp`
+overflows for `x` above about 709.78 and underflows to 0 below about -745.13; `expf` overflows above about 88.72 and
+`expf16` above about 11.09.
+--
+
+Returns::
+The exponential; `HUGE_VAL`, `HUGE_VALF` or infinity when it is too large; 0 when it is too small.
+
+Errors::
+`ERANGE` with `FE_OVERFLOW` when the result is too large, and `ERANGE` with `FE_UNDERFLOW` when it is too small to be
+other than 0. A result in the subnormal range comes without `errno`. A signaling NaN raises `FE_INVALID`.
+
+See Also::
+`exp2`, `exp10`, `expm1`, `log`, `pow`
+
+Standard::
+ISO C; `expf` from C99, `expf16` from ISO/IEC TS 18661-3.
+
+[.function]
+=== exp2, exp2f, exp2f16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+double exp2(double x);
+float exp2f(float x);
+_Float16 exp2f16(_Float16 x);
+----
+
+Description::
++
+--
+These functions give 2 raised to the power `x`, exactly for an integer `x` in range. The `_Float16` form computes in
+software, as the library is built for processors without half-precision arithmetic.
+
+The values: `exp2(±0)` is 1, `exp2(-INFINITY)` is +0, `exp2(INFINITY)` is `INFINITY`, and a NaN gives a NaN. `exp2`
+overflows from `x` 1024 on and underflows to 0 from -1075 down; `exp2f` overflows from 128 on, and `exp2f16` from about
+16 on.
+--
+
+Returns::
+2 to the power `x`; infinity when it is too large; 0 when it is too small.
+
+Errors::
+`ERANGE` with `FE_OVERFLOW` when the result is too large, and `ERANGE` with `FE_UNDERFLOW` when it is 0.
+
+See Also::
+`exp`, `exp10`, `log2`, `ldexp`
+
+Standard::
+ISO C, from C99; `exp2f16` from ISO/IEC TS 18661-3.
+
+[.function]
+=== exp10, exp10f, exp10f16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+double exp10(double x);
+float exp10f(float x);
+_Float16 exp10f16(_Float16 x);
+----
+
+Description::
++
+--
+These functions give 10 raised to the power `x`, exactly for an integer `x` whose power the type holds. The `_Float16`
+form computes in software, as the library is built for processors without half-precision arithmetic.
+
+The values: `exp10(±0)` is 1, `exp10(-INFINITY)` is +0, `exp10(INFINITY)` is `INFINITY`, and a NaN gives a NaN. `exp10`
+overflows for `x` above about 308.25, `exp10f` above about 38.53 and `exp10f16` above about 4.82.
+--
+
+Returns::
+10 to the power `x`; infinity when it is too large; 0 when it is too small.
+
+Errors::
+`ERANGE` with `FE_OVERFLOW` when the result is too large, and `ERANGE` with `FE_UNDERFLOW` when it is 0.
+
+See Also::
+`exp`, `exp2`, `log10`, `pow`
+
+Standard::
+ISO C, from C23; `exp10f16` from ISO/IEC TS 18661-3.
+
+[.function]
+=== expm1, expm1f, expm1f16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+double expm1(double x);
+float expm1f(float x);
+_Float16 expm1f16(_Float16 x);
+----
+
+Description::
++
+--
+These functions give e raised to the power `x`, less 1, without the loss of precision of `exp(x) - 1` when `x` is near
+0, where `exp(x)` is near 1 and the subtraction leaves few digits. They are the inverse of `log1p`. The `_Float16` form
+computes in software, as the library is built for processors without half-precision arithmetic.
+
+The values: `expm1(±0)` is ±0, `expm1(-INFINITY)` is -1, `expm1(INFINITY)` is `INFINITY`, and a NaN gives a NaN. For `x`
+far below 0 the result is -1, with no error.
+--
+
+Returns::
+e to the power `x`, less 1; infinity when it is too large.
+
+Errors::
+`ERANGE` with `FE_OVERFLOW` when the result is too large.
+
+See Also::
+`exp`, `log1p`, `exp2m1f`
+
+Example::
++
+[source,c]
+----
+#include <math.h>
+#include <stdio.h>
+
+int main(void)
+{
+    double x = 1e-15;
+
+    printf("exp(x) - 1  = %.6e\n", exp(x) - 1);
+    printf("expm1(x)    = %.6e\n", expm1(x));
+    printf("log(1 + x)  = %.6e\n", log(1 + x));
+    printf("log1p(x)    = %.6e\n", log1p(x));
+    return 0;
+}
+----
++
+produces the following:
++
+....
+exp(x) - 1  = 1.110223e-15
+expm1(x)    = 1.000000e-15
+log(1 + x)  = 1.110223e-15
+log1p(x)    = 1.000000e-15
+....
+
+Standard::
+ISO C, from C99; `expm1f16` from ISO/IEC TS 18661-3.
+
+[.function]
+=== exp2m1f, exp2m1f16, exp10m1f, exp10m1f16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+float exp2m1f(float x);
+_Float16 exp2m1f16(_Float16 x);
+float exp10m1f(float x);
+_Float16 exp10m1f16(_Float16 x);
+----
+
+Description::
++
+--
+The `exp2m1` functions give 2 raised to the power `x`, less 1, and the `exp10m1` functions 10 raised to the power `x`,
+less 1, without the loss of precision of the subtraction when `x` is near 0. They are the inverses of the `log2p1` and
+`log10p1` functions. The library has them for `float` and `_Float16` alone: the `double` and `long double` forms of C23
+are not in it yet. The `_Float16` form computes in software, as the library is built for processors without
+half-precision arithmetic.
+
+The values: ±0 gives ±0, `-INFINITY` gives -1, `INFINITY` gives `INFINITY`, and a NaN gives a NaN. For `x` far below 0
+the result is -1.
+--
+
+Returns::
+The power, less 1; infinity when it is too large.
+
+Errors::
+`ERANGE` with `FE_OVERFLOW` when the result is too large. When `x` is so far below 0 that the result rounds to -1 (from
+-25 on for `exp2m1f`, from about -7.53 on for `exp10m1f`), `exp2m1f` and `exp10m1f` also set `ERANGE` and raise
+`FE_UNDERFLOW`, though -1 is no underflow; the `_Float16` forms raise `FE_INEXACT` alone there.
+
+See Also::
+`exp2`, `exp10`, `expm1`, `log2p1f16`
+
+Standard::
+ISO C, from C23; the `_Float16` forms from ISO/IEC TS 18661-3.
+
+[.function]
+=== log, logf, logf16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+double log(double x);
+float logf(float x);
+_Float16 logf16(_Float16 x);
+----
+
+Description::
++
+--
+These functions give the natural logarithm of `x`, its logarithm to the base e. The `_Float16` form computes in
+software, as the library is built for processors without half-precision arithmetic. The `bfloat16` form is `log_bf16`.
+
+The values: `log(1)` is +0, `log(INFINITY)` is `INFINITY`, and a NaN gives a NaN. `log(±0)` is `-INFINITY`, a pole
+error; the logarithm of a number below 0, `-INFINITY` too, is a NaN, a domain error.
+--
+
+Returns::
+The logarithm; `-HUGE_VAL`, `-HUGE_VALF` or minus infinity for 0; a NaN for a negative `x`.
+
+Errors::
+For ±0, `FE_DIVBYZERO` and `ERANGE`; the `_Float16` form raises `FE_DIVBYZERO` but leaves `errno`. For a negative `x`,
+`FE_INVALID` and `EDOM`.
+
+See Also::
+`log2`, `log10`, `log1p`, `exp`, `log_bf16`
+
+Example::
++
+[source,c]
+----
+#include <errno.h>
+#include <fenv.h>
+#include <math.h>
+#include <stdio.h>
+
+static void show(const char *what, double r)
+{
+    printf("%-8s = %-4s errno %-6s %s%s\n", what,
+           isnan(r) ? "NaN" : r < 0 ? "-Inf" : "Inf",
+           errno == EDOM ? "EDOM" : errno == ERANGE ? "ERANGE" : "0",
+           fetestexcept(FE_INVALID) ? "FE_INVALID" : "",
+           fetestexcept(FE_DIVBYZERO) ? "FE_DIVBYZERO" : "");
+}
+
+int main(void)
+{
+    volatile double zero = 0.0, minus_one = -1.0;
+    double r;
+
+    errno = 0;
+    feclearexcept(FE_ALL_EXCEPT);
+    r = log(zero);
+    show("log(0)", r);
+    errno = 0;
+    feclearexcept(FE_ALL_EXCEPT);
+    r = log(minus_one);
+    show("log(-1)", r);
+    return 0;
+}
+----
++
+produces the following:
++
+....
+log(0)   = -Inf errno ERANGE FE_DIVBYZERO
+log(-1)  = NaN  errno EDOM   FE_INVALID
+....
+
+Standard::
+ISO C; `logf` from C99, `logf16` from ISO/IEC TS 18661-3.
+
+[.function]
+=== log2, log2f, log2f16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+double log2(double x);
+float log2f(float x);
+_Float16 log2f16(_Float16 x);
+----
+
+Description::
++
+--
+These functions give the logarithm of `x` to the base 2, exactly for a power of 2. The `_Float16` form computes in
+software, as the library is built for processors without half-precision arithmetic.
+
+The values: `log2(1)` is +0, `log2(INFINITY)` is `INFINITY`, and a NaN gives a NaN. `log2(±0)` is `-INFINITY`, a pole
+error; the logarithm of a number below 0 is a NaN, a domain error.
+--
+
+Returns::
+The logarithm; minus infinity for 0; a NaN for a negative `x`.
+
+Errors::
+For ±0, `FE_DIVBYZERO` and `ERANGE`; the `_Float16` form raises `FE_DIVBYZERO` but leaves `errno`. For a negative `x`,
+`FE_INVALID` and `EDOM`.
+
+See Also::
+`log`, `log10`, `exp2`, `logb`, `ilogb`
+
+Example::
++
+[source,c]
+----
+#include <math.h>
+#include <stdio.h>
+
+int main(void)
+{
+    printf("exp2(10)    = %g\n", exp2(10.0));
+    printf("log2(1024)  = %g\n", log2(1024.0));
+    printf("log10(1e6)  = %g\n", log10(1e6));
+    printf("pow(3, 4)   = %g\n", pow(3.0, 4.0));
+    printf("cbrt(-27)   = %g\n", cbrt(-27.0));
+    printf("hypot(5,12) = %g\n", hypot(5.0, 12.0));
+    printf("sqrt(2)     = %.9f\n", sqrt(2.0));
+    return 0;
+}
+----
++
+produces the following:
++
+....
+exp2(10)    = 1024
+log2(1024)  = 10
+log10(1e6)  = 6
+pow(3, 4)   = 81
+cbrt(-27)   = -3
+hypot(5,12) = 13
+sqrt(2)     = 1.414213562
+....
+
+Standard::
+ISO C, from C99; `log2f16` from ISO/IEC TS 18661-3.
+
+[.function]
+=== log10, log10f, log10f16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+double log10(double x);
+float log10f(float x);
+_Float16 log10f16(_Float16 x);
+----
+
+Description::
++
+--
+These functions give the logarithm of `x` to the base 10, the common logarithm, exactly for a power of 10 the type
+holds. The `_Float16` form computes in software, as the library is built for processors without half-precision
+arithmetic.
+
+The values: `log10(1)` is +0, `log10(INFINITY)` is `INFINITY`, and a NaN gives a NaN. `log10(±0)` is `-INFINITY`, a pole
+error; the logarithm of a number below 0 is a NaN, a domain error.
+--
+
+Returns::
+The logarithm; minus infinity for 0; a NaN for a negative `x`.
+
+Errors::
+For ±0, `FE_DIVBYZERO` and `ERANGE`; the `_Float16` form raises `FE_DIVBYZERO` but leaves `errno`. For a negative `x`,
+`FE_INVALID` and `EDOM`.
+
+See Also::
+`log`, `log2`, `exp10`
+
+Standard::
+ISO C; `log10f` from C99, `log10f16` from ISO/IEC TS 18661-3.
+
+[.function]
+=== log1p, log1pf
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+double log1p(double x);
+float log1pf(float x);
+----
+
+Description::
++
+--
+These functions give the natural logarithm of 1 plus `x`, without the loss of precision of `log(1 {plus} x)` when `x` is
+near 0, where the addition drops the digits of `x` that do not fit beside the 1. They are the inverse of `expm1`. The
+library has no `_Float16` nor `long double` form yet.
+
+The values: `log1p(±0)` is ±0, `log1p(-1)` is `-INFINITY`, a pole error, `log1p(INFINITY)` is `INFINITY`, a NaN gives a
+NaN, and `x` below -1, `-INFINITY` too, gives a NaN, a domain error.
+--
+
+Returns::
+The logarithm of 1 plus `x`; minus infinity for -1; a NaN below -1.
+
+Errors::
+For -1, `FE_DIVBYZERO` and `ERANGE`. Below -1, `FE_INVALID` and `EDOM`.
+
+See Also::
+`log`, `expm1`, `log2p1f16`
+
+Standard::
+ISO C, from C99.
+
+[.function]
+=== log2p1f16, log10p1f16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+_Float16 log2p1f16(_Float16 x);
+_Float16 log10p1f16(_Float16 x);
+----
+
+Description::
++
+--
+The `log2p1f16` function gives the logarithm to the base 2 of 1 plus `x`, and `log10p1f16` the logarithm to the base 10,
+without the loss of precision of the addition when `x` is near 0. They are the inverses of `exp2m1f16` and `exp10m1f16`.
+The library has them for `_Float16` alone: the `double`, `float` and `long double` forms of C23 are not in it yet. The
+`_Float16` form computes in software, as the library is built for processors without half-precision arithmetic.
+
+The values: ±0 gives ±0, -1 gives `-INFINITY`, a pole error, `INFINITY` gives `INFINITY`, a NaN gives a NaN, and `x`
+below -1, `-INFINITY` too, gives a NaN, a domain error.
+--
+
+Returns::
+The logarithm of 1 plus `x`; minus infinity for -1; a NaN below -1.
+
+Errors::
+For -1, `FE_DIVBYZERO`, but `errno` is left as it was. Below -1, `FE_INVALID` and `EDOM`.
+
+See Also::
+`log2`, `log10`, `log1p`, `exp2m1f16`
+
+Standard::
+ISO C, from C23, in the forms of ISO/IEC TS 18661-3.
+
+[.function]
+=== logbf16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+_Float16 logbf16(_Float16 x);
+----
+
+Description::
++
+--
+The `logbf16` function is the `_Float16` form of `logb`: it gives the exponent of `x`, the integer `e` for which the
+magnitude of `x` is 2 raised to the power `e` times a number from 1 up to 2, as a `_Float16`; subnormal numbers are
+measured as if they were normalized. Its name is why the natural logarithm of a `bfloat16` is not `logbf16` but
+`log_bf16`.
+
+The values: `logbf16(±0)` is `-INFINITY`, a pole error, `logbf16(±INFINITY)` is `INFINITY`, and a NaN gives a NaN.
+--
+
+Returns::
+The exponent of `x`; minus infinity for 0; infinity for an infinite `x`.
+
+Errors::
+For ±0, `FE_DIVBYZERO` and `ERANGE`. An infinite `x` raises `FE_DIVBYZERO` too, which ISO C does not ask for.
+
+See Also::
+`logb`, `ilogb`, `frexp`, `log2`, `log_bf16`
+
+Standard::
+ISO/IEC TS 18661-3.
+
+[.function]
+=== pow, powf
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+double pow(double x, double y);
+float powf(float x, float y);
+----
+
+Description::
++
+--
+These functions give `x` raised to the power `y`. A negative `x` has a power for an integer `y` alone, negative when `y`
+is odd. The library has no `_Float16` nor `long double` form yet.
+
+The values, as ISO C's Annex F asks:
+
+* `pow(x, ±0)` is 1 for every `x`, a NaN too, and `pow(1, y)` is 1 for every `y`, a NaN too; `pow(-1, ±INFINITY)` is 1.
+* `pow(±0, y)` is ±infinity for an odd integer `y` below 0 and `INFINITY` for another `y` below 0, `-INFINITY` too:
+errors where the result is infinite. It is ±0 for an odd integer `y` above 0 and +0 for another `y` above 0.
+* `pow(x, -INFINITY)` is `INFINITY` for a magnitude of `x` below 1 and +0 above 1; `pow(x, INFINITY)` the other way.
+* `pow(-INFINITY, y)` and `pow(INFINITY, y)` follow the sign and parity of `y`, as the limits do.
+* `pow(x, y)` for a finite `x` below 0 and a finite `y` that is no integer is a NaN, a domain error.
+* Otherwise a NaN in `x` or `y` gives a NaN.
+
+`powf` is correctly rounded in every rounding mode, and `pow` within 1 ulp, as LLVM records it. For a `y` of 1/2, 1 and
+2 both compute `sqrt(x)`, `x` and `x * x`, and `pow` also takes the reciprocals of those for -1/2, -1 and -2.
+--
+
+Returns::
+`x` to the power `y`; infinity when it is too large; 0 when it is too small; a NaN for a domain error.
+
+Errors::
+For 0 to a negative power, `FE_DIVBYZERO` and `EDOM`, a domain error where ISO C allows a domain or a pole error. For a
+negative `x` and a `y` that is no integer, `FE_INVALID` and `EDOM`. `powf` sets `ERANGE` with `FE_OVERFLOW` or
+`FE_UNDERFLOW` when the result is too large or rounds to 0. `pow` raises `FE_OVERFLOW` and `FE_UNDERFLOW` but leaves
+`errno` as it was; neither sets `errno` when `y` is one of the powers they compute directly: `pow(0, -1)` raises
+`FE_DIVBYZERO` alone, and `pow(-2, 0.5)` `FE_INVALID` alone.
+
+See Also::
+`exp`, `exp2`, `sqrt`, `cbrt`, `hypot`
+
+Standard::
+ISO C; `powf` from C99.
+
+[.function]
+=== sqrt, sqrtf, sqrtl, sqrtf16, sqrtf128
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+double sqrt(double x);
+float sqrtf(float x);
+long double sqrtl(long double x);
+_Float16 sqrtf16(_Float16 x);
+float128 sqrtf128(float128 x);
+----
+
+Description::
++
+--
+These functions give the square root of `x`, correctly rounded, as IEEE 754 asks. `sqrt` and `sqrtf` are the processor's
+SQRTSD and SQRTSS instructions, and `sqrtl` the x87 FSQRT instruction, on its 80-bit `long double`. `sqrtf16` and
+`sqrtf128` compute in software. `float128` is the name LLVM gives the type of `sqrtf128`: Clang's `+__float128+`, the
+IEEE 754 quadruple precision, which ISO/IEC TS 18661-3 calls `_Float128`.
+
+The values: `sqrt(±0)` is ±0, `sqrt(INFINITY)` is `INFINITY`, and a NaN gives a NaN. The square root of a number below
+0, `-INFINITY` too, is a NaN, a domain error.
+--
+
+Returns::
+The square root; a NaN for a negative `x`.
+
+Errors::
+For a negative `x`, the instructions of `sqrt`, `sqrtf` and `sqrtl` raise `FE_INVALID` but leave `errno` as it was;
+`sqrtf128` raises `FE_INVALID` and sets `EDOM`; `sqrtf16` raises nothing and leaves `errno`.
+
+See Also::
+`rsqrtf`, `cbrt`, `hypot`, `pow`
+
+Standard::
+ISO C; `sqrtf` and `sqrtl` from C99, `sqrtf16` and `sqrtf128` from ISO/IEC TS 18661-3.
+
+[.function]
+=== rsqrtf, rsqrtf16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+float rsqrtf(float x);
+_Float16 rsqrtf16(_Float16 x);
+----
+
+Description::
++
+--
+These functions give the reciprocal of the square root of `x`, 1 divided by `sqrt(x)`, correctly rounded, as one
+operation: the result is not the rounding of two. The library has them for `float` and `_Float16` alone: the `double`
+and `long double` forms of C23 are not in it yet. The `_Float16` form computes in software, as the library is built for
+processors without half-precision arithmetic.
+
+The values: `rsqrtf(±0)` is ±infinity, a pole error, `rsqrtf(INFINITY)` is +0, a NaN gives a NaN, and a number below 0,
+`-INFINITY` too, gives a NaN, a domain error.
+--
+
+Returns::
+The reciprocal square root; infinity for 0; a NaN for a negative `x`.
+
+Errors::
+For ±0, `FE_DIVBYZERO` and `ERANGE`. For a negative `x`, `FE_INVALID` and `EDOM`.
+
+See Also::
+`sqrt`
+
+Standard::
+ISO C, from C23; `rsqrtf16` in the forms of ISO/IEC TS 18661-3.
+
+[.function]
+=== cbrt, cbrtf, cbrtf16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+double cbrt(double x);
+float cbrtf(float x);
+_Float16 cbrtf16(_Float16 x);
+----
+
+Description::
++
+--
+These functions give the cube root of `x`, for every real `x`: the cube root of a negative number is negative. The
+`_Float16` form computes in software, as the library is built for processors without half-precision arithmetic.
+
+The values: `cbrt(±0)` is ±0, `cbrt(±INFINITY)` is ±infinity, and a NaN gives a NaN. There is no error.
+--
+
+Returns::
+The cube root.
+
+See Also::
+`sqrt`, `pow`
+
+Standard::
+ISO C, from C99; `cbrtf16` from ISO/IEC TS 18661-3.
+
+[.function]
+=== hypot, hypotf, hypotf16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+double hypot(double x, double y);
+float hypotf(float x, float y);
+_Float16 hypotf16(_Float16 x, _Float16 y);
+----
+
+Description::
++
+--
+These functions give the square root of the sum of the squares of `x` and `y`, the length of the hypotenuse of a right
+triangle, or the distance of the point (`x`, `y`) from the origin, without the overflow or underflow of the squares when
+`x` or `y` is large or small: the result overflows only when it is itself too large. The `_Float16` form computes in
+software, as the library is built for processors without half-precision arithmetic.
+
+The values: `hypot(x, y)`, `hypot(y, x)` and `hypot(x, -y)` are the same; `hypot(x, ±0)` is the magnitude of `x`; an
+infinite `x` or `y` gives `INFINITY` even when the other is a quiet NaN; otherwise a NaN gives a NaN.
+--
+
+Returns::
+The hypotenuse; infinity when it is too large.
+
+Errors::
+When the result is too large, `FE_OVERFLOW`; `hypotf16` also sets `ERANGE`, `hypot` and `hypotf` leave `errno` as it
+was. A signaling NaN raises `FE_INVALID`.
+
+See Also::
+`sqrt`, `cabs`
+
+Standard::
+ISO C, from C99; `hypotf16` from ISO/IEC TS 18661-3.
+
+[.function]
+=== erf, erff, erff16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+double erf(double x);
+float erff(float x);
+_Float16 erff16(_Float16 x);
+----
+
+Description::
++
+--
+These functions give the error function of `x`, 2 divided by the square root of pi, times the integral of e raised to
+the power -t^2^ from 0 to `x`: the probability that a normal variable of mean 0 and variance 1/2 falls between -`x` and
+`x`. `erff` and `erff16` are LLVM's, correctly rounded. LLVM has no `double` form yet, and DOS64 gives its own, from W.
+J. Cody's rational Chebyshev approximations (CALERF, 1969): it is within 4 ulp of the correctly rounded result. The
+`long double` form, `erfl`, is not in the library.
+
+The values: `erf(±0)` is ±0, `erf(±INFINITY)` is ±1, and a NaN gives a NaN. `erf(x)` is 1 with no error for `x` above
+about 5.9.
+--
+
+Returns::
+The error function, from -1 to 1.
+
+Errors::
+None. A subnormal `x` raises `FE_UNDERFLOW`, as the arithmetic on it does.
+
+See Also::
+`erfc`
+
+Standard::
+ISO C, from C99; `erff16` from ISO/IEC TS 18661-3.
+
+[.function]
+=== erfc, erfcf16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+double erfc(double x);
+_Float16 erfcf16(_Float16 x);
+----
+
+Description::
++
+--
+These functions give the complementary error function of `x`, 1 less `erf(x)`, without the loss of precision of the
+subtraction for a large `x`, where `erf(x)` is near 1. `erfcf16` is LLVM's, correctly rounded, and computes in software.
+LLVM has no `double` form yet, and DOS64 gives its own, from W. J. Cody's rational Chebyshev approximations (CALERF,
+1969): it is within 7 ulp of the correctly rounded result. The `float` and `long double` forms, `erfcf` and `erfcl`, are
+not in the library.
+
+The values: `erfc(-INFINITY)` is 2, `erfc(±0)` is 1, `erfc(INFINITY)` is +0, and a NaN gives a NaN. `erfc` gives 0 from
+`x` 26.55 on, where the result is in the subnormal range down to about 27.2, which it does not give.
+--
+
+Returns::
+The complementary error function, from 0 to 2.
+
+Errors::
+`erfcf16` sets `ERANGE` with `FE_UNDERFLOW` when the result is 0 for a large `x`. `erfc` sets no error and raises no
+exception when it gives 0.
+
+See Also::
+`erf`
+
+Standard::
+ISO C, from C99; `erfcf16` from ISO/IEC TS 18661-3.
+
+[.function]
+=== cbrtbf16, expbf16, hypotbf16, log_bf16, sqrtbf16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdint.h>
+typedef struct { uint16_t bits; } bfloat16;
+
+bfloat16 cbrtbf16(bfloat16 x);
+bfloat16 expbf16(bfloat16 x);
+bfloat16 hypotbf16(bfloat16 x, bfloat16 y);
+bfloat16 log_bf16(bfloat16 x);
+bfloat16 sqrtbf16(bfloat16 x);
+----
+
+Description::
++
+--
+These functions are the `bfloat16` forms of `cbrt`, `exp`, `hypot`, `log` and `sqrt`. The library has them, but no
+header declares them, as ISO C has no `bfloat16` type: a program declares them itself, as the synopsis does. LLVM holds
+a `bfloat16`, the "brain floating point" format of machine learning, in a structure of one 16-bit `bits` member, the
+upper half of the `float` of the same value: a sign bit, the 8 bits of the exponent of a `float`, and 7 bits of
+fraction. The structure is passed and returned in a general register, as Windows x64's calling convention passes a
+2-byte structure, so that Clang's own `+__bf16+` type, passed in an SSE register, cannot stand in for it. A `float`
+becomes a `bfloat16` by its upper 16 bits, rounded or truncated, and a `bfloat16` a `float` by 16 zero bits below its
+own.
+
+The natural logarithm is `log_bf16`, not `logbbf16` nor `logbf16`: `logbf16` is the `_Float16` form of `logb`, and
+`logbbf16` the `bfloat16` one. They compute in software and are correctly rounded in every rounding mode.
+
+They behave as the other forms do: `expbf16` sets `ERANGE` with `FE_OVERFLOW` or `FE_UNDERFLOW` when the result is too
+large or 0; `log_bf16` gives `-INFINITY` for ±0 with `FE_DIVBYZERO`, leaving `errno`, and a NaN for a negative `x` with
+`FE_INVALID` and `EDOM`. But `sqrtbf16` gives a NaN for a negative `x` without raising `FE_INVALID` or setting `errno`,
+and `hypotbf16` gives `INFINITY` when the result is too large without raising `FE_OVERFLOW`.
+--
+
+Returns::
+As the other forms.
+
+See Also::
+`exp`, `log`, `sqrt`, `cbrt`, `hypot`, `logbf16`
+
+Example::
++
+[source,c]
+----
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+/* The library's bfloat16: the upper 16 bits of a float. */
+typedef struct
+{
+    uint16_t bits;
+} bfloat16;
+
+bfloat16 sqrtbf16(bfloat16 x);
+
+static bfloat16 to_bf16(float f)
+{
+    uint32_t u;
+    bfloat16 b;
+
+    memcpy(&u, &f, sizeof u);
+    b.bits = (uint16_t)(u >> 16); /* 2.0 is exact */
+    return b;
+}
+
+static float from_bf16(bfloat16 b)
+{
+    uint32_t u = (uint32_t)b.bits << 16;
+    float    f;
+
+    memcpy(&f, &u, sizeof f);
+    return f;
+}
+
+int main(void)
+{
+    bfloat16 r = sqrtbf16(to_bf16(2.0f));
+
+    printf("sqrtbf16(2) = %g (0x%04X)\n", from_bf16(r), r.bits);
+    return 0;
+}
+----
++
+produces the following:
++
+....
+sqrtbf16(2) = 1.41406 (0x3FB5)
+....
+
+Standard::
+LLVM.

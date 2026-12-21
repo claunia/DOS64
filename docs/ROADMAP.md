@@ -1223,7 +1223,7 @@ code it describes.
   - [x] The other libraries' chapter: zlib, Zstandard, mbedTLS and the rest of the third-party libraries the SDK
         includes, each with its header, what to link, its version and licence, and what its port to DOS64 leaves out,
         pointing to its upstream manual for its API; the SDK book documents only DOS64's own
-- [ ] The DOS64 C Library Reference, `CLIB.PDF`, in the SDK book's look: an entry for each function LLVM libc gives
+- [x] The DOS64 C Library Reference, `CLIB.PDF`, in the SDK book's look: an entry for each function LLVM libc gives
       on DOS64, saying what DOS64 does where ISO C leaves it to the system (file names, `system()`, locales, time
       zones, `errno`), and what it leaves out
   - [x] The book and its first chapters: the library on DOS64 (LLVM libc's version, the headers, DOS64's additions in
@@ -1234,8 +1234,8 @@ code it describes.
   - [x] The entries for `<stdio.h>`, `<wchar.h>`'s streams and `<dos64/stdio.h>`
   - [x] The entries for `<stdlib.h>`, `<dos64/stdlib.h>`, `<inttypes.h>`, `<locale.h>`, `<time.h>`, `<setjmp.h>`,
         `<assert.h>`, `<errno.h>` and `<threads.h>`
-  - [ ] The entries for `<math.h>`, `<complex.h>` and `<fenv.h>`
-  - [ ] The entries for `<stdbit.h>`, `<stdckdint.h>` and `<stdfix.h>`
+  - [x] The entries for `<math.h>`, `<complex.h>` and `<fenv.h>`
+  - [x] The entries for `<stdbit.h>`, `<stdckdint.h>` and `<stdfix.h>`
 - [ ] The DOS64 C++ Library Reference, `CPPLIB.PDF`: what libc++ gives on DOS64 and leaves out (threads,
       `<filesystem>`, locales, exceptions), and how its parts rest on the C library and on DOS64
 - [ ] Create the DDK's documentation from AsciiDoc

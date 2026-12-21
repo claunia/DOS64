@@ -1,0 +1,1123 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The C library's book: the manipulation and comparison functions of <math.h>.
+
+== Manipulation and Comparison Functions
+
+These functions of `<math.h>` take floating-point numbers apart and compare them, and round only in `fdim` and `fma`:
+absolute value and sign, NaNs and their payloads, the neighbours of a number, the larger and smaller of two, the total
+order, and fused multiply-add. Each comes for `double`, for `float` with `f`, and for `long double` with `l`, the x87's
+80-bit format; for `_Float16` with `f16`, which the processor computes in `float`; and for `float128` with `f128`, the
+header's name for Clang's `+__float128+`, as Clang has no `_Float128`, computed in software. LLVM adds forms for
+`bfloat16` with `bf16`, which no header declares: a program declares them, and the type as `typedef struct { uint16_t
+bits; } bfloat16;`, the upper 16 bits of a `float`, as LLVM's library passes it in an integer register, where Clang's
+`+__bf16+` would go in an SSE register. `math_errhandling` is `MATH_ERRNO | MATH_ERREXCEPT`, but most of these functions
+need neither, and each entry says what it sets and raises.
+
+[.function]
+=== fabs, fabsf, fabsl, fabsf16, fabsf128, fabsbf16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+double fabs(double x);
+float fabsf(float x);
+long double fabsl(long double x);
+_Float16 fabsf16(_Float16 x);
+float128 fabsf128(float128 x);
+bfloat16 fabsbf16(bfloat16 x);
+----
+
+Description::
+The `fabs` functions give the absolute value of `x`: `x` with its sign bit cleared, whatever it holds, so that a NaN
+keeps its payload and stays quiet or signaling, and an x87 non-canonical `long double` stays as it was but for its sign.
+They raise no exception.
+
+Returns::
+`x` without its sign.
+
+See Also::
+`copysign`, `canonicalize`
+
+Standard::
+ISO C; `fabsf` and `fabsl` from C99; the `f16` and `f128` forms ISO/IEC TS 18661-3; the `bf16` form LLVM.
+
+[.function]
+=== copysign, copysignf, copysignl, copysignf16, copysignf128, copysignbf16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+double copysign(double x, double y);
+float copysignf(float x, float y);
+long double copysignl(long double x, long double y);
+_Float16 copysignf16(_Float16 x, _Float16 y);
+float128 copysignf128(float128 x, float128 y);
+bfloat16 copysignbf16(bfloat16 x, bfloat16 y);
+----
+
+Description::
+The `copysign` functions give a value with the magnitude of `x` and the sign of `y`, copying the sign bit, which a zero
+and a NaN have too: `copysign(2.0, -0.0)` is −2.0. Nothing but the sign bit changes, and they raise no exception, even
+for a signaling NaN.
+
+Returns::
+`x` with the sign of `y`.
+
+See Also::
+`fabs`, `totalorder`
+
+Standard::
+ISO C, from C99; the `f16` and `f128` forms ISO/IEC TS 18661-3; the `bf16` form LLVM.
+
+[.function]
+=== nan, nanf, nanl, nanf16, nanf128, nanbf16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+double nan(const char *tagp);
+float nanf(const char *tagp);
+long double nanl(const char *tagp);
+_Float16 nanf16(const char *tagp);
+float128 nanf128(const char *tagp);
+bfloat16 nanbf16(const char *tagp);
+----
+
+Description::
++
+--
+The `nan` functions give a positive quiet NaN whose payload the string `tagp` chooses, as `strtod` reads the characters
+between the parentheses of `NAN(...)`. When the whole string is letters, digits and underscores and begins with a digit,
+LLVM reads it as an integer written as C writes them, decimal, octal after `0` or hexadecimal after `0x`, and makes it
+the payload. Any other string gives the payload 0, the default NaN: the empty string, a sign, a string with other
+characters, a number followed by letters, or a number too large for the integer as wide as the type (64 bits for
+`double`, 128 for `long double` and `float128`).
+
+The payload goes in the bits of the significand under the quiet bit, and its higher bits are lost: 51 bits are kept for
+`double`, 22 for `float`, 62 for `long double`, 9 for `_Float16`, 111 for `float128` and 6 for `bfloat16`. `nan("")` is
+the NaN that the macro `NAN` gives. A NULL `tagp` ends the program, as LLVM's library checks for it. The functions set
+no `errno` and raise no exception.
+--
+
+Returns::
+A quiet NaN.
+
+See Also::
+`getpayload`, `setpayload`, `strtod`
+
+Example::
++
+[source,c]
+----
+#include <math.h>
+#include <stdio.h>
+
+int main(void)
+{
+    double a = nan("0x2A");
+    double b;
+    int    failed = setpayload(&b, 7.0);
+
+    printf("payload of a: %g\n", getpayload(&a));
+    printf("payload of b: %g (%d)\n", getpayload(&b), failed);
+    printf("payload of 1: %g\n", getpayload(&(double){1.0}));
+    printf("b before a: %d\n", totalorder(&b, &a));
+    return 0;
+}
+----
++
+produces the following:
++
+....
+payload of a: 42
+payload of b: 7 (0)
+payload of 1: -1
+b before a: 1
+....
+
+Standard::
+ISO C, from C99; the `f16` and `f128` forms ISO/IEC TS 18661-3; the `bf16` form LLVM.
+
+[.function]
+=== nextafter, nextafterf, nextafterl, nextafterf16, nextafterf128, nextafterbf16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+double nextafter(double x, double y);
+float nextafterf(float x, float y);
+long double nextafterl(long double x, long double y);
+_Float16 nextafterf16(_Float16 x, _Float16 y);
+float128 nextafterf128(float128 x, float128 y);
+bfloat16 nextafterbf16(bfloat16 x, bfloat16 y);
+----
+
+Description::
++
+--
+The `nextafter` functions give the representable value next to `x` in the direction of `y`, in the type of the function:
+`y` when the two are equal, so that `nextafter(0.0, -0.0)` is −0.0; the smallest subnormal number with the sign of `y`
+when `x` is a zero; and infinity past the largest finite number. A NaN in `x` is given back as it is, a signaling one
+too, and otherwise a NaN in `y`.
+
+They raise the underflow and inexact exceptions when the result is subnormal or zero, and the overflow and inexact
+exceptions when it is infinite, but set no `errno`. `nextafterl` takes an x87 pseudo-denormal for the normal number of
+the same value.
+--
+
+Returns::
+The next value after `x` toward `y`.
+
+See Also::
+`nexttoward`, `nextup`, `nextdown`
+
+Example::
++
+[source,c]
+----
+#include <math.h>
+#include <stdio.h>
+
+int main(void)
+{
+    printf("%a\n", nextafter(1.0, 2.0));
+    printf("%a\n", nextafter(1.0, 0.0));
+    printf("%a\n", nextup(-1.0));
+    printf("%a\n", (double)nextdownf(1.0f));
+    return 0;
+}
+----
++
+produces the following:
++
+....
+0x1.0000000000001p+0
+0x1.fffffffffffffp-1
+-0x1.fffffffffffffp-1
+0x1.fffffep-1
+....
+
+Standard::
+ISO C, from C99; the `f16` and `f128` forms ISO/IEC TS 18661-3; the `bf16` form LLVM.
+
+[.function]
+=== nexttoward, nexttowardf, nexttowardl, nexttowardf16, nexttowardbf16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+double nexttoward(double x, long double y);
+float nexttowardf(float x, long double y);
+long double nexttowardl(long double x, long double y);
+_Float16 nexttowardf16(_Float16 x, long double y);
+bfloat16 nexttowardbf16(bfloat16 x, long double y);
+----
+
+Description::
++
+--
+The `nexttoward` functions are `nextafter` with `y` a `long double`, compared with `x` in `long double`: the step goes
+the right way when `y` lies between `x` and its neighbour, which `y` converted to the type of `x` could not tell.
+`nexttowardl` is `nextafterl`. There is no `nexttowardf128`, as a `long double` does not hold every `float128`.
+
+The header declares `y` of `nexttowardf16` as `_Float16`, not `long double`, so that a call through it passes `y` where
+the function does not look for it: the function reads a `long double` from an address the caller did not give, and its
+result is wrong or the program ends. Until the header is corrected, a program uses `nextafterf16` instead, or declares
+`nexttowardf16` itself in a source file that does not include `<math.h>`.
+--
+
+Returns::
+The next value after `x` toward `y`.
+
+See Also::
+`nextafter`
+
+Standard::
+ISO C, from C99; the `f16` and `bf16` forms LLVM.
+
+[.function]
+=== nextup, nextupf, nextupl, nextdown, nextdownf, nextdownl
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+double nextup(double x);
+float nextupf(float x);
+long double nextupl(long double x);
+double nextdown(double x);
+float nextdownf(float x);
+long double nextdownl(long double x);
+----
+
+Description::
++
+--
+The `nextup` functions give the next representable value greater than `x`, and `nextdown` the next one less than `x`:
+the smallest subnormal number, positive for `nextup` and negative for `nextdown`, for a zero of either sign, and −0 for
+`nextup` of the negative smallest subnormal. `nextup(-INFINITY)` is the most negative finite number, and
+`nextup(INFINITY)` is +∞.
+
+LLVM gives the largest finite number back unchanged: `nextup(DBL_MAX)` is `DBL_MAX`, and `nextdown(-DBL_MAX)` is
+`-DBL_MAX`, where C23 and IEEE 754's nextUp give the infinity. A NaN is given back as it is. The functions raise no
+exception.
+--
+
+Returns::
+The next value above or below `x`.
+
+See Also::
+`nextafter`, `nexttoward`
+
+Standard::
+ISO C, from C23.
+
+[.function]
+=== nextupf16, nextupf128, nextupbf16, nextdownf16, nextdownf128, nextdownbf16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+_Float16 nextupf16(_Float16 x);
+float128 nextupf128(float128 x);
+bfloat16 nextupbf16(bfloat16 x);
+_Float16 nextdownf16(_Float16 x);
+float128 nextdownf128(float128 x);
+bfloat16 nextdownbf16(bfloat16 x);
+----
+
+Description::
+These are the `_Float16`, `float128` and `bfloat16` forms of `nextup` and `nextdown`, which step in the same way, the
+largest finite number of the type left unchanged.
+
+Returns::
+The next value above or below `x`.
+
+See Also::
+`nextup`
+
+Standard::
+ISO/IEC TS 18661-3, folded into C23; the `bf16` forms LLVM.
+
+[.function]
+=== fmax, fmaxf, fmaxl, fmaxf16, fmaxf128, fmaxbf16, fmin, fminf, fminl, fminf16, fminf128, fminbf16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+double fmax(double x, double y);
+float fmaxf(float x, float y);
+long double fmaxl(long double x, long double y);
+_Float16 fmaxf16(_Float16 x, _Float16 y);
+float128 fmaxf128(float128 x, float128 y);
+bfloat16 fmaxbf16(bfloat16 x, bfloat16 y);
+double fmin(double x, double y);
+float fminf(float x, float y);
+long double fminl(long double x, long double y);
+_Float16 fminf16(_Float16 x, _Float16 y);
+float128 fminf128(float128 x, float128 y);
+bfloat16 fminbf16(bfloat16 x, bfloat16 y);
+----
+
+Description::
++
+--
+The `fmax` functions give the larger of `x` and `y`, and `fmin` the smaller, as C99 defined them, taking a NaN for a
+missing number: when one argument is a NaN they give the other, and when both are, `y`. A signaling NaN is taken as a
+quiet one, with no exception, and comes back as it is when both arguments are NaNs. Of two zeros of different signs,
+`fmax` gives +0 and `fmin` −0, which ISO C leaves to the system. They raise no exception.
+
+The families of the maximum and minimum functions differ in how they take NaNs; all of them take +0 as greater than −0,
+and none of them sets `errno`:
+
+[cols="3,2,2,3",options="header"]
+|===
+|Functions |One NaN |Two NaNs |A signaling NaN
+|`fmax`, `fmin` |The other argument |`y` |As a quiet one, with no exception
+|`fmaximum`, `fminimum` |The NaN |`x` |Given back as it is, with no exception
+|`fmaximum_num`, `fminimum_num` |The other argument |`y` |The invalid exception; of two NaNs, the default NaN
+|`fmaximum_mag`, `fminimum_mag` |The NaN |`x` |As `fmaximum` and `fminimum`
+|`fmaximum_mag_num`, `fminimum_mag_num` |The other argument |`y` |As `fmaximum_num` and `fminimum_num`
+|===
+
+The `_mag` functions compare the absolute values, and give the argument of the larger, or the smaller; when the absolute
+values are equal, or a NaN makes them unordered, they give what `fmaximum` or `fminimum`, or the `_num` functions, give
+for the arguments themselves.
+--
+
+Returns::
+The larger or the smaller argument.
+
+See Also::
+`fmaximum`, `fmaximum_num`, `fmaximum_mag`
+
+Example::
++
+[source,c]
+----
+#include <math.h>
+#include <stdio.h>
+
+int main(void)
+{
+    printf("fmax(NAN, 1)         = %g\n", fmax(NAN, 1.0));
+    printf("fmaximum(NAN, 1)     = %g\n", fmaximum(NAN, 1.0));
+    printf("fmaximum_num(NAN, 1) = %g\n", fmaximum_num(NAN, 1.0));
+    printf("fmin(0, -0)          = %g\n", fmin(0.0, -0.0));
+    printf("fmaximum_mag(-3, 2)  = %g\n", fmaximum_mag(-3.0, 2.0));
+    printf("fminimum_mag(3, -3)  = %g\n", fminimum_mag(3.0, -3.0));
+    return 0;
+}
+----
++
+produces the following:
++
+....
+fmax(NAN, 1)         = 1
+fmaximum(NAN, 1)     = nan
+fmaximum_num(NAN, 1) = 1
+fmin(0, -0)          = -0
+fmaximum_mag(-3, 2)  = -3
+fminimum_mag(3, -3)  = -3
+....
+
+Standard::
+ISO C, from C99; the `f16` and `f128` forms ISO/IEC TS 18661-3; the `bf16` form LLVM.
+
+[.function]
+=== fmaximum, fmaximumf, fmaximuml, fminimum, fminimumf, fminimuml
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+double fmaximum(double x, double y);
+float fmaximumf(float x, float y);
+long double fmaximuml(long double x, long double y);
+double fminimum(double x, double y);
+float fminimumf(float x, float y);
+long double fminimuml(long double x, long double y);
+----
+
+Description::
+The `fmaximum` functions give the larger of `x` and `y`, and `fminimum` the smaller, as IEEE 754-2019's maximum and
+minimum: a NaN in either argument gives a NaN, `x` when it is one and `y` otherwise, and +0 is greater than −0. LLVM
+gives that NaN back as it is: a signaling NaN is not made quiet and raises no exception, where IEEE 754 asks for the
+invalid exception and a quiet NaN. They raise no exception.
+
+Returns::
+The larger or the smaller argument, or a NaN.
+
+See Also::
+`fmax`, `fmaximum`, `fmaximum_num`
+
+Standard::
+ISO C, from C23.
+
+[.function]
+=== fmaximumf16, fmaximumf128, fmaximumbf16, fminimumf16, fminimumf128, fminimumbf16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+_Float16 fmaximumf16(_Float16 x, _Float16 y);
+float128 fmaximumf128(float128 x, float128 y);
+bfloat16 fmaximumbf16(bfloat16 x, bfloat16 y);
+_Float16 fminimumf16(_Float16 x, _Float16 y);
+float128 fminimumf128(float128 x, float128 y);
+bfloat16 fminimumbf16(bfloat16 x, bfloat16 y);
+----
+
+Description::
+These are the `_Float16`, `float128` and `bfloat16` forms of `fmaximum` and `fminimum`, which compare in the same way,
+with the same treatment of NaNs and zeros.
+
+Returns::
+The larger or the smaller argument, or a NaN.
+
+See Also::
+`fmaximum`
+
+Standard::
+ISO/IEC TS 18661-3, folded into C23; the `bf16` forms LLVM.
+
+[.function]
+=== fmaximum_num, fmaximum_numf, fmaximum_numl, fminimum_num, fminimum_numf, fminimum_numl
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+double fmaximum_num(double x, double y);
+float fmaximum_numf(float x, float y);
+long double fmaximum_numl(long double x, long double y);
+double fminimum_num(double x, double y);
+float fminimum_numf(float x, float y);
+long double fminimum_numl(long double x, long double y);
+----
+
+Description::
+The `fmaximum_num` functions give the larger of `x` and `y`, and `fminimum_num` the smaller, as IEEE 754-2019's
+maximumNumber and minimumNumber: a NaN stands for a missing number, so that one NaN gives the other argument, and two
+NaNs give a NaN, `y`. Unlike `fmax` and `fmin`, they raise the invalid exception when either argument is a signaling
+NaN, which they do not give back: of two NaNs of which one signals, they give the default quiet NaN, positive with
+payload 0. +0 is greater than −0.
+
+Returns::
+The larger or the smaller argument, or a quiet NaN when both are NaNs.
+
+See Also::
+`fmax`, `fmaximum`, `fmaximum_num`
+
+Standard::
+ISO C, from C23.
+
+[.function]
+=== fmaximum_numf16, fmaximum_numf128, fmaximum_numbf16, fminimum_numf16, fminimum_numf128, fminimum_numbf16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+_Float16 fmaximum_numf16(_Float16 x, _Float16 y);
+float128 fmaximum_numf128(float128 x, float128 y);
+bfloat16 fmaximum_numbf16(bfloat16 x, bfloat16 y);
+_Float16 fminimum_numf16(_Float16 x, _Float16 y);
+float128 fminimum_numf128(float128 x, float128 y);
+bfloat16 fminimum_numbf16(bfloat16 x, bfloat16 y);
+----
+
+Description::
+These are the `_Float16`, `float128` and `bfloat16` forms of `fmaximum_num` and `fminimum_num`, which compare in the
+same way, with the same treatment of NaNs and zeros.
+
+Returns::
+The larger or the smaller argument, or a quiet NaN when both are NaNs.
+
+See Also::
+`fmaximum_num`
+
+Standard::
+ISO/IEC TS 18661-3, folded into C23; the `bf16` forms LLVM.
+
+[.function]
+=== fmaximum_mag, fmaximum_magf, fmaximum_magl, fminimum_mag, fminimum_magf, fminimum_magl
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+double fmaximum_mag(double x, double y);
+float fmaximum_magf(float x, float y);
+long double fmaximum_magl(long double x, long double y);
+double fminimum_mag(double x, double y);
+float fminimum_magf(float x, float y);
+long double fminimum_magl(long double x, long double y);
+----
+
+Description::
+The `fmaximum_mag` functions give the argument of the larger absolute value, and `fminimum_mag` the one of the smaller,
+as IEEE 754-2019's maximumMagnitude and minimumMagnitude: `fmaximum_mag(-3.0, 2.0)` is −3.0. When the absolute values
+are equal they decide as `fmaximum` and `fminimum`, so that `fmaximum_mag(-3.0, 3.0)` is 3.0 and `fminimum_mag(-3.0,
+3.0)` −3.0, and a NaN in either argument gives a NaN, given back as it is, a signaling one with no exception.
+
+Returns::
+The argument of the larger or the smaller absolute value, or a NaN.
+
+See Also::
+`fmax`, `fmaximum`, `fmaximum_num`
+
+Standard::
+ISO C, from C23.
+
+[.function]
+=== fmaximum_magf16, fmaximum_magf128, fmaximum_magbf16, fminimum_magf16, fminimum_magf128, fminimum_magbf16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+_Float16 fmaximum_magf16(_Float16 x, _Float16 y);
+float128 fmaximum_magf128(float128 x, float128 y);
+bfloat16 fmaximum_magbf16(bfloat16 x, bfloat16 y);
+_Float16 fminimum_magf16(_Float16 x, _Float16 y);
+float128 fminimum_magf128(float128 x, float128 y);
+bfloat16 fminimum_magbf16(bfloat16 x, bfloat16 y);
+----
+
+Description::
+These are the `_Float16`, `float128` and `bfloat16` forms of `fmaximum_mag` and `fminimum_mag`, which compare in the
+same way, with the same treatment of NaNs and zeros.
+
+Returns::
+The argument of the larger or the smaller absolute value, or a NaN.
+
+See Also::
+`fmaximum_mag`
+
+Standard::
+ISO/IEC TS 18661-3, folded into C23; the `bf16` forms LLVM.
+
+[.function]
+=== fmaximum_mag_num, fmaximum_mag_numf, fmaximum_mag_numl, fminimum_mag_num, fminimum_mag_numf, fminimum_mag_numl
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+double fmaximum_mag_num(double x, double y);
+float fmaximum_mag_numf(float x, float y);
+long double fmaximum_mag_numl(long double x, long double y);
+double fminimum_mag_num(double x, double y);
+float fminimum_mag_numf(float x, float y);
+long double fminimum_mag_numl(long double x, long double y);
+----
+
+Description::
+The `fmaximum_mag_num` functions give the argument of the larger absolute value, and `fminimum_mag_num` the one of the
+smaller, as IEEE 754-2019's maximumMagnitudeNumber and minimumMagnitudeNumber. When the absolute values are equal they
+decide as `fmaximum_num` and `fminimum_num`, and so they do for NaNs: one NaN gives the other argument, two give `y`,
+and a signaling NaN raises the invalid exception.
+
+Returns::
+The argument of the larger or the smaller absolute value, or a quiet NaN when both are NaNs.
+
+See Also::
+`fmax`, `fmaximum`, `fmaximum_num`
+
+Standard::
+ISO C, from C23.
+
+[.function]
+=== fmaximum_mag_numf16, fmaximum_mag_numf128, fminimum_mag_numf16, fminimum_mag_numf128
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+_Float16 fmaximum_mag_numf16(_Float16 x, _Float16 y);
+float128 fmaximum_mag_numf128(float128 x, float128 y);
+_Float16 fminimum_mag_numf16(_Float16 x, _Float16 y);
+float128 fminimum_mag_numf128(float128 x, float128 y);
+----
+
+Description::
+These are the `_Float16` and `float128` forms of `fmaximum_mag_num` and `fminimum_mag_num`, which compare in the same
+way, with the same treatment of NaNs and zeros.
+
+Returns::
+The argument of the larger or the smaller absolute value, or a quiet NaN when both are NaNs.
+
+See Also::
+`fmaximum_mag_num`
+
+Standard::
+ISO/IEC TS 18661-3, folded into C23.
+
+[.function]
+=== fmaximum_mag_numbf16, fminimum_mag_numbf16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+bfloat16 fmaximum_mag_numbf16(bfloat16 x, bfloat16 y);
+bfloat16 fminimum_mag_numbf16(bfloat16 x, bfloat16 y);
+----
+
+Description::
+These are the `bfloat16` forms of `fmaximum_mag_num` and `fminimum_mag_num`, which compare in the same way, with the
+same treatment of NaNs and zeros.
+
+Returns::
+The argument of the larger or the smaller absolute value, or a quiet NaN when both are NaNs.
+
+See Also::
+`fmaximum_mag_num`
+
+Standard::
+LLVM.
+
+[.function]
+=== fdim, fdimf, fdiml, fdimf16, fdimf128, fdimbf16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+double fdim(double x, double y);
+float fdimf(float x, float y);
+long double fdiml(long double x, long double y);
+_Float16 fdimf16(_Float16 x, _Float16 y);
+float128 fdimf128(float128 x, float128 y);
+bfloat16 fdimbf16(bfloat16 x, bfloat16 y);
+----
+
+Description::
++
+--
+The `fdim` functions give the positive difference of `x` and `y`: `x - y` when `x` is greater, rounded as the current
+rounding mode says, and +0 otherwise. A NaN in `x`, or else in `y`, is given back as it is, a signaling one too.
+
+When the difference overflows, the result is infinity. The `float`, `double` and `long double` forms subtract with the
+processor, which raises the overflow and inexact exceptions, and set no `errno`; the `_Float16` and `float128` forms
+round with compiler-rt's software, which raises no overflow exception; the `bfloat16` form raises the overflow and
+inexact exceptions and sets `errno` to `ERANGE`.
+--
+
+Returns::
+The positive difference, or a NaN.
+
+Errors::
+`ERANGE` from `fdimbf16` when the difference overflows.
+
+See Also::
+`fmax`, `fma`
+
+Standard::
+ISO C, from C99; the `f16` and `f128` forms ISO/IEC TS 18661-3; the `bf16` form LLVM.
+
+[.function]
+=== fma, fmaf, fmaf16, fmabf16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+double fma(double x, double y, double z);
+float fmaf(float x, float y, float z);
+_Float16 fmaf16(_Float16 x, _Float16 y, _Float16 z);
+bfloat16 fmabf16(bfloat16 x, bfloat16 y, bfloat16 z);
+----
+
+Description::
++
+--
+The `fma` functions give `x * y + z` rounded once, as if computed exactly, where the expression rounds the product and
+then the sum: with `x` the `double` nearest 0.1, `x * 10 - 1` is 0, and `fma(x, 10, -1)` the error of `x` times 10,
+2^−54^. The library is built for the x86-64 that every DOS64 computer has, without the FMA instructions, so LLVM
+computes them with integers, correctly rounded in each rounding mode. `fmaf` instead adds in `double` and corrects the
+double rounding for round-to-nearest only: in the other rounding modes its result can be one unit in the last place off.
+There is no `fmal` nor `fmaf128`.
+
+A NaN argument gives a quiet NaN, with the payload of the first quiet NaN of `x` and `y`, or else of `z`; a signaling
+NaN raises the invalid exception, as an infinity times a zero does. `fma`, `fmaf16` and `fmabf16` raise the overflow,
+underflow and inexact exceptions themselves, and set `errno` to `ERANGE` when the result overflows, or is subnormal and
+inexact; `fmaf` has the processor raise them and sets no `errno`.
+--
+
+Returns::
+`x * y + z`, rounded once.
+
+Errors::
+`ERANGE` from `fma`, `fmaf16` and `fmabf16` when the result overflows or underflows.
+
+See Also::
+`fdim`
+
+Example::
++
+[source,c]
+----
+#include <math.h>
+#include <stdio.h>
+
+int main(void)
+{
+    volatile double x = 0.1;
+
+    printf("x * 10 - 1      = %a\n", x * 10.0 - 1.0);
+    printf("fma(x, 10, -1)  = %a\n", fma(x, 10.0, -1.0));
+    printf("fdim(5, 3)      = %g\n", fdim(5.0, 3.0));
+    printf("fdim(3, 5)      = %g\n", fdim(3.0, 5.0));
+    printf("copysign(2, -0) = %g\n", copysign(2.0, -0.0));
+    return 0;
+}
+----
++
+produces the following:
++
+....
+x * 10 - 1      = 0x0p+0
+fma(x, 10, -1)  = 0x1p-54
+fdim(5, 3)      = 2
+fdim(3, 5)      = 0
+copysign(2, -0) = -2
+....
+
+Standard::
+ISO C, from C99; `fmaf16` ISO/IEC TS 18661-3; `fmabf16` LLVM.
+
+[.function]
+=== canonicalize, canonicalizef, canonicalizel, canonicalizef16, canonicalizef128, canonicalizebf16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+int canonicalize(double *cx, const double *x);
+int canonicalizef(float *cx, const float *x);
+int canonicalizel(long double *cx, const long double *x);
+int canonicalizef16(_Float16 *cx, const _Float16 *x);
+int canonicalizef128(float128 *cx, const float128 *x);
+int canonicalizebf16(bfloat16 *cx, const bfloat16 *x);
+----
+
+Description::
++
+--
+The `canonicalize` functions store in `*cx` the canonical encoding of the value `*x` points to, for formats in which one
+value has several encodings, or some encodings are no value. Of the formats of DOS64, only the x87's 80-bit `long
+double` has them, as its significand has an explicit integer bit, bit 63, where the other formats imply it:
+
+[cols="2,1,1,4,4",options="header"]
+|===
+|Exponent |Bit 63 |Bit 62 |Encoding |`canonicalizel`
+|0 |1 |Any |Pseudo-denormal: the value it would have with the exponent 1 |That value, with the exponent 1; returns 0
+|32767 |0 |0 |Pseudo-infinity when bits 61 to 0 are 0, pseudo-NaN otherwise |A quiet NaN of the same sign and payload;
+the invalid exception; returns 1
+|32767 |0 |1 |Pseudo-NaN |The same
+|1 to 32766 |0 |Any |Unnormal |The same
+|===
+
+The 8087 and the 80287 used them; the 80387 and later processors refuse them as operands, with the invalid exception,
+and never make them, and loading a pseudo-denormal into the x87 and storing it back makes it normal. A program meets
+them only in bytes it builds or reads. LLVM gives a negative pseudo-denormal back positive, losing its sign.
+
+Every other encoding, in every format, is canonical, and `*cx` gets `*x`, but for a signaling NaN, which becomes quiet,
+keeping its sign and payload, and raises the invalid exception.
+
+The header declares these functions with two arguments of the floating type instead of the two pointers (`int
+canonicalize(double, double)`), so that a program that includes `<math.h>` cannot call them. Until the header is
+corrected, a program declares the function in a source file that does not include `<math.h>`, as the synopsis says.
+--
+
+Returns::
+0 when `*cx` holds the canonical encoding of the value; 1 when `*x` was no number, a signaling NaN included, and `*cx`
+holds a quiet NaN. ISO C asks for 0 for a signaling NaN too.
+
+See Also::
+`iscanonical`, `issignaling`, `fabs`
+
+Standard::
+ISO C, from C23; the `f16` and `f128` forms ISO/IEC TS 18661-3; the `bf16` form LLVM.
+
+[.function]
+=== iscanonical, iscanonicalf, iscanonicall, iscanonicalf16, iscanonicalf128, iscanonicalbf16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+int iscanonical(double x);
+int iscanonicalf(float x);
+int iscanonicall(long double x);
+int iscanonicalf16(_Float16 x);
+int iscanonicalf128(float128 x);
+int iscanonicalbf16(bfloat16 x);
+----
+
+Description::
++
+--
+The `iscanonical` functions tell whether the encoding of `x` is canonical: one of the encodings that `canonicalize`
+gives back unchanged. They are the functions behind C23's macro `iscanonical`. Every encoding of `float`, `double`,
+`_Float16`, `float128` and `bfloat16` is canonical, and of `long double` all but the x87's pseudo-denormals,
+pseudo-infinities, pseudo-NaNs and unnormals.
+
+LLVM computes them with `canonicalize`, and inherits what it does: they give 0 for a signaling NaN of every type, which
+ISO C counts as canonical, raising the invalid exception, which a classification should not; and 1 for a
+pseudo-denormal, which is not canonical.
+
+The header does not declare these functions, and the macro `iscanonical` of `<math.h>`, which C23 gives and which
+chooses among `iscanonicalf`, `iscanonical` and `iscanonicall`, does not compile without them. A program declares the
+function it calls, as `int iscanonicall(long double x);`; the name of the `double` form is in parentheses in its
+declaration and its calls, `int (iscanonical)(double x);` and `(iscanonical)(x)`, not to be taken for the macro.
+--
+
+Returns::
+Non-zero when the encoding of `x` is canonical, 0 when it is not.
+
+See Also::
+`canonicalize`, `issignaling`
+
+Standard::
+ISO C, from C23, as the macro `iscanonical`; the functions LLVM.
+
+[.function]
+=== issignaling, issignalingf, issignalingl, issignalingf16, issignalingf128, issignalingbf16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+int issignaling(double x);
+int issignalingf(float x);
+int issignalingl(long double x);
+int issignalingf16(_Float16 x);
+int issignalingf128(float128 x);
+int issignalingbf16(bfloat16 x);
+----
+
+Description::
++
+--
+The `issignaling` functions tell whether `x` is a signaling NaN, one whose quiet bit, the highest bit of the fraction,
+is clear. They are the functions behind C23's macro `issignaling`. Of the `long double` encodings, the x87's
+pseudo-infinities, pseudo-NaNs and unnormals count as signaling NaNs too, as the x87 refuses them as it does those. They
+raise no exception.
+
+The header does not declare these functions, and the macro `issignaling` of `<math.h>`, which C23 gives and which
+chooses among `issignalingf`, `issignaling` and `issignalingl`, does not compile without them. A program declares the
+function it calls, as `int issignalingl(long double x);`; the name of the `double` form is in parentheses in its
+declaration and its calls, `int (issignaling)(double x);` and `(issignaling)(x)`, not to be taken for the macro.
+--
+
+Returns::
+Non-zero for a signaling NaN, 0 for anything else.
+
+See Also::
+`iscanonical`, `canonicalize`, `setpayloadsig`
+
+Standard::
+ISO C, from C23, as the macro `issignaling`; the functions LLVM.
+
+[.function]
+=== getpayload, getpayloadf, getpayloadl, getpayloadf16, getpayloadf128, getpayloadbf16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+double getpayload(const double *x);
+float getpayloadf(const float *x);
+long double getpayloadl(const long double *x);
+_Float16 getpayloadf16(const _Float16 *x);
+float128 getpayloadf128(const float128 *x);
+bfloat16 getpayloadbf16(const bfloat16 *x);
+----
+
+Description::
+The `getpayload` functions give the payload of the NaN `*x` points to, as an integer in the floating type: the bits of
+the significand under the quiet bit, 51 for `double`, 22 for `float`, 62 for `long double`, 9 for `_Float16`, 111 for
+`float128` and 6 for `bfloat16`, which the type holds exactly. They read the payload of a signaling NaN too, and give −1
+for a number that is no NaN. They raise no exception. The header declares `x` without `const`.
+
+Returns::
+The payload, or −1.
+
+See Also::
+`setpayload`, `nan`
+
+Standard::
+ISO C, from C23; the `f16` and `f128` forms ISO/IEC TS 18661-3; the `bf16` form LLVM.
+
+[.function]
+=== setpayload, setpayloadf, setpayloadl, setpayloadf16, setpayloadf128, setpayloadbf16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+int setpayload(double *res, double pl);
+int setpayloadf(float *res, float pl);
+int setpayloadl(long double *res, long double pl);
+int setpayloadf16(_Float16 *res, _Float16 pl);
+int setpayloadf128(float128 *res, float128 pl);
+int setpayloadbf16(bfloat16 *res, bfloat16 pl);
+----
+
+Description::
+The `setpayload` functions store in `*res` a positive quiet NaN whose payload is `pl`. `pl` is an integer from 0 to the
+largest payload of the type: 2^51^ − 1 for `double`, 2^22^ − 1 for `float`, 2^62^ − 1 for `long double`, 2^9^ − 1 for
+`_Float16`, 2^111^ − 1 for `float128` and 2^6^ − 1 for `bfloat16`; −0 is taken as 0. Any other `pl`, a negative number,
+one with a fraction, one too large, an infinity or a NaN, stores +0 instead. They raise no exception.
+
+Returns::
+0 when `*res` holds the NaN; non-zero when `pl` is no payload and `*res` holds +0.
+
+See Also::
+`setpayloadsig`, `getpayload`, `nan`
+
+Standard::
+ISO C, from C23; the `f16` and `f128` forms ISO/IEC TS 18661-3; the `bf16` form LLVM.
+
+[.function]
+=== setpayloadsig, setpayloadsigf, setpayloadsigl, setpayloadsigf16, setpayloadsigf128, setpayloadsigbf16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+int setpayloadsig(double *res, double pl);
+int setpayloadsigf(float *res, float pl);
+int setpayloadsigl(long double *res, long double pl);
+int setpayloadsigf16(_Float16 *res, _Float16 pl);
+int setpayloadsigf128(float128 *res, float128 pl);
+int setpayloadsigbf16(bfloat16 *res, bfloat16 pl);
+----
+
+Description::
++
+--
+The `setpayloadsig` functions store in `*res` a positive signaling NaN whose payload is `pl`, an integer from 1 to the
+largest payload of the type, as for `setpayload`: a signaling NaN of payload 0 would be an infinity, so 0 is refused.
+Any other `pl` stores +0 instead. They raise no exception, and the NaN raises none until a later operation uses it.
+
+The header declares `setpayloadsig` as giving a `double`, not an `int`: through that declaration, the value a program
+gets is not the one the function returns, and the program reads whether it succeeded from `*res`, which is right, with
+`isnan`.
+--
+
+Returns::
+0 when `*res` holds the NaN; non-zero when `pl` is no payload and `*res` holds +0.
+
+See Also::
+`setpayload`, `issignaling`, `getpayload`
+
+Standard::
+ISO C, from C23; the `f16` and `f128` forms ISO/IEC TS 18661-3; the `bf16` form LLVM.
+
+[.function]
+=== totalorder, totalorderf, totalorderl, totalorderf16, totalorderf128, totalorderbf16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+int totalorder(const double *x, const double *y);
+int totalorderf(const float *x, const float *y);
+int totalorderl(const long double *x, const long double *y);
+int totalorderf16(const _Float16 *x, const _Float16 *y);
+int totalorderf128(const float128 *x, const float128 *y);
+int totalorderbf16(const bfloat16 *x, const bfloat16 *y);
+----
+
+Description::
++
+--
+The `totalorder` functions tell whether `*x` comes before `*y` in IEEE 754's total order, or is the same encoding. The
+total order sorts every encoding, NaNs too: negative quiet NaNs, negative signaling NaNs, −∞, negative numbers, −0, +0,
+positive numbers, +∞, positive signaling NaNs and positive quiet NaNs, the NaNs of each sign by their payload, farther
+from zero as it grows. So −0 comes before +0, which the operators take as equal.
+
+LLVM compares the encodings as integers of sign and magnitude, so that an x87 non-canonical `long double` takes the
+place its bits give it. As they take pointers, no value is converted on the way, and they raise no exception, even for a
+signaling NaN.
+--
+
+Returns::
+Non-zero when `*x` comes before `*y` or is the same encoding; 0 otherwise.
+
+See Also::
+`totalordermag`, `fmaximum`
+
+Standard::
+ISO C, from C23; the `f16` and `f128` forms ISO/IEC TS 18661-3; the `bf16` form LLVM.
+
+[.function]
+=== totalordermag, totalordermagf, totalordermagl, totalordermagf16, totalordermagf128, totalordermagbf16
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+int totalordermag(const double *x, const double *y);
+int totalordermagf(const float *x, const float *y);
+int totalordermagl(const long double *x, const long double *y);
+int totalordermagf16(const _Float16 *x, const _Float16 *y);
+int totalordermagf128(const float128 *x, const float128 *y);
+int totalordermagbf16(const bfloat16 *x, const bfloat16 *y);
+----
+
+Description::
+The `totalordermag` functions are `totalorder` for the absolute values of `*x` and `*y`: they tell whether `fabs(*x)`
+comes before `fabs(*y)`, or is the same encoding, in IEEE 754's total order. They raise no exception.
+
+Returns::
+Non-zero when the absolute value of `*x` comes before that of `*y`, or is the same; 0 otherwise.
+
+See Also::
+`totalorder`, `fmaximum_mag`
+
+Standard::
+ISO C, from C23; the `f16` and `f128` forms ISO/IEC TS 18661-3; the `bf16` form LLVM.

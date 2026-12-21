@@ -83,3 +83,21 @@ include::clib-time.adoc[]
 include::clib-diag.adoc[]
 
 include::clib-threads.adoc[]
+
+include::clib-trig.adoc[]
+
+include::clib-explog.adoc[]
+
+include::clib-round.adoc[]
+
+include::clib-fmisc.adoc[]
+
+include::clib-narrow.adoc[]
+
+include::clib-complex.adoc[]
+
+include::clib-fenv.adoc[]
+
+include::clib-stdbit.adoc[]
+
+include::clib-stdfix.adoc[]

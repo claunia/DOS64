@@ -1,0 +1,485 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The C library's book: the entries of <fenv.h>.
+
+== Floating-Point Environment Functions
+
+The functions of `<fenv.h>` read and change the floating-point environment: the exception flags, which operations set
+and which stay set until cleared, and the rounding mode. An x86-64 processor has two: the SSE MXCSR, which `float` and
+`double` use, and the x87 control and status words, which `long double` uses. The functions keep both: they clear and
+set the flags in both, `fetestexcept` reads both, and the rounding mode is the same in both. An `fenv_t` holds both, in
+32 bytes; an `fexcept_t` is an `unsigned short` that holds the `FE_` macros. Every exception is masked, so that none
+stops the program: it gives its result, a NaN or an infinity, and sets its flag. A thread starts with the default
+environment, and keeps its own rounding mode and the flags of its MXCSR; the flags of the x87 are those of the whole
+program.
+
+The macros, whose exception values are not those of glibc, so that a program uses their names:
+
+[cols="2,1,5",options="header"]
+|===
+|Macro |Value |Meaning
+|`FE_DIVBYZERO` |`0x01` |A finite number was divided by zero, or a function had a pole.
+|`FE_INEXACT` |`0x02` |A result was rounded.
+|`FE_INVALID` |`0x04` |An operation had no meaningful result, as 0/0, and gave a NaN.
+|`FE_OVERFLOW` |`0x08` |A result was too large for its type.
+|`FE_UNDERFLOW` |`0x10` |A result was too small and lost precision.
+|`FE_DENORM` |`0x20` |LLVM's: an operand was subnormal.
+|`FE_ALL_EXCEPT` |`0x3F` |All of the above.
+|`FE_TONEAREST` |`0` |Rounding to the nearest value, ties to even: the default.
+|`FE_DOWNWARD` |`0x400` |Rounding toward minus infinity.
+|`FE_UPWARD` |`0x800` |Rounding toward plus infinity.
+|`FE_TOWARDZERO` |`0xC00` |Rounding toward zero.
+|===
+
+The compiler takes the environment as fixed unless it is told otherwise: it computes what it can while it compiles, in
+the default rounding mode, and moves or drops operations whose flags no one tests. Code that changes the rounding mode
+or tests the flags puts `#pragma STDC FENV_ACCESS ON` before, at file scope or at the beginning of a block, or is
+compiled with `-ffp-model=strict`. Without it, the example of `fesetround`, compiled with `-O2`, prints 2.0 and -2.0 in
+every mode, as clang computes `rint` while it compiles.
+
+[.function]
+=== feclearexcept
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <fenv.h>
+int feclearexcept(int excepts);
+----
+
+Description::
+The `feclearexcept` function clears the exception flags of `excepts`, a combination of the `FE_` exception macros, in
+both the MXCSR and the x87 status word.
+
+Returns::
+0.
+
+See Also::
+`fetestexcept`, `feraiseexcept`
+
+Standard::
+ISO C, from C99.
+
+[.function]
+=== feraiseexcept
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <fenv.h>
+int feraiseexcept(int excepts);
+----
+
+Description::
+The `feraiseexcept` function raises the exceptions of `excepts`: it sets their flags in the MXCSR, where `fetestexcept`
+finds them. It does no operation that would raise them, so that raising `FE_OVERFLOW` or `FE_UNDERFLOW` does not raise
+`FE_INEXACT` too, and nothing traps, even for an exception a program unmasked in the MXCSR itself.
+
+Returns::
+0.
+
+See Also::
+`feclearexcept`, `fesetexcept`, `fetestexcept`
+
+Standard::
+ISO C, from C99.
+
+[.function]
+=== fetestexcept
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <fenv.h>
+int fetestexcept(int excepts);
+----
+
+Description::
+The `fetestexcept` function tells which of the exceptions of `excepts` have their flag set, in the MXCSR, by the
+operations on `float` and `double`, or in the x87 status word, by those on `long double`. The flags stay set until
+`feclearexcept` clears them. The compiler keeps operations where they are, and does not compute them while it compiles,
+only under `FENV_ACCESS`, as the chapter's introduction says.
+
+Returns::
+The `FE_` macros of `excepts` whose flags are set, combined with `|`; 0 when none is.
+
+See Also::
+`feclearexcept`, `fegetexceptflag`
+
+Example::
++
+[source,c]
+----
+#include <fenv.h>
+#include <stdio.h>
+
+#pragma STDC FENV_ACCESS ON
+
+static double divide(double a, double b) { return a / b; }
+
+int main(void)
+{
+    double q;
+
+    feclearexcept(FE_ALL_EXCEPT);
+    q = divide(1.0, 0.0);
+    printf("1/0 = %f\n", q);
+    if (fetestexcept(FE_DIVBYZERO))
+        printf("FE_DIVBYZERO is set\n");
+    if (!fetestexcept(FE_INVALID))
+        printf("FE_INVALID is not\n");
+    feclearexcept(FE_DIVBYZERO);
+    printf("after feclearexcept: %d\n", fetestexcept(FE_DIVBYZERO) != 0);
+    return 0;
+}
+----
++
+produces the following:
++
+....
+1/0 = inf
+FE_DIVBYZERO is set
+FE_INVALID is not
+after feclearexcept: 0
+....
+
+Standard::
+ISO C, from C99.
+
+[.function]
+=== fegetexceptflag
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <fenv.h>
+int fegetexceptflag(fexcept_t *flagp, int excepts);
+----
+
+Description::
+The `fegetexceptflag` function stores in `*flagp` the state of the exception flags of `excepts`, as `fetestexcept` tells
+it, for `fesetexceptflag` and `fetestexceptflag`. An `fexcept_t` is an `unsigned short`, and holds the `FE_` macros of
+the flags that were set.
+
+Returns::
+0.
+
+See Also::
+`fesetexceptflag`, `fetestexceptflag`
+
+Standard::
+ISO C, from C99.
+
+[.function]
+=== fesetexceptflag
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <fenv.h>
+int fesetexceptflag(const fexcept_t *flagp, int excepts);
+----
+
+Description::
++
+--
+The `fesetexceptflag` function sets the exception flags of `excepts` to the state `fegetexceptflag` stored in `*flagp`,
+without raising the exceptions.
+
+ISO C leaves the other flags as they are. LLVM's library clears every flag first, and then sets those of `*flagp` that
+`excepts` has: the flags that are not in `excepts` are cleared too. A program that must keep them reads them with
+`fetestexcept` before, and sets them again with `fesetexcept`.
+--
+
+Returns::
+0.
+
+See Also::
+`fegetexceptflag`, `fesetexcept`
+
+Standard::
+ISO C, from C99.
+
+[.function]
+=== fetestexceptflag
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <fenv.h>
+int fetestexceptflag(const fexcept_t *flagp, int excepts);
+----
+
+Description::
++
+--
+The `fetestexceptflag` function tells, as ISO C has it, which of the exceptions of `excepts` had their flag set in the
+state `fegetexceptflag` stored in `*flagp`.
+
+LLVM's library gives instead every flag stored in `*flagp`, whether `excepts` has it or not, combined with those of
+`excepts` whose flags are set now, as `fetestexcept` tells. Since an `fexcept_t` holds the `FE_` macros on DOS64, a
+program gets the result of ISO C with `*flagp & excepts`.
+--
+
+Returns::
+The `FE_` macros of the flags stored in `*flagp`, and of those of `excepts` set now, combined with `|`.
+
+See Also::
+`fegetexceptflag`, `fetestexcept`
+
+Standard::
+ISO C, from C23.
+
+[.function]
+=== fesetexcept
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <fenv.h>
+int fesetexcept(int excepts);
+----
+
+Description::
++
+--
+The `fesetexcept` function sets the exception flags of `excepts` without raising the exceptions, in both the MXCSR and
+the x87 status word.
+
+ISO C leaves the other flags as they are. LLVM's library replaces them: after the call, the flags of `excepts` are the
+only ones set. A program that must keep the others calls `fesetexcept(fetestexcept(FE_ALL_EXCEPT) | excepts)`.
+--
+
+Returns::
+0.
+
+See Also::
+`feraiseexcept`, `fesetexceptflag`
+
+Standard::
+ISO C, from C23.
+
+[.function]
+=== fegetround
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <fenv.h>
+int fegetround(void);
+----
+
+Description::
+The `fegetround` function gives the rounding mode, as the MXCSR holds it; `fesetround` keeps the x87 control word in the
+same mode.
+
+Returns::
+`FE_TONEAREST`, `FE_DOWNWARD`, `FE_UPWARD` or `FE_TOWARDZERO`.
+
+See Also::
+`fesetround`
+
+Standard::
+ISO C, from C99.
+
+[.function]
+=== fesetround
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <fenv.h>
+int fesetround(int round);
+----
+
+Description::
+The `fesetround` function sets the rounding mode to `round`, one of the four `FE_` rounding macros, in both the MXCSR,
+for `float` and `double`, and the x87 control word, for `long double`. It is the mode of all operations and conversions,
+and of `rint`, `nearbyint`, `lrint` and their kin. The code that runs in another mode than to nearest must be compiled
+under `FENV_ACCESS`, or the compiler computes what it can while it compiles, in the default mode.
+
+Returns::
+0, or non-zero when `round` is no rounding mode, which leaves the mode as it was.
+
+See Also::
+`fegetround`, `rint`, `nearbyint`
+
+Example::
++
+[source,c]
+----
+#include <fenv.h>
+#include <math.h>
+#include <stdio.h>
+
+#pragma STDC FENV_ACCESS ON
+
+int main(void)
+{
+    static const int   modes[] = {FE_TONEAREST, FE_UPWARD, FE_DOWNWARD,
+                                  FE_TOWARDZERO};
+    static const char *names[] = {"to nearest", "upward", "downward",
+                                  "toward zero"};
+    double             x       = -2.5;
+
+    for (int i = 0; i < 4; i++)
+    {
+        fesetround(modes[i]);
+        printf("%-12s rint(%.1f) = %4.1f", names[i], x, rint(x));
+        printf("  rint(%.1f) = %4.1f\n", -x, rint(-x));
+    }
+    fesetround(FE_TONEAREST);
+    return 0;
+}
+----
++
+produces the following:
++
+....
+to nearest   rint(-2.5) = -2.0  rint(2.5) =  2.0
+upward       rint(-2.5) = -2.0  rint(2.5) =  3.0
+downward     rint(-2.5) = -3.0  rint(2.5) =  2.0
+toward zero  rint(-2.5) = -2.0  rint(2.5) =  2.0
+....
+
+Standard::
+ISO C, from C99.
+
+[.function]
+=== fegetenv
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <fenv.h>
+int fegetenv(fenv_t *envp);
+----
+
+Description::
+The `fegetenv` function stores the floating-point environment in `*envp`: the 28 bytes of the x87 environment, with its
+control and status words, and the MXCSR.
+
+Returns::
+0.
+
+See Also::
+`fesetenv`, `feholdexcept`
+
+Standard::
+ISO C, from C99.
+
+[.function]
+=== fesetenv
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <fenv.h>
+int fesetenv(const fenv_t *envp);
+----
+
+Description::
+The `fesetenv` function makes `*envp` the floating-point environment, the flags included, without raising the
+exceptions. `envp` is what `fegetenv` or `feholdexcept` stored, or `FE_DFL_ENV`, the environment a program and each of
+its threads start with: rounding to nearest, every exception masked and every flag clear, and the x87 computing with its
+64-bit significand, as FNINIT leaves it and with the MXCSR at `0x1F80`.
+
+Returns::
+0.
+
+See Also::
+`fegetenv`, `feupdateenv`
+
+Standard::
+ISO C, from C99.
+
+[.function]
+=== feholdexcept
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <fenv.h>
+int feholdexcept(fenv_t *envp);
+----
+
+Description::
+The `feholdexcept` function stores the floating-point environment in `*envp`, clears every exception flag, and masks
+every exception, so that a computation that raises them goes on; the program then tests them, and `feupdateenv` gives
+the environment back. The exceptions are masked on DOS64 unless a program unmasks them in the MXCSR itself, as
+`<fenv.h>` has no function for it.
+
+Returns::
+0.
+
+See Also::
+`feupdateenv`, `fegetenv`
+
+Standard::
+ISO C, from C99.
+
+[.function]
+=== feupdateenv
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <fenv.h>
+int feupdateenv(const fenv_t *envp);
+----
+
+Description::
+The `feupdateenv` function notes which exception flags are set, makes `*envp` the floating-point environment, as
+`fesetenv` does, and raises the exceptions it noted, as `feraiseexcept` does: the flags of the computation since
+`feholdexcept` are kept, added to those of the environment `feholdexcept` stored.
+
+Returns::
+0.
+
+See Also::
+`feholdexcept`, `fesetenv`
+
+Standard::
+ISO C, from C99.

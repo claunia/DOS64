@@ -43,7 +43,8 @@ install with a program that uses it.
 |`<inttypes.h>` |Converting the greatest integers, and the formats of `printf` and `scanf` for the types of
 `<stdint.h>`.
 |`<locale.h>` |The locale, which is `"C"` alone.
-|`<math.h>` |Mathematical functions, for `float`, `double` and `long double`, and for `_Float16` and `_Float128`.
+|`<math.h>` |Mathematical functions, for `float`, `double` and `long double`, and for `_Float16` and Clang's
+`+__float128+`, which the header calls `float128`, as Clang on DOS64 has no `_Float128`.
 |`<setjmp.h>` |`setjmp` and `longjmp`.
 |`<signal.h>` |The signals' names and types only: see <<_what_the_library_leaves_out>>.
 |`<stdbit.h>` |C23's bit functions: counting, finding and rounding bits.

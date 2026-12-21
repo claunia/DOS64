@@ -1,0 +1,572 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The narrowing arithmetic functions of <math.h>, from ISO/IEC TS 18661 and C23.
+
+== Narrowing Arithmetic Functions
+
+The narrowing functions of `<math.h>` add, subtract, multiply, divide, multiply and add, or take the square root of
+arguments of one type, and round the exact result once to a narrower type. Written as `(float)(x {plus} y)` with
+`double` operands, a sum is rounded twice, to `double` and then to `float`, and the second rounding goes the wrong way
+when the first leaves a value halfway between two `float` values: `fadd(x, y)` gives the `float` nearest to the exact
+sum, as IEEE 754 asks of its operations whose result format differs from their operands. The prefix of a name gives the
+type of the result, `f`, `d`, `f16` or `bf16`, and its suffix the type of the arguments: none for `double`, `f` for
+`float`, `l` for `long double` and `f128` for `float128`; no form has arguments as narrow as its result. LLVM computes
+the exact result with integer arithmetic and rounds it in the rounding direction `fesetround` sets. On DOS64
+`math_errhandling` is `MATH_ERRNO | MATH_ERREXCEPT`: a rounded result raises `FE_INEXACT`, a result too large for the
+narrower type gives an infinity, or its largest finite value when the rounding direction goes toward zero, and raises
+`FE_OVERFLOW`, and a tiny one that is not exact raises `FE_UNDERFLOW`, both setting `errno` to `ERANGE`. A signaling NaN
+argument raises `FE_INVALID`; any NaN argument gives a quiet NaN of its sign, which keeps the high bits of its payload.
+
+[cols="1,2,5",options="header"]
+|===
+|Letters |Type |Format on DOS64
+|`f` |`float` |IEEE 754 binary32: 24 bits of significand, exponents to 127.
+|`d`, none |`double` |IEEE 754 binary64: 53 bits of significand, exponents to 1023.
+|`l` |`long double` |The x87's 80-bit extended precision: 64 bits of significand, exponents to 16383.
+|`f128` |`float128` |IEEE 754 binary128: 113 bits of significand, exponents to 16383. `float128` is the name
+`<math.h>` gives to Clang's `+__float128+`, as Clang does not know C23's `_Float128` keyword; the processor has no
+instructions for it, and the compiler's run-time library does its arithmetic in software.
+|`f16` |`_Float16` |IEEE 754 binary16: 11 bits of significand, exponents to 15, values to 65504. The processor
+only stores it: Clang computes with it in `float`, and the library in software.
+|`bf16` |bfloat16 |The high 16 bits of a `float`: its sign, its 8-bit exponent, 7 bits of fraction. `<math.h>`
+declares neither the type nor its functions: see `bf16add`.
+|===
+
+[.function]
+=== fadd, faddl, faddf128, daddl, daddf128, f16add, f16addf, f16addl, f16addf128
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+float fadd(double x, double y);
+float faddl(long double x, long double y);
+float faddf128(float128 x, float128 y);
+double daddl(long double x, long double y);
+double daddf128(float128 x, float128 y);
+_Float16 f16add(double x, double y);
+_Float16 f16addf(float x, float y);
+_Float16 f16addl(long double x, long double y);
+_Float16 f16addf128(float128 x, float128 y);
+----
+
+Description::
+These functions give the sum of `x` and `y`, rounded once to the type of their result. The sum of two zeros of opposite
+signs, or of two opposite values, is +0, or -0 when the rounding direction is `FE_DOWNWARD`; the sum of an infinity and
+a finite value is that infinity.
+
+Returns::
+The sum, rounded to the type of the result.
+
+Errors::
+An infinity added to the opposite infinity gives a NaN and raises `FE_INVALID`, without setting `errno`. Other results
+are rounded as the chapter's introduction says.
+
+See Also::
+`fsub`, `fma`, `bf16add`
+
+Example::
++
+[source,c]
+----
+#include <math.h>
+#include <stdio.h>
+
+int main(void)
+{
+    double x = 1.0;
+    double y = 0x1.000000001p-24;
+
+    printf("(float)(x + y) = %.9g\n", (float)(x + y));
+    printf("fadd(x, y)     = %.9g\n", fadd(x, y));
+    return 0;
+}
+----
++
+produces the following:
++
+....
+(float)(x + y) = 1
+fadd(x, y)     = 1.00000012
+....
+
+Standard::
+ISO C, from C23: `fadd`, `faddl`, `daddl`; ISO/IEC TS 18661-3, in C23's Annex X: `f16addf128`; LLVM: the others.
+
+[.function]
+=== bf16add, bf16addf, bf16addl, bf16addf128
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+#include <stdint.h>
+
+/* Declared by the program, not by <math.h> */
+uint16_t bf16add(double x, double y);
+uint16_t bf16addf(float x, float y);
+uint16_t bf16addl(long double x, long double y);
+uint16_t bf16addf128(float128 x, float128 y);
+----
+
+Description::
++
+--
+These functions are in the library, but `<math.h>` does not declare them: LLVM gives them its own C{pp} type for
+bfloat16, a structure of one `uint16_t`, which C does not have. Under DOS64's calling convention such a structure comes
+back in a register as the `uint16_t` does, so a program declares the functions it calls with `uint16_t` results, as the
+synopsis shows, and gets the bits of the bfloat16 value; shifted 16 bits to the left they are the bits of the `float` of
+the same value. Clang's own `+__bf16+` type does not do: a function returning `+__bf16+` gives it back in an SSE
+register, where these functions leave nothing.
+
+The functions give the sum of `x` and `y`, rounded once to bfloat16, as `fadd` does to `float`.
+--
+
+Returns::
+The bits of the sum, rounded to bfloat16.
+
+Errors::
+As for `fadd`.
+
+See Also::
+`fadd`
+
+Example::
++
+[source,c]
+----
+#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+uint16_t bf16add(double x, double y);
+
+static float bf16_to_float(uint16_t b)
+{
+    uint32_t bits = (uint32_t)b << 16;
+    float f;
+
+    memcpy(&f, &bits, sizeof f);
+    return f;
+}
+
+int main(void)
+{
+    uint16_t b = bf16add(1.0, 0.01);
+
+    printf("%#06x = %g\n", b, bf16_to_float(b));
+    return 0;
+}
+----
++
+produces the following:
++
+....
+0x3f81 = 1.00781
+....
+
+Standard::
+LLVM.
+
+[.function]
+=== fsub, fsubl, fsubf128, dsubl, dsubf128, f16sub, f16subf, f16subl, f16subf128
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+float fsub(double x, double y);
+float fsubl(long double x, long double y);
+float fsubf128(float128 x, float128 y);
+double dsubl(long double x, long double y);
+double dsubf128(float128 x, float128 y);
+_Float16 f16sub(double x, double y);
+_Float16 f16subf(float x, float y);
+_Float16 f16subl(long double x, long double y);
+_Float16 f16subf128(float128 x, float128 y);
+----
+
+Description::
+These functions give the difference of `x` and `y`, `x` less `y`, rounded once to the type of their result. The
+difference of two equal values, or of two zeros of the same sign, is +0, or -0 when the rounding direction is
+`FE_DOWNWARD`.
+
+Returns::
+The difference, rounded to the type of the result.
+
+Errors::
+An infinity less the same infinity gives a NaN and raises `FE_INVALID`, without setting `errno`. Other results are
+rounded as the chapter's introduction says.
+
+See Also::
+`fadd`, `bf16sub`
+
+Standard::
+ISO C, from C23: `fsub`, `fsubl`, `dsubl`; ISO/IEC TS 18661-3, in C23's Annex X: `f16subf128`; LLVM: the others.
+
+[.function]
+=== bf16sub, bf16subf, bf16subl, bf16subf128
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+#include <stdint.h>
+
+/* Declared by the program, not by <math.h> */
+uint16_t bf16sub(double x, double y);
+uint16_t bf16subf(float x, float y);
+uint16_t bf16subl(long double x, long double y);
+uint16_t bf16subf128(float128 x, float128 y);
+----
+
+Description::
++
+--
+`<math.h>` does not declare these functions: a program declares the ones it calls with `uint16_t` results, as `bf16add`
+explains.
+
+The functions give the difference of `x` and `y`, rounded once to bfloat16, as `fsub` does to `float`.
+--
+
+Returns::
+The bits of the difference, rounded to bfloat16.
+
+Errors::
+As for `fsub`.
+
+See Also::
+`fsub`, `bf16add`
+
+Standard::
+LLVM.
+
+[.function]
+=== fmul, fmull, fmulf128, dmull, dmulf128, f16mul, f16mulf, f16mull, f16mulf128
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+float fmul(double x, double y);
+float fmull(long double x, long double y);
+float fmulf128(float128 x, float128 y);
+double dmull(long double x, long double y);
+double dmulf128(float128 x, float128 y);
+_Float16 f16mul(double x, double y);
+_Float16 f16mulf(float x, float y);
+_Float16 f16mull(long double x, long double y);
+_Float16 f16mulf128(float128 x, float128 y);
+----
+
+Description::
+These functions give the product of `x` and `y`, rounded once to the type of their result. The sign of a zero or
+infinite product is the exclusive or of the signs of `x` and `y`.
+
+Returns::
+The product, rounded to the type of the result.
+
+Errors::
+A zero multiplied by an infinity gives a NaN, raises `FE_INVALID` and sets `errno` to `EDOM`. Other results are rounded
+as the chapter's introduction says.
+
+See Also::
+`fdiv`, `ffma`, `bf16mul`
+
+Example::
++
+[source,c]
+----
+#include <errno.h>
+#include <math.h>
+#include <stdio.h>
+
+int main(void)
+{
+    _Float16 h = f16mul(0.1, 3.0);
+
+    printf("0.1 * 3   = %.6g\n", (double)h);
+    errno = 0;
+    h = f16mul(300.0, 300.0);
+    printf("300 * 300 = %g%s\n", (double)h,
+           errno == ERANGE ? ", ERANGE" : "");
+    return 0;
+}
+----
++
+produces the following:
++
+....
+0.1 * 3   = 0.300049
+300 * 300 = inf, ERANGE
+....
+
+Standard::
+ISO C, from C23: `fmul`, `fmull`, `dmull`; ISO/IEC TS 18661-3, in C23's Annex X: `f16mulf128`; LLVM: the others.
+
+[.function]
+=== bf16mul, bf16mulf, bf16mull, bf16mulf128
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+#include <stdint.h>
+
+/* Declared by the program, not by <math.h> */
+uint16_t bf16mul(double x, double y);
+uint16_t bf16mulf(float x, float y);
+uint16_t bf16mull(long double x, long double y);
+uint16_t bf16mulf128(float128 x, float128 y);
+----
+
+Description::
++
+--
+`<math.h>` does not declare these functions: a program declares the ones it calls with `uint16_t` results, as `bf16add`
+explains.
+
+The functions give the product of `x` and `y`, rounded once to bfloat16, as `fmul` does to `float`.
+--
+
+Returns::
+The bits of the product, rounded to bfloat16.
+
+Errors::
+As for `fmul`.
+
+See Also::
+`fmul`, `bf16add`
+
+Standard::
+LLVM.
+
+[.function]
+=== fdiv, fdivl, fdivf128, ddivl, ddivf128, f16div, f16divf, f16divl, f16divf128
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+float fdiv(double x, double y);
+float fdivl(long double x, long double y);
+float fdivf128(float128 x, float128 y);
+double ddivl(long double x, long double y);
+double ddivf128(float128 x, float128 y);
+_Float16 f16div(double x, double y);
+_Float16 f16divf(float x, float y);
+_Float16 f16divl(long double x, long double y);
+_Float16 f16divf128(float128 x, float128 y);
+----
+
+Description::
+These functions give the quotient of `x` divided by `y`, rounded once to the type of their result. The sign of a zero or
+infinite quotient is the exclusive or of the signs of `x` and `y`; a finite `x` divided by an infinity gives a zero.
+
+Returns::
+The quotient, rounded to the type of the result.
+
+Errors::
+A non-zero `x` divided by a zero gives an infinity and raises `FE_DIVBYZERO`, without setting `errno`. An infinity
+divided by an infinity gives a NaN, raises `FE_INVALID` and sets `errno` to `EDOM`; a zero divided by a zero gives a NaN
+and raises `FE_INVALID`, without setting `errno`. Other results are rounded as the chapter's introduction says.
+
+See Also::
+`fmul`, `bf16div`
+
+Standard::
+ISO C, from C23: `fdiv`, `fdivl`, `ddivl`; ISO/IEC TS 18661-3, in C23's Annex X: `f16divf128`; LLVM: the others.
+
+[.function]
+=== bf16div, bf16divf, bf16divl, bf16divf128
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+#include <stdint.h>
+
+/* Declared by the program, not by <math.h> */
+uint16_t bf16div(double x, double y);
+uint16_t bf16divf(float x, float y);
+uint16_t bf16divl(long double x, long double y);
+uint16_t bf16divf128(float128 x, float128 y);
+----
+
+Description::
++
+--
+`<math.h>` does not declare these functions: a program declares the ones it calls with `uint16_t` results, as `bf16add`
+explains.
+
+The functions give the quotient of `x` divided by `y`, rounded once to bfloat16, as `fdiv` does to `float`.
+--
+
+Returns::
+The bits of the quotient, rounded to bfloat16.
+
+Errors::
+As for `fdiv`.
+
+See Also::
+`fdiv`, `bf16add`
+
+Standard::
+LLVM.
+
+[.function]
+=== ffma, ffmal, ffmaf128, dfmal, dfmaf128, f16fma, f16fmaf, f16fmal, f16fmaf128
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+float ffma(double x, double y, double z);
+float ffmal(long double x, long double y, long double z);
+float ffmaf128(float128 x, float128 y, float128 z);
+double dfmal(long double x, long double y, long double z);
+double dfmaf128(float128 x, float128 y, float128 z);
+_Float16 f16fma(double x, double y, double z);
+_Float16 f16fmaf(float x, float y, float z);
+_Float16 f16fmal(long double x, long double y, long double z);
+_Float16 f16fmaf128(float128 x, float128 y, float128 z);
+----
+
+Description::
++
+--
+These functions give `x` multiplied by `y`, plus `z`, computed as one operation and rounded once to the type of their
+result: neither the product nor the sum is rounded on the way, as `fma` does for one type.
+
+When one of `x` and `y` is zero, or an argument is infinite or a NaN, LLVM computes `x * y {plus} z` in the type of the
+arguments and converts it. When `z` alone is zero, it does the same, and the product is then rounded twice, to the type
+of the arguments and then to that of the result: the result can be one unit in the last place from the nearest, and a
+product too large for the type of the result raises `FE_OVERFLOW` without setting `errno`.
+--
+
+Returns::
+The value of `x * y {plus} z`, rounded to the type of the result.
+
+Errors::
+A zero multiplied by an infinity, or an infinite product added to the opposite infinity, gives a NaN, and raises
+`FE_INVALID` for the `double` and `long double` arguments, which the processor computes, but not for the `float128`
+arguments, which are computed in software; `errno` is not set. Other results are rounded as the chapter's introduction
+says.
+
+See Also::
+`fma`, `fmul`, `fadd`, `bf16fma`
+
+Standard::
+ISO C, from C23: `ffma`, `ffmal`, `dfmal`; ISO/IEC TS 18661-3, in C23's Annex X: `f16fmaf128`; LLVM: the others.
+
+[.function]
+=== bf16fma, bf16fmaf, bf16fmal, bf16fmaf128
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+#include <stdint.h>
+
+/* Declared by the program, not by <math.h> */
+uint16_t bf16fma(double x, double y, double z);
+uint16_t bf16fmaf(float x, float y, float z);
+uint16_t bf16fmal(long double x, long double y, long double z);
+uint16_t bf16fmaf128(float128 x, float128 y, float128 z);
+----
+
+Description::
++
+--
+`<math.h>` does not declare these functions: a program declares the ones it calls with `uint16_t` results, as `bf16add`
+explains.
+
+The functions give `x` multiplied by `y`, plus `z`, rounded once to bfloat16, as `ffma` does to `float`, with the same
+exception when `z` alone is zero.
+--
+
+Returns::
+The bits of `x * y {plus} z`, rounded to bfloat16.
+
+Errors::
+As for `ffma`.
+
+See Also::
+`ffma`, `bf16add`
+
+Standard::
+LLVM.
+
+[.function]
+=== fsqrt, fsqrtl, fsqrtf128, dsqrtl, dsqrtf128, f16sqrt, f16sqrtf, f16sqrtl, f16sqrtf128
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <math.h>
+float fsqrt(double x);
+float fsqrtl(long double x);
+float fsqrtf128(float128 x);
+double dsqrtl(long double x);
+double dsqrtf128(float128 x);
+_Float16 f16sqrt(double x);
+_Float16 f16sqrtf(float x);
+_Float16 f16sqrtl(long double x);
+_Float16 f16sqrtf128(float128 x);
+----
+
+Description::
+These functions give the square root of `x`, rounded once to the type of their result. The square root of +0 is +0, of
+-0 is -0, and of positive infinity is positive infinity. There is no bfloat16 form.
+
+Returns::
+The square root, rounded to the type of the result, or a NaN for a negative `x`.
+
+Errors::
+A negative `x`, negative infinity included, gives a NaN without raising `FE_INVALID` or setting `errno`, which ISO C
+would have them do. Other results are rounded as the chapter's introduction says.
+
+See Also::
+`sqrt`, `fdiv`
+
+Standard::
+ISO C, from C23: `fsqrt`, `fsqrtl`, `dsqrtl`; ISO/IEC TS 18661-3, in C23's Annex X: `f16sqrtf128`; LLVM: the others.
