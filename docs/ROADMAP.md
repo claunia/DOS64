@@ -1852,22 +1852,42 @@ dialogs, events and resources, as a modern API of its own. It keeps none of GEM'
 ported to it by changing its calls, which is expected. It grows from MAXVIEW's own drawing and controls (D251), and
 MAXVIEW becomes its first program. GEM's sources, released under the GPL, may be read as a reference for what the VDI
 and the AES do. It depends on M20: programs that share the screen are run with its coroutines, and it reads the
-keyboard through its key events.
+keyboard through its key events. It keeps GEM's look without GEM's limits (D269): true colour, the display's own
+resolution at a whole-number scale, outline fonts through stb_truetype beside bitmap ones, colour icons, and MAXVIEW's
+colour schemes as themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the SDK's runtime.
 
 - [ ] The design, in the decision log: the layers (drawing, windows and events, controls and resources), the API's
-      shape and names, how a program is told what to redraw, the coordinates, colours and fonts, how several
+      shape and names, how a program is told what to redraw, the coordinates, colours and fonts within D269, how several
       programs and accessories share the screen with M20's coroutines when DOS64 runs one program at a time, and
       what of the VDI and the AES is left out, each with its reason
 - [ ] The library: MAXVIEW's drawing, controls, screen and input code (`gfx`, `ui`, `screen`, `input`) moved from
-      `apps/maxview` to `lib/sapphire` under Sapphire's names, with its public header in the SDK, its unit tests, and
-      MAXVIEW built on it with nothing changed in what it shows
+      `apps/maxview` to `lib/sapphire` under Sapphire's names and the SDK runtime's licence (D269), with its public
+      header in the SDK, its unit tests, and MAXVIEW built on it with nothing changed in what it shows
+- [ ] True colour and the display's resolution (D269): colours as red, green, blue and alpha in every call, surfaces
+      in the display's format or indexed with a palette, blending by alpha; drawing on the native mode in Sapphire's
+      pixels, the display's times the scale, chosen from the display's size and pixels (EDID when known), bitmaps
+      and patterns repeated by it and lines, curves and images at the display's pixels; the scale's page in
+      CONFIGURE and its HELP topic
 - [ ] Drawing, what the VDI has and MAXVIEW's lacks: any graphics mode DOS64 has and its colour depth, not only
       640x480 in 16 colours, with the palette; bitmaps off the screen to draw on and copy from, with the logic
       operations and transparency; lines with styles, widths and ends; polylines, arcs, ellipses, pie slices and
       rounded boxes; filled polygons, flood fill, fill patterns and a program's own; the writing modes (replace,
-      transparent, XOR, reverse transparent); clipping; colour icons and images; the mouse pointer's shapes
-- [ ] Text: fonts loaded from files, in sizes, with the effects (bold, light, italic, underlined, outlined), rotated
-      by right angles, aligned and justified, measured before it is drawn, in the code page and in UTF-8
+      transparent, XOR, reverse transparent); clipping; images; the mouse pointer's shapes
+- [ ] Colour icons: in colour with alpha, in several sizes, the nearest drawn and the others scaled, where GEM's were
+      one colour on a mask; GEM's own, from a `.RSC` file, in two colours
+- [ ] Text: bitmap fonts, the console's in the code page and others in GEM's style, and outline fonts, TrueType and
+      OpenType, drawn by stb_truetype (MIT or public domain, imported in `third_party/stb`) with grey edges and
+      `GPOS` kerning; a font's tables checked before stb_truetype reads them, the check fuzzed on the host with
+      libFuzzer and a corrupt font refused, not crashing; fonts in sizes, with the effects (bold, light, italic,
+      underlined, outlined), rotated by right angles, aligned and justified, measured before it is drawn, in the code
+      page and in UTF-8
+- [ ] Fonts that come with DOS64: free fonts in the style of GEM's system font and of GEM/3's Swiss and Dutch, found,
+      downloaded and imported in `third_party` with their origin, version and licence, or GEM-style bitmap fonts where
+      no free outline one is close enough; compared on the screen with the bitmap fonts at scales 1, 2 and 3, with
+      screenshots and what was seen written down, and the default for menus and dialogs chosen from it
+- [ ] Themes: MAXVIEW's colour schemes (GEM's palette, DR DOS 6's eight colour sets, fills and frames) moved into
+      Sapphire as themes, one chosen for the whole of DOS64 and used by every program, set by CONFIGURE's page and by
+      MAXVIEW's Color Schemes dialog, with HELP; a theme may give any colour, not only GEM's 16
 - [ ] Windows: any number of them, overlapping, each a program's, with their parts (title, close, full, move, size,
       scroll bars and arrows, information line) and the desktop behind; the visible rectangles a program redraws
       in; moving, sizing, topping and closing by mouse and by keyboard
@@ -2135,8 +2155,8 @@ line in the SDK's README, and a test or sample program run in a LEMU scenario; a
 - [ ] libpng (libpng license), libjpeg-turbo (IJG and BSD-3-Clause, its SIMD with the SDK's NASM), giflib (MIT) and
       libwebp (BSD-3-Clause); and the stb headers (MIT or public domain), `stb_image`, `stb_image_write`,
       `stb_truetype` and `stb_vorbis`, for programs that want one header
-- [ ] FreeType (FreeType License) and HarfBuzz (MIT): scalable fonts and text shaping for Sapphire's programs and
-      ports, FreeType built with zlib, libpng and Brotli
+- [ ] FreeType (FreeType License) and HarfBuzz (MIT): hinted fonts and text shaping for the programs and ports that
+      need more than Sapphire's stb_truetype (D269), FreeType built with zlib, libpng and Brotli
 - [ ] libogg, libvorbis and FLAC (BSD-3-Clause), Opus and opusfile (BSD-3-Clause), and dr_libs (MIT-0 or public
       domain) for MP3 and WAV: decoding the sound programs play through `DOS64_SYS_AUDIO_*` (M16)
 - [ ] libxmp (MIT): MOD, S3M, XM, IT and the other tracker modules, for games and players
