@@ -25,8 +25,11 @@ project(usbnet LANGUAGES C)
 set(linux "${CMAKE_CURRENT_SOURCE_DIR}/../linux")
 
 # USBNET.SYS takes the USB network classes, IPHETH.SYS iPhones, and each vendor's module its chips. All link the
-# common part, usbnet.c; IPHETH.SYS also iPhones' protocols, iphone.c, lockdown.c, plist.c and usbmux.c.
-foreach(module usbnet:classes ipheth:ipheth,iphone,lockdown,plist,usbmux asix:asix ax88179:ax88179 rtl8152:rtl8152)
+# common part, usbnet.c; IPHETH.SYS also iPhones' protocols, iphone.c, lockdown.c, pairing.c, plist.c,
+# random.c and usbmux.c, with the SDK's libmbedtls_driver (D288).
+set(ipheth ipheth,iphone,lockdown,pairing,plist,random,usbmux)
+
+foreach(module usbnet:classes ipheth:${ipheth} asix:asix ax88179:ax88179 rtl8152:rtl8152)
     string(REPLACE ":" ";" module "${module}")
     list(GET module 0 target)
     list(GET module 1 sources)
@@ -38,3 +41,7 @@ foreach(module usbnet:classes ipheth:ipheth,iphone,lockdown,plist,usbmux asix:as
     string(TOUPPER ${target} name)
     set_target_properties(${target} PROPERTIES OUTPUT_NAME ${name} SUFFIX ".SYS" C_STANDARD 17)
 endforeach()
+
+target_compile_definitions(ipheth PRIVATE "MBEDTLS_CONFIG_FILE=<mbedtls/driver_tls_config.h>")
+target_compile_options(ipheth PRIVATE -ffreestanding -mno-stack-arg-probe)
+target_link_libraries(ipheth PRIVATE mbedtls_driver)

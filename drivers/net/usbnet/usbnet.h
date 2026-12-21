@@ -190,4 +190,7 @@ extern const struct usbnet_module usbnet_module;
 bool iphone_probe(dos64_usb_device *usb, const dos64_usb_interface *interface);
 void iphone_disconnect(dos64_usb_device *usb);
 
+/** IPHETH.SYS's random bytes, as mbedTLS's generators give them (random.c): 0, or an error. */
+int iphone_random(void *context, unsigned char *out, size_t length);
+
 #endif

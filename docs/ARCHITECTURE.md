@@ -5262,3 +5262,11 @@ FACEFACE, so the iPhone's is not checked, as usbmuxd does not check it. Connecti
 from the host's port, from 1, answered with SYN and ACK, data under ACK alone and acknowledged at once, a window of 128
 KiB sent shifted right by 8, and anything but ACK ending the connection with RST. Nothing in it waits: the driver's
 deferred work runs it, as the kernel's waits and system calls come.
+
+Pairing makes two RSA keys of 2048 bits and three certificates with mbedTLS, in the driver: the SDK's
+`libmbedtls_driver`, configured by `driver_tls_config.h`, adds to the drivers' primitives RSA and its key generation,
+elliptic curves, X.509 read and written, a CTR_DRBG the driver seeds from `dos64k_random()` and a TLS 1.2 client,
+without the 128-bit division that drivers have no runtime for, and with its own `snprintf`, as the kernel exports none
+that takes a `va_list`. A driver links it alone, its structures differing from `libmbedcrypto_driver`'s. The
+certificates are named, DOS64 Root, DOS64 Host and iPhone, as libimobiledevice's are not, because mbedTLS reads no
+certificate without a name, and the session's TLS reads the host's. Both keys take some 1.2 seconds under KVM.

@@ -27,6 +27,7 @@
  */
 
 #include "lockdown.h"
+#include "pairing.h"
 #include "usbmux.h"
 #include "usbnet.h"
 
@@ -40,6 +41,7 @@ enum step
     STEP_UDID,
     STEP_NAME,
     STEP_VERSION,
+    STEP_KEY,
     STEP_DONE,
 };
 
@@ -143,11 +145,60 @@ static bool ask(struct iphone *p)
             return lockdown_get_value(&p->lockdown, NULL, "DeviceName");
         case STEP_VERSION:
             return lockdown_get_value(&p->lockdown, NULL, "ProductVersion");
+        case STEP_KEY:
+            return lockdown_get_value(&p->lockdown, NULL, "DevicePublicKey");
         case STEP_DONE:
             break;
     }
 
     return true;
+}
+
+/** "YYYYMMDDhhmmss" of @p t, @p years later. */
+static void certificate_date(char out[15], const dos64_date_time *t, int years)
+{
+    dos64k_format(out, 15, "%04u%02u%02u%02u%02u%02u", (unsigned)(t->year + years), t->month, t->day, t->hour,
+                  t->minute, t->second);
+}
+
+/** Makes a pairing record for the iPhone whose DevicePublicKey is in @p reply's Value, and says how long it took. */
+static void make_record(struct iphone *p, const plist_node *reply)
+{
+    const plist_node *value = plist_get(reply, "Value");
+    dos64_date_time   now;
+    char              not_before[15], not_after[15];
+
+    if(!value || value->type != PLIST_DATA)
+    {
+        dos64k_log("%s: the iPhone gives no DevicePublicKey", p->name);
+        return;
+    }
+
+    if(!dos64k_date_time(&now)) now = (dos64_date_time){2026, 1, 1, 0, 0, 0};
+
+    // A day earlier, as the clock is local time and the iPhone's UTC.
+    if(now.day > 1)
+        now.day--;
+    else
+        now.month = now.month > 1 ? now.month - 1 : 12, now.day = 28, now.year -= now.month == 12;
+
+    certificate_date(not_before, &now, 0);
+    certificate_date(not_after, &now, 10);
+
+    pairing_record *record = dos64k_alloc(sizeof(*record));
+    uint64_t        start  = dos64k_ticks();
+
+    if(!record) return;
+
+    int r = pairing_make(record, value->data, value->length, not_before, not_after, iphone_random, NULL);
+
+    if(r)
+        dos64k_log("%s: the pairing keys could not be made: mbedTLS error -0x%04x", p->name, (unsigned)-r);
+    else
+        dos64k_log("%s: pairing keys made in %llu ms, the device's certificate %u bytes", p->name,
+                   (unsigned long long)(dos64k_ticks() - start), (unsigned)strlen(record->device_certificate));
+
+    dos64k_free(record);
 }
 
 static void lockdown_answered(void *context, const char *request, const plist_node *reply, const char *error)
@@ -181,6 +232,9 @@ static void lockdown_answered(void *context, const char *request, const plist_no
         case STEP_VERSION:
             set_text(p->version, sizeof(p->version), value);
             dos64k_log("%s: iPhone \"%s\", iOS %s, UDID %s", p->name, p->device_name, p->version, p->udid);
+            break;
+        case STEP_KEY:
+            make_record(p, reply);
             break;
         case STEP_DONE:
             return;
