@@ -1,0 +1,20 @@
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see <https://llvm.org/LICENSE.txt>.
+
+std::text_encoding::environment() and locale::encoding() are UTF-8 on DOS64, the encoding of its text in every
+locale. libc++ knew no way to find DOS64's and gave unknown.
+
+--- a/include/__locale_dir/support/dos64.h
++++ b/include/__locale_dir/support/dos64.h
+@@ -68,7 +68,8 @@
+ 
+ inline _LIBCPP_HIDE_FROM_ABI __lconv_t* __localeconv(__locale_t&) { return std::localeconv(); }
+ 
+-inline _LIBCPP_HIDE_FROM_ABI const char* __get_locale_encoding(__locale_t) { return nullptr; }
++// DOS64's text is UTF-8, in every locale.
++inline _LIBCPP_HIDE_FROM_ABI const char* __get_locale_encoding(__locale_t) { return "UTF-8"; }
+ #endif // _LIBCPP_BUILDING_LIBRARY
+ 
+ //

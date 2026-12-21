@@ -1,0 +1,49 @@
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see <https://llvm.org/LICENSE.txt>.
+
+std::filesystem's file times on DOS64 are UTC, as file_clock's are. DOS keeps a file's times as local time, in
+DOS64's zone, and libc++ took them as UTC, so that last_write_time() was off by the zone's offset from
+file_clock::now(), and setting one was off the other way. They are converted now with dos64_convert_time(), at the
+offset in force at the time (D257), as the C library's stat() does.
+
+--- a/src/filesystem/time_utils.h
++++ b/src/filesystem/time_utils.h
+@@ -115,8 +115,9 @@
+   uintmax_t st_size;
+ };
+ 
+-// DOS64's times are a date and a time of day, which libc++ counts from the
+-// epoch as the C library's clock does, without a time zone.
++// DOS64's times are a date and a time of day, local time in DOS64's zone,
++// which libc++ counts from the epoch in UTC, as file_clock does, at the
++// offset in force then (D257), as the C library's stat() does.
+ inline int64_t dos64_days_from_civil(int64_t year, unsigned month, unsigned day) {
+   year -= month <= 2;
+   const int64_t era         = (year >= 0 ? year : year - 399) / 400;
+@@ -130,15 +131,20 @@
+   TimeSpec ts = {};
+   if (time.year == 0)
+     return ts;
+-  ts.tv_sec  = dos64_days_from_civil(time.year, time.month, time.day) * 86400 + time.hour * 3600 + time.minute * 60 +
+-              time.second;
++  dos64_zone_time zone = {};
++  zone.local = dos64_days_from_civil(time.year, time.month, time.day) * 86400 + time.hour * 3600 + time.minute * 60 +
++               time.second;
++  ts.tv_sec  = dos64_convert_time(&zone, DOS64_CONVERT_FROM_LOCAL) < 0 ? zone.local : zone.utc;
+   ts.tv_nsec = time.hundredths * 10000000L;
+   return ts;
+ }
+ 
+ inline dos64_time timespec_to_dos64(TimeSpec ts) {
+-  int64_t days    = ts.tv_sec / 86400;
+-  int64_t seconds = ts.tv_sec % 86400;
++  dos64_zone_time zone = {};
++  zone.utc             = ts.tv_sec;
++  const int64_t local  = dos64_convert_time(&zone, DOS64_CONVERT_FROM_UTC) < 0 ? ts.tv_sec : zone.local;
++  int64_t days         = local / 86400;
++  int64_t seconds      = local % 86400;
+   if (seconds < 0) {
+     seconds += 86400;
+     days--;

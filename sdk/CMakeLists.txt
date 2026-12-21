@@ -201,6 +201,9 @@ ExternalProject_Add(sdk-builtins
         -DCOMPILER_RT_BUILD_GWP_ASAN=OFF
         -DCOMPILER_RT_DEFAULT_TARGET_ONLY=ON
         -DCOMPILER_RT_BAREMETAL_BUILD=ON
+        # The __atomic_* calls Clang makes for atomics of 16 bytes or more, which the x86-64 baseline cannot make
+        # without a lock: atomic.c, on a table of spinlocks, which no thread holds across a switch (D084).
+        -DCOMPILER_RT_EXCLUDE_ATOMIC_BUILTIN=OFF
         -DHAVE_UNWIND_H=OFF
         -DLLVM_ENABLE_PER_TARGET_RUNTIME_DIR=OFF
         "-DCOMPILER_RT_INSTALL_LIBRARY_DIR=${DOS64_SYSROOT}/lib"
@@ -219,6 +222,7 @@ ExternalProject_Add(sdk-libdos64
     DEPENDS sdk-libc)
 
 # libunwind takes Windows x64's registers and calling convention, which DOS64 programs share, with DWARF unwind tables.
+# Its symbols are hidden, as on Windows: else every C++ DLL would export libunwind's API (D277).
 ExternalProject_Add(sdk-libunwind
     SOURCE_DIR "${llvm_source}/runtimes"
     BINARY_DIR "${DOS64_SDK_DIR}/libunwind-build"
@@ -229,14 +233,16 @@ ExternalProject_Add(sdk-libunwind
         -DLIBUNWIND_ENABLE_STATIC=ON
         -DLIBUNWIND_ENABLE_THREADS=OFF
         -DLIBUNWIND_USE_COMPILER_RT=ON
+        -DLIBUNWIND_HIDE_SYMBOLS=ON
         -DLIBUNWIND_INCLUDE_TESTS=OFF
         -DLLVM_INCLUDE_TESTS=OFF
     BUILD_ALWAYS ON
     INSTALL_BYPRODUCTS "${DOS64_SYSROOT}/lib/libunwind.a"
     DEPENDS sdk-libc sdk-builtins)
 
-# libc++ and libc++abi on LLVM libc: static, with threads on DOS64's cooperative ones (D084), the file system and a
-# random device (RANDOM$), and without time zones or wide characters, which DOS64's C library does not offer yet.
+# libc++ and libc++abi on LLVM libc: static, with threads on DOS64's cooperative ones (D084, D113), the file system
+# with DOS paths (D088), a random device (RANDOM$), wide characters (D121) and the time zone database (D275). type_info
+# objects compare by name, as on Windows, as each image, program or DLL, has its own copy of a type's (D277).
 ExternalProject_Add(sdk-libcxx
     SOURCE_DIR "${llvm_source}/runtimes"
     BINARY_DIR "${DOS64_SDK_DIR}/libcxx-build"
@@ -266,6 +272,7 @@ ExternalProject_Add(sdk-libcxx
         -DLIBCXX_ENABLE_LOCALIZATION=ON
         -DLIBCXX_ENABLE_WIDE_CHARACTERS=ON
         -DLIBCXX_ENABLE_TIME_ZONE_DATABASE=ON
+        -DLIBCXX_TYPEINFO_COMPARISON_IMPLEMENTATION=2
         -DLIBCXXABI_USE_LLVM_UNWINDER=OFF
         -DLIBCXXABI_BAREMETAL=ON
         -DLIBCXX_USE_COMPILER_RT=ON

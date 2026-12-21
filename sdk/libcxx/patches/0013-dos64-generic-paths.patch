@@ -1,0 +1,61 @@
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see <https://llvm.org/LICENSE.txt>.
+
+std::filesystem::path's generic_u8string(), generic_wstring(), generic_u16string(), generic_u32string() and
+generic_string<CharT>() give "/" on DOS64, as generic_string() does since 0003-dos64-paths.patch. They gave the native
+string, with its backslashes.
+
+--- a/include/__filesystem/path.h
++++ b/include/__filesystem/path.h
+@@ -765,7 +765,16 @@
+ #    else
+   [[nodiscard]] _LIBCPP_HIDE_FROM_ABI std::string generic_string() const { return __pn_; }
+ #    endif
+-#    if _LIBCPP_HAS_CHAR8_T
++#    if defined(__DOS64__)
++#      if _LIBCPP_HAS_CHAR8_T
++  [[nodiscard]] _LIBCPP_HIDE_FROM_ABI std::u8string generic_u8string() const {
++    std::string __s = generic_string();
++    return std::u8string(__s.begin(), __s.end());
++  }
++#      else
++  [[nodiscard]] _LIBCPP_HIDE_FROM_ABI std::string generic_u8string() const { return generic_string(); }
++#      endif
++#    elif _LIBCPP_HAS_CHAR8_T
+   [[nodiscard]] _LIBCPP_HIDE_FROM_ABI std::u8string generic_u8string() const {
+     return std::u8string(__pn_.begin(), __pn_.end());
+   }
+@@ -777,14 +786,29 @@
+   template <class _ECharT, class _Traits = char_traits<_ECharT>, class _Allocator = allocator<_ECharT> >
+   [[nodiscard]] _LIBCPP_HIDE_FROM_ABI basic_string<_ECharT, _Traits, _Allocator>
+   generic_string(const _Allocator& __a = _Allocator()) const {
++#      if defined(__DOS64__)
++    // A backslash is one code unit in every encoding, which widening keeps.
++    basic_string<_ECharT, _Traits, _Allocator> __s = string<_ECharT, _Traits, _Allocator>(__a);
++    std::replace(__s.begin(), __s.end(), _ECharT('\\'), _ECharT('/'));
++    return __s;
++#      else
+     return string<_ECharT, _Traits, _Allocator>(__a);
++#      endif
+   }
+ 
+-#      if _LIBCPP_HAS_WIDE_CHARACTERS
++#      if defined(__DOS64__)
++#        if _LIBCPP_HAS_WIDE_CHARACTERS
++  [[nodiscard]] _LIBCPP_HIDE_FROM_ABI std::wstring generic_wstring() const { return generic_string<wchar_t>(); }
++#        endif
++  [[nodiscard]] _LIBCPP_HIDE_FROM_ABI std::u16string generic_u16string() const { return generic_string<char16_t>(); }
++  [[nodiscard]] _LIBCPP_HIDE_FROM_ABI std::u32string generic_u32string() const { return generic_string<char32_t>(); }
++#      else
++#        if _LIBCPP_HAS_WIDE_CHARACTERS
+   [[nodiscard]] _LIBCPP_HIDE_FROM_ABI std::wstring generic_wstring() const { return string<wchar_t>(); }
+-#      endif
++#        endif
+   [[nodiscard]] _LIBCPP_HIDE_FROM_ABI std::u16string generic_u16string() const { return string<char16_t>(); }
+   [[nodiscard]] _LIBCPP_HIDE_FROM_ABI std::u32string generic_u32string() const { return string<char32_t>(); }
++#      endif
+ #    endif // _LIBCPP_HAS_LOCALIZATION
+ #  endif   /* !_LIBCPP_WIN32API */
+ 

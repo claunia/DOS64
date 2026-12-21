@@ -1,0 +1,31 @@
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see <https://llvm.org/LICENSE.txt>.
+
+The classic locale's collate<char> orders DOS64's text as strcoll() does, byte by byte as unsigned char, so that
+UTF-8's characters come after ASCII's. libc++ compared chars as they are, signed on x86-64, which put every byte of
+128 or more before ASCII.
+
+--- a/include/__locale
++++ b/include/__locale
+@@ -239,10 +239,19 @@
+ int collate<_CharT>::do_compare(
+     const char_type* __lo1, const char_type* __hi1, const char_type* __lo2, const char_type* __hi2) const {
+   for (; __lo2 != __hi2; ++__lo1, ++__lo2) {
++#  if defined(__DOS64__)
++    // As strcoll() and char_traits do, chars compare as unsigned char: UTF-8's
++    // bytes after ASCII's.
++    if (__lo1 == __hi1 || char_traits<char_type>::lt(*__lo1, *__lo2))
++      return -1;
++    if (char_traits<char_type>::lt(*__lo2, *__lo1))
++      return 1;
++#  else
+     if (__lo1 == __hi1 || *__lo1 < *__lo2)
+       return -1;
+     if (*__lo2 < *__lo1)
+       return 1;
++#  endif
+   }
+   return __lo1 != __hi1;
+ }

@@ -1,0 +1,53 @@
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see <https://llvm.org/LICENSE.txt>.
+
+std::filesystem removes and replaces hidden and system files on DOS64, as it does on Windows. DOS's delete leaves them,
+as DEL does, so that remove() of one gave false as if it were not there, remove_all() failed with directory_not_empty
+on a directory holding one, and rename() onto one failed. The hidden and system attributes are cleared before such a
+file is deleted, and put back when it stays; a read-only file is still refused, as on Windows.
+
+--- a/src/filesystem/posix_compat.h
++++ b/src/filesystem/posix_compat.h
+@@ -596,6 +596,22 @@
+   return stat(path, &st) == -1 ? -1 : set_errno_value(EINVAL);
+ }
+ 
++// Deletes a file, hidden and system ones too, which DOS's delete leaves as DEL
++// does: as on Windows, only a read-only file is refused. A file that stays
++// gets its attributes back.
++inline int64_t delete_file(const char* path, int64_t attributes) {
++  const unsigned hidden = DOS64_ATTR_HIDDEN | DOS64_ATTR_SYSTEM;
++  if (!(attributes & hidden) || (attributes & DOS64_ATTR_READ_ONLY))
++    return dos64_delete(path);
++  int64_t result = dos64_set_attributes(path, static_cast<unsigned>(attributes & ~static_cast<int64_t>(hidden)));
++  if (result < 0)
++    return result;
++  result = dos64_delete(path);
++  if (result < 0)
++    dos64_set_attributes(path, static_cast<unsigned>(attributes));
++  return result;
++}
++
+ // A file or an empty directory; wildcards are names here, not patterns.
+ inline int remove(const char* path) {
+   if (strpbrk(path, "*?"))
+@@ -603,7 +619,7 @@
+   int64_t attributes = dos64_get_attributes(path);
+   if (attributes < 0)
+     return set_errno(attributes);
+-  int64_t result = (attributes & DOS64_ATTR_DIRECTORY) ? dos64_rmdir(path) : dos64_delete(path);
++  int64_t result = (attributes & DOS64_ATTR_DIRECTORY) ? dos64_rmdir(path) : delete_file(path, attributes);
+   return result < 0 ? set_errno(result) : 0;
+ }
+ 
+@@ -629,7 +645,7 @@
+   int64_t target = dos64_get_attributes(to);
+   if (source >= 0 && target >= 0 && !(source & DOS64_ATTR_DIRECTORY) && !(target & DOS64_ATTR_DIRECTORY) &&
+       file_number(from) != file_number(to)) {
+-    int64_t removed = dos64_delete(to);
++    int64_t removed = delete_file(to, target);
+     if (removed < 0)
+       return set_errno(removed);
+   }

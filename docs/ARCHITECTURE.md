@@ -761,6 +761,9 @@ libc++abi and libc++ are built for LLVM libc, statically, without threads, the f
 or wide characters, which the C library does not offer yet; libc++abi takes the 64-bit exception layout, as `long` is
 32 bits wide.
 
+Superseded in part: libc++ has threads by D084 and D113, the file system with DOS paths by D088, a random device on
+`RANDOM$`, wide characters by D121 and time zones by D275.
+
 ### D031: Drivers see a small interface of their own
 
 2026-12-16. Loadable drivers do not use the kernel's internal structures. `<dos64/driver.h>` declares what `DOS64.SYS`
@@ -5126,3 +5129,13 @@ on every other system:
   fibers still keep errno in their own structure across a switch.
 - **What it costs:** a page or more for each thread (the array takes 2 KiB) and two system calls in its life; a switch
   costs one store more.
+
+### D277: C++'s type_info objects compare by name, as on Windows
+
+2026-12-21. Each DOS64 image, a program or a DLL, is linked on its own, with its own copy of the `type_info` object of
+every type it uses, as on Windows: no dynamic linker merges them, as ELF's does. libc++ compared them by address, as on
+ELF, so that an exception thrown in a DLL was not caught by its type in the program, and `dynamic_cast` and `typeid`
+told one type apart from itself across images. libc++ is built with `LIBCXX_TYPEINFO_COMPARISON_IMPLEMENTATION=2`, its
+comparison by name that Windows and MinGW get, which libc++abi's catching and `dynamic_cast` use too. Two types of the
+same name with internal linkage in two images compare equal, as on Windows. libunwind is built with its symbols hidden
+(`LIBUNWIND_HIDE_SYMBOLS`), as on Windows, so that a C++ DLL does not export libunwind's API.
