@@ -359,6 +359,10 @@ static int64_t sys_write_cells(syscall_frame *frame)
 
     if(!count) return 0;
 
+    // A program that draws its screen cell by cell, as a text-mode user interface does, wants it seen, as one that
+    // sets a mode: the start-up logo goes (D271), even when it only asks whether a key waits.
+    screen_logo_hide();
+
     do
     {
         put_cell(column, row, (uint8_t)in[done], (uint8_t)(in[done] >> 8));
