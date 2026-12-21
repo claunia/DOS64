@@ -18,7 +18,7 @@
  */
 /**
  * @file uas_tests.cpp
- * @brief Unit tests for USB Attached SCSI's information units, pipes, tags and quirks, from drivers/usb/uas_iu.c.
+ * @brief Unit tests for USB Attached SCSI's information units, pipes and tags, from drivers/usb/uas_iu.c.
  */
 
 #include <gtest/gtest.h>
@@ -214,11 +214,4 @@ TEST(UsbUas, ReportLuns)
 
     EXPECT_EQ(uas_parse_report_luns(data, sizeof(data), luns, 2), 2u);
     EXPECT_EQ(uas_parse_report_luns(data, 7, luns, 16), 0u);
-}
-
-TEST(UsbUas, Quirks)
-{
-    // The list is empty for now.
-    EXPECT_FALSE(uas_broken(0x46F4, 0x0001));
-    EXPECT_FALSE(uas_broken(0, 0));
 }

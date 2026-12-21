@@ -18,7 +18,7 @@
  */
 /**
  * @file uas_iu.c
- * @brief USB Attached SCSI's information units, pipes, tags and quirks: what touches no device.
+ * @brief USB Attached SCSI's information units, pipes and tags: what touches no device.
  *
  * Written from T10's UAS-2 and the USB-IF's USB Attached SCSI Protocol. The multi-byte fields of the IUs are big
  * endian.
@@ -27,18 +27,6 @@
 #include <base/string.h>
 
 #include "uas.h"
-
-/**
- * The devices whose UAS is known not to work, by vendor and product: they are driven through Bulk-Only Transport,
- * which they offer in another alternate setting. Linux keeps such a list too (its unusual_uas.h and the
- * US_FL_IGNORE_UAS quirk); a device goes here once it is seen to fail with DOS64.
- */
-static const struct
-{
-    uint16_t vendor, product;
-} broken[] = {
-    {0, 0}, // The end of the list.
-};
 
 void uas_command_iu(uint8_t iu[UAS_COMMAND_IU_LENGTH], uint16_t tag, uint8_t lun, const uint8_t *cdb,
                     uint8_t cdb_length)
@@ -181,12 +169,4 @@ size_t uas_parse_report_luns(const uint8_t *data, size_t length, uint8_t *luns, 
     }
 
     return count;
-}
-
-bool uas_broken(uint16_t vendor, uint16_t product)
-{
-    for(size_t i = 0; broken[i].vendor; i++)
-        if(broken[i].vendor == vendor && broken[i].product == product) return true;
-
-    return false;
 }

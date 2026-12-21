@@ -25,7 +25,8 @@
  * Attached SCSI (uas.c) when the device has it, else through the Bulk-Only Transport or the older
  * Control/Bulk/Interrupt one, and waited for without running deferred work, so that a device going away cannot be torn
  * down under its own command. Floppy drives are floppies to the block layer: FORMAT formats them a track at a time
- * with UFI's FORMAT UNIT (D069).
+ * with UFI's FORMAT UNIT (D069). Devices that need what the specifications do not say are driven with their quirks
+ * (quirks.h), found by vendor, product and release in the table made from Linux's lists of unusual devices.
  */
 
 #include <base/format.h>
@@ -95,7 +96,7 @@ static void reset_recovery(storage *s)
 static block_status bot(storage *s, uint8_t lun, const uint8_t *cdb, uint8_t cdb_length, void *data, uint32_t length,
                         bool in, uint32_t timeout, uint32_t *moved, bool *failed)
 {
-    uint8_t  cbw[USB_BOT_CBW_LENGTH], csw[USB_BOT_CSW_LENGTH];
+    uint8_t  cbw[USB_BOT_CBW_LENGTH + 1] = {0}, csw[USB_BOT_CSW_LENGTH];
     uint32_t tag = ++s->tag, residue = 0;
 
     *moved  = 0;
@@ -105,7 +106,10 @@ static block_status bot(storage *s, uint8_t lun, const uint8_t *cdb, uint8_t cdb
 
     usb_bot_cbw(cbw, tag, length, in, lun, cdb, cdb_length);
 
-    if(usb_transfer(s->device, s->out, cbw, sizeof(cbw), 2000) != (int)sizeof(cbw))
+    // A few devices take their wrapper padded to 32 bytes.
+    int wrapper = s->quirks & USB_QUIRK_CBW_32 ? USB_BOT_CBW_LENGTH + 1 : USB_BOT_CBW_LENGTH;
+
+    if(usb_transfer(s->device, s->out, cbw, (uint32_t)wrapper, 2000) != wrapper)
     {
         reset_recovery(s);
         return s->gone ? BLOCK_NO_MEDIA : BLOCK_ERROR;
@@ -138,6 +142,11 @@ static block_status bot(storage *s, uint8_t lun, const uint8_t *cdb, uint8_t cdb
         got = usb_transfer(s->device, s->in, csw, sizeof(csw), timeout);
     }
 
+    // A few devices answer with a tag of their own: the status is then taken as the command's.
+    if(s->quirks & USB_QUIRK_ANY_TAG && got == (int)sizeof(csw))
+        tag = (uint32_t)csw[4] | (uint32_t)csw[5] << 8 | (uint32_t)csw[6] << 16 | (uint32_t)csw[7] << 24;
+
+    // The residue is not used, so a wrong one (USB_QUIRK_NO_RESIDUE) does no harm: the bytes moved are the transfer's.
     usb_bot_status status = got < 0 ? USB_BOT_INVALID : usb_bot_csw(csw, (size_t)got, tag, &residue);
 
     if(s->gone) return BLOCK_NO_MEDIA;
@@ -233,6 +242,9 @@ static block_status transport(storage *s, uint8_t lun, const uint8_t *cdb, uint8
                               scsi_sense *sense, bool *sensed)
 {
     *sensed = false;
+
+    // Slow devices lose a command that follows the last too closely.
+    if(s->quirks & USB_QUIRK_SLOW) storage_delay(1);
 
     if(s->protocol == USB_STORAGE_PROTOCOL_UAS)
         return uas_command(s, lun, cdb, cdb_length, data, length, in, timeout, moved, failed, sense, sensed);
@@ -337,24 +349,31 @@ static void queue_rescan(unit *u)
 /** Reads the capacity of the unit's media: false when it cannot be read. */
 static bool read_capacity(unit *u)
 {
-    uint8_t       cdb[16] = {SCSI_READ_CAPACITY_10}, data[32];
+    uint8_t       ten[10] = {SCSI_READ_CAPACITY_10}, sixteen[16] = {SCSI_SERVICE_ACTION_IN, 0x10}, data[32];
     scsi_capacity capacity;
     scsi_sense    sense;
     uint32_t      moved;
+    uint32_t      quirks = u->owner->quirks;
 
-    if(command(u, cdb, 10, data, 8, true, 0, &moved, &sense) != BLOCK_OK || moved < 8) return false;
+    sixteen[13] = 32;
 
-    if(!scsi_capacity_10(data, &capacity))
+    // READ CAPACITY (16) first for the devices that need it, never for those that do not know it.
+    bool got = (quirks & USB_QUIRK_CAPACITY_16) && !(quirks & USB_QUIRK_NO_CAPACITY_16) &&
+               command(u, sixteen, 16, data, 32, true, 0, &moved, &sense) == BLOCK_OK && moved >= 12 &&
+               scsi_capacity_16(data, &capacity);
+
+    if(!got)
     {
-        base_memset(cdb, 0, sizeof(cdb));
-        cdb[0]  = SCSI_SERVICE_ACTION_IN;
-        cdb[1]  = 0x10;
-        cdb[13] = 32;
+        if(command(u, ten, 10, data, 8, true, 0, &moved, &sense) != BLOCK_OK || moved < 8) return false;
 
-        if(command(u, cdb, 16, data, 32, true, 0, &moved, &sense) != BLOCK_OK || moved < 12 ||
-           !scsi_capacity_16(data, &capacity))
+        if(!scsi_capacity_10(data, &capacity) &&
+           ((quirks & (USB_QUIRK_NO_CAPACITY_16 | USB_QUIRK_CAPACITY_16)) ||
+            command(u, sixteen, 16, data, 32, true, 0, &moved, &sense) != BLOCK_OK || moved < 12 ||
+            !scsi_capacity_16(data, &capacity)))
             return false;
     }
+
+    capacity.blocks = usb_quirk_capacity(quirks, capacity.blocks);
 
     // CD drives read data in 2048 byte sectors whatever the disc says.
     u->block.sector_size = u->block.kind == BLOCK_CDROM ? 2048 : capacity.block_size;
@@ -375,6 +394,8 @@ static void read_protection(unit *u)
 
     if(u->block.kind == BLOCK_CDROM)
         u->block.read_only = true;
+    else if(u->owner->quirks & USB_QUIRK_NO_MODE_SENSE)
+        u->block.read_only = false;  // MODE SENSE hangs or upsets the device.
     else if(u->twelve)
     {
         if(command(u, ten, 10, data, sizeof(data), true, 2000, &moved, &sense) == BLOCK_OK && moved >= 8)
@@ -382,6 +403,25 @@ static void read_protection(unit *u)
     }
     else if(command(u, cdb, 6, data, sizeof(data), true, 2000, &moved, &sense) == BLOCK_OK && moved >= 4)
         u->block.read_only = data[2] & 0x80;
+}
+
+/**
+ * A READ (10) of the first block of new media, whose data and failure are dropped: some devices fail the first after
+ * a media change, or give wrong data for it.
+ */
+static void first_read(unit *u)
+{
+    uint8_t   *buffer = kmalloc(u->block.sector_size);
+    uint8_t    cdb[16];
+    scsi_sense sense;
+    uint32_t   moved;
+
+    if(!buffer) return;
+
+    uint8_t length = scsi_read_write(cdb, false, 0, 1, u->twelve ? 12 : 10);
+
+    command(u, cdb, length, buffer, u->block.sector_size, true, 0, &moved, &sense);
+    kfree(buffer);
 }
 
 /**
@@ -445,6 +485,8 @@ static block_status check_media(block_device *device)
 
         read_protection(u);
 
+        if(u->owner->quirks & USB_QUIRK_FIRST_READ) first_read(u);
+
         bool was = device->media_present;
 
         device->media_present = true;
@@ -457,28 +499,54 @@ static block_status check_media(block_device *device)
     return BLOCK_OK;
 }
 
+/**
+ * After a SYNCHRONIZE CACHE, for the devices that take one as the host being done with them and let their media go
+ * unless another command follows soon: a REQUEST SENSE is that command.
+ */
+static void sense_after_sync(unit *u)
+{
+    if(!(u->owner->quirks & USB_QUIRK_SENSE_AFTER_SYNC) || u->owner->gone) return;
+
+    uint8_t    cdb[6] = {SCSI_REQUEST_SENSE, 0, 0, 0, 18, 0}, data[18];
+    scsi_sense sense;
+
+    command(u, cdb, 6, data, sizeof(data), true, 2000, NULL, &sense);
+}
+
+/**
+ * Writes what the device caches to its media with SYNCHRONIZE CACHE. Every device is asked, whether it says it caches
+ * writes or not (so USB_QUIRK_WRITE_CACHE needs nothing more).
+ */
+static block_status synchronize(unit *u)
+{
+    uint8_t    cdb[10] = {SCSI_SYNCHRONIZE_CACHE};
+    scsi_sense sense;
+
+    // Devices without a cache may not know the command.
+    block_status status = command(u, cdb, 10, NULL, 0, false, 0, NULL, &sense);
+
+    sense_after_sync(u);
+
+    if(status == BLOCK_ERROR && sense.key != SCSI_SENSE_ILLEGAL_REQUEST && sense.key != SCSI_SENSE_NONE)
+        return sense_status(&sense);
+
+    return u->owner->gone ? BLOCK_NO_MEDIA : BLOCK_OK;
+}
+
 static block_status submit(block_device *device, const block_request *request)
 {
     unit *u = device->driver;
 
     if(u->owner->gone) return BLOCK_NO_MEDIA;
 
-    if(request->operation == BLOCK_FLUSH)
-    {
-        uint8_t    cdb[10] = {SCSI_SYNCHRONIZE_CACHE};
-        scsi_sense sense;
-
-        // Devices without a cache may not know the command.
-        if(command(u, cdb, 10, NULL, 0, false, 0, NULL, &sense) == BLOCK_ERROR &&
-           sense.key != SCSI_SENSE_ILLEGAL_REQUEST && sense.key != SCSI_SENSE_NONE)
-            return sense_status(&sense);
-
-        return u->owner->gone ? BLOCK_NO_MEDIA : BLOCK_OK;
-    }
+    if(request->operation == BLOCK_FLUSH) return synchronize(u);
 
     bool     write = request->operation == BLOCK_WRITE;
-    uint32_t most  = (usb_speed_super(u->owner->device->speed) ? MAX_SUPER : MAX_TRANSFER) / device->sector_size;
-    uint32_t done  = 0;
+    uint32_t most =
+        usb_quirk_max_transfer(u->owner->quirks, usb_speed_super(u->owner->device->speed) ? MAX_SUPER : MAX_TRANSFER,
+                               device->sector_size) /
+        device->sector_size;
+    uint32_t done = 0;
 
     // CD drives have 2048 byte blocks; their own block size is the same here (read_capacity).
     while(done < request->count)
@@ -502,6 +570,9 @@ static block_status submit(block_device *device, const block_request *request)
         done += count;
     }
 
+    // Devices that lose what they cache unless told to write it.
+    if(write && u->owner->quirks & USB_QUIRK_SYNC_WRITES) return synchronize(u);
+
     return BLOCK_OK;
 }
 
@@ -513,13 +584,39 @@ static block_status scsi(block_device *device, block_scsi_request *request)
 
     if(u->owner->gone) return BLOCK_NO_MEDIA;
 
-    request->status = 0;
+    request->status      = 0;
+    request->transferred = 0;
     base_memset(request->sense, 0, sizeof(request->sense));
 
-    block_status status = command(u, request->cdb, request->cdb_length, request->buffer, request->length,
+    // Commands the device is known to mishandle are answered here: refused as one it does not know, or taken as done.
+    bool refused;
+
+    if(usb_quirk_answers(u->owner->quirks, request->cdb, request->cdb_length, &refused))
+    {
+        if(!refused) return BLOCK_OK;
+
+        request->status    = 2;
+        request->sense[0]  = 0x70;
+        request->sense[2]  = SCSI_SENSE_ILLEGAL_REQUEST;
+        request->sense[7]  = 10;
+        request->sense[12] = 0x20;  // Invalid command operation code.
+        return BLOCK_ERROR;
+    }
+
+    // A write's FUA the device does not honour: SYNCHRONIZE CACHE follows the write instead.
+    uint8_t cdb[16];
+
+    base_memcpy(cdb, request->cdb, sizeof(cdb));
+
+    bool fua = usb_quirk_clear_fua(u->owner->quirks, cdb, request->cdb_length);
+
+    block_status status = command(u, cdb, request->cdb_length, request->buffer, request->length,
                                   request->direction == BLOCK_SCSI_IN, request->timeout, &moved, &sense);
 
     request->transferred = moved;
+
+    if(status == BLOCK_OK && fua) status = synchronize(u);
+    if(cdb[0] == SCSI_SYNCHRONIZE_CACHE) sense_after_sync(u);
 
     if(status == BLOCK_ERROR && (sense.key || sense.asc))
     {
@@ -725,8 +822,11 @@ static void add_unit(storage *s, uint8_t lun, bool twelve)
     scsi_sense   sense;
     uint32_t     moved;
 
-    if(command(u, cdb, 6, data, sizeof(data), true, 5000, &moved, &sense) != BLOCK_OK ||
-       !scsi_parse_inquiry(data, moved, &inquiry))
+    // A device whose INQUIRY hangs or gives nonsense is taken to be a removable disk.
+    if(s->quirks & USB_QUIRK_NO_INQUIRY)
+        inquiry = (scsi_inquiry){SCSI_TYPE_DISK, true, "USB", "Disk"};
+    else if(command(u, cdb, 6, data, sizeof(data), true, 5000, &moved, &sense) != BLOCK_OK ||
+            !scsi_parse_inquiry(data, moved, &inquiry))
     {
         kfree(u);
         return;
@@ -805,8 +905,8 @@ static bool classic_setting(const usb_interface *setting)
  * Finds the settings of interface @p number: the first that is USB Attached SCSI with its four pipes, and the first
  * that Bulk-Only or Control/Bulk(/Interrupt) drives. A UAS disk has Bulk-Only in setting 0 and UAS in setting 1.
  */
-static void find_settings(usb_device *d, uint8_t number, usb_interface *uas, bool *has_uas, usb_interface *classic,
-                          bool *has_classic)
+static void find_settings(usb_device *d, uint8_t number, const usb_quirk *quirk, usb_interface *uas, bool *has_uas,
+                          usb_interface *classic, bool *has_classic)
 {
     usb_interface setting;
     uas_pipes     pipes;
@@ -821,6 +921,17 @@ static void find_settings(usb_device *d, uint8_t number, usb_interface *uas, boo
 
             continue;
         }
+
+        // A listed device's transport, and its command set, can be other than its interface says, whose class may
+        // then be its vendor's own.
+        if(quirk->protocol != USB_QUIRK_OWN && setting.protocol != USB_STORAGE_PROTOCOL_UAS)
+        {
+            setting.interface_class = USB_CLASS_STORAGE;
+            setting.protocol        = quirk->protocol;
+        }
+
+        if(quirk->subclass != USB_QUIRK_OWN && setting.protocol != USB_STORAGE_PROTOCOL_UAS)
+            setting.subclass = quirk->subclass;
 
         if(setting.interface_class != USB_CLASS_STORAGE) continue;
 
@@ -871,7 +982,7 @@ static bool start_classic(storage *s, const usb_interface *setting)
     // Devices with one unit may stall GET MAX LUN, which only Bulk-Only has.
     uint8_t max_lun = 0;
 
-    if(protocol == USB_STORAGE_PROTOCOL_BOT &&
+    if(protocol == USB_STORAGE_PROTOCOL_BOT && !(s->quirks & USB_QUIRK_SINGLE_LUN) &&
        (usb_control(d, USB_TYPE_IN | USB_TYPE_CLASS | USB_TYPE_INTERFACE, USB_BOT_REQUEST_MAX_LUN, 0, s->interface,
                     &max_lun, 1) != 1 ||
         max_lun >= STORAGE_MAX_LUNS))
@@ -887,10 +998,18 @@ static bool start_classic(storage *s, const usb_interface *setting)
  */
 static size_t report_luns(storage *s, uint8_t *luns)
 {
-    uint8_t      cdb[12] = {SCSI_REPORT_LUNS, 0, 0, 0, 0, 0, 0, 0, 1, 8}, data[264];
-    uint32_t     moved;
-    bool         failed, sensed;
-    scsi_sense   sense;
+    uint8_t    cdb[12] = {SCSI_REPORT_LUNS, 0, 0, 0, 0, 0, 0, 0, 1, 8}, data[264];
+    uint32_t   moved;
+    bool       failed, sensed;
+    scsi_sense sense;
+
+    // Devices that do not know the command, or have one unit, are not asked.
+    if(s->quirks & (USB_QUIRK_NO_REPORT_LUNS | USB_QUIRK_SINGLE_LUN))
+    {
+        luns[0] = 0;
+        return 1;
+    }
+
     block_status status =
         transport(s, 0, cdb, sizeof(cdb), data, sizeof(data), true, 5000, &moved, &failed, &sense, &sensed);
 
@@ -907,20 +1026,50 @@ static size_t report_luns(storage *s, uint8_t *luns)
     return 1;
 }
 
+/** Logs the quirks a device is driven with, when it has any. */
+static void log_quirks(storage *s)
+{
+    char names[160];
+
+    if(!s->quirks) return;
+
+    usb_quirk_names(s->quirks, names, sizeof(names));
+    klog("usb", "%s: %04x:%04x quirks: %s", s->device->name, s->device->descriptor.vendor,
+         s->device->descriptor.product, names);
+}
+
 bool usb_storage_probe(usb_device *d, const usb_interface *interface)
 {
     usb_interface uas, classic;
     bool          has_uas, has_classic;
+    usb_quirk     quirk, uas_quirk;
+    uint16_t      vendor = d->descriptor.vendor, product = d->descriptor.product, release = d->descriptor.release;
 
-    if(interface->interface_class != USB_CLASS_STORAGE) return false;
+    // The device's quirks when it is driven through Bulk-Only or Control/Bulk(/Interrupt), and through UAS.
+    usb_quirk_find(vendor, product, release, false, &quirk);
+    usb_quirk_find(vendor, product, release, true, &uas_quirk);
 
-    find_settings(d, interface->number, &uas, &has_uas, &classic, &has_classic);
+    if(interface->interface_class != USB_CLASS_STORAGE && quirk.protocol == USB_QUIRK_OWN) return false;
+
+    if(quirk.flags & USB_QUIRK_IGNORE)
+    {
+        klog("usb", "%s: %04x:%04x not driven: a quirk says it is no disk", d->name, vendor, product);
+        return false;
+    }
+
+    find_settings(d, interface->number, &quirk, &uas, &has_uas, &classic, &has_classic);
 
     // UAS is preferred, as Linux and Windows prefer it, except on the devices whose UAS is known not to work.
-    if(has_uas && has_classic && uas_broken(d->descriptor.vendor, d->descriptor.product))
+    if(has_uas && usb_quirk_no_uas(vendor, product, release))
     {
-        klog("usb", "%s: UAS not used, it does not work on this device", d->name);
-        has_uas = false;
+        if(has_classic)
+            klog("usb", "%s: %04x:%04x UAS set aside for Bulk-Only: a quirk says it does not work", d->name, vendor,
+                 product);
+        else
+            klog("usb", "%s: %04x:%04x UAS used though a quirk says it does not work: the device has no Bulk-Only",
+                 d->name, vendor, product);
+
+        has_uas = !has_classic;
     }
 
     if(!has_uas && !has_classic) return false;
@@ -939,6 +1088,7 @@ bool usb_storage_probe(usb_device *d, const usb_interface *interface)
     s->instance.detach = detach;
     s->device          = d;
     s->interface       = interface->number;
+    s->quirks          = has_uas ? uas_quirk.flags : quirk.flags;
     d->drivers[slot]   = &s->instance;
 
     uint8_t luns[STORAGE_MAX_LUNS];
@@ -952,6 +1102,8 @@ bool usb_storage_probe(usb_device *d, const usb_interface *interface)
 
         if(has_classic)
             usb_control(d, USB_TYPE_INTERFACE, USB_REQUEST_SET_INTERFACE, classic.alternate, classic.number, NULL, 0);
+
+        s->quirks = quirk.flags;
     }
 
     if(!started && (!has_classic || s->gone || !start_classic(s, &classic)))
@@ -963,6 +1115,8 @@ bool usb_storage_probe(usb_device *d, const usb_interface *interface)
 
     if(!started)
         for(count = 0; count < s->luns; count++) luns[count] = (uint8_t)count;
+
+    log_quirks(s);
 
     s->ufi = s->protocol != USB_STORAGE_PROTOCOL_UAS && classic.subclass == USB_STORAGE_SUBCLASS_UFI;
 

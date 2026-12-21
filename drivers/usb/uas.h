@@ -18,7 +18,7 @@
  */
 /**
  * @file uas.h
- * @brief USB Attached SCSI: its information units, its pipes, its tags and the devices whose UAS is not used.
+ * @brief USB Attached SCSI: its information units, its pipes and its tags.
  *
  * UAS (T10's UAS-2, the USB-IF's UASP) carries SCSI commands on four bulk pipes, each named by a pipe usage descriptor:
  * command IUs go out on the command pipe, sense and response IUs come back on the status pipe, and the data moves on
@@ -138,9 +138,6 @@ extern "C"
      * @p luns. How many there are, at most @p max.
      */
     size_t uas_parse_report_luns(const uint8_t *data, size_t length, uint8_t *luns, size_t max);
-
-    /** Whether a device's UAS is known not to work, so that it is driven through Bulk-Only Transport. */
-    bool uas_broken(uint16_t vendor, uint16_t product);
 
 #ifdef __cplusplus
 }

@@ -32,6 +32,7 @@
 
 #include "block/block.h"
 #include "core.h"
+#include "quirks.h"
 #include "uas.h"
 
 #define STORAGE_MAX_LUNS 16
@@ -52,6 +53,7 @@ typedef struct storage
     volatile bool       gone;
     uint8_t             luns;
     storage_unit       *units[STORAGE_MAX_LUNS];
+    uint32_t            quirks;  ///< USB_QUIRK_*: what the device needs that the specifications do not say.
 
     // USB Attached SCSI.
     uas_pipes pipes;
