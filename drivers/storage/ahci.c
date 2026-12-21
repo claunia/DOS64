@@ -110,8 +110,8 @@
 #define BOUNCE_SIZE  (1024 * 1024)  ///< One physical region of a command, which takes up to 4 MiB.
 #define BOUNCE_SMALL (64 * 1024)    ///< When there is no megabyte in a row below 4 GiB.
 #define POLL_SPINS   20000          ///< Looks at a port without interrupts before waiting for a tick.
-#define TIMEOUT_DISK 5000   ///< Milliseconds for a disk command.
-#define TIMEOUT_CD   15000  ///< Milliseconds for a CD command, which may spin the disc up.
+#define TIMEOUT_DISK 5000           ///< Milliseconds for a disk command.
+#define TIMEOUT_CD   15000          ///< Milliseconds for a CD command, which may spin the disc up.
 
 /** Command header in the command list. */
 typedef struct
@@ -527,6 +527,9 @@ static block_status cd_check_media(block_device *device)
 
         status = atapi_failure(p);
 
+        // A drive tells of the eject once, as no disc, before it tells of the new one: it is asked again.
+        if(status == BLOCK_NO_MEDIA && attempt == 0) continue;
+
         if(status != BLOCK_MEDIA_CHANGED) return status;
     }
 
@@ -592,8 +595,10 @@ static block_status cd_submit(block_device *device, const block_request *request
         {
             block_status status = atapi_failure(p);
 
-            // A changed disc: take the new one's size and report the change; the caller decides what to do.
-            if(status == BLOCK_MEDIA_CHANGED) cd_check_media(device);
+            // A changed disc, or one the drive has just told was ejected: take the new one's size and report the
+            // change, as the caller reads it again; a drive that has no disc says so.
+            if(status == BLOCK_MEDIA_CHANGED || status == BLOCK_NO_MEDIA)
+                return cd_check_media(device) == BLOCK_OK ? BLOCK_MEDIA_CHANGED : status;
 
             return status;
         }
