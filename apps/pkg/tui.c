@@ -37,7 +37,7 @@
 #include "pkg.h"
 
 #define MAX_GROUPS   64
-#define GROUPS_WIDTH 22
+#define GROUPS_WIDTH 15  ///< The groups' frame: room for "Development", and the rest for the packages' table.
 #define INFO_ROWS    7
 #define LOG_MAX      (64 * 1024)
 #define LOG_LINES    512
@@ -110,6 +110,16 @@ typedef struct
 
 static ui *active;
 
+// The name's and the versions' columns are as wide as what they hold needs, and the title takes the rest.
+static tui_column package_columns[] = {
+    {         "",  1, false},
+    {     "Name", 10, false},
+    {"Installed", 10, false},
+    {"Available", 10, false},
+    {     "Size",  7,  true},
+    {    "Title",  0, false}
+};
+
 // ----- Packages
 
 static const char *title_of(const item *it) { return it->offer ? it->offer->entry->title : it->record->manifest.title; }
@@ -169,6 +179,25 @@ static void build_items(ui *u)
     }
 
     qsort(u->items, u->item_count, sizeof(item), by_name);
+
+    // The columns fit what they hold, the same whatever group is shown, as far as they leave the title some room: a
+    // name takes 8 characters at least, and its heading 4; a version its heading's 9.
+    int name = 8, version = 9;
+
+    for(unsigned i = 0; i < u->item_count; i++)
+    {
+        const item *it = &u->items[i];
+        int         n  = (int)strlen(it->name);
+
+        if(n > name) name = n;
+
+        if(it->record && (n = (int)strlen(it->record->manifest.version)) > version) version = n;
+
+        if(it->offer && (n = (int)strlen(it->offer->entry->version)) > version) version = n;
+    }
+
+    package_columns[1].width = name < 16 ? name : 16;
+    package_columns[2].width = package_columns[3].width = version < 12 ? version : 12;
 }
 
 static void build_groups(ui *u)
@@ -261,14 +290,6 @@ static void size_text(const item *it, char *out, size_t size)
 
 // ----- Drawing
 
-static const tui_column package_columns[] = {
-    {         "",  1, false},
-    {     "Name", 13, false},
-    {"Installed", 10, false},
-    {"Available", 10, false},
-    {     "Size",  7,  true},
-    {    "Title",  0, false}
-};
 static const tui_column group_columns[] = {
     {"", 0, false}
 };
