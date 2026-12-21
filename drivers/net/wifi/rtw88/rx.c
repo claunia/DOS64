@@ -43,8 +43,10 @@
 #define W0_CRC32            (1u << 14)
 #define W0_ICV_ERR          (1u << 15)
 #define W0_DRV_INFO_SIZE(w) (((w) >> 16) & 0x0F)
+#define W0_ENC_TYPE(w)      (((w) >> 20) & 0x07)
 #define W0_SHIFT(w)         (((w) >> 24) & 0x03)
 #define W0_PHYST            (1u << 26)
+#define W0_SWDEC            (1u << 27)
 #define W2_C2H              (1u << 28)
 #define W3_RX_RATE(w)       ((w) & 0x7F)
 
@@ -132,15 +134,22 @@ unsigned rtw88_rx_transfer(const uint8_t *data, uint32_t length, uint8_t rfe_opt
             stats->invalid++;
         else if(w0 & W0_CRC32)
             stats->crc_errors++;
-        else if(w0 & W0_ICV_ERR)
-            stats->icv_errors++;
         else
         {
             rtw88_rx_frame f = {
-                .frame  = d + offset,
-                .length = pkt_len - RTW88_FCS,
-                .rate   = rate,
+                .frame     = d + offset,
+                .length    = pkt_len - RTW88_FCS,
+                .rate      = rate,
+                .enc_type  = (uint8_t)W0_ENC_TYPE(w0),
+                .swdec     = (w0 & W0_SWDEC) != 0,
+                .icv_error = (w0 & W0_ICV_ERR) != 0,
             };
+
+            f.decrypted = !f.swdec && f.enc_type != 0;
+
+            if(f.icv_error) stats->icv_errors++;
+
+            if(f.decrypted) stats->decrypted++;
 
             if(phy_status) f.signal_known = rtw88_rx_signal(d + RTW88_RX_DESCRIPTOR + shift, rfe_option, &f.signal);
 

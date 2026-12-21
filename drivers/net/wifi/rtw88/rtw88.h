@@ -262,7 +262,11 @@ extern "C"
         uint32_t       length;  ///< Its bytes.
         uint8_t        rate;    ///< RTW88_RATE_*.
         bool           signal_known;
-        int8_t         signal;  ///< dBm, when the PHY status came with the frame.
+        int8_t         signal;     ///< dBm, when the PHY status came with the frame.
+        uint8_t        enc_type;   ///< The security engine's cipher for the frame: 0 for none.
+        bool           swdec;      ///< Left for the host to decrypt.
+        bool           decrypted;  ///< Decrypted by the chip, as rtw_rx_query_rx_desc() tells: never with no key.
+        bool           icv_error;  ///< The chip found its ICV wrong, which it can only do with a key.
     } rtw88_rx_frame;
 
     /** What rtw88_rx_transfer() saw. */
@@ -272,7 +276,8 @@ extern "C"
         uint32_t frames;      ///< Frames handed on.
         uint32_t c2h;         ///< The firmware's reports, which are not frames.
         uint32_t crc_errors;  ///< Frames dropped for a bad FCS.
-        uint32_t icv_errors;  ///< Frames dropped for a bad ICV.
+        uint32_t icv_errors;  ///< Frames with a bad ICV, handed on as rtw88 does.
+        uint32_t decrypted;   ///< Frames the chip decrypted.
         uint32_t invalid;     ///< Descriptors rtw_rx_query_rx_desc() would refuse.
         uint32_t truncated;   ///< Frames running past their transfer's end.
     } rtw88_rx_stats;
@@ -282,7 +287,8 @@ extern "C"
     /**
      * Takes the frames out of a bulk IN transfer, as rtw_usb_rx_handler() and rtw_rx_query_rx_desc() do: each a
      * 24-byte descriptor, the PHY status of 32 bytes when there is one, a shift, and the frame with its FCS, the next
-     * one 8 bytes aligned. Frames with a bad FCS or ICV are dropped; each other one goes to @p handler without its FCS.
+     * one 8 bytes aligned. Frames with a bad FCS are dropped; each other one goes to @p handler without its FCS, as it
+     * was received, protected frames with their security header and MIC: rtw88 drops none for its ICV either.
      * @p rfe_option chooses the CCK frames' LNA table. Returns the frames handed on.
      */
     unsigned rtw88_rx_transfer(const uint8_t *data, uint32_t length, uint8_t rfe_option, rtw88_rx_handler handler,

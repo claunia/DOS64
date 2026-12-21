@@ -101,17 +101,45 @@ TEST(Rtw88Rx, DropsBadFramesAndReports)
     std::vector<uint8_t> t;
 
     append(t, 40, true, 1, 50, RTW88_RATE_6M, 1u << 14);  // Bad FCS.
-    append(t, 40, true, 1, 50, RTW88_RATE_6M, 1u << 15);  // Bad ICV.
+    append(t, 40, true, 1, 50, RTW88_RATE_6M, 1u << 15);  // Bad ICV: handed on, as rtw88 does.
     append(t, 16, false, 0, 0, RTW88_RATE_1M, 0, true);   // The firmware's report.
     append(t, 40, true, 1, 50, RTW88_RATE_6M);
 
     Seen           s;
     rtw88_rx_stats st = {};
 
-    EXPECT_EQ(rtw88_rx_transfer(t.data(), uint32_t(t.size()), 0, handler, &s, &st), 1u);
+    EXPECT_EQ(rtw88_rx_transfer(t.data(), uint32_t(t.size()), 0, handler, &s, &st), 2u);
+    ASSERT_EQ(s.frames.size(), 2u);
+    EXPECT_TRUE(s.frames[0].icv_error);
+    EXPECT_FALSE(s.frames[1].icv_error);
     EXPECT_EQ(st.crc_errors, 1u);
     EXPECT_EQ(st.icv_errors, 1u);
     EXPECT_EQ(st.c2h, 1u);
+}
+
+TEST(Rtw88Rx, PassesProtectedFramesAsReceived)
+{
+    std::vector<uint8_t> t;
+
+    // A protected data frame left to the host (SWDEC), CCMP's header and MIC in its 64 bytes, and one the chip says it
+    // decrypted (security type 4, CCMP, without SWDEC), which it can only do with a key.
+    append(t, 64, true, 1, 50, RTW88_RATE_6M, 1u << 27);
+    append(t, 64, true, 1, 50, RTW88_RATE_6M, 4u << 20);
+
+    Seen           s;
+    rtw88_rx_stats st = {};
+
+    EXPECT_EQ(rtw88_rx_transfer(t.data(), uint32_t(t.size()), 0, handler, &s, &st), 2u);
+    ASSERT_EQ(s.frames.size(), 2u);
+
+    // The whole frame, less only its FCS.
+    EXPECT_EQ(s.frames[0].length, 64u);
+    EXPECT_TRUE(s.frames[0].swdec);
+    EXPECT_FALSE(s.frames[0].decrypted);
+    EXPECT_EQ(s.frames[0].enc_type, 0);
+    EXPECT_EQ(s.frames[1].enc_type, 4);
+    EXPECT_TRUE(s.frames[1].decrypted);
+    EXPECT_EQ(st.decrypted, 1u);
 }
 
 TEST(Rtw88Rx, StopsAtWhatItCannotTrust)
