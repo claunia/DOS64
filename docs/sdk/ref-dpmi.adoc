@@ -1,0 +1,56 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The SDK's book: the reference's DPMI functions, DOS64's calls of group 0Dh from 00h.
+
+== DPMI Functions
+
+These functions are for the VDM's DPMI host, which runs DOS-extended programs natively rather than emulated. They are
+DOS64's calls of group 0Dh from 00h. National language support's calls, group 0Fh, have no functions of their own in
+`<dos64/dos64.h>`: programs make them with `dos64_syscall`.
+
+[.function]
+=== dos64_dpmi_set_descriptor, dos64_dpmi_get_descriptor, dos64_dpmi_run
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_dpmi_set_descriptor(unsigned index, uint64_t descriptor);
+int64_t dos64_dpmi_get_descriptor(unsigned index, uint64_t *descriptor);
+int64_t dos64_dpmi_run(dos64_dpmi_context *context);
+----
+
+Description::
+These functions are the VDM's DPMI host's, which runs DPMI clients natively. `dos64_dpmi_set_descriptor` sets entry
+`index`, 0 to 8191, of the caller's LDT, made at the first call, and `dos64_dpmi_get_descriptor` reads one.
+`dos64_dpmi_run` runs a client from the `dos64_dpmi_context` at `context` until it stops, and gives back its registers
+and why it stopped.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_DATA` for a descriptor a client may not have, only code and data ones of privilege level 3 or ones not
+present, or for a context whose selectors are not the LDT's, of level 3 and of the right kind, or whose EIP is past CS's
+limit; and `DOS64_E_ACCESS_DENIED` when another program has the LDT.
+
+Systems::
+DOS64

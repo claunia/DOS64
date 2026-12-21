@@ -1,0 +1,244 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The SDK's book: the reference's audio functions, DOS64's calls of group 0Dh from 40h.
+
+== Audio Functions
+
+These functions play and record sound on the sound cards' devices, through the kernel's mixer, set their volumes, and
+beep. They are DOS64's calls of group 0Dh from 40h on. Without a sound card's driver loaded, as HDA.SYS or AC97.SYS,
+only the PC speaker beeps.
+
+[.function]
+=== dos64_audio_info
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_audio_info(unsigned index, dos64_audio_device_info *info);
+----
+
+Description::
+The `dos64_audio_info` function describes audio device `index`, from 0, in a `dos64_audio_device_info`: its name, its
+card, whether it plays and records, and the rates and formats it takes. A device is a sound card's output, with its
+input when it has one.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_NO_AUDIO` past the last.
+
+See Also::
+`dos64_audio_open`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_audio_open, dos64_audio_close
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_audio_open(int device, const dos64_audio_format *format);
+int64_t dos64_audio_close(int64_t stream, unsigned flags);
+----
+
+Description::
+The `dos64_audio_open` function opens a stream on `device`, or with -1 on the default one, in the `dos64_audio_format`
+at `format`: its rate, 4000 to 192000 frames a second, its channels, 1 or 2, its bits, 8 unsigned or 16 signed, the
+bytes it queues at most, and `DOS64_AUDIO_INPUT` to record. The kernel's mixer mixes the streams that play, at the rate
+the card takes. `dos64_audio_close` closes it, letting what it queued play first with `DOS64_AUDIO_CLOSE_DRAIN`.
+
+Returns::
+`dos64_audio_open`: the stream; `dos64_audio_close`: 0.
+
+Errors::
+`DOS64_E_NO_AUDIO` without a sound card's driver, and `DOS64_E_INVALID_PARAMETER` for a format it does not take.
+
+See Also::
+`dos64_audio_write`, `dos64_audio_read`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_audio_write, dos64_audio_read
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_audio_write(int64_t stream, const void *data,
+                          size_t bytes);
+int64_t dos64_audio_read(int64_t stream, void *buffer, size_t bytes);
+----
+
+Description::
+The `dos64_audio_write` function queues `bytes` of samples to play, waiting for room unless the stream does not wait;
+`dos64_audio_read` takes recorded samples, waiting for some unless the stream does not wait.
+
+Returns::
+The bytes taken or given.
+
+See Also::
+`dos64_audio_get_status`, `dos64_audio_set_option`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_audio_get_status
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_audio_get_status(int64_t stream,
+                               dos64_audio_status *status);
+----
+
+Description::
+The `dos64_audio_get_status` function gives, in a `dos64_audio_status`, the bytes waiting to play or to be read, the
+room left, the frames played or recorded since the stream opened, and how many times it ran dry.
+
+Returns::
+0.
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_audio_set_option
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_audio_set_option(int64_t stream, int option,
+                               uint32_t value);
+----
+
+Description::
+The `dos64_audio_set_option` function sets a stream's `option`: `DOS64_AUDIO_OPTION_NONBLOCKING` 1, so that writes and
+reads take what fits and never wait, or `DOS64_AUDIO_OPTION_VOLUME`, the stream's own volume, left | right << 8, each 0
+to 100.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_PARAMETER` for another option.
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_audio_get_volume, dos64_audio_set_volume
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_audio_get_volume(unsigned device, unsigned control);
+int64_t dos64_audio_set_volume(unsigned device, unsigned control,
+                               unsigned left, unsigned right);
+----
+
+Description::
+The `dos64_audio_get_volume` function gives one of a device's volumes, as MIXER shows them: `DOS64_AUDIO_VOLUME_MASTER`,
+`_PCM`, `_LINE`, `_MIC` or `_CD`; `dos64_audio_set_volume` sets it, `left` and `right` 0 to 100.
+
+Returns::
+`dos64_audio_get_volume`: left | right << 8; `dos64_audio_set_volume`: 0.
+
+Errors::
+`DOS64_E_NO_AUDIO` for no such device.
+
+See Also::
+`dos64_audio_set_option`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_audio_get_default, dos64_audio_set_default
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_audio_get_default(unsigned which);
+int64_t dos64_audio_set_default(unsigned which, unsigned device);
+----
+
+Description::
+The `dos64_audio_get_default` function gives the device a stream opens on with -1, and beeps play on:
+`DOS64_AUDIO_DEFAULT_OUTPUT` for the one that plays, or `DOS64_AUDIO_DEFAULT_INPUT` for the one that records.
+`dos64_audio_set_default` makes `device` the default; one without input cannot be the input's.
+
+Returns::
+`dos64_audio_get_default`: the device; `dos64_audio_set_default`: 0.
+
+Errors::
+`DOS64_E_NO_AUDIO` without one.
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_beep
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_beep(unsigned hz, unsigned milliseconds);
+----
+
+Description::
+The `dos64_beep` function sounds the PC speaker and the default device at `hz` for `milliseconds`, without waiting, as
+programs programmed the speaker's timer; 0 Hz silences them.
+
+Returns::
+0.
+
+See Also::
+`dos64_audio_open`
+
+Systems::
+DOS64

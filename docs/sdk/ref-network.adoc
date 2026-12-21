@@ -1,0 +1,622 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The SDK's book: the reference's network functions, DOS64's calls of group 0Ch from 40h.
+
+== Network Functions
+
+These functions configure the network, connect a server's shares and printers, and give programs sockets and an
+interface's frames. They are DOS64's calls of group 0Ch from 40h on. Addresses are IPv4's, as 32-bit numbers in the
+host's order: 10.0.2.15 is 0x0A00020F; ports are numbers. A call that waits ends with `DOS64_E_INTERRUPTED` at
+Ctrl+C or Ctrl+Break.
+
+[.function]
+=== dos64_net_interface_info
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_net_interface_info(unsigned index,
+                                 dos64_net_interface *info);
+----
+
+Description::
+The `dos64_net_interface_info` function describes network interface `index`, from 0, in a `dos64_net_interface`, as
+IPCONFIG shows it: its card, its hardware address, its IPv4 address, mask and gateway, its DNS servers, and whether DHCP
+gave them.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_NO_MORE_FILES` past the last.
+
+See Also::
+`dos64_net_dhcp`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_net_dhcp
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_net_dhcp(unsigned index, int action);
+----
+
+Description::
+The `dos64_net_dhcp` function gives interface `index`'s lease back, with `DOS64_DHCP_RELEASE`, or gets a new one, with
+`DOS64_DHCP_RENEW`, waiting up to 10 seconds for it, as IPCONFIG /RELEASE and /RENEW do.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_FUNCTION` when the address is not DHCP's, and `DOS64_E_TIMED_OUT` when no server answered.
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_net_ping
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_net_ping(dos64_net_echo *echo);
+----
+
+Description::
+The `dos64_net_ping` function sends an ICMP echo request and waits for its reply, an error about it, or the timeout, as
+PING does; the `dos64_net_echo` at `echo` gives the address, the data's size and the timeout, and gets which came and
+how long it took.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_PARAMETER` only for bad arguments.
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_net_resolve
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_net_resolve(const char *name, uint32_t *addresses,
+                          size_t count);
+----
+
+Description::
+The `dos64_net_resolve` function gives the IPv4 addresses of the host `name`, from DNS, or of a dotted address, at most
+`count` of them, in `addresses`. Addresses are 32-bit numbers in the host's order: 10.0.2.15 is 0x0A00020F.
+
+Returns::
+How many addresses it wrote.
+
+Errors::
+`DOS64_E_FILE_NOT_FOUND` when the name does not exist or has no IPv4 address, and `DOS64_E_NOT_READY` when no DNS server
+is known or none answered.
+
+See Also::
+`dos64_connect`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_net_map, dos64_net_unmap, dos64_net_unmap_printer, dos64_net_mapping
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_net_map(const dos64_net_use *use);
+int64_t dos64_net_unmap(unsigned drive, int force);
+int64_t dos64_net_unmap_printer(unsigned printer);
+int64_t dos64_net_mapping(unsigned index, dos64_net_use_info *info);
+----
+
+Description::
+The `dos64_net_map` function connects a server's share, `"\\server\share"`, with the user, password and domain of the
+`dos64_net_use` at `use`, or NET LOGON's when its user is empty, and gives it a drive letter, as NET USE does; with its
+`printer` set, a printer share instead, which LPTn's output then goes to. `dos64_net_unmap` disconnects a network drive,
+refusing while files are open on it unless `force`; `dos64_net_unmap_printer` a network printer, whose job is printed.
+`dos64_net_mapping` describes network drive `index`, then the printers, in a `dos64_net_use_info`.
+
+Returns::
+`dos64_net_map`: the drive, 1 for A:, or the printer, 1 for LPT1; the others 0.
+
+Errors::
+`DOS64_E_BAD_NETWORK_PATH` when the server cannot be reached, `DOS64_E_NETWORK_ACCESS_DENIED` when it refuses the user,
+`DOS64_E_BAD_NETWORK_NAME` when it has no such share, `DOS64_E_ALREADY_ASSIGNED` for a letter in use,
+`DOS64_E_NO_REDIRECTOR` when SMB.SYS is not loaded, `DOS64_E_SHARING_VIOLATION` for files open, and
+`DOS64_E_NO_MORE_FILES` past the last.
+
+See Also::
+`dos64_net_logon`, `dos64_net_printer`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_net_printer
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_net_printer(unsigned printer, unsigned operation,
+                          uint64_t value, uint64_t length);
+----
+
+Description::
+The `dos64_net_printer` function sets a network printer's print jobs, as INT 21h AX=5D07h to 5D09h and AX=5E02h to 5E05h
+did; `printer` is 1 for LPT1, or 0 for all. `operation` is `DOS64_PRINTER_GET_JOBS` or `_SET_JOBS`, which keep programs'
+output in one job, `DOS64_PRINTER_COMBINED`, or each program's in its own, `_SEPARATE`, the default;
+`DOS64_PRINTER_FLUSH`, which prints the job begun; `DOS64_PRINTER_GET_SETUP` and `_SET_SETUP`, the setup string each job
+starts with, up to 64 bytes, at `value` with `length`; and `DOS64_PRINTER_GET_MODE` and `_SET_MODE`, text, whose tabs
+become blanks, or binary.
+
+Returns::
+What the operation gives: the mode, or the setup string's length; or 0.
+
+Errors::
+`DOS64_E_INVALID_DRIVE` for a printer that is not a network printer.
+
+See Also::
+`dos64_net_map`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_net_logon, dos64_net_logoff, dos64_net_who
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_net_logon(const dos64_net_use *logon);
+int64_t dos64_net_logoff(int force);
+int64_t dos64_net_who(dos64_net_use *logon);
+----
+
+Description::
+The `dos64_net_logon` function logs on with the user, password and domain of the `dos64_net_use` at `logon`, as NET
+LOGON does, for the connections that give no user. `dos64_net_logoff` forgets the logon and disconnects every network
+drive, refusing while files are open on one unless `force`. `dos64_net_who` gives the user and domain logged on, the
+password left empty, and an empty user without a logon.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_SHARING_VIOLATION` for files open.
+
+See Also::
+`dos64_net_map`, `dos64_net_change_password`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_net_server_time
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_net_server_time(const char *server, uint64_t *filetime);
+----
+
+Description::
+The `dos64_net_server_time` function gives the clock of the server `server`, as Windows' FILETIME, 100-nanosecond steps
+since 1601, as NET TIME shows it.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_BAD_NETWORK_PATH` when it cannot be reached.
+
+See Also::
+`dos64_set_utc`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_net_view
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_net_view(const dos64_net_use *server,
+                       dos64_net_share *shares, size_t count);
+----
+
+Description::
+The `dos64_net_view` function lists the shares of the server whose `"\\server"` is the `unc` of the `dos64_net_use` at
+`server`, as NET VIEW does: up to `count` of them, each a `dos64_net_share`, in `shares`.
+
+Returns::
+How many shares the server has.
+
+Errors::
+As `dos64_net_map`'s.
+
+See Also::
+`dos64_net_map`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_net_change_password
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_net_change_password(const dos64_net_password *change);
+----
+
+Description::
+The `dos64_net_change_password` function changes a user's password on a server, as NET PASSWORD does, with the
+`dos64_net_password` at `change`; the user is NET LOGON's when it is empty, and the logon then takes the new password.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_NETWORK_ACCESS_DENIED` when the old password is wrong or the new one breaks the server's rules.
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_socket, dos64_close_socket, dos64_shutdown
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_socket(int type);
+int64_t dos64_close_socket(int64_t socket);
+int64_t dos64_shutdown(int64_t socket);
+----
+
+Description::
+The `dos64_socket` function makes a socket: `DOS64_SOCKET_STREAM` for TCP, or `DOS64_SOCKET_DATAGRAM` for UDP.
+`dos64_shutdown` says a stream sends no more, so that its peer reads its end; `dos64_close_socket` closes a socket, a
+stream's queued data still going out before its connection ends. A program's sockets close when it ends.
+
+Returns::
+`dos64_socket`: the socket; the others 0.
+
+Errors::
+`DOS64_E_INVALID_PARAMETER` for another type, `DOS64_E_TOO_MANY_OPEN`, and `DOS64_E_INVALID_HANDLE`.
+
+See Also::
+`dos64_connect`, `dos64_bind`
+
+Example::
++
+[source,c]
+----
+#include <stdio.h>
+#include <dos64/dos64.h>
+
+int main(void)
+{
+    uint32_t address;
+    char     reply[256];
+    int64_t  s, got;
+
+    if(dos64_net_resolve("example.com", &address, 1) < 1) return 1;
+
+    s = dos64_socket(DOS64_SOCKET_STREAM);
+
+    if(s < 0 || dos64_connect(s, address, 80) < 0) return 1;
+
+    dos64_send(s, "HEAD / HTTP/1.0\r\n\r\n", 19);
+
+    while((got = dos64_receive(s, reply, sizeof(reply) - 1)) > 0)
+    {
+        reply[got] = 0;
+        printf("%s", reply);
+    }
+
+    dos64_close_socket(s);
+    return 0;
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_connect
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_connect(int64_t socket, uint32_t address, uint16_t port);
+----
+
+Description::
+The `dos64_connect` function connects a stream socket to the server at `address` and `port`, waiting until it answers;
+for a datagram socket, it sets where `dos64_send` sends.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_CONNECTION_REFUSED`, `DOS64_E_TIMED_OUT`, and `DOS64_E_HOST_UNREACHABLE` when no interface reaches the address.
+
+See Also::
+`dos64_socket`, `dos64_net_resolve`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_bind, dos64_listen, dos64_accept
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_bind(int64_t socket, uint16_t port);
+int64_t dos64_listen(int64_t socket, unsigned backlog);
+int64_t dos64_accept(int64_t socket, dos64_net_peer *peer);
+----
+
+Description::
+The `dos64_bind` function gives a socket its local `port`, or one the system chooses with 0. `dos64_listen` has a bound
+stream socket wait for connections, `backlog` of them at most; `dos64_accept` takes the next, as a new socket, with who
+made it in the `dos64_net_peer` at `peer` when it is not NULL, waiting for one unless the socket does not wait.
+
+Returns::
+`dos64_accept`: the new socket; the others 0.
+
+Errors::
+`DOS64_E_ADDRESS_IN_USE` for a port taken, and `DOS64_E_WOULD_BLOCK` when a socket that does not wait has none.
+
+See Also::
+`dos64_socket`, `dos64_poll`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_send, dos64_receive, dos64_peek
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_send(int64_t socket, const void *buffer, size_t length);
+int64_t dos64_receive(int64_t socket, void *buffer, size_t length);
+int64_t dos64_peek(int64_t socket, void *buffer, size_t length);
+----
+
+Description::
+The `dos64_send` function sends `length` bytes of `buffer` on a connected socket; a stream waits until all is queued.
+`dos64_receive` takes what came, at most `length` bytes, waiting for some; a datagram is cut to the buffer. `dos64_peek`
+gives what came on a stream as `dos64_receive` does, but leaves it to be received again.
+
+Returns::
+The bytes sent or received; for `dos64_receive`, 0 at the end of a stream.
+
+Errors::
+`DOS64_E_NOT_CONNECTED`, `DOS64_E_CONNECTION_RESET`, `DOS64_E_TIMED_OUT`, and `DOS64_E_WOULD_BLOCK` for a socket that
+does not wait.
+
+See Also::
+`dos64_send_to`, `dos64_poll`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_send_to, dos64_receive_from
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_send_to(int64_t socket, const void *buffer, size_t length,
+                      uint32_t address, uint16_t port);
+int64_t dos64_receive_from(int64_t socket, void *buffer, size_t length,
+                           dos64_net_peer *from);
+----
+
+Description::
+The `dos64_send_to` function sends a datagram of `length` bytes to `address` and `port`; `dos64_receive_from` takes one,
+at most `length` bytes, and who sent it in the `dos64_net_peer` at `from` when it is not NULL.
+
+Returns::
+The bytes sent or received.
+
+Errors::
+As `dos64_send`'s, and `DOS64_E_ACCESS_DENIED` for the broadcast address without `DOS64_SOCKET_BROADCAST`.
+
+See Also::
+`dos64_send`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_set_socket_option
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_set_socket_option(int64_t socket, int option,
+                                uint32_t value);
+----
+
+Description::
+The `dos64_set_socket_option` function sets a socket's `option` to `value`: `DOS64_SOCKET_NONBLOCKING` 1, so that its
+calls never wait; `DOS64_SOCKET_TIMEOUT`, the milliseconds a call waits at most, 0 for as long as it takes; or
+`DOS64_SOCKET_BROADCAST` 1, so that a datagram socket may send to broadcast addresses.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_PARAMETER` for another option.
+
+See Also::
+`dos64_poll`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_poll
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_poll(dos64_net_poll *sockets, size_t count,
+                   uint32_t milliseconds);
+----
+
+Description::
+The `dos64_poll` function waits until one of `count` sockets is ready, as `poll` and `select` do elsewhere, at most
+`milliseconds`, or for as long as it takes with 0xFFFFFFFF: each `dos64_net_poll` names a socket and the events wanted,
+`DOS64_POLL_READ` and `DOS64_POLL_WRITE`, and gets those that hold, with `DOS64_POLL_ERROR` and `DOS64_POLL_HANGUP`.
+
+Returns::
+How many sockets are ready; 0 when the time ran out.
+
+See Also::
+`dos64_set_socket_option`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_socket_info
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_socket_info(int64_t socket, dos64_net_socket_info *info);
+----
+
+Description::
+The `dos64_socket_info` function describes a socket in the `dos64_net_socket_info` at `info`: its kind, its state, its
+local and remote addresses and ports.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_HANDLE`.
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_packet_open, dos64_packet_close, dos64_packet_send, dos64_packet_receive
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_packet_open(unsigned index, dos64_net_packet_info *info);
+int64_t dos64_packet_close(int64_t channel);
+int64_t dos64_packet_send(int64_t channel, const void *frame,
+                          size_t length);
+int64_t dos64_packet_receive(int64_t channel, void *buffer,
+                             size_t size);
+----
+
+Description::
+These functions give a program the Ethernet frames of an interface, as a packet driver gave DOS programs theirs, as the
+VDM's does. `dos64_packet_open` opens a channel on interface `index` under an address of its own, given in the
+`dos64_net_packet_info` at `info`; `dos64_packet_close` closes it. `dos64_packet_send` sends a frame, from its
+destination address to the end of its payload, the source address being the channel's; `dos64_packet_receive` takes the
+oldest frame received, without waiting, cut to `size`.
+
+Returns::
+`dos64_packet_open`: the channel; `dos64_packet_receive`: the frame's length, or 0 when none waits; the others 0.
+
+Errors::
+`DOS64_E_NOT_READY` when the card has no room, and `DOS64_E_INVALID_PARAMETER` for a frame shorter than 14 bytes or
+longer than the MTU and its header.
+
+Systems::
+DOS64

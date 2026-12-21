@@ -1,0 +1,583 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The SDK's book: the reference's mouse functions, DOS64's calls of group 0Ch from 00h.
+
+== Mouse Functions
+
+These functions are INT 33h's mouse driver, MS Mouse 8's and CuteMouse's, for DOS64's programs. They are DOS64's calls
+of group 0Ch, from 00h to 3Fh, each with its INT 33h function as its low byte. Every mouse, PS/2 and USB, is one to
+programs; the virtual screen's coordinates are pixels, and a text mode's cells are 8 of them each way.
+
+[.function]
+=== dos64_mouse_reset
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_mouse_reset(void);
+----
+
+Description::
+The `dos64_mouse_reset` function resets the mouse driver, as INT 33h AX=0000h did: the pointer in the middle of the
+screen, the cursor hidden and of its default shapes, the whole screen as its range, the default mickey ratio and double
+speed threshold, no counts, and no handlers. The sensitivity and the acceleration profiles stay, as `MOUSE=` set them.
+Every mouse, PS/2 and USB, is one mouse to programs.
+
+Returns::
+The number of buttons, at least 2, or 0 when there is no mouse.
+
+See Also::
+`dos64_mouse_show`, `dos64_mouse_get_info`
+
+Example::
++
+[source,c]
+----
+#include <stdio.h>
+#include <dos64/dos64.h>
+
+int main(void)
+{
+    dos64_mouse_status status;
+
+    if(dos64_mouse_reset() <= 0) return 1;
+
+    dos64_mouse_show();
+    printf("Click to end\n");
+
+    do
+        dos64_mouse_get_status(&status);
+    while(!(status.buttons & DOS64_MOUSE_LEFT));
+
+    dos64_mouse_hide();
+    printf("Clicked at %d,%d\n", status.x, status.y);
+    return 0;
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_mouse_show, dos64_mouse_hide
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_mouse_show(void);
+int64_t dos64_mouse_hide(void);
+----
+
+Description::
+The `dos64_mouse_hide` function hides the mouse cursor, as INT 33h AX=0002h did; `dos64_mouse_show` shows it again, as
+AX=0001h did, once it has been shown as many times as it was hidden, and ends an exclusion area.
+
+Returns::
+0.
+
+See Also::
+`dos64_mouse_exclude`, `dos64_mouse_get_cursor`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_mouse_get_status, dos64_mouse_set_position
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_mouse_get_status(dos64_mouse_status *status);
+int64_t dos64_mouse_set_position(int x, int y);
+----
+
+Description::
+The `dos64_mouse_get_status` function gives, in the `dos64_mouse_status` at `status`, where the pointer is, in the
+virtual screen's coordinates, the buttons down, `DOS64_MOUSE_LEFT`, `_RIGHT`, `_MIDDLE`, `_BUTTON4` and `_BUTTON5`, and
+the wheel's steps since they were last asked for, as INT 33h AX=0003h did. `dos64_mouse_set_position` moves the pointer,
+inside its range, as AX=0004h did.
+
+Returns::
+0.
+
+See Also::
+`dos64_mouse_presses`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_mouse_presses, dos64_mouse_releases
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_mouse_presses(int button, dos64_mouse_count *count);
+int64_t dos64_mouse_releases(int button, dos64_mouse_count *count);
+----
+
+Description::
+The `dos64_mouse_presses` function gives how many times `button` was pressed since it was last asked, and where the
+pointer was the last time, in the `dos64_mouse_count` at `count`, as INT 33h AX=0005h did; `dos64_mouse_releases` the
+same for its releases, as AX=0006h did. `button` is 0 for the left button, 1 the right one, 2 the middle one, and 3 and
+4 a five-button mouse's others; -1 gives the wheel's steps, as CuteMouse did.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_PARAMETER` for another button.
+
+See Also::
+`dos64_mouse_get_status`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_mouse_range_x, dos64_mouse_range_y
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_mouse_range_x(int minimum, int maximum);
+int64_t dos64_mouse_range_y(int minimum, int maximum);
+----
+
+Description::
+The `dos64_mouse_range_x` function sets where the pointer may go across, from `minimum` to `maximum`, and
+`dos64_mouse_range_y` down, as INT 33h AX=0007h and AX=0008h did; the ends may come in either order.
+
+Returns::
+0.
+
+See Also::
+`dos64_mouse_get_ranges`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_mouse_graphics_cursor
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_mouse_graphics_cursor(int hot_x, int hot_y,
+                                    const uint16_t masks[32]);
+----
+
+Description::
+The `dos64_mouse_graphics_cursor` function sets the graphics mode cursor, as INT 33h AX=0009h did: its hot spot, `hot_x`
+and `hot_y`, from its top left corner, and `masks`, 16 rows of the screen mask, ANDed with what is under it, then 16 of
+the cursor mask, XORed; bit 15 is the leftmost pixel.
+
+Returns::
+0.
+
+See Also::
+`dos64_mouse_text_cursor`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_mouse_text_cursor
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_mouse_text_cursor(unsigned type, unsigned first,
+                                unsigned second);
+----
+
+Description::
+The `dos64_mouse_text_cursor` function sets the text mode cursor, as INT 33h AX=000Ah did: with `DOS64_MOUSE_SOFTWARE`,
+the cell under the pointer, its character and attribute word ANDed with the screen mask, `first`, and XORed with the
+cursor mask, `second`; with `DOS64_MOUSE_HARDWARE`, a block of scan lines, `first` to `second`.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_PARAMETER` for another type.
+
+See Also::
+`dos64_mouse_graphics_cursor`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_mouse_mickeys
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_mouse_mickeys(int32_t *x, int32_t *y);
+----
+
+Description::
+The `dos64_mouse_mickeys` function gives the mickeys, the mouse's own steps, it moved across, in `x`, and down, in `y`,
+since they were last asked for, as INT 33h AX=000Bh did: what a program that moves things itself reads.
+
+Returns::
+0.
+
+See Also::
+`dos64_mouse_ratio`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_mouse_handler
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_mouse_handler(unsigned mask, uint64_t (*handler)(void *,
+                            uint64_t, uint64_t, uint64_t),
+                            void *context);
+----
+
+Description::
+The `dos64_mouse_handler` function has the kernel call `handler` when one of the conditions of `mask` happens, as INT
+33h AX=000Ch did: `DOS64_MOUSE_MOVED`, `_LEFT_DOWN`, `_LEFT_UP`, `_RIGHT_DOWN`, `_RIGHT_UP`, `_MIDDLE_DOWN`,
+`_MIDDLE_UP` and `_WHEEL`. It is called as `uint64_t handler(void *context, uint64_t event, uint64_t position, uint64_t
+mickeys)`, once for what happened since its last call, at the next safe point, as hooks are; the
+`DOS64_MOUSE_EVENT_CONDITIONS`, `_BUTTONS`, `_WHEEL`, `_X` and `_Y` macros read its arguments. NULL removes it, and it
+goes when its program ends.
+
+Returns::
+0.
+
+See Also::
+`dos64_mouse_alt_handler`, `dos64_hook`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_mouse_alt_handler, dos64_mouse_get_alt_handler
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_mouse_alt_handler(unsigned mask,
+                                uint64_t (*handler)(void *, uint64_t,
+                                uint64_t, uint64_t), void *context);
+int64_t dos64_mouse_get_alt_handler(unsigned mask,
+                                    dos64_mouse_alternate *handler);
+----
+
+Description::
+The `dos64_mouse_alt_handler` function sets one of up to three alternate handlers, called in place of the event handler
+while the keys of its `mask` are held, as INT 33h AX=0018h did. The mask has the conditions it is called for,
+`DOS64_MOUSE_MOVED` and the left and right buttons', and at least one of `DOS64_MOUSE_ALT_SHIFT`, `_CTRL` and `_ALT`;
+the handler is called as the event handler is, its conditions with the keys held. The same keys again replace it, and
+NULL removes it. `dos64_mouse_get_alt_handler` finds the one of `mask`'s keys, in a `dos64_mouse_alternate`, as AX=0019h
+did.
+
+Returns::
+`dos64_mouse_alt_handler`: 0; `dos64_mouse_get_alt_handler`: 1, or 0 when there is none.
+
+Errors::
+`DOS64_E_INVALID_PARAMETER` for a mask without a key, and `DOS64_E_NO_MEMORY` with three of other keys.
+
+See Also::
+`dos64_mouse_handler`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_mouse_ratio, dos64_mouse_double_speed
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_mouse_ratio(int x, int y);
+int64_t dos64_mouse_double_speed(unsigned threshold);
+----
+
+Description::
+The `dos64_mouse_ratio` function sets how many mickeys move the pointer 8 pixels, across, `x`, and down, `y`, 8 and 16
+at first, as INT 33h AX=000Fh did. `dos64_mouse_double_speed` sets the speed, in mickeys a second, above which movement
+counts twice, 64 at first, or with 0 the default, as AX=0013h did.
+
+Returns::
+0.
+
+See Also::
+`dos64_mouse_set_sensitivity`, `dos64_mouse_set_profiles`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_mouse_exclude
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_mouse_exclude(int left, int top, int right, int bottom);
+----
+
+Description::
+The `dos64_mouse_exclude` function sets an area, `left`, `top`, `right` and `bottom`, that hides the cursor when it goes
+in, until it is shown again, as INT 33h AX=0010h did: for a program that draws there.
+
+Returns::
+0.
+
+See Also::
+`dos64_mouse_show`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_mouse_state_size, dos64_mouse_save, dos64_mouse_restore
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_mouse_state_size(void);
+int64_t dos64_mouse_save(void *buffer);
+int64_t dos64_mouse_restore(const void *buffer);
+----
+
+Description::
+The `dos64_mouse_save` function saves the mouse driver's state, what programs set and the counts, in `buffer`, of the
+size `dos64_mouse_state_size` gives, as INT 33h AX=0015h and AX=0016h did, for a program that runs another;
+`dos64_mouse_restore` puts it back, as AX=0017h did.
+
+Returns::
+`dos64_mouse_state_size`: the bytes; the others 0.
+
+Errors::
+`DOS64_E_INVALID_DATA` for a buffer no save made.
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_mouse_set_sensitivity, dos64_mouse_get_sensitivity
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_mouse_set_sensitivity(unsigned x, unsigned y,
+                                    unsigned threshold);
+int64_t dos64_mouse_get_sensitivity(dos64_mouse_sensitivity *sensitivity);
+----
+
+Description::
+The `dos64_mouse_set_sensitivity` function sets the sensitivity across, `x`, down, `y`, and of the double speed
+threshold, each 1 to 100, 50 being normal, as INT 33h AX=001Ah did; `dos64_mouse_get_sensitivity` reads them, as
+AX=001Bh did. `CONFIG.SYS`'s `MOUSE=` sets them at start.
+
+Returns::
+0.
+
+See Also::
+`dos64_mouse_ratio`, `dos64_mouse_profile`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_mouse_enable
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_mouse_enable(int enabled);
+----
+
+Description::
+The `dos64_mouse_enable` function stops following the mouse and hides the cursor with 0, as INT 33h AX=001Fh did, and
+follows it again with 1, as AX=0020h did.
+
+Returns::
+0.
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_mouse_get_info
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_mouse_get_info(dos64_mouse_info *info);
+----
+
+Description::
+The `dos64_mouse_get_info` function describes the mouse in the `dos64_mouse_info` at `info`, as INT 33h AX=0024h and
+AX=0026h did: the driver's version, the first mouse's kind and IRQ, the most buttons any has, whether one has a wheel,
+how many there are, whether the driver is enabled, and the virtual screen's size.
+
+Returns::
+0.
+
+See Also::
+`dos64_mouse_reset`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_mouse_rate
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_mouse_rate(unsigned rate);
+----
+
+Description::
+The `dos64_mouse_rate` function sets how often a PS/2 mouse reports, as INT 33h AX=001Ch set an InPort mouse's: `rate` 0
+for none, 1 for 30 times a second, 2 for 50, 3 for 100 and 4 for 200; PS/2 takes the nearest it has, 40, 60, 100 or 200,
+and 0 stops its reports until another rate. USB mice report as they do.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_PARAMETER` past 4.
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_mouse_get_cursor, dos64_mouse_get_ranges
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_mouse_get_cursor(dos64_mouse_cursor *cursor);
+int64_t dos64_mouse_get_ranges(dos64_mouse_ranges *ranges);
+----
+
+Description::
+The `dos64_mouse_get_cursor` function gives the cursor's visibility counter, 0 when it shows and below when it is hidden
+as many times, and its hot spot, in a `dos64_mouse_cursor`, as INT 33h AX=002Ah did. `dos64_mouse_get_ranges` gives
+where the pointer may go and the virtual screen's largest coordinates, in a `dos64_mouse_ranges`, as AX=0031h and
+AX=0026h did.
+
+Returns::
+0.
+
+See Also::
+`dos64_mouse_range_x`, `dos64_mouse_graphics_cursor`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_mouse_set_profiles, dos64_mouse_get_profiles, dos64_mouse_profile
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_mouse_set_profiles(const dos64_mouse_profiles *profiles,
+                                 unsigned active);
+int64_t dos64_mouse_get_profiles(dos64_mouse_profiles *profiles);
+int64_t dos64_mouse_profile(unsigned profile);
+----
+
+Description::
+An acceleration profile speeds the pointer up more as the mouse moves faster: up to 32 steps of a speed, in mickeys a
+thirtieth of a second, and the factor, in sixteenths, of the speeds from it on, applied after the sensitivity and the
+double speed threshold. `dos64_mouse_set_profiles` loads four, in a `dos64_mouse_profiles` laid out as INT 33h
+AX=002Bh's buffer, or DOS64's own with NULL, and chooses `active`, 1 to 4; `dos64_mouse_get_profiles` reads them, as
+AX=002Ch did; `dos64_mouse_profile` chooses one, or with 0 only asks, as AX=002Dh did. DOS64's are Normal, which adds
+nothing and is chosen at first, Moderate, Fast and Fastest.
+
+Returns::
+`dos64_mouse_get_profiles` and `dos64_mouse_profile`: the profile in use; `dos64_mouse_set_profiles`: 0.
+
+Errors::
+`DOS64_E_INVALID_PARAMETER` for a profile past 4.
+
+See Also::
+`dos64_mouse_set_sensitivity`
+
+Systems::
+DOS64

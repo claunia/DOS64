@@ -84,3 +84,13 @@ include::ref-hooks.adoc[]
 include::ref-video.adoc[]
 
 include::ref-information.adoc[]
+
+include::ref-mouse.adoc[]
+
+include::ref-network.adoc[]
+
+include::ref-audio.adoc[]
+
+include::ref-ports.adoc[]
+
+include::ref-dpmi.adoc[]

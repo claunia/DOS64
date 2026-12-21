@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The SDK's book: the reference's serial and parallel port functions, DOS64's calls of group 0Eh.
+
+== Serial and Parallel Port Functions
+
+These functions set the serial and parallel ports up, as MODE does. They are DOS64's calls of group 0Eh. The ports are
+read and written as files, through their devices, `COM1` to `COM4` and `LPT1` to `LPT3`.
+
+[.function]
+=== dos64_port_get, dos64_port_set
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_port_get(unsigned port, dos64_port_settings *settings);
+int64_t dos64_port_set(unsigned port,
+                       const dos64_port_settings *settings);
+----
+
+Description::
+The `dos64_port_get` function gives a serial or parallel port's settings and status in a `dos64_port_settings`: `port`
+is `DOS64_PORT_COM1` to 4 for COM1 to COM4, or `DOS64_PORT_LPT1` to 0x13 for LPT1 to LPT3. `dos64_port_set` sets a
+serial port's line, retry, timeout and flow control, or a parallel port's retry and redirection, as MODE COMn and MODE
+LPTn do; what is read only is ignored.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_NOT_READY` for a serial port that is not there, and `DOS64_E_INVALID_PARAMETER`.
+
+See Also::
+`dos64_port_break`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_port_break
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_port_break(unsigned port, unsigned milliseconds);
+----
+
+Description::
+The `dos64_port_break` function sends a break on a serial port, holding its line at space for `milliseconds`, 1 to
+10000, once what was written before it has gone out.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_NOT_READY` when the port is not there, and `DOS64_E_INVALID_PARAMETER` for another port or time.
+
+See Also::
+`dos64_port_set`
+
+Systems::
+DOS64

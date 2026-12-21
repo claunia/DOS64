@@ -1217,7 +1217,7 @@ code it describes.
   - [x] The reference's entries for processes, the console, file handles, directories and names (groups 00h to 03h)
   - [x] The entries for memory, time, devices and their IOCTLs, and drives (groups 04h to 07h)
   - [x] The entries for the system, hooks and multiplex services, video and system information (groups 08h to 0Bh)
-  - [ ] The entries for the mouse, the network, audio, the serial and parallel ports, national language support and
+  - [x] The entries for the mouse, the network, audio, the serial and parallel ports, national language support and
         the DPMI calls (groups 0Ch to 0Fh)
   - [ ] The libraries' chapter: `<dos64/tls.h>`, zlib and Zstandard, and what LLVM libc and libc++ give on DOS64 and
         what they leave out
