@@ -19,7 +19,8 @@
 # DOS64's packages (D213): mkpkg makes NAME.PKG in <build>/packages for each definition in packages/, from the staged
 # tree, with each package's license texts and SOURCE.TXT naming DOS64_SOURCE_URL and the commits it is made from, and
 # the repository's index, INDEX.INI, signed in INDEX.SIG, and each package in NAME.PKG.SIG, with DOS64_PACKAGE_KEY when
-# it is set: by default ~/dos64-packages.pem, when there is one.
+# it is set: by default ~/dos64-packages.pem, when there is one. SETUP.INI, from apps/setup, goes beside them, signed
+# in SETUP.INI.SIG: which packages SETUP requires, chooses at first or only offers.
 
 include_guard(GLOBAL)
 
@@ -59,11 +60,14 @@ function(dos64_add_packages_target)
 
     set(sources "${DOS64_PACKAGES_DIR}/SOURCES.TXT")
     set(sign "")
+    set(sign_choices "")
     set(key_file "")
+    set(choices "${PROJECT_SOURCE_DIR}/apps/setup/SETUP.INI")
 
     # The index is signed when the build has the key; otherwise it is made unsigned.
     if(DOS64_PACKAGE_KEY)
         set(sign --key "${DOS64_PACKAGE_KEY}")
+        set(sign_choices COMMAND "${DOS64_MKPKG}" sign --key "${DOS64_PACKAGE_KEY}" "${DOS64_PACKAGES_DIR}/SETUP.INI")
         set(key_file "${DOS64_PACKAGE_KEY}")
     endif()
     set(stamp "${DOS64_PACKAGES_DIR}/packages.stamp")
@@ -81,10 +85,13 @@ function(dos64_add_packages_target)
                 --source-root "${PROJECT_SOURCE_DIR}" --version "${PROJECT_VERSION}" --output "${DOS64_PACKAGES_DIR}"
                 --sources "${sources}" --url "${DOS64_SOURCE_URL}" --level "${DOS64_PACKAGE_LEVEL}"
         COMMAND "${DOS64_MKPKG}" index --directory "${DOS64_PACKAGES_DIR}" --title "DOS64 ${PROJECT_VERSION}" ${sign}
+        # What SETUP offers of them, signed as the index is.
+        COMMAND "${CMAKE_COMMAND}" -E copy "${choices}" "${DOS64_PACKAGES_DIR}/SETUP.INI"
+        ${sign_choices}
         COMMAND "${CMAKE_COMMAND}" -E touch "${stamp}"
         # The files, not the targets that always run, which would make the packages again on every build: mkpkg and
         # the commits are only written when they change.
-        DEPENDS "${DOS64_MKPKG}" "${sources}" ${stage_targets} ${staged} ${definitions} ${key_file}
+        DEPENDS "${DOS64_MKPKG}" "${sources}" ${stage_targets} ${staged} ${definitions} "${choices}" ${key_file}
         COMMENT "Making DOS64's packages and their index"
         VERBATIM)
 

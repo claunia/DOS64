@@ -5230,3 +5230,14 @@ keeps its own decoder for the rest of the identify data.
 (D273), are a package of their own, DOCS, as the demos and the SDK are: their PDF files, staged in `\DOCS` when the
 build makes them, so that PKG installs, upgrades and removes them as any package, and a build without asciidoctor-pdf
 makes none. The manuals' own style guide is for writing them, and stays out.
+
+### D287: SETUP.INI says what SETUP installs, and /WITH and /WITHOUT choose components
+
+2026-12-21. What SETUP installs of the repository is no longer written in its code. `\PACKAGES\SETUP.INI`, from
+`apps/setup`, put beside the index and signed as it is, gives in its `[Packages]` section each package `Required`,
+`Chosen` or `Offered`: installed always, chosen at first, or left out until the user chooses it. DOS64 is always
+required, a package the file does not name is offered, and one the repository has not is left alone, as TESTS in a
+release build. In a signed repository SETUP.INI must verify too, or SETUP stops, as it stops for the index. The switches
+name the components by their packages, `/WITH:` and `/WITHOUT:`, each with one name or several separated by commas,
+applied in order after `/M`, which keeps only the required ones; they take the place of `/NODEMOS`, `/NOSDK` and
+`/TESTS`, so a new package needs no new switch.

@@ -31,8 +31,8 @@ CMake 3.25 or newer to build with CMake. Its own clang compiles: the host's clan
 
 === On DOS64
 
-On DOS64 the SDK is the SDK package, `SDK.PKG`. SETUP installs it with DOS64, unless its `/NOSDK` or `/M` switch
-leaves it out; then PKG installs it later:
+On DOS64 the SDK is the SDK package, `SDK.PKG`. SETUP installs it with DOS64, unless its `/WITHOUT:SDK` or `/M`
+switch leaves it out; then PKG installs it later:
 
 ----
 PKG INSTALL SDK

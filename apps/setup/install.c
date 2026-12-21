@@ -36,9 +36,6 @@
 /// The piece of a file read and written at once.
 #define PIECE (1024u * 1024u)
 
-/// The package SETUP does not propose to install, as it is for testing DOS64.
-#define TESTS_PACKAGE "TESTS"
-
 static uint64_t round_up(uint64_t value, uint64_t unit) { return (value + unit - 1) / unit * unit; }
 
 /** The bytes of a directory entry for @p name, with its long name's entries: FAT's 13 characters or exFAT's 15. */
@@ -245,6 +242,121 @@ static install_status read_component(const install_source *source, install_compo
     return status;
 }
 
+/** The end of @p text's line from @p at, without the comment after a ";". */
+static const char *line_end(const char *at)
+{
+    while(*at && *at != '\n' && *at != '\r' && *at != ';') at++;
+
+    return at;
+}
+
+/** Whether @p length bytes at @p text, blanks around them aside, are @p word, without regard to case. */
+static bool is_word(const char *text, size_t length, const char *word)
+{
+    while(length && (*text == ' ' || *text == '\t')) text++, length--;
+
+    while(length && (text[length - 1] == ' ' || text[length - 1] == '\t')) length--;
+
+    char copy[PKG_NAME_MAX];
+
+    if(length >= sizeof(copy)) return false;
+
+    memcpy(copy, text, length);
+    copy[length] = '\0';
+    return !pkg_name_compare(copy, word);
+}
+
+void install_choices(install_set *set, const char *text)
+{
+    bool packages = false;
+
+    for(const char *at = text; *at;)
+    {
+        while(*at == ' ' || *at == '\t') at++;
+
+        const char *end    = line_end(at);
+        const char *equals = memchr(at, '=', (size_t)(end - at));
+
+        if(*at == '[')
+        {
+            const char *close = memchr(at, ']', (size_t)(end - at));
+
+            packages = close && is_word(at + 1, (size_t)(close - at - 1), "Packages");
+        }
+        else if(packages && equals)
+            for(int i = 0; i < set->count; i++)
+            {
+                install_component *c = &set->components[i];
+
+                if(!is_word(at, (size_t)(equals - at), c->entry->name)) continue;
+
+                const char *value  = equals + 1;
+                size_t      length = (size_t)(end - value);
+                bool        system = !pkg_name_compare(c->entry->name, PKG_SYSTEM);
+
+                if(is_word(value, length, "Required"))
+                    c->required = c->proposed = true;
+                else if(is_word(value, length, "Chosen") && !system)
+                    c->required = false, c->proposed = true;
+                else if(is_word(value, length, "Offered") && !system)
+                    c->required = c->proposed = false;
+            }
+
+        at = end;
+
+        while(*at && *at != '\n') at++;
+
+        if(*at) at++;
+    }
+
+    for(int i = 0; i < set->count; i++) set->components[i].chosen = set->components[i].proposed;
+}
+
+/**
+ * Reads SETUP.INI into @p set's components, when the repository has one: signed by a key of the source's when the
+ * index is, as a signed repository's choices are trusted only so.
+ */
+static install_status read_choices(const install_source *source, install_set *set, char *failed, size_t failed_size)
+{
+    char   path[FS_PATH_MAX], signed_by[FS_PATH_MAX];
+    size_t size;
+
+    snprintf(path, sizeof(path), "%s\\%s", INSTALL_REPOSITORY, INSTALL_CHOICES);
+
+    char *text = read_whole(source, path, &size);
+
+    if(!text)
+    {
+        install_choices(set, "");
+        return INSTALL_OK;
+    }
+
+    if(set->verified)
+    {
+        snprintf(signed_by, sizeof(signed_by), "%s%s", path, PKG_SIGNATURE_EXTENSION);
+
+        char   *signature = read_whole(source, signed_by, NULL);
+        uint8_t digest[32];
+
+        pkg_sha256(text, size, digest);
+
+        bool ok = signature && trusted(source, digest, signature);
+
+        free(signature);
+
+        if(!ok)
+        {
+            free(text);
+            snprintf(failed, failed_size, "%s", signed_by);
+            return INSTALL_UNTRUSTED;
+        }
+    }
+
+    install_choices(set, text);
+    free(text);
+    return INSTALL_OK;
+}
+
 install_status install_read(const install_source *source, install_set *set, char *failed, size_t failed_size)
 {
     char   path[FS_PATH_MAX];
@@ -300,12 +412,16 @@ install_status install_read(const install_source *source, install_set *set, char
 
         c->entry    = e;
         c->required = !pkg_name_compare(e->name, PKG_SYSTEM);
-        c->chosen   = c->required || pkg_name_compare(e->name, TESTS_PACKAGE);
+        c->proposed = c->required;
     }
 
     install_component *system = install_find(set, PKG_SYSTEM);
 
     if(!system) return INSTALL_NO_REPOSITORY;
+
+    install_status choices = read_choices(source, set, failed, failed_size);
+
+    if(choices != INSTALL_OK) return choices;
 
     // DOS64 itself first, as SETUP lists it, then the others as the index has them.
     install_component first = *system;

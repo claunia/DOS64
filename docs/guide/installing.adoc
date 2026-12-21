@@ -280,8 +280,9 @@ DOS64 test programs::
 The programs that test DOS64, in `\TESTS`. They are for checking DOS64 itself, and are left out unless you choose
 them.
 
-A component that another one needs is installed with it. Before it installs them, SETUP checks every package against
-the signatures of DOS64's keys, so that a damaged or changed package is never installed.
+SETUP chooses at first every component but the test programs, as the file `SETUP.INI` in the `\PACKAGES` directory of
+the CD or the USB stick says. A component that another one needs is installed with it. Before it installs them, SETUP
+checks every package against the signatures of DOS64's keys, so that a damaged or changed package is never installed.
 
 Notes:
 

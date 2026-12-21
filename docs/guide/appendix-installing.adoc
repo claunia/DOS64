@@ -101,7 +101,7 @@ SETUP drive: [/KEEP] [options]
 |Shows the screens in the colours of a monochrome screen.
 
 |`/M`
-|Installs only DOS64, without the demos and the SDK. With the screens, the components start with only DOS64 chosen.
+|Installs only DOS64, without the other components. With the screens, the components start with only DOS64 chosen.
 
 |`/DISK:` _n_
 |Installs DOS64 on disk _n_, without the screens. Disks are numbered as FDISK numbers them. Without `/FREE` or
@@ -136,14 +136,12 @@ or FAT16, and a partition that keeps its files keeps its own.
 |`/SIZE:` _mb_
 |The size of the new partition, in megabytes. Without it, the partition takes all the room there is.
 
-|`/NODEMOS`
-|Leaves the demos out.
+|`/WITH:` _c_
+|Installs component _c_ too, or each component _c_ lists, separated by commas, as in `/WITH:TESTS` or
+`/WITH:DOCS,DEMOS`. The components are named as their packages are: DEMOS, SDK, DOCS and TESTS.
 
-|`/NOSDK`
-|Leaves the SDK out.
-
-|`/TESTS`
-|Installs DOS64's test programs too.
+|`/WITHOUT:` _c_
+|Leaves component _c_ out, or each component _c_ lists, as in `/WITHOUT:SDK`.
 
 |`/NOBOOT`
 |Makes no boot entry in the firmware for DOS64.
@@ -182,7 +180,7 @@ FDISK lists every disk with its number, its size and its partitions.
 DOS64 on it without the SDK:
 +
 ----
-C:\>SETUP /DISK:2 /NOSDK
+C:\>SETUP /DISK:2 /WITHOUT:SDK
 All the data on disk 2 will be lost. Proceed (Y/N)? Y
 Writing the partition table
 Formatting
@@ -209,6 +207,11 @@ SETUP /DISK:2 /MBR /SIZE:4000 /M /Y
 ----
 erases disk 2 without asking, gives it an MBR partition table and a 4,000 MB partition, and installs only DOS64 on
 it.
+
+----
+SETUP /DISK:2 /M /WITH:DOCS
+----
+erases disk 2 and installs DOS64 with its manuals, without the other components.
 
 ----
 SETUP /DISK:1 /PART:3 /LAST

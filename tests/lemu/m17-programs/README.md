@@ -379,8 +379,8 @@ a 200 MiB FAT16 partition (type 06h) holding KEEP.TXT and free space after it.
    finds both clean, and every file of `stage` that the components hold is the same on the disk.
 3. **Starting it.** Without the CD, the firmware starts DOS64 from disk 1; `SYS /LIST` shows Boot#### DOS64 first, on
    GPT #2 BOOTX64.EFI.
-4. **Free space.** `SETUP /DISK:2 /FREE /FS:EXFAT /NOSDK /Y` adds an EFI System partition and an exFAT one after it;
-   `fsck.exfat -n` finds it clean and its files are the source's.
+4. **Free space.** `SETUP /DISK:2 /FREE /FS:EXFAT /WITHOUT:SDK /Y` adds an EFI System partition and an exFAT one after
+   it; `fsck.exfat -n` finds it clean and its files are the source's.
 5. **Keeping files.** `SETUP E: /KEEP /M /Y` on the FAT16 partition writes DOS64's files over it and leaves KEEP.TXT;
    the partition keeps its type, 06h. With the SDK on a drive too small for it, `SETUP F: /KEEP /Y` says how many MB
    more it needs and writes nothing.

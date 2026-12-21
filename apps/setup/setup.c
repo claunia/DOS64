@@ -840,7 +840,7 @@ static void usage(void)
         "SETUP /DISK:n [/FREE[:r] | /PART:p [/KEEP]] [options]\n"
         "SETUP drive: [/KEEP] [options]\n\n"
         "  /B          Uses a monochrome screen.\n"
-        "  /M          Installs only DOS64, without the demos and the SDK.\n"
+        "  /M          Installs only DOS64, without the other components.\n"
         "  /DISK:n     Installs on disk n, as FDISK numbers them, without the screens:\n"
         "              on the whole disk, which is erased, unless /FREE or /PART says.\n"
         "  /FREE[:r]   On the disk's free space r, 1 the first and when not given.\n"
@@ -852,9 +852,8 @@ static void usage(void)
         "  /GPT /MBR   The partition table of an erased disk; GPT when not given.\n"
         "  /SIZE:mb    The size of a new partition, in megabytes; all the room when\n"
         "              not given.\n"
-        "  /NODEMOS    Leaves the demos out.\n"
-        "  /NOSDK      Leaves the SDK out.\n"
-        "  /TESTS      Installs DOS64's test programs too.\n"
+        "  /WITH:c     Installs component c, or the components c lists with commas.\n"
+        "  /WITHOUT:c  Leaves component c out, or those c lists.\n"
         "  /NOBOOT     Makes no UEFI boot entry.\n"
         "  /LAST       Puts the boot entry last, rather than first, in the firmware's\n"
         "              boot order.\n"
@@ -1012,7 +1011,10 @@ static int unattended(setup_state *s, int disk, char drive, int free_region, int
 int main(int argc, char **argv)
 {
     static setup_state s;
-    bool               yes = false, minimal = false, any = false, demos = true, sdk = true, tests = false;
+    bool               yes = false, minimal = false, any = false;
+    const char        *components[32];  // /WITH and /WITHOUT, in their order.
+    bool               with[32];
+    int                component_count = 0;
     int                disk = 0, free_region = 0, partition = 0;
     int64_t            size  = 0;
     char               drive = 0;
@@ -1046,12 +1048,11 @@ int main(int argc, char **argv)
             s.choice.scheme = PART_SCHEME_GPT;
         else if(!dos64_stricmp(a, "/MBR"))
             s.choice.scheme = PART_SCHEME_MBR;
-        else if(!dos64_stricmp(a, "/NODEMOS"))
-            demos = false;
-        else if(!dos64_stricmp(a, "/NOSDK"))
-            sdk = false;
-        else if(!dos64_stricmp(a, "/TESTS"))
-            tests = true;
+        else if(((v = value_of(a, "/WITH")) || (v = value_of(a, "/WITHOUT"))) && *v && component_count < 32)
+        {
+            with[component_count]         = dos64_strnicmp(a, "/WITHOUT", 8) != 0;
+            components[component_count++] = v;
+        }
         else if(!dos64_stricmp(a, "/NOBOOT"))
             s.boot_entry = false;
         else if(!dos64_stricmp(a, "/LAST"))
@@ -1107,19 +1108,37 @@ int main(int argc, char **argv)
         return SETUP_ERROR;
     }
 
-    // The packages chosen at first, as the switches say: those a chosen one needs go with it.
+    // The packages chosen at first, as SETUP.INI proposes them and the switches say: those a chosen one needs go
+    // with it.
     install_set *set = &s.packages;
 
-    for(int i = 0; i < set->count; i++)
-    {
-        install_component *c = &set->components[i];
+    for(int i = 0; i < set->count && minimal; i++) set->components[i].chosen = set->components[i].required;
 
-        if(minimal || (!demos && !pkg_name_compare(c->entry->name, "DEMOS")) ||
-           (!sdk && !pkg_name_compare(c->entry->name, "SDK")))
-            c->chosen = c->required;
+    for(int i = 0; i < component_count; i++)
+        for(const char *name = components[i]; *name;)
+        {
+            char   one[PKG_NAME_MAX];
+            size_t length = strcspn(name, ",");
 
-        if(tests && !minimal && !pkg_name_compare(c->entry->name, "TESTS")) c->chosen = true;
-    }
+            snprintf(one, sizeof(one), "%.*s", (int)length, name);
+            name += length + (name[length] == ',');
+
+            install_component *c = install_find(set, one);
+
+            if(!c)
+            {
+                out("There is no component %s in %c:\\PACKAGES\n", one, s.source);
+                return SETUP_SYNTAX;
+            }
+
+            if(!with[i] && c->required)
+            {
+                out("%s is always installed\n", c->entry->name);
+                return SETUP_SYNTAX;
+            }
+
+            c->chosen = with[i];
+        }
 
     install_close(set);
 

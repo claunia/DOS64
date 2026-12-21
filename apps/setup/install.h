@@ -59,6 +59,9 @@ extern "C"
 /// The repository SETUP installs from, on the source.
 #define INSTALL_REPOSITORY "PACKAGES"
 
+/// What SETUP offers of the repository's packages, beside its index, signed as it is.
+#define INSTALL_CHOICES "SETUP.INI"
+
 /// The public keys that sign the repository, on the source.
 #define INSTALL_KEYS "DOS64\\PKGKEYS"
 
@@ -106,8 +109,9 @@ extern "C"
     {
         const pkg_index_entry *entry;  ///< Its index entry: name, version, title, file, size and SHA-256.
         pkg_manifest           manifest;
-        bool                   required;  ///< DOS64 itself.
-        bool                   chosen;    ///< Installed; at first, as SETUP proposes.
+        bool                   required;  ///< Always installed: DOS64 itself, and what SETUP.INI requires.
+        bool                   proposed;  ///< Chosen at first, as SETUP.INI says.
+        bool                   chosen;    ///< Installed.
 
         // What its manifest says it takes.
         uint64_t files, directories, bytes;
@@ -138,12 +142,20 @@ extern "C"
 
     /**
      * Reads the repository of @p source into @p set: its index, its signature checked with the source's keys, and for
-     * each of DOS64's packages its manifest and the room it takes, DOS64 required and every other chosen but the
-     * tests. The package that could not be read goes in @p failed.
+     * each of DOS64's packages its manifest and the room it takes. SETUP.INI, beside the index and signed as it is,
+     * says which are required, which chosen at first and which only offered; DOS64 is always required, and a package
+     * SETUP.INI does not name is offered. The file that could not be read or trusted goes in @p failed.
      */
     install_status install_read(const install_source *source, install_set *set, char *failed, size_t failed_size);
 
     void install_set_free(install_set *set);
+
+    /**
+     * Reads SETUP.INI's @p text: in its [Packages] section, each line "NAME=Required", "NAME=Chosen" or "NAME=Offered"
+     * sets the component of that name, when the repository has it. Other sections, comments after ";" and names the
+     * repository has not are left alone.
+     */
+    void install_choices(install_set *set, const char *text);
 
     /** The component of the package @p name, or NULL. */
     install_component *install_find(install_set *set, const char *name);

@@ -17,10 +17,10 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 # Copies the repository of DOS64's packages in FROM to TO, as the USB installer's \PACKAGES: the packages, their
-# signatures, the index and its signature, and nothing else the build keeps there.
+# signatures, the index and its signature, SETUP.INI and its signature, and nothing else the build keeps there.
 #
 #   cmake -DFROM=<dir> -DTO=<dir> -P CopyRepository.cmake
 
-file(GLOB files "${FROM}/*.PKG" "${FROM}/*.SIG" "${FROM}/INDEX.INI")
+file(GLOB files "${FROM}/*.PKG" "${FROM}/*.SIG" "${FROM}/INDEX.INI" "${FROM}/SETUP.INI")
 file(MAKE_DIRECTORY "${TO}")
 file(COPY ${files} DESTINATION "${TO}")

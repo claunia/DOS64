@@ -22,6 +22,7 @@
  * them on a disk erased, and again over what is there, from a source volume as DOS64's CD has it.
  */
 
+#include <cstring>
 #include <map>
 #include <memory>
 #include <vector>
@@ -256,6 +257,8 @@ struct Source
     std::map<std::string, Files>       packages;
     std::map<std::string, std::string> archives;
     std::string                        version = "1.0";
+    std::string                        choices = "; What SETUP offers\r\n[Packages]\r\nDOS64=Required\r\n"
+                                                 "DEMOS=Chosen\r\nSDK = chosen ; a comment\r\nTESTS=Offered\r\n";
 
     Source()
     {
@@ -333,6 +336,13 @@ struct Source
         EXPECT_TRUE(put(volume, "PACKAGES\\INDEX.INI", written));
 
         if(key) EXPECT_TRUE(put(volume, "PACKAGES\\INDEX.SIG", key->sign(written)));
+
+        if(!choices.empty())
+        {
+            EXPECT_TRUE(put(volume, "PACKAGES\\SETUP.INI", choices));
+
+            if(key) EXPECT_TRUE(put(volume, "PACKAGES\\SETUP.INI.SIG", key->sign(choices)));
+        }
 
         if(trusted) EXPECT_TRUE(put(volume, "DOS64\\PKGKEYS\\TEST.PEM", trusted->pub));
 
@@ -469,6 +479,55 @@ TEST(SetupInstall, Packages)
     EXPECT_TRUE(dos64->chosen);
 }
 
+TEST(SetupInstall, Choices)
+{
+    {
+        // Without SETUP.INI, DOS64 alone is chosen, and the rest offered.
+        Source source;
+
+        source.choices.clear();
+        source.publish();
+
+        fs_entry entry;
+
+        ASSERT_EQ(fs_walk(source.volume, "\\PACKAGES\\SETUP.INI", &entry), FS_OK);
+        ASSERT_EQ(source.volume->driver->remove(source.volume, &entry), FS_OK);
+
+        Read read(source);
+
+        ASSERT_EQ(read.status, INSTALL_OK) << read.failed;
+
+        for(int i = 0; i < read.set.count; i++)
+        {
+            const install_component &c = read.set.components[i];
+
+            EXPECT_EQ(c.chosen, !std::strcmp(c.entry->name, "DOS64")) << c.entry->name;
+            EXPECT_EQ(c.required, c.chosen) << c.entry->name;
+        }
+    }
+
+    {
+        // Each value, without regard to case; DOS64 stays required, and other sections and unknown names are left.
+        Source source;
+
+        source.choices = "[Other]\nSDK=Required\n[packages]\nDOS64=Offered\nDEMOS=REQUIRED\nTESTS=Chosen\n"
+                         "NOSUCH=Chosen\nSDK=Offered";
+        source.publish();
+
+        Read read(source);
+
+        ASSERT_EQ(read.status, INSTALL_OK) << read.failed;
+
+        install_component *dos64 = install_find(&read.set, "DOS64"), *demos = install_find(&read.set, "DEMOS");
+        install_component *sdk = install_find(&read.set, "SDK"), *tests = install_find(&read.set, "TESTS");
+
+        EXPECT_TRUE(dos64->required && dos64->chosen);
+        EXPECT_TRUE(demos->required && demos->chosen);
+        EXPECT_TRUE(!tests->required && tests->proposed && tests->chosen);
+        EXPECT_TRUE(!sdk->required && !sdk->proposed && !sdk->chosen);
+    }
+}
+
 TEST(SetupInstall, NoRepository)
 {
     Source   source;
@@ -508,6 +567,23 @@ TEST(SetupInstall, Signatures)
 
         EXPECT_EQ(read.status, INSTALL_UNTRUSTED);
         EXPECT_STREQ(read.failed, "PACKAGES\\INDEX.SIG");
+    }
+
+    {
+        // The index signed, SETUP.INI's signature removed: what it says is not trusted.
+        Source source;
+
+        source.publish(&good, &good);
+
+        fs_entry entry;
+
+        ASSERT_EQ(fs_walk(source.volume, "\\PACKAGES\\SETUP.INI.SIG", &entry), FS_OK);
+        ASSERT_EQ(source.volume->driver->remove(source.volume, &entry), FS_OK);
+
+        Read read(source);
+
+        EXPECT_EQ(read.status, INSTALL_UNTRUSTED);
+        EXPECT_STREQ(read.failed, "PACKAGES\\SETUP.INI.SIG");
     }
 
     {
