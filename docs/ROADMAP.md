@@ -692,7 +692,7 @@ sample that links into a working program.
 - [x] `NET USER`: the server's accounts, added, changed and removed in `SERVER.INI` (D162)
 - [x] TCP for fast links (D307): 256 KiB each way with the window scale, delayed ACKs, data that comes after a gap
       kept and told with SACK, no pieces of segments; and 256 KiB of unread datagrams in a UDP socket
-- [x] IPv4 fragments (D308): datagrams that come in pieces put together again, 4 at a time for 30 seconds, and
+- [x] IPv4 fragments (D315): datagrams that come in pieces put together again, 4 at a time for 30 seconds, and
       datagrams larger than the MTU sent in pieces, so that UDP sends and takes datagrams of up to 65,507 bytes and
       large pings are answered; the interface's queue of 256 frames for what answers a frame being received
 - [ ] PING `-l` beyond 1472 bytes, now that the stack fragments: the echo call's limit in `<dos64/syscalls.h>`, the

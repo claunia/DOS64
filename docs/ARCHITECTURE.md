@@ -2368,7 +2368,7 @@ The kernel runs one (`net/core/ipstack.c`) over the cards drivers register:
   of DHCP starts the DHCP client on it, which renews the lease and gives the address back when the card goes away.
 
 The stack sets Don't Fragment on what fits the MTU, as TCP keeps to its MSS; what is larger goes in fragments, and
-fragments that come in are put together (D308). ICMP answers echo requests, except to broadcasts, and hands replies and
+fragments that come in are put together (D315). ICMP answers echo requests, except to broadcasts, and hands replies and
 the errors about echo requests to the program that waits for them.
 
 Programs reach the network through group 0x0C from function 0x40, after the mouse's:
@@ -6288,7 +6288,7 @@ every commit for the first tag, cut at 100000 characters with a link to the rest
 the release's in a cache of that run, which the release's job removes. A tag with a hyphen, as `v1.0.0-rc1`, makes a
 prerelease.
 
-### D308: IPv4 fragments: put together as they come, and sent for what is larger than the MTU
+### D315: IPv4 fragments: put together as they come, and sent for what is larger than the MTU
 
 2026-12-21. D130's stack dropped the fragments that came and refused to send more than the MTU: a UDP socket held
 1472 bytes at most, and a larger datagram from another host, or its ping of more than 1472 bytes, was never seen.

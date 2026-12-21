@@ -377,8 +377,8 @@ e1000 and user networking, without Wi-Fi: 212 Mbit/s down, 97 up.
   segments sent again once the window was large and early data still dropped); a count in the driver, taken out
   again, of its bulk OUT transfers' time by the TSC (240 us each with room in the chip, 800 us when it has none) and
   of the ring's overflows (13 a second); AMRR's lines in the log (MCS 0 to 7 in 14 seconds).
-- **With the interface's queue of 256 frames (D308):** 14.3 Mbit/s down, 10.5 up, no segment sent again.
-- **Fragments (D308):** `ping -s` from the host to DOS64 over the same link, 4 each of 3,000, 20,000, 30,000, 65,000
+- **With the interface's queue of 256 frames (D315):** 14.3 Mbit/s down, 10.5 up, no segment sent again.
+- **Fragments (D315):** `ping -s` from the host to DOS64 over the same link, 4 each of 3,000, 20,000, 30,000, 65,000
   and 65,507 bytes: all answered, in 7 to 63 ms. Before the queue grew, those from 30,000 bytes had no answer.
 - **Left:** both ways are at what the air gives without A-MPDUs, the Block Ack task of M25.
 
