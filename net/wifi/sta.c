@@ -34,7 +34,8 @@
  * one with 802.11ax's HE capabilities an 802.11ax network at 2.4 and 6 GHz with them, on the 6 GHz network's width up
  * to the device's (D306). A 6 GHz network is joined only with WPA3-Personal, SAE's hash-to-element and protected
  * management frames (IEEE 802.11ax-2021 12.13.2). A-MSDUs received are taken apart; the Block Ack sessions, in which
- * A-MPDUs are received and sent, are blockack.c's (D309), which hands the frames of a session back in their order.
+ * A-MPDUs are received and sent, are blockack.c's (D309), which hands the frames of a session back in their order. A
+ * frame the access point sent again that had already come is dropped, by its sequence number (10.3.2.14).
  *
  * Nothing here touches a device: the kernel's side, wifi.c, queues the frames built, and hands in those received and
  * the time; the host's unit tests play the access point. The passphrase and the keys are never logged.
@@ -50,6 +51,7 @@
 #define SUBTYPE_PROBE_RESPONSE   5
 #define SUBTYPE_BEACON           8
 #define TYPE_CONTROL             1
+#define FC1_RETRY                0x08
 #define FC1_PROTECTED            0x40
 #define EAPOL_MAX                400  ///< The longest EAPOL-Key frame the station takes.
 #define KEY_DATA_MAX             256
@@ -2085,6 +2087,20 @@ static void data_received(wifi_sta *s, uint8_t *frame, size_t length, uint64_t n
 
     // A frame of a Block Ack session goes through its window, which hands it on in its order, and drops duplicates.
     if(d.qos && !group && wifi_ba_data(s, tid, sequence >> 4, frame, length, now)) return;
+
+    // Any other frame sent again, to the station, that had already come: the same sequence and fragment numbers as
+    // the last one of its TID (10.3.2.14).
+    if(!group)
+    {
+        if((frame[1] & FC1_RETRY) && s->last_sequence_valid[tid] && s->last_sequence[tid] == sequence)
+        {
+            s->rx_retries++;
+            return;
+        }
+
+        s->last_sequence[tid]       = sequence;
+        s->last_sequence_valid[tid] = true;
+    }
 
     wifi_sta_data_accepted(s, frame, length, now);
 }

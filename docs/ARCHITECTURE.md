@@ -6523,6 +6523,11 @@ of the longest length shared by its TIDs, 249 KiB: none for a device that reorde
 frame goes through the window as it came, before CCMP: its packet number is checked as it is released, in order, so
 that a frame sent again does not pass for a replay.
 
+**A frame sent again** outside a session, when the access point missed its acknowledgement, came twice: CCMP's
+replay check dropped it on a protected network, and logged it, and on an open one the stack got it twice. The layer
+now keeps the last Sequence Control of each TID, and of frames without QoS, and drops a frame to the station with the
+Retry bit and the same one (10.3.2.14). One cache suffices, a station having one transmitter, its access point.
+
 **Sending.** For a device with `DOS64_WIFI_DEVICE_AMPDU_TX`, once 8 data frames of a TID went on the connection the
 station asks for a session of 64 frames from the next sequence number, without A-MSDUs, which it does not send, and
 without a timeout; 3 times, a second apart, then not again on that connection, nor when the access point refuses.

@@ -911,11 +911,11 @@ static void log_counts(wifi_interface *i, uint64_t now)
         klog("wifi",
              "%s: Block Ack sessions: %llu to receive A-MPDUs in, %llu to send them in; frames received in order "
              "%llu, held for one before them %llu, duplicates %llu, before the window %llu, dropped %llu; frames "
-             "missing given up %llu; Block Ack Requests %llu",
+             "missing given up %llu; Block Ack Requests %llu; frames sent again dropped %llu",
              name_of(i), (unsigned long long)s->ba_rx_sessions, (unsigned long long)s->ba_tx_sessions,
              (unsigned long long)s->ba_in_order, (unsigned long long)s->ba_held, (unsigned long long)s->ba_duplicates,
              (unsigned long long)s->ba_old, (unsigned long long)s->ba_dropped, (unsigned long long)s->ba_given_up,
-             (unsigned long long)s->ba_bars);
+             (unsigned long long)s->ba_bars, (unsigned long long)s->rx_retries);
 }
 
 /** The station's work at each tick: frames sent, keys installed, the join, the network interface, the timeouts. */

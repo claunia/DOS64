@@ -1036,11 +1036,14 @@ extern "C"
                                           ///< no session is taken.
         wifi_ba_rx         ba_rx[WIFI_BA_TIDS];
         wifi_ba_tx         ba_tx[WIFI_BA_TIDS];
-        uint8_t            ba_dialog;                       ///< The dialog token of the last ADDBA request sent.
-        uint64_t           ba_now;                          ///< The time, for the frames a window releases.
+        uint8_t            ba_dialog;                 ///< The dialog token of the last ADDBA request sent.
+        uint64_t           ba_now;                    ///< The time, for the frames a window releases.
+        uint16_t           last_sequence[WIFI_TIDS];  ///< The Sequence Control of the last frame taken, by TID, and
+        bool               last_sequence_valid[WIFI_TIDS];  ///< whether there is one: a frame sent again is told by it.
         uint64_t           ba_rx_sessions, ba_tx_sessions;  ///< Sessions started, each way.
         uint64_t           ba_in_order, ba_held, ba_duplicates, ba_old, ba_given_up, ba_dropped, ba_bars;
         uint64_t           ba_bars_unused;  ///< Block Ack Requests that found no window to move.
+        uint64_t           rx_retries;      ///< Frames sent again by the access point that had already come, dropped.
     } wifi_sta;
 
     /** Sets a station up for a device of address @p mac and @p rates (NULL for 802.11b and g's twelve). */

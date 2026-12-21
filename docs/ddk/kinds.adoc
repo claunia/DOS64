@@ -676,7 +676,8 @@ A data frame the layer sends as QoS data, with QoS Control after its header, is 
 the others are the card's to number. The layer takes QoS data frames and A-MSDUs in. For a card without
 `DOS64_WIFI_DEVICE_AMPDU_RX` it declines the access point's Block Ack sessions, so that no A-MPDU comes. For one with
 it, the layer keeps each session's window: a frame that comes before one missing is held, up to 64 frames and 100
-ms, and a frame that comes twice is dropped.
+ms, and a frame that comes twice is dropped. A frame the access point sent again outside a session, with the Retry bit
+and the sequence number of the one before it, is dropped too.
  `dos64k_wifi_register()` adds the card and calls `start`; then, before it returns, the layer calls `set_country`, sets
 the filter to `DOS64_WIFI_FILTER_ALL`, tunes the first channel, and starts a first scan, so that the kernel log tells at
 once what the card hears. It returns the card's index, the number in its name, or `-DOS64_E_INVALID_PARAMETER` for a

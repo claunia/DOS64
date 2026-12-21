@@ -425,6 +425,7 @@ void wifi_ba_reset(wifi_sta *sta)
 
     base_memset(sta->ba_rx, 0, sizeof(sta->ba_rx));
     base_memset(sta->ba_tx, 0, sizeof(sta->ba_tx));
+    base_memset(sta->last_sequence_valid, 0, sizeof(sta->last_sequence_valid));
 
     if(sta->reorder_pool) sta->reorder_pool->used = 0;
 }

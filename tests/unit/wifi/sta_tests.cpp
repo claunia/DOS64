@@ -2023,6 +2023,24 @@ TEST(WifiBlockAck, ADeviceThatReordersGetsNoWindow)
     EXPECT_EQ(s.sta.ba_bars, 0u);
 }
 
+TEST(WifiBlockAck, AFrameSentAgainOutsideASessionIsDropped)
+{
+    AmpduStation s(0);
+
+    // The same sequence number with the Retry bit: the access point missed the acknowledgement.
+    s.data(7, 1, 40);
+    s.data(7, 1, 41, 0, true);
+    EXPECT_EQ(s.marks(), (bytes_t{1}));
+    EXPECT_EQ(s.sta.rx_retries, 1u);
+
+    // Without the bit, or of another TID, it is another frame.
+    s.data(7, 2, 42);
+    s.data(7, 3, 43, 5, true);
+    s.data(8, 4, 44, 0, true);
+    EXPECT_EQ(s.marks(), (bytes_t{1, 2, 3, 4}));
+    EXPECT_EQ(s.sta.rx_retries, 1u);
+}
+
 TEST(WifiBlockAck, AsksForASessionToSendIn)
 {
     AmpduStation s(WIFI_DEVICE_AMPDU_TX);
