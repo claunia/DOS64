@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+// The SDK's book: the third-party libraries the SDK includes, and where their manuals are.
+
+== Other Libraries
+
+The SDK includes three libraries that DOS64 did not write: mbedTLS, Zstandard and zlib. Their APIs are theirs, and so
+are their manuals, which this book does not repeat: each section says how to use the library on DOS64, what its port
+leaves out, and where its manual is. Each is linked statically into the program that uses it, and asks nothing of it
+but to keep its licence's notice; their texts are in the SDK's `sysroot/share/licenses`.
+
+=== mbedTLS
+
+[horizontal.entry,labelwidth=18]
+Version:: 3.6.8
+Licence:: Apache-2.0
+Headers:: `+<mbedtls/*.h>+` and `+<psa/*.h>+`; `<mbedtls/mbedtls_config.h>` is the configuration the SDK's was
+built with.
+Linking:: `-lmbedtls -lmbedx509 -lmbedcrypto`, in that order; in CMake, `find_package(MbedTLS)` and its
+`MbedTLS::mbedtls` target, or pkg-config's `mbedtls`.
+Manual:: https://mbed-tls.readthedocs.io/, and the comments of its headers.
+On DOS64:: The port leaves out mbedTLS's network module, `MBEDTLS_NET_C`, which is POSIX's sockets: a program gives
+`mbedtls_ssl_set_bio` functions that call `dos64_send` and `dos64_receive`, or uses `<dos64/tls.h>`, which does all of
+it. It leaves out the file functions, `MBEDTLS_FS_IO`, so that `mbedtls_x509_crt_parse_file` is missing: a program
+reads the file with `dos64_read` and parses it with `mbedtls_x509_crt_parse`. It leaves out the timing module, which
+DTLS's timers need, and PSA's persistent keys. Its entropy is the processor's, RDSEED, or else RDRAND: on a processor
+with neither, seeding fails, as it must.
+
+=== Zstandard
+
+[horizontal.entry,labelwidth=18]
+Version:: 1.5.7
+Licence:: BSD-3-Clause
+Headers:: `<zstd.h>`, `<zdict.h>` and `<zstd_errors.h>`.
+Linking:: `-lzstd`; in CMake, `find_package(zstd)` and its `zstd::libzstd_static` target, or pkg-config's
+`libzstd`.
+Manual:: https://facebook.github.io/zstd/zstd_manual.html, made from the comments of `<zstd.h>`.
+On DOS64:: The port is built without threads, so that `ZSTD_c_nbWorkers` can only be 0, without the legacy formats of
+versions before 0.8, and without its assembly, its Huffman decoder being C.
+
+=== zlib
+
+[horizontal.entry,labelwidth=18]
+Version:: 1.3.2
+Licence:: zlib
+Headers:: `<zlib.h>` and `<zconf.h>`.
+Linking:: `-lz`.
+Manual:: https://zlib.net/manual.html
+On DOS64:: The port leaves out the gz* functions, `gzopen` and the others, which read and write files through POSIX:
+`<zlib.h>` still declares them, but they are not in the library. A program reads and writes the file itself, with
+`dos64_read` and `dos64_write`, and compresses and expands it with `deflate` and `inflate`, a gzip file's header being
+asked for with `deflateInit2` and `inflateInit2`, as zlib's manual says.

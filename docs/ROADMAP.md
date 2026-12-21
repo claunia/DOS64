@@ -1208,7 +1208,7 @@ code it describes.
       them first and add as new tasks
 - [x] A look and feel like Open Watcom's documentation, for the PDF files: its page layout, fonts, headings and
       the way it presents functions, with their prototypes, descriptions, return values and examples
-- [ ] Create the SDK's documentation from AsciiDoc
+- [x] Create the SDK's documentation from AsciiDoc
   - [x] The book, `SDK.pdf`, and its programmer's guide: what the SDK is and holds, installing it on a host and on
         DOS64 (`\DEV`), building with CMake and without, on the host and on DOS64 (`CLANG`, `MAKE`, `NINJA`), the
         target and its executables and DLLs, the C and C++ runtimes, the libraries and their licences, assembly with
@@ -1220,7 +1220,7 @@ code it describes.
   - [x] The entries for the mouse, the network, audio, the serial and parallel ports, national language support and
         the DPMI calls (groups 0Ch to 0Fh)
   - [x] The reference's entries for `<dos64/tls.h>`, libdos64's TLS library, checked by the same host test
-  - [ ] The other libraries' chapter: zlib, Zstandard, mbedTLS and the rest of the third-party libraries the SDK
+  - [x] The other libraries' chapter: zlib, Zstandard, mbedTLS and the rest of the third-party libraries the SDK
         includes, each with its header, what to link, its version and licence, and what its port to DOS64 leaves out,
         pointing to its upstream manual for its API; the SDK book documents only DOS64's own
 - [ ] The DOS64 C Library Reference, `CLIB.PDF`, in the SDK book's look: an entry for each function LLVM libc gives

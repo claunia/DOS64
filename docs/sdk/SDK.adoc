@@ -98,3 +98,5 @@ include::ref-dpmi.adoc[]
 include::ref-nls.adoc[]
 
 include::ref-tls.adoc[]
+
+include::libraries.adoc[]
