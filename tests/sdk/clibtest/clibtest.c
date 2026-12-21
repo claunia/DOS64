@@ -252,6 +252,27 @@ static void overflow_checks(void)
     check("exp(-1000) rounding up: the least subnormal", sink == 0x1p-1074 && (excepts & FE_UNDERFLOW));
 }
 
+/** fdim's overflows, in every rounding mode (libc patch 0028). */
+static void fdim_checks(void)
+{
+    int excepts = FE(fdim(DBL_MAX, -DBL_MAX));
+
+    check("fdim(DBL_MAX, -DBL_MAX) overflows: ERANGE", isinf(sink) && (excepts & FE_OVERFLOW) && errno == ERANGE);
+    excepts = FE(fdimf(FLT_MAX, -FLT_MAX));
+    check("fdimf(FLT_MAX, -FLT_MAX) overflows: ERANGE", isinf(sink) && (excepts & FE_OVERFLOW) && errno == ERANGE);
+    excepts = FE(fdiml(LDBL_MAX, -LDBL_MAX));
+    check("fdiml(LDBL_MAX, -LDBL_MAX) overflows: ERANGE", isinf(sink) && (excepts & FE_OVERFLOW) && errno == ERANGE);
+    excepts = FE(fdimf16(65504.0f16, -65504.0f16));
+    check("fdimf16(65504, -65504) overflows: ERANGE", isinf(sink) && (excepts & FE_OVERFLOW) && errno == ERANGE);
+    fesetround(FE_TOWARDZERO);
+    excepts = FE(fdim(DBL_MAX, -DBL_MAX));
+    fesetround(FE_TONEAREST);
+    check("fdim(DBL_MAX, -DBL_MAX) toward zero: DBL_MAX",
+          sink == DBL_MAX && (excepts & FE_OVERFLOW) && errno == ERANGE);
+    check("fdim(5, 3) is 2, fdim(3, 5) +0", fdim(5.0, 3.0) == 2.0 && fdim(3.0, 5.0) == 0.0 && !signbit(fdim(3.0, 5.0)));
+    check("fdimf16(3, 1) is 2 exactly", FE(fdimf16(3.0f16, 1.0f16)) == 0 && sink == 2.0L);
+}
+
 /** The declarations of <math.h> (libc patch 0020). */
 static void declaration_checks(void)
 {
@@ -421,6 +442,7 @@ int main(void)
     math_checks();
     minmax_checks();
     overflow_checks();
+    fdim_checks();
     declaration_checks();
     bit_checks();
     stream_checks();

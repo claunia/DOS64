@@ -712,17 +712,15 @@ Description::
 The `fdim` functions give the positive difference of `x` and `y`: `x - y` when `x` is greater, rounded as the current
 rounding mode says, and +0 otherwise. A NaN in `x`, or else in `y`, is given back as it is, a signaling one too.
 
-When the difference overflows, the result is infinity. The `float`, `double` and `long double` forms subtract with the
-processor, which raises the overflow and inexact exceptions, and set no `errno`; the `_Float16` and `float128` forms
-round with compiler-rt's software, which raises no overflow exception; the `bfloat16` form raises the overflow and
-inexact exceptions and sets `errno` to `ERANGE`.
+When the difference overflows, a range error, the result is infinity, or the largest finite value when the rounding
+mode rounds it toward zero: every form raises the overflow and inexact exceptions and sets `errno` to `ERANGE`.
 --
 
 Returns::
 The positive difference, or a NaN.
 
 Errors::
-`ERANGE` from `fdimbf16` when the difference overflows.
+`ERANGE` when the difference overflows.
 
 See Also::
 `fmax`, `fma`

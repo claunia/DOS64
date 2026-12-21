@@ -1,0 +1,140 @@
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see <https://llvm.org/LICENSE.txt>.
+
+fdim, fdimf and fdiml subtracted with the processor and set no errno when the difference overflowed, which C23
+7.12.12.1 calls a range error, and fdimf16 and fdimf128 rounded with compiler-rt's software, which raises no exception
+either. When x is greater than y they subtract with the library's generic subtraction now, as fdimbf16 did: correctly
+rounded in every rounding mode, it raises FE_OVERFLOW and FE_INEXACT and sets ERANGE when the difference overflows.
+
+--- a/src/__support/math/fdim.h
++++ b/src/__support/math/fdim.h
+@@ -10,13 +10,22 @@
+ #define LLVM_LIBC_SRC___SUPPORT_MATH_FDIM_H
+ 
+ #include "src/__support/FPUtil/BasicOperations.h"
++#include "src/__support/FPUtil/FPBits.h"
++#include "src/__support/FPUtil/generic/add_sub.h"
+ #include "src/__support/macros/config.h"
+ 
+ namespace LIBC_NAMESPACE_DECL {
+ namespace math {
+ 
+ LIBC_INLINE constexpr double fdim(double x, double y) {
+-  return fputil::fdim(x, y);
++  // DOS64: the difference comes from the generic subtraction, which sets
++  // ERANGE and raises FE_OVERFLOW when it overflows, in every rounding mode,
++  // as C23 7.12.12.1 has it: LLVM set no errno, and the _Float16 and float128
++  // forms raised no exception.
++  fputil::FPBits<double> bitx(x), bity(y);
++  if (bitx.is_nan() || bity.is_nan() || !(x > y))
++    return fputil::fdim(x, y);
++  return fputil::generic::sub<double>(x, y);
+ }
+ 
+ } // namespace math
+--- a/src/__support/math/fdimf.h
++++ b/src/__support/math/fdimf.h
+@@ -10,13 +10,22 @@
+ #define LLVM_LIBC_SRC___SUPPORT_MATH_FDIMF_H
+ 
+ #include "src/__support/FPUtil/BasicOperations.h"
++#include "src/__support/FPUtil/FPBits.h"
++#include "src/__support/FPUtil/generic/add_sub.h"
+ #include "src/__support/macros/config.h"
+ 
+ namespace LIBC_NAMESPACE_DECL {
+ namespace math {
+ 
+ LIBC_INLINE constexpr float fdimf(float x, float y) {
+-  return fputil::fdim(x, y);
++  // DOS64: the difference comes from the generic subtraction, which sets
++  // ERANGE and raises FE_OVERFLOW when it overflows, in every rounding mode,
++  // as C23 7.12.12.1 has it: LLVM set no errno, and the _Float16 and float128
++  // forms raised no exception.
++  fputil::FPBits<float> bitx(x), bity(y);
++  if (bitx.is_nan() || bity.is_nan() || !(x > y))
++    return fputil::fdim(x, y);
++  return fputil::generic::sub<float>(x, y);
+ }
+ 
+ } // namespace math
+--- a/src/__support/math/fdiml.h
++++ b/src/__support/math/fdiml.h
+@@ -10,13 +10,22 @@
+ #define LLVM_LIBC_SRC___SUPPORT_MATH_FDIML_H
+ 
+ #include "src/__support/FPUtil/BasicOperations.h"
++#include "src/__support/FPUtil/FPBits.h"
++#include "src/__support/FPUtil/generic/add_sub.h"
+ #include "src/__support/macros/config.h"
+ 
+ namespace LIBC_NAMESPACE_DECL {
+ namespace math {
+ 
+ LIBC_INLINE constexpr long double fdiml(long double x, long double y) {
+-  return fputil::fdim(x, y);
++  // DOS64: the difference comes from the generic subtraction, which sets
++  // ERANGE and raises FE_OVERFLOW when it overflows, in every rounding mode,
++  // as C23 7.12.12.1 has it: LLVM set no errno, and the _Float16 and float128
++  // forms raised no exception.
++  fputil::FPBits<long double> bitx(x), bity(y);
++  if (bitx.is_nan() || bity.is_nan() || !(x > y))
++    return fputil::fdim(x, y);
++  return fputil::generic::sub<long double>(x, y);
+ }
+ 
+ } // namespace math
+--- a/src/__support/math/fdimf16.h
++++ b/src/__support/math/fdimf16.h
+@@ -14,13 +14,22 @@
+ #ifdef LIBC_TYPES_HAS_FLOAT16
+ 
+ #include "src/__support/FPUtil/BasicOperations.h"
++#include "src/__support/FPUtil/FPBits.h"
++#include "src/__support/FPUtil/generic/add_sub.h"
+ #include "src/__support/macros/config.h"
+ 
+ namespace LIBC_NAMESPACE_DECL {
+ namespace math {
+ 
+ LIBC_INLINE constexpr float16 fdimf16(float16 x, float16 y) {
+-  return fputil::fdim(x, y);
++  // DOS64: the difference comes from the generic subtraction, which sets
++  // ERANGE and raises FE_OVERFLOW when it overflows, in every rounding mode,
++  // as C23 7.12.12.1 has it: LLVM set no errno, and the _Float16 and float128
++  // forms raised no exception.
++  fputil::FPBits<float16> bitx(x), bity(y);
++  if (bitx.is_nan() || bity.is_nan() || !(x > y))
++    return fputil::fdim(x, y);
++  return fputil::generic::sub<float16>(x, y);
+ }
+ 
+ } // namespace math
+--- a/src/__support/math/fdimf128.h
++++ b/src/__support/math/fdimf128.h
+@@ -14,13 +14,22 @@
+ #ifdef LIBC_TYPES_HAS_FLOAT128
+ 
+ #include "src/__support/FPUtil/BasicOperations.h"
++#include "src/__support/FPUtil/FPBits.h"
++#include "src/__support/FPUtil/generic/add_sub.h"
+ #include "src/__support/macros/config.h"
+ 
+ namespace LIBC_NAMESPACE_DECL {
+ namespace math {
+ 
+ LIBC_INLINE constexpr float128 fdimf128(float128 x, float128 y) {
+-  return fputil::fdim(x, y);
++  // DOS64: the difference comes from the generic subtraction, which sets
++  // ERANGE and raises FE_OVERFLOW when it overflows, in every rounding mode,
++  // as C23 7.12.12.1 has it: LLVM set no errno, and the _Float16 and float128
++  // forms raised no exception.
++  fputil::FPBits<float128> bitx(x), bity(y);
++  if (bitx.is_nan() || bity.is_nan() || !(x > y))
++    return fputil::fdim(x, y);
++  return fputil::generic::sub<float128>(x, y);
+ }
+ 
+ } // namespace math
