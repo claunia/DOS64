@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# This file is part of DOS64.
+# Copyright (c) 2026 Natalia Portillo.
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+# General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <https://www.gnu.org/licenses/>.
+#
+# The cross toolchain's cache key, as cmake/Dos64Toolchain.cmake's stamp: LLVM's commit, DOS64's changes to llvm, clang
+# and lld, the scripts that make it, and the host's LLVM. Every workflow that builds or restores the toolchain takes it.
+
+name: Cross toolchain's cache key
+description: The key the cross toolchain is cached under, for the commit checked out.
+
+inputs:
+  llvm-version:
+    description: The host's LLVM major version
+    required: true
+
+outputs:
+  key:
+    description: The cache key
+    value: ${{ steps.key.outputs.key }}
+
+runs:
+  using: composite
+  steps:
+    - name: Toolchain key
+      id: key
+      shell: bash
+      env:
+        CHANGES: >-
+          ${{ hashFiles('sdk/llvm/**', 'sdk/clang/**', 'sdk/lld/**', 'cmake/Dos64Toolchain.cmake',
+          'sdk/cmake/PrepareLlvmSource.cmake') }}
+      run: |
+        llvm="$(git rev-parse HEAD:third_party/llvm-project)"
+        echo "key=toolchain-llvm${{ inputs.llvm-version }}-${llvm}-${CHANGES}" >> "$GITHUB_OUTPUT"

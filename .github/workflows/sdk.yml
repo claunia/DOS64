@@ -16,22 +16,20 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# DOS64 built on GitHub's runners. The host tests run at once, on the host's clang. The cross toolchain, DOS64's clang
-# and lld for the host (D123, D124), takes hours to build: it is cached, under a key made of what
-# cmake/Dos64Toolchain.cmake makes it from, and built in a job of its own only when that changes. With it, the build job
-# makes the SDK's libraries, and nothing more for now. ccache keeps what each job compiled, saved even when a job runs
-# out of time, so that the next run goes on from there. Nothing is published.
+# The SDK for the host, built on GitHub's runners with the cross toolchain once the Cross toolchain workflow has ended
+# well, on the same commit: LLVM libc, compiler-rt's builtins, libdos64, the kernel's import library dos64krnl.lib
+# (with the kernel it comes from), libunwind, libc++, mbedTLS, zstd and zlib. Nothing published.
 
-name: Build
+name: SDK
 
 on:
-  push:
-    branches: [devel]
-  pull_request:
+  workflow_run:
+    workflows: [Cross toolchain]
+    types: [completed]
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.workflow_run.head_branch || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -53,60 +51,18 @@ env:
     build/toolchain/.dos64-toolchain
 
 jobs:
-  host-tests:
-    name: Host tests
+  sdk:
+    name: SDK
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    env:
-      CCACHE_MAXSIZE: 1G
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          submodules: recursive
-
-      - uses: ./.github/actions/setup
-        with:
-          llvm-version: ${{ env.LLVM_VERSION }}
-          ccache-version: ${{ env.CCACHE_VERSION }}
-          ccache-sha256: ${{ env.CCACHE_SHA256 }}
-
-      - name: Restore ccache
-        uses: actions/cache/restore@v6
-        with:
-          path: .ccache
-          key: ccache-host-tests-${{ github.run_id }}
-          restore-keys: ccache-host-tests-
-
-      - name: Configure
-        run: cmake --preset host-tests -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
-
-      - name: Build
-        run: cmake --build --preset host-tests
-
-      - name: Run the tests
-        run: ctest --preset host-tests --parallel "$(nproc)"
-
-      - name: Save ccache
-        if: always()
-        uses: actions/cache/save@v6
-        with:
-          path: .ccache
-          key: ccache-host-tests-${{ github.run_id }}
-
-  toolchain:
-    name: Cross toolchain
-    uses: ./.github/workflows/toolchain.yml
-
-  build:
-    name: Build
-    needs: toolchain
-    runs-on: ubuntu-24.04
-    timeout-minutes: 360
+    timeout-minutes: 320
     env:
       CCACHE_MAXSIZE: 5G
     steps:
+      # The commit the toolchain's run was for.
       - uses: actions/checkout@v7
         with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           submodules: recursive
 
       - uses: ./.github/actions/setup
@@ -114,33 +70,37 @@ jobs:
           llvm-version: ${{ env.LLVM_VERSION }}
           ccache-version: ${{ env.CCACHE_VERSION }}
           ccache-sha256: ${{ env.CCACHE_SHA256 }}
+
+      - name: Toolchain key
+        id: key
+        uses: ./.github/actions/toolchain-key
+        with:
+          llvm-version: ${{ env.LLVM_VERSION }}
 
       - name: Restore the toolchain
         uses: actions/cache/restore@v6
         with:
           path: ${{ env.TOOLCHAIN_PATHS }}
-          key: ${{ needs.toolchain.outputs.key }}
+          key: ${{ steps.key.outputs.key }}
           fail-on-cache-miss: true
 
       - name: Restore ccache
         uses: actions/cache/restore@v6
         with:
           path: .ccache
-          key: ccache-build-${{ github.run_id }}
-          restore-keys: |
-            ccache-build-
-            ccache-sdk-
+          key: ccache-sdk-${{ github.run_id }}
+          restore-keys: ccache-sdk-
 
-      # Without LLVM for DOS64 and \DEV: hours more on a runner, and nothing the rest needs.
+      # Without LLVM for DOS64 and \DEV: hours more on a runner, and nothing this needs.
       - name: Configure
         run: >-
           cmake --preset uefi-debug -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           -DDOS64_BUILD_LLVM=OFF -DDOS64_IMAGE_DEV=OFF
 
-      # The SDK's libraries for DOS64: LLVM libc, compiler-rt's builtins, libdos64, libunwind, libc++, mbedTLS, zstd
-      # and zlib.
-      - name: Build the SDK
-        timeout-minutes: 320
+      # libdos64 and dos64krnl.lib with the rest: dos64krnl.lib, the import library drivers link with, comes with the
+      # kernel's build.
+      - name: Build the SDK, with libdos64 and dos64krnl.lib
+        timeout-minutes: 300
         run: cmake --build --preset uefi-debug --target sdk
 
       - name: Save ccache
@@ -148,4 +108,4 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: .ccache
-          key: ccache-build-${{ github.run_id }}
+          key: ccache-sdk-${{ github.run_id }}

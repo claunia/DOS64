@@ -16,18 +16,21 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# The cross toolchain, DOS64's clang and lld for the host (D123, D124), for the workflows that build with it: it takes
-# hours to build, so it is cached under a key made of what cmake/Dos64Toolchain.cmake makes it from, and built only when
-# no cache has it. The callers restore it with the key this gives them.
+# The cross toolchain, DOS64's clang and lld for the host (D123, D124), in a workflow of its own: it takes hours to
+# build, so it is cached under a key made of what cmake/Dos64Toolchain.cmake makes it from, and built only when no cache
+# has it. The SDK and Kernel workflows run once it has ended well, on the same commit, and restore it.
 
 name: Cross toolchain
 
 on:
-  workflow_call:
-    outputs:
-      key:
-        description: The cache key the toolchain is saved under
-        value: ${{ jobs.toolchain.outputs.key }}
+  push:
+    branches: [devel]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -52,8 +55,6 @@ jobs:
     name: Cross toolchain
     runs-on: ubuntu-24.04
     timeout-minutes: 360
-    outputs:
-      key: ${{ steps.key.outputs.key }}
     env:
       CCACHE_MAXSIZE: 2G
     steps:
@@ -61,17 +62,11 @@ jobs:
         with:
           submodules: recursive
 
-      # What the toolchain is made from, as cmake/Dos64Toolchain.cmake's stamp: LLVM's commit, DOS64's changes to llvm,
-      # clang and lld, the scripts that make it, and the host's LLVM.
       - name: Toolchain key
         id: key
-        env:
-          CHANGES: >-
-            ${{ hashFiles('sdk/llvm/**', 'sdk/clang/**', 'sdk/lld/**', 'cmake/Dos64Toolchain.cmake',
-            'sdk/cmake/PrepareLlvmSource.cmake') }}
-        run: |
-          llvm="$(git rev-parse HEAD:third_party/llvm-project)"
-          echo "key=toolchain-llvm${LLVM_VERSION}-${llvm}-${CHANGES}" >> "$GITHUB_OUTPUT"
+        uses: ./.github/actions/toolchain-key
+        with:
+          llvm-version: ${{ env.LLVM_VERSION }}
 
       - name: Look for the toolchain
         id: cached

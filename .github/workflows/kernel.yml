@@ -16,19 +16,19 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# The loader and the kernel alone, BOOTX64.EFI and DOS64.SYS, built on GitHub's runners with the cross toolchain, which
-# toolchain.yml builds when no cache has it: nothing built with the SDK, and nothing published.
+# The loader and the kernel alone, BOOTX64.EFI and DOS64.SYS, built on GitHub's runners with the cross toolchain once
+# the Cross toolchain workflow has ended well, on the same commit: nothing built with the SDK, and nothing published.
 
 name: Kernel
 
 on:
-  push:
-    branches: [devel]
-  pull_request:
+  workflow_run:
+    workflows: [Cross toolchain]
+    types: [completed]
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.workflow_run.head_branch || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -50,20 +50,18 @@ env:
     build/toolchain/.dos64-toolchain
 
 jobs:
-  toolchain:
-    name: Cross toolchain
-    uses: ./.github/workflows/toolchain.yml
-
   kernel:
     name: Loader and kernel
-    needs: toolchain
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
       CCACHE_MAXSIZE: 1G
     steps:
+      # The commit the toolchain's run was for.
       - uses: actions/checkout@v7
         with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           submodules: recursive
 
       - uses: ./.github/actions/setup
@@ -72,11 +70,17 @@ jobs:
           ccache-version: ${{ env.CCACHE_VERSION }}
           ccache-sha256: ${{ env.CCACHE_SHA256 }}
 
+      - name: Toolchain key
+        id: key
+        uses: ./.github/actions/toolchain-key
+        with:
+          llvm-version: ${{ env.LLVM_VERSION }}
+
       - name: Restore the toolchain
         uses: actions/cache/restore@v6
         with:
           path: ${{ env.TOOLCHAIN_PATHS }}
-          key: ${{ needs.toolchain.outputs.key }}
+          key: ${{ steps.key.outputs.key }}
           fail-on-cache-miss: true
 
       - name: Restore ccache
@@ -86,6 +90,7 @@ jobs:
           key: ccache-kernel-${{ github.run_id }}
           restore-keys: ccache-kernel-
 
+      # Without LLVM for DOS64 and \DEV: hours more on a runner, and nothing this needs.
       - name: Configure
         run: >-
           cmake --preset uefi-debug -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
