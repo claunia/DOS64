@@ -469,81 +469,6 @@ static bool flush(wifi_interface *i)
     return true;
 }
 
-/** The station's key slots: the pairwise key, then the group keys by their ID. */
-static wifi_sta_key *key_slot(wifi_interface *i, unsigned slot)
-{ return slot == 0 ? &i->sta.pairwise : &i->sta.group[slot - 1]; }
-
-/** The key of slot @p slot as the device takes it. */
-static void device_key(const wifi_interface *i, unsigned slot, const wifi_sta_key *k, dos64_wifi_key *key)
-{
-    base_memset(key, 0, sizeof(*key));
-    key->cipher = DOS64_WIFI_CIPHER_CCMP;
-    key->index  = slot == 0 ? k->index : (uint8_t)(slot - 1);
-    key->group  = slot != 0;
-    key->length = WIFI_TK_LENGTH;
-
-    if(slot == 0)
-        base_memcpy(key->peer, i->sta.bssid, 6);
-    else
-        base_memset(key->peer, 0xFF, 6);
-}
-
-/** Offers the device the keys new since the last tick, when it encrypts itself: false when it went away. */
-static bool install_keys(wifi_interface *i)
-{
-    dos64_wifi_device *d = i->device;
-
-    if(!d->set_key) return true;
-
-    for(unsigned slot = 0; slot < 5; slot++)
-    {
-        wifi_sta_key *k = key_slot(i, slot);
-
-        if(!k->valid || k->offered) continue;
-
-        dos64_wifi_key key;
-        unsigned       generation = i->generation;
-
-        k->offered = true;
-        device_key(i, slot, k, &key);
-        base_memcpy(key.key, k->tk, WIFI_TK_LENGTH);
-
-        int r = d->set_key(d->context, &key);
-
-        base_memset(&key, 0, sizeof(key));
-
-        if(i->generation != generation) return false;
-
-        // The station may have let the key go meanwhile.
-        k->hardware = r == 0 && k->valid;
-        klog("wifi", "%s: %s key %u: %s", name_of(i), slot ? "group" : "pairwise", k->index,
-             r == 0 ? "installed in the device" : "the device takes it not: CCMP in software");
-    }
-
-    return true;
-}
-
-/** Takes the device's keys out, as the connection ends: false when it went away. */
-static bool delete_keys(wifi_interface *i)
-{
-    dos64_wifi_device *d = i->device;
-
-    if(!d->delete_key) return true;
-
-    for(unsigned slot = 0; slot < 5; slot++)
-    {
-        dos64_wifi_key key;
-        unsigned       generation = i->generation;
-
-        device_key(i, slot, key_slot(i, slot), &key);
-        d->delete_key(d->context, &key);
-
-        if(i->generation != generation) return false;
-    }
-
-    return true;
-}
-
 /** The program's index of the network interface the device is, which counts those there are; -1 for none. */
 static int32_t net_index_of(const wifi_interface *i)
 {
@@ -565,7 +490,8 @@ static int net_transmit(void *context, const void *frame, size_t length)
 
     if(!d || !wifi_sta_connected(&i->sta)) return -DOS64_E_WRITE_FAULT;
 
-    if(i->busy || i->receiving || i->queue_count)
+    // A new pairwise key waits for the tick to give it to the device, which would otherwise encrypt again.
+    if(i->busy || i->receiving || i->queue_count || wifi_keys_waiting(&i->sta, d))
     {
         i->net_blocked = true;
         return -DOS64_E_NOT_READY;
@@ -652,7 +578,7 @@ static bool teardown(wifi_interface *i)
         i->net_blocked    = false;
     }
 
-    if(!delete_keys(i)) return false;
+    if(!wifi_keys_delete(&i->sta, d, &i->generation)) return false;
 
     if(i->joined)
     {
@@ -792,7 +718,7 @@ static void service(wifi_interface *i)
 
     i->busy = true;
 
-    if(!flush(i) || !install_keys(i)) return;
+    if(!flush(i) || !wifi_keys_install(&i->sta, i->device, &i->generation)) return;
 
     if(!station_active(i) && (i->joined || i->net_registered) && !teardown(i)) return;
 

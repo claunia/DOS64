@@ -20,7 +20,9 @@
  * @file sta_tests.cpp
  * @brief Tests of the 802.11 layer's station: joining an open network and a WPA2-Personal one against a test access
  * point, which reckons its keys with mbedTLS itself; the 4-way and group key handshakes, the data path, and the
- * timeouts and failures of each step.
+ * timeouts and failures of each step; and the keys given to a device that does CCMP itself (keys.c): its data frames
+ * decrypted and encrypted by the device, the management frames by the station, a key the device refuses, the group
+ * key handshake's new keys, and the keys taken out as the station leaves.
  */
 
 #include <gtest/gtest.h>
@@ -29,6 +31,7 @@
 #include <string>
 #include <vector>
 
+#include <dos64/driver.h>
 #include <mbedtls/md.h>
 #include <mbedtls/nist_kw.h>
 
@@ -535,6 +538,324 @@ TEST(WifiStation, FourWayHandshakeAndData)
     EXPECT_EQ(hex(leaving.data() + 32, body), "0300");
     EXPECT_EQ(s.sta.state, DOS64_WIFI_STATE_DISCONNECTED);
     EXPECT_FALSE(s.sta.pairwise.valid);
+}
+
+/// A device that does CCMP itself (keys.c).
+
+/** A test device with set_key and delete_key: what it was given, and the keys it holds by slot. */
+struct Device
+{
+    dos64_wifi_device           wifi         = {};
+    unsigned                    generation   = 1;
+    bool                        refuse_group = false;
+    bool                        go_away      = false;
+    std::vector<dos64_wifi_key> set, deleted;
+    bool                        held[5] = {};  ///< The pairwise key, then group keys 0 to 3.
+
+    Device()
+    {
+        wifi.size       = sizeof(wifi);
+        wifi.context    = this;
+        wifi.set_key    = set_key;
+        wifi.delete_key = delete_key;
+    }
+
+    static unsigned slot(const dos64_wifi_key *key) { return key->group ? 1u + key->index : 0u; }
+
+    static int set_key(void *context, const dos64_wifi_key *key)
+    {
+        auto *d = static_cast<Device *>(context);
+
+        d->set.push_back(*key);
+
+        if(d->go_away) d->generation++;
+
+        if(key->group && d->refuse_group) return -DOS64_E_NOT_SUPPORTED;
+
+        d->held[slot(key)] = true;
+        return 0;
+    }
+
+    static void delete_key(void *context, const dos64_wifi_key *key)
+    {
+        auto *d = static_cast<Device *>(context);
+
+        d->deleted.push_back(*key);
+        d->held[slot(key)] = false;
+    }
+
+    bool install(Station &s) { return wifi_keys_install(&s.sta, &wifi, &generation); }
+};
+
+/** A data frame as a device that decrypted it hands it on: its CCMP header kept, its body in the clear, no MIC. */
+bytes_t decrypted(bytes_t f, uint64_t pn, unsigned index)
+{
+    f.insert(f.begin() + 24, WIFI_CCMP_HEADER, 0);
+    wifi_ccmp_header(f.data() + 24, pn, index);
+    f[1] |= 0x40;
+    return f;
+}
+
+/** A management frame of the access point's, protected with CCMP and @p tk. */
+bytes_t protect(bytes_t f, const uint8_t *tk, uint64_t pn)
+{
+    size_t body = f.size() - 24;
+
+    f.insert(f.begin() + 24, WIFI_CCMP_HEADER, 0);
+    f.resize(f.size() + WIFI_CCMP_MIC);
+    EXPECT_EQ(wifi_ccmp_encrypt(tk, pn, 0, f.data(), 24, body), f.size());
+    return f;
+}
+
+/** Joins the transition network with WPA2-Personal, management frames protected: the keys in the station. */
+void connect(Station &s, AccessPoint &ap)
+{
+    wifi_bss bss = network(wpa2_wpa3, transition_rsn());
+
+    ASSERT_TRUE(wifi_pmk("correct horse", 13, reinterpret_cast<const uint8_t *>("HomeNet"), 7, ap.pmk));
+
+    for(int i = 0; i < 32; i++) ap.anonce[i] = uint8_t(0x90 + i);
+    for(int i = 0; i < 16; i++) ap.gtk[i] = uint8_t(0x30 + i);
+
+    associate(s, bss, ap.pmk);
+    s.receive(
+        data_frame(station, home, 0x888E,
+                   ap.key_frame(WIFI_KEY_INFO_VERSION_2 | WIFI_KEY_INFO_PAIRWISE | WIFI_KEY_INFO_ACK, 1, nullptr, {})),
+        30);
+    ASSERT_EQ(s.sent.size(), 3u);
+
+    wifi_eapol_key k2;
+    bytes_t        m2 = eapol_of(s.sent[2]);
+
+    ASSERT_TRUE(wifi_eapol_key_parse(m2.data(), m2.size(), &k2));
+    ap.derive(k2.nonce);
+    s.receive(data_frame(station, home, 0x888E,
+                         ap.key_frame(WIFI_KEY_INFO_VERSION_2 | WIFI_KEY_INFO_PAIRWISE | WIFI_KEY_INFO_INSTALL |
+                                          WIFI_KEY_INFO_ACK | WIFI_KEY_INFO_MIC | WIFI_KEY_INFO_SECURE |
+                                          WIFI_KEY_INFO_ENCRYPTED,
+                                      2, nullptr, ap.wrap(transition_rsn() + ap.gtk_kde(1)), 0)),
+              40);
+    ASSERT_EQ(s.sta.state, DOS64_WIFI_STATE_CONNECTED);
+    ASSERT_TRUE(s.sta.pmf);
+    s.sent.clear();
+}
+
+/** An Ethernet frame of the station's to the router. */
+bytes_t outgoing()
+{
+    bytes_t ethernet(router, router + 6);
+
+    ethernet.insert(ethernet.end(), station, station + 6);
+    ethernet.insert(ethernet.end(), {0x08, 0x00, 0x45, 0x00});
+    return ethernet;
+}
+
+TEST(WifiDeviceKeys, DataByTheDeviceManagementByTheStation)
+{
+    Station     s;
+    AccessPoint ap;
+    Device      d;
+
+    connect(s, ap);
+
+    // The new pairwise key waits for the device: a data frame built now would be encrypted twice.
+    EXPECT_TRUE(wifi_keys_waiting(&s.sta, &d.wifi));
+    ASSERT_TRUE(d.install(s));
+    EXPECT_FALSE(wifi_keys_waiting(&s.sta, &d.wifi));
+
+    // The pairwise key for the access point, then group key 1 for every group address, with their bytes.
+    ASSERT_EQ(d.set.size(), 2u);
+    EXPECT_EQ(d.set[0].cipher, DOS64_WIFI_CIPHER_CCMP);
+    EXPECT_EQ(d.set[0].index, 0);
+    EXPECT_EQ(d.set[0].group, 0);
+    EXPECT_EQ(d.set[0].length, 16);
+    EXPECT_EQ(hex(d.set[0].peer, 6), hex(home, 6));
+    EXPECT_EQ(hex(d.set[0].key, 16), hex(ap.tk, 16));
+    EXPECT_EQ(d.set[1].index, 1);
+    EXPECT_EQ(d.set[1].group, 1);
+    EXPECT_EQ(hex(d.set[1].peer, 6), "ffffffffffff");
+    EXPECT_EQ(hex(d.set[1].key, 16), hex(ap.gtk, 16));
+    EXPECT_TRUE(s.sta.pairwise.hardware);
+    EXPECT_TRUE(s.sta.group[1].hardware);
+    EXPECT_TRUE(s.logged_line("pairwise key 0: installed in the device"));
+    EXPECT_TRUE(s.logged_line("group key 1: installed in the device"));
+
+    // Offered once only.
+    ASSERT_TRUE(d.install(s));
+    EXPECT_EQ(d.set.size(), 2u);
+
+    for(const auto &line : s.log) EXPECT_EQ(line.find(hex(ap.tk, 4)), std::string::npos);
+
+    // Data frames as the device decrypted them: delivered, packet numbers still checked by the station.
+    s.receive(decrypted(data_frame(station, router, 0x0800, {0x45, 0x00, 0x00}), 1, 0), 50);
+    ASSERT_EQ(s.delivered.size(), 1u);
+    EXPECT_EQ(hex(s.delivered[0].data(), s.delivered[0].size()), "0200000000010011223344560800450000");
+    s.receive(decrypted(data_frame(station, router, 0x0800, {0x45, 0x00, 0x00}), 1, 0), 51);
+    EXPECT_EQ(s.delivered.size(), 1u);
+    EXPECT_EQ(s.sta.replays, 1u);
+    s.receive(decrypted(data_frame(all, router, 0x0806, {1}), 1, 1), 52);
+    ASSERT_EQ(s.delivered.size(), 2u);
+    EXPECT_EQ(hex(s.delivered[1].data(), 6), "ffffffffffff");
+
+    // The station's data frames go with their CCMP header and Protected bit, in the clear and without a MIC, for the
+    // device to encrypt.
+    bytes_t  ethernet = outgoing();
+    uint8_t  out[WIFI_FRAME_MAX];
+    size_t   n = wifi_sta_encapsulate(&s.sta, ethernet.data(), ethernet.size(), out, sizeof(out));
+    uint64_t pn;
+    unsigned index;
+
+    ASSERT_EQ(n, 24u + 8 + 10);
+    EXPECT_EQ(out[1], 0x41);
+    ASSERT_TRUE(wifi_ccmp_read_header(out + 24, &pn, &index));
+    EXPECT_EQ(pn, 1u);
+    EXPECT_EQ(index, 0u);
+    EXPECT_EQ(hex(out + 32, 10), "aaaa0300000008004500");
+
+    // The access point's SA Query request, protected: the device hands management frames on as they came, and the
+    // station decrypts it and protects its response itself.
+    s.receive(protect(management(13, {8, 0, 0xAB, 0xCD}), ap.tk, 2), 60);
+    ASSERT_EQ(s.sent.size(), 1u);
+    EXPECT_EQ(s.sta.mgmt_protected_rx, 1u);
+
+    bytes_t response = s.sent[0];
+    size_t  body     = 0;
+
+    EXPECT_EQ(hex(response.data(), 2), "d040");
+    ASSERT_TRUE(wifi_ccmp_decrypt(ap.tk, response.data(), response.size(), 24, &body));
+    EXPECT_EQ(hex(response.data() + 32, body), "0801abcd");
+
+    // A management frame as if the device had decrypted it is not taken: its MIC is the station's to check.
+    s.receive(decrypted(management(13, {8, 0, 0x12, 0x34}), 3, 0), 70);
+    EXPECT_EQ(s.sent.size(), 1u);
+    EXPECT_EQ(s.sta.mgmt_protected_rx, 1u);
+}
+
+TEST(WifiDeviceKeys, RefusedKeyInSoftware)
+{
+    Station     s;
+    AccessPoint ap;
+    Device      d;
+
+    d.refuse_group = true;
+    connect(s, ap);
+    ASSERT_TRUE(d.install(s));
+    ASSERT_EQ(d.set.size(), 2u);
+    EXPECT_TRUE(s.sta.pairwise.hardware);
+    EXPECT_FALSE(s.sta.group[1].hardware);
+    EXPECT_TRUE(s.logged_line("group key 1: the device takes it not (error"));
+
+    // Unicast frames come decrypted by the device; group frames as they were sent, which the station decrypts.
+    s.receive(decrypted(data_frame(station, router, 0x0800, {0x45}), 1, 0), 50);
+    s.receive(encrypt(data_frame(all, router, 0x0806, {1}), ap.gtk, 1, 1), 51);
+    ASSERT_EQ(s.delivered.size(), 2u);
+
+    // One the device would have decrypted, with the group key it does not have, is not taken.
+    s.receive(decrypted(data_frame(all, router, 0x0806, {2}), 2, 1), 52);
+    EXPECT_EQ(s.delivered.size(), 2u);
+    EXPECT_EQ(s.sta.decrypt_errors, 1u);
+}
+
+TEST(WifiDeviceKeys, GroupKeyHandshakeReplacesTheDevicesKey)
+{
+    Station     s;
+    AccessPoint ap;
+    Device      d;
+
+    connect(s, ap);
+    ASSERT_TRUE(d.install(s));
+    ASSERT_EQ(d.set.size(), 2u);
+
+    // The group key handshake, decrypted by the device: a new key 1, which replaces the one the device has.
+    for(int i = 0; i < 16; i++) ap.gtk[i] = uint8_t(0xC0 + i);
+
+    bytes_t g1 = ap.key_frame(WIFI_KEY_INFO_VERSION_2 | WIFI_KEY_INFO_ACK | WIFI_KEY_INFO_MIC | WIFI_KEY_INFO_SECURE |
+                                  WIFI_KEY_INFO_ENCRYPTED,
+                              3, nullptr, ap.wrap(ap.gtk_kde(1)), 0);
+
+    s.receive(decrypted(data_frame(station, home, 0x888E, g1), 1, 0), 60);
+    ASSERT_EQ(s.sent.size(), 1u);
+    EXPECT_FALSE(s.sta.group[1].hardware);
+    EXPECT_FALSE(wifi_keys_waiting(&s.sta, &d.wifi));
+
+    // Message 2 of 2, for the device to encrypt with the pairwise key: its header and Protected bit, no MIC.
+    const bytes_t &g2 = s.sent[0];
+    wifi_eapol_key k;
+
+    EXPECT_EQ(g2[1], 0x41);
+    EXPECT_EQ(hex(g2.data() + 32, 8), "aaaa03000000888e");
+    ASSERT_TRUE(wifi_eapol_key_parse(g2.data() + 40, g2.size() - 40, &k));
+    EXPECT_EQ(k.replay, 3u);
+    EXPECT_TRUE(ap.mic_ok(bytes_t(g2.begin() + 40, g2.end())));
+
+    // At the next tick, the new key goes to the device, and only it.
+    ASSERT_TRUE(d.install(s));
+    ASSERT_EQ(d.set.size(), 3u);
+    EXPECT_EQ(d.set[2].index, 1);
+    EXPECT_EQ(d.set[2].group, 1);
+    EXPECT_EQ(hex(d.set[2].key, 16), hex(ap.gtk, 16));
+    EXPECT_TRUE(s.sta.group[1].hardware);
+
+    // Its packet numbers start again, from the RSC.
+    s.receive(decrypted(data_frame(all, router, 0x0806, {1}), 1, 1), 70);
+    EXPECT_EQ(s.delivered.size(), 1u);
+}
+
+TEST(WifiDeviceKeys, LeavingTakesTheKeysOut)
+{
+    Station     s;
+    AccessPoint ap;
+    Device      d;
+
+    connect(s, ap);
+    ASSERT_TRUE(d.install(s));
+
+    // The deauthentication is protected by the station, the device having the pairwise key or not.
+    wifi_sta_leave(&s.sta);
+    ASSERT_EQ(s.sent.size(), 1u);
+
+    bytes_t leaving = s.sent[0];
+    size_t  body    = 0;
+
+    EXPECT_EQ(hex(leaving.data(), 2), "c040");
+    ASSERT_TRUE(wifi_ccmp_decrypt(ap.tk, leaving.data(), leaving.size(), 24, &body));
+
+    // Every key is taken out, the pairwise key and group keys 0 to 3, without their bytes.
+    ASSERT_TRUE(wifi_keys_delete(&s.sta, &d.wifi, &d.generation));
+    ASSERT_EQ(d.deleted.size(), 5u);
+    EXPECT_EQ(d.deleted[0].group, 0);
+    EXPECT_EQ(hex(d.deleted[0].peer, 6), hex(home, 6));
+
+    for(unsigned i = 1; i < 5; i++)
+    {
+        EXPECT_EQ(d.deleted[i].group, 1);
+        EXPECT_EQ(d.deleted[i].index, i - 1);
+        EXPECT_EQ(hex(d.deleted[i].peer, 6), "ffffffffffff");
+    }
+
+    for(const auto &key : d.deleted) EXPECT_EQ(hex(key.key, 16), std::string(32, '0'));
+    for(bool held : d.held) EXPECT_FALSE(held);
+}
+
+TEST(WifiDeviceKeys, DeviceGoneWhileItWaited)
+{
+    Station     s;
+    AccessPoint ap;
+    Device      d;
+
+    connect(s, ap);
+    d.go_away = true;
+    EXPECT_FALSE(d.install(s));
+    EXPECT_EQ(d.set.size(), 1u);
+
+    // Without set_key, nothing is offered and the station does CCMP.
+    Device none;
+
+    none.wifi.set_key    = nullptr;
+    none.wifi.delete_key = nullptr;
+    EXPECT_FALSE(wifi_keys_waiting(&s.sta, &none.wifi));
+    EXPECT_TRUE(none.install(s));
+    EXPECT_TRUE(wifi_keys_delete(&s.sta, &none.wifi, &none.generation));
 }
 
 TEST(WifiStation, WrongPassphrase)

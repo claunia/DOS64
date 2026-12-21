@@ -5695,3 +5695,24 @@ network 2 of 3", "joined "name", from NET.CFG", "not joined (wrong passphrase): 
 program left the network: NET.CFG's networks are not joined again until the device is added again". Which networks a
 card joins, and which it tries next from a table of networks heard, are `net/wifi/autojoin.c`, which touches no device,
 so the host's tests check them from a NET.CFG text.
+
+### D298: CCMP in the device: data frames by the device, management frames by the layer
+
+2026-12-21. D291's `set_key` lets a device that encrypts and decrypts itself do the CCMP of a key. Realtek's chips, the
+first to take keys, encrypt and decrypt data frames in their CAM, and nothing tells whether they do the same for
+protected management frames (D295's): Linux's `rtw88` leaves those to mac80211's software (`SW_MGMT_TX`) and tells each
+frame received as decrypted or not, which `dos64k_wifi_receive()` cannot. The contract is narrowed rather than ABI 15
+grown: a device with a key encrypts the protected data frames it sends and decrypts the data frames it receives, drops
+those whose MIC is wrong and those of the key it did not decrypt; management frames stay the layer's, which protects
+the station's robust ones and checks the access point's with CCMP itself, keys in the device or not, the device sending
+and handing them on as they are. One the device decrypted all the same, which the layer could not tell from one it did
+not, it drops. Should a chip be found to decrypt management frames, a flag of `dos64k_wifi_receive()`'s for frames
+decrypted would be ABI 15's to add.
+
+The layer's side is `net/wifi/keys.c`, out of `wifi.c` so that the host's tests run it against a device of their own:
+at each tick, after the queued frames are sent, the station's keys not offered yet go to `set_key`, the pairwise key
+first; one taken is the device's from then on, one refused the layer's, so that a device may take the pairwise key and
+not a group key. A new group key, of the group key handshake, replaces the device's of its ID with another `set_key`;
+as the connection ends, every key ID goes to `delete_key`. A new pairwise key the device does not have yet holds the
+stack's frames back until the tick gives it to the device: built before, they would be encrypted by the layer, and by
+the device again with its old key. The log tells each key installed or refused, by its ID, never its bytes.

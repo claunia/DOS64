@@ -27,7 +27,7 @@
  * (12.6); the group key handshake (12.7.7) changes the group keys later. The connection ends when the access point
  * deauthenticates or disassociates the station, with a protected frame once management frames are protected, or when
  * it is not heard for WIFI_SILENT_LOST beacon intervals. Data frames are turned into Ethernet frames and back, and CCMP
- * is done here unless the device installed the key.
+ * is done here, for data frames unless the device installed the key, for management frames always.
  *
  * Nothing here touches a device: the kernel's side, wifi.c, queues the frames built, and hands in those received and
  * the time; the host's unit tests play the access point. The passphrase and the keys are never logged.
@@ -160,26 +160,17 @@ static bool protecting(const wifi_sta *s) { return s->pmf && s->pairwise.valid; 
 
 /**
  * Sends a robust management frame built at @p frame, with MGMT_ROOM bytes of room after it: protected with CCMP and
- * the pairwise key once management frames are protected (12.6.8), its body after the CCMP header.
+ * the pairwise key once management frames are protected (12.6.8), its body after the CCMP header. The station
+ * encrypts it itself, even when the device has the key: a device encrypts data frames only.
  */
 static void send_robust(wifi_sta *s, uint8_t *frame, size_t length)
 {
     if(length > MGMT_HEADER && protecting(s))
     {
-        uint64_t pn   = ++s->tx_pn;
-        size_t   body = length - MGMT_HEADER;
+        size_t body = length - MGMT_HEADER;
 
         base_memmove(frame + MGMT_HEADER + WIFI_CCMP_HEADER, frame + MGMT_HEADER, body);
-
-        if(s->pairwise.hardware)
-        {
-            frame[1] |= FC1_PROTECTED;
-            wifi_ccmp_header(frame + MGMT_HEADER, pn, s->pairwise.index);
-            length += WIFI_CCMP_HEADER;
-        }
-        else
-            length = wifi_ccmp_encrypt(s->pairwise.tk, pn, s->pairwise.index, frame, MGMT_HEADER, body);
-
+        length = wifi_ccmp_encrypt(s->pairwise.tk, ++s->tx_pn, s->pairwise.index, frame, MGMT_HEADER, body);
         s->mgmt_protected_tx++;
     }
 
@@ -1226,7 +1217,8 @@ static bool robust_category(uint8_t category)
 
 /**
  * Decrypts a protected management frame with the pairwise key, in place, its body back after its header: its new
- * length, or 0 when it is not to be taken.
+ * length, or 0 when it is not to be taken. Always here, even when the device has the key: a device hands management
+ * frames on as they came, and decrypts data frames only.
  */
 static size_t unprotect(wifi_sta *s, uint8_t *frame, size_t length)
 {
@@ -1238,9 +1230,7 @@ static size_t unprotect(wifi_sta *s, uint8_t *frame, size_t length)
        !wifi_ccmp_read_header(frame + MGMT_HEADER, &pn, &index))
         return 0;
 
-    if(s->pairwise.hardware)
-        plaintext = length - MGMT_HEADER - WIFI_CCMP_HEADER;
-    else if(!wifi_ccmp_decrypt(s->pairwise.tk, frame, length, MGMT_HEADER, &plaintext))
+    if(!wifi_ccmp_decrypt(s->pairwise.tk, frame, length, MGMT_HEADER, &plaintext))
     {
         if(++s->decrypt_errors <= ERRORS_LOGGED)
             say(s, "protected management frame of subtype %u not decrypted: its MIC is wrong", frame[0] >> 4);

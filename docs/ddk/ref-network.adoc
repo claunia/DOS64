@@ -515,8 +515,9 @@ A frame to a group address expects no acknowledgement.
 |`set_key`
 |For a card that does CCMP itself: installs the `dos64_wifi_key` `key`, of `cipher` `DOS64_WIFI_CIPHER_CCMP`, key ID
 `index`, a group key when `group` is 1, for the access point `peer`, `length` bytes of `key`. The card then encrypts
-the protected frames sent with that key, given with their CCMP header and without their MIC, and decrypts those
-received, handing them on with their Protected bit and CCMP header kept and their MIC taken off once checked. 0, or a
+the protected data frames sent with that key, given with their CCMP header and without their MIC, and decrypts the
+data frames received, handing them on with their Protected bit and CCMP header kept and their MIC taken off once
+checked. Management frames, which the layer protects and checks itself, it sends and hands on as they are. 0, or a
 negated `DOS64_E_*` code: the layer does that key's CCMP in software. NULL for a card without encryption, which sends
 and receives protected frames as they are.
 

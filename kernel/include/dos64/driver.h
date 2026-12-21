@@ -421,12 +421,14 @@ extern "C"
         int (*transmit)(void *context, const void *frame, size_t length, unsigned rate);
 
         /**
-         * Installs a key in the device, which from then on encrypts the protected frames it sends, given with their
-         * CCMP header and without their MIC, and decrypts those it receives with that key, handing them on with their
-         * Protected bit and CCMP header kept, and their MIC taken off once checked; it drops those whose MIC is wrong.
-         * 0, or a negated DOS64_E_* code: the layer does that key's CCMP itself. NULL for a device without
-         * encryption: the layer does CCMP for every key, and the device sends and receives protected frames as they
-         * are, without changing or dropping them.
+         * Installs a key in the device, which from then on encrypts the protected data frames it sends, given with
+         * their CCMP header and without their MIC, and decrypts the data frames it receives with that key, handing them
+         * on with their Protected bit and CCMP header kept, and their MIC taken off once checked; it drops those whose
+         * MIC is wrong, and those of the key it did not decrypt. Management frames stay the layer's to protect and
+         * check: the device sends and hands on protected ones as they are, and drops one it decrypted all the same. 0,
+         * or a negated DOS64_E_* code: the layer does that key's CCMP itself. NULL for a device without encryption: the
+         * layer does CCMP for every key, and the device sends and receives protected frames as they are, without
+         * changing or dropping them.
          */
         int (*set_key)(void *context, const dos64_wifi_key *key);
 

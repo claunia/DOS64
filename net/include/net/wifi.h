@@ -571,6 +571,30 @@ extern "C"
     const char *wifi_state_name(unsigned state);
     const char *wifi_failure_name(unsigned failure);
 
+    /// Keys in a device that does CCMP itself (keys.c, D298): it encrypts and decrypts the data frames of the keys it
+    /// takes; management frames, and the keys it refuses, stay the station's.
+
+    struct dos64_wifi_device;
+
+    /**
+     * Offers @p device's set_key the station's keys not offered yet, the pairwise key first: one it takes is the
+     * device's from then on, one it refuses the station's. Nothing without set_key. false when the device went away
+     * while it waited, which *@p generation changing tells.
+     */
+    bool wifi_keys_install(wifi_sta *sta, struct dos64_wifi_device *device, const volatile unsigned *generation);
+
+    /**
+     * Takes every key out of @p device with its delete_key, the pairwise key's and the four group keys' IDs, as the
+     * connection ends. false when the device went away while it waited.
+     */
+    bool wifi_keys_delete(wifi_sta *sta, struct dos64_wifi_device *device, const volatile unsigned *generation);
+
+    /**
+     * Whether a data frame must wait to be built: @p device encrypts, and the station's pairwise key, new, is not
+     * offered to it yet. Built now, it would be encrypted twice, by the station and with the device's old key.
+     */
+    bool wifi_keys_waiting(const wifi_sta *sta, const struct dos64_wifi_device *device);
+
 #ifdef __cplusplus
 }
 #endif
