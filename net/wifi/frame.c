@@ -359,6 +359,10 @@ unsigned wifi_band_rates(unsigned mhz, const uint8_t *rates, unsigned count, uin
         if(cck || (r != 2 && r != 4 && r != 11 && r != 22)) out[n++] = rates[i];
     }
 
+    // A device with channels there has OFDM, whatever its list says: 802.11a's eight rates, all it must have of them.
+    if(!cck && n == 0)
+        for(unsigned i = 4; i < sizeof(wifi_rates_bg); i++) out[n++] = wifi_rates_bg[i];
+
     return n;
 }
 

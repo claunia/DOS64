@@ -566,7 +566,9 @@ allows; at 6 GHz the layer sends probe requests on the preferred scanning channe
 access point it knows. `DOS64_WIFI_CHANNEL_NO_40MHZ`, `_NO_80MHZ` and `_NO_160MHZ` mark a channel no channel of that
 width may hold. The array stays the driver's, and valid; `set_country` may give the card another.
 `rates`, `rate_count`:: The card's rates of 802.11b and g, in units of 500 kbit/s as 802.11's Supported Rates element
-gives them: 2 for 1 Mbit/s, 108 for 54. `NULL` for all twelve.
+gives them: 2 for 1 Mbit/s, 108 for 54. `NULL` for all twelve. One list serves every band: at 5 and 6 GHz, where the
+four rates of 802.11b, 1, 2, 5.5 and 11 Mbit/s, are not used, the layer names the others alone, in its probe requests
+and as it joins a network.
 `start`:: Starts the card as it is added: 0, or a negated `DOS64_E_*` code. `NULL` for a card that is ready.
 `stop`:: Stops it as it is taken away. `NULL` for none.
 `set_channel`:: Tunes the card to one of its channels: 0, or a negated `DOS64_E_*` code.
@@ -580,7 +582,8 @@ a filter it does not know; a card without `DOS64_WIFI_FILTER_BSSID` joins no net
 adds: 0, or a negated `DOS64_E_*` code, `-DOS64_E_NOT_READY` while the card has no room. The driver puts its card's
 descriptor before the frame, and does not change the frame: the layer numbers it, or leaves its sequence number to the
 card. `rate` is in 500 kbit/s, or 0 for the driver's choice: for a management frame, as a probe request, and an EAPOL
-frame of WPA's handshakes, a basic rate of every network, 1 Mbit/s at 2.4 GHz. A data frame to the access point comes
+frame of WPA's handshakes, a basic rate of every network of the band of the channel tuned, 1 Mbit/s at 2.4 GHz and
+6 Mbit/s at 5 and 6 GHz. A data frame to the access point comes
 with the rate the layer chose among the network's, the fastest up to 24 Mbit/s, which a card with rate adaptation of its
 own may take as its highest, or with 0 for a card of `DOS64_WIFI_DEVICE_RATE_CONTROL`. A frame to a group address
 expects no acknowledgement; a unicast frame is retried by the card until acknowledged, as cards do.

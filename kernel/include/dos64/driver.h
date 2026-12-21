@@ -596,7 +596,8 @@ extern "C"
         uint8_t                   mac[6];
         uint16_t                  channel_count;
         const dos64_wifi_channel *channels;  ///< Those it can use, which the layer scans in this order.
-        const uint8_t            *rates;     ///< Its rates of 802.11b and g, in 500 kbit/s; NULL for all twelve.
+        const uint8_t            *rates;     ///< Its rates of 802.11b and g, in 500 kbit/s; NULL for all twelve. At 5
+                                             ///< and 6 GHz the layer names those of OFDM alone, from 6 Mbit/s (D314).
         uint32_t                  rate_count;
 
         /** Starts the device, as it is added: 0, or a negated DOS64_E_* code. NULL for none. */
@@ -613,7 +614,8 @@ extern "C"
 
         /**
          * Sends an 802.11 frame, from its frame control field to the end of its body, without the FCS, at @p rate in
-         * 500 kbit/s, or with 0 at the driver's choice: a basic rate, as for management frames. A data frame to the
+         * 500 kbit/s, or with 0 at the driver's choice: a basic rate of the band of the channel tuned, 1 Mbit/s at
+         * 2.4 GHz and 6 Mbit/s at 5 and 6 GHz, which have no CCK (D314), as for management frames. A data frame to the
          * access point comes with the rate the layer chose among the network's, which a driver with rate adaptation
          * of its own may take as its highest, or with 0 for a device of DOS64_WIFI_DEVICE_RATE_CONTROL. 0, or a negated
          * DOS64_E_* code, DOS64_E_NOT_READY while the device has no room.

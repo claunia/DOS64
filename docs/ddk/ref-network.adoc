@@ -493,7 +493,7 @@ hold. The array stays the driver's, valid while the card is registered; `set_cou
 
 |`rates`, `rate_count`
 |The card's rates of 802.11b and g, in 500 kbit/s, as 802.11's Supported Rates element gives them; NULL for all twelve,
-from 2, 1 Mbit/s, to 108, 54 Mbit/s. Probe requests give them.
+from 2, 1 Mbit/s, to 108, 54 Mbit/s. Probe requests give them: at 5 and 6 GHz, those from 12, 6 Mbit/s, alone.
 
 |`start`
 |Starts the card as it is added: 0, or a negated `DOS64_E_*` code. NULL for a card that is ready.
@@ -512,10 +512,11 @@ know gives `-DOS64_E_NOT_SUPPORTED`.
 
 |`transmit`
 |Sends the 802.11 frame of `length` bytes at `frame`, from its frame control field to the end of its body, without the
-FCS, at `rate` in 500 kbit/s, or with 0 at the driver's choice, a basic rate of every network, for a management or
-EAPOL frame. A data frame to the access point comes with the rate the layer chose, which a card with rate adaptation
-of its own may take as its highest, or with 0 for a card of `DOS64_WIFI_DEVICE_RATE_CONTROL`, which chooses it. A QoS
-data frame comes numbered by the layer, with its TID in its QoS Control field. 0, or a negated `DOS64_E_*` code,
+FCS, at `rate` in 500 kbit/s, or with 0 at the driver's choice, a basic rate of every network of the channel's
+band, 1 Mbit/s at 2.4 GHz and 6 Mbit/s at 5 and 6 GHz, for a management or EAPOL frame. A data frame to the access
+point comes with the rate the layer chose, which a card with rate adaptation of its own may take as its highest, or
+with 0 for a card of `DOS64_WIFI_DEVICE_RATE_CONTROL`, which chooses it. A QoS data frame comes numbered by the layer,
+with its TID in its QoS Control field. 0, or a negated `DOS64_E_*` code,
 `-DOS64_E_NOT_READY` while the card has no room. A frame to a group address expects no acknowledgement.
 
 |`set_key`

@@ -6097,6 +6097,7 @@ HT capabilities with their 40 MHz bits when the station uses 40 MHz or more, and
 them, with MPDUs of 3895 bytes at most, which the layer's buffers, grown to 3891 bytes without the FCS, take. The VHT
 membership selector is taken when joining with VHT. Each choice is logged, with the network's VHT capabilities and
 operation and the VHT Capabilities sent; `set_peer`'s line tells the width, centre and VHT given.
+
 ### D305: The regulatory country, and channels told apart by their frequency
 
 2026-12-21. Wi-Fi cards may use the channels their country allows, and 6 GHz's numbers repeat 2.4 GHz's: the 802.11
@@ -6419,3 +6420,25 @@ the key; the first frames given to the firmware to encrypt; the first frames it 
 the MIC and CRC length told, what the MSDU says its length is and whether a MIC was taken off; the subframes of the
 first A-MSDUs, whether each was an MSDU or a subframe with its header, and the A-MSDU handed on; every kind of frame
 dropped for its decryption; and, as the network is left, the counts of each.
+
+### D314: The 802.11 layer's rates by band, without growing ABI 15, and 256 networks kept
+
+2026-12-21. Two things the 802.11 layer (D290, D291) had of 2.4 GHz alone, which the cards of both bands showed (D304).
+
+**The rates of each band.** ABI 15 gives a device one list of rates, 802.11b and g's twelve when it gives none, and
+the roadmap asked for a list for each band, so that nothing at 5 GHz names CCK's four, 1, 2, 5.5 and 11 Mbit/s, which
+are 2.4 GHz's alone. The layer makes the lists itself, and `dos64_wifi_device` does not grow. A band's list would tell
+the layer nothing it does not know: at 5 and 6 GHz the rates are OFDM's eight, 6 to 54 Mbit/s, of which 6, 12 and 24
+are mandatory and every card has all; which of them are basic is the network's to say, in its beacons, never the
+station's; and the three drivers would each have declared the same eight. A growth of the structure would also have
+been one more for every driver to fill, and one to merge with the Block Ack session's. So `wifi_band_rates()`, which
+D306 added for the probe requests of the scan, is the list of a band: the device's list at 2.4 GHz, and at 5 and 6 GHz
+what it has without CCK's, or OFDM's eight when that leaves none, as a card with channels there has them whatever its
+list says. Everything takes its rates through it: the scan's probe requests, the probe request to a silent access
+point, and the join, whose rates are those of the band's list the network has too, so the association request's
+Supported Rates, the rates `set_peer` tells the driver and the rate the layer fixes for data, the fastest up to
+24 Mbit/s, are never CCK's at 5 GHz; a network there that makes a CCK rate basic is refused, as one asking for a rate
+the device does not have. The rate IPCONFIG, NET and `DOS64_SYS_WIFI_STATE` show is that one, or the device's own.
+Management and EAPOL frames go with a rate of 0, the driver's choice, which ABI 15 now says is a basic rate of the
+band of the channel tuned: 1 Mbit/s at 2.4 GHz, 6 Mbit/s at 5 and 6 GHz. `RTW88.SYS` and `IWX.SYS` already chose so,
+and `RTL8XXXU.SYS` has 2.4 GHz alone, so no driver changes.

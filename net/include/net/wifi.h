@@ -286,7 +286,12 @@ extern "C"
                               uint8_t ssid_length, const uint8_t *rates, unsigned rate_count, uint8_t channel,
                               const uint8_t *extra, size_t extra_length);
 
-    /** The rates of @p rates a probe request or an association on @p mhz names, in @p out: at 5 and 6 GHz, no CCK. */
+    /**
+     * The list of rates of the band of @p mhz, in @p out, which the layer makes of the device's one list, @p rates
+     * (D314): what a probe request or an association there names, and what the station takes its rates of. At 2.4 GHz
+     * the device's; at 5 and 6 GHz those without CCK's four, 1, 2, 5.5 and 11 Mbit/s, or OFDM's eight, from 6 Mbit/s,
+     * when that leaves none. How many.
+     */
     unsigned wifi_band_rates(unsigned mhz, const uint8_t *rates, unsigned count, uint8_t out[WIFI_RATES_MAX]);
 
     /** The rates of 802.11b and g, in 500 kbit/s: what a device that gives none has. */

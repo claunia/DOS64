@@ -1230,6 +1230,65 @@ TEST(WifiStation, JoinsAnHtNetworkWithQos)
     EXPECT_EQ(s.sta.amsdu_rx, 1u);
 }
 
+/// The rates of each band (D314).
+
+TEST(WifiStation, JoinsAt5GhzWithOfdmRatesAlone)
+{
+    // A network at 5 GHz on channel 44 that lists CCK's rates beside OFDM's, none of CCK's basic.
+    const uint8_t listed[] = {0x02, 0x04, 0x0B, 0x16, 0x8C, 0x12, 0x98, 0x24, 0xB0, 0x48, 0x60, 0x6C};
+    wifi_bss      bss      = network(0);
+
+    bss.channel = 44;
+    bss.mhz     = 5220;
+    std::memcpy(bss.rates, listed, sizeof(listed));
+
+    {
+        Station s;
+
+        associate(s, bss, nullptr);
+        EXPECT_EQ(s.sta.state, DOS64_WIFI_STATE_CONNECTED);
+        EXPECT_EQ(s.sta.rate_count, 8);
+        EXPECT_EQ(hex(s.sta.rates, 8), "8c129824b048606c");
+
+        // Data at 24 Mbit/s, the fastest the layer fixes, never one of CCK's.
+        EXPECT_EQ(s.sta.data_rate, 48);
+
+        // The association request: after the capabilities, the listen interval and the SSID, OFDM's eight rates in
+        // Supported Rates, and no Extended Supported Rates.
+        const bytes_t &assoc = s.sent[1];
+
+        ASSERT_EQ(assoc.size(), 24u + 4 + 9 + 10);
+        EXPECT_EQ(hex(assoc.data() + 37, 10), "01088c129824b048606c");
+    }
+
+    // The same list at 2.4 GHz: the twelve, CCK's in Supported Rates.
+    {
+        Station s;
+
+        bss.channel = 6;
+        bss.mhz     = 2437;
+        associate(s, bss, nullptr);
+        EXPECT_EQ(s.sta.rate_count, 12);
+
+        const bytes_t &assoc = s.sent[1];
+
+        ASSERT_EQ(assoc.size(), 24u + 4 + 9 + 10 + 6);
+        EXPECT_EQ(hex(assoc.data() + 37, 16), "010802040b168c12982432"
+                                              "04b048606c");
+    }
+
+    // A 5 GHz network that makes a CCK rate basic asks for what no station has there.
+    {
+        Station s;
+
+        bss.channel  = 44;
+        bss.mhz      = 5220;
+        bss.rates[0] = 0x82;
+        EXPECT_EQ(wifi_sta_join(&s.sta, &bss, nullptr, nullptr, 0, 0), DOS64_WIFI_FAIL_UNSUPPORTED);
+        EXPECT_TRUE(s.sent.empty());
+    }
+}
+
 /// Wider channels and 802.11ac (D304).
 
 /**

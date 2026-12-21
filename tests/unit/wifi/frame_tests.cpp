@@ -283,6 +283,60 @@ TEST(WifiProbeRequest, DirectedFewRatesNoChannel)
     EXPECT_EQ(wifi_probe_request(frame, sizeof(frame), mac, 0, frame, 33, rates, 4, 0, nullptr, 0), 0u);
 }
 
+TEST(WifiBandRates, NoCckAt5And6Ghz)
+{
+    uint8_t out[WIFI_RATES_MAX];
+
+    // 2.4 GHz: the device's list as it is.
+    ASSERT_EQ(wifi_band_rates(2412, wifi_rates_bg, sizeof(wifi_rates_bg), out), 12u);
+    EXPECT_EQ(std::memcmp(out, wifi_rates_bg, 12), 0);
+    ASSERT_EQ(wifi_band_rates(2484, wifi_rates_bg, sizeof(wifi_rates_bg), out), 12u);
+
+    // 5 and 6 GHz: OFDM's eight, from 6 Mbit/s.
+    const uint8_t ofdm[] = {12, 18, 24, 36, 48, 72, 96, 108};
+
+    for(unsigned mhz : {5180u, 5220u, 5825u, 5955u, 7115u})
+    {
+        ASSERT_EQ(wifi_band_rates(mhz, wifi_rates_bg, sizeof(wifi_rates_bg), out), 8u) << mhz;
+        EXPECT_EQ(std::memcmp(out, ofdm, 8), 0) << mhz;
+    }
+
+    // A device's own list, with basic bits: those of the band, as it gave them.
+    const uint8_t some[] = {0x82, 0x84, 0x8B, 0x96, 0x8C, 0x18, 0x30};
+
+    ASSERT_EQ(wifi_band_rates(5500, some, sizeof(some), out), 3u);
+    EXPECT_EQ(out[0], 0x8C);
+    EXPECT_EQ(out[1], 0x18);
+    EXPECT_EQ(out[2], 0x30);
+
+    // A list of CCK alone leaves none there: OFDM's eight, which a device with channels there has.
+    ASSERT_EQ(wifi_band_rates(5180, some, 4, out), 8u);
+    EXPECT_EQ(std::memcmp(out, ofdm, 8), 0);
+    ASSERT_EQ(wifi_band_rates(2437, some, 4, out), 4u);
+}
+
+TEST(WifiProbeRequest, At5GhzByteForByte)
+{
+    const uint8_t mac[6] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x01};
+    uint8_t       frame[128], rates[WIFI_RATES_MAX];
+    unsigned      count = wifi_band_rates(5220, wifi_rates_bg, sizeof(wifi_rates_bg), rates);
+    size_t length = wifi_probe_request(frame, sizeof(frame), mac, 0x124, nullptr, 0, rates, count, 44, nullptr, 0);
+
+    const std::vector<uint8_t> expected = {
+        0x40, 0x00, 0x00, 0x00,                                      // A probe request, no duration.
+        0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,                          // To everyone.
+        0x02, 0x00, 0x00, 0x00, 0x00, 0x01,                          // From the device.
+        0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,                          // Of any network.
+        0x40, 0x12,                                                  // Sequence 0x124, fragment 0.
+        0x00, 0x00,                                                  // The wildcard SSID.
+        0x01, 0x08, 0x0C, 0x12, 0x18, 0x24, 0x30, 0x48, 0x60, 0x6C,  // Supported Rates: 6 to 54 Mbit/s, no CCK.
+        0x03, 0x01, 0x2C,                                            // DS Parameter Set: channel 44.
+    };
+
+    ASSERT_EQ(length, expected.size());
+    EXPECT_EQ(std::vector<uint8_t>(frame, frame + length), expected);
+}
+
 TEST(WifiNames, ChannelsAndSsids)
 {
     EXPECT_EQ(wifi_channel_mhz(1), 2412u);
