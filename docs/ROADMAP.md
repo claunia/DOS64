@@ -1405,7 +1405,7 @@ DOS64 a computer the iPhone trusts, from what libimobiledevice and usbmuxd show 
 - [x] DNS through the iPhone: its own DNS server, 172.20.10.1, answers DOS64's queries, over UDP and TCP; what it
       refuses (RCODE 5) it refuses for every client, as example.com, which the iPhone's own resolver will not look up
 - [x] A program to pair, list and forget iPhones, like `idevicepair` (`pair`, `validate`, `unpair`)
-- [ ] The User's Guide tells how to share a phone's Internet connection through its USB cable, in the network
+- [x] The User's Guide tells how to share a phone's Internet connection through its USB cable, in the network
       chapter: an Android phone, with USB tethering turned on in its settings, through `USBNET.SYS` (RNDIS or NCM, as
       the phone offers); and an iPhone, with Personal Hotspot turned on, through `IPHETH.SYS`, trusting the computer
       on the phone the first time and forgetting the pairing with the new program; the lines `CONFIG.SYS` and

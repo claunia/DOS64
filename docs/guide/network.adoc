@@ -375,6 +375,191 @@ not answer pings, as many Windows computers do not.
 * When no card has an address, PING says so. See "`Seeing the Address with IPCONFIG`".
 * `PING -t` pings until you press kbd:[Ctrl+C]. For PING's other switches, type `HELP PING`.
 
+[[network-phone]]
+=== Sharing a Phone's Connection
+
+indexterm:[phone,sharing its connection]
+indexterm:[tethering]
+A phone can share its mobile data with your computer through its USB cable, wherever you are. The phone becomes a
+network card of DOS64's, with its own DHCP server: it lends your computer an address, and takes what your computer
+sends to the Internet. An Android phone calls this USB tethering, and an iPhone Personal Hotspot.
+
+You need the phone's USB cable, a mobile data plan that allows sharing, and the phone's driver: USBNET.SYS for an
+Android phone, IPHETH.SYS for an iPhone. An iPhone also shares its connection only with a computer it trusts: you
+pair DOS64 with it once, with IPHONE.
+
+The driver is loaded as any network card's, by a DEVICE= line in CONFIG.SYS: INSTALLHW adds it when the phone is
+plugged in, and CONFIGURE offers it on its Drivers page, as "`Installing the Network Card's Driver`" tells. The USB
+drivers stay loaded with no phone plugged in, and take the phone each time you plug it in.
+
+[[network-android]]
+==== Sharing an Android Phone's Connection
+
+indexterm:[Android,USB tethering]
+indexterm:[USBNET.SYS]
+To use an Android phone's connection:
+
+. Make sure that CONFIG.SYS loads USBNET.SYS, with this line, or load it now with DEVLOAD:
++
+----
+DEVICE=C:\DOS64\USBNET.SYS
+----
+. Plug the phone into the computer with its USB cable.
+. On the phone, open Settings, then Network & internet, then Hotspot & tethering, and turn on USB tethering. Some
+phones name these settings differently, as Connections and Mobile Hotspot and Tethering. Android offers USB
+tethering only while the cable is plugged in.
++
+DOS64 shows the phone as it takes it: USBNET.SYS names the new network interface, such as eth0, and the kind of
+device the phone is, an RNDIS or a CDC-NCM network device.
+. Type `IPCONFIG`. The phone has lent the computer an address, and is its default gateway:
++
+----
+C:\>IPCONFIG
+
+DOS64 IP Configuration
+
+Ethernet adapter eth0:
+
+        Connection-specific DNS Suffix. . . :
+        IP Address. . . . . . . . . . . . . : 192.168.42.120
+        Subnet Mask . . . . . . . . . . . . : 255.255.255.0
+        Default Gateway . . . . . . . . . . : 192.168.42.129
+----
+. Check the connection with PING, as "`Checking the Connection with PING`" tells, first to the default gateway, then
+to a name on the Internet.
+
+Notes:
+
+* Android phones share their connection in one of two ways, RNDIS or CDC-NCM, as their maker chose. USBNET.SYS
+takes both.
+* When you turn USB tethering off, or unplug the phone, the interface goes away. Turn it on again, or plug the phone
+in again, and it comes back, and asks the phone for an address again.
+* When IPCONFIG shows no address, type `IPCONFIG /RENEW` to ask the phone again.
+
+[[network-iphone]]
+==== Sharing an iPhone's Connection
+
+indexterm:[iPhone,Personal Hotspot]
+indexterm:[IPHETH.SYS]
+indexterm:[IPHONE]
+An iPhone shares its connection only with a computer it trusts. The first time, you pair DOS64 with it: the iPhone
+asks whether to trust this computer, and DOS64 keeps what pairing gives in its \DOS64\LOCKDOWN directory. From then
+on, each time you plug the iPhone in, DOS64 shows it who it is, and the iPhone shares its connection at once.
+
+To use an iPhone's connection the first time:
+
+. On the iPhone, open Settings, then Personal Hotspot, and turn on Allow Others to Join.
+. Make sure that CONFIG.SYS loads IPHETH.SYS, with this line, or load it now with DEVLOAD:
++
+----
+DEVICE=C:\DOS64\IPHETH.SYS
+----
+. Plug the iPhone into the computer with its USB cable.
+. Type `IPHONE` to see that DOS64 has found it:
++
+----
+C:\>IPHONE
+UDID                       iOS       Pairing              Name
+00008140-0003A1C2E06B801E  26.3.1    Not paired           Anna
+----
+. Type `IPHONE PAIR`. DOS64 makes its keys for this iPhone, which takes a second or two, and asks the iPhone to pair:
++
+----
+C:\>IPHONE PAIR
+On the iPhone, tap Trust, and type its passcode.
+----
+. On the iPhone, tap Trust when it asks whether to trust this computer, and type the iPhone's passcode. IPHONE says:
++
+----
+Paired with Anna
+----
++
+The iPhone shares its connection at once: IPHONE lists it as Paired, connected.
+. Type `IPCONFIG`. The iPhone has lent the computer an address, and is its default gateway:
++
+----
+C:\>IPCONFIG
+
+DOS64 IP Configuration
+
+Ethernet adapter eth0:
+
+        Connection-specific DNS Suffix. . . :
+        IP Address. . . . . . . . . . . . . : 172.20.10.13
+        Subnet Mask . . . . . . . . . . . . : 255.255.255.240
+        Default Gateway . . . . . . . . . . : 172.20.10.1
+----
+. Check the connection with PING, first to the default gateway, then to a name on the Internet.
+
+After this, you only plug the iPhone in: DOS64 opens its connection by itself, and you need not pair it again.
+
+What IPHONE says while it pairs:
+
+[cols="2,3",options="header"]
+|===
+|Message |What to do
+|Unlock the iPhone: it asks whether to trust this computer once unlocked.
+|The iPhone is locked. Unlock it: it then asks whether to trust this computer. IPHONE waits up to five minutes.
+|On the iPhone, tap Trust, and type its passcode.
+|The iPhone asks whether to trust this computer. Tap Trust, and type its passcode.
+|The iPhone was told not to trust this computer
+|Don't Trust was tapped. Type `IPHONE PAIR` again, and tap Trust.
+|The iPhone did not answer
+|Nobody answered the iPhone's question in five minutes. Type `IPHONE PAIR` again.
+|IPHETH.SYS is not loaded
+|Load IPHETH.SYS, as in step 2.
+|No iPhone is plugged in
+|Plug the iPhone in. When it is plugged in, IPHETH.SYS is loaded and IPHONE still does not find it, unplug it and
+plug it in again.
+|===
+
+Notes:
+
+* When Personal Hotspot is off, the iPhone shares nothing: IPCONFIG shows the interface as "`Media disconnected`".
+Turn Allow Others to Join on again, and type `IPCONFIG /RENEW`.
+* With several iPhones plugged in, name the one to pair by its UDID, as IPHONE lists it, such as
+`IPHONE PAIR 00008140-0003A1C2E06B801E`.
+
+[[network-iphone-pairing]]
+==== Keeping and Forgetting an iPhone's Pairing
+
+The Pairing column of IPHONE's list tells where each iPhone stands:
+
+[cols="1,3",options="header"]
+|===
+|Pairing |Meaning
+|Not paired |DOS64 has no pairing for this iPhone: type `IPHONE PAIR`.
+|Paired |DOS64 has its pairing, and is about to open its connection.
+|Connecting |DOS64 is opening its connection.
+|Paired, connected |The iPhone trusts this computer, and shares its connection.
+|Pairing |IPHONE PAIR is making this computer's keys, and asking the iPhone.
+|Waiting for Trust |The iPhone asks its user whether to trust this computer.
+|Locked |The iPhone is locked: it asks whether to trust this computer once unlocked.
+|Not trusted |Don't Trust was tapped on the iPhone.
+|Forgotten by iPhone |The iPhone no longer trusts this computer: type `IPHONE PAIR` again.
+|Failed |Something went wrong; the message says what.
+|===
+
+An iPhone forgets every computer it trusted when its Location & Privacy settings are reset, in Settings, General,
+Transfer or Reset iPhone, Reset. IPHONE then lists it as Forgotten by iPhone: pair it again.
+
+To check that an iPhone still trusts this computer, type:
+
+----
+IPHONE VALIDATE
+----
+
+IPHONE says "`Anna trusts this computer`", or that it no longer trusts it and should be paired again.
+
+To make DOS64 and the iPhone forget each other, type:
+
+----
+IPHONE UNPAIR
+----
+
+The iPhone forgets this computer, and DOS64 deletes its pairing from \DOS64\LOCKDOWN. To share the iPhone's
+connection again, pair it again. For IPHONE's other uses, type `HELP IPHONE`.
+
 === Using the Files of Other Computers
 
 indexterm:[network drive]
