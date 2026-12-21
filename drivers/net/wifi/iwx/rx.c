@@ -65,7 +65,8 @@
  * The 802.11 layer does the joining, and tells the driver only the BSSID: what the firmware must know of the access
  * point, which net80211 keeps in its node for iwx (the beacon interval, the DTIM, the rates, the association ID), is
  * read here from the access point's beacons, probe responses and association response as they go by, written from
- * IEEE 802.11-2020 (9.3.3.2, 9.3.3.6, 9.3.3.10, 9.4.2.3, 9.4.2.5, 9.4.2.6, 9.4.2.12, 9.4.2.13).
+ * IEEE 802.11-2020 (9.3.3.2, 9.3.3.6, 9.3.3.10, 9.4.2.3, 9.4.2.5, 9.4.2.6, 9.4.2.12, 9.4.2.13). The rate the firmware's
+ * rate scaling tells is read as iwx_rs_update() reads it, its speed from 802.11n's MCS (IEEE 802.11-2020, 19.5).
  */
 
 #include <string.h>
@@ -311,4 +312,98 @@ bool iwx_parse_assoc_response(const uint8_t *frame, size_t length, uint16_t *sta
     bss->aid          = le16(frame + at + 4) & 0x3FFF;
     parse_elements(frame, length, at + 6, bss, frame[0] >> 4u);
     return true;
+}
+
+/// 802.11n's rates of one stream, in kbit/s, at 20 MHz and 40 MHz, of the long and the short guard interval: MCS 0 to 7
+/// of one stream, and n times them for n streams (Tables 19-27 and 19-28 and on).
+// clang-format off
+static const uint32_t ht_kbps[2][2][8] = {
+    {{ 6500, 13000, 19500, 26000, 39000,  52000,  58500,  65000},
+     { 7200, 14400, 21700, 28900, 43300,  57800,  65000,  72200}},
+    {{13500, 27000, 40500, 54000, 81000, 108000, 121500, 135000},
+     {15000, 30000, 45000, 60000, 90000, 120000, 135000, 150000}},
+};
+// clang-format on
+
+/// The legacy rates in kbit/s: the 11b set and the 11a set, by their index in each, rate_n_flags' second version.
+static const uint32_t cck_kbps[4]  = {1000, 2000, 5500, 11000};
+static const uint32_t ofdm_kbps[8] = {6000, 9000, 12000, 18000, 24000, 36000, 48000, 54000};
+
+/** The rate of a legacy PLCP value, rate_n_flags' first version: 0 for none. */
+static uint32_t plcp_kbps(unsigned plcp)
+{
+    static const struct
+    {
+        uint8_t  plcp;
+        uint32_t kbps;
+    } table[] = {
+        { IWX_RATE_1M_PLCP,  1000},
+        { IWX_RATE_2M_PLCP,  2000},
+        { IWX_RATE_5M_PLCP,  5500},
+        {IWX_RATE_11M_PLCP, 11000},
+        { IWX_RATE_6M_PLCP,  6000},
+        { IWX_RATE_9M_PLCP,  9000},
+        {IWX_RATE_12M_PLCP, 12000},
+        {IWX_RATE_18M_PLCP, 18000},
+        {IWX_RATE_24M_PLCP, 24000},
+        {IWX_RATE_36M_PLCP, 36000},
+        {IWX_RATE_48M_PLCP, 48000},
+        {IWX_RATE_54M_PLCP, 54000},
+    };
+
+    for(unsigned i = 0; i < sizeof(table) / sizeof(table[0]); i++)
+        if(table[i].plcp == plcp) return table[i].kbps;
+
+    return 0;
+}
+
+void iwx_rate_info(uint32_t rate_n_flags, bool v2, iwx_rate *rate)
+{
+    memset(rate, 0, sizeof(*rate));
+    rate->mcs = 0xFF;
+
+    bool     ht, cck;
+    unsigned mcs = 0;
+
+    if(v2)
+    {
+        uint32_t type = rate_n_flags & IWX_RATE_MCS_MOD_TYPE_MSK;
+
+        ht             = type == IWX_RATE_MCS_HT_MSK;
+        cck            = type == IWX_RATE_MCS_CCK_MSK;
+        rate->short_gi = (rate_n_flags & IWX_RATE_MCS_SGI_MSK) != 0;
+        rate->wide     = (rate_n_flags & IWX_RATE_MCS_CHAN_WIDTH_MSK) != IWX_RATE_MCS_CHAN_WIDTH_20;
+
+        if(ht)
+            mcs = IWX_RATE_HT_MCS_INDEX(rate_n_flags);
+        else if(type != IWX_RATE_MCS_CCK_MSK && type != IWX_RATE_MCS_LEGACY_OFDM_MSK)
+            return;  // VHT, HE: not known here.
+        else
+        {
+            unsigned index = rate_n_flags & IWX_RATE_LEGACY_RATE_MSK;
+
+            rate->kbps = cck ? (index < 4 ? cck_kbps[index] : 0) : ofdm_kbps[index];
+            return;
+        }
+    }
+    else
+    {
+        ht             = (rate_n_flags & IWX_RATE_MCS_HT_MSK_V1) != 0;
+        rate->short_gi = (rate_n_flags & IWX_RATE_MCS_SGI_MSK_V1) != 0;
+        rate->wide     = (rate_n_flags & IWX_RATE_MCS_CHAN_WIDTH_MSK_V1) != IWX_RATE_MCS_CHAN_WIDTH_20_V1;
+
+        if(!ht)
+        {
+            rate->kbps = plcp_kbps(rate_n_flags & IWX_RATE_LEGACY_RATE_MSK_V1);
+            return;
+        }
+
+        mcs = rate_n_flags & (IWX_RATE_HT_MCS_RATE_CODE_MSK_V1 | IWX_RATE_HT_MCS_NSS_MSK_V1);
+    }
+
+    // MCS 0 to 31: eight of each number of streams.
+    if(mcs > 31) return;
+
+    rate->mcs  = (uint8_t)mcs;
+    rate->kbps = ht_kbps[rate->wide][rate->short_gi][mcs % 8] * (mcs / 8 + 1);
 }

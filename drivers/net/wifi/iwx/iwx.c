@@ -82,6 +82,15 @@
  * receives as they came (D293). Every frame again takes the station away, as iwx_run_stop() and iwx_deauth() do, and
  * brings the listener back.
  *
+ * 802.11n (D297): the device's HT capabilities, of the NVM's SKU and antennas, go to the layer, which advertises them
+ * on 20 MHz; the layer then tells, with set_peer, what net80211's node would give iwx of an 802.11n network with WMM:
+ * the access point's HT capabilities and protection, and the EDCA parameters. iwx_run()'s HT steps follow: the PHY
+ * context's receive chains for MIMO, the access point's station as an HT node, the MAC context with the EDCA parameters
+ * and HT protection, the smart FIFO's watermark, and TLC_MNG_CONFIG with the MCS both have, so that the firmware's
+ * rate scaling sends at 802.11n's rates. QoS data frames go on the one queue, of the management TID, as iwx sends
+ * those that are not aggregated; no Block Ack session is set up. The rate the firmware's notifications tell is the
+ * layer's get_rate.
+ *
  * The interrupt only takes the device's causes and leaves the work to deferred work, which hands the frames received
  * to the layer; a command waits for its answer by reading the receive ring itself, so that it needs no interrupt.
  * Each step of the bring-up and of the station is logged with the registers or the statuses that tell how it went, so
@@ -89,8 +98,9 @@
  *
  * Left out: the AX201 and AX211 (integrated, they need their SoC's settings), the Bz devices, MSI without MSI-X (the
  * ICT table is not used: the causes are read from their registers), the firmware's debug destination and its error
- * dumps but for the error's name, the firmware's encryption, HT and VHT, QoS, block acknowledgements, power saving,
- * the firmware's own scan, statistics, temperature and RF kill but for logging, and stopping the device.
+ * dumps but for the error's name, the firmware's encryption, 40 MHz channels and VHT, block acknowledgements and
+ * aggregation, power saving, the firmware's own scan, statistics, temperature and RF kill but for logging, and stopping
+ * the device.
  */
 
 #include <dos64/driver.h>
@@ -115,7 +125,8 @@
 #define HEARD_MAX     64    ///< Access points whose beacons are remembered, for the one joined.
 #define STA_SHOWN     24    ///< In a network: the access point's management frames, and those sent, logged.
 #define DATA_SHOWN    8     ///< And the first data frames received and their TX statuses.
-#define NOTIF_SHOWN   8     ///< And the firmware's notifications of the station: missed beacons, its rate.
+#define NOTIF_SHOWN   8     ///< And the firmware's notifications of the station: missed beacons.
+#define RATES_SHOWN   32    ///< And the rate scaling's changes of rate, then every hundredth.
 #define TX_IDLE_WAIT  200   ///< Milliseconds the frames queued are given to go before a station is taken away.
 
 /// What the device is, for the 802.11 layer.
@@ -197,6 +208,7 @@ typedef struct
     bool      dead, rfkill;
 
     iwx_nvm            nvm;
+    iwx_ht_caps        ht;  ///< The device's 802.11n, of its NVM.
     uint8_t            mac[6];
     iwx_channel        channels[IWX_CHANNELS_MAX];
     dos64_wifi_channel wifi_channels[IWX_CHANNELS_MAX];
@@ -216,7 +228,13 @@ typedef struct
     bool     assoc_pending;  ///< The access point answered the association: iwx_run() is due.
     bool     associated;     ///< iwx_run() was done.
     bool     rate_scaling;   ///< The firmware's rate scaling took the access point's rates.
+    bool     peer_pending;   ///< The layer told of the access point, with set_peer: iwx_run()'s HT steps are due.
+    bool     peer_known;     ///< It did, and they were done: sc->bss has its HT and QoS.
     bool     ops_busy;       ///< A change of the contexts is under way: the commands are not nested.
+    unsigned rx_chains;      ///< The PHY context's receive chains: 1, 2 for an 802.11n network with MIMO.
+    iwx_rate rate;           ///< The data frames' rate, as the rate scaling last told it; kbps 0 for none yet.
+    uint32_t rate_n_flags;   ///< That rate, as the firmware gave it.
+    unsigned rate_changes;
     uint64_t sta_started;
     unsigned sta_rx_shown, sta_tx_shown, data_rx_shown, data_tx_shown, notif_shown;
     uint8_t  slot_fc[TX_RING];  ///< The frame control of the frame of each slot of the queue, for its status.
@@ -1469,6 +1487,47 @@ static void deliver(iwx_softc *sc, uint8_t *payload, size_t maxlen)
     if(sc->registered) dos64k_wifi_receive(&sc->wifi, f.frame, f.length, f.signal, iwx_channel_mhz(f.channel));
 }
 
+/**
+ * iwx_rs_update(): the rate the firmware's rate scaling sends data at, of its notification's version, kept for
+ * get_rate and logged as it changes.
+ */
+static void tlc_update(iwx_softc *sc, const struct iwx_tlc_update_notif *n)
+{
+    int  version = iwx_lookup_notif_ver(&sc->fw, IWX_DATA_PATH_GROUP, IWX_TLC_MNG_UPDATE_NOTIF);
+    bool v2      = version != IWX_FW_CMD_VER_UNKNOWN && version >= 3;
+
+    if(n->sta_id != IWX_STATION_ID || !(n->flags & IWX_TLC_NOTIF_FLAG_RATE))
+    {
+        if(sc->notif_shown < NOTIF_SHOWN)
+        {
+            sc->notif_shown++;
+            trace(sc, "station: the firmware's rate scaling: station %u, flags %X, A-MSDU size %u, A-MSDU TIDs %X",
+                  n->sta_id, n->flags, n->amsdu_size, n->amsdu_enabled);
+        }
+
+        return;
+    }
+
+    if(n->rate == sc->rate_n_flags && sc->rate.kbps) return;
+
+    iwx_rate rate;
+
+    iwx_rate_info(n->rate, v2, &rate);
+    sc->rate_n_flags = n->rate;
+    sc->rate         = rate;
+
+    if(sc->rate_changes++ < RATES_SHOWN || sc->rate_changes % 100 == 0)
+    {
+        char mcs[16] = "";
+
+        if(rate.mcs != 0xFF) dos64k_format(mcs, sizeof(mcs), "MCS %u, ", rate.mcs);
+
+        trace(sc, "station: rate %u: %s%u.%u Mbit/s%s%s (rate_n_flags %08X, version %d)", sc->rate_changes, mcs,
+              rate.kbps / 1000, rate.kbps % 1000 / 100, rate.short_gi ? ", short GI" : "", rate.wide ? ", 40 MHz" : "",
+              n->rate, v2 ? 2 : 1);
+    }
+}
+
 static void notification(iwx_softc *sc, struct iwx_rx_packet *pkt, uint32_t code, size_t maxlen)
 {
     size_t length = iwx_rx_packet_payload_len(pkt);
@@ -1544,12 +1603,10 @@ static void notification(iwx_softc *sc, struct iwx_rx_packet *pkt, uint32_t code
         {
             struct iwx_tlc_update_notif n;
 
-            if(length < sizeof(n) || sc->notif_shown >= NOTIF_SHOWN) break;
+            if(length < sizeof(n)) break;
 
             memcpy(&n, pkt->data, sizeof(n));
-            sc->notif_shown++;
-            trace(sc, "station: the firmware's rate scaling: station %u, flags %X, rate %08X", n.sta_id, n.flags,
-                  n.rate);
+            tlc_update(sc, &n);
             break;
         }
         case IWX_ALIVE:
@@ -1849,6 +1906,24 @@ static uint8_t valid_rx_ant(iwx_softc *sc)
     return sc->nvm.valid_rx_ant ? ant & sc->nvm.valid_rx_ant : ant;
 }
 
+/** The device's 802.11n, iwx_setup_ht_rates(), once the NVM and the firmware tell its antennas; logged. */
+static void setup_ht(iwx_softc *sc)
+{
+    const iwx_ht_caps *h = &sc->ht;
+
+    if(!iwx_ht_capabilities(&sc->nvm, valid_tx_ant(sc), valid_rx_ant(sc), &sc->ht))
+    {
+        trace(sc, "802.11n: not enabled in the NVM's SKU: legacy rates");
+        return;
+    }
+
+    trace(sc,
+          "802.11n: HT capabilities %04X (short GI at 20 MHz, SM power save off, RX STBC%s), A-MPDU parameters %02X, "
+          "MCS %02X %02X: %s, on 20 MHz; TX antennas %X, RX antennas %X",
+          h->capabilities, h->tx_stbc ? ", TX STBC" : "", h->ampdu, h->mcs[0], h->mcs[1],
+          h->mimo ? "MCS 0 to 15, two streams" : "MCS 0 to 7, one stream", valid_tx_ant(sc), valid_rx_ant(sc));
+}
+
 /** MCC_UPDATE with "ZZ", the world, iwx_send_update_mcc_cmd(): the channels the firmware allows then. */
 static bool update_mcc(iwx_softc *sc)
 {
@@ -1928,6 +2003,7 @@ static bool init_hw(iwx_softc *sc)
     if(!nvm_get(sc)) return false;
 
     log_channels(sc, "the NVM");
+    setup_ht(sc);
 
     if(sc->rfkill)
     {
@@ -2021,9 +2097,11 @@ static int phy_context(iwx_softc *sc, uint32_t action, unsigned channel)
     iwx_command c;
     int         version = iwx_lookup_cmd_ver(&sc->fw, IWX_LONG_GROUP, IWX_PHY_CONTEXT_CMD);
 
+    if(!sc->rx_chains) sc->rx_chains = 1;
+
     if(!iwx_build_phy_context(&c, action, channel, valid_rx_ant(sc),
                               iwx_fw_has_capa(&sc->fw, IWX_UCODE_TLV_CAPA_ULTRA_HB_CHANNELS), cdb(sc), version,
-                              rlc_v2(sc)))
+                              rlc_v2(sc), sc->rx_chains))
     {
         trace(sc, "PHY_CONTEXT of version %d, which IWX.SYS does not know", version);
         return -DOS64_E_NOT_SUPPORTED;
@@ -2033,7 +2111,7 @@ static int phy_context(iwx_softc *sc, uint32_t action, unsigned channel)
 
     if(r == 0 && action != IWX_FW_CTXT_ACTION_REMOVE && rlc_v2(sc))
     {
-        iwx_build_rlc(&c, valid_rx_ant(sc));
+        iwx_build_rlc(&c, valid_rx_ant(sc), sc->rx_chains);
         r = send(sc, &c);
     }
 
@@ -2247,7 +2325,7 @@ static int start_listening(iwx_softc *sc, unsigned channel)
 
     if(!iwx_fw_has_api(&sc->fw, IWX_UCODE_TLV_API_SMART_FIFO_OFFLOAD))
     {
-        iwx_build_sf(&c, IWX_SF_FULL_ON, false);
+        iwx_build_sf(&c, IWX_SF_FULL_ON, false, 0);
 
         if((r = send(sc, &c)) < 0) trace(sc, "the smart FIFO cannot be set (error %d)", -r);
     }
@@ -2336,7 +2414,13 @@ static int start_station(iwx_softc *sc, const uint8_t bssid[6])
     sc->assoc_pending = false;
     sc->associated    = false;
     sc->rate_scaling  = false;
-    sc->sta_started   = dos64k_ticks();
+    sc->peer_pending  = false;
+    sc->peer_known    = false;
+    sc->rx_chains     = 1;
+    sc->rate_changes  = 0;
+    sc->rate_n_flags  = 0;
+    memset(&sc->rate, 0, sizeof(sc->rate));
+    sc->sta_started  = dos64k_ticks();
     sc->sta_rx_shown = sc->sta_tx_shown = sc->data_rx_shown = sc->data_tx_shown = sc->notif_shown = 0;
     sc->sent                                                                                      = 0;
 
@@ -2368,7 +2452,7 @@ static int start_station(iwx_softc *sc, const uint8_t bssid[6])
         goto rm_mac;
     }
 
-    iwx_build_ap_station(&c, bssid, false);
+    iwx_build_ap_station(&c, bssid, false, NULL, NULL);
 
     if((r = send_add_sta(sc, &c, "ADD_STA of the access point")) < 0) goto rm_binding;
 
@@ -2405,14 +2489,133 @@ rm_phy:
     return r;
 }
 
+/** The streams of the connection: 0 for a legacy one, 2 for an 802.11n one where both have two, else 1. */
+static unsigned streams(const iwx_softc *sc)
+{
+    if(!sc->bss.ht || !sc->ht.ht) return 0;
+
+    return sc->ht.mimo && sc->bss.rx_mcs[1] ? 2 : 1;
+}
+
+/**
+ * iwx_run()'s steps that the access point's capabilities shape, from the PHY context's chains to TLC_MNG_CONFIG: once
+ * associated, and again once the layer told of an 802.11n or QoS network. The first error, or 0.
+ */
+static int configure_link(iwx_softc *sc)
+{
+    iwx_command c;
+    int         r, first = 0;
+    unsigned    chains = sc->bss.ht && sc->ht.mimo ? 2 : 1;
+
+    // iwx_run(): an HT node's PHY context receives on two chains with MIMO.
+    if(chains != sc->rx_chains)
+    {
+        sc->rx_chains = chains;
+
+        if((r = phy_context(sc, IWX_FW_CTXT_ACTION_MODIFY, sc->channel)) < 0)
+        {
+            trace(sc, "station: the PHY context cannot take %u receive chains (error %d)", chains, -r);
+            first = r;
+        }
+        else
+            trace(sc, "station: PHY context of %u receive chains%s", chains, rlc_v2(sc) ? ", by RLC_CONFIG" : "");
+    }
+
+    iwx_build_ap_station(&c, sc->bss.bssid, true, &sc->bss, &sc->ht);
+
+    struct iwx_add_sta_cmd a;
+
+    memcpy(&a, c.data, sizeof(a));
+
+    if((r = send_add_sta(sc, &c, "ADD_STA modifying the access point")) < 0 && !first) first = r;
+
+    if(r == 0)
+        trace(sc, "station: station %u modified: %s, flags %08X of mask %08X", IWX_STATION_ID,
+              sc->bss.ht && sc->ht.ht ? "an HT node" : "a legacy node", a.station_flags, a.station_flags_msk);
+
+    iwx_build_station_mac(&c, IWX_FW_CTXT_ACTION_MODIFY, sc->mac, &sc->bss, sc->channel, true);
+
+    struct iwx_mac_ctx_cmd m;
+
+    memcpy(&m, c.data, sizeof(m));
+
+    if((r = send_logged(sc, &c, "MAC_CONTEXT associating the station")) < 0 && !first) first = r;
+
+    if(r == 0)
+    {
+        trace(sc,
+              "station: MAC context associated: AID %u, beacon interval %u TU, DTIM period %u, DTIM time %u; QoS flags "
+              "%X, protection %X",
+              sc->bss.aid, sc->bss.interval, sc->bss.dtim_period,
+              sc->bss.rx_time + (uint32_t)sc->bss.dtim_count * sc->bss.interval * 1024, m.qos_flags,
+              m.protection_flags);
+
+        // The EDCA FIFOs, 1 to 4: background, best effort, video, voice.
+        for(int i = IWX_GEN2_EDCA_TX_FIFO_BK; i <= IWX_GEN2_EDCA_TX_FIFO_VO; i++)
+            trace(sc, "station: EDCA FIFO %d: CW %u to %u, AIFSN %u, TXOP %u us", i, m.ac[i].cw_min, m.ac[i].cw_max,
+                  m.ac[i].aifsn, m.ac[i].edca_txop);
+    }
+
+    if(!iwx_fw_has_api(&sc->fw, IWX_UCODE_TLV_API_SMART_FIFO_OFFLOAD))
+    {
+        iwx_build_sf(&c, IWX_SF_FULL_ON, true, streams(sc));
+
+        if((r = send_logged(sc, &c, "SF_CFG full on")) < 0 && !first) first = r;
+    }
+
+    // iwx_rs_init(): the firmware chooses the data frames' rate among the access point's, and its MCS. Without it,
+    // they go at the best of its legacy rates up to 24 Mbit/s.
+    int version = iwx_lookup_cmd_ver(&sc->fw, IWX_DATA_PATH_GROUP, IWX_TLC_MNG_CONFIG_CMD);
+
+    if(!iwx_build_tlc(&c, version, &sc->bss, &sc->ht))
+        trace(sc, "station: no rate of the access point known: data frames at a legacy rate");
+    else if((r = send_logged(sc, &c, "TLC_MNG_CONFIG")) == 0)
+    {
+        sc->rate_scaling = true;
+
+        if(version == 4)
+        {
+            struct iwx_tlc_config_cmd_v4 t;
+
+            memcpy(&t, c.data, sizeof(t));
+            trace(sc,
+                  "station: the firmware's rate scaling set (TLC_MNG_CONFIG version 4): mode %u, width %u, chains %X, "
+                  "rates %04X, MCS %04X %04X, short GI %X, flags %X, longest MPDU %u",
+                  t.mode, t.max_ch_width, t.chains, t.non_ht_rates, t.ht_rates[IWX_TLC_NSS_1][0],
+                  t.ht_rates[IWX_TLC_NSS_2][0], t.sgi_ch_width_supp, t.flags, t.max_mpdu_len);
+        }
+        else
+        {
+            struct iwx_tlc_config_cmd_v3 t;
+
+            memcpy(&t, c.data, sizeof(t));
+            trace(sc,
+                  "station: the firmware's rate scaling set (TLC_MNG_CONFIG version %d): mode %u, width %u, chains %X, "
+                  "rates %04X, MCS %04X %04X, short GI %X, flags %X, longest MPDU %u",
+                  version, t.mode, t.max_ch_width, t.chains, t.non_ht_rates, t.ht_rates[IWX_TLC_NSS_1][0],
+                  t.ht_rates[IWX_TLC_NSS_2][0], t.sgi_ch_width_supp, t.flags, t.max_mpdu_len);
+        }
+    }
+    else
+    {
+        sc->rate_scaling = false;
+        trace(sc, "station: data frames at a legacy rate");
+
+        if(!first) first = r;
+    }
+
+    return first;
+}
+
 /**
  * iwx_run() once the access point answered the association: the station and the MAC context told of it, with the
- * AID and the beacon timing, the smart FIFO, every group frame, no power saving, and the firmware's rate scaling.
+ * AID and the beacon timing, the smart FIFO, every group frame, no power saving, and the firmware's rate scaling; with
+ * what the layer told of an 802.11n or QoS network when it already did.
  */
 static int run_station(iwx_softc *sc)
 {
     iwx_command c, d;
-    int         r, first = 0;
+    int         r, first;
 
     sc->assoc_pending = false;
     sc->associated    = true;
@@ -2430,25 +2633,13 @@ static int run_station(iwx_softc *sc)
         trace(sc, "station: no DTIM period heard: 1 taken");
     }
 
-    iwx_build_ap_station(&c, sc->bss.bssid, true);
-
-    if((r = send_add_sta(sc, &c, "ADD_STA modifying the access point")) < 0) first = r;
-
-    iwx_build_station_mac(&c, IWX_FW_CTXT_ACTION_MODIFY, sc->mac, &sc->bss, sc->channel, true);
-
-    if((r = send_logged(sc, &c, "MAC_CONTEXT associating the station")) < 0 && !first) first = r;
-
-    if(r == 0)
-        trace(sc, "station: MAC context associated: AID %u, beacon interval %u TU, DTIM period %u, DTIM time %u",
-              sc->bss.aid, sc->bss.interval, sc->bss.dtim_period,
-              sc->bss.rx_time + (uint32_t)sc->bss.dtim_count * sc->bss.interval * 1024);
-
-    if(!iwx_fw_has_api(&sc->fw, IWX_UCODE_TLV_API_SMART_FIFO_OFFLOAD))
+    if(sc->peer_pending)
     {
-        iwx_build_sf(&c, IWX_SF_FULL_ON, true);
-
-        if((r = send_logged(sc, &c, "SF_CFG full on")) < 0 && !first) first = r;
+        sc->peer_pending = false;
+        sc->peer_known   = true;
     }
+
+    first = configure_link(sc);
 
     iwx_build_mcast_filter(&c, sc->bss.bssid);
 
@@ -2460,35 +2651,42 @@ static int run_station(iwx_softc *sc)
 
     if((r = send_logged(sc, &c, "MAC_PM_POWER_TABLE")) < 0 && !first) first = r;
 
-    // iwx_rs_init(): the firmware chooses the data frames' rate among the access point's. Without it, they go at the
-    // rate the layer gives.
-    int version = iwx_lookup_cmd_ver(&sc->fw, IWX_DATA_PATH_GROUP, IWX_TLC_MNG_CONFIG_CMD);
-
-    if(!iwx_build_tlc(&c, version, &sc->bss))
-        trace(sc, "station: no rate of the access point known: data frames at the layer's rate");
-    else if((r = send_logged(sc, &c, "TLC_MNG_CONFIG")) == 0)
-    {
-        sc->rate_scaling = true;
-        trace(sc, "station: the firmware's rate scaling set (TLC_MNG_CONFIG version %d, rates %04X)", version,
-              version == 4 ? ((struct iwx_tlc_config_cmd_v4 *)c.data)->non_ht_rates
-                           : ((struct iwx_tlc_config_cmd_v3 *)c.data)->non_ht_rates);
-    }
-    else
-        trace(sc, "station: data frames at the layer's rate");
-
-    trace(sc, "station: associated %llu ms after joining%s", (unsigned long long)(dos64k_ticks() - sc->sta_started),
+    trace(sc, "station: associated %llu ms after joining%s%s", (unsigned long long)(dos64k_ticks() - sc->sta_started),
+          !sc->peer_known ? ", before the layer told of the network"
+          : sc->bss.ht    ? ", 802.11n"
+                          : ", legacy",
           first ? ", with errors" : "");
     return first;
+}
+
+/** The layer told of the access point after iwx_run(): the steps it shapes again. */
+static void apply_peer(iwx_softc *sc)
+{
+    sc->peer_pending = false;
+    sc->peer_known   = true;
+
+    int r = configure_link(sc);
+
+    trace(sc, "station: %s settings applied%s",
+          sc->bss.ht    ? "802.11n"
+          : sc->bss.qos ? "QoS"
+                        : "legacy",
+          r ? ", with errors" : "");
 }
 
 static void run_work(void *context)
 {
     iwx_softc *sc = context;
 
-    if(sc->dead || sc->mode != MODE_STATION || !sc->assoc_pending || sc->ops_busy) return;
+    if(sc->dead || sc->mode != MODE_STATION || (!sc->assoc_pending && !sc->peer_pending) || sc->ops_busy) return;
 
     sc->ops_busy = true;
-    run_station(sc);
+
+    if(sc->assoc_pending)
+        run_station(sc);
+    else if(sc->associated)
+        apply_peer(sc);
+
     sc->ops_busy = false;
 }
 
@@ -2510,7 +2708,7 @@ static int stop_station(iwx_softc *sc)
 
         if(!iwx_fw_has_api(&sc->fw, IWX_UCODE_TLV_API_SMART_FIFO_OFFLOAD))
         {
-            iwx_build_sf(&c, IWX_SF_INIT_OFF, false);
+            iwx_build_sf(&c, IWX_SF_INIT_OFF, false, 0);
             send_logged(sc, &c, "SF_CFG off");
         }
 
@@ -2524,6 +2722,11 @@ static int stop_station(iwx_softc *sc)
         sc->associated   = false;
         sc->rate_scaling = false;
     }
+
+    sc->peer_pending = false;
+    sc->peer_known   = false;
+    sc->rx_chains    = 1;
+    memset(&sc->rate, 0, sizeof(sc->rate));
 
     // iwx_deauth().
     if(sc->te_active)
@@ -2660,6 +2863,119 @@ static int wifi_set_filter(void *context, unsigned filter, const uint8_t bssid[6
     return r;
 }
 
+/** The rate of data frames without the rate scaling: the access point's best up to 24 Mbit/s, else @p basic. */
+static unsigned fallback_rate(const iwx_softc *sc, unsigned basic)
+{
+    unsigned best = 0;
+
+    for(unsigned i = 0; i < sc->bss.rate_count; i++)
+    {
+        unsigned r = sc->bss.rates[i] & 0x7Fu;
+
+        if(r <= 48 && r > best && (sc->channel <= 14 || r >= 12)) best = r;
+    }
+
+    return best ? best : basic;
+}
+
+/**
+ * The layer tells of the access point once associated, or that it is gone: its 802.11n and QoS go in sc->bss, as
+ * net80211's node gives them, and iwx_run()'s steps they shape are done again, now or as soon as the contexts are free.
+ */
+static int wifi_set_peer(void *context, const dos64_wifi_peer *peer)
+{
+    iwx_softc *sc = context;
+
+    if(!peer)
+    {
+        sc->peer_pending = false;
+        sc->peer_known   = false;
+        trace(sc, "station: the layer says the access point is gone");
+        return 0;
+    }
+
+    if(sc->dead) return -DOS64_E_NOT_READY;
+
+    if(sc->mode != MODE_STATION || !same_address(peer->bssid, sc->bss.bssid) || peer->size < sizeof(*peer))
+    {
+        trace(sc, "station: told of %02X:%02X:%02X:%02X:%02X:%02X, which is not the access point joined",
+              peer->bssid[0], peer->bssid[1], peer->bssid[2], peer->bssid[3], peer->bssid[4], peer->bssid[5]);
+        return -DOS64_E_INVALID_PARAMETER;
+    }
+
+    iwx_bss *b = &sc->bss;
+
+    b->ht            = (peer->flags & DOS64_WIFI_PEER_HT) && sc->ht.ht;
+    b->qos           = (peer->flags & DOS64_WIFI_PEER_QOS) != 0;
+    b->ht_caps       = b->ht ? peer->ht.capabilities : 0;
+    b->ampdu         = b->ht ? peer->ht.ampdu : 0;
+    b->rx_mcs[0]     = b->ht ? peer->ht.mcs[0] : 0;
+    b->rx_mcs[1]     = b->ht ? peer->ht.mcs[1] : 0;
+    b->ht_protection = b->ht ? peer->ht_operation[2] & 3 : 0;
+
+    for(int i = 0; i < 4; i++)
+        b->edca[i] = (iwx_edca){peer->edca[i].ecw_min, peer->edca[i].ecw_max, peer->edca[i].aifsn, peer->edca[i].txop};
+
+    if(!b->aid) b->aid = peer->aid;
+
+    if(!b->dtim_period) b->dtim_period = peer->dtim_period;
+
+    trace(sc,
+          "station: the layer tells of the access point: AID %u, %s%s, its HT capabilities %04X, A-MPDU parameters "
+          "%02X, MCS %02X %02X, HT protection %u, secondary channel %u (not used), DTIM period %u",
+          peer->aid, b->ht ? "802.11n" : "legacy", b->qos ? " with QoS" : "", peer->ht.capabilities, peer->ht.ampdu,
+          peer->ht.mcs[0], peer->ht.mcs[1], b->ht_protection, peer->ht_operation[1] & 3u, peer->dtim_period);
+
+    if(b->qos)
+        trace(sc,
+              "station: WMM: BE AIFSN %u ECW %u-%u, BK AIFSN %u ECW %u-%u, VI AIFSN %u ECW %u-%u TXOP %u, VO AIFSN %u "
+              "ECW %u-%u TXOP %u",
+              b->edca[0].aifsn, b->edca[0].ecwmin, b->edca[0].ecwmax, b->edca[1].aifsn, b->edca[1].ecwmin,
+              b->edca[1].ecwmax, b->edca[2].aifsn, b->edca[2].ecwmin, b->edca[2].ecwmax, b->edca[2].txop,
+              b->edca[3].aifsn, b->edca[3].ecwmin, b->edca[3].ecwmax, b->edca[3].txop);
+
+    sc->peer_pending = true;
+
+    // Before iwx_run(), it takes them; after it, its steps are done again. While the contexts are busy, the deferred
+    // work, or the next frame sent, does it.
+    if(sc->ops_busy)
+    {
+        trace(sc, "station: the contexts are busy: the settings follow");
+
+        if(!dos64k_defer(run_work, sc)) trace(sc, "station: not queued: done at the next frame sent");
+
+        return 0;
+    }
+
+    sc->ops_busy = true;
+
+    int r = 0;
+
+    if(sc->assoc_pending)
+        r = run_station(sc);
+    else if(sc->associated)
+        apply_peer(sc);
+    else
+        trace(sc, "station: the association response was not seen yet: the settings wait for it");
+
+    sc->ops_busy = false;
+    return r;
+}
+
+/** The rate the firmware's rate scaling last told. */
+static int wifi_get_rate(void *context, dos64_wifi_rate *rate)
+{
+    iwx_softc *sc = context;
+
+    if(sc->mode != MODE_STATION || !sc->rate.kbps) return -DOS64_E_NOT_READY;
+
+    rate->kbps = sc->rate.kbps;
+    rate->mcs  = sc->rate.mcs;
+    rate->flags =
+        (uint8_t)((sc->rate.short_gi ? DOS64_WIFI_RATE_SHORT_GI : 0) | (sc->rate.wide ? DOS64_WIFI_RATE_40MHZ : 0));
+    return 0;
+}
+
 /** iwx_tx(): the TX command with the frame's header, the body after it, on the queue of the management TID. */
 static int wifi_transmit(void *context, const void *frame, size_t length, unsigned rate)
 {
@@ -2677,21 +2993,29 @@ static int wifi_transmit(void *context, const void *frame, size_t length, unsign
 
     if(ring->queued >= TX_HIMARK) return -DOS64_E_NOT_READY;
 
-    // The firmware is told of the association before the first frame after it, should the deferred work not have run.
-    if(sc->mode == MODE_STATION && sc->assoc_pending && !sc->ops_busy)
+    // The firmware is told of the association, and of the network the layer told of, before the first frame after
+    // them, should the deferred work not have run.
+    if(sc->mode == MODE_STATION && (sc->assoc_pending || (sc->peer_pending && sc->associated)) && !sc->ops_busy)
     {
         sc->ops_busy = true;
-        run_station(sc);
+
+        if(sc->assoc_pending)
+            run_station(sc);
+        else
+            apply_peer(sc);
+
         sc->ops_busy = false;
 
         if(sc->dead || sc->mode != MODE_STATION) return -DOS64_E_NOT_READY;
     }
 
-    // The lowest basic rate unless told: 1 Mbit/s at 2.4 GHz, 6 Mbit/s at 5 GHz, where CCK is not sent.
+    // The lowest basic rate unless told: 1 Mbit/s at 2.4 GHz, 6 Mbit/s at 5 GHz, where CCK is not sent. A data frame
+    // the layer leaves to the firmware's rate scaling goes, without it, at the access point's best up to 24 Mbit/s.
     unsigned basic = sc->channel <= 14 ? 2 : 12;
+    unsigned data  = rate ? rate : fallback_rate(sc, basic);
     uint32_t rate_n_flags;
-    uint32_t flags = iwx_tx_flags(f, length, sc->mode == MODE_STATION && sc->rate_scaling, rate ? rate : basic,
-                                  rate ? rate : basic, sc->rate_n_flags_version, &rate_n_flags);
+    uint32_t flags = iwx_tx_flags(f, length, sc->mode == MODE_STATION && sc->rate_scaling, rate ? rate : basic, data,
+                                  sc->rate_n_flags_version, &rate_n_flags);
 
     unsigned               idx   = ring->cur;
     struct iwx_device_cmd *cmd   = (struct iwx_device_cmd *)ring->cmd.vaddr + idx;
@@ -2772,6 +3096,19 @@ static bool start_wifi(iwx_softc *sc)
     sc->wifi.set_filter    = wifi_set_filter;
     sc->wifi.transmit      = wifi_transmit;
     memcpy(sc->wifi.mac, sc->mac, 6);
+
+    // The firmware's rate scaling chooses the data frames' rate; QoS data frames go as the others do; 802.11n as the
+    // NVM allows it.
+    sc->wifi.flags    = DOS64_WIFI_DEVICE_RATE_CONTROL | DOS64_WIFI_DEVICE_QOS;
+    sc->wifi.set_peer = wifi_set_peer;
+    sc->wifi.get_rate = wifi_get_rate;
+
+    if(sc->ht.ht)
+    {
+        sc->wifi.ht.capabilities = sc->ht.capabilities;
+        sc->wifi.ht.ampdu        = sc->ht.ampdu;
+        memcpy(sc->wifi.ht.mcs, sc->ht.mcs, sizeof(sc->wifi.ht.mcs));
+    }
 
     sc->registered = true;
 

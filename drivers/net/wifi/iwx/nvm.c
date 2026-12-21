@@ -58,7 +58,8 @@
  *
  * Ported from OpenBSD's if_iwx.c 1.230: iwx_nvm_get(), iwx_init_channel_map(), the channel part of
  * iwx_send_update_mcc_cmd(), iwx_flip_hw_address() and iwx_is_valid_mac_addr(). The channels are those of 2.4 GHz and
- * 5 GHz, as net80211 takes, without 6 GHz, whose numbers the 802.11 layer cannot tell from 2.4 GHz's.
+ * 5 GHz, as net80211 takes, without 6 GHz, whose numbers the 802.11 layer cannot tell from 2.4 GHz's. The device's
+ * 802.11n is iwx_setup_ht_rates()'s, with iwx_attach()'s HT capabilities and A-MPDU parameters, on 20 MHz alone.
  */
 
 #include <string.h>
@@ -200,4 +201,31 @@ bool iwx_valid_mac_address(const uint8_t address[6])
 
     return memcmp(address, reserved, 6) != 0 && memcmp(address, zero, 6) != 0 && memcmp(address, all, 6) != 0 &&
            !(address[0] & 1);
+}
+
+/** iwx_fw_num_ant(): the antennas of a mask. */
+static unsigned antennas(uint8_t mask) { return (mask & 1u) + (mask >> 1 & 1u) + (mask >> 2 & 1u); }
+
+bool iwx_ht_capabilities(const iwx_nvm *nvm, uint8_t valid_tx_ant, uint8_t valid_rx_ant, iwx_ht_caps *caps)
+{
+    memset(caps, 0, sizeof(*caps));
+
+    if(!nvm->ht) return false;
+
+    // Short GI at 20 MHz and SM power save disabled, as iwx_attach(), without its 40 MHz ones; RX STBC of one stream,
+    // and TX STBC with two antennas, as iwx_setup_ht_rates().
+    caps->ht           = true;
+    caps->tx_stbc      = antennas(valid_tx_ant) > 1;
+    caps->capabilities = 0x0020 | 0x000C | 0x0100 | (caps->tx_stbc ? 0x0080 : 0);
+    caps->ampdu        = 0x14 | 0x03;
+    caps->mcs[0]       = 0xFF;
+    caps->mcs[12]      = 0x01;  // TX MCS Set Defined: what it sends is what it receives.
+
+    // iwx_mimo_enabled(): MCS 8 to 15 when two of the antennas receive.
+    caps->mimo =
+        !nvm->mimo_disabled && ((valid_rx_ant & IWX_ANT_AB) == IWX_ANT_AB || (valid_rx_ant & IWX_ANT_BC) == IWX_ANT_BC);
+
+    if(caps->mimo) caps->mcs[1] = 0xFF;
+
+    return true;
 }

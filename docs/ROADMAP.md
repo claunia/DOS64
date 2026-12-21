@@ -1440,10 +1440,18 @@ licenses.
       in the layer, in software (D291)
 - [x] CCMP in the device's hardware: `RTL8XXXU.SYS`'s keys in the chip's CAM (OpenBSD's `rtwn_set_key()`), through
       ABI 15's `set_key` and `delete_key`, the CCMP header and MIC as the ABI describes them
-- [ ] 802.11n on a joined network: HT capabilities in the association request, HT rates (MCS 0 to 7, and 8 to 15 on
-      two streams), QoS data and the network's EDCA parameters, rate adaptation (`RTL8XXXU.SYS`'s firmware's, its H2C
-      MACID configuration, as OpenBSD's `rtwn_r92c_ra_init()`), RTS/CTS protection, the short slot and preamble; then
-      40 MHz channels
+- [ ] 802.11n on a joined network, in the 802.11 layer and `IWX.SYS` (D297): ABI 15 grown for it (the device's HT
+      capabilities and flags, `set_peer` with the access point once associated, `get_rate`), the HT Capabilities and
+      WMM elements in the association request, QoS data frames, A-MSDUs taken apart, Block Ack sessions declined, and
+      `IWX.SYS` at HT rates on 20 MHz (MCS 0 to 7, 8 to 15 on two streams) by the firmware's rate scaling, with the
+      network's EDCA parameters and HT protection; tried on real hardware, an AX210 at an 802.11n router
+- [ ] 802.11n in `RTL8XXXU.SYS`: its HT capabilities and QoS data through ABI 15's growth (D297), the firmware's rate
+      adaptation (its H2C MACID configuration, as OpenBSD's `rtwn_r92c_ra_init()`), RTS/CTS protection, the short slot
+      and preamble
+- [ ] Block Ack sessions: A-MPDUs received, their frames reordered by the layer or by the device, the access point's
+      ADDBA requests accepted, as D297's layer declines them
+- [ ] 40 MHz channels for 802.11n: the layer's channel of a network's secondary channel, the HT capabilities' 40 MHz
+      bits advertised, and `IWX.SYS`'s PHY context and rate scaling at 40 MHz
 - [x] WPA3-Personal: SAE (mbedTLS's elliptic curves) and protected management frames
 - [ ] The 802.11 layer at 5 GHz: a list of rates for each band in ABI 15, so that probe requests at 5 GHz list no
       CCK rate; a table of networks larger than 64 for each device, which a scan of both bands fills in a city
@@ -1473,7 +1481,8 @@ licenses.
 - [ ] CCMP in `RTW88.SYS`'s hardware: the keys in the chip's CAM (`rtw88`'s `rtw_sec_write_cam()`), through ABI 15's
       `set_key` and `delete_key`
 - [ ] `RTW88.SYS` at 802.11n and ac's rates: the firmware's rate adaptation (its RA and media status H2C commands),
-      HT and VHT capabilities, QoS data and aggregation; then 40 and 80 MHz channels
+      HT and VHT capabilities and QoS data through ABI 15's growth (D297), and aggregation; then 40 and 80 MHz
+      channels
 - [x] Wi-Fi on PCI Express: Intel's AX200/AX210 family (`8086:2725`, seen on real hardware), with linux-firmware's
       iwlwifi microcode, in `IWX.SYS`, ported from OpenBSD's `iwx` (D293): the AX200 and AX210 brought up (microcode,
       ALIVE, platform NVM, NVM and channels) and listening for the 802.11 layer's scan, tried on an AX210

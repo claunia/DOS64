@@ -61,15 +61,16 @@
  * monitor mode and for a station, iwx_ack_rates(), iwx_binding_cmd(), iwx_add_sta_cmd() for the monitor's station and
  * for the access point's, iwx_rm_sta_cmd(), iwx_drain_sta() and iwx_flush_sta_tids(), iwx_enable_txq()'s and
  * iwx_disable_txq()'s commands, iwx_schedule_session_protection() and iwx_unprotect_session(), iwx_rs_init_v3() and
- * iwx_rs_init_v4() for a non-HT node, iwx_allow_mcast(), iwx_set_pslevel() at level 0, iwx_fill_sf_command(), and
- * iwx_tx_fill_cmd() and iwx_tx() for frames sent at a legacy rate or at the firmware's rate scaling, never encrypted
- * by the firmware. Each builds the command's bytes, which iwx.c sends.
+ * iwx_rs_init_v4() with iwx_rs_ht_rates() for a non-HT node and an HT one, iwx_allow_mcast(), iwx_set_pslevel() at
+ * level 0, iwx_fill_sf_command(), and iwx_tx_fill_cmd() and iwx_tx() for frames sent at a legacy rate or at the
+ * firmware's rate scaling, never encrypted by the firmware. Each builds the command's bytes, which iwx.c sends.
  *
- * The station is a non-HT one, as the 802.11 layer joins: its association request offers no HT capabilities. Where
- * net80211's node gave iwx the access point's parameters, iwx_bss gives them, from its frames (rx.c); the default
- * EDCA parameters are those of IEEE 802.11-2020, Table 9-155, which net80211 uses without WMM. The ack rates' bitmaps
- * count the rates of the 11b and 11a sets in order, as TLC_MNG_CONFIG's do: iwx's iwx_ack_rates() counts them in its
- * own table, where MIMO rates come between them.
+ * Where net80211's node gave iwx the access point's parameters, iwx_bss gives them, from its frames (rx.c), and from
+ * what the 802.11 layer tells of an 802.11n or QoS connection (D297): the access point's HT capabilities and
+ * protection, and WMM's EDCA parameters. Without WMM the EDCA parameters are those of IEEE 802.11-2020, Table 9-155,
+ * which net80211 uses then. 802.11n is on 20 MHz channels alone: no 40 MHz, as the layer does not use it yet. The ack
+ * rates' bitmaps count the rates of the 11b and 11a sets in order, as TLC_MNG_CONFIG's do: iwx's iwx_ack_rates()
+ * counts them in its own table, where MIMO rates come between them.
  */
 
 #include <string.h>
@@ -86,7 +87,7 @@ static void set_command(iwx_command *c, uint32_t id, const void *data, size_t le
 static bool is_2ghz(unsigned channel) { return channel <= 14; }
 
 bool iwx_build_phy_context(iwx_command *c, uint32_t action, unsigned channel, uint8_t valid_rx_ant, bool uhb, bool cdb,
-                           int cmd_version, bool rlc_v2)
+                           int cmd_version, bool rlc_v2, unsigned chains)
 {
     if(cmd_version != 3 && cmd_version != 4) return false;
 
@@ -94,10 +95,11 @@ bool iwx_build_phy_context(iwx_command *c, uint32_t action, unsigned channel, ui
     uint32_t lmac_id      = is_2ghz(channel) || !cdb ? IWX_LMAC_24G_INDEX : IWX_LMAC_5G_INDEX;
     uint8_t  band         = is_2ghz(channel) ? IWX_PHY_BAND_24 : IWX_PHY_BAND_5;
 
-    // One chain, idle and active, as iwx_auth() adds it; the chains are the RLC command's when it is of version 2.
+    // One chain, idle and active, as iwx_auth() adds it, two for MIMO as iwx_run() updates it; the chains are the RLC
+    // command's when it is of version 2.
     uint32_t rxchain = rlc_v2 ? 0
-                              : (uint32_t)valid_rx_ant << IWX_PHY_RX_CHAIN_VALID_POS | 1u << IWX_PHY_RX_CHAIN_CNT_POS |
-                                    1u << IWX_PHY_RX_CHAIN_MIMO_CNT_POS;
+                              : (uint32_t)valid_rx_ant << IWX_PHY_RX_CHAIN_VALID_POS |
+                                    chains << IWX_PHY_RX_CHAIN_CNT_POS | chains << IWX_PHY_RX_CHAIN_MIMO_CNT_POS;
 
     // The firmware of the larger channel numbers takes a larger channel's structure in the same command.
     if(uhb)
@@ -134,14 +136,14 @@ bool iwx_build_phy_context(iwx_command *c, uint32_t action, unsigned channel, ui
     return true;
 }
 
-void iwx_build_rlc(iwx_command *c, uint8_t valid_rx_ant)
+void iwx_build_rlc(iwx_command *c, uint8_t valid_rx_ant, unsigned chains)
 {
     struct iwx_rlc_config_cmd cmd;
 
     memset(&cmd, 0, sizeof(cmd));
     cmd.phy_id            = IWX_PHY_ID;
-    cmd.rlc.rx_chain_info = (uint32_t)valid_rx_ant << IWX_PHY_RX_CHAIN_VALID_POS | 1u << IWX_PHY_RX_CHAIN_CNT_POS |
-                            1u << IWX_PHY_RX_CHAIN_MIMO_CNT_POS;
+    cmd.rlc.rx_chain_info = (uint32_t)valid_rx_ant << IWX_PHY_RX_CHAIN_VALID_POS | chains << IWX_PHY_RX_CHAIN_CNT_POS |
+                            chains << IWX_PHY_RX_CHAIN_MIMO_CNT_POS;
     set_command(c, iwx_cmd_id(IWX_RLC_CONFIG_CMD, IWX_DATA_PATH_GROUP, 2), &cmd, sizeof(cmd));
 }
 
@@ -238,7 +240,7 @@ bool iwx_build_queue(iwx_command *c, int cmd_version, uint8_t sta_id, uint8_t ti
     return true;
 }
 
-void iwx_build_sf(iwx_command *c, uint32_t state, bool joined)
+void iwx_build_sf(iwx_command *c, uint32_t state, bool joined, unsigned streams)
 {
     // iwx_sf_full_timeout_def[] without a network, iwx_sf_full_timeout[] in one.
     static const uint32_t timeouts_def[IWX_SF_NUM_SCENARIO][IWX_SF_NUM_TIMEOUT_TYPES] = {
@@ -257,11 +259,15 @@ void iwx_build_sf(iwx_command *c, uint32_t state, bool joined)
     };
     struct iwx_sf_cfg_cmd cmd;
 
-    // iwx_fill_sf_command(): the scan's watermark; for full on, MIMO2's without a network, a legacy node's in one.
+    // iwx_fill_sf_command(): the scan's watermark; for full on, MIMO2's without a network, in one the node's: a legacy
+    // one's, or an HT one's of its streams.
     memset(&cmd, 0, sizeof(cmd));
     cmd.state                           = state;
     cmd.watermark[IWX_SF_LONG_DELAY_ON] = IWX_SF_W_MARK_SCAN;
-    cmd.watermark[IWX_SF_FULL_ON] = joined && state == IWX_SF_FULL_ON ? IWX_SF_W_MARK_LEGACY : IWX_SF_W_MARK_MIMO2;
+    cmd.watermark[IWX_SF_FULL_ON]       = !joined || state != IWX_SF_FULL_ON ? IWX_SF_W_MARK_MIMO2
+                                          : streams >= 2                     ? IWX_SF_W_MARK_MIMO2
+                                          : streams == 1                     ? IWX_SF_W_MARK_SISO
+                                                                             : IWX_SF_W_MARK_LEGACY;
 
     for(int i = 0; i < IWX_SF_NUM_SCENARIO; i++)
         for(int j = 0; j < IWX_SF_NUM_TIMEOUT_TYPES; j++) cmd.long_delay_timeouts[i][j] = IWX_SF_LONG_DELAY_AGING_TIMER;
@@ -506,15 +512,30 @@ void iwx_build_station_mac(iwx_command *c, uint32_t action, const uint8_t addres
 
         const edca *table = is_2ghz(channel) && !has_ofdm(bss) ? edca_cck : edca_ofdm;
 
+        // The network's EDCA parameters with QoS, WMM's; the defaults without.
         for(int i = 0; i < 4; i++)
         {
-            int txf = ac_to_tx_fifo[i];
+            int  txf = ac_to_tx_fifo[i];
+            edca e = bss->qos ? (edca){bss->edca[i].ecwmin, bss->edca[i].ecwmax, bss->edca[i].aifsn, bss->edca[i].txop}
+                              : table[i];
 
-            cmd.ac[txf].cw_min     = (uint16_t)((1u << table[i].ecwmin) - 1);
-            cmd.ac[txf].cw_max     = (uint16_t)((1u << table[i].ecwmax) - 1);
-            cmd.ac[txf].aifsn      = table[i].aifsn;
+            cmd.ac[txf].cw_min     = (uint16_t)((1u << e.ecwmin) - 1);
+            cmd.ac[txf].cw_max     = (uint16_t)((1u << e.ecwmax) - 1);
+            cmd.ac[txf].aifsn      = e.aifsn;
             cmd.ac[txf].fifos_mask = (uint8_t)(1u << txf);
-            cmd.ac[txf].edca_txop  = (uint16_t)(table[i].txop * 32);
+            cmd.ac[txf].edca_txop  = (uint16_t)(e.txop * 32);
+        }
+
+        if(bss->qos) cmd.qos_flags |= IWX_MAC_QOS_FLG_UPDATE_EDCA;
+
+        // HT protection, as the network's HT operation asks for it: non-member or mixed protection, 1 and 3; 20 MHz
+        // protection, 2, only protects a 40 MHz channel, which is not used.
+        if(bss->ht)
+        {
+            if(bss->ht_protection == 1 || bss->ht_protection == 3)
+                cmd.protection_flags |= IWX_MAC_PROT_FLG_HT_PROT | IWX_MAC_PROT_FLG_FAT_PROT;
+
+            cmd.qos_flags |= IWX_MAC_QOS_FLG_TGN;
         }
 
         if(bss->protection) cmd.protection_flags |= IWX_MAC_PROT_FLG_TGG_PROTECT;
@@ -545,11 +566,12 @@ void iwx_build_station_mac(iwx_command *c, uint32_t action, const uint8_t addres
     set_command(c, IWX_MAC_CONTEXT_CMD, &cmd, sizeof(cmd));
 }
 
-void iwx_build_ap_station(iwx_command *c, const uint8_t bssid[6], bool update)
+void iwx_build_ap_station(iwx_command *c, const uint8_t bssid[6], bool update, const iwx_bss *bss,
+                          const iwx_ht_caps *caps)
 {
     struct iwx_add_sta_cmd cmd;
 
-    // A link station of the address of the access point, no HT.
+    // A link station of the address of the access point.
     memset(&cmd, 0, sizeof(cmd));
     cmd.sta_id         = IWX_STATION_ID;
     cmd.station_type   = IWX_STA_LINK;
@@ -559,6 +581,41 @@ void iwx_build_ap_station(iwx_command *c, const uint8_t bssid[6], bool update)
 
     cmd.add_modify        = update ? 1 : 0;
     cmd.station_flags_msk = IWX_STA_FLG_FAT_EN_MSK | IWX_STA_FLG_MIMO_EN_MSK;
+
+    // An HT node: MIMO2 when the access point receives MCS 8 to 15 and the device has two streams; 20 MHz, no FAT;
+    // the largest A-MPDU it takes, up to 1 MiB, and the spacing of its MPDUs.
+    if(bss && bss->ht && caps && caps->ht)
+    {
+        uint32_t aggsize = bss->ampdu & 0x03;
+
+        cmd.station_flags_msk |= IWX_STA_FLG_MAX_AGG_SIZE_MSK | IWX_STA_FLG_AGG_MPDU_DENS_MSK;
+
+        if(caps->mimo && bss->rx_mcs[1]) cmd.station_flags |= IWX_STA_FLG_MIMO_EN_MIMO2;
+
+        if(aggsize > IWX_STA_FLG_MAX_AGG_SIZE_1024K >> IWX_STA_FLG_MAX_AGG_SIZE_SHIFT)
+            aggsize = IWX_STA_FLG_MAX_AGG_SIZE_1024K >> IWX_STA_FLG_MAX_AGG_SIZE_SHIFT;
+
+        cmd.station_flags |= aggsize << IWX_STA_FLG_MAX_AGG_SIZE_SHIFT & IWX_STA_FLG_MAX_AGG_SIZE_MSK;
+
+        switch(bss->ampdu >> 2 & 0x07)
+        {
+            case 4:
+                cmd.station_flags |= IWX_STA_FLG_AGG_MPDU_DENS_2US;
+                break;
+            case 5:
+                cmd.station_flags |= IWX_STA_FLG_AGG_MPDU_DENS_4US;
+                break;
+            case 6:
+                cmd.station_flags |= IWX_STA_FLG_AGG_MPDU_DENS_8US;
+                break;
+            case 7:
+                cmd.station_flags |= IWX_STA_FLG_AGG_MPDU_DENS_16US;
+                break;
+            default:
+                break;
+        }
+    }
+
     set_command(c, IWX_ADD_STA, &cmd, sizeof(cmd));
 }
 
@@ -632,7 +689,7 @@ void iwx_build_session_protection(iwx_command *c, uint32_t action, uint32_t dura
     set_command(c, iwx_cmd_id(IWX_SESSION_PROTECTION_CMD, IWX_MAC_CONF_GROUP, 0), &cmd, sizeof(cmd));
 }
 
-bool iwx_build_tlc(iwx_command *c, int cmd_version, const iwx_bss *bss)
+bool iwx_build_tlc(iwx_command *c, int cmd_version, const iwx_bss *bss, const iwx_ht_caps *caps)
 {
     // iwx_rs_rval2idx(): the index in the 11g rate set, which is the rates[] table's.
     uint16_t non_ht = 0;
@@ -643,20 +700,34 @@ bool iwx_build_tlc(iwx_command *c, int cmd_version, const iwx_bss *bss)
 
     if(!non_ht) return false;
 
-    uint32_t id = iwx_cmd_id(IWX_TLC_MNG_CONFIG_CMD, IWX_DATA_PATH_GROUP, 0);
+    // An HT node, iwx_rs_ht_rates(): the MCS both have, of one stream, and of two with MIMO, each from bit 0; short GI
+    // at 20 MHz when both have it; STBC when the device sends it and the access point receives it. On 20 MHz alone.
+    bool     ht     = bss->ht && caps && caps->ht;
+    bool     mimo   = ht && caps->mimo;
+    uint16_t siso   = ht ? (uint16_t)(bss->rx_mcs[0] & caps->mcs[0]) : 0;
+    uint16_t mimo2  = mimo ? (uint16_t)(bss->rx_mcs[1] & caps->mcs[1]) : 0;
+    uint8_t  sgi    = ht && (bss->ht_caps & caps->capabilities & 0x0020) ? 1u << IWX_TLC_MNG_CH_WIDTH_20MHZ : 0;
+    uint16_t flags  = ht && caps->tx_stbc && (bss->ht_caps & 0x0300) ? IWX_TLC_MNG_CFG_FLAGS_STBC_MSK : 0;
+    uint8_t  chains = mimo ? IWX_TLC_MNG_CHAIN_A_MSK | IWX_TLC_MNG_CHAIN_B_MSK : IWX_TLC_MNG_CHAIN_A_MSK;
+    uint8_t  mode   = ht ? IWX_TLC_MNG_MODE_HT : IWX_TLC_MNG_MODE_NON_HT;
+    uint16_t mpdu   = ht ? IWX_HT_MAX_LEN : IWX_MAX_LEN;
+    uint32_t id     = iwx_cmd_id(IWX_TLC_MNG_CONFIG_CMD, IWX_DATA_PATH_GROUP, 0);
 
-    // A non-HT node on a 20 MHz channel, on chain A.
     if(cmd_version == 4)
     {
         struct iwx_tlc_config_cmd_v4 cmd;
 
         memset(&cmd, 0, sizeof(cmd));
-        cmd.sta_id       = IWX_STATION_ID;
-        cmd.max_ch_width = IWX_TLC_MNG_CH_WIDTH_20MHZ;
-        cmd.mode         = IWX_TLC_MNG_MODE_NON_HT;
-        cmd.chains       = IWX_TLC_MNG_CHAIN_A_MSK;
-        cmd.non_ht_rates = non_ht;
-        cmd.max_mpdu_len = IWX_MAX_LEN;
+        cmd.sta_id                                         = IWX_STATION_ID;
+        cmd.max_ch_width                                   = IWX_TLC_MNG_CH_WIDTH_20MHZ;
+        cmd.mode                                           = mode;
+        cmd.chains                                         = chains;
+        cmd.sgi_ch_width_supp                              = sgi;
+        cmd.flags                                          = flags;
+        cmd.non_ht_rates                                   = non_ht;
+        cmd.ht_rates[IWX_TLC_NSS_1][IWX_TLC_MCS_PER_BW_80] = siso;
+        cmd.ht_rates[IWX_TLC_NSS_2][IWX_TLC_MCS_PER_BW_80] = mimo2;
+        cmd.max_mpdu_len                                   = mpdu;
         set_command(c, id, &cmd, sizeof(cmd));
         return true;
     }
@@ -665,12 +736,16 @@ bool iwx_build_tlc(iwx_command *c, int cmd_version, const iwx_bss *bss)
     struct iwx_tlc_config_cmd_v3 cmd;
 
     memset(&cmd, 0, sizeof(cmd));
-    cmd.sta_id       = IWX_STATION_ID;
-    cmd.max_ch_width = IWX_TLC_MNG_CH_WIDTH_20MHZ;
-    cmd.mode         = IWX_TLC_MNG_MODE_NON_HT;
-    cmd.chains       = IWX_TLC_MNG_CHAIN_A_MSK;
-    cmd.non_ht_rates = non_ht;
-    cmd.max_mpdu_len = IWX_MAX_LEN;
+    cmd.sta_id                                         = IWX_STATION_ID;
+    cmd.max_ch_width                                   = IWX_TLC_MNG_CH_WIDTH_20MHZ;
+    cmd.mode                                           = mode;
+    cmd.chains                                         = chains;
+    cmd.flags                                          = flags;
+    cmd.non_ht_rates                                   = non_ht;
+    cmd.ht_rates[IWX_TLC_NSS_1][IWX_TLC_MCS_PER_BW_80] = siso;
+    cmd.ht_rates[IWX_TLC_NSS_2][IWX_TLC_MCS_PER_BW_80] = mimo2;
+    cmd.max_mpdu_len                                   = mpdu;
+    cmd.sgi_ch_width_supp                              = sgi;
     set_command(c, id, &cmd, sizeof(cmd));
     return true;
 }

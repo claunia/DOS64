@@ -13,14 +13,18 @@ driver loads, and again whenever a program asks. The 6 GHz channels of the
 AX210 are not used.
 
 A card joins an open network, or a WPA2-Personal or WPA3-Personal one with
-its passphrase, at 802.11a, b and g's speeds, up to 54 Mbit/s, the card
-choosing the fastest that gets through; a network that takes both WPA2 and
-WPA3 is joined with WPA3. Once joined, the card is a network interface like
-a network card, which DHCP configures as NET.CFG says, under the driver's
-name, IWX. NET SCAN and NET JOIN join networks, and so does the test
-program \TESTS\WIFITEST.EXE, with WIFITEST JOIN; those NET.CFG's Wi-Fi
-sections save are joined by themselves as the card is added: see
-<NET.CFG>.
+its passphrase; a network that takes both WPA2 and WPA3 is joined with
+WPA3. An 802.11n network is joined at 802.11n's speeds, on a 20 MHz
+channel: up to 72.2 Mbit/s on one stream, and up to 144.4 Mbit/s on two
+with a card of two antennas and an access point that has two streams too.
+Other networks are joined at 802.11a, b and g's speeds, up to 54 Mbit/s.
+Either way the card chooses the fastest speed that gets through, and
+changes it as the signal does; WIFITEST JOIN shows the speed it sends at
+once joined. Once joined, the card is a network interface like a network
+card, which DHCP configures as NET.CFG says, under the driver's name, IWX.
+NET SCAN and NET JOIN join networks, and so does the test program
+\TESTS\WIFITEST.EXE, with WIFITEST JOIN; those NET.CFG's Wi-Fi sections
+save are joined by themselves as the card is added: see <NET.CFG>.
 
 Syntax (in CONFIG.SYS, or after DEVLOAD):
 
@@ -46,11 +50,12 @@ Each step of the set-up goes in the system's log, with the registers and
 the microcode's answers that tell how it went, the first frames received
 and the first frames sent. Each scan goes there too: on each channel,
 whether the probe request went out and what was heard, then every network
-found. So does each join: the card's settings for the network, the access
-point's answers, the first frames sent with how many tries they took, and
-the first data frames received. When a step fails, the driver says so,
-leaves the card stopped, and does not stay loaded unless another card came
-up.
+found. So does each join: the card's settings for the network, its 802.11n
+capabilities and the access point's, the speeds the card may choose among,
+the access point's answers, the first frames sent with how many tries they
+took, the first data frames received, and each speed the card changes to.
+When a step fails, the driver says so, leaves the card stopped, and does
+not stay loaded unless another card came up.
 
 A card switched off by the computer's wireless switch is not started.
 
@@ -58,8 +63,9 @@ DOS64 encrypts and decrypts the frames of a WPA2 or WPA3 network itself,
 its protected management frames too; the card sends and receives them as
 they are.
 
-The driver is ported from OpenBSD's iwx driver. 802.11n and 802.11ac, and
-the card's power saving are to come.
+The driver is ported from OpenBSD's iwx driver. 40 MHz channels, the
+aggregation of frames, 802.11ac and ax, and the card's power saving are to
+come.
 
 Related: <NETDRIVERS>, <RTL8XXXU.SYS>, <INSTALLHW>, <DEVICE>, <DEVLOAD>
 .page Examples

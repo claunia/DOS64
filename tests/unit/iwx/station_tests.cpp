@@ -278,7 +278,7 @@ TEST(IwxStation, TheAccessPointsStation)
 {
     iwx_command c;
 
-    iwx_build_ap_station(&c, bssid, false);
+    iwx_build_ap_station(&c, bssid, false, nullptr, nullptr);
     EXPECT_EQ(c.id, uint32_t(IWX_ADD_STA));
     ASSERT_EQ(c.length, 48u);
 
@@ -291,7 +291,7 @@ TEST(IwxStation, TheAccessPointsStation)
     EXPECT_EQ(c.data[35], IWX_STA_LINK);
 
     // Modified: no address.
-    iwx_build_ap_station(&c, bssid, true);
+    iwx_build_ap_station(&c, bssid, true, nullptr, nullptr);
     EXPECT_EQ(c.data[0], 1);
     EXPECT_EQ(c.data[8], 0);
 
@@ -364,7 +364,7 @@ TEST(IwxStation, RateScalingOfANonHtNode)
     EXPECT_EQ(offsetof(iwx_tlc_config_cmd_v3, non_ht_rates), 10u);
     EXPECT_EQ(offsetof(iwx_tlc_config_cmd_v4, non_ht_rates), 10u);
 
-    ASSERT_TRUE(iwx_build_tlc(&c, 4, &b));
+    ASSERT_TRUE(iwx_build_tlc(&c, 4, &b, nullptr));
     EXPECT_EQ(c.id, uint32_t(IWX_WIDE_ID(IWX_DATA_PATH_GROUP, IWX_TLC_MNG_CONFIG_CMD)));
 
     iwx_tlc_config_cmd_v4 t = as<iwx_tlc_config_cmd_v4>(c);
@@ -381,7 +381,7 @@ TEST(IwxStation, RateScalingOfANonHtNode)
 
     memcpy(b.rates, a, sizeof(a));
     b.rate_count = sizeof(a);
-    ASSERT_TRUE(iwx_build_tlc(&c, 3, &b));
+    ASSERT_TRUE(iwx_build_tlc(&c, 3, &b, nullptr));
 
     iwx_tlc_config_cmd_v3 v3 = as<iwx_tlc_config_cmd_v3>(c);
 
@@ -389,7 +389,7 @@ TEST(IwxStation, RateScalingOfANonHtNode)
     EXPECT_EQ(v3.max_mpdu_len, IWX_MAX_LEN);
 
     b.rate_count = 0;
-    EXPECT_FALSE(iwx_build_tlc(&c, 4, &b));
+    EXPECT_FALSE(iwx_build_tlc(&c, 4, &b, nullptr));
 }
 
 TEST(IwxStation, GroupFramesPowerAndSmartFifo)
@@ -414,14 +414,14 @@ TEST(IwxStation, GroupFramesPowerAndSmartFifo)
     EXPECT_EQ(p.flags, 0);
     EXPECT_EQ(p.keep_alive_seconds, 25);
 
-    iwx_build_sf(&c, IWX_SF_FULL_ON, true);
+    iwx_build_sf(&c, IWX_SF_FULL_ON, true, 0);
 
     iwx_sf_cfg_cmd s = as<iwx_sf_cfg_cmd>(c);
 
     EXPECT_EQ(s.watermark[IWX_SF_FULL_ON], uint32_t(IWX_SF_W_MARK_LEGACY));
     EXPECT_EQ(s.full_on_timeouts[0][0], uint32_t(IWX_SF_SINGLE_UNICAST_AGING_TIMER));
 
-    iwx_build_sf(&c, IWX_SF_INIT_OFF, false);
+    iwx_build_sf(&c, IWX_SF_INIT_OFF, false, 0);
     s = as<iwx_sf_cfg_cmd>(c);
     EXPECT_EQ(s.state, uint32_t(IWX_SF_INIT_OFF));
     EXPECT_EQ(s.watermark[IWX_SF_FULL_ON], uint32_t(IWX_SF_W_MARK_MIMO2));
