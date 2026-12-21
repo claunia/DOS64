@@ -35,7 +35,8 @@
  * name given, as the CD has the packages' repository in \PACKAGES.
  *
  * Everything is written through lib/fs. Directories are copied in name order and dated by SOURCE_DATE_EPOCH when it
- * is set, so that the same files give the same images.
+ * is set, so that the same files give the same images. The system files in a volume's root, DOS64.SYS and LOGO.SYS,
+ * are read-only, hidden and system, as DOS's IO.SYS and MSDOS.SYS were.
  */
 
 #define _GNU_SOURCE
@@ -48,6 +49,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
@@ -169,7 +171,10 @@ static bool check(fs_status status, const char *what, const char *path)
     return false;
 }
 
-static bool copy_file(fs_volume *volume, const fs_entry *directory, const char *name, const char *path)
+/** The system files, read-only, hidden and system in a volume's root. */
+static bool system_file(const char *name) { return !strcasecmp(name, "DOS64.SYS") || !strcasecmp(name, "LOGO.SYS"); }
+
+static bool copy_file(fs_volume *volume, const fs_entry *directory, const char *name, const char *path, bool root)
 {
     fs_entry entry;
     fs_file *file;
@@ -201,13 +206,18 @@ static bool copy_file(fs_volume *volume, const fs_entry *directory, const char *
         volume->driver->file_close(file);
     }
 
+    if(ok && root && system_file(name))
+        ok = check(volume->driver->set_attributes(volume, &entry, FS_ATTR_READ_ONLY | FS_ATTR_HIDDEN | FS_ATTR_SYSTEM),
+                   "cannot set the attributes of", path);
+
     close(fd);
 
     return ok;
 }
 
-/** Copies the entries of the host directory @p path, in name order, into @p directory of a volume. */
-static bool copy_tree(fs_volume *volume, const fs_entry *directory, const char *path)
+/** Copies the entries of the host directory @p path, in name order, into @p directory of a volume, its root when
+ *  @p root. */
+static bool copy_tree(fs_volume *volume, const fs_entry *directory, const char *path, bool root)
 {
     struct dirent **names;
     int             count = scandir(path, &names, NULL, alphasort);
@@ -241,10 +251,10 @@ static bool copy_tree(fs_volume *volume, const fs_entry *directory, const char *
 
                 ok = check(volume->driver->create(volume, directory, name, FS_ATTR_DIRECTORY, &made), "cannot create",
                            child) &&
-                     copy_tree(volume, &made, child);
+                     copy_tree(volume, &made, child, false);
             }
             else if(S_ISREG(st.st_mode))
-                ok = copy_file(volume, directory, name, child);
+                ok = copy_file(volume, directory, name, child, root);
         }
 
         free(names[i]);
@@ -271,7 +281,7 @@ static bool fill(fs_device *device, const char *root, const char *copy_as)
     if(ok && copy_as)
         ok = check(volume->driver->create(volume, &top, copy_as, FS_ATTR_DIRECTORY, &top), "cannot create", copy_as);
 
-    ok = ok && copy_tree(volume, &top, root);
+    ok = ok && copy_tree(volume, &top, root, !copy_as);
     ok = check(volume->driver->flush(volume), "cannot flush", NULL) && ok;
 
     fs_unmount(volume);
