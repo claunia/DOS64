@@ -235,4 +235,45 @@ TEST(Rtw88Tx, DescriptorOfTheReservedPages)
     EXPECT_EQ(xor16(d), 0);
 }
 
+TEST(Rtw88Tx, DescriptorOfAQosFrameAtTheFirmwaresRate)
+{
+    auto              f = data_frame(100, 6);
+    uint8_t           d[RTW88_TX_DESCRIPTOR];
+    const rtw88_tx_rc rc = {0, 10, RTW88_RATE_VHT1SS_MCS9, RTW88_BW_80, false, false};
+
+    ASSERT_EQ(rtw88_tx_data_descriptor_rc(d, f.data(), f.size(), &rc), size_t(RTW88_TX_DESCRIPTOR));
+
+    EXPECT_EQ(le32(d + 0), 0x84300064u);
+    // MAC ID 0, voice's TID 6, the RA's rate table 10 (ARFR1_AC_1SS).
+    EXPECT_EQ(le32(d + 4), 0x000A0600u);
+    // Neither USE_RATE nor DISDATAFB: the firmware's RA, starting from VHT-MCS 9 of one stream, at 80 MHz.
+    EXPECT_EQ(le32(d + 12), 0u);
+    EXPECT_EQ(le32(d + 16), 0x35u);
+    EXPECT_EQ(le32(d + 20), 0x40u);
+    EXPECT_EQ(le32(d + 32), 0x00008000u);
+    EXPECT_EQ(le32(d + 36), 0x00123000u);
+    EXPECT_EQ(xor16(d), 0);
+
+    // Best effort, 802.11n at 20 MHz from MCS 7.
+    auto              g   = data_frame(60, 0);
+    const rtw88_tx_rc rc2 = {0, 3, RTW88_RATE_MCS7, RTW88_BW_20, false, false};
+
+    rtw88_tx_data_descriptor_rc(d, g.data(), g.size(), &rc2);
+    EXPECT_EQ(le32(d + 4), 0x00030000u);
+    EXPECT_EQ(le32(d + 16), 0x13u);
+    EXPECT_EQ(le32(d + 20), 0u);
+}
+
+TEST(Rtw88Tx, DescriptorOfAnH2cPacket)
+{
+    uint8_t d[RTW88_TX_DESCRIPTOR];
+
+    ASSERT_EQ(rtw88_tx_h2c_descriptor(d, 32), size_t(RTW88_TX_DESCRIPTOR));
+    // Its size alone, without an offset nor the last segment, as rtw_usb_write_data_h2c() fills it; the H2C queue.
+    EXPECT_EQ(le32(d + 0), 32u);
+    EXPECT_EQ(le32(d + 4), 0x00001300u);
+    EXPECT_EQ(le32(d + 12), 0u);
+    EXPECT_EQ(xor16(d), 0);
+}
+
 }  // namespace

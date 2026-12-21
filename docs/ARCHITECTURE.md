@@ -5480,7 +5480,7 @@ BSSID. A data frame goes as `rtw_tx_data_pkt_info_update()` describes one with a
 `USE_RATE` and without falling back, MAC ID 0, the rate table of 802.11b and g at 2.4 GHz and g's at 5 GHz, and the
 chip's sequence numbers from the counter of the management frames, as the layer leaves numbering to the device; the
 chip retries until acknowledged. Without the firmware's rate adaptation, which needs its RA and media status H2C
-commands, the rate stays the layer's; 802.11n and ac's rates come with it.
+commands, the rate stays the layer's; 802.11n and ac's rates come with it, below.
 
 CCMP stays in the layer's software: the driver has no `set_key`. At start-up the security engine is turned off and the
 CAM's 32 entries cleared, `rtw_sec_clear_cam()` for each, neither `rtw_sec_enable_sec_engine()`'s bit in `REG_CR` nor
@@ -5491,6 +5491,32 @@ with no key the chip cannot check one, and the layer checks the MIC. Software CC
 CAM is left for a task of its own, as for `RTL8XXXU.SYS`. The log shows the port's registers as set, the first data
 frames sent with their descriptor, queue, rate and USB result, and the first ones received with their descriptor's
 security flags.
+
+802.11n and ac's rates, the same day (D297, D304). `RTW88.SYS` declares rate control, QoS, the HT capabilities
+`rtw_init_ht_cap()` gives the RTL8821C (MCS 0 to 7, short GI at 20 and 40 MHz, 40 MHz, RX STBC of one stream, no LDPC
+nor TX STBC, A-MPDUs of 64 KiB 2 microseconds apart; SM power save off, as mac80211 sends it; A-MSDUs of 3839 bytes,
+the layer's, rather than rtw88's 7935), the VHT capabilities of `rtw_init_vht_cap()` without beamformee (VHT-MCS 0 to 9
+of one stream, short GI at 80 MHz, RX STBC, +HTC-VHT, A-MPDUs of 1 MiB), and 40 and 80 MHz channels, as the
+firmware's report of the hardware allows them. Once its transfers run, the firmware is told of the chip as
+`rtw_core_start()` does, by H2C packets through the H2C queue: general information (its TX buffer) and PHY information
+(RFE option, one path, cut). `set_peer` does `rtw_sta_add()` and what `rtw_ops_bss_info_changed()` and
+`rtw_ops_conf_tx()` do once associated: the channel's width tuned as `rtw8821c_set_channel()` tunes it (the primary's
+place, `REG_RXSB`, `REG_ADCCLK`, `REG_DATA_SC`, `BIT_RFMOD`, RF 18's width, the RX DFIR, the power of every rate of one
+stream at that width, from the centre channel's group), the AID in port 0's register, each access category's EDCA
+parameters, the network's WMM ones with the slot of its capabilities, then `rtw_update_sta_info()`'s RA for MAC ID 0
+(the legacy rates both have, the MCS or VHT-MCS of one stream, the band's masks, the rate table, the width, its short
+GI) sent as `H2C_CMD_RA_INFO` through the HMEBOX mailboxes, and `H2C_CMD_MEDIA_STATUS_RPT` connected; with NULL, media
+status disconnected and the channel back to 20 MHz. rtw88 sets neither protection nor preamble registers, and nor does
+the driver: they are logged. A data frame to the access point given no rate goes as `rtw_tx_data_pkt_info_update()`
+sends a station's, at the RA: its rate table and MAC ID, the highest rate both have to start from, neither `USE_RATE`
+nor `DISDATAFB`, the width; by the queue of its TID, its CCMP in the CAM as before; if the firmware was not told,
+frames go at the layer's rate as before. The firmware's C2H reports come in the bulk IN transfers, as
+`rtw_usb_rx_handler()` passes them on; its RA reports (`C2H_RA_RPT`) give the rate, short GI and width, in kbit/s as
+`cfg80211_calculate_bitrate()` reckons them, which `get_rate` tells; before the first, `get_rate` tells the highest the
+RA starts from, and logs that it does. The log has the capabilities declared, each H2C command and packet with its
+words, the width's registers, the EDCA registers, the RA's mask, table and width, each new rate the reports tell (the
+first 32, then one in a hundred), and the rate, width and kind of the first data frames sent and received.
+Aggregation, which the layer's declined Block Ack sessions leave out, is a task of its own.
 
 ### D293: IWX.SYS, Intel's AX200 and AX210, ported from OpenBSD's iwx, the layer's listener and a station
 

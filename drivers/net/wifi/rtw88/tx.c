@@ -48,6 +48,7 @@
 #define W0_BMC              (1u << 24)
 #define W0_LS               (1u << 26)
 #define W0_DISQSELSEQ       (1u << 31)
+#define W1_MACID(n)         ((uint32_t)(n) & 0xFF)
 #define W1_QSEL(n)          (((uint32_t)(n) & 0x1F) << 8)
 #define W1_RATE_ID(n)       (((uint32_t)(n) & 0x1F) << 16)
 #define W1_SEC_TYPE(n)      (((uint32_t)(n) & 0x03) << 22)
@@ -57,6 +58,9 @@
 #define W3_USE_RATE         (1u << 8)
 #define W3_DISDATAFB        (1u << 10)
 #define W4_DATARATE(n)      ((uint32_t)(n) & 0x7F)
+#define W5_DATA_BW(n)       (((uint32_t)(n) & 0x03) << 5)
+#define W5_DATA_LDPC        (1u << 7)
+#define W5_DATA_STBC(n)     (((uint32_t)(n) & 0x03) << 8)
 #define W7_TXDESC_CHECKSUM  0x0000FFFFu
 #define W7_DMA_TXAGG_NUM(n) (((uint32_t)(n) & 0xFF) << 24)
 #define W8_EN_HWSEQ         (1u << 15)
@@ -155,6 +159,38 @@ size_t rtw88_tx_data_descriptor(uint8_t *d, const uint8_t *frame, size_t length,
     put32(d + 28, W7_DMA_TXAGG_NUM(1));
     put32(d + 32, W8_EN_HWSEQ);
     put32(d + 36, W9_SW_SEQ(seq));
+
+    rtw88_tx_checksum(d);
+    return RTW88_TX_DESCRIPTOR;
+}
+
+size_t rtw88_tx_data_descriptor_rc(uint8_t *d, const uint8_t *frame, size_t length, const rtw88_tx_rc *rc)
+{
+    bool     bmc = frame[4] & 0x01;
+    unsigned seq = (unsigned)(frame[22] | frame[23] << 8) >> 4;
+
+    memset(d, 0, RTW88_TX_DESCRIPTOR);
+
+    put32(d + 0, W0_TXPKTSIZE(length) | W0_OFFSET(RTW88_TX_DESCRIPTOR) | (bmc ? W0_BMC : 0) | W0_LS | W0_DISQSELSEQ);
+    put32(d + 4, W1_MACID(rc->mac_id) | W1_QSEL(rtw88_tx_data_qsel(frame, length)) | W1_RATE_ID(rc->rate_id));
+    // Neither USE_RATE nor DISDATAFB: the firmware's RA chooses the rate, starting from the highest both have.
+    put32(d + 12, W3_HW_SSN_SEL(0));
+    put32(d + 16, W4_DATARATE(rc->rate));
+    put32(d + 20, W5_DATA_BW(rc->bw) | (rc->ldpc ? W5_DATA_LDPC : 0) | W5_DATA_STBC(rc->stbc ? 1 : 0));
+    put32(d + 28, W7_DMA_TXAGG_NUM(1));
+    put32(d + 32, W8_EN_HWSEQ);
+    put32(d + 36, W9_SW_SEQ(seq));
+
+    rtw88_tx_checksum(d);
+    return RTW88_TX_DESCRIPTOR;
+}
+
+size_t rtw88_tx_h2c_descriptor(uint8_t *d, size_t size)
+{
+    // rtw_usb_write_data_h2c(): a pkt_info of its size and queue alone, no offset, not even the last segment.
+    memset(d, 0, RTW88_TX_DESCRIPTOR);
+    put32(d + 0, W0_TXPKTSIZE(size));
+    put32(d + 4, W1_QSEL(RTW88_QSEL_H2C));
 
     rtw88_tx_checksum(d);
     return RTW88_TX_DESCRIPTOR;

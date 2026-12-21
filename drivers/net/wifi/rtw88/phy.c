@@ -169,3 +169,101 @@ uint8_t rtw88_tx_power_index(const rtw88_efuse *e, uint8_t channel, uint8_t rate
     power &= 0xFF;
     return (uint8_t)(power > RTW88_POWER_MAX ? RTW88_POWER_MAX : power);
 }
+
+uint8_t rtw88_tx_power_index_bw(const rtw88_efuse *e, uint8_t channel, uint8_t rate, unsigned bw)
+{
+    bool mcs = (rate >= RTW88_RATE_MCS0 && rate <= RTW88_RATE_MCS7) ||
+               (rate >= RTW88_RATE_VHT1SS_MCS0 && rate <= RTW88_RATE_VHT1SS_MCS9);
+
+    if(!mcs) return rtw88_tx_power_index(e, channel, rate);
+
+    uint8_t group = rtw88_channel_group(channel, rate);
+    int     power;
+
+    if(channel <= 14)
+    {
+        // 80 MHz is not of 2.4 GHz: rtw88 warns and takes 20 MHz's.
+        power = e->bw40_base_2g[group < 5 ? group : 4];
+
+        if(bw != RTW88_BW_40) power += e->bw20_diff_2g;
+    }
+    else if(bw == RTW88_BW_80)
+        power = (e->bw40_base_5g[group] + e->bw40_base_5g[group + 1 < 14 ? group + 1 : 13]) / 2 + e->bw80_diff_5g;
+    else
+    {
+        power = e->bw40_base_5g[group];
+
+        if(bw != RTW88_BW_40) power += e->bw20_diff_5g;
+    }
+
+    power &= 0xFF;
+    return (uint8_t)(power > RTW88_POWER_MAX ? RTW88_POWER_MAX : power);
+}
+
+/// The channel's width (rtw_update_channel(), rtw8821c_set_channel_bb(), _rf(), _rxdfir(), rtw_set_channel_mac()).
+#define SC_DONT_CARE 0
+#define SC_20_UPPER  1
+#define SC_20_LOWER  2
+#define SC_20_UPMOST 3
+#define SC_20_LOWEST 4
+#define SC_40_UPPER  9
+#define SC_40_LOWER  10
+
+#define RFMOD_80M (1u << 8)
+#define RFMOD_40M (1u << 7)
+
+#define RF18_BW_20M ((1u << 11) | (1u << 10))
+#define RF18_BW_40M (1u << 11)
+#define RF18_BW_80M (1u << 10)
+
+void rtw88_channel_width_settings(uint8_t primary, uint8_t center, unsigned bw, rtw88_channel_width *w)
+{
+    // Channels are 5 MHz apart: the primary's place from their numbers, as rtw_update_channel() from frequencies.
+    int     above  = (int)primary - (int)center;
+    uint8_t txsc40 = 0;
+
+    w->rxsb = -1;
+
+    switch(bw)
+    {
+        case RTW88_BW_40:
+            w->primary_index = above > 0 ? SC_20_UPPER : SC_20_LOWER;
+            w->rfmod         = RFMOD_40M;
+            w->adcclk_keep   = 0xFF3FF300u;
+            w->adcclk_set    = 0x20020000u | ((uint32_t)(w->primary_index & 0xF) << 2) | RTW88_BW_40;
+            w->rxsb          = w->primary_index == SC_20_UPPER ? 1 : 0;
+            w->rf18_bw       = RF18_BW_40M;
+            w->acbbrxfir     = 2;
+            w->txdfir        = 0;
+            w->chfir         = 0;
+            break;
+        case RTW88_BW_80:
+            if(above > 0)
+                w->primary_index = above == 2 ? SC_20_UPPER : SC_20_UPMOST;
+            else
+                w->primary_index = above == -2 ? SC_20_LOWER : SC_20_LOWEST;
+
+            txsc40   = w->primary_index == SC_20_UPPER || w->primary_index == SC_20_UPMOST ? SC_40_UPPER : SC_40_LOWER;
+            w->rfmod = RFMOD_80M;
+            w->adcclk_keep = 0xFCFFCF00u;
+            w->adcclk_set  = 0x40040000u | ((uint32_t)(w->primary_index & 0xF) << 2) | RTW88_BW_80;
+            w->rf18_bw     = RF18_BW_80M;
+            w->acbbrxfir   = 1;
+            w->txdfir      = 0;
+            w->chfir       = 1;
+            break;
+        default:
+            w->primary_index = SC_DONT_CARE;
+            w->rfmod         = 0;
+            w->adcclk_keep   = 0xFFCFFC00u;
+            w->adcclk_set    = 0x10010000u;
+            w->rf18_bw       = RF18_BW_20M;
+            w->acbbrxfir     = 2;
+            w->txdfir        = 1;
+            w->chfir         = 0;
+            break;
+    }
+
+    // BIT_TXSC_20M and BIT_TXSC_40M.
+    w->data_sc = (uint8_t)((w->primary_index & 0xF) | (txsc40 & 0xF) << 4);
+}

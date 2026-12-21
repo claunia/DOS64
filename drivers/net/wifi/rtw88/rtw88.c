@@ -32,13 +32,13 @@
  * @file rtw88.c
  * @brief RTW88.SYS: Realtek's RTL8811CU and RTL8821CU USB Wi-Fi adapters, Wi-Fi devices of the kernel's 802.11 layer.
  *
- * Ported from Linux's rtw88 (main.c, mac.c, efuse.c, fw.c, phy.c, coex.c, util.c, usb.c, rtw8821c.c and rtw8821cu.c,
- * by Realtek, "GPL-2.0 OR BSD-3-Clause", taken under BSD-3-Clause) to DOS64's driver interface, for the RTL8821C on USB
- * only: the chip's identification, powering it on by its power sequences, the EFUSE, the 3081 CPU's firmware from
- * linux-firmware loaded through the reserved pages and the DDMA, the TX DMA's queues and pages, the H2C queue, the
- * MAC's set-up, the baseband, AGC and RF tables with their conditions, the antenna for Wi-Fi alone, the receive
- * filter, and setting a 20 MHz channel of 2.4 or 5 GHz with its transmit power, in the order rtw_core_start() runs
- * them; receiving is rtw_usb_rx_handler()'s (rx.c), sending a frame rtw_usb_tx_write()'s (tx.c), and port 0 as a
+ * Ported from Linux's rtw88 (main.c, mac.c, mac80211.c, efuse.c, fw.c, phy.c, coex.c, util.c, usb.c, rtw8821c.c and
+ * rtw8821cu.c, by Realtek, "GPL-2.0 OR BSD-3-Clause", taken under BSD-3-Clause) to DOS64's driver interface, for the
+ * RTL8821C on USB only: the chip's identification, powering it on by its power sequences, the EFUSE, the 3081 CPU's
+ * firmware from linux-firmware loaded through the reserved pages and the DDMA, the TX DMA's queues and pages, the H2C
+ * queue, the MAC's set-up, the baseband, AGC and RF tables with their conditions, the antenna for Wi-Fi alone, the
+ * receive filter, and setting a 20 MHz channel of 2.4 or 5 GHz with its transmit power, in the order rtw_core_start()
+ * runs them; receiving is rtw_usb_rx_handler()'s (rx.c), sending a frame rtw_usb_tx_write()'s (tx.c), and port 0 as a
  * station mac80211.c's (port.c).
  *
  * Once brought up, each adapter is a Wi-Fi device of the kernel's 802.11 layer (driver ABI 15, D289, D290, D291, D292):
@@ -54,17 +54,22 @@
  * that tell how it went, so that the log of one run shows where it stops; so are the keys put in the CAM, by entry, ID
  * and kind, never their bytes, and the first frames the chip decrypted and passed encrypted.
  *
- * Left out: the other rtw88 chips, PCI and SDIO, the firmware's H2C commands (its general and PHY information, IQK,
- * rate adaptation, media status, power saving), WEP and TKIP keys, aggregation, 40 and 80 MHz channels, the power by
- * rate and the regulatory limits of the transmit power, the power tracking by temperature, DIG and the other dynamic
- * mechanisms, beamforming, Bluetooth coexistence beyond giving the antenna to Wi-Fi, the LED, switching to USB 3, and
- * powering the chip off when the driver lets it go.
+ * Once associated, the layer's set_peer tunes the network's channel width, 20, 40 or 80 MHz, as rtw8821c_set_channel()
+ * does, sets its EDCA parameters and tells the firmware's rate adaptation (RA) of the access point, MAC ID 0, through
+ * the H2C mailboxes as rtw_sta_add() does (ra.c); data frames to it then go at the RA's rates, 802.11n and ac's, by the
+ * queue of their TID, and the RA's reports, C2H commands in the bulk IN transfers, tell get_rate the rate in use.
+ *
+ * Left out: the other rtw88 chips, PCI and SDIO, the firmware's IQK and power saving, WEP and TKIP keys, aggregation,
+ * beamforming, the power by rate and the regulatory limits of the transmit power, the power tracking by temperature,
+ * DIG and the other dynamic mechanisms, beamforming, Bluetooth coexistence beyond giving the antenna to Wi-Fi, the LED,
+ * switching to USB 3, and powering the chip off when the driver lets it go.
  */
 
 #include <dos64/driver.h>
 #include <stdarg.h>
 #include <string.h>
 
+#include "ra.h"
 #include "regs.h"
 #include "rtw88.h"
 #include "tables.h"
@@ -84,6 +89,8 @@
 #define CAM_TRIES    10  ///< RTW_SEC_CMD_REG's reads before a CAM write is taken as timed out.
 #define CCMP_MIC     8   ///< The MIC's bytes the receive configuration's APP_MIC leaves after a frame decrypted.
 #define KEYS_SHOWN   8   ///< Frames decrypted, passed encrypted, dropped, logged.
+#define RATES_SHOWN  32  ///< The RA's reports of a new rate logged, then one in a hundred.
+#define H2C_TRIES    30  ///< REG_HMETFR's reads before a mailbox is taken as full.
 
 /// The chips' vendor request, to read and write registers (usb.h).
 #define RTW_USB_CMD_REQ        0x05
@@ -141,7 +148,13 @@ typedef struct
     uint8_t           out[4];
     uint16_t          out_max_packet[4];
     uint16_t          in_max_packet;
-    uint8_t           channel;
+    uint8_t           channel;  ///< The primary channel tuned,
+    uint8_t           center;   ///< the channel at its centre,
+    uint8_t           bw;       ///< and its width, RTW88_BW_*.
+    uint8_t           hw_bw;    ///< The firmware's report of the hardware: its widths (EFUSE_HW_CAP_*),
+    uint8_t           hw_ptcl;  ///< and its protocol.
+    uint8_t           h2c_box;  ///< The next HMEBOX mailbox.
+    uint16_t          h2c_seq;  ///< The next H2C packet's sequence number.
 
     bool     failed;
     unsigned errors;
@@ -174,6 +187,17 @@ typedef struct
     uint8_t  cam_groups;
     bool     sec_engine;
     uint32_t rx_decrypted, rx_encrypted, rx_key_drops, tx_encrypted;
+
+    // The access point set_peer told of (D297, D304): the firmware's RA for it, MAC ID 0, and the rate it reports.
+    bool            associated;
+    rtw88_ra        ra;
+    rtw88_tx_rc     rc;
+    uint8_t         peer_channel, peer_center, peer_bw;
+    dos64_wifi_rate rate;
+    bool            rate_known;
+    uint8_t         rate_raw;  ///< The last report's descriptor rate, with its short GI in bit 7.
+    uint32_t        ra_reports, rate_changes, c2h_other;
+    bool            highest_told;
 } rtw88;
 
 static rtw88 *volatile devices[DEVICES_MAX];
@@ -808,8 +832,79 @@ static void hw_feature(rtw88 *r)
 
     uint32_t w1 = (uint32_t)f[4] | (uint32_t)f[5] << 8 | (uint32_t)f[6] << 16 | (uint32_t)f[7] << 24;
 
+    r->hw_bw   = (uint8_t)((w1 >> 16) & 7);
+    r->hw_ptcl = (uint8_t)((w1 >> 26) & 3);
+
     trace(r, "hardware: interface %u, bandwidth %u, streams %u, antennas %u, protocol %u", w1 & 0x0F, (w1 >> 16) & 7,
           (w1 >> 19) & 3, (w1 >> 21) & 7, (w1 >> 26) & 3);
+}
+
+/// The firmware's H2C commands (fw.c).
+
+/**
+ * Sends an H2C command through the next of the four HMEBOX mailboxes, as rtw_fw_send_h2c_command() does: once the
+ * firmware took the mailbox's last command, REG_HMETFR's bit of it clear, its second word, then its first, which hands
+ * it over.
+ */
+static bool h2c_command(rtw88 *r, const char *what, const uint8_t h2c[RTW88_H2C_SIZE])
+{
+    unsigned box   = r->h2c_box;
+    uint8_t  state = 0;
+    uint32_t w0    = (uint32_t)h2c[0] | (uint32_t)h2c[1] << 8 | (uint32_t)h2c[2] << 16 | (uint32_t)h2c[3] << 24;
+    uint32_t w1    = (uint32_t)h2c[4] | (uint32_t)h2c[5] << 8 | (uint32_t)h2c[6] << 16 | (uint32_t)h2c[7] << 24;
+
+    for(int i = 0; i < H2C_TRIES && !r->failed; i++)
+    {
+        state = read8(r, REG_HMETFR);
+
+        if(!((state >> box) & 1)) break;
+
+        if(i >= 10) dos64k_sleep(1);
+    }
+
+    if((state >> box) & 1 || r->failed)
+    {
+        trace(r, "H2C %s: mailbox %u stays full (HMETFR %02X)", what, box, state);
+        return false;
+    }
+
+    write32(r, (uint16_t)(REG_HMEBOX0_EX + 4 * box), w1);
+    write32(r, (uint16_t)(REG_HMEBOX0 + 4 * box), w0);
+    r->h2c_box = (uint8_t)((box + 1) & 3);
+
+    trace(r, "H2C %s sent by mailbox %u: %08X %08X", what, box, w0, w1);
+    return !r->failed;
+}
+
+/** Sends an H2C packet through the H2C queue, as rtw_fw_send_h2c_packet() has rtw_usb_write_data_h2c() send it. */
+static bool h2c_packet(rtw88 *r, const char *what, const uint8_t pkt[RTW88_H2C_PKT_SIZE])
+{
+    rtw88_tx_h2c_descriptor(r->tx, RTW88_H2C_PKT_SIZE);
+    memcpy(r->tx + RTW88_TX_DESCRIPTOR, pkt, RTW88_H2C_PKT_SIZE);
+
+    int  got = bulk_send(r, RTW88_QSEL_H2C, RTW88_TX_DESCRIPTOR + RTW88_H2C_PKT_SIZE);
+    bool ok  = got == RTW88_TX_DESCRIPTOR + RTW88_H2C_PKT_SIZE;
+
+    trace(r, "H2C packet %s, sequence %u: %02X%02X%02X%02X %02X%02X%02X%02X %02X%02X%02X%02X %02X%02X%02X%02X: %s (%d)",
+          what, r->h2c_seq, pkt[3], pkt[2], pkt[1], pkt[0], pkt[7], pkt[6], pkt[5], pkt[4], pkt[11], pkt[10], pkt[9],
+          pkt[8], pkt[15], pkt[14], pkt[13], pkt[12], ok ? "sent" : "failed", got);
+    r->h2c_seq++;
+    return ok;
+}
+
+/**
+ * Tells the firmware of the chip, as rtw_core_start() does once the USB transfers run: its TX buffer's place
+ * (rtw_fw_send_general_info()) and the board, one path, its cut and RFE option, for its PHY and rate adaptation
+ * (rtw_fw_send_phydm_info()).
+ */
+static void fw_info(rtw88 *r)
+{
+    uint8_t pkt[RTW88_H2C_PKT_SIZE];
+
+    rtw88_h2c_general_info(r->h2c_seq, (uint8_t)(r->fifo.fw_txbuf - r->fifo.boundary), pkt);
+    h2c_packet(r, "general information", pkt);
+    rtw88_h2c_phydm_info(r->h2c_seq, r->efuse.rfe_option, r->chip.cut, pkt);
+    h2c_packet(r, "PHY information", pkt);
 }
 
 /// The MAC (rtw_mac_init(): txdma_queue_mapping(), priority_queue_cfg(), init_h2c(), rtw8821c_mac_init(),
@@ -1168,7 +1263,7 @@ static void switch_rf_set(rtw88 *r, bool five_ghz)
     write32(r, REG_RFECTL, reg);
 }
 
-static void set_channel_bb(rtw88 *r, uint8_t ch)
+static void set_channel_bb(rtw88 *r, uint8_t ch, const rtw88_channel_width *w)
 {
     if(ch <= 14)
     {
@@ -1217,18 +1312,52 @@ static void set_channel_bb(rtw88 *r, uint8_t ch)
             write32_mask(r, REG_CLKTRK, 0x1FFE0000, 0x412);
     }
 
-    // 20 MHz.
-    uint32_t adc = (read32(r, REG_ADCCLK) & 0xFFCFFC00) | 0x10010000;
+    // The width, with the primary channel's place at 40 MHz and 80.
+    if(w->rxsb > 0)
+        write32_set(r, REG_RXSB, BIT(4));
+    else if(w->rxsb == 0)
+        write32_clr(r, REG_RXSB, BIT(4));
 
-    write32(r, REG_ADCCLK, adc);
+    write32(r, REG_ADCCLK, (read32(r, REG_ADCCLK) & w->adcclk_keep) | w->adcclk_set);
     write32_mask(r, REG_ADC160, BIT(30), 0x1);
 }
 
-static void set_channel(rtw88 *r, uint8_t ch)
+/** Writes the transmit power of the rates of path A, four to a register, as rtw8821c_set_tx_power_index() does. */
+static void set_tx_power(rtw88 *r, uint8_t ch, unsigned bw)
 {
-    bool five = ch > 14;
+    // CCK's at 2.4 GHz, OFDM's, then one stream's MCS 0 to 7 and VHT-MCS 0 to 9, the last register half filled.
+    static const uint8_t sections[][2] = {
+        {         RTW88_RATE_1M,         RTW88_RATE_11M},
+        {         RTW88_RATE_6M,         RTW88_RATE_54M},
+        {       RTW88_RATE_MCS0,        RTW88_RATE_MCS7},
+        {RTW88_RATE_VHT1SS_MCS0, RTW88_RATE_VHT1SS_MCS9},
+    };
 
-    set_channel_bb(r, ch);
+    for(unsigned s = ch > 14 ? 1 : 0; s < sizeof(sections) / sizeof(sections[0]); s++)
+        for(unsigned rate = sections[s][0]; rate <= sections[s][1]; rate += 4)
+        {
+            uint32_t v = 0;
+
+            for(unsigned i = 0; i < 4 && rate + i <= sections[s][1]; i++)
+                v |= (uint32_t)rtw88_tx_power_index_bw(&r->efuse, ch, (uint8_t)(rate + i), bw) << (8 * i);
+
+            write32(r, (uint16_t)(0x1D00 + rate), v);
+        }
+}
+
+/**
+ * Tunes the channel of primary channel @p primary centred on @p center, of width @p bw (RTW88_BW_*), as
+ * rtw_set_channel() has rtw8821c_set_channel() do it: the baseband, its swing, the MAC, the RF and the RX DFIR, then
+ * the transmit power of the centre channel.
+ */
+static void set_channel_width(rtw88 *r, uint8_t primary, uint8_t center, unsigned bw)
+{
+    uint8_t             ch   = center;
+    bool                five = ch > 14;
+    rtw88_channel_width w;
+
+    rtw88_channel_width_settings(primary, center, bw, &w);
+    set_channel_bb(r, ch, &w);
 
     // rtw8821c_set_channel_bb_swing(): the TX scale from the EFUSE's setting.
     static const uint32_t swing[4] = {0x200, 0x16A, 0x101, 0x0B6};
@@ -1236,9 +1365,9 @@ static void set_channel(rtw88 *r, uint8_t ch)
 
     write32_mask(r, REG_TXSCALE_A, 0xFFE00000, swing[(s > 9 ? 0 : s) / 3]);
 
-    // rtw_set_channel_mac(): 20 MHz, the MAC's clock, CCK checked at 5 GHz.
-    write8(r, REG_DATA_SC, 0);
-    write32(r, REG_WMAC_TRXPTCL_CTL, read32(r, REG_WMAC_TRXPTCL_CTL) & ~BIT_RFMOD);
+    // rtw_set_channel_mac(): the sub-channels and the width, the MAC's clock, CCK checked at 5 GHz.
+    write8(r, REG_DATA_SC, w.data_sc);
+    write32(r, REG_WMAC_TRXPTCL_CTL, (read32(r, REG_WMAC_TRXPTCL_CTL) & ~BIT_RFMOD) | w.rfmod);
     write32(r, REG_AFE_CTRL1,
             (read32(r, REG_AFE_CTRL1) & ~BIT_MAC_CLK_SEL) | (MAC_CLK_HW_DEF_80M << BIT_SHIFT_MAC_CLK_SEL));
     write8(r, REG_USTIME_TSF, MAC_CLK_SPEED);
@@ -1257,7 +1386,7 @@ static void set_channel(rtw88 *r, uint8_t ch)
     else if(ch > 140)
         rf18 |= RF18_RFSI_GT;
 
-    rf18 |= RF18_BW_20M;
+    rf18 |= w.rf18_bw;
 
     switch_rf_set(r, five);
 
@@ -1273,27 +1402,21 @@ static void set_channel(rtw88 *r, uint8_t ch)
     rf_write(r, RF_XTALX2, BIT(19), 0);
     rf_write(r, RF_XTALX2, BIT(19), 1);
 
-    // rtw8821c_set_channel_rxdfir(), at 20 MHz.
+    // rtw8821c_set_channel_rxdfir().
     write32_mask(r, REG_ACBB0, BIT(29) | BIT(28), 0x2);
-    write32_mask(r, REG_ACBBRXFIR, BIT(29) | BIT(28), 0x2);
-    write32_mask(r, REG_TXDFIR, BIT(31), 0x1);
-    write32_mask(r, REG_CHFIR, BIT(31), 0x0);
+    write32_mask(r, REG_ACBBRXFIR, BIT(29) | BIT(28), w.acbbrxfir);
+    write32_mask(r, REG_TXDFIR, BIT(31), w.txdfir);
+    write32_mask(r, REG_CHFIR, BIT(31), w.chfir);
 
-    // The transmit power of CCK's rates at 2.4 GHz and OFDM's, four to a register (rtw8821c_set_tx_power_index()).
-    uint8_t first = five ? RTW88_RATE_6M : RTW88_RATE_1M;
+    set_tx_power(r, ch, bw);
 
-    for(uint8_t rate = first; rate <= RTW88_RATE_54M; rate = (uint8_t)(rate + 4))
-    {
-        uint32_t v = 0;
-
-        for(unsigned i = 0; i < 4; i++)
-            v |= (uint32_t)rtw88_tx_power_index(&r->efuse, ch, (uint8_t)(rate + i)) << (8 * i);
-
-        write32(r, (uint16_t)(0x1D00 + rate), v);
-    }
-
-    r->channel = ch;
+    r->channel = primary;
+    r->center  = center;
+    r->bw      = (uint8_t)bw;
 }
+
+/** A 20 MHz channel, as the scan and the authentication tune them. */
+static void set_channel(rtw88 *r, uint8_t ch) { set_channel_width(r, ch, ch, RTW88_BW_20); }
 
 /// Receiving: the interrupt copies each bulk IN transfer, deferred work takes its frames apart.
 
@@ -1319,6 +1442,7 @@ static void leave(rtw88 *r)
 }
 
 static void frame_received(void *context, const rtw88_rx_frame *f);
+static void c2h_received(void *context, const uint8_t *c2h, uint32_t length);
 
 static void process(void *slot)
 {
@@ -1333,8 +1457,8 @@ static void process(void *slot)
         unsigned tail = r->rx_tail;
 
         __atomic_thread_fence(__ATOMIC_ACQUIRE);
-        rtw88_rx_transfer(r->rx + (size_t)tail * r->rx_size, r->rx_length[tail], r->efuse.rfe_option, frame_received, r,
-                          &r->stats);
+        rtw88_rx_transfer_c2h(r->rx + (size_t)tail * r->rx_size, r->rx_length[tail], r->efuse.rfe_option,
+                              frame_received, c2h_received, r, &r->stats);
         r->rx_tail = (tail + 1) % RX_SLOTS;
     }
 
@@ -1559,7 +1683,12 @@ static int wifi_set_channel(void *context, const dos64_wifi_channel *channel)
     if(!channel_mhz(channel->number)) return -DOS64_E_INVALID_PARAMETER;
 
     r->busy++;
-    set_channel(r, channel->number);
+
+    // The network's channel, once joined on a wider one, stays as wide (a scan coming back to it).
+    if(r->associated && channel->number == r->peer_channel && r->peer_bw != RTW88_BW_20)
+        set_channel_width(r, r->peer_channel, r->peer_center, r->peer_bw);
+    else
+        set_channel(r, channel->number);
 
     int result = r->failed ? -DOS64_E_NOT_READY : 0;
 
@@ -1609,6 +1738,9 @@ static int wifi_transmit(void *context, const void *frame, size_t length, unsign
     bool     data = rtw88_tx_is_data(f, length);
     unsigned qsel = data ? rtw88_tx_data_qsel(f, length) : RTW88_QSEL_MGMT;
 
+    // A data frame to the access point without a rate goes at the firmware's RA, once it was told of the access point.
+    bool ra = data && rate == 0 && r->associated && !(f[4] & 0x01);
+
     // A protected data frame to the access point, when the pairwise key is in the CAM, is the chip's to encrypt.
     bool     encrypt = data && (f[1] & 0x40) && !(f[4] & 0x01) && r->cam_pairwise >= 0;
     uint32_t size    = (uint32_t)(RTW88_TX_DESCRIPTOR + length);
@@ -1616,7 +1748,9 @@ static int wifi_transmit(void *context, const void *frame, size_t length, unsign
     r->busy++;
     r->sending = true;
 
-    if(data)
+    if(ra)
+        rtw88_tx_data_descriptor_rc(r->tx, f, length, &r->rc);
+    else if(data)
         rtw88_tx_data_descriptor(r->tx, f, length, (unsigned)index, five);
     else
         rtw88_tx_descriptor(r->tx, f, length, (unsigned)index, five);
@@ -1650,16 +1784,20 @@ static int wifi_transmit(void *context, const void *frame, size_t length, unsign
             const uint8_t *d = r->tx;
 
             trace(r,
-                  "sent data frame %u, %zu bytes%s, to %02X:%02X:%02X:%02X:%02X:%02X on channel %u: queue %u, rate %d, "
-                  "bulk OUT endpoint %02X: %s (%d)",
-                  r->data_sent + r->data_failures, length,
+                  "sent data frame %u, %zu bytes%s%s, to %02X:%02X:%02X:%02X:%02X:%02X on channel %u: queue %u, rate "
+                  "%d%s, bulk OUT endpoint %02X: %s (%d)",
+                  r->data_sent + r->data_failures, length, f[0] & 0x80 ? ", QoS" : "",
                   encrypt       ? ", for the chip to encrypt"
                   : f[1] & 0x40 ? ", encrypted by the layer"
                                 : "",
-                  f[4], f[5], f[6], f[7], f[8], f[9], r->channel, qsel, index, ep >= 0 ? r->out[ep] : 0,
-                  ok ? "done" : "failed", got);
-            trace(r, "its descriptor: %02X%02X%02X%02X %02X%02X%02X%02X %02X%02X%02X%02X %02X%02X%02X%02X ...", d[3],
-                  d[2], d[1], d[0], d[7], d[6], d[5], d[4], d[15], d[14], d[13], d[12], d[19], d[18], d[17], d[16]);
+                  f[4], f[5], f[6], f[7], f[8], f[9], r->channel, qsel, ra ? r->rc.rate : index,
+                  ra ? " and down by the firmware's RA" : "", ep >= 0 ? r->out[ep] : 0, ok ? "done" : "failed", got);
+            trace(
+                r,
+                "its descriptor: %02X%02X%02X%02X %02X%02X%02X%02X %02X%02X%02X%02X %02X%02X%02X%02X %02X%02X%02X%02X "
+                "...",
+                d[3], d[2], d[1], d[0], d[7], d[6], d[5], d[4], d[15], d[14], d[13], d[12], d[19], d[18], d[17], d[16],
+                d[23], d[22], d[21], d[20]);
         }
     }
     else if(r->sent + r->send_failures <= SENT_SHOWN || (!ok && r->send_failures % 100 == 0))
@@ -1699,13 +1837,14 @@ static void frame_received(void *context, const rtw88_rx_frame *f)
     if(r->station && f->length >= 24 && ((f->frame[0] >> 2) & 3) == 2 && r->data_received++ < DATA_SHOWN)
     {
         const uint8_t *p = f->frame;
+        char           rate_name[16];
 
-        trace(
-            r,
-            "data frame %u received: %u bytes, subtype %u, flags %02X%s, from %02X:%02X:%02X:%02X:%02X:%02X, rate %u, "
-            "%d dBm; descriptor: security %u, SWDEC %u, decrypted %u, ICV error %u",
-            r->data_received, f->length, p[0] >> 4, p[1], p[1] & 0x40 ? " (protected)" : "", p[10], p[11], p[12], p[13],
-            p[14], p[15], f->rate, f->signal, f->enc_type, f->swdec, f->decrypted, f->icv_error);
+        trace(r,
+              "data frame %u received: %u bytes, subtype %u, flags %02X%s, from %02X:%02X:%02X:%02X:%02X:%02X, rate %s "
+              "at %u MHz, %d dBm; descriptor: security %u, SWDEC %u, decrypted %u, ICV error %u",
+              r->data_received, f->length, p[0] >> 4, p[1], p[1] & 0x40 ? " (protected)" : "", p[10], p[11], p[12],
+              p[13], p[14], p[15], rtw88_rate_name(f->rate, rate_name, sizeof(rate_name)), 20u << (f->bw & 3),
+              f->signal, f->enc_type, f->swdec, f->decrypted, f->icv_error);
     }
 
     // A data frame the chip decrypted goes without its MIC; one of a key in the CAM it did not decrypt, not at all.
@@ -1890,6 +2029,273 @@ static void wifi_delete_key(void *context, const dos64_wifi_key *key)
     leave(r);
 }
 
+/// The access point once associated (D297, D304): rtw_sta_add() and rtw_ops_bss_info_changed() for it.
+
+/**
+ * What the chip does of 802.11n, 802.11ac and wider channels, as rtw_init_ht_cap() and rtw_init_vht_cap() declare it
+ * for the RTL8821C, with the widths and protocol the firmware's report of the hardware allows (hw_bw_cap_to_bitamp()):
+ * the firmware's RA chooses the data rate, and QoS data frames go by the queue of their TID with the network's EDCA
+ * parameters. Its HT capabilities: one stream's MCS 0 to 7 (and 32 at 40 MHz), short GI at 20 and 40 MHz, 40 MHz, DSSS
+ * and CCK at 40 MHz, RX STBC of one stream, SM power save off as mac80211 sends it, no LDPC nor TX STBC, which the
+ * RTL8821C has not, A-MPDUs of 64 KiB 2 microseconds apart; A-MSDUs of 3839 bytes, the layer's, rather than rtw88's
+ * 7935. Its VHT capabilities: VHT-MCS 0 to 9 of one stream both ways, 390 Mbit/s, short GI at 80 MHz, RX STBC of one
+ * stream, +HTC-VHT, A-MPDUs of 1 MiB, MPDUs of 11454 bytes, which the layer lowers to its 3895; not a beamformee, as
+ * the driver does not set the chip's beamforming up (rtw_bf_assoc()).
+ */
+static int wifi_set_peer(void *context, const dos64_wifi_peer *peer);
+static int wifi_get_rate(void *context, dos64_wifi_rate *rate);
+
+static void declare_wide(rtw88 *r)
+{
+    // EFUSE_HW_CAP_IGNORE (0) and SUPP_BW80 (7) allow 80 MHz and 40, SUPP_BW40 (6) 40; VHT unless the protocol is
+    // another than EFUSE_HW_CAP_PTCL_VHT (3).
+    bool forty  = r->hw_bw == 0 || r->hw_bw == 7 || r->hw_bw == 6;
+    bool eighty = r->hw_bw == 0 || r->hw_bw == 7;
+    bool vht    = eighty && (r->hw_ptcl == 0 || r->hw_ptcl == 3);
+
+    r->wifi.flags           = DOS64_WIFI_DEVICE_RATE_CONTROL | DOS64_WIFI_DEVICE_QOS;
+    r->wifi.ht.capabilities = DOS64_WIFI_HT_SMPS_OFF | DOS64_WIFI_HT_SHORT_GI_20 | DOS64_WIFI_HT_RX_STBC_1 |
+                              (forty ? DOS64_WIFI_HT_40MHZ | DOS64_WIFI_HT_SHORT_GI_40 | 0x1000 : 0);
+    r->wifi.ht.ampdu        = 0x03 | 0x04 << 2;  // IEEE80211_HT_MAX_AMPDU_64K, IEEE80211_HT_MPDU_DENSITY_2.
+    memset(r->wifi.ht.mcs, 0, sizeof(r->wifi.ht.mcs));
+    r->wifi.ht.mcs[0]  = 0xFF;
+    r->wifi.ht.mcs[4]  = forty ? 0x01 : 0;  // MCS 32, of 40 MHz.
+    r->wifi.ht.mcs[10] = 150;               // rx_highest: 150 Mbit/s.
+    r->wifi.ht.mcs[12] = 0x01;              // IEEE80211_HT_MCS_TX_DEFINED.
+
+    memset(&r->wifi.wide, 0, sizeof(r->wifi.wide));
+    r->wifi.wide.widths = (uint8_t)((forty ? DOS64_WIFI_WIDTH_40 : 0) | (eighty ? DOS64_WIFI_WIDTH_80 : 0));
+
+    if(vht)
+        r->wifi.wide.vht = (dos64_wifi_vht){
+            0x00000002u | DOS64_WIFI_VHT_SHORT_GI_80 | DOS64_WIFI_VHT_RX_STBC_1 | 0x00400000u |
+                DOS64_WIFI_VHT_AMPDU_MASK,
+            0xFFFE,
+            390,
+            0xFFFE,
+            390,
+        };
+
+    r->wifi.set_peer = wifi_set_peer;
+    r->wifi.get_rate = wifi_get_rate;
+
+    say(r, "802.11n%s, channels of 20%s%s MHz: the firmware chooses the rates", vht ? " and 802.11ac" : "",
+        forty ? ", 40" : "", eighty ? ", 80" : "");
+    trace(r, "HT capabilities %04X, A-MPDU parameters %02X, MCS %02X %02X; VHT capabilities %08X, MCS map %04X",
+          r->wifi.ht.capabilities, r->wifi.ht.ampdu, r->wifi.ht.mcs[0], r->wifi.ht.mcs[4],
+          r->wifi.wide.vht.capabilities, r->wifi.wide.vht.rx_mcs);
+}
+
+static const char *const ac_names[4] = {"BE", "BK", "VI", "VO"};
+
+/** The rate @p info, for the log: "72.2 Mbit/s (MCS7, short GI, 20 MHz)". */
+static void rate_text(const dos64_wifi_rate *info, uint8_t rate, char *text, size_t size)
+{
+    char name[16];
+
+    dos64k_format(text, size, "%u.%u Mbit/s (%s%s, %u MHz)", info->kbps / 1000, info->kbps % 1000 / 100,
+                  rtw88_rate_name(rate, name, sizeof(name)), info->flags & DOS64_WIFI_RATE_SHORT_GI ? ", short GI" : "",
+                  info->flags & DOS64_WIFI_RATE_80MHZ   ? 80u
+                  : info->flags & DOS64_WIFI_RATE_40MHZ ? 40u
+                                                        : 20u);
+}
+
+/**
+ * The EDCA parameters of each access category, as rtw_conf_tx() writes mac80211's: the network's WMM ones with QoS,
+ * else those of a station without QoS, AIFS of the short slot, which a network at 5 GHz always has, or of its
+ * capabilities' slot at 2.4 GHz (BSS_CHANGED_ERP_SLOT).
+ */
+static void conf_tx(rtw88 *r, const dos64_wifi_peer *peer)
+{
+    static const uint16_t regs[4] = {REG_EDCA_BE_PARAM, REG_EDCA_BK_PARAM, REG_EDCA_VI_PARAM, REG_EDCA_VO_PARAM};
+    bool                  five    = peer->channel > 14;
+    bool                  slot    = five || (peer->capabilities & 0x0400);
+    bool                  qos     = (peer->flags & DOS64_WIFI_PEER_QOS) != 0;
+
+    for(unsigned ac = 0; ac < 4; ac++)
+    {
+        const dos64_wifi_edca *e = &peer->edca[ac];
+        uint32_t               v = qos ? rtw88_edca(e->aifsn, e->ecw_min, e->ecw_max, e->txop, five, slot)
+                                       : rtw88_edca(2, 4, 10, 0, five, slot);
+
+        write32(r, regs[ac], v);
+        trace(r, "EDCA %s: AIFSN %u, CW %u to %u, TXOP %u us%s: EDCA_%s_PARAM %08X", ac_names[ac], qos ? e->aifsn : 2,
+              (1u << (qos ? e->ecw_min : 4)) - 1, (1u << (qos ? e->ecw_max : 10)) - 1, qos ? e->txop * 32u : 0,
+              qos ? ", the network's WMM" : ", without QoS", ac_names[ac], read32(r, regs[ac]));
+    }
+
+    trace(r, "%s slot; %s preamble and HT protection %u as the network has them, which rtw88 leaves to the hardware",
+          slot ? "short" : "long", peer->capabilities & 0x0020 ? "short" : "long",
+          peer->flags & DOS64_WIFI_PEER_HT ? peer->ht_operation[2] & 3 : 0);
+}
+
+/** The access point gone: media status disconnected (rtw_sta_remove()), the channel back to its 20 MHz. */
+static int peer_gone(rtw88 *r)
+{
+    uint8_t h2c[RTW88_H2C_SIZE];
+
+    if(!r->associated) return 0;
+
+    r->associated = false;
+    r->rate_known = false;
+    rtw88_h2c_media_status(0, false, h2c);
+
+    bool ok = h2c_command(r, "media status (MAC ID 0 disconnected)", h2c);
+
+    if(r->bw != RTW88_BW_20 && r->channel == r->peer_channel)
+    {
+        set_channel(r, r->peer_channel);
+        trace(r, "back on channel %u at 20 MHz", r->channel);
+    }
+
+    write32_mask(r, RTW_PORT0_AID, 0x7FF, 0);
+    trace(r, "the access point is gone: %u RA reports, %u rate changes", r->ra_reports, r->rate_changes);
+    return ok ? 0 : -DOS64_E_WRITE_FAULT;
+}
+
+static int wifi_set_peer(void *context, const dos64_wifi_peer *peer)
+{
+    rtw88 *r = context;
+
+    if(r->dead || r->gone) return -DOS64_E_NOT_READY;
+
+    r->busy++;
+
+    if(!peer)
+    {
+        int result = peer_gone(r);
+
+        leave(r);
+        return result;
+    }
+
+    bool    wide   = peer->size >= offsetof(dos64_wifi_peer, wide) + sizeof(peer->wide);
+    uint8_t width  = wide ? peer->wide.width : 20;
+    uint8_t center = wide && width > 20 ? peer->wide.center : peer->channel;
+    uint8_t bw     = width == 80 ? RTW88_BW_80 : width == 40 ? RTW88_BW_40 : RTW88_BW_20;
+
+    // The channel's width, which the layer tuned at 20 MHz (rtw_set_channel() of the access point's channel).
+    if(bw != RTW88_BW_20)
+    {
+        set_channel_width(r, peer->channel, center, bw);
+        trace(r,
+              "channel %u at %u MHz, centred on channel %u: DATA_SC %02X, WMAC_TRXPTCL_CTL %08X, ADCCLK %08X, RF 18 "
+              "%05X, TXAGC MCS %08X %08X, VHT %08X %08X %08X",
+              r->channel, width, center, read8(r, REG_DATA_SC), read32(r, REG_WMAC_TRXPTCL_CTL), read32(r, REG_ADCCLK),
+              rf_read(r, 0x18, RFREG_MASK), read32(r, 0x1D0C), read32(r, 0x1D10), read32(r, 0x1D2C), read32(r, 0x1D30),
+              read32(r, 0x1D34));
+    }
+
+    r->peer_channel = peer->channel;
+    r->peer_center  = center;
+    r->peer_bw      = bw;
+
+    // PORT_SET_AID, and the EDCA parameters.
+    write32_mask(r, RTW_PORT0_AID, 0x7FF, peer->aid & 0x7FF);
+    conf_tx(r, peer);
+
+    // rtw_update_sta_info() and rtw_fw_send_ra_info(), then rtw_fw_media_status_report(), as rtw_sta_add() does.
+    uint8_t h2c[RTW88_H2C_SIZE];
+    char    name[16];
+
+    rtw88_ra_from_peer(peer, &r->ra);
+    trace(r,
+          "RA of the access point, AID %u: %s%s at %s, rate table %u, wireless modes %02X, mask %08X, %u MHz, short "
+          "GI %s, starting at %s",
+          peer->aid,
+          r->ra.vht                          ? "802.11ac"
+          : peer->flags & DOS64_WIFI_PEER_HT ? "802.11n"
+                                             : "legacy",
+          peer->flags & DOS64_WIFI_PEER_QOS ? " with QoS" : "", peer->channel > 14 ? "5 GHz" : "2.4 GHz", r->ra.rate_id,
+          r->ra.wireless, r->ra.mask, 20u << r->ra.bw, r->ra.sgi ? "yes" : "no",
+          rtw88_rate_name(r->ra.highest, name, sizeof(name)));
+
+    rtw88_h2c_ra_info(&r->ra, true, h2c);
+
+    bool ok = h2c_command(r, "RA information", h2c);
+
+    rtw88_h2c_media_status(0, true, h2c);
+    ok = h2c_command(r, "media status (MAC ID 0 connected)", h2c) && ok;
+
+    r->rc           = (rtw88_tx_rc){r->ra.mac_id, r->ra.rate_id, r->ra.highest, r->ra.bw, r->ra.stbc, r->ra.ldpc};
+    r->associated   = ok;
+    r->rate_known   = false;
+    r->highest_told = false;
+    r->ra_reports   = 0;
+    r->rate_changes = 0;
+
+    if(!ok) trace(r, "the firmware was not told: data frames go at the layer's rates, without its RA");
+
+    leave(r);
+    return ok ? 0 : -DOS64_E_WRITE_FAULT;
+}
+
+/**
+ * The rate data goes at: the one the firmware's last RA report told (rtw_fw_ra_report_iter()), or until one comes,
+ * the highest the RA was given, which it starts from.
+ */
+static int wifi_get_rate(void *context, dos64_wifi_rate *rate)
+{
+    rtw88 *r = context;
+
+    if(!r->associated) return -DOS64_E_NOT_READY;
+
+    if(r->rate_known)
+    {
+        *rate = r->rate;
+        return 0;
+    }
+
+    if(!rtw88_rate_info(r->ra.highest, r->ra.sgi, r->ra.bw, rate)) return -DOS64_E_NOT_READY;
+
+    if(!r->highest_told)
+    {
+        char text[64];
+
+        r->highest_told = true;
+        rate_text(rate, r->ra.highest, text, sizeof(text));
+        trace(r, "no RA report yet: the rate told is the highest the RA starts from, %s", text);
+    }
+
+    return 0;
+}
+
+/** The firmware's reports: its RA's of the rate it sends at (rtw_fw_c2h_cmd_handle()'s C2H_RA_RPT). */
+static void c2h_received(void *context, const uint8_t *c2h, uint32_t length)
+{
+    rtw88          *r = context;
+    rtw88_ra_report report;
+
+    if(!rtw88_c2h_ra_report(c2h, length, r->ra.bw, &report))
+    {
+        if(r->c2h_other++ < FRAMES_SHOWN)
+            trace(r, "firmware report %02X, sequence %u, %u bytes, not read", c2h[0], c2h[1], length);
+
+        return;
+    }
+
+    r->ra_reports++;
+
+    dos64_wifi_rate info;
+    uint8_t         raw = (uint8_t)(report.rate | (report.sgi ? 0x80 : 0));
+
+    if(report.mac_id != 0 || !r->associated || !rtw88_rate_info(report.rate, report.sgi, report.bw, &info)) return;
+
+    bool changed = !r->rate_known || raw != r->rate_raw || info.flags != r->rate.flags;
+
+    r->rate       = info;
+    r->rate_raw   = raw;
+    r->rate_known = true;
+
+    if(changed && (r->rate_changes++ < RATES_SHOWN || r->rate_changes % 100 == 0))
+    {
+        char text[64];
+
+        rate_text(&info, report.rate, text, sizeof(text));
+        trace(r, "RA report %u: %s, ratio %u, change %u", r->ra_reports, text, report.ratio, r->rate_changes);
+    }
+}
+
 static bool start_wifi(rtw88 *r)
 {
     r->wifi.size          = sizeof(r->wifi);
@@ -1903,6 +2309,7 @@ static bool start_wifi(rtw88 *r)
     r->wifi.set_key       = wifi_set_key;
     r->wifi.delete_key    = wifi_delete_key;
     memcpy(r->wifi.mac, r->efuse.mac, 6);
+    declare_wide(r);
 
     r->registered = true;
 
@@ -2028,7 +2435,10 @@ static bool bring_up(rtw88 *r, void *slot)
     trace(r, "on channel 1: RF 18 %05X, RFECTL %08X, TXAGC %08X %08X %08X, CR %08X", rf_read(r, 0x18, RFREG_MASK),
           read32(r, REG_RFECTL), read32(r, 0x1D00), read32(r, 0x1D04), read32(r, 0x1D08), read32(r, REG_CR));
 
-    return start_rx(r, slot) && start_wifi(r);
+    if(!start_rx(r, slot)) return false;
+
+    fw_info(r);
+    return start_wifi(r);
 }
 
 /// The USB driver.

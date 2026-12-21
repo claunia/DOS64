@@ -91,8 +91,11 @@ extern "C"
         uint8_t  cck_base[6];  ///< 2.4 GHz CCK base power index, by channel group, of path A.
         uint8_t  bw40_base_2g[5];
         int8_t   ofdm_diff_2g;  ///< OFDM's difference to the 1SS base, signed 4 bits.
+        int8_t   bw20_diff_2g;  ///< One stream's MCS at 20 MHz: their difference to the 40 MHz base.
         uint8_t  bw40_base_5g[14];
         int8_t   ofdm_diff_5g;
+        int8_t   bw20_diff_5g;
+        int8_t   bw80_diff_5g;  ///< One stream's VHT-MCS at 80 MHz: their difference to the mean of two 40 MHz bases.
     } rtw88_efuse;
 
     /**
@@ -191,12 +194,20 @@ extern "C"
                               void *context);
 
 /// The rates of the descriptors (enum rtw_rate_index).
-#define RTW88_RATE_1M   0x00
-#define RTW88_RATE_11M  0x03
-#define RTW88_RATE_6M   0x04
-#define RTW88_RATE_54M  0x0B
-#define RTW88_RATE_MCS0 0x0C
-#define RTW88_RATE_MAX  0x54  ///< DESC_RATE_MAX.
+#define RTW88_RATE_1M          0x00
+#define RTW88_RATE_11M         0x03
+#define RTW88_RATE_6M          0x04
+#define RTW88_RATE_54M         0x0B
+#define RTW88_RATE_MCS0        0x0C
+#define RTW88_RATE_MCS7        0x13
+#define RTW88_RATE_VHT1SS_MCS0 0x2C
+#define RTW88_RATE_VHT1SS_MCS9 0x35
+#define RTW88_RATE_MAX         0x54  ///< DESC_RATE_MAX.
+
+/// The channel's widths (enum rtw_bandwidth).
+#define RTW88_BW_20 0
+#define RTW88_BW_40 1
+#define RTW88_BW_80 2
 
 /// The highest transmit power index (rtw8821c_hw_spec.max_power_index).
 #define RTW88_POWER_MAX 0x3F
@@ -211,6 +222,34 @@ extern "C"
      * it or raise the lower rates.
      */
     uint8_t rtw88_tx_power_index(const rtw88_efuse *efuse, uint8_t channel, uint8_t rate);
+
+    /**
+     * The same for any rate of one stream, CCK, OFDM, HT MCS 0 to 7 and VHT-MCS 0 to 9 of one stream, at the width
+     * @p bw (RTW88_BW_*) of the channel centred on @p channel: an MCS has the 20 MHz difference at 20 MHz, the 40 MHz
+     * base at 40, and at 80 the mean of the 40 MHz bases of its group and the next, with the 80 MHz difference.
+     */
+    uint8_t rtw88_tx_power_index_bw(const rtw88_efuse *efuse, uint8_t channel, uint8_t rate, unsigned bw);
+
+    /** The settings of a channel's width, as rtw8821c_set_channel() and rtw_set_channel_mac() write them. */
+    typedef struct
+    {
+        uint8_t  primary_index;  ///< Where the primary 20 MHz is (RTW_SC_*): 0 at 20 MHz, 1 upper, 2 lower, 3, 4.
+        uint8_t  data_sc;        ///< REG_DATA_SC: the 20 and 40 MHz sub-channels of the frames sent.
+        uint32_t rfmod;          ///< REG_WMAC_TRXPTCL_CTL's BIT_RFMOD bits.
+        uint32_t adcclk_keep;    ///< REG_ADCCLK's bits kept,
+        uint32_t adcclk_set;     ///< and those set.
+        int8_t   rxsb;           ///< REG_RXSB's bit 4: 1 set, 0 cleared, -1 left (40 MHz only).
+        uint32_t rf18_bw;        ///< RF 18's width bits.
+        uint8_t  acbbrxfir, txdfir,
+            chfir;  ///< The RX DFIR: REG_ACBBRXFIR's bits 28-29, REG_TXDFIR's 31, REG_CHFIR's 31.
+    } rtw88_channel_width;
+
+    /**
+     * The settings of the channel of primary channel @p primary centred on @p center at width @p bw, as rtw88's
+     * rtw_update_channel() finds the primary's place and rtw8821c's set_channel_bb(), set_channel_rf() and
+     * set_channel_rxdfir() and rtw_set_channel_mac() write them.
+     */
+    void rtw88_channel_width_settings(uint8_t primary, uint8_t center, unsigned bw, rtw88_channel_width *w);
 
 /// The queues' DMA mappings (enum rtw_dma_mapping), and the descriptors' queue selection (TX_DESC_QSEL_*).
 #define RTW88_DMA_EXTRA  0
@@ -261,6 +300,7 @@ extern "C"
         const uint8_t *frame;   ///< The 802.11 frame, from its frame control field, without its FCS.
         uint32_t       length;  ///< Its bytes.
         uint8_t        rate;    ///< RTW88_RATE_*.
+        uint8_t        bw;      ///< RTW88_BW_*: the width of the frame received.
         bool           signal_known;
         int8_t         signal;     ///< dBm, when the PHY status came with the frame.
         uint8_t        enc_type;   ///< The security engine's cipher for the frame: 0 for none.
@@ -284,6 +324,9 @@ extern "C"
 
     typedef void (*rtw88_rx_handler)(void *context, const rtw88_rx_frame *frame);
 
+    /** The firmware's report @p c2h, of @p length bytes: its ID, its sequence number, and its payload. */
+    typedef void (*rtw88_c2h_handler)(void *context, const uint8_t *c2h, uint32_t length);
+
     /**
      * Takes the frames out of a bulk IN transfer, as rtw_usb_rx_handler() and rtw_rx_query_rx_desc() do: each a
      * 24-byte descriptor, the PHY status of 32 bytes when there is one, a shift, and the frame with its FCS, the next
@@ -293,6 +336,11 @@ extern "C"
      */
     unsigned rtw88_rx_transfer(const uint8_t *data, uint32_t length, uint8_t rfe_option, rtw88_rx_handler handler,
                                void *context, rtw88_rx_stats *stats);
+
+    /** The same, with the firmware's reports to @p c2h, as rtw_usb_rx_handler() gives them to
+     * rtw_fw_c2h_cmd_rx_irqsafe(). */
+    unsigned rtw88_rx_transfer_c2h(const uint8_t *data, uint32_t length, uint8_t rfe_option, rtw88_rx_handler handler,
+                                   rtw88_c2h_handler c2h, void *context, rtw88_rx_stats *stats);
 
     /**
      * The signal of a frame in dBm from its PHY status, as the RTL8821C's query_phy_status() reckons it: page 0 for
@@ -336,6 +384,30 @@ extern "C"
      */
     size_t rtw88_tx_data_descriptor(uint8_t *descriptor, const uint8_t *frame, size_t length, unsigned rate,
                                     bool five_ghz);
+
+    /** How a data frame goes by the firmware's rate adaptation (rtw_tx_data_pkt_info_update() for a station). */
+    typedef struct
+    {
+        uint8_t mac_id;   ///< The access point's MAC ID, 0.
+        uint8_t rate_id;  ///< The RA's rate table (RTW_RATEID_*).
+        uint8_t rate;     ///< The rate it starts from, the highest both have (RTW88_RATE_*).
+        uint8_t bw;       ///< RTW88_BW_*.
+        bool    stbc, ldpc;
+    } rtw88_tx_rc;
+
+    /**
+     * Fills the RTW88_TX_DESCRIPTOR bytes at @p descriptor for a data frame to the access point at the firmware's
+     * rate adaptation, as rtw_tx_data_pkt_info_update() and rtw_tx_fill_tx_desc() do for a station: the queue of its
+     * TID, the MAC ID and rate table of the RA, the highest rate as the one to start from, without USE_RATE, falling
+     * back as the RA does, the channel's width, and the chip's sequence numbers. Returns RTW88_TX_DESCRIPTOR.
+     */
+    size_t rtw88_tx_data_descriptor_rc(uint8_t *descriptor, const uint8_t *frame, size_t length, const rtw88_tx_rc *rc);
+
+    /**
+     * Fills the descriptor of an H2C packet of @p size bytes, as rtw_usb_write_data_h2c() does: the H2C queue, no
+     * offset, and the checksum. Returns RTW88_TX_DESCRIPTOR.
+     */
+    size_t rtw88_tx_h2c_descriptor(uint8_t *descriptor, size_t size);
 
     /**
      * Fills the descriptor of @p size bytes for the reserved pages, as rtw_usb_write_data_rsvd_page() does: the
@@ -437,6 +509,13 @@ extern "C"
      * mac80211's defaults: AIFSN 2 in microseconds with the short slot, CWmin 15, CWmax 1023, no TXOP limit.
      */
     uint32_t rtw88_edca_noqos(bool five_ghz);
+
+    /**
+     * An access category's EDCA register, as __rtw_conf_tx() writes the network's parameters: the TXOP limit in units
+     * of 32 microseconds, ECWmax and ECWmin, and AIFS, @p aifsn slots of 9 microseconds, or 20 without the short slot,
+     * after SIFS, 16 microseconds at 5 GHz and 10 at 2.4.
+     */
+    uint32_t rtw88_edca(uint8_t aifsn, uint8_t ecw_min, uint8_t ecw_max, uint16_t txop, bool five_ghz, bool short_slot);
 
 #ifdef __cplusplus
 }

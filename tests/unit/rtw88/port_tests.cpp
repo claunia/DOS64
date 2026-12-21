@@ -76,4 +76,18 @@ TEST(Rtw88Port, EdcaWithoutQos)
     EXPECT_EQ(rtw88_edca_noqos(true), 0x0000A422u);
 }
 
+TEST(Rtw88Port, EdcaOfTheNetwork)
+{
+    // WMM's best effort, AIFSN 3, ECW 4 and 6: 3 short slots after 2.4 GHz's SIFS, 37 us.
+    EXPECT_EQ(rtw88_edca(3, 4, 6, 0, false, true), 0x00006425u);
+    // Voice, AIFSN 2, ECW 2 and 3, TXOP 47 (1504 us).
+    EXPECT_EQ(rtw88_edca(2, 2, 3, 47, false, true), 0x002F321Cu);
+    // The long slot of 20 us: 70 us.
+    EXPECT_EQ(rtw88_edca(3, 4, 6, 0, false, false), 0x00006446u);
+    // 5 GHz's SIFS of 16 us: 43 us.
+    EXPECT_EQ(rtw88_edca(3, 4, 6, 0, true, true), 0x0000642Bu);
+    // Without QoS, as before.
+    EXPECT_EQ(rtw88_edca(2, 4, 10, 0, false, true), rtw88_edca_noqos(false));
+}
+
 }  // namespace

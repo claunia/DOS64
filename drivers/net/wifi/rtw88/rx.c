@@ -50,6 +50,7 @@
 #define W0_SWDEC            (1u << 27)
 #define W2_C2H              (1u << 28)
 #define W3_RX_RATE(w)       ((w) & 0x7F)
+#define W4_BW(w)            (((w) >> 4) & 0x03)
 
 #define PHY_STATUS_SIZE 4  ///< The PHY status's size, in units of 8 bytes.
 #define MPDU_MAX        11454
@@ -94,6 +95,10 @@ bool rtw88_rx_signal(const uint8_t *phy_status, uint8_t rfe_option, int8_t *sign
 
 unsigned rtw88_rx_transfer(const uint8_t *data, uint32_t length, uint8_t rfe_option, rtw88_rx_handler handler,
                            void *context, rtw88_rx_stats *stats)
+{ return rtw88_rx_transfer_c2h(data, length, rfe_option, handler, NULL, context, stats); }
+
+unsigned rtw88_rx_transfer_c2h(const uint8_t *data, uint32_t length, uint8_t rfe_option, rtw88_rx_handler handler,
+                               rtw88_c2h_handler c2h, void *context, rtw88_rx_stats *stats)
 {
     unsigned handed = 0;
     uint32_t at     = 0;
@@ -130,7 +135,13 @@ unsigned rtw88_rx_transfer(const uint8_t *data, uint32_t length, uint8_t rfe_opt
         }
 
         if(le32(d + 8) & W2_C2H)
+        {
+            // The firmware's report: its ID, a sequence number and the payload, as rtw_fw_c2h_cmd_rx_irqsafe() reads
+            // it, without the descriptor and the PHY status.
             stats->c2h++;
+
+            if(c2h && pkt_len >= 2) c2h(context, d + offset, pkt_len);
+        }
         else if(pkt_len <= RTW88_FCS)
             stats->invalid++;
         else if(w0 & W0_CRC32)
@@ -141,6 +152,7 @@ unsigned rtw88_rx_transfer(const uint8_t *data, uint32_t length, uint8_t rfe_opt
                 .frame     = d + offset,
                 .length    = pkt_len - RTW88_FCS,
                 .rate      = rate,
+                .bw        = (uint8_t)W4_BW(le32(d + 16)),
                 .enc_type  = (uint8_t)W0_ENC_TYPE(w0),
                 .swdec     = (w0 & W0_SWDEC) != 0,
                 .icv_error = (w0 & W0_ICV_ERR) != 0,

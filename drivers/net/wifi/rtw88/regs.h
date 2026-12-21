@@ -150,6 +150,9 @@
 #define REG_TRXFF_BNDY                               0x0114
 #define REG_RXFF_BNDY                                0x011C
 #define REG_C2HEVT                                   0x01A0
+#define REG_HMETFR                                   0x01CC
+#define REG_HMEBOX0                                  0x01D0
+#define REG_HMEBOX0_EX                               0x01F0
 #define REG_FIFOPAGE_CTRL_2                          0x0204
 #define BIT_BCN_VALID_V1                             BIT(15)
 #define BIT_MASK_BCN_HEAD_1_V1                       0xfff
@@ -352,6 +355,7 @@
 #define REG_CHFIR              0x8f0
 #define REG_ACBB0              0x948
 #define REG_ACBBRXFIR          0x94c
+#define REG_RXSB               0xa00
 #define REG_TXSF2              0xa24
 #define REG_TXSF6              0xa28
 #define REG_ENTXCCK            0xa80
@@ -411,6 +415,7 @@
 #define REG_BSSID                 0x0618   ///< Port 0's BSSID.
 #define BIT_MASK_NETTYPE0         0x30000  ///< Port 0's network type, in REG_CR.
 #define RTW_NET_NO_LINK           0
+#define RTW_PORT0_AID             0x06A8  ///< Port 0's AID, in its bits 0-10 (rtw_vif_port's aid).
 #define BIT_MAC_SEC_EN            BIT(9)  ///< The security engine, in REG_CR (RTW_SEC_ENGINE_EN).
 #define RTW_SEC_CMD_REG           0x0670
 #define RTW_SEC_WRITE_REG         0x0674

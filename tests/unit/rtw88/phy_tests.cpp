@@ -189,4 +189,92 @@ TEST(Rtw88Phy, ReckonsThePowerIndexOfEachRate)
     EXPECT_EQ(rtw88_tx_power_index(&e, 1, RTW88_RATE_1M), RTW88_POWER_MAX);
 }
 
+TEST(Rtw88Phy, ReckonsThePowerOfTheMcsByWidth)
+{
+    rtw88_efuse e;
+
+    std::memset(&e, 0, sizeof(e));
+    for(int i = 0; i < 6; i++) e.cck_base[i] = uint8_t(0x20 + i);
+    for(int i = 0; i < 5; i++) e.bw40_base_2g[i] = uint8_t(0x28 + i);
+    for(int i = 0; i < 14; i++) e.bw40_base_5g[i] = uint8_t(0x30 + 4 * i);
+    e.ofdm_diff_2g = -2;
+    e.bw20_diff_2g = -1;
+    e.ofdm_diff_5g = -2;
+    e.bw20_diff_5g = 1;
+    e.bw80_diff_5g = 2;
+
+    // 2.4 GHz, channel 6 of group 2: MCS at 20 MHz with their difference, at 40 the 40 MHz base; OFDM and CCK as
+    // before.
+    EXPECT_EQ(rtw88_tx_power_index_bw(&e, 6, RTW88_RATE_MCS0, RTW88_BW_20), 0x2A - 1);
+    EXPECT_EQ(rtw88_tx_power_index_bw(&e, 6, RTW88_RATE_MCS7, RTW88_BW_40), 0x2A);
+    EXPECT_EQ(rtw88_tx_power_index_bw(&e, 6, RTW88_RATE_6M, RTW88_BW_40), 0x2A - 2);
+    EXPECT_EQ(rtw88_tx_power_index_bw(&e, 6, RTW88_RATE_1M, RTW88_BW_40), 0x22);
+
+    // 5 GHz, centre 42 of group 0: 20 and 40 MHz; at 80 the mean of groups 0 and 1, 30h and 34h, and its difference.
+    EXPECT_EQ(rtw88_tx_power_index_bw(&e, 42, RTW88_RATE_MCS0, RTW88_BW_20), 0x31);
+    EXPECT_EQ(rtw88_tx_power_index_bw(&e, 46, RTW88_RATE_MCS7, RTW88_BW_40), 0x34);
+    EXPECT_EQ(rtw88_tx_power_index_bw(&e, 42, RTW88_RATE_VHT1SS_MCS9, RTW88_BW_80), 0x34);
+    EXPECT_EQ(rtw88_tx_power_index_bw(&e, 42, RTW88_RATE_54M, RTW88_BW_80), 0x2E);
+}
+
+TEST(Rtw88Phy, SettingsOfTheChannelsWidths)
+{
+    rtw88_channel_width w;
+
+    // 20 MHz: nothing of a primary channel's place, the RX DFIR of 20.
+    rtw88_channel_width_settings(36, 36, RTW88_BW_20, &w);
+    EXPECT_EQ(w.primary_index, 0);
+    EXPECT_EQ(w.data_sc, 0x00);
+    EXPECT_EQ(w.rfmod, 0u);
+    EXPECT_EQ(w.adcclk_keep, 0xFFCFFC00u);
+    EXPECT_EQ(w.adcclk_set, 0x10010000u);
+    EXPECT_EQ(w.rxsb, -1);
+    EXPECT_EQ(w.rf18_bw, 0xC00u);
+    EXPECT_EQ(w.acbbrxfir, 2);
+    EXPECT_EQ(w.txdfir, 1);
+    EXPECT_EQ(w.chfir, 0);
+
+    // 40 MHz of 44 and 48: the primary below the centre, the lower 20 MHz.
+    rtw88_channel_width_settings(44, 46, RTW88_BW_40, &w);
+    EXPECT_EQ(w.primary_index, 2);
+    EXPECT_EQ(w.data_sc, 0x02);
+    EXPECT_EQ(w.rfmod, 0x80u);
+    EXPECT_EQ(w.adcclk_keep, 0xFF3FF300u);
+    EXPECT_EQ(w.adcclk_set, 0x20020009u);
+    EXPECT_EQ(w.rxsb, 0);
+    EXPECT_EQ(w.rf18_bw, 0x800u);
+    EXPECT_EQ(w.acbbrxfir, 2);
+    EXPECT_EQ(w.txdfir, 0);
+    EXPECT_EQ(w.chfir, 0);
+
+    // 40 MHz of 2.4 GHz's 2 and 6, the secondary below: the upper 20 MHz, REG_RXSB's bit set.
+    rtw88_channel_width_settings(6, 4, RTW88_BW_40, &w);
+    EXPECT_EQ(w.primary_index, 1);
+    EXPECT_EQ(w.data_sc, 0x01);
+    EXPECT_EQ(w.adcclk_set, 0x20020005u);
+    EXPECT_EQ(w.rxsb, 1);
+
+    // 80 MHz of 36 to 48, centred on 42: 44 is the upper 20 MHz of the upper 40.
+    rtw88_channel_width_settings(44, 42, RTW88_BW_80, &w);
+    EXPECT_EQ(w.primary_index, 1);
+    EXPECT_EQ(w.data_sc, 0x91);
+    EXPECT_EQ(w.rfmod, 0x100u);
+    EXPECT_EQ(w.adcclk_keep, 0xFCFFCF00u);
+    EXPECT_EQ(w.adcclk_set, 0x40040006u);
+    EXPECT_EQ(w.rf18_bw, 0x400u);
+    EXPECT_EQ(w.acbbrxfir, 1);
+    EXPECT_EQ(w.txdfir, 0);
+    EXPECT_EQ(w.chfir, 1);
+
+    // 36 the lowest, of the lower 40; 48 the uppermost; 40 the lower of the lower 40.
+    rtw88_channel_width_settings(36, 42, RTW88_BW_80, &w);
+    EXPECT_EQ(w.primary_index, 4);
+    EXPECT_EQ(w.data_sc, 0xA4);
+    EXPECT_EQ(w.adcclk_set, 0x40040012u);
+    rtw88_channel_width_settings(48, 42, RTW88_BW_80, &w);
+    EXPECT_EQ(w.data_sc, 0x93);
+    rtw88_channel_width_settings(40, 42, RTW88_BW_80, &w);
+    EXPECT_EQ(w.data_sc, 0xA2);
+}
+
 }  // namespace

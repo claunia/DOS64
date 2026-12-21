@@ -186,4 +186,48 @@ TEST(Rtw88Rx, ReckonsTheSignalOfCck)
     EXPECT_FALSE(rtw88_rx_signal(s, 0, &dbm));
 }
 
+struct Reports
+{
+    std::vector<std::vector<uint8_t>> c2h;
+    std::vector<rtw88_rx_frame>       frames;
+};
+
+void report(void *c, const uint8_t *c2h, uint32_t length)
+{ static_cast<Reports *>(c)->c2h.emplace_back(c2h, c2h + length); }
+
+void frame(void *c, const rtw88_rx_frame *f) { static_cast<Reports *>(c)->frames.push_back(*f); }
+
+TEST(Rtw88Rx, HandsTheFirmwaresReportsOnAndTheWidth)
+{
+    std::vector<uint8_t> t;
+
+    // An RA report: its ID 0Ch, sequence 1, VHT-MCS 9 of one stream with the short GI, MAC ID 0, ratio 50, 80 MHz.
+    const uint8_t c2h[]                  = {0x0C, 0x01, 0xB5, 0x00, 0x00, 0x00, 0x00, 50, 0x02};
+    uint8_t       d[RTW88_RX_DESCRIPTOR] = {};
+
+    put32(d, sizeof(c2h));
+    put32(d + 8, 1u << 28);
+    t.insert(t.end(), d, d + sizeof(d));
+    t.insert(t.end(), c2h, c2h + sizeof(c2h));
+
+    while(t.size() % 8) t.push_back(0xEE);
+
+    // A frame of VHT-MCS 7 at 80 MHz.
+    size_t start = t.size();
+
+    append(t, 40, false, 0, 0, RTW88_RATE_VHT1SS_MCS0 + 7);
+    put32(t.data() + start + 16, 2u << 4);
+
+    Reports        r;
+    rtw88_rx_stats st = {};
+
+    EXPECT_EQ(rtw88_rx_transfer_c2h(t.data(), uint32_t(t.size()), 0, frame, report, &r, &st), 1u);
+    ASSERT_EQ(r.c2h.size(), 1u);
+    EXPECT_EQ(r.c2h[0], std::vector<uint8_t>(c2h, c2h + sizeof(c2h)));
+    ASSERT_EQ(r.frames.size(), 1u);
+    EXPECT_EQ(r.frames[0].rate, RTW88_RATE_VHT1SS_MCS0 + 7);
+    EXPECT_EQ(r.frames[0].bw, RTW88_BW_80);
+    EXPECT_EQ(st.c2h, 1u);
+}
+
 }  // namespace

@@ -14,13 +14,16 @@ channel, signal and security, for programs to list. It scans once as the
 adapter is plugged in, and again whenever a program asks.
 
 An adapter joins an open network, or a WPA2-Personal or WPA3-Personal one
-with its passphrase, on either band, at 802.11a, b and g's speeds; a
-network that takes both WPA2 and WPA3 is joined with WPA3. Once joined, the
-adapter is a network interface like a network card, which DHCP configures
-as NET.CFG says, under the driver's name, RTW88. NET SCAN and NET JOIN join
-networks, and so does the test program \TESTS\WIFITEST.EXE, with WIFITEST
-JOIN; those NET.CFG's Wi-Fi sections save are joined by themselves as the
-adapter is added: see <NET.CFG>.
+with its passphrase, on either band; a network that takes both WPA2 and
+WPA3 is joined with WPA3. It joins an 802.11n network at 802.11n's speeds,
+up to 72.2 Mbit/s on a 20 MHz channel and 150 Mbit/s on a 40 MHz one, and
+an 802.11ac network of 5 GHz at 802.11ac's, up to 433.3 Mbit/s on an 80 MHz
+channel; an older network at 802.11a, b and g's, up to 54 Mbit/s. Once
+joined, the adapter is a network interface like a network card, which DHCP
+configures as NET.CFG says, under the driver's name, RTW88. NET SCAN and
+NET JOIN join networks, and so does the test program \TESTS\WIFITEST.EXE,
+with WIFITEST JOIN; those NET.CFG's Wi-Fi sections save are joined by
+themselves as the adapter is added: see <NET.CFG>.
 
 Syntax (in CONFIG.SYS, or after DEVLOAD):
 
@@ -45,7 +48,9 @@ same way.
 Each step of the set-up goes in the system's log, with the chip's
 registers that tell how it went, the first frames received and the first
 frames sent. So does joining: the chip's settings for the network, and the
-first data frames sent and received. When a step fails, the driver says so
+first data frames sent and received with their speed, the channel's
+width, what the firmware is told of the network, and the speeds it
+chooses. When a step fails, the driver says so
 and leaves the adapter idle until it is unplugged.
 
 The adapter encrypts and decrypts a WPA2 or WPA3 network's data frames
@@ -53,13 +58,19 @@ itself, with the keys DOS64 agrees with the access point; DOS64 encrypts
 and decrypts the protected management frames, which the adapter sends and
 receives as they are, and any frame of a key the adapter does not take.
 The system's log tells each key put in the adapter and the first frames it
-decrypted. Data frames go at the speed DOS64
-chooses for the network, which the adapter does not lower when frames are
-lost: it sends each again until the access point acknowledges it, or gives
-up.
+decrypted.
 
-The driver is ported from Linux's rtw88 driver. It does not use 802.11n's
-and 802.11ac's speeds, nor channels of 40 and 80 MHz, yet. It sends at a
+The adapter's firmware chooses the speed of the data frames by itself,
+from the fastest the network and the adapter share, lowering it when
+frames are lost and raising it again as they get through. It tells the
+driver of each change, which the system's log shows, and which WIFITEST
+JOIN shows as the speed of the connection. The adapter takes the
+channel's width the network uses, 20, 40 or 80 MHz, as it joins, and
+the network's settings for each kind of traffic (WMM).
+
+The driver is ported from Linux's rtw88 driver. It does not aggregate
+frames, which faster speeds would need to be used in full, nor use 160 MHz
+channels, which the RTL8811CU and RTL8821CU do not have. It sends at a
 fixed power, the one the adapter's settings give, and the RTL8821CU's
 Bluetooth is not used.
 

@@ -147,8 +147,14 @@ void rtw88_efuse_parse(const uint8_t *map, rtw88_efuse *e)
     memcpy(e->cck_base, g, 6);
     memcpy(e->bw40_base_2g, g + 6, 5);
     e->ofdm_diff_2g = nibble(g[11]);
+    e->bw20_diff_2g = nibble(g[11] >> 4);
     memcpy(e->bw40_base_5g, a, 14);
     e->ofdm_diff_5g = nibble(a[14]);
+    e->bw20_diff_5g = nibble(a[14] >> 4);
+
+    // struct rtw_5g_txpwr_idx: after the 1SS difference, those of 2 to 4 streams (3 bytes) and OFDM's (2), then
+    // vht_1s_diff, whose upper nibble is 80 MHz's.
+    e->bw80_diff_5g = nibble(a[20] >> 4);
 
     // The USB part, from 0xD0.
     e->vid = le16(map + 0x100);
