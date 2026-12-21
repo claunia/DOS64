@@ -1508,11 +1508,17 @@ the isochronous transfers that sound needs.
       a relative of Davicom's DM9601), beside the other USB network adapters' in `drivers/net/usbnet`: its registers
       through vendor control requests, its MAC address, its link and its frames' headers on the bulk endpoints; its
       HELP topic, and INSTALLHW's entry for it
+- [ ] USB graphics tablets: HID digitizers (usage page 0Dh: the pen's position, in range, tip, pressure, tilt, barrel
+      buttons and eraser) read from their report descriptors, and Wacom's own protocol for the tablets that are not
+      HID's, such as QEMU's `usb-wacom-tablet` (a PenPartner); the pen moving the mouse's pointer absolutely, its tip
+      the left button, for native programs and the VDM, and a DOS64 call giving programs the pen's pressure, tilt and
+      buttons; their HELP topic, and a LEMU scenario with `usb-wacom-tablet`
 
 **Exit criteria:** the keyboard and mouse that timed out behind hubs work from their first report; a UAS disk is read
 and written faster than through Bulk-Only Transport; QEMU's `usb-audio` plays and records through the mixer, in
 native programs and in the VDM; a USB gamepad passed through to QEMU moves a DOS game's player through the game port;
-an SR9700 adapter gets an address by DHCP and answers PING on real hardware.
+an SR9700 adapter gets an address by DHCP and answers PING on real hardware; QEMU's `usb-wacom-tablet` moves the
+pointer and draws with its pen's pressure.
 
 ---
 
