@@ -547,7 +547,12 @@ void VDM_MountDrives()
     {
         const auto       index = static_cast<uint8_t>(letter - 'A');
         dos64_drive_info info  = {};
-        int64_t result         = sys(DOS64_SYS_DRIVE_INFO, index + 1ULL, reinterpret_cast<uint64_t>(&info), 0, 0, 0, 0);
+
+        // The letter of a single floppy drive it is not now is mounted without asking for its diskette.
+        const int64_t floppy = index < 2 ? dos64_floppy_letter(0) : -1;
+        int64_t result = floppy > 0 && floppy != index + 1
+                             ? -DOS64_E_NOT_READY
+                             : sys(DOS64_SYS_DRIVE_INFO, index + 1ULL, reinterpret_cast<uint64_t>(&info), 0, 0, 0, 0);
 
         // A drive without its medium is still there; so is one whose medium holds no file system, as a CD of music
         // alone, whose device says what it is.
