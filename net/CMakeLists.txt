@@ -66,6 +66,15 @@ endforeach()
 
 dos64_stage_file(FILE "${firmware}/LICENSES/LICENSE.r8169" DESTINATION DOS64/FIRMWARE/rtl_nic/LICENSE.r8169)
 
+# Realtek's firmware for RTL8XXXU.SYS's RTL8188CUS and RTL8192CU, unmodified from linux-firmware, with Realtek's licence
+# beside it: UMC's A-cut and B-cut chips and TSMC's each have their own.
+foreach(file rtlwifi/rtl8192cufw_A.bin rtlwifi/rtl8192cufw_B.bin rtlwifi/rtl8192cufw_TMSC.bin)
+    dos64_stage_file(FILE "${firmware}/${file}" DESTINATION DOS64/FIRMWARE/${file})
+endforeach()
+
+dos64_stage_file(FILE "${firmware}/LICENSES/LICENCE.rtlwifi_firmware.txt"
+                 DESTINATION DOS64/FIRMWARE/rtlwifi/LICENCE.rtlwifi_firmware.txt)
+
 # Mozilla's root certificates, unmodified from curl's bundle, with their licence, MPL-2.0 (D151): <dos64/tls.h> checks
 # servers' certificates against them.
 dos64_stage_file(FILE "${PROJECT_SOURCE_DIR}/third_party/cacert/cacert.pem" DESTINATION DOS64/CERTS/CACERT.PEM)

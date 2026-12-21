@@ -39,6 +39,7 @@ Makefile
 *.out
 *.elf
 *.bin
+!third_party/linux-firmware/**/*.bin
 *.img
 *.iso
 

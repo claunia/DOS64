@@ -1,4 +1,4 @@
-# linux-firmware: Realtek's Ethernet firmware
+# linux-firmware: Realtek's Ethernet and Wi-Fi firmware
 
 Realtek's microcode for their Ethernet chips, the files of linux-firmware's `rtl_nic` folder that DOS64's Realtek
 drivers, RTL8125.SYS and RTL8168.SYS, load (D134). They are installed unmodified in `\DOS64\FIRMWARE\rtl_nic`, with Realtek's licence beside them.
@@ -32,3 +32,25 @@ drivers, RTL8125.SYS and RTL8168.SYS, load (D134). They are installed unmodified
 | `rtl_nic/rtl8168h-2.fw`  | 0.0.2, 2015-02-26           | `0b4beab008e308f28296c13188ee23edfeff7d865e398a7ade170495c8cec7e6`
 | `rtl_nic/rtl8411-1.fw`   | 0.0.3, 2012-06-18           | `e66a3183787c80987e1e36c9f7d4b2c3cd5d976640b83f462702f914febc4b38`
 | `rtl_nic/rtl8411-2.fw`   | 0.0.1, 2013-07-08           | `80dbdacba4d5dfee46b6c2b4e433f6f2eeb756d29ad46bf2362ba20c8ec594b1`
+
+## Realtek's Wi-Fi firmware
+
+The 8051 programs of Realtek's RTL8188CUS and RTL8192CU USB Wi-Fi chips, the files of linux-firmware's `rtlwifi`
+folder that RTL8XXXU.SYS loads. WHENCE's `rtl8192cu` entry says they come from Realtek's
+`rtl8188C_8192C_usb_linux_v4.0.1_6911.20130308` driver: `_A` for UMC's A-cut chips, `_B` for UMC's B-cut chips,
+`_TMSC` for TSMC's. They are installed unmodified in `\DOS64\FIRMWARE\rtlwifi`, with Realtek's licence beside them.
+
+| Item         | Value
+|--------------|-------
+| Package      | linux-firmware, tag 20261019
+| Origin       | https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git (`rtlwifi/`, `LICENSES/`)
+| Copyright    | Realtek Semiconductor Corporation
+| Licence      | Redistributable, unmodified, with the copyright notice: `LICENSES/LICENCE.rtlwifi_firmware.txt` (`LicenseRef-LICENCE.rtlwifi_firmware.txt`)
+| Distribution | With DOS64, unmodified
+| Imported     | 2026-12-21
+
+| File                           | Version (header)         | SHA-256
+|--------------------------------|--------------------------|---------
+| `rtlwifi/rtl8192cufw_A.bin`    | 88.2, built 12-05 17:11  | `32846065b017c8b1d2d448e8c0ea2f5e741424809be49f2c6a6261339cd0b0cf`
+| `rtlwifi/rtl8192cufw_B.bin`    | 88.2, built 12-05 17:10  | `479e5e6732b0e07cfcab4cc190b8c30465c0b7f8c0ed22d742bedd4412cbcf2a`
+| `rtlwifi/rtl8192cufw_TMSC.bin` | 88.2, built 12-05 17:12  | `c083f2db36ef33d0ffffc979aba1d40f55fa9dc38dce50f26e0108a21c080286`
