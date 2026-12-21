@@ -6200,16 +6200,22 @@ API that `iwxreg.h` has and the standard:
   as `iwx_rs_init_v4()` puts VHT's, LDPC and STBC when both take them, 3895-byte MPDUs, and the width.
 - Rates are read from rate_n_flags of both versions: HE's MCS, streams, width, and guard interval and HE-LTF by HE type.
 
-Not done, for want of the firmware's definitions OpenBSD does not have: STA_HE_CTXT_CMD, the HE station context of
-the firmware's API (the access point's HE capabilities, PPE thresholds, BSS color, MU EDCA), which iwlwifi's firmware
-expects of an HE station; without it the firmware is told of HE by TLC_MNG_CONFIG alone, and whether it then sends HE
-SU PPDUs is for the AX210's run to tell, as the rate notifications will. The firmware's own scan (`iwx_umac_scan()`)
-is not needed: the layer's listening scan hears 6 GHz once MCC_UPDATE opened its channels. Whether the firmware takes
-the host's country with `IWX_MCC_SOURCE_MCC_API`, rather than keeping "ZZ"'s, the log tells: it says when the domain
-answered is not the country asked.
+2026-12-21, extended. STA_HE_CTXT_CMD, the HE station context of the firmware's API, which OpenBSD's iwx does not
+define, is taken from Linux's iwlwifi firmware API headers alone, `fw/api/datapath.h` (its ID, 7 of the data path group)
+and `fw/api/mac.h` (`iwl_he_sta_context_cmd_v1` and `_v2`, and the context's flags), by Intel, "GPL-2.0 OR
+BSD-3-Clause", taken under BSD-3-Clause with Intel's notice in `drivers/net/wifi/iwx/iwlapi.h`; iwlwifi's driver is not
+read. The AX200's and AX210's microcode of API 77 take its version 2. It goes after ADD_STA and before TLC_MNG_CONFIG,
+of an HE node: the access point's BSS color, or color disabled, the HE Operation's default PE duration and TXOP duration
+RTS threshold, the packet extension its HE PHY capabilities' nominal packet padding asks for (16 us for every width and
+number of streams when it gives PPE thresholds, which the layer does not keep), no +HTC, fragmentation, multiple BSSID
+nor random access, multi-TID aggregation not supported, and the network's EDCA parameters for the trigger-based queues
+with the MU EDCA flag clear, as the layer does not read the MU EDCA Parameter Set element. Every field is logged. The
+firmware's own scan (`iwx_umac_scan()`) is not needed: the layer's listening scan hears 6 GHz once MCC_UPDATE opened its
+channels. Whether the firmware takes the host's country with `IWX_MCC_SOURCE_MCC_API`, rather than keeping "ZZ"'s, the
+log tells: it says when the domain answered is not the country asked.
 
-The kernel log of one run tells: the country and its source, MCC_UPDATE's answer and the channels by band; the
-neighbour reports' 6 GHz access points; each 6 GHz dwell, passive or preferred; the join (SAE commit of status 126,
-protected management frames required), the HE capabilities both sides have and the width chosen; the PHY context,
-ADD_STA and TLC_MNG_CONFIG with their HE fields; and every rate change with its HE-MCS, streams, guard interval and
-width.
+The kernel log of one run tells: the country and its source, MCC_UPDATE's answer and the channels by band; the neighbour
+reports' 6 GHz access points; each 6 GHz dwell, passive or preferred; the join (SAE commit of status 126, protected
+management frames required), the HE capabilities both sides have and the width chosen; the PHY context, ADD_STA,
+STA_HE_CTXT_CMD and TLC_MNG_CONFIG with their HE fields; and every rate change with its HE-MCS, streams, guard interval
+and width.

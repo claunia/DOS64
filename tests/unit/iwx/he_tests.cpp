@@ -467,6 +467,79 @@ TEST(IwxHe, RatesTheFirmwareTells)
     EXPECT_EQ(r.kbps, 135000u);
 }
 
+TEST(IwxHe, HeStationContext)
+{
+    iwx_command c;
+    iwx_bss     b = he_network(160);
+
+    // BSS color 5; default PE 2 (8 us), TXOP duration RTS threshold 1023, disabled; the access point's nominal packet
+    // padding of 16 us. WMM's EDCA parameters by best effort, background, video, voice.
+    b.he_params = 2 | 1023u << 4;
+    b.he_color  = 5;
+    b.he_phy[9] = 2 << 6;
+    b.edca[0]   = {4, 6, 3, 0};
+    b.edca[1]   = {4, 10, 7, 0};
+    b.edca[2]   = {3, 4, 2, 94};
+    b.edca[3]   = {2, 3, 2, 47};
+
+    ASSERT_TRUE(iwx_build_he_sta(&c, 2, &b));
+    EXPECT_EQ(c.id, iwx_cmd_id(IWX_STA_HE_CTXT_CMD, IWX_DATA_PATH_GROUP, 0));
+    ASSERT_EQ(c.length, sizeof(iwx_he_sta_context_cmd_v2));
+    EXPECT_EQ(c.length, 88u);
+    EXPECT_EQ(sizeof(iwx_he_sta_context_cmd_v1), 80u);
+
+    // Station 0, TID limit 1, flags PACKET_EXT; no reference BSSID; no HTC nor fragmentation; the thresholds BPSK/BPSK
+    // (16 us) for both streams and the four widths; color 5, PE 2, RTS threshold 3FFh; no random access; the
+    // trigger-based queues BK, BE, VI, VO; no multiple BSSID set.
+    EXPECT_EQ(hex(c.data, c.length), "00010000"
+                                     "00010000"
+                                     "0000000000000000"
+                                     "00000000"
+                                     "00000000"
+                                     "0000000000000000"
+                                     "0000000000000000"
+                                     "0502ff03"
+                                     "00000000"
+                                     "0f00ff030700"
+                                     "0000"
+                                     "0f003f000300"
+                                     "0000"
+                                     "07000f000200"
+                                     "0000"
+                                     "030007000200"
+                                     "0000"
+                                     "0000000000000000");
+
+    // Version 1 is shorter; color disabled; no padding: no extension, thresholds none.
+    b.he_color  = 0x85;
+    b.he_phy[9] = 0;
+    ASSERT_TRUE(iwx_build_he_sta(&c, 1, &b));
+    ASSERT_EQ(c.length, sizeof(iwx_he_sta_context_cmd_v1));
+
+    iwx_he_sta_context_cmd_v1 h = as<iwx_he_sta_context_cmd_v1>(c);
+
+    EXPECT_EQ(h.flags, IWX_STA_CTXT_HE_BSS_COLOR_DIS);
+    EXPECT_EQ(h.bss_color, 5);
+    EXPECT_EQ(h.pkt_ext.pkt_ext_qam_th[1][3][0], IWX_HE_PKT_EXT_NONE);
+    EXPECT_EQ(h.pkt_ext.pkt_ext_qam_th[1][3][1], IWX_HE_PKT_EXT_NONE);
+
+    // 8 us of padding: the low threshold alone; PPE thresholds given: 16 us.
+    b.he_phy[9] = 1 << 6;
+    ASSERT_TRUE(iwx_build_he_sta(&c, 1, &b));
+    h = as<iwx_he_sta_context_cmd_v1>(c);
+    EXPECT_EQ(h.pkt_ext.pkt_ext_qam_th[0][0][0], IWX_HE_PKT_EXT_BPSK);
+    EXPECT_EQ(h.pkt_ext.pkt_ext_qam_th[0][0][1], IWX_HE_PKT_EXT_NONE);
+    b.he_phy[6] = 0x80;
+    ASSERT_TRUE(iwx_build_he_sta(&c, 1, &b));
+    h = as<iwx_he_sta_context_cmd_v1>(c);
+    EXPECT_EQ(h.pkt_ext.pkt_ext_qam_th[0][0][1], IWX_HE_PKT_EXT_BPSK);
+
+    // Not for a node that is not HE, nor of a version not known.
+    EXPECT_FALSE(iwx_build_he_sta(&c, 3, &b));
+    b.he = false;
+    EXPECT_FALSE(iwx_build_he_sta(&c, 2, &b));
+}
+
 TEST(IwxHe, MccOfACountry)
 {
     iwx_command c;

@@ -68,6 +68,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "iwlapi.h"
 #include "iwxreg.h"
 
 #ifdef __cplusplus
@@ -377,7 +378,9 @@ extern "C"
         uint16_t vht_rx_mcs;     ///< and the VHT-MCS it receives, two bits a number of streams.
         bool     he;             ///< The connection is 802.11ax's: the access point's HE capabilities below apply.
         uint8_t  he_phy[11];     ///< Its HE PHY capabilities,
-        uint16_t he_mcs[4];      ///< and its RX and TX HE-MCS maps up to 80 MHz and at 160 MHz.
+        uint16_t he_mcs[4];      ///< and its RX and TX HE-MCS maps up to 80 MHz and at 160 MHz;
+        uint32_t he_params;      ///< its HE Operation Parameters, 24 bits,
+        uint8_t  he_color;       ///< and BSS Color Information.
         uint16_t width;          ///< The channel's width the station uses, in MHz; 0 until told, as 20.
         uint16_t center_mhz;     ///< And its centre frequency.
     } iwx_bss;
@@ -481,6 +484,16 @@ extern "C"
      */
     bool iwx_build_tlc(iwx_command *c, int cmd_version, const iwx_bss *bss, const iwx_ht_caps *caps,
                        const iwx_vht_caps *vht, const iwx_he_caps *he);
+
+    /**
+     * STA_HE_CTXT_CMD of the access point's station, of version @p cmd_version, 1 or 2 (or unknown, as 1), for an HE
+     * node: its BSS color, or color disabled; the HE Operation's default PE duration and TXOP duration RTS threshold;
+     * the packet extension its nominal packet padding asks for, 16 us for all when it gives PPE thresholds, which the
+     * layer does not keep; no +HTC, fragmentation, multiple BSSID nor random access; multi-TID aggregation not
+     * supported; and, without the MU EDCA Parameter Set element the layer does not read, the network's EDCA parameters
+     * in trig_based_txf, IWX_STA_CTXT_HE_MU_EDCA_CW clear. False for another version or a node that is not HE.
+     */
+    bool iwx_build_he_sta(iwx_command *c, int cmd_version, const iwx_bss *bss);
 
     /** MCC_UPDATE of country @p alpha2, as iwx_send_update_mcc_cmd() sends "ZZ", from source @p source. */
     void iwx_build_mcc(iwx_command *c, const char alpha2[2], uint8_t source);

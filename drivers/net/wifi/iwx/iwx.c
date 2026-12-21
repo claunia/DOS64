@@ -2688,10 +2688,40 @@ static int configure_link(iwx_softc *sc)
               a.station_flags, a.station_flags_msk, (a.station_flags & IWX_STA_FLG_FAT_EN_MSK) >> 26,
               20u << ((a.station_flags & IWX_STA_FLG_FAT_EN_MSK) >> 26));
 
-    // The firmware's API of this firmware has HE's station context, STA_HE_CTXT_CMD, which OpenBSD's iwx does not
-    // define: it is not sent, the access point's HE capabilities going to TLC_MNG_CONFIG alone.
+    // The HE station context, after ADD_STA and before TLC_MNG_CONFIG: the access point's BSS color, PE and RTS
+    // threshold, its packet extension and the trigger-based queues' parameters.
     if(sc->bss.he && sc->he.he)
-        trace(sc, "station: an HE node: no STA_HE_CTXT_CMD (not in OpenBSD's iwx), the HE-MCS go by TLC_MNG_CONFIG");
+    {
+        int he_version = iwx_lookup_cmd_ver(&sc->fw, IWX_DATA_PATH_GROUP, IWX_STA_HE_CTXT_CMD);
+
+        if(!iwx_build_he_sta(&c, he_version, &sc->bss))
+            trace(sc, "station: STA_HE_CTXT_CMD of version %d, which IWX.SYS does not know: not sent", he_version);
+        else
+        {
+            struct iwx_he_sta_context_cmd_v1 h;
+
+            memcpy(&h, c.data, sizeof(h));
+
+            int hr = send_logged(sc, &c, "STA_HE_CTXT_CMD");
+
+            if(hr < 0 && !first) first = hr;
+
+            const uint8_t *q = &h.pkt_ext.pkt_ext_qam_th[0][0][0];
+
+            trace(sc,
+                  "station: STA_HE_CTXT_CMD version %d (%u bytes): %s; station %u, TID limit %u, flags %08X, BSS color "
+                  "%u, "
+                  "PE %u x 4 us, RTS threshold %u x 32 us, HTC flags %X, PPE thresholds %u/%u at 20 MHz, %u/%u at 160 "
+                  "MHz",
+                  he_version, c.length, hr < 0 ? "not taken" : "taken", h.sta_id, h.tid_limit, h.flags, h.bss_color,
+                  h.htc_trig_based_pkt_ext, h.frame_time_rts_th, h.htc_flags, q[0], q[1], q[6], q[7]);
+
+            for(int i = 0; i < 4; i++)
+                trace(sc, "station: STA_HE_CTXT_CMD trigger-based queue %d: CW %u to %u, AIFSN %u, MU time %u", i,
+                      h.trig_based_txf[i].cwmin, h.trig_based_txf[i].cwmax, h.trig_based_txf[i].aifsn,
+                      h.trig_based_txf[i].mu_time);
+        }
+    }
 
     iwx_build_station_mac(&c, IWX_FW_CTXT_ACTION_MODIFY, sc->mac, &sc->bss, sc->chan.mhz, true);
 
@@ -3126,8 +3156,15 @@ static int wifi_set_peer(void *context, const dos64_wifi_peer *peer)
 
     if(b->he)
     {
+        const uint8_t *op = peer->he.he_operation;
+
         memcpy(b->he_phy, peer->he.he.phy, sizeof(b->he_phy));
         memcpy(b->he_mcs, peer->he.he.mcs, sizeof(b->he_mcs));
+
+        // The HE Operation's parameters (3 bytes) and BSS Color Information.
+        b->he_params =
+            peer->he.he_operation_length >= 4 ? (uint32_t)op[0] | (uint32_t)op[1] << 8 | (uint32_t)op[2] << 16 : 0;
+        b->he_color = peer->he.he_operation_length >= 4 ? op[3] : 0x80;
     }
     else
     {

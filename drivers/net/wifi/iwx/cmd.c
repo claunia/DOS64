@@ -77,7 +77,8 @@
  * 802.11n, or 80 and 160 MHz of 802.11ax at 6 GHz, as iwx_phy_ctxt_cmd_uhb_v3_v4() does for 802.11ac's. OpenBSD's iwx
  * has no 802.11ax: its station is told of an HE node by TLC_MNG_CONFIG's IWX_TLC_MNG_MODE_HE, with the HE-MCS of each
  * number of streams in the HT rates' places by width, as the firmware's API defines them, and the 160 MHz FAT_EN of
- * ADD_STA; the HE station context, STA_HE_CTXT_CMD, which the firmware's API has and iwxreg.h does not, is not sent.
+ * ADD_STA; between the two goes STA_HE_CTXT_CMD, the HE station context, whose structures iwlapi.h takes from Linux's
+ * iwlwifi API headers under BSD-3-Clause (D306).
  */
 
 #include <string.h>
@@ -938,6 +939,60 @@ bool iwx_build_tlc(iwx_command *c, int cmd_version, const iwx_bss *bss, const iw
     cmd.max_mpdu_len      = mpdu;
     cmd.sgi_ch_width_supp = sgi;
     set_command(c, id, &cmd, sizeof(cmd));
+    return true;
+}
+
+bool iwx_build_he_sta(iwx_command *c, int cmd_version, const iwx_bss *bss)
+{
+    if(!bss->he || (cmd_version != 1 && cmd_version != 2 && cmd_version != IWX_FW_CMD_VER_UNKNOWN)) return false;
+
+    struct iwx_he_sta_context_cmd_v2  cmd;
+    struct iwx_he_sta_context_cmd_v1 *v1 = &cmd.v1;
+
+    memset(&cmd, 0, sizeof(cmd));
+    v1->sta_id    = IWX_STATION_ID;
+    v1->tid_limit = 1;
+
+    // The HE Operation's BSS Color Information: the color, B0-B5, and BSS Color Disabled, B7.
+    v1->bss_color = bss->he_color & 0x3F;
+
+    if(bss->he_color & 0x80) v1->flags |= IWX_STA_CTXT_HE_BSS_COLOR_DIS;
+
+    // Its parameters: Default PE Duration, B0-B2, in 4 us; TXOP Duration RTS Threshold, B4-B13, in 32 us.
+    v1->htc_trig_based_pkt_ext = (uint8_t)(bss->he_params & 7);
+    v1->frame_time_rts_th      = (uint16_t)(bss->he_params >> 4 & 0x3FF);
+
+    // The packet extension the access point needs: its nominal packet padding (PHY B78-B79), 0, 8 or 16 us, for every
+    // number of streams and width; 16 us when it gives PPE thresholds (B55), which are not kept.
+    unsigned padding = bss->he_phy[6] & 0x80 ? 2 : bss->he_phy[9] >> 6 & 3;
+    uint8_t  low     = padding ? IWX_HE_PKT_EXT_BPSK : IWX_HE_PKT_EXT_NONE;
+    uint8_t  high    = padding >= 2 ? IWX_HE_PKT_EXT_BPSK : IWX_HE_PKT_EXT_NONE;
+
+    for(int n = 0; n < IWX_HE_MAX_SUPP_NSS; n++)
+        for(int w = 0; w < IWX_HE_MAX_CHANNEL_BW_INDX_1; w++)
+        {
+            v1->pkt_ext.pkt_ext_qam_th[n][w][0] = low;
+            v1->pkt_ext.pkt_ext_qam_th[n][w][1] = high;
+        }
+
+    if(padding) v1->flags |= IWX_STA_CTXT_HE_PACKET_EXT;
+
+    // The trigger-based queues' parameters, by the firmware's AC_BK, AC_BE, AC_VI and AC_VO: the network's EDCA ones,
+    // its MU EDCA Parameter Set not being read; IWX_STA_CTXT_HE_MU_EDCA_CW stays clear.
+    static const int from_ac[4] = {1, 0, 2, 3};  // The layer's order is best effort, background, video, voice.
+
+    for(int i = 0; i < 4; i++)
+    {
+        const iwx_edca *e = &bss->edca[from_ac[i]];
+
+        v1->trig_based_txf[i].cwmin   = (uint16_t)((1u << e->ecwmin) - 1);
+        v1->trig_based_txf[i].cwmax   = (uint16_t)((1u << e->ecwmax) - 1);
+        v1->trig_based_txf[i].aifsn   = e->aifsn;
+        v1->trig_based_txf[i].mu_time = 0;
+    }
+
+    set_command(c, iwx_cmd_id(IWX_STA_HE_CTXT_CMD, IWX_DATA_PATH_GROUP, 0), &cmd,
+                cmd_version == 2 ? sizeof(cmd) : sizeof(*v1));
     return true;
 }
 
