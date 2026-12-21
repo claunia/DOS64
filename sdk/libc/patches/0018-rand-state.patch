@@ -1,0 +1,108 @@
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see <https://llvm.org/LICENSE.txt>.
+
+rand() kept its state in an unsigned long, and chose xorshift64star when pointers have 64 bits: on DOS64, whose long
+has 32 bits as Windows', that ran its shifts over 32 bits, and the numbers repeated after 131064 of them. The state
+has 64 bits now, as xorshift64star needs. srand(0) left the state 0, from which xorshift never moves, and every
+number was 0: each seed is mixed with a constant first.
+
+--- a/src/stdlib/rand_util.h
++++ b/src/stdlib/rand_util.h
+@@ -10,6 +10,7 @@
+ #define LLVM_LIBC_SRC_STDLIB_RAND_UTIL_H
+ 
+ #include "src/__support/CPP/atomic.h"
++#include "hdr/stdint_proxy.h"
+ #include "src/__support/macros/attributes.h"
+ #include "src/__support/macros/config.h"
+ 
+@@ -18,7 +19,16 @@
+ // The ISO C standard does not explicitly require thread-safe behavior for the
+ // generic `rand()` function. Some implementations expect it however, so we
+ // provide it here.
+-extern cpp::Atomic<unsigned long> rand_next;
++// The state has 64 bits everywhere: unsigned long has 32 where long does, as on
++// Windows and DOS64, and a 32-bit state ran xorshift64star's shifts over 32
++// bits, which repeat after 131064 numbers.
++extern cpp::Atomic<uint64_t> rand_next;
++
++// The state of seed s: s mixed with a constant, so that no seed, 0 included,
++// gives xorshift's state 0, from which it never moves.
++LIBC_INLINE constexpr uint64_t rand_state(unsigned int seed) {
++  return static_cast<uint64_t>(seed) ^ 0x9E3779B97F4A7C15ull;
++}
+ 
+ } // namespace LIBC_NAMESPACE_DECL
+ 
+--- a/src/stdlib/rand_util.cpp
++++ b/src/stdlib/rand_util.cpp
+@@ -15,6 +15,6 @@
+ 
+ // C standard 7.10p2: If 'rand' is called before 'srand' it is to
+ // proceed as if the 'srand' function was called with a value of '1'.
+-cpp::Atomic<unsigned long> rand_next = 1;
++cpp::Atomic<uint64_t> rand_next = rand_state(1);
+ 
+ } // namespace LIBC_NAMESPACE_DECL
+--- a/src/stdlib/srand.cpp
++++ b/src/stdlib/srand.cpp
+@@ -14,7 +14,7 @@
+ namespace LIBC_NAMESPACE_DECL {
+ 
+ LLVM_LIBC_FUNCTION(void, srand, (unsigned int seed)) {
+-  rand_next.store(seed, cpp::MemoryOrder::RELAXED);
++  rand_next.store(rand_state(seed), cpp::MemoryOrder::RELAXED);
+ }
+ 
+ } // namespace LIBC_NAMESPACE_DECL
+--- a/src/stdlib/rand.cpp
++++ b/src/stdlib/rand.cpp
+@@ -15,36 +15,20 @@
+ namespace LIBC_NAMESPACE_DECL {
+ 
+ LLVM_LIBC_FUNCTION(int, rand, (void)) {
+-  unsigned long orig = rand_next.load(cpp::MemoryOrder::RELAXED);
++  uint64_t orig = rand_next.load(cpp::MemoryOrder::RELAXED);
+ 
+   // An implementation of the xorshift64star pseudo random number generator.
+   // This is a good general purpose generator for most non-cryptographics
+   // applications.
+-  if constexpr (sizeof(void *) == sizeof(uint64_t)) {
+-    for (;;) {
+-      unsigned long x = orig;
+-      x ^= x >> 12;
+-      x ^= x << 25;
+-      x ^= x >> 27;
+-      if (rand_next.compare_exchange_strong(orig, x, cpp::MemoryOrder::ACQUIRE,
+-                                            cpp::MemoryOrder::RELAXED))
+-        return static_cast<int>((x * 0x2545F4914F6CDD1Dul) >> 32) & RAND_MAX;
+-      sleep_briefly();
+-    }
+-  } else {
+-    // This is the xorshift32 pseudo random number generator, slightly different
+-    // from the 64-bit star version above, as the previous version fails to
+-    // generate uniform enough LSB in 32-bit systems.
+-    for (;;) {
+-      unsigned long x = orig;
+-      x ^= x >> 13;
+-      x ^= x << 27;
+-      x ^= x >> 5;
+-      if (rand_next.compare_exchange_strong(orig, x, cpp::MemoryOrder::ACQUIRE,
+-                                            cpp::MemoryOrder::RELAXED))
+-        return static_cast<int>(x * 1597334677ul) & RAND_MAX;
+-      sleep_briefly();
+-    }
++  for (;;) {
++    uint64_t x = orig;
++    x ^= x >> 12;
++    x ^= x << 25;
++    x ^= x >> 27;
++    if (rand_next.compare_exchange_strong(orig, x, cpp::MemoryOrder::ACQUIRE,
++                                          cpp::MemoryOrder::RELAXED))
++      return static_cast<int>((x * 0x2545F4914F6CDD1Dull) >> 32) & RAND_MAX;
++    sleep_briefly();
+   }
+   __builtin_unreachable();
+ }
