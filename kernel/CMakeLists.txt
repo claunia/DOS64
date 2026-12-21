@@ -183,7 +183,8 @@ dos64_stage_file(TARGET kernel DESTINATION DOS64.SYS)
 
 # IANA's time zones, compiled by zic from third_party/tz (public domain) to the TZif files that CONFIG.SYS's TZ=
 # names, in \DOS64\ZONEINFO, as Europe\Madrid (D255). Slim files: the rules after the last transition are their
-# footers'.
+# footers'. Beside them, the database as libc++'s <chrono> reads it, tzdata.zi and leap-seconds.list (D275).
+find_program(DOS64_AWK NAMES gawk awk REQUIRED)
 set(tz "${PROJECT_SOURCE_DIR}/third_party/tz")
 set(tz_regions africa antarctica asia australasia europe northamerica southamerica etcetera backward)
 set(zoneinfo "${DOS64_STAGE_DIR}/DOS64/ZONEINFO")
@@ -193,9 +194,12 @@ list(TRANSFORM tz_regions PREPEND "${tz}/" OUTPUT_VARIABLE tz_sources)
 add_custom_command(OUTPUT "${zoneinfo_stamp}"
     COMMAND "${CMAKE_COMMAND}" -E rm -rf "${zoneinfo}"
     COMMAND "${DOS64_ZIC}" -b slim -d "${zoneinfo}" ${tz_regions}
+    COMMAND "${CMAKE_COMMAND}" "-DTZ=${tz}" "-DAWK=${DOS64_AWK}" "-DOUTPUT=${zoneinfo}/tzdata.zi"
+            -P "${PROJECT_SOURCE_DIR}/cmake/TzdataZi.cmake"
+    COMMAND "${CMAKE_COMMAND}" -E copy "${tz}/leap-seconds.list" "${zoneinfo}/leap-seconds.list"
     COMMAND "${CMAKE_COMMAND}" -E touch "${zoneinfo_stamp}"
     WORKING_DIRECTORY "${tz}"
-    DEPENDS dos64_host_tools ${tz_sources}
+    DEPENDS dos64_host_tools ${tz_sources} "${tz}/leap-seconds.list" "${PROJECT_SOURCE_DIR}/cmake/TzdataZi.cmake"
     COMMENT "Compiling IANA's time zones to DOS64\\ZONEINFO"
     VERBATIM)
 add_custom_target(stage-zoneinfo DEPENDS "${zoneinfo_stamp}")

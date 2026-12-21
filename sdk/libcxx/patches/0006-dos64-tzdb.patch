@@ -1,0 +1,76 @@
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see <https://llvm.org/LICENSE.txt>.
+
+libc++'s time zone database on DOS64 (D275): IANA's tzdata.zi and leap-seconds.list are in the boot drive's
+\DOS64\ZONEINFO, the drive the shell's COMSPEC is on, and the current zone is the one CONFIG.SYS's TZ= names, which
+dos64_time_zone_info() gives, as DOS64's TZ variable holds the zone's POSIX rule for C programs rather than its name;
+a TZ that is a zone's name still comes first.
+
+--- a/src/experimental/tzdb.cpp
++++ b/src/experimental/tzdb.cpp
+@@ -24,6 +24,11 @@
+ #include "include/tzdb/tzdb_list_private.h"
+ #include "include/tzdb/tzdb_private.h"
+ 
++#if defined(__DOS64__)
++#  include <cstdlib>
++#  include <dos64/dos64.h>
++#endif
++
+ // Contains a parser for the IANA time zone data files.
+ //
+ // These files can be found at https://data.iana.org/time-zones/ and are in the
+@@ -55,7 +60,16 @@
+ // This function is weak so it can be overriden in the tests. The
+ // declaration is in the test header test/support/test_tzdb.h
+ [[gnu::weak]] string_view __libcpp_tzdb_directory() {
+-#if defined(__linux__)
++#if defined(__DOS64__)
++  // IANA's database is in the boot drive's \DOS64\ZONEINFO, where the shell's
++  // COMSPEC is, beside the zones compiled for the kernel (D255).
++  static const string __directory = [] {
++    const char* __comspec = std::getenv("COMSPEC");
++    char __drive          = __comspec && __comspec[0] && __comspec[1] == ':' ? __comspec[0] : 'C';
++    return string(1, __drive) + ":\\DOS64\\ZONEINFO\\";
++  }();
++  return __directory;
++#elif defined(__linux__)
+   return "/usr/share/zoneinfo/";
+ #else
+ #  error "unknown path to the IANA Time Zone Database"
+@@ -720,6 +734,7 @@
+   return {};
+ }
+ 
++#if !defined(__DOS64__)
+ [[nodiscard]] static string __current_zone_etc_localtime() {
+   filesystem::path __path = "/etc/localtime";
+   if (!filesystem::exists(__path) || !filesystem::is_symlink(__path))
+@@ -744,6 +759,7 @@
+   std::getline(__f, __name);
+   return __name;
+ }
++#endif
+ 
+ [[nodiscard]] static const time_zone* __current_zone_posix(const tzdb& tzdb) {
+   // On POSIX systems there are several ways to configure the time zone.
+@@ -779,9 +795,17 @@
+     if (const time_zone* __result = tzdb.__locate_zone(__name))
+       return __result;
+ 
++#if defined(__DOS64__)
++  // DOS64's TZ holds the zone's POSIX rule, for C programs; its name, which
++  // CONFIG.SYS's TZ= gives, is the kernel's, and UTC without it.
++  dos64_time_zone __zone = {};
++  __zone.size            = sizeof(__zone);
++  __name                 = dos64_time_zone_info(&__zone) < 0 ? string("UTC") : string(__zone.name);
++#else
+   __name = chrono::__current_zone_etc_localtime();
+   if (__name.empty())
+     __name = chrono::__current_zone_etc_timezone();
++#endif
+ 
+   if (__name.empty())
+     std::__throw_runtime_error("tzdb: unable to determine the name of the current time zone");

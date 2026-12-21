@@ -5084,3 +5084,17 @@ keeps for the program's life, as a zone has few. The kernel gives the abbreviati
 fills `dos64_zone_time`'s new `abbreviation` when asked with `DOS64_CONVERT_ABBREVIATION`, and otherwise reads and
 writes the structure without it, so that callers built before it are left alone. A `struct tm` is 16 bytes longer:
 programs built with the SDK before this change are rebuilt.
+
+### D275: libc++'s time zone database reads IANA's tzdata.zi from \DOS64\ZONEINFO
+
+2026-12-21. libc++ was built without its time zone database, as DOS64 had no zones when the SDK began; since D255 it
+has IANA's, so `<chrono>`'s `tzdb`, `current_zone()`, `zoned_time` and `locate_zone()` are built too. libc++ reads the
+database as text, IANA's `tzdata.zi` and `leap-seconds.list`, not the TZif files the kernel reads: the build makes
+`tzdata.zi` from `third_party/tz` as tz's Makefile does, with its `ziguard.awk` and `zishrink.awk`
+(`cmake/TzdataZi.cmake`, needing an awk on the host), and puts both files beside the compiled zones in
+`\DOS64\ZONEINFO`, some 110 KB; their names have a dot, which CONFIGURE's list of zones leaves out. libc++'s patch
+0006 looks for them in the boot drive's `\DOS64\ZONEINFO`, the drive of `COMSPEC`, as the TLS library finds its
+certificates, and takes the current zone from `dos64_time_zone_info()`, the name `CONFIG.SYS`'s `TZ=` gave, `UTC`
+without it: DOS64's `TZ` variable holds the zone's POSIX rule for C programs, which is no zone's name. A `TZ` that is a
+zone's name still comes first, as libc++ has it. libc++ counts the database as experimental: programs that use it are
+compiled with Clang's `-fexperimental-library`, which links `libc++experimental.a`.
