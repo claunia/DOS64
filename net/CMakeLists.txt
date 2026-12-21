@@ -109,9 +109,9 @@ endforeach()
 
 dos64_stage_file(FILE "${firmware}/LICENSES/LICENSE.r8169" DESTINATION DOS64/FIRMWARE/rtl_nic/LICENSE.r8169)
 
-# Realtek's firmware for RTL8XXXU.SYS's RTL8188CUS and RTL8192CU, unmodified from linux-firmware, with Realtek's licence
-# beside it: UMC's A-cut and B-cut chips and TSMC's each have their own.
-foreach(file rtlwifi/rtl8192cufw_A.bin rtlwifi/rtl8192cufw_B.bin rtlwifi/rtl8192cufw_TMSC.bin)
+# Realtek's firmware for RTL8XXXU.SYS's RTL8188CUS, RTL8192CU and RTL8188EUS, unmodified from linux-firmware, with
+# Realtek's licence beside it: UMC's A-cut and B-cut chips and TSMC's each have their own, and the RTL8188E its own.
+foreach(file rtlwifi/rtl8192cufw_A.bin rtlwifi/rtl8192cufw_B.bin rtlwifi/rtl8192cufw_TMSC.bin rtlwifi/rtl8188eufw.bin)
     dos64_stage_file(FILE "${firmware}/${file}" DESTINATION DOS64/FIRMWARE/${file})
 endforeach()
 

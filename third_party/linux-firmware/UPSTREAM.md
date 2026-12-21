@@ -35,10 +35,12 @@ drivers, RTL8125.SYS and RTL8168.SYS, load (D134). They are installed unmodified
 
 ## Realtek's Wi-Fi firmware
 
-The 8051 programs of Realtek's RTL8188CUS and RTL8192CU USB Wi-Fi chips, the files of linux-firmware's `rtlwifi`
-folder that RTL8XXXU.SYS loads. WHENCE's `rtl8192cu` entry says they come from Realtek's
+The 8051 programs of Realtek's RTL8188CUS, RTL8192CU and RTL8188EUS USB Wi-Fi chips, the files of linux-firmware's
+`rtlwifi` folder that RTL8XXXU.SYS loads. WHENCE's `rtl8192cu` entry says they come from Realtek's
 `rtl8188C_8192C_usb_linux_v4.0.1_6911.20130308` driver: `_A` for UMC's A-cut chips, `_B` for UMC's B-cut chips,
-`_TMSC` for TSMC's. They are installed unmodified in `\DOS64\FIRMWARE\rtlwifi`, with Realtek's licence beside them.
+`_TMSC` for TSMC's. Its `rtl8188eu` entry says `rtl8188eufw.bin`, version 28.0, comes from Realtek's driver
+`v5.2.2.4_25483.20171222`, extracted from its data statements. They are installed unmodified in
+`\DOS64\FIRMWARE\rtlwifi`, with Realtek's licence beside them.
 
 | Item         | Value
 |--------------|-------
@@ -54,6 +56,7 @@ folder that RTL8XXXU.SYS loads. WHENCE's `rtl8192cu` entry says they come from R
 | `rtlwifi/rtl8192cufw_A.bin`    | 88.2, built 12-05 17:11  | `32846065b017c8b1d2d448e8c0ea2f5e741424809be49f2c6a6261339cd0b0cf`
 | `rtlwifi/rtl8192cufw_B.bin`    | 88.2, built 12-05 17:10  | `479e5e6732b0e07cfcab4cc190b8c30465c0b7f8c0ed22d742bedd4412cbcf2a`
 | `rtlwifi/rtl8192cufw_TMSC.bin` | 88.2, built 12-05 17:12  | `c083f2db36ef33d0ffffc979aba1d40f55fa9dc38dce50f26e0108a21c080286`
+| `rtlwifi/rtl8188eufw.bin`      | 28.0, built 05-05 14:27  | `2ff74315287529dec2e50eb57d6e0c97d2116f28ae166773ccdf93b6360000c4`
 
 ## Realtek's 802.11ac Wi-Fi firmware
 
