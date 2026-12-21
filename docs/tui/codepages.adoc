@@ -79,6 +79,12 @@ for(int c = column; c < column + width; c++)
     tui_put(screen, row, c, tui_line(screen, 0xC4), t->heading);
 ----
 
+.EDIT's Open dialog in code page 850
+image::tui-codepage-850.png[]
+
+.The same dialog in code page 932, its lines in ASCII
+image::tui-codepage-932.png[]
+
 === Double-Byte Code Pages
 
 The code pages of Japan, China, Korea and Taiwan, 932, 936, 949 and 950, have more characters than a byte holds. Their

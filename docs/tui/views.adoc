@@ -215,6 +215,9 @@ int main(void)
 }
 ----
 
+.A table with headings and a scroll bar, in SYSINFO
+image::tui-views-table.png[]
+
 === Trees
 
 A tree shows nodes under nodes, as the directories of a disk are, each one's children under it and further in, joined
@@ -252,6 +255,9 @@ A program shows what belongs to the selected node beside the tree, as DEFRAG sho
 in a table: after each event it compares `selected` with the node it shows, and when they differ, it fills the table
 again.
 
+.DEFRAG's report: a tree beside a table
+image::tui-views-tree.png[]
+
 === Gauges and Graphs
 
 `tui_gauge()` draws a bar of one row that fills from the left as a value grows towards its maximum, as ScanDisk's and
@@ -278,6 +284,9 @@ void draw_load(tui_screen *screen, tui_rect rect)
               screen->theme->progress);
 }
 ----
+
+.Gauges in SYSINFO's processor benchmark
+image::tui-views-gauges.png[]
 
 === A Window of Views
 
@@ -342,3 +351,6 @@ for(;;)
 
 Drawing everything again after each event keeps the program simple: nothing on the screen is ever left as it was before
 a change. Each view draws from its structure alone, so the screen always shows what the structures hold.
+
+.SYSINFO: a table of pages and the page selected
+image::tui-views-sysinfo.png[]

@@ -90,6 +90,9 @@ click, a list scrolls with its scroll bar, and the wheel scrolls the list under 
 A program may use a second set of colours for monochrome screens, as MS-DOS's programs did with `/B`, and its own
 colours where it needs them.
 
+.EDIT, its File menu open
+image::tui-edit-file-menu.png[]
+
 === The Library's Parts
 
 The library has six parts. A program uses the ones it needs:

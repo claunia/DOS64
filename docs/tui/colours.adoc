@@ -176,6 +176,9 @@ if(!tui_dos64_open(&screen, mono ? &tui_theme_mono : &tui_theme_dos))
     return 1;
 ----
 
+.The dialog of the colour picture above, with /B
+image::tui-colours-mono.png[]
+
 === A Theme of One's Own
 
 A program with colours of its own, as MS-DOS 6's Defrag had, makes a theme of its own. The simplest way is to copy

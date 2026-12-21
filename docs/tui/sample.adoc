@@ -54,6 +54,9 @@ kbd:[Ins] adds a task, kbd:[Enter] changes the one selected, kbd:[Del] deletes i
 kbd:[F2] saves the list, kbd:[F3] opens another and kbd:[F1] lists the keys. With the mouse, a click selects a task, a
 double click changes it, the wheel scrolls the table, and a click on a key of the status bar does what the key does.
 
+.The sample program
+image::tui-sample-main.png[]
+
 === The Build File
 
 The library is built with the program: its sources are compiled with the program's own, from the `lib` directory of
@@ -150,6 +153,12 @@ disabled when the list is empty, and the View menu's two items are checked when 
 include::../../tests/sdk/tuisample/tuisample.c[tag=loop]
 ----
 
+.The Edit menu
+image::tui-sample-edit-menu.png[]
+
+.The View menu with its options checked
+image::tui-sample-view-menu.png[]
+
 === The Main Loop
 
 `run()`, above, is the program's main loop. Each time round it draws the whole screen, waits for an event, and turns
@@ -228,6 +237,9 @@ as kbd:[Enter] and kbd:[Space], it leaves to the program.
 6's programs list their keys there, as `F1=Help`; the program builds its text from the same table of keys that the
 mouse uses, as its section shows.
 
+.The sorted table
+image::tui-sample-sorted.png[]
+
 === The Dialog
 
 Adding and changing a task use the same dialog. A dialog is a `tui_dialog`, with its title, its size and its place
@@ -274,6 +286,12 @@ The date is checked by a function of the program's own:
 include::../../tests/sdk/tuisample/tuisample.c[tag=date]
 ----
 
+.Changing a task
+image::tui-sample-dialog.png[]
+
+.A date that is not one
+image::tui-sample-error.png[]
+
 === Message Boxes
 
 A message box is one call: `tui_message()` shows a title, lines of text separated by `\n`, centred, and buttons
@@ -304,6 +322,9 @@ length, which keeps the keys and their descriptions in columns:
 ----
 include::../../tests/sdk/tuisample/tuisample.c[tag=help]
 ----
+
+.The keys
+image::tui-sample-keys.png[]
 
 === Saving and Loading
 
@@ -351,6 +372,9 @@ checked as the task's dialog is:
 include::../../tests/sdk/tuisample/tuisample.c[tag=name]
 ----
 
+.Saving
+image::tui-sample-saving.png[]
+
 === The Mouse
 
 The library gives the program the mouse as events: a button pressed or let go, the pointer moved to another cell, the
@@ -394,6 +418,9 @@ include::../../tests/sdk/tuisample/tuisample.c[tag=open]
 Every function of the library takes its colours from `screen.theme`, so changing it changes all that is drawn from
 then on. The program's own drawing does the same: `draw()` takes the window's colours from the theme, never as numbers
 of its own, so it follows the theme as the library does.
+
+.On a monochrome screen
+image::tui-sample-mono.png[]
 
 === Closing
 

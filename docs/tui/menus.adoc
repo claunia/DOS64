@@ -149,6 +149,12 @@ A menu's `count` may change too: EDIT's View menu lists the files it has open, o
 `count` to the items it filled in. A menu with no item to choose, empty or of separators alone, opens with nothing
 highlighted, and kbd:[Enter] chooses nothing in it.
 
+.Disabled items in EDIT's Edit menu
+image::tui-edit-menu-disabled.png[]
+
+.A check mark in EDIT's Options menu
+image::tui-edit-options-menu.png[]
+
 === Shortcuts
 
 An item's `shortcut` is a text shown at the right of the item, such as `"Ctrl+S"` or `"F3"`, which tells the user that
@@ -183,6 +189,9 @@ The `tui_menu_opens()` function tells whether an event is one of these, so that 
 `tui_menu_run()` rather than taking it itself. It knows only the menus' letters: kbd:[Alt] with a letter that no
 title has does not open them, and the program may give such a key a meaning of its own. kbd:[F10] opens the menus
 alone: kbd:[Shift+F10], kbd:[Ctrl+F10] and kbd:[Alt+F10] are the program's keys, as other function keys are.
+
+.The menu bar after Alt: the first title highlighted, its letters marked
+image::tui-menus-alt.png[]
 
 === Running the Menus
 

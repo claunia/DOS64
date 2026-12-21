@@ -174,6 +174,9 @@ tui_frame(&screen, box, screen.theme->dialog, false, "Settings",
 tui_shadow(&screen, box);
 ----
 
+.A dialog with its frame, title and shadow
+image::tui-colours-dos.png[]
+
 === Saving and Restoring an Area
 
 A window drawn over the screen is taken away by putting back what was under it. `tui_save()` copies an area's cells
@@ -206,6 +209,9 @@ tui_status(&screen, " &F1=Help   Alt=Menus   F6=Window");
 
 A program writes the status bar again each time what it says changes, as when a dialog opens or another window takes
 the focus.
+
+.EDIT, with its status bar on the last row
+image::tui-edit-screen.png[]
 
 === The Text Cursor and Overtype
 

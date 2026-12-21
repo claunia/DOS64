@@ -1246,7 +1246,7 @@ code it describes.
         `<dos64/driver.h>` has no reference entry
   - [x] The reference's entries for memory, PCI and ACPI, interrupts, timers and the kernel's services
   - [x] The entries for devices and the console, the network, audio and USB
-- [ ] Write how to make a text-mode user interface with `lib/tui`, in AsciiDoc: opening the screen, menus,
+- [x] Write how to make a text-mode user interface with `lib/tui`, in AsciiDoc: opening the screen, menus,
       dialogs and their controls, the views (tabs, tables, trees, gauges and graphs), the keyboard and the mouse,
       MS-DOS 6's colours, code pages, and a sample program built step by step
 - [ ] The User's Guide, in AsciiDoc, in the style of the PC DOS 7 User's Guide (archive.org item `pc-dos-7.0`): a

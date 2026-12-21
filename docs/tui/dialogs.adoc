@@ -94,6 +94,9 @@ should be by default.
 A control's `kind` says what it is; the members it uses depend on it. Every control may be `disabled`: it is still
 drawn, but neither the keys nor the mouse reach it.
 
+.A dialog with a field, a list, a check box, radio buttons and buttons
+image::tui-dialogs-open.png[]
+
 ==== Labels
 
 A `TUI_LABEL` is text, its `label`, written at its row and column in the dialog's colours. An ampersand marks a letter,
@@ -175,6 +178,9 @@ away when the focus leaves it; a click in the field gives it the focus without s
 when the dialog opens is selected only when the program sets `select_all` itself, which it does when the field holds a
 value the user will usually replace. An empty field is never selected.
 
+.A field with its text selected, in CONFIGURE
+image::tui-dialogs-field-selected.png[]
+
 ==== Check Boxes
 
 A `TUI_CHECK` is `[X]` or `[ ]` and its `label`, as `checked` is true or false. kbd:[Space] changes it while it has the
@@ -221,6 +227,9 @@ is shown after `[X]` or `[ ]` as its boolean is true or false. kbd:[Space] check
 does pressing the mouse on an item's box; the program reads the array after the dialog runs. A double click in such a
 list does not press the default button. CONFIGURE lists the drivers it offers this way.
 
+.A list of check boxes in CONFIGURE
+image::tui-dialogs-checklist.png[]
+
 ==== Progress Bars
 
 A `TUI_PROGRESS` is a bar of `width` cells that shows `value` out of `maximum`: a full block in each cell done, a light
@@ -251,6 +260,9 @@ A canvas shows what the other controls hold as the user changes them: CONFIGURE'
 as COMMAND.COM would, from the field the user types it in, by giving the canvas the field's buffer as its context. The
 function draws with the library's drawing functions and stays inside its area. A canvas never has the focus, and the
 mouse does nothing on it.
+
+.A canvas showing the prompt as it is typed, in CONFIGURE
+image::tui-dialogs-canvas.png[]
 
 === The Focus
 
@@ -392,6 +404,9 @@ user can stop the work, and asks with a message box when the work needs an answe
 under it, the progress window included. The dialog must not move nor change its size until it is hidden, as hiding
 it puts the saved cells back where it is then.
 
+.A progress window
+image::tui-dialogs-progress.png[]
+
 === Error Dialogs
 
 A dialog with `error` is drawn in the error colours, white on red in MS-DOS's scheme, its letters in yellow, for a
@@ -426,6 +441,9 @@ No, and 2 for Cancel or kbd:[Esc].
 A message box shows at most 16 lines of 76 characters, and 4 buttons of at most 23 characters each; what is more is
 left out. A longer text goes in a dialog of the program's own, with a list to scroll through, as ScanDisk and PKG
 show their logs.
+
+.A message box with three buttons
+image::tui-sample-save.png[]
 
 === Checking What the User Typed
 
