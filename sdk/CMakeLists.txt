@@ -518,18 +518,25 @@ function(dos64_prepare_cmake destination)
     set_property(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${patches})
 endfunction()
 
-set(cmake_source "${DOS64_SDK_DIR}/cmake-src")
-dos64_prepare_cmake("${cmake_source}")
-dos64_add_sdk_program(cmake "${cmake_source}" bin/cmake.exe bin/ctest.exe bin/cpack.exe
-                      CMAKE_ARGS -DBUILD_TESTING=OFF -DBUILD_CursesDialog=OFF -DBUILD_QtDialog=OFF
-                                 -DCMAKE_BIN_DIR=BIN -DCMAKE_DATA_DIR=SHARE/CMAKE -DCMAKE_DOC_DIR=DOC/CMAKE
-                                 "-DCMake_DOS64_PORT=${PROJECT_SOURCE_DIR}/apps/cmake"
-                      TARGETS cmake ctest cpack)
-
 # clang, lld and LLVM's binary tools for DOS64 (D109, D115), built with the SDK as programs are and installed into
-# <build>/sdk/dev, the self-hosted SDK. TableGen and the other tools LLVM runs while it builds are built for the host,
-# as LLVM does when it cross-compiles. DOS64's threads are cooperative, so LLVM is built without them.
+# <build>/sdk/dev, the self-hosted SDK; and that SDK in \DEV on the images. CMake for DOS64 goes in \DEV only, so it is
+# built only when \DEV is.
 option(DOS64_BUILD_LLVM "Build clang, lld and the LLVM tools for DOS64" ON)
+option(DOS64_IMAGE_DEV "Put the self-hosted SDK in \\DEV on the images, with DOS64_BUILD_LLVM" ON)
+
+set(cmake_source "${DOS64_SDK_DIR}/cmake-src")
+
+if(DOS64_BUILD_LLVM AND DOS64_IMAGE_DEV)
+    dos64_prepare_cmake("${cmake_source}")
+    dos64_add_sdk_program(cmake "${cmake_source}" bin/cmake.exe bin/ctest.exe bin/cpack.exe
+                          CMAKE_ARGS -DBUILD_TESTING=OFF -DBUILD_CursesDialog=OFF -DBUILD_QtDialog=OFF
+                                     -DCMAKE_BIN_DIR=BIN -DCMAKE_DATA_DIR=SHARE/CMAKE -DCMAKE_DOC_DIR=DOC/CMAKE
+                                     "-DCMake_DOS64_PORT=${PROJECT_SOURCE_DIR}/apps/cmake"
+                          TARGETS cmake ctest cpack)
+endif()
+
+# TableGen and the other tools LLVM runs while it builds are built for the host, as LLVM does when it cross-compiles.
+# DOS64's threads are cooperative, so LLVM is built without them.
 
 if(DOS64_BUILD_LLVM)
     set(llvm_binary "${DOS64_SDK_DIR}/llvm-build")
@@ -588,8 +595,6 @@ if(DOS64_BUILD_LLVM)
     # NASM and NDISASM, ninja, clang's configuration, the sysroot's headers and libraries, the C, C++ and assembly
     # samples with a makefile and a build.ninja for them, and DEVVARS.BAT, which puts them on the PATH. It needs hard
     # disk images of 512 MiB.
-    option(DOS64_IMAGE_DEV "Put the self-hosted SDK in \\DEV on the images" ON)
-
     if(DOS64_IMAGE_DEV)
         set(dev_stamp "${DOS64_SDK_DIR}/dev-stage.stamp")
 
