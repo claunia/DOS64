@@ -1390,7 +1390,8 @@ DOS64 a computer the iPhone trusts, from what libimobiledevice and usbmuxd show 
 
 - [x] usbmux: the protocol on the iPhone's management interface (class `FF`, subclass `FE`, protocol `02`), its
       version handshake and TCP-like connections to the phone's services
-- [ ] Property lists: XML plist reading and writing in `lib/`, for lockdown's messages, with unit tests
+- [x] Property lists: XML plist reading and writing in the driver's directory (D288), for lockdown's messages, with
+      unit tests
 - [ ] Lockdown: `QueryType`, `GetValue`, and the length-prefixed plist messages to `lockdownd` on port 62078
 - [ ] Pairing keys: an RSA key for the host, and X.509 certificates for the host, its root and the device, made from
       the phone's `DevicePublicKey`, with mbedTLS

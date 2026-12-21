@@ -16,9 +16,9 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# Unit tests of IPHETH.SYS's iPhone protocols, built from the driver's own sources: usbmux.
+# Unit tests of IPHETH.SYS's iPhone protocols, built from the driver's own sources: usbmux and property lists.
 
 set(usbnet "${PROJECT_SOURCE_DIR}/drivers/net/usbnet")
 
-dos64_add_unit_test(iphone_tests SOURCES usbmux_tests.cpp "${usbnet}/usbmux.c")
+dos64_add_unit_test(iphone_tests SOURCES plist_tests.cpp usbmux_tests.cpp "${usbnet}/plist.c" "${usbnet}/usbmux.c")
 target_include_directories(iphone_tests PRIVATE "${usbnet}")
