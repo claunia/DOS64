@@ -1,0 +1,45 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the GNU General Public License, version 3 or later; see <https://www.gnu.org/licenses/>.
+
+MSCDEX on DOS64's CD drives (D267): a drive whose path is "DOS64:" and its letter gets the VDM's CDROM_Interface on
+DOS64's calls (VDM_CdromInterface, in the VDM's cdrom.cpp), so that DOS programs read the disc and play its audio
+through DOS64, and MSCDEX takes DOS64's CD drives under the letters DOS64 gave them, which need not follow each other.
+
+--- a/src/dos/dos_mscdex.cpp
++++ b/src/dos/dos_mscdex.cpp
+@@ -266,8 +266,19 @@
+ 	return 1;
+ }
+ 
++#if defined(__DOS64__)
++// A CD drive of DOS64's, for a path such as "DOS64:D"; given by the VDM.
++std::unique_ptr<CDROM_Interface> VDM_CdromInterface(const char* path);
++#endif
++
+ static std::unique_ptr<CDROM_Interface> create_cdrom_interface(const char *path)
+ {
++#if defined(__DOS64__)
++	// DOS64's CD drives, played and read through DOS64's calls.
++	if (auto cdrom_interface = VDM_CdromInterface(path)) {
++		return cdrom_interface;
++	}
++#endif
+ 	if (!local_drive_path_exists(path)) {
+ 		return {};
+ 	}
+@@ -304,7 +315,13 @@
+ {
+ 	subUnit = 0;
+ 	if ((Bitu)GetNumDrives()+1>=MSCDEX_MAX_DRIVES) return 4;
++#if defined(__DOS64__)
++	// DOS64's CD drives have the letters DOS64 gave them, which need not
++	// follow each other; they are added in order, each after the last.
++	if (false) {
++#else
+ 	if (GetNumDrives()) {
++#endif
+ 		// Error check, driveletter have to be in a row
+ 		if (dinfo[0].drive-1!=_drive && dinfo[numDrives-1].drive+1!=_drive) 
+ 			return 1;

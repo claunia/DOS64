@@ -4843,3 +4843,15 @@ its refusals, and on a real USB DVD drive with an audio CD, passed through to th
 fourteen tracks were read over USB, and a track played on the VM's HDA card, paused, resumed and stopped, the
 position moving about 75 sectors a second and the recording holding the music. CD audio in LEMU's own drives is a
 task of its own.
+
+DOS programs reach it through MSCDEX (`dosbox/vdm/cdrom.cpp`, patch 0030). DOSBox's MSCDEX answers INT 2Fh AX=15xxh and
+its device driver's requests through a `CDROM_Interface` a drive; each of DOS64's CD drives gets one of the VDM's,
+named by a path such as `DOS64:D`: the table of contents, play, pause, resume, stop, the Q channel and each channel's
+volume through `DOS64_SYS_CD_AUDIO`, sectors through `DOS64_IOCTL_READ_SECTORS` (2048 bytes each; raw sectors are not
+given), and the tray through `DOS64_IOCTL_REMOVE_DISK` and START STOP UNIT. MSCDEX asks for the table of contents a
+track at a time, so the interface keeps it for a second. MSCDEX takes DOS64's CD drives under the letters DOS64 gave
+them, which need not follow each other, as they did under MSCDEX. A stopped player tells where it stopped, the
+range's end when it played to it, as a drive's Q channel does, rather than where the range began. A CD drive whose
+disc has no file system, as a CD of music alone, is mounted in the VDM all the same, its kind taken from its device.
+A DOS program played a track of a real USB drive's CD through MSCDEX's requests: PLAY AUDIO, the Q channel moving a
+second at a time, STOP pausing it with the audio status's paused bit, RESUME playing to the range's end.

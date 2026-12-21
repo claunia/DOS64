@@ -54,6 +54,12 @@ GeneralUser GS sound font; other .SF2 sound fonts can be copied into
 \DOS64\VDM\SOUNDFONTS and named with soundfont = in [fluidsynth]. MIXER's
 VDM tab changes the sound cards for every program.
 
+CD audio:
+DOS64's CD drives are MSCDEX's too, under the letters DOS64 gave them, so
+games that play their music from the disc play it: through the sound card,
+at the CD volume MIXER sets, or by the drive when it cannot read its audio
+sectors. A CD of music alone is a drive like the others.
+
 Gravis Ultrasound: [gus] gus = on adds one, and programs then see
 ULTRASND=240,3,3,5,5 and ULTRADIR=C:\ULTRASND. Programs that play MIDI
 through it, and some games, need the Ultrasound's instrument patches,

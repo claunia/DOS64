@@ -1292,7 +1292,7 @@ List: each task names the interrupt functions it comes from, whose entries are r
         READ CD and played on the sound card in a stream of the kernel's, mixed with the rest at the CD volume; the
         drive's PLAY AUDIO MSF, PAUSE/RESUME, STOP and READ SUB-CHANNEL play it where they cannot be read or no sound
         card is loaded (D267). Unit tests with a simulated drive; the SDK's documentation
-  - [ ] The VDM: MSCDEX's audio requests on DOS64's CD drives (IOCTL input and output's audio status, table of
+  - [x] The VDM: MSCDEX's audio requests on DOS64's CD drives (IOCTL input and output's audio status, table of
         contents, Q channel and volume, and the play, stop and resume requests of INT 2Fh AX=1510h), through DOSBox's
         MSCDEX by a `CDROM_Interface` of DOS64's
   - [ ] A CD player program: tracks, play, pause, stop, next and previous, the position and the volume, on lib/tui,

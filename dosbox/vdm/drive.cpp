@@ -28,12 +28,15 @@
 
 #include "drive.h"
 
+#include "cdrom.h"
 #include "critical.h"
 
 #include "dos/dos.h"
+#include "dos/dos_mscdex.h"
 #include "dos/dos_system.h"
 #include "hardware/memory.h"
 #include "misc/cross.h"
+#include "misc/logging.h"
 
 #include <dos64/dos64.h>
 
@@ -533,6 +536,8 @@ bool VDM_MountDrive(uint8_t drive)
 
 void VDM_UnmountDrive(uint8_t drive)
 {
+    if(MSCDEX_HasDrive(static_cast<char>('A' + drive))) MSCDEX_RemoveDrive(static_cast<char>('A' + drive));
+
     if(VDM_IsDos64Drive(drive)) Drives.at(drive).reset();
 }
 
@@ -559,6 +564,18 @@ void VDM_MountDrives()
         }
 
         Drives.at(index) = std::make_shared<Dos64Drive>(letter, info);
+
+        // A CD drive is MSCDEX's too: its audio and sectors go through DOS64's (D267).
+        if(info.kind == DOS64_DRIVE_CDROM)
+        {
+            char    path[8];
+            uint8_t sub_unit;
+
+            VDM_CdromPath(letter, path);
+
+            if(const int error = MSCDEX_AddDrive(letter, path, sub_unit); error)
+                LOG_MSG("VDM: %c: is not MSCDEX's, error %d", letter, error);
+        }
 
         if(result >= 0) follow_directory(*Drives.at(index), letter);
         mem_writeb(RealToPhysical(dos.tables.mediaid) + index * 9, Drives.at(index)->GetMediaByte());
