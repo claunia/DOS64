@@ -14,6 +14,7 @@ E1000E.SYS    Intel 8257x gigabit (82571 to 82574, 82583)     PCI Express
 EEPRO100.SYS  Intel EtherExpress PRO/100 (8255x, 82562)       PCI
 IGB.SYS       Intel 82575, 82576, 82580, I350, I210/I211      PCI Express
 IPHETH.SYS    iPhone USB tethering                            USB
+IWX.SYS       Intel Wi-Fi 6 AX200, Wi-Fi 6E AX210 (scans)     PCI Express
 NE2000.SYS    NE2000 and clones (Realtek RTL8029 and others)  PCI, ISA
 PCNET.SYS     AMD PCnet-PCI, Am79C970 to Am79C978             PCI
 RHINE.SYS     VIA Rhine, Rhine-II, Rhine-III                  PCI
@@ -65,15 +66,18 @@ lines are written by hand.
 The drivers use a single queue in each direction, copy frames in and out
 of buffers of their own, and do no checksum or segmentation offloads.
 
-RTL8XXXU.SYS and RTW88.SYS, Wi-Fi drivers, cannot join a network yet:
-their adapters are Wi-Fi devices of DOS64's, which scan for the networks in
-range for the programs that ask, but no network interfaces.
+RTW88.SYS and IWX.SYS, Wi-Fi drivers, cannot join a network yet: each of
+their cards is a Wi-Fi device of DOS64's, which scans for the networks in
+range for the programs that ask, but no network interface. RTL8XXXU.SYS
+joins open and WPA2-Personal networks, and its adapter then becomes a
+network interface.
 
 SMB.SYS, FTP, TELNET, PING and other network programs need a card's driver
 loaded first.
 
 Related: <E1000.SYS>, <RTL8139.SYS>, <3C905.SYS>, <NE2000.SYS>,
-<VIRTIO.SYS>, <USBNET.SYS>, <RTL8XXXU.SYS>, <RTW88.SYS>, <IPCONFIG>,
+<VIRTIO.SYS>, <USBNET.SYS>, <RTL8XXXU.SYS>, <RTW88.SYS>, <IWX.SYS>,
+<IPCONFIG>,
 <SMB.SYS>, <INSTALLHW>, <DEVICE>, <DEVLOAD>
 .page Examples
   DEVICE=C:\DOS64\E1000.SYS

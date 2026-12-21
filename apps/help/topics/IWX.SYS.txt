@@ -1,0 +1,57 @@
+.topic IWX.SYS
+.title Intel Wi-Fi 6 AX200 and Wi-Fi 6E AX210 driver
+IWX.SYS takes Intel's Wi-Fi 6 AX200 (8086:2723) and Wi-Fi 6E AX210
+(8086:2725) cards, on PCI Express or in an M.2 slot. It does not take the
+AX201 and AX211, which are built into Intel's processors' chipsets.
+
+Each card brought up becomes a Wi-Fi device of DOS64's, named WLAN0, WLAN1
+and on, which DOS64 itself drives: it scans the channels of 2.4 GHz and
+5 GHz for the networks in range, sending a probe request on each channel
+that allows one, and keeps the networks heard, with their name, address,
+channel, signal and security, for programs to list. It scans once as the
+driver loads, and again whenever a program asks. The 6 GHz channels of the
+AX210 are not used. It cannot join a network yet, and the card is not a
+network interface.
+
+Syntax (in CONFIG.SYS, or after DEVLOAD):
+
+  DEVICE=[drive:][path]IWX.SYS [/Q]
+
+  /Q  Does not announce the driver nor the cards; they still go in the
+      system's log.
+.page Notes
+For each card, the driver tells its model, its hardware revision and its
+radio. It then loads the card's microcode, which the card starts itself,
+reads the card's address and the channels it may use where it is, and
+gives the card to DOS64 as a Wi-Fi device, whose name and address it
+shows.
+
+The microcode comes from \DOS64\FIRMWARE\iwlwifi, with Intel's licence
+beside it: iwlwifi-cc-a0-77.ucode for the AX200, and
+iwlwifi-ty-a0-gf-a0-77.ucode with iwlwifi-ty-a0-gf-a0.pnvm, the card's
+platform settings, for the AX210. A few AX210s, of a different chip,
+need iwlwifi-so-a0-gf-a0-77.ucode, which DOS64 does not include: the
+driver names the file it looks for.
+
+Each step of the set-up goes in the system's log, with the registers and
+the microcode's answers that tell how it went, the first frames received
+and the first frames sent. Each scan goes there too: on each channel,
+whether the probe request went out and what was heard, then every network
+found. When a step fails, the driver says so, leaves the card stopped, and
+does not stay loaded unless another card came up.
+
+A card switched off by the computer's wireless switch is not started.
+
+The driver is ported from OpenBSD's iwx driver. Scanning is all it does in
+this version: joining networks, WPA and the card's place among the network
+interfaces are to come.
+
+Related: <NETDRIVERS>, <RTL8XXXU.SYS>, <INSTALLHW>, <DEVICE>, <DEVLOAD>
+.page Examples
+  DEVICE=C:\DOS64\IWX.SYS
+    Takes the Intel Wi-Fi cards, each a Wi-Fi device that scans for the
+    networks in range as the driver loads.
+
+  DEVLOAD C:\DOS64\IWX.SYS /Q
+    Loads the driver from the command line, without announcing it nor its
+    cards.

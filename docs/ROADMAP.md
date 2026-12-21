@@ -1459,7 +1459,8 @@ licenses.
 - [ ] Wi-Fi over USB: a driver for Realtek's RTL8811CU (`0bda:c811`, 802.11ac, one stream), with linux-firmware's
       `rtw88` firmware for it
 - [ ] Wi-Fi on PCI Express: Intel's AX200/AX210 family (`8086:2725`, seen on real hardware), with linux-firmware's
-      iwlwifi microcode
+      iwlwifi microcode, in `IWX.SYS`, ported from OpenBSD's `iwx` (D293): the AX200 and AX210 brought up (microcode,
+      ALIVE, platform NVM, NVM and channels) and listening for the 802.11 layer's scan, to be tried on real hardware
 
 **Exit criteria:** on real hardware, each of the adapters lists the networks in range, joins a WPA2 and a WPA3
 network from `NET` and from `NET.CFG` when DOS64 starts, gets an address by DHCP and answers PING; `IPCONFIG` shows

@@ -1,0 +1,2329 @@
+// SPDX-License-Identifier: ISC AND BSD-3-Clause
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2014, 2016 genua gmbh <info@genua.de>
+ *   Author: Stefan Sperling <stsp@openbsd.org>
+ * Copyright (c) 2014 Fixup Software Ltd.
+ * Copyright (c) 2017, 2019, 2020 Stefan Sperling <stsp@openbsd.org>
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * Permission to use, copy, modify, and distribute this software for any
+ * purpose with or without fee is hereby granted, provided that the above
+ * copyright notice and this permission notice appear in all copies.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+ * WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+ * MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ * ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+ * WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ * ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+ * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+ *
+ * Based on BSD-licensed source modules in the Linux iwlwifi driver, which were used as the reference documentation
+ * for OpenBSD's implementation, under this licence:
+ *
+ * Copyright(c) 2017 Intel Deutschland GmbH
+ * Copyright(c) 2018 - 2019 Intel Corporation
+ * All rights reserved.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions
+ * are met:
+ *
+ *  * Redistributions of source code must retain the above copyright
+ *    notice, this list of conditions and the following disclaimer.
+ *  * Redistributions in binary form must reproduce the above copyright
+ *    notice, this list of conditions and the following disclaimer in
+ *    the documentation and/or other materials provided with the
+ *    distribution.
+ *  * Neither the name Intel Corporation nor the names of its
+ *    contributors may be used to endorse or promote products derived
+ *    from this software without specific prior written permission.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+ * "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+ * LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+ * A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+ * OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+ * SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+ * LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+ * DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+ * THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+ * (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+ * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ */
+/**
+ * @file iwx.c
+ * @brief IWX.SYS: Intel's Wi-Fi 6 AX200 and Wi-Fi 6E AX210 on PCI Express, Wi-Fi devices of the kernel's 802.11 layer.
+ *
+ * Ported from OpenBSD's iwx(4) (if_iwx.c 1.230, if_iwxreg.h 1.75, if_iwxvar.h, ISC licence, by Stefan Sperling, genua
+ * and Fixup Software, on Intel's BSD-licensed iwlwifi modules) to DOS64's driver interface, for the discrete AX200
+ * (8086:2723) and AX210 (8086:2725): the device's identification and its microcode file (fw.c), iwx_start_hw() and
+ * the power-up it runs (iwx_prepare_card_hw(), iwx_apm_init(), the MSI-X causes), the rings, the context information
+ * through which the device loads its microcode itself, iwx_ctxt_info_init() for the AX200 and
+ * iwx_ctxt_info_gen3_init() with the image loader and the platform NVM for the AX210, the ALIVE notification, the
+ * commands, iwx_run_init_mvm_ucode() and iwx_nvm_get() (nvm.c), iwx_init_hw()'s commands, and iwx_rx_pkt() for the
+ * packets the firmware writes. Linux's iwlwifi, GPL-2.0 or BSD-3-Clause, was not read: iwx is the only source.
+ *
+ * The 802.11 layer scans by tuning the device and sending a probe request on each channel (D290); Intel's firmware
+ * scans by itself, which the layer has no call for. IWX.SYS makes the device a listener instead, as iwx does in
+ * monitor mode: a PHY context on the channel, a MAC context of the listener type taking every frame, their binding,
+ * the monitor's station and its queue, by which frames are sent. Tuning modifies the PHY context; changing band moves
+ * the binding to the other band's LMAC when the firmware has one for each (D293).
+ *
+ * The interrupt only takes the device's causes and leaves the work to deferred work, which hands the frames received
+ * to the layer; a command waits for its answer by reading the receive ring itself, so that it needs no interrupt.
+ * Each step of the bring-up is logged with the registers that tell how it went, so that one run on real hardware
+ * shows where it stops.
+ *
+ * Left out: the AX201 and AX211 (integrated, they need their SoC's settings), the Bz devices, MSI without MSI-X (the
+ * ICT table is not used: the causes are read from their registers), the firmware's debug destination and its error
+ * dumps but for the error's name, joining a network, keys and data frames, block acknowledgements, rate scaling,
+ * power saving, the firmware's own scan, statistics, temperature and RF kill but for logging, and stopping the device.
+ */
+
+#include <dos64/driver.h>
+#include <stdarg.h>
+#include <string.h>
+
+#include "iwx.h"
+
+#define DEVICES_MAX   2
+#define RX_RING       IWX_RX_MQ_RING_COUNT_DOS64
+#define RBUF_SIZE     4096
+#define TX_RING       IWX_DEFAULT_QUEUE_SIZE
+#define TX_QUEUES     2  ///< The command queue and the monitor's.
+#define FIRMWARE_MAX  (4 * 1024 * 1024)
+#define PNVM_MAX      (1024 * 1024)
+#define CMD_TIMEOUT   2000  ///< Milliseconds a command's answer is waited for.
+#define FRAMES_SHOWN  8     ///< The first frames received go in the log.
+#define SENT_SHOWN    16    ///< And the first frames sent, and their status.
+#define UNKNOWN_SHOWN 16    ///< And the first notifications not handled.
+#define TX_PAYLOAD    2048  ///< A frame's body, after its header, sent from the monitor's queue.
+#define TX_HIMARK     224   ///< if_iwxvar.h's IWX_TX_RING_HIMARK: frames queued before the queue counts as full.
+
+#define IWX_RX_MQ_RING_COUNT_DOS64 512  ///< if_iwxvar.h's IWX_RX_MQ_RING_COUNT, IWX_MQ_RX_TABLE_SIZE.
+
+/// The driver's flags of what the firmware said it finished, if_iwxvar.h's.
+#define INIT_COMPLETE 0x01
+#define PNVM_COMPLETE 0x04
+
+typedef struct
+{
+    void    *vaddr;
+    uint64_t paddr;
+    size_t   size;
+} dma;
+
+typedef struct
+{
+    dma      desc, cmd, bc, payload;
+    unsigned cur, cur_hw, queued;
+    bool     narrow[TX_RING];  ///< A command of group 0, sent in the long group.
+} tx_ring;
+
+typedef struct
+{
+    char              name[24];
+    uint32_t          pci;
+    dos64_pci_info    info;
+    volatile uint8_t *mmio;
+    uint64_t          mmio_size;
+    const iwx_device *dev;
+    int               family;
+    uint32_t          hw_rev, hw_rf_id, crf_id, cnv_id;
+    uint32_t          umac_prph_offset, max_tfd_queue_size, mac_addr_from_csr;
+    uint16_t          pcie_cap;
+    bool              ltr_enabled;
+    bool              msix;
+    int               nic_locks;
+    uint32_t          intmask, fh_mask, hw_mask, fh_init_mask, hw_init_mask;
+
+    uint8_t     *fw_file;
+    size_t       fw_size;
+    iwx_firmware fw;
+    uint8_t     *pnvm_file;
+    size_t       pnvm_size;
+
+    dma      ctxt_info, prph_scratch, prph_info, iml;
+    dma      fw_dram[IWX_SECTIONS_MAX];
+    unsigned fw_dram_count;
+    dma      paging[IWX_SECTIONS_MAX];
+    unsigned paging_count;
+    dma      pnvm_dma, pnvm_seg[IWX_MAX_DRAM_ENTRY];
+    unsigned pnvm_segs;
+    uint32_t pnvm_total, pnvm_version;
+
+    tx_ring  txq[TX_QUEUES];
+    dma      rx_free, rx_stat, rx_used, rx_buf[RX_RING];
+    unsigned rx_cur;
+
+    // What the interrupt took, for deferred work: CSR_INT and FH_INT_STATUS, or the MSI-X causes.
+    uint32_t pend_int, pend_fh;
+    bool     service_queued, in_service;
+    int      timer;
+
+    // The command waited for.
+    int     wait_idx;
+    bool    cmd_done;
+    uint8_t resp[RBUF_SIZE];
+    size_t  resp_len;
+    bool    resp_failed;
+
+    bool      alive_seen;
+    iwx_alive alive;
+    uint32_t  init_complete;
+    bool      dead, rfkill;
+
+    iwx_nvm            nvm;
+    uint8_t            mac[6];
+    iwx_channel        channels[IWX_CHANNELS_MAX];
+    dos64_wifi_channel wifi_channels[IWX_CHANNELS_MAX];
+    unsigned           channel_count;
+    int                rate_n_flags_version;
+    bool               listening;
+    unsigned           channel;
+
+    dos64_wifi_device wifi;
+    bool              registered;
+    unsigned          frames, frames_shown, dropped, sent, sent_shown, tx_failed, unknown_shown;
+} iwx_softc;
+
+static iwx_softc *devices[DEVICES_MAX];
+static bool       quiet;
+
+/// The log.
+
+static void trace(const iwx_softc *sc, const char *format, ...) __attribute__((format(printf, 2, 3)));
+
+static void trace(const iwx_softc *sc, const char *format, ...)
+{
+    char    line[200];
+    va_list arguments;
+
+    va_start(arguments, format);
+    dos64k_vformat(line, sizeof(line), format, arguments);
+    va_end(arguments);
+    dos64k_log("iwx: %s: %s", sc->name, line);
+}
+
+/** A line on the console, unless /Q, and in the log. */
+static void say(const iwx_softc *sc, const char *format, ...) __attribute__((format(printf, 2, 3)));
+
+static void say(const iwx_softc *sc, const char *format, ...)
+{
+    char    line[200];
+    va_list arguments;
+
+    va_start(arguments, format);
+    dos64k_vformat(line, sizeof(line), format, arguments);
+    va_end(arguments);
+
+    if(quiet)
+        dos64k_log("iwx: %s: %s", sc->name, line);
+    else
+        dos64k_print("IWX.SYS: %s: %s", sc->name, line);
+}
+
+/// Registers: if_iwxreg.h's IWX_READ() and its kin, and DELAY().
+
+static uint32_t READ(iwx_softc *sc, uint32_t reg) { return *(volatile uint32_t *)(sc->mmio + reg); }
+
+static void WRITE(iwx_softc *sc, uint32_t reg, uint32_t value)
+{
+    // What was written to DMA memory is there before the device is told.
+    __atomic_thread_fence(__ATOMIC_SEQ_CST);
+    *(volatile uint32_t *)(sc->mmio + reg) = value;
+}
+
+static void WRITE_1(iwx_softc *sc, uint32_t reg, uint8_t value)
+{
+    __atomic_thread_fence(__ATOMIC_SEQ_CST);
+    *(volatile uint8_t *)(sc->mmio + reg) = value;
+}
+
+static void SETBITS(iwx_softc *sc, uint32_t reg, uint32_t mask) { WRITE(sc, reg, READ(sc, reg) | mask); }
+
+static void CLRBITS(iwx_softc *sc, uint32_t reg, uint32_t mask) { WRITE(sc, reg, READ(sc, reg) & ~mask); }
+
+static inline uint8_t inb(uint16_t port)
+{
+    uint8_t value;
+
+    __asm__ volatile("inb %1, %0" : "=a"(value) : "Nd"(port));
+    return value;
+}
+
+/** Waits @p us microseconds: about one for each read of port 80h, and whole milliseconds from 1 ms. */
+static void DELAY(uint32_t us)
+{
+    if(us >= 1000)
+    {
+        uint64_t until = dos64k_ticks() + (us + 999) / 1000;
+
+        while(dos64k_ticks() < until) __asm__ volatile("pause");
+
+        return;
+    }
+
+    for(uint32_t i = 0; i < us; i++) (void)inb(0x80);
+}
+
+/** iwx_poll_bit(): whether @p reg's @p mask bits became @p bits within @p timo microseconds. */
+static bool poll_bit(iwx_softc *sc, uint32_t reg, uint32_t bits, uint32_t mask, int timo)
+{
+    for(;;)
+    {
+        if((READ(sc, reg) & mask) == (bits & mask)) return true;
+
+        if(timo < 10) return false;
+
+        timo -= 10;
+        DELAY(10);
+    }
+}
+
+/// The periphery's registers, through the HBUS: iwx_read_prph() and its kin.
+
+static uint32_t prph_mask(iwx_softc *sc) { return sc->family >= IWX_FAMILY_AX210 ? 0x00FFFFFF : 0x000FFFFF; }
+
+static uint32_t read_prph(iwx_softc *sc, uint32_t addr)
+{
+    WRITE(sc, IWX_HBUS_TARG_PRPH_RADDR, (addr & prph_mask(sc)) | 3u << 24);
+    return READ(sc, IWX_HBUS_TARG_PRPH_RDAT);
+}
+
+static void write_prph(iwx_softc *sc, uint32_t addr, uint32_t value)
+{
+    WRITE(sc, IWX_HBUS_TARG_PRPH_WADDR, (addr & prph_mask(sc)) | 3u << 24);
+    WRITE(sc, IWX_HBUS_TARG_PRPH_WDAT, value);
+}
+
+static uint32_t read_umac_prph(iwx_softc *sc, uint32_t addr) { return read_prph(sc, addr + sc->umac_prph_offset); }
+
+static void write_umac_prph(iwx_softc *sc, uint32_t addr, uint32_t value)
+{ write_prph(sc, addr + sc->umac_prph_offset, value); }
+
+/** iwx_nic_lock(): keeps the MAC awake for the periphery's registers. */
+static bool nic_lock(iwx_softc *sc)
+{
+    if(sc->nic_locks > 0)
+    {
+        sc->nic_locks++;
+        return true;
+    }
+
+    SETBITS(sc, IWX_CSR_GP_CNTRL, IWX_CSR_GP_CNTRL_REG_FLAG_MAC_ACCESS_REQ);
+    DELAY(2);
+
+    if(poll_bit(sc, IWX_CSR_GP_CNTRL, IWX_CSR_GP_CNTRL_REG_VAL_MAC_ACCESS_EN,
+                IWX_CSR_GP_CNTRL_REG_FLAG_MAC_CLOCK_READY | IWX_CSR_GP_CNTRL_REG_FLAG_GOING_TO_SLEEP, 150000))
+    {
+        sc->nic_locks++;
+        return true;
+    }
+
+    trace(sc, "acquiring the device failed (GP_CNTRL %08X)", READ(sc, IWX_CSR_GP_CNTRL));
+    return false;
+}
+
+static void nic_unlock(iwx_softc *sc)
+{
+    if(sc->nic_locks > 0 && --sc->nic_locks == 0)
+        CLRBITS(sc, IWX_CSR_GP_CNTRL, IWX_CSR_GP_CNTRL_REG_FLAG_MAC_ACCESS_REQ);
+}
+
+/** iwx_read_mem(): @p dwords words of the device's memory at @p addr. */
+static bool read_mem(iwx_softc *sc, uint32_t addr, uint32_t *values, unsigned dwords)
+{
+    if(!nic_lock(sc)) return false;
+
+    WRITE(sc, IWX_HBUS_TARG_MEM_RADDR, addr);
+
+    for(unsigned i = 0; i < dwords; i++) values[i] = READ(sc, IWX_HBUS_TARG_MEM_RDAT);
+
+    nic_unlock(sc);
+    return true;
+}
+
+/// DMA memory: iwx_dma_contig_alloc(), page aligned, which is aligned enough for every ring.
+
+static bool dma_alloc(dma *d, size_t size)
+{
+    d->vaddr = dos64k_dma_alloc(size, &d->paddr);
+    d->size  = d->vaddr ? size : 0;
+    return d->vaddr != NULL;
+}
+
+static void dma_free(dma *d)
+{
+    if(d->vaddr) dos64k_dma_free(d->vaddr, d->size);
+
+    d->vaddr = NULL;
+    d->size  = 0;
+}
+
+/// The rings: iwx_alloc_rx_ring(), iwx_update_rx_desc() and iwx_alloc_tx_ring().
+
+static void update_rx_desc(iwx_softc *sc, unsigned idx)
+{
+    if(sc->family >= IWX_FAMILY_AX210)
+    {
+        struct iwx_rx_transfer_desc *desc = sc->rx_free.vaddr;
+
+        desc[idx].rbid = (uint16_t)idx;
+        desc[idx].addr = sc->rx_buf[idx].paddr;
+    }
+    else
+        ((uint64_t *)sc->rx_free.vaddr)[idx] = sc->rx_buf[idx].paddr | (idx & 0x0FFF);
+}
+
+static bool alloc_rx_ring(iwx_softc *sc)
+{
+    bool   gen3 = sc->family >= IWX_FAMILY_AX210;
+    size_t free = gen3 ? sizeof(struct iwx_rx_transfer_desc) : sizeof(uint64_t);
+    size_t stat = gen3 ? sizeof(uint16_t) : sizeof(struct iwx_rb_status);
+    size_t used = gen3 ? sizeof(struct iwx_rx_completion_desc) : sizeof(uint32_t);
+
+    if(!dma_alloc(&sc->rx_free, free * RX_RING) || !dma_alloc(&sc->rx_stat, stat) ||
+       !dma_alloc(&sc->rx_used, used * RX_RING))
+        return false;
+
+    for(unsigned i = 0; i < RX_RING; i++)
+    {
+        if(!dma_alloc(&sc->rx_buf[i], RBUF_SIZE)) return false;
+
+        update_rx_desc(sc, i);
+    }
+
+    return true;
+}
+
+static bool alloc_tx_ring(iwx_softc *sc, unsigned qid)
+{
+    tx_ring *ring = &sc->txq[qid];
+    size_t bc = sc->family >= IWX_FAMILY_AX210 ? sizeof(struct iwx_gen3_bc_tbl_entry) * IWX_TFD_QUEUE_BC_SIZE_GEN3_AX210
+                                               : sizeof(struct iwx_agn_scd_bc_tbl);
+
+    return dma_alloc(&ring->desc, TX_RING * sizeof(struct iwx_tfh_tfd)) && dma_alloc(&ring->bc, bc) &&
+           dma_alloc(&ring->cmd, TX_RING * sizeof(struct iwx_device_cmd)) &&
+           (qid == 0 || dma_alloc(&ring->payload, TX_RING * TX_PAYLOAD));
+}
+
+/// Interrupts: iwx_intr() and iwx_intr_msix() split in two, the causes taken in the interrupt, the work deferred.
+
+static void service(iwx_softc *sc);
+
+static void service_work(void *context)
+{
+    iwx_softc *sc = context;
+
+    __atomic_store_n(&sc->service_queued, false, __ATOMIC_SEQ_CST);
+    service(sc);
+}
+
+/** Takes the device's causes, acknowledging them, into the pending ones: false when it asks for nothing. */
+static bool collect(iwx_softc *sc)
+{
+    uint32_t r1, r2;
+
+    if(sc->msix)
+    {
+        r1 = READ(sc, IWX_CSR_MSIX_FH_INT_CAUSES_AD);
+        r2 = READ(sc, IWX_CSR_MSIX_HW_INT_CAUSES_AD);
+
+        if(r1 == 0xFFFFFFFF || (r1 == 0 && r2 == 0)) return false;
+
+        WRITE(sc, IWX_CSR_MSIX_FH_INT_CAUSES_AD, r1);
+        WRITE(sc, IWX_CSR_MSIX_HW_INT_CAUSES_AD, r2);
+    }
+    else
+    {
+        r1 = READ(sc, IWX_CSR_INT);
+
+        if(r1 == 0xFFFFFFFF || (r1 & 0xFFFFFFF0) == 0xA5A5A5A0) return false;
+
+        r2 = READ(sc, IWX_CSR_FH_INT_STATUS);
+
+        if(r1 == 0 && r2 == 0) return false;
+
+        WRITE(sc, IWX_CSR_INT, r1 | ~sc->intmask);
+        WRITE(sc, IWX_CSR_FH_INT_STATUS, r2);
+    }
+
+    __atomic_fetch_or(&sc->pend_int, r1, __ATOMIC_SEQ_CST);
+    __atomic_fetch_or(&sc->pend_fh, r2, __ATOMIC_SEQ_CST);
+    return true;
+}
+
+static void interrupt(void *context)
+{
+    iwx_softc *sc = context;
+    bool       got;
+
+    if(sc->msix)
+    {
+        got = collect(sc);
+
+        // The device masked the vector as it raised it: unmasked again, iwx_intr_msix()'s end.
+        WRITE(sc, IWX_CSR_MSIX_AUTOMASK_ST_AD, 1);
+    }
+    else
+    {
+        WRITE(sc, IWX_CSR_INT_MASK, 0);
+        got = collect(sc);
+        WRITE(sc, IWX_CSR_INT_MASK, sc->intmask);
+    }
+
+    if(got && !__atomic_exchange_n(&sc->service_queued, true, __ATOMIC_SEQ_CST) && !dos64k_defer(service_work, sc))
+        __atomic_store_n(&sc->service_queued, false, __ATOMIC_SEQ_CST);
+}
+
+/** A backstop, should no interrupt come: the causes and the receive ring every 20 ms. */
+static void tick(void *context)
+{
+    iwx_softc *sc = context;
+
+    collect(sc);
+    service(sc);
+}
+
+static void enable_interrupts(iwx_softc *sc)
+{
+    if(!sc->msix)
+    {
+        sc->intmask = IWX_CSR_INI_SET_MASK;
+        WRITE(sc, IWX_CSR_INT_MASK, sc->intmask);
+    }
+    else
+    {
+        // In MSI-X, a cause is enabled while its mask bit is clear.
+        sc->hw_mask = sc->hw_init_mask;
+        sc->fh_mask = sc->fh_init_mask;
+        WRITE(sc, IWX_CSR_MSIX_FH_INT_MASK_AD, ~sc->fh_mask);
+        WRITE(sc, IWX_CSR_MSIX_HW_INT_MASK_AD, ~sc->hw_mask);
+    }
+}
+
+static void enable_fwload_interrupt(iwx_softc *sc)
+{
+    if(!sc->msix)
+    {
+        sc->intmask = IWX_CSR_INT_BIT_ALIVE | IWX_CSR_INT_BIT_FH_RX;
+        WRITE(sc, IWX_CSR_INT_MASK, sc->intmask);
+    }
+    else
+    {
+        // The FH causes all, for the ALIVE notification.
+        WRITE(sc, IWX_CSR_MSIX_HW_INT_MASK_AD, ~(uint32_t)IWX_MSIX_HW_INT_CAUSES_REG_ALIVE);
+        sc->hw_mask = IWX_MSIX_HW_INT_CAUSES_REG_ALIVE;
+        WRITE(sc, IWX_CSR_MSIX_FH_INT_MASK_AD, ~sc->fh_init_mask);
+        sc->fh_mask = sc->fh_init_mask;
+    }
+}
+
+static void disable_interrupts(iwx_softc *sc)
+{
+    if(!sc->msix)
+    {
+        WRITE(sc, IWX_CSR_INT_MASK, 0);
+        WRITE(sc, IWX_CSR_INT, ~0u);
+        WRITE(sc, IWX_CSR_FH_INT_STATUS, ~0u);
+    }
+    else
+    {
+        WRITE(sc, IWX_CSR_MSIX_FH_INT_MASK_AD, sc->fh_init_mask);
+        WRITE(sc, IWX_CSR_MSIX_HW_INT_MASK_AD, sc->hw_init_mask);
+    }
+}
+
+static void enable_rfkill_int(iwx_softc *sc)
+{
+    if(!sc->msix)
+    {
+        sc->intmask = IWX_CSR_INT_BIT_RF_KILL;
+        WRITE(sc, IWX_CSR_INT_MASK, sc->intmask);
+    }
+    else
+    {
+        WRITE(sc, IWX_CSR_MSIX_FH_INT_MASK_AD, sc->fh_init_mask);
+        WRITE(sc, IWX_CSR_MSIX_HW_INT_MASK_AD, ~(uint32_t)IWX_MSIX_HW_INT_CAUSES_REG_RF_KILL);
+        sc->hw_mask = IWX_MSIX_HW_INT_CAUSES_REG_RF_KILL;
+    }
+
+    SETBITS(sc, IWX_CSR_GP_CNTRL, IWX_CSR_GP_CNTRL_REG_FLAG_RFKILL_WAKE_L1A_EN);
+}
+
+/** iwx_check_rfkill(): whether the radio is switched off, its bit being clear then. */
+static bool check_rfkill(iwx_softc *sc)
+{
+    sc->rfkill = !(READ(sc, IWX_CSR_GP_CNTRL) & IWX_CSR_GP_CNTRL_REG_FLAG_HW_RF_KILL_SW);
+    return sc->rfkill;
+}
+
+/** iwx_conf_msix_hw(): every cause on vector 0, the one the kernel set. */
+static void conf_msix_hw(iwx_softc *sc)
+{
+    if(!sc->msix)
+    {
+        // Newer chips start in MSI-X.
+        if(nic_lock(sc))
+        {
+            write_umac_prph(sc, IWX_UREG_CHICK, IWX_UREG_CHICK_MSI_ENABLE);
+            nic_unlock(sc);
+        }
+
+        return;
+    }
+
+    if(nic_lock(sc))
+    {
+        write_umac_prph(sc, IWX_UREG_CHICK, IWX_UREG_CHICK_MSIX_ENABLE);
+        nic_unlock(sc);
+    }
+
+    WRITE(sc, IWX_CSR_MSIX_FH_INT_MASK_AD, ~0u);
+    WRITE(sc, IWX_CSR_MSIX_HW_INT_MASK_AD, ~0u);
+
+    // The receive queues, then the other causes.
+    WRITE_1(sc, IWX_CSR_MSIX_RX_IVAR(0), IWX_MSIX_NON_AUTO_CLEAR_CAUSE);
+    WRITE_1(sc, IWX_CSR_MSIX_RX_IVAR(1), IWX_MSIX_NON_AUTO_CLEAR_CAUSE);
+    CLRBITS(sc, IWX_CSR_MSIX_FH_INT_MASK_AD, IWX_MSIX_FH_INT_CAUSES_Q0 | IWX_MSIX_FH_INT_CAUSES_Q1);
+
+    static const uint8_t causes[] = {
+        IWX_MSIX_IVAR_CAUSE_D2S_CH0_NUM,    IWX_MSIX_IVAR_CAUSE_D2S_CH1_NUM, IWX_MSIX_IVAR_CAUSE_S2D,
+        IWX_MSIX_IVAR_CAUSE_FH_ERR,         IWX_MSIX_IVAR_CAUSE_REG_ALIVE,   IWX_MSIX_IVAR_CAUSE_REG_WAKEUP,
+        IWX_MSIX_IVAR_CAUSE_REG_RESET_DONE, IWX_MSIX_IVAR_CAUSE_REG_CT_KILL, IWX_MSIX_IVAR_CAUSE_REG_RF_KILL,
+        IWX_MSIX_IVAR_CAUSE_REG_PERIODIC,   IWX_MSIX_IVAR_CAUSE_REG_SW_ERR,  IWX_MSIX_IVAR_CAUSE_REG_SW_ERR_V2,
+        IWX_MSIX_IVAR_CAUSE_REG_SCD,        IWX_MSIX_IVAR_CAUSE_REG_FH_TX,   IWX_MSIX_IVAR_CAUSE_REG_HW_ERR,
+        IWX_MSIX_IVAR_CAUSE_REG_HAP,
+    };
+
+    for(size_t i = 0; i < sizeof(causes); i++) WRITE_1(sc, IWX_CSR_MSIX_IVAR(causes[i]), IWX_MSIX_NON_AUTO_CLEAR_CAUSE);
+
+    CLRBITS(sc, IWX_CSR_MSIX_FH_INT_MASK_AD,
+            IWX_MSIX_FH_INT_CAUSES_D2S_CH0_NUM | IWX_MSIX_FH_INT_CAUSES_D2S_CH1_NUM | IWX_MSIX_FH_INT_CAUSES_S2D |
+                IWX_MSIX_FH_INT_CAUSES_FH_ERR);
+    CLRBITS(sc, IWX_CSR_MSIX_HW_INT_MASK_AD,
+            IWX_MSIX_HW_INT_CAUSES_REG_ALIVE | IWX_MSIX_HW_INT_CAUSES_REG_WAKEUP |
+                IWX_MSIX_HW_INT_CAUSES_REG_RESET_DONE | IWX_MSIX_HW_INT_CAUSES_REG_CT_KILL |
+                IWX_MSIX_HW_INT_CAUSES_REG_RF_KILL | IWX_MSIX_HW_INT_CAUSES_REG_PERIODIC |
+                IWX_MSIX_HW_INT_CAUSES_REG_SW_ERR | IWX_MSIX_HW_INT_CAUSES_REG_SW_ERR_V2 |
+                IWX_MSIX_HW_INT_CAUSES_REG_SCD | IWX_MSIX_HW_INT_CAUSES_REG_FH_TX | IWX_MSIX_HW_INT_CAUSES_REG_HW_ERR |
+                IWX_MSIX_HW_INT_CAUSES_REG_HAP);
+}
+
+static void init_msix_hw(iwx_softc *sc)
+{
+    conf_msix_hw(sc);
+
+    if(!sc->msix) return;
+
+    sc->fh_init_mask = ~READ(sc, IWX_CSR_MSIX_FH_INT_MASK_AD);
+    sc->fh_mask      = sc->fh_init_mask;
+    sc->hw_init_mask = ~READ(sc, IWX_CSR_MSIX_HW_INT_MASK_AD);
+    sc->hw_mask      = sc->hw_init_mask;
+}
+
+/// Powering the device up: iwx_set_hw_ready(), iwx_prepare_card_hw(), iwx_apm_init(), iwx_start_hw().
+
+static bool set_hw_ready(iwx_softc *sc)
+{
+    SETBITS(sc, IWX_CSR_HW_IF_CONFIG_REG, IWX_CSR_HW_IF_CONFIG_REG_BIT_NIC_READY);
+
+    if(!poll_bit(sc, IWX_CSR_HW_IF_CONFIG_REG, IWX_CSR_HW_IF_CONFIG_REG_BIT_NIC_READY,
+                 IWX_CSR_HW_IF_CONFIG_REG_BIT_NIC_READY, 50))
+        return false;
+
+    SETBITS(sc, IWX_CSR_MBOX_SET_REG, IWX_CSR_MBOX_SET_REG_OS_ALIVE);
+    return true;
+}
+
+static bool prepare_card_hw(iwx_softc *sc)
+{
+    if(set_hw_ready(sc)) return true;
+
+    SETBITS(sc, IWX_CSR_DBG_LINK_PWR_MGMT_REG, IWX_CSR_RESET_LINK_PWR_MGMT_DISABLED);
+    DELAY(1000);
+
+    for(int ntries = 0; ntries < 10; ntries++)
+    {
+        // Not ready: the conditions to check again.
+        SETBITS(sc, IWX_CSR_HW_IF_CONFIG_REG, IWX_CSR_HW_IF_CONFIG_REG_PREPARE);
+
+        for(int t = 0; t < 150000; t += 200)
+        {
+            if(set_hw_ready(sc)) return true;
+
+            DELAY(200);
+        }
+
+        DELAY(25000);
+    }
+
+    return false;
+}
+
+/** iwx_apm_config(): L0s off, and whether the PCI Express link has LTR on. */
+static void apm_config(iwx_softc *sc)
+{
+    SETBITS(sc, IWX_CSR_GIO_REG, IWX_CSR_GIO_REG_VAL_L0S_DISABLED);
+
+    if(sc->pcie_cap)
+    {
+        uint32_t lctl = dos64k_pci_read(sc->pci, (uint16_t)(sc->pcie_cap + 0x10), 2);  // PCI_PCIE_LCSR
+        uint32_t cap  = dos64k_pci_read(sc->pci, (uint16_t)(sc->pcie_cap + 0x28), 4);  // PCI_PCIE_DCSR2
+
+        sc->ltr_enabled = (cap & 0x400) != 0;  // PCI_PCIE_DCSR2_LTREN
+        (void)lctl;
+    }
+}
+
+static bool apm_init(iwx_softc *sc)
+{
+    // L0s off without touching L1; the FH wait threshold at its maximum; HAP INTA wakes the link.
+    SETBITS(sc, IWX_CSR_GIO_CHICKEN_BITS, IWX_CSR_GIO_CHICKEN_BITS_REG_BIT_L1A_NO_L0S_RX);
+    SETBITS(sc, IWX_CSR_DBG_HPET_MEM_REG, IWX_CSR_DBG_HPET_MEM_REG_VAL);
+    SETBITS(sc, IWX_CSR_HW_IF_CONFIG_REG, IWX_CSR_HW_IF_CONFIG_REG_BIT_HAP_WAKE_L1A);
+    apm_config(sc);
+
+    // Initialisation done: D0U to D0A, and the clock stabilises.
+    SETBITS(sc, IWX_CSR_GP_CNTRL, IWX_CSR_GP_CNTRL_REG_FLAG_INIT_DONE);
+
+    if(!poll_bit(sc, IWX_CSR_GP_CNTRL, IWX_CSR_GP_CNTRL_REG_FLAG_MAC_CLOCK_READY,
+                 IWX_CSR_GP_CNTRL_REG_FLAG_MAC_CLOCK_READY, 25000))
+    {
+        trace(sc, "timeout waiting for the clock to stabilise (GP_CNTRL %08X)", READ(sc, IWX_CSR_GP_CNTRL));
+        return false;
+    }
+
+    return true;
+}
+
+static void apm_stop(iwx_softc *sc)
+{
+    SETBITS(sc, IWX_CSR_DBG_LINK_PWR_MGMT_REG, IWX_CSR_RESET_LINK_PWR_MGMT_DISABLED);
+    SETBITS(sc, IWX_CSR_HW_IF_CONFIG_REG, IWX_CSR_HW_IF_CONFIG_REG_PREPARE | IWX_CSR_HW_IF_CONFIG_REG_ENABLE_PME);
+    DELAY(1000);
+    CLRBITS(sc, IWX_CSR_DBG_LINK_PWR_MGMT_REG, IWX_CSR_RESET_LINK_PWR_MGMT_DISABLED);
+    DELAY(5000);
+
+    // The device's bus mastering stops.
+    SETBITS(sc, IWX_CSR_RESET, IWX_CSR_RESET_REG_FLAG_STOP_MASTER);
+
+    if(!poll_bit(sc, IWX_CSR_RESET, IWX_CSR_RESET_REG_FLAG_MASTER_DISABLED, IWX_CSR_RESET_REG_FLAG_MASTER_DISABLED,
+                 100))
+        trace(sc, "timeout waiting for the bus master to stop");
+
+    CLRBITS(sc, IWX_CSR_GP_CNTRL, IWX_CSR_GP_CNTRL_REG_FLAG_INIT_DONE);
+}
+
+static bool clear_persistence_bit(iwx_softc *sc)
+{
+    uint32_t hpm = read_prph(sc, IWX_HPM_DEBUG);
+
+    if(hpm != 0xA5A5A5A0 && (hpm & IWX_PERSISTENCE_BIT))
+    {
+        if(read_prph(sc, IWX_PREG_PRPH_WPROT_22000) & IWX_PREG_WFPM_ACCESS)
+        {
+            trace(sc, "cannot clear the persistence bit");
+            return false;
+        }
+
+        write_prph(sc, IWX_HPM_DEBUG, hpm & ~IWX_PERSISTENCE_BIT);
+    }
+
+    return true;
+}
+
+static void sw_reset(iwx_softc *sc)
+{
+    SETBITS(sc, IWX_CSR_RESET, IWX_CSR_RESET_REG_FLAG_SW_RESET);
+    DELAY(5000);
+}
+
+static bool start_hw(iwx_softc *sc)
+{
+    if(!prepare_card_hw(sc))
+    {
+        say(sc, "it does not get ready (HW_IF_CONFIG %08X)", READ(sc, IWX_CSR_HW_IF_CONFIG_REG));
+        return false;
+    }
+
+    if(sc->family == IWX_FAMILY_22000 && !clear_persistence_bit(sc)) return false;
+
+    sw_reset(sc);
+
+    if(!apm_init(sc)) return false;
+
+    init_msix_hw(sc);
+    enable_rfkill_int(sc);
+    check_rfkill(sc);
+    trace(sc, "powered up: GP_CNTRL %08X, HW_IF_CONFIG %08X, radio %s", READ(sc, IWX_CSR_GP_CNTRL),
+          READ(sc, IWX_CSR_HW_IF_CONFIG_REG), sc->rfkill ? "switched off" : "on");
+    return true;
+}
+
+/** iwx_get_crf_id(): the RF's and the CNVi's IDs, for the log. */
+static void get_crf_id(iwx_softc *sc)
+{
+    uint32_t val = read_umac_prph(sc, IWX_WFPM_CTRL_REG);
+
+    write_umac_prph(sc, IWX_WFPM_CTRL_REG, val | IWX_WFPM_AUX_CTL_AUX_IF_MAC_OWNER_MSK);
+    sc->crf_id = read_prph(sc, sc->family >= IWX_FAMILY_AX210 ? IWX_SD_REG_VER_GEN2 : IWX_SD_REG_VER);
+    sc->cnv_id = read_prph(sc, IWX_CNVI_AUX_MISC_CHIP);
+}
+
+/** iwx_nic_config(): the MAC's and the radio's steps, for the devices before the AX210. */
+static void nic_config(iwx_softc *sc)
+{
+    uint32_t phy  = sc->fw.phy_config;
+    uint32_t type = (phy & IWX_FW_PHY_CFG_RADIO_TYPE) >> IWX_FW_PHY_CFG_RADIO_TYPE_POS;
+    uint32_t step = (phy & IWX_FW_PHY_CFG_RADIO_STEP) >> IWX_FW_PHY_CFG_RADIO_STEP_POS;
+    uint32_t dash = (phy & IWX_FW_PHY_CFG_RADIO_DASH) >> IWX_FW_PHY_CFG_RADIO_DASH_POS;
+    uint32_t reg  = IWX_CSR_HW_REV_STEP(sc->hw_rev) << IWX_CSR_HW_IF_CONFIG_REG_POS_MAC_STEP |
+                    IWX_CSR_HW_REV_DASH(sc->hw_rev) << IWX_CSR_HW_IF_CONFIG_REG_POS_MAC_DASH |
+                    type << IWX_CSR_HW_IF_CONFIG_REG_POS_PHY_TYPE | step << IWX_CSR_HW_IF_CONFIG_REG_POS_PHY_STEP |
+                    dash << IWX_CSR_HW_IF_CONFIG_REG_POS_PHY_DASH;
+    uint32_t mask = IWX_CSR_HW_IF_CONFIG_REG_MSK_MAC_DASH | IWX_CSR_HW_IF_CONFIG_REG_MSK_MAC_STEP |
+                    IWX_CSR_HW_IF_CONFIG_REG_MSK_PHY_STEP | IWX_CSR_HW_IF_CONFIG_REG_MSK_PHY_DASH |
+                    IWX_CSR_HW_IF_CONFIG_REG_MSK_PHY_TYPE | IWX_CSR_HW_IF_CONFIG_REG_BIT_RADIO_SI |
+                    IWX_CSR_HW_IF_CONFIG_REG_BIT_MAC_SI;
+
+    WRITE(sc, IWX_CSR_HW_IF_CONFIG_REG, (READ(sc, IWX_CSR_HW_IF_CONFIG_REG) & ~mask) | reg);
+}
+
+/** iwx_set_ltr(): about 250 microseconds until the firmware sets it, a discrete device's. */
+static void set_ltr(iwx_softc *sc)
+{
+    uint32_t ltr = IWX_CSR_LTR_LONG_VAL_AD_NO_SNOOP_REQ |
+                   ((IWX_CSR_LTR_LONG_VAL_AD_SCALE_USEC << IWX_CSR_LTR_LONG_VAL_AD_NO_SNOOP_SCALE_SHIFT) &
+                    IWX_CSR_LTR_LONG_VAL_AD_NO_SNOOP_SCALE_MASK) |
+                   ((250 << IWX_CSR_LTR_LONG_VAL_AD_NO_SNOOP_VAL_SHIFT) & IWX_CSR_LTR_LONG_VAL_AD_NO_SNOOP_VAL_MASK) |
+                   IWX_CSR_LTR_LONG_VAL_AD_SNOOP_REQ |
+                   ((IWX_CSR_LTR_LONG_VAL_AD_SCALE_USEC << IWX_CSR_LTR_LONG_VAL_AD_SNOOP_SCALE_SHIFT) &
+                    IWX_CSR_LTR_LONG_VAL_AD_SNOOP_SCALE_MASK) |
+                   (250 & IWX_CSR_LTR_LONG_VAL_AD_SNOOP_VAL);
+
+    WRITE(sc, IWX_CSR_LTR_LONG_VAL_AD, ltr);
+}
+
+/// The microcode: iwx_init_fw_sec(), iwx_ctxt_info_init(), iwx_ctxt_info_gen3_init() and iwx_load_firmware().
+
+static void free_fw_image(iwx_softc *sc)
+{
+    for(unsigned i = 0; i < sc->fw_dram_count; i++) dma_free(&sc->fw_dram[i]);
+
+    sc->fw_dram_count = 0;
+    dma_free(&sc->iml);
+}
+
+static bool copy_section(dma *d, const iwx_section *s)
+{
+    if(!dma_alloc(d, s->length)) return false;
+
+    memcpy(d->vaddr, s->data, s->length);
+    return true;
+}
+
+/** Each section in DMA memory, its address in the context information's table. */
+static bool init_fw_sec(iwx_softc *sc, struct iwx_context_info_dram *dram)
+{
+    const iwx_firmware *fw = &sc->fw;
+    unsigned            n  = 0;
+
+    if(fw->lmac_count + fw->umac_count > IWX_MAX_DRAM_ENTRY || fw->paging_count > IWX_MAX_DRAM_ENTRY) return false;
+
+    for(unsigned i = 0; i < fw->lmac_count; i++, n++)
+    {
+        if(!copy_section(&sc->fw_dram[n], &fw->sections[i])) return false;
+
+        sc->fw_dram_count = n + 1;
+        dram->lmac_img[i] = sc->fw_dram[n].paddr;
+    }
+
+    // After the LMAC's separator.
+    for(unsigned i = 0; i < fw->umac_count; i++, n++)
+    {
+        if(!copy_section(&sc->fw_dram[n], &fw->sections[n + 1])) return false;
+
+        sc->fw_dram_count = n + 1;
+        dram->umac_img[i] = sc->fw_dram[n].paddr;
+    }
+
+    // After both separators; the paging stays as long as the firmware runs.
+    for(unsigned i = 0; i < fw->paging_count; i++)
+    {
+        if(!copy_section(&sc->paging[i], &fw->sections[n + i + 2])) return false;
+
+        sc->paging_count     = i + 1;
+        dram->virtual_img[i] = sc->paging[i].paddr;
+    }
+
+    trace(sc, "microcode in DMA memory: %u LMAC sections, %u UMAC sections, %u paging sections", fw->lmac_count,
+          fw->umac_count, fw->paging_count);
+    return true;
+}
+
+static bool ctxt_info_init(iwx_softc *sc)
+{
+    struct iwx_context_info *ci = sc->ctxt_info.vaddr;
+
+    memset(ci, 0, sizeof(*ci));
+    ci->version.version       = 0;
+    ci->version.mac_id        = (uint16_t)READ(sc, IWX_CSR_HW_REV);
+    ci->version.size          = sizeof(*ci) / 4;
+    ci->control.control_flags = IWX_CTXT_INFO_TFD_FORMAT_LONG |
+                                IWX_RX_QUEUE_CB_SIZE(IWX_MQ_RX_TABLE_SIZE) << IWX_CTXT_INFO_RB_CB_SIZE_POS |
+                                IWX_CTXT_INFO_RB_SIZE_4K << IWX_CTXT_INFO_RB_SIZE_POS;
+
+    // The default receive queue, and the command queue.
+    ci->rbd_cfg.free_rbd_addr   = sc->rx_free.paddr;
+    ci->rbd_cfg.used_rbd_addr   = sc->rx_used.paddr;
+    ci->rbd_cfg.status_wr_ptr   = sc->rx_stat.paddr;
+    ci->hcmd_cfg.cmd_queue_addr = sc->txq[0].desc.paddr;
+    ci->hcmd_cfg.cmd_queue_size = (uint8_t)IWX_TFD_QUEUE_CB_SIZE(TX_RING);
+
+    if(!init_fw_sec(sc, &ci->dram)) return false;
+
+    // Two halves: a 64-bit write does not reach some devices, as the AX201.
+    WRITE(sc, IWX_CSR_CTXT_INFO_BA, (uint32_t)sc->ctxt_info.paddr);
+    WRITE(sc, IWX_CSR_CTXT_INFO_BA + 4, (uint32_t)(sc->ctxt_info.paddr >> 32));
+
+    // The firmware loads itself.
+    if(!nic_lock(sc)) return false;
+
+    set_ltr(sc);
+    write_prph(sc, IWX_UREG_CPU_INIT_RUN, 1);
+    nic_unlock(sc);
+    return true;
+}
+
+static bool ctxt_info_gen3_init(iwx_softc *sc)
+{
+    if(!sc->fw.iml || !sc->fw.iml_length)
+    {
+        say(sc, "its microcode has no image loader");
+        return false;
+    }
+
+    if(!dma_alloc(&sc->iml, sc->fw.iml_length)) return false;
+
+    struct iwx_prph_scratch          *ps   = sc->prph_scratch.vaddr;
+    struct iwx_prph_scratch_ctrl_cfg *ctrl = &ps->ctrl_cfg;
+
+    memset(ps, 0, sizeof(*ps));
+    ctrl->version.version       = 0;
+    ctrl->version.mac_id        = (uint16_t)READ(sc, IWX_CSR_HW_REV);
+    ctrl->version.size          = sizeof(*ps) / 4;
+    ctrl->control.control_flags = IWX_PRPH_SCRATCH_RB_SIZE_4K | IWX_PRPH_SCRATCH_MTR_MODE |
+                                  (IWX_PRPH_MTR_FORMAT_256B & IWX_PRPH_SCRATCH_MTR_FORMAT);
+    ctrl->rbd_cfg.free_rbd_addr = sc->rx_free.paddr;
+
+    if(!init_fw_sec(sc, &ps->dram)) return false;
+
+    struct iwx_context_info_gen3 *ci = sc->ctxt_info.vaddr;
+
+    // The second half of the periphery information's page holds tail pointers the device writes, though unused.
+    memset(ci, 0, sizeof(*ci));
+    ci->prph_info_base_addr       = sc->prph_info.paddr;
+    ci->prph_scratch_base_addr    = sc->prph_scratch.paddr;
+    ci->prph_scratch_size         = sizeof(*ps);
+    ci->cr_head_idx_arr_base_addr = sc->rx_stat.paddr;
+    ci->tr_tail_idx_arr_base_addr = sc->prph_info.paddr + 4096 / 2;
+    ci->cr_tail_idx_arr_base_addr = sc->prph_info.paddr + 3 * 4096 / 4;
+    ci->mtr_base_addr             = sc->txq[0].desc.paddr;
+    ci->mcr_base_addr             = sc->rx_used.paddr;
+    ci->mtr_size                  = (uint16_t)IWX_TFD_QUEUE_CB_SIZE(TX_RING);
+    ci->mcr_size                  = (uint16_t)IWX_RX_QUEUE_CB_SIZE(IWX_MQ_RX_TABLE_SIZE);
+    memcpy(sc->iml.vaddr, sc->fw.iml, sc->fw.iml_length);
+
+    WRITE(sc, IWX_CSR_CTXT_INFO_ADDR, (uint32_t)sc->ctxt_info.paddr);
+    WRITE(sc, IWX_CSR_CTXT_INFO_ADDR + 4, (uint32_t)(sc->ctxt_info.paddr >> 32));
+    WRITE(sc, IWX_CSR_IML_DATA_ADDR, (uint32_t)sc->iml.paddr);
+    WRITE(sc, IWX_CSR_IML_DATA_ADDR + 4, (uint32_t)(sc->iml.paddr >> 32));
+    WRITE(sc, IWX_CSR_IML_SIZE_ADDR, sc->fw.iml_length);
+    SETBITS(sc, IWX_CSR_CTXT_INFO_BOOT_CTRL, IWX_CSR_AUTO_FUNC_BOOT_ENA);
+
+    if(!nic_lock(sc)) return false;
+
+    set_ltr(sc);
+    write_umac_prph(sc, IWX_UREG_CPU_INIT_RUN, 1);
+    nic_unlock(sc);
+    return true;
+}
+
+/** Runs the causes and the receive ring until @p done says so, or @p ms milliseconds go: whether it did. */
+static bool wait_for(iwx_softc *sc, bool (*done)(iwx_softc *sc), unsigned ms)
+{
+    uint64_t until = dos64k_ticks() + ms;
+
+    for(unsigned spins = 0;; spins++)
+    {
+        collect(sc);
+        service(sc);
+
+        if(done(sc)) return true;
+
+        if(sc->dead || dos64k_ticks() > until) return false;
+
+        // Most answers come within microseconds: short waits first.
+        if(spins < 20)
+            DELAY(50);
+        else
+            dos64k_sleep(1);
+    }
+}
+
+static bool alive_done(iwx_softc *sc) { return sc->alive_seen; }
+
+static bool init_done(iwx_softc *sc) { return (sc->init_complete & INIT_COMPLETE) != 0; }
+
+static bool pnvm_done(iwx_softc *sc) { return (sc->init_complete & PNVM_COMPLETE) != 0; }
+
+static bool cmd_done(iwx_softc *sc) { return sc->cmd_done; }
+
+/** iwx_start_fw() and iwx_load_firmware(): the microcode loaded and started, until its ALIVE notification. */
+static bool start_fw(iwx_softc *sc)
+{
+    WRITE(sc, IWX_CSR_INT, ~0u);
+    disable_interrupts(sc);
+
+    // The RF kill handshake's bits clear, the interrupts again.
+    WRITE(sc, IWX_CSR_UCODE_DRV_GP1_CLR, IWX_CSR_UCODE_SW_BIT_RFKILL);
+    WRITE(sc, IWX_CSR_UCODE_DRV_GP1_CLR, IWX_CSR_UCODE_DRV_GP1_BIT_CMD_BLOCKED);
+    WRITE(sc, IWX_CSR_INT, ~0u);
+
+    // iwx_nic_init(): the receive side is the firmware's to set up.
+    if(!apm_init(sc)) return false;
+
+    if(sc->family < IWX_FAMILY_AX210) nic_config(sc);
+
+    WRITE_1(sc, IWX_CSR_INT_COALESCING, IWX_HOST_INT_TIMEOUT_DEF);
+    SETBITS(sc, IWX_CSR_MAC_SHADOW_REG_CTRL, 0x800FFFFF);
+    enable_fwload_interrupt(sc);
+
+    sc->alive_seen = false;
+
+    bool ok = sc->family >= IWX_FAMILY_AX210 ? ctxt_info_gen3_init(sc) : ctxt_info_init(sc);
+
+    if(!ok)
+    {
+        say(sc, "its microcode cannot be put in DMA memory");
+        free_fw_image(sc);
+        return false;
+    }
+
+    trace(sc, "microcode handed to the device: context information at %llX", (unsigned long long)sc->ctxt_info.paddr);
+
+    ok = wait_for(sc, alive_done, 1000);
+
+    // The image is the device's now, but for the paging.
+    free_fw_image(sc);
+
+    if(!ok)
+    {
+        uint32_t init_run = 0xFFFFFFFF;
+
+        if(nic_lock(sc))
+        {
+            init_run = read_umac_prph(sc, IWX_UREG_CPU_INIT_RUN);
+            nic_unlock(sc);
+        }
+
+        say(sc,
+            "its microcode does not start: no ALIVE notification in a second (GP_CNTRL %08X, INT %08X, "
+            "UREG_CPU_INIT_RUN %08X)",
+            READ(sc, IWX_CSR_GP_CNTRL), READ(sc, IWX_CSR_INT), init_run);
+        return false;
+    }
+
+    trace(sc, "ALIVE, version %d: status %s, LMAC error log at %08X, UMAC error log at %08X, SKU %08X %08X %08X",
+          sc->alive.version, sc->alive.ok ? "OK" : "not OK", sc->alive.lmac_error_table, sc->alive.umac_error_table,
+          sc->alive.sku_id[0], sc->alive.sku_id[1], sc->alive.sku_id[2]);
+
+    if(!sc->alive.ok)
+    {
+        say(sc, "its microcode says it did not start well");
+        return false;
+    }
+
+    return true;
+}
+
+/// The platform NVM of AX210 devices: iwx_load_pnvm(), iwx_pnvm_setup() and iwx_ctxt_info_gen3_set_pnvm().
+
+static bool pnvm_setup(iwx_softc *sc, const iwx_pnvm *p)
+{
+    struct iwx_prph_scratch *ps = sc->prph_scratch.vaddr;
+
+    if(iwx_fw_has_capa(&sc->fw, IWX_UCODE_TLV_CAPA_FRAGMENTED_PNVM_IMG))
+    {
+        if(!dma_alloc(&sc->pnvm_dma, sizeof(struct iwx_pnvm_info_dram))) return false;
+
+        struct iwx_pnvm_info_dram *info = sc->pnvm_dma.vaddr;
+
+        for(unsigned i = 0; i < p->count; i++)
+        {
+            if(!dma_alloc(&sc->pnvm_seg[i], p->length[i])) return false;
+
+            memcpy(sc->pnvm_seg[i].vaddr, p->data[i], p->length[i]);
+            info->pnvm_img[i] = sc->pnvm_seg[i].paddr;
+            sc->pnvm_segs     = i + 1;
+        }
+    }
+    else
+    {
+        if(!dma_alloc(&sc->pnvm_dma, p->total)) return false;
+
+        uint8_t *to = sc->pnvm_dma.vaddr;
+
+        for(unsigned i = 0; i < p->count; i++)
+        {
+            memcpy(to, p->data[i], p->length[i]);
+            to += p->length[i];
+        }
+    }
+
+    sc->pnvm_total                       = p->total;
+    sc->pnvm_version                     = p->version;
+    ps->ctrl_cfg.pnvm_cfg.pnvm_base_addr = sc->pnvm_dma.paddr;
+    ps->ctrl_cfg.pnvm_cfg.pnvm_size      = p->total;
+    return true;
+}
+
+static bool load_pnvm(iwx_softc *sc)
+{
+    const uint32_t *sku = sc->alive.sku_id;
+
+    if(sku[0] == 0 && sku[1] == 0 && sku[2] == 0)
+    {
+        trace(sc, "no SKU in the ALIVE notification: no platform NVM");
+        return true;
+    }
+
+    if(sc->dev->pnvm && !sc->pnvm_dma.vaddr)
+    {
+        iwx_pnvm       p;
+        const uint8_t *data = sc->fw.pnvm;
+        size_t         size = sc->fw.pnvm_length;
+        const char    *from = "the microcode file";
+
+        // The platform NVM in the microcode file is preferred to its own file.
+        if(!data)
+        {
+            int error = 0;
+
+            if(!sc->pnvm_file) sc->pnvm_file = dos64k_read_file(sc->dev->pnvm, PNVM_MAX, &sc->pnvm_size, &error);
+
+            if(!sc->pnvm_file)
+            {
+                say(sc, "its platform NVM, \\DOS64\\%s, cannot be read (error %d)", sc->dev->pnvm, -error);
+                return false;
+            }
+
+            data = sc->pnvm_file;
+            size = sc->pnvm_size;
+            from = sc->dev->pnvm;
+        }
+
+        if(iwx_parse_pnvm(data, size, sku, sc->hw_rev, sc->hw_rf_id, &p))
+        {
+            if(!pnvm_setup(sc, &p))
+            {
+                say(sc, "no DMA memory for its platform NVM");
+                return false;
+            }
+
+            trace(sc, "platform NVM from %s: version %08X, %u sections, %u bytes%s", from, p.version, p.count, p.total,
+                  sc->pnvm_segs ? ", fragmented" : "");
+        }
+        else
+            trace(sc,
+                  "platform NVM: %s has no part for SKU %08X %08X %08X, MAC %03X, RF %03X: the firmware goes on "
+                  "without",
+                  from, sku[0], sku[1], sku[2], IWX_CSR_HW_REV_TYPE(sc->hw_rev), IWX_CSR_HW_RFID_TYPE(sc->hw_rf_id));
+    }
+
+    if(!nic_lock(sc)) return false;
+
+    // Without a platform NVM, the firmware is asked to go on all the same.
+    write_umac_prph(sc, IWX_UREG_DOORBELL_TO_ISR6, IWX_UREG_DOORBELL_TO_ISR6_PNVM);
+
+    bool ok = wait_for(sc, pnvm_done, 2000);
+
+    nic_unlock(sc);
+
+    if(!ok) say(sc, "the firmware does not take its platform NVM: no PNVM_INIT_COMPLETE in 2 seconds");
+
+    return ok;
+}
+
+/// Commands: iwx_send_cmd() and iwx_cmd_done(), waited for.
+
+/** Sends @p c and waits for its answer, which is then in sc->resp: 0, or a negated DOS64_E_* code. */
+static int send_cmd(iwx_softc *sc, uint32_t id, const void *data, size_t paylen)
+{
+    tx_ring               *ring  = &sc->txq[0];
+    unsigned               idx   = ring->cur;
+    struct iwx_device_cmd *cmd   = (struct iwx_device_cmd *)ring->cmd.vaddr + idx;
+    struct iwx_tfh_tfd    *desc  = (struct iwx_tfh_tfd *)ring->desc.vaddr + idx;
+    uint64_t               paddr = ring->cmd.paddr + idx * sizeof(struct iwx_device_cmd);
+    uint32_t               code  = id;
+
+    if(sc->dead) return -DOS64_E_NOT_READY;
+
+    if(paylen > sizeof(cmd->data_wide))
+    {
+        trace(sc, "command %X too long: %zu bytes", id, paylen);
+        return -DOS64_E_INVALID_PARAMETER;
+    }
+
+    // The firmware of API 50 and later refuses commands of group 0: they go in the long group.
+    ring->narrow[idx] = iwx_cmd_groupid(code) == 0;
+
+    if(ring->narrow[idx]) code = IWX_WIDE_ID(IWX_LONG_GROUP, code);
+
+    size_t hdrlen = sizeof(cmd->hdr_wide);
+
+    memset(cmd, 0, sizeof(*cmd));
+    cmd->hdr_wide.opcode   = iwx_cmd_opcode(code);
+    cmd->hdr_wide.group_id = iwx_cmd_groupid(code);
+    cmd->hdr_wide.qid      = 0;
+    cmd->hdr_wide.idx      = (uint8_t)idx;
+    cmd->hdr_wide.length   = (uint16_t)paylen;
+    cmd->hdr_wide.version  = iwx_cmd_version(code);
+    memcpy(cmd->data_wide, data, paylen);
+
+    memset(desc, 0, sizeof(*desc));
+    desc->tbs[0].tb_len = (uint16_t)(hdrlen + paylen < IWX_FIRST_TB_SIZE ? hdrlen + paylen : IWX_FIRST_TB_SIZE);
+    desc->tbs[0].addr   = paddr;
+
+    if(hdrlen + paylen > IWX_FIRST_TB_SIZE)
+    {
+        desc->tbs[1].tb_len = (uint16_t)(hdrlen + paylen - IWX_FIRST_TB_SIZE);
+        desc->tbs[1].addr   = paddr + IWX_FIRST_TB_SIZE;
+        desc->num_tbs       = 2;
+    }
+    else
+        desc->num_tbs = 1;
+
+    sc->wait_idx    = (int)idx;
+    sc->cmd_done    = false;
+    sc->resp_len    = 0;
+    sc->resp_failed = false;
+    ring->cur       = (ring->cur + 1) % TX_RING;
+    ring->cur_hw    = (ring->cur_hw + 1) % sc->max_tfd_queue_size;
+    WRITE(sc, IWX_HBUS_TARG_WRPTR, 0u << 16 | ring->cur_hw);
+
+    bool ok = wait_for(sc, cmd_done, CMD_TIMEOUT);
+
+    sc->wait_idx = -1;
+
+    if(!ok)
+    {
+        trace(sc, "command %X: no answer in %u ms%s", id, CMD_TIMEOUT, sc->dead ? ", the firmware failed" : "");
+        return -DOS64_E_TIMED_OUT;
+    }
+
+    if(sc->resp_failed)
+    {
+        trace(sc, "command %X failed", id);
+        return -DOS64_E_GENERAL_FAILURE;
+    }
+
+    return 0;
+}
+
+/** The answer's payload, after its packet header, and its length. */
+static const uint8_t *resp_payload(iwx_softc *sc, size_t *length)
+{
+    const struct iwx_rx_packet *pkt = (const void *)sc->resp;
+
+    if(sc->resp_len < sizeof(*pkt))
+    {
+        *length = 0;
+        return NULL;
+    }
+
+    *length = iwx_rx_packet_payload_len(pkt);
+    return pkt->data;
+}
+
+/** iwx_send_cmd_status(): the status word some commands answer with, -1 when it has none. */
+static int64_t resp_status(iwx_softc *sc)
+{
+    size_t         length;
+    const uint8_t *p = resp_payload(sc, &length);
+    uint32_t       status;
+
+    if(!p || length != sizeof(struct iwx_cmd_response)) return -1;
+
+    memcpy(&status, p, sizeof(status));
+    return status;
+}
+
+static int send(iwx_softc *sc, const iwx_command *c) { return send_cmd(sc, c->id, c->data, c->length); }
+
+/// The receive ring: iwx_notif_intr() and iwx_rx_pkt().
+
+static void deliver(iwx_softc *sc, uint8_t *payload, size_t maxlen)
+{
+    iwx_rx_frame f;
+
+    if(!iwx_parse_mpdu(payload, maxlen, sc->family >= IWX_FAMILY_AX210, &f))
+    {
+        sc->dropped++;
+        return;
+    }
+
+    sc->frames++;
+
+    if(sc->frames_shown < FRAMES_SHOWN && f.length >= 16)
+    {
+        const uint8_t *p = f.frame;
+
+        sc->frames_shown++;
+        trace(sc,
+              "frame %u on channel %u: %u bytes, type %u subtype %u, rate %08X, %d dBm, from %02X:%02X:%02X:%02X:"
+              "%02X:%02X",
+              sc->frames_shown, f.channel, f.length, (p[0] >> 2) & 3, p[0] >> 4, f.rate_n_flags, f.signal, p[10], p[11],
+              p[12], p[13], p[14], p[15]);
+    }
+
+    if(sc->registered) dos64k_wifi_receive(&sc->wifi, f.frame, f.length, f.signal, iwx_channel_mhz(f.channel));
+}
+
+static void notification(iwx_softc *sc, struct iwx_rx_packet *pkt, uint32_t code, size_t maxlen)
+{
+    size_t length = iwx_rx_packet_payload_len(pkt);
+
+    switch(code)
+    {
+        case IWX_REPLY_RX_MPDU_CMD:
+            deliver(sc, pkt->data, maxlen);
+            break;
+        case IWX_TX_CMD:
+        {
+            struct iwx_tx_resp r;
+
+            if(length < sizeof(r)) break;
+
+            memcpy(&r, pkt->data, sizeof(r));
+
+            unsigned status = r.status.status & IWX_TX_STATUS_MSK;
+            bool     failed = status != IWX_TX_STATUS_SUCCESS && status != IWX_TX_STATUS_DIRECT_DONE;
+
+            if(failed) sc->tx_failed++;
+
+            if(sc->txq[1].queued) sc->txq[1].queued--;
+
+            if(sc->sent_shown < SENT_SHOWN || (failed && sc->tx_failed % 100 == 1))
+            {
+                sc->sent_shown++;
+                trace(sc, "frame sent: status %X, %u tries, rate %08X", status, r.failure_frame + 1u, r.initial_rate);
+            }
+
+            break;
+        }
+        case IWX_ALIVE:
+        {
+            int version = iwx_lookup_notif_ver(&sc->fw, IWX_LEGACY_GROUP, IWX_ALIVE);
+
+            if(!iwx_parse_alive(pkt->data, length, version, &sc->alive))
+                trace(sc, "ALIVE notification of version %d with %zu bytes, not understood", version, length);
+
+            sc->alive_seen = true;
+            break;
+        }
+        case IWX_INIT_COMPLETE_NOTIF:
+            sc->init_complete |= INIT_COMPLETE;
+            break;
+        case IWX_WIDE_ID(IWX_REGULATORY_AND_NVM_GROUP, IWX_PNVM_INIT_COMPLETE):
+            sc->init_complete |= PNVM_COMPLETE;
+            break;
+        case IWX_REPLY_ERROR:
+        {
+            struct iwx_error_resp r;
+
+            if(length < sizeof(r)) break;
+
+            memcpy(&r, pkt->data, sizeof(r));
+            trace(sc, "firmware error %X, command %X, sequence %X", r.error_type, r.cmd_id, r.bad_cmd_seq_num);
+            break;
+        }
+        case IWX_WIDE_ID(IWX_PHY_OPS_GROUP, IWX_CT_KILL_NOTIFICATION):
+        {
+            struct iwx_ct_kill_notif n;
+
+            if(length < sizeof(n)) break;
+
+            memcpy(&n, pkt->data, sizeof(n));
+            say(sc, "critical temperature, %u degrees C: the device stops", n.temperature);
+            sc->dead = true;
+            break;
+        }
+        // Those iwx takes and has nothing to do with here: data of a network, statistics, debug messages.
+        case IWX_REPLY_RX_PHY_CMD:
+        case IWX_MFUART_LOAD_NOTIFICATION:
+        case IWX_STATISTICS_NOTIFICATION:
+        case IWX_DTS_MEASUREMENT_NOTIFICATION:
+        case IWX_MCC_CHUB_UPDATE_CMD:
+        case IWX_DEBUG_LOG_MSG:
+        case IWX_WIDE_ID(IWX_DATA_PATH_GROUP, IWX_RX_NO_DATA_NOTIF):
+        case IWX_WIDE_ID(IWX_DATA_PATH_GROUP, 0xF8):
+        case IWX_WIDE_ID(IWX_SYSTEM_GROUP, IWX_FSEQ_VER_MISMATCH_NOTIFICATION):
+        case IWX_WIDE_ID(IWX_PHY_OPS_GROUP, IWX_DTS_MEASUREMENT_NOTIF_WIDE):
+        case IWX_WIDE_ID(IWX_DATA_PATH_GROUP, IWX_THERMAL_DUAL_CHAIN_REQUEST):
+        case IWX_WIDE_ID(IWX_BT_COEX_GROUP, IWX_PROFILE_NOTIF):
+            break;
+        default:
+            // An answer to a command is the command's; a notification nobody asked for is logged.
+            if((pkt->hdr.qid & 0x80) && sc->unknown_shown < UNKNOWN_SHOWN)
+            {
+                sc->unknown_shown++;
+                trace(sc, "notification %X not handled, %zu bytes", code, length);
+            }
+
+            break;
+    }
+}
+
+/** The packets of receive buffer @p index: one only on the AX210. */
+static void rx_buffer(iwx_softc *sc, unsigned index)
+{
+    uint8_t     *buf    = sc->rx_buf[index].vaddr;
+    const size_t minsz  = sizeof(uint32_t) + sizeof(struct iwx_cmd_header);
+    uint32_t     offset = 0;
+
+    while(offset + minsz < RBUF_SIZE)
+    {
+        struct iwx_rx_packet *pkt = (void *)(buf + offset);
+
+        if(!iwx_packet_valid(pkt)) break;
+
+        uint32_t code = iwx_packet_code(pkt);
+        int      qid  = pkt->hdr.qid;
+        int      idx  = pkt->hdr.idx;
+
+        // A command sent in the long group answers in it: back to group 0.
+        if(iwx_cmd_groupid(code) == IWX_LONG_GROUP && (qid & 0x7F) == 0 && sc->txq[0].narrow[idx])
+            code = iwx_cmd_opcode(code);
+
+        uint32_t len = (uint32_t)sizeof(pkt->len_n_flags) + iwx_rx_packet_len(pkt);
+
+        if(len < minsz || len > RBUF_SIZE - offset) break;
+
+        notification(sc, pkt, code, RBUF_SIZE - offset - minsz);
+
+        // Not of the firmware's own: an answer to a command of the command queue.
+        if(!(qid & 0x80) && qid == 0 && idx == sc->wait_idx && !sc->cmd_done)
+        {
+            sc->resp_failed = (pkt->hdr.flags & IWX_CMD_FAILED_MSK) != 0;
+            sc->resp_len    = len <= sizeof(sc->resp) ? len : 0;
+
+            if(sc->resp_len) memcpy(sc->resp, pkt, len);
+
+            sc->cmd_done = true;
+        }
+
+        if(sc->family >= IWX_FAMILY_AX210) break;
+
+        offset += (len + IWX_FH_RSCSR_FRAME_ALIGN - 1) & ~(uint32_t)(IWX_FH_RSCSR_FRAME_ALIGN - 1);
+    }
+}
+
+static void notif_intr(iwx_softc *sc)
+{
+    uint16_t hw;
+
+    if(sc->family >= IWX_FAMILY_AX210)
+        hw = *(volatile uint16_t *)sc->rx_stat.vaddr & 0xFFF;
+    else
+        hw = ((volatile struct iwx_rb_status *)sc->rx_stat.vaddr)->closed_rb_num & 0xFFF;
+
+    hw &= RX_RING - 1;
+
+    if(sc->rx_cur == hw) return;
+
+    while(sc->rx_cur != hw)
+    {
+        rx_buffer(sc, sc->rx_cur);
+        sc->rx_cur = (sc->rx_cur + 1) % RX_RING;
+    }
+
+    // The buffers go back to the device, by eights.
+    hw = hw == 0 ? RX_RING - 1 : hw - 1;
+    WRITE(sc, IWX_RFH_Q0_FRBDCB_WIDX_TRG, hw & ~7u);
+}
+
+/** The firmware's error log, iwx_nic_error() and iwx_nic_umac_error() in short. */
+static void dump_error(iwx_softc *sc)
+{
+    uint32_t lmac  = sc->alive.lmac_error_table ? sc->alive.lmac_error_table : sc->fw.lmac_error_table;
+    uint32_t umac  = sc->alive.umac_error_table ? sc->alive.umac_error_table : sc->fw.umac_error_table;
+    uint32_t t[16] = {0};
+
+    if(lmac >= 0x400000 && read_mem(sc, lmac, t, 16))
+        trace(sc, "LMAC error log: valid %u, %08X %s, data %08X %08X %08X, branch link %08X, interrupt link %08X %08X",
+              t[0], t[1], iwx_error_name(t[1]), t[7], t[8], t[9], t[4], t[5], t[6]);
+
+    if(umac >= 0x400000 && read_mem(sc, umac, t, 16))
+        trace(sc, "UMAC error log: valid %u, %08X %s, branch link %08X %08X, data %08X %08X %08X, last command %08X",
+              t[0], t[1], iwx_error_name(t[1]), t[2], t[3], t[6], t[7], t[8], t[13]);
+}
+
+static void fatal(iwx_softc *sc, const char *what)
+{
+    if(sc->dead) return;
+
+    sc->dead = true;
+    say(sc, "%s: the device stops", what);
+    dump_error(sc);
+}
+
+static void service(iwx_softc *sc)
+{
+    if(sc->in_service) return;
+
+    sc->in_service = true;
+
+    uint32_t r1 = __atomic_exchange_n(&sc->pend_int, 0, __ATOMIC_SEQ_CST);
+    uint32_t r2 = __atomic_exchange_n(&sc->pend_fh, 0, __ATOMIC_SEQ_CST);
+    bool     alive, rfkill;
+
+    if(sc->msix)
+    {
+        // r1 has the FH causes, r2 the HW ones.
+        alive  = r2 & IWX_MSIX_HW_INT_CAUSES_REG_ALIVE;
+        rfkill = r2 & IWX_MSIX_HW_INT_CAUSES_REG_RF_KILL;
+
+        if(r2 & IWX_MSIX_HW_INT_CAUSES_REG_TOP_FATAL_ERR) fatal(sc, "fatal hardware error");
+
+        if((r1 & IWX_MSIX_FH_INT_CAUSES_FH_ERR) ||
+           (r2 & (IWX_MSIX_HW_INT_CAUSES_REG_SW_ERR | IWX_MSIX_HW_INT_CAUSES_REG_SW_ERR_V2)))
+            fatal(sc, "fatal firmware error");
+
+        if(r2 & IWX_MSIX_HW_INT_CAUSES_REG_HW_ERR) fatal(sc, "hardware error");
+    }
+    else
+    {
+        alive  = r1 & IWX_CSR_INT_BIT_ALIVE;
+        rfkill = r1 & IWX_CSR_INT_BIT_RF_KILL;
+
+        if(r1 & IWX_CSR_INT_BIT_SW_ERR) fatal(sc, "fatal firmware error");
+
+        if(r1 & IWX_CSR_INT_BIT_HW_ERR) fatal(sc, "hardware error");
+    }
+
+    if(alive)
+    {
+        // The firmware has set up the receive side: the buffers are its.
+        for(unsigned i = 0; i < RX_RING; i++) update_rx_desc(sc, i);
+
+        WRITE(sc, IWX_RFH_Q0_FRBDCB_WIDX_TRG, 8);
+    }
+
+    if(rfkill) trace(sc, "the radio switch changed: radio %s", check_rfkill(sc) ? "off" : "on");
+
+    if(!sc->dead) notif_intr(sc);
+
+    sc->in_service = false;
+}
+
+/// iwx_init_hw() and iwx_run_init_mvm_ucode().
+
+static int send_simple(iwx_softc *sc, uint32_t id, const void *data, size_t length, const char *what)
+{
+    int r = send_cmd(sc, id, data, length);
+
+    if(r < 0) say(sc, "%s: the firmware does not take it (error %d)", what, -r);
+
+    return r;
+}
+
+/** NVM_GET_INFO, iwx_nvm_get(): the device's address, bands and channels. */
+static bool nvm_get(iwx_softc *sc)
+{
+    struct iwx_nvm_get_info cmd = {0};
+    bool                    v4  = iwx_fw_has_api(&sc->fw, IWX_UCODE_TLV_API_REGULATORY_NVM_INFO);
+
+    if(send_simple(sc, IWX_WIDE_ID(IWX_REGULATORY_AND_NVM_GROUP, IWX_NVM_GET_INFO), &cmd, sizeof(cmd), "NVM_GET_INFO"))
+        return false;
+
+    size_t         length;
+    const uint8_t *rsp = resp_payload(sc, &length);
+
+    if(!rsp || !iwx_parse_nvm(rsp, length, v4, iwx_fw_has_capa(&sc->fw, IWX_UCODE_TLV_CAPA_LAR_SUPPORT), &sc->nvm))
+    {
+        say(sc, "its NVM's answer has %zu bytes, not those of version %d", length, v4 ? 4 : 3);
+        return false;
+    }
+
+    // The address: the OEM's straps, else the OTP's.
+    if(!nic_lock(sc)) return false;
+
+    iwx_flip_hw_address(READ(sc, IWX_CSR_MAC_ADDR0_STRAP(sc)), READ(sc, IWX_CSR_MAC_ADDR1_STRAP(sc)), sc->mac);
+
+    if(!iwx_valid_mac_address(sc->mac))
+        iwx_flip_hw_address(READ(sc, IWX_CSR_MAC_ADDR0_OTP(sc)), READ(sc, IWX_CSR_MAC_ADDR1_OTP(sc)), sc->mac);
+
+    nic_unlock(sc);
+
+    if(!iwx_valid_mac_address(sc->mac))
+    {
+        say(sc, "no valid MAC address was found");
+        return false;
+    }
+
+    sc->channel_count = iwx_nvm_channels(rsp, v4, sc->dev->uhb, sc->nvm.band_5, sc->channels);
+
+    const iwx_nvm *n = &sc->nvm;
+
+    trace(sc,
+          "NVM version %X, %u addresses, address %02X:%02X:%02X:%02X:%02X:%02X, MAC SKU %08X: 2.4 GHz %s, 5 GHz "
+          "%s, 802.11n %s, ac %s, ax %s, MIMO %s; TX antennas %X, RX antennas %X, LAR %s",
+          n->version, n->addresses, sc->mac[0], sc->mac[1], sc->mac[2], sc->mac[3], sc->mac[4], sc->mac[5],
+          n->mac_sku_flags, n->band_24 ? "yes" : "no", n->band_5 ? "yes" : "no", n->ht ? "yes" : "no",
+          n->vht ? "yes" : "no", n->he ? "yes" : "no", n->mimo_disabled ? "off" : "on", n->valid_tx_ant,
+          n->valid_rx_ant, n->lar ? "on" : "off");
+    return true;
+}
+
+static void log_channels(iwx_softc *sc, const char *from)
+{
+    char     line[180];
+    size_t   at      = 0;
+    unsigned passive = 0;
+
+    for(unsigned i = 0; i < sc->channel_count; i++)
+    {
+        if(sc->channels[i].flags & IWX_CHANNEL_PASSIVE) passive++;
+
+        if(at + 6 < sizeof(line))
+            at += (size_t)dos64k_format(line + at, sizeof(line) - at, "%s%u%s", i ? " " : "", sc->channels[i].number,
+                                        sc->channels[i].flags & IWX_CHANNEL_PASSIVE ? "p" : "");
+    }
+
+    line[at < sizeof(line) ? at : sizeof(line) - 1] = 0;
+    trace(sc, "%u channels from %s, %u of them passive (p): %s", sc->channel_count, from, passive, line);
+}
+
+static uint8_t valid_tx_ant(iwx_softc *sc)
+{
+    uint8_t ant = (uint8_t)((sc->fw.phy_config & IWX_FW_PHY_CFG_TX_CHAIN) >> IWX_FW_PHY_CFG_TX_CHAIN_POS);
+
+    return sc->nvm.valid_tx_ant ? ant & sc->nvm.valid_tx_ant : ant;
+}
+
+static uint8_t valid_rx_ant(iwx_softc *sc)
+{
+    uint8_t ant = (uint8_t)((sc->fw.phy_config & IWX_FW_PHY_CFG_RX_CHAIN) >> IWX_FW_PHY_CFG_RX_CHAIN_POS);
+
+    return sc->nvm.valid_rx_ant ? ant & sc->nvm.valid_rx_ant : ant;
+}
+
+/** MCC_UPDATE with "ZZ", the world, iwx_send_update_mcc_cmd(): the channels the firmware allows then. */
+static bool update_mcc(iwx_softc *sc)
+{
+    struct iwx_mcc_update_cmd cmd;
+
+    if(iwx_lookup_notif_ver(&sc->fw, IWX_LONG_GROUP, IWX_MCC_UPDATE_CMD) >= 8 &&
+       iwx_lookup_notif_ver(&sc->fw, IWX_LONG_GROUP, IWX_MCC_UPDATE_CMD) != IWX_FW_CMD_VER_UNKNOWN)
+    {
+        say(sc, "its MCC_UPDATE answer is of a version IWX.SYS does not know");
+        return false;
+    }
+
+    memset(&cmd, 0, sizeof(cmd));
+    cmd.mcc       = 'Z' << 8 | 'Z';
+    cmd.source_id = iwx_fw_has_api(&sc->fw, IWX_UCODE_TLV_API_WIFI_MCC_UPDATE) ||
+                            iwx_fw_has_capa(&sc->fw, IWX_UCODE_TLV_CAPA_LAR_MULTI_MCC)
+                        ? IWX_MCC_SOURCE_GET_CURRENT
+                        : IWX_MCC_SOURCE_OLD_FW;
+
+    if(send_simple(sc, IWX_MCC_UPDATE_CMD, &cmd, sizeof(cmd), "MCC_UPDATE")) return false;
+
+    size_t         length;
+    const uint8_t *rsp = resp_payload(sc, &length);
+    iwx_channel    channels[IWX_CHANNELS_MAX];
+    uint16_t       mcc = 0;
+    int            n   = rsp ? iwx_mcc_channels(rsp, length, sc->dev->uhb, sc->nvm.band_5, channels, &mcc) : -1;
+
+    if(n < 0)
+    {
+        say(sc, "its MCC_UPDATE answer of %zu bytes is not understood", length);
+        return false;
+    }
+
+    trace(sc, "regulatory domain %c%c", mcc >> 8, mcc & 0xFF);
+
+    if(n > 0)
+    {
+        memcpy(sc->channels, channels, (size_t)n * sizeof(channels[0]));
+        sc->channel_count = (unsigned)n;
+    }
+
+    return true;
+}
+
+static bool init_hw(iwx_softc *sc)
+{
+    // iwx_run_init_mvm_ucode(): the microcode, the platform NVM, iwx_post_alive().
+    sc->init_complete = 0;
+
+    if(!start_fw(sc)) return false;
+
+    if(sc->family >= IWX_FAMILY_AX210 && !load_pnvm(sc)) return false;
+
+    enable_interrupts(sc);
+    sc->rate_n_flags_version = iwx_lookup_notif_ver(&sc->fw, IWX_LONG_GROUP, IWX_TX_CMD) != IWX_FW_CMD_VER_UNKNOWN &&
+                                       iwx_lookup_notif_ver(&sc->fw, IWX_LONG_GROUP, IWX_TX_CMD) > 6
+                                   ? 2
+                                   : 1;
+
+    struct iwx_init_extended_cfg_cmd   init_cfg     = {.init_flags = IWX_INIT_NVM};
+    struct iwx_nvm_access_complete_cmd nvm_complete = {0};
+
+    if(send_simple(sc, IWX_WIDE_ID(IWX_SYSTEM_GROUP, IWX_INIT_EXTENDED_CFG_CMD), &init_cfg, sizeof(init_cfg),
+                   "INIT_EXTENDED_CFG") ||
+       send_simple(sc, IWX_WIDE_ID(IWX_REGULATORY_AND_NVM_GROUP, IWX_NVM_ACCESS_COMPLETE), &nvm_complete,
+                   sizeof(nvm_complete), "NVM_ACCESS_COMPLETE"))
+        return false;
+
+    if(!wait_for(sc, init_done, 2000))
+    {
+        say(sc, "the firmware does not finish its initialisation: no INIT_COMPLETE in 2 seconds");
+        return false;
+    }
+
+    trace(sc, "INIT_COMPLETE");
+
+    if(!nvm_get(sc)) return false;
+
+    log_channels(sc, "the NVM");
+
+    if(sc->rfkill)
+    {
+        say(sc, "its radio is switched off by the hardware switch");
+        return false;
+    }
+
+    // The rest of iwx_init_hw(), the device kept awake.
+    if(!nic_lock(sc)) return false;
+
+    bool ok = false;
+
+    do
+    {
+        struct iwx_tx_ant_cfg_cmd ant = {.valid = valid_tx_ant(sc)};
+
+        if(send_simple(sc, IWX_TX_ANT_CONFIGURATION_CMD, &ant, sizeof(ant), "TX_ANT_CONFIGURATION")) break;
+
+        struct iwx_bt_coex_cmd bt = {.mode = IWX_BT_COEX_WIFI};
+
+        if(send_simple(sc, IWX_BT_CONFIG, &bt, sizeof(bt), "BT_CONFIG")) break;
+
+        // A discrete device: SOC_CONFIGURATION's version 1, of no latency.
+        struct iwx_soc_configuration_cmd soc = {.flags = IWX_SOC_CONFIG_CMD_FLAGS_DISCRETE, .latency = 0};
+
+        if(send_simple(sc, iwx_cmd_id(IWX_SOC_CONFIGURATION_CMD, IWX_SYSTEM_GROUP, 0), &soc, sizeof(soc),
+                       "SOC_CONFIGURATION"))
+            break;
+
+        if(iwx_fw_has_capa(&sc->fw, IWX_UCODE_TLV_CAPA_DQA_SUPPORT))
+        {
+            struct iwx_dqa_enable_cmd dqa = {.cmd_queue = IWX_DQA_CMD_QUEUE};
+
+            if(send_simple(sc, iwx_cmd_id(IWX_DQA_ENABLE_CMD, IWX_DATA_PATH_GROUP, 0), &dqa, sizeof(dqa), "DQA_ENABLE"))
+                break;
+        }
+
+        if(sc->ltr_enabled)
+        {
+            struct iwx_ltr_config_cmd ltr = {.flags = IWX_LTR_CFG_FLAG_FEATURE_ENABLE};
+
+            // As iwx, a failure is only logged.
+            send_simple(sc, IWX_LTR_CONFIG, &ltr, sizeof(ltr), "LTR_CONFIG");
+        }
+
+        if(iwx_fw_has_capa(&sc->fw, IWX_UCODE_TLV_CAPA_CT_KILL_BY_FW))
+        {
+            struct iwx_temp_report_ths_cmd ths;
+
+            memset(&ths, 0, sizeof(ths));
+
+            if(send_simple(sc, IWX_WIDE_ID(IWX_PHY_OPS_GROUP, IWX_TEMP_REPORTING_THRESHOLDS_CMD), &ths, sizeof(ths),
+                           "TEMP_REPORTING_THRESHOLDS"))
+                break;
+        }
+
+        // A listener has no power saving to set: iwx_set_pslevel() does nothing in monitor mode.
+        if(sc->nvm.lar)
+        {
+            if(!update_mcc(sc)) break;
+
+            log_channels(sc, "the regulatory domain");
+        }
+
+        struct iwx_beacon_filter_cmd bf;
+
+        memset(&bf, 0, sizeof(bf));
+
+        if(send_simple(sc, IWX_REPLY_BEACON_FILTERING_CMD, &bf, sizeof(bf), "BEACON_FILTERING")) break;
+
+        ok = true;
+    } while(false);
+
+    nic_unlock(sc);
+    return ok;
+}
+
+/// The 802.11 layer's device: a listener, as iwx_auth() and iwx_run() set up in monitor mode.
+
+/** Whether each band has its LMAC, which the PHY context and the binding name, as iwx tells it. */
+static bool cdb(iwx_softc *sc) { return iwx_fw_has_capa(&sc->fw, IWX_UCODE_TLV_CAPA_CDB_SUPPORT); }
+
+/** Whether a PHY context must be added again to change band, iwx_phy_ctxt_update()'s test. */
+static bool binding_cdb(iwx_softc *sc) { return iwx_fw_has_capa(&sc->fw, IWX_UCODE_TLV_CAPA_BINDING_CDB_SUPPORT); }
+
+static bool rlc_v2(iwx_softc *sc) { return iwx_lookup_cmd_ver(&sc->fw, IWX_DATA_PATH_GROUP, IWX_RLC_CONFIG_CMD) == 2; }
+
+static int phy_context(iwx_softc *sc, uint32_t action, unsigned channel)
+{
+    iwx_command c;
+    int         version = iwx_lookup_cmd_ver(&sc->fw, IWX_LONG_GROUP, IWX_PHY_CONTEXT_CMD);
+
+    if(!iwx_build_phy_context(&c, action, channel, valid_rx_ant(sc),
+                              iwx_fw_has_capa(&sc->fw, IWX_UCODE_TLV_CAPA_ULTRA_HB_CHANNELS), cdb(sc), version,
+                              rlc_v2(sc)))
+    {
+        trace(sc, "PHY_CONTEXT of version %d, which IWX.SYS does not know", version);
+        return -DOS64_E_NOT_SUPPORTED;
+    }
+
+    int r = send(sc, &c);
+
+    if(r == 0 && rlc_v2(sc))
+    {
+        iwx_build_rlc(&c, valid_rx_ant(sc));
+        r = send(sc, &c);
+    }
+
+    return r;
+}
+
+static int binding(iwx_softc *sc, uint32_t action, unsigned channel)
+{
+    iwx_command c;
+
+    iwx_build_binding(&c, action, channel, cdb(sc));
+
+    int r = send(sc, &c);
+
+    if(r == 0 && resp_status(sc) != 0)
+    {
+        trace(sc, "BINDING_CONTEXT: status %lld", (long long)resp_status(sc));
+        r = -DOS64_E_GENERAL_FAILURE;
+    }
+
+    return r;
+}
+
+/** The listener on @p channel: PHY context, MAC context, binding, station, queue and smart FIFO. */
+static int start_listening(iwx_softc *sc, unsigned channel)
+{
+    iwx_command c;
+    int         r;
+
+    if((r = phy_context(sc, IWX_FW_CTXT_ACTION_ADD, channel)) < 0)
+    {
+        trace(sc, "the PHY context cannot be added (error %d)", -r);
+        return r;
+    }
+
+    iwx_build_listener_mac(&c, IWX_FW_CTXT_ACTION_ADD, sc->mac, false);
+
+    if((r = send(sc, &c)) < 0)
+    {
+        trace(sc, "the MAC context cannot be added (error %d)", -r);
+        return r;
+    }
+
+    if((r = binding(sc, IWX_FW_CTXT_ACTION_ADD, channel)) < 0)
+    {
+        trace(sc, "the binding cannot be added (error %d)", -r);
+        return r;
+    }
+
+    iwx_build_monitor_station(&c);
+
+    if((r = send(sc, &c)) == 0 && (resp_status(sc) & IWX_ADD_STA_STATUS_MASK) != IWX_ADD_STA_SUCCESS)
+    {
+        trace(sc, "ADD_STA: status %lld", (long long)resp_status(sc));
+        r = -DOS64_E_GENERAL_FAILURE;
+    }
+
+    if(r < 0)
+    {
+        trace(sc, "the monitor's station cannot be added (error %d)", -r);
+        return r;
+    }
+
+    // iwx_enable_txq(): the monitor's queue, which must be the one asked for, at its start.
+    tx_ring *ring    = &sc->txq[1];
+    int      version = iwx_lookup_cmd_ver(&sc->fw, IWX_DATA_PATH_GROUP, IWX_SCD_QUEUE_CONFIG_CMD);
+
+    memset(ring->desc.vaddr, 0, ring->desc.size);
+    memset(ring->bc.vaddr, 0, ring->bc.size);
+    ring->cur = ring->cur_hw = ring->queued = 0;
+
+    if(!iwx_build_queue(&c, version, IWX_MONITOR_STA_ID, IWX_MGMT_TID, TX_RING, ring->desc.paddr, ring->bc.paddr))
+    {
+        trace(sc, "SCD_QUEUE_CONFIG of version %d, which IWX.SYS does not know", version);
+        return -DOS64_E_NOT_SUPPORTED;
+    }
+
+    if((r = send(sc, &c)) < 0)
+    {
+        trace(sc, "the monitor's queue cannot be added (error %d)", -r);
+        return r;
+    }
+
+    size_t                      length;
+    const uint8_t              *rsp = resp_payload(sc, &length);
+    struct iwx_tx_queue_cfg_rsp q;
+
+    if(!rsp || length != sizeof(q))
+    {
+        trace(sc, "the queue's answer has %zu bytes", length);
+        return -DOS64_E_GENERAL_FAILURE;
+    }
+
+    memcpy(&q, rsp, sizeof(q));
+
+    if(q.queue_number != IWX_DQA_INJECT_MONITOR_QUEUE || q.write_pointer != 0)
+    {
+        trace(sc, "the firmware gave queue %u at %u, not queue %u at 0", q.queue_number, q.write_pointer,
+              IWX_DQA_INJECT_MONITOR_QUEUE);
+        return -DOS64_E_GENERAL_FAILURE;
+    }
+
+    // iwx_run() in monitor mode: the MAC context as if joined, the smart FIFO full on.
+    iwx_build_listener_mac(&c, IWX_FW_CTXT_ACTION_MODIFY, sc->mac, true);
+
+    if((r = send(sc, &c)) < 0) trace(sc, "the MAC context cannot be modified (error %d)", -r);
+
+    if(!iwx_fw_has_api(&sc->fw, IWX_UCODE_TLV_API_SMART_FIFO_OFFLOAD))
+    {
+        iwx_build_sf_full_on(&c);
+
+        if((r = send(sc, &c)) < 0) trace(sc, "the smart FIFO cannot be set (error %d)", -r);
+    }
+
+    sc->listening = true;
+    sc->channel   = channel;
+    trace(sc, "listening on channel %u: PHY context, listener MAC context, binding, station %u and queue %u added",
+          channel, IWX_MONITOR_STA_ID, IWX_DQA_INJECT_MONITOR_QUEUE);
+    return 0;
+}
+
+static int wifi_set_channel(void *context, const dos64_wifi_channel *channel)
+{
+    iwx_softc *sc = context;
+    unsigned   n  = channel->number;
+    int        r;
+
+    if(sc->dead) return -DOS64_E_NOT_READY;
+
+    if(!iwx_channel_mhz(n)) return -DOS64_E_INVALID_PARAMETER;
+
+    if(!sc->listening) return start_listening(sc, n);
+
+    if(n == sc->channel) return 0;
+
+    bool band_change = (n <= 14) != (sc->channel <= 14);
+
+    if(band_change && binding_cdb(sc))
+    {
+        // The PHY context is added again on the other band, as iwx_phy_ctxt_update() does; the binding, which names
+        // it and its band's LMAC, goes first and comes back after.
+        if((r = binding(sc, IWX_FW_CTXT_ACTION_REMOVE, sc->channel)) == 0 &&
+           (r = phy_context(sc, IWX_FW_CTXT_ACTION_REMOVE, sc->channel)) == 0 &&
+           (r = phy_context(sc, IWX_FW_CTXT_ACTION_ADD, n)) == 0)
+            r = binding(sc, IWX_FW_CTXT_ACTION_ADD, n);
+
+        if(r < 0) trace(sc, "channel %u: the band cannot be changed (error %d)", n, -r);
+    }
+    else if((r = phy_context(sc, IWX_FW_CTXT_ACTION_MODIFY, n)) < 0)
+        trace(sc, "channel %u: the PHY context cannot be modified (error %d)", n, -r);
+
+    if(r == 0) sc->channel = n;
+
+    return r;
+}
+
+static int wifi_set_filter(void *context, unsigned filter, const uint8_t bssid[6])
+{
+    iwx_softc *sc = context;
+
+    (void)bssid;
+
+    // The listener takes every frame from the start.
+    if(filter != DOS64_WIFI_FILTER_ALL) return -DOS64_E_NOT_SUPPORTED;
+
+    return sc->dead ? -DOS64_E_NOT_READY : 0;
+}
+
+/** iwx_tx() for a management frame: the TX command and the header in the command, the body after it. */
+static int wifi_transmit(void *context, const void *frame, size_t length, unsigned rate)
+{
+    iwx_softc     *sc     = context;
+    tx_ring       *ring   = &sc->txq[1];
+    const uint8_t *f      = frame;
+    size_t         header = 24;
+
+    if(sc->dead || !sc->listening) return -DOS64_E_NOT_READY;
+
+    if(length < header || length - header > TX_PAYLOAD) return -DOS64_E_INVALID_PARAMETER;
+
+    if(ring->queued >= TX_HIMARK) return -DOS64_E_NOT_READY;
+
+    // The lowest basic rate unless told: 1 Mbit/s at 2.4 GHz, 6 Mbit/s at 5 GHz, where CCK is not sent.
+    if(rate == 0) rate = sc->channel <= 14 ? 2 : 12;
+
+    unsigned               idx   = ring->cur;
+    struct iwx_device_cmd *cmd   = (struct iwx_device_cmd *)ring->cmd.vaddr + idx;
+    struct iwx_tfh_tfd    *desc  = (struct iwx_tfh_tfd *)ring->desc.vaddr + idx;
+    uint64_t               paddr = ring->cmd.paddr + idx * sizeof(struct iwx_device_cmd);
+    uint8_t               *body  = (uint8_t *)ring->payload.vaddr + idx * TX_PAYLOAD;
+    size_t                 size;
+
+    memset(cmd, 0, sizeof(*cmd));
+    cmd->hdr.code = IWX_TX_CMD;
+    cmd->hdr.qid  = 1;
+    cmd->hdr.idx  = (uint8_t)idx;
+    size          = iwx_build_tx(cmd->data, sc->family >= IWX_FAMILY_AX210, f, header, length,
+                                 iwx_rate_n_flags(rate, sc->rate_n_flags_version));
+    memcpy(body, f + header, length - header);
+
+    // The first 20 bytes, the rest of the command with the header, and the body.
+    unsigned num_tbs = length > header ? 3 : 2;
+
+    memset(desc, 0, sizeof(*desc));
+    desc->num_tbs       = (uint16_t)num_tbs;
+    desc->tbs[0].tb_len = IWX_FIRST_TB_SIZE;
+    desc->tbs[0].addr   = paddr;
+    desc->tbs[1].tb_len = (uint16_t)(sizeof(struct iwx_cmd_header) + size + header - IWX_FIRST_TB_SIZE);
+    desc->tbs[1].addr   = paddr + IWX_FIRST_TB_SIZE;
+
+    if(num_tbs == 3)
+    {
+        desc->tbs[2].tb_len = (uint16_t)(length - header);
+        desc->tbs[2].addr   = ring->payload.paddr + idx * TX_PAYLOAD;
+    }
+
+    // iwx_tx_update_byte_tbl(): the frame's length, and the 64-byte chunks of the TFD the device fetches.
+    uint16_t filled = (uint16_t)(offsetof(struct iwx_tfh_tfd, tbs) + num_tbs * sizeof(struct iwx_tfh_tb));
+    uint16_t chunks = (uint16_t)((filled + 63) / 64 - 1);
+
+    if(sc->family >= IWX_FAMILY_AX210)
+        ((struct iwx_gen3_bc_tbl_entry *)ring->bc.vaddr)[idx].tfd_offset = (uint16_t)(length | chunks << 14);
+    else
+        ((struct iwx_agn_scd_bc_tbl *)ring->bc.vaddr)->tfd_offset[idx] = (uint16_t)((length + 3) / 4 | chunks << 12);
+
+    ring->cur    = (ring->cur + 1) % TX_RING;
+    ring->cur_hw = (ring->cur_hw + 1) % sc->max_tfd_queue_size;
+    ring->queued++;
+    WRITE(sc, IWX_HBUS_TARG_WRPTR, 1u << 16 | ring->cur_hw);
+
+    if(sc->sent++ < SENT_SHOWN)
+        trace(sc,
+              "sending a frame of type %u subtype %u, %zu bytes, to %02X:%02X:%02X:%02X:%02X:%02X on channel %u, "
+              "rate %u",
+              (f[0] >> 2) & 3, f[0] >> 4, length, f[4], f[5], f[6], f[7], f[8], f[9], sc->channel, rate);
+
+    return 0;
+}
+
+static bool start_wifi(iwx_softc *sc)
+{
+    for(unsigned i = 0; i < sc->channel_count; i++)
+        sc->wifi_channels[i] = (dos64_wifi_channel){
+            sc->channels[i].mhz, sc->channels[i].number,
+            (uint8_t)(sc->channels[i].flags & IWX_CHANNEL_PASSIVE ? DOS64_WIFI_CHANNEL_PASSIVE : 0)};
+
+    if(sc->channel_count == 0)
+    {
+        say(sc, "the firmware allows no channel");
+        return false;
+    }
+
+    sc->wifi.size          = sizeof(sc->wifi);
+    sc->wifi.driver        = "IWX";
+    sc->wifi.context       = sc;
+    sc->wifi.channel_count = (uint16_t)sc->channel_count;
+    sc->wifi.channels      = sc->wifi_channels;
+    sc->wifi.set_channel   = wifi_set_channel;
+    sc->wifi.set_filter    = wifi_set_filter;
+    sc->wifi.transmit      = wifi_transmit;
+    memcpy(sc->wifi.mac, sc->mac, 6);
+
+    sc->registered = true;
+
+    int index = dos64k_wifi_register(&sc->wifi);
+
+    if(index < 0)
+    {
+        sc->registered = false;
+        say(sc, "the kernel does not take it as a Wi-Fi device (error %d)", -index);
+        return false;
+    }
+
+    say(sc, "Wi-Fi device %s, %02X:%02X:%02X:%02X:%02X:%02X, %u channels", sc->wifi.name, sc->mac[0], sc->mac[1],
+        sc->mac[2], sc->mac[3], sc->mac[4], sc->mac[5], sc->channel_count);
+    return true;
+}
+
+/// The PCI device: iwx_attach().
+
+static uint16_t find_pcie_cap(uint32_t pci)
+{
+    if(!(dos64k_pci_read(pci, 0x06, 2) & 0x10)) return 0;
+
+    uint16_t at = (uint16_t)(dos64k_pci_read(pci, 0x34, 1) & 0xFC);
+
+    for(int n = 0; at && n < 48; n++)
+    {
+        if(dos64k_pci_read(pci, at, 1) == 0x10) return at;
+
+        at = (uint16_t)(dos64k_pci_read(pci, (uint16_t)(at + 1), 1) & 0xFC);
+    }
+
+    return 0;
+}
+
+static bool load_firmware_file(iwx_softc *sc)
+{
+    int error = 0;
+
+    sc->fw_file = dos64k_read_file(sc->dev->firmware, FIRMWARE_MAX, &sc->fw_size, &error);
+
+    if(!sc->fw_file)
+    {
+        say(sc, "its microcode, \\DOS64\\%s, cannot be read (error %d)", sc->dev->firmware, -error);
+        return false;
+    }
+
+    int r = iwx_parse_firmware(sc->fw_file, sc->fw_size, &sc->fw);
+
+    if(r != IWX_FW_OK)
+    {
+        say(sc, "its microcode, \\DOS64\\%s, is not valid (%d, TLV %X)", sc->dev->firmware, r, sc->fw.bad_tlv);
+        return false;
+    }
+
+    char version[32];
+
+    iwx_fw_version_text(&sc->fw, version, sizeof(version));
+    trace(sc,
+          "microcode %s, %zu bytes: version %s, %u TLVs (%u skipped), %u sections (LMAC %u, UMAC %u, paging %u), "
+          "image loader %u bytes, platform NVM %u bytes",
+          sc->dev->firmware, sc->fw_size, version, sc->fw.tlvs, sc->fw.ignored, sc->fw.section_count, sc->fw.lmac_count,
+          sc->fw.umac_count, sc->fw.paging_count, sc->fw.iml_length, sc->fw.pnvm_length);
+
+    const uint32_t *a = (const uint32_t *)(const void *)sc->fw.api_bits;
+    const uint32_t *c = (const uint32_t *)(const void *)sc->fw.capa_bits;
+
+    trace(sc, "API %08X %08X %08X %08X; capabilities %08X %08X %08X %08X %08X; PHY SKU %08X; %u command versions", a[0],
+          a[1], a[2], a[3], c[0], c[1], c[2], c[3], c[4], sc->fw.phy_config, sc->fw.cmd_version_count);
+    trace(sc,
+          "command versions: PHY_CONTEXT %u, RLC_CONFIG %u, SCD_QUEUE_CONFIG %u, ALIVE %u, TX %u, NVM_GET_INFO %u, "
+          "MCC_UPDATE %u; CDB %s, binding CDB %s, ultra high band %s, LAR %s",
+          iwx_lookup_cmd_ver(&sc->fw, IWX_LONG_GROUP, IWX_PHY_CONTEXT_CMD),
+          iwx_lookup_cmd_ver(&sc->fw, IWX_DATA_PATH_GROUP, IWX_RLC_CONFIG_CMD),
+          iwx_lookup_cmd_ver(&sc->fw, IWX_DATA_PATH_GROUP, IWX_SCD_QUEUE_CONFIG_CMD),
+          iwx_lookup_notif_ver(&sc->fw, IWX_LEGACY_GROUP, IWX_ALIVE),
+          iwx_lookup_notif_ver(&sc->fw, IWX_LONG_GROUP, IWX_TX_CMD),
+          iwx_lookup_cmd_ver(&sc->fw, IWX_REGULATORY_AND_NVM_GROUP, IWX_NVM_GET_INFO),
+          iwx_lookup_notif_ver(&sc->fw, IWX_LONG_GROUP, IWX_MCC_UPDATE_CMD), cdb(sc) ? "yes" : "no",
+          binding_cdb(sc) ? "yes" : "no", iwx_fw_has_capa(&sc->fw, IWX_UCODE_TLV_CAPA_ULTRA_HB_CHANNELS) ? "yes" : "no",
+          iwx_fw_has_capa(&sc->fw, IWX_UCODE_TLV_CAPA_LAR_SUPPORT) ? "yes" : "no");
+    return true;
+}
+
+static bool attach(iwx_softc *sc)
+{
+    uint64_t address, size;
+    bool     io;
+
+    if(!dos64k_pci_bar(sc->pci, 0, &address, &size, &io) || io || !(sc->mmio = dos64k_map_device(address, size)))
+    {
+        say(sc, "its registers cannot be mapped");
+        return false;
+    }
+
+    sc->mmio_size = size;
+    sc->pcie_cap  = find_pcie_cap(sc->pci);
+    dos64k_pci_enable(sc->pci);
+
+    // PCI retries kept from the processor's C3 state: RETRY_TIMEOUT (41h) off.
+    dos64k_pci_write(sc->pci, 0x40, 4, dos64k_pci_read(sc->pci, 0x40, 4) & ~0xFF00u);
+
+    // In the 8000 family's format, the step in bits 2-3 as before.
+    uint32_t raw = READ(sc, IWX_CSR_HW_REV);
+
+    sc->hw_rev   = (raw & 0xFFF0) | IWX_CSR_HW_REV_STEP(raw << 2) << 2;
+    sc->hw_rf_id = READ(sc, IWX_CSR_HW_RF_ID);
+    sc->dev      = iwx_find_device(sc->info.device_id, sc->info.subsystem_id, sc->hw_rev, sc->hw_rf_id);
+
+    if(!sc->dev)
+    {
+        say(sc, "8086:%04X is not a device IWX.SYS takes", sc->info.device_id);
+        return false;
+    }
+
+    sc->family             = sc->dev->family;
+    sc->mac_addr_from_csr  = 0x380;
+    sc->umac_prph_offset   = sc->family >= IWX_FAMILY_AX210 ? 0x300000 : 0;
+    sc->max_tfd_queue_size = sc->family >= IWX_FAMILY_AX210 ? IWX_TFD_QUEUE_SIZE_MAX_GEN3 : IWX_TFD_QUEUE_SIZE_MAX;
+    sc->wait_idx           = -1;
+
+    // Its interrupts off and acknowledged before the handler comes.
+    WRITE(sc, IWX_CSR_INT_MASK, 0);
+    WRITE(sc, IWX_CSR_INT, ~0u);
+    WRITE(sc, IWX_CSR_FH_INT_STATUS, ~0u);
+
+    if(apm_init(sc) && nic_lock(sc))
+    {
+        get_crf_id(sc);
+        nic_unlock(sc);
+        apm_stop(sc);
+    }
+
+    say(sc,
+        "Intel %s (8086:%04X, subsystem %04X:%04X), hardware revision %X (MAC type %03X, step %u), RF %08X "
+        "(type %03X), CRF %08X, CNV %08X",
+        sc->dev->name, sc->info.device_id, sc->info.subsystem_vendor_id, sc->info.subsystem_id, raw,
+        IWX_CSR_HW_REV_TYPE(sc->hw_rev), IWX_CSR_HW_REV_STEP(sc->hw_rev), sc->hw_rf_id,
+        IWX_CSR_HW_RFID_TYPE(sc->hw_rf_id), sc->crf_id, sc->cnv_id);
+    trace(sc, "PCI %02X:%02X.%u, registers at %llX, %llu bytes, PCI Express capability at %02X", sc->info.bus,
+          sc->info.device, sc->info.function, (unsigned long long)address, (unsigned long long)size, sc->pcie_cap);
+
+    if(!load_firmware_file(sc)) return false;
+
+    // The DMA memory: the context information, the AX210's periphery scratch and information, the rings.
+    bool ok = dma_alloc(&sc->ctxt_info, sc->family >= IWX_FAMILY_AX210 ? sizeof(struct iwx_context_info_gen3)
+                                                                       : sizeof(struct iwx_context_info));
+
+    if(ok && sc->family >= IWX_FAMILY_AX210)
+        ok = dma_alloc(&sc->prph_scratch, sizeof(struct iwx_prph_scratch)) && dma_alloc(&sc->prph_info, 4096);
+
+    for(unsigned q = 0; ok && q < TX_QUEUES; q++) ok = alloc_tx_ring(sc, q);
+
+    if(!ok || !alloc_rx_ring(sc))
+    {
+        say(sc, "no DMA memory for its rings");
+        return false;
+    }
+
+    int mode = dos64k_pci_interrupt(sc->pci, interrupt, sc);
+
+    if(mode < 0)
+    {
+        say(sc, "its interrupt cannot be had (error %d)", -mode);
+        return false;
+    }
+
+    static const char *const modes[] = {"polled", "MSI", "MSI-X", "INTx"};
+
+    sc->msix  = mode == 2;
+    sc->timer = dos64k_timer_add(20, tick, sc);
+    trace(sc, "interrupts: %s%s", modes[mode], sc->msix ? "" : ", its causes read from the registers, without the ICT");
+
+    if(!start_hw(sc) || !init_hw(sc)) return false;
+
+    trace(sc, "firmware up: %u frames received while starting, %u dropped", sc->frames, sc->dropped);
+    return start_wifi(sc);
+}
+
+/** The discrete AX200 and AX210, which iwx_find_device() tells apart. */
+static const dos64_pci_match ids[] = {
+    {0x8086, 0x2723, DOS64_HWIDS_ANY, DOS64_HWIDS_ANY, 0, 0},
+    {0x8086, 0x2725, DOS64_HWIDS_ANY, DOS64_HWIDS_ANY, 0, 0},
+};
+
+/// The IDs go in the .SYS for INSTALLHW (D175).
+DOS64_DRIVER_HWIDS(DOS64_HWIDS_PCI, ids);
+
+static bool has_quiet(const char *arguments)
+{
+    for(const char *a = arguments; a && *a; a++)
+        if((a[0] == '/' || a[0] == '-') && (a[1] == 'Q' || a[1] == 'q')) return true;
+
+    return false;
+}
+
+/** Takes each AX200 and AX210 there is: loaded when one at least becomes a Wi-Fi device. */
+int DriverEntry(const dos64_driver_info *info)
+{
+    // ABI 15 brought the kernel's 802.11 layer.
+    if(info->abi < 15)
+    {
+        dos64k_print("IWX.SYS: needs a DOS64 kernel of driver ABI 15 or later; this one is of ABI %u", info->abi);
+        return -DOS64_E_NOT_SUPPORTED;
+    }
+
+    quiet = has_quiet(info->arguments);
+
+    unsigned       count = 0, found = 0;
+    dos64_pci_info pci;
+
+    for(uint32_t i = 0; count < DEVICES_MAX && dos64k_pci_get(i, &pci) == 0; i++)
+    {
+        if(pci.vendor_id != 0x8086 || (pci.device_id != 0x2723 && pci.device_id != 0x2725) || pci.claimed ||
+           !dos64k_pci_claim(i))
+            continue;
+
+        iwx_softc *sc = dos64k_alloc(sizeof(*sc));
+
+        found++;
+
+        if(!sc)
+        {
+            dos64k_print("IWX.SYS: no memory");
+            break;
+        }
+
+        sc->pci   = i;
+        sc->info  = pci;
+        sc->timer = -1;
+        dos64k_format(sc->name, sizeof(sc->name), "iwx%u (%02X:%02X.%u)", count, pci.bus, pci.device, pci.function);
+
+        // A device that does not come up keeps its memory, which its DMA and interrupt may still reach: the log
+        // tells where it stopped.
+        if(attach(sc))
+            devices[count++] = sc;
+        else
+        {
+            if(sc->timer >= 0) dos64k_timer_remove(sc->timer);
+
+            sc->timer = -1;
+            dos64k_pci_interrupt_free(i);
+
+            // iwx_stop_device() in short: no interrupt, no more DMA, the processor reset.
+            if(sc->mmio)
+            {
+                disable_interrupts(sc);
+                apm_stop(sc);
+                sw_reset(sc);
+            }
+
+            say(sc, "not started");
+        }
+    }
+
+    if(!found && !quiet) dos64k_print("IWX.SYS: no Intel Wi-Fi 6 AX200 or AX210 was found");
+
+    return count ? 0 : -DOS64_E_FILE_NOT_FOUND;
+}

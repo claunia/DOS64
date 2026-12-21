@@ -1,0 +1,327 @@
+// SPDX-License-Identifier: ISC AND BSD-3-Clause
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2014, 2016 genua gmbh <info@genua.de>
+ *   Author: Stefan Sperling <stsp@openbsd.org>
+ * Copyright (c) 2014 Fixup Software Ltd.
+ * Copyright (c) 2017, 2019, 2020 Stefan Sperling <stsp@openbsd.org>
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * Permission to use, copy, modify, and distribute this software for any
+ * purpose with or without fee is hereby granted, provided that the above
+ * copyright notice and this permission notice appear in all copies.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+ * WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+ * MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ * ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+ * WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ * ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+ * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+ *
+ * Based on BSD-licensed source modules in the Linux iwlwifi driver, which were used as the reference documentation
+ * for OpenBSD's implementation, under this licence:
+ *
+ * Copyright(c) 2017 Intel Deutschland GmbH
+ * Copyright(c) 2018 - 2019 Intel Corporation
+ * All rights reserved.
+ *
+ * Redistribution and use in source and binary forms, with or without
+ * modification, are permitted provided that the following conditions
+ * are met:
+ *
+ *  * Redistributions of source code must retain the above copyright
+ *    notice, this list of conditions and the following disclaimer.
+ *  * Redistributions in binary form must reproduce the above copyright
+ *    notice, this list of conditions and the following disclaimer in
+ *    the documentation and/or other materials provided with the
+ *    distribution.
+ *  * Neither the name Intel Corporation nor the names of its
+ *    contributors may be used to endorse or promote products derived
+ *    from this software without specific prior written permission.
+ *
+ * THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+ * "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+ * LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+ * A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+ * OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+ * SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+ * LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+ * DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+ * THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+ * (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+ * OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ */
+/**
+ * @file iwx.h
+ * @brief IWX.SYS's logic that touches no device: the devices and their firmware, the firmware file, the NVM, the
+ * commands built and the notifications read.
+ *
+ * fw.c, nvm.c, cmd.c and rx.c are ported from OpenBSD's if_iwx.c, function by function, and compiled by the host's
+ * unit tests too; iwx.c drives the hardware with them.
+ */
+
+#ifndef IWX_IWX_H
+#define IWX_IWX_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include "iwxreg.h"
+
+#ifdef __cplusplus
+extern "C"
+{
+#endif
+
+/// The device families iwx tells apart, as its IWX_DEVICE_FAMILY_*.
+#define IWX_FAMILY_22000 1  ///< The AX200 and the AX201.
+#define IWX_FAMILY_AX210 2  ///< The AX210 and the AX211.
+
+    /// What the PCI IDs and the chip's registers tell of a device: iwx_attach()'s table and iwx_find_device_cfg().
+    typedef struct
+    {
+        const char *name;      ///< Its marketing name, as "Wi-Fi 6 AX200".
+        const char *firmware;  ///< Its microcode, from \\DOS64: "FIRMWARE\\iwlwifi\\iwlwifi-cc-a0-77.ucode".
+        const char *pnvm;      ///< Its platform NVM file, or NULL.
+        int         family;    ///< IWX_FAMILY_*.
+        bool        integrated;
+        uint32_t    ltr_delay;  ///< IWX_SOC_FLAGS_LTR_APPLY_DELAY_*.
+        uint32_t    xtal_latency;
+        bool        low_latency_xtal;
+        bool        uhb;  ///< It has 6 GHz channels in its NVM.
+    } iwx_device;
+
+    /**
+     * The device of PCI device @p device_id, subsystem @p subsystem_id, of MAC type @p hw_rev and RF @p rf_id: NULL for
+     * one IWX.SYS does not take. Only the discrete AX200 and AX210 are taken; the others need their SoC's settings.
+     */
+    const iwx_device *iwx_find_device(uint16_t device_id, uint16_t subsystem_id, uint32_t hw_rev, uint32_t rf_id);
+
+    /// The microcode file (iwx_read_firmware()).
+
+#define IWX_SECTIONS_MAX 69  ///< iwx's IWX_UCODE_SECT_MAX.
+#define IWX_UCODE_TYPES  4   ///< Regular, init, WoWLAN and sniffer images.
+
+#define IWX_MAX_FW_CMD_VERSIONS 704  ///< if_iwxvar.h's.
+
+    typedef struct
+    {
+        const uint8_t *data;  ///< In the file read.
+        uint32_t       length;
+        uint32_t       offset;  ///< The device's address it goes at, or one of the separators.
+    } iwx_section;
+
+    typedef struct
+    {
+        uint32_t major, minor, api;  ///< Its version.
+        uint32_t phy_config;         ///< IWX_UCODE_TLV_PHY_SKU.
+        uint32_t capa_flags;         ///< IWX_UCODE_TLV_FLAGS.
+        uint8_t  api_bits[(IWX_NUM_UCODE_TLV_API + 7) / 8];
+        uint8_t  capa_bits[(IWX_NUM_UCODE_TLV_CAPA + 7) / 8];
+        uint32_t n_scan_channels;
+        uint32_t max_probe_length;
+        uint32_t umac_error_table, lmac_error_table;  ///< From the debug TLVs, 0 for none.
+        uint8_t  default_calib_flow[IWX_UCODE_TYPES], default_calib_event[IWX_UCODE_TYPES];
+
+        iwx_section sections[IWX_SECTIONS_MAX];  ///< The regular image's, IWX_UCODE_TLV_SEC_RT, in the file's order.
+        unsigned    section_count;
+        unsigned    lmac_count, umac_count, paging_count;  ///< iwx_init_fw_sec()'s split of them.
+
+        const uint8_t *iml;  ///< The image loader of AX210 devices, NULL for none.
+        uint32_t       iml_length;
+        const uint8_t *pnvm;  ///< A platform NVM in the file itself, NULL for none.
+        uint32_t       pnvm_length;
+
+        struct iwx_fw_cmd_version cmd_versions[IWX_MAX_FW_CMD_VERSIONS];
+        unsigned                  cmd_version_count;
+
+        unsigned tlvs;     ///< TLVs read.
+        unsigned ignored;  ///< Of them, those iwx skips.
+        uint32_t bad_tlv;  ///< The type of the TLV that made it fail.
+    } iwx_firmware;
+
+/** The parse's results: 0, or one of these. */
+#define IWX_FW_OK        0
+#define IWX_FW_BAD_MAGIC 1  ///< Not a TLV microcode file.
+#define IWX_FW_SHORT     2  ///< A TLV goes past the end.
+#define IWX_FW_BAD_TLV   3  ///< A TLV iwx refuses: of an unknown type or a wrong length.
+#define IWX_FW_NO_IMAGE  4  ///< It has no regular image.
+
+    /** Parses microcode file @p data, @p size bytes, which stays valid while @p fw is used, as iwx_read_firmware(). */
+    int iwx_parse_firmware(const uint8_t *data, size_t size, iwx_firmware *fw);
+
+    bool iwx_fw_has_api(const iwx_firmware *fw, unsigned api);
+    bool iwx_fw_has_capa(const iwx_firmware *fw, unsigned capa);
+
+    /** A command's version in the firmware, iwx_lookup_cmd_ver(): IWX_FW_CMD_VER_UNKNOWN when it does not tell. */
+    uint8_t iwx_lookup_cmd_ver(const iwx_firmware *fw, uint8_t group, uint8_t command);
+    uint8_t iwx_lookup_notif_ver(const iwx_firmware *fw, uint8_t group, uint8_t command);
+
+    /** The version as Linux prints it, iwx_fw_version_str(). */
+    void iwx_fw_version_text(const iwx_firmware *fw, char *text, size_t size);
+
+    /// The platform NVM of AX210 devices (iwx_pnvm_parse()).
+
+    typedef struct
+    {
+        const uint8_t *data[IWX_MAX_DRAM_ENTRY];  ///< The sections for the device, in the file read.
+        uint32_t       length[IWX_MAX_DRAM_ENTRY];
+        unsigned       count;
+        uint32_t       total;
+        uint32_t       version;  ///< Its SHA-1's first word, IWX_UCODE_TLV_PNVM_VERSION.
+    } iwx_pnvm;
+
+    /**
+     * Finds in platform NVM file @p data the sections of the device of SKU @p sku_id and of MAC type and RF @p hw_rev
+     * and
+     * @p rf_id: true when found.
+     */
+    bool iwx_parse_pnvm(const uint8_t *data, size_t size, const uint32_t sku_id[3], uint32_t hw_rev, uint32_t rf_id,
+                        iwx_pnvm *pnvm);
+
+    /// The NVM (iwx_nvm_get(), iwx_init_channel_map()).
+
+    /** A channel the device may use, as dos64_wifi_channel. */
+    typedef struct
+    {
+        uint16_t mhz;
+        uint8_t  number;
+        uint8_t  flags;  ///< IWX_CHANNEL_*.
+    } iwx_channel;
+
+#define IWX_CHANNEL_PASSIVE 0x01  ///< As DOS64_WIFI_CHANNEL_PASSIVE: not active, or radar to watch for.
+#define IWX_CHANNELS_MAX    51    ///< 14 at 2.4 GHz and 37 at 5 GHz.
+
+    typedef struct
+    {
+        uint16_t version;
+        uint8_t  addresses;  ///< MAC addresses it has.
+        bool     band_24, band_5, ht, vht, he, mimo_disabled, lar;
+        uint8_t  valid_tx_ant, valid_rx_ant;
+        uint32_t mac_sku_flags;
+    } iwx_nvm;
+
+    /** Reads an NVM_GET_INFO response of @p length bytes, v4 when @p v4: false when its length is wrong. */
+    bool iwx_parse_nvm(const void *response, size_t length, bool v4, bool lar_supported, iwx_nvm *nvm);
+
+    /**
+     * The channels of a channel profile, @p count entries of 32 bits when @p v4, else of 16: those valid, at 2.4 GHz
+     * and, when @p band_5, at 5 GHz, 6 GHz left out, in @p channels: how many.
+     */
+    unsigned iwx_channel_map(const void *profile, unsigned count, bool v4, bool uhb, bool band_5,
+                             iwx_channel *channels);
+
+    /** The channels of the NVM_GET_INFO response: how many. */
+    unsigned iwx_nvm_channels(const void *response, bool v4, bool uhb, bool band_5, iwx_channel *channels);
+
+    /** The channels of an MCC_UPDATE response of @p length bytes, and its country in @p mcc: how many, -1 when bad. */
+    int iwx_mcc_channels(const void *response, size_t length, bool uhb, bool band_5, iwx_channel *channels,
+                         uint16_t *mcc);
+
+    /** The address in the MAC_ADDR registers, iwx_flip_hw_address(). */
+    void iwx_flip_hw_address(uint32_t mac_addr0, uint32_t mac_addr1, uint8_t address[6]);
+
+    /** Whether an address is one of a device: not multicast, broadcast, zero or Intel's reserved one. */
+    bool iwx_valid_mac_address(const uint8_t address[6]);
+
+    /// Commands (iwx_phy_ctxt_cmd(), iwx_mac_ctxt_cmd(), iwx_binding_cmd(), iwx_add_sta_cmd(), iwx_tx()).
+
+    /** The center frequency of channel @p number: 2.4 GHz to 14, 5 GHz from 32. */
+    unsigned iwx_channel_mhz(unsigned number);
+
+    /** What a command is: its ID, with its group and version, iwx_cmd_id(), and its bytes. */
+    typedef struct
+    {
+        uint32_t id;
+        uint16_t length;
+        uint8_t  data[IWX_DEF_CMD_PAYLOAD_SIZE];
+    } iwx_command;
+
+/** The context IDs IWX.SYS uses: one PHY context, one MAC context, both of color 0. */
+#define IWX_PHY_ID 0
+#define IWX_MAC_ID 0
+#define IWX_COLOR  0
+
+#define IWX_MONITOR_STA_ID 2  ///< if_iwxvar.h's: the station of a listener.
+
+    /** Its PHY context on @p channel, 20 MHz, as iwx_phy_ctxt_cmd(): false for a version it does not know. */
+    bool iwx_build_phy_context(iwx_command *c, uint32_t action, unsigned channel, uint8_t valid_rx_ant, bool uhb,
+                               bool cdb, int cmd_version, bool rlc_v2);
+
+    /** The RLC_CONFIG command of the PHY context, iwx_phy_send_rlc(). */
+    void iwx_build_rlc(iwx_command *c, uint8_t valid_rx_ant);
+
+    /**
+     * Its MAC context: a listener, taking every frame, as iwx_mac_ctxt_cmd() makes in monitor mode, @p assoc as
+     * iwx_run() modifies it once added.
+     */
+    void iwx_build_listener_mac(iwx_command *c, uint32_t action, const uint8_t address[6], bool assoc);
+
+    /** The binding of the MAC context to the PHY context, as iwx_binding_cmd(), on the LMAC of @p channel. */
+    void iwx_build_binding(iwx_command *c, uint32_t action, unsigned channel, bool cdb);
+
+    /** The station of the monitor, iwx_add_sta_cmd() in monitor mode. */
+    void iwx_build_monitor_station(iwx_command *c);
+
+    /** The queue @p qid of station @p sta_id and TID @p tid, of @p slots entries, iwx_enable_txq(). */
+    bool iwx_build_queue(iwx_command *c, int cmd_version, uint8_t sta_id, uint8_t tid, unsigned slots,
+                         uint64_t descriptors, uint64_t byte_counts);
+
+    /** The smart FIFO in its full on state without a network, iwx_sf_config(IWX_SF_FULL_ON). */
+    void iwx_build_sf_full_on(iwx_command *c);
+
+    /** The rate_n_flags of a frame sent at @p rate, in 500 kbit/s, as iwx_tx_fill_cmd() for a management frame. */
+    uint32_t iwx_rate_n_flags(unsigned rate, int version);
+
+    /**
+     * The TX command of an 802.11 frame of @p length bytes: its header, @p header bytes of it, goes in the command, of
+     * the AX210's layout when @p gen3. The size of the command, without its header.
+     */
+    size_t iwx_build_tx(uint8_t *command, bool gen3, const uint8_t *frame, size_t header, size_t length,
+                        uint32_t rate_n_flags);
+
+    /// Notifications (iwx_rx_pkt(), iwx_rx_mpdu_mq()).
+
+    /** Whether a packet in a receive buffer is one, iwx_rx_pkt_valid(). */
+    bool iwx_packet_valid(const struct iwx_rx_packet *packet);
+
+    /** A packet's command code, its group in the high byte, as iwx_rx_pkt() makes it. */
+    uint32_t iwx_packet_code(const struct iwx_rx_packet *packet);
+
+    /** An 802.11 frame received: where it starts in the buffer, and what the device told of it. */
+    typedef struct
+    {
+        const uint8_t *frame;
+        uint32_t       length;
+        int            signal;  ///< dBm.
+        uint8_t        channel;
+        uint32_t       rate_n_flags;
+    } iwx_rx_frame;
+
+    /**
+     * Takes the frame out of an RX_MPDU notification's payload, @p length bytes, as iwx_rx_mpdu_mq(): false when it is
+     * dropped, for its CRC, an overrun or its length. A header padded by the device is moved up, in @p payload.
+     */
+    bool iwx_parse_mpdu(uint8_t *payload, size_t length, bool gen3, iwx_rx_frame *frame);
+
+    /** What an ALIVE notification tells, of each version iwx knows. */
+    typedef struct
+    {
+        bool     ok;
+        int      version;
+        uint32_t lmac_error_table, umac_error_table;
+        uint32_t sku_id[3];
+    } iwx_alive;
+
+    bool iwx_parse_alive(const void *payload, size_t length, int version, iwx_alive *alive);
+
+    /** The name of a firmware error, iwx_desc_lookup(). */
+    const char *iwx_error_name(uint32_t error_id);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif  // IWX_IWX_H

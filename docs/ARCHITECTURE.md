@@ -5446,3 +5446,37 @@ and the descriptors, lives in files the host's tests compile.
 ABI 15 gives a device one list of rates, of 802.11b and g, which the layer puts in every probe request: at 5 GHz they
 still list CCK's, which a network there does not take. A list of rates for each band would be ABI 15's to add; the
 driver sends the probe requests themselves at OFDM's 6 Mbit/s at 5 GHz.
+
+### D293: IWX.SYS, Intel's AX200 and AX210, ported from OpenBSD's iwx, a listener for the 802.11 layer's scan
+
+2026-12-21. Intel's Wi-Fi 6 cards (M25) get `IWX.SYS`, in `drivers/net/wifi/iwx`, ported from OpenBSD's `iwx(4)`
+(`if_iwx.c` 1.230, `if_iwxreg.h` 1.75), under the ISC licence, with the BSD licence of the Intel iwlwifi modules it was
+written from; GPL-3.0-or-later takes both with their notices kept. Linux's iwlwifi is not read, so that the driver has
+one source. It takes the discrete AX200 (8086:2723) and AX210 (8086:2725); the AX201 and AX211, built into Intel's
+chipsets, need their SoC's settings and are left for later. `if_iwxreg.h` is kept whole as `iwxreg.h`, its structures
+being the firmware's API; the logic that touches no device, the microcode file's TLVs, the platform NVM, the NVM's
+channels, the commands and the notifications, is in files the host's tests compile.
+
+The microcode is linux-firmware's, of the API iwx loads, 77: `iwlwifi-cc-a0-77.ucode` for the AX200, and
+`iwlwifi-ty-a0-gf-a0-77.ucode` with `iwlwifi-ty-a0-gf-a0.pnvm` for the AX210, chosen by the chip's MAC type, 42h, or by
+the subsystems iwx lists; an AX210 of the So MAC needs `iwlwifi-so-a0-gf-a0-77.ucode`, not bundled, and the driver names
+it. They go in `\DOS64\FIRMWARE\iwlwifi` with Intel's licence. The device loads its microcode itself from the context
+information, and is brought up as iwx does: power-up, microcode, ALIVE, platform NVM, INIT_COMPLETE, NVM, then
+`iwx_init_hw()`'s commands, once, rather than iwx's two runs at attach and at start.
+
+Intel's firmware scans by itself, a command whose results come as frames and a notification at the end; D290's layer
+scans by tuning the device, sending probe requests and listening, and has no call for a device that scans. IWX.SYS fits
+the layer instead of changing ABI 15: it makes the device a listener, as iwx does in monitor mode, with one PHY context
+on the channel, a MAC context of the listener type taking every frame (without the FCS iwx asks for), its binding, the
+monitor's station and its queue, by which the layer's probe requests go at 1 Mbit/s at 2.4 GHz and 6 Mbit/s at 5 GHz.
+Tuning modifies the PHY context; changing band, when the firmware asks for its PHY context to be added again then (its
+BINDING_CDB_SUPPORT, as `iwx_phy_ctxt_update()` tests), takes the binding away, adds the PHY context again on the new
+band and binds it again, on the 5 GHz LMAC when the firmware has one for each band. The channels are the NVM's, then the
+regulatory domain's once the firmware is told the world's ("ZZ"), at 2.4 GHz and 5 GHz, passive where the firmware
+allows no active scan or radar must be watched for; 6 GHz is left out, its channel numbers being those of 2.4 GHz to the
+layer. The layer's model would need, for the firmware's own scan, a `scan` call that the device completes by itself, and
+for 6 GHz, a band in each channel.
+
+The interrupt only takes the device's causes, from MSI-X's registers or CSR_INT's (the ICT table is not used), and
+defers the rest; a command waits for its answer by reading the receive ring itself, and a 20 ms timer reads it should no
+interrupt come.
