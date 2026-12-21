@@ -16,12 +16,13 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# DOS64's SDK built on GitHub's runners: the cross toolchain, DOS64's clang and lld for the host (D123, D124), and the
-# SDK's libraries built with it. The toolchain takes hours to build: it is cached, under a key made of what
-# cmake/Dos64Toolchain.cmake makes it from, and built in a job of its own only when that changes. ccache keeps what each
-# job compiled, saved even when a job runs out of time, so that the next run goes on from there. Nothing is published.
+# DOS64 built on GitHub's runners. The host tests run at once, on the host's clang. The cross toolchain, DOS64's clang
+# and lld for the host (D123, D124), takes hours to build: it is cached, under a key made of what
+# cmake/Dos64Toolchain.cmake makes it from, and built in a job of its own only when that changes. With it, the build job
+# makes the SDK's libraries, and nothing more for now. ccache keeps what each job compiled, saved even when a job runs
+# out of time, so that the next run goes on from there. Nothing is published.
 
-name: SDK
+name: Build
 
 on:
   push:
@@ -52,6 +53,46 @@ env:
     build/toolchain/.dos64-toolchain
 
 jobs:
+  host-tests:
+    name: Host tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      CCACHE_MAXSIZE: 1G
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - uses: ./.github/actions/setup
+        with:
+          llvm-version: ${{ env.LLVM_VERSION }}
+          ccache-version: ${{ env.CCACHE_VERSION }}
+          ccache-sha256: ${{ env.CCACHE_SHA256 }}
+
+      - name: Restore ccache
+        uses: actions/cache/restore@v6
+        with:
+          path: .ccache
+          key: ccache-host-tests-${{ github.run_id }}
+          restore-keys: ccache-host-tests-
+
+      - name: Configure
+        run: cmake --preset host-tests -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+
+      - name: Build
+        run: cmake --build --preset host-tests
+
+      - name: Run the tests
+        run: ctest --preset host-tests --parallel "$(nproc)"
+
+      - name: Save ccache
+        if: always()
+        uses: actions/cache/save@v6
+        with:
+          path: .ccache
+          key: ccache-host-tests-${{ github.run_id }}
+
   toolchain:
     name: Cross toolchain
     runs-on: ubuntu-24.04
@@ -120,8 +161,8 @@ jobs:
           path: .ccache
           key: ccache-toolchain-${{ github.run_id }}
 
-  sdk:
-    name: SDK
+  build:
+    name: Build
     needs: toolchain
     runs-on: ubuntu-24.04
     timeout-minutes: 360
@@ -149,11 +190,16 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: .ccache
-          key: ccache-sdk-${{ github.run_id }}
-          restore-keys: ccache-sdk-
+          key: ccache-build-${{ github.run_id }}
+          restore-keys: |
+            ccache-build-
+            ccache-sdk-
 
+      # Without LLVM for DOS64 and \DEV: hours more on a runner, and nothing the rest needs.
       - name: Configure
-        run: cmake --preset uefi-debug -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+        run: >-
+          cmake --preset uefi-debug -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          -DDOS64_BUILD_LLVM=OFF -DDOS64_IMAGE_DEV=OFF
 
       # The SDK's libraries for DOS64: LLVM libc, compiler-rt's builtins, libdos64, libunwind, libc++, mbedTLS, zstd
       # and zlib.
@@ -166,4 +212,4 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: .ccache
-          key: ccache-sdk-${{ github.run_id }}
+          key: ccache-build-${{ github.run_id }}
