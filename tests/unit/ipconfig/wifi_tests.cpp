@@ -23,6 +23,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -296,6 +297,52 @@ TEST(IpconfigWifi, WordsAndNumbers)
     EXPECT_STREQ("72.2 Mbit/s", out);
     ipconfig_rate(433333, out, sizeof(out));
     EXPECT_STREQ("433.3 Mbit/s", out);
+
+    // The connection's rate, as exact as the kernel tells it: legacy, 802.11n's, 802.11ax's on a wide channel.
+    dos64_wifi_state r = Connected();
+
+    ipconfig_link_rate(&r, out, sizeof(out));
+    EXPECT_STREQ("24 Mbit/s", out);
+
+    char line[96];
+
+    r.rate_kbps = 144400;
+    r.mcs       = 15;
+    r.link      = DOS64_WIFI_LINK_HT | DOS64_WIFI_LINK_DEVICE_RATE | DOS64_WIFI_LINK_SHORT_GI;
+    ipconfig_link_rate(&r, line, sizeof(line));
+    EXPECT_STREQ("144.4 Mbit/s, MCS 15, short GI", line);
+
+    r.rate_kbps = 286765;
+    r.mcs       = 11;
+    r.nss       = 2;
+    r.gi        = 0;
+    r.width     = 20;
+    r.link      = DOS64_WIFI_LINK_HE | DOS64_WIFI_LINK_DEVICE_RATE;
+    ipconfig_link_rate(&r, line, sizeof(line));
+    EXPECT_STREQ("286.8 Mbit/s, HE-MCS 11, 2 streams, 0.8 us GI", line);
+
+    r.rate_kbps = 2401961;
+    r.width     = 160;
+    ipconfig_link_rate(&r, line, sizeof(line));
+    EXPECT_STREQ("2402 Mbit/s, HE-MCS 11, 2 streams, 0.8 us GI, 160 MHz", line);
+
+    // The regulatory country: its letters, the world's, or nothing from a kernel that does not tell.
+    auto card = Card(1);
+
+    ipconfig_country(&card, line, sizeof(line));
+    EXPECT_STREQ("", line);
+    card.country[0] = 'E';
+    card.country[1] = 'S';
+    ipconfig_country(&card, line, sizeof(line));
+    EXPECT_STREQ("ES", line);
+    card.country[0] = card.country[1] = '0';
+    ipconfig_country(&card, line, sizeof(line));
+    EXPECT_STREQ("None: the world's rules", line);
+
+    // A kernel before the rate in kbit/s: 500 kbit/s units.
+    r.size = offsetof(dos64_wifi_state, rate_kbps);
+    ipconfig_link_rate(&r, line, sizeof(line));
+    EXPECT_STREQ("24 Mbit/s", line);
 
     EXPECT_EQ("0 seconds", For(400));
     EXPECT_EQ("1 second", For(1999));

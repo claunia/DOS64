@@ -122,8 +122,11 @@ Wi-Fi:
 NET SCAN scans with the Wi-Fi interface, then shows a window with one line
 for each network name heard, the strongest first: its name, its signal in
 bars and dBm, its security (Open, WEP, WPA, WPA2, WPA2/WPA3, WPA3 or
-Enterprise), its channel and its band. A * marks the network joined; under
-the list are the selected network's access point and what Enter does.
+Enterprise), its channel and its band, 2.4, 5 or 6 GHz. A * marks the
+network joined; under the list are the selected network's access point,
+whether it does 802.11ax, and what Enter does. A 6 GHz access point that
+another one names, and that was not heard yet, is listed without a signal;
+joining it scans its channel first.
   Enter (Join)  Joins the network selected: an open one at once, a WPA2 or
                 WPA3 one after asking for its passphrase.
   F5 (Rescan)   Scans again.
@@ -145,8 +148,11 @@ DOS64 joins open networks, WPA2-Personal ones and WPA3-Personal ones. A
 network that offers WPA3 beside WPA2 is joined with WPA3. Management
 frames are protected when the network can protect them, as WPA3 requires.
 It does not join WEP, WPA or Enterprise networks yet, nor networks that
-hide their name. A passphrase has 8 to 63 characters, or is 64 hexadecimal
-digits; that of a network of WPA3 alone has 1 to 64 characters. It is
+hide their name. At 6 GHz it joins WPA3-Personal networks alone, as 6 GHz
+requires; a network heard there well enough is joined there before its
+2.4 and 5 GHz access points. A passphrase has 8 to 63 characters, or is
+64 hexadecimal digits; that of a network of WPA3 alone has 1 to 64
+characters. It is
 never shown, is wiped from memory once the card has it, and is kept only
 when it is saved in NET.CFG. While it has joined a network, the card cannot
 scan for others: NET SCAN then lists the networks heard lately, and NET

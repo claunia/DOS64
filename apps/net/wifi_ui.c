@@ -246,8 +246,10 @@ static void paint_hint(tui_screen *s, int row, int column, int width, int height
 
         if(e->access_points > 1) snprintf(more, sizeof(more), ", strongest of %u", e->access_points);
 
-        snprintf(first, sizeof(first), "Access point %02X:%02X:%02X:%02X:%02X:%02X, channel %u, %u MHz%s", n->bssid[0],
-                 n->bssid[1], n->bssid[2], n->bssid[3], n->bssid[4], n->bssid[5], n->channel, n->mhz, more);
+        snprintf(first, sizeof(first), "Access point %02X:%02X:%02X:%02X:%02X:%02X, channel %u of %s%s%s%s",
+                 n->bssid[0], n->bssid[1], n->bssid[2], n->bssid[3], n->bssid[4], n->bssid[5], n->channel,
+                 wifi_band(n->mhz), n->he ? ", 802.11ax" : "",
+                 n->flags & DOS64_WIFI_NETWORK_REPORTED ? ", reported by a neighbour" : "", more);
 
         if(!n->ssid_length)
             snprintf(second, sizeof(second), "It hides its name, which DOS64 cannot ask for yet: it cannot join it.");

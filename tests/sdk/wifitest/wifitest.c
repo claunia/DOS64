@@ -26,7 +26,7 @@
  *     WIFITEST LEAVE index
  *
  * Every Wi-Fi interface without an argument, or the one of @p index. For each, its name, driver, address and channel,
- * then a scan, waited for up to 15 seconds, then the networks heard, the strongest first, with their address,
+ * then a scan, waited for up to 30 seconds, then the networks heard, the strongest first, with their address,
  * channel, signal, security and name, and the interface's frame counters.
  *
  * JOIN joins the network named @p ssid, open, or with the passphrase on the first line of @p passphrase-file, which is
@@ -42,17 +42,26 @@
 #include <ctype.h>
 #include <dos64/dos64.h>
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #define MAX_NETWORKS 64
-#define WAIT_MS      15000
+#define WAIT_MS      30000
 #define STEP_MS      100
 #define JOIN_MS      20000
 #define DHCP_MS      15000
 
 /** The name of a network's security, from its DOS64_WIFI_SECURITY_* flags. */
+/** The band of a channel's frequency: 6 GHz's channel numbers are 2.4 GHz's too. */
+static const char *band(unsigned mhz)
+{
+    if(mhz < 3000) return "2.4 GHz";
+
+    return mhz >= 5925 ? "6 GHz" : "5 GHz";
+}
+
 static const char *security_name(unsigned security)
 {
     if(security & DOS64_WIFI_SECURITY_RSN)
@@ -95,9 +104,10 @@ static int scan(unsigned index)
         return 1;
     }
 
-    printf("%s: %s, %02X:%02X:%02X:%02X:%02X:%02X, %u channels, on channel %u (%u MHz), %u networks known\n", w.name,
-           w.driver, w.mac[0], w.mac[1], w.mac[2], w.mac[3], w.mac[4], w.mac[5], w.channel_count, w.channel, w.mhz,
-           (unsigned)w.networks);
+    printf("%s: %s, %02X:%02X:%02X:%02X:%02X:%02X, %u channels, on channel %u of %s (%u MHz), country %.2s, %u "
+           "networks known\n",
+           w.name, w.driver, w.mac[0], w.mac[1], w.mac[2], w.mac[3], w.mac[4], w.mac[5], w.channel_count, w.channel,
+           band(w.mhz), w.mhz, w.country[0] ? w.country : "--", (unsigned)w.networks);
 
     if((r = dos64_wifi_scan(index)) < 0)
     {
@@ -131,7 +141,7 @@ static int scan(unsigned index)
     }
 
     printf("%lld networks heard\n", (long long)count);
-    printf("BSSID              Ch  MHz   dBm  Security   Rate 11n  Age Name\n");
+    printf("BSSID              Ch  Band     MHz   dBm  Security   Rate 11n 11ax  Age Name\n");
 
     for(int64_t k = 0; k < count && k < MAX_NETWORKS; k++)
     {
@@ -142,10 +152,11 @@ static int scan(unsigned index)
 
         if(n->signal != DOS64_WIFI_NO_SIGNAL) snprintf(signal, sizeof(signal), "%4d", n->signal);
 
-        printf("%02X:%02X:%02X:%02X:%02X:%02X  %2u  %4u  %s  %-9s  %3u  %s %3us %s%s\n", n->bssid[0], n->bssid[1],
-               n->bssid[2], n->bssid[3], n->bssid[4], n->bssid[5], n->channel, n->mhz, signal,
-               security_name(n->security), n->max_rate / 2, n->ht ? "yes" : "no ", (unsigned)(n->age / 1000), name,
-               n->hidden ? " (hides its name)" : "");
+        printf("%02X:%02X:%02X:%02X:%02X:%02X %3u  %-7s %4u  %s  %-9s  %3u  %s %s  %3us %s%s%s\n", n->bssid[0],
+               n->bssid[1], n->bssid[2], n->bssid[3], n->bssid[4], n->bssid[5], n->channel, band(n->mhz), n->mhz,
+               signal, security_name(n->security), n->max_rate / 2, n->ht ? "yes" : "no ", n->he ? "yes" : "no ",
+               (unsigned)(n->age / 1000), name, n->hidden ? " (hides its name)" : "",
+               n->flags & DOS64_WIFI_NETWORK_REPORTED ? " (reported by a neighbour, not heard)" : "");
     }
 
     if(dos64_wifi_interface_info(index, &w) == 0)
@@ -206,8 +217,13 @@ static void show_state(const dos64_wifi_state *s)
 
     if(s->state < DOS64_WIFI_STATE_AUTHENTICATING || s->state > DOS64_WIFI_STATE_CONNECTED) return;
 
-    printf("  Network:     \"%s\", %02X:%02X:%02X:%02X:%02X:%02X, channel %u (%u MHz), %d dBm\n", name, s->bssid[0],
-           s->bssid[1], s->bssid[2], s->bssid[3], s->bssid[4], s->bssid[5], s->channel, s->mhz, s->signal);
+    bool grown = s->size >= offsetof(dos64_wifi_state, width) + sizeof(s->width);
+
+    printf("  Network:     \"%s\", %02X:%02X:%02X:%02X:%02X:%02X, channel %u of %s (%u MHz), %d dBm\n", name,
+           s->bssid[0], s->bssid[1], s->bssid[2], s->bssid[3], s->bssid[4], s->bssid[5], s->channel, band(s->mhz),
+           s->mhz, s->signal);
+
+    if(grown && s->width) printf("  Channel:     %u MHz wide\n", s->width);
     printf("  Security:    %s\n", security_name(s->security));
 
     // The exact rate of a kernel that tells it, else rate's.
@@ -215,17 +231,31 @@ static void show_state(const dos64_wifi_state *s)
 
     printf("  Data:        %u.%u Mbit/s", kbps / 1000, kbps % 1000 / 100);
 
-    if(s->size >= sizeof(*s))
+    if(s->size >= offsetof(dos64_wifi_state, reserved2))
     {
-        if(s->mcs != DOS64_WIFI_NO_MCS) printf(", %sMCS %u", s->link & DOS64_WIFI_LINK_VHT ? "VHT-" : "", s->mcs);
-        if(s->link & DOS64_WIFI_LINK_SHORT_GI) printf(", short guard interval");
-        if(s->link & DOS64_WIFI_LINK_40MHZ) printf(", 40 MHz");
-        if(s->link & DOS64_WIFI_LINK_80MHZ) printf(", 80 MHz");
+        bool he_rate = grown && (s->link & DOS64_WIFI_LINK_HE) && s->nss && s->mcs != DOS64_WIFI_NO_MCS;
+
+        if(he_rate)
+            printf(", HE-MCS %u, %u stream%s, %s us GI", s->mcs, s->nss, s->nss == 1 ? "" : "s",
+                   s->gi == 2   ? "3.2"
+                   : s->gi == 1 ? "1.6"
+                                : "0.8");
+        else if(s->mcs != DOS64_WIFI_NO_MCS)
+            printf(", %sMCS %u", s->link & DOS64_WIFI_LINK_VHT ? "VHT-" : "", s->mcs);
+
+        if(!he_rate && (s->link & DOS64_WIFI_LINK_SHORT_GI)) printf(", short guard interval");
+        if(grown && s->width > 20)
+            printf(", %u MHz", s->width);
+        else if(s->link & DOS64_WIFI_LINK_40MHZ)
+            printf(", 40 MHz");
+        else if(s->link & DOS64_WIFI_LINK_80MHZ)
+            printf(", 80 MHz");
 
         printf("%s%s%s", s->link & DOS64_WIFI_LINK_DEVICE_RATE ? ", the card's choice" : ", the layer's choice",
-               s->link & DOS64_WIFI_LINK_VHT  ? "; 802.11ac"
-               : s->link & DOS64_WIFI_LINK_HT ? "; 802.11n"
-                                              : "; 802.11a/b/g",
+               s->link & DOS64_WIFI_LINK_HE    ? "; 802.11ax"
+               : s->link & DOS64_WIFI_LINK_VHT ? "; 802.11ac"
+               : s->link & DOS64_WIFI_LINK_HT  ? "; 802.11n"
+                                               : "; 802.11a/b/g",
                s->link & DOS64_WIFI_LINK_QOS ? ", QoS" : "");
     }
 

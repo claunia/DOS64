@@ -23,7 +23,10 @@ A Wi-Fi card that has joined a network is a network adapter too, shown as
   Signal           In dBm: excellent from -55, good from -67, fair from
                    -75, weak below.
   Security         Open, WPA2-Personal or WPA3-Personal.
-  Data Rate        The rate data is sent at.
+  Data Rate        The rate data is sent at, and when the card chose it,
+                   its MCS: 802.11n's, or 802.11ax's HE-MCS with its
+                   streams and guard interval (GI); and the channel's
+                   width when wider than 20 MHz.
   Connected For    How long it has been connected.
 A Wi-Fi card that has joined no network has no address: it is shown by its
 own name, wlan0, as "Media disconnected", with its Wi-Fi State: not
@@ -37,7 +40,8 @@ whether it uses DHCP, the DHCP server, the DNS servers, the time (NTP)
 servers the lease gave, when the lease expires, and how many packets and
 bytes it has sent and received. An adapter whose cable is not connected
 shows "Media disconnected". For a Wi-Fi card, /ALL adds the access point
-(BSSID), the channel's frequency, the 802.11 frames received, sent and not
+(BSSID), the channel's frequency, the country whose radio rules the card
+follows (see <COUNTRY>), the 802.11 frames received, sent and not
 sent, the data frames received, sent and dropped, and those refused as not
 decrypted or replayed; for one not joined, the networks it heard.
 

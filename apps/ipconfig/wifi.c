@@ -107,6 +107,35 @@ void ipconfig_rate(uint32_t kbps, char *out, size_t size)
         snprintf(out, size, "%u Mbit/s", (unsigned)(tenths / 10));
 }
 
+void ipconfig_link_rate(const dos64_wifi_state *state, char *out, size_t size)
+{
+    // A kernel before 802.11n's growth tells the rate in 500 kbit/s alone; before 802.11ax's, no width.
+    bool     exact = state->size >= offsetof(dos64_wifi_state, reserved2);
+    bool     wide  = state->size >= offsetof(dos64_wifi_state, width) + sizeof(state->width);
+    uint32_t kbps  = exact && state->rate_kbps ? state->rate_kbps : state->rate * 500u;
+
+    ipconfig_rate(kbps, out, size);
+
+    size_t at = strlen(out);
+
+    if(at >= size || !exact) return;
+
+    if((state->link & DOS64_WIFI_LINK_DEVICE_RATE) && state->mcs != DOS64_WIFI_NO_MCS)
+    {
+        if((state->link & DOS64_WIFI_LINK_HE) && wide && state->nss)
+            at += (size_t)snprintf(out + at, size - at, ", HE-MCS %u, %u stream%s, %s us GI", state->mcs, state->nss,
+                                   state->nss == 1 ? "" : "s",
+                                   state->gi == 2   ? "3.2"
+                                   : state->gi == 1 ? "1.6"
+                                                    : "0.8");
+        else
+            at += (size_t)snprintf(out + at, size - at, ", %sMCS %u%s", state->link & DOS64_WIFI_LINK_VHT ? "VHT-" : "",
+                                   state->mcs, state->link & DOS64_WIFI_LINK_SHORT_GI ? ", short GI" : "");
+    }
+
+    if(at < size && wide && state->width > 20) snprintf(out + at, size - at, ", %u MHz", state->width);
+}
+
 static const char *plural(uint32_t n) { return n == 1 ? "" : "s"; }
 
 void ipconfig_connected_for(uint32_t ms, char *out, size_t size)
@@ -198,13 +227,24 @@ void ipconfig_wifi_reason(const dos64_wifi_state *state, char *out, size_t size)
     }
 }
 
+void ipconfig_country(const dos64_wifi_interface *wifi, char *out, size_t size)
+{
+    // A kernel before the regulatory country leaves the letters 0.
+    if(!wifi->country[0])
+        snprintf(out, size, "%s", "");
+    else if(wifi->country[0] == '0' && wifi->country[1] == '0')
+        snprintf(out, size, "None: the world's rules");
+    else
+        snprintf(out, size, "%c%c", wifi->country[0], wifi->country[1]);
+}
+
 static void mac(const uint8_t m[6], char out[18])
 { snprintf(out, 18, "%02X-%02X-%02X-%02X-%02X-%02X", m[0], m[1], m[2], m[3], m[4], m[5]); }
 
 void ipconfig_wifi_joined(const dos64_wifi_interface *wifi, const dos64_wifi_state *state, bool all,
                           ipconfig_print print, void *context)
 {
-    char value[64], name[33];
+    char value[80], name[33];
 
     snprintf(value, sizeof(value), "%s, %s", wifi->name, wifi->driver);
     print_line(print, context, "Wi-Fi Interface", value);
@@ -215,6 +255,9 @@ void ipconfig_wifi_joined(const dos64_wifi_interface *wifi, const dos64_wifi_sta
     {
         mac(state->bssid, value);
         print_line(print, context, "Access Point (BSSID)", value);
+        ipconfig_country(wifi, value, sizeof(value));
+
+        if(value[0]) print_line(print, context, "Regulatory Country", value);
     }
 
     ipconfig_channel(state->channel, state->mhz, all, value, sizeof(value));
@@ -222,8 +265,7 @@ void ipconfig_wifi_joined(const dos64_wifi_interface *wifi, const dos64_wifi_sta
     ipconfig_signal(state->signal, value, sizeof(value));
     print_line(print, context, "Signal", value);
     print_line(print, context, "Security", ipconfig_security(state->security));
-    // The exact rate, 802.11n's and ac's too; the 500 kbit/s one where the state has no other.
-    ipconfig_rate(state->rate_kbps ? state->rate_kbps : state->rate * 500u, value, sizeof(value));
+    ipconfig_link_rate(state, value, sizeof(value));
     print_line(print, context, "Data Rate", value);
     ipconfig_connected_for(state->connected_ms, value, sizeof(value));
     print_line(print, context, "Connected For", value);
@@ -280,6 +322,10 @@ void ipconfig_wifi_disconnected(const dos64_wifi_interface *wifi, const dos64_wi
     print_line(print, context, "Description", value);
     mac(wifi->mac, value);
     print_line(print, context, "Physical Address", value);
+    ipconfig_country(wifi, value, sizeof(value));
+
+    if(value[0]) print_line(print, context, "Regulatory Country", value);
+
     snprintf(value, sizeof(value), "%u, in %u scan%s", wifi->networks, wifi->scans, wifi->scans == 1 ? "" : "s");
     print_line(print, context, "Networks Heard", value);
     ipconfig_wifi_counters(wifi, state, print, context);

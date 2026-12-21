@@ -34,7 +34,7 @@
 
 #include "net.h"
 
-#define SCAN_MS 15000
+#define SCAN_MS 30000  ///< A scan of 2.4, 5 and 6 GHz's channels takes about 16 seconds.
 #define STEP_MS 100
 
 int64_t wifi_join_begin(wifi_joining *join, unsigned index, const char *ssid, size_t ssid_length, char *passphrase,
