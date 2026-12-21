@@ -2535,6 +2535,9 @@ static int wifi_set_peer(void *context, const dos64_wifi_peer *peer)
         return result;
     }
 
+    // Another access point without the last one's end: that one's undone first.
+    if(r->linked) unlink_peer(r);
+
     if(!rtl8xxxu_link_init(&r->link, r->chip, peer))
     {
         trace(r, "the access point has no rate the chip sends");
@@ -2573,6 +2576,8 @@ static int wifi_set_peer(void *context, const dos64_wifi_peer *peer)
               peer->ht_operation[1]);
 
     if(r->timer < 0) r->timer = dos64k_timer_add(CALIB_MS, calibrate, r->slot);
+
+    if(r->timer < 0) trace(r, "no timer for the rate adaptation (error %d): its rate stays the first", -r->timer);
 
     int result = r->failed ? -DOS64_E_NOT_READY : 0;
 
