@@ -1452,9 +1452,9 @@ licenses.
       join to DHCP's address, rescans and leaves, or as a table with `/LIST` or redirected output; `NET JOIN` joins
       one by its name, with `/KEY:file` or the passphrase asked for, and `NET LEAVE` leaves it; their `/?` texts and
       HELP topic; tried on real hardware, joining a WPA2 network with each adapter
-- [ ] Wi-Fi in `IPCONFIG`: a wireless card's network, signal and security shown with its addresses; its `/?` text and
+- [x] Wi-Fi in `IPCONFIG`: a wireless card's network, signal and security shown with its addresses; its `/?` text and
       HELP topic
-- [ ] Wi-Fi in `NET.CFG`: the networks to join when DOS64 starts, with their passphrases, joined as `NET JOIN` joins
+- [x] Wi-Fi in `NET.CFG`: the networks to join when DOS64 starts, with their passphrases, joined as `NET JOIN` joins
       them; its HELP topic; CONFIGURE's pages for them
 - [ ] The User's Guide's chapter on wireless networks: what DOS64 needs (a supported card and its driver, loaded by
       `INSTALLHW` or `CONFIGURE`), listing the networks in range with `NET`, joining one with its passphrase,
