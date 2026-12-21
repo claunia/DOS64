@@ -1487,9 +1487,21 @@ from the MS-DOS 6.22 reference media; QBasic's code is never used.
 - [ ] LEMU scenario: open a program in the IDE, edit it, run it, stop at a breakpoint, step through it, change a
       variable in the Immediate window, and compile it to an executable that runs from the prompt
 
+### The example
+
+- [ ] An artillery game written in RBASIC, `TANKS.BAS`, as the example of what RBASIC does: two tanks, two players or
+      one against the computer, on hills drawn anew each round, taking turns to give their gun's angle and power, the
+      shell flying under gravity and the wind shown by a flag, the ground cratered where it lands and a tank hit
+      blown up, with sound and a score kept over the rounds. Its own game in the genre, not a recreation of another:
+      its graphics (`SCREEN 12`, `LINE`, `CIRCLE`, `PAINT`, `DRAW`, `GET` and `PUT`), sound (`PLAY` and `SOUND`),
+      keyboard and mouse input, `SUB`s and `FUNCTION`s, user types and arrays show the language's basic abilities. It
+      comes with RBASIC, beside its help, runs in the interpreter and compiled, and is commented as a program to learn
+      from; a LEMU scenario plays a round
+
 **Exit criteria:** the test suite gives the same output in RBASIC's interpreter, in its compiled programs and in QBasic
 1.1 in the VDM, the graphics and sound programs draw and play as QBasic's do, and `QBASIC` opens RBASIC's IDE, where a
-program is written, debugged and compiled to an executable that runs.
+program is written, debugged and compiled to an executable that runs; `TANKS.BAS` plays a round, interpreted and
+compiled.
 
 ---
 
