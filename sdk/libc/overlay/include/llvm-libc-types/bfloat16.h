@@ -20,8 +20,14 @@
 #ifndef LLVM_LIBC_TYPES_BFLOAT16_H
 #define LLVM_LIBC_TYPES_BFLOAT16_H
 
+// LLVM's own build defines DOS64_LIBC_NO_BFLOAT16: its code takes in LLVM
+// libc's internal bfloat16, a class, and math.h's would clash with it.
+#ifndef DOS64_LIBC_NO_BFLOAT16
 typedef struct {
   unsigned short bits;
 } bfloat16;
+
+#define LIBC_TYPES_HAS_BFLOAT16
+#endif
 
 #endif // LLVM_LIBC_TYPES_BFLOAT16_H

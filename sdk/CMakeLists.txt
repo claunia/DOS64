@@ -564,6 +564,8 @@ if(DOS64_BUILD_LLVM)
             "-DCLANG=${host_llvm_binary}/bin/clang"
             "-DLLVM_DISTRIBUTION_COMPONENTS=${llvm_components}"
             -DLLVM_ENABLE_THREADS=OFF
+            # LLVM takes LLVM libc's internal bfloat16 in, a class, which the sysroot's math.h must not declare too.
+            -DCMAKE_CXX_FLAGS=-DDOS64_LIBC_NO_BFLOAT16
             -DLLVM_ENABLE_PIC=OFF
             -DLLVM_ENABLE_PLUGINS=OFF
             -DLLVM_BUILD_LLVM_DYLIB=OFF
