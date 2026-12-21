@@ -77,19 +77,27 @@
  * firmware, and a session protection that keeps the firmware on the channel meanwhile. When the access point's
  * association response goes by, iwx_run() tells the firmware of the association, its AID and the beacon timing, and
  * starts the firmware's rate scaling for the data frames. What net80211's node gives iwx of the access point is read
- * from its frames as they go by: its beacons, heard while scanning too, and its association response. The layer does
- * CCMP: no key goes in the firmware, which sends the frames as they are given and hands up the protected ones it
- * receives as they came (D293). Every frame again takes the station away, as iwx_run_stop() and iwx_deauth() do, and
- * brings the listener back.
+ * from its frames as they go by: its beacons, heard while scanning too, and its association response. Every frame
+ * again takes the station away, as iwx_run_stop() and iwx_deauth() do, and brings the listener back.
  *
- * 802.11n (D297): the device's HT capabilities, of the NVM's SKU and antennas, go to the layer, which advertises them
- * on 20 MHz; the layer then tells, with set_peer, what net80211's node would give iwx of an 802.11n network with WMM:
- * the access point's HT capabilities and protection, and the EDCA parameters. iwx_run()'s HT steps follow: the PHY
- * context's receive chains for MIMO, the access point's station as an HT node, the MAC context with the EDCA parameters
- * and HT protection, the smart FIFO's watermark, and TLC_MNG_CONFIG with the MCS both have, so that the firmware's
- * rate scaling sends at 802.11n's rates. QoS data frames go on the one queue, of the management TID, as iwx sends
- * those that are not aggregated; no Block Ack session is set up. The rate the firmware's notifications tell is the
- * layer's get_rate.
+ * CCMP (D298, D313): the keys the layer agrees go in the firmware with set_key, as iwx_add_sta_key() gives them, by
+ * SEC_KEY_CMD on the microcode of API 77 and ADD_STA_KEY on one without it, and out with delete_key, as
+ * iwx_delete_key(). A protected data frame of the pairwise key then goes without the layer's CCMP header, which the
+ * firmware writes with its own packet number, as iwx_tx() leaves it to; a data frame received of a key in the firmware
+ * comes decrypted, by the RX_MPDU status iwx_rx_hwdecrypt() reads, with its CCMP header, and is dropped otherwise;
+ * the subframes of an A-MSDU the firmware took apart, each with the same packet number, are put together again for
+ * the layer, whose replay check takes a packet number once. Management frames are the layer's: the keys go without
+ * the management frame protection flag iwx sets. A key the firmware refuses is the layer's, as every key is with
+ * /SOFTCCMP, the firmware then sending frames as they are given and handing up protected ones as they came (D293).
+ *
+ * 802.11n (D297): the device's HT capabilities, of the NVM's SKU and antennas, go to the layer, which advertises them,
+ * with their 40 MHz bits when the network operates 40 MHz (D312); the layer then tells, with set_peer, what net80211's
+ * node would give iwx of an 802.11n network with WMM: the access point's HT capabilities and protection, and the EDCA
+ * parameters. iwx_run()'s HT steps follow: the PHY context's receive chains for MIMO, the access point's station as an
+ * HT node, the MAC context with the EDCA parameters and HT protection, the smart FIFO's watermark, and TLC_MNG_CONFIG
+ * with the MCS both have, so that the firmware's rate scaling sends at 802.11n's rates. QoS data frames go on the one
+ * queue, of the management TID, as iwx sends those that are not aggregated; no Block Ack session is set up. The rate
+ * the firmware's notifications tell is the layer's get_rate.
  *
  * The interrupt only takes the device's causes and leaves the work to deferred work, which hands the frames received
  * to the layer; a command waits for its answer by reading the receive ring itself, so that it needs no interrupt.
@@ -98,9 +106,9 @@
  *
  * Left out: the AX201 and AX211 (integrated, they need their SoC's settings), the Bz devices, MSI without MSI-X (the
  * ICT table is not used: the causes are read from their registers), the firmware's debug destination and its error
- * dumps but for the error's name, the firmware's encryption, 40 MHz channels and VHT, block acknowledgements and
- * aggregation, power saving, the firmware's own scan, statistics, temperature and RF kill but for logging, and stopping
- * the device.
+ * dumps but for the error's name, the firmware's protection of management frames (its IGTK), block acknowledgements
+ * and aggregation, power saving, the firmware's own scan, statistics, temperature and RF kill but for logging, and
+ * stopping the device.
  */
 
 #include <dos64/driver.h>
@@ -125,9 +133,12 @@
 #define HEARD_MAX     64    ///< Access points whose beacons are remembered, for the one joined.
 #define STA_SHOWN     24    ///< In a network: the access point's management frames, and those sent, logged.
 #define DATA_SHOWN    8     ///< And the first data frames received and their TX statuses.
-#define NOTIF_SHOWN   8     ///< And the firmware's notifications of the station: missed beacons.
-#define RATES_SHOWN   32    ///< And the rate scaling's changes of rate, then every hundredth.
-#define TX_IDLE_WAIT  200   ///< Milliseconds the frames queued are given to go before a station is taken away.
+#define CRYPTO_SHOWN \
+    12                    ///< The first frames the firmware decrypted, those dropped for their decryption, the
+                          ///< subframes of A-MSDUs and the frames it encrypts, each.
+#define NOTIF_SHOWN  8    ///< And the firmware's notifications of the station: missed beacons.
+#define RATES_SHOWN  32   ///< And the rate scaling's changes of rate, then every hundredth.
+#define TX_IDLE_WAIT 200  ///< Milliseconds the frames queued are given to go before a station is taken away.
 
 /// What the device is, for the 802.11 layer.
 #define MODE_NONE     0  ///< Nothing: no context in the firmware.
@@ -238,12 +249,21 @@ typedef struct
     unsigned rx_chains;      ///< The PHY context's receive chains: 1, 2 for an 802.11n network with MIMO.
     bool     width_told;     ///< The firmware refused the wider channel: the access point is to be told of 20 MHz.
     iwx_rate rate;           ///< The data frames' rate, as the rate scaling last told it; kbps 0 for none yet.
-    uint32_t rate_n_flags;   ///< That rate, as the firmware gave it.
-    unsigned rate_changes;
-    uint64_t sta_started;
-    unsigned sta_rx_shown, sta_tx_shown, data_rx_shown, data_tx_shown, notif_shown;
-    uint8_t  slot_fc[TX_RING];  ///< The frame control of the frame of each slot of the queue, for its status.
-    uint16_t slot_len[TX_RING];
+
+    // CCMP in the firmware (D313): the keys the layer was told it took, and those it has.
+    iwx_keys  keys;
+    bool      fw_key[1 + 4];  ///< The firmware has the pairwise key, and the group key of each ID.
+    bool      soft_ccmp;      ///< /SOFTCCMP: no key is given to the firmware.
+    iwx_amsdu amsdu;          ///< The A-MSDU being put together again of the subframes the firmware gives.
+    unsigned  amsdu_idle;     ///< Passes of the receive ring that brought it nothing.
+    unsigned  rx_decrypted, rx_trimmed, rx_amsdus, rx_crypto_dropped[IWX_RX_MGMT_DECRYPTED + 1];
+    unsigned  tx_encrypted, crypto_shown, crypto_drop_shown, amsdu_shown;
+    uint32_t  rate_n_flags;  ///< That rate, as the firmware gave it.
+    unsigned  rate_changes;
+    uint64_t  sta_started;
+    unsigned  sta_rx_shown, sta_tx_shown, data_rx_shown, data_tx_shown, notif_shown;
+    uint8_t   slot_fc[TX_RING];  ///< The frame control of the frame of each slot of the queue, for its status.
+    uint16_t  slot_len[TX_RING];
 
     dos64_wifi_device wifi;
     bool              registered;
@@ -252,6 +272,7 @@ typedef struct
 
 static iwx_softc *devices[DEVICES_MAX];
 static bool       quiet;
+static bool       soft_ccmp;  ///< /SOFTCCMP: CCMP is left to the 802.11 layer.
 
 /// The log.
 
@@ -1449,7 +1470,7 @@ static void station_frame(iwx_softc *sc, const iwx_rx_frame *f)
     }
     else if(type == 2 && from_ap && sc->data_rx_shown < DATA_SHOWN)
     {
-        // The device leaves protected frames as they came: no key is in it, the layer decrypts.
+        // What the device tells of the first data frames: left as they came for the layer, or decrypted (D313).
         sc->data_rx_shown++;
         trace(sc,
               "station: data frame %u received: subtype %u, %u bytes, to %02X:%02X:%02X:%02X:%02X:%02X, %s, RX_MPDU "
@@ -1459,6 +1480,57 @@ static void station_frame(iwx_softc *sc, const iwx_rx_frame *f)
               (f->status & IWX_RX_MPDU_RES_STATUS_SEC_ENC_MSK) >> 8,
               f->status & IWX_RX_MPDU_RES_STATUS_DEC_DONE ? ", decrypted" : "",
               f->status & IWX_RX_MPDU_RES_STATUS_MIC_OK ? ", MIC OK" : "", f->rate_n_flags, f->signal);
+    }
+}
+
+/** Hands the 802.11 layer a frame, heard on the channel numbered @p channel of the band tuned. */
+static void hand_on(iwx_softc *sc, const uint8_t *frame, size_t length, int signal, unsigned channel)
+{
+    // The frame's channel is a number of the band tuned, which tells 6 GHz's from 2.4 GHz's.
+    if(sc->registered)
+        dos64k_wifi_receive(&sc->wifi, frame, length, signal,
+                            sc->chan.mhz ? iwx_mhz(iwx_mhz_band(sc->chan.mhz), channel) : iwx_channel_mhz(channel));
+}
+
+/** The A-MSDU put together of the firmware's subframes goes to the layer, whole. */
+static void amsdu_flush(iwx_softc *sc)
+{
+    iwx_amsdu *a = &sc->amsdu;
+
+    if(!a->length) return;
+
+    sc->rx_amsdus++;
+
+    if(sc->amsdu_shown < CRYPTO_SHOWN)
+    {
+        sc->amsdu_shown++;
+        trace(sc,
+              "CCMP: A-MSDU of %u subframes the firmware took apart handed on whole, %zu bytes; %u came with their "
+              "subframe header",
+              a->subframes, a->length, a->whole);
+    }
+
+    size_t length = a->length;
+
+    a->length      = 0;
+    sc->amsdu_idle = 0;
+    hand_on(sc, a->frame, length, a->signal, a->channel);
+}
+
+static const char *crypto_drop_name(int how)
+{
+    switch(how)
+    {
+        case IWX_RX_NOT_DECRYPTED:
+            return "of a key in the firmware, which did not decrypt it";
+        case IWX_RX_BAD_MIC:
+            return "its MIC wrong";
+        case IWX_RX_UNEXPECTED:
+            return "decrypted with a key the layer was not told the firmware has";
+        case IWX_RX_OTHER_KEY:
+            return "to the station, of another key ID than the pairwise key's";
+        default:
+            return "a management frame the firmware decrypted";
     }
 }
 
@@ -1490,10 +1562,134 @@ static void deliver(iwx_softc *sc, uint8_t *payload, size_t maxlen)
 
     if(sc->mode == MODE_STATION) station_frame(sc, &f);
 
-    // The frame's channel is a number of the band tuned, which tells 6 GHz's from 2.4 GHz's.
-    if(sc->registered)
-        dos64k_wifi_receive(&sc->wifi, f.frame, f.length, f.signal,
-                            sc->chan.mhz ? iwx_mhz(iwx_mhz_band(sc->chan.mhz), f.channel) : iwx_channel_mhz(f.channel));
+    // The frames of a key in the firmware (D298, D313): decrypted, or dropped; every other as it came.
+    uint8_t *frame  = payload + (f.frame - payload);
+    size_t   length = f.length;
+    int      how    = sc->mode == MODE_STATION ? iwx_rx_crypto(&f, &sc->keys, sc->bss.bssid) : IWX_RX_AS_IS;
+    bool     sub    = (f.mac_flags2 & IWX_RX_MPDU_MFLG2_AMSDU) != 0;
+
+    if(how != IWX_RX_AS_IS && how != IWX_RX_DECRYPTED)
+    {
+        sc->rx_crypto_dropped[how]++;
+
+        if(sc->crypto_drop_shown < CRYPTO_SHOWN)
+        {
+            sc->crypto_drop_shown++;
+            trace(sc,
+                  "CCMP: frame dropped, %s: type %u subtype %u, %zu bytes, to %02X:%02X:%02X:%02X:%02X:%02X, key ID "
+                  "%u, RX_MPDU status %08X (security %u%s%s), flags %02X %02X",
+                  crypto_drop_name(how), (frame[0] >> 2) & 3, frame[0] >> 4, length, frame[4], frame[5], frame[6],
+                  frame[7], frame[8], frame[9],
+                  length >= iwx_header_length(frame) + IWX_CCMP_HEADER ? frame[iwx_header_length(frame) + 3] >> 6 : 0u,
+                  f.status, (f.status & IWX_RX_MPDU_RES_STATUS_SEC_ENC_MSK) >> 8,
+                  f.status & IWX_RX_MPDU_RES_STATUS_DEC_DONE ? ", decrypted" : "",
+                  f.status & IWX_RX_MPDU_RES_STATUS_MIC_OK ? ", MIC OK" : "", f.mac_flags1, f.mac_flags2);
+        }
+
+        return;
+    }
+
+    if(how == IWX_RX_DECRYPTED)
+    {
+        // The MIC, when the firmware left it, is taken off: only when the MSDU's own length shows 8 bytes after it.
+        size_t body = iwx_header_length(frame) + IWX_CCMP_HEADER;
+        size_t trim = iwx_mic_left(frame + body, length - body);
+
+        sc->rx_decrypted++;
+
+        if(trim) sc->rx_trimmed++;
+
+        if(sc->crypto_shown < CRYPTO_SHOWN)
+        {
+            sc->crypto_shown++;
+            trace(sc,
+                  "CCMP: frame %u decrypted by the firmware: %zu bytes, to %02X:%02X:%02X:%02X:%02X:%02X, key ID %u, "
+                  "RX_MPDU status %08X, flags %02X %02X (MIC and CRC of %u bytes told), A-MSDU information %02X%s; its "
+                  "MSDU of %zu bytes says it is of %zu: %s",
+                  sc->rx_decrypted, length, frame[4], frame[5], frame[6], frame[7], frame[8], frame[9],
+                  frame[body - 5] >> 6, f.status, f.mac_flags1, f.mac_flags2,
+                  (f.mac_flags1 & IWX_RX_MPDU_MFLG1_MIC_CRC_LEN_MASK) >> IWX_RX_MPDU_MFLG1_MIC_CRC_LEN_SHIFT,
+                  f.amsdu_info, sub ? " (a subframe of an A-MSDU)" : "", length - body,
+                  iwx_msdu_length(frame + body, length - body),
+                  trim ? "8 bytes of MIC left by the firmware taken off" : "nothing taken off");
+        }
+
+        // A subframe of an A-MSDU the firmware took apart, of the same packet number as the others: the A-MSDU is
+        // handed on whole, once its last subframe came, or what follows is not of it.
+        if(sub)
+        {
+            if(sc->amsdu.length && !iwx_amsdu_continues(&sc->amsdu, frame, length)) amsdu_flush(sc);
+
+            bool first = !sc->amsdu.length;
+
+            if(!iwx_amsdu_add(&sc->amsdu, frame, length, trim))
+            {
+                // No room in it: what there is goes, and this one starts another, which the layer takes for a replay.
+                amsdu_flush(sc);
+                first = true;
+
+                if(!iwx_amsdu_add(&sc->amsdu, frame, length, trim))
+                {
+                    hand_on(sc, frame, length - trim, f.signal, f.channel);
+                    return;
+                }
+            }
+
+            if(first)
+            {
+                sc->amsdu.signal  = f.signal;
+                sc->amsdu.channel = f.channel;
+            }
+
+            sc->amsdu_idle = 0;
+
+            if(sc->amsdu_shown < CRYPTO_SHOWN)
+            {
+                sc->amsdu_shown++;
+                trace(sc, "CCMP: subframe %u of an A-MSDU%s, %zu bytes, %s: %u put together, %zu bytes",
+                      f.amsdu_info & IWX_RX_MPDU_AMSDU_SUBFRAME_IDX_MASK,
+                      f.amsdu_info & IWX_RX_MPDU_AMSDU_LAST_SUBFRAME ? ", the last" : "", length - body - trim,
+                      iwx_subframe_shape(frame + body, length - body - trim) == IWX_SUBFRAME_MSDU ? "an MSDU"
+                      : iwx_subframe_shape(frame + body, length - body - trim) == IWX_SUBFRAME_WHOLE
+                          ? "with its subframe header"
+                          : "neither an MSDU nor a subframe",
+                      sc->amsdu.subframes, sc->amsdu.length);
+            }
+
+            if(f.amsdu_info & IWX_RX_MPDU_AMSDU_LAST_SUBFRAME) amsdu_flush(sc);
+
+            return;
+        }
+
+        length -= trim;
+    }
+    else if(sub && sc->mode == MODE_STATION && !(frame[1] & 0x40) && ((frame[0] >> 2) & 3) == 2 &&
+            (frame[0] & 0xC0) == 0x80 && (frame[1] & 3) != 3 && length > 26)
+    {
+        // iwx_rx_mpdu_mq(): the firmware takes apart an A-MSDU that was not encrypted too, and may leave A-MSDU Present
+        // in the header it copies before each subframe, which is cleared before an MSDU; a subframe left whole is an
+        // A-MSDU of one.
+        int shape = iwx_subframe_shape(frame + 26, length - 26);
+
+        if(shape == IWX_SUBFRAME_MSDU)
+            frame[24] &= (uint8_t)~0x80;
+        else if(shape == IWX_SUBFRAME_WHOLE)
+            frame[24] |= 0x80;
+
+        if(sc->amsdu_shown < CRYPTO_SHOWN)
+        {
+            sc->amsdu_shown++;
+            trace(sc, "subframe %u of an A-MSDU in the clear the firmware took apart, %zu bytes: %s",
+                  f.amsdu_info & IWX_RX_MPDU_AMSDU_SUBFRAME_IDX_MASK, length,
+                  shape == IWX_SUBFRAME_MSDU    ? "an MSDU, handed on as a frame"
+                  : shape == IWX_SUBFRAME_WHOLE ? "with its subframe header, handed on as an A-MSDU of one"
+                                                : "neither an MSDU nor a subframe, handed on as it came");
+        }
+    }
+
+    // Frames go to the layer in the order they came.
+    amsdu_flush(sc);
+    hand_on(sc, frame, length, f.signal, f.channel);
 }
 
 /**
@@ -1746,7 +1942,13 @@ static void notif_intr(iwx_softc *sc)
 
     hw &= RX_RING - 1;
 
-    if(sc->rx_cur == hw) return;
+    if(sc->rx_cur == hw)
+    {
+        // An A-MSDU whose last subframe did not come is not kept past two passes without a frame.
+        if(sc->amsdu.length && ++sc->amsdu_idle >= 2) amsdu_flush(sc);
+
+        return;
+    }
 
     while(sc->rx_cur != hw)
     {
@@ -2970,6 +3172,24 @@ static int stop_station(iwx_softc *sc)
     sc->peer_known   = false;
     sc->width_told   = false;
     sc->rx_chains    = 1;
+
+    // The station's keys go with it: REMOVE_STA takes them out of the firmware.
+    if(sc->rx_decrypted || sc->tx_encrypted)
+        trace(sc,
+              "CCMP: by the firmware, %u frames encrypted and %u decrypted (%u with a MIC left, %u A-MSDUs put "
+              "together); dropped: %u not decrypted, %u of a wrong MIC, %u decrypted unexpectedly, %u of another key "
+              "ID, %u management frames decrypted",
+              sc->tx_encrypted, sc->rx_decrypted, sc->rx_trimmed, sc->rx_amsdus,
+              sc->rx_crypto_dropped[IWX_RX_NOT_DECRYPTED], sc->rx_crypto_dropped[IWX_RX_BAD_MIC],
+              sc->rx_crypto_dropped[IWX_RX_UNEXPECTED], sc->rx_crypto_dropped[IWX_RX_OTHER_KEY],
+              sc->rx_crypto_dropped[IWX_RX_MGMT_DECRYPTED]);
+
+    memset(&sc->keys, 0, sizeof(sc->keys));
+    memset(sc->fw_key, 0, sizeof(sc->fw_key));
+    memset(sc->rx_crypto_dropped, 0, sizeof(sc->rx_crypto_dropped));
+    sc->amsdu.length = 0;
+    sc->rx_decrypted = sc->rx_trimmed = sc->rx_amsdus = sc->tx_encrypted = 0;
+    sc->crypto_shown = sc->crypto_drop_shown = sc->amsdu_shown = 0;
     memset(&sc->rate, 0, sizeof(sc->rate));
 
     // iwx_deauth().
@@ -3322,6 +3542,11 @@ static int wifi_transmit(void *context, const void *frame, size_t length, unsign
     uint32_t flags = iwx_tx_flags(f, length, sc->mode == MODE_STATION && sc->rate_scaling, rate ? rate : basic, data,
                                   sc->rate_n_flags_version, &rate_n_flags);
 
+    // A protected data frame of the pairwise key the firmware has goes without the layer's CCMP header: the firmware
+    // writes its own, with its packet number, encrypts and adds the MIC, as iwx_tx() leaves it to.
+    size_t skip = sc->mode == MODE_STATION ? iwx_tx_crypto(f, length, &sc->keys) : 0;
+    size_t sent = length - skip;
+
     unsigned               idx   = ring->cur;
     struct iwx_device_cmd *cmd   = (struct iwx_device_cmd *)ring->cmd.vaddr + idx;
     struct iwx_tfh_tfd    *desc  = (struct iwx_tfh_tfd *)ring->desc.vaddr + idx;
@@ -3334,11 +3559,11 @@ static int wifi_transmit(void *context, const void *frame, size_t length, unsign
     cmd->hdr.code = IWX_TX_CMD;
     cmd->hdr.qid  = IWX_DQA_MGMT_QUEUE;
     cmd->hdr.idx  = (uint8_t)idx;
-    size = iwx_build_tx(cmd->data, sc->family >= IWX_FAMILY_AX210, f, header, length, rate_n_flags, flags, false);
-    memcpy(body, f + header, length - header);
+    size = iwx_build_tx(cmd->data, sc->family >= IWX_FAMILY_AX210, f, header, sent, rate_n_flags, flags, skip != 0);
+    memcpy(body, f + header + skip, sent - header);
 
     // The first 20 bytes, the rest of the command with the header and its padding, and the body.
-    unsigned num_tbs = length > header ? 3 : 2;
+    unsigned num_tbs = sent > header ? 3 : 2;
 
     memset(desc, 0, sizeof(*desc));
     desc->num_tbs       = (uint16_t)num_tbs;
@@ -3349,7 +3574,7 @@ static int wifi_transmit(void *context, const void *frame, size_t length, unsign
 
     if(num_tbs == 3)
     {
-        desc->tbs[2].tb_len = (uint16_t)(length - header);
+        desc->tbs[2].tb_len = (uint16_t)(sent - header);
         desc->tbs[2].addr   = ring->payload.paddr + idx * TX_PAYLOAD;
     }
 
@@ -3358,9 +3583,9 @@ static int wifi_transmit(void *context, const void *frame, size_t length, unsign
     uint16_t chunks = (uint16_t)((filled + 63) / 64 - 1);
 
     if(sc->family >= IWX_FAMILY_AX210)
-        ((struct iwx_gen3_bc_tbl_entry *)ring->bc.vaddr)[idx].tfd_offset = (uint16_t)(length | chunks << 14);
+        ((struct iwx_gen3_bc_tbl_entry *)ring->bc.vaddr)[idx].tfd_offset = (uint16_t)(sent | chunks << 14);
     else
-        ((struct iwx_agn_scd_bc_tbl *)ring->bc.vaddr)->tfd_offset[idx] = (uint16_t)((length + 3) / 4 | chunks << 12);
+        ((struct iwx_agn_scd_bc_tbl *)ring->bc.vaddr)->tfd_offset[idx] = (uint16_t)((sent + 3) / 4 | chunks << 12);
 
     sc->slot_fc[idx]  = f[0];
     sc->slot_len[idx] = (uint16_t)length;
@@ -3374,9 +3599,176 @@ static int wifi_transmit(void *context, const void *frame, size_t length, unsign
               "sending a frame of type %u subtype %u%s, %zu bytes, to %02X:%02X:%02X:%02X:%02X:%02X on %u MHz, "
               "rate %u, TX flags %X, rate_n_flags %08X",
               (f[0] >> 2) & 3, f[0] >> 4, f[1] & 0x40 ? " (protected)" : "", length, f[4], f[5], f[6], f[7], f[8], f[9],
-              sc->chan.mhz, rate, flags | IWX_TX_FLAGS_ENCRYPT_DIS, rate_n_flags);
+              sc->chan.mhz, rate, flags | (skip ? 0 : IWX_TX_FLAGS_ENCRYPT_DIS), rate_n_flags);
+
+    if(skip && sc->tx_encrypted++ < CRYPTO_SHOWN)
+        trace(sc,
+              "CCMP: data frame %u for the firmware to encrypt: %zu bytes without the layer's CCMP header (its packet "
+              "number %u, key ID %u), TX flags %X",
+              sc->tx_encrypted, sent, (unsigned)f[header] | (unsigned)f[header + 1] << 8, f[header + 3] >> 6, flags);
 
     return 0;
+}
+
+/// CCMP in the firmware (D298, D313): iwx_add_sta_key() and iwx_delete_key().
+
+/**
+ * Gives the firmware the key of a slot, or takes it out, with SEC_KEY_CMD or ADD_STA_KEY as the firmware has them;
+ * logged with its fields and the firmware's answer, never its bytes. 0, or a negated DOS64_E_* code.
+ */
+static int key_command(iwx_softc *sc, bool group, uint8_t index, const uint8_t *key, bool remove)
+{
+    iwx_command c;
+    int         version = iwx_lookup_cmd_ver(&sc->fw, IWX_DATA_PATH_GROUP, IWX_SEC_KEY_CMD);
+    bool        sec     = iwx_has_sec_key(version);
+
+    iwx_build_key(&c, version, IWX_STATION_ID, group, index, key, remove);
+
+    // The key flags, which are not the key: SEC_KEY_CMD's after its action, station mask and key ID, ADD_STA_KEY's
+    // after its station and offset.
+    uint32_t flags = 0;
+
+    memcpy(&flags,
+           c.data + (sec ? offsetof(struct iwx_sec_key_cmd, u.add.key_flags)
+                         : offsetof(struct iwx_add_sta_key_cmd, common.key_flags)),
+           sec ? sizeof(uint32_t) : sizeof(uint16_t));
+
+    int     r      = send(sc, &c);
+    int64_t status = r == 0 && !sec ? resp_status(sc) : -1;
+
+    memset(&c, 0, sizeof(c));
+
+    // iwx_add_sta_key_cmd() reads ADD_STA_KEY's status; SEC_KEY_CMD answers with none.
+    if(r == 0 && !sec && !remove && status >= 0 && (status & IWX_ADD_STA_STATUS_MASK) != IWX_ADD_STA_SUCCESS)
+        r = -DOS64_E_GENERAL_FAILURE;
+
+    if(sec)
+        trace(sc,
+              "CCMP: SEC_KEY_CMD version %d %s the %s key %u: station mask %X, key flags %02X (CCMP%s, without MFP), "
+              "TX sequence 0, %zu bytes: %s (error %d)",
+              version, remove ? "removing" : "adding", group ? "group" : "pairwise", index, 1u << IWX_STATION_ID, flags,
+              group ? ", multicast" : "", sizeof(struct iwx_sec_key_cmd), r < 0 ? "not taken" : "taken", -r);
+    else
+        trace(sc,
+              "CCMP: ADD_STA_KEY (SEC_KEY_CMD version %d) %s the %s key %u: station %u, key offset %u, key flags %04X, "
+              "TX sequence 0, %zu bytes: %s (error %d, status %lld)",
+              version, remove ? "removing" : "adding", group ? "group" : "pairwise", index, IWX_STATION_ID,
+              group ? 1u : 0u, flags, sizeof(struct iwx_add_sta_key_cmd), r < 0 ? "not taken" : "taken", -r,
+              (long long)status);
+
+    return r;
+}
+
+static int wifi_set_key(void *context, const dos64_wifi_key *key)
+{
+    iwx_softc *sc = context;
+
+    if(sc->dead || sc->mode != MODE_STATION) return -DOS64_E_NOT_READY;
+
+    if(key->cipher != DOS64_WIFI_CIPHER_CCMP || key->length != 16 || key->index > 3) return -DOS64_E_NOT_SUPPORTED;
+
+    if(!key->group && !same_address(key->peer, sc->bss.bssid)) return -DOS64_E_INVALID_PARAMETER;
+
+    unsigned slot = key->group ? 1u + key->index : 0;
+
+    // Whatever comes of it, the layer takes this key as its own until the firmware has it.
+    if(key->group)
+        sc->keys.group[key->index] = false;
+    else
+        sc->keys.pairwise = false;
+
+    if(sc->soft_ccmp)
+    {
+        trace(sc, "CCMP: %s key %u not given to the firmware, as /SOFTCCMP asks: the layer's CCMP",
+              key->group ? "group" : "pairwise", key->index);
+        return -DOS64_E_NOT_SUPPORTED;
+    }
+
+    if(sc->ops_busy)
+    {
+        trace(sc, "CCMP: %s key %u not given to the firmware, whose contexts are busy: the layer's CCMP",
+              key->group ? "group" : "pairwise", key->index);
+        return -DOS64_E_NOT_READY;
+    }
+
+    sc->ops_busy = true;
+
+    // The firmware is told of the association, and of the network the layer told of, before its keys, should the
+    // deferred work not have run.
+    if(sc->assoc_pending)
+        run_station(sc);
+    else if(sc->peer_pending && sc->associated)
+        apply_peer(sc);
+
+    bool sec = iwx_has_sec_key(iwx_lookup_cmd_ver(&sc->fw, IWX_DATA_PATH_GROUP, IWX_SEC_KEY_CMD));
+    int  r   = sc->dead || sc->mode != MODE_STATION || !sc->associated ? -DOS64_E_NOT_READY : 0;
+
+    // A key of the same ID the firmware has goes out first, of SEC_KEY_CMD's keys, which are added and removed;
+    // ADD_STA_KEY writes over the key of its offset, as iwx leaves it to.
+    if(r == 0 && sc->fw_key[slot] && sec)
+    {
+        key_command(sc, key->group, key->index, NULL, true);
+        sc->fw_key[slot] = false;
+    }
+
+    if(r == 0) r = key_command(sc, key->group, key->index, key->key, false);
+
+    if(r == 0)
+    {
+        // ADD_STA_KEY keeps one group key, at offset 1: the one of another ID is no longer the firmware's, and its
+        // frames, which the layer still takes for decrypted, are dropped as they come not decrypted.
+        if(!sec && key->group) memset(sc->fw_key + 1, 0, 4);
+
+        sc->fw_key[slot] = true;
+
+        if(key->group)
+            sc->keys.group[key->index] = true;
+        else
+        {
+            sc->keys.pairwise       = true;
+            sc->keys.pairwise_index = key->index;
+        }
+
+        trace(sc,
+              "CCMP: the firmware has the %s key %u: it %s the data frames of that key; management frames stay the "
+              "layer's",
+              key->group ? "group" : "pairwise", key->index, key->group ? "decrypts" : "encrypts and decrypts");
+    }
+    else
+    {
+        // A key ADD_STA_KEY refused may have left the offset's old one: not the firmware's for the driver either way.
+        sc->fw_key[slot] = false;
+        trace(sc, "CCMP: the firmware does not take the %s key %u (error %d): the layer's CCMP goes on",
+              key->group ? "group" : "pairwise", key->index, -r);
+    }
+
+    sc->ops_busy = false;
+    return r;
+}
+
+static void wifi_delete_key(void *context, const dos64_wifi_key *key)
+{
+    iwx_softc *sc = context;
+
+    if(key->index > 3) return;
+
+    unsigned slot = key->group ? 1u + key->index : 0;
+
+    if(key->group)
+        sc->keys.group[key->index] = false;
+    else
+        sc->keys.pairwise = false;
+
+    if(!sc->fw_key[slot]) return;
+
+    sc->fw_key[slot] = false;
+
+    // A station that is gone took its keys with it; while the contexts are busy, REMOVE_STA will.
+    if(sc->dead || sc->mode != MODE_STATION || sc->ops_busy) return;
+
+    sc->ops_busy = true;
+    key_command(sc, key->group, key->index, NULL, true);
+    sc->ops_busy = false;
 }
 
 /** The layer's channels of the firmware's: passive ones, and the widths each allows. */
@@ -3467,6 +3859,10 @@ static bool start_wifi(iwx_softc *sc)
     sc->wifi.set_channel = wifi_set_channel;
     sc->wifi.set_filter  = wifi_set_filter;
     sc->wifi.transmit    = wifi_transmit;
+
+    // CCMP by the firmware, of the keys the layer gives (D298, D313).
+    sc->wifi.set_key    = wifi_set_key;
+    sc->wifi.delete_key = wifi_delete_key;
     memcpy(sc->wifi.mac, sc->mac, 6);
 
     // The firmware's rate scaling chooses the data frames' rate; QoS data frames go as the others do; 802.11n as the
@@ -3698,10 +4094,21 @@ static const dos64_pci_match ids[] = {
 /// The IDs go in the .SYS for INSTALLHW (D175).
 DOS64_DRIVER_HWIDS(DOS64_HWIDS_PCI, ids);
 
-static bool has_quiet(const char *arguments)
+/** Whether the driver's arguments have the switch @p name, in upper case, whatever its case. */
+static bool has_switch(const char *arguments, const char *name)
 {
     for(const char *a = arguments; a && *a; a++)
-        if((a[0] == '/' || a[0] == '-') && (a[1] == 'Q' || a[1] == 'q')) return true;
+    {
+        if(a[0] != '/' && a[0] != '-') continue;
+
+        size_t n = 0;
+
+        while(name[n] && (a[1 + n] == name[n] || a[1 + n] == name[n] + ('a' - 'A'))) n++;
+
+        char end = a[1 + n];
+
+        if(!name[n] && (end == 0 || end == ' ' || end == '\t' || end == '/')) return true;
+    }
 
     return false;
 }
@@ -3716,7 +4123,8 @@ int DriverEntry(const dos64_driver_info *info)
         return -DOS64_E_NOT_SUPPORTED;
     }
 
-    quiet = has_quiet(info->arguments);
+    quiet     = has_switch(info->arguments, "Q");
+    soft_ccmp = has_switch(info->arguments, "SOFTCCMP");
 
     unsigned       count = 0, found = 0;
     dos64_pci_info pci;
@@ -3737,9 +4145,10 @@ int DriverEntry(const dos64_driver_info *info)
             break;
         }
 
-        sc->pci   = i;
-        sc->info  = pci;
-        sc->timer = -1;
+        sc->pci       = i;
+        sc->info      = pci;
+        sc->timer     = -1;
+        sc->soft_ccmp = soft_ccmp;
         dos64k_format(sc->name, sizeof(sc->name), "iwx%u (%02X:%02X.%u)", count, pci.bus, pci.device, pci.function);
 
         // A device that does not come up keeps its memory, which its DMA and interrupt may still reach: the log

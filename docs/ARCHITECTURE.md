@@ -6346,3 +6346,76 @@ AX210's microcode of API 77 have (PHY_CONTEXT 4 with the ultra high band's chann
 capabilities with 40 MHz as the device registers, the width and centre `set_peer` gave, the PHY context's band,
 channel, width and control position, ADD_STA's FAT_EN, TLC_MNG_CONFIG's width and guard intervals, the refusal and the
 Notify Channel Width frame when there is one, and the rates the firmware then tells, whose width is 40.
+
+### D313: CCMP in IWX.SYS's firmware: SEC_KEY_CMD, the firmware's packet numbers, and its A-MSDUs put together
+
+2026-12-21. `IWX.SYS` gives the keys the layer agrees to its firmware through ABI 15's `set_key` and `delete_key`,
+under D298's contract: the firmware encrypts and decrypts the data frames of a key it has, and management frames stay
+the layer's. Written from OpenBSD's `iwx_add_sta_key()`, `iwx_delete_key()`, `iwx_tx()`, `iwx_rx_hwdecrypt()` and
+`iwx_ccmp_decap()`; no card was at hand, so nothing of it was tried, and the driver is built to fall back and to tell
+in the log what the firmware did.
+
+**The command.** The task named ADD_STA_KEY. `iwx_add_sta_key()` sends it only to a firmware without SEC_KEY_CMD,
+whose version it looks up; the AX200's and the AX210's microcode of API 77 both have SEC_KEY_CMD of version 1 (the
+tests read it from the files), so that is the command the cards get, as `iwx_mld_set_sta_key_cmd()` builds it: the
+action, a mask of stations, the key ID, the flags (CCMP, and multicast for a group key), the key, and the transmit
+sequence counter, 0. ADD_STA_KEY, as `iwx_add_sta_key_cmd()` builds it, is kept for a firmware without the other: the
+pairwise key at offset 0, a group key at offset 1, its status checked. A key is taken out with the same command, the
+action REMOVE, or `iwx_delete_key()`'s ADD_STA_KEY of an invalid key. A key of an ID the firmware already has is
+removed before the new one is added, with SEC_KEY_CMD; ADD_STA_KEY writes over the key of its offset, so it keeps one
+group key, and the frames of the older one, which the layer still takes for decrypted, are dropped as they come.
+
+**Not the management frames.** iwx sets the keys' management frame protection flag for a network that protects them,
+and gives the firmware the IGTK, so that the firmware does it all. D298 keeps protected management frames in the
+layer, which has the checks D295 wrote (the unprotected deauthentication's SA Query, BIP's replay counter), so the
+flag is never set and MGMT_MCAST_KEY is not sent: the firmware has keys for data alone, sends the management frames
+the layer protected as they are (IWX_TX_FLAGS_ENCRYPT_DIS, as before), and hands on those it receives as they came.
+One it decrypted all the same is dropped and logged, as in the Realtek drivers.
+
+**Frames sent.** The layer gives a device with the pairwise key a protected data frame with its CCMP header, its
+packet number in it, and without the MIC. The firmware of this generation writes the CCMP header itself, counting the
+packet numbers from the command's sequence counter (`iwx_tx()`: "Hardware increments PN internally and adds IV"), so
+the driver takes the layer's header out and gives the frame without IWX_TX_FLAGS_ENCRYPT_DIS, its length without
+header and MIC. The layer's packet numbers and the firmware's then run apart: the layer's go on protected management
+frames, the firmware's on data frames. Both only grow, a management frame's nonce has its management bit, and a
+receiver keeps a replay counter for management frames apart from those of each TID (IEEE 802.11-2020 12.5.3.4.4), so
+neither a nonce nor a replay check is spent twice. A data frame is given to the firmware to encrypt only once
+`set_key` returned 0, and D298's layer holds the stack's frames until then.
+
+**Frames received.** By the RX_MPDU status, as `iwx_rx_hwdecrypt()` reads it, and by the keys the layer was told the
+firmware took: a protected data frame of the access point, of one of those keys, must come decrypted by CCM with its
+MIC right, and is handed on with its Protected bit and CCMP header; one not decrypted, one of a wrong MIC, one to the
+station of another key ID than the pairwise key's, and one the firmware decrypted with a key the layer does not know
+it has, are dropped and counted, as the layer would take each for what it is not. Frames of a key the firmware
+refused, management frames and other senders' frames go as they came. The replay check is the layer's, on the header
+kept.
+
+- **The MIC.** `iwx_ccmp_decap()` notes that some firmware versions strip the MIC and some do not, and leaves it; the
+  contract wants it gone. The descriptor has a field for the MIC and CRC's length, but which bytes it counts could
+  not be seen, and a frame cut short of its data is worse than one with 8 bytes too many. So the MIC is taken off
+  only when the frame proves it: when the MSDU tells its own length (IPv4, IPv6, ARP, EAPOL) and exactly 8 bytes
+  follow it. Other frames keep what the firmware gave, which their protocols ignore. The field is logged.
+- **A-MSDUs.** The firmware takes apart an A-MSDU it could decrypt and gives each MSDU as a frame of its own, with the
+  same header and the same packet number (`iwx_rx_mpdu_mq()`), which iwx lets through net80211's replay check with
+  IEEE80211_RXI_HWDEC_SAME_PN. The layer's check takes a packet number once, and `dos64k_wifi_receive()` has no way
+  to say otherwise, so the driver puts the A-MSDU together again: the subframes that follow one another with the same
+  sender, TID, sequence and packet number, each with the destination and source of its frame's addresses, under the
+  first one's header with A-MSDU Present, handed on when the last one comes (the descriptor says which), when
+  another frame comes, or after two passes of the ring without one. The layer then takes it apart as it does a
+  Realtek chip's, with its one packet number; a flag of `dos64k_wifi_receive()`'s for a frame that may repeat a
+  packet number would be ABI 15's to add, should the copy be worth saving. What follows a subframe's headers is taken
+  for the MSDU, as iwx takes it; should the firmware leave the subframe's own header there, the place of the
+  LLC/SNAP header tells, and the subframe is kept as it is. An A-MSDU in the clear, which the firmware takes apart
+  too, has no packet number: each subframe goes as a frame, A-MSDU Present cleared before an MSDU as iwx does.
+
+**Falling back.** A key the firmware refuses, by the command's failure or ADD_STA_KEY's status, makes `set_key`
+return the error, and D298's layer does that key's CCMP in software as before; iwx deauthenticates there, having no
+software CCMP of the key to go back to. A firmware that takes the keys and then loses frames cannot be told from
+here, so the driver has a switch, `/SOFTCCMP`, with which it gives the firmware no key and the layer does it all, as
+before this decision: for the card's first runs, and for a card it does not work on.
+
+The kernel log tells, for the card's run: each key command with its version, fields and the firmware's answer, never
+the key; the first frames given to the firmware to encrypt; the first frames it decrypted, with the status, the flags,
+the MIC and CRC length told, what the MSDU says its length is and whether a MIC was taken off; the subframes of the
+first A-MSDUs, whether each was an MSDU or a subframe with its header, and the A-MSDU handed on; every kind of frame
+dropped for its decryption; and, as the network is left, the counts of each.

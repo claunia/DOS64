@@ -47,10 +47,12 @@ save are joined by themselves as the card is added: see <NET.CFG>.
 
 Syntax (in CONFIG.SYS, or after DEVLOAD):
 
-  DEVICE=[drive:][path]IWX.SYS [/Q]
+  DEVICE=[drive:][path]IWX.SYS [/Q] [/SOFTCCMP]
 
-  /Q  Does not announce the driver nor the cards; they still go in the
-      system's log.
+  /Q         Does not announce the driver nor the cards; they still go in
+             the system's log.
+  /SOFTCCMP  Leaves the encryption of every frame to DOS64, and gives the
+             card no key: see the notes.
 .page Notes
 For each card, the driver tells its model, its hardware revision and its
 radio. It then loads the card's microcode, which the card starts itself,
@@ -82,9 +84,15 @@ not stay loaded unless another card came up.
 
 A card switched off by the computer's wireless switch is not started.
 
-DOS64 encrypts and decrypts the frames of a WPA2 or WPA3 network itself,
-its protected management frames too; the card sends and receives them as
-they are.
+The card encrypts and decrypts a WPA2 or WPA3 network's data frames
+itself, with the keys DOS64 agrees with the access point; DOS64 encrypts
+and decrypts the protected management frames, which the card sends and
+receives as they are, and any frame of a key the card's microcode does
+not take. The system's log tells each key given to the card with the
+microcode's answer, the first frames it encrypted and decrypted, and
+every frame dropped for its decryption. With /SOFTCCMP the card is given
+no key and DOS64 encrypts and decrypts every frame, which is slower: for
+a card whose microcode takes the keys and then loses frames.
 
 The driver is ported from OpenBSD's iwx driver, its 6 GHz and 802.11ax
 written from the 802.11ax standard. The aggregation of frames, the card's
@@ -107,3 +115,7 @@ Related: <NETDRIVERS>, <RTL8XXXU.SYS>, <INSTALLHW>, <DEVICE>, <DEVLOAD>
   DEVLOAD C:\DOS64\IWX.SYS /Q
     Loads the driver from the command line, without announcing it nor its
     cards.
+
+  DEVICE=C:\DOS64\IWX.SYS /SOFTCCMP
+    Takes the cards, and leaves the encryption of WPA2 and WPA3 networks'
+    frames to DOS64.

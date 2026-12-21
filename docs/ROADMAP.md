@@ -1516,8 +1516,12 @@ licenses.
 - [x] `IWX.SYS` joins open and WPA2-Personal networks (D293): a station of the network as OpenBSD's `iwx_auth()` and
       `iwx_run()` make it, the access point's parameters read from its frames, the firmware's rate scaling, CCMP in the
       802.11 layer; tried on an AX210, with DHCP and PING through it
-- [ ] CCMP in `IWX.SYS`'s firmware: ADD_STA_KEY (OpenBSD's `iwx_add_sta_key()`) through ABI 15's `set_key` and
-      `delete_key`
+- [ ] CCMP in `IWX.SYS`'s firmware (D313): the keys given as OpenBSD's `iwx_add_sta_key()` gives them, with
+      SEC_KEY_CMD on the microcode of API 77 and ADD_STA_KEY on one without it, through ABI 15's `set_key` and
+      `delete_key`; data frames sent without the layer's CCMP header, which the firmware writes; those received told
+      decrypted by the RX_MPDU status, the A-MSDUs the firmware takes apart put together again for the layer's replay
+      check; management frames left to the layer; `/SOFTCCMP` to leave every key to the layer. Written and tested on
+      the host, the commands byte for byte; to be tried on the AX210, with WPA2 and with WPA3
 - [x] `IWX.SYS` on more cards: the AX200 (`8086:2723`), by iwx's code for it, and the `so-a0-gf-a0` microcode and
       platform NVM for the AX210s whose MAC is not the Ty one. Neither has been tried on real hardware: there is no
       such card to try them on
