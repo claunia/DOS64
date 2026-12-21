@@ -572,12 +572,23 @@ extern "C"
         // Grown for 6 GHz and 802.11ax (D306): the driver reads it when size takes it in.
 
         dos64_wifi_peer_he he;  ///< The band of the channel, and the access point's 802.11ax.
+
+        // Grown for protection (D310): the driver reads it when size takes it in.
+
+        uint8_t erp;  ///< With DOS64_WIFI_PEER_ERP: the network's ERP element's byte, DOS64_WIFI_ERP_*, as it was
+                      ///< when the station joined.
+        uint8_t reserved3[3];
     } dos64_wifi_peer;
 
 #define DOS64_WIFI_PEER_HT    0x01  ///< The station joined with 802.11n's HT capabilities: the device's MCS apply.
 #define DOS64_WIFI_PEER_QOS   0x02  ///< QoS: the data frames sent and received are QoS data, WMM's.
 #define DOS64_WIFI_PEER_40MHZ 0x04  ///< The network allows 40 MHz; wide.width tells what the station uses.
 #define DOS64_WIFI_PEER_HE    0x08  ///< The station joined with 802.11ax's HE capabilities: he.he applies (D306).
+#define DOS64_WIFI_PEER_ERP   0x10  ///< The network has an ERP element, an 802.11g one's: erp holds it (D310).
+
+#define DOS64_WIFI_ERP_NON_ERP        0x01  ///< dos64_wifi_peer's erp: stations of 802.11b are in the network;
+#define DOS64_WIFI_ERP_USE_PROTECTION 0x02  ///< OFDM frames are to be protected, by RTS and CTS or CTS-to-self;
+#define DOS64_WIFI_ERP_BARKER         0x04  ///< the short preamble is not to be used.
 
 /// What a device does of 802.11n, 802.11ax, QoS and the regulatory rules: dos64_wifi_device's flags.
 #define DOS64_WIFI_DEVICE_RATE_CONTROL 0x01  ///< It chooses the rate of the data frames to the access point itself.

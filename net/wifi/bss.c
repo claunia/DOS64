@@ -123,6 +123,10 @@ int wifi_bss_add(wifi_bss_table *table, const wifi_beacon *beacon, unsigned hear
     // 802.11n's elements, which the association and the driver need: a probe response has no TIM, its DTIM stays.
     if(beacon->ht_cap) base_memcpy(bss->ht_cap, beacon->ht_cap, WIFI_HT_CAP);
 
+    // The ERP element's protection, as the network tells it now.
+    bss->erp_valid = beacon->erp_valid;
+    bss->erp       = beacon->erp;
+
     bss->ht          = beacon->ht_cap != NULL;
     bss->ht_op_valid = beacon->ht_op != NULL;
 

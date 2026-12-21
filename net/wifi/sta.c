@@ -743,6 +743,10 @@ static void choose_ht(wifi_sta *s, const wifi_bss *bss)
                 (1u << e->ecw_max) - 1, e->txop * 32u, e->acm ? ", admission control" : "");
         }
 
+    // The ERP element's protection and preamble, for the device (D310).
+    s->ap_erp_valid = bss->erp_valid;
+    s->ap_erp       = bss->erp;
+
     if(s->ht)
     {
         s->ht_40mhz = (bss->ht_op[1] & 3) != 0 && (bss->ht_op[1] & 0x04) && (bss->ht_cap[0] & 0x02);

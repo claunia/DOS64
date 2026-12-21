@@ -178,6 +178,13 @@ void wifi_peer_fill(const wifi_sta *s, dos64_wifi_peer *peer)
 
     if(s->qos) peer->flags |= DOS64_WIFI_PEER_QOS;
 
+    // The ERP element's protection (D310).
+    if(s->ap_erp_valid)
+    {
+        peer->flags |= DOS64_WIFI_PEER_ERP;
+        peer->erp = s->ap_erp;
+    }
+
     for(unsigned ac = 0; ac < WIFI_ACS; ac++)
         peer->edca[ac] = (dos64_wifi_edca){
             s->edca[ac].aifsn, s->edca[ac].ecw_min, s->edca[ac].ecw_max, s->edca[ac].acm, s->edca[ac].txop, {0, 0}
@@ -227,10 +234,11 @@ void wifi_peer_log(const dos64_wifi_device *device, const dos64_wifi_peer *peer,
          peer->wide.vht_operation[2]);
     klog("wifi",
          "%s: ... on channel %u of %s, %u MHz, centred on %u MHz%s; HE PHY %02X%02X%02X, HE-MCS RX %04X, at 160 MHz "
-         "%04X, HE operation of %u bytes",
+         "%04X, HE operation of %u bytes; ERP %02X%s, capabilities %04X",
          device->name, peer->channel, wifi_band_name(peer->he.mhz), peer->he.mhz, peer->he.center_mhz,
          peer->flags & DOS64_WIFI_PEER_HE ? ", 802.11ax" : "", peer->he.he.phy[0], peer->he.he.phy[1],
-         peer->he.he.phy[2], peer->he.he.mcs[0], peer->he.he.mcs[2], peer->he.he_operation_length);
+         peer->he.he.phy[2], peer->he.he.mcs[0], peer->he.he.mcs[2], peer->he.he_operation_length, peer->erp,
+         peer->flags & DOS64_WIFI_PEER_ERP ? "" : " (no ERP element)", peer->capabilities);
 }
 
 unsigned wifi_device_data_rate(const dos64_wifi_device *device, const wifi_sta *s)

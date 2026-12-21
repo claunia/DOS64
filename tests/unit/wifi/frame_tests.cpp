@@ -58,13 +58,17 @@ TEST(WifiBeacon, ReadsItsElements)
 
 TEST(WifiBeacon, ReadsItsHtAndWmmElements)
 {
-    auto        f = beacon(home, 0x0411,
-                           ssid("HomeNet") + std::vector<uint8_t>{1, 1, 0x82} + ds(6) + tim(3) + ht_capabilities() +
-                               ht_operation(6) + wmm_parameters());
+    auto f = beacon(home, 0x0411,
+                    ssid("HomeNet") + std::vector<uint8_t>{1, 1, 0x82} + ds(6) + tim(3) +
+                        std::vector<uint8_t>{42, 1, 0x06} + ht_capabilities() + ht_operation(6) + wmm_parameters());
     wifi_beacon b;
 
     ASSERT_TRUE(wifi_parse_beacon(f.data(), f.size(), &b));
     EXPECT_TRUE(b.ht);
+
+    // The ERP element: protection asked for, long preambles alone.
+    EXPECT_TRUE(b.erp_valid);
+    EXPECT_EQ(b.erp, 0x06);
     ASSERT_NE(b.ht_cap, nullptr);
     EXPECT_EQ(hex(b.ht_cap, WIFI_HT_CAP), "ef1117ffff000000000000000000000100000000000000000000");
     ASSERT_NE(b.ht_op, nullptr);
@@ -101,6 +105,8 @@ TEST(WifiBeacon, ReadsItsHtAndWmmElements)
     EXPECT_TRUE(n.ht_op_valid);
     EXPECT_TRUE(n.wmm);
     EXPECT_EQ(n.dtim_period, 3);
+    EXPECT_TRUE(n.erp_valid);
+    EXPECT_EQ(n.erp, 0x06);
     EXPECT_EQ(std::memcmp(n.ht_cap, b.ht_cap, WIFI_HT_CAP), 0);
     EXPECT_EQ(std::memcmp(n.ht_op, b.ht_op, WIFI_HT_OP), 0);
     EXPECT_EQ(n.edca[2].txop, 94);

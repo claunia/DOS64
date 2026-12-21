@@ -25,7 +25,8 @@
  * (9.3.3.2, 9.3.3.10), the probe request (9.3.3.9), authentication (9.3.3.12) with SAE's commit and confirm (Table
  * 9-41), association request and response (9.3.3.6, 9.3.3.7), deauthentication and disassociation (9.3.3.13,
  * 9.3.3.5), the SA Query action (9.6.9), and the elements: SSID (9.4.2.2), Supported Rates and Extended Supported Rates
- * (9.4.2.3, 9.4.2.12) with their BSS membership selectors (Table 9-80), DS Parameter Set (9.4.2.4), RSNE (9.4.2.24)
+ * (9.4.2.3, 9.4.2.12) with their BSS membership selectors (Table 9-80), DS Parameter Set (9.4.2.4), ERP (9.4.2.11),
+ * RSNE (9.4.2.24)
  * and its cipher and AKM suites (Tables 9-149, 9-151), RSNXE (9.4.2.241), HT Capabilities (9.4.2.55), HT Operation
  * (9.4.2.56), TIM (9.4.2.5), and the vendor elements of Wi-Fi Alliance: WPA's, and WMM's Information and Parameter
  * elements (WMM's specification 2.2.1 and 2.2.2, the QoS of IEEE 802.11-2020's EDCA, 10.2.3.2). A station's 802.11n
@@ -49,6 +50,7 @@
 #define ELEMENT_RATES            1
 #define ELEMENT_DS_PARAMETERS    3
 #define ELEMENT_TIM              5
+#define ELEMENT_ERP              42
 #define ELEMENT_HT_CAPABILITIES  45
 #define ELEMENT_RSN              48
 #define ELEMENT_EXTENDED_RATES   50
@@ -230,6 +232,15 @@ bool wifi_parse_beacon(const uint8_t *frame, size_t length, wifi_beacon *beacon)
             case ELEMENT_TIM:
                 // DTIM count, DTIM period, the bitmap.
                 if(n >= 2) beacon->dtim_period = e[1];
+                break;
+            case ELEMENT_ERP:
+                // One byte: stations of 802.11b present, protection asked for, long preambles alone.
+                if(n >= 1)
+                {
+                    beacon->erp_valid = true;
+                    beacon->erp       = e[0];
+                }
+
                 break;
             case ELEMENT_HT_CAPABILITIES:
                 beacon->ht = true;

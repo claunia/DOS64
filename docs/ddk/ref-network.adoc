@@ -568,7 +568,10 @@ capabilities and `vht_operation` its VHT Operation element's body. A kernel of 6
 `dos64_wifi_peer_he`: `mhz`, the primary channel's frequency, which tells the band of `channel` and of `wide.center`,
 `center_mhz`, the centre's frequency, and with `DOS64_WIFI_PEER_HE` in `flags` an 802.11ax connection, its `he` holding
 the access point's HE capabilities and `he_operation` the `he_operation_length` bytes of its HE Operation element's
-body. A card checks `size` before it reads them. 0, or a negated `DOS64_E_*` code, which the layer logs. NULL for none.
+body. Last comes `erp`: with `DOS64_WIFI_PEER_ERP` in `flags`, the byte of the network's ERP element as it was when the
+station joined, of `DOS64_WIFI_ERP_NON_ERP`, `DOS64_WIFI_ERP_USE_PROTECTION`, which asks for an RTS or a CTS to itself
+before a frame at an OFDM or HT rate, and `DOS64_WIFI_ERP_BARKER`, which forbids the short preamble. A card checks
+`size` before it reads them. 0, or a negated `DOS64_E_*` code, which the layer logs. NULL for none.
 
 |`get_rate`
 |Gives, in the `dos64_wifi_rate` `rate`, the rate the card last sent data to the access point at, as the card told

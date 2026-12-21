@@ -251,6 +251,8 @@ extern "C"
         bool           wmm;             ///< It has WMM's Information or Parameter element: QoS.
         wifi_edca      edca[WIFI_ACS];  ///< WMM's Parameter element's, by ACI; the defaults without one.
         uint8_t        dtim_period;     ///< The TIM element's, 0 without one.
+        bool           erp_valid;       ///< It has an ERP element (9.4.2.11), an 802.11g network's:
+        uint8_t        erp;             ///< its byte, with Use_Protection and Barker_Preamble_Mode.
         uint8_t        rates[WIFI_RATES_MAX];  ///< In 500 kbit/s, with WIFI_RATE_BASIC for the basic ones.
         uint8_t        rate_count;
         const uint8_t *rsn;  ///< The RSN element, from its ID; NULL without one.
@@ -322,6 +324,8 @@ extern "C"
         uint8_t   vht_cap[WIFI_VHT_CAP];  ///< Its VHT Capabilities element's body, with vht.
         uint8_t   vht_op[WIFI_VHT_OP];    ///< Its VHT Operation element's body, with vht_op_valid.
         uint8_t   dtim_period;            ///< 0 while no beacon told it.
+        bool      erp_valid;              ///< Its last beacon or probe response had an ERP element:
+        uint8_t   erp;                    ///< its byte.
         uint8_t   rsn[WIFI_RSN_MAX];      ///< Its RSN element, from its ID, as it beacons it; 0 bytes without one.
         uint8_t   rsn_length;             ///< 0 too when it is longer than WIFI_RSN_MAX.
         uint8_t   rsnx[WIFI_RSNX_MAX];    ///< Its RSN Extension element, likewise.
@@ -940,7 +944,9 @@ extern "C"
         uint8_t  rates[WIFI_RATES_MAX];
         uint8_t  rate_count;
         uint8_t  data_rate;
-        uint8_t  dtim_period;  ///< 0 when no beacon told it.
+        uint8_t  dtim_period;   ///< 0 when no beacon told it.
+        bool     ap_erp_valid;  ///< The network had an ERP element as it was joined (D310):
+        uint8_t  ap_erp;        ///< its byte, which tells the device whether to protect its frames.
 
         // 802.11n and QoS (D297).
         bool      ht;        ///< The connection is 802.11n's: the association request had the device's HT capabilities.

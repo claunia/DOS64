@@ -6555,3 +6555,38 @@ driver's counters of what it received and dropped go to the log every 30 seconds
 Left: the download is now limited by the station's TCP window, the sender waiting on it 1.8 of 2.1 seconds, as the
 stack's ACKs go out at the layer's tick; the upload by the one bulk OUT transfer a frame. `RTW88.SYS` and `IWX.SYS`
 declare none of it yet.
+
+### D310: Protection and the short preamble: the ERP element told to the device, and RTL8XXXU.SYS's RTS and CTS
+
+2026-12-21. `RTL8XXXU.SYS` sent every frame as it was. A network with stations that do not understand its frames
+asks for more: the ERP element's Use_Protection when stations of 802.11b are about, which hear no OFDM, and the HT
+Operation's HT Protection when stations without HT are, in the network or on its channel. A frame is then sent after
+an RTS, which the access point answers with a CTS, or after a CTS the station sends to itself, both at a rate those
+stations hear, so that they keep off the air for its length.
+
+**The layer** reads the ERP element (IEEE 802.11-2020 9.4.2.11) of beacons and probe responses, and tells the device
+with the access point: `dos64_wifi_peer` grows at its end by `erp`, the element's byte, with `DOS64_WIFI_PEER_ERP` in
+`flags` when the network has one, and `DOS64_WIFI_ERP_NON_ERP`, `_USE_PROTECTION` and `_BARKER` for its bits. A driver
+reads it when the peer's `size` takes it in. The HT Operation's body and the capabilities, with the short preamble's
+bit, were already there (D297). They are the network's as the station joined: a change in a later beacon, a station
+of 802.11b joining after it, is not told, which is a task of the ROADMAP's.
+
+**`RTL8XXXU.SYS`** does what FreeBSD's `r92c_tx_protection()` does to the descriptor of a data frame to the access
+point, TXDW4's `RTSEN` or `CTS2SELF` and its RTS rate, and chooses as `r92c_tx_get_protmode()` does, but by what the
+network tells where net80211 has a setting of the user's, which is RTS and CTS before every HT frame unless changed:
+
+- An HT frame, the firmware's rate on an HT network included, goes after RTS and CTS when the HT Operation's
+  protection is nonmember (1) or mixed (3), when it is 20 MHz protection (2) and the frame is of 40 MHz, and when the
+  ERP element asks for protection.
+- An OFDM frame goes after a CTS to itself when the ERP element asks, net80211's default for 802.11g.
+- A CCK frame is never protected.
+
+The RTS or CTS goes at net80211's control rate of the frame's, OFDM's 6, 12 or 24 Mbit/s, the fastest no faster than
+the frame, and at 24 before the firmware's rate, as FreeBSD sends it. When the ERP element asks for protection it
+goes at the fastest basic CCK rate instead, with the short preamble when the network has it: FreeBSD sends it at an
+OFDM rate then too, which the stations it is for cannot read. In an A-MPDU the chip protects the whole of it once.
+The short preamble, when the access point's capabilities have it and the ERP element's Barker_Preamble_Mode does not
+forbid it, is set for a frame at CCK's 2, 5.5 or 11 Mbit/s of the driver's (`R92C_TXDW4_DATA_SHPRE`, FreeBSD's
+`r92c_fill_tx_desc_shpreamble()`) and for the chip's own answers (`R92C_WMAC_TRXPTCL_CTL`'s bit, as
+`rtwn_set_ack_preamble()`), and taken back as the connection ends. The log tells what the network asks and what the
+driver does of it, and the first frames protected with their TXDW4.

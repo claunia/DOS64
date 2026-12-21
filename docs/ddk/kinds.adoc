@@ -633,7 +633,12 @@ card's meets for the rates both have, and `ht_operation` its HT Operation elemen
 Operation element's body. A kernel of 6 GHz and 802.11ax gives `he` too, a `dos64_wifi_peer_he`: `mhz`, the primary
 channel's frequency, which tells the band of `channel` and of `wide.center`, as 6 GHz's numbers are 2.4 GHz's too,
 `center_mhz`, the centre's frequency, and with `DOS64_WIFI_PEER_HE` an 802.11ax connection, its `he` holding the access
-point's HE capabilities and `he_operation` its HE Operation element's body. Called again with `NULL` as the connection
+point's HE capabilities and `he_operation` its HE Operation element's body. Last, with `DOS64_WIFI_PEER_ERP`, `erp`
+holds the byte of the network's ERP element as it was when the station joined: `DOS64_WIFI_ERP_USE_PROTECTION` asks
+the card to send an RTS or a CTS to itself before a frame at an OFDM or HT rate, as stations of 802.11b are about,
+and `DOS64_WIFI_ERP_BARKER` forbids the short preamble, which the access point's `capabilities` otherwise allow with
+`0x0020`. The HT Operation's protection mode, in the first two bits of the third byte of `ht_operation`, asks the same
+for HT frames. Called again with `NULL` as the connection
 ends. `NULL` for none.
 `get_rate`:: Gives the rate the card last sent data to the access point at, as its rate adaptation last told the
 driver, in a `dos64_wifi_rate`: kbit/s, the 802.11n MCS or `DOS64_WIFI_NO_MCS`, and in `flags` whether it is a rate of
