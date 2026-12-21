@@ -1243,11 +1243,13 @@ code it describes.
         ACCESS, and the notices: DOS64's license and those of the programs that come with it
 - [ ] Write in `AGENTS.md` that the documentation is updated every time the SDK or the DDK is modified, and the User's
       Guide every time a program or a setting it describes changes
-- [ ] Building the images puts the documentation on them in `DOCS/`, in PDF
+- [ ] The documentation as an optional package, DOCS.PKG (`packages/DOCS.INI`, D213), apart from DOS64's: its PDF
+      files in `\DOCS`, made when DOS64 is built, offered by SETUP and installed or removed with PKG, and on the images
+      as its package
 
 **Exit criteria:** the build makes the SDK's and the DDK's documentation, the guide to writing text-mode user
-interfaces with `lib/tui` and the User's Guide from their AsciiDoc sources, and the images hold them as PDF files in
-`DOCS/`.
+interfaces with `lib/tui` and the User's Guide from their AsciiDoc sources, and DOCS.PKG holds them as PDF files,
+installed in `\DOCS`.
 
 ---
 
