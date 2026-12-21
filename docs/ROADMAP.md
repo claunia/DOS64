@@ -1209,6 +1209,18 @@ code it describes.
 - [x] A look and feel like Open Watcom's documentation, for the PDF files: its page layout, fonts, headings and
       the way it presents functions, with their prototypes, descriptions, return values and examples
 - [ ] Create the SDK's documentation from AsciiDoc
+  - [ ] The book, `SDK.pdf`, and its programmer's guide: what the SDK is and holds, installing it on a host and on
+        DOS64 (`\DEV`), building with CMake and without, on the host and on DOS64 (`CLANG`, `MAKE`, `NINJA`), the
+        target and its executables and DLLs, the C and C++ runtimes, the libraries and their licences, assembly with
+        NASM and `dos64.inc`, and the samples; a host test that fails when a function of `<dos64/dos64.h>` has no
+        reference entry, as HELP's does for programs
+  - [ ] The reference's entries for processes, the console, file handles, directories and names (groups 00h to 03h)
+  - [ ] The entries for memory, time, devices and their IOCTLs, and drives (groups 04h to 07h)
+  - [ ] The entries for the system, hooks and multiplex services, video and system information (groups 08h to 0Bh)
+  - [ ] The entries for the mouse, the network, audio, the serial and parallel ports, national language support and
+        the DPMI calls (groups 0Ch to 0Fh)
+  - [ ] The libraries' chapter: `<dos64/tls.h>`, zlib and Zstandard, and what LLVM libc and libc++ give on DOS64 and
+        what they leave out
 - [ ] Create the DDK's documentation from AsciiDoc
 - [ ] Write how to make a text-mode user interface with `lib/tui`, in AsciiDoc: opening the screen, menus,
       dialogs and their controls, the views (tabs, tables, trees, gauges and graphs), the keyboard and the mouse,
