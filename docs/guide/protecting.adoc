@@ -51,7 +51,7 @@ To back up a directory and its subdirectories to diskettes:
 . Type `BACKUP`, the directory to back up, the diskette drive and `/S`, and press kbd:[Enter]:
 +
 ----
-C:\>BACKUP C:\DOCS A: /S
+C:\>BACKUP C:\WORK A: /S
 
 *** Backing up files to A: ***
 Insert backup diskette 01 in drive A:
@@ -62,9 +62,9 @@ Press any key to continue . . .
 ----
 Diskette Number: 01
 
-\DOCS\LETTER TO ANNA.TXT
-\DOCS\BUDGET.XLS
-\DOCS\REPORTS\DECEMBER.DOC
+\WORK\LETTER TO ANNA.TXT
+\WORK\BUDGET.XLS
+\WORK\REPORTS\DECEMBER.DOC
 ----
 +
 If the diskette holds an older backup, BACKUP first warns that its backup files will be erased and waits for a key.
@@ -83,7 +83,7 @@ Put it in and press any key. A file that does not fit on one diskette goes on ov
 
 BACKUP also backs up to another hard disk, a USB disk or a network drive:
 
-* With a drive letter, as in `BACKUP C:\DOCS E: /S`, the backup goes in the drive's \BACKUP directory.
+* With a drive letter, as in `BACKUP C:\WORK E: /S`, the backup goes in the drive's \BACKUP directory.
 * With a directory, as in `BACKUP C:\ D:\SAVES /S`, it goes in that directory. BACKUP makes the directory if it is not
 there.
 
@@ -122,10 +122,10 @@ those of MS-DOS 3.3 to 5.
 To restore files:
 
 . Type `RESTORE`, where the backup is, and the files to restore, and press kbd:[Enter]. For example, to restore the
-directory C:\DOCS and its subdirectories from diskettes:
+directory C:\WORK and its subdirectories from diskettes:
 +
 ----
-C:\>RESTORE A: C:\DOCS\*.* /S
+C:\>RESTORE A: C:\WORK\*.* /S
 
 *** Restoring files from A:\ ***
 Insert backup diskette 01 in drive A:
@@ -136,19 +136,19 @@ restores them:
 +
 ----
 *** Files were backed up 12-21-2026 ***
-\DOCS\LETTER TO ANNA.TXT
-\DOCS\BUDGET.XLS
-\DOCS\REPORTS\DECEMBER.DOC
+\WORK\LETTER TO ANNA.TXT
+\WORK\BUDGET.XLS
+\WORK\REPORTS\DECEMBER.DOC
 ----
 . When RESTORE asks for the next diskette, put it in and press any key. A diskette out of its order is refused, and
 asked for again.
 
 Each file goes back to its own directory, which RESTORE makes if it is not there. To restore a backup from a hard disk
-or a directory, give its drive or directory, as in `RESTORE D:\SAVES C:\DOCS\*.* /S`.
+or a directory, give its drive or directory, as in `RESTORE D:\SAVES C:\WORK\*.* /S`.
 
 Some useful ways of restoring:
 
-* Give a directory's name, as in `RESTORE D:\SAVES C:\DOCS /S`, to bring back a whole directory, even one that was
+* Give a directory's name, as in `RESTORE D:\SAVES C:\WORK /S`, to bring back a whole directory, even one that was
 deleted.
 * Add `/N` to restore only the files that are no longer on the disk, and leave the others as they are.
 * Add `/P` to have RESTORE ask before replacing a read-only file, or one changed since it was backed up.

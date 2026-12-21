@@ -587,19 +587,19 @@ indexterm:[NET,SHARE]
 To share a directory, with the server started:
 
 . Type NET SHARE, the name you give the share, an equals sign and the directory. You may add a remark, which the
-other computers show beside the share. For example, to share C:\DOCS as DOCS, type:
+other computers show beside the share. For example, to share C:\WORK as WORK, type:
 +
 ----
-NET SHARE DOCS=C:\DOCS /REMARK:"Documents"
+NET SHARE WORK=C:\WORK /REMARK:"Documents"
 ----
 +
 NET says:
 +
 ----
-DOCS was shared successfully.
+WORK was shared successfully.
 ----
 . To see your shares, type `NET SHARE`. To stop sharing a directory, type NET SHARE, its share name and /DELETE:
-`NET SHARE DOCS /DELETE`.
+`NET SHARE WORK /DELETE`.
 
 The server keeps your shares in the file SERVER.INI, in \DOS64, and shares them again whenever it starts.
 
@@ -632,15 +632,15 @@ the accounts, type `NET USER`.
 ==== Connecting to DOS64 from Another Computer
 
 The other computers reach your shares by your computer's address, which IPCONFIG shows, or by its name, when their
-DNS server knows it. For example, on a Windows computer, to connect the share DOCS of the DOS64 computer at
+DNS server knows it. For example, on a Windows computer, to connect the share WORK of the DOS64 computer at
 192.168.1.37 as drive Z:, type at Windows' command prompt:
 
 ----
-NET USE Z: \\192.168.1.37\DOCS /USER:ANNA
+NET USE Z: \\192.168.1.37\WORK /USER:ANNA
 ----
 
-Windows asks for ANNA's password. You can also type `\\192.168.1.37\DOCS` in the address bar of Windows' File
-Explorer. From another DOS64, type `NET USE F: \\192.168.1.37\DOCS ? /USER:ANNA`.
+Windows asks for ANNA's password. You can also type `\\192.168.1.37\WORK` in the address bar of Windows' File
+Explorer. From another DOS64, type `NET USE F: \\192.168.1.37\WORK ? /USER:ANNA`.
 
 ==== Stopping the File Server
 
