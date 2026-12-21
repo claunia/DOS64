@@ -41,6 +41,7 @@ struct Frame
 {
     uint32_t             flags = R92C_RXDW0_PHYST;
     uint8_t              rate  = 4;
+    uint32_t             rxdw3 = 0;  ///< More of the descriptor's third word: the RTL8188E's report type.
     uint32_t             phydw1;
     std::vector<uint8_t> bytes;
 };
@@ -59,7 +60,7 @@ std::vector<uint8_t> pack(const std::vector<Frame> &frames, unsigned count)
 
         if(f == 0) put32(t, at + 8, count << 16);
 
-        put32(t, at + 12, frames[f].rate);
+        put32(t, at + 12, frames[f].rate | frames[f].rxdw3);
         put32(t, at + 24 + 4, frames[f].phydw1);
         std::memcpy(&t[at + 24 + 32], frames[f].bytes.data(), frames[f].bytes.size());
     }
@@ -108,7 +109,9 @@ TEST(Rtl8xxxuRx, SeveralFramesInATransfer)
     Received          r;
     rtl8xxxu_rx_stats stats{};
 
-    EXPECT_EQ(rtl8xxxu_rx_transfer(t.data(), uint32_t(t.size()), false, Received::handler, &r, &stats), 3u);
+    EXPECT_EQ(
+        rtl8xxxu_rx_transfer(t.data(), uint32_t(t.size()), RTL8XXXU_CHIP_88C, false, Received::handler, &r, &stats),
+        3u);
     ASSERT_EQ(r.frames.size(), 3u);
     EXPECT_EQ(r.frames[0], a.bytes);
     EXPECT_EQ(r.frames[1], b.bytes);
@@ -135,7 +138,9 @@ TEST(Rtl8xxxuRx, CrcAndIcvErrorsAreDropped)
     Received          r;
     rtl8xxxu_rx_stats stats{};
 
-    EXPECT_EQ(rtl8xxxu_rx_transfer(t.data(), uint32_t(t.size()), false, Received::handler, &r, &stats), 1u);
+    EXPECT_EQ(
+        rtl8xxxu_rx_transfer(t.data(), uint32_t(t.size()), RTL8XXXU_CHIP_88C, false, Received::handler, &r, &stats),
+        1u);
     ASSERT_EQ(r.frames.size(), 1u);
     EXPECT_EQ(r.frames[0], good.bytes);
     EXPECT_EQ(stats.crc_errors, 1u);
@@ -153,7 +158,7 @@ TEST(Rtl8xxxuRx, WithoutPhyStatusNoSignal)
     Received          r;
     rtl8xxxu_rx_stats stats{};
 
-    rtl8xxxu_rx_transfer(t.data(), uint32_t(t.size()), false, Received::handler, &r, &stats);
+    rtl8xxxu_rx_transfer(t.data(), uint32_t(t.size()), RTL8XXXU_CHIP_88C, false, Received::handler, &r, &stats);
     ASSERT_EQ(r.frames.size(), 1u);
     EXPECT_EQ(r.rssi[0], 999);
 }
@@ -169,24 +174,30 @@ TEST(Rtl8xxxuRx, TruncatedAndShortTransfers)
     rtl8xxxu_rx_stats stats{};
 
     // The second frame is cut short: the first is taken.
-    EXPECT_EQ(rtl8xxxu_rx_transfer(t.data(), uint32_t(t.size() - 10), false, Received::handler, &r, &stats), 1u);
+    EXPECT_EQ(rtl8xxxu_rx_transfer(t.data(), uint32_t(t.size() - 10), RTL8XXXU_CHIP_88C, false, Received::handler, &r,
+                                   &stats),
+              1u);
     EXPECT_EQ(stats.truncated, 1u);
 
     // Shorter than a descriptor.
-    EXPECT_EQ(rtl8xxxu_rx_transfer(t.data(), 20, false, Received::handler, &r, &stats), 0u);
+    EXPECT_EQ(rtl8xxxu_rx_transfer(t.data(), 20, RTL8XXXU_CHIP_88C, false, Received::handler, &r, &stats), 0u);
     EXPECT_EQ(stats.truncated, 2u);
 
     // A descriptor that tells more frames than the transfer has.
     auto one = pack({f}, 5);
 
     r.frames.clear();
-    EXPECT_EQ(rtl8xxxu_rx_transfer(one.data(), uint32_t(one.size()), false, Received::handler, &r, &stats), 1u);
+    EXPECT_EQ(
+        rtl8xxxu_rx_transfer(one.data(), uint32_t(one.size()), RTL8XXXU_CHIP_88C, false, Received::handler, &r, &stats),
+        1u);
     EXPECT_EQ(r.frames.size(), 1u);
 
     // No frame at all.
     auto none = pack({f}, 0);
 
-    EXPECT_EQ(rtl8xxxu_rx_transfer(none.data(), uint32_t(none.size()), false, Received::handler, &r, &stats), 0u);
+    EXPECT_EQ(rtl8xxxu_rx_transfer(none.data(), uint32_t(none.size()), RTL8XXXU_CHIP_88C, false, Received::handler, &r,
+                                   &stats),
+              0u);
     EXPECT_EQ(stats.empty, 1u);
 }
 
@@ -200,7 +211,9 @@ TEST(Rtl8xxxuRx, TooShortFramesAreDropped)
     Received          r;
     rtl8xxxu_rx_stats stats{};
 
-    EXPECT_EQ(rtl8xxxu_rx_transfer(t.data(), uint32_t(t.size()), false, Received::handler, &r, &stats), 0u);
+    EXPECT_EQ(
+        rtl8xxxu_rx_transfer(t.data(), uint32_t(t.size()), RTL8XXXU_CHIP_88C, false, Received::handler, &r, &stats),
+        0u);
     EXPECT_EQ(stats.too_short, 1u);
 }
 
@@ -210,14 +223,14 @@ TEST(Rtl8xxxuRx, CckSignal)
 
     // Without CCK's high power: the report in bits 6-7, the gain in bits 1-5.
     phy[5] = 0x4A;
-    EXPECT_EQ(rtl8xxxu_rssi(0, phy, false), -12 - 0x0A);
+    EXPECT_EQ(rtl8xxxu_rssi(RTL8XXXU_CHIP_88C, 0, phy, false), -12 - 0x0A);
 
     // With it: the report in bits 5-6, the gain in bits 0-4, doubled.
     phy[5] = 0x2A;
-    EXPECT_EQ(rtl8xxxu_rssi(3, phy, true), -12 - 20);
+    EXPECT_EQ(rtl8xxxu_rssi(RTL8XXXU_CHIP_88C, 3, phy, true), -12 - 20);
 
     phy[5] = 0x00;
-    EXPECT_EQ(rtl8xxxu_rssi(1, phy, false), 16);
+    EXPECT_EQ(rtl8xxxu_rssi(RTL8XXXU_CHIP_88C, 1, phy, false), 16);
 }
 
 TEST(Rtl8xxxuRx, OfdmSignal)
@@ -225,8 +238,104 @@ TEST(Rtl8xxxuRx, OfdmSignal)
     uint8_t phy[32] = {};
 
     phy[4] = 70 << 1;
-    EXPECT_EQ(rtl8xxxu_rssi(4, phy, false), -40);
-    EXPECT_EQ(rtl8xxxu_rssi(20, phy, true), -40);
+    EXPECT_EQ(rtl8xxxu_rssi(RTL8XXXU_CHIP_88C, 4, phy, false), -40);
+    EXPECT_EQ(rtl8xxxu_rssi(RTL8XXXU_CHIP_88C, 20, phy, true), -40);
+}
+
+TEST(Rtl8xxxuRx88e, ReportsOfFramesSentAreNoFrames)
+{
+    Frame report, frame;
+
+    // A transfer of reports of frames sent: its first descriptor's type is 1.
+    report.bytes = bytes(16, 0x40);
+    report.rxdw3 = uint32_t(R88E_RXDW3_RPT_TX1) << 14;
+
+    auto              t = pack({report}, 1);
+    Received          r;
+    rtl8xxxu_rx_stats stats{};
+
+    EXPECT_EQ(
+        rtl8xxxu_rx_transfer(t.data(), uint32_t(t.size()), RTL8XXXU_CHIP_88E, false, Received::handler, &r, &stats),
+        0u);
+    EXPECT_EQ(stats.reports, 1u);
+    EXPECT_TRUE(r.frames.empty());
+
+    // A report among frames is left out; the frames are taken.
+    frame.bytes  = bytes(40, 1);
+    report.rxdw3 = uint32_t(R88E_RXDW3_RPT_TX2) << 14;
+    t            = pack({frame, report, frame}, 3);
+    EXPECT_EQ(
+        rtl8xxxu_rx_transfer(t.data(), uint32_t(t.size()), RTL8XXXU_CHIP_88E, false, Received::handler, &r, &stats),
+        2u);
+    EXPECT_EQ(stats.reports, 2u);
+    ASSERT_EQ(r.frames.size(), 2u);
+    EXPECT_EQ(r.frames[1], frame.bytes);
+
+    // The RTL8188C has no such bits: the same transfer is three frames.
+    r.frames.clear();
+    EXPECT_EQ(
+        rtl8xxxu_rx_transfer(t.data(), uint32_t(t.size()), RTL8XXXU_CHIP_88C, false, Received::handler, &r, &stats),
+        3u);
+}
+
+TEST(Rtl8xxxuRx88e, FramesAndTheirSignal)
+{
+    Frame cck, ofdm;
+
+    cck.bytes   = bytes(60, 0x20);
+    cck.rate    = 3;
+    cck.phydw1  = 0x4A00;  // agc_rpt: the LNA's index 2, the VGA's 10.
+    ofdm.bytes  = bytes(80, 0x30);
+    ofdm.rate   = 11;
+    ofdm.phydw1 = 60 << 1;  // sq_rpt: -50 dBm.
+
+    auto              t = pack({cck, ofdm}, 2);
+    Received          r;
+    rtl8xxxu_rx_stats stats{};
+
+    EXPECT_EQ(
+        rtl8xxxu_rx_transfer(t.data(), uint32_t(t.size()), RTL8XXXU_CHIP_88E, false, Received::handler, &r, &stats),
+        2u);
+    ASSERT_EQ(r.frames.size(), 2u);
+    EXPECT_EQ(r.frames[0], cck.bytes);
+    EXPECT_EQ(r.frames[1], ofdm.bytes);
+    EXPECT_EQ(r.rssi[0], 10 - 20);
+    EXPECT_EQ(r.rssi[1], -50);
+    EXPECT_EQ(r.rates[1], 11);
+}
+
+TEST(Rtl8xxxuRx88e, CckSignal)
+{
+    uint8_t phy[32] = {};
+
+    // agc_rpt: the LNA's index in bits 5-7, the VGA's in bits 0-4, doubled, from the index's offset.
+    phy[5] = 0x4A;
+    EXPECT_EQ(rtl8xxxu_rssi(RTL8XXXU_CHIP_88E, 0, phy, false), 10 - 20);
+
+    // With CCK's high power, index 2's gain counts 6 dB less.
+    EXPECT_EQ(rtl8xxxu_rssi(RTL8XXXU_CHIP_88E, 0, phy, true), 10 - (20 - 6));
+
+    phy[5] = 0xE5;
+    EXPECT_EQ(rtl8xxxu_rssi(RTL8XXXU_CHIP_88E, 2, phy, true), -40 - 10);
+
+    // A VGA's index over 27: the floor.
+    phy[5] = 0x1D;
+    EXPECT_EQ(rtl8xxxu_rssi(RTL8XXXU_CHIP_88E, 1, phy, false), -94);
+
+    // The RTL8188C reads the same byte otherwise.
+    phy[5] = 0x4A;
+    EXPECT_EQ(rtl8xxxu_rssi(RTL8XXXU_CHIP_88C, 0, phy, false), -12 - 0x0A);
+}
+
+TEST(Rtl8xxxuRx88e, OfdmSignal)
+{
+    uint8_t phy[32] = {};
+
+    // sq_rpt, the PHY status's fifth byte.
+    phy[4] = 70 << 1;
+    phy[5] = 0xFF;
+    EXPECT_EQ(rtl8xxxu_rssi(RTL8XXXU_CHIP_88E, 4, phy, false), -40);
+    EXPECT_EQ(rtl8xxxu_rssi(RTL8XXXU_CHIP_88E, 12, phy, true), -40);
 }
 
 }  // namespace

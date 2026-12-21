@@ -17,7 +17,8 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 # Unit tests of RTL8XXXU.SYS, built from the driver's own sources: the chip's identification, its EFUSE ROM, its
-# firmware's files and header, its transmit power, the frames of a bulk IN transfer, and the descriptor of a frame sent.
+# firmware's files and header, its transmit power, the choice of its programs, the frames of a bulk IN transfer, and the
+# descriptor of a frame sent, for the RTL8188C, RTL8192C and RTL8188E.
 
 set(rtl8xxxu "${PROJECT_SOURCE_DIR}/drivers/net/wifi/rtl8xxxu")
 

@@ -16,9 +16,9 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# RTL8XXXU.SYS: Realtek's RTL8188CUS and RTL8192CU USB Wi-Fi adapters, ported from OpenBSD's urtwn(4) and rtwn (ISC),
-# on DOS64's driver interface, a Wi-Fi device of the kernel's 802.11 layer. rom.c, rx.c and tx.c touch no device: the
-# host's unit tests compile them too.
+# RTL8XXXU.SYS: Realtek's RTL8188CUS, RTL8192CU and RTL8188EUS USB Wi-Fi adapters, ported from OpenBSD's urtwn(4)
+# and rtwn (ISC), on DOS64's driver interface, a Wi-Fi device of the kernel's 802.11 layer. rom.c, rx.c, tables.c and
+# tx.c touch no device: the host's unit tests compile them too.
 
 cmake_minimum_required(VERSION 3.25)
 project(rtl8xxxu LANGUAGES C)

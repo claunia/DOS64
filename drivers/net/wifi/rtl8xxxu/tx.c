@@ -26,9 +26,10 @@
  * unicast data, which goes in the management queue at a rate the driver chooses, and for a unicast data frame, which
  * goes in the best effort queue to the BSS's MAC ID; their checksum as urtwn_tx() reckons it, and urtwn_open_pipes()'s
  * mapping of the access categories to the bulk OUT endpoints. A data frame is sent at the rate the 802.11 layer gives,
- * as urtwn's RTL8188E branch sends at AMRR's, rather than at the firmware's rate adaptation; RTS and CTS protection,
- * the chip's encryption (the 802.11 layer does CCMP) and the RTL8188E's and RTL8192E's descriptors are left out.
- * Nothing here touches the device, so the host's unit tests compile it.
+ * as urtwn's RTL8188E branch sends at AMRR's, rather than at the firmware's rate adaptation; that branch's MAC ID and
+ * aggregation break are the RTL8188E's. RTS and CTS protection, the chip's encryption (the 802.11 layer does CCMP),
+ * the RTL8188E's reports of frames sent for AMRR and the RTL8192E's descriptor are left out. Nothing here touches the
+ * device, so the host's unit tests compile it.
  */
 
 #include <string.h>
@@ -112,9 +113,10 @@ bool rtl8xxxu_tx_is_data(const uint8_t *frame, size_t length)
     return length >= 24 && ((frame[0] >> 2) & 3) == 2 && !(frame[4] & 0x01);
 }
 
-size_t rtl8xxxu_tx_data_descriptor(uint8_t *descriptor, const uint8_t *frame, size_t length, unsigned rate_index)
+size_t rtl8xxxu_tx_data_descriptor(uint8_t *descriptor, const uint8_t *frame, size_t length, unsigned rate_index,
+                                   uint32_t chip)
 {
-    uint32_t txdw0, txdw1, txdw4, txdw5;
+    uint32_t txdw0, txdw1, txdw2 = 0, txdw4, txdw5;
     uint16_t txdseq;
     bool     cck = rate_index <= RTL8XXXU_RATE_CCK11;
 
@@ -124,8 +126,16 @@ size_t rtl8xxxu_tx_data_descriptor(uint8_t *descriptor, const uint8_t *frame, si
             R92C_TXDW0_FSG | R92C_TXDW0_LSG;
 
     // The best effort queue, to the BSS; 802.11b's rate table for a CCK rate, else 802.11b and g's.
-    txdw1 = SM(R92C_TXDW1_MACID, R92C_MACID_BSS) | SM(R92C_TXDW1_QSEL, R92C_TXDW1_QSEL_BE) |
-            SM(R92C_TXDW1_RAID, cck ? R92C_RAID_11B : R92C_RAID_11BG) | R92C_TXDW1_AGGBK;
+    txdw1 = SM(R92C_TXDW1_QSEL, R92C_TXDW1_QSEL_BE) | SM(R92C_TXDW1_RAID, cck ? R92C_RAID_11B : R92C_RAID_11BG);
+
+    // The RTL8188E's MAC ID is wider, and its aggregation break is TXDW2's.
+    if(chip & RTL8XXXU_CHIP_88E)
+    {
+        txdw1 |= SM(R88E_TXDW1_MACID, R92C_MACID_BSS);
+        txdw2 |= R88E_TXDW2_AGGBK;
+    }
+    else
+        txdw1 |= SM(R92C_TXDW1_MACID, R92C_MACID_BSS) | R92C_TXDW1_AGGBK;
 
     // The rate given, and RTS at CCK's 1 Mbit/s or OFDM's 24, should the chip protect it; its fallback limits.
     txdw4 = SM(R92C_TXDW4_RTSRATE, cck ? 0 : 8) | R92C_TXDW4_DRVRATE;
@@ -144,6 +154,7 @@ size_t rtl8xxxu_tx_data_descriptor(uint8_t *descriptor, const uint8_t *frame, si
 
     put32(descriptor + offsetof(struct r92c_tx_desc_usb, txdw0), txdw0);
     put32(descriptor + offsetof(struct r92c_tx_desc_usb, txdw1), txdw1);
+    put32(descriptor + offsetof(struct r92c_tx_desc_usb, txdw2), txdw2);
     put16(descriptor + offsetof(struct r92c_tx_desc_usb, txdseq), txdseq);
     put32(descriptor + offsetof(struct r92c_tx_desc_usb, txdw4), txdw4);
     put32(descriptor + offsetof(struct r92c_tx_desc_usb, txdw5), txdw5);

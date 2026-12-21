@@ -19,13 +19,14 @@
  */
 /**
  * @file regs.h
- * @brief The registers of Realtek's RTL8188CUS and RTL8192CU, their ROM image and their receive descriptors.
+ * @brief The registers of Realtek's RTL8188CUS, RTL8192CU and RTL8188EUS, their ROM images and their descriptors.
  *
  * Ported from OpenBSD's r92creg.h (1.32, ISC license, by Damien Bergamini and Stefan Sperling): its MAC, baseband,
  * USB and RF (6052) registers and their bits for the RTL8188C and RTL8192C, the EFUSE ROM's layout, the firmware's
  * header, the receive descriptor and PHY status, and the USB transmit descriptor and its bits (with if_urtwn.c's
- * checksum's place). The RTL8188E, RTL8188F, RTL8192E and RTL8723A's registers, the PCI chips' interrupts and
- * descriptors, and the firmware's commands are left out.
+ * checksum's place); and the RTL8188E's registers and fields that its USB chip uses, with its ROM's USB layout. The
+ * RTL8188F, RTL8192E and RTL8723A's registers, the PCI chips' interrupts and descriptors, and the firmware's commands
+ * are left out.
  */
 
 #ifndef RTL8XXXU_REGS_H
@@ -1153,5 +1154,99 @@ struct r92c_tx_desc_usb
 /* The firmware's MAC IDs. */
 #define R92C_MACID_BSS 0
 #define R92C_MACID_BC  4 /* Broadcast. */
+
+/*
+ * The RTL8188E's own registers, bits and fields.
+ */
+#define R88E_HIMR        0x0b0
+#define R88E_HISR        0x0b4
+#define R88E_HIMRE       0x0b8
+#define R88E_HISRE       0x0bc
+#define R88E_TX_RPT_CTRL 0x4ec
+
+/* Bits for R92C_RSV_CTRL. */
+#define R88E_RSV_CTRL_MIO_EN  0x0100
+#define R88E_RSV_CTRL_MCU_RST 0x0800
+
+/* Bits for R88E_HIMR. */
+#define R88E_HIMR_CPWM      0x00000100
+#define R88E_HIMR_CPWM2     0x00000200
+#define R88E_HIMR_TBDER     0x04000000
+#define R88E_HIMR_PSTIMEOUT 0x20000000
+
+/* Bits for R88E_HIMRE. */
+#define R88E_HIMRE_RXFOVW 0x00000100
+#define R88E_HIMRE_TXFOVW 0x00000200
+#define R88E_HIMRE_RXERR  0x00000400
+#define R88E_HIMRE_TXERR  0x00000800
+
+/* The RF's address in R92C_LSSI_PARAM. */
+#define R88E_LSSI_PARAM_ADDR_M 0x0ff00000
+#define R88E_LSSI_PARAM_ADDR_S 20
+
+/* Bits for R92C_RF_CHNLBW. */
+#define R88E_RF_CHNLBW_BW20 0x00c00
+
+/* The receive descriptor's report type: a frame received, or a report of the chip's. */
+#define R88E_RXDW3_RPT_M   0x0000c000
+#define R88E_RXDW3_RPT_S   14
+#define R88E_RXDW3_RPT_RX  0
+#define R88E_RXDW3_RPT_TX1 1
+#define R88E_RXDW3_RPT_TX2 2
+#define R88E_RXDW3_RPT_HIS 3
+
+/* The transmit descriptor's fields of the RTL8188E. */
+#define R88E_TXDW1_MACID_M 0x0000003f
+#define R88E_TXDW1_MACID_S 0
+#define R88E_TXDW2_AGGBK   0x00010000
+#define R92C_TXDW2_CCX_RPT 0x00080000
+
+/* The transmit power of the RTL8188E's six channel groups, in its ROM. */
+struct r88e_tx_pwr
+{
+    uint8_t cck_tx_pwr[6];
+    uint8_t ht40_tx_pwr[5];
+    uint8_t ht20_ofdm_tx_pwr_diff;
+#define R88E_ROM_TXPWR_HT20_DIFF_M 0xf0
+#define R88E_ROM_TXPWR_HT20_DIFF_S 4
+#define R88E_ROM_TXPWR_OFDM_DIFF_M 0x0f
+#define R88E_ROM_TXPWR_OFDM_DIFF_S 0
+} __attribute__((packed));
+
+/*
+ * RTL8188EU ROM image: r92creg.h's struct r88e_rom with its USB part (r88eu) only.
+ */
+struct r88e_rom
+{
+    uint16_t           id; /* 0x8129 */
+    uint8_t            reserved1[14];
+    struct r88e_tx_pwr txpwr;
+    uint8_t            reserved2[156];
+    uint8_t            channel_plan;
+    uint8_t            xtal;
+    uint8_t            thermal_meter;
+    uint8_t            reserved3[6];
+    uint8_t            rf_board_opt;
+    uint8_t            rf_feature_opt;
+    uint8_t            rf_bt_opt;
+    uint8_t            version;
+    uint8_t            customer_id;
+    uint8_t            reserved4[3];
+    uint8_t            rf_ant_opt;
+    uint8_t            reserved5[6];
+    uint16_t           vid;
+    uint16_t           pid;
+    uint8_t            usb_opt;
+    uint8_t            reserved6[2];
+    uint8_t            macaddr[6];
+    uint8_t            reserved7[2];
+    uint8_t            string[33]; /* "Realtek" */
+    uint8_t            reserved8[256];
+} __attribute__((packed));
+
+#ifndef __cplusplus
+_Static_assert(sizeof(struct r88e_rom) == 512, "the RTL8188E's ROM image is 512 bytes");
+_Static_assert(__builtin_offsetof(struct r88e_rom, macaddr) == 0xd7, "the RTL8188EU's address is at 0xD7");
+#endif
 
 #endif  // RTL8XXXU_REGS_H

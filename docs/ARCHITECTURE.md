@@ -5322,6 +5322,18 @@ GPL-2.0-only, are not used. Its firmware, linux-firmware's `rtlwifi/rtl8192cufw_
 unmodified, goes in `\DOS64\FIRMWARE\rtlwifi` with its licence, and the driver chooses the file by the chip's vendor and
 cut. It is brought up before the layer exists, scanning by itself, and moves onto the layer's ABI with the layer.
 
+2026-12-21, extended. `RTL8XXXU.SYS` also takes the RTL8188EUS, TP-Link's TL-WN725N first, as `urtwn` takes both
+families: one driver, not a second one, since the chips share the MAC, the descriptors and `rtwn_init()`'s order, and
+differ only where OpenBSD's `RTWN_CHIP_88E` branches do. The RTL8188E is told by its USB IDs, `urtwn`'s
+`URTWN_DEV_8188EU` entries in the driver's table and its `.hwids`, not by its registers, and takes those branches: its
+power-on, its ROM of 512 bytes read from an EFUSE of 256 with extended headers, its firmware, linux-firmware's
+`rtlwifi/rtl8188eufw.bin`, staged beside the RTL8192CU's, and its 8051's reset, its pages, interrupts and aggregation,
+its MAC, baseband and RF programs from `r92creg.h`, its crystal, its transmit power by six channel groups, its signal,
+and its transmit descriptor, whose MAC ID and aggregation break move. Its reports of frames sent, which only `urtwn`'s
+AMRR reads, are not asked for, and any that comes is dropped from the bulk IN transfers; its interrupt endpoint is not
+opened, as `urtwn` does not. Like the RTL8188C, it is not powered off when it goes, and one left running has its
+8051 reset as its firmware is loaded, as OpenBSD does.
+
 ### D290: The 802.11 layer's scan: ABI 15's Wi-Fi device, its timing, and the Wi-Fi system calls
 
 2026-12-21. The first part of D289's layer is scanning, and ABI 15 gives it only what scanning needs: a

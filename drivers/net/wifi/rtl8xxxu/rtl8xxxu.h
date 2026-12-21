@@ -26,7 +26,7 @@
  * descriptor of a frame sent.
  *
  * Ported from OpenBSD's rtwn.c (1.63) and if_urtwn.c (1.115), ISC license, by Damien Bergamini, Kevin Lo, Stefan
- * Sperling and Nathanial Sloss, for the RTL8188C and RTL8192C on USB only.
+ * Sperling and Nathanial Sloss, for the RTL8188C, RTL8192C and RTL8188E on USB only.
  */
 
 #ifndef RTL8XXXU_H
@@ -49,6 +49,7 @@ extern "C"
 #define RTL8XXXU_CHIP_UMC       0x00000004  ///< Made by UMC; else by TSMC.
 #define RTL8XXXU_CHIP_UMC_A_CUT 0x00000008  ///< UMC's first version, the A cut.
 #define RTL8XXXU_CHIP_88C       0x00000010  ///< RTL8188C: one transmit and one receive chain.
+#define RTL8XXXU_CHIP_88E       0x00000020  ///< RTL8188E: one chain each, told by its USB IDs, not its registers.
 
 /// The transmit power of each rate: CCK 1, 2, 5.5 and 11, OFDM 6 to 54, MCS 0 to 15.
 #define RTL8XXXU_POWER_COUNT 28
@@ -62,35 +63,47 @@ extern "C"
     /**
      * Tells the chip from its SYS_CFG and HPON_FSM registers, as rtwn_read_chipid() does: true with its
      * RTL8XXXU_CHIP_* flags in @p chip and its cut (SYS_CFG's CHIP_VER_RTL, 0 for A) in @p cut, false for a test chip,
-     * which is not driven.
+     * which is not driven. An RTL8188E, which @p usb_chip, the flags of its USB IDs, tells, is taken as it is, as
+     * OpenBSD does: its cut is only told.
      */
-    bool rtl8xxxu_identify(uint32_t sys_cfg, uint32_t hpon_fsm, uint32_t *chip, uint8_t *cut);
+    bool rtl8xxxu_identify(uint32_t usb_chip, uint32_t sys_cfg, uint32_t hpon_fsm, uint32_t *chip, uint8_t *cut);
 
     /** The chip's transmit and receive chains: 2 and 2 for an RTL8192C, 1 and 2 for a 1T2R one, else 1 and 1. */
     unsigned rtl8xxxu_tx_chains(uint32_t chip);
     unsigned rtl8xxxu_rx_chains(uint32_t chip);
 
-    /** The chip's name, as OpenBSD tells it by chip and board: "8192CU", "8188RU", "8188CE-VAU" or "8188CUS". */
+    /**
+     * The chip's name, as OpenBSD tells it by chip and board: "8192CU", "8188EU", "8188RU", "8188CE-VAU" or "8188CUS".
+     */
     const char *rtl8xxxu_chip_name(uint32_t chip, uint8_t board_type);
 
     /** Reads the EFUSE's byte at @p address: 0xFF when it cannot. */
     typedef uint8_t (*rtl8xxxu_efuse_reader)(void *context, uint16_t address);
 
+    /// The EFUSE's bytes: the RTL8188C and RTL8192C's, and the RTL8188E's.
+#define RTL8XXXU_EFUSE_92C 512
+#define RTL8XXXU_EFUSE_88E 256
+
     /**
-     * Reads the logical ROM image out of the EFUSE's 512 bytes, as rtwn_efuse_read() does: each header byte tells
-     * which 8 bytes of the image follow, a bit for each pair left out, until a header of 0xFF. What no header gives is
-     * 0xFF. Returns the bytes of the EFUSE read.
+     * Reads the logical ROM image out of the EFUSE's @p efuse_size bytes, as rtwn_efuse_read() does: each header byte
+     * tells which 8 bytes of the image follow, a bit for each pair left out, until a header of 0xFF. With @p extended,
+     * the RTL8188E's, a header whose low 5 bits are 0x0F is followed by a second byte that tells the rest of the
+     * block's number and the pairs. What no header gives is 0xFF. Returns the bytes of the EFUSE read.
      */
-    unsigned rtl8xxxu_efuse_decode(rtl8xxxu_efuse_reader read, void *context, uint8_t *rom, size_t size);
+    unsigned rtl8xxxu_efuse_decode(rtl8xxxu_efuse_reader read, void *context, uint8_t *rom, size_t size,
+                                   unsigned efuse_size, bool extended);
 
     /** The board's type (R92C_BOARD_TYPE_*) and the regulatory domain's rule, from the ROM's rf_opt1. */
     uint8_t rtl8xxxu_board_type(const struct r92c_rom *rom);
     uint8_t rtl8xxxu_regulatory(const struct r92c_rom *rom);
 
+    /** The RTL8188E's regulatory domain's rule, from its ROM's rf_board_opt, as rtwn_r88e_read_rom() takes it. */
+    uint8_t rtl8xxxu_r88e_regulatory(const struct r88e_rom *rom);
+
     /**
-     * The firmware's file, relative to \\DOS64: UMC's A cut of the RTL8188C takes rtl8192cufw_A.bin, as OpenBSD
-     * chooses, UMC's B cut rtl8192cufw_B.bin, as linux-firmware's WHENCE describes it, and every other
-     * rtl8192cufw_TMSC.bin, which is also the one to fall back on.
+     * The firmware's file, relative to \\DOS64: the RTL8188E takes rtl8188eufw.bin; UMC's A cut of the RTL8188C takes
+     * rtl8192cufw_A.bin, as OpenBSD chooses, UMC's B cut rtl8192cufw_B.bin, as linux-firmware's WHENCE describes it,
+     * and every other rtl8192cufw_TMSC.bin, which is also the one an RTL8188C or RTL8192C falls back on.
      */
     const char       *rtl8xxxu_firmware_file(uint32_t chip, uint8_t cut);
     extern const char rtl8xxxu_firmware_fallback[];
@@ -116,6 +129,13 @@ extern "C"
     void rtl8xxxu_tx_power(const struct r92c_rom *rom, uint32_t chip, uint8_t board_type, uint8_t regulatory,
                            unsigned chain, unsigned channel, uint16_t power[RTL8XXXU_POWER_COUNT]);
 
+    /**
+     * The RTL8188E's transmit power of each rate on 2.4 GHz channel @p channel, at 20 MHz, as rtwn_r88e_get_txpower()
+     * reckons it from the ROM's six channel groups: CCK's 2 Mbit/s 9 less, OFDM's and the MCS's from HT40's with the
+     * ROM's signed differences. MCS 8 to 15, which one stream does not send, stay 0.
+     */
+    void rtl8xxxu_r88e_tx_power(const struct r88e_rom *rom, unsigned channel, uint16_t power[RTL8XXXU_POWER_COUNT]);
+
     /** A frame received, as the receive descriptor tells it. */
     typedef struct
     {
@@ -137,6 +157,7 @@ extern "C"
         uint32_t too_short;   ///< Frames dropped for being shorter than any 802.11 frame.
         uint32_t truncated;   ///< Transfers whose descriptors run past their end.
         uint32_t empty;       ///< Transfers whose first descriptor tells of no frame.
+        uint32_t reports;     ///< The RTL8188E's reports of frames sent and of the chip's, which are not frames.
     } rtl8xxxu_rx_stats;
 
     typedef void (*rtl8xxxu_rx_handler)(void *context, const rtl8xxxu_rx_frame *frame);
@@ -145,13 +166,18 @@ extern "C"
      * Takes the frames out of a bulk IN transfer, as urtwn_rxeof() and urtwn_rx_frame() do: the first descriptor
      * tells how many there are, each one a 24-byte descriptor, the PHY status, and the frame, the next one 128 bytes
      * aligned. Frames with a bad FCS or ICV are dropped; each other one goes to @p handler. Returns the frames handed
-     * on. @p cck_high_power is the baseband's HSSI_PARAM2 CCK_HIPWR bit, for the RSSI of CCK frames.
+     * on. @p chip is the RTL8XXXU_CHIP_* flags: an RTL8188E's transfer whose first descriptor is a report of frames
+     * sent is no frame, as urtwn_rxeof() skips it, and nor is a descriptor of its with any other report. @p
+     * cck_high_power is the baseband's HSSI_PARAM2 CCK_HIPWR bit, for the RSSI of CCK frames.
      */
-    unsigned rtl8xxxu_rx_transfer(const uint8_t *data, uint32_t length, bool cck_high_power,
+    unsigned rtl8xxxu_rx_transfer(const uint8_t *data, uint32_t length, uint32_t chip, bool cck_high_power,
                                   rtl8xxxu_rx_handler handler, void *context, rtl8xxxu_rx_stats *stats);
 
-    /** The signal of a frame at @p rate in dBm from its PHY status, as rtwn_get_rssi() reckons it for the RTL8192C. */
-    int8_t rtl8xxxu_rssi(uint8_t rate, const uint8_t *phy_status, bool cck_high_power);
+    /**
+     * The signal of a frame at @p rate in dBm from its PHY status, as rtwn_get_rssi() reckons it for the RTL8192C and
+     * rtwn_r88e_get_rssi() for the RTL8188E, by @p chip.
+     */
+    int8_t rtl8xxxu_rssi(uint32_t chip, uint8_t rate, const uint8_t *phy_status, bool cck_high_power);
 
 /// Transmitting (tx.c): the descriptor before each frame, in the same bulk OUT transfer.
 #define RTL8XXXU_TX_DESCRIPTOR 32  ///< sizeof(struct r92c_tx_desc_usb).
@@ -172,7 +198,7 @@ extern "C"
      * Fills the RTL8XXXU_TX_DESCRIPTOR bytes at @p descriptor for a management frame of @p length bytes, of 24 or more,
      * at the rate of index @p rate_index, as urtwn_tx_fill_desc() does for the frames that are not unicast data: the
      * management queue, the chip's sequence numbers, no acknowledgement for a group address; and its checksum, as
-     * urtwn_tx() reckons it. Returns RTL8XXXU_TX_DESCRIPTOR.
+     * urtwn_tx() reckons it. The RTL8188C, RTL8192C and RTL8188E take the same. Returns RTL8XXXU_TX_DESCRIPTOR.
      */
     size_t rtl8xxxu_tx_descriptor(uint8_t *descriptor, const uint8_t *frame, size_t length, unsigned rate_index);
 
@@ -184,9 +210,12 @@ extern "C"
      * of index @p rate_index, as urtwn_tx_fill_desc() does for one: the best effort queue, the BSS's MAC ID, the rate
      * table of 802.11b for a CCK rate and of 802.11b and g for an OFDM one, the rate fixed by the driver as urtwn's
      * RTL8188E branch fixes AMRR's, the chip's sequence numbers for a frame without QoS; and its checksum. The chip
-     * retries it until acknowledged. Returns RTL8XXXU_TX_DESCRIPTOR.
+     * retries it until acknowledged. For an RTL8188E (@p chip), the MAC ID's field is 6 bits wide and the
+     * aggregation's break bit is TXDW2's, as urtwn's RTL8188E branch sets them; its report of each frame sent, which
+     * only AMRR reads, is not asked for. Returns RTL8XXXU_TX_DESCRIPTOR.
      */
-    size_t rtl8xxxu_tx_data_descriptor(uint8_t *descriptor, const uint8_t *frame, size_t length, unsigned rate_index);
+    size_t rtl8xxxu_tx_data_descriptor(uint8_t *descriptor, const uint8_t *frame, size_t length, unsigned rate_index,
+                                       uint32_t chip);
 
     /**
      * The bulk OUT endpoint, from 0 for the first, of the @p ntx the chip has, that access category @p ac goes by, as

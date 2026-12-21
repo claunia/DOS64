@@ -24,9 +24,10 @@
  * @brief RTL8XXXU.SYS: the frames of a bulk IN transfer, and their signal.
  *
  * Ported from OpenBSD's if_urtwn.c (1.115) and rtwn.c (1.63), ISC license: urtwn_rxeof()'s walk through the frames
- * the chip packs in a transfer, urtwn_rx_frame()'s checks of each, and rtwn_get_rssi() for the RTL8192C. OpenBSD's
- * hardware decryption, its radiotap header and its average of the signal for the firmware are left out. Nothing here
- * touches the device, so the host's unit tests compile it.
+ * the chip packs in a transfer, with the RTL8188E's reports of frames sent left out of it, urtwn_rx_frame()'s checks
+ * of each, and rtwn_get_rssi() for the RTL8192C and rtwn_r88e_get_rssi() for the RTL8188E. OpenBSD's hardware
+ * decryption, its radiotap header, its average of the signal for the firmware and AMRR's counting of the reports are
+ * left out. Nothing here touches the device, so the host's unit tests compile it.
  */
 
 #include "rtl8xxxu.h"
@@ -38,9 +39,32 @@
 static uint32_t le32(const uint8_t *p)
 { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
 
-int8_t rtl8xxxu_rssi(uint8_t rate, const uint8_t *phy_status, bool cck_high_power)
+/** rtwn_r88e_get_rssi(): the RTL8188E's PHY status is struct r88e_rx_phystat. */
+static int8_t r88e_rssi(uint8_t rate, const uint8_t *phy_status, bool cck_high_power)
+{
+    static const int8_t cckoff[] = {20, 14, 10, -4, -16, -22, -38, -40};
+
+    if(rate <= RTL8XXXU_RATE_CCK11)
+    {
+        // The CCK report: agc_rpt, the LNA's index and the VGA's.
+        uint8_t agc  = phy_status[5];
+        uint8_t rpt  = (agc >> 5) & 0x7;
+        int     rssi = (agc & 0x1F) << 1;
+
+        if(cck_high_power && rpt == 2) rssi -= 6;
+
+        return (int8_t)((agc & 0x1F) > 27 ? -94 : cckoff[rpt] - rssi);
+    }
+
+    // OFDM and HT: sq_rpt, the byte OpenBSD reads.
+    return (int8_t)((int)((phy_status[4] >> 1) & 0x7F) - 110);
+}
+
+int8_t rtl8xxxu_rssi(uint32_t chip, uint8_t rate, const uint8_t *phy_status, bool cck_high_power)
 {
     static const int8_t cckoff[] = {16, -12, -26, -46};
+
+    if(chip & RTL8XXXU_CHIP_88E) return r88e_rssi(rate, phy_status, cck_high_power);
 
     if(rate <= RTL8XXXU_RATE_CCK11)
     {
@@ -66,8 +90,8 @@ int8_t rtl8xxxu_rssi(uint8_t rate, const uint8_t *phy_status, bool cck_high_powe
     return (int8_t)((int)((le32(phy_status + 4) >> 1) & 0x7F) - 110);
 }
 
-unsigned rtl8xxxu_rx_transfer(const uint8_t *data, uint32_t length, bool cck_high_power, rtl8xxxu_rx_handler handler,
-                              void *context, rtl8xxxu_rx_stats *stats)
+unsigned rtl8xxxu_rx_transfer(const uint8_t *data, uint32_t length, uint32_t chip, bool cck_high_power,
+                              rtl8xxxu_rx_handler handler, void *context, rtl8xxxu_rx_stats *stats)
 {
     unsigned handed = 0;
 
@@ -76,6 +100,15 @@ unsigned rtl8xxxu_rx_transfer(const uint8_t *data, uint32_t length, bool cck_hig
     if(length < DESCRIPTOR)
     {
         stats->truncated++;
+        return 0;
+    }
+
+    bool r88e = (chip & RTL8XXXU_CHIP_88E) != 0;
+
+    // An RTL8188E's report of frames sent fills its transfer, after the first descriptor.
+    if(r88e && MS(le32(data + 12), R88E_RXDW3_RPT) == R88E_RXDW3_RPT_TX1)
+    {
+        stats->reports++;
         return 0;
     }
 
@@ -108,7 +141,9 @@ unsigned rtl8xxxu_rx_transfer(const uint8_t *data, uint32_t length, bool cck_hig
             break;
         }
 
-        if(rxdw0 & R92C_RXDW0_CRCERR)
+        if(r88e && MS(rxdw3, R88E_RXDW3_RPT) != R88E_RXDW3_RPT_RX)
+            stats->reports++;
+        else if(rxdw0 & R92C_RXDW0_CRCERR)
             stats->crc_errors++;
         else if(rxdw0 & R92C_RXDW0_ICVERR)
             stats->icv_errors++;
@@ -127,7 +162,7 @@ unsigned rtl8xxxu_rx_transfer(const uint8_t *data, uint32_t length, bool cck_hig
             if(infosz >= 8 && rxdw0 & R92C_RXDW0_PHYST)
             {
                 frame.rssi_known = true;
-                frame.rssi       = rtl8xxxu_rssi(frame.rate, data + DESCRIPTOR, cck_high_power);
+                frame.rssi       = rtl8xxxu_rssi(chip, frame.rate, data + DESCRIPTOR, cck_high_power);
             }
 
             stats->frames++;

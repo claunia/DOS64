@@ -110,7 +110,7 @@ TEST(Rtl8xxxuTx, DescriptorOfADataFrame)
     uint8_t d[RTL8XXXU_TX_DESCRIPTOR];
 
     ASSERT_TRUE(rtl8xxxu_tx_is_data(f.data(), f.size()));
-    ASSERT_EQ(rtl8xxxu_tx_data_descriptor(d, f.data(), f.size(), unsigned(rtl8xxxu_tx_rate(48))),
+    ASSERT_EQ(rtl8xxxu_tx_data_descriptor(d, f.data(), f.size(), unsigned(rtl8xxxu_tx_rate(48)), RTL8XXXU_CHIP_88C),
               size_t(RTL8XXXU_TX_DESCRIPTOR));
 
     // 100 bytes after the descriptor, to one station: no BMCAST.
@@ -135,7 +135,7 @@ TEST(Rtl8xxxuTx, DataFrameAtACckRateAndWithQos)
     auto    f = data_frame(60, true);
     uint8_t d[RTL8XXXU_TX_DESCRIPTOR];
 
-    rtl8xxxu_tx_data_descriptor(d, f.data(), f.size(), unsigned(rtl8xxxu_tx_rate(22)));
+    rtl8xxxu_tx_data_descriptor(d, f.data(), f.size(), unsigned(rtl8xxxu_tx_rate(22)), RTL8XXXU_CHIP_92C);
 
     // 802.11b's rate table (6), RTS at CCK 1 Mbit/s; QoS data numbers its own frames.
     EXPECT_EQ(le32(d + 4), 0x00060040u);
@@ -180,6 +180,47 @@ TEST(Rtl8xxxuTx, EndpointsOfTheAccessCategories)
     EXPECT_EQ(rtl8xxxu_tx_pipe(2, RTL8XXXU_AC_VI), 0u);
     EXPECT_EQ(rtl8xxxu_tx_pipe(2, RTL8XXXU_AC_BE), 1u);
     EXPECT_EQ(rtl8xxxu_tx_pipe(1, RTL8XXXU_AC_BK), 0u);
+}
+
+/** The RTL8188E's descriptor of a probe request, byte for byte: the same as the RTL8188C's, as urtwn fills it. */
+TEST(Rtl8xxxuTx88e, DescriptorOfABroadcastProbeRequest)
+{
+    auto          f                                = probe_request(60, 5);
+    uint8_t       d[RTL8XXXU_TX_DESCRIPTOR]        = {};
+    const uint8_t expected[RTL8XXXU_TX_DESCRIPTOR] = {
+        0x3C, 0x00, 0x20, 0x8D, 0x00, 0x12, 0x06, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x05, 0x80,
+        0x80, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x9F, 0x1E, 0x00, 0x00,
+    };
+
+    ASSERT_EQ(rtl8xxxu_tx_descriptor(d, f.data(), f.size(), 0), size_t(RTL8XXXU_TX_DESCRIPTOR));
+    EXPECT_EQ(std::memcmp(d, expected, sizeof(expected)), 0);
+}
+
+/** The RTL8188E's descriptor of a data frame, word for word: its MAC ID's field, and the aggregation break in TXDW2. */
+TEST(Rtl8xxxuTx88e, DescriptorOfADataFrame)
+{
+    auto    f = data_frame(100, false);
+    uint8_t d[RTL8XXXU_TX_DESCRIPTOR];
+
+    // 100 bytes after the descriptor, owned by the chip, first and last segment; MAC ID 0, the best effort queue (0),
+    // 802.11b and g's rates (4), no TXDW1 AGGBK; TXDW2's AGGBK, the RTL8188E's; the sequence number 9 with the chip's
+    // numbering; RTS at OFDM 24 (8), the driver's rate, the chip's sequence numbers; OFDM 24 Mbit/s (8) with the
+    // fallback limits; TXDW6; the checksum of 0064 8C20 0000 0004 0000 0001 0000 8009 0188 0000 FF08 0001.
+    const uint32_t expected[RTL8XXXU_TX_DESCRIPTOR / 4] = {0x8C200064, 0x00040000, 0x00010000, 0x80090000,
+                                                           0x00000188, 0x0001FF08, 0x00000000, 0x0000F2C9};
+
+    ASSERT_EQ(rtl8xxxu_tx_data_descriptor(d, f.data(), f.size(), unsigned(rtl8xxxu_tx_rate(48)), RTL8XXXU_CHIP_88E),
+              size_t(RTL8XXXU_TX_DESCRIPTOR));
+
+    for(unsigned i = 0; i < RTL8XXXU_TX_DESCRIPTOR / 4; i++) EXPECT_EQ(le32(d + 4 * i), expected[i]) << i;
+
+    // The RTL8188C's differs in TXDW1 and TXDW2 only, and so in its checksum.
+    uint8_t c[RTL8XXXU_TX_DESCRIPTOR];
+
+    rtl8xxxu_tx_data_descriptor(c, f.data(), f.size(), unsigned(rtl8xxxu_tx_rate(48)), RTL8XXXU_CHIP_88C);
+    EXPECT_EQ(le32(c + 4), 0x00040040u);
+    EXPECT_EQ(le32(c + 8), 0u);
+    EXPECT_EQ(std::memcmp(c + 12, d + 12, 16), 0);
 }
 
 }  // namespace

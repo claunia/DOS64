@@ -19,10 +19,11 @@
  */
 /**
  * @file tables.h
- * @brief The values RTL8XXXU.SYS writes to the RTL8188CUS and RTL8192CU's MAC, baseband and RF as it starts them.
+ * @brief The values RTL8XXXU.SYS writes to the RTL8188CUS, RTL8192CU and RTL8188EUS's MAC, baseband and RF as it starts
+ * them, and the choice of them by chip and board.
  *
- * Ported from OpenBSD's r92creg.h (1.32, ISC license, by Damien Bergamini and Stefan Sperling), for the RTL8188C and
- * RTL8192C only.
+ * Ported from OpenBSD's r92creg.h (1.32, ISC license, by Damien Bergamini and Stefan Sperling), for the RTL8188C,
+ * RTL8192C and RTL8188E on USB.
  */
 
 #ifndef RTL8XXXU_TABLES_H
@@ -78,5 +79,20 @@ extern const rtl8xxxu_rf_prog rtl8188ru_rf_prog[1];
 
 extern const rtl8xxxu_txpwr rtl8192cu_txagc[2];
 extern const rtl8xxxu_txpwr rtl8188ru_txagc[1];
+
+/// The RTL8188EU's: one program each, whatever the board.
+extern const rtl8xxxu_mac_value rtl8188eu_mac[];
+extern const size_t             rtl8188eu_mac_count;
+extern const rtl8xxxu_bb_prog   rtl8188eu_bb_prog;
+extern const rtl8xxxu_rf_prog   rtl8188eu_rf_prog[1];
+
+/** The MAC's values for chip @p chip (RTL8XXXU_CHIP_*), and their count in @p count. */
+const rtl8xxxu_mac_value *rtl8xxxu_mac_program(uint32_t chip, size_t *count);
+
+/** The baseband's program for chip @p chip and board @p board_type, as urtwn_bb_init() chooses it. */
+const rtl8xxxu_bb_prog *rtl8xxxu_bb_program(uint32_t chip, uint8_t board_type);
+
+/** The RF's program, each chain's in turn, for chip @p chip and board @p board_type, as rtwn_rf_init() chooses it. */
+const rtl8xxxu_rf_prog *rtl8xxxu_rf_program(uint32_t chip, uint8_t board_type);
 
 #endif  // RTL8XXXU_TABLES_H

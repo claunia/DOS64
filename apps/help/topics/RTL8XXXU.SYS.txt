@@ -1,11 +1,13 @@
 .topic RTL8XXXU.SYS
-.title Realtek RTL8188CUS and RTL8192CU USB Wi-Fi driver
+.title Realtek RTL8188CUS, RTL8192CU and RTL8188EUS USB Wi-Fi driver
 RTL8XXXU.SYS takes USB Wi-Fi adapters built on Realtek's RTL8188CUS (one
 antenna, such as the "802.11n WLAN Adapter", 0BDA:8176, or Edimax's
 EW-7811Un) and RTL8192CU (two antennas), and their RTL8188RU and RTL8191CU
-variants. Like the other USB drivers, it stays loaded with no adapter
-plugged in, and takes each adapter as it is plugged in, at startup or
-later.
+variants, and those built on the RTL8188EUS (one antenna), such as
+TP-Link's TL-WN725N (0BDA:8179), TP-Link's TL-WN722N version 2, Edimax's
+EW-7811Un version 2 and D-Link's DWA-121, DWA-123 and DWA-125. Like the
+other USB drivers, it stays loaded with no adapter plugged in, and takes
+each adapter as it is plugged in, at startup or later.
 
 Each adapter brought up becomes a Wi-Fi device of DOS64's, named WLAN0,
 WLAN1 and on, which DOS64 itself drives: it scans the channels for the
@@ -18,8 +20,8 @@ An adapter joins an open network, or a WPA2-Personal one with its
 passphrase, at 802.11b and g's speeds, up to 54 Mbit/s; a network that
 takes both WPA2 and WPA3 is joined with WPA2. Once joined, the adapter is a
 network interface like a network card, which DHCP configures as NET.CFG
-says, under the driver's name, RTL8XXXU. NET does not join networks yet:
-the test program \TESTS\WIFITEST.EXE does, with WIFITEST JOIN.
+says, under the driver's name, RTL8XXXU. NET SCAN lists the networks and
+joins one, and NET JOIN joins one by its name.
 
 Syntax (in CONFIG.SYS, or after DEVLOAD):
 
@@ -29,15 +31,16 @@ Syntax (in CONFIG.SYS, or after DEVLOAD):
       system's log.
 .page Notes
 When an adapter is plugged in, the driver tells its chip (RTL8188CUS,
-RTL8192CU...), its antennas for sending and receiving (1T1R, 2T2R), the
-chip's maker and version, and its address. It then loads the chip's
+RTL8192CU, RTL8188EU...), its antennas for sending and receiving (1T1R,
+2T2R), the chip's maker and version, and its address. It then loads the chip's
 firmware, sets up the radio and calibrates it, starts listening, and gives
 the adapter to DOS64 as a Wi-Fi device, whose name it shows.
 
 The firmware comes from \DOS64\FIRMWARE\rtlwifi, with Realtek's licence
-beside it: rtl8192cufw_A.bin for the first version of the chips UMC made,
-rtl8192cufw_B.bin for the second, and rtl8192cufw_TMSC.bin for the chips
-TSMC made, also used when the other file is missing.
+beside it: rtl8192cufw_A.bin for the first version of the RTL8188CUS and
+RTL8192CU UMC made, rtl8192cufw_B.bin for the second, and
+rtl8192cufw_TMSC.bin for those TSMC made, also used when the other file is
+missing; rtl8188eufw.bin for the RTL8188EUS.
 
 Each step of the set-up goes in the system's log, with the chip's
 registers that tell how it went, the first frames received and the first
@@ -63,9 +66,9 @@ Related: <NETDRIVERS>, <USBNET.SYS>, <DEVICE>, <DEVLOAD>
     Takes the Realtek USB Wi-Fi adapters, each a Wi-Fi device that scans
     for the networks in range as it is plugged in.
 
-  \TESTS\WIFITEST JOIN 0 HomeNet C:\HOMENET.TXT
+  NET JOIN HomeNet /KEY:C:\HOMENET.TXT
     Joins the network HomeNet with the first adapter, with the passphrase
-    on the first line of C:\HOMENET.TXT, and shows the address DHCP gave.
+    on the first line of C:\HOMENET.TXT, and waits for its address.
 
   DEVLOAD C:\DOS64\RTL8XXXU.SYS /Q
     Loads the driver from the command line, without announcing it nor its

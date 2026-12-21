@@ -24,9 +24,10 @@
  * @brief RTL8XXXU.SYS: the chip's identification, its EFUSE ROM, its firmware's file and header, its transmit power.
  *
  * Ported from OpenBSD's rtwn.c (1.63) and if_urtwn.c (1.115), ISC license: rtwn_read_chipid(), rtwn_efuse_read()'s
- * decoding, rtwn_r92c_read_rom()'s fields, urtwn_load_firmware()'s choice of file, rtwn_load_firmware()'s header and
- * rtwn_r92c_get_txpower(), for the RTL8188C and RTL8192C. Nothing here touches the device, so the host's unit tests
- * compile it.
+ * decoding with its extended headers, rtwn_r92c_read_rom()'s and rtwn_r88e_read_rom()'s fields,
+ * urtwn_load_firmware()'s choice of file, rtwn_load_firmware()'s header, rtwn_r92c_get_txpower() and
+ * rtwn_r88e_get_txpower(), for the RTL8188C, RTL8192C and RTL8188E. Nothing here touches the device, so the host's
+ * unit tests compile it.
  */
 
 #include <string.h>
@@ -34,8 +35,16 @@
 #include "rtl8xxxu.h"
 #include "tables.h"
 
-bool rtl8xxxu_identify(uint32_t sys_cfg, uint32_t hpon_fsm, uint32_t *chip, uint8_t *cut)
+bool rtl8xxxu_identify(uint32_t usb_chip, uint32_t sys_cfg, uint32_t hpon_fsm, uint32_t *chip, uint8_t *cut)
 {
+    // The RTL8188E is told by its USB IDs: OpenBSD reads none of its registers to tell it.
+    if(usb_chip & RTL8XXXU_CHIP_88E)
+    {
+        *chip = RTL8XXXU_CHIP_88E;
+        *cut  = (uint8_t)MS(sys_cfg, R92C_SYS_CFG_CHIP_VER_RTL);
+        return true;
+    }
+
     // A test chip is not supported.
     if(sys_cfg & R92C_SYS_CFG_TRP_VAUX_EN) return false;
 
@@ -76,20 +85,22 @@ unsigned rtl8xxxu_rx_chains(uint32_t chip) { return chip & RTL8XXXU_CHIP_92C ? 2
 const char *rtl8xxxu_chip_name(uint32_t chip, uint8_t board_type)
 {
     if(chip & RTL8XXXU_CHIP_92C) return "8192CU";
+    if(chip & RTL8XXXU_CHIP_88E) return "8188EU";
     if(board_type == R92C_BOARD_TYPE_HIGHPA) return "8188RU";
     if(board_type == R92C_BOARD_TYPE_MINICARD) return "8188CE-VAU";
 
     return "8188CUS";
 }
 
-unsigned rtl8xxxu_efuse_decode(rtl8xxxu_efuse_reader read, void *context, uint8_t *rom, size_t size)
+unsigned rtl8xxxu_efuse_decode(rtl8xxxu_efuse_reader read, void *context, uint8_t *rom, size_t size,
+                               unsigned efuse_size, bool extended)
 {
     uint16_t address = 0;
 
     memset(rom, 0xFF, size);
 
-    // The RTL8188C and RTL8192C have no extended headers.
-    while(address < 512)
+    // The RTL8188C and RTL8192C have no extended headers; the RTL8188E has.
+    while(address < efuse_size)
     {
         uint8_t header = read(context, address);
 
@@ -97,8 +108,24 @@ unsigned rtl8xxxu_efuse_decode(rtl8xxxu_efuse_reader read, void *context, uint8_
 
         address++;
 
-        unsigned offset = header >> 4;
-        uint8_t  mask   = header & 0x0F;
+        unsigned offset;
+
+        if(extended && (header & 0x1F) == 0x0F)
+        {
+            // An extended header: the block's low 3 bits here, the rest and the pairs' mask in the next byte.
+            unsigned low = (header & 0xE0) >> 5;
+
+            header = read(context, address++);
+
+            // A block of no pair.
+            if((header & 0x0F) == 0x0F) continue;
+
+            offset = ((header & 0xF0u) >> 1) | low;
+        }
+        else
+            offset = header >> 4;
+
+        uint8_t mask = header & 0x0F;
 
         for(unsigned i = 0; i < 4; i++)
         {
@@ -124,10 +151,16 @@ uint8_t rtl8xxxu_board_type(const struct r92c_rom *rom) { return (uint8_t)MS(rom
 
 uint8_t rtl8xxxu_regulatory(const struct r92c_rom *rom) { return (uint8_t)MS(rom->rf_opt1, R92C_ROM_RF1_REGULATORY); }
 
+uint8_t rtl8xxxu_r88e_regulatory(const struct r88e_rom *rom)
+{ return (uint8_t)MS(rom->rf_board_opt, R92C_ROM_RF1_REGULATORY); }
+
 const char rtl8xxxu_firmware_fallback[] = "FIRMWARE\\rtlwifi\\rtl8192cufw_TMSC.bin";
 
 const char *rtl8xxxu_firmware_file(uint32_t chip, uint8_t cut)
 {
+    // The RTL8188E's, for each of its cuts.
+    if(chip & RTL8XXXU_CHIP_88E) return "FIRMWARE\\rtlwifi\\rtl8188eufw.bin";
+
     // OpenBSD gives UMC's A cut of the RTL8188C its own firmware, and every other chip TSMC's.
     if((chip & (RTL8XXXU_CHIP_UMC_A_CUT | RTL8XXXU_CHIP_92C)) == RTL8XXXU_CHIP_UMC_A_CUT)
         return "FIRMWARE\\rtlwifi\\rtl8192cufw_A.bin";
@@ -250,6 +283,67 @@ void rtl8xxxu_tx_power(const struct r92c_rom *rom, uint32_t chip, uint8_t board_
     for(unsigned ridx = RTL8XXXU_RATE_MCS0; ridx < RTL8XXXU_POWER_COUNT; ridx++)
     {
         power[ridx] += htpow;
+
+        if(power[ridx] > R92C_MAX_TX_PWR) power[ridx] = R92C_MAX_TX_PWR;
+    }
+}
+
+/** RTWN_SIGN4TO8(): a signed 4-bit difference, to 8 bits. */
+static int8_t sign4to8(unsigned value) { return (int8_t)(value & 0x08 ? value | 0xF0 : value); }
+
+void rtl8xxxu_r88e_tx_power(const struct r88e_rom *rom, unsigned channel, uint16_t power[RTL8XXXU_POWER_COUNT])
+{
+    unsigned group;
+    uint8_t  cckpow, htpow, ofdmpow;
+    int8_t   diff;
+
+    // The channel's group.
+    if(channel <= 2)
+        group = 0;
+    else if(channel <= 5)
+        group = 1;
+    else if(channel <= 8)
+        group = 2;
+    else if(channel <= 11)
+        group = 3;
+    else if(channel <= 13)
+        group = 4;
+    else
+        group = 5;
+
+    memset(power, 0, RTL8XXXU_POWER_COUNT * sizeof(power[0]));
+
+    // Each CCK rate's power: 2 Mbit/s's is 9 less, which below 0 is the most, as rtwn's arithmetic makes it.
+    cckpow = rom->txpwr.cck_tx_pwr[group];
+
+    for(unsigned ridx = 0; ridx <= RTL8XXXU_RATE_CCK11; ridx++)
+    {
+        power[ridx] = ridx == 1 ? (uint16_t)(cckpow - 9) : cckpow;
+
+        if(power[ridx] > R92C_MAX_TX_PWR) power[ridx] = R92C_MAX_TX_PWR;
+    }
+
+    // HT40's power, the last group's that of the one before.
+    htpow = group == 5 ? rom->txpwr.ht40_tx_pwr[group - 1] : rom->txpwr.ht40_tx_pwr[group];
+
+    // Each OFDM rate's power: HT40's, and the ROM's difference.
+    diff    = sign4to8(MS(rom->txpwr.ht20_ofdm_tx_pwr_diff, R88E_ROM_TXPWR_OFDM_DIFF));
+    ofdmpow = (uint8_t)(htpow + diff);
+
+    for(unsigned ridx = RTL8XXXU_RATE_OFDM6; ridx <= RTL8XXXU_RATE_OFDM54; ridx++)
+    {
+        power[ridx] = ofdmpow;
+
+        if(power[ridx] > R92C_MAX_TX_PWR) power[ridx] = R92C_MAX_TX_PWR;
+    }
+
+    // Each MCS's power, of one stream at 20 MHz: HT40's, and HT20's difference.
+    diff  = sign4to8(MS(rom->txpwr.ht20_ofdm_tx_pwr_diff, R88E_ROM_TXPWR_HT20_DIFF));
+    htpow = (uint8_t)(htpow + diff);
+
+    for(unsigned ridx = RTL8XXXU_RATE_MCS0; ridx < RTL8XXXU_RATE_MCS0 + 8; ridx++)
+    {
+        power[ridx] = htpow;
 
         if(power[ridx] > R92C_MAX_TX_PWR) power[ridx] = R92C_MAX_TX_PWR;
     }
