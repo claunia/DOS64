@@ -347,6 +347,13 @@ first with WPA2 and then with WPA3, management frames protected; the passphrase 
   (30 Mbit/s) after 12 frames acknowledged, none retried; WPA3, pings to `www.google.com` at 29–34 ms. IPCONFIG's data
   rate line, 81 columns with the width and the guard interval, was split: the width went to the Channel line, the
   streams and the guard interval to lines of their own under `/ALL`.
+- **802.11n on the RTL8188CUS:** WPA3 at 40 MHz on channel 1, its firmware's rate adaptation at MCS 7. An RTL8811CU
+  in monitor mode on the host (channel 1, HT40+) captured its frames during a 16 MB upload with `WGET --post-file` to
+  an HTTP sink on the host: at MCS 7 on 20 MHz, 65 Mbit/s, while the driver left the descriptor's 40 MHz bits out as
+  FreeBSD's `rtwn` does; at MCS 7 on 40 MHz, 135 Mbit/s, with them, retries down from 6587 to 2703, the upload from
+  6.1 to 9.5–9.9 Mbit/s. Every frame read as the long guard interval, the access point's too: the RTL8811CU's Linux
+  driver tells none. Downloads stayed at 6.5 Mbit/s while the access point sent at MCS 4 to 7 on 40 MHz: the limit
+  is DOS64's, not the air's.
 
 ## 4. Before every commit
 
