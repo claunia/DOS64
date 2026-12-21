@@ -561,7 +561,7 @@ extern "C"
     /** Gives an interface's DHCP lease back, or gets a new one (DOS64_DHCP_*). */
     int64_t dos64_net_dhcp(unsigned index, int action);
 
-    /// Wi-Fi (D289, D290): the wireless cards, each from index 0, apart from the network interfaces.
+    /// Wi-Fi (D289, D290, D291): the wireless cards, each from index 0, apart from the network interfaces.
     /** Describes Wi-Fi interface @p index: DOS64_E_NO_MORE_FILES past the last. */
     int64_t dos64_wifi_interface_info(unsigned index, dos64_wifi_interface *info);
     /** Starts a scan of every channel of Wi-Fi interface @p index, and returns at once. */
@@ -570,6 +570,12 @@ extern "C"
     int64_t dos64_wifi_scanning(unsigned index);
     /** The networks Wi-Fi interface @p index heard, the strongest first: how many there are. */
     int64_t dos64_wifi_networks(unsigned index, dos64_wifi_network *networks, size_t count);
+    /** Joins a network with Wi-Fi interface @p index, and returns at once: dos64_wifi_state_info follows it. */
+    int64_t dos64_wifi_join(unsigned index, const dos64_wifi_join_request *request);
+    /** Leaves the network Wi-Fi interface @p index joined, or is joining. */
+    int64_t dos64_wifi_leave(unsigned index);
+    /** The state of Wi-Fi interface @p index's connection, and the network joined. */
+    int64_t dos64_wifi_state_info(unsigned index, dos64_wifi_state *state);
 
     /// Sockets (D130): a negated DOS64_E_* code on failure, as every call.
     int64_t dos64_socket(int type);

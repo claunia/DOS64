@@ -808,6 +808,14 @@ int64_t dos64_wifi_scanning(unsigned index) { return dos64_syscall(DOS64_SYS_WIF
 int64_t dos64_wifi_networks(unsigned index, dos64_wifi_network *networks, size_t count)
 { return dos64_syscall(DOS64_SYS_WIFI_NETWORKS, index, (uint64_t)networks, count, 0, 0, 0); }
 
+int64_t dos64_wifi_join(unsigned index, const dos64_wifi_join_request *request)
+{ return dos64_syscall(DOS64_SYS_WIFI_JOIN, index, (uint64_t)request, 0, 0, 0, 0); }
+
+int64_t dos64_wifi_leave(unsigned index) { return dos64_syscall(DOS64_SYS_WIFI_LEAVE, index, 0, 0, 0, 0, 0); }
+
+int64_t dos64_wifi_state_info(unsigned index, dos64_wifi_state *state)
+{ return dos64_syscall(DOS64_SYS_WIFI_STATE, index, (uint64_t)state, 0, 0, 0, 0); }
+
 int64_t dos64_socket(int type) { return dos64_syscall(DOS64_SYS_NET_SOCKET, (uint64_t)type, 0, 0, 0, 0, 0); }
 
 int64_t dos64_connect(int64_t socket, uint32_t address, uint16_t port)

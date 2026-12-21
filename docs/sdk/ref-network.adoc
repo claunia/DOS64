@@ -710,7 +710,7 @@ Returns::
 
 Errors::
 `DOS64_E_NO_MORE_FILES` when there is no Wi-Fi interface `index`; `DOS64_E_NOT_READY` when the kernel has no timer
-left to scan with.
+left to scan with, or while the interface joins or has joined a network, as a scan would take it off its channel.
 
 See Also::
 `dos64_wifi_networks`, `dos64_wifi_interface_info`
@@ -821,6 +821,264 @@ int main(void)
         printf("%-32s channel %2u, %4d dBm%s\n",
                n[i].ssid_length ? n[i].ssid : "(hidden)", n[i].channel,
                n[i].signal, n[i].security ? ", secured" : "");
+
+    return 0;
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_wifi_join
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_wifi_join(unsigned index,
+                        const dos64_wifi_join_request *request);
+----
+
+Description::
++
+--
+The `dos64_wifi_join` function has Wi-Fi interface `index` join the network `request` names, and returns at once; the
+join goes on, and `dos64_wifi_state_info` tells how it goes. The program sets these members of the
+`dos64_wifi_join_request`:
+
+`size`:: `sizeof(dos64_wifi_join_request)`.
+`ssid`, `ssid_length`:: The network's name, 1 to 32 bytes, not terminated.
+`passphrase`, `passphrase_length`:: For a network with WPA2-Personal, its passphrase, 8 to 63 characters, or the
+64 hexadecimal digits of its key; not terminated. A `passphrase_length` of 0 for an open network.
+`bssid`:: The address of the access point to join, or all 0 for the one heard strongest of those with the name.
+
+A network not heard in the last minute is scanned for first. The card then goes to the network's channel,
+authenticates and associates with the access point, and, for WPA2-Personal, agrees its keys with it; it is then a
+network interface, numbered as `dos64_net_interface_info` numbers them, which the network's DHCP server configures
+unless `NET.CFG` says otherwise. A network the interface joined before is left first.
+
+The passphrase is never written to the kernel's log, and the kernel keeps only the key it makes of it. The program
+should clear its own copy once the call returns.
+
+Open networks and WPA2-Personal networks, CCMP's, are joined, and so is a network that takes WPA3's SAE beside
+WPA2's passphrase. WEP, WPA, WPA2 with TKIP, WPA3 alone, 802.1X's logons and a network that requires protected
+management frames are not: the join fails with `DOS64_WIFI_FAIL_UNSUPPORTED`. The card joins at 802.11b and g's
+rates.
+--
+
+Returns::
+0: the join started.
+
+Errors::
+`DOS64_E_NO_MORE_FILES` when there is no Wi-Fi interface `index`; `DOS64_E_INVALID_PARAMETER` for a name of no or more
+than 32 bytes, or a passphrase of neither form; `DOS64_E_BAD_POINTER` when `request` cannot be read.
+
+See Also::
+`dos64_wifi_state_info`, `dos64_wifi_leave`, `dos64_wifi_networks`, `dos64_net_interface_info`
+
+Example::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+#include <stdio.h>
+#include <string.h>
+
+int main(void)
+{
+    dos64_wifi_join_request request = {.size = sizeof(request)};
+    dos64_wifi_state        state   = {.size = sizeof(state)};
+
+    memcpy(request.ssid, "HomeNet", 7);
+    request.ssid_length = 7;
+    memcpy(request.passphrase, "correct horse", 13);
+    request.passphrase_length = 13;
+
+    int64_t r = dos64_wifi_join(0, &request);
+
+    memset(&request, 0, sizeof(request));
+
+    if(r < 0) return 1;
+
+    // At most twenty seconds.
+    for(int waited = 0; waited < 200; waited++)
+    {
+        dos64_wifi_state_info(0, &state);
+
+        if(state.state == DOS64_WIFI_STATE_CONNECTED ||
+           state.state == DOS64_WIFI_STATE_FAILED)
+            break;
+
+        dos64_sleep(100);
+    }
+
+    printf(state.state == DOS64_WIFI_STATE_CONNECTED ? "Joined.\n"
+                                                     : "Not joined.\n");
+    return 0;
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_wifi_leave
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_wifi_leave(unsigned index);
+----
+
+Description::
++
+--
+The `dos64_wifi_leave` function has Wi-Fi interface `index` leave the network it joined, telling the access point, or
+stop joining one. The network interface it was goes away, with its address, and the interface's state becomes
+`DOS64_WIFI_STATE_DISCONNECTED`. An interface that joined no network stays as it is.
+--
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_NO_MORE_FILES` when there is no Wi-Fi interface `index`.
+
+See Also::
+`dos64_wifi_join`, `dos64_wifi_state_info`
+
+Example::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+
+int main(void) { return dos64_wifi_leave(0) < 0; }
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_wifi_state_info
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_wifi_state_info(unsigned index, dos64_wifi_state *state);
+----
+
+Description::
++
+--
+The `dos64_wifi_state_info` function describes the connection of Wi-Fi interface `index` in the `dos64_wifi_state` at
+`state`, whose `size` the program sets. Its `state` is one of these:
+
+[cols="2,3"]
+|===
+|State |The interface
+
+|`DOS64_WIFI_STATE_DISCONNECTED`
+|Joined no network, and joins none.
+
+|`DOS64_WIFI_STATE_SEARCHING`
+|Scans for the network to join, not heard in the last minute.
+
+|`DOS64_WIFI_STATE_AUTHENTICATING`
+|Authenticates with the access point.
+
+|`DOS64_WIFI_STATE_ASSOCIATING`
+|Associates with it.
+
+|`DOS64_WIFI_STATE_HANDSHAKE`
+|Agrees the keys of WPA2-Personal with it, by the 4-way handshake.
+
+|`DOS64_WIFI_STATE_CONNECTED`
+|Joined the network: it sends and receives, as network interface `net_index`.
+
+|`DOS64_WIFI_STATE_FAILED`
+|Did not join the network, or lost it: `failure` tells why.
+|===
+
+`failure` is one of these, with the access point's own code in `status` when it refused, and in `reason` when it ended
+the connection, as IEEE 802.11 numbers them:
+
+[cols="2,3"]
+|===
+|Failure |Why
+
+|`DOS64_WIFI_FAIL_NOT_FOUND`
+|No access point of the name was heard.
+
+|`DOS64_WIFI_FAIL_UNSUPPORTED`
+|The network's security is one DOS64 does not do yet, or it takes only 802.11n's stations.
+
+|`DOS64_WIFI_FAIL_PASSPHRASE`
+|A network with security was joined without a passphrase, or an open network with one.
+
+|`DOS64_WIFI_FAIL_NO_ANSWER`
+|The access point did not answer.
+
+|`DOS64_WIFI_FAIL_REFUSED`
+|The access point refused the station, with `status`.
+
+|`DOS64_WIFI_FAIL_WRONG_PASSPHRASE`
+|The access point did not take the keys the passphrase made.
+
+|`DOS64_WIFI_FAIL_HANDSHAKE`
+|The handshake failed otherwise.
+
+|`DOS64_WIFI_FAIL_DEAUTHENTICATED`, `DOS64_WIFI_FAIL_DISASSOCIATED`
+|The access point ended the connection, with `reason`.
+
+|`DOS64_WIFI_FAIL_LOST`
+|The access point was heard no more.
+
+|`DOS64_WIFI_FAIL_DEVICE`
+|The card could not go to the network's channel.
+|===
+
+From `DOS64_WIFI_STATE_AUTHENTICATING` on, it gives the network: its access point's address in `bssid`, its name in
+`ssid` and `ssid_length`, its channel as `channel` and `mhz`, its signal in dBm as last heard, its security as
+`DOS64_WIFI_SECURITY_*` flags, `DOS64_WIFI_SECURITY_RSN` and `DOS64_WIFI_SECURITY_PSK` for WPA2-Personal and none for
+an open network, and the rate data is sent at, in `rate`, in 500 kbit/s. Once connected, `connected_ms` tells for how
+long, and the counters, the data frames received and sent, dropped, not decrypted and replayed.
+--
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_NO_MORE_FILES` when there is no Wi-Fi interface `index`; `DOS64_E_INVALID_PARAMETER` when `size` is less than
+4.
+
+See Also::
+`dos64_wifi_join`, `dos64_wifi_leave`, `dos64_net_interface_info`
+
+Example::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+#include <stdio.h>
+
+int main(void)
+{
+    dos64_wifi_state s = {.size = sizeof(s)};
+
+    if(dos64_wifi_state_info(0, &s) == 0 &&
+       s.state == DOS64_WIFI_STATE_CONNECTED)
+        printf("%.*s, channel %u, %d dBm, network interface %d\n",
+               s.ssid_length, s.ssid, s.channel, s.signal, s.net_index);
 
     return 0;
 }

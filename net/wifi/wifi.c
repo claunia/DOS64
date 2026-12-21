@@ -18,15 +18,24 @@
  */
 /**
  * @file wifi.c
- * @brief The kernel's 802.11 layer (D289, D290): the Wi-Fi devices drivers add, their scans, and the system calls.
+ * @brief The kernel's 802.11 layer (D289, D290, D291): the Wi-Fi devices drivers add, their scans, the networks they
+ * join, and the system calls.
  *
  * A driver registers each device with dos64k_wifi_register(); the layer names it wlanN, sets its receive filter to take
  * every frame, tunes it to its first channel and scans once. A scan goes through the device's channels from a timer
- * that ticks every SCAN_TICK_MS while a device scans, as scan.c steps: tuning each channel, sending a probe request on
- * it, listening, and at the end tuning back to the channel it was on. Every beacon and probe response the device hands
- * in, scanning or not, goes into its table of networks heard (bss.c). The device's functions may wait, and the layer's
- * deferred work may run while they do: the device's busy flag keeps its steps from overlapping, and its generation
- * tells a step that the device went away while it waited.
+ * that ticks every TICK_MS while a device scans or has a network, as scan.c steps: tuning each channel, sending a probe
+ * request on it, listening, and at the end tuning back to the channel it was on. Every beacon and probe response the
+ * device hands in, scanning or not, goes into its table of networks heard (bss.c).
+ *
+ * A join finds the network in the table, scanning first when it is not there, tunes its channel, sets the filter to
+ * its BSSID, and hands the rest to the station (sta.c): the frames it builds wait in a queue the timer sends. Once
+ * connected, the device becomes a network interface of the stack, as a NIC driver's card, and DHCP configures it; it
+ * goes away as the connection ends, and the filter takes every frame again.
+ *
+ * The device's functions may wait, and the kernel's deferred work, the driver's receiving included, may run while they
+ * do: the device's busy flag keeps the layer's calls from overlapping, and its generation tells a step that the device
+ * went away while it waited. The layer never calls the device while it takes a frame in: what it sends then waits for
+ * the next tick, and frames the stack sends meanwhile are told to wait, as a card without room.
  */
 
 #include <base/format.h>
@@ -37,12 +46,25 @@
 #include <net/wifi.h>
 
 #include "core/log.h"
+#include "core/netif.h"
 #include "core/syscall.h"
+#include "dev/random.h"
 #include "dev/timer.h"
 #include "wifi/wifi.h"
 
 #define WIFI_DEVICES 4
-#define SCAN_TICK_MS 10
+#define TICK_MS      10
+#define QUEUED       4      ///< Management and EAPOL frames waiting to be sent.
+#define QUEUED_MAX   512    ///< The longest of them.
+#define DATA_SHOWN   5      ///< Data frames sent and received logged, after the connection.
+#define COUNTS_EVERY 30000  ///< Milliseconds between the connection's counters in the log.
+
+typedef struct
+{
+    uint16_t length;
+    uint8_t  rate;
+    uint8_t  data[QUEUED_MAX];
+} queued_frame;
 
 typedef struct
 {
@@ -68,6 +90,29 @@ typedef struct
     // Counters.
     uint32_t scans;
     uint64_t rx_frames, tx_frames, tx_errors;
+
+    // The network joined: the station, and what a join waits for.
+    wifi_sta     sta;
+    bool         joining;  ///< A join waits for the network to be found, by a scan when needed.
+    bool         join_scanned;
+    uint8_t      join_ssid[WIFI_SSID_MAX];
+    uint8_t      join_ssid_length;
+    uint8_t      join_bssid[6];
+    bool         join_any;  ///< Any access point of the name.
+    uint8_t      pmk[WIFI_PMK_LENGTH];
+    bool         pmk_valid;
+    bool         joined;  ///< The device is tuned and filtered for the station's network.
+    queued_frame queue[QUEUED];
+    unsigned     queue_head, queue_count;
+    bool         receiving;  ///< A frame received is being handled: nothing calls the device.
+    uint64_t     counts_logged;
+
+    // The network interface it is while connected.
+    dos64_net_device net;
+    bool             net_registered;
+    bool             net_blocked;  ///< The stack was told to wait: tell it when to go on.
+    uint8_t          tx[WIFI_FRAME_MAX];
+    uint8_t          rx[WIFI_FRAME_MAX];
 } wifi_interface;
 
 static wifi_interface interfaces[WIFI_DEVICES];
@@ -249,25 +294,52 @@ static void step(wifi_interface *i)
     i->busy = false;
 }
 
-/** Stops the timer when no device scans any more. */
+/** Whether an interface needs the timer: it scans, joins, has a network or frames to send. */
+static bool needs_timer(const wifi_interface *i)
+{
+    if(!i->device) return false;
+
+    return i->scan.running || i->joining || i->joined || i->queue_count || i->net_registered || i->net_blocked ||
+           (i->sta.state >= DOS64_WIFI_STATE_AUTHENTICATING && i->sta.state <= DOS64_WIFI_STATE_CONNECTED);
+}
+
+/** Stops the timer when no device needs it any more. */
 static void stop_timer_if_idle(void)
 {
     for(int n = 0; n < WIFI_DEVICES; n++)
-        if(interfaces[n].device && interfaces[n].scan.running) return;
+        if(needs_timer(&interfaces[n])) return;
 
     if(timer >= 0) dos64k_timer_remove(timer);
 
     timer = -1;
 }
 
+static void service(wifi_interface *i);
+
 static void tick(void *context)
 {
     (void)context;
 
     for(int n = 0; n < WIFI_DEVICES; n++)
-        if(interfaces[n].device) step(&interfaces[n]);
+        if(interfaces[n].device)
+        {
+            step(&interfaces[n]);
+            service(&interfaces[n]);
+        }
 
     stop_timer_if_idle();
+}
+
+/** Starts the timer, unless it runs: false when there is none. */
+static bool start_timer(const wifi_interface *i)
+{
+    if(timer >= 0) return true;
+
+    if((timer = dos64k_timer_add(TICK_MS, tick, NULL)) >= 0) return true;
+
+    klog("wifi", "%s: no timer (error %d)", name_of(i), -timer);
+    timer = -1;
+    return false;
 }
 
 /** Starts a scan of interface @p i, unless one goes on: 0, or a negated DOS64_E_* code. */
@@ -275,14 +347,7 @@ static int start_scan(wifi_interface *i)
 {
     if(i->scan.running) return 0;
 
-    if(timer < 0 && (timer = dos64k_timer_add(SCAN_TICK_MS, tick, NULL)) < 0)
-    {
-        int error = timer;
-
-        timer = -1;
-        klog("wifi", "%s: no timer to scan with (error %d)", name_of(i), -error);
-        return error;
-    }
+    if(!start_timer(i)) return -DOS64_E_NOT_READY;
 
     uint64_t now = timer_ticks();
 
@@ -298,6 +363,434 @@ static int start_scan(wifi_interface *i)
     i->probes_failed = 0;
     klog("wifi", "%s: scanning %u channels", name_of(i), i->channel_count);
     return 0;
+}
+
+/// The station's side: the frames it sends, the network interface it becomes, and the join.
+
+/** Whether the station is past its search: authenticating, associating, in the handshake or connected. */
+static bool station_active(const wifi_interface *i)
+{ return i->sta.state >= DOS64_WIFI_STATE_AUTHENTICATING && i->sta.state <= DOS64_WIFI_STATE_CONNECTED; }
+
+/** The station's frames wait in the queue for the next tick, when the device is not busy. */
+static void sta_send(void *context, const uint8_t *frame, size_t length, unsigned rate)
+{
+    wifi_interface *i = context;
+
+    if(length > QUEUED_MAX || i->queue_count == QUEUED)
+    {
+        klog("wifi", "%s: a frame of %zu bytes not sent: %s", name_of(i), length,
+             length > QUEUED_MAX ? "too long" : "the queue is full");
+        return;
+    }
+
+    queued_frame *f = &i->queue[(i->queue_head + i->queue_count) % QUEUED];
+
+    f->length = (uint16_t)length;
+    f->rate   = (uint8_t)rate;
+    base_memcpy(f->data, frame, length);
+    i->queue_count++;
+}
+
+static void sta_deliver(void *context, const uint8_t *frame, size_t length)
+{
+    wifi_interface *i = context;
+
+    if(!i->net_registered) return;
+
+    if(i->sta.rx_data <= DATA_SHOWN)
+        klog("wifi", "%s: data frame %llu received: %zu bytes, ethertype %02X%02X", name_of(i),
+             (unsigned long long)i->sta.rx_data, length, frame[12], frame[13]);
+
+    dos64k_net_receive(&i->net, frame, length);
+}
+
+static void sta_log(void *context, const char *line) { klog("wifi", "%s: %s", name_of(context), line); }
+
+static void sta_random(void *context, uint8_t *buffer, size_t length)
+{
+    (void)context;
+    random_bytes(buffer, length);
+}
+
+/** Sends the queued frames while the device takes them, the interface busy: false when the device went away. */
+static bool flush(wifi_interface *i)
+{
+    dos64_wifi_device *d = i->device;
+
+    while(i->queue_count)
+    {
+        queued_frame *f          = &i->queue[i->queue_head];
+        unsigned      generation = i->generation;
+        int           r          = d->transmit(d->context, f->data, f->length, f->rate);
+
+        if(i->generation != generation) return false;
+
+        if(r == -DOS64_E_NOT_READY) return true;
+
+        if(r < 0)
+        {
+            i->tx_errors++;
+            klog("wifi", "%s: a frame of type %u subtype %u not sent (error %d)", name_of(i), (f->data[0] >> 2) & 3,
+                 f->data[0] >> 4, -r);
+        }
+        else
+            i->tx_frames++;
+
+        i->queue_head = (i->queue_head + 1) % QUEUED;
+        i->queue_count--;
+    }
+
+    return true;
+}
+
+/** The station's key slots: the pairwise key, then the group keys by their ID. */
+static wifi_sta_key *key_slot(wifi_interface *i, unsigned slot)
+{ return slot == 0 ? &i->sta.pairwise : &i->sta.group[slot - 1]; }
+
+/** The key of slot @p slot as the device takes it. */
+static void device_key(const wifi_interface *i, unsigned slot, const wifi_sta_key *k, dos64_wifi_key *key)
+{
+    base_memset(key, 0, sizeof(*key));
+    key->cipher = DOS64_WIFI_CIPHER_CCMP;
+    key->index  = slot == 0 ? k->index : (uint8_t)(slot - 1);
+    key->group  = slot != 0;
+    key->length = WIFI_TK_LENGTH;
+
+    if(slot == 0)
+        base_memcpy(key->peer, i->sta.bssid, 6);
+    else
+        base_memset(key->peer, 0xFF, 6);
+}
+
+/** Offers the device the keys new since the last tick, when it encrypts itself: false when it went away. */
+static bool install_keys(wifi_interface *i)
+{
+    dos64_wifi_device *d = i->device;
+
+    if(!d->set_key) return true;
+
+    for(unsigned slot = 0; slot < 5; slot++)
+    {
+        wifi_sta_key *k = key_slot(i, slot);
+
+        if(!k->valid || k->offered) continue;
+
+        dos64_wifi_key key;
+        unsigned       generation = i->generation;
+
+        k->offered = true;
+        device_key(i, slot, k, &key);
+        base_memcpy(key.key, k->tk, WIFI_TK_LENGTH);
+
+        int r = d->set_key(d->context, &key);
+
+        base_memset(&key, 0, sizeof(key));
+
+        if(i->generation != generation) return false;
+
+        // The station may have let the key go meanwhile.
+        k->hardware = r == 0 && k->valid;
+        klog("wifi", "%s: %s key %u: %s", name_of(i), slot ? "group" : "pairwise", k->index,
+             r == 0 ? "installed in the device" : "the device takes it not: CCMP in software");
+    }
+
+    return true;
+}
+
+/** Takes the device's keys out, as the connection ends: false when it went away. */
+static bool delete_keys(wifi_interface *i)
+{
+    dos64_wifi_device *d = i->device;
+
+    if(!d->delete_key) return true;
+
+    for(unsigned slot = 0; slot < 5; slot++)
+    {
+        dos64_wifi_key key;
+        unsigned       generation = i->generation;
+
+        device_key(i, slot, key_slot(i, slot), &key);
+        d->delete_key(d->context, &key);
+
+        if(i->generation != generation) return false;
+    }
+
+    return true;
+}
+
+/** The program's index of the network interface the device is, which counts those there are; -1 for none. */
+static int32_t net_index_of(const wifi_interface *i)
+{
+    if(!i->net_registered) return -1;
+
+    int32_t n = 0;
+
+    for(int k = 0; k < i->net.index; k++)
+        if(netif_get(k)) n++;
+
+    return n;
+}
+
+/** The stack's frames: to the access point, encrypted, or told to wait while the device is busy. */
+static int net_transmit(void *context, const void *frame, size_t length)
+{
+    wifi_interface    *i = context;
+    dos64_wifi_device *d = i->device;
+
+    if(!d || !wifi_sta_connected(&i->sta)) return -DOS64_E_WRITE_FAULT;
+
+    if(i->busy || i->receiving || i->queue_count)
+    {
+        i->net_blocked = true;
+        return -DOS64_E_NOT_READY;
+    }
+
+    size_t n = wifi_sta_encapsulate(&i->sta, frame, length, i->tx, sizeof(i->tx));
+
+    if(!n) return -DOS64_E_INVALID_PARAMETER;
+
+    unsigned generation = i->generation;
+    uint64_t sent       = i->sta.tx_data;
+
+    i->busy = true;
+
+    int r = d->transmit(d->context, i->tx, n, i->sta.data_rate);
+
+    if(i->generation != generation) return -DOS64_E_WRITE_FAULT;
+
+    i->busy = false;
+
+    if(r == -DOS64_E_NOT_READY)
+    {
+        i->sta.tx_data--;
+        i->net_blocked = true;
+        return r;
+    }
+
+    if(r < 0)
+        i->tx_errors++;
+    else
+        i->tx_frames++;
+
+    if(sent <= DATA_SHOWN)
+        klog("wifi", "%s: data frame %llu sent: %zu bytes, ethertype %02X%02X, %zu bytes on the air at %u%s Mbit/s: %s",
+             name_of(i), (unsigned long long)sent, length, ((const uint8_t *)frame)[12], ((const uint8_t *)frame)[13],
+             n, i->sta.data_rate / 2, i->sta.data_rate & 1 ? ".5" : "", r < 0 ? "failed" : "done");
+
+    return r;
+}
+
+/** The connection is up: the device becomes a network interface, which the stack configures. */
+static void connect_net(wifi_interface *i)
+{
+    dos64_wifi_device *d = i->device;
+
+    i->net = (dos64_net_device){
+        .driver   = d->driver,
+        .context  = i,
+        .mtu      = 1500,
+        .transmit = net_transmit,
+    };
+    base_memcpy(i->net.mac, d->mac, 6);
+
+    int r = dos64k_net_register(&i->net);
+
+    if(r < 0)
+    {
+        klog("wifi", "%s: cannot become a network interface (error %d)", d->name, -r);
+        wifi_sta_leave(&i->sta);
+        i->sta.state   = DOS64_WIFI_STATE_FAILED;
+        i->sta.failure = DOS64_WIFI_FAIL_DEVICE;
+        return;
+    }
+
+    i->net_registered = true;
+    i->counts_logged  = timer_ticks();
+    dos64k_net_carrier(&i->net, true);
+    klog("wifi", "%s: network interface %s; data at %u%s Mbit/s", d->name, i->net.name, i->sta.data_rate / 2,
+         i->sta.data_rate & 1 ? ".5" : "");
+}
+
+/** The connection ended: no network interface any more, no keys, and every frame received again. */
+static bool teardown(wifi_interface *i)
+{
+    dos64_wifi_device *d          = i->device;
+    unsigned           generation = i->generation;
+
+    if(i->net_registered)
+    {
+        klog("wifi", "%s: %s is no network interface any more", d->name, i->net.name);
+        dos64k_net_carrier(&i->net, false);
+        dos64k_net_unregister(&i->net);
+        i->net_registered = false;
+        i->net_blocked    = false;
+    }
+
+    if(!delete_keys(i)) return false;
+
+    if(i->joined)
+    {
+        i->joined = false;
+        i->filter = DOS64_WIFI_FILTER_ALL;
+        base_memset(i->filter_bssid, 0, 6);
+
+        int r = d->set_filter(d->context, i->filter, i->filter_bssid);
+
+        if(i->generation != generation) return false;
+
+        if(r < 0) klog("wifi", "%s: cannot set its receive filter back (error %d)", d->name, -r);
+    }
+
+    return true;
+}
+
+/** Ends a join before it started: the station fails with @p failure. */
+static void join_failed(wifi_interface *i, uint8_t failure)
+{
+    i->joining = false;
+    base_memset(i->pmk, 0, sizeof(i->pmk));
+    i->pmk_valid = false;
+    wifi_sta_fail(&i->sta, failure);
+}
+
+/** Joins the network asked for, once known: tunes its channel, filters its BSSID, and starts the station. */
+static bool start_join(wifi_interface *i)
+{
+    dos64_wifi_device *d   = i->device;
+    uint64_t           now = timer_ticks();
+
+    wifi_bss_expire(&i->table, now, WIFI_BSS_AGE);
+
+    int  found = wifi_bss_find(&i->table, i->join_ssid, i->join_ssid_length, i->join_any ? NULL : i->join_bssid);
+    char ssid[40];
+
+    wifi_printable_ssid(i->join_ssid, i->join_ssid_length, ssid, sizeof(ssid));
+
+    if(found < 0)
+    {
+        if(!i->join_scanned)
+        {
+            klog("wifi", "%s: \"%s\" not heard in the last minute: scanning for it", d->name, ssid);
+            i->join_scanned = true;
+
+            if(start_scan(i) == 0) return true;
+        }
+
+        klog("wifi", "%s: no access point of \"%s\" heard", d->name, ssid);
+        join_failed(i, DOS64_WIFI_FAIL_NOT_FOUND);
+        return true;
+    }
+
+    wifi_bss bss     = i->table.entries[found];
+    int      channel = -1;
+
+    i->joining = false;
+
+    for(unsigned n = 0; n < i->channel_count; n++)
+        if(i->channels[n].number == bss.channel) channel = (int)n;
+
+    if(channel < 0)
+    {
+        klog("wifi", "%s: \"%s\" is on channel %u, which the device does not have", d->name, ssid, bss.channel);
+        join_failed(i, DOS64_WIFI_FAIL_DEVICE);
+        return true;
+    }
+
+    unsigned           generation = i->generation;
+    dos64_wifi_channel tuned      = {i->channels[channel].mhz, i->channels[channel].number, i->channels[channel].flags};
+    int                r          = d->set_channel(d->context, &tuned);
+
+    if(i->generation != generation) return false;
+
+    i->current = channel;
+
+    if(r >= 0)
+    {
+        i->filter = DOS64_WIFI_FILTER_BSSID;
+        base_memcpy(i->filter_bssid, bss.bssid, 6);
+        r = d->set_filter(d->context, i->filter, i->filter_bssid);
+
+        if(i->generation != generation) return false;
+
+        i->joined = true;
+    }
+
+    if(r < 0)
+    {
+        klog("wifi", "%s: cannot tune channel %u and filter the network's frames (error %d)", d->name, bss.channel, -r);
+        join_failed(i, DOS64_WIFI_FAIL_DEVICE);
+        return true;
+    }
+
+    wifi_sta_join(&i->sta, &bss, i->pmk_valid ? i->pmk : NULL, timer_ticks());
+    base_memset(i->pmk, 0, sizeof(i->pmk));
+    i->pmk_valid = false;
+    return true;
+}
+
+/** Logs the connection's counters now and then. */
+static void log_counts(wifi_interface *i, uint64_t now)
+{
+    if(!wifi_sta_connected(&i->sta) || now - i->counts_logged < COUNTS_EVERY) return;
+
+    const wifi_sta *s = &i->sta;
+
+    i->counts_logged = now;
+    klog("wifi",
+         "%s: data frames: %llu received, %llu sent, %llu dropped, %llu not decrypted, %llu replayed, %llu in the "
+         "clear; EAPOL: %llu received, %llu sent; signal %d dBm",
+         name_of(i), (unsigned long long)s->rx_data, (unsigned long long)s->tx_data, (unsigned long long)s->rx_dropped,
+         (unsigned long long)s->decrypt_errors, (unsigned long long)s->replays, (unsigned long long)s->rx_unprotected,
+         (unsigned long long)s->eapol_rx, (unsigned long long)s->eapol_tx, s->signal);
+}
+
+/** The station's work at each tick: frames sent, keys installed, the join, the network interface, the timeouts. */
+static void service(wifi_interface *i)
+{
+    if(i->busy || i->scan.running) return;
+
+    unsigned generation = i->generation;
+
+    i->busy = true;
+
+    if(!flush(i) || !install_keys(i)) return;
+
+    if(!station_active(i) && (i->joined || i->net_registered) && !teardown(i)) return;
+
+    if(i->joining)
+    {
+        if(!start_join(i)) return;
+    }
+    else if(wifi_sta_connected(&i->sta) && !i->net_registered)
+        connect_net(i);
+
+    if(i->generation != generation) return;
+
+    uint64_t now = timer_ticks();
+
+    wifi_sta_tick(&i->sta, now);
+
+    if(!flush(i)) return;
+
+    log_counts(i, now);
+    i->busy = false;
+
+    if(i->net_blocked && i->net_registered && !i->queue_count)
+    {
+        i->net_blocked = false;
+        dos64k_net_transmit_ready(&i->net);
+    }
+}
+
+/** Leaves the network joined, or being joined: the next tick sends the deauthentication and tears down. */
+static void leave(wifi_interface *i)
+{
+    i->joining      = false;
+    i->join_scanned = false;
+    base_memset(i->pmk, 0, sizeof(i->pmk));
+    i->pmk_valid = false;
+    wifi_sta_leave(&i->sta);
+    start_timer(i);
 }
 
 DOS64_KERNEL_API int dos64k_wifi_register(dos64_wifi_device *device)
@@ -329,6 +822,10 @@ DOS64_KERNEL_API int dos64k_wifi_register(dos64_wifi_device *device)
 
     base_snprintf(device->name, sizeof(device->name), "wlan%d", index);
     device->index = index;
+
+    wifi_sta_ops ops = {.context = i, .send = sta_send, .deliver = sta_deliver, .log = sta_log, .random = sta_random};
+
+    wifi_sta_init(&i->sta, &ops, device->mac, device->rates, device->rates ? device->rate_count : 0);
 
     char mac[NET_MAC_TEXT];
     int  r = device->start ? device->start(device->context) : 0;
@@ -367,6 +864,12 @@ DOS64_KERNEL_API void dos64k_wifi_unregister(dos64_wifi_device *device)
 
     unsigned generation = i->generation;
 
+    if(i->net_registered)
+    {
+        klog("wifi", "%s: %s is no network interface any more", device->name, i->net.name);
+        dos64k_net_unregister(&i->net);
+    }
+
     if(device->stop) device->stop(device->context);
 
     base_memset(i, 0, sizeof(*i));
@@ -397,13 +900,24 @@ DOS64_KERNEL_API void dos64k_wifi_receive(dos64_wifi_device *device, const void 
 
     if(beacon && b.probe_response && i->scan.running && i->scan.tuned) i->scan.responses++;
 
-    if(!beacon) return;
-
     int8_t signal = signal_dbm < -128 ? -128 : signal_dbm > 127 ? 127 : (int8_t)signal_dbm;
-    int    added  = wifi_bss_add(&i->table, &b, heard, signal, timer_ticks());
 
-    // A scan logs what it heard as it ends; a network heard between scans is logged as it comes.
-    if(added >= 0 && !i->scan.running) log_network(i, &i->table.entries[added], "network heard: ");
+    if(beacon)
+    {
+        int added = wifi_bss_add(&i->table, &b, heard, signal, timer_ticks());
+
+        // A scan logs what it heard as it ends; a network heard between scans is logged as it comes.
+        if(added >= 0 && !i->scan.running) log_network(i, &i->table.entries[added], "network heard: ");
+    }
+
+    // The station's network: on a copy, which it decrypts in place. Nothing calls the device meanwhile.
+    if(station_active(i) && length <= sizeof(i->rx) && !i->receiving)
+    {
+        base_memcpy(i->rx, frame, length);
+        i->receiving = true;
+        wifi_sta_receive(&i->sta, i->rx, length, signal, timer_ticks());
+        i->receiving = false;
+    }
 }
 
 static int64_t sys_interface(syscall_frame *frame)
@@ -416,7 +930,7 @@ static int64_t sys_interface(syscall_frame *frame)
         .size          = sizeof(info),
         .scanning      = i->scan.running,
         .channel_count = (uint16_t)i->channel_count,
-        .net_index     = -1,
+        .net_index     = net_index_of(i),
         .networks      = i->table.count,
         .scans         = i->scans,
         .rx_frames     = i->rx_frames,
@@ -450,6 +964,9 @@ static int64_t sys_scan(syscall_frame *frame)
     wifi_interface *i = interface_at(SYSCALL_ARG0(frame));
 
     if(!i) return SYSCALL_ERROR(DOS64_E_NO_MORE_FILES);
+
+    // A scan would take the device off its network's channel.
+    if(i->joining || station_active(i)) return SYSCALL_ERROR(DOS64_E_NOT_READY);
 
     int r = start_scan(i);
 
@@ -526,10 +1043,142 @@ static int64_t sys_networks(syscall_frame *frame)
     return n;
 }
 
+static int64_t sys_join(syscall_frame *frame)
+{
+    wifi_interface *i = interface_at(SYSCALL_ARG0(frame));
+
+    if(!i) return SYSCALL_ERROR(DOS64_E_NO_MORE_FILES);
+
+    const void             *from = (const void *)SYSCALL_ARG1(frame);
+    dos64_wifi_join_request join;
+    uint32_t                size;
+    int64_t                 r = user_read(&size, from, sizeof(size));
+
+    if(r < 0) return r;
+
+    if(size < offsetof(dos64_wifi_join_request, bssid)) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+
+    base_memset(&join, 0, sizeof(join));
+
+    if((r = user_read(&join, from, size < sizeof(join) ? size : sizeof(join))) < 0) return r;
+
+    uint8_t pmk[WIFI_PMK_LENGTH];
+    bool    valid  = join.ssid_length >= 1 && join.ssid_length <= WIFI_SSID_MAX && join.passphrase_length <= 64;
+    size_t  phrase = join.passphrase_length;
+
+    // The PMK, PBKDF2's 4096 rounds: the passphrase is wiped once it is made.
+    if(valid && phrase) valid = wifi_pmk(join.passphrase, phrase, (const uint8_t *)join.ssid, join.ssid_length, pmk);
+
+    base_memset(join.passphrase, 0, sizeof(join.passphrase));
+
+    if(!valid)
+    {
+        base_memset(pmk, 0, sizeof(pmk));
+        return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+    }
+
+    if(i->joining || i->sta.state != DOS64_WIFI_STATE_DISCONNECTED) leave(i);
+
+    char    ssid[40];
+    uint8_t zero[6] = {0};
+
+    base_memcpy(i->join_ssid, join.ssid, join.ssid_length);
+    i->join_ssid_length = join.ssid_length;
+    base_memcpy(i->join_bssid, join.bssid, 6);
+    i->join_any     = !base_memcmp(join.bssid, zero, 6);
+    i->join_scanned = false;
+    i->pmk_valid    = phrase != 0;
+    base_memcpy(i->pmk, pmk, sizeof(pmk));
+    base_memset(pmk, 0, sizeof(pmk));
+
+    i->sta.state   = DOS64_WIFI_STATE_SEARCHING;
+    i->sta.failure = DOS64_WIFI_FAIL_NONE;
+    i->sta.status  = 0;
+    i->sta.reason  = 0;
+    i->joining     = true;
+
+    wifi_printable_ssid(i->join_ssid, i->join_ssid_length, ssid, sizeof(ssid));
+
+    if(phrase)
+        klog("wifi", "%s: joining \"%s\" asked, with a passphrase of %zu characters", name_of(i), ssid, phrase);
+    else
+        klog("wifi", "%s: joining \"%s\" asked, without a passphrase", name_of(i), ssid);
+
+    return start_timer(i) ? 0 : SYSCALL_ERROR(DOS64_E_NOT_READY);
+}
+
+static int64_t sys_leave(syscall_frame *frame)
+{
+    wifi_interface *i = interface_at(SYSCALL_ARG0(frame));
+
+    if(!i) return SYSCALL_ERROR(DOS64_E_NO_MORE_FILES);
+
+    if(i->joining || i->sta.state != DOS64_WIFI_STATE_DISCONNECTED) leave(i);
+
+    return 0;
+}
+
+static int64_t sys_state(syscall_frame *frame)
+{
+    wifi_interface *i = interface_at(SYSCALL_ARG0(frame));
+
+    if(!i) return SYSCALL_ERROR(DOS64_E_NO_MORE_FILES);
+
+    const wifi_sta  *s     = &i->sta;
+    dos64_wifi_state state = {
+        .size           = sizeof(state),
+        .state          = s->state,
+        .failure        = s->failure,
+        .status         = s->status,
+        .reason         = s->reason,
+        .channel        = s->channel,
+        .signal         = s->signal,
+        .mhz            = (uint16_t)wifi_channel_mhz(s->channel),
+        .security       = s->security,
+        .rate           = s->data_rate,
+        .net_index      = net_index_of(i),
+        .rx_data        = s->rx_data,
+        .tx_data        = s->tx_data,
+        .rx_dropped     = s->rx_dropped,
+        .decrypt_errors = s->decrypt_errors,
+        .replays        = s->replays,
+    };
+
+    if(s->state >= DOS64_WIFI_STATE_AUTHENTICATING)
+    {
+        base_memcpy(state.bssid, s->bssid, 6);
+        base_memcpy(state.ssid, s->ssid, s->ssid_length);
+        state.ssid_length = s->ssid_length;
+    }
+    else if(i->joining)
+    {
+        base_memcpy(state.ssid, i->join_ssid, i->join_ssid_length);
+        state.ssid_length = i->join_ssid_length;
+    }
+
+    if(s->state == DOS64_WIFI_STATE_CONNECTED) state.connected_ms = (uint32_t)(timer_ticks() - s->connected_at);
+
+    for(unsigned c = 0; c < i->channel_count; c++)
+        if(i->channels[c].number == s->channel) state.mhz = i->channels[c].mhz;
+
+    void    *to = (void *)SYSCALL_ARG1(frame);
+    uint32_t size;
+    int64_t  r = user_read(&size, to, sizeof(size));
+
+    if(r < 0) return r;
+
+    if(size < sizeof(size)) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+
+    return user_write(to, &state, size < sizeof(state) ? size : sizeof(state));
+}
+
 void wifi_syscalls_init(void)
 {
     syscall_register(DOS64_SYS_WIFI_INTERFACE, sys_interface);
     syscall_register(DOS64_SYS_WIFI_SCAN, sys_scan);
     syscall_register(DOS64_SYS_WIFI_SCANNING, sys_scanning);
     syscall_register(DOS64_SYS_WIFI_NETWORKS, sys_networks);
+    syscall_register(DOS64_SYS_WIFI_JOIN, sys_join);
+    syscall_register(DOS64_SYS_WIFI_LEAVE, sys_leave);
+    syscall_register(DOS64_SYS_WIFI_STATE, sys_state);
 }

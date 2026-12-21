@@ -18,8 +18,8 @@
  */
 /**
  * @file wifi.h
- * @brief The kernel's 802.11 layer (D289, D290): the Wi-Fi devices drivers add through driver ABI 15, their scans,
- * and the Wi-Fi system calls.
+ * @brief The kernel's 802.11 layer (D289, D290, D291): the Wi-Fi devices drivers add through driver ABI 15, their
+ * scans, the networks they join, and the Wi-Fi system calls.
  */
 
 #ifndef DOS64_NET_WIFI_WIFI_H

@@ -72,6 +72,15 @@ int wifi_bss_add(wifi_bss_table *table, const wifi_beacon *beacon, uint8_t heard
         bss->ssid_length = beacon->ssid_length;
     }
 
+    // Its RSN element, which the 4-way handshake's third message must repeat.
+    if(beacon->rsn && beacon->rsn_length <= WIFI_RSN_MAX)
+    {
+        base_memcpy(bss->rsn, beacon->rsn, beacon->rsn_length);
+        bss->rsn_length = beacon->rsn_length;
+    }
+    else
+        bss->rsn_length = 0;
+
     if(beacon->rate_count)
     {
         base_memcpy(bss->rates, beacon->rates, beacon->rate_count);
@@ -125,4 +134,22 @@ uint8_t wifi_bss_max_rate(const wifi_bss *bss)
         if((bss->rates[i] & 0x7F) > best) best = bss->rates[i] & 0x7F;
 
     return best;
+}
+
+int wifi_bss_find(const wifi_bss_table *table, const uint8_t *ssid, uint8_t ssid_length, const uint8_t *bssid)
+{
+    int found = -1;
+
+    for(unsigned i = 0; i < table->count; i++)
+    {
+        const wifi_bss *b = &table->entries[i];
+
+        if(b->ssid_length != ssid_length || base_memcmp(b->ssid, ssid, ssid_length)) continue;
+
+        if(bssid && base_memcmp(b->bssid, bssid, 6)) continue;
+
+        if(found < 0 || wifi_bss_compare(b, &table->entries[found]) < 0) found = (int)i;
+    }
+
+    return found;
 }

@@ -22,7 +22,8 @@
 
 These functions are for three kinds of drivers. A network card's driver registers its cards, hands the kernel the
 frames they receive and tells it of their links. A Wi-Fi card's driver registers its cards with the kernel's 802.11
-layer, which tunes them, scans with them and sends frames through them, and hands it the frames they receive. A network
+layer, which tunes them, scans and joins networks with them and sends frames through them, and hands it the frames
+they receive. A network
 redirector, as SMB.SYS is, answers NET's system calls, gives
 servers' shares drive letters and printers, and talks to the servers through the kernel's TCP.
 
@@ -457,7 +458,8 @@ Description::
 +
 --
 The `dos64k_wifi_register` function adds a Wi-Fi card to the kernel's 802.11 layer, which names it, as `wlan0`, and
-from then on tunes it, scans with it and sends frames through it, as programs ask through the Wi-Fi system calls. The
+from then on tunes it, scans with it, joins networks with it and sends frames through it, as programs ask through the
+Wi-Fi system calls; once it joined a network, the layer makes it a network interface of the TCP/IP stack itself. The
 kernel keeps the pointer `device` until `dos64k_wifi_unregister`. The `dos64_wifi_device` it points to has these
 fields:
 
@@ -498,15 +500,28 @@ from 2, 1 Mbit/s, to 108, 54 Mbit/s. Probe requests give them.
 |Tunes the card to the channel `channel`, one of its own: 0, or a negated `DOS64_E_*` code.
 
 |`set_filter`
-|Sets what the card receives: with `DOS64_WIFI_FILTER_ALL`, every frame of every network, as a scan needs. Filters of
-a network joined, which take its `bssid`, are to come: a filter the driver does not know gives
-`-DOS64_E_NOT_SUPPORTED`.
+|Sets what the card receives: with `DOS64_WIFI_FILTER_ALL`, every frame of every network, as a scan needs; with
+`DOS64_WIFI_FILTER_BSSID`, the frames of the network joined, whose access point is `bssid`: its beacons, and its
+management and data frames for the card or for a group, the card's data queues sending. A filter the driver does not
+know gives `-DOS64_E_NOT_SUPPORTED`.
 
 |`transmit`
 |Sends the 802.11 frame of `length` bytes at `frame`, from its frame control field to the end of its body, without the
-FCS, at `rate` in 500 kbit/s, or with 0 at the driver's choice, a basic rate of every network for a management frame:
-0, or a negated `DOS64_E_*` code, `-DOS64_E_NOT_READY` while the card has no room. A frame to a group address expects no
-acknowledgement.
+FCS, at `rate` in 500 kbit/s, or with 0 at the driver's choice, a basic rate of every network, for a management or
+EAPOL frame. A data frame to the access point comes with the rate the layer chose, which a card with rate adaptation
+of its own may take as its highest. 0, or a negated `DOS64_E_*` code, `-DOS64_E_NOT_READY` while the card has no room.
+A frame to a group address expects no acknowledgement.
+
+|`set_key`
+|For a card that does CCMP itself: installs the `dos64_wifi_key` `key`, of `cipher` `DOS64_WIFI_CIPHER_CCMP`, key ID
+`index`, a group key when `group` is 1, for the access point `peer`, `length` bytes of `key`. The card then encrypts
+the protected frames sent with that key, given with their CCMP header and without their MIC, and decrypts those
+received, handing them on with their Protected bit and CCMP header kept and their MIC taken off once checked. 0, or a
+negated `DOS64_E_*` code: the layer does that key's CCMP in software. NULL for a card without encryption, which sends
+and receives protected frames as they are.
+
+|`delete_key`
+|Takes a key `set_key` installed out of the card. NULL with `set_key`.
 
 |`name`, `index`
 |The kernel's: the card's name, as `"wlan0"`, and its number, set as it registers.
@@ -514,8 +529,8 @@ acknowledgement.
 
 The kernel calls `start` before `dos64k_wifi_register` returns, then sets the filter to `DOS64_WIFI_FILTER_ALL`, tunes
 the first channel, and starts a scan, whose findings go in the kernel log. It calls the card's functions outside
-interrupts, in deferred work and in system calls; they may wait for the card, and other deferred work, the driver's
-included, may run while they do.
+interrupts, in deferred work and in system calls, and never while it takes in a frame `dos64k_wifi_receive` handed
+it; they may wait for the card, and other deferred work, the driver's included, may run while they do.
 --
 
 Returns::
@@ -743,8 +758,10 @@ frames whose FCS is wrong, as the card tells. `signal_dbm` is the frame's signal
 the card does not tell; `mhz` is the frequency the card was tuned to, or 0 for the channel the layer set last.
 
 The layer keeps what each beacon and probe response tells of its network, for programs to list, and copies what it
-keeps: the driver may use its buffer again as soon as the call returns. The function is not for an interrupt handler:
-the handler queues deferred work with `dos64k_defer`, which takes the frames in.
+keeps: the driver may use its buffer again as soon as the call returns. The frames of the network joined go to the
+layer's station: its management frames, and its data frames, which it decrypts, turns into Ethernet frames and hands to
+the TCP/IP stack. The layer calls none of the card's functions while it takes a frame in. The function is not for an
+interrupt handler: the handler queues deferred work with `dos64k_defer`, which takes the frames in.
 --
 
 See Also::

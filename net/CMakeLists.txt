@@ -25,9 +25,30 @@ target_sources(kernel PRIVATE core/addr.c core/checksum.c core/dhcp.c core/dns.c
                               core/stack.c
                               core/tcp.c core/udp.c)
 
-# wifi: the kernel's 802.11 layer (D289, D290), which the Wi-Fi drivers register their devices with; frame.c, bss.c and
-# scan.c touch no device, and are unit tested on the host.
-target_sources(kernel PRIVATE wifi/bss.c wifi/frame.c wifi/scan.c wifi/wifi.c)
+# wifi: the kernel's 802.11 layer (D289, D290, D291), which the Wi-Fi drivers register their devices with; all but
+# wifi.c touch no device, and are unit tested on the host.
+target_sources(kernel PRIVATE wifi/bss.c wifi/ccmp.c wifi/data.c wifi/frame.c wifi/scan.c wifi/sta.c wifi/wifi.c
+                              wifi/wpa.c)
+
+# mbedTLS's primitives for WPA2-Personal, in the kernel (D289, D291): SHA-1, HMAC, PBKDF2, AES, CCM and AES's key wrap,
+# configured by wifi/mbedtls/config.h as the drivers' are, without vector code and with the kernel's memory. crypto.c,
+# the layer's only file that includes mbedTLS, is built with them; wifi/mbedtls/include has the few C library headers
+# mbedTLS includes, which the kernel's freestanding build lacks.
+set(mbedtls "${PROJECT_SOURCE_DIR}/third_party/mbedtls")
+add_library(dos64_wifi_mbedtls STATIC wifi/crypto.c wifi/mbedtls/platform.c "${mbedtls}/library/aes.c"
+                                      "${mbedtls}/library/ccm.c" "${mbedtls}/library/cipher.c"
+                                      "${mbedtls}/library/cipher_wrap.c" "${mbedtls}/library/constant_time.c"
+                                      "${mbedtls}/library/md.c" "${mbedtls}/library/nist_kw.c"
+                                      "${mbedtls}/library/pkcs5.c" "${mbedtls}/library/platform.c"
+                                      "${mbedtls}/library/platform_util.c" "${mbedtls}/library/sha1.c")
+target_include_directories(dos64_wifi_mbedtls PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/wifi/mbedtls/include"
+                                                      "${CMAKE_CURRENT_SOURCE_DIR}/wifi/mbedtls" "${mbedtls}/include"
+                                                      "${mbedtls}/library" "${CMAKE_CURRENT_SOURCE_DIR}/include"
+                                                      "${PROJECT_SOURCE_DIR}/kernel/src")
+target_compile_definitions(dos64_wifi_mbedtls PRIVATE "MBEDTLS_CONFIG_FILE=\"config.h\"")
+target_link_libraries(dos64_wifi_mbedtls PRIVATE dos64_base)
+dos64_target_no_simd(dos64_wifi_mbedtls)
+target_link_libraries(kernel PRIVATE dos64_wifi_mbedtls)
 
 # The NIC drivers: loadable .SYS files built with the SDK, in \DOS64 for DEVICE= or DEVLOAD. A directory may make
 # more than one.

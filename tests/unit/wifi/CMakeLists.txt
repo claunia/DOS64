@@ -16,13 +16,14 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# Unit tests of the kernel's 802.11 layer (net/wifi), built for the host: management frames, the networks heard and
-# the scan's steps.
+# Unit tests of the kernel's 802.11 layer (net/wifi), built for the host: management frames, the networks heard, the
+# scan's steps, joining, data frames, WPA2-Personal's keys and handshakes, and CCMP, with the host's mbedTLS.
 
 set(net "${PROJECT_SOURCE_DIR}/net")
 
 dos64_add_unit_test(wifi_tests
-    SOURCES bss_tests.cpp frame_tests.cpp scan_tests.cpp "${net}/wifi/bss.c" "${net}/wifi/frame.c"
-            "${net}/wifi/scan.c"
-    LIBRARIES dos64_base)
+    SOURCES bss_tests.cpp ccmp_tests.cpp data_tests.cpp frame_tests.cpp join_tests.cpp scan_tests.cpp sta_tests.cpp
+            wpa_tests.cpp "${net}/wifi/bss.c" "${net}/wifi/ccmp.c" "${net}/wifi/crypto.c" "${net}/wifi/data.c"
+            "${net}/wifi/frame.c" "${net}/wifi/scan.c" "${net}/wifi/sta.c" "${net}/wifi/wpa.c"
+    LIBRARIES dos64_base dos64_mbedtls_full)
 target_include_directories(wifi_tests PRIVATE "${net}/include" "${PROJECT_SOURCE_DIR}/kernel/include")

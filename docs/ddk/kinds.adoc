@@ -535,10 +535,12 @@ the networks in range, joining one, and WPA's key exchange. DOS64 does that once
 driver. The driver brings its card up, and then gives the layer what only it can do with the hardware: tuning a
 channel, choosing what the card receives, sending a frame, and handing over each frame received with its signal. It
 carries no 802.11 of its own. The layer names the card `wlan0`, `wlan1` and on; programs reach it through the Wi-Fi
-system calls, which list the cards, scan, and give the networks heard. Driver ABI 15 brought this kind of device.
+system calls, which list the cards, scan, give the networks heard, and join and leave a network. Once joined, the
+card is a network interface of the kernel's TCP/IP like a network card's, which the layer registers itself: the
+driver registers no `dos64_net_device` of its own. Driver ABI 15 brought this kind of device.
 
-For now the layer scans, and its devices join no network: their functions are those a scan needs, and the structure
-will grow with joining and keys, as its `size` member allows.
+The layer joins open networks and WPA2-Personal's, with CCMP, at 802.11b and g's rates. It does CCMP itself, in
+software, unless the driver installs the keys in its card.
 
 The driver fills in a `dos64_wifi_device`:
 
@@ -556,13 +558,28 @@ gives them: 2 for 1 Mbit/s, 108 for 54. `NULL` for all twelve.
 `stop`:: Stops it as it is taken away. `NULL` for none.
 `set_channel`:: Tunes the card to one of its channels: 0, or a negated `DOS64_E_*` code.
 `set_filter`:: Sets what the card receives. `DOS64_WIFI_FILTER_ALL`, for scanning, takes every frame of every network:
-beacons, probe responses and the rest. The filters of a joined network, which take a `bssid`, are to come; the driver
-returns `-DOS64_E_NOT_SUPPORTED` for a filter it does not know.
+beacons, probe responses and the rest. `DOS64_WIFI_FILTER_BSSID`, for a network joined, takes the frames of the access
+point `bssid`: its beacons, and the management and data frames for the card or for a group; the card's queues of data
+frames, which a scan may have paused, send again, and the card is a station of that network, as its media status
+says. Frames of other networks may come in too: the layer drops them. The driver returns `-DOS64_E_NOT_SUPPORTED` for
+a filter it does not know; a card without `DOS64_WIFI_FILTER_BSSID` joins no network.
 `transmit`:: Sends an 802.11 frame, from its frame control field to the end of its body, without the FCS, which the
 card adds: 0, or a negated `DOS64_E_*` code, `-DOS64_E_NOT_READY` while the card has no room. The driver puts its
-card's descriptor before the frame. `rate` is in 500 kbit/s, or 0 for the driver's choice: for a management frame, as a
-probe request, a basic rate of every network, 1 Mbit/s at 2.4 GHz. A frame to a group address expects no
-acknowledgement.
+card's descriptor before the frame, and does not change the frame: the layer numbers it, or leaves its sequence number
+to the card. `rate` is in 500 kbit/s, or 0 for the driver's choice: for a management frame, as a probe request, and an
+EAPOL frame of WPA's handshakes, a basic rate of every network, 1 Mbit/s at 2.4 GHz. A data frame to the access point
+comes with the rate the layer chose among the network's, the fastest up to 24 Mbit/s, which a card with rate
+adaptation of its own may take as its highest. A frame to a group address expects no acknowledgement; a unicast frame
+is retried by the card until acknowledged, as cards do.
+`set_key`, `delete_key`:: For a card that does CCMP itself: installs a `dos64_wifi_key`, of `cipher`
+`DOS64_WIFI_CIPHER_CCMP`, key ID `index`, a group key or the pairwise key as `group` says, for the access point `peer`
+(all 0xFF for a group key), `length` bytes of `key`; and takes one out. Once a key is in, the card encrypts the
+protected frames it sends, which the layer gives with their CCMP header, its packet number set, and without their MIC,
+and decrypts those it receives with that key, handing them on with their Protected bit and CCMP header kept and their
+MIC taken off once checked, and dropping those whose MIC is wrong; the layer checks the packet numbers. `set_key`
+returns 0, or a negated `DOS64_E_*` code for a key the card cannot take, which the layer then does in software. `NULL`
+for a card without encryption: the layer does CCMP for every key, and the card sends and receives protected frames as
+they are, never changing or dropping them, as a card's decryption without a key may.
 
 The last two members, `name` and `index`, are the kernel's.
 
@@ -574,15 +591,24 @@ small or a function missing, `-DOS64_E_TOO_MANY_OPEN` when there are 4 cards, or
 card's functions.
 
 The layer calls the functions outside interrupts: in deferred work, from its own timer as a scan goes from channel to
-channel, and in system calls. They may wait for the card, as a USB card's driver waits for its control transfers, and
-while they wait the kernel runs other deferred work, the driver's own included, which may hand frames in. A driver
-whose card may go away while one of its functions waits keeps its memory until the function returns.
+channel and a join from step to step, in the TCP/IP stack's work as it sends, and in system calls. It never calls them
+while it takes in a frame the driver handed it: what it sends then waits for its next tick. They may wait for the
+card, as a USB card's driver waits for its control transfers, and while they wait the kernel runs other deferred work,
+the driver's own included, which may hand frames in. A driver whose card may go away while one of its functions waits
+keeps its memory until the function returns.
 
 A scan goes through the card's channels one after the other. On each, once tuned, the layer sends a broadcast probe
 request, to which every access point there answers, and listens for 120 ms; on a passive channel it only listens, for
 150 ms, longer than the usual tenth of a second between beacons, and sends the probe request once a beacon was heard
 there or when a network was heard there in the last minute. At the end it tunes the channel the card was on before,
 and sets the filter back. A scan of 13 channels takes about two seconds.
+
+To join a network, the layer tunes its channel and sets the filter to `DOS64_WIFI_FILTER_BSSID`; it authenticates and
+associates with the access point at the network's rates, and agrees WPA2-Personal's keys with it by EAPOL frames. Once
+connected, it registers the card as a network interface, named as network cards are, `eth1` say, which DHCP configures,
+and turns the frames the stack sends into 802.11 data frames, encrypted, and those the card receives back into
+Ethernet frames. As the connection ends, the interface goes away, the keys are taken out, and the filter is set back to
+`DOS64_WIFI_FILTER_ALL`. While joined, the card does not scan.
 
 Deferred work hands each frame the card received to `dos64k_wifi_receive()`, from its frame control field, without the
 FCS; a frame whose FCS is wrong is the driver's to drop. With it go the signal, in dBm, or `DOS64_WIFI_NO_SIGNAL`, and

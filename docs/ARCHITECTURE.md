@@ -5358,3 +5358,65 @@ RTL8XXXU.SYS's own scan went away. Its transmit path is OpenBSD's `urtwn_tx()` f
 the 32-byte USB descriptor of the RTL8188C/8192C with its checksum, the management queue, CCK 1 Mbit/s unless told,
 the chip's sequence numbers, the bulk OUT endpoint of voice and management frames, `urtwn_open_pipes()`'s first, and a
 zero-length packet after a transfer that fills its last USB packet.
+
+### D291: Joining a network: the station's steps, WPA2-Personal, CCMP in software, and the Wi-Fi interface's data
+
+2026-12-21. The rest of D289's layer joins open and WPA2-Personal networks, at 802.11b and g's rates, and makes the
+card a network interface of the stack.
+
+A join, `DOS64_SYS_WIFI_JOIN` (0C74h), takes a name, an optional access point and a passphrase, which the system call
+turns into the PMK at once, PBKDF2-HMAC-SHA1 of 4096 rounds, or takes as the PSK when it is 64 hexadecimal digits, and
+wipes: the passphrase is never kept nor logged, only its length. The network is the strongest access point of the name
+in the table; one not heard in the last minute is scanned for first, as the state `SEARCHING`. The layer tunes its
+channel, sets the device's new filter, `DOS64_WIFI_FILTER_BSSID`, and hands the rest to the station, `net/wifi/sta.c`,
+which touches no device: open system authentication, then the association request with the SSID, the network's rates
+the device has, basic bits kept, and the station's RSN element, each sent up to 3 times 200 ms apart; then, for
+WPA2-Personal, the 4-way handshake, for which it waits 10 seconds after the association. A network whose basic rates
+or membership selectors the device does not have, 802.11n's only, is refused before anything is sent, and so are WEP,
+WPA's own element, TKIP, 802.1X, WPA3 without PSK, and networks that require protected management frames, as
+`DOS64_WIFI_FAIL_UNSUPPORTED`. A WPA2/WPA3 transition network is joined with PSK. The access point's deauthentication
+or disassociation ends the connection with its reason; so does silence: after 10 beacon intervals, at least a second,
+without a frame of the access point, a probe request goes to it, and after 20, at least two seconds, it is lost.
+`DOS64_SYS_WIFI_LEAVE` (0C75h) deauthenticates, and `DOS64_SYS_WIFI_STATE` (0C76h) gives the state, why it failed,
+the access point's status or reason code, the network, the rate and the counters; failures are numbered so that NET
+can say "wrong passphrase" apart from "network not found" or "refused". While joining or joined, a scan is refused, as
+it would take the device off its channel.
+
+WPA2-Personal is IEEE 802.11-2020's 12.7: the PTK by PRF-384, key descriptor version 2's HMAC-SHA1-128 MICs and AES key
+wrap, message 2 carrying the station's RSN element, message 3's RSN element compared byte for byte with the one the
+network beacons, and refused with reason 17 when it differs, its GTK KDE unwrapped, message 4 sent before the keys are
+installed. Replay counters only grow; a retransmitted message 3 is answered without installing its keys again, nor
+resetting their packet numbers, as KRACK taught; the group key handshake installs new group keys. A deauthentication
+after message 2, or the handshake's timeout after it, is `DOS64_WIFI_FAIL_WRONG_PASSPHRASE`: the access point drops a
+message 2 whose MIC it cannot check, and says nothing more. The kernel log has each step, each EAPOL message's replay
+counter and whether its MIC was right, and the keys installed, never key material.
+
+CCMP is the layer's, in software, on mbedTLS's AES-CCM, for every device; ABI 15 grows, not being released, with
+`set_key` and `delete_key` for a device that encrypts itself, which take a `dos64_wifi_key` and then see protected
+frames with their CCMP header and without their MIC, the layer still checking packet numbers per key and TID. A key a
+device refuses is done in software. `RTL8XXXU.SYS` installs no key: its CAM stays empty, so that the chip passes
+protected frames as they are, as it does for OpenBSD's TKIP and WEP, which net80211 does in software; putting CCMP in
+its CAM is a task of its own.
+
+mbedTLS is in the kernel as D289 decided: `dos64_wifi_mbedtls`, a static library of mbedTLS's own sources for SHA-1,
+md, PBKDF2, AES, CCM, the cipher layer and NIST's key wrap, configured by `net/wifi/mbedtls/config.h` without vector
+code, AES's tables computed at run time, and memory from the kernel's heap. `net/wifi/mbedtls/include` gives it the
+few C library headers it includes, as the kernel is built without them. Only `net/wifi/crypto.c` includes mbedTLS: the
+rest of the layer calls its five functions, and the host's tests build it with the host's whole mbedTLS.
+
+Data frames are a station's: To DS to the access point, with LLC/SNAP, RFC 1042's or 802.1H's bridge tunnel for AARP
+and IPX, without QoS, which the association does not ask for, and numbered by the device; those received From DS,
+with or without QoS, are turned back into Ethernet frames, in place, and the others dropped, as are aggregated MSDUs.
+On a network with security, only EAPOL comes in the clear. The layer sends data at the fastest rate it shares with the
+network up to 24 Mbit/s, as it has no rate adaptation, and management and EAPOL frames at the device's basic rate;
+802.11n's rates and rate adaptation come with a task of their own. Once connected, with its keys for a network with
+security, the device is registered as a network interface, its NET.CFG name the driver's, so DHCP and the rest of the
+stack run on it as on Ethernet; it is unregistered as the connection ends, and the filter takes every frame again.
+
+The layer never calls the device while it takes a frame in: frames the station builds wait in a queue of four that
+the layer's 10 ms tick sends, and the stack's frames are told to wait, `DOS64_E_NOT_READY`, while the device is busy
+or a frame is taken in, the tick telling the stack when to go on. A driver's own deferred work, run while one of its
+functions waits for a USB transfer, then never finds the layer half way through a frame. `RTL8XXXU.SYS` sets a joined
+network's filter as OpenBSD's `rtwn_newstate()` does for a station in RUN state, the BSSID register, the media status
+of an infrastructure network, data frames received and the AC queues going, and sends unicast data by the best effort
+queue at the layer's rate, as `urtwn_tx_fill_desc()` does for the RTL8188E, with the chip's retries.

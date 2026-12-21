@@ -1430,13 +1430,20 @@ licenses.
       frames, setting the channel and the receive filter), scanning (probe requests and beacons, on every channel the
       device has) and the networks heard, the system calls that list the Wi-Fi interfaces, scan and give the networks
       heard, `WIFITEST.EXE` to try them; `RTL8XXXU.SYS` on it, sending probe requests
-- [ ] The kernel's 802.11 layer (D289), the rest: installing keys in driver ABI 15, mbedTLS's primitives in the kernel,
-      the system calls that join, leave and tell the state
-- [ ] Joining an open network: authentication, association with the network's rates, 802.11 to Ethernet and back
+- [x] The kernel's 802.11 layer (D289, D291), the rest: installing keys in driver ABI 15, mbedTLS's primitives in the
+      kernel, the system calls that join, leave and tell the state
+- [x] Joining an open network: authentication, association with the network's rates, 802.11 to Ethernet and back
       (LLC/SNAP), so that the card is an interface of the stack and gets its address by DHCP; deauthentication,
-      disassociation and lost beacons
-- [ ] WPA2-Personal: the passphrase's PMK (PBKDF2), the 4-way handshake and the group key handshake (EAPOL-Key), CCMP,
-      in the device's hardware when it has it (`RTL8XXXU.SYS` does)
+      disassociation and lost beacons; `RTL8XXXU.SYS`'s receive filter of a joined network and its data frames;
+      `WIFITEST JOIN` and `WIFITEST LEAVE`
+- [x] WPA2-Personal: the passphrase's PMK (PBKDF2), the 4-way handshake and the group key handshake (EAPOL-Key), CCMP
+      in the layer, in software (D291)
+- [ ] CCMP in the device's hardware: `RTL8XXXU.SYS`'s keys in the chip's CAM (OpenBSD's `rtwn_set_key()`), through
+      ABI 15's `set_key` and `delete_key`, the CCMP header and MIC as the ABI describes them
+- [ ] 802.11n on a joined network: HT capabilities in the association request, HT rates (MCS 0 to 7, and 8 to 15 on
+      two streams), QoS data and the network's EDCA parameters, rate adaptation (`RTL8XXXU.SYS`'s firmware's, its H2C
+      MACID configuration, as OpenBSD's `rtwn_r92c_ra_init()`), RTS/CTS protection, the short slot and preamble; then
+      40 MHz channels
 - [ ] WPA3-Personal: SAE (mbedTLS's elliptic curves) and protected management frames
 - [ ] Wi-Fi in `NET`, `IPCONFIG` and `NET.CFG`: `NET` lists the networks in range with their strength and security,
       joins one by its name and passphrase and leaves it; `IPCONFIG` shows a wireless card's network, signal and

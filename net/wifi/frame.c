@@ -18,12 +18,15 @@
  */
 /**
  * @file frame.c
- * @brief The 802.11 layer's management frames: beacons and probe responses read, probe requests built.
+ * @brief The 802.11 layer's management frames: beacons and probe responses read, probe requests built, and a
+ * station's authentication, association and deauthentication frames, with the RSN element.
  *
  * Written from IEEE 802.11-2020: a management frame's header (9.3.3), the fixed fields of beacons and probe responses
- * (9.3.3.2, 9.3.3.10), the probe request (9.3.3.9) and the elements: SSID (9.4.2.2), Supported Rates and Extended
- * Supported Rates (9.4.2.3, 9.4.2.12), DS Parameter Set (9.4.2.4), RSNE (9.4.2.24) and its AKM suites (Table 9-151),
- * HT Capabilities (9.4.2.55), HT Operation (9.4.2.56), and WPA's vendor element, Wi-Fi Alliance's.
+ * (9.3.3.2, 9.3.3.10), the probe request (9.3.3.9), authentication (9.3.3.12), association request and response
+ * (9.3.3.6, 9.3.3.7), deauthentication and disassociation (9.3.3.13, 9.3.3.5), and the elements: SSID (9.4.2.2),
+ * Supported Rates and Extended Supported Rates (9.4.2.3, 9.4.2.12) with their BSS membership selectors (Table 9-80),
+ * DS Parameter Set (9.4.2.4), RSNE (9.4.2.24) and its cipher and AKM suites (Tables 9-149, 9-151), HT Capabilities
+ * (9.4.2.55), HT Operation (9.4.2.56), and WPA's vendor element, Wi-Fi Alliance's.
  */
 
 #include <base/string.h>
@@ -51,6 +54,12 @@
 const uint8_t wifi_rates_bg[12] = {2, 4, 11, 22, 12, 18, 24, 36, 48, 72, 96, 108};
 
 static uint16_t le16(const uint8_t *p) { return (uint16_t)(p[0] | p[1] << 8); }
+
+static void put_le16(uint8_t *p, uint16_t v)
+{
+    p[0] = (uint8_t)v;
+    p[1] = (uint8_t)(v >> 8);
+}
 
 /** The security an AKM suite of the RSN element, 00-0F-AC:n, or of WPA's, 00-50-F2:n, tells. */
 static uint16_t akm_security(const uint8_t *suite, bool rsn)
@@ -170,7 +179,13 @@ bool wifi_parse_beacon(const uint8_t *frame, size_t length, wifi_beacon *beacon)
                 if(n >= 1 && !beacon->channel) beacon->channel = e[0];
                 break;
             case ELEMENT_RSN:
-                if(!has_rsn) rsn = key_management(e, n, true);
+                if(!has_rsn)
+                {
+                    rsn                = key_management(e, n, true);
+                    beacon->rsn        = frame + at;
+                    beacon->rsn_length = (uint8_t)(2 + n < 255 ? 2 + n : 255);
+                }
+
                 has_rsn = true;
                 break;
             case ELEMENT_VENDOR:
@@ -306,4 +321,275 @@ void wifi_printable_ssid(const uint8_t *ssid, uint8_t length, char *out, size_t 
     }
 
     out[i] = 0;
+}
+
+bool wifi_parse_mgmt(const uint8_t *frame, size_t length, wifi_mgmt *mgmt)
+{
+    base_memset(mgmt, 0, sizeof(*mgmt));
+
+    if(length < 24 || ((frame[0] >> 2) & 0x3) != TYPE_MANAGEMENT) return false;
+
+    size_t at = frame[1] & FC1_ORDER ? 28 : 24;
+
+    mgmt->subtype = frame[0] >> 4;
+    mgmt->da      = frame + 4;
+    mgmt->sa      = frame + 10;
+    mgmt->bssid   = frame + 16;
+
+    switch(mgmt->subtype)
+    {
+        case WIFI_SUBTYPE_AUTH:
+            // Algorithm, transaction sequence number, status.
+            if(length < at + 6) return false;
+
+            mgmt->algorithm = le16(frame + at);
+            mgmt->sequence  = le16(frame + at + 2);
+            mgmt->status    = le16(frame + at + 4);
+            return true;
+        case WIFI_SUBTYPE_ASSOC_RESPONSE:
+            // Capabilities, status, association ID.
+            if(length < at + 6) return false;
+
+            mgmt->capabilities = le16(frame + at);
+            mgmt->status       = le16(frame + at + 2);
+            mgmt->aid          = le16(frame + at + 4) & 0x3FFF;
+            return true;
+        case WIFI_SUBTYPE_DEAUTH:
+        case WIFI_SUBTYPE_DISASSOC:
+            if(length < at + 2) return false;
+
+            mgmt->reason = le16(frame + at);
+            return true;
+        default:
+            return false;
+    }
+}
+
+/** A management frame's header, from @p mac to @p bssid, the network's: 24 bytes. */
+static void mgmt_header(uint8_t *frame, unsigned subtype, const uint8_t mac[6], const uint8_t bssid[6],
+                        uint16_t sequence)
+{
+    frame[0] = (uint8_t)(subtype << 4 | TYPE_MANAGEMENT << 2);
+    frame[1] = 0;
+    frame[2] = 0;
+    frame[3] = 0;
+    base_memcpy(frame + 4, bssid, 6);
+    base_memcpy(frame + 10, mac, 6);
+    base_memcpy(frame + 16, bssid, 6);
+    put_le16(frame + 22, (uint16_t)(sequence << 4));
+}
+
+size_t wifi_auth_request(uint8_t *frame, size_t size, const uint8_t mac[6], const uint8_t bssid[6], uint16_t sequence)
+{
+    if(size < 30) return 0;
+
+    mgmt_header(frame, WIFI_SUBTYPE_AUTH, mac, bssid, sequence);
+
+    // Open system, transaction 1, status 0.
+    put_le16(frame + 24, 0);
+    put_le16(frame + 26, 1);
+    put_le16(frame + 28, 0);
+    return 30;
+}
+
+size_t wifi_assoc_request(uint8_t *frame, size_t size, const uint8_t mac[6], const uint8_t bssid[6], uint16_t sequence,
+                          uint16_t capabilities, const uint8_t *ssid, uint8_t ssid_length, const uint8_t *rates,
+                          unsigned rate_count, const uint8_t *rsn, size_t rsn_length)
+{
+    if(ssid_length > WIFI_SSID_MAX || rate_count == 0 || rsn_length > 257) return 0;
+
+    if(rate_count > WIFI_RATES_MAX) rate_count = WIFI_RATES_MAX;
+
+    unsigned supported = rate_count < RATES_IN_SUPPORTED_RATES ? rate_count : RATES_IN_SUPPORTED_RATES;
+    unsigned extended  = rate_count - supported;
+    size_t   length    = 24 + 4 + 2 + ssid_length + 2 + supported + (extended ? 2 + extended : 0) + rsn_length;
+
+    if(length > size) return 0;
+
+    mgmt_header(frame, WIFI_SUBTYPE_ASSOC_REQUEST, mac, bssid, sequence);
+    put_le16(frame + 24, capabilities);
+    put_le16(frame + 26, WIFI_LISTEN_INTERVAL);
+
+    size_t at = 28;
+
+    frame[at++] = ELEMENT_SSID;
+    frame[at++] = ssid_length;
+    base_memcpy(frame + at, ssid, ssid_length);
+    at += ssid_length;
+
+    frame[at++] = ELEMENT_RATES;
+    frame[at++] = (uint8_t)supported;
+
+    for(unsigned i = 0; i < supported; i++) frame[at++] = rates[i];
+
+    if(extended)
+    {
+        frame[at++] = ELEMENT_EXTENDED_RATES;
+        frame[at++] = (uint8_t)extended;
+
+        for(unsigned i = 0; i < extended; i++) frame[at++] = rates[supported + i];
+    }
+
+    if(rsn_length)
+    {
+        base_memcpy(frame + at, rsn, rsn_length);
+        at += rsn_length;
+    }
+
+    return at;
+}
+
+size_t wifi_deauth(uint8_t *frame, size_t size, const uint8_t mac[6], const uint8_t bssid[6], uint16_t sequence,
+                   uint16_t reason)
+{
+    if(size < 26) return 0;
+
+    mgmt_header(frame, WIFI_SUBTYPE_DEAUTH, mac, bssid, sequence);
+    put_le16(frame + 24, reason);
+    return 26;
+}
+
+/** The bit of a cipher or AKM suite of 00-0F-AC; 0 for another organisation's, or a type past 31. */
+static uint32_t suite_bit(const uint8_t *suite)
+{
+    if(suite[0] != 0x00 || suite[1] != 0x0F || suite[2] != 0xAC || suite[3] > 31) return 0;
+
+    return 1u << suite[3];
+}
+
+bool wifi_rsn_parse(const uint8_t *element, size_t length, wifi_rsn *rsn)
+{
+    // The defaults of the fields left out: CCMP, CCMP, 802.1X, no capabilities (9.4.2.24.1).
+    rsn->group        = WIFI_CIPHER_CCMP;
+    rsn->pairwise     = WIFI_CIPHER_CCMP;
+    rsn->akms         = WIFI_AKM_8021X;
+    rsn->capabilities = 0;
+
+    if(length < 4 || element[0] != ELEMENT_RSN || (size_t)element[1] + 2 > length || le16(element + 2) != 1)
+        return false;
+
+    const uint8_t *e  = element + 2;
+    size_t         n  = element[1];
+    size_t         at = 2;
+
+    if(at + 4 > n) return true;
+
+    rsn->group = suite_bit(e + at);
+    at += 4;
+
+    if(at + 2 > n) return true;
+
+    for(unsigned count = le16(e + at), i = 0; i < count; i++)
+    {
+        if(i == 0) rsn->pairwise = 0;
+
+        if(at + 2 + 4 * (size_t)(i + 1) > n) return false;
+
+        rsn->pairwise |= suite_bit(e + at + 2 + 4 * (size_t)i);
+    }
+
+    at += 2 + 4 * (size_t)le16(e + at);
+
+    if(at + 2 > n) return true;
+
+    for(unsigned count = le16(e + at), i = 0; i < count; i++)
+    {
+        if(i == 0) rsn->akms = 0;
+
+        if(at + 2 + 4 * (size_t)(i + 1) > n) return false;
+
+        rsn->akms |= suite_bit(e + at + 2 + 4 * (size_t)i);
+    }
+
+    at += 2 + 4 * (size_t)le16(e + at);
+
+    if(at + 2 <= n) rsn->capabilities = le16(e + at);
+
+    return true;
+}
+
+size_t wifi_rsn_psk_ccmp(uint8_t out[WIFI_RSN_PSK_CCMP])
+{
+    static const uint8_t element[WIFI_RSN_PSK_CCMP] = {
+        ELEMENT_RSN, WIFI_RSN_PSK_CCMP - 2,
+        1,           0,  // Version 1.
+        0x00,        0x0F,
+        0xAC,        4,  // Group cipher: CCMP.
+        1,           0,
+        0x00,        0x0F,
+        0xAC,        4,  // One pairwise cipher: CCMP.
+        1,           0,
+        0x00,        0x0F,
+        0xAC,        2,  // One AKM: PSK.
+        0,           0,  // Capabilities: no management frame protection.
+    };
+
+    base_memcpy(out, element, sizeof(element));
+    return sizeof(element);
+}
+
+/** Whether a Supported Rates value is a BSS membership selector (Table 9-80) rather than a rate. */
+static bool membership_selector(uint8_t value)
+{
+    switch(value & 0x7F)
+    {
+        case 120:  // EHT PHY.
+        case 121:  // GLK.
+        case 122:  // HE PHY.
+        case 123:  // SAE's hash-to-element only.
+        case 126:  // VHT PHY.
+        case 127:  // HT PHY.
+            return true;
+        default:
+            return false;
+    }
+}
+
+unsigned wifi_common_rates(const uint8_t *network, unsigned network_count, const uint8_t *device, unsigned device_count,
+                           uint8_t out[WIFI_RATES_MAX], bool *unsupported)
+{
+    unsigned count = 0;
+
+    *unsupported = false;
+
+    for(unsigned i = 0; i < network_count; i++)
+    {
+        uint8_t rate  = network[i] & 0x7F;
+        bool    basic = network[i] & WIFI_RATE_BASIC;
+        bool    have  = false;
+
+        if(membership_selector(network[i]))
+        {
+            // SAE's hash-to-element asks nothing of WPA2-Personal's stations.
+            if(basic && rate != 123) *unsupported = true;
+
+            continue;
+        }
+
+        for(unsigned d = 0; d < device_count && !have; d++)
+            if((device[d] & 0x7F) == rate) have = true;
+
+        if(have && count < WIFI_RATES_MAX)
+            out[count++] = network[i];
+        else if(!have && basic)
+            *unsupported = true;
+    }
+
+    return count;
+}
+
+uint8_t wifi_data_rate(const uint8_t *rates, unsigned count)
+{
+    uint8_t best = 0, lowest = 0;
+
+    for(unsigned i = 0; i < count; i++)
+    {
+        uint8_t rate = rates[i] & 0x7F;
+
+        if(rate <= 48 && rate > best) best = rate;
+
+        if(!lowest || rate < lowest) lowest = rate;
+    }
+
+    return best ? best : lowest ? lowest : 2;
 }

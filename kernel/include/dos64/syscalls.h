@@ -1728,6 +1728,45 @@ extern "C"
  */
 #define DOS64_SYS_WIFI_NETWORKS 0x0C73
 
+/**
+ * (index from 0, const dos64_wifi_join_request *): joins a network, and returns at once (D291). A network not heard in
+ * the last minute is scanned for first; the strongest access point of the name is joined. DOS64_SYS_WIFI_STATE follows
+ * the join: once connected, the interface is a network interface, which DHCP configures as NET.CFG says. A network
+ * joined before is left first. DOS64_E_INVALID_PARAMETER for a name of no or more than 32 bytes, or a passphrase that
+ * is not 8 to 63 characters, or 64 hexadecimal digits; DOS64_E_NO_MORE_FILES for no such interface. While the
+ * interface joins or has joined a network, DOS64_SYS_WIFI_SCAN gives DOS64_E_NOT_READY: it would leave its channel.
+ */
+#define DOS64_SYS_WIFI_JOIN 0x0C74
+
+/** (index from 0): leaves the network joined, or stops joining one: the interface is no network interface any more. */
+#define DOS64_SYS_WIFI_LEAVE 0x0C75
+
+/** (index from 0, dos64_wifi_state *): the state of the interface's connection, and the network joined. */
+#define DOS64_SYS_WIFI_STATE 0x0C76
+
+/// The states of a connection, in dos64_wifi_state's state.
+#define DOS64_WIFI_STATE_DISCONNECTED   0  ///< No network joined, nor being joined.
+#define DOS64_WIFI_STATE_SEARCHING      1  ///< Scanning for the network, not heard lately.
+#define DOS64_WIFI_STATE_AUTHENTICATING 2  ///< 802.11's authentication with the access point.
+#define DOS64_WIFI_STATE_ASSOCIATING    3  ///< Association with it.
+#define DOS64_WIFI_STATE_HANDSHAKE      4  ///< WPA's 4-way handshake, which agrees the keys.
+#define DOS64_WIFI_STATE_CONNECTED      5  ///< Joined: the interface sends and receives.
+#define DOS64_WIFI_STATE_FAILED         6  ///< The join failed, or the connection was lost: dos64_wifi_state's failure.
+
+/// Why a join failed or a connection ended, in dos64_wifi_state's failure.
+#define DOS64_WIFI_FAIL_NONE        0
+#define DOS64_WIFI_FAIL_NOT_FOUND   1  ///< No access point of the name answered a scan.
+#define DOS64_WIFI_FAIL_UNSUPPORTED 2  ///< Its security is not one DOS64 does yet: WEP, WPA, WPA3 alone, 802.1X.
+#define DOS64_WIFI_FAIL_PASSPHRASE  3  ///< A network with security joined without a passphrase, or an open one with.
+#define DOS64_WIFI_FAIL_NO_ANSWER   4  ///< The access point did not answer the authentication or association.
+#define DOS64_WIFI_FAIL_REFUSED     5  ///< It refused the authentication or association: status has its code.
+#define DOS64_WIFI_FAIL_WRONG_PASSPHRASE 6   ///< The handshake did not go past its second message: a wrong passphrase.
+#define DOS64_WIFI_FAIL_HANDSHAKE        7   ///< The handshake failed otherwise, as when it did not start.
+#define DOS64_WIFI_FAIL_DEAUTHENTICATED  8   ///< The access point ended the connection: reason has its code.
+#define DOS64_WIFI_FAIL_DISASSOCIATED    9   ///< The access point ended the association: reason has its code.
+#define DOS64_WIFI_FAIL_LOST             10  ///< Nothing was heard of the access point for 20 beacon intervals.
+#define DOS64_WIFI_FAIL_DEVICE           11  ///< The card could not be tuned, or send.
+
 /// The security of a network, in dos64_wifi_network's security: 0 for an open network.
 #define DOS64_WIFI_SECURITY_WEP        0x0001  ///< WEP: its beacons ask for privacy, and have no WPA or RSN element.
 #define DOS64_WIFI_SECURITY_WPA        0x0002  ///< WPA's own element, the first WPA's.
@@ -2793,6 +2832,45 @@ extern "C"
         uint8_t  reserved[3];
         uint32_t age;  ///< Milliseconds since it was last heard.
     } dos64_wifi_network;
+
+    /** The network DOS64_SYS_WIFI_JOIN joins. */
+    typedef struct
+    {
+        uint32_t size;               ///< Of this structure, set by the caller.
+        uint8_t  ssid_length;        ///< The name's bytes, 1 to 32.
+        uint8_t  passphrase_length;  ///< 0 for an open network; 8 to 63 characters, or 64 hexadecimal digits.
+        uint8_t  reserved[2];
+        char     ssid[32];
+        char     passphrase[64];  ///< Not terminated. WPA2-Personal's: never logged, and wiped once used.
+        uint8_t  bssid[6];        ///< The access point to join; all 0 for the strongest of the name.
+        uint8_t  reserved2[2];
+    } dos64_wifi_join_request;
+
+    /** A Wi-Fi interface's connection, as DOS64_SYS_WIFI_STATE describes it. */
+    typedef struct
+    {
+        uint32_t size;      ///< Of this structure, set by the caller.
+        uint8_t  state;     ///< DOS64_WIFI_STATE_*.
+        uint8_t  failure;   ///< DOS64_WIFI_FAIL_*, with DOS64_WIFI_STATE_FAILED.
+        uint16_t status;    ///< The access point's status code when it refused, as 802.11 numbers them.
+        uint16_t reason;    ///< Its reason code when it ended the connection.
+        uint8_t  bssid[6];  ///< The access point joined, or being joined.
+        uint8_t  ssid_length;
+        char     ssid[33];  ///< ssid_length bytes, and a null.
+        uint8_t  channel;   ///< Its channel's number.
+        int8_t   signal;    ///< In dBm, as last heard; DOS64_WIFI_NO_SIGNAL when the card did not tell.
+        uint16_t mhz;       ///< Its channel's frequency.
+        uint16_t security;  ///< DOS64_WIFI_SECURITY_* of the connection: RSN and PSK for WPA2-Personal, 0 for open.
+        uint8_t  rate;      ///< The rate data is sent at, in 500 kbit/s.
+        uint8_t  reserved;
+        int32_t  net_index;       ///< The network interface it is, from 0, or -1 while it is none.
+        uint32_t connected_ms;    ///< Milliseconds since it connected; 0 while not connected.
+        uint64_t rx_data;         ///< Data frames received, and handed to the network.
+        uint64_t tx_data;         ///< Data frames sent.
+        uint64_t rx_dropped;      ///< Data frames dropped: not for the station, not decrypted, replayed.
+        uint64_t decrypt_errors;  ///< Frames whose CCMP MIC was wrong.
+        uint64_t replays;         ///< Frames dropped as replays: their packet number was not new.
+    } dos64_wifi_state;
 
     /** What DOS64_SYS_NET_ECHO sends, and what it found. */
     typedef struct

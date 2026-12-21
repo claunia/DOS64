@@ -46,7 +46,7 @@ extern "C"
 /// 10: audio devices (D163). 11: local time in the zone, and back (D257). 12: network printers (D266).
 /// 13: a block device the kernel refuses leaves nothing behind, and a removable one may take A: or B:.
 /// 14: dos64k_vformat(), which formats from a va_list.
-/// 15: Wi-Fi devices, which the kernel's 802.11 layer drives (D289).
+/// 15: Wi-Fi devices, which the kernel's 802.11 layer drives (D289, D290, D291).
 #define DOS64_DRIVER_ABI 15
 
     /** What DriverEntry is told. */
@@ -351,7 +351,7 @@ extern "C"
     /** Tells that the card has room to send again, after transmit gave -DOS64_E_NOT_READY. */
     DOS64_KERNEL_API void dos64k_net_transmit_ready(dos64_net_device *device);
 
-    /// Wi-Fi devices (ABI 15, D289, D290): the kernel's 802.11 layer scans, and later joins networks, for every Wi-Fi
+    /// Wi-Fi devices (ABI 15, D289, D290, D291): the kernel's 802.11 layer scans and joins networks for every Wi-Fi
     /// driver; the driver gives it the device's channels, and sends and receives 802.11 frames for it.
 
     /** A channel a Wi-Fi device can use. */
@@ -365,6 +365,27 @@ extern "C"
 #define DOS64_WIFI_CHANNEL_PASSIVE 0x01  ///< Nothing is sent on it until a beacon is heard there.
 
 #define DOS64_WIFI_FILTER_ALL 0  ///< The receive filter for scanning: every frame, of any network.
+
+    /**
+     * The receive filter of a network joined: the frames of the access point @p bssid, its beacons, the management and
+     * data frames for the device or for a group. Frames of other networks may come too: the layer drops them. The
+     * device's queues for data frames send.
+     */
+#define DOS64_WIFI_FILTER_BSSID 1
+
+#define DOS64_WIFI_CIPHER_CCMP 4  ///< CCMP with AES-128, 00-0F-AC:4, a 16-byte key.
+
+    /** A key the layer agreed with an access point, for a device that encrypts and decrypts itself. */
+    typedef struct
+    {
+        uint8_t cipher;   ///< DOS64_WIFI_CIPHER_*.
+        uint8_t index;    ///< Its key ID, 0 to 3: 0 for the pairwise key.
+        uint8_t group;    ///< 1 for a group key, which decrypts frames to a group; 0 for the pairwise key.
+        uint8_t length;   ///< Of key: 16.
+        uint8_t peer[6];  ///< The access point's address; all 0xFF for a group key.
+        uint8_t reserved[2];
+        uint8_t key[32];
+    } dos64_wifi_key;
 
     /** A Wi-Fi device a driver adds. The kernel keeps the pointer, and names it, as "wlan0". */
     typedef struct dos64_wifi_device
@@ -392,10 +413,25 @@ extern "C"
 
         /**
          * Sends an 802.11 frame, from its frame control field to the end of its body, without the FCS, at @p rate in
-         * 500 kbit/s, or with 0 at the driver's choice: a basic rate for management frames. 0, or a negated DOS64_E_*
-         * code, DOS64_E_NOT_READY while the device has no room.
+         * 500 kbit/s, or with 0 at the driver's choice: a basic rate, as for management frames. A data frame to the
+         * access point comes with the rate the layer chose among the network's, which a driver with rate adaptation
+         * of its own may take as its highest. 0, or a negated DOS64_E_* code, DOS64_E_NOT_READY while the device has no
+         * room.
          */
         int (*transmit)(void *context, const void *frame, size_t length, unsigned rate);
+
+        /**
+         * Installs a key in the device, which from then on encrypts the protected frames it sends, given with their
+         * CCMP header and without their MIC, and decrypts those it receives with that key, handing them on with their
+         * Protected bit and CCMP header kept, and their MIC taken off once checked; it drops those whose MIC is wrong.
+         * 0, or a negated DOS64_E_* code: the layer does that key's CCMP itself. NULL for a device without
+         * encryption: the layer does CCMP for every key, and the device sends and receives protected frames as they
+         * are, without changing or dropping them.
+         */
+        int (*set_key)(void *context, const dos64_wifi_key *key);
+
+        /** Takes a key set_key installed out of the device. NULL with set_key. */
+        void (*delete_key)(void *context, const dos64_wifi_key *key);
 
         // The kernel's.
         char    name[8];

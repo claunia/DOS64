@@ -1,0 +1,218 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file join_tests.cpp
+ * @brief Tests of the 802.11 layer's joining frames, byte for byte: authentication, association and deauthentication,
+ * the management frames read, the RSN element, and the rates joined with.
+ */
+
+#include <gtest/gtest.h>
+
+#include <cstring>
+#include <vector>
+
+#include "wifi_frames.h"
+#include "wifi_test.h"
+
+namespace
+{
+
+const uint8_t station[6] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x01};
+
+TEST(WifiJoinFrames, Authentication)
+{
+    uint8_t f[40];
+
+    ASSERT_EQ(wifi_auth_request(f, sizeof(f), station, home, 1), 30u);
+    EXPECT_EQ(hex(f, 30), "b0000000"
+                          "021122334455"
+                          "020000000001"
+                          "021122334455"
+                          "1000"
+                          "000001000000");
+    EXPECT_EQ(wifi_auth_request(f, 29, station, home, 1), 0u);
+}
+
+TEST(WifiJoinFrames, AssociationRequest)
+{
+    const uint8_t rates[] = {0x82, 0x84, 0x8B, 0x96, 0x0C, 0x12, 0x18, 0x24, 0x30, 0x48, 0x60, 0x6C};
+    uint8_t       rsn[WIFI_RSN_PSK_CCMP], f[200];
+
+    ASSERT_EQ(wifi_rsn_psk_ccmp(rsn), 22u);
+    EXPECT_EQ(hex(rsn, 22), "30140100000fac040100000fac040100000fac020000");
+
+    size_t n = wifi_assoc_request(f, sizeof(f), station, home, 2, 0x0411, reinterpret_cast<const uint8_t *>("HomeNet"),
+                                  7, rates, sizeof(rates), rsn, sizeof(rsn));
+
+    ASSERT_EQ(n, 24u + 4 + 9 + 10 + 6 + 22);
+    EXPECT_EQ(hex(f, n), "00000000"
+                         "021122334455"
+                         "020000000001"
+                         "021122334455"
+                         "2000"
+                         "11040a00"
+                         "0007486f6d654e6574"
+                         "010882848b960c121824"
+                         "32043048606c"
+                         "30140100000fac040100000fac040100000fac020000");
+}
+
+TEST(WifiJoinFrames, Deauthentication)
+{
+    uint8_t f[26];
+
+    ASSERT_EQ(wifi_deauth(f, sizeof(f), station, home, 3, WIFI_REASON_LEAVING), 26u);
+    EXPECT_EQ(hex(f, 26), "c0000000021122334455020000000001021122334455"
+                          "30000300");
+}
+
+TEST(WifiJoinFrames, ReadsTheAnswers)
+{
+    wifi_mgmt m;
+    auto      auth = bytes("b0003a01020000000001021122334455021122334455a000000002000000");
+
+    ASSERT_TRUE(wifi_parse_mgmt(auth.data(), auth.size(), &m));
+    EXPECT_EQ(m.subtype, WIFI_SUBTYPE_AUTH);
+    EXPECT_EQ(m.algorithm, 0);
+    EXPECT_EQ(m.sequence, 2);
+    EXPECT_EQ(m.status, 0);
+    EXPECT_EQ(std::memcmp(m.da, station, 6), 0);
+
+    auto assoc = bytes("10003a01020000000001021122334455021122334455b0001104000001c0010482848b96");
+
+    ASSERT_TRUE(wifi_parse_mgmt(assoc.data(), assoc.size(), &m));
+    EXPECT_EQ(m.subtype, WIFI_SUBTYPE_ASSOC_RESPONSE);
+    EXPECT_EQ(m.capabilities, 0x0411);
+    EXPECT_EQ(m.status, 0);
+    EXPECT_EQ(m.aid, 1);
+
+    auto deauth = bytes("c0003a010200000000010211223344550211223344551000"
+                        "0f00");
+
+    ASSERT_TRUE(wifi_parse_mgmt(deauth.data(), deauth.size(), &m));
+    EXPECT_EQ(m.subtype, WIFI_SUBTYPE_DEAUTH);
+    EXPECT_EQ(m.reason, 15);
+
+    deauth.pop_back();
+    EXPECT_FALSE(wifi_parse_mgmt(deauth.data(), deauth.size(), &m));
+
+    auto beacon_frame = beacon(home, 0x0411, ssid("x"));
+
+    EXPECT_FALSE(wifi_parse_mgmt(beacon_frame.data(), beacon_frame.size(), &m));
+}
+
+TEST(WifiRsn, TransitionNetwork)
+{
+    // WPA2/WPA3: PSK and SAE, management frame protection capable.
+    auto     e = rsn({2, 8});
+    wifi_rsn r;
+
+    e[e.size() - 2] = 0x80;
+    ASSERT_TRUE(wifi_rsn_parse(e.data(), e.size(), &r));
+    EXPECT_EQ(r.group, WIFI_CIPHER_CCMP);
+    EXPECT_EQ(r.pairwise, WIFI_CIPHER_CCMP);
+    EXPECT_EQ(r.akms, WIFI_AKM_PSK | WIFI_AKM_SAE);
+    EXPECT_EQ(r.capabilities, WIFI_RSN_CAPABILITY_MFPC);
+}
+
+TEST(WifiRsn, DefaultsAndOtherCiphers)
+{
+    wifi_rsn r;
+    auto     version_only = bytes("30020100");
+
+    ASSERT_TRUE(wifi_rsn_parse(version_only.data(), version_only.size(), &r));
+    EXPECT_EQ(r.group, WIFI_CIPHER_CCMP);
+    EXPECT_EQ(r.akms, WIFI_AKM_8021X);
+
+    // TKIP as the group cipher, TKIP and CCMP pairwise: WPA/WPA2 mixed.
+    auto mixed = bytes("30180100000fac020200000fac02000fac040100000fac020000");
+
+    ASSERT_TRUE(wifi_rsn_parse(mixed.data(), mixed.size(), &r));
+    EXPECT_EQ(r.group, WIFI_CIPHER_TKIP);
+    EXPECT_EQ(r.pairwise, WIFI_CIPHER_TKIP | WIFI_CIPHER_CCMP);
+
+    auto truncated = bytes("30100100000fac040200000fac04000f");
+
+    EXPECT_FALSE(wifi_rsn_parse(truncated.data(), truncated.size(), &r));
+
+    auto version2 = bytes("30020200");
+
+    EXPECT_FALSE(wifi_rsn_parse(version2.data(), version2.size(), &r));
+}
+
+TEST(WifiRates, CommonRates)
+{
+    const uint8_t network[] = {0x82, 0x84, 0x8B, 0x96, 0x0C, 0x12, 0x18, 0x24, 0x30, 0x48, 0x60, 0x6C};
+    uint8_t       out[WIFI_RATES_MAX];
+    bool          unsupported;
+
+    ASSERT_EQ(wifi_common_rates(network, 12, wifi_rates_bg, 12, out, &unsupported), 12u);
+    EXPECT_FALSE(unsupported);
+    EXPECT_EQ(out[0], 0x82);
+    EXPECT_EQ(out[11], 0x6C);
+    EXPECT_EQ(wifi_data_rate(out, 12), 48);
+
+    // 802.11b only: 11 Mbit/s.
+    EXPECT_EQ(wifi_data_rate(network, 4), 22);
+
+    // A device of 802.11b's rates and a network whose basic rates are OFDM's.
+    const uint8_t g_only[] = {0x8C, 0x12, 0x98, 0x24, 0xB0, 0x48, 0x60, 0x6C};
+
+    wifi_common_rates(g_only, 8, wifi_rates_bg, 4, out, &unsupported);
+    EXPECT_TRUE(unsupported);
+
+    // A network of 802.11n's stations only: the HT PHY membership selector, basic.
+    const uint8_t ht_only[] = {0x82, 0x84, 0xFF};
+
+    EXPECT_EQ(wifi_common_rates(ht_only, 3, wifi_rates_bg, 12, out, &unsupported), 2u);
+    EXPECT_TRUE(unsupported);
+
+    // SAE's hash-to-element selector asks nothing of a PSK station.
+    const uint8_t h2e[] = {0x82, 0x84, 0xFB};
+
+    EXPECT_EQ(wifi_common_rates(h2e, 3, wifi_rates_bg, 12, out, &unsupported), 2u);
+    EXPECT_FALSE(unsupported);
+}
+
+TEST(WifiBss, KeepsTheRsnElementAndFindsTheStrongest)
+{
+    wifi_bss_table table = {};
+    auto           a     = beacon(home, 0x0411, ssid("HomeNet") + rsn({2}) + ds(6));
+    auto           b     = beacon(other, 0x0411, ssid("HomeNet") + rsn({2, 8}) + ds(11));
+    wifi_beacon    parsed;
+
+    ASSERT_TRUE(wifi_parse_beacon(a.data(), a.size(), &parsed));
+    wifi_bss_add(&table, &parsed, 6, -70, 0);
+    ASSERT_TRUE(wifi_parse_beacon(b.data(), b.size(), &parsed));
+    wifi_bss_add(&table, &parsed, 11, -50, 0);
+
+    int found = wifi_bss_find(&table, reinterpret_cast<const uint8_t *>("HomeNet"), 7, nullptr);
+
+    ASSERT_GE(found, 0);
+    EXPECT_EQ(std::memcmp(table.entries[found].bssid, other, 6), 0);
+    EXPECT_EQ(table.entries[found].rsn_length, rsn({2, 8}).size());
+    EXPECT_EQ(std::memcmp(table.entries[found].rsn, rsn({2, 8}).data(), table.entries[found].rsn_length), 0);
+
+    found = wifi_bss_find(&table, reinterpret_cast<const uint8_t *>("HomeNet"), 7, home);
+    ASSERT_GE(found, 0);
+    EXPECT_EQ(table.entries[found].channel, 6);
+    EXPECT_EQ(wifi_bss_find(&table, reinterpret_cast<const uint8_t *>("Home"), 4, nullptr), -1);
+}
+
+}  // namespace

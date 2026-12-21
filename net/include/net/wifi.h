@@ -18,8 +18,8 @@
  */
 /**
  * @file wifi.h
- * @brief The kernel's 802.11 layer's logic, which touches no device (D289, D290): management frames built and read,
- * the networks heard, and the scan's steps through the channels.
+ * @brief The kernel's 802.11 layer's logic, which touches no device (D289, D290, D291): management frames built and
+ * read, the networks heard, the scan's steps through the channels, data frames, and the station that joins a network.
  *
  * The kernel's side, net/wifi/wifi.c, drives the devices with it; the host's unit tests compile it too.
  */
@@ -28,6 +28,7 @@
 #define DOS64_NET_WIFI_H
 
 #include <dos64/syscalls.h>
+#include <net/wpa.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -46,6 +47,7 @@ extern "C"
 #define WIFI_DWELL_PASS   150    ///< Milliseconds on a passive one: more than a beacon interval, 102.4 ms.
 #define WIFI_FRAME_MAX    2346   ///< The longest 802.11 frame, without its FCS: 2312 bytes of body.
 #define WIFI_RATE_BASIC   0x80   ///< In a Supported Rates element, a rate every station of the network must have.
+#define WIFI_RSN_MAX      64     ///< The bytes of a network's RSN element kept, its ID and length included.
 
     /** A channel, as the layer goes through them: dos64_wifi_channel's fields. */
     typedef struct
@@ -72,6 +74,8 @@ extern "C"
         bool           probe_response;
         uint8_t        rates[WIFI_RATES_MAX];  ///< In 500 kbit/s, with WIFI_RATE_BASIC for the basic ones.
         uint8_t        rate_count;
+        const uint8_t *rsn;  ///< The RSN element, from its ID; NULL without one.
+        uint8_t        rsn_length;
     } wifi_beacon;
 
     /** Reads a beacon or probe response: false for any other frame, or one too short for its fixed fields. */
@@ -104,8 +108,10 @@ extern "C"
         bool     ht;
         uint8_t  rates[WIFI_RATES_MAX];
         uint8_t  rate_count;
-        uint32_t heard;  ///< Beacons and probe responses heard.
-        uint64_t last;   ///< When it was last heard, in milliseconds.
+        uint8_t  rsn[WIFI_RSN_MAX];  ///< Its RSN element, from its ID, as it beacons it; 0 bytes without one.
+        uint8_t  rsn_length;         ///< 0 too when it is longer than WIFI_RSN_MAX.
+        uint32_t heard;              ///< Beacons and probe responses heard.
+        uint64_t last;               ///< When it was last heard, in milliseconds.
     } wifi_bss;
 
     /** The networks a device heard. */
@@ -135,6 +141,12 @@ extern "C"
 
     /** The fastest rate a network gives, in 500 kbit/s, 0 for none. */
     uint8_t wifi_bss_max_rate(const wifi_bss *bss);
+
+    /**
+     * The network named @p ssid to join, of access point @p bssid, or with a NULL @p bssid the one heard strongest of
+     * those with the name: its index in the table, or -1 for none.
+     */
+    int wifi_bss_find(const wifi_bss_table *table, const uint8_t *ssid, uint8_t ssid_length, const uint8_t *bssid);
 
     /** What the scan asks of the device next. */
     typedef enum
@@ -184,6 +196,271 @@ extern "C"
 
     /** An SSID to print: its characters, '?' for those that are not printable ASCII; "(hidden)" for none. */
     void wifi_printable_ssid(const uint8_t *ssid, uint8_t length, char *out, size_t size);
+
+    /// Joining (frame.c, D291): the frames of a station's authentication, association and leaving, and the RSN element.
+
+#define WIFI_SUBTYPE_ASSOC_REQUEST  0
+#define WIFI_SUBTYPE_ASSOC_RESPONSE 1
+#define WIFI_SUBTYPE_DISASSOC       10
+#define WIFI_SUBTYPE_AUTH           11
+#define WIFI_SUBTYPE_DEAUTH         12
+
+#define WIFI_CAPABILITY_ESS        0x0001
+#define WIFI_CAPABILITY_PRIVACY    0x0010
+#define WIFI_CAPABILITY_SHORT_SLOT 0x0400
+
+#define WIFI_REASON_LEAVING      3   ///< Deauthenticated because the station leaves.
+#define WIFI_REASON_RSN_MISMATCH 17  ///< The RSN element of the 4-way handshake differs from the beacon's.
+
+#define WIFI_LISTEN_INTERVAL 10  ///< Beacon intervals between the station's wakes: it never sleeps.
+
+    /** A management frame read, of the subtypes a station takes from its access point. */
+    typedef struct
+    {
+        uint8_t        subtype;  ///< WIFI_SUBTYPE_*.
+        const uint8_t *da, *sa, *bssid;
+        uint16_t       algorithm;  ///< Authentication: its algorithm, 0 for open system,
+        uint16_t       sequence;   ///< and its transaction sequence number.
+        uint16_t       status;     ///< Authentication and association responses.
+        uint16_t       reason;     ///< Deauthentication and disassociation.
+        uint16_t       aid;        ///< Association response: the association ID, without its two top bits.
+        uint16_t       capabilities;
+    } wifi_mgmt;
+
+    /**
+     * Reads an authentication, association response, deauthentication or disassociation frame: false for any other
+     * frame, or one too short for its fixed fields.
+     */
+    bool wifi_parse_mgmt(const uint8_t *frame, size_t length, wifi_mgmt *mgmt);
+
+    /**
+     * Builds an open system authentication request, transaction 1, from @p mac to @p bssid, with sequence number
+     * @p sequence: its length, 30, or 0 when @p size is too small.
+     */
+    size_t wifi_auth_request(uint8_t *frame, size_t size, const uint8_t mac[6], const uint8_t bssid[6],
+                             uint16_t sequence);
+
+    /**
+     * Builds an association request from @p mac to @p bssid: @p capabilities, WIFI_LISTEN_INTERVAL, the SSID, the
+     * Supported Rates and Extended Supported Rates of @p rates, with their basic bits, and the @p rsn_length bytes of
+     * the RSN element @p rsn, from its ID, when not 0. Its length, or 0 when @p size is too small.
+     */
+    size_t wifi_assoc_request(uint8_t *frame, size_t size, const uint8_t mac[6], const uint8_t bssid[6],
+                              uint16_t sequence, uint16_t capabilities, const uint8_t *ssid, uint8_t ssid_length,
+                              const uint8_t *rates, unsigned rate_count, const uint8_t *rsn, size_t rsn_length);
+
+    /** Builds a deauthentication frame from @p mac to @p bssid with @p reason: its length, 26, or 0. */
+    size_t wifi_deauth(uint8_t *frame, size_t size, const uint8_t mac[6], const uint8_t bssid[6], uint16_t sequence,
+                       uint16_t reason);
+
+/// The suites of the RSN element (9.4.2.24.2, 9.4.2.24.3), as bits of their types under 00-0F-AC.
+#define WIFI_CIPHER_TKIP (1u << 2)
+#define WIFI_CIPHER_CCMP (1u << 4)
+#define WIFI_AKM_8021X   (1u << 1)
+#define WIFI_AKM_PSK     (1u << 2)
+#define WIFI_AKM_SAE     (1u << 8)
+
+#define WIFI_RSN_CAPABILITY_MFPR 0x0040  ///< Management frame protection required.
+#define WIFI_RSN_CAPABILITY_MFPC 0x0080  ///< Management frame protection capable.
+
+#define WIFI_RSN_PSK_CCMP 22  ///< The length of the RSN element wifi_rsn_psk_ccmp() builds.
+
+    /** What an RSN element offers. */
+    typedef struct
+    {
+        uint32_t group;     ///< WIFI_CIPHER_*: the group cipher; 0 for one this layer does not name.
+        uint32_t pairwise;  ///< WIFI_CIPHER_* bits.
+        uint32_t akms;      ///< WIFI_AKM_* bits, and the other types of 00-0F-AC.
+        uint16_t capabilities;
+    } wifi_rsn;
+
+    /** Reads an RSN element, from its ID, with the defaults of the fields it leaves out: false when malformed. */
+    bool wifi_rsn_parse(const uint8_t *element, size_t length, wifi_rsn *rsn);
+
+    /**
+     * Builds the station's RSN element: version 1, CCMP as group and pairwise cipher, PSK, capabilities 0. Its length,
+     * WIFI_RSN_PSK_CCMP.
+     */
+    size_t wifi_rsn_psk_ccmp(uint8_t out[WIFI_RSN_PSK_CCMP]);
+
+    /**
+     * The rates of a network the device has too, with their basic bits as the network gives them, in @p out: how
+     * many. *@p unsupported tells that the network asks for a basic rate the device does not have, or a membership
+     * selector, such as 802.11n's, which this layer does not do.
+     */
+    unsigned wifi_common_rates(const uint8_t *network, unsigned network_count, const uint8_t *device,
+                               unsigned device_count, uint8_t out[WIFI_RATES_MAX], bool *unsupported);
+
+    /**
+     * The rate data frames are sent at, of @p rates: the fastest up to 24 Mbit/s, as a rate a weak link still takes,
+     * since the layer has no rate adaptation; 2, 1 Mbit/s, for none.
+     */
+    uint8_t wifi_data_rate(const uint8_t *rates, unsigned count);
+
+    /// Data frames (data.c): 802.11 and Ethernet, with LLC/SNAP (RFC 1042, and 802.1H's bridge tunnel).
+
+#define WIFI_DATA_HEADER  24
+#define WIFI_LLC_SNAP     8     ///< LLC/SNAP's header, with the ethertype.
+#define WIFI_ETHERNET_MAX 1514  ///< An Ethernet frame without its FCS.
+
+    /** A data frame's MAC header read. */
+    typedef struct
+    {
+        size_t         header;  ///< Its bytes: 24, 26 with QoS Control, 30 with HT Control too.
+        bool           to_ds, from_ds, protected_frame, qos, null;
+        uint8_t        tid;  ///< The QoS Control's, 16 without one.
+        const uint8_t *a1, *a2, *a3;
+    } wifi_data;
+
+    /** Reads a data frame's header: false for another frame, a four-address one, or an aggregated MSDU. */
+    bool wifi_parse_data(const uint8_t *frame, size_t length, wifi_data *data);
+
+    /**
+     * Turns an MSDU of @p length bytes, from LLC/SNAP on, for @p da from @p sa, into an Ethernet frame at @p out: its
+     * length, or 0 for an MSDU without RFC 1042's or 802.1H's SNAP header, or one too long. @p out may be 6 bytes
+     * before @p msdu, to turn the frame into Ethernet in place; @p da and @p sa then must be copies.
+     */
+    size_t wifi_msdu_to_ethernet(const uint8_t *msdu, size_t length, const uint8_t da[6], const uint8_t sa[6],
+                                 uint8_t *out, size_t size);
+
+    /**
+     * Turns an Ethernet frame into a data frame to the access point @p bssid from @p mac at @p out, To DS, with
+     * @p room bytes left for a CCMP header between the MAC header and LLC/SNAP: the MSDU's length after that room, or
+     * 0 when the frame is too short or @p size too small. The sequence number is the device's to give.
+     */
+    size_t wifi_ethernet_to_data(const uint8_t *ethernet, size_t length, const uint8_t bssid[6], const uint8_t mac[6],
+                                 size_t room, uint8_t *out, size_t size);
+
+    /// The station (sta.c, D291): joining a network, WPA2-Personal's handshakes, and the data path.
+
+#define WIFI_TRIES        3      ///< Authentication and association requests sent before giving up.
+#define WIFI_TRY_MS       200    ///< Milliseconds waited for each answer.
+#define WIFI_HANDSHAKE_MS 10000  ///< Milliseconds the 4-way handshake may take after the association.
+#define WIFI_SILENT_PROBE 10     ///< Beacon intervals without a frame of the access point before a probe request.
+#define WIFI_SILENT_LOST  20     ///< And before the connection is lost.
+#define WIFI_TIDS         17     ///< Receive packet numbers kept: one for each TID, and one for frames without QoS.
+
+    /** A key of the connection. */
+    typedef struct
+    {
+        bool     valid;
+        bool     hardware;  ///< Installed in the device, which does its CCMP.
+        bool     offered;   ///< Offered to the device's set_key.
+        uint8_t  index;     ///< Its key ID.
+        uint8_t  tk[WIFI_TK_LENGTH];
+        uint64_t rx_pn[WIFI_TIDS];  ///< The last packet number received, for the replay check.
+    } wifi_sta_key;
+
+    /** What the station asks of the kernel's side. */
+    typedef struct
+    {
+        void *context;
+
+        /** Sends an 802.11 frame it built, at @p rate (0 for a basic rate): the kernel queues it. */
+        void (*send)(void *context, const uint8_t *frame, size_t length, unsigned rate);
+
+        /** Hands an Ethernet frame received to the network. */
+        void (*deliver)(void *context, const uint8_t *frame, size_t length);
+
+        /** A line for the log. */
+        void (*log)(void *context, const char *line);
+
+        /** Fills @p buffer with random bytes. */
+        void (*random)(void *context, uint8_t *buffer, size_t length);
+    } wifi_sta_ops;
+
+    /** A station: a device's connection to a network. */
+    typedef struct
+    {
+        wifi_sta_ops ops;
+        uint8_t      mac[6];
+        uint8_t      device_rates[WIFI_RATES_MAX];
+        uint8_t      device_rate_count;
+
+        // The network.
+        uint8_t  bssid[6];
+        uint8_t  ssid[WIFI_SSID_MAX];
+        uint8_t  ssid_length;
+        uint8_t  channel;
+        uint16_t interval;  ///< Its beacon interval, in TUs.
+        uint16_t capabilities;
+        uint16_t security;  ///< DOS64_WIFI_SECURITY_* of the connection.
+        uint8_t  rates[WIFI_RATES_MAX];
+        uint8_t  rate_count;
+        uint8_t  data_rate;
+        uint8_t  ap_rsn[WIFI_RSN_MAX];  ///< The access point's RSN element, as its beacons give it.
+        uint8_t  ap_rsn_length;
+        uint8_t  rsn[WIFI_RSN_PSK_CCMP];  ///< The station's.
+        uint8_t  rsn_length;
+        uint8_t  pmk[WIFI_PMK_LENGTH];
+        int8_t   signal;
+
+        // The state.
+        uint8_t  state;    ///< DOS64_WIFI_STATE_*.
+        uint8_t  failure;  ///< DOS64_WIFI_FAIL_*.
+        uint16_t status, reason, aid;
+        unsigned tries;
+        uint64_t deadline;  ///< When the step waited for times out.
+        uint64_t last_heard, connected_at;
+        bool     probed;  ///< A probe request went to the silent access point.
+        uint16_t sequence;
+
+        // The 4-way handshake.
+        uint8_t  anonce[WIFI_NONCE], snonce[WIFI_NONCE];
+        wifi_ptk tptk;  ///< The PTK of the handshake going on.
+        bool     tptk_valid;
+        wifi_ptk ptk;  ///< The PTK in use.
+        bool     ptk_valid;
+        bool     message2_sent;
+        uint64_t replay;  ///< The last replay counter of a frame whose MIC was right.
+        bool     replay_valid;
+        uint8_t  eapol_version;
+        unsigned message1s;
+
+        // The keys, and the next packet number sent.
+        wifi_sta_key pairwise;
+        wifi_sta_key group[4];
+        uint64_t     tx_pn;
+
+        // Counters.
+        uint64_t rx_data, tx_data, rx_dropped, decrypt_errors, replays, eapol_rx, eapol_tx, rx_unprotected;
+    } wifi_sta;
+
+    /** Sets a station up for a device of address @p mac and @p rates (NULL for 802.11b and g's twelve). */
+    void wifi_sta_init(wifi_sta *sta, const wifi_sta_ops *ops, const uint8_t mac[6], const uint8_t *rates,
+                       unsigned rate_count);
+
+    /**
+     * Starts joining @p bss, on whose channel the device listens, with the PMK of its passphrase, or NULL for an
+     * open network: sends the authentication request. DOS64_WIFI_FAIL_NONE, or why it cannot join, with the station
+     * in DOS64_WIFI_STATE_FAILED.
+     */
+    int wifi_sta_join(wifi_sta *sta, const wifi_bss *bss, const uint8_t *pmk, uint64_t now);
+
+    /** Leaves the network, sending a deauthentication when authenticated: DOS64_WIFI_STATE_DISCONNECTED. */
+    void wifi_sta_leave(wifi_sta *sta);
+
+    /** Ends the station's attempt or connection with @p failure: DOS64_WIFI_STATE_FAILED. */
+    void wifi_sta_fail(wifi_sta *sta, uint8_t failure);
+
+    /** The timeouts due at @p now: retries, the handshake's, a silent access point. */
+    void wifi_sta_tick(wifi_sta *sta, uint64_t now);
+
+    /** A frame the device received, of @p length bytes, which may be decrypted in place. */
+    void wifi_sta_receive(wifi_sta *sta, uint8_t *frame, size_t length, int8_t signal, uint64_t now);
+
+    /**
+     * Builds the data frame to send an Ethernet frame to the network, encrypted when keys are installed: its length
+     * at @p out, of at least WIFI_FRAME_MAX bytes, or 0 when it is not to be sent.
+     */
+    size_t wifi_sta_encapsulate(wifi_sta *sta, const uint8_t *ethernet, size_t length, uint8_t *out, size_t size);
+
+    /** Whether the station's port is open: connected, with its keys for a network with security. */
+    bool wifi_sta_connected(const wifi_sta *sta);
+
+    /** The name of a DOS64_WIFI_STATE_* and a DOS64_WIFI_FAIL_*, for the log. */
+    const char *wifi_state_name(unsigned state);
+    const char *wifi_failure_name(unsigned failure);
 
 #ifdef __cplusplus
 }
