@@ -41,7 +41,7 @@ void ask_password(const char *prompt, char *password, size_t size);
 
 // ----- Wi-Fi: wifi_cmd.c
 
-#define WIFI_NETWORKS_MAX 128
+#define WIFI_NETWORKS_MAX DOS64_WIFI_NETWORKS_MAX
 
 /** A join that goes on: dos64_wifi_join() called, and its state followed until it ends. */
 typedef struct

@@ -29,6 +29,7 @@ extern "C"
 
 #include <gtest/gtest.h>
 
+#include <cstdio>
 #include <cstring>
 #include <string>
 
@@ -139,6 +140,32 @@ TEST(NetWifi, GroupsNoMoreThanItHasRoomFor)
     EXPECT_EQ(entries[0].access_points, 2u);
     EXPECT_EQ(entries[0].network.signal, -40);
     EXPECT_TRUE(wifi_is_named(&entries[1], "B", 1));
+}
+
+TEST(NetWifi, GroupsEveryNetworkAnInterfaceKeeps)
+{
+    // As many access points as an interface keeps, 256, each of its own name: NET has room for each.
+    static dos64_wifi_network heard[DOS64_WIFI_NETWORKS_MAX];
+    static wifi_entry         entries[DOS64_WIFI_NETWORKS_MAX];
+
+    ASSERT_GE(DOS64_WIFI_NETWORKS_MAX, 256);
+
+    for(unsigned i = 0; i < DOS64_WIFI_NETWORKS_MAX; i++)
+    {
+        char name[16];
+
+        snprintf(name, sizeof(name), "Net%u", i);
+        heard[i] = network(name, int8_t(-30 - int(i % 60)), WPA2, 1, 2412, uint8_t(i));
+    }
+
+    ASSERT_EQ(wifi_group(heard, DOS64_WIFI_NETWORKS_MAX, entries, DOS64_WIFI_NETWORKS_MAX),
+              unsigned(DOS64_WIFI_NETWORKS_MAX));
+    EXPECT_EQ(entries[0].network.signal, -30);
+    EXPECT_EQ(entries[DOS64_WIFI_NETWORKS_MAX - 1].network.signal, -89);
+    EXPECT_EQ(wifi_find(entries, DOS64_WIFI_NETWORKS_MAX, "Net255", 6) >= 0, true);
+
+    for(unsigned i = 1; i < DOS64_WIFI_NETWORKS_MAX; i++)
+        ASSERT_GE(entries[i - 1].network.signal, entries[i].network.signal) << i;
 }
 
 TEST(NetWifi, SignalBars)
