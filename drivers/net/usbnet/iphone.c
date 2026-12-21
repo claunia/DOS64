@@ -96,6 +96,7 @@ enum command
     COMMAND_PAIR,
     COMMAND_UNPAIR,
     COMMAND_VALIDATE,
+    COMMAND_SESSION,  ///< Open the session of a record just written.
 };
 
 struct iphone
@@ -1085,6 +1086,8 @@ static void do_command(struct iphone *p)
         start_unpairing(p);
     else if(c == COMMAND_VALIDATE)
         start_validating(p);
+    else if(c == COMMAND_SESSION && p->state == STATE_PAIRED)
+        open_session(p);
 }
 
 /** The program's command, in deferred work: left to the one that holds usbmux, when one does. */
@@ -1242,8 +1245,24 @@ static void run_line(const char *line)
 
     if(same(verb, "PAIRED"))
     {
-        // The program wrote the record, or deleted it.
-        p->state = has_record(p) ? STATE_PAIRED : STATE_UNPAIRED;
+        // The program wrote the record, or deleted it. A session still open goes on; else a new record opens one, so
+        // that a newly paired iPhone tethers at once.
+        if(!has_record(p))
+            p->state = STATE_UNPAIRED;
+        else if(p->tls && iphone_tls_ready(p->tls))
+            p->state = STATE_SESSION;
+        else
+        {
+            p->state = STATE_PAIRED;
+
+            if(p->step == STEP_IDLE && p->command == COMMAND_NONE)
+            {
+                p->command = COMMAND_SESSION;
+
+                if(!dos64k_defer(run_command, p)) p->command = COMMAND_NONE;
+            }
+        }
+
         respond("OK\r\n");
         return;
     }

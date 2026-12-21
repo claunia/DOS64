@@ -28,7 +28,9 @@ its user whether to trust this computer: tap Trust, and type the iPhone's
 passcode. A locked iPhone asks once it is unlocked. IPHONE waits up to five
 minutes for the answer. The pairing record goes in \DOS64\LOCKDOWN, named
 after the iPhone's UDID, and \DOS64\LOCKDOWN\SYSTEM.PLIST keeps this
-computer's own identifier, the same for every iPhone it pairs with.
+computer's own identifier, the same for every iPhone it pairs with. Once
+paired, the iPhone shares its connection at once, and each time it is
+plugged in.
 
 IPHONE VALIDATE asks the iPhone whether it still knows this computer's
 pairing record. It says so, or that the iPhone has forgotten this computer,
