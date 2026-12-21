@@ -35,7 +35,11 @@
  * Ported from Linux's rtw88 (usb.c's rtw_usb_rx_handler(), rx.c's rtw_rx_query_rx_desc() and
  * rtw_rx_fill_rx_status()'s frames decrypted, rtw8821c.c's query_phy_status() and get_cck_rx_pwr(); by Realtek,
  * BSD-3-Clause). What mac80211 does with a frame decrypted, taking its MIC off, is the driver's, for the 802.11 layer.
+ * The ring the transfers wait in, between the interrupt that copies them and the deferred work that takes them apart,
+ * is DOS64's, the same as RTL8XXXU.SYS's.
  */
+
+#include <string.h>
 
 #include "rtw88.h"
 
@@ -215,4 +219,81 @@ unsigned rtw88_rx_security(const rtw88_rx_frame *f, int pairwise_index, uint8_t 
     if(!ccmp || f->icv_error || !f->decrypted || (!group && (int)id != pairwise_index)) return RTW88_RX_DROP;
 
     return RTW88_RX_DECRYPTED;
+}
+
+#define RING_WRAP   0xFFFFFFFFu  ///< In place of a length: the next transfer is at the ring's start.
+#define RING_HEADER 4            ///< A transfer's length, before it.
+
+/// The ring of transfers: each is its length, in the host's order, and its bytes, up to a multiple of 4. The head
+/// never catches the tail up, so that they are equal only when the ring is empty.
+
+static uint32_t ring_word(const rtw88_ring *ring, uint32_t at)
+{
+    uint32_t word;
+
+    memcpy(&word, ring->data + at, sizeof(word));
+    return word;
+}
+
+void rtw88_ring_init(rtw88_ring *ring, uint8_t *data, uint32_t size)
+{
+    ring->data = data;
+    ring->size = size & ~3u;
+    ring->head = 0;
+    ring->tail = 0;
+}
+
+bool rtw88_ring_put(rtw88_ring *ring, const uint8_t *data, uint32_t length)
+{
+    uint32_t head = ring->head, tail = ring->tail;
+    uint32_t need = RING_HEADER + ((length + 3) & ~3u);
+
+    if(length >= RING_WRAP - 8 || need >= ring->size) return false;
+
+    if(head >= tail)
+    {
+        // After the head, to the ring's end; at the very end only when the head may go round to the start.
+        if(head + need > ring->size || (head + need == ring->size && tail == 0))
+        {
+            // At the start, before the tail: the rest of the ring is skipped.
+            if(need >= tail) return false;
+
+            uint32_t wrap = RING_WRAP;
+
+            if(head < ring->size) memcpy(ring->data + head, &wrap, sizeof(wrap));
+
+            head = 0;
+        }
+    }
+    else if(need >= tail - head)
+        return false;
+
+    memcpy(ring->data + head, &length, sizeof(length));
+    memcpy(ring->data + head + RING_HEADER, data, length);
+    head += need;
+    __atomic_thread_fence(__ATOMIC_RELEASE);
+    ring->head = head == ring->size ? 0 : head;
+    return true;
+}
+
+const uint8_t *rtw88_ring_peek(rtw88_ring *ring, uint32_t *length)
+{
+    uint32_t head = ring->head;
+
+    __atomic_thread_fence(__ATOMIC_ACQUIRE);
+
+    if(ring->tail == head) return NULL;
+
+    // The rest of the ring was skipped: the transfer is at its start.
+    if(ring_word(ring, ring->tail) == RING_WRAP) ring->tail = 0;
+
+    *length = ring_word(ring, ring->tail);
+    return ring->data + ring->tail + RING_HEADER;
+}
+
+void rtw88_ring_drop(rtw88_ring *ring)
+{
+    uint32_t tail = ring->tail + RING_HEADER + ((ring_word(ring, ring->tail) + 3) & ~3u);
+
+    ring->tail = tail == ring->size ? 0 : tail;
 }

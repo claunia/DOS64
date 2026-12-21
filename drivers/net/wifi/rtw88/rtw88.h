@@ -348,6 +348,31 @@ extern "C"
      */
     bool rtw88_rx_signal(const uint8_t *phy_status, uint8_t rfe_option, int8_t *signal);
 
+    /**
+     * The transfers received and not yet taken apart: a ring of bytes, each transfer after its length, so that it
+     * holds as many as fit, hundreds of one frame each, where a transfer's whole room for each held 8. The interrupt
+     * puts, deferred work takes: one of each, without a lock. DOS64's, as RTL8XXXU.SYS's (D309).
+     */
+    typedef struct
+    {
+        uint8_t          *data;
+        uint32_t          size;  ///< Its bytes, a multiple of 4.
+        volatile uint32_t head;  ///< Where the next transfer is put,
+        volatile uint32_t tail;  ///< and where the oldest one is: equal when it is empty.
+    } rtw88_ring;
+
+    /** Sets a ring up on the @p size bytes at @p data, cut to a multiple of 4. */
+    void rtw88_ring_init(rtw88_ring *ring, uint8_t *data, uint32_t size);
+
+    /** Puts a transfer of @p length bytes in the ring, in one piece: false when it has no room for it. */
+    bool rtw88_ring_put(rtw88_ring *ring, const uint8_t *data, uint32_t length);
+
+    /** The oldest transfer of the ring and its @p length, left in it; NULL when the ring is empty. */
+    const uint8_t *rtw88_ring_peek(rtw88_ring *ring, uint32_t *length);
+
+    /** Takes the oldest transfer, which rtw88_ring_peek() gave, out of the ring. */
+    void rtw88_ring_drop(rtw88_ring *ring);
+
 /// Transmitting (tx.c): the descriptor before each frame, in the same bulk OUT transfer.
 #define RTW88_TX_DESCRIPTOR 48  ///< rtw8821c_hw_spec.tx_pkt_desc_sz.
 
