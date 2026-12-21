@@ -1752,7 +1752,7 @@ static void lc_calib(rtl8xxxu *r)
     trace(r, "LC calibration done: RF CHNLBW %05X", rf_read(r, 0, R92C_RF_CHNLBW));
 }
 
-/// Channels (rtwn_write_txpower(), rtwn_set_txpower(), rtwn_set_chan()), at 20 MHz.
+/// Channels (rtwn_write_txpower(), rtwn_set_txpower(), rtwn_set_chan()), at 20 and 40 MHz.
 
 static void write_txpower(rtl8xxxu *r, unsigned chain, const uint16_t power[RTL8XXXU_POWER_COUNT])
 {
@@ -1811,35 +1811,78 @@ static void write_txpower(rtl8xxxu *r, unsigned chain, const uint16_t power[RTL8
     }
 }
 
+/**
+ * Tunes to @p channel as rtwn_set_chan() does: at 20 MHz, or at the joined network's 40 MHz on its primary channel,
+ * the radio on the channel between the primary and the secondary one (FreeBSD's rtwn_chan2centieee()), the transmit
+ * power of 40 MHz.
+ */
 static void set_chan(rtl8xxxu *r, uint8_t channel)
 {
     uint16_t power[RTL8XXXU_POWER_COUNT];
 
-    bool r88e = (r->chip & RTL8XXXU_CHIP_88E) != 0;
+    bool     r88e   = (r->chip & RTL8XXXU_CHIP_88E) != 0;
+    bool     bw40   = r->linked && r->link.bw40 && channel == r->link.primary;
+    bool     above  = r->link.sco == R92C_TXDW4_SCO_SCA;
+    unsigned center = bw40 ? r->link.center : channel;
 
-    // The transmit power for the channel.
+    // The transmit power for the channel, of its group by the channel between at 40 MHz, as FreeBSD's rtwn takes it.
     for(unsigned i = 0; i < r->ntxchains; i++)
     {
         if(r88e)
-            rtl8xxxu_r88e_tx_power(&r->rom88e, channel, power);
+            rtl8xxxu_r88e_tx_power(&r->rom88e, center, bw40, power);
         else
-            rtl8xxxu_tx_power(&r->rom, r->chip, r->board_type, r->regulatory, i, channel, power);
+            rtl8xxxu_tx_power(&r->rom, r->chip, r->board_type, r->regulatory, i, center, bw40, power);
 
         write_txpower(r, i, power);
     }
 
-    // 20 MHz.
-    write_1(r, R92C_BWOPMODE, read_1(r, R92C_BWOPMODE) | R92C_BWOPMODE_20MHZ);
-    bb_write(r, R92C_FPGA0_RFMOD, bb_read(r, R92C_FPGA0_RFMOD) & ~R92C_RFMOD_40MHZ);
-    bb_write(r, R92C_FPGA1_RFMOD, bb_read(r, R92C_FPGA1_RFMOD) & ~R92C_RFMOD_40MHZ);
+    rtl8xxxu_bw_regs regs = {
+        .bwopmode  = read_1(r, R92C_BWOPMODE),
+        .rfmod     = {bb_read(r, R92C_FPGA0_RFMOD), bb_read(r, R92C_FPGA1_RFMOD)},
+        .anaparam2 = r88e ? 0 : bb_read(r, R92C_FPGA0_ANAPARAM2),
+    };
 
-    if(!r88e) bb_write(r, R92C_FPGA0_ANAPARAM2, bb_read(r, R92C_FPGA0_ANAPARAM2) | R92C_FPGA0_ANAPARAM2_CBW20);
+    for(unsigned i = 0; i < R92C_MAX_CHAINS; i++) regs.chnlbw[i] = r->rf_chnlbw[i];
 
-    for(unsigned i = 0; i < r->nrxchains; i++)
-        rf_write(r, i, R92C_RF_CHNLBW,
-                 (r->rf_chnlbw[i] & ~0xFFFu) | channel | (r88e ? R88E_RF_CHNLBW_BW20 : R92C_RF_CHNLBW_BW20));
+    // At 40 MHz, rtwn_set_chan() sets the responses' subchannel, CCK's and OFDM's side bands too.
+    if(bw40)
+    {
+        regs.rrsr2      = read_1(r, R92C_RRSR + 2);
+        regs.cck0       = bb_read(r, R92C_CCK0_SYSTEM);
+        regs.lstf       = bb_read(r, R92C_OFDM1_LSTF);
+        regs.power_save = bb_read(r, R92C_FPGA0_POWER_SAVE);
+    }
+
+    rtl8xxxu_bw_set(&regs, r->chip, r->nrxchains, center, bw40, above);
+
+    write_1(r, R92C_BWOPMODE, regs.bwopmode);
+
+    if(bw40) write_1(r, R92C_RRSR + 2, regs.rrsr2);
+
+    bb_write(r, R92C_FPGA0_RFMOD, regs.rfmod[0]);
+    bb_write(r, R92C_FPGA1_RFMOD, regs.rfmod[1]);
+
+    if(bw40)
+    {
+        bb_write(r, R92C_CCK0_SYSTEM, regs.cck0);
+        bb_write(r, R92C_OFDM1_LSTF, regs.lstf);
+    }
+
+    if(!r88e) bb_write(r, R92C_FPGA0_ANAPARAM2, regs.anaparam2);
+
+    if(bw40) bb_write(r, R92C_FPGA0_POWER_SAVE, regs.power_save);
+
+    for(unsigned i = 0; i < r->nrxchains; i++) rf_write(r, i, R92C_RF_CHNLBW, regs.chnlbw[i]);
 
     r->channel = channel;
+
+    if(bw40)
+        trace(r,
+              "channel %u at 40 MHz, the secondary channel %s, the radio on channel %u: BWOPMODE %02X, RRSR %08X, "
+              "RFMOD %08X %08X, CCK0_SYSTEM %08X, OFDM1_LSTF %08X, 818h %08X, RF CHNLBW %05X",
+              channel, above ? "above" : "below", center, read_1(r, R92C_BWOPMODE), read_4(r, R92C_RRSR),
+              bb_read(r, R92C_FPGA0_RFMOD), bb_read(r, R92C_FPGA1_RFMOD), bb_read(r, R92C_CCK0_SYSTEM),
+              bb_read(r, R92C_OFDM1_LSTF), bb_read(r, R92C_FPGA0_POWER_SAVE), rf_read(r, 0, R92C_RF_CHNLBW));
 }
 
 /// Receiving: the interrupt copies each bulk IN transfer, deferred work takes its frames apart.
@@ -2405,6 +2448,10 @@ static void ra_init_92c(rtl8xxxu *r)
 
     write_1(r, R92C_INIDATA_RATE_SEL(R92C_MACID_BSS), r->link.max_rate);
 
+    if(r->link.bw40)
+        trace(r, "on the network's 40 MHz: frames received at 40 MHz; those sent at the firmware's rate go at 20 MHz, "
+                 "as FreeBSD's rtwn sends them");
+
     char fastest[16];
 
     rate_text(fastest, sizeof(fastest), r->link.max_rate);
@@ -2444,6 +2491,9 @@ static void ra_init_88e(rtl8xxxu *r)
 static void unlink_peer(rtl8xxxu *r)
 {
     r->linked = false;
+
+    // Back to 20 MHz on the channel.
+    if(r->link.bw40) set_chan(r, r->channel);
 
     if(r->timer >= 0)
     {
@@ -2497,7 +2547,10 @@ static int wifi_set_peer(void *context, const dos64_wifi_peer *peer)
     trace(r,
           "the access point %02X:%02X:%02X:%02X:%02X:%02X, AID %u, channel %u: %s%s, rates %07X, basic %03X, HT "
           "capabilities %04X, MCS %02X %02X",
-          b[0], b[1], b[2], b[3], b[4], b[5], peer->aid, peer->channel, r->link.ht ? "802.11n" : "802.11b and g",
+          b[0], b[1], b[2], b[3], b[4], b[5], peer->aid, peer->channel,
+          r->link.bw40 ? "802.11n at 40 MHz"
+          : r->link.ht ? "802.11n at 20 MHz"
+                       : "802.11b and g",
           r->link.qos ? " with QoS" : "", r->link.rates, r->link.basic, peer->ht.capabilities, peer->ht.mcs[0],
           peer->ht.mcs[1]);
 
@@ -2511,6 +2564,13 @@ static int wifi_set_peer(void *context, const dos64_wifi_peer *peer)
 
     r->avg_pwdb = -1;
     r->linked   = true;
+
+    // The network's 40 MHz, on its primary channel.
+    if(r->link.bw40)
+        set_chan(r, r->link.primary);
+    else if(peer->flags & DOS64_WIFI_PEER_40MHZ)
+        trace(r, "40 MHz told, without a secondary channel in the HT operation (%02X): on 20 MHz",
+              peer->ht_operation[1]);
 
     if(r->timer < 0) r->timer = dos64k_timer_add(CALIB_MS, calibrate, r->slot);
 
@@ -2565,8 +2625,9 @@ static void calibrate(void *slot)
 }
 
 /**
- * The rate data goes to the access point at: the RTL8188E's AMRR's choice; for the RTL8188C and RTL8192C, whose
- * firmware tells the host nothing of its choice, the fastest rate its rate adaptation is allowed.
+ * The rate data goes to the access point at: the RTL8188E's AMRR's choice, at 40 MHz on the network's 40; for the
+ * RTL8188C and RTL8192C, whose firmware tells the host nothing of its choice, the fastest rate its rate adaptation is
+ * allowed, at 20 MHz, as their frames go even on the network's 40 MHz.
  */
 static int wifi_get_rate(void *context, dos64_wifi_rate *rate)
 {
@@ -2577,9 +2638,11 @@ static int wifi_get_rate(void *context, dos64_wifi_rate *rate)
     unsigned index = r->chip & RTL8XXXU_CHIP_88E ? r->link.ladder[r->amrr.rate] : r->link.max_rate;
     bool     sgi   = index >= RTL8XXXU_RATE_MCS0 && r->link.short_gi;
 
-    rate->kbps  = rtl8xxxu_rate_kbps(index, false, sgi);
+    bool wide = index >= RTL8XXXU_RATE_MCS0 && r->link.bw40 && (r->chip & RTL8XXXU_CHIP_88E);
+
+    rate->kbps  = rtl8xxxu_rate_kbps(index, wide, sgi);
     rate->mcs   = index >= RTL8XXXU_RATE_MCS0 ? (uint8_t)(index - RTL8XXXU_RATE_MCS0) : DOS64_WIFI_NO_MCS;
-    rate->flags = sgi ? DOS64_WIFI_RATE_SHORT_GI : 0;
+    rate->flags = (uint8_t)((sgi ? DOS64_WIFI_RATE_SHORT_GI : 0) | (wide ? DOS64_WIFI_RATE_40MHZ : 0));
     return 0;
 }
 

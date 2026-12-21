@@ -273,7 +273,7 @@ TEST(Rtl8xxxuTxPower, Rtl8188cuChannel1)
 
     uint16_t power[RTL8XXXU_POWER_COUNT];
 
-    rtl8xxxu_tx_power(&rom, RTL8XXXU_CHIP_88C, R92C_BOARD_TYPE_DONGLE, 0, 0, 1, power);
+    rtl8xxxu_tx_power(&rom, RTL8XXXU_CHIP_88C, R92C_BOARD_TYPE_DONGLE, 0, 0, 1, false, power);
 
     // CCK: the table's 0, and the ROM's power.
     for(int i = 0; i <= 3; i++) EXPECT_EQ(power[i], 0x20) << i;
@@ -298,22 +298,31 @@ TEST(Rtl8xxxuTxPower, GroupsAndRegulatory)
     uint16_t power[RTL8XXXU_POWER_COUNT];
 
     // Channel 11 is in group 2; regulatory 1 takes the table's group 2.
-    rtl8xxxu_tx_power(&rom, RTL8XXXU_CHIP_88C, R92C_BOARD_TYPE_DONGLE, 1, 0, 11, power);
+    rtl8xxxu_tx_power(&rom, RTL8XXXU_CHIP_88C, R92C_BOARD_TYPE_DONGLE, 1, 0, 11, false, power);
     EXPECT_EQ(power[0], 0x10);  // CCK has no table's power but with regulatory 0.
     EXPECT_EQ(power[4], 0x04 + 0x10);
     EXPECT_EQ(power[12], 0x10);
 
     // Regulatory 2: the ROM's power alone.
-    rtl8xxxu_tx_power(&rom, RTL8XXXU_CHIP_88C, R92C_BOARD_TYPE_DONGLE, 2, 0, 11, power);
+    rtl8xxxu_tx_power(&rom, RTL8XXXU_CHIP_88C, R92C_BOARD_TYPE_DONGLE, 2, 0, 11, false, power);
+    EXPECT_EQ(power[4], 0x10);
+
+    // At 20 MHz the MCS take HT20's difference; at 40 MHz, HT40's power, and with regulatory 1 no table's power.
+    rom.ht20_tx_pwr_diff[2] = 0x03;
+    rtl8xxxu_tx_power(&rom, RTL8XXXU_CHIP_88C, R92C_BOARD_TYPE_DONGLE, 2, 0, 11, false, power);
+    EXPECT_EQ(power[12], 0x13);
+    rtl8xxxu_tx_power(&rom, RTL8XXXU_CHIP_88C, R92C_BOARD_TYPE_DONGLE, 2, 0, 11, true, power);
+    EXPECT_EQ(power[12], 0x10);
+    rtl8xxxu_tx_power(&rom, RTL8XXXU_CHIP_88C, R92C_BOARD_TYPE_DONGLE, 1, 0, 11, true, power);
     EXPECT_EQ(power[4], 0x10);
 
     // The RTL8188RU's own table.
-    rtl8xxxu_tx_power(&rom, RTL8XXXU_CHIP_88C, R92C_BOARD_TYPE_HIGHPA, 0, 0, 1, power);
+    rtl8xxxu_tx_power(&rom, RTL8XXXU_CHIP_88C, R92C_BOARD_TYPE_HIGHPA, 0, 0, 1, false, power);
     EXPECT_EQ(power[4], 0x08);
 
     // No more than 0x3F.
     rom.cck_tx_pwr[0][0] = 0x50;
-    rtl8xxxu_tx_power(&rom, RTL8XXXU_CHIP_88C, R92C_BOARD_TYPE_DONGLE, 0, 0, 1, power);
+    rtl8xxxu_tx_power(&rom, RTL8XXXU_CHIP_88C, R92C_BOARD_TYPE_DONGLE, 0, 0, 1, false, power);
     EXPECT_EQ(power[0], 0x3F);
 }
 
@@ -454,7 +463,7 @@ TEST(Rtl8xxxuTxPower88e, GroupsAndDifferences)
     uint16_t        power[RTL8XXXU_POWER_COUNT];
 
     // Channel 1, group 0: CCK's 2 Mbit/s 9 less.
-    rtl8xxxu_r88e_tx_power(&rom, 1, power);
+    rtl8xxxu_r88e_tx_power(&rom, 1, false, power);
     EXPECT_EQ(power[0], 0x20);
     EXPECT_EQ(power[1], 0x20 - 9);
     EXPECT_EQ(power[2], 0x20);
@@ -466,6 +475,13 @@ TEST(Rtl8xxxuTxPower88e, GroupsAndDifferences)
 
     // One stream: no power for MCS 8 to 15.
     for(int i = 20; i < RTL8XXXU_POWER_COUNT; i++) EXPECT_EQ(power[i], 0) << i;
+
+    // At 40 MHz, the MCS take HT40's power, without HT20's difference.
+    rtl8xxxu_r88e_tx_power(&rom, 1, true, power);
+
+    for(int i = 12; i < 20; i++) EXPECT_EQ(power[i], 0x18) << i;
+
+    EXPECT_EQ(power[4], 0x18 + 2);
 
     // The groups: channels 3 to 5, 6 to 8, 9 to 11, 12 and 13, and 14, which takes the group before's HT40.
     const struct
@@ -486,7 +502,7 @@ TEST(Rtl8xxxuTxPower88e, GroupsAndDifferences)
 
     for(const auto &g : groups)
     {
-        rtl8xxxu_r88e_tx_power(&rom, g.channel, power);
+        rtl8xxxu_r88e_tx_power(&rom, g.channel, false, power);
         EXPECT_EQ(power[0], 0x20 + g.group) << g.channel;
         EXPECT_EQ(power[4], 0x18 + (g.group == 5 ? 4 : g.group) + 2) << g.channel;
     }
@@ -501,7 +517,7 @@ TEST(Rtl8xxxuTxPower88e, Limits)
     rom.txpwr.cck_tx_pwr[0]  = 5;
     rom.txpwr.ht40_tx_pwr[0] = 0x3C;
 
-    rtl8xxxu_r88e_tx_power(&rom, 1, power);
+    rtl8xxxu_r88e_tx_power(&rom, 1, false, power);
 
     // CCK's 2 Mbit/s below 0 is the most, as rtwn's arithmetic makes it.
     EXPECT_EQ(power[0], 5);

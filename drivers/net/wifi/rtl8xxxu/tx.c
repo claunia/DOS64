@@ -238,6 +238,11 @@ size_t rtl8xxxu_tx_link_descriptor(uint8_t *descriptor, const uint8_t *frame, si
         if(rate_index >= RTL8XXXU_RATE_MCS0 && link->short_gi) txdw5 |= R92C_TXDW5_SGI;
     }
 
+    // At 40 MHz, FreeBSD's r92c_tx_set_ht40(): the frame's width and its secondary channel's side, at an MCS of the
+    // driver's; a frame at the firmware's rate stays without them, as FreeBSD's rtwn sends it, at 20 MHz.
+    if(link->bw40 && rate_index >= RTL8XXXU_RATE_MCS0)
+        txdw4 |= R92C_TXDW4_DATA_BW40 | SM(R92C_TXDW4_DATA_SCO, (uint32_t)link->sco);
+
     // The frame's sequence number; one without QoS has the chip's own.
     txdseq = (uint16_t)((frame[22] | frame[23] << 8) >> 4);
 

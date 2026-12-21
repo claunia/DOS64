@@ -87,9 +87,11 @@ TEST(Rtl8xxxuHt, CapabilitiesOfEachChip)
     uint16_t capabilities;
     uint8_t  ampdu, mcs[16];
 
-    // The RTL8188C: one stream, short GI at 20 MHz, every chain listening, A-MPDUs of 64 KiB 16 us apart.
+    // The RTL8188C: one stream, 40 MHz with DSSS and CCK, short GI at 20 and 40 MHz, every chain listening, A-MPDUs
+    // of 64 KiB 16 us apart.
     rtl8xxxu_ht_capabilities(RTL8XXXU_CHIP_88C, &capabilities, &ampdu, mcs);
-    EXPECT_EQ(capabilities, DOS64_WIFI_HT_SMPS_OFF | DOS64_WIFI_HT_SHORT_GI_20);
+    EXPECT_EQ(capabilities, DOS64_WIFI_HT_SMPS_OFF | DOS64_WIFI_HT_SHORT_GI_20 | DOS64_WIFI_HT_40MHZ |
+                                DOS64_WIFI_HT_SHORT_GI_40 | 0x1000);
     EXPECT_EQ(ampdu, 0x1F);
     EXPECT_EQ(mcs[0], 0xFF);
     EXPECT_EQ(mcs[1], 0x00);
@@ -420,4 +422,152 @@ TEST(Rtl8xxxu88e, ReportsOfFramesSent)
     EXPECT_EQ(stats.reports, 2u);
     EXPECT_EQ(stats.tx_acked, 1u);
     EXPECT_EQ(stats.tx_retried, 1u);
+}
+
+/// 40 MHz.
+
+namespace
+{
+
+/** An HT access point on channel @p channel of 40 MHz, its secondary channel above (1) or below (3), as joined. */
+dos64_wifi_peer peer_40mhz(uint8_t channel, uint8_t offset, uint16_t ht_capabilities)
+{
+    auto p = peer(true, 0xFF, 0xFF, ht_capabilities);
+
+    p.channel = channel;
+    p.flags |= DOS64_WIFI_PEER_40MHZ;
+    p.ht_operation[0] = channel;
+    p.ht_operation[1] = uint8_t(offset | 0x04);
+    return p;
+}
+
+}  // namespace
+
+TEST(Rtl8xxxu40Mhz, LinkOfANetworkOf40Mhz)
+{
+    rtl8xxxu_link link;
+
+    // The secondary channel above channel 6: the radio on channel 8; short GI of 40 MHz.
+    auto p = peer_40mhz(6, 1, DOS64_WIFI_HT_SHORT_GI_40);
+
+    ASSERT_TRUE(rtl8xxxu_link_init(&link, RTL8XXXU_CHIP_88C, &p));
+    EXPECT_TRUE(link.bw40);
+    EXPECT_EQ(link.sco, R92C_TXDW4_SCO_SCA);
+    EXPECT_EQ(link.primary, 6);
+    EXPECT_EQ(link.center, 8);
+    EXPECT_TRUE(link.short_gi);
+
+    // Below channel 11: on channel 9; short GI at 20 MHz alone is not 40's.
+    p = peer_40mhz(11, 3, DOS64_WIFI_HT_SHORT_GI_20);
+    ASSERT_TRUE(rtl8xxxu_link_init(&link, RTL8XXXU_CHIP_88E, &p));
+    EXPECT_TRUE(link.bw40);
+    EXPECT_EQ(link.sco, R92C_TXDW4_SCO_SCB);
+    EXPECT_EQ(link.center, 9);
+    EXPECT_FALSE(link.short_gi);
+
+    // Without the layer's 40 MHz, or without a secondary channel: 20 MHz.
+    p = peer_40mhz(6, 1, DOS64_WIFI_HT_SHORT_GI_40);
+    p.flags &= uint8_t(~DOS64_WIFI_PEER_40MHZ);
+    ASSERT_TRUE(rtl8xxxu_link_init(&link, RTL8XXXU_CHIP_88C, &p));
+    EXPECT_FALSE(link.bw40);
+    EXPECT_EQ(link.center, 6);
+    EXPECT_FALSE(link.short_gi);
+
+    p = peer_40mhz(6, 0, DOS64_WIFI_HT_SHORT_GI_40);
+    ASSERT_TRUE(rtl8xxxu_link_init(&link, RTL8XXXU_CHIP_88C, &p));
+    EXPECT_FALSE(link.bw40);
+}
+
+TEST(Rtl8xxxu40Mhz, MacidConfigWithShortGiOf40Mhz)
+{
+    // The RTL8192C at 40 MHz with short GI: MCS 0 to 15, the BSS's MAC ID with the short guard interval.
+    auto          p = peer_40mhz(6, 1, DOS64_WIFI_HT_SHORT_GI_40);
+    rtl8xxxu_link link;
+    uint8_t       command[5];
+    uint32_t      box;
+    uint16_t      ext;
+
+    ASSERT_TRUE(rtl8xxxu_link_init(&link, RTL8XXXU_CHIP_92C, &p));
+    rtl8xxxu_macid_config(R92C_MACID_BSS, rtl8xxxu_ra_mask(&link, false), link.short_gi, command);
+    rtl8xxxu_h2c(R92C_CMD_MACID_CONFIG, command, sizeof(command), &box, &ext);
+    EXPECT_EQ(rtl8xxxu_ra_mask(&link, false), 0x0FFFFFFFu);
+    EXPECT_EQ(box, 0xA00FFF86u);
+    EXPECT_EQ(ext, 0xFFFF);
+}
+
+TEST(Rtl8xxxu40Mhz, Registers)
+{
+    // Above: BWOPMODE's 20 MHz off, the responses' upper subchannel (1 << 5) with the low bits of the byte cleared,
+    // the baseband's 40 MHz, CCK's side band 0, OFDM's 1, the analog's 20 MHz off, 818h's 2, the RF's center channel.
+    rtl8xxxu_bw_regs regs = {};
+
+    regs.bwopmode   = 0x04 | 0x01;
+    regs.rrsr2      = 0xFF;
+    regs.rfmod[0]   = 0x03000000;
+    regs.rfmod[1]   = 0x03000000;
+    regs.cck0       = 0x00000010;
+    regs.lstf       = 0x00000C00;
+    regs.anaparam2  = R92C_FPGA0_ANAPARAM2_CBW20 | 0x1;
+    regs.power_save = 0x0C000001;
+    regs.chnlbw[0]  = 0x00007C06 | R92C_RF_CHNLBW_BW20;
+    regs.chnlbw[1]  = 0x00007C06 | R92C_RF_CHNLBW_BW20;
+
+    rtl8xxxu_bw_regs above = regs;
+
+    rtl8xxxu_bw_set(&above, RTL8XXXU_CHIP_92C, 2, 8, true, true);
+    EXPECT_EQ(above.bwopmode, 0x01);
+    EXPECT_EQ(above.rrsr2, 0x90 | 1 << 5);
+    EXPECT_EQ(above.rfmod[0], 0x03000001u);
+    EXPECT_EQ(above.rfmod[1], 0x03000001u);
+    EXPECT_EQ(above.cck0, 0x00000000u);
+    EXPECT_EQ(above.lstf, 0x00000400u);
+    EXPECT_EQ(above.anaparam2, 0x00000001u);
+    EXPECT_EQ(above.power_save, 0x08000001u);
+    EXPECT_EQ(above.chnlbw[0], 0x00007008u);
+    EXPECT_EQ(above.chnlbw[1], 0x00007008u);
+
+    // Below, on the RTL8188E: its analog register is left alone, one chain.
+    rtl8xxxu_bw_regs below = regs;
+
+    rtl8xxxu_bw_set(&below, RTL8XXXU_CHIP_88E, 1, 9, true, false);
+    EXPECT_EQ(below.rrsr2, 0x90 | 2 << 5);
+    EXPECT_EQ(below.cck0, 0x00000010u);
+    EXPECT_EQ(below.lstf, 0x00000800u);
+    EXPECT_EQ(below.anaparam2, regs.anaparam2);
+    EXPECT_EQ(below.power_save, 0x04000001u);
+    EXPECT_EQ(below.chnlbw[0], 0x00007009u);
+    EXPECT_EQ(below.chnlbw[1], regs.chnlbw[1]);
+
+    // Back to 20 MHz: BWOPMODE's 20 MHz, the baseband's 40 MHz off, the analog's 20 MHz, each chip's RF 20 MHz bits.
+    rtl8xxxu_bw_set(&above, RTL8XXXU_CHIP_92C, 2, 6, false, false);
+    EXPECT_EQ(above.bwopmode, 0x05);
+    EXPECT_EQ(above.rfmod[0], 0x03000000u);
+    EXPECT_EQ(above.anaparam2, R92C_FPGA0_ANAPARAM2_CBW20 | 0x1u);
+    EXPECT_EQ(above.chnlbw[0], 0x00007006u | R92C_RF_CHNLBW_BW20);
+
+    rtl8xxxu_bw_set(&below, RTL8XXXU_CHIP_88E, 1, 6, false, false);
+    EXPECT_EQ(below.chnlbw[0], 0x00007006u | R88E_RF_CHNLBW_BW20);
+}
+
+TEST(Rtl8xxxu40Mhz, DescriptorsAt40Mhz)
+{
+    auto          f = data_frame(true, 0);
+    auto          p = peer_40mhz(11, 3, DOS64_WIFI_HT_SHORT_GI_40);
+    rtl8xxxu_link link;
+    uint8_t       d[RTL8XXXU_TX_DESCRIPTOR];
+
+    // The RTL8188E at AMRR's MCS 7: 40 MHz, the secondary channel below, short GI.
+    ASSERT_TRUE(rtl8xxxu_link_init(&link, RTL8XXXU_CHIP_88E, &p));
+    rtl8xxxu_tx_link_descriptor(d, f.data(), f.size(), RTL8XXXU_CHIP_88E, &link, RTL8XXXU_RATE_MCS0 + 7, true);
+    EXPECT_EQ(le32(d + 16), 0x00000148u | R92C_TXDW4_DATA_BW40 | 2u << 20);
+    EXPECT_EQ(le32(d + 20), 0x0001FF53u);
+
+    // At a legacy rate, 20 MHz.
+    rtl8xxxu_tx_link_descriptor(d, f.data(), f.size(), RTL8XXXU_CHIP_88E, &link, RTL8XXXU_RATE_OFDM54, true);
+    EXPECT_EQ(le32(d + 16), 0x00000148u);
+
+    // The firmware's rate, on the RTL8188C: as FreeBSD's rtwn sends it, without the 40 MHz bits.
+    ASSERT_TRUE(rtl8xxxu_link_init(&link, RTL8XXXU_CHIP_88C, &p));
+    rtl8xxxu_tx_link_descriptor(d, f.data(), f.size(), RTL8XXXU_CHIP_88C, &link, -1, false);
+    EXPECT_EQ(le32(d + 16), 0x00000048u);
 }

@@ -64,8 +64,10 @@ void rtl8xxxu_ht_capabilities(uint32_t chip, uint16_t *capabilities, uint8_t *am
 {
     unsigned tx = rtl8xxxu_tx_chains(chip), rx = rtl8xxxu_rx_chains(chip);
 
-    // FreeBSD's rtwn: every chain listens (SM power save off), the short guard interval at 20 MHz.
-    *capabilities = DOS64_WIFI_HT_SMPS_OFF | DOS64_WIFI_HT_SHORT_GI_20;
+    // FreeBSD's rtwn: every chain listens (SM power save off), the short guard interval at 20 and 40 MHz; 40 MHz, as
+    // OpenBSD's rtwn declares it, with DSSS and CCK there (its IEEE80211_HTCAP_DSSSCCK40, 0x1000).
+    *capabilities =
+        DOS64_WIFI_HT_SMPS_OFF | DOS64_WIFI_HT_SHORT_GI_20 | DOS64_WIFI_HT_40MHZ | DOS64_WIFI_HT_SHORT_GI_40 | 0x1000;
 
     // A-MPDUs of 64 KiB with 16 microseconds between MPDUs, as FreeBSD's rtwn takes them: the chip hands each MPDU
     // on with a descriptor of its own, as urtwn_rxeof() walks them. The layer declines Block Ack, so none come yet.
@@ -142,11 +144,23 @@ bool rtl8xxxu_link_init(rtl8xxxu_link *link, uint32_t chip, const dos64_wifi_pee
         link->force_11b = true;
     }
 
-    link->short_gi = link->ht && (peer->ht.capabilities & DOS64_WIFI_HT_SHORT_GI_20);
-    link->qos      = (peer->flags & DOS64_WIFI_PEER_QOS) != 0;
-    link->slot     = peer->capabilities & 0x0400 ? 9 : 20;
-    link->primary  = peer->channel;
-    link->center   = peer->channel;
+    // 40 MHz, when the layer joined on it: the secondary channel above or below, the radio on the channel between.
+    unsigned offset = peer->ht_operation[1] & 3;
+
+    if(link->ht && (peer->flags & DOS64_WIFI_PEER_40MHZ) && (offset == 1 || offset == 3))
+    {
+        link->bw40 = true;
+        link->sco  = offset == 1 ? R92C_TXDW4_SCO_SCA : R92C_TXDW4_SCO_SCB;
+    }
+
+    // The short guard interval of the width used, when the access point takes it, as FreeBSD's r92c_init_ra().
+    link->short_gi =
+        link->ht && (peer->ht.capabilities & (link->bw40 ? DOS64_WIFI_HT_SHORT_GI_40 : DOS64_WIFI_HT_SHORT_GI_20));
+    link->qos     = (peer->flags & DOS64_WIFI_PEER_QOS) != 0;
+    link->slot    = peer->capabilities & 0x0400 ? 9 : 20;
+    link->primary = peer->channel;
+    link->center  = (uint8_t)(link->bw40 ? (link->sco == R92C_TXDW4_SCO_SCA ? peer->channel + 2 : peer->channel - 2)
+                                         : peer->channel);
 
     // AMRR's rates: the MCS on an HT network, as FreeBSD's rate control takes them, else the legacy ones.
     uint32_t ladder = link->ht ? link->rates & ~0xFFFu : link->rates;
@@ -305,4 +319,39 @@ int rtl8xxxu_amrr_choose(rtl8xxxu_amrr *amrr, unsigned count)
     if(enough || change) amrr->txcnt = amrr->retrycnt = 0;
 
     return change;
+}
+
+void rtl8xxxu_bw_set(rtl8xxxu_bw_regs *regs, uint32_t chip, unsigned chains, unsigned channel, bool bw40, bool above)
+{
+    bool r88e = (chip & RTL8XXXU_CHIP_88E) != 0;
+
+    if(!bw40)
+    {
+        regs->bwopmode |= R92C_BWOPMODE_20MHZ;
+        regs->rfmod[0] &= ~R92C_RFMOD_40MHZ;
+        regs->rfmod[1] &= ~R92C_RFMOD_40MHZ;
+
+        if(!r88e) regs->anaparam2 |= R92C_FPGA0_ANAPARAM2_CBW20;
+
+        for(unsigned i = 0; i < chains && i < R92C_MAX_CHAINS; i++)
+            regs->chnlbw[i] =
+                (regs->chnlbw[i] & ~0xFFFu) | channel | (r88e ? R88E_RF_CHNLBW_BW20 : R92C_RF_CHNLBW_BW20);
+
+        return;
+    }
+
+    regs->bwopmode &= (uint8_t)~R92C_BWOPMODE_20MHZ;
+    regs->rrsr2 = (uint8_t)((regs->rrsr2 & ~0x6F) | (above ? 1 : 2) << 5);
+    regs->rfmod[0] |= R92C_RFMOD_40MHZ;
+    regs->rfmod[1] |= R92C_RFMOD_40MHZ;
+
+    // CCK's side band, and the OFDM's.
+    regs->cck0 = (regs->cck0 & ~0x00000010u) | (uint32_t)(above ? 0 : 1) << 4;
+    regs->lstf = (regs->lstf & ~0x00000C00u) | (uint32_t)(above ? 1 : 2) << 10;
+
+    if(!r88e) regs->anaparam2 &= ~R92C_FPGA0_ANAPARAM2_CBW20;
+
+    regs->power_save = (regs->power_save & ~0x0C000000u) | (uint32_t)(above ? 2 : 1) << 26;
+
+    for(unsigned i = 0; i < chains && i < R92C_MAX_CHAINS; i++) regs->chnlbw[i] = (regs->chnlbw[i] & ~0xFFFu) | channel;
 }

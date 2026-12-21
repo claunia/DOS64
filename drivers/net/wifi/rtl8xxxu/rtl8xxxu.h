@@ -126,18 +126,20 @@ extern "C"
     bool rtl8xxxu_firmware_parse(const uint8_t *data, size_t size, rtl8xxxu_firmware *firmware);
 
     /**
-     * The transmit power of each rate for RF chain @p chain on 2.4 GHz channel @p channel, at 20 MHz, as
-     * rtwn_r92c_get_txpower() reckons it from the ROM and the vendor's tables.
+     * The transmit power of each rate for RF chain @p chain on 2.4 GHz channel @p channel, the center one at 40 MHz,
+     * at 20 MHz or with @p bw40 at 40, as rtwn_r92c_get_txpower() reckons it from the ROM and the vendor's tables.
      */
     void rtl8xxxu_tx_power(const struct r92c_rom *rom, uint32_t chip, uint8_t board_type, uint8_t regulatory,
-                           unsigned chain, unsigned channel, uint16_t power[RTL8XXXU_POWER_COUNT]);
+                           unsigned chain, unsigned channel, bool bw40, uint16_t power[RTL8XXXU_POWER_COUNT]);
 
     /**
-     * The RTL8188E's transmit power of each rate on 2.4 GHz channel @p channel, at 20 MHz, as rtwn_r88e_get_txpower()
-     * reckons it from the ROM's six channel groups: CCK's 2 Mbit/s 9 less, OFDM's and the MCS's from HT40's with the
-     * ROM's signed differences. MCS 8 to 15, which one stream does not send, stay 0.
+     * The RTL8188E's transmit power of each rate on 2.4 GHz channel @p channel, at 20 MHz or with @p bw40 at 40, as
+     * rtwn_r88e_get_txpower() reckons it from the ROM's six channel groups: CCK's 2 Mbit/s 9 less, OFDM's and the
+     * MCS's from HT40's with the ROM's signed differences, HT20's at 20 MHz. MCS 8 to 15, which one stream does not
+     * send, stay 0.
      */
-    void rtl8xxxu_r88e_tx_power(const struct r88e_rom *rom, unsigned channel, uint16_t power[RTL8XXXU_POWER_COUNT]);
+    void rtl8xxxu_r88e_tx_power(const struct r88e_rom *rom, unsigned channel, bool bw40,
+                                uint16_t power[RTL8XXXU_POWER_COUNT]);
 
     /** A frame received, as the receive descriptor tells it. */
     typedef struct
@@ -290,8 +292,8 @@ extern "C"
     uint32_t rtl8xxxu_rate_kbps(unsigned rate_index, bool bw40, bool short_gi);
 
     /**
-     * The chip's HT capabilities, as dos64_wifi_ht takes them: every chain listening, the short guard interval at
-     * 20 MHz, A-MPDUs of 64 KiB, MCS 0 to 7 for each receive chain, and the streams sent when they are fewer.
+     * The chip's HT capabilities, as dos64_wifi_ht takes them: every chain listening, 40 MHz, the short guard interval
+     * at 20 and 40 MHz, A-MPDUs of 64 KiB, MCS 0 to 7 for each receive chain, and the streams sent when they are fewer.
      */
     void rtl8xxxu_ht_capabilities(uint32_t chip, uint16_t *capabilities, uint8_t *ampdu, uint8_t mcs[16]);
 
@@ -302,10 +304,12 @@ extern "C"
         bool     qos;        ///< QoS data frames, and the network's EDCA parameters.
         bool     short_gi;   ///< The short guard interval, which both take at the width used.
         bool     force_11b;  ///< The RTL8188E's 802.11b mode with an access point of 802.11b's rates alone.
+        bool     bw40;       ///< On the network's 40 MHz.
+        uint8_t  sco;        ///< At 40 MHz, the secondary channel: R92C_TXDW4_SCO_SCA above, R92C_TXDW4_SCO_SCB below.
         uint8_t  mode;       ///< The rate adaptation's mode, R92C_RAID_*.
         uint8_t  slot;       ///< The slot time in microseconds: 9 when the access point uses the short slot, else 20.
         uint8_t  primary;    ///< The channel.
-        uint8_t  center;     ///< The channel the radio is tuned to.
+        uint8_t  center;     ///< The channel the radio is tuned to: at 40 MHz, the one between both.
         uint32_t rates;      ///< The rates both have, by rate index: bits 0-11 legacy, 12-27 MCS 0-15.
         uint32_t basic;      ///< The basic rates.
         uint8_t  max_rate;   ///< The fastest rate index of the rates, and of the basic ones.
@@ -362,6 +366,31 @@ extern "C"
      */
     int rtl8xxxu_amrr_choose(rtl8xxxu_amrr *amrr, unsigned count);
 
+    /** The registers rtwn_set_chan() changes for the width: their values read, then those to write. */
+    typedef struct
+    {
+        uint8_t  bwopmode;    ///< R92C_BWOPMODE.
+        uint8_t  rrsr2;       ///< R92C_RRSR's third byte, its subchannel of responses.
+        uint32_t rfmod[2];    ///< R92C_FPGA0_RFMOD and R92C_FPGA1_RFMOD.
+        uint32_t cck0;        ///< R92C_CCK0_SYSTEM, CCK's side band.
+        uint32_t lstf;        ///< R92C_OFDM1_LSTF.
+        uint32_t anaparam2;   ///< R92C_FPGA0_ANAPARAM2, but the RTL8188E's.
+        uint32_t power_save;  ///< R92C_FPGA0_POWER_SAVE (0x818).
+        uint32_t
+            chnlbw[R92C_MAX_CHAINS];  ///< R92C_RF_CHNLBW of each receive chain: as read at start-up, then to write.
+    } rtl8xxxu_bw_regs;
+
+    /**
+     * Sets @p regs for channel @p channel, as rtwn_set_chan() does: at 20 MHz, BWOPMODE's 20 MHz, the baseband's
+     * 40 MHz off, the analog's 20 MHz but on the RTL8188E, and the RF's channel of 20 MHz; with @p bw40, at 40 MHz
+     * on the channel between the primary and the secondary channel, above the primary with @p above: BWOPMODE's
+     * 20 MHz off, the responses' subchannel, the baseband's 40 MHz, CCK's side band, the OFDM's, the analog's 20 MHz
+     * off but on the RTL8188E, and the RF's channel without its 20 MHz bits. FreeBSD's rtwn tunes the RF to the channel
+     * between, where OpenBSD's leaves an "XXX center freq!".
+     */
+    void rtl8xxxu_bw_set(rtl8xxxu_bw_regs *regs, uint32_t chip, unsigned chains, unsigned channel, bool bw40,
+                         bool above);
+
     /** The TID of a QoS data frame, 0 for any other frame. */
     unsigned rtl8xxxu_tx_tid(const uint8_t *frame, size_t length);
 
@@ -373,8 +402,8 @@ extern "C"
      * as urtwn_tx_fill_desc() and FreeBSD's r92c_fill_tx_desc() do: the BSS's MAC ID, the queue of its TID, the link's
      * rate adaptation mode, and its QoS or the chip's sequence numbers. With @p rate_index -1, the firmware's rate
      * adaptation chooses its rate (the RTL8188C and RTL8192C); else the frame goes at that rate, the short guard
-     * interval for an MCS when the link has it, with the RTL8188E's report of it sent when @p report. Returns
-     * RTL8XXXU_TX_DESCRIPTOR.
+     * interval for an MCS when the link has it, at 40 MHz on a link of 40 MHz, with the RTL8188E's report of it sent
+     * when @p report. Returns RTL8XXXU_TX_DESCRIPTOR.
      */
     size_t rtl8xxxu_tx_link_descriptor(uint8_t *descriptor, const uint8_t *frame, size_t length, uint32_t chip,
                                        const rtl8xxxu_link *link, int rate_index, bool report);

@@ -204,7 +204,7 @@ bool rtl8xxxu_firmware_parse(const uint8_t *data, size_t size, rtl8xxxu_firmware
 }
 
 void rtl8xxxu_tx_power(const struct r92c_rom *rom, uint32_t chip, uint8_t board_type, uint8_t regulatory,
-                       unsigned chain, unsigned channel, uint16_t power[RTL8XXXU_POWER_COUNT])
+                       unsigned chain, unsigned channel, bool bw40, uint16_t power[RTL8XXXU_POWER_COUNT])
 {
     const rtl8xxxu_txpwr *base;
     unsigned              group;
@@ -235,13 +235,16 @@ void rtl8xxxu_tx_power(const struct r92c_rom *rom, uint32_t chip, uint8_t board_
         {
             power[ridx] = base->pwr[0][ridx];
 
-            // The vendor's limits, at 20 MHz.
-            uint16_t max = (rom->ht20_max_pwr[group] >> (chain * 4)) & 0x0F;
+            // The vendor's limits, at 20 or 40 MHz.
+            uint16_t max = ((bw40 ? rom->ht40_max_pwr[group] : rom->ht20_max_pwr[group]) >> (chain * 4)) & 0x0F;
 
             if(power[ridx] > max) power[ridx] = max;
         }
         else if(regulatory == 1)
-            power[ridx] = base->pwr[group][ridx];
+        {
+            // The channel group's, at 20 MHz alone.
+            if(!bw40) power[ridx] = base->pwr[group][ridx];
+        }
         else if(regulatory != 2)
             power[ridx] = base->pwr[0][ridx];
     }
@@ -276,9 +279,12 @@ void rtl8xxxu_tx_power(const struct r92c_rom *rom, uint32_t chip, uint8_t board_
         if(power[ridx] > R92C_MAX_TX_PWR) power[ridx] = R92C_MAX_TX_PWR;
     }
 
-    // Each MCS's power: HT40's, corrected for HT20.
-    diff = (rom->ht20_tx_pwr_diff[group] >> (chain * 4)) & 0x0F;
-    htpow += diff;
+    // Each MCS's power: HT40's, corrected for HT20 at 20 MHz.
+    if(!bw40)
+    {
+        diff = (rom->ht20_tx_pwr_diff[group] >> (chain * 4)) & 0x0F;
+        htpow += diff;
+    }
 
     for(unsigned ridx = RTL8XXXU_RATE_MCS0; ridx < RTL8XXXU_POWER_COUNT; ridx++)
     {
@@ -291,7 +297,8 @@ void rtl8xxxu_tx_power(const struct r92c_rom *rom, uint32_t chip, uint8_t board_
 /** RTWN_SIGN4TO8(): a signed 4-bit difference, to 8 bits. */
 static int8_t sign4to8(unsigned value) { return (int8_t)(value & 0x08 ? value | 0xF0 : value); }
 
-void rtl8xxxu_r88e_tx_power(const struct r88e_rom *rom, unsigned channel, uint16_t power[RTL8XXXU_POWER_COUNT])
+void rtl8xxxu_r88e_tx_power(const struct r88e_rom *rom, unsigned channel, bool bw40,
+                            uint16_t power[RTL8XXXU_POWER_COUNT])
 {
     unsigned group;
     uint8_t  cckpow, htpow, ofdmpow;
@@ -337,9 +344,12 @@ void rtl8xxxu_r88e_tx_power(const struct r88e_rom *rom, unsigned channel, uint16
         if(power[ridx] > R92C_MAX_TX_PWR) power[ridx] = R92C_MAX_TX_PWR;
     }
 
-    // Each MCS's power, of one stream at 20 MHz: HT40's, and HT20's difference.
-    diff  = sign4to8(MS(rom->txpwr.ht20_ofdm_tx_pwr_diff, R88E_ROM_TXPWR_HT20_DIFF));
-    htpow = (uint8_t)(htpow + diff);
+    // Each MCS's power, of one stream: HT40's, and HT20's difference at 20 MHz.
+    if(!bw40)
+    {
+        diff  = sign4to8(MS(rom->txpwr.ht20_ofdm_tx_pwr_diff, R88E_ROM_TXPWR_HT20_DIFF));
+        htpow = (uint8_t)(htpow + diff);
+    }
 
     for(unsigned ridx = RTL8XXXU_RATE_MCS0; ridx < RTL8XXXU_RATE_MCS0 + 8; ridx++)
     {
