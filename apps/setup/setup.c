@@ -702,6 +702,9 @@ static bool install_system(setup_state *s, progress_state *state, const install_
 
     install_status status = install_packages(&job, &s->packages);
 
+    // The first start runs CONFIGURE, from AUTOEXEC.BAT, while \1STBOOT is there.
+    if(status == INSTALL_OK) status = install_first_boot(&job);
+
     // What was copied is written, even when Setup stops.
     if(!close_volume(volume, cache) && status == INSTALL_OK) status = INSTALL_WRITE_ERROR;
 

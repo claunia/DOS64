@@ -65,6 +65,12 @@ extern "C"
 /// The public keys that sign the repository, on the source.
 #define INSTALL_KEYS "DOS64\\PKGKEYS"
 
+/// The file whose presence makes the first start of the DOS64 installed run CONFIGURE, in the root, and the line of
+/// AUTOEXEC.BAT that runs it, which CONFIGURE takes out with the file once it is left.
+#define INSTALL_FIRST_BOOT      "1STBOOT"
+#define INSTALL_FIRST_BOOT_LINE "IF EXIST C:\\1STBOOT CONFIGURE"
+#define INSTALL_AUTOEXEC        "AUTOEXEC.BAT"
+
 /// The most packages SETUP offers.
 #define INSTALL_MAX_COMPONENTS 32
 
@@ -204,6 +210,13 @@ extern "C"
 
     /** Copies the source's file @p from to @p to on the job's volume, making the directories it is in. */
     install_status install_file(install_job *job, const char *from, const char *to);
+
+    /**
+     * Prepares the first start of the DOS64 installed on the job's volume: AUTOEXEC.BAT, made when there is none, gets
+     * INSTALL_FIRST_BOOT_LINE at its end, unless it names INSTALL_FIRST_BOOT already, and INSTALL_FIRST_BOOT is made in
+     * the root. CONFIGURE, run by that line while the file is there, takes both away when it is left.
+     */
+    install_status install_first_boot(install_job *job);
 
     /** A sentence telling what @p status means. */
     const char *install_message(install_status status);

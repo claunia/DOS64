@@ -716,6 +716,45 @@ TEST_P(SetupInstallOn, OverAnInstallation)
     EXPECT_TRUE(GetParam() == LAYOUT_EXFAT ? fsck_exfat_clean(part) : fsck_fat_clean(part));
 }
 
+TEST_P(SetupInstallOn, FirstBoot)
+{
+    Source source;
+    Read   read(source);
+
+    ASSERT_EQ(read.status, INSTALL_OK) << read.failed;
+    chosen_only(&read.set, {"DOS64"});
+
+    Installed disk(GetParam() == LAYOUT_FAT32 ? 80 : 40, GetParam());
+
+    ASSERT_EQ(disk.run(source, &read.set), INSTALL_OK);
+
+    VolumeSource from(source.volume);
+    install_job  job{};
+    fs_volume   *system = mount_any(&disk.system_device);
+
+    job.source = &from.source;
+    job.volume = system;
+
+    // A new installation: AUTOEXEC.BAT made, with the line, and the marker.
+    ASSERT_EQ(install_first_boot(&job), INSTALL_OK);
+    EXPECT_EQ(get(system, "AUTOEXEC.BAT"), "@ECHO OFF\r\nIF EXIST C:\\1STBOOT CONFIGURE\r\n");
+    EXPECT_NE(get(system, "1STBOOT"), "(missing)");
+
+    // Once is enough.
+    ASSERT_EQ(install_first_boot(&job), INSTALL_OK);
+    EXPECT_EQ(get(system, "AUTOEXEC.BAT"), "@ECHO OFF\r\nIF EXIST C:\\1STBOOT CONFIGURE\r\n");
+
+    // A drive that keeps its files keeps its AUTOEXEC.BAT's lines, the last one ended, and the line goes after them.
+    ASSERT_TRUE(put(system, "AUTOEXEC.BAT", "@ECHO OFF\r\nPROMPT $P$G"));
+    ASSERT_EQ(install_first_boot(&job), INSTALL_OK);
+    EXPECT_EQ(get(system, "AUTOEXEC.BAT"), "@ECHO OFF\r\nPROMPT $P$G\r\nIF EXIST C:\\1STBOOT CONFIGURE\r\n");
+    fs_unmount(system);
+
+    Image part = disk.disk.extract(disk.plan.system.first, disk.plan.system.sectors);
+
+    EXPECT_TRUE(GetParam() == LAYOUT_EXFAT ? fsck_exfat_clean(part) : fsck_fat_clean(part));
+}
+
 INSTANTIATE_TEST_SUITE_P(FileSystems, SetupInstallOn, ::testing::Values(LAYOUT_FAT16, LAYOUT_FAT32, LAYOUT_EXFAT),
                          [](const auto &info)
                          {

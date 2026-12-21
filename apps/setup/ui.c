@@ -1163,19 +1163,19 @@ static int finished(ui *u, bool ok, bool stopped)
 
     char text[600];
 
-    snprintf(text, sizeof(text),
-             "Setup has installed DOS64 on %s.%s\n\n"
-             "  \x07 Remove any CD or floppy disk from its drive, then press ENTER to restart the computer and start "
-             "DOS64 from the disk.%s",
-             setup_disk_name(s, s->disk),
-             !s->boot_entry_failed ? ""
-             : s->loader_own
-                 ? " The firmware refused its boot entry: start DOS64 from the firmware's boot menu, choosing the file "
-                   "\\EFI\\DOS64\\BOOTX64.EFI, as the disk's \\EFI\\BOOT holds another system's loader."
-                 : " The firmware refused its boot entry: it starts DOS64 from the disk when no other boot entry does.",
-             restart_only
-                 ? "\n\n  \x07 The drive letters follow the disk's new partition table when DOS64 starts again."
-                 : "\n\n  \x07 To go back to DOS64 without restarting, press F3.");
+    snprintf(
+        text, sizeof(text),
+        "Setup has installed DOS64 on %s.%s\n\n"
+        "  \x07 Remove DOS64's DVD or USB stick, and any floppy disk, then press ENTER to restart the computer and "
+        "start DOS64 from the disk. It first runs CONFIGURE, to set DOS64 up for this computer.%s",
+        setup_disk_name(s, s->disk),
+        !s->boot_entry_failed ? ""
+        : s->loader_own
+            ? " The firmware refused its boot entry: start DOS64 from the firmware's boot menu, choosing the file "
+              "\\EFI\\DOS64\\BOOTX64.EFI, as the disk's \\EFI\\BOOT holds another system's loader."
+            : " The firmware refused its boot entry: it starts DOS64 from the disk when no other boot entry does.",
+        restart_only ? "\n\n  \x07 The drive letters follow the disk's new partition table when DOS64 starts again."
+                     : "\n\n  \x07 To go back to DOS64 without restarting, press F3.");
     paragraph(u, 5, text, u->normal);
 
     for(;;)

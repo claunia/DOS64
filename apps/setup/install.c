@@ -22,6 +22,7 @@
  * volume.
  */
 
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1103,6 +1104,108 @@ install_status install_file(install_job *job, const char *from, const char *to)
     if(status == INSTALL_OK && d->flush && d->flush(job->volume) != FS_OK) status = fail(job, to, INSTALL_WRITE_ERROR);
 
     return status;
+}
+
+/** Writes @p length bytes of @p data as the file @p path of the volume, in place of the one there. */
+static bool put_file(fs_volume *volume, const char *path, const char *data, size_t length)
+{
+    void *file = volume_create(volume, path);
+
+    if(!file) return false;
+
+    bool ok = volume_write(file, data, length);
+
+    return volume_finish(file) && ok;
+}
+
+/** Whether @p text, of @p length bytes, holds @p word, without regard to ASCII's case. */
+static bool holds_folded(const char *text, size_t length, const char *word)
+{
+    size_t n = strlen(word);
+
+    for(size_t i = 0; i + n <= length; i++)
+    {
+        size_t j = 0;
+
+        while(j < n && tolower((unsigned char)text[i + j]) == tolower((unsigned char)word[j])) j++;
+
+        if(j == n) return true;
+    }
+
+    return false;
+}
+
+install_status install_first_boot(install_job *job)
+{
+    fs_volume *volume = job->volume;
+    char      *old    = NULL;
+    size_t     length = 0;
+    void      *file   = volume_open(volume, INSTALL_AUTOEXEC);
+
+    job->failed[0] = '\0';
+
+    // The AUTOEXEC.BAT a drive that keeps its files has already.
+    if(file)
+    {
+        char   buffer[4096];
+        size_t done;
+
+        while(volume_read(file, buffer, sizeof(buffer), &done) && done)
+        {
+            char *grown = realloc(old, length + done + 1);
+
+            if(!grown)
+            {
+                free(old);
+                volume_close(file);
+                return INSTALL_NO_MEMORY;
+            }
+
+            old = grown;
+            memcpy(old + length, buffer, done);
+            length += done;
+        }
+
+        volume_close(file);
+    }
+
+    // Its line goes at the end, once: a file that has it already, from an installation before, keeps it as it is.
+    size_t size = length + sizeof("@ECHO OFF\r\n") + sizeof(INSTALL_FIRST_BOOT_LINE "\r\n") + 2;
+    char  *text = malloc(size);
+    size_t used = 0;
+
+    if(!text)
+    {
+        free(old);
+        return INSTALL_NO_MEMORY;
+    }
+
+    if(old) memcpy(text, old, length);
+
+    used = length;
+
+    if(!old) used += (size_t)snprintf(text + used, size - used, "@ECHO OFF\r\n");
+
+    if(!holds_folded(text, used, INSTALL_FIRST_BOOT))
+    {
+        if(used && text[used - 1] != '\n') used += (size_t)snprintf(text + used, size - used, "\r\n");
+
+        used += (size_t)snprintf(text + used, size - used, "%s\r\n", INSTALL_FIRST_BOOT_LINE);
+    }
+
+    static const char marker[] = "DOS64 runs CONFIGURE when it starts while this file is here.\r\n";
+
+    bool ok = put_file(volume, INSTALL_AUTOEXEC, text, used) &&
+              put_file(volume, INSTALL_FIRST_BOOT, marker, sizeof(marker) - 1);
+
+    free(text);
+    free(old);
+
+    const fs_driver *d = volume->driver;
+
+    if(ok && d->flush && d->flush(volume) != FS_OK) ok = false;
+
+    return ok ? INSTALL_OK : fail(job, INSTALL_AUTOEXEC, INSTALL_WRITE_ERROR);
 }
 
 const char *install_message(install_status status)
