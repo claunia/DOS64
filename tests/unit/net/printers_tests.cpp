@@ -163,8 +163,32 @@ TEST_F(Printers, RemovingAPrinterPrintsItsJob)
     EXPECT_EQ(printers_remove(0), -DOS64_E_INVALID_DRIVE);
 }
 
-TEST_F(Printers, AFailedWriteIsTheWritesError)
+TEST_F(Printers, AFailedWriteIsTheWritesErrorAndEndsTheJob)
 {
     server.fail = -DOS64_E_NOT_READY;
     EXPECT_EQ(print("lost"), -DOS64_E_NOT_READY);
+    EXPECT_FALSE(server.open);
+
+    // The next write begins a job of its own.
+    server.fail = 0;
+    EXPECT_EQ(print("again"), 5);
+    ASSERT_EQ(server.jobs.size(), 2u);
+    EXPECT_EQ(server.jobs[1], "again");
+    EXPECT_TRUE(server.open);
+}
+
+TEST_F(Printers, AShareNameTooLongIsRefused)
+{
+    std::string unc = "\\\\HOST\\" + std::string(260, 'P');
+
+    EXPECT_EQ(printers_add(1, unc.c_str(), &ops), -DOS64_E_INVALID_PARAMETER);
+    EXPECT_FALSE(printers_network(1, nullptr, 0));
+
+    unc.resize(259);
+    EXPECT_EQ(printers_add(1, unc.c_str(), &ops), 0);
+
+    char back[260];
+
+    EXPECT_TRUE(printers_network(1, back, sizeof(back)));
+    EXPECT_EQ(unc, back);
 }

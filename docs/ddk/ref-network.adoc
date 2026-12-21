@@ -678,8 +678,12 @@ Description::
 The `dos64k_redirector_register` function makes the driver the network redirector, the driver that gives servers' shares
 drive letters and printers, as SMB.SYS does. NET's system calls, from `DOS64_SYS_NET_USE` to `DOS64_SYS_NET_PASSWORD`,
 then go to `handler`; without a redirector they fail with `DOS64_E_NO_REDIRECTOR`, which NET explains. `name`, as
-`"SMB"`, names the redirector; the kernel keeps the pointer. There is one redirector, and it is never taken away: the
-driver stays loaded.
+`"SMB"`, names the redirector in the kernel log, which says which driver became the redirector and which was refused;
+the kernel keeps the pointer.
+
+There is one redirector, and it is for good: DOS64 never unloads a driver, so there is no function to undo the call.
+A driver calls it last in `DriverEntry`, when nothing else can make it fail: a driver that returned an error after it
+would be unloaded while the kernel still called it.
 
 The handler is called with `context`, the call's number in `number` and its arguments in `args`, as the program gave
 them, in the program's system call: an argument that points to memory points to the program's, which the driver reaches
@@ -782,10 +786,11 @@ Description::
 +
 --
 The `dos64k_network_drive_add` function gives a share a drive letter, as NET USE does: drive `index`, 0 for A:, or the
-highest free letter when `index` is negative, as NET USE * does. `unc` is the share's name, as `\\SERVER\SHARE`, which
-`dos64k_network_drive` and the drive list give. `volume` is the share as a volume of the kernel's file system interface,
-which the kernel's file calls on the drive go through: that interface is the kernel's own, not this book's, and a
-redirector is built with it, as SMB.SYS is.
+highest free letter up to `LASTDRIVE=` when `index` is negative, as NET USE * does; that search leaves alone the letter
+of a disk taken away without being removed safely, which may come back. `unc` is the share's name, as `\\SERVER\SHARE`,
+which `dos64k_network_drive` and the drive list give. `volume` is the share as a volume of the kernel's file system
+interface, which the kernel's file calls on the drive go through: that interface is the kernel's own, not this book's,
+and a redirector is built with it, as SMB.SYS is.
 
 When the drive goes, with `dos64k_network_drive_remove`, and its last file is closed, the kernel unmounts the volume:
 the redirector's unmount, where it ends its connection to the server, and frees what the volume held.
@@ -795,9 +800,10 @@ Returns::
 The drive: 0 for A:.
 
 Errors::
-`DOS64_E_INVALID_PARAMETER` for an `index` past Z:, a NULL `unc` or `volume`; `DOS64_E_ALREADY_ASSIGNED` when the letter
-is in use, is A: or B:, or no letter is free, or `unc` is 512 bytes or longer; `DOS64_E_NO_MEMORY` when the kernel
-cannot take the volume.
+`DOS64_E_INVALID_PARAMETER` for a NULL `unc` or `volume`, or a `unc` of 512 bytes or longer; `DOS64_E_INVALID_DRIVE`
+for A:, B: or a letter past the last that `LASTDRIVE=` of `CONFIG.SYS` gives; `DOS64_E_ALREADY_ASSIGNED` when the
+letter is in use; `DOS64_E_NO_MORE_FILES` when a negative `index` finds no letter free, as DOS answered; and
+`DOS64_E_NO_MEMORY` when the kernel cannot take the volume.
 
 See Also::
 `dos64k_network_drive_remove`, `dos64k_network_drive`, `dos64k_redirector_register`
@@ -955,8 +961,8 @@ The kernel decides what a job holds and when it ends, as the redirector of DOS d
 printed, giving `begin` the printing program's name, then sends the printer's setup string, if a program set one, then
 what is printed: in text mode, DOS's default, with tabs turned into blanks to the next column of eight. A job ends when
 the handle that printed it is closed, when the program that printed ends while jobs are separate (DOS's default), or
-when it is flushed, by a program or as the printer is disconnected. The `dos64_network_printer` at `printer` has these
-fields:
+when it is flushed, by a program or as the printer is disconnected. It also ends when `write` fails, with what the
+server took, so that the next byte printed begins a new job. The `dos64_network_printer` at `printer` has these fields:
 
 [cols="1,3"]
 |===
@@ -967,13 +973,13 @@ fields:
 
 |`write`
 |Adds the `length` bytes at `data` to the job: how many it took, which the kernel follows with the rest, or a negated
-`DOS64_E_*` code. Taking none is a write fault.
+`DOS64_E_*` code, which the program's write gives. Taking none is a write fault. Either way the kernel calls `end`.
 
 |`end`
 |Ends the job, which the server then prints.
 |===
 
-The kernel copies the three functions and the share's name, up to 259 bytes: `printer` and `unc` need not stay valid.
+The kernel copies the three functions and the share's name: `printer` and `unc` need not stay valid.
 The setup string and the mode stay the printer's, as programs set them, when the share changes.
 --
 
@@ -981,8 +987,8 @@ Returns::
 0.
 
 Errors::
-`DOS64_E_INVALID_PARAMETER` for an `index` other than 0 to 2, a NULL `unc` or `printer`, or a NULL function in it;
-`DOS64_E_ALREADY_ASSIGNED` when the printer is a network printer already.
+`DOS64_E_INVALID_PARAMETER` for an `index` other than 0 to 2, a NULL `unc` or `printer`, a NULL function in it, or a
+`unc` of 260 bytes or longer; `DOS64_E_ALREADY_ASSIGNED` when the printer is a network printer already.
 
 See Also::
 `dos64k_network_printer_remove`, `dos64k_network_printer`, `dos64k_redirector_register`

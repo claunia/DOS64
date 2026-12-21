@@ -102,13 +102,18 @@ sessions. /UNLIMITED is accepted for NET SHARE and ignored.
 Errors are shown with their numbers, as the Network Client and LAN Manager
 showed them: 53 when the server cannot be found, 65 when it refuses the
 user or password, 67 when the share does not exist, 85 when the drive
-letter is in use; 2118, 2116, 2310, 1215 and 2121 for shares, 2224, 2221,
-1315 and 2245 for accounts.
+letter is in use, 15 when it is A:, B: or past LASTDRIVE, and 18 when
+NET USE * finds no letter free up to LASTDRIVE; 2118, 2116, 2310, 1215
+and 2121 for shares, 2224, 2221, 1315 and 2245 for accounts.
 
 Exit codes:
   0  Done.
   1  An error, a wrong parameter, or NET alone (which lists the commands).
-  2  NET SHARE or NET USER, while the server is not running.
+  2  A server's error: NET SHARE or NET USER while the server is not
+     running, or with one of their numbered errors (2118, 2116, 2310,
+     1215, 2121, 2224, 2221, 1315, 2245); NET START SERVER when the server
+     has already started or could not start; NET STOP SERVER when it is
+     not started.
 
 Related: <SERVER>, <SMB.SYS>, <IPCONFIG>, <PING>, <DEVLOAD>
 .page Examples

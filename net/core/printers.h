@@ -39,7 +39,10 @@ typedef struct
     void *context;
 } printer_job_ops;
 
-/** Makes LPTn, @p index 0 for LPT1, a network printer: 0, or a negated DOS64_E_* code. */
+/**
+ * Makes LPTn, @p index 0 for LPT1, a network printer: 0, or a negated DOS64_E_* code, DOS64_E_INVALID_PARAMETER for a
+ * share's name of 260 bytes or more.
+ */
 int64_t printers_add(int index, const char *unc, const printer_job_ops *ops);
 
 /** Gives LPTn back to its port, its job printed first: 0, or a negated DOS64_E_* code. */
@@ -51,7 +54,7 @@ bool printers_network(int index, char *unc, size_t size);
 /**
  * Prints @p length bytes for process @p process, whose program is named @p program, beginning a job when there is
  * none: the setup string first, then the bytes, tabs expanded in text mode. The bytes taken, or a negated DOS64_E_*
- * code.
+ * code, the redirector's, when it fails: the job then ends, and the next write begins another.
  */
 int64_t printers_write(int index, uint64_t process, const char *program, const void *data, size_t length);
 

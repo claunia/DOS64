@@ -24,8 +24,9 @@
  * begins with the printing program's name, the printer's setup string first, and which prints when it ends. As DOS's
  * redirector ended its jobs: when the handle that printed is closed for good, when the program that printed ends while
  * jobs are separate (DOS's default; combined, they go on until flushed), or when it is flushed, by a program or as the
- * printer is disconnected. In text mode, DOS's default, tabs become blanks to the next column of eight, as the
- * printer's column is counted from the last carriage return, line feed or form feed.
+ * printer is disconnected. A job also ends when the redirector fails to take what is printed, so that the next write
+ * begins a new one. In text mode, DOS's default, tabs become blanks to the next column of eight, as the printer's
+ * column is counted from the last carriage return, line feed or form feed.
  */
 
 #include "core/printers.h"
@@ -54,7 +55,8 @@ static printer *printer_of(int index)
 
 int64_t printers_add(int index, const char *unc, const printer_job_ops *ops)
 {
-    if(index < 0 || index >= PRINTERS || !unc || !ops || !ops->begin || !ops->write || !ops->end)
+    if(index < 0 || index >= PRINTERS || !unc || !ops || !ops->begin || !ops->write || !ops->end ||
+       base_strlen(unc) >= sizeof(printers[index].unc))
         return -DOS64_E_INVALID_PARAMETER;
 
     printer *p = &printers[index];
@@ -99,7 +101,11 @@ bool printers_network(int index, char *unc, size_t size)
     return p != NULL;
 }
 
-/** Writes all of @p data into the job: false when the redirector fails, with its error in @p error. */
+/**
+ * Writes all of @p data into the job: false when the redirector fails, with its error in @p error. The job then ends,
+ * with what the server took, so that the next write begins a new one and does not go on a job the server may have
+ * lost.
+ */
 static bool send(printer *p, const void *data, size_t length, int64_t *error)
 {
     const uint8_t *at = data;
@@ -111,6 +117,7 @@ static bool send(printer *p, const void *data, size_t length, int64_t *error)
         if(n <= 0)
         {
             *error = n < 0 ? n : -DOS64_E_WRITE_FAULT;
+            end_job(p);
             return false;
         }
 

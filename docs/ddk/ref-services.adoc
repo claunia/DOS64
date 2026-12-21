@@ -178,10 +178,11 @@ bool dos64k_date_time(dos64_date_time *now);
 Description::
 The `dos64k_date_time` function puts the date and the time now, in the time zone that the `TZ=` of `CONFIG.SYS` names,
 or in UTC without it, in the `dos64_date_time` at `now`: the year, as 2026, the month from 1, the day, the hour from 0
-to 23, the minute and the second. The kernel's clock always has a time, as it starts from the computer's at start-up.
+to 23, the minute and the second. It fails when the clock has no time: when the computer's clock could not be read at
+start-up and nobody has set the time since.
 
 Returns::
-True.
+True; false when the clock has no time, or `now` is `NULL`.
 
 See Also::
 `dos64k_local_time`, `dos64k_ticks`

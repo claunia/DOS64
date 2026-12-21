@@ -771,8 +771,8 @@ int DriverEntry(const dos64_driver_info *info)
 NET's calls, `NET USE`, `NET VIEW`, `NET LOGON` and the others, are system calls of the kernel's, but the kernel has
 no network file system of its own: it passes them to the network redirector a driver registered, and without one they
 fail with `DOS64_E_NO_REDIRECTOR`, which NET explains. SMB.SYS is DOS64's redirector, for Windows' and Samba's shares.
-There is one redirector: `dos64k_redirector_register()` gives `-DOS64_E_ACCESS_DENIED` when another driver is it
-already.
+There is one redirector, for good, as drivers are never unloaded: `dos64k_redirector_register()` gives
+`-DOS64_E_ACCESS_DENIED` when another driver is it already, and a driver calls it last in its entry point.
 
 The redirector is a function, which the kernel calls with the call's number, from `DOS64_SYS_NET_USE` to
 `DOS64_SYS_NET_PASSWORD`, and its six arguments as the program gave them. It returns the call's result, or a negated
@@ -782,13 +782,13 @@ connects to servers with the kernel's TCP, `dos64k_tcp_connect()`, `dos64k_tcp_s
 program's memory, which the redirector reaches only through `dos64k_user_read()`, `dos64k_user_write()` and
 `dos64k_user_string()`, as these check it.
 
-A share connected as a drive is a volume of the kernel's file system interface, the table of functions through which
-the kernel's file calls reach a file system: SMB.SYS builds its volumes with the kernel's file system library, which
-the DDK does not describe yet. `dos64k_network_drive_add()` gives the volume its drive letter, the one asked for or,
-when the index is negative, the highest free one, as `NET USE *` does. `dos64k_network_drive_remove()` takes it away,
-refusing while files are open on it unless forced, and `dos64k_network_drive()` tells whether a drive is a network
-drive, and which share it is. The kernel unmounts the volume when its drive is taken away and its last file closes,
-and the redirector ends the connection then.
+A share connected as a drive is a volume of the kernel's file system interface, the table of functions through which the
+kernel's file calls reach a file system: SMB.SYS builds its volumes with the kernel's file system library, which the DDK
+does not describe yet. `dos64k_network_drive_add()` gives the volume its drive letter, the one asked for or, when the
+index is negative, the highest free one up to `LASTDRIVE=`, as `NET USE *` does. `dos64k_network_drive_remove()` takes
+it away, refusing while files are open on it unless forced, and `dos64k_network_drive()` tells whether a drive is a
+network drive, and which share it is. The kernel unmounts the volume when its drive is taken away and its last file
+closes, and the redirector ends the connection then.
 
 A printer share takes LPT1, LPT2 or LPT3: what programs print there goes into print jobs on the server.
 `dos64k_network_printer_add()` gives the kernel the job's three functions, in a `dos64_network_printer`, with a
@@ -799,10 +799,11 @@ write gets.
 `write`:: Adds bytes to the job: how many it took, or a negated `DOS64_E_*` code.
 `end`:: Ends the job, which the server then prints.
 
-The kernel does the rest, as DOS's network printing did: it begins a job when a program prints, sends the setup
-string a program set first, expands tabs in text mode, and ends the job when the handle that printed closes, when the
-program ends, when a program flushes the printer, or when `dos64k_network_printer_remove()` gives the port back. It
-calls the three functions in the system call of the program that prints, or that ends, and they may wait.
+The kernel does the rest, as DOS's network printing did: it begins a job when a program prints, sends the setup string a
+program set first, expands tabs in text mode, and ends the job when the handle that printed closes, when the program
+ends, when a program flushes the printer, or when `dos64k_network_printer_remove()` gives the port back. A job whose
+`write` fails ends too, and the next byte printed begins another. It calls the three functions in the system call of the
+program that prints, or that ends, and they may wait.
 
 This redirector does printers only, and sends LPT1's jobs to a network printer's raw port, 9100, after
 `+NET USE LPT1: \\PRINTER\RAW+`; NET's other calls fail with `DOS64_E_INVALID_FUNCTION`:

@@ -36,6 +36,7 @@
 
 #include "core/clock.h"
 #include "core/ipstack.h"
+#include "core/log.h"
 #include "core/printers.h"
 #include "core/syscall.h"
 #include "core/work.h"
@@ -44,6 +45,7 @@
 #include "dev/timer.h"
 #include "fs/drives.h"
 #include "fs/vfs.h"
+#include "proc/syscalls.h"
 
 static dos64_redirector redirector;
 static void            *redirector_context;
@@ -126,11 +128,19 @@ DOS64_KERNEL_API int dos64k_redirector_register(const char *name, dos64_redirect
 {
     if(!handler) return -DOS64_E_INVALID_PARAMETER;
 
-    if(redirector) return -DOS64_E_ACCESS_DENIED;
+    name = name && *name ? name : "a driver";
+
+    // There is one redirector, for as long as DOS64 runs: drivers are never unloaded, so none is unregistered.
+    if(redirector)
+    {
+        klog("net", "%s cannot be the network redirector: %s is", name, redirector_name);
+        return -DOS64_E_ACCESS_DENIED;
+    }
 
     redirector_context = context;
     redirector_name    = name;
     redirector         = handler;
+    klog("net", "%s is the network redirector", name);
     return 0;
 }
 
@@ -145,11 +155,23 @@ DOS64_KERNEL_API int64_t dos64k_user_string(char *to, const char *user, size_t s
 
 DOS64_KERNEL_API int64_t dos64k_network_drive_add(int index, const char *unc, void *volume)
 {
-    if(index >= DRIVE_COUNT || !unc || !volume) return -DOS64_E_INVALID_PARAMETER;
+    if(!unc || !volume || base_strlen(unc) >= FS_PATH_MAX) return -DOS64_E_INVALID_PARAMETER;
+
+    // A letter DOS has room for (LASTDRIVE), and never A: or B:, which are the floppies' even without a drive.
+    if(index >= 0 && (index < 2 || index >= drive_last())) return -DOS64_E_INVALID_DRIVE;
 
     if(index >= 0 && drives_get(index)) return -DOS64_E_ALREADY_ASSIGNED;
 
-    if((index = drives_add_network(index < 0 ? -1 : index, unc)) < 0) return -DOS64_E_ALREADY_ASSIGNED;
+    // NET USE *: the highest free letter, leaving alone a lost one, whose disk may come back (D249). INT 21h AX=5F03h
+    // answers 12h, no more files, when there is none.
+    if(index < 0)
+    {
+        for(index = drive_last() - 1; index >= 2 && (drives_get(index) || drives_lost(index)); index--) {}
+
+        if(index < 2) return -DOS64_E_NO_MORE_FILES;
+    }
+
+    if(drives_add_network(index, unc) < 0) return -DOS64_E_ALREADY_ASSIGNED;
 
     if(vfs_add_network(index, volume) != FS_OK)
     {
@@ -321,8 +343,13 @@ DOS64_KERNEL_API bool dos64k_date_time(dos64_date_time *now)
 {
     rtc_time t;
 
+    if(!now) return false;
+
     // The clock's local time, which the RTC holds only with RTC=LOCAL (D255).
     clock_local(&t, NULL);
+
+    // A clock before 1980, which DOS cannot date, was never set: the RTC could not be read, and nobody set the time.
+    if(t.year < 1980) return false;
 
     *now = (dos64_date_time){t.year, t.month, t.day, t.hour, t.minute, t.second};
     return true;

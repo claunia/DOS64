@@ -62,7 +62,7 @@ static int error(int64_t code)
             text = "There are open files on the connection.";
             break;
         case DOS64_E_NOT_SUPPORTED:
-            text = "The server asks for what this client does not do, such as signing.";
+            text = "The server asks for what this client does not do, such as an SMB 1 dialect older than NT LM 0.12.";
             break;
         case DOS64_E_NO_REDIRECTOR:
             text = "The network client is not loaded: load SMB.SYS with DEVICE= in CONFIG.SYS, or DEVLOAD.";
@@ -254,6 +254,18 @@ static int use(int argc, char **argv)
     int64_t r = dos64_net_map(&request);
 
     memset(request.password, 0, sizeof(request.password));
+
+    if(r == -DOS64_E_NO_MORE_FILES)
+    {
+        puts("Error 18: There are no more drive letters available up to the LASTDRIVE letter.");
+        return 1;
+    }
+
+    if(r == -DOS64_E_INVALID_DRIVE)
+    {
+        puts("Error 15: The drive letter is not valid: it must be from C: to the LASTDRIVE letter.");
+        return 1;
+    }
 
     if(r < 0) return error(r);
 
