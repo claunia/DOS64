@@ -26,9 +26,26 @@
 
 cmake_minimum_required(VERSION 3.25)
 
-# The compiler must be there before project() looks for it.
+# The compiler must be there before project() looks for it. A toolchain made in another tree, given as
+# DOS64_TOOLCHAIN_DIR, as a worktree takes the main checkout's, is used as it is: made again from this tree's sources,
+# it would change under the other tree's builds, and that tree's would make it again.
 if(NOT DOS64_HOST)
-    include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/Dos64Toolchain.cmake")
+    get_filename_component(dos64_own_toolchain "${CMAKE_CURRENT_SOURCE_DIR}/build/toolchain" ABSOLUTE)
+    set(dos64_borrowed_toolchain "")
+
+    if(DOS64_TOOLCHAIN_DIR)
+        get_filename_component(dos64_borrowed_toolchain "${DOS64_TOOLCHAIN_DIR}" ABSOLUTE)
+    endif()
+
+    if(dos64_borrowed_toolchain AND NOT dos64_borrowed_toolchain STREQUAL dos64_own_toolchain AND
+       EXISTS "${dos64_borrowed_toolchain}/bin/clang" AND EXISTS "${dos64_borrowed_toolchain}/bin/ld.lld")
+        message(STATUS "DOS64's clang and lld from ${dos64_borrowed_toolchain}, used as they are: they are not made "
+                       "again from this tree's sources")
+        set(DOS64_TOOLCHAIN_DIR "${dos64_borrowed_toolchain}" CACHE PATH
+            "DOS64's clang and lld for the host, which every build directory shares" FORCE)
+    else()
+        include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/Dos64Toolchain.cmake")
+    endif()
 endif()
 
 project(DOS64 VERSION 0.1.0 DESCRIPTION "64-bit DOS for UEFI machines" LANGUAGES C)
