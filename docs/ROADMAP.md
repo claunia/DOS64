@@ -1388,7 +1388,7 @@ every connection: tested on Linux, `ipheth` has no carrier while `usbmuxd` is st
 gets one as soon as `usbmuxd` runs. `IPHETH.SYS` sees a link, but its bulk transfers time out. This milestone makes
 DOS64 a computer the iPhone trusts, from what libimobiledevice and usbmuxd show of the protocols.
 
-- [ ] usbmux: the protocol on the iPhone's management interface (class `FF`, subclass `FE`, protocol `02`), its
+- [x] usbmux: the protocol on the iPhone's management interface (class `FF`, subclass `FE`, protocol `02`), its
       version handshake and TCP-like connections to the phone's services
 - [ ] Property lists: XML plist reading and writing in `lib/`, for lockdown's messages, with unit tests
 - [ ] Lockdown: `QueryType`, `GetValue`, and the length-prefixed plist messages to `lockdownd` on port 62078

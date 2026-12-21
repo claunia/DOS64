@@ -25,12 +25,14 @@ project(usbnet LANGUAGES C)
 set(linux "${CMAKE_CURRENT_SOURCE_DIR}/../linux")
 
 # USBNET.SYS takes the USB network classes, IPHETH.SYS iPhones, and each vendor's module its chips. All link the
-# common part, usbnet.c.
-foreach(module usbnet:classes ipheth:ipheth asix:asix ax88179:ax88179 rtl8152:rtl8152)
+# common part, usbnet.c; IPHETH.SYS also iPhones' usbmux, iphone.c and usbmux.c.
+foreach(module usbnet:classes ipheth:ipheth,iphone,usbmux asix:asix ax88179:ax88179 rtl8152:rtl8152)
     string(REPLACE ":" ";" module "${module}")
     list(GET module 0 target)
-    list(GET module 1 source)
-    add_library(${target} MODULE usbnet.c ${source}.c "${linux}/linux.c")
+    list(GET module 1 sources)
+    string(REPLACE "," ";" sources "${sources}")
+    list(TRANSFORM sources APPEND ".c")
+    add_library(${target} MODULE usbnet.c ${sources} "${linux}/linux.c")
     target_include_directories(${target} PRIVATE "${linux}/include")
     target_compile_options(${target} PRIVATE -Wall -Wextra -mgeneral-regs-only)
     string(TOUPPER ${target} name)

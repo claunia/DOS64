@@ -535,6 +535,9 @@ static struct usbnet *find(dos64_usb_device *usb)
 static bool is_apple(const dos64_usb_interface *i)
 { return i->interface_class == 0xFF && i->subclass == 0xFD && i->protocol == 0x01; }
 
+static bool is_apple_management(const dos64_usb_interface *i)
+{ return i->interface_class == 0xFF && i->subclass == 0xFE && i->protocol == 0x02; }
+
 static bool is_ecm(const dos64_usb_interface *i)
 { return i->interface_class == 0x02 && i->subclass == 0x06 && i->protocol == 0x00; }
 
@@ -885,6 +888,10 @@ static bool usbnet_probe(void *context, dos64_usb_device *usb, const dos64_usb_i
 {
     (void)context;
 
+    // An iPhone's management interface, which comes before its Ethernet interface: usbmux, in IPHETH.SYS.
+    if(usbnet_module.management_probe && is_apple_management(interface))
+        return usbnet_module.management_probe(usb, interface);
+
     struct usbnet *u = find(usb);
 
     // The data interface of a device whose control interface was taken: it starts the device.
@@ -972,6 +979,8 @@ static bool usbnet_probe(void *context, dos64_usb_device *usb, const dos64_usb_i
 static void usbnet_disconnect(void *context, dos64_usb_device *usb)
 {
     (void)context;
+
+    if(usbnet_module.management_disconnect) usbnet_module.management_disconnect(usb);
 
     struct usbnet *u = find(usb);
 

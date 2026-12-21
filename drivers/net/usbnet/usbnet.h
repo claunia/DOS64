@@ -177,8 +177,17 @@ struct usbnet_module
     bool                       apple;    ///< iPhones' USB tethering, Apple's own interface (FF/FD/01).
     const struct usbnet_match *chips;    ///< Ended by an entry with no chip; NULL for none.
     const char                *waiting;  ///< What the module waits for, as it says when it loads.
+
+    /// iPhones' management interface (FF/FE/02), which IPHETH.SYS takes for usbmux: its probe, and its disconnect,
+    /// called for every device the module took an interface of; NULL in the other modules.
+    bool (*management_probe)(dos64_usb_device *usb, const dos64_usb_interface *interface);
+    void (*management_disconnect)(dos64_usb_device *usb);
 };
 
 extern const struct usbnet_module usbnet_module;
+
+/** IPHETH.SYS's iPhones' management interfaces (iphone.c). */
+bool iphone_probe(dos64_usb_device *usb, const dos64_usb_interface *interface);
+void iphone_disconnect(dos64_usb_device *usb);
 
 #endif

@@ -21,8 +21,8 @@
  * @brief IPHETH.SYS: iPhones' USB tethering, through Apple's own USB Ethernet interface (FF/FD/01).
  *
  * The common part (usbnet.c) drives the interface, from what Linux's ipheth driver shows of the protocol (D138); this
- * file says that IPHETH.SYS takes iPhones and nothing else. An iPhone passes frames only once a computer it trusts
- * has opened a lockdown session with it, which M24 brings.
+ * file says that IPHETH.SYS takes iPhones and nothing else, and their management interface, where it speaks usbmux
+ * (iphone.c). An iPhone passes frames only once a computer it trusts has opened a lockdown session with it.
  */
 
 #include "usbnet.h"
@@ -37,6 +37,8 @@ static const dos64_usb_class_match classes[] = {
 DOS64_DRIVER_HWIDS(DOS64_HWIDS_USB_CLASS, classes);
 
 const struct usbnet_module usbnet_module = {
-    .apple   = true,
-    .waiting = "iPhones' USB tethering (Personal Hotspot)",
+    .apple                 = true,
+    .waiting               = "iPhones' USB tethering (Personal Hotspot)",
+    .management_probe      = iphone_probe,
+    .management_disconnect = iphone_disconnect,
 };

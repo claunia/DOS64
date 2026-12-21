@@ -5241,3 +5241,24 @@ release build. In a signed repository SETUP.INI must verify too, or SETUP stops,
 name the components by their packages, `/WITH:` and `/WITHOUT:`, each with one name or several separated by commas,
 applied in order after `/M`, which keeps only the required ones; they take the place of `/NODEMOS`, `/NOSDK` and
 `/TESTS`, so a new package needs no new switch.
+
+### D288: IPHETH.SYS speaks the iPhone's protocols itself: usbmux, lockdown, its session and its pairing
+
+2026-12-21. An iPhone tethers only for a computer it trusts that opens a lockdown session with it (M24). DOS has no
+service running beside the programs, so the driver that takes the iPhone does all of it: `IPHETH.SYS` takes the
+iPhone's management interface (FF/FE/02), which the USB core offers before the Ethernet interface, and speaks usbmux on
+its bulk endpoints; on each connection of a paired iPhone it opens the session, and a program asks it, through a
+character device, to pair, check or forget an iPhone, writing the pairing record the driver reads. The protocols are
+written from what usbmuxd and libimobiledevice show of them (GPL-2.0-only or GPL-3.0-only, and LGPL-2.1-or-later),
+whose code is not used; their code is in the driver's directory, as only `IPHETH.SYS` uses it, and the host's unit
+tests compile it there.
+
+usbmux (`usbmux.c`) knows no USB: it takes what the bulk IN endpoint brings, which the driver copies into a ring in
+the interrupt and gives it in deferred work, and sends each packet through the driver, ended with a packet of no bytes
+when it fills its last USB packet. The host sends version 2.0 under the 8-byte header, and on the iPhone's version 2 a
+SETUP packet holding 07 under the 16-byte header, whose numbering starts there: the host's packets count from 0, and
+each echoes the number the iPhone sent last. The host's magic is FEEDFACE; the iPhone 16 Pro Max on iOS 26 answers with
+FACEFACE, so the iPhone's is not checked, as usbmuxd does not check it. Connections are TCP without its checksum: SYN
+from the host's port, from 1, answered with SYN and ACK, data under ACK alone and acknowledged at once, a window of 128
+KiB sent shifted right by 8, and anything but ACK ending the connection with RST. Nothing in it waits: the driver's
+deferred work runs it, as the kernel's waits and system calls come.
