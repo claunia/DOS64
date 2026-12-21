@@ -21,6 +21,10 @@
  * @brief The loader on the EFI System partition, which SYS and PKG write: finding the partition through the disk's
  * table, reading and writing \EFI\BOOT\BOOTX64.EFI on it with lib/fs through the drive IOCTLs, and putting the loader
  * where the firmware starts it, with its boot entry.
+ *
+ * \EFI\BOOT\BOOTX64.EFI is the loader the firmware starts of its own accord. On an EFI System partition another system
+ * shares, it may be that system's, which DOS64 leaves alone: DOS64's loader goes in \EFI\DOS64 instead, and its boot
+ * entry names it there.
  */
 
 #include <stdio.h>
@@ -33,7 +37,6 @@
 #include <part/part.h>
 
 #define MAX_PARTITIONS 256
-#define LOADER_PATH    "\\EFI\\BOOT\\BOOTX64.EFI"
 
 typedef struct
 {
@@ -225,6 +228,17 @@ static uint8_t *read_on(fs_volume *volume, const char *path, size_t *size)
     return data;
 }
 
+/** Whether DOS64's loader goes in \EFI\DOS64 on the volume: \EFI\BOOT has a loader that is not DOS64's. */
+static bool own_directory_on(fs_volume *volume)
+{
+    size_t   size;
+    uint8_t *fallback = read_on(volume, EFIBOOT_LOADER_PATH, &size);
+    bool     own      = fallback && !efiboot_is_dos64_loader(fallback, size);
+
+    free(fallback);
+    return own;
+}
+
 uint8_t *efiboot_read_loader(uint8_t disk, const efiboot_partition *esp, uint32_t sector_size, size_t *size)
 {
     disk_area  area   = {disk, esp->first, esp->sectors};
@@ -232,20 +246,43 @@ uint8_t *efiboot_read_loader(uint8_t disk, const efiboot_partition *esp, uint32_
 
     if(!volume) return NULL;
 
-    uint8_t *data = read_on(volume, LOADER_PATH, size);
+    uint8_t *data = read_on(volume, EFIBOOT_OWN_LOADER_PATH, size);
+
+    // Else the one in \EFI\BOOT, unless it is another system's.
+    if(!data && (data = read_on(volume, EFIBOOT_LOADER_PATH, size)) && !efiboot_is_dos64_loader(data, *size))
+    {
+        free(data);
+        data = NULL;
+    }
 
     fs_unmount(volume);
     return data;
 }
 
+/** Writes @p loader on the mounted EFI System partition, where own_directory_on() says; unchanged when it is there. */
+static bool write_loader_on(fs_volume *volume, const uint8_t *loader, size_t size, bool *own, bool *unchanged)
+{
+    size_t      old_size;
+    const char *path = (*own = own_directory_on(volume)) ? EFIBOOT_OWN_LOADER_PATH : EFIBOOT_LOADER_PATH;
+    uint8_t    *old  = read_on(volume, path, &old_size);
+
+    *unchanged = old && old_size == size && !memcmp(old, loader, size);
+    free(old);
+
+    return *unchanged || write_on(volume, path, loader, size);
+}
+
 bool efiboot_write_loader(uint8_t disk, const efiboot_partition *esp, uint32_t sector_size, const uint8_t *loader,
-                          size_t size)
+                          size_t size, bool *own_directory)
 {
     disk_area  area   = {disk, esp->first, esp->sectors};
     fs_volume *volume = mount_esp(&area, sector_size, true);
-    bool       ok     = volume && write_on(volume, LOADER_PATH, loader, size);
+    bool       own    = false, unchanged;
+    bool       ok     = volume && write_loader_on(volume, loader, size, &own, &unchanged);
 
     if(volume) fs_unmount(volume);
+
+    if(own_directory) *own_directory = own;
 
     return ok;
 }
@@ -259,7 +296,7 @@ static bool write_on_drive(char drive, const uint8_t *loader, size_t size)
     dos64_mkdir(path);
     snprintf(path, sizeof(path), "%c:\\EFI\\BOOT", drive);
     dos64_mkdir(path);
-    snprintf(path, sizeof(path), "%c:%s", drive, LOADER_PATH);
+    snprintf(path, sizeof(path), "%c:%s", drive, EFIBOOT_LOADER_PATH);
     dos64_set_attributes(path, 0);
 
     FILE *out = fopen(path, "wb");
@@ -289,14 +326,15 @@ efiboot_status efiboot_place(char drive, const uint8_t *loader, size_t size, boo
 
     if(placed->esp)
     {
-        size_t   old_size;
-        uint8_t *old = efiboot_read_loader(volume.disk, &place, sector_size, &old_size);
+        disk_area  area = {volume.disk, place.first, place.sectors};
+        fs_volume *esp  = mount_esp(&area, sector_size, true);
+        bool       ok   = esp && write_loader_on(esp, loader, size, &placed->own, &placed->unchanged);
 
-        placed->unchanged = old && old_size == size && !memcmp(old, loader, size);
-        free(old);
+        if(esp) fs_unmount(esp);
 
-        if(!placed->unchanged && !efiboot_write_loader(volume.disk, &place, sector_size, loader, size))
-            return EFIBOOT_LOADER;
+        if(!ok) return EFIBOOT_LOADER;
+
+        place.own_directory = placed->own;
     }
     else
     {

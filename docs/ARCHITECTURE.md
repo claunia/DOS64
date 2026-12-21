@@ -5199,6 +5199,14 @@ nothing on its other drives, which DOS64's drives are in the VDM: a DOS disk too
 buffer. A patch of DOS64's makes them fail with AX=8002h, drive not ready, and the carry set on those drives, so the
 tools say they cannot work. DOS64's own CHKDSK, SCANDISK, DEFRAG and the others do that work.
 
+### D283: DOS64's loader goes in \EFI\DOS64 on an EFI System partition another system uses
+
+2026-12-21. SETUP, SYS and PKG wrote DOS64's loader as \EFI\BOOT\BOOTX64.EFI, the firmware's fallback path, which on a
+partition shared with Windows or Linux replaced their own fallback loader. Now, when that file exists and is not
+DOS64's, recognised by the path \EFI\DOS64\LOADER.INI that only DOS64's loader names, the loader goes to
+\EFI\DOS64\BOOTX64.EFI and DOS64's boot entry names it there; otherwise \EFI\BOOT as before. lib/efiboot does it for
+the three programs; SYS reads the loader from \EFI\DOS64 first.
+
 ### D284: DOS64's version is major.minor.patch, the build's project version
 
 2026-12-21. VER said "DOS64 0.01" from the kernel's own numbers while the packages said 0.1.0 from CMake's project

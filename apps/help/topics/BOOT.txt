@@ -4,8 +4,9 @@ DOS64 starts on computers with UEFI firmware. The firmware runs the DOS64
 loader, the loader reads the kernel, DOS64.SYS, and the kernel then carries
 out CONFIG.SYS and starts the shell, which runs AUTOEXEC.BAT. In order:
 
-  1. The firmware runs the loader, \EFI\BOOT\BOOTX64.EFI, from the EFI
-     System partition of the disk, or from the volume itself.
+  1. The firmware runs the loader, \EFI\BOOT\BOOTX64.EFI (or
+     \EFI\DOS64\BOOTX64.EFI, see Notes), from the EFI System partition of
+     the disk, or from the volume itself.
   2. The loader reads its settings, \EFI\DOS64\LOADER.INI, when the file is
      there (see <LOADER.INI>).
   3. The loader finds and reads \DOS64.SYS, chooses the graphics mode, leaves
@@ -27,11 +28,12 @@ The loader and the kernel write a log to the first serial port, COM1, as
 they go. LOADER.INI's log= shows it on the screen instead, or as well, or
 nowhere.
 .page Notes
-Files: the loader is \EFI\BOOT\BOOTX64.EFI. Its settings file is
-\EFI\DOS64\LOADER.INI on the same volume. The system volume holds the kernel,
-\DOS64.SYS, the shell, \COMMAND.COM, the optional \CONFIG.SYS and
-\AUTOEXEC.BAT, and the \DOS64 directory with the external commands, drivers,
-keyboard layouts and country data.
+Files: the loader is \EFI\BOOT\BOOTX64.EFI, or \EFI\DOS64\BOOTX64.EFI on an
+EFI System partition whose \EFI\BOOT\BOOTX64.EFI is another system's. Its
+settings file is \EFI\DOS64\LOADER.INI on the same volume. The system volume
+holds the kernel, \DOS64.SYS, the shell, \COMMAND.COM, the optional
+\CONFIG.SYS and \AUTOEXEC.BAT, and the \DOS64 directory with the external
+commands, drivers, keyboard layouts and country data.
 
 Where the loader finds DOS64.SYS: first on its own volume; then on the other
 volumes the firmware can read (FAT), those of the loader's own disk first;

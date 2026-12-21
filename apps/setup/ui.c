@@ -1135,9 +1135,11 @@ static int finished(ui *u, bool ok, bool stopped)
              "  \x07 Remove any CD or floppy disk from its drive, then press ENTER to restart the computer and start "
              "DOS64 from the disk.%s",
              s->disk + 1,
-             s->boot_entry_failed ? " The firmware refused its boot entry: it starts DOS64 from the disk when no "
-                                    "other boot entry does."
-                                  : "",
+             !s->boot_entry_failed ? ""
+             : s->loader_own
+                 ? " The firmware refused its boot entry: start DOS64 from the firmware's boot menu, choosing the file "
+                   "\\EFI\\DOS64\\BOOTX64.EFI, as the disk's \\EFI\\BOOT holds another system's loader."
+                 : " The firmware refused its boot entry: it starts DOS64 from the disk when no other boot entry does.",
              restart_only
                  ? "\n\n  \x07 The drive letters follow the disk's new partition table when DOS64 starts again."
                  : "\n\n  \x07 To go back to DOS64 without restarting, press F3.");

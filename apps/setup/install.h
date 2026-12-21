@@ -53,6 +53,9 @@ extern "C"
 /// Where the loader is on the source, and goes on the EFI System partition and the system volume.
 #define INSTALL_LOADER "EFI\\BOOT\\BOOTX64.EFI"
 
+/// Where it goes instead on an EFI System partition whose \EFI\BOOT holds another system's loader, which stays.
+#define INSTALL_OWN_LOADER "EFI\\DOS64\\BOOTX64.EFI"
+
 /// The repository SETUP installs from, on the source.
 #define INSTALL_REPOSITORY "PACKAGES"
 

@@ -90,7 +90,7 @@ static size_t device_path(uint8_t *p, const efiboot_partition *where)
     p[41] = where->gpt ? 2 : 1;
 
     // File path node.
-    size_t   name = put_utf16(p + 46, "\\EFI\\BOOT\\BOOTX64.EFI");
+    size_t   name = put_utf16(p + 46, where->own_directory ? EFIBOOT_OWN_LOADER_PATH : EFIBOOT_LOADER_PATH);
     uint8_t *file = p + 42;
 
     file[0] = 0x04;
@@ -105,6 +105,24 @@ static size_t device_path(uint8_t *p, const efiboot_partition *where)
     put16(end + 2, 4);
 
     return (size_t)(end + 4 - p);
+}
+
+bool efiboot_is_dos64_loader(const uint8_t *data, size_t size)
+{
+    static const char mark[] = "\\EFI\\DOS64\\LOADER.INI";
+    const size_t      length = sizeof(mark) - 1;
+
+    // The path as the loader has it, in UTF-16.
+    for(size_t at = 0; data && at + length * 2 <= size; at++)
+    {
+        size_t i = 0;
+
+        while(i < length && data[at + i * 2] == (uint8_t)mark[i] && !data[at + i * 2 + 1]) i++;
+
+        if(i == length) return true;
+    }
+
+    return false;
 }
 
 /** Reads Boot@p number; its size, or -1. */

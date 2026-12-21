@@ -82,6 +82,7 @@ typedef struct
     // What happened.
     layout_plan plan;
     bool        boot_entry_failed;
+    bool        loader_own;  ///< The loader is in \EFI\DOS64: the EFI System partition's \EFI\BOOT is another system's.
     char        error[300];
 } setup_state;
 

@@ -25,7 +25,8 @@ is these files:
   \DOS64.SYS             The kernel, copied to the drive.
   \COMMAND.COM           The shell, copied to the drive.
   \LOGO.SYS              The start-up logo, copied when the source has it.
-  \EFI\BOOT\BOOTX64.EFI  The loader, which the firmware runs.
+  \EFI\BOOT\BOOTX64.EFI  The loader, which the firmware runs; in
+                         \EFI\DOS64 when \EFI\BOOT holds another's.
 
 DOS64.SYS and LOGO.SYS are read-only, hidden and system files, as DOS's own
 system files were.
@@ -35,7 +36,10 @@ disk has one; that partition has no drive letter, and SYS formats it as FAT
 when it is not formatted yet. A FAT drive on a disk without an EFI System
 partition gets the loader itself. The firmware cannot read exFAT, so an
 exFAT drive needs an EFI System partition on its disk: create it with
-<FDISK> /ESP.
+<FDISK> /ESP. On an EFI System partition that another system shares, whose
+\EFI\BOOT\BOOTX64.EFI is that system's loader, as Windows' or Linux's, SYS
+leaves that file alone and puts DOS64's loader in \EFI\DOS64 instead, and
+the boot entry names it there.
 
 Without a source, the files come from the drive in COMSPEC, or else the
 first drive that has \DOS64.SYS. The loader is taken from the source, or

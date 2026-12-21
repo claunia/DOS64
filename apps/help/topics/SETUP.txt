@@ -44,8 +44,11 @@ anything. F1 shows help, Esc goes back and F3 leaves Setup.
 DOS64 goes on its disk as its disk images have it: a FAT drive first, then
 an 8 MB EFI System partition for the loader that the firmware starts; an
 exFAT drive after its EFI System partition, as the firmware reads only FAT.
-A disk that has an EFI System partition keeps it. A FAT partition on a disk
-without one takes the loader itself, in \EFI\BOOT. A partition formatted
+A disk that has an EFI System partition keeps it, and the loader goes in its
+\EFI\BOOT; when another system's loader is there, as Windows' or Linux's,
+it stays, and DOS64's goes in \EFI\DOS64, which its boot entry names. A
+FAT partition on a disk without an EFI System partition takes the loader
+itself, in \EFI\BOOT. A partition formatted
 as exFAT on such a disk gives its first 8 MB to a new EFI System partition,
 when it is a primary one and the partition table has room for one more;
 otherwise, and when an exFAT partition keeps its files, exFAT is not
@@ -75,7 +78,13 @@ AUTOEXEC.BAT: DOS64 starts with its usual settings without them.
 At the end, Setup makes the firmware's boot entry for DOS64, first in its
 boot order unless /LAST, and restarts the computer when you press Enter.
 Without the entry, the firmware still starts DOS64 from the disk's
-\EFI\BOOT, as it starts removable media, when no other entry does.
+\EFI\BOOT, as it starts removable media, when no other entry does; a
+loader in \EFI\DOS64 is started from the firmware's boot menu, by its file.
+
+Setup installs from the drive it runs from when that drive holds
+\DOS64.SYS and \PACKAGES, as DOS64's CD and its installer's USB stick do,
+even when DOS64 started from another drive; otherwise from COMSPEC's drive,
+or the first drive that holds both.
 
 Exit codes: 0 installed, 1 an error, 2 an invalid switch or parameter, 3
 stopped.

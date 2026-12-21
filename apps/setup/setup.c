@@ -64,25 +64,42 @@ static void error(setup_state *s, const char *format, ...)
 
 // ----- The source: the drive SETUP runs from, through the system calls
 
-/** The drive DOS64's files come from: COMSPEC's, else the first holding \DOS64.SYS. */
-static char source_drive(void)
+/** Whether drive @p d holds DOS64's files: \DOS64.SYS, and \PACKAGES too when @p packages. */
+static bool holds_dos64(char d, bool packages)
 {
-    const char *comspec = getenv("COMSPEC");
-    char        path[16];
+    char path[16];
 
-    if(comspec && isalpha((unsigned char)comspec[0]) && comspec[1] == ':')
-    {
-        snprintf(path, sizeof(path), "%c:\\DOS64.SYS", toupper((unsigned char)comspec[0]));
+    snprintf(path, sizeof(path), "%c:\\DOS64.SYS", d);
 
-        if(dos64_get_attributes(path) >= 0) return path[0];
-    }
+    if(dos64_get_attributes(path) < 0) return false;
+
+    snprintf(path, sizeof(path), "%c:\\" INSTALL_REPOSITORY, d);
+
+    int64_t attributes = dos64_get_attributes(path);
+
+    return !packages || (attributes >= 0 && (attributes & FS_ATTR_DIRECTORY));
+}
+
+/** A drive letter that starts @p path, as C: does; 0 when none does. */
+static char drive_of(const char *path)
+{ return path && isalpha((unsigned char)path[0]) && path[1] == ':' ? (char)toupper((unsigned char)path[0]) : 0; }
+
+/**
+ * The drive DOS64's files come from: the one SETUP runs from, else COMSPEC's, else the first, that holds \DOS64.SYS
+ * and \PACKAGES; else the first that holds \DOS64.SYS, which install_read() then finds has no packages.
+ */
+static char source_drive(const char *program)
+{
+    char tried[2] = {drive_of(program), drive_of(getenv("COMSPEC"))};
+
+    for(int i = 0; i < 2; i++)
+        if(tried[i] && holds_dos64(tried[i], true)) return tried[i];
 
     for(char d = 'C'; d <= 'Z'; d++)
-    {
-        snprintf(path, sizeof(path), "%c:\\DOS64.SYS", d);
+        if(holds_dos64(d, true)) return d;
 
-        if(dos64_get_attributes(path) >= 0) return d;
-    }
+    for(char d = 'C'; d <= 'Z'; d++)
+        if(holds_dos64(d, false)) return d;
 
     return 0;
 }
@@ -686,7 +703,35 @@ static bool install_system(setup_state *s, progress_state *state, const install_
     return status == INSTALL_OK || copy_failed(s, status, &job);
 }
 
-/** Writes the loader on the EFI System partition, formatted when it is new or empty. */
+/** Whether the EFI System partition's \EFI\BOOT holds a loader that is not DOS64's, another system's. */
+static bool foreign_loader(fs_volume *esp)
+{
+    const fs_driver *d = esp->driver;
+    fs_entry         entry;
+    fs_file         *file;
+    size_t           done;
+
+    if(fs_walk(esp, EFIBOOT_LOADER_PATH, &entry) != FS_OK || (entry.attributes & FS_ATTR_DIRECTORY)) return false;
+
+    uint8_t *data    = malloc(entry.size ? entry.size : 1);
+    bool     foreign = false;
+
+    if(data && d->file_open(esp, &entry, &file) == FS_OK)
+    {
+        // One that cannot be read is left alone too.
+        foreign = d->file_read(file, 0, data, entry.size, &done) != FS_OK || done != entry.size ||
+                  !efiboot_is_dos64_loader(data, done);
+        d->file_close(file);
+    }
+
+    free(data);
+    return foreign;
+}
+
+/**
+ * Writes the loader on the EFI System partition, formatted when it is new or empty: in \EFI\BOOT, or in \EFI\DOS64
+ * when \EFI\BOOT holds another system's loader, which the firmware may start of its own accord for that system.
+ */
 static bool install_loader(setup_state *s, progress_state *state, const install_source *source)
 {
     const setup_disk  *d    = &s->disks[s->disk];
@@ -712,8 +757,10 @@ static bool install_loader(setup_state *s, progress_state *state, const install_
         return false;
     }
 
+    s->loader_own = foreign_loader(esp);
+
     install_job    job    = {.source = source, .volume = esp, .progress = copying, .context = state};
-    install_status status = install_file(&job, INSTALL_LOADER, INSTALL_LOADER);
+    install_status status = install_file(&job, INSTALL_LOADER, s->loader_own ? INSTALL_OWN_LOADER : INSTALL_LOADER);
 
     if(!close_volume(esp, cache) && status == INSTALL_OK) status = INSTALL_WRITE_ERROR;
 
@@ -732,6 +779,7 @@ bool setup_install(setup_state *s, setup_progress progress, void *context, bool 
     *stopped             = false;
     s->error[0]          = '\0';
     s->boot_entry_failed = false;
+    s->loader_own        = false;
 
     if(!lock_drives(s)) return false;
 
@@ -760,9 +808,12 @@ bool setup_install(setup_state *s, setup_progress progress, void *context, bool 
     step(&state, "Making the UEFI boot entry");
 
     const layout_partition *where = plan->has_esp ? &plan->esp : &plan->system;
-    efiboot_partition       place = {
-        .number = where->number, .first = where->first, .sectors = where->sectors, .gpt = where->gpt};
-    uint16_t number;
+    efiboot_partition       place = {.number        = where->number,
+                                     .first         = where->first,
+                                     .sectors       = where->sectors,
+                                     .gpt           = where->gpt,
+                                     .own_directory = plan->has_esp && s->loader_own};
+    uint16_t                number;
 
     memcpy(place.signature, where->signature, 16);
     s->boot_entry_failed = !efiboot_install(&place, "DOS64", s->make_default, &number);
@@ -933,9 +984,13 @@ static int unattended(setup_state *s, int disk, char drive, int free_region, int
     text_end();
     out("DOS64 is installed on disk %d. Restart the computer to start it from there.\n", disk);
 
-    if(s->boot_entry_failed)
-        out("The UEFI boot entry could not be made: the firmware starts the loader from the disk's\n"
-            "\\EFI\\BOOT, as it starts removable media.\n");
+    if(s->boot_entry_failed && s->loader_own)
+        out("The UEFI boot entry could not be made: the loader is in the disk's\n"
+            "\\EFI\\DOS64, as \\EFI\\BOOT holds another system's: start it from the\n"
+            "firmware's boot menu, choosing the file \\EFI\\DOS64\\BOOTX64.EFI.\n");
+    else if(s->boot_entry_failed)
+        out("The UEFI boot entry could not be made: the firmware starts the loader\n"
+            "from the disk's \\EFI\\BOOT, as it starts removable media.\n");
 
     return SETUP_DONE;
 }
@@ -1019,7 +1074,7 @@ int main(int argc, char **argv)
         return SETUP_SYNTAX;
     }
 
-    s.source = source_drive();
+    s.source = source_drive(program_path);
 
     if(!s.source)
     {
