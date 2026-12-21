@@ -274,6 +274,13 @@ void rtl8xxxu_amrr_init(rtl8xxxu_amrr *amrr)
     amrr->success_threshold = AMRR_MIN_SUCCESS_THRESHOLD;
 }
 
+unsigned rtl8xxxu_amrr_start(unsigned count, bool known, int dbm)
+{
+    if(!known || count == 0 || dbm < -70) return 0;
+
+    return dbm >= -60 ? count - 1 : count / 2;
+}
+
 int rtl8xxxu_amrr_choose(rtl8xxxu_amrr *amrr, unsigned count)
 {
     bool success = amrr->retrycnt < amrr->txcnt / 10;

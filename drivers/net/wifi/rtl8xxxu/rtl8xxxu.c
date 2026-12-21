@@ -285,6 +285,8 @@ typedef struct
     rtl8xxxu_amrr amrr;
     uint32_t      amrr_acked, amrr_retried;  ///< The reports' counts AMRR last took.
     int           avg_pwdb;
+    int           heard_dbm;  ///< The signal of the last frame heard, the access point's as a network is joined.
+    bool          heard;
     int           timer;
     uint32_t      rate_changes, qos_sent;
     unsigned      ht_frames_shown;
@@ -2206,6 +2208,12 @@ static void frame_received(void *context, const rtl8xxxu_rx_frame *f)
 {
     rtl8xxxu *r = context;
 
+    if(f->rssi_known)
+    {
+        r->heard_dbm = f->rssi;
+        r->heard     = true;
+    }
+
     // The signal the firmware's rate adaptation is told, while joined.
     if(r->linked && f->rssi_known) r->avg_pwdb = rtl8xxxu_avg_pwdb(r->chip, f->rate, f->rssi, r->avg_pwdb);
 
@@ -2472,17 +2480,22 @@ static void ra_init_88e(rtl8xxxu *r)
     write_1(r, R88E_TX_RPT_CTRL, read_1(r, R88E_TX_RPT_CTRL) | R88E_TX_RPT_CTRL_EN);
 
     rtl8xxxu_amrr_init(&r->amrr);
+    r->amrr.rate    = rtl8xxxu_amrr_start(r->link.ladder_count, r->heard, r->heard_dbm);
     r->amrr_acked   = r->stats.tx_acked;
     r->amrr_retried = r->stats.tx_retried;
 
-    char first[16], last[16];
+    char first[16], last[16], start[16];
 
     rate_text(first, sizeof(first), r->link.ladder[0]);
     rate_text(last, sizeof(last), r->link.ladder[r->link.ladder_count - 1]);
-    trace(r,
-          "the driver's rate adaptation (AMRR): %u rates, %s to %s, from %s%s; mode %u%s; RRSR %08X, TX_RPT_CTRL %02X",
-          r->link.ladder_count, first, last, first, r->link.short_gi ? ", the short guard interval" : "", r->link.mode,
-          r->link.force_11b ? " (802.11b's alone)" : "", read_4(r, R92C_RRSR), read_1(r, R88E_TX_RPT_CTRL));
+    rate_text(start, sizeof(start), r->link.ladder[r->amrr.rate]);
+    trace(
+        r,
+        "the driver's rate adaptation (AMRR): %u rates, %s to %s, from %s for a signal of %d dBm%s%s; mode %u%s; RRSR "
+        "%08X, TX_RPT_CTRL %02X",
+        r->link.ladder_count, first, last, start, r->heard ? r->heard_dbm : 0, r->heard ? "" : " (not heard)",
+        r->link.short_gi ? ", the short guard interval" : "", r->link.mode,
+        r->link.force_11b ? " (802.11b's alone)" : "", read_4(r, R92C_RRSR), read_1(r, R88E_TX_RPT_CTRL));
 }
 
 /** Undoes set_peer as rtwn_newstate() leaves its RUN state: no media status, 802.11g's EDCA, the long slot. */

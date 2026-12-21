@@ -367,6 +367,14 @@ TEST(Rtl8xxxu88e, Amrr)
     EXPECT_EQ(amrr.rate, 0u);
     EXPECT_EQ(amrr.success_threshold, 2u);
 
+    // It starts by the access point's signal: the fastest when strong, the middle one, or the slowest.
+    EXPECT_EQ(rtl8xxxu_amrr_start(8, true, -40), 7u);
+    EXPECT_EQ(rtl8xxxu_amrr_start(8, true, -60), 7u);
+    EXPECT_EQ(rtl8xxxu_amrr_start(8, true, -65), 4u);
+    EXPECT_EQ(rtl8xxxu_amrr_start(8, true, -71), 0u);
+    EXPECT_EQ(rtl8xxxu_amrr_start(8, false, -40), 0u);
+    EXPECT_EQ(rtl8xxxu_amrr_start(0, true, -40), 0u);
+
     // Never past the last rate.
     amrr.rate              = 7;
     amrr.success_threshold = 1;

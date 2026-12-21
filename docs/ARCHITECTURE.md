@@ -6261,4 +6261,7 @@ With these the download runs at 13.2 Mbit/s and the upload at 8.7, both at what 
 receives one frame at each turn: `RTL8XXXU.SYS` waits some 800 us in each bulk OUT transfer for the chip to take the
 next frame. More needs A-MPDUs, M25's Block Ack task. Two faults of the driver's showed on the way. Its ring of 8
 received transfers overflowed 13 times a second during a download, as deferred work runs between system calls: it
-has 64 now.
+has 64 now. And net80211's AMRR, which the RTL8188E's rate adaptation is, starts at the slowest rate and goes one up
+every 2 seconds, 14 seconds to MCS 7, most of an upload: it starts by the access point's signal now, the fastest
+rate from -60 dBm, the middle one from -70 dBm, as the chip falls back to slower rates by itself when it sends a
+frame again.

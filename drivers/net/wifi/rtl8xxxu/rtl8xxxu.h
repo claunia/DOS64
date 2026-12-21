@@ -361,6 +361,14 @@ extern "C"
     void rtl8xxxu_amrr_init(rtl8xxxu_amrr *amrr);
 
     /**
+     * The rate AMRR starts from, of the @p count of the ladder, by the access point's signal in dBm: the fastest from
+     * -60 dBm, the middle one from -70 dBm, the slowest below or when the signal is not @p known. net80211's AMRR
+     * starts at the slowest and goes one rate up each period, 14 seconds to the eighth: the chip falls back to slower
+     * rates by itself as it sends a frame again, so a start too fast costs retries, not the connection.
+     */
+    unsigned rtl8xxxu_amrr_start(unsigned count, bool known, int dbm);
+
+    /**
      * ieee80211_amrr_choose(): one rate up after enough frames with few retries, one down with many, among the @p
      * count rates. Returns 1, -1, or 0 for no change.
      */
