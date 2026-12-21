@@ -294,8 +294,8 @@ A 64-bit program cannot simply patch an interrupt vector, so TSRs use a hook API
 
 - **Block layer:** an LRU buffer cache sized from memory (D188), which `BUFFERS=` grows and `SMARTDRV` sets (D189),
   with write-back flushed on idle and on demand.
-- **Disk drivers:** AHCI (SATA disks, plus ATAPI CD/DVD), NVMe, USB mass storage (Bulk-Only Transport, and
-  USB Attached SCSI later) and the floppy disk controller (D069), and RAM disks from the loadable RAMDRIVE.SYS (D191).
+- **Disk drivers:** AHCI (SATA disks, plus ATAPI CD/DVD), NVMe, USB mass storage (USB Attached SCSI, D299,
+  and Bulk-Only Transport) and the floppy disk controller (D069), and RAM disks from the loadable RAMDRIVE.SYS (D191).
 - **Partitions:** MBR, including extended and logical partitions, and GPT, including the protective MBR.
 - **Drive letters follow DOS order:**
   1. Removable floppy-like devices take A: and B:; a single floppy drive takes both, as in DOS (D069).
@@ -5744,3 +5744,43 @@ reads it: a protected data frame of a key in the CAM that came decrypted, a ciph
 without the MIC's 8 bytes the receive configuration's `APP_MIC` keeps; one with `SWDEC` or a wrong ICV is dropped, and
 so is a unicast one of another key ID. A protected management frame with `SWDEC` goes to the layer as it came; one the
 chip decrypted, which the layer could not tell, is dropped and logged.
+
+### D299: USB Attached SCSI is a transport of the mass storage driver, with streams on xHCI
+
+2026-12-21. UAS (T10's UAS-2, the USB-IF's UASP) is not a driver of its own but a third transport in the kernel's mass
+storage driver, beside Bulk-Only and Control/Bulk/Interrupt: the SCSI layer of `drivers/usb/storage.c` (INQUIRY, TEST
+UNIT READY, READ CAPACITY (10) and (16), MODE SENSE, READ and WRITE (10) and (16), SYNCHRONIZE CACHE, units as block
+devices, media changes) is shared, and `drivers/usb/uas.c` only carries a command. What they share is in
+`drivers/usb/msc.h`; the information units, the pipe lookup, the tags and the quirks list, which touch no device, are
+in `drivers/usb/uas_iu.c`, which the host's tests compile (D154). `lib/usb` parses any alternate setting of an
+interface now, with each endpoint's pipe usage descriptor and its SuperSpeed companion's MaxStreams.
+
+The driver looks at every alternate setting of a mass storage interface and prefers one with protocol 62h and its four
+pipes, as Linux and Windows do, over Bulk-Only's 50h, which such disks have in setting 0. UAS starts by configuring
+the four pipes, selecting the setting with SET_INTERFACE, and asking REPORT LUNS for the units; when any of that
+fails, the device is put back in its Bulk-Only setting and driven through Bulk-Only, and an interface with UAS alone
+is left without a driver. Devices whose UAS is known not to work are listed by vendor and product in
+`uas_iu.c`, as Linux's `unusual_uas.h` lists them, and get Bulk-Only; the list is empty until such a device is seen.
+
+Commands still go one at a time (D071), each with a tag handed out in turn from a small set, so that a command given up
+on leaves its tag unused for as long as possible:
+
+- **USB 3:** UAS needs streams there. The xHCI driver gives a bulk endpoint streams when a driver asks for them in
+  `usb_endpoint.streams`: as many as the endpoint, the controller (MaxPSASize) and 16 allow, each stream a ring of its
+  own named by a linear stream context array, and `usb_streams()` says how many it got; a controller without them
+  leaves UAS unstarted. The tag is the stream. Since the device chooses when the status and data of a stream move,
+  the status transfer, the data transfer and the command IU are queued together by `usb_transfers()`, a new
+  operation of the host controllers that only xHCI has: it queues transfers on different endpoints at once and waits
+  until the first, the status, ends, cancelling what has not ended with it (Stop Endpoint and Set TR Dequeue Pointer
+  with the stream). An endpoint configured again, as in another alternate setting, is now dropped and added in one
+  Configure Endpoint command.
+- **USB 2:** there are no streams, on EHCI or on an xHCI port of USB 2. The command IU goes out, then the status pipe
+  is read: a read ready or write ready IU of the tag moves the data, and the sense IU (or a response IU, when the
+  command IU was refused) ends the command. This needs only the controllers' plain transfers.
+
+A sense IU carries the sense data, which goes to the SCSI layer as Bulk-Only's REQUEST SENSE would. A command that
+times out is aborted with ABORT TASK, then LOGICAL UNIT RESET when the device does not do that, then the pipes' halts
+are cleared, and it fails as a timeout. QEMU's `usb-uas` tests UAS on `qemu-xhci` with streams and on EHCI without,
+with FAT and exFAT on two units each, unplugged and plugged in (`tests/lemu/m27-usb`); the fallback to Bulk-Only, the
+task management and the quirks list wait for a real UAS enclosure. Several commands under way at once, which UAS
+allows and the tags already make room for, would need the block layer to give more than one request at a time.

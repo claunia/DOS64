@@ -160,6 +160,9 @@ Each milestone has a directory in `tests/lemu/`, such as `tests/lemu/m1-boot/`, 
 |           | association, each EAPOL message with its replay counter and MIC check, the keys installed, the network
 |           | interface and its first data frames; `WIFITEST LEAVE 0` deauthenticates. The host's `wifi_tests` play
 |           | the access point of the 4-way and group key handshakes, with IEEE 802.11's PSK and CCMP test vectors
+| M27       | `tests/lemu/m27-usb/uas.sh`: USB Attached SCSI disks on USB 3 (xHCI, with streams) and USB 2 (EHCI,
+|           | without), each with a FAT and an exFAT unit, read, written, compared with FC and checked with CHKDSK
+|           | beside a Bulk-Only disk; the USB 3 disk unplugged and plugged in again through QEMU's monitor
 
 ### Debugging with LEMU
 

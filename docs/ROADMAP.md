@@ -1627,7 +1627,7 @@ the isochronous transfers that sound needs.
 
 - [ ] USB HID: find why some devices time out on their first interrupt transfer (seen with keyboard `2109:8888` and
       mouse `258a:1007` behind hubs on real hardware), though they work afterwards
-- [ ] USB Attached SCSI (UAS) driver for USB mass storage, alongside Bulk-Only Transport
+- [x] USB Attached SCSI (UAS) driver for USB mass storage, alongside Bulk-Only Transport
 - [ ] USB isochronous transfers on xHCI, EHCI, OHCI and UHCI, which every host driver refuses today: a stream of
       transfers queued ahead, one each (micro)frame, with their lengths and status given back; the USB audio driver
       and M28's headset microphones need them

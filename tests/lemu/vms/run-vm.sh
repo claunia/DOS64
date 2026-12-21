@@ -38,6 +38,9 @@
 #            partition table, with HELLO.TXT and a 1 MiB BIG.BIN), made when missing (see tests/lemu/m11-hardware)
 #   ehci     boots dos64.img like disk, without PS/2, with an ICH9 EHCI controller and its two UHCI companions, a
 #            high speed USB keyboard and a full speed hub (see tests/lemu/m11-hardware)
+#   uas      boots dos64.img like disk, with a USB Attached SCSI disk on xHCI (USB 3, with streams) and another on
+#            EHCI (USB 2, without), each with two units, one FAT and one exFAT partition, build/<preset>/lemu/uas*.img,
+#            made when missing (see tests/lemu/m27-usb)
 #   m5-floppy, m5-fat16, m5-fat32, m5-exfat, m5-cdrom
 #            boot the M5 filesystem images (see tests/lemu/m5-filesystems); m5-floppy also attaches a copy of the
 #            floppy as an AHCI disk, as the kernel has no USB driver yet
@@ -191,6 +194,24 @@ case "$variant" in
             -device ich9-usb-uhci1,masterbus=ehci.0,firstport=0,addr=1d.0,multifunction=on
             -device ich9-usb-uhci2,masterbus=ehci.0,firstport=2,addr=1d.1
             -device usb-kbd,bus=ehci.0,port=1 -device usb-hub,bus=ehci.0,port=2,id=hub)
+        ;;
+    uas)
+        # Two UAS disks (usb-uas, a SCSI bus of its own) with two units each: FAT32 and exFAT on USB 3, FAT16 and
+        # exFAT on USB 2 (see tests/lemu/m27-usb).
+        "$root/tests/lemu/m27-usb/make-disks.sh" "$state"
+
+        args+=(-drive "if=none,id=disk0,format=raw,file=$images/dos64.img"
+            -device ide-hd,drive=disk0,bus=ahci.0
+            -device qemu-xhci,id=xhci -device usb-uas,bus=xhci.0,id=uas3
+            -drive "if=none,id=u3a,format=raw,file=$state/uas3-fat.img"
+            -device scsi-hd,bus=uas3.0,scsi-id=0,lun=0,drive=u3a
+            -drive "if=none,id=u3b,format=raw,file=$state/uas3-exfat.img"
+            -device scsi-hd,bus=uas3.0,scsi-id=0,lun=1,drive=u3b
+            -device usb-ehci,id=ehci -device usb-uas,bus=ehci.0,id=uas2
+            -drive "if=none,id=u2a,format=raw,file=$state/uas2-fat.img"
+            -device scsi-hd,bus=uas2.0,scsi-id=0,lun=0,drive=u2a
+            -drive "if=none,id=u2b,format=raw,file=$state/uas2-exfat.img"
+            -device scsi-hd,bus=uas2.0,scsi-id=0,lun=1,drive=u2b)
         ;;
     cdrom)
         args+=(-drive "if=none,id=cd0,format=raw,media=cdrom,readonly=on,file=$images/dos64.iso"

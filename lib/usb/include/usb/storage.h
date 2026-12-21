@@ -77,6 +77,7 @@ extern "C"
 #define SCSI_READ_16           0x88
 #define SCSI_WRITE_16          0x8A
 #define SCSI_SERVICE_ACTION_IN 0x9E  ///< With service action 0x10: READ CAPACITY (16).
+#define SCSI_REPORT_LUNS       0xA0
 #define SCSI_READ_12           0xA8
 #define SCSI_WRITE_12          0xAA
 

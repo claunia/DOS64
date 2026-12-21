@@ -59,6 +59,12 @@ indexterm:[USB,flash drives]
 USB flash drives (also called USB sticks), external hard disks, memory card readers, and USB floppy disk and CD or DVD
 drives. A USB disk gets its drive letters when you plug it in, even after DOS64 has started. Before you unplug it,
 remove it with EJECT: see <<disks-eject>>.
++
+indexterm:[USB Attached SCSI]
+indexterm:[UAS,see USB Attached SCSI]
+Many recent external disks and their enclosures also speak USB Attached SCSI (UAS), which moves data faster than the
+older Bulk-Only Transport. DOS64 uses UAS when a disk has it, on USB 3 and on USB 2 ports alike, and Bulk-Only
+Transport otherwise, or when the disk's UAS does not work.
 
 Diskettes::
 indexterm:[diskettes]

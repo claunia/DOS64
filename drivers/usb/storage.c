@@ -21,10 +21,11 @@
  * @brief USB mass storage: disks, flash drives, card readers, CD drives and floppy drives.
  *
  * Each logical unit is a block device, usb0, usb1 and so on, whose partitions get drive letters as the device comes
- * and lose them when it goes (D074). Commands are SCSI's, or UFI's for floppy drives, sent one at a time through the
- * Bulk-Only Transport or the older Control/Bulk/Interrupt one, and waited for without running deferred work, so that a
- * device going away cannot be torn down under its own command. Floppy drives are floppies to the block layer: FORMAT
- * formats them a track at a time with UFI's FORMAT UNIT (D069).
+ * and lose them when it goes (D074). Commands are SCSI's, or UFI's for floppy drives, sent one at a time through USB
+ * Attached SCSI (uas.c) when the device has it, else through the Bulk-Only Transport or the older
+ * Control/Bulk/Interrupt one, and waited for without running deferred work, so that a device going away cannot be torn
+ * down under its own command. Floppy drives are floppies to the block layer: FORMAT formats them a track at a time
+ * with UFI's FORMAT UNIT (D069).
  */
 
 #include <base/format.h>
@@ -35,22 +36,19 @@
 #include "arch/cpu.h"
 #include "block/bcache.h"
 #include "block/block.h"
-#include "core.h"
 #include "core/log.h"
 #include "core/work.h"
 #include "dev/timer.h"
 #include "fs/drives.h"
 #include "mm/kheap.h"
+#include "msc.h"
 
-#define MAX_LUNS        16
 #define MAX_TRANSFER    65536u    ///< Bytes a READ or WRITE moves at most.
 #define MAX_SUPER       1048576u  ///< And on a SuperSpeed device, whose megabyte would else be 16 commands.
 #define COMMAND_TIMEOUT 20000     ///< Milliseconds.
 
-typedef struct storage storage;
-
 /** A logical unit: a disk, a card slot or a CD drive. */
-typedef struct
+typedef struct storage_unit
 {
     block_device block;
     storage     *owner;
@@ -59,23 +57,7 @@ typedef struct
     bool         rescan;  ///< A partition scan is queued.
 } unit;
 
-struct storage
-{
-    usb_driver_instance instance;
-    usb_device         *device;
-    uint8_t             interface;
-    uint8_t             in, out;    ///< Bulk endpoint addresses.
-    uint8_t             interrupt;  ///< CBI's status endpoint address, 0 for CB.
-    uint8_t             protocol;   ///< USB_STORAGE_PROTOCOL_*.
-    bool                ufi;        ///< A floppy drive, speaking UFI.
-    uint32_t            tag;
-    volatile bool       gone;
-    uint8_t             luns;
-    unit               *units[MAX_LUNS];
-};
-
-/** Waits @p milliseconds without running deferred work, which could take this device away under its command. */
-static void delay(uint32_t milliseconds)
+void storage_delay(uint32_t milliseconds)
 {
     uint64_t until = timer_ticks() + milliseconds;
 
@@ -98,7 +80,7 @@ static void reset_recovery(storage *s)
 
         usb_control(s->device, USB_TYPE_CLASS | USB_TYPE_INTERFACE, USB_CBI_REQUEST_ADSC, 0, s->interface, reset,
                     sizeof(reset));
-        delay(50);
+        storage_delay(50);
     }
 
     usb_clear_halt(s->device, s->in);
@@ -242,10 +224,19 @@ static block_status cbi(storage *s, const uint8_t *cdb, uint8_t cdb_length, void
     return *failed ? BLOCK_ERROR : BLOCK_OK;
 }
 
-/** Runs a command through the device's transport. */
+/**
+ * Runs a command through the device's transport. UAS gives a failed command's sense with its status: it goes to
+ * @p sense, and @p sensed says so.
+ */
 static block_status transport(storage *s, uint8_t lun, const uint8_t *cdb, uint8_t cdb_length, void *data,
-                              uint32_t length, bool in, uint32_t timeout, uint32_t *moved, bool *failed)
+                              uint32_t length, bool in, uint32_t timeout, uint32_t *moved, bool *failed,
+                              scsi_sense *sense, bool *sensed)
 {
+    *sensed = false;
+
+    if(s->protocol == USB_STORAGE_PROTOCOL_UAS)
+        return uas_command(s, lun, cdb, cdb_length, data, length, in, timeout, moved, failed, sense, sensed);
+
     if(s->protocol == USB_STORAGE_PROTOCOL_BOT)
         return bot(s, lun, cdb, cdb_length, data, length, in, timeout, moved, failed);
 
@@ -254,25 +245,26 @@ static block_status transport(storage *s, uint8_t lun, const uint8_t *cdb, uint8
 
 /**
  * Runs a SCSI command on a unit and, when it fails, reads its sense into @p sense (zeroed otherwise, and when it has
- * none). Returns what bot() returns.
+ * none): from the status, through UAS, or with REQUEST SENSE. Returns what bot() returns.
  */
 static block_status command(unit *u, const uint8_t *cdb, uint8_t cdb_length, void *data, uint32_t length, bool in,
                             uint32_t timeout, uint32_t *moved, scsi_sense *sense)
 {
     uint8_t  padded[16] = {0};
     uint32_t ignored;
-    bool     failed;
+    bool     failed, sensed;
 
     base_memset(sense, 0, sizeof(*sense));
     base_memcpy(padded, cdb, cdb_length);
 
     if(u->twelve && cdb_length < 12) cdb_length = 12;
 
-    storage     *s      = u->owner;
-    block_status status = transport(s, u->lun, padded, cdb_length, data, length, in,
-                                    timeout ? timeout : COMMAND_TIMEOUT, moved ? moved : &ignored, &failed);
+    storage     *s = u->owner;
+    block_status status =
+        transport(s, u->lun, padded, cdb_length, data, length, in, timeout ? timeout : COMMAND_TIMEOUT,
+                  moved ? moved : &ignored, &failed, sense, &sensed);
 
-    if(status == BLOCK_ERROR && failed)
+    if(status == BLOCK_ERROR && failed && !sensed)
     {
         uint8_t  request[6] = {SCSI_REQUEST_SENSE, 0, 0, 0, 18, 0};
         uint8_t  data_[18]  = {0};
@@ -281,8 +273,8 @@ static block_status command(unit *u, const uint8_t *cdb, uint8_t cdb_length, voi
         base_memset(padded, 0, sizeof(padded));
         base_memcpy(padded, request, sizeof(request));
 
-        block_status read =
-            transport(s, u->lun, padded, u->twelve ? 12 : 6, data_, sizeof(data_), true, 2000, &got, &failed);
+        block_status read = transport(s, u->lun, padded, u->twelve ? 12 : 6, data_, sizeof(data_), true, 2000, &got,
+                                      &failed, sense, &sensed);
 
         if(read == BLOCK_OK) scsi_parse_sense(data_, got, sense);
 
@@ -438,7 +430,7 @@ static block_status check_media(block_device *device)
         // Becoming ready.
         if(sense.key == SCSI_SENSE_NOT_READY && sense.asc == 0x04)
         {
-            delay(100);
+            storage_delay(100);
             continue;
         }
 
@@ -793,28 +785,68 @@ static void add_unit(storage *s, uint8_t lun, bool twelve)
     if(!work_defer_safe(unit_arrived, &u->block)) klog("usb", "%s: no drive letter: queue full", u->block.name);
 }
 
-bool usb_storage_probe(usb_device *d, const usb_interface *interface)
+/** Whether a setting of a mass storage interface is one Bulk-Only or Control/Bulk(/Interrupt) drives. */
+static bool classic_setting(const usb_interface *setting)
 {
-    uint8_t protocol = interface->protocol, subclass = interface->subclass;
-
-    if(interface->interface_class != USB_CLASS_STORAGE) return false;
+    uint8_t protocol = setting->protocol, subclass = setting->subclass;
 
     // Bulk-Only for every command set; Control/Bulk(/Interrupt) for the floppy and SFF-8070i drives that used it.
-    bool bot = protocol == USB_STORAGE_PROTOCOL_BOT &&
-               (subclass == USB_STORAGE_SUBCLASS_SCSI || subclass == USB_STORAGE_SUBCLASS_MMC ||
-                subclass == USB_STORAGE_SUBCLASS_SFF8070 || subclass == USB_STORAGE_SUBCLASS_RBC ||
-                subclass == USB_STORAGE_SUBCLASS_UFI);
-    bool cbi = (protocol == USB_STORAGE_PROTOCOL_CBI || protocol == USB_STORAGE_PROTOCOL_CB) &&
-               (subclass == USB_STORAGE_SUBCLASS_UFI || subclass == USB_STORAGE_SUBCLASS_SFF8070 ||
-                subclass == USB_STORAGE_SUBCLASS_SCSI);
+    if(protocol == USB_STORAGE_PROTOCOL_BOT)
+        return subclass == USB_STORAGE_SUBCLASS_SCSI || subclass == USB_STORAGE_SUBCLASS_MMC ||
+               subclass == USB_STORAGE_SUBCLASS_SFF8070 || subclass == USB_STORAGE_SUBCLASS_RBC ||
+               subclass == USB_STORAGE_SUBCLASS_UFI;
 
-    if(!bot && !cbi) return false;
+    return (protocol == USB_STORAGE_PROTOCOL_CBI || protocol == USB_STORAGE_PROTOCOL_CB) &&
+           (subclass == USB_STORAGE_SUBCLASS_UFI || subclass == USB_STORAGE_SUBCLASS_SFF8070 ||
+            subclass == USB_STORAGE_SUBCLASS_SCSI);
+}
 
+/**
+ * Finds the settings of interface @p number: the first that is USB Attached SCSI with its four pipes, and the first
+ * that Bulk-Only or Control/Bulk(/Interrupt) drives. A UAS disk has Bulk-Only in setting 0 and UAS in setting 1.
+ */
+static void find_settings(usb_device *d, uint8_t number, usb_interface *uas, bool *has_uas, usb_interface *classic,
+                          bool *has_classic)
+{
+    usb_interface setting;
+    uas_pipes     pipes;
+
+    *has_uas = *has_classic = false;
+
+    for(unsigned alternate = 0; alternate < 256; alternate++)
+    {
+        if(!usb_config_setting(d->config, d->config_length, number, (uint8_t)alternate, &setting))
+        {
+            if(alternate) break;
+
+            continue;
+        }
+
+        if(setting.interface_class != USB_CLASS_STORAGE) continue;
+
+        if(!*has_uas && setting.protocol == USB_STORAGE_PROTOCOL_UAS && uas_find_pipes(&setting, &pipes))
+        {
+            *uas     = setting;
+            *has_uas = true;
+        }
+        else if(!*has_classic && classic_setting(&setting))
+        {
+            *classic     = setting;
+            *has_classic = true;
+        }
+    }
+}
+
+/** Sets up Bulk-Only or Control/Bulk(/Interrupt) on @p setting: its endpoints and how many units the device has. */
+static bool start_classic(storage *s, const usb_interface *setting)
+{
+    usb_device         *d        = s->device;
+    uint8_t             protocol = setting->protocol;
     const usb_endpoint *in = NULL, *out = NULL, *status = NULL;
 
-    for(int i = 0; i < interface->endpoint_count; i++)
+    for(int i = 0; i < setting->endpoint_count; i++)
     {
-        const usb_endpoint *e = &interface->endpoints[i];
+        const usb_endpoint *e = &setting->endpoints[i];
 
         if(e->type == USB_ENDPOINT_BULK && e->address & 0x80)
             in = in ? in : e;
@@ -831,6 +863,68 @@ bool usb_storage_probe(usb_device *d, const usb_interface *interface)
        !usb_configure_endpoint(d, out) || (status && !usb_configure_endpoint(d, status)))
         return false;
 
+    s->in        = in->address;
+    s->out       = out->address;
+    s->interrupt = status ? status->address : 0;
+    s->protocol  = protocol;
+
+    // Devices with one unit may stall GET MAX LUN, which only Bulk-Only has.
+    uint8_t max_lun = 0;
+
+    if(protocol == USB_STORAGE_PROTOCOL_BOT &&
+       (usb_control(d, USB_TYPE_IN | USB_TYPE_CLASS | USB_TYPE_INTERFACE, USB_BOT_REQUEST_MAX_LUN, 0, s->interface,
+                    &max_lun, 1) != 1 ||
+        max_lun >= STORAGE_MAX_LUNS))
+        max_lun = 0;
+
+    s->luns = (uint8_t)(max_lun + 1);
+    return true;
+}
+
+/**
+ * UAS: the logical units that REPORT LUNS lists, into @p luns, or LUN 0 alone when the device refuses the command.
+ * 0 when the command does not go through, which is UAS failing to start.
+ */
+static size_t report_luns(storage *s, uint8_t *luns)
+{
+    uint8_t      cdb[12] = {SCSI_REPORT_LUNS, 0, 0, 0, 0, 0, 0, 0, 1, 8}, data[264];
+    uint32_t     moved;
+    bool         failed, sensed;
+    scsi_sense   sense;
+    block_status status =
+        transport(s, 0, cdb, sizeof(cdb), data, sizeof(data), true, 5000, &moved, &failed, &sense, &sensed);
+
+    if(status == BLOCK_OK)
+    {
+        size_t count = uas_parse_report_luns(data, moved, luns, STORAGE_MAX_LUNS);
+
+        if(count) return count;
+    }
+
+    if(status != BLOCK_OK && !failed) return 0;
+
+    luns[0] = 0;
+    return 1;
+}
+
+bool usb_storage_probe(usb_device *d, const usb_interface *interface)
+{
+    usb_interface uas, classic;
+    bool          has_uas, has_classic;
+
+    if(interface->interface_class != USB_CLASS_STORAGE) return false;
+
+    find_settings(d, interface->number, &uas, &has_uas, &classic, &has_classic);
+
+    // UAS is preferred, as Linux and Windows prefer it, except on the devices whose UAS is known not to work.
+    if(has_uas && has_classic && uas_broken(d->descriptor.vendor, d->descriptor.product))
+    {
+        klog("usb", "%s: UAS not used, it does not work on this device", d->name);
+        has_uas = false;
+    }
+
+    if(!has_uas && !has_classic) return false;
+
     storage *s = kzalloc(sizeof(*s));
     int      slot;
 
@@ -845,26 +939,41 @@ bool usb_storage_probe(usb_device *d, const usb_interface *interface)
     s->instance.detach = detach;
     s->device          = d;
     s->interface       = interface->number;
-    s->in              = in->address;
-    s->out             = out->address;
-    s->interrupt       = status ? status->address : 0;
-    s->protocol        = protocol;
-    s->ufi             = subclass == USB_STORAGE_SUBCLASS_UFI;
     d->drivers[slot]   = &s->instance;
 
-    // Devices with one unit may stall GET MAX LUN, which only Bulk-Only has.
-    uint8_t max_lun = 0;
+    uint8_t luns[STORAGE_MAX_LUNS];
+    size_t  count   = 0;
+    bool    started = has_uas && uas_start(s, &uas) && (count = report_luns(s, luns)) != 0;
 
-    if(bot && (usb_control(d, USB_TYPE_IN | USB_TYPE_CLASS | USB_TYPE_INTERFACE, USB_BOT_REQUEST_MAX_LUN, 0,
-                           s->interface, &max_lun, 1) != 1 ||
-               max_lun >= MAX_LUNS))
-        max_lun = 0;
+    // Bulk-Only when UAS does not start, in its own setting.
+    if(has_uas && !started && !s->gone)
+    {
+        klog("usb", "%s: USB Attached SCSI does not start%s", d->name, has_classic ? ", Bulk-Only used" : "");
 
-    s->luns = (uint8_t)(max_lun + 1);
+        if(has_classic)
+            usb_control(d, USB_TYPE_INTERFACE, USB_REQUEST_SET_INTERFACE, classic.alternate, classic.number, NULL, 0);
+    }
+
+    if(!started && (!has_classic || s->gone || !start_classic(s, &classic)))
+    {
+        d->drivers[slot] = NULL;
+        kfree(s);
+        return false;
+    }
+
+    if(!started)
+        for(count = 0; count < s->luns; count++) luns[count] = (uint8_t)count;
+
+    s->ufi = s->protocol != USB_STORAGE_PROTOCOL_UAS && classic.subclass == USB_STORAGE_SUBCLASS_UFI;
+
+    for(size_t i = 0; i < count; i++)
+        if(luns[i] + 1 > s->luns) s->luns = (uint8_t)(luns[i] + 1);
 
     // UFI and SFF-8070i devices take 12 byte commands.
-    for(uint8_t lun = 0; lun < s->luns && !s->gone; lun++)
-        add_unit(s, lun, s->ufi || subclass == USB_STORAGE_SUBCLASS_SFF8070);
+    bool twelve =
+        s->protocol != USB_STORAGE_PROTOCOL_UAS && (s->ufi || classic.subclass == USB_STORAGE_SUBCLASS_SFF8070);
+
+    for(size_t i = 0; i < count && !s->gone; i++) add_unit(s, luns[i], twelve);
 
     return true;
 }
