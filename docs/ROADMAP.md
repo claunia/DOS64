@@ -1881,10 +1881,14 @@ colour schemes as themes for every program. It is licensed Apache-2.0 WITH LLVM-
       libFuzzer and a corrupt font refused, not crashing; fonts in sizes, with the effects (bold, light, italic,
       underlined, outlined), rotated by right angles, aligned and justified, measured before it is drawn, in the code
       page and in UTF-8
-- [ ] Fonts that come with DOS64: free fonts in the style of GEM's system font and of GEM/3's Swiss and Dutch, found,
-      downloaded and imported in `third_party` with their origin, version and licence, or GEM-style bitmap fonts where
-      no free outline one is close enough; compared on the screen with the bitmap fonts at scales 1, 2 and 3, with
-      screenshots and what was seen written down, and the default for menus and dialogs chosen from it
+- [ ] GEM's bitmap fonts (D269): its system font and GDOS's Swiss and Dutch in their sizes, from GEM's sources
+      released under the GPL, imported in `third_party/gem-fonts` with their origin, version and the licence read from
+      the release itself; a host tool converting them to Sapphire's format; installed as files of their own, read at
+      run time and never built into Sapphire or a program
+- [ ] Outline fonts that come with DOS64: free ones close to GEM's Swiss and Dutch, found, downloaded and imported in
+      `third_party` with their origin, version and licence; compared on the screen with GEM's bitmap fonts at scales
+      1, 2 and 3, with screenshots and what was seen written down, and the default for menus and dialogs chosen from
+      it
 - [ ] Themes: MAXVIEW's colour schemes (GEM's palette, DR DOS 6's eight colour sets, fills and frames) moved into
       Sapphire as themes, one chosen for the whole of DOS64 and used by every program, set by CONFIGURE's page and by
       MAXVIEW's Color Schemes dialog, with HELP; a theme may give any colour, not only GEM's 16

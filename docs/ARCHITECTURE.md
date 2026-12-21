@@ -4919,10 +4919,14 @@ monitor's was 0.4 mm, between black bars. So Sapphire keeps GEM's look and drops
   and lengths within the file, glyphs' within `glyf`, how deep composite glyphs go), and the check is fuzzed on the
   host with libFuzzer. Nothing is hinted: at a scale of 2 or more, text 8 of Sapphire's pixels tall is 16 or more of
   the display's, where grey edges do without hinting; small text at scale 1 takes bitmap fonts. Text is not shaped:
-  scripts that need it are for programs with HarfBuzz. The outline fonts that come with DOS64 are free fonts in the
-  style of GEM's system font and of GEM/3's Swiss and Dutch, downloaded and imported in `third_party` with their
-  origin and licence; which one is the default for menus and dialogs, an outline font or a bitmap one, is chosen by
-  comparing them on the screen at each scale.
+  scripts that need it are for programs with HarfBuzz.
+- **The fonts that come with DOS64:** GEM's own bitmap fonts, its system font and GDOS's Swiss and Dutch in their
+  sizes, released under the GPL with GEM's sources in 1999 (version 2 only, as FreeGEM gives it), imported in
+  `third_party/gem-fonts` and converted to Sapphire's format by a host tool. They are files of their own, read at run
+  time, never built into Sapphire or a program: their licence fits neither Apache-2.0 nor GPL-3.0-or-later code they
+  would be linked into, and a file read is only aggregated. Beside them, free outline fonts close to GEM's, a
+  sans-serif for Swiss and a serif for Dutch, imported with their origin and licence. Which is the default for menus
+  and dialogs, GEM's bitmap font or an outline one, is chosen by comparing them on the screen at each scale.
 - **Icons:** GEM's icons were one colour on a mask. Sapphire's are in colour with alpha, in several sizes, the
   nearest drawn and the others scaled; a GEM icon, as the `.RSC` converter brings it, is one of them, in two colours.
 - **Themes:** MAXVIEW's colour schemes, GEM's palette with DR DOS 6's eight colour sets, its fills and its frames,
