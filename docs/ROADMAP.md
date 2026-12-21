@@ -1445,13 +1445,21 @@ licenses.
       WMM elements in the association request, QoS data frames, A-MSDUs taken apart, Block Ack sessions declined, and
       `IWX.SYS` at HT rates on 20 MHz (MCS 0 to 7, 8 to 15 on two streams) by the firmware's rate scaling, with the
       network's EDCA parameters and HT protection; tried on real hardware, an AX210 at an 802.11n router
-- [ ] 802.11n in `RTL8XXXU.SYS`: its HT capabilities and QoS data through ABI 15's growth (D297), the firmware's rate
-      adaptation (its H2C MACID configuration, as OpenBSD's `rtwn_r92c_ra_init()`), RTS/CTS protection, the short slot
-      and preamble
+- [ ] 802.11n in `RTL8XXXU.SYS` (D289): its HT capabilities and QoS data through ABI 15's growth (D297), the
+      RTL8188C and RTL8192C's firmware's rate adaptation (its H2C MACID configuration, as OpenBSD's
+      `rtwn_r92c_ra_init()`, with FreeBSD's MCS and short GI), the RTL8188E's AMRR from its reports of frames sent, the
+      short slot and the network's EDCA parameters; tried on real hardware, an RTL8188CUS and a TL-WN725N at an 802.11n
+      router
+- [ ] 40 MHz in `RTL8XXXU.SYS` (D289, D297): the layer's 40 MHz bits and `DOS64_WIFI_PEER_40MHZ` when the network
+      operates 40 MHz, `rtwn_set_chan()`'s 40 MHz path on the channel between, the transmit power of 40 MHz, the
+      RTL8188E's descriptors at 40 MHz; tried on real hardware at a router of 40 MHz at 2.4 GHz, and whether the
+      RTL8188C and RTL8192C's firmware sends at 40 MHz with the descriptor's 40 MHz bits
+- [ ] RTS/CTS protection and the short preamble in `RTL8XXXU.SYS`: the HT Operation's protection mode and the ERP's,
+      as FreeBSD's `r92c_tx_protection()`
 - [ ] Block Ack sessions: A-MPDUs received, their frames reordered by the layer or by the device, the access point's
       ADDBA requests accepted, as D297's layer declines them
-- [ ] 40 MHz channels for 802.11n: the layer's channel of a network's secondary channel, the HT capabilities' 40 MHz
-      bits advertised, and `IWX.SYS`'s PHY context and rate scaling at 40 MHz
+- [ ] 40 MHz channels for 802.11n in `IWX.SYS`: its PHY context and rate scaling at 40 MHz, its HT capabilities'
+      40 MHz bits, which the layer advertises when the network operates 40 MHz (D297)
 - [x] WPA3-Personal: SAE (mbedTLS's elliptic curves) and protected management frames
 - [ ] The 802.11 layer at 5 GHz: a list of rates for each band in ABI 15, so that probe requests at 5 GHz list no
       CCK rate; a table of networks larger than 64 for each device, which a scan of both bands fills in a city

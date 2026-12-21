@@ -5343,6 +5343,33 @@ AMRR reads, are not asked for, and any that comes is dropped from the bulk IN tr
 opened, as `urtwn` does not. Like the RTL8188C, it is not powered off when it goes, and one left running has its
 8051 reset as its firmware is loaded, as OpenBSD does.
 
+2026-12-21, extended. `RTL8XXXU.SYS` sends at 802.11n's rates through D297's growth of ABI 15, on 20 and 40 MHz.
+OpenBSD's `rtwn` has no 802.11n: it declares HT capabilities but sends at legacy rates. What it lacks comes from
+FreeBSD's `rtwn`, by the same authors and Andriy Voskoboinyk, under the same ISC licence: the MCS in the rate
+adaptation's mask, its mode of 802.11b, g and n, the short guard interval bit, the media status command, the
+transmit descriptor's 40 MHz bits and its queue by TID; Linux's drivers are still not used. The device declares rate
+control, QoS, and HT capabilities of MCS 0 to 7 for each receive chain (8 to 15 too on the RTL8192CU), 40 MHz, the
+short guard interval at 20 and 40 MHz and SM power save off; and A-MPDUs of 64 KiB, which the chip would hand on one
+MPDU at a time, as `urtwn_rxeof()` walks them, but which no access point sends while the layer declines Block Ack.
+`set_peer` sets the rate adaptation up as `rtwn_ra_init()` does, with the MCS both have of the streams the chip sends.
+The RTL8188C and RTL8192C have it in their firmware: FreeBSD's media status (`JOINBSS_RPT`), then
+`rtwn_r92c_ra_init()`'s `MACID_CONFIG` of the broadcast MAC ID with the basic rates and of the BSS's with every rate
+both have, the short guard interval of the width used, through `rtwn_fw_cmd()`'s mailboxes, and the average signal
+`rtwn_calib()` tells it every 2 seconds. The RTL8188E's firmware has none: as `urtwn` does, the driver runs net80211's
+AMRR every 2 seconds from the chip's reports of frames sent, now asked for and counted, over the MCS on an HT network
+and the legacy rates otherwise, from the slowest, with `rtwn_r88e_ra_init()`'s RTS and response rates and its 802.11b
+mode for a network of 802.11b alone. Every network, HT or not, takes the rate adaptation, as OpenBSD's does: the
+layer's fixed rate is gone with `DOS64_WIFI_DEVICE_RATE_CONTROL`. The slot, and with QoS the network's EDCA
+parameters, are set as `rtwn_updateslot()` and `rtwn_updateedca()` set them, and undone as `rtwn_newstate()` leaves
+RUN. QoS data frames go by their TID's queue and endpoint. `get_rate` is AMRR's rate on the RTL8188E; the RTL8192C's
+firmware tells the host nothing of its choice, so it is the fastest rate the mask allows, said so in the log. On a
+network's 40 MHz, which the layer gives the device only when it declared it, the chips tune as `rtwn_set_chan()`'s
+40 MHz path, which OpenBSD has for the RTL8188E as for the others but never takes, the radio on the channel between
+the primary and the secondary one as FreeBSD tunes it, where OpenBSD leaves an "XXX center freq!", with the
+transmit power of 40 MHz. The RTL8188E's frames at AMRR's MCS carry the descriptor's 40 MHz width and side; those the
+RTL8188C and RTL8192C's firmware chooses the rate of go without them, at 20 MHz, as FreeBSD's `rtwn` sends them,
+until real hardware shows that the firmware takes them: those chips receive at 40 MHz and send at 20 MHz's rates.
+
 ### D290: The 802.11 layer's scan: ABI 15's Wi-Fi device, its timing, and the Wi-Fi system calls
 
 2026-12-21. The first part of D289's layer is scanning, and ABI 15 gives it only what scanning needs: a
@@ -5785,6 +5812,15 @@ test: the device's HT capabilities and flags as it registers, the network's HT c
 parameters and why 802.11n or QoS is or is not used, the HT Capabilities sent, what `set_peer` was told and its
 answer, each command with its flags and bitmaps, the rate changes, and the A-MSDUs and declined Block Ack sessions
 beside the counters.
+
+2026-12-21, extended. The station joins on a network's 40 MHz when the device takes it: its HT Capabilities element
+keeps the device's 40 MHz bits, and `set_peer`'s `DOS64_WIFI_PEER_40MHZ`, which told before that the network allowed
+40 MHz without any device using it, now tells the device to tune to it, when the access point operates a 40 MHz
+channel for its stations (a secondary channel above or below and any width in its HT Operation), takes 40 MHz and is
+not 40 MHz intolerant, as 20/40 MHz coexistence asks at 2.4 GHz, the device declared `DOS64_WIFI_HT_40MHZ`, and the
+secondary channel is one of the band's, 1 to 13 at 2.4 GHz. A device that does not declare 40 MHz, `IWX.SYS` so far,
+joins on 20 MHz as before. An access point that later goes back to 20 MHz, as coexistence may make it, is not
+followed: the station stays as it joined until it joins again.
 
 ### D298: CCMP in the device: data frames by the device, management frames by the layer
 
