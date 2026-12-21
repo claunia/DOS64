@@ -1445,12 +1445,8 @@ licenses.
       MACID configuration, as OpenBSD's `rtwn_r92c_ra_init()`), RTS/CTS protection, the short slot and preamble; then
       40 MHz channels
 - [ ] WPA3-Personal: SAE (mbedTLS's elliptic curves) and protected management frames
-- [ ] Hidden networks: joining a network that does not beacon its name, with directed probe requests for it; `NET`
-      asking for the name of a hidden network chosen in `NET SCAN`'s list
 - [ ] The 802.11 layer at 5 GHz: a list of rates for each band in ABI 15, so that probe requests at 5 GHz list no
       CCK rate; a table of networks larger than 64 for each device, which a scan of both bands fills in a city
-- [ ] Reconnecting: a network lost, or a deauthentication of the access point, joined again by itself, with its
-      passphrase kept for it while it is joined; roaming to a stronger access point of the same name
 - [x] Wi-Fi in `NET`: `NET SCAN` scans and lists the networks in range, one line per name with its signal, security,
       channel and band, in a lib/tui dialog that joins one (its passphrase asked for in a masked field), follows the
       join to DHCP's address, rescans and leaves, or as a table with `/LIST` or redirected output; `NET JOIN` joins
