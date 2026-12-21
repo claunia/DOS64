@@ -273,6 +273,30 @@ static void fdim_checks(void)
     check("fdimf16(3, 1) is 2 exactly", FE(fdimf16(3.0f16, 1.0f16)) == 0 && sink == 2.0L);
 }
 
+/** fmaf's rounding in every rounding mode, and its errors (libc patch 0029). */
+static void fmaf_checks(void)
+{
+    // (1 + 2^-12)^2 + 2^-53, which is 1 + 2^-11 + 2^-24 + 2^-53: just above the midpoint of two floats.
+    const float x = 0x1.001p+0f, z = 0x1p-53f;
+    const int   modes[] = {FE_TONEAREST, FE_UPWARD, FE_DOWNWARD, FE_TOWARDZERO};
+    const float up[]    = {0x1.002002p+0f, 0x1.002002p+0f, 0x1.002p+0f, 0x1.002p+0f};
+    const float down[]  = {-0x1.002002p+0f, -0x1.002p+0f, -0x1.002002p+0f, -0x1.002p+0f};
+    int         rounded = 1;
+
+    for(int i = 0; i < 4; i++)
+    {
+        fesetround(modes[i]);
+        rounded &= fmaf(x, x, z) == up[i] && fmaf(-x, x, -z) == down[i];
+    }
+
+    fesetround(FE_TONEAREST);
+    check("fmaf rounds once in every rounding mode", rounded);
+    check("fmaf(1 + 2^-12, 1 + 2^-12, 0) is the even float", fmaf(x, x, 0.0f) == 0x1.002p+0f);
+
+    int excepts = FE(fmaf(FLT_MAX, 2.0f, 0.0f));
+    check("fmaf(FLT_MAX, 2, 0) overflows: ERANGE", isinf(sink) && (excepts & FE_OVERFLOW) && errno == ERANGE);
+}
+
 /** The declarations of <math.h> (libc patch 0020). */
 static void declaration_checks(void)
 {
@@ -443,6 +467,7 @@ int main(void)
     minmax_checks();
     overflow_checks();
     fdim_checks();
+    fmaf_checks();
     declaration_checks();
     bit_checks();
     stream_checks();

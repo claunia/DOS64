@@ -1,0 +1,25 @@
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see <https://llvm.org/LICENSE.txt>.
+
+fmaf added the exact product to z in double, then corrected the double rounding for round-to-nearest: its result was
+right in every rounding mode, but it set no errno when it overflowed or underflowed, as fma, fmaf16 and fmabf16 do. It
+computes x * y + z with the library's generic fma now, as ffma does from doubles: exact in integers, rounded once to
+float, with FE_OVERFLOW, FE_UNDERFLOW and FE_INEXACT raised and ERANGE set as the result asks.
+
+--- a/src/__support/math/fmaf.h
++++ b/src/__support/math/fmaf.h
+@@ -17,7 +17,11 @@
+ namespace math {
+ 
+ LIBC_INLINE float fmaf(float x, float y, float z) {
+-  return fputil::fma<float>(x, y, z);
++  // DOS64: x * y + z, exact in the integers of the generic fma, rounded once
++  // to float as ffma rounds it, which sets ERANGE when the result overflows or
++  // underflows, as fma does; LLVM's fmaf added in double and set no errno.
++  return fputil::fma<float>(static_cast<double>(x), static_cast<double>(y),
++                            static_cast<double>(z));
+ }
+ 
+ } // namespace math

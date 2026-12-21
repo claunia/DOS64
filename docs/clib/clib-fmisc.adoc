@@ -749,21 +749,18 @@ Description::
 The `fma` functions give `x * y + z` rounded once, as if computed exactly, where the expression rounds the product and
 then the sum: with `x` the `double` nearest 0.1, `x * 10 - 1` is 0, and `fma(x, 10, -1)` the error of `x` times 10,
 2^−54^. The library is built for the x86-64 that every DOS64 computer has, without the FMA instructions, so LLVM
-computes them with integers, correctly rounded in each rounding mode. `fmaf` instead adds in `double` and corrects the
-double rounding for round-to-nearest only: in the other rounding modes its result can be one unit in the last place off.
-There is no `fmal` nor `fmaf128`.
+computes them with integers, correctly rounded in each rounding mode. There is no `fmal` nor `fmaf128`.
 
 A NaN argument gives a quiet NaN, with the payload of the first quiet NaN of `x` and `y`, or else of `z`; a signaling
-NaN raises the invalid exception, as an infinity times a zero does. `fma`, `fmaf16` and `fmabf16` raise the overflow,
-underflow and inexact exceptions themselves, and set `errno` to `ERANGE` when the result overflows, or is subnormal and
-inexact; `fmaf` has the processor raise them and sets no `errno`.
+NaN raises the invalid exception, as an infinity times a zero does. They raise the overflow, underflow and inexact
+exceptions, and set `errno` to `ERANGE` when the result overflows, or is subnormal and inexact.
 --
 
 Returns::
 `x * y + z`, rounded once.
 
 Errors::
-`ERANGE` from `fma`, `fmaf16` and `fmabf16` when the result overflows or underflows.
+`ERANGE` when the result overflows or underflows.
 
 See Also::
 `fdim`
