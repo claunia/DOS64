@@ -1464,7 +1464,7 @@ licenses.
 - [x] Wi-Fi over USB: a driver for Realtek's RTL8811CU (`0bda:c811`, 802.11ac, one stream), with linux-firmware's
       `rtw88` firmware for it, `RTW88.SYS` ported from Linux's `rtw88` (D292): the chip brought up and scanning both
       bands, tried on real hardware
-- [ ] `RTW88.SYS` joining open and WPA2-Personal networks through the 802.11 layer: port 0 as a station of the BSSID,
+- [x] `RTW88.SYS` joining open and WPA2-Personal networks through the 802.11 layer: port 0 as a station of the BSSID,
       data frames by the queues of their TID at the layer's rate, protected frames passed as they are for the layer's
       CCMP (D292), to be tried on real hardware
 - [ ] `RTW88.SYS` at 802.11n and ac's rates: the firmware's rate adaptation (its RA and media status H2C commands),
