@@ -62,6 +62,7 @@
 #include "core/syscall.h"
 #include "dev/random.h"
 #include "dev/timer.h"
+#include "mm/kheap.h"
 #include "wifi/wifi.h"
 
 #define WIFI_DEVICES 4
@@ -144,6 +145,10 @@ typedef struct
 
 static wifi_interface interfaces[WIFI_DEVICES];
 static int            timer = -1;
+
+/// The networks each interface keeps, WIFI_BSS_MAX of them (D314): from the heap when its first device is added, and
+/// kept for the devices after it.
+static wifi_bss *networks[WIFI_DEVICES];
 
 /** The interface of a registered device, or NULL. */
 static wifi_interface *interface_of(const dos64_wifi_device *device)
@@ -315,6 +320,10 @@ static void finish(wifi_interface *i)
          i->probes_failed, i->channels[back].number, wifi_band_name(i->channels[back].mhz));
 
     for(unsigned n = 0; n < i->table.count; n++) log_network(i, &i->table.entries[n], "");
+
+    if(i->table.full)
+        klog("wifi", "%s: more networks than the %u kept: %u times one was not kept, or left for a stronger one",
+             d->name, i->table.capacity, i->table.full);
 
     auto_round(i);
 }
@@ -514,6 +523,7 @@ static int start_scan(wifi_interface *i)
     for(unsigned n = 0; n < i->channel_count; n++) i->active[n] = wifi_bss_on_channel(&i->table, i->channels[n].mhz);
 
     wifi_scan_start(&i->scan, i->channel_count);
+    i->table.full    = 0;
     i->before        = i->current;
     i->started       = now;
     i->probes        = 0;
@@ -954,10 +964,13 @@ DOS64_KERNEL_API int dos64k_wifi_register(dos64_wifi_device *device)
 
     if(index == WIFI_DEVICES) return -DOS64_E_TOO_MANY_OPEN;
 
+    if(!networks[index] && !(networks[index] = kmalloc(sizeof(wifi_bss) * WIFI_BSS_MAX))) return -DOS64_E_NO_MEMORY;
+
     wifi_interface *i          = &interfaces[index];
     unsigned        generation = i->generation;
 
     base_memset(i, 0, sizeof(*i));
+    wifi_bss_table_init(&i->table, networks[index], WIFI_BSS_MAX);
     i->generation = generation + 1;
     i->current    = -1;
     i->before     = -1;
@@ -1245,7 +1258,7 @@ static int64_t sys_networks(syscall_frame *frame)
     wifi_bss_expire(&i->table, now, WIFI_BSS_AGE);
 
     // The strongest first: the table's entries in that order.
-    uint8_t  order[WIFI_BSS_MAX];
+    uint16_t order[WIFI_BSS_MAX];
     unsigned n = i->table.count;
 
     for(unsigned k = 0; k < n; k++)
@@ -1258,7 +1271,7 @@ static int64_t sys_networks(syscall_frame *frame)
             at--;
         }
 
-        order[at] = (uint8_t)k;
+        order[at] = (uint16_t)k;
     }
 
     for(unsigned k = 0; k < n && k < count; k++)

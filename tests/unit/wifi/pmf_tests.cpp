@@ -284,7 +284,7 @@ TEST(WifiPmf, BeaconRsnExtension)
     EXPECT_EQ(b.rsnx_length, 3);
     EXPECT_EQ(b.rsnx[2], WIFI_RSNX_H2E);
 
-    wifi_bss_table table = {};
+    bss_table table;
 
     ASSERT_EQ(wifi_bss_add(&table, &b, 2437, -40, 0), 0);
     EXPECT_EQ(table.entries[0].rsnx_length, 3);

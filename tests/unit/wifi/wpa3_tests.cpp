@@ -904,7 +904,7 @@ wifi_bss six_ghz_network(const bytes_t &ap_rsn, const bytes_t &ap_rsnx)
                     ssid("HomeNet") + bytes_t{1, 8, 0x8C, 0x12, 0x98, 0x24, 0xB0, 0x48, 0x60, 0x6C} + ap_rsn + ap_rsnx +
                         he_capabilities() + he_operation_6ghz(37, 3, 39, 47) + he_6ghz_capabilities(0x063D) +
                         wmm_parameters());
-    wifi_bss_table table = {};
+    bss_table table;
 
     EXPECT_TRUE(wifi_parse_beacon(f.data(), f.size(), &parsed));
     EXPECT_EQ(wifi_bss_add(&table, &parsed, 6135, -55, 0), 0);

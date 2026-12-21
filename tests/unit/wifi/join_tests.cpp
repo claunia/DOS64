@@ -282,10 +282,10 @@ TEST(WifiRates, CommonRates)
 
 TEST(WifiBss, KeepsTheRsnElementAndFindsTheStrongest)
 {
-    wifi_bss_table table = {};
-    auto           a     = beacon(home, 0x0411, ssid("HomeNet") + rsn({2}) + ds(6));
-    auto           b     = beacon(other, 0x0411, ssid("HomeNet") + rsn({2, 8}) + ds(11));
-    wifi_beacon    parsed;
+    bss_table   table;
+    auto        a = beacon(home, 0x0411, ssid("HomeNet") + rsn({2}) + ds(6));
+    auto        b = beacon(other, 0x0411, ssid("HomeNet") + rsn({2, 8}) + ds(11));
+    wifi_beacon parsed;
 
     ASSERT_TRUE(wifi_parse_beacon(a.data(), a.size(), &parsed));
     wifi_bss_add(&table, &parsed, 2437, -70, 0);

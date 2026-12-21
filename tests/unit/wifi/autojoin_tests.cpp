@@ -27,6 +27,7 @@
 #include <string>
 
 #include "net/autojoin.h"
+#include "wifi_test.h"
 
 namespace
 {
@@ -92,7 +93,7 @@ TEST(WifiAutojoin, JoinsTheFirstHeardInTheFilesOrder)
     netcfg          config = Config(text);
     wificfg_network networks[NETCFG_MAX_WIFI];
     unsigned        count = wifi_autojoin_networks(&config, "RTL8XXXU", 1, networks, NETCFG_MAX_WIFI);
-    wifi_bss_table  table = {};
+    bss_table       table;
 
     // The strongest is not first: NET.CFG's order is the user's.
     Hear(table, "Cafe; \"Free\"", -40);
@@ -115,7 +116,7 @@ TEST(WifiAutojoin, NoneHeard)
     netcfg          config = Config(text);
     wificfg_network networks[NETCFG_MAX_WIFI];
     unsigned        count = wifi_autojoin_networks(&config, "RTL8XXXU", 1, networks, NETCFG_MAX_WIFI);
-    wifi_bss_table  table = {};
+    bss_table       table;
 
     EXPECT_EQ(-1, wifi_autojoin_choose(networks, count, 0, &table));
 

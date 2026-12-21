@@ -42,7 +42,6 @@ extern "C"
 
 #define WIFI_SSID_MAX     32     ///< An SSID's bytes.
 #define WIFI_RATES_MAX    16     ///< The rates a network's Supported Rates and Extended Supported Rates give.
-#define WIFI_BSS_MAX      64     ///< The networks a device keeps.
 #define WIFI_BSS_AGE      60000  ///< Milliseconds a network is kept after it was last heard.
 #define WIFI_CHANNELS_MAX 128    ///< The channels a scan goes through: 2.4, 5 and 6 GHz's.
 #define WIFI_DWELL_ACTIVE 120    ///< Milliseconds on a channel where a probe request is sent.
@@ -338,20 +337,30 @@ extern "C"
         uint64_t  last;                   ///< When it was last heard, in milliseconds.
     } wifi_bss;
 
-    /** The networks a device heard. */
+/// The networks a device keeps (D314): 256, where 64 were filled by a scan of both bands in a city.
+#define WIFI_BSS_MAX DOS64_WIFI_NETWORKS_MAX
+
+    /** The networks a device heard: up to capacity of them, in entries its owner gives (D314). */
     typedef struct
     {
-        wifi_bss entries[WIFI_BSS_MAX];
-        unsigned count;
+        wifi_bss *entries;
+        unsigned  capacity;
+        unsigned  count;
+        unsigned  full;  ///< Times a network was not kept, or left for a stronger one, the table being full.
     } wifi_bss_table;
 
+    /** Sets up a table of no network, which keeps up to @p capacity of them in @p entries. */
+    void wifi_bss_table_init(wifi_bss_table *table, wifi_bss *entries, unsigned capacity);
+
 #define WIFI_BSS_KNOWN (-1)  ///< wifi_bss_add(): a network heard before.
+#define WIFI_BSS_FULL  (-3)  ///< wifi_bss_add(), wifi_bss_add_reported(): the table is full of stronger networks.
 
     /**
      * Takes a beacon or probe response heard at @p now on frequency @p heard_mhz, with its @p signal: the network's
-     * index when it is new, else WIFI_BSS_KNOWN. A new network takes the place of the one heard longest ago when the
-     * table is full. A frame heard on another channel than its own, as next to it, leaves the signal as it was. A
-     * network only reported before is heard from then on.
+     * index when it is new, else WIFI_BSS_KNOWN. When the table is full, a new network takes the place of one not
+     * heard for WIFI_BSS_AGE, else of the weakest, the one heard longest ago of those as weak, when it is stronger, or
+     * when neither has a signal told; else it is not kept, WIFI_BSS_FULL. A frame heard on another channel than its
+     * own, as next to it, leaves the signal as it was. A network only reported before is heard from then on.
      */
     int wifi_bss_add(wifi_bss_table *table, const wifi_beacon *beacon, unsigned heard_mhz, int8_t signal, uint64_t now);
 
@@ -359,7 +368,7 @@ extern "C"
      * Takes a 6 GHz access point that @p reporter, an access point heard, names in its Reduced Neighbor Report, as a
      * network reported, not heard: its SSID is the reporter's when its parameters say so or its Short SSID is the
      * reporter's. Its index when it is new, WIFI_BSS_KNOWN when the table has it, -2 when it is not one taken: not at
-     * 6 GHz, or without a BSSID.
+     * 6 GHz, or without a BSSID; WIFI_BSS_FULL when the table is full of networks heard with a signal.
      */
     int wifi_bss_add_reported(wifi_bss_table *table, const wifi_neighbor *ap, const wifi_bss *reporter, uint64_t now);
 

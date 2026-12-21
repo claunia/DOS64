@@ -1492,9 +1492,15 @@ extern "C"
 
 /**
  * (index from 0, dos64_wifi_network *, count): the networks the interface heard in the last minute, the strongest
- * first: how many there are, of which the first @p count are written. DOS64_E_NO_MORE_FILES for no such interface.
+ * first: how many there are, DOS64_WIFI_NETWORKS_MAX at most, of which the first @p count are written.
+ * DOS64_E_NO_MORE_FILES for no such interface.
  */
 #define DOS64_SYS_WIFI_NETWORKS 0x0C73
+
+/**
+ * The most networks an interface keeps, and DOS64_SYS_WIFI_NETWORKS lists (D314): where more are heard, the strongest.
+ */
+#define DOS64_WIFI_NETWORKS_MAX 256
 
 /**
  * (index from 0, const dos64_wifi_join_request *): joins a network, and returns at once (D291, D295). A network not

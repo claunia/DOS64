@@ -6442,3 +6442,20 @@ the device does not have. The rate IPCONFIG, NET and `DOS64_SYS_WIFI_STATE` show
 Management and EAPOL frames go with a rate of 0, the driver's choice, which ABI 15 now says is a basic rate of the
 band of the channel tuned: 1 Mbit/s at 2.4 GHz, 6 Mbit/s at 5 and 6 GHz. `RTW88.SYS` and `IWX.SYS` already chose so,
 and `RTL8XXXU.SYS` has 2.4 GHz alone, so no driver changes.
+
+**The networks kept.** A device kept the 64 access points last heard, and an RTL8811CU heard 64 in one scan of both
+bands in a city: some were lost, the first channels' for the last ones', as a full table gave the place of the one heard
+longest ago. It keeps 256 now, `DOS64_WIFI_NETWORKS_MAX` in `<dos64/syscalls.h>`, which programs size their arrays by:
+`DOS64_SYS_WIFI_NETWORKS` is as it was, the count and the first of them into the program's array, so NET and WIFITEST,
+which had room for 128 and 64, take 256. A network is 320 bytes in the layer, so the 80 KiB of a table are not in the
+kernel's image four times, once for each of the four devices it takes: `wifi_bss_table` points at its entries, which
+come from the heap when a device is first added and stay for the devices after it, and the host's tests give it tables
+of any size. When 256 are not enough, a new access point takes the place of one not heard for a minute, else of the
+weakest kept, the one heard longest ago of those as weak, if it is stronger; else it is not kept, so that what stays is
+the strongest, the ones a station can join, and not the last channels scanned. A device that tells no signal keeps the
+newest, as before. The scan's last line in the log counts how often the table was full. Not done: the network joined is
+not held in the table against 256 stronger ones, which no place has; the station keeps its own copy of it.
+
+Tried on the host: a probe request at 5 GHz byte for byte, the lists of each band, a join at 5 GHz of a network that
+lists CCK's rates, a table of 256 filled and one overflowing, NET's grouping of 256. A scan of both bands with a card,
+in a city, is the main session's to run.

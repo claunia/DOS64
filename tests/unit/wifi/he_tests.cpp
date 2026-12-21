@@ -189,8 +189,8 @@ TEST(WifiHe, ReducedNeighborReport)
 
 TEST(WifiHe, NeighboursInTheTable)
 {
-    wifi_bss_table table = {};
-    wifi_beacon    b;
+    bss_table   table;
+    wifi_beacon b;
 
     // A 5 GHz access point naming its 6 GHz neighbours: same SSID, and one by its Short SSID.
     auto f = beacon(home, 0x0411, ssid("123456789") + ds(36) + rsn({8}) + rnr_element());
@@ -327,10 +327,10 @@ TEST(WifiHe, FilsDiscovery)
 
 TEST(WifiHe, SixGhzSecurity)
 {
-    wifi_bss_table table = {};
-    wifi_beacon    b;
-    const char    *why   = nullptr;
-    auto          *named = reinterpret_cast<const uint8_t *>("HomeNet");
+    bss_table   table;
+    wifi_beacon b;
+    const char *why   = nullptr;
+    auto       *named = reinterpret_cast<const uint8_t *>("HomeNet");
 
     // WPA3 with MFPR and hash-to-element: allowed.
     auto f = beacon(home, 0x0411,

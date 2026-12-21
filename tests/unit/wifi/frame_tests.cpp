@@ -92,7 +92,7 @@ TEST(WifiBeacon, ReadsItsHtAndWmmElements)
     EXPECT_EQ(b.edca[3].txop, 47);
 
     // The table keeps them.
-    wifi_bss_table table = {};
+    bss_table table;
 
     ASSERT_EQ(wifi_bss_add(&table, &b, 2437, -50, 1), 0);
     const wifi_bss &n = table.entries[0];

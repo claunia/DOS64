@@ -766,7 +766,9 @@ Description::
 The `dos64_wifi_networks` function gives the networks Wi-Fi interface `index` heard in the last minute, in a scan or
 while it listened on its channel, the strongest first: the first `count` of them in the `dos64_wifi_network` array at
 `networks`, which may be NULL with a `count` of 0 to learn how many there are. An entry is an access point: a network
-that several access points serve is there once for each, with its name each time.
+that several access points serve is there once for each, with its name each time. An interface keeps
+`DOS64_WIFI_NETWORKS_MAX` access points, 256, so an array of that many takes every one; where more are in range, it
+keeps the strongest.
 
 Each entry gives the access point's address in `bssid`; the network's name, `ssid_length` bytes in `ssid`, which may be
 of any value and are followed by a null; whether its beacons hide the name, in `hidden`, with `ssid_length` 0 until an

@@ -18,7 +18,7 @@
  */
 /**
  * @file wifi_test.h
- * @brief The 802.11 layer's tests' helpers: bytes from hexadecimal and back.
+ * @brief The 802.11 layer's tests' helpers: bytes from hexadecimal and back, and a table of networks with its entries.
  */
 
 #ifndef DOS64_TESTS_WIFI_TEST_H
@@ -59,6 +59,18 @@ inline std::string hex(const uint8_t *data, size_t length)
 
     return out;
 }
+
+/** A table of networks heard with its entries, WIFI_BSS_MAX of them unless told. */
+struct bss_table : wifi_bss_table
+{
+    std::vector<wifi_bss> storage;
+
+    explicit bss_table(unsigned capacity = WIFI_BSS_MAX) : storage(capacity)
+    { wifi_bss_table_init(this, storage.data(), capacity); }
+
+    bss_table(const bss_table &)            = delete;
+    bss_table &operator=(const bss_table &) = delete;
+};
 
 }  // namespace
 

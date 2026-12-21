@@ -28,6 +28,7 @@
 #include <vector>
 
 #include "wifi_frames.h"
+#include "wifi_test.h"
 
 namespace
 {
@@ -45,7 +46,7 @@ std::string name(const wifi_bss &b) { return std::string(reinterpret_cast<const 
 
 TEST(WifiBss, KeepsEachNetworkOnce)
 {
-    wifi_bss_table table = {};
+    bss_table table;
 
     auto a = beacon(home, 0x0411, ssid("HomeNet") + ds(6) + rsn({2}) + std::vector<uint8_t>{1, 2, 0x82, 0x6C});
     auto b = beacon(other, 0x0401, ssid("Cafe") + ds(1));
@@ -69,7 +70,7 @@ TEST(WifiBss, KeepsEachNetworkOnce)
 
 TEST(WifiBss, ChannelHeardOnAndBesideIt)
 {
-    wifi_bss_table table = {};
+    bss_table table;
 
     // Without its own channel, the one it was heard on.
     auto plain = beacon(home, 0x0401, ssid("NoDs"));
@@ -87,7 +88,7 @@ TEST(WifiBss, ChannelHeardOnAndBesideIt)
 
 TEST(WifiBss, HiddenNetworkNamedByProbeResponse)
 {
-    wifi_bss_table table = {};
+    bss_table table;
 
     auto hidden = beacon(home, 0x0401, ssid(std::string(5, '\0')) + ds(11));
     ASSERT_EQ(add(table, hidden, 11, -40, 0), 0);
@@ -109,30 +110,98 @@ TEST(WifiBss, HiddenNetworkNamedByProbeResponse)
     EXPECT_FALSE(table.entries[0].hidden);
 }
 
-TEST(WifiBss, FullTableForgetsTheOldest)
+/** The address of test network @p i. */
+std::vector<uint8_t> numbered(int i) { return {0x02, 0, 0, 0, uint8_t(i >> 8), uint8_t(i)}; }
+
+TEST(WifiBss, KeepsMoreThanAScanOfBothBandsHearsInACity)
 {
-    wifi_bss_table table = {};
+    bss_table table;
+
+    // 64 was the table's size, which a scan of both bands filled (D314).
+    ASSERT_GE(WIFI_BSS_MAX, 256);
 
     for(int i = 0; i < WIFI_BSS_MAX; i++)
-    {
-        uint8_t bssid[6] = {0x02, 0, 0, 0, uint8_t(i >> 8), uint8_t(i)};
+        EXPECT_EQ(add(table, beacon(numbered(i).data(), 0x0401, ssid("n") + ds(1)), 1, int8_t(-30 - i % 60), i), i);
 
-        EXPECT_EQ(add(table, beacon(bssid, 0x0401, ssid("n") + ds(1)), 1, -40, 1000 + i), i);
-    }
-
-    // The fifth heard again: the first is the oldest.
-    uint8_t fifth[6] = {0x02, 0, 0, 0, 0, 4};
-    add(table, beacon(fifth, 0x0401, ssid("n") + ds(1)), 1, -40, 5000);
-
-    uint8_t late[6] = {0x02, 0x99, 0, 0, 0, 0};
-    EXPECT_EQ(add(table, beacon(late, 0x0401, ssid("late") + ds(1)), 1, -40, 6000), 0);
     EXPECT_EQ(table.count, unsigned(WIFI_BSS_MAX));
-    EXPECT_EQ(name(table.entries[0]), "late");
+    EXPECT_EQ(table.full, 0u);
+
+    // Each is still there, known.
+    for(int i = 0; i < WIFI_BSS_MAX; i++)
+        EXPECT_EQ(add(table, beacon(numbered(i).data(), 0x0401, ssid("n") + ds(1)), 1, int8_t(-30 - i % 60), 1000),
+                  WIFI_BSS_KNOWN);
+}
+
+TEST(WifiBss, FullTableKeepsTheStrongest)
+{
+    bss_table table(4);
+
+    add(table, beacon(numbered(0).data(), 0x0401, ssid("a") + ds(1)), 1, -50, 100);
+    add(table, beacon(numbered(1).data(), 0x0401, ssid("b") + ds(1)), 1, -80, 200);
+    add(table, beacon(numbered(2).data(), 0x0401, ssid("c") + ds(1)), 1, -80, 150);
+    add(table, beacon(numbered(3).data(), 0x0401, ssid("d") + ds(1)), 1, -60, 300);
+    ASSERT_EQ(table.count, 4u);
+
+    // Weaker than every one, or as weak as the weakest: not kept.
+    EXPECT_EQ(add(table, beacon(numbered(4).data(), 0x0401, ssid("e") + ds(1)), 1, -90, 400), WIFI_BSS_FULL);
+    EXPECT_EQ(add(table, beacon(numbered(4).data(), 0x0401, ssid("e") + ds(1)), 1, -80, 401), WIFI_BSS_FULL);
+    EXPECT_EQ(table.full, 2u);
+    EXPECT_EQ(wifi_bss_find(&table, reinterpret_cast<const uint8_t *>("e"), 1, nullptr), -1);
+
+    // Stronger than the weakest: it takes the place of the one heard longest ago of the two as weak.
+    EXPECT_EQ(add(table, beacon(numbered(5).data(), 0x0401, ssid("f") + ds(1)), 1, -70, 500), 2);
+    EXPECT_EQ(table.count, 4u);
+    EXPECT_EQ(table.full, 3u);
+    EXPECT_EQ(name(table.entries[2]), "f");
+    EXPECT_EQ(table.entries[2].signal, -70);
+    EXPECT_EQ(table.entries[2].heard, 1u);
+    EXPECT_EQ(name(table.entries[1]), "b");
+
+    // One heard with a signal before one without.
+    add(table, beacon(numbered(1).data(), 0x0401, ssid("b") + ds(1)), 1, DOS64_WIFI_NO_SIGNAL, 600);
+    EXPECT_EQ(table.entries[1].signal, DOS64_WIFI_NO_SIGNAL);
+    EXPECT_EQ(add(table, beacon(numbered(6).data(), 0x0401, ssid("g") + ds(1)), 1, -95, 700), 1);
+
+    // The networks known are heard as before.
+    EXPECT_EQ(add(table, beacon(numbered(0).data(), 0x0401, ssid("a") + ds(1)), 1, -40, 800), WIFI_BSS_KNOWN);
+    EXPECT_EQ(table.entries[0].signal, -40);
+
+    // One not heard for a minute makes room for any, however strong it was: the first, the strongest, here.
+    EXPECT_EQ(add(table, beacon(numbered(7).data(), 0x0401, ssid("h") + ds(1)), 1, -99, 800 + WIFI_BSS_AGE + 1), 0);
+    EXPECT_EQ(name(table.entries[0]), "h");
+    EXPECT_EQ(table.full, 4u);
+}
+
+TEST(WifiBss, FullTableOfADeviceWithoutSignalsForgetsTheOldest)
+{
+    bss_table table(8);
+
+    for(int i = 0; i < 8; i++)
+        EXPECT_EQ(add(table, beacon(numbered(i).data(), 0x0401, ssid("n") + ds(1)), 1, DOS64_WIFI_NO_SIGNAL, 1000 + i),
+                  i);
+
+    // The first heard again: the second is the oldest.
+    add(table, beacon(numbered(0).data(), 0x0401, ssid("n") + ds(1)), 1, DOS64_WIFI_NO_SIGNAL, 5000);
+
+    EXPECT_EQ(add(table, beacon(numbered(99).data(), 0x0401, ssid("late") + ds(1)), 1, DOS64_WIFI_NO_SIGNAL, 6000), 1);
+    EXPECT_EQ(table.count, 8u);
+    EXPECT_EQ(name(table.entries[1]), "late");
+}
+
+TEST(WifiBss, ATableWithoutEntriesKeepsNone)
+{
+    wifi_bss_table table;
+
+    wifi_bss_table_init(&table, nullptr, 16);
+    EXPECT_EQ(add(table, beacon(home, 0x0401, ssid("n") + ds(1)), 1, -40, 0), WIFI_BSS_FULL);
+    EXPECT_EQ(table.count, 0u);
+    EXPECT_EQ(wifi_bss_expire(&table, 100000, WIFI_BSS_AGE), 0u);
+    EXPECT_FALSE(wifi_bss_on_channel(&table, 2412));
 }
 
 TEST(WifiBss, AgesOut)
 {
-    wifi_bss_table table = {};
+    bss_table table;
 
     add(table, beacon(home, 0x0401, ssid("old") + ds(1)), 1, -40, 1000);
     add(table, beacon(other, 0x0401, ssid("new") + ds(6)), 6, -40, 50000);
@@ -145,7 +214,7 @@ TEST(WifiBss, AgesOut)
 
 TEST(WifiBss, StrongestFirst)
 {
-    wifi_bss_table table = {};
+    bss_table table;
 
     add(table, beacon(home, 0x0401, ssid("weak") + ds(1)), 1, -80, 0);
     add(table, beacon(other, 0x0401, ssid("strong") + ds(1)), 1, -30, 0);

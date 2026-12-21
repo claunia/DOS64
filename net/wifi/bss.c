@@ -24,20 +24,52 @@
 #include <base/string.h>
 #include <net/wifi.h>
 
-/** The entry of a new access point: a free one, or the one heard longest ago's. Its index. */
-static int new_entry(wifi_bss_table *table, const uint8_t bssid[6])
+void wifi_bss_table_init(wifi_bss_table *table, wifi_bss *entries, unsigned capacity)
+{
+    base_memset(table, 0, sizeof(*table));
+    table->entries  = entries;
+    table->capacity = entries ? capacity : 0;
+}
+
+/** Whether a network was not heard for WIFI_BSS_AGE before @p now: one wifi_bss_expire() is to forget. */
+static bool stale(const wifi_bss *bss, uint64_t now) { return now >= bss->last && now - bss->last > WIFI_BSS_AGE; }
+
+/**
+ * The entry of a new access point of @p signal, heard at @p now: a free one, or in a full table one not heard for
+ * WIFI_BSS_AGE, which is to be forgotten, else the weakest's, the one heard longest ago of those as weak, when the new
+ * one is stronger or neither has a signal told. Its index, or WIFI_BSS_FULL.
+ */
+static int new_entry(wifi_bss_table *table, const uint8_t bssid[6], int8_t signal, uint64_t now)
 {
     int index;
 
-    if(table->count < WIFI_BSS_MAX)
+    if(table->count < table->capacity)
         index = (int)table->count++;
     else
     {
-        // Full: the network heard longest ago makes room.
+        if(!table->capacity) return WIFI_BSS_FULL;
+
         index = 0;
 
         for(unsigned i = 1; i < table->count; i++)
-            if(table->entries[i].last < table->entries[index].last) index = (int)i;
+        {
+            const wifi_bss *b = &table->entries[i], *worst = &table->entries[index];
+
+            if(stale(worst, now)) break;
+
+            if(stale(b, now) || b->signal < worst->signal || (b->signal == worst->signal && b->last < worst->last))
+                index = (int)i;
+        }
+
+        const wifi_bss *worst = &table->entries[index];
+
+        if(!stale(worst, now))
+        {
+            table->full++;
+
+            if(signal < worst->signal || (signal == worst->signal && signal != DOS64_WIFI_NO_SIGNAL))
+                return WIFI_BSS_FULL;
+        }
     }
 
     wifi_bss *bss = &table->entries[index];
@@ -67,8 +99,11 @@ int wifi_bss_add(wifi_bss_table *table, const wifi_beacon *beacon, unsigned hear
 
     if(!bss)
     {
-        index = new_entry(table, beacon->bssid);
-        bss   = &table->entries[index];
+        index = new_entry(table, beacon->bssid, signal, now);
+
+        if(index < 0) return index;
+
+        bss = &table->entries[index];
     }
 
     // Heard beside its channel, its signal is weaker than on it.
@@ -192,8 +227,11 @@ int wifi_bss_add_reported(wifi_bss_table *table, const wifi_neighbor *ap, const 
         return WIFI_BSS_KNOWN;
     }
 
-    int       index = new_entry(table, ap->bssid);
-    wifi_bss *b     = &table->entries[index];
+    int index = new_entry(table, ap->bssid, DOS64_WIFI_NO_SIGNAL, now);
+
+    if(index < 0) return index;
+
+    wifi_bss *b = &table->entries[index];
 
     b->reported   = true;
     b->last       = now;
