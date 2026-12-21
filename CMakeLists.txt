@@ -109,6 +109,10 @@ else()
         add_subdirectory(tests/lemu/shell)
     endif()
 
+    # Every program and driver built with the SDK, with the SDK's own tools for DOS64 and its samples.
+    get_property(dos64_programs GLOBAL PROPERTY DOS64_PROGRAM_TARGETS)
+    add_custom_target(programs DEPENDS ${dos64_programs})
+
     dos64_add_help_file()
     dos64_stage_package_keys()
     dos64_add_packages_target()

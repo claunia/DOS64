@@ -21,6 +21,9 @@
 # unmodified. DOS64's own are README.TXT, and Turbo C's settings for C:\DEMOS\TC, which INSTALL and the integrated
 # environment write: TURBOC.CFG for TCC and TCCONFIG.TC for TC.
 
+# The demos target stages them all, and nothing else: what this directory adds to the files staged before it.
+get_property(staged_before GLOBAL PROPERTY DOS64_STAGE_TARGETS)
+
 set(turboc "${PROJECT_SOURCE_DIR}/third_party/turboc")
 set(wolf3d "${PROJECT_SOURCE_DIR}/third_party/wolf3d")
 
@@ -65,3 +68,7 @@ dos64_stage_demo_files("${turboc}/unpacked/STARTUP" DEMOS/TC/STARTUP "${turboc}/
 # Wolfenstein 3D's files, all of which make the legal shareware version, with its license.
 dos64_stage_demo_files("${wolf3d}" DEMOS/WOLF3D "${wolf3d}/*.WL1" "${wolf3d}/*.EXE" "${wolf3d}/*.DOC"
                        "${wolf3d}/*.FRM")
+
+get_property(demos GLOBAL PROPERTY DOS64_STAGE_TARGETS)
+list(REMOVE_ITEM demos ${staged_before})
+add_custom_target(demos DEPENDS ${demos})

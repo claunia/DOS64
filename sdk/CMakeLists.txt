@@ -443,6 +443,8 @@ function(dos64_add_sdk_program name directory output)
         DEPENDS ${DOS64_SDK_LIBRARIES}
         DEPENDEES configure
         DEPENDERS build)
+
+    set_property(GLOBAL APPEND PROPERTY DOS64_PROGRAM_TARGETS sdk-program-${name})
 endfunction()
 
 # NASM for the host (D265), which assembles programs written in assembly for DOS64 as the SDK's clang compiles C: NASM's
@@ -489,6 +491,7 @@ add_custom_target(sdk-stage-samples
     COMMENT "Staging DEV/SAMPLES"
     VERBATIM)
 add_dependencies(sdk-stage-samples sdk-program-samples)
+set_property(GLOBAL APPEND PROPERTY DOS64_PROGRAM_TARGETS sdk-stage-samples)
 dos64_stage_tree(TARGET sdk-stage-samples STAMP "${samples_stamp}")
 
 # Where they were before, \SAMPLES, goes from build directories that staged it, so that the images no longer have it.
@@ -616,6 +619,7 @@ if(DOS64_BUILD_LLVM)
         DEPENDS ${DOS64_SDK_LIBRARIES}
         DEPENDEES configure
         DEPENDERS build)
+    set_property(GLOBAL APPEND PROPERTY DOS64_PROGRAM_TARGETS sdk-llvm)
 
     # The self-hosted SDK in \DEV on the images (D116): the tools, each once under the name it is run by, GNU make,
     # NASM and NDISASM, ninja, clang's configuration, the sysroot's headers and libraries, and DEVVARS.BAT, which puts
@@ -640,5 +644,6 @@ if(DOS64_BUILD_LLVM)
         add_dependencies(sdk-stage-dev sdk-llvm sdk sdk-program-make sdk-program-nasm
                          sdk-program-ninja sdk-program-cmake)
         dos64_stage_tree(TARGET sdk-stage-dev STAMP "${dev_stamp}")
+        set_property(GLOBAL APPEND PROPERTY DOS64_PROGRAM_TARGETS sdk-stage-dev)
     endif()
 endif()

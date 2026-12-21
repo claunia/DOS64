@@ -47,3 +47,5 @@ file(GLOB guide_chapters CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/guide/*.
      "${CMAKE_CURRENT_SOURCE_DIR}/guide/images/*.png")
 dos64_add_manual(guide SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/guide/GUIDE.adoc" OUTPUT GUIDE.pdf PACKAGE
                  DEPENDS ${guide_chapters})
+
+dos64_add_manuals_target()

@@ -24,6 +24,9 @@
 #       makes the PDF in the build's docs directory, at every build that changes its sources or the style; DEPENDS
 #       names the files the book includes, as its chapters and pictures; PACKAGE stages it in \DOS64\DOCS, in capitals,
 #       the DOCS package
+#
+#   dos64_add_manuals_target()
+#       adds the manuals target, which makes them all; call once, after the last dos64_add_manual()
 
 find_program(DOS64_ASCIIDOCTOR_PDF asciidoctor-pdf)
 
@@ -56,9 +59,19 @@ function(dos64_add_manual name)
         COMMENT "Making ${MANUAL_OUTPUT}"
         VERBATIM)
     add_custom_target(manual_${name} ALL DEPENDS "${output}")
+    set_property(GLOBAL APPEND PROPERTY DOS64_MANUAL_TARGETS manual_${name})
 
     if(MANUAL_PACKAGE)
         string(TOUPPER "${MANUAL_OUTPUT}" staged)
         dos64_stage_file(FILE "${output}" DESTINATION DOS64/DOCS/${staged} DEPENDS manual_${name})
     endif()
+endfunction()
+
+function(dos64_add_manuals_target)
+    if(NOT DOS64_ASCIIDOCTOR_PDF)
+        return()
+    endif()
+
+    get_property(manuals GLOBAL PROPERTY DOS64_MANUAL_TARGETS)
+    add_custom_target(manuals DEPENDS ${manuals})
 endfunction()
