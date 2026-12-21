@@ -34,7 +34,9 @@
 #define LAPIC_TIMER_PERIODIC (1U << 17)
 #define LAPIC_DIVIDE_BY_16   0x3
 
-#define MAX_CALLBACKS 8
+/// The kernel's users of the tick, ten of them (the clock, the screen, the cache, the monitor, serial ports, the access
+/// aids, beeps, ShowSounds, CD audio and the drivers' timers), with room.
+#define MAX_CALLBACKS 16
 
 static volatile uint64_t ticks;
 static timer_callback    callbacks[MAX_CALLBACKS];
@@ -60,6 +62,7 @@ bool timer_on_tick(timer_callback callback)
             return true;
         }
 
+    klog("timer", "no room for another tick callback: something will not be called");
     return false;
 }
 
