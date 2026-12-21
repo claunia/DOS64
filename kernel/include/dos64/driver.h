@@ -733,6 +733,17 @@ extern "C"
          * needs not be told.
          */
         int (*block_ack)(void *context, const dos64_wifi_block_ack *session);
+
+        // Grown for protection that follows the network (D317): read when size takes it in.
+
+        /**
+         * Tells the device that the network's protection changed in a later beacon: the access point as set_peer had
+         * it, but with the ERP element (erp, DOS64_WIFI_PEER_ERP) and the HT Operation's (ht_operation) of that
+         * beacon, as stations of 802.11b, or without HT, come and go. Nothing else changes: the rates, the keys and
+         * the Block Ack sessions stay. 0, or a negated DOS64_E_* code, which the layer logs. NULL for none: the device
+         * keeps what set_peer told it until the next connection.
+         */
+        int (*update_peer)(void *context, const dos64_wifi_peer *peer);
     } dos64_wifi_device;
 
     /**

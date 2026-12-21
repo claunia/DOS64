@@ -6590,3 +6590,32 @@ forbid it, is set for a frame at CCK's 2, 5.5 or 11 Mbit/s of the driver's (`R92
 `r92c_fill_tx_desc_shpreamble()`) and for the chip's own answers (`R92C_WMAC_TRXPTCL_CTL`'s bit, as
 `rtwn_set_ack_preamble()`), and taken back as the connection ends. The log tells what the network asks and what the
 driver does of it, and the first frames protected with their TXDW4.
+
+### D317: Protection that follows the network: later beacons' ERP element and HT Operation told to the device
+
+2026-12-21. D310 told the device the network's protection once, as the station joined. A station of 802.11b that
+comes later turns the ERP element's Use_Protection on in the access point's beacons, and one without 802.11n the HT
+Operation's HT Protection; when they go, the beacons turn them off. A station that keeps what it saw at join protects
+too little, and its frames collide with those stations', or too much, and spends an RTS and a CTS on every A-MPDU for
+nothing.
+
+- **The station** reads every beacon and probe response of its access point while associated
+  (`wifi_sta_beacon()`): when the ERP element, present or not and its byte, or the HT Operation's protection bits, HT
+  Protection, Nongreenfield HT STAs Present and OBSS Non-HT STAs Present, are not what it has, it takes them and marks
+  the change. The rest of the HT Operation, its channel and width, is not taken: a network that moves its channel or
+  width is another matter, which the station does not follow.
+- **ABI 15 grows** once more at the end of `dos64_wifi_device`, guarded by its `size`: `update_peer`, which the layer
+  calls from its tick with the access point as `set_peer` had it but with the new protection. `set_peer` itself is not
+  called again, as a driver takes it for a new connection, its rate adaptation, keys and Block Ack sessions started
+  over. A driver without `update_peer` keeps what `set_peer` told it, as before.
+- **`RTL8XXXU.SYS`** recomputes its link's protection and short preamble from the new peer, as at join
+  (`rtl8xxxu_link_protection()`, now shared with `rtl8xxxu_link_init()`), and sets the preamble of the chip's own
+  answers again; the frames it sends from then on carry the new protection. The log tells each change, with the
+  station's line of what the beacon said.
+
+The router here changes them all the time. Joined through a TL-WN725N, the station saw its HT Protection go from 1,
+nonmember, as the network was joined, to 2, 20 MHz protection, and its ERP element turn Use_Protection on and off
+(06 and 04) about 1.4 times a second, as the router hears and stops hearing older stations about: 117 changes in under
+three minutes, each told to the device, its OFDM frames sent after a CTS to itself or as they are by turns. A
+station that kept what it saw at join would have been wrong most of the time. The layer and the driver log the first
+five changes, then one in a hundred.

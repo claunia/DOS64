@@ -666,6 +666,11 @@ access point's HT capabilities ask, which `set_peer` gave; when it returns an er
 `DOS64_WIFI_BA_RX_STOP` and `DOS64_WIFI_BA_TX_STOP` tell that a session ended, by the access point or by its timeout.
 Every session ends with the connection, which `set_peer` tells with `NULL`, without a stop; a start for a TID that has
 a session replaces it. `NULL` for none: the card takes every session of its flags.
+`update_peer`:: Tells the card that the network's protection changed in a later beacon, as stations of 802.11b, or
+without 802.11n, come and go: the access point as `set_peer` gave it, but with the ERP element and the HT Operation of
+that beacon. Nothing else changes, the rates, the keys and the Block Ack sessions stay; the card protects its frames,
+and sets its preamble, as the network now asks. `NULL` for none: the card keeps what `set_peer` told it until the next
+connection.
 
 Last comes `wide`, a `dos64_wifi_wide` for wider channels and 802.11ac, which a driver without them leaves 0. Its
 `widths` has `DOS64_WIFI_WIDTH_40` for a card that tunes 40 MHz channels, `DOS64_WIFI_WIDTH_80` for one that tunes 80

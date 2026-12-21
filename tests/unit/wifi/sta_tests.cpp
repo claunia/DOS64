@@ -1231,6 +1231,72 @@ TEST(WifiStation, JoinsAnHtNetworkWithQos)
     EXPECT_EQ(s.sta.amsdu_rx, 1u);
 }
 
+/// Protection that follows the network (D317).
+
+TEST(WifiStation, FollowsTheProtectionOfItsNetworksBeacons)
+{
+    Station s;
+    auto    ht = device_ht();
+
+    wifi_sta_device(&s.sta, WIFI_DEVICE_QOS | WIFI_DEVICE_RATE_CONTROL, ht.data());
+
+    wifi_bss bss = ht_network();
+
+    associate(s, bss, nullptr);
+    ASSERT_EQ(s.sta.state, DOS64_WIFI_STATE_CONNECTED);
+
+    uint8_t     ht_op[WIFI_HT_OP] = {};
+    wifi_beacon b                 = {};
+
+    memcpy(ht_op, s.sta.ap_ht_op, WIFI_HT_OP);
+    b.bssid                  = bss.bssid;
+    b.ht_op                  = ht_op;
+    s.sta.ap_erp_valid       = false;
+    s.sta.protection_changed = false;
+
+    // The same as the station has: nothing to tell.
+    wifi_sta_beacon(&s.sta, &b);
+    EXPECT_FALSE(s.sta.protection_changed);
+
+    // A station of 802.11b came: the ERP element asks for protection, the HT Operation tells of stations without HT.
+    b.erp_valid = true;
+    b.erp       = 0x03;
+    ht_op[2]    = uint8_t((ht_op[2] & ~0x17) | 0x13);
+    wifi_sta_beacon(&s.sta, &b);
+    EXPECT_TRUE(s.sta.protection_changed);
+    EXPECT_TRUE(s.sta.ap_erp_valid);
+    EXPECT_EQ(s.sta.ap_erp, 0x03);
+    EXPECT_EQ(s.sta.ap_ht_op[2] & 0x17, 0x13);
+    EXPECT_TRUE(
+        s.logged_line("the network's protection changed: ERP element 03 (was none), HT protection 13 (was 04)"));
+
+    // The HT Operation's other bits, its channel and width, are not the beacon's to change.
+    uint8_t primary = s.sta.ap_ht_op[0];
+
+    s.sta.protection_changed = false;
+    ht_op[0]                 = uint8_t(primary + 4);
+    wifi_sta_beacon(&s.sta, &b);
+    EXPECT_FALSE(s.sta.protection_changed);
+    EXPECT_EQ(s.sta.ap_ht_op[0], primary);
+
+    // Another network's beacon is not looked at.
+    uint8_t other[6] = {2, 9, 9, 9, 9, 9};
+
+    b.bssid  = other;
+    b.erp    = 0x00;
+    ht_op[2] = 0;
+    wifi_sta_beacon(&s.sta, &b);
+    EXPECT_FALSE(s.sta.protection_changed);
+
+    // The station of 802.11b went: back, and told again.
+    b.bssid = bss.bssid;
+    wifi_sta_beacon(&s.sta, &b);
+    EXPECT_TRUE(s.sta.protection_changed);
+    EXPECT_EQ(s.sta.ap_erp, 0x00);
+    EXPECT_EQ(s.sta.ap_ht_op[2] & 0x17, 0);
+    EXPECT_EQ(s.sta.protection_changes, 2u);
+}
+
 /// The rates of each band (D314).
 
 TEST(WifiStation, JoinsAt5GhzWithOfdmRatesAlone)

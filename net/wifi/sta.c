@@ -2192,6 +2192,48 @@ void wifi_sta_data_accepted(wifi_sta *s, uint8_t *frame, size_t length, uint64_t
         say(s, "A-MSDU received: %zu bytes, %zu subframes%s", size, count, at < size ? ", the rest malformed" : "");
 }
 
+/// The HT Operation's protection: its second byte of HT Operation Information (IEEE 802.11-2020, Figure 9-399).
+#define HT_OP_PROTECTION 2
+#define HT_OP_PROTECTION_BITS \
+    0x17  ///< HT Protection (bits 0 and 1), Nongreenfield HT STAs Present (2), OBSS Non-HT STAs Present (4).
+
+void wifi_sta_beacon(wifi_sta *sta, const wifi_beacon *beacon)
+{
+    if(sta->state < DOS64_WIFI_STATE_HANDSHAKE || sta->state > DOS64_WIFI_STATE_CONNECTED || !beacon->bssid ||
+       base_memcmp(beacon->bssid, sta->bssid, 6))
+        return;
+
+    bool    erp_valid = beacon->erp_valid;
+    uint8_t erp       = erp_valid ? beacon->erp : 0;
+    bool    erp_moved = erp_valid != sta->ap_erp_valid || erp != (sta->ap_erp_valid ? sta->ap_erp : 0);
+    uint8_t ht_now    = beacon->ht_op ? beacon->ht_op[HT_OP_PROTECTION] & HT_OP_PROTECTION_BITS : 0;
+    uint8_t ht_was    = sta->ap_ht_op[HT_OP_PROTECTION] & HT_OP_PROTECTION_BITS;
+    bool    ht_moved  = sta->ht && beacon->ht_op && ht_now != ht_was;
+
+    if(!erp_moved && !ht_moved) return;
+
+    if(++sta->protection_changes <= ERRORS_LOGGED || sta->protection_changes % 100 == 0)
+    {
+        char now_erp[8] = "none", was_erp[8] = "none";
+
+        if(erp_valid) base_snprintf(now_erp, sizeof(now_erp), "%02X", erp);
+
+        if(sta->ap_erp_valid) base_snprintf(was_erp, sizeof(was_erp), "%02X", sta->ap_erp);
+
+        say(sta, "the network's protection changed: ERP element %s (was %s), HT protection %02X (was %02X)", now_erp,
+            was_erp, sta->ht ? ht_now : 0, sta->ht ? ht_was : 0);
+    }
+
+    sta->ap_erp_valid = erp_valid;
+    sta->ap_erp       = erp;
+
+    if(ht_moved)
+        sta->ap_ht_op[HT_OP_PROTECTION] =
+            (uint8_t)((sta->ap_ht_op[HT_OP_PROTECTION] & ~HT_OP_PROTECTION_BITS) | ht_now);
+
+    sta->protection_changed = true;
+}
+
 void wifi_sta_receive(wifi_sta *sta, uint8_t *frame, size_t length, int8_t signal, uint64_t now)
 {
     if(sta->state < DOS64_WIFI_STATE_AUTHENTICATING || sta->state > DOS64_WIFI_STATE_CONNECTED || length < 16) return;

@@ -945,8 +945,10 @@ extern "C"
         uint8_t  rate_count;
         uint8_t  data_rate;
         uint8_t  dtim_period;   ///< 0 when no beacon told it.
-        bool     ap_erp_valid;  ///< The network had an ERP element as it was joined (D310):
+        bool     ap_erp_valid;  ///< The network had an ERP element as it was joined (D310), or as it last beaconed:
         uint8_t  ap_erp;        ///< its byte, which tells the device whether to protect its frames.
+        bool     protection_changed;  ///< A later beacon changed ap_erp or ap_ht_op's protection: the device is told.
+        uint32_t protection_changes;  ///< How many times.
 
         // 802.11n and QoS (D297).
         bool      ht;        ///< The connection is 802.11n's: the association request had the device's HT capabilities.
@@ -1107,6 +1109,13 @@ extern "C"
 
     /** A frame the device received, of @p length bytes, which may be decrypted in place. */
     void wifi_sta_receive(wifi_sta *sta, uint8_t *frame, size_t length, int8_t signal, uint64_t now);
+
+    /**
+     * A beacon or probe response of the station's access point, read (D317): when its ERP element, or its HT
+     * Operation's protection (HT Protection, Nongreenfield HT STAs Present, OBSS Non-HT STAs Present) is not what the
+     * station has, the station takes it and sets protection_changed, for the device to be told.
+     */
+    void wifi_sta_beacon(wifi_sta *sta, const wifi_beacon *beacon);
 
     /**
      * Builds the data frame to send an Ethernet frame to the network, encrypted when keys are installed: its length

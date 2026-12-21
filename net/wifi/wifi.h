@@ -39,6 +39,9 @@ void wifi_device_caps(const dos64_wifi_device *device, wifi_sta *sta);
 /** The device's set_peer, or NULL for none or a driver built before it. */
 int (*wifi_device_set_peer(const dos64_wifi_device *device))(void *, const dos64_wifi_peer *);
 
+/** The device's update_peer (D317), or NULL when its dos64_wifi_device has none. */
+int (*wifi_device_update_peer(const dos64_wifi_device *device))(void *, const dos64_wifi_peer *);
+
 /** The device's set_country, or NULL for none or a driver built before it (D305). */
 int (*wifi_device_set_country(const dos64_wifi_device *device))(void *, const char[2]);
 

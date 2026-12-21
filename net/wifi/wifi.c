@@ -641,6 +641,41 @@ static bool tell_peer(wifi_interface *i)
     if(i->generation != generation) return false;
 
     wifi_peer_log(d, joined ? &peer : NULL, r);
+
+    // What set_peer told the device is what the station has now.
+    i->sta.protection_changed = false;
+    return true;
+}
+
+/** Tells the device of the network's protection, which a later beacon changed (D317): false when it went away. */
+static bool tell_protection(wifi_interface *i)
+{
+    dos64_wifi_device *d                                = i->device;
+    int (*update_peer)(void *, const dos64_wifi_peer *) = wifi_device_update_peer(d);
+
+    if(!i->sta.protection_changed || !i->peer_told) return true;
+
+    i->sta.protection_changed = false;
+
+    if(!update_peer) return true;
+
+    dos64_wifi_peer peer;
+    unsigned        generation = i->generation;
+
+    wifi_peer_fill(&i->sta, &peer);
+
+    int r = update_peer(d->context, &peer);
+
+    if(i->generation != generation) return false;
+
+    // As often as the station logs the changes: a router may turn protection on and off every second or so.
+    uint32_t n = i->sta.protection_changes;
+
+    if(n <= 5 || n % 100 == 0)
+        klog("wifi", "%s: the device told of the network's protection: ERP element %02X%s, HT Operation %02X %02X: %s",
+             name_of(i), peer.erp, peer.flags & DOS64_WIFI_PEER_ERP ? "" : " (none)", peer.ht_operation[1],
+             peer.ht_operation[2], r < 0 ? "refused" : "done");
+
     return true;
 }
 
@@ -927,7 +962,8 @@ static void service(wifi_interface *i)
 
     i->busy = true;
 
-    if(!tell_peer(i) || !flush(i) || !wifi_keys_install(&i->sta, i->device, &i->generation)) return;
+    if(!tell_peer(i) || !tell_protection(i) || !flush(i) || !wifi_keys_install(&i->sta, i->device, &i->generation))
+        return;
 
     // The Block Ack sessions that wait for the device: their answers go with the flush below.
     if(!wifi_ba_service(&i->sta, i->device, &i->generation)) return;
@@ -1194,6 +1230,9 @@ DOS64_KERNEL_API void dos64k_wifi_receive(dos64_wifi_device *device, const void 
         if(added >= 0 && !i->scan.running) log_network(i, &i->table.entries[added], "network heard: ");
 
         if(b.rnr) neighbours(i, &b);
+
+        // The station's network: its protection, as stations come and go (D317).
+        if(station_active(i)) wifi_sta_beacon(&i->sta, &b);
     }
     else if(discovery)
         discovered(i, &fils, heard);

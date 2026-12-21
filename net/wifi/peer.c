@@ -41,6 +41,9 @@
 int (*wifi_device_set_peer(const dos64_wifi_device *device))(void *, const dos64_wifi_peer *)
 { return HAS(device, set_peer) ? device->set_peer : NULL; }
 
+int (*wifi_device_update_peer(const dos64_wifi_device *device))(void *, const dos64_wifi_peer *)
+{ return HAS(device, update_peer) ? device->update_peer : NULL; }
+
 void wifi_device_caps(const dos64_wifi_device *device, wifi_sta *sta)
 {
     uint32_t flags = HAS(device, flags) ? device->flags : 0;

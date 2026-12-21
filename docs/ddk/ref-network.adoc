@@ -616,6 +616,12 @@ agreed to the layer's request: from then on the card may send the QoS data frame
 `DOS64_WIFI_BA_RX_STOP` and `DOS64_WIFI_BA_TX_STOP` tell that a session ended; every session ends with the connection,
 which `set_peer` tells with NULL, without a stop. 0, or a negated `DOS64_E_*` code. NULL for none: the card takes every
 session of its flags.
+
+|`update_peer`
+|Tells the card that the network's protection changed in a later beacon: the access point as `set_peer` gave it, with
+the ERP element (`erp`, `DOS64_WIFI_PEER_ERP`) and the HT Operation (`ht_operation`) of that beacon. Nothing else
+changes: the rates, the keys and the Block Ack sessions stay. 0, or a negated `DOS64_E_*` code, which the layer logs.
+NULL for none: the card keeps what `set_peer` told it until the next connection.
 |===
 
 The kernel calls `start` before `dos64k_wifi_register` returns, then `set_country`, then sets the filter to
