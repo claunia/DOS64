@@ -24,13 +24,64 @@
 
 A DOS64 program is a 64-bit PE32+ executable, as Windows' are, for DOS64's own target, `x86_64-pc-dos64`: it is not
 a Windows program, and calls nothing of Windows. Its functions follow the Microsoft x64 calling convention, as UEFI's
-do. `long` is 32 bits wide, as on Windows, and `wchar_t` 32 bits, as on Unix; `__DOS64__` is defined in every
+do. `long` is 32 bits wide, as on Windows, and `wchar_t` 32 bits, as on Unix; `+__DOS64__+` is defined in every
 compilation.
 
 A program starts at `main()`, given its arguments as DOS's command line splits them, with the environment that
 `getenv()` reads, and ends when `main()` returns or `exit()` is called; its exit code is what `ERRORLEVEL` tests
 afterwards. `abort()` ends it with code 3. There are no signals, and no `fork()`: a program runs another with DOS64's
 calls, and waits for it, as on DOS.
+
+=== Predefined Macros
+
+The SDK's compiler defines these macros in every compilation for DOS64, without a header:
+
+[cols="2,1,4",options="header"]
+|===
+|Macro |Value |What it says
+
+|`+__DOS64__+` |1 |The program is for DOS64. A program tests it to choose its DOS64 code.
+|`+__x86_64__+`, `+__x86_64+`, `+__amd64__+`, `+__amd64+` |1 |The processor is x86-64.
+|`+__SSE__+`, `+__SSE2__+`, `+__MMX__+` |1 |The instructions every DOS64 computer has; `-msse4.2`, `-mavx2` and the
+others add theirs, and their macros, for a program that checks the processor first.
+|`+__SIZEOF_POINTER__+` |8 |Pointers have 64 bits.
+|`+__SIZEOF_LONG__+` |4 |A `long` has 32 bits, as on Windows: `int64_t` and `long long` have 64.
+|`+__SIZEOF_WCHAR_T__+` |4 |A `wchar_t` has 32 bits and holds a Unicode character, as on Unix.
+|`+__SIZEOF_LONG_DOUBLE__+` |16 |A `long double` is the x87's 80-bit number, kept in 16 bytes.
+|`+__SIZEOF_INT128__+` |16 |`+__int128+` is there.
+|`+__BYTE_ORDER__+` |`+__ORDER_LITTLE_ENDIAN__+` |Little-endian.
+|`+__PIC__+`, `+__pic__+` |2 |The code is position independent, so that DOS64 loads it anywhere.
+|`+__clang__+` |1 |The compiler is Clang.
+|`+__clang_major__+`, `+__clang_minor__+`, `+__clang_patchlevel__+` |23, 1, 8 |Its version.
+|`+__GNUC__+`, `+__GNUC_MINOR__+` |4, 2 |The GCC that Clang answers for, as on every system.
+|`+__STDC_VERSION__+` |`201710L` |C17, the default; `-std=c23` makes it `202311L`.
+|`+__STDC_HOSTED__+` |1 |The program is hosted: it runs on DOS64, with a C library.
+|`+__cplusplus+` |`201703L` |In C{pp}, C{pp}17, the default; `-std=c++20` and the others change it.
+|`+__cpp_exceptions+`, `+__cpp_rtti+` |199711L |In C{pp}, exceptions and RTTI are there.
+|`+__STDCPP_THREADS__+` |1 |In C{pp}, threads are there, as DOS64's cooperative ones.
+|===
+
+The keywords of Microsoft's compilers, `+__cdecl+`, `+__stdcall+`, `+__fastcall+` and `+__declspec+`, are defined
+as Clang's attributes, so that code written for them compiles; on x86-64 the calling convention is one, and they
+change nothing.
+
+The headers define more: `+__LLVM_LIBC__+`, 1, the C library's headers; `_LIBCPP_VERSION`, 230108, those of the C{pp}
+library.
+
+A DOS64 program is neither a Windows nor a Unix one, and the compiler does not define their macros: `_WIN32`,
+`_WIN64`, `_MSC_VER`, `+__MINGW32__+`, `+__unix__+`, `+__linux__+` and `+__APPLE__+` are not defined. Code that tests
+them to choose its Windows or its Unix part tests `+__DOS64__+` first, and gets a DOS64 part of its own:
+
+[source,c]
+----
+#if defined(__DOS64__)
+#include <dos64/dos64.h>
+#elif defined(_WIN32)
+#include <windows.h>
+#else
+#include <unistd.h>
+#endif
+----
 
 === DLLs
 
