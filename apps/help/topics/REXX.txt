@@ -50,6 +50,10 @@ condition, which a program can trap with SIGNAL ON HALT or CALL ON HALT.
 A queue name with @host, as QUEUE@server, reaches the queue of a Regina
 rxstack server on another computer, over the network.
 
+The REXX language, its instructions and built-in functions, and Regina's
+own functions are described in Regina's manual, which comes with DOS64 as
+\DOS64\DOC\REXX\REGINA.PDF, to read on another computer.
+
 Related: <COMMAND>
 .page PC-DOS utilities
 PC-DOS 7's REXX utilities are built in. Those that change something

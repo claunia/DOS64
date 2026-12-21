@@ -103,6 +103,11 @@ if(DOS64_BUILD_SDK)
     dos64_stage_file(FILE "${freedos_debug}/DOC/DEBUG/DEBUG.TXT" DESTINATION DOS64/VDM/DEBUG16.TXT)
     dos64_stage_file(FILE "${freedos_debug}/LICENSE.TXT" DESTINATION DOS64/VDM/DEBUGLIC.TXT)
 
+    # Regina REXX's manual, of the REXX language and Regina's functions, for REXX. RegUtil's, a library DOS64's REXX is
+    # not built with, is left out.
+    dos64_stage_file(FILE "${PROJECT_SOURCE_DIR}/third_party/regina/doc/regina.pdf"
+                     DESTINATION DOS64/DOC/REXX/REGINA.PDF)
+
     # FEP's input method dictionaries, beside it.
     include("${CMAKE_CURRENT_SOURCE_DIR}/fep/dictionaries.cmake")
 
