@@ -23,15 +23,25 @@
  * IPHETH.SYS takes the management interface of each iPhone, which the USB core offers before the Ethernet interface,
  * and speaks usbmux on its bulk endpoints (usbmux.c). Its bulk IN endpoint is listened to: each transfer is copied
  * into a ring in the interrupt, and given to usbmux in deferred work, where packets are sent and waited for. Once the
- * handshake is done, a connection to lockdown asks the iPhone's type.
+ * handshake is done, a connection to lockdown asks the iPhone's type, its UDID, its name and its version of iOS.
  */
 
+#include "lockdown.h"
 #include "usbmux.h"
 #include "usbnet.h"
 
-#define IPHONES_MAX   4
-#define RING_SLOTS    8
-#define LOCKDOWN_PORT 62078
+#define IPHONES_MAX 4
+#define RING_SLOTS  8
+
+/** What the driver asks lockdown, in turn, once connected. */
+enum step
+{
+    STEP_TYPE,
+    STEP_UDID,
+    STEP_NAME,
+    STEP_VERSION,
+    STEP_DONE,
+};
 
 struct iphone
 {
@@ -39,15 +49,18 @@ struct iphone
     char               name[24];
     u8                 in, out;
     u16                out_max_packet;
-    bool               gone;    ///< Unplugged: deferred work that is still queued does nothing.
-    bool               queued;  ///< Its ring's work is queued.
-    usbmux_connection *lockdown;
-    u32                lockdown_length;  ///< Bytes of lockdown's answer gathered.
-    u8                 lockdown_reply[4096];
+    bool               gone;        ///< Unplugged: deferred work that is still queued does nothing.
+    bool               queued;      ///< Its ring's work is queued.
+    usbmux_connection *connection;  ///< To lockdown.
+    enum step          step;
+    char               udid[48], device_name[64], version[16];
+    u32                unsent_at, unsent_end;  ///< What the iPhone's window did not take yet, in unsent.
+    u8                 unsent[LOCKDOWN_OUT_MAX];
     u32                ring_length[RING_SLOTS];
     volatile unsigned  ring_head, ring_tail;
     u8                 ring[RING_SLOTS][USBMUX_MTU];
     usbmux             mux;
+    lockdown           lockdown;
 };
 
 static struct iphone *iphones[IPHONES_MAX];
@@ -60,20 +73,14 @@ static struct iphone *find_iphone(dos64_usb_device *usb)
     return NULL;
 }
 
-/** The first @p word in @p text, or NULL. */
-static const char *find_text(const char *text, const char *word)
+static bool same(const char *a, const char *b)
 {
-    for(; *text; text++)
-    {
-        size_t i = 0;
+    while(*a && *a == *b) a++, b++;
 
-        while(word[i] && text[i] == word[i]) i++;
-
-        if(!word[i]) return text;
-    }
-
-    return NULL;
+    return *a == *b;
 }
+
+static void set_text(char *to, size_t size, const char *from) { strscpy(to, from ? from : "", size); }
 
 static bool mux_send(void *context, const uint8_t *packet, uint32_t length)
 {
@@ -95,17 +102,96 @@ static void mux_message(void *context, int type, const char *text, uint32_t leng
     dos64k_log("%s: the iPhone says (%d): %.*s", p->name, type, (int)length, text);
 }
 
-/** A lockdown request: its length, 4 bytes big-endian, then the XML property list. */
-static void lockdown_request(struct iphone *p, const char *plist)
+/** Sends what the iPhone's window takes of what is left: false when the connection failed. */
+static bool flush(struct iphone *p)
 {
-    u32 n         = (u32)strlen(plist);
-    u8  length[4] = {(u8)(n >> 24), (u8)(n >> 16), (u8)(n >> 8), (u8)n};
+    if(!p->connection || p->unsent_at == p->unsent_end) return true;
 
-    if(usbmux_send(p->lockdown, length, 4) != 4 || usbmux_send(p->lockdown, (const u8 *)plist, n) != (int32_t)n)
-        dos64k_log("%s: lockdown's request could not be sent", p->name);
+    int32_t sent = usbmux_send(p->connection, p->unsent + p->unsent_at, p->unsent_end - p->unsent_at);
+
+    if(sent < 0) return false;
+
+    p->unsent_at += (u32)sent;
+
+    if(p->unsent_at == p->unsent_end) p->unsent_at = p->unsent_end = 0;
+
+    return true;
 }
 
-static void lockdown_connected(void *context, usbmux_connection *c, bool accepted)
+/** lockdown's bytes to the connection: those its window does not take wait for it to be writable. */
+static bool lockdown_send(void *context, const uint8_t *data, uint32_t length)
+{
+    struct iphone *p = context;
+
+    if(!p->connection || length > sizeof(p->unsent) - p->unsent_end) return false;
+
+    memcpy(p->unsent + p->unsent_end, data, length);
+    p->unsent_end += length;
+    return flush(p);
+}
+
+/** Asks lockdown the next thing, in turn: false when it could not be asked. */
+static bool ask(struct iphone *p)
+{
+    switch(p->step)
+    {
+        case STEP_TYPE:
+            return lockdown_query_type(&p->lockdown);
+        case STEP_UDID:
+            return lockdown_get_value(&p->lockdown, NULL, "UniqueDeviceID");
+        case STEP_NAME:
+            return lockdown_get_value(&p->lockdown, NULL, "DeviceName");
+        case STEP_VERSION:
+            return lockdown_get_value(&p->lockdown, NULL, "ProductVersion");
+        case STEP_DONE:
+            break;
+    }
+
+    return true;
+}
+
+static void lockdown_answered(void *context, const char *request, const plist_node *reply, const char *error)
+{
+    struct iphone *p = context;
+
+    if(error)
+    {
+        dos64k_log("%s: lockdown's %s failed: %s", p->name, request, error);
+        return;
+    }
+
+    const char *value = plist_get_string(reply, p->step == STEP_TYPE ? "Type" : "Value");
+
+    switch(p->step)
+    {
+        case STEP_TYPE:
+            if(!value || !same(value, "com.apple.mobile.lockdown"))
+            {
+                dos64k_log("%s: lockdown's type is %s, not an iPhone's that runs", p->name, value ? value : "none");
+                return;
+            }
+
+            break;
+        case STEP_UDID:
+            set_text(p->udid, sizeof(p->udid), value);
+            break;
+        case STEP_NAME:
+            set_text(p->device_name, sizeof(p->device_name), value);
+            break;
+        case STEP_VERSION:
+            set_text(p->version, sizeof(p->version), value);
+            dos64k_log("%s: iPhone \"%s\", iOS %s, UDID %s", p->name, p->device_name, p->version, p->udid);
+            break;
+        case STEP_DONE:
+            return;
+    }
+
+    p->step++;
+
+    if(!ask(p)) dos64k_log("%s: lockdown could not be asked", p->name);
+}
+
+static void connected(void *context, usbmux_connection *c, bool accepted)
 {
     struct iphone *p = context;
 
@@ -113,60 +199,41 @@ static void lockdown_connected(void *context, usbmux_connection *c, bool accepte
 
     if(!accepted)
     {
-        p->lockdown = NULL;
+        p->connection = NULL;
         dos64k_log("%s: lockdown refused the connection", p->name);
         return;
     }
 
-    dos64k_log("%s: connected to lockdown, port %u", p->name, LOCKDOWN_PORT);
-    lockdown_request(p, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
-                        "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" "
-                        "\"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
-                        "<plist version=\"1.0\">\n<dict>\n\t<key>Label</key>\n\t<string>DOS64</string>\n"
-                        "\t<key>Request</key>\n\t<string>QueryType</string>\n</dict>\n</plist>\n");
+    p->step = STEP_TYPE;
+
+    if(!ask(p)) dos64k_log("%s: lockdown could not be asked", p->name);
 }
 
-static void lockdown_received(void *context, usbmux_connection *c, const uint8_t *data, uint32_t length)
+static void received(void *context, usbmux_connection *c, const uint8_t *data, uint32_t length)
+{
+    struct iphone *p = context;
+
+    (void)c;
+    lockdown_input(&p->lockdown, data, length);
+}
+
+static void writable(void *context, usbmux_connection *c)
 {
     struct iphone *p = context;
 
     (void)c;
 
-    u32 room = (u32)sizeof(p->lockdown_reply) - 1 - p->lockdown_length;
-
-    if(length > room) length = room;
-
-    memcpy(p->lockdown_reply + p->lockdown_length, data, length);
-    p->lockdown_length += length;
-
-    if(p->lockdown_length < 4) return;
-
-    u32 want = (u32)p->lockdown_reply[0] << 24 | (u32)p->lockdown_reply[1] << 16 | (u32)p->lockdown_reply[2] << 8 |
-               p->lockdown_reply[3];
-
-    if(p->lockdown_length < 4 + want && p->lockdown_length < sizeof(p->lockdown_reply) - 1) return;
-
-    p->lockdown_reply[p->lockdown_length] = 0;
-
-    // The type is the string after the key Type.
-    const char *type = find_text((const char *)p->lockdown_reply + 4, "<key>Type</key>");
-    const char *from = type ? find_text(type, "<string>") : NULL;
-    const char *to   = from ? find_text(from, "</string>") : NULL;
-
-    if(from && to)
-        dos64k_log("%s: lockdown's type is %.*s", p->name, (int)(to - from - 8), from + 8);
-    else
-        dos64k_log("%s: lockdown answered %u bytes without a type", p->name, (unsigned)want);
-
-    p->lockdown_length = 0;
+    if(!flush(p)) dos64k_log("%s: lockdown's request could not be sent", p->name);
 }
 
-static void lockdown_closed(void *context, usbmux_connection *c)
+static void closed(void *context, usbmux_connection *c)
 {
     struct iphone *p = context;
 
     (void)c;
-    p->lockdown = NULL;
+    p->connection = NULL;
+    p->unsent_at = p->unsent_end = 0;
+    lockdown_reset(&p->lockdown);
     dos64k_log("%s: lockdown closed the connection", p->name);
 }
 
@@ -180,18 +247,24 @@ static void mux_ready(void *context, int version)
         return;
     }
 
-    dos64k_log("%s: usbmux version %d", p->name, version);
-
     usbmux_handler h = {
         .context   = p,
-        .connected = lockdown_connected,
-        .received  = lockdown_received,
-        .closed    = lockdown_closed,
+        .connected = connected,
+        .received  = received,
+        .writable  = writable,
+        .closed    = closed,
     };
 
-    p->lockdown = usbmux_connect(&p->mux, LOCKDOWN_PORT, &h);
+    lockdown_host host = {
+        .context  = p,
+        .send     = lockdown_send,
+        .answered = lockdown_answered,
+    };
 
-    if(!p->lockdown) dos64k_log("%s: no connection to lockdown could be opened", p->name);
+    lockdown_init(&p->lockdown, &host, "DOS64");
+    p->connection = usbmux_connect(&p->mux, LOCKDOWN_PORT, &h);
+
+    if(!p->connection) dos64k_log("%s: no connection to lockdown could be opened", p->name);
 }
 
 /** The ring's transfers, given to usbmux, in deferred work. */
