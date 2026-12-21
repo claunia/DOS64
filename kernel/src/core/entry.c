@@ -92,6 +92,7 @@
 #include "proc/process.h"
 #include "proc/protect.h"
 #include "proc/syscalls.h"
+#include "wifi/wifi.h"
 
 const dos64_boot_info *boot_info;
 
@@ -208,6 +209,7 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     sockets_syscalls_init();
     packet_syscalls_init();
     redirect_syscalls_init();
+    wifi_syscalls_init();
     pmm_init();
     vmm_init();
     framebuffer_map_write_combining();

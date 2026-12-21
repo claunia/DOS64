@@ -1426,10 +1426,12 @@ licenses.
       stream; seen on real hardware) in `RTL8XXXU.SYS`, ported from OpenBSD's `rtwn` and `urtwn` (ISC), with
       linux-firmware's `rtlwifi/rtl8192cufw_*.bin`: the chip brought up (chip ID, EFUSE, firmware, MAC, baseband and
       RF, calibration), channels set and frames received, the networks heard logged
-- [ ] The kernel's 802.11 layer (D289): driver ABI 15 for Wi-Fi devices (sending and receiving 802.11 frames, setting
-      the channel, installing keys), mbedTLS's primitives in the kernel, scanning (probe requests and beacons, on
-      every channel the device has) and the networks heard, the system calls that scan, join, leave and tell the state;
-      `RTL8XXXU.SYS` on it
+- [x] The kernel's 802.11 layer (D289, D290), scanning: driver ABI 15 for Wi-Fi devices (sending and receiving 802.11
+      frames, setting the channel and the receive filter), scanning (probe requests and beacons, on every channel the
+      device has) and the networks heard, the system calls that list the Wi-Fi interfaces, scan and give the networks
+      heard, `WIFITEST.EXE` to try them; `RTL8XXXU.SYS` on it, sending probe requests
+- [ ] The kernel's 802.11 layer (D289), the rest: installing keys in driver ABI 15, mbedTLS's primitives in the kernel,
+      the system calls that join, leave and tell the state
 - [ ] Joining an open network: authentication, association with the network's rates, 802.11 to Ethernet and back
       (LLC/SNAP), so that the card is an interface of the stack and gets its address by DHCP; deauthentication,
       disassociation and lost beacons

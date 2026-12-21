@@ -451,6 +451,14 @@ static void count_net_unregister(dos64_net_device *device)
     dos64k_net_unregister(device);
 }
 
+static int count_wifi_register(dos64_wifi_device *device) { return counted(MINE, dos64k_wifi_register(device)); }
+
+static void count_wifi_unregister(dos64_wifi_device *device)
+{
+    taken(MINE);
+    dos64k_wifi_unregister(device);
+}
+
 static int count_usb_register(const dos64_usb_driver *driver) { return counted(MINE, dos64k_usb_register(driver)); }
 
 static void count_usb_unregister(const dos64_usb_driver *driver)
@@ -537,6 +545,7 @@ static const counted_export counted_exports[] = {
     COUNTED(usb_listen),          COUNTED(audio_register),         COUNTED(audio_unregister),
     COUNTED(redirector_register), COUNTED(network_drive_add),      COUNTED(network_drive_remove),
     COUNTED(network_printer_add), COUNTED(network_printer_remove), COUNTED(set_console_filter),
+    COUNTED(wifi_register),       COUNTED(wifi_unregister),
 };
 
 /** What an import of the kernel's function at @p address is bound to: its counter, or the function itself. */

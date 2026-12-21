@@ -20,8 +20,10 @@
 
 == Network Functions
 
-These functions are for two kinds of drivers. A network card's driver registers its cards, hands the kernel the frames
-they receive and tells it of their links. A network redirector, as SMB.SYS is, answers NET's system calls, gives
+These functions are for three kinds of drivers. A network card's driver registers its cards, hands the kernel the
+frames they receive and tells it of their links. A Wi-Fi card's driver registers its cards with the kernel's 802.11
+layer, which tunes them, scans with them and sends frames through them, and hands it the frames they receive. A network
+redirector, as SMB.SYS is, answers NET's system calls, gives
 servers' shares drive letters and printers, and talks to the servers through the kernel's TCP.
 
 [.function]
@@ -433,6 +435,397 @@ static void card_work(void *context)
 int start_card(card *c, uint32_t pci)
 {
     return dos64k_pci_interrupt(pci, card_interrupt, c);
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_wifi_register
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+int dos64k_wifi_register(dos64_wifi_device *device);
+----
+
+Description::
++
+--
+The `dos64k_wifi_register` function adds a Wi-Fi card to the kernel's 802.11 layer, which names it, as `wlan0`, and
+from then on tunes it, scans with it and sends frames through it, as programs ask through the Wi-Fi system calls. The
+kernel keeps the pointer `device` until `dos64k_wifi_unregister`. The `dos64_wifi_device` it points to has these
+fields:
+
+[cols="1,3"]
+|===
+|Field |Meaning
+
+|`size`
+|`sizeof(dos64_wifi_device)`, as the driver was built: the structure grows with the layer, and the kernel reads no
+further than this.
+
+|`driver`
+|The driver's name, in upper case, as `"RTL8XXXU"`, which programs show with the card.
+
+|`context`
+|The driver's, given back to each function.
+
+|`mac`
+|The card's address.
+
+|`channels`, `channel_count`
+|The channels the card can use, in the order a scan goes through them: each a `dos64_wifi_channel` of its frequency in
+MHz, `mhz`, its number in its band, `number`, and its `flags`. `DOS64_WIFI_CHANNEL_PASSIVE` marks one on which nothing
+is sent until a beacon heard there shows that a network uses it. The array stays the driver's, valid while the card is
+registered.
+
+|`rates`, `rate_count`
+|The card's rates of 802.11b and g, in 500 kbit/s, as 802.11's Supported Rates element gives them; NULL for all twelve,
+from 2, 1 Mbit/s, to 108, 54 Mbit/s. Probe requests give them.
+
+|`start`
+|Starts the card as it is added: 0, or a negated `DOS64_E_*` code. NULL for a card that is ready.
+
+|`stop`
+|Stops the card as it is taken away. NULL for none.
+
+|`set_channel`
+|Tunes the card to the channel `channel`, one of its own: 0, or a negated `DOS64_E_*` code.
+
+|`set_filter`
+|Sets what the card receives: with `DOS64_WIFI_FILTER_ALL`, every frame of every network, as a scan needs. Filters of
+a network joined, which take its `bssid`, are to come: a filter the driver does not know gives
+`-DOS64_E_NOT_SUPPORTED`.
+
+|`transmit`
+|Sends the 802.11 frame of `length` bytes at `frame`, from its frame control field to the end of its body, without the
+FCS, at `rate` in 500 kbit/s, or with 0 at the driver's choice, a basic rate of every network for a management frame:
+0, or a negated `DOS64_E_*` code, `-DOS64_E_NOT_READY` while the card has no room. A frame to a group address expects no
+acknowledgement.
+
+|`name`, `index`
+|The kernel's: the card's name, as `"wlan0"`, and its number, set as it registers.
+|===
+
+The kernel calls `start` before `dos64k_wifi_register` returns, then sets the filter to `DOS64_WIFI_FILTER_ALL`, tunes
+the first channel, and starts a scan, whose findings go in the kernel log. It calls the card's functions outside
+interrupts, in deferred work and in system calls; they may wait for the card, and other deferred work, the driver's
+included, may run while they do.
+--
+
+Returns::
+The card's number, from 0, which its name has.
+
+Errors::
+`DOS64_E_INVALID_PARAMETER` for a NULL `device`, `driver`, `channels`, `set_channel`, `set_filter` or `transmit`, no
+channels, or a `size` smaller than the kernel's structure; `DOS64_E_TOO_MANY_OPEN` when 4 cards are registered; or the
+code `start` gave.
+
+See Also::
+`dos64k_wifi_unregister`, `dos64k_wifi_receive`, `dos64k_net_register`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+#include <dos64/syscalls.h>
+
+// An imaginary Wi-Fi card on USB, 2.4 GHz only: its own work, the
+// transfers that tune it and send, is left to stand-ins.
+typedef struct
+{
+    dos64_wifi_device wifi;
+    bool              gone;
+    uint8_t           frame[2400];
+} card;
+
+static const dos64_wifi_channel channels[] = {
+    {2412, 1, 0}, {2437, 6, 0}, {2462, 11, 0},
+    {2472, 13, DOS64_WIFI_CHANNEL_PASSIVE},
+};
+
+static int set_channel(void *context, const dos64_wifi_channel *channel)
+{
+    card *c = context;
+
+    (void)channel;  // Its frequency goes to the card's synthesizer.
+    return c->gone ? -DOS64_E_NOT_READY : 0;
+}
+
+static int set_filter(void *context, unsigned filter, const uint8_t bssid[6])
+{
+    (void)context, (void)bssid;
+    return filter == DOS64_WIFI_FILTER_ALL ? 0 : -DOS64_E_NOT_SUPPORTED;
+}
+
+static int transmit(void *context, const void *frame, size_t length,
+                    unsigned rate)
+{
+    card *c = context;
+
+    (void)frame, (void)length, (void)rate;  // A descriptor, then the frame.
+    return c->gone ? -DOS64_E_NOT_READY : 0;
+}
+
+// Deferred work: a bulk IN transfer, taken apart into its frames.
+static void received(card *c, size_t length, int dbm)
+{
+    dos64k_wifi_receive(&c->wifi, c->frame, length, dbm, 0);
+}
+
+int plugged(card *c, const uint8_t mac[6])
+{
+    c->wifi = (dos64_wifi_device){
+        .size          = sizeof(dos64_wifi_device),
+        .driver        = "XWIFI",
+        .context       = c,
+        .channel_count = sizeof(channels) / sizeof(channels[0]),
+        .channels      = channels,
+        .set_channel   = set_channel,
+        .set_filter    = set_filter,
+        .transmit      = transmit,
+    };
+
+    for(int i = 0; i < 6; i++) c->wifi.mac[i] = mac[i];
+
+    int index = dos64k_wifi_register(&c->wifi);
+
+    if(index >= 0) received(c, 0, DOS64_WIFI_NO_SIGNAL);
+
+    return index;
+}
+
+void unplugged(card *c)
+{
+    c->gone = true;
+    dos64k_wifi_unregister(&c->wifi);
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_wifi_unregister
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+void dos64k_wifi_unregister(dos64_wifi_device *device);
+----
+
+Description::
++
+--
+The `dos64k_wifi_unregister` function takes the Wi-Fi card `device` away, as when it is unplugged: a scan going on
+stops, the networks it heard are forgotten, and the kernel calls its `stop`. Once it returns, the kernel calls none of
+the card's functions and drops what `dos64k_wifi_receive` hands it for the card, so the driver may free `device`. A
+`device` that is not registered is passed over.
+
+The layer may be in one of the card's functions, waiting for the card, when the card goes: that function still
+returns to it, which then stops. A driver that frees its memory as the card goes keeps it until then, as RTL8XXXU.SYS
+counts the calls in progress. A driver calls it outside interrupt handlers.
+--
+
+See Also::
+`dos64k_wifi_register`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+#include <dos64/syscalls.h>
+
+// An imaginary Wi-Fi card on USB, 2.4 GHz only: its own work, the
+// transfers that tune it and send, is left to stand-ins.
+typedef struct
+{
+    dos64_wifi_device wifi;
+    bool              gone;
+    uint8_t           frame[2400];
+} card;
+
+static const dos64_wifi_channel channels[] = {
+    {2412, 1, 0}, {2437, 6, 0}, {2462, 11, 0},
+    {2472, 13, DOS64_WIFI_CHANNEL_PASSIVE},
+};
+
+static int set_channel(void *context, const dos64_wifi_channel *channel)
+{
+    card *c = context;
+
+    (void)channel;  // Its frequency goes to the card's synthesizer.
+    return c->gone ? -DOS64_E_NOT_READY : 0;
+}
+
+static int set_filter(void *context, unsigned filter, const uint8_t bssid[6])
+{
+    (void)context, (void)bssid;
+    return filter == DOS64_WIFI_FILTER_ALL ? 0 : -DOS64_E_NOT_SUPPORTED;
+}
+
+static int transmit(void *context, const void *frame, size_t length,
+                    unsigned rate)
+{
+    card *c = context;
+
+    (void)frame, (void)length, (void)rate;  // A descriptor, then the frame.
+    return c->gone ? -DOS64_E_NOT_READY : 0;
+}
+
+// Deferred work: a bulk IN transfer, taken apart into its frames.
+static void received(card *c, size_t length, int dbm)
+{
+    dos64k_wifi_receive(&c->wifi, c->frame, length, dbm, 0);
+}
+
+int plugged(card *c, const uint8_t mac[6])
+{
+    c->wifi = (dos64_wifi_device){
+        .size          = sizeof(dos64_wifi_device),
+        .driver        = "XWIFI",
+        .context       = c,
+        .channel_count = sizeof(channels) / sizeof(channels[0]),
+        .channels      = channels,
+        .set_channel   = set_channel,
+        .set_filter    = set_filter,
+        .transmit      = transmit,
+    };
+
+    for(int i = 0; i < 6; i++) c->wifi.mac[i] = mac[i];
+
+    int index = dos64k_wifi_register(&c->wifi);
+
+    if(index >= 0) received(c, 0, DOS64_WIFI_NO_SIGNAL);
+
+    return index;
+}
+
+void unplugged(card *c)
+{
+    c->gone = true;
+    dos64k_wifi_unregister(&c->wifi);
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_wifi_receive
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+void dos64k_wifi_receive(dos64_wifi_device *device, const void *frame,
+                         size_t length, int signal_dbm, unsigned mhz);
+----
+
+Description::
++
+--
+The `dos64k_wifi_receive` function hands the kernel's 802.11 layer the 802.11 frame of `length` bytes at `frame` that
+the card `device` received, from its frame control field to the end of its body, without the FCS. The driver drops the
+frames whose FCS is wrong, as the card tells. `signal_dbm` is the frame's signal in dBm, or `DOS64_WIFI_NO_SIGNAL` when
+the card does not tell; `mhz` is the frequency the card was tuned to, or 0 for the channel the layer set last.
+
+The layer keeps what each beacon and probe response tells of its network, for programs to list, and copies what it
+keeps: the driver may use its buffer again as soon as the call returns. The function is not for an interrupt handler:
+the handler queues deferred work with `dos64k_defer`, which takes the frames in.
+--
+
+See Also::
+`dos64k_wifi_register`, `dos64k_defer`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+#include <dos64/syscalls.h>
+
+// An imaginary Wi-Fi card on USB, 2.4 GHz only: its own work, the
+// transfers that tune it and send, is left to stand-ins.
+typedef struct
+{
+    dos64_wifi_device wifi;
+    bool              gone;
+    uint8_t           frame[2400];
+} card;
+
+static const dos64_wifi_channel channels[] = {
+    {2412, 1, 0}, {2437, 6, 0}, {2462, 11, 0},
+    {2472, 13, DOS64_WIFI_CHANNEL_PASSIVE},
+};
+
+static int set_channel(void *context, const dos64_wifi_channel *channel)
+{
+    card *c = context;
+
+    (void)channel;  // Its frequency goes to the card's synthesizer.
+    return c->gone ? -DOS64_E_NOT_READY : 0;
+}
+
+static int set_filter(void *context, unsigned filter, const uint8_t bssid[6])
+{
+    (void)context, (void)bssid;
+    return filter == DOS64_WIFI_FILTER_ALL ? 0 : -DOS64_E_NOT_SUPPORTED;
+}
+
+static int transmit(void *context, const void *frame, size_t length,
+                    unsigned rate)
+{
+    card *c = context;
+
+    (void)frame, (void)length, (void)rate;  // A descriptor, then the frame.
+    return c->gone ? -DOS64_E_NOT_READY : 0;
+}
+
+// Deferred work: a bulk IN transfer, taken apart into its frames.
+static void received(card *c, size_t length, int dbm)
+{
+    dos64k_wifi_receive(&c->wifi, c->frame, length, dbm, 0);
+}
+
+int plugged(card *c, const uint8_t mac[6])
+{
+    c->wifi = (dos64_wifi_device){
+        .size          = sizeof(dos64_wifi_device),
+        .driver        = "XWIFI",
+        .context       = c,
+        .channel_count = sizeof(channels) / sizeof(channels[0]),
+        .channels      = channels,
+        .set_channel   = set_channel,
+        .set_filter    = set_filter,
+        .transmit      = transmit,
+    };
+
+    for(int i = 0; i < 6; i++) c->wifi.mac[i] = mac[i];
+
+    int index = dos64k_wifi_register(&c->wifi);
+
+    if(index >= 0) received(c, 0, DOS64_WIFI_NO_SIGNAL);
+
+    return index;
+}
+
+void unplugged(card *c)
+{
+    c->gone = true;
+    dos64k_wifi_unregister(&c->wifi);
 }
 ----
 

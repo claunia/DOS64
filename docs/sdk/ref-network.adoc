@@ -20,8 +20,9 @@
 
 == Network Functions
 
-These functions configure the network, connect a server's shares and printers, and give programs sockets and an
-interface's frames. They are DOS64's calls of group 0Ch from 40h on. Addresses are IPv4's, as 32-bit numbers in the
+These functions configure the network, connect a server's shares and printers, give programs sockets and an
+interface's frames, and list the Wi-Fi cards and the networks they hear. They are DOS64's calls of group 0Ch from 40h
+on. Addresses are IPv4's, as 32-bit numbers in the
 host's order: 10.0.2.15 is 0x0A00020F; ports are numbers. A call that waits ends with `DOS64_E_INTERRUPTED` at
 Ctrl+C or Ctrl+Break.
 
@@ -617,6 +618,213 @@ Returns::
 Errors::
 `DOS64_E_NOT_READY` when the card has no room, and `DOS64_E_INVALID_PARAMETER` for a frame shorter than 14 bytes or
 longer than the MTU and its header.
+
+Systems::
+DOS64
+[.function]
+=== dos64_wifi_interface_info
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_wifi_interface_info(unsigned index,
+                                  dos64_wifi_interface *info);
+----
+
+Description::
++
+--
+The `dos64_wifi_interface_info` function describes Wi-Fi interface `index`, from 0, in the `dos64_wifi_interface` at
+`info`, whose `size` the program sets: its name, as `wlan0`, its driver, the card's address, the channel it listens on,
+the channels it can use, whether it scans, how many networks it heard, and the frames it received and sent. Wi-Fi
+interfaces are numbered apart from the network interfaces of `dos64_net_interface_info`: a card is one of those only
+once it joins a network, and `net_index` gives which, or -1 until then.
+
+A program goes through the cards from index 0 until the function fails with `DOS64_E_NO_MORE_FILES`.
+--
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_NO_MORE_FILES` past the last; `DOS64_E_INVALID_PARAMETER` when `size` is less than 4.
+
+See Also::
+`dos64_wifi_scan`, `dos64_wifi_networks`, `dos64_net_interface_info`
+
+Example::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+#include <stdio.h>
+
+int main(void)
+{
+    dos64_wifi_interface w = {.size = sizeof(w)};
+
+    for(unsigned i = 0; dos64_wifi_interface_info(i, &w) == 0; i++)
+        printf("%s: %s, %02X:%02X:%02X:%02X:%02X:%02X, channel %u\n",
+               w.name, w.driver, w.mac[0], w.mac[1], w.mac[2], w.mac[3],
+               w.mac[4], w.mac[5], w.channel);
+
+    return 0;
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_wifi_scan, dos64_wifi_scanning
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_wifi_scan(unsigned index);
+int64_t dos64_wifi_scanning(unsigned index);
+----
+
+Description::
++
+--
+The `dos64_wifi_scan` function has Wi-Fi interface `index` look for the networks in range, and returns at once. The
+card goes through each of its channels: on most it sends a probe request, which every access point there answers, and
+listens for about a tenth of a second; on those that not every country allows, 12 to 14 at 2.4 GHz, it only listens,
+unless a network was heard there. It then goes back to the channel it was on. A scan of 2.4 GHz's channels takes about
+two seconds. When the interface scans already, the scan goes on.
+
+`dos64_wifi_scanning` tells whether the interface still scans. A program waits for the end of a scan by calling it
+from time to time, sleeping between the calls with `dos64_sleep`; `dos64_wifi_networks` gives what was heard so far at
+any time.
+--
+
+Returns::
+`dos64_wifi_scan`: 0. `dos64_wifi_scanning`: 1 while the interface scans, 0 when it does not.
+
+Errors::
+`DOS64_E_NO_MORE_FILES` when there is no Wi-Fi interface `index`; `DOS64_E_NOT_READY` when the kernel has no timer
+left to scan with.
+
+See Also::
+`dos64_wifi_networks`, `dos64_wifi_interface_info`
+
+Example::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+#include <stdio.h>
+
+int main(void)
+{
+    if(dos64_wifi_scan(0) < 0)
+    {
+        printf("No Wi-Fi card.\n");
+        return 1;
+    }
+
+    // Waits for the scan, at most ten seconds.
+    for(int waited = 0; dos64_wifi_scanning(0) == 1 && waited < 100; waited++)
+        dos64_sleep(100);
+
+    printf("%d networks heard.\n", (int)dos64_wifi_networks(0, NULL, 0));
+    return 0;
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_wifi_networks
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_wifi_networks(unsigned index, dos64_wifi_network *networks,
+                            size_t count);
+----
+
+Description::
++
+--
+The `dos64_wifi_networks` function gives the networks Wi-Fi interface `index` heard in the last minute, in a scan or
+while it listened on its channel, the strongest first: the first `count` of them in the `dos64_wifi_network` array at
+`networks`, which may be NULL with a `count` of 0 to learn how many there are. An entry is an access point: a network
+that several access points serve is there once for each, with its name each time.
+
+Each entry gives the access point's address in `bssid`; the network's name, `ssid_length` bytes in `ssid`, which may be
+of any value and are followed by a null; whether its beacons hide the name, in `hidden`, with `ssid_length` 0 until an
+answer to a probe request names it; its channel, as `channel` and `mhz`; its signal, in dBm, as last heard, or
+`DOS64_WIFI_NO_SIGNAL`; its fastest rate of 802.11b and g in `max_rate`, and whether it does 802.11n in `ht`; how long
+ago it was last heard, in milliseconds, in `age`; and how it protects its frames, in `security`, these flags:
+
+[cols="2,3"]
+|===
+|Flag |The network
+
+|`DOS64_WIFI_SECURITY_WEP`
+|Uses WEP.
+
+|`DOS64_WIFI_SECURITY_WPA`
+|Has WPA's element, the first WPA's.
+
+|`DOS64_WIFI_SECURITY_RSN`
+|Has the RSN element: WPA2 or WPA3.
+
+|`DOS64_WIFI_SECURITY_PSK`
+|Takes a passphrase: WPA-Personal, or WPA2-Personal with `DOS64_WIFI_SECURITY_RSN`.
+
+|`DOS64_WIFI_SECURITY_SAE`
+|Takes a password by SAE: WPA3-Personal.
+
+|`DOS64_WIFI_SECURITY_ENTERPRISE`
+|Takes 802.1X's logons: WPA-Enterprise, or WPA2 and WPA3-Enterprise with `DOS64_WIFI_SECURITY_RSN`.
+|===
+
+An open network has none of them. A network that takes both WPA2's passphrase and WPA3's SAE has both flags.
+--
+
+Returns::
+How many networks there are, which may be more than `count`.
+
+Errors::
+`DOS64_E_NO_MORE_FILES` when there is no Wi-Fi interface `index`; `DOS64_E_BAD_POINTER` when `networks` cannot take
+`count` entries.
+
+See Also::
+`dos64_wifi_scan`, `dos64_wifi_interface_info`
+
+Example::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+#include <stdio.h>
+
+int main(void)
+{
+    dos64_wifi_network n[32];
+    int64_t            count = dos64_wifi_networks(0, n, 32);
+
+    for(int64_t i = 0; i < count && i < 32; i++)
+        printf("%-32s channel %2u, %4d dBm%s\n",
+               n[i].ssid_length ? n[i].ssid : "(hidden)", n[i].channel,
+               n[i].signal, n[i].security ? ", secured" : "");
+
+    return 0;
+}
+----
 
 Systems::
 DOS64

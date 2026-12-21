@@ -1704,6 +1704,40 @@ extern "C"
 #define DOS64_ECHO_TIME_EXCEEDED 3  ///< The TTL ran out on the way.
 #define DOS64_ECHO_NO_ROUTE      4  ///< No interface is configured to reach the address.
 
+/**
+ * Wi-Fi, from 0x70 (D289, D290): the wireless cards, which the kernel's 802.11 layer drives for their drivers. A Wi-Fi
+ * interface is numbered apart from the network interfaces; it becomes one of them once it joins a network.
+ */
+
+/** (index from 0, dos64_wifi_interface *): describes a Wi-Fi interface; DOS64_E_NO_MORE_FILES past the last. */
+#define DOS64_SYS_WIFI_INTERFACE 0x0C70
+
+/**
+ * (index from 0): starts a scan of every channel the card has, and returns at once: the networks heard are kept, and
+ * DOS64_SYS_WIFI_NETWORKS lists them, during the scan and after it. A scan that is going on goes on. A scan takes about
+ * two seconds on 2.4 GHz's 13 channels. DOS64_E_NO_MORE_FILES for no such interface.
+ */
+#define DOS64_SYS_WIFI_SCAN 0x0C71
+
+/** (index from 0): 1 while the interface scans, 0 when it does not. DOS64_E_NO_MORE_FILES for no such interface. */
+#define DOS64_SYS_WIFI_SCANNING 0x0C72
+
+/**
+ * (index from 0, dos64_wifi_network *, count): the networks the interface heard in the last minute, the strongest
+ * first: how many there are, of which the first @p count are written. DOS64_E_NO_MORE_FILES for no such interface.
+ */
+#define DOS64_SYS_WIFI_NETWORKS 0x0C73
+
+/// The security of a network, in dos64_wifi_network's security: 0 for an open network.
+#define DOS64_WIFI_SECURITY_WEP        0x0001  ///< WEP: its beacons ask for privacy, and have no WPA or RSN element.
+#define DOS64_WIFI_SECURITY_WPA        0x0002  ///< WPA's own element, the first WPA's.
+#define DOS64_WIFI_SECURITY_RSN        0x0004  ///< The RSN element: WPA2 or WPA3.
+#define DOS64_WIFI_SECURITY_PSK        0x0008  ///< A passphrase: WPA-Personal, or WPA2-Personal with RSN.
+#define DOS64_WIFI_SECURITY_SAE        0x0010  ///< SAE: WPA3-Personal.
+#define DOS64_WIFI_SECURITY_ENTERPRISE 0x0020  ///< 802.1X: WPA-Enterprise, or WPA2 and WPA3-Enterprise with RSN.
+
+#define DOS64_WIFI_NO_SIGNAL (-128)  ///< A signal the card did not tell, in dBm.
+
 /// Buttons, in dos64_mouse_status's buttons and handlers' events.
 #define DOS64_MOUSE_LEFT    0x01
 #define DOS64_MOUSE_RIGHT   0x02
@@ -2720,6 +2754,45 @@ extern "C"
         uint8_t  mac[6];
         uint16_t mtu;  ///< Of the payload, without the Ethernet header.
     } dos64_net_packet_info;
+
+    /** A Wi-Fi interface, as DOS64_SYS_WIFI_INTERFACE describes it. */
+    typedef struct
+    {
+        uint32_t size;           ///< Of this structure, set by the caller.
+        char     name[8];        ///< "wlan0".
+        char     driver[16];     ///< Its driver's name: "RTL8XXXU".
+        uint8_t  mac[6];         ///< The card's address.
+        uint8_t  scanning;       ///< 1 while it scans.
+        uint8_t  channel;        ///< The channel it listens on: its number, 0 for none.
+        uint16_t mhz;            ///< And its frequency.
+        uint16_t channel_count;  ///< The channels the card can use.
+        int32_t  net_index;      ///< The network interface it is, from 0, or -1 while it has joined no network.
+        uint32_t networks;       ///< The networks DOS64_SYS_WIFI_NETWORKS lists now.
+        uint32_t scans;          ///< Scans finished since the card was added.
+        uint32_t reserved;
+        uint64_t rx_frames;  ///< 802.11 frames received.
+        uint64_t tx_frames;  ///< 802.11 frames sent.
+        uint64_t tx_errors;  ///< Frames the card could not send.
+    } dos64_wifi_interface;
+
+    /** A network heard, as DOS64_SYS_WIFI_NETWORKS lists it: an access point, which beacons for one network. */
+    typedef struct
+    {
+        uint8_t  bssid[6];      ///< The access point's address.
+        uint8_t  ssid_length;   ///< The name's bytes, 0 to 32: 0 for a hidden network whose name was not heard.
+        uint8_t  hidden;        ///< 1 when its beacons hide its name.
+        char     ssid[33];      ///< The name: ssid_length bytes, of any value, and a null.
+        uint8_t  channel;       ///< Its channel's number.
+        int8_t   signal;        ///< In dBm, as last heard; DOS64_WIFI_NO_SIGNAL when the card did not tell.
+        uint8_t  max_rate;      ///< Its fastest rate of 802.11b and g, in 500 kbit/s: 108 for 54 Mbit/s.
+        uint16_t mhz;           ///< Its channel's frequency.
+        uint16_t security;      ///< DOS64_WIFI_SECURITY_*; 0 for an open network.
+        uint16_t capabilities;  ///< Its capability information, as 802.11 gives it.
+        uint16_t interval;      ///< Between its beacons, in time units of 1024 microseconds.
+        uint8_t  ht;            ///< 1 when it does 802.11n.
+        uint8_t  reserved[3];
+        uint32_t age;  ///< Milliseconds since it was last heard.
+    } dos64_wifi_network;
 
     /** What DOS64_SYS_NET_ECHO sends, and what it found. */
     typedef struct

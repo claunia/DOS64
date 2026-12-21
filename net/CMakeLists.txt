@@ -25,6 +25,10 @@ target_sources(kernel PRIVATE core/addr.c core/checksum.c core/dhcp.c core/dns.c
                               core/stack.c
                               core/tcp.c core/udp.c)
 
+# wifi: the kernel's 802.11 layer (D289, D290), which the Wi-Fi drivers register their devices with; frame.c, bss.c and
+# scan.c touch no device, and are unit tested on the host.
+target_sources(kernel PRIVATE wifi/bss.c wifi/frame.c wifi/scan.c wifi/wifi.c)
+
 # The NIC drivers: loadable .SYS files built with the SDK, in \DOS64 for DEVICE= or DEVLOAD. A directory may make
 # more than one.
 if(DOS64_BUILD_SDK)

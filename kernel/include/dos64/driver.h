@@ -46,7 +46,8 @@ extern "C"
 /// 10: audio devices (D163). 11: local time in the zone, and back (D257). 12: network printers (D266).
 /// 13: a block device the kernel refuses leaves nothing behind, and a removable one may take A: or B:.
 /// 14: dos64k_vformat(), which formats from a va_list.
-#define DOS64_DRIVER_ABI 14
+/// 15: Wi-Fi devices, which the kernel's 802.11 layer drives (D289).
+#define DOS64_DRIVER_ABI 15
 
     /** What DriverEntry is told. */
     typedef struct
@@ -349,6 +350,75 @@ extern "C"
 
     /** Tells that the card has room to send again, after transmit gave -DOS64_E_NOT_READY. */
     DOS64_KERNEL_API void dos64k_net_transmit_ready(dos64_net_device *device);
+
+    /// Wi-Fi devices (ABI 15, D289, D290): the kernel's 802.11 layer scans, and later joins networks, for every Wi-Fi
+    /// driver; the driver gives it the device's channels, and sends and receives 802.11 frames for it.
+
+    /** A channel a Wi-Fi device can use. */
+    typedef struct
+    {
+        uint16_t mhz;     ///< Its centre frequency: 2412 for channel 1.
+        uint8_t  number;  ///< Its number in its band: 1 to 14 at 2.4 GHz.
+        uint8_t  flags;   ///< DOS64_WIFI_CHANNEL_*.
+    } dos64_wifi_channel;
+
+#define DOS64_WIFI_CHANNEL_PASSIVE 0x01  ///< Nothing is sent on it until a beacon is heard there.
+
+#define DOS64_WIFI_FILTER_ALL 0  ///< The receive filter for scanning: every frame, of any network.
+
+    /** A Wi-Fi device a driver adds. The kernel keeps the pointer, and names it, as "wlan0". */
+    typedef struct dos64_wifi_device
+    {
+        uint32_t                  size;  ///< sizeof(dos64_wifi_device) as the driver was built: the structure may grow.
+        const char               *driver;  ///< Its driver's name, upper case: "RTL8XXXU".
+        void                     *context;
+        uint8_t                   mac[6];
+        uint16_t                  channel_count;
+        const dos64_wifi_channel *channels;  ///< Those it can use, which the layer scans in this order.
+        const uint8_t            *rates;     ///< Its rates of 802.11b and g, in 500 kbit/s; NULL for all twelve.
+        uint32_t                  rate_count;
+
+        /** Starts the device, as it is added: 0, or a negated DOS64_E_* code. NULL for none. */
+        int (*start)(void *context);
+
+        /** Stops it, as it is taken away. NULL for none. */
+        void (*stop)(void *context);
+
+        /** Tunes the device to @p channel, one of its channels: 0, or a negated DOS64_E_* code. */
+        int (*set_channel)(void *context, const dos64_wifi_channel *channel);
+
+        /** Sets what it receives: DOS64_WIFI_FILTER_*, with a network's @p bssid for those that need one. */
+        int (*set_filter)(void *context, unsigned filter, const uint8_t bssid[6]);
+
+        /**
+         * Sends an 802.11 frame, from its frame control field to the end of its body, without the FCS, at @p rate in
+         * 500 kbit/s, or with 0 at the driver's choice: a basic rate for management frames. 0, or a negated DOS64_E_*
+         * code, DOS64_E_NOT_READY while the device has no room.
+         */
+        int (*transmit)(void *context, const void *frame, size_t length, unsigned rate);
+
+        // The kernel's.
+        char    name[8];
+        int32_t index;
+    } dos64_wifi_device;
+
+    /**
+     * Adds a Wi-Fi device, and starts it: its index, or a negated DOS64_E_* code. The layer calls its functions from
+     * deferred work and from system calls, never from an interrupt, and they may wait for the device.
+     */
+    DOS64_KERNEL_API int dos64k_wifi_register(dos64_wifi_device *device);
+
+    /** Takes a Wi-Fi device away: once it returns, the kernel calls none of its functions. */
+    DOS64_KERNEL_API void dos64k_wifi_unregister(dos64_wifi_device *device);
+
+    /**
+     * Hands the layer an 802.11 frame the device received, from its frame control field, without its FCS: those whose
+     * FCS is wrong are the driver's to drop. @p signal_dbm is DOS64_WIFI_NO_SIGNAL when the device does not tell; @p
+     * mhz is the frequency it was heard on, 0 for the channel set. Not from an interrupt handler; the layer copies
+     * what it keeps.
+     */
+    DOS64_KERNEL_API void dos64k_wifi_receive(dos64_wifi_device *device, const void *frame, size_t length,
+                                              int signal_dbm, unsigned mhz);
 
     /// USB devices (ABI 6, D138): a driver registers, and is offered every interface the kernel's own drivers did not
     /// take, those there already and each one plugged in later; it may take several of one device.

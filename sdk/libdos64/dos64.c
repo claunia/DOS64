@@ -798,6 +798,16 @@ int64_t dos64_net_change_password(const dos64_net_password *change)
 int64_t dos64_net_dhcp(unsigned index, int action)
 { return dos64_syscall(DOS64_SYS_NET_DHCP, index, (uint64_t)action, 0, 0, 0, 0); }
 
+int64_t dos64_wifi_interface_info(unsigned index, dos64_wifi_interface *info)
+{ return dos64_syscall(DOS64_SYS_WIFI_INTERFACE, index, (uint64_t)info, 0, 0, 0, 0); }
+
+int64_t dos64_wifi_scan(unsigned index) { return dos64_syscall(DOS64_SYS_WIFI_SCAN, index, 0, 0, 0, 0, 0); }
+
+int64_t dos64_wifi_scanning(unsigned index) { return dos64_syscall(DOS64_SYS_WIFI_SCANNING, index, 0, 0, 0, 0, 0); }
+
+int64_t dos64_wifi_networks(unsigned index, dos64_wifi_network *networks, size_t count)
+{ return dos64_syscall(DOS64_SYS_WIFI_NETWORKS, index, (uint64_t)networks, count, 0, 0, 0); }
+
 int64_t dos64_socket(int type) { return dos64_syscall(DOS64_SYS_NET_SOCKET, (uint64_t)type, 0, 0, 0, 0, 0); }
 
 int64_t dos64_connect(int64_t socket, uint32_t address, uint16_t port)

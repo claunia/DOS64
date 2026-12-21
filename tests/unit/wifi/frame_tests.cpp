@@ -1,0 +1,230 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file frame_tests.cpp
+ * @brief Tests of the 802.11 layer's management frames: beacons and probe responses read, probe requests built.
+ */
+
+#include <gtest/gtest.h>
+
+#include <cstring>
+#include <string>
+#include <vector>
+
+#include "wifi_frames.h"
+
+namespace
+{
+
+TEST(WifiBeacon, ReadsItsElements)
+{
+    auto f = beacon(home, 0x0411,
+                    ssid("HomeNet") + std::vector<uint8_t>{1, 4, 0x82, 0x84, 0x8B, 0x96} +
+                        std::vector<uint8_t>{50, 2, 0x0C, 0x6C} + ds(6) + rsn({2}) + std::vector<uint8_t>{45, 2, 0, 0});
+    wifi_beacon b;
+
+    ASSERT_TRUE(wifi_parse_beacon(f.data(), f.size(), &b));
+    EXPECT_EQ(std::memcmp(b.bssid, home, 6), 0);
+    EXPECT_EQ(std::string(reinterpret_cast<const char *>(b.ssid), b.ssid_length), "HomeNet");
+    EXPECT_FALSE(b.hidden);
+    EXPECT_EQ(b.channel, 6);
+    EXPECT_EQ(b.interval, 100);
+    EXPECT_EQ(b.capabilities, 0x0411);
+    EXPECT_EQ(b.security, DOS64_WIFI_SECURITY_RSN | DOS64_WIFI_SECURITY_PSK);
+    EXPECT_TRUE(b.ht);
+    EXPECT_FALSE(b.probe_response);
+    ASSERT_EQ(b.rate_count, 6);
+    EXPECT_EQ(b.rates[0], 0x82);
+    EXPECT_EQ(b.rates[3], 0x96);
+    EXPECT_EQ(b.rates[5], 0x6C);
+}
+
+TEST(WifiBeacon, Security)
+{
+    wifi_beacon b;
+
+    auto open = beacon(home, 0x0401, ssid("a"));
+    ASSERT_TRUE(wifi_parse_beacon(open.data(), open.size(), &b));
+    EXPECT_EQ(b.security, 0);
+    EXPECT_STREQ(wifi_security_name(b.security), "open");
+
+    auto wep = beacon(home, 0x0411, ssid("a"));
+    ASSERT_TRUE(wifi_parse_beacon(wep.data(), wep.size(), &b));
+    EXPECT_EQ(b.security, DOS64_WIFI_SECURITY_WEP);
+    EXPECT_STREQ(wifi_security_name(b.security), "WEP");
+
+    // WPA's element: version 1, TKIP, one pairwise cipher, PSK.
+    std::vector<uint8_t> wpa_element = {221, 22, 0x00, 0x50, 0xF2, 0x01, 1, 0, 0x00, 0x50, 0xF2, 2,
+                                        1,   0,  0x00, 0x50, 0xF2, 2,    1, 0, 0x00, 0x50, 0xF2, 2};
+    auto                 wpa         = beacon(home, 0x0411, ssid("a") + wpa_element);
+    ASSERT_TRUE(wifi_parse_beacon(wpa.data(), wpa.size(), &b));
+    EXPECT_EQ(b.security, DOS64_WIFI_SECURITY_WPA | DOS64_WIFI_SECURITY_PSK);
+    EXPECT_STREQ(wifi_security_name(b.security), "WPA");
+
+    auto wpa3 = beacon(home, 0x0411, ssid("a") + rsn({8}));
+    ASSERT_TRUE(wifi_parse_beacon(wpa3.data(), wpa3.size(), &b));
+    EXPECT_EQ(b.security, DOS64_WIFI_SECURITY_RSN | DOS64_WIFI_SECURITY_SAE);
+    EXPECT_STREQ(wifi_security_name(b.security), "WPA3");
+
+    auto transition = beacon(home, 0x0411, ssid("a") + rsn({2, 8}));
+    ASSERT_TRUE(wifi_parse_beacon(transition.data(), transition.size(), &b));
+    EXPECT_EQ(b.security, DOS64_WIFI_SECURITY_RSN | DOS64_WIFI_SECURITY_PSK | DOS64_WIFI_SECURITY_SAE);
+    EXPECT_STREQ(wifi_security_name(b.security), "WPA2/WPA3");
+
+    auto enterprise = beacon(home, 0x0411, ssid("a") + rsn({1, 5}));
+    ASSERT_TRUE(wifi_parse_beacon(enterprise.data(), enterprise.size(), &b));
+    EXPECT_EQ(b.security, DOS64_WIFI_SECURITY_RSN | DOS64_WIFI_SECURITY_ENTERPRISE);
+    EXPECT_STREQ(wifi_security_name(b.security), "WPA2-Enterprise");
+
+    // Both elements: WPA and WPA2 mixed.
+    auto mixed = beacon(home, 0x0411, ssid("a") + rsn({2}) + wpa_element);
+    ASSERT_TRUE(wifi_parse_beacon(mixed.data(), mixed.size(), &b));
+    EXPECT_EQ(b.security, DOS64_WIFI_SECURITY_RSN | DOS64_WIFI_SECURITY_WPA | DOS64_WIFI_SECURITY_PSK);
+    EXPECT_STREQ(wifi_security_name(b.security), "WPA2");
+
+    // An RSN element without its key managements: 802.1X, the default.
+    auto bare = beacon(home, 0x0411, ssid("a") + std::vector<uint8_t>{48, 6, 1, 0, 0x00, 0x0F, 0xAC, 4});
+    ASSERT_TRUE(wifi_parse_beacon(bare.data(), bare.size(), &b));
+    EXPECT_EQ(b.security, DOS64_WIFI_SECURITY_RSN | DOS64_WIFI_SECURITY_ENTERPRISE);
+}
+
+TEST(WifiBeacon, ChannelFromHtOperation)
+{
+    wifi_beacon b;
+    auto        f = beacon(home, 0x0401, ssid("a") + std::vector<uint8_t>{61, 22, 11, 0});
+
+    f.resize(f.size() + 20, 0);
+    ASSERT_TRUE(wifi_parse_beacon(f.data(), f.size(), &b));
+    EXPECT_EQ(b.channel, 11);
+}
+
+TEST(WifiBeacon, HiddenNames)
+{
+    wifi_beacon b;
+
+    auto empty = beacon(home, 0x0401, ssid("") + ds(1));
+    ASSERT_TRUE(wifi_parse_beacon(empty.data(), empty.size(), &b));
+    EXPECT_TRUE(b.hidden);
+
+    auto zeros = beacon(home, 0x0401, ssid(std::string(7, '\0')) + ds(1));
+    ASSERT_TRUE(wifi_parse_beacon(zeros.data(), zeros.size(), &b));
+    EXPECT_TRUE(b.hidden);
+    EXPECT_EQ(b.ssid_length, 7);
+
+    auto none = beacon(home, 0x0401, ds(1));
+    ASSERT_TRUE(wifi_parse_beacon(none.data(), none.size(), &b));
+    EXPECT_TRUE(b.hidden);
+}
+
+TEST(WifiBeacon, OtherFramesAndMalformedOnes)
+{
+    wifi_beacon b;
+    auto        f = beacon(home, 0x0401, ssid("HomeNet") + ds(1));
+
+    // A data frame, and a probe request.
+    auto data = f;
+    data[0]   = 0x08;
+    EXPECT_FALSE(wifi_parse_beacon(data.data(), data.size(), &b));
+
+    auto request = f;
+    request[0]   = 0x40;
+    EXPECT_FALSE(wifi_parse_beacon(request.data(), request.size(), &b));
+
+    // Too short for its fixed fields.
+    EXPECT_FALSE(wifi_parse_beacon(f.data(), 30, &b));
+
+    // An element running past the frame: what came before it is kept.
+    auto cut = beacon(home, 0x0401, ds(9) + std::vector<uint8_t>{0, 40, 'x'});
+    ASSERT_TRUE(wifi_parse_beacon(cut.data(), cut.size(), &b));
+    EXPECT_EQ(b.channel, 9);
+    EXPECT_EQ(b.ssid, nullptr);
+
+    // An HT station's management frame, with its HT Control field after the header.
+    auto htc = f;
+    htc[1]   = 0x80;
+    htc.insert(htc.begin() + 24, 4, 0x00);
+    ASSERT_TRUE(wifi_parse_beacon(htc.data(), htc.size(), &b));
+    EXPECT_EQ(std::string(reinterpret_cast<const char *>(b.ssid), b.ssid_length), "HomeNet");
+}
+
+TEST(WifiProbeRequest, ByteForByte)
+{
+    const uint8_t mac[6] = {0x02, 0x00, 0x00, 0x00, 0x00, 0x01};
+    uint8_t       frame[128];
+    size_t        length =
+        wifi_probe_request(frame, sizeof(frame), mac, 0x123, nullptr, 0, wifi_rates_bg, sizeof(wifi_rates_bg), 6);
+
+    const std::vector<uint8_t> expected = {
+        0x40, 0x00, 0x00, 0x00,                                      // A probe request, no duration.
+        0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,                          // To everyone.
+        0x02, 0x00, 0x00, 0x00, 0x00, 0x01,                          // From the device.
+        0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,                          // Of any network.
+        0x30, 0x12,                                                  // Sequence 0x123, fragment 0.
+        0x00, 0x00,                                                  // The wildcard SSID.
+        0x01, 0x08, 0x02, 0x04, 0x0B, 0x16, 0x0C, 0x12, 0x18, 0x24,  // Supported Rates.
+        0x32, 0x04, 0x30, 0x48, 0x60, 0x6C,                          // Extended Supported Rates.
+        0x03, 0x01, 0x06,                                            // DS Parameter Set: channel 6.
+    };
+
+    ASSERT_EQ(length, expected.size());
+    EXPECT_EQ(std::vector<uint8_t>(frame, frame + length), expected);
+}
+
+TEST(WifiProbeRequest, DirectedFewRatesNoChannel)
+{
+    const uint8_t mac[6]   = {0x02, 0x00, 0x00, 0x00, 0x00, 0x01};
+    const uint8_t rates[4] = {2, 4, 11, 22};
+    const char    name[]   = "Secret";
+    uint8_t       frame[128];
+    size_t        length =
+        wifi_probe_request(frame, sizeof(frame), mac, 0, reinterpret_cast<const uint8_t *>(name), 6, rates, 4, 0);
+
+    ASSERT_EQ(length, 24u + 2 + 6 + 2 + 4);
+    EXPECT_EQ(frame[24], 0);
+    EXPECT_EQ(frame[25], 6);
+    EXPECT_EQ(std::memcmp(frame + 26, name, 6), 0);
+    EXPECT_EQ(frame[32], 1);
+    EXPECT_EQ(frame[33], 4);
+    EXPECT_EQ(frame[37], 22);
+
+    // Too small a buffer, and too long a name.
+    EXPECT_EQ(wifi_probe_request(frame, 30, mac, 0, nullptr, 0, rates, 4, 0), 0u);
+    EXPECT_EQ(wifi_probe_request(frame, sizeof(frame), mac, 0, frame, 33, rates, 4, 0), 0u);
+}
+
+TEST(WifiNames, ChannelsAndSsids)
+{
+    EXPECT_EQ(wifi_channel_mhz(1), 2412u);
+    EXPECT_EQ(wifi_channel_mhz(6), 2437u);
+    EXPECT_EQ(wifi_channel_mhz(13), 2472u);
+    EXPECT_EQ(wifi_channel_mhz(14), 2484u);
+    EXPECT_EQ(wifi_channel_mhz(0), 0u);
+    EXPECT_EQ(wifi_channel_mhz(36), 0u);
+
+    char shown[40];
+
+    wifi_printable_ssid(reinterpret_cast<const uint8_t *>("Secret\x01"), 7, shown, sizeof(shown));
+    EXPECT_STREQ(shown, "Secret?");
+    wifi_printable_ssid(nullptr, 0, shown, sizeof(shown));
+    EXPECT_STREQ(shown, "(hidden)");
+    wifi_printable_ssid(reinterpret_cast<const uint8_t *>("HomeNet"), 7, shown, 5);
+    EXPECT_STREQ(shown, "Home");
+}
+
+}  // namespace

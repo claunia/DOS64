@@ -5321,3 +5321,40 @@ and `urtwn`, under the ISC licence, which GPL-3.0-or-later takes with its notice
 GPL-2.0-only, are not used. Its firmware, linux-firmware's `rtlwifi/rtl8192cufw_*.bin`, Realtek's and redistributable
 unmodified, goes in `\DOS64\FIRMWARE\rtlwifi` with its licence, and the driver chooses the file by the chip's vendor and
 cut. It is brought up before the layer exists, scanning by itself, and moves onto the layer's ABI with the layer.
+
+### D290: The 802.11 layer's scan: ABI 15's Wi-Fi device, its timing, and the Wi-Fi system calls
+
+2026-12-21. The first part of D289's layer is scanning, and ABI 15 gives it only what scanning needs: a
+`dos64_wifi_device` with its address, its channels (each a frequency, a number and a passive flag, so that 5 GHz adds
+entries, not fields), its 802.11b/g rates, and `start`, `stop`, `set_channel`, `set_filter` and `transmit`; and
+`dos64k_wifi_register()`, `dos64k_wifi_unregister()` and `dos64k_wifi_receive()`, which takes a frame without its FCS
+with its signal in dBm and the frequency heard on. The structure starts with its `size`, so that keys and the joined
+network's filter come as new members and filters, not as a new structure; `set_filter` already takes a BSSID for them.
+A frame goes to `transmit` without the FCS and at a rate in 500 kbit/s, 0 leaving a basic rate to the driver: the
+driver adds its descriptor and nothing else. The layer calls the device's functions from deferred work and system calls,
+never from an interrupt, and they may wait, as a USB device's do; a busy flag keeps a device's steps from overlapping
+and a generation number tells a step that its device went away while it waited.
+
+A scan goes through the device's channels in its order from a 10 ms timer of the kernel's, which runs only while a
+device scans: on each it tunes, sends one broadcast probe request (wildcard SSID, the device's rates, the DS Parameter
+Set) and listens 120 ms; on a passive channel, 2.4 GHz's 12 to 14 for RTL8XXXU.SYS, it listens 150 ms, more than a
+beacon interval, and sends the probe request only once a beacon there showed a network, or when one was heard there in
+the last minute, as regulatory caution. The dwell starts once the device is tuned, so a slow USB tuning does not
+shorten it. At the end the device goes back to the channel it was on with the filter it had. Between scans the device
+stays on its channel taking every frame, so the beacons heard there keep the table fresh. The table keeps 64 networks a
+device, one per BSSID, the oldest making room, and forgets one not heard for a minute; a frame heard beside its own
+channel does not change its signal. The layer scans once as a device registers, so that the kernel log shows on real
+hardware what the device hears.
+
+Programs reach it through group 0Ch's calls from 70h, after the sockets' and packet channels':
+`DOS64_SYS_WIFI_INTERFACE` (70h) describes a Wi-Fi interface, numbered apart from the network interfaces, which it
+becomes only once it joins; `DOS64_SYS_WIFI_SCAN` (71h) starts a scan and returns at once; `DOS64_SYS_WIFI_SCANNING`
+(72h) tells whether it goes on; `DOS64_SYS_WIFI_NETWORKS` (73h) gives the networks heard, the strongest first. Security
+is a set of flags (WEP, WPA's element, RSN, PSK, SAE, 802.1X) rather than one value, as one network may take WPA2 and
+WPA3 at once. Joining and leaving will come as the next numbers. The pure logic, frames, the table and the scan's steps,
+lives in `net/wifi` files the host's tests compile.
+
+RTL8XXXU.SYS's own scan went away. Its transmit path is OpenBSD's `urtwn_tx()` for frames that are not unicast data:
+the 32-byte USB descriptor of the RTL8188C/8192C with its checksum, the management queue, CCK 1 Mbit/s unless told,
+the chip's sequence numbers, the bulk OUT endpoint of voice and management frames, `urtwn_open_pipes()`'s first, and a
+zero-length packet after a transfer that fills its last USB packet.
