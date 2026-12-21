@@ -6259,4 +6259,6 @@ without a count. It keeps 256 KiB now, copied in pieces, and the stack counts th
 
 With these the download runs at 13.2 Mbit/s and the upload at 8.7, both at what the air gives a station that sends and
 receives one frame at each turn: `RTL8XXXU.SYS` waits some 800 us in each bulk OUT transfer for the chip to take the
-next frame. More needs A-MPDUs, M25's Block Ack task.
+next frame. More needs A-MPDUs, M25's Block Ack task. Two faults of the driver's showed on the way. Its ring of 8
+received transfers overflowed 13 times a second during a download, as deferred work runs between system calls: it
+has 64 now.

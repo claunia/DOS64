@@ -72,7 +72,7 @@
 #include "tables.h"
 
 #define DEVICES_MAX  4
-#define RX_SLOTS     8
+#define RX_SLOTS     64
 #define RX_SIZE      16384  ///< urtwn's URTWN_RXBUFSZ.
 #define RX_SIZE_USB1 4096   ///< What a full-speed controller can listen with: without the chip's aggregation then.
 #define FIRMWARE_MAX (64 * 1024)
