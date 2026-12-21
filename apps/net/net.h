@@ -78,11 +78,27 @@ uint32_t wifi_address(const dos64_wifi_state *state);
 /** NET SCAN [interface] [/LIST]: the networks heard, in a dialog to join one, or as a table. */
 int net_scan(int argc, char **argv);
 
-/** NET JOIN name [/KEY:file | /PASSWORD:?] [/INTERFACE:n]. */
+/** NET JOIN name [/KEY:file | /PASSWORD:?] [/INTERFACE:n] [/SAVE]. */
 int net_join(int argc, char **argv);
 
 /** NET LEAVE [/INTERFACE:n]. */
 int net_leave(int argc, char **argv);
+
+// ----- NET.CFG's Wi-Fi networks: netcfg.c
+
+/** Whether NET.CFG saves the network for Wi-Fi interface @p index, with this passphrase. */
+bool wifi_is_saved(unsigned index, const dos64_wifi_interface *info, const char *ssid, size_t ssid_length,
+                   const char *passphrase);
+
+/**
+ * Saves the network in NET.CFG, in the Wi-Fi section that Wi-Fi interface @p index joins, so that DOS64 joins it when
+ * it starts and when the card is added. What was done, or why not, in @p why: true when it was saved.
+ */
+bool wifi_save(unsigned index, const dos64_wifi_interface *info, const char *ssid, size_t ssid_length,
+               const char *passphrase, char *why, size_t size);
+
+/** NET FORGET network: takes the network out of NET.CFG. */
+int net_forget(int argc, char **argv);
 
 // ----- Wi-Fi: wifi_ui.c
 

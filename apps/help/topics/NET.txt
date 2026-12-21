@@ -38,12 +38,15 @@ Wi-Fi commands, which need a Wi-Fi card's driver:
   NET SCAN [interface] [/LIST]
       Scans for the networks in range and lists them in a window, where
       Enter joins the one selected. /LIST prints them as a table instead.
-  NET JOIN network [/KEY:file | /PASSWORD:?] [/INTERFACE:n]
+  NET JOIN network [/KEY:file | /PASSWORD:?] [/INTERFACE:n] [/SAVE]
       Joins a network by its name and waits for its address. /KEY:file
       reads the passphrase from the first line of a file; /PASSWORD:? asks
-      for it without showing it.
+      for it without showing it. /SAVE saves the network once joined, with
+      its passphrase, in \DOS64\NET.CFG, for DOS64 to join it by itself.
   NET LEAVE [/INTERFACE:n]
       Leaves the network joined.
+  NET FORGET network
+      Takes a network out of NET.CFG: DOS64 no longer joins it by itself.
   interface, n
       The Wi-Fi interface, by its name, as WLAN0, or its number from 0;
       the first by default.
@@ -69,7 +72,8 @@ Server commands, for \DOS64\SERVER.EXE:
 NET follows the commands of Microsoft's Network Client for MS-DOS, and of
 LAN Manager and Windows for the server's commands. Switches may start with
 / or -, and /DELETE, /USER, /YES and /NO may be shortened to their first
-letter. /SAVEPW is accepted and ignored: no password is ever saved.
+letter. /SAVEPW is accepted and ignored: no password of the client is
+ever saved.
 
 The client:
 The network client is <SMB.SYS>, loaded with DEVICE= in CONFIG.SYS or with
@@ -130,7 +134,10 @@ While joining, a window shows each step: looking for the network,
 authenticating, associating, checking the passphrase and getting an
 address from DHCP; Esc stops it. A join that fails says why, and offers to
 try again, or to type the passphrase again when it was wrong. A join that
-connects ends NET SCAN, which then shows the address DHCP gave. When NET
+connects asks "Join network again when DOS64 starts?": Yes saves the
+network and its passphrase in NET.CFG, as NET JOIN /SAVE does; the
+question is not asked when NET.CFG has it already. The join then ends NET
+SCAN, which shows the address DHCP gave. When NET
 SCAN's output is redirected, or with /LIST, it prints the networks as a
 table, with # for the signal's bars, for batch files.
 
@@ -140,9 +147,10 @@ frames are protected when the network can protect them, as WPA3 requires.
 It does not join WEP, WPA or Enterprise networks yet, nor networks that
 hide their name. A passphrase has 8 to 63 characters, or is 64 hexadecimal
 digits; that of a network of WPA3 alone has 1 to 64 characters. It is
-never shown nor kept, and is wiped from memory once the card has it. While
-it has joined a network, the card cannot scan for others: NET SCAN then
-lists the networks heard lately, and NET LEAVE lets it scan again.
+never shown, is wiped from memory once the card has it, and is kept only
+when it is saved in NET.CFG. While it has joined a network, the card cannot
+scan for others: NET SCAN then lists the networks heard lately, and NET
+LEAVE lets it scan again.
 
 NET JOIN looks for the network among those heard, scanning first when it is
 not there, and asks for the passphrase of a network that has security,
@@ -150,6 +158,20 @@ unless /KEY: gives a file that holds it. It prints each step and the
 address, and stops on Esc. It waits 30 seconds to connect and 15 more for
 DHCP's address. NET.CFG configures the Wi-Fi interface's address as it does
 a network card's: with DHCP unless it gives a fixed one.
+
+Saved networks:
+NET JOIN /SAVE, and Yes in NET SCAN's window, save a network that was
+joined in a Wi-Fi section of \DOS64\NET.CFG: the section whose Bind names
+the card, or else the one for every card, which is added when there is
+none. A network saved again gets its new passphrase on its own line; every
+other line of NET.CFG stays as it was. DOS64 then joins the saved networks
+by itself as it starts and whenever a Wi-Fi card is added: the first in
+range, in NET.CFG's order, then the next when one cannot be joined. NET
+JOIN and NET LEAVE stop that until the card is added again or DOS64
+restarts. NET FORGET takes a network out of every Wi-Fi section. NET.CFG
+then holds the passphrase in the clear: keep it as you would a password.
+See <NET.CFG> for its Wi-Fi sections, and <CONFIGURE>, whose Wi-Fi
+networks page lists and orders them.
 
 Errors are shown with their numbers, as the Network Client and LAN Manager
 showed them: 53 when the server cannot be found, 65 when it refuses the
@@ -168,17 +190,20 @@ Exit codes:
      not started.
 NET JOIN's exit codes are its own:
   0  Joined, with an address.
-  1  A wrong parameter, no Wi-Fi interface, or a passphrase not valid or
-     that its file cannot give.
+  1  A wrong parameter, no Wi-Fi interface, a passphrase not valid or
+     that its file cannot give, or, with /SAVE, NET.CFG that cannot be
+     written.
   2  Not joined: the network was not found or did not answer, refused the
      connection or was lost, or Esc stopped the join.
   3  The passphrase is wrong, or the network needs one.
   4  The network's security is not one DOS64 joins yet.
   5  Joined, but DHCP gave no address in 15 seconds.
 NET SCAN and NET LEAVE end with 0, or 1 when there is no Wi-Fi interface or
-a parameter is wrong.
+a parameter is wrong. NET FORGET ends with 0 when the network is taken
+out, 1 when NET.CFG cannot be read or written or a parameter is wrong, and
+2 when NET.CFG does not save the network.
 
-Related: <SERVER>, <SMB.SYS>, <IPCONFIG>, <PING>, <DEVLOAD>
+Related: <SERVER>, <SMB.SYS>, <IPCONFIG>, <NET.CFG>, <PING>, <DEVLOAD>
 .page Examples
   NET USE F: \\FILESRV\PUBLIC
     Connects the share PUBLIC of the computer FILESRV as drive F:.
@@ -225,6 +250,13 @@ Related: <SERVER>, <SMB.SYS>, <IPCONFIG>, <PING>, <DEVLOAD>
   NET JOIN "Office Guests" /KEY:C:\KEYS\GUESTS.TXT
     Joins Office Guests, with the passphrase on the first line of
     C:\KEYS\GUESTS.TXT, as a batch file can.
+
+  NET JOIN HOMENET /SAVE
+    Joins HOMENET and saves it, with its passphrase, in NET.CFG: DOS64
+    joins it by itself from then on.
+
+  NET FORGET HOMENET
+    Takes HOMENET out of NET.CFG.
 
   NET LEAVE
     Leaves the Wi-Fi network joined.

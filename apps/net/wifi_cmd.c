@@ -22,8 +22,9 @@
  *
  * NET SCAN opens its dialog on the console (wifi_ui.c), and prints the networks as a table when its output is
  * redirected or /LIST is given. NET JOIN joins a network by its name, with the passphrase from a file (/KEY:) or asked
- * for without showing it, and prints each phase of the join, then the address DHCP gave; NET LEAVE leaves it. The
- * passphrase is wiped once the 802.11 layer has it. A join is wifi_join_begin() and wifi_join_step(), which NET.CFG's
+ * for without showing it, and prints each phase of the join, then the address DHCP gave; with /SAVE, a network joined
+ * is saved in NET.CFG (netcfg.c). NET LEAVE leaves it. The passphrase is wiped once the 802.11 layer has it, and once
+ * saved. A join is wifi_join_begin() and wifi_join_step(), which NET.CFG's
  * networks can use as well.
  */
 
@@ -309,7 +310,7 @@ static bool escape_pressed(void)
 int net_join(int argc, char **argv)
 {
     const char *ssid = NULL, *key = NULL, *interface = NULL;
-    bool        ask = false;
+    bool        ask = false, save = false;
 
     for(int i = 0; i < argc; i++)
     {
@@ -321,10 +322,12 @@ int net_join(int argc, char **argv)
             ask = true;
         else if(option(a, "INTERFACE") && value_of(a) && *value_of(a))
             interface = value_of(a);
+        else if(option(a, "SAVE") && !value_of(a))
+            save = true;
         else if(a[0] == '/' || a[0] == '-' || ssid)
         {
             puts("Error: the syntax of this command is\n"
-                 "NET JOIN network [/KEY:file | /PASSWORD:?] [/INTERFACE:n]");
+                 "NET JOIN network [/KEY:file | /PASSWORD:?] [/INTERFACE:n] [/SAVE]");
             return 1;
         }
         else
@@ -406,6 +409,20 @@ int net_join(int argc, char **argv)
     else if(key || ask)
         printf("%s is an open network: no passphrase is used.\n", ssid);
 
+    // What /SAVE keeps, checked before the join, as the passphrase is wiped by it.
+    wificfg_network saved;
+
+    if(save && !wifi_network_of(ssid, ssid_length, passphrase, &saved))
+    {
+        wifi_wipe(passphrase, sizeof(passphrase));
+        puts("Error: NET.CFG cannot save a network whose name or passphrase has a control character.");
+        return 1;
+    }
+
+    char kept[WIFI_PASSPHRASE_SIZE];
+
+    memcpy(kept, passphrase, sizeof(kept));
+    wifi_wipe(&saved, sizeof(saved));
     printf("Joining %s with %s. Esc stops.\n", ssid, info.name);
 
     wifi_joining join;
@@ -413,6 +430,7 @@ int net_join(int argc, char **argv)
 
     if(r < 0)
     {
+        wifi_wipe(kept, sizeof(kept));
         printf("Error: %s cannot join %s: error %lld.\n", info.name, ssid, (long long)-r);
         return 1;
     }
@@ -449,7 +467,6 @@ int net_join(int argc, char **argv)
         case WIFI_PHASE_DONE:
             wifi_ipv4(join.address, address);
             printf("%s joined %s: its address is %s.\n", info.name, ssid, address);
-            puts("The command completed successfully.");
             break;
         case WIFI_PHASE_NO_ADDRESS:
             snprintf(line, sizeof(line),
@@ -472,6 +489,28 @@ int net_join(int argc, char **argv)
             printf("Error: %s stopped joining %s.\n", info.name, ssid);
             break;
     }
+
+    // A network joined is saved; one that could not be joined is not.
+    if(save && (phase == WIFI_PHASE_DONE || phase == WIFI_PHASE_NO_ADDRESS))
+    {
+        char why[256];
+
+        if(!wifi_save((unsigned)index, &info, ssid, ssid_length, kept, why, sizeof(why)))
+        {
+            wifi_wipe(kept, sizeof(kept));
+            snprintf(line, sizeof(line), "Error: %s", why);
+            print_wrapped(line);
+            return 1;
+        }
+
+        print_wrapped(why);
+    }
+    else if(save)
+        puts("The network was not saved in NET.CFG, as it was not joined.");
+
+    wifi_wipe(kept, sizeof(kept));
+
+    if(phase == WIFI_PHASE_DONE) puts("The command completed successfully.");
 
     return wifi_exit_code(phase, join.state.failure);
 }

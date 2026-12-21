@@ -26,9 +26,10 @@
  * for in a field that shows a '*' for each character and wiped once the 802.11 layer has it; a network of a security
  * DOS64 does not do, or that hides its name, is not joined, and a message says why. A progress window shows the join's
  * phases until DHCP gives an address, and Esc stops it; a failure is told in plain words, with Retry, or Retype for a
- * wrong passphrase. F5 (Rescan) scans again, Leave leaves the network joined, F1 (Help) tells the keys, Esc (Cancel)
- * ends. The dialog takes the screen as it is and puts it back; a join that connected ends it, and is told on the
- * console.
+ * wrong passphrase. A join that connected asks whether to join the network again when DOS64 starts, which Yes saves
+ * in NET.CFG with its passphrase, unless NET.CFG has it already. F5 (Rescan) scans again, Leave leaves the network
+ * joined, F1 (Help) tells the keys, Esc (Cancel) ends. The dialog takes the screen as it is and puts it back; a join
+ * that connected ends it, and is told on the console.
  */
 
 #include <stdio.h>
@@ -385,7 +386,9 @@ static void help(void)
     tui_message(&screen, "Wi-Fi Networks Help",
                 "Choose a network with the arrows, and press Enter to join it.\n"
                 "An open network is joined at once; for a WPA2 network, NET asks\n"
-                "for its passphrase, which it never shows nor keeps.\n"
+                "for its passphrase, which it never shows. Once joined, Yes keeps\n"
+                "the network and its passphrase in NET.CFG, for DOS64 to join it\n"
+                "when it starts; NET FORGET takes it out again.\n"
                 "\n"
                 "DOS64 does not join WEP, WPA, WPA3-only or Enterprise networks\n"
                 "yet, nor networks that hide their name.\n"
@@ -538,7 +541,7 @@ static bool join_network(wifi_view *v, const wifi_entry *entry, char *done, size
         return false;
     }
 
-    char passphrase[WIFI_PASSPHRASE_SIZE];
+    char passphrase[WIFI_PASSPHRASE_SIZE], kept[WIFI_PASSPHRASE_SIZE];
 
     for(;;)
     {
@@ -546,11 +549,15 @@ static bool join_network(wifi_view *v, const wifi_entry *entry, char *done, size
 
         if(n->security && !ask_passphrase(name, n->security, passphrase, sizeof(passphrase))) return false;
 
+        // A copy, to save the network in NET.CFG once joined: the join wipes the passphrase.
+        memcpy(kept, passphrase, sizeof(kept));
+
         wifi_joining join;
         int64_t      r = wifi_join_begin(&join, v->index, n->ssid, n->ssid_length, passphrase, sizeof(passphrase));
 
         if(r < 0)
         {
+            wifi_wipe(kept, sizeof(kept));
             snprintf(text, sizeof(text), "%s cannot join %s: error %lld.", v->info->name, name, (long long)-r);
             message("Join", text, true);
             return false;
@@ -559,26 +566,58 @@ static bool join_network(wifi_view *v, const wifi_entry *entry, char *done, size
         wifi_phase phase = follow_join(v, &join, name);
         char       why[160], address[16];
 
-        if(phase == WIFI_PHASE_DONE)
+        if(phase == WIFI_PHASE_DONE || phase == WIFI_PHASE_NO_ADDRESS)
         {
-            wifi_ipv4(join.address, address);
-            snprintf(text, sizeof(text), "Joined %s.\nDHCP gave the address %s.", name, address);
-            tui_message(&screen, "Join", text, "OK", false);
-            snprintf(done, size, "%s joined %s: its address is %s.", v->info->name, name, address);
+            bool saved = wifi_is_saved(v->index, v->info, n->ssid, n->ssid_length, kept);
+            char wrapped[512];
+
+            if(phase == WIFI_PHASE_DONE)
+            {
+                wifi_ipv4(join.address, address);
+                snprintf(text, sizeof(text), "Joined %s.\nDHCP gave the address %s.", name, address);
+                snprintf(done, size, "%s joined %s: its address is %s.", v->info->name, name, address);
+            }
+            else
+            {
+                snprintf(text, sizeof(text),
+                         "Joined %s, but DHCP gave no address in %u seconds: IPCONFIG shows it once it comes.", name,
+                         WIFI_DHCP_MS / 1000);
+                snprintf(done, size, "%s joined %s, but DHCP gave no address in %u seconds.", v->info->name, name,
+                         WIFI_DHCP_MS / 1000);
+            }
+
+            wrap(text, wrapped, sizeof(wrapped), MESSAGE_WIDTH);
+
+            if(saved)
+            {
+                tui_message(&screen, "Join", wrapped, "OK", false);
+                wifi_wipe(kept, sizeof(kept));
+                return true;
+            }
+
+            // Saved with its passphrase, it is joined when DOS64 starts and when the card is added.
+            size_t at = strlen(wrapped);
+
+            snprintf(wrapped + at, sizeof(wrapped) - at, "\n\nJoin %s again when DOS64 starts?", name);
+
+            if(tui_message(&screen, "Join", wrapped, "&Yes|&No", false) == 0)
+            {
+                char result[256];
+
+                if(wifi_save(v->index, v->info, n->ssid, n->ssid_length, kept, result, sizeof(result)))
+                {
+                    at = strlen(done);
+                    snprintf(done + at, size - at, " %s", result);
+                }
+                else
+                    message("Join", result, true);
+            }
+
+            wifi_wipe(kept, sizeof(kept));
             return true;
         }
 
-        if(phase == WIFI_PHASE_NO_ADDRESS)
-        {
-            snprintf(text, sizeof(text),
-                     "Joined %s, but DHCP gave no address in %u seconds: IPCONFIG shows it once "
-                     "it comes.",
-                     name, WIFI_DHCP_MS / 1000);
-            message("Join", text, false);
-            snprintf(done, size, "%s joined %s, but DHCP gave no address in %u seconds.", v->info->name, name,
-                     WIFI_DHCP_MS / 1000);
-            return true;
-        }
+        wifi_wipe(kept, sizeof(kept));
 
         if(phase == WIFI_PHASE_STOPPED) return false;
 
@@ -607,7 +646,7 @@ static bool join_network(wifi_view *v, const wifi_entry *entry, char *done, size
 int wifi_dialog(unsigned index, const dos64_wifi_interface *info)
 {
     wifi_view *v           = &view;
-    char       done[160]   = "", keep[32];
+    char       done[400]   = "", keep[32];
     unsigned   keep_length = 0;
     int        selected = 0, top = 0;
 

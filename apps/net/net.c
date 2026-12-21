@@ -1082,14 +1082,23 @@ static void help(const char *command)
              "ends. /LIST, or output redirected, prints them as a table instead.\n"
              "interface is the Wi-Fi interface's name, as WLAN0, or its number from 0.");
     else if(command && !dos64_stricmp(command, "JOIN"))
-        puts("NET JOIN network [/KEY:file | /PASSWORD:?] [/INTERFACE:n]\n"
+        puts("NET JOIN network [/KEY:file | /PASSWORD:?] [/INTERFACE:n] [/SAVE]\n"
              "\n"
              "Joins a Wi-Fi network by its name, and waits for DHCP to give an address.\n"
              "/KEY:file reads the passphrase from the first line of a file; /PASSWORD:?,\n"
              "or nothing for a network that has security, asks for it without showing it.\n"
-             "/INTERFACE:n names the Wi-Fi interface, the first by default. Esc stops.\n"
-             "Exit codes: 0 joined, 1 a wrong parameter, 2 not joined, 3 a wrong\n"
-             "passphrase, 4 a security DOS64 does not do yet, 5 joined without an address.");
+             "/INTERFACE:n names the Wi-Fi interface, the first by default. /SAVE saves\n"
+             "the network once joined, with its passphrase, in \\DOS64\\NET.CFG, so that\n"
+             "DOS64 joins it when it starts and when the card is added. Esc stops.\n"
+             "Exit codes: 0 joined, 1 a wrong parameter or NET.CFG not written, 2 not\n"
+             "joined, 3 a wrong passphrase, 4 a security DOS64 does not do yet, 5 joined\n"
+             "without an address.");
+    else if(command && !dos64_stricmp(command, "FORGET"))
+        puts("NET FORGET network\n"
+             "\n"
+             "Takes a Wi-Fi network out of \\DOS64\\NET.CFG, from every Wi-Fi section, so\n"
+             "that DOS64 no longer joins it by itself. A network joined stays joined.\n"
+             "Exit codes: 0 forgotten, 1 NET.CFG not read or written, 2 not saved.");
     else if(command && !dos64_stricmp(command, "LEAVE"))
         puts("NET LEAVE [/INTERFACE:n]\n"
              "\n"
@@ -1104,6 +1113,7 @@ static void help(const char *command)
         puts("NET commands:\n"
              "\n"
              "    NET CONFIG    Shows the workstation's settings.\n"
+             "    NET FORGET    Takes a Wi-Fi network out of NET.CFG.\n"
              "    NET HELP      Shows the commands, or one: NET HELP USE.\n"
              "    NET JOIN      Joins a Wi-Fi network.\n"
              "    NET LEAVE     Leaves the Wi-Fi network joined.\n"
@@ -1165,6 +1175,8 @@ int main(int argc, char **argv)
     if(!dos64_stricmp(argv[1], "JOIN")) return net_join(argc - 2, argv + 2);
 
     if(!dos64_stricmp(argv[1], "LEAVE")) return net_leave(argc - 2, argv + 2);
+
+    if(!dos64_stricmp(argv[1], "FORGET")) return net_forget(argc - 2, argv + 2);
 
     printf("Error: %s is not a NET command. Type NET HELP for the commands.\n", argv[1]);
     return 1;

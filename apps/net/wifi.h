@@ -35,6 +35,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <wificfg/wificfg.h>
+
 #ifdef __cplusplus
 extern "C"
 {
@@ -137,6 +139,12 @@ extern "C"
      * security DOS64 does not do, 5 connected without an address.
      */
     int wifi_exit_code(wifi_phase phase, unsigned failure);
+
+    /**
+     * @p ssid and @p passphrase, "" for an open network, as NET.CFG saves them (D296): false when they cannot be
+     * written, as a name or passphrase too long or with a control character.
+     */
+    bool wifi_network_of(const char *ssid, size_t ssid_length, const char *passphrase, wificfg_network *network);
 
     /** Wipes @p size bytes, as a passphrase is once used, in a way the compiler keeps. */
     void wifi_wipe(void *memory, size_t size);

@@ -25,6 +25,7 @@ set(lib "${CMAKE_CURRENT_SOURCE_DIR}/../../lib")
 
 add_executable(net
     net.c
+    netcfg.c
     wifi.c
     wifi_cmd.c
     wifi_ui.c
@@ -37,8 +38,11 @@ add_executable(net
     "${lib}/tui/backend/dos64.c"
     "${lib}/tui/src/dialog.c"
     "${lib}/tui/src/menu.c"
-    "${lib}/tui/src/screen.c")
+    "${lib}/tui/src/screen.c"
+    "${lib}/wificfg/src/edit.c"
+    "${lib}/wificfg/src/line.c")
 target_include_directories(net PRIVATE "${lib}/base/include" "${lib}/nls/include" "${lib}/smb/include"
-                                       "${lib}/tui/include" "${CMAKE_CURRENT_SOURCE_DIR}")
+                                       "${lib}/tui/include" "${lib}/wificfg/include"
+                                       "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(net PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 set_target_properties(net PROPERTIES OUTPUT_NAME NET SUFFIX ".EXE" C_STANDARD 17)

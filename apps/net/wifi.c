@@ -334,3 +334,20 @@ void wifi_wipe(void *memory, size_t size)
 
     while(size--) *p++ = 0;
 }
+
+bool wifi_network_of(const char *ssid, size_t ssid_length, const char *passphrase, wificfg_network *network)
+{
+    size_t length = strlen(passphrase);
+
+    memset(network, 0, sizeof(*network));
+
+    if(!ssid_length || ssid_length > WIFICFG_SSID_MAX || length > WIFICFG_PASSPHRASE_MAX ||
+       !wificfg_writable(ssid, ssid_length) || (length && !wificfg_writable(passphrase, length)))
+        return false;
+
+    memcpy(network->ssid, ssid, ssid_length);
+    network->ssid_length = (uint8_t)ssid_length;
+    memcpy(network->passphrase, passphrase, length);
+    network->passphrase_length = (uint8_t)length;
+    return true;
+}
