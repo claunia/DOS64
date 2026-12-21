@@ -20,9 +20,10 @@
 # docs/style, in the look of Open Watcom's documentation (D273). Without asciidoctor-pdf on the host, the manuals are
 # left out and the build says so.
 #
-#   dos64_add_manual(<name> SOURCE <file.adoc> OUTPUT <file.pdf> [DEPENDS <files>...])
+#   dos64_add_manual(<name> SOURCE <file.adoc> OUTPUT <file.pdf> [PACKAGE] [DEPENDS <files>...])
 #       makes the PDF in the build's docs directory, at every build that changes its sources or the style; DEPENDS
-#       names the files the book includes, as its chapters and pictures
+#       names the files the book includes, as its chapters and pictures; PACKAGE stages it in \DOCS, in capitals, for
+#       the DOCS package
 
 find_program(DOS64_ASCIIDOCTOR_PDF asciidoctor-pdf)
 
@@ -31,7 +32,7 @@ if(NOT DOS64_ASCIIDOCTOR_PDF)
 endif()
 
 function(dos64_add_manual name)
-    cmake_parse_arguments(MANUAL "" "SOURCE;OUTPUT" "DEPENDS" ${ARGN})
+    cmake_parse_arguments(MANUAL "PACKAGE" "SOURCE;OUTPUT" "DEPENDS" ${ARGN})
 
     if(NOT DOS64_ASCIIDOCTOR_PDF)
         return()
@@ -55,4 +56,9 @@ function(dos64_add_manual name)
         COMMENT "Making ${MANUAL_OUTPUT}"
         VERBATIM)
     add_custom_target(manual_${name} ALL DEPENDS "${output}")
+
+    if(MANUAL_PACKAGE)
+        string(TOUPPER "${MANUAL_OUTPUT}" staged)
+        dos64_stage_file(FILE "${output}" DESTINATION DOCS/${staged} DEPENDS manual_${name})
+    endif()
 endfunction()

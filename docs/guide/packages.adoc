@@ -47,6 +47,11 @@ programs. It is always installed. It can be upgraded, but never removed.
 |The DOS64 SDK: the compilers and linker (clang and lld), make, NASM, ninja and CMake, with the C and C{pp} libraries,
 for building programs on DOS64, and its sample programs. The chapter "Programming with the SDK" tells about it.
 
+|DOCS
+|`\DOCS`
+|DOS64's manuals as PDF files: this User's Guide, the SDK's, the C and C{pp} libraries', the DDK's and the guide to
+writing text-mode programs.
+
 |DEMOS
 |`\DEMOS`
 |Turbo C 2.01 and the shareware episode of Wolfenstein 3D, which show DOS programs running in the VDM.
@@ -56,7 +61,7 @@ for building programs on DOS64, and its sample programs. The chapter "Programmin
 |The programs and scripts DOS64's developers use to test it. You do not need them to use DOS64.
 |===
 
-The SDK, DEMOS and TESTS packages need the DOS64 package, which is always there.
+The SDK, DOCS, DEMOS and TESTS packages need the DOS64 package, which is always there.
 
 ==== Where packages put their files
 

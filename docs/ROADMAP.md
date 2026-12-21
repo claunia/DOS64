@@ -1279,7 +1279,7 @@ code it describes.
         ACCESS, and the notices: DOS64's license and those of the programs that come with it
 - [x] Write in `AGENTS.md` that the documentation is updated every time the SDK or the DDK is modified, and the User's
       Guide every time a program or a setting it describes changes
-- [ ] The documentation as an optional package, DOCS.PKG (`packages/DOCS.INI`, D213), apart from DOS64's: its PDF
+- [x] The documentation as an optional package, DOCS.PKG (`packages/DOCS.INI`, D213), apart from DOS64's: its PDF
       files in `\DOCS`, made when DOS64 is built, offered by SETUP and installed or removed with PKG, and on the images
       as its package
 

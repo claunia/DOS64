@@ -5223,3 +5223,10 @@ the model the kernel takes from it: an ATA or NVMe disk's model number, a SCSI o
 without their padding, at most 47 characters, or DOS64_E_NOT_SUPPORTED when the device names nothing. SETUP's and
 FDISK's disk lists, and the screens that name the disk SETUP installs on, show it beside the disk's number. SYSINFO
 keeps its own decoder for the rest of the identify data.
+
+### D286: The manuals are the DOCS package
+
+2026-12-21. DOS64's manuals, the User's Guide, the SDK's, the C and C++ libraries', the DDK's and the TUI library's
+(D273), are a package of their own, DOCS, as the demos and the SDK are: their PDF files, staged in `\DOCS` when the
+build makes them, so that PKG installs, upgrades and removes them as any package, and a build without asciidoctor-pdf
+makes none. The manuals' own style guide is for writing them, and stays out.

@@ -48,7 +48,7 @@ module (CSM), sometimes called the legacy BIOS, and the computer may have none.
 * A graphics card that the firmware can show a picture with. DOS64 draws its text screen on it.
 * A keyboard, PS/2 or USB. A mouse is optional.
 * A hard disk to install DOS64 on: a SATA hard disk or solid-state drive, an NVMe drive, or a USB disk. DOS64 itself
-takes about 105 MB, and about 420 MB with the demos and the SDK.
+takes about 110 MB, and about 450 MB with the demos, the manuals and the SDK.
 * A drive to install from: a CD or DVD drive for DOS64's CD, or a USB port for DOS64's installation USB stick.
 
 [[installing-before]]
@@ -158,7 +158,7 @@ image::installing-where.png[]
 +
 The settings screen shows how SETUP is going to install DOS64, and how much room it takes. SETUP has chosen the best
 settings for what you chose: for a whole disk, a GPT partition table and a FAT32 drive that takes all the room, with
-DOS64, the demos and the SDK.
+DOS64, the demos, the SDK and the manuals.
 +
 .The settings
 image::installing-settings.png[]
@@ -272,6 +272,10 @@ DOS64 SDK::
 indexterm:[SDK,installing]
 The programming tools: the clang compiler and its libraries, make, NASM, ninja and CMake, in `\DEV`, with sample
 programs, for building programs on DOS64 itself. The chapter on programming with the SDK tells how to use them.
+DOS64 manuals::
+indexterm:[manuals]
+This book and DOS64's other manuals, as PDF files in `\DOCS`: the SDK's, the C and C{pp} libraries', the DDK's, for
+writing drivers, and the guide to writing text-mode programs, to read on another computer or to print.
 DOS64 test programs::
 The programs that test DOS64, in `\TESTS`. They are for checking DOS64 itself, and are left out unless you choose
 them.

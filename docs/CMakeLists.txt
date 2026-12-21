@@ -19,28 +19,31 @@
 # DOS64's manuals (D273). STYLE.pdf is how they are written, and the specimen of their look; SDK.pdf the SDK's book,
 # its programmer's guide and the reference of <dos64/dos64.h>; CLIB.pdf the DOS64 C Library Reference; CPPLIB.pdf the
 # DOS64 C++ Library Reference; DDK.pdf the DDK's book, its guide to drivers and the reference of <dos64/driver.h>.
+# All but STYLE.pdf go in \DOCS, for the DOCS package.
 
 dos64_add_manual(style SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/style/STYLE.adoc" OUTPUT STYLE.pdf)
 
 file(GLOB sdk_chapters CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/sdk/*.adoc")
-dos64_add_manual(sdk SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/sdk/SDK.adoc" OUTPUT SDK.pdf DEPENDS ${sdk_chapters})
+dos64_add_manual(sdk SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/sdk/SDK.adoc" OUTPUT SDK.pdf PACKAGE DEPENDS ${sdk_chapters})
 
 file(GLOB clib_chapters CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/clib/*.adoc")
-dos64_add_manual(clib SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/clib/CLIB.adoc" OUTPUT CLIB.pdf DEPENDS ${clib_chapters})
+dos64_add_manual(clib SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/clib/CLIB.adoc" OUTPUT CLIB.pdf PACKAGE
+                 DEPENDS ${clib_chapters})
 
 file(GLOB cpplib_chapters CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/cpplib/*.adoc")
-dos64_add_manual(cpplib SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/cpplib/CPPLIB.adoc" OUTPUT CPPLIB.pdf
+dos64_add_manual(cpplib SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/cpplib/CPPLIB.adoc" OUTPUT CPPLIB.pdf PACKAGE
                  DEPENDS ${cpplib_chapters})
 
 file(GLOB ddk_chapters CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/ddk/*.adoc")
-dos64_add_manual(ddk SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/ddk/DDK.adoc" OUTPUT DDK.pdf DEPENDS ${ddk_chapters})
+dos64_add_manual(ddk SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/ddk/DDK.adoc" OUTPUT DDK.pdf PACKAGE DEPENDS ${ddk_chapters})
 
 file(GLOB tui_chapters CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tui/*.adoc"
      "${CMAKE_CURRENT_SOURCE_DIR}/tui/images/*.png")
 set(tui_sample "${PROJECT_SOURCE_DIR}/tests/sdk/tuisample")
-dos64_add_manual(tui SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/tui/TUI.adoc" OUTPUT TUI.pdf
+dos64_add_manual(tui SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/tui/TUI.adoc" OUTPUT TUI.pdf PACKAGE
                  DEPENDS ${tui_chapters} "${tui_sample}/tuisample.c" "${tui_sample}/CMakeLists.txt")
 
 file(GLOB guide_chapters CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/guide/*.adoc"
      "${CMAKE_CURRENT_SOURCE_DIR}/guide/images/*.png")
-dos64_add_manual(guide SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/guide/GUIDE.adoc" OUTPUT GUIDE.pdf DEPENDS ${guide_chapters})
+dos64_add_manual(guide SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/guide/GUIDE.adoc" OUTPUT GUIDE.pdf PACKAGE
+                 DEPENDS ${guide_chapters})
