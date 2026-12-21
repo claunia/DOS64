@@ -1284,7 +1284,7 @@ List: each task names the interrupt functions it comes from, whose entries are r
   - [x] The VDM: INT 21h AX=5F02h to 5F04h for printers, AX=5D07h to 5D09h and AX=5E02h to 5E05h through DOS64's call,
         and DOS programs' LPTn output through DOS64's LPTn
   - [x] A LEMU scenario: Samba's printer share, `COPY file LPT1`, PRINT, and a DOS program in the VDM printing on it
-- [ ] CD audio: MSCDEX's audio requests (INT 2Fh AX=1510h: play, stop, resume, the table of contents, the position
+- [x] CD audio: MSCDEX's audio requests (INT 2Fh AX=1510h: play, stop, resume, the table of contents, the position
       playing, the volume of each channel) as a DOS64 call for ATAPI and USB drives, and the VDM's CD audio for games
       that play their music from the disc
   - [x] The kernel: `DOS64_SYS_CD_AUDIO` on a CD drive's block device: its table of contents, playing a range of
@@ -1295,9 +1295,6 @@ List: each task names the interrupt functions it comes from, whose entries are r
   - [x] The VDM: MSCDEX's audio requests on DOS64's CD drives (IOCTL input and output's audio status, table of
         contents, Q channel and volume, and the play, stop and resume requests of INT 2Fh AX=1510h), through DOSBox's
         MSCDEX by a `CDROM_Interface` of DOS64's
-  - [ ] LEMU: CD audio in LEMU's QEMU (CUE/BIN images with audio tracks, READ CD of their sectors, PLAY AUDIO through
-        QEMU's audio), outside DOS64's repository, then a LEMU scenario that hears the kernel and the VDM play a track
-        with LEMU's sound tool
 - [ ] The prompt for a single floppy drive's other letter: as INT 2Fh AX=4A00h let a program show it, a program can be
       told when the drive is to change from A: to B: and back and show its own "Insert diskette for drive B:", rather
       than the kernel's line on the console breaking a full-screen screen

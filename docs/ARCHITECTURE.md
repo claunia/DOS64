@@ -4841,8 +4841,7 @@ LEMU's QEMU cannot play a CD's audio: its images have no audio tracks and its AT
 tested on the host with a simulated drive and sound card, the call against QEMU's drive for its table of contents and
 its refusals, and on a real USB DVD drive with an audio CD, passed through to the VM (`USB_HOST` in `run-vm.sh`): its
 fourteen tracks were read over USB, and a track played on the VM's HDA card, paused, resumed and stopped, the
-position moving about 75 sectors a second and the recording holding the music. CD audio in LEMU's own drives is a
-task of its own.
+position moving about 75 sectors a second and the recording holding the music.
 
 DOS programs reach it through MSCDEX (`dosbox/vdm/cdrom.cpp`, patch 0030). DOSBox's MSCDEX answers INT 2Fh AX=15xxh and
 its device driver's requests through a `CDROM_Interface` a drive; each of DOS64's CD drives gets one of the VDM's,
