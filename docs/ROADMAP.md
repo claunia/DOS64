@@ -1422,7 +1422,7 @@ find and join first. The kernel's 802.11 layer does scanning, joining and WPA fo
 gives it frames, channels and keys. The drivers take their devices' firmware from linux-firmware, bundled with its
 licenses.
 
-- [ ] Wi-Fi over USB, first: Realtek's 802.11n WLAN Adapter (`0bda:8176`, the RTL8188CUS, 802.11n at 2.4 GHz, one
+- [x] Wi-Fi over USB, first: Realtek's 802.11n WLAN Adapter (`0bda:8176`, the RTL8188CUS, 802.11n at 2.4 GHz, one
       stream; seen on real hardware) in `RTL8XXXU.SYS`, ported from OpenBSD's `rtwn` and `urtwn` (ISC), with
       linux-firmware's `rtlwifi/rtl8192cufw_*.bin`: the chip brought up (chip ID, EFUSE, firmware, MAC, baseband and
       RF, calibration), channels set and frames received, the networks heard logged

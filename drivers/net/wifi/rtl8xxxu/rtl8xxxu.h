@@ -1,0 +1,159 @@
+// SPDX-License-Identifier: ISC
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2010 Damien Bergamini <damien.bergamini@free.fr>
+ * Copyright (c) 2014 Kevin Lo <kevlo@FreeBSD.org>
+ * Copyright (c) 2015 Stefan Sperling <stsp@openbsd.org>
+ * Copyright (c) 2016 Nathanial Sloss <nathanialsloss@yahoo.com.au>
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * Permission to use, copy, modify, and distribute this software for any
+ * purpose with or without fee is hereby granted, provided that the above
+ * copyright notice and this permission notice appear in all copies.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+ * WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+ * MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ * ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+ * WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ * ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+ * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+ */
+/**
+ * @file rtl8xxxu.h
+ * @brief RTL8XXXU.SYS's logic that needs no device, which the host's unit tests compile: the chip's identification,
+ * its EFUSE ROM, its firmware's file and header, its transmit power, and the frames of a bulk IN transfer.
+ *
+ * Ported from OpenBSD's rtwn.c (1.63) and if_urtwn.c (1.115), ISC license, by Damien Bergamini, Kevin Lo, Stefan
+ * Sperling and Nathanial Sloss, for the RTL8188C and RTL8192C on USB only.
+ */
+
+#ifndef RTL8XXXU_H
+#define RTL8XXXU_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include "regs.h"
+
+#ifdef __cplusplus
+extern "C"
+{
+#endif
+
+/// The chip, as OpenBSD's RTWN_CHIP_* flags tell it.
+#define RTL8XXXU_CHIP_92C       0x00000001  ///< RTL8192C: two transmit and two receive chains.
+#define RTL8XXXU_CHIP_92C_1T2R  0x00000002  ///< An RTL8192C with one transmit chain.
+#define RTL8XXXU_CHIP_UMC       0x00000004  ///< Made by UMC; else by TSMC.
+#define RTL8XXXU_CHIP_UMC_A_CUT 0x00000008  ///< UMC's first version, the A cut.
+#define RTL8XXXU_CHIP_88C       0x00000010  ///< RTL8188C: one transmit and one receive chain.
+
+/// The transmit power of each rate: CCK 1, 2, 5.5 and 11, OFDM 6 to 54, MCS 0 to 15.
+#define RTL8XXXU_POWER_COUNT 28
+
+/// The rate indexes of the receive descriptor: CCK 0-3, OFDM 4-11, MCS 0-15 from 12.
+#define RTL8XXXU_RATE_CCK11  3
+#define RTL8XXXU_RATE_OFDM6  4
+#define RTL8XXXU_RATE_OFDM54 11
+#define RTL8XXXU_RATE_MCS0   12
+
+    /**
+     * Tells the chip from its SYS_CFG and HPON_FSM registers, as rtwn_read_chipid() does: true with its
+     * RTL8XXXU_CHIP_* flags in @p chip and its cut (SYS_CFG's CHIP_VER_RTL, 0 for A) in @p cut, false for a test chip,
+     * which is not driven.
+     */
+    bool rtl8xxxu_identify(uint32_t sys_cfg, uint32_t hpon_fsm, uint32_t *chip, uint8_t *cut);
+
+    /** The chip's transmit and receive chains: 2 and 2 for an RTL8192C, 1 and 2 for a 1T2R one, else 1 and 1. */
+    unsigned rtl8xxxu_tx_chains(uint32_t chip);
+    unsigned rtl8xxxu_rx_chains(uint32_t chip);
+
+    /** The chip's name, as OpenBSD tells it by chip and board: "8192CU", "8188RU", "8188CE-VAU" or "8188CUS". */
+    const char *rtl8xxxu_chip_name(uint32_t chip, uint8_t board_type);
+
+    /** Reads the EFUSE's byte at @p address: 0xFF when it cannot. */
+    typedef uint8_t (*rtl8xxxu_efuse_reader)(void *context, uint16_t address);
+
+    /**
+     * Reads the logical ROM image out of the EFUSE's 512 bytes, as rtwn_efuse_read() does: each header byte tells
+     * which 8 bytes of the image follow, a bit for each pair left out, until a header of 0xFF. What no header gives is
+     * 0xFF. Returns the bytes of the EFUSE read.
+     */
+    unsigned rtl8xxxu_efuse_decode(rtl8xxxu_efuse_reader read, void *context, uint8_t *rom, size_t size);
+
+    /** The board's type (R92C_BOARD_TYPE_*) and the regulatory domain's rule, from the ROM's rf_opt1. */
+    uint8_t rtl8xxxu_board_type(const struct r92c_rom *rom);
+    uint8_t rtl8xxxu_regulatory(const struct r92c_rom *rom);
+
+    /**
+     * The firmware's file, relative to \\DOS64: UMC's A cut of the RTL8188C takes rtl8192cufw_A.bin, as OpenBSD
+     * chooses, UMC's B cut rtl8192cufw_B.bin, as linux-firmware's WHENCE describes it, and every other
+     * rtl8192cufw_TMSC.bin, which is also the one to fall back on.
+     */
+    const char       *rtl8xxxu_firmware_file(uint32_t chip, uint8_t cut);
+    extern const char rtl8xxxu_firmware_fallback[];
+
+    /** A firmware image: its header, when it has one, and the program the chip is given. */
+    typedef struct
+    {
+        bool           header;
+        uint16_t       signature;  ///< 0x88C1 or 0x92C1, say: the chip's number, and a nibble.
+        uint16_t       version, subversion;
+        uint8_t        month, date, hour, minute;
+        const uint8_t *code;
+        size_t         length;
+    } rtl8xxxu_firmware;
+
+    /** Finds the program in a firmware file, after its header when it has one: false when there is no program. */
+    bool rtl8xxxu_firmware_parse(const uint8_t *data, size_t size, rtl8xxxu_firmware *firmware);
+
+    /**
+     * The transmit power of each rate for RF chain @p chain on 2.4 GHz channel @p channel, at 20 MHz, as
+     * rtwn_r92c_get_txpower() reckons it from the ROM and the vendor's tables.
+     */
+    void rtl8xxxu_tx_power(const struct r92c_rom *rom, uint32_t chip, uint8_t board_type, uint8_t regulatory,
+                           unsigned chain, unsigned channel, uint16_t power[RTL8XXXU_POWER_COUNT]);
+
+    /** A frame received, as the receive descriptor tells it. */
+    typedef struct
+    {
+        const uint8_t *frame;   ///< The 802.11 frame, from its frame control field, without its FCS.
+        uint32_t       length;  ///< Its bytes.
+        uint8_t        rate;    ///< RTL8XXXU_RATE_*: CCK, OFDM or MCS.
+        bool           ht;      ///< An HT (802.11n) frame.
+        bool           rssi_known;
+        int8_t         rssi;  ///< dBm, when the PHY status came with the frame.
+    } rtl8xxxu_rx_frame;
+
+    /** What rtl8xxxu_rx_transfer() saw. */
+    typedef struct
+    {
+        uint32_t transfers;   ///< Bulk IN transfers.
+        uint32_t frames;      ///< Frames handed on.
+        uint32_t crc_errors;  ///< Frames dropped for a bad FCS.
+        uint32_t icv_errors;  ///< Frames dropped for a bad ICV.
+        uint32_t too_short;   ///< Frames dropped for being shorter than any 802.11 frame.
+        uint32_t truncated;   ///< Transfers whose descriptors run past their end.
+        uint32_t empty;       ///< Transfers whose first descriptor tells of no frame.
+    } rtl8xxxu_rx_stats;
+
+    typedef void (*rtl8xxxu_rx_handler)(void *context, const rtl8xxxu_rx_frame *frame);
+
+    /**
+     * Takes the frames out of a bulk IN transfer, as urtwn_rxeof() and urtwn_rx_frame() do: the first descriptor
+     * tells how many there are, each one a 24-byte descriptor, the PHY status, and the frame, the next one 128 bytes
+     * aligned. Frames with a bad FCS or ICV are dropped; each other one goes to @p handler. Returns the frames handed
+     * on. @p cck_high_power is the baseband's HSSI_PARAM2 CCK_HIPWR bit, for the RSSI of CCK frames.
+     */
+    unsigned rtl8xxxu_rx_transfer(const uint8_t *data, uint32_t length, bool cck_high_power,
+                                  rtl8xxxu_rx_handler handler, void *context, rtl8xxxu_rx_stats *stats);
+
+    /** The signal of a frame at @p rate in dBm from its PHY status, as rtwn_get_rssi() reckons it for the RTL8192C. */
+    int8_t rtl8xxxu_rssi(uint8_t rate, const uint8_t *phy_status, bool cck_high_power);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif  // RTL8XXXU_H

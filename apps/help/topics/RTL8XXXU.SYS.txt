@@ -1,0 +1,50 @@
+.topic RTL8XXXU.SYS
+.title Realtek RTL8188CUS and RTL8192CU USB Wi-Fi driver
+RTL8XXXU.SYS takes USB Wi-Fi adapters built on Realtek's RTL8188CUS (one
+antenna, such as the "802.11n WLAN Adapter", 0BDA:8176, or Edimax's
+EW-7811Un) and RTL8192CU (two antennas), and their RTL8188RU and RTL8191CU
+variants. Like the other USB drivers, it stays loaded with no adapter
+plugged in, and takes each adapter as it is plugged in, at startup or
+later.
+
+For now the driver only brings the adapter up and listens: it cannot join
+a network yet, and the adapter is not a network interface. It goes through
+channels 1 to 13, a second on each, and shows each network it hears: its
+name, its address, its channel, its signal and its security. Then it stays
+on the channel where it heard the most beacons.
+
+Syntax (in CONFIG.SYS, or after DEVLOAD):
+
+  DEVICE=[drive:][path]RTL8XXXU.SYS [/Q]
+
+  /Q  Does not announce the driver, the adapters nor the networks heard;
+      they still go in the system's log.
+.page Notes
+When an adapter is plugged in, the driver tells its chip (RTL8188CUS,
+RTL8192CU...), its antennas for sending and receiving (1T1R, 2T2R), the
+chip's maker and version, and its address. It then loads the chip's
+firmware, sets up the radio and calibrates it, and starts listening.
+
+The firmware comes from \DOS64\FIRMWARE\rtlwifi, with Realtek's licence
+beside it: rtl8192cufw_A.bin for the first version of the chips UMC made,
+rtl8192cufw_B.bin for the second, and rtl8192cufw_TMSC.bin for the chips
+TSMC made, also used when the other file is missing.
+
+Each step of the set-up goes in the system's log, with the chip's
+registers that tell how it went, and the first frames received. When a
+step fails, the driver says so and leaves the adapter idle until it is
+unplugged.
+
+The driver is ported from OpenBSD's urtwn driver. Receiving is all it does
+in this version: sending, joining networks, WPA and the adapter's place
+among the network interfaces are to come.
+
+Related: <NETDRIVERS>, <USBNET.SYS>, <DEVICE>, <DEVLOAD>
+.page Examples
+  DEVICE=C:\DOS64\RTL8XXXU.SYS
+    Takes the Realtek USB Wi-Fi adapters, and lists the networks in range
+    as each one is plugged in.
+
+  DEVLOAD C:\DOS64\RTL8XXXU.SYS /Q
+    Loads the driver from the command line; the networks heard go only in
+    the system's log.

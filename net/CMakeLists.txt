@@ -46,6 +46,13 @@ if(DOS64_BUILD_SDK)
     endforeach()
 endif()
 
+# The Wi-Fi drivers, loadable .SYS files built with the SDK, in \DOS64 for DEVICE= or DEVLOAD (M25).
+if(DOS64_BUILD_SDK)
+    dos64_add_sdk_program(net-rtl8xxxu "${PROJECT_SOURCE_DIR}/drivers/net/wifi/rtl8xxxu" RTL8XXXU.SYS)
+    dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/net-rtl8xxxu/RTL8XXXU.SYS" DESTINATION DOS64/RTL8XXXU.SYS
+                     DEPENDS sdk-program-net-rtl8xxxu)
+endif()
+
 # The SMB client, a loadable network redirector (D147): SMB.SYS in \DOS64, for DEVICE= or DEVLOAD.
 if(DOS64_BUILD_SDK)
     dos64_add_sdk_program(smb "${PROJECT_SOURCE_DIR}/drivers/smb" SMB.SYS)

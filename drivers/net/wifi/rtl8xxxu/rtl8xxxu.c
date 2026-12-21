@@ -1,0 +1,2142 @@
+// SPDX-License-Identifier: ISC
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2010 Damien Bergamini <damien.bergamini@free.fr>
+ * Copyright (c) 2014 Kevin Lo <kevlo@FreeBSD.org>
+ * Copyright (c) 2015 Stefan Sperling <stsp@openbsd.org>
+ * Copyright (c) 2016 Nathanial Sloss <nathanialsloss@yahoo.com.au>
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * Permission to use, copy, modify, and distribute this software for any
+ * purpose with or without fee is hereby granted, provided that the above
+ * copyright notice and this permission notice appear in all copies.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+ * WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+ * MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ * ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+ * WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ * ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+ * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+ */
+/**
+ * @file rtl8xxxu.c
+ * @brief RTL8XXXU.SYS: Realtek's RTL8188CUS and RTL8192CU USB Wi-Fi adapters, brought up to receiving 802.11 frames.
+ *
+ * Ported from OpenBSD's urtwn(4) and rtwn (if_urtwn.c 1.115, rtwn.c 1.63, r92creg.h 1.32, ISC license, by Damien
+ * Bergamini, Kevin Lo, Stefan Sperling and Nathanial Sloss) to DOS64's driver interface, for the RTL8188C and RTL8192C
+ * on USB only: the chip's identification, its EFUSE ROM, powering it on, the LLT, DMA, MAC, baseband and RF set-up,
+ * the 8051's firmware from linux-firmware, the receive filter, EDCA, the CAM, IQ and LC calibration, the PA bias, and
+ * setting a 20 MHz channel are rtwn's and urtwn's, in the order rtwn_init() runs them. Linux's rtl8xxxu and rtlwifi
+ * are GPL-2.0-only, and were not used.
+ *
+ * This first stage stops at receiving: there is no 802.11 layer in DOS64 yet, so the adapter is no network interface.
+ * The bulk IN endpoint is listened to from the start, each transfer copied into a ring in the interrupt and its frames
+ * taken out in deferred work (rx.c). The filter takes every frame, and the driver goes through channels 1 to 13, a
+ * second on each, logging each network it hears in a beacon or probe response (scan.c, which is to move into the 802.11
+ * layer), then stays on the channel where it heard the most beacons. Each step of the bring-up is logged, with the
+ * registers that tell how it went, so that the log of one run shows where it stops.
+ *
+ * Left out: the RTL8188E, RTL8188F, RTL8192E and RTL8723A, the PCI chips, transmitting, the firmware's commands, rate
+ * adaptation, keys and hardware encryption, 40 MHz channels, the LEDs, the periodic temperature calibration, and
+ * powering the chip off when the driver lets it go.
+ */
+
+#include <dos64/driver.h>
+#include <stdarg.h>
+#include <string.h>
+
+#include "rtl8xxxu.h"
+#include "scan.h"
+#include "tables.h"
+
+#define DEVICES_MAX  4
+#define RX_SLOTS     8
+#define RX_SIZE      16384  ///< urtwn's URTWN_RXBUFSZ.
+#define RX_SIZE_USB1 4096   ///< What a full-speed controller can listen with: without the chip's aggregation then.
+#define DWELL        1000   ///< Milliseconds on each channel of the scan: beacons come some 100 ms apart.
+#define FIRMWARE_MAX (64 * 1024)
+#define FRAMES_SHOWN 8  ///< The first frames received go in the log.
+#define ERRORS_SHOWN 8  ///< And the first transfers that fail.
+
+/// The chips' vendor request, to read and write registers.
+#define R92C_REQ_REGS          0x05
+#define UT_WRITE_VENDOR_DEVICE 0x40
+#define UT_READ_VENDOR_DEVICE  0xC0
+
+/// The transmit and receive buffers' pages (if_urtwn.c).
+#define R92C_HQ_NPAGES       12
+#define R92C_LQ_NPAGES       2
+#define R92C_NQ_NPAGES       2
+#define R92C_TXPKTBUF_COUNT  256
+#define R92C_TX_PAGE_COUNT   248
+#define R92C_MAX_RX_DMA_SIZE 0x2800
+
+/// 802.11's times, in microseconds: the long slot, and SIFS.
+#define DUR_DS_SLOT 20
+#define DUR_DS_SIFS 10
+
+/** A device the driver takes, by its USB IDs, with OpenBSD's name for it (usbdevs). */
+typedef struct
+{
+    uint16_t    vendor, product;
+    const char *name;
+} rtl8xxxu_id;
+
+/** OpenBSD's urtwn_devs of the RTL8188C and RTL8192C, whose IDs are those of OpenBSD's usbdevs. */
+static const rtl8xxxu_id ids[] = {
+    {0x07B8, 0x8188, "AboCom RTL8188CU"},
+    {0x07B8, 0x8189, "AboCom RTL8188CU"},
+    {0x07B8, 0x8178, "AboCom RTL8192CU"},
+    {0x0B05, 0x17AB, "ASUS RTL8192CU"},
+    {0x0B05, 0x17BA, "ASUS RTL8192CU"},
+    {0x0B05, 0x17C0, "ASUS RTL8192CU"},
+    {0x13D3, 0x3358, "AzureWave RTL8188CE"},
+    {0x13D3, 0x3359, "AzureWave RTL8188CE"},
+    {0x13D3, 0x3357, "AzureWave RTL8188CU"},
+    {0x050D, 0x2103, "Belkin F7D2102"},
+    {0x050D, 0x1004, "Belkin F9L1004V1"},
+    {0x050D, 0x1102, "Belkin RTL8188CU"},
+    {0x050D, 0x11F2, "Belkin RTL8188CUS"},
+    {0x050D, 0x2102, "Belkin RTL8192CU"},
+    {0x050D, 0x21F2, "Belkin RTL8192CU"},
+    {0x04F2, 0xAFF7, "Chicony RTL8188CUS"},
+    {0x04F2, 0xAFF8, "Chicony RTL8188CUS"},
+    {0x04F2, 0xAFF9, "Chicony RTL8188CUS"},
+    {0x04F2, 0xAFFA, "Chicony RTL8188CUS"},
+    {0x04F2, 0xAFFB, "Chicony RTL8188CUS"},
+    {0x04F2, 0xAFFC, "Chicony RTL8188CUS"},
+    {0xCDAB, 0x8010, "Compare RTL8192CU"},
+    {0x07AA, 0x0056, "Corega RTL8192CU"},
+    {0x2001, 0x330D, "D-Link DWA-131 rev B"},
+    {0x2001, 0x3308, "D-Link RTL8188CU"},
+    {0x2001, 0x3307, "D-Link RTL8192CU"},
+    {0x2001, 0x3309, "D-Link RTL8192CU"},
+    {0x2001, 0x330A, "D-Link RTL8192CU"},
+    {0x2001, 0x330B, "D-Link RTL8192CU"},
+    {0x7392, 0x7811, "Edimax EW-7811Un"},
+    {0x7392, 0x7822, "Edimax RTL8192CU"},
+    {0x4855, 0x0090, "FeiXun RTL8188CU"},
+    {0x4855, 0x0091, "FeiXun RTL8192CU"},
+    {0x06F8, 0xE033, "Guillemot HWNUP-150"},
+    {0x06F8, 0xE035, "Guillemot RTL8192CU"},
+    {0x0E66, 0x0019, "Hawking RTL8192CU"},
+    {0x0E66, 0x0020, "Hawking RTL8192CU"},
+    {0x103C, 0x1629, "HP RTL8188CU"},
+    {0x04BB, 0x094C, "I-O DATA WN-G150UM"},
+    {0x04BB, 0x0950, "I-O DATA RTL8192CU"},
+    {0x0846, 0xF001, "Netgear N300MA"},
+    {0x0846, 0x9041, "Netgear WNA1000M"},
+    {0x0846, 0x9043, "Netgear WNA1000Mv2"},
+    {0x0846, 0x9021, "Netgear RTL8192CU"},
+    {0x9846, 0x9041, "Netgear RTL8188CU"},
+    {0x4856, 0x0091, "NetweeN RTL8192CU"},
+    {0x0EB0, 0x9071, "NovaTech RTL8188CU"},
+    {0x2019, 0xAB2A, "Planex RTL8188CU"},
+    {0x2019, 0xED17, "Planex RTL8188CU"},
+    {0x2019, 0x4902, "Planex RTL8188CU"},
+    {0x2019, 0xAB2E, "Planex RTL8188CU"},
+    {0x2019, 0x1201, "Planex RTL8188CUS"},
+    {0x2019, 0xAB2B, "Planex RTL8192CU"},
+    {0x0BDA, 0x8170, "Realtek RTL8188CE"},
+    {0x0BDA, 0x817E, "Realtek RTL8188CE"},
+    {0x0BDA, 0x018A, "Realtek RTL8188CTV"},
+    {0x0BDA, 0x8176, "Realtek RTL8188CU"},
+    {0x0BDA, 0x817A, "Realtek RTL8188CU"},
+    {0x0BDA, 0x817B, "Realtek RTL8188CU"},
+    {0x0BDA, 0x8191, "Realtek RTL8188CU"},
+    {0x0BDA, 0x5088, "Realtek RTL8188CU"},
+    {0x0BDA, 0x819A, "Realtek RTL8188CU"},
+    {0x0BDA, 0x8754, "Realtek RTL8188CU"},
+    {0x0BDA, 0x818A, "Realtek RTL8188CUS"},
+    {0x0BDA, 0x817D, "Realtek RTL8188RU"},
+    {0x0BDA, 0x317F, "Realtek RTL8188RU"},
+    {0x0BDA, 0x817F, "Realtek RTL8188RU"},
+    {0x0BDA, 0x8177, "Realtek RTL8191CU"},
+    {0x0BDA, 0x817C, "Realtek RTL8192CE"},
+    {0x0BDA, 0x8186, "Realtek RTL8192CE"},
+    {0x0BDA, 0x8178, "Realtek RTL8192CU"},
+    {0x0DF6, 0x0052, "Sitecom RTL8188CU"},
+    {0x0DF6, 0x005C, "Sitecom RTL8188CU"},
+    {0x0DF6, 0x0061, "Sitecom RTL8192CU"},
+    {0x0DF6, 0x0070, "Sitecom RTL8192CU"},
+    {0x0DF6, 0x0077, "Sitecom WLA-2100 v2"},
+    {0x2357, 0x0100, "TP-Link RTL8192CU"},
+    {0x20F4, 0x648B, "TRENDnet RTL8188CU"},
+    {0x20F4, 0x624D, "TRENDnet RTL8192CU"},
+    {0x0586, 0x341F, "ZyXEL RTL8192CU"},
+    {0},
+};
+
+/// The IDs go in the .SYS for INSTALLHW (D175).
+DOS64_DRIVER_HWIDS(DOS64_HWIDS_USB_ID, ids);
+
+typedef struct
+{
+    dos64_usb_device *usb;
+    char              name[24];
+    const char       *product;
+    uint32_t          chip;  ///< RTL8XXXU_CHIP_*.
+    uint8_t           cut;
+    uint8_t           board_type, regulatory, pa_setting;
+    unsigned          ntxchains, nrxchains;
+    unsigned          ntx;  ///< Bulk OUT endpoints: the transmit queues' mapping depends on it.
+    bool              cck_high_power;
+    uint32_t          rf_chnlbw[R92C_MAX_CHAINS];
+    struct r92c_rom   rom;
+    uint8_t           in;
+    uint8_t           channel;
+
+    // Failures: a transfer that did not go through, and the device gone.
+    bool     failed;
+    unsigned errors;
+    bool     gone;
+    unsigned busy;  ///< Deferred work using the device: it is freed when the last ends.
+    bool     dead;  ///< Unplugged: freed once not busy.
+
+    // Receiving: each bulk IN transfer, copied in the interrupt, taken apart in deferred work.
+    uint8_t          *rx;
+    uint32_t          rx_size;
+    uint32_t          rx_length[RX_SLOTS];
+    volatile unsigned rx_head, rx_tail;
+    volatile bool     rx_queued;
+    volatile uint32_t rx_overruns;
+    bool              listening;
+    rtl8xxxu_rx_stats stats;
+    unsigned          frames_shown;
+
+    // The scan.
+    wifi_scan scan;
+    int       timer;
+    bool      ticking;
+} rtl8xxxu;
+
+/// The devices, by slot: a listen's, a timer's and deferred work's context is its slot, which empties as it goes.
+static rtl8xxxu *volatile devices[DEVICES_MAX];
+
+static bool quiet;
+
+/** A line in the log. */
+static void trace(const rtl8xxxu *r, const char *format, ...) __attribute__((format(printf, 2, 3)));
+
+static void trace(const rtl8xxxu *r, const char *format, ...)
+{
+    char    line[200];
+    va_list arguments;
+
+    va_start(arguments, format);
+    dos64k_vformat(line, sizeof(line), format, arguments);
+    va_end(arguments);
+
+    dos64k_log("rtl8xxxu: %s: %s", r->name, line);
+}
+
+/** A line on the console, unless /Q, and in the log. */
+static void say(const rtl8xxxu *r, const char *format, ...) __attribute__((format(printf, 2, 3)));
+
+static void say(const rtl8xxxu *r, const char *format, ...)
+{
+    char    line[200];
+    va_list arguments;
+
+    va_start(arguments, format);
+    dos64k_vformat(line, sizeof(line), format, arguments);
+    va_end(arguments);
+
+    if(quiet)
+        dos64k_log("rtl8xxxu: %s: %s", r->name, line);
+    else
+        dos64k_print("RTL8XXXU.SYS: %s: %s", r->name, line);
+}
+
+/**
+ * Waits @p us microseconds, as OpenBSD's DELAY(). Each register access is a control transfer, which takes longer than
+ * the shortest waits, so those under 100 microseconds are left to the transfers; the others take whole milliseconds.
+ */
+static void delay_us(uint32_t us)
+{
+    if(us >= 100) dos64k_sleep((us + 999) / 1000);
+}
+
+/// Registers, through the vendor request: urtwn_write_region_1() and urtwn_read_region_1(), and their kin.
+
+static void transfer_failed(rtl8xxxu *r, const char *what, uint16_t address, int got)
+{
+    if(r->errors++ < ERRORS_SHOWN) trace(r, "%s register %03X failed (%d)", what, address, got);
+
+    r->failed = true;
+}
+
+/// Tries of a register's transfer: the chip may not answer for a moment, as while its 8051 starts again.
+#define REGISTER_TRIES 3
+
+static bool write_region(rtl8xxxu *r, uint16_t address, const void *data, uint16_t length)
+{
+    int got = -1;
+
+    for(int tries = 0; tries < REGISTER_TRIES && !r->gone && got != length; tries++)
+    {
+        if(tries) dos64k_sleep(10);
+
+        got = dos64k_usb_control(r->usb, UT_WRITE_VENDOR_DEVICE, R92C_REQ_REGS, address, 0, (void *)data, length);
+    }
+
+    if(got == length) return true;
+
+    transfer_failed(r, "writing", address, got);
+    return false;
+}
+
+static bool read_region(rtl8xxxu *r, uint16_t address, void *data, uint16_t length)
+{
+    int got = -1;
+
+    for(int tries = 0; tries < REGISTER_TRIES && !r->gone && got != length; tries++)
+    {
+        if(tries) dos64k_sleep(10);
+
+        got = dos64k_usb_control(r->usb, UT_READ_VENDOR_DEVICE, R92C_REQ_REGS, address, 0, data, length);
+    }
+
+    if(got == length) return true;
+
+    transfer_failed(r, "reading", address, got);
+    return false;
+}
+
+static void write_1(rtl8xxxu *r, uint16_t address, uint8_t value) { write_region(r, address, &value, 1); }
+
+static void write_2(rtl8xxxu *r, uint16_t address, uint16_t value)
+{
+    uint8_t b[2] = {(uint8_t)value, (uint8_t)(value >> 8)};
+
+    write_region(r, address, b, 2);
+}
+
+static void write_4(rtl8xxxu *r, uint16_t address, uint32_t value)
+{
+    uint8_t b[4] = {(uint8_t)value, (uint8_t)(value >> 8), (uint8_t)(value >> 16), (uint8_t)(value >> 24)};
+
+    write_region(r, address, b, 4);
+}
+
+static uint8_t read_1(rtl8xxxu *r, uint16_t address)
+{
+    uint8_t b;
+
+    return read_region(r, address, &b, 1) ? b : 0xFF;
+}
+
+static uint16_t read_2(rtl8xxxu *r, uint16_t address)
+{
+    uint8_t b[2];
+
+    return read_region(r, address, b, 2) ? (uint16_t)(b[0] | b[1] << 8) : 0xFFFF;
+}
+
+static uint32_t read_4(rtl8xxxu *r, uint16_t address)
+{
+    uint8_t b[4];
+
+    if(!read_region(r, address, b, 4)) return 0xFFFFFFFF;
+
+    return (uint32_t)b[0] | (uint32_t)b[1] << 8 | (uint32_t)b[2] << 16 | (uint32_t)b[3] << 24;
+}
+
+/// The baseband's registers are 32-bit MAC registers.
+#define bb_write write_4
+#define bb_read  read_4
+
+/// The RF's registers, through the baseband (rtwn_rf_write(), rtwn_rf_read()).
+
+static void rf_write(rtl8xxxu *r, unsigned chain, uint16_t address, uint32_t value)
+{
+    bb_write(r, R92C_LSSI_PARAM(chain), SM(R92C_LSSI_PARAM_ADDR, address) | SM(R92C_LSSI_PARAM_DATA, value));
+    delay_us(1);
+}
+
+static uint32_t rf_read(rtl8xxxu *r, unsigned chain, uint8_t address)
+{
+    uint32_t reg[R92C_MAX_CHAINS], value;
+
+    reg[0] = bb_read(r, R92C_HSSI_PARAM2(0));
+
+    if(chain != 0) reg[chain] = bb_read(r, R92C_HSSI_PARAM2(chain));
+
+    bb_write(r, R92C_HSSI_PARAM2(0), reg[0] & ~R92C_HSSI_PARAM2_READ_EDGE);
+    delay_us(1000);
+
+    bb_write(r, R92C_HSSI_PARAM2(chain),
+             RW(reg[chain], R92C_HSSI_PARAM2_READ_ADDR, address) | R92C_HSSI_PARAM2_READ_EDGE);
+    delay_us(1000);
+
+    bb_write(r, R92C_HSSI_PARAM2(0), reg[0] | R92C_HSSI_PARAM2_READ_EDGE);
+    delay_us(1000);
+
+    if(bb_read(r, R92C_HSSI_PARAM1(chain)) & R92C_HSSI_PARAM1_PI)
+        value = bb_read(r, R92C_HSPI_READBACK(chain));
+    else
+        value = bb_read(r, R92C_LSSI_READBACK(chain));
+
+    return MS(value, R92C_LSSI_READBACK_DATA);
+}
+
+/// The EFUSE ROM (rtwn_efuse_read_1(), rtwn_efuse_switch_power(), rtwn_r92c_read_rom()).
+
+static uint8_t efuse_read_1(void *context, uint16_t address)
+{
+    rtl8xxxu *r   = context;
+    uint32_t  reg = read_4(r, R92C_EFUSE_CTRL);
+
+    reg = RW(reg, R92C_EFUSE_CTRL_ADDR, address);
+    reg &= ~R92C_EFUSE_CTRL_VALID;
+    write_4(r, R92C_EFUSE_CTRL, reg);
+
+    // Wait for the read to complete.
+    for(int tries = 0; tries < 100 && !r->failed; tries++)
+    {
+        reg = read_4(r, R92C_EFUSE_CTRL);
+
+        if(reg & R92C_EFUSE_CTRL_VALID) return (uint8_t)MS(reg, R92C_EFUSE_CTRL_DATA);
+
+        delay_us(5);
+    }
+
+    trace(r, "the EFUSE's byte %03X cannot be read", address);
+    return 0xFF;
+}
+
+static void efuse_switch_power(rtl8xxxu *r)
+{
+    uint16_t reg = read_2(r, R92C_SYS_ISO_CTRL);
+
+    if(!(reg & R92C_SYS_ISO_CTRL_PWC_EV12V)) write_2(r, R92C_SYS_ISO_CTRL, reg | R92C_SYS_ISO_CTRL_PWC_EV12V);
+
+    reg = read_2(r, R92C_SYS_FUNC_EN);
+
+    if(!(reg & R92C_SYS_FUNC_EN_ELDR)) write_2(r, R92C_SYS_FUNC_EN, reg | R92C_SYS_FUNC_EN_ELDR);
+
+    reg = read_2(r, R92C_SYS_CLKR);
+
+    if((reg & (R92C_SYS_CLKR_LOADER_EN | R92C_SYS_CLKR_ANA8M)) != (R92C_SYS_CLKR_LOADER_EN | R92C_SYS_CLKR_ANA8M))
+        write_2(r, R92C_SYS_CLKR, reg | R92C_SYS_CLKR_LOADER_EN | R92C_SYS_CLKR_ANA8M);
+}
+
+static bool read_rom(rtl8xxxu *r)
+{
+    efuse_switch_power(r);
+
+    unsigned used = rtl8xxxu_efuse_decode(efuse_read_1, r, (uint8_t *)&r->rom, sizeof(r->rom));
+
+    // Weird, but what the vendor's driver does, says OpenBSD.
+    r->pa_setting = efuse_read_1(r, 0x1FA);
+    r->board_type = rtl8xxxu_board_type(&r->rom);
+    r->regulatory = rtl8xxxu_regulatory(&r->rom);
+
+    const uint8_t *m = r->rom.macaddr;
+
+    trace(r, "EFUSE: %u bytes used, ROM ID %04X, board type %u, regulatory %u, PA setting %02X, EEPROM version %u",
+          used, r->rom.id, r->board_type, r->regulatory, r->pa_setting, r->rom.version);
+    trace(r, "EFUSE: address %02X:%02X:%02X:%02X:%02X:%02X, USB %04X:%04X, CCK power %u %u %u, HT40 power %u %u %u",
+          m[0], m[1], m[2], m[3], m[4], m[5], r->rom.vid, r->rom.pid, r->rom.cck_tx_pwr[0][0], r->rom.cck_tx_pwr[0][1],
+          r->rom.cck_tx_pwr[0][2], r->rom.ht40_1s_tx_pwr[0][0], r->rom.ht40_1s_tx_pwr[0][1],
+          r->rom.ht40_1s_tx_pwr[0][2]);
+
+    return !r->failed;
+}
+
+/// Powering on and off (urtwn_r92c_power_on(), urtwn_r92c_power_off(), rtwn_r92c_fw_reset()).
+
+static void fw_reset(rtl8xxxu *r)
+{
+    uint16_t reg = 0;
+
+    // Tell the 8051 to reset itself, and wait until it has.
+    write_1(r, R92C_HMETFR + 3, 0x20);
+
+    for(int tries = 0; tries < 100 && !r->failed; tries++)
+    {
+        reg = read_2(r, R92C_SYS_FUNC_EN);
+
+        if(!(reg & R92C_SYS_FUNC_EN_CPUEN)) return;
+
+        delay_us(50);
+    }
+
+    // Force its reset.
+    trace(r, "the 8051 does not reset itself: forced");
+    write_2(r, R92C_SYS_FUNC_EN, reg & ~R92C_SYS_FUNC_EN_CPUEN);
+}
+
+static bool power_on(rtl8xxxu *r)
+{
+    int tries;
+
+    // Wait for the autoload done bit.
+    for(tries = 0; tries < 1000 && !r->failed; tries++)
+    {
+        if(read_1(r, R92C_APS_FSMCO) & R92C_APS_FSMCO_PFM_ALDN) break;
+
+        delay_us(5);
+    }
+
+    if(tries == 1000 || r->failed)
+    {
+        say(r, "the chip does not finish its autoload (APS_FSMCO %08X)", read_4(r, R92C_APS_FSMCO));
+        return false;
+    }
+
+    // Unlock the ISO, clock and power control registers; move SPS into PWM mode.
+    write_1(r, R92C_RSV_CTRL, 0);
+    write_1(r, R92C_SPS0_CTRL, 0x2B);
+    delay_us(100);
+
+    uint32_t reg = read_1(r, R92C_LDOV12D_CTRL);
+
+    if(!(reg & R92C_LDOV12D_CTRL_LDV12_EN))
+    {
+        write_1(r, R92C_LDOV12D_CTRL, (uint8_t)(reg | R92C_LDOV12D_CTRL_LDV12_EN));
+        delay_us(100);
+        write_1(r, R92C_SYS_ISO_CTRL, read_1(r, R92C_SYS_ISO_CTRL) & ~R92C_SYS_ISO_CTRL_MD2PP);
+    }
+
+    // Auto enable WLAN.
+    write_2(r, R92C_APS_FSMCO, read_2(r, R92C_APS_FSMCO) | R92C_APS_FSMCO_APFM_ONMAC);
+
+    for(tries = 0; tries < 1000 && !r->failed; tries++)
+    {
+        if(!(read_2(r, R92C_APS_FSMCO) & R92C_APS_FSMCO_APFM_ONMAC)) break;
+
+        delay_us(5);
+    }
+
+    if(tries == 1000 || r->failed)
+    {
+        say(r, "the MAC does not turn on (APS_FSMCO %08X)", read_4(r, R92C_APS_FSMCO));
+        return false;
+    }
+
+    // Enable the radio, GPIO and LED functions; release the RF's digital isolation.
+    write_2(r, R92C_APS_FSMCO, R92C_APS_FSMCO_AFSM_HSUS | R92C_APS_FSMCO_PDN_EN | R92C_APS_FSMCO_PFM_ALDN);
+    write_2(r, R92C_SYS_ISO_CTRL, read_2(r, R92C_SYS_ISO_CTRL) & ~R92C_SYS_ISO_CTRL_DIOR);
+
+    // Initialize the MAC.
+    write_1(r, R92C_APSD_CTRL, read_1(r, R92C_APSD_CTRL) & ~R92C_APSD_CTRL_OFF);
+
+    for(tries = 0; tries < 1000 && !r->failed; tries++)
+    {
+        if(!(read_1(r, R92C_APSD_CTRL) & R92C_APSD_CTRL_OFF_STATUS)) break;
+
+        delay_us(50);
+    }
+
+    if(tries == 1000 || r->failed)
+    {
+        say(r, "the MAC does not initialize (APSD_CTRL %02X)", read_1(r, R92C_APSD_CTRL));
+        return false;
+    }
+
+    // Enable the MAC's DMA, WMAC, schedule and security blocks.
+    reg = read_2(r, R92C_CR);
+    reg |= R92C_CR_HCI_TXDMA_EN | R92C_CR_HCI_RXDMA_EN | R92C_CR_TXDMA_EN | R92C_CR_RXDMA_EN | R92C_CR_PROTOCOL_EN |
+           R92C_CR_SCHEDULE_EN | R92C_CR_MACTXEN | R92C_CR_MACRXEN | R92C_CR_ENSEC;
+    write_2(r, R92C_CR, (uint16_t)reg);
+
+    write_1(r, 0xFE10, 0x19);
+
+    trace(r, "powered on: APS_FSMCO %08X, SYS_FUNC_EN %04X, CR %04X", read_4(r, R92C_APS_FSMCO),
+          read_2(r, R92C_SYS_FUNC_EN), read_2(r, R92C_CR));
+    return !r->failed;
+}
+
+/** Powers the chip off, as OpenBSD does when it stops it, so that a chip left running starts as after a replug. */
+static void power_off(rtl8xxxu *r)
+{
+    uint32_t reg;
+
+    // Block all transmit queues; disable the RF.
+    write_1(r, R92C_TXPAUSE, R92C_TXPAUSE_ALL);
+    rf_write(r, 0, 0, 0);
+
+    write_1(r, R92C_APSD_CTRL, R92C_APSD_CTRL_OFF);
+
+    // Reset the baseband's state machine.
+    write_1(r, R92C_SYS_FUNC_EN, R92C_SYS_FUNC_EN_USBD | R92C_SYS_FUNC_EN_USBA | R92C_SYS_FUNC_EN_BB_GLB_RST);
+    write_1(r, R92C_SYS_FUNC_EN, R92C_SYS_FUNC_EN_USBD | R92C_SYS_FUNC_EN_USBA);
+
+    // Reset the digital sequence: the MCU's ready status, and the 8051 when it runs the firmware from RAM.
+    if(read_1(r, R92C_MCUFWDL) & R92C_MCUFWDL_RDY)
+    {
+        write_1(r, R92C_MCUFWDL, 0);
+        fw_reset(r);
+    }
+
+    // Reset the MAC and enable the 8051.
+    write_1(r, R92C_SYS_FUNC_EN + 1, (R92C_SYS_FUNC_EN_CPUEN | R92C_SYS_FUNC_EN_ELDR | R92C_SYS_FUNC_EN_HWPDN) >> 8);
+
+    write_1(r, R92C_MCUFWDL, 0);
+
+    // Disable the MAC's clock and the AFE's PLL; gate the AFE's digital clock; isolate the digital part to PON.
+    write_2(r, R92C_SYS_CLKR,
+            R92C_SYS_CLKR_ANAD16V_EN | R92C_SYS_CLKR_ANA8M | R92C_SYS_CLKR_LOADER_EN | R92C_SYS_CLKR_80M_SSC_DIS |
+                R92C_SYS_CLKR_SYS_EN | R92C_SYS_CLKR_RING_EN | 0x4000);
+    write_1(r, R92C_AFE_PLL_CTRL, 0x80);
+    write_2(r, R92C_AFE_XTAL_CTRL, 0x880F);
+    write_1(r, R92C_SYS_ISO_CTRL,
+            R92C_SYS_ISO_CTRL_MD2PP | R92C_SYS_ISO_CTRL_PA2PCIE | R92C_SYS_ISO_CTRL_PD2CORE | R92C_SYS_ISO_CTRL_IP2MAC |
+                R92C_SYS_ISO_CTRL_DIOP | R92C_SYS_ISO_CTRL_DIOE);
+
+    // Pull the GPIO pins to a balanced level: GPIO 0 to 7, then 8 to 10; disable LEDs 0 and 1.
+    write_2(r, R92C_GPIO_PIN_CTRL + 2, 0x0000);
+    reg = read_4(r, R92C_GPIO_PIN_CTRL) & ~0x0000FF00u;
+    reg |= ((reg << 8) & 0x0000FF00) | 0x00FF0000;
+    write_4(r, R92C_GPIO_PIN_CTRL, reg);
+
+    write_1(r, R92C_MAC_PINMUX_CFG, 0x00);
+    reg = read_2(r, R92C_GPIO_IO_SEL) & ~0x00F0u;
+    reg |= ((reg & 0x000F) << 4) | 0x0780;
+    write_2(r, R92C_GPIO_IO_SEL, (uint16_t)reg);
+
+    write_2(r, R92C_LEDCFG0, 0x8080);
+
+    // Disable the ELDR clock; isolate ELDR to PON.
+    write_2(r, R92C_SYS_CLKR,
+            R92C_SYS_CLKR_ANAD16V_EN | R92C_SYS_CLKR_ANA8M | R92C_SYS_CLKR_LOADER_EN | R92C_SYS_CLKR_80M_SSC_DIS |
+                R92C_SYS_CLKR_SYS_EN | R92C_SYS_CLKR_RING_EN | 0x4000);
+    write_1(r, R92C_SYS_ISO_CTRL + 1, (R92C_SYS_ISO_CTRL_DIOR | R92C_SYS_ISO_CTRL_PWC_EV12V) >> 8);
+
+    // Disable the analog sequence: A15 power, the digital core's power; enter PFM mode; USB suspend; lock.
+    write_1(r, R92C_LDOA15_CTRL, R92C_LDOA15_CTRL_OBUF);
+    write_1(r, R92C_LDOV12D_CTRL, read_1(r, R92C_LDOV12D_CTRL) & ~R92C_LDOV12D_CTRL_LDV12_EN);
+    write_1(r, R92C_SPS0_CTRL, 0x23);
+    write_2(r, R92C_APS_FSMCO, R92C_APS_FSMCO_APDM_HOST | R92C_APS_FSMCO_AFSM_HSUS | R92C_APS_FSMCO_PFM_ALDN);
+    write_1(r, R92C_RSV_CTRL, 0x0E);
+}
+
+/// DMA (urtwn_llt_write(), urtwn_llt_init(), urtwn_dma_init(), urtwn_aggr_init()).
+
+static bool llt_write(rtl8xxxu *r, uint32_t address, uint32_t data)
+{
+    write_4(r, R92C_LLT_INIT,
+            SM(R92C_LLT_INIT_OP, R92C_LLT_INIT_OP_WRITE) | SM(R92C_LLT_INIT_ADDR, address) |
+                SM(R92C_LLT_INIT_DATA, data));
+
+    // Wait for the write to complete.
+    for(int tries = 0; tries < 20 && !r->failed; tries++)
+    {
+        if(MS(read_4(r, R92C_LLT_INIT), R92C_LLT_INIT_OP) == R92C_LLT_INIT_OP_NO_ACTIVE) return true;
+
+        delay_us(5);
+    }
+
+    return false;
+}
+
+static bool llt_init(rtl8xxxu *r, unsigned page_count)
+{
+    unsigned i;
+
+    // Reserve pages [0; page_count]; 0xFF ends the list.
+    for(i = 0; i < page_count; i++)
+        if(!llt_write(r, i, i + 1)) return false;
+
+    if(!llt_write(r, i, 0xFF)) return false;
+
+    // Pages [page_count + 1; R92C_TXPKTBUF_COUNT - 1] are a ring, the last pointing back to the first.
+    for(++i; i < R92C_TXPKTBUF_COUNT - 1; i++)
+        if(!llt_write(r, i, i + 1)) return false;
+
+    return llt_write(r, i, page_count + 1);
+}
+
+static bool dma_init(rtl8xxxu *r)
+{
+    unsigned pagecnt = R92C_TX_PAGE_COUNT, boundary = R92C_TX_PAGE_COUNT + 1;
+    bool     hashq = false, hasnq = false, haslq = false;
+
+    if(!llt_init(r, pagecnt))
+    {
+        say(r, "the LLT cannot be written (LLT_INIT %08X)", read_4(r, R92C_LLT_INIT));
+        return false;
+    }
+
+    // The transmit queues each bulk OUT endpoint takes.
+    switch(r->ntx)
+    {
+        case 3:
+            haslq = true;
+            pagecnt -= R92C_LQ_NPAGES;
+            // Fall through.
+        case 2:
+            hasnq = true;
+            pagecnt -= R92C_NQ_NPAGES;
+            // Fall through.
+        case 1:
+            hashq = true;
+            pagecnt -= R92C_HQ_NPAGES;
+            break;
+    }
+
+    // The pages of the normal, public, high and low priority queues.
+    write_1(r, R92C_RQPN_NPQ, hasnq ? R92C_NQ_NPAGES : 0);
+    write_4(r, R92C_RQPN,
+            SM(R92C_RQPN_PUBQ, pagecnt) | SM(R92C_RQPN_HPQ, hashq ? R92C_HQ_NPAGES : 0) |
+                SM(R92C_RQPN_LPQ, haslq ? R92C_LQ_NPAGES : 0) | R92C_RQPN_LD);
+
+    write_1(r, R92C_TXPKTBUF_BCNQ_BDNY, (uint8_t)boundary);
+    write_1(r, R92C_TXPKTBUF_MGQ_BDNY, (uint8_t)boundary);
+    write_1(r, R92C_TXPKTBUF_WMAC_LBK_BF_HD, (uint8_t)boundary);
+    write_1(r, R92C_TRXFF_BNDY, (uint8_t)boundary);
+    write_1(r, R92C_TDECTRL + 1, (uint8_t)boundary);
+
+    // The queues' mapping to the USB endpoints.
+    uint32_t reg = read_2(r, R92C_TRXDMA_CTRL) & ~R92C_TRXDMA_CTRL_QMAP_M;
+
+    if(haslq)
+        reg |= R92C_TRXDMA_CTRL_QMAP_3EP;
+    else if(hashq)
+        reg |= hasnq ? R92C_TRXDMA_CTRL_QMAP_HQ_NQ : R92C_TRXDMA_CTRL_QMAP_HQ;
+
+    write_2(r, R92C_TRXDMA_CTRL, (uint16_t)reg);
+
+    // The transmit and receive buffers' boundary, and their pages of 128 bytes.
+    write_2(r, R92C_TRXFF_BNDY + 2, R92C_MAX_RX_DMA_SIZE - 1);
+    write_1(r, R92C_PBP, SM(R92C_PBP_PSRX, R92C_PBP_128) | SM(R92C_PBP_PSTX, R92C_PBP_128));
+
+    trace(r, "DMA: %u bulk OUT endpoints, RQPN %08X, TRXDMA_CTRL %04X", r->ntx, read_4(r, R92C_RQPN),
+          read_2(r, R92C_TRXDMA_CTRL));
+    return !r->failed;
+}
+
+static void aggr_init(rtl8xxxu *r)
+{
+    // Transmit aggregation: 6 descriptors.
+    write_4(r, R92C_TDECTRL, RW(read_4(r, R92C_TDECTRL), R92C_TDECTRL_BLK_DESC_NUM, 6));
+
+    // Receive aggregation: up to 48 pages, or 4 units of time.
+    write_1(r, R92C_TRXDMA_CTRL, read_1(r, R92C_TRXDMA_CTRL) | R92C_TRXDMA_CTRL_RXDMA_AGG_EN);
+    write_1(r, R92C_RXDMA_AGG_PG_TH, 48);
+    write_1(r, R92C_USB_DMA_AGG_TO, 4);
+
+    // Drop an incorrect bulk OUT.
+    write_4(r, R92C_TXDMA_OFFSET_CHK, read_4(r, R92C_TXDMA_OFFSET_CHK) | R92C_TXDMA_OFFSET_CHK_DROP_DATA_EN);
+}
+
+/// The MAC (rtwn_set_nettype(), rtwn_rxfilter_init(), rtwn_updateedca(), rtwn_edca_init(),
+/// rtwn_rate_fallback_init(), urtwn_mac_init(), rtwn_cam_init()).
+
+static void rxfilter_init(rtl8xxxu *r)
+{
+    write_4(r, R92C_RCR,
+            R92C_RCR_AAP | R92C_RCR_APM | R92C_RCR_AM | R92C_RCR_AB | R92C_RCR_APP_ICV | R92C_RCR_AMF |
+                R92C_RCR_HTC_LOC_CTRL | R92C_RCR_APP_MIC | R92C_RCR_APP_PHYSTS);
+
+    // Every multicast frame, every management frame, no control frame, every data frame.
+    write_4(r, R92C_MAR + 0, 0xFFFFFFFF);
+    write_4(r, R92C_MAR + 4, 0xFFFFFFFF);
+    write_2(r, R92C_RXFLTMAP0, 0xFFFF);
+    write_2(r, R92C_RXFLTMAP1, 0x0000);
+    write_2(r, R92C_RXFLTMAP2, 0xFFFF);
+}
+
+static void edca_init(rtl8xxxu *r)
+{
+    // 802.11's default EDCA parameters for 802.11g: ECWmin, ECWmax, AIFSN, TXOP limit, for BE, BK, VI and VO.
+    static const struct
+    {
+        uint16_t reg;
+        uint8_t  ecwmin, ecwmax, aifsn;
+        uint16_t txop;
+    } ac[] = {
+        {R92C_EDCA_BE_PARAM, 4, 10, 3,  0},
+        {R92C_EDCA_BK_PARAM, 4, 10, 7,  0},
+        {R92C_EDCA_VI_PARAM, 3,  4, 2, 94},
+        {R92C_EDCA_VO_PARAM, 2,  3, 2, 47},
+    };
+
+    // SIFS: 16 microseconds for OFDM, 10 for CCK.
+    write_2(r, R92C_SPEC_SIFS, 0x100A);
+    write_2(r, R92C_MAC_SPEC_SIFS, 0x100A);
+    write_2(r, R92C_SIFS_CCK, 0x100A);
+    write_2(r, R92C_SIFS_OFDM, 0x100A);
+    write_2(r, R92C_RESP_SIFS_CCK, 0x100A);
+    write_2(r, R92C_RESP_SIFS_OFDM, 0x100A);
+
+    // AIFS[AC] = AIFSN[AC] * aSlotTime + aSIFSTime, with the long slot.
+    for(unsigned i = 0; i < sizeof(ac) / sizeof(ac[0]); i++)
+        write_4(r, ac[i].reg,
+                SM(R92C_EDCA_PARAM_TXOP, ac[i].txop) | SM(R92C_EDCA_PARAM_ECWMIN, ac[i].ecwmin) |
+                    SM(R92C_EDCA_PARAM_ECWMAX, ac[i].ecwmax) |
+                    SM(R92C_EDCA_PARAM_AIFS, ac[i].aifsn * DUR_DS_SLOT + DUR_DS_SIFS));
+
+    // Hardware admission control, mandatory for no queue.
+    write_1(r, R92C_ACMHWCTRL, R92C_ACMHW_HWEN);
+
+    uint32_t seed;
+
+    dos64k_random(&seed, sizeof(seed));
+    write_4(r, R92C_EDCA_RANDOM_GEN, seed);
+}
+
+static void mac_init(rtl8xxxu *r)
+{
+    for(size_t i = 0; i < rtl8192cu_mac_count; i++) write_1(r, rtl8192cu_mac[i].reg, rtl8192cu_mac[i].val);
+}
+
+/// The 8051's firmware (urtwn_fw_loadpage(), rtwn_load_firmware()).
+
+static bool fw_loadpage(rtl8xxxu *r, unsigned page, const uint8_t *data, size_t length)
+{
+    write_4(r, R92C_MCUFWDL, RW(read_4(r, R92C_MCUFWDL), R92C_MCUFWDL_PAGE, page));
+
+    for(uint16_t at = R92C_FW_START_ADDR; length > 0 && !r->failed;)
+    {
+        // 196 bytes at a time, then 4, then 1.
+        size_t n = length > 196 ? 196 : length > 4 ? 4 : 1;
+
+        if(!write_region(r, at, data, (uint16_t)n)) return false;
+
+        at += (uint16_t)n;
+        data += n;
+        length -= n;
+    }
+
+    return !r->failed;
+}
+
+static bool load_firmware(rtl8xxxu *r)
+{
+    const char *file  = rtl8xxxu_firmware_file(r->chip, r->cut);
+    size_t      size  = 0;
+    int         error = 0;
+    uint8_t    *image = dos64k_read_file(file, FIRMWARE_MAX, &size, &error);
+
+    if(!image && file != rtl8xxxu_firmware_fallback)
+    {
+        trace(r, "\\DOS64\\%s cannot be read (%d): the TSMC chips' firmware is tried", file, error);
+        file  = rtl8xxxu_firmware_fallback;
+        image = dos64k_read_file(file, FIRMWARE_MAX, &size, &error);
+    }
+
+    if(!image)
+    {
+        say(r, "its firmware, \\DOS64\\%s, cannot be read (error %d)", file, -error);
+        return false;
+    }
+
+    rtl8xxxu_firmware fw;
+    bool              ok = false;
+    uint32_t          reg;
+    int               tries;
+
+    if(!rtl8xxxu_firmware_parse(image, size, &fw))
+    {
+        say(r, "its firmware, \\DOS64\\%s, is too short (%zu bytes)", file, size);
+        goto done;
+    }
+
+    if(fw.header)
+        trace(r, "firmware \\DOS64\\%s: signature %04X, version %u.%u, built %02X-%02X %02X:%02X, %zu bytes", file,
+              fw.signature, fw.version, fw.subversion, fw.month, fw.date, fw.hour, fw.minute, fw.length);
+    else
+        trace(r, "firmware \\DOS64\\%s: no header, %zu bytes", file, fw.length);
+
+    trace(r, "MCUFWDL %08X before the download", read_4(r, R92C_MCUFWDL));
+
+    // A program running from RAM is stopped first.
+    if(read_1(r, R92C_MCUFWDL) & R92C_MCUFWDL_RAM_DL_SEL)
+    {
+        write_1(r, R92C_MCUFWDL, 0);
+        fw_reset(r);
+    }
+
+    // Enable the download; reset its checksum.
+    write_1(r, R92C_MCUFWDL, read_1(r, R92C_MCUFWDL) | R92C_MCUFWDL_EN);
+    write_4(r, R92C_MCUFWDL, read_4(r, R92C_MCUFWDL) & ~R92C_MCUFWDL_ROM_DLEN);
+    write_1(r, R92C_MCUFWDL, read_1(r, R92C_MCUFWDL) | R92C_MCUFWDL_CHKSUM_RPT);
+    delay_us(50);
+
+    const uint8_t *code   = fw.code;
+    size_t         length = fw.length;
+
+    for(unsigned page = 0; length > 0; page++)
+    {
+        size_t n = length > R92C_FW_PAGE_SIZE ? R92C_FW_PAGE_SIZE : length;
+
+        if(!fw_loadpage(r, page, code, n))
+        {
+            say(r, "the firmware's page %u cannot be written", page);
+            goto done;
+        }
+
+        code += n;
+        length -= n;
+    }
+
+    // Wait for the checksum's report.
+    for(tries = 0; tries < 1000 && !r->failed; tries++)
+    {
+        if(read_4(r, R92C_MCUFWDL) & R92C_MCUFWDL_CHKSUM_RPT) break;
+
+        delay_us(5);
+    }
+
+    if(tries == 1000 || r->failed)
+    {
+        say(r, "no checksum report after the firmware's download (MCUFWDL %08X)", read_4(r, R92C_MCUFWDL));
+        goto done;
+    }
+
+    // Disable the download; the byte reserved for the firmware's extension.
+    write_1(r, R92C_MCUFWDL, read_1(r, R92C_MCUFWDL) & ~R92C_MCUFWDL_EN);
+    write_1(r, R92C_MCUFWDL + 1, 0);
+
+    reg = read_4(r, R92C_MCUFWDL);
+    reg = (reg & ~R92C_MCUFWDL_WINTINI_RDY) | R92C_MCUFWDL_RDY;
+    write_4(r, R92C_MCUFWDL, reg);
+
+    // Restart the 8051.
+    uint16_t func = read_2(r, R92C_SYS_FUNC_EN);
+
+    write_2(r, R92C_SYS_FUNC_EN, func & ~R92C_SYS_FUNC_EN_CPUEN);
+    write_2(r, R92C_SYS_FUNC_EN, func | R92C_SYS_FUNC_EN_CPUEN);
+
+    // Wait for the firmware to be ready.
+    for(tries = 0; tries < 1000 && !r->failed; tries++)
+    {
+        if(read_4(r, R92C_MCUFWDL) & R92C_MCUFWDL_WINTINI_RDY) break;
+
+        delay_us(10);
+    }
+
+    reg = read_4(r, R92C_MCUFWDL);
+
+    if(tries == 1000 || r->failed)
+    {
+        say(r, "the firmware does not become ready (MCUFWDL %08X)", reg);
+        goto done;
+    }
+
+    trace(r, "firmware ready after %d polls: MCUFWDL %08X", tries + 1, reg);
+
+    if(fw.header)
+        say(r, "firmware %u.%u loaded from \\DOS64\\%s", fw.version, fw.subversion, file);
+    else
+        say(r, "firmware loaded from \\DOS64\\%s", file);
+
+    ok = true;
+
+done:
+    dos64k_free(image);
+    return ok;
+}
+
+/// The baseband and the RF (urtwn_bb_init(), rtwn_rf_init(), rtwn_pa_bias_init()).
+
+static void bb_init(rtl8xxxu *r)
+{
+    const rtl8xxxu_bb_prog *prog;
+    uint32_t                reg;
+
+    // Enable the baseband and the RF.
+    write_2(r, R92C_SYS_FUNC_EN,
+            read_2(r, R92C_SYS_FUNC_EN) | R92C_SYS_FUNC_EN_BBRSTB | R92C_SYS_FUNC_EN_BB_GLB_RST |
+                R92C_SYS_FUNC_EN_DIO_RF);
+    write_2(r, R92C_AFE_PLL_CTRL, 0xDB83);
+    write_1(r, R92C_RF_CTRL, R92C_RF_CTRL_EN | R92C_RF_CTRL_RSTB | R92C_RF_CTRL_SDMRSTB);
+    write_1(r, R92C_SYS_FUNC_EN,
+            R92C_SYS_FUNC_EN_USBA | R92C_SYS_FUNC_EN_USBD | R92C_SYS_FUNC_EN_BB_GLB_RST | R92C_SYS_FUNC_EN_BBRSTB);
+    write_1(r, R92C_LDOHCI12_CTRL, 0x0F);
+    write_1(r, 0x15, 0xE9);
+    write_1(r, R92C_AFE_XTAL_CTRL + 1, 0x80);
+
+    // The baseband's program, by the chip and the board's type.
+    if(!(r->chip & RTL8XXXU_CHIP_92C))
+        prog = r->board_type == R92C_BOARD_TYPE_MINICARD ? &rtl8188ce_bb_prog
+               : r->board_type == R92C_BOARD_TYPE_HIGHPA ? &rtl8188ru_bb_prog
+                                                         : &rtl8188cu_bb_prog;
+    else
+        prog = r->board_type == R92C_BOARD_TYPE_MINICARD ? &rtl8192ce_bb_prog : &rtl8192cu_bb_prog;
+
+    for(size_t i = 0; i < prog->count && !r->failed; i++)
+    {
+        bb_write(r, prog->regs[i], prog->vals[i]);
+        delay_us(1);
+    }
+
+    if(r->chip & RTL8XXXU_CHIP_92C_1T2R)
+    {
+        // An RTL8192C with one transmit chain.
+        reg = bb_read(r, R92C_FPGA0_TXINFO);
+        bb_write(r, R92C_FPGA0_TXINFO, (reg & ~0x00000003u) | 0x2);
+
+        reg = bb_read(r, R92C_FPGA1_TXINFO);
+        bb_write(r, R92C_FPGA1_TXINFO, (reg & ~0x00300033u) | 0x00200022);
+
+        reg = bb_read(r, R92C_CCK0_AFESETTING);
+        bb_write(r, R92C_CCK0_AFESETTING, (reg & ~0xFF000000u) | 0x45u << 24);
+
+        reg = bb_read(r, R92C_OFDM0_TRXPATHENA);
+        bb_write(r, R92C_OFDM0_TRXPATHENA, (reg & ~0x000000FFu) | 0x23);
+
+        reg = bb_read(r, R92C_OFDM0_AGCPARAM1);
+        bb_write(r, R92C_OFDM0_AGCPARAM1, (reg & ~0x00000030u) | 1 << 4);
+
+        static const uint16_t more[] = {0xE74, 0xE78, 0xE7C, 0xE80, 0xE88};
+
+        for(unsigned i = 0; i < sizeof(more) / sizeof(more[0]); i++)
+        {
+            reg = bb_read(r, more[i]);
+            bb_write(r, more[i], (reg & ~0x0C000000u) | 2u << 26);
+        }
+    }
+
+    // The AGC's values.
+    for(size_t i = 0; i < prog->agccount && !r->failed; i++)
+    {
+        bb_write(r, R92C_OFDM0_AGCRSSITABLE, prog->agcvals[i]);
+        delay_us(1);
+    }
+
+    r->cck_high_power = (bb_read(r, R92C_HSSI_PARAM2(0)) & R92C_HSSI_PARAM2_CCK_HIPWR) != 0;
+
+    trace(r, "baseband: %zu registers and %zu AGC values written, CCK high power %s, FPGA0_RFMOD %08X", prog->count,
+          prog->agccount, r->cck_high_power ? "on" : "off", bb_read(r, R92C_FPGA0_RFMOD));
+}
+
+static void rf_init(rtl8xxxu *r)
+{
+    const rtl8xxxu_rf_prog *prog;
+
+    // The RF's program, by the chip and the board's type.
+    if(!(r->chip & RTL8XXXU_CHIP_92C))
+        prog = r->board_type == R92C_BOARD_TYPE_MINICARD ? rtl8188ce_rf_prog
+               : r->board_type == R92C_BOARD_TYPE_HIGHPA ? rtl8188ru_rf_prog
+                                                         : rtl8188cu_rf_prog;
+    else
+        prog = rtl8192ce_rf_prog;
+
+    for(unsigned i = 0; i < r->nrxchains && !r->failed; i++)
+    {
+        // Save the RF_ENV control type.
+        unsigned idx = i / 2, off = (i % 2) * 16;
+        uint32_t reg  = bb_read(r, R92C_FPGA0_RFIFACESW(idx));
+        uint32_t type = (reg >> off) & 0x10;
+
+        // Set RF_ENV enable, then its output high.
+        bb_write(r, R92C_FPGA0_RFIFACEOE(i), bb_read(r, R92C_FPGA0_RFIFACEOE(i)) | 0x100000);
+        delay_us(50);
+        bb_write(r, R92C_FPGA0_RFIFACEOE(i), bb_read(r, R92C_FPGA0_RFIFACEOE(i)) | 0x10);
+        delay_us(50);
+
+        // The RF registers' address and data lengths.
+        bb_write(r, R92C_HSSI_PARAM2(i), bb_read(r, R92C_HSSI_PARAM2(i)) & ~R92C_HSSI_PARAM2_ADDR_LENGTH);
+        delay_us(50);
+        bb_write(r, R92C_HSSI_PARAM2(i), bb_read(r, R92C_HSSI_PARAM2(i)) & ~R92C_HSSI_PARAM2_DATA_LENGTH);
+        delay_us(50);
+
+        // The chain's values; registers 0xF9 to 0xFE are waits.
+        for(size_t j = 0; j < prog[i].count && !r->failed; j++)
+        {
+            switch(prog[i].regs[j])
+            {
+                case 0xFE:
+                case 0xFFE:
+                    delay_us(50000);
+                    continue;
+                case 0xFD:
+                    delay_us(5000);
+                    continue;
+                case 0xFC:
+                    delay_us(1000);
+                    continue;
+                case 0xFB:
+                    delay_us(50);
+                    continue;
+                case 0xFA:
+                    delay_us(5);
+                    continue;
+                case 0xF9:
+                    delay_us(1);
+                    continue;
+            }
+
+            rf_write(r, i, prog[i].regs[j], prog[i].vals[j]);
+            delay_us(5);
+        }
+
+        // Restore the RF_ENV control type, as rtwn_rf_init() does.
+        reg = bb_read(r, R92C_FPGA0_RFIFACESW(idx));
+        reg &= ~(0x10u << off) | (type << off);
+        bb_write(r, R92C_FPGA0_RFIFACESW(idx), reg);
+
+        // Keep the RF's CHNLBW register.
+        r->rf_chnlbw[i] = rf_read(r, i, R92C_RF_CHNLBW);
+        trace(r, "RF chain %u: %zu values written, CHNLBW %05X", i, prog[i].count, r->rf_chnlbw[i]);
+    }
+
+    // UMC's A cut of the RTL8188C.
+    if((r->chip & (RTL8XXXU_CHIP_UMC_A_CUT | RTL8XXXU_CHIP_92C)) == RTL8XXXU_CHIP_UMC_A_CUT)
+    {
+        rf_write(r, 0, R92C_RF_RX_G1, 0x30255);
+        rf_write(r, 0, R92C_RF_RX_G2, 0x50A00);
+    }
+}
+
+static void pa_bias_init(rtl8xxxu *r)
+{
+    for(unsigned i = 0; i < r->nrxchains; i++)
+    {
+        if(r->pa_setting & (1u << i)) continue;
+
+        rf_write(r, i, R92C_RF_IPA, 0x0F406);
+        rf_write(r, i, R92C_RF_IPA, 0x4F406);
+        rf_write(r, i, R92C_RF_IPA, 0x8F406);
+        rf_write(r, i, R92C_RF_IPA, 0xCF406);
+    }
+
+    if(!(r->pa_setting & 0x10)) write_1(r, 0x16, (read_1(r, 0x16) & ~0xF0) | 0x90);
+}
+
+/// Calibration (rtwn_iq_calib_chain(), rtwn_iq_calib_run(), rtwn_iq_calib_compare_results(),
+/// rtwn_iq_calib_write_results(), rtwn_iq_calib(), rtwn_lc_calib()), for the RTL8192C.
+
+/** The registers to save and restore during IQ calibration. */
+typedef struct
+{
+    uint32_t adda[16];
+    uint8_t  txpause, bcn_ctrl, bcn_ctrl1;
+    uint32_t gpio_muxcfg;
+    uint32_t ofdm0_trxpathena, ofdm0_trmuxpar;
+    uint32_t fpga0_rfifacesw0, fpga0_rfifacesw1, fpga0_rfifaceoe0, fpga0_rfifaceoe1;
+    uint32_t config_ant_a, config_ant_b;
+    uint32_t cck0_afesetting;
+} iq_cal_regs;
+
+/** One IQ calibration of @p chain: 0 when transmitting failed, 1 when receiving did, 3 when both went well. */
+static int iq_calib_chain(rtl8xxxu *r, unsigned chain, uint16_t tx[2], uint16_t rx[2])
+{
+    static const uint32_t tone[] = {0x10008C1F, 0x10008C1F, 0x82140102, 0x28160202, 0x10008C22};
+    unsigned              offset = chain * 0x20;
+
+    if(chain == 0)
+    {
+        // The IQ calibration's settings for chain 0.
+        bb_write(r, R92C_TX_IQK_TONE_A, tone[0]);
+        bb_write(r, R92C_RX_IQK_TONE_B, tone[1]);
+        bb_write(r, R92C_TX_IQK_PI_A, tone[2]);
+
+        if(r->ntxchains > 1)
+        {
+            bb_write(r, R92C_RX_IQK_PI_A, tone[3]);
+            // And for chain 1.
+            bb_write(r, R92C_TX_IQK_TONE_B, tone[4]);
+            bb_write(r, R92C_RX_IQK_TONE_B, tone[4]);
+            bb_write(r, R92C_TX_IQK_PI_B, 0x82140102);
+            bb_write(r, R92C_RX_IQK_PI_B, 0x28160202);
+        }
+        else
+            bb_write(r, R92C_RX_IQK_PI_A, 0x28160502);
+
+        // The LO calibration's settings; LO and IQ calibration in one shot.
+        bb_write(r, R92C_IQK_AGC_RSP, 0x001028D1);
+        bb_write(r, R92C_IQK_AGC_PTS, 0xF9000000);
+        bb_write(r, R92C_IQK_AGC_PTS, 0xF8000000);
+    }
+    else
+    {
+        bb_write(r, R92C_IQK_AGC_CONT, 0x00000002);
+        bb_write(r, R92C_IQK_AGC_CONT, 0x00000000);
+    }
+
+    // Give the calibrations the time to complete.
+    delay_us(1000);
+
+    uint32_t status = bb_read(r, 0xEAC);
+
+    if(status & (1u << (28 + chain * 3))) return 0;
+
+    tx[0] = (bb_read(r, R92C_TX_POWER_BEFORE_IQK_A + offset) >> 16) & 0x3FF;
+    tx[1] = (bb_read(r, R92C_TX_POWER_AFTER_IQK_A + offset) >> 16) & 0x3FF;
+
+    if(tx[0] == 0x142 || tx[1] == 0x042) return 0;
+
+    if(status & (1u << (27 + chain * 3))) return 1;
+
+    rx[0] = (bb_read(r, R92C_RX_POWER_BEFORE_IQK_A_2 + offset) >> 16) & 0x3FF;
+    rx[1] = (bb_read(r, R92C_RX_POWER_AFTER_IQK_A_2 + offset) >> 16) & 0x3FF;
+
+    if(rx[0] == 0x132 || rx[1] == 0x036) return 1;
+
+    return 3;
+}
+
+static void iq_calib_run(rtl8xxxu *r, int n, uint16_t tx[2][2], uint16_t rx[2][2], iq_cal_regs *saved)
+{
+    static const uint16_t reg_adda[16] = {0x85C, 0xE6C, 0xE70, 0xE74, 0xE78, 0xE7C, 0xE80, 0xE84,
+                                          0xE88, 0xE8C, 0xED0, 0xED4, 0xED8, 0xEDC, 0xEE0, 0xEEC};
+    static const uint32_t adda[]       = {0x0B1B25A0, 0x0BDB25A0, 0x04DB25A4, 0x0B1B25A4};
+    const unsigned        count        = sizeof(reg_adda) / sizeof(reg_adda[0]);
+
+    uint8_t xa_agc = bb_read(r, R92C_OFDM0_AGCCORE1(0)) & 0xFF;
+    uint8_t xb_agc = bb_read(r, R92C_OFDM0_AGCCORE1(1)) & 0xFF;
+
+    if(n == 0)
+    {
+        for(unsigned i = 0; i < count; i++) saved->adda[i] = bb_read(r, reg_adda[i]);
+
+        saved->txpause     = read_1(r, R92C_TXPAUSE);
+        saved->bcn_ctrl    = read_1(r, R92C_BCN_CTRL);
+        saved->bcn_ctrl1   = read_1(r, R92C_BCN_CTRL1);
+        saved->gpio_muxcfg = read_4(r, R92C_GPIO_MUXCFG);
+    }
+
+    if(r->ntxchains == 1)
+    {
+        bb_write(r, reg_adda[0], adda[0]);
+
+        for(unsigned i = 1; i < count; i++) bb_write(r, reg_adda[i], adda[1]);
+    }
+    else
+        for(unsigned i = 0; i < count; i++) bb_write(r, reg_adda[i], adda[2]);
+
+    if(n == 0)
+    {
+        saved->ofdm0_trxpathena = bb_read(r, R92C_OFDM0_TRXPATHENA);
+        saved->ofdm0_trmuxpar   = bb_read(r, R92C_OFDM0_TRMUXPAR);
+        saved->fpga0_rfifacesw0 = bb_read(r, R92C_FPGA0_RFIFACESW(0));
+        saved->fpga0_rfifacesw1 = bb_read(r, R92C_FPGA0_RFIFACESW(1));
+        saved->fpga0_rfifaceoe0 = bb_read(r, R92C_FPGA0_RFIFACEOE(0));
+        saved->fpga0_rfifaceoe1 = bb_read(r, R92C_FPGA0_RFIFACEOE(1));
+        saved->config_ant_a     = bb_read(r, R92C_CONFIG_ANT_A);
+        saved->config_ant_b     = bb_read(r, R92C_CONFIG_ANT_B);
+        saved->cck0_afesetting  = bb_read(r, R92C_CCK0_AFESETTING);
+    }
+
+    uint32_t hssi_param1 = bb_read(r, R92C_HSSI_PARAM1(0));
+
+    if(!(hssi_param1 & R92C_HSSI_PARAM1_PI))
+    {
+        bb_write(r, R92C_HSSI_PARAM1(0), hssi_param1 | R92C_HSSI_PARAM1_PI);
+        bb_write(r, R92C_HSSI_PARAM1(1), hssi_param1 | R92C_HSSI_PARAM1_PI);
+    }
+
+    bb_write(r, R92C_OFDM0_TRXPATHENA, 0x03A05600);
+    bb_write(r, R92C_OFDM0_TRMUXPAR, 0x000800E4);
+    bb_write(r, R92C_FPGA0_RFIFACESW(1), 0x22204000);
+
+    if(r->ntxchains > 1)
+    {
+        bb_write(r, R92C_LSSI_PARAM(0), 0x00010000);
+        bb_write(r, R92C_LSSI_PARAM(1), 0x00010000);
+    }
+
+    write_1(r, R92C_TXPAUSE,
+            R92C_TXPAUSE_AC_VO | R92C_TXPAUSE_AC_VI | R92C_TXPAUSE_AC_BE | R92C_TXPAUSE_AC_BK | R92C_TXPAUSE_MGNT |
+                R92C_TXPAUSE_HIGH);
+    write_1(r, R92C_BCN_CTRL, saved->bcn_ctrl & ~R92C_BCN_CTRL_EN_BCN);
+    write_1(r, R92C_BCN_CTRL1, saved->bcn_ctrl1 & ~R92C_BCN_CTRL_EN_BCN);
+    write_1(r, R92C_GPIO_MUXCFG, (uint8_t)(saved->gpio_muxcfg & ~R92C_GPIO_MUXCFG_ENBT));
+
+    bb_write(r, R92C_CONFIG_ANT_A, 0x00080000);
+
+    if(r->ntxchains > 1) bb_write(r, R92C_CONFIG_ANT_B, 0x00080000);
+
+    bb_write(r, R92C_FPGA0_IQK, 0x80800000);
+    bb_write(r, R92C_TX_IQK, 0x01007C00);
+    bb_write(r, R92C_RX_IQK, 0x01004800);
+
+    bb_write(r, R92C_CONFIG_ANT_A, 0x00080000);
+
+    for(unsigned chain = 0; chain < r->ntxchains; chain++)
+    {
+        if(chain > 0)
+        {
+            // Put chain 0 on standby, and enable chain 1.
+            bb_write(r, R92C_FPGA0_IQK, 0x00);
+            bb_write(r, R92C_LSSI_PARAM(0), 0x00010000);
+            bb_write(r, R92C_FPGA0_IQK, 0x80800000);
+
+            for(unsigned i = 0; i < count; i++) bb_write(r, reg_adda[i], adda[3]);
+        }
+
+        // Run the IQ calibration twice.
+        for(int i = 0; i < 2; i++)
+        {
+            int ret = iq_calib_chain(r, chain, tx[chain], rx[chain]);
+
+            if(ret == 0)
+            {
+                tx[chain][0] = tx[chain][1] = 0xFF;
+                rx[chain][0] = rx[chain][1] = 0xFF;
+            }
+            else if(ret == 1)
+                rx[chain][0] = rx[chain][1] = 0xFF;
+        }
+    }
+
+    bb_write(r, R92C_FPGA0_IQK, 0x00);
+    bb_write(r, R92C_LSSI_PARAM(0), 0x00032ED3);
+
+    if(r->ntxchains > 1) bb_write(r, R92C_LSSI_PARAM(1), 0x00032ED3);
+
+    if(n != 0)
+    {
+        if(!(hssi_param1 & R92C_HSSI_PARAM1_PI))
+        {
+            bb_write(r, R92C_HSSI_PARAM1(0), hssi_param1);
+            bb_write(r, R92C_HSSI_PARAM1(1), hssi_param1);
+        }
+
+        for(unsigned i = 0; i < count; i++) bb_write(r, reg_adda[i], saved->adda[i]);
+
+        write_1(r, R92C_TXPAUSE, saved->txpause);
+        write_1(r, R92C_BCN_CTRL, saved->bcn_ctrl);
+        write_1(r, R92C_BCN_CTRL1, saved->bcn_ctrl1);
+        write_4(r, R92C_GPIO_MUXCFG, saved->gpio_muxcfg);
+
+        bb_write(r, R92C_OFDM0_TRXPATHENA, saved->ofdm0_trxpathena);
+        bb_write(r, R92C_FPGA0_RFIFACESW(0), saved->fpga0_rfifacesw0);
+        bb_write(r, R92C_FPGA0_RFIFACESW(1), saved->fpga0_rfifacesw1);
+        bb_write(r, R92C_FPGA0_RFIFACEOE(0), saved->fpga0_rfifaceoe0);
+        bb_write(r, R92C_FPGA0_RFIFACEOE(1), saved->fpga0_rfifaceoe1);
+        bb_write(r, R92C_OFDM0_TRMUXPAR, saved->ofdm0_trmuxpar);
+        bb_write(r, R92C_CONFIG_ANT_A, saved->config_ant_a);
+        bb_write(r, R92C_CONFIG_ANT_B, saved->config_ant_b);
+        bb_write(r, R92C_CCK0_AFESETTING, saved->cck0_afesetting);
+
+        uint32_t reg = bb_read(r, R92C_OFDM0_AGCCORE1(0)) & ~0xFFu;
+
+        bb_write(r, R92C_OFDM0_AGCCORE1(0), reg | 0x50);
+        bb_write(r, R92C_OFDM0_AGCCORE1(0), reg | xa_agc);
+
+        reg = bb_read(r, R92C_OFDM0_AGCCORE1(1)) & ~0xFFu;
+        bb_write(r, R92C_OFDM0_AGCCORE1(1), reg | 0x50);
+        bb_write(r, R92C_OFDM0_AGCCORE1(1), reg | xb_agc);
+
+        bb_write(r, R92C_TX_IQK_TONE_A, 0x01008C00);
+        bb_write(r, R92C_RX_IQK_TONE_A, 0x01008C00);
+    }
+}
+
+/** Whether two runs' results are within 5 of each other, as valid results stay. */
+static bool iq_calib_compare_results(uint16_t tx1[2][2], uint16_t rx1[2][2], uint16_t tx2[2][2], uint16_t rx2[2][2],
+                                     unsigned ntxchains)
+{
+    bool tx_ok[2] = {false, false}, rx_ok[2] = {false, false};
+
+    for(unsigned chain = 0; chain < ntxchains; chain++)
+        for(int i = 0; i < 2; i++)
+        {
+            if(tx1[chain][i] == 0xFF || tx2[chain][i] == 0xFF || rx1[chain][i] == 0xFF || rx2[chain][i] == 0xFF)
+                continue;
+
+            int dt = tx1[chain][i] - tx2[chain][i], dr = rx1[chain][i] - rx2[chain][i];
+
+            tx_ok[chain] = dt >= -5 && dt <= 5;
+            rx_ok[chain] = dr >= -5 && dr <= 5;
+        }
+
+    if(ntxchains > 1) return tx_ok[0] && tx_ok[1] && rx_ok[0] && rx_ok[1];
+
+    return tx_ok[0] && rx_ok[0];
+}
+
+static void iq_calib_write_results(rtl8xxxu *r, uint16_t tx[2], uint16_t rx[2], unsigned chain)
+{
+    uint32_t reg, val, x;
+    int64_t  y, tx_c;
+
+    if(tx[0] == 0xFF || tx[1] == 0xFF) return;
+
+    reg = bb_read(r, R92C_OFDM0_TXIQIMBALANCE(chain));
+    val = (reg >> 22) & 0x3FF;
+    x   = tx[0];
+
+    if(x & 0x00000200) x |= 0xFFFFFC00;
+
+    reg &= ~0x3FFu;
+    reg |= ((x * val) >> 8) & 0x3FF;
+    bb_write(r, R92C_OFDM0_TXIQIMBALANCE(chain), reg);
+
+    reg = bb_read(r, R92C_OFDM0_ECCATHRESHOLD);
+
+    if(((x * val) >> 7) & 0x01)
+        reg |= 0x80000000;
+    else
+        reg &= ~0x80000000u;
+
+    bb_write(r, R92C_OFDM0_ECCATHRESHOLD, reg);
+
+    y = tx[1];
+
+    if(y & 0x00000200) y |= 0xFFFFFC00;
+
+    tx_c = (y * val) >> 8;
+    reg  = bb_read(r, R92C_OFDM0_TXAFE(chain));
+    reg &= ~0xF0000000u;
+    reg |= (uint32_t)((tx_c & 0x3C0) << 22);
+    bb_write(r, R92C_OFDM0_TXAFE(chain), reg);
+
+    reg = bb_read(r, R92C_OFDM0_TXIQIMBALANCE(chain));
+    reg &= ~0x003F0000u;
+    reg |= (uint32_t)((tx_c & 0x3F) << 16);
+    bb_write(r, R92C_OFDM0_TXIQIMBALANCE(chain), reg);
+
+    reg = bb_read(r, R92C_OFDM0_ECCATHRESHOLD);
+
+    if(((y * val) >> 7) & 0x01)
+        reg |= 0x20000000;
+    else
+        reg &= ~0x20000000u;
+
+    bb_write(r, R92C_OFDM0_ECCATHRESHOLD, reg);
+
+    if(rx[0] == 0xFF || rx[1] == 0xFF) return;
+
+    reg = bb_read(r, R92C_OFDM0_RXIQIMBALANCE(chain));
+    reg &= ~0x3FFu;
+    reg |= rx[0] & 0x3FF;
+    bb_write(r, R92C_OFDM0_RXIQIMBALANCE(chain), reg);
+
+    reg &= ~0xFC00u;
+    reg |= (rx[1] & 0x03Fu) << 10;
+    bb_write(r, R92C_OFDM0_RXIQIMBALANCE(chain), reg);
+
+    if(chain == 0)
+    {
+        reg = bb_read(r, R92C_OFDM0_RXIQEXTANTA);
+        reg &= ~0xF0000000u;
+        reg |= (rx[1] & 0x3C0u) << 22;
+        bb_write(r, R92C_OFDM0_RXIQEXTANTA, reg);
+    }
+    else
+    {
+        reg = bb_read(r, R92C_OFDM0_AGCRSSITABLE);
+        reg &= ~0xF000u;
+        reg |= (rx[1] & 0x3C0u) << 6;
+        bb_write(r, R92C_OFDM0_AGCRSSITABLE, reg);
+    }
+}
+
+static void iq_calib(rtl8xxxu *r)
+{
+    enum
+    {
+        RUNS = 3
+    };
+
+    uint16_t    tx[RUNS][2][2], rx[RUNS][2][2];
+    iq_cal_regs saved;
+    bool        valid = false;
+    int         n;
+
+    memset(&saved, 0, sizeof(saved));
+    memset(tx, 0xFF, sizeof(tx));
+    memset(rx, 0xFF, sizeof(rx));
+
+    for(n = 0; n < RUNS; n++)
+    {
+        iq_calib_run(r, n, tx[n], rx[n], &saved);
+
+        if(n == 0) continue;
+
+        // Valid results stay the same from one run to the next.
+        valid = iq_calib_compare_results(tx[n - 1], rx[n - 1], tx[n], rx[n], r->ntxchains);
+
+        if(valid) break;
+    }
+
+    if(!valid)
+    {
+        trace(r, "IQ calibration: no stable result in %d runs (chain 0: TX %03X %03X, RX %03X %03X), none applied",
+              RUNS, tx[RUNS - 1][0][0], tx[RUNS - 1][0][1], rx[RUNS - 1][0][0], rx[RUNS - 1][0][1]);
+        return;
+    }
+
+    trace(r, "IQ calibration: stable after %d runs; chain 0: TX %03X %03X, RX %03X %03X", n + 1, tx[n][0][0],
+          tx[n][0][1], rx[n][0][0], rx[n][0][1]);
+
+    iq_calib_write_results(r, tx[n][0], rx[n][0], 0);
+
+    if(r->ntxchains > 1) iq_calib_write_results(r, tx[n][1], rx[n][1], 1);
+}
+
+static void lc_calib(rtl8xxxu *r)
+{
+    uint32_t rf_ac[R92C_MAX_CHAINS] = {0, 0};
+    uint8_t  txmode                 = read_1(r, R92C_OFDM1_LSTF + 3);
+
+    if(txmode & 0x70)
+    {
+        // Disable all continuous transmission; put the RF in standby.
+        write_1(r, R92C_OFDM1_LSTF + 3, txmode & ~0x70);
+
+        for(unsigned i = 0; i < r->nrxchains; i++)
+        {
+            rf_ac[i] = rf_read(r, i, R92C_RF_AC);
+            rf_write(r, i, R92C_RF_AC, RW(rf_ac[i], R92C_RF_AC_MODE, R92C_RF_AC_MODE_STANDBY));
+        }
+    }
+    else
+        write_1(r, R92C_TXPAUSE, R92C_TXPAUSE_ALL);
+
+    // Start the calibration, and give it the time to complete.
+    rf_write(r, 0, R92C_RF_CHNLBW, rf_read(r, 0, R92C_RF_CHNLBW) | R92C_RF_CHNLBW_LCSTART);
+    delay_us(100);
+
+    // Restore the configuration.
+    if(txmode & 0x70)
+    {
+        write_1(r, R92C_OFDM1_LSTF + 3, txmode);
+
+        for(unsigned i = 0; i < r->nrxchains; i++) rf_write(r, i, R92C_RF_AC, rf_ac[i]);
+    }
+    else
+        write_1(r, R92C_TXPAUSE, 0x00);
+
+    trace(r, "LC calibration done: RF CHNLBW %05X", rf_read(r, 0, R92C_RF_CHNLBW));
+}
+
+/// Channels (rtwn_write_txpower(), rtwn_set_txpower(), rtwn_set_chan()), at 20 MHz.
+
+static void write_txpower(rtl8xxxu *r, unsigned chain, const uint16_t power[RTL8XXXU_POWER_COUNT])
+{
+    uint32_t reg;
+
+    // Each CCK rate's power.
+    if(chain == 0)
+    {
+        reg = bb_read(r, R92C_TXAGC_A_CCK1_MCS32);
+        reg = RW(reg, R92C_TXAGC_A_CCK1, power[0]);
+        bb_write(r, R92C_TXAGC_A_CCK1_MCS32, reg);
+
+        reg = bb_read(r, R92C_TXAGC_B_CCK11_A_CCK2_11);
+        reg = RW(reg, R92C_TXAGC_A_CCK2, power[1]);
+        reg = RW(reg, R92C_TXAGC_A_CCK55, power[2]);
+        reg = RW(reg, R92C_TXAGC_A_CCK11, (uint32_t)power[3]);
+        bb_write(r, R92C_TXAGC_B_CCK11_A_CCK2_11, reg);
+    }
+    else
+    {
+        reg = bb_read(r, R92C_TXAGC_B_CCK1_55_MCS32);
+        reg = RW(reg, R92C_TXAGC_B_CCK1, power[0]);
+        reg = RW(reg, R92C_TXAGC_B_CCK2, power[1]);
+        reg = RW(reg, R92C_TXAGC_B_CCK55, (uint32_t)power[2]);
+        bb_write(r, R92C_TXAGC_B_CCK1_55_MCS32, reg);
+
+        reg = bb_read(r, R92C_TXAGC_B_CCK11_A_CCK2_11);
+        reg = RW(reg, R92C_TXAGC_B_CCK11, power[3]);
+        bb_write(r, R92C_TXAGC_B_CCK11_A_CCK2_11, reg);
+    }
+
+    // Each OFDM rate's power.
+    bb_write(r, R92C_TXAGC_RATE18_06(chain),
+             SM(R92C_TXAGC_RATE06, power[4]) | SM(R92C_TXAGC_RATE09, power[5]) | SM(R92C_TXAGC_RATE12, power[6]) |
+                 SM(R92C_TXAGC_RATE18, (uint32_t)power[7]));
+    bb_write(r, R92C_TXAGC_RATE54_24(chain),
+             SM(R92C_TXAGC_RATE24, power[8]) | SM(R92C_TXAGC_RATE36, power[9]) | SM(R92C_TXAGC_RATE48, power[10]) |
+                 SM(R92C_TXAGC_RATE54, (uint32_t)power[11]));
+
+    // Each MCS's power.
+    bb_write(r, R92C_TXAGC_MCS03_MCS00(chain),
+             SM(R92C_TXAGC_MCS00, power[12]) | SM(R92C_TXAGC_MCS01, power[13]) | SM(R92C_TXAGC_MCS02, power[14]) |
+                 SM(R92C_TXAGC_MCS03, (uint32_t)power[15]));
+    bb_write(r, R92C_TXAGC_MCS07_MCS04(chain),
+             SM(R92C_TXAGC_MCS04, power[16]) | SM(R92C_TXAGC_MCS05, power[17]) | SM(R92C_TXAGC_MCS06, power[18]) |
+                 SM(R92C_TXAGC_MCS07, (uint32_t)power[19]));
+
+    if(r->ntxchains > 1)
+    {
+        bb_write(r, R92C_TXAGC_MCS11_MCS08(chain),
+                 SM(R92C_TXAGC_MCS08, power[20]) | SM(R92C_TXAGC_MCS09, power[21]) | SM(R92C_TXAGC_MCS10, power[22]) |
+                     SM(R92C_TXAGC_MCS11, (uint32_t)power[23]));
+        bb_write(r, R92C_TXAGC_MCS15_MCS12(chain),
+                 SM(R92C_TXAGC_MCS12, power[24]) | SM(R92C_TXAGC_MCS13, power[25]) | SM(R92C_TXAGC_MCS14, power[26]) |
+                     SM(R92C_TXAGC_MCS15, (uint32_t)power[27]));
+    }
+}
+
+static void set_chan(rtl8xxxu *r, uint8_t channel)
+{
+    uint16_t power[RTL8XXXU_POWER_COUNT];
+
+    // The transmit power for the channel.
+    for(unsigned i = 0; i < r->ntxchains; i++)
+    {
+        rtl8xxxu_tx_power(&r->rom, r->chip, r->board_type, r->regulatory, i, channel, power);
+        write_txpower(r, i, power);
+    }
+
+    // 20 MHz.
+    write_1(r, R92C_BWOPMODE, read_1(r, R92C_BWOPMODE) | R92C_BWOPMODE_20MHZ);
+    bb_write(r, R92C_FPGA0_RFMOD, bb_read(r, R92C_FPGA0_RFMOD) & ~R92C_RFMOD_40MHZ);
+    bb_write(r, R92C_FPGA1_RFMOD, bb_read(r, R92C_FPGA1_RFMOD) & ~R92C_RFMOD_40MHZ);
+    bb_write(r, R92C_FPGA0_ANAPARAM2, bb_read(r, R92C_FPGA0_ANAPARAM2) | R92C_FPGA0_ANAPARAM2_CBW20);
+
+    for(unsigned i = 0; i < r->nrxchains; i++)
+        rf_write(r, i, R92C_RF_CHNLBW, (r->rf_chnlbw[i] & ~0xFFFu) | channel | R92C_RF_CHNLBW_BW20);
+
+    r->channel = channel;
+}
+
+/// Receiving: the interrupt copies each bulk IN transfer, deferred work takes its frames apart.
+
+/** Takes a device for deferred work; leave() ends it, and frees the device if it went away meanwhile. */
+static rtl8xxxu *enter(void *slot)
+{
+    rtl8xxxu *r = *(rtl8xxxu *volatile *)slot;
+
+    if(r) r->busy++;
+
+    return r;
+}
+
+static void destroy(rtl8xxxu *r)
+{
+    dos64k_free(r->rx);
+    dos64k_free(r);
+}
+
+static void leave(rtl8xxxu *r)
+{
+    if(--r->busy == 0 && r->dead) destroy(r);
+}
+
+static void frame_received(void *context, const rtl8xxxu_rx_frame *f);
+
+static void process(void *slot)
+{
+    rtl8xxxu *r = enter(slot);
+
+    if(!r) return;
+
+    r->rx_queued = false;
+
+    while(r->rx_tail != r->rx_head && !r->dead)
+    {
+        unsigned tail = r->rx_tail;
+
+        __atomic_thread_fence(__ATOMIC_ACQUIRE);
+        rtl8xxxu_rx_transfer(r->rx + (size_t)tail * r->rx_size, r->rx_length[tail], r->cck_high_power, frame_received,
+                             r, &r->stats);
+        r->rx_tail = (tail + 1) % RX_SLOTS;
+    }
+
+    leave(r);
+}
+
+/** Each bulk IN transfer, in the interrupt: copied into the ring. The context is the device's slot. */
+static void received(void *slot, const uint8_t *data, uint32_t length)
+{
+    rtl8xxxu *r = *(rtl8xxxu *volatile *)slot;
+
+    if(!r || !r->listening || r->dead || length == 0) return;
+
+    unsigned next = (r->rx_head + 1) % RX_SLOTS;
+
+    if(next == r->rx_tail || length > r->rx_size)
+    {
+        r->rx_overruns++;
+        return;
+    }
+
+    memcpy(r->rx + (size_t)r->rx_head * r->rx_size, data, length);
+    r->rx_length[r->rx_head] = length;
+    __atomic_thread_fence(__ATOMIC_RELEASE);
+    r->rx_head = next;
+
+    if(!r->rx_queued)
+    {
+        r->rx_queued = true;
+
+        if(!dos64k_defer(process, slot)) r->rx_queued = false;
+    }
+}
+
+/** Starts listening to the bulk IN endpoint: 16 KiB at a time, or 4 KiB without the chip's aggregation. */
+static bool start_rx(rtl8xxxu *r, void *slot)
+{
+    r->rx_size = RX_SIZE;
+    r->rx      = dos64k_alloc((size_t)RX_SLOTS * RX_SIZE);
+
+    if(!r->rx)
+    {
+        say(r, "no memory for its receive buffers");
+        return false;
+    }
+
+    r->listening = true;
+
+    if(dos64k_usb_listen(r->usb, r->in, RX_SIZE, received, slot))
+    {
+        trace(r, "listening to bulk IN endpoint %02X, %u bytes at a time", r->in, RX_SIZE);
+        return true;
+    }
+
+    // Behind a full-speed controller: each frame in a transfer of its own.
+    write_1(r, R92C_TRXDMA_CTRL, read_1(r, R92C_TRXDMA_CTRL) & ~R92C_TRXDMA_CTRL_RXDMA_AGG_EN);
+    r->rx_size = RX_SIZE_USB1;
+
+    if(dos64k_usb_listen(r->usb, r->in, RX_SIZE_USB1, received, slot))
+    {
+        trace(r, "listening to bulk IN endpoint %02X, %u bytes at a time, without receive aggregation", r->in,
+              RX_SIZE_USB1);
+        return true;
+    }
+
+    r->listening = false;
+    say(r, "its bulk IN endpoint %02X cannot be listened to", r->in);
+    return false;
+}
+
+/// The scan: through channels 1 to 13, DWELL milliseconds each, the networks heard logged, then the busiest channel.
+/// What is the chip's here, the receive filter and the channel; the rest, scan.c, is to move into the 802.11 layer.
+
+/** Lets every frame in, from any BSSID, as OpenBSD's rtwn_newstate() does for a scan, and its monitor mode. */
+static void scan_filter(rtl8xxxu *r)
+{
+    // Any BSSID; the gain for scanning.
+    write_4(r, R92C_RCR, read_4(r, R92C_RCR) & ~(R92C_RCR_CBSSID_DATA | R92C_RCR_CBSSID_BCN));
+
+    for(unsigned i = 0; i < R92C_MAX_CHAINS; i++)
+        bb_write(r, R92C_OFDM0_AGCCORE1(i), RW(bb_read(r, R92C_OFDM0_AGCCORE1(i)), R92C_OFDM0_AGCCORE1_GAIN, 0x20));
+
+    // Pause the AC transmit queues.
+    write_1(r, R92C_TXPAUSE,
+            read_1(r, R92C_TXPAUSE) | R92C_TXPAUSE_AC_VO | R92C_TXPAUSE_AC_VI | R92C_TXPAUSE_AC_BE |
+                R92C_TXPAUSE_AC_BK);
+
+    // Every data, control and management frame, whoever it is for.
+    write_2(r, R92C_RXFLTMAP2, 0xFFFF);
+    write_2(r, R92C_RXFLTMAP1, 0xFFFF);
+    write_4(r, R92C_RCR, read_4(r, R92C_RCR) | R92C_RCR_AAP | R92C_RCR_ADF | R92C_RCR_ACF | R92C_RCR_AMF);
+
+    trace(r, "receive filter: RCR %08X, RXFLTMAP0 %04X, RXFLTMAP1 %04X, RXFLTMAP2 %04X", read_4(r, R92C_RCR),
+          read_2(r, R92C_RXFLTMAP0), read_2(r, R92C_RXFLTMAP1), read_2(r, R92C_RXFLTMAP2));
+}
+
+static void show_network(rtl8xxxu *r, const wifi_network *n, bool summary)
+{
+    char ssid[40], signal[16] = "signal unknown";
+
+    wifi_printable_ssid(n, ssid, sizeof(ssid));
+
+    if(n->rssi_known) dos64k_format(signal, sizeof(signal), "%d dBm", n->rssi);
+
+    const uint8_t *b = n->bssid;
+
+    if(summary)
+        trace(r, "  %02X:%02X:%02X:%02X:%02X:%02X channel %2u, %s, %s, %u beacons: \"%s\"", b[0], b[1], b[2], b[3],
+              b[4], b[5], n->channel, signal, wifi_security_name(n->security), n->beacons, ssid);
+    else
+        say(r, "network \"%s\", %02X:%02X:%02X:%02X:%02X:%02X, channel %u (%u MHz), %s, %s", ssid, b[0], b[1], b[2],
+            b[3], b[4], b[5], n->channel, wifi_channel_mhz(n->channel), signal, wifi_security_name(n->security));
+}
+
+static void frame_received(void *context, const rtl8xxxu_rx_frame *f)
+{
+    rtl8xxxu *r = context;
+
+    r->scan.dwell_frames++;
+
+    if(r->frames_shown < FRAMES_SHOWN)
+    {
+        // The first frames: their type and subtype, and their transmitter when they have one.
+        const uint8_t *p = f->frame;
+
+        r->frames_shown++;
+
+        if(f->length >= 16)
+            trace(r,
+                  "frame %u on channel %u: %u bytes, type %u subtype %u, rate %u%s, %d dBm%s, from %02X:%02X:%02X:"
+                  "%02X:%02X:%02X",
+                  r->frames_shown, r->channel, f->length, (p[0] >> 2) & 3, p[0] >> 4, f->rate, f->ht ? " (HT)" : "",
+                  f->rssi, f->rssi_known ? "" : " (none)", p[10], p[11], p[12], p[13], p[14], p[15]);
+        else
+            trace(r, "frame %u on channel %u: %u bytes, type %u subtype %u, rate %u%s", r->frames_shown, r->channel,
+                  f->length, (p[0] >> 2) & 3, p[0] >> 4, f->rate, f->ht ? " (HT)" : "");
+    }
+
+    int index = wifi_scan_add(&r->scan, f->frame, f->length, f->rssi_known, f->rssi);
+
+    if(index >= 0) show_network(r, &r->scan.networks[index], false);
+}
+
+static void scan_tick(void *slot)
+{
+    rtl8xxxu *r = enter(slot);
+
+    if(!r) return;
+
+    // A tick while the last one waits on the device is not taken.
+    if(r->ticking || r->dead || r->scan.done)
+    {
+        leave(r);
+        return;
+    }
+
+    r->ticking = true;
+
+    trace(r, "channel %u: %u frames, %u beacons and probe responses", r->scan.channel, r->scan.dwell_frames,
+          r->scan.dwell_beacons);
+
+    uint8_t next = wifi_scan_next(&r->scan);
+
+    if(next)
+        set_chan(r, next);
+    else
+    {
+        dos64k_timer_remove(r->timer);
+        r->timer = -1;
+
+        uint8_t best = wifi_scan_best_channel(&r->scan);
+
+        set_chan(r, best ? best : 1);
+
+        if(best)
+            say(r, "%u networks heard; staying on channel %u (%u MHz), with %u of their beacons", r->scan.count, best,
+                wifi_channel_mhz(best), r->scan.channel_beacons[best]);
+        else
+            say(r, "no network heard; staying on channel 1");
+
+        for(unsigned i = 0; i < r->scan.count; i++) show_network(r, &r->scan.networks[i], true);
+
+        trace(r,
+              "received %u transfers, %u frames; dropped %u with a bad FCS, %u with a bad ICV, %u too short; %u "
+              "transfers cut short, %u empty, %u lost for want of room",
+              r->stats.transfers, r->stats.frames, r->stats.crc_errors, r->stats.icv_errors, r->stats.too_short,
+              r->stats.truncated, r->stats.empty, r->rx_overruns);
+    }
+
+    if(r->failed && r->timer >= 0)
+    {
+        trace(r, "the device does not answer: the scan stops");
+        dos64k_timer_remove(r->timer);
+        r->timer     = -1;
+        r->scan.done = true;
+    }
+
+    r->ticking = false;
+    leave(r);
+}
+
+static bool start_scan(rtl8xxxu *r, void *slot)
+{
+    scan_filter(r);
+    wifi_scan_start(&r->scan, 1, 13);
+    set_chan(r, r->scan.channel);
+
+    r->timer = dos64k_timer_add(DWELL, scan_tick, slot);
+
+    if(r->timer < 0)
+    {
+        say(r, "no timer for its scan (%d)", r->timer);
+        return false;
+    }
+
+    say(r, "listening on channels 1 to 13, %u ms each", DWELL);
+    return !r->failed;
+}
+
+/// The device's bring-up, in rtwn_init()'s order.
+
+static bool bring_up(rtl8xxxu *r, void *slot)
+{
+    uint32_t sys_cfg  = read_4(r, R92C_SYS_CFG);
+    uint32_t hpon_fsm = read_4(r, R92C_HPON_FSM);
+
+    if(r->failed)
+    {
+        say(r, "its registers cannot be read");
+        return false;
+    }
+
+    trace(r, "SYS_CFG %08X, HPON_FSM %08X, MCUFWDL %08X", sys_cfg, hpon_fsm, read_4(r, R92C_MCUFWDL));
+
+    if(!rtl8xxxu_identify(sys_cfg, hpon_fsm, &r->chip, &r->cut))
+    {
+        say(r, "a test chip, which is not supported (SYS_CFG %08X)", sys_cfg);
+        return false;
+    }
+
+    r->ntxchains = rtl8xxxu_tx_chains(r->chip);
+    r->nrxchains = rtl8xxxu_rx_chains(r->chip);
+
+    if(!read_rom(r))
+    {
+        say(r, "its EFUSE ROM cannot be read");
+        return false;
+    }
+
+    const uint8_t *m = r->rom.macaddr;
+
+    say(r, "%s, Realtek RTL%s %uT%uR (%s, cut %c), address %02X:%02X:%02X:%02X:%02X:%02X", r->product,
+        rtl8xxxu_chip_name(r->chip, r->board_type), r->ntxchains, r->nrxchains,
+        r->chip & RTL8XXXU_CHIP_UMC ? "UMC" : "TSMC", 'A' + r->cut, m[0], m[1], m[2], m[3], m[4], m[5]);
+
+    // A chip left running, by another system or a driver loaded before, is powered off first, as after a replug.
+    if(read_1(r, R92C_MCUFWDL) & R92C_MCUFWDL_RDY)
+    {
+        trace(r, "the chip was left running (MCUFWDL %08X): powered off first", read_4(r, R92C_MCUFWDL));
+        power_off(r);
+    }
+
+    if(!power_on(r)) return false;
+
+    if(!dma_init(r)) return false;
+
+    // The PHY status's size in the receive descriptor, in units of 8 bytes; the interrupts.
+    write_1(r, R92C_RX_DRVINFO_SZ, 4);
+    write_4(r, R92C_HISR, 0xFFFFFFFF);
+    write_4(r, R92C_HIMR, 0xFFFFFFFF);
+
+    // The MAC address; no link.
+    for(int i = 0; i < 6; i++) write_1(r, (uint16_t)(R92C_MACID + i), m[i]);
+
+    write_1(r, R92C_MSR, (read_1(r, R92C_MSR) & ~R92C_MSR_NETTYPE_MASK) | R92C_MSR_NETTYPE_NOLINK);
+
+    rxfilter_init(r);
+
+    // Response rates: CCK's 1 Mbit/s only; short and long retry limits.
+    write_4(r, R92C_RRSR, RW(read_4(r, R92C_RRSR), R92C_RRSR_RATE_BITMAP, R92C_RRSR_RATE_CCK_ONLY_1M));
+    write_2(r, R92C_RL, SM(R92C_RL_SRL, 0x30) | SM(R92C_RL_LRL, 0x30));
+
+    edca_init(r);
+
+    // Data and response automatic rate fallback retry counts.
+    write_4(r, R92C_DARFRC + 0, 0x00000000);
+    write_4(r, R92C_DARFRC + 4, 0x10080404);
+    write_4(r, R92C_RARFRC + 0, 0x04030201);
+    write_4(r, R92C_RARFRC + 4, 0x08070605);
+
+    write_1(r, R92C_FWHW_TXQ_CTRL, read_1(r, R92C_FWHW_TXQ_CTRL) | R92C_FWHW_TXQ_CTRL_AMPDU_RTY_NEW);
+    write_1(r, R92C_ACKTO, 0x40);
+
+    aggr_init(r);
+
+    // Beacons' parameters.
+    write_2(r, R92C_BCN_CTRL, (R92C_BCN_CTRL_DIS_TSF_UDT0 << 8) | R92C_BCN_CTRL_DIS_TSF_UDT0);
+    write_2(r, R92C_TBTT_PROHIBIT, 0x6404);
+    write_1(r, R92C_DRVERLYINT, R92C_DRVERLYINT_INIT_TIME);
+    write_1(r, R92C_BCNDMATIM, R92C_BCNDMATIM_INIT_TIME);
+    write_2(r, R92C_BCNTCFG, 0x660F);
+
+    // AMPDU aggregation.
+    write_4(r, R92C_AGGLEN_LMT, 0x99997631);
+    write_1(r, R92C_AGGR_BREAK_TIME, 0x16);
+    write_2(r, R92C_MAX_AGGR_NUM, 0x0708);
+    write_1(r, R92C_BCN_MAX_ERR, 0xFF);
+
+    if(r->failed)
+    {
+        say(r, "the MAC cannot be set up");
+        return false;
+    }
+
+    trace(r, "MAC set up: RCR %08X, RRSR %08X", read_4(r, R92C_RCR), read_4(r, R92C_RRSR));
+
+    if(!load_firmware(r)) return false;
+
+    mac_init(r);
+    trace(r, "MAC: %zu registers written", rtl8192cu_mac_count);
+    bb_init(r);
+    rf_init(r);
+
+    if(r->failed)
+    {
+        say(r, "the baseband and RF cannot be set up");
+        return false;
+    }
+
+    // Turn the CCK and OFDM blocks on.
+    bb_write(r, R92C_FPGA0_RFMOD, bb_read(r, R92C_FPGA0_RFMOD) | R92C_RFMOD_CCK_EN);
+    bb_write(r, R92C_FPGA0_RFMOD, bb_read(r, R92C_FPGA0_RFMOD) | R92C_RFMOD_OFDM_EN);
+
+    // Invalidate every CAM entry; decryption and encryption with the default keys; hardware sequence numbers.
+    write_4(r, R92C_CAMCMD, R92C_CAMCMD_POLLING | R92C_CAMCMD_CLR);
+    write_2(r, R92C_SECCFG,
+            R92C_SECCFG_TXUCKEY_DEF | R92C_SECCFG_RXUCKEY_DEF | R92C_SECCFG_TXENC_ENA | R92C_SECCFG_RXENC_ENA |
+                R92C_SECCFG_TXBCKEY_DEF | R92C_SECCFG_RXBCKEY_DEF);
+    write_1(r, R92C_HWSEQ_CTRL, 0xFF);
+
+    iq_calib(r);
+    lc_calib(r);
+
+    // The USB interference fix, and the PA's bias.
+    write_1(r, 0xFE40, 0xE0);
+    write_1(r, 0xFE41, 0x8D);
+    write_1(r, 0xFE42, 0x80);
+    pa_bias_init(r);
+
+    // The GPIO; the fix for a lower temperature.
+    write_1(r, R92C_GPIO_MUXCFG, read_1(r, R92C_GPIO_MUXCFG) & ~R92C_GPIO_MUXCFG_ENBT);
+    write_1(r, 0x15, 0xE9);
+
+    set_chan(r, 1);
+
+    if(r->failed)
+    {
+        say(r, "the chip cannot be calibrated, nor tuned");
+        return false;
+    }
+
+    trace(r, "on channel 1: RF CHNLBW %05X, CR %04X", rf_read(r, 0, R92C_RF_CHNLBW), read_2(r, R92C_CR));
+
+    return start_rx(r, slot) && start_scan(r, slot);
+}
+
+/// The USB driver.
+
+static const rtl8xxxu_id *find_id(uint16_t vendor, uint16_t product)
+{
+    for(const rtl8xxxu_id *i = ids; i->vendor; i++)
+        if(i->vendor == vendor && i->product == product) return i;
+
+    return NULL;
+}
+
+static bool rtl8xxxu_probe(void *context, dos64_usb_device *usb, const dos64_usb_interface *interface)
+{
+    (void)context;
+
+    const rtl8xxxu_id *id = find_id(interface->vendor, interface->product);
+
+    if(!id) return false;
+
+    // The bulk IN endpoint the frames come in by, and the bulk OUT endpoints, up to 3.
+    const dos64_usb_endpoint *in  = NULL;
+    unsigned                  ntx = 0;
+
+    for(unsigned e = 0; e < interface->endpoint_count && e < 8; e++)
+    {
+        const dos64_usb_endpoint *ep = &interface->endpoints[e];
+
+        if(ep->type != 2) continue;
+
+        if(ep->address & 0x80)
+        {
+            if(!in) in = ep;
+        }
+        else
+            ntx++;
+    }
+
+    int slot = -1;
+
+    for(int i = 0; i < DEVICES_MAX && slot < 0; i++)
+        if(!devices[i]) slot = i;
+
+    rtl8xxxu *r = slot < 0 ? NULL : dos64k_alloc(sizeof(*r));
+
+    if(!r)
+    {
+        dos64k_log("rtl8xxxu: %s: %s", interface->name, slot < 0 ? "too many adapters" : "no memory");
+        return false;
+    }
+
+    r->usb     = usb;
+    r->product = id->name;
+    r->ntx     = ntx;
+    r->timer   = -1;
+
+    for(size_t i = 0; i + 1 < sizeof(r->name) && interface->name[i]; i++) r->name[i] = interface->name[i];
+
+    trace(r, "%04X:%04X, interface %u: %u endpoints, bulk IN %02X, %u bulk OUT", interface->vendor, interface->product,
+          interface->number, interface->endpoint_count, in ? in->address : 0, ntx);
+
+    if(!in || ntx == 0 || ntx > 3)
+    {
+        say(r, "%s: no bulk IN endpoint, or not 1 to 3 bulk OUT endpoints", id->name);
+        dos64k_free(r);
+        return false;
+    }
+
+    for(unsigned e = 0; e < interface->endpoint_count && e < 8; e++)
+        if(interface->endpoints[e].type == 2 && !dos64k_usb_configure_endpoint(usb, &interface->endpoints[e]))
+        {
+            say(r, "its endpoint %02X cannot be set up", interface->endpoints[e].address);
+            dos64k_free(r);
+            return false;
+        }
+
+    r->in         = in->address;
+    devices[slot] = r;
+    r->busy       = 1;
+
+    // A device that does not come up stays the driver's, idle, until it is unplugged: its listen, which the driver
+    // cannot stop, reaches it through its slot, which only its going empties.
+    if(!bring_up(r, (void *)&devices[slot]) && !r->dead)
+    {
+        r->listening = false;
+
+        if(r->timer >= 0) dos64k_timer_remove(r->timer);
+
+        r->timer = -1;
+        say(r, "not started: unplug it and plug it in again to try again");
+    }
+
+    leave(r);
+    return true;
+}
+
+static void rtl8xxxu_disconnect(void *context, dos64_usb_device *usb)
+{
+    (void)context;
+
+    for(int i = 0; i < DEVICES_MAX; i++)
+    {
+        rtl8xxxu *r = devices[i];
+
+        if(!r || r->usb != usb) continue;
+
+        devices[i]   = NULL;
+        r->gone      = true;
+        r->listening = false;
+
+        if(r->timer >= 0) dos64k_timer_remove(r->timer);
+
+        r->timer = -1;
+        say(r, "unplugged");
+
+        // Freed now, or when the deferred work that uses it ends.
+        r->dead = true;
+        r->busy++;
+        leave(r);
+    }
+}
+
+static const dos64_usb_driver rtl8xxxu_driver = {
+    .name       = "RTL8XXXU",
+    .probe      = rtl8xxxu_probe,
+    .disconnect = rtl8xxxu_disconnect,
+};
+
+static bool has_quiet(const char *arguments)
+{
+    for(const char *a = arguments; a && *a; a++)
+        if((a[0] == '/' || a[0] == '-') && (a[1] == 'Q' || a[1] == 'q')) return true;
+
+    return false;
+}
+
+/** Registers with the USB core and stays loaded: adapters are taken as they are plugged in, now or later. */
+int DriverEntry(const dos64_driver_info *info)
+{
+    // ABI 14 brought dos64k_vformat().
+    if(info->abi < 14)
+    {
+        dos64k_print("RTL8XXXU.SYS: needs a DOS64 kernel of driver ABI 14 or later; this one is of ABI %u", info->abi);
+        return -DOS64_E_NOT_SUPPORTED;
+    }
+
+    quiet = has_quiet(info->arguments);
+
+    int result = dos64k_usb_register(&rtl8xxxu_driver);
+
+    if(result < 0) return result;
+
+    if(!quiet) dos64k_print("RTL8XXXU.SYS: waiting for Realtek RTL8188CUS and RTL8192CU USB Wi-Fi adapters");
+
+    return 0;
+}
