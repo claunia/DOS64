@@ -160,6 +160,13 @@ bool bootmenu_choose(const char *text, size_t length, char *chosen, size_t size,
             break;
         }
 
+        // Told on the log too, so that whoever watches it, as the tests do, knows that the menu waits for a key.
+        if(menu.timeout >= 0)
+            klog("config", "the [%s] menu shows %u items, choosing %s in %d s", block, menu.count,
+                 menu.items[menu.default_item].name, menu.timeout);
+        else
+            klog("config", "the [%s] menu shows %u items, waiting for a key", block, menu.count);
+
         unsigned index = choose(&menu, keys, start);
 
         if(index == CHOSE_BYPASS)
