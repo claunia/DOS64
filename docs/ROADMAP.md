@@ -1438,7 +1438,7 @@ licenses.
       `WIFITEST JOIN` and `WIFITEST LEAVE`
 - [x] WPA2-Personal: the passphrase's PMK (PBKDF2), the 4-way handshake and the group key handshake (EAPOL-Key), CCMP
       in the layer, in software (D291)
-- [ ] CCMP in the device's hardware: `RTL8XXXU.SYS`'s keys in the chip's CAM (OpenBSD's `rtwn_set_key()`), through
+- [x] CCMP in the device's hardware: `RTL8XXXU.SYS`'s keys in the chip's CAM (OpenBSD's `rtwn_set_key()`), through
       ABI 15's `set_key` and `delete_key`, the CCMP header and MIC as the ABI describes them
 - [ ] 802.11n on a joined network: HT capabilities in the association request, HT rates (MCS 0 to 7, and 8 to 15 on
       two streams), QoS data and the network's EDCA parameters, rate adaptation (`RTL8XXXU.SYS`'s firmware's, its H2C
