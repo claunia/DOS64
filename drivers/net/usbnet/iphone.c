@@ -69,23 +69,25 @@ enum step
 /** Where an iPhone's pairing stands, as LIST tells it. */
 enum state
 {
-    STATE_STARTING,   ///< lockdown is being asked.
-    STATE_UNPAIRED,   ///< No record in \DOS64\LOCKDOWN.
-    STATE_PAIRED,     ///< A record there.
-    STATE_PAIRING,    ///< Keys being made, Pair sent.
-    STATE_TRUST,      ///< The iPhone asks its user whether to trust the computer.
-    STATE_LOCKED,     ///< It is locked with a passcode: it asks once unlocked.
-    STATE_DENIED,     ///< Its user did not trust the computer.
-    STATE_SAVE,       ///< Paired: the record waits for the program, RECORD.
-    STATE_UNPAIRING,  ///< Unpair sent.
-    STATE_FAILED,     ///< lockdown failed; error says why.
-    STATE_OPENING,    ///< StartSession sent, or its TLS shaking hands.
-    STATE_SESSION,    ///< The session is open: the iPhone tethers.
-    STATE_FORGOTTEN,  ///< The iPhone no longer knows the record's host: pair again.
+    STATE_STARTING,    ///< lockdown is being asked.
+    STATE_UNPAIRED,    ///< No record in \DOS64\LOCKDOWN.
+    STATE_PAIRED,      ///< A record there.
+    STATE_PAIRING,     ///< Keys being made, Pair sent.
+    STATE_TRUST,       ///< The iPhone asks its user whether to trust the computer.
+    STATE_LOCKED,      ///< It is locked with a passcode: it asks once unlocked.
+    STATE_DENIED,      ///< Its user did not trust the computer.
+    STATE_SAVE,        ///< Paired: the record waits for the program, RECORD.
+    STATE_UNPAIRING,   ///< Unpair sent.
+    STATE_FAILED,      ///< lockdown failed; error says why.
+    STATE_OPENING,     ///< StartSession sent, or its TLS shaking hands.
+    STATE_SESSION,     ///< The session is open: the iPhone tethers.
+    STATE_FORGOTTEN,   ///< The iPhone no longer knows the record's host: pair again.
+    STATE_VALIDATING,  ///< StartSession sent to check: then back to the state before, or forgotten.
 };
 
-static const char *const state_names[] = {"starting", "unpaired",  "paired", "pairing", "trust",   "locked",   "denied",
-                                          "save",     "unpairing", "failed", "opening", "session", "forgotten"};
+static const char *const state_names[] = {"starting", "unpaired", "paired",    "pairing",   "trust",
+                                          "locked",   "denied",   "save",      "unpairing", "failed",
+                                          "opening",  "session",  "forgotten", "validating"};
 
 /** A command of the program's, waiting for deferred work. */
 enum command
@@ -93,6 +95,7 @@ enum command
     COMMAND_NONE,
     COMMAND_PAIR,
     COMMAND_UNPAIR,
+    COMMAND_VALIDATE,
 };
 
 struct iphone
@@ -110,6 +113,10 @@ struct iphone
     usbmux_connection *connection;  ///< To lockdown.
     enum step          step;
     enum state         state;
+    enum state         validated_from;  ///< The state before VALIDATE, which it goes back to.
+    int                reconnects;      ///< Times lockdown closed the connection since a session opened.
+    usbmux_connection *check;           ///< VALIDATE's own connection to lockdown.
+    lockdown          *check_lockdown;  ///< And its messages.
     enum command       command;
     char               error[64];
     char               udid[48], device_name[64], version[16], wifi[32];
@@ -540,8 +547,11 @@ static void unpair_fields(plist_writer *w, void *context)
     plist_string(w, PROTOCOL);
 }
 
-/** Sends Unpair with the record in \DOS64\LOCKDOWN. */
-static void start_unpairing(struct iphone *p)
+/**
+ * Reads the iPhone's record in \DOS64\LOCKDOWN into p->record: its three certificates, the host's key, HostID and
+ * SystemBUID. False, the iPhone failed with the reason, when it cannot.
+ */
+static bool load_record(struct iphone *p)
 {
     plist_arena arena = {0};
     char       *text  = NULL, path[96];
@@ -552,32 +562,165 @@ static void start_unpairing(struct iphone *p)
 
     if(!p->record) p->record = dos64k_alloc(sizeof(*p->record));
 
-    size_t      n[3]   = {0};
-    const u8   *device = plist_get_data(root, "DeviceCertificate", &n[0]);
-    const u8   *host   = plist_get_data(root, "HostCertificate", &n[1]);
-    const u8   *rootc  = plist_get_data(root, "RootCertificate", &n[2]);
-    const char *id     = plist_get_string(root, "HostID");
-    const char *buid   = plist_get_string(root, "SystemBUID");
+    static const char *const keys[] = {"DeviceCertificate", "HostCertificate", "RootCertificate", "HostPrivateKey"};
+    size_t                   n[4]   = {0};
+    const u8                *data[4];
+    bool                     ok = p->record != NULL;
 
-    if(!p->record || !device || !host || !rootc || !id || !buid || n[0] >= PAIRING_PEM_MAX || n[1] >= PAIRING_PEM_MAX ||
-       n[2] >= PAIRING_PEM_MAX)
+    for(int i = 0; i < 4; i++)
+    {
+        data[i] = plist_get_data(root, keys[i], &n[i]);
+        ok      = ok && data[i] && n[i] < PAIRING_PEM_MAX;
+    }
+
+    const char *id   = plist_get_string(root, "HostID");
+    const char *buid = plist_get_string(root, "SystemBUID");
+
+    if(!ok || !id || !buid)
     {
         free_plist(&arena, text);
         fail(p, "the pairing record cannot be read");
-        return;
+        return false;
     }
 
     memset(p->record, 0, sizeof(*p->record));
-    memcpy(p->record->device_certificate, device, n[0]);
-    memcpy(p->record->host_certificate, host, n[1]);
-    memcpy(p->record->root_certificate, rootc, n[2]);
+    memcpy(p->record->device_certificate, data[0], n[0]);
+    memcpy(p->record->host_certificate, data[1], n[1]);
+    memcpy(p->record->root_certificate, data[2], n[2]);
+    memcpy(p->record->host_key, data[3], n[3]);
     set_text(p->record->host_id, sizeof(p->record->host_id), id);
     set_text(p->record->system_buid, sizeof(p->record->system_buid), buid);
     free_plist(&arena, text);
+    return true;
+}
+
+/** Sends Unpair with the record in \DOS64\LOCKDOWN. */
+static void start_unpairing(struct iphone *p)
+{
+    if(!load_record(p)) return;
 
     p->state = STATE_UNPAIRING;
 
     if(!lockdown_request(&p->lockdown, "Unpair", unpair_fields, p->record)) fail(p, "Unpair could not be sent");
+}
+
+static void start_session_fields(plist_writer *w, void *context);
+
+static void check_end(struct iphone *p)
+{
+    if(p->check) usbmux_close(p->check);
+
+    p->check = NULL;
+}
+
+static bool check_send(void *context, const uint8_t *data, uint32_t length)
+{
+    struct iphone *p = context;
+
+    return p->check && usbmux_send(p->check, data, length) == (int32_t)length;
+}
+
+/** StartSession's answer on VALIDATE's connection: whether the iPhone still knows the record's host. */
+static void check_answered(void *context, const char *request, const plist_node *reply, const char *error)
+{
+    struct iphone *p = context;
+
+    (void)request;
+    (void)reply;
+    check_end(p);
+
+    if(!error)
+        p->state = p->validated_from;
+    else if(same(error, "InvalidHostID"))
+    {
+        p->state = STATE_FORGOTTEN;
+        dos64k_log("%s: the iPhone no longer knows this computer: pair it again", p->name);
+    }
+    else
+    {
+        char why[64];
+
+        dos64k_format(why, sizeof(why), "StartSession failed: %s", error);
+        fail(p, why);
+    }
+}
+
+static void check_connected(void *context, usbmux_connection *c, bool accepted)
+{
+    struct iphone *p = context;
+
+    (void)c;
+
+    if(!accepted)
+    {
+        p->check = NULL;
+        fail(p, "lockdown refused the connection");
+        return;
+    }
+
+    if(!lockdown_request(p->check_lockdown, "StartSession", start_session_fields, p->record))
+    {
+        check_end(p);
+        fail(p, "StartSession could not be sent");
+    }
+}
+
+static void check_received(void *context, usbmux_connection *c, const uint8_t *data, uint32_t length)
+{
+    struct iphone *p = context;
+
+    (void)c;
+    lockdown_input(p->check_lockdown, data, length);
+}
+
+static void check_closed(void *context, usbmux_connection *c)
+{
+    struct iphone *p = context;
+
+    (void)c;
+    p->check = NULL;
+
+    if(p->state == STATE_VALIDATING) fail(p, "lockdown closed the connection");
+}
+
+/**
+ * Asks the iPhone whether it still trusts the record in \DOS64\LOCKDOWN: StartSession, as at each connection, on a
+ * connection of its own, closed at the answer, so that the open session is left alone. iOS 26 ends the connection
+ * that sends ValidatePair, and the session on it.
+ */
+static void start_validating(struct iphone *p)
+{
+    enum state was = p->state;
+
+    if(!load_record(p)) return;
+
+    if(!p->check_lockdown) p->check_lockdown = dos64k_alloc(sizeof(*p->check_lockdown));
+
+    if(!p->check_lockdown)
+    {
+        fail(p, "no memory to validate");
+        return;
+    }
+
+    lockdown_host host = {
+        .context  = p,
+        .send     = check_send,
+        .answered = check_answered,
+    };
+
+    usbmux_handler handler = {
+        .context   = p,
+        .connected = check_connected,
+        .received  = check_received,
+        .closed    = check_closed,
+    };
+
+    lockdown_init(p->check_lockdown, &host, "DOS64");
+    p->validated_from = was;
+    p->state          = STATE_VALIDATING;
+    p->check          = usbmux_connect(&p->mux, LOCKDOWN_PORT, &handler);
+
+    if(!p->check) fail(p, "no connection to lockdown could be opened");
 }
 
 static void start_session_fields(plist_writer *w, void *context)
@@ -593,34 +736,7 @@ static void start_session_fields(plist_writer *w, void *context)
 /** Reads the iPhone's record, and sends StartSession with its HostID and SystemBUID. */
 static void open_session(struct iphone *p)
 {
-    plist_arena arena = {0};
-    char       *text  = NULL, path[96];
-
-    record_path(p, path, sizeof(path));
-
-    plist_node *root = read_plist(path, &arena, &text);
-
-    if(!p->record) p->record = dos64k_alloc(sizeof(*p->record));
-
-    size_t      n[2]        = {0};
-    const u8   *certificate = plist_get_data(root, "HostCertificate", &n[0]);
-    const u8   *key         = plist_get_data(root, "HostPrivateKey", &n[1]);
-    const char *id          = plist_get_string(root, "HostID");
-    const char *buid        = plist_get_string(root, "SystemBUID");
-
-    if(!p->record || !certificate || !key || !id || !buid || n[0] >= PAIRING_PEM_MAX || n[1] >= PAIRING_PEM_MAX)
-    {
-        free_plist(&arena, text);
-        fail(p, "the pairing record cannot be read");
-        return;
-    }
-
-    memset(p->record, 0, sizeof(*p->record));
-    memcpy(p->record->host_certificate, certificate, n[0]);
-    memcpy(p->record->host_key, key, n[1]);
-    set_text(p->record->host_id, sizeof(p->record->host_id), id);
-    set_text(p->record->system_buid, sizeof(p->record->system_buid), buid);
-    free_plist(&arena, text);
+    if(!load_record(p)) return;
 
     p->state = STATE_OPENING;
 
@@ -807,7 +923,8 @@ static void received(void *context, usbmux_connection *c, const uint8_t *data, u
 
     if(iphone_tls_ready(p->tls) && p->state == STATE_OPENING)
     {
-        p->state = STATE_SESSION;
+        p->state      = STATE_SESSION;
+        p->reconnects = 0;
         dos64k_log("%s: session %s open", p->name, p->session_id);
     }
 
@@ -826,6 +943,8 @@ static void writable(void *context, usbmux_connection *c)
     if(!flush(p)) fail(p, "lockdown's request could not be sent");
 }
 
+static usbmux_handler lockdown_handler(struct iphone *p);
+
 static void closed(void *context, usbmux_connection *c)
 {
     struct iphone *p = context;
@@ -835,7 +954,41 @@ static void closed(void *context, usbmux_connection *c)
     p->unsent_at = p->unsent_end = 0;
     lockdown_reset(&p->lockdown);
     stop_retrying(p);
+
+    // The session's TLS went with the connection.
+    iphone_tls_stop(p->tls);
+    p->tls = NULL;
+
+    if(p->gone) return;
+
+    // A connection lockdown ended is opened again, and the session with it, as at each connection: three times at most
+    // until a session opens.
+    if(p->reconnects < 3)
+    {
+        usbmux_handler h = lockdown_handler(p);
+
+        p->reconnects++;
+        p->state      = STATE_STARTING;
+        p->connection = usbmux_connect(&p->mux, LOCKDOWN_PORT, &h);
+        dos64k_log("%s: lockdown closed the connection: connecting again", p->name);
+
+        if(p->connection) return;
+    }
+
     fail(p, "lockdown closed the connection");
+}
+
+static usbmux_handler lockdown_handler(struct iphone *p)
+{
+    usbmux_handler h = {
+        .context   = p,
+        .connected = connected,
+        .received  = received,
+        .writable  = writable,
+        .closed    = closed,
+    };
+
+    return h;
 }
 
 static void mux_ready(void *context, int version)
@@ -848,13 +1001,7 @@ static void mux_ready(void *context, int version)
         return;
     }
 
-    usbmux_handler h = {
-        .context   = p,
-        .connected = connected,
-        .received  = received,
-        .writable  = writable,
-        .closed    = closed,
-    };
+    usbmux_handler h = lockdown_handler(p);
 
     lockdown_host host = {
         .context  = p,
@@ -936,6 +1083,8 @@ static void do_command(struct iphone *p)
         start_pairing(p);
     else if(c == COMMAND_UNPAIR)
         start_unpairing(p);
+    else if(c == COMMAND_VALIDATE)
+        start_validating(p);
 }
 
 /** The program's command, in deferred work: left to the one that holds usbmux, when one does. */
@@ -1038,12 +1187,13 @@ static void run_line(const char *line)
         return;
     }
 
-    if(same(verb, "PAIR") || same(verb, "UNPAIR"))
+    if(same(verb, "PAIR") || same(verb, "UNPAIR") || same(verb, "VALIDATE"))
     {
         bool pair = same(verb, "PAIR");
 
         if(p->step != STEP_IDLE || p->command != COMMAND_NONE || p->state == STATE_PAIRING || p->state == STATE_TRUST ||
-           p->state == STATE_LOCKED || p->state == STATE_UNPAIRING || p->state == STATE_OPENING)
+           p->state == STATE_LOCKED || p->state == STATE_UNPAIRING || p->state == STATE_OPENING ||
+           p->state == STATE_VALIDATING)
         {
             respond("ERROR The iPhone is busy\r\n");
             return;
@@ -1055,7 +1205,7 @@ static void run_line(const char *line)
             return;
         }
 
-        p->command = pair ? COMMAND_PAIR : COMMAND_UNPAIR;
+        p->command = pair ? COMMAND_PAIR : same(verb, "UNPAIR") ? COMMAND_UNPAIR : COMMAND_VALIDATE;
 
         if(!dos64k_defer(run_command, p))
         {
@@ -1217,6 +1367,8 @@ static void free_iphone(void *context)
     struct iphone *p = context;
 
     iphone_tls_stop(p->tls);
+
+    if(p->check_lockdown) dos64k_free(p->check_lockdown);
 
     if(p->record) dos64k_free(p->record);
 

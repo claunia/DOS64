@@ -20,7 +20,8 @@
  * @file iphone.c
  * @brief IPHONE: lists the iPhones plugged in, and pairs this computer with one or forgets the pairing.
  *
- * IPHONE [PAIR [udid] | UNPAIR [udid]], as libimobiledevice's idevicepair pairs and unpairs. IPHETH.SYS does the
+ * IPHONE [PAIR [udid] | VALIDATE [udid] | UNPAIR [udid]], as libimobiledevice's idevicepair pairs, validates and
+ * unpairs. IPHETH.SYS does the
  * work and answers through its device IPHETH$: the program writes a command, reads the answer, and writes the pairing
  * record the driver makes in \DOS64\LOCKDOWN, where the driver reads it each time the iPhone is plugged in (D288).
  */
@@ -52,13 +53,15 @@ static void usage(void)
          "\n"
          "IPHONE\n"
          "IPHONE PAIR [udid]\n"
+         "IPHONE VALIDATE [udid]\n"
          "IPHONE UNPAIR [udid]\n"
          "\n"
-         "  PAIR    Pairs this computer with the iPhone, which asks whether to trust it,\n"
-         "          so that it shares its connection: Personal Hotspot by USB.\n"
-         "  UNPAIR  Forgets the pairing, on the iPhone and here.\n"
-         "  udid    The iPhone's UDID, as IPHONE lists it; needed when several are\n"
-         "          plugged in.\n"
+         "  PAIR      Pairs this computer with the iPhone, which asks whether to trust\n"
+         "            it, so that it shares its connection: Personal Hotspot by USB.\n"
+         "  VALIDATE  Checks that the iPhone still trusts this computer.\n"
+         "  UNPAIR    Forgets the pairing, on the iPhone and here.\n"
+         "  udid      The iPhone's UDID, as IPHONE lists it; needed when several are\n"
+         "            plugged in.\n"
          "\n"
          "IPHETH.SYS must be loaded.");
 }
@@ -370,22 +373,68 @@ static int unpair(const iphone *chosen)
     return 1;
 }
 
+static int validate(const iphone *chosen)
+{
+    char   command[96];
+    iphone p = *chosen;
+
+    snprintf(command, sizeof(command), "VALIDATE %s", p.udid);
+
+    if(!ask(command) || strncmp(answer, "OK", 2) != 0)
+    {
+        printf("%s", answer[0] ? answer + (strncmp(answer, "ERROR ", 6) ? 0 : 6) : "IPHETH.SYS did not answer\n");
+        return 1;
+    }
+
+    for(int waited = 0; waited < 60; waited++)
+    {
+        dos64_sleep(WAIT_MS);
+
+        if(!refresh(chosen->udid, &p))
+        {
+            puts("The iPhone was unplugged");
+            return 1;
+        }
+
+        if(!strcmp(p.state, "validating")) continue;
+
+        if(!strcmp(p.state, "failed"))
+        {
+            printf("Validating failed: %s\n", p.error);
+            return 1;
+        }
+
+        if(!strcmp(p.state, "forgotten"))
+        {
+            printf("%s no longer trusts this computer: pair it again with IPHONE PAIR\n", p.name);
+            return 1;
+        }
+
+        printf("%s trusts this computer\n", p.name);
+        return 0;
+    }
+
+    puts("The iPhone did not answer");
+    return 1;
+}
+
 static const char *describe(const char *state)
 {
     static const char *const names[][2] = {
-        { "starting",            "Starting"},
-        { "unpaired",          "Not paired"},
-        {   "paired",              "Paired"},
-        {  "pairing",             "Pairing"},
-        {    "trust",   "Waiting for Trust"},
-        {   "locked",              "Locked"},
-        {   "denied",         "Not trusted"},
-        {     "save",   "Paired, not saved"},
-        {"unpairing",           "Unpairing"},
-        {   "failed",              "Failed"},
-        {  "opening",          "Connecting"},
-        {  "session",   "Paired, connected"},
-        {"forgotten", "Forgotten by iPhone"},
+        {  "starting",            "Starting"},
+        {  "unpaired",          "Not paired"},
+        {    "paired",              "Paired"},
+        {   "pairing",             "Pairing"},
+        {     "trust",   "Waiting for Trust"},
+        {    "locked",              "Locked"},
+        {    "denied",         "Not trusted"},
+        {      "save",   "Paired, not saved"},
+        { "unpairing",           "Unpairing"},
+        {    "failed",              "Failed"},
+        {   "opening",          "Connecting"},
+        {   "session",   "Paired, connected"},
+        { "forgotten", "Forgotten by iPhone"},
+        {"validating",          "Validating"},
     };
 
     for(size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++)
@@ -419,10 +468,10 @@ int main(int argc, char **argv)
             return 0;
         }
 
-        printf("%-25s  %-8s  %-18s  %s\n", "UDID", "iOS", "Pairing", "Name");
+        printf("%-25s  %-8s  %-19s  %s\n", "UDID", "iOS", "Pairing", "Name");
 
         for(int i = 0; i < count; i++)
-            printf("%-25s  %-8s  %-18s  %s\n", phones[i].udid, phones[i].version, describe(phones[i].state),
+            printf("%-25s  %-8s  %-19s  %s\n", phones[i].udid, phones[i].version, describe(phones[i].state),
                    phones[i].name);
 
         return 0;
@@ -430,13 +479,13 @@ int main(int argc, char **argv)
 
     const char *udid = argc == 3 ? argv[2] : NULL;
 
-    if(!dos64_stricmp(argv[1], "PAIR") || !dos64_stricmp(argv[1], "UNPAIR"))
+    if(!dos64_stricmp(argv[1], "PAIR") || !dos64_stricmp(argv[1], "UNPAIR") || !dos64_stricmp(argv[1], "VALIDATE"))
     {
         const iphone *p = choose(phones, count, udid);
 
         if(!p) return 1;
 
-        return !dos64_stricmp(argv[1], "PAIR") ? pair(p) : unpair(p);
+        return !dos64_stricmp(argv[1], "PAIR") ? pair(p) : !dos64_stricmp(argv[1], "UNPAIR") ? unpair(p) : validate(p);
     }
 
     printf("Invalid parameter - %s\n", argv[1]);

@@ -6,13 +6,15 @@ only with a computer it trusts.
 
 IPHONE
 IPHONE PAIR [udid]
+IPHONE VALIDATE [udid]
 IPHONE UNPAIR [udid]
 
-  PAIR    Pairs this computer with the iPhone, which asks whether to trust it,
-          so that it shares its connection: Personal Hotspot by USB.
-  UNPAIR  Forgets the pairing, on the iPhone and here.
-  udid    The iPhone's UDID, as IPHONE lists it; needed when several are
-          plugged in.
+  PAIR      Pairs this computer with the iPhone, which asks whether to trust
+            it, so that it shares its connection: Personal Hotspot by USB.
+  VALIDATE  Checks that the iPhone still trusts this computer.
+  UNPAIR    Forgets the pairing, on the iPhone and here.
+  udid      The iPhone's UDID, as IPHONE lists it; needed when several are
+            plugged in.
 .page Notes
 IPHETH.SYS must be loaded: it does the work, and IPHONE asks it through
 its device IPHETH$.
@@ -28,11 +30,21 @@ minutes for the answer. The pairing record goes in \DOS64\LOCKDOWN, named
 after the iPhone's UDID, and \DOS64\LOCKDOWN\SYSTEM.PLIST keeps this
 computer's own identifier, the same for every iPhone it pairs with.
 
+IPHONE VALIDATE asks the iPhone whether it still knows this computer's
+pairing record. It says so, or that the iPhone has forgotten this computer,
+as an iPhone does when its user resets its Location & Privacy settings:
+pair it again then.
+
 IPHONE UNPAIR tells the iPhone to forget this computer, and deletes its
 pairing record. An iPhone also forgets a computer when its user resets its
 Location & Privacy settings: pair it again.
 
-Exit codes: 0 done, 1 an error, 2 an invalid parameter.
+Without a command, IPHONE lists each iPhone's pairing: Paired, connected
+once its session is open and it shares its connection; Forgotten by iPhone
+when it no longer knows this computer.
+
+Exit codes: 0 done, or trusted, 1 an error, or not trusted, 2 an invalid
+parameter.
 
 Related: <USBNET.SYS>, <NETDRIVERS>, <IPCONFIG>
 .page Examples
@@ -41,6 +53,9 @@ Related: <USBNET.SYS>, <NETDRIVERS>, <IPCONFIG>
 
   IPHONE PAIR
     Pairs this computer with the only iPhone plugged in.
+
+  IPHONE VALIDATE
+    Checks that the only iPhone plugged in still trusts this computer.
 
   IPHONE UNPAIR 00008140-000969093A84801C
     Forgets the pairing with that iPhone.

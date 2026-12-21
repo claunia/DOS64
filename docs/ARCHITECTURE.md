@@ -5292,3 +5292,9 @@ device's, and any other as a frame behind 2 bytes of padding, in receive slots o
 InvalidHostID has forgotten the computer, and is listed so until it is paired again. The iPhone's DNS server,
 172.20.10.1, answers DOS64's resolver as any other: it refused only example.com and www.example.com, whatever the
 query's shape, as its own resolver refuses them, while www.google.com, github.com and apple.com resolved.
+
+`IPHONE VALIDATE` asks whether the iPhone still trusts the record: IPHETH.SYS opens a second connection to lockdown and
+sends StartSession with the record, as at each connection, closing it at the answer, so that the session open on the
+first is left alone; InvalidHostID means the iPhone forgot the computer. ValidatePair is not used: iOS 26 ends the
+connection that sends it, and the session on it. A connection lockdown ends is opened again, and its session with it,
+three times at most until a session opens.
