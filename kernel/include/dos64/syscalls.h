@@ -475,7 +475,8 @@ extern "C"
  * (dos64_zone_time *, DOS64_CONVERT_*): a time in UTC and in local time in the zone, at the offset in force then
  * (D257). From UTC, or from local time: of an hour that repeats as summer time ends, the first, summer's, unless
  * DOS64_CONVERT_SECOND; of one that summer time skips, as if the time before went on. Local time is given back as the
- * zone tells it, the offset and whether it is summer time with it.
+ * zone tells it, the offset and whether it is summer time with it, and with DOS64_CONVERT_ABBREVIATION the
+ * abbreviation of the local time then; without it, the structure ends before its abbreviation.
  */
 #define DOS64_SYS_CONVERT_TIME 0x0508
 
@@ -493,9 +494,10 @@ extern "C"
 #define DOS64_WAKE_SET    1
 #define DOS64_WAKE_CANCEL 2
 
-#define DOS64_CONVERT_FROM_UTC   0x00  ///< dos64_zone_time.utc is given.
-#define DOS64_CONVERT_FROM_LOCAL 0x01  ///< dos64_zone_time.local is given.
-#define DOS64_CONVERT_SECOND     0x02  ///< From local time, the second of a repeated hour, standard time's.
+#define DOS64_CONVERT_FROM_UTC     0x00  ///< dos64_zone_time.utc is given.
+#define DOS64_CONVERT_FROM_LOCAL   0x01  ///< dos64_zone_time.local is given.
+#define DOS64_CONVERT_SECOND       0x02  ///< From local time, the second of a repeated hour, standard time's.
+#define DOS64_CONVERT_ABBREVIATION 0x04  ///< dos64_zone_time.abbreviation is given back too.
 
     // Group 0x06: devices.
 
@@ -2038,6 +2040,7 @@ extern "C"
         int32_t offset;  ///< Seconds east of UTC then: local = utc + offset.
         uint8_t summer;  ///< 1 when summer time is in force then.
         uint8_t reserved[3];
+        char    abbreviation[8];  ///< With DOS64_CONVERT_ABBREVIATION: the local time's then, as CET or CEST.
     } dos64_zone_time;
 
 #define DOS64_KEY_EVENT_RELEASED  0x01  ///< The key was released; else it was pressed.

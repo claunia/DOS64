@@ -107,12 +107,14 @@ static int64_t sys_convert_time(syscall_frame *frame)
     void           *at   = (void *)SYSCALL_ARG0(frame);
     uint64_t        how  = SYSCALL_ARG1(frame);
     const tz_zone  *zone = clock_zone();
-    dos64_zone_time time;
-    int64_t         r = user_read(&time, at, sizeof(time));
+    dos64_zone_time time = {0};
+    // Callers that do not ask for the abbreviation may have the structure without it.
+    size_t          size = how & DOS64_CONVERT_ABBREVIATION ? sizeof(time) : offsetof(dos64_zone_time, abbreviation);
+    int64_t         r    = user_read(&time, at, size);
 
     if(r < 0) return r;
 
-    if(how & ~(uint64_t)(DOS64_CONVERT_FROM_LOCAL | DOS64_CONVERT_SECOND))
+    if(how & ~(uint64_t)(DOS64_CONVERT_FROM_LOCAL | DOS64_CONVERT_SECOND | DOS64_CONVERT_ABBREVIATION))
         return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
 
     if(how & DOS64_CONVERT_FROM_LOCAL)
@@ -124,8 +126,10 @@ static int64_t sys_convert_time(syscall_frame *frame)
     time.offset = type.offset;
     time.summer = type.dst;
     base_memset(time.reserved, 0, sizeof(time.reserved));
+    base_memset(time.abbreviation, 0, sizeof(time.abbreviation));
+    base_strlcpy(time.abbreviation, type.abbreviation, sizeof(time.abbreviation));
 
-    return user_write(at, &time, sizeof(time));
+    return user_write(at, &time, size);
 }
 
 static int64_t sys_ticks(syscall_frame *frame)

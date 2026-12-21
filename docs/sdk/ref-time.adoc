@@ -152,7 +152,9 @@ The `dos64_convert_time` function gives a time in UTC and in local time, from ei
 force then, in the `dos64_zone_time` at `time`. With `DOS64_CONVERT_FROM_UTC` its `utc` is given, with
 `DOS64_CONVERT_FROM_LOCAL` its `local`, both in seconds since 1970. Of a local hour that repeats as summer time ends,
 the first is taken, unless `DOS64_CONVERT_SECOND` is added; of one that summer time skips, as if the time before went
-on. The offset and whether it is summer time come back with it.
+on. The offset and whether it is summer time come back with it, and with `DOS64_CONVERT_ABBREVIATION` the abbreviation
+of the local time then, as `CET` or `CEST`, in `abbreviation`; without it, `time` may be the structure without its
+abbreviation, as programs built before it have it.
 
 Returns::
 0.
