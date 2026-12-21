@@ -1,0 +1,351 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The C library's book: the entries of <time.h>.
+
+== Time Functions
+
+The functions of `<time.h>` give the time, in UTC and in local time in DOS64's zone, convert between them, and write
+them. The Locale, Time and Threads chapter tells how DOS64 keeps them.
+
+[.function]
+=== time
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <time.h>
+time_t time(time_t *timer);
+----
+
+Description::
+The `time` function gives the time now, in UTC, as the seconds since 1970-01-01T00:00:00Z, from DOS64's clock; it stores
+it in `*timer` too, when `timer` is not NULL. A `time_t` has 64 bits.
+
+Returns::
+The time.
+
+See Also::
+`localtime`, `gmtime`, `timespec_get`
+
+Standard::
+ISO C.
+
+[.function]
+=== timespec_get
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <time.h>
+int timespec_get(struct timespec *ts, int base);
+----
+
+Description::
+The `timespec_get` function gives a time of `base` in `*ts`, in seconds and nanoseconds: `TIME_UTC`, the time now in
+UTC, as `time` gives it, to the microsecond; and C23's `TIME_MONOTONIC`, the time since DOS64 started, which no change
+of the clock moves, and `TIME_ACTIVE` and `TIME_THREAD_ACTIVE`, the time since the program started.
+
+Returns::
+`base`, or 0 for a base that is none.
+
+See Also::
+`time`, `clock`
+
+Standard::
+ISO C, from C11; its bases but `TIME_UTC` from C23.
+
+[.function]
+=== clock
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <time.h>
+clock_t clock(void);
+----
+
+Description::
+The `clock` function gives the time the program has used, in units of `CLOCKS_PER_SEC`, 1000 a second. DOS64 runs one
+program at a time, so that it is the time since the program started, waiting for input included.
+
+Returns::
+The time, or `(clock_t)-1` when it does not fit.
+
+See Also::
+`timespec_get`, `difftime`
+
+Standard::
+ISO C.
+
+[.function]
+=== difftime
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <time.h>
+double difftime(time_t time1, time_t time0);
+----
+
+Description::
+The `difftime` function gives `time1` - `time0`, in seconds.
+
+Returns::
+The difference.
+
+See Also::
+`time`
+
+Standard::
+ISO C.
+
+[.function]
+=== localtime, localtime_r
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <time.h>
+struct tm *localtime(const time_t *timer);
+struct tm *localtime_r(const time_t *restrict timer,
+                       struct tm *restrict buf);
+----
+
+Description::
+The `localtime` function breaks the time `*timer` into a `struct tm` of local time, in DOS64's zone, the one `TZ=` names
+in `CONFIG.SYS`, at the offset in force at that time, summer time included; without `TZ=`, local time is UTC. It sets
+`tm_isdst` to 1 in summer time and 0 otherwise, and `tm_gmtoff` and `tm_zone`, which DOS64's `struct tm` has as Linux's
+does, to the offset east of UTC in seconds and the abbreviation, as `CEST`. `localtime` gives a structure of its own,
+which its next call and those of `gmtime` overwrite; `localtime_r` fills `buf`.
+
+Returns::
+The structure, or NULL for a time out of range.
+
+Errors::
+`EOVERFLOW` for a time out of range.
+
+See Also::
+`gmtime`, `mktime`, `strftime`
+
+Standard::
+ISO C; `localtime_r` from C23.
+
+[.function]
+=== gmtime, gmtime_r
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <time.h>
+struct tm *gmtime(const time_t *timer);
+struct tm *gmtime_r(const time_t *restrict timer,
+                    struct tm *restrict buf);
+----
+
+Description::
+The `gmtime` function breaks the time `*timer` into a `struct tm` in UTC, with `tm_isdst` 0, `tm_gmtoff` 0 and `tm_zone`
+`"GMT"`. `gmtime` gives a structure of its own, which its next call and those of `localtime` overwrite; `gmtime_r` fills
+`buf`.
+
+Returns::
+The structure, or NULL for a time out of range.
+
+Errors::
+`EOVERFLOW` for a time out of range.
+
+See Also::
+`localtime`, `strftime`
+
+Standard::
+ISO C; `gmtime_r` from C23.
+
+[.function]
+=== mktime
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <time.h>
+time_t mktime(struct tm *timeptr);
+----
+
+Description::
+The `mktime` function takes the fields of `*timeptr` as local time in DOS64's zone, and gives the time they are. Fields
+out of their ranges are carried, as a `tm_mday` of 32 into the next month, so that a program adds days and months by
+adding to the fields. In the hour that repeats as summer time ends, a `tm_isdst` of 0 chooses the second, standard
+time's, and any other the first; a time in the hour summer time skips is taken as if the hour before went on. It then
+sets every field as `localtime` does, `tm_wday` and `tm_yday` included.
+
+Returns::
+The time, or `(time_t)-1` when it is out of range.
+
+Errors::
+`EOVERFLOW` when the time is out of range.
+
+See Also::
+`localtime`, `time`
+
+Example::
++
+[source,c]
+----
+#include <stdio.h>
+#include <time.h>
+
+int main(void)
+{
+    time_t    now = time(NULL);
+    struct tm when;
+
+    localtime_r(&now, &when);
+    when.tm_mday += 100;
+    mktime(&when);
+    printf("In 100 days it will be %04d-%02d-%02d\n", when.tm_year + 1900,
+           when.tm_mon + 1, when.tm_mday);
+    return 0;
+}
+----
+
+Standard::
+ISO C.
+
+[.function]
+=== asctime, asctime_r, ctime, ctime_r
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <time.h>
+char *asctime(const struct tm *timeptr);
+char *asctime_r(const struct tm *timeptr, char *buf);
+char *ctime(const time_t *timer);
+char *ctime_r(const time_t *timer, char *buf);
+----
+
+Description::
+The `asctime` function writes the time `*timeptr` as a line of 26 bytes, its LF and terminating zero included, in
+English: `Sun Dec 21 09:30:00 2026`. `ctime` does so for the local time of `*timer`, as `asctime(localtime(timer))`.
+`asctime` and `ctime` give a string of their own, which their next call overwrites; `asctime_r` and `ctime_r` write to
+`buf`, of 26 bytes at least. A program that writes a date for people uses `strftime` instead.
+
+Returns::
+The string, or NULL for fields out of their ranges, or a year that does not fit.
+
+See Also::
+`strftime`, `localtime`
+
+Standard::
+ISO C; `asctime_r` and `ctime_r` from POSIX.
+
+[.function]
+=== strftime, strftime_l
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <time.h>
+size_t strftime(char *restrict s, size_t maxsize,
+                const char *restrict format,
+                const struct tm *restrict timeptr);
+size_t strftime_l(char *restrict s, size_t maxsize,
+                  const char *restrict format,
+                  const struct tm *restrict timeptr, locale_t locale);
+----
+
+Description::
++
+--
+The `strftime` function writes the time `*timeptr` into `s`, of `maxsize` bytes, as `format` says: its characters are
+copied but for its conversions, which begin with `%`. In the `"C"` locale, names are English:
+
+[cols="1,3,1,3",options="header"]
+|===
+|Conv. |Writes |Conv. |Writes
+
+|`%a`, `%A` |`Sun`, `Sunday` |`%b`, `%B` |`Dec`, `December`
+|`%d`, `%e` |The day, `05`, or `5` after a space |`%m` |The month, `01` to `12`
+|`%y`, `%Y` |The year, `26` or `2026` |`%C` |The century, `20`
+|`%H`, `%I` |The hour, `00` to `23`, `01` to `12` |`%p` |`AM` or `PM`
+|`%M`, `%S` |The minute, the second |`%j` |The day of the year, `001` to `366`
+|`%u`, `%w` |The weekday, 1 to 7 from Monday, 0 to 6 from Sunday |`%U`, `%W`, `%V` |The week of the year
+|`%G`, `%g` |The year of the week of `%V` |`%s` |The seconds since 1970
+|`%z` |The offset east of UTC, `+0100` |`%Z` |The zone's abbreviation, `CET`
+|`%c` |`%a %b %e %T %Y` |`%x`, `%D` |`%m/%d/%y`
+|`%X`, `%T` |`%H:%M:%S` |`%F` |`%Y-%m-%d`
+|`%R` |`%H:%M` |`%r` |`%I:%M:%S %p`
+|`%n`, `%t` |A line feed, a tab |`%%` |A `%`
+|===
+
+`%z` and `%Z` write what `localtime` and `mktime` set in `tm_gmtoff` and `tm_zone`, the zone's at that time, or UTC's
+for a time `gmtime` gave; a `tm_isdst` below 0 writes nothing. `strftime_l` takes the locale `locale`, which is the
+`"C"` locale.
+--
+
+Returns::
+The characters written, without the terminating zero, or 0 when they did not fit in `maxsize`.
+
+See Also::
+`localtime`, `asctime`
+
+Example::
++
+[source,c]
+----
+#include <stdio.h>
+#include <time.h>
+
+int main(void)
+{
+    time_t    moment = 1798018200;
+    char      text[64];
+    struct tm when;
+
+    gmtime_r(&moment, &when);
+    strftime(text, sizeof(text), "%A, %d %B %Y, %H:%M %Z", &when);
+    printf("%s\n", text);
+    return 0;
+}
+----
++
+produces the following:
++
+....
+Wednesday, 23 December 2026, 09:30 GMT
+....
+
+Standard::
+ISO C; `strftime_l` from POSIX.

@@ -1,0 +1,108 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The C library's book: the entries of <locale.h>.
+
+== Locale Functions
+
+The functions of `<locale.h>` choose the locale and describe it. The library has one, `"C"`: DOS64's country is read
+with DOS64's calls instead.
+
+[.function]
+=== setlocale
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <locale.h>
+char *setlocale(int category, const char *locale);
+----
+
+Description::
+The `setlocale` function chooses the locale of `category`, `LC_ALL` or one of `LC_COLLATE`, `LC_CTYPE`, `LC_MONETARY`,
+`LC_NUMERIC` and `LC_TIME`. The library has one locale, `"C"`, in which every program starts: `"C"` and `""`, the
+system's, choose it, and any other name is refused. A NULL `locale` asks which is chosen. DOS64's country and code page,
+as `COUNTRY=` sets them, are read with `dos64_get_country`.
+
+Returns::
+`"C"`, or NULL for a name that is not a locale.
+
+See Also::
+`localeconv`, `newlocale`, `dos64_get_country`
+
+Standard::
+ISO C.
+
+[.function]
+=== localeconv
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <locale.h>
+struct lconv *localeconv(void);
+----
+
+Description::
+The `localeconv` function describes how the locale writes numbers and money, in a `struct lconv`: in the `"C"` locale,
+the decimal point `"."`, and the other strings empty and the numbers `CHAR_MAX`, as there is no grouping and no
+currency. A program writes numbers in the user's country's way with the information `dos64_get_country` gives.
+
+Returns::
+The description, which the program must not change.
+
+See Also::
+`setlocale`, `dos64_get_country`
+
+Standard::
+ISO C.
+
+[.function]
+=== newlocale, duplocale, freelocale, uselocale
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <locale.h>
+locale_t newlocale(int category_mask, const char *locale,
+                   locale_t base);
+locale_t duplocale(locale_t locale);
+void freelocale(locale_t locale);
+locale_t uselocale(locale_t newloc);
+----
+
+Description::
+These functions make, copy, free and choose locale objects, which the `_l` functions take, as POSIX has them.
+`newlocale` makes the locale `locale` for the categories of `category_mask`, `LC_ALL_MASK` or the masks of the
+categories; as `setlocale`, it takes `"C"` and `""` alone. `duplocale` copies one, `freelocale` frees it, and
+`uselocale` chooses one for the thread, or with 0 only asks.
+
+Returns::
+`newlocale` and `duplocale`: the locale, or 0 for a name that is not one; `uselocale`: the locale chosen before.
+
+See Also::
+`setlocale`, `strtol_l`
+
+Standard::
+POSIX.

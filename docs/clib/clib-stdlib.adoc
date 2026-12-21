@@ -1,0 +1,769 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The C library's book: the entries of <stdlib.h> and <inttypes.h>.
+
+== General Utilities
+
+The functions of `<stdlib.h>` and `<inttypes.h>` end the program, allocate memory, read the environment, convert
+numbers, make pseudo-random numbers, sort and search, and do integer arithmetic.
+
+[.function]
+=== exit, quick_exit, _Exit
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdlib.h>
+_Noreturn void exit(int status);
+_Noreturn void quick_exit(int status);
+_Noreturn void _Exit(int status);
+----
+
+Description::
+These functions end the program with the exit code `status`, of which the program that ran it, as COMMAND.COM's
+`ERRORLEVEL`, gets the low 8 bits; `EXIT_SUCCESS` is 0 and `EXIT_FAILURE` 1. `exit` runs the functions `atexit`
+registered, the last first, and the destructors of the static objects of C{pp}, writes what the streams hold, and closes
+them. `quick_exit` runs the functions `at_quick_exit` registered and nothing else. `_Exit` ends the program at once. In
+each case DOS64 closes the files the program left open and frees its memory. Returning from `main` is `exit` with what
+`main` returned.
+
+See Also::
+`atexit`, `abort`
+
+Standard::
+ISO C; `quick_exit` from C11, `_Exit` from C99.
+
+[.function]
+=== abort
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdlib.h>
+_Noreturn void abort(void);
+----
+
+Description::
+The `abort` function ends the program at once, as a failed `assert` does: it writes `Abnormal program termination` to
+the standard error, and ends with the exit code 3, as DOS's C compilers did. Neither the functions `atexit` registered
+nor the streams' buffers are run or written. DOS64 has no signals, so that nothing catches it.
+
+See Also::
+`exit`, `assert`
+
+Standard::
+ISO C.
+
+[.function]
+=== atexit, at_quick_exit
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdlib.h>
+int atexit(void (*func)(void));
+int at_quick_exit(void (*func)(void));
+----
+
+Description::
+The `atexit` function registers `func` to be called when the program ends with `exit` or returns from `main`, and
+`at_quick_exit` when it ends with `quick_exit`; they are called the last registered first. A program registers as many
+as its memory holds, past the 32 ISO C asks for.
+
+Returns::
+0, or non-zero when there was no memory.
+
+See Also::
+`exit`, `quick_exit`
+
+Standard::
+ISO C; `at_quick_exit` from C11.
+
+[.function]
+=== malloc, calloc, realloc, free
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdlib.h>
+void *malloc(size_t size);
+void *calloc(size_t nmemb, size_t size);
+void *realloc(void *ptr, size_t size);
+void free(void *ptr);
+----
+
+Description::
+The `malloc` function allocates `size` bytes, aligned for any type, and `calloc` room for `nmemb` objects of `size`
+bytes, which it sets to zero. `realloc` changes the size of the memory `ptr` points to, moving it when it must, its
+contents kept up to the smaller size: a NULL `ptr` makes it `malloc`, and a `size` of 0 frees the memory and gives NULL.
+`free` frees memory they gave; NULL is nothing to free. The memory comes from DOS64, in blocks of 1 MiB that small
+requests share, and a block of its own for a large one; a program has all the memory DOS64 does not use, and what it
+allocates is freed when it ends.
+
+Returns::
+A pointer to the memory, or NULL when there was not enough.
+
+Errors::
+`ENOMEM` when there was not enough memory.
+
+See Also::
+`aligned_alloc`, `memalignment`, `free`
+
+Standard::
+ISO C.
+
+[.function]
+=== aligned_alloc, memalignment
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdlib.h>
+void *aligned_alloc(size_t alignment, size_t size);
+size_t memalignment(const void *p);
+----
+
+Description::
+The `aligned_alloc` function allocates `size` bytes at an address that is a multiple of `alignment`, a power of two, as
+SIMD data and page-aligned buffers need; `free` frees it. `memalignment` gives the alignment of the address `p`, the
+largest power of two it is a multiple of.
+
+Returns::
+`aligned_alloc`: a pointer to the memory, or NULL; `memalignment`: the alignment, or 0 for NULL.
+
+Errors::
+`ENOMEM` when there was not enough memory; `EINVAL` for an `alignment` that is not a power of two.
+
+See Also::
+`malloc`
+
+Standard::
+ISO C, from C11; `memalignment` from C2y.
+
+[.function]
+=== getenv
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdlib.h>
+char *getenv(const char *name);
+----
+
+Description::
+The `getenv` function gives the value of the environment variable `name`, as COMMAND.COM's SET and the program that ran
+the program left it. Names do not depend on case, as DOS's do not: `getenv("path")` gives the value of `PATH`. The
+program must not change the string; `dos64_setenv` changes the variable.
+
+Returns::
+The value, or NULL when there is no such variable.
+
+See Also::
+`dos64_setenv`
+
+Example::
++
+[source,c]
+----
+#include <stdio.h>
+#include <stdlib.h>
+
+int main(void)
+{
+    const char *temp = getenv("temp");
+
+    printf("Temporary files go in %s\n", temp ? temp : "C:\\");
+    return 0;
+}
+----
+
+Standard::
+ISO C.
+
+[.function]
+=== atoi, atol, atoll, atof
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdlib.h>
+int atoi(const char *nptr);
+long atol(const char *nptr);
+long long atoll(const char *nptr);
+double atof(const char *nptr);
+----
+
+Description::
+These functions convert the number at the beginning of the string `nptr`, as `strtol` and `strtod` do in base 10, but
+tell no error: a string with no number gives 0, and a number too large is undefined. A program that must know uses
+`strtol`. A `long` has 32 bits on DOS64.
+
+Returns::
+The number, or 0.
+
+See Also::
+`strtol`, `strtod`
+
+Standard::
+ISO C; `atoll` from C99.
+
+[.function]
+=== strtol, strtoll, strtoul, strtoull
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdlib.h>
+long strtol(const char *restrict nptr, char **restrict endptr,
+            int base);
+long long strtoll(const char *restrict nptr, char **restrict endptr,
+                  int base);
+unsigned long strtoul(const char *restrict nptr, char **restrict endptr,
+                      int base);
+unsigned long long strtoull(const char *restrict nptr,
+                            char **restrict endptr, int base);
+----
+
+Description::
+These functions convert the integer at the beginning of the string `nptr`. They skip white space, then take an optional
+sign and the digits of `base`, 2 to 36, letters standing for 10 to 35 without regard to case; with `base` 0, the number
+is decimal, octal after `0`, or hexadecimal after `0x`, as C writes it, and with 16 `0x` may begin it. They leave
+`*endptr`, when `endptr` is not NULL, at the first character after the number, or at `nptr` when there was none.
+`strtoul` and `strtoull` take a `-` and give the number negated as unsigned. A `long` has 32 bits on DOS64: a number of
+64 bits needs `strtoll`.
+
+Returns::
+The number; 0 when there was none; the largest or smallest value of the type when it does not fit.
+
+Errors::
+`ERANGE` when the number does not fit; `EINVAL` for a base that is none.
+
+See Also::
+`strtol_l`, `strtoimax`, `atoi`
+
+Example::
++
+[source,c]
+----
+#include <stdio.h>
+#include <stdlib.h>
+
+int main(void)
+{
+    const char *text = "0x1F 755 rest";
+    char       *end;
+    long        a = strtol(text, &end, 0);
+    long        b = strtol(end, &end, 8);
+
+    printf("%ld %ld \"%s\"\n", a, b, end);
+    return 0;
+}
+----
++
+produces the following:
++
+....
+31 493 " rest"
+....
+
+Standard::
+ISO C; `strtoll` and `strtoull` from C99.
+
+[.function]
+=== strtol_l, strtoll_l, strtoul_l, strtoull_l
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdlib.h>
+long strtol_l(const char *restrict nptr, char **restrict endptr,
+              int base, locale_t locale);
+long long strtoll_l(const char *restrict nptr, char **restrict endptr,
+                    int base, locale_t locale);
+unsigned long strtoul_l(const char *restrict nptr,
+                        char **restrict endptr, int base,
+                        locale_t locale);
+unsigned long long strtoull_l(const char *restrict nptr,
+                              char **restrict endptr, int base,
+                              locale_t locale);
+----
+
+Description::
+These functions are `strtol` and the others in the locale `locale`, which is the `"C"` locale, the library's only one:
+they convert as those do.
+
+Returns::
+As `strtol` and the others.
+
+Errors::
+As `strtol` and the others.
+
+See Also::
+`strtol`, `newlocale`
+
+Standard::
+POSIX.
+
+[.function]
+=== strtod, strtof, strtold
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdlib.h>
+double strtod(const char *restrict nptr, char **restrict endptr);
+float strtof(const char *restrict nptr, char **restrict endptr);
+long double strtold(const char *restrict nptr, char **restrict endptr);
+----
+
+Description::
+These functions convert the floating-point number at the beginning of the string `nptr`: after white space, an optional
+sign and a decimal number with an optional exponent, a hexadecimal one after `0x` with a binary exponent after `p`,
+`INF`, `INFINITY`, `NAN` or `NAN(...)`, without regard to case. The decimal point is `.`. They leave `*endptr`, when
+`endptr` is not NULL, after the number, or at `nptr` when there was none. They round as ISO C asks, correctly.
+
+Returns::
+The number; 0 when there was none; `HUGE_VAL`, `HUGE_VALF` or `HUGE_VALL` with its sign when it is too large; a number
+near 0 when it is too small.
+
+Errors::
+`ERANGE` when it is too large or too small.
+
+See Also::
+`strfromd`, `strtod_l`, `atof`
+
+Standard::
+ISO C; `strtof` and `strtold` from C99.
+
+[.function]
+=== strtod_l, strtof_l, strtold_l
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdlib.h>
+double strtod_l(const char *restrict nptr, char **restrict endptr,
+                locale_t locale);
+float strtof_l(const char *restrict nptr, char **restrict endptr,
+               locale_t locale);
+long double strtold_l(const char *restrict nptr, char **restrict endptr,
+                      locale_t locale);
+----
+
+Description::
+These functions are `strtod`, `strtof` and `strtold` in the locale `locale`, which is the `"C"` locale: they convert as
+those do.
+
+Returns::
+As `strtod` and the others.
+
+Errors::
+As `strtod` and the others.
+
+See Also::
+`strtod`
+
+Standard::
+POSIX.
+
+[.function]
+=== strfromd, strfromf, strfroml
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdlib.h>
+int strfromd(char *restrict s, size_t n, const char *restrict format,
+             double fp);
+int strfromf(char *restrict s, size_t n, const char *restrict format,
+             float fp);
+int strfroml(char *restrict s, size_t n, const char *restrict format,
+             long double fp);
+----
+
+Description::
+These functions write the floating-point number `fp` into the string `s`, of `n` bytes, as `snprintf` does with
+`format`, which holds one conversion alone: `%`, an optional precision, `.` and digits, and one of `a`, `A`, `e`, `E`,
+`f`, `F`, `g` and `G`; no flags, width nor length modifier.
+
+Returns::
+The characters the number takes, without the terminating zero, as `snprintf` gives.
+
+See Also::
+`snprintf`, `strtod`
+
+Standard::
+ISO C, from C23.
+
+[.function]
+=== rand, srand
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdlib.h>
+int rand(void);
+void srand(unsigned int seed);
+----
+
+Description::
+The `rand` function gives the next pseudo-random number of a sequence, from 0 to `RAND_MAX`, 2147483647; `srand` starts
+the sequence that `seed` names, and the program starts with the one of seed 1. The generator is xorshift64*, which
+repeats after 2^64^ - 1 numbers. A seed gives the same sequence each time, as a program that repeats a test wants; one
+that wants another each time takes its seed from the clock. The numbers are not for cryptography: a program that makes
+keys uses the processor's RDRAND or RDSEED, through mbedTLS.
+
+Returns::
+`rand`: the number.
+
+See Also::
+`time`
+
+Example::
++
+[source,c]
+----
+#include <stdio.h>
+#include <stdlib.h>
+#include <time.h>
+
+int main(void)
+{
+    srand((unsigned)time(NULL));
+    printf("Your dice: %d\n", rand() % 6 + 1);
+    return 0;
+}
+----
+
+Standard::
+ISO C.
+
+[.function]
+=== qsort
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdlib.h>
+void qsort(void *base, size_t nmemb, size_t size,
+           int (*compar)(const void *, const void *));
+----
+
+Description::
+The `qsort` function sorts the array `base` of `nmemb` objects of `size` bytes in the order `compar` gives, which is
+called with two of them and returns less than, equal to or greater than 0 as the first comes before, with or after the
+second. It is LLVM's introsort, a quicksort that turns to a heap sort when it goes badly, so that it takes `n log n`
+comparisons at most. It is not stable: objects that compare equal may change places.
+
+See Also::
+`bsearch`
+
+Example::
++
+[source,c]
+----
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static int by_name(const void *a, const void *b)
+{
+    return strcmp(*(const char *const *)a, *(const char *const *)b);
+}
+
+int main(void)
+{
+    const char *names[] = {"MOUSE", "EDIT", "FORMAT", "ATTRIB"};
+
+    qsort(names, 4, sizeof(names[0]), by_name);
+
+    for(int i = 0; i < 4; i++)
+        printf("%s\n", names[i]);
+
+    return 0;
+}
+----
++
+produces the following:
++
+....
+ATTRIB
+EDIT
+FORMAT
+MOUSE
+....
+
+Standard::
+ISO C.
+
+[.function]
+=== bsearch
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdlib.h>
+void *bsearch(const void *key, const void *base, size_t nmemb,
+              size_t size, int (*compar)(const void *, const void *));
+----
+
+Description::
+The `bsearch` function looks for an object equal to `key` in the array `base` of `nmemb` objects of `size` bytes, which
+`compar` orders as `qsort` takes it, by halving the array: it must be sorted in that order. `compar` is called with
+`key` first.
+
+Returns::
+A pointer to an object equal to `key`, any of them when several are, or NULL when there is none.
+
+See Also::
+`qsort`
+
+Standard::
+ISO C.
+
+[.function]
+=== abs, labs, llabs
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdlib.h>
+int abs(int j);
+long labs(long j);
+long long llabs(long long j);
+----
+
+Description::
+These functions give the absolute value of `j`. That of the type's most negative value does not fit, and is undefined.
+
+Returns::
+The absolute value.
+
+See Also::
+`imaxabs`, `div`, `fabs`
+
+Standard::
+ISO C; `llabs` from C99.
+
+[.function]
+=== div, ldiv, lldiv
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdlib.h>
+div_t div(int numer, int denom);
+ldiv_t ldiv(long numer, long denom);
+lldiv_t lldiv(long long numer, long long denom);
+----
+
+Description::
+These functions divide `numer` by `denom`, and give the quotient, rounded toward zero, in the structure's `quot`, and
+the remainder, of the sign of `numer`, in its `rem`: one division for both.
+
+Returns::
+The quotient and the remainder.
+
+See Also::
+`abs`, `imaxdiv`
+
+Example::
++
+[source,c]
+----
+#include <stdio.h>
+#include <stdlib.h>
+
+int main(void)
+{
+    div_t time = div(4000, 60);
+
+    printf("%d minutes and %d seconds\n", time.quot, time.rem);
+    return 0;
+}
+----
++
+produces the following:
++
+....
+66 minutes and 40 seconds
+....
+
+Standard::
+ISO C; `lldiv` from C99.
+
+[.function]
+=== mblen, mbtowc, wctomb
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdlib.h>
+int mblen(const char *s, size_t n);
+int mbtowc(wchar_t *restrict pwc, const char *restrict s, size_t n);
+int wctomb(char *s, wchar_t wc);
+----
+
+Description::
+The `mblen` function measures the UTF-8 character at `s`, of which it looks at `n` bytes at most; `mbtowc` converts it
+to a wide character in `*pwc`, when `pwc` is not NULL; `wctomb` converts the wide character `wc` to UTF-8 at `s`, which
+has room for `MB_LEN_MAX` bytes, 4. They keep their conversion state between calls, which a NULL `s` puts back at its
+start: `mbrlen`, `mbrtowc` and `wcrtomb` take one of the program's instead.
+
+Returns::
+The bytes of the character, 0 for the terminating zero, or -1 when they are not UTF-8; with a NULL `s`, 0, as UTF-8 has
+no shift states.
+
+Errors::
+`EILSEQ` when the bytes are not UTF-8, or `wc` is not Unicode.
+
+See Also::
+`mbrtowc`, `wcrtomb`
+
+Standard::
+ISO C.
+
+[.function]
+=== mbstowcs, wcstombs
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <stdlib.h>
+size_t mbstowcs(wchar_t *restrict pwcs, const char *restrict s,
+                size_t n);
+size_t wcstombs(char *restrict s, const wchar_t *restrict pwcs,
+                size_t n);
+----
+
+Description::
+The `mbstowcs` function converts the UTF-8 string `s` to a wide string in `pwcs`, of room for `n` wide characters, and
+`wcstombs` the wide string `pwcs` to UTF-8 in `s`, of `n` bytes; each writes the terminating zero when it fits. With a
+NULL destination, they measure.
+
+Returns::
+The wide characters or bytes written, without the terminating zero, or `(size_t)-1` when the string cannot be converted.
+
+Errors::
+`EILSEQ` when the string cannot be converted.
+
+See Also::
+`mbsrtowcs`, `wcsrtombs`
+
+Standard::
+ISO C.
+
+[.function]
+=== imaxabs, imaxdiv
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <inttypes.h>
+intmax_t imaxabs(intmax_t j);
+imaxdiv_t imaxdiv(intmax_t numer, intmax_t denom);
+----
+
+Description::
+The `imaxabs` and `imaxdiv` functions are `abs` and `div` for `intmax_t`, which has 64 bits on DOS64.
+
+Returns::
+The absolute value; the quotient and the remainder.
+
+See Also::
+`abs`, `div`
+
+Standard::
+ISO C, from C99.
+
+[.function]
+=== strtoimax, strtoumax, wcstoimax, wcstoumax
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <inttypes.h>
+intmax_t strtoimax(const char *restrict nptr, char **restrict endptr,
+                   int base);
+uintmax_t strtoumax(const char *restrict nptr, char **restrict endptr,
+                    int base);
+intmax_t wcstoimax(const wchar_t *restrict nptr,
+                   wchar_t **restrict endptr, int base);
+uintmax_t wcstoumax(const wchar_t *restrict nptr,
+                    wchar_t **restrict endptr, int base);
+----
+
+Description::
+These functions are `strtoll`, `strtoull`, `wcstoll` and `wcstoull` for `intmax_t` and `uintmax_t`, which have 64 bits
+on DOS64. `<inttypes.h>` also gives the formats of `printf` and `scanf` for the types of `<stdint.h>`, as `PRId64` and
+`SCNu32`, which a program uses where the width of `long` differs, as it does between DOS64 and Linux.
+
+Returns::
+As `strtoll` and the others.
+
+Errors::
+As `strtoll` and the others.
+
+See Also::
+`strtol`, `wcstol`
+
+Standard::
+ISO C, from C99.

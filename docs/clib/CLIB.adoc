@@ -71,3 +71,15 @@ include::clib-stdio.adoc[]
 include::clib-dos64stdio.adoc[]
 
 include::clib-wstream.adoc[]
+
+include::clib-stdlib.adoc[]
+
+include::clib-dos64stdlib.adoc[]
+
+include::clib-locale.adoc[]
+
+include::clib-time.adoc[]
+
+include::clib-diag.adoc[]
+
+include::clib-threads.adoc[]

@@ -1,0 +1,140 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The C library's book: the entries of <errno.h>, <assert.h> and <setjmp.h>.
+
+== Errors, Assertions and Jumps
+
+`<errno.h>` gives the number of the last error, `<assert.h>` checks what a program takes for true, and `<setjmp.h>`
+leaves deep calls at once.
+
+[.function]
+=== errno
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <errno.h>
+extern int errno;
+----
+
+Description::
+`errno` is the number of the last error a function of the library met, one of the values of `<errno.h>`, which the
+library's functions that fail set as their entries say; no function sets it to 0, so that a program that wants to know
+whether a call failed sets it to 0 first. It is a modifiable `int` of the thread's own: each of the program's threads
+has its own. Its values are Linux's, with Linux's messages; the Errors chapter lists them and the DOS64 errors that give
+them.
+
+See Also::
+`strerror`, `perror`, `dos64_to_errno`
+
+Standard::
+ISO C.
+
+[.function]
+=== assert
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <assert.h>
+void assert(scalar expression);
+----
+
+Description::
+The `assert` macro checks that `expression` is true. When it is false, it writes to the standard error the file, the
+line, the expression and the function, as `MAIN.C:42: Assertion failed: 'count > 0' in function: 'main'`, and ends the
+program as `abort` does, with the exit code 3. With `NDEBUG` defined before `<assert.h>` is included, as a release build
+defines it, it is nothing, and `expression` is not evaluated: it must not do what the program needs.
+
+See Also::
+`abort`
+
+Standard::
+ISO C.
+
+[.function]
+=== setjmp, longjmp
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <setjmp.h>
+int setjmp(jmp_buf env);
+_Noreturn void longjmp(jmp_buf env, int val);
+----
+
+Description::
+The `setjmp` macro saves where the program is, its registers and its stack, in `env`; `longjmp` goes back there from a
+function that the caller of `setjmp` called, as an error handler leaves deep calls at once, and `setjmp` returns again,
+with `val`, or 1 when `val` is 0. The function that called `setjmp` must not have returned. The local variables it
+changed since are undefined unless they are `volatile`. DOS64 saves what the Microsoft x64 calling convention keeps:
+RBX, RBP, RDI, RSI, R12 to R15, XMM6 to XMM15, the stack and the floating-point control words. C{pp} code uses
+exceptions instead, as `longjmp` runs no destructors.
+
+Returns::
+`setjmp`: 0 when it saves, and `val` when `longjmp` comes back.
+
+Example::
++
+[source,c]
+----
+#include <setjmp.h>
+#include <stdio.h>
+
+static jmp_buf on_error;
+
+static void parse(const char *text)
+{
+    if(!*text)
+        longjmp(on_error, 2);
+
+    printf("Parsed \"%s\"\n", text);
+}
+
+int main(void)
+{
+    int error = setjmp(on_error);
+
+    if(error)
+    {
+        printf("Error %d\n", error);
+        return 1;
+    }
+
+    parse("FILES=40");
+    parse("");
+    return 0;
+}
+----
++
+produces the following:
++
+....
+Parsed "FILES=40"
+Error 2
+....
+
+Standard::
+ISO C.

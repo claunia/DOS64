@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The C library's book: the entry of <dos64/stdlib.h>.
+
+== DOS64 Environment Function
+
+The function of `<dos64/stdlib.h>` is DOS64's addition to the environment, which ISO C does not have.
+
+[.function]
+=== dos64_setenv
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/stdlib.h>
+int dos64_setenv(const char *name, const char *value);
+----
+
+Description::
+The `dos64_setenv` function sets the environment variable `name` to `value`, or removes it when `value` is NULL, as
+COMMAND.COM's SET does for the commands it runs: ISO C reads the environment but has no way to change it, and POSIX's
+`setenv` is not DOS64's. Names do not depend on case: the variable is set under the name as written, and every other
+spelling of it goes. What it sets is what `getenv` gives afterwards, and what the programs the program runs get; the
+strings `getenv` gave before stay valid.
+
+Returns::
+0, or -1 on an error.
+
+Errors::
+`EINVAL` for an empty name, or one with `=`; `ENOMEM` when there was no memory.
+
+See Also::
+`getenv`, `dos64_exec`
+
+Example::
++
+[source,c]
+----
+#include <stdio.h>
+#include <stdlib.h>
+#include <dos64/stdlib.h>
+
+int main(void)
+{
+    dos64_setenv("Greeting", "Hello");
+    printf("%s\n", getenv("GREETING"));
+    return 0;
+}
+----
+
+Standard::
+DOS64.

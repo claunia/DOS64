@@ -24,7 +24,8 @@
  * libc.src.<header>.<function>, or libc.src.<header>.dos64.<function> for DOS64's own; those whose names begin with
  * two underscores are the compiler's and are left out. An entry is a section with the role "function" in docs/clib,
  * its title the names it describes, separated by commas. Every entry point has an entry or a line in
- * docs/clib/pending.txt, not both, and every entry and line names an entry point.
+ * docs/clib/pending.txt, not both, and every entry and line names an entry point, or a macro of the few that have an
+ * entry, as assert.
  */
 
 #include <gtest/gtest.h>
@@ -60,6 +61,9 @@ std::set<std::string> entry_points()
 
     return names;
 }
+
+/** The library's macros that have an entry of their own, as functions do, though they are no entry points. */
+const std::set<std::string> macros = {"assert"};
 
 /** The names of the entries: the title after each [.function] line. */
 std::multiset<std::string> documented()
@@ -144,7 +148,8 @@ TEST(ClibReference, EveryEntryPointHasAnEntryOrIsPending)
 
     for(const auto &name : entries)
     {
-        EXPECT_TRUE(functions.count(name)) << "the entry " << name << " is not an entry point of the C library";
+        EXPECT_TRUE(functions.count(name) || macros.count(name))
+            << "the entry " << name << " is not an entry point of the C library";
         EXPECT_EQ(entries.count(name), 1u) << name << " has more than one entry";
     }
 }

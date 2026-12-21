@@ -1,0 +1,420 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The C library's book: the entries of <threads.h>.
+
+== Thread Functions
+
+The functions of `<threads.h>` are C11's threads, which DOS64 gives as cooperative threads of the program: they run one
+at a time, each until it waits, as the Locale, Time and Threads chapter tells. Programs written for threads that run at
+once work on them, as long as a thread that works long without waiting calls `thrd_yield`.
+
+[.function]
+=== thrd_create
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <threads.h>
+int thrd_create(thrd_t *thr, thrd_start_t func, void *arg);
+----
+
+Description::
+The `thrd_create` function makes a thread that runs `func(arg)`, and gives it in `*thr`. DOS64's threads are
+cooperative: the new thread runs when the one running waits, and each runs until it waits, for a mutex, a condition,
+another thread, `call_once`, `thrd_sleep` or `thrd_yield`; nothing interrupts it. Each has a stack of 1 MiB, and its own
+`errno`. The thread ends when `func` returns, or calls `thrd_exit`, its result being what it returned.
+
+Returns::
+`thrd_success`, or `thrd_nomem` when there was no memory for it.
+
+See Also::
+`thrd_join`, `thrd_exit`, `thrd_yield`
+
+Example::
++
+[source,c]
+----
+#include <stdio.h>
+#include <threads.h>
+
+static int count_to(void *limit)
+{
+    int sum = 0;
+
+    for(int i = 1; i <= *(int *)limit; i++)
+    {
+        sum += i;
+        thrd_yield();
+    }
+
+    return sum;
+}
+
+int main(void)
+{
+    int    limits[3] = {10, 100, 1000};
+    thrd_t threads[3];
+
+    for(int i = 0; i < 3; i++)
+        thrd_create(&threads[i], count_to, &limits[i]);
+
+    for(int i = 0; i < 3; i++)
+    {
+        int sum;
+
+        thrd_join(threads[i], &sum);
+        printf("1 to %d: %d\n", limits[i], sum);
+    }
+
+    return 0;
+}
+----
++
+produces the following:
++
+....
+1 to 10: 55
+1 to 100: 5050
+1 to 1000: 500500
+....
+
+Standard::
+ISO C, from C11.
+
+[.function]
+=== thrd_current, thrd_equal
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <threads.h>
+thrd_t thrd_current(void);
+int thrd_equal(thrd_t thr0, thrd_t thr1);
+----
+
+Description::
+The `thrd_current` function gives the thread that calls it, and `thrd_equal` tells whether `thr0` and `thr1` are the
+same thread.
+
+Returns::
+`thrd_current`: the thread; `thrd_equal`: non-zero when they are the same.
+
+See Also::
+`thrd_create`
+
+Standard::
+ISO C, from C11.
+
+[.function]
+=== thrd_join, thrd_detach
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <threads.h>
+int thrd_join(thrd_t thr, int *res);
+int thrd_detach(thrd_t thr);
+----
+
+Description::
+The `thrd_join` function waits for the thread `thr` to end, and gives its result in `*res`, when `res` is not NULL.
+`thrd_detach` lets `thr` end without being joined, its memory freed as it ends. A thread is joined or detached once.
+When the program ends, its threads end with it.
+
+Returns::
+`thrd_success`, or `thrd_error` for a thread that is detached, or the caller itself.
+
+See Also::
+`thrd_create`, `thrd_exit`
+
+Standard::
+ISO C, from C11.
+
+[.function]
+=== thrd_exit
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <threads.h>
+_Noreturn void thrd_exit(int res);
+----
+
+Description::
+The `thrd_exit` function ends the thread that calls it, with the result `res`, after calling the destructors of its
+thread-specific storage. Called by the program's first thread, the one that ran `main`, it ends the program, as
+`exit(0)` does.
+
+See Also::
+`thrd_join`, `tss_create`
+
+Standard::
+ISO C, from C11.
+
+[.function]
+=== thrd_sleep, thrd_yield
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <threads.h>
+int thrd_sleep(const struct timespec *duration,
+               struct timespec *remaining);
+void thrd_yield(void);
+----
+
+Description::
+The `thrd_sleep` function waits `*duration`, rounded up to the millisecond, letting the program's other threads run;
+when every thread of the program waits, DOS64 lets the processor rest. Nothing interrupts it, so that `*remaining`, when
+`remaining` is not NULL, is set to 0. `thrd_yield` lets the other threads that can go on run, and comes back when its
+turn comes again: a thread that works long without waiting calls it, so that the others are not held up.
+
+Returns::
+`thrd_sleep`: 0, or a negative value for a `duration` that is none.
+
+See Also::
+`thrd_create`, `dos64_sleep`
+
+Standard::
+ISO C, from C11.
+
+[.function]
+=== mtx_init, mtx_destroy
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <threads.h>
+int mtx_init(mtx_t *mtx, int type);
+void mtx_destroy(mtx_t *mtx);
+----
+
+Description::
+The `mtx_init` function makes the mutex `mtx`, of `type` `mtx_plain`, or `mtx_timed` for `mtx_timedlock`, either with
+`mtx_recursive` added so that the thread that holds it may lock it again, as many times as it unlocks it. `mtx_destroy`
+frees it, when no thread holds it. Threads that are cooperative need no lock for what they do between their waits: a
+mutex keeps a resource across them.
+
+Returns::
+`mtx_init`: `thrd_success`.
+
+See Also::
+`mtx_lock`, `cnd_wait`
+
+Standard::
+ISO C, from C11.
+
+[.function]
+=== mtx_lock, mtx_trylock, mtx_timedlock, mtx_unlock
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <threads.h>
+int mtx_lock(mtx_t *mtx);
+int mtx_trylock(mtx_t *mtx);
+int mtx_timedlock(mtx_t *restrict mtx,
+                  const struct timespec *restrict ts);
+int mtx_unlock(mtx_t *mtx);
+----
+
+Description::
+The `mtx_lock` function locks the mutex `mtx`, waiting while another thread holds it. `mtx_trylock` locks it only if it
+is free, and `mtx_timedlock` waits until the time `*ts`, in UTC as `timespec_get` with `TIME_UTC` gives it. `mtx_unlock`
+unlocks it, and lets a thread that waits for it go on. When every thread of the program waits without a time limit, none
+can go on again, and DOS64 aborts the program, as it would hang.
+
+Returns::
+`thrd_success`; `thrd_busy` from `mtx_trylock` for a mutex held; `thrd_timedout` from `mtx_timedlock` when the time
+came; `thrd_error` on an error.
+
+See Also::
+`mtx_init`, `cnd_wait`
+
+Standard::
+ISO C, from C11.
+
+[.function]
+=== cnd_init, cnd_destroy
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <threads.h>
+int cnd_init(cnd_t *cond);
+void cnd_destroy(cnd_t *cond);
+----
+
+Description::
+The `cnd_init` function makes the condition variable `cond`, which threads wait on until another signals it, and
+`cnd_destroy` frees it, when no thread waits on it.
+
+Returns::
+`cnd_init`: `thrd_success`.
+
+See Also::
+`cnd_wait`, `cnd_signal`
+
+Standard::
+ISO C, from C11.
+
+[.function]
+=== cnd_signal, cnd_broadcast
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <threads.h>
+int cnd_signal(cnd_t *cond);
+int cnd_broadcast(cnd_t *cond);
+----
+
+Description::
+The `cnd_signal` function lets one thread that waits on `cond` go on, and `cnd_broadcast` every one; each then locks its
+mutex again before its wait returns.
+
+Returns::
+`thrd_success`.
+
+See Also::
+`cnd_wait`
+
+Standard::
+ISO C, from C11.
+
+[.function]
+=== cnd_wait, cnd_timedwait
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <threads.h>
+int cnd_wait(cnd_t *cond, mtx_t *mtx);
+int cnd_timedwait(cnd_t *restrict cond, mtx_t *restrict mtx,
+                  const struct timespec *restrict ts);
+----
+
+Description::
+The `cnd_wait` function unlocks the mutex `mtx`, which the thread holds, waits until `cond` is signalled, and locks
+`mtx` again; `cnd_timedwait` waits until the time `*ts` at most, in UTC as `timespec_get` with `TIME_UTC` gives it. A
+thread checks again what it waited for when the wait returns, in a loop.
+
+Returns::
+`thrd_success`; `thrd_timedout` when the time came; `thrd_error` on an error.
+
+See Also::
+`cnd_signal`, `mtx_lock`
+
+Standard::
+ISO C, from C11.
+
+[.function]
+=== call_once
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <threads.h>
+void call_once(once_flag *flag, void (*func)(void));
+----
+
+Description::
+The `call_once` function calls `func` the first time it is called with `flag`, which `ONCE_FLAG_INIT` began, and not
+again: the threads that call it meanwhile wait until `func` has returned.
+
+See Also::
+`thrd_create`
+
+Standard::
+ISO C, from C11.
+
+[.function]
+=== tss_create, tss_delete
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <threads.h>
+int tss_create(tss_t *key, tss_dtor_t dtor);
+void tss_delete(tss_t key);
+----
+
+Description::
+The `tss_create` function makes a key of thread-specific storage, a pointer each thread has its own value of, NULL at
+first, and gives it in `*key`; `dtor`, when it is not NULL, is called with a thread's value when it ends with one. A
+program has 128 keys. `tss_delete` frees a key, without calling its destructor. Thread-local variables, `thread_local`,
+are the program's on DOS64, shared by its threads: a value of each thread's own is kept here.
+
+Returns::
+`tss_create`: `thrd_success`, or `thrd_error` when the keys are used up.
+
+See Also::
+`tss_get`, `thrd_exit`
+
+Standard::
+ISO C, from C11.
+
+[.function]
+=== tss_get, tss_set
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <threads.h>
+void *tss_get(tss_t key);
+int tss_set(tss_t key, void *val);
+----
+
+Description::
+The `tss_get` function gives the value of `key` of the thread that calls it, and `tss_set` sets it to `val`.
+
+Returns::
+`tss_get`: the value, NULL when it was not set; `tss_set`: `thrd_success`, or `thrd_error` for a key that is none.
+
+See Also::
+`tss_create`
+
+Standard::
+ISO C, from C11.
