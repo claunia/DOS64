@@ -22,7 +22,8 @@
  *
  * A socket belongs to the program that made it, and is closed when the program ends. Calls wait in kernel_wait(), so
  * the stack and the drivers run meanwhile, until they can be done, the socket's timeout passes, or Ctrl-C is pressed.
- * A UDP socket keeps up to 16 KiB of datagrams that have not been read; those that come when it is full are dropped.
+ * A UDP socket keeps up to 256 KiB of datagrams that have not been read, some 170 of the largest; those that come when
+ * it is full are dropped, and counted.
  */
 
 #include <base/string.h>
@@ -38,7 +39,7 @@
 #include "sockets.h"
 
 #define SOCKETS       64
-#define UDP_QUEUE     16384
+#define UDP_QUEUE     262144
 #define DATAGRAM_MAX  1472
 #define RECORD_HEADER 8  ///< Before each queued datagram: its address, port and length.
 #define WAIT_FOREVER  0xFFFFFFFFu
@@ -160,11 +161,29 @@ static bool stream_writable(ksocket *k)
 
 static bool datagram_waiting(ksocket *k) { return k->length > 0; }
 
+/** Copies @p size bytes into a UDP socket's queue, a ring, at @p offset from its head. */
+static void queue_write(ksocket *k, uint32_t offset, const uint8_t *in, size_t size)
+{
+    uint32_t at    = (k->head + offset) % UDP_QUEUE;
+    size_t   first = UDP_QUEUE - at < size ? UDP_QUEUE - at : size;
+
+    base_memcpy(k->queue + at, in, first);
+    base_memcpy(k->queue, in + first, size - first);
+}
+
+/** Copies @p size bytes out of it. */
+static void queue_read(const ksocket *k, uint32_t offset, uint8_t *out, size_t size)
+{
+    uint32_t at    = (k->head + offset) % UDP_QUEUE;
+    size_t   first = UDP_QUEUE - at < size ? UDP_QUEUE - at : size;
+
+    base_memcpy(out, k->queue + at, first);
+    base_memcpy(out + first, k->queue, size - first);
+}
+
 /** Queues a datagram for a UDP socket. */
 static void udp_handler(net_stack *s, void *context, const net_udp_datagram *d)
 {
-    (void)s;
-
     ksocket *k = context;
 
     if(!k->used || !k->queue || d->length > DATAGRAM_MAX) return;
@@ -174,17 +193,19 @@ static void udp_handler(net_stack *s, void *context, const net_udp_datagram *d)
 
     uint32_t need = RECORD_HEADER + (uint32_t)d->length;
 
-    if(UDP_QUEUE - k->length < need) return;
+    if(UDP_QUEUE - k->length < need)
+    {
+        s->udp_queue_full++;
+        return;
+    }
 
     uint8_t header[RECORD_HEADER];
 
     net_put32(header, d->source);
     net_put16(header + 4, d->source_port);
     net_put16(header + 6, (uint16_t)d->length);
-
-    for(uint32_t i = 0; i < need; i++)
-        k->queue[(k->head + k->length + i) % UDP_QUEUE] = i < RECORD_HEADER ? header[i] : d->data[i - RECORD_HEADER];
-
+    queue_write(k, k->length, header, RECORD_HEADER);
+    queue_write(k, k->length + RECORD_HEADER, d->data, d->length);
     k->length += need;
 }
 
@@ -458,12 +479,12 @@ static int64_t take_datagram(ksocket *k, uint8_t *buffer, uint64_t length, dos64
 {
     uint8_t header[RECORD_HEADER];
 
-    for(int i = 0; i < RECORD_HEADER; i++) header[i] = k->queue[(k->head + (uint32_t)i) % UDP_QUEUE];
+    queue_read(k, 0, header, RECORD_HEADER);
 
     uint16_t size = net_get16(header + 6);
     uint16_t copy = (uint16_t)(size < length ? size : length);
 
-    for(uint16_t i = 0; i < copy; i++) datagram[i] = k->queue[(k->head + RECORD_HEADER + i) % UDP_QUEUE];
+    queue_read(k, RECORD_HEADER, datagram, copy);
 
     k->head = (k->head + RECORD_HEADER + size) % UDP_QUEUE;
     k->length -= RECORD_HEADER + size;

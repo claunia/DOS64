@@ -281,6 +281,7 @@ extern "C"
         uint16_t         udp_next_port;             ///< The next ephemeral port to try.
         struct net_dhcp *dhcp[NET_MAX_INTERFACES];  ///< The interfaces' DHCP clients.
         uint64_t         udp_no_port;               ///< Datagrams for ports nobody listens on.
+        uint64_t         udp_queue_full;            ///< Datagrams dropped as their socket's queue had no room.
 
         net_tcp_conn tcp[NET_TCP_CONNECTIONS];
         uint32_t     tcp_isn;  ///< Moves on with each connection.

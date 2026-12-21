@@ -2390,7 +2390,7 @@ A socket belongs to the program that made it, and the kernel closes it when the 
 kernel, which runs the stack and the drivers meanwhile, until it can be done. A socket can be set not to wait
 (`DOS64_E_WOULD_BLOCK`), or to wait at most a time (`DOS64_E_TIMED_OUT`); Ctrl-C stops any wait
 (`DOS64_E_INTERRUPTED`). A stream's send waits until all the program's bytes are queued; a receive gives what has
-come, and 0 at the end of the stream. A UDP socket keeps 16 KiB of datagrams until they are read, and a connected one
+come, and 0 at the end of the stream. A UDP socket keeps 256 KiB of datagrams until they are read, and a connected one
 takes only its peer's. `DOS64_SYS_NET_POLL` waits for any of several sockets, and a connect that does not wait says
 it is done by making its socket writable. The new error codes (refused, reset, timed out, not connected, address in
 use, host unreachable, interrupted) map to the C library's errno values through `dos64_to_errno()`.
@@ -6253,6 +6253,9 @@ of 14.44 seconds. The stack now does what a window of that kind of link needs:
   on their way; it sent what room the congestion window's arithmetic left, pieces of some 160 bytes.
 - **The window's update:** a read tells the peer when the window's edge has moved on by half the buffer since it was
   last told, as well as when it opens from less than a segment.
+
+UDP had the same fault: a socket kept 16 KiB of datagrams not read yet, 11 of the largest, and dropped the rest
+without a count. It keeps 256 KiB now, copied in pieces, and the stack counts those it drops (`udp_queue_full`).
 
 With these the download runs at 13.2 Mbit/s and the upload at 8.7, both at what the air gives a station that sends and
 receives one frame at each turn: `RTL8XXXU.SYS` waits some 800 us in each bulk OUT transfer for the chip to take the
