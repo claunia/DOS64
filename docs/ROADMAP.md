@@ -1444,7 +1444,7 @@ licenses.
       `INSTALLHW` or `CONFIGURE`), listing the networks in range with `NET`, joining one with its passphrase,
       keeping it in `NET.CFG` to join it when DOS64 starts, seeing the connection with `IPCONFIG`, leaving it, and the
       messages when a passphrase is wrong, a network is out of range or the card has no driver; with the screens, taken
-      on real hardware, every network's name and address in them blurred
+      on real hardware, every network's name and address in them blurred but Claunia.com's, the network joined
 - [ ] Wi-Fi over USB: TP-Link's TL-WN725N (`0bda:8179`, Realtek's RTL8188EUS, 802.11n at 2.4 GHz, one stream) in
       `RTL8XXXU.SYS`, as OpenBSD's `urtwn` takes both, with linux-firmware's `rtlwifi/rtl8188eufw.bin`
 - [ ] Wi-Fi over USB: a driver for Realtek's RTL8811CU (`0bda:c811`, 802.11ac, one stream), with linux-firmware's
