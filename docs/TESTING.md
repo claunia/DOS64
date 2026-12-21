@@ -162,7 +162,9 @@ Each milestone has a directory in `tests/lemu/`, such as `tests/lemu/m1-boot/`, 
 |           | transition network too) and `WIFITEST JOIN 0 <ssid>` an open one: the states go by, DHCP gives an
 |           | address, then PING and DNS work through the adapter; the kernel log shows the authentication, the
 |           | association, each EAPOL message with its replay counter and MIC check, the keys installed, the network
-|           | interface and its first data frames; `WIFITEST LEAVE 0` deauthenticates. The host's `wifi_tests` play
+|           | interface and its first data frames; `WIFITEST LEAVE 0` deauthenticates. A band after the passphrase
+|           | file, `WIFITEST JOIN 0 <ssid> <passphrase file> 2.4` (or `5`, `6`; `-` for no file), scans and joins the
+|           | name's strongest access point of that band, for a network of one name on two. The host's `wifi_tests` play
 |           | the access point of the 4-way and group key handshakes, with IEEE 802.11's PSK and CCMP test vectors
 | M27       | `tests/lemu/m27-usb/uas.sh`: USB Attached SCSI disks on USB 3 (xHCI, with streams) and USB 2 (EHCI,
 |           | without), each with a FAT and an exFAT unit, read, written, compared with FC and checked with CHKDSK

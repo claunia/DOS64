@@ -22,7 +22,7 @@
  * network (D289, D290, D291).
  *
  *     WIFITEST [index]
- *     WIFITEST JOIN index ssid [passphrase-file]
+ *     WIFITEST JOIN index ssid [passphrase-file [band]]
  *     WIFITEST LEAVE index
  *
  * Every Wi-Fi interface without an argument, or the one of @p index. For each, its name, driver, address and channel,
@@ -32,7 +32,9 @@
  * JOIN joins the network named @p ssid, open, or with the passphrase on the first line of @p passphrase-file, which is
  * never shown: only its length. It shows each state the connection goes through for up to 20 seconds; once connected,
  * it waits up to 15 more for DHCP to give the network interface an address, as IPCONFIG would show it, and shows the
- * connection and the address. LEAVE leaves the network.
+ * connection and the address. With @p band, 2.4, 5 or 6, and "-" for no passphrase file, it scans first and joins the
+ * strongest access point of that name heard in that band, by its address, where the layer would take the strongest
+ * of any band: a network of one name on two bands is then tried on each. LEAVE leaves the network.
  *
  * Ends with "WIFITEST: passed", or "WIFITEST: FAILED" when a call fails, there is no Wi-Fi interface, or a join ends
  * without an address, with exit code 0 or 1. It lets the 802.11 layer be tried on real hardware before NET knows
@@ -288,10 +290,67 @@ static int read_passphrase(const char *path, char *out, size_t size)
     return length;
 }
 
-static int join(unsigned index, const char *ssid, const char *passphrase_file)
+/**
+ * Scans with interface @p index and gives the address of the strongest access point named @p ssid heard in the band
+ * @p wanted ("2.4", "5" or "6") in @p bssid: false when the scan fails, the band is none, or none was heard there.
+ */
+static bool find_in_band(unsigned index, const char *ssid, const char *wanted, uint8_t bssid[6])
+{
+    static dos64_wifi_network networks[MAX_NETWORKS];
+    size_t                    ssid_length = strlen(ssid);
+    int64_t                   r           = dos64_wifi_scan(index);
+    unsigned                  waited      = 0;
+
+    if(strcmp(wanted, "2.4") && strcmp(wanted, "5") && strcmp(wanted, "6"))
+    {
+        printf("The band is 2.4, 5 or 6.\n");
+        return false;
+    }
+
+    if(r < 0)
+    {
+        printf("Wi-Fi interface %u: the scan cannot start, error %lld\n", index, (long long)-r);
+        return false;
+    }
+
+    while((r = dos64_wifi_scanning(index)) == 1 && waited < WAIT_MS)
+    {
+        dos64_sleep(STEP_MS);
+        waited += STEP_MS;
+    }
+
+    int64_t count = r < 0 ? r : dos64_wifi_networks(index, networks, MAX_NETWORKS);
+
+    if(count < 0)
+    {
+        printf("Wi-Fi interface %u: the networks cannot be read, error %lld\n", index, (long long)-count);
+        return false;
+    }
+
+    // The strongest first, as the layer lists them.
+    for(int64_t k = 0; k < count && k < MAX_NETWORKS; k++)
+    {
+        const dos64_wifi_network *n = &networks[k];
+        const char               *b = n->mhz < 3000 ? "2.4" : n->mhz >= 5925 ? "6" : "5";
+
+        if(n->ssid_length != ssid_length || memcmp(n->ssid, ssid, ssid_length) || strcmp(b, wanted)) continue;
+
+        memcpy(bssid, n->bssid, 6);
+        printf("Of %lld networks heard, the access point at %s: channel %u (%u MHz), %d dBm\n", (long long)count,
+               band(n->mhz), n->channel, n->mhz, n->signal);
+        return true;
+    }
+
+    printf("No access point named \"%s\" was heard at %s GHz among %lld networks.\n", ssid, wanted, (long long)count);
+    return false;
+}
+
+static int join(unsigned index, const char *ssid, const char *passphrase_file, const char *wanted)
 {
     dos64_wifi_join_request request     = {.size = sizeof(request)};
     size_t                  ssid_length = strlen(ssid);
+
+    if(passphrase_file && !strcmp(passphrase_file, "-")) passphrase_file = NULL;
 
     if(ssid_length == 0 || ssid_length > sizeof(request.ssid))
     {
@@ -301,6 +360,8 @@ static int join(unsigned index, const char *ssid, const char *passphrase_file)
 
     memcpy(request.ssid, ssid, ssid_length);
     request.ssid_length = (uint8_t)ssid_length;
+
+    if(wanted && !find_in_band(index, ssid, wanted, request.bssid)) return 1;
 
     if(passphrase_file)
     {
@@ -432,12 +493,12 @@ int main(int argc, char **argv)
     int failed = 0;
 
     if(argc >= 4 && is(argv[1], "JOIN"))
-        failed = join((unsigned)atoi(argv[2]), argv[3], argc > 4 ? argv[4] : NULL);
+        failed = join((unsigned)atoi(argv[2]), argv[3], argc > 4 ? argv[4] : NULL, argc > 5 ? argv[5] : NULL);
     else if(argc >= 3 && is(argv[1], "LEAVE"))
         failed = leave((unsigned)atoi(argv[2]));
     else if(argc > 1 && (is(argv[1], "JOIN") || is(argv[1], "LEAVE")))
     {
-        printf("WIFITEST [index]\nWIFITEST JOIN index ssid [passphrase-file]\nWIFITEST LEAVE index\n");
+        printf("WIFITEST [index]\nWIFITEST JOIN index ssid [passphrase-file [band]]\nWIFITEST LEAVE index\n");
         failed = 1;
     }
     else if(argc > 1)
