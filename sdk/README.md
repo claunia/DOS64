@@ -70,6 +70,10 @@ HELLO.EXE` builds a program, and `bin/clang++` a C++ one.
   a range of its sectors, with each channel's volume and where it plays, as MSCDEX's audio requests did. The audio
   sectors are read and played on the sound card, at the CD volume MIXER sets; where the drive cannot read them, or no
   sound card is loaded, the drive plays them itself, to its own output. Playing goes on after the program ends.
+- **A single floppy drive's letters:** a `DOS64_HOOK_FLOPPY` hook is called before the kernel asks for the other
+  letter's diskette, with the new letter and the current one; returning 1 says the program asked for it on its own
+  screen, as a full-screen program does, and the kernel's line is not shown (D268). `dos64_floppy_letter()` tells
+  which letter the drive is, and makes it the other one without asking, as INT 2Fh AX=4A00h and 0050h:0004h did.
 - **TLS and cryptography:** mbedTLS 3.6, its default configuration without what needs POSIX (its sockets, timers and
   file reading), its entropy from the processor's RDSEED or RDRAND (D146). `<dos64/tls.h>` runs a TLS client over a
   DOS64 socket, checking the server's certificate against `\DOS64\CERTS\CACERT.PEM` on the boot drive, or

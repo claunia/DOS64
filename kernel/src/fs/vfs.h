@@ -47,6 +47,15 @@ void vfs_set_codepage(const nls_codepage *codepage);
 /** The volume of a drive, mounting it if needed. */
 fs_status vfs_volume(int drive, fs_volume **volume);
 
+/** Whether A: and B: are one floppy drive. */
+bool vfs_single_floppy(void);
+
+/** Which letter a single floppy drive is now, 0 for A: and 1 for B:; -1 before either is used, or without one. */
+int vfs_floppy_letter(void);
+
+/** Makes a single floppy drive letter @p index, 0 or 1, without asking for its diskette: false when it is not one. */
+bool vfs_set_floppy_letter(int index);
+
 /** The current drive, 0 for A:. */
 int  vfs_current_drive(void);
 bool vfs_set_current_drive(int drive);

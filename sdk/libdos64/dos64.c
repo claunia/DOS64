@@ -289,6 +289,8 @@ int64_t dos64_get_drive_info(int drive, dos64_drive_info *info)
 int64_t dos64_set_label(int drive, const char *label)
 { return dos64_syscall(DOS64_SYS_SET_LABEL, (uint64_t)(drive), (uint64_t)(label), 0, 0, 0, 0); }
 
+int64_t dos64_floppy_letter(unsigned letter) { return dos64_syscall(DOS64_SYS_FLOPPY_LETTER, letter, 0, 0, 0, 0, 0); }
+
 int64_t dos64_subst(int drive, const char *path)
 { return dos64_syscall(DOS64_SYS_SUBST, (uint64_t)(drive), (uint64_t)(path), 0, 0, 0, 0); }
 

@@ -33,6 +33,12 @@ void hooks_init(void);
 /** Runs the Ctrl-C hooks; true when one of them swallows the break. */
 bool hooks_ctrl_c(void);
 
+/**
+ * A single floppy drive is to be letter @p letter, 0 for A:, from @p current: calls the DOS64_HOOK_FLOPPY hooks, true
+ * when one asked for the diskette itself, so that the kernel does not.
+ */
+bool hooks_floppy(int letter, int current);
+
 /** Removes the hooks and services of a process that ends without staying resident. */
 void hooks_process_ended(uint64_t process_id);
 

@@ -21,7 +21,9 @@
  * @brief TSR hooks and multiplex services: what hooking interrupt vectors and INT 2Fh were for DOS programs.
  *
  * A hook is a function of a program, often one that stayed resident, that the kernel calls for an event: each DOS
- * timer tick, each keystroke before programs see it, idling, Ctrl-C, and before and after each syscall. Mouse event
+ * timer tick, each keystroke before programs see it, idling, Ctrl-C, before and after each syscall, and a single floppy
+ * drive changing its letter, which is called where it happens, in the middle of the file operation, as INT 2Fh
+ * AX=4A00h was. Mouse event
  * handlers (proc/mouse.c) are called at the same safe points. Hooks run in
  * ring 3, as their own process, at safe points: after syscalls, on the way back from an interrupt to a program, and
  * while the system waits. A timer hook is called once for each tick that went by. A multiplex service is a named
@@ -71,7 +73,7 @@ static service  services[SERVICES];
 static uint64_t next_id = 1;
 static bool     running;
 static uint64_t last_tick;
-static unsigned counts[DOS64_HOOK_AFTER_CALL + 1];  ///< Hooks of each event, to skip the work when there are none.
+static unsigned counts[DOS64_HOOK_FLOPPY + 1];  ///< Hooks of each event, to skip the work when there are none.
 
 /** Calls every hook of an event; true when one returns non-zero and @p stop_at_yes. */
 static bool run(int event, uint64_t argument, bool stop_at_yes)
@@ -127,6 +129,16 @@ static void idle(void)
     running = false;
 }
 
+bool hooks_floppy(int letter, int current)
+{
+    if(running || !counts[DOS64_HOOK_FLOPPY]) return false;
+
+    running    = true;
+    bool shown = run(DOS64_HOOK_FLOPPY, (uint64_t)letter | (uint64_t)current << 8, true);
+    running    = false;
+    return shown;
+}
+
 bool hooks_ctrl_c(void) { return !keyboard_secure() && run(DOS64_HOOK_CTRL_C, 0, true); }
 
 static void before_call(uint64_t number)
@@ -167,7 +179,7 @@ static int64_t sys_hook(syscall_frame *frame)
     process *p     = process_current();
     int      event = (int)SYSCALL_ARG0(frame);
 
-    if(!p || event < DOS64_HOOK_TIMER || event > DOS64_HOOK_AFTER_CALL) return SYSCALL_ERROR(DOS64_E_INVALID_FUNCTION);
+    if(!p || event < DOS64_HOOK_TIMER || event > DOS64_HOOK_FLOPPY) return SYSCALL_ERROR(DOS64_E_INVALID_FUNCTION);
 
     if(!SYSCALL_ARG1(frame)) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
 

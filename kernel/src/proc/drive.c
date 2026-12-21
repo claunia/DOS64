@@ -291,12 +291,24 @@ static int64_t sys_assigned(syscall_frame *frame)
     return to == index ? 0 : to + 1;
 }
 
+static int64_t sys_floppy_letter(syscall_frame *frame)
+{
+    uint64_t letter = SYSCALL_ARG0(frame);
+
+    if(letter > 2 || !vfs_single_floppy()) return SYSCALL_ERROR(DOS64_E_INVALID_FUNCTION);
+
+    if(letter) vfs_set_floppy_letter((int)letter - 1);
+
+    return vfs_floppy_letter() + 1;
+}
+
 void drive_syscalls_init(void)
 {
     syscall_register(DOS64_SYS_GET_DRIVE, sys_get_drive);
     syscall_register(DOS64_SYS_SET_DRIVE, sys_set_drive);
     syscall_register(DOS64_SYS_DRIVE_INFO, sys_drive_info);
     syscall_register(DOS64_SYS_SET_LABEL, sys_set_label);
+    syscall_register(DOS64_SYS_FLOPPY_LETTER, sys_floppy_letter);
     syscall_register(DOS64_SYS_SUBST, sys_subst);
     syscall_register(DOS64_SYS_UNSUBST, sys_unsubst);
     syscall_register(DOS64_SYS_SUBST_PATH, sys_subst_path);

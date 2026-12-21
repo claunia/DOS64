@@ -34,6 +34,7 @@
 #include "fs/vfs.h"
 #include "mm/kheap.h"
 #include "proc/critical.h"
+#include "proc/hooks.h"
 
 #define IDENTITY_BYTES 90  ///< The boot sector's jump, OEM name, BPB, serial number and label.
 
@@ -187,17 +188,47 @@ static void switch_floppy_letter(int index, const drive *d, bool ask)
     {
         char line[96];
 
-        base_snprintf(line, sizeof(line), "\r\nInsert diskette for drive %c: and press any key when ready\r\n",
-                      'A' + index);
         klog("vfs", "asking for the diskette of %c:", 'A' + index);
-        con_print(line);
-        con_read_char(false, false, false);
+
+        // A program, as a full-screen one, may ask for it itself (DOS64_HOOK_FLOPPY); else the kernel does.
+        if(!hooks_floppy(index, other))
+        {
+            base_snprintf(line, sizeof(line), "\r\nInsert diskette for drive %c: and press any key when ready\r\n",
+                          'A' + index);
+            con_print(line);
+            con_read_char(false, false, false);
+        }
 
         // The diskette is looked at again before it is used.
         d->device->media_checked = 0;
     }
 
     floppy_letter = index;
+}
+
+bool vfs_single_floppy(void)
+{
+    const drive *a = drives_get(0), *b = drives_get(1);
+
+    return a && b && a->device == b->device;
+}
+
+int vfs_floppy_letter(void) { return vfs_single_floppy() ? floppy_letter : -1; }
+
+bool vfs_set_floppy_letter(int index)
+{
+    const drive *d = index == 0 || index == 1 ? drives_get(index) : NULL;
+
+    if(!vfs_single_floppy() || !d) return false;
+
+    // The program asked for the diskette itself: the drive becomes the letter without asking again.
+    if(floppy_letter != index)
+    {
+        switch_floppy_letter(index, d, false);
+        d->device->media_checked = 0;
+    }
+
+    return true;
 }
 
 fs_status vfs_volume(int index, fs_volume **volume)

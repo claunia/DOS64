@@ -4854,3 +4854,24 @@ range's end when it played to it, as a drive's Q channel does, rather than where
 disc has no file system, as a CD of music alone, is mounted in the VDM all the same, its kind taken from its device.
 A DOS program played a track of a real USB drive's CD through MSCDEX's requests: PLAY AUDIO, the Q channel moving a
 second at a time, STOP pausing it with the audio status's paused bit, RESUME playing to the range's end.
+
+### D268: A program can ask for a single floppy drive's other diskette itself
+
+A single floppy drive is A: and B:, and going from one letter to the other asks for the other letter's diskette
+(D069): the kernel prints "Insert diskette for drive B: and press any key when ready" on the console and waits for a
+key. Over a full-screen program, as a file manager or the VDM's screen, that line breaks the screen. DOS let programs
+see it coming: IO.SYS called INT 2Fh AX=4A00h with the new and the current drive before showing its message, and
+skipped the message when a program answered CX=FFFFh; the letter the drive was is at 0050h:0004h.
+
+DOS64 gives the same as a hook and a call. `DOS64_HOOK_FLOPPY` hooks are called where the kernel would ask, in the
+middle of the file operation, with the new letter and the current one (new | current << 8, 0 for A:); one returning
+1 asked for the diskette on its own screen, and the kernel shows nothing and waits for nothing. The hook runs as its
+program, as the other hooks, and may use the console and the keyboard, not the disks, which are in the middle of the
+operation. `DOS64_SYS_FLOPPY_LETTER` (0x0705) tells which letter the drive is, 1 for A:, or 0 before either has been
+used, when the first used takes the drive without asking; given a letter, it makes the drive that letter without
+asking, after the cache's writes for the other letter's diskette reach it, for a program that asked for the diskette
+before its file operation. It fails with invalid function when A: and B: are not one drive.
+
+FLOPTEST.EXE (`tests/sdk/floptest`), on one floppy drive of QEMU's, reads a file through B:, A: and B:: without a
+hook the kernel asks at each change; with one, the hook is called with B: from A:, A: from B: and B: from A:, its own
+line shows in place of the kernel's and nothing waits; the call then makes the drive A: and asks nothing.

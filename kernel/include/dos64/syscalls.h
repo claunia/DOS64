@@ -796,6 +796,15 @@ extern "C"
  */
 #define DOS64_SYS_CD_AUDIO 0x0704
 
+/**
+ * (drive: 0 to ask, 1 for A:, 2 for B:): which letter a single floppy drive is now, A: or B:, as DOS kept it at
+ * 0050h:0004h: returns it, 1 for A:, or 0 before either has been used, when the first used takes the drive without
+ * asking for its diskette. Given a letter, the drive becomes it without asking for the diskette, as a program
+ * does that asked for it itself; what was written to the other letter's diskette is written out first.
+ * DOS64_E_INVALID_FUNCTION when A: and B: are not one drive.
+ */
+#define DOS64_SYS_FLOPPY_LETTER 0x0705
+
 #define DOS64_CD_TOC    0  ///< (dos64_cd_toc *): the disc's table of contents, read again from the disc.
 #define DOS64_CD_PLAY   1  ///< (first sector, sectors): plays them, stopping what played.
 #define DOS64_CD_STOP   2  ///< Stops, forgetting where it was.
@@ -927,6 +936,13 @@ extern "C"
 #define DOS64_HOOK_CTRL_C      4  ///< Ctrl-C or Ctrl-Break; returning 1 swallows it.
 #define DOS64_HOOK_BEFORE_CALL 5  ///< Before every syscall.
 #define DOS64_HOOK_AFTER_CALL  6  ///< After every syscall.
+/**
+ * A single floppy drive, A: and B:, is to be the other letter: the argument is the new drive and the current one, 0
+ * for A:, as new | current << 8, as INT 2Fh AX=4A00h gave DOS programs DH and DL. Returning 1 says the program asked
+ * for the diskette itself, as for a full-screen program's own "Insert diskette for drive B:", and it is in: the
+ * kernel's line is not shown. The hook may use the console and the keyboard, but not the disks.
+ */
+#define DOS64_HOOK_FLOPPY      7
 
     // Group 0x0A: video, what the VGA BIOS (INT 10h) and VESA BIOS gave DOS programs.
     //
