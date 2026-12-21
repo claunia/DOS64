@@ -1522,7 +1522,9 @@ licenses.
 - [x] `RTW88.SYS` at 802.11ac's rates on 40 and 80 MHz channels (D304): the layer's VHT capabilities and widths
       through ABI 15's growth, the chip tuned to the network's width, VHT's RA; tried on real hardware, an RTL8811CU at
       an 802.11ac router on 80 MHz
-- [ ] Aggregation in `RTW88.SYS`: A-MPDUs received with Block Ack sessions, which the layer declines now, and sent
+- [x] Aggregation in `RTW88.SYS` (D316): A-MPDUs received with the layer's Block Ack sessions (D309), their frames
+      put in order by the layer, and sent with `rtw88`'s descriptor bits; tried on real hardware, an RTL8811CU at
+      5 GHz on 80 MHz and at 2.4 GHz on 40 MHz
 - [x] Wi-Fi on PCI Express: Intel's AX200/AX210 family (`8086:2725`, seen on real hardware), with linux-firmware's
       iwlwifi microcode, in `IWX.SYS`, ported from OpenBSD's `iwx` (D293): the AX200 and AX210 brought up (microcode,
       ALIVE, platform NVM, NVM and channels) and listening for the 802.11 layer's scan, tried on an AX210

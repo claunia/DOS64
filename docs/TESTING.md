@@ -451,6 +451,35 @@ as they are`, and of each of the first frames `protected: RTS and CTS at rate 8,
 and 27.4 up, as without it. The RTS and CTS themselves were not captured from the air; a CTS to itself, the RTS at a
 CCK rate and the short preamble need a network with 802.11b stations, and are proven by the unit tests alone.
 
+**2026-12-21: `RTW88.SYS` with A-MPDUs** (D316). The RTL8811CU of D311's runs on the same network, WPA3, 16 MB each
+way with `WGET` against the HTTP timer on the host, twice on each band, and once more at 5 GHz after a fresh start.
+
+| Joined                               | Down, before | Down, with A-MPDUs       | Up, before  | Up, with A-MPDUs
+|--------------------------------------|--------------|--------------------------|-------------|------------------
+| 5 GHz, channel 44, 80 MHz, 802.11ac  | 21.8 Mbit/s  | 56.6, 67.5, 55.1 Mbit/s  | 18.1 Mbit/s | 28.9, 28.2, 28.7
+| 2.4 GHz, channel 1, 40 MHz, 802.11n  | 14.7 Mbit/s  | 49.3, 55.2 Mbit/s        | 9.3 Mbit/s  | 32.4, 32.9
+
+- **The log:** the layer's `A-MPDUs: received, their frames put in order by the layer; sent, in the sessions the
+  layer asks for`; the driver's `Block Ack session of TID 6: A-MPDUs received, of up to 64 frames from sequence
+  number 2, which the chip acknowledges` and the same of TID 0; `Block Ack session of TID 0: A-MPDUs sent, the access
+  point's window 64 frames, from sequence number 9: MAX_AGG_NUM 31, least spacing 0, of A-MPDU parameters 03`; then
+  `QoS data frame of TID 0, sequence number 14, 88 bytes, sent for an A-MPDU ... descriptor words 2 and 3: 00001000
+  003E0000`. The layer's counters after the first download and upload at 5 GHz: `frames received in order 6952, held
+  for one before them 4576, duplicates 0, before the window 0, dropped 0; frames missing given up 0`.
+- **Nothing lost:** the host's TCP sent no segment again in any of the ten transfers; the driver's `received so far:
+  36717 transfers, 36704 frames, 13 reports; 0 transfers dropped for want of room` after a download and an upload.
+  IPCONFIG: `0 not decrypted, 0 replayed`, at `433.3 Mbit/s, VHT-MCS 9` and at `135 Mbit/s, MCS 7`.
+- **The firmware's rates:** VHT-MCS 7 to 9 at 5 GHz, MCS 3 to 7 at 2.4 GHz, lower than without A-MPDUs (MCS 5 to 7),
+  as its RA now sees the losses of whole A-MPDUs.
+- **Block Ack Requests:** none came in a session, by the driver's count and the layer's; other networks' were seen
+  while scanning, 20 bytes each, so the chip hands them on. At 2.4 GHz the layer's window dropped what the access
+  point sent again: `duplicates 7, before the window 150` of 29,600 frames.
+- **The router's steering again:** the first join at 2.4 GHz after one at 5 GHz was ended with an unprotected
+  disassociation (reason 1), as in D311's runs, and the next ones stayed.
+- **Left:** the downloads wait on DOS64's TCP window 1.3 to 1.8 of their 2 to 2.7 seconds, as the host's `TCP_INFO`
+  tells; the uploads are at one bulk OUT transfer a frame. `rtw88`'s USB aggregation, several frames in a transfer,
+  is not ported.
+
 ## 4. Before every commit
 
 - The code is formatted with `.clang-format` (`tools/check-format.sh`).

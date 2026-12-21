@@ -6619,3 +6619,41 @@ nonmember, as the network was joined, to 2, 20 MHz protection, and its ERP eleme
 three minutes, each told to the device, its OFDM frames sent after a CTS to itself or as they are by turns. A
 station that kept what it saw at join would have been wrong most of the time. The layer and the driver log the first
 five changes, then one in a hundred.
+
+### D316: Aggregation in RTW88.SYS: the layer's sessions, rtw88's descriptor bits, and the layer's sequence numbers
+
+2026-12-21. `RTW88.SYS` uses D309's Block Ack sessions as `RTL8XXXU.SYS` does, with what Linux's `rtw88` does of
+them: 16 MB through an RTL8811CU went at 55 to 67 Mbit/s down and 28 to 29 up at 5 GHz on 80 MHz, where 21.8 and
+18.1 went, and at 49 to 55 down and 32 to 33 up at 2.4 GHz on 40 MHz, where 14.7 and 9.3 went.
+
+It declares `DOS64_WIFI_DEVICE_AMPDU_RX` and `DOS64_WIFI_DEVICE_AMPDU_TX`, not `DOS64_WIFI_DEVICE_REORDER`.
+`rtw_ops_ampdu_action()` does nothing for a session to receive in: the chip answers A-MPDUs with Block Acks by
+itself, no H2C command tells the firmware of a session, and mac80211 puts the frames in order. So the layer's window
+does, and `block_ack` only notes the session. The access point's Block Ack Requests need no change either: a
+station's `RXFLTMAP1`, `rtw8821c_mac_init()`'s 0FFFh, already lets control frames of subtype 8 in, and the driver
+hands every frame on, which it logs for these.
+
+To send, `rtw88` marks a TID's queue (`RTW_TXQ_AMPDU`) once mac80211's session is operational, and
+`rtw_tx_data_pkt_info_update()` gives each of its frames the descriptor's `AGG_EN`, `AMPDU_DEN`, the least spacing of
+the access point's HT capabilities, and `MAX_AGG_NUM`, which counts pairs of frames: `get_tx_ampdu_factor()`'s 3, 7,
+15 or 31 by the exponent of the access point's longest A-MPDU, of its HT capabilities for a VHT peer too. The driver
+does the same from `DOS64_WIFI_BA_TX_START` on, with half the session's window at most, for QoS data frames to the
+access point at the RA's rate, EAPOL frames kept out as mac80211 keeps them. The chip then aggregates what waits in
+its queue; nothing else is set, neither RTS nor the descriptor's break bit, which `rtw88` has no field for.
+
+**The sequence numbers of QoS data frames are the layer's now.** D292 had the chip number every data frame from the
+counter of its management frames (`EN_HWSEQ`, `DISQSELSEQ`), as the layer numbered none then. D297's layer numbers
+QoS data frames by TID, and a session's window, which the ADDBA request starts at the layer's next number, is of
+those numbers: a frame the chip numbered otherwise would fall outside it. `rtw88` sets neither bit for a data frame
+and sends mac80211's number, in the descriptor's `SW_SEQ` too; the driver does so for QoS data frames, in a session or
+not, so that a TID has one counter, and keeps the chip's numbers for frames without QoS, which the layer still leaves
+to the device.
+
+**The ring of received transfers** held 8, each with room for the longest: with A-MPDUs of 64 frames it would have
+dropped frames the chip had acknowledged, the fault D309 found in `RTL8XXXU.SYS`'s ring of 64. It is the same ring of
+bytes now, 1 MiB, in the driver's own `rx.c`, as code of one driver is not shared (D154); the count of transfers
+dropped for want of room goes to the log as a connection ends, and was 0 in the runs.
+
+Left: `rtw88`'s USB aggregation, several frames in a bulk transfer, up to 3 sent for the RTL8821C
+(`usb_tx_agg_desc_num`) and received by `rtw_usb_dynamic_rx_agg()`: the upload is at one bulk OUT transfer a frame,
+some 410 microseconds each, and the download waits on the station's TCP window most of its time, as D309 found.
