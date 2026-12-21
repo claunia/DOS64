@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The SDK's book: the reference's hook and service functions, DOS64's calls of group 09h.
+
+== Hook and Service Functions
+
+These functions let a program, resident or not, be called at the system's events and offer functions to other
+programs, as DOS programs hooked interrupts and answered INT 2Fh. They are DOS64's calls of group 09h.
+
+[.function]
+=== dos64_hook, dos64_unhook
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_hook(int event, void *callback, void *context);
+int64_t dos64_unhook(int64_t hook);
+----
+
+Description::
++
+--
+The `dos64_hook` function has the kernel call `callback` at each `event`, as a DOS program hooked an interrupt's vector:
+`uint64_t callback(void *context, uint64_t argument)`, given `context` and what the event gives.
+
+`DOS64_HOOK_TIMER`::: Every DOS tick, 18.2 times a second, given the tick count.
+
+`DOS64_HOOK_KEYBOARD`::: Each key typed, before programs see it, given its key word; returning 1 swallows it.
+
+`DOS64_HOOK_IDLE`::: While the system waits for input.
+
+`DOS64_HOOK_CTRL_C`::: At Ctrl+C or Ctrl+Break; returning 1 swallows it.
+
+`DOS64_HOOK_BEFORE_CALL`, `DOS64_HOOK_AFTER_CALL`::: Before and after every system call, given its number.
+
+`DOS64_HOOK_FLOPPY`::: Before a single floppy drive becomes its other letter, given the new letter and the current one,
+0 for A:, as new | current << 8; returning 1 says the program asked for the diskette itself.
+
+A hook runs in the program's own code, at the next safe point after its event, as its own process, so that it may make
+system calls, but not the disks' in the floppy's. Resident programs hook events, and keep them; a program's hooks go
+when it ends, unless it stays resident. `dos64_unhook` takes a hook away.
+--
+
+Returns::
+`dos64_hook`: the hook's id; `dos64_unhook`: 0.
+
+Errors::
+`DOS64_E_INVALID_FUNCTION` for another event, `DOS64_E_NO_MEMORY` when the kernel holds as many hooks as it can, and
+`DOS64_E_INVALID_HANDLE` for another id.
+
+See Also::
+`dos64_service_add`, `dos64_keep_resident`
+
+Example::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+
+/* Beeps once a minute, 1092 ticks, while other programs run. */
+static uint64_t chime(void *context, uint64_t tick)
+{
+    (void)context;
+
+    if(tick % 1092 == 0) dos64_beep(880, 100);
+
+    return 0;
+}
+
+int main(void)
+{
+    dos64_hook(DOS64_HOOK_TIMER, (void *)chime, NULL);
+    dos64_keep_resident(0, 0);
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_service_add, dos64_service_remove, dos64_service_call
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_service_add(const char *name, void *callback,
+                          void *context);
+int64_t dos64_service_remove(const char *name);
+int64_t dos64_service_call(const char *name, uint64_t function,
+                           uint64_t argument);
+----
+
+Description::
+A multiplex service is a function of a resident program that other programs call by its name, as DOS programs called a
+TSR through INT 2Fh with its multiplex number. `dos64_service_add` offers `callback` under `name`, up to 31 characters:
+`int64_t callback(void *context, uint64_t function, uint64_t argument)`. `dos64_service_call` calls the service `name`
+with `function` and `argument`, in the service's program. `dos64_service_remove` withdraws one; a program's services go
+when it ends.
+
+Returns::
+`dos64_service_add` and `dos64_service_remove`: 0; `dos64_service_call`: what the service returned.
+
+Errors::
+`DOS64_E_FILE_EXISTS` for a name offered already, `DOS64_E_FILE_NOT_FOUND` for no such service,
+`DOS64_E_INVALID_PARAMETER` for an empty name, and `DOS64_E_NO_MEMORY` when the kernel holds as many services as it can.
+
+See Also::
+`dos64_hook`, `dos64_keep_resident`
+
+Systems::
+DOS64

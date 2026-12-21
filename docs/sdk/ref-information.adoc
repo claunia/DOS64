@@ -1,0 +1,385 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The SDK's book: the reference's system information functions, DOS64's calls of group 0Bh.
+
+== System Information Functions
+
+These functions describe the machine and what DOS64 does with it: memory, what is loaded, the disk cache, the VDM's
+memory, the PCI and USB hardware, ACPI and SMBIOS. They are DOS64's calls of group 0Bh, which MEM, SMARTDRV, SYSINFO
+and INSTALLHW use. Each of the lists counts from 0; past its last, a function gives `DOS64_E_NO_MORE_FILES`. The
+structures they fill are described with them in `<dos64/syscalls.h>`.
+
+[.function]
+=== dos64_get_memory_info, dos64_get_memory_map, dos64_get_free_memory, dos64_get_memory_block
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_get_memory_info(dos64_memory_info *info);
+int64_t dos64_get_memory_map(uint64_t index, dos64_memory_range *range);
+int64_t dos64_get_free_memory(uint64_t index,
+                              dos64_memory_range *range);
+int64_t dos64_get_memory_block(uint64_t index,
+                               dos64_memory_block *block);
+----
+
+Description::
+These functions describe memory, as MEM shows it. `dos64_get_memory_info` gives how much there is, how much is free, and
+what uses the rest, in a `dos64_memory_info`. `dos64_get_memory_map` gives region `index` of the memory map the firmware
+gave, in address order; `dos64_get_free_memory`, run `index` of free memory; each in a `dos64_memory_range`.
+`dos64_get_memory_block` gives block `index` of program memory, with its owner and its use, in a `dos64_memory_block`.
+Each counts from 0.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_NO_MORE_FILES` past the last.
+
+See Also::
+`dos64_get_module_info`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_get_module_info
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_get_module_info(uint64_t index, dos64_module_info *info);
+----
+
+Description::
+The `dos64_get_module_info` function describes module `index` of what is loaded, in a `dos64_module_info`, as MEM /C
+lists it: the kernel, the drivers loaded with `DEVICE=` or DEVLOAD, the devices, the resident programs, and the programs
+running, from the first to the caller, each followed by its DLLs.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_NO_MORE_FILES` past the last.
+
+See Also::
+`dos64_get_memory_info`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_get_buffer_info, dos64_get_buffer_disk
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_get_buffer_info(dos64_buffer_info *info);
+int64_t dos64_get_buffer_disk(uint64_t index, dos64_buffer_disk *disk);
+----
+
+Description::
+The `dos64_get_buffer_info` function describes the disk buffers, `BUFFERS=`, in a `dos64_buffer_info`: how many there
+are, their memory and what they hold, as SMARTDRV shows them. `dos64_get_buffer_disk` gives disk `index`, in the order
+the kernel found the disks, with its sectors in the buffers, in a `dos64_buffer_disk`.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_NO_MORE_FILES` past the last.
+
+See Also::
+`dos64_set_buffers`, `dos64_buffer_mode`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_set_buffers
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_set_buffers(dos64_buffer_settings *settings);
+----
+
+Description::
+The `dos64_set_buffers` function changes the disk cache's settings in the `dos64_buffer_settings` at `settings`, those
+not marked to be kept, as SMARTDRV does, and gives them all back in it.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_PARAMETER` for a size out of range, and `DOS64_E_NO_MEMORY`.
+
+See Also::
+`dos64_get_buffer_info`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_buffer_mode
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_buffer_mode(uint64_t index, int mode);
+----
+
+Description::
+The `dos64_buffer_mode` function sets how the cache keeps the sectors of disk `index`: `DOS64_CACHE_NONE`, not at all;
+`DOS64_CACHE_READ`, cached and written at once, removable disks' default; `DOS64_CACHE_WRITE`, cached and written
+behind, fixed disks' default. -1 only asks.
+
+Returns::
+The mode before.
+
+Errors::
+`DOS64_E_NO_MORE_FILES` past the last.
+
+See Also::
+`dos64_commit_buffers`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_commit_buffers
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_commit_buffers(unsigned flags);
+----
+
+Description::
+The `dos64_commit_buffers` function writes what waits in the cache to its disks, as SMARTDRV /C does; with
+`DOS64_BUFFER_EMPTY` in `flags`, it then forgets every sector, as SMARTDRV /R does.
+
+Returns::
+0.
+
+See Also::
+`dos64_flush`, `dos64_buffer_mode`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_set_vdm_memory, dos64_get_vdm_memory, dos64_get_vdm_memory_block
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_set_vdm_memory(const dos64_vdm_memory *memory,
+                             const dos64_vdm_block *blocks,
+                             uint64_t count);
+int64_t dos64_get_vdm_memory(dos64_vdm_memory *memory);
+int64_t dos64_get_vdm_memory_block(uint64_t index,
+                                   dos64_vdm_block *block);
+----
+
+Description::
+These functions carry what DOS programs get in the VDM to MEM. The VDM calls `dos64_set_vdm_memory` with what it found
+when MEM started it to measure, in a `dos64_vdm_memory`, and `count` memory control blocks; the kernel keeps them until
+the next call. `dos64_get_vdm_memory` gives what was last measured, and `dos64_get_vdm_memory_block` its block `index`,
+conventional memory's, then upper memory's.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_DATA` for a structure of another size or more blocks than `DOS64_VDM_BLOCKS_MAX`, `DOS64_E_NOT_READY`
+when nothing was measured, and `DOS64_E_NO_MORE_FILES` past the last.
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_get_pci_function, dos64_get_pci_config
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_get_pci_function(unsigned index,
+                               dos64_pci_function *info);
+int64_t dos64_get_pci_config(unsigned index, dos64_pci_config *config);
+----
+
+Description::
+The `dos64_get_pci_function` function describes PCI function `index`, in the order the kernel found them, in a
+`dos64_pci_function`, as SYSINFO and INSTALLHW list the hardware. `dos64_get_pci_config` gives its configuration space,
+and its BARs as the kernel sized them, in a `dos64_pci_config`; the extended space past 256 bytes only where the machine
+has ECAM.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_NO_MORE_FILES` past the last.
+
+See Also::
+`dos64_get_usb_device`, `dos64_get_acpi_device`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_get_usb_device
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_get_usb_device(unsigned index,
+                             dos64_usb_device_info *info);
+----
+
+Description::
+The `dos64_get_usb_device` function describes USB device `index` of those attached now, hubs included, in a
+`dos64_usb_device_info`.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_NO_MORE_FILES` past the last.
+
+See Also::
+`dos64_get_pci_function`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_get_acpi_device
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_get_acpi_device(unsigned index,
+                              dos64_acpi_device_info *info);
+----
+
+Description::
+The `dos64_get_acpi_device` function describes device `index` of ACPI's namespace that has a hardware ID, `_HID`, in
+namespace order, in a `dos64_acpi_device_info`.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_NO_MORE_FILES` past the last.
+
+See Also::
+`dos64_get_acpi_table`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_get_acpi_table
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_get_acpi_table(unsigned index, dos64_acpi_table_info *info,
+                             void *table, size_t size);
+----
+
+Description::
+The `dos64_get_acpi_table` function describes ACPI table `index`, the root table first, then those it lists, then the
+DSDT and the FACS, in a `dos64_acpi_table_info`, and copies its bytes into `table`, as many as `size` holds, or none
+with NULL.
+
+Returns::
+The table's length.
+
+Errors::
+`DOS64_E_NO_MORE_FILES` past the last.
+
+See Also::
+`dos64_get_acpi_device`, `dos64_get_smbios`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_get_smbios
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_get_smbios(dos64_smbios_info *info, void *table,
+                         size_t size);
+----
+
+Description::
+The `dos64_get_smbios` function gives the SMBIOS version and entry point, SMBIOS 3's when there is one, in a
+`dos64_smbios_info`, and copies the structure table into `table`, as much as `size` holds, or none with NULL.
+
+Returns::
+The table's length.
+
+Errors::
+`DOS64_E_NO_MORE_FILES` when the machine has no SMBIOS.
+
+See Also::
+`dos64_get_acpi_table`
+
+Systems::
+DOS64

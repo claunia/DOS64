@@ -1,0 +1,596 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The SDK's book: the reference's video functions, DOS64's calls of group 0Ah.
+
+== Video Functions
+
+These functions set the video modes and draw on the screen, what INT 10h and VBE gave DOS programs. They are DOS64's
+calls of group 0Ah. The screen is the console's: text modes are character cells, with the attributes and fonts of VGA,
+and graphics modes, up to the display's own resolution, are drawn on the display, scaled when they are smaller.
+
+[.function]
+=== dos64_video_get_mode, dos64_video_mode_info, dos64_video_next_mode
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_video_get_mode(dos64_video_mode *mode);
+int64_t dos64_video_mode_info(unsigned mode, dos64_video_mode *info);
+int64_t dos64_video_next_mode(int64_t after);
+----
+
+Description::
+The `dos64_video_get_mode` function describes the current video mode in the `dos64_video_mode` at `mode`, as INT 10h
+AH=0Fh did: its number, whether it is graphics, its bits a pixel, its size in pixels or characters, its character cells,
+pages, font height and colours, and whether it is the display itself rather than scaled onto it. `dos64_video_mode_info`
+describes the mode `mode`, as VBE's 4F01h did, and `dos64_video_next_mode` steps through the modes there are, after -1
+for the first, as VBE's 4F00h list.
+
+Returns::
+`dos64_video_next_mode`: the next mode's number; the others 0.
+
+Errors::
+`DOS64_E_INVALID_PARAMETER` for no such mode, and `DOS64_E_NO_MORE_FILES` past the last.
+
+See Also::
+`dos64_video_set_mode`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_video_set_mode
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_video_set_mode(unsigned mode, unsigned flags);
+----
+
+Description::
+The `dos64_video_set_mode` function sets the video mode `mode`, a BIOS mode number, as INT 10h AH=00h did, or a VBE one,
+as 4F02h did; `DOS64_VIDEO_KEEP` in `flags` keeps the screen's contents, as bit 7 of the BIOS's mode number did. Text
+modes and graphics modes up to the display's own are drawn on the display, scaled.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_NOT_SUPPORTED` for no such mode, and `DOS64_E_NO_MEMORY`.
+
+See Also::
+`dos64_video_get_mode`, `dos64_video_map_screen`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_video_text_rows
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_video_text_rows(unsigned rows);
+----
+
+Description::
+The `dos64_video_text_rows` function sets the rows of the 80-column text mode, 25, 43 or 50, with the font that fits, as
+INT 10h AX=1111h to 1114h and MODE CON LINES= do.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_PARAMETER` for another number, and `DOS64_E_NOT_SUPPORTED` outside the 80-column text mode.
+
+See Also::
+`dos64_video_set_mode`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_video_set_cursor, dos64_video_get_cursor
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_video_set_cursor(unsigned row, unsigned column,
+                               unsigned page);
+int64_t dos64_video_get_cursor(unsigned page, unsigned *row,
+                               unsigned *column, unsigned *shape);
+----
+
+Description::
+The `dos64_video_set_cursor` function moves the cursor of text page `page` to `row` and `column`, from 0, as INT 10h
+AH=02h did. `dos64_video_get_cursor` gives where it is, and its shape, its first scan line in bits 8 to 15 and its last
+in bits 0 to 7, when `shape` is not NULL, as AH=03h did.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_PARAMETER` for a page the mode does not have.
+
+See Also::
+`dos64_video_cursor_shape`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_video_cursor_shape
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_video_cursor_shape(unsigned first, unsigned last,
+                                 int hidden);
+----
+
+Description::
+The `dos64_video_cursor_shape` function sets the scan lines the text cursor covers, `first` to `last`, as INT 10h AH=01h
+did; `hidden` non-zero hides it.
+
+Returns::
+0.
+
+See Also::
+`dos64_video_set_cursor`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_video_set_page
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_video_set_page(unsigned page);
+----
+
+Description::
+The `dos64_video_set_page` function shows the page `page` of the text mode, as INT 10h AH=05h did.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_PARAMETER` for a page the mode does not have.
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_video_scroll
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_video_scroll(const dos64_rect *window, int lines,
+                           unsigned attribute);
+----
+
+Description::
+The `dos64_video_scroll` function scrolls the window `window` of the text page shown, `lines` lines up, or down when
+`lines` is negative, filling what comes in with blanks of `attribute`, as INT 10h AH=06h and AH=07h did; 0 clears the
+window.
+
+Returns::
+0.
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_video_read_cells, dos64_video_write_cells
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_video_read_cells(unsigned row, unsigned column,
+                               uint16_t *cells, size_t count);
+int64_t dos64_video_write_cells(unsigned row, unsigned column,
+                                const uint16_t *cells, size_t count);
+----
+
+Description::
+The `dos64_video_read_cells` function reads `count` cells of the text page shown, from `row` and `column` on, into
+`cells`, each with its character in the low byte and its attribute in the high one, as INT 10h AH=08h did;
+`dos64_video_write_cells` writes them, as AH=09h did. Neither moves the cursor.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_PARAMETER` for a place off the screen.
+
+See Also::
+`dos64_video_map_screen`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_video_write_char
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_video_write_char(unsigned character, int attribute,
+                               size_t count);
+----
+
+Description::
+The `dos64_video_write_char` function writes the character `character` `count` times from the cursor, with the attribute
+`attribute`, or keeping those there with -1, as INT 10h AH=09h and AH=0Ah did. The cursor stays.
+
+Returns::
+0.
+
+See Also::
+`dos64_video_teletype`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_video_teletype
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_video_teletype(unsigned character, unsigned colour);
+----
+
+Description::
+The `dos64_video_teletype` function writes `character` at the cursor and moves it on, as INT 10h AH=0Eh did: bell,
+backspace, line feed and carriage return do what they do, and the screen scrolls at its end. `colour` is the character's
+colour in graphics modes.
+
+Returns::
+0.
+
+See Also::
+`dos64_video_write_string`, `dos64_console_write`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_video_write_string
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_video_write_string(unsigned row, unsigned column,
+                                 const void *text, size_t length,
+                                 unsigned attribute, unsigned flags);
+----
+
+Description::
+The `dos64_video_write_string` function writes `length` characters of `text` at `row` and `column` with `attribute`, as
+INT 10h AH=13h did; with `DOS64_STRING_ATTRIBUTES` in `flags`, `text` holds character and attribute pairs instead, and
+with `DOS64_STRING_MOVE_CURSOR` the cursor follows the string.
+
+Returns::
+0.
+
+See Also::
+`dos64_video_teletype`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_video_set_pixel, dos64_video_get_pixel
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_video_set_pixel(unsigned x, unsigned y, uint32_t colour,
+                              unsigned flags);
+int64_t dos64_video_get_pixel(unsigned x, unsigned y);
+----
+
+Description::
+The `dos64_video_set_pixel` function sets the pixel at `x` and `y` of a graphics mode to `colour`, or combines them with
+`DOS64_PIXEL_XOR`, as INT 10h AH=0Ch did; `dos64_video_get_pixel` gives its colour, as AH=0Dh did. Programs that draw
+much map the screen instead.
+
+Returns::
+`dos64_video_get_pixel`: the colour; `dos64_video_set_pixel`: 0.
+
+Errors::
+`DOS64_E_NOT_SUPPORTED` in a text mode, and `DOS64_E_INVALID_PARAMETER` for a pixel off the screen.
+
+See Also::
+`dos64_video_map_screen`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_video_set_dac, dos64_video_get_dac
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_video_set_dac(unsigned first, unsigned count,
+                            const dos64_rgb *colours);
+int64_t dos64_video_get_dac(unsigned first, unsigned count,
+                            dos64_rgb *colours);
+----
+
+Description::
+The `dos64_video_set_dac` function sets `count` entries of the DAC, the 256 colours of the palette, from `first`, to the
+`dos64_rgb` colours at `colours`, 8 bits a component, as INT 10h AX=1010h and 1012h did; `dos64_video_get_dac` reads
+them, as AX=1015h and 1017h did.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_PARAMETER` for entries past the 256th.
+
+See Also::
+`dos64_video_set_palette`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_video_set_palette, dos64_video_get_palette
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_video_set_palette(const uint8_t registers[17]);
+int64_t dos64_video_get_palette(uint8_t registers[17]);
+----
+
+Description::
+The `dos64_video_set_palette` function sets the 16 attribute palette registers, which pick a text attribute's colours
+among the DAC's, and the border, the 17th, as INT 10h AX=1002h did; `dos64_video_get_palette` reads them, as AX=1009h
+did.
+
+Returns::
+0.
+
+See Also::
+`dos64_video_set_dac`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_video_blink
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_video_blink(int blink);
+----
+
+Description::
+The `dos64_video_blink` function makes bit 7 of a text attribute blink its character, with 1, or give a bright
+background, with 0, as INT 10h AX=1003h did.
+
+Returns::
+0.
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_video_load_font, dos64_video_get_font
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_video_load_font(unsigned height, unsigned first,
+                              unsigned count, const uint8_t *bitmaps);
+int64_t dos64_video_get_font(unsigned height, uint8_t *bitmaps);
+----
+
+Description::
+The `dos64_video_load_font` function replaces `count` characters, from `first`, of the text mode's font of `height` scan
+lines, 8 or 16, with the bitmaps `bitmaps`, a byte a scan line, as INT 10h AX=1100h did. `dos64_video_get_font` reads
+the font's 256 characters, as AX=1130h gave them. Setting a mode puts the code page's font back.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_PARAMETER` for another height.
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_video_edid
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_video_edid(uint8_t *buffer, size_t size);
+----
+
+Description::
+The `dos64_video_edid` function gives the display's EDID, its description of itself, as the firmware gave it, up to
+`size` bytes of it, as VBE's DDC, INT 10h AX=4F15h, did.
+
+Returns::
+The EDID's whole size, or 0 when the firmware gave none.
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_video_map_screen
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_video_map_screen(dos64_video_map *map);
+----
+
+Description::
+The `dos64_video_map_screen` function maps the screen into the program, as DOS programs used segments B800h and A000h
+and VBE's linear framebuffer, and describes it in the `dos64_video_map` at `map`: its address, the bytes from one row to
+the next, its size, its bits a pixel, and in 32-bit modes where red, green and blue are. A text mode's cells are
+`uint16_t`, character and attribute; a graphics mode's pixels are a byte each up to 8 bits a pixel. What the program
+writes there is shown at the next tick, 60 times a second, or at once with `dos64_video_present`.
+
+Returns::
+0.
+
+See Also::
+`dos64_video_present`, `dos64_video_set_mode`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_video_present
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_video_present(const dos64_rect *area);
+----
+
+Description::
+The `dos64_video_present` function shows what changed in the mapped screen now, rather than at the next tick: in `area`,
+or everywhere with NULL.
+
+Returns::
+0.
+
+See Also::
+`dos64_video_map_screen`, `dos64_video_wait_retrace`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_video_wait_retrace
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_video_wait_retrace(void);
+----
+
+Description::
+The `dos64_video_wait_retrace` function waits for the next frame, 60 a second, as programs polled port 3DAh for the
+vertical retrace.
+
+Returns::
+0.
+
+See Also::
+`dos64_video_present`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_video_save_restore
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_video_save_restore(dos64_video_state *state, int save);
+----
+
+Description::
+The `dos64_video_save_restore` function saves the video state, the mode, the palette, the cursors and the font, in the
+`dos64_video_state` at `state` when `save` is 1, and puts it back when `save` is 0, as INT 10h AH=1Ch did, for a program
+that runs another.
+
+Returns::
+0.
+
+Systems::
+DOS64

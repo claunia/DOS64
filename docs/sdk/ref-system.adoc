@@ -1,0 +1,222 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The SDK's book: the reference's system functions, DOS64's calls of group 08h.
+
+== System Functions
+
+These functions give DOS64's version, restart and turn the computer off, save power, and read and write the
+firmware's UEFI variables. They are DOS64's calls of group 08h.
+
+[.function]
+=== dos64_version
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_version(unsigned *dos_version);
+----
+
+Description::
+The `dos64_version` function gives DOS64's version, and, in `dos_version` when it is not NULL, the version of DOS that
+programs see, 7.10, as INT 21h AH=30h gave it; both have the major number in bits 8 to 15 and the minor one in bits 0 to
+7.
+
+Returns::
+DOS64's version.
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_reboot, dos64_power_off
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_reboot(void);
+int64_t dos64_power_off(void);
+----
+
+Description::
+The `dos64_reboot` function restarts the computer, as Ctrl+Alt+Del and REBOOT do; `dos64_power_off` turns it off, as
+REBOOT /P does, or, where the firmware cannot, says that it is safe to. Both write what the disk buffers hold and close
+the volumes first. The wake times `dos64_wake` set go into the clock's alarm as the computer turns off.
+
+Returns::
+They do not return.
+
+See Also::
+`dos64_wake`, `dos64_commit_buffers`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_power_setting
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_power_setting(int setting);
+----
+
+Description::
+The `dos64_power_setting` function sets how the kernel saves power while programs wait, as MS-DOS's POWER did:
+`DOS64_POWER_OFF` and `DOS64_POWER_STD` halt the processor only while a program waits for something; with
+`DOS64_POWER_ADV_MIN`, `_ADV_REG`, the default, and `_ADV_MAX`, a program that only asks over and over whether a key or
+the time has come is halted until the next interrupt, after 64, 8, or every one of its asks that found nothing. -1 only
+asks.
+
+Returns::
+The setting before.
+
+See Also::
+`dos64_get_power_status`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_get_power_status
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_get_power_status(dos64_power_status *status);
+----
+
+Description::
+The `dos64_get_power_status` function gives, in the `dos64_power_status` at `status`, the power setting, how idle the
+processor has been, whether the AC adapter is connected, and the batteries' charge, as POWER shows them.
+
+Returns::
+0.
+
+See Also::
+`dos64_power_setting`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_uefi_get_variable
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_uefi_get_variable(const char *name,
+                                const dos64_guid *vendor,
+                                uint32_t *attributes, void *buffer,
+                                size_t size);
+----
+
+Description::
+The `dos64_uefi_get_variable` function reads the firmware's UEFI variable `name` of the vendor `vendor`, a GUID, into
+`buffer` of `size` bytes, and its attributes, `DOS64_UEFI_NON_VOLATILE`, `_BOOT_SERVICE` and `_RUNTIME`, into
+`attributes` when it is not NULL, as SYS reads the boot entries. The firmware's runtime services must be on:
+LOADER.INI's `runtime=off` leaves them out.
+
+Returns::
+The variable's size.
+
+Errors::
+`DOS64_E_FILE_NOT_FOUND` for no such variable, `DOS64_E_BUFFER_TOO_SMALL`, and `DOS64_E_NOT_SUPPORTED` without the
+runtime services.
+
+See Also::
+`dos64_uefi_set_variable`, `dos64_uefi_next_variable`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_uefi_set_variable
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_uefi_set_variable(const char *name,
+                                const dos64_guid *vendor,
+                                uint32_t attributes, const void *buffer,
+                                size_t size);
+----
+
+Description::
+The `dos64_uefi_set_variable` function writes the UEFI variable `name` of `vendor` with `attributes` and the `size`
+bytes of `buffer`; a size of 0 deletes it.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_NOT_SUPPORTED` without the runtime services, `DOS64_E_INVALID_PARAMETER` for one too large, and
+`DOS64_E_ACCESS_DENIED`, `DOS64_E_WRITE_PROTECT` or `DOS64_E_DISK_FULL` when the firmware refuses it.
+
+See Also::
+`dos64_uefi_get_variable`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_uefi_next_variable
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_uefi_next_variable(char *name, size_t size,
+                                 dos64_guid *vendor);
+----
+
+Description::
+The `dos64_uefi_next_variable` function steps through the UEFI variables: given the name in `name`, a buffer of `size`
+bytes, and its vendor in `vendor`, it replaces them with the next variable's; given an empty name, with the first.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_NO_MORE_FILES` past the last. `DOS64_E_BUFFER_TOO_SMALL`.
+
+See Also::
+`dos64_uefi_get_variable`
+
+Systems::
+DOS64
