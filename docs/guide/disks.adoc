@@ -65,6 +65,12 @@ indexterm:[UAS,see USB Attached SCSI]
 Many recent external disks and their enclosures also speak USB Attached SCSI (UAS), which moves data faster than the
 older Bulk-Only Transport. DOS64 uses UAS when a disk has it, on USB 3 and on USB 2 ports alike, and Bulk-Only
 Transport otherwise, or when the disk's UAS does not work.
++
+indexterm:[USB disks,unusual]
+Some USB disks, flash drives, card readers and enclosures do not quite follow the standards: they report one sector
+too many, hang on a command others answer, or lose data written in large pieces. DOS64 knows several hundred of them
+by their maker and model, and drives each the way it needs, without any setting. The start-up log names the device
+and what was done for it.
 
 Diskettes::
 indexterm:[diskettes]
