@@ -46,7 +46,8 @@ extern "C"
 /// 10: audio devices (D163). 11: local time in the zone, and back (D257). 12: network printers (D266).
 /// 13: a block device the kernel refuses leaves nothing behind, and a removable one may take A: or B:.
 /// 14: dos64k_vformat(), which formats from a va_list.
-/// 15: Wi-Fi devices, which the kernel's 802.11 layer drives (D289, D290, D291).
+/// 15: Wi-Fi devices, which the kernel's 802.11 layer drives (D289, D290, D291); grown, through its size, for 802.11n
+/// (D297).
 #define DOS64_DRIVER_ABI 15
 
     /** What DriverEntry is told. */
@@ -387,6 +388,85 @@ extern "C"
         uint8_t key[32];
     } dos64_wifi_key;
 
+    /**
+     * 802.11n's HT capabilities (IEEE 802.11-2020 9.4.2.55), as the HT Capabilities element carries them: a device's,
+     * which the layer advertises, or an access point's.
+     */
+    typedef struct
+    {
+        uint16_t capabilities;  ///< HT Capability Information: DOS64_WIFI_HT_*.
+        uint8_t  ampdu;         ///< A-MPDU Parameters: the longest A-MPDU taken, 2^(13 + bits 0-1) - 1 bytes, and the
+                                ///< least spacing of its MPDUs, in bits 2-4.
+        uint8_t  reserved;
+        uint8_t  mcs[16];  ///< The Supported MCS Set: bit n of the first 10 bytes for MCS n received, then the highest
+                           ///< rate received in Mbit/s (10 bits), and byte 12's TX MCS Set Defined, 0x01.
+    } dos64_wifi_ht;
+
+#define DOS64_WIFI_HT_LDPC        0x0001  ///< It receives LDPC-coded frames.
+#define DOS64_WIFI_HT_40MHZ       0x0002  ///< It takes 40 MHz channels.
+#define DOS64_WIFI_HT_SMPS_OFF    0x000C  ///< SM Power Save disabled: every chain listens.
+#define DOS64_WIFI_HT_SHORT_GI_20 0x0020  ///< It receives the short guard interval at 20 MHz,
+#define DOS64_WIFI_HT_SHORT_GI_40 0x0040  ///< and at 40 MHz.
+#define DOS64_WIFI_HT_TX_STBC     0x0080  ///< It sends STBC.
+#define DOS64_WIFI_HT_RX_STBC_1   0x0100  ///< It receives STBC of one stream.
+
+#define DOS64_WIFI_AC_BE 0  ///< WMM's access categories, by their ACI: best effort,
+#define DOS64_WIFI_AC_BK 1  ///< background,
+#define DOS64_WIFI_AC_VI 2  ///< video,
+#define DOS64_WIFI_AC_VO 3  ///< and voice.
+
+    /** An access category's EDCA parameters, as WMM's Parameter element gives them. */
+    typedef struct
+    {
+        uint8_t  aifsn;    ///< Slots waited after SIFS.
+        uint8_t  ecw_min;  ///< CWmin is 2^ecw_min - 1 slots,
+        uint8_t  ecw_max;  ///< CWmax 2^ecw_max - 1.
+        uint8_t  acm;      ///< 1 when admission control is mandatory for it.
+        uint16_t txop;     ///< The TXOP limit, in units of 32 microseconds; 0 for one frame at a time.
+        uint8_t  reserved[2];
+    } dos64_wifi_edca;
+
+    /** The access point of the network joined, as set_peer tells it once associated. */
+    typedef struct
+    {
+        uint32_t size;  ///< sizeof(dos64_wifi_peer) as the kernel was built: the structure may grow.
+        uint8_t  bssid[6];
+        uint16_t aid;           ///< The association ID, without its two top bits.
+        uint16_t capabilities;  ///< Its Capability Information: short preamble 0x0020, short slot 0x0400.
+        uint16_t interval;      ///< Its beacon interval, in TUs of 1024 microseconds.
+        uint8_t  dtim_period;   ///< Beacon intervals between DTIMs; 0 when no beacon told it.
+        uint8_t  channel;       ///< The channel's number.
+        uint8_t  flags;         ///< DOS64_WIFI_PEER_*.
+        uint8_t  rate_count;
+        uint8_t  rates[16];  ///< The rates of 802.11a, b and g both have, in 500 kbit/s; 0x80 marks the basic ones.
+        dos64_wifi_ht ht;    ///< With DOS64_WIFI_PEER_HT: the access point's HT capabilities, as it gave them.
+        uint8_t       ht_operation[22];  ///< And its HT Operation element's body: its primary channel, the HT
+                                         ///< Operation Information's 5 bytes, its Basic HT-MCS Set.
+        uint8_t       reserved[2];
+        dos64_wifi_edca
+            edca[4];  ///< The network's EDCA parameters, by DOS64_WIFI_AC_*: WMM's, with DOS64_WIFI_PEER_QOS.
+    } dos64_wifi_peer;
+
+#define DOS64_WIFI_PEER_HT    0x01  ///< The station joined with 802.11n's HT capabilities: the device's MCS apply.
+#define DOS64_WIFI_PEER_QOS   0x02  ///< QoS: the data frames sent and received are QoS data, WMM's.
+#define DOS64_WIFI_PEER_40MHZ 0x04  ///< The network allows 40 MHz; the station stays on 20 MHz.
+
+#define DOS64_WIFI_RATE_SHORT_GI 0x01  ///< A rate of the short guard interval.
+#define DOS64_WIFI_RATE_40MHZ    0x02  ///< A rate of a 40 MHz channel.
+
+    /** The rate a device sends data frames to the access point at, as get_rate tells it. */
+    typedef struct
+    {
+        uint32_t kbps;   ///< In kbit/s: 72200 for MCS 7 with the short guard interval, 54000 for 802.11g's fastest.
+        uint8_t  mcs;    ///< 802.11n's MCS, 0 to 31, or DOS64_WIFI_NO_MCS for a rate of 802.11a, b or g.
+        uint8_t  flags;  ///< DOS64_WIFI_RATE_*.
+        uint8_t  reserved[2];
+    } dos64_wifi_rate;
+
+/// What a device does of 802.11n and QoS: dos64_wifi_device's flags.
+#define DOS64_WIFI_DEVICE_RATE_CONTROL 0x01  ///< It chooses the rate of the data frames to the access point itself.
+#define DOS64_WIFI_DEVICE_QOS          0x02  ///< It sends QoS data frames, with the network's EDCA parameters.
+
     /** A Wi-Fi device a driver adds. The kernel keeps the pointer, and names it, as "wlan0". */
     typedef struct dos64_wifi_device
     {
@@ -415,8 +495,8 @@ extern "C"
          * Sends an 802.11 frame, from its frame control field to the end of its body, without the FCS, at @p rate in
          * 500 kbit/s, or with 0 at the driver's choice: a basic rate, as for management frames. A data frame to the
          * access point comes with the rate the layer chose among the network's, which a driver with rate adaptation
-         * of its own may take as its highest. 0, or a negated DOS64_E_* code, DOS64_E_NOT_READY while the device has no
-         * room.
+         * of its own may take as its highest, or with 0 for a device of DOS64_WIFI_DEVICE_RATE_CONTROL. 0, or a negated
+         * DOS64_E_* code, DOS64_E_NOT_READY while the device has no room.
          */
         int (*transmit)(void *context, const void *frame, size_t length, unsigned rate);
 
@@ -438,6 +518,23 @@ extern "C"
         // The kernel's.
         char    name[8];
         int32_t index;
+
+        // Grown for 802.11n (D297): the kernel reads them when size takes them in, and takes them as 0 otherwise.
+
+        uint32_t      flags;  ///< DOS64_WIFI_DEVICE_*.
+        dos64_wifi_ht ht;     ///< Its HT capabilities, with DOS64_WIFI_DEVICE_QOS; all 0 for a device without 802.11n.
+
+        /**
+         * Tells the device of the access point once the station is associated, before the handshake's frames, and
+         * again with NULL as the connection ends: 0, or a negated DOS64_E_* code, which the layer logs. NULL for none.
+         */
+        int (*set_peer)(void *context, const dos64_wifi_peer *peer);
+
+        /**
+         * Gives the rate the device last sent data to the access point at, as it last learnt it, without waiting: 0, or
+         * a negated DOS64_E_* code when it does not know. NULL for none: the rate is the layer's.
+         */
+        int (*get_rate)(void *context, dos64_wifi_rate *rate);
     } dos64_wifi_device;
 
     /**

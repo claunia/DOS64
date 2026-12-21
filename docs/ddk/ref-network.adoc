@@ -469,7 +469,8 @@ fields:
 
 |`size`
 |`sizeof(dos64_wifi_device)`, as the driver was built: the structure grows with the layer, and the kernel reads no
-further than this.
+further than this. A driver built before `flags` came, whose structure ends with `index`, is taken, the later fields as
+0: it joins at 802.11a, b and g's rates, without QoS.
 
 |`driver`
 |The driver's name, in upper case, as `"RTL8XXXU"`, which programs show with the card.
@@ -509,8 +510,9 @@ know gives `-DOS64_E_NOT_SUPPORTED`.
 |Sends the 802.11 frame of `length` bytes at `frame`, from its frame control field to the end of its body, without the
 FCS, at `rate` in 500 kbit/s, or with 0 at the driver's choice, a basic rate of every network, for a management or
 EAPOL frame. A data frame to the access point comes with the rate the layer chose, which a card with rate adaptation
-of its own may take as its highest. 0, or a negated `DOS64_E_*` code, `-DOS64_E_NOT_READY` while the card has no room.
-A frame to a group address expects no acknowledgement.
+of its own may take as its highest, or with 0 for a card of `DOS64_WIFI_DEVICE_RATE_CONTROL`, which chooses it. A QoS
+data frame comes numbered by the layer, with its TID in its QoS Control field. 0, or a negated `DOS64_E_*` code,
+`-DOS64_E_NOT_READY` while the card has no room. A frame to a group address expects no acknowledgement.
 
 |`set_key`
 |For a card that does CCMP itself: installs the `dos64_wifi_key` `key`, of `cipher` `DOS64_WIFI_CIPHER_CCMP`, key ID
@@ -526,6 +528,34 @@ and receives protected frames as they are.
 
 |`name`, `index`
 |The kernel's: the card's name, as `"wlan0"`, and its number, set as it registers.
+
+|`flags`
+|What the card does of 802.11n and QoS: `DOS64_WIFI_DEVICE_RATE_CONTROL` when it chooses the rate of the data frames to
+the access point itself, which `transmit` then gives as 0; `DOS64_WIFI_DEVICE_QOS` when it sends QoS data frames, by
+the access category of their TID, with the network's EDCA parameters `set_peer` gives, so that the layer joins a
+network with WMM with QoS. 0 for neither.
+
+|`ht`
+|With `DOS64_WIFI_DEVICE_QOS`, the card's 802.11n capabilities, a `dos64_wifi_ht` as the HT Capabilities element
+carries them: `capabilities`, of `DOS64_WIFI_HT_*` bits, `ampdu`, its A-MPDU parameters, and `mcs`, its Supported
+MCS Set, bit n of the first 10 bytes for MCS n. The layer advertises them, on 20 MHz alone, to an 802.11n network.
+All 0 for a card without 802.11n.
+
+|`set_peer`
+|Tells the card of the access point once the station is associated, before the frames of WPA's handshake, and again
+with NULL as the connection ends: a `dos64_wifi_peer` of its `size`, with its `bssid`, the association ID `aid`, its
+`capabilities`, beacon `interval` and `dtim_period`, the `channel`, the `rates` both have with their basic bit, and its
+`flags`. With `DOS64_WIFI_PEER_HT` the connection is 802.11n's: `ht` has the access point's HT capabilities and
+`ht_operation` its HT Operation element's body; `DOS64_WIFI_PEER_40MHZ` tells that it allows 40 MHz, which the station
+does not use yet. With `DOS64_WIFI_PEER_QOS` the data frames are QoS ones, and `edca` has the network's EDCA
+parameters for each access category, `DOS64_WIFI_AC_BE`, `_BK`, `_VI` and `_VO`, as WMM's Parameter element gives
+them. 0, or a negated `DOS64_E_*` code, which the layer logs. NULL for none.
+
+|`get_rate`
+|Gives, in the `dos64_wifi_rate` `rate`, the rate the card last sent data to the access point at, as the card told
+it: `kbps`, its 802.11n `mcs` or `DOS64_WIFI_NO_MCS`, and `DOS64_WIFI_RATE_SHORT_GI` and `DOS64_WIFI_RATE_40MHZ` in
+`flags`. It does not wait. 0, or a negated `DOS64_E_*` code when the card does not know. NULL for none: the rate
+programs are told is the layer's.
 |===
 
 The kernel calls `start` before `dos64k_wifi_register` returns, then sets the filter to `DOS64_WIFI_FILTER_ALL`, tunes
@@ -539,7 +569,7 @@ The card's number, from 0, which its name has.
 
 Errors::
 `DOS64_E_INVALID_PARAMETER` for a NULL `device`, `driver`, `channels`, `set_channel`, `set_filter` or `transmit`, no
-channels, or a `size` smaller than the kernel's structure; `DOS64_E_TOO_MANY_OPEN` when 4 cards are registered; or the
+channels, or a `size` that does not reach `index`; `DOS64_E_TOO_MANY_OPEN` when 4 cards are registered; or the
 code `start` gave.
 
 See Also::

@@ -1780,6 +1780,7 @@ extern "C"
 #define DOS64_WIFI_SECURITY_ENTERPRISE 0x0020  ///< 802.1X: WPA-Enterprise, or WPA2 and WPA3-Enterprise with RSN.
 
 #define DOS64_WIFI_NO_SIGNAL (-128)  ///< A signal the card did not tell, in dBm.
+#define DOS64_WIFI_NO_MCS    0xFF    ///< A rate of 802.11a, b or g, which has no MCS of 802.11n's.
 
 /// Buttons, in dos64_mouse_status's buttons and handlers' events.
 #define DOS64_MOUSE_LEFT    0x01
@@ -2865,7 +2866,7 @@ extern "C"
         int8_t   signal;    ///< In dBm, as last heard; DOS64_WIFI_NO_SIGNAL when the card did not tell.
         uint16_t mhz;       ///< Its channel's frequency.
         uint16_t security;  ///< DOS64_WIFI_SECURITY_* of the connection: RSN and PSK for WPA2, RSN and SAE for WPA3.
-        uint8_t  rate;      ///< The rate data is sent at, in 500 kbit/s.
+        uint8_t  rate;      ///< The rate data is sent at, in 500 kbit/s; 255 for those of 127.5 Mbit/s and faster.
         uint8_t  reserved;
         int32_t  net_index;       ///< The network interface it is, from 0, or -1 while it is none.
         uint32_t connected_ms;    ///< Milliseconds since it connected; 0 while not connected.
@@ -2874,7 +2875,17 @@ extern "C"
         uint64_t rx_dropped;      ///< Data frames dropped: not for the station, not decrypted, replayed.
         uint64_t decrypt_errors;  ///< Frames whose CCMP MIC was wrong.
         uint64_t replays;         ///< Frames dropped as replays: their packet number was not new.
+        uint32_t rate_kbps;       ///< The rate data is sent at, in kbit/s: rate's, exact for 802.11n's.
+        uint8_t  mcs;             ///< Its 802.11n MCS, or DOS64_WIFI_NO_MCS for a rate of 802.11a, b or g.
+        uint8_t  link;            ///< DOS64_WIFI_LINK_*.
+        uint8_t  reserved2[2];
     } dos64_wifi_state;
+
+#define DOS64_WIFI_LINK_HT          0x01  ///< The connection is 802.11n's.
+#define DOS64_WIFI_LINK_QOS         0x02  ///< Its data frames are QoS ones, WMM's.
+#define DOS64_WIFI_LINK_SHORT_GI    0x04  ///< The rate is one of the short guard interval,
+#define DOS64_WIFI_LINK_40MHZ       0x08  ///< of a 40 MHz channel.
+#define DOS64_WIFI_LINK_DEVICE_RATE 0x10  ///< The card told the rate, choosing it itself; else the layer chose it.
 
     /** What DOS64_SYS_NET_ECHO sends, and what it found. */
     typedef struct

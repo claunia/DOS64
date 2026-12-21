@@ -539,13 +539,16 @@ system calls, which list the cards, scan, give the networks heard, and join and 
 card is a network interface of the kernel's TCP/IP like a network card's, which the layer registers itself: the
 driver registers no `dos64_net_device` of its own. Driver ABI 15 brought this kind of device.
 
-The layer joins open networks, WPA2-Personal's and WPA3-Personal's, with CCMP, at 802.11b and g's rates, and protects
-management frames when the network can. It does CCMP itself, in software, unless the driver installs the keys in its
-card, and BIP, which protects management frames sent to a group, always.
+The layer joins open networks, WPA2-Personal's and WPA3-Personal's, with CCMP, and protects management frames when the
+network can. A card whose driver tells its 802.11n capabilities and sends QoS data frames joins an 802.11n network at
+its rates, on a 20 MHz channel, with QoS; another joins at 802.11a, b and g's rates. The layer does CCMP itself, in
+software, unless the driver installs the keys in its card, and BIP, which protects management frames sent to a group,
+always.
 
 The driver fills in a `dos64_wifi_device`:
 
-`size`:: `sizeof(dos64_wifi_device)`, as the driver was built: the kernel reads no further.
+`size`:: `sizeof(dos64_wifi_device)`, as the driver was built: the kernel reads no further, and takes the fields a
+driver built before them does not have as 0.
 `driver`:: Its name, upper case, such as `"RTL8XXXU"`, which programs show.
 `context`:: A pointer given back to each of its functions.
 `mac`:: The card's address, which the driver reads from the card.
@@ -564,14 +567,14 @@ point `bssid`: its beacons, and the management and data frames for the card or f
 frames, which a scan may have paused, send again, and the card is a station of that network, as its media status
 says. Frames of other networks may come in too: the layer drops them. The driver returns `-DOS64_E_NOT_SUPPORTED` for
 a filter it does not know; a card without `DOS64_WIFI_FILTER_BSSID` joins no network.
-`transmit`:: Sends an 802.11 frame, from its frame control field to the end of its body, without the FCS, which the
-card adds: 0, or a negated `DOS64_E_*` code, `-DOS64_E_NOT_READY` while the card has no room. The driver puts its
-card's descriptor before the frame, and does not change the frame: the layer numbers it, or leaves its sequence number
-to the card. `rate` is in 500 kbit/s, or 0 for the driver's choice: for a management frame, as a probe request, and an
-EAPOL frame of WPA's handshakes, a basic rate of every network, 1 Mbit/s at 2.4 GHz. A data frame to the access point
-comes with the rate the layer chose among the network's, the fastest up to 24 Mbit/s, which a card with rate
-adaptation of its own may take as its highest. A frame to a group address expects no acknowledgement; a unicast frame
-is retried by the card until acknowledged, as cards do.
+`transmit`:: Sends an 802.11 frame, from its frame control field to the end of its body, without the FCS, which the card
+adds: 0, or a negated `DOS64_E_*` code, `-DOS64_E_NOT_READY` while the card has no room. The driver puts its card's
+descriptor before the frame, and does not change the frame: the layer numbers it, or leaves its sequence number to the
+card. `rate` is in 500 kbit/s, or 0 for the driver's choice: for a management frame, as a probe request, and an EAPOL
+frame of WPA's handshakes, a basic rate of every network, 1 Mbit/s at 2.4 GHz. A data frame to the access point comes
+with the rate the layer chose among the network's, the fastest up to 24 Mbit/s, which a card with rate adaptation of its
+own may take as its highest, or with 0 for a card of `DOS64_WIFI_DEVICE_RATE_CONTROL`. A frame to a group address
+expects no acknowledgement; a unicast frame is retried by the card until acknowledged, as cards do.
 `set_key`, `delete_key`:: For a card that does CCMP itself: installs a `dos64_wifi_key`, of `cipher`
 `DOS64_WIFI_CIPHER_CCMP`, key ID `index`, a group key or the pairwise key as `group` says, for the access point `peer`
 (all 0xFF for a group key), `length` bytes of `key`; and takes one out. Once a key is in, the card encrypts the
@@ -586,7 +589,34 @@ for a card without encryption: the layer does CCMP for every key, and the card s
 they are, management frames with the Protected bit too, never changing or dropping them, as a card's decryption without
 a key may.
 
-The last two members, `name` and `index`, are the kernel's.
+Then come two members of the kernel's, `name` and `index`, and after them the fields for 802.11n, which a driver
+without it leaves 0:
+
+`flags`:: What the card does of 802.11n and QoS. `DOS64_WIFI_DEVICE_RATE_CONTROL`: the card chooses the rate of the
+data frames to the access point itself, as a card with rate adaptation in its firmware does, and `transmit` gives them
+a rate of 0. `DOS64_WIFI_DEVICE_QOS`: the card sends QoS data frames, each in the queue of its TID's access category,
+with the network's EDCA parameters, so that the layer joins a network with WMM with QoS, its data frames of TID 0.
+`ht`:: With `DOS64_WIFI_DEVICE_QOS`, the card's HT capabilities, a `dos64_wifi_ht` as 802.11's HT Capabilities element
+carries them: `capabilities`, of `DOS64_WIFI_HT_*` bits such as `DOS64_WIFI_HT_SHORT_GI_20`; `ampdu`, its A-MPDU
+parameters; `mcs`, its Supported MCS Set, bit n of the first ten bytes for MCS n, `0xFF` in the first byte for MCS 0 to
+7 of one stream, in the second too for 8 to 15 of two. The layer advertises them to an 802.11n network, on 20 MHz
+alone: it takes out the 40 MHz bits. All 0 for a card without 802.11n.
+`set_peer`:: Tells the card of the access point once the station is associated, before the frames of WPA's handshake
+go, so that the card sets its rate adaptation for the network: a `dos64_wifi_peer` with the access point's address,
+its association ID, capabilities, beacon interval and DTIM period, the channel, the rates both have, and `flags`.
+`DOS64_WIFI_PEER_HT` makes the connection 802.11n's: `ht` holds the access point's HT capabilities, whose MCS set the
+card's meets for the rates both have, and `ht_operation` its HT Operation element's body, with its protection mode.
+`DOS64_WIFI_PEER_QOS` makes it a QoS one: `edca` holds the network's EDCA parameters, for each access category
+(`DOS64_WIFI_AC_BE`, `_BK`, `_VI`, `_VO`). `DOS64_WIFI_PEER_40MHZ` tells that the network allows 40 MHz, which the layer
+does not use yet. Called again with `NULL` as the connection ends. `NULL` for none.
+`get_rate`:: Gives the rate the card last sent data to the access point at, as its rate adaptation last told the
+driver, in a `dos64_wifi_rate`: kbit/s, the 802.11n MCS or `DOS64_WIFI_NO_MCS`, and whether it is a rate of the short
+guard interval. It does not wait for the card: the layer calls it from system calls. `NULL` for none: programs are
+told the layer's rate.
+
+A data frame the layer sends as QoS data, with QoS Control after its header, is numbered by the layer, for its TID;
+the others are the card's to number. The layer takes QoS data frames and A-MSDUs in, and declines the access point's
+Block Ack sessions, so that no A-MPDU comes: the card need not reorder their frames.
 
 `dos64k_wifi_register()` adds the card and calls `start`; then, before it returns, the layer sets the filter to
 `DOS64_WIFI_FILTER_ALL`, tunes the first channel, and starts a first scan, so that the kernel log tells at once what

@@ -5696,6 +5696,63 @@ program left the network: NET.CFG's networks are not joined again until the devi
 card joins, and which it tries next from a table of networks heard, are `net/wifi/autojoin.c`, which touches no device,
 so the host's tests check them from a NET.CFG text.
 
+### D297: 802.11n on a joined network: ABI 15 grown, QoS data, HT capabilities, and IWX.SYS at HT rates
+
+2026-12-21. The layer joins 802.11n networks with the device's HT capabilities, on 20 MHz, with QoS, and leaves the
+rate to the device's rate adaptation; `IWX.SYS` is the first driver to do it, its firmware's rate scaling sending at
+802.11n's rates.
+
+ABI 15 grows rather than becoming 16. `dos64_wifi_device` has a `size`, which the kernel already read so that the
+structure could grow, and no driver of it was released: the new members go after the kernel's `name` and `index`, so
+that a driver built before them keeps its layout, and the kernel takes a structure that reaches `index` and reads each
+new member only when `size` takes it in, as 0 otherwise. A driver built after them on a kernel before them is taken
+too, its new members unread: it joins at legacy rates, as before. No new kernel function is exported, which is what an
+ABI number tells a driver it can call. The members: `flags`, `DOS64_WIFI_DEVICE_RATE_CONTROL` for a device that
+chooses the data frames' rate itself, whose `transmit` then gets 0 for them, and `DOS64_WIFI_DEVICE_QOS` for one that
+sends QoS data frames; `ht`, a `dos64_wifi_ht` as the HT Capabilities element carries them (capability information,
+A-MPDU parameters, Supported MCS Set), with QoS, as an HT station is a QoS one; `set_peer`, which the layer calls once
+associated, before the handshake's frames go, and with NULL as the connection ends, with a `dos64_wifi_peer`: the
+access point's address, AID, capabilities, beacon interval and DTIM period, channel, the legacy rates both have with
+their basic bits, whether the connection is HT and QoS, the access point's HT capabilities and HT Operation body (its
+protection, and whether it allows 40 MHz, kept but not used), and WMM's EDCA parameters by access category; and
+`get_rate`, which gives the rate the device last told, in kbit/s with its MCS and guard interval, without waiting, for
+`DOS64_SYS_WIFI_STATE`. `dos64_wifi_state` grows too, by its size: `rate_kbps`, exact for 802.11n's rates that the
+500 kbit/s unit cannot hold, the `mcs`, and `link` flags (HT, QoS, short GI, 40 MHz, the device's rate); `rate` stays,
+255 past 127.5 Mbit/s.
+
+The layer reads the HT Capabilities, HT Operation, TIM and WMM Parameter elements of beacons into its table. A device
+with QoS joins a network with WMM with QoS: WMM's Information element in the association request, QoS Info 0 as the
+station never sleeps, and QoS data frames of TID 0, numbered by the layer with a counter of their own, as a QoS data
+frame's number is its TID's; mapping priorities to TIDs and access categories is not needed until something sends
+other than best effort. One with HT capabilities too joins an 802.11n network, one with HT Capabilities and HT
+Operation elements, with its HT Capabilities element, the 40 MHz bits taken out, and takes the HT membership selector
+that would otherwise refuse the network. CCMP already masked QoS Control but for the TID in the AAD and put the TID in
+the nonce; a QoS frame's AAD and nonce are now checked against mbedTLS's CCM with them built by the test as the
+standard says. An HT station receives A-MSDUs, so the layer takes them apart, each subframe's MSDU delivered or taken
+by the handshakes; frames up to 3885 bytes, an A-MSDU of 3839 with its headers and CCMP's, are taken. A-MPDUs need a
+Block Ack session and their frames reordered by sequence number, which no driver does for the layer yet: an ADDBA
+request is answered, declined with status 37, never left unanswered, protected once management frames are, and a DELBA
+only logged. The layer passes the rate it chose to `transmit` for a device without rate control, as before.
+
+`RTL8XXXU.SYS` and `RTW88.SYS` declare none of it and join as before. `IWX.SYS` declares rate control and QoS, and HT
+when the NVM's SKU enables 802.11n, as `iwx_setup_ht_rates()`: short GI at 20 MHz, SM power save off, RX STBC of one
+stream, TX STBC with two sending antennas, A-MPDUs of 64 KiB with 4 microseconds between MPDUs, MCS 0 to 7, and 8 to
+15 when MIMO is not disabled and two antennas receive. Its `set_peer` takes the access point's HT and QoS into the
+driver's view of the network, as net80211's node gives them to iwx, and does `iwx_run()`'s steps they shape: the PHY
+context's receive chains, two for MIMO, by RLC_CONFIG on firmware that has it; ADD_STA of an HT node, MIMO2, the
+largest A-MPDU and its density; the MAC context with the network's EDCA parameters, IWX_MAC_QOS_FLG_UPDATE_EDCA, TGN
+and the HT protection of non-member and mixed protection; the smart FIFO's SISO or MIMO2 watermark; and TLC_MNG_CONFIG
+of an HT node on 20 MHz, the MCS both have of each number of streams, short GI when both have it, STBC when the access
+point receives it, 3839-byte MPDUs. When the association response was not yet seen by the driver, or its contexts are
+busy, the steps wait for `iwx_run()`, its deferred work or the next frame sent. QoS data frames go on the one queue of
+the management TID, as iwx sends those that are not aggregated: per-TID queues come with aggregation. The firmware's
+TLC notifications are read as `iwx_rs_update()` reads them, both rate_n_flags versions, into kbit/s by MCS, and are
+`get_rate`; each change is logged, the first 32 and then one in a hundred. The kernel log tells, for the hardware's
+test: the device's HT capabilities and flags as it registers, the network's HT capabilities, HT operation and EDCA
+parameters and why 802.11n or QoS is or is not used, the HT Capabilities sent, what `set_peer` was told and its
+answer, each command with its flags and bitmaps, the rate changes, and the A-MSDUs and declined Block Ack sessions
+beside the counters.
+
 ### D298: CCMP in the device: data frames by the device, management frames by the layer
 
 2026-12-21. D291's `set_key` lets a device that encrypts and decrypts itself do the CCMP of a key. Realtek's chips, the

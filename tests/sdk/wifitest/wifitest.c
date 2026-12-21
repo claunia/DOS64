@@ -208,8 +208,24 @@ static void show_state(const dos64_wifi_state *s)
 
     printf("  Network:     \"%s\", %02X:%02X:%02X:%02X:%02X:%02X, channel %u (%u MHz), %d dBm\n", name, s->bssid[0],
            s->bssid[1], s->bssid[2], s->bssid[3], s->bssid[4], s->bssid[5], s->channel, s->mhz, s->signal);
-    printf("  Security:    %s; data at %u%s Mbit/s\n", security_name(s->security), s->rate / 2,
-           s->rate & 1 ? ".5" : "");
+    printf("  Security:    %s\n", security_name(s->security));
+
+    // The exact rate of a kernel that tells it, else rate's.
+    unsigned kbps = s->size >= sizeof(*s) ? s->rate_kbps : s->rate * 500u;
+
+    printf("  Data:        %u.%u Mbit/s", kbps / 1000, kbps % 1000 / 100);
+
+    if(s->size >= sizeof(*s))
+    {
+        if(s->mcs != DOS64_WIFI_NO_MCS) printf(", MCS %u", s->mcs);
+        if(s->link & DOS64_WIFI_LINK_SHORT_GI) printf(", short guard interval");
+
+        printf("%s%s%s", s->link & DOS64_WIFI_LINK_DEVICE_RATE ? ", the card's choice" : ", the layer's choice",
+               s->link & DOS64_WIFI_LINK_HT ? "; 802.11n" : "; 802.11a/b/g",
+               s->link & DOS64_WIFI_LINK_QOS ? ", QoS" : "");
+    }
+
+    printf("\n");
 }
 
 /** Reads the passphrase: the first line of @p path, without its line end. Its length, or -1. */

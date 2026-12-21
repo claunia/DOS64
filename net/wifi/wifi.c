@@ -109,7 +109,8 @@ typedef struct
     bool         pmk_valid;
     char         password[WIFI_PASSWORD_MAX];  ///< SAE's, until the join starts: then wiped.
     uint8_t      password_length;
-    bool         joined;  ///< The device is tuned and filtered for the station's network.
+    bool         joined;     ///< The device is tuned and filtered for the station's network.
+    bool         peer_told;  ///< set_peer was told of the access point, and not yet that it is gone.
     queued_frame queue[QUEUED];
     unsigned     queue_head, queue_count;
     bool         receiving;  ///< A frame received is being handled: nothing calls the device.
@@ -469,6 +470,33 @@ static bool flush(wifi_interface *i)
     return true;
 }
 
+/**
+ * Tells the device of the access point once the station is associated, and with NULL that it is gone once it is not:
+ * false when the device went away.
+ */
+static bool tell_peer(wifi_interface *i)
+{
+    dos64_wifi_device *d = i->device;
+    bool joined          = i->sta.state >= DOS64_WIFI_STATE_HANDSHAKE && i->sta.state <= DOS64_WIFI_STATE_CONNECTED;
+    int (*set_peer)(void *, const dos64_wifi_peer *) = wifi_device_set_peer(d);
+
+    if(!set_peer || joined == i->peer_told) return true;
+
+    dos64_wifi_peer peer;
+    unsigned        generation = i->generation;
+
+    if(joined) wifi_peer_fill(&i->sta, &peer);
+
+    i->peer_told = joined;
+
+    int r = set_peer(d->context, joined ? &peer : NULL);
+
+    if(i->generation != generation) return false;
+
+    wifi_peer_log(d, joined ? &peer : NULL, r);
+    return true;
+}
+
 /** The program's index of the network interface the device is, which counts those there are; -1 for none. */
 static int32_t net_index_of(const wifi_interface *i)
 {
@@ -503,10 +531,11 @@ static int net_transmit(void *context, const void *frame, size_t length)
 
     unsigned generation = i->generation;
     uint64_t sent       = i->sta.tx_data;
+    unsigned rate       = wifi_device_data_rate(d, &i->sta);
 
     i->busy = true;
 
-    int r = d->transmit(d->context, i->tx, n, i->sta.data_rate);
+    int r = d->transmit(d->context, i->tx, n, rate);
 
     if(i->generation != generation) return -DOS64_E_WRITE_FAULT;
 
@@ -527,7 +556,11 @@ static int net_transmit(void *context, const void *frame, size_t length)
     if(sent <= DATA_SHOWN)
         klog("wifi", "%s: data frame %llu sent: %zu bytes, ethertype %02X%02X, %zu bytes on the air at %u%s Mbit/s: %s",
              name_of(i), (unsigned long long)sent, length, ((const uint8_t *)frame)[12], ((const uint8_t *)frame)[13],
-             n, i->sta.data_rate / 2, i->sta.data_rate & 1 ? ".5" : "", r < 0 ? "failed" : "done");
+             n, rate / 2,
+             rate & 1 ? ".5"
+             : rate   ? ""
+                      : " (0: the device's choice)",
+             r < 0 ? "failed" : "done");
 
     return r;
 }
@@ -707,6 +740,8 @@ static void log_counts(wifi_interface *i, uint64_t now)
         klog("wifi", "%s: protected management frames: %llu received, %llu sent, %llu in the clear not taken",
              name_of(i), (unsigned long long)s->mgmt_protected_rx, (unsigned long long)s->mgmt_protected_tx,
              (unsigned long long)s->mgmt_unprotected);
+
+    wifi_peer_log_counts(i->device, s);
 }
 
 /** The station's work at each tick: frames sent, keys installed, the join, the network interface, the timeouts. */
@@ -718,7 +753,7 @@ static void service(wifi_interface *i)
 
     i->busy = true;
 
-    if(!flush(i) || !wifi_keys_install(&i->sta, i->device, &i->generation)) return;
+    if(!tell_peer(i) || !flush(i) || !wifi_keys_install(&i->sta, i->device, &i->generation)) return;
 
     if(!station_active(i) && (i->joined || i->net_registered) && !teardown(i)) return;
 
@@ -760,8 +795,10 @@ static void leave(wifi_interface *i)
 
 DOS64_KERNEL_API int dos64k_wifi_register(dos64_wifi_device *device)
 {
-    if(!device || device->size < sizeof(dos64_wifi_device) || !device->driver || !device->set_channel ||
-       !device->set_filter || !device->transmit || !device->channels || device->channel_count == 0)
+    // A driver built before ABI 15 grew for 802.11n has a smaller structure, which ends with the kernel's index.
+    if(!device || device->size < offsetof(dos64_wifi_device, index) + sizeof(device->index) || !device->driver ||
+       !device->set_channel || !device->set_filter || !device->transmit || !device->channels ||
+       device->channel_count == 0)
         return -DOS64_E_INVALID_PARAMETER;
 
     int index = 0;
@@ -791,6 +828,7 @@ DOS64_KERNEL_API int dos64k_wifi_register(dos64_wifi_device *device)
     wifi_sta_ops ops = {.context = i, .send = sta_send, .deliver = sta_deliver, .log = sta_log, .random = sta_random};
 
     wifi_sta_init(&i->sta, &ops, device->mac, device->rates, device->rates ? device->rate_count : 0);
+    wifi_device_caps(device, &i->sta);
 
     char mac[NET_MAC_TEXT];
     int  r = device->start ? device->start(device->context) : 0;
@@ -1313,6 +1351,8 @@ static int64_t sys_state(syscall_frame *frame)
     }
 
     if(s->state == DOS64_WIFI_STATE_CONNECTED) state.connected_ms = (uint32_t)(timer_ticks() - s->connected_at);
+
+    wifi_peer_state(i->device, s, &state);
 
     for(unsigned c = 0; c < i->channel_count; c++)
         if(i->channels[c].number == s->channel) state.mhz = i->channels[c].mhz;
