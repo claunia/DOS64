@@ -591,7 +591,8 @@ static bool type_size(ui *u, uint64_t min, uint64_t max, uint64_t *mib)
     }
 }
 
-static void choose_components(ui *u)
+/** Chooses the components; CHOSE_EXIT to leave Setup, 0 when the list is correct or ESC goes back. */
+static int choose_components(ui *u)
 {
     setup_state *s   = u->s;
     install_set *set = &s->packages;
@@ -621,7 +622,9 @@ static void choose_components(ui *u)
                           "with its libraries in \\DEV, for building programs on DOS64 itself.",
                           items, enabled, set->count + 1, selected);
 
-        if(chosen < 0 || chosen == set->count) return;
+        if(chosen == CHOSE_EXIT) return CHOSE_EXIT;
+
+        if(chosen < 0 || chosen == set->count) return 0;
 
         set->components[chosen].chosen = !set->components[chosen].chosen;
         install_close(set);
@@ -849,8 +852,7 @@ static int change(ui *u, int kind)
             return 0;
         }
         case SET_COMPONENTS:
-            choose_components(u);
-            return 0;
+            return choose_components(u);
         case SET_BOOT:
         {
             static const char *const items[] = {"First in the firmware's boot order, started by default",
