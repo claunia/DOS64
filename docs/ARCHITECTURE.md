@@ -6459,3 +6459,28 @@ not held in the table against 256 stronger ones, which no place has; the station
 Tried on the host: a probe request at 5 GHz byte for byte, the lists of each band, a join at 5 GHz of a network that
 lists CCK's rates, a table of 256 filled and one overflowing, NET's grouping of 256. A scan of both bands with a card,
 in a city, is the main session's to run.
+
+### D311: RTW88.SYS's 802.11n at 2.4 GHz is D292's and D304's code, proven there; WIFITEST chooses the band
+
+2026-12-21. The task of `RTW88.SYS` at 802.11n's rates was left open when D304 gave the driver 802.11ac at 5 GHz,
+because the adapter had only ever joined the 5 GHz access point of a network named the same on both bands: the layer
+takes the strongest access point of a name. Nothing of the driver's was missing for an 802.11n network at 2.4 GHz. What
+D292 and D304 wrote for a station serves both: the general and PHY information H2C packets as the transfers start,
+`set_peer`'s width, AID, EDCA registers, `H2C_CMD_RA_INFO` and media status, the descriptor of a frame at the RA, and
+the RA reports as `get_rate`. An HT peer at 2.4 GHz differs only in what `rtw_update_sta_info()` reckons, which
+`rtw88_ra_from_peer()` already did and the host's tests already checked: the wireless modes CCK, OFDM and HT, the mask
+of MCS 0 to 7 with CCK's 1 and 5.5 Mbit/s and OFDM's 6, and the rate table `RTW_RATEID_BGN_40M_1SS` on 40 MHz or
+`RTW_RATEID_BGN_20M_1SS` on 20; and in the 40 MHz channel, whose CCK side band (`REG_RXSB`) and transmit power, the
+2.4 GHz base without its 20 MHz difference, `rtw8821c_set_channel()`'s port already set. So the driver is not changed:
+the task is ticked by the run on real hardware that TESTING.md records, WPA3 on channel 1 at 40 MHz with the firmware
+between MCS 5 and 7, and 802.11ac at 5 GHz as before.
+
+To get there, `WIFITEST JOIN` takes a band after the passphrase file, 2.4, 5 or 6: it scans and gives
+`DOS64_SYS_WIFI_JOIN` the address of the name's strongest access point of that band, which the call already took. It
+is the test program's alone. NET JOIN and NET.CFG keep joining the strongest of any band, and no setting for a band is
+added: a user who wants one band names its network differently on the router, and a switch would need its page in
+CONFIGURE and the manual for what was only ever needed to test.
+
+The 20 MHz channel at 2.4 GHz was tried with a driver built for the run without its 40 and 80 MHz channels, not kept,
+since the router has no 20 MHz network: `RTW88.SYS` gets no switch to give up widths either, for the same reason.
+Aggregation stays the next task.

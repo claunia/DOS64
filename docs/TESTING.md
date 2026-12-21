@@ -384,6 +384,36 @@ e1000 and user networking, without Wi-Fi: 212 Mbit/s down, 97 up.
   and 65,507 bytes: all answered, in 7 to 63 ms. Before the queue grew, those from 30,000 bytes had no answer.
 - **Left:** both ways are at what the air gives without A-MPDUs, the Block Ack task of M25.
 
+**2026-12-21: `RTW88.SYS` at 802.11n's rates at 2.4 GHz** (D311). An RTL8811CU passed to QEMU with KVM, the same
+router, whose network has one name on channel 1 of 2.4 GHz, 40 MHz wide with the secondary channel above, and on
+channel 44 of 5 GHz: `WIFITEST JOIN 0 Claunia.com C:\WIFI.KEY 2.4`, then `5`, each with WPA3, management frames
+protected, an address by DHCP, `PING` of the host (3 to 27 ms) and of `www.google.com` (21 to 44 ms), and 16 MB each
+way with `WGET` against the HTTP timer on the host. The passphrase was in no log.
+
+| Joined                                   | The firmware's rates (its RA reports)       | Down        | Up
+|------------------------------------------|---------------------------------------------|-------------|------------
+| 2.4 GHz, channel 1, 40 MHz, 802.11n      | MCS 5 to 7, 108 to 135 Mbit/s               | 14.7 Mbit/s | 9.3 Mbit/s
+| 2.4 GHz, channel 1, 20 MHz, 802.11n      | MCS 4 to 7, 39 to 65 Mbit/s                 | 10.3 Mbit/s | 6.3 Mbit/s
+| 5 GHz, channel 44, 80 MHz, 802.11ac      | VHT-MCS 7 to 9, 292.5 to 433.3 Mbit/s       | 21.8 Mbit/s | 18.1 Mbit/s
+
+- **At 40 MHz:** the chip tuned to channel 3 (`DATA_SC` 02, `RF 18` 03803), each access category's EDCA register
+  from the network's WMM parameters, the RA of rate table 1 (`BGN_40M_1SS`), mask 000FF015 (MCS 0 to 7, CCK's 1 and
+  5.5 Mbit/s, OFDM's 6), the short guard interval allowed: `H2C` 41A10040 000FF015. QoS data by queue 0 with the RA's
+  rate table and MCS 7 to start from; 33 RA reports over the pings and both transfers. IPCONFIG: `Channel 1 (2.4
+  GHz, 2412 MHz, 40 MHz)`, `Data Rate 108 Mbit/s, MCS 5`, `Guard Interval 0.8 us`: the firmware took the short guard
+  interval at 5 GHz and never at 2.4 GHz.
+- **At 20 MHz:** by a driver built for the run without its 40 and 80 MHz channels, as the router has no 20 MHz
+  network: the layer joined `on 20 MHz of the network's 40`, the RA of rate table 3 (`BGN_20M_1SS`), `H2C` 40A30040
+  000FF015. IPCONFIG: `Data Rate 58.5 Mbit/s, MCS 6`.
+- **802.11ac as before:** 80 MHz centred on channel 42, `Data Rate 390 Mbit/s, VHT-MCS 8`, the short guard interval.
+- **Seen, not a fault:** the first time the adapter joined at 2.4 GHz, the router, which had had it at 5 GHz that day,
+  sent an unprotected disassociation (reason 1) as the 4-way handshake ended and answered no SA Query, then no SAE
+  commit of the next join; the third join, minutes later, and every one since, a fresh start's first too, stayed.
+  A router that steers a station of both bands to 5 GHz does so. Frames the access point sent again, its ACK lost,
+  are counted as replayed by CCMP's packet number, the layer filtering no duplicates by sequence number: 84 of 28,000
+  at 40 MHz, 259 of 27,000 at 20 MHz, 31 of 23,500 at 5 GHz.
+- **Left:** aggregation, as for `RTL8XXXU.SYS`: without A-MPDUs 135 Mbit/s of air gives 14.7 Mbit/s.
+
 ## 4. Before every commit
 
 - The code is formatted with `.clang-format` (`tools/check-format.sh`).
