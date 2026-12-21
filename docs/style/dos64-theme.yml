@@ -1,0 +1,147 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# This file is part of DOS64.
+# Copyright (c) 2026 Natalia Portillo.
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+# General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <https://www.gnu.org/licenses/>.
+#
+# The asciidoctor-pdf theme of DOS64's manuals, in the look of Open Watcom's documentation (D273): Times for the text,
+# Courier for code, Helvetica bold oblique for headings and running titles, the PDF base fonts all three; headings at
+# the margin and their text indented under them; the book's title and the chapter's at the top of the pages, and the
+# page number with the section's title at their foot.
+
+extends: base
+page:
+  size: Letter
+  margin: [0.75in, 0.85in, 0.8in, 0.85in]
+  numbering:
+    start-at: body
+base:
+  font-family: Times-Roman
+  font-size: 10
+  line-height: 1.2
+  font-color: '000000'
+  text-align: left
+vertical-rhythm: 8
+section:
+  indent: [1.25in, 0]
+link:
+  font-color: '000000'
+codespan:
+  font-family: Courier
+  font-size: 9.5
+code:
+  font-family: Courier
+  font-size: 9
+  line-height: 1.1
+  padding: [2, 0, 2, 0]
+  background-color: transparent
+  border-width: 0
+heading:
+  font-family: Helvetica
+  font-style: bold_italic
+  font-color: '000000'
+  margin-top: 14
+  margin-bottom: 8
+  h1-font-size: 24
+  h2-font-size: 22
+  h3-font-size: 15
+  h4-font-size: 12
+  h5-font-size: 10.5
+  h6-font-size: 10
+  chapter:
+    break-before: always
+title-page:
+  align: center
+  title:
+    font-family: Helvetica
+    font-style: bold_italic
+    font-size: 18
+    top: 16%
+  subtitle:
+    font-family: Helvetica
+    font-style: bold_italic
+    font-size: 12
+  logo:
+    top: 30%
+    image: image:../logo/dos64-600.png[width=3in]
+  revision:
+    font-family: Helvetica
+    font-style: bold_italic
+    font-size: 11
+    margin-top: 4.3in
+  authors:
+    font-family: Times-Roman
+    font-size: 10
+toc:
+  indent: 18
+  dot-leader:
+    content: '. '
+    font-color: '000000'
+  font-color: '000000'
+  title:
+    text-align: center
+    font-family: Helvetica
+    font-style: bold_italic
+    font-size: 22
+description-list:
+  term-font-style: bold_italic
+  description-indent: 0.6in
+  term-spacing: 2
+admonition:
+  column-rule-color: '000000'
+  column-rule-width: 0.5
+  label:
+    font-family: Helvetica
+    font-style: bold_italic
+    text-transform: none
+table:
+  border-color: '000000'
+  border-width: 0.5
+  head:
+    font-family: Times-Roman
+    font-style: bold
+    background-color: transparent
+  cell-padding: [3, 4, 3, 4]
+thematic-break:
+  border-color: '000000'
+  border-width: 0.5
+header:
+  height: 0.55in
+  font-family: Helvetica
+  font-style: bold_italic
+  font-size: 11
+  border-color: '000000'
+  border-width: 1.2
+  vertical-align: bottom
+  padding: [0, 0, 4, 0]
+  recto:
+    right:
+      content: '{chapter-title}'
+  verso:
+    left:
+      content: '{document-title}'
+footer:
+  height: 0.55in
+  font-family: Helvetica
+  font-style: bold_italic
+  font-size: 12
+  vertical-align: top
+  padding: [6, 0, 0, 0]
+  recto:
+    right:
+      content: '{section-or-chapter-title}{nbsp}{nbsp}{nbsp}{page-number}'
+  verso:
+    left:
+      content: '{page-number}{nbsp}{nbsp}{nbsp}{section-or-chapter-title}'

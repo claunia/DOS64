@@ -5040,3 +5040,27 @@ movement. The driver starts with DOS64's sensitivity and profiles, as `MOUSE=` s
 AX=002Bh with BX=FFFFh puts them back. MOUSE7D.COM (`tests/programs16/mouse7d.S`) read MOUSE=70,60,40,2 back from the
 driver, chose and refused profiles, and counted movements in its event handler without Shift and in Shift's alternate
 handler with it.
+
+### D273: DOS64's manuals look as Open Watcom's do, made by asciidoctor-pdf with a theme and a converter of their own
+
+DOS64's manuals, the SDK's, the DDK's, the guide to `lib/tui` and the User's Guide (M22), are AsciiDoc books made into
+PDF files by asciidoctor-pdf when DOS64 is built, and look as Open Watcom's documentation looks, which programmers of
+DOS know: its C Library Reference was measured for it, its text and layout read, never its words copied. Letter
+pages; Times for the text, ten points, Courier for code, and Helvetica bold oblique for headings and running titles,
+as Open Watcom's use Times, Courier and Helvetica Narrow Bold Oblique; these are the PDF base fonts, which need no font
+files nor their licences, but set Western European text only, so a screen with box-drawing characters goes in as a
+picture. Headings stand at the margin and their text is indented under them. A chapter starts a page under a heavy
+rule and a thin one, its number before its title, with no running header; sections are numbered "1.1", no dot after.
+The book's title is at the top of the left pages and the chapter's on the right ones, and the page number and the
+section's title at their foot. Terms are bold italic, their descriptions indented under them; the contents are
+centred, with dotted leaders. A reference's entries are sections with the role `function`: each starts a page,
+unnumbered, its name over a rule, its labels (Synopsis:, Description:, Returns:, Errors:, See Also:, Example:,
+Systems:) bold at the margin with their text beside them in a horizontal description list with the role `entry`, and
+a rule closes it.
+
+`docs/style` holds the theme, `dos64-theme.yml`, and the converter, `dos64-pdf.rb`, a subclass of asciidoctor-pdf's
+for what a theme cannot give: the chapter's rules and the header it leaves out, the entries' pages, rules, margin and
+bold labels with their colons, the section numbers without their dot, and the entries unnumbered. `STYLE.adoc` is how
+the manuals are written, and the specimen of every element they use; the build makes it into `STYLE.pdf`.
+`cmake/Dos64Docs.cmake`'s `dos64_add_manual()` makes each book, dated by SOURCE_DATE_EPOCH when it is set; without
+asciidoctor-pdf on the host the manuals are left out, and the build says so.

@@ -53,7 +53,7 @@ The repository is organized into multiple modules:
 | third_party/ | Third-party code: git submodules (DOSBox Staging, LLVM, GoogleTest, mbedTLS, zlib, Zstandard, ...)   |
 |              | and imported sources of bundled programs and data (GNU Make, NASM, Ninja, wget, Regina, fonts, code  |
 |              | pages, ...)                                                                                          |
-| docs/        | Architecture, roadmap and testing guide                                                              |
+| docs/        | Architecture, roadmap and testing guide, and the manuals in AsciiDoc, with their look in `style/`     |
 
 ## Coding style guidelines
 

@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# This file is part of DOS64.
+# Copyright (c) 2026 Natalia Portillo.
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+# General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <https://www.gnu.org/licenses/>.
+#
+# DOS64's manuals: AsciiDoc books made into PDF files by asciidoctor-pdf, with DOS64's theme and converter in
+# docs/style, in the look of Open Watcom's documentation (D273). Without asciidoctor-pdf on the host, the manuals are
+# left out and the build says so.
+#
+#   dos64_add_manual(<name> SOURCE <file.adoc> OUTPUT <file.pdf> [DEPENDS <files>...])
+#       makes the PDF in the build's docs directory, at every build that changes its sources or the style; DEPENDS
+#       names the files the book includes, as its chapters and pictures
+
+find_program(DOS64_ASCIIDOCTOR_PDF asciidoctor-pdf)
+
+if(NOT DOS64_ASCIIDOCTOR_PDF)
+    message(STATUS "asciidoctor-pdf not found: the manuals are not made")
+endif()
+
+function(dos64_add_manual name)
+    cmake_parse_arguments(MANUAL "" "SOURCE;OUTPUT" "DEPENDS" ${ARGN})
+
+    if(NOT DOS64_ASCIIDOCTOR_PDF)
+        return()
+    endif()
+
+    set(style "${PROJECT_SOURCE_DIR}/docs/style")
+    set(output "${CMAKE_BINARY_DIR}/docs/${MANUAL_OUTPUT}")
+
+    # The same sources give the same PDF when SOURCE_DATE_EPOCH dates it.
+    if(DEFINED ENV{SOURCE_DATE_EPOCH})
+        set(environment "SOURCE_DATE_EPOCH=$ENV{SOURCE_DATE_EPOCH}")
+    else()
+        set(environment "DOS64_MANUAL=${name}")
+    endif()
+
+    add_custom_command(OUTPUT "${output}"
+        COMMAND "${CMAKE_COMMAND}" -E env "${environment}" "${DOS64_ASCIIDOCTOR_PDF}" -r "${style}/dos64-pdf.rb"
+                -a pdf-theme=dos64 -a "pdf-themesdir=${style}" -o "${output}" "${MANUAL_SOURCE}"
+        DEPENDS "${MANUAL_SOURCE}" "${style}/dos64-pdf.rb" "${style}/dos64-theme.yml"
+                "${PROJECT_SOURCE_DIR}/docs/logo/dos64-600.png" ${MANUAL_DEPENDS}
+        COMMENT "Making ${MANUAL_OUTPUT}"
+        VERBATIM)
+    add_custom_target(manual_${name} ALL DEPENDS "${output}")
+endfunction()

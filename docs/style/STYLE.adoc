@@ -1,0 +1,276 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// How DOS64's manuals are written, and a specimen of their look (D273): every element they use, as it prints.
+
+= Writing DOS64's Manuals
+:doctype: book
+:revnumber: 1.0
+:version-label: Version
+:toc:
+:toclevels: 2
+:sectnums:
+:sectnumlevels: 2
+:chapter-signifier:
+:toc-title: Table of Contents
+:source-highlighter:
+:experimental:
+
+[preface]
+== Preface
+
+This manual tells how DOS64's manuals are written: the SDK's, the DDK's, the guide to `lib/tui` and the User's Guide.
+They are written in AsciiDoc, made into PDF files by asciidoctor-pdf when DOS64 is built, and look as Open Watcom's
+documentation looks, which programmers of DOS know. This manual is also the specimen of that look: each element it
+describes, it uses.
+
+== Writing a Manual
+
+A manual is an AsciiDoc file of the book doctype, under `docs/`, with its chapters in files of their own when it is
+long. Its first lines give its title, its version and its table of contents, and number its chapters and sections:
+
+[source,asciidoc]
+----
+= DOS64 SDK Reference
+:doctype: book
+:revnumber: 1.0
+:toc:
+:toclevels: 2
+:sectnums:
+:chapter-signifier:
+:toc-title: Table of Contents
+----
+
+The build makes the PDF from it with DOS64's theme and converter, in `docs/style`, through `dos64_add_manual()` in
+`cmake/Dos64Docs.cmake`.
+
+=== Chapters and Sections
+
+A chapter, `==`, starts a page, under a heavy rule and a thin one, with its number before its title. A section, `===`,
+and its own sections, `====`, are numbered within it. Headings stand at the margin; the text under them is indented,
+so that a reader finds a heading down the left of the page.
+
+At the top of each page the book's title is on the left pages, and the chapter's or the section's on the right ones;
+at their foot, the page number with the section's title.
+
+=== Paragraphs and Words
+
+Paragraphs are set in Times, ten points, left aligned. Names that a program or a user types, as functions, files,
+switches and commands, are written in Courier with backticks: `dos64_open()`, `CONFIG.SYS`, `/S`, `DIR`. A key is
+written as kbd:[Ctrl+Break]. Words given emphasis are in italics, with _underscores_; *bold* is kept for labels.
+
+=== Terms and Their Descriptions
+
+A list of terms gives each in bold italics, its description indented under it, as Open Watcom's manuals list classes
+of functions:
+
+Character Functions::
+These functions classify and convert single characters.
+
+File Functions::
+These functions open, read, write and close files, and find them in directories.
+
+Drive Functions::
+These functions give the drives' kinds, their space and their letters.
+
+=== Code
+
+A listing is a source block, in Courier, its lines as they are, never wrapped:
+
+[source,c]
+----
+#include <stdio.h>
+#include <dos64/dos64.h>
+
+int main(void)
+{
+    dos64_time now;
+
+    dos64_get_time(&now);
+    printf("%02u:%02u\n", now.hour, now.minute);
+    return 0;
+}
+----
+
+What a program shows follows it as a listing too, after the words "produces the following:".
+
+=== Tables
+
+A table has a rule around it and between its cells, its head in bold:
+
+[cols="2,3"]
+|===
+|Value |Meaning
+
+|`DOS64_WAKE_GET`
+|The time set under a name, if there is one.
+
+|`DOS64_WAKE_SET`
+|Sets the time under a name.
+
+|`DOS64_WAKE_CANCEL`
+|Takes the time of a name away.
+|===
+
+=== Notes
+
+A note says what a reader should keep in mind, beside the text:
+
+NOTE: The PDF base fonts set Western European text only. A screen of DOS64, with its box-drawing characters, goes
+in as a picture taken in LEMU, never as text.
+
+=== Screens
+
+The screens a manual shows are pictures of DOS64 running, taken with LEMU's screenshot tool, kept beside the manual's
+sources as PNG files and put in with `image::`. Each has a title under it, numbered as a figure.
+
+== A Reference
+
+A reference describes each function, call or command in an entry of its own, as Open Watcom's library reference
+does. An entry is a section with the role `function`: it starts a page, its name stands over a rule, its labels run
+down the margin in bold with their text beside them, and a rule closes it. Its labels, in this order, those that
+apply:
+
+Synopsis::
+The header to include and the prototype, as a C listing.
+
+Description::
+What it does, its arguments by name in Courier.
+
+Returns::
+What it gives back, and what each value means.
+
+Errors::
+The errors it gives, with their names.
+
+See Also::
+The entries of the functions near it.
+
+Example::
+A program that uses it, and what it produces.
+
+Systems::
+Where it runs: DOS64, or the VDM.
+
+An entry is written as this one, whose result follows:
+
+[source,asciidoc]
+....
+[.function]
+=== dos64_floppy_letter
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_floppy_letter(unsigned letter);
+----
+
+Description:: ...
+....
+
+[.function]
+=== dos64_floppy_letter
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_floppy_letter(unsigned letter);
+----
+
+Description::
+A single floppy drive is both A: and B:, as in DOS, one letter at a time. The `dos64_floppy_letter` function tells
+which letter it is now when `letter` is 0, and makes it the other letter when `letter` is 1 for A: or 2 for B:,
+without asking for that letter's diskette, as a program does that asked for it on its own screen. What was written to
+the other letter's diskette is written out first.
+
+Returns::
+The letter the drive is: 1 for A:, 2 for B:, or 0 when neither has been used yet.
+
+Errors::
+`-DOS64_E_INVALID_FUNCTION` when A: and B: are not one drive.
+
+See Also::
+`dos64_hook` with `DOS64_HOOK_FLOPPY`
+
+Example::
++
+[source,c]
+----
+#include <stdio.h>
+#include <dos64/dos64.h>
+
+int main(void)
+{
+    int64_t letter = dos64_floppy_letter(0);
+
+    if(letter < 0)
+        printf("A: and B: are two drives\n");
+    else if(letter == 0)
+        printf("Neither A: nor B: has been used\n");
+    else
+        printf("The drive is %c:\n", (int)('A' + letter - 1));
+
+    return 0;
+}
+----
++
+produces the following:
++
+....
+The drive is A:
+....
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_wake
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_wake(int operation, const char *name, dos64_time *time);
+----
+
+Description::
+The `dos64_wake` function sets, reads or cancels the time the computer switches itself on, once DOS64 has switched
+it off. Each program keeps its time under a `name` of its own, up to 15 characters, so that one does not undo
+another's; as DOS64 switches the computer off, the earliest still to come is set into the clock's alarm. The
+`operation` is `DOS64_WAKE_SET`, `DOS64_WAKE_GET` or `DOS64_WAKE_CANCEL`, and `time` is local time.
+
+Returns::
+0 when the time is set or cancelled; for `DOS64_WAKE_GET`, 1 with the time in `time`, or 0 when the name has none.
+
+Errors::
+`-DOS64_E_INVALID_DATA` for a time gone by, and `-DOS64_E_NOT_SUPPORTED` where the computer's clock has no alarm that
+can switch it on.
+
+See Also::
+`dos64_get_time`
+
+Systems::
+DOS64

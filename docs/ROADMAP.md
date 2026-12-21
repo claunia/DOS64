@@ -1206,7 +1206,7 @@ code it describes.
 
 - [x] Check Ralf Brown's Interrupt List for useful DOS and BIOS APIs that DOS64 has not implemented yet, consult
       them first and add as new tasks
-- [ ] A look and feel like Open Watcom's documentation, for the PDF files: its page layout, fonts, headings and
+- [x] A look and feel like Open Watcom's documentation, for the PDF files: its page layout, fonts, headings and
       the way it presents functions, with their prototypes, descriptions, return values and examples
 - [ ] Create the SDK's documentation from AsciiDoc
 - [ ] Create the DDK's documentation from AsciiDoc
