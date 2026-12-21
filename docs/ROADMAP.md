@@ -690,6 +690,13 @@ sample that links into a working program.
 - [x] `NET SHARE`: list the shares, add one (`NET SHARE name=path [/REMARK:text]`) and remove one (`/DELETE`), at the
       running server and in `SERVER.INI` (D161)
 - [x] `NET USER`: the server's accounts, added, changed and removed in `SERVER.INI` (D162)
+- [x] TCP for fast links (D307): 256 KiB each way with the window scale, delayed ACKs, data that comes after a gap
+      kept and told with SACK, no pieces of segments; and 256 KiB of unread datagrams in a UDP socket
+- [ ] IPv4 fragments: datagrams that come in pieces put together again, with a limit on what is kept and for how
+      long, and datagrams larger than the MTU sent in pieces, so that UDP sends and takes datagrams of more than 1472
+      bytes; D130's stack drops the ones and refuses the others
+- [ ] TCP's sender reads the peer's SACK blocks, and sends again only what they leave out (RFC 6675), with NewReno's
+      partial acknowledgements (RFC 6582) for a peer without them
 
 **Exit criteria:** in LEMU with user networking and a host Samba share, `NET USE X: \\HOST\SHARE` maps the share, and
 `COPY` and `DIR` work on it with long names.
@@ -1459,7 +1466,8 @@ licenses.
 - [ ] RTS/CTS protection and the short preamble in `RTL8XXXU.SYS`: the HT Operation's protection mode and the ERP's,
       as FreeBSD's `r92c_tx_protection()`
 - [ ] Block Ack sessions: A-MPDUs received, their frames reordered by the layer or by the device, the access point's
-      ADDBA requests accepted, as D297's layer declines them
+      ADDBA requests accepted, as D297's layer declines them; and A-MPDUs sent. Without them a station takes a turn at
+      the air for each frame: 13 Mbit/s down and 9 up through `RTL8XXXU.SYS` at MCS 7 on 40 MHz (D307)
 - [ ] 40 MHz channels for 802.11n in `IWX.SYS`: its PHY context and rate scaling at 40 MHz, its HT capabilities'
       40 MHz bits, which the layer advertises when the network operates 40 MHz (D297)
 - [x] WPA3-Personal: SAE (mbedTLS's elliptic curves) and protected management frames

@@ -360,6 +360,25 @@ first with WPA2 and then with WPA3, management frames protected; the passphrase 
   stable IQ calibration, its SYS_CFG and APS_FSMCO as if left running; with one adapter fewer on the hub it started
   as usual. The hub's power, not the driver.
 
+**2026-12-21: throughput over Wi-Fi** (D307). 16 MB each way with `WGET` between DOS64, through a TL-WN725N
+(`RTL8XXXU.SYS`, MCS 7 on 40 MHz, WPA3) passed to QEMU with KVM, and an HTTP server on the host, on Ethernet behind
+the same router, that timed each transfer and printed its connection's `TCP_INFO`. The same transfers through QEMU's
+e1000 and user networking, without Wi-Fi: 212 Mbit/s down, 97 up.
+
+| Stack and driver                                         | Down        | Up
+|----------------------------------------------------------|-------------|------------
+| Before: 16 KiB windows, an ACK for each segment          | 6.5 Mbit/s  | 5.3 to 9.9
+| A ring of 128 received transfers, where 8 overflowed     | 9.3 Mbit/s  |
+| The window scale and 256 KiB, without keeping early data | 3.7 Mbit/s  |
+| With early data kept and SACK, delayed ACKs              | 10.6 Mbit/s | 6.6
+| AMRR started by the signal, a ring of 64                 | 13.2 Mbit/s | 8.7
+
+- **What told:** the host's `TCP_INFO` (14.36 of 14.44 s limited by DOS64's window of 14,924 bytes; then 589
+  segments sent again once the window was large and early data still dropped); a count in the driver, taken out
+  again, of its bulk OUT transfers' time by the TSC (240 us each with room in the chip, 800 us when it has none) and
+  of the ring's overflows (13 a second); AMRR's lines in the log (MCS 0 to 7 in 14 seconds).
+- **Left:** both ways are at what the air gives without A-MPDUs, the Block Ack task of M25.
+
 ## 4. Before every commit
 
 - The code is formatted with `.clang-format` (`tools/check-format.sh`).
