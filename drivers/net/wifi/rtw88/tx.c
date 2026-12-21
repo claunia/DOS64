@@ -32,8 +32,9 @@
  * @file tx.c
  * @brief RTW88.SYS: the descriptor before each frame sent, and before the data of the reserved pages.
  *
- * Ported from Linux's rtw88 (tx.c's rtw_tx_fill_tx_desc(), rtw_tx_mgmt_pkt_info_update() and
- * rtw_tx_pkt_info_update_rate(), tx.h's fill_txdesc_checksum_common(), usb.c's rtw_usb_write_data_rsvd_page() and
+ * Ported from Linux's rtw88 (tx.c's rtw_tx_fill_tx_desc(), rtw_tx_mgmt_pkt_info_update(),
+ * rtw_tx_data_pkt_info_update(), rtw_tx_pkt_info_update_rate() and rtw_tx_pkt_info_update_sec(), tx.h's
+ * fill_txdesc_checksum_common(), usb.c's rtw_usb_tx_queue_mapping_to_qsel(), rtw_usb_write_data_rsvd_page() and
  * rtw_usb_fill_tx_checksum(); by Realtek, BSD-3-Clause).
  */
 
@@ -56,10 +57,18 @@
 #define W7_TXDESC_CHECKSUM  0x0000FFFFu
 #define W7_DMA_TXAGG_NUM(n) (((uint32_t)(n) & 0xFF) << 24)
 #define W8_EN_HWSEQ         (1u << 15)
+#define W9_SW_SEQ(n)        (((uint32_t)(n) & 0xFFF) << 12)
 
 /// The rate tables of the firmware's rate adaptation (enum rtw_rate_id).
+#define RATEID_BG    6
 #define RATEID_G     7
 #define RATEID_B_20M 8
+
+/// The frame control field's type, and a data frame's QoS subtype bit.
+#define FC0_TYPE(b)  (((b) >> 2) & 3)
+#define TYPE_DATA    2
+#define FC0_QOS      0x80
+#define QOS_TID_MASK 0x07  ///< The TIDs of 8 to 15 are not used by a station of EDCA.
 
 static void put32(uint8_t *p, uint32_t v)
 {
@@ -109,6 +118,40 @@ size_t rtw88_tx_descriptor(uint8_t *d, const uint8_t *frame, size_t length, unsi
     // One frame in the transfer (rtw_usb_tx_agg_skb()'s agg_num).
     put32(d + 28, W7_DMA_TXAGG_NUM(1));
     put32(d + 32, W8_EN_HWSEQ);
+
+    rtw88_tx_checksum(d);
+    return RTW88_TX_DESCRIPTOR;
+}
+
+bool rtw88_tx_is_data(const uint8_t *frame, size_t length) { return length >= 24 && FC0_TYPE(frame[0]) == TYPE_DATA; }
+
+unsigned rtw88_tx_data_qsel(const uint8_t *frame, size_t length)
+{
+    // Four addresses (To DS and From DS both set) put the QoS Control field 6 bytes further.
+    size_t qos = (frame[1] & 0x03) == 0x03 ? 30 : 24;
+
+    if(!(frame[0] & FC0_QOS) || length < qos + 2) return 0;
+
+    return frame[qos] & QOS_TID_MASK;
+}
+
+size_t rtw88_tx_data_descriptor(uint8_t *d, const uint8_t *frame, size_t length, unsigned rate, bool five_ghz)
+{
+    bool     bmc = frame[4] & 0x01;
+    unsigned seq = (unsigned)(frame[22] | frame[23] << 8) >> 4;
+
+    memset(d, 0, RTW88_TX_DESCRIPTOR);
+
+    // The chip numbers the frame, from the counter its management frames take too: the layer leaves it to the device.
+    put32(d + 0, W0_TXPKTSIZE(length) | W0_OFFSET(RTW88_TX_DESCRIPTOR) | (bmc ? W0_BMC : 0) | W0_LS | W0_DISQSELSEQ);
+    // MAC ID 0, the access point's; the queue of the frame's TID; no security type: the layer encrypts.
+    put32(d + 4, W1_QSEL(rtw88_tx_data_qsel(frame, length)) | W1_RATE_ID(five_ghz ? RATEID_G : RATEID_BG));
+    // The layer's rate, as dm_info->fix_rate gives it, without falling back; the chip retries and waits for the ACK.
+    put32(d + 12, W3_HW_SSN_SEL(0) | W3_USE_RATE | W3_DISDATAFB);
+    put32(d + 16, W4_DATARATE(rate));
+    put32(d + 28, W7_DMA_TXAGG_NUM(1));
+    put32(d + 32, W8_EN_HWSEQ);
+    put32(d + 36, W9_SW_SEQ(seq));
 
     rtw88_tx_checksum(d);
     return RTW88_TX_DESCRIPTOR;

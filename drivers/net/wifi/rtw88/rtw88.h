@@ -318,6 +318,25 @@ extern "C"
      */
     size_t rtw88_tx_descriptor(uint8_t *descriptor, const uint8_t *frame, size_t length, unsigned rate, bool five_ghz);
 
+    /** True for a data frame, which rtw88_tx_data_descriptor() describes; any other goes as a management frame. */
+    bool rtw88_tx_is_data(const uint8_t *frame, size_t length);
+
+    /**
+     * The queue selection of a data frame, its TID (TX_DESC_QSEL_TID0 to 7), as rtw_usb_tx_queue_mapping_to_qsel()
+     * takes it from the frame's priority: the QoS Control field's TID, 0 for a frame without one, of best effort.
+     */
+    unsigned rtw88_tx_data_qsel(const uint8_t *frame, size_t length);
+
+    /**
+     * Fills the RTW88_TX_DESCRIPTOR bytes at @p descriptor for a data frame of @p length bytes at the descriptor's
+     * rate @p rate, as rtw_tx_data_pkt_info_update() with a fixed rate and rtw_tx_fill_tx_desc() do: the queue of its
+     * TID, MAC ID 0, 802.11b and g's rate table at 2.4 GHz and g's at 5 GHz, the rate used as given, without falling
+     * back, no security type, as the frame comes encrypted or in the clear as it is to be sent, and the chip's
+     * sequence numbers, the transfer holding one frame. Returns RTW88_TX_DESCRIPTOR.
+     */
+    size_t rtw88_tx_data_descriptor(uint8_t *descriptor, const uint8_t *frame, size_t length, unsigned rate,
+                                    bool five_ghz);
+
     /**
      * Fills the descriptor of @p size bytes for the reserved pages, as rtw_usb_write_data_rsvd_page() does: the
      * beacon queue, the last segment, and the checksum. Returns RTW88_TX_DESCRIPTOR.
