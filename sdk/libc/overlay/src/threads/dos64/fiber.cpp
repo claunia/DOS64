@@ -15,6 +15,12 @@
  * that can go on; when every fiber waits with a deadline, the program sleeps
  * until the nearest, and when every fiber waits without one, they never will
  * go on and the program is aborted.
+ *
+ * Each fiber has its own copy of the program's thread-local storage (D276):
+ * the program's first thread keeps the one the kernel gave the program, and
+ * every other gets one from DOS64_SYS_TLS_CREATE. The word at GS:58h, which
+ * the compiler's code reads to find a thread-local variable, points to the
+ * running fiber's, and each switch puts the next fiber's there.
  */
 
 #include "src/threads/dos64/fiber.h"
@@ -127,11 +133,28 @@ void (*key_destructor[KEYS])(void *);
 /// What sleeping fibers wait for: nothing ever wakes it.
 char sleeping;
 
+/// The thread block's word that points to the running thread's TLS array.
+constexpr unsigned TLS_POINTER = 0x58;
+
+void *storage() {
+  void *array;
+  __asm__ volatile("movq %%gs:%c1, %0" : "=r"(array) : "i"(TLS_POINTER));
+  return array;
+}
+
+void use_storage(void *array) {
+  __asm__ volatile("movq %0, %%gs:%c1"
+                   :
+                   : "r"(array), "i"(TLS_POINTER)
+                   : "memory");
+}
+
 Fiber *running() {
   if (!current) {
     first.id = 1;
     first.deadline = NO_DEADLINE;
     first.next = &first;
+    first.storage = storage();
     current = &first;
   }
   return current;
@@ -144,6 +167,10 @@ void release(Fiber *fiber) {
   while (before->next != fiber)
     before = before->next;
   before->next = fiber->next;
+  // Its thread_local objects were destroyed as it ended, and GS:58h points to
+  // the running fiber's storage, never to an ended one's.
+  dos64::syscall(DOS64_SYS_TLS_FREE,
+                 reinterpret_cast<unsigned long long>(fiber->storage));
   LIBC_NAMESPACE::free(fiber->stack);
   LIBC_NAMESPACE::free(fiber);
 }
@@ -198,6 +225,7 @@ void switch_to(Fiber *next) {
     return;
   me->error = libc_errno;
   current = next;
+  use_storage(next->storage);
   __dos64_fiber_switch(&me->sp, next->sp);
   libc_errno = me->error;
   sweep();
@@ -307,14 +335,18 @@ Fiber *create(void *(*start)(void *), void *arg, size_t stack_size,
 
   auto *fiber = static_cast<Fiber *>(LIBC_NAMESPACE::malloc(sizeof(Fiber)));
   void *stack = LIBC_NAMESPACE::malloc(stack_size);
-  if (!fiber || !stack) {
+  long long tls = dos64::syscall(DOS64_SYS_TLS_CREATE);
+  if (!fiber || !stack || tls < 0) {
     LIBC_NAMESPACE::free(fiber);
     LIBC_NAMESPACE::free(stack);
+    if (tls >= 0)
+      dos64::syscall(DOS64_SYS_TLS_FREE, static_cast<unsigned long long>(tls));
     return nullptr;
   }
 
   LIBC_NAMESPACE::memset(fiber, 0, sizeof(Fiber));
   fiber->stack = stack;
+  fiber->storage = reinterpret_cast<void *>(tls);
   fiber->start = start;
   fiber->arg = arg;
   fiber->deadline = NO_DEADLINE;

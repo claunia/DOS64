@@ -25,7 +25,8 @@
  * the boot drive, then along the program's PATH, and must carry the DOS64 program header as programs do. Imports are
  * bound by name or ordinal, following forwarders. Thread-local storage works as on Windows, which is what the compiler
  * generates for the target: GS points to a thread block whose word at 58h points to the TLS blocks, one per module that
- * has a TLS directory, at the index the module was given.
+ * has a TLS directory, at the index the module was given. The C library's threads each get a copy of their own, made by
+ * DOS64_SYS_TLS_CREATE, which the library puts at 58h while the thread runs (D276).
  */
 
 #include <base/string.h>
@@ -227,8 +228,15 @@ static int64_t setup_tls(process *p, module *m)
 
     base_memcpy((void *)block, (const void *)tls.start, tls.end - tls.start);
 
+    // For the copies other threads get, which pack their blocks: as the directory asks, at least 16, at most a page.
+    uint32_t alignment = tls.alignment < 16 ? 16 : tls.alignment > PAGE_SIZE ? (uint32_t)PAGE_SIZE : tls.alignment;
+
     m->tls_index                             = (int32_t)p->tls_modules++;
     m->tls_block                             = block;
+    m->tls_template                          = tls.start;
+    m->tls_data                              = tls.end - tls.start;
+    m->tls_zero_fill                         = tls.zero_fill;
+    m->tls_alignment                         = alignment;
     m->tls_callbacks                         = tls.callbacks;
     *(uint32_t *)(uint64_t)tls.index_address = (uint32_t)m->tls_index;
 
@@ -518,4 +526,72 @@ static int64_t sys_find_module(syscall_frame *frame)
     return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
 }
 
-void modules_init(void) { syscall_register(DOS64_SYS_FIND_MODULE, sys_find_module); }
+/** Where a module's block goes in a copy of the TLS, the first byte free being @p at. */
+static uint64_t tls_place(const module *m, uint64_t at)
+{
+    uint64_t alignment = m->tls_alignment;
+
+    return (at + alignment - 1) & ~(alignment - 1);
+}
+
+/**
+ * A copy of the program's TLS for another of its threads (D276): the array first, as the thread block has it, then each
+ * module's block, made from its template. Pages of the program's own: freed with it, or by DOS64_SYS_TLS_FREE.
+ */
+static int64_t sys_tls_create(syscall_frame *frame)
+{
+    (void)frame;
+
+    process *p = process_current();
+
+    if(!p || !p->thread_block) return SYSCALL_ERROR(DOS64_E_INVALID_FUNCTION);
+
+    uint64_t bytes = MAX_MODULES * sizeof(uint64_t);
+
+    for(module *m = p->modules; m; m = m->next)
+        if(m->tls_index >= 0) bytes = tls_place(m, bytes) + m->tls_data + m->tls_zero_fill;
+
+    // Fresh pages are zeroed: the zero fill, and the slots of indexes no module has.
+    uint64_t region = umem_alloc((bytes + PAGE_SIZE - 1) / PAGE_SIZE, p->id, UMEM_WRITE);
+
+    if(!region) return SYSCALL_ERROR(DOS64_E_NO_MEMORY);
+
+    uint64_t *array = (uint64_t *)region;
+    uint64_t  at    = MAX_MODULES * sizeof(uint64_t);
+
+    for(module *m = p->modules; m; m = m->next)
+        if(m->tls_index >= 0)
+        {
+            at = tls_place(m, at);
+            base_memcpy((void *)(region + at), (const void *)m->tls_template, m->tls_data);
+            array[m->tls_index] = region + at;
+            at += m->tls_data + m->tls_zero_fill;
+        }
+
+    return (int64_t)region;
+}
+
+static int64_t sys_tls_free(syscall_frame *frame)
+{
+    process *p       = process_current();
+    uint64_t address = SYSCALL_ARG0(frame);
+
+    if(!p || !umem_pages(address) || umem_owner(address) != p->id ||
+       (umem_flags(address) & (UMEM_SYSTEM | UMEM_PHYSICAL)))
+        return SYSCALL_ERROR(DOS64_E_INVALID_BLOCK);
+
+    // The copy in use: the thread running would find its variables gone.
+    if(p->thread_block && *(const uint64_t *)(p->thread_block + THREAD_TLS_POINTER) == address)
+        return SYSCALL_ERROR(DOS64_E_ACCESS_DENIED);
+
+    umem_free(address);
+
+    return 0;
+}
+
+void modules_init(void)
+{
+    syscall_register(DOS64_SYS_FIND_MODULE, sys_find_module);
+    syscall_register(DOS64_SYS_TLS_CREATE, sys_tls_create);
+    syscall_register(DOS64_SYS_TLS_FREE, sys_tls_free);
+}

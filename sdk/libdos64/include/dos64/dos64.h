@@ -96,6 +96,13 @@ extern "C"
     /** The program's PIB. */
     dos64_pib     *dos64_get_pib(void);
     int64_t        dos64_log(const char *tag, const char *text);
+    /**
+     * A new copy of the program's thread-local storage, for another thread: the array of block pointers to store at
+     * GS:58h while that thread runs, or a negated error cast to a pointer; use DOS64_FAILED().
+     */
+    void          *dos64_thread_storage_create(void);
+    /** Frees a copy of the program's thread-local storage, which no thread may be using. */
+    int64_t        dos64_thread_storage_free(void *storage);
     /** Installs a DOS64_HANDLER_* handler; returns the previous one. */
     int64_t        dos64_set_handler(int which, void *handler);
     /** BREAK: 1 on, 0 off, -1 to ask; returns the old setting. */

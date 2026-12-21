@@ -1668,7 +1668,7 @@ built on (C11's `<threads.h>` since D113):
   without one, nothing can go on, and the program is aborted. `nanosleep` lets the other fibers run.
 - **No atomics needed:** nothing interrupts a fiber, so the locks need no atomic operations.
 - **Shared TLS:** thread-local storage is shared by all of a program's fibers. Only per-thread names in DOSBox's
-  logging library use it.
+  logging library use it. Superseded by D276: each fiber has its own copy.
 - **What it costs:** a thread that computes without ever waiting keeps the others from running, which code built for
   preemptive threads must allow for.
 
@@ -5098,3 +5098,31 @@ certificates, and takes the current zone from `dos64_time_zone_info()`, the name
 without it: DOS64's `TZ` variable holds the zone's POSIX rule for C programs, which is no zone's name. A `TZ` that is a
 zone's name still comes first, as libc++ has it. libc++ counts the database as experimental: programs that use it are
 compiled with Clang's `-fexperimental-library`, which links `libc++experimental.a`.
+
+### D276: Each of a program's threads has its own thread-local storage
+
+2026-12-21. Supersedes D084's shared TLS. With one copy for the whole program, a C++ `thread_local` object was one
+object, destroyed when the first thread that used it ended while the others still used it, as libc++abi keeps the list
+of a thread's `thread_local` destructors in `__thread` variables; and libc++abi's exception globals, a `thread_local`,
+were shared, so that exceptions caught at once in two threads mixed. Each fiber now has its own copy, as threads have
+on every other system:
+- **The kernel makes the copies:** it alone knows every module of the program and its TLS template.
+  `DOS64_SYS_TLS_CREATE` (0Fh of group 00h) allocates, in the program's memory, an array of 256 block pointers laid
+  out as the one at the thread block's 800h, followed by a block for each module with a TLS directory, copied from its
+  template and zero-filled after it, each aligned as its directory asks (16 bytes at least, a page at most), and
+  returns the array. `DOS64_SYS_TLS_FREE` (10h) frees one, refusing the one GS:58h points to. The memory is the
+  program's, not the kernel's (not `UMEM_SYSTEM`), so the kernel keeps no list of copies and frees them with the
+  program. `libdos64` gives them as `dos64_thread_storage_create()` and `dos64_thread_storage_free()`, named so as not
+  to be taken for `<dos64/tls.h>`'s Transport Layer Security.
+- **The C library switches them:** the first fiber keeps the array the program started with; every other gets a copy
+  when it is created, and the switch from one fiber to the next stores the next one's array at GS:58h, which the
+  thread block lets the program write. Code the compiler made keeps finding a variable through GS:58h and the module's
+  `_tls_index`, so nothing changes for programs or DLLs. A fiber's copy is freed with its stack when it is joined, or
+  when a detached one is swept, after its `tss` destructors ran, which run libc++abi's `thread_local` destructors.
+- **No thread callbacks:** TLS callbacks and DLL entry points are not called with Windows' `DLL_THREAD_ATTACH` and
+  `DLL_THREAD_DETACH`. The kernel has no threads and would call them on the creating fiber with another's storage in
+  place; C's `tss` destructors and C++'s `thread_local` objects do what a program needs at a thread's end.
+- **errno stays as it was:** LLVM libc is built for a single thread (`LIBC_THREAD_MODE_SINGLE`, errno shared), so the
+  fibers still keep errno in their own structure across a switch.
+- **What it costs:** a page or more for each thread (the array takes 2 KiB) and two system calls in its life; a switch
+  costs one store more.

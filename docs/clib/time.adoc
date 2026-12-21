@@ -57,8 +57,10 @@ DOS64 runs one program at a time, on one processor, and its kernel has no thread
 thread, a `call_once`, `thrd_sleep` or `thrd_yield`; then the next that can go on runs. Nothing interrupts a thread,
 so that what a thread does between its waits needs no lock.
 
-Each thread has its own `errno`. Thread-local storage, `thread_local` and `_Thread_local`, is the program's, shared by
-all its threads; `tss_create` and the other functions of thread-specific storage keep a value for each.
+Each thread has its own `errno`, and its own copy of the variables declared `thread_local` or `_Thread_local`, in the
+program and in its DLLs, which start with the values they were declared with, as on other systems. `tss_create` and
+the other functions of thread-specific storage keep a value for each thread too, and call the key's destructor when
+the thread ends.
 
 When every thread waits with a time limit, the program sleeps until the nearest. When every thread waits without
 one, none can go on again, and the program is aborted. A wait ends at its time or a little after, never before.

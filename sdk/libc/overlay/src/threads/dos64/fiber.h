@@ -14,8 +14,9 @@
  * DOS64 runs one program at a time, on one processor, and its kernel has no
  * threads. A program's threads are fibers: each has its own stack, and one
  * runs until it waits (for a mutex, a condition variable, another thread, a
- * once call, a sleep or a yield), when the next one that can go on runs. They
- * share the program's thread-local storage; errno is kept for each.
+ * once call, a sleep or a yield), when the next one that can go on runs. Each
+ * has its own copy of the program's thread-local storage, which the kernel
+ * makes (D276), and its own errno.
  */
 
 #ifndef LLVM_LIBC_SRC_THREADS_DOS64_FIBER_H
@@ -48,6 +49,8 @@ struct Fiber {
   bool finished;
   bool detached;
   int error; ///< errno while another fiber runs.
+  /// Its thread-local storage: the array GS:58h points to while it runs.
+  void *storage;
   unsigned id;
   Fiber *next; ///< The ring of every fiber.
   void *specific[KEYS];

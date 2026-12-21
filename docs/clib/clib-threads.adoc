@@ -383,7 +383,7 @@ Description::
 The `tss_create` function makes a key of thread-specific storage, a pointer each thread has its own value of, NULL at
 first, and gives it in `*key`; `dtor`, when it is not NULL, is called with a thread's value when it ends with one. A
 program has 128 keys. `tss_delete` frees a key, without calling its destructor. Thread-local variables, `thread_local`,
-are the program's on DOS64, shared by its threads: a value of each thread's own is kept here.
+are each thread's own as well, but have no destructor in C.
 
 Returns::
 `tss_create`: `thrd_success`, or `thrd_error` when the keys are used up.

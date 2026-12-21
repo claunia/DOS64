@@ -44,8 +44,12 @@ typedef struct module
     pe_image       image;  ///< Its directories and size; the file it came from is gone.
     uint64_t       entry;  ///< A DLL's entry point, or 0.
     uint64_t       tls_callbacks;
-    uint64_t       tls_block;  ///< This module's TLS block, or 0.
-    int32_t        tls_index;  ///< -1 without TLS.
+    uint64_t       tls_block;      ///< This module's TLS block, or 0.
+    uint64_t       tls_template;   ///< Where the template of its TLS blocks starts, in the image.
+    uint64_t       tls_data;       ///< The template's bytes.
+    uint32_t       tls_zero_fill;  ///< Zero bytes after them.
+    uint32_t       tls_alignment;  ///< Of a block: a power of two, a page at most.
+    int32_t        tls_index;      ///< -1 without TLS.
     bool           dll;
     bool           ready;    ///< Imports bound and sections protected.
     bool           started;  ///< Its entry point said yes.

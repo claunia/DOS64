@@ -398,6 +398,104 @@ Systems::
 DOS64
 
 [.function]
+=== dos64_thread_storage_create
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+void *dos64_thread_storage_create(void);
+----
+
+Description::
++
+--
+The `dos64_thread_storage_create` function makes a new copy of the program's thread-local storage, the variables C
+declares `_Thread_local` or `thread_local` and C++ `thread_local`, for another of its threads. The C library's threads
+call it for each thread they start, so a program using `thrd_create` or `std::thread` never needs to; it is for a
+program or a library that switches between stacks of its own.
+
+Thread-local storage works as on Windows: GS points to the thread block, whose word at 58h points to an array of block
+pointers, one for each module of the program (its image and its DLLs) that has thread-local variables. The copy is such
+an array followed by a block for each module, holding the values the variables start with, as the program's first
+thread had them when the program started. While the thread runs, the program stores the copy's address at GS:58h, and
+puts back the one before when another thread runs.
+
+The copy is the program's memory, freed with the program if `dos64_thread_storage_free` does not free it first. No TLS
+callback is called for it: the modules' TLS callbacks and DLL entry points only hear of the program starting and ending.
+--
+
+Returns::
+The copy's array; for an error, a negated `DOS64_E_*` code cast to a pointer, which `DOS64_FAILED` tells.
+
+Errors::
+`DOS64_E_NO_MEMORY`.
+
+See Also::
+`dos64_thread_storage_free`
+
+Example::
++
+[source,c]
+----
+#include <stdio.h>
+#include <dos64/dos64.h>
+
+static _Thread_local int counter = 5;
+
+int main(void)
+{
+    void *storage = dos64_thread_storage_create(), *mine;
+
+    if(DOS64_FAILED(storage)) return 1;
+
+    __asm__ volatile("movq %%gs:0x58, %0" : "=r"(mine));
+    counter = 7;
+    __asm__ volatile("movq %0, %%gs:0x58" : : "r"(storage) : "memory");
+    printf("The copy has %d\n", counter);
+    __asm__ volatile("movq %0, %%gs:0x58" : : "r"(mine) : "memory");
+    printf("The program's has %d\n", counter);
+    dos64_thread_storage_free(storage);
+    return 0;
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_thread_storage_free
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_thread_storage_free(void *storage);
+----
+
+Description::
+The `dos64_thread_storage_free` function frees a copy of the program's thread-local storage that
+`dos64_thread_storage_create` made, once the thread that used it has ended and its `thread_local` objects have been
+destroyed. GS:58h must not point to it.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_BLOCK` when `storage` does not start a block of the program's memory, `DOS64_E_ACCESS_DENIED` when
+GS:58h points to it.
+
+See Also::
+`dos64_thread_storage_create`
+
+Systems::
+DOS64
+
+[.function]
 === dos64_set_handler
 
 [horizontal.entry,labelwidth=18]

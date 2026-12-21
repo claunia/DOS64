@@ -52,6 +52,11 @@ dos64_pib *dos64_get_pib(void) { return (dos64_pib *)dos64_syscall(DOS64_SYS_GET
 int64_t dos64_log(const char *tag, const char *text)
 { return dos64_syscall(DOS64_SYS_LOG, (uint64_t)(tag), (uint64_t)(text), 0, 0, 0, 0); }
 
+void *dos64_thread_storage_create(void) { return (void *)dos64_syscall(DOS64_SYS_TLS_CREATE, 0, 0, 0, 0, 0, 0); }
+
+int64_t dos64_thread_storage_free(void *storage)
+{ return dos64_syscall(DOS64_SYS_TLS_FREE, (uint64_t)(storage), 0, 0, 0, 0, 0); }
+
 int64_t dos64_set_handler(int which, void *handler)
 { return dos64_syscall(DOS64_SYS_SET_HANDLER, (uint64_t)(which), (uint64_t)(handler), 0, 0, 0, 0); }
 

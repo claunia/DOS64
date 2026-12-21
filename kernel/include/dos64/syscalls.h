@@ -75,6 +75,18 @@ extern "C"
  * when size is less.
  */
 #define DOS64_SYS_ENVIRONMENT_CHANGES 0x000E
+/**
+ * (): a new copy of the program's thread-local storage, for another of its threads (D276): an array of 256 pointers
+ * laid out as the one the word at GS:58h points to, then a block for each module with a TLS directory, made from the
+ * module's template as the program's first one was. Returns the array's address, to store at GS:58h while that thread
+ * runs. It is the program's memory, freed with the program; no TLS callback runs for it.
+ */
+#define DOS64_SYS_TLS_CREATE          0x000F
+/**
+ * (array): frees a copy DOS64_SYS_TLS_CREATE made. DOS64_E_INVALID_BLOCK when the address does not start a block of
+ * the program's memory, DOS64_E_ACCESS_DENIED when GS:58h points to it.
+ */
+#define DOS64_SYS_TLS_FREE            0x0010
 
     // Functions 0x40 to 0x4F of the group: debugging, for DEBUG. A program loaded with DEBUG_LOAD waits, stopped at
     // its entry, until DEBUG_RUN runs it; it runs until it stops (a step, a breakpoint, an exception) or ends, and

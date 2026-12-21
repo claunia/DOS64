@@ -99,7 +99,7 @@ current directory and the log file's directories use DOS64's API rather than POS
  		return thread_ec_ptr;
  	}
 +#elif defined(__DOS64__)
-+	// DOS64's fibers share thread-local storage (D084): each keeps its own with C11's thread-specific storage.
++	// Each thread keeps its own with C11's thread-specific storage, as DOS64's fibers once shared thread-local storage.
 +	static once_flag s_ec_once = ONCE_FLAG_INIT;
 +	static tss_t     s_ec_key;
 +
