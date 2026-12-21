@@ -1219,8 +1219,15 @@ code it describes.
   - [x] The entries for the system, hooks and multiplex services, video and system information (groups 08h to 0Bh)
   - [x] The entries for the mouse, the network, audio, the serial and parallel ports, national language support and
         the DPMI calls (groups 0Ch to 0Fh)
-  - [ ] The libraries' chapter: `<dos64/tls.h>`, zlib and Zstandard, and what LLVM libc and libc++ give on DOS64 and
-        what they leave out
+  - [ ] The reference's entries for `<dos64/tls.h>`, libdos64's TLS library, checked by the same host test
+  - [ ] The other libraries' chapter: zlib, Zstandard, mbedTLS and the rest of the third-party libraries the SDK
+        includes, each with its header, what to link, its version and licence, and what its port to DOS64 leaves out,
+        pointing to its upstream manual for its API; the SDK book documents only DOS64's own
+- [ ] The DOS64 C Library Reference, `CLIB.PDF`, in the SDK book's look: an entry for each function LLVM libc gives
+      on DOS64, saying what DOS64 does where ISO C leaves it to the system (file names, `system()`, locales, time
+      zones, `errno`), and what it leaves out
+- [ ] The DOS64 C++ Library Reference, `CPPLIB.PDF`: what libc++ gives on DOS64 and leaves out (threads,
+      `<filesystem>`, locales, exceptions), and how its parts rest on the C library and on DOS64
 - [ ] Create the DDK's documentation from AsciiDoc
 - [ ] Write how to make a text-mode user interface with `lib/tui`, in AsciiDoc: opening the screen, menus,
       dialogs and their controls, the views (tabs, tables, trees, gauges and graphs), the keyboard and the mouse,
