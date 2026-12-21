@@ -5213,3 +5213,13 @@ the three programs; SYS reads the loader from \EFI\DOS64 first.
 version. The kernel now takes its version from the project's, passed when it is compiled, and DOS64_SYS_VERSION gives
 it as major << 16 | minor << 8 | patch (DOS64_RELEASE); VER prints "DOS64 0.1.0 (DOS 7.10)", and SYSINFO, MAXVIEW and
 CMake's system information read it so. The DOS version DOS programs see does not change.
+
+### D285: Programs learn a disk's model with DOS64_IOCTL_DISK_MODEL
+
+2026-12-21. SETUP and FDISK named disks only "Disk 1" and "Disk 2", where several look alike; MS-DOS's FDISK did too,
+but a user choosing which disk SETUP erases needs to know which is which. DOS64_IOCTL_IDENTIFY gives a disk's raw
+identify data, which only SYSINFO decodes. DOS64_IOCTL_DISK_MODEL (0x19, libdos64's `dos64_get_disk_model()`) gives
+the model the kernel takes from it: an ATA or NVMe disk's model number, a SCSI or USB disk's vendor and product,
+without their padding, at most 47 characters, or DOS64_E_NOT_SUPPORTED when the device names nothing. SETUP's and
+FDISK's disk lists, and the screens that name the disk SETUP installs on, show it beside the disk's number. SYSINFO
+keeps its own decoder for the rest of the identify data.

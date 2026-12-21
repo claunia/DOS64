@@ -105,7 +105,7 @@ extern "C"
     int64_t        dos64_thread_storage_free(void *storage);
     /** Installs a DOS64_HANDLER_* handler; returns the previous one. */
     int64_t        dos64_set_handler(int which, void *handler);
-    /** Asks the user DOS's question about a critical error; returns the DOS64_CRITICAL_* answer, without acting on it. */
+    /** Asks the user DOS's question about a critical error; returns the DOS64_CRITICAL_* answer, acting on none. */
     int64_t        dos64_critical_ask(const dos64_critical_error *error);
     /** BREAK: 1 on, 0 off, -1 to ask; returns the old setting. */
     int64_t        dos64_set_break(int setting);
@@ -285,6 +285,8 @@ extern "C"
     int64_t        dos64_set_drive(int drive);
     /** Describes a drive (0 for the current one, 1 for A:). */
     int64_t        dos64_get_drive_info(int drive, dos64_drive_info *info);
+    /** A drive's or disk's model, as its device names itself, into @p model: DOS64_IOCTL_DISK_MODEL. */
+    int64_t        dos64_get_disk_model(int drive, char *model, size_t size);
     /** Sets a volume label. */
     int64_t        dos64_set_label(int drive, const char *label);
     /** A single floppy drive's letter: 1 for A:, 2 for B:; @p letter 0 asks, 1 or 2 sets it without asking (D268). */

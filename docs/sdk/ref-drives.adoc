@@ -102,6 +102,67 @@ Systems::
 DOS64
 
 [.function]
+=== dos64_get_disk_model
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/dos64.h>
+int64_t dos64_get_disk_model(int drive, char *model, size_t size);
+----
+
+Description::
+The `dos64_get_disk_model` function gives the model of the device `drive` is on, as the device names itself, such as
+`QEMU HARDDISK` or `Samsung SSD 980 1TB`, so that a program listing disks can tell them apart. `drive` is 1 for A:, 0
+for the current one, or a disk from `DOS64_DISK_FIRST` on. The model is ATA's or NVMe's model number, or a SCSI or USB
+device's vendor and product, without their padding; it is at most `DOS64_DISK_MODEL_SIZE` bytes, its terminating null
+character included. At most `size` bytes, always ended by a null character, are written to `model`.
+
+Returns::
+The model's length: `size` or more when it was cut.
+
+Errors::
+`DOS64_E_INVALID_DRIVE`, and `DOS64_E_NOT_SUPPORTED` for a device that does not name itself, as a RAM disk.
+
+See Also::
+`dos64_get_drive_info`, `dos64_ioctl`
+
+Example::
++
+[source,c]
+----
+#include <stdio.h>
+#include <dos64/dos64.h>
+
+int main(void)
+{
+    char model[DOS64_DISK_MODEL_SIZE];
+
+    for(int n = 0; n < 32; n++)
+    {
+        dos64_disk_info disk;
+
+        if(dos64_ioctl(DOS64_DISK_FIRST + n, DOS64_IOCTL_DISK_INFO,
+                       (uint64_t)&disk) < 0)
+            break;
+
+        if(dos64_get_disk_model(DOS64_DISK_FIRST + n, model,
+                                sizeof(model)) < 0)
+            model[0] = '\0';
+
+        printf("Disk %d: %s\n", n + 1, model[0] ? model : "-");
+    }
+
+    return 0;
+}
+----
+
+Systems::
+DOS64
+
+[.function]
 === dos64_set_label
 
 [horizontal.entry,labelwidth=18]

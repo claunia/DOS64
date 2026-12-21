@@ -574,6 +574,14 @@ extern "C"
 #define DOS64_IOCTL_SMART 0x18
 
 /**
+ * (char[DOS64_DISK_MODEL_SIZE]): the drive's or disk's model, as its device names itself in what DOS64_IOCTL_IDENTIFY
+ * gives: ATA's and NVMe's model number, or a SCSI device's vendor and product, without their padding. Programs that
+ * list disks, as SETUP and FDISK, name them by it. DOS64_E_NOT_SUPPORTED as for DOS64_IOCTL_IDENTIFY.
+ */
+#define DOS64_IOCTL_DISK_MODEL 0x19
+#define DOS64_DISK_MODEL_SIZE  48  ///< Bytes of the model DOS64_IOCTL_DISK_MODEL writes, its terminating NUL included.
+
+/**
  * (dos64_file_extents *): on a file's handle, where its data is on its drive: runs of the drive's sectors, as the
  * drive IOCTLs number them, in the file's order (D195). DOS64_E_NOT_SUPPORTED on drives whose filesystem cannot tell.
  */

@@ -65,6 +65,8 @@ and CHKDSK /F do, and ends that.
 
 `DOS64_IOCTL_IDENTIFY`, `DOS64_IOCTL_SMART`::: What the device says of itself, and its health.
 
+`DOS64_IOCTL_DISK_MODEL`::: The device's model, which `dos64_get_disk_model` asks.
+
 `DOS64_IOCTL_SCSI`::: Passes a SCSI command to the drive's device, as an ATAPI CD drive's.
 
 `DOS64_IOCTL_FLOPPY_INFO`, `DOS64_IOCTL_FORMAT_TRACK`, and the raw floppy functions::: FORMAT's and XDF's.
@@ -80,7 +82,7 @@ Errors::
 `DOS64_E_NOT_SUPPORTED` where a device cannot do it.
 
 See Also::
-`dos64_is_console`, `dos64_get_file_extents`, `dos64_get_drive_info`
+`dos64_is_console`, `dos64_get_file_extents`, `dos64_get_drive_info`, `dos64_get_disk_model`
 
 Systems::
 DOS64

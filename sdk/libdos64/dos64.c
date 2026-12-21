@@ -439,6 +439,23 @@ int64_t dos64_set_buffers(dos64_buffer_settings *settings)
 int64_t dos64_buffer_mode(uint64_t index, int mode)
 { return dos64_syscall(DOS64_SYS_BUFFER_MODE, index, (uint64_t)(int64_t)mode, 0, 0, 0, 0); }
 
+int64_t dos64_get_disk_model(int drive, char *model, size_t size)
+{
+    char    text[DOS64_DISK_MODEL_SIZE];
+    int64_t status = dos64_ioctl(drive, DOS64_IOCTL_DISK_MODEL, (uint64_t)text);
+
+    if(status < 0) return status;
+
+    size_t length = 0;
+
+    while(text[length]) length++;
+
+    // As much as fits, always ended: the length tells a caller whether it was cut.
+    for(size_t i = 0; i < size; i++) model[i] = i + 1 < size && i < length ? text[i] : '\0';
+
+    return (int64_t)length;
+}
+
 int64_t dos64_get_file_extents(int64_t handle, uint64_t first, dos64_extent *extents, uint32_t max)
 {
     dos64_file_extents request = {.first = first, .max = max, .extents = extents};

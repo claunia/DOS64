@@ -361,17 +361,13 @@ static int64_t remove_disk(block_device *device)
     return 0;
 }
 
-/** DOS64_IOCTL_IDENTIFY: what the device says of itself, or for a SCSI device its INQUIRY data (D203). */
-static int64_t identify(block_device *device, void *argument)
+/** What the disk @p device is on says of itself, or for a SCSI device its INQUIRY data (D203), into @p out. */
+static block_status identity_of(block_device *device, dos64_disk_identity *out)
 {
     // A partition's volume is on the disk's device.
     block_device *disk = device;
 
     while(disk->parent) disk = disk->parent;
-
-    dos64_disk_identity *out = kmalloc(sizeof(*out));
-
-    if(!out) return SYSCALL_ERROR(DOS64_E_NO_MEMORY);
 
     base_memset(out, 0, sizeof(*out));
 
@@ -398,12 +394,84 @@ static int64_t identify(block_device *device, void *argument)
         }
     }
 
-    int64_t result = status == BLOCK_OK            ? user_write(argument, out, sizeof(*out))
-                     : status == BLOCK_UNSUPPORTED ? SYSCALL_ERROR(DOS64_E_NOT_SUPPORTED)
-                                                   : block_error(status);
+    return status;
+}
+
+/** DOS64_IOCTL_IDENTIFY: what the device says of itself (D203). */
+static int64_t identify(block_device *device, void *argument)
+{
+    dos64_disk_identity *out = kmalloc(sizeof(*out));
+
+    if(!out) return SYSCALL_ERROR(DOS64_E_NO_MEMORY);
+
+    block_status status = identity_of(device, out);
+    int64_t      result = status == BLOCK_OK            ? user_write(argument, out, sizeof(*out))
+                          : status == BLOCK_UNSUPPORTED ? SYSCALL_ERROR(DOS64_E_NOT_SUPPORTED)
+                                                        : block_error(status);
 
     kfree(out);
     return result;
+}
+
+/**
+ * Appends @p length bytes of a device's string to @p model, which holds @p used, as printable characters, with runs of
+ * spaces and the padding at either end left out. @p swapped: ATA's words, their first character in the high byte.
+ */
+static size_t model_append(char *model, size_t used, const uint8_t *text, size_t length, bool swapped)
+{
+    for(size_t i = 0; i < length && used + 1 < DOS64_DISK_MODEL_SIZE; i++)
+    {
+        char c = (char)text[swapped ? i ^ 1 : i];
+
+        if(c < ' ' || c > '~') c = ' ';
+
+        if(c != ' ' || (used && model[used - 1] != ' ')) model[used++] = c;
+    }
+
+    while(used && model[used - 1] == ' ') used--;
+
+    model[used] = '\0';
+    return used;
+}
+
+/** DOS64_IOCTL_DISK_MODEL: the device's model, from what it says of itself. */
+static int64_t disk_model(block_device *device, void *argument)
+{
+    dos64_disk_identity *identity = kmalloc(sizeof(*identity));
+
+    if(!identity) return SYSCALL_ERROR(DOS64_E_NO_MEMORY);
+
+    char         model[DOS64_DISK_MODEL_SIZE];
+    size_t       used   = 0;
+    block_status status = identity_of(device, identity);
+
+    base_memset(model, 0, sizeof(model));
+
+    if(status == BLOCK_OK)
+    {
+        const uint8_t *data = identity->identify;
+
+        // ATA's model number is words 27 to 46, NVMe's bytes 24 to 63; SCSI gives a vendor and a product.
+        if(identity->kind == DOS64_IDENTITY_ATA || identity->kind == DOS64_IDENTITY_ATAPI)
+            used = model_append(model, 0, data + 54, 40, true);
+        else if(identity->kind == DOS64_IDENTITY_NVME)
+            used = model_append(model, 0, data + 24, 40, false);
+        else if(identity->kind == DOS64_IDENTITY_SCSI)
+        {
+            used = model_append(model, 0, data + 8, 8, false);
+
+            if(used) model[used++] = ' ';
+
+            used = model_append(model, used, data + 16, 16, false);
+        }
+    }
+
+    kfree(identity);
+
+    if(status != BLOCK_OK)
+        return status == BLOCK_UNSUPPORTED ? SYSCALL_ERROR(DOS64_E_NOT_SUPPORTED) : block_error(status);
+
+    return used ? user_write(argument, model, sizeof(model)) : SYSCALL_ERROR(DOS64_E_NOT_SUPPORTED);
 }
 
 /** DOS64_IOCTL_SMART: the device's health, read now (D203). */
@@ -441,7 +509,7 @@ static int64_t drive_ioctl(uint64_t function, uint64_t drive, void *argument, bo
                                                           : vfs_current_drive(),
                                 argument);
 
-    if((function < DOS64_IOCTL_DISK_INFO || function > DOS64_IOCTL_SMART) &&
+    if((function < DOS64_IOCTL_DISK_INFO || function > DOS64_IOCTL_DISK_MODEL) &&
        (function < DOS64_IOCTL_FLOPPY_INFO || function > DOS64_IOCTL_FLOPPY_FORMAT_RAW))
     {
         *handled = false;
@@ -488,6 +556,8 @@ static int64_t drive_ioctl(uint64_t function, uint64_t drive, void *argument, bo
             return identify(device, argument);
         case DOS64_IOCTL_SMART:
             return smart(device, argument);
+        case DOS64_IOCTL_DISK_MODEL:
+            return disk_model(device, argument);
         default:
             return SYSCALL_ERROR(DOS64_E_INVALID_FUNCTION);
     }
