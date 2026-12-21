@@ -45,6 +45,7 @@ typedef struct
 {
     uint8_t         number;  ///< DOS64_DISK_FIRST and up.
     dos64_disk_info info;
+    char            model[DOS64_DISK_MODEL_SIZE];  ///< As the disk names itself; "" when it does not.
     layout_disk    *table;
     bool            source;  ///< It holds the drive SETUP runs from.
 } setup_disk;
@@ -91,6 +92,9 @@ typedef bool (*setup_progress)(void *context, const char *step, const char *path
 
 /** Reads the chosen disk's free space and partitions, after its table, into the state. */
 void setup_scan_disk(setup_state *s);
+
+/** "disk 2 (QEMU HARDDISK)": disk @p index as FDISK numbers it, with its model when it has one. */
+const char *setup_disk_name(const setup_state *s, int index);
 
 /** The partition of the state's list numbered @p number, or NULL. */
 const setup_partition *setup_partition_numbered(const setup_state *s, uint32_t number);

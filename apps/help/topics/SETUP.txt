@@ -39,7 +39,9 @@ the disk to install on, where on it DOS64 goes, and then the settings to
 check: the partition table, the file system, the partition's size, the
 components and the boot entry. Choose one and press Enter to change it, and
 choose "The settings are correct." to go on. Setup asks before it writes
-anything. F1 shows help, Esc goes back and F3 leaves Setup.
+anything. F1 shows help, Esc goes back and F3 leaves Setup. Disks are named
+by their number, as FDISK numbers them, and their model, as each disk names
+itself.
 
 DOS64 goes on its disk as its disk images have it: a FAT drive first, then
 an 8 MB EFI System partition for the loader that the firmware starts; an

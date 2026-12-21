@@ -126,8 +126,10 @@ image::installing-welcome.png[]
 . Press kbd:[Enter] to install DOS64.
 +
 If the computer has more than one disk SETUP can install on, the "Choose the disk" screen lists them, each with its
-number, its size and its partition table: GPT, MBR, "no partitions" for a new disk, or "damaged table". The disk that
-DOS64 started from, the installation USB stick, is marked "(Setup's disk)".
+number, its model, as the disk names itself, its size and its partition table: GPT, MBR, "no partitions" for a new
+disk, or "damaged table". The disk that DOS64 started from, the installation USB stick, is marked "(Setup's disk)" in
+place of its model. The screens that follow name the disk by its number and its model, such as "disk 2 (QEMU
+HARDDISK)".
 +
 .Choosing the disk
 image::installing-disk.png[]
@@ -168,7 +170,7 @@ If DOS64 cannot go where you chose with these settings, SETUP stays on the setti
 such as "There is not enough room on the disk." Change the settings, or press kbd:[Esc] to choose another place.
 +
 Otherwise SETUP asks before it writes on the disk. When it is going to erase files, its title is WARNING, and it says
-which, such as "All the files on disk 1, and its partitions, will be lost."
+which, such as "All the files on disk 1 (QEMU HARDDISK), and its partitions, will be lost."
 +
 .SETUP asks before it installs DOS64
 image::installing-confirm.png[]

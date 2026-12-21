@@ -307,7 +307,9 @@ static void find_disks(setup_state *s)
 
         d->number = (uint8_t)(DOS64_DISK_FIRST + n);
         d->source = known && source.disk == d->number;
-        d->table  = malloc(sizeof(layout_disk));
+
+        if(dos64_get_disk_model(d->number, d->model, sizeof(d->model)) < 0) d->model[0] = '\0';
+        d->table = malloc(sizeof(layout_disk));
 
         disk_area area = {d->number, 0, d->info.sector_size};
 
@@ -319,6 +321,15 @@ static void find_disks(setup_state *s)
 
         s->disk_count++;
     }
+}
+
+const char *setup_disk_name(const setup_state *s, int index)
+{
+    static char name[16 + DOS64_DISK_MODEL_SIZE];
+    const char *model = s->disks[index].model;
+
+    snprintf(name, sizeof(name), "disk %d%s%s%s", index + 1, model[0] ? " (" : "", model, model[0] ? ")" : "");
+    return name;
 }
 
 void setup_scan_disk(setup_state *s)
@@ -961,11 +972,12 @@ static int unattended(setup_state *s, int disk, char drive, int free_region, int
     if(!yes && (s->plan.erase || !s->choice.keep))
     {
         if(s->plan.erase)
-            out("All the data on disk %d will be lost. Proceed (Y/N)? ", disk);
+            out("All the data on %s will be lost. Proceed (Y/N)? ", setup_disk_name(s, s->disk));
         else if(s->choice.where == LAYOUT_PARTITION)
-            out("All the data in partition %u of disk %d will be lost. Proceed (Y/N)? ", s->choice.partition, disk);
+            out("All the data in partition %u of %s will be lost. Proceed (Y/N)? ", s->choice.partition,
+                setup_disk_name(s, s->disk));
         else
-            out("A new partition goes in the free space of disk %d. Proceed (Y/N)? ", disk);
+            out("A new partition goes in the free space of %s. Proceed (Y/N)? ", setup_disk_name(s, s->disk));
 
         char answer[16];
 
@@ -982,7 +994,7 @@ static int unattended(setup_state *s, int disk, char drive, int free_region, int
     }
 
     text_end();
-    out("DOS64 is installed on disk %d. Restart the computer to start it from there.\n", disk);
+    out("DOS64 is installed on %s. Restart the computer to start it from there.\n", setup_disk_name(s, s->disk));
 
     if(s->boot_entry_failed && s->loader_own)
         out("The UEFI boot entry could not be made: the loader is in the disk's\n"

@@ -333,25 +333,52 @@ static int welcome(ui *u)
     }
 }
 
-static void describe_disk(const setup_state *s, int index, char *out, size_t size)
+/** A disk's partition table, in words. */
+static void describe_table(const setup_disk *d, char *out, size_t size)
 {
-    const setup_disk *d      = &s->disks[index];
-    const char       *scheme = d->table->corrupt                     ? "damaged table"
-                               : d->table->scheme == PART_SCHEME_GPT ? "GPT"
-                               : d->table->scheme == PART_SCHEME_MBR ? "MBR"
-                                                                     : "no partitions";
+    const char *scheme = d->table->corrupt                     ? "damaged table"
+                         : d->table->scheme == PART_SCHEME_GPT ? "GPT"
+                         : d->table->scheme == PART_SCHEME_MBR ? "MBR"
+                                                               : "no partitions";
 
     if(d->table->scheme == PART_SCHEME_NONE || d->table->corrupt)
-        snprintf(out, size, "Disk %d  %7s MB  %-17s %s", index + 1, megabytes(d->info.sectors * d->info.sector_size),
-                 scheme, d->source ? "(Setup's disk)" : "");
+        snprintf(out, size, "%s", scheme);
     else
-    {
-        char table[32];
+        snprintf(out, size, "%s, %u partition%s", scheme, d->table->count, d->table->count == 1 ? "" : "s");
+}
 
-        snprintf(table, sizeof(table), "%s, %u partition%s", scheme, d->table->count, d->table->count == 1 ? "" : "s");
-        snprintf(out, size, "Disk %d  %7s MB  %-17s %s", index + 1, megabytes(d->info.sectors * d->info.sector_size),
-                 table, d->source ? "(Setup's disk)" : "");
+/** What tells a disk apart: the one Setup runs from is marked so, the others are named by their model. */
+static const char *disk_called(const setup_disk *d) { return d->source ? "(Setup's disk)" : d->model; }
+
+/**
+ * A disk, in a line: "Disk 1  QEMU HARDDISK  2,048 MB  no partitions". Its columns line up with the other disks':
+ * the models' is as wide as the longest, as far as the line has room for it.
+ */
+static void describe_disk(const setup_state *s, int index, char *out, size_t size)
+{
+    const setup_disk *d = &s->disks[index];
+    char              table[32];
+    int               model_width = 0, table_width = 0;
+
+    for(int i = 0; i < s->disk_count; i++)
+    {
+        int length = (int)strlen(disk_called(&s->disks[i]));
+
+        describe_table(&s->disks[i], table, sizeof(table));
+
+        if(length > model_width) model_width = length;
+
+        if((int)strlen(table) > table_width) table_width = (int)strlen(table);
     }
+
+    // "Disk 1  ", the model and two spaces, the size and two spaces, then the table.
+    int room = WIDTH - 8 - 2 - 10 - 2 - table_width;
+
+    if(model_width > room) model_width = room > 0 ? room : 0;
+
+    describe_table(d, table, sizeof(table));
+    snprintf(out, size, "Disk %-3d%-*.*s%s%7s MB  %s", index + 1, model_width, model_width, disk_called(d),
+             model_width ? "  " : "", megabytes(d->info.sectors * d->info.sector_size), table);
 }
 
 static int choose_disk(ui *u)
@@ -457,9 +484,9 @@ static int choose_where(ui *u)
 
     while(!enabled[selected] && selected + 1 < count) selected++;
 
-    char title[48];
+    char title[96];
 
-    snprintf(title, sizeof(title), "Choose where DOS64 goes on disk %d", s->disk + 1);
+    snprintf(title, sizeof(title), "Choose where DOS64 goes on %s", setup_disk_name(s, s->disk));
 
     page p = {title,
               "Setup can erase the disk and give it a new partition table, or put DOS64 in its free space, or on one "
@@ -893,19 +920,21 @@ static int confirm(ui *u)
     char         text[400];
 
     if(s->plan.erase)
-        snprintf(text, sizeof(text), "All the files on disk %d, and its partitions, will be lost.", s->disk + 1);
+        snprintf(text, sizeof(text), "All the files on %s, and its partitions, will be lost.",
+                 setup_disk_name(s, s->disk));
     else if(s->choice.where == LAYOUT_PARTITION && !s->choice.keep)
-        snprintf(text, sizeof(text), "All the files in partition %u of disk %d will be lost.%s", s->choice.partition,
-                 s->disk + 1,
+        snprintf(text, sizeof(text), "All the files in partition %u of %s will be lost.%s", s->choice.partition,
+                 setup_disk_name(s, s->disk),
                  s->plan.new_esp ? " Its first 8 MB become an EFI System partition, for the loader the firmware starts."
                                  : "");
     else if(s->choice.where == LAYOUT_PARTITION)
         snprintf(text, sizeof(text),
-                 "DOS64's files will be written over those in partition %u of disk %d; its "
+                 "DOS64's files will be written over those in partition %u of %s; its "
                  "other files stay.",
-                 s->choice.partition, s->disk + 1);
+                 s->choice.partition, setup_disk_name(s, s->disk));
     else
-        snprintf(text, sizeof(text), "Setup will make DOS64's partition in the free space of disk %d.", s->disk + 1);
+        snprintf(text, sizeof(text), "Setup will make DOS64's partition in the free space of %s.",
+                 setup_disk_name(s, s->disk));
 
     frame(u, "Y=Install  N=Go back  F3=Exit");
     put_text(u, 3, LEFT, s->plan.erase || !s->choice.keep ? "WARNING" : "Ready to install",
@@ -1068,8 +1097,9 @@ static bool show_progress(void *context, const char *step, const char *path, uin
                     i < filled ? t->progress_done : u->normal);
 
     // The file being written, by its name alone, or the step, at the status bar's right after a line, as MS-DOS's
-    // Setup shows the file it reads there.
-    int         status = columns - 23;
+    // Setup shows the file it reads there. Long file names and steps need more room than MS-DOS's 8.3 names: the
+    // field takes the status bar from the end of its key, F3=Stop, and what still does not fit is cut at its end.
+    int         status = columns > 23 + 12 ? 12 : columns - 23;
     const char *name   = path && strrchr(path, '\\') ? strrchr(path, '\\') + 1 : path;
 
     if(name && name[0])
@@ -1131,10 +1161,10 @@ static int finished(ui *u, bool ok, bool stopped)
     char text[600];
 
     snprintf(text, sizeof(text),
-             "Setup has installed DOS64 on disk %d.%s\n\n"
+             "Setup has installed DOS64 on %s.%s\n\n"
              "  \x07 Remove any CD or floppy disk from its drive, then press ENTER to restart the computer and start "
              "DOS64 from the disk.%s",
-             s->disk + 1,
+             setup_disk_name(s, s->disk),
              !s->boot_entry_failed ? ""
              : s->loader_own
                  ? " The firmware refused its boot entry: start DOS64 from the firmware's boot menu, choosing the file "
