@@ -47,10 +47,15 @@ extern "C"
 #define WIFI_CHANNELS_MAX 64     ///< The channels a scan goes through.
 #define WIFI_DWELL_ACTIVE 120    ///< Milliseconds on a channel where a probe request is sent.
 #define WIFI_DWELL_PASS   150    ///< Milliseconds on a passive one: more than a beacon interval, 102.4 ms.
-#define WIFI_FRAME_MAX    2346   ///< The longest 802.11 frame, without its FCS: 2312 bytes of body.
-#define WIFI_RATE_BASIC   0x80   ///< In a Supported Rates element, a rate every station of the network must have.
-#define WIFI_RSN_MAX      64     ///< The bytes of a network's RSN element kept, its ID and length included.
-#define WIFI_RSNX_MAX     16     ///< And of its RSN Extension element.
+#define WIFI_FRAME_MAX \
+    3885                      ///< The longest 802.11 frame, without its FCS: an HT station's A-MSDU of 3839 bytes,
+                              ///< with QoS and HT Control, and CCMP's header and MIC.
+#define WIFI_RATE_BASIC 0x80  ///< In a Supported Rates element, a rate every station of the network must have.
+#define WIFI_RSN_MAX    64    ///< The bytes of a network's RSN element kept, its ID and length included.
+#define WIFI_RSNX_MAX   16    ///< And of its RSN Extension element.
+#define WIFI_HT_CAP     26    ///< The body of an HT Capabilities element (9.4.2.55).
+#define WIFI_HT_OP      22    ///< The body of an HT Operation element (9.4.2.56).
+#define WIFI_ACS        4     ///< WMM's access categories: best effort, background, video, voice, by their ACI.
 
     /** A channel, as the layer goes through them: dos64_wifi_channel's fields. */
     typedef struct
@@ -61,6 +66,19 @@ extern "C"
     } wifi_channel;
 
 #define WIFI_CHANNEL_PASSIVE 0x01
+
+    /** An access category's EDCA parameters, as WMM's Parameter element gives them. */
+    typedef struct
+    {
+        uint8_t  aifsn;    ///< Slots waited after SIFS.
+        uint8_t  ecw_min;  ///< CWmin is 2^ecw_min - 1 slots,
+        uint8_t  ecw_max;  ///< and CWmax 2^ecw_max - 1.
+        bool     acm;      ///< Admission control is mandatory.
+        uint16_t txop;     ///< The TXOP limit, in units of 32 microseconds; 0 for a frame at a time.
+    } wifi_edca;
+
+    /** The EDCA parameters of a QoS station without the network's (IEEE 802.11-2020, Table 9-155), by ACI. */
+    extern const wifi_edca wifi_edca_default[WIFI_ACS];
 
     /** What a beacon or a probe response tells of its network. */
     typedef struct
@@ -75,6 +93,11 @@ extern "C"
         uint16_t       security;  ///< DOS64_WIFI_SECURITY_*.
         bool           ht;        ///< It has an HT Capabilities element: 802.11n.
         bool           probe_response;
+        const uint8_t *ht_cap;          ///< The HT Capabilities element's body, WIFI_HT_CAP bytes; NULL without one.
+        const uint8_t *ht_op;           ///< The HT Operation element's body, WIFI_HT_OP bytes; NULL without one.
+        bool           wmm;             ///< It has WMM's Information or Parameter element: QoS.
+        wifi_edca      edca[WIFI_ACS];  ///< WMM's Parameter element's, by ACI; the defaults without one.
+        uint8_t        dtim_period;     ///< The TIM element's, 0 without one.
         uint8_t        rates[WIFI_RATES_MAX];  ///< In 500 kbit/s, with WIFI_RATE_BASIC for the basic ones.
         uint8_t        rate_count;
         const uint8_t *rsn;  ///< The RSN element, from its ID; NULL without one.
@@ -101,24 +124,30 @@ extern "C"
     /** A network heard. */
     typedef struct
     {
-        uint8_t  bssid[6];
-        uint8_t  ssid[WIFI_SSID_MAX];
-        uint8_t  ssid_length;  ///< 0 while a hidden network's name was not heard.
-        bool     hidden;
-        uint8_t  channel;
-        int8_t   signal;  ///< dBm, as last heard on its own channel; DOS64_WIFI_NO_SIGNAL when none was told.
-        uint16_t interval;
-        uint16_t capabilities;
-        uint16_t security;
-        bool     ht;
-        uint8_t  rates[WIFI_RATES_MAX];
-        uint8_t  rate_count;
-        uint8_t  rsn[WIFI_RSN_MAX];    ///< Its RSN element, from its ID, as it beacons it; 0 bytes without one.
-        uint8_t  rsn_length;           ///< 0 too when it is longer than WIFI_RSN_MAX.
-        uint8_t  rsnx[WIFI_RSNX_MAX];  ///< Its RSN Extension element, likewise.
-        uint8_t  rsnx_length;
-        uint32_t heard;  ///< Beacons and probe responses heard.
-        uint64_t last;   ///< When it was last heard, in milliseconds.
+        uint8_t   bssid[6];
+        uint8_t   ssid[WIFI_SSID_MAX];
+        uint8_t   ssid_length;  ///< 0 while a hidden network's name was not heard.
+        bool      hidden;
+        uint8_t   channel;
+        int8_t    signal;  ///< dBm, as last heard on its own channel; DOS64_WIFI_NO_SIGNAL when none was told.
+        uint16_t  interval;
+        uint16_t  capabilities;
+        uint16_t  security;
+        bool      ht;
+        uint8_t   rates[WIFI_RATES_MAX];
+        uint8_t   rate_count;
+        uint8_t   ht_cap[WIFI_HT_CAP];  ///< Its HT Capabilities element's body, with ht.
+        uint8_t   ht_op[WIFI_HT_OP];    ///< Its HT Operation element's body, with ht_op_valid.
+        bool      ht_op_valid;
+        bool      wmm;                  ///< It does QoS, WMM's.
+        wifi_edca edca[WIFI_ACS];       ///< Its EDCA parameters, by ACI.
+        uint8_t   dtim_period;          ///< 0 while no beacon told it.
+        uint8_t   rsn[WIFI_RSN_MAX];    ///< Its RSN element, from its ID, as it beacons it; 0 bytes without one.
+        uint8_t   rsn_length;           ///< 0 too when it is longer than WIFI_RSN_MAX.
+        uint8_t   rsnx[WIFI_RSNX_MAX];  ///< Its RSN Extension element, likewise.
+        uint8_t   rsnx_length;
+        uint32_t  heard;  ///< Beacons and probe responses heard.
+        uint64_t  last;   ///< When it was last heard, in milliseconds.
     } wifi_bss;
 
     /** The networks a device heard. */
@@ -235,6 +264,14 @@ extern "C"
 #define WIFI_SA_QUERY_REQUEST  0
 #define WIFI_SA_QUERY_RESPONSE 1
 
+#define WIFI_ACTION_BLOCK_ACK 3  ///< The Block Ack category (9.6.4), and its actions:
+#define WIFI_ADDBA_REQUEST    0
+#define WIFI_ADDBA_RESPONSE   1
+#define WIFI_DELBA            2
+#define WIFI_STATUS_DECLINED  37  ///< The request is declined: a Block Ack session the station does not take.
+
+#define WIFI_WMM_INFORMATION 7  ///< The body of WMM's Information element: OUI, type, subtype, version, QoS Info.
+
 #define WIFI_LISTEN_INTERVAL 10  ///< Beacon intervals between the station's wakes: it never sleeps.
 
     /** A management frame read, of the subtypes a station takes from its access point. */
@@ -267,14 +304,30 @@ extern "C"
 
     /**
      * Builds an association request from @p mac to @p bssid: @p capabilities, WIFI_LISTEN_INTERVAL, the SSID, the
-     * Supported Rates and Extended Supported Rates of @p rates, with their basic bits, and the @p rsn_length bytes of
-     * the RSN element @p rsn, from its ID, and of the RSN Extension element @p rsnx, each when not 0. Its length, or 0
-     * when @p size is too small.
+     * Supported Rates and Extended Supported Rates of @p rates, with their basic bits, the @p rsn_length bytes of the
+     * RSN element @p rsn, from its ID, the HT Capabilities element of body @p ht_cap, WIFI_HT_CAP bytes, when not NULL,
+     * the RSN Extension element @p rsnx, and WMM's Information element when @p wmm; each element of a length only when
+     * it is not 0. Its length, or 0 when @p size is too small.
      */
     size_t wifi_assoc_request(uint8_t *frame, size_t size, const uint8_t mac[6], const uint8_t bssid[6],
                               uint16_t sequence, uint16_t capabilities, const uint8_t *ssid, uint8_t ssid_length,
                               const uint8_t *rates, unsigned rate_count, const uint8_t *rsn, size_t rsn_length,
-                              const uint8_t *rsnx, size_t rsnx_length);
+                              const uint8_t *rsnx, size_t rsnx_length, const uint8_t *ht_cap, bool wmm);
+
+    /**
+     * An HT Capabilities element's body (9.4.2.55): the HT Capability Information @p capabilities, the A-MPDU
+     * Parameters @p ampdu, the Supported MCS Set @p mcs, and no extended capabilities, beamforming or antenna
+     * selection.
+     */
+    void wifi_ht_capabilities(uint8_t out[WIFI_HT_CAP], uint16_t capabilities, uint8_t ampdu, const uint8_t mcs[16]);
+
+    /**
+     * Builds an ADDBA response (9.6.4.3) from @p mac to @p bssid, in the clear: the dialog token of the request, its
+     * @p status, and the Block Ack Parameter Set and timeout it asked for. Its length, 33, or 0.
+     */
+    size_t wifi_addba_response(uint8_t *frame, size_t size, const uint8_t mac[6], const uint8_t bssid[6],
+                               uint16_t sequence, uint8_t dialog, uint16_t status, uint16_t parameters,
+                               uint16_t timeout);
 
     /**
      * Builds an SAE commit, authentication transaction 1, from @p mac to @p bssid (12.4.7.4): status @p status,
@@ -344,10 +397,10 @@ extern "C"
     /**
      * The rates of a network the device has too, with their basic bits as the network gives them, in @p out: how
      * many. *@p unsupported tells that the network asks for a basic rate the device does not have, or a membership
-     * selector, such as 802.11n's, which this layer does not do.
+     * selector the station does not do: 802.11n's unless @p ht, the station joining with HT, and VHT's and later.
      */
     unsigned wifi_common_rates(const uint8_t *network, unsigned network_count, const uint8_t *device,
-                               unsigned device_count, uint8_t out[WIFI_RATES_MAX], bool *unsupported);
+                               unsigned device_count, bool ht, uint8_t out[WIFI_RATES_MAX], bool *unsupported);
 
     /**
      * The rate data frames are sent at, of @p rates: the fastest up to 24 Mbit/s, as a rate a weak link still takes,
@@ -358,6 +411,7 @@ extern "C"
     /// Data frames (data.c): 802.11 and Ethernet, with LLC/SNAP (RFC 1042, and 802.1H's bridge tunnel).
 
 #define WIFI_DATA_HEADER  24
+#define WIFI_QOS_HEADER   26    ///< With QoS Control.
 #define WIFI_LLC_SNAP     8     ///< LLC/SNAP's header, with the ethertype.
 #define WIFI_ETHERNET_MAX 1514  ///< An Ethernet frame without its FCS.
 
@@ -366,12 +420,21 @@ extern "C"
     {
         size_t         header;  ///< Its bytes: 24, 26 with QoS Control, 30 with HT Control too.
         bool           to_ds, from_ds, protected_frame, qos, null;
-        uint8_t        tid;  ///< The QoS Control's, 16 without one.
+        bool           amsdu;  ///< Its body is an A-MSDU: subframes, each with an MSDU.
+        uint8_t        tid;    ///< The QoS Control's, 16 without one.
         const uint8_t *a1, *a2, *a3;
     } wifi_data;
 
-    /** Reads a data frame's header: false for another frame, a four-address one, or an aggregated MSDU. */
+    /** Reads a data frame's header: false for another frame, or a four-address one. */
     bool wifi_parse_data(const uint8_t *frame, size_t length, wifi_data *data);
+
+    /**
+     * The A-MSDU subframe at @p *at of the @p length bytes of @p amsdu, the frame's body after its header and CCMP's:
+     * its destination @p da, source @p sa, and its MSDU, from LLC/SNAP; @p *at goes on to the next. False at the end,
+     * or for a subframe longer than what is left.
+     */
+    bool wifi_amsdu_next(const uint8_t *amsdu, size_t length, size_t *at, const uint8_t **da, const uint8_t **sa,
+                         const uint8_t **msdu, size_t *msdu_length);
 
     /**
      * Turns an MSDU of @p length bytes, from LLC/SNAP on, for @p da from @p sa, into an Ethernet frame at @p out: its
@@ -388,6 +451,11 @@ extern "C"
      */
     size_t wifi_ethernet_to_data(const uint8_t *ethernet, size_t length, const uint8_t bssid[6], const uint8_t mac[6],
                                  size_t room, uint8_t *out, size_t size);
+
+    /** The same as a QoS data frame of TID @p tid, its header WIFI_QOS_HEADER bytes, normal acknowledgement asked for.
+     */
+    size_t wifi_ethernet_to_qos_data(const uint8_t *ethernet, size_t length, const uint8_t bssid[6],
+                                     const uint8_t mac[6], uint8_t tid, size_t room, uint8_t *out, size_t size);
 
     /// The station (sta.c, D291, D295): joining a network, SAE, WPA2 and WPA3-Personal's handshakes, protected
     /// management frames, and the data path.
@@ -448,6 +516,13 @@ extern "C"
         void (*random)(void *context, uint8_t *buffer, size_t length);
     } wifi_sta_ops;
 
+/// What a device does of 802.11n and QoS, as the station is told by wifi_sta_device().
+#define WIFI_DEVICE_RATE_CONTROL 0x01  ///< DOS64_WIFI_DEVICE_RATE_CONTROL: it chooses the data frames' rate itself.
+#define WIFI_DEVICE_QOS          0x02  ///< DOS64_WIFI_DEVICE_QOS: it sends QoS data frames.
+
+/// The bits of HT Capability Information (9.4.2.55.2) the station takes out, being on 20 MHz channels alone.
+#define WIFI_HT_40MHZ_BITS 0x1042  ///< Supported Channel Width Set, Short GI for 40 MHz, DSSS/CCK in 40 MHz.
+
     /** A station: a device's connection to a network. */
     typedef struct
     {
@@ -455,6 +530,9 @@ extern "C"
         uint8_t      mac[6];
         uint8_t      device_rates[WIFI_RATES_MAX];
         uint8_t      device_rate_count;
+        uint32_t     device_flags;            ///< WIFI_DEVICE_*.
+        uint8_t      device_ht[WIFI_HT_CAP];  ///< The device's HT Capabilities element's body, with device_ht_valid.
+        bool         device_ht_valid;
 
         // The network.
         uint8_t  bssid[6];
@@ -467,6 +545,17 @@ extern "C"
         uint8_t  rates[WIFI_RATES_MAX];
         uint8_t  rate_count;
         uint8_t  data_rate;
+        uint8_t  dtim_period;  ///< 0 when no beacon told it.
+
+        // 802.11n and QoS (D297).
+        bool      ht;        ///< The connection is 802.11n's: the association request had the device's HT capabilities.
+        bool      qos;       ///< Its data frames are QoS ones: the network has WMM, and the request had WMM's element.
+        bool      ht_40mhz;  ///< With ht: the network allows 40 MHz, which the station does not use yet.
+        uint8_t   ap_ht_cap[WIFI_HT_CAP];  ///< With ht: the access point's HT Capabilities element's body.
+        uint8_t   ap_ht_op[WIFI_HT_OP];    ///< And its HT Operation element's body.
+        wifi_edca edca[WIFI_ACS];          ///< With qos: the network's EDCA parameters, by ACI.
+        uint16_t  qos_sequence;            ///< The sequence number of the next QoS data frame, of TID 0.
+
         uint8_t  ap_rsn[WIFI_RSN_MAX];  ///< The access point's RSN element, as its beacons give it.
         uint8_t  ap_rsn_length;
         uint8_t  ap_rsnx[WIFI_RSNX_MAX];  ///< And its RSN Extension element.
@@ -530,11 +619,20 @@ extern "C"
         // Counters.
         uint64_t rx_data, tx_data, rx_dropped, decrypt_errors, replays, eapol_rx, eapol_tx, rx_unprotected;
         uint64_t mgmt_protected_rx, mgmt_protected_tx, mgmt_unprotected;  ///< Protected management frames.
+        uint64_t amsdu_rx;        ///< A-MSDUs received, whose MSDUs count in rx_data.
+        uint64_t addba_declined;  ///< Block Ack sessions the access point asked for, declined.
     } wifi_sta;
 
     /** Sets a station up for a device of address @p mac and @p rates (NULL for 802.11b and g's twelve). */
     void wifi_sta_init(wifi_sta *sta, const wifi_sta_ops *ops, const uint8_t mac[6], const uint8_t *rates,
                        unsigned rate_count);
+
+    /**
+     * Tells the station what its device does of 802.11n and QoS: @p flags, WIFI_DEVICE_*, and its HT Capabilities
+     * element's body @p ht_cap, NULL for a device without 802.11n. A device with QoS joins a network with WMM with QoS
+     * data frames; one with HT too joins an 802.11n network at its rates, on 20 MHz. Kept across joins.
+     */
+    void wifi_sta_device(wifi_sta *sta, uint32_t flags, const uint8_t *ht_cap);
 
     /**
      * Starts joining @p bss, on whose channel the device listens, with the PMK of its passphrase for PSK, NULL when it

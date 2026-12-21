@@ -58,7 +58,7 @@ TEST(WifiJoinFrames, AssociationRequest)
     EXPECT_EQ(hex(rsn, 22), "30140100000fac040100000fac040100000fac020000");
 
     size_t n = wifi_assoc_request(f, sizeof(f), station, home, 2, 0x0411, reinterpret_cast<const uint8_t *>("HomeNet"),
-                                  7, rates, sizeof(rates), rsn, sizeof(rsn), nullptr, 0);
+                                  7, rates, sizeof(rates), rsn, sizeof(rsn), nullptr, 0, nullptr, false);
 
     ASSERT_EQ(n, 24u + 4 + 9 + 10 + 6 + 22);
     EXPECT_EQ(hex(f, n), "00000000"
@@ -71,6 +71,59 @@ TEST(WifiJoinFrames, AssociationRequest)
                          "010882848b960c121824"
                          "32043048606c"
                          "30140100000fac040100000fac040100000fac020000");
+}
+
+TEST(WifiJoinFrames, AssociationRequestWithHtAndWmm)
+{
+    const uint8_t rates[] = {0x82, 0x84, 0x8B, 0x96, 0x0C, 0x12, 0x18, 0x24, 0x30, 0x48, 0x60, 0x6C};
+    const uint8_t mcs[16] = {0xFF, 0xFF, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
+    uint8_t       rsn[WIFI_RSN_STA_MAX], ht[WIFI_HT_CAP], f[256];
+    size_t        rsn_length = wifi_rsn_build(rsn, WIFI_AKM_SAE, WIFI_RSN_CAPABILITY_MFPC, false);
+    const uint8_t rsnx[3]    = {244, 1, 0x20};
+
+    // SM power save disabled, short GI at 20 MHz, TX STBC, RX STBC of one stream; 64 KiB A-MPDUs, 4 microseconds.
+    wifi_ht_capabilities(ht, 0x01AC, 0x17, mcs);
+    EXPECT_EQ(hex(ht, WIFI_HT_CAP), "ac0117ffff000000000000000000000100000000000000000000");
+
+    // In the standard's order: RSN, HT Capabilities, RSN Extension, then WMM's vendor element.
+    size_t n = wifi_assoc_request(f, sizeof(f), station, home, 4, 0x0411, reinterpret_cast<const uint8_t *>("HomeNet"),
+                                  7, rates, sizeof(rates), rsn, rsn_length, rsnx, sizeof(rsnx), ht, true);
+
+    ASSERT_EQ(n, 24u + 4 + 9 + 10 + 6 + rsn_length + 28 + 3 + 9);
+    EXPECT_EQ(hex(f, n), "00000000"
+                         "021122334455"
+                         "020000000001"
+                         "021122334455"
+                         "4000"
+                         "11040a00"
+                         "0007486f6d654e6574"
+                         "010882848b960c121824"
+                         "32043048606c"
+                         "30140100000fac040100000fac040100000fac088000"
+                         "2d1aac0117ffff000000000000000000000100000000000000000000"
+                         "f40120"
+                         "dd070050f202000100");
+
+    // A frame too small for them.
+    EXPECT_EQ(wifi_assoc_request(f, n - 1, station, home, 4, 0x0411, reinterpret_cast<const uint8_t *>("HomeNet"), 7,
+                                 rates, sizeof(rates), rsn, rsn_length, rsnx, sizeof(rsnx), ht, true),
+              0u);
+}
+
+TEST(WifiJoinFrames, AddbaResponse)
+{
+    uint8_t f[40];
+
+    // Declined: dialog token 7, immediate Block Ack for TID 0 of 64 frames (1002h), timeout 0.
+    ASSERT_EQ(wifi_addba_response(f, sizeof(f), station, home, 5, 7, WIFI_STATUS_DECLINED, 0x1002, 0), 33u);
+    EXPECT_EQ(hex(f, 33), "d0000000"
+                          "021122334455"
+                          "020000000001"
+                          "021122334455"
+                          "5000"
+                          "0301072500021000"
+                          "00");
+    EXPECT_EQ(wifi_addba_response(f, 32, station, home, 5, 7, WIFI_STATUS_DECLINED, 0x1002, 0), 0u);
 }
 
 TEST(WifiJoinFrames, Deauthentication)
@@ -162,7 +215,7 @@ TEST(WifiRates, CommonRates)
     uint8_t       out[WIFI_RATES_MAX];
     bool          unsupported;
 
-    ASSERT_EQ(wifi_common_rates(network, 12, wifi_rates_bg, 12, out, &unsupported), 12u);
+    ASSERT_EQ(wifi_common_rates(network, 12, wifi_rates_bg, 12, false, out, &unsupported), 12u);
     EXPECT_FALSE(unsupported);
     EXPECT_EQ(out[0], 0x82);
     EXPECT_EQ(out[11], 0x6C);
@@ -174,19 +227,28 @@ TEST(WifiRates, CommonRates)
     // A device of 802.11b's rates and a network whose basic rates are OFDM's.
     const uint8_t g_only[] = {0x8C, 0x12, 0x98, 0x24, 0xB0, 0x48, 0x60, 0x6C};
 
-    wifi_common_rates(g_only, 8, wifi_rates_bg, 4, out, &unsupported);
+    wifi_common_rates(g_only, 8, wifi_rates_bg, 4, false, out, &unsupported);
     EXPECT_TRUE(unsupported);
 
     // A network of 802.11n's stations only: the HT PHY membership selector, basic.
     const uint8_t ht_only[] = {0x82, 0x84, 0xFF};
 
-    EXPECT_EQ(wifi_common_rates(ht_only, 3, wifi_rates_bg, 12, out, &unsupported), 2u);
+    EXPECT_EQ(wifi_common_rates(ht_only, 3, wifi_rates_bg, 12, false, out, &unsupported), 2u);
+    EXPECT_TRUE(unsupported);
+
+    // Which a station joining with HT takes; VHT's, 126, it does not.
+    EXPECT_EQ(wifi_common_rates(ht_only, 3, wifi_rates_bg, 12, true, out, &unsupported), 2u);
+    EXPECT_FALSE(unsupported);
+
+    const uint8_t vht_only[] = {0x82, 0xFF, 0xFE};
+
+    wifi_common_rates(vht_only, 3, wifi_rates_bg, 12, true, out, &unsupported);
     EXPECT_TRUE(unsupported);
 
     // SAE's hash-to-element selector asks nothing of a PSK station.
     const uint8_t h2e[] = {0x82, 0x84, 0xFB};
 
-    EXPECT_EQ(wifi_common_rates(h2e, 3, wifi_rates_bg, 12, out, &unsupported), 2u);
+    EXPECT_EQ(wifi_common_rates(h2e, 3, wifi_rates_bg, 12, false, out, &unsupported), 2u);
     EXPECT_FALSE(unsupported);
 }
 

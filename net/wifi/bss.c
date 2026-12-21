@@ -61,7 +61,19 @@ int wifi_bss_add(wifi_bss_table *table, const wifi_beacon *beacon, uint8_t heard
     bss->interval     = beacon->interval;
     bss->capabilities = beacon->capabilities;
     bss->security     = beacon->security;
-    bss->ht           = beacon->ht;
+    bss->wmm          = beacon->wmm;
+
+    base_memcpy(bss->edca, beacon->edca, sizeof(bss->edca));
+
+    // 802.11n's elements, which the association and the driver need: a probe response has no TIM, its DTIM stays.
+    if(beacon->ht_cap) base_memcpy(bss->ht_cap, beacon->ht_cap, WIFI_HT_CAP);
+
+    bss->ht          = beacon->ht_cap != NULL;
+    bss->ht_op_valid = beacon->ht_op != NULL;
+
+    if(beacon->ht_op) base_memcpy(bss->ht_op, beacon->ht_op, WIFI_HT_OP);
+
+    if(beacon->dtim_period) bss->dtim_period = beacon->dtim_period;
 
     // Its beacons tell whether it hides its name; it keeps the name a probe response gave it.
     if(!beacon->probe_response) bss->hidden = beacon->hidden;

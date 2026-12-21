@@ -28,6 +28,7 @@
 #include <vector>
 
 #include "wifi_frames.h"
+#include "wifi_test.h"
 
 namespace
 {
@@ -53,6 +54,80 @@ TEST(WifiBeacon, ReadsItsElements)
     EXPECT_EQ(b.rates[0], 0x82);
     EXPECT_EQ(b.rates[3], 0x96);
     EXPECT_EQ(b.rates[5], 0x6C);
+}
+
+TEST(WifiBeacon, ReadsItsHtAndWmmElements)
+{
+    auto        f = beacon(home, 0x0411,
+                           ssid("HomeNet") + std::vector<uint8_t>{1, 1, 0x82} + ds(6) + tim(3) + ht_capabilities() +
+                               ht_operation(6) + wmm_parameters());
+    wifi_beacon b;
+
+    ASSERT_TRUE(wifi_parse_beacon(f.data(), f.size(), &b));
+    EXPECT_TRUE(b.ht);
+    ASSERT_NE(b.ht_cap, nullptr);
+    EXPECT_EQ(hex(b.ht_cap, WIFI_HT_CAP), "ef1117ffff000000000000000000000100000000000000000000");
+    ASSERT_NE(b.ht_op, nullptr);
+    EXPECT_EQ(b.ht_op[0], 6);
+    EXPECT_EQ(b.ht_op[1], 0x05);
+    EXPECT_EQ(b.dtim_period, 3);
+    EXPECT_TRUE(b.wmm);
+
+    // By ACI, whatever the records' order.
+    EXPECT_EQ(b.edca[0].aifsn, 3);
+    EXPECT_EQ(b.edca[0].ecw_min, 4);
+    EXPECT_EQ(b.edca[0].ecw_max, 6);
+    EXPECT_EQ(b.edca[0].txop, 0);
+    EXPECT_FALSE(b.edca[0].acm);
+    EXPECT_EQ(b.edca[1].aifsn, 7);
+    EXPECT_EQ(b.edca[1].ecw_max, 10);
+    EXPECT_TRUE(b.edca[1].acm);
+    EXPECT_EQ(b.edca[2].aifsn, 1);
+    EXPECT_EQ(b.edca[2].ecw_min, 3);
+    EXPECT_EQ(b.edca[2].ecw_max, 4);
+    EXPECT_EQ(b.edca[2].txop, 94);
+    EXPECT_EQ(b.edca[3].aifsn, 2);
+    EXPECT_EQ(b.edca[3].ecw_min, 2);
+    EXPECT_EQ(b.edca[3].ecw_max, 3);
+    EXPECT_EQ(b.edca[3].txop, 47);
+
+    // The table keeps them.
+    wifi_bss_table table = {};
+
+    ASSERT_EQ(wifi_bss_add(&table, &b, 6, -50, 1), 0);
+    const wifi_bss &n = table.entries[0];
+
+    EXPECT_TRUE(n.ht);
+    EXPECT_TRUE(n.ht_op_valid);
+    EXPECT_TRUE(n.wmm);
+    EXPECT_EQ(n.dtim_period, 3);
+    EXPECT_EQ(std::memcmp(n.ht_cap, b.ht_cap, WIFI_HT_CAP), 0);
+    EXPECT_EQ(std::memcmp(n.ht_op, b.ht_op, WIFI_HT_OP), 0);
+    EXPECT_EQ(n.edca[2].txop, 94);
+}
+
+TEST(WifiBeacon, WithoutHtOrWmm)
+{
+    // A WMM Information element alone gives the default parameters; a short HT element is not taken.
+    auto        f = beacon(home, 0x0401,
+                           ssid("a") + std::vector<uint8_t>{45, 2, 0, 0} +
+                               std::vector<uint8_t>{221, 7, 0x00, 0x50, 0xF2, 0x02, 0x00, 0x01, 0x00});
+    wifi_beacon b;
+
+    ASSERT_TRUE(wifi_parse_beacon(f.data(), f.size(), &b));
+    EXPECT_TRUE(b.ht);
+    EXPECT_EQ(b.ht_cap, nullptr);
+    EXPECT_EQ(b.ht_op, nullptr);
+    EXPECT_TRUE(b.wmm);
+    EXPECT_EQ(std::memcmp(b.edca, wifi_edca_default, sizeof(b.edca)), 0);
+    EXPECT_EQ(b.dtim_period, 0);
+
+    // A WMM element of another version, or WPA's, is no WMM.
+    auto g = beacon(home, 0x0401, ssid("a") + std::vector<uint8_t>{221, 7, 0x00, 0x50, 0xF2, 0x02, 0x00, 0x02, 0x00});
+
+    ASSERT_TRUE(wifi_parse_beacon(g.data(), g.size(), &b));
+    EXPECT_FALSE(b.wmm);
+    EXPECT_FALSE(b.ht);
 }
 
 TEST(WifiBeacon, Security)

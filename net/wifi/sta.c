@@ -29,6 +29,10 @@
  * it is not heard for WIFI_SILENT_LOST beacon intervals. Data frames are turned into Ethernet frames and back, and CCMP
  * is done here, for data frames unless the device installed the key, for management frames always.
  *
+ * A device with QoS joins a network with WMM sending QoS data frames, of TID 0, and one with 802.11n's HT
+ * capabilities too an 802.11n network, on 20 MHz, its association request carrying them (D297). A-MSDUs received are
+ * taken apart; the access point's Block Ack sessions are declined, the devices leaving A-MPDUs' reordering to no one.
+ *
  * Nothing here touches a device: the kernel's side, wifi.c, queues the frames built, and hands in those received and
  * the time; the host's unit tests play the access point. The passphrase and the keys are never logged.
  */
@@ -133,6 +137,17 @@ static void wipe(wifi_sta *s)
     s->sa_query         = false;
 }
 
+void wifi_sta_device(wifi_sta *sta, uint32_t flags, const uint8_t *ht_cap)
+{
+    sta->device_flags    = flags;
+    sta->device_ht_valid = ht_cap != NULL;
+
+    if(ht_cap)
+        base_memcpy(sta->device_ht, ht_cap, WIFI_HT_CAP);
+    else
+        base_memset(sta->device_ht, 0, WIFI_HT_CAP);
+}
+
 void wifi_sta_init(wifi_sta *sta, const wifi_sta_ops *ops, const uint8_t mac[6], const uint8_t *rates,
                    unsigned rate_count)
 {
@@ -231,22 +246,38 @@ static void send_sae_confirm(wifi_sta *s, uint64_t now)
     say(s, "SAE confirm sent: send-confirm %u, try %u of %u", s->send_confirm, s->tries, WIFI_SAE_TRIES);
 }
 
+/** The HT Capabilities element's body the station sends: the device's, on 20 MHz alone. */
+static void station_ht(const wifi_sta *s, uint8_t out[WIFI_HT_CAP])
+{
+    base_memcpy(out, s->device_ht, WIFI_HT_CAP);
+    out[0] &= (uint8_t)~(WIFI_HT_40MHZ_BITS & 0xFF);
+    out[1] &= (uint8_t)~(WIFI_HT_40MHZ_BITS >> 8);
+}
+
 static void send_assoc(wifi_sta *s, uint64_t now)
 {
-    uint8_t  frame[200];
+    uint8_t  frame[256], ht[WIFI_HT_CAP];
     uint16_t capabilities = WIFI_CAPABILITY_ESS | WIFI_CAPABILITY_SHORT_SLOT;
 
     if(s->capabilities & WIFI_CAPABILITY_PRIVACY) capabilities |= WIFI_CAPABILITY_PRIVACY;
 
+    station_ht(s, ht);
     s->tries++;
     s->deadline = now + WIFI_TRY_MS;
     send_frame(s, frame,
                wifi_assoc_request(frame, sizeof(frame), s->mac, s->bssid, next_sequence(s), capabilities, s->ssid,
                                   s->ssid_length, s->rates, s->rate_count, s->rsn, s->rsn_length, s->rsnx,
-                                  s->rsnx_length));
-    say(s, "associating, try %u of %u: %u rates%s%s%s%s", s->tries, WIFI_TRIES, s->rate_count,
+                                  s->rsnx_length, s->ht ? ht : NULL, s->qos));
+    say(s, "associating, try %u of %u: %u rates%s%s%s%s%s%s", s->tries, WIFI_TRIES, s->rate_count,
         s->rsn_length ? ", RSN element of CCMP and " : "", s->rsn_length ? akm_name(s->akm) : "",
-        s->pmf ? ", management frames protected" : "", s->rsnx_length ? ", RSN Extension of hash-to-element" : "");
+        s->pmf ? ", management frames protected" : "", s->rsnx_length ? ", RSN Extension of hash-to-element" : "",
+        s->ht ? ", HT Capabilities" : "", s->qos ? ", WMM" : "");
+
+    if(s->ht && s->tries == 1)
+        say(s,
+            "HT Capabilities sent: information %02X%02X, A-MPDU parameters %02X, MCS %02X %02X %02X %02X, highest %u "
+            "Mbit/s, TX MCS set %02X",
+            ht[1], ht[0], ht[2], ht[3], ht[4], ht[5], ht[6], le16(ht + 13) & 0x3FF, ht[15]);
 }
 
 /** Ends the attempt or the connection, deauthenticating with @p reason when not 0. */
@@ -413,15 +444,83 @@ static bool sae_prepare(wifi_sta *s, const wifi_bss *bss, const char *password, 
     return ok && wifi_sae_commit(&s->sae, s->ops.random, s->ops.context);
 }
 
+static const char *const ac_names[WIFI_ACS] = {"BE", "BK", "VI", "VO"};
+
+/**
+ * Whether the connection is a QoS one and an 802.11n one: QoS when the device sends QoS data frames and the network
+ * has WMM, its EDCA parameters taken; HT when QoS is, and both the device and the network have HT, its HT
+ * Capabilities and HT Operation elements taken. Each step logged.
+ */
+static void choose_ht(wifi_sta *s, const wifi_bss *bss)
+{
+    s->qos = (s->device_flags & WIFI_DEVICE_QOS) && bss->wmm;
+    s->ht  = s->qos && s->device_ht_valid && bss->ht && bss->ht_op_valid;
+
+    base_memcpy(s->edca, s->qos ? bss->edca : wifi_edca_default, sizeof(s->edca));
+
+    if(bss->ht)
+    {
+        const uint8_t *c = bss->ht_cap;
+
+        say(s,
+            "its HT capabilities: information %02X%02X, A-MPDU parameters %02X, MCS %02X %02X %02X %02X, TX MCS set "
+            "%02X",
+            c[1], c[0], c[2], c[3], c[4], c[5], c[6], c[15]);
+    }
+
+    if(bss->ht_op_valid)
+    {
+        const uint8_t *o = bss->ht_op;
+
+        say(s, "its HT operation: primary channel %u, secondary channel %s, %s, protection %u%s, basic MCS %02X %02X",
+            o[0],
+            (o[1] & 3) == 1   ? "above"
+            : (o[1] & 3) == 3 ? "below"
+                              : "none",
+            o[1] & 0x04 ? "any width" : "20 MHz", o[2] & 3, o[2] & 0x04 ? ", stations without greenfield" : "", o[6],
+            o[7]);
+    }
+
+    if(bss->wmm)
+        for(unsigned ac = 0; ac < WIFI_ACS; ac++)
+        {
+            const wifi_edca *e = &bss->edca[ac];
+
+            say(s, "its WMM %s: AIFSN %u, CW %u to %u, TXOP %u us%s", ac_names[ac], e->aifsn, (1u << e->ecw_min) - 1,
+                (1u << e->ecw_max) - 1, e->txop * 32u, e->acm ? ", admission control" : "");
+        }
+
+    if(s->ht)
+    {
+        s->ht_40mhz = (bss->ht_op[1] & 3) != 0 && (bss->ht_op[1] & 0x04) && (bss->ht_cap[0] & 0x02);
+        base_memcpy(s->ap_ht_cap, bss->ht_cap, WIFI_HT_CAP);
+        base_memcpy(s->ap_ht_op, bss->ht_op, WIFI_HT_OP);
+    }
+
+    say(s, "802.11n: %s; QoS: %s",
+        s->ht                 ? (s->ht_40mhz ? "yes, on 20 MHz of the network's 40" : "yes, on 20 MHz")
+        : !bss->ht            ? "no, the network has none"
+        : !s->device_ht_valid ? "no, the device has none"
+        : !bss->ht_op_valid   ? "no, the network gives no HT operation"
+                              : "no, without QoS",
+        s->qos      ? "yes, WMM's, data frames of TID 0"
+        : !bss->wmm ? "no, the network has no WMM"
+                    : "no, the device sends no QoS data frames");
+}
+
 int wifi_sta_join(wifi_sta *sta, const wifi_bss *bss, const uint8_t *pmk, const char *password, size_t password_length,
                   uint64_t now)
 {
     wifi_sta_ops ops = sta->ops;
-    uint8_t      mac[6], rates[WIFI_RATES_MAX], rate_count = sta->device_rate_count;
+    uint8_t      mac[6], rates[WIFI_RATES_MAX], rate_count = sta->device_rate_count, ht[WIFI_HT_CAP];
+    uint32_t     flags    = sta->device_flags;
+    bool         ht_valid = sta->device_ht_valid;
 
     base_memcpy(mac, sta->mac, 6);
     base_memcpy(rates, sta->device_rates, sizeof(rates));
+    base_memcpy(ht, sta->device_ht, sizeof(ht));
     wifi_sta_init(sta, &ops, mac, rates, rate_count);
+    wifi_sta_device(sta, flags, ht_valid ? ht : NULL);
 
     base_memcpy(sta->bssid, bss->bssid, 6);
     base_memcpy(sta->ssid, bss->ssid, bss->ssid_length);
@@ -430,6 +529,7 @@ int wifi_sta_join(wifi_sta *sta, const wifi_bss *bss, const uint8_t *pmk, const 
     sta->interval     = bss->interval ? bss->interval : 100;
     sta->capabilities = bss->capabilities;
     sta->signal       = bss->signal;
+    sta->dtim_period  = bss->dtim_period;
     sta->last_heard   = now;
 
     if(!password) password_length = 0;
@@ -442,14 +542,17 @@ int wifi_sta_join(wifi_sta *sta, const wifi_bss *bss, const uint8_t *pmk, const 
         return failure;
     }
 
+    choose_ht(sta, bss);
+
     bool unsupported;
 
     sta->rate_count = (uint8_t)wifi_common_rates(bss->rates, bss->rate_count, sta->device_rates, sta->device_rate_count,
-                                                 sta->rates, &unsupported);
+                                                 sta->ht, sta->rates, &unsupported);
 
     if(unsupported || !sta->rate_count)
     {
-        say(sta, "it asks for a rate or a PHY (802.11n or later only) the device does not have");
+        say(sta, "it asks for a rate or a PHY (%s) the device does not have",
+            sta->ht ? "802.11ac or later only" : "802.11n or later only");
         end(sta, DOS64_WIFI_FAIL_UNSUPPORTED, 0);
         return DOS64_WIFI_FAIL_UNSUPPORTED;
     }
@@ -673,18 +776,29 @@ void wifi_sta_tick(wifi_sta *sta, uint64_t now)
 size_t wifi_sta_encapsulate(wifi_sta *sta, const uint8_t *ethernet, size_t length, uint8_t *out, size_t size)
 {
     if(sta->state < DOS64_WIFI_STATE_HANDSHAKE || sta->state > DOS64_WIFI_STATE_CONNECTED ||
-       size < WIFI_DATA_HEADER + WIFI_CCMP_HEADER + WIFI_CCMP_MIC)
+       size < WIFI_QOS_HEADER + WIFI_CCMP_HEADER + WIFI_CCMP_MIC)
         return 0;
 
     bool   protect = sta->pairwise.valid;
     size_t room    = protect ? WIFI_CCMP_HEADER : 0;
-    size_t msdu    = wifi_ethernet_to_data(ethernet, length, sta->bssid, sta->mac, room, out, size - WIFI_CCMP_MIC);
+    size_t header  = sta->qos ? WIFI_QOS_HEADER : WIFI_DATA_HEADER;
+    size_t msdu =
+        sta->qos ? wifi_ethernet_to_qos_data(ethernet, length, sta->bssid, sta->mac, 0, room, out, size - WIFI_CCMP_MIC)
+                 : wifi_ethernet_to_data(ethernet, length, sta->bssid, sta->mac, room, out, size - WIFI_CCMP_MIC);
 
     if(!msdu) return 0;
 
+    // A QoS data frame is numbered by its TID's counter, the layer's; the others by the device.
+    if(sta->qos)
+    {
+        out[22]           = (uint8_t)(sta->qos_sequence << 4);
+        out[23]           = (uint8_t)(sta->qos_sequence >> 4);
+        sta->qos_sequence = (sta->qos_sequence + 1) & 0xFFF;
+    }
+
     sta->tx_data++;
 
-    if(!protect) return WIFI_DATA_HEADER + msdu;
+    if(!protect) return header + msdu;
 
     uint64_t pn = ++sta->tx_pn;
 
@@ -692,11 +806,11 @@ size_t wifi_sta_encapsulate(wifi_sta *sta, const uint8_t *ethernet, size_t lengt
     if(sta->pairwise.hardware)
     {
         out[1] |= FC1_PROTECTED;
-        wifi_ccmp_header(out + WIFI_DATA_HEADER, pn, sta->pairwise.index);
-        return WIFI_DATA_HEADER + WIFI_CCMP_HEADER + msdu;
+        wifi_ccmp_header(out + header, pn, sta->pairwise.index);
+        return header + WIFI_CCMP_HEADER + msdu;
     }
 
-    return wifi_ccmp_encrypt(sta->pairwise.tk, pn, sta->pairwise.index, out, WIFI_DATA_HEADER, msdu);
+    return wifi_ccmp_encrypt(sta->pairwise.tk, pn, sta->pairwise.index, out, header, msdu);
 }
 
 /// The 4-way and group key handshakes.
@@ -712,7 +826,7 @@ static uint16_t key_version(const wifi_sta *s)
 /** Sends an EAPOL frame to the access point: encrypted once the pairwise key is installed. */
 static void send_eapol(wifi_sta *s, const uint8_t *eapol, size_t length)
 {
-    uint8_t ethernet[14 + EAPOL_MAX], frame[WIFI_DATA_HEADER + WIFI_CCMP_HEADER + WIFI_LLC_SNAP + EAPOL_MAX + 16];
+    uint8_t ethernet[14 + EAPOL_MAX], frame[WIFI_QOS_HEADER + WIFI_CCMP_HEADER + WIFI_LLC_SNAP + EAPOL_MAX + 16];
 
     if(length > EAPOL_MAX) return;
 
@@ -1277,9 +1391,47 @@ static bool bip_ok(wifi_sta *s, const uint8_t *frame, size_t length)
     return true;
 }
 
-static void action_received(wifi_sta *s, const wifi_mgmt *m)
+/**
+ * The access point's Block Ack action (11.5): an ADDBA request is answered, declined, since no device reorders the
+ * frames of an A-MPDU for the layer; never left unanswered, as the access point would wait for it. Once associated.
+ */
+static void block_ack_received(wifi_sta *s, const wifi_mgmt *m)
 {
-    if(!s->pmf || m->body_length < 4 || m->body[0] != WIFI_ACTION_SA_QUERY) return;
+    if(s->state < DOS64_WIFI_STATE_HANDSHAKE || m->body_length < 2) return;
+
+    const uint8_t *b = m->body;
+
+    if(b[1] == WIFI_ADDBA_REQUEST && m->body_length >= 9)
+    {
+        // Dialog token, Block Ack Parameter Set, timeout, starting sequence control.
+        uint16_t parameters = le16(b + 3), timeout = le16(b + 5), start = le16(b + 7);
+        uint8_t  frame[40 + MGMT_ROOM];
+
+        s->addba_declined++;
+        send_robust(s, frame,
+                    wifi_addba_response(frame, sizeof(frame), s->mac, s->bssid, next_sequence(s), b[2],
+                                        WIFI_STATUS_DECLINED, parameters, timeout));
+
+        if(s->addba_declined <= ERRORS_LOGGED)
+            say(s,
+                "Block Ack session asked for, TID %u, %u frames, %s, starting at %u, timeout %u TU: declined (status "
+                "%u), no A-MPDU",
+                (parameters >> 2) & 0x0F, parameters >> 6, parameters & 0x02 ? "immediate" : "delayed", start >> 4,
+                timeout, WIFI_STATUS_DECLINED);
+    }
+    else if(b[1] == WIFI_DELBA && m->body_length >= 6)
+        say(s, "Block Ack session of TID %u ended by the access point, reason %u", le16(b + 2) >> 12, le16(b + 4));
+}
+
+static void action_received(wifi_sta *s, const wifi_mgmt *m, bool protected_frame)
+{
+    if(m->body_length >= 1 && m->body[0] == WIFI_ACTION_BLOCK_ACK)
+    {
+        block_ack_received(s, m);
+        return;
+    }
+
+    if(!protected_frame || !s->pmf || m->body_length < 4 || m->body[0] != WIFI_ACTION_SA_QUERY) return;
 
     const uint8_t *id = m->body + 2;
 
@@ -1466,7 +1618,8 @@ static void mgmt_received(wifi_sta *s, uint8_t *frame, size_t length, int8_t sig
             }
 
             s->aid = m.aid;
-            say(s, "associated: AID %u, capabilities %04X", m.aid, m.capabilities);
+            say(s, "associated: AID %u, capabilities %04X%s%s", m.aid, m.capabilities, s->ht ? ", 802.11n" : "",
+                s->qos ? ", QoS" : "");
 
             if(!s->security)
             {
@@ -1503,8 +1656,7 @@ static void mgmt_received(wifi_sta *s, uint8_t *frame, size_t length, int8_t sig
             return;
         }
         case WIFI_SUBTYPE_ACTION:
-            if(protected_frame) action_received(s, &m);
-
+            action_received(s, &m, protected_frame);
             return;
         default:
             return;
@@ -1527,6 +1679,61 @@ static bool fresh(wifi_sta *s, wifi_sta_key *k, unsigned tid, uint64_t pn)
 
     k->rx_pn[tid] = pn;
     return true;
+}
+
+/**
+ * An MSDU received, from LLC/SNAP, of @p size bytes, for @p da_in from @p sa_in, @p secure when it came protected:
+ * turned into an Ethernet frame in place, the Ethernet header ending where LLC/SNAP does, and delivered, or taken by
+ * the handshakes for EAPOL.
+ */
+static void msdu_received(wifi_sta *s, uint8_t *msdu, size_t size, const uint8_t *da_in, const uint8_t *sa_in,
+                          bool secure, uint64_t now)
+{
+    if(size < WIFI_LLC_SNAP)
+    {
+        s->rx_dropped++;
+        return;
+    }
+
+    bool eapol = msdu[6] == WIFI_ETHERTYPE_EAPOL >> 8 && msdu[7] == (WIFI_ETHERTYPE_EAPOL & 0xFF);
+
+    // A network with security takes only EAPOL in the clear.
+    if(s->security && !secure && !eapol)
+    {
+        s->rx_unprotected++;
+        s->rx_dropped++;
+        return;
+    }
+
+    uint8_t da[6], sa[6];
+
+    base_memcpy(da, da_in, 6);
+    base_memcpy(sa, sa_in, 6);
+
+    uint8_t *ethernet = msdu + WIFI_LLC_SNAP - 14;
+    size_t   n        = wifi_msdu_to_ethernet(msdu, size, da, sa, ethernet, size + 14 - WIFI_LLC_SNAP);
+
+    if(!n)
+    {
+        s->rx_dropped++;
+        return;
+    }
+
+    if(eapol)
+    {
+        eapol_received(s, ethernet + 14, n - 14, now);
+        return;
+    }
+
+    if(!wifi_sta_connected(s))
+    {
+        s->rx_dropped++;
+        return;
+    }
+
+    s->rx_data++;
+
+    if(s->ops.deliver) s->ops.deliver(s->ops.context, ethernet, n);
 }
 
 /** A data frame from the access point. */
@@ -1593,52 +1800,32 @@ static void data_received(wifi_sta *s, uint8_t *frame, size_t length, uint64_t n
         secure = true;
     }
 
-    if(size < WIFI_LLC_SNAP)
+    if(!d.amsdu)
     {
-        s->rx_dropped++;
+        msdu_received(s, msdu, size, d.a1, d.a3, secure, now);
         return;
     }
 
-    bool eapol = msdu[6] == WIFI_ETHERTYPE_EAPOL >> 8 && msdu[7] == (WIFI_ETHERTYPE_EAPOL & 0xFF);
+    // An A-MSDU's subframes, each MSDU turned into Ethernet in place: what it overwrites of its subframe header was
+    // read, and the next subframe is after it.
+    const uint8_t *da, *sa, *sub;
+    size_t         at = 0, n, count = 0;
 
-    // A network with security takes only EAPOL in the clear.
-    if(s->security && !secure && !eapol)
+    s->amsdu_rx++;
+
+    while(wifi_amsdu_next(msdu, size, &at, &da, &sa, &sub, &n))
     {
-        s->rx_unprotected++;
-        s->rx_dropped++;
-        return;
+        count++;
+
+        // A group's subframes the station sent itself come back: dropped.
+        if(group && !base_memcmp(sa, s->mac, 6))
+            s->rx_dropped++;
+        else
+            msdu_received(s, (uint8_t *)sub, n, da, sa, secure, now);
     }
 
-    uint8_t da[6], sa[6];
-
-    base_memcpy(da, d.a1, 6);
-    base_memcpy(sa, d.a3, 6);
-
-    // In place: the Ethernet header ends where LLC/SNAP does.
-    uint8_t *ethernet = msdu + WIFI_LLC_SNAP - 14;
-    size_t   n        = wifi_msdu_to_ethernet(msdu, size, da, sa, ethernet, size + 14 - WIFI_LLC_SNAP);
-
-    if(!n)
-    {
-        s->rx_dropped++;
-        return;
-    }
-
-    if(eapol)
-    {
-        eapol_received(s, ethernet + 14, n - 14, now);
-        return;
-    }
-
-    if(!wifi_sta_connected(s))
-    {
-        s->rx_dropped++;
-        return;
-    }
-
-    s->rx_data++;
-
-    if(s->ops.deliver) s->ops.deliver(s->ops.context, ethernet, n);
+    if(s->amsdu_rx <= ERRORS_LOGGED)
+        say(s, "A-MSDU received: %zu bytes, %zu subframes%s", size, count, at < size ? ", the rest malformed" : "");
 }
 
 void wifi_sta_receive(wifi_sta *sta, uint8_t *frame, size_t length, int8_t signal, uint64_t now)

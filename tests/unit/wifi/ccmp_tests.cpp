@@ -18,13 +18,16 @@
  */
 /**
  * @file ccmp_tests.cpp
- * @brief Tests of the 802.11 layer's CCMP: IEEE 802.11's test vector, both ways, QoS frames, and wrong MICs.
+ * @brief Tests of the 802.11 layer's CCMP: IEEE 802.11's test vector, both ways, QoS frames against the AAD and nonce
+ * of 12.5.3.3.3 and 12.5.3.3.4 reckoned here with mbedTLS's CCM, and wrong MICs.
  */
 
 #include <gtest/gtest.h>
 
 #include <cstring>
 #include <vector>
+
+#include <mbedtls/ccm.h>
 
 #include "wifi_test.h"
 
@@ -108,6 +111,61 @@ TEST(WifiCcmp, QosFramesRoundTrip)
 
     frame[24] = 0x06;
     EXPECT_FALSE(wifi_ccmp_decrypt(tk.data(), frame.data(), length, 26, &plaintext));
+}
+
+TEST(WifiCcmp, QosFrameOfTheStandardsAadAndNonce)
+{
+    // A QoS data frame to the access point, TID 6, with Retry, Power Management and More Data, its QoS Control with
+    // EOSP and the A-MSDU Present bit, which a station without SPP A-MSDUs masks, and an HT Control field (Order).
+    auto    tk     = bytes(tk_hex);
+    auto    header = bytes("88b9000002112233445502000000000100112233445630d2"
+                           "9600"
+                           "01020304");
+    auto    plain  = bytes("aaaa0300000008004500001c");
+    uint8_t pn[6]  = {0x00, 0x00, 0x01, 0x02, 0x03, 0x04};
+
+    std::vector<uint8_t> frame = header;
+
+    frame.resize(header.size() + WIFI_CCMP_HEADER);
+    frame.insert(frame.end(), plain.begin(), plain.end());
+    frame.resize(frame.size() + WIFI_CCMP_MIC);
+
+    size_t length = wifi_ccmp_encrypt(tk.data(), 0x01020304ull, 2, frame.data(), header.size(), plain.size());
+
+    ASSERT_EQ(length, frame.size());
+
+    // The AAD: FC with its subtype's bits 4 to 6, Retry, Power Management and More Data masked, Protected set and
+    // Order masked for a QoS frame; A1, A2, A3; the sequence control's fragment number; QoS Control's TID alone. The
+    // nonce: the TID as priority, A2, the PN from its high byte.
+    auto    aad = bytes("884102112233445502000000000100112233445600000600");
+    uint8_t nonce[13];
+
+    nonce[0] = 6;
+    std::memcpy(nonce + 1, header.data() + 10, 6);
+    std::memcpy(nonce + 7, pn, 6);
+
+    std::vector<uint8_t> cipher(plain.size());
+    uint8_t              tag[8];
+    mbedtls_ccm_context  ccm;
+
+    mbedtls_ccm_init(&ccm);
+    ASSERT_EQ(mbedtls_ccm_setkey(&ccm, MBEDTLS_CIPHER_ID_AES, tk.data(), 128), 0);
+    ASSERT_EQ(mbedtls_ccm_encrypt_and_tag(&ccm, plain.size(), nonce, sizeof(nonce), aad.data(), aad.size(),
+                                          plain.data(), cipher.data(), tag, sizeof(tag)),
+              0);
+    mbedtls_ccm_free(&ccm);
+
+    EXPECT_EQ(hex(frame.data(), header.size()), hex(header.data(), header.size() - 4).replace(2, 2, "f9") + "01020304");
+    EXPECT_EQ(hex(frame.data() + header.size(), 8), "040300a002010000");
+    EXPECT_EQ(hex(frame.data() + header.size() + 8, plain.size()), hex(cipher.data(), cipher.size()));
+    EXPECT_EQ(hex(frame.data() + length - 8, 8), hex(tag, 8));
+
+    // EOSP and the A-MSDU bit are not authenticated: changed, the frame still decrypts; the TID is.
+    size_t out;
+
+    frame[24] &= 0x0F;
+    ASSERT_TRUE(wifi_ccmp_decrypt(tk.data(), frame.data(), length, header.size(), &out));
+    EXPECT_EQ(hex(frame.data() + header.size() + 8, out), hex(plain.data(), plain.size()));
 }
 
 }  // namespace

@@ -183,9 +183,12 @@ TEST(WifiData, QosHeaders)
     EXPECT_EQ(d.tid, 6);
     EXPECT_EQ(d.header, 30u);
 
-    // An aggregated MSDU is not taken.
+    // An aggregated MSDU is told.
+    EXPECT_FALSE(d.amsdu);
     f[24] |= 0x80;
-    EXPECT_FALSE(wifi_parse_data(f.data(), f.size(), &d));
+    ASSERT_TRUE(wifi_parse_data(f.data(), f.size(), &d));
+    EXPECT_TRUE(d.amsdu);
+    EXPECT_EQ(d.tid, 6);
 
     // Nor a frame with four addresses.
     f    = from_ap(mac, router, bytes("aaaa030000000800"));
@@ -197,6 +200,67 @@ TEST(WifiData, QosHeaders)
     f[0] = 0x48;
     ASSERT_TRUE(wifi_parse_data(f.data(), f.size(), &d));
     EXPECT_TRUE(d.null);
+}
+
+TEST(WifiData, EthernetToQosDataFrame)
+{
+    auto    e = ethernet(0x0800);
+    uint8_t out[100];
+
+    // QoS data, subtype 8: QoS Control after the sequence control, its TID, normal acknowledgement.
+    ASSERT_EQ(wifi_ethernet_to_qos_data(e.data(), e.size(), bssid, mac, 0, 0, out, sizeof(out)), 13u);
+    EXPECT_EQ(hex(out, 26 + 13), "88010000"
+                                 "021122334455"
+                                 "020000000001"
+                                 "001122334456"
+                                 "0000"
+                                 "0000"
+                                 "aaaa030000000800"
+                                 "68656c6c6f");
+
+    // With room for CCMP's header, and TID 5.
+    ASSERT_EQ(wifi_ethernet_to_qos_data(e.data(), e.size(), bssid, mac, 5, 8, out, sizeof(out)), 13u);
+    EXPECT_EQ(hex(out + 24, 2), "0500");
+    EXPECT_EQ(hex(out + 34, 8), "aaaa030000000800");
+
+    wifi_data d;
+
+    ASSERT_TRUE(wifi_parse_data(out, 26 + 8 + 13, &d));
+    EXPECT_TRUE(d.qos);
+    EXPECT_EQ(d.tid, 5);
+    EXPECT_EQ(d.header, 26u);
+    EXPECT_EQ(wifi_ethernet_to_qos_data(e.data(), e.size(), bssid, mac, 0, 0, out, 26 + 12), 0u);
+}
+
+TEST(WifiData, AmsduSubframes)
+{
+    // Two subframes: DA, SA, the length, big-endian, the MSDU, padded to 4 bytes but for the last.
+    auto amsdu = bytes("020000000001001122334456000d"
+                       "aaaa03000000080068656c6c6f"
+                       "00"
+                       "ffffffffffff001122334457000a"
+                       "aaaa030000000806aabb");
+
+    const uint8_t *da, *sa, *msdu;
+    size_t         at = 0, n;
+
+    ASSERT_TRUE(wifi_amsdu_next(amsdu.data(), amsdu.size(), &at, &da, &sa, &msdu, &n));
+    EXPECT_EQ(std::memcmp(da, mac, 6), 0);
+    EXPECT_EQ(std::memcmp(sa, router, 6), 0);
+    EXPECT_EQ(n, 13u);
+    EXPECT_EQ(hex(msdu, n), "aaaa03000000080068656c6c6f");
+    EXPECT_EQ(at, 28u);
+
+    ASSERT_TRUE(wifi_amsdu_next(amsdu.data(), amsdu.size(), &at, &da, &sa, &msdu, &n));
+    EXPECT_EQ(hex(da, 6), "ffffffffffff");
+    EXPECT_EQ(hex(sa, 6), "001122334457");
+    EXPECT_EQ(hex(msdu, n), "aaaa030000000806aabb");
+    EXPECT_FALSE(wifi_amsdu_next(amsdu.data(), amsdu.size(), &at, &da, &sa, &msdu, &n));
+
+    // A subframe longer than what is left ends it.
+    amsdu.resize(amsdu.size() - 1);
+    at = 28;
+    EXPECT_FALSE(wifi_amsdu_next(amsdu.data(), amsdu.size(), &at, &da, &sa, &msdu, &n));
 }
 
 }  // namespace

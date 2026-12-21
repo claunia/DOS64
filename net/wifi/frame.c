@@ -27,7 +27,10 @@
  * 9.3.3.5), the SA Query action (9.6.9), and the elements: SSID (9.4.2.2), Supported Rates and Extended Supported Rates
  * (9.4.2.3, 9.4.2.12) with their BSS membership selectors (Table 9-80), DS Parameter Set (9.4.2.4), RSNE (9.4.2.24)
  * and its cipher and AKM suites (Tables 9-149, 9-151), RSNXE (9.4.2.241), HT Capabilities (9.4.2.55), HT Operation
- * (9.4.2.56), and WPA's vendor element, Wi-Fi Alliance's.
+ * (9.4.2.56), TIM (9.4.2.5), and the vendor elements of Wi-Fi Alliance: WPA's, and WMM's Information and Parameter
+ * elements (WMM's specification 2.2.1 and 2.2.2, the QoS of IEEE 802.11-2020's EDCA, 10.2.3.2). A station's 802.11n
+ * frames: the HT Capabilities element of its association request, WMM's Information element, and the Block Ack
+ * action's ADDBA response (9.6.4.3).
  */
 
 #include <base/string.h>
@@ -45,6 +48,7 @@
 #define ELEMENT_SSID             0
 #define ELEMENT_RATES            1
 #define ELEMENT_DS_PARAMETERS    3
+#define ELEMENT_TIM              5
 #define ELEMENT_HT_CAPABILITIES  45
 #define ELEMENT_RSN              48
 #define ELEMENT_EXTENDED_RATES   50
@@ -57,6 +61,22 @@
 
 const uint8_t wifi_rates_bg[12] = {2, 4, 11, 22, 12, 18, 24, 36, 48, 72, 96, 108};
 
+// clang-format off
+const wifi_edca wifi_edca_default[WIFI_ACS] = {
+    {3, 4, 10, false,  0},  // Best effort.
+    {7, 4, 10, false,  0},  // Background.
+    {2, 3,  4, false, 94},  // Video: 3.008 ms.
+    {2, 2,  3, false, 47},  // Voice: 1.504 ms.
+};
+// clang-format on
+
+static const uint8_t wfa[3] = {0x00, 0x50, 0xF2};  ///< Wi-Fi Alliance's OUI, formerly Microsoft's.
+
+#define WFA_WPA         1  ///< Its vendor element types: WPA's,
+#define WFA_WMM         2  ///< and WMM's, whose subtypes are:
+#define WMM_INFORMATION 0
+#define WMM_PARAMETER   1
+
 static uint16_t le16(const uint8_t *p) { return (uint16_t)(p[0] | p[1] << 8); }
 
 static void put_le16(uint8_t *p, uint16_t v)
@@ -68,7 +88,7 @@ static void put_le16(uint8_t *p, uint16_t v)
 /** The security an AKM suite of the RSN element, 00-0F-AC:n, or of WPA's, 00-50-F2:n, tells. */
 static uint16_t akm_security(const uint8_t *suite, bool rsn)
 {
-    static const uint8_t ieee[3] = {0x00, 0x0F, 0xAC}, wfa[3] = {0x00, 0x50, 0xF2};
+    static const uint8_t ieee[3] = {0x00, 0x0F, 0xAC};
 
     if(base_memcmp(suite, rsn ? ieee : wfa, 3)) return 0;
 
@@ -122,6 +142,29 @@ static uint16_t key_management(const uint8_t *e, size_t length, bool rsn)
     return security;
 }
 
+/**
+ * Reads WMM's Parameter element, from its OUI, of @p n bytes: OUI (3), type, subtype, version, QoS Info, a reserved
+ * byte, then four AC Parameter Records of ACI/AIFSN, ECWmin/ECWmax and the TXOP limit. False when it is too short.
+ */
+static bool wmm_parameters(const uint8_t *e, size_t n, wifi_edca edca[WIFI_ACS])
+{
+    if(n < 8 + 4 * WIFI_ACS) return false;
+
+    for(unsigned i = 0; i < WIFI_ACS; i++)
+    {
+        const uint8_t *r   = e + 8 + 4 * i;
+        unsigned       aci = (r[0] >> 5) & 3;
+
+        edca[aci].aifsn   = r[0] & 0x0F;
+        edca[aci].acm     = (r[0] & 0x10) != 0;
+        edca[aci].ecw_min = r[1] & 0x0F;
+        edca[aci].ecw_max = r[1] >> 4;
+        edca[aci].txop    = le16(r + 2);
+    }
+
+    return true;
+}
+
 /** Adds the rates of a Supported Rates or Extended Supported Rates element. */
 static void add_rates(wifi_beacon *beacon, const uint8_t *e, uint8_t n)
 {
@@ -151,7 +194,9 @@ bool wifi_parse_beacon(const uint8_t *frame, size_t length, wifi_beacon *beacon)
     beacon->capabilities   = le16(frame + header + 10);
 
     uint16_t wpa = 0, rsn = 0;
-    bool     has_wpa = false, has_rsn = false;
+    bool     has_wpa = false, has_rsn = false, has_wmm_parameters = false;
+
+    base_memcpy(beacon->edca, wifi_edca_default, sizeof(beacon->edca));
 
     for(size_t at = header + 12; at + 2 <= length;)
     {
@@ -176,11 +221,19 @@ bool wifi_parse_beacon(const uint8_t *frame, size_t length, wifi_beacon *beacon)
             case ELEMENT_DS_PARAMETERS:
                 if(n >= 1) beacon->channel = e[0];
                 break;
+            case ELEMENT_TIM:
+                // DTIM count, DTIM period, the bitmap.
+                if(n >= 2) beacon->dtim_period = e[1];
+                break;
             case ELEMENT_HT_CAPABILITIES:
                 beacon->ht = true;
+
+                if(n >= WIFI_HT_CAP && !beacon->ht_cap) beacon->ht_cap = e;
                 break;
             case ELEMENT_HT_OPERATION:
                 if(n >= 1 && !beacon->channel) beacon->channel = e[0];
+
+                if(n >= WIFI_HT_OP && !beacon->ht_op) beacon->ht_op = e;
                 break;
             case ELEMENT_RSN:
                 if(!has_rsn)
@@ -200,11 +253,22 @@ bool wifi_parse_beacon(const uint8_t *frame, size_t length, wifi_beacon *beacon)
                 }
                 break;
             case ELEMENT_VENDOR:
-                // WPA's: Wi-Fi Alliance's (formerly Microsoft's) OUI, type 1.
-                if(n >= 4 && e[0] == 0x00 && e[1] == 0x50 && e[2] == 0xF2 && e[3] == 0x01 && !has_wpa)
+                if(n < 4 || base_memcmp(e, wfa, 3)) break;
+
+                // WPA's: Wi-Fi Alliance's OUI, type 1.
+                if(e[3] == WFA_WPA && !has_wpa)
                 {
                     wpa     = key_management(e + 4, n - 4u, false);
                     has_wpa = true;
+                }
+
+                // WMM's, type 2: its Information element, or its Parameter element with the EDCA parameters.
+                if(e[3] == WFA_WMM && n >= 7 && (e[4] == WMM_INFORMATION || e[4] == WMM_PARAMETER) && e[5] == 1)
+                {
+                    beacon->wmm = true;
+
+                    if(e[4] == WMM_PARAMETER && !has_wmm_parameters)
+                        has_wmm_parameters = wmm_parameters(e, n, beacon->edca);
                 }
                 break;
             default:
@@ -421,7 +485,7 @@ size_t wifi_auth_request(uint8_t *frame, size_t size, const uint8_t mac[6], cons
 size_t wifi_assoc_request(uint8_t *frame, size_t size, const uint8_t mac[6], const uint8_t bssid[6], uint16_t sequence,
                           uint16_t capabilities, const uint8_t *ssid, uint8_t ssid_length, const uint8_t *rates,
                           unsigned rate_count, const uint8_t *rsn, size_t rsn_length, const uint8_t *rsnx,
-                          size_t rsnx_length)
+                          size_t rsnx_length, const uint8_t *ht_cap, bool wmm)
 {
     if(ssid_length > WIFI_SSID_MAX || rate_count == 0 || rsn_length > 257 || rsnx_length > 257) return 0;
 
@@ -429,7 +493,8 @@ size_t wifi_assoc_request(uint8_t *frame, size_t size, const uint8_t mac[6], con
 
     unsigned supported = rate_count < RATES_IN_SUPPORTED_RATES ? rate_count : RATES_IN_SUPPORTED_RATES;
     unsigned extended  = rate_count - supported;
-    size_t length = 24 + 4 + 2 + ssid_length + 2 + supported + (extended ? 2 + extended : 0) + rsn_length + rsnx_length;
+    size_t   length    = 24 + 4 + 2 + ssid_length + 2 + supported + (extended ? 2 + extended : 0) + rsn_length +
+                         rsnx_length + (ht_cap ? 2 + WIFI_HT_CAP : 0) + (wmm ? 2 + WIFI_WMM_INFORMATION : 0);
 
     if(length > size) return 0;
 
@@ -457,10 +522,19 @@ size_t wifi_assoc_request(uint8_t *frame, size_t size, const uint8_t mac[6], con
         for(unsigned i = 0; i < extended; i++) frame[at++] = rates[supported + i];
     }
 
+    // In Table 9-34's order: the RSN element, HT Capabilities, the RSN Extension, and the vendor's last.
     if(rsn_length)
     {
         base_memcpy(frame + at, rsn, rsn_length);
         at += rsn_length;
+    }
+
+    if(ht_cap)
+    {
+        frame[at++] = ELEMENT_HT_CAPABILITIES;
+        frame[at++] = WIFI_HT_CAP;
+        base_memcpy(frame + at, ht_cap, WIFI_HT_CAP);
+        at += WIFI_HT_CAP;
     }
 
     if(rsnx_length)
@@ -469,7 +543,46 @@ size_t wifi_assoc_request(uint8_t *frame, size_t size, const uint8_t mac[6], con
         at += rsnx_length;
     }
 
+    // WMM's Information element: version 1, and a QoS Info of 0, without U-APSD, as the station never sleeps.
+    if(wmm)
+    {
+        frame[at++] = ELEMENT_VENDOR;
+        frame[at++] = WIFI_WMM_INFORMATION;
+        base_memcpy(frame + at, wfa, 3);
+        frame[at + 3] = WFA_WMM;
+        frame[at + 4] = WMM_INFORMATION;
+        frame[at + 5] = 1;
+        frame[at + 6] = 0;
+        at += WIFI_WMM_INFORMATION;
+    }
+
     return at;
+}
+
+void wifi_ht_capabilities(uint8_t out[WIFI_HT_CAP], uint16_t capabilities, uint8_t ampdu, const uint8_t mcs[16])
+{
+    // HT Capability Information, A-MPDU Parameters, the Supported MCS Set; no extended capabilities, transmit
+    // beamforming nor antenna selection.
+    base_memset(out, 0, WIFI_HT_CAP);
+    put_le16(out, capabilities);
+    out[2] = ampdu;
+    base_memcpy(out + 3, mcs, 16);
+}
+
+size_t wifi_addba_response(uint8_t *frame, size_t size, const uint8_t mac[6], const uint8_t bssid[6], uint16_t sequence,
+                           uint8_t dialog, uint16_t status, uint16_t parameters, uint16_t timeout)
+{
+    if(size < 33) return 0;
+
+    // Category, action, the dialog token, the status, and the parameters and timeout asked for.
+    mgmt_header(frame, WIFI_SUBTYPE_ACTION, mac, bssid, sequence);
+    frame[24] = WIFI_ACTION_BLOCK_ACK;
+    frame[25] = WIFI_ADDBA_RESPONSE;
+    frame[26] = dialog;
+    put_le16(frame + 27, status);
+    put_le16(frame + 29, parameters);
+    put_le16(frame + 31, timeout);
+    return 33;
 }
 
 size_t wifi_sae_commit_frame(uint8_t *frame, size_t size, const uint8_t mac[6], const uint8_t bssid[6],
@@ -687,7 +800,7 @@ static bool membership_selector(uint8_t value)
 }
 
 unsigned wifi_common_rates(const uint8_t *network, unsigned network_count, const uint8_t *device, unsigned device_count,
-                           uint8_t out[WIFI_RATES_MAX], bool *unsupported)
+                           bool ht, uint8_t out[WIFI_RATES_MAX], bool *unsupported)
 {
     unsigned count = 0;
 
@@ -701,8 +814,8 @@ unsigned wifi_common_rates(const uint8_t *network, unsigned network_count, const
 
         if(membership_selector(network[i]))
         {
-            // SAE's hash-to-element asks nothing of the rates; the station's SAE looks for it.
-            if(basic && rate != 123) *unsupported = true;
+            // SAE's hash-to-element asks nothing of the rates; the station's SAE looks for it. 802.11n's needs HT.
+            if(basic && rate != 123 && !(rate == 127 && ht)) *unsupported = true;
 
             continue;
         }

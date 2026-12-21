@@ -1122,4 +1122,234 @@ TEST(WifiStation, SilentAccessPointIsLost)
     EXPECT_EQ(s.sta.failure, DOS64_WIFI_FAIL_LOST);
 }
 
+/// 802.11n and QoS (D297).
+
+/** The HT Capabilities element's body of a device of two streams: 20/40 MHz, short GI at both, the layer's to mask. */
+bytes_t device_ht()
+{
+    const uint8_t mcs[16] = {0xFF, 0xFF, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01};
+    bytes_t       ht(WIFI_HT_CAP);
+
+    wifi_ht_capabilities(ht.data(), 0x11EE, 0x17, mcs);
+    return ht;
+}
+
+/** HomeNet as an 802.11n network with WMM: its HT elements, WMM's EDCA parameters, its HT selector basic. */
+wifi_bss ht_network()
+{
+    wifi_bss    b = network(0);
+    wifi_beacon parsed;
+    auto        f =
+        beacon(home, 0x0401, ssid("HomeNet") + ds(6) + tim(2) + ht_capabilities() + ht_operation(6) + wmm_parameters());
+
+    EXPECT_TRUE(wifi_parse_beacon(f.data(), f.size(), &parsed));
+    b.ht          = true;
+    b.ht_op_valid = true;
+    b.wmm         = true;
+    b.dtim_period = 2;
+    std::memcpy(b.ht_cap, parsed.ht_cap, WIFI_HT_CAP);
+    std::memcpy(b.ht_op, parsed.ht_op, WIFI_HT_OP);
+    std::memcpy(b.edca, parsed.edca, sizeof(b.edca));
+    b.rates[b.rate_count++] = 0xFF;
+    return b;
+}
+
+/** A QoS data frame from the access point, From DS, TID @p tid, its QoS Control's A-MSDU bit when @p amsdu. */
+bytes_t qos_data_frame(const uint8_t *to, uint8_t tid, bool amsdu, const bytes_t &body)
+{
+    bytes_t f = {0x88, 0x02, 0x00, 0x00};
+
+    f.insert(f.end(), to, to + 6);
+    f.insert(f.end(), home, home + 6);
+    f.insert(f.end(), router, router + 6);
+    f.insert(f.end(), {0x50, 0x02, uint8_t(tid | (amsdu ? 0x80 : 0)), 0x00});
+    f.insert(f.end(), body.begin(), body.end());
+    return f;
+}
+
+TEST(WifiStation, JoinsAnHtNetworkWithQos)
+{
+    Station s;
+    auto    ht = device_ht();
+
+    wifi_sta_device(&s.sta, WIFI_DEVICE_QOS | WIFI_DEVICE_RATE_CONTROL, ht.data());
+
+    wifi_bss bss = ht_network();
+
+    associate(s, bss, nullptr);
+    EXPECT_TRUE(s.sta.ht);
+    EXPECT_TRUE(s.sta.qos);
+    EXPECT_TRUE(s.sta.ht_40mhz);
+    EXPECT_EQ(s.sta.dtim_period, 2);
+    EXPECT_EQ(s.sta.edca[2].txop, 94);
+    EXPECT_EQ(s.sta.state, DOS64_WIFI_STATE_CONNECTED);
+    EXPECT_TRUE(s.logged_line("802.11n: yes, on 20 MHz of the network's 40"));
+    EXPECT_TRUE(s.logged_line("its WMM VI: AIFSN 1, CW 7 to 15, TXOP 3008 us"));
+
+    // The association request: the twelve rates, the HT selector left out, the device's HT capabilities without
+    // 40 MHz (11EEh less 1042h: 01ACh), and WMM's Information element.
+    const bytes_t &assoc = s.sent[1];
+
+    ASSERT_EQ(assoc.size(), 24u + 4 + 9 + 10 + 6 + 28 + 9);
+    EXPECT_EQ(hex(assoc.data() + 53, 37), "2d1aac0117ffff000000000000000000000100000000000000000000"
+                                          "dd070050f202000100");
+
+    // Data out: QoS data of TID 0, numbered by the station.
+    bytes_t ethernet(router, router + 6);
+    uint8_t out[WIFI_FRAME_MAX];
+
+    ethernet.insert(ethernet.end(), station, station + 6);
+    ethernet.insert(ethernet.end(), {0x08, 0x06, 1, 2, 3});
+
+    ASSERT_EQ(wifi_sta_encapsulate(&s.sta, ethernet.data(), ethernet.size(), out, sizeof(out)), 26u + 8 + 3);
+    EXPECT_EQ(hex(out, 26), "88010000021122334455020000000001001122334456"
+                            "0000"
+                            "0000");
+    ASSERT_EQ(wifi_sta_encapsulate(&s.sta, ethernet.data(), ethernet.size(), out, sizeof(out)), 26u + 8 + 3);
+    EXPECT_EQ(hex(out + 22, 4), "10000000");
+
+    // Data in, QoS, of any TID.
+    s.receive(qos_data_frame(station, 5, false, {0xAA, 0xAA, 0x03, 0, 0, 0, 0x08, 0x00, 0x45, 0x00}), 30);
+    ASSERT_EQ(s.delivered.size(), 1u);
+    EXPECT_EQ(hex(s.delivered[0].data(), s.delivered[0].size()), "020000000001001122334456080045"
+                                                                 "00");
+
+    // An A-MSDU of two subframes, the second to everyone, from another station; 24 bytes each, no padding needed.
+    auto amsdu = bytes("020000000001001122334456000a"
+                       "aaaa0300000008004501"
+                       "ffffffffffff001122334457000a"
+                       "aaaa0300000008064502");
+
+    s.receive(qos_data_frame(station, 0, true, amsdu), 40);
+    ASSERT_EQ(s.delivered.size(), 3u);
+    EXPECT_EQ(hex(s.delivered[1].data(), s.delivered[1].size()), "020000000001001122334456080045"
+                                                                 "01");
+    EXPECT_EQ(hex(s.delivered[2].data(), s.delivered[2].size()), "ffffffffffff001122334457080645"
+                                                                 "02");
+    EXPECT_EQ(s.sta.amsdu_rx, 1u);
+}
+
+TEST(WifiStation, QosDataWithCcmp)
+{
+    Station s;
+
+    wifi_sta_device(&s.sta, WIFI_DEVICE_QOS, nullptr);
+
+    wifi_bss bss = ht_network();
+
+    // A network that does not require HT: the device without HT joins it with QoS alone.
+    bss.rate_count--;
+    associate(s, bss, nullptr);
+    EXPECT_FALSE(s.sta.ht);
+    EXPECT_TRUE(s.sta.qos);
+
+    // The association request: no HT Capabilities, WMM's element.
+    EXPECT_EQ(s.sent[1].size(), 24u + 4 + 9 + 10 + 6 + 9);
+
+    // A pairwise key, as the handshake installs it.
+    auto tk = bytes("c97c1f67ce371185514a8a19f2bdd52f");
+
+    std::memcpy(s.sta.pairwise.tk, tk.data(), 16);
+    s.sta.pairwise.valid = true;
+
+    bytes_t ethernet(router, router + 6);
+    uint8_t out[WIFI_FRAME_MAX];
+
+    ethernet.insert(ethernet.end(), station, station + 6);
+    ethernet.insert(ethernet.end(), {0x08, 0x00, 1, 2, 3});
+
+    // CCMP's header after QoS Control; the frame decrypts with its TID in the nonce.
+    size_t n = wifi_sta_encapsulate(&s.sta, ethernet.data(), ethernet.size(), out, sizeof(out));
+
+    ASSERT_EQ(n, 26u + 8 + 8 + 3 + 8);
+    EXPECT_EQ(out[0], 0x88);
+    EXPECT_EQ(out[1], 0x41);
+    EXPECT_EQ(hex(out + 26, 8), "0100002000000000");
+
+    size_t plain;
+
+    ASSERT_TRUE(wifi_ccmp_decrypt(tk.data(), out, n, 26, &plain));
+    EXPECT_EQ(hex(out + 34, plain), "aaaa030000000800010203");
+
+    // A protected QoS frame of TID 3 in, and its replay.
+    bytes_t in   = qos_data_frame(station, 3, false, {});
+    bytes_t body = {0xAA, 0xAA, 0x03, 0, 0, 0, 0x08, 0x00, 0x45, 0x00};
+
+    in.insert(in.end(), WIFI_CCMP_HEADER, 0);
+    in.insert(in.end(), body.begin(), body.end());
+    in.resize(in.size() + WIFI_CCMP_MIC);
+    ASSERT_EQ(wifi_ccmp_encrypt(tk.data(), 9, 0, in.data(), 26, body.size()), in.size());
+    s.receive(in, 30);
+    ASSERT_EQ(s.delivered.size(), 1u);
+    EXPECT_EQ(s.sta.pairwise.rx_pn[3], 9u);
+    s.receive(in, 31);
+    EXPECT_EQ(s.delivered.size(), 1u);
+    EXPECT_EQ(s.sta.replays, 1u);
+}
+
+TEST(WifiStation, WithoutQosTheDeviceJoinsAsBefore)
+{
+    Station  s;
+    wifi_bss bss = ht_network();
+
+    // A device without QoS nor HT: an 802.11n network that requires HT is refused, one that does not is joined
+    // without HT Capabilities nor WMM, with data frames that are not QoS ones.
+    EXPECT_EQ(wifi_sta_join(&s.sta, &bss, nullptr, nullptr, 0, 0), DOS64_WIFI_FAIL_UNSUPPORTED);
+
+    bss.rate_count--;
+    associate(s, bss, nullptr);
+    EXPECT_FALSE(s.sta.ht);
+    EXPECT_FALSE(s.sta.qos);
+    EXPECT_EQ(s.sent[1].size(), 24u + 4 + 9 + 10 + 6);
+    EXPECT_TRUE(s.logged_line("802.11n: no, the device has none; QoS: no, the device sends no QoS data frames"));
+
+    bytes_t ethernet(router, router + 6);
+    uint8_t out[WIFI_FRAME_MAX];
+
+    ethernet.insert(ethernet.end(), station, station + 6);
+    ethernet.insert(ethernet.end(), {0x08, 0x06, 1, 2, 3});
+    ASSERT_EQ(wifi_sta_encapsulate(&s.sta, ethernet.data(), ethernet.size(), out, sizeof(out)), 24u + 8 + 3);
+    EXPECT_EQ(out[0], 0x08);
+}
+
+TEST(WifiStation, DeclinesBlockAckSessions)
+{
+    Station s;
+    auto    ht = device_ht();
+
+    wifi_sta_device(&s.sta, WIFI_DEVICE_QOS, ht.data());
+
+    wifi_bss bss = ht_network();
+
+    // Before the association, nothing is answered.
+    s.sent.clear();
+    ASSERT_EQ(wifi_sta_join(&s.sta, &bss, nullptr, nullptr, 0, 0), DOS64_WIFI_FAIL_NONE);
+    s.receive(management(13, {3, 0, 9, 0x02, 0x10, 0, 0, 0x50, 0}), 5);
+    EXPECT_EQ(s.sent.size(), 1u);
+
+    s.receive(auth_response(0), 10);
+    s.receive(assoc_response(0), 20);
+    ASSERT_EQ(s.sta.state, DOS64_WIFI_STATE_CONNECTED);
+
+    // An ADDBA request: dialog token 9, immediate Block Ack of TID 0 for 64 frames, no timeout, starting at 5.
+    s.sent.clear();
+    s.receive(management(13, {3, 0, 9, 0x02, 0x10, 0, 0, 0x50, 0}), 30);
+    ASSERT_EQ(s.sent.size(), 1u);
+    EXPECT_EQ(hex(s.sent[0].data(), s.sent[0].size()), "d0000000"
+                                                       "021122334455"
+                                                       "020000000001"
+                                                       "021122334455"
+                                                       "2000"
+                                                       "0301092500021000"
+                                                       "00");
+    EXPECT_EQ(s.sta.addba_declined, 1u);
+    EXPECT_TRUE(s.logged_line("Block Ack session asked for, TID 0, 64 frames, immediate, starting at 5"));
+
+    // A DELBA is only logged; a request too short is not answered.
+    s.receive(management(13, {3, 2, 0x00, 0x00, 0x27, 0x00}), 40);
+    s.receive(management(13, {3, 0, 9, 0x02}), 41);
+    EXPECT_EQ(s.sent.size(), 1u);
+    EXPECT_TRUE(s.logged_line("ended by the access point, reason 39"));
+}
+
 }  // namespace

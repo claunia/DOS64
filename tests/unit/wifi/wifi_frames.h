@@ -77,6 +77,47 @@ inline std::vector<uint8_t> rsn(std::initializer_list<uint8_t> akms)
     return e;
 }
 
+/**
+ * An access point's HT Capabilities element (9.4.2.55), at 2.4 GHz with two streams: LDPC, 20/40 MHz, SM power save
+ * disabled, short GI at 20 and 40 MHz, TX STBC, RX STBC of one stream, DSSS/CCK at 40 MHz (11EFh); A-MPDUs of 64 KiB
+ * with 4 microseconds between MPDUs (17h); MCS 0 to 15, the TX MCS set defined.
+ */
+inline std::vector<uint8_t> ht_capabilities()
+{
+    std::vector<uint8_t> e = {45, 26, 0xEF, 0x11, 0x17, 0xFF, 0xFF};
+
+    e.resize(2 + 3 + 12, 0);
+    e.push_back(0x01);  // TX MCS Set Defined.
+    e.resize(2 + 26, 0);
+    return e;
+}
+
+/**
+ * An HT Operation element (9.4.2.56) of primary channel @p channel: the secondary channel above, any width, protection
+ * mode 0 with stations without greenfield, basic MCS 0 to 7.
+ */
+inline std::vector<uint8_t> ht_operation(uint8_t channel)
+{
+    std::vector<uint8_t> e = {61, 22, channel, 0x05, 0x04, 0x00, 0x00, 0x00, 0xFF};
+
+    e.resize(2 + 22, 0);
+    return e;
+}
+
+/**
+ * WMM's Parameter element (WMM 2.2.2): QoS Info 80h, then the AC Parameter Records, out of order: voice (ACI 3, AIFSN
+ * 2, ECW 2 and 3, TXOP 47), best effort (ACI 0, AIFSN 3, ECW 4 and 6), video (ACI 2, AIFSN 1, ECW 3 and 4, TXOP 94),
+ * background (ACI 1, AIFSN 7, ECW 4 and 10, admission control).
+ */
+inline std::vector<uint8_t> wmm_parameters()
+{
+    return {221,  24,   0x00, 0x50, 0xF2, 0x02, 0x01, 0x01, 0x80, 0x00, 0x62, 0x32, 0x2F,
+            0x00, 0x03, 0x64, 0x00, 0x00, 0x41, 0x43, 0x5E, 0x00, 0x37, 0xA4, 0x00, 0x00};
+}
+
+/** A TIM element: DTIM count 0, of a DTIM period of @p period, no traffic. */
+inline std::vector<uint8_t> tim(uint8_t period) { return {5, 4, 0, period, 0, 0}; }
+
 inline std::vector<uint8_t> operator+(std::vector<uint8_t> a, const std::vector<uint8_t> &b)
 {
     a.insert(a.end(), b.begin(), b.end());
