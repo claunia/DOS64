@@ -22,10 +22,10 @@
  *
  *     MOUSE7 [seconds]
  *
- * Shows the cursor's visibility and hot spot, the ranges, and the acceleration profiles, chooses the Fast one, then for
- * the seconds given (10 without) counts the calls of an event handler for movement and of an alternate handler for
- * movement with Shift held, saying each second how many each had. Then it sets the PS/2 report rate to 200 a second
- * and says what each call answered.
+ * Shows the cursor's visibility and hot spot, the ranges, the sensitivity and the acceleration profiles, chooses the
+ * Fast one, then for the seconds given (10 without) counts the calls of an event handler for movement and of an
+ * alternate handler for movement with Shift held, saying each second how many each had. Then it sets the PS/2 report
+ * rate to 200 a second and says what each call answered.
  */
 
 #include <stdio.h>
@@ -67,6 +67,12 @@ int main(int argc, char *argv[])
     dos64_mouse_get_ranges(&ranges);
     printf("MOUSE7: cursor %d, hot spot %d,%d; range %d,%d to %d,%d of %d,%d\n", cursor.shown, cursor.hot_x,
            cursor.hot_y, ranges.min_x, ranges.min_y, ranges.max_x, ranges.max_y, ranges.most_x, ranges.most_y);
+
+    dos64_mouse_sensitivity sensitivity;
+
+    dos64_mouse_get_sensitivity(&sensitivity);
+    printf("MOUSE7: sensitivity %u across, %u down, %u threshold\n", sensitivity.x, sensitivity.y,
+           sensitivity.double_speed);
 
     int64_t active = dos64_mouse_get_profiles(&profiles);
 

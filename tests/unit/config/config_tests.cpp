@@ -282,6 +282,34 @@ TEST(Config, ReadsNumbersAndSwitches)
     EXPECT_FALSE(config_on_off(&(const config_line &)parse("BREAK=maybe"), &on));
 }
 
+TEST(Config, ReadsTheMouseSpeed)
+{
+    config_mouse_settings m;
+
+    ASSERT_TRUE(config_mouse(&(const config_line &)parse("MOUSE=60,40,70,3"), &m));
+    EXPECT_EQ(m.across, 60u);
+    EXPECT_EQ(m.down, 40u);
+    EXPECT_EQ(m.threshold, 70u);
+    EXPECT_EQ(m.profile, 3u);
+    EXPECT_EQ(parse("MOUSE=60,40,70,3").directive, CONFIG_MOUSE);
+
+    // Fields left out keep their defaults; blanks may surround them.
+    ASSERT_TRUE(config_mouse(&(const config_line &)parse("MOUSE=,,,2"), &m));
+    EXPECT_EQ(m.across, 0u);
+    EXPECT_EQ(m.profile, 2u);
+    ASSERT_TRUE(config_mouse(&(const config_line &)parse("MOUSE = 30 , 30"), &m));
+    EXPECT_EQ(m.down, 30u);
+    EXPECT_EQ(m.threshold, 0u);
+
+    // Out of range, not numbers, or too many.
+    EXPECT_FALSE(config_mouse(&(const config_line &)parse("MOUSE=101"), &m));
+    EXPECT_FALSE(config_mouse(&(const config_line &)parse("MOUSE=0"), &m));
+    EXPECT_FALSE(config_mouse(&(const config_line &)parse("MOUSE=,,,5"), &m));
+    EXPECT_FALSE(config_mouse(&(const config_line &)parse("MOUSE=fast"), &m));
+    EXPECT_FALSE(config_mouse(&(const config_line &)parse("MOUSE=1,2,3,4,5"), &m));
+    EXPECT_FALSE(config_mouse(&(const config_line &)parse("MOUSE=50 50"), &m));
+}
+
 TEST(Config, FindsADirectiveInAnyBlock)
 {
     std::string text = "[menu]\nmenuitem=A\n[A]\nSWITCHES=/N\n";

@@ -44,6 +44,11 @@ Ctrl+C checking   BREAK=: Ctrl+C noticed at console input and output, or
 Disk cache        BUFFERS=: the cache's buffers, or DOS64's own size.
 Open files        FILES=: the files open at once, 128 unless given.
 Last drive        LASTDRIVE=: the last drive letter, Z: unless given.
+Mouse speed       MOUSE=: the pointer's speed across and down, and the
+                  double speed threshold's, 1 to 100 each.
+Mouse acceleration
+                  MOUSE=: the acceleration profile, Normal, Moderate, Fast
+                  or Fastest.
 Num Lock          NUMLOCK=: on, off, or as the firmware set it.
 Command interpreter
                   SHELL=: the shell and its switches, C:\COMMAND.COM /P

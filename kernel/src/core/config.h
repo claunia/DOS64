@@ -62,8 +62,9 @@ extern "C"
         CONFIG_STACKS,
         CONFIG_SUBMENU,
         CONFIG_SWITCHES,
-        CONFIG_TZ,   ///< TZ and TIMEZONE: the time zone, by IANA's name (D255).
-        CONFIG_RTC,  ///< RTC=LOCAL or UTC: what the hardware clock holds (D255).
+        CONFIG_TZ,     ///< TZ and TIMEZONE: the time zone, by IANA's name (D255).
+        CONFIG_RTC,    ///< RTC=LOCAL or UTC: what the hardware clock holds (D255).
+        CONFIG_MOUSE,  ///< MOUSE=across,down,threshold,profile: the mouse's speed (D272).
 
         // DR-DOS's: labels, jumps and subroutines, messages, and choices.
         CONFIG_LABEL,  ///< :name, its name in name.
@@ -157,6 +158,19 @@ extern "C"
 
     /** A number value, decimal. False when the value is not one, or does not fit. */
     bool config_number(const config_line *line, unsigned *number);
+
+    /** MOUSE='s settings; each is 0 when the line leaves it out. */
+    typedef struct
+    {
+        unsigned across, down, threshold;  ///< The sensitivity, 1 to 100, 50 normal.
+        unsigned profile;                  ///< The acceleration profile, 1 to 4.
+    } config_mouse_settings;
+
+    /**
+     * MOUSE=across,down,threshold,profile, each number left out to keep its default, as MOUSE=,,,3. False when one is
+     * not a number in its range, or there are more than four.
+     */
+    bool config_mouse(const config_line *line, config_mouse_settings *settings);
 
     /** An ON or OFF value. False when it is neither. */
     bool config_on_off(const config_line *line, bool *on);

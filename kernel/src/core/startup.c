@@ -42,6 +42,7 @@
 #include "core/syscall.h"
 #include "core/tz.h"
 #include "core/work.h"
+#include "dev/mouse.h"
 #include "dev/timer.h"
 #include "fs/drives.h"
 #include "fs/vfs.h"
@@ -456,6 +457,28 @@ static bool apply(void *context, const config_line *line)
                 say("Out of environment space");
 
             break;
+        case CONFIG_MOUSE:
+        {
+            // The mouse's speed, which a reset keeps (D272).
+            config_mouse_settings settings;
+
+            if(!config_mouse(line, &settings))
+            {
+                error_at(line);
+                break;
+            }
+
+            mouse_state *m = mouse_begin();
+
+            mouse_set_sensitivity(m, settings.across ? (int32_t)settings.across : m->sensitivity_x,
+                                  settings.down ? (int32_t)settings.down : m->sensitivity_y,
+                                  settings.threshold ? (int32_t)settings.threshold : m->sensitivity_double);
+
+            if(settings.profile) mouse_select_profile(m, (int32_t)settings.profile);
+
+            mouse_end();
+            break;
+        }
         case CONFIG_RTC:
             if(config_name_is(line->value, line->value_length, "UTC"))
                 clock_set_rtc_utc(true);

@@ -20,10 +20,10 @@
  * @file system.c
  * @brief CONFIGURE's System category: the kernel's settings that CONFIG.SYS gives as directives.
  *
- * BREAK, BUFFERS, FILES, LASTDRIVE, NUMLOCK, SHELL and SWITCHES, each on a page of its own, with what it does, what
- * it is now and its default; the values are those the kernel takes. DOS= and STACKS=, which DOS64 accepts and
- * ignores, have a page only when CONFIG.SYS has them, to take them out. COUNTRY= is Regional settings', TZ= and RTC=
- * the time's, DEVICE= the drivers'. A setting left at its default has no line.
+ * BREAK, BUFFERS, FILES, LASTDRIVE, MOUSE (on two pages), NUMLOCK, SHELL and SWITCHES, each on a page of its own, with
+ * what it does, what it is now and its default; the values are those the kernel takes. DOS= and STACKS=, which DOS64
+ * accepts and ignores, have a page only when CONFIG.SYS has them, to take them out. COUNTRY= is Regional settings', TZ=
+ * and RTC= the time's, DEVICE= the drivers'. A setting left at its default has no line.
  */
 
 #include <ctype.h>
@@ -36,10 +36,12 @@
 /** The settings, as typed or chosen: "" for a directive that is not there, the kernel's default then. */
 typedef struct
 {
-    char break_[8];  ///< ON or OFF.
-    char buffers[8], files[8], lastdrive[4], numlock[8], shell[200];
-    bool fast, no_prompt, conventional;  ///< SWITCHES' /F, /N and /K.
-    bool remove_ignored;                 ///< DOS= and STACKS= taken out.
+    char     break_[8];  ///< ON or OFF.
+    char     buffers[8], files[8], lastdrive[4], numlock[8], shell[200];
+    bool     fast, no_prompt, conventional;  ///< SWITCHES' /F, /N and /K.
+    char     mouse[3][4];                    ///< MOUSE='s sensitivities across, down and of the threshold; "" for 50.
+    unsigned profile;                        ///< MOUSE='s acceleration profile, 0 to 3 for 1 to 4.
+    bool     remove_ignored;                 ///< DOS= and STACKS= taken out.
 } settings;
 
 static settings c, was;
@@ -61,6 +63,34 @@ static void read(void)
     value_of("FILES", c.files, sizeof(c.files), false);
     value_of("LASTDRIVE", c.lastdrive, sizeof(c.lastdrive), true);
     value_of("NUMLOCK", c.numlock, sizeof(c.numlock), true);
+
+    // MOUSE=across,down,threshold,profile, any of them left out (D272).
+    char mouse[32];
+
+    value_of("MOUSE", mouse, sizeof(mouse), false);
+
+    char *field = mouse;
+
+    for(int i = 0; i < 4; i++)
+    {
+        size_t length = strcspn(field, ",");
+        char   value[8];
+
+        snprintf(value, sizeof(value), "%.*s", (int)(length < 7 ? length : 7), field);
+
+        for(char *p = value; *p == ' ';) memmove(p, p + 1, strlen(p));
+
+        value[strcspn(value, " ")] = 0;
+
+        if(i < 3)
+            snprintf(c.mouse[i], sizeof(c.mouse[i]), "%s", strcmp(value, "50") ? value : "");
+        else
+            c.profile = atoi(value) >= 1 && atoi(value) <= 4 ? (unsigned)atoi(value) - 1 : 0;
+
+        field += length;
+
+        if(*field) field++;
+    }
     value_of("SHELL", c.shell, sizeof(c.shell), false);
     value_of("SWITCHES", switches, sizeof(switches), true);
 
@@ -192,6 +222,53 @@ static int numlock_page(bool first)
     return r;
 }
 
+static bool valid_mouse(char **values, char *why, size_t size)
+{
+    static const char *const names[] = {"The speed across", "The speed down", "The double speed threshold"};
+
+    for(int i = 0; i < 3; i++)
+    {
+        char *end;
+        long  n = strtol(values[i], &end, 10);
+
+        // Empty is the default, 50.
+        if(*values[i] && (*end || !isdigit((unsigned char)*values[i]) || n < 1 || n > 100))
+        {
+            snprintf(why, size, "%s must be from 1 to 100, or empty for 50.", names[i]);
+            return false;
+        }
+    }
+
+    return true;
+}
+
+static int mouse_page(bool first)
+{
+    static const char *const labels[] = {"&Across:", "&Down:", "Double speed &threshold:"};
+    char                    *values[] = {c.mouse[0], c.mouse[1], c.mouse[2]};
+
+    return configure_fields_page(
+        "Mouse speed",
+        "How far the pointer goes as the mouse moves, from 1 to 100 across and down: 50, the default, as the mouse "
+        "counts, 100 twice as far, 25 half. Movement faster than a threshold counts twice; its sensitivity, also 1 "
+        "to 100, makes that happen sooner when higher. Programs may change them while they run; MOUSE= in "
+        "CONFIG.SYS sets them at start-up, for DOS64's programs and the VDM's. Leave a value empty for 50.",
+        labels, values, sizeof(c.mouse[0]), 3, valid_mouse, false, first);
+}
+
+static int acceleration_page(bool first)
+{
+    static const char *const choices[] = {"&Normal: no acceleration (the default)", "&Moderate", "&Fast", "F&astest"};
+
+    return configure_choice_page(
+        "Mouse acceleration",
+        "An acceleration profile speeds the pointer up more the faster the mouse moves, so that a quick flick "
+        "crosses the screen and a slow move stays precise. Normal adds nothing; Moderate, Fast and Fastest add ever "
+        "more. Programs that set their own profiles, as MS Mouse 7's could, change it while they run. MOUSE= in "
+        "CONFIG.SYS keeps it.",
+        "The profile:", choices, 4, &c.profile, first);
+}
+
 static int shell_page(bool first)
 {
     return configure_field_page(
@@ -268,6 +345,29 @@ static void apply(void)
     put("FILES", c.files, was.files);
     put("LASTDRIVE", c.lastdrive, was.lastdrive);
     put("NUMLOCK", c.numlock, was.numlock);
+
+    // MOUSE=, without the trailing fields left at their defaults, or no line at all.
+    if(memcmp(c.mouse, was.mouse, sizeof(c.mouse)) || c.profile != was.profile)
+    {
+        char mouse[32];
+        int  last = c.profile ? 3 : c.mouse[2][0] ? 2 : c.mouse[1][0] ? 1 : c.mouse[0][0] ? 0 : -1;
+
+        mouse[0] = 0;
+
+        for(int i = 0; i <= last; i++)
+        {
+            char field[8];
+
+            if(i < 3)
+                snprintf(field, sizeof(field), "%s", c.mouse[i]);
+            else
+                snprintf(field, sizeof(field), "%u", c.profile + 1);
+
+            snprintf(mouse + strlen(mouse), sizeof(mouse) - strlen(mouse), "%s%s", i ? "," : "", field);
+        }
+
+        put("MOUSE", mouse, "-");
+    }
     put("SHELL", c.shell, was.shell);
 
     if(c.fast != was.fast || c.no_prompt != was.no_prompt || c.conventional != was.conventional)
@@ -291,14 +391,16 @@ static void apply(void)
 }
 
 static const configure_page pages[] = {
-    {       "Ctrl+C checking",     break_page,            NULL},
-    {            "Disk cache",   buffers_page,            NULL},
-    {            "Open files",     files_page,            NULL},
-    {            "Last drive", lastdrive_page,            NULL},
-    {              "Num Lock",   numlock_page,            NULL},
-    {   "Command interpreter",     shell_page,            NULL},
-    {     "Start-up switches",  switches_page,            NULL},
-    {"Settings DOS64 ignores",   ignored_page, ignored_applies},
+    {       "Ctrl+C checking",        break_page,            NULL},
+    {            "Disk cache",      buffers_page,            NULL},
+    {            "Open files",        files_page,            NULL},
+    {            "Last drive",    lastdrive_page,            NULL},
+    {           "Mouse speed",        mouse_page,            NULL},
+    {    "Mouse acceleration", acceleration_page,            NULL},
+    {              "Num Lock",      numlock_page,            NULL},
+    {   "Command interpreter",        shell_page,            NULL},
+    {     "Start-up switches",     switches_page,            NULL},
+    {"Settings DOS64 ignores",      ignored_page, ignored_applies},
 };
 
 const configure_subject configure_system = {"System", read, apply, pages, sizeof(pages) / sizeof(pages[0])};

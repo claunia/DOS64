@@ -1334,7 +1334,7 @@ List: each task names the interrupt functions it comes from, whose entries are r
         chosen; up to three alternate handlers chosen by Shift, Ctrl and Alt; the PS/2 mouse's sample rate; the hot
         spot and the cursor's visibility, and the virtual coordinates' ranges, read; as DOS64 calls, unit tested, with
         the SDK's documentation
-  - [ ] CONFIG.SYS's `MOUSE=`: the sensitivity across and down, the double speed threshold and the acceleration
+  - [x] CONFIG.SYS's `MOUSE=`: the sensitivity across and down, the double speed threshold and the acceleration
         profile the mouse starts with, its HELP page, and a page for the mouse's speed in CONFIGURE
   - [ ] The VDM: DOSBox's INT 33h driver with the alternate handlers (18h, 19h) and the acceleration profiles (2Bh to
         2Dh), started with `MOUSE=`'s sensitivity and profile

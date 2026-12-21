@@ -71,6 +71,7 @@ static const struct
     {    "MENUCOLOR",   CONFIG_MENUCOLOR},
     {  "MENUDEFAULT", CONFIG_MENUDEFAULT},
     {     "MENUITEM",    CONFIG_MENUITEM},
+    {        "MOUSE",       CONFIG_MOUSE},
     {      "NUMLOCK",     CONFIG_NUMLOCK},
     {          "SET",         CONFIG_SET},
     {        "SHELL",       CONFIG_SHELL},
@@ -638,6 +639,47 @@ bool config_number(const config_line *line, unsigned *number)
     *number = parse_unsigned(text, &ok);
 
     return ok;
+}
+
+bool config_mouse(const config_line *line, config_mouse_settings *settings)
+{
+    unsigned *fields[4] = {&settings->across, &settings->down, &settings->threshold, &settings->profile};
+    unsigned  most[4]   = {100, 100, 100, 4};
+    size_t    at        = 0;
+
+    *settings = (config_mouse_settings){0, 0, 0, 0};
+
+    for(int field = 0;; field++)
+    {
+        char   text[8];
+        size_t length = 0;
+
+        if(field == 4) return false;
+
+        while(at < line->value_length && (line->value[at] == ' ' || line->value[at] == '\t')) at++;
+
+        while(at < line->value_length && line->value[at] != ',' && line->value[at] != ' ' && line->value[at] != '\t' &&
+              length < sizeof(text) - 1)
+            text[length++] = line->value[at++];
+
+        text[length] = '\0';
+
+        while(at < line->value_length && (line->value[at] == ' ' || line->value[at] == '\t')) at++;
+
+        // A field left empty keeps its default.
+        if(length)
+        {
+            bool ok;
+
+            *fields[field] = parse_unsigned(text, &ok);
+
+            if(!ok || !*fields[field] || *fields[field] > most[field]) return false;
+        }
+
+        if(at >= line->value_length) return true;
+
+        if(line->value[at++] != ',') return false;
+    }
 }
 
 bool config_on_off(const config_line *line, bool *on)

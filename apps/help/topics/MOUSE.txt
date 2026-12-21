@@ -1,0 +1,40 @@
+.topic MOUSE
+.title MOUSE (CONFIG.SYS)
+Sets how fast the mouse moves the pointer when DOS64 starts.
+
+  MOUSE=[across][,[down][,[threshold][,profile]]]
+
+  across     The sensitivity across, 1 to 100; 50 moves the pointer as
+             the mouse counts, 100 twice as far.
+  down       The sensitivity down, the same way.
+  threshold  The double speed threshold's sensitivity, 1 to 100: higher
+             doubles the pointer's speed sooner as the mouse moves faster.
+  profile    The acceleration profile, which speeds the pointer up more
+             the faster the mouse moves: 1 Normal, which adds nothing,
+             2 Moderate, 3 Fast or 4 Fastest.
+
+A number left out keeps its default: 50 for the sensitivities and 1 for
+the profile, as without MOUSE.
+.page Notes
+These are the settings INT 33h's programs change with its functions 1Ah
+and 2Dh, and DOS64's programs with their calls; a program that resets the
+mouse keeps them. DOS programs in the VDM get them too, in the VDM's own
+mouse driver.
+
+The speed counts in the mouse's own steps, mickeys: how far a step moves
+the pointer is the mickey ratio programs set, 8 steps for 8 pixels across
+and 16 for 8 down unless a program changes it. Movement faster than 64
+mickeys a second counts twice, and the threshold's sensitivity makes it
+count twice sooner or later. The acceleration profile then speeds it up
+further, by its own steps.
+
+CONFIGURE's Mouse speed page sets this line. A number out of its range,
+or more than four of them, gives "Error in CONFIG.SYS line n".
+
+Related: <CONFIG.SYS>, <CONFIGURE>
+.page Examples
+  MOUSE=60,60
+    The pointer a little faster, across and down.
+
+  MOUSE=,,,3
+    The Fast acceleration profile, the rest as it is.

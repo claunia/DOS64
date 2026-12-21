@@ -5024,3 +5024,9 @@ from 4, 2 and 1 mickeys a thirtieth of a second, to 1.75, 3 and 4 times. A reset
 sensitivity; a program's saved state carries them. MOUSE7.EXE (`tests/sdk/mouse7`) tried them in QEMU: the cursor's
 counter, hot spot and ranges, the profiles and their names, Fast chosen and 9 refused, the movements going to the
 event handler without Shift and to Shift's alternate handler with it, and the rate set.
+
+CONFIG.SYS's `MOUSE=across,down,threshold,profile` sets the sensitivities, 1 to 100, and the acceleration profile the
+mouse starts with, any of them left out for its default, as `MOUSE=,,,3`; the kernel's mouse is set up before
+CONFIG.SYS is read, and a reset keeps them. CONFIGURE's System category asks for them on two pages, Mouse speed and
+Mouse acceleration, and writes the line without the fields left at their defaults, or none at all. Set to 70, 60 and 40
+with Fast, they were in force after a restart.
