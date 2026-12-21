@@ -444,14 +444,18 @@ dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/hellocpp/HELLOCPP.EXE" DESTINAT
                  DEPENDS sdk-program-hellocpp)
 
 # NASM for the host (D265), which assembles programs written in assembly for DOS64 as the SDK's clang compiles C: NASM's
-# own build, configured out of third_party/nasm's tree, without DOS64's patches, which are for NASM on DOS64.
+# own build, configured out of third_party/nasm's tree, without DOS64's patches, which are for NASM on DOS64. NASM's
+# Makefile runs autogen.sh again when configure is older than configure.ac, which a fresh checkout leaves to chance, its
+# files dated in the order git wrote them: the files autoconf made are dated now first, their contents unchanged.
 set(host_nasm "${DOS64_SDK_DIR}/host-nasm/nasm")
 
 ExternalProject_Add(sdk-host-nasm
     SOURCE_DIR "${PROJECT_SOURCE_DIR}/third_party/nasm"
     BINARY_DIR "${DOS64_SDK_DIR}/host-nasm"
     DOWNLOAD_COMMAND ""
-    CONFIGURE_COMMAND <SOURCE_DIR>/configure
+    CONFIGURE_COMMAND "${CMAKE_COMMAND}" -E touch_nocreate <SOURCE_DIR>/configure <SOURCE_DIR>/config/config.h.in
+                      <SOURCE_DIR>/Makefile.in <SOURCE_DIR>/doc/Makefile.in
+              COMMAND <SOURCE_DIR>/configure
     BUILD_COMMAND make nasm
     INSTALL_COMMAND ""
     BUILD_BYPRODUCTS "${host_nasm}")
