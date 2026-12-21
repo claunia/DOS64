@@ -11,8 +11,14 @@ WLAN1 and on, which DOS64 itself drives: it scans the channels of both
 bands for the networks in range, sending a probe request on each channel
 where it may, and keeps the networks heard, with their name, address,
 channel, signal and security, for programs to list. It scans once as the
-adapter is plugged in, and again whenever a program asks. It cannot join
-a network yet, and the adapter is not a network interface.
+adapter is plugged in, and again whenever a program asks.
+
+An adapter joins an open network, or a WPA2-Personal one with its
+passphrase, on either band, at 802.11a, b and g's speeds; a network that
+takes both WPA2 and WPA3 is joined with WPA2. Once joined, the adapter is a
+network interface like a network card, which DHCP configures as NET.CFG
+says, under the driver's name, RTW88. NET does not join networks yet: the
+test program \TESTS\WIFITEST.EXE does, with WIFITEST JOIN.
 
 Syntax (in CONFIG.SYS, or after DEVLOAD):
 
@@ -36,19 +42,26 @@ same way.
 
 Each step of the set-up goes in the system's log, with the chip's
 registers that tell how it went, the first frames received and the first
-frames sent. When a step fails, the driver says so and leaves the adapter
-idle until it is unplugged.
+frames sent. So does joining: the chip's settings for the network, and the
+first data frames sent and received. When a step fails, the driver says so
+and leaves the adapter idle until it is unplugged.
 
-The driver is ported from Linux's rtw88 driver. Scanning is all it does
-in this version: joining networks, WPA and the adapter's place among the
-network interfaces are to come. It sends at a fixed power, the one the
-adapter's settings give, and the RTL8821CU's Bluetooth is not used.
+DOS64 encrypts and decrypts a WPA2 network's frames itself; the adapter
+sends and receives them as they are. Data frames go at the speed DOS64
+chooses for the network, which the adapter does not lower when frames are
+lost: it sends each again until the access point acknowledges it, or gives
+up.
+
+The driver is ported from Linux's rtw88 driver. It does not use 802.11n's
+and 802.11ac's speeds, nor channels of 40 and 80 MHz, yet. It sends at a
+fixed power, the one the adapter's settings give, and the RTL8821CU's
+Bluetooth is not used.
 
 Related: <NETDRIVERS>, <RTL8XXXU.SYS>, <DEVICE>, <DEVLOAD>
 .page Examples
   DEVICE=C:\DOS64\RTW88.SYS
     Takes the Realtek 802.11ac USB Wi-Fi adapters, each a Wi-Fi device that
-    scans for the networks in range as it is plugged in.
+    scans for the networks in range as it is plugged in, and can join one.
 
   DEVLOAD C:\DOS64\RTW88.SYS /Q
     Loads the driver from the command line, without announcing it nor its

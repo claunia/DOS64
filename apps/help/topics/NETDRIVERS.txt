@@ -24,7 +24,7 @@ RTL8139.SYS   Realtek RTL8139 and clones                      PCI
 RTL8152.SYS   Realtek RTL8152, RTL8153, RTL8156 (USB)         USB
 RTL8168.SYS   Realtek RTL8168/RTL8111, RTL8411 gigabit        PCI Express
 RTL8XXXU.SYS  Realtek RTL8188CUS, RTL8192CU Wi-Fi (scans)     USB
-RTW88.SYS     Realtek RTL8811CU, RTL8821CU Wi-Fi (scans)      USB
+RTW88.SYS     Realtek RTL8811CU, RTL8821CU Wi-Fi              USB
 TG3.SYS       Broadcom Tigon3, BCM5700 to BCM5704             PCI
 TULIP.SYS     DEC Tulip 21040, 21041, 21140, 21142/21143      PCI
 USBNET.SYS    USB CDC-ECM, CDC-NCM and RNDIS devices          USB
@@ -66,11 +66,11 @@ lines are written by hand.
 The drivers use a single queue in each direction, copy frames in and out
 of buffers of their own, and do no checksum or segmentation offloads.
 
-RTW88.SYS and IWX.SYS, Wi-Fi drivers, cannot join a network yet: each of
-their cards is a Wi-Fi device of DOS64's, which scans for the networks in
-range for the programs that ask, but no network interface. RTL8XXXU.SYS
-joins open and WPA2-Personal networks, and its adapter then becomes a
-network interface.
+IWX.SYS, a Wi-Fi driver, cannot join a network yet: each of its cards is
+a Wi-Fi device of DOS64's, which scans for the networks in range for the
+programs that ask, but no network interface. RTL8XXXU.SYS and RTW88.SYS
+join open and WPA2-Personal networks, and their adapters then become
+network interfaces.
 
 SMB.SYS, FTP, TELNET, PING and other network programs need a card's driver
 loaded first.

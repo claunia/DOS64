@@ -1461,8 +1461,14 @@ licenses.
       on real hardware, every network's name and address in them blurred but Claunia.com's, the network joined
 - [ ] Wi-Fi over USB: TP-Link's TL-WN725N (`0bda:8179`, Realtek's RTL8188EUS, 802.11n at 2.4 GHz, one stream) in
       `RTL8XXXU.SYS`, as OpenBSD's `urtwn` takes both, with linux-firmware's `rtlwifi/rtl8188eufw.bin`
-- [ ] Wi-Fi over USB: a driver for Realtek's RTL8811CU (`0bda:c811`, 802.11ac, one stream), with linux-firmware's
-      `rtw88` firmware for it
+- [x] Wi-Fi over USB: a driver for Realtek's RTL8811CU (`0bda:c811`, 802.11ac, one stream), with linux-firmware's
+      `rtw88` firmware for it, `RTW88.SYS` ported from Linux's `rtw88` (D292): the chip brought up and scanning both
+      bands, tried on real hardware
+- [ ] `RTW88.SYS` joining open and WPA2-Personal networks through the 802.11 layer: port 0 as a station of the BSSID,
+      data frames by the queues of their TID at the layer's rate, protected frames passed as they are for the layer's
+      CCMP (D292), to be tried on real hardware
+- [ ] `RTW88.SYS` at 802.11n and ac's rates: the firmware's rate adaptation (its RA and media status H2C commands),
+      HT and VHT capabilities, QoS data and aggregation; then 40 and 80 MHz channels
 - [ ] Wi-Fi on PCI Express: Intel's AX200/AX210 family (`8086:2725`, seen on real hardware), with linux-firmware's
       iwlwifi microcode, in `IWX.SYS`, ported from OpenBSD's `iwx` (D293): the AX200 and AX210 brought up (microcode,
       ALIVE, platform NVM, NVM and channels) and listening for the 802.11 layer's scan, to be tried on real hardware

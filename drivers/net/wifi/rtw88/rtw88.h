@@ -33,10 +33,10 @@
  * @brief RTW88.SYS's logic that needs no device, which the host's unit tests compile: the chip's identification, its
  * EFUSE map and what it holds, the firmware's header, the power sequences, the configuration tables and their
  * conditions, the transmit power of each rate, the queues' pages and endpoints, the frames of a bulk IN transfer and
- * their signal, and the descriptor of a frame sent.
+ * their signal, the descriptors of the management and data frames sent, and port 0's settings for a scan and a station.
  *
- * Ported from Linux's rtw88 (main.c, mac.c, efuse.c, fw.c, phy.c, rx.c, tx.c, usb.c and rtw8821c.c, by Realtek,
- * "GPL-2.0 OR BSD-3-Clause", taken under BSD-3-Clause), for the RTL8821C on USB only.
+ * Ported from Linux's rtw88 (main.c, mac.c, mac80211.c, efuse.c, fw.c, phy.c, rx.c, tx.c, usb.c and rtw8821c.c, by
+ * Realtek, "GPL-2.0 OR BSD-3-Clause", taken under BSD-3-Clause), for the RTL8821C on USB only.
  */
 
 #ifndef RTW88_H
@@ -345,6 +345,35 @@ extern "C"
 
     /** Reckons the descriptor's checksum, as fill_txdesc_checksum_common() does over its first 32 bytes. */
     void rtw88_tx_checksum(uint8_t *descriptor);
+
+    /// Port 0's settings (port.c): for a scan, and for a station of the network joined.
+    typedef struct
+    {
+        uint32_t rcr;                              ///< REG_RCR.
+        uint16_t rxfltmap0, rxfltmap1, rxfltmap2;  ///< Management, control and data frames' subtypes taken.
+        uint8_t  net_type;                         ///< In REG_CR's bits 16 and 17: 0 without a link, 2 a station's.
+        uint8_t  bcn_ctrl;                         ///< REG_BCN_CTRL.
+    } rtw88_port;
+
+    /**
+     * A scan's settings from the receive configuration @p rcr, as rtw_ops_configure_filter() makes them with
+     * FIF_OTHER_BSS, FIF_BCN_PRBRESP_PROMISC and FIF_CONTROL: every frame of any network, and no link.
+     */
+    void rtw88_port_scan(uint32_t rcr, rtw88_port *port);
+
+    /**
+     * A station's settings from the receive configuration @p rcr, as rtw_ops_configure_filter() makes them without
+     * those flags, and rtw_vif_assoc_changed() and rtw_ops_add_interface() for a station linked: the beacons and data
+     * frames of the BSSID only, every management and data subtype, the control frames rtw8821c_mac_init() takes, an
+     * infrastructure network, and the TSF following the access point's beacons.
+     */
+    void rtw88_port_station(uint32_t rcr, rtw88_port *port);
+
+    /**
+     * The EDCA parameters of each access category for a station of a network without QoS, as __rtw_conf_tx() writes
+     * mac80211's defaults: AIFSN 2 in microseconds with the short slot, CWmin 15, CWmax 1023, no TXOP limit.
+     */
+    uint32_t rtw88_edca_noqos(bool five_ghz);
 
 #ifdef __cplusplus
 }

@@ -5447,6 +5447,30 @@ ABI 15 gives a device one list of rates, of 802.11b and g, which the layer puts 
 still list CCK's, which a network there does not take. A list of rates for each band would be ABI 15's to add; the
 driver sends the probe requests themselves at OFDM's 6 Mbit/s at 5 GHz.
 
+It joins networks through D291's layer as `rtw88` makes port 0 a station. `DOS64_WIFI_FILTER_BSSID` writes what
+`rtw_ops_bss_info_changed()` and `rtw_vif_port_config()` leave once associated, at once, before the authentication, as
+the layer sets the filter only once: the BSSID register, the network type of an infrastructure network linked, the
+beacons' control of a station (the TSF following the access point), the receive configuration without `AAP` and with
+`CBSSID_DATA` and `CBSSID_BCN`, the management and data filters taking every subtype and the control filter
+`rtw8821c_mac_init()`'s, and the EDCA parameters of a network without QoS, mac80211's defaults through
+`__rtw_conf_tx()`, in every access category. `DOS64_WIFI_FILTER_ALL` gives the scan's filter back, without link nor
+BSSID. A data frame goes as `rtw_tx_data_pkt_info_update()` describes one with a fixed rate: by the queue of its TID
+(0, best effort, for the layer's frames without QoS), the rate the layer gives (the band's lowest for 0) with
+`USE_RATE` and without falling back, MAC ID 0, the rate table of 802.11b and g at 2.4 GHz and g's at 5 GHz, and the
+chip's sequence numbers from the counter of the management frames, as the layer leaves numbering to the device; the
+chip retries until acknowledged. Without the firmware's rate adaptation, which needs its RA and media status H2C
+commands, the rate stays the layer's; 802.11n and ac's rates come with it.
+
+CCMP stays in the layer's software: the driver has no `set_key`. At start-up the security engine is turned off and the
+CAM's 32 entries cleared, `rtw_sec_clear_cam()` for each, neither `rtw_sec_enable_sec_engine()`'s bit in `REG_CR` nor
+its bits in `RTW_SEC_CONFIG` set, and the descriptor's security type is 0: the chip then sends the frames the layer
+encrypted as they are, and passes protected frames up with their CCMP header and MIC, their descriptor saying `SWDEC`.
+A frame whose descriptor says its ICV is wrong is handed on, as `rtw88` hands it to mac80211, rather than dropped:
+with no key the chip cannot check one, and the layer checks the MIC. Software CCMP needs nothing of the chip, so the
+CAM is left for a task of its own, as for `RTL8XXXU.SYS`. The log shows the port's registers as set, the first data
+frames sent with their descriptor, queue, rate and USB result, and the first ones received with their descriptor's
+security flags.
+
 ### D293: IWX.SYS, Intel's AX200 and AX210, ported from OpenBSD's iwx, a listener for the 802.11 layer's scan
 
 2026-12-21. Intel's Wi-Fi 6 cards (M25) get `IWX.SYS`, in `drivers/net/wifi/iwx`, ported from OpenBSD's `iwx(4)`

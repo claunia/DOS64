@@ -197,6 +197,8 @@
 #define BIT_EN_PRECNT                                BIT(11)
 #define REG_EDCA_VO_PARAM                            0x0500
 #define REG_EDCA_VI_PARAM                            0x0504
+#define REG_EDCA_BE_PARAM                            0x0508
+#define REG_EDCA_BK_PARAM                            0x050C
 #define REG_PIFS                                     0x0512
 #define REG_SIFS                                     0x0514
 #define BIT_SHIFT_SIFS_OFDM_CTX                      8
@@ -404,10 +406,19 @@
 #define BIT_DIS_CHK_VHTSIGB_CRC BIT(6)
 
 /// Values rtw88 keeps in its code and its chip's description (rtw8821c_hw_spec, mac80211.c's rtw_vif_port, fw.h,
-/// coex.h, phy.c, main.c).
+/// coex.h, phy.c, main.c, sec.h).
 #define REG_MACID                 0x0610   ///< Port 0's address.
+#define REG_BSSID                 0x0618   ///< Port 0's BSSID.
 #define BIT_MASK_NETTYPE0         0x30000  ///< Port 0's network type, in REG_CR.
 #define RTW_NET_NO_LINK           0
+#define BIT_MAC_SEC_EN            BIT(9)  ///< The security engine, in REG_CR (RTW_SEC_ENGINE_EN).
+#define RTW_SEC_CMD_REG           0x0670
+#define RTW_SEC_WRITE_REG         0x0674
+#define RTW_SEC_CONFIG            0x0680
+#define RTW_SEC_CAM_ENTRY_SHIFT   3
+#define RTW_SEC_CMD_WRITE_ENABLE  BIT(16)
+#define RTW_SEC_CMD_POLLING       BIT(31)
+#define RTW_MAX_SEC_CAM_NUM       32
 #define C2H_HW_FEATURE_REPORT     0x19
 #define C2H_HW_FEATURE_DUMP       0xFD
 #define COEX_GNT_SET_SW_LOW       0x1

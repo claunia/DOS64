@@ -38,20 +38,23 @@
  * linux-firmware loaded through the reserved pages and the DDMA, the TX DMA's queues and pages, the H2C queue, the
  * MAC's set-up, the baseband, AGC and RF tables with their conditions, the antenna for Wi-Fi alone, the receive
  * filter, and setting a 20 MHz channel of 2.4 or 5 GHz with its transmit power, in the order rtw_core_start() runs
- * them; receiving is rtw_usb_rx_handler()'s (rx.c), sending a management frame rtw_usb_tx_write()'s (tx.c).
+ * them; receiving is rtw_usb_rx_handler()'s (rx.c), sending a frame rtw_usb_tx_write()'s (tx.c), and port 0 as a
+ * station mac80211.c's (port.c).
  *
- * Once brought up, each adapter is a Wi-Fi device of the kernel's 802.11 layer (driver ABI 15, D289, D290, D292): the
- * layer scans with it, tuning its channels, setting its receive filter and sending probe requests through it, and the
- * driver hands it every frame received with its signal and frequency. The bulk IN endpoint is listened to from the
- * start, each transfer copied into a ring in the interrupt and its frames taken out in deferred work. A frame sent
- * goes in one bulk OUT transfer, after its descriptor, by the endpoint of the management queue. Each step of the
- * bring-up is logged with the registers that tell how it went, so that the log of one run shows where it stops.
+ * Once brought up, each adapter is a Wi-Fi device of the kernel's 802.11 layer (driver ABI 15, D289, D290, D291, D292):
+ * the layer scans with it, tuning its channels, setting its receive filter and sending probe requests through it, and
+ * the driver hands it every frame received with its signal and frequency. The bulk IN endpoint is listened to from the
+ * start, each transfer copied into a ring in the interrupt and its frames taken out in deferred work. To join a
+ * network, the layer sets the filter of its BSSID, which makes port 0 a station linked to it, and sends its management
+ * frames, by the management queue, and its data frames, by the queue of their TID at the rate it gives. The layer does
+ * CCMP: the security engine stays off and its CAM empty, so protected frames go and come as they are. Each step is
+ * logged with the registers that tell how it went, so that the log of one run shows where it stops.
  *
  * Left out: the other rtw88 chips, PCI and SDIO, the firmware's H2C commands (its general and PHY information, IQK,
- * rate adaptation, power saving), data frames and the receive filter of a network joined, keys and the security
- * engine, 40 and 80 MHz channels, the power by rate and the regulatory limits of the transmit power, the power
- * tracking by temperature, DIG and the other dynamic mechanisms, beamforming, Bluetooth coexistence beyond giving the
- * antenna to Wi-Fi, the LED, switching to USB 3, and powering the chip off when the driver lets it go.
+ * rate adaptation, media status, power saving), keys in the CAM, aggregation, 40 and 80 MHz channels, the power by rate
+ * and the regulatory limits of the transmit power, the power tracking by temperature, DIG and the other dynamic
+ * mechanisms, beamforming, Bluetooth coexistence beyond giving the antenna to Wi-Fi, the LED, switching to USB 3, and
+ * powering the chip off when the driver lets it go.
  */
 
 #include <dos64/driver.h>
@@ -71,6 +74,7 @@
 #define FRAMES_SHOWN 8
 #define ERRORS_SHOWN 8
 #define SENT_SHOWN   32
+#define DATA_SHOWN   16  ///< The first data frames sent and received, logged with their descriptors.
 #define TX_SIZE      (RTW88_TX_DESCRIPTOR + FW_CHUNK + 1)  ///< The firmware's chunks are the largest.
 #define TX_TIMEOUT   1000
 
@@ -153,6 +157,8 @@ typedef struct
     uint8_t          *tx;
     bool              sending;
     uint32_t          sent, send_failures;
+    uint32_t          data_sent, data_failures, data_received;
+    bool              station;  ///< Port 0 is a station of the BSSID set_filter gave.
 } rtw88;
 
 static rtw88 *volatile devices[DEVICES_MAX];
@@ -520,12 +526,15 @@ static bool read_efuse(rtw88 *r)
 
 /// The firmware (mac.c's __rtw_download_firmware() for the 3081 CPU, fw.c's rtw_fw_write_data_rsvd_page()).
 
-/** Sends @p size bytes in one bulk OUT transfer, by the endpoint of queue selection @p qsel. */
-static bool bulk_out(rtw88 *r, unsigned qsel, uint32_t size)
+/**
+ * Sends @p size bytes in one bulk OUT transfer, by the endpoint of queue selection @p qsel: the bytes sent, or what
+ * dos64k_usb_transfer() returned, -1 too when the queue has no endpoint.
+ */
+static int bulk_send(rtw88 *r, unsigned qsel, uint32_t size)
 {
     int ep = rtw88_qsel_endpoint(&r->rqpn, qsel);
 
-    if(ep < 0 || (unsigned)ep >= r->ntx) return false;
+    if(ep < 0 || (unsigned)ep >= r->ntx) return -1;
 
     int got = dos64k_usb_transfer(r->usb, r->out[ep], r->tx, size, TX_TIMEOUT);
 
@@ -533,8 +542,10 @@ static bool bulk_out(rtw88 *r, unsigned qsel, uint32_t size)
     if(got == (int)size && r->out_max_packet[ep] && size % r->out_max_packet[ep] == 0)
         got = dos64k_usb_transfer(r->usb, r->out[ep], r->tx, 0, TX_TIMEOUT) == 0 ? (int)size : -1;
 
-    return got == (int)size;
+    return got;
 }
+
+static bool bulk_out(rtw88 *r, unsigned qsel, uint32_t size) { return bulk_send(r, qsel, size) == (int)size; }
 
 /** ltecoex_read_reg() and ltecoex_reg_write(): the LTE coexistence's registers, indirectly. */
 static bool ltecoex_read(rtw88 *r, uint16_t offset, uint32_t *value)
@@ -1433,21 +1444,95 @@ static unsigned channel_mhz(uint8_t number)
     return 0;
 }
 
-/** The receive filter of a scan: every frame of any network (rtw_ops_configure_filter() with FIF_OTHER_BSS and
- * FIF_BCN_PRBRESP_PROMISC and FIF_CONTROL), and the greatest coverage of the DIG (rtw_phy_dig_set_max_coverage()). */
+/**
+ * Port 0 as @p port says (rtw_vif_port_config() with PORT_SET_BSSID, PORT_SET_NET_TYPE and PORT_SET_BCN_CTRL), with
+ * @p bssid, and the receive configuration and filters (rtw_ops_configure_filter()).
+ */
+static void port_config(rtw88 *r, const rtw88_port *port, const uint8_t bssid[6])
+{
+    for(int i = 0; i < 6; i++) write8(r, (uint16_t)(REG_BSSID + i), bssid[i]);
+
+    write32_mask(r, REG_CR, BIT_MASK_NETTYPE0, port->net_type);
+    write8(r, REG_BCN_CTRL, port->bcn_ctrl);
+
+    r->rcr = port->rcr;
+    write32(r, REG_RCR, r->rcr);
+    write16(r, REG_RXFLTMAP0, port->rxfltmap0);
+    write16(r, REG_RXFLTMAP1, port->rxfltmap1);
+    write16(r, REG_RXFLTMAP2, port->rxfltmap2);
+}
+
+/**
+ * The security engine off and its CAM empty, so that the chip sends the frames it is given as they are and passes
+ * protected frames up as they were received, for the layer's CCMP: rtw_sec_clear_cam() for every entry, and neither
+ * rtw_sec_enable_sec_engine()'s bits in REG_CR nor in RTW_SEC_CONFIG.
+ */
+static void security_off(rtw88 *r)
+{
+    for(uint32_t i = 0; i < RTW_MAX_SEC_CAM_NUM; i++)
+    {
+        write32(r, RTW_SEC_WRITE_REG, 0);
+        write32(r, RTW_SEC_CMD_REG, RTW_SEC_CMD_WRITE_ENABLE | RTW_SEC_CMD_POLLING | (i << RTW_SEC_CAM_ENTRY_SHIFT));
+    }
+
+    write16(r, REG_CR, read16(r, REG_CR) & ~BIT_MAC_SEC_EN);
+    write16(r, RTW_SEC_CONFIG, 0);
+
+    trace(r, "security engine off: CR %08X, SEC_CONFIG %04X, %u CAM entries cleared", read32(r, REG_CR),
+          read16(r, RTW_SEC_CONFIG), RTW_MAX_SEC_CAM_NUM);
+}
+
+/** The receive filter of a scan: every frame of any network, no link, and the greatest coverage of the DIG
+ * (rtw_phy_dig_set_max_coverage()). */
 static void filter_all(rtw88 *r)
 {
-    r->rcr |= BIT_AAP;
-    r->rcr &= ~(BIT_CBSSID_BCN | BIT_CBSSID_DATA);
-    write32(r, REG_RCR, r->rcr);
-    write16(r, REG_RXFLTMAP0, 0xFFFF);
-    write16(r, REG_RXFLTMAP1, 0xFFFF);
-    write16(r, REG_RXFLTMAP2, 0xFFFF);
+    static const uint8_t none[6] = {0};
+    rtw88_port           port;
+
+    rtw88_port_scan(r->rcr, &port);
+    port_config(r, &port, none);
+    r->station = false;
     write32_mask(r, RTW88_DIG_ADDR, RTW88_DIG_MASK, DIG_CVRG_MIN);
 
-    trace(r, "receive filter: RCR %08X, RXFLTMAP0 %04X, RXFLTMAP1 %04X, RXFLTMAP2 %04X, IGI %02X", read32(r, REG_RCR),
-          read16(r, REG_RXFLTMAP0), read16(r, REG_RXFLTMAP1), read16(r, REG_RXFLTMAP2),
-          read32_mask(r, RTW88_DIG_ADDR, RTW88_DIG_MASK));
+    trace(r, "receive filter: RCR %08X, RXFLTMAP0 %04X, RXFLTMAP1 %04X, RXFLTMAP2 %04X, IGI %02X, CR %08X",
+          read32(r, REG_RCR), read16(r, REG_RXFLTMAP0), read16(r, REG_RXFLTMAP1), read16(r, REG_RXFLTMAP2),
+          read32_mask(r, RTW88_DIG_ADDR, RTW88_DIG_MASK), read32(r, REG_CR));
+}
+
+/**
+ * Port 0 as a station of @p bssid, linked, as rtw_ops_bss_info_changed() leaves it once associated: its BSSID, an
+ * infrastructure network, the TSF following its beacons, the network's beacons and data frames only, and the EDCA
+ * parameters of a network without QoS in every access category (rtw_conf_tx()). It is set before the authentication,
+ * as the layer asks for it once, so that the access point's answers and data frames come up from the start.
+ */
+static void filter_bssid(rtw88 *r, const uint8_t bssid[6])
+{
+    rtw88_port port;
+    uint32_t   edca = rtw88_edca_noqos(r->channel > 14);
+
+    rtw88_port_station(r->rcr, &port);
+    port_config(r, &port, bssid);
+    write32(r, REG_EDCA_VO_PARAM, edca);
+    write32(r, REG_EDCA_VI_PARAM, edca);
+    write32(r, REG_EDCA_BE_PARAM, edca);
+    write32(r, REG_EDCA_BK_PARAM, edca);
+    write16(r, REG_TXPAUSE, 0);
+    r->station       = true;
+    r->data_sent     = 0;
+    r->data_failures = 0;
+    r->data_received = 0;
+
+    trace(r,
+          "station of %02X:%02X:%02X:%02X:%02X:%02X on channel %u: BSSID %08X%04X, CR %08X (network type %u), "
+          "BCN_CTRL %02X",
+          bssid[0], bssid[1], bssid[2], bssid[3], bssid[4], bssid[5], r->channel, read32(r, REG_BSSID),
+          read16(r, REG_BSSID + 4), read32(r, REG_CR), read32_mask(r, REG_CR, BIT_MASK_NETTYPE0),
+          read8(r, REG_BCN_CTRL));
+    trace(r,
+          "station's filter: RCR %08X, RXFLTMAP0 %04X, RXFLTMAP1 %04X, RXFLTMAP2 %04X, EDCA BE %08X, TXPAUSE %04X, "
+          "SEC_CONFIG %04X",
+          read32(r, REG_RCR), read16(r, REG_RXFLTMAP0), read16(r, REG_RXFLTMAP1), read16(r, REG_RXFLTMAP2),
+          read32(r, REG_EDCA_BE_PARAM), read16(r, REG_TXPAUSE), read16(r, RTW_SEC_CONFIG));
 }
 
 static int wifi_set_channel(void *context, const dos64_wifi_channel *channel)
@@ -1471,14 +1556,18 @@ static int wifi_set_filter(void *context, unsigned filter, const uint8_t bssid[6
 {
     rtw88 *r = context;
 
-    (void)bssid;
+    if(filter != DOS64_WIFI_FILTER_ALL && filter != DOS64_WIFI_FILTER_BSSID) return -DOS64_E_NOT_SUPPORTED;
 
-    if(filter != DOS64_WIFI_FILTER_ALL) return -DOS64_E_NOT_SUPPORTED;
+    if(filter == DOS64_WIFI_FILTER_BSSID && !bssid) return -DOS64_E_INVALID_PARAMETER;
 
     if(r->dead || r->gone) return -DOS64_E_NOT_READY;
 
     r->busy++;
-    filter_all(r);
+
+    if(filter == DOS64_WIFI_FILTER_BSSID)
+        filter_bssid(r, bssid);
+    else
+        filter_all(r);
 
     int result = r->failed ? -DOS64_E_NOT_READY : 0;
 
@@ -1486,36 +1575,71 @@ static int wifi_set_filter(void *context, unsigned filter, const uint8_t bssid[6
     return result;
 }
 
+/**
+ * Sends a frame in one bulk OUT transfer, after its descriptor, as rtw_usb_tx_write() does: a data frame by the queue
+ * of its TID at the layer's rate (rtw_tx_data_pkt_info_update()), any other by the management queue
+ * (rtw_tx_mgmt_pkt_info_update()). Protected frames come encrypted by the layer and go as they are.
+ */
 static int wifi_transmit(void *context, const void *frame, size_t length, unsigned rate)
 {
-    rtw88 *r     = context;
-    bool   five  = r->channel > 14;
-    int    index = rtw88_tx_rate(rate, five);
+    rtw88         *r     = context;
+    bool           five  = r->channel > 14;
+    int            index = rtw88_tx_rate(rate, five);
+    const uint8_t *f     = frame;
 
     if(length < 24 || RTW88_TX_DESCRIPTOR + length > TX_SIZE || index < 0) return -DOS64_E_INVALID_PARAMETER;
 
     if(r->dead || r->gone || r->sending) return -DOS64_E_NOT_READY;
 
+    bool     data = rtw88_tx_is_data(f, length);
+    unsigned qsel = data ? rtw88_tx_data_qsel(f, length) : RTW88_QSEL_MGMT;
+    uint32_t size = (uint32_t)(RTW88_TX_DESCRIPTOR + length);
+
     r->busy++;
     r->sending = true;
 
-    rtw88_tx_descriptor(r->tx, frame, length, (unsigned)index, five);
+    if(data)
+        rtw88_tx_data_descriptor(r->tx, f, length, (unsigned)index, five);
+    else
+        rtw88_tx_descriptor(r->tx, f, length, (unsigned)index, five);
+
     memcpy(r->tx + RTW88_TX_DESCRIPTOR, frame, length);
 
-    bool           ok = bulk_out(r, RTW88_QSEL_MGMT, (uint32_t)(RTW88_TX_DESCRIPTOR + length));
-    const uint8_t *f  = frame;
+    int  got = bulk_send(r, qsel, size);
+    bool ok  = got == (int)size;
+    int  ep  = rtw88_qsel_endpoint(&r->rqpn, qsel);
 
     if(ok)
         r->sent++;
     else
         r->send_failures++;
 
-    if(r->sent + r->send_failures <= SENT_SHOWN || (!ok && r->send_failures % 100 == 0))
+    if(data)
+    {
+        if(ok)
+            r->data_sent++;
+        else
+            r->data_failures++;
+
+        if(r->data_sent + r->data_failures <= DATA_SHOWN || (!ok && r->data_failures % 100 == 0))
+        {
+            const uint8_t *d = r->tx;
+
+            trace(r,
+                  "sent data frame %u, %zu bytes%s, to %02X:%02X:%02X:%02X:%02X:%02X on channel %u: queue %u, rate %d, "
+                  "bulk OUT endpoint %02X: %s (%d)",
+                  r->data_sent + r->data_failures, length, f[1] & 0x40 ? ", protected" : "", f[4], f[5], f[6], f[7],
+                  f[8], f[9], r->channel, qsel, index, ep >= 0 ? r->out[ep] : 0, ok ? "done" : "failed", got);
+            trace(r, "its descriptor: %02X%02X%02X%02X %02X%02X%02X%02X %02X%02X%02X%02X %02X%02X%02X%02X ...", d[3],
+                  d[2], d[1], d[0], d[7], d[6], d[5], d[4], d[15], d[14], d[13], d[12], d[19], d[18], d[17], d[16]);
+        }
+    }
+    else if(r->sent + r->send_failures <= SENT_SHOWN || (!ok && r->send_failures % 100 == 0))
         trace(r,
               "sent a frame of type %u subtype %u, %zu bytes, to %02X:%02X:%02X:%02X:%02X:%02X on channel %u at rate "
-              "%d, by bulk OUT endpoint %02X: %s",
+              "%d, by bulk OUT endpoint %02X: %s (%d)",
               (f[0] >> 2) & 3, f[0] >> 4, length, f[4], f[5], f[6], f[7], f[8], f[9], r->channel, index,
-              r->out[rtw88_qsel_endpoint(&r->rqpn, RTW88_QSEL_MGMT)], ok ? "done" : "failed");
+              ep >= 0 ? r->out[ep] : 0, ok ? "done" : "failed", got);
 
     r->sending = false;
     leave(r);
@@ -1541,6 +1665,19 @@ static void frame_received(void *context, const rtw88_rx_frame *f)
         else
             trace(r, "frame %u on channel %u: %u bytes, type %u subtype %u, rate %u", r->frames_shown, r->channel,
                   f->length, (p[0] >> 2) & 3, p[0] >> 4, f->rate);
+    }
+
+    // The first data frames of the network joined, with what the descriptor said of their security.
+    if(r->station && f->length >= 24 && ((f->frame[0] >> 2) & 3) == 2 && r->data_received++ < DATA_SHOWN)
+    {
+        const uint8_t *p = f->frame;
+
+        trace(
+            r,
+            "data frame %u received: %u bytes, subtype %u, flags %02X%s, from %02X:%02X:%02X:%02X:%02X:%02X, rate %u, "
+            "%d dBm; descriptor: security %u, SWDEC %u, decrypted %u, ICV error %u",
+            r->data_received, f->length, p[0] >> 4, p[1], p[1] & 0x40 ? " (protected)" : "", p[10], p[11], p[12], p[13],
+            p[14], p[15], f->rate, f->signal, f->enc_type, f->swdec, f->decrypted, f->icv_error);
     }
 
     if(r->registered)
@@ -1575,6 +1712,8 @@ static bool start_wifi(rtw88 *r)
         r->out[rtw88_qsel_endpoint(&r->rqpn, RTW88_QSEL_MGMT)]);
     trace(r, "received so far: %u transfers, %u frames, %u reports; dropped %u with a bad FCS, %u invalid",
           r->stats.transfers, r->stats.frames, r->stats.c2h, r->stats.crc_errors, r->stats.invalid);
+    trace(r, "data frames by the queues of their TID: best effort by bulk OUT endpoint %02X, voice by %02X",
+          r->out[rtw88_qsel_endpoint(&r->rqpn, 0)], r->out[rtw88_qsel_endpoint(&r->rqpn, 6)]);
     return !r->failed;
 }
 
@@ -1663,6 +1802,7 @@ static bool bring_up(rtw88 *r, void *slot)
 
     write32_mask(r, REG_CR, BIT_MASK_NETTYPE0, RTW_NET_NO_LINK);
     write8(r, REG_BCN_CTRL, BIT_EN_BCN_FUNCTION);
+    security_off(r);
 
     if(r->failed)
     {
