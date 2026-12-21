@@ -149,7 +149,8 @@ Each milestone has a directory in `tests/lemu/`, such as `tests/lemu/m1-boot/`, 
 |           | (`tests/lemu/m23-sharing`); COPY, PRINT, a program and a DOS program printing on Samba's printer share
 |           | (`tests/lemu/m23-printers`); a CD's audio played from a USB CD drive passed through (`USB_HOST`);
 |           | a program and a DOS program asking for a single floppy drive's other diskette themselves (`FLOPTEST`,
-|           | `FLOPSWAP`); DOS64's logo while it starts; the clock's alarm calling a program
+|           | `FLOPSWAP`); DOS64's logo while it starts; the RTC's alarm and ACPI's RTC wake set as DOS64 switches
+|           | off for ALARM's and SCHEDULER's times, and a real computer switching itself on at them
 | M24       | On real hardware, an iPhone pairs once, then tethers (DHCP, PING, DNS) each time it is plugged in
 
 ### Debugging with LEMU

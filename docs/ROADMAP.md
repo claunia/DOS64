@@ -1304,8 +1304,16 @@ List: each task names the interrupt functions it comes from, whose entries are r
   - [x] The VDM: before a DOS program's call on A: or B: that changes the drive's letter, the program's INT 2Fh
         AX=4A00h, then DOS's prompt on the VDM's screen unless it answered CX=FFFFh, and the letter set, so that the
         kernel does not ask over the VDM's screen
-- [ ] The clock's alarm: INT 1Ah's alarm (AH=06h, 07h and 09h) and INT 4Ah, a program's handler called at a time it
-      sets, and waking the computer from off at a time through ACPI's RTC wake, for SCHEDULER
+- [ ] Waking the computer: the computer switched on by itself at a time, through the RTC's alarm and ACPI's RTC wake,
+      for SCHEDULER's events and the ALARM program
+  - [ ] The kernel: `DOS64_SYS_WAKE`, the date and time the computer switches itself on, set into the RTC's alarm
+        (the FADT's day and month alarm registers where it has them) and ACPI's RTC_EN when DOS64 switches it off, or
+        through UEFI's SetWakeupTime; the RTC's alarm turned off when none is set. The SDK's documentation
+  - [ ] SCHEDULER: "Wake the computer for this task" in the Schedule or Edit an Event window, kept in SCHEDULER.INI;
+        the resident part keeps the wake time two minutes before the next such event, for SCHEDULER /LOAD in
+        AUTOEXEC.BAT to run it; its HELP topic
+  - [ ] ALARM: a program that only sets the time the computer switches itself on (a date and time, or a time, the next
+        one), shows it, and cancels it; its HELP topic and `/?`
 - [ ] A boot logo: as MS-DOS 7's LOGO.SYS (INT 2Fh AX=160Eh), a logo shown while DOS64 starts, DOS64's own in
       `docs/logo` unless a file gives another, until the first prompt or Esc, which shows the start-up's lines; set in
       LOADER.INI or CONFIG.SYS
