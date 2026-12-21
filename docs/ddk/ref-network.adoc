@@ -483,9 +483,13 @@ further than this. A driver built before `flags` came, whose structure ends with
 
 |`channels`, `channel_count`
 |The channels the card can use, in the order a scan goes through them: each a `dos64_wifi_channel` of its frequency in
-MHz, `mhz`, its number in its band, `number`, and its `flags`. `DOS64_WIFI_CHANNEL_PASSIVE` marks one on which nothing
-is sent until a beacon heard there shows that a network uses it. The array stays the driver's, valid while the card is
-registered.
+MHz, `mhz`, its number in its band, `number`, and its `flags`. The frequency tells the band, as numbers repeat from
+band to band: 2.4 GHz below `DOS64_WIFI_MHZ_5GHZ`, 4900 MHz, 5 GHz below `DOS64_WIFI_MHZ_6GHZ`, 5925 MHz, and 6 GHz
+from there, where channel n is at 5950 + 5n MHz and channel 2 at 5935 MHz. `DOS64_WIFI_CHANNEL_PASSIVE` marks one on
+which nothing is sent until a beacon heard there shows that a network uses it; at 6 GHz the layer sends probe requests
+only on the 15 preferred scanning channels, 5, 21, 37 and so on to 229, and elsewhere only to a network it heard or
+was told of. `DOS64_WIFI_CHANNEL_NO_40MHZ`, `_NO_80MHZ` and `_NO_160MHZ` mark one that no channel of that width may
+hold. The array stays the driver's, valid while the card is registered; `set_country` may give a new one.
 
 |`rates`, `rate_count`
 |The card's rates of 802.11b and g, in 500 kbit/s, as 802.11's Supported Rates element gives them; NULL for all twelve,
@@ -530,10 +534,13 @@ and receives protected frames as they are.
 |The kernel's: the card's name, as `"wlan0"`, and its number, set as it registers.
 
 |`flags`
-|What the card does of 802.11n and QoS: `DOS64_WIFI_DEVICE_RATE_CONTROL` when it chooses the rate of the data frames to
-the access point itself, which `transmit` then gives as 0; `DOS64_WIFI_DEVICE_QOS` when it sends QoS data frames, by
-the access category of their TID, with the network's EDCA parameters `set_peer` gives, so that the layer joins a
-network with WMM with QoS. 0 for neither.
+|What the card does of 802.11n, 802.11ax, QoS and the regulatory rules: `DOS64_WIFI_DEVICE_RATE_CONTROL` when it
+chooses the rate of the data frames to the access point itself, which `transmit` then gives as 0;
+`DOS64_WIFI_DEVICE_QOS` when it sends QoS data frames, by the access category of their TID, with the network's EDCA
+parameters `set_peer` gives, so that the layer joins a network with WMM with QoS; `DOS64_WIFI_DEVICE_REGULATORY` when
+it keeps the country's rules itself, its channels being those the country allows, passive where it may only listen,
+which the layer then takes as they are, rather than leaving out those the country's rules do not allow;
+`DOS64_WIFI_DEVICE_HE` when it does 802.11ax, `he` having its capabilities. 0 for none.
 
 |`ht`
 |With `DOS64_WIFI_DEVICE_QOS`, the card's 802.11n capabilities, a `dos64_wifi_ht` as the HT Capabilities element
@@ -550,30 +557,51 @@ with NULL as the connection ends: a `dos64_wifi_peer` of its `size`, with its `b
 `DOS64_WIFI_PEER_QOS` the data frames are QoS ones, and `edca` has the network's EDCA parameters for each access
 category, `DOS64_WIFI_AC_BE`, `_BK`, `_VI` and `_VO`, as WMM's Parameter element gives
 them. When `size` takes it in, `wide`, a `dos64_wifi_peer_wide`, tells the channel the station uses, its `width` in MHz,
-20, 40 or 80, and the channel at its `center`, which the card tunes itself, and with `DOS64_WIFI_WIDE_VHT` in its
-`flags` that the connection is 802.11ac's, `vht` holding the access point's VHT capabilities and `vht_operation` its
-VHT Operation element's body. 0, or a negated `DOS64_E_*` code, which the layer logs. NULL for none.
+20, 40, 80, or 160 at 6 GHz, and the channel at its `center`, which the card tunes itself, and with
+`DOS64_WIFI_WIDE_VHT` in its `flags` that the connection is 802.11ac's, `vht` holding the access point's VHT
+capabilities and `vht_operation` its VHT Operation element's body. A kernel of 6 GHz and 802.11ax also gives `he`, a
+`dos64_wifi_peer_he`: `mhz`, the primary channel's frequency, which tells the band of `channel` and of `wide.center`,
+`center_mhz`, the centre's frequency, and with `DOS64_WIFI_PEER_HE` in `flags` an 802.11ax connection, its `he` holding
+the access point's HE capabilities and `he_operation` the `he_operation_length` bytes of its HE Operation element's
+body. A card checks `size` before it reads them. 0, or a negated `DOS64_E_*` code, which the layer logs. NULL for none.
 
 |`get_rate`
 |Gives, in the `dos64_wifi_rate` `rate`, the rate the card last sent data to the access point at, as the card told
 it: `kbps`, its 802.11n `mcs` or `DOS64_WIFI_NO_MCS`, and `DOS64_WIFI_RATE_SHORT_GI`, `DOS64_WIFI_RATE_40MHZ`,
-`DOS64_WIFI_RATE_80MHZ` and `DOS64_WIFI_RATE_VHT` in `flags`; with the last, `mcs` is a VHT-MCS of `nss` streams. It
-does not wait. 0, or a negated `DOS64_E_*` code when the card does not know. NULL for none: the rate programs are told
-is the layer's.
+`DOS64_WIFI_RATE_80MHZ`, `DOS64_WIFI_RATE_160MHZ`, `DOS64_WIFI_RATE_VHT` and `DOS64_WIFI_RATE_HE` in `flags`; with
+`DOS64_WIFI_RATE_VHT`, `mcs` is a VHT-MCS of `nss` streams, with `DOS64_WIFI_RATE_HE` an HE-MCS of `nss` streams and
+`gi` its guard interval, `DOS64_WIFI_HE_GI_0_8`, `_1_6` or `_3_2`. It does not wait. 0, or a negated `DOS64_E_*` code
+when the card does not know. NULL for none: the rate programs are told is the layer's.
 
 |`wide`
-|The card's wider channels and 802.11ac, a `dos64_wifi_wide`: `widths`, `DOS64_WIFI_WIDTH_40` and
-`DOS64_WIFI_WIDTH_80` for the 40 and 80 MHz channels it tunes itself once `set_peer` tells it of the network's; `vht`,
-a `dos64_wifi_vht` as the VHT Capabilities element carries them, `capabilities` of `DOS64_WIFI_VHT_*` bits, `rx_mcs`
-and `tx_mcs`, two bits for each number of streams, and `rx_highest` and `tx_highest`. The layer advertises them to an
-802.11ac network at 5 GHz, with MPDUs of 3895 bytes at most, for a card of HT capabilities and 80 MHz channels. All 0
-for a card on 20 MHz channels without 802.11ac.
+|The card's wider channels and 802.11ac, a `dos64_wifi_wide`: `widths`, `DOS64_WIFI_WIDTH_40`, `DOS64_WIFI_WIDTH_80`
+and `DOS64_WIFI_WIDTH_160` for the 40, 80 and 160 MHz channels it tunes itself once `set_peer` tells it of the
+network's; `vht`, a `dos64_wifi_vht` as the VHT Capabilities element carries them, `capabilities` of
+`DOS64_WIFI_VHT_*` bits, `rx_mcs` and `tx_mcs`, two bits for each number of streams, and `rx_highest` and
+`tx_highest`. The layer advertises them to an 802.11ac network at 5 GHz, with MPDUs of 3895 bytes at most, for a card
+of HT capabilities and 80 MHz channels. All 0 for a card on 20 MHz channels without 802.11ac.
+
+|`set_country`
+|Tells the card the country whose rules apply, `country`, ISO 3166's two capital letters, or `"00"` for the world's:
+`CONFIG.SYS`'s `COUNTRY`, as the card is added and again when it changes. A card that keeps the rules itself may
+change `channels` and `channel_count` before it returns, which the layer then reads again. 0, or a negated `DOS64_E_*`
+code, which the layer logs. NULL for none.
+
+|`he`
+|With `DOS64_WIFI_DEVICE_HE`, the card's 802.11ax capabilities, a `dos64_wifi_he` as the HE Capabilities element
+carries them: `mac` and `phy`, its HE MAC and PHY capabilities, whose first PHY byte has
+`DOS64_WIFI_HE_PHY0_40MHZ_24GHZ`, `_80MHZ` and `_160MHZ` for the widths it takes; `mcs`, its RX and TX HE-MCS maps up to
+80 MHz, at 160 MHz and at 80+80 MHz, two bits for each number of streams, `DOS64_WIFI_HE_MCS_0_7`, `_0_9`, `_0_11` or
+`_NONE`; and `band_6ghz`, its HE 6 GHz Band Capabilities, 0 for a card without 6 GHz. The layer advertises them to an
+802.11ax network at 2.4 GHz, at 5 GHz with 802.11ac and at 6 GHz; it joins a 6 GHz network only with them, and only with
+WPA3-Personal, SAE's hash-to-element and protected management frames, as 6 GHz requires.
 |===
 
-The kernel calls `start` before `dos64k_wifi_register` returns, then sets the filter to `DOS64_WIFI_FILTER_ALL`, tunes
-the first channel, and starts a scan, whose findings go in the kernel log. It calls the card's functions outside
-interrupts, in deferred work and in system calls, and never while it takes in a frame `dos64k_wifi_receive` handed
-it; they may wait for the card, and other deferred work, the driver's included, may run while they do.
+The kernel calls `start` before `dos64k_wifi_register` returns, then `set_country`, then sets the filter to
+`DOS64_WIFI_FILTER_ALL`, tunes the first channel, and starts a scan, whose findings go in the kernel log. It calls the
+card's functions outside interrupts, in deferred work and in system calls, and never while it takes in a frame
+`dos64k_wifi_receive` handed it; they may wait for the card, and other deferred work, the driver's included, may run
+while they do.
 --
 
 Returns::

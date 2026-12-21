@@ -639,7 +639,10 @@ Description::
 --
 The `dos64_wifi_interface_info` function describes Wi-Fi interface `index`, from 0, in the `dos64_wifi_interface` at
 `info`, whose `size` the program sets: its name, as `wlan0`, its driver, the card's address, the channel it listens on,
-the channels it can use, whether it scans, how many networks it heard, and the frames it received and sent. Wi-Fi
+the channels it can use, whether it scans, how many networks it heard, the frames it received and sent, and `country`,
+the two letters of ISO 3166 of the country whose rules the card follows, `CONFIG.SYS`'s `COUNTRY`, or `00` for the
+world's. A channel's band is its frequency's, `mhz`: 2.4 GHz below 4900 MHz, 5 GHz below 5925 MHz, 6 GHz from there,
+as numbers repeat from band to band. Wi-Fi
 interfaces are numbered apart from the network interfaces of `dos64_net_interface_info`: a card is one of those only
 once it joins a network, and `net_index` gives which, or -1 until then.
 
@@ -696,9 +699,11 @@ Description::
 --
 The `dos64_wifi_scan` function has Wi-Fi interface `index` look for the networks in range, and returns at once. The
 card goes through each of its channels: on most it sends a probe request, which every access point there answers, and
-listens for about a tenth of a second; on those that not every country allows, 12 to 14 at 2.4 GHz, it only listens,
-unless a network was heard there. It then goes back to the channel it was on. A scan of 2.4 GHz's channels takes about
-two seconds. When the interface scans already, the scan goes on.
+listens for about a tenth of a second; on those that not every country allows, 12 to 14 at 2.4 GHz, and at 6 GHz on
+every channel but the 15 preferred scanning ones, it only listens, unless a network was heard there or another access
+point's neighbour report named one there. It then goes back to the channel it was on. A scan of 2.4 GHz's channels
+takes about two seconds, one of 2.4, 5 and 6 GHz's about sixteen. When the interface scans already, the scan goes
+on.
 
 `dos64_wifi_scanning` tells whether the interface still scans. A program waits for the end of a scan by calling it
 from time to time, sleeping between the calls with `dos64_sleep`; `dos64_wifi_networks` gives what was heard so far at
@@ -765,9 +770,12 @@ that several access points serve is there once for each, with its name each time
 
 Each entry gives the access point's address in `bssid`; the network's name, `ssid_length` bytes in `ssid`, which may be
 of any value and are followed by a null; whether its beacons hide the name, in `hidden`, with `ssid_length` 0 until an
-answer to a probe request names it; its channel, as `channel` and `mhz`; its signal, in dBm, as last heard, or
-`DOS64_WIFI_NO_SIGNAL`; its fastest rate of 802.11b and g in `max_rate`, and whether it does 802.11n in `ht`; how long
-ago it was last heard, in milliseconds, in `age`; and how it protects its frames, in `security`, these flags:
+answer to a probe request names it; its channel, as `channel`, its number in its band, and `mhz`, whose band it is
+in; its signal, in dBm, as last heard, or `DOS64_WIFI_NO_SIGNAL`; its fastest rate of 802.11b and g in `max_rate`,
+whether it does 802.11n in `ht` and 802.11ax in `he`; how long ago it was last heard, in milliseconds, in `age`;
+`DOS64_WIFI_NETWORK_REPORTED` in `flags` for a 6 GHz access point not heard yet, which another access point's neighbour
+report named, of the name of that access point's network when the report says so, and joined once its channel's scan
+hears it; and how it protects its frames, in `security`, these flags:
 
 [cols="2,3"]
 |===
@@ -1027,7 +1035,8 @@ the connection, as IEEE 802.11 numbers them:
 |No access point of the name was heard.
 
 |`DOS64_WIFI_FAIL_UNSUPPORTED`
-|The network's security is one DOS64 does not do yet, or it takes only 802.11n's stations.
+|The network's security is one DOS64 does not do yet, or it takes only 802.11n's stations; at 6 GHz, a network
+without WPA3-Personal's hash-to-element and protected management frames, which 6 GHz requires.
 
 |`DOS64_WIFI_FAIL_PASSPHRASE`
 |A network with security was joined without a passphrase, or an open network with one.
@@ -1066,9 +1075,11 @@ VHT-MCS with `DOS64_WIFI_LINK_VHT`, or `DOS64_WIFI_NO_MCS` for a rate of 802.11a
 `DOS64_WIFI_LINK_SHORT_GI`, `DOS64_WIFI_LINK_40MHZ` and `DOS64_WIFI_LINK_80MHZ` for a rate of the short guard interval,
 of a 40 MHz channel or of an 80 MHz one, `DOS64_WIFI_LINK_VHT` for a rate of 802.11ac, and
 `DOS64_WIFI_LINK_DEVICE_RATE` when the card chose the rate and told it, rather than the rate being the one the kernel
-chose. Once connected, `connected_ms` tells for how long, and the counters, the
-data frames received and sent, dropped, not decrypted and replayed. A program built before `rate_kbps` came gets the
-structure as far as its `size`.
+chose. `DOS64_WIFI_LINK_HE` tells an 802.11ax connection; with it and the card's rate, `mcs` is an HE-MCS, 0 to 11, and
+`gi` its guard interval, 0 for 0.8 microseconds, 1 for 1.6 and 2 for 3.2. `nss` is the spatial streams of a VHT or HE
+rate. `width` is the width of the channel used, 20, 40, 80 or 160 MHz, from the association on. Once connected,
+`connected_ms` tells for how long, and the counters, the data frames received and sent, dropped, not decrypted and
+replayed. A program built before `rate_kbps`, or before `width`, came gets the structure as far as its `size`.
 --
 
 Returns::

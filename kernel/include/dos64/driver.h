@@ -355,15 +355,24 @@ extern "C"
     /// Wi-Fi devices (ABI 15, D289, D290, D291): the kernel's 802.11 layer scans and joins networks for every Wi-Fi
     /// driver; the driver gives it the device's channels, and sends and receives 802.11 frames for it.
 
-    /** A channel a Wi-Fi device can use. */
+    /**
+     * A channel a Wi-Fi device can use. Its band is its frequency's, as numbers repeat from band to band: 2.4 GHz below
+     * DOS64_WIFI_MHZ_5GHZ, 5 GHz below DOS64_WIFI_MHZ_6GHZ, and 6 GHz from it, where channel n is at 5950 + 5n MHz and
+     * channel 2 at 5935 MHz.
+     */
     typedef struct
     {
-        uint16_t mhz;     ///< Its centre frequency: 2412 for channel 1.
-        uint8_t  number;  ///< Its number in its band: 1 to 14 at 2.4 GHz.
+        uint16_t mhz;     ///< Its centre frequency: 2412 for channel 1, 5955 for 6 GHz's channel 1.
+        uint8_t  number;  ///< Its number in its band: 1 to 14 at 2.4 GHz, 1 to 233 at 6 GHz.
         uint8_t  flags;   ///< DOS64_WIFI_CHANNEL_*.
     } dos64_wifi_channel;
 
-#define DOS64_WIFI_CHANNEL_PASSIVE 0x01  ///< Nothing is sent on it until a beacon is heard there.
+#define DOS64_WIFI_MHZ_5GHZ          4900  ///< The lowest frequency of the 5 GHz band's channels.
+#define DOS64_WIFI_MHZ_6GHZ          5925  ///< The lowest of the 6 GHz band's.
+#define DOS64_WIFI_CHANNEL_PASSIVE   0x01  ///< Nothing is sent on it until a beacon is heard there.
+#define DOS64_WIFI_CHANNEL_NO_40MHZ  0x02  ///< No 40 MHz channel that holds it may be used: 20 MHz alone,
+#define DOS64_WIFI_CHANNEL_NO_80MHZ  0x04  ///< no 80 MHz channel,
+#define DOS64_WIFI_CHANNEL_NO_160MHZ 0x08  ///< no 160 MHz channel.
 
 #define DOS64_WIFI_FILTER_ALL 0  ///< The receive filter for scanning: every frame, of any network.
 
@@ -410,6 +419,30 @@ extern "C"
 #define DOS64_WIFI_HT_TX_STBC     0x0080  ///< It sends STBC.
 #define DOS64_WIFI_HT_RX_STBC_1   0x0100  ///< It receives STBC of one stream.
 
+    /**
+     * 802.11ax's HE capabilities (IEEE 802.11ax-2021 9.4.2.248), as the HE Capabilities element carries them, and its
+     * HE 6 GHz Band Capabilities (9.4.2.263): a device's, which the layer advertises, or an access point's. No PPE
+     * thresholds: a device that needs packet extension says so with the PHY capabilities' nominal packet padding.
+     */
+    typedef struct
+    {
+        uint8_t  mac[6];   ///< HE MAC Capabilities Information.
+        uint8_t  phy[11];  ///< HE PHY Capabilities Information: DOS64_WIFI_HE_PHY0_* in its first byte.
+        uint8_t  reserved;
+        uint16_t mcs[6];     ///< Supported HE-MCS And NSS Set: the RX and TX maps up to 80 MHz, at 160 MHz and at 80+80
+                             ///< MHz, two bits for each number of streams, from one: DOS64_WIFI_HE_MCS_*.
+        uint16_t band_6ghz;  ///< HE 6 GHz Band Capabilities Information: 0 for a device without 6 GHz.
+        uint8_t  reserved2[2];
+    } dos64_wifi_he;
+
+#define DOS64_WIFI_HE_PHY0_40MHZ_24GHZ 0x02  ///< Channel Width Set: 40 MHz at 2.4 GHz,
+#define DOS64_WIFI_HE_PHY0_80MHZ       0x04  ///< 40 and 80 MHz at 5 and 6 GHz,
+#define DOS64_WIFI_HE_PHY0_160MHZ      0x08  ///< and 160 MHz at 5 and 6 GHz.
+#define DOS64_WIFI_HE_MCS_0_7          0     ///< A number of streams' HE-MCS map: MCS 0 to 7,
+#define DOS64_WIFI_HE_MCS_0_9          1     ///< 0 to 9,
+#define DOS64_WIFI_HE_MCS_0_11         2     ///< 0 to 11,
+#define DOS64_WIFI_HE_MCS_NONE         3     ///< or none.
+
 #define DOS64_WIFI_AC_BE 0  ///< WMM's access categories, by their ACI: best effort,
 #define DOS64_WIFI_AC_BK 1  ///< background,
 #define DOS64_WIFI_AC_VI 2  ///< video,
@@ -430,6 +463,12 @@ extern "C"
 #define DOS64_WIFI_RATE_40MHZ    0x02  ///< A rate of a 40 MHz channel.
 #define DOS64_WIFI_RATE_80MHZ    0x04  ///< A rate of an 80 MHz channel.
 #define DOS64_WIFI_RATE_VHT      0x08  ///< A rate of 802.11ac: mcs is a VHT-MCS, 0 to 9, of nss streams.
+#define DOS64_WIFI_RATE_HE       0x10  ///< A rate of 802.11ax: mcs is an HE-MCS, 0 to 11, of nss streams, gi's.
+#define DOS64_WIFI_RATE_160MHZ   0x20  ///< A rate of a 160 MHz channel.
+
+#define DOS64_WIFI_HE_GI_0_8 0  ///< An HE rate's guard interval: 0.8 microseconds,
+#define DOS64_WIFI_HE_GI_1_6 1  ///< 1.6,
+#define DOS64_WIFI_HE_GI_3_2 2  ///< or 3.2.
 
     /** The rate a device sends data frames to the access point at, as get_rate tells it. */
     typedef struct
@@ -437,8 +476,8 @@ extern "C"
         uint32_t kbps;   ///< In kbit/s: 72200 for MCS 7 with the short guard interval, 54000 for 802.11g's fastest.
         uint8_t  mcs;    ///< 802.11n's MCS, 0 to 31, or DOS64_WIFI_NO_MCS for a rate of 802.11a, b or g.
         uint8_t  flags;  ///< DOS64_WIFI_RATE_*.
-        uint8_t  nss;    ///< With DOS64_WIFI_RATE_VHT, its spatial streams; 0 otherwise.
-        uint8_t  reserved;
+        uint8_t  nss;    ///< With DOS64_WIFI_RATE_VHT or DOS64_WIFI_RATE_HE, its spatial streams; 0 otherwise.
+        uint8_t  gi;     ///< With DOS64_WIFI_RATE_HE, its guard interval, DOS64_WIFI_HE_GI_*; 0 otherwise.
     } dos64_wifi_rate;
 
     /**
@@ -463,8 +502,9 @@ extern "C"
 #define DOS64_WIFI_VHT_AMPDU_MASK  0x03800000u  ///< The longest A-MPDU, 2^(13 + n) - 1 bytes, n in these bits.
 
 /// The channels wider than 20 MHz a device tunes itself, as set_peer tells it of the network's: dos64_wifi_wide.
-#define DOS64_WIFI_WIDTH_40 0x01  ///< 40 MHz channels, of 802.11n.
-#define DOS64_WIFI_WIDTH_80 0x02  ///< 80 MHz channels, of 802.11ac.
+#define DOS64_WIFI_WIDTH_40  0x01  ///< 40 MHz channels, of 802.11n.
+#define DOS64_WIFI_WIDTH_80  0x02  ///< 80 MHz channels, of 802.11ac.
+#define DOS64_WIFI_WIDTH_160 0x04  ///< 160 MHz channels, of 802.11ax at 6 GHz (D306).
 
     /** What a device does of channels wider than 20 MHz and of 802.11ac (D304). */
     typedef struct
@@ -479,15 +519,31 @@ extern "C"
     /** The channel and 802.11ac of the network joined, as set_peer tells them (D304). */
     typedef struct
     {
-        uint8_t        flags;   ///< DOS64_WIFI_WIDE_*.
-        uint8_t        width;   ///< The channel's width the station uses, in MHz: 20, 40 or 80.
-        uint8_t        center;  ///< The number of the channel at its centre: the primary channel's at 20 MHz.
-        uint8_t        reserved;
+        uint8_t flags;   ///< DOS64_WIFI_WIDE_*.
+        uint8_t width;   ///< The channel's width the station uses, in MHz: 20, 40, 80, or 160 at 6 GHz.
+        uint8_t center;  ///< The number of the channel at its centre, in the band of he.mhz when the kernel gives
+                         ///< it: the primary channel's at 20 MHz.
+        uint8_t reserved;
         dos64_wifi_vht vht;        ///< With DOS64_WIFI_WIDE_VHT: the access point's VHT capabilities, as it gave them.
         uint8_t vht_operation[5];  ///< And its VHT Operation element's body: the channel's width, the centres of its
                                    ///< two segments, its Basic VHT-MCS and NSS Set.
         uint8_t reserved2[3];
     } dos64_wifi_peer_wide;
+
+    /**
+     * The band of the network joined and its 802.11ax, as set_peer tells them (D306): the band is the primary
+     * channel's frequency, which tells channel's and wide.center's, as 6 GHz's numbers are 2.4 GHz's too.
+     */
+    typedef struct
+    {
+        uint16_t      mhz;         ///< The primary channel's frequency.
+        uint16_t      center_mhz;  ///< The frequency of the centre of the channel of wide.width.
+        uint8_t       he_operation_length;
+        uint8_t       reserved[3];
+        dos64_wifi_he he;  ///< With DOS64_WIFI_PEER_HE: the access point's HE capabilities, as it gave them.
+        uint8_t       he_operation[16];  ///< And its HE Operation element's body, after the Element ID Extension:
+                                         ///< its parameters, BSS color, basic HE-MCS and NSS set and optional fields.
+    } dos64_wifi_peer_he;
 
     /** The access point of the network joined, as set_peer tells it once associated. */
     typedef struct
@@ -512,15 +568,24 @@ extern "C"
         // Grown for wider channels and 802.11ac (D304): the driver reads it when size takes it in.
 
         dos64_wifi_peer_wide wide;  ///< The channel the station uses, and the access point's 802.11ac.
+
+        // Grown for 6 GHz and 802.11ax (D306): the driver reads it when size takes it in.
+
+        dos64_wifi_peer_he he;  ///< The band of the channel, and the access point's 802.11ax.
     } dos64_wifi_peer;
 
 #define DOS64_WIFI_PEER_HT    0x01  ///< The station joined with 802.11n's HT capabilities: the device's MCS apply.
 #define DOS64_WIFI_PEER_QOS   0x02  ///< QoS: the data frames sent and received are QoS data, WMM's.
 #define DOS64_WIFI_PEER_40MHZ 0x04  ///< The network allows 40 MHz; wide.width tells what the station uses.
+#define DOS64_WIFI_PEER_HE    0x08  ///< The station joined with 802.11ax's HE capabilities: he.he applies (D306).
 
-/// What a device does of 802.11n and QoS: dos64_wifi_device's flags.
+/// What a device does of 802.11n, 802.11ax, QoS and the regulatory rules: dos64_wifi_device's flags.
 #define DOS64_WIFI_DEVICE_RATE_CONTROL 0x01  ///< It chooses the rate of the data frames to the access point itself.
 #define DOS64_WIFI_DEVICE_QOS          0x02  ///< It sends QoS data frames, with the network's EDCA parameters.
+#define DOS64_WIFI_DEVICE_REGULATORY \
+    0x04                           ///< It keeps the country's rules itself: its channels are already those
+                                   ///< the country allows, passive where it only lets the device listen.
+#define DOS64_WIFI_DEVICE_HE 0x08  ///< It does 802.11ax: he has its HE capabilities.
 
     /** A Wi-Fi device a driver adds. The kernel keeps the pointer, and names it, as "wlan0". */
     typedef struct dos64_wifi_device
@@ -594,6 +659,18 @@ extern "C"
         // Grown for wider channels and 802.11ac (D304), as for 802.11n: read when size takes it in, 0 otherwise.
 
         dos64_wifi_wide wide;  ///< The wider channels it tunes, and its VHT capabilities.
+
+        // Grown for the regulatory country (D305), 6 GHz and 802.11ax (D306): read when size takes them in.
+
+        /**
+         * Tells the device the country whose rules apply, ISO 3166's two capital letters, "00" for the world's, once it
+         * is started and again when CONFIG.SYS's COUNTRY changes. It may give itself new channels, changing channels
+         * and channel_count before it returns, which the layer then reads again. 0, or a negated DOS64_E_* code, which
+         * the layer logs. NULL for none.
+         */
+        int (*set_country)(void *context, const char country[2]);
+
+        dos64_wifi_he he;  ///< Its HE capabilities, with DOS64_WIFI_DEVICE_HE.
     } dos64_wifi_device;
 
     /**

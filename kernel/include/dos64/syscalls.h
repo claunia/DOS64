@@ -2581,7 +2581,8 @@ extern "C"
         int32_t  net_index;      ///< The network interface it is, from 0, or -1 while it has joined no network.
         uint32_t networks;       ///< The networks DOS64_SYS_WIFI_NETWORKS lists now.
         uint32_t scans;          ///< Scans finished since the card was added.
-        uint32_t reserved;
+        char     country[2];  ///< The country whose rules the card follows, ISO 3166's letters: "00" for the world's.
+        uint8_t  reserved[2];
         uint64_t rx_frames;  ///< 802.11 frames received.
         uint64_t tx_frames;  ///< 802.11 frames sent.
         uint64_t tx_errors;  ///< Frames the card could not send.
@@ -2594,7 +2595,7 @@ extern "C"
         uint8_t  ssid_length;   ///< The name's bytes, 0 to 32: 0 for a hidden network whose name was not heard.
         uint8_t  hidden;        ///< 1 when its beacons hide its name.
         char     ssid[33];      ///< The name: ssid_length bytes, of any value, and a null.
-        uint8_t  channel;       ///< Its channel's number.
+        uint8_t  channel;       ///< Its channel's number, in the band of mhz.
         int8_t   signal;        ///< In dBm, as last heard; DOS64_WIFI_NO_SIGNAL when the card did not tell.
         uint8_t  max_rate;      ///< Its fastest rate of 802.11b and g, in 500 kbit/s: 108 for 54 Mbit/s.
         uint16_t mhz;           ///< Its channel's frequency.
@@ -2602,7 +2603,9 @@ extern "C"
         uint16_t capabilities;  ///< Its capability information, as 802.11 gives it.
         uint16_t interval;      ///< Between its beacons, in time units of 1024 microseconds.
         uint8_t  ht;            ///< 1 when it does 802.11n.
-        uint8_t  reserved[3];
+        uint8_t  he;            ///< 1 when it does 802.11ax.
+        uint8_t  flags;         ///< DOS64_WIFI_NETWORK_*.
+        uint8_t  reserved;
         uint32_t age;  ///< Milliseconds since it was last heard.
     } dos64_wifi_network;
 
@@ -2647,6 +2650,9 @@ extern "C"
         uint8_t  mcs;             ///< Its 802.11n MCS or 802.11ac VHT-MCS, or DOS64_WIFI_NO_MCS for 802.11a, b or g.
         uint8_t  link;            ///< DOS64_WIFI_LINK_*.
         uint8_t  reserved2[2];
+        uint8_t  nss;    ///< With the card's VHT or HE rate: its spatial streams, from 1; else 0.
+        uint8_t  gi;     ///< With an HE rate, its guard interval: 0 for 0.8 microseconds, 1 for 1.6, 2 for 3.2.
+        uint16_t width;  ///< The width of the channel used, in MHz: 20, 40, 80 or 160; 0 while not connected.
     } dos64_wifi_state;
 
 #define DOS64_WIFI_LINK_HT          0x01  ///< The connection is 802.11n's.
@@ -2656,6 +2662,9 @@ extern "C"
 #define DOS64_WIFI_LINK_DEVICE_RATE 0x10  ///< The card told the rate, choosing it itself; else the layer chose it.
 #define DOS64_WIFI_LINK_VHT         0x20  ///< The rate is one of 802.11ac: mcs is a VHT-MCS, of one stream or more.
 #define DOS64_WIFI_LINK_80MHZ       0x40  ///< The rate is one of an 80 MHz channel.
+#define DOS64_WIFI_LINK_HE          0x80  ///< The connection is 802.11ax's: mcs is an HE-MCS with the card's rate.
+
+#define DOS64_WIFI_NETWORK_REPORTED 0x01  ///< Not heard itself: another access point's neighbour report named it.
 
     /** What DOS64_SYS_NET_ECHO sends, and what it found. */
     typedef struct
