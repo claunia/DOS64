@@ -83,6 +83,9 @@ if(DOS64_BUILD_SDK)
     dos64_add_sdk_program(clibtest "${PROJECT_SOURCE_DIR}/tests/sdk/clibtest" CLIBTEST.EXE)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/clibtest/CLIBTEST.EXE" DESTINATION TESTS/CLIBTEST.EXE
                      DEPENDS sdk-program-clibtest)
+    dos64_add_sdk_program(cpptest "${PROJECT_SOURCE_DIR}/tests/sdk/cpptest" CPPTEST.EXE)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/cpptest/CPPTEST.EXE" DESTINATION TESTS/CPPTEST.EXE
+                     DEPENDS sdk-program-cpptest)
     dos64_add_sdk_program(holdtest "${PROJECT_SOURCE_DIR}/tests/sdk/holdtest" HOLDTEST.EXE)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/holdtest/HOLDTEST.EXE" DESTINATION TESTS/HOLDTEST.EXE
                      DEPENDS sdk-program-holdtest)
