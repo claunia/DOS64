@@ -39,7 +39,12 @@
 #include "netif.h"
 #include "packet.h"
 
-#define QUEUE_FRAMES     16
+/**
+ * Frames that wait while a card is busy. A Wi-Fi card takes none while a frame it received is being handled, so what
+ * answers that frame waits here: the 45 fragments of the largest datagram, or the segments an ACK lets TCP send, of
+ * a window of 256 KiB.
+ */
+#define QUEUE_FRAMES     256
 #define NETCFG_MAX_BYTES 65536
 
 typedef struct

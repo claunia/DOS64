@@ -6306,5 +6306,9 @@ prerelease.
   answers an echo request of any size, in fragments when it came in them. PING's own requests keep to 1472 bytes.
   Fragments that wait for ARP are held as any frame, 8 of them: the rest of a large datagram to a neighbour not known
   yet is lost, as with any stack whose hold queue is short.
+- **The interface's queue:** a Wi-Fi card takes no frame while one it received is being handled, so what answers a
+  frame waits in the interface's queue, which held 16: a host's ping of 30,000 bytes had 16 of its answer's 21
+  fragments, and TCP lost what an ACK let it send beyond them. It holds 256 now. The upload of D307's runs went from
+  8.7 to 10.5 Mbit/s with it, the download to 14.3, both without a segment sent again.
 
 Tried from the host over Wi-Fi: pings of 3,000 to 65,507 bytes to DOS64, 45 fragments each way, none lost.
