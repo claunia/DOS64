@@ -1,0 +1,367 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The SDK's book: the reference's TLS functions, <dos64/tls.h>.
+
+== TLS Functions
+
+These functions are `libdos64tls`, a TLS client over DOS64's sockets, on the SDK's mbedTLS: they encrypt a connection
+and check the server's certificate against DOS64's root certificates, as FTP, WGET and PKG do. A program includes
+`<dos64/tls.h>` and links with `-ldos64tls -lmbedtls -lmbedx509 -lmbedcrypto`. The functions that fail give mbedTLS's
+errors, negative, as `<mbedtls/error.h>` defines them, and not DOS64's.
+
+[.function]
+=== dos64_tls_connect, dos64_tls_connect_resuming
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/tls.h>
+dos64_tls *dos64_tls_connect(int64_t socket, const char *host,
+                             uint16_t port, const char *ca_file,
+                             unsigned flags, int *error);
+dos64_tls *dos64_tls_connect_resuming(int64_t socket, const char *host,
+                                      uint16_t port, const char *ca_file,
+                                      unsigned flags, dos64_tls *earlier,
+                                      int *error);
+----
+
+Description::
++
+--
+The `dos64_tls_connect` function runs TLS's handshake on the connected stream socket `socket` with the server `host`, on
+port `port`, offering TLS 1.2 and 1.3. `host` is the server's name, which it is asked for by SNI and which its
+certificate must name; `port` is what the user's acceptances of certificates are for. The server's certificate is
+checked against the root certificates of `ca_file`, a PEM file, or with NULL against DOS64's, those of
+`dos64_tls_ca_file`, and every other `.PEM` file of `\DOS64\CERTS`, which the user imported. The certificates the user
+accepted pass too. `flags` may have `DOS64_TLS_NO_VERIFY`, so that the certificate is not checked and anyone can pretend
+to be the server, or `DOS64_TLS_CHECK_LATER`, so that `dos64_tls_check` checks it when the program asks.
+
+`dos64_tls_connect_resuming` resumes the session of `earlier`, as FTPS servers want for their data connections: its
+newest, since TLS 1.3 servers send theirs after the handshake, as tickets usable once each. Without one to resume, it
+makes a full handshake.
+--
+
+Returns::
+The session, or NULL with a negative mbedTLS error in `error`, which `dos64_tls_error` describes.
+
+Errors::
+`MBEDTLS_ERR_X509_CERT_VERIFY_FAILED` when the certificate was refused, which `dos64_tls_refused` then describes;
+mbedTLS's others for the handshake, the network and the root certificates' file.
+
+See Also::
+`dos64_tls_send`, `dos64_tls_close`, `dos64_tls_refused`, `dos64_connect`
+
+Example::
++
+[source,c]
+----
+#include <stdio.h>
+#include <dos64/dos64.h>
+#include <dos64/tls.h>
+
+int main(void)
+{
+    static const char request[] = "HEAD / HTTP/1.0\r\n"
+                                  "Host: example.com\r\n\r\n";
+    uint32_t          address;
+    char              reply[512];
+    int               error;
+    int64_t           s, got;
+    dos64_tls        *tls;
+
+    if(dos64_net_resolve("example.com", &address, 1) < 1) return 1;
+
+    s = dos64_socket(DOS64_SOCKET_STREAM);
+
+    if(s < 0 || dos64_connect(s, address, 443) < 0) return 1;
+
+    tls = dos64_tls_connect(s, "example.com", 443, NULL, 0, &error);
+
+    if(!tls)
+    {
+        dos64_tls_error(error, reply, sizeof(reply));
+        printf("TLS: %s\n", reply);
+        return 1;
+    }
+
+    printf("%s, %s\n", dos64_tls_version(tls), dos64_tls_cipher(tls));
+    dos64_tls_send(tls, request, sizeof(request) - 1);
+
+    while((got = dos64_tls_receive(tls, reply, sizeof(reply) - 1)) > 0)
+    {
+        reply[got] = 0;
+        printf("%s", reply);
+    }
+
+    dos64_tls_close(tls);
+    dos64_close_socket(s);
+    return 0;
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_tls_check
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/tls.h>
+int dos64_tls_check(dos64_tls *tls);
+----
+
+Description::
+The `dos64_tls_check` function checks the certificate of a session made with `DOS64_TLS_CHECK_LATER`, as
+`dos64_tls_connect` does: for a program that shows what it connected to before it decides. The session stays the
+program's, to close or to use anyway.
+
+Returns::
+0 when the certificate passed its check or was accepted.
+
+Errors::
+`MBEDTLS_ERR_X509_CERT_VERIFY_FAILED` when not, which `dos64_tls_refused` then describes.
+
+See Also::
+`dos64_tls_connect`, `dos64_tls_refused`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_tls_send, dos64_tls_receive
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/tls.h>
+int64_t dos64_tls_send(dos64_tls *tls, const void *data, size_t length);
+int64_t dos64_tls_receive(dos64_tls *tls, void *data, size_t length);
+----
+
+Description::
+The `dos64_tls_send` function encrypts and sends all of the `length` bytes of `data`. `dos64_tls_receive` receives up to
+`length` bytes, waiting for some; the server's end of the session, its close_notify, ends them. Both keep the tickets
+TLS 1.3 servers send, for `dos64_tls_connect_resuming`.
+
+Returns::
+`dos64_tls_send`: `length`; `dos64_tls_receive`: the bytes received, or 0 at the end.
+
+Errors::
+A negative mbedTLS error: `MBEDTLS_ERR_SSL_TIMEOUT` when the socket's timeout ran out, `MBEDTLS_ERR_NET_SEND_FAILED` and
+`MBEDTLS_ERR_NET_RECV_FAILED` when the socket failed.
+
+See Also::
+`dos64_tls_pending`, `dos64_set_socket_option`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_tls_pending
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/tls.h>
+size_t dos64_tls_pending(const dos64_tls *tls);
+----
+
+Description::
+The `dos64_tls_pending` function says whether data waits in the session that the socket cannot tell of: one read of the
+socket may have brought several records. A program that waits for the socket to be readable, with `dos64_poll`, asks
+here first.
+
+Returns::
+The bytes received and decrypted that wait to be read, 1 when only records not decrypted yet wait, or 0.
+
+See Also::
+`dos64_tls_receive`, `dos64_poll`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_tls_close
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/tls.h>
+void dos64_tls_close(dos64_tls *tls);
+----
+
+Description::
+The `dos64_tls_close` function ends TLS on the socket, telling the server, and frees the session. The socket stays open,
+the program's to close. NULL does nothing.
+
+Returns::
+Nothing.
+
+See Also::
+`dos64_close_socket`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_tls_version, dos64_tls_cipher
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/tls.h>
+const char *dos64_tls_version(const dos64_tls *tls);
+const char *dos64_tls_cipher(const dos64_tls *tls);
+----
+
+Description::
+The `dos64_tls_version` function gives the protocol the session agreed, such as `"TLSv1.3"`; `dos64_tls_cipher` its
+cipher suite, such as `"TLS1-3-AES-256-GCM-SHA384"`.
+
+Returns::
+The name, kept by the session.
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_tls_error
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/tls.h>
+void dos64_tls_error(int error, char *text, size_t size);
+----
+
+Description::
+The `dos64_tls_error` function describes `error`, a negative mbedTLS error, in `text` of `size` bytes: for
+`MBEDTLS_ERR_X509_CERT_VERIFY_FAILED`, why the certificate was refused, and whether another was accepted for the server
+before, which may be an attack; for the other errors, mbedTLS's description.
+
+Returns::
+Nothing.
+
+See Also::
+`dos64_tls_refused`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_tls_refused, dos64_tls_accept
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/tls.h>
+int dos64_tls_refused(dos64_tls_certificate *certificate);
+int64_t dos64_tls_accept(const dos64_tls_certificate *certificate,
+                         int how);
+----
+
+Description::
+These functions let the user accept a certificate the check refused, as browsers do. `dos64_tls_refused` describes the
+certificate the last `dos64_tls_connect` or `dos64_tls_check` refused, in a `dos64_tls_certificate`: the server and port
+it was refused for, whom it names, who signed it, when it is valid, its SHA-256 fingerprint, why it was refused, and
+whether another was accepted for the server, which may be an attack. `dos64_tls_accept` accepts it for its server and
+port, in place of any other accepted for them: with `DOS64_TLS_ACCEPT_ONCE`, for the program's run; with
+`DOS64_TLS_ACCEPT_ALWAYS`, for every program, saved in `\DOS64\CERTS\ACCEPTED.TXT`. The program then connects again.
+
+Returns::
+`dos64_tls_refused`: 1, or 0 when none was refused; `dos64_tls_accept`: 0.
+
+Errors::
+`dos64_tls_accept`: `DOS64_E_NO_MEMORY`, `DOS64_E_CANNOT_MAKE` and `DOS64_E_WRITE_FAULT`, negated, when it cannot be
+saved.
+
+See Also::
+`dos64_tls_fingerprint`, `dos64_tls_connect`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_tls_fingerprint
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/tls.h>
+void dos64_tls_fingerprint(const uint8_t fingerprint[32], char *text,
+                           size_t size);
+----
+
+Description::
+The `dos64_tls_fingerprint` function writes the SHA-256 fingerprint `fingerprint` in `text` of `size` bytes as browsers
+show it, `"AB:CD:..."`, which takes 96 bytes with its terminating zero.
+
+Returns::
+Nothing.
+
+See Also::
+`dos64_tls_refused`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_tls_ca_file
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/tls.h>
+const char *dos64_tls_ca_file(void);
+----
+
+Description::
+The `dos64_tls_ca_file` function gives the default root certificates' file: the `SSL_CERT_FILE` environment variable's,
+or else `\DOS64\CERTS\CACERT.PEM` on the boot drive, which DOS64 comes with.
+
+Returns::
+The file's path.
+
+See Also::
+`dos64_tls_connect`
+
+Systems::
+DOS64

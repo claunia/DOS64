@@ -18,7 +18,7 @@
  */
 /**
  * @file sdk_reference_tests.cpp
- * @brief The SDK's reference against <dos64/dos64.h> (D273).
+ * @brief The SDK's reference against <dos64/dos64.h> and <dos64/tls.h> (D273).
  *
  * The header's functions are its lines that declare one named dos64_ and followed by a parenthesis; an entry is a
  * section with the role "function" in docs/sdk, its title the names it describes, separated by commas. Every function
@@ -51,18 +51,22 @@ std::set<std::string> header_functions()
     static const std::regex declaration(
         R"(^\s+(?:static\s+inline\s+)?(?:_Noreturn\s+)?[A-Za-z_][\w\s\*]*?\b(dos64_\w+)\s*\()");
     std::set<std::string> names;
-    std::istringstream    lines(read(DOS64_HEADER));
     std::smatch           match;
 
-    for(std::string line; std::getline(lines, line);)
+    for(const char *header : {DOS64_HEADER, DOS64_TLS_HEADER})
     {
-        const auto first = line.find_first_not_of(" \t");
+        std::istringstream lines(read(header));
 
-        if(first == std::string::npos || line[first] == '#' || line.compare(first, 2, "//") == 0 ||
-           line[first] == '*' || line.compare(first, 2, "/*") == 0)
-            continue;
+        for(std::string line; std::getline(lines, line);)
+        {
+            const auto first = line.find_first_not_of(" \t");
 
-        if(std::regex_search(line, match, declaration)) names.insert(match[1]);
+            if(first == std::string::npos || line[first] == '#' || line.compare(first, 2, "//") == 0 ||
+               line[first] == '*' || line.compare(first, 2, "/*") == 0)
+                continue;
+
+            if(std::regex_search(line, match, declaration)) names.insert(match[1]);
+        }
     }
 
     return names;
@@ -128,6 +132,8 @@ TEST(SdkReference, FindsTheHeaderFunctions)
     EXPECT_TRUE(functions.count("dos64_open"));
     EXPECT_TRUE(functions.count("dos64_syscall"));
     EXPECT_TRUE(functions.count("dos64_exit"));
+    EXPECT_TRUE(functions.count("dos64_tls_connect"));
+    EXPECT_TRUE(functions.count("dos64_tls_ca_file"));
 }
 
 TEST(SdkReference, EveryFunctionHasAnEntryOrIsPending)
@@ -142,13 +148,13 @@ TEST(SdkReference, EveryFunctionHasAnEntryOrIsPending)
 
     for(const auto &name : waiting)
     {
-        EXPECT_TRUE(functions.count(name)) << name << " in pending.txt is not a function of <dos64/dos64.h>";
+        EXPECT_TRUE(functions.count(name)) << name << " in pending.txt is not a function of the SDK's headers";
         EXPECT_FALSE(entries.count(name)) << name << " has an entry: take it out of pending.txt";
     }
 
     for(const auto &name : entries)
     {
-        EXPECT_TRUE(functions.count(name)) << "the entry " << name << " is not a function of <dos64/dos64.h>";
+        EXPECT_TRUE(functions.count(name)) << "the entry " << name << " is not a function of the SDK's headers";
         EXPECT_EQ(entries.count(name), 1u) << name << " has more than one entry";
     }
 }

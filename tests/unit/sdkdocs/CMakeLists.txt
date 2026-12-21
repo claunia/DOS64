@@ -16,10 +16,11 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# The SDK's reference against <dos64/dos64.h>: every function has its entry in docs/sdk or is listed as pending, and
-# no entry names a function the header does not have (D273).
+# The SDK's reference against <dos64/dos64.h> and <dos64/tls.h>: every function has its entry in docs/sdk or is listed
+# as pending, and no entry names a function the headers do not have (D273).
 
 dos64_add_unit_test(sdk_reference_tests SOURCES sdk_reference_tests.cpp)
 target_compile_definitions(sdk_reference_tests PRIVATE
     "DOS64_HEADER=\"${PROJECT_SOURCE_DIR}/sdk/libdos64/include/dos64/dos64.h\""
+    "DOS64_TLS_HEADER=\"${PROJECT_SOURCE_DIR}/sdk/tls/include/dos64/tls.h\""
     "DOS64_SDK_DOCS=\"${PROJECT_SOURCE_DIR}/docs/sdk\"")

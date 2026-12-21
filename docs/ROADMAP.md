@@ -1219,7 +1219,7 @@ code it describes.
   - [x] The entries for the system, hooks and multiplex services, video and system information (groups 08h to 0Bh)
   - [x] The entries for the mouse, the network, audio, the serial and parallel ports, national language support and
         the DPMI calls (groups 0Ch to 0Fh)
-  - [ ] The reference's entries for `<dos64/tls.h>`, libdos64's TLS library, checked by the same host test
+  - [x] The reference's entries for `<dos64/tls.h>`, libdos64's TLS library, checked by the same host test
   - [ ] The other libraries' chapter: zlib, Zstandard, mbedTLS and the rest of the third-party libraries the SDK
         includes, each with its header, what to link, its version and licence, and what its port to DOS64 leaves out,
         pointing to its upstream manual for its API; the SDK book documents only DOS64's own
