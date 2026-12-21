@@ -1,0 +1,118 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file tx_tests.cpp
+ * @brief Tests of RTL8XXXU.SYS's transmit path: the descriptor of a management frame, its rate and its endpoint.
+ */
+
+#include <gtest/gtest.h>
+
+#include <cstring>
+#include <vector>
+
+#include "rtl8xxxu.h"
+
+namespace
+{
+
+uint32_t le32(const uint8_t *p)
+{ return uint32_t(p[0]) | uint32_t(p[1]) << 8 | uint32_t(p[2]) << 16 | uint32_t(p[3]) << 24; }
+
+/** A probe request of @p length bytes, to everyone, with sequence number @p sequence. */
+std::vector<uint8_t> probe_request(size_t length, uint16_t sequence)
+{
+    std::vector<uint8_t> f(length, 0);
+
+    f[0] = 0x40;
+    std::memset(f.data() + 4, 0xFF, 6);
+    f[10] = 0x02;
+    std::memset(f.data() + 16, 0xFF, 6);
+    f[22] = uint8_t(sequence << 4);
+    f[23] = uint8_t(sequence >> 4);
+    return f;
+}
+
+TEST(Rtl8xxxuTx, DescriptorOfABroadcastProbeRequest)
+{
+    auto    f = probe_request(60, 5);
+    uint8_t d[RTL8XXXU_TX_DESCRIPTOR];
+
+    ASSERT_EQ(rtl8xxxu_tx_descriptor(d, f.data(), f.size(), 0), size_t(RTL8XXXU_TX_DESCRIPTOR));
+
+    // 60 bytes after a descriptor of 32, owned by the chip, first and last segment, to a group.
+    EXPECT_EQ(le32(d + 0), 0x8D20003Cu);
+    // MAC ID 0, the management queue (0x12), 802.11b's rates (6).
+    EXPECT_EQ(le32(d + 4), 0x00061200u);
+    EXPECT_EQ(le32(d + 8), 0u);
+    // TXDW3, then the sequence number with the chip's numbering on.
+    EXPECT_EQ(d[12] | d[13] << 8, 0);
+    EXPECT_EQ(d[14] | d[15] << 8, 0x8005);
+    // The driver's rate, CCK 1 Mbit/s, and the chip's sequence numbers.
+    EXPECT_EQ(le32(d + 16), 0x00000180u);
+    EXPECT_EQ(le32(d + 20), 0u);
+    EXPECT_EQ(le32(d + 24), 0u);
+    // The 16-bit words exclusive-ored: 003C 8D20 1200 0006 8005 0180.
+    EXPECT_EQ(d[28] | d[29] << 8, 0x1E9F);
+    EXPECT_EQ(d[30] | d[31] << 8, 0);
+}
+
+TEST(Rtl8xxxuTx, UnicastAtAnotherRate)
+{
+    auto    f = probe_request(40, 0);
+    uint8_t d[RTL8XXXU_TX_DESCRIPTOR];
+
+    f[4] = 0x02;  // To one station.
+    rtl8xxxu_tx_descriptor(d, f.data(), f.size(), unsigned(rtl8xxxu_tx_rate(12)));
+
+    EXPECT_EQ(le32(d + 0), 0x8C200028u);
+    EXPECT_EQ(le32(d + 20), 4u);  // OFDM 6 Mbit/s.
+
+    // The checksum makes the words' exclusive-or 0.
+    uint16_t sum = 0;
+
+    for(int i = 0; i < 16; i++) sum ^= uint16_t(d[2 * i] | d[2 * i + 1] << 8);
+
+    EXPECT_EQ(sum, 0);
+}
+
+TEST(Rtl8xxxuTx, Rates)
+{
+    EXPECT_EQ(rtl8xxxu_tx_rate(0), 0);
+    EXPECT_EQ(rtl8xxxu_tx_rate(2), 0);
+    EXPECT_EQ(rtl8xxxu_tx_rate(11), 2);
+    EXPECT_EQ(rtl8xxxu_tx_rate(22), 3);
+    EXPECT_EQ(rtl8xxxu_tx_rate(12), 4);
+    EXPECT_EQ(rtl8xxxu_tx_rate(108), 11);
+    EXPECT_EQ(rtl8xxxu_tx_rate(13), -1);
+}
+
+TEST(Rtl8xxxuTx, EndpointsOfTheAccessCategories)
+{
+    // Voice, and management frames, by the first endpoint, whatever their number.
+    for(unsigned ntx = 1; ntx <= 3; ntx++) EXPECT_EQ(rtl8xxxu_tx_pipe(ntx, RTL8XXXU_AC_VO), 0u);
+
+    EXPECT_EQ(rtl8xxxu_tx_pipe(3, RTL8XXXU_AC_VI), 1u);
+    EXPECT_EQ(rtl8xxxu_tx_pipe(3, RTL8XXXU_AC_BE), 2u);
+    EXPECT_EQ(rtl8xxxu_tx_pipe(3, RTL8XXXU_AC_BK), 2u);
+    EXPECT_EQ(rtl8xxxu_tx_pipe(2, RTL8XXXU_AC_VI), 0u);
+    EXPECT_EQ(rtl8xxxu_tx_pipe(2, RTL8XXXU_AC_BE), 1u);
+    EXPECT_EQ(rtl8xxxu_tx_pipe(1, RTL8XXXU_AC_BK), 0u);
+}
+
+}  // namespace

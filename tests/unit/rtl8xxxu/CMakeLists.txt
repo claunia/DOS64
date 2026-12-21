@@ -17,12 +17,12 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 # Unit tests of RTL8XXXU.SYS, built from the driver's own sources: the chip's identification, its EFUSE ROM, its
-# firmware's files and header, its transmit power, the frames of a bulk IN transfer, and the scan's beacons.
+# firmware's files and header, its transmit power, the frames of a bulk IN transfer, and the descriptor of a frame sent.
 
 set(rtl8xxxu "${PROJECT_SOURCE_DIR}/drivers/net/wifi/rtl8xxxu")
 
-dos64_add_unit_test(rtl8xxxu_tests SOURCES rom_tests.cpp rx_tests.cpp scan_tests.cpp "${rtl8xxxu}/rom.c"
-                                           "${rtl8xxxu}/rx.c" "${rtl8xxxu}/scan.c" "${rtl8xxxu}/tables.c")
+dos64_add_unit_test(rtl8xxxu_tests SOURCES rom_tests.cpp rx_tests.cpp tx_tests.cpp "${rtl8xxxu}/rom.c"
+                                           "${rtl8xxxu}/rx.c" "${rtl8xxxu}/tables.c" "${rtl8xxxu}/tx.c")
 target_include_directories(rtl8xxxu_tests PRIVATE "${rtl8xxxu}")
 target_compile_definitions(rtl8xxxu_tests
                            PRIVATE RTLWIFI_DIR="${PROJECT_SOURCE_DIR}/third_party/linux-firmware/rtlwifi")

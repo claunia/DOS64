@@ -21,25 +21,26 @@
  */
 /**
  * @file rtl8xxxu.c
- * @brief RTL8XXXU.SYS: Realtek's RTL8188CUS and RTL8192CU USB Wi-Fi adapters, brought up to receiving 802.11 frames.
+ * @brief RTL8XXXU.SYS: Realtek's RTL8188CUS and RTL8192CU USB Wi-Fi adapters, Wi-Fi devices of the kernel's 802.11
+ * layer.
  *
  * Ported from OpenBSD's urtwn(4) and rtwn (if_urtwn.c 1.115, rtwn.c 1.63, r92creg.h 1.32, ISC license, by Damien
  * Bergamini, Kevin Lo, Stefan Sperling and Nathanial Sloss) to DOS64's driver interface, for the RTL8188C and RTL8192C
  * on USB only: the chip's identification, its EFUSE ROM, powering it on, the LLT, DMA, MAC, baseband and RF set-up,
  * the 8051's firmware from linux-firmware, the receive filter, EDCA, the CAM, IQ and LC calibration, the PA bias, and
- * setting a 20 MHz channel are rtwn's and urtwn's, in the order rtwn_init() runs them. Linux's rtl8xxxu and rtlwifi
- * are GPL-2.0-only, and were not used.
+ * setting a 20 MHz channel are rtwn's and urtwn's, in the order rtwn_init() runs them, and sending a management frame
+ * is urtwn_tx()'s (tx.c). Linux's rtl8xxxu and rtlwifi are GPL-2.0-only, and were not used.
  *
- * This first stage stops at receiving: there is no 802.11 layer in DOS64 yet, so the adapter is no network interface.
- * The bulk IN endpoint is listened to from the start, each transfer copied into a ring in the interrupt and its frames
- * taken out in deferred work (rx.c). The filter takes every frame, and the driver goes through channels 1 to 13, a
- * second on each, logging each network it hears in a beacon or probe response (scan.c, which is to move into the 802.11
- * layer), then stays on the channel where it heard the most beacons. Each step of the bring-up is logged, with the
- * registers that tell how it went, so that the log of one run shows where it stops.
+ * Once brought up, each adapter is a Wi-Fi device of the kernel's 802.11 layer (driver ABI 15, D289): the layer scans
+ * with it, tuning its channels, setting its receive filter and sending probe requests through it, and the driver hands
+ * it every frame received. The bulk IN endpoint is listened to from the start, each transfer copied into a ring in the
+ * interrupt and its frames taken out in deferred work (rx.c). A frame sent goes in one bulk OUT transfer, after its
+ * descriptor, by the endpoint of the management queue. Each step of the bring-up is logged, with the registers that
+ * tell how it went, so that the log of one run shows where it stops; so are the first frames received and sent.
  *
- * Left out: the RTL8188E, RTL8188F, RTL8192E and RTL8723A, the PCI chips, transmitting, the firmware's commands, rate
- * adaptation, keys and hardware encryption, 40 MHz channels, the LEDs, the periodic temperature calibration, and
- * powering the chip off when the driver lets it go.
+ * Left out: the RTL8188E, RTL8188F, RTL8192E and RTL8723A, the PCI chips, data frames and the receive filter of a
+ * network joined, the firmware's commands, rate adaptation, keys and hardware encryption, 40 MHz channels, the LEDs,
+ * the periodic temperature calibration, and powering the chip off when the driver lets it go.
  */
 
 #include <dos64/driver.h>
@@ -47,17 +48,18 @@
 #include <string.h>
 
 #include "rtl8xxxu.h"
-#include "scan.h"
 #include "tables.h"
 
 #define DEVICES_MAX  4
 #define RX_SLOTS     8
 #define RX_SIZE      16384  ///< urtwn's URTWN_RXBUFSZ.
 #define RX_SIZE_USB1 4096   ///< What a full-speed controller can listen with: without the chip's aggregation then.
-#define DWELL        1000   ///< Milliseconds on each channel of the scan: beacons come some 100 ms apart.
 #define FIRMWARE_MAX (64 * 1024)
-#define FRAMES_SHOWN 8  ///< The first frames received go in the log.
-#define ERRORS_SHOWN 8  ///< And the first transfers that fail.
+#define FRAMES_SHOWN 8                                ///< The first frames received go in the log.
+#define ERRORS_SHOWN 8                                ///< And the first transfers that fail.
+#define SENT_SHOWN   32                               ///< And the first frames sent.
+#define TX_SIZE      (RTL8XXXU_TX_DESCRIPTOR + 2346)  ///< A descriptor and the longest 802.11 frame.
+#define TX_TIMEOUT   1000                             ///< Milliseconds a frame sent may take.
 
 /// The chips' vendor request, to read and write registers.
 #define R92C_REQ_REGS          0x05
@@ -185,6 +187,8 @@ typedef struct
     uint32_t          rf_chnlbw[R92C_MAX_CHAINS];
     struct r92c_rom   rom;
     uint8_t           in;
+    uint8_t           out[3];  ///< The bulk OUT endpoints, as the device lists them: by priority, the highest first.
+    uint16_t          out_max_packet[3];
     uint8_t           channel;
 
     // Failures: a transfer that did not go through, and the device gone.
@@ -205,13 +209,15 @@ typedef struct
     rtl8xxxu_rx_stats stats;
     unsigned          frames_shown;
 
-    // The scan.
-    wifi_scan scan;
-    int       timer;
-    bool      ticking;
+    // The kernel's 802.11 layer: the device it drives, and the frames it sends.
+    dos64_wifi_device wifi;
+    bool              registered;
+    uint8_t          *tx;
+    bool              sending;
+    uint32_t          sent, send_failures;
 } rtl8xxxu;
 
-/// The devices, by slot: a listen's, a timer's and deferred work's context is its slot, which empties as it goes.
+/// The devices, by slot: a listen's and deferred work's context is its slot, which empties as it goes.
 static rtl8xxxu *volatile devices[DEVICES_MAX];
 
 static bool quiet;
@@ -1594,6 +1600,7 @@ static rtl8xxxu *enter(void *slot)
 
 static void destroy(rtl8xxxu *r)
 {
+    dos64k_free(r->tx);
     dos64k_free(r->rx);
     dos64k_free(r);
 }
@@ -1690,11 +1697,28 @@ static bool start_rx(rtl8xxxu *r, void *slot)
     return false;
 }
 
-/// The scan: through channels 1 to 13, DWELL milliseconds each, the networks heard logged, then the busiest channel.
-/// What is the chip's here, the receive filter and the channel; the rest, scan.c, is to move into the 802.11 layer.
+/// The kernel's 802.11 layer: what it asks of the device, and what the device hears.
+
+/** The channels of 2.4 GHz: 12 to 14 passive, as not every country has them, until a beacon there is heard. */
+static const dos64_wifi_channel channels[] = {
+    {2412,  1,                          0},
+    {2417,  2,                          0},
+    {2422,  3,                          0},
+    {2427,  4,                          0},
+    {2432,  5,                          0},
+    {2437,  6,                          0},
+    {2442,  7,                          0},
+    {2447,  8,                          0},
+    {2452,  9,                          0},
+    {2457, 10,                          0},
+    {2462, 11,                          0},
+    {2467, 12, DOS64_WIFI_CHANNEL_PASSIVE},
+    {2472, 13, DOS64_WIFI_CHANNEL_PASSIVE},
+    {2484, 14, DOS64_WIFI_CHANNEL_PASSIVE},
+};
 
 /** Lets every frame in, from any BSSID, as OpenBSD's rtwn_newstate() does for a scan, and its monitor mode. */
-static void scan_filter(rtl8xxxu *r)
+static void filter_all(rtl8xxxu *r)
 {
     // Any BSSID; the gain for scanning.
     write_4(r, R92C_RCR, read_4(r, R92C_RCR) & ~(R92C_RCR_CBSSID_DATA | R92C_RCR_CBSSID_BCN));
@@ -1702,7 +1726,7 @@ static void scan_filter(rtl8xxxu *r)
     for(unsigned i = 0; i < R92C_MAX_CHAINS; i++)
         bb_write(r, R92C_OFDM0_AGCCORE1(i), RW(bb_read(r, R92C_OFDM0_AGCCORE1(i)), R92C_OFDM0_AGCCORE1_GAIN, 0x20));
 
-    // Pause the AC transmit queues.
+    // Pause the AC transmit queues: the management queue, which probe requests go by, is not paused.
     write_1(r, R92C_TXPAUSE,
             read_1(r, R92C_TXPAUSE) | R92C_TXPAUSE_AC_VO | R92C_TXPAUSE_AC_VI | R92C_TXPAUSE_AC_BE |
                 R92C_TXPAUSE_AC_BK);
@@ -1716,29 +1740,90 @@ static void scan_filter(rtl8xxxu *r)
           read_2(r, R92C_RXFLTMAP0), read_2(r, R92C_RXFLTMAP1), read_2(r, R92C_RXFLTMAP2));
 }
 
-static void show_network(rtl8xxxu *r, const wifi_network *n, bool summary)
+/** The layer's calls take the device as deferred work does, so that unplugging it meanwhile does not free it. */
+static int wifi_set_channel(void *context, const dos64_wifi_channel *channel)
 {
-    char ssid[40], signal[16] = "signal unknown";
+    rtl8xxxu *r = context;
 
-    wifi_printable_ssid(n, ssid, sizeof(ssid));
+    if(r->dead || r->gone) return -DOS64_E_NOT_READY;
 
-    if(n->rssi_known) dos64k_format(signal, sizeof(signal), "%d dBm", n->rssi);
+    if(channel->number < 1 || channel->number > 14) return -DOS64_E_INVALID_PARAMETER;
 
-    const uint8_t *b = n->bssid;
+    r->busy++;
+    set_chan(r, channel->number);
 
-    if(summary)
-        trace(r, "  %02X:%02X:%02X:%02X:%02X:%02X channel %2u, %s, %s, %u beacons: \"%s\"", b[0], b[1], b[2], b[3],
-              b[4], b[5], n->channel, signal, wifi_security_name(n->security), n->beacons, ssid);
+    int result = r->failed ? -DOS64_E_NOT_READY : 0;
+
+    leave(r);
+    return result;
+}
+
+static int wifi_set_filter(void *context, unsigned filter, const uint8_t bssid[6])
+{
+    rtl8xxxu *r = context;
+
+    (void)bssid;
+
+    if(filter != DOS64_WIFI_FILTER_ALL) return -DOS64_E_NOT_SUPPORTED;
+
+    if(r->dead || r->gone) return -DOS64_E_NOT_READY;
+
+    r->busy++;
+    filter_all(r);
+
+    int result = r->failed ? -DOS64_E_NOT_READY : 0;
+
+    leave(r);
+    return result;
+}
+
+/** Sends a frame in one bulk OUT transfer, after its descriptor, by the management queue's endpoint. */
+static int wifi_transmit(void *context, const void *frame, size_t length, unsigned rate)
+{
+    rtl8xxxu *r     = context;
+    int       index = rtl8xxxu_tx_rate(rate);
+
+    if(length < 24 || RTL8XXXU_TX_DESCRIPTOR + length > TX_SIZE || index < 0) return -DOS64_E_INVALID_PARAMETER;
+
+    if(r->dead || r->gone || r->sending) return -DOS64_E_NOT_READY;
+
+    r->busy++;
+    r->sending = true;
+
+    rtl8xxxu_tx_descriptor(r->tx, frame, length, (unsigned)index);
+    memcpy(r->tx + RTL8XXXU_TX_DESCRIPTOR, frame, length);
+
+    unsigned pipe     = rtl8xxxu_tx_pipe(r->ntx, RTL8XXXU_AC_VO);
+    uint32_t transfer = (uint32_t)(RTL8XXXU_TX_DESCRIPTOR + length);
+    int      got      = dos64k_usb_transfer(r->usb, r->out[pipe], r->tx, transfer, TX_TIMEOUT);
+
+    // A transfer that fills its last USB packet is ended by one of no bytes, as OpenBSD's USBD_FORCE_SHORT_XFER does.
+    if(got == (int)transfer && r->out_max_packet[pipe] && transfer % r->out_max_packet[pipe] == 0)
+        got = dos64k_usb_transfer(r->usb, r->out[pipe], r->tx, 0, TX_TIMEOUT) == 0 ? (int)transfer : -1;
+
+    const uint8_t *f  = frame;
+    bool           ok = got == (int)transfer;
+
+    if(ok)
+        r->sent++;
     else
-        say(r, "network \"%s\", %02X:%02X:%02X:%02X:%02X:%02X, channel %u (%u MHz), %s, %s", ssid, b[0], b[1], b[2],
-            b[3], b[4], b[5], n->channel, wifi_channel_mhz(n->channel), signal, wifi_security_name(n->security));
+        r->send_failures++;
+
+    if(r->sent + r->send_failures <= SENT_SHOWN || (!ok && r->send_failures % 100 == 0))
+        trace(r,
+              "sent a frame of type %u subtype %u, %zu bytes, to %02X:%02X:%02X:%02X:%02X:%02X on channel %u at rate "
+              "%d, by bulk OUT endpoint %02X: %s (%d)",
+              (f[0] >> 2) & 3, f[0] >> 4, length, f[4], f[5], f[6], f[7], f[8], f[9], r->channel, index, r->out[pipe],
+              ok ? "done" : "failed", got);
+
+    r->sending = false;
+    leave(r);
+    return ok ? 0 : -DOS64_E_WRITE_FAULT;
 }
 
 static void frame_received(void *context, const rtl8xxxu_rx_frame *f)
 {
     rtl8xxxu *r = context;
-
-    r->scan.dwell_frames++;
 
     if(r->frames_shown < FRAMES_SHOWN)
     {
@@ -1758,84 +1843,48 @@ static void frame_received(void *context, const rtl8xxxu_rx_frame *f)
                   f->length, (p[0] >> 2) & 3, p[0] >> 4, f->rate, f->ht ? " (HT)" : "");
     }
 
-    int index = wifi_scan_add(&r->scan, f->frame, f->length, f->rssi_known, f->rssi);
-
-    if(index >= 0) show_network(r, &r->scan.networks[index], false);
+    if(r->registered)
+        dos64k_wifi_receive(&r->wifi, f->frame, f->length, f->rssi_known ? f->rssi : DOS64_WIFI_NO_SIGNAL,
+                            r->channel >= 1 && r->channel <= 14 ? channels[r->channel - 1].mhz : 0);
 }
 
-static void scan_tick(void *slot)
+/** Makes the adapter a Wi-Fi device of the kernel's, which tunes it and scans with it from then on. */
+static bool start_wifi(rtl8xxxu *r)
 {
-    rtl8xxxu *r = enter(slot);
+    r->tx = dos64k_alloc(TX_SIZE);
 
-    if(!r) return;
-
-    // A tick while the last one waits on the device is not taken.
-    if(r->ticking || r->dead || r->scan.done)
+    if(!r->tx)
     {
-        leave(r);
-        return;
-    }
-
-    r->ticking = true;
-
-    trace(r, "channel %u: %u frames, %u beacons and probe responses", r->scan.channel, r->scan.dwell_frames,
-          r->scan.dwell_beacons);
-
-    uint8_t next = wifi_scan_next(&r->scan);
-
-    if(next)
-        set_chan(r, next);
-    else
-    {
-        dos64k_timer_remove(r->timer);
-        r->timer = -1;
-
-        uint8_t best = wifi_scan_best_channel(&r->scan);
-
-        set_chan(r, best ? best : 1);
-
-        if(best)
-            say(r, "%u networks heard; staying on channel %u (%u MHz), with %u of their beacons", r->scan.count, best,
-                wifi_channel_mhz(best), r->scan.channel_beacons[best]);
-        else
-            say(r, "no network heard; staying on channel 1");
-
-        for(unsigned i = 0; i < r->scan.count; i++) show_network(r, &r->scan.networks[i], true);
-
-        trace(r,
-              "received %u transfers, %u frames; dropped %u with a bad FCS, %u with a bad ICV, %u too short; %u "
-              "transfers cut short, %u empty, %u lost for want of room",
-              r->stats.transfers, r->stats.frames, r->stats.crc_errors, r->stats.icv_errors, r->stats.too_short,
-              r->stats.truncated, r->stats.empty, r->rx_overruns);
-    }
-
-    if(r->failed && r->timer >= 0)
-    {
-        trace(r, "the device does not answer: the scan stops");
-        dos64k_timer_remove(r->timer);
-        r->timer     = -1;
-        r->scan.done = true;
-    }
-
-    r->ticking = false;
-    leave(r);
-}
-
-static bool start_scan(rtl8xxxu *r, void *slot)
-{
-    scan_filter(r);
-    wifi_scan_start(&r->scan, 1, 13);
-    set_chan(r, r->scan.channel);
-
-    r->timer = dos64k_timer_add(DWELL, scan_tick, slot);
-
-    if(r->timer < 0)
-    {
-        say(r, "no timer for its scan (%d)", r->timer);
+        say(r, "no memory for its transmit buffer");
         return false;
     }
 
-    say(r, "listening on channels 1 to 13, %u ms each", DWELL);
+    r->wifi.size          = sizeof(r->wifi);
+    r->wifi.driver        = "RTL8XXXU";
+    r->wifi.context       = r;
+    r->wifi.channel_count = sizeof(channels) / sizeof(channels[0]);
+    r->wifi.channels      = channels;
+    r->wifi.set_channel   = wifi_set_channel;
+    r->wifi.set_filter    = wifi_set_filter;
+    r->wifi.transmit      = wifi_transmit;
+    memcpy(r->wifi.mac, r->rom.macaddr, 6);
+
+    // Registered before the layer's first calls, which it makes as it registers: frames go to it from then on.
+    r->registered = true;
+
+    int index = dos64k_wifi_register(&r->wifi);
+
+    if(index < 0)
+    {
+        r->registered = false;
+        say(r, "the kernel does not take it as a Wi-Fi device (error %d)", -index);
+        return false;
+    }
+
+    say(r, "Wi-Fi device %s; %u bulk OUT endpoints, management frames by %02X", r->wifi.name, r->ntx,
+        r->out[rtl8xxxu_tx_pipe(r->ntx, RTL8XXXU_AC_VO)]);
+    trace(r, "received so far: %u transfers, %u frames; dropped %u with a bad FCS, %u with a bad ICV, %u too short",
+          r->stats.transfers, r->stats.frames, r->stats.crc_errors, r->stats.icv_errors, r->stats.too_short);
     return !r->failed;
 }
 
@@ -1983,7 +2032,7 @@ static bool bring_up(rtl8xxxu *r, void *slot)
 
     trace(r, "on channel 1: RF CHNLBW %05X, CR %04X", rf_read(r, 0, R92C_RF_CHNLBW), read_2(r, R92C_CR));
 
-    return start_rx(r, slot) && start_scan(r, slot);
+    return start_rx(r, slot) && start_wifi(r);
 }
 
 /// The USB driver.
@@ -2005,8 +2054,10 @@ static bool rtl8xxxu_probe(void *context, dos64_usb_device *usb, const dos64_usb
     if(!id) return false;
 
     // The bulk IN endpoint the frames come in by, and the bulk OUT endpoints, up to 3.
-    const dos64_usb_endpoint *in  = NULL;
-    unsigned                  ntx = 0;
+    const dos64_usb_endpoint *in                = NULL;
+    unsigned                  ntx               = 0;
+    uint8_t                   out[3]            = {0};
+    uint16_t                  out_max_packet[3] = {0};
 
     for(unsigned e = 0; e < interface->endpoint_count && e < 8; e++)
     {
@@ -2018,8 +2069,12 @@ static bool rtl8xxxu_probe(void *context, dos64_usb_device *usb, const dos64_usb
         {
             if(!in) in = ep;
         }
-        else
-            ntx++;
+        else if(ntx++ < 3)
+        {
+            // In the device's order, which is the queues' priority's, as urtwn_open_pipes() takes them.
+            out[ntx - 1]            = ep->address;
+            out_max_packet[ntx - 1] = ep->max_packet;
+        }
     }
 
     int slot = -1;
@@ -2038,7 +2093,8 @@ static bool rtl8xxxu_probe(void *context, dos64_usb_device *usb, const dos64_usb
     r->usb     = usb;
     r->product = id->name;
     r->ntx     = ntx;
-    r->timer   = -1;
+    memcpy(r->out, out, sizeof(out));
+    memcpy(r->out_max_packet, out_max_packet, sizeof(out_max_packet));
 
     for(size_t i = 0; i + 1 < sizeof(r->name) && interface->name[i]; i++) r->name[i] = interface->name[i];
 
@@ -2070,9 +2126,9 @@ static bool rtl8xxxu_probe(void *context, dos64_usb_device *usb, const dos64_usb
     {
         r->listening = false;
 
-        if(r->timer >= 0) dos64k_timer_remove(r->timer);
+        if(r->registered) dos64k_wifi_unregister(&r->wifi);
 
-        r->timer = -1;
+        r->registered = false;
         say(r, "not started: unplug it and plug it in again to try again");
     }
 
@@ -2094,10 +2150,11 @@ static void rtl8xxxu_disconnect(void *context, dos64_usb_device *usb)
         r->gone      = true;
         r->listening = false;
 
-        if(r->timer >= 0) dos64k_timer_remove(r->timer);
+        // The layer calls the device no more once this returns.
+        if(r->registered) dos64k_wifi_unregister(&r->wifi);
 
-        r->timer = -1;
-        say(r, "unplugged");
+        r->registered = false;
+        say(r, "unplugged; sent %u frames, %u failed; received %u frames", r->sent, r->send_failures, r->stats.frames);
 
         // Freed now, or when the deferred work that uses it ends.
         r->dead = true;
@@ -2123,10 +2180,10 @@ static bool has_quiet(const char *arguments)
 /** Registers with the USB core and stays loaded: adapters are taken as they are plugged in, now or later. */
 int DriverEntry(const dos64_driver_info *info)
 {
-    // ABI 14 brought dos64k_vformat().
-    if(info->abi < 14)
+    // ABI 15 brought the kernel's 802.11 layer.
+    if(info->abi < 15)
     {
-        dos64k_print("RTL8XXXU.SYS: needs a DOS64 kernel of driver ABI 14 or later; this one is of ABI %u", info->abi);
+        dos64k_print("RTL8XXXU.SYS: needs a DOS64 kernel of driver ABI 15 or later; this one is of ABI %u", info->abi);
         return -DOS64_E_NOT_SUPPORTED;
     }
 

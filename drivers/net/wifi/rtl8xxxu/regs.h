@@ -23,8 +23,9 @@
  *
  * Ported from OpenBSD's r92creg.h (1.32, ISC license, by Damien Bergamini and Stefan Sperling): its MAC, baseband,
  * USB and RF (6052) registers and their bits for the RTL8188C and RTL8192C, the EFUSE ROM's layout, the firmware's
- * header and the receive descriptor and PHY status. The RTL8188E, RTL8188F, RTL8192E and RTL8723A's registers, the
- * PCI chips' interrupts and descriptors, the transmit descriptors and the firmware's commands are left out.
+ * header, the receive descriptor and PHY status, and the USB transmit descriptor and its bits (with if_urtwn.c's
+ * checksum's place). The RTL8188E, RTL8188F, RTL8192E and RTL8723A's registers, the PCI chips' interrupts and
+ * descriptors, and the firmware's commands are left out.
  */
 
 #ifndef RTL8XXXU_REGS_H
@@ -1085,5 +1086,68 @@ struct r92c_rx_desc_usb
 #define R92C_RXDW3_RATE_S 0
 #define R92C_RXDW3_HT     0x00000040
 #define R92C_RXDW3_HTC    0x00000400
+
+/* Tx MAC descriptor, on USB. */
+struct r92c_tx_desc_usb
+{
+    uint32_t txdw0;
+    uint32_t txdw1;
+    uint32_t txdw2;
+    uint16_t txdw3;
+    uint16_t txdseq;
+    uint32_t txdw4;
+    uint32_t txdw5;
+    uint32_t txdw6;
+    uint16_t txdsum;
+    uint16_t pad;
+};
+
+/* if_urtwn.c's: the 16-bit words the checksum covers, and where it goes. */
+#define R92C_TXDESC_SUMSIZE   32
+#define R92C_TXDESC_SUMOFFSET 14
+
+#define R92C_TXDW0_PKTLEN_M 0x0000ffff
+#define R92C_TXDW0_PKTLEN_S 0
+#define R92C_TXDW0_OFFSET_M 0x00ff0000
+#define R92C_TXDW0_OFFSET_S 16
+#define R92C_TXDW0_BMCAST   0x01000000
+#define R92C_TXDW0_LSG      0x04000000
+#define R92C_TXDW0_FSG      0x08000000
+#define R92C_TXDW0_OWN      0x80000000
+
+#define R92C_TXDW1_MACID_M     0x0000001f
+#define R92C_TXDW1_MACID_S     0
+#define R92C_TXDW1_AGGEN       0x00000020
+#define R92C_TXDW1_AGGBK       0x00000040
+#define R92C_TXDW1_QSEL_M      0x00001f00
+#define R92C_TXDW1_QSEL_S      8
+#define R92C_TXDW1_QSEL_BE     0x00
+#define R92C_TXDW1_QSEL_BK     0x02
+#define R92C_TXDW1_QSEL_VI     0x05
+#define R92C_TXDW1_QSEL_VO     0x07
+#define R92C_TXDW1_QSEL_BEACON 0x10
+#define R92C_TXDW1_QSEL_HIGH   0x11
+#define R92C_TXDW1_QSEL_MGNT   0x12
+#define R92C_TXDW1_QSEL_CMD    0x13
+#define R92C_TXDW1_RAID_M      0x000f0000
+#define R92C_TXDW1_RAID_S      16
+
+#define R92C_TXDW3_HWSEQEN 0x8000
+
+#define R92C_TXDW4_RTSRATE_M 0x0000001f
+#define R92C_TXDW4_RTSRATE_S 0
+#define R92C_TXDW4_QOS       0x00000040
+#define R92C_TXDW4_HWSEQ     0x00000080
+#define R92C_TXDW4_DRVRATE   0x00000100
+
+#define R92C_TXDW5_DATARATE_M 0x0000003f
+#define R92C_TXDW5_DATARATE_S 0
+
+/* Rate adaptation modes. */
+#define R92C_RAID_11GN 1
+#define R92C_RAID_11N  3
+#define R92C_RAID_11BG 4
+#define R92C_RAID_11G  5 /* "pure" 11g */
+#define R92C_RAID_11B  6
 
 #endif  // RTL8XXXU_REGS_H

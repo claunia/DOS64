@@ -22,7 +22,8 @@
 /**
  * @file rtl8xxxu.h
  * @brief RTL8XXXU.SYS's logic that needs no device, which the host's unit tests compile: the chip's identification,
- * its EFUSE ROM, its firmware's file and header, its transmit power, and the frames of a bulk IN transfer.
+ * its EFUSE ROM, its firmware's file and header, its transmit power, the frames of a bulk IN transfer, and the
+ * descriptor of a frame sent.
  *
  * Ported from OpenBSD's rtwn.c (1.63) and if_urtwn.c (1.115), ISC license, by Damien Bergamini, Kevin Lo, Stefan
  * Sperling and Nathanial Sloss, for the RTL8188C and RTL8192C on USB only.
@@ -151,6 +152,35 @@ extern "C"
 
     /** The signal of a frame at @p rate in dBm from its PHY status, as rtwn_get_rssi() reckons it for the RTL8192C. */
     int8_t rtl8xxxu_rssi(uint8_t rate, const uint8_t *phy_status, bool cck_high_power);
+
+/// Transmitting (tx.c): the descriptor before each frame, in the same bulk OUT transfer.
+#define RTL8XXXU_TX_DESCRIPTOR 32  ///< sizeof(struct r92c_tx_desc_usb).
+
+/// The access categories, as OpenBSD's EDCA_AC_* number them.
+#define RTL8XXXU_AC_BE 0
+#define RTL8XXXU_AC_BK 1
+#define RTL8XXXU_AC_VI 2
+#define RTL8XXXU_AC_VO 3
+
+    /**
+     * The descriptor's DATARATE index of @p rate, in 500 kbit/s: 0 to 3 for CCK's, 4 to 11 for OFDM's; with 0, CCK's
+     * 1 Mbit/s. -1 for a rate the chip does not send a frame at without HT.
+     */
+    int rtl8xxxu_tx_rate(unsigned rate);
+
+    /**
+     * Fills the RTL8XXXU_TX_DESCRIPTOR bytes at @p descriptor for a management frame of @p length bytes, of 24 or more,
+     * at the rate of index @p rate_index, as urtwn_tx_fill_desc() does for the frames that are not unicast data: the
+     * management queue, the chip's sequence numbers, no acknowledgement for a group address; and its checksum, as
+     * urtwn_tx() reckons it. Returns RTL8XXXU_TX_DESCRIPTOR.
+     */
+    size_t rtl8xxxu_tx_descriptor(uint8_t *descriptor, const uint8_t *frame, size_t length, unsigned rate_index);
+
+    /**
+     * The bulk OUT endpoint, from 0 for the first, of the @p ntx the chip has, that access category @p ac goes by, as
+     * urtwn_open_pipes() maps them: voice, and management frames, by the first.
+     */
+    unsigned rtl8xxxu_tx_pipe(unsigned ntx, unsigned ac);
 
 #ifdef __cplusplus
 }
