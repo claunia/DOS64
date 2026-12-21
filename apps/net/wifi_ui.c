@@ -140,7 +140,8 @@ static void message(const char *title, const char *text, bool error)
 /** Reads the connection and the networks heard, and makes the list's lines. */
 static void refresh(wifi_view *v)
 {
-    uint8_t lit = tui_line(&screen, 0xDB), unlit = tui_line(&screen, 0xB0);
+    // Small squares and dots: whole blocks would join the bars of the lines above and below into one shape.
+    uint8_t lit = tui_line(&screen, 0xFE), unlit = tui_line(&screen, 0xFA);
 
     v->joined  = wifi_joined(v->index, &v->state);
     v->address = v->joined ? wifi_address(&v->state) : 0;
@@ -365,6 +366,14 @@ static int run_list(wifi_view *v, int *selected, int *top)
 
     int r = tui_dialog_run(&screen, &dialog);
 
+    // The windows a choice opens, the passphrase's, the join's and the messages, open over the list, not over the
+    // console the dialog put back.
+    if(r != ID_CANCEL && r != TUI_DIALOG_ESCAPE)
+    {
+        tui_dialog_draw(&screen, &dialog);
+        tui_flush(&screen);
+    }
+
     v->list   = NULL;
     *selected = controls[2].selected;
     *top      = controls[2].top;
@@ -488,6 +497,7 @@ static wifi_phase follow_join(wifi_view *v, wifi_joining *join, const char *name
     }
 
     tui_dialog_hide(&screen, &dialog, saved);
+    tui_status(&screen, "&Enter=Choose  &Esc=Cancel");
     return phase;
 }
 
