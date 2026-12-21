@@ -31,25 +31,34 @@
 #include "config/config.h"
 #include "config/setup.h"
 
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
 
-/** Whether a markup tag starts at @p at: [, maybe /, letters, maybe = and letters and hyphens, then ]. */
+/** Whether a markup tag starts at @p at: [, maybe /, one of DOSBox's tags, maybe = and a value, then ]. */
 static bool markup(const std::string &text, size_t at)
 {
-    size_t i = at + 1;
+    // DOSBox's tags (its ansi_code_markup.cpp); the first four take a value.
+    static const char *const tags[] = {"color", "bgcolor", "erasel", "erases", "i",       "b",    "u",
+                                       "s",     "blink",   "dim",    "hidden", "inverse", "reset"};
+    size_t                   i      = at + 1;
 
     if(i < text.size() && text[i] == '/') i++;
 
-    size_t letters = i;
+    std::string name;
 
-    while(i < text.size() && text[i] >= 'a' && text[i] <= 'z') i++;
+    for(; i < text.size() && std::isalpha((unsigned char)text[i]); i++)
+        name += (char)std::tolower((unsigned char)text[i]);
 
-    if(i == letters) return false;
+    size_t tag = 0;
 
-    if(i < text.size() && text[i] == '=')
-        for(i++; i < text.size() && ((text[i] >= 'a' && text[i] <= 'z') || text[i] == '-');) i++;
+    while(tag < sizeof(tags) / sizeof(tags[0]) && name != tags[tag]) tag++;
+
+    if(tag == sizeof(tags) / sizeof(tags[0])) return false;
+
+    if(tag < 4 && i < text.size() && text[i] == '=')
+        for(i++; i < text.size() && (std::isalpha((unsigned char)text[i]) || text[i] == '-');) i++;
 
     return i < text.size() && text[i] == ']';
 }
@@ -63,7 +72,7 @@ static std::string plain(const std::string &text)
     {
         unsigned char c = (unsigned char)text[i];
 
-        // DOSBox's markup, a tag of letters, as [reset], [/bold] or [color=light-green].
+        // DOSBox's markup, as [reset], [/b] or [color=light-green]; other brackets, as [serial], stay.
         if(c == '[' && markup(text, i))
         {
             i = text.find(']', i);

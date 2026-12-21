@@ -52,8 +52,8 @@ DOS programs get a Sound Blaster 16 (BLASTER=A220 I7 D1 H5 T6), an OPL3
 (AdLib) at 388h, a PC speaker and an MPU-401 MIDI port at 330h, all heard
 on DOS64's sound card: load its driver (<HDA.SYS> or <AC97.SYS>) and set
 the volumes with <MIXER>. MIDI music is played by FluidSynth with the
-GeneralUser GS sound font; other .SF2 sound fonts can be copied into
-\DOS64\VDM\SOUNDFONTS and named with soundfont = in [fluidsynth]. MIXER's
+GeneralUser GS sound font; other .SF2 and .SF3 sound fonts can be copied
+into \DOS64\VDM\SOUNDFONTS and named with soundfont = in [fluidsynth]. MIXER's
 VDM tab changes the sound cards for every program.
 
 CD audio:
@@ -81,8 +81,11 @@ VDM.INI:
 VDM.INI is in DOSBox Staging's format: [section] lines, then name = value
 lines; # and ; start comments. What it does not give takes DOSBox
 Staging's default. The settings most often changed:
-  [dosbox]    machine = svga_s3   The video adapter: hercules, cga,
-                                  tandy, pcjr, ega, vga, svga_s3 and more.
+  [dosbox]    machine = svga_s3   The video adapter: hercules, cga_mono,
+                                  cga, pcjr, tandy, ega, svga_s3,
+                                  svga_et3000, svga_et4000, svga_paradise
+                                  (the closest to IBM's VGA), vesa_nolfb or
+                                  vesa_oldvbe.
               memsize = 16        Megabytes of memory.
   [cpu]       cpu_cycles = 3000   Instructions a millisecond in real mode,
                                   to run as a slower or faster PC did.
@@ -126,7 +129,7 @@ Related: <SHARING>, <HIMEM>, <EMM386>, <DPMS>, <MEM>, <MIXER>, <DEBUG>,
     DOS64's sound card.
 
   [dosbox]
-  machine = vga
+  machine = svga_paradise
   [cpu]
   cpu_cycles = 8000
   [midi]

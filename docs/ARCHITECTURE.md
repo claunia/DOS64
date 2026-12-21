@@ -5192,6 +5192,13 @@ started, or the primary one ends, the kernel asks for one to start, as MS-DOS di
 before COMMAND.COM could run, which is gone. DIR reports why a search failed ("Fail on INT 24") instead of "File not
 found", as MS-DOS 6.22 does.
 
+### D282: DOS programs in the VDM cannot read or write DOS64's sectors
+
+2026-12-21. DOSBox's INT 25h and 26h read and write sectors only of its own FAT images, and reported success doing
+nothing on its other drives, which DOS64's drives are in the VDM: a DOS disk tool believed it had worked on an empty
+buffer. A patch of DOS64's makes them fail with AX=8002h, drive not ready, and the carry set on those drives, so the
+tools say they cannot work. DOS64's own CHKDSK, SCANDISK, DEFRAG and the others do that work.
+
 ### D284: DOS64's version is major.minor.patch, the build's project version
 
 2026-12-21. VER said "DOS64 0.01" from the kernel's own numbers while the packages said 0.1.0 from CMake's project

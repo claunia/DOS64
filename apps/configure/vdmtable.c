@@ -33,12 +33,14 @@ static const vdm_choice choices1[] = {
     {"cga_mono",
      "CGA adapter connected to a monochrome monitor (see 'monochrome_palette')."},
     {"cga",
-     "IBM Color Graphics Adapter (CGA). Also enables composite video emulation (see section)."},
+     "IBM Color Graphics Adapter (CGA). Also enables composite video emulation (see [composite] "
+     "section)."},
     {"pcjr",
-     "An IBM PCjr machine. Also enables PCjr sound and composite video emulation (see section)."},
+     "An IBM PCjr machine. Also enables PCjr sound and composite video emulation (see "
+     "[composite] section)."},
     {"tandy",
      "A Tandy 1000 machine with TGA graphics. Also enables Tandy sound and composite video "
-     "emulation (see section)."},
+     "emulation (see [composite] section)."},
     {"ega",
      "IBM Enhanced Graphics Adapter (EGA)."},
     {"svga_s3",
@@ -384,7 +386,7 @@ static const vdm_choice choices64[] = {
      "The internal Roland MT-32 synthesizer (see the [mt32] section)."},
     {"fluidsynth",
      "The internal FluidSynth MIDI synthesizer (SoundFont player) (requires the FluidSynth "
-     "dynamic-link library to be available; see the section)."},
+     "dynamic-link library to be available; see the [fluidsynth] section)."},
     {"none",
      "Disable MIDI output."},
 };
@@ -922,13 +924,13 @@ const vdm_setting vdm_settings[] = {
      "default).",
      choices9, 2},
     {"dosbox", "automount", "bool", "on",
-     "Mount 'drives/' directories as drives on startup, where  is a lower-case\n"
+     "Mount 'drives/[c]' directories as drives on startup, where [c] is a lower-case\n"
      "drive letter from 'a' to 'y' ('on' by default). The 'drives' folder can be\n"
      "provided relative to the current directory or via built-in resources.\n"
-     "Mount settings can be optionally provided using a .conf file along-side\n"
+     "Mount settings can be optionally provided using a [c].conf file along-side\n"
      "the drive's directory, with content as follows:\n"
      "\n"
-     "  \n"
+     "  [drive]\n"
      "  type     = dir, overlay, floppy, cdrom or iso (same as cdrom)\n"
      "  label    = custom_label\n"
      "  path     = path-specification (e.g., path = %%path%%;c:\\tools)\n"
@@ -1196,7 +1198,7 @@ const vdm_setting vdm_settings[] = {
      "virtual mouse plugged into the emulated COM ports ('wheel+msm' by default).\n"
      "The setting has no effect on the built-in mouse driver (see 'dos_mouse_driver').\n"
      "\n"
-     "Note: Enable COM port mice in the  section.",
+     "Note: Enable COM port mice in the [serial] section.",
      choices42, 7},
     {"mouse", "vmware_mouse", "bool", "on",
      "VMware mouse interface ('on' by default). Fully compatible only with 3rd party\n"

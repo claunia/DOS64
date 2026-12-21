@@ -1,0 +1,49 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the GNU General Public License, version 3 or later; see <https://www.gnu.org/licenses/>.
+
+INT 25h and 26h fail on DOS64's drives with "drive not ready" (AX=8002h, carry set), as on a network drive, rather
+than returning success having read or written nothing: DOS64's drives are not DOSBox's FAT images, so a DOS program
+has no sectors to reach through them, and disk tools say they cannot work instead of acting on an empty buffer.
+
+--- a/src/dos/dos.cpp
++++ b/src/dos/dos.cpp
+@@ -1742,6 +1742,14 @@
+ 	} else if (Drives[reg_al]->GetType() == DosDriveType::Fat) {
+ 		reg_ax = DOS_SectorAccess(true);
+ 		SETFLAGBIT(CF, reg_ax != 0);
++#if defined(__DOS64__)
++	} else {
++		// DOS64's drives have no sectors a DOS program may read: the
++		// drive is not ready, so disk tools say they cannot work.
++		reg_ax = 0x8002;
++		SETFLAGBIT(CF, true);
++	}
++#else
+ 	} else {
+ 		if (reg_cx == 1 && reg_dx == 0) {
+ 			if (reg_al >= 2) {
+@@ -1754,6 +1762,7 @@
+ 		SETFLAGBIT(CF,false);
+ 		reg_ax = 0;
+ 	}
++#endif
+     return CBRET_NONE;
+ }
+ static Bitu DOS_26Handler(void) {
+@@ -1765,8 +1774,14 @@
+ 		reg_ax = DOS_SectorAccess(false);
+ 		SETFLAGBIT(CF, reg_ax != 0);
+ 	} else {
++#if defined(__DOS64__)
++		// Nor sectors a DOS program may write.
++		reg_ax = 0x8002;
++		SETFLAGBIT(CF, true);
++#else
+ 		SETFLAGBIT(CF,false);
+ 		reg_ax = 0;
++#endif
+ 	}
+     return CBRET_NONE;
+ }
