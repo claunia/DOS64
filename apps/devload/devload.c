@@ -51,7 +51,8 @@ static const char *reason(int64_t error)
         case DOS64_E_BAD_FORMAT:
             return "not a DOS64 driver";
         case DOS64_E_PROC_NOT_FOUND:
-            return "needs a kernel function DOS64 does not have";
+            // The kernel says above which function it lacks, and its driver ABI.
+            return "it needs a newer DOS64";
         case DOS64_E_NO_MEMORY:
             return "not enough memory";
         case DOS64_E_READ_FAULT:

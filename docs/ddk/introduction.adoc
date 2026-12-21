@@ -122,8 +122,8 @@ take one away: once one is added, `DriverEntry()` returns 0.
 |The file is not a DOS64 driver, as a program, a DLL or an MS-DOS driver is not
 |`not a DOS64 driver`
 
-|The driver needs a function this kernel does not have
-|`needs a kernel function DOS64 does not have`
+|The driver needs a function this kernel does not have, as a driver for a newer DOS64 does
+|`it needs a newer DOS64`
 
 |There is not the memory to load it
 |`not enough memory`

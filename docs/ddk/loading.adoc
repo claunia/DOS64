@@ -303,12 +303,15 @@ Error in CONFIG.SYS line 12
 
 ----
 C:\DOS64>DEVLOAD MYDRV.SYS
-Bad or missing MYDRV.SYS: needs a kernel function DOS64 does not have
+MYDRV.SYS: needs dos64k_wifi_register(), which this DOS64 does not have.
+It is for a newer DOS64 than this one, of driver ABI 14.
+Bad or missing MYDRV.SYS: it needs a newer DOS64
 ----
 
 The reasons are those of the DOS64 Drivers chapter: the file is not found; it is not a DOS64 driver, as a program, a
-DLL or an MS-DOS driver is not; it needs a kernel function this DOS64 does not have; there is not the memory for it;
-it cannot be read; or `DriverEntry()` returned an error, whatever its code, `the driver did not start`. As both
+DLL or an MS-DOS driver is not; it needs a newer DOS64, as it calls a kernel function this DOS64 does not have, which
+the kernel names above, with its own driver ABI version, on a `DEVICE=` line too; there is not the memory for it; it
+cannot be read; or `DriverEntry()` returned an error, whatever its code, `the driver did not start`. As both
 messages are short, the driver says what went wrong itself, with `dos64k_print()`, before it returns: the user then
 reads, above DOS64's message, which argument was wrong or which hardware was not there.
 

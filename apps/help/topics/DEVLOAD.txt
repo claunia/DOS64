@@ -17,9 +17,12 @@ followed by "loaded.", unless /Q is given.
 
 When the driver cannot be loaded, DEVLOAD shows "Bad or missing" with the
 driver's name and the reason: it is not found, it is not a DOS64 driver, it
-needs a kernel function DOS64 does not have, there is not enough memory, it
-cannot be read, or the driver did not start, when the driver itself says
-why above that line.
+needs a newer DOS64, there is not enough memory, it cannot be read, or the
+driver did not start. A driver for a newer DOS64 calls a function this one
+does not have: DOS64 names it above that line, with its own driver ABI
+version. A driver that did not start says why itself, above that line too:
+one that needs a newer DOS64 says which driver ABI version it needs, and
+which this DOS64 has.
 
 The devices a driver adds come before the built-in ones of the same name,
 and its disks take the next free drive letters.
