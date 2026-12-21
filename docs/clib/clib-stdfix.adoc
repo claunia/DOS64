@@ -324,7 +324,7 @@ fract rbits(int_r_t n);
 long fract lrbits(int_lr_t n);
 short accum hkbits(int_hk_t n);
 accum kbits(int_k_t n);
-long accum lkbits(uint_ulr_t n);
+long accum lkbits(int_lk_t n);
 unsigned short fract uhrbits(uint_uhr_t n);
 unsigned fract urbits(uint_ur_t n);
 unsigned long fract ulrbits(uint_ulr_t n);
@@ -334,16 +334,8 @@ unsigned long accum ulkbits(uint_ulk_t n);
 ----
 
 Description::
-+
---
 These functions, the inverse of the `bits` functions, give the fixed-point number whose bits are the integer `n`: its
 value is `n` times 2 to minus the number of fractional bits, as `kbits(0x18000)` is 0x18000 × 2^-15^, 3.0.
-
-LLVM declares `lkbits` with an argument of `uint_ulr_t`, a 32-bit `unsigned int`, where ISO/IEC TR 18037 and the
-function itself have `int_lk_t`, a 64-bit `long long`: the argument loses its high 32 bits, and its sign, on the way, so
-that `lkbits` gives only the values from 0 to below 2. A program copies the bits of a `long accum` with `memcpy`
-instead.
---
 
 Returns::
 The fixed-point number whose bits are `n`.

@@ -246,17 +246,9 @@ bfloat16 nexttowardbf16(bfloat16 x, long double y);
 ----
 
 Description::
-+
---
 The `nexttoward` functions are `nextafter` with `y` a `long double`, compared with `x` in `long double`: the step goes
 the right way when `y` lies between `x` and its neighbour, which `y` converted to the type of `x` could not tell.
 `nexttowardl` is `nextafterl`. There is no `nexttowardf128`, as a `long double` does not hold every `float128`.
-
-The header declares `y` of `nexttowardf16` as `_Float16`, not `long double`, so that a call through it passes `y` where
-the function does not look for it: the function reads a `long double` from an address the caller did not give, and its
-result is wrong or the program ends. Until the header is corrected, a program uses `nextafterf16` instead, or declares
-`nexttowardf16` itself in a source file that does not include `<math.h>`.
---
 
 Returns::
 The next value after `x` toward `y`.
@@ -839,27 +831,23 @@ double` has them, as its significand has an explicit integer bit, bit 63, where 
 |===
 |Exponent |Bit 63 |Bit 62 |Encoding |`canonicalizel`
 |0 |1 |Any |Pseudo-denormal: the value it would have with the exponent 1 |That value, with the exponent 1; returns 0
-|32767 |0 |0 |Pseudo-infinity when bits 61 to 0 are 0, pseudo-NaN otherwise |A quiet NaN of the same sign and payload;
-the invalid exception; returns 1
+|32767 |0 |0 |Pseudo-infinity when bits 61 to 0 are 0, pseudo-NaN otherwise |No value: `*cx` unchanged; returns 1
 |32767 |0 |1 |Pseudo-NaN |The same
 |1 to 32766 |0 |Any |Unnormal |The same
 |===
 
 The 8087 and the 80287 used them; the 80387 and later processors refuse them as operands, with the invalid exception,
 and never make them, and loading a pseudo-denormal into the x87 and storing it back makes it normal. A program meets
-them only in bytes it builds or reads. LLVM gives a negative pseudo-denormal back positive, losing its sign.
+them only in bytes it builds or reads. A pseudo-denormal keeps its sign. The pseudo-infinities, pseudo-NaNs and
+unnormals have no canonical encoding, as they are no value: `*cx` is left as it was, and no exception is raised.
 
 Every other encoding, in every format, is canonical, and `*cx` gets `*x`, but for a signaling NaN, which becomes quiet,
 keeping its sign and payload, and raises the invalid exception.
-
-The header declares these functions with two arguments of the floating type instead of the two pointers (`int
-canonicalize(double, double)`), so that a program that includes `<math.h>` cannot call them. Until the header is
-corrected, a program declares the function in a source file that does not include `<math.h>`, as the synopsis says.
 --
 
 Returns::
-0 when `*cx` holds the canonical encoding of the value; 1 when `*x` was no number, a signaling NaN included, and `*cx`
-holds a quiet NaN. ISO C asks for 0 for a signaling NaN too.
+0 when `*cx` holds the canonical encoding of `*x`, the quiet NaN of a signaling NaN included; 1 when `*x` is an x87
+pseudo-infinity, pseudo-NaN or unnormal, which have none, and `*cx` is unchanged.
 
 See Also::
 `iscanonical`, `issignaling`, `fabs`
@@ -890,16 +878,11 @@ Description::
 The `iscanonical` functions tell whether the encoding of `x` is canonical: one of the encodings that `canonicalize`
 gives back unchanged. They are the functions behind C23's macro `iscanonical`. Every encoding of `float`, `double`,
 `_Float16`, `float128` and `bfloat16` is canonical, and of `long double` all but the x87's pseudo-denormals,
-pseudo-infinities, pseudo-NaNs and unnormals.
+pseudo-infinities, pseudo-NaNs and unnormals. A signaling NaN is canonical. They raise no exception.
 
-LLVM computes them with `canonicalize`, and inherits what it does: they give 0 for a signaling NaN of every type, which
-ISO C counts as canonical, raising the invalid exception, which a classification should not; and 1 for a
-pseudo-denormal, which is not canonical.
-
-The header does not declare these functions, and the macro `iscanonical` of `<math.h>`, which C23 gives and which
-chooses among `iscanonicalf`, `iscanonical` and `iscanonicall`, does not compile without them. A program declares the
-function it calls, as `int iscanonicall(long double x);`; the name of the `double` form is in parentheses in its
-declaration and its calls, `int (iscanonical)(double x);` and `(iscanonical)(x)`, not to be taken for the macro.
+In C, `<math.h>` also defines `iscanonical` as a macro that chooses among `iscanonicalf`, `iscanonical` and
+`iscanonicall` by the type of its argument; a program calls the `double` function itself with its name in parentheses,
+`(iscanonical)(x)`.
 --
 
 Returns::
@@ -936,10 +919,9 @@ is clear. They are the functions behind C23's macro `issignaling`. Of the `long 
 pseudo-infinities, pseudo-NaNs and unnormals count as signaling NaNs too, as the x87 refuses them as it does those. They
 raise no exception.
 
-The header does not declare these functions, and the macro `issignaling` of `<math.h>`, which C23 gives and which
-chooses among `issignalingf`, `issignaling` and `issignalingl`, does not compile without them. A program declares the
-function it calls, as `int issignalingl(long double x);`; the name of the `double` form is in parentheses in its
-declaration and its calls, `int (issignaling)(double x);` and `(issignaling)(x)`, not to be taken for the macro.
+In C, `<math.h>` also defines `issignaling` as a macro that chooses among `issignalingf`, `issignaling` and
+`issignalingl` by the type of its argument; a program calls the `double` function itself with its name in parentheses,
+`(issignaling)(x)`.
 --
 
 Returns::
@@ -972,7 +954,7 @@ Description::
 The `getpayload` functions give the payload of the NaN `*x` points to, as an integer in the floating type: the bits of
 the significand under the quiet bit, 51 for `double`, 22 for `float`, 62 for `long double`, 9 for `_Float16`, 111 for
 `float128` and 6 for `bfloat16`, which the type holds exactly. They read the payload of a signaling NaN too, and give −1
-for a number that is no NaN. They raise no exception. The header declares `x` without `const`.
+for a number that is no NaN. They raise no exception.
 
 Returns::
 The payload, or −1.
@@ -1033,16 +1015,9 @@ int setpayloadsigbf16(bfloat16 *res, bfloat16 pl);
 ----
 
 Description::
-+
---
 The `setpayloadsig` functions store in `*res` a positive signaling NaN whose payload is `pl`, an integer from 1 to the
 largest payload of the type, as for `setpayload`: a signaling NaN of payload 0 would be an infinity, so 0 is refused.
 Any other `pl` stores +0 instead. They raise no exception, and the NaN raises none until a later operation uses it.
-
-The header declares `setpayloadsig` as giving a `double`, not an `int`: through that declaration, the value a program
-gets is not the one the function returns, and the program reads whether it succeeded from `*res`, which is right, with
-`isnan`.
---
 
 Returns::
 0 when `*res` holds the NaN; non-zero when `pl` is no payload and `*res` holds +0.
