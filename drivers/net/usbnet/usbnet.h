@@ -182,6 +182,13 @@ struct usbnet_module
     /// called for every device the module took an interface of; NULL in the other modules.
     bool (*management_probe)(dos64_usb_device *usb, const dos64_usb_interface *interface);
     void (*management_disconnect)(dos64_usb_device *usb);
+
+    /// The oldest driver ABI the module works with: 6 brought USB devices, 14 dos64k_vformat(), which IPHETH.SYS's
+    /// mbedTLS uses. 0 for 6.
+    u32 abi;
+
+    /// Adds the module's character device as it loads, as IPHETH.SYS's IPHETH$: false when it cannot; may be NULL.
+    bool (*load)(void);
 };
 
 extern const struct usbnet_module usbnet_module;
@@ -189,6 +196,7 @@ extern const struct usbnet_module usbnet_module;
 /** IPHETH.SYS's iPhones' management interfaces (iphone.c). */
 bool iphone_probe(dos64_usb_device *usb, const dos64_usb_interface *interface);
 void iphone_disconnect(dos64_usb_device *usb);
+bool iphone_add_device(void);
 
 /** IPHETH.SYS's random bytes, as mbedTLS's generators give them (random.c): 0, or an error. */
 int iphone_random(void *context, unsigned char *out, size_t length);

@@ -41,4 +41,6 @@ const struct usbnet_module usbnet_module = {
     .waiting               = "iPhones' USB tethering (Personal Hotspot)",
     .management_probe      = iphone_probe,
     .management_disconnect = iphone_disconnect,
+    .abi                   = 14,
+    .load                  = iphone_add_device,
 };

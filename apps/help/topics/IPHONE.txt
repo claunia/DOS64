@@ -1,0 +1,46 @@
+.topic IPHONE
+.title IPHONE
+Lists the iPhones plugged in, and pairs this computer with one, or forgets
+the pairing. An iPhone shares its connection by USB, its Personal Hotspot,
+only with a computer it trusts.
+
+IPHONE
+IPHONE PAIR [udid]
+IPHONE UNPAIR [udid]
+
+  PAIR    Pairs this computer with the iPhone, which asks whether to trust it,
+          so that it shares its connection: Personal Hotspot by USB.
+  UNPAIR  Forgets the pairing, on the iPhone and here.
+  udid    The iPhone's UDID, as IPHONE lists it; needed when several are
+          plugged in.
+.page Notes
+IPHETH.SYS must be loaded: it does the work, and IPHONE asks it through
+its device IPHETH$.
+
+Without a command, IPHONE lists each iPhone plugged in: its UDID, its
+version of iOS, whether it is paired with this computer, and its name.
+
+IPHONE PAIR makes this computer's keys and certificates for the iPhone,
+which takes a second or two, and asks the iPhone to pair. The iPhone asks
+its user whether to trust this computer: tap Trust, and type the iPhone's
+passcode. A locked iPhone asks once it is unlocked. IPHONE waits up to five
+minutes for the answer. The pairing record goes in \DOS64\LOCKDOWN, named
+after the iPhone's UDID, and \DOS64\LOCKDOWN\SYSTEM.PLIST keeps this
+computer's own identifier, the same for every iPhone it pairs with.
+
+IPHONE UNPAIR tells the iPhone to forget this computer, and deletes its
+pairing record. An iPhone also forgets a computer when its user resets its
+Location & Privacy settings: pair it again.
+
+Exit codes: 0 done, 1 an error, 2 an invalid parameter.
+
+Related: <USBNET.SYS>, <NETDRIVERS>, <IPCONFIG>
+.page Examples
+  IPHONE
+    Lists the iPhones plugged in.
+
+  IPHONE PAIR
+    Pairs this computer with the only iPhone plugged in.
+
+  IPHONE UNPAIR 00008140-000969093A84801C
+    Forgets the pairing with that iPhone.

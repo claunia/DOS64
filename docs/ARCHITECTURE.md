@@ -5270,3 +5270,14 @@ without the 128-bit division that drivers have no runtime for, and with its own 
 that takes a `va_list`. A driver links it alone, its structures differing from `libmbedcrypto_driver`'s. The
 certificates are named, DOS64 Root, DOS64 Host and iPhone, as libimobiledevice's are not, because mbedTLS reads no
 certificate without a name, and the session's TLS reads the host's. Both keys take some 1.2 seconds under KVM.
+
+A program pairs through `IPHETH$`, the driver's character device, which takes a command written to it and gives its
+answer to the next read, as text: `LIST` gives each iPhone's UDID, state, version and name; `PAIR` makes the keys and
+sends Pair, with HostID a new UUID and SystemBUID the computer's from `\DOS64\LOCKDOWN\SYSTEM.PLIST`, or a new one;
+`RECORD` gives the record made, which the program writes as `\DOS64\LOCKDOWN\<UDID>.PLIST`; `UNPAIR` sends Unpair
+with it. Pair carries the PairRecord without the private keys, ProtocolVersion 2 and ExtendedPairingErrors. While the
+iPhone answers PairingDialogResponsePending, as it asks its user, or PasswordProtected, being locked, Pair is sent
+again every two seconds, on the drivers' timer and on each LIST of the program that waits; the record keeps the keys,
+the EscrowBag the answer brings and the Wi-Fi address. `IPHONE.EXE` lists, pairs and unpairs. The iPhone 16 Pro Max
+paired so, its certificates named as above. Everything that reaches an iPhone's usbmux goes through one gate, as the
+kernel runs deferred work while a USB transfer waits: a drain or a command that finds it held is left to its holder.

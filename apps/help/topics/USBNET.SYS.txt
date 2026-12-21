@@ -40,8 +40,10 @@ may have; loading all of them does no harm.
 * USBNET.SYS: CDC-ECM devices pass bare frames; CDC-NCM devices pack them
   in transfer blocks; RNDIS devices put a header before each frame.
 * IPHETH.SYS asks the iPhone every second whether Personal Hotspot is on.
-  An iPhone passes frames only to a computer it trusts, and DOS64 cannot
-  pair with one yet, so iPhone tethering does not work for now.
+  An iPhone passes frames only to a computer it trusts: IPHONE PAIR pairs
+  this computer with it, and the pairing is kept in \DOS64\LOCKDOWN.
+  IPHETH.SYS does not yet open the session a paired iPhone needs each
+  time it is plugged in, so iPhone tethering does not work for now.
 * ASIX.SYS, AX88179.SYS and RTL8152.SYS check the link every second.
 * ASIX.SYS and AX88179.SYS take every multicast group, and leave out jumbo
   frames and power saving. They have not yet been tried on real adapters.
@@ -49,7 +51,7 @@ may have; loading all of them does no harm.
 NET.CFG's Link Driver sections name these drivers USBNET, IPHETH, ASIX,
 AX88179 and RTL8152 (see <NETDRIVERS>).
 
-Related: <NETDRIVERS>, <IPCONFIG>, <DEVICE>, <DEVLOAD>
+Related: <NETDRIVERS>, <IPCONFIG>, <IPHONE>, <DEVICE>, <DEVLOAD>
 .page Examples
   DEVICE=C:\DOS64\USBNET.SYS
     Takes an Android phone's USB tethering, or a standard USB adapter.

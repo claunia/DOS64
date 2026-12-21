@@ -18,21 +18,40 @@
  */
 /**
  * @file iphone.c
- * @brief IPHETH.SYS's side of an iPhone that is not tethering: its management interface (FF/FE/02) and usbmux.
+ * @brief IPHETH.SYS's side of an iPhone that is not tethering: its management interface (FF/FE/02), usbmux, lockdown
+ * and pairing, and the IPHETH$ device a program pairs through.
  *
  * IPHETH.SYS takes the management interface of each iPhone, which the USB core offers before the Ethernet interface,
  * and speaks usbmux on its bulk endpoints (usbmux.c). Its bulk IN endpoint is listened to: each transfer is copied
- * into a ring in the interrupt, and given to usbmux in deferred work, where packets are sent and waited for. Once the
- * handshake is done, a connection to lockdown asks the iPhone's type, its UDID, its name and its version of iOS.
+ * into a ring in the interrupt, and given to usbmux in deferred work, where packets are sent and waited for. As the
+ * kernel runs deferred work while a transfer waits, everything that reaches an iPhone's usbmux goes through enter()
+ * and leave(): a drain that finds it busy leaves its transfers to the one that holds it.
+ *
+ * Once the handshake is done, a connection to lockdown asks the iPhone's type, UDID, name, version, public key and
+ * Wi-Fi address, and the driver looks for its pairing record in \DOS64\LOCKDOWN. A program pairs it, or forgets it,
+ * through the character device IPHETH$: it writes a command and reads the answer, as text. Pairing makes the keys,
+ * sends Pair, and while the iPhone asks its user whether to trust the computer, or is locked, sends it again every two
+ * seconds; the record it ends with is the program's to write.
  */
+
+#include <stdarg.h>
 
 #include "lockdown.h"
 #include "pairing.h"
 #include "usbmux.h"
 #include "usbnet.h"
 
-#define IPHONES_MAX 4
-#define RING_SLOTS  8
+#define IPHONES_MAX  4
+#define RING_SLOTS   8
+#define RETRY_MS     2000
+#define KEY_MAX      2048
+#define ESCROW_MAX   4096
+#define RECORD_TEXT  32768
+#define RESPONSE_MAX 32768
+#define FILE_MAX     65536
+#define LOCKDOWN_DIR "LOCKDOWN"
+#define SYSTEM_FILE  LOCKDOWN_DIR "\\SYSTEM.PLIST"
+#define PROTOCOL     "2"
 
 /** What the driver asks lockdown, in turn, once connected. */
 enum step
@@ -42,7 +61,34 @@ enum step
     STEP_NAME,
     STEP_VERSION,
     STEP_KEY,
-    STEP_DONE,
+    STEP_WIFI,
+    STEP_IDLE,  ///< Ready for the program's commands.
+};
+
+/** Where an iPhone's pairing stands, as LIST tells it. */
+enum state
+{
+    STATE_STARTING,   ///< lockdown is being asked.
+    STATE_UNPAIRED,   ///< No record in \DOS64\LOCKDOWN.
+    STATE_PAIRED,     ///< A record there.
+    STATE_PAIRING,    ///< Keys being made, Pair sent.
+    STATE_TRUST,      ///< The iPhone asks its user whether to trust the computer.
+    STATE_LOCKED,     ///< It is locked with a passcode: it asks once unlocked.
+    STATE_DENIED,     ///< Its user did not trust the computer.
+    STATE_SAVE,       ///< Paired: the record waits for the program, RECORD.
+    STATE_UNPAIRING,  ///< Unpair sent.
+    STATE_FAILED,     ///< lockdown failed; error says why.
+};
+
+static const char *const state_names[] = {"starting", "unpaired", "paired", "pairing",   "trust",
+                                          "locked",   "denied",   "save",   "unpairing", "failed"};
+
+/** A command of the program's, waiting for deferred work. */
+enum command
+{
+    COMMAND_NONE,
+    COMMAND_PAIR,
+    COMMAND_UNPAIR,
 };
 
 struct iphone
@@ -53,9 +99,22 @@ struct iphone
     u16                out_max_packet;
     bool               gone;        ///< Unplugged: deferred work that is still queued does nothing.
     bool               queued;      ///< Its ring's work is queued.
+    bool               busy;        ///< Its usbmux is in use: see enter().
+    bool               again;       ///< A drain came while it was: leave() drains.
+    int                timer;       ///< Pair's retry, or -1.
+    u64                asked;       ///< When Pair was last sent, in dos64k_ticks().
     usbmux_connection *connection;  ///< To lockdown.
     enum step          step;
-    char               udid[48], device_name[64], version[16];
+    enum state         state;
+    enum command       command;
+    char               error[64];
+    char               udid[48], device_name[64], version[16], wifi[32];
+    u8                 device_key[KEY_MAX];
+    u32                device_key_length;
+    pairing_record    *record;  ///< While pairing, and unpairing.
+    u8                 escrow[ESCROW_MAX];
+    u32                escrow_length;
+    char              *record_text;            ///< The record, in STATE_SAVE.
     u32                unsent_at, unsent_end;  ///< What the iPhone's window did not take yet, in unsent.
     u8                 unsent[LOCKDOWN_OUT_MAX];
     u32                ring_length[RING_SLOTS];
@@ -66,6 +125,10 @@ struct iphone
 };
 
 static struct iphone *iphones[IPHONES_MAX];
+
+/// IPHETH$'s answer to the last command, read from response_at.
+static char   response[RESPONSE_MAX];
+static size_t response_length, response_at;
 
 static struct iphone *find_iphone(dos64_usb_device *usb)
 {
@@ -83,6 +146,35 @@ static bool same(const char *a, const char *b)
 }
 
 static void set_text(char *to, size_t size, const char *from) { strscpy(to, from ? from : "", size); }
+
+static void drain_ring(struct iphone *p);
+static void do_command(struct iphone *p);
+
+/** Takes an iPhone's usbmux: false when another holds it, which drains what comes meanwhile. */
+static bool enter(struct iphone *p)
+{
+    if(p->busy || p->gone) return false;
+
+    p->busy = true;
+    return true;
+}
+
+/** Gives an iPhone's usbmux back, giving it first what came while it was held, and the program's command. */
+static void leave(struct iphone *p)
+{
+    while(!p->gone && (p->again || p->command))
+    {
+        if(p->again)
+        {
+            p->again = false;
+            drain_ring(p);
+        }
+        else
+            do_command(p);
+    }
+
+    p->busy = false;
+}
 
 static bool mux_send(void *context, const uint8_t *packet, uint32_t length)
 {
@@ -132,6 +224,13 @@ static bool lockdown_send(void *context, const uint8_t *data, uint32_t length)
     return flush(p);
 }
 
+static void fail(struct iphone *p, const char *why)
+{
+    set_text(p->error, sizeof(p->error), why);
+    p->state = STATE_FAILED;
+    dos64k_log("%s: %s", p->name, why);
+}
+
 /** Asks lockdown the next thing, in turn: false when it could not be asked. */
 static bool ask(struct iphone *p)
 {
@@ -147,11 +246,55 @@ static bool ask(struct iphone *p)
             return lockdown_get_value(&p->lockdown, NULL, "ProductVersion");
         case STEP_KEY:
             return lockdown_get_value(&p->lockdown, NULL, "DevicePublicKey");
-        case STEP_DONE:
+        case STEP_WIFI:
+            return lockdown_get_value(&p->lockdown, NULL, "WiFiAddress");
+        case STEP_IDLE:
             break;
     }
 
     return true;
+}
+
+/** The record file's path, from \DOS64: LOCKDOWN\<UDID>.PLIST. */
+static void record_path(const struct iphone *p, char *out, size_t size)
+{ dos64k_format(out, size, "%s\\%s.PLIST", LOCKDOWN_DIR, p->udid); }
+
+/** A file of \DOS64, read whole and parsed into @p arena: its root, or NULL. *text is the file's memory to free. */
+static plist_node *read_plist(const char *path, plist_arena *arena, char **text)
+{
+    size_t size  = 0;
+    int    error = 0;
+
+    *text = dos64k_read_file(path, FILE_MAX, &size, &error);
+
+    if(!*text) return NULL;
+
+    arena->base = dos64k_alloc(2 * size + 4096);
+    arena->size = arena->base ? 2 * size + 4096 : 0;
+    arena->used = 0;
+    return arena->base ? plist_parse(*text, size, arena) : NULL;
+}
+
+static void free_plist(plist_arena *arena, char *text)
+{
+    if(arena->base) dos64k_free(arena->base);
+
+    if(text) dos64k_free(text);
+}
+
+static bool has_record(const struct iphone *p)
+{
+    char   path[96];
+    size_t size  = 0;
+    int    error = 0;
+
+    record_path(p, path, sizeof(path));
+
+    void *text = dos64k_read_file(path, FILE_MAX, &size, &error);
+
+    if(text) dos64k_free(text);
+
+    return text != NULL;
 }
 
 /** "YYYYMMDDhhmmss" of @p t, @p years later. */
@@ -161,16 +304,63 @@ static void certificate_date(char out[15], const dos64_date_time *t, int years)
                   t->minute, t->second);
 }
 
-/** Makes a pairing record for the iPhone whose DevicePublicKey is in @p reply's Value, and says how long it took. */
-static void make_record(struct iphone *p, const plist_node *reply)
+/** The computer's SystemBUID, from \DOS64\LOCKDOWN\SYSTEM.PLIST, or a new one the program writes there. */
+static int system_buid(char out[PAIRING_UUID_MAX])
 {
-    const plist_node *value = plist_get(reply, "Value");
-    dos64_date_time   now;
-    char              not_before[15], not_after[15];
+    plist_arena arena = {0};
+    char       *text  = NULL;
+    plist_node *root  = read_plist(SYSTEM_FILE, &arena, &text);
+    const char *buid  = plist_get_string(root, "SystemBUID");
 
-    if(!value || value->type != PLIST_DATA)
+    if(buid) set_text(out, PAIRING_UUID_MAX, buid);
+
+    free_plist(&arena, text);
+    return buid ? 0 : pairing_uuid(out, iphone_random, NULL);
+}
+
+/** Pair's PairRecord: the certificates, HostID and SystemBUID, without the private keys. */
+static void write_pair_record(plist_writer *w, const pairing_record *r)
+{
+    plist_dict_begin(w);
+    plist_key(w, "DeviceCertificate");
+    plist_data(w, (const u8 *)r->device_certificate, strlen(r->device_certificate));
+    plist_key(w, "HostCertificate");
+    plist_data(w, (const u8 *)r->host_certificate, strlen(r->host_certificate));
+    plist_key(w, "HostID");
+    plist_string(w, r->host_id);
+    plist_key(w, "RootCertificate");
+    plist_data(w, (const u8 *)r->root_certificate, strlen(r->root_certificate));
+    plist_key(w, "SystemBUID");
+    plist_string(w, r->system_buid);
+    plist_dict_end(w);
+}
+
+static void pair_fields(plist_writer *w, void *context)
+{
+    const pairing_record *r = context;
+
+    plist_key(w, "PairRecord");
+    write_pair_record(w, r);
+    plist_key(w, "PairingOptions");
+    plist_dict_begin(w);
+    plist_key(w, "ExtendedPairingErrors");
+    plist_boolean(w, true);
+    plist_dict_end(w);
+    plist_key(w, "ProtocolVersion");
+    plist_string(w, PROTOCOL);
+}
+
+/** Makes the keys and certificates, and sends Pair. */
+static void start_pairing(struct iphone *p)
+{
+    dos64_date_time now;
+    char            not_before[15], not_after[15];
+
+    if(!p->record) p->record = dos64k_alloc(sizeof(*p->record));
+
+    if(!p->record)
     {
-        dos64k_log("%s: the iPhone gives no DevicePublicKey", p->name);
+        fail(p, "no memory for the pairing record");
         return;
     }
 
@@ -184,41 +374,243 @@ static void make_record(struct iphone *p, const plist_node *reply)
 
     certificate_date(not_before, &now, 0);
     certificate_date(not_after, &now, 10);
+    p->state = STATE_PAIRING;
 
-    pairing_record *record = dos64k_alloc(sizeof(*record));
-    uint64_t        start  = dos64k_ticks();
+    int r = pairing_make(p->record, p->device_key, p->device_key_length, not_before, not_after, iphone_random, NULL);
 
-    if(!record) return;
+    if(!r) r = pairing_uuid(p->record->host_id, iphone_random, NULL);
 
-    int r = pairing_make(record, value->data, value->length, not_before, not_after, iphone_random, NULL);
+    if(!r) r = system_buid(p->record->system_buid);
 
     if(r)
-        dos64k_log("%s: the pairing keys could not be made: mbedTLS error -0x%04x", p->name, (unsigned)-r);
-    else
-        dos64k_log("%s: pairing keys made in %llu ms, the device's certificate %u bytes", p->name,
-                   (unsigned long long)(dos64k_ticks() - start), (unsigned)strlen(record->device_certificate));
+    {
+        fail(p, "the pairing keys could not be made");
+        return;
+    }
 
-    dos64k_free(record);
+    p->asked = dos64k_ticks();
+
+    if(!lockdown_request(&p->lockdown, "Pair", pair_fields, p->record)) fail(p, "Pair could not be sent");
+}
+
+/** Sends Pair again, while the iPhone asks its user, or is locked; in deferred work. */
+static void retry(void *context)
+{
+    struct iphone *p = context;
+
+    if((p->state != STATE_TRUST && p->state != STATE_LOCKED) || !p->record || p->lockdown.pending[0]) return;
+
+    if(dos64k_ticks() - p->asked < RETRY_MS || !enter(p)) return;
+
+    p->asked = dos64k_ticks();
+
+    if(!lockdown_request(&p->lockdown, "Pair", pair_fields, p->record)) fail(p, "Pair could not be sent");
+
+    leave(p);
+}
+
+static void stop_retrying(struct iphone *p)
+{
+    if(p->timer >= 0) dos64k_timer_remove(p->timer);
+
+    p->timer = -1;
+}
+
+/** The whole record, as the program writes it: with the keys, the EscrowBag and the Wi-Fi address. */
+static bool make_record_text(struct iphone *p)
+{
+    const pairing_record *r = p->record;
+
+    if(!p->record_text) p->record_text = dos64k_alloc(RECORD_TEXT);
+
+    if(!p->record_text) return false;
+
+    plist_writer w;
+
+    plist_begin(&w, p->record_text, RECORD_TEXT);
+    plist_dict_begin(&w);
+    plist_key(&w, "DeviceCertificate");
+    plist_data(&w, (const u8 *)r->device_certificate, strlen(r->device_certificate));
+
+    if(p->escrow_length)
+    {
+        plist_key(&w, "EscrowBag");
+        plist_data(&w, p->escrow, p->escrow_length);
+    }
+
+    plist_key(&w, "HostCertificate");
+    plist_data(&w, (const u8 *)r->host_certificate, strlen(r->host_certificate));
+    plist_key(&w, "HostID");
+    plist_string(&w, r->host_id);
+    plist_key(&w, "HostPrivateKey");
+    plist_data(&w, (const u8 *)r->host_key, strlen(r->host_key));
+    plist_key(&w, "RootCertificate");
+    plist_data(&w, (const u8 *)r->root_certificate, strlen(r->root_certificate));
+    plist_key(&w, "RootPrivateKey");
+    plist_data(&w, (const u8 *)r->root_key, strlen(r->root_key));
+    plist_key(&w, "SystemBUID");
+    plist_string(&w, r->system_buid);
+    plist_key(&w, "UDID");
+    plist_string(&w, p->udid);
+    plist_key(&w, "WiFiMACAddress");
+    plist_string(&w, p->wifi);
+    plist_dict_end(&w);
+    return plist_end(&w) != 0;
+}
+
+static void pair_answered(struct iphone *p, const plist_node *reply, const char *error)
+{
+    if(!error)
+    {
+        size_t         n      = 0;
+        const uint8_t *escrow = plist_get_data(reply, "EscrowBag", &n);
+
+        p->escrow_length = escrow && n <= sizeof(p->escrow) ? (u32)n : 0;
+
+        if(p->escrow_length) memcpy(p->escrow, escrow, n);
+
+        stop_retrying(p);
+
+        if(!make_record_text(p))
+        {
+            fail(p, "the pairing record could not be written");
+            return;
+        }
+
+        p->state = STATE_SAVE;
+        dos64k_log("%s: paired with the iPhone", p->name);
+        return;
+    }
+
+    // The iPhone asks its user, or is locked: Pair is sent again until it answers.
+    if(same(error, "PairingDialogResponsePending") || same(error, "PasswordProtected"))
+    {
+        enum state was = p->state;
+
+        p->state = same(error, "PasswordProtected") ? STATE_LOCKED : STATE_TRUST;
+
+        if(p->state != was) dos64k_log("%s: pairing waits: %s", p->name, error);
+
+        if(p->timer < 0)
+        {
+            p->timer = dos64k_timer_add(RETRY_MS, retry, p);
+
+            if(p->timer < 0) dos64k_log("%s: Pair's retry has no timer (%d): LIST sends it", p->name, p->timer);
+        }
+
+        return;
+    }
+
+    stop_retrying(p);
+
+    if(same(error, "UserDeniedPairing"))
+    {
+        p->state = STATE_DENIED;
+        dos64k_log("%s: the iPhone's user did not trust the computer", p->name);
+        return;
+    }
+
+    char why[64];
+
+    dos64k_format(why, sizeof(why), "Pair failed: %s", error);
+    fail(p, why);
+}
+
+static void unpair_fields(plist_writer *w, void *context)
+{
+    plist_key(w, "PairRecord");
+    write_pair_record(w, context);
+    plist_key(w, "ProtocolVersion");
+    plist_string(w, PROTOCOL);
+}
+
+/** Sends Unpair with the record in \DOS64\LOCKDOWN. */
+static void start_unpairing(struct iphone *p)
+{
+    plist_arena arena = {0};
+    char       *text  = NULL, path[96];
+
+    record_path(p, path, sizeof(path));
+
+    plist_node *root = read_plist(path, &arena, &text);
+
+    if(!p->record) p->record = dos64k_alloc(sizeof(*p->record));
+
+    size_t      n[3]   = {0};
+    const u8   *device = plist_get_data(root, "DeviceCertificate", &n[0]);
+    const u8   *host   = plist_get_data(root, "HostCertificate", &n[1]);
+    const u8   *rootc  = plist_get_data(root, "RootCertificate", &n[2]);
+    const char *id     = plist_get_string(root, "HostID");
+    const char *buid   = plist_get_string(root, "SystemBUID");
+
+    if(!p->record || !device || !host || !rootc || !id || !buid || n[0] >= PAIRING_PEM_MAX || n[1] >= PAIRING_PEM_MAX ||
+       n[2] >= PAIRING_PEM_MAX)
+    {
+        free_plist(&arena, text);
+        fail(p, "the pairing record cannot be read");
+        return;
+    }
+
+    memset(p->record, 0, sizeof(*p->record));
+    memcpy(p->record->device_certificate, device, n[0]);
+    memcpy(p->record->host_certificate, host, n[1]);
+    memcpy(p->record->root_certificate, rootc, n[2]);
+    set_text(p->record->host_id, sizeof(p->record->host_id), id);
+    set_text(p->record->system_buid, sizeof(p->record->system_buid), buid);
+    free_plist(&arena, text);
+
+    p->state = STATE_UNPAIRING;
+
+    if(!lockdown_request(&p->lockdown, "Unpair", unpair_fields, p->record)) fail(p, "Unpair could not be sent");
 }
 
 static void lockdown_answered(void *context, const char *request, const plist_node *reply, const char *error)
 {
     struct iphone *p = context;
 
-    if(error)
+    if(same(request, "Pair"))
     {
-        dos64k_log("%s: lockdown's %s failed: %s", p->name, request, error);
+        pair_answered(p, reply, error);
         return;
     }
 
-    const char *value = plist_get_string(reply, p->step == STEP_TYPE ? "Type" : "Value");
+    if(same(request, "Unpair"))
+    {
+        // An iPhone that has forgotten the computer already is unpaired as well.
+        if(!error || same(error, "InvalidHostID"))
+            p->state = STATE_UNPAIRED;
+        else
+        {
+            char why[64];
+
+            dos64k_format(why, sizeof(why), "Unpair failed: %s", error);
+            fail(p, why);
+        }
+
+        return;
+    }
+
+    if(p->step == STEP_IDLE) return;
+
+    // GetValue of WiFiAddress may fail on an iPhone without Wi-Fi: it is left empty.
+    if(error && p->step != STEP_WIFI)
+    {
+        char why[64];
+
+        dos64k_format(why, sizeof(why), "lockdown's %s failed: %s", request, error);
+        fail(p, why);
+        return;
+    }
+
+    const char       *value = error ? NULL : plist_get_string(reply, p->step == STEP_TYPE ? "Type" : "Value");
+    const plist_node *data  = plist_get(reply, "Value");
 
     switch(p->step)
     {
         case STEP_TYPE:
             if(!value || !same(value, "com.apple.mobile.lockdown"))
             {
-                dos64k_log("%s: lockdown's type is %s, not an iPhone's that runs", p->name, value ? value : "none");
+                fail(p, "lockdown is not an iPhone's that runs");
                 return;
             }
 
@@ -231,18 +623,30 @@ static void lockdown_answered(void *context, const char *request, const plist_no
             break;
         case STEP_VERSION:
             set_text(p->version, sizeof(p->version), value);
-            dos64k_log("%s: iPhone \"%s\", iOS %s, UDID %s", p->name, p->device_name, p->version, p->udid);
             break;
         case STEP_KEY:
-            make_record(p, reply);
+            if(!data || data->type != PLIST_DATA || data->length > sizeof(p->device_key))
+            {
+                fail(p, "the iPhone gives no DevicePublicKey");
+                return;
+            }
+
+            memcpy(p->device_key, data->data, data->length);
+            p->device_key_length = (u32)data->length;
             break;
-        case STEP_DONE:
+        case STEP_WIFI:
+            set_text(p->wifi, sizeof(p->wifi), value);
+            p->state = has_record(p) ? STATE_PAIRED : STATE_UNPAIRED;
+            dos64k_log("%s: iPhone \"%s\", iOS %s, UDID %s, %s", p->name, p->device_name, p->version, p->udid,
+                       state_names[p->state]);
+            break;
+        case STEP_IDLE:
             return;
     }
 
     p->step++;
 
-    if(!ask(p)) dos64k_log("%s: lockdown could not be asked", p->name);
+    if(!ask(p)) fail(p, "lockdown could not be asked");
 }
 
 static void connected(void *context, usbmux_connection *c, bool accepted)
@@ -254,13 +658,13 @@ static void connected(void *context, usbmux_connection *c, bool accepted)
     if(!accepted)
     {
         p->connection = NULL;
-        dos64k_log("%s: lockdown refused the connection", p->name);
+        fail(p, "lockdown refused the connection");
         return;
     }
 
     p->step = STEP_TYPE;
 
-    if(!ask(p)) dos64k_log("%s: lockdown could not be asked", p->name);
+    if(!ask(p)) fail(p, "lockdown could not be asked");
 }
 
 static void received(void *context, usbmux_connection *c, const uint8_t *data, uint32_t length)
@@ -277,7 +681,7 @@ static void writable(void *context, usbmux_connection *c)
 
     (void)c;
 
-    if(!flush(p)) dos64k_log("%s: lockdown's request could not be sent", p->name);
+    if(!flush(p)) fail(p, "lockdown's request could not be sent");
 }
 
 static void closed(void *context, usbmux_connection *c)
@@ -288,7 +692,8 @@ static void closed(void *context, usbmux_connection *c)
     p->connection = NULL;
     p->unsent_at = p->unsent_end = 0;
     lockdown_reset(&p->lockdown);
-    dos64k_log("%s: lockdown closed the connection", p->name);
+    stop_retrying(p);
+    fail(p, "lockdown closed the connection");
 }
 
 static void mux_ready(void *context, int version)
@@ -297,7 +702,7 @@ static void mux_ready(void *context, int version)
 
     if(!version)
     {
-        dos64k_log("%s: the iPhone speaks a version of usbmux other than 1 and 2", p->name);
+        fail(p, "the iPhone speaks a version of usbmux other than 1 and 2");
         return;
     }
 
@@ -318,16 +723,12 @@ static void mux_ready(void *context, int version)
     lockdown_init(&p->lockdown, &host, "DOS64");
     p->connection = usbmux_connect(&p->mux, LOCKDOWN_PORT, &h);
 
-    if(!p->connection) dos64k_log("%s: no connection to lockdown could be opened", p->name);
+    if(!p->connection) fail(p, "no connection to lockdown could be opened");
 }
 
-/** The ring's transfers, given to usbmux, in deferred work. */
-static void drain(void *context)
+/** Gives usbmux the ring's transfers; its user holds it. */
+static void drain_ring(struct iphone *p)
 {
-    struct iphone *p = context;
-
-    p->queued = false;
-
     while(!p->gone && p->ring_tail != p->ring_head)
     {
         unsigned slot = p->ring_tail;
@@ -335,6 +736,23 @@ static void drain(void *context)
         usbmux_input(&p->mux, p->ring[slot], p->ring_length[slot]);
         p->ring_tail = (slot + 1) % RING_SLOTS;
     }
+}
+
+/** The ring's transfers, in deferred work: left to the one that holds usbmux, when one does. */
+static void drain(void *context)
+{
+    struct iphone *p = context;
+
+    p->queued = false;
+
+    if(!enter(p))
+    {
+        p->again = true;
+        return;
+    }
+
+    drain_ring(p);
+    leave(p);
 }
 
 /** Each bulk IN transfer, in the interrupt: copied into the ring. The context is the iPhone's slot. */
@@ -364,6 +782,221 @@ static void mux_received(void *context, const uint8_t *data, uint32_t length)
         if(!dos64k_defer(drain, p)) p->queued = false;
     }
 }
+
+/** Runs the program's command, with usbmux held. */
+static void do_command(struct iphone *p)
+{
+    enum command c = p->command;
+
+    p->command = COMMAND_NONE;
+
+    if(c == COMMAND_PAIR)
+        start_pairing(p);
+    else if(c == COMMAND_UNPAIR)
+        start_unpairing(p);
+}
+
+/** The program's command, in deferred work: left to the one that holds usbmux, when one does. */
+static void run_command(void *context)
+{
+    struct iphone *p = context;
+
+    if(!enter(p)) return;
+
+    leave(p);
+}
+
+// ----- IPHETH$: the program's commands
+
+static void respond(const char *format, ...) __attribute__((format(printf, 1, 2)));
+
+/** Adds to the answer, as dos64k_format() writes. */
+static void respond(const char *format, ...)
+{
+    char    line[256];
+    va_list args;
+
+    va_start(args, format);
+
+    int n = dos64k_vformat(line, sizeof(line), format, args);
+
+    va_end(args);
+
+    if(n < 0) return;
+
+    if((size_t)n >= sizeof(line)) n = sizeof(line) - 1;
+
+    if(response_length + (size_t)n >= sizeof(response)) return;
+
+    memcpy(response + response_length, line, (size_t)n);
+    response_length += (size_t)n;
+}
+
+static struct iphone *by_udid(const char *udid)
+{
+    for(int i = 0; i < IPHONES_MAX; i++)
+        if(iphones[i] && !iphones[i]->gone && same(iphones[i]->udid, udid)) return iphones[i];
+
+    return NULL;
+}
+
+/** Runs one command line of the program's, putting its answer in response. */
+static void run_line(const char *line)
+{
+    char verb[16], udid[48];
+    int  n = 0, m = 0;
+
+    while(*line == ' ') line++;
+
+    while(line[n] && line[n] != ' ' && n + 1 < (int)sizeof(verb))
+    {
+        char c  = line[n];
+        verb[n] = c >= 'a' && c <= 'z' ? (char)(c - 32) : c;
+        n++;
+    }
+
+    verb[n] = 0;
+    line += n;
+
+    while(*line == ' ') line++;
+
+    while(line[m] && line[m] != ' ' && line[m] != '\r' && line[m] != '\n' && m + 1 < (int)sizeof(udid))
+    {
+        udid[m] = line[m];
+        m++;
+    }
+
+    udid[m] = 0;
+
+    if(same(verb, "LIST"))
+    {
+        // UDID, state, version, name, and the error of a failed one: a line each, fields separated by tabs.
+        for(int i = 0; i < IPHONES_MAX; i++)
+        {
+            struct iphone *p = iphones[i];
+
+            // A program waiting for the iPhone's answer asks often: Pair goes again, when it is time.
+            if(p && !p->gone && (p->state == STATE_TRUST || p->state == STATE_LOCKED) &&
+               dos64k_ticks() - p->asked >= RETRY_MS)
+                dos64k_defer(retry, p);
+
+            if(p && !p->gone && p->udid[0])
+                respond("%s\t%s\t%s\t%s\t%s\r\n", p->udid, state_names[p->state], p->version, p->device_name,
+                        p->state == STATE_FAILED ? p->error : "");
+        }
+
+        return;
+    }
+
+    struct iphone *p = by_udid(udid);
+
+    if(!p)
+    {
+        respond("ERROR No iPhone %s is connected\r\n", udid);
+        return;
+    }
+
+    if(same(verb, "PAIR") || same(verb, "UNPAIR"))
+    {
+        bool pair = same(verb, "PAIR");
+
+        if(p->step != STEP_IDLE || p->command != COMMAND_NONE || p->state == STATE_PAIRING || p->state == STATE_TRUST ||
+           p->state == STATE_LOCKED || p->state == STATE_UNPAIRING)
+        {
+            respond("ERROR The iPhone is busy\r\n");
+            return;
+        }
+
+        if(!pair && p->state != STATE_PAIRED)
+        {
+            respond("ERROR The iPhone is not paired with this computer\r\n");
+            return;
+        }
+
+        p->command = pair ? COMMAND_PAIR : COMMAND_UNPAIR;
+
+        if(!dos64k_defer(run_command, p))
+        {
+            p->command = COMMAND_NONE;
+            respond("ERROR The command could not be queued\r\n");
+            return;
+        }
+
+        respond("OK\r\n");
+        return;
+    }
+
+    if(same(verb, "RECORD"))
+    {
+        if(p->state != STATE_SAVE || !p->record_text)
+        {
+            respond("ERROR No pairing record waits\r\n");
+            return;
+        }
+
+        size_t length = strlen(p->record_text);
+
+        if(length >= sizeof(response))
+        {
+            respond("ERROR The pairing record is too long\r\n");
+            return;
+        }
+
+        memcpy(response, p->record_text, length);
+        response_length = length;
+        p->state        = STATE_PAIRED;
+        return;
+    }
+
+    if(same(verb, "PAIRED"))
+    {
+        // The program wrote the record, or deleted it.
+        p->state = has_record(p) ? STATE_PAIRED : STATE_UNPAIRED;
+        respond("OK\r\n");
+        return;
+    }
+
+    respond("ERROR Unknown command %s\r\n", verb);
+}
+
+static int64_t device_write(void *context, const void *buffer, size_t length)
+{
+    char line[160];
+
+    (void)context;
+
+    if(length >= sizeof(line)) return -DOS64_E_INVALID_PARAMETER;
+
+    memcpy(line, buffer, length);
+    line[length]    = 0;
+    response_length = 0;
+    response_at     = 0;
+    run_line(line);
+    return (int64_t)length;
+}
+
+static int64_t device_read(void *context, void *buffer, size_t length)
+{
+    (void)context;
+
+    size_t n = response_length - response_at;
+
+    if(n > length) n = length;
+
+    memcpy(buffer, response + response_at, n);
+    response_at += n;
+    return (int64_t)n;
+}
+
+static const dos64_char_device device = {
+    .name  = "IPHETH$",
+    .read  = device_read,
+    .write = device_write,
+};
+
+bool iphone_add_device(void) { return dos64k_add_char_device(&device) == 0; }
+
+// ----- The iPhone's interface
 
 bool iphone_probe(dos64_usb_device *usb, const dos64_usb_interface *interface)
 {
@@ -402,6 +1035,7 @@ bool iphone_probe(dos64_usb_device *usb, const dos64_usb_interface *interface)
     p->in             = in->address;
     p->out            = out->address;
     p->out_max_packet = out->max_packet;
+    p->timer          = -1;
     strscpy(p->name, interface->name, sizeof(p->name));
 
     if(!dos64k_usb_configure_endpoint(usb, in) || !dos64k_usb_configure_endpoint(usb, out))
@@ -421,9 +1055,6 @@ bool iphone_probe(dos64_usb_device *usb, const dos64_usb_interface *interface)
         return false;
     }
 
-    dos64k_log("%s: iPhone management interface %u: bulk IN %02x, bulk OUT %02x (%u bytes)", p->name, interface->number,
-               p->in, p->out, p->out_max_packet);
-
     usbmux_host host = {
         .context = p,
         .send    = mux_send,
@@ -431,12 +1062,24 @@ bool iphone_probe(dos64_usb_device *usb, const dos64_usb_interface *interface)
         .message = mux_message,
     };
 
-    if(!usbmux_start(&p->mux, &host)) dos64k_log("%s: usbmux's version could not be sent", p->name);
+    enter(p);
 
+    if(!usbmux_start(&p->mux, &host)) fail(p, "usbmux's version could not be sent");
+
+    leave(p);
     return true;
 }
 
-static void free_iphone(void *context) { dos64k_free(context); }
+static void free_iphone(void *context)
+{
+    struct iphone *p = context;
+
+    if(p->record) dos64k_free(p->record);
+
+    if(p->record_text) dos64k_free(p->record_text);
+
+    dos64k_free(p);
+}
 
 void iphone_disconnect(dos64_usb_device *usb)
 {
@@ -453,6 +1096,7 @@ void iphone_disconnect(dos64_usb_device *usb)
     p->gone = true;
     local_irq_restore(flags);
 
+    stop_retrying(p);
     usbmux_stop(&p->mux);
 
     // After any work of its ring that is queued already.

@@ -1008,15 +1008,23 @@ static const dos64_usb_driver usbnet_driver = {
 /** Registers with the USB core and stays loaded: devices are taken as they are plugged in, now or later. */
 int DriverEntry(const dos64_driver_info *info)
 {
-    // ABI 6 brought USB devices.
-    if(info->abi < 6)
+    // ABI 6 brought USB devices; a module may need a later one.
+    u32 abi = usbnet_module.abi > 6 ? usbnet_module.abi : 6;
+
+    if(info->abi < abi)
     {
-        dos64k_print("%s.SYS: needs a DOS64 kernel of driver ABI 6 or later; this one is of ABI %u", dos64_link_name,
-                     info->abi);
+        dos64k_print("%s.SYS: needs a DOS64 kernel of driver ABI %u or later; this one is of ABI %u", dos64_link_name,
+                     abi, info->abi);
         return -DOS64_E_NOT_SUPPORTED;
     }
 
     dos64_parse_arguments(info->arguments);
+
+    if(usbnet_module.load && !usbnet_module.load())
+    {
+        dos64k_print("%s.SYS: its device cannot be added", dos64_link_name);
+        return -DOS64_E_NOT_READY;
+    }
 
     int r = dos64k_usb_register(&usbnet_driver);
 

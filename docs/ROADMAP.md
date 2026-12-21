@@ -1395,7 +1395,7 @@ DOS64 a computer the iPhone trusts, from what libimobiledevice and usbmuxd show 
 - [x] Lockdown: `QueryType`, `GetValue`, and the length-prefixed plist messages to `lockdownd` on port 62078
 - [x] Pairing keys: an RSA key for the host, and X.509 certificates for the host, its root and the device, made from
       the phone's `DevicePublicKey`, with mbedTLS
-- [ ] Pairing: the `Pair` request, the Trust prompt on the iPhone (waiting while it is shown, and the messages when it
+- [x] Pairing: the `Pair` request, the Trust prompt on the iPhone (waiting while it is shown, and the messages when it
       is denied or the phone is locked), and the pairing record (`HostID`, `SystemBUID`, keys, certificates, the
       escrow bag) stored on the boot drive in `\DOS64\LOCKDOWN`
 - [ ] Session: `StartSession` with the stored record and TLS over the usbmux connection, on each connection of a
