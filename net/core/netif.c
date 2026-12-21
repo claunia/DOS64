@@ -53,6 +53,7 @@ typedef struct
     dos64_net_device *device;
     netif_stats       stats;
     bool              carrier;
+    bool              down;   ///< The card said its link went down: what the stack sends meanwhile is dropped.
     queued_frame     *queue;  ///< QUEUE_FRAMES frames, in a ring.
     uint32_t          head, count;
     uint32_t          promiscuous;  ///< How many want the card promiscuous.
@@ -171,6 +172,13 @@ bool netif_transmit_raw(int index, const void *frame, size_t length)
     netif *i = &interfaces[index];
 
     if(length > NETIF_FRAME_MAX || length < 14)
+    {
+        i->stats.tx_dropped++;
+        return false;
+    }
+
+    // A link down takes nothing: a DHCP release as a Wi-Fi network is left is no failure of the card.
+    if(i->down)
     {
         i->stats.tx_dropped++;
         return false;
@@ -330,6 +338,7 @@ DOS64_KERNEL_API void dos64k_net_carrier(dos64_net_device *device, bool up)
     if(i->carrier != up) klog("net", "%s: link %s", device->name, up ? "up" : "down");
 
     i->carrier = up;
+    i->down    = !up;
 }
 
 DOS64_KERNEL_API void dos64k_net_transmit_ready(dos64_net_device *device)
