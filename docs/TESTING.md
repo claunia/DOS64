@@ -354,6 +354,11 @@ first with WPA2 and then with WPA3, management frames protected; the passphrase 
   6.1 to 9.5–9.9 Mbit/s. Every frame read as the long guard interval, the access point's too: the RTL8811CU's Linux
   driver tells none. Downloads stayed at 6.5 Mbit/s while the access point sent at MCS 4 to 7 on 40 MHz: the limit
   is DOS64's, not the air's.
+- **The TL-WN725N's frames in the air:** captured the same way, at MCS 7 on 40 MHz (135 Mbit/s), AMRR having climbed
+  one MCS at a time from MCS 0; the upload 9.7 Mbit/s. Behind a small hub with three Wi-Fi adapters, the TL-WN725N
+  once failed every transfer at once (its interrupt endpoint's error 6, then the bulk OUT's timeout) and found no
+  stable IQ calibration, its SYS_CFG and APS_FSMCO as if left running; with one adapter fewer on the hub it started
+  as usual. The hub's power, not the driver.
 
 ## 4. Before every commit
 
