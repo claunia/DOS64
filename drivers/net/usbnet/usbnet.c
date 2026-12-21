@@ -79,7 +79,7 @@
 #define APPLE_GET_MAC       0x00
 #define APPLE_CARRIER_CHECK 0x45
 #define APPLE_CARRIER_ON    0x04
-#define APPLE_TRANSFER      1516  ///< 2 bytes of padding and the largest frame.
+#define APPLE_TRANSFER      16384  ///< 2 bytes of padding and the largest frame, or an NCM transfer block.
 
 #define SET_ETHERNET_PACKET_FILTER 0x43
 #define ECM_PROMISCUOUS            0x01
@@ -222,6 +222,7 @@ static void received(void *context, const uint8_t *data, uint32_t length)
 
 void usbnet_deliver(struct usbnet *u, struct napi_struct *napi, const u8 *frame, u32 length)
 {
+
     (void)napi;  // The interface's napi_gro_receive() hands frames on whatever the poll.
 
     if(length < ETH_HLEN || length > ETH_FRAME_LEN)
@@ -355,7 +356,12 @@ static int usbnet_poll(struct napi_struct *napi, int budget)
 
         if(u->apple)
         {
-            if(length > 2) usbnet_deliver(u, napi, t + 2, length - 2);
+            // An iPhone that frames in NCM's transfer blocks, as iOS does on recent iPhones, starts each with NTH16's
+            // signature; others send a frame behind 2 bytes of padding.
+            if(length >= 4 && get32(t) == NCM_NTH16)
+                ncm_receive(u, napi, t, length);
+            else if(length > 2)
+                usbnet_deliver(u, napi, t + 2, length - 2);
 
             u->rx_tail = (u->rx_tail + 1) % RX_SLOTS;
             done++;
