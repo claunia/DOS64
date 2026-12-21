@@ -457,6 +457,8 @@ ExternalProject_Add(sdk-host-nasm
     DOWNLOAD_COMMAND ""
     CONFIGURE_COMMAND "${CMAKE_COMMAND}" -E touch_nocreate <SOURCE_DIR>/configure <SOURCE_DIR>/config/config.h.in
                       <SOURCE_DIR>/Makefile.in <SOURCE_DIR>/doc/Makefile.in
+              # The rule that makes macros/macros.c again names version.mac bare, in the build directory.
+              COMMAND "${CMAKE_COMMAND}" -E copy_if_different <SOURCE_DIR>/version.mac <BINARY_DIR>/version.mac
               COMMAND <SOURCE_DIR>/configure
     BUILD_COMMAND make nasm
     INSTALL_COMMAND ""
