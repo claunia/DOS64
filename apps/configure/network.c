@@ -470,8 +470,9 @@ static void wifi_labels(void)
             name[i] = c.wifi[k].ssid[i] >= 0x20 && c.wifi[k].ssid[i] <= 0x7E ? (char)c.wifi[k].ssid[i] : '?';
 
         name[c.wifi[k].ssid_length] = '\0';
+        // 4 + 32 + 1 + 12 cells: the list shows 54, inside its frame.
         snprintf(c.wifi_labels[k], sizeof(c.wifi_labels[k]), "%2u. %-32s %s", k + 1, name,
-                 c.wifi[k].passphrase_length ? "with its passphrase" : "open, no passphrase");
+                 c.wifi[k].passphrase_length ? "passphrase" : "open network");
         c.wifi_items[k] = c.wifi_labels[k];
     }
 }
