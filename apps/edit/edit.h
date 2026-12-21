@@ -136,8 +136,8 @@ bool        close_document(editor *e, int index, bool ask);
 void        choose_syntax(editor *e, document *d);
 void        save_settings(editor *e);
 void        show_message(editor *e, const char *text, bool error);
-/** The document's name, as the screen shows it: in its code page. */
-const char *document_title(editor *e, const document *d, char *out, size_t size);
+/** The document's name, as the screen shows it, in its code page; " *" follows when @p mark and it has changed. */
+const char *document_title(editor *e, const document *d, bool mark, char *out, size_t size);
 
 /**
  * UTF-8 text, such as a name, in the screen's code page for drawing or a field: a double-byte code page's pairs

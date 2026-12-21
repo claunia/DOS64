@@ -206,7 +206,7 @@ void draw_pane(editor *e, int index)
 
     // The frame, with the document's name; the active window's name stands out.
     tui_frame(s, p->area, frame, false, NULL, frame);
-    document_title(e, d, name, sizeof(name));
+    document_title(e, d, true, name, sizeof(name));
     snprintf(title, sizeof(title), " %s ", name);
 
     int width = (int)strlen(title);

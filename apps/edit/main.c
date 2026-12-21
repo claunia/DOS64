@@ -170,7 +170,7 @@ void screen_text(const editor *e, const char *text, char *out, size_t size)
 void utf8_text(const editor *e, const char *text, char *out, size_t size)
 { nls_codepage_to_utf8(e->codepage, text, strlen(text), out, size); }
 
-const char *document_title(editor *e, const document *d, char *out, size_t size)
+const char *document_title(editor *e, const document *d, bool mark, char *out, size_t size)
 {
     if(!d->path[0])
     {
@@ -191,7 +191,7 @@ const char *document_title(editor *e, const document *d, char *out, size_t size)
     const char *slash = strrchr(name, '\\');
     char        title[PATH_SIZE + 4];
 
-    snprintf(title, sizeof(title), "%s%s", slash ? slash + 1 : name, d->buffer.modified ? " *" : "");
+    snprintf(title, sizeof(title), "%s%s", slash ? slash + 1 : name, mark && d->buffer.modified ? " *" : "");
     screen_text(e, title, out, size);
     return out;
 }
@@ -256,7 +256,7 @@ static void update_menus(editor *e)
         char name[PATH_SIZE];
 
         snprintf(view_labels[i], sizeof(view_labels[i]), "&%d %s", i + 1,
-                 document_title(e, &e->documents[i], name, sizeof(name)));
+                 document_title(e, &e->documents[i], true, name, sizeof(name)));
         view_items[n++] = (tui_menu_item){view_labels[i], NULL, CMD_DOCUMENT + i,
                                           active_pane(e)->document == i ? TUI_ITEM_CHECKED : 0};
     }
@@ -492,7 +492,8 @@ bool close_document(editor *e, int index, bool ask)
     {
         char name[PATH_SIZE], text[PATH_SIZE + 64];
 
-        snprintf(text, sizeof(text), "%s has changed.\nSave the changes?", document_title(e, d, name, sizeof(name)));
+        snprintf(text, sizeof(text), "%s has changed.\nSave the changes?",
+                 document_title(e, d, false, name, sizeof(name)));
 
         int answer = tui_message(&e->screen, "EDIT", text, "&Yes|&No|Cancel", false);
 
