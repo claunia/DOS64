@@ -63,8 +63,10 @@
  * iwx_drain_sta() and iwx_flush_sta_tids(), iwx_enable_txq()'s and iwx_disable_txq()'s commands,
  * iwx_schedule_session_protection() and iwx_unprotect_session(), iwx_rs_init_v3() and iwx_rs_init_v4() with
  * iwx_rs_ht_rates() for a non-HT node and an HT one, iwx_allow_mcast(), iwx_set_pslevel() at level 0,
- * iwx_fill_sf_command(), and iwx_tx_fill_cmd() and iwx_tx() for frames sent at a legacy rate or at the firmware's rate
- * scaling, never encrypted by the firmware. Each builds the command's bytes, which iwx.c sends.
+ * iwx_fill_sf_command(), iwx_tx_fill_cmd() and iwx_tx() for frames sent at a legacy rate or at the firmware's rate
+ * scaling, encrypted by the firmware when it has their key, and iwx_mld_set_sta_key_cmd(), iwx_add_sta_key_cmd() and
+ * iwx_delete_key()'s command for the CCMP keys the 802.11 layer gives (D313), without the management frame protection
+ * iwx asks of the firmware, which is the layer's (D298). Each builds the command's bytes, which iwx.c sends.
  *
  * Where net80211's node gave iwx the access point's parameters, iwx_bss gives them, from its frames (rx.c), and from
  * what the 802.11 layer tells of an 802.11n or QoS connection (D297): the access point's HT capabilities and
@@ -474,14 +476,76 @@ uint32_t iwx_tx_flags(const uint8_t *frame, size_t length, bool rate_scaling, un
     return flags;
 }
 
-size_t iwx_build_tx(uint8_t *command, bool gen3, const uint8_t *frame, size_t header, size_t length,
-                    uint32_t rate_n_flags, uint32_t flags)
+bool iwx_has_sec_key(int sec_key_version) { return sec_key_version != 0 && sec_key_version != IWX_FW_CMD_VER_UNKNOWN; }
+
+void iwx_build_key(iwx_command *c, int sec_key_version, uint8_t sta_id, bool group, uint8_t index, const uint8_t *key,
+                   bool remove)
 {
-    // Unencrypted by the firmware, as iwx sends what net80211 encrypted; the MAC header's size in words, padded to 4
-    // bytes in the command.
+    if(iwx_has_sec_key(sec_key_version))
+    {
+        // iwx_mld_set_sta_key_cmd(): the key of a mask of stations and a key ID; taken out with the same fields.
+        struct iwx_sec_key_cmd cmd;
+
+        memset(&cmd, 0, sizeof(cmd));
+        cmd.action          = remove ? IWX_FW_CTXT_ACTION_REMOVE : IWX_FW_CTXT_ACTION_ADD;
+        cmd.u.add.sta_mask  = 1u << sta_id;
+        cmd.u.add.key_id    = index;
+        cmd.u.add.key_flags = IWX_SEC_KEY_FLAG_CIPHER_CCMP | (group ? IWX_SEC_KEY_FLAG_MCAST_KEY : 0);
+        cmd.u.add.tx_seq    = 0;
+
+        if(key) memcpy(cmd.u.add.key, key, 16);
+
+        set_command(c, iwx_cmd_id(IWX_SEC_KEY_CMD, IWX_DATA_PATH_GROUP, 0), &cmd, sizeof(cmd));
+        memset(&cmd, 0, sizeof(cmd));
+        return;
+    }
+
+    // iwx_add_sta_key_cmd(), and iwx_delete_key()'s command: the pairwise key at offset 0, a group key at offset 1.
+    struct iwx_add_sta_key_cmd cmd;
+
+    memset(&cmd, 0, sizeof(cmd));
+    cmd.common.key_flags =
+        (uint16_t)(IWX_STA_KEY_FLG_WEP_KEY_MAP | (index << IWX_STA_KEY_FLG_KEYID_POS & IWX_STA_KEY_FLG_KEYID_MSK));
+
+    if(remove)
+        cmd.common.key_flags |= IWX_STA_KEY_NOT_VALID | IWX_STA_KEY_FLG_NO_ENC;
+    else
+        cmd.common.key_flags |= IWX_STA_KEY_FLG_CCM | (group ? IWX_STA_KEY_MULTICAST : 0);
+
+    cmd.common.key_offset = group ? 1 : 0;
+    cmd.common.sta_id     = sta_id;
+    cmd.transmit_seq_cnt  = 0;
+
+    if(key) memcpy(cmd.common.key, key, 16);
+
+    set_command(c, IWX_ADD_STA_KEY, &cmd, sizeof(cmd));
+    memset(&cmd, 0, sizeof(cmd));
+}
+
+size_t iwx_tx_crypto(const uint8_t *frame, size_t length, const iwx_keys *keys)
+{
+    // A protected data frame to the access point, of the pairwise key the firmware has.
+    if(!keys->pairwise || length < 24 || ((frame[0] >> 2) & 3) != 2 || !(frame[1] & 0x40) || is_multicast(frame + 4))
+        return 0;
+
+    size_t header = iwx_header_length(frame);
+
+    // With the layer's CCMP header, of that key: its Extended IV and its key ID.
+    if(length < header + IWX_CCMP_HEADER || !(frame[header + 3] & 0x20) ||
+       frame[header + 3] >> 6 != keys->pairwise_index)
+        return 0;
+
+    return IWX_CCMP_HEADER;
+}
+
+size_t iwx_build_tx(uint8_t *command, bool gen3, const uint8_t *frame, size_t header, size_t length,
+                    uint32_t rate_n_flags, uint32_t flags, bool encrypt)
+{
+    // Unencrypted by the firmware, as iwx sends what net80211 encrypted, but for the data frames of a key it has; the
+    // MAC header's size in words, padded to 4 bytes in the command.
     uint32_t offload_assist = IWX_TX_CMD_OFFLD_MH_SIZE((header / 2) & IWX_TX_CMD_OFFLD_MH_MASK);
 
-    flags |= IWX_TX_FLAGS_ENCRYPT_DIS;
+    if(!encrypt) flags |= IWX_TX_FLAGS_ENCRYPT_DIS;
 
     if(header & 3) offload_assist |= IWX_TX_CMD_OFFLD_PAD;
 

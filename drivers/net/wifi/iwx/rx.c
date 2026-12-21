@@ -58,9 +58,12 @@
  * notification.
  *
  * Ported from OpenBSD's if_iwx.c 1.230: iwx_rx_pkt_valid(), the command code iwx_rx_pkt() makes of a packet's header,
- * iwx_rx_mpdu_mq() up to the frame handed on, without the reordering of block acknowledgements, hardware decryption
- * and duplicate detection that a network joined needs, iwx_rxmq_get_signal_strength(), and the ALIVE case of
- * iwx_rx_pkt().
+ * iwx_rx_mpdu_mq() up to the frame handed on, without the reordering of block acknowledgements and the duplicate
+ * detection, iwx_rxmq_get_signal_strength(), the ALIVE case of iwx_rx_pkt(), and iwx_rx_hwdecrypt()'s reading of the
+ * RX_MPDU status for the frames of a key in the firmware (D313): which were decrypted, and which are dropped for D298's
+ * contract. iwx_ccmp_decap()'s replay check is the 802.11 layer's; where iwx lets the subframes of an A-MSDU the
+ * firmware took apart through it with the same packet number, the A-MSDU is put together again here for the layer,
+ * and the MIC some firmware leaves is taken off when the MSDU's own length shows it.
  *
  * The 802.11 layer does the joining, and tells the driver only the BSSID: what the firmware must know of the access
  * point, which net80211 keeps in its node for iwx (the beacon interval, the DTIM, the rates, the association ID), is
@@ -173,12 +176,200 @@ bool iwx_parse_mpdu(uint8_t *payload, size_t maxlen, bool gen3, iwx_rx_frame *f)
     }
 
     // iwx_rxmq_get_signal_strength(): the stronger chain, in dBm.
-    energy_a  = energy_a ? -energy_a : -256;
-    energy_b  = energy_b ? -energy_b : -256;
-    f->signal = energy_a > energy_b ? energy_a : energy_b;
-    f->frame  = frame;
-    f->length = len;
-    f->status = desc.status;
+    energy_a      = energy_a ? -energy_a : -256;
+    energy_b      = energy_b ? -energy_b : -256;
+    f->signal     = energy_a > energy_b ? energy_a : energy_b;
+    f->frame      = frame;
+    f->length     = len;
+    f->status     = desc.status;
+    f->mac_flags1 = desc.mac_flags1;
+    f->mac_flags2 = desc.mac_flags2;
+    f->amsdu_info = desc.amsdu_info;
+    return true;
+}
+
+int iwx_rx_crypto(const iwx_rx_frame *f, const iwx_keys *keys, const uint8_t bssid[6])
+{
+    const uint8_t *p = f->frame;
+
+    if(f->length < 24 || !(p[1] & 0x40)) return IWX_RX_AS_IS;
+
+    unsigned type = (p[0] >> 2) & 3;
+
+    // iwx_rx_hwdecrypt(): decrypted when the security is CCM's and the decryption was done; its MIC right or not.
+    bool ccm  = (f->status & IWX_RX_MPDU_RES_STATUS_SEC_ENC_MSK) == IWX_RX_MPDU_RES_STATUS_SEC_CCM_ENC;
+    bool done = ccm && (f->status & IWX_RX_MPDU_RES_STATUS_DEC_DONE);
+
+    // Another network's frames, which the filter may let through, are of no key of the firmware's.
+    if(memcmp(p + 10, bssid, 6) != 0) return done ? IWX_RX_UNEXPECTED : IWX_RX_AS_IS;
+
+    // A management frame is the layer's to check: one the firmware decrypted is no longer what the layer takes.
+    if(type == 0) return done ? IWX_RX_MGMT_DECRYPTED : IWX_RX_AS_IS;
+
+    if(type != 2) return IWX_RX_AS_IS;
+
+    size_t header = iwx_header_length(p);
+
+    // Too short for a CCMP header, or without its Extended IV: the layer drops it.
+    if(f->length < header + IWX_CCMP_HEADER || !(p[header + 3] & 0x20)) return done ? IWX_RX_UNEXPECTED : IWX_RX_AS_IS;
+
+    unsigned index = p[header + 3] >> 6;
+    bool     group = p[4] & 1;
+
+    // The layer takes a frame to the station as the pairwise key's, whatever its key ID: a group key's must not pass.
+    if(!group && keys->pairwise && index != keys->pairwise_index) return IWX_RX_OTHER_KEY;
+
+    if(!(group ? keys->group[index] : keys->pairwise)) return done ? IWX_RX_UNEXPECTED : IWX_RX_AS_IS;
+
+    if(!done) return IWX_RX_NOT_DECRYPTED;
+
+    return f->status & IWX_RX_MPDU_RES_STATUS_MIC_OK ? IWX_RX_DECRYPTED : IWX_RX_BAD_MIC;
+}
+
+/** Whether an MSDU starts at @p msdu: RFC 1042's LLC/SNAP header, or 802.1H's bridge tunnel. */
+static bool is_snap(const uint8_t *msdu, size_t size)
+{
+    return size >= 8 && msdu[0] == 0xAA && msdu[1] == 0xAA && msdu[2] == 0x03 && msdu[3] == 0 && msdu[4] == 0 &&
+           (msdu[5] == 0 || msdu[5] == 0xF8);
+}
+
+int iwx_subframe_shape(const uint8_t *body, size_t size)
+{
+    if(is_snap(body, size)) return IWX_SUBFRAME_MSDU;
+
+    // An A-MSDU subframe header, destination, source and length, then the MSDU of that length.
+    if(size >= 14 + 8 && is_snap(body + 14, size - 14))
+    {
+        size_t n = (size_t)body[12] << 8 | body[13];
+
+        if(n >= 8 && n <= size - 14) return IWX_SUBFRAME_WHOLE;
+    }
+
+    return IWX_SUBFRAME_UNKNOWN;
+}
+
+size_t iwx_msdu_length(const uint8_t *msdu, size_t size)
+{
+    static const uint8_t snap[6] = {0xAA, 0xAA, 0x03, 0x00, 0x00, 0x00};
+
+    if(size < 8 || memcmp(msdu, snap, sizeof(snap)) != 0) return 0;
+
+    const uint8_t *p     = msdu + 8;
+    size_t         left  = size - 8;
+    unsigned       proto = (unsigned)msdu[6] << 8 | msdu[7];
+
+    switch(proto)
+    {
+        case 0x0800:  // IPv4: its total length.
+            if(left < 20 || (p[0] >> 4) != 4) return 0;
+
+            return 8 + ((size_t)p[2] << 8 | p[3]);
+        case 0x86DD:  // IPv6: its header and its payload length.
+            if(left < 40 || (p[0] >> 4) != 6) return 0;
+
+            return 8 + 40 + ((size_t)p[4] << 8 | p[5]);
+        case 0x0806:  // ARP: its header and its four addresses.
+            if(left < 8) return 0;
+
+            return 8 + 8 + 2 * ((size_t)p[4] + p[5]);
+        case 0x888E:  // EAPOL: its header and its body length.
+            if(left < 4) return 0;
+
+            return 8 + 4 + ((size_t)p[2] << 8 | p[3]);
+        default:
+            return 0;
+    }
+}
+
+size_t iwx_mic_left(const uint8_t *msdu, size_t size)
+{
+    size_t exact = iwx_msdu_length(msdu, size);
+
+    return exact >= 8 + 4 && size == exact + IWX_CCMP_MIC ? IWX_CCMP_MIC : 0;
+}
+
+/** Whether @p frame is what the firmware gives of an A-MSDU it took apart: protected QoS data, of three addresses. */
+static bool amsdu_subframe(const uint8_t *frame, size_t length)
+{
+    if(length < 26 + IWX_CCMP_HEADER) return false;
+
+    // Data, of a QoS subtype with data; from the network or to it, but not both; protected.
+    if(((frame[0] >> 2) & 3) != 2 || (frame[0] & 0xC0) != 0x80 || (frame[1] & 3) == 3 || !(frame[1] & 0x40))
+        return false;
+
+    return length >= iwx_header_length(frame) + IWX_CCMP_HEADER;
+}
+
+bool iwx_amsdu_continues(const iwx_amsdu *a, const uint8_t *frame, size_t length)
+{
+    if(!a->length || !amsdu_subframe(frame, length)) return false;
+
+    size_t header = iwx_header_length(frame);
+
+    // The sender, the sequence number, the TID, and the packet number with its key ID.
+    return header + IWX_CCMP_HEADER == a->body && memcmp(frame + 10, a->frame + 10, 6) == 0 &&
+           memcmp(frame + 22, a->frame + 22, 2) == 0 && (frame[24] & 0x0F) == (a->frame[24] & 0x0F) &&
+           memcmp(frame + header, a->frame + header, IWX_CCMP_HEADER) == 0;
+}
+
+bool iwx_amsdu_add(iwx_amsdu *a, const uint8_t *frame, size_t length, size_t trim)
+{
+    if(!amsdu_subframe(frame, length)) return false;
+
+    size_t header = iwx_header_length(frame);
+    size_t body   = header + IWX_CCMP_HEADER;
+
+    if(trim > length - body) return false;
+
+    size_t         msdu = length - body - trim;
+    const uint8_t *from = frame + body;
+
+    // The subframe's destination and source: of a frame from the network, addresses 1 and 3; of one to it, 3 and 2.
+    const uint8_t *da = frame[1] & 2 ? frame + 4 : frame + 16, *sa = frame[1] & 2 ? frame + 16 : frame + 10;
+
+    // A firmware that left the subframe its own header gives them, and the MSDU's length, there.
+    bool whole = iwx_subframe_shape(from, msdu) == IWX_SUBFRAME_WHOLE;
+
+    if(whole)
+    {
+        da   = from;
+        sa   = from + 6;
+        msdu = (size_t)from[12] << 8 | from[13];
+        from += 14;
+    }
+
+    // An A-MSDU's subframes are padded to 4 bytes, but for the last.
+    size_t at = a->length ? (a->length - a->body + 3) / 4 * 4 + a->body : body;
+
+    if(msdu > 0xFFFF || at + 14 + msdu > sizeof(a->frame)) return false;
+
+    if(!a->length)
+    {
+        // The header of the A-MSDU: the frame's, its address 3 the BSSID an A-MSDU has there, which is the sender of a
+        // frame from the network and the receiver of one to it, and A-MSDU Present in its QoS control.
+        memcpy(a->frame, frame, body);
+        memcpy(a->frame + 16, frame[1] & 2 ? frame + 10 : frame + 4, 6);
+        a->frame[24] |= 0x80;
+        a->body      = body;
+        a->subframes = 0;
+        a->whole     = 0;
+    }
+    else
+        memset(a->frame + a->length, 0, at - a->length);
+
+    // The subframe: destination, source, length, MSDU.
+    uint8_t *sub = a->frame + at;
+
+    memmove(sub, da, 6);
+    memmove(sub + 6, sa, 6);
+    sub[12] = (uint8_t)(msdu >> 8);
+    sub[13] = (uint8_t)msdu;
+    memmove(sub + 14, from, msdu);
+    a->length = at + 14 + msdu;
+    a->subframes++;
+
+    if(whole) a->whole++;
+
     return true;
 }
 

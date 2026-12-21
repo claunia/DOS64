@@ -430,7 +430,7 @@ TEST(IwxStation, GroupFramesPowerAndSmartFifo)
 
 TEST(IwxStation, DataFramesAtTheFirmwaresRate)
 {
-    // A protected data frame: rate scaling, sent as given, never encrypted by the firmware.
+    // A protected data frame: rate scaling, sent as given, not encrypted by the firmware without its key.
     std::vector<uint8_t> f = data(true, std::vector<uint8_t>(40, 0x5A));
     uint32_t             rate_n_flags;
     uint32_t             flags = iwx_tx_flags(f.data(), f.size(), true, 2, 48, 2, &rate_n_flags);
@@ -439,7 +439,7 @@ TEST(IwxStation, DataFramesAtTheFirmwaresRate)
     EXPECT_EQ(rate_n_flags, 0u);
 
     uint8_t cmd[128];
-    size_t  size = iwx_build_tx(cmd, true, f.data(), 24, f.size(), rate_n_flags, flags);
+    size_t  size = iwx_build_tx(cmd, true, f.data(), 24, f.size(), rate_n_flags, flags, false);
 
     iwx_tx_cmd_gen3 t;
 
@@ -480,7 +480,7 @@ TEST(IwxStation, AQosHeaderIsPadded)
 
     memset(cmd, 0xEE, sizeof(cmd));
 
-    size_t size = iwx_build_tx(cmd, false, f.data(), 26, f.size(), 0, 0);
+    size_t size = iwx_build_tx(cmd, false, f.data(), 26, f.size(), 0, 0, false);
 
     iwx_tx_cmd_gen2 g;
 

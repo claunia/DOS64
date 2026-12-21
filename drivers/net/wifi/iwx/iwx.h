@@ -320,12 +320,13 @@ extern "C"
 
     /**
      * The TX command of an 802.11 frame of @p length bytes: its header, @p header bytes of it, goes in the command, of
-     * the AX210's layout when @p gen3, padded to 4 bytes. Never encrypted by the firmware: the 802.11 layer gives
-     * protected frames encrypted. @p rate_n_flags is the rate to send at, 0 for the firmware's rate scaling; @p flags
-     * adds IWX_TX_FLAGS_* to those. The size of the command, without its header and padding.
+     * the AX210's layout when @p gen3, padded to 4 bytes. Not encrypted by the firmware, IWX_TX_FLAGS_ENCRYPT_DIS,
+     * unless @p encrypt: a protected data frame whose key the firmware has, given without its CCMP header and MIC, as
+     * iwx_tx() gives it. @p rate_n_flags is the rate to send at, 0 for the firmware's rate scaling; @p flags adds
+     * IWX_TX_FLAGS_* to those. The size of the command, without its header and padding.
      */
     size_t iwx_build_tx(uint8_t *command, bool gen3, const uint8_t *frame, size_t header, size_t length,
-                        uint32_t rate_n_flags, uint32_t flags);
+                        uint32_t rate_n_flags, uint32_t flags, bool encrypt);
 
     /**
      * iwx_tx_fill_cmd()'s choice for a frame: a management, control or group frame at @p rate, in 500 kbit/s; a data
@@ -537,6 +538,45 @@ extern "C"
     /** The length of an 802.11 header: 24 bytes, and the fourth address, QoS and HT control when it has them. */
     size_t iwx_header_length(const uint8_t *frame);
 
+    /// CCMP in the firmware (iwx_add_sta_key(), iwx_delete_key(), iwx_tx(), iwx_rx_hwdecrypt(), iwx_ccmp_decap()).
+
+#define IWX_CCMP_HEADER 8  ///< The CCMP header, after the MAC header: the packet number and the key ID.
+#define IWX_CCMP_MIC    8  ///< And its MIC, after the data.
+
+    /**
+     * The keys the 802.11 layer was told the firmware took, with set_key (D298, D313): the firmware encrypts and
+     * decrypts the data frames of those, and the layer those of the others.
+     */
+    typedef struct
+    {
+        bool    pairwise;        ///< The pairwise key,
+        uint8_t pairwise_index;  ///< of this key ID.
+        bool    group[4];        ///< The group keys, by key ID.
+    } iwx_keys;
+
+    /**
+     * The command that gives the firmware a CCMP key of station @p sta_id, or with @p remove takes it out, as
+     * iwx_add_sta_key() and iwx_delete_key() choose it of SEC_KEY_CMD's version in the firmware, @p sec_key_version:
+     * SEC_KEY_CMD, iwx_mld_set_sta_key_cmd(), when it has one, which the microcode of API 77 does, and ADD_STA_KEY,
+     * iwx_add_sta_key_cmd(), when it has none. The pairwise key, or with @p group the group key, of key ID @p index;
+     * @p key is its 16 bytes, or NULL for none, as a key taken out. The firmware counts the packet numbers of what it
+     * sends from 0. Without the management frame protection flag iwx sets: protected management frames are the 802.11
+     * layer's (D298).
+     */
+    void iwx_build_key(iwx_command *c, int sec_key_version, uint8_t sta_id, bool group, uint8_t index,
+                       const uint8_t *key, bool remove);
+
+    /** Whether the firmware of SEC_KEY_CMD version @p sec_key_version takes keys with it, and not with ADD_STA_KEY. */
+    bool iwx_has_sec_key(int sec_key_version);
+
+    /**
+     * What the firmware does of a frame to send, of @p length bytes, as the layer gives it to a device with its key,
+     * with its CCMP header and without its MIC: IWX_CCMP_HEADER when the firmware encrypts it, a protected data frame
+     * to the access point of the pairwise key in @p keys, which goes without that header, the firmware writing its
+     * own with its packet number, as iwx_tx(); 0 for every other, sent as it is.
+     */
+    size_t iwx_tx_crypto(const uint8_t *frame, size_t length, const iwx_keys *keys);
+
     /// Notifications (iwx_rx_pkt(), iwx_rx_mpdu_mq()).
 
     /** Whether a packet in a receive buffer is one, iwx_rx_pkt_valid(). */
@@ -553,8 +593,11 @@ extern "C"
         int            signal;  ///< dBm.
         uint8_t        channel;
         uint32_t       rate_n_flags;
-        uint32_t       status;   ///< IWX_RX_MPDU_RES_STATUS_*: the CRC, the decryption.
-        uint32_t       rx_time;  ///< The device's time, in microseconds, at which it began.
+        uint32_t       status;      ///< IWX_RX_MPDU_RES_STATUS_*: the CRC, the decryption.
+        uint32_t       rx_time;     ///< The device's time, in microseconds, at which it began.
+        uint8_t        mac_flags1;  ///< IWX_RX_MPDU_MFLG1_*: the MIC and CRC's length the firmware tells.
+        uint8_t        mac_flags2;  ///< IWX_RX_MPDU_MFLG2_*: a subframe of an A-MSDU the firmware took apart.
+        uint8_t        amsdu_info;  ///< IWX_RX_MPDU_AMSDU_*: that subframe's index, and whether it is the last.
     } iwx_rx_frame;
 
     /**
@@ -562,6 +605,82 @@ extern "C"
      * dropped, for its CRC, an overrun or its length. A header padded by the device is moved up, in @p payload.
      */
     bool iwx_parse_mpdu(uint8_t *payload, size_t length, bool gen3, iwx_rx_frame *frame);
+
+/// What becomes of a frame received, by the keys the firmware has: iwx_rx_hwdecrypt()'s checks, for D298's contract.
+#define IWX_RX_AS_IS         0  ///< Not the firmware's to decrypt, and not decrypted: handed on as it came.
+#define IWX_RX_DECRYPTED     1  ///< A data frame of a key in the firmware, decrypted, its MIC right: handed on.
+#define IWX_RX_NOT_DECRYPTED 2  ///< A data frame of a key in the firmware that it did not decrypt: dropped.
+#define IWX_RX_BAD_MIC       3  ///< One whose MIC the firmware found wrong: dropped.
+#define IWX_RX_UNEXPECTED    4  ///< A data frame decrypted with a key the layer does not know it has: dropped.
+#define IWX_RX_OTHER_KEY     5  ///< A frame to the station of another key ID than the pairwise key's: dropped.
+#define IWX_RX_MGMT_DECRYPTED \
+    6  ///< A management frame the firmware decrypted, which the layer could not tell: dropped.
+
+    /**
+     * What becomes of frame @p f, IWX_RX_*, by the RX_MPDU status, as iwx_rx_hwdecrypt() reads it, and the keys the
+     * layer was told the firmware has, @p keys, of the access point @p bssid: a protected data frame it sent, of one
+     * of those, must come decrypted by CCMP with its MIC right, and one of any other key, every management frame and
+     * every frame of another sender, as it came.
+     */
+    int iwx_rx_crypto(const iwx_rx_frame *f, const iwx_keys *keys, const uint8_t bssid[6]);
+
+    /**
+     * The length of the MSDU that starts at @p msdu, @p size bytes with whatever follows it, when its LLC/SNAP header
+     * and its protocol tell it: IPv4's and IPv6's lengths, ARP's, EAPOL's. 0 for another protocol.
+     */
+    size_t iwx_msdu_length(const uint8_t *msdu, size_t size);
+
+    /**
+     * The bytes of MIC the firmware left after a frame it decrypted, whose data starts at @p msdu, @p size bytes: 8
+     * when the MSDU's own length is known and exactly 8 bytes follow it, 0 otherwise. iwx_ccmp_decap() leaves the MIC
+     * some firmware versions keep; D298's contract takes it off, which this does when it is sure of it.
+     */
+    size_t iwx_mic_left(const uint8_t *msdu, size_t size);
+
+/// What the firmware gives after the headers of a frame it took out of an A-MSDU.
+#define IWX_SUBFRAME_MSDU    0  ///< The MSDU, from LLC/SNAP: what iwx_rx_mpdu_mq() takes it for.
+#define IWX_SUBFRAME_WHOLE   1  ///< The A-MSDU's subframe as it was, with its destination, source and length.
+#define IWX_SUBFRAME_UNKNOWN 2  ///< Neither: no LLC/SNAP header where either has it.
+
+    /**
+     * Which of those the @p size bytes at @p body are, IWX_SUBFRAME_*, by where the LLC/SNAP header is. iwx takes the
+     * MSDU for granted; no card was at hand to see it (D313), and one byte tells.
+     */
+    int iwx_subframe_shape(const uint8_t *body, size_t size);
+
+#define IWX_AMSDU_ROOM 3891  ///< The longest frame the 802.11 layer takes.
+
+    /**
+     * An A-MSDU put together again. The firmware takes apart an A-MSDU it decrypted, and gives each MSDU as a frame of
+     * the same header and the same packet number (iwx_rx_mpdu_mq(), IWX_RX_MPDU_MFLG2_AMSDU), which iwx lets through
+     * net80211's replay check with IEEE80211_RXI_HWDEC_SAME_PN; the 802.11 layer's check takes a packet number once,
+     * so the driver hands it the A-MSDU whole, as a device that leaves it whole would.
+     */
+    typedef struct
+    {
+        uint8_t  frame[IWX_AMSDU_ROOM];
+        size_t   length;     ///< Of what is in frame: 0 for none.
+        size_t   body;       ///< Where its subframes start, after the MAC and CCMP headers.
+        unsigned subframes;  ///< Those in it,
+        unsigned whole;      ///< and of them, those that came with their subframe header.
+        int      signal;     ///< The first one's signal,
+        uint8_t  channel;    ///< and channel.
+    } iwx_amsdu;
+
+    /**
+     * Whether frame @p frame of @p length bytes, a subframe the firmware took out of an A-MSDU, is of the A-MSDU in
+     * @p a: from the same sender, of the same TID, sequence number and packet number.
+     */
+    bool iwx_amsdu_continues(const iwx_amsdu *a, const uint8_t *frame, size_t length);
+
+    /**
+     * Adds such a subframe, a protected QoS data frame of three addresses with its CCMP header, without the last
+     * @p trim bytes, to @p a, which it starts when empty, with the frame's header, the A-MSDU Present bit set: the
+     * subframe's header is the frame's destination and source, addresses 1 and 3, and its length, or its own when the
+     * firmware left it (IWX_SUBFRAME_WHOLE). False when it is not such a frame, or has no room: nothing is changed
+     * then.
+     */
+    bool iwx_amsdu_add(iwx_amsdu *a, const uint8_t *frame, size_t length, size_t trim);
 
     /** What an ALIVE notification tells, of each version iwx knows. */
     typedef struct

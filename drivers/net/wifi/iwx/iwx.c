@@ -3334,7 +3334,7 @@ static int wifi_transmit(void *context, const void *frame, size_t length, unsign
     cmd->hdr.code = IWX_TX_CMD;
     cmd->hdr.qid  = IWX_DQA_MGMT_QUEUE;
     cmd->hdr.idx  = (uint8_t)idx;
-    size          = iwx_build_tx(cmd->data, sc->family >= IWX_FAMILY_AX210, f, header, length, rate_n_flags, flags);
+    size = iwx_build_tx(cmd->data, sc->family >= IWX_FAMILY_AX210, f, header, length, rate_n_flags, flags, false);
     memcpy(body, f + header, length - header);
 
     // The first 20 bytes, the rest of the command with the header and its padding, and the body.

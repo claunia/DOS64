@@ -161,7 +161,7 @@ TEST(IwxCommands, TxCommandHoldsTheHeader)
 
     for(int i = 0; i < 40; i++) frame[i] = uint8_t(i);
 
-    size_t size = iwx_build_tx(cmd, true, frame, 24, sizeof(frame), 0x4000, IWX_TX_FLAGS_CMD_RATE);
+    size_t size = iwx_build_tx(cmd, true, frame, 24, sizeof(frame), 0x4000, IWX_TX_FLAGS_CMD_RATE, false);
 
     ASSERT_EQ(size, sizeof(iwx_tx_cmd_gen3));
 
@@ -174,7 +174,7 @@ TEST(IwxCommands, TxCommandHoldsTheHeader)
     EXPECT_EQ(t.rate_n_flags, 0x4000u);
     EXPECT_EQ(memcmp(cmd + size, frame, 24), 0);
 
-    size = iwx_build_tx(cmd, false, frame, 24, sizeof(frame), 0x4000, IWX_TX_FLAGS_CMD_RATE);
+    size = iwx_build_tx(cmd, false, frame, 24, sizeof(frame), 0x4000, IWX_TX_FLAGS_CMD_RATE, false);
     ASSERT_EQ(size, sizeof(iwx_tx_cmd_gen2));
 
     iwx_tx_cmd_gen2 g;
