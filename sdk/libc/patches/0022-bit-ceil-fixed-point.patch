@@ -1,0 +1,226 @@
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see <https://llvm.org/LICENSE.txt>.
+
+cpp::bit_ceil, behind stdc_bit_ceil, shifted 1 by the full width of its type when the result does not fit, which is
+undefined: stdc_bit_ceil_uc and stdc_bit_ceil_us gave 0 and the wider forms 1. C23 asks for 0 when the power of two
+is not representable, and every form gives 0 now; cpp::bit_ceil's other users never reach that size. printf's %r and
+%k took a negative fixed-point value as sign and magnitude, while Clang stores the signed fixed-point types in two's
+complement: printf("%k", -1.25k) wrote -65534.750000. The value is negated before its integral and fractional parts
+are taken, in a type wide enough for the most negative one, and LLVM's tests and fuzzer, which gave sign and
+magnitude bits, give two's complement ones. rdivi checked the limits of fract before it applied the sign of a power
+of two divisor, so rdivi(1, -1) saturated to FRACT_MAX instead of giving -1: the sign comes first now.
+
+--- a/src/__support/CPP/bit.h
++++ b/src/__support/CPP/bit.h
+@@ -239,14 +239,19 @@
+ ///
+ /// Ex. bit_ceil(5) == 8.
+ ///
+-/// The return value is undefined if the input is larger than the largest power
+-/// of two representable in T.
++/// Returns 0 if the input is larger than the largest power of two
++/// representable in T, as C23's stdc_bit_ceil asks.
+ template <typename T>
+ [[nodiscard]] LIBC_INLINE constexpr cpp::enable_if_t<cpp::is_unsigned_v<T>, T>
+ bit_ceil(T value) {
+   if (value < 2)
+     return 1;
+-  return static_cast<T>(T(1) << cpp::bit_width(value - 1U));
++  // DOS64: the shift by the full width of T was undefined, and gave 0 for the
++  // types narrower than int and 1 for the others.
++  const int width = cpp::bit_width(value - 1U);
++  if (width >= cpp::numeric_limits<T>::digits)
++    return 0;
++  return static_cast<T>(T(1) << width);
+ }
+ 
+ // Rotate algorithms make use of "Safe, Efficient, and Portable Rotate in C/C++"
+--- a/src/__support/fixed_point/fx_bits.h
++++ b/src/__support/fixed_point/fx_bits.h
+@@ -254,6 +254,10 @@
+     constexpr int F = FXRep<XType>::FRACTION_LEN;
+     int64_t scaled_n = static_cast<int64_t>(n) << F;
+     int64_t res64 = scaled_n >> k;
++    // DOS64: the sign is applied before the limits are checked, or 1 / -1
++    // saturated to the largest value instead of giving -1.
++    if (d < 0)
++      res64 = -res64;
+     constexpr int TOTAL_BITS = sizeof(XType) * 8;
+     const int64_t max_limit = (1LL << (TOTAL_BITS - 1)) - 1;
+     const int64_t min_limit = -(1LL << (TOTAL_BITS - 1));
+@@ -264,7 +268,6 @@
+     }
+     long accum res_accum =
+         static_cast<long accum>(res64) / static_cast<long accum>(1 << F);
+-    res_accum = (d < 0) ? static_cast<long accum>(-1) * res_accum : res_accum;
+     if (res_accum > max_val) {
+       return FXRep<XType>::MAX();
+     } else if (res_accum < min_val) {
+--- a/src/stdio/printf_core/fixed_converter.h
++++ b/src/stdio/printf_core/fixed_converter.h
+@@ -17,6 +17,7 @@
+ #include "src/__support/integer_to_string.h"
+ #include "src/__support/libc_assert.h"
+ #include "src/__support/macros/config.h"
++#include "src/__support/math_extras.h"
+ #include "src/stdio/printf_core/converter_utils.h"
+ #include "src/stdio/printf_core/core_structs.h"
+ #include "src/stdio/printf_core/writer.h"
+@@ -37,14 +38,25 @@
+   return result;
+ }
+ 
++// DOS64: Clang stores the signed fixed-point types in two's complement, not as
++// sign and magnitude, so a negative value is negated before its integral and
++// fractional parts are taken. The magnitude is kept in StorageType, which has
++// room for the most negative value's, one more than the largest integral part.
+ #define READ_FX_BITS(TYPE)                                                     \
+   do {                                                                         \
+-    auto fixed_bits = fixed_point::FXBits<TYPE>(                               \
+-        fixed_point::FXRep<TYPE>::StorageType(to_conv.conv_val_raw));          \
+-    integral = fixed_bits.get_integral();                                      \
+-    fractional = fixed_bits.get_fraction();                                    \
++    using FXRepT = fixed_point::FXRep<TYPE>;                                   \
++    using FXStorageT = FXRepT::StorageType;                                    \
++    auto fixed_bits =                                                          \
++        fixed_point::FXBits<TYPE>(FXStorageT(to_conv.conv_val_raw));           \
+     exponent = fixed_bits.get_exponent();                                      \
+     is_negative = fixed_bits.get_sign();                                       \
++    StorageType magnitude = fixed_bits.get_bits();                             \
++    if (is_negative)                                                           \
++      magnitude = (StorageType(0) - magnitude) &                               \
++                  mask_trailing_ones<StorageType, FXRepT::TOTAL_LEN>();        \
++    integral = magnitude >> FXRepT::FRACTION_LEN;                              \
++    fractional =                                                               \
++        magnitude & mask_trailing_ones<StorageType, FXRepT::FRACTION_LEN>();   \
+   } while (false)
+ 
+ #define APPLY_FX_LENGTH_MODIFIER(LENGTH_MODIFIER)                              \
+--- a/test/src/stdio/sprintf_test.cpp
++++ b/test/src/stdio/sprintf_test.cpp
+@@ -3361,16 +3361,18 @@
+   written = LIBC_NAMESPACE::sprintf(buff, "%k", 0x0); // 0.0
+   ASSERT_STREQ_LEN(written, buff, "0.000000");
+ 
+-  written = LIBC_NAMESPACE::sprintf(buff, "%k", 0x80000000); // -0.0
+-  ASSERT_STREQ_LEN(written, buff, "-0.000000");
++  // DOS64: Clang stores the signed fixed-point types in two's complement, so
++  // the negative values below are given in two's complement.
++  written = LIBC_NAMESPACE::sprintf(buff, "%k", 0x80000000); // accum min
++  ASSERT_STREQ_LEN(written, buff, "-65536.000000");
+ 
+-  written = LIBC_NAMESPACE::sprintf(buff, "%r", 0xffff); // -fract max
++  written = LIBC_NAMESPACE::sprintf(buff, "%r", 0x8001); // -fract max
+   ASSERT_STREQ_LEN(written, buff, "-0.999969");
+ 
+   written = LIBC_NAMESPACE::sprintf(buff, "%R", 0xffff); // unsigned fract max
+   ASSERT_STREQ_LEN(written, buff, "0.999985");
+ 
+-  written = LIBC_NAMESPACE::sprintf(buff, "%k", 0xffffffff); // -accum max
++  written = LIBC_NAMESPACE::sprintf(buff, "%k", 0x80000001); // -accum max
+   ASSERT_STREQ_LEN(written, buff, "-65535.999969");
+ 
+   written =
+@@ -3388,13 +3390,13 @@
+   written = LIBC_NAMESPACE::sprintf(buff, "%hk", 0x0); // 0.0
+   ASSERT_STREQ_LEN(written, buff, "0.000000");
+ 
+-  written = LIBC_NAMESPACE::sprintf(buff, "%hk", 0xffff); // -short accum max
++  written = LIBC_NAMESPACE::sprintf(buff, "%hk", 0x8001); // -short accum max
+   ASSERT_STREQ_LEN(written, buff, "-255.992188");
+ 
+   written = LIBC_NAMESPACE::sprintf(buff, "%hr", 0x0); // 0.0
+   ASSERT_STREQ_LEN(written, buff, "0.000000");
+ 
+-  written = LIBC_NAMESPACE::sprintf(buff, "%hr", 0xff); // -short fract max
++  written = LIBC_NAMESPACE::sprintf(buff, "%hr", 0x81); // -short fract max
+   ASSERT_STREQ_LEN(written, buff, "-0.992188");
+ 
+   written = LIBC_NAMESPACE::sprintf(buff, "%hK", 0x0); // 0.0
+@@ -3415,14 +3417,14 @@
+   ASSERT_STREQ_LEN(written, buff, "0.000000");
+ 
+   written = LIBC_NAMESPACE::sprintf(buff, "%lk",
+-                                    0xffffffffffffffff); //-long accum max
++                                    0x8000000000000001); //-long accum max
+   ASSERT_STREQ_LEN(written, buff, "-4294967296.000000");
+ 
+   written = LIBC_NAMESPACE::sprintf(buff, "%lr", 0x0); // 0.0
+   ASSERT_STREQ_LEN(written, buff, "0.000000");
+ 
+   written = LIBC_NAMESPACE::sprintf(buff, "%lr",
+-                                    0xffffffff); //-long fract max
++                                    0x80000001); //-long fract max
+   ASSERT_STREQ_LEN(written, buff, "-1.000000");
+ 
+   written = LIBC_NAMESPACE::sprintf(buff, "%lK", 0x0ll); // 0.0
+@@ -3445,19 +3447,19 @@
+   written = LIBC_NAMESPACE::sprintf(buff, "%10k", 0x0000a000); // 1.25
+   ASSERT_STREQ_LEN(written, buff, "  1.250000");
+ 
+-  written = LIBC_NAMESPACE::sprintf(buff, "%10k", 0x8000a000); //-1.25
++  written = LIBC_NAMESPACE::sprintf(buff, "%10k", 0xffff6000); //-1.25
+   ASSERT_STREQ_LEN(written, buff, " -1.250000");
+ 
+   written = LIBC_NAMESPACE::sprintf(buff, "%8k", 0x0000a000); // 1.25
+   ASSERT_STREQ_LEN(written, buff, "1.250000");
+ 
+-  written = LIBC_NAMESPACE::sprintf(buff, "%9k", 0x8000a000); //-1.25
++  written = LIBC_NAMESPACE::sprintf(buff, "%9k", 0xffff6000); //-1.25
+   ASSERT_STREQ_LEN(written, buff, "-1.250000");
+ 
+   written = LIBC_NAMESPACE::sprintf(buff, "%4k", 0x0000a000); // 1.25
+   ASSERT_STREQ_LEN(written, buff, "1.250000");
+ 
+-  written = LIBC_NAMESPACE::sprintf(buff, "%4k", 0x8000a000); //-1.25
++  written = LIBC_NAMESPACE::sprintf(buff, "%4k", 0xffff6000); //-1.25
+   ASSERT_STREQ_LEN(written, buff, "-1.250000");
+ 
+   // Precision Tests.
+@@ -3483,13 +3485,13 @@
+   written = LIBC_NAMESPACE::sprintf(buff, "%+k", 0x0000a000); // 1.25
+   ASSERT_STREQ_LEN(written, buff, "+1.250000");
+ 
+-  written = LIBC_NAMESPACE::sprintf(buff, "%+k", 0x8000a000); //-1.25
++  written = LIBC_NAMESPACE::sprintf(buff, "%+k", 0xffff6000); //-1.25
+   ASSERT_STREQ_LEN(written, buff, "-1.250000");
+ 
+   written = LIBC_NAMESPACE::sprintf(buff, "% k", 0x0000a000); // 1.25
+   ASSERT_STREQ_LEN(written, buff, " 1.250000");
+ 
+-  written = LIBC_NAMESPACE::sprintf(buff, "% k", 0x8000a000); //-1.25
++  written = LIBC_NAMESPACE::sprintf(buff, "% k", 0xffff6000); //-1.25
+   ASSERT_STREQ_LEN(written, buff, "-1.250000");
+ 
+   // unsigned variants ignore sign flags.
+@@ -3511,7 +3513,7 @@
+   written = LIBC_NAMESPACE::sprintf(buff, "%010k", 0x0000c000); // 1.5
+   ASSERT_STREQ_LEN(written, buff, "001.500000");
+ 
+-  written = LIBC_NAMESPACE::sprintf(buff, "%010k", 0x8000c000); //-1.5
++  written = LIBC_NAMESPACE::sprintf(buff, "%010k", 0xffff4000); //-1.5
+   ASSERT_STREQ_LEN(written, buff, "-01.500000");
+ 
+   written = LIBC_NAMESPACE::sprintf(buff, "%+- #0k", 0); // 0.0
+--- a/fuzzing/stdio/printf_fixed_conv_fuzz.cpp
++++ b/fuzzing/stdio/printf_fixed_conv_fuzz.cpp
+@@ -57,13 +57,11 @@
+   static_assert(sizeof(long double) > sizeof(long accum));
+ 
+   // build a long double that is equivalent to the fixed point number.
++  // DOS64: the signed types are stored in two's complement.
++  using CompType = typename LIBC_NAMESPACE::fixed_point::FXRep<F>::CompType;
+   long double ld_num =
+-      static_cast<long double>(raw_num_bits.get_integral()) +
+-      (static_cast<long double>(raw_num_bits.get_fraction()) /
+-       static_cast<long double>(1ll << raw_num_bits.get_exponent()));
+-
+-  if (raw_num_bits.get_sign())
+-    ld_num = -ld_num;
++      static_cast<long double>(static_cast<CompType>(raw_num)) /
++      static_cast<long double>(1ull << raw_num_bits.get_exponent());
+ 
+   // Call snprintf on a nullptr to get the buffer size.
+   int buffer_size = LIBC_NAMESPACE::snprintf(nullptr, 0, fmt, width, prec, num);

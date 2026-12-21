@@ -53,9 +53,7 @@ roots and exponentials of its own.
 
 `printf` writes the types with `%r` (`fract`), `%R` (`unsigned fract`), `%k` (`accum`) and `%K` (`unsigned accum`), with
 `h` for the short types and `l` for the long ones, as `%hk` and `%lR`, with 6 digits after the point unless the
-precision says otherwise. It reads the bits of a negative value as a sign and a magnitude, though Clang keeps them in
-two's complement, so that it writes a negative value wrongly: `-1.25k` comes out as `-65534.750000`. A program writes
-the sign itself and the absolute value, as the example of `absk` does.
+precision says otherwise: `printf("%k", -1.25k)` writes `-1.250000`, and `printf("%r", FRACT_MIN)` writes `-1.000000`.
 
 [.function]
 === abshr, absr, abslr, abshk, absk, abslk
@@ -96,8 +94,7 @@ int main(void)
 {
     accum x = -1.25k;
 
-    /* printf writes negative values wrongly: write the sign apart */
-    printf("%s%k\n", x < 0 ? "-" : "", absk(x));
+    printf("%k %k\n", x, absk(x));
     printf("%r\n", absr(FRACT_MIN));
     return 0;
 }
@@ -106,7 +103,7 @@ int main(void)
 produces the following:
 +
 ....
--1.250000
+-1.250000 1.250000
 0.999969
 ....
 
@@ -419,10 +416,8 @@ The `rdivi` function divides the integer `n` by the integer `d` and gives the qu
 `d` is a power of two, or minus one, and otherwise an approximation, by Newton's method, which may be a unit or two of
 2^-15^ away from the exact quotient: `rdivi(1, 3)` gives 10922 × 2^-15^, where the nearest is 10923 × 2^-15^. A quotient
 outside the range of `fract` saturates to `FRACT_MIN` or `FRACT_MAX`; a `d` of 0 executes an invalid instruction, and
-DOS64 ends the program for that exception.
-
-LLVM saturates a negative divisor that is a power of two before it gives the quotient its sign, so that `rdivi(1, -1)`,
-and any other quotient of exactly -1 by such a divisor, gives `FRACT_MAX` instead of -1.
+DOS64 ends the program for that exception. A quotient of exactly -1, as `rdivi(1, -1)` or `rdivi(-4, 4)`, is
+`FRACT_MIN`.
 --
 
 Returns::

@@ -692,16 +692,13 @@ Description::
 --
 The `stdc_bit_ceil` functions give the smallest power of 2 that is not less than `value`. For 0 and 1 they give 1. When
 that power does not fit in the type, for a `value` greater than its highest bit (as all ones, `UCHAR_MAX`, `USHRT_MAX`,
-`UINT_MAX`, `ULONG_MAX`, `ULLONG_MAX`), ISO C has them give 0, and so do the forms for `unsigned char` and `unsigned
-short`; but LLVM shifts 1 left by the width of the type there, which the processor takes as a shift by 0, so that the
-forms for `unsigned int`, `unsigned long` and `unsigned long long` give 1. A program that can meet such values checks
-first that `value` is not greater than the type's highest bit.
+`UINT_MAX`, `ULONG_MAX`, `ULLONG_MAX`), they give 0, as ISO C asks.
 
 The `_ul` form takes an `unsigned long`, which is 32 bits on DOS64, as `unsigned int`.
 --
 
 Returns::
-The smallest power of 2 not less than `value`; for a power that does not fit, 0 or 1, as above.
+The smallest power of 2 not less than `value`, or 0 when that power does not fit in the type.
 
 See Also::
 `stdc_bit_floor`, `stdc_bit_width`, `stdc_has_single_bit`
