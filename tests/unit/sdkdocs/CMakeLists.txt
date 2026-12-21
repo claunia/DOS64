@@ -24,3 +24,10 @@ target_compile_definitions(sdk_reference_tests PRIVATE
     "DOS64_HEADER=\"${PROJECT_SOURCE_DIR}/sdk/libdos64/include/dos64/dos64.h\""
     "DOS64_TLS_HEADER=\"${PROJECT_SOURCE_DIR}/sdk/tls/include/dos64/tls.h\""
     "DOS64_SDK_DOCS=\"${PROJECT_SOURCE_DIR}/docs/sdk\"")
+
+# The DOS64 C Library Reference against the C library's entry points: every one has its entry in docs/clib or is listed
+# as pending, and no entry names a function the library does not have (D273).
+dos64_add_unit_test(clib_reference_tests SOURCES clib_reference_tests.cpp)
+target_compile_definitions(clib_reference_tests PRIVATE
+    "DOS64_LIBC_ENTRYPOINTS=\"${PROJECT_SOURCE_DIR}/sdk/libc/overlay/config/dos64/entrypoints.txt\""
+    "DOS64_CLIB_DOCS=\"${PROJECT_SOURCE_DIR}/docs/clib\"")

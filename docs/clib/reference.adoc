@@ -1,0 +1,42 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The C library's book: its reference, a chapter for each header. Each entry is a section with the role "function",
+// as docs/style/STYLE.adoc writes it; pending.txt lists the functions that have none yet, and the clib_reference test
+// checks both against the library's entry points.
+
+== Library Functions
+
+The chapters that follow describe each function of the library, in an entry of its own, a chapter for each header:
+characters and strings, input and output, the standard library's utilities, time, threads, mathematics, bits and
+fixed-point numbers. The forms of a function for each type, as `sin`, `sinf` and `sinl`, share an entry. An entry
+gives, as each applies:
+
+Synopsis:: The header to include and the function's prototype.
+
+Description:: What it does, its arguments named in Courier, and what DOS64 does where ISO C lets the system choose.
+
+Returns:: What it gives back.
+
+Errors:: The values it sets `errno` to when it fails.
+
+See Also:: The functions near it.
+
+Example:: A program that uses it, and what it produces.
+
+Standard:: Where it comes from: ISO C17, C23, ISO/IEC TS 18661 or TR 18037, POSIX, or DOS64's own additions.

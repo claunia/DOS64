@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The DOS64 C Library Reference, made into CLIB.pdf (D273): the C library on DOS64, then an entry for each of its
+// functions.
+
+= DOS64 C Library Reference
+:doctype: book
+:revnumber: 0.1
+:version-label: Version
+:toc:
+:toclevels: 2
+:sectnums:
+:sectnumlevels: 2
+:chapter-signifier:
+:toc-title: Table of Contents
+:source-highlighter:
+:experimental:
+
+[preface]
+== Preface
+
+This book describes the C library of the DOS64 SDK: LLVM's C library, built for DOS64. Its first chapters tell what
+the library is on DOS64: its headers, what DOS64 adds to it and what it leaves out, and how it does what ISO C leaves
+to the system, as files, the environment, time and errors. The reference that follows describes each of its
+functions in an entry of its own.
+
+It is written for programmers who know C. It describes the functions as ISO C does, and says where DOS64's differ or
+where ISO C lets the system choose. DOS64's own interface, `<dos64/dos64.h>`, is described in the DOS64 SDK
+Reference, and the C{pp} library in the DOS64 C{pp} Library Reference.
+
+Names that a program or a user types are written in Courier: `fopen()`, `CONFIG.SYS`, `CLANG`.
+
+include::introduction.adoc[]
+
+include::programs.adoc[]
+
+include::streams.adoc[]
+
+include::time.adoc[]
+
+include::errors.adoc[]
+
+include::reference.adoc[]

@@ -1,0 +1,100 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+// The C library's book: what the library is on DOS64, its headers, and what it adds and leaves out.
+
+== The C Library on DOS64
+
+The C library of the DOS64 SDK is LLVM's, from LLVM 23.1.8, built for the `x86_64-pc-dos64` target with a layer
+that carries its files, time, memory and threads out on DOS64's calls. It gives ISO C17's library, much of C23's, and
+LLVM's floating and fixed point extensions. It gives nothing of POSIX: a program that needs what ISO C does not have,
+as directories or a file's details, uses DOS64's own interface, `<dos64/dos64.h>`, as a Windows program uses Win32.
+
+The library is linked statically into each program: `CLANG` links it unless told not to, and there is nothing to
+install with a program that uses it.
+
+=== Headers
+
+[cols="1,3",options="header"]
+|===
+|Header |What it gives
+
+|`<assert.h>` |`assert`.
+|`<complex.h>` |Complex numbers: their parts, `cabs`, `carg`, `conj` and `cproj`.
+|`<ctype.h>` |Classifying and converting characters.
+|`<errno.h>` |`errno` and its values.
+|`<fenv.h>` |The floating-point environment: exceptions and rounding.
+|`<float.h>`, `<limits.h>`, `<stdint.h>` |The types' limits, and the integer types of given widths.
+|`<inttypes.h>` |Converting the greatest integers, and the formats of `printf` and `scanf` for the types of
+`<stdint.h>`.
+|`<locale.h>` |The locale, which is `"C"` alone.
+|`<math.h>` |Mathematical functions, for `float`, `double` and `long double`, and for `_Float16` and `_Float128`.
+|`<setjmp.h>` |`setjmp` and `longjmp`.
+|`<signal.h>` |The signals' names and types only: see <<_what_the_library_leaves_out>>.
+|`<stdbit.h>` |C23's bit functions: counting, finding and rounding bits.
+|`<stdckdint.h>` |C23's checked integer arithmetic.
+|`<stdfix.h>` |Fixed-point arithmetic, from ISO/IEC TR 18037.
+|`<stdio.h>` |Streams, and formatted input and output.
+|`<stdlib.h>` |Conversions, memory, random numbers, sorting, the environment and ending the program.
+|`<string.h>` |Strings and memory.
+|`<threads.h>` |C11's threads, mutexes, conditions and thread-specific storage.
+|`<time.h>` |Time and dates.
+|`<uchar.h>` |The `char16_t` and `char32_t` types.
+|`<wchar.h>` |Wide strings and wide streams.
+|`<wctype.h>` |Classifying and converting wide characters.
+|`<dos64/stdio.h>` |DOS64's additions to the streams.
+|`<dos64/stdlib.h>` |DOS64's addition to the environment.
+|===
+
+The compiler gives `<stdarg.h>`, `<stddef.h>`, `<stdbool.h>`, `<stdalign.h>`, `<stdnoreturn.h>` and `<iso646.h>`.
+
+A `wchar_t` has 32 bits and holds a Unicode character, as on Unix systems, not 16 as on Windows; a `long` has 32
+bits, as on Windows, since DOS64's programs follow Windows x64's calling convention. A `long double` is the x87's
+80-bit extended precision.
+
+=== DOS64's Additions
+
+What a program needs of the library and ISO C does not give is added under DOS64's names, in DOS64's headers, as
+Microsoft's C library adds its own with an underscore:
+
+`<dos64/stdio.h>`:: `dos64_fdopen` makes a stream over a DOS64 handle, and `dos64_fileno` gives a stream's handle, for
+DOS64's calls. `dos64_fseek64` and `dos64_ftell64` take and give 64-bit positions, as `fseek` and `ftell` take a
+`long`, which cannot reach past 2 GiB. `dos64_set_binary` puts a stream in binary or text mode.
+
+`<dos64/stdlib.h>`:: `dos64_setenv` sets or removes an environment variable, which ISO C does not.
+
+=== What the Library Leaves Out
+
+POSIX's headers and functions are not given: `<unistd.h>`, `<fcntl.h>`, `<dirent.h>`, `<sys/stat.h>`,
+`<pthread.h>`, `fileno`, `fdopen`, `setenv`, `environ` and the others. DOS64's interface, and the additions above,
+do what they did.
+
+Of ISO C, LLVM's library does not have these yet, on DOS64 or elsewhere; their headers do not declare them:
+
+* `signal` and `raise`: DOS64 delivers no signals, and Ctrl+C is reached through `dos64_set_handler`;
+* `system`, `tmpfile`, `tmpnam`, `freopen`, `fgetpos` and `fsetpos`;
+* the conversions of `<uchar.h>`: `mbrtoc16`, `c16rtomb`, `mbrtoc32` and `c32rtomb`;
+* the wide formatted functions but `swprintf`: `wprintf`, `fwprintf`, `vfwprintf`, `vswprintf`, `vwprintf` and the
+  wide `scanf` family; `wcsftime`, `wctrans` and `towctrans`;
+* the other functions of `<complex.h>`: the trigonometric and hyperbolic ones, `cexp`, `clog`, `cpow` and `csqrt`;
+* of `<math.h>`, `lgamma` and `tgamma`, `erfc` but for `double`, `fmal`, and the `long double` forms of the
+  trigonometric, hyperbolic, exponential and logarithmic functions, of `erf`, `cbrt`, `hypot` and `pow`.
+
+A program that needs one uses DOS64's interface, or its own: `dos64_exec` runs another program, and a temporary
+file is opened with `fopen` and the `"wx"` mode in the directory the `TEMP` environment variable names, under a name
+the program makes.

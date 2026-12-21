@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+// The C library's book: a program's start, its arguments and environment, its memory, and its end.
+
+== Programs and Their Environment
+
+=== Starting
+
+DOS64 starts a program in the library's start-up code, which sets the library up, runs the program's constructors,
+and calls `main`:
+
+[source,c]
+----
+int main(void);
+int main(int argc, char *argv[]);
+int main(int argc, char *argv[], char *envp[]);
+----
+
+`argv[0]` is the program's full path, as `C:\APPS\BIN\HELLO.EXE`. The other arguments are the command line, split as
+DOS's C compilers split it:
+
+* blanks and tabs separate the arguments;
+* double quotes group what is between them into one argument, blanks included, and are taken away;
+* inside double quotes, two double quotes stand for one;
+* a backslash is a backslash, since it separates the names of a path: it escapes nothing.
+
+This command line gives `HELLO` three arguments, `Program Files`, `ab` and `say "hi"`:
+
+----
+C:\>HELLO "Program Files" a""b "say ""hi"""
+----
+
+COMMAND.COM does not expand wildcards: `*.TXT` reaches the program as it is, and the program expands it, with
+`dos64_find_first` or `dos64_expand_arguments`, as DOS programs did.
+
+`envp`, which ISO C does not have, is the environment, as `NAME=value` strings, ending with NULL.
+
+=== The Environment
+
+`getenv` reads the environment the program was given, which COMMAND.COM's SET makes. Names do not depend on case, as
+DOS's do not: `getenv("path")` gives `PATH`.
+
+ISO C has no way to change the environment, and POSIX's `setenv` is not given: `dos64_setenv`, in `<dos64/stdlib.h>`,
+sets a variable, or with a NULL value removes it. What it changes is what `getenv` gives afterwards, and what the
+programs the program runs get; the strings `getenv` gave before stay valid.
+
+=== Memory
+
+`malloc`, `calloc`, `realloc`, `aligned_alloc` and `free` manage the program's heap, made of blocks of memory the
+kernel gives the program: small requests share blocks of 1 MiB, made as they fill, and a large one has a block of its
+own. A program has all the memory DOS64 does not use, past the 640 KB that DOS programs had; `malloc` gives NULL only
+when it is gone. What a program allocates is freed when it ends.
+
+=== Ending
+
+A program ends when `main` returns, as if it called `exit` with what `main` returned, or when it calls `exit`,
+`quick_exit` or `_Exit`:
+
+`exit`:: runs the functions `atexit` registered, in the opposite order, writes what the streams hold and closes them.
+`quick_exit`:: runs the functions `at_quick_exit` registered, and nothing else.
+`_Exit`:: ends the program at once.
+`abort`:: writes `Abnormal program termination` to the standard error, and ends the program with the exit code 3, as
+DOS's C compilers did.
+
+The exit code's low 8 bits are what the program that ran it gets: COMMAND.COM's `ERRORLEVEL`. `EXIT_SUCCESS` is 0, and
+`EXIT_FAILURE` 1. The kernel closes the files a program left open, and frees its memory.

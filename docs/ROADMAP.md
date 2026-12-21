@@ -1226,7 +1226,7 @@ code it describes.
 - [ ] The DOS64 C Library Reference, `CLIB.PDF`, in the SDK book's look: an entry for each function LLVM libc gives
       on DOS64, saying what DOS64 does where ISO C leaves it to the system (file names, `system()`, locales, time
       zones, `errno`), and what it leaves out
-  - [ ] The book and its first chapters: the library on DOS64 (LLVM libc's version, the headers, DOS64's additions in
+  - [x] The book and its first chapters: the library on DOS64 (LLVM libc's version, the headers, DOS64's additions in
         `<dos64/stdio.h>` and `<dos64/stdlib.h>`, what ISO C has that the library leaves out), files and streams, text
         and binary modes, the program's arguments and environment, the locale, time and time zones, threads as fibers,
         and `errno`'s values; a host test that fails when an entry point of the library has no entry

@@ -1,0 +1,93 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+// The C library's book: files and streams on DOS64, their names, modes and limits.
+
+== Files and Streams
+
+=== File Names
+
+A file's name is a DOS path: a drive letter and a colon, then the directories' names, separated by `\` or `/`, and
+the file's. Names are long names, in UTF-8, as DOS64's file systems keep them, and do not depend on case:
+`fopen("c:/config.sys", "r")` opens `C:\CONFIG.SYS`. A path without a drive is on the current drive, and one that does
+not begin with `\` from the current directory. Devices are files too: `CON`, `PRN`, `AUX`, `NUL`, `CLOCK$`, `COM1` to
+`COM4`, `LPT1` to `LPT3`, and those drivers add, in any directory, with or without an extension.
+
+A path holds at most `FILENAME_MAX` bytes, 512 with its terminating zero.
+
+=== Opening
+
+`fopen` takes ISO C's modes, `"r"`, `"w"`, `"a"`, each with `+` to read and write, and with `x` after `w` so that a
+file that exists is not opened but refused, `errno` being `EEXIST`. A mode with `b` opens a binary stream; without it,
+the stream is a text stream, and `t`, which DOS's C compilers took for text, is taken and ignored.
+
+[cols="1,3",options="header"]
+|===
+|Mode |Opens
+
+|`"r"` |To read. The file must exist.
+|`"w"` |To write, made empty, or made.
+|`"a"` |To write at its end, or made.
+|`"r+"` |To read and write. The file must exist.
+|`"w+"` |To read and write, made empty, or made.
+|`"a+"` |To read, and to write at its end, or made.
+|===
+
+`FOPEN_MAX`, the streams a program can count on having open at once, the three standard streams included, is 20,
+as DOS's compilers gave; it may open more, while DOS64 has handles for them.
+
+=== Text and Binary Streams
+
+Lines in DOS's files end in CR LF, and in C's strings in LF. A text stream turns them into each other:
+
+* what is written turns each LF into CR LF;
+* what is read turns each CR LF into LF; a CR that no LF follows is kept.
+
+A binary stream takes and gives the file's bytes as they are. Ctrl+Z, which ended text files under CP/M and DOS 1,
+is a character like the others in either: DOS64's text files do not end in one.
+
+A character device, as the console or a printer, always has its lines in CR LF: what is written to it turns LF into
+CR LF, and what is read from it loses its CRs, in either mode.
+
+The standard streams, `stdin`, `stdout` and `stderr`, are text streams. A program that reads or writes binary data
+through them, as a compressor that writes to its standard output, makes them binary with `dos64_set_binary`, in
+`<dos64/stdio.h>`, as Microsoft's `_setmode` did.
+
+=== Buffering
+
+`stdout` is line buffered, `stdin` fully, and `stderr` not buffered. The other streams are fully buffered in
+`BUFSIZ` bytes, 1024, until `setvbuf` or `setbuf` says otherwise. A stream is written out when its buffer fills, when
+it is flushed or closed, or, line buffered, at each LF; and all of them when the program ends with `exit`.
+
+=== Positions
+
+`fseek` and `ftell` take and give a `long`, which has 32 bits on DOS64: they reach the first 2 GiB of a file. Past
+them, `dos64_fseek64` and `dos64_ftell64` take and give a 64-bit position. In a text stream, as ISO C says, a position
+that `ftell` gave is only for `fseek` to go back to.
+
+=== Handles
+
+A stream reads and writes a DOS64 handle, which `dos64_fileno` gives, so that DOS64's calls work on the same file, as
+`dos64_lock` or `dos64_handle_info`; `dos64_fdopen` makes a stream over a handle the program has. Handles 0, 1 and 2 are
+the standard input, output and error, those of `stdin`, `stdout` and `stderr`.
+
+=== Removing and Renaming
+
+`remove` deletes a file, or an empty directory. `rename` renames or moves a file within its drive, and replaces the
+file of the new name if there is one, as ISO C has it, where DOS refused; it does not move a file to another drive,
+`errno` being `EXDEV`.

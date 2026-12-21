@@ -17,9 +17,12 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 # DOS64's manuals (D273). STYLE.pdf is how they are written, and the specimen of their look; SDK.pdf the SDK's book,
-# its programmer's guide and the reference of <dos64/dos64.h>.
+# its programmer's guide and the reference of <dos64/dos64.h>; CLIB.pdf the DOS64 C Library Reference.
 
 dos64_add_manual(style SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/style/STYLE.adoc" OUTPUT STYLE.pdf)
 
 file(GLOB sdk_chapters CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/sdk/*.adoc")
 dos64_add_manual(sdk SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/sdk/SDK.adoc" OUTPUT SDK.pdf DEPENDS ${sdk_chapters})
+
+file(GLOB clib_chapters CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/clib/*.adoc")
+dos64_add_manual(clib SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/clib/CLIB.adoc" OUTPUT CLIB.pdf DEPENDS ${clib_chapters})

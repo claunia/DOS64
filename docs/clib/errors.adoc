@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+// The C library's book: errno, its values, and the DOS64 errors they stand for.
+
+== Errors
+
+A function that fails sets `errno`, as its entry says, to one of the values of `<errno.h>`. They are those of Linux,
+with the same numbers and the same messages from `strerror` and `perror`, so that code written for other systems
+finds the names it knows; of them, ISO C names `EDOM`, `EILSEQ` and `ERANGE`. `errno` is 0 when a program starts, and
+no function sets it to 0.
+
+The library's functions that call DOS64 turn DOS64's errors into these values. `dos64_to_errno` does the same for a
+program's own calls, and knows DOS64's other errors too, as those of sockets.
+
+[cols="1,1,4",options="header"]
+|===
+|`errno` |Value |DOS64's errors
+
+|`ENOENT` |2 |`DOS64_E_FILE_NOT_FOUND`, `_PATH_NOT_FOUND`, `_NO_MORE_FILES`, `_MODULE_NOT_FOUND`
+|`EIO` |5 |`DOS64_E_NOT_READY`, `_WRITE_FAULT`, `_READ_FAULT`, `_GENERAL_FAILURE`, `_FAIL_ON_CRITICAL`
+|`E2BIG` |7 |`DOS64_E_BAD_ENVIRONMENT`
+|`ENOEXEC` |8 |`DOS64_E_BAD_FORMAT`, `_NOT_A_PROGRAM`, `_DLL_INIT_FAILED`
+|`EBADF` |9 |`DOS64_E_INVALID_HANDLE`
+|`ENOMEM` |12 |`DOS64_E_NO_MEMORY`, `_ARENA_TRASHED`
+|`EACCES` |13 |`DOS64_E_ACCESS_DENIED`, `_CANNOT_MAKE`, `_SHARING_VIOLATION`, `_LOCK_VIOLATION`
+|`EFAULT` |14 |`DOS64_E_BAD_POINTER`
+|`EBUSY` |16 |`DOS64_E_CURRENT_DIRECTORY`
+|`EEXIST` |17 |`DOS64_E_FILE_EXISTS`
+|`EXDEV` |18 |`DOS64_E_NOT_SAME_DEVICE`
+|`ENODEV` |19 |`DOS64_E_INVALID_DRIVE`
+|`EINVAL` |22 |Any other
+|`EMFILE` |24 |`DOS64_E_TOO_MANY_OPEN`
+|`ENOSPC` |28 |`DOS64_E_DISK_FULL`
+|`ESPIPE` |29 |`DOS64_E_SEEK`
+|`EROFS` |30 |`DOS64_E_WRITE_PROTECT`
+|`ERANGE` |34 |`DOS64_E_BUFFER_TOO_SMALL`
+|`ENOSYS` |38 |`DOS64_E_INVALID_FUNCTION`, `_PROC_NOT_FOUND`
+|`ENOTEMPTY` |39 |`DOS64_E_DIRECTORY_NOT_EMPTY`
+|`ENOTSUP` |95 |`DOS64_E_NOT_SUPPORTED`
+|===
+
+A program that needs to tell DOS64's errors apart, as a sharing violation from a denied access, calls DOS64 itself,
+which gives them as they are.

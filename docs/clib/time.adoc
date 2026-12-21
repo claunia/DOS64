@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+// The C library's book: the locale, time and time zones, and threads on DOS64.
+
+== Locale, Time and Threads
+
+=== The Locale
+
+The library has one locale, `"C"`: `setlocale` takes `"C"` and the empty name, which means the system's and is `"C"`
+too, and refuses the others, giving NULL. Its decimal point is `.`, and `localeconv` gives no grouping nor currency.
+The functions of `<ctype.h>` and `<wctype.h>` know ASCII's letters and digits alone. Multibyte characters are UTF-8,
+as DOS64's file names are, up to 4 bytes each, and wide characters UTF-32: `mbrtowc`, `wcrtomb` and the others
+convert between them. `MB_CUR_MAX` is 1 all the same, as LLVM's library defines it for its `"C"` locale: a buffer
+for one multibyte character is `MB_LEN_MAX` bytes, 4.
+
+DOS64's country, with its date and number formats and its code page, is not the C library's locale: a program reads
+it with `dos64_get_country`, described in the DOS64 SDK Reference. The functions of `<locale.h>` that take a locale,
+`newlocale`, `uselocale`, `duplocale` and `freelocale`, and the `_l` forms of `strtod` and the others, take the `"C"`
+locale.
+
+=== Time
+
+`time` and `timespec_get` with `TIME_UTC` give the time in UTC, from the clock DOS64 keeps, counted from
+1970-01-01T00:00:00Z: a `time_t` has 64 bits. The clock is never before 1980, DOS's first year.
+
+`localtime` and `mktime` turn it into local time and back in DOS64's time zone, the one `TZ=` names in `CONFIG.SYS`,
+from IANA's database, as `TZ=Europe/Madrid`; without it, local time is UTC. Each time takes the offset in force at
+that time, summer time included, and `localtime` sets `tm_isdst`. `mktime` takes the fields as local time: in the hour
+that repeats when summer time ends, a `tm_isdst` of 0 chooses the second, standard time's, and any other the
+first.
+`gmtime` and `asctime` know no zone.
+
+`clock` gives the milliseconds since the program started, `CLOCKS_PER_SEC` being 1000. DOS64 runs one program at a
+time, so that its time is the time it has used. `timespec_get` takes C23's `TIME_MONOTONIC`, the microseconds since
+DOS64 started, and `TIME_ACTIVE` and `TIME_THREAD_ACTIVE`, those since the program started.
+
+=== Threads
+
+DOS64 runs one program at a time, on one processor, and its kernel has no threads. A program's threads, those of
+`<threads.h>`, are cooperative: each has a stack of its own, and runs until it waits, for a mutex, a condition, another
+thread, a `call_once`, `thrd_sleep` or `thrd_yield`; then the next that can go on runs. Nothing interrupts a thread,
+so that what a thread does between its waits needs no lock.
+
+Each thread has its own `errno`. Thread-local storage, `thread_local` and `_Thread_local`, is the program's, shared by
+all its threads; `tss_create` and the other functions of thread-specific storage keep a value for each.
+
+When every thread waits with a time limit, the program sleeps until the nearest. When every thread waits without
+one, none can go on again, and the program is aborted. A wait ends at its time or a little after, never before.
