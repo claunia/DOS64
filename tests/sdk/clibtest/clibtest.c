@@ -212,6 +212,46 @@ static void minmax_checks(void)
           fmaximum_mag(-3.0, 3.0) == 3.0 && fminimum_mag(3.0, -3.0) == -3.0);
 }
 
+/** The results that overflow or underflow in every rounding mode: exp's family, ldexp and fma (libc patch 0027). */
+static void overflow_checks(void)
+{
+    int excepts;
+
+    fesetround(FE_DOWNWARD);
+    excepts = FE(exp(1000.0));
+    fesetround(FE_TONEAREST);
+    check("exp(1000) rounding down: DBL_MAX, ERANGE", sink == DBL_MAX && (excepts & FE_OVERFLOW) && errno == ERANGE);
+    fesetround(FE_TOWARDZERO);
+    excepts = FE(expf(100.0f));
+    fesetround(FE_TONEAREST);
+    check("expf(100) toward zero: FLT_MAX, ERANGE", sink == FLT_MAX && (excepts & FE_OVERFLOW) && errno == ERANGE);
+    fesetround(FE_TOWARDZERO);
+    excepts = FE(exp2(1500.0));
+    fesetround(FE_TONEAREST);
+    check("exp2(1500) toward zero: DBL_MAX, ERANGE", sink == DBL_MAX && (excepts & FE_OVERFLOW) && errno == ERANGE);
+    fesetround(FE_DOWNWARD);
+    excepts = FE(expm1(1000.0));
+    fesetround(FE_TONEAREST);
+    check("expm1(1000) rounding down: DBL_MAX, ERANGE", sink == DBL_MAX && (excepts & FE_OVERFLOW) && errno == ERANGE);
+    fesetround(FE_TOWARDZERO);
+    excepts = FE(expf16(12.0f16));
+    fesetround(FE_TONEAREST);
+    check("expf16(12) toward zero: 65504, ERANGE", sink == 65504.0L && (excepts & FE_OVERFLOW) && errno == ERANGE);
+    fesetround(FE_TOWARDZERO);
+    excepts = FE(ldexp(1.0, 5000));
+    fesetround(FE_TONEAREST);
+    check("ldexp(1, 5000) toward zero: DBL_MAX, ERANGE", sink == DBL_MAX && (excepts & FE_OVERFLOW) && errno == ERANGE);
+    fesetround(FE_TOWARDZERO);
+    excepts = FE(fma(DBL_MAX, 2.0, 0.0));
+    fesetround(FE_TONEAREST);
+    check("fma(DBL_MAX, 2, 0) toward zero: DBL_MAX, ERANGE",
+          sink == DBL_MAX && (excepts & FE_OVERFLOW) && errno == ERANGE);
+    fesetround(FE_UPWARD);
+    excepts = FE(exp(-1000.0));
+    fesetround(FE_TONEAREST);
+    check("exp(-1000) rounding up: the least subnormal", sink == 0x1p-1074 && (excepts & FE_UNDERFLOW));
+}
+
 /** The declarations of <math.h> (libc patch 0020). */
 static void declaration_checks(void)
 {
@@ -380,6 +420,7 @@ int main(void)
     fenv_checks();
     math_checks();
     minmax_checks();
+    overflow_checks();
     declaration_checks();
     bit_checks();
     stream_checks();

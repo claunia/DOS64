@@ -845,9 +845,9 @@ normal number. A zero, an infinity or a NaN comes back as it is, as does any `x`
 
 A result too large overflows: they give an infinity of the sign of `x`, set `errno` to `ERANGE`, and raise `FE_OVERFLOW`
 and `FE_INEXACT`; in the rounding modes that round it toward zero (`FE_TOWARDZERO`, and `FE_DOWNWARD` or `FE_UPWARD`
-against its sign), they give the largest finite value instead, without setting `errno`. A result too small to be normal
-is rounded to a subnormal number, or to a zero, in the current rounding mode: when that loses bits, they set `errno` to
-`ERANGE` and raise `FE_UNDERFLOW` and `FE_INEXACT`; a subnormal result that is exact is no error.
+against its sign), they give the largest finite value instead, with the same error and exceptions. A result too small to
+be normal is rounded to a subnormal number, or to a zero, in the current rounding mode: when that loses bits, they set
+`errno` to `ERANGE` and raise `FE_UNDERFLOW` and `FE_INEXACT`; a subnormal result that is exact is no error.
 --
 
 Returns::

@@ -26,8 +26,8 @@ The exponential, logarithmic and power functions of `<math.h>` are LLVM's, for `
 `errno` to `EDOM` and raises `FE_INVALID`, a pole error sets `ERANGE` and raises `FE_DIVBYZERO`, and a range error sets
 `ERANGE` and raises `FE_OVERFLOW` or `FE_UNDERFLOW`, except where an entry says a function does less. LLVM's functions
 are correctly rounded in each of the four rounding modes, except where an entry says otherwise. Rounding downward or
-toward zero, a result too large becomes the largest finite value without `ERANGE` or `FE_OVERFLOW`. `_Float16` is
-computed in software, and the `bfloat16` forms are in the library without a declaration.
+toward zero, a result too large becomes the largest finite value, still a range error with `ERANGE` and
+`FE_OVERFLOW`. `_Float16` is computed in software, and the `bfloat16` forms are in the library without a declaration.
 
 [.function]
 === exp, expf, expf16

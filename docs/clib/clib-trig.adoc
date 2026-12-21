@@ -624,9 +624,9 @@ Description::
 These functions give the hyperbolic sine of `x`, (e^x^ - e^-x^)/2.
 
 `sinh` of ±0 is ±0, and of ±∞ is ±∞. The result overflows, a range error, when the magnitude of `x` passes about 710.5
-for `sinh`, 89.4 for `sinhf` and 11.8 for `sinhf16`: it is then ±`HUGE_VAL` (±∞), or in `sinhf` and `sinhf16`, with no
-error, the largest finite value of the type when the rounding mode rounds the result toward zero. A NaN gives a NaN,
-with no error; a signaling NaN raises `FE_INVALID` and gives a quiet NaN.
+for `sinh`, 89.4 for `sinhf` and 11.8 for `sinhf16`: it is then ±`HUGE_VAL` (±∞), or in `sinhf` and `sinhf16` the
+largest finite value of the type when the rounding mode rounds the result toward zero, still a range error. A NaN gives
+a NaN, with no error; a signaling NaN raises `FE_INVALID` and gives a quiet NaN.
 
 `sinhf` and `sinhf16` are correctly rounded, in each of the four rounding modes. LLVM has no `double` form: DOS64 adds
 `sinh`, from `expm1` and `exp`, which is not correctly rounded but within about 2 units in the last place.
@@ -664,8 +664,8 @@ Description::
 These functions give the hyperbolic cosine of `x`, (e^x^ {plus} e^-x^)/2, which is 1 or more.
 
 `cosh` of ±0 is 1, and of ±∞ is +∞. The result overflows, a range error, when the magnitude of `x` passes about 710.5
-for `cosh`, 89.4 for `coshf` and 11.8 for `coshf16`: it is then `HUGE_VAL` (+∞), or in `coshf` and `coshf16`, with no
-error, the largest finite value of the type when rounding downward or toward zero. A NaN gives a NaN, with no error; a
+for `cosh`, 89.4 for `coshf` and 11.8 for `coshf16`: it is then `HUGE_VAL` (+∞), or in `coshf` and `coshf16` the largest
+finite value of the type when rounding downward or toward zero, still a range error. A NaN gives a NaN, with no error; a
 signaling NaN raises `FE_INVALID` and gives a quiet NaN.
 
 `coshf` and `coshf16` are correctly rounded, in each of the four rounding modes. LLVM has no `double` form: DOS64 adds

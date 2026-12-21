@@ -1,0 +1,550 @@
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see <https://llvm.org/LICENSE.txt>.
+
+The exponential functions gave the largest finite value without raising FE_OVERFLOW nor setting ERANGE when the
+result overflowed and the rounding mode was downward or toward zero: exp, exp2, exp10, expm1, their float forms,
+exp2m1f, exp10m1f, coshf and sinhf. Overflow does not depend on the rounding mode (C23 7.12.1, IEEE 754 7.4): they
+set ERANGE and raise FE_OVERFLOW and FE_INEXACT in every mode now, and give the largest finite value or infinity as
+the mode says. Rounding upward, exp, exp2, exp10 and their float forms gave the least subnormal for a result too small
+without raising FE_UNDERFLOW; they raise it, with FE_INEXACT. Converting a result of the software arithmetic that
+overflows to float, double or long double set ERANGE only when it became infinity: it sets it when it rounds to the
+largest finite value too, as the processor raises FE_OVERFLOW for it. ldexp, scalbn and their forms raised nothing
+either when an exponent far too large gave the largest finite value. Last, fma and the other fused multiply-adds of a
+result as wide as their arguments multiplied with the processor when z was zero, which set no errno when the product
+overflowed: they compute it as the other products now.
+
+--- a/src/__support/FPUtil/dyadic_float.h
++++ b/src/__support/FPUtil/dyadic_float.h
+@@ -336,9 +336,10 @@
+       volatile T two = static_cast<T>(2.0);
+       T r = two * d_hi;
+ 
+-      // TODO: Whether rounding down the absolute value to max_normal should
+-      // also raise FE_OVERFLOW and set ERANGE is debatable.
+-      if (ShouldSignalExceptions && FPBits<T>(r).is_inf())
++      // DOS64: rounding down the absolute value to max_normal is an overflow
++      // too, which the multiplication raises, as C23 7.12.1 and IEEE 754 have
++      // it: it sets ERANGE as well, where LLVM set it only for infinity.
++      if (ShouldSignalExceptions)
+         set_errno_if_required(ERANGE);
+ 
+       return r;
+--- a/src/__support/FPUtil/ManipulationFunctions.h
++++ b/src/__support/FPUtil/ManipulationFunctions.h
+@@ -173,6 +173,11 @@
+ 
+   if (LIBC_UNLIKELY(exp > EXP_LIMIT)) {
+     Sign sign = bits.sign();
++    // DOS64: an overflow in every rounding mode, as C23 7.12.1 and IEEE 754
++    // have it, where LLVM raised nothing when rounding toward zero gave the
++    // largest finite value.
++    set_errno_if_required(ERANGE);
++    raise_except_if_required(FE_OVERFLOW | FE_INEXACT);
+ #ifndef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+     int rounding_mode = quick_get_round();
+ 
+@@ -182,8 +187,6 @@
+       return FPBits<T>::max_normal(sign).get_val();
+ #endif
+ 
+-    set_errno_if_required(ERANGE);
+-    raise_except_if_required(FE_OVERFLOW);
+     return FPBits<T>::inf(sign).get_val();
+   }
+ 
+--- a/src/__support/FPUtil/generic/FMA.h
++++ b/src/__support/FPUtil/generic/FMA.h
+@@ -157,10 +157,10 @@
+     }
+   }
+ 
+-  // DOS64: when only z is zero and the result is narrower, x * y would be
+-  // rounded twice: the product is computed below instead.
+-  if (LIBC_UNLIKELY(x == 0 || y == 0 ||
+-                    (z == 0 && cpp::is_same_v<OutType, InType>)))
++  // DOS64: when only z is zero, x * y would be rounded twice for a narrower
++  // result, and would set no errno when it overflows: the product is computed
++  // below instead.
++  if (LIBC_UNLIKELY(x == 0 || y == 0))
+     return cast<OutType>(x * y + z);
+ 
+   int x_exp = 0;
+--- a/src/__support/math/exp.h
++++ b/src/__support/math/exp.h
+@@ -212,8 +212,12 @@
+       return x;
+ 
+ #ifndef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+-    if (fputil::quick_get_round() == FE_UPWARD)
++    if (fputil::quick_get_round() == FE_UPWARD) {
++      // DOS64: the least subnormal is tiny and inexact: an underflow, which
++      // LLVM did not raise.
++      fputil::raise_except_if_required(FE_UNDERFLOW | FE_INEXACT);
+       return FPBits::min_subnormal().get_val();
++    }
+ #endif
+     fputil::set_errno_if_required(ERANGE);
+     fputil::raise_except_if_required(FE_UNDERFLOW);
+@@ -223,14 +227,16 @@
+   // x >= round(log(MAX_NORMAL), D, RU) = 0x1.62e42fefa39fp+9 or +inf/nan
+   // x is finite
+   if (x_u < 0x7ff0'0000'0000'0000ULL) {
++    // DOS64: an overflow in every rounding mode, as C23 7.12.1 and IEEE 754
++    // have it, where LLVM raised nothing when rounding down or toward zero gave
++    // the largest finite value.
++    fputil::set_errno_if_required(ERANGE);
++    fputil::raise_except_if_required(FE_OVERFLOW | FE_INEXACT);
+ #ifndef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+     int rounding = fputil::quick_get_round();
+     if (rounding == FE_DOWNWARD || rounding == FE_TOWARDZERO)
+       return FPBits::max_normal().get_val();
+ #endif
+-
+-    fputil::set_errno_if_required(ERANGE);
+-    fputil::raise_except_if_required(FE_OVERFLOW);
+   }
+   // x is +inf or nan
+   return x + FPBits::inf().get_val();
+--- a/src/__support/math/exp2.h
++++ b/src/__support/math/exp2.h
+@@ -239,8 +239,12 @@
+         return x;
+ 
+ #ifndef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+-      if (fputil::quick_get_round() == FE_UPWARD)
++      if (fputil::quick_get_round() == FE_UPWARD) {
++        // DOS64: the least subnormal is tiny and inexact: an underflow, which
++        // LLVM did not raise.
++        fputil::raise_except_if_required(FE_UNDERFLOW | FE_INEXACT);
+         return FPBits::min_subnormal().get_val();
++      }
+ #endif
+       fputil::set_errno_if_required(ERANGE);
+       fputil::raise_except_if_required(FE_UNDERFLOW);
+@@ -253,14 +257,16 @@
+   // x >= 1024 or +inf/nan
+   // x is finite
+   if (x_u < 0x7ff0'0000'0000'0000ULL) {
++    // DOS64: an overflow in every rounding mode, as C23 7.12.1 and IEEE 754
++    // have it, where LLVM raised nothing when rounding down or toward zero gave
++    // the largest finite value.
++    fputil::set_errno_if_required(ERANGE);
++    fputil::raise_except_if_required(FE_OVERFLOW | FE_INEXACT);
+ #ifndef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+     int rounding = fputil::quick_get_round();
+     if (rounding == FE_DOWNWARD || rounding == FE_TOWARDZERO)
+       return FPBits::max_normal().get_val();
+ #endif
+-
+-    fputil::set_errno_if_required(ERANGE);
+-    fputil::raise_except_if_required(FE_OVERFLOW);
+   }
+   // x is +inf or nan
+   return x + FPBits::inf().get_val();
+--- a/src/__support/math/exp10.h
++++ b/src/__support/math/exp10.h
+@@ -260,8 +260,12 @@
+         return x;
+ 
+ #ifndef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+-      if (fputil::quick_get_round() == FE_UPWARD)
++      if (fputil::quick_get_round() == FE_UPWARD) {
++        // DOS64: the least subnormal is tiny and inexact: an underflow, which
++        // LLVM did not raise.
++        fputil::raise_except_if_required(FE_UNDERFLOW | FE_INEXACT);
+         return FPBits::min_subnormal().get_val();
++      }
+ #endif
+       fputil::set_errno_if_required(ERANGE);
+       fputil::raise_except_if_required(FE_UNDERFLOW);
+@@ -274,14 +278,16 @@
+   // x >= log10(2^1024) or +inf/nan
+   // x is finite
+   if (x_u < 0x7ff0'0000'0000'0000ULL) {
++    // DOS64: an overflow in every rounding mode, as C23 7.12.1 and IEEE 754
++    // have it, where LLVM raised nothing when rounding down or toward zero gave
++    // the largest finite value.
++    fputil::set_errno_if_required(ERANGE);
++    fputil::raise_except_if_required(FE_OVERFLOW | FE_INEXACT);
+ #ifndef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+     int rounding = fputil::quick_get_round();
+     if (rounding == FE_DOWNWARD || rounding == FE_TOWARDZERO)
+       return FPBits::max_normal().get_val();
+ #endif
+-
+-    fputil::set_errno_if_required(ERANGE);
+-    fputil::raise_except_if_required(FE_OVERFLOW);
+   }
+   // x is +inf or nan
+   return x + FPBits::inf().get_val();
+--- a/src/__support/math/expm1.h
++++ b/src/__support/math/expm1.h
+@@ -265,14 +265,16 @@
+   // x >= round(log(MAX_NORMAL), D, RU) = 0x1.62e42fefa39fp+9 or +inf/nan
+   // x is finite
+   if (x_u < 0x7ff0'0000'0000'0000ULL) {
++    // DOS64: an overflow in every rounding mode, as C23 7.12.1 and IEEE 754
++    // have it, where LLVM raised nothing when rounding down or toward zero gave
++    // the largest finite value.
++    fputil::set_errno_if_required(ERANGE);
++    fputil::raise_except_if_required(FE_OVERFLOW | FE_INEXACT);
+ #ifndef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+     int rounding = fputil::quick_get_round();
+     if (rounding == FE_DOWNWARD || rounding == FE_TOWARDZERO)
+       return FPBits::max_normal().get_val();
+ #endif
+-
+-    fputil::set_errno_if_required(ERANGE);
+-    fputil::raise_except_if_required(FE_OVERFLOW);
+   }
+   // x is +inf or nan
+   return x + FPBits::inf().get_val();
+--- a/src/__support/math/expf.h
++++ b/src/__support/math/expf.h
+@@ -54,8 +54,12 @@
+       if (xbits.is_nan())
+         return x;
+ #ifndef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+-      if (fputil::fenv_is_round_up())
++      if (fputil::fenv_is_round_up()) {
++        // DOS64: the least subnormal is tiny and inexact: an underflow, which
++        // LLVM did not raise.
++        fputil::raise_except_if_required(FE_UNDERFLOW | FE_INEXACT);
+         return FPBits::min_subnormal().get_val();
++      }
+ #endif
+       fputil::set_errno_if_required(ERANGE);
+       fputil::raise_except_if_required(FE_UNDERFLOW);
+@@ -65,14 +69,16 @@
+     if (xbits.is_pos() && (xbits.uintval() >= 0x42b2'0000)) {
+       // x is finite
+       if (xbits.uintval() < 0x7f80'0000U) {
++        // DOS64: an overflow in every rounding mode, as C23 7.12.1 and IEEE 754
++        // have it, where LLVM raised nothing when rounding down or toward zero
++        // gave the largest finite value.
++        fputil::set_errno_if_required(ERANGE);
++        fputil::raise_except_if_required(FE_OVERFLOW | FE_INEXACT);
+ #ifndef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+         int rounding = fputil::quick_get_round();
+         if (rounding == FE_DOWNWARD || rounding == FE_TOWARDZERO)
+           return FPBits::max_normal().get_val();
+ #endif
+-
+-        fputil::set_errno_if_required(ERANGE);
+-        fputil::raise_except_if_required(FE_OVERFLOW);
+       }
+       // x is +inf or nan
+       return x + FPBits::inf().get_val();
+--- a/src/__support/math/exp2f.h
++++ b/src/__support/math/exp2f.h
+@@ -76,14 +76,16 @@
+     if (xbits.is_pos()) {
+       // x is finite
+       if (x_u < 0x7f80'0000U) {
++        // DOS64: an overflow in every rounding mode, as C23 7.12.1 and IEEE 754
++        // have it, where LLVM raised nothing when rounding down or toward zero
++        // gave the largest finite value.
++        fputil::set_errno_if_required(ERANGE);
++        fputil::raise_except_if_required(FE_OVERFLOW | FE_INEXACT);
+ #ifndef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+         int rounding = fputil::quick_get_round();
+         if (rounding == FE_DOWNWARD || rounding == FE_TOWARDZERO)
+           return FPBits::max_normal().get_val();
+ #endif
+-
+-        fputil::set_errno_if_required(ERANGE);
+-        fputil::raise_except_if_required(FE_OVERFLOW);
+       }
+       // x is +inf or nan
+       return x + FPBits::inf().get_val();
+@@ -97,8 +99,12 @@
+       if (xbits.is_nan())
+         return x;
+ #ifndef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+-      if (fputil::fenv_is_round_up())
++      if (fputil::fenv_is_round_up()) {
++        // DOS64: the least subnormal is tiny and inexact: an underflow, which
++        // LLVM did not raise.
++        fputil::raise_except_if_required(FE_UNDERFLOW | FE_INEXACT);
+         return FPBits::min_subnormal().get_val();
++      }
+ #endif
+       if (x != 0.0f) {
+         fputil::set_errno_if_required(ERANGE);
+--- a/src/__support/math/exp10f.h
++++ b/src/__support/math/exp10f.h
+@@ -38,8 +38,12 @@
+       if (xbits.is_nan())
+         return x;
+ #ifndef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+-      if (fputil::fenv_is_round_up())
++      if (fputil::fenv_is_round_up()) {
++        // DOS64: the least subnormal is tiny and inexact: an underflow, which
++        // LLVM did not raise.
++        fputil::raise_except_if_required(FE_UNDERFLOW | FE_INEXACT);
+         return FPBits::min_subnormal().get_val();
++      }
+ #endif
+       fputil::set_errno_if_required(ERANGE);
+       fputil::raise_except_if_required(FE_UNDERFLOW);
+@@ -49,14 +53,16 @@
+     if (xbits.is_pos() && (x_u >= 0x421a'209bU)) {
+       // x is finite
+       if (x_u < 0x7f80'0000U) {
++        // DOS64: an overflow in every rounding mode, as C23 7.12.1 and IEEE 754
++        // have it, where LLVM raised nothing when rounding down or toward zero
++        // gave the largest finite value.
++        fputil::set_errno_if_required(ERANGE);
++        fputil::raise_except_if_required(FE_OVERFLOW | FE_INEXACT);
+ #ifndef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+         int rounding = fputil::quick_get_round();
+         if (rounding == FE_DOWNWARD || rounding == FE_TOWARDZERO)
+           return FPBits::max_normal().get_val();
+ #endif
+-
+-        fputil::set_errno_if_required(ERANGE);
+-        fputil::raise_except_if_required(FE_OVERFLOW);
+       }
+       // x is +inf or nan
+       return x + FPBits::inf().get_val();
+--- a/src/__support/math/expm1f.h
++++ b/src/__support/math/expm1f.h
+@@ -81,14 +81,16 @@
+       // x >= 89 or nan
+       if (xbits.uintval() >= 0x42b2'0000) {
+         if (xbits.uintval() < 0x7f80'0000U) {
++          // DOS64: an overflow in every rounding mode, as C23 7.12.1 and IEEE
++          // 754 have it, where LLVM raised nothing when rounding down or toward
++          // zero gave the largest finite value.
++          fputil::set_errno_if_required(ERANGE);
++          fputil::raise_except_if_required(FE_OVERFLOW | FE_INEXACT);
+ #ifndef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+           int rounding = fputil::quick_get_round();
+           if (rounding == FE_DOWNWARD || rounding == FE_TOWARDZERO)
+             return FPBits::max_normal().get_val();
+ #endif
+-
+-          fputil::set_errno_if_required(ERANGE);
+-          fputil::raise_except_if_required(FE_OVERFLOW);
+         }
+         return x + FPBits::inf().get_val();
+       }
+--- a/src/__support/math/exp2m1f.h
++++ b/src/__support/math/exp2m1f.h
+@@ -96,14 +96,16 @@
+     // x >= 128, or x is nan
+     if (xbits.is_pos()) {
+       if (xbits.is_finite()) {
++        // DOS64: an overflow in every rounding mode, as C23 7.12.1 and IEEE 754
++        // have it, where LLVM raised nothing when rounding down or toward zero
++        // gave the largest finite value.
++        fputil::set_errno_if_required(ERANGE);
++        fputil::raise_except_if_required(FE_OVERFLOW | FE_INEXACT);
+ #ifndef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+         int rounding = fputil::quick_get_round();
+         if (rounding == FE_DOWNWARD || rounding == FE_TOWARDZERO)
+           return FPBits::max_normal().get_val();
+ #endif
+-
+-        fputil::set_errno_if_required(ERANGE);
+-        fputil::raise_except_if_required(FE_OVERFLOW);
+       }
+ 
+       // x >= 128 and 2^x - 1 rounds to +inf, or x is +inf or nan
+--- a/src/__support/math/exp10m1f.h
++++ b/src/__support/math/exp10m1f.h
+@@ -115,14 +115,16 @@
+   // When x >= log10(2^128), or x is nan
+   if (LIBC_UNLIKELY(xbits.is_pos() && x_u >= 0x421a'209bU)) {
+     if (xbits.is_finite()) {
++      // DOS64: an overflow in every rounding mode, as C23 7.12.1 and IEEE 754
++      // have it, where LLVM raised nothing when rounding down or toward zero
++      // gave the largest finite value.
++      fputil::set_errno_if_required(ERANGE);
++      fputil::raise_except_if_required(FE_OVERFLOW | FE_INEXACT);
+ #ifndef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+       int rounding = fputil::quick_get_round();
+       if (rounding == FE_DOWNWARD || rounding == FE_TOWARDZERO)
+         return FPBits::max_normal().get_val();
+ #endif
+-
+-      fputil::set_errno_if_required(ERANGE);
+-      fputil::raise_except_if_required(FE_OVERFLOW);
+     }
+ 
+     // x >= log10(2^128) and 10^x - 1 rounds to +inf, or x is +inf or nan
+--- a/src/__support/math/coshf.h
++++ b/src/__support/math/coshf.h
+@@ -40,15 +40,17 @@
+     if (xbits.is_inf_or_nan())
+       return x + FPBits::inf().get_val();
+ 
++    // DOS64: an overflow in every rounding mode, as C23 7.12.1 and IEEE 754
++    // have it, where LLVM raised nothing when rounding down or toward zero gave
++    // the largest finite value.
++    fputil::set_errno_if_required(ERANGE);
++    fputil::raise_except_if_required(FE_OVERFLOW | FE_INEXACT);
+ #ifndef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+     int rounding = fputil::quick_get_round();
+     if (LIBC_UNLIKELY(rounding == FE_DOWNWARD || rounding == FE_TOWARDZERO))
+       return FPBits::max_normal().get_val();
+ #endif
+ 
+-    fputil::set_errno_if_required(ERANGE);
+-    fputil::raise_except_if_required(FE_OVERFLOW);
+-
+     return x + FPBits::inf().get_val();
+   }
+ 
+--- a/src/__support/math/sinhf.h
++++ b/src/__support/math/sinhf.h
+@@ -65,6 +65,11 @@
+     if (xbits.is_inf())
+       return x;
+ 
++    // DOS64: an overflow in every rounding mode, as C23 7.12.1 and IEEE 754
++    // have it, where LLVM raised nothing when rounding down or toward zero gave
++    // the largest finite value.
++    fputil::set_errno_if_required(ERANGE);
++    fputil::raise_except_if_required(FE_OVERFLOW | FE_INEXACT);
+ #ifndef LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+     int rounding = fputil::quick_get_round();
+     if (xbits.is_neg()) {
+@@ -76,9 +81,6 @@
+     }
+ #endif // !LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+ 
+-    fputil::set_errno_if_required(ERANGE);
+-    fputil::raise_except_if_required(FE_OVERFLOW);
+-
+     return x + FPBits::inf(xbits.sign()).get_val();
+   }
+ 
+--- a/src/__support/math/expf16.h
++++ b/src/__support/math/expf16.h
+@@ -87,6 +87,11 @@
+         fputil::raise_except_if_required(FE_OVERFLOW);
+         return FPBits::inf().get_val();
+       default:
++        // DOS64: an overflow in every rounding mode, as C23 7.12.1 and IEEE 754
++        // have it, where LLVM raised nothing when rounding down or toward zero
++        // gave the largest finite value.
++        fputil::set_errno_if_required(ERANGE);
++        fputil::raise_except_if_required(FE_OVERFLOW | FE_INEXACT);
+         return FPBits::max_normal().get_val();
+       }
+ #endif // LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+--- a/src/__support/math/exp2f16.h
++++ b/src/__support/math/exp2f16.h
+@@ -78,6 +78,11 @@
+         fputil::raise_except_if_required(FE_OVERFLOW);
+         return FPBits::inf().get_val();
+       default:
++        // DOS64: an overflow in every rounding mode, as C23 7.12.1 and IEEE 754
++        // have it, where LLVM raised nothing when rounding down or toward zero
++        // gave the largest finite value.
++        fputil::set_errno_if_required(ERANGE);
++        fputil::raise_except_if_required(FE_OVERFLOW | FE_INEXACT);
+         return FPBits::max_normal().get_val();
+       }
+ #endif // LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+--- a/src/__support/math/exp10f16.h
++++ b/src/__support/math/exp10f16.h
+@@ -94,6 +94,11 @@
+         fputil::raise_except_if_required(FE_OVERFLOW);
+         return FPBits::inf().get_val();
+       default:
++        // DOS64: an overflow in every rounding mode, as C23 7.12.1 and IEEE 754
++        // have it, where LLVM raised nothing when rounding down or toward zero
++        // gave the largest finite value.
++        fputil::set_errno_if_required(ERANGE);
++        fputil::raise_except_if_required(FE_OVERFLOW | FE_INEXACT);
+         return FPBits::max_normal().get_val();
+       }
+ #endif // LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+--- a/src/__support/math/expm1f16.h
++++ b/src/__support/math/expm1f16.h
+@@ -98,6 +98,11 @@
+         fputil::raise_except_if_required(FE_OVERFLOW | FE_INEXACT);
+         return FPBits::inf().get_val();
+       default:
++        // DOS64: an overflow in every rounding mode, as C23 7.12.1 and IEEE 754
++        // have it, where LLVM raised nothing when rounding down or toward zero
++        // gave the largest finite value.
++        fputil::set_errno_if_required(ERANGE);
++        fputil::raise_except_if_required(FE_OVERFLOW | FE_INEXACT);
+         return FPBits::max_normal().get_val();
+       }
+ #endif // LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+--- a/src/__support/math/exp2m1f16.h
++++ b/src/__support/math/exp2m1f16.h
+@@ -118,6 +118,11 @@
+         fputil::raise_except_if_required(FE_OVERFLOW | FE_INEXACT);
+         return FPBits::inf().get_val();
+       default:
++        // DOS64: an overflow in every rounding mode, as C23 7.12.1 and IEEE 754
++        // have it, where LLVM raised nothing when rounding down or toward zero
++        // gave the largest finite value.
++        fputil::set_errno_if_required(ERANGE);
++        fputil::raise_except_if_required(FE_OVERFLOW | FE_INEXACT);
+         return FPBits::max_normal().get_val();
+       }
+ #endif // LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+--- a/src/__support/math/exp10m1f16.h
++++ b/src/__support/math/exp10m1f16.h
+@@ -105,6 +105,11 @@
+         fputil::raise_except_if_required(FE_OVERFLOW | FE_INEXACT);
+         return FPBits::inf().get_val();
+       default:
++        // DOS64: an overflow in every rounding mode, as C23 7.12.1 and IEEE 754
++        // have it, where LLVM raised nothing when rounding down or toward zero
++        // gave the largest finite value.
++        fputil::set_errno_if_required(ERANGE);
++        fputil::raise_except_if_required(FE_OVERFLOW | FE_INEXACT);
+         return FPBits::max_normal().get_val();
+       }
+ #endif // LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+--- a/src/__support/math/coshf16.h
++++ b/src/__support/math/coshf16.h
+@@ -102,6 +102,11 @@
+         fputil::raise_except_if_required(FE_OVERFLOW | FE_INEXACT);
+         return FPBits::inf().get_val();
+       default:
++        // DOS64: an overflow in every rounding mode, as C23 7.12.1 and IEEE 754
++        // have it, where LLVM raised nothing when rounding down or toward zero
++        // gave the largest finite value.
++        fputil::set_errno_if_required(ERANGE);
++        fputil::raise_except_if_required(FE_OVERFLOW | FE_INEXACT);
+         return FPBits::max_normal().get_val();
+       }
+ #endif // LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
+--- a/src/__support/math/sinhf16.h
++++ b/src/__support/math/sinhf16.h
+@@ -143,6 +143,11 @@
+         return FPBits::inf(x_bits.sign()).get_val();
+       }
+ #endif // LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
++      // DOS64: an overflow in every rounding mode, as C23 7.12.1 and IEEE 754
++      // have it, where LLVM raised nothing when rounding down or toward zero
++      // gave the largest finite value.
++      fputil::set_errno_if_required(ERANGE);
++      fputil::raise_except_if_required(FE_OVERFLOW | FE_INEXACT);
+       return FPBits::max_normal(x_bits.sign()).get_val();
+     }
+ 
+--- a/src/__support/math/expbf16.h
++++ b/src/__support/math/expbf16.h
+@@ -96,6 +96,11 @@
+         fputil::raise_except_if_required(FE_OVERFLOW);
+         return FPBits::inf().get_val();
+       default:
++        // DOS64: an overflow in every rounding mode, as C23 7.12.1 and IEEE 754
++        // have it, where LLVM raised nothing when rounding down or toward zero
++        // gave the largest finite value.
++        fputil::set_errno_if_required(ERANGE);
++        fputil::raise_except_if_required(FE_OVERFLOW | FE_INEXACT);
+         return FPBits::max_normal().get_val();
+       }
+ #endif // LIBC_MATH_HAS_ASSUME_ROUND_NEAREST_ONLY
