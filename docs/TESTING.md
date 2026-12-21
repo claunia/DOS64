@@ -434,8 +434,12 @@ same network, which moves the figures from run to run.
   with the ring of bytes, none of the three.
 - **Block Ack Requests:** the filter lets them in, and the driver logged them; none came for a session that was on
   in the last runs, so the window's move by one is proven by the unit tests alone.
-- **Left:** the download waits on DOS64's TCP window (`rwnd_limited` 1.80 of 2.09 s), its ACKs going out at the
-  layer's tick. The RTL8188C's and RTL8192C's A-MPDUs sent are untried: no such adapter was plugged in. In two of
+- **What the stack sends as it takes a frame, sent at once:** the host pinged DOS64 40 times through the TL-WN725N:
+  9.5 ms on average (3.0 to 25.4) while the answer waited for the layer's tick, 3.8 ms (2.1 to 19.5) when it goes as
+  the frame is done. The downloads, 41.7 and 50.7 Mbit/s before and 46.6 and 40.0 after, the uploads 24.3 and 28.5,
+  did not move beyond the network's noise: the window the host waits on is the access point's queue, its round trip
+  3 ms empty and 34 to 43 ms in a download.
+- **Left:** the RTL8188C's and RTL8192C's A-MPDUs sent are untried: no such adapter was plugged in. In two of
   six runs the station lost the access point while idle, its beacons not heard for 2 seconds, with the declined
   sessions of before too: other adapters were sending on the channel.
 

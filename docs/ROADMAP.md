@@ -1478,8 +1478,9 @@ licenses.
       (2026-12-21: a TL-WN725N at 58 to 64 Mbit/s down and 23 to 27 up)
 - [ ] A-MPDUs sent by the RTL8188C and RTL8192C in `RTL8XXXU.SYS`, tried on real hardware: their descriptor's
       aggregation bits are written and unit tested (D309), and no such adapter was plugged in to try them
-- [ ] TCP's ACKs sent as frames come in over Wi-Fi, not at the 802.11 layer's next tick: a download through
-      `RTL8XXXU.SYS` with A-MPDUs waits on DOS64's window most of its time (D309)
+- [x] TCP's ACKs sent as frames come in over Wi-Fi, not at the 802.11 layer's next tick (D309): what the stack sends
+      as it takes a frame goes once the frame is done, the host's pings answered in 3.8 ms rather than 9.5; downloads
+      did not move beyond the network's noise, as their window waits on the access point's queue
 - [ ] 40 MHz channels for 802.11n in `IWX.SYS` (D312): its HT capabilities' 40 MHz bits, which the layer advertises
       when the network operates 40 MHz (D297), its PHY context, ADD_STA and rate scaling at 40 MHz, which D306 brought
       with 802.11ax's widths; the station back on 20 MHz, the access point told with a Notify Channel Width frame,
