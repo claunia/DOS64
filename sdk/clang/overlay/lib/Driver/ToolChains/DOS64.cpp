@@ -79,9 +79,13 @@ void DOS64::AddClangCXXStdlibIncludeArgs(const ArgList &DriverArgs,
   addSystemInclude(DriverArgs, CC1Args, Dir);
 }
 
-// libc++ needs its ABI library and the unwinder, which DOS64 links statically.
+// libc++ needs its ABI library and the unwinder, which DOS64 links statically;
+// -fexperimental-library adds its experimental parts, as the time zone
+// database of <chrono> (D275), as on other systems.
 void DOS64::AddCXXStdlibLibArgs(const ArgList &Args,
                                 ArgStringList &CmdArgs) const {
+  if (Args.hasArg(options::OPT_fexperimental_library))
+    CmdArgs.push_back("-lc++experimental");
   CmdArgs.push_back("-lc++");
   CmdArgs.push_back("-lc++abi");
   CmdArgs.push_back("-lunwind");
