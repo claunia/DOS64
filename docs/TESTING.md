@@ -315,6 +315,26 @@ The figures change by a fifth or so from run to run. Without KVM the copy takes 
 and clang starts in 1.2 s. `tests/lemu/m19-speed/integrity.sh` passes on the six controllers, with FAT32 and, but
 for OHCI and UHCI, exFAT.
 
+**2026-12-21: M25's Wi-Fi adapters on a WPA2/WPA3 router** (2.4 and 5 GHz, the same name, SAE with hash-to-element).
+The USB adapters were passed to QEMU with KVM; the AX210 ran on its own computer, from a USB flash drive. Each scanned,
+then joined with `WIFITEST JOIN` or `NET JOIN`, got its address by DHCP and pinged the router and `www.google.com`,
+first with WPA2 and then with WPA3, management frames protected; the passphrase was in no log.
+
+| Adapter                        | Driver         | Band joined        | WPA2 | WPA3
+|--------------------------------|----------------|--------------------|------|------
+| Realtek RTL8188CUS             | `RTL8XXXU.SYS` | 2.4 GHz, channel 1 | yes  | yes
+| TP-Link TL-WN725N (RTL8188EUS) | `RTL8XXXU.SYS` | 2.4 GHz, channel 1 | yes  | yes
+| Realtek RTL8811CU              | `RTW88.SYS`    | 5 GHz, channel 44  | yes  | yes
+| Intel AX210                    | `IWX.SYS`      | 5 GHz, channel 44  | yes  | yes
+
+- **Fixed along the way:**
+  - the router kept an association left without a deauthentication, after a reset, and ended the new authentication
+    with it (reason 9): the station authenticates again, once;
+  - the DHCP release sent as a network is left was logged as a frame the card could not send;
+  - `NET SCAN`'s windows opened over a blank screen, and its signal bars ran into one another.
+- **Seen, not a fault:** the AX210, deep in its computer, heard 12 networks where the RTL8811CU heard 64; the
+  RTL8811CU's weakest 2.4 GHz signals read some 15 dB low, as `rtw88`'s formula gives them.
+
 ## 4. Before every commit
 
 - The code is formatted with `.clang-format` (`tools/check-format.sh`).
