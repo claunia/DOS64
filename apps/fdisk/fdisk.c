@@ -216,14 +216,17 @@ static const char *kind_text(const partition_view *v)
     return "";
 }
 
-/** The partitions of the current disk from @p row on, primary and extended ones, or with @p logical the logical ones.
+/**
+ * The partitions of the current disk from @p row on, primary and extended ones, or with @p logical the logical ones.
+ * As in MS-DOS's FDISK, the partitions' table is indented as the rest of the screen, the logical drives' is not.
  */
 static int show_partitions(unsigned row, bool logical)
 {
     fdisk_disk *d     = &disks[current];
     int         count = disk_partitions(d, views, MAX_VIEWS), shown = 0;
+    unsigned    left = logical ? 0 : 4;
 
-    at(row, 0);
+    at(row, left);
 
     if(logical)
         out("Drv Volume Label  Mbytes  System  Usage");
@@ -251,7 +254,7 @@ static int show_partitions(unsigned row, bool logical)
         // Letters change only when DOS64 restarts: a disk changed since has none to show.
         if(d->changed) letter[0] = letter[1] = ' ';
 
-        at(row + 2 + (unsigned)shown++, 0);
+        at(row + 2 + (unsigned)shown++, left);
 
         if(logical)
             out("%s  %-11s %7llu  %-7s %4u%%", letter, v->label, (unsigned long long)disk_mib(d, v->sectors),
@@ -264,11 +267,11 @@ static int show_partitions(unsigned row, bool logical)
 
     if(!shown)
     {
-        at(row + 2, 0);
+        at(row + 2, 4);
         out(logical ? "No logical drives defined" : "No partitions defined");
     }
 
-    at(row + 3 + (unsigned)shown, 0);
+    at(row + 3 + (unsigned)shown, 4);
 
     if(!logical)
         out("Total disk space is %llu Mbytes (1 Mbyte = 1048576 bytes)",
@@ -287,15 +290,33 @@ static bool has_extended(void)
     return false;
 }
 
-static void report(fdisk_status status, const char *done)
+/** Shows @p text, its lines split by \n, above the bottom row, with a beep for an error, and waits for Esc. */
+static void notice(const char *text, bool error)
 {
-    at(rows - 3, 4);
-    out("%-*s", (int)columns - 5, status == FDISK_OK ? done : fdisk_message(status));
+    unsigned row = rows - 3;
 
-    if(status != FDISK_OK) out("\a");
+    for(const char *c = text; *c; c++)
+        if(*c == '\n') row--;
+
+    for(;;)
+    {
+        const char *end = strchr(text, '\n');
+
+        at(row++, 4);
+        out("%-*.*s", (int)columns - 5, end ? (int)(end - text) : (int)strlen(text), text);
+
+        if(!end) break;
+
+        text = end + 1;
+    }
+
+    if(error) out("\a");
 
     wait_escape("Press Esc to continue");
 }
+
+static void report(fdisk_status status, const char *done)
+{ notice(status == FDISK_OK ? done : fdisk_message(status), status != FDISK_OK); }
 
 // ----- The menus
 
@@ -321,9 +342,14 @@ static void create(int kind)
             return;
         }
 
+        // As MS-DOS's FDISK, a disk or an extended partition with no room left says so with what it holds.
         if(!largest)
         {
-            report(FDISK_NO_SPACE, "");
+            show_partitions(kind == 2 ? 3 : 6, kind == 2);
+            notice(kind == 2   ? "All available space in the Extended DOS Partition\nis assigned to logical drives."
+                   : kind == 3 ? "No space to create an EFI System Partition."
+                               : "No space to create a DOS partition.",
+                   true);
             return;
         }
 
@@ -347,6 +373,9 @@ static void create(int kind)
 
                 if(status == FDISK_OK) status = disk_activate(d, number);
 
+                // The screen shows the partition it made, as MS-DOS's FDISK did.
+                title(titles[kind], true);
+                show_partitions(6, false);
                 report(status, "Primary DOS Partition created and made active");
                 return;
             }
@@ -408,6 +437,8 @@ static void create(int kind)
         // Logical drives are created one after another, until the extended partition is full.
         if(kind == 2 && status == FDISK_OK) continue;
 
+        title(titles[kind], kind != 2);
+        show_partitions(kind == 2 ? 3 : 6, kind == 2);
         report(status, kind == 0   ? "Primary DOS Partition created"
                        : kind == 1 ? "Extended DOS Partition created"
                                    : "EFI System Partition created");
@@ -548,7 +579,12 @@ static void delete_partition(bool logical)
 
     if(!confirm(&chosen, rows - 5)) return;
 
-    report(disk_delete(d, chosen.number), logical ? "Logical drive deleted" : "Partition deleted");
+    fdisk_status status = disk_delete(d, chosen.number);
+
+    // What is left, as MS-DOS's FDISK showed it.
+    title(logical ? "Delete Logical DOS Drive(s) in the Extended DOS Partition" : "Delete Partition", !logical);
+    show_partitions(logical ? 3 : 6, logical);
+    report(status, logical ? "Logical drive deleted" : "Partition deleted");
 }
 
 static void delete_menu(void)
@@ -610,20 +646,22 @@ static void change_disk_menu(void)
 {
     title("Change Current Fixed Disk Drive", false);
     at(3, 0);
-    out("Disk   Mbytes   Free   Usage   Table");
+    out("Disk   Mbytes   Free   Usage    Table  Model");
 
     for(int i = 0; i < disk_count; i++)
     {
         fdisk_disk *d    = &disks[i];
         uint64_t    free = disk_free(d, false);
 
+        // The model tells disks of the same size apart; it is cut at the screen's edge.
         at(5 + (unsigned)i, 0);
-        out(" %-4d  %6llu  %6llu   %4llu%%   %s", i + 1, (unsigned long long)disk_mib(d, d->info.sectors),
+        out(" %-4d  %6llu  %6llu   %4llu%%   %-5s  %.*s", i + 1, (unsigned long long)disk_mib(d, d->info.sectors),
             (unsigned long long)disk_mib(d, free),
             (unsigned long long)(d->info.sectors ? (d->info.sectors - free) * 100 / d->info.sectors : 0),
             d->scheme == PART_SCHEME_GPT   ? "GPT"
             : d->scheme == PART_SCHEME_MBR ? "MBR"
-                                           : "none");
+                                           : "none",
+            columns > 40 ? (int)columns - 40 : 0, d->model[0] ? d->model : "-");
     }
 
     at(rows - 5, 4);
@@ -648,9 +686,9 @@ static void table_menu(void)
     }
 
     at(5, 4);
-    out("The disk has no partitions. Its table can be MBR, which every DOS reads, or GPT,");
+    out("The disk has no partitions. Its table can be MBR, which every DOS reads,");
     at(6, 4);
-    out("which takes larger disks and more partitions.");
+    out("or GPT, which takes larger disks and more partitions.");
     at(8, 4);
     out("1. MBR");
     at(9, 4);
@@ -802,7 +840,7 @@ static void list_disk(int index)
     fdisk_disk *d     = &disks[index];
     int         count = disk_partitions(d, views, MAX_VIEWS);
 
-    out("\nFixed disk %d: %llu Mbytes, %s, %llu Mbytes free\n", index + 1,
+    out("\nFixed disk %d: %s%s%llu Mbytes, %s, %llu Mbytes free\n", index + 1, d->model, d->model[0] ? ", " : "",
         (unsigned long long)disk_mib(d, d->info.sectors),
         d->scheme == PART_SCHEME_GPT   ? "GPT"
         : d->scheme == PART_SCHEME_MBR ? "MBR"

@@ -173,8 +173,8 @@ image::partitioning-create-primary.png[]
 . Type the size of the partition in megabytes, or a share of the disk followed by `%`, as `50%`, and press kbd:[Enter].
 The size shown at first is all the space left.
 +
-FDISK creates the partition and says `Primary DOS Partition created`. Each partition starts on a whole megabyte of the
-disk, so its size may be a little less than you asked for.
+FDISK creates the partition, shows it in the table, and says `Primary DOS Partition created`. Each partition starts
+on a whole megabyte of the disk, so its size may be a little less than you asked for.
 . Press kbd:[Esc] to go back to the FDISK Options screen.
 
 On a GPT disk, *1. Create DOS Partition* makes a partition in the same way, without the question about the whole
@@ -193,10 +193,12 @@ and divide it into logical drives:
 .Creating logical drives
 image::partitioning-create-logical.png[]
 . Type the size of the first logical drive, in megabytes or as a share with `%`, and press kbd:[Enter]. FDISK creates it
-and asks for the size of the next one, until the extended partition is full.
+and asks for the size of the next one, until the extended partition is full. Then FDISK shows the logical drives and
+says `All available space in the Extended DOS Partition is assigned to logical drives.`
 . Press kbd:[Esc] when you have created the logical drives you want.
 
-To add logical drives later to an extended partition that has room, choose *3. Create Logical DOS Drive(s) in the
+When a disk has no room left for another partition, FDISK says `No space to create a DOS partition.` To add logical
+drives later to an extended partition that has room, choose *3. Create Logical DOS Drive(s) in the
 Extended DOS Partition*.
 
 ==== Creating an EFI System Partition
@@ -257,8 +259,8 @@ image::partitioning-delete.png[]
 Type the partition's number, or for a logical drive its drive letter, and press kbd:[Enter].
 . If the partition has a volume label, FDISK asks for it, to be sure you delete the right one. Type the label and
 press kbd:[Enter]. If it does not match, FDISK deletes nothing.
-. FDISK asks `Are you sure (Y/N)`. Type `Y` and press kbd:[Enter]. FDISK deletes the partition and says
-`Partition deleted`, or `Logical drive deleted`.
+. FDISK asks `Are you sure (Y/N)`. Type `Y` and press kbd:[Enter]. FDISK deletes the partition, shows the
+partitions left, and says `Partition deleted`, or `Logical drive deleted`.
 . Press kbd:[Esc] to go back to the FDISK Options screen.
 
 An extended partition can be deleted only after all its logical drives have been.
@@ -291,8 +293,8 @@ Drive letters change only when DOS64 restarts: on a disk you have changed, FDISK
 
 When the computer has more than one hard disk, FDISK works on one at a time, the current one. To choose another:
 
-. Choose option 5 on the FDISK Options screen. FDISK lists the hard disks, with their size, their free space and their
-partition table.
+. Choose option 5 on the FDISK Options screen. FDISK lists the hard disks, with their size, their free space, their
+partition table and their model, as each disk names itself, which tells apart disks of the same size.
 . Type the number of the disk and press kbd:[Enter].
 
 The screens that follow work on that disk.
@@ -333,7 +335,7 @@ of every hard disk, type:
 ----
 C:\>FDISK /STATUS
 
-Fixed disk 1: 2048 Mbytes, MBR, 0 Mbytes free
+Fixed disk 1: QEMU HARDDISK, 2048 Mbytes, MBR, 0 Mbytes free
 Partition Drv Status Type     Volume Label    Mbytes  System
   1       C:    A    PRI DOS  DOS64            2039  FAT32
   2                  EFI SYS  EFI                 8  FAT12

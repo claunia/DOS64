@@ -37,6 +37,7 @@ typedef struct
 {
     uint8_t         number;  ///< DOS64_DISK_FIRST and up.
     dos64_disk_info info;
+    char            model[DOS64_DISK_MODEL_SIZE];  ///< As the disk names itself; "" when it does not.
     part_scheme     scheme;
     part_mbr        mbr;
     uint32_t        gpt_count;

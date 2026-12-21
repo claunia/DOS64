@@ -44,6 +44,8 @@ the active partition, delete a partition or logical drive, show the
 partitions, change the current fixed disk (offered only when there are
 several), and, DOS64's own, change the partition table between MBR and
 GPT. Creating an extended partition goes on to create its logical drives.
+The list of fixed disks, and /STATUS and /INFO, name each disk by its
+model, as the disk names itself.
 Esc goes back. When FDISK ends after changes, it restarts DOS64, unless /Q
 is given.
 

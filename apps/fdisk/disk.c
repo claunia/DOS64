@@ -101,6 +101,9 @@ int disks_find(fdisk_disk *disks, int max)
         memset(&disks[count], 0, sizeof(disks[count]));
         disks[count].number = (uint8_t)(DOS64_DISK_FIRST + n);
 
+        if(dos64_get_disk_model(disks[count].number, disks[count].model, sizeof(disks[count].model)) < 0)
+            disks[count].model[0] = '\0';
+
         if(disk_load(&disks[count]) == FDISK_OK) count++;
     }
 
