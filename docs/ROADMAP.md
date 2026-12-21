@@ -1449,11 +1449,12 @@ licenses.
       RTL8188C and RTL8192C's firmware's rate adaptation (its H2C MACID configuration, as OpenBSD's
       `rtwn_r92c_ra_init()`, with FreeBSD's MCS and short GI), the RTL8188E's AMRR from its reports of frames sent, the
       short slot and the network's EDCA parameters; tried on real hardware, an RTL8188CUS and a TL-WN725N at an 802.11n
-      router
+      router (the TL-WN725N done, 2026-12-21: AMRR from MCS 0 up, short GI; the RTL8188CUS left)
 - [ ] 40 MHz in `RTL8XXXU.SYS` (D289, D297): the layer's 40 MHz bits and `DOS64_WIFI_PEER_40MHZ` when the network
       operates 40 MHz, `rtwn_set_chan()`'s 40 MHz path on the channel between, the transmit power of 40 MHz, the
       RTL8188E's descriptors at 40 MHz; tried on real hardware at a router of 40 MHz at 2.4 GHz, and whether the
-      RTL8188C and RTL8192C's firmware sends at 40 MHz with the descriptor's 40 MHz bits
+      RTL8188C and RTL8192C's firmware sends at 40 MHz with the descriptor's 40 MHz bits (the TL-WN725N done,
+      2026-12-21: channel 1 with its secondary above, the radio on channel 3; the RTL8188CUS left)
 - [ ] RTS/CTS protection and the short preamble in `RTL8XXXU.SYS`: the HT Operation's protection mode and the ERP's,
       as FreeBSD's `r92c_tx_protection()`
 - [ ] Block Ack sessions: A-MPDUs received, their frames reordered by the layer or by the device, the access point's

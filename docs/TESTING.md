@@ -342,6 +342,11 @@ first with WPA2 and then with WPA3, management frames protected; the passphrase 
   - `NET SCAN`'s windows opened over a blank screen, and its signal bars ran into one another.
 - **Seen, not a fault:** the AX210, deep in its computer, heard 12 networks where the RTL8811CU heard 64; the
   RTL8811CU's weakest 2.4 GHz signals read some 15 dB low, as `rtw88`'s formula gives them.
+- **802.11n on the TL-WN725N:** at the router's 40 MHz on channel 1 (the secondary channel above), the driver tuned
+  the radio to channel 3 at 40 MHz and its AMRR started at MCS 0 with the short guard interval and stepped up to MCS 1
+  (30 Mbit/s) after 12 frames acknowledged, none retried; WPA3, pings to `www.google.com` at 29–34 ms. IPCONFIG's data
+  rate line, 81 columns with the width and the guard interval, was split: the width went to the Channel line, the
+  streams and the guard interval to lines of their own under `/ALL`.
 
 ## 4. Before every commit
 
