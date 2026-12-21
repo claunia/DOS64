@@ -17,7 +17,7 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 # The host tests, on the host's clang: the unit tests of lib/, the tools, and the kernel's, drivers' and programs' code
-# that touches no hardware. They need neither the cross toolchain nor the SDK, which workflows of their own build.
+# that touches no hardware. They need neither the cross toolchain nor the SDK, which the Build workflow builds.
 
 name: Host tests
 

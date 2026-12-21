@@ -16,10 +16,11 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# The build's host: room on the runner's disk, LLVM's clang and lld, the tools the build runs, and ccache.
+# The build's host: room on the runner's disk, LLVM's clang and lld, the tools the build runs, ccache, and
+# asciidoctor-pdf for the builds that make the manuals.
 
 name: Set up DOS64's build host
-description: Frees disk space, installs LLVM, the build's tools and ccache, and puts them first on the PATH.
+description: Frees disk space, installs LLVM, the build's tools, ccache and asciidoctor-pdf, and puts them on the PATH.
 
 inputs:
   llvm-version:
@@ -31,6 +32,10 @@ inputs:
   ccache-sha256:
     description: The SHA-256 of ccache's musl-static Linux archive
     required: true
+  asciidoctor-pdf-version:
+    description: asciidoctor-pdf's version, which makes the manuals; empty for a build that makes none
+    required: false
+    default: ""
 
 runs:
   using: composite
@@ -64,6 +69,15 @@ runs:
         mkdir -p "$RUNNER_TEMP/bin"
         cp "$RUNNER_TEMP/$name/ccache" "$RUNNER_TEMP/bin/"
         echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+    # The manuals use the PDF base fonts and no highlighter: the gem alone makes them.
+    - name: Install asciidoctor-pdf ${{ inputs.asciidoctor-pdf-version }}
+      if: inputs.asciidoctor-pdf-version != ''
+      shell: bash
+      run: |
+        sudo apt-get install -y --no-install-recommends ruby
+        sudo gem install --no-document asciidoctor-pdf -v "${{ inputs.asciidoctor-pdf-version }}"
+        asciidoctor-pdf --version
 
     - name: Show the tools
       shell: bash

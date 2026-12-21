@@ -6265,3 +6265,24 @@ has 64 now. And net80211's AMRR, which the RTL8188E's rate adaptation is, starts
 every 2 seconds, 14 seconds to MCS 7, most of an upload: it starts by the access point's signal now, the fastest
 rate from -60 dBm, the middle one from -70 dBm, as the chip falls back to slower rates by itself when it sends a
 frame again.
+
+### D308: One workflow builds DOS64 in stages on GitHub, and a tag makes the release
+
+2026-12-21. The cross toolchain, the SDK, the kernel and the host tests each had a workflow on GitHub, the SDK's and the
+kernel's started by the toolchain's, and none built the programs, the manuals or the images. One workflow, Build,
+replaces the first three; the host tests keep theirs. Its first job makes the cross toolchain, or finds it cached under
+the key of what it is made from (D124). Its second builds everything else in one build directory, each stage a step
+that names its target: `sdk`; `bootx64` and `kernel`; `programs`, every program and driver built with the SDK, with
+clang and lld for DOS64 and the samples; `manuals`; `demos`, the third-party programs staged as they are; and the
+default target, for the packages and the two images (D300). The stages are steps and not jobs because a job starts on a
+new machine: it would compile the earlier stages again, or carry a build directory of gigabytes between machines. The
+workflow publishes no artifact.
+
+A tag `v*`, and only a tag, makes a release. Its build is the `uefi-release` preset, where a branch's is `uefi-debug`,
+and its packages are signed: the job takes the environment `packages`, which holds the publisher's key (D213), for a
+tag alone, so no other build is given the key. A third job, the only one that may write to the repository, creates the
+release: its assets are `dos64-<version>-usb.img`, `dos64-<version>-dvd.iso` and the six manuals of the DOCS package as
+`dos64-<version>-<manual>.pdf`, and its notes the subjects of the commits since the tag before it, newest first, or of
+every commit for the first tag, cut at 100000 characters with a link to the rest. The files go from the build's job to
+the release's in a cache of that run, which the release's job removes. A tag with a hyphen, as `v1.0.0-rc1`, makes a
+prerelease.
