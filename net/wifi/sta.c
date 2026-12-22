@@ -407,9 +407,11 @@ static bool h2e_only(const wifi_bss *bss)
 /**
  * Whether the network's security is one the station takes, and how it joins: the AKM, SAE when the network offers
  * it and a passphrase is given, else PSK-SHA256, else PSK; and protected management frames, when both sides are
- * capable of them. DOS64_WIFI_FAIL_NONE, or why not.
+ * capable of them. A PSK of 64 hexadecimal digits, @p raw, is WPA2's key itself, never SAE's password, where the
+ * network takes PSK too, as wpa_supplicant tells its psk from its sae_password (D355). DOS64_WIFI_FAIL_NONE, or why
+ * not.
  */
-static int choose_security(wifi_sta *s, const wifi_bss *bss, bool psk, bool password)
+static int choose_security(wifi_sta *s, const wifi_bss *bss, bool psk, bool password, bool raw)
 {
     if(!bss->security)
     {
@@ -475,7 +477,7 @@ static int choose_security(wifi_sta *s, const wifi_bss *bss, bool psk, bool pass
         return DOS64_WIFI_FAIL_PASSPHRASE;
     }
 
-    if(sae && password)
+    if(sae && password && !(raw && psk && (psk256 || psk2)))
         s->akm = WIFI_AKM_SAE;
     else if(psk256 && psk)
         s->akm = WIFI_AKM_PSK_SHA256;
@@ -494,6 +496,7 @@ static int choose_security(wifi_sta *s, const wifi_bss *bss, bool psk, bool pass
     s->rsn_length = (uint8_t)wifi_rsn_build(s->rsn, s->akm, capabilities, s->pmf && rsn.group_mgmt_named);
     say(s, "joining with %s%s; management frames %s", akm_name(s->akm),
         s->akm == WIFI_AKM_SAE ? (psk2 || psk256 ? ", WPA3-Personal of a WPA2/WPA3 network" : ", WPA3-Personal")
+        : sae                  ? ", WPA2-Personal of a WPA2/WPA3 network, with a PSK of 64 hexadecimal digits"
                                : ", WPA2-Personal",
         s->pmf ? (mfpr ? "protected, as the network requires" : "protected") : "not protected");
     return DOS64_WIFI_FAIL_NONE;
@@ -864,7 +867,10 @@ int wifi_sta_join(wifi_sta *sta, const wifi_bss *bss, const uint8_t *pmk, const 
         return DOS64_WIFI_FAIL_UNSUPPORTED;
     }
 
-    int failure = choose_security(sta, bss, pmk != NULL, password_length != 0);
+    // 64 hexadecimal digits are a PSK itself, which wifi_pmk() takes as it is.
+    bool raw = password_length == 2 * WIFI_PMK_LENGTH && wifi_passphrase_valid(password, password_length);
+
+    int failure = choose_security(sta, bss, pmk != NULL, password_length != 0, raw);
 
     if(!failure && six && (sta->akm != WIFI_AKM_SAE || !sta->pmf))
     {

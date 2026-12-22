@@ -153,7 +153,8 @@ hide their name. At 6 GHz it joins WPA3-Personal networks alone, as 6 GHz
 requires; a network heard there well enough is joined there before its
 2.4 and 5 GHz access points. A passphrase has 8 to 63 characters, or is
 64 hexadecimal digits; that of a network of WPA3 alone has 1 to 64
-characters. It is
+characters. A network of both WPA2 and WPA3 is joined with WPA3, or with
+WPA2 when its passphrase is 64 hexadecimal digits, WPA2's key itself. It is
 never shown, is wiped from memory once the card has it, and is kept only
 when it is saved in NET.CFG. While it has joined a network, the card cannot
 scan for others: NET SCAN then lists the networks heard lately, and NET

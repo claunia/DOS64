@@ -909,6 +909,42 @@ TEST(WifiWpa3, Wpa2RequiringProtectionWithPskSha256)
     EXPECT_EQ(s.sta.security, DOS64_WIFI_SECURITY_RSN | DOS64_WIFI_SECURITY_PSK);
 }
 
+TEST(WifiWpa3, TransitionNetworkJoinedWithAPskOfHexadecimalDigits)
+{
+    // 64 hexadecimal digits are WPA2's PSK, never SAE's password: a WPA2/WPA3 network is joined with PSK (D355).
+    Station     s;
+    AccessPoint ap(password);
+    wifi_bss    bss = network(wpa2_wpa3, rsn_of({2, 8}, 0x008C));
+
+    ASSERT_TRUE(wifi_pmk(password, sizeof(password) - 1, reinterpret_cast<const uint8_t *>("HomeNet"), 7, ap.pmk));
+
+    std::string psk = hex(ap.pmk, WIFI_PMK_LENGTH);
+    uint8_t     pmk[WIFI_PMK_LENGTH];
+
+    ASSERT_EQ(psk.size(), 64u);
+    ASSERT_TRUE(wifi_pmk(psk.c_str(), psk.size(), nullptr, 0, pmk));
+    ASSERT_EQ(wifi_sta_join(&s.sta, &bss, pmk, psk.c_str(), psk.size(), 0), DOS64_WIFI_FAIL_NONE);
+    EXPECT_EQ(s.sta.akm, WIFI_AKM_PSK);
+    EXPECT_TRUE(s.logged_line(
+        "joining with PSK, WPA2-Personal of a WPA2/WPA3 network, with a PSK of 64 hexadecimal digits; management "
+        "frames protected"));
+    ASSERT_EQ(s.sent.size(), 1u);
+    EXPECT_EQ(hex(s.sent[0].data() + 24, 6), "000001000000");
+    s.receive(management(11, {0, 0, 2, 0, 0, 0}), 10);
+
+    uint8_t ours[WIFI_RSN_STA_MAX];
+    size_t  n = wifi_rsn_build(ours, WIFI_AKM_PSK, WIFI_RSN_CAPABILITY_MFPC, false);
+
+    // The association request asks for PSK; its 4-way handshake is WPA2's, which wpa_tests.cpp tries.
+    EXPECT_EQ(hex(assoc_elements(s.sent[1]).data(), n), hex(ours, n));
+
+    // A passphrase of the same network is SAE's.
+    Station t;
+
+    ASSERT_EQ(wifi_sta_join(&t.sta, &bss, ap.pmk, password, sizeof(password) - 1, 0), DOS64_WIFI_FAIL_NONE);
+    EXPECT_EQ(t.sta.akm, WIFI_AKM_SAE);
+}
+
 TEST(WifiWpa3, Message3WithoutTheRsnExtension)
 {
     // The beacons said hash-to-element; message 3 does not: a downgrade, refused.

@@ -488,7 +488,8 @@ A network's security is what NET SCAN shows in its Security column. DOS64 joins 
 you would not mind others seeing, or for connections that encrypt themselves, such as HTTPS.
 |WPA2 |Joins the network with its passphrase (WPA2-Personal), and encrypts what the card sends and receives.
 |WPA3 |Joins the network with its passphrase (WPA3-Personal), which protects the passphrase better than WPA2 does.
-|WPA2/WPA3 |The network takes both. DOS64 joins it with WPA3: NET SCAN and IPCONFIG then show WPA3.
+|WPA2/WPA3 |The network takes both. DOS64 joins it with WPA3: NET SCAN and IPCONFIG then show WPA3. Given WPA2's key
+itself, 64 hexadecimal digits, rather than a passphrase, DOS64 joins it with WPA2, as WPA3 does not take such a key.
 |===
 
 A WPA2 passphrase has 8 to 63 characters, or is 64 hexadecimal digits. That of a network of WPA3 alone has 1 to 64
