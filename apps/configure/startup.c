@@ -18,8 +18,8 @@
  */
 /**
  * @file startup.c
- * @brief CONFIGURE's Start-up category, the last: MIXER /LOAD, when a sound card's driver is chosen, and MAXVIEW at the
- * end of AUTOEXEC.BAT.
+ * @brief CONFIGURE's Start-up category, the last: MIXER /LOAD, when a sound card's driver is chosen, JOYSTICK /LOAD,
+ * and MAXVIEW at the end of AUTOEXEC.BAT.
  *
  * MAXVIEW stays until it is left, so it must be AUTOEXEC.BAT's last line: the lines after it would wait for it. The
  * category comes last so that it applies last, after every other category has added its lines.
@@ -35,6 +35,7 @@
 static struct
 {
     unsigned mixer, was_mixer;
+    unsigned joystick, was_joystick;
     unsigned maxview, was_maxview;
 } c;
 
@@ -42,6 +43,9 @@ static void read(void)
 {
     c.mixer   = config_find_command_for(configure_original(FILE_AUTOEXEC), "MIXER", "/LOAD") >= 0;
     c.maxview = config_find_command(configure_original(FILE_AUTOEXEC), "MAXVIEW") >= 0;
+
+    c.joystick     = config_find_command_for(configure_original(FILE_AUTOEXEC), "JOYSTICK", "/LOAD") >= 0;
+    c.was_joystick = c.joystick;
 
     c.was_mixer   = c.mixer;
     c.was_maxview = c.maxview;
@@ -58,6 +62,19 @@ static int mixer_page(bool first)
         "sets the volumes and the devices, and F2 saves them in \\DOS64\\MIXER.INI; MIXER /LOAD, run at each start, "
         "sets them again from there, matching cards by name.",
         "Set the saved volumes at start-up:", choices, 2, &c.mixer, first);
+}
+
+static int joystick_page(bool first)
+{
+    static const char *const choices[] = {"&No: each device's driver calibrates it",
+                                          "&Yes: JOYSTICK /LOAD in AUTOEXEC.BAT"};
+
+    return configure_choice_page(
+        "Joystick calibrations",
+        "JOYSTICK calibrates a joystick or a gamepad: where each stick rests and how far it goes. DOS64 keeps the "
+        "calibration until it restarts, and JOYSTICK keeps it in \\DOS64\\JOYSTICK.INI; JOYSTICK /LOAD, run at each "
+        "start, sets it again from there, for every device of the same vendor and product.",
+        "Set the saved calibrations at start-up:", choices, 2, &c.joystick, first);
 }
 
 static int maxview_page(bool first)
@@ -84,6 +101,14 @@ static void apply(void)
             config_remove_command_for(autoexec, "MIXER", "/LOAD");
     }
 
+    if(c.joystick != c.was_joystick)
+    {
+        if(c.joystick)
+            config_set_command_for(autoexec, "JOYSTICK", "/LOAD", "JOYSTICK /LOAD");
+        else
+            config_remove_command_for(autoexec, "JOYSTICK", "/LOAD");
+    }
+
     // MAXVIEW goes last, after what the other categories added; a line of its own as the user wrote it is kept.
     long line = config_find_command(autoexec, "MAXVIEW");
 
@@ -108,8 +133,9 @@ static void apply(void)
 }
 
 static const configure_page pages[] = {
-    {      "Sound volumes",   mixer_page, configure_sound},
-    {"MAXVIEW at start-up", maxview_page,            NULL},
+    {        "Sound volumes",    mixer_page, configure_sound},
+    {"Joystick calibrations", joystick_page,            NULL},
+    {  "MAXVIEW at start-up",  maxview_page,            NULL},
 };
 
 const configure_subject configure_startup = {"Start-up", read, apply, pages, sizeof(pages) / sizeof(pages[0])};

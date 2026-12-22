@@ -676,7 +676,8 @@ load the network client, which connects other computers' shares, and whether to 
 |Disks |Protection of deleted files for UNDELETE, MIRROR, XDF diskettes, and the disk security that LOGIN uses.
 |VDM |Every setting of the virtual DOS machine that runs DOS programs.
 |COMMAND.COM |The prompt, with a preview of it, and every setting of COMMAND.INI.
-|Start-up |Loading the saved sound volumes, and starting MAXVIEW, the graphical shell, when DOS64 starts.
+|Start-up |Loading the saved sound volumes and joystick calibrations, and starting MAXVIEW, the graphical shell, when
+DOS64 starts.
 |Review |The changes.
 |===
 
