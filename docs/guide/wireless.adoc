@@ -141,10 +141,12 @@ How strong the network is heard, in four bars and in dBm: -40 dBm is very strong
 network can be and still be joined.
 
 Security::
-How the network protects itself: Open, WEP, WPA, WPA2, WPA2/WPA3, WPA3 or Enterprise.
+How the network protects itself: Open, WEP, WPA, WPA2, WPA2/WPA3, WPA3 or Enterprise. A 6 GHz access point that
+another access point names but that was not heard yet shows ? for its signal and its security; joining it listens for
+it on its channel first.
 
 Ch and Band::
-The radio channel the network uses, and its band, 2.4 GHz or 5 GHz.
+The radio channel the network uses, and its band, 2.4 GHz, 5 GHz or 6 GHz.
 
 The keys of NET SCAN's list:
 

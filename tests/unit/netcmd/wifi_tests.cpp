@@ -242,6 +242,13 @@ TEST(NetWifi, Lines)
     wifi_entry hidden = {network("", DOS64_WIFI_NO_SIGNAL, DOS64_WIFI_SECURITY_WEP, 165, 5825), 1};
 
     EXPECT_EQ(line_of(hidden), "  (hidden)                         ....        ? WEP        165 5 GHz");
+
+    // A 6 GHz access point only a neighbour report named: neither its signal nor its security is known yet.
+    wifi_entry reported = {network("Claunia.com", DOS64_WIFI_NO_SIGNAL, 0, 85, 6375), 1};
+
+    reported.network.flags = DOS64_WIFI_NETWORK_REPORTED;
+    EXPECT_EQ(line_of(reported), "  Claunia.com                      ....        ? ?           85 6 GHz");
+    EXPECT_EQ(line_of(reported).size(), (size_t)WIFI_LINE_WIDTH - 2);
 }
 
 TEST(NetWifi, HeadingOverItsColumns)

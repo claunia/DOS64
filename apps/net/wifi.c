@@ -187,8 +187,11 @@ void wifi_line(const wifi_entry *entry, bool joined, char lit, char unlit, char 
     else
         snprintf(dbm, sizeof(dbm), "%4d dBm", n->signal);
 
+    // A network only a neighbour report named was not heard: its security is not known yet, which "Open" would hide.
+    bool unknown = (n->flags & DOS64_WIFI_NETWORK_REPORTED) && n->signal == DOS64_WIFI_NO_SIGNAL && !n->security;
+
     snprintf(out, size, "%c %-32s %s %s %-10s %3u %s", joined ? '*' : ' ', name, bars, dbm,
-             wifi_security_name(n->security), n->channel, wifi_band(n->mhz));
+             unknown ? "?" : wifi_security_name(n->security), n->channel, wifi_band(n->mhz));
 }
 
 void wifi_heading(char *out, size_t size, unsigned indent, bool hotkey)

@@ -125,8 +125,9 @@ bars and dBm, its security (Open, WEP, WPA, WPA2, WPA2/WPA3, WPA3 or
 Enterprise), its channel and its band, 2.4, 5 or 6 GHz. A * marks the
 network joined; under the list are the selected network's access point,
 whether it does 802.11ax, and what Enter does. A 6 GHz access point that
-another one names, and that was not heard yet, is listed without a signal;
-joining it scans its channel first.
+another one names, and that was not heard yet, is listed without a signal
+and with ? for its security, which only its own beacons tell; joining it
+scans its channel first.
   Enter (Join)  Joins the network selected: an open one at once, a WPA2 or
                 WPA3 one after asking for its passphrase.
   F5 (Rescan)   Scans again.
