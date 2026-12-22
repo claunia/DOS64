@@ -7369,7 +7369,8 @@ appendix's file, its headings the appendix's sections, with two forms D333's tex
 shown in the help as an argument's term and text, in the manual as a list of terms) for the messages that have no
 number and the differences' headings, so that the help and the book say the same with the same words. The generator
 also refuses code written just before an apostrophe (`` `CONST`'s ``), which AsciiDoc prints as a curved quote and
-an unclosed name.
+an unclosed name. After the chapter on compiling, a chapter reads TANKS.BAS (D335), the example: how it is played, run
+and compiled, and which parts of the language each part of the game shows.
 
 ### D335: TANKS.BAS, RBASIC's example: QBasic 1.1's language only, in \DOS64 beside RBASIC
 

@@ -19,7 +19,7 @@
 // The manual of Claunia's Rapid BASIC, made into RBASIC.pdf (D273, D334): the guide to the IDE, the debugger, running
 // and compiling programs, and the language by its subjects, then the language reference, an entry for each statement
 // and function, written by the reference's generator into reference.adoc, and the appendices of the error messages
-// and of how RBASIC differs from QBasic 1.1.
+// and of how RBASIC differs from QBasic 1.1, both written by the same generator from the help's pages.
 
 = Claunia's Rapid BASIC Guide and Reference
 :doctype: book
@@ -42,9 +42,9 @@ This book describes Claunia's Rapid BASIC, RBASIC, the BASIC of DOS64: a program
 programs written for Microsoft QBasic 1.1, with its editor and its debugger, and that also compiles them into programs
 that run without it. Its first chapters tell how to start RBASIC, how to write, run, debug and compile a program in
 its editor, and how the language works, by subjects: its lines and types, its procedures, the screen, graphics,
-sound, files and devices, the hardware a program of QBasic's time used, errors and events. The reference that follows
-describes each statement and function in an entry of its own. The appendices list the error messages, and what
-RBASIC does differently from QBasic 1.1.
+sound, files and devices, the hardware a program of QBasic's time used, errors and events; the last of them reads
+the example program that comes with RBASIC, a game. The reference that follows describes each statement and function
+in an entry of its own. The appendices list the error messages, and what RBASIC does differently from QBasic 1.1.
 
 It is written for those who program in BASIC, or learn to, and for those who have programs written for QBasic and
 want them to run on DOS64. It does not teach programming from the start; it does explain each part of the language a
@@ -81,6 +81,8 @@ include::events.adoc[]
 include::running.adoc[]
 
 include::compiling.adoc[]
+
+include::tanks.adoc[]
 
 include::reference.adoc[]
 

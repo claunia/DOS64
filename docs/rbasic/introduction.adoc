@@ -49,12 +49,14 @@ The editor shows each part of a line in a colour of its own: keywords, functions
 QBasic showed a program in one colour. EDIT, the DOS64 Editor, colours `.BAS` files with the same colours.
 
 A compiler::
-Make EXE File, in the Run menu, makes the program into a DOS64 executable that runs without RBASIC, as QuickBASIC's
-compiler did. Nothing else is needed: RBASIC compiles the program itself, without the SDK.
+Make EXE File, in the Run menu, or `RBASIC /EXE` at the prompt, makes the program into a DOS64 executable that runs
+without RBASIC, as QuickBASIC's compiler did, and many times faster than in the interpreter. Nothing else is needed:
+RBASIC compiles the program itself, without the SDK, and the executable is its author's, to give away or sell on any
+terms.
 
 DOS64's files and devices::
-Programs open files with long names, and reach DOS64's printers and serial ports. `COMMAND$` gives the program's
-command line, as it did in QuickBASIC.
+Programs open files with long names, and reach DOS64's printers and serial ports. `COMMAND$` gives a compiled
+program its command line, as it did in QuickBASIC.
 
 A program of QBasic's time on DOS64::
 DOS64 is a 64-bit system, without the real-mode memory and BIOS of a PC of QBasic's time. RBASIC gives a program the
@@ -73,6 +75,9 @@ QBasic itself, from MS-DOS, still runs in DOS64's virtual DOS machine for those 
 
 On MS-DOS, `EDIT` was QBasic in an editor's mode. On DOS64 it is a program of its own, the DOS64 Editor, and RBASIC's
 `/EDITOR` switch starts it. Both colour BASIC's lines alike, so that a program looks the same in either.
+
+An example program::
+`TANKS.BAS`, an artillery duel, shows much of the language at work, and is written to be read. See <<tanks>>.
 
 === How RBASIC Runs a Program
 

@@ -1,0 +1,128 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// RBASIC's manual: TANKS.BAS, the example program in \DOS64 (D335): the game, what it shows of the language, and
+// how to run it, read it and compile it.
+
+[[tanks]]
+== An Example Program: TANKS
+
+RBASIC comes with an example program, `TANKS.BAS`, in `\DOS64` beside `RBASIC.EXE`: an artillery duel on the hills,
+for two players or for one against the computer. It is written in QBasic 1.1's language and nothing more, so that it
+runs in RBASIC, interpreted or compiled, and in QBasic itself, and it is commented to be read: each `SUB` and
+`FUNCTION` says what it does, and the harder parts why.
+
+// Picture: rbasic-tanks.png, TANKS in SCREEN 12 during a match: the hills, the two tanks, the flag and a shell's
+// trail.
+
+=== Playing
+
+Two tanks face each other across hills that are made anew for each round. The players take turns: each turns its
+gun and chooses the power of its shot, and the shell flies under gravity, pushed by the wind that the flag in the
+middle shows. Where it lands it leaves a crater; the tank it reaches is blown up, and the other player wins the round.
+The first to win five rounds wins the match.
+
+[cols="2,3"]
+|===
+|Key |What it does
+
+|kbd:[Left], kbd:[Right]
+|Turn the gun.
+
+|kbd:[Up], kbd:[Down]
+|Change the shot's power by 1.
+
+|kbd:[PgUp], kbd:[PgDn]
+|Change the shot's power by 10.
+
+|kbd:[Space], kbd:[Enter]
+|Fire.
+
+|kbd:[Esc]
+|Leave the match.
+|===
+
+With a mouse, the gun points at the pointer, the farther the stronger, and a click fires. The title screen chooses
+two players, one player against the computer, or the end of the game, with the arrow keys and kbd:[Enter], with its
+number, or with a click.
+
+=== Running It
+
+From the prompt, in any directory:
+
+----
+RBASIC /RUN \DOS64\TANKS
+----
+
+or start RBASIC, open `\DOS64\TANKS.BAS` with Open... in the File menu, and choose Start in the Run menu. When the
+game ends, RBASIC says "Press any key to continue" and goes to the editor with the program, to be read.
+
+=== What It Shows
+
+Each part of the game shows a part of the language that the chapters before describe:
+
+The program's structure::
+`DEFINT A-Z` makes every name without a suffix an `INTEGER`, fast and enough for pixels and scores; the few values
+that need fractions, a shell's flight, carry the `!` of `SINGLE`. A `TYPE` record holds all the game knows of a tank,
+an array the height of the ground in each column of the screen, and `CONST` names every number the game is tuned by.
+The `SUB` and `FUNCTION` procedures share the game's state through `DIM SHARED`. See <<language>>.
+
+Graphics::
+The game draws in `SCREEN 12`, 640 by 480 pixels in 16 colours, with `LINE`, `CIRCLE`, `PSET`, `POINT`, `DRAW` for the
+tanks' bodies, the flag and the title's letters, and `PAINT` to fill them. `PALETTE` gives some of the sixteen
+colours the shades the game wants. `GET` keeps the tanks' pictures and what lies under a tank or a shell, and `PUT`
+moves them over the scenery without spoiling it, its `AND` and `OR` drawing a tank through a mask of its shape. See
+<<graphics>>.
+
+Sound::
+`PLAY` plays the title's tune in the background, and `SOUND` makes the explosions' cracks, which also pace them. See
+<<sound>>.
+
+Time::
+A shell's flight takes the steps that the time since it was fired asks for, read from `TIMER`, and the pauses wait
+for `TIMER` to move, so that the game plays at the same speed on any computer, interpreted or compiled.
+
+The keyboard and the mouse::
+`INKEY$` reads the keys, the arrows and the others as `CHR$(0)` and their codes. QBasic has no statement for the
+mouse, so the game reaches the mouse driver as QBasic's programs did: a few bytes of 8086 machine code, read from
+`DATA` into a string and run with `CALL ABSOLUTE`, which calls interrupt 33h, after a look with `PEEK` at that
+interrupt's vector to see that a driver is there. See <<hardware-call-absolute>>.
+
+Errors::
+`ON ERROR` takes any error on the way to the mouse, where machine code cannot run, and the game is then played with
+the keyboard alone, which does everything the mouse does. See <<errors>>.
+
+The computer's aim::
+The computer chooses its shot by trying shots in its head before it fires: a function works out where a shell with
+a given angle and power would land, and the computer looks for the power that lands nearest the other tank by halving
+the range of powers, a binary search.
+
+=== Compiling It
+
+`TANKS.BAS` compiles as any program does. To keep `\DOS64` as DOS64 installed it, copy the program to a directory of
+your own first:
+
+----
+MD \GAMES
+COPY \DOS64\TANKS.BAS \GAMES
+CD \GAMES
+RBASIC /EXE TANKS
+TANKS
+----
+
+`RBASIC /EXE TANKS` makes `TANKS.EXE`, which plays the game from the prompt without RBASIC; see <<compiling>>.
