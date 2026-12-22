@@ -1,0 +1,708 @@
+.topic SCREEN
+.title SCREEN Statement and Function
+.kind statement
+.group Graphics
+.group Text screen
+.summary
+The SCREEN statement chooses the screen mode, text or graphics, and the pages written and shown; the SCREEN function
+reads a character, or its colour, back from the screen.
+.syntax
+SCREEN [mode] [, [colorswitch] [, [apage] [, vpage]]]
+SCREEN(row, column [, colorflag])
+.args
+mode :: The screen mode, one of the table below. Left out, the mode stays as it is.
+colorswitch :: Accepted and ignored: on a VGA it changes nothing.
+apage :: The active page, where `PRINT` and the graphics statements write. Pages are numbered from 0.
+vpage :: The visual page, the one shown. Left out, it is `apage` when `apage` is given.
+row, column :: In the SCREEN function, the cell to read: row 1 is the top, column 1 the left.
+colorflag :: In the SCREEN function, when it is given and not zero, the function gives the cell's colour instead of
+  its character.
+.description
+RBASIC has the modes QBasic 1.1 offers on a VGA with 256 KB of memory:
+
+.table
+Mode | Pixels | Text | Attributes | Colours | Pages
+0 | text only | 40 or 80 by 25, 43, 50 | 16 | 16 | 8 or 4
+1 | 320 by 200 | 40 by 25 | 4 | 16 | 1
+2 | 640 by 200 | 80 by 25 | 2 | 16 | 1
+7 | 320 by 200 | 40 by 25 | 16 | 16 | 8
+8 | 640 by 200 | 80 by 25 | 16 | 16 | 4
+9 | 640 by 350 | 80 by 25 or 43 | 16 | 64 | 2
+10 | 640 by 350 | 80 by 25 or 43 | 4 | 9 | 2
+11 | 640 by 480 | 80 by 30 or 60 | 2 | 262,144 | 1
+12 | 640 by 480 | 80 by 30 or 60 | 16 | 262,144 | 1
+13 | 320 by 200 | 40 by 25 | 256 | 262,144 | 1
+.end
+
+An attribute is the number a pixel holds, what {POINT} gives back; the colours are what {PALETTE} can give each
+attribute. `SCREEN` 10 is monochrome: its nine colours are levels of off, on and bright, some of them blinking. In
+`SCREEN` 0, the text mode, there are 8 pages, or 4 in 80 columns by 43 or 50 rows; {WIDTH} chooses the columns and the
+rows, and in the graphics modes the rows where a mode has two choices.
+
+Changing to another mode clears the screen, gives the mode its own palette, puts {COLOR}, {VIEW}, {WINDOW} and
+{DRAW}'s settings back as they start, and puts the graphics cursor in the middle of the screen. The new mode keeps
+the rows of text of the one before when it has them, and `SCREEN` 0 the columns of the mode before: 40 after
+`SCREEN` 1, 7 or 13. `SCREEN` with the mode already set changes only the pages, and
+clears nothing.
+
+When only `apage` is given, the visual page follows it. When neither is given, a change of mode makes page 0 both
+active and visual. Writing to a page that is not shown, then showing it, makes a picture appear whole; {PCOPY}
+copies one page onto another.
+
+The SCREEN function reads the active page. In the graphics modes it finds the character whose shape has the cell's
+lit pixels, or a space when none has, and its colour is the colour of the cell's last lit pixel.
+.returns
+The SCREEN function gives the ASCII code of the character at `row` and `column`, or, with a `colorflag` that is not
+zero, its colour: in `SCREEN` 0 the attribute byte, the foreground (0 to 15) plus 16 times the background (0 to 7),
+plus 128 when the text blinks.
+.errors
+5 The mode is not one of the table, a page is beyond the mode's last, or the SCREEN function's row or column is off
+  the screen.
+7 There is not enough memory for the mode's pages.
+.example
+SCREEN 12
+FOR i = 0 TO 15
+    LINE (i * 40, 0)-(i * 40 + 39, 479), i, BF
+NEXT
+.example
+PRINT "RBASIC"
+FOR col = 1 TO 6
+    PRINT CHR$(SCREEN(1, col));
+NEXT
+PRINT
+PRINT "Code"; SCREEN(1, 1); "colour"; SCREEN(1, 1, 1)
+.output
+RBASIC
+RBASIC
+Code 82 colour 7
+.example
+SCREEN 0, , 1, 0
+PRINT "Written while page 0 was shown"
+SCREEN , , 1, 1
+.output
+Written while page 0 was shown
+.see WIDTH, COLOR, PALETTE, PCOPY, CLS, VIEW, WINDOW
+
+.topic PSET
+.title PSET Statement
+.kind statement
+.group Graphics
+.summary
+PSET draws one pixel, in the colour given or the foreground colour.
+.syntax
+PSET [STEP] (x, y) [, color]
+.args
+STEP :: Makes `x` and `y` relative to the graphics cursor instead of the viewport's corner.
+x, y :: Where the pixel is, in the {WINDOW}'s units when one is set, in pixels otherwise.
+color :: The attribute to draw with. Left out, the foreground colour that {COLOR} sets.
+.description
+The coordinates are rounded to whole pixels. A pixel outside the viewport is not drawn, and is not an error. The
+graphics cursor moves to the pixel, so that a following `STEP` or `LINE -(x, y)` starts from it, and the colour
+becomes the one {DRAW} draws with.
+
+A colour beyond the mode's attributes is taken as its highest attribute, except in `SCREEN` 13, which keeps the
+low eight bits of it.
+.errors
+5 The screen is in text mode, `SCREEN` 0.
+6 A coordinate is too far from the screen to be a pixel's.
+.example
+SCREEN 12
+WINDOW (0, -1.2)-(6.2832, 1.2)
+FOR x = 0 TO 6.2832 STEP .005
+    PSET (x, SIN(x)), 14
+    PSET (x, COS(x)), 11
+NEXT
+.example
+SCREEN 13
+PSET (160, 100), 15
+FOR i = 1 TO 40
+    PSET STEP(2, 1), 40 + i
+NEXT
+.see PRESET, POINT, LINE, WINDOW, SCREEN
+
+.topic PRESET
+.title PRESET Statement
+.kind statement
+.group Graphics
+.summary
+PRESET draws one pixel, as {PSET} does, but in colour 0, the background, when no colour is given.
+.syntax
+PRESET [STEP] (x, y) [, color]
+.args
+STEP :: Makes `x` and `y` relative to the graphics cursor.
+x, y :: Where the pixel is, in the {WINDOW}'s units when one is set, in pixels otherwise.
+color :: The attribute to draw with. Left out, 0: the pixel is erased.
+.description
+PRESET is PSET with another default colour. With a colour given, the two do the same thing. Like PSET, it moves the
+graphics cursor to the pixel.
+.errors
+5 The screen is in text mode, `SCREEN` 0.
+6 A coordinate is too far from the screen to be a pixel's.
+.example
+SCREEN 7
+LINE (0, 50)-(159, 50), 12
+FOR x = 0 TO 159 STEP 2
+    PRESET (x, 50)
+NEXT
+a = POINT(0, 50): b = POINT(1, 50)
+SCREEN 0: WIDTH 80
+PRINT "Pixel 0 has colour"; a; "and pixel 1 colour"; b
+.output
+Pixel 0 has colour 0 and pixel 1 colour 12
+.see PSET, POINT, LINE
+
+.topic LINE
+.title LINE Statement (Graphics)
+.kind statement
+.group Graphics
+.summary
+LINE draws a straight line, the outline of a box, or a filled box.
+.syntax
+LINE [[STEP] (x1, y1)]-[STEP] (x2, y2) [, [color] [, [B | BF] [, style]]]
+.args
+x1, y1 :: Where the line starts. Left out, it starts at the graphics cursor. `STEP` makes it relative to the
+  graphics cursor.
+x2, y2 :: Where it ends. `STEP` makes it relative to the start, so that `LINE (x, y)-STEP(w, h)` draws from
+  (`x`, `y`) across `w` and down `h` pixels.
+color :: The attribute to draw with. Left out, the foreground colour.
+B :: Draws a box with the two points as opposite corners.
+BF :: Draws the box filled.
+style :: A 16-bit mask that makes the line dotted or dashed: each bit set draws a pixel and each bit clear skips
+  one, from the highest bit, over and over. `&HFFFF` is a full line, `&HF0F0` a dashed one. `BF` takes no style.
+.description
+The coordinates are in the {WINDOW}'s units when one is set, in pixels otherwise, and are rounded to whole pixels.
+What falls outside the viewport is cut off. The graphics cursor moves to (`x2`, `y2`), so that `LINE -(x, y)`
+goes on from the end of the line before.
+
+A style starts afresh with each statement, and goes round a box's sides one after the other: the row of the second
+corner, the row of the first, then the column of the second and the column of the first.
+
+LINE is also the first word of {LINE INPUT}, which reads a line of text.
+.errors
+5 The screen is in text mode, `SCREEN` 0.
+6 A coordinate is too far from the screen to be a pixel's.
+.example
+SCREEN 12
+LINE (20, 20)-(619, 459), 9, B
+LINE (40, 40)-(200, 140), 4, BF
+LINE (0, 0)-(639, 479), 14
+LINE -(639, 0), 10, , &HF0F0
+LINE (300, 300)-STEP(100, 50), 15, B, &HAAAA
+.example
+SCREEN 12
+DATA 120, 340, 260, 410, 180
+FOR i = 0 TO 4
+    READ h
+    LINE (60 + i * 110, 460 - h)-(140 + i * 110, 460), i + 9, BF
+    LINE (60 + i * 110, 460 - h)-(140 + i * 110, 460), 15, B
+NEXT
+LINE (40, 460)-(600, 460), 15
+.see PSET, CIRCLE, DRAW, PAINT, WINDOW, VIEW
+
+.topic CIRCLE
+.title CIRCLE Statement
+.kind statement
+.group Graphics
+.summary
+CIRCLE draws a circle, an ellipse, or an arc of one, and can join an arc's ends to the centre to draw a slice.
+.syntax
+CIRCLE [STEP] (x, y), radius [, [color] [, [start] [, [end] [, aspect]]]]
+.args
+x, y :: The centre. `STEP` makes it relative to the graphics cursor.
+radius :: The radius, along the longer axis. In a {WINDOW}, in its units along x.
+color :: The attribute to draw with. Left out, the foreground colour.
+start, end :: Where an arc starts and ends, as angles in radians from -2 * pi to 2 * pi, counted
+  counter-clockwise from the right. Left out, 0 and 2 * pi. A negative angle also draws a line from the centre to
+  that end of the arc, at the angle without its sign.
+aspect :: The height of the ellipse over its width. Up to 1, the radius is the width's half and the height is
+  shrunk; above 1, the radius is the height's half and the width is shrunk.
+.description
+Without an aspect, CIRCLE uses the one that makes a round circle on a 4:3 screen in the mode: about 0.83 in
+`SCREEN` 1, 7 and 13, 0.42 in 2 and 8, 0.73 in 9 and 10, and 1 in 11 and 12, whose pixels are square.
+
+The arc goes counter-clockwise from `start` to `end`, so that an `end` smaller than `start` draws the long way
+round. The radius is rounded to whole pixels; what falls outside the viewport is cut off. The graphics cursor moves
+to the centre.
+.errors
+5 The screen is in text mode, `SCREEN` 0, or an angle is beyond 2 * pi either way.
+6 The centre is too far from the screen, or the radius or the aspect too large.
+.example
+CONST PI = 3.141593
+SCREEN 12
+CIRCLE (320, 240), 200, 15
+CIRCLE (320, 240), 100, 12, , , .5
+CIRCLE (320, 240), 150, 10, 0, PI
+CIRCLE (320, 240), 60, 14, -PI / 4, -7 * PI / 4
+PAINT (300, 240), 14
+.see DRAW, LINE, PAINT, WINDOW
+
+.topic PAINT
+.title PAINT Statement
+.kind statement
+.group Graphics
+.summary
+PAINT fills an area with a colour or a pattern, from a point out to a border colour.
+.syntax
+PAINT [STEP] (x, y) [, [{color | tile$}] [, [bordercolor] [, background$]]]
+.args
+x, y :: A point inside the area. `STEP` makes it relative to the graphics cursor.
+color :: The attribute to fill with. Left out, the foreground colour.
+tile$ :: A pattern to fill with instead, of 1 to 64 bytes (see below).
+bordercolor :: The attribute of the area's border. Left out, the fill colour; with a tile, the foreground colour.
+background$ :: With a tile, a row of the pattern that may already be on the screen and is painted over (see below).
+.description
+PAINT fills the pixels it can reach from (`x`, `y`) going up, down, left and right without crossing a pixel of
+`bordercolor`, within the viewport. The border must close the area: through a gap of one pixel, the paint runs out.
+When the point is on the border colour, or outside the viewport, nothing is painted. The graphics cursor moves to
+the point.
+
+A tile gives the pattern's rows from the top, each repeated across the screen and the rows repeated down, aligned
+with the screen and not with the point:
+
+- In `SCREEN` 1, 2, 11 and 13, a row is one byte of pixels as the mode packs them: four pixels of two bits each in
+  `SCREEN` 1, eight pixels of one bit in 2 and 11, and one pixel of a whole byte in 13.
+- In `SCREEN` 7, 8, 9 and 12, a row is four bytes, and in 10 two: one for each bit plane, the first byte giving each of
+  eight pixels its bit 0, the next its bit 1, and so on.
+
+PAINT stops where painting a row changes nothing, which happens when the area already shows a row of the pattern. To
+paint over such an area, give that row as `background$`, one byte for each plane. A tile with `background$` in two
+rows running is refused.
+.errors
+5 The screen is in text mode, `SCREEN` 0; `tile$` is empty or longer than 64 bytes; or `tile$` has `background$` in
+  two rows running.
+6 The point is too far from the screen to be a pixel's.
+7 There is not enough memory to paint.
+.example
+SCREEN 12
+CIRCLE (320, 240), 150, 15
+PAINT (320, 240), 1, 15
+LINE (250, 200)-(390, 280), 14, B
+PAINT (320, 240), 4, 14
+.example
+SCREEN 12
+' Two rows of four planes: dots of colour 1, then of colour 6
+tile$ = CHR$(&HAA) + CHR$(0) + CHR$(0) + CHR$(0)
+tile$ = tile$ + CHR$(0) + CHR$(&H55) + CHR$(&H55) + CHR$(0)
+LINE (100, 100)-(300, 300), 15, B
+PAINT (200, 200), tile$, 15
+.see CIRCLE, LINE, DRAW, CHR$
+
+.topic DRAW
+.title DRAW Statement
+.kind statement
+.group Graphics
+.summary
+DRAW draws lines with a little language of commands in a string, as a pen would: up 10, right 20, and so on.
+.syntax
+DRAW commands$
+.args
+commands$ :: The commands to carry out, in capitals or small letters. Spaces and one semicolon may separate them.
+.description
+DRAW moves a pen from the graphics cursor and draws where it goes. Its moves are in units of the scale, 1 pixel
+each at first; a number left out of a move is 1.
+
+.heading Moves
+.table
+Command | Moves the pen
+U n | up n units
+D n | down n units
+L n | left n units
+R n | right n units
+E n | up and right n units each way
+F n | down and right n units each way
+G n | down and left n units each way
+H n | up and left n units each way
+M x,y | to pixel (x, y) of the screen
+M +x,y or M -x,y | by x and y units, the sign on x making the move relative
+.end
+
+Two prefixes change the move that follows them: `B` moves without drawing, and `N` draws and then brings the pen back
+to where it was.
+
+.heading Settings
+.table
+Command | What it does
+C n | Draws with attribute n from now on.
+S n | Scale: a unit is n quarters of a pixel, 1 to 255 (at first 4).
+A n | Turns the moves n times 90 degrees, 0 to 3.
+TA n | Turns the moves n degrees, -360 to 360.
+P c,b | Paints with c from the pen out to border b, as {PAINT} does.
+X s | Runs the commands of another string.
+.end
+
+Turns are counter-clockwise for a positive angle. `X` is written `"X" + VARPTR$(s$)`.
+
+A number may be given as `"=" + VARPTR$(variable)`, a numeric variable's value, in place of its digits: `DRAW "R=" +
+VARPTR$(n%)`. `X` and `=` take {VARPTR$}'s three bytes, which is why they are joined to the string and not written
+in it.
+
+.heading How the pen moves
+The absolute `M` takes the screen's pixels, even within a {VIEW}, and DRAW does not use a {WINDOW}'s units. A turn by
+`A` or `TA` keeps a circle round on the screen, the way {CIRCLE} does, and is kept for the moves that follow it, until
+another `A` or `TA`. The scale and the turn stay set from one DRAW to the next, until the mode changes. A move's
+length, its number times the scale's quarters, is cut to whole pixels; a turned move can end between pixels, and
+the pen keeps that fraction for the next move.
+
+At first DRAW draws in the mode's foreground colour; afterwards in the colour of the last `C`, or the last {PSET},
+{PRESET}, {LINE}, {CIRCLE} or {PAINT}. {COLOR} does not change it.
+.errors
+5 The screen is in text mode, `SCREEN` 0; a command is not one of the tables; a number is missing where one is
+  needed or out of its range; or two semicolons follow each other.
+6 A number is above 32767, or a variable given with `=` is too large for an INTEGER.
+.example
+SCREEN 12
+DRAW "BM270,300 C15 R100 U80 H50 G50 D80"
+DRAW "BM+10,-10 P1,15"
+DRAW "BM305,300 C14 U30 R30 D30"
+.example
+SCREEN 12
+DRAW "BM320,240 C14"
+FOR i = 0 TO 11
+    DRAW "TA" + STR$(i * 30) + " NU100"
+NEXT
+.example
+SCREEN 12
+star$ = "C14 TA0 NU40 TA72 NU40 TA144 NU40 TA216 NU40 TA288 NU40"
+FOR x = 80 TO 560 STEP 160
+    DRAW "BM" + STR$(x) + ",240"
+    DRAW "X" + VARPTR$(star$)
+NEXT
+size% = 50
+DRAW "TA0 BM300,400 C10 R=" + VARPTR$(size%) + " U=" + VARPTR$(size%)
+.see LINE, CIRCLE, PAINT, PLAY, VARPTR$
+
+.topic GET (GRAPHICS), PUT (GRAPHICS)
+.title GET, PUT Statements (Graphics)
+.kind statement
+.group Graphics
+.summary
+GET copies a rectangle of the screen into an array, and PUT draws the array's picture anywhere on the screen,
+alone or mixed with what the screen shows.
+.syntax
+GET [STEP] (x1, y1)-[STEP] (x2, y2), arrayname[(index)]
+PUT [STEP] (x, y), arrayname[(index)] [, {PSET | PRESET | AND | OR | XOR}]
+.args
+x1, y1, x2, y2 :: Opposite corners of the rectangle that GET copies; both are in it. `STEP` makes the first
+  relative to the graphics cursor, and the second relative to the first.
+x, y :: Where PUT puts the picture's upper left corner. `STEP` makes it relative to the graphics cursor.
+arrayname :: A numeric array that holds the picture, from its element `index` on, or from its first element when
+  the array is named alone.
+PSET :: Draws the picture as it is.
+PRESET :: Draws the picture with every attribute's bits turned over (its negative).
+AND :: Keeps the screen's pixels only where the picture's are set: each pixel becomes the screen's attribute AND the
+  picture's.
+OR :: Draws the picture over the screen: each pixel becomes the screen's attribute OR the picture's.
+XOR :: Each pixel becomes the screen's attribute XOR the picture's. This is the default: putting the same picture
+  twice at the same place gives back what was there, which moves a picture over a background.
+.description
+The coordinates are in the {WINDOW}'s units when one is set, and within the {VIEW}; they are rounded to whole
+pixels. GET and PUT do not move the graphics cursor. PUT's picture must lie inside the viewport.
+
+.heading The array's layout
+GET writes the picture into the array's memory as QBasic does, so that pictures can be saved with {BSAVE} and
+loaded with {BLOAD}, and arrays made for QBasic work:
+
+- Two bytes, the width: in bits in `SCREEN` 1, 2, 11 and 13 (the pixels times 2, 1, 1 or 8), in pixels in the others.
+- Two bytes, the height in pixels.
+- The rows, from the top. In `SCREEN` 1, 2, 11 and 13 a row is its pixels packed into bytes (4, 8, 8 or 1 a byte).
+  In `SCREEN` 7, 8, 9 and 12 a row is four runs of bytes, one for each bit plane, and in 10 two: each run has a bit
+  for each pixel, eight pixels a byte.
+
+Each run of a row is padded to a whole byte. The bytes needed are 4 + height * planes * ((width * bits + 7) \ 8),
+with 1 plane and 2 bits a pixel in `SCREEN` 1, 1 plane of 8 bits in `SCREEN` 13, 1 plane of 1 bit in 2 and 11, 2
+planes in 10 and 4 in the others. An INTEGER array needs half as many elements, rounded up; with an {INTEGER} array
+`a%`, the width is `a%(0)` and the height `a%(1)`.
+
+GET and PUT are also statements of files: see {GET} and {PUT}.
+.errors
+5 The screen is in text mode, `SCREEN` 0; the array is too small for the picture; a corner of GET's rectangle is off
+  the screen to the left or the top; or PUT's picture does not lie in the viewport.
+6 A coordinate is too far from the screen to be a pixel's.
+9 The array has no elements yet, or `index` is outside it.
+.example
+SCREEN 13
+CIRCLE (10, 10), 8, 14
+PAINT (10, 10), 4, 14
+' 21 by 21 pixels: 4 + 21 * 21 bytes, in INTEGERs of two bytes
+DIM ball%((4 + 21 * 21) \ 2)
+GET (0, 0)-(20, 20), ball%
+CLS
+FOR x = 0 TO 290 STEP 10
+    PUT (x, 90), ball%, PSET
+NEXT
+.example
+SCREEN 7
+LINE (0, 0)-(15, 7), 10, BF
+DIM car%(40)
+GET (0, 0)-(15, 7), car%
+CLS
+LINE (0, 100)-(319, 100), 7
+FOR x = 0 TO 300 STEP 4
+    PUT (x, 92), car%
+    FOR t = 1 TO 500: NEXT
+    PUT (x, 92), car%
+NEXT
+.example
+SCREEN 1
+DIM img%(20)
+GET (0, 0)-(9, 4), img%
+w = img%(0): h = img%(1)
+SCREEN 0
+PRINT "Width in bits:"; w; " Height:"; h
+.output
+Width in bits: 20  Height: 5
+.see POINT, PCOPY, BSAVE, BLOAD, DIM
+
+.topic POINT
+.title POINT Function
+.kind function
+.group Graphics
+.summary
+POINT gives the attribute of a pixel of the screen, or where the graphics cursor is.
+.syntax
+POINT(x, y)
+POINT(n)
+.args
+x, y :: The pixel, in the {WINDOW}'s units when one is set, within the {VIEW}.
+n :: What to give of the graphics cursor: 0 its x and 1 its y in pixels, 2 its x and 3 its y in the window's units.
+.description
+POINT reads the active page. Without a window, `POINT(2)` and `POINT(3)` are the same as `POINT(0)` and `POINT(1)`.
+`POINT(0)` and `POINT(1)` count the pixels as the graphics statements do: from the {VIEW}'s upper left corner,
+unless it is a VIEW SCREEN.
+
+{DRAW} moves the graphics cursor in pixels only: after it, `POINT(2)` and `POINT(3)` still give the window
+coordinates of the statement before.
+.returns
+`POINT(x, y)` gives an INTEGER: the pixel's attribute, or -1 when the pixel is outside the viewport. `POINT(n)` gives a
+SINGLE.
+.errors
+5 The screen is in text mode, `SCREEN` 0, or `n` is not 0 to 3.
+6 A coordinate is too far from the screen to be a pixel's.
+.example
+SCREEN 13
+LINE (10, 10)-(60, 40), 9, BF
+inside = POINT(30, 20)
+outside = POINT(100, 100)
+VIEW (0, 0)-(99, 99)
+gone = POINT(150, 150)
+LINE (5, 5)-(20, 30), 2
+x = POINT(0): y = POINT(1)
+SCREEN 0
+PRINT "Inside the box:"; inside
+PRINT "Outside it:"; outside
+PRINT "Outside the viewport:"; gone
+PRINT "Graphics cursor:"; x; y
+.output
+Inside the box: 9
+Outside it: 0
+Outside the viewport:-1
+Graphics cursor: 20  30
+.see PSET, PMAP, SCREEN, GET (GRAPHICS)
+
+.topic VIEW, VIEW SCREEN
+.title VIEW Statement
+.kind statement
+.group Graphics
+.summary
+VIEW limits drawing to a rectangle of the screen, the viewport, which may get its own coordinates, a colour and a
+border.
+.syntax
+VIEW [[SCREEN] (x1, y1)-(x2, y2) [, [color] [, border]]]
+.args
+SCREEN :: Keeps the screen's coordinates: (0, 0) stays the screen's upper left corner. Without it, (0, 0) is the
+  viewport's upper left corner.
+x1, y1, x2, y2 :: Opposite corners of the viewport, in the screen's pixels, in any order. Both are in it.
+color :: Fills the viewport with this attribute. Left out, the viewport is not cleared.
+border :: Draws a frame of this attribute around the viewport, just outside it, where the screen has room.
+.description
+After VIEW, the graphics statements draw only inside the viewport and cut off what falls outside it; {POINT} gives -1
+outside it, {CLS} clears it alone, and a {WINDOW} maps its coordinates onto it (onto the whole screen after VIEW
+SCREEN). The graphics cursor moves to the viewport's middle, or after VIEW SCREEN to the screen's.
+
+VIEW alone makes the whole screen the viewport again, as a change of {SCREEN} mode does. {VIEW PRINT} is the text's
+own viewport, a range of rows, which VIEW does not change.
+.errors
+5 The screen is in text mode, `SCREEN` 0, or a corner is off the screen.
+6 A coordinate is far too large.
+.example
+SCREEN 12
+VIEW (100, 100)-(300, 250), 1, 15
+CIRCLE (100, 75), 120, 14
+VIEW SCREEN (340, 100)-(540, 250), 4, 15
+CIRCLE (440, 175), 120, 14
+.example
+SCREEN 13
+VIEW (100, 50)-(199, 149)
+PSET (0, 0), 12
+VIEW
+a = POINT(100, 50)
+SCREEN 0: WIDTH 80
+PRINT "The viewport's corner is the screen's (100, 50):"; a
+.output
+The viewport's corner is the screen's (100, 50): 12
+.see WINDOW, VIEW PRINT, CLS, PMAP, SCREEN
+
+.topic WINDOW, WINDOW SCREEN
+.title WINDOW Statement
+.kind statement
+.group Graphics
+.summary
+WINDOW gives the viewport coordinates of the program's own choosing, so that a graph can be drawn in its units.
+.syntax
+WINDOW [[SCREEN] (x1, y1)-(x2, y2)]
+.args
+SCREEN :: Makes y grow downwards, as the screen's pixels do. Without it, y grows upwards, as on a graph.
+x1, y1, x2, y2 :: The coordinates of opposite corners of the viewport, in any order. Without SCREEN, the smaller y is
+  the bottom edge; with it, the top.
+.description
+After WINDOW, every graphics statement and {POINT} take coordinates in the window's units, which RBASIC turns into
+pixels as QBasic does: scaled onto the viewport set by {VIEW} (onto the whole screen after VIEW SCREEN), then rounded
+to the nearest pixel, a half to the even one. {PMAP} turns coordinates either way, and {CIRCLE}'s radius is in the
+window's units along x. {DRAW} keeps using pixels.
+
+WINDOW alone puts the pixels back as the coordinates. A change of {SCREEN} mode does the same.
+.errors
+5 The screen is in text mode, `SCREEN` 0, or the two x or the two y are the same.
+.example
+SCREEN 12
+WINDOW (-10, -10)-(10, 100)
+LINE (-10, 0)-(10, 0), 8
+LINE (0, -10)-(0, 100), 8
+FOR x = -10 TO 10 STEP .05
+    PSET (x, x * x), 14
+NEXT
+.example
+SCREEN 12
+WINDOW (0, 0)-(100, 100)
+a = PMAP(0, 1)
+WINDOW SCREEN (0, 0)-(100, 100)
+b = PMAP(0, 1)
+SCREEN 0
+PRINT "y 0 is the pixel row"; a; "with WINDOW,"; b; "with WINDOW SCREEN"
+.output
+y 0 is the pixel row 479 with WINDOW, 0 with WINDOW SCREEN
+.see VIEW, PMAP, POINT, SCREEN
+
+.topic PMAP
+.title PMAP Function
+.kind function
+.group Graphics
+.summary
+PMAP turns a coordinate in the {WINDOW}'s units into pixels, or pixels into the window's units.
+.syntax
+PMAP(coordinate, n)
+.args
+coordinate :: The coordinate to turn.
+n :: Which way: 0 turns a window x into a pixel x, 1 a window y into a pixel y, 2 a pixel x into a window x, and 3 a
+  pixel y into a window y.
+.description
+The pixels are counted from the {VIEW}'s upper left corner, as the graphics statements count them. Without a window,
+PMAP gives the coordinate back, rounded to a whole number.
+.returns
+A SINGLE: with `n` 0 or 1 a whole number of pixels, rounded as the graphics statements round coordinates.
+.errors
+5 The screen is in text mode, `SCREEN` 0, or `n` is not 0 to 3.
+6 The pixel is too far from the screen.
+.example
+SCREEN 13
+WINDOW (-1, -1)-(1, 1)
+px = PMAP(0, 0): py = PMAP(0, 1)
+lx = PMAP(319, 2): ly = PMAP(199, 3)
+SCREEN 0
+PRINT "The origin is at pixel"; px; py
+PRINT "The last pixel is at"; lx; ly
+.output
+The origin is at pixel 160  100
+The last pixel is at 1 -1
+.see WINDOW, VIEW, POINT
+
+.topic PALETTE, PALETTE USING
+.title PALETTE, PALETTE USING Statements
+.kind statement
+.group Graphics
+.summary
+PALETTE changes the colour an attribute shows; every pixel of that attribute changes colour at once.
+.syntax
+PALETTE [attribute, color]
+PALETTE USING arrayname[(index)]
+.args
+attribute :: The attribute to change, from 0 to the mode's last.
+color :: The colour to show it in, as the mode counts its colours (see below). -1 leaves the attribute as it is.
+arrayname :: An INTEGER or LONG array holding a colour for each of the mode's attributes, from its element `index` on,
+  or from its first element when the array is named alone. An element of -1 leaves its attribute as it is.
+.description
+The colours are counted as the screen of the mode shows them:
+
+.table
+SCREEN | Colours
+1, 2, 7, 8 | 0 to 15, the 16 colours of the text mode
+9 | 0 to 63, the EGA's colours (below)
+10 | 0 to 8, levels of a monochrome screen (below)
+11, 12, 13 | 65536 * blue + 256 * green + red, each 0 to 63
+.end
+
+In `SCREEN` 9 a colour is a sum of 1 for blue, 2 for green and 4 for red, each at two thirds of its brightness, and
+8, 16 and 32 for a third more of blue, green and red.
+
+In `SCREEN` 10 the colours are 3 times a first level plus a second, the level 0 off, 1 on and 2 bright: the screen
+blinks between the two. 0 is off, 4 on and 8 bright; 3 blinks between on and off, 6 between bright and off.
+
+PALETTE alone gives every attribute back the colour the mode starts with. In `SCREEN` 1, an attribute that PALETTE
+changed keeps its colour when {COLOR} chooses the other of the mode's two palettes.
+.errors
+5 The attribute or the colour is out of the mode's range, or the array has fewer elements from `index` on than the
+  mode has attributes.
+9 The array has no elements yet, or `index` is outside it.
+13 The array is not INTEGER or LONG.
+.example
+SCREEN 13
+FOR i = 0 TO 63
+    LINE (i * 5, 0)-(i * 5 + 4, 199), i + 16, BF
+    PALETTE i + 16, 65536 * i
+NEXT
+.example
+SCREEN 12
+DIM colours&(15)
+FOR i = 0 TO 15
+    colours&(i) = 65536 * (i * 4) + (63 - i * 4)
+    LINE (i * 40, 0)-(i * 40 + 39, 479), i, BF
+NEXT
+PALETTE USING colours&(0)
+.see COLOR, SCREEN
+
+.topic PCOPY
+.title PCOPY Statement
+.kind statement
+.group Graphics
+.group Text screen
+.summary
+PCOPY copies one screen page onto another.
+.syntax
+PCOPY sourcepage, destinationpage
+.args
+sourcepage :: The page to copy, from 0.
+destinationpage :: The page that becomes the same as it.
+.description
+How many pages a mode has is in the table of {SCREEN}. Drawing a picture on a page that is not shown, then copying it
+onto the visual page, shows it whole and without flicker. In text mode the copy takes the text and its colours, but
+each page keeps its own cursor.
+.errors
+5 A page is beyond the mode's last.
+.example
+PRINT "Page 0's text"
+PCOPY 0, 1
+SCREEN 0, , 1, 1
+LOCATE 3, 1
+PRINT "Added on page 1"
+.output
+Page 0's text
+
+Added on page 1
+.example
+SCREEN 7, , 1, 0
+FOR x = 0 TO 280 STEP 2
+    CLS
+    CIRCLE (x + 20, 100), 20, 14
+    PCOPY 1, 0
+NEXT
+.see SCREEN, CLS
