@@ -452,6 +452,101 @@ void ide_output_screen(ide *e)
     show_ide(e);
 }
 
+/** The console's text as a program left it, to tell whether a line of the Immediate window wrote to it. */
+static uint8_t *snapshot(rbs_console *c, size_t *size)
+{
+    *size = c->mode == 0 ? (size_t)c->rows * (size_t)c->cols * 2 : 0;
+
+    uint8_t *copy = *size ? malloc(*size) : NULL;
+
+    if(copy) memcpy(copy, rbs_visible_cells(c), *size);
+
+    return copy;
+}
+
+/**
+ * After a line of the Immediate window: "Press any key to continue" when it wrote to the screen, as QBasic 1.1 says
+ * after PRINT there and not after an assignment (measured).
+ */
+static void after_immediate(ide *e, rbs_console *c, const uint8_t *before, size_t size, int mode)
+{
+    if(c->mode != mode || (size && before && memcmp(before, rbs_visible_cells(c), size))) press_any_key(e, c);
+}
+
+/** The line in the stopped program, among its variables (D336); false when it must run as a program of its own. */
+static bool immediate_in_program(ide *e, const char *text, size_t len)
+{
+    if(!can_go_on(e)) return false;
+
+    const rbir_stmt *s     = &e->ir->stmts[rbi_stmt(e->machine)];
+    rbir_program    *ir    = NULL;
+    uint32_t         first = 0, last = 0;
+    rbc_error        err;
+    rbe_imm_status   status =
+        rbe_debug_immediate(e->doc.prog, e->ir, s->proc, s->irproc, text, len, &ir, &first, &last, &err);
+
+    switch(status)
+    {
+        case RBE_IMM_ERROR:
+            ide_message(e, err.text, "OK|Help");
+            return true;
+        case RBE_IMM_NEW_SLOTS:
+            ide_message(e,
+                        "This line makes a variable the stopped program does not have.\nRestart the program to use it.",
+                        "OK");
+            return true;
+        case RBE_IMM_NO_MEMORY:
+            ide_message(e, "Out of memory", "OK|Help");
+            return true;
+        case RBE_IMM_EMPTY:
+            return true;
+        default:
+            break;
+    }
+
+    rbs_console *console = rbi_console(e->machine);
+    size_t       size;
+
+    ide_put_output(e);
+    rbd_attach(&e->host, console);
+    rbd_attach_hw(&e->host, rbi_hw(e->machine));
+    rbd_show(&e->host);
+
+    int      mode   = console->mode;
+    uint8_t *before = snapshot(console, &size);
+
+    rbd_break(&e->host);
+    rbi_set_hook(e->machine, hook, e);
+    e->in_immediate = true;
+
+    rbi_status result = rbi_immediate(e->machine, ir, first, last);
+
+    e->in_immediate = false;
+    rbir_program_free(ir);
+
+    if(result == RBI_END)
+    {
+        // The line ended the program, as END does.
+        press_any_key(e, console);
+        rbd_end(&e->host);
+        keep_output(e, console);
+        free(before);
+        ide_run_end(e);
+        show_ide(e);
+        return true;
+    }
+
+    after_immediate(e, console, before, size, mode);
+    free(before);
+    rbd_end(&e->host);
+    keep_output(e, console);
+    show_ide(e);
+
+    if(result == RBI_ERROR) ide_message(e, rbi_error_text(rbi_error(e->machine)), "OK|Help");
+
+    return true;
+}
+
 void ide_execute_immediate(ide *e, const char *text, size_t len)
 {
     rbe_view  *v = &e->immediate.view;
@@ -477,7 +572,13 @@ void ide_execute_immediate(ide *e, const char *text, size_t len)
     char   buf[RBE_LINE_MAX * 2 + 2];
     size_t n = rbe_line_text(v, line, buf, sizeof(buf));
 
-    // The line runs as a program of its own; in the stopped program's context with the debugger (M26).
+    // In a stopped program, among its variables; otherwise as a program of its own.
+    if(immediate_in_program(e, buf, n))
+    {
+        rbe_goto(v, line + 1, 0);
+        return;
+    }
+
     rbf_program *prog = rbf_program_new();
 
     if(!prog || !rbf_program_insert_line(prog, prog->procs[0], 0, buf, n))
@@ -515,10 +616,15 @@ void ide_execute_immediate(ide *e, const char *text, size_t len)
     if(m)
     {
         rbs_console *console = rbi_console(m);
+        size_t       size;
 
         ide_put_output(e);
         rbd_attach(&e->host, console);
         rbd_attach_hw(&e->host, rbi_hw(m));
+
+        int      mode   = console->mode;
+        uint8_t *before = snapshot(console, &size);
+
         rbd_break(&e->host);
         e->in_immediate = true;
         rbi_set_hook(m, hook, e);
@@ -527,6 +633,8 @@ void ide_execute_immediate(ide *e, const char *text, size_t len)
         int        error  = status == RBI_ERROR ? rbi_error(m) : 0;
 
         e->in_immediate = false;
+        after_immediate(e, console, before, size, mode);
+        free(before);
         rbd_end(&e->host);
         keep_output(e, console);
         rbi_free(m);

@@ -93,14 +93,16 @@ in the procedure that is stopped: to run a part again, or to skip one. The varia
 // Immediate window.
 
 The Immediate window runs a statement as soon as it is typed: kbd:[F6] goes to it, type the statement and press
-kbd:[Enter]. Its output shows on the output screen, as the program's would, until a key is pressed.
+kbd:[Enter]. A statement that writes on the screen shows the output screen, with "Press any key to continue" at its
+foot, until a key is pressed; an assignment changes the variable and leaves the editor as it is.
 
 ----
 PRINT 3 * 4.5, SQR(2)
 ----
 
 When the program is stopped, the statements run in its context: they see the variables of the procedure that is
-stopped, and change them. This is how a variable's value is seen while debugging, and corrected:
+stopped, and change them; in a `SUB`, its own variables and its parameters, not the module's unless they are shared.
+This is how a variable's value is seen while debugging, and corrected:
 
 ----
 PRINT score, player$
@@ -110,7 +112,12 @@ score = 100
 Several statements may be typed on one line, separated by colons; a `FOR` loop and its `NEXT` on one line run whole.
 The window keeps its last lines: put the cursor on one and press kbd:[Enter] to run it again. Statements that only
 mean something in a program, such as `SUB`, `DECLARE`, `DEF FN`, `TYPE` or a label, are not allowed there: RBASIC
-says "Illegal in direct mode".
+says "Illegal in direct mode". A statement that ends the program, such as `END`, ends it. An error in the statement is
+shown in a dialog box, and the program stays stopped where it was.
+
+A statement may use a variable that the program does not have yet when the program is stopped in a `SUB` or a
+`FUNCTION`, but not always when it is stopped in the module: when the program would have to move its other variables
+for it, RBASIC says so, and the variable can be used once the program is started again.
 
 === Changing a Stopped Program
 

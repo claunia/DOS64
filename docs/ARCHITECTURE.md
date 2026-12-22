@@ -7798,3 +7798,20 @@ Debug menu; while it is on, each statement of a running program in a text mode i
 it runs, and the output screen put back, as QBasic shows a trace. F10 is Procedure Step, as in QBasic 1.1, and no longer
 opens the menus, which Alt does. An edited program does not go on where it stopped: F5, F8 and F10 start it again
 (QBasic 1.1 kept going after most edits; edit and continue is a task of its own).
+
+**The Immediate window in a stopped program.** QBasic 1.1 runs a line typed there among the stopped program's variables:
+measured at `NEXT` in the module, `PRINT i%; x` gave the loop's counter and 0, and `i% = 2` changed the loop; stopped in
+the SUB, `n% = 9: y = 7` and `PRINT n%; y; x; i%` gave ` 9  7  0  0`, the SUB's own variables, and the argument passed
+by reference changed the caller's counter. D319 foresaw the line lowered against the machine's slots; RBASIC does it
+without a checker of its own for the window: `rbe_debug_immediate()` puts the line at the end of the procedure the
+program stopped in (before `END SUB`), and a `STOP` after it, checks the whole program again, and verifies that every
+slot of the stopped program kept its number, the module's and each procedure's, which holds since the checker numbers
+slots in the order it meets them; then `rbi_immediate()` runs the line's statements in the stopped frame with the new
+program, its fast forms and its spare cells, the cells of the line's own slots and temporaries added for its time, and
+everything put back after it, strings moved with their owners. The line's errors are shown and leave the program stopped
+where it was; `ON ERROR` does not take them; a `CALL` runs whole; `END` ends the program; Ctrl+Break stops a line that
+loops. A variable new to the module of a program with `SUB`s or `FUNCTION`s moves the slots of the procedures' `STATIC`
+and `SHARED` variables, so it cannot run in the stopped program: RBASIC says so (QBasic's answer was not measured).
+Stopped inside a `DEF FN`, the line runs as a program of its own. A line that writes on the screen shows the output
+screen and "Press any key to continue", and one that does not leaves the editor as it is, as QBasic 1.1 did after
+`PRINT` and after an assignment; without a stopped program the line still runs as a program of its own.

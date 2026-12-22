@@ -1677,7 +1677,7 @@ from the MS-DOS 6.22 reference media; QBasic's code is never used.
       on the running machine's hook (D330, D336)
 - [ ] Edit and continue: a stopped program edited goes on where it stopped when its variables can be kept, as QBasic
       1.1 does after most edits, and asks before an edit that must start it again
-- [ ] The Immediate window runs statements in the stopped program's context, as QBasic's does
+- [x] The Immediate window runs statements in the stopped program's context, as QBasic's does (D336)
 
 ### Compiler
 

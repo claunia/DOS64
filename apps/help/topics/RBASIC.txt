@@ -60,8 +60,11 @@ breakpoint on the cursor's line, F5 continues to the next breakpoint, and the
 Debug menu has Trace On, Clear All Breakpoints and Set Next Statement. The
 next statement is highlighted in the editor.
 
-The Immediate window runs each line when Enter is pressed, as a program of its
-own.
+The Immediate window runs each line when Enter is pressed: in a stopped
+program, among its variables (the module's, or those of the SUB or FUNCTION
+it stopped in), which it can change before F5 continues; otherwise as a
+program of its own. A line that writes on the screen shows the output screen
+until a key is pressed.
 
 Run, Modify COMMAND$ sets what COMMAND$ gives the programs run from RBASIC
 (what follows the program's name on RBASIC's command line at first). Run, Make
