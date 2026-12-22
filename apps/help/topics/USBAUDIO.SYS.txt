@@ -1,0 +1,54 @@
+.topic USBAUDIO.SYS
+.title USBAUDIO.SYS (USB audio driver)
+USBAUDIO.SYS drives USB audio devices: headsets, speakers, microphones and
+sound cards that follow the USB Audio Class, release 1 or 2. Each one
+becomes an audio device of the system, as a sound card does: the system's
+mixer plays the sound of programs and of the VDM through it, and records
+from it. The driver stays loaded with no device plugged in, and takes each
+one as it is plugged in, at startup or later.
+
+Syntax (in CONFIG.SYS, or after DEVLOAD):
+
+  DEVICE=[drive:][path]USBAUDIO.SYS [/Q]
+
+  /Q  Does not announce the driver, nor each device as it comes and goes.
+.page Notes
+Each device is announced with its audio device number and its name, then
+how it plays and how it records: its channels, its sample size and its
+rate. When it is unplugged, the driver says that it is gone, and its audio
+device with it; programs that were playing on it stop hearing it.
+
+* Formats: the device's PCM formats of 16, 24 or 32 bits, from one to
+  eight channels. The driver picks the format nearest 16-bit stereo, and
+  the rate nearest 48 kHz that the device takes, then 44.1 kHz, 96 kHz and
+  others. The system converts the rates and formats programs use.
+* Playing and recording share the device's rate when they can. A device
+  whose microphone has no rate in common with its speakers records as a
+  second audio device, named "(recording)".
+* A device with only a microphone is a device that records and does not
+  play.
+* Volumes: the master volume is the device's own volume and mute on the
+  way to its speakers or headphones. The recording volume, MIC for a
+  microphone or LINE for another input, is its volume on the way from
+  that input. MIXER sets them.
+* MIXER chooses the device that plays and the one that records, as it does
+  for sound cards; a device plugged in later is listed from then on.
+
+USB audio needs the isochronous transfers of the USB controllers: xHCI
+(USB 3), EHCI (USB 2), OHCI and UHCI (USB 1.1). A full speed device on a
+USB 2 port goes through the companion controller, or through the
+transaction translator of a USB 2 hub.
+
+Related: <HDA.SYS>, <AC97.SYS>, <MIXER>, <VDM>, <DEVICE>, <DEVLOAD>,
+<INSTALLHW>
+.page Examples
+  DEVICE=C:\DOS64\USBAUDIO.SYS
+    Loads the driver at startup; it announces each USB audio device it
+    takes.
+
+  DEVLOAD C:\DOS64\USBAUDIO.SYS /Q
+    Loads the driver from the command line without the announcements.
+
+  MIXER
+    After plugging in a USB headset, chooses it to play and record, and
+    sets its volumes.

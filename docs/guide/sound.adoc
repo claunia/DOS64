@@ -28,7 +28,7 @@ get their sound.
 === Loading the Sound Card's Driver
 
 indexterm:[sound card,drivers]
-DOS64 has two sound card drivers, each a file in `\DOS64`:
+DOS64 has three sound drivers, each a file in `\DOS64`:
 
 [cols="1,3",options="header"]
 |===
@@ -36,6 +36,8 @@ DOS64 has two sound card drivers, each a file in `\DOS64`:
 | `HDA.SYS` indexterm:[HDA.SYS] | Intel High Definition Audio, the sound of most PCs made since 2004, of any maker.
 | `AC97.SYS` indexterm:[AC97.SYS] | AC'97 sound of the Intel ICH kind, the sound of many PCs from 1997 to 2005, made by
 Intel, AMD or NVIDIA.
+| `USBAUDIO.SYS` indexterm:[USBAUDIO.SYS] | USB headsets, speakers, microphones and sound cards that follow the USB
+Audio Class, plugged in at any time.
 |===
 
 Each driver takes up to four sound cards of its kind. Each card it takes becomes an audio device of DOS64, numbered
@@ -93,6 +95,18 @@ and does not load. Try the other driver, or check that the sound card is enabled
 * The sound of a graphics card's HDMI or DisplayPort output is a High Definition Audio controller too, but it has no
 speakers or line output of its own, and does not play.
 * VIA's and SiS's AC'97 sound is not taken by `AC97.SYS`.
+
+USB audio devices come and go while DOS64 runs. With `USBAUDIO.SYS` loaded, a device plugged in is announced and
+becomes an audio device; one unplugged is announced as gone, and its audio device with it:
+
+----
+USBAUDIO.SYS: audio device 1, USB Headset
+    plays 2 channels of 16 bits at 48000 Hz
+    records 1 channel of 16 bits at 48000 Hz
+----
+
+The name, the channels and the rates are the device's own. To play through a USB headset rather than the computer's
+sound card, choose it as the output device in MIXER. For its details, type `HELP USBAUDIO.SYS`.
 
 === Setting the Volume with MIXER
 

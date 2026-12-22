@@ -8442,6 +8442,43 @@ streams, through a record of each, as listens have, so that a driver that unregi
 its streams stopped before its disconnect is called; `dos64k_usb_speed()` tells a device's speed, which times its
 isochronous endpoints. The packet's layout is the core's, handed through as it is.
 
+### D348: USBAUDIO.SYS: each USB audio function is a device of the mixer, its streams isochronous
+
+2026-12-22. USB Audio Class devices, releases 1 and 2, are driven by `USBAUDIO.SYS`, a loadable USB driver (D138) like
+`USBNET.SYS`, written from the USB-IF's Audio Device Class Definitions 1.0 and 2.0 and their Audio Data Formats. It
+takes an audio function's control interface (class 01h, subclass 01h; protocol 00h for UAC 1, 20h for UAC 2) and the
+streaming interfaces that belong to it: those its UAC 1 header names, those of its interface association for UAC 2.
+What touches no device is in `uac.c`, tested on the host with QEMU's `usb-audio`, a made-up headset and a UAC 2 speaker:
+
+- **Settings:** of each streaming interface's alternate settings, PCM of type I with 2 to 4 bytes a sample and up to
+  8 channels, the one whose endpoint goes out plays and the one whose endpoint comes in records; of several, the one
+  with the most preferred rate its endpoint can carry (48 kHz, then 44.1, 96, 32 kHz and others), then stereo, then
+  16 bits. A UAC 2 function's rates are its clock source's (through clock selectors), asked with RANGE.
+- **One rate:** the kernel's device has one rate (D163): the most preferred that playing and recording both take; when
+  they share none, recording is a second device of its own rate, "(recording)". A function that only records is a
+  device that does not play (its start fails).
+- **Setup at probe:** the settings are selected with SET_INTERFACE, the rate set on the UAC 1 endpoint or the UAC 2
+  clock, and the endpoints configured, as the device comes, since the mixer's start and stop come with interrupts off
+  and only start and stop the isochronous streams (D347). A stream has 32 ms of packets queued, a multiple of 8.
+- **Samples:** each packet going out carries the frames its share of time gives the rate, in 16.16 fixed point, as
+  many as the mixer fills (`dos64k_audio_fill()`), converted to the device's channels (left and right to the first two,
+  the rest silent, their mean to a single one) and sample size (the 16 bits in the top bytes); an asynchronous
+  endpoint's feedback endpoint, streamed too, gives the frames a packet instead, 10.14 a frame at full speed or 16.16 a
+  microframe at high speed (or the other, as some devices send). Packets that come in go to the mixer's recording
+  streams the other way, a single channel to both sides.
+- **Volumes:** the playing path's feature unit, the first on the way back from its output terminal to the streaming
+  terminal, is the master volume; the recording path's is MIC for a microphone's terminal (02xxh, a headset's 0402h),
+  else LINE. Each channel's volume when it has one, else the master's at their mean; mute at 0. 100 is 0 dB (or the
+  unit's maximum below it), the rest linear in decibels over the 48 dB below it, or the unit's range when smaller, as
+  AC'97's 32 steps of 1.5 dB go. They are set by deferred work, as the mixer may set them with interrupts off.
+- **Hot-plugging:** a function plugged in is set up and announced; one unplugged has its streams stopped by the kernel
+  before the driver's disconnect, which unregisters its devices, so the streams on them go silent.
+
+Tested in QEMU with `usb-audio` on xHCI, OHCI, UHCI and the UHCI companions of an ICH9 EHCI, heard with LEMU's sound
+tool: tones of the length asked for, at the frequency asked for in QEMU's recording, quieter with the master volume
+and silent when muted, played again after the device was unplugged and plugged into a hub. QEMU's device only plays;
+recording, UAC 2 and feedback are tested on the host alone.
+
 ### D349: Joysticks and gamepads: one kernel interface, HID's report descriptors, Xbox's protocols, the game port
 
 2026-12-22. Games and emulators need joysticks and gamepads, which USB brought in two kinds: HID devices, which describe
