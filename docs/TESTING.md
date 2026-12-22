@@ -480,6 +480,21 @@ way with `WGET` against the HTTP timer on the host, twice on each band, and once
   tells; the uploads are at one bulk OUT transfer a frame. `rtw88`'s USB aggregation, several frames in a transfer,
   is not ported.
 
+**2026-12-22: the RTL8188CUS's A-MPDUs and protection on the air** (D309, D310, D317). The RTL8188CUS passed to QEMU
+with KVM, joined with WPA3 at 40 MHz on channel 1; an RTL8811CU in monitor mode on the host, channel 1 HT40+,
+captured every frame to or from it during a 16 MB upload (28.8 Mbit/s) and download (43.6 Mbit/s).
+
+- **A-MPDUs sent:** the driver counted 22,589 of its 22,614 frames sent for A-MPDUs; the access point answered with
+  3,341 Block Acks, and the station with 1,272 for the access point's.
+- **RTS and CTS:** 4,359 RTSs from the station, answered by 4,048 CTSs, 4,323 of them at 11 Mbit/s, 31 at 5.5 and 5
+  at 1, all with the long preamble, the network's ERP element having Barker_Preamble_Mode. None at an OFDM rate,
+  though the router turned Use_Protection on and off about 1.4 times a second: before a frame at the firmware's rate
+  the chip takes the rate of `INIRTS_RATE_SEL`, the fastest basic rate, CCK's 11 Mbit/s here.
+- **The width:** 20,052 data frames at 20 MHz and 3,696 at 40, all at MCS 7 but 63. A CCK RTS reserves the primary
+  channel alone. Before protection (D310) the same adapter sent 17,340 of 17,560 at 40 MHz.
+- **Left:** the CTS to itself and the short preamble need a network with stations of 802.11b; the RTL8188E's RTSs, a
+  TL-WN725N's, were not captured.
+
 ## 4. Before every commit
 
 - The code is formatted with `.clang-format` (`tools/check-format.sh`).

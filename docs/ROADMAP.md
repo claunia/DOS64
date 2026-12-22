@@ -1471,13 +1471,16 @@ licenses.
 - [x] Protection that follows the network (D317): the ERP element and the HT Operation of later beacons told to the
       device through ABI 15's `update_peer`, as D310 tells them once, when the station joins; `RTL8XXXU.SYS` follows
 - [ ] RTS and CTS of `RTL8XXXU.SYS` seen on the air, in a capture in monitor mode, and the RTL8188C's and RTL8192C's,
-      and the CTS to itself and the short preamble of a network with 802.11b stations, tried on real hardware (D310)
+      and the CTS to itself and the short preamble of a network with 802.11b stations, tried on real hardware (D310).
+      2026-12-22: the RTL8188CUS's RTSs captured, 4,359 answered by 4,048 CTSs, at 11 Mbit/s; left: the RTL8188E's
+      (a TL-WN725N), and a network with 802.11b stations for the CTS to itself and the short preamble
 - [x] Block Ack sessions (D309): A-MPDUs received, their frames reordered by the layer or by the device, the access
       point's ADDBA requests accepted, as D297's layer declined them; and A-MPDUs sent. Without them a station takes a
       turn at the air for each frame: 13 Mbit/s down and 9 up through `RTL8XXXU.SYS` at MCS 7 on 40 MHz (D307)
       (2026-12-21: a TL-WN725N at 58 to 64 Mbit/s down and 23 to 27 up)
-- [ ] A-MPDUs sent by the RTL8188C and RTL8192C in `RTL8XXXU.SYS`, tried on real hardware: their descriptor's
-      aggregation bits are written and unit tested (D309), and no such adapter was plugged in to try them
+- [x] A-MPDUs sent by the RTL8188C and RTL8192C in `RTL8XXXU.SYS`, tried on real hardware (D309): an RTL8188CUS sent
+      22,589 of its 22,614 frames in A-MPDUs, which the access point answered with 3,341 Block Acks; the RTL8192CU,
+      of the same code, has not been tried, as there is none here
 - [x] TCP's ACKs sent as frames come in over Wi-Fi, not at the 802.11 layer's next tick (D309): what the stack sends
       as it takes a frame goes once the frame is done, the host's pings answered in 3.8 ms rather than 9.5; downloads
       did not move beyond the network's noise, as their window waits on the access point's queue

@@ -6585,6 +6585,12 @@ The RTS or CTS goes at net80211's control rate of the frame's, OFDM's 6, 12 or 2
 the frame, and at 24 before the firmware's rate, as FreeBSD sends it. When the ERP element asks for protection it
 goes at the fastest basic CCK rate instead, with the short preamble when the network has it: FreeBSD sends it at an
 OFDM rate then too, which the stations it is for cannot read. In an A-MPDU the chip protects the whole of it once.
+Before a frame at the firmware's rate the descriptor's RTS rate is not the one used: captured from the air, an
+RTL8188CUS sent 4,323 of its 4,359 RTSs at 11 Mbit/s and none at an OFDM rate, though the ERP element asked for
+protection only half the time. The chip takes the rate of `INIRTS_RATE_SEL`, the network's fastest basic rate, here
+CCK's 11 Mbit/s, a basic rate as 802.11 wants a control frame's. A CCK RTS reserves the primary 20 MHz alone, so the
+chip sent 85% of its frames at 20 MHz on the 40 MHz network while protection was on (D317's beacons turned it on
+and off), where it sent them at 40 MHz before D310.
 The short preamble, when the access point's capabilities have it and the ERP element's Barker_Preamble_Mode does not
 forbid it, is set for a frame at CCK's 2, 5.5 or 11 Mbit/s of the driver's (`R92C_TXDW4_DATA_SHPRE`, FreeBSD's
 `r92c_fill_tx_desc_shpreamble()`) and for the chip's own answers (`R92C_WMAC_TRXPTCL_CTL`'s bit, as
