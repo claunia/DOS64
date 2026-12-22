@@ -692,13 +692,15 @@ static rbi_status finish(rbi_machine *m, rbi_status status)
 static rbi_status fail(rbi_machine *m, int err)
 {
     m->error = err;
+    // An Immediate window's line fails alone: the stopped program goes on after it (D336).
+    if(m->immediate) return RBI_ERROR;
     return finish(m, RBI_ERROR);
 }
 
 /** An error the ON ERROR handler takes: the statement noted, the handler run in the module's code. */
 static bool take_error(rbi_machine *m, int err, uint32_t pc)
 {
-    if(m->on_error == RBIR_NO_OP || m->in_handler) return false;
+    if(m->on_error == RBIR_NO_OP || m->in_handler || m->immediate) return false;
     m->err       = err;
     m->erl       = m->prog->stmts[m->stmt].erl;
     m->err_stmt  = m->stmt;
@@ -1276,3 +1278,183 @@ rbi_status rbi_run(rbi_machine *m, uint64_t steps)
 #undef GET
 #undef PUT
 #undef INT_RESULT
+
+/* ---- The debugger (D336) ---------------------------------------------------------------------------------------- */
+
+bool rbi_set_stmt(rbi_machine *m, uint32_t stmt)
+{
+    if(m->done || stmt >= m->prog->nstmts) return false;
+    const rbir_stmt *s = &m->prog->stmts[stmt];
+    if(s->irproc >= m->prog->nprocs || m->prog->procs[s->irproc] != m->frame->proc) return false;
+    m->pc          = s->insn;
+    m->stmt        = stmt;
+    m->frame->stmt = stmt;
+    m->resume_mark = true;
+    return true;
+}
+
+/**
+ * The statements an Immediate window's line runs: the hook stops the machine at any other of the frame it runs in,
+ * and lets the procedures it calls run.
+ */
+typedef struct
+{
+    rbi_machine     *m;
+    const rbi_frame *frame;
+    uint32_t         first, last;
+} imm_range;
+
+static bool imm_hook(void *ctx, uint32_t stmt)
+{
+    const imm_range *r = ctx;
+    return r->m->frame == r->frame && (stmt < r->first || stmt > r->last);
+}
+
+/**
+ * Cells for @p n slots of which the first @p had are @p old's: those taken over, the others new in @p *extra. NULL if
+ * out of memory. Strings are moved with their owners, so that the string space still finds them.
+ */
+static rbi_cell *imm_cells(rbi_machine *m, rbi_cell *old, const rbir_slot *slots, uint32_t had, uint32_t n,
+                           rbi_cell **extra)
+{
+    *extra = NULL;
+    if(n == had) return old;
+    int err;
+    *extra = make_cells(m, slots + had, n - had, &err);
+    if(!*extra || err)
+    {
+        if(*extra) free_cells(m, *extra, slots + had, n - had);
+        *extra = NULL;
+        return NULL;
+    }
+    rbi_cell *cells = calloc(n, sizeof *cells);
+    if(!cells)
+    {
+        free_cells(m, *extra, slots + had, n - had);
+        *extra = NULL;
+        return NULL;
+    }
+    for(uint32_t i = 0; i < n; i++)
+    {
+        rbi_cell *from = i < had ? &old[i] : &(*extra)[i - had];
+        if(slots[i].type == RBIR_STR && !(slots[i].flags & RBIR_SF_PARAM))
+            rbrt_str_move(&m->heap, &cells[i].s, &from->s);
+        else
+            cells[i] = *from;
+    }
+    return cells;
+}
+
+/** Gives the cells back to @p old and frees the new ones. */
+static void imm_cells_back(rbi_machine *m, rbi_cell *cells, rbi_cell *old, rbi_cell *extra, const rbir_slot *slots,
+                           uint32_t had, uint32_t n)
+{
+    if(cells == old) return;
+    for(uint32_t i = 0; i < n; i++)
+    {
+        rbi_cell *to = i < had ? &old[i] : &extra[i - had];
+        if(slots[i].type == RBIR_STR && !(slots[i].flags & RBIR_SF_PARAM))
+            rbrt_str_move(&m->heap, &to->s, &cells[i].s);
+        else
+            *to = cells[i];
+    }
+    rbi_forget_fields(m, cells, cells + n);
+    free_cells(m, extra, slots + had, n - had);
+    free(cells);
+}
+
+rbi_status rbi_immediate(rbi_machine *m, const rbir_program *prog, uint32_t first, uint32_t last)
+{
+    const rbir_program *own   = m->prog;
+    rbi_frame          *frame = m->frame;
+    if(m->done || first > last || last >= prog->nstmts) return RBI_END;
+    uint32_t irproc = prog->stmts[first].irproc;
+    if(irproc >= own->nprocs || irproc >= prog->nprocs || own->procs[irproc] != frame->proc ||
+       prog->nglobals < own->nglobals || prog->procs[irproc]->nslots < frame->proc->nslots)
+    {
+        m->error = RB_ERR_INTERNAL;
+        return RBI_ERROR;
+    }
+
+    // The line's program, with its own fast forms and its procedures' spare cells, of their sizes in it.
+    uint8_t **forms = rbi_fast_forms(prog), **old_forms = m->forms;
+    size_t   *plain = calloc(prog->nprocs, sizeof *plain), *old_plain = m->plain;
+    void    **spare = calloc(prog->nprocs, sizeof *spare), **old_spare = m->spare_cells;
+    if(!forms || !plain || !spare)
+    {
+        rbi_fast_free(forms, prog->nprocs);
+        free(plain);
+        free(spare);
+        m->error = RB_ERR_OUT_OF_MEMORY;
+        return RBI_ERROR;
+    }
+    for(uint32_t p = 1; p < prog->nprocs; p++) plain[p] = plain_bytes(prog->procs[p]);
+
+    // The stopped program's slots where they were, with the line's own after them.
+    const rbir_proc *old_proc = frame->proc, *new_proc = prog->procs[irproc];
+    rbi_cell        *old_cells = frame->cells, *old_globals = m->globals, *extra = NULL, *gextra = NULL;
+    m->prog           = prog;
+    rbi_cell *cells   = imm_cells(m, old_cells, new_proc->slots, old_proc->nslots, new_proc->nslots, &extra);
+    rbi_cell *globals = cells ? imm_cells(m, old_globals, prog->globals, own->nglobals, prog->nglobals, &gextra) : NULL;
+    if(!globals)
+    {
+        if(cells) imm_cells_back(m, cells, old_cells, extra, new_proc->slots, old_proc->nslots, new_proc->nslots);
+        m->prog  = own;
+        m->error = RB_ERR_OUT_OF_MEMORY;
+        rbi_fast_free(forms, prog->nprocs);
+        free(plain);
+        free(spare);
+        return RBI_ERROR;
+    }
+
+    const uint8_t *old_frame_forms = frame->forms;
+    uint32_t       pc = m->pc, stmt = m->stmt, depth = m->depth, ngosub = m->ngosub;
+    bool           resume = m->resume_mark, brk = m->brk;
+    bool (*hook)(void *, uint32_t) = m->hook;
+    void     *hook_ctx             = m->hook_ctx;
+    imm_range range                = {m, frame, first, last};
+
+    m->forms       = forms;
+    m->plain       = plain;
+    m->spare_cells = spare;
+    frame->forms   = forms[irproc];
+    frame->proc    = new_proc;
+    frame->cells   = cells;
+    m->globals     = globals;
+    m->pc          = prog->stmts[first].insn;
+    m->resume_mark = false;
+    m->brk         = false;
+    m->hook        = imm_hook;
+    m->hook_ctx    = &range;
+    m->immediate   = true;
+
+    rbi_status status = rbi_run(m, 0);
+
+    // Back to where the program stopped: the frames and GOSUBs the line made go, the program and its cells come back.
+    m->immediate = false;
+    while(m->frame && m->frame != frame) pop_frame(m);
+    if(m->ngosub > ngosub) m->ngosub = ngosub;
+    for(uint32_t p = 0; p < prog->nprocs; p++) free(spare[p]);
+    rbi_fast_free(forms, prog->nprocs);
+    free(plain);
+    free(spare);
+    m->forms       = old_forms;
+    m->plain       = old_plain;
+    m->spare_cells = old_spare;
+    frame->forms   = old_frame_forms;
+    imm_cells_back(m, globals, old_globals, gextra, prog->globals, own->nglobals, prog->nglobals);
+    imm_cells_back(m, cells, old_cells, extra, new_proc->slots, old_proc->nslots, new_proc->nslots);
+    frame->proc    = old_proc;
+    frame->cells   = old_cells;
+    frame->stmt    = stmt;
+    m->globals     = old_globals;
+    m->prog        = own;
+    m->pc          = pc;
+    m->stmt        = stmt;
+    m->depth       = depth;
+    m->resume_mark = resume;
+    m->brk         = brk;
+    m->hook        = hook;
+    m->hook_ctx    = hook_ctx;
+    return status;
+}

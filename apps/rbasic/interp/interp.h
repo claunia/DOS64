@@ -124,6 +124,21 @@ extern "C"
      */
     void rbi_break(rbi_machine *m);
 
+    /**
+     * Set Next Statement: the stopped machine goes on at statement @p stmt, without calling the hook for it. False
+     * when the program has ended or the statement is not in the procedure the machine is in.
+     */
+    bool rbi_set_stmt(rbi_machine *m, uint32_t stmt);
+
+    /**
+     * The Immediate window in a stopped program (D336): runs statements @p first to @p last of @p prog, the machine's
+     * own program checked again with a line added in the procedure the machine is in (edit/debug.h), among the
+     * machine's variables there, and comes back to where it stopped. The slots the machine has must have kept their
+     * numbers in @p prog. RBI_BREAK when the statements ran to their end; RBI_STOP, or RBI_ERROR with rbi_error(),
+     * which end the line but not the program; RBI_END when the line ended the program (END, SYSTEM).
+     */
+    rbi_status rbi_immediate(rbi_machine *m, const rbir_program *prog, uint32_t first, uint32_t last);
+
     /** The program's console: its text pages and cursor, and its graphics screen (the console's gfx). */
     rbs_console *rbi_console(rbi_machine *m);
     /** The program's PC: whoever shows the screen takes its colours from rbhw_rgb() and rbhw_blink(). */

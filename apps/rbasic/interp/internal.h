@@ -173,6 +173,7 @@ struct rbi_machine
     bool                brk;  ///< rbi_break(): stop at the next mark
     rbi_status          done_status;
     bool                resume_mark;  ///< Run the statement at pc without calling the hook for its mark again
+    bool                immediate;    ///< rbi_immediate() runs a line: its errors end neither it nor the program
     rbi_gosub          *gosub;
     uint32_t            ngosub;
     uint32_t            cgosub;
