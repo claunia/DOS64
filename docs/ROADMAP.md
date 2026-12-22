@@ -1608,7 +1608,7 @@ from the MS-DOS 6.22 reference media; QBasic's code is never used.
       `SCREEN 0, , 1, 0` or `SCREEN 7, , 1, 0` it goes to the active page today and does not show
 - [ ] The music plays while a program waits: `SOUND 440, 18.2` followed by `SLEEP 2` sounds for a second on QBasic
       1.1 and not at all on DOS64, as the interpreter advances the music only at statements and in trapping waits
-- [ ] `SCREEN`'s colour switch passed to the console, `rbs_screen_switch()`, so that `SCREEN 0, 0` and
+- [x] `SCREEN`'s colour switch passed to the console, `rbs_screen_switch()`, so that `SCREEN 0, 0` and
       `SCREEN 0, 1` set the text mode up again as QBasic does (D324)
 - [x] Files: `OPEN` in every mode (`INPUT`, `OUTPUT`, `APPEND`, `RANDOM` with `FIELD`, `GET` and `PUT`, `BINARY`),
       `LOCK` and `UNLOCK`, `SEEK`, `EOF`, `LOF`, `LOC`, `FREEFILE`, `WRITE #`, `KILL`, `NAME`, `FILES`, `MKDIR`,

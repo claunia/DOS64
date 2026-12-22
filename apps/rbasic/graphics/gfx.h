@@ -159,7 +159,8 @@ extern "C"
     int      rbg_palette(rbg_screen *s, long attribute, long color);
     /**
      * PALETTE without arguments: the mode's own colours. Whoever keeps SCREEN 0 calls it when the text mode is set up
-     * again in SCREEN 0 (WIDTH with other columns or rows, SCREEN 0 with a page), as QBasic resets the palette then.
+     * again in SCREEN 0 (WIDTH with other columns or rows, SCREEN 0 with a new colour switch), as QBasic resets the
+     * palette then.
      */
     int      rbg_palette_reset(rbg_screen *s);
     /**

@@ -390,8 +390,8 @@ int rbi_runtime_parts(rbi_machine *m, const rbir_insn *in, uint32_t pc, void *ds
         case RBIR_RT_SCREEN:
         {
             int mask = rbi_int_arg(m, pc, 0);
-            return rbs_screen(c, given(mask, 0) ? int_at(m, pc, 1) : -1, given(mask, 2) ? int_at(m, pc, 3) : -1,
-                              given(mask, 3) ? int_at(m, pc, 4) : -1);
+            return rbs_screen_switch(c, given(mask, 0) ? int_at(m, pc, 1) : -1, given(mask, 1) ? int_at(m, pc, 2) : -1,
+                                     given(mask, 2) ? int_at(m, pc, 3) : -1, given(mask, 3) ? int_at(m, pc, 4) : -1);
         }
         case RBIR_RT_COLOR:
         {
