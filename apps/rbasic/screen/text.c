@@ -132,8 +132,8 @@ static void home(rbs_console *c)
     RBS_COL(c) = 1;
 }
 
-/** A text page's size: its cells, in whole 4 KB. */
-static size_t page_size(int cols, int rows) { return ((size_t)cols * (size_t)rows * 2 + 4095) & ~(size_t)4095; }
+/** A text page's size: its cells, in whole 2 KB, as the VGA BIOS lays pages out (40 by 25's 2 KB apart). */
+static size_t page_size(int cols, int rows) { return ((size_t)cols * (size_t)rows * 2 + 2047) & ~(size_t)2047; }
 
 /** How many text pages fit: 8 of 80 by 25, 4 of 80 by 43 or 50. */
 static int page_count(int cols, int rows)
