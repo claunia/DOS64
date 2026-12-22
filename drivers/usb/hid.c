@@ -364,6 +364,8 @@ bool usb_hid_probe(usb_device *d, const usb_interface *interface)
     // Boot keyboards.
     if(interface->subclass == 1 && interface->protocol == 1) return attach_keyboard(d, interface, in);
 
-    // Joysticks and gamepads (gamepad.c), then mice and tablets; other HID devices have no driver.
-    return usb_hid_joystick_probe(d, interface, in) || attach_pointer(d, interface, in);
+    // Joysticks and gamepads (gamepad.c), graphics tablets' pens (tablet.c), then mice and tablets; other HID devices
+    // have no driver.
+    return usb_hid_joystick_probe(d, interface, in) || usb_tablet_probe(d, interface, in) ||
+           attach_pointer(d, interface, in);
 }

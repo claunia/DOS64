@@ -338,6 +338,18 @@ MOUSE=70,70
 The speed applies to DOS64's programs and to the DOS programs it runs. Type `HELP MOUSE` for its acceleration
 settings.
 
+==== Using a Graphics Tablet
+
+indexterm:[graphics tablet]indexterm:[pen]
+A USB ((graphics tablet)) needs no setting and no driver: plug it in, at any time, and its pen is the mouse. While the
+pen is near the tablet the pointer goes where it points, the whole tablet standing for the whole screen; touching the
+tablet with the tip, or with the eraser, is the left button, and the buttons on the pen's barrel are the right and
+middle ones. Lift the pen away and the pointer stays where it was, so that a mouse can go on from there.
+
+Every program that uses the mouse follows the pen, the DOS programs too, and DOS64's programs that draw also read how
+hard the pen presses and how it leans. DOS64 takes the tablets that describe their pen as USB's digitizers do, as most
+of today's do, and Wacom's PenPartner. Type `HELP TABLET` to learn more.
+
 [[config-drivers]]
 === Loading Drivers
 

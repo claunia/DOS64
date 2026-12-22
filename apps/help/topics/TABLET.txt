@@ -1,0 +1,31 @@
+.topic TABLET PEN TABLETS
+.title Graphics tablets
+DOS64 takes the USB graphics tablets by itself, with no driver to load:
+those that describe their pen as HID digitizers do, as most tablets of
+today, and Wacom's PenPartner, which speaks Wacom's own protocol.
+
+The pen is the mouse. While it is near the tablet, the pointer goes
+where it points, the whole tablet being the whole screen; touching the
+tablet with its tip, or its eraser, is the left button, and the buttons
+on its barrel are the right and middle ones. Lifted away, the pen leaves
+the pointer where it was, and a mouse can move it from there: the
+tablet, the mouse and the keyboard's MouseKeys work together.
+
+Programs of DOS64 that draw read the rest from the pen: how hard it
+presses, how it leans, its buttons, and whether its eraser is down.
+.page Notes
+Every program that uses the mouse, through INT 33h or DOS64's calls,
+follows the pen, and so do the DOS programs in the VDM: there the pen
+moves the pointer as a mouse moving as far would, at the program's
+mickey ratio.
+
+The log tells, for each tablet DOS64 takes, what it found: "tablet,
+report 10: X to 2048, Y to 2048, pressure to 2047, no tilt", or a
+PenPartner "in Wacom's mode", then the first three reports it sent.
+A tablet whose descriptor has no pen, or only a touch screen's or touch
+pad's fingers, is a mouse or nothing, as any other HID device.
+
+A tablet can be plugged in and out at any time; up to four mice and
+tablets, together, work at once.
+
+Related: <MOUSE>, <VDM>, <ACCESS>

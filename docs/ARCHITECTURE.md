@@ -8347,3 +8347,52 @@ buttons as they move, and calibrates one: where its axes rest, then how far they
 twentieth of an end taken as a trigger; it keeps the calibrations in `\DOS64\JOYSTICK.INI`, by vendor and product,
 which `JOYSTICK /LOAD` sets again at start-up from AUTOEXEC.BAT, as `MIXER /LOAD` does the volumes, and CONFIGURE's
 Start-up category adds that line.
+
+### D350: Graphics tablets: the kernel's HID takes them, the pen is the mouse, and group 06h's 50h and 51h give the rest
+
+2026-12-22. USB graphics tablets are HID interfaces, and the kernel's USB core takes every HID interface itself (D138),
+so tablets are in the kernel too: `drivers/usb/tablet.c`, which the HID driver offers each interface it does not take
+as a boot keyboard before it takes it as a mouse. A loadable driver would have needed the core to give up interfaces
+it takes as mice, and the pen is the kernel's mouse anyway. What can be tested on the host is in `lib/usb/src/pen.c`.
+
+- **HID digitizers.** A report descriptor has a pen when an input is inside an application collection of the
+  Digitizers page's Pen (0D:02), or inside a Stylus (0D:20) inside a Digitizer (0D:01); a touch screen's or touch
+  pad's finger is not a pen, and such a device stays a mouse or nothing. The pen's fields are taken by report ID, up
+  to four reports (the XP-Pen Deco 01 V2 has the same pen in reports 7 and 8): X and Y, In Range, Tip Switch, Tip
+  Pressure, Barrel Switch, Secondary Barrel Switch or, without it, Secondary Tip Switch (Huion's second barrel
+  button), Eraser, Invert, Tilt X and Tilt Y. A report of another ID, the mouse that Huion's tablets have beside
+  their pen, goes to the mouse as the HID driver would send it. A pen without In Range is in range whenever it
+  reports; out of range its tip is up whatever its bit says. The eraser touching is the tip, with the eraser's flag,
+  as Invert is. Tilt is in degrees: through its physical range when its unit is degrees (14h), with its exponent;
+  otherwise its logical values are taken as degrees, as the tablets that give no unit mean them (DIGImend's
+  recordings); either way kept within 90.
+- **Wacom's own protocol.** Tablets from before HID's digitizers come up as boot mice and speak Wacom's protocol once
+  told to: SET_REPORT of feature report 2, `{2, 2}`. They are found by vendor and product in a table, for now the
+  PenPartner (056A:0000), which QEMU's `usb-wacom-tablet` is. Its packet is report 2: X and Y to 5040 and 3780, a flags
+  byte (80h proximity, 40h the barrel's button, 20h the eraser), and the pressure as a signed byte, -127 for none,
+  so 0 to 254. QEMU never sets the proximity bit, so a tablet is in range until it has sent a packet with it; the tip
+  touches from a pressure of 24, a pen resting on the tablet and not one hovering. The packet's facts were learnt
+  from QEMU's emulation and from what Linux's wacom driver says of the tablet, both GPL; their code is not used.
+  Wacom's later protocols (Graphire, Intuos, Cintiq) wait for a tablet to test them with.
+- **The pointer.** Each tablet registers a mouse (`USB pen ...`) and a pen (`kernel/src/dev/pen.c`). While the pen is
+  in range the pointer goes where it points, the tablet's whole surface the whole virtual screen within the range
+  programs set (`mouse_report_absolute()`); the tip is the left button, the barrel's buttons the right and the
+  middle. Out of range the buttons are let go and the pointer stays, so a mouse goes on from there.
+- **The VDM.** DOSBox's mouse driver follows DOS64's mickeys (D066), and absolute moves counted none. They now count
+  what a mouse would have counted for the pixels the pointer went, at the program's mickey ratio, as MouseKeys' moves
+  do: at DOS64's and DOSBox's default ratio the DOS program's pointer goes as far as DOS64's. DOSBox's seamless mode,
+  which takes absolute positions, follows a host window's pointer and is not used. With an acceleration profile
+  other than Normal or a sensitivity other than 50, which the VDM copies to DOSBox (D272), the DOS pointer drifts
+  from the pen's place until it reaches an edge.
+- **The calls.** Group 0Ch's functions are INT 33h's by their low byte up to 3Fh and the network's from 40h, so the
+  pen's are in group 06h, devices: `DOS64_SYS_PEN_STATE` (0650h), the last report of any tablet and the number of
+  tablets, and `DOS64_SYS_PEN_READ` (0651h), the reports since the last call, oldest first, from a queue of the last
+  64, so that a drawing program polling at its frame rate has every point of a stroke. A report, `dos64_pen`, has
+  the flags (in range, tip, the two barrel buttons, eraser, and whether the tablet tells pressure and tilt), the
+  pressure scaled to 0 to 65535 whatever the tablet's levels, which it gives too, the tilt in degrees, the pointer's
+  position in the virtual screen's coordinates, the pen's on the tablet with the tablet's largest, which tablet, and
+  the time in milliseconds. `libdos64` has `dos64_pen_state()` and `dos64_pen_read()`.
+
+Not done: touch digitizers (fingers), tablets' own buttons and wheels (Wacom's ExpressKeys, Huion's frame keys sent on
+vendor pages), several pens on one tablet told apart by their serial numbers, and a setting to map part of the tablet
+to the screen or keep its aspect.

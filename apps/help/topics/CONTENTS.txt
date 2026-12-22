@@ -9,6 +9,7 @@ Starting DOS64
   <CONFIG.SYS>     The settings DOS64 reads as it starts, and its menus
   <AUTOEXEC.BAT>   The batch file the shell runs when it starts
   <NET.CFG>        The network's settings: addresses and Wi-Fi networks
+  <TABLET>         Graphics tablets: the pen as the mouse
 
 The command line
   <COMMAND>        COMMAND.COM, the command interpreter

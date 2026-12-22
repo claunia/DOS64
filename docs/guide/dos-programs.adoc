@@ -102,7 +102,7 @@ Keyboard, country and code page::
 DOS64's keyboard layout, its country's formats and its code page, which KEYB, COUNTRY= and CHCP set.
 
 Mouse::
-A mouse driver, already loaded: you do not load one of your own.
+A mouse driver, already loaded: you do not load one of your own. A graphics tablet's pen moves its pointer too.
 
 Printers::
 LPT1 to LPT3 and PRN, which print on your printer, or on a network printer that NET USE connected.

@@ -31,7 +31,7 @@ further, by its own steps.
 CONFIGURE's Mouse speed page sets this line. A number out of its range,
 or more than four of them, gives "Error in CONFIG.SYS line n".
 
-Related: <CONFIG.SYS>, <CONFIGURE>
+Related: <CONFIG.SYS>, <CONFIGURE>, <TABLET>
 .page Examples
   MOUSE=60,60
     The pointer a little faster, across and down.

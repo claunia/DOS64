@@ -232,6 +232,9 @@ void usb_port_tried(usb_port_retry *retry, bool worked, const char *name);
 /** Class drivers: each looks at an interface and takes it when it is theirs. */
 bool usb_hub_probe(usb_device *device, const usb_interface *interface);
 bool usb_hid_probe(usb_device *device, const usb_interface *interface);
+
+/** Takes a HID interface that is a graphics tablet's: a digitizer with a pen, or a Wacom tablet of Wacom's protocol. */
+bool usb_tablet_probe(usb_device *device, const usb_interface *interface, const usb_endpoint *in);
 bool usb_storage_probe(usb_device *device, const usb_interface *interface);
 
 /** Joysticks and gamepads (D349): a HID interface whose report descriptor has one, and Xbox controllers. */
