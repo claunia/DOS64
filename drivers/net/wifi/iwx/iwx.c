@@ -3371,6 +3371,27 @@ static void run_work(void *context)
     sc->ops_busy = false;
 }
 
+/** The station's Block Ack sessions ended in the firmware, each logged: iwx_run_stop()'s calls of iwx_sta_rx_agg(). */
+static void end_rx_ba(iwx_softc *sc)
+{
+    iwx_command ends[IWX_BA_TIDS];
+    uint8_t     tids[IWX_BA_TIDS];
+    bool        baid_cmd = iwx_fw_has_capa(&sc->fw, IWX_UCODE_TLV_CAPA_BAID_ML_SUPPORT);
+    int         version  = iwx_lookup_cmd_ver(&sc->fw, IWX_DATA_PATH_GROUP, IWX_RX_BAID_ALLOCATION_CONFIG_CMD);
+    unsigned    n        = iwx_rx_ba_ends(sc->baid, baid_cmd, version, ends, tids);
+
+    for(unsigned i = 0; i < n; i++)
+    {
+        int r =
+            send_logged(sc, &ends[i],
+                        baid_cmd ? "RX_BAID_ALLOCATION_CONFIG removing a BAID" : "ADD_STA ending a Block Ack session");
+
+        trace(sc, "Block Ack session of TID %u, BAID %u, ended before the station goes: %s", tids[i], sc->baid[tids[i]],
+              r < 0 ? "not taken" : "taken");
+        sc->baid[tids[i]] = IWX_NO_BAID;
+    }
+}
+
 /** iwx_run_stop() and iwx_deauth() of a station: every context of the network taken away. */
 static int stop_station(iwx_softc *sc)
 {
@@ -3384,8 +3405,10 @@ static int stop_station(iwx_softc *sc)
 
     if(sc->associated)
     {
-        // iwx_run_stop(): the station disassociated in the firmware.
+        // iwx_run_stop(): the station disassociated in the firmware, its Block Ack sessions ended first, as the
+        // firmware asserts at a REMOVE_STA of a station with BAIDs (D342).
         flush_station(sc, IWX_STATION_ID);
+        end_rx_ba(sc);
 
         if(!iwx_fw_has_api(&sc->fw, IWX_UCODE_TLV_API_SMART_FIFO_OFFLOAD))
         {

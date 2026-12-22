@@ -234,6 +234,22 @@ void iwx_build_rx_ba(iwx_command *c, bool baid_cmd, int baid_version, bool start
     set_command(c, IWX_ADD_STA, &cmd, sizeof(cmd));
 }
 
+unsigned iwx_rx_ba_ends(const uint8_t baid[IWX_BA_TIDS], bool baid_cmd, int baid_version, iwx_command ends[IWX_BA_TIDS],
+                        uint8_t tids[IWX_BA_TIDS])
+{
+    unsigned n = 0;
+
+    for(uint8_t tid = 0; tid < IWX_BA_TIDS; tid++)
+    {
+        if(baid[tid] == IWX_NO_BAID) continue;
+
+        iwx_build_rx_ba(&ends[n], baid_cmd, baid_version, false, tid, 0, 0, baid[tid]);
+        tids[n++] = tid;
+    }
+
+    return n;
+}
+
 int iwx_rx_ba_baid(bool baid_cmd, uint32_t status)
 {
     uint32_t baid;

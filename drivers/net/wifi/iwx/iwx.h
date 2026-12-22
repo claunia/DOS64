@@ -434,6 +434,15 @@ extern "C"
     void iwx_build_rx_ba(iwx_command *c, bool baid_cmd, int baid_version, bool start, uint8_t tid, uint16_t ssn,
                          uint16_t window, uint8_t baid);
 
+    /**
+     * The commands that end every Block Ack session the station has, by the BAID of each TID in @p baid, put in
+     * @p ends with their TIDs in @p tids, in the TIDs' order: how many. Sent before the station goes, as
+     * iwx_run_stop() ends them before iwx_rm_sta(): the AX210's firmware asserts at a REMOVE_STA of a station that
+     * still has its BAIDs.
+     */
+    unsigned iwx_rx_ba_ends(const uint8_t baid[IWX_BA_TIDS], bool baid_cmd, int baid_version,
+                            iwx_command ends[IWX_BA_TIDS], uint8_t tids[IWX_BA_TIDS]);
+
     /** The BAID the firmware gave a session started, by the answer's @p status: -1 when it gave none. */
     int iwx_rx_ba_baid(bool baid_cmd, uint32_t status);
 

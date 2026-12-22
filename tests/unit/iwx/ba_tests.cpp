@@ -102,6 +102,40 @@ TEST(IwxBlockAck, RxBaidAllocationConfig)
     EXPECT_EQ(b.remove.tid, 6u);
 }
 
+// The AX210's run: BAID 0 for TID 6 and BAID 1 for TID 0, both ended before the station goes.
+TEST(IwxBlockAck, EverySessionEndsBeforeTheStation)
+{
+    uint8_t     baid[IWX_BA_TIDS];
+    iwx_command ends[IWX_BA_TIDS];
+    uint8_t     tids[IWX_BA_TIDS];
+
+    memset(baid, IWX_NO_BAID, sizeof(baid));
+    EXPECT_EQ(iwx_rx_ba_ends(baid, true, 1, ends, tids), 0u);
+
+    baid[6] = 0;
+    baid[0] = 1;
+    ASSERT_EQ(iwx_rx_ba_ends(baid, true, 1, ends, tids), 2u);
+    EXPECT_EQ(tids[0], 0);
+    EXPECT_EQ(tids[1], 6);
+
+    auto b = as<iwx_rx_baid_cfg_cmd>(ends[0]);
+
+    EXPECT_EQ(ends[0].id, (uint32_t)IWX_WIDE_ID(IWX_DATA_PATH_GROUP, IWX_RX_BAID_ALLOCATION_CONFIG_CMD));
+    EXPECT_EQ(b.action, (uint32_t)IWX_RX_BAID_ACTION_REMOVE);
+    EXPECT_EQ(b.remove_v1.baid, 1u);
+    b = as<iwx_rx_baid_cfg_cmd>(ends[1]);
+    EXPECT_EQ(b.remove_v1.baid, 0u);
+
+    // Without BAID_ML_SUPPORT, ADD_STA removes the TID.
+    ASSERT_EQ(iwx_rx_ba_ends(baid, false, 0, ends, tids), 2u);
+    EXPECT_EQ(ends[1].id, (uint32_t)IWX_ADD_STA);
+
+    auto a = as<iwx_add_sta_cmd>(ends[1]);
+
+    EXPECT_EQ(a.modify_mask, IWX_STA_MODIFY_REMOVE_BA_TID);
+    EXPECT_EQ(a.remove_immediate_ba_tid, 6);
+}
+
 TEST(IwxBlockAck, AFrameReleaseBecomesABlockAckRequest)
 {
     // BAR_FRAME_RELEASE: station 0, TID 0; BAID 3, the next sequence number 2049.
