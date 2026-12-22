@@ -8437,6 +8437,11 @@ least, as a controller may cache a whole frame, and is taken out on the timer ti
 EHCI does not run siTDs, and QEMU has no high speed isochronous device, so this code is tested only on the host
 (the descriptors in `iso.c`), not yet in a machine: full speed audio devices on QEMU's EHCI go to its companions.
 
+**Loadable drivers** (driver ABI 16): `dos64k_usb_iso_start()` and `dos64k_usb_iso_stop()` give D138's drivers the
+streams, through a record of each, as listens have, so that a driver that unregisters or a device that goes away has
+its streams stopped before its disconnect is called; `dos64k_usb_speed()` tells a device's speed, which times its
+isochronous endpoints. The packet's layout is the core's, handed through as it is.
+
 ### D349: Joysticks and gamepads: one kernel interface, HID's report descriptors, Xbox's protocols, the game port
 
 2026-12-22. Games and emulators need joysticks and gamepads, which USB brought in two kinds: HID devices, which describe

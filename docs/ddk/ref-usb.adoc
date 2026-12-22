@@ -647,3 +647,126 @@ int DriverEntry(const dos64_driver_info *info)
 
 Systems::
 DOS64
+[.function]
+=== dos64k_usb_speed
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+uint8_t dos64k_usb_speed(dos64_usb_device *device);
+----
+
+Description::
+The `dos64k_usb_speed` function tells the speed `device` works at, as its port and the hubs on the way gave it. A driver
+needs it to time an isochronous endpoint: the `interval` of a full speed endpoint counts frames of a millisecond, and a
+high speed one's microframes of 125 microseconds.
+
+Returns::
+1 for low speed, 2 for full speed (USB 1.1), 3 for high speed (USB 2.0), 4 for SuperSpeed (USB 3) or faster.
+
+See Also::
+`dos64k_usb_iso_start`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_usb_iso_start
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+bool dos64k_usb_iso_start(dos64_usb_device *device, uint8_t endpoint,
+                          uint16_t packets, uint32_t packet_size,
+                          dos64_usb_iso_callback callback,
+                          void *context);
+----
+
+Description::
++
+--
+The `dos64k_usb_iso_start` function starts an isochronous stream on the endpoint `endpoint` of `device`, its address
+with `0x80` for IN: `packets` packets, each of up to `packet_size` bytes, queued one each service interval of the
+endpoint from a few frames on, as sound wants them. The endpoint is configured first with
+`dos64k_usb_configure_endpoint`, after a SET_INTERFACE request selected the alternate setting that has it.
+
+As the stream starts, `callback` is called with `context` for each packet, its `status` `DOS64_USB_ISO_FRESH`: an OUT
+stream's callback fills `data` with what goes first and sets `length`. Then, as the controller ends each packet, in the
+order they were queued, `callback` gets it again: an IN packet holds the `length` bytes that came, and an OUT packet is
+filled with what goes next. `status` is `DOS64_USB_ISO_OK`, or `DOS64_USB_ISO_ERROR` when the packet was lost (an
+error on the bus, or a frame the controller missed), whose data does not count. The packet is then queued again after
+the others, so that the stream goes on until `dos64k_usb_iso_stop`.
+
+The callback is called in the interrupt, or on the timer tick with interrupts off: it does not wait, and `data` is the
+kernel's until it returns. `dos64k_usb_iso_start` itself never waits, so a sound card's `start` may call it with
+interrupts off. A stream stopped and started again goes on with the packets still queued from before.
+
+`packets` is at most 128; behind EHCI, OHCI and UHCI the packets queued stay within the 1024 frames of the frame list,
+and behind EHCI a high speed endpoint's packets are counted in whole frames. `packet_size` is at most what the endpoint
+moves in a service interval: its packet size, times its transactions in a microframe at high speed.
+--
+
+Returns::
+True; false when the endpoint is not configured as an isochronous one, when `packets` or `packet_size` are too large,
+when its stream is started with other sizes while packets of it are still queued, when the controller has no memory for
+it, when the driver does not hold the device, or when the device is gone.
+
+See Also::
+`dos64k_usb_iso_stop`, `dos64k_usb_configure_endpoint`, `dos64k_usb_speed`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+
+// A full speed speaker's 16-bit stereo at 48 kHz: 192 bytes a
+// millisecond, from the mixer.
+static dos64_audio_device speaker;
+
+static void packet(void *context, dos64_usb_iso_packet *p)
+{
+    (void)context;
+
+    dos64k_audio_fill(&speaker, (int16_t *)p->data, 48);
+    p->length = 192;
+}
+
+static bool start_speaker(dos64_usb_device *usb, uint8_t endpoint)
+{
+    return dos64k_usb_iso_start(usb, endpoint, 32, 192, packet, NULL);
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_usb_iso_stop
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+void dos64k_usb_iso_stop(dos64_usb_device *device, uint8_t endpoint);
+----
+
+Description::
+The `dos64k_usb_iso_stop` function stops the isochronous stream of the endpoint `endpoint` of `device`: once it
+returns, its callback is not called again. The packets still queued end by themselves; `dos64k_usb_iso_start` goes on
+with them. It never waits, so a sound card's `stop` may call it with interrupts off. A device that goes away, and a
+driver that unregisters, stop their streams themselves.
+
+See Also::
+`dos64k_usb_iso_start`
+
+Systems::
+DOS64

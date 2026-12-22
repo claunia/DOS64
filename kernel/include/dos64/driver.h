@@ -48,7 +48,8 @@ extern "C"
 /// 14: dos64k_vformat(), which formats from a va_list.
 /// 15: Wi-Fi devices, which the kernel's 802.11 layer drives (D289, D290, D291); grown, through its size, for 802.11n
 /// (D297).
-#define DOS64_DRIVER_ABI 15
+/// 16: USB isochronous streams, and a USB device's speed (D347).
+#define DOS64_DRIVER_ABI 16
 
     /** What DriverEntry is told. */
     typedef struct
@@ -877,6 +878,43 @@ extern "C"
      */
     DOS64_KERNEL_API bool dos64k_usb_listen(dos64_usb_device *device, uint8_t endpoint, uint16_t length,
                                             dos64_usb_callback callback, void *context);
+
+    /** The device's speed (ABI 16): 1 low, 2 full, 3 high, 4 SuperSpeed or faster, as DOS64_SYS_USB_DEVICE tells. */
+    DOS64_KERNEL_API uint8_t dos64k_usb_speed(dos64_usb_device *device);
+
+    /// Isochronous streams (ABI 16, D347): an isochronous endpoint's packets queued ahead, one each service interval of
+    /// the endpoint, each handed to the driver as it ends and queued again.
+
+    /// What became of a packet.
+#define DOS64_USB_ISO_OK    0
+#define DOS64_USB_ISO_ERROR (-1)  ///< Lost: an error, an overrun or an underrun, or a (micro)frame missed.
+#define DOS64_USB_ISO_FRESH 1     ///< Not moved yet: the stream starts, and the packet is to be filled.
+
+    typedef struct
+    {
+        uint8_t *data;    ///< Its buffer, of the stream's packet size: the kernel's, until the callback returns.
+        uint32_t length;  ///< IN: the bytes received. OUT: the bytes to send, set by the callback.
+        int      status;  ///< DOS64_USB_ISO_*.
+    } dos64_usb_iso_packet;
+
+    /**
+     * Called for each packet of a stream as it ends, in the order they were queued, in the interrupt (or on the timer
+     * tick, with interrupts off), and for each one as the stream starts, DOS64_USB_ISO_FRESH: an IN packet holds what
+     * came; an OUT packet is filled with what goes next, and its length set. The packet is then queued again.
+     */
+    typedef void (*dos64_usb_iso_callback)(void *context, dos64_usb_iso_packet *packet);
+
+    /**
+     * Starts an isochronous stream on an isochronous endpoint that dos64k_usb_configure_endpoint() set up, the device
+     * in the alternate setting that has it: @p packets packets (at most 128) of up to @p packet_size bytes, queued from
+     * a few (micro)frames on, or goes on with those still queued from before it stopped. Never waits, so a sound card's
+     * start may call it with interrupts off. False when the controller or the endpoint cannot.
+     */
+    DOS64_KERNEL_API bool dos64k_usb_iso_start(dos64_usb_device *device, uint8_t endpoint, uint16_t packets,
+                                               uint32_t packet_size, dos64_usb_iso_callback callback, void *context);
+
+    /** Stops an endpoint's stream: its callback is not called again once this returns. Never waits. */
+    DOS64_KERNEL_API void dos64k_usb_iso_stop(dos64_usb_device *device, uint8_t endpoint);
 
     /// Audio devices (ABI 10, D163): a sound card's output, and its input, in 16-bit stereo at the card's rate.
 

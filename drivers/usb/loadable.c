@@ -25,8 +25,9 @@
  * Taking an interface of a device gives the driver an instance in the device's list, so that its disconnect is called
  * when the device goes away. The transfers are the USB core's own.
  *
- * Each listen goes through a record of its own, which says whose it is: the driver's callback is reached only through
- * it, so that a driver that unregisters, or a device that goes away, is called no more. A driver that unregisters is
+ * Each listen, and each isochronous stream, goes through a record of its own, which says whose it is: the driver's
+ * callback is reached only through it, so that a driver that unregisters, or a device that goes away, is called no
+ * more. A driver that unregisters is
  * told of each device it holds as if it went away, and the interfaces it took are offered to the other drivers again.
  */
 
@@ -42,6 +43,7 @@
 #define DRIVERS_MAX 8
 #define PENDING_MAX 32
 #define LISTENS_MAX 32
+#define STREAMS_MAX 16
 
 /** A driver's hold on a device: what the device's list keeps, so that the driver hears of its going. */
 typedef struct instance
@@ -63,9 +65,20 @@ typedef struct
     void                       *context;
 } listening;
 
+/** A loadable driver's isochronous stream (D347). */
+typedef struct
+{
+    usb_device                     *device;  ///< NULL when the record is free.
+    const dos64_usb_driver         *driver;
+    uint8_t                         endpoint;
+    volatile dos64_usb_iso_callback callback;  ///< NULL once the driver is not to be called any more.
+    void                           *context;
+} streaming;
+
 static const dos64_usb_driver *drivers[DRIVERS_MAX];
 static instance               *instances;
 static listening               listens[LISTENS_MAX];
+static streaming               streams[STREAMS_MAX];
 
 /// The driver whose probe is running, and the device it looks at: its listens are its own before it holds the device.
 static const dos64_usb_driver *probing_driver;
@@ -87,13 +100,47 @@ static void report(void *context, const uint8_t *data, uint32_t length)
     if(callback) callback(l->context, data, length);
 }
 
+/** A packet of a stream, in the interrupt: to its driver, while it is there. */
+static void packet_done(void *context, usb_iso_packet *packet)
+{
+    streaming             *s        = context;
+    dos64_usb_iso_callback callback = s->callback;
+
+    if(callback) callback(s->context, (dos64_usb_iso_packet *)packet);
+}
+
+/**
+ * Stops the streams of @p driver, or of any driver when NULL, on @p device, or on every device when NULL, and frees
+ * their records.
+ */
+static void stop_streams(const dos64_usb_driver *driver, const usb_device *device)
+{
+    for(int i = 0; i < STREAMS_MAX; i++)
+    {
+        streaming  *s = &streams[i];
+        usb_device *d = s->device;
+
+        if(!d || (driver && s->driver != driver) || (device && d != device)) continue;
+
+        uint64_t flags = cpu_save_flags_and_disable();
+
+        usb_iso_stop(d, s->endpoint);
+        s->callback = NULL;
+        s->driver   = NULL;
+        s->device   = NULL;
+        cpu_restore_flags(flags);
+    }
+}
+
 /**
  * Stops the listens of @p driver on @p device, or on every device when NULL: its callback is called no more. The
  * controller stops listening when it can; when it cannot, or the device is going away, the record stays taken until
- * the device goes, as the controller still has it.
+ * the device goes, as the controller still has it. Its streams stop too.
  */
 static void stop_listens(const dos64_usb_driver *driver, const usb_device *device)
 {
+    stop_streams(driver, device);
+
     for(int i = 0; i < LISTENS_MAX; i++)
     {
         listening  *l = &listens[i];
@@ -248,6 +295,8 @@ void usb_loadable_forget(usb_device *d)
 {
     for(int i = 0; i < PENDING_MAX; i++)
         if(pending[i].device == d) pending[i].device = NULL;
+
+    stop_streams(NULL, d);
 
     // The listens its drivers' going left to it end with the device.
     for(int i = 0; i < LISTENS_MAX; i++)
@@ -406,4 +455,60 @@ DOS64_KERNEL_API bool dos64k_usb_listen(dos64_usb_device *device, uint8_t endpoi
 
     l->device = NULL;
     return false;
+}
+
+DOS64_KERNEL_API uint8_t dos64k_usb_speed(dos64_usb_device *device)
+{
+    const usb_device *d = (const usb_device *)device;
+
+    return d->speed == USB_SPEED_LOW ? 1 : d->speed == USB_SPEED_FULL ? 2 : d->speed == USB_SPEED_HIGH ? 3 : 4;
+}
+
+DOS64_KERNEL_API bool dos64k_usb_iso_start(dos64_usb_device *device, uint8_t endpoint, uint16_t packets,
+                                           uint32_t packet_size, dos64_usb_iso_callback callback, void *context)
+{
+    usb_device             *d      = (usb_device *)device;
+    const dos64_usb_driver *driver = d->gone || !callback ? NULL : owner(d, endpoint);
+    streaming              *s      = NULL;
+
+    if(!driver) return false;
+
+    uint64_t flags = cpu_save_flags_and_disable();
+
+    // A stream started again keeps its record.
+    for(int i = 0; i < STREAMS_MAX && !s; i++)
+        if(streams[i].device == d && streams[i].endpoint == endpoint) s = &streams[i];
+
+    for(int i = 0; i < STREAMS_MAX && !s; i++)
+        if(!streams[i].device) s = &streams[i];
+
+    if(!s)
+    {
+        cpu_restore_flags(flags);
+        klog("usb", "%s: no room for a stream on endpoint %02x for %s", d->name, endpoint, driver->name);
+        return false;
+    }
+
+    *s = (streaming){d, driver, endpoint, callback, context};
+
+    usb_iso_stream stream = {endpoint, packets, packet_size, packet_done, s};
+    bool           ok     = usb_iso_start(d, &stream);
+
+    if(!ok) *s = (streaming){0};
+
+    cpu_restore_flags(flags);
+    return ok;
+}
+
+DOS64_KERNEL_API void dos64k_usb_iso_stop(dos64_usb_device *device, uint8_t endpoint)
+{
+    usb_device *d     = (usb_device *)device;
+    uint64_t    flags = cpu_save_flags_and_disable();
+
+    usb_iso_stop(d, endpoint);
+
+    for(int i = 0; i < STREAMS_MAX; i++)
+        if(streams[i].device == d && streams[i].endpoint == endpoint) streams[i].callback = NULL;
+
+    cpu_restore_flags(flags);
 }
