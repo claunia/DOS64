@@ -40,6 +40,24 @@
 #define OPTIONAL_TIMEOUT 250
 #include "mm/kheap.h"
 
+/**
+ * Sends one of the HID class requests a device may refuse or ignore, and logs which, and how, when it does: a stall
+ * is the device's refusal, a timeout its silence, and either can tell why a device behind a hub misbehaves.
+ */
+static bool optional_request(usb_device *d, uint8_t request, uint16_t value, uint8_t interface, void *data,
+                             uint16_t length, const char *name)
+{
+    int moved = usb_control_timeout(d, USB_TYPE_CLASS | USB_TYPE_INTERFACE, request, value, interface, data, length,
+                                    OPTIONAL_TIMEOUT);
+
+    if(moved == -2)
+        klog("usb", "%s: %s of interface %u not answered in %u ms", d->name, name, interface, OPTIONAL_TIMEOUT);
+    else if(moved < 0)
+        klog("usb", "%s: %s of interface %u refused or failed", d->name, name, interface);
+
+    return moved >= 0;
+}
+
 #define MAX_KEYBOARDS 4
 
 typedef struct
@@ -52,6 +70,7 @@ typedef struct
     // Keys repeat in software, as a USB keyboard sends a report only when something changes.
     uint8_t  repeat_key;
     uint64_t repeat_at;
+    bool     leds_failed;  ///< SET_REPORT of the LEDs failed once, and was logged: later failures are not.
 } keyboard;
 
 static keyboard     *keyboards[MAX_KEYBOARDS];
@@ -131,10 +150,15 @@ static void leds_work(void *argument)
     for(int i = 0; i < MAX_KEYBOARDS; i++)
         if(keyboards[i])
         {
-            uint8_t leds = leds_wanted;  // Num 1, Caps 2, Scroll 4, as HID's LED usages go.
+            keyboard *k    = keyboards[i];
+            uint8_t   leds = leds_wanted;  // Num 1, Caps 2, Scroll 4, as HID's LED usages go.
 
-            usb_control_timeout(keyboards[i]->device, USB_TYPE_CLASS | USB_TYPE_INTERFACE, USB_HID_SET_REPORT, 2 << 8,
-                                keyboards[i]->interface, &leds, 1, OPTIONAL_TIMEOUT);
+            if(k->leds_failed)
+                usb_control_timeout(k->device, USB_TYPE_CLASS | USB_TYPE_INTERFACE, USB_HID_SET_REPORT, 2 << 8,
+                                    k->interface, &leds, 1, OPTIONAL_TIMEOUT);
+            else
+                k->leds_failed = !optional_request(k->device, USB_HID_SET_REPORT, 2 << 8, k->interface, &leds, 1,
+                                                   "SET_REPORT of the LEDs");
         }
 }
 
@@ -183,10 +207,8 @@ static bool attach_keyboard(usb_device *d, const usb_interface *interface, const
     k->interface       = interface->number;
 
     // Boot reports, sent only when they change.
-    usb_control_timeout(d, USB_TYPE_CLASS | USB_TYPE_INTERFACE, USB_HID_SET_PROTOCOL, 0, interface->number, NULL, 0,
-                        OPTIONAL_TIMEOUT);
-    usb_control_timeout(d, USB_TYPE_CLASS | USB_TYPE_INTERFACE, USB_HID_SET_IDLE, 0, interface->number, NULL, 0,
-                        OPTIONAL_TIMEOUT);
+    optional_request(d, USB_HID_SET_PROTOCOL, 0, interface->number, NULL, 0, "SET_PROTOCOL (boot)");
+    optional_request(d, USB_HID_SET_IDLE, 0, interface->number, NULL, 0, "SET_IDLE");
 
     if(!usb_configure_endpoint(d, in))
     {
@@ -314,11 +336,10 @@ static bool attach_pointer(usb_device *d, const usb_interface *interface, const 
     p->boot = !parsed;
 
     if(boot_mouse)
-        usb_control_timeout(d, USB_TYPE_CLASS | USB_TYPE_INTERFACE, USB_HID_SET_PROTOCOL, parsed ? 1 : 0,
-                            interface->number, NULL, 0, OPTIONAL_TIMEOUT);
+        optional_request(d, USB_HID_SET_PROTOCOL, parsed ? 1 : 0, interface->number, NULL, 0,
+                         parsed ? "SET_PROTOCOL (report)" : "SET_PROTOCOL (boot)");
 
-    usb_control_timeout(d, USB_TYPE_CLASS | USB_TYPE_INTERFACE, USB_HID_SET_IDLE, 0, interface->number, NULL, 0,
-                        OPTIONAL_TIMEOUT);
+    optional_request(d, USB_HID_SET_IDLE, 0, interface->number, NULL, 0, "SET_IDLE");
 
     uint8_t buttons = parsed ? p->pointer.button_count : 3;
     bool    wheel   = parsed ? p->pointer.wheel.present : false;
