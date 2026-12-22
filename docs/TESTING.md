@@ -165,8 +165,9 @@ Each milestone has a directory in `tests/lemu/`, such as `tests/lemu/m1-boot/`, 
 |           | association, each EAPOL message with its replay counter and MIC check, the keys installed, the network
 |           | interface and its first data frames; `WIFITEST LEAVE 0` deauthenticates. A band after the passphrase
 |           | file, `WIFITEST JOIN 0 <ssid> <passphrase file> 2.4` (or `5`, `6`; `-` for no file), scans and joins the
-|           | name's strongest access point of that band, for a network of one name on two. The host's `wifi_tests` play
-|           | the access point of the 4-way and group key handshakes, with IEEE 802.11's PSK and CCMP test vectors
+|           | name's strongest access point of that band, for a network of one name on two; `/PSK` gives the layer the
+|           | passphrase's PSK, which joins a WPA2/WPA3 network with WPA2. The host's `wifi_tests` play the access point
+|           | of the 4-way and group key handshakes, with IEEE 802.11's PSK and CCMP test vectors
 | M27       | `tests/lemu/m27-usb/uas.sh`: USB Attached SCSI disks on USB 3 (xHCI, with streams) and USB 2 (EHCI,
 |           | without), each with a FAT and an exFAT unit, read, written, compared with FC and checked with CHKDSK
 |           | beside a Bulk-Only disk; the USB 3 disk unplugged and plugged in again through QEMU's monitor.
@@ -493,6 +494,34 @@ The speeds are in Mbit/s.
   firmware's notification 5F4, the extension channel's CCA, before the deauthentication, the secondary channel
   under a neighbour's channel 6; at 5 GHz the access point's protected ADDBA requests, decrypted by the firmware and
   dropped by the driver, never answered. D342 fixes the three; the next run is to tell.
+
+**2026-12-22: the AX210's A-MPDUs sent, WPA2 and 802.11n** (D355). The AX210 passed with VFIO to a KVM virtual
+machine (D342), `IWX.SYS` with CCMP in its firmware, joined the router's network with `WIFITEST JOIN` at each band,
+pinged the router 40 times and moved 16 MB each way with `WGET` against the HTTP timer on the host; WPA2 with `/PSK`,
+802.11n with `IWX.SYS /11N`, single frames sent with `/NOAMPDUTX`. The passphrase was in no log.
+
+| Joined                                         | Result                                           | Down  | Up
+|------------------------------------------------|--------------------------------------------------|-------|------
+| 5 GHz, 80 MHz, 802.11ax, WPA2                  | PSK-SHA256, the firmware's A-MPDUs, no ping lost | 300.5 | 338.4
+| 5 GHz, 80 MHz, 802.11ax, WPA3                  | the firmware's A-MPDUs, no ping lost             | 290.2 | 332.7
+| 5 GHz, 80 MHz, 802.11ax, WPA3, `/NOAMPDUTX`    | single frames sent, no ping lost                 | 60.1  | 17.6
+| 2.4 GHz, 20 MHz, 802.11ax, WPA3                | the firmware's A-MPDUs, no ping lost             | 104.7 | 112.4
+| 2.4 GHz, 20 MHz, 802.11ax, WPA3, `/NOAMPDUTX`  | single frames sent, no ping lost                 | 35.1  | 15.5
+| 6 GHz, 160 MHz, 802.11ax, WPA3                 | sending on 20 MHz, its secondary busy; 2 lost    | -     | 5.5
+| 5 GHz, 40 MHz, 802.11n, WPA2, `/11N`           | MCS 15, short GI, 300 Mbit/s, no ping lost       | 175.5 | 145.8
+| 5 GHz, 40 MHz, 802.11n, WPA3, `/11N`           | no ping lost                                     | 155.0 | 171.1
+| 2.4 GHz, 20 MHz, 802.11n, WPA2, `/11N`         | MCS 15, short GI, 144.4 Mbit/s, no ping lost     | 42.6  | 75.7
+
+The speeds are in Mbit/s.
+
+- **The layer's sessions first:** with the layer asking the access point for a session of TID 0, three ADDBA
+  requests went unanswered with CCMP in the firmware, and were answered at once with `/SOFTCCMP`: the firmware, which
+  manages the station's sessions itself, kept the answers. With a queue for each TID instead, the firmware asked for
+  the session and sent A-MPDUs; BA_NOTIF told of 500 to 750 Block Acks a transfer.
+- **6 GHz:** a neighbour kept the secondary channel busy: two joins on 160 MHz stopped at message 2 of the 4-way
+  handshake before the station learnt to send on 20 MHz; with it the station joins, but the download got nothing.
+- **The country:** `COUNTRY=034` gave "ES", which the firmware refused; no `COUNTRY=` gave "00", the world's rules.
+  Either way the firmware's scan found GB and opened 6 GHz.
 
 **2026-12-21: protection in `RTL8XXXU.SYS`** (D310). The same TL-WN725N on the same network, whose beacons have an
 ERP element of 04h, Barker_Preamble_Mode alone, and an HT Operation of 20 MHz protection: the driver's log told

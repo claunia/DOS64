@@ -8710,6 +8710,41 @@ a TID, the association's MFPC and the key's flag, the TX responses' SSN, BA_NOTI
   passphrase. A PSK of 64 hexadecimal digits is WPA2's key itself, which SAE cannot take as its password; the layer
   took it for one, as any passphrase. It now joins a network that takes PSK too with PSK, as wpa_supplicant tells its
   `psk` from its `sae_password`; `WIFITEST JOIN /PSK` reckons the passphrase's PSK (PBKDF2) and gives its digits.
+- **802.11n alone.** The router is of 802.11ax; IWX.SYS's `/11N` gives the layer neither the VHT nor the HE
+  capabilities, so that the card joins at 802.11n's rates and widths, as at an 802.11n router.
+- **2.4 GHz's way back to 20 MHz** flushed the station's queue as it began (D342), after the stall had ended in a run:
+  the 4-way handshake's message 4, queued meanwhile, went with it, and the access point disassociated the station. The
+  frames queued are now given 200 ms to go first; only those still stuck are flushed.
+- **6 GHz's secondary channel busy.** The 6 GHz joins of these runs, on 160 MHz, stopped at the 4-way handshake's
+  message 2: no TX response, and the firmware's MONITOR_NOTIF told the extension channel's CCA busy, as D342 saw at
+  2.4 GHz, until the access point deauthenticated the station (reason 7). D345's join there had gone. At 5 and 6 GHz
+  the station now sends on its primary channel's 20 MHz from then on, ADD_STA and TLC_MNG_CONFIG of 20 MHz with its
+  PHY context left as it is, so that it still receives on the whole channel and the access point needs no telling, on
+  that notification or on a stall of its queue there. The frames queued are kept, to go on 20 MHz: message 2 flushed,
+  in the next run, was not asked for again before the access point gave the station up. Later joins in that band send
+  on 20 MHz from the start, until the driver is loaded again, as 2.4 GHz's stay on 20 MHz (D342).
+
+Measured on the AX210 in the VM of D342, to the router at `172.21.2.1:8103`, 16 MB each way, A-MPDUs received and
+sent, and with `/NOAMPDUTX`; `/11N` without `COUNTRY=`, the others with `COUNTRY=034`:
+
+| Band, width, mode          | Join                   | Pings lost, average   | 16 MB down   | 16 MB up     |
+|----------------------------|------------------------|-----------------------|--------------|--------------|
+| 5 GHz, 80                  | 802.11ax, WPA2 (PSK)   | 0 of 40, 3 and 1 ms   | 300.5 Mbit/s | 338.4 Mbit/s |
+| 5 GHz, 80                  | 802.11ax, WPA3         | 0 of 40, 6 and 2 ms   | 290.2 Mbit/s | 332.7 Mbit/s |
+| 5 GHz, 80, `/NOAMPDUTX`    | 802.11ax, WPA3         | 0 of 40, 3 and 1 ms   | 60.1 Mbit/s  | 17.6 Mbit/s  |
+| 2.4 GHz, 20                | 802.11ax, WPA3         | 0 of 40, 3 and 3 ms   | 104.7 Mbit/s | 112.4 Mbit/s |
+| 2.4 GHz, 20, `/NOAMPDUTX`  | 802.11ax, WPA3         | 0 of 40, 4 and 5 ms   | 35.1 Mbit/s  | 15.5 Mbit/s  |
+| 6 GHz, 160, sending on 20  | 802.11ax, WPA3         | 2 of 40, 68 and 34 ms | failed       | 5.5 Mbit/s   |
+| 5 GHz, 40, `/11N`          | 802.11n, WPA2 (PSK)    | 0 of 40, 3 and 1 ms   | 175.5 Mbit/s | 145.8 Mbit/s |
+| 5 GHz, 40, `/11N`          | 802.11n, WPA3          | 0 of 40, 4 and 1 ms   | 155.0 Mbit/s | 171.1 Mbit/s |
+| 2.4 GHz, 20, `/11N`        | 802.11n, WPA2 (PSK)    | 0 of 40, 3 and 3 ms   | 42.6 Mbit/s  | 75.7 Mbit/s  |
+
+Each transfer sent some 22,000 frames in A-MPDUs, of 2 to 20 frames each in the first Block Acks logged, 94 to 98 % of
+them acknowledged at their first try. The downloads rose with the uploads: the station's TCP ACKs go aggregated. At
+802.11n the rate scaling reached MCS 15 with the short GI, 300 Mbit/s on 40 MHz and 144.4 on 20. The router's network
+at 2.4 GHz is of 20 MHz now. At 6 GHz a neighbour kept the 160 MHz channel's secondary busy through these runs: the
+station sends on 20 MHz and joins, but the access point's frames hardly reached it, and the download got nothing in
+its 30 seconds; D345's 6 GHz figures were taken before.
 
 ### D356: A USB microphone's volume is its gain, up to its feature unit's maximum, in the unit's own steps
 
@@ -8771,17 +8806,3 @@ without underruns, and recorded the microphone input's noise floor; recorded thr
 both output and input, an experiment not kept), the 1000 Hz tone came back at 1000 Hz, and 26 dB lower at MASTER 40
 than at 80, so the analog path plays. The RTX 5070 played on the AOC U27G4R on its HDMI pin 4 the same way. The 5700G's
 HDMI, without a display, was left out. Whether the sound is heard is the user's to say.
-
-- **802.11n alone.** The router is of 802.11ax; IWX.SYS's `/11N` gives the layer neither the VHT nor the HE
-  capabilities, so that the card joins at 802.11n's rates and widths, as at an 802.11n router.
-- **2.4 GHz's way back to 20 MHz** flushed the station's queue as it began (D342), after the stall had ended in a run:
-  the 4-way handshake's message 4, queued meanwhile, went with it, and the access point disassociated the station. The
-  frames queued are now given 200 ms to go first; only those still stuck are flushed.
-- **6 GHz's secondary channel busy.** The 6 GHz joins of these runs, on 160 MHz, stopped at the 4-way handshake's
-  message 2: no TX response, and the firmware's MONITOR_NOTIF told the extension channel's CCA busy, as D342 saw at
-  2.4 GHz, until the access point deauthenticated the station (reason 7). D345's join there had gone. At 5 and 6 GHz
-  the station now sends on its primary channel's 20 MHz from then on, ADD_STA and TLC_MNG_CONFIG of 20 MHz with its
-  PHY context left as it is, so that it still receives on the whole channel and the access point needs no telling, on
-  that notification or on a stall of its queue there. The frames queued are kept, to go on 20 MHz: message 2 flushed,
-  in the next run, was not asked for again before the access point gave the station up. Later joins in that band send
-  on 20 MHz from the start, until the driver is loaded again, as 2.4 GHz's stay on 20 MHz (D342).

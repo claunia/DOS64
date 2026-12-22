@@ -1453,11 +1453,14 @@ licenses.
       in the layer, in software (D291)
 - [x] CCMP in the device's hardware: `RTL8XXXU.SYS`'s keys in the chip's CAM (OpenBSD's `rtwn_set_key()`), through
       ABI 15's `set_key` and `delete_key`, the CCMP header and MIC as the ABI describes them
-- [ ] 802.11n on a joined network, in the 802.11 layer and `IWX.SYS` (D297): ABI 15 grown for it (the device's HT
+- [x] 802.11n on a joined network, in the 802.11 layer and `IWX.SYS` (D297): ABI 15 grown for it (the device's HT
       capabilities and flags, `set_peer` with the access point once associated, `get_rate`), the HT Capabilities and
-      WMM elements in the association request, QoS data frames, A-MSDUs taken apart, Block Ack sessions declined, and
-      `IWX.SYS` at HT rates on 20 MHz (MCS 0 to 7, 8 to 15 on two streams) by the firmware's rate scaling, with the
-      network's EDCA parameters and HT protection; tried on real hardware, an AX210 at an 802.11n router
+      WMM elements in the association request, QoS data frames, A-MSDUs taken apart, Block Ack sessions declined at
+      first and taken since (D342), and `IWX.SYS` at HT rates on 20 MHz (MCS 0 to 7, 8 to 15 on two streams) by the
+      firmware's rate scaling, with the network's EDCA parameters and HT protection; tried on real hardware, an AX210
+      at the 802.11ax router with `IWX.SYS /11N`, which joins it as an 802.11n router (D355; 2026-12-22: at 2.4 GHz on
+      20 MHz, WPA2, from MCS 11 to MCS 15 with the short GI, 144.4 Mbit/s, no ping lost, 16 MB at 42.6 Mbit/s down and
+      75.7 up)
 - [x] 802.11n in `RTL8XXXU.SYS` (D289): its HT capabilities and QoS data through ABI 15's growth (D297), the
       RTL8188C and RTL8192C's firmware's rate adaptation (its H2C MACID configuration, as OpenBSD's
       `rtwn_r92c_ra_init()`, with FreeBSD's MCS and short GI), the RTL8188E's AMRR from its reports of frames sent, the
@@ -1486,14 +1489,14 @@ licenses.
 - [x] TCP's ACKs sent as frames come in over Wi-Fi, not at the 802.11 layer's next tick (D309): what the stack sends
       as it takes a frame goes once the frame is done, the host's pings answered in 3.8 ms rather than 9.5; downloads
       did not move beyond the network's noise, as their window waits on the access point's queue
-- [ ] 40 MHz channels for 802.11n in `IWX.SYS` (D312): its HT capabilities' 40 MHz bits, which the layer advertises
+- [x] 40 MHz channels for 802.11n in `IWX.SYS` (D312): its HT capabilities' 40 MHz bits, which the layer advertises
       when the network operates 40 MHz (D297), its PHY context, ADD_STA and rate scaling at 40 MHz, which D306 brought
       with 802.11ax's widths; the station back on 20 MHz, the access point told with a Notify Channel Width frame,
-      when the firmware refuses the wider PHY context. Written and tested on the host, the commands byte for byte at
-      2.4 and 5 GHz; to be tried on the AX210 at an 802.11n router on 40 MHz (2026-12-22: at the 802.11ax router's
-      40 MHz on channel 1, the firmware took the PHY context and then sent nothing, its secondary channel busy, D342:
-      the station now goes to 20 MHz on that notification or a stall, which a VM's run on the card proved; an
-      802.11n router whose 40 MHz is free is left to try)
+      when the firmware refuses the wider PHY context or finds the secondary channel busy (D342). Tried on the AX210
+      with `/11N` (D355; 2026-12-22): at 5 GHz on 40 MHz, channel 44 with its secondary above, MCS 15 with the short
+      GI, 300 Mbit/s, 16 MB at 175.5 Mbit/s down and 145.8 up with WPA2, 155.0 and 171.1 with WPA3. At 2.4 GHz the
+      router's 40 MHz had its secondary channel under a neighbour's network, which the way back to 20 MHz took (D342),
+      and its network is of 20 MHz now: 40 MHz there is the same code as at 5 GHz
 - [x] WPA3-Personal: SAE (mbedTLS's elliptic curves) and protected management frames
 - [x] The 802.11 layer at 5 GHz: a list of rates for each band in ABI 15, so that probe requests at 5 GHz list no
       CCK rate; a table of networks larger than 64 for each device, which a scan of both bands fills in a city (D314:
@@ -1539,27 +1542,26 @@ licenses.
 - [x] `IWX.SYS` joins open and WPA2-Personal networks (D293): a station of the network as OpenBSD's `iwx_auth()` and
       `iwx_run()` make it, the access point's parameters read from its frames, the firmware's rate scaling, CCMP in the
       802.11 layer; tried on an AX210, with DHCP and PING through it
-- [ ] CCMP in `IWX.SYS`'s firmware (D313): the keys given as OpenBSD's `iwx_add_sta_key()` gives them, with
+- [x] CCMP in `IWX.SYS`'s firmware (D313): the keys given as OpenBSD's `iwx_add_sta_key()` gives them, with
       SEC_KEY_CMD on the microcode of API 77 and ADD_STA_KEY on one without it, through ABI 15's `set_key` and
       `delete_key`; data frames sent without the layer's CCMP header, which the firmware writes; those received told
       decrypted by the RX_MPDU status, the A-MSDUs the firmware takes apart put together again for the layer's replay
-      check; management frames left to the layer; `/SOFTCCMP` to leave every key to the layer. Written and tested on
-      the host, the commands byte for byte; to be tried on the AX210, with WPA2 and with WPA3 (2026-12-22: WPA3 at
-      5 GHz, 27,413 frames encrypted and 32,535 decrypted by the firmware through 16 MB each way; the protected
-      management frames it decrypts are now handed on, D342; a VM's runs on the card, WPA3 at 2.4 and 5 GHz with
-      A-MPDUs; WPA2 is left to try)
+      check; management frames left to the layer; `/SOFTCCMP` to leave every key to the layer. Tried on the AX210 with
+      WPA3 (D342, D345) and with WPA2 (D355; 2026-12-22: the router is WPA2/WPA3, joined with WPA2 by the passphrase's
+      PSK, `WIFITEST JOIN /PSK`: PSK-SHA256, the pairwise key with the management frame protection flag, no ping lost,
+      16 MB at 300.5 Mbit/s down and 338.4 up at 5 GHz on 80 MHz, and at 802.11n's rates with `/11N`)
 - [x] `IWX.SYS` on more cards: the AX200 (`8086:2723`), by iwx's code for it, and the `so-a0-gf-a0` microcode and
       platform NVM for the AX210s whose MAC is not the Ty one. Neither has been tried on real hardware: there is no
       such card to try them on
-- [ ] The regulatory country: `CONFIG.SYS`'s `COUNTRY=` code, as the kernel's NLS keeps it, mapped to ISO 3166's two
+- [x] The regulatory country: `CONFIG.SYS`'s `COUNTRY=` code, as the kernel's NLS keeps it, mapped to ISO 3166's two
       letters and given to the 802.11 layer and its devices, which take from it the channels they may send on and those
-      they only listen to; `IWX.SYS` tells its firmware with MCC_UPDATE, so that the card opens the bands the country
-      allows, 6 GHz in Spain among them; the world's rules when `CONFIG.SYS` names no country (2026-12-22: the AX210
-      with `COUNTRY=034` showed ES and scanned 2.4 GHz's 13 channels and 5 GHz's 25; its 6 GHz channels were cut by
-      the driver, D342. The AX210's microcode refuses a country of the host's with every MCC source and keeps 00,
-      without 6 GHz; it learns its country from the access points of its own scans and says so, which IWX.SYS now
-      follows: left for the firmware's scan, D342. With the firmware's scan, D345, the AX210 found GB, the country the
-      router's access points name, and opened 6 GHz's 24 channels of Europe; Spain's own is still refused)
+      they only listen to; `IWX.SYS` tells its firmware with MCC_UPDATE; the world's rules when `CONFIG.SYS` names no
+      country. The AX210's microcode refuses a country of the host's with every MCC source (status 4) and keeps the
+      world's domain, without 6 GHz: it takes its country only from the access points of its own scans, which it tells
+      with MCC_CHUB_UPDATE, and `IWX.SYS` then asks for that one, as Linux's iwlwifi does (D342, D345). So the card
+      opens the bands of the country its access points name, 6 GHz's among them where it has them, not of `COUNTRY=`'s
+      code (2026-12-22, D355: `COUNTRY=034` gave "ES", refused; no `COUNTRY=` gave "00", the world's rules, taken;
+      either way the firmware found GB, the router's, and opened 6 GHz's 24 channels of Europe)
 - [x] 6 GHz on `IWX.SYS`: networks found by the reduced neighbor reports of 2.4 and 5 GHz beacons and on the
       preferred scanning channels, ABI 15's channels told apart by their band as well as their number, 802.11ax's HE
       capabilities and the 6 GHz band capabilities in the association, WPA3 alone as 6 GHz allows; the scan by the
@@ -1574,9 +1576,14 @@ licenses.
       Tried on the AX210 in a VM (D342): the ADDBA requests accepted, the Block Ack sessions ended before the
       station goes, the firmware started again after an error, no ping lost, 16 MB at 50.9 Mbit/s
       down and 17.0 up at 5 GHz, and at 2.4 GHz the 4-way handshake on 20 MHz and 32.6 down and 12.2 up
-- [ ] A-MPDUs sent by `IWX.SYS`: a queue for each TID of QoS data, the firmware's aggregation in the sessions
-      `block_ack` starts (`DOS64_WIFI_DEVICE_AMPDU_TX`), as OpenBSD's `iwx_sta_tx_agg_start()`; the AX210's uploads
-      were 7.9 Mbit/s at 960.8 Mbit/s, one frame at a time from the management TID's queue
+- [x] A-MPDUs sent by `IWX.SYS` (D355): a queue for each TID of QoS data, made at its first frame, in which the
+      firmware, whose rate scaling manages aggregation itself, asks the access point for the Block Ack session and
+      sends A-MPDUs, the pairwise key with the management frame protection flag so that it protects its ADDBA request;
+      TX responses and compressed Block Ack notifications free the queues, removed before the station. The layer's own
+      sessions, as `iwx_sta_tx_agg_start()` takes net80211's, failed: the firmware kept the access point's answers.
+      Tried on the AX210 (2026-12-22): 16 MB up at 332.7 Mbit/s with WPA3 at 5 GHz on 80 MHz, 17.6 with `/NOAMPDUTX`,
+      and 112.4 at 2.4 GHz on 20 MHz, 15.5 without; some 22,000 frames a transfer sent in A-MPDUs, 94 to 98 % of them
+      acknowledged at their first try; the downloads rose too, the TCP ACKs aggregated: 290.2 Mbit/s where 60.1 came
 
 **Exit criteria:** on real hardware, each of the adapters lists the networks in range, joins a WPA2 and a WPA3
 network from `NET` and from `NET.CFG` when DOS64 starts, gets an address by DHCP and answers PING; `IPCONFIG` shows
