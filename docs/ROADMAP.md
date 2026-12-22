@@ -1764,7 +1764,17 @@ USB devices beyond the keyboards, mice, hubs and Bulk-Only disks of M11: faster 
 the isochronous transfers that sound needs.
 
 - [ ] USB HID: find why some devices time out on their first interrupt transfer (seen with keyboard `2109:8888` and
-      mouse `258a:1007` behind hubs on real hardware), though they work afterwards
+      mouse `258a:1007` behind hubs on real hardware), though they work afterwards. The log of the time named the
+      device context's index, not the endpoint: "endpoint 1" was endpoint 0, a control request, as interrupt
+      transfers are never waited for; after their configuration these devices get only HID's class requests
+      (SET_PROTOCOL, SET_IDLE) and a mouse its report descriptor. Fixed since, without the hardware to prove it:
+      endpoint 0 left halted after any error but a stall, so that every later request timed out (xHCI); a timed-out
+      transfer on a halted endpoint not cancelled; no CLEAR_TT_BUFFER after a request through a transaction
+      translator failed; MTT claimed for hubs whose translators a port were never selected. Left: on the same
+      machine, with the same hubs, plug both devices in behind them, start DOS64 with `log=both` and look for `not
+      answered in 250 ms`, `refused or failed`, `failed (n), endpoint 0 reset` and `timed out` lines, and each hub's
+      line saying how many translators it uses; press Caps Lock to see the LEDs' SET_REPORT; then try the devices on
+      a root port, and with the hubs swapped
 - [x] USB Attached SCSI (UAS) driver for USB mass storage, alongside Bulk-Only Transport
 - [x] USB mass storage quirks from Linux's lists of unusual devices (`unusual_devs.h`, `unusual_uas.h`), generated
       into the driver's table when the kernel is built: UAS set aside for Bulk-Only, capacities one block too many,
