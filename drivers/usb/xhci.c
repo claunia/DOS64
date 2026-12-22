@@ -126,10 +126,11 @@
 #define TRB_IN     (1U << 16)
 
 // Completion codes.
-#define CC_SUCCESS 1
-#define CC_STALL   6
-#define CC_STOPPED 26  ///< And 27: the endpoint was stopped by a command, not an error.
-#define CC_SHORT   13
+#define CC_SUCCESS       1
+#define CC_STALL         6
+#define CC_CONTEXT_STATE 19  ///< A command on an endpoint in a state that does not take it, such as a halted one.
+#define CC_STOPPED       26  ///< And 27: the endpoint was stopped by a command, not an error.
+#define CC_SHORT         13
 
 #define SCT_PRIMARY (1U << 1)  ///< A stream context's type: a primary transfer ring.
 
@@ -1023,7 +1024,11 @@ static void cancel_transfer(usb_device *d, endpoint *ep, uint32_t index, bool qu
         ep->timeouts_logged = true;
     }
 
-    command(hc, 0, TRB_STOP_EP << 10 | index << 16 | (uint32_t)d->address << 24);
+    // An endpoint an error halted does not stop: it is reset instead, or Set TR Dequeue Pointer would be refused too,
+    // the transfer left on the ring, and every later one on the endpoint would time out behind it.
+    if(command(hc, 0, TRB_STOP_EP << 10 | index << 16 | (uint32_t)d->address << 24) == CC_CONTEXT_STATE)
+        command(hc, 0, TRB_RESET_EP << 10 | index << 16 | (uint32_t)d->address << 24);
+
     set_dequeue(hc, d, ep, index);
 }
 
@@ -1082,7 +1087,18 @@ static int control(usb_device *d, const usb_setup *setup, void *data, uint32_t t
 
     int moved = finish(d, ep, 1, length, timeout);
 
-    if(moved == -1 && ep->code == CC_STALL) clear_halt(d, 0);
+    // Any error halts endpoint 0, a stall as a transaction error, a babble or a split transaction error: it is reset,
+    // or every later request would wait behind the failed one and time out. A stall is a device's answer, the others
+    // are logged, as a full or low speed device behind a high speed hub's transaction translator may see them.
+    if(moved == -1 && !d->gone && ep->code != CC_SUCCESS && ep->code != CC_SHORT)
+    {
+        if(ep->code != CC_STALL)
+            klog("xhci", "%s: request %02x %02x %04x %04x failed (%u), endpoint 0 reset", d->name, setup->request_type,
+                 setup->request, setup->value, setup->index, ep->code);
+
+        clear_halt(d, 0);
+    }
+
     if(moved > 0 && in) base_memcpy(data, ep->buffer, (size_t)moved);
 
     return moved;
