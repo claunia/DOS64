@@ -18,14 +18,16 @@
  */
 /**
  * @file host.h
- * @brief What RBASIC's parts ask of the system, on DOS64: the console's keyboard, clock, beep and fonts, and the
- *        display of the console's visible page (D328).
+ * @brief What RBASIC's parts ask of the system, on DOS64: the console's keyboard, clock, beep and fonts, the files and
+ *        devices, and the display of the console's visible page (D328).
  *
  * RBASIC's parts never call DOS64 (D319): each takes a table of callbacks. This directory fills them with libdos64's
  * calls, gathered in one rbd_host that every callback is given as its context:
  *
  * - rbd_env(): the console's rbs_env (screen/text.h): DOS64's keyboard, polled, with extended keys as RBS_KEY_EXT and
  *   their scan code; its clock; the console's bell; the code page's fonts of 8, 14 and 16 lines.
+ * - rbd_io: io/files.h's rbio_host, with rbd_host as its context: files, directories, SHELL, the screen and keyboard
+ *   devices on the console, CONS: on standard output, the printer and the serial ports through DOS64's drivers.
  * - rbd_show() and rbd_poll(): the console's visible page shown on DOS64's screen, text modes as text with their
  *   attributes, blinking and cursor, graphics modes on a graphics surface of their resolution with the mode's palette.
  *   rbd_poll() and rbd_refresh() show it again when a sixtieth of a second has passed, and DOS64 notices Ctrl+Break.
@@ -39,6 +41,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "io/files.h"
 #include "screen/text.h"
 
 #ifdef __cplusplus
@@ -87,7 +90,9 @@ extern "C"
     void rbd_end(rbd_host *h);
 
     /** The console's keyboard, clock, bell and fonts. */
-    void rbd_env(rbd_host *h, rbs_env *env);
+    void                   rbd_env(rbd_host *h, rbs_env *env);
+    /** The files and devices; their context is the rbd_host. */
+    extern const rbio_host rbd_io;
 
     /** Shows the console's visible page now. */
     void           rbd_show(rbd_host *h);
