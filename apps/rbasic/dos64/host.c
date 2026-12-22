@@ -44,8 +44,9 @@ static int on_critical(const dos64_critical_error *error)
 bool rbd_init(rbd_host *h)
 {
     memset(h, 0, sizeof(*h));
-    h->shown_mode = -1;
-    h->saved      = malloc(sizeof(dos64_video_state));
+    h->shown_mode    = -1;
+    h->mouse_buttons = -1;
+    h->saved         = malloc(sizeof(dos64_video_state));
 
     if(!h->saved) return false;
 
@@ -60,6 +61,8 @@ bool rbd_init(rbd_host *h)
     dos64_set_handler(DOS64_HANDLER_CRITICAL_ERROR, (void *)on_critical);
     return true;
 }
+
+bool rbd_breaking(void) { return break_pressed; }
 
 bool rbd_break(rbd_host *h)
 {
@@ -92,6 +95,8 @@ static void take_keys(rbd_host *h)
 
         // A word of 0 is Ctrl+Break's, which the handler has seen.
         if(word == 0) continue;
+
+        h->scan_code = (uint8_t)(word >> 8);
 
         if(h->key_count < RBD_KEYS) h->keys[(h->key_head + h->key_count++) % RBD_KEYS] = translate(word);
     }

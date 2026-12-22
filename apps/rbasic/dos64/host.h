@@ -33,6 +33,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "hw/hw.h"
 #include "io/files.h"
 #include "screen/text.h"
 #include "sound/sound.h"
@@ -72,6 +73,12 @@ extern "C"
          * (with Enter) rather than RBASIC, and the program stops at its next statement.
          */
         bool         ide;
+
+        /* The model of the PC: its colours shown, the mouse and the keyboard it reads. */
+        rbhw   *hw;             ///< The machine's, once rbd_attach_hw() gave it: the colours shown are its.
+        int     shown_blink;    ///< Whether the text mode blinks, as last set; -1 before.
+        int     mouse_buttons;  ///< The mouse's buttons, -1 until DOS64's mouse was reset.
+        uint8_t scan_code;      ///< The scan code of the last key taken from DOS64.
     } rbd_host;
 
     /**
@@ -98,6 +105,17 @@ extern "C"
     void                   rbd_sound(rbd_host *h, rbsnd_output *out);
     /** The ticks of the music clock since the last call, for a runtime that plays in the background. */
     uint32_t               rbd_music_ticks(rbd_host *h);
+
+    /**
+     * The model of the PC's callbacks (hw/hw.h): DOS64's clock of microseconds, its keyboard's shift flags and the
+     * last scan code, Ctrl+Break, and DOS64's mouse, whose virtual coordinates (D066) it turns into the screen's units.
+     * DOS64 has no joystick: STICK and STRIG read none.
+     */
+    void rbd_hw(rbd_host *h, rbhw_env *env);
+    /** The machine's model of the PC, whose colours (rbhw_rgb, rbhw_blink) the display shows from then on. */
+    void rbd_attach_hw(rbd_host *h, rbhw *hw);
+    /** Whether Ctrl+Break was pressed and not yet taken by rbd_break(). */
+    bool rbd_breaking(void);
 
     /** Shows the console's visible page now. */
     void           rbd_show(rbd_host *h);
