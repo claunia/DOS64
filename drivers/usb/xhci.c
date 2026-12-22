@@ -37,6 +37,7 @@
 #include "core/log.h"
 #include "core/work.h"
 #include "dev/timer.h"
+#include "iso.h"
 #include "mm/kheap.h"
 #include "mm/pmm.h"
 #include "mm/vmm.h"
@@ -147,12 +148,34 @@ typedef struct
     uint32_t cycle;
 } ring;
 
+/**
+ * An isochronous stream (D347): its packets, each a TD of one Isoch TRB started as soon as possible, one interval after
+ * the one before; those queued are a run from the oldest, in the order the controller ends them.
+ */
 typedef struct
 {
-    bool     used;
-    ring     ring;
-    uint8_t  type;  ///< USB_ENDPOINT_*.
-    uint16_t max_packet;
+    usb_iso_callback callback;
+    void            *context;
+    volatile bool    running;
+    bool             in;
+    uint16_t         packets;
+    uint32_t         packet_size;
+    uint8_t         *buffer;  ///< Each packet's, one after the other.
+    uint64_t         buffer_physical;
+    uint32_t         pages;
+    uint16_t         head, queued;                  ///< The oldest packet queued, and how many are.
+    uint64_t         trbs[USB_ISO_PACKETS_MAX];     ///< Each queued packet's TRB, as events name it.
+    uint32_t         lengths[USB_ISO_PACKETS_MAX];  ///< What each queued packet asked to move.
+} xhci_iso;
+
+typedef struct
+{
+    bool      used;
+    ring      ring;
+    uint8_t   type;  ///< USB_ENDPOINT_*.
+    uint16_t  max_packet;
+    uint8_t   max_burst;  ///< Isochronous: SuperSpeed's bMaxBurst, or a high speed endpoint's extra transactions.
+    xhci_iso *iso;        ///< Its isochronous stream, once started.
 
     // Streams: a ring each, stream IDs 1 to stream_count, named by the stream context array.
     ring     *streams;  ///< By stream ID; NULL without streams.
@@ -410,6 +433,64 @@ static void transfer_event(endpoint *ep, uint32_t code, uint32_t residual, uint6
     ep->done = true;
 }
 
+/** Queues packet @p index of an isochronous stream, as long as the callback asked, after the others. */
+static void iso_queue(endpoint *ep, uint16_t index)
+{
+    xhci_iso *iso    = ep->iso;
+    uint32_t  length = iso->lengths[index] > iso->packet_size ? iso->packet_size : iso->lengths[index];
+
+    iso->lengths[index] = length;
+    iso->trbs[index]    = enqueue(&ep->ring, iso->buffer_physical + (uint64_t)index * iso->packet_size, length,
+                                  iso_xhci_control(length, ep->max_packet, ep->max_burst, iso->in));
+    iso->queued++;
+}
+
+/** Hands packet @p index to the stream's callback with @p status and @p length; true when it is queued again. */
+static bool iso_hand(endpoint *ep, uint16_t index, int status, uint32_t length)
+{
+    xhci_iso      *iso    = ep->iso;
+    usb_iso_packet packet = {iso->buffer + (size_t)index * iso->packet_size, length, status};
+
+    if(!iso->running) return false;
+
+    iso->callback(iso->context, &packet);
+    iso->lengths[index] = iso->in ? iso->packet_size : packet.length;
+    iso_queue(ep, index);
+    return true;
+}
+
+/**
+ * An event on an isochronous endpoint: the packet whose TRB it names ends, and so do those queued before it, which the
+ * controller skipped (a Missed Service). Events that name no packet queued, as a ring's underrun or overrun does, are
+ * let be. True when packets were queued again, for the doorbell.
+ */
+static bool iso_event(endpoint *ep, uint32_t code, uint32_t residual, uint64_t at)
+{
+    xhci_iso *iso = ep->iso;
+    uint16_t  n   = 0;
+
+    while(n < iso->queued && iso->trbs[(iso->head + n) % iso->packets] != at) n++;
+
+    if(n == iso->queued) return false;
+
+    bool again = false;
+
+    for(uint16_t i = 0; i <= n; i++)
+    {
+        uint16_t index  = iso->head;
+        bool     ended  = i == n && (code == CC_SUCCESS || code == CC_SHORT);
+        uint32_t length = iso->lengths[index];
+
+        iso->head = (uint16_t)((iso->head + 1) % iso->packets);
+        iso->queued--;
+
+        again |= iso_hand(ep, index, ended ? USB_ISO_OK : USB_ISO_ERROR,
+                          ended ? length - (residual < length ? residual : length) : 0);
+    }
+
+    return again;
+}
+
 static void queue_port_work(xhci_controller *hc);
 static void restart_listeners(void *argument);
 
@@ -439,7 +520,12 @@ static void process_events(xhci_controller *hc)
             uint8_t     slot = (uint8_t)(control >> 24), index = control >> 16 & 31;
             slot_state *s = hc->slots[slot];
 
-            if(s && s->endpoints[index].used)
+            if(s && s->endpoints[index].used && s->endpoints[index].iso)
+            {
+                if(iso_event(&s->endpoints[index], e->status >> 24, e->status & 0xFFFFFF, e->parameter))
+                    doorbell(hc, slot, index);
+            }
+            else if(s && s->endpoints[index].used)
             {
                 endpoint *ep = &s->endpoints[index];
 
@@ -562,6 +648,13 @@ static void free_endpoint(endpoint *ep)
     if(ep->ring.trbs) pmm_free(ep->ring.physical, 1);
     if(ep->buffer) pmm_free(ep->buffer_physical, (ep->buffer_size + PAGE_SIZE - 1) / PAGE_SIZE);
     if(ep->stream_array) pmm_free(ep->stream_array_physical, 1);
+
+    if(ep->iso)
+    {
+        if(ep->iso->buffer) pmm_free(ep->iso->buffer_physical, ep->iso->pages);
+
+        kfree(ep->iso);
+    }
 
     if(ep->streams)
     {
@@ -796,16 +889,28 @@ static bool configure_endpoint(usb_device *d, const usb_endpoint *e)
     uint32_t         index = endpoint_index(e->address);
     endpoint        *ep    = &s->endpoints[index];
 
-    if(e->type == USB_ENDPOINT_ISOCHRONOUS || index < 2) return false;
+    if(index < 2) return false;
 
-    // An endpoint configured again, as another alternate setting has it, is dropped and added in one command.
+    // An endpoint configured again, as another alternate setting has it, is dropped and added in one command; an
+    // isochronous stream still queued is stopped first, as its packets' memory goes.
     bool again = ep->used;
+
+    if(ep->iso && ep->iso->queued)
+    {
+        ep->iso->running = false;
+        command(hc, 0, TRB_STOP_EP << 10 | index << 16 | (uint32_t)d->address << 24);
+    }
 
     if(ep->used) free_endpoint(ep);
     if(!endpoint_init(hc, ep, e->type == USB_ENDPOINT_BULK ? BULK_BYTES : PAGE_SIZE)) return false;
 
+    bool iso = e->type == USB_ENDPOINT_ISOCHRONOUS;
+
     ep->type       = e->type;
     ep->max_packet = e->max_packet & 0x7FF;
+
+    // A high speed endpoint's extra transactions a microframe are xHCI's Max Burst Size, with Mult 0.
+    ep->max_burst = usb_speed_super(d->speed) ? e->max_burst : d->speed == USB_SPEED_HIGH ? e->max_packet >> 11 & 3 : 0;
 
     // Streams, as many as the driver asks, the endpoint has (2^MaxStreams) and the controller takes (2^(MaxPSASize
     // + 1) - 1, with ID 0 reserved), and MAX_STREAMS.
@@ -840,11 +945,17 @@ static bool configure_endpoint(usb_device *d, const usb_endpoint *e)
 
     uint32_t *c    = (uint32_t *)context(hc, s->input, index + 1);
     bool      in   = e->address & 0x80;
-    uint32_t  type = e->type == USB_ENDPOINT_BULK ? (in ? 6 : 2) : (in ? 7 : 3);
-    uint32_t  esit = e->type == USB_ENDPOINT_INTERRUPT ? ep->max_packet : 0;
+    uint32_t  type = iso ? (in ? 5 : 1) : e->type == USB_ENDPOINT_BULK ? (in ? 6 : 2) : (in ? 7 : 3);
+    uint32_t  esit = e->type == USB_ENDPOINT_INTERRUPT || iso ? ep->max_packet * (ep->max_burst + 1u) : 0;
 
-    c[0] = e->type == USB_ENDPOINT_INTERRUPT ? interval_exponent(d, e) << 16 : 0;
-    c[1] = 3U << 1 | type << 3 | (uint32_t)e->max_burst << 8 | (uint32_t)ep->max_packet << 16;
+    // An isochronous endpoint's interval is 2^(bInterval - 1) microframes, or frames at full speed; it retries nothing
+    // (CErr 0).
+    if(iso)
+        c[0] = (uint32_t)__builtin_ctz(iso_interval(d->speed, e->interval)) << 16;
+    else
+        c[0] = e->type == USB_ENDPOINT_INTERRUPT ? interval_exponent(d, e) << 16 : 0;
+
+    c[1] = (iso ? 0 : 3U << 1) | type << 3 | (uint32_t)ep->max_burst << 8 | (uint32_t)ep->max_packet << 16;
     c[2] = (uint32_t)ep->ring.physical | 1;
     c[3] = (uint32_t)(ep->ring.physical >> 32);
 
@@ -855,7 +966,7 @@ static bool configure_endpoint(usb_device *d, const usb_endpoint *e)
         c[2] = (uint32_t)ep->stream_array_physical;
         c[3] = (uint32_t)(ep->stream_array_physical >> 32);
     }
-    c[4] = (e->type == USB_ENDPOINT_INTERRUPT ? ep->max_packet : 3072) | esit << 16;
+    c[4] = (esit ? esit : 3072) | esit << 16;
 
     uint32_t code = command(hc, s->input_physical, TRB_CONFIGURE_EP << 10 | (uint32_t)d->address << 24);
 
@@ -1042,7 +1153,7 @@ static int transfer(usb_device *d, uint8_t address, void *data, uint32_t length,
     slot_state      *s     = d->gone ? NULL : hc->slots[d->address];
     uint32_t         index = endpoint_index(address);
 
-    if(!s || !s->endpoints[index].used) return -1;
+    if(!s || !s->endpoints[index].used || s->endpoints[index].type == USB_ENDPOINT_ISOCHRONOUS) return -1;
 
     endpoint *ep    = &s->endpoints[index];
     bool      in    = address & 0x80;
@@ -1216,7 +1327,7 @@ static bool listen(usb_device *d, uint8_t address, uint16_t length, usb_report_c
     // A bulk endpoint's buffer takes a transfer of up to 64 KiB, such as a USB network adapter's batch of frames. An
     // endpoint already listened to keeps its listener.
     if(!s || index < 2 || !(address & 0x80) || !s->endpoints[index].used || s->endpoints[index].callback || !length ||
-       length > s->endpoints[index].buffer_size)
+       length > s->endpoints[index].buffer_size || s->endpoints[index].type == USB_ENDPOINT_ISOCHRONOUS)
         return false;
 
     endpoint *ep    = &s->endpoints[index];
@@ -1256,6 +1367,87 @@ static void unlisten(usb_device *d, uint8_t address)
     if(command(hc, 0, TRB_STOP_EP << 10 | target) != CC_SUCCESS) command(hc, 0, TRB_RESET_EP << 10 | target);
 
     command(hc, (ep->ring.physical + ep->ring.enqueue * sizeof(trb)) | ep->ring.cycle, TRB_SET_DEQUEUE << 10 | target);
+}
+
+// ----- Isochronous streams (D347)
+
+/**
+ * Starts an isochronous stream, or starts it again: its memory is the endpoint's from its first start on, made again
+ * only while no packet is queued. Each packet not queued is handed to the callback to be filled, and queued.
+ */
+static bool iso_start(usb_device *d, const usb_iso_stream *stream)
+{
+    xhci_controller *hc    = of(d);
+    slot_state      *s     = d->gone ? NULL : hc->slots[d->address];
+    uint32_t         index = endpoint_index(stream->endpoint);
+    endpoint        *ep    = s ? &s->endpoints[index] : NULL;
+
+    if(!ep || index < 2 || !ep->used || ep->type != USB_ENDPOINT_ISOCHRONOUS ||
+       stream->packet_size > ep->max_packet * (ep->max_burst + 1u))
+        return false;
+
+    uint64_t  flags = cpu_save_flags_and_disable();
+    xhci_iso *iso   = ep->iso;
+    bool      fits  = iso && iso->packets == stream->packets && iso->packet_size == stream->packet_size;
+
+    if(iso && iso->queued && !fits)
+    {
+        cpu_restore_flags(flags);
+        return false;
+    }
+
+    if(!fits)
+    {
+        uint32_t pages = (uint32_t)(((uint64_t)stream->packets * stream->packet_size + PAGE_SIZE - 1) / PAGE_SIZE);
+
+        if(!iso && !(iso = kzalloc(sizeof(*iso))))
+        {
+            cpu_restore_flags(flags);
+            return false;
+        }
+
+        if(iso->buffer) pmm_free(iso->buffer_physical, iso->pages);
+
+        ep->iso      = iso;
+        iso->pages   = pages;
+        iso->buffer  = dma_alloc(hc, pages, PAGE_SIZE, &iso->buffer_physical);
+        iso->head    = 0;
+        iso->queued  = 0;
+        iso->packets = iso->buffer ? stream->packets : 0;
+        iso->in      = stream->endpoint & 0x80;
+        iso->running = false;
+
+        if(!iso->buffer)
+        {
+            cpu_restore_flags(flags);
+            return false;
+        }
+
+        iso->packet_size = stream->packet_size;
+    }
+
+    iso->callback = stream->callback;
+    iso->context  = stream->context;
+    iso->running  = true;
+
+    for(uint16_t n = iso->queued; n < iso->packets; n++)
+        iso_hand(ep, (uint16_t)((iso->head + iso->queued) % iso->packets), USB_ISO_FRESH, 0);
+
+    doorbell(hc, d->address, index);
+    cpu_restore_flags(flags);
+    return true;
+}
+
+static void iso_stop(usb_device *d, uint8_t address)
+{
+    xhci_controller *hc    = of(d);
+    slot_state      *s     = hc->slots[d->address];
+    endpoint        *ep    = s ? &s->endpoints[endpoint_index(address)] : NULL;
+    uint64_t         flags = cpu_save_flags_and_disable();
+
+    if(ep && ep->iso) ep->iso->running = false;
+
+    cpu_restore_flags(flags);
 }
 
 // ----- Ports
@@ -1447,7 +1639,9 @@ static const usb_host_ops ops = {.add_device         = add_device,
                                  .listen             = listen,
                                  .unlisten           = unlisten,
                                  .streams            = streams,
-                                 .transfers          = transfers};
+                                 .transfers          = transfers,
+                                 .iso_start          = iso_start,
+                                 .iso_stop           = iso_stop};
 
 static bool start_controller(xhci_controller *hc)
 {

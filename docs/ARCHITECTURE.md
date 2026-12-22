@@ -8406,6 +8406,14 @@ four drivers share and what touches no controller (the service interval, the fra
 made 64 bits long, and each controller's descriptors, built from plain values and read back) is in
 `drivers/usb/iso.c`, tested on the host.
 
+**xHCI** (`xhci.c`): an isochronous endpoint's context has its type, its interval in 125 microsecond units from its
+speed, no retries (CErr 0), a high speed endpoint's extra transactions a microframe as its Max Burst Size with Mult 0,
+as the specification asks, and its Max ESIT Payload. Each packet is a TD of one Isoch TRB with Start Isoch ASAP and an
+event at its end, so the controller runs it one interval after the endpoint's last; the event names the TRB, and
+packets queued before it that had no event of their own (a Missed Service) are lost. Underrun and overrun events name
+no packet and are let be: the next packet's doorbell starts the ring again. Tested in QEMU with `usb-audio`, on a root
+port and behind a full speed hub, and plugged in and out while it played.
+
 ### D349: Joysticks and gamepads: one kernel interface, HID's report descriptors, Xbox's protocols, the game port
 
 2026-12-22. Games and emulators need joysticks and gamepads, which USB brought in two kinds: HID devices, which describe
