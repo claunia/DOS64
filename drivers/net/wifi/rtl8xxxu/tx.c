@@ -310,7 +310,8 @@ unsigned rtl8xxxu_tx_rts_rate(const rtl8xxxu_link *link, int rate_index)
         return rate;
     }
 
-    // The firmware's rate is not known: OFDM's 24 Mbit/s, the RRSR and INIRTS registers having the last word.
+    // The firmware's rate is not known: OFDM's 24 Mbit/s, which the driver puts in INIRTS_RATE_SEL, the register the
+    // chip takes an RTS's rate from before such a frame.
     if(rate_index < 0) return RTL8XXXU_RATE_OFDM6 + 4;
 
     // MCS 0 answers at 6 Mbit/s, 1 and 2 at 12, the others at 24, each stream alike; OFDM's 6 and 9 at 6, 12 and 18

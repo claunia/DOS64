@@ -2515,12 +2515,12 @@ static void ra_init_92c(rtl8xxxu *r)
 }
 
 /**
- * The RTL8188E's, in the driver, as rtwn_r88e_ra_init() and urtwn set it up: the RTS rate and the response rates of
- * the rates both have, the chip's reports of frames sent turned on, and AMRR from the slowest rate.
+ * The RTL8188E's, in the driver, as rtwn_r88e_ra_init() and urtwn set it up: the response rates of the rates both
+ * have (the RTS rate is the protection's, D310), the chip's reports of frames sent turned on, and AMRR from the slowest
+ * rate.
  */
 static void ra_init_88e(rtl8xxxu *r)
 {
-    write_1(r, R92C_INIRTS_RATE_SEL, r->link.max_basic);
     write_4(r, R92C_RRSR, RW(read_4(r, R92C_RRSR), R92C_RRSR_RATE_BITMAP, r->link.rates & 0xFFF));
     write_1(r, R88E_TX_RPT_CTRL, read_1(r, R88E_TX_RPT_CTRL) | R88E_TX_RPT_CTRL_EN);
 
@@ -2630,14 +2630,24 @@ static void calibrate(void *slot);
 static void apply_protection(rtl8xxxu *r, bool log)
 {
     uint32_t trxptcl = read_4(r, R92C_WMAC_TRXPTCL_CTL);
+    unsigned rts     = rtl8xxxu_tx_rts_rate(&r->link, -1);
 
     write_4(r, R92C_WMAC_TRXPTCL_CTL,
             r->link.short_preamble ? trxptcl | R92C_WMAC_TRXPTCL_CTL_SHORT : trxptcl & ~R92C_WMAC_TRXPTCL_CTL_SHORT);
 
+    // Before a frame at the firmware's rate the chip sends its RTS at INIRTS_RATE_SEL's rate, whatever the descriptor
+    // says: the fastest basic CCK rate while the ERP element asks for protection, for stations of 802.11b to hear it,
+    // and OFDM's 24 Mbit/s while 802.11n's protection alone is asked for: a CCK RTS reserves the primary 20 MHz alone
+    // (D310).
+    write_1(r, R92C_INIRTS_RATE_SEL, (uint8_t)rts);
+
     if(!log) return;
 
+    char rts_text[16];
+
+    rate_text(rts_text, sizeof(rts_text), rts);
     trace(r,
-          "protection: HT protection %u, ERP protection %s, %s preamble: HT frames %s, OFDM frames %s; "
+          "protection: HT protection %u, ERP protection %s, %s preamble: HT frames %s, OFDM frames %s; RTS at %s; "
           "WMAC_TRXPTCL_CTL %08X",
           r->link.ht_protection, r->link.erp_protection ? "asked for" : "not asked for",
           r->link.short_preamble ? "short" : "long",
@@ -2645,7 +2655,7 @@ static void apply_protection(rtl8xxxu *r, bool log)
                                                                                        : "as they are",
           rtl8xxxu_tx_protection(&r->link, RTL8XXXU_RATE_OFDM54) == RTL8XXXU_PROT_CTSONLY ? "after a CTS to itself"
                                                                                           : "as they are",
-          read_4(r, R92C_WMAC_TRXPTCL_CTL));
+          rts_text, read_4(r, R92C_WMAC_TRXPTCL_CTL));
 }
 
 /** The network's protection changed in a later beacon (D317): the link's, and the chip's preamble, follow it. */
