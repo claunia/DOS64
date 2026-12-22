@@ -94,6 +94,8 @@ typedef struct
     uint16_t           country_code;  ///< The DOS country code the device was told of; 0 for none named.
     bool               country_told;  ///< It was told one.
     char               country[2];    ///< And its ISO 3166 letters.
+    uint32_t           channels_sum;  ///< The device's channels when taken, summed: a device that keeps the rules
+                                      ///< may change them by itself, as a country its firmware found (D342).
     int                current;       ///< The channel tuned, of channels; -1 for none.
     unsigned           filter;
     uint8_t            filter_bssid[6];
@@ -432,6 +434,16 @@ static bool start_timer(const wifi_interface *i)
     return false;
 }
 
+/** The device's channels summed, to tell when it changed them. */
+static uint32_t channels_sum(const dos64_wifi_device *d)
+{
+    uint32_t sum = d->channel_count;
+
+    for(unsigned k = 0; k < d->channel_count; k++) sum = sum * 31 + (d->channels[k].mhz << 8 | d->channels[k].flags);
+
+    return sum;
+}
+
 /**
  * Takes the device's channels, as its country allows them when it does not keep the rules itself, and logs them by
  * band; the channel tuned stays, found again by its frequency.
@@ -442,6 +454,8 @@ static void load_channels(wifi_interface *i)
     static wifi_channel      all[WIFI_CHANNELS_MAX];
     unsigned                 n       = 0;
     unsigned                 current = i->current >= 0 ? i->channels[i->current].mhz : 0;
+
+    i->channels_sum = channels_sum(d);
 
     for(unsigned k = 0; k < d->channel_count && n < WIFI_CHANNELS_MAX; k++)
         all[n++] = (wifi_channel){d->channels[k].mhz, d->channels[k].number, d->channels[k].flags};
@@ -521,6 +535,10 @@ static int start_scan(wifi_interface *i)
     if(i->scan.running) return 0;
 
     if(!start_timer(i)) return -DOS64_E_NOT_READY;
+
+    // A device that keeps the rules itself may have changed its channels since, as to a country its firmware found
+    // (D342): taken again.
+    if(wifi_device_regulatory(i->device) && channels_sum(i->device) != i->channels_sum) load_channels(i);
 
     uint64_t now = timer_ticks();
 
