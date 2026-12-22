@@ -64,9 +64,11 @@ struct TestHost
     rbsnd_output                     sound{};
     unsigned                         shift_flags = 0;           ///< The keyboard's flags at 0417h, which programs set
     int                              mouse_x = 0, mouse_y = 0;  ///< A mouse of two buttons, in the screen's units
-    std::function<void(TestHost &)>  on_sleep;  ///< What happens while the program sleeps: keys typed, bytes come
-    std::vector<rbf_program *>       sources;   ///< The programs CHAIN and RUN file$ loaded, as typed
-    std::vector<rbir_program *>      loaded;    ///< And as checked
+    std::function<void(TestHost &)>  on_sleep;       ///< What happens while the program sleeps: keys typed, bytes come
+    std::vector<rbf_program *>       sources;        ///< The programs CHAIN and RUN file$ loaded, as typed
+    std::vector<rbir_program *>      loaded;         ///< And as checked
+    bool                             micro = false;  ///< A clock of microseconds, as DOS64's, which reading leaves
+    double                           work  = 0;      ///< Seconds the system works on the way back from the next reading
 
     TestHost()                            = default;
     TestHost(const TestHost &)            = delete;
@@ -146,6 +148,18 @@ struct TestHost
         t->minute    = (int)(hs / 6000 % 60);
         t->second    = (int)(hs / 100 % 60);
         t->hundredth = (int)(hs % 100);
+        h->seconds += h->work;
+        h->work = 0;
+    }
+
+    /** The clock of microseconds: the same clock, in microseconds since midnight. */
+    static uint64_t microseconds(void *ctx)
+    {
+        auto    *h  = static_cast<TestHost *>(ctx);
+        uint64_t us = (uint64_t)(h->seconds * 1e6);
+        h->seconds += h->work;
+        h->work = 0;
+        return us;
     }
 
     static void beep(void *ctx) { static_cast<TestHost *>(ctx)->beeps++; }
@@ -225,8 +239,9 @@ struct TestHost
         r.hw.shift_flags        = get_flags;
         r.hw.set_shift_flags    = set_flags;
         r.hw.mouse              = {this, mouse_buttons, mouse_state, mouse_move, nullptr, nullptr};
-        r.load                  = load;
-        r.load_ctx              = this;
+        if(micro) r.hw.microseconds = microseconds;
+        r.load     = load;
+        r.load_ctx = this;
         return r;
     }
 };

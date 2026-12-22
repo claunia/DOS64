@@ -354,6 +354,47 @@ bool rbi_music_on(const rbi_machine *m) { return m->snd.playing || m->snd.count;
 /** Seconds from one time of the clock to another, across midnight. */
 static double elapsed(double from, double to) { return to >= from ? to - from : to + 86400.0 - from; }
 
+double rbi_music_now(rbi_machine *m)
+{
+    // TIMER moves 18.2 times a second: a look just after its tick would give the music a whole tick that has not
+    // passed. The system's clock of microseconds, when it has one, gives the music the time that has.
+    if(m->host.hw.microseconds) return (double)m->host.hw.microseconds(m->host.hw.ctx) / 1e6;
+    return rbi_clock(m);
+}
+
+void rbi_music_start(rbi_machine *m)
+{
+    m->music_ticks = 0;
+    if(!m->snd.playing && !m->snd.count)
+    {
+        m->music_last = -1;
+        return;
+    }
+    // A system may do its own work as its clock is read, as DOS64 redraws its screen on the way back from the call:
+    // the music's time starts from a second look, so that what the first one took is not given to the notes.
+    if(m->host.hw.microseconds) rbi_music_now(m);
+    m->music_last = rbi_music_now(m);
+}
+
+/** The music clock's whole ticks since it was last looked at, the fraction kept for the next look. */
+static uint32_t music_elapsed(rbi_machine *m)
+{
+    double now = rbi_music_now(m);
+    if(m->music_last < 0)
+    {
+        m->music_last  = now;
+        m->music_ticks = 0;
+        return 0;
+    }
+    double gone =
+        m->host.hw.microseconds ? (now > m->music_last ? now - m->music_last : 0) : elapsed(m->music_last, now);
+    m->music_last = now;
+    m->music_ticks += gone * RBSND_CLOCK_HZ;
+    uint32_t whole = (uint32_t)m->music_ticks;
+    m->music_ticks -= whole;
+    return whole;
+}
+
 void rbi_music_sync(rbi_machine *m)
 {
     if(!m->snd.playing && !m->snd.count)
@@ -361,15 +402,8 @@ void rbi_music_sync(rbi_machine *m)
         m->music_last = -1;
         return;
     }
-    double now = rbi_clock(m);
-    if(m->music_last >= 0)
-    {
-        m->music_ticks += elapsed(m->music_last, now) * RBSND_CLOCK_HZ;
-        uint32_t whole = (uint32_t)m->music_ticks;
-        m->music_ticks -= whole;
-        if(whole) rbsnd_advance(&m->snd, whole);
-    }
-    m->music_last = now;
+    uint32_t whole = music_elapsed(m);
+    if(whole) rbsnd_advance(&m->snd, whole);
 }
 
 static void snd_tone(void *ctx, uint16_t divisor)
@@ -388,6 +422,18 @@ static void snd_silence(void *ctx)
 static uint32_t snd_wait(void *ctx)
 {
     rbi_machine *m = ctx;
+    if(m->host.hw.microseconds)
+    {
+        // The music's own clock, which its looks between statements follow too: the time a wait gives is not given
+        // again by the next look, nor the time before the music started by the first wait
+        if(m->music_last < 0) music_elapsed(m);
+        for(;;)
+        {
+            uint32_t ticks = music_elapsed(m);
+            if(ticks) return ticks;
+            if(m->host.sound && m->host.sound->wait) m->host.sound->wait(m->host.sound->ctx);
+        }
+    }
     if(m->host.sound && m->host.sound->wait) return m->host.sound->wait(m->host.sound->ctx);
     if(!m->host.screen.clock.now) return 64;  // no clock: the music's time passes at once
     double start = rbi_clock(m), now;

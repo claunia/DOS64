@@ -513,8 +513,7 @@ int rbi_runtime_parts(rbi_machine *m, const rbir_insn *in, uint32_t pc, void *ds
                 err             = rbsnd_play(&m->snd, s->data, s->len, &vars);
             }
             // The music's waits let the time pass: the clock starts from now
-            m->music_last  = m->snd.playing || m->snd.count ? rbi_clock(m) : -1;
-            m->music_ticks = 0;
+            rbi_music_start(m);
             return err;
         }
         case RBIR_RT_PLAY_FN:

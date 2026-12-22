@@ -7241,6 +7241,16 @@ palette when a program ends in `SCREEN 0`, its text left on the screen (read at 
 DOS64's palette registers and the DAC's first 16 entries at the start and sets them again at the end, and forgets the
 screen it showed, so that the next program shown sets its mode and colours up again.
 
+**The music's time.** Between statements the background music's clock was TIMER, which moves in ticks of 55 ms: a look
+just after a tick gave the music 32 ticks of its clock that had not passed, enough to end `PLAY "MB T255 L64 CDE"`
+before `PLAY(0)` (DRAWPLAY compiled on DOS64 printed 0 where QBasic prints 3). On DOS64 that look came after a pause:
+DOS64 runs the work its interrupts queued, such as redrawing its screen, on the way back from a system call, and that
+redraw took 85 ms in QEMU after the call that read the clock at the end of the PLAY (`debug-profile` found the program
+in `draw_cell`; RBASIC's own display had not shown the new mode yet). When the host has a clock of microseconds
+(`rbi_host`'s `hw`, which DOS64 has), the music now runs on it, between statements and in the waits of PLAY, SOUND and
+BEEP alike, and the music's time after PLAY, SOUND or BEEP starts from a second reading of it, after the work the first
+one let run. Hosts without one keep TIMER.
+
 ### D327: RBASIC's hardware: a PC of QBasic's time in memory, and CALL ABSOLUTE run by an 8086 of its own
 
 2026-12-22. `PEEK`, `POKE`, `DEF SEG`, `VARPTR`, `VARSEG`, `SADD`, `BLOAD`, `BSAVE`, `INP`, `OUT`, `WAIT`, `STICK`,

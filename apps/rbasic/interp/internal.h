@@ -326,7 +326,14 @@ int    rbi_poll(rbi_machine *m);
 /** The console's clock, in seconds since midnight. */
 double rbi_clock(rbi_machine *m);
 int    rbi_sleep(rbi_machine *m, bool has_seconds, long seconds);
+/**
+ * The music clock, in seconds: the system's clock of microseconds (rbi_host's hw), or the console's when it has none.
+ */
+double rbi_music_now(rbi_machine *m);
+/** Lets the music clock's time since it was last looked at pass for the music: at statement marks and in waits. */
 void   rbi_music_sync(rbi_machine *m);
+/** After PLAY, SOUND or BEEP: the music's time starts from now, if anything is left to play. */
+void   rbi_music_start(rbi_machine *m);
 /** Whether music plays or waits in the queue. */
 bool   rbi_music_on(const rbi_machine *m);
 /** Plays what the queue holds to its end, as QBasic's music goes on after END. */

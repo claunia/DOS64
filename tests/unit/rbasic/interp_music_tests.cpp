@@ -94,3 +94,31 @@ TEST(MachineMusic, PlaysWhileInputWaits)
     ASSERT_EQ(notes.size(), 4u);
     EXPECT_NEAR(notes[3], 1.5, 0.1);  // the fourth note came while INPUT waited, a second and a half in
 }
+
+/**
+ * PLAY "MB" then PLAY(0) at once gives the three notes waiting on QBasic, however long the system works as the PLAY
+ * reads the clock: DOS64 redraws its screen on the way back from the call that read it, which took 85 ms in QEMU after
+ * SCREEN 1, SCREEN 0 and WIDTH 80 (DRAWPLAY), and the music's time starts after it.
+ */
+TEST(MachineMusic, SystemWorkAfterPlay)
+{
+    TestHost h;
+    h.micro = true;
+    h.work  = 0.085;
+    EXPECT_EQ(run_program("SCREEN 1\nSCREEN 0\nWIDTH 80\nPLAY \"MB T255 L64 CDE\"\nPRINT PLAY(0)\n", {}, &h), " 3\n");
+}
+
+/**
+ * TIMER moves in ticks of 55 ms: the tick that comes just after the PLAY is not 55 ms of music. With the system's clock
+ * of microseconds, the music has the time that passed.
+ */
+TEST(MachineMusic, TimerTickAfterPlay)
+{
+    TestHost h;
+    h.micro   = true;
+    h.tick    = 0.002;
+    // A tick of TIMER starts at noon: the PLAY reads the clock at 12:00:00.009, and the next look at 12:00:00.011
+    // finds TIMER a tick later
+    h.seconds = 43200.007;
+    EXPECT_EQ(run_program("PLAY \"MB T255 L64 CDE\"\nPRINT PLAY(0)\n", {}, &h), " 3\n");
+}
