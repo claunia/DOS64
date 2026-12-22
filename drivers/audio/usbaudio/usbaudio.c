@@ -85,6 +85,7 @@ typedef struct
     int16_t              volume_min, volume_max, volume_res;
     uint8_t              volume_channel;  ///< The channel whose volume was read: 0 the master.
     volatile unsigned    left, right;     ///< The volume to set, 0 to 100.
+    bool                 gap;             ///< Recording: started, or a packet was lost or empty, since the last.
 } direction;
 
 struct card
@@ -160,20 +161,32 @@ static void play_packet(void *context, dos64_usb_iso_packet *packet)
     packet->length = frames * uac_frame_bytes(setting);
 }
 
-/** A packet came in: its frames, to the mixer's recording streams. */
+/**
+ * A packet came in: its frames, to the mixer's recording streams. Some devices begin what they send after a pause in
+ * the host's polling, as the stream starts or after a packet lost or empty, with a frame of nonsense (a Generalplus
+ * headset's is near full scale, a click): that first frame is left out.
+ */
 static void record_packet(void *context, dos64_usb_iso_packet *packet)
 {
     direction         *d       = context;
     const uac_setting *setting = &d->direction->setting;
 
-    if(packet->status != DOS64_USB_ISO_OK || !packet->length) return;
+    if(packet->status == DOS64_USB_ISO_FRESH) return;
 
-    uint32_t frames = packet->length / uac_frame_bytes(setting);
+    if(packet->status != DOS64_USB_ISO_OK || !packet->length)
+    {
+        d->gap = true;
+        return;
+    }
 
-    if(frames > d->most_frames) frames = d->most_frames;
+    uint32_t bytes = uac_frame_bytes(setting), frames = packet->length / bytes, skip = d->gap && frames > 1;
 
-    uac_from_device(setting, packet->data, d->frames, frames);
-    dos64k_audio_captured(d->device, d->frames, frames);
+    d->gap = false;
+
+    if(frames - skip > d->most_frames) frames = d->most_frames + skip;
+
+    uac_from_device(setting, packet->data + skip * bytes, d->frames, frames - skip);
+    dos64k_audio_captured(d->device, d->frames, frames - skip);
 }
 
 /** An asynchronous endpoint's feedback came: the frames each packet is to carry. */
@@ -194,6 +207,7 @@ static bool start_direction(direction *d)
     const uac_setting *s = &d->direction->setting;
 
     d->fraction = 0;
+    d->gap      = true;
 
     if(!dos64k_usb_iso_start(d->card->usb, s->endpoint, d->packets, d->packet_size, d->in ? record_packet : play_packet,
                              d))

@@ -8632,3 +8632,17 @@ before, and at -41 to -45 at 80 and -35 to -37 at 100 after, where Linux recorde
 
 A feature unit's automatic gain control, which UAC 1 and 2 give a bit and a pair of bits of its controls, is turned
 off as the device comes, as it would undo the volume set: the same microphone's unit has one.
+
+### D357: USBAUDIO.SYS leaves out the first frame a device records after a pause in its packets
+
+2026-12-22. The Generalplus 1B3F:2008 headset begins what it sends after the host stopped asking for a while with
+one sample near full scale (+32000 or so), then the sound; Linux's recordings of it start with one too. The stream's
+start is such a pause, and so is each packet that ends empty or lost, which QEMU's passing through of a real device
+gives about ten times a second on a busy host: each was a click in DOS64's recordings, and with the millisecond missing
+around it, the "speckles and cuts" heard in MIXER's test. USBAUDIO.SYS now leaves out the first frame of the first
+packet with data after the stream starts and after a packet lost or empty, a 21 us gap that cannot be heard, where
+the click could. Recordings had 1 to 5 such clicks in 3 to 5 s before, each at the packet after empty ones, and
+none after in 15 s at the microphone's 100 and 11 s at 80, MIXER's test among them, which lost no frame either. The
+empty packets themselves come from the passing through, as QEMU's host side fills them late, and are not the
+driver's, it seems: with more of QEMU's isochronous buffers (isobufs=16), one of two 5 s recordings had none, and the
+other 35 against 51 and 56 without.
