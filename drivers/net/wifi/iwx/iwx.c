@@ -65,8 +65,10 @@
  * commands, iwx_run_init_mvm_ucode() and iwx_nvm_get() (nvm.c), iwx_init_hw()'s commands, and iwx_rx_pkt() for the
  * packets the firmware writes. Linux's iwlwifi, GPL-2.0 or BSD-3-Clause, was not read: iwx is the only source.
  *
- * The 802.11 layer scans by tuning the device and sending a probe request on each channel (D290); Intel's firmware
- * scans by itself, which the layer has no call for. IWX.SYS makes the device a listener instead, as iwx does in
+ * The firmware scans for the 802.11 layer, by the layer's scan and scan_status (D345): SCAN_REQ_UMAC as
+ * iwx_umac_scan_v14() sends it, with iwlwifi's 6 GHz scan, the frames it hears handed on with their band, and the
+ * country it learns of the access points asked for with MCC_UPDATE as it ends. Between scans, and with /LAYERSCAN, when
+ * the layer tunes the device channel by channel itself (D290), IWX.SYS makes the device a listener, as iwx does in
  * monitor mode: a PHY context on the channel, a MAC context of the listener type taking every frame, their binding,
  * the monitor's station and its queue, by which frames are sent. Tuning modifies the PHY context; changing band moves
  * the binding to the other band's LMAC when the firmware has one for each (D293).
@@ -107,7 +109,7 @@
  * Left out: the AX201 and AX211 (integrated, they need their SoC's settings), the Bz devices, MSI without MSI-X (the
  * ICT table is not used: the causes are read from their registers), the firmware's debug destination and its error
  * dumps but for the error's name, the firmware's protection of management frames (its IGTK), block acknowledgements
- * and aggregation, power saving, the firmware's own scan, statistics, temperature and RF kill but for logging, and
+ * and aggregation, power saving, statistics, temperature and RF kill but for logging, and
  * stopping the device.
  */
 
@@ -295,6 +297,20 @@ typedef struct
     uint64_t period_at;               ///< When the period logged last began.
     unsigned periods;                 ///< Periods logged.
 
+    // The firmware's own scan (D345).
+    bool                         fw_scan;          ///< The firmware scans for the layer: SCAN_CFG taken, no /LAYERSCAN.
+    bool                         scanning;         ///< SCAN_REQ_UMAC was taken, and its end not yet notified.
+    bool                         scan_listener;    ///< The listener went for it: back once it ends.
+    int                          scan_result;      ///< 0, or a negated DOS64_E_* code of how it ended.
+    unsigned                     scan_channels;    ///< The channels it goes through.
+    unsigned                     scan_frames;      ///< Frames handed on meanwhile.
+    unsigned                     scans;            ///< Scans asked for.
+    bool                         scan_6ghz;        ///< It is of 6 GHz.
+    uint64_t                     scan_started;     ///< When it was asked for.
+    uint64_t                     fw_started;       ///< When the firmware last started.
+    uint64_t                     passive_6ghz_at;  ///< When it last listened on 6 GHz, no channel being enabled there.
+    struct iwx_scan_req_umac_v17 scan_cmd;
+
     dos64_wifi_device wifi;
     bool              registered;
     unsigned          frames, frames_shown, dropped, sent, sent_shown, tx_failed, unknown_shown;
@@ -302,8 +318,9 @@ typedef struct
 
 static iwx_softc *devices[DEVICES_MAX];
 static bool       quiet;
-static bool       soft_ccmp;  ///< /SOFTCCMP: CCMP is left to the 802.11 layer.
-static bool       no_ampdu;   ///< /NOAMPDU: no A-MPDU is received.
+static bool       soft_ccmp;   ///< /SOFTCCMP: CCMP is left to the 802.11 layer.
+static bool       no_ampdu;    ///< /NOAMPDU: no A-MPDU is received.
+static bool       layer_scan;  ///< /LAYERSCAN: the 802.11 layer scans channel by channel, not the firmware (D345).
 
 /// The log.
 
@@ -1542,14 +1559,19 @@ static void station_frame(iwx_softc *sc, const iwx_rx_frame *f)
 }
 
 /** Hands the 802.11 layer a frame, heard on the channel numbered @p channel of the band tuned. */
-static void hand_on(iwx_softc *sc, const uint8_t *frame, size_t length, int signal, unsigned channel)
+static void hand_on(iwx_softc *sc, const uint8_t *frame, size_t length, int signal, unsigned channel, uint8_t band)
 {
     if(length >= 2 && ((frame[0] >> 2) & 3) == 2) sc->rx_data_period++;
 
-    // The frame's channel is a number of the band tuned, which tells 6 GHz's from 2.4 GHz's.
-    if(sc->registered)
-        dos64k_wifi_receive(&sc->wifi, frame, length, signal,
-                            sc->chan.mhz ? iwx_mhz(iwx_mhz_band(sc->chan.mhz), channel) : iwx_channel_mhz(channel));
+    // The frame's channel is a number of its band, which the AX210's descriptor tells, as a scan of the firmware's
+    // hears every band (D345); else of the band tuned, which tells 6 GHz's from 2.4 GHz's.
+    unsigned mhz = band != IWX_BAND_UNKNOWN ? iwx_mhz(band, channel)
+                   : sc->chan.mhz           ? iwx_mhz(iwx_mhz_band(sc->chan.mhz), channel)
+                                            : iwx_channel_mhz(channel);
+
+    if(sc->scanning) sc->scan_frames++;
+
+    if(sc->registered) dos64k_wifi_receive(&sc->wifi, frame, length, signal, mhz);
 }
 
 /** The A-MSDU put together of the firmware's subframes goes to the layer, whole. */
@@ -1574,7 +1596,7 @@ static void amsdu_flush(iwx_softc *sc)
 
     a->length      = 0;
     sc->amsdu_idle = 0;
-    hand_on(sc, a->frame, length, a->signal, a->channel);
+    hand_on(sc, a->frame, length, a->signal, a->channel, a->band);
 }
 
 static const char *crypto_drop_name(int how)
@@ -1612,10 +1634,14 @@ static void deliver(iwx_softc *sc, uint8_t *payload, size_t maxlen)
 
         sc->frames_shown++;
         trace(sc,
-              "frame %u on channel %u: %u bytes, type %u subtype %u, rate %08X, %d dBm, from %02X:%02X:%02X:%02X:"
+              "frame %u on channel %u%s: %u bytes, type %u subtype %u, rate %08X, %d dBm, from %02X:%02X:%02X:%02X:"
               "%02X:%02X",
-              sc->frames_shown, f.channel, f.length, (p[0] >> 2) & 3, p[0] >> 4, f.rate_n_flags, f.signal, p[10], p[11],
-              p[12], p[13], p[14], p[15]);
+              sc->frames_shown, f.channel,
+              f.band == IWX_PHY_BAND_24  ? " of 2.4 GHz"
+              : f.band == IWX_PHY_BAND_5 ? " of 5 GHz"
+              : f.band == IWX_PHY_BAND_6 ? " of 6 GHz"
+                                         : "",
+              f.length, (p[0] >> 2) & 3, p[0] >> 4, f.rate_n_flags, f.signal, p[10], p[11], p[12], p[13], p[14], p[15]);
     }
 
     remember(sc, &f);
@@ -1654,7 +1680,7 @@ static void deliver(iwx_softc *sc, uint8_t *payload, size_t maxlen)
         }
 
         amsdu_flush(sc);
-        hand_on(sc, frame, length - trim, f.signal, f.channel);
+        hand_on(sc, frame, length - trim, f.signal, f.channel, f.band);
         return;
     }
 
@@ -1720,7 +1746,7 @@ static void deliver(iwx_softc *sc, uint8_t *payload, size_t maxlen)
 
                 if(!iwx_amsdu_add(&sc->amsdu, frame, length, trim))
                 {
-                    hand_on(sc, frame, length - trim, f.signal, f.channel);
+                    hand_on(sc, frame, length - trim, f.signal, f.channel, f.band);
                     return;
                 }
             }
@@ -1729,6 +1755,7 @@ static void deliver(iwx_softc *sc, uint8_t *payload, size_t maxlen)
             {
                 sc->amsdu.signal  = f.signal;
                 sc->amsdu.channel = f.channel;
+                sc->amsdu.band    = f.band;
             }
 
             sc->amsdu_idle = 0;
@@ -1779,7 +1806,7 @@ static void deliver(iwx_softc *sc, uint8_t *payload, size_t maxlen)
 
     // Frames go to the layer in the order they came.
     amsdu_flush(sc);
-    hand_on(sc, frame, length, f.signal, f.channel);
+    hand_on(sc, frame, length, f.signal, f.channel, f.band);
 }
 
 /**
@@ -1952,7 +1979,8 @@ static void notification(iwx_softc *sc, struct iwx_rx_packet *pkt, uint32_t code
             }
 
             amsdu_flush(sc);
-            hand_on(sc, bar, sizeof(bar), DOS64_WIFI_NO_SIGNAL, iwx_mhz_number(sc->chan.mhz));
+            hand_on(sc, bar, sizeof(bar), DOS64_WIFI_NO_SIGNAL, iwx_mhz_number(sc->chan.mhz),
+                    iwx_mhz_band(sc->chan.mhz));
             break;
         }
         case IWX_WIDE_ID(IWX_DATA_PATH_GROUP, IWX_MONITOR_NOTIF):
@@ -1979,6 +2007,39 @@ static void notification(iwx_softc *sc, struct iwx_rx_packet *pkt, uint32_t code
                 if(!dos64k_defer(run_work, sc)) trace(sc, "station: not queued: done at the next frame sent");
             }
 
+            break;
+        }
+        case IWX_SCAN_COMPLETE_UMAC:
+        case IWX_WIDE_ID(IWX_LONG_GROUP, IWX_SCAN_COMPLETE_UMAC):
+        {
+            // The scan's end, iwx_endscan() (D345).
+            struct iwx_umac_scan_complete n;
+
+            if(length < sizeof(n)) break;
+
+            memcpy(&n, pkt->data, sizeof(n));
+            trace(sc,
+                  "the firmware's scan %u ends after %llu ms: status %u (%s), EBS status %u, last iteration %u; %u "
+                  "frames handed on",
+                  sc->scans, (unsigned long long)(dos64k_ticks() - sc->scan_started), n.status,
+                  n.status == IWX_SCAN_OFFLOAD_COMPLETED ? "completed"
+                  : n.status == IWX_SCAN_OFFLOAD_ABORTED ? "aborted"
+                                                         : "other",
+                  n.ebs_status, n.last_iter, sc->scan_frames);
+            sc->scanning    = false;
+            sc->scan_result = n.status == IWX_SCAN_OFFLOAD_COMPLETED ? 0 : -DOS64_E_GENERAL_FAILURE;
+            break;
+        }
+        case IWX_SCAN_ITERATION_COMPLETE_UMAC:
+        case IWX_WIDE_ID(IWX_LONG_GROUP, IWX_SCAN_ITERATION_COMPLETE_UMAC):
+        {
+            struct iwx_umac_scan_iter_complete_notif n;
+
+            if(length < sizeof(n)) break;
+
+            memcpy(&n, pkt->data, sizeof(n));
+            trace(sc, "the firmware's scan %u: an iteration of %u channels ends, status %u, last channel %u", sc->scans,
+                  n.scanned_channels, n.status, n.last_channel);
             break;
         }
         case IWX_MCC_CHUB_UPDATE_CMD:
@@ -2592,6 +2653,28 @@ static bool init_hw(iwx_softc *sc)
             log_channels(sc, "the regulatory domain");
         }
 
+        // iwx_config_umac_scan_reduced(): the firmware's scan, of the valid antennas (D345). A firmware that does not
+        // take it leaves the scans to the 802.11 layer.
+        sc->fw_scan = false;
+
+        if(!layer_scan && iwx_fw_has_api(&sc->fw, IWX_UCODE_TLV_API_REDUCED_SCAN_CONFIG))
+        {
+            struct iwx_scan_config scfg;
+            int                    v = iwx_lookup_cmd_ver(&sc->fw, IWX_LONG_GROUP, IWX_SCAN_CFG_CMD);
+
+            memset(&scfg, 0, sizeof(scfg));
+
+            // From version 5 the broadcast station is no longer named.
+            if(v == IWX_FW_CMD_VER_UNKNOWN || v < 5) scfg.bcast_sta_id = 0xFF;
+
+            scfg.tx_chains = valid_tx_ant(sc);
+            scfg.rx_chains = valid_rx_ant(sc);
+            sc->fw_scan =
+                send_simple(sc, iwx_cmd_id(IWX_SCAN_CFG_CMD, IWX_LONG_GROUP, 0), &scfg, sizeof(scfg), "SCAN_CFG") == 0;
+        }
+
+        sc->fw_started = dos64k_ticks();
+
         struct iwx_beacon_filter_cmd bf;
 
         memset(&bf, 0, sizeof(bf));
@@ -2656,8 +2739,9 @@ static bool restart(iwx_softc *sc)
     sc->mode                   = MODE_NONE;
     sc->assoc_pending = sc->associated = sc->rate_scaling = sc->peer_pending = sc->peer_known = false;
     sc->te_active = sc->width_told = sc->narrow_pending = sc->tx_stall_shown = false;
-    sc->rx_chains                                                            = 1;
-    sc->amsdu.length                                                         = 0;
+    sc->scanning = sc->scan_listener = false;
+    sc->rx_chains                    = 1;
+    sc->amsdu.length                 = 0;
     memset(&sc->keys, 0, sizeof(sc->keys));
     memset(sc->fw_key, 0, sizeof(sc->fw_key));
     memset(sc->baid, IWX_NO_BAID, sizeof(sc->baid));
@@ -3717,7 +3801,7 @@ static int wifi_set_channel(void *context, const dos64_wifi_channel *channel)
 
     if(!iwx_mhz_number(n) || iwx_mhz(iwx_mhz_band(n), iwx_mhz_number(n)) != n) return -DOS64_E_INVALID_PARAMETER;
 
-    if(sc->ops_busy) return -DOS64_E_NOT_READY;
+    if(sc->ops_busy || sc->scanning || sc->scan_listener) return -DOS64_E_NOT_READY;
 
     sc->ops_busy = true;
 
@@ -3780,7 +3864,7 @@ static int wifi_set_filter(void *context, unsigned filter, const uint8_t bssid[6
     iwx_softc *sc = context;
     int        r  = 0;
 
-    if(!alive_again(sc) || sc->ops_busy) return -DOS64_E_NOT_READY;
+    if(!alive_again(sc) || sc->ops_busy || sc->scanning || sc->scan_listener) return -DOS64_E_NOT_READY;
 
     if(filter == DOS64_WIFI_FILTER_BSSID && !bssid) return -DOS64_E_INVALID_PARAMETER;
 
@@ -4359,6 +4443,217 @@ static void wifi_delete_key(void *context, const dos64_wifi_key *key)
     sc->ops_busy = false;
 }
 
+/// The firmware's own scan (D345): iwx_scan() and iwx_umac_scan_v14(), for the 802.11 layer's scans.
+
+#define SCAN_TIMEOUT          12000    ///< Milliseconds a scan is given before it is aborted.
+#define PASSIVE_6GHZ_AFTER    60000    ///< iwlwifi's: the firmware's passive scan of 6 GHz within a minute of its
+#define PASSIVE_6GHZ_INTERVAL 3000000  ///< start, and fifty minutes after the last one otherwise.
+
+/** Whether the firmware's channels, of the country it has, have none at 6 GHz. */
+static bool no_6ghz(const iwx_softc *sc)
+{
+    for(unsigned i = 0; i < sc->channel_count; i++)
+        if(sc->channels[i].mhz >= IWX_MHZ_6GHZ) return false;
+
+    return true;
+}
+
+/**
+ * Whether the scan of 2.4 and 5 GHz is to listen on 6 GHz's preferred scanning channels too, as iwlwifi asks the
+ * firmware when no 6 GHz channel is enabled, so that it hears the access points there, and the country they tell: an
+ * AX210, of a firmware that does it, within a minute of its start or fifty minutes after the last time.
+ */
+static bool passive_6ghz(const iwx_softc *sc, uint64_t now)
+{
+    if(!sc->dev->uhb || !uhb((iwx_softc *)sc) || !iwx_fw_has_capa(&sc->fw, IWX_UCODE_TLV_CAPA_PASSIVE_6GHZ_SCAN) ||
+       !no_6ghz(sc))
+        return false;
+
+    return now - sc->fw_started < PASSIVE_6GHZ_AFTER || !sc->passive_6ghz_at ||
+           now - sc->passive_6ghz_at > PASSIVE_6GHZ_INTERVAL;
+}
+
+/** The listener taken away for a scan comes back on its channel, once the scan ended. */
+static void scan_restore(iwx_softc *sc)
+{
+    if(!sc->scan_listener) return;
+
+    sc->scan_listener = false;
+
+    if(sc->mode == MODE_NONE && sc->chan.mhz)
+    {
+        int r = start_listening(sc, sc->chan.mhz);
+
+        if(r < 0) trace(sc, "the listener does not come back after the scan (error %d)", -r);
+    }
+}
+
+/**
+ * The layer's scan: SCAN_REQ_UMAC of the channels it asks for, of 2.4 and 5 GHz, or of 6 GHz with the access points
+ * reported there. The listener goes first, as iwx scans without a context; the scan ends with its notification.
+ */
+static int wifi_scan(void *context, const dos64_wifi_scan *request)
+{
+    iwx_softc *sc = context;
+
+    if(!alive_again(sc)) return -DOS64_E_NOT_READY;
+
+    if(!sc->fw_scan) return -DOS64_E_NOT_SUPPORTED;
+
+    if(!request || request->size < sizeof(*request) || !request->channel_count || !request->channels ||
+       request->ssid_length > 32)
+        return -DOS64_E_INVALID_PARAMETER;
+
+    if(sc->ops_busy || sc->scanning || sc->scan_listener || sc->mode == MODE_STATION) return -DOS64_E_NOT_READY;
+
+    int version = iwx_lookup_cmd_ver(&sc->fw, IWX_LONG_GROUP, IWX_SCAN_REQ_UMAC);
+
+    if(version < 14 || version > 17)
+    {
+        trace(sc, "SCAN_REQ_UMAC of version %d, which IWX.SYS does not know: the layer scans", version);
+        sc->fw_scan = false;
+        return -DOS64_E_NOT_SUPPORTED;
+    }
+
+    static uint16_t    mhz[IWX_CHANNELS_MAX];
+    static iwx_scan_ap aps[IWX_SCAN_BSSID_MAX_SIZE * 2];
+    unsigned           count = 0, ap_count = 0;
+    uint64_t           now = dos64k_ticks();
+
+    for(unsigned i = 0; i < request->channel_count && count < IWX_CHANNELS_MAX; i++)
+    {
+        unsigned m = request->channels[i].mhz;
+
+        if(iwx_mhz_number(m) && iwx_mhz(iwx_mhz_band(m), iwx_mhz_number(m)) == m) mhz[count++] = (uint16_t)m;
+    }
+
+    for(unsigned i = 0; request->reported && i < request->reported_count && ap_count < sizeof(aps) / sizeof(aps[0]);
+        i++)
+    {
+        const dos64_wifi_reported *r = &request->reported[i];
+
+        memcpy(aps[ap_count].bssid, r->bssid, 6);
+        aps[ap_count].mhz        = r->mhz;
+        aps[ap_count].short_ssid = r->short_ssid;
+        aps[ap_count].flags      = r->flags & DOS64_WIFI_REPORTED_SHORT_SSID ? IWX_SCAN_AP_SHORT_SSID : 0;
+        ap_count++;
+    }
+
+    iwx_scan_params p = {
+        .mhz          = mhz,
+        .count        = count,
+        .max_channels = sc->fw.n_scan_channels,
+        .ssid         = request->ssid_length ? request->ssid : NULL,
+        .ssid_length  = request->ssid_length,
+        .aps          = aps,
+        .ap_count     = ap_count,
+        .passive_6ghz = passive_6ghz(sc, now),
+        .hidden_6ghz  = iwx_fw_has_capa(&sc->fw, IWX_UCODE_TLV_CAPA_HIDDEN_6GHZ_SCAN),
+        .ds_param     = iwx_fw_has_capa(&sc->fw, IWX_UCODE_TLV_CAPA_DS_PARAM_SET_IE_SUPPORT),
+        .mac          = sc->mac,
+        .ht           = &sc->ht,
+        .vht          = &sc->vht,
+        .he           = &sc->he,
+    };
+    unsigned channels = 0;
+    size_t   size     = count ? iwx_build_scan(&sc->scan_cmd, version, &p, &channels) : 0;
+
+    if(!size) return -DOS64_E_INVALID_PARAMETER;
+
+    sc->ops_busy = true;
+
+    // The country the firmware found before, asked for before the scan.
+    if(sc->chub_pending) chub_update(sc);
+
+    int r = 0;
+
+    if(sc->mode == MODE_LISTENER)
+    {
+        if((r = stop_listening(sc)) < 0)
+        {
+            trace(sc, "the listener cannot go for the scan (error %d)", -r);
+            sc->ops_busy = false;
+            return r;
+        }
+
+        sc->scan_listener = true;
+    }
+
+    sc->scans++;
+    sc->scanning      = true;
+    sc->scan_result   = 0;
+    sc->scan_frames   = 0;
+    sc->scan_channels = channels;
+    sc->scan_6ghz     = mhz[0] >= IWX_MHZ_6GHZ;
+    sc->scan_started  = now;
+
+    if(p.passive_6ghz && !sc->scan_6ghz) sc->passive_6ghz_at = now;
+
+    r = send_cmd(sc, iwx_cmd_id(IWX_SCAN_REQ_UMAC, IWX_LONG_GROUP, 0), &sc->scan_cmd, size);
+
+    if(r < 0)
+    {
+        sc->scanning = false;
+        trace(sc, "SCAN_REQ_UMAC of version %d is not taken (error %d)", version, -r);
+        scan_restore(sc);
+        sc->ops_busy = false;
+        return r;
+    }
+
+    trace(sc,
+          "the firmware's scan %u: SCAN_REQ_UMAC of version %d, %zu bytes, %u channels of %s%s%s, %u access points "
+          "reported, %u BSSIDs and %u short SSIDs probed for%s",
+          sc->scans, version, size, channels, sc->scan_6ghz ? "6 GHz" : "2.4 and 5 GHz",
+          p.passive_6ghz && !sc->scan_6ghz ? " with 6 GHz's 15 preferred scanning channels listened to, none being "
+                                             "enabled"
+                                           : "",
+          request->ssid_length ? ", the network joined by name" : "", ap_count,
+          sc->scan_cmd.scan_params.probe_params.bssid_num, sc->scan_cmd.scan_params.probe_params.short_ssid_num,
+          sc->scan_listener ? "; the listener taken away meanwhile" : "");
+    sc->ops_busy = false;
+    return 0;
+}
+
+/**
+ * Whether the scan goes on: 1 while it does; once it ended, the country the firmware found meanwhile asked for, its
+ * channels given to the layer, and the listener back, 0 or how it failed. A scan past SCAN_TIMEOUT is aborted.
+ */
+static int wifi_scan_status(void *context)
+{
+    iwx_softc *sc = context;
+
+    if(sc->dead)
+    {
+        sc->scanning = sc->scan_listener = false;
+        return -DOS64_E_GENERAL_FAILURE;
+    }
+
+    if(sc->ops_busy) return 1;
+
+    if(sc->scanning)
+    {
+        if(dos64k_ticks() - sc->scan_started < SCAN_TIMEOUT) return 1;
+
+        // iwx_umac_scan_abort(): no end was notified.
+        struct iwx_umac_scan_abort abort = {0};
+
+        sc->ops_busy = true;
+        trace(sc, "the firmware's scan %u: no end notified in %u ms: aborted", sc->scans, SCAN_TIMEOUT);
+        send_simple(sc, IWX_WIDE_ID(IWX_LONG_GROUP, IWX_SCAN_ABORT_UMAC), &abort, sizeof(abort), "SCAN_ABORT_UMAC");
+        sc->scanning    = false;
+        sc->scan_result = -DOS64_E_TIMED_OUT;
+        sc->ops_busy    = false;
+    }
+
+    sc->ops_busy = true;
+
+    if(sc->chub_pending) chub_update(sc);
+
+    scan_restore(sc);
+    sc->ops_busy = false;
+    return sc->scan_result;
+}
+
 /** The layer's channels of the firmware's: passive ones, and the widths each allows. */
 static void wifi_channels(iwx_softc *sc)
 {
@@ -4467,6 +4762,13 @@ static bool start_wifi(iwx_softc *sc)
     if(!sc->no_ampdu) sc->wifi.flags |= DOS64_WIFI_DEVICE_AMPDU_RX;
     sc->wifi.set_peer = wifi_set_peer;
     sc->wifi.get_rate = wifi_get_rate;
+
+    // The firmware scans for the layer, as iwx scans, unless /LAYERSCAN (D345).
+    if(sc->fw_scan)
+    {
+        sc->wifi.scan        = wifi_scan;
+        sc->wifi.scan_status = wifi_scan_status;
+    }
 
     // The firmware keeps the regulatory rules: its channels are those of the NVM, or of the country MCC_UPDATE gave.
     sc->wifi.flags |= DOS64_WIFI_DEVICE_REGULATORY;
@@ -4720,9 +5022,10 @@ int DriverEntry(const dos64_driver_info *info)
         return -DOS64_E_NOT_SUPPORTED;
     }
 
-    quiet     = has_switch(info->arguments, "Q");
-    soft_ccmp = has_switch(info->arguments, "SOFTCCMP");
-    no_ampdu  = has_switch(info->arguments, "NOAMPDU");
+    quiet      = has_switch(info->arguments, "Q");
+    soft_ccmp  = has_switch(info->arguments, "SOFTCCMP");
+    no_ampdu   = has_switch(info->arguments, "NOAMPDU");
+    layer_scan = has_switch(info->arguments, "LAYERSCAN");
 
     unsigned       count = 0, found = 0;
     dos64_pci_info pci;

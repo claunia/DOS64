@@ -698,6 +698,8 @@ extern "C"
     /** A packet's command code, its group in the high byte, as iwx_rx_pkt() makes it. */
     uint32_t iwx_packet_code(const struct iwx_rx_packet *packet);
 
+#define IWX_BAND_UNKNOWN 0xFF  ///< iwx_rx_frame's band: the descriptor does not tell it.
+
     /** An 802.11 frame received: where it starts in the buffer, and what the device told of it. */
     typedef struct
     {
@@ -705,12 +707,13 @@ extern "C"
         uint32_t       length;
         int            signal;  ///< dBm.
         uint8_t        channel;
-        uint32_t       rate_n_flags;
-        uint32_t       status;      ///< IWX_RX_MPDU_RES_STATUS_*: the CRC, the decryption.
-        uint32_t       rx_time;     ///< The device's time, in microseconds, at which it began.
-        uint8_t        mac_flags1;  ///< IWX_RX_MPDU_MFLG1_*: the MIC and CRC's length the firmware tells.
-        uint8_t        mac_flags2;  ///< IWX_RX_MPDU_MFLG2_*: a subframe of an A-MSDU the firmware took apart.
-        uint8_t        amsdu_info;  ///< IWX_RX_MPDU_AMSDU_*: that subframe's index, and whether it is the last.
+        uint8_t  band;  ///< Its band, IWX_PHY_BAND_*, as the AX210's descriptor tells it; IWX_BAND_UNKNOWN before.
+        uint32_t rate_n_flags;
+        uint32_t status;      ///< IWX_RX_MPDU_RES_STATUS_*: the CRC, the decryption.
+        uint32_t rx_time;     ///< The device's time, in microseconds, at which it began.
+        uint8_t  mac_flags1;  ///< IWX_RX_MPDU_MFLG1_*: the MIC and CRC's length the firmware tells.
+        uint8_t  mac_flags2;  ///< IWX_RX_MPDU_MFLG2_*: a subframe of an A-MSDU the firmware took apart.
+        uint8_t  amsdu_info;  ///< IWX_RX_MPDU_AMSDU_*: that subframe's index, and whether it is the last.
     } iwx_rx_frame;
 
     /**
@@ -784,7 +787,8 @@ extern "C"
         unsigned subframes;  ///< Those in it,
         unsigned whole;      ///< and of them, those that came with their subframe header.
         int      signal;     ///< The first one's signal,
-        uint8_t  channel;    ///< and channel.
+        uint8_t  channel;    ///< channel
+        uint8_t  band;       ///< and band.
     } iwx_amsdu;
 
     /**

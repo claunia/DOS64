@@ -5,27 +5,29 @@ IWX.SYS takes Intel's Wi-Fi 6 AX200 (8086:2723) and Wi-Fi 6E AX210
 AX201 and AX211, which are built into Intel's processors' chipsets.
 
 Each card brought up becomes a Wi-Fi device of DOS64's, named WLAN0, WLAN1
-and on, which DOS64 itself drives: it scans the channels of 2.4 GHz and
-5 GHz, and the AX210's of 6 GHz, for the networks in range, sending a
-probe request on each channel that allows one, and keeps the networks
-heard, with their name, address, channel, signal and security, for
-programs to list. At 6 GHz it sends probe requests only on the 15
-preferred scanning channels, 5, 21, 37 and so on to 229, and listens on
-the others; the 2.4 and 5 GHz access points that name their 6 GHz
-neighbours tell it where to ask too. It scans once as the driver loads,
+and on. Its microcode scans by itself for the networks in range when DOS64
+asks: the channels of 2.4 GHz and 5 GHz, then the AX210's of 6 GHz,
+sending a probe request on each channel that allows one; DOS64 keeps the
+networks heard, with their name, address, channel, signal and security,
+for programs to list. At 6 GHz the card asks on the 15 preferred scanning
+channels, 5, 21, 37 and so on to 229, and on the channels of the 6 GHz
+access points that 2.4 and 5 GHz ones name as their neighbours, for them;
+it leaves the other 6 GHz channels out. It scans once as the driver loads,
 and again whenever a program asks; a scan of the three bands takes about
-16 seconds.
+5 seconds.
 
 The card's channels are those its microcode allows. The driver tells the
 microcode the country of CONFIG.SYS's COUNTRY line, but the AX210's
 microcode refuses a country given that way: it learns its country from
-the access points it hears, in scans of its own, which the driver does
-not run yet. Until it has one, it keeps the rules every country allows,
-with 13 channels at 2.4 GHz, 25 at 5 GHz and none at 6 GHz, so the AX210
-does not use 6 GHz yet. When the microcode finds a country
-by itself, the driver asks for its rules and takes the channels they open,
-6 GHz's among them where the country has them, as in Spain and the rest of
-Europe from 5945 to 6425 MHz; the next scan uses them.
+the Country elements of the access points it hears in its scans. Until it
+has one, it keeps the rules every country allows, with 13 channels at
+2.4 GHz, 25 at 5 GHz and none at 6 GHz; meanwhile the first scans after
+the microcode starts listen on 6 GHz's preferred scanning channels too,
+sending nothing there. Once the microcode finds a country by itself, the
+driver asks for its rules and takes the channels they open, 6 GHz's among
+them where the country has them, as in Europe from 5945 to 6425 MHz; the
+scan then goes through them. A country the access points name is the one
+used, even when COUNTRY names another.
 
 A card joins an open network, or a WPA2-Personal or WPA3-Personal one with
 its passphrase; a network that takes both WPA2 and WPA3 is joined with
@@ -56,7 +58,7 @@ save are joined by themselves as the card is added: see <NET.CFG>.
 
 Syntax (in CONFIG.SYS, or after DEVLOAD):
 
-  DEVICE=[drive:][path]IWX.SYS [/Q] [/SOFTCCMP] [/NOAMPDU]
+  DEVICE=[drive:][path]IWX.SYS [/Q] [/SOFTCCMP] [/NOAMPDU] [/LAYERSCAN]
 
   /Q         Does not announce the driver nor the cards; they still go in
              the system's log.
@@ -64,6 +66,9 @@ Syntax (in CONFIG.SYS, or after DEVLOAD):
              card no key: see the notes.
   /NOAMPDU   Declines the access point's aggregated frames, A-MPDUs, which
              it then sends one at a time: see the notes.
+  /LAYERSCAN Leaves the scans to DOS64, which tunes the card to each
+             channel in turn, rather than to the card's microcode. The
+             microcode then learns no country, and the card has no 6 GHz.
 .page Notes
 For each card, the driver tells its model, its hardware revision and its
 radio. It then loads the card's microcode, which the card starts itself,
@@ -80,17 +85,19 @@ driver names the file it looks for.
 
 Each step of the set-up goes in the system's log, with the registers and
 the microcode's answers that tell how it went, the first frames received
-and the first frames sent. Each scan goes there too: on each channel,
-whether the probe request went out and what was heard, then every network
-found. So do the country told to the card, the microcode's answer and the
-channels it then allows, band by band, with the widest channel each may
-be in; the 6 GHz access points 2.4 and 5 GHz ones name; and each join: the
-card's settings for the network, its 802.11n and 802.11ax capabilities and
-the access point's, the channel's width, the speeds the card may choose
-among, the access point's answers, the first frames sent with how many
-tries they took, the first data frames received, and each speed the card
-changes to, with its HE-MCS, streams and guard interval. Every 10 seconds
-on a network, for its first 10 minutes, it tells the card's interrupts,
+and the first frames sent. Each scan goes there too: the scan asked of
+the microcode, its end and what it heard, then every network found; with
+/LAYERSCAN, on each channel, whether the probe request went out and what
+was heard. So do the country told to the card, the microcode's answer and
+the countries it finds by itself, the channels it then allows, band by
+band, with the widest channel each may be in; the 6 GHz access points 2.4
+and 5 GHz ones name; and each join: the card's settings for the network,
+its 802.11n and 802.11ax capabilities and the access point's, the
+channel's width, the speeds the card may choose among, the access point's
+answers, the first frames sent with how many tries they took, the first
+data frames received, and each speed the card changes to, with its
+HE-MCS, streams and guard interval. Every 10 seconds on a network, for its
+first 10 minutes, it tells the card's interrupts,
 the frames received after one and those the driver found by itself every
 20 ms, how long the frames sent waited for the card's answer, those that
 did not go, and the data frames received.
@@ -123,7 +130,7 @@ an access point whose aggregated frames are lost.
 
 The driver is ported from OpenBSD's iwx driver, its 6 GHz and 802.11ax
 written from the 802.11ax standard. The aggregation of the frames the card
-sends, its own scan and its power saving are to come.
+sends and its power saving are to come.
 
 Related: <NETDRIVERS>, <RTL8XXXU.SYS>, <INSTALLHW>, <DEVICE>, <DEVLOAD>
 .page Examples

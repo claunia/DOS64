@@ -160,9 +160,11 @@ bool iwx_parse_mpdu(uint8_t *payload, size_t maxlen, bool gen3, iwx_rx_frame *f)
 
     if(gen3)
     {
-        energy_a        = desc.v3.energy_a;
-        energy_b        = desc.v3.energy_b;
-        f->channel      = desc.v3.channel;
+        energy_a   = desc.v3.energy_a;
+        energy_b   = desc.v3.energy_b;
+        f->channel = desc.v3.channel;
+        f->band =
+            (uint8_t)((desc.mac_phy_idx & IWX_RX_MPDU_MAC_PHY_BAND_BAND_MASK) >> IWX_RX_MPDU_MAC_PHY_BAND_BAND_SHIFT);
         f->rate_n_flags = desc.v3.rate_n_flags;
         f->rx_time      = desc.v3.gp2_on_air_rise;
     }
@@ -171,6 +173,7 @@ bool iwx_parse_mpdu(uint8_t *payload, size_t maxlen, bool gen3, iwx_rx_frame *f)
         energy_a        = desc.v1.energy_a;
         energy_b        = desc.v1.energy_b;
         f->channel      = desc.v1.channel;
+        f->band         = IWX_BAND_UNKNOWN;
         f->rate_n_flags = desc.v1.rate_n_flags;
         f->rx_time      = desc.v1.gp2_on_air_rise;
     }
