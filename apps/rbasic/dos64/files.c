@@ -353,7 +353,7 @@ static void take_screen(rbd_host *h)
     }
 }
 
-static int shell(void *ctx, const char *command)
+static int shell(void *ctx, const char *command, const char *environment)
 {
     rbd_host   *h       = ctx;
     const char *comspec = getenv("COMSPEC");
@@ -369,7 +369,8 @@ static int shell(void *ctx, const char *command)
     // The command starts on the program's screen, and a new mode it sets is set again for the program.
     rbd_show(h);
 
-    int64_t r = dos64_exec(comspec && comspec[0] ? comspec : "C:\\COMMAND.COM", line, NULL, 0);
+    // The command inherits the program's environment, as ENVIRON left it.
+    int64_t r = dos64_exec(comspec && comspec[0] ? comspec : "C:\\COMMAND.COM", line, environment, 0);
 
     free(line);
     take_screen(h);

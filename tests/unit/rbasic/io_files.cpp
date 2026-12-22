@@ -496,6 +496,22 @@ TEST_F(RbasicIo, ShellRunsItsCommand)
     EXPECT_EQ(rbio_shell(&h.io, &cmd), RB_OK);
     EXPECT_EQ(rbio_shell(&h.io, &none), RB_OK);
     EXPECT_EQ(h.shell_commands, (std::vector<std::string>{"DIR /W", ""}));
+    EXPECT_EQ(h.shell_environments[0], std::vector<std::string>{});
+}
+
+TEST_F(RbasicIo, ShellGivesTheEnvironmentEnvironLeft)
+{
+    /* QBasic 1.1 (qbasic/SHELLENV.BAS): ENVIRON's changes, a value changed, one removed, one added, reach SET. */
+    const char *start[] = {"COMSPEC=C:\\COMMAND.COM", "RBFIX=0123456789", "RBPAD=0123456789", nullptr};
+    ASSERT_EQ(rbio_env_init(&h.io, start), RB_OK);
+    rbrt_str fix = h.str("RBFIX=hello"), pad = h.str("RBPAD="), add = h.str("RBNEW=abc"), set = h.str("SET");
+    ASSERT_EQ(rbio_environ(&h.io, &fix), RB_OK);
+    ASSERT_EQ(rbio_environ(&h.io, &pad), RB_OK);
+    ASSERT_EQ(rbio_environ(&h.io, &add), RB_OK);
+    EXPECT_EQ(rbio_shell(&h.io, &set), RB_OK);
+    ASSERT_EQ(h.shell_environments.size(), 1u);
+    EXPECT_EQ(h.shell_environments[0],
+              (std::vector<std::string>{"COMSPEC=C:\\COMMAND.COM", "RBFIX=hello", "RBNEW=abc"}));
 }
 
 TEST_F(RbasicIo, Environment)

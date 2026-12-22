@@ -76,30 +76,31 @@ extern "C"
     /** A serial port's settings: the options of OPEN "COMn:", once checked. */
     typedef struct
     {
-        uint32_t speed;        ///< Bits per second.
-        char     parity;       ///< 'N', 'E', 'O', 'S' or 'M'.
-        uint8_t  data;         ///< Data bits, 5 to 8.
-        uint8_t  stop;         ///< Stop bits: 1 or 2.
-        bool     rs;           ///< RS: do not raise RTS.
-        bool     lf;           ///< LF: send a line feed after each carriage return.
-        bool     asc;          ///< ASC: text, ^Z ends input, tabs expanded.
-        bool     bin;          ///< BIN: binary, the default.
-        uint32_t cs;           ///< CS: how long to wait for CTS, in milliseconds (1000 unless given).
-        uint32_t ds;           ///< DS: how long to wait for DSR, in milliseconds (1000 unless given).
-        uint32_t cd;           ///< CD: how long to wait for DCD, in milliseconds (0 unless given).
-        uint32_t op;           ///< OP: how long OPEN waits for the lines, in milliseconds (0: ten times the longest).
-        uint32_t rb;           ///< RB: the size of the receive buffer, in bytes (512 unless given).
-        uint32_t tb;           ///< TB: the size of the transmit buffer, in bytes (512 unless given).
+        uint32_t speed;   ///< Bits per second.
+        char     parity;  ///< 'N', 'E', 'O', 'S' or 'M'.
+        uint8_t  data;    ///< Data bits, 5 to 8.
+        uint8_t  stop;    ///< Stop bits: 1 or 2.
+        bool     rs;      ///< RS: do not raise RTS.
+        bool     lf;      ///< LF: send a line feed after each carriage return.
+        bool     asc;     ///< ASC: text, ^Z ends input, tabs expanded.
+        bool     bin;     ///< BIN: binary, the default.
+        uint32_t cs;      ///< CS: how long to wait for CTS, in milliseconds (1000 unless given).
+        uint32_t ds;      ///< DS: how long to wait for DSR, in milliseconds (1000 unless given).
+        uint32_t cd;      ///< CD: how long to wait for DCD, in milliseconds (0 unless given).
+        uint32_t op;      ///< OP: how long OPEN waits for the lines, in milliseconds (0: ten times the longest).
+        uint32_t rb;      ///< RB: the size of the receive buffer, in bytes (512 unless given).
+        uint32_t tb;      ///< TB: the size of the transmit buffer, in bytes (512 unless given).
     } rbio_com_options;
 
-    /** The callbacks, and the context each of them is given. A NULL callback fails with Advanced feature unavailable. */
+    /** The callbacks, and the context each of them is given. A NULL callback fails with Advanced feature unavailable.
+     */
     typedef struct
     {
         /* Files */
 
         /**
-         * Opens a file: @p access is RBIO_ACCESS_*, @p create what to do whether it exists, @p share what others may do.
-         * A directory is RB_ERR_PATH_FILE_ACCESS, as is a read-only file opened for writing.
+         * Opens a file: @p access is RBIO_ACCESS_*, @p create what to do whether it exists, @p share what others may
+         * do. A directory is RB_ERR_PATH_FILE_ACCESS, as is a read-only file opened for writing.
          */
         int (*open)(void *ctx, const char *path, unsigned access, rbio_create create, rbio_share share, void **handle);
         int (*close)(void *ctx, void *handle);
@@ -140,8 +141,11 @@ extern "C"
 
         /* The program's surroundings */
 
-        /** SHELL: runs a command, or the command interpreter itself when @p command is empty. */
-        int (*shell)(void *ctx, const char *command);
+        /**
+         * SHELL: runs a command, or the command interpreter itself when @p command is empty, with @p environment, the
+         * program's as ENVIRON left it: NAME=value strings each ending with a zero byte, then an empty one.
+         */
+        int (*shell)(void *ctx, const char *command, const char *environment);
 
         /* Devices */
 

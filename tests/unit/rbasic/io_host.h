@@ -58,14 +58,15 @@ public:
     std::string           cwd;   ///< The current directory, from the root, without separators at its ends.
     uint64_t              free_bytes = 123456789;
 
-    std::string              screen;    ///< What SCRN: wrote.
-    std::string              console;   ///< What CONS: wrote.
-    std::string              printer;   ///< What LPTn: wrote.
-    std::string              com_sent;  ///< What COMn: sent.
-    std::deque<uint8_t>      keys;      ///< What KYBD: reads.
-    std::deque<uint8_t>      com_in;    ///< What COMn: receives.
-    rbio_com_options         com_options{};
-    std::vector<std::string> shell_commands;  ///< What SHELL ran.
+    std::string                           screen;    ///< What SCRN: wrote.
+    std::string                           console;   ///< What CONS: wrote.
+    std::string                           printer;   ///< What LPTn: wrote.
+    std::string                           com_sent;  ///< What COMn: sent.
+    std::deque<uint8_t>                   keys;      ///< What KYBD: reads.
+    std::deque<uint8_t>                   com_in;    ///< What COMn: receives.
+    rbio_com_options                      com_options{};
+    std::vector<std::string>              shell_commands;      ///< What SHELL ran.
+    std::vector<std::vector<std::string>> shell_environments;  ///< The environment each command was given.
 
     /** Writes a file of the drive, by its DOS name. */
     void                  write_file(const std::string &name, const std::string &data);

@@ -29,6 +29,7 @@
 
 #include <ctype.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define PATH_MAX_LEN 1024
@@ -77,7 +78,7 @@ int rbio_kill(rbio *io, const rbrt_str *pattern)
             {
                 memcpy(file, path, dir);
                 strcpy(file + dir, e.name);
-                err = is_open(io, file) ? RB_ERR_FILE_ALREADY_OPEN : h->remove(io->ctx, file);
+                err    = is_open(io, file) ? RB_ERR_FILE_ALREADY_OPEN : h->remove(io->ctx, file);
                 killed = true;
             }
             if(err) break;
@@ -119,7 +120,8 @@ int rbio_rmdir(rbio *io, const rbrt_str *path) { return directory(io, path, io->
 
 int rbio_chdir(rbio *io, const rbrt_str *path) { return directory(io, path, io->host->chdir); }
 
-static void put(const rbrt_sink *out, const char *text, size_t len) { out->write(out->context, (const uint8_t *)text, len); }
+static void put(const rbrt_sink *out, const char *text, size_t len)
+{ out->write(out->context, (const uint8_t *)text, len); }
 
 /** An entry as FILES shows it: NAME    .EXT, or a name without a period in 12 columns, then <DIR> or blanks. */
 static size_t entry_text(const rbio_dirent *e, char *text, size_t size)
@@ -198,5 +200,19 @@ int rbio_shell(rbio *io, const rbrt_str *command)
     int  err = rbio_cstr(command, cmd, sizeof(cmd));
     if(err) return err == RB_ERR_BAD_FILE_NAME ? RB_ERR_ILLEGAL_FUNCTION_CALL : err;
     if(io->host->shell == NULL) return RB_ERR_ADVANCED_FEATURE;
-    return io->host->shell(io->ctx, cmd);
+    /* The command inherits the environment as ENVIRON left it, as on QBasic. */
+    size_t size = 1;
+    for(size_t i = 0; i < io->nenv; i++) size += io->env[i].len + 1;
+    char *env = malloc(size), *p = env;
+    if(env == NULL) return RB_ERR_OUT_OF_MEMORY;
+    for(size_t i = 0; i < io->nenv; i++)
+    {
+        memcpy(p, io->env[i].text, io->env[i].len);
+        p += io->env[i].len;
+        *p++ = 0;
+    }
+    *p  = 0;
+    err = io->host->shell(io->ctx, cmd, env);
+    free(env);
+    return err;
 }

@@ -340,9 +340,12 @@ int find_next_cb(void *, void *search, rbio_dirent *entry)
 
 void find_close_cb(void *, void *search) { delete static_cast<Search *>(search); }
 
-int shell_cb(void *ctx, const char *command)
+int shell_cb(void *ctx, const char *command, const char *environment)
 {
     self(ctx)->shell_commands.push_back(command);
+    std::vector<std::string> env;
+    for(const char *e = environment; *e; e += strlen(e) + 1) env.push_back(e);
+    self(ctx)->shell_environments.push_back(env);
     return RB_OK;
 }
 
