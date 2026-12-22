@@ -8048,3 +8048,76 @@ drive C". With 30 seconds by the HPET the same copies ended well, the writes tak
 2500 bytes a second a write timed out after 30 seconds, the port was reset and the second try ended it; at 1000
 bytes a second all three tries timed out, DOS asked Abort, Retry, Ignore, Fail, and Retry, with the throttle lifted,
 finished the copies on the same port. Every copy compared equal to its source, and `fsck.fat` found the disk clean.
+
+### D342: IWX.SYS after the AX210's 802.11ax run: 6 GHz's channels, a busy secondary channel, and ADDBA requests kept
+
+2026-12-22. The AX210, in its own computer and booted from a flash drive with `COUNTRY=034`, joined the WPA2/WPA3
+router's 5 GHz network on channel 44, 80 MHz wide, with 802.11ax and WPA3, CCMP in the firmware (D313): SAE, the
+4-way handshake, DHCP, pings and 16 MB each way with `WGET`, 21.9 Mbit/s down and 7.9 up, the firmware's rate
+scaling at HE-MCS 9 on two streams, 960.8 Mbit/s. Three things failed, each found in the kernel's log of the run.
+
+**6 GHz was never scanned.** The 6 GHz access point of the network, on channel 85, was known only from the 2.4 and
+5 GHz beacons' neighbour reports; the join scanned 38 channels, of 2.4 and 5 GHz alone, and did not find it. The
+AX210's device entries never set `uhb`, which OpenBSD's iwx sets (`sc_uhb_supported`) for the discrete AX210, so the
+NVM's and MCC_UPDATE's channel profiles were cut at 5 GHz and the HE 6 GHz Band Capabilities left 0, which the
+association showed as "6 GHz band capabilities 0000". Both entries, Ty's and So's, now set it, which the unit tests
+check. Whether the firmware opens Spain's 6 GHz channels for the country, and lets the station send on them, is what
+the next run tells: the log has the channels by band after MCC_UPDATE. `WIFITEST JOIN` of a band named that access
+point with -128 dBm, `DOS64_WIFI_NO_SIGNAL`; it says now that a neighbour reported it and it is not heard yet, and
+`NET SCAN` shows ? for its security, which only its own beacons tell, rather than Open.
+
+**2.4 GHz's 40 MHz stalled.** On channel 1 with the secondary channel above, after SAE and the association, the PHY
+context of 40 MHz, ADD_STA of an HE node of 40 MHz and TLC_MNG_CONFIG of width 1 were taken, and from then no frame
+sent had a TX response: the access point sent message 1 of the 4-way handshake again and deauthenticated the station
+with reason 7. Before it, the firmware sent notification 5F4, which `iwxreg.h` does not have and iwlwifi's firmware
+API headers do: MONITOR_NOTIF of the data path group (`fw/api/datapath.h`, GPL-2.0 OR BSD-3-Clause, taken under
+BSD-3-Clause as D306 took its HE station context), of type `IWL_DP_MON_NOTIF_TYPE_EXT_CCA`, the clear channel
+assessment of the extension channel: the secondary 20 MHz, channel 5, under a neighbour's network on channel 6, was
+busy, and the firmware sent nothing at 40 MHz. The headers only name the notification; what to do is IWX.SYS's:
+
+- MONITOR_NOTIF of that type, on a station of 40 MHz at 2.4 GHz, takes it to its primary channel's 20 MHz as D312
+  does for a refused PHY context: the frames stuck in the queue flushed (the layer sends again what it must, the
+  access point repeating message 1), the PHY context, ADD_STA, the MAC context and TLC_MNG_CONFIG of 20 MHz, and the
+  access point told with a Notify Channel Width frame. The commands are deferred: the notification comes while the
+  receive ring is read.
+- A queue whose frames have no TX response for 500 ms is a stall, logged with its frames and width, and its end too.
+  On 40 MHz at 2.4 GHz it does the same, should the notification not come. At 5 and 6 GHz it is only logged: no
+  neighbour shares a secondary channel there so often, and 80 MHz worked.
+- Once either happened, later joins keep to 20 MHz at 2.4 GHz, told to the access point the same way, until the driver
+  is loaded again: a busy secondary channel stays busy.
+
+**Pings of 100 ms, and 22 Mbit/s at 960.** The router answered pings in 1 or 2 ms, or 103 to 310 ms, and TCP's round
+trip under load was 80 ms. Power saving was ruled out: POWER_TABLE and MAC_PM_POWER_TABLE of flags 0 are OpenBSD's
+`iwx_set_pslevel()` at level 0, constantly awake, and the replies were not tied to the beacons' 102.4 ms, the pings
+being 1000 ms apart. What the log showed instead: right after the keys, the access point sent the station protected
+action frames of 52 bytes, 24 of them before the log's limit of management frames shown, by their length an ADDBA
+request with its ADDBA Extension element and the MIC, and the firmware decrypted each (RX_MPDU status 7A5F, MIC OK,
+the descriptor's flags 40 telling 8 bytes of MIC left), so IWX.SYS dropped each, as D298's contract wanted: the
+layer took every protected management frame for encrypted. The layer saw none ("Block Ack sessions declined 0"),
+the access point never had its answer, kept asking, and sent its frames one at a time. The hypothesis: an access
+point that holds a TID's frames while its ADDBA request waits for an answer gives such delays, and frames one at a
+time such throughput. The same loss took any SA Query request and protected deauthentication the access point sent.
+So:
+
+- `dos64_wifi_device`'s flags gain `DOS64_WIFI_DEVICE_MGMT_DECRYPT` (80h), ABI 15 not grown: a device whose pairwise
+  key decrypts the protected management frames to the station too hands them on as its data frames, CCMP header kept
+  and MIC taken off, and drops those it did not decrypt or whose MIC is wrong; the layer then checks only their packet
+  number against the management frames' own. A device without the flag is as D298 says. IWX.SYS sets it unless
+  `/SOFTCCMP`, takes off the MIC its descriptor tells, and logs each frame's category and action.
+- IWX.SYS takes the access point's Block Ack sessions, `DOS64_WIFI_DEVICE_AMPDU_RX` without `REORDER`, as OpenBSD's
+  `iwx_sta_rx_agg()` sets them up: RX_BAID_ALLOCATION_CONFIG on a firmware of BAID_ML_SUPPORT, ADD_STA's immediate
+  Block Ack otherwise, the answer's BAID kept. The firmware acknowledges the A-MPDUs and hands their frames on as they
+  come; the layer puts them in order (D309). A BAR_FRAME_RELEASE notification, the access point's Block Ack Request
+  the firmware answered, goes to the layer as that request, a compressed BAR of 20 bytes, which moves its window, as
+  iwx releases its frames on it. `/NOAMPDU` declines every session, for comparing on the card.
+- Every 10 seconds on a network, for ten minutes, the log tells the interrupts, the receive buffers drained after one
+  and those the 20 ms tick found, which would be all were interrupts lost, and the TX responses' average and longest
+  latency: the device's side of a slow ping, told from the network's.
+
+A-MPDUs sent, which need a queue for each TID and the firmware's aggregation, are left for a task of their own: the
+upload's 7.9 Mbit/s is single frames from the management TID's queue.
+
+**What the next run must tell:** the channels by band after MCC_UPDATE of "ES", 6 GHz's among them, and the join at
+6 GHz; at 2.4 GHz the notification, or the stall, and the 4-way handshake going on at 20 MHz; at 5 GHz the access
+point's ADDBA request logged and accepted with a BAID, the pings without their 100 ms, and the downloads' speed with
+and without `/NOAMPDU`.

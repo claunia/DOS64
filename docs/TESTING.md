@@ -466,6 +466,28 @@ same network, which moves the figures from run to run.
   six runs the station lost the access point while idle, its beacons not heard for 2 seconds, with the declined
   sessions of before too: other adapters were sending on the channel.
 
+**2026-12-22: the AX210 at 802.11ax** (D342). The AX210 in its own computer, booted from a flash drive with
+`COUNTRY=034`, `IWX.SYS` with CCMP in its firmware, joined the router's network at each band with `WIFITEST JOIN`,
+pinged the router and `www.google.com`, and moved 16 MB each way with `WGET` against the HTTP timer on the host; the
+last 64 KiB of the kernel's log came back on the drive. The passphrase was in no log.
+
+| Joined                                     | Result                                               | Down | Up
+|--------------------------------------------|------------------------------------------------------|------|-----
+| 5 GHz, channel 44, 80 MHz, 802.11ax, WPA3  | joined, DHCP, HE-MCS 9 on two streams, 960.8 Mbit/s  | 21.9 | 7.9
+| 6 GHz, channel 85 (by a neighbour report)  | not found: the scan had no 6 GHz channel             |      |
+| 2.4 GHz, channel 1, 40 MHz, 802.11ax, WPA3 | associated, then nothing sent: deauthenticated (7)   |      |
+
+The speeds are in Mbit/s.
+
+- **At 5 GHz:** the first 802.11ax connection of DOS64: SAE with hash-to-element, management frames protected, the PHY
+  context of 80 MHz centred on channel 42, STA_HE_CTXT_CMD taken, the firmware's rate scaling from HE-MCS 3 to 11;
+  27,413 frames encrypted and 32,535 decrypted by the firmware, 32,337 A-MSDUs put together again. Pings to the router
+  took 1 to 2 ms or 103 to 310 ms, 97 ms on average; the host's `TCP_INFO` had a round trip of 80 ms under load.
+- **What the log told:** the 6 GHz channels were never read (the device entries lacked iwx's `uhb`); at 2.4 GHz the
+  firmware's notification 5F4, the extension channel's CCA, before the deauthentication, the secondary channel
+  under a neighbour's channel 6; at 5 GHz the access point's protected ADDBA requests, decrypted by the firmware and
+  dropped by the driver, never answered. D342 fixes the three; the next run is to tell.
+
 **2026-12-21: protection in `RTL8XXXU.SYS`** (D310). The same TL-WN725N on the same network, whose beacons have an
 ERP element of 04h, Barker_Preamble_Mode alone, and an HT Operation of 20 MHz protection: the driver's log told
 `protection: HT protection 2, ERP protection not asked for, long preamble: HT frames after RTS and CTS, OFDM frames
