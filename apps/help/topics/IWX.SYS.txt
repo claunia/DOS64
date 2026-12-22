@@ -48,7 +48,9 @@ GHz, where a 40 MHz channel shares its second half with the neighbours'
 networks, the card goes back to 20 MHz and tells the access point when its
 microcode finds that half busy, or when its frames stop going out for half
 a second; it then keeps to 20 MHz at 2.4 GHz until the driver is loaded
-again. The system's log tells why.
+again. At 5 and 6 GHz, when its microcode finds the rest of a wider
+channel busy, the card sends on its first 20 MHz alone from then on, and
+still receives on the whole channel. The system's log tells why.
 Either way the card chooses the fastest speed that gets through, and
 changes it as the signal does; WIFITEST JOIN shows the speed it sends at
 once joined. Once joined, the card is a network interface like a network

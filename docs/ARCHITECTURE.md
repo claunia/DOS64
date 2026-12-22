@@ -8777,3 +8777,9 @@ HDMI, without a display, was left out. Whether the sound is heard is the user's 
 - **2.4 GHz's way back to 20 MHz** flushed the station's queue as it began (D342), after the stall had ended in a run:
   the 4-way handshake's message 4, queued meanwhile, went with it, and the access point disassociated the station. The
   frames queued are now given 200 ms to go first; only those still stuck are flushed.
+- **6 GHz's secondary channel busy.** The 6 GHz joins of these runs, on 160 MHz, stopped at the 4-way handshake's
+  message 2: no TX response, and the firmware's MONITOR_NOTIF told the extension channel's CCA busy, as D342 saw at
+  2.4 GHz, until the access point deauthenticated the station (reason 7). D345's join there had gone. At 5 and 6 GHz
+  the station now sends on its primary channel's 20 MHz from then on, ADD_STA and TLC_MNG_CONFIG of 20 MHz with its
+  PHY context left as it is, so that it still receives on the whole channel and the access point needs no telling, on
+  that notification or on a stall of its queue there; the frames stuck are flushed after their moment.

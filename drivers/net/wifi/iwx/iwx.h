@@ -401,14 +401,17 @@ extern "C"
     bool iwx_bss_narrow(iwx_bss *bss, unsigned mhz);
 
 /// What a MONITOR_NOTIF asks of the station (D342).
-#define IWX_MONITOR_IGNORE 0  ///< Nothing: another type, or a station already of 20 MHz, or not at 2.4 GHz.
+#define IWX_MONITOR_IGNORE 0  ///< Nothing: another type, or a station already of 20 MHz.
 #define IWX_MONITOR_NARROW 1  ///< The extension channel is busy at 2.4 GHz: the station goes to its 20 MHz.
+#define IWX_MONITOR_NARROW_TX \
+    2  ///< It is busy at 5 or 6 GHz: the station sends on its primary 20 MHz, and still receives on the whole channel
+       ///< (D355).
 
     /**
      * What the MONITOR_NOTIF of @p length bytes at @p payload asks of a station on @p mhz, @p width MHz wide:
      * IWX_MONITOR_*, or -1 when it is too short; its type in @p type. The firmware tells the extension channel's clear
-     * channel assessment busy, and its frames on 40 MHz at 2.4 GHz stop going, where neighbours on the secondary
-     * channel take the air.
+     * channel assessment busy, and its frames wider than 20 MHz stop going, where neighbours on a secondary channel
+     * take the air: at 2.4 GHz on 40 MHz, and at 6 GHz on 160 MHz in runs on the card.
      */
     int iwx_monitor_action(const void *payload, size_t length, unsigned mhz, unsigned width, uint32_t *type);
 

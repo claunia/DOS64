@@ -268,10 +268,11 @@ typedef struct
     bool            width_told;  ///< The firmware refused the wider channel: the access point is to be told of 20 MHz.
     bool            narrow_24;   ///< 2.4 GHz's secondary channel was found busy: 20 MHz there from then on (D342).
     bool            narrow_pending;  ///< The station is to go to 20 MHz, once the contexts are free.
-    uint64_t        tx_since;        ///< The last TX response, or the first frame queued after none: the stall watch's.
-    bool            tx_stall_shown;  ///< The stall going on was logged.
-    unsigned        tx_stalls;       ///< Stalls of the queue, each logged.
-    iwx_rate        rate;            ///< The data frames' rate, as the rate scaling last told it; kbps 0 for none yet.
+    bool     tx_narrow;       ///< At 5 or 6 GHz, a secondary channel busy: it sends on 20 MHz, receives on all (D355).
+    uint64_t tx_since;        ///< The last TX response, or the first frame queued after none: the stall watch's.
+    bool     tx_stall_shown;  ///< The stall going on was logged.
+    unsigned tx_stalls;       ///< Stalls of the queue, each logged.
+    iwx_rate rate;            ///< The data frames' rate, as the rate scaling last told it; kbps 0 for none yet.
 
     // CCMP in the firmware (D313): the keys the layer was told it took, and those it has.
     iwx_keys  keys;
@@ -2131,11 +2132,15 @@ static void notification(iwx_softc *sc, struct iwx_rx_packet *pkt, uint32_t code
                       type == IWX_DP_MON_NOTIF_TYPE_EXT_CCA
                           ? " (the extension channel's clear channel assessment: the secondary channel is busy)"
                           : "",
-                      sc->chan.mhz, sc->chan.width, action == IWX_MONITOR_NARROW ? ": the station goes to 20 MHz" : "");
+                      sc->chan.mhz, sc->chan.width,
+                      action == IWX_MONITOR_NARROW      ? ": the station goes to 20 MHz"
+                      : action == IWX_MONITOR_NARROW_TX ? ": the station sends on 20 MHz"
+                                                        : "");
 
-            if(action == IWX_MONITOR_NARROW && sta)
+            if((action == IWX_MONITOR_NARROW || (action == IWX_MONITOR_NARROW_TX && !sc->tx_narrow)) && sta)
             {
-                sc->narrow_24      = true;
+                if(action == IWX_MONITOR_NARROW) sc->narrow_24 = true;
+
                 sc->narrow_pending = true;
 
                 if(!dos64k_defer(run_work, sc)) trace(sc, "station: not queued: done at the next frame sent");
@@ -2884,7 +2889,7 @@ static bool restart(iwx_softc *sc)
     sc->cmd_done               = false;
     sc->mode                   = MODE_NONE;
     sc->assoc_pending = sc->associated = sc->rate_scaling = sc->peer_pending = sc->peer_known = false;
-    sc->te_active = sc->width_told = sc->narrow_pending = sc->tx_stall_shown = false;
+    sc->te_active = sc->width_told = sc->narrow_pending = sc->tx_stall_shown = sc->tx_narrow = false;
     sc->scanning = sc->scan_listener = false;
     sc->rx_chains                    = 1;
     sc->amsdu.length                 = 0;
@@ -3538,7 +3543,12 @@ static int configure_link(iwx_softc *sc)
         }
     }
 
-    iwx_build_ap_station(&c, sc->bss.bssid, true, &sc->bss, &sc->ht);
+    // What the station sends to: at 5 and 6 GHz, on the primary 20 MHz alone once a secondary channel was found busy.
+    iwx_bss to = sc->bss;
+
+    if(sc->tx_narrow) iwx_bss_narrow(&to, sc->chan.mhz);
+
+    iwx_build_ap_station(&c, sc->bss.bssid, true, &to, &sc->ht);
 
     struct iwx_add_sta_cmd a;
 
@@ -3624,7 +3634,7 @@ static int configure_link(iwx_softc *sc)
     // they go at the best of its legacy rates up to 24 Mbit/s.
     int version = iwx_lookup_cmd_ver(&sc->fw, IWX_DATA_PATH_GROUP, IWX_TLC_MNG_CONFIG_CMD);
 
-    if(!iwx_build_tlc(&c, version, &sc->bss, &sc->ht, &sc->vht, &sc->he))
+    if(!iwx_build_tlc(&c, version, &to, &sc->ht, &sc->vht, &sc->he))
         trace(sc, "station: no rate of the access point known: data frames at a legacy rate");
     else if((r = send_logged(sc, &c, "TLC_MNG_CONFIG")) == 0)
     {
@@ -3745,6 +3755,45 @@ static int run_station(iwx_softc *sc)
 }
 
 /**
+ * At 5 and 6 GHz a station whose frames stopped going, the firmware finding a secondary channel busy, sends on its
+ * primary channel's 20 MHz from then on, as ADD_STA and TLC_MNG_CONFIG of 20 MHz tell the firmware, and still receives
+ * on the whole channel, its PHY context left as it is: the access point needs not be told, and keeps sending as wide
+ * as it can. At 6 GHz on 160 MHz, in two runs on the card, the 4-way handshake's message 2 never went, the firmware
+ * telling the extension channel's CCA busy, and the access point deauthenticated the station (D355). The frames stuck
+ * are flushed after their moment, as at 2.4 GHz.
+ */
+static void narrow_tx(iwx_softc *sc)
+{
+    if(sc->tx_narrow) return;
+
+    wait_tx_idle(sc);
+
+    unsigned queued = queued_all(sc);
+
+    if(queued) flush_station(sc, IWX_STATION_ID);
+
+    sc->tx_narrow = true;
+
+    iwx_bss     to = sc->bss;
+    iwx_command c;
+    int         version = iwx_lookup_cmd_ver(&sc->fw, IWX_DATA_PATH_GROUP, IWX_TLC_MNG_CONFIG_CMD);
+    int         r;
+
+    iwx_bss_narrow(&to, sc->chan.mhz);
+    iwx_build_ap_station(&c, sc->bss.bssid, true, &to, &sc->ht);
+    r = send_add_sta(sc, &c, "ADD_STA narrowing what the station sends");
+
+    if(sc->rate_scaling && iwx_build_tlc(&c, version, &to, &sc->ht, &sc->vht, &sc->he))
+        r |= send_logged(sc, &c, "TLC_MNG_CONFIG narrowing the rates");
+
+    trace(sc,
+          "station: sends on the 20 MHz of %u MHz at %s from now on, its %u MHz channel's secondary busy, and receives "
+          "on "
+          "all of it; %u frames stuck flushed%s",
+          sc->chan.mhz, band_name(sc->chan.mhz), sc->chan.width, queued, r ? ", with errors" : "");
+}
+
+/**
  * The station of 40 MHz at 2.4 GHz goes to its primary channel's 20 MHz, where the firmware found the secondary channel
  * busy or the frames stopped going (D342): the frames stuck in the queue flushed, which the layer sends again as it
  * must, then the PHY context, ADD_STA, the MAC context and TLC_MNG_CONFIG of 20 MHz, and the access point told by a
@@ -3755,6 +3804,12 @@ static void narrow_station(iwx_softc *sc)
     sc->narrow_pending = false;
 
     if(sc->mode != MODE_STATION || !sc->associated || sc->chan.width <= 20) return;
+
+    if(iwx_mhz_band(sc->chan.mhz) != IWX_PHY_BAND_24)
+    {
+        narrow_tx(sc);
+        return;
+    }
 
     // The frames still going are given their moment first: the stall may have ended before this ran, and a frame
     // queued since, the 4-way handshake's message 4 in a run on the card, was flushed, which the access point answered
@@ -3826,17 +3881,23 @@ static void watch_tx(iwx_softc *sc)
     if(sc->mode != MODE_STATION || sc->dead || sc->tx_stall_shown || !iwx_tx_stalled(queued_all(sc), sc->tx_since, now))
         return;
 
-    bool narrow = sc->associated && iwx_mhz_band(sc->chan.mhz) == IWX_PHY_BAND_24 && sc->chan.width > 20;
+    bool narrow =
+        sc->associated && sc->chan.width > 20 && (iwx_mhz_band(sc->chan.mhz) == IWX_PHY_BAND_24 || !sc->tx_narrow);
+    bool both = iwx_mhz_band(sc->chan.mhz) == IWX_PHY_BAND_24;
 
     sc->tx_stall_shown = true;
     sc->tx_stalls++;
     trace(sc, "TX stalled: %u frames queued, no TX response for %llu ms, on %u MHz (%s), %u MHz wide; stall %u%s",
           queued_all(sc), (unsigned long long)(now - sc->tx_since), sc->chan.mhz, band_name(sc->chan.mhz),
-          sc->chan.width, sc->tx_stalls, narrow ? ": the station goes to 20 MHz" : "");
+          sc->chan.width, sc->tx_stalls,
+          !narrow ? ""
+          : both  ? ": the station goes to 20 MHz"
+                  : ": the station sends on 20 MHz");
 
     if(narrow)
     {
-        sc->narrow_24      = true;
+        if(both) sc->narrow_24 = true;
+
         sc->narrow_pending = true;
 
         if(!dos64k_defer(run_work, sc)) trace(sc, "station: not queued: done at the next frame sent");
@@ -3969,6 +4030,7 @@ static int stop_station(iwx_softc *sc)
     sc->peer_pending = false;
     sc->peer_known   = false;
     sc->width_told   = false;
+    sc->tx_narrow    = false;
     sc->rx_chains    = 1;
 
     // The station's keys go with it: REMOVE_STA takes them out of the firmware.

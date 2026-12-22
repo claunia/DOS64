@@ -306,10 +306,11 @@ int iwx_monitor_action(const void *payload, size_t length, unsigned mhz, unsigne
     memcpy(&n, payload, sizeof(n));
     *type = n.type;
 
-    // Only 2.4 GHz's 40 MHz has a secondary channel that neighbours of 20 MHz share so often.
-    if(n.type != IWX_DP_MON_NOTIF_TYPE_EXT_CCA || mhz >= IWX_MHZ_5GHZ || width <= 20) return IWX_MONITOR_IGNORE;
+    if(n.type != IWX_DP_MON_NOTIF_TYPE_EXT_CCA || width <= 20) return IWX_MONITOR_IGNORE;
 
-    return IWX_MONITOR_NARROW;
+    // 2.4 GHz's 40 MHz, whose secondary channel neighbours of 20 MHz share so often, is left; at 5 and 6 GHz only the
+    // station's own frames narrow (D355).
+    return mhz >= IWX_MHZ_5GHZ ? IWX_MONITOR_NARROW_TX : IWX_MONITOR_NARROW;
 }
 
 bool iwx_tx_stalled(unsigned queued, uint64_t since, uint64_t now)

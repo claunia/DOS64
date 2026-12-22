@@ -374,8 +374,9 @@ TEST(IwxHt40, TheExtensionChannelBusyAt24GhzNarrows)
 
     // Already of 20 MHz, or at 5 and 6 GHz, where the station keeps its width; another type; too short.
     EXPECT_EQ(iwx_monitor_action(ext_cca, sizeof(ext_cca), 2412, 20, &type), IWX_MONITOR_IGNORE);
-    EXPECT_EQ(iwx_monitor_action(ext_cca, sizeof(ext_cca), 5220, 80, &type), IWX_MONITOR_IGNORE);
-    EXPECT_EQ(iwx_monitor_action(ext_cca, sizeof(ext_cca), 6375, 160, &type), IWX_MONITOR_IGNORE);
+    EXPECT_EQ(iwx_monitor_action(ext_cca, sizeof(ext_cca), 5220, 80, &type), IWX_MONITOR_NARROW_TX);
+    EXPECT_EQ(iwx_monitor_action(ext_cca, sizeof(ext_cca), 6375, 160, &type), IWX_MONITOR_NARROW_TX);
+    EXPECT_EQ(iwx_monitor_action(ext_cca, sizeof(ext_cca), 6375, 20, &type), IWX_MONITOR_IGNORE);
 
     const uint8_t other[8] = {1, 0, 0, 0, 1, 0, 0, 0};
 
