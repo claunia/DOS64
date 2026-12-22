@@ -430,6 +430,8 @@ rbc_sym *rbc_new_array(rbc_ctx *c, uint32_t name, rb_type bt, uint32_t width, ui
                        const int32_t *bounds, uint32_t ndims, const rbf_node *n)
 {
     rbc_check_proc_name(c, name, n);
+    // A constant's name is not an array's, whatever its case or suffix: QBasic says so at the DIM
+    if(find_const(c, name)) rbc_fail(c, RBC_MSG_DUPLICATE_DEFINITION, n);
     bool       global;
     rbc_scope *sc = rbc_new_scope(c, &global);
     rbc_sym    ns;

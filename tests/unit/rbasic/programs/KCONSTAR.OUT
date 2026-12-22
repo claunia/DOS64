@@ -1,0 +1,2 @@
+ERROR: Duplicate definition
+AT: DIM SHARED Grass(0 TO 9) AS INTEGER

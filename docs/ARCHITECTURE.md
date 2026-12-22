@@ -7660,3 +7660,8 @@ QBasic's output compiled too, with and without `/D`.
 In SCREEN 0 the model's attribute controller follows `PALETTE` too: its 16 registers take the console's text palette,
 EGA colours 0 to 63, as QBasic sets them (qbasic/PALTEXT.BAS), so that `INP(&H3C1)` reads them back and `rbhw_rgb`
 shows them.
+
+**More faults, measured on QBasic 1.1:**
+
+- An array may not take a constant's name, whatever its case or suffix: `CONST GRASS = 2` then `DIM SHARED
+  Grass(0 TO 9)` is Duplicate definition at the `DIM`.
