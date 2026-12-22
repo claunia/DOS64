@@ -21,7 +21,7 @@ RBASIC /EXE [/D] [/MBF] [drive:][path]filename
   filename  The program, .BAS when it has no extension.
   arguments What COMMAND$ gives the program, in capitals.
 .page Notes
-RBASIC opens its editor, QBasic's: the menus (Alt or F10), a View window on
+RBASIC opens its editor, QBasic's: the menus (Alt), a View window on
 the program and the Immediate window under it. Each SUB and FUNCTION has its
 own view: F2 lists them, Shift+F2 shows the next. A line is checked when the
 cursor leaves it, its keywords put in capitals, and a syntax error is shown

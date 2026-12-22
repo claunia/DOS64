@@ -82,7 +82,8 @@ shown as Start shows it, in the editor, and no executable is made. Make EXE and 
 first whether to save the program if it changed.
 . Type the executable's name at the prompt to run it.
 
-`RBASIC /EXE` does the same from the prompt, and `/D` checks Produce Debug Code.
+Produce Debug Code is the dialog box's `/D`. When RBASIC was started with `/MBF`, the executable uses Microsoft's
+binary format as well, as `RBASIC /EXE /MBF` makes it.
 
 === Error Checking and Event Trapping
 
