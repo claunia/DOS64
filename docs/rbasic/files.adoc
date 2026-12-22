@@ -155,8 +155,8 @@ send a line feed after each carriage return. `LOC` gives the bytes waiting to be
 `ENVIRON$("PATH")` gives a variable of the program's environment, and `ENVIRON$(n)` the n-th, as `NAME=value`.
 `ENVIRON "NAME=value"` sets one for the program and for the programs it runs; a variable set to nothing goes.
 
-`COMMAND$` gives the command line the program was started with, in capitals. In RBASIC it is what follows the
-program's name after `/RUN`; in a compiled program, its own command line.
+`COMMAND$` gives the command line a compiled program was started with, in capitals; a program run in RBASIC gets an
+empty string.
 
 `SHELL` runs a command of DOS64, as typed at the prompt, and comes back when it ends; `SHELL` alone starts a command
 prompt, which `EXIT` leaves. What the command wrote on a text screen stays on the program's screen.

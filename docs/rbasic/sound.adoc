@@ -93,6 +93,10 @@ short silence after each note takes room too. A `PLAY` that has more waits for r
 waiting, and `ON PLAY(n) GOSUB` runs a subroutine when they fall below n, to give the queue more music before it runs
 out: see <<events>>.
 
+The background music plays whatever the program does, as QBasic's did: while it computes, while it waits in `SLEEP`
+or for a key in `INPUT`, and after `END`, when the program's last notes are played to their end before RBASIC says
+"Press any key to continue". `SYSTEM` and an error stop it at once.
+
 [source,basic]
 ----
 ON PLAY(3) GOSUB MoreMusic

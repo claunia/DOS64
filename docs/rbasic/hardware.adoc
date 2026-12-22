@@ -95,8 +95,9 @@ DEF SEG
 `INP` reads a port, `OUT` writes one, and `WAIT` waits until a port's bits are set. The ports a QBasic program used
 are there:
 
-* The VGA's registers: its palette, from 3C8h and 3C9h, which changes the colours shown, its sequencer and graphics
-controller, which decide how the planar modes write, and its status at 3DAh, with a vertical retrace 70 times a
+* The VGA's registers: its palette, from 3C8h and 3C9h, which changes the colours shown, its attribute controller,
+whose 16 registers at 3C0h and 3C1h hold the colours `PALETTE` gave the text screen's attributes, its sequencer and
+graphics controller, which decide how the planar modes write, and its status at 3DAh, with a vertical retrace 70 times a
 second, so that `WAIT &H3DA, 8` paces an animation.
 * The timer, at 40h to 43h, counting at 1,193,182 hertz; its channel 2 sounds through the speaker while port 61h lets
 it.

@@ -407,8 +407,9 @@ Twice (a%)     ' a% stays 10: the copy is doubled
 A parameter's type must be the argument's when it is passed by reference, or RBASIC says `Parameter type mismatch`. A
 whole array is passed with empty parentheses: `values!()`.
 
-`DECLARE` tells the program about a procedure that is written below, so that it is checked where it is called. RBASIC
-writes the `DECLARE` statements itself when it saves the program, as QBasic does.
+`DECLARE` tells the program about a procedure that is written below. RBASIC writes the `DECLARE` statements itself
+when it saves the program, as QBasic does, and checks each against its procedure before the program runs: a
+`DECLARE` that gives a `FUNCTION` another type, or a parameter another type, is an error.
 
 ==== Variables in Procedures
 

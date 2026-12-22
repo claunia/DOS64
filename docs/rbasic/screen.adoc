@@ -125,6 +125,9 @@ blinking, its background, 0 to 7, and the border's colour:
 |7 |White |15 |Bright white
 |===
 
+`PALETTE` changes the colour an attribute shows, as in the graphics modes: in the text screen each of the 16 colours
+above may be made any of the EGA's 64, and every character in it changes at once. `PALETTE` alone sets them back.
+
 `CLS` clears the screen, or the view; `SCREEN(row, column)` gives the character at a place, and with a third argument
 of 1, its colours.
 

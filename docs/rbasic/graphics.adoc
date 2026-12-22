@@ -237,9 +237,9 @@ that a program's pictures saved with `BSAVE` load in either.
 
 A pixel holds an attribute, a number from 0 to the mode's colours less one; the palette tells which colour each
 attribute shows. `COLOR` sets the attributes drawing and text use, and `PALETTE attribute, colour` changes the
-palette: the colour is one of the EGA's 64 in `SCREEN 9`, and in modes 11 to 13 a number made of the red, green and
-blue levels of the VGA, each 0 to 63, as `65536 * blue + 256 * green + red`. `PALETTE USING` sets them all from an
-array, and `PALETTE` alone sets them back.
+palette: the colour is one of the EGA's 64 in `SCREEN 9`, as in the text screen, `SCREEN 0`, and in modes 11 to 13
+a number made of the red, green and blue levels of the VGA, each 0 to 63, as `65536 * blue + 256 * green + red`.
+`PALETTE USING` sets them all from an array, and `PALETTE` alone sets them back.
 
 Changing the palette changes the colour of every pixel of that attribute at once, already drawn or not, which
 programs use to animate a picture without drawing it again.
