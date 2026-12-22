@@ -29,8 +29,9 @@
  * 1536-byte buffers. The switch interrupts only through MSI-X, a vector for each ring; the driver polls its rings each
  * millisecond instead.
  *
- * QEMU 11.1's OF-DPA code, LEMU's too, moves every frame it sends to the CPU one byte early and drops its last byte
- * (rocker_of_dpa.c takes h_proto + 1 of a void pointer), so the frames the ports receive are wrong until QEMU is fixed.
+ * QEMU 11.0's and 11.1's OF-DPA code moves every frame it sends to the CPU one byte early and drops its last byte
+ * (rocker_of_dpa.c steps over the EtherType with h_proto + 1 of a void pointer): the driver needs a QEMU without that
+ * fault, as LEMU's, where DHCP and PING work through a port.
  */
 
 #define DRV_NAME        "rocker"

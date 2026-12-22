@@ -40,10 +40,10 @@ XENNET.SYS:
 * Frames split over several buffers are dropped; checksum offloads,
   several queues and unloading are not supported.
 
-ROCKER.SYS polls the switch's rings every millisecond. QEMU 11.1's rocker
-corrupts the frames it passes to the computer (each one starts a byte
-early and loses its last byte), so what its ports receive is wrong until
-QEMU is fixed.
+ROCKER.SYS polls the switch's rings every millisecond. The rocker of
+QEMU 11.0 and 11.1 corrupts the frames it passes to the computer (each
+one starts a byte early and loses its last byte): ROCKER.SYS needs a QEMU
+without that fault.
 
 A driver that finds none of its devices does not stay loaded. Each card is
 announced as it is taken (see <NETDRIVERS>), and NET.CFG's Link Driver
