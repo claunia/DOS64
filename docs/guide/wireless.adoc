@@ -50,6 +50,8 @@ Each country has its own rules for the channels a Wi-Fi card may send on, and DO
 COUNTRY line of CONFIG.SYS, which also chooses its date, time and number formats. Without that line, the card keeps
 to the rules that every country allows, which leave out some channels, and the 6 GHz band altogether. Setting your
 country, as `COUNTRY=034` for Spain, lets the card use every channel your country allows. See <<config-country>>.
+Intel's AX210 is the exception: its own program, which DOS64 loads into it, refuses the country DOS64 tells it and
+keeps to the rules every country allows, without the 6 GHz band, so DOS64 does not use the AX210 at 6 GHz yet.
 
 [[wireless-driver]]
 === Installing the Wi-Fi Card's Driver
