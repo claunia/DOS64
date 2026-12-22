@@ -678,11 +678,17 @@ TEST_F(RbasicIo, SerialPort)
     EXPECT_EQ(h.com_options.data, 8);
     EXPECT_EQ(h.com_options.stop, 1);
     EXPECT_TRUE(h.com_options.lf);
+    // QBasic 1.1 ends a line with a carriage return on a serial port, and LF adds its line feed
     println(1, "AT");
-    EXPECT_EQ(h.com_sent, "AT\r\n\n");
+    EXPECT_EQ(h.com_sent, "AT\r\n");
     h.com_in = {'O', 'K', '\r', '\n'};
     EXPECT_EQ(where(1), "4 0 508 0");
     EXPECT_EQ(line_input(1), "OK");
+    rbio_close(&h.io, 1);
+    ASSERT_EQ(open("COM1:9600,N,8,1,CS0,DS0,CD0,RS", RBIO_RANDOM, 1), RB_OK);
+    h.com_sent.clear();
+    println(1, "to serial");
+    EXPECT_EQ(h.com_sent, "to serial\r");
     rbio_close(&h.io, 1);
 }
 

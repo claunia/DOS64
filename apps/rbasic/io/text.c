@@ -31,7 +31,13 @@ static int out_file(rbio *io, int number, rbio_file **f)
     return rbio_check_output(*f);
 }
 
-static int newline(rbio *io, rbio_file *f) { return rbio_out(io, f, "\r\n", 2); }
+/** A line's end: a carriage return and a line feed, but a carriage return alone on a serial port, whose LF option adds
+ * the line feed, as QBasic 1.1 sent them. */
+static int newline(rbio *io, rbio_file *f)
+{
+    if(f->device == RBIO_DEV_COM) return rbio_out(io, f, "\r", 1);
+    return rbio_out(io, f, "\r\n", 2);
+}
 
 /** Writes a PRINT item, first on a new line when the file's width would cut it. */
 static int item(rbio *io, rbio_file *f, const void *data, size_t len)
