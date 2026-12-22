@@ -1207,7 +1207,7 @@ static bool reset_port(ehci_controller *hc, uint32_t port)
 
     if(!wait_register(hc->op, OP_PORTSC + 4 * (port - 1), PORT_PR, 0, 10)) return false;
 
-    spin(10);  // The port enables itself within 2 ms; then reset recovery, the device at address 0 meanwhile.
+    spin(USB_RESET_RECOVERY);  // The port enables itself within 2 ms; then reset recovery, the device at address 0.
 
     status = port_read(hc, port);
     port_write(hc, port, status & PORT_W1C, 0);
