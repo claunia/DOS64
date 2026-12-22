@@ -226,6 +226,33 @@ extern "C"
     /** KEY LIST. */
     void rbs_key_list(rbs_console *c);
 
+    /** INKEY$: the next key, one byte or two (CHR$(0) + scan code), or none. */
+    void rbs_inkey(rbs_console *c, uint8_t key[2], size_t *length);
+    /** INPUT$(n) from the keyboard: n bytes, waiting for them, without echo. */
+    int  rbs_input_chars(rbs_console *c, long n, uint8_t *out);
+    /** SLEEP [seconds]: until a key is typed or the seconds pass; none, 0 or less waits for a key. */
+    void rbs_sleep(rbs_console *c, bool has_seconds, long seconds);
+
+    /** A variable's value read by INPUT. */
+    typedef struct rbs_input_value
+    {
+        rbrt_num       number;  ///< A numeric variable's.
+        const uint8_t *text;    ///< A string variable's, in the console's line, until the next INPUT.
+        size_t         length;
+    } rbs_input_value;
+
+    /**
+     * INPUT [;] ["prompt" ; | ,] variables: shows the prompt, with "? " after it when it was followed by ';' or when
+     * there is none, reads a line, and splits it into one value of each type (RB_STRING for a string variable, any
+     * numeric type), saying "Redo from start" and asking again until the line holds them. same_line is INPUT's ';':
+     * the cursor stays after the line typed.
+     */
+    int rbs_input(rbs_console *c, const uint8_t *prompt, size_t prompt_length, bool question, bool same_line,
+                  size_t count, const rb_type *types, rbs_input_value *values);
+    /** LINE INPUT [;] ["prompt" ;] variable: the line as typed, in the console's line. */
+    int rbs_line_input(rbs_console *c, const uint8_t *prompt, size_t prompt_length, bool same_line,
+                       const uint8_t **text, size_t *length);
+
 #ifdef __cplusplus
 }
 #endif

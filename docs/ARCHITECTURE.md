@@ -6939,6 +6939,15 @@ found:
   colour 0; the function keys' line is all in the foreground colour. `SCREEN(row, col)` finds the character whose
   glyph has the cell's lit pixels, a space when none has, and gives the colour of its last lit pixel as the attribute
   (`SCREEN` 10 shows its colours 1, 2 and 3 as 3, 12 and 15).
+- **`INPUT` and `LINE INPUT`** read a line with QBasic's editor, in overwrite mode until Ins: Left, Right, Home, End,
+  Ctrl+Left and Ctrl+Right, Backspace, Del, Ctrl+End to delete to the end, Esc to empty the line, Tab for spaces up to
+  the next multiple of 8 characters, a function key for its text, Enter. The line wraps and scrolls as text does.
+  `INPUT` adds "? " after a prompt followed by `;` or when there is none; a line that does not hold one value of each
+  variable's type, quoted strings keeping their commas, gets a blank line, "Redo from start" (after "Overflow" when a
+  number is too large), and the prompt again; an empty number is 0. `INKEY$` gives a key's one byte or `CHR$(0)` and
+  its scan code, a function key with a text that text a character at a time; `INPUT$` takes bytes without echo.
+  `SLEEP` waits for a key typed after it, or its seconds; none, 0 or less waits for a key alone, a key already waiting
+  does not end it, and the key stays to be read.
 
 Two things were not copied: QBasic in the measuring machine took each grey cursor key twice, which an emulated
 keyboard may cause and DOS64's keyboard will not; and the VGA's font, which the console takes from whoever shows it

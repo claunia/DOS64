@@ -1595,9 +1595,13 @@ from the MS-DOS 6.22 reference media; QBasic's code is never used.
 
 ### Console, files and devices
 
-- [ ] Text screen: `PRINT`, `INPUT`, `LINE INPUT`, `INKEY$`, `INPUT$`, `LOCATE`, `CSRLIN`, `POS`, `COLOR`, `CLS`,
+- [x] Text screen: `PRINT`, `INPUT`, `LINE INPUT`, `INKEY$`, `INPUT$`, `LOCATE`, `CSRLIN`, `POS`, `COLOR`, `CLS`,
       `WIDTH` (40 and 80 columns, 25, 43 and 50 lines), `VIEW PRINT`, `SCREEN` as a function, and the function key line
-      with `KEY`
+      with `KEY`; a console in memory, unit tested against the screens QBasic 1.1 showed (D324)
+- [ ] The console on DOS64: its visible text page and cursor (the cursor's shape from `LOCATE`, a block while the line
+      editor inserts) shown on DOS64's text screen, and in the IDE's output screen; its keyboard, clock and beep
+      callbacks on DOS64's keyboard (with `Ctrl+Break`), clock and speaker; the code page's fonts given to it for the
+      graphics modes; `SLEEP` woken by trapped events as well as keys
 - [ ] Files: `OPEN` in every mode (`INPUT`, `OUTPUT`, `APPEND`, `RANDOM` with `FIELD`, `GET` and `PUT`, `BINARY`),
       `LOCK` and `UNLOCK`, `SEEK`, `EOF`, `LOF`, `LOC`, `FREEFILE`, `WRITE #`, `KILL`, `NAME`, `FILES`, `MKDIR`,
       `CHDIR`, `RMDIR`, `SHELL`, `ENVIRON`, `COMMAND$`, and the devices `CONS:`, `SCRN:`, `KYBD:`, `LPT1:` and
