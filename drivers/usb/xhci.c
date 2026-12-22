@@ -765,6 +765,9 @@ static uint32_t address_device(xhci_controller *hc, usb_device *d, bool block_se
     ep0[3]     = (uint32_t)(dequeue >> 32);
     ep0[4]     = 8;
 
+    // Behind a hub whose transaction translators, one a port, are in use (SET_INTERFACE), as its own slot says.
+    if(d->tt_hub && d->tt_hub->multi_tt) slot[0] |= 1U << 25;
+
     return command(hc, s->input_physical,
                    TRB_ADDRESS_DEVICE << 10 | (block_set_address ? 1U << 9 : 0) | (uint32_t)d->address << 24);
 }

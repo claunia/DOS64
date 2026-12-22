@@ -265,7 +265,12 @@ bool usb_hub_probe(usb_device *d, const usb_interface *interface)
     d->hub           = true;
     d->hub_ports     = descriptor[2] < USB_MAX_CHILDREN ? descriptor[2] : USB_MAX_CHILDREN;
     d->tt_think_time = (uint8_t)(descriptor[3] >> 5 & 3);
-    d->multi_tt      = d->descriptor.device_protocol == 2;
+
+    // A hub with a transaction translator a port (protocol 2) uses them only once its interface's alternate setting 1
+    // is selected; until then it has a single one, which the controller must be told, as it schedules the splits of
+    // full and low speed devices by their translator. Linux selects it the same way.
+    d->multi_tt = d->speed == USB_SPEED_HIGH && d->descriptor.device_protocol == 2 &&
+                  usb_control(d, USB_TYPE_INTERFACE, USB_REQUEST_SET_INTERFACE, 1, interface->number, NULL, 0) >= 0;
 
     if(!d->host->ops->set_hub(d))
     {
@@ -275,7 +280,11 @@ bool usb_hub_probe(usb_device *d, const usb_interface *interface)
 
     if(h->super) usb_control(d, USB_TYPE_CLASS, HUB_SET_DEPTH, d->depth, 0, NULL, 0);
 
-    klog("usb", "%s: hub, %u ports", d->name, d->hub_ports);
+    klog("usb", "%s: hub, %u ports%s", d->name, d->hub_ports,
+         d->speed != USB_SPEED_HIGH           ? ""
+         : d->multi_tt                        ? ", a transaction translator a port"
+         : d->descriptor.device_protocol == 2 ? ", one transaction translator: the hub refused one a port"
+                                              : ", one transaction translator");
 
     for(uint8_t port = 1; port <= d->hub_ports; port++)
         usb_control(d, TYPE_PORT_OUT, HUB_SET_FEATURE, PORT_POWER, port, NULL, 0);
