@@ -38,10 +38,6 @@ Shift+Ins to cut, copy and paste, Ctrl+Y to delete a line, and the WordStar
 keys (Ctrl+Q with Y, S, D, R, C, E, X, F and A). The mouse opens menus,
 places the cursor, selects by dragging and moves the scroll bars.
 
-PEEK, POKE, CALL ABSOLUTE and the other statements of the hardware are not
-yet joined to the interpreter: a program that uses them stops with
-"Advanced feature unavailable".
-
 Lines are coloured by what they are: keywords, functions, operators, numbers,
 strings, comments, labels and names, and lines with an error. Options,
 Display chooses each colour and turns the colours off; /B and /NOHI keep the
@@ -58,7 +54,7 @@ the editor when it ends, unless it ends with SYSTEM.
 The Immediate window runs each line when Enter is pressed, as a program of its
 own. The debugger and the help are not there yet.
 
-RBASIC returns exit code 0.
+RBASIC returns exit code 0, or 1 when /EXE cannot make the executable.
 
 Related: <QBASIC>, <EDIT>
 .page Compiling
