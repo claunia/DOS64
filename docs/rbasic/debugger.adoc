@@ -17,7 +17,7 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 //
 // RBASIC's manual: running a program in the environment, and the debugger: stepping, breakpoints, Set Next
-// Statement, tracing and the Immediate window. Pictures to take once the IDE exists are marked "Picture:".
+// Statement, tracing and the Immediate window, with pictures taken from RBASIC on DOS64.
 
 [[debugger]]
 == Running and Debugging in the Environment
@@ -71,8 +71,8 @@ and kbd:[F8] Step.
 
 === Breakpoints
 
-// Picture: rbasic-debug-breakpoint.png, a program stopped at a breakpoint, its current statement and the breakpoint's
-// line in their colours.
+.A program stopped after a breakpoint: the breakpoint's line in red, the next statement highlighted
+image::rbasic-debug-breakpoint.png[]
 
 A breakpoint stops the program when it reaches a line. Put the cursor on the line and press kbd:[F9], or choose Toggle
 Breakpoint in the Debug menu; the line shows in the breakpoint's colour. kbd:[F9] again takes it away, and Clear All
@@ -89,8 +89,8 @@ in the procedure that is stopped: to run a part again, or to skip one. The varia
 [[ide-immediate]]
 === The Immediate Window
 
-// Picture: rbasic-debug-immediate.png, a stopped program with PRINT of a variable and an assignment in the
-// Immediate window.
+.A stopped program, a variable printed and changed in the Immediate window
+image::rbasic-debug-immediate.png[]
 
 The Immediate window runs a statement as soon as it is typed: kbd:[F6] goes to it, type the statement and press
 kbd:[Enter]. A statement that writes on the screen shows the output screen, with "Press any key to continue" at its

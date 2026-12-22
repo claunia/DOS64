@@ -7815,3 +7815,15 @@ and `SHARED` variables, so it cannot run in the stopped program: RBASIC says so 
 Stopped inside a `DEF FN`, the line runs as a program of its own. A line that writes on the screen shows the output
 screen and "Press any key to continue", and one that does not leaves the editor as it is, as QBasic 1.1 did after
 `PRINT` and after an assignment; without a stopped program the line still runs as a program of its own.
+
+**What the IDE's other parts gained.** QBasic 1.1 indents the lines selected with Tab and takes the indentation away
+with Shift+Tab (`rbe_indent()`, a tab stop of Options, Display, 8 by default); Alt+Plus and Alt+Minus make the active
+window a row taller or shorter, the row taken from or given to the window below it (`edit/layout.h`, the Immediate
+window keeping its title at least and ten rows at most); "Press any key to continue" goes on the page that shows, also
+after `SCREEN 0, , 1, 0` (`edit/output.h`); a message box's buttons take their first letters, as N for No in "Save it
+now?"; and Make EXE File compiles with `/MBF` when RBASIC was started with it.
+
+**Tested.** The models on the host: the help window with the generated `RBASIC.HLP`, the debugger and the Immediate
+window with the interpreter on the program QBasic 1.1 was measured with, the layout, the indentation and the prompt. The
+IDE on DOS64 in LEMU by `tests/lemu/m26-ide`, which wrote, opened, edited, ran, debugged and compiled a program and took
+the manual's pictures of the environment.

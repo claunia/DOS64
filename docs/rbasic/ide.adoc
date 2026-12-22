@@ -17,7 +17,7 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 //
 // RBASIC's manual: the IDE, as QBasic's: its screen, menus, windows, editing, procedures, files, searching, syntax
-// colouring and options. Pictures to take once the IDE exists are marked "Picture:" in comments.
+// colouring, options and the help, with pictures taken from RBASIC on DOS64.
 
 [[ide]]
 == The RBASIC Environment
@@ -29,8 +29,8 @@ File in the Run menu.
 [[ide-screen]]
 === The Screen
 
-// Picture: rbasic-ide-screen.png, the environment with a short program in the View window, coloured, and a line in
-// the Immediate window.
+.RBASIC's environment, with a program in the View window and a statement in the Immediate window
+image::rbasic-ide-screen.png[]
 
 The screen has these parts:
 
@@ -176,8 +176,8 @@ a question each time, or all of them at once. Both look through the whole progra
 [[ide-colours]]
 === Syntax Colouring
 
-// Picture: rbasic-ide-colours.png, a program with every class: a label, a comment with $DYNAMIC, a string, numbers,
-// a function, and a line with a syntax error.
+.A program coloured by its syntax, with a line that has an error
+image::rbasic-ide-colours.png[]
 
 RBASIC shows each part of a line in its own colour, by what it is: QBasic showed a whole program in one colour. Each
 line is coloured as RBASIC reads it, from the words it found in it, so the colours are always those of the line's
@@ -241,7 +241,8 @@ EDIT, the DOS64 Editor, colours `.BAS` files in the same colours, so that a prog
 [[ide-options]]
 === Options
 
-// Picture: rbasic-ide-display.png, the Display dialog box.
+.The Display dialog box
+image::rbasic-ide-display.png[]
 
 Display..., in the Options menu, opens the Display dialog box. Its list names the kinds of text, each with its
 foreground and its background colour: QBasic's three, Normal Text, Current Statement and Breakpoint Lines, then each
@@ -254,6 +255,9 @@ RBASIC keeps the options and the colours chosen from one session to the next, in
 
 [[ide-help]]
 === Help
+
+.The help window on PRINT, above the program
+image::rbasic-ide-help.png[]
 
 kbd:[F1] on a keyword opens its topic: what it does, its syntax and an example; kbd:[Shift+F1] tells how to use help.
 In the Help menu, Index lists the keywords, Contents the subjects, and About... RBASIC's version. In a topic, the words

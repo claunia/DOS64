@@ -66,7 +66,8 @@ and test `IF ERRORLEVEL 1`.
 
 === Making an Executable in the Environment
 
-// Picture: rbasic-make-exe.png, the Make EXE File dialog box.
+.The Make EXE File dialog box
+image::rbasic-make-exe.png[]
 
 . Load the program in RBASIC, and correct any error that Start finds in it.
 . Choose Make EXE File... in the Run menu.
