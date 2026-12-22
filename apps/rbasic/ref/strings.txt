@@ -607,6 +607,9 @@ of records and of fixed-length strings: RBASIC counts their bytes as QBasic laid
 16 bytes, from the room a program had in QBasic, about 156 KB, less what {SETMEM} gave back. FRE(-2) tells how
 much of the stack is left; RBASIC's procedures do not take QBasic's stack, so it always gives what QBasic had, 1048
 bytes.
+
+When a {POKE} broke a string's descriptor, or the bytes before its characters, FRE with a string or with a number
+other than -1 and -2 stops the program with String space corrupt, as QBasic does: {ON ERROR} cannot trap it.
 .returns
 A LONG: the free bytes.
 .example

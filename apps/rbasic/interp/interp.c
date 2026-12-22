@@ -326,7 +326,11 @@ void rbi_free(rbi_machine *m)
 int rbi_error(const rbi_machine *m) { return m->error; }
 
 const char *rbi_error_text(int err)
-{ return err == RBI_ERR_OUT_OF_STACK ? "Out of stack space" : rb_error_message(err); }
+{
+    if(err == RBI_ERR_OUT_OF_STACK) return "Out of stack space";
+    if(err == RBI_ERR_STRING_SPACE_CORRUPT) return "String space corrupt";
+    return rb_error_message(err);
+}
 
 uint32_t rbi_stmt(const rbi_machine *m) { return m->stmt; }
 
@@ -700,7 +704,7 @@ static rbi_status fail(rbi_machine *m, int err)
 /** An error the ON ERROR handler takes: the statement noted, the handler run in the module's code. */
 static bool take_error(rbi_machine *m, int err, uint32_t pc)
 {
-    if(m->on_error == RBIR_NO_OP || m->in_handler || m->immediate) return false;
+    if(m->on_error == RBIR_NO_OP || m->in_handler || m->immediate || err == RBI_ERR_STRING_SPACE_CORRUPT) return false;
     m->err       = err;
     m->erl       = m->prog->stmts[m->stmt].erl;
     m->err_stmt  = m->stmt;

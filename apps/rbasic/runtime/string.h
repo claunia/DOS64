@@ -62,6 +62,16 @@ extern "C"
     /** SADD: where a string's characters are, from the space's origin; 0 for the empty string. */
     uint32_t rbrt_sadd(const rbrt_heap *h, const rbrt_str *s);
 
+    /*
+     * What the model of the PC (hw/) asks of the space when a program POKEs into descriptors and strings (D339): how
+     * many characters a string's block holds, whether a byte of the space is a block's own bookkeeping rather than
+     * characters, and whether every live string's descriptor still matches its block, as QBasic checks when FRE("")
+     * moves its strings ("String space corrupt").
+     */
+    size_t rbrt_str_room(const rbrt_heap *h, const rbrt_str *s);
+    bool   rbrt_heap_header(const rbrt_heap *h, size_t offset);
+    bool   rbrt_heap_intact(const rbrt_heap *h);
+
     /** A descriptor of characters outside the string space (a constant), which the runtime will not free. */
     static inline rbrt_str rbrt_str_view(const void *data, size_t len)
     {

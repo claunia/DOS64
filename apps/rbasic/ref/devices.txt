@@ -94,6 +94,13 @@ off. The ROM does not change.
 
 QBasic let POKE write anywhere, and a wrong address could stop the machine. RBASIC's memory is a model, so a wrong
 POKE can spoil the program's own data but nothing beyond it.
+
+A POKE into a string's descriptor, at {VARPTR} of the string, may change its length within its characters: the
+program sees the shorter string. QBasic checks its strings only when {FRE} with a string, or a number other than -1
+and -2, moves them together: if a descriptor's length or address no longer matches its string then, or the two bytes
+before a string's characters (QBasic's pointer back to its descriptor) were written, the program stops at once with
+String space corrupt, which {ON ERROR} cannot trap. RBASIC does the same. Putting the length back before `FRE` leaves
+the strings whole.
 .errors
 6 The address or the byte is less than -32768 or more than 65535.
 .example

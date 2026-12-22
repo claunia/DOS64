@@ -189,6 +189,11 @@ extern "C"
      * memory when DGROUP and the arrays' memory are full.
      */
     int  rbhw_varptr(rbhw *hw, const rbhw_block *block, size_t offset, uint16_t *segment, uint16_t *pointer);
+    /**
+     * Whether POKEs left the string space as QBasic would find it corrupt when FRE("") moves its strings: a
+     * descriptor whose length no longer matches its string, or another address, or a string's back pointer changed.
+     */
+    bool rbhw_strings_corrupt(const rbhw *hw);
     /** The storage at @p host is gone (ERASE, REDIM, a procedure's return): its mapping goes. */
     void rbhw_release(rbhw *hw, const void *host);
     /** Every block whose storage starts from @p low to before @p high is gone: a procedure's frame. */

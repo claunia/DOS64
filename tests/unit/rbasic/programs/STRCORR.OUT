@@ -1,0 +1,5 @@
+put back-1
+len 2 HE
+fre
+ERROR: String space corrupt
+AT: PRINT FRE("")

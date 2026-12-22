@@ -345,7 +345,7 @@ static RBX_ABI uintptr_t fn_raise(rbx_ctx *x, int err)
     rbi_machine *m = x->m;
     if(err == RBX_ERR_BREAK) return exit_with(x, RBI_BREAK);
     m->stmt = x->table.stmt;
-    if(m->on_error == RBIR_NO_OP || m->in_handler) return fail(x, err);
+    if(m->on_error == RBIR_NO_OP || m->in_handler || err == RBI_ERR_STRING_SPACE_CORRUPT) return fail(x, err);
     m->err       = err;
     m->erl       = m->prog->stmts[m->stmt].erl;
     m->err_stmt  = m->stmt;

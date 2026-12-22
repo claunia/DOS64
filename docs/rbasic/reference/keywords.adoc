@@ -3610,6 +3610,10 @@ FRE with a number other than -1 and -2 does the same. FRE(-1) tells how much roo
 records and of fixed-length strings: RBASIC counts their bytes as QBasic laid them out, in whole paragraphs of 16 bytes,
 from the room a program had in QBasic, about 156 KB, less what <<rb-setmem,SETMEM>> gave back. FRE(-2) tells how much of
 the stack is left; RBASIC's procedures do not take QBasic's stack, so it always gives what QBasic had, 1048 bytes.
++
+When a <<rb-poke,POKE>> broke a string's descriptor, or the bytes before its characters, FRE with a string or with a
+number other than -1 and -2 stops the program with String space corrupt, as QBasic does: <<rb-on-error,ON ERROR>> cannot
+trap it.
 
 Returns::
 A LONG: the free bytes.
@@ -8034,6 +8038,13 @@ and Scroll Lock on or off. The ROM does not change.
 +
 QBasic let POKE write anywhere, and a wrong address could stop the machine. RBASIC's memory is a model, so a wrong POKE
 can spoil the program's own data but nothing beyond it.
++
+A POKE into a string's descriptor, at <<rb-varptr,VARPTR>> of the string, may change its length within its characters:
+the program sees the shorter string. QBasic checks its strings only when <<rb-fre,FRE>> with a string, or a number other
+than -1 and -2, moves them together: if a descriptor's length or address no longer matches its string then, or the two
+bytes before a string's characters (QBasic's pointer back to its descriptor) were written, the program stops at once
+with String space corrupt, which <<rb-on-error,ON ERROR>> cannot trap. RBASIC does the same. Putting the length back
+before `+FRE+` leaves the strings whole.
 
 Errors::
 Overflow (6): The address or the byte is less than -32768 or more than 65535.

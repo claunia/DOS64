@@ -146,8 +146,13 @@ extern "C"
     /** The program's PC: whoever shows the screen takes its colours from rbhw_rgb() and rbhw_blink(). */
     rbhw        *rbi_hw(rbi_machine *m);
 
-#define RBI_MAX_DEPTH        2000
-#define RBI_ERR_OUT_OF_STACK 28
+#define RBI_MAX_DEPTH                2000
+#define RBI_ERR_OUT_OF_STACK         28
+/**
+ * String space corrupt: FRE("") found a string POKE had broken. QBasic stops at once, without a number ON ERROR could
+ * trap (D339).
+ */
+#define RBI_ERR_STRING_SPACE_CORRUPT 1000
 
     /** The message QBasic shows for a run-time error the machine stopped with. */
     const char *rbi_error_text(int err);

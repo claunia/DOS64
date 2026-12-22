@@ -76,6 +76,8 @@ struct rbhw
 {
     rbs_console *con;
     rbrt_heap   *heap;
+    /** A POKE broke a string's descriptor or its block in ways the string space cannot show (D339). */
+    bool         strings_poked;
     rbhw_env     env;
     uint8_t     *ram;  ///< The plain memory: RBHW_MEMORY_SIZE bytes.
     uint16_t     segment;

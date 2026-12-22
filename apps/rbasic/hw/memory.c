@@ -486,19 +486,29 @@ static uint8_t map_read(rbhw *hw, const rbhw_map *m, uint32_t off)
 
 static void map_write(rbhw *hw, const rbhw_map *m, uint32_t off, uint8_t value)
 {
-    (void)hw;
     if(off >= m->size) return;
     if(m->kind == RBHW_BYTES)
     {
         ((uint8_t *)m->host)[off] = value;
         return;
     }
-    /* A descriptor's length may be shortened, as QBasic's POKE does; its address stays where the string is. */
+    /*
+     * A descriptor's length may change within its block's characters, as QBasic's POKE does, and FRE("") then finds the
+     * string space corrupt until it is put back. A length past the block, or another address, cannot be shown: the
+     * descriptor keeps its own and the string space is corrupt from then on (D339).
+     */
     rbrt_str *s = (rbrt_str *)m->host + off / 4;
-    if(off % 4 >= 2) return;
+    if(off % 4 >= 2)
+    {
+        if(map_read(hw, m, off) != value) hw->strings_poked = true;
+        return;
+    }
     uint16_t len = (off % 4) == 0 ? (uint16_t)((s->len & 0xFF00u) | value)
                                   : (uint16_t)((s->len & 0x00FFu) | ((unsigned)value << 8));
-    if(len <= s->len) s->len = len;
+    if(s->data != NULL && len > 0 && len <= rbrt_str_room(hw->heap, s))
+        s->len = len;
+    else if(len != s->len)
+        hw->strings_poked = true;
 }
 
 /* The address space */
@@ -572,11 +582,18 @@ void rbhw_write(rbhw *hw, uint32_t linear, uint8_t value)
     uint32_t hs, he;
     if(heap_range(hw, &hs, &he) && linear >= hs && linear < he)
     {
-        hw->heap->base[linear - hs] = value;
+        // The bytes the string space keeps before each string stand for QBasic's back pointer: a POKE corrupts it
+        if(rbrt_heap_header(hw->heap, linear - hs))
+            hw->strings_poked = true;
+        else
+            hw->heap->base[linear - hs] = value;
         return;
     }
     hw->ram[linear] = value;
 }
+
+bool rbhw_strings_corrupt(const rbhw *hw)
+{ return hw != NULL && (hw->strings_poked || (hw->heap != NULL && !rbrt_heap_intact(hw->heap))); }
 
 /* PEEK, POKE and DEF SEG */
 

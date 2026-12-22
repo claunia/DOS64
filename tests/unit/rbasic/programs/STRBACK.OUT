@@ -1,0 +1,4 @@
+a$ HELLO
+fre
+ERROR: String space corrupt
+AT: PRINT FRE("")

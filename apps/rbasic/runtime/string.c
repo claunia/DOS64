@@ -70,6 +70,37 @@ uint32_t rbrt_sadd(const rbrt_heap *h, const rbrt_str *s)
     return h->origin + (uint32_t)(s->data - h->base);
 }
 
+size_t rbrt_str_room(const rbrt_heap *h, const rbrt_str *s)
+{
+    if(s->data == NULL || !in_heap(h, s->data)) return s->len;
+    return block_of(s)->len;
+}
+
+bool rbrt_heap_header(const rbrt_heap *h, size_t offset)
+{
+    size_t at = 0;
+    while(at < h->top)
+    {
+        const block *b = (const block *)(h->base + at);
+        if(offset < at + sizeof(block)) return offset >= at;
+        at += block_size(b->len);
+    }
+    return false;
+}
+
+bool rbrt_heap_intact(const rbrt_heap *h)
+{
+    size_t at = 0;
+    while(at < h->top)
+    {
+        const block *b = (const block *)(h->base + at);
+        if(b->len > RB_STRING_MAX || at + block_size(b->len) > h->top) return false;
+        if(b->owner != NULL && (b->owner->data != (const uint8_t *)(b + 1) || b->owner->len != b->len)) return false;
+        at += block_size(b->len);
+    }
+    return true;
+}
+
 void rbrt_str_free(rbrt_heap *h, rbrt_str *s)
 {
     if(s->data != NULL && in_heap(h, s->data)) block_of(s)->owner = NULL;

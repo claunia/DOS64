@@ -416,13 +416,17 @@ static int runtime(rbi_machine *m, const rbir_insn *in, uint32_t pc)
             else if(n == -2)
                 *(int32_t *)dst = RBI_STACK_FREE;
             else
+            {
+                if(rbhw_strings_corrupt(m->hw)) return RBI_ERR_STRING_SPACE_CORRUPT;
                 *(int32_t *)dst = (int32_t)rbrt_heap_collect(&m->heap);
+            }
             return RB_OK;
         }
         case RBIR_RT_SETMEM:
             *(int32_t *)dst = rbi_setmem(m, rbi_num_arg(m, pc, 0).l);
             return RB_OK;
         case RBIR_RT_FRE_STR:
+            if(rbhw_strings_corrupt(m->hw)) return RBI_ERR_STRING_SPACE_CORRUPT;
             *(int32_t *)dst = (int32_t)rbrt_heap_collect(&m->heap);
             return RB_OK;
         default:
