@@ -1,0 +1,185 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// RBASIC's manual: the text screen, PRINT and PRINT USING, the cursor, colours, sizes, the view, the function keys'
+// line, the keyboard and the clock.
+
+[[screen]]
+== The Screen and the Keyboard
+
+A program's screen is QBasic's: a text screen of 80 columns and 25 rows when it starts, which `PRINT` writes on and
+`INPUT` reads from, or one of the graphics screens of the next chapter. The program's screen starts with what DOS64's
+screen showed, its cursor where it was, as QBasic's output screen does.
+
+=== PRINT
+
+`PRINT` writes its items at the cursor, then starts a new line unless it ends with a semicolon or a comma:
+
+* A semicolon between two items writes them one after the other.
+* A comma goes to the start of the next print zone: the zones are 14 columns wide, at columns 1, 15, 29, 43 and 57 in
+80 columns. When no whole zone is left on the line, it goes to the next line.
+* A number is written with a space before it, or its minus sign, and a space after it: `PRINT 1; -2; 3` writes
+`1 -2  3`. A `SINGLE` shows up to 7 digits and a `DOUBLE` up to 16, in the exponent's form when they are too large or
+too small for that: `1E+10`, `1.5D-20`.
+* An item that does not fit on what is left of the line starts the next line, unless the cursor is at its start.
+* `TAB(n)` goes to column n, on the next line if the cursor is past it; `SPC(n)` writes n spaces.
+
+A character written in the last column leaves the cursor past it, and the next one starts a new line: so a line that
+fills the width takes one line, not two.
+
+[[screen-print-using]]
+=== PRINT USING
+
+`PRINT USING` writes numbers and strings by a format, a string whose characters stand for each item:
+
+[cols="1,4"]
+|===
+|Format |What it writes
+
+|`#`
+|A digit. A number is written right aligned in as many places as there are `#`s, with a minus sign where it is
+negative.
+
+|`.`
+|The decimal point, followed by as many decimals as there are `#`s after it, the number rounded to them.
+
+|`,`
+|Before the point: a comma every three digits.
+
+|`+`
+|At the start or the end: the sign, plus or minus.
+
+|`-`
+|At the end: a minus sign after a negative number.
+
+|`**`
+|At the start: asterisks in the field's empty places, for cheques.
+
+|`$$`
+|At the start: a dollar sign just before the number. `**$` does both.
+
+|`^^^^`
+|After the digits: the number in the exponent's form, `E+02`.
+
+|`!`
+|The string's first character.
+
+|`\  \`
+|As many of the string's first characters as the field has places, counting the backslashes.
+
+|`&`
+|The whole string.
+
+|`_`
+|The next character as it is.
+|===
+
+Any other character of the format is written as it is. A number too wide for its field is written whole, after a
+`%` sign. The format is used again for each further item:
+
+[source,basic]
+----
+PRINT USING "###.##"; 3.14159; -2.5; 1234.567
+PRINT USING "Total: $$#,###.##"; 1234.5
+PRINT USING "**###.##"; 12.3
+PRINT USING "& has \   \ points"; "Ann"; "twelve"
+----
+
+produces the following:
+
+.PRINT USING's formats, as RBASIC shows them on DOS64
+image::rbasic-print-using.png[]
+
+=== The Cursor and Colours
+
+`LOCATE` puts the cursor at a row and a column, and shows or hides it; `CSRLIN` and `POS(0)` give its row and column.
+`COLOR` in the text screen sets the foreground of what is written next, 0 to 15, or 16 to 31 for the same colours
+blinking, its background, 0 to 7, and the border's colour:
+
+[cols="1,2,1,2"]
+|===
+|Number |Colour |Number |Colour
+
+|0 |Black |8 |Grey
+|1 |Blue |9 |Light blue
+|2 |Green |10 |Light green
+|3 |Cyan |11 |Light cyan
+|4 |Red |12 |Light red
+|5 |Magenta |13 |Light magenta
+|6 |Brown |14 |Yellow
+|7 |White |15 |Bright white
+|===
+
+`CLS` clears the screen, or the view; `SCREEN(row, column)` gives the character at a place, and with a third argument
+of 1, its colours.
+
+=== Sizes and Pages
+
+`WIDTH` gives the text screen 40 or 80 columns, and 25, 43 or 50 rows; a new size clears the screen. The text screen
+has 8 pages of 25 rows, or 4 of 43 or 50: `SCREEN 0, , active, visual` writes on one while another is shown, and
+`PCOPY` copies one onto another.
+
+=== The View
+
+`VIEW PRINT` makes a part of the screen's rows the view, where `PRINT` writes and which scrolls; the rest stays as it
+is. `VIEW PRINT 5 TO 20` makes rows 5 to 20 the view, and `VIEW PRINT` alone gives it all the rows back. A program
+starts with every row but the last in the view, which is where the function keys' line goes.
+
+=== The Function Keys' Line
+
+`KEY ON` shows the function keys' texts on the screen's last row, as BASIC did, and `KEY OFF` takes the line away.
+`KEY n, text$` gives a function key a text, which the key types in `INPUT` and `INKEY$`; `KEY LIST` writes them all.
+
+=== Reading the Keyboard
+
+`INPUT` writes its prompt and a question mark, reads a line, and gives its values to its variables, separated by
+commas. When the line does not hold one value of each variable's type, it writes "Redo from start" and asks again.
+`LINE INPUT` reads a whole line, commas and all, into one string.
+
+The line is typed with these keys: kbd:[Left] and kbd:[Right], kbd:[Home] and kbd:[End], kbd:[Ctrl+Left] and
+kbd:[Ctrl+Right] by words, kbd:[Backspace] and kbd:[Del], kbd:[Ins] to insert rather than replace, kbd:[Ctrl+End] to
+delete to the end, kbd:[Esc] to empty the line, and kbd:[Enter] to end it.
+
+`INKEY$` gives the key waiting, without waiting itself: an empty string when none is, the character for a key that
+types one, or two characters for the others, `CHR$(0)` and the key's scan code, as `CHR$(0) + "H"` for kbd:[Up].
+`INPUT$(n)` waits for n characters and gives them without showing them. `SLEEP` waits for a key, or for its number of
+seconds.
+
+[source,basic]
+----
+PRINT "Press Esc to stop"
+DO
+    k$ = INKEY$
+    IF k$ = CHR$(27) THEN EXIT DO
+    IF LEN(k$) = 2 THEN PRINT "Scan code"; ASC(RIGHT$(k$, 1))
+LOOP
+----
+
+kbd:[Ctrl+Break] stops a program at any time.
+
+=== The Date and the Clock
+
+`DATE$` and `TIME$` give the date as `mm-dd-yyyy` and the time as `hh:mm:ss`, and set them as statements. `TIMER`
+gives the seconds since midnight, as the PC's clock counts them, in steps of about a twentieth of a second, as in
+QBasic: it serves to measure time and to pace a game.
+
+[source,basic]
+----
+start! = TIMER
+DO: LOOP UNTIL TIMER - start! >= 2     ' waits two seconds
+----
