@@ -184,7 +184,8 @@ TEST(IwxHe, CapabilitiesOfTheNvm)
     ASSERT_TRUE(iwx_ht_capabilities(&n, 3, 3, &ht));
     ASSERT_TRUE(iwx_he_capabilities(&n, &ht, 3, true, channels, 2, &he));
     EXPECT_TRUE(he.mimo);
-    EXPECT_EQ(hex(he.mac, 6), "000000000000");
+    // Trigger frames answered after 16 us of MAC padding, as the firmware needs.
+    EXPECT_EQ(hex(he.mac, 6), "000800000000");
 
     // 40 at 2.4 GHz, 40/80 and 160 at 5 and 6; LDPC, 1x HE-LTF with 0.8 us; STBC Rx and Tx; 16 us of padding.
     EXPECT_EQ(hex(he.phy, 11), "0e600c00000000000080"
@@ -488,11 +489,11 @@ TEST(IwxHe, HeStationContext)
     EXPECT_EQ(c.length, 88u);
     EXPECT_EQ(sizeof(iwx_he_sta_context_cmd_v1), 80u);
 
-    // Station 0, TID limit 1, flags PACKET_EXT; no reference BSSID; no HTC nor fragmentation; the thresholds BPSK/BPSK
-    // (16 us) for both streams and the four widths; color 5, PE 2, RTS threshold 3FFh; no random access; the
-    // trigger-based queues BK, BE, VI, VO; no multiple BSSID set.
+    // Station 0, TID limit 1, flags PACKET_EXT and NIC_NOT_ACK_ENABLED; no reference BSSID; no HTC nor fragmentation;
+    // the thresholds BPSK/BPSK (16 us) for both streams and the four widths; color 5, PE 2, RTS threshold 3FFh; no
+    // random access; the trigger-based queues BK, BE, VI, VO; no multiple BSSID set.
     EXPECT_EQ(hex(c.data, c.length), "00010000"
-                                     "00010000"
+                                     "00210000"
                                      "0000000000000000"
                                      "00000000"
                                      "00000000"
@@ -518,7 +519,7 @@ TEST(IwxHe, HeStationContext)
 
     iwx_he_sta_context_cmd_v1 h = as<iwx_he_sta_context_cmd_v1>(c);
 
-    EXPECT_EQ(h.flags, IWX_STA_CTXT_HE_BSS_COLOR_DIS);
+    EXPECT_EQ(h.flags, IWX_STA_CTXT_HE_BSS_COLOR_DIS | IWX_STA_CTXT_HE_NIC_NOT_ACK_ENABLED);
     EXPECT_EQ(h.bss_color, 5);
     EXPECT_EQ(h.pkt_ext.pkt_ext_qam_th[1][3][0], IWX_HE_PKT_EXT_NONE);
     EXPECT_EQ(h.pkt_ext.pkt_ext_qam_th[1][3][1], IWX_HE_PKT_EXT_NONE);

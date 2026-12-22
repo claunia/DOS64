@@ -295,7 +295,11 @@ bool iwx_he_capabilities(const iwx_nvm *nvm, const iwx_ht_caps *ht, uint8_t vali
     caps->he   = true;
     caps->mimo = ht->mimo;
 
-    // No HE MAC capability: neither +HTC-HE, nor trigger frames' features, nor TWT.
+    // HE MAC capabilities: a Trigger Frame MAC Padding Duration (B10-B11) of 16 us, the time the firmware needs to
+    // answer a trigger frame, such as an access point's MU-BAR asking for the Block Ack of an A-MPDU (D342); without
+    // +HTC-HE, TWT or multi-TID aggregation.
+    caps->mac[1] = 2 << 2;
+
     // Channel Width Set: 40 MHz at 2.4 GHz, 40 and 80 MHz at 5 and 6 GHz, 160 when a channel allows it.
     caps->phy[0] = 0x02 | 0x04 | (w160 ? 0x08 : 0);
 

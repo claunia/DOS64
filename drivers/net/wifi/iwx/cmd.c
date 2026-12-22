@@ -1224,6 +1224,10 @@ bool iwx_build_he_sta(iwx_command *c, int cmd_version, const iwx_bss *bss)
 
     if(padding) v1->flags |= IWX_STA_CTXT_HE_PACKET_EXT;
 
+    // The station's HE MAC capabilities have no Ack-Enabled Aggregation Support (B22): the firmware is told it does
+    // not take A-MPDUs that mix frames to be acknowledged with others, as iwlwifi's driver tells it (D342).
+    v1->flags |= IWX_STA_CTXT_HE_NIC_NOT_ACK_ENABLED;
+
     // The trigger-based queues' parameters, by the firmware's AC_BK, AC_BE, AC_VI and AC_VO: the network's EDCA ones,
     // its MU EDCA Parameter Set not being read; IWX_STA_CTXT_HE_MU_EDCA_CW stays clear.
     static const int from_ac[4] = {1, 0, 2, 3};  // The layer's order is best effort, background, video, voice.
