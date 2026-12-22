@@ -365,6 +365,8 @@ static void finish(wifi_interface *i)
 }
 
 static bool device_step(wifi_interface *i);
+static bool teardown(wifi_interface *i);
+static bool station_active(const wifi_interface *i);
 
 /** Runs the scan's steps that are due on interface @p i. */
 static void step(wifi_interface *i)
@@ -374,6 +376,10 @@ static void step(wifi_interface *i)
     unsigned generation = i->generation;
 
     i->busy = true;
+
+    // A connection left just before the scan is torn down first: the device is a station of that network until its
+    // filter takes every frame again, and tuning it then changed the station's channel under it (D345).
+    if(!station_active(i) && (i->joined || i->net_registered) && !teardown(i)) return;
 
     // The device's own scan, when it scans itself (D345); when it cannot, the layer's channel by channel.
     if(i->device_scan)
