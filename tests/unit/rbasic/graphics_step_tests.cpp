@@ -179,3 +179,57 @@ TEST(RbasicGraphicsStep, GetSecondStepFromTheFirstPoint)
     EXPECT_EQ(buffer[0] | buffer[1] << 8, 11);
     EXPECT_EQ(buffer[2] | buffer[3] << 8, 21);
 }
+
+TEST(RbasicGraphicsStep, GetAndPutMoveTheCursor)
+{
+    uint8_t buffer[4096];
+
+    Screen      scr(13);
+    rbg_screen *s = &scr.s;
+
+    /* GET leaves the graphics cursor at its second corner, PUT at its point (qbasic/STEP.BAS). */
+    rbg_pset(s, At(5, 5), true, 1, false);
+    ASSERT_EQ(rbg_get(s, At(100, 100), Step(10, 20), buffer, sizeof buffer), 0);
+    ExpectCursor(s, 110, 120, 110, 120);
+    rbg_pset(s, At(5, 5), true, 1, false);
+    ASSERT_EQ(rbg_get(s, Step(10, 10), Step(5, 7), buffer, sizeof buffer), 0);
+    ExpectCursor(s, 20, 22, 20, 22);
+    rbg_pset(s, At(5, 5), true, 1, false);
+    ASSERT_EQ(rbg_get(s, At(20, 20), At(30, 33), buffer, sizeof buffer), 0);
+    ExpectCursor(s, 30, 33, 30, 33);
+    rbg_pset(s, At(5, 5), true, 1, false);
+    ASSERT_EQ(rbg_put(s, At(40, 40), buffer, sizeof buffer, RBG_PUT_PSET), 0);
+    ExpectCursor(s, 40, 40, 40, 40);
+    rbg_pset(s, At(5, 5), true, 1, false);
+    ASSERT_EQ(rbg_put(s, Step(40, 40), buffer, sizeof buffer, RBG_PUT_PSET), 0);
+    ExpectCursor(s, 45, 45, 45, 45);
+
+    /* In WINDOW's units, and in a VIEW's frame. */
+    rbg_window(s, true, true, 0, 0, 159, 99);
+    rbg_pset(s, At(5, 5), true, 1, false);
+    ASSERT_EQ(rbg_get(s, At(20, 20), Step(5, 6), buffer, sizeof buffer), 0);
+    ExpectCursor(s, 50, 52, 25, 26);
+    rbg_window(s, false, false, 0, 0, 0, 0);
+    rbg_view(s, true, false, 10, 10, 200, 150, false, 0, false, 0);
+    rbg_pset(s, At(5, 5), true, 1, false);
+    ASSERT_EQ(rbg_get(s, At(20, 20), Step(5, 6), buffer, sizeof buffer), 0);
+    ExpectCursor(s, 25, 26, 25, 26);
+    rbg_view(s, false, false, 0, 0, 0, 0, false, 0, false, 0);
+
+    /* Even when they fail (qbasic/GETPUT.BAS): an array too small, a corner off the screen, an image beyond it. */
+    rbg_pset(s, At(5, 5), true, 1, false);
+    EXPECT_EQ(rbg_get(s, At(100, 100), At(120, 120), buffer, 6), 5);
+    ExpectCursor(s, 120, 120, 120, 120);
+    rbg_pset(s, At(5, 5), true, 1, false);
+    EXPECT_EQ(rbg_get(s, At(-5, 100), At(120, 120), buffer, sizeof buffer), 5);
+    ExpectCursor(s, 120, 120, 120, 120);
+    rbg_pset(s, At(5, 5), true, 1, false);
+    ASSERT_EQ(rbg_get(s, At(10, 10), At(30, 30), buffer, sizeof buffer), 0);
+    ExpectCursor(s, 30, 30, 30, 30);
+    rbg_pset(s, At(5, 5), true, 1, false);
+    EXPECT_EQ(rbg_put(s, At(310, 190), buffer, sizeof buffer, RBG_PUT_XOR), 5);
+    ExpectCursor(s, 310, 190, 310, 190);
+    rbg_pset(s, At(5, 5), true, 1, false);
+    EXPECT_EQ(rbg_put(s, At(-3, 10), buffer, sizeof buffer, RBG_PUT_XOR), 5);
+    ExpectCursor(s, -3, 10, -3, 10);
+}

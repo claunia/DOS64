@@ -25,7 +25,8 @@
  * Each row is a whole number of bytes, a pixel's bits from the top one; in the planar modes it is one such run for
  * each plane, plane 0 first. GET reads the page as the video memory is laid out, so a rectangle past the right edge
  * goes on at the next row's start; PUT refuses an image beyond the screen's left or the viewport's other edges, and
- * draws it whole, outside the viewport too, as QBasic does.
+ * draws it whole, outside the viewport too, as QBasic does. GET leaves the graphics cursor at its second corner, PUT at
+ * its point.
  */
 
 #include "graphics/internal.h"
@@ -57,6 +58,8 @@ int rbg_get(rbg_screen *s, rbg_coord from, rbg_coord to, uint8_t *buffer, size_t
     if((err = rbg_resolve(s, from, &lx1, &ly1, &x1, &y1)) ||
        (err = rbg_resolve_second(s, lx1, ly1, x1, y1, to, &lx2, &ly2, &x2, &y2)))
         return err;
+    /* QBasic leaves the graphics cursor at the second corner, even when the array is too small for the image. */
+    rbg_cursor_set(s, lx2, ly2, x2, y2);
     rbg_frame(s, &ox, &oy, &sx, &sy);
     x1 += ox;
     x2 += ox;
@@ -107,6 +110,7 @@ int rbg_put(rbg_screen *s, rbg_coord at, const uint8_t *buffer, size_t length, r
     double lx, ly;
     int    x0, y0, ox, oy, sx, sy, err;
     if((err = rbg_resolve(s, at, &lx, &ly, &x0, &y0))) return err;
+    rbg_cursor_set(s, lx, ly, x0, y0);
     rbg_frame(s, &ox, &oy, &sx, &sy);
     x0 += ox;
     y0 += oy;
