@@ -1589,7 +1589,7 @@ from the MS-DOS 6.22 reference media; QBasic's code is never used.
 - [x] Strings and numbers: every string and math function (`MID$` as a statement too, `INSTR`, `LTRIM$`, `STR$`,
       `VAL`, `HEX$`, `OCT$`, `MKI$` and `CVI` and the other conversions, `RND` and `RANDOMIZE` as QBasic computes
       them), and `PRINT USING`'s formats; unit tested
-- [ ] Errors and events: `ON ERROR GOTO`, `RESUME`, `ERR`, `ERL`, `ERROR`, QBasic's error numbers and messages, and
+- [x] Errors and events: `ON ERROR GOTO`, `RESUME`, `ERR`, `ERL`, `ERROR`, QBasic's error numbers and messages, and
       event trapping with `ON TIMER`, `ON KEY`, `ON PLAY`, `ON COM`, `ON STRIG` and `ON PEN`, checked between
       statements; unit tested
 

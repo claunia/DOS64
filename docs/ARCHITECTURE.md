@@ -7273,3 +7273,66 @@ Every expected value of the unit tests was measured on QBasic 1.1 in MS-DOS 6.22
 programs `tests/unit/rbasic/qbasic/HW1.BAS` to `HW4.BAS` PEEKed the BIOS's data and the video memory, read the VGA's
 registers and DAC, drove the graphics controller's write and read modes, ran routines with `CALL ABSOLUTE`, and wrote
 what they found to files.
+### D326: RBASIC's parts joined: one machine on an rbi_host, QBasic's error handlers and event traps measured
+
+2026-12-22. The interpreter (D323) now owns the runtime's parts and runs every statement they implement. A machine is
+made from a checked program and an `rbi_host` (`interp/interp.h`), which the program's entry (D328) and the tests fill
+in, and which is copied:
+
+- `screen`: the console's `rbs_env` (keyboard, clock, beep, fonts). The machine reads the keyboard through a layer of
+  its own, so that ON KEY takes its keys before `INKEY$`, `INPUT` and `SLEEP` see them, and uses the clock for `TIMER`,
+  `ON TIMER` and the music.
+- `files`, `files_ctx`: `io/files.h`'s `rbio_host`; `environment` and `command` start `ENVIRON$` and `COMMAND$`.
+- `sound`: an `rbsnd_output`, whose `wait` lets time pass while music waits in the foreground; NULL is silent music
+  whose waits follow the console's clock.
+- `device_event`, `device_ctx`: whether `ON STRIG(n)`'s button or `ON PEN`'s pen was pressed since the last call.
+
+`rbi_new(program, host, string_space)` builds the console (which owns the graphics screen), the files and the music;
+`rbi_console()` gives the console to whoever shows it; `rbi_run()`, `rbi_stmt()`, `rbi_error()`, `rbi_depth()` and
+`rbi_set_hook()` are D323's; `rbi_break()` is Ctrl+Break, taken at the next statement; `rbi_system()` tells `SYSTEM` from
+`END`; `rbi_free()` closes the files and stops the music, as the end of a program, an error or `END` does. The string
+space is 52 KB from offset 2000h of DGROUP, so that `SADD` stays above `CALL ABSOLUTE`'s stack (D327).
+
+**The IR** grows by what the parts need, and stays the compiler's: a runtime function for each statement and function
+of the console, files, graphics and sound (`RBIR_RT_LIST_PARTS`, an INTEGER mask of the optional arguments given where
+there are some, coordinates as DOUBLEs, records as LONGs with `RBIO_NONE` for none, a reference's width or record size
+in its ARG), and four instructions: `ONERROR`, `RESUME`, `ONEVENT` and `EVENT`. `END` has a fourth kind, the end of the
+module's code, and each statement in the table its `next`, where `RESUME NEXT` goes on. `PRINT`'s items go to the
+console, which places them (D324); `PRINT #`, `WRITE #` and `INPUT #` to the files, an item a call (D325); `LPRINT` to
+`LPT1:`, opened by the first, with `PRINT`'s zones and the width of `WIDTH LPRINT`. `FIELD`'s variables are forgotten by
+the files when their frame or array goes away, so that `CLOSE` never empties freed memory. `VARPTR$` gives QBasic's
+type byte and an index in a table of the variables it named, which `DRAW`'s and `PLAY`'s `X` and `=` read back. The
+music clock advances from the console's clock at the statement marks while music plays.
+
+**Errors**, as measured on QBasic 1.1 (`tests/unit/rbasic/programs/ERRS*.BAS`, `E*.BAS`, `KONERSUB`, `KRESSUB`):
+
+- The handlers are the main module's. `ON ERROR GOTO` in a `SUB` names a label of the module (one of the `SUB` is Label
+  not defined), and `RESUME` anywhere but the module is "Illegal in procedure or DEF FN". An error in a procedure runs
+  the handler in the module's code with the procedures' frames kept; `RESUME` and `RESUME NEXT` go back into them,
+  `RESUME label` leaves them.
+- `RESUME NEXT` goes on with the statement after the one that failed: after an `IF`'s condition, with its `THEN`
+  statements (block or single line); after `DO WHILE`'s, `WHILE`'s or `ON GOSUB`'s expression, with what follows in
+  the code (the loop's body; past the `ON`); after `SELECT CASE`'s expression, past its `END SELECT`; after a `FOR`'s,
+  into its body, the variable, limit and step not set (QBasic loops for ever there, and so does RBASIC).
+- `RESUME` sets `ERR` to 0 and leaves `ERL`. `ERL` is the last line number before the statement in its own procedure,
+  0 in a procedure without any. An error in the handler stops the program at it; `ON ERROR GOTO 0` in the handler
+  stops it with the handler's error, at that statement; a handler that runs off the module's code is No RESUME, at its
+  last statement; `RESUME` outside one is RESUME without error.
+
+**Events**, measured with `EVTIMER`, `EVPLAY`, `EVARGS` and a program whose keys LEMU typed: an event of a trap that is
+ON is taken at the next statement mark, as a `GOSUB` of its handler in the module that comes back to that statement,
+which runs before any other event is taken; the event is held, as STOP, until its `RETURN`; a trap of another event may
+come within it. STOP keeps an event that comes and takes it at ON; OFF loses it, and ON starts `ON TIMER`'s period
+afresh. A key that `ON KEY` traps (ON or STOP) never reaches `INKEY$`. `SLEEP` ends at an event that will be taken, as
+at a key typed after it. The arguments QBasic takes: `ON TIMER` 1 to 86400 seconds, `ON KEY` 1 to 25, 30 and 31
+(`KEY(0)` for all), `ON PLAY` 1 to 32, `ON COM` 1 and 2 (`COM(1) ON` needs no open port), `ON STRIG` 0, 2, 4 and 6;
+others are Illegal function call. `KEY 15` to 25 match a key's scan code and its Shift, Ctrl and Alt; the state of the
+lock keys and whether a key is on the extended keyboard are not known from DOS64's keyboard and are not compared, and
+the arrows of `KEY 11` to 14 are trapped whichever arrow keys typed them (QBasic, in QEMU, did not trap the grey ones).
+`ON COM(n)` comes when more bytes wait at the open port than before.
+
+`RANDOMIZE` alone asks "Random-number seed (-32768 to 32767)? ", then "? " after "Redo from start"; the INTEGER typed is
+the generator's middle bits itself, where `RANDOMIZE n` mixes a DOUBLE's.
+
+Not done: the hardware's statements (`PEEK`, `POKE`, `INP`, `OUT`, `CALL ABSOLUTE` and their kin, D327) are still
+checked and stop with Advanced feature unavailable, as are `IOCTL`, `FILEATTR`, `ERDEV` and `UEVENT`.
