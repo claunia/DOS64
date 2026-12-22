@@ -245,23 +245,25 @@ typedef struct
     uint64_t heard_at[HEARD_MAX];
 
     // The station: the access point, and what was done of iwx_auth() and iwx_run().
-    iwx_bss  bss;
-    bool     beacon_seen;     ///< A beacon of the access point was heard since the station was added.
-    bool     te_active;       ///< The session protection is on.
-    bool     assoc_pending;   ///< The access point answered the association: iwx_run() is due.
-    bool     associated;      ///< iwx_run() was done.
-    bool     rate_scaling;    ///< The firmware's rate scaling took the access point's rates.
-    bool     peer_pending;    ///< The layer told of the access point, with set_peer: iwx_run()'s HT steps are due.
-    bool     peer_known;      ///< It did, and they were done: sc->bss has its HT and QoS.
-    bool     ops_busy;        ///< A change of the contexts is under way: the commands are not nested.
-    unsigned rx_chains;       ///< The PHY context's receive chains: 1, 2 for an 802.11n network with MIMO.
-    bool     width_told;      ///< The firmware refused the wider channel: the access point is to be told of 20 MHz.
-    bool     narrow_24;       ///< 2.4 GHz's secondary channel was found busy: 20 MHz there from then on (D342).
-    bool     narrow_pending;  ///< The station is to go to 20 MHz, once the contexts are free.
-    uint64_t tx_since;        ///< The last TX response, or the first frame queued after none: the stall watch's.
-    bool     tx_stall_shown;  ///< The stall going on was logged.
-    unsigned tx_stalls;       ///< Stalls of the queue, each logged.
-    iwx_rate rate;            ///< The data frames' rate, as the rate scaling last told it; kbps 0 for none yet.
+    iwx_bss         bss;
+    bool            beacon_seen;    ///< A beacon of the access point was heard since the station was added.
+    bool            te_active;      ///< The session protection is on.
+    bool            assoc_pending;  ///< The access point answered the association: iwx_run() is due.
+    bool            associated;     ///< iwx_run() was done.
+    bool            rate_scaling;   ///< The firmware's rate scaling took the access point's rates.
+    bool            peer_pending;  ///< The layer told of the access point, with set_peer: iwx_run()'s HT steps are due.
+    bool            peer_known;    ///< It did, and they were done: sc->bss has its HT and QoS.
+    bool            peer_copied;   ///< It told while the contexts were busy: peer_copy is to be taken (D345).
+    dos64_wifi_peer peer_copy;
+    bool            ops_busy;    ///< A change of the contexts is under way: the commands are not nested.
+    unsigned        rx_chains;   ///< The PHY context's receive chains: 1, 2 for an 802.11n network with MIMO.
+    bool            width_told;  ///< The firmware refused the wider channel: the access point is to be told of 20 MHz.
+    bool            narrow_24;   ///< 2.4 GHz's secondary channel was found busy: 20 MHz there from then on (D342).
+    bool            narrow_pending;  ///< The station is to go to 20 MHz, once the contexts are free.
+    uint64_t        tx_since;        ///< The last TX response, or the first frame queued after none: the stall watch's.
+    bool            tx_stall_shown;  ///< The stall going on was logged.
+    unsigned        tx_stalls;       ///< Stalls of the queue, each logged.
+    iwx_rate        rate;            ///< The data frames' rate, as the rate scaling last told it; kbps 0 for none yet.
 
     // CCMP in the firmware (D313): the keys the layer was told it took, and those it has.
     iwx_keys  keys;
@@ -3520,15 +3522,28 @@ static void apply_peer(iwx_softc *sc)
           sc->chan.width, r ? ", with errors" : "");
 }
 
+static void take_peer(iwx_softc *sc, const dos64_wifi_peer *peer);
+
+/** What the layer told of the access point while the contexts were busy, taken now that the caller has them. */
+static void take_copied(iwx_softc *sc)
+{
+    if(!sc->peer_copied) return;
+
+    sc->peer_copied = false;
+    take_peer(sc, &sc->peer_copy);
+}
+
 static void run_work(void *context)
 {
     iwx_softc *sc = context;
 
-    if(sc->dead || sc->mode != MODE_STATION || (!sc->assoc_pending && !sc->peer_pending && !sc->narrow_pending) ||
-       sc->ops_busy)
+    if(sc->dead || sc->mode != MODE_STATION ||
+       (!sc->assoc_pending && !sc->peer_pending && !sc->narrow_pending && !sc->peer_copied) || sc->ops_busy)
         return;
 
     sc->ops_busy = true;
+
+    take_copied(sc);
 
     if(sc->assoc_pending)
         run_station(sc);
@@ -3822,6 +3837,7 @@ static int wifi_set_peer(void *context, const dos64_wifi_peer *peer)
     {
         sc->peer_pending = false;
         sc->peer_known   = false;
+        sc->peer_copied  = false;
         trace(sc, "station: the layer says the access point is gone");
         return 0;
     }
@@ -3836,6 +3852,43 @@ static int wifi_set_peer(void *context, const dos64_wifi_peer *peer)
         return -DOS64_E_INVALID_PARAMETER;
     }
 
+    // While the contexts are busy, as run_station() waits for a command's answer, what the layer tells waits too:
+    // taken into sc->bss then, it would change the width under the commands being built, and TLC_MNG_CONFIG of 160 MHz
+    // went to a PHY context of 20 at 6 GHz, which made the firmware assert (D345).
+    if(sc->ops_busy)
+    {
+        size_t n = peer->size < sizeof(sc->peer_copy) ? peer->size : sizeof(sc->peer_copy);
+
+        memset(&sc->peer_copy, 0, sizeof(sc->peer_copy));
+        memcpy(&sc->peer_copy, peer, n);
+        sc->peer_copy.size = (uint32_t)n;
+        sc->peer_copied    = true;
+        trace(sc, "station: the layer tells of the access point while the contexts are busy: taken once they are free");
+
+        if(!dos64k_defer(run_work, sc)) trace(sc, "station: not queued: done at the next frame sent");
+
+        return 0;
+    }
+
+    sc->ops_busy = true;
+    take_peer(sc, peer);
+
+    int r = 0;
+
+    if(sc->assoc_pending)
+        r = run_station(sc);
+    else if(sc->associated)
+        apply_peer(sc);
+    else
+        trace(sc, "station: the association response was not seen yet: the settings wait for it");
+
+    sc->ops_busy = false;
+    return r;
+}
+
+/** What the layer told of the access point, in sc->bss, logged: its 802.11n, 802.11ac and 802.11ax, its channel. */
+static void take_peer(iwx_softc *sc, const dos64_wifi_peer *peer)
+{
     iwx_bss *b = &sc->bss;
 
     b->ht            = (peer->flags & DOS64_WIFI_PEER_HT) && sc->ht.ht;
@@ -3915,32 +3968,8 @@ static int wifi_set_peer(void *context, const dos64_wifi_peer *peer)
               b->edca[1].ecwmax, b->edca[2].aifsn, b->edca[2].ecwmin, b->edca[2].ecwmax, b->edca[2].txop,
               b->edca[3].aifsn, b->edca[3].ecwmin, b->edca[3].ecwmax, b->edca[3].txop);
 
+    // Before iwx_run(), it takes them; after it, its steps are done again.
     sc->peer_pending = true;
-
-    // Before iwx_run(), it takes them; after it, its steps are done again. While the contexts are busy, the deferred
-    // work, or the next frame sent, does it.
-    if(sc->ops_busy)
-    {
-        trace(sc, "station: the contexts are busy: the settings follow");
-
-        if(!dos64k_defer(run_work, sc)) trace(sc, "station: not queued: done at the next frame sent");
-
-        return 0;
-    }
-
-    sc->ops_busy = true;
-
-    int r = 0;
-
-    if(sc->assoc_pending)
-        r = run_station(sc);
-    else if(sc->associated)
-        apply_peer(sc);
-    else
-        trace(sc, "station: the association response was not seen yet: the settings wait for it");
-
-    sc->ops_busy = false;
-    return r;
 }
 
 /** The rate the firmware's rate scaling last told. */
@@ -3984,9 +4013,11 @@ static int wifi_transmit(void *context, const void *frame, size_t length, unsign
     // The firmware is told of the association, and of the network the layer told of, before the first frame after
     // them, should the deferred work not have run.
     if(sc->mode == MODE_STATION &&
-       (sc->assoc_pending || ((sc->peer_pending || sc->narrow_pending) && sc->associated)) && !sc->ops_busy)
+       (sc->assoc_pending || sc->peer_copied || ((sc->peer_pending || sc->narrow_pending) && sc->associated)) &&
+       !sc->ops_busy)
     {
         sc->ops_busy = true;
+        take_copied(sc);
 
         if(sc->assoc_pending)
             run_station(sc);
@@ -4238,6 +4269,8 @@ static int wifi_set_key(void *context, const dos64_wifi_key *key)
 
     // The firmware is told of the association, and of the network the layer told of, before its keys, should the
     // deferred work not have run.
+    take_copied(sc);
+
     if(sc->assoc_pending)
         run_station(sc);
     else if(sc->peer_pending && sc->associated)
