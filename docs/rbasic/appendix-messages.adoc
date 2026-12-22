@@ -59,7 +59,8 @@ power.
 |13 |Type mismatch |A string was given where a number is wanted, or a number where a string is.
 |14 |Out of string space |The strings fill the space they have, or a string would be longer than 32,767 characters.
 |16 |String formula too complex |An expression of strings is too long or too deep to be worked out.
-|17 |Cannot continue |The program was changed in a way that it cannot go on from where it stopped; start it again.
+|17 |Cannot continue |A program changed since it stopped cannot go on from there: Continue and Step start it again from
+its first line.
 |18 |Function not defined |A `+FUNCTION+` or `+DEF FN+` is used that does not exist, or a `+DEF FN+` is used before its
 lines.
 |19 |No RESUME |The program ran past the end of its `+ON ERROR+` handler without a `+RESUME+`.
