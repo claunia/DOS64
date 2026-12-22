@@ -19,7 +19,7 @@
 /**
  * @file host.h
  * @brief What RBASIC's parts ask of the system, on DOS64: the console's keyboard, clock, beep and fonts, the files and
- *        devices, and the display of the console's visible page (D328).
+ *        devices, the sound, and the display of the console's visible page (D328).
  *
  * RBASIC's parts never call DOS64 (D319): each takes a table of callbacks. This directory fills them with libdos64's
  * calls, gathered in one rbd_host that every callback is given as its context:
@@ -28,6 +28,8 @@
  *   their scan code; its clock; the console's bell; the code page's fonts of 8, 14 and 16 lines.
  * - rbd_io: io/files.h's rbio_host, with rbd_host as its context: files, directories, SHELL, the screen and keyboard
  *   devices on the console, CONS: on standard output, the printer and the serial ports through DOS64's drivers.
+ * - rbd_sound(): sound/sound.h's rbsnd_output, on DOS64's beeps (the PC speaker and the first sound card), with the
+ *   music clock on DOS64's microseconds.
  * - rbd_show() and rbd_poll(): the console's visible page shown on DOS64's screen, text modes as text with their
  *   attributes, blinking and cursor, graphics modes on a graphics surface of their resolution with the mode's palette.
  *   rbd_poll() and rbd_refresh() show it again when a sixtieth of a second has passed, and DOS64 notices Ctrl+Break.
@@ -43,6 +45,7 @@
 
 #include "io/files.h"
 #include "screen/text.h"
+#include "sound/sound.h"
 
 #ifdef __cplusplus
 extern "C"
@@ -68,6 +71,9 @@ extern "C"
         uint32_t     rgb[256];   ///< The colours given to the DAC.
         int64_t      last_show;  ///< dos64_ticks() at the last showing.
         unsigned     polls;
+        /* The music clock. */
+        int64_t      music_start;  ///< dos64_microseconds() when the clock started.
+        uint64_t     music_ticks;  ///< Its ticks given to the runtime so far.
         /* The video state DOS64 had, given back at the end. */
         void        *saved;
         bool         graphics_used;
@@ -93,6 +99,10 @@ extern "C"
     void                   rbd_env(rbd_host *h, rbs_env *env);
     /** The files and devices; their context is the rbd_host. */
     extern const rbio_host rbd_io;
+    /** The sound's output, on DOS64's beeps. */
+    void                   rbd_sound(rbd_host *h, rbsnd_output *out);
+    /** The ticks of the music clock since the last call, for a runtime that plays in the background. */
+    uint32_t               rbd_music_ticks(rbd_host *h);
 
     /** Shows the console's visible page now. */
     void           rbd_show(rbd_host *h);
