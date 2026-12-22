@@ -637,10 +637,12 @@ void dialog_settings(editor *e)
 
 void dialog_colours(editor *e)
 {
-    static const char *const items[COLOUR_COUNT] = {"Normal text", "Selected text", "Window frame", "Scroll bars",
-                                                    "Keywords",    "Types",         "Comments",     "Strings",
-                                                    "Numbers",     "Preprocessor"};
-    static const char *const names[16]           = {
+    // EDIT's own parts, then the syntax's, named as RBASIC's Display dialog names them (D329).
+    const char *items[COLOUR_COUNT] = {"Normal text", "Selected text", "Window frame", "Scroll bars"};
+
+    for(int i = COLOUR_SYNTAX; i < COLOUR_COUNT; i++) items[i] = tui_syntax_names[i - COLOUR_SYNTAX];
+
+    static const char *const names[16] = {
         "Black",     "Blue",       "Green",       "Cyan",       "Red",       "Magenta",       "Brown",  "Light Gray",
         "Dark Gray", "Light Blue", "Light Green", "Light Cyan", "Light Red", "Light Magenta", "Yellow", "White"};
     int item = 0;
@@ -653,7 +655,7 @@ void dialog_colours(editor *e)
              .row      = 2,
              .column   = 2,
              .width    = 18,
-             .height   = 10,
+             .height   = 14,
              .items    = items,
              .count    = COLOUR_COUNT,
              .selected = item},
@@ -662,7 +664,7 @@ void dialog_colours(editor *e)
              .row      = 2,
              .column   = 22,
              .width    = 17,
-             .height   = 10,
+             .height   = 14,
              .items    = names,
              .count    = 16,
              .selected = e->colours[item] & 15},
@@ -675,14 +677,14 @@ void dialog_colours(editor *e)
              .items    = names,
              .count    = 8,
              .selected = e->colours[item] >> 4 & 7},
-            {.kind = TUI_BUTTON, .row = 13, .column = 4, .label = "&Set", .id = 1, .is_default = true},
-            {.kind = TUI_BUTTON, .row = 13, .column = 16, .label = "&Defaults", .id = 2},
-            {.kind = TUI_BUTTON, .row = 13, .column = 32, .label = "Close", .id = 0, .is_cancel = true},
+            {.kind = TUI_BUTTON, .row = 17, .column = 4, .label = "&Set", .id = 1, .is_default = true},
+            {.kind = TUI_BUTTON, .row = 17, .column = 16, .label = "&Defaults", .id = 2},
+            {.kind = TUI_BUTTON, .row = 17, .column = 32, .label = "Close", .id = 0, .is_cancel = true},
         };
         tui_dialog dialog  = {.title    = "Colors",
                               .row      = -1,
                               .column   = -1,
-                              .rows     = 17,
+                              .rows     = 21,
                               .columns  = 62,
                               .controls = c,
                               .count    = 9,
@@ -701,11 +703,7 @@ void dialog_colours(editor *e)
         if(pressed == 1)
             e->colours[item] = (uint8_t)(c[5].selected << 4 | c[3].selected);
         else
-        {
-            static const uint8_t defaults[COLOUR_COUNT] = {0x17, 0x71, 0x17, 0x70, 0x1F, 0x1E, 0x1A, 0x1B, 0x1D, 0x1C};
-
-            memcpy(e->colours, defaults, sizeof(defaults));
-        }
+            default_colours(e->mono, e->colours);
 
         save_settings(e);
         redraw(e);

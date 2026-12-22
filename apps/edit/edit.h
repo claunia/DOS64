@@ -36,20 +36,18 @@
 #define MAX_SYNTAXES  64
 #define PATH_SIZE     260
 
-/** Colours EDIT draws with, which Options > Colors changes. */
+/**
+ * Colours EDIT draws with, which Options > Colors changes: its own, then those of the syntax classes in the order of
+ * tui_syntax_class, which RBASIC shares (D329), but for errors, as EDIT does not parse.
+ */
 typedef enum
 {
     COLOUR_TEXT,
     COLOUR_SELECTED,
     COLOUR_FRAME,
     COLOUR_SCROLL,
-    COLOUR_KEYWORD,
-    COLOUR_TYPE,
-    COLOUR_COMMENT,
-    COLOUR_STRING,
-    COLOUR_NUMBER,
-    COLOUR_PREPROCESSOR,
-    COLOUR_COUNT
+    COLOUR_SYNTAX,
+    COLOUR_COUNT = COLOUR_SYNTAX + TUI_SYNTAX_ERROR
 } colour_item;
 
 typedef struct
@@ -136,6 +134,8 @@ bool        close_document(editor *e, int index, bool ask);
 void        choose_syntax(editor *e, document *d);
 void        save_settings(editor *e);
 void        show_message(editor *e, const char *text, bool error);
+/** EDIT's own colours, the syntax's from lib/tui's table, or the monochrome ones. */
+void        default_colours(bool mono, uint8_t *colours);
 /** The document's name, as the screen shows it, in its code page; " *" follows when @p mark and it has changed. */
 const char *document_title(editor *e, const document *d, bool mark, char *out, size_t size);
 

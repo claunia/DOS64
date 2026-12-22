@@ -125,12 +125,26 @@ static tui_menu menus[] = {
     {   "&Help",    help_items,       sizeof(help_items) / sizeof(help_items[0])},
 };
 
-/** MS-DOS EDIT's colours, the syntax classes' on the same blue, and a monochrome scheme. */
-static const uint8_t colour_scheme[COLOUR_COUNT] = {0x17, 0x71, 0x17, 0x70, 0x1F, 0x1E, 0x1A, 0x1B, 0x1D, 0x1C};
-static const uint8_t mono_scheme[COLOUR_COUNT]   = {0x07, 0x70, 0x07, 0x70, 0x0F, 0x0F, 0x07, 0x0F, 0x0F, 0x0F};
+/** EDIT.INI's keys of the colours; the directives' keeps its old name, so that old files keep their choice. */
+static const char *const colour_keys[COLOUR_COUNT] = {"Text",    "Selected", "Frame",        "ScrollBars", "Name",
+                                                      "Keyword", "Type",     "Function",     "Operator",   "Number",
+                                                      "String",  "Comment",  "Preprocessor", "Label"};
 
-static const char *const colour_keys[COLOUR_COUNT] = {"Text", "Selected", "Frame",  "ScrollBars", "Keyword",
-                                                      "Type", "Comment",  "String", "Number",     "Preprocessor"};
+void default_colours(bool mono, uint8_t *colours)
+{
+    // MS-DOS EDIT's own, with the syntax's of lib/tui on the same blue; monochrome, the words of the language bright.
+    static const uint8_t own[COLOUR_SYNTAX]            = {0x17, 0x71, 0x17, 0x70};
+    static const uint8_t black_and_white[COLOUR_COUNT] = {0x07, 0x70, 0x07, 0x70, 0x07, 0x0F, 0x0F,
+                                                          0x0F, 0x07, 0x0F, 0x0F, 0x07, 0x0F, 0x0F};
+
+    if(mono)
+        memcpy(colours, black_and_white, COLOUR_COUNT);
+    else
+    {
+        memcpy(colours, own, COLOUR_SYNTAX);
+        memcpy(colours + COLOUR_SYNTAX, tui_syntax_colours, COLOUR_COUNT - COLOUR_SYNTAX);
+    }
+}
 
 document *active_document(editor *e) { return &e->documents[e->panes[e->active].document]; }
 
@@ -545,6 +559,7 @@ static void load_settings(editor *e)
 {
     FILE *file = fopen(e->settings_path, "r");
     char  line[256];
+    bool  seen[COLOUR_COUNT] = {false};
 
     if(!file) return;
 
@@ -575,10 +590,36 @@ static void load_settings(editor *e)
                                                                    : ED_ENCODING_CODEPAGE;
         else if(!e->mono)
             for(int i = 0; i < COLOUR_COUNT; i++)
-                if(!dos64_stricmp(line, colour_keys[i])) e->colours[i] = (uint8_t)strtoul(value, NULL, 16);
+                if(!dos64_stricmp(line, colour_keys[i]))
+                {
+                    e->colours[i] = (uint8_t)strtoul(value, NULL, 16);
+                    seen[i]       = true;
+                }
     }
 
     fclose(file);
+
+    // A file of the EDIT before D329, with its six syntax colours as it gave them, takes the scheme of today's.
+    static const struct
+    {
+        int     item;
+        uint8_t colour;
+    } old[] = {
+        {  COLOUR_SYNTAX + TUI_SYNTAX_KEYWORD, 0x1F},
+        {     COLOUR_SYNTAX + TUI_SYNTAX_TYPE, 0x1E},
+        {  COLOUR_SYNTAX + TUI_SYNTAX_COMMENT, 0x1A},
+        {   COLOUR_SYNTAX + TUI_SYNTAX_STRING, 0x1B},
+        {   COLOUR_SYNTAX + TUI_SYNTAX_NUMBER, 0x1D},
+        {COLOUR_SYNTAX + TUI_SYNTAX_DIRECTIVE, 0x1C},
+    };
+
+    bool old_defaults = !e->mono && !seen[COLOUR_SYNTAX + TUI_SYNTAX_NAME] &&
+                        !seen[COLOUR_SYNTAX + TUI_SYNTAX_FUNCTION] && !seen[COLOUR_SYNTAX + TUI_SYNTAX_LABEL];
+
+    for(size_t i = 0; i < sizeof(old) / sizeof(old[0]) && old_defaults; i++)
+        old_defaults = seen[old[i].item] && e->colours[old[i].item] == old[i].colour;
+
+    if(old_defaults) memcpy(e->colours + COLOUR_SYNTAX, tui_syntax_colours, COLOUR_COUNT - COLOUR_SYNTAX);
 }
 
 void save_settings(editor *e)
@@ -1006,7 +1047,7 @@ int main(int argc, char **argv)
 
     program_directory(argc ? argv[0] : "", directory, sizeof(directory));
     snprintf(e.settings_path, sizeof(e.settings_path), "%s\\EDIT.INI", directory);
-    memcpy(e.colours, e.mono ? mono_scheme : colour_scheme, sizeof(e.colours));
+    default_colours(e.mono, e.colours);
     load_settings(&e);
     snprintf(syntax_directory, sizeof(syntax_directory), "%s\\SYNTAX", directory);
     load_syntaxes(&e, syntax_directory);

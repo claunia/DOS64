@@ -115,23 +115,19 @@ void document_changed(editor *e, document *d, size_t from_line)
 
 static uint8_t class_colour(const editor *e, uint8_t cls)
 {
-    switch(cls)
-    {
-        case ED_SYN_KEYWORD:
-            return e->colours[COLOUR_KEYWORD];
-        case ED_SYN_TYPE:
-            return e->colours[COLOUR_TYPE];
-        case ED_SYN_COMMENT:
-            return e->colours[COLOUR_COMMENT];
-        case ED_SYN_STRING:
-            return e->colours[COLOUR_STRING];
-        case ED_SYN_NUMBER:
-            return e->colours[COLOUR_NUMBER];
-        case ED_SYN_PREPROCESSOR:
-            return e->colours[COLOUR_PREPROCESSOR];
-        default:
-            return e->colours[COLOUR_TEXT];
-    }
+    static const uint8_t items[ED_SYN_COUNT] = {[ED_SYN_NORMAL]       = COLOUR_TEXT,
+                                                [ED_SYN_KEYWORD]      = COLOUR_SYNTAX + TUI_SYNTAX_KEYWORD,
+                                                [ED_SYN_TYPE]         = COLOUR_SYNTAX + TUI_SYNTAX_TYPE,
+                                                [ED_SYN_COMMENT]      = COLOUR_SYNTAX + TUI_SYNTAX_COMMENT,
+                                                [ED_SYN_STRING]       = COLOUR_SYNTAX + TUI_SYNTAX_STRING,
+                                                [ED_SYN_NUMBER]       = COLOUR_SYNTAX + TUI_SYNTAX_NUMBER,
+                                                [ED_SYN_PREPROCESSOR] = COLOUR_SYNTAX + TUI_SYNTAX_DIRECTIVE,
+                                                [ED_SYN_FUNCTION]     = COLOUR_SYNTAX + TUI_SYNTAX_FUNCTION,
+                                                [ED_SYN_OPERATOR]     = COLOUR_SYNTAX + TUI_SYNTAX_OPERATOR,
+                                                [ED_SYN_LABEL]        = COLOUR_SYNTAX + TUI_SYNTAX_LABEL,
+                                                [ED_SYN_NAME]         = COLOUR_SYNTAX + TUI_SYNTAX_NAME};
+
+    return e->colours[cls < ED_SYN_COUNT ? items[cls] : COLOUR_TEXT];
 }
 
 /**
