@@ -1,85 +1,143 @@
 .topic ERRORS, ERROR MESSAGES, RUN-TIME ERRORS
-.title Run-Time Error Messages
+.title Error Messages
 .kind page
 .manual messages
+.appendix appendix-messages
 .order 40
 .text
-When a statement fails, RBASIC stops the program at it and shows the error's message, unless {ON ERROR} has set a
-handler: the handler then finds the error's number in {ERR} and the line in {ERL}, and goes on with {RESUME}. {ERROR}
-raises an error by its number, as a program's own errors may. The numbers and the messages are QBasic's; a number
-with no message of its own, from 1 to 255, shows "Unprintable error".
+RBASIC's messages are QBasic's, word for word, so that a message looked up in a book about QBasic means the same.
+RBASIC gives them at three times: as a line is typed, before the program runs, and while it runs.
+
+.heading Errors with Numbers
+These errors have a number, which {ERR} gives in an error handler and {ERROR} raises. When a statement fails, RBASIC
+stops the program at it and shows the error's message, unless {ON ERROR} has set a handler: the handler then finds the
+error's number in {ERR} and the line in {ERL}, and goes on with {RESUME}. Some of these errors are also given before
+the program runs, when its text already shows them.
 
 .errorlist
-1 A NEXT ran without a FOR loop to end, as when GOTO jumped into a loop.
-2 DATA held text where READ wanted a number, or a line could not be read as a statement.
-3 RETURN ran without a GOSUB to return to.
-4 READ asked for more items than the DATA statements hold.
-5 An argument is outside what the statement or function takes, as `SQR(-1)`, `LEFT$(a$, -1)` or `ON x GOTO`
-  with x above 255.
+1 A `NEXT` ran without a `FOR` loop to end, as when `GOTO` jumped into a loop; or a `NEXT` names another loop's
+  variable.
+2 `DATA` held text where `READ` wanted a number, or a line could not be read as a statement.
+3 `RETURN` ran without a `GOSUB` to return to.
+4 `READ` asked for more items than the `DATA` statements hold.
+5 An argument is outside what the statement or function takes, as `SQR(-1)`, `LEFT$(a$, -1)`, a colour the mode
+  does not have, or `ON x GOTO` with x above 255.
 6 A number does not fit in its type: an INTEGER beyond -32768 to 32767, a LONG beyond -2147483648 to
-  2147483647, or a SINGLE or DOUBLE beyond their range.
+  2147483647, or a SINGLE or DOUBLE beyond their range; or 0 / 0.
 7 The program asked for more memory than is left, for an array or a statement.
-8 GOTO, GOSUB, RESTORE, RESUME or ON ERROR names a label or a line number that does not exist.
+8 `GOTO`, `GOSUB`, `RESTORE`, `RESUME` or `ON ERROR` names a label or a line number that does not exist.
 9 A subscript is outside the bounds the array was dimensioned with.
-10 A name was declared twice: an array dimensioned again, a variable given a type after its use, a constant
-  assigned to.
-11 A number was divided by zero, with `/`, `\` or MOD.
+10 A name was defined twice: an array dimensioned again, a variable given a type after its use, a constant assigned
+  to, a name used both as a variable and a procedure, an array named as a constant, or a `FUNCTION` of another type
+  than its `DECLARE` gave it.
+11 A number was divided by zero, with `/`, `\` or `MOD`, or zero was raised to a negative power.
 12 A statement that only a program may run was typed in the Immediate window.
 13 A string was given where a number is wanted, or a number where a string is.
 14 The strings fill the space they have, or a string would be longer than 32,767 characters.
 16 An expression of strings is too long or too deep to be worked out.
 17 The program was changed in a way that it cannot go on from where it stopped; start it again.
-18 A FUNCTION or DEF FN is used that does not exist, or a DEF FN is used before its lines.
-19 The program ran past the end of its ON ERROR handler without a RESUME.
-20 RESUME ran when no error was being handled.
+18 A `FUNCTION` or `DEF FN` is used that does not exist, or a `DEF FN` is used before its lines.
+19 The program ran past the end of its `ON ERROR` handler without a `RESUME`.
+20 `RESUME` ran when no error was being handled.
 24 A printer or a serial port did not answer in time.
 25 A device reported a fault.
-26 A FOR has no NEXT.
+26 A `FOR` has no `NEXT`.
 27 The printer is out of paper.
-29 A WHILE has no WEND.
-30 A WEND has no WHILE.
+29 A `WHILE` has no `WEND`.
+30 A `WEND` has no `WHILE`.
 33 The same label or line number is on two lines.
-35 A SUB is called that does not exist.
-37 A procedure is called with more or fewer arguments than it has parameters.
-38 An array is used in a SUB or FUNCTION that has not dimensioned it.
-39 SELECT CASE found no CASE for its value, and has no CASE ELSE.
+35 A `SUB` is called that does not exist.
+37 A procedure is called, or declared, with more or fewer arguments than it has parameters.
+38 An array is used in a `SUB` or `FUNCTION` that has not dimensioned it.
+39 QuickBASIC's error for a `SELECT CASE` whose value no `CASE` matches, without a `CASE ELSE`. QBasic 1.1 and
+  RBASIC run none of its statements then and go on, so it is raised only by `ERROR 39`.
 40 A statement wants a variable where it was given an expression.
-50 FIELD's fields are longer than the file's records.
-51 RBASIC itself failed.
+50 The fields of `FIELD` are longer than the file's records.
+51 RBASIC itself failed. This should not happen: it is RBASIC's fault, not the program's.
 52 A file number is not one of an open file, or is outside 1 to 255, or a file's name is empty.
 53 The file does not exist.
-54 The file is not open for what the statement does, as PRINT # to a file opened FOR INPUT.
+54 The file is not open for what the statement does, as `PRINT #` to a file opened `FOR INPUT`, or `PUT` to one
+  opened `FOR OUTPUT`.
 55 The file is open already, and cannot be opened again or deleted.
-56 FIELD's variables of a file were used where a FIELD does not allow it.
+56 `GET` or `PUT` was given a variable for a file whose record `FIELD` maps.
 57 A device failed while it was read or written.
-58 NAME tried to give a file a name that another file has.
-59 A RANDOM file's record length is wrong: zero, too large, or not the same as GET or PUT wants.
+58 `NAME` tried to give a file a name that another file has.
+59 A `RANDOM` file's record length is wrong: zero, too large, or shorter than what `GET` or `PUT` wants.
 61 The disk has no room left.
 62 A read went past the end of the file, or read from a file opened for output.
 63 A record number is zero or negative.
-64 A file's name is not one the system takes, as a name with wildcards for OPEN.
-67 Too many files are open.
+64 A file's name is not one the system takes, as a name with wildcards for `OPEN`.
+67 Too many files are open, or the directory is full.
 68 The device does not exist, or is not ready to be used.
 69 More bytes came to a serial port than its buffer holds.
 70 The file or the directory cannot be written, or is in use by another program.
 71 The drive has no disk, or its door is open.
 72 The disk has a fault.
-73 The statement or function is not available in RBASIC.
-74 NAME tried to move a file to another drive.
-75 A directory cannot be made or removed, or a file is a directory.
+73 RBASIC does not do this: machine code it cannot run, or a statement of QuickBASIC that QBasic did not have
+  either.
+74 `NAME` tried to move a file to another drive.
+75 A file or a directory could not be reached as asked: a directory removed that is not empty, a directory made that
+  exists, a file opened that is a directory.
 76 A directory of the path does not exist.
 .end
 
-.heading Errors found before the program runs
-Before a program runs, RBASIC checks it whole, as QBasic does, and shows what it finds at the line where it found it,
-without running a statement. Besides some of the errors above (Duplicate definition, Type mismatch, Label not defined,
-Array not defined, Argument-count mismatch), these messages tell what is wrong with the program's blocks and
-declarations: "Block IF without END IF", "ELSE without IF", "END IF without block IF", "DO without LOOP", "LOOP
-without DO", "FOR without NEXT", "NEXT without FOR", "WHILE without WEND", "SELECT without END SELECT", "CASE without
-SELECT", "EXIT DO not within DO...LOOP", "EXIT not within FOR...NEXT", "Array already dimensioned", "Wrong number of
-dimensions", "Parameter type mismatch", "Subprogram not defined", "Function not defined", "Element not defined",
-"Type not defined", "Invalid constant", "Illegal outside of SUB/FUNCTION", "Illegal in procedure or DEF FN", and a
-line's syntax error, "Expected:" and what was expected.
+{ERROR} with any other number from 1 to 255 raises an error with no message of its own: untrapped, it stops the
+program with "Unprintable error".
+
+.heading Errors Found Before the Program Runs
+Before a program runs, RBASIC checks it whole, as QBasic does, and shows the first error it finds at its line, with
+the cursor on it, without running a statement. Besides the numbered errors above that the program's text shows,
+such as Duplicate definition, Label not defined, FOR without NEXT or Argument-count mismatch, the messages are:
+
+.terms
+Array already dimensioned :: An array is dimensioned twice, or after it was used, or a static array is given
+  `REDIM`; or `OPTION BASE` comes after an array.
+Block IF without END IF :: An `IF ... THEN` block has no `END IF`.
+CASE without SELECT :: A `CASE` is outside a `SELECT CASE` block.
+DEF without END DEF :: A `DEF FN` block has no `END DEF`.
+DO without LOOP :: A `DO` has no `LOOP`.
+Element not defined :: A record's element that its `TYPE` does not have.
+ELSE without IF :: An `ELSE` or `ELSEIF` outside an `IF` block.
+END DEF without DEF :: An `END DEF` with no `DEF FN` block.
+END IF without block IF :: An `END IF` with no `IF` block.
+END SELECT without SELECT :: An `END SELECT` with no `SELECT CASE`.
+END TYPE without TYPE :: An `END TYPE` with no `TYPE` block.
+EXIT DO not within DO...LOOP :: An `EXIT DO` outside a `DO` loop.
+EXIT not within FOR...NEXT :: An `EXIT FOR` outside a `FOR` loop.
+Expected: * :: A string in a `TYPE` block must have its length: `STRING * n`.
+Illegal in procedure or DEF FN :: A statement only the main module may hold, such as `DEF FN` in a `SUB`, or `RESUME`
+  in a procedure.
+Illegal outside of SUB/FUNCTION :: A statement only a procedure may hold, such as `EXIT SUB` or `SHARED`, in the main
+  module.
+Illegal outside of SUB, FUNCTION or DEF FN :: `STATIC` in the main module.
+Invalid constant :: The value of a `CONST` is not made of constants.
+LOOP without DO :: A `LOOP` with no `DO`.
+Parameter type mismatch :: A variable of another type passed by reference to a parameter, or a `DECLARE` whose
+  parameter has another type than the procedure's, or is marked `BYVAL`.
+SELECT without END SELECT :: A `SELECT CASE` has no `END SELECT`.
+Statement illegal in TYPE block :: A statement other than an element inside a `TYPE` block.
+Statement illegal outside TYPE block :: An element, `name AS type`, outside a `TYPE` block.
+Statements/labels illegal between SELECT CASE and CASE :: Something between `SELECT CASE` and its first `CASE`.
+Type not defined :: `AS` names a type no `TYPE` block defines.
+TYPE without END TYPE :: A `TYPE` block has no `END TYPE`.
+Wrong number of dimensions :: An array used with another number of subscripts than it was dimensioned with.
+.end
+
+.heading Errors in a Line
+These messages are given as soon as a line is typed, or loaded, when its syntax is wrong; the cursor goes to where
+RBASIC could not go on.
+
+.terms
+Expected: something :: RBASIC expected a word, a sign or a part of the statement that is not there, and names what it
+  expected: "Expected: THEN", "Expected: )", "Expected: expression", "Expected: end-of-statement" (the statement goes
+  on after its end), and others the same way.
+Identifier too long :: A name of more than 40 characters.
+Invalid identifier :: A name that is not allowed where it is.
+Illegal number :: A number written wrongly, such as `&H` with no digits.
+Line too long :: A line of more than 255 characters.
+Overflow :: A constant too large for any type, or for its suffix's.
+Syntax error :: A line RBASIC cannot read at all.
+.end
 
 .topic SCAN CODES, KEYBOARD SCAN CODES
 .title Keyboard Scan Codes

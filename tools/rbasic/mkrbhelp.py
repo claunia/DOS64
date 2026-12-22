@@ -68,6 +68,7 @@ class Topic:
         self.part = None
         self.order = 1000
         self.nonav = False
+        self.appendix = None  # a page that is also an appendix of the manual: the file it is written to
         self.generated = None  # a body of help lines made here, not from text
 
 def read_keywords(path):
@@ -146,6 +147,11 @@ def parse_file(path, topics):
             elif word == "nonav":
                 topic.nonav = True
                 section = None
+            elif word == "appendix":
+                if not re.match(r"^[a-z][a-z0-9-]*$", rest):
+                    fail_later(at, ".appendix takes the name of the manual's file the page is written to")
+                topic.appendix = rest
+                section = None
             elif word == "example":
                 topic.examples.append(Example(at))
                 section = topic.examples[-1].code
@@ -163,7 +169,7 @@ def parse_file(path, topics):
                     continue
                 section = []
                 setattr(topic.examples[-1], word, section)
-            elif section is not None and word in ("heading", "table", "end", "errorlist", "ascii"):
+            elif section is not None and word in ("heading", "table", "end", "errorlist", "terms", "ascii"):
                 section.append(line)
             else:
                 fail_later(at, "unknown directive ." + word)
@@ -210,6 +216,10 @@ def inline(text, where):
         pos = m.end()
     if pos < len(text):
         out.append(("text", text[pos:]))
+    for before, after in zip(out, out[1:]):
+        if before[0] == "code" and after[0] == "text" and after[1].startswith("'"):
+            # In the manual, a backtick before an apostrophe makes a curved quote of it.
+            fail_later(where, "code before an apostrophe, which the manual cannot print: " + text)
     for piece in out:
         if piece[0] == "text" and ("{" in piece[1] or "}" in piece[1] or "`" in piece[1]):
             fail_later(where, "a lone brace or backtick in: " + text)
@@ -224,7 +234,7 @@ def shown_len(text, where):
 
 def blocks(lines, where):
     """Text's blocks: ('para', s), ('item', s), ('literal', [lines]), ('heading', s), ('table', rows),
-    ('errorlist', [(n, text)]), ('ascii',)."""
+    ('errorlist', [(n, text)]), ('terms', [(term, text)]), ('ascii',)."""
     out = []
     i = 0
     while i < len(lines):
@@ -238,8 +248,8 @@ def blocks(lines, where):
         elif line.startswith(".ascii"):
             out.append(("ascii",))
             i += 1
-        elif line.startswith(".table") or line.startswith(".errorlist"):
-            kind = "table" if line.startswith(".table") else "errorlist"
+        elif line.startswith(".table") or line.startswith(".errorlist") or line.startswith(".terms"):
+            kind = line[1:].split()[0]
             rows = []
             i += 1
             while i < len(lines) and not lines[i].startswith(".end"):
@@ -248,6 +258,11 @@ def blocks(lines, where):
                         rows.append([c.strip() for c in re.split(r" \|(?= |$)", lines[i])])
                     elif lines[i].startswith("  ") and rows:
                         rows[-1] = (rows[-1][0], rows[-1][1] + " " + lines[i].strip())
+                    elif kind == "terms":
+                        term, sep, text = lines[i].partition("::")
+                        if not sep:
+                            fail_later(where, "a term without '::': " + lines[i])
+                        rows.append((term.strip(), text.strip()))
                     else:
                         n, _, text = lines[i].strip().partition(" ")
                         rows.append((int(n), text.strip()))
@@ -396,6 +411,10 @@ class Reference:
                         fail_later(t.where, "the error list's %d is not one of QBasic's" % n)
                 for _, text in b[1]:
                     self.check_links(t, text)
+            elif b[0] == "terms":
+                for term, text in b[1]:
+                    self.check_links(t, term)
+                    self.check_links(t, text)
 
     def check_links(self, t, text):
         for piece in inline(text, t.where):
@@ -462,6 +481,10 @@ class HelpWriter:
                 width = max(len(r[1]) for r in rows) + 7
                 for n, message, text in rows:
                     out.append("A%d\t%s\t%s" % (width, n.rjust(3) + "  " + message, self.rich(text, where)))
+            elif b[0] == "terms":
+                width = min(max(shown_len(term, where) for term, _ in b[1]) + 8, 30)
+                for term, text in b[1]:
+                    out.append("A%d\t%s\t%s" % (width, self.rich(term, where), self.rich(text, where)))
             elif b[0] == "ascii":
                 out += self.ascii()
         return out
@@ -662,16 +685,24 @@ class AdocWriter:
                 out.append("<<%s,%s>>" % (where, shown) if where else shown)  # the keys are the help's alone
         return "".join(out)
 
-    def text(self, lines, where, continued=False):
-        """Text as AsciiDoc blocks; continued joins them to a list item with '+' lines."""
+    def text(self, lines, where, continued=False, sections=False):
+        """Text as AsciiDoc blocks; continued joins them to a list item with '+' lines, and sections makes headings
+        the sections of a chapter."""
         parts = []
         for b in blocks(lines, where):
             if b[0] == "para":
                 parts.append([self.rich(b[1], where)])
             elif b[0] == "item":
                 parts.append(["* " + self.rich(b[1], where)])
+            elif b[0] == "heading" and sections:
+                parts.append(["=== " + self.rich(b[1], where)])
             elif b[0] == "heading":
                 parts.append(["*" + self.rich(b[1], where) + "*"])
+            elif b[0] == "terms":
+                lines_ = []
+                for n, (term, text) in enumerate(b[1]):
+                    lines_ += ([""] if n else []) + [self.rich(term, where) + "::", self.rich(text, where)]
+                parts.append(lines_)
             elif b[0] == "literal":
                 lit = [line for line in b[1]]
                 indent = min(len(l) - len(l.lstrip()) for l in lit if l.strip())
@@ -783,6 +814,11 @@ class AdocWriter:
         out += ["", "Systems::", "RBASIC and compiled programs, on DOS64", ""]
         return out
 
+    def appendix(self, t, head):
+        """A page that is also an appendix of the manual, its headings the appendix's sections."""
+        return head + ["[appendix]", "[[%s]]" % t.part, "== " + self.heading(t), ""] + \
+            self.text(t.sections.get("text", []), t.where, sections=True)
+
     def rich_name(self, s):
         return "".join(ADOC_ESCAPES.get(c, c) for c in s)
 
@@ -815,6 +851,9 @@ class AdocWriter:
         for t in self.ref.keyword_topics():
             kw += self.entry(t)
         files["reference/keywords.adoc"] = kw
+        for t in self.ref.pages():
+            if t.appendix:
+                files[t.appendix + ".adoc"] = self.appendix(t, head)
         return {os.path.join(outdir, k): "\n".join(strip_trailing(v)).rstrip("\n") for k, v in files.items()}
 
 GPL_NOTICE = [
@@ -957,6 +996,7 @@ def main():
             if name.endswith(".adoc") and name != "reference.adoc":
                 text = open(os.path.join(outdir, name), encoding="utf-8").read()
                 anchors |= set(re.findall(r"\[\[([a-z0-9-]+)\]\]", text))
+        anchors |= {p.part for p in ref.pages() if p.appendix}
         for p in ref.pages():
             if p.part not in (None, "none") and p.part not in anchors:
                 fail_later(p.where, "the manual has no chapter [[%s]]" % p.part)

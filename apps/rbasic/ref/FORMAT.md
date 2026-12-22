@@ -5,8 +5,9 @@ The `.txt` files here are the one source of RBASIC's help on the language and of
 
 - `RBASIC.HLP`, the help file RBASIC loads from beside `RBASIC.EXE` (`help/help.h` reads it), when DOS64 is built;
 - `docs/rbasic/reference.adoc` and `docs/rbasic/reference/keywords.adoc`, the manual's Language Reference chapter, an
-  entry for each keyword topic, which are kept in the source tree: run `python3 -I tools/rbasic/mkrbhelp.py --adoc
-  docs/rbasic` after changing a topic. The unit tests fail when they are not what the topics make;
+  entry for each keyword topic, and the appendices made of pages (`.appendix`), which are kept in the source tree:
+  run `python3 -I tools/rbasic/mkrbhelp.py --adoc docs/rbasic` after changing a topic. The unit tests fail
+  when they are not what the topics make;
 - for the unit tests, each example as a program with the keys it is typed and the screen it must show
   (`tests/unit/rbasic/ref_examples.cpp` runs them all in RBASIC's interpreter).
 
@@ -72,6 +73,9 @@ Hello
   `differences`), which the manual's links to the page go to; `none` for a page of the help alone, whose links the
   manual shows as plain words. The keyword topics are the manual's Language Reference chapter.
 - `.order N`: Where a page goes among the others (smaller first).
+- `.appendix FILE`: The page is also an appendix of the manual, written whole into `docs/rbasic/FILE.adoc` with the
+  anchor `.manual` gives, its headings the appendix's sections: the error messages and the differences from QBasic
+  1.1 are one text in the help and the manual, as the keywords are.
 
 ## Text
 
@@ -83,6 +87,8 @@ Text is paragraphs separated by blank lines, wrapped by the help to its window a
 - `.table` starts a table, `.end` ends it: one row a line, cells separated by ` | `, the first row the head.
 - `.errorlist` makes the table of error numbers and messages: the lines that follow, up to `.end`, are `number text`,
   one for each error of `common/errors.c`, and the build fails when one is missing.
+- `.terms` starts a list of terms, `.end` ends it: `term :: text`, one a term; lines indented by two continue it. The
+  help shows each term with its text beside or under it, the manual as a list of terms.
 - `.ascii` makes the table of the 256 characters.
 
 Within text, `` `code` `` is a name or a piece of a program, `{NAME}` is a link to the topic NAME, shown as NAME, and

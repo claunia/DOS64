@@ -605,7 +605,7 @@ Neither name may hold wildcards. A file that the program has open may not be ren
 58 A file or a directory named `newname$` exists already.
 64 One of the names holds a wildcard.
 74 The names are on different drives.
-76 A directory of `newname$`'s path does not exist, or the name is empty.
+76 A directory of the path of `newname$` does not exist, or the name is empty.
 .example
 OPEN "DRAFT.TXT" FOR OUTPUT AS #1
 PRINT #1, "Dear Sam,"

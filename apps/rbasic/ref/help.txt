@@ -20,7 +20,7 @@
     {Help Keys}
 
   Quick reference
-    {Run-Time Error Messages|ERRORS}    {Keyboard Scan Codes|SCAN CODES}
+    {Error Messages|ERRORS}         {Keyboard Scan Codes|SCAN CODES}
     {ASCII Character Codes|ASCII}       {How RBASIC Differs from QBasic|DIFFERENCES}
 
 .topic USING HELP

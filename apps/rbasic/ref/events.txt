@@ -98,7 +98,7 @@ ERR gives the number of the run-time error being handled.
 ERR
 .description
 In an {ON ERROR} handler, `ERR` tells which error happened: 11 for Division by zero, 53 for File not found, and so on
-(see {Run-Time Error Messages|ERRORS}), or the number given to an {ERROR} statement. It is 0 before any error and after
+(see {Error Messages|ERRORS}), or the number given to an {ERROR} statement. It is 0 before any error and after
 {RESUME}.
 .returns
 An INTEGER: the error's number, or 0.
@@ -161,7 +161,7 @@ number :: The error to raise, from 1 to 255.
 .description
 `ERROR` makes the error happen as if a statement had failed: an {ON ERROR} handler takes it, with {ERR} set to the
 number, or the program stops with its message. A number that is not one of RBASIC's errors (see
-{Run-Time Error Messages|ERRORS}) is shown as Unprintable error when it stops the program; a program can use the
+{Error Messages|ERRORS}) is shown as Unprintable error when it stops the program; a program can use the
 numbers above 200 for its own errors and handle them itself.
 .errors
 5 The number is below 1 or above 255.

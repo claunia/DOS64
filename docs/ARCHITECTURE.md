@@ -7363,6 +7363,14 @@ lists what the decisions of RBASIC's parts (D320 to D329, and those after them) 
 each in the reader's terms. Pictures of programs' output are taken on DOS64 in LEMU, as the User's Guide's are; those of
 the environment and the debugger are taken from RBASIC's IDE itself.
 
+The two appendices are not written by hand either, since D333's help has a page for each (ERRORS and DIFFERENCES)
+that told the same in other words: those pages are marked `.appendix` and the generator writes each whole into its
+appendix's file, its headings the appendix's sections, with two forms D333's text lacked, a list of terms (`.terms`,
+shown in the help as an argument's term and text, in the manual as a list of terms) for the messages that have no
+number and the differences' headings, so that the help and the book say the same with the same words. The generator
+also refuses code written just before an apostrophe (`` `CONST`'s ``), which AsciiDoc prints as a curved quote and
+an unclosed name.
+
 ### D335: TANKS.BAS, RBASIC's example: QBasic 1.1's language only, in \DOS64 beside RBASIC
 
 2026-12-22. M26's example program is an artillery duel of our own, `apps/rbasic/examples/TANKS.BAS`, staged as

@@ -375,7 +375,7 @@ expression :: A number from 0 to 255, rounded to an integer, that picks the labe
 line :: A line number or a label of the same procedure or main module.
 .description
 When the number is 0 or larger than the number of labels, nothing happens and the program goes on with the next
-statement. `ON...GOSUB`'s `RETURN` comes back to the statement after the `ON`.
+statement. The `RETURN` of a subroutine that `ON...GOSUB` went to comes back to the statement after the `ON`.
 
 `ON` also starts {ON ERROR} and the event traps, {ON TIMER}, {ON KEY}, {ON PLAY}, {ON COM}, {ON STRIG} and {ON PEN}.
 {SELECT CASE} is often clearer than `ON...GOTO`.

@@ -3046,8 +3046,8 @@ Description::
 ERR gives the number of the run-time error being handled.
 +
 In an <<rb-on-error,ON ERROR>> handler, `+ERR+` tells which error happened: 11 for Division by zero, 53 for File not
-found, and so on (see <<messages,Run-Time Error Messages>>), or the number given to an <<rb-error,ERROR>> statement. It
-is 0 before any error and after <<rb-resume,RESUME>>.
+found, and so on (see <<messages,Error Messages>>), or the number given to an <<rb-error,ERROR>> statement. It is 0
+before any error and after <<rb-resume,RESUME>>.
 
 Returns::
 An INTEGER: the error's number, or 0.
@@ -3099,8 +3099,8 @@ ERROR raises a run-time error, one of RBASIC's or one of the program's own.
 +
 `+ERROR+` makes the error happen as if a statement had failed: an <<rb-on-error,ON ERROR>> handler takes it, with
 <<rb-err,ERR>> set to the number, or the program stops with its message. A number that is not one of RBASIC's errors
-(see <<messages,Run-Time Error Messages>>) is shown as Unprintable error when it stops the program; a program can use
-the numbers above 200 for its own errors and handle them itself.
+(see <<messages,Error Messages>>) is shown as Unprintable error when it stops the program; a program can use the numbers
+above 200 for its own errors and handle them itself.
 
 Errors::
 Illegal function call (5): The number is below 1 or above 255.
@@ -6251,7 +6251,7 @@ Bad file name (64): One of the names holds a wildcard.
 +
 Rename across disks (74): The names are on different drives.
 +
-Path not found (76): A directory of `+newname$+`'s path does not exist, or the name is empty.
+Path not found (76): A directory of the path of `+newname$+` does not exist, or the name is empty.
 
 See Also::
 <<rb-kill,KILL>>, <<rb-files,FILES>>, <<rb-mkdir,MKDIR>>
@@ -6967,7 +6967,7 @@ and so on.
 |===
 +
 When the number is 0 or larger than the number of labels, nothing happens and the program goes on with the next
-statement. `+ON...GOSUB+`'s `+RETURN+` comes back to the statement after the `+ON+`.
+statement. The `+RETURN+` of a subroutine that `+ON...GOSUB+` went to comes back to the statement after the `+ON+`.
 +
 `+ON+` also starts <<rb-on-error,ON ERROR>> and the event traps, <<rb-on-timer,ON TIMER>>, <<rb-on-key,ON KEY>>,
 <<rb-on-play,ON PLAY>>, <<rb-on-com,ON COM>>, <<rb-on-strig,ON STRIG>> and <<rb-on-pen,ON PEN>>.
