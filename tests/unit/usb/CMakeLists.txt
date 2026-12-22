@@ -16,9 +16,10 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# Unit tests for lib/usb, with real gamepads' report descriptors (gamepads.h), for USB Attached SCSI's IUs, built from
-# the driver's own drivers/usb/uas_iu.c, and for the mass storage quirks, drivers/usb/quirks.c, with the table
-# tools/usb/mkquirks.py makes from Linux's lists and with one it makes from the made-up lists in quirks/.
+# Unit tests for lib/usb, with real gamepads' report descriptors (gamepads.h), for isochronous streams and the host
+# controllers' isochronous descriptors, built from the drivers' own drivers/usb/iso.c, for USB Attached SCSI's IUs, from
+# drivers/usb/uas_iu.c, and for the mass storage quirks, drivers/usb/quirks.c, with the table tools/usb/mkquirks.py
+# makes from Linux's lists and with one it makes from the made-up lists in quirks/.
 
 set(usb_drivers "${PROJECT_SOURCE_DIR}/drivers/usb")
 find_program(DOS64_PYTHON NAMES python3 REQUIRED)
@@ -39,8 +40,9 @@ usb_quirks_table("${CMAKE_CURRENT_BINARY_DIR}/linux"
 usb_quirks_table("${CMAKE_CURRENT_BINARY_DIR}/made-up" "${CMAKE_CURRENT_SOURCE_DIR}/quirks/unusual_devs.h")
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/linux" "${CMAKE_CURRENT_BINARY_DIR}/made-up")
 
-dos64_add_unit_test(usb_tests SOURCES hid_tests.cpp hidjoy_tests.cpp pen_tests.cpp storage_tests.cpp uas_tests.cpp
-                                      usb_tests.cpp quirks_tests.cpp "${usb_drivers}/uas_iu.c" "${usb_drivers}/quirks.c"
+dos64_add_unit_test(usb_tests SOURCES hid_tests.cpp hidjoy_tests.cpp iso_tests.cpp pen_tests.cpp storage_tests.cpp
+                                      uas_tests.cpp usb_tests.cpp quirks_tests.cpp "${usb_drivers}/iso.c"
+                                      "${usb_drivers}/uas_iu.c" "${usb_drivers}/quirks.c"
                                       "${CMAKE_CURRENT_BINARY_DIR}/linux/usb_quirks.inc" LIBRARIES dos64_usb)
 target_include_directories(usb_tests PRIVATE "${usb_drivers}" "${CMAKE_CURRENT_BINARY_DIR}/linux")
 target_compile_definitions(usb_tests PRIVATE USB_QUIRK_STATISTICS)

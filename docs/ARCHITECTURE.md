@@ -8383,6 +8383,29 @@ Measured on the AX210, WPA3 to the router at `172.21.2.1:8103`, 16 MB each way, 
 The 6 GHz link's rate was HE-MCS 3 at 490 Mbit/s right after the join; its downloads are slower than 5 GHz's, for
 reasons not looked into yet.
 
+### D347: USB isochronous streams: packets queued ahead, each handed back as it ends and queued again
+
+2026-12-22. D071's operations gain an isochronous stream, for USB audio (D348) and M28's headset microphones. A class
+driver makes the endpoint usable with `usb_configure_endpoint()`, which takes isochronous endpoints now, after it
+selected the alternate setting that has it, and starts its stream with `usb_iso_start()`: an endpoint, a count of
+packets (at most 128) and the most bytes one moves, a callback and its context. The controller queues the packets one
+each service interval of the endpoint (2^(bInterval - 1) frames at full speed, microframes at high speed), from a few
+frames on. As it ends each one, in the order they were queued, the callback gets it with its length and its status:
+moved, or lost (an error on the bus, an overrun or underrun, a (micro)frame the controller missed), whose data does not
+count; an IN packet holds what came, an OUT packet is filled with what goes next and its length set; then it is queued
+again after the others. As the stream starts, each packet goes to the callback first as fresh, to be filled. The
+callback runs in the controller's interrupt (xHCI with MSI) or on the timer tick (the polled controllers), with
+interrupts off.
+
+Starting and stopping never wait, as the kernel's mixer starts and stops a sound card with interrupts off (D163): a
+stream's memory comes at its first start, from allocators that are safe with interrupts off, and stays until the
+endpoint is configured again or the device goes; `usb_iso_stop()` only ends the callbacks and the queueing again, and
+the packets still queued end by themselves; a stream started again goes on with them, and with other sizes only once
+none is queued. A controller without isochronous transfers leaves the operations NULL, and the start fails. What the
+four drivers share and what touches no controller (the service interval, the frame each packet goes in, a frame counter
+made 64 bits long, and each controller's descriptors, built from plain values and read back) is in
+`drivers/usb/iso.c`, tested on the host.
+
 ### D349: Joysticks and gamepads: one kernel interface, HID's report descriptors, Xbox's protocols, the game port
 
 2026-12-22. Games and emulators need joysticks and gamepads, which USB brought in two kinds: HID devices, which describe

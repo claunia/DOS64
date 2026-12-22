@@ -63,6 +63,20 @@ int usb_transfers(usb_device *d, usb_bulk *list, unsigned count, uint32_t timeou
     return d->host->ops->transfers(d, list, count, timeout);
 }
 
+bool usb_iso_start(usb_device *d, const usb_iso_stream *stream)
+{
+    if(d->gone || !d->host->ops->iso_start || !stream->callback || !stream->packets ||
+       stream->packets > USB_ISO_PACKETS_MAX || !stream->packet_size)
+        return false;
+
+    return d->host->ops->iso_start(d, stream);
+}
+
+void usb_iso_stop(usb_device *d, uint8_t endpoint)
+{
+    if(d->host->ops->iso_stop) d->host->ops->iso_stop(d, endpoint);
+}
+
 bool usb_clear_halt(usb_device *d, uint8_t endpoint) { return !d->gone && d->host->ops->clear_halt(d, endpoint); }
 
 bool usb_listen(usb_device *d, uint8_t endpoint, uint16_t length, usb_report_callback callback, void *context)

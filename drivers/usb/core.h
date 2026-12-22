@@ -58,6 +58,42 @@ typedef struct
 /** Called, in interrupt context, with each report an interrupt IN endpoint gives. */
 typedef void (*usb_report_callback)(void *context, const uint8_t *data, uint32_t length);
 
+/// Isochronous streams (D347): the packets of an endpoint queued ahead, one each service interval, each one's length
+/// and status given back as it ends and the packet then queued again.
+
+#define USB_ISO_PACKETS_MAX 128  ///< The packets a stream has queued at most.
+
+/// What became of a packet of an isochronous stream.
+#define USB_ISO_OK    0
+#define USB_ISO_ERROR (-1)  ///< Lost: a CRC or bit stuffing error, an overrun or an underrun, a (micro)frame missed.
+#define USB_ISO_FRESH 1     ///< Not transferred yet: the stream starts, and the packet is to be filled.
+
+/** A packet of an isochronous stream: what one service interval of its endpoint moves. */
+typedef struct
+{
+    uint8_t *data;    ///< Its buffer, the stream's packet size long: the controller's, until the callback returns.
+    uint32_t length;  ///< IN: the bytes received. OUT: the bytes to send, set by the callback.
+    int      status;  ///< USB_ISO_*.
+} usb_iso_packet;
+
+/**
+ * Called for each packet of a stream, in the order they were queued, as the controller ends it, in its interrupt or on
+ * the timer tick with interrupts off; and for each one with USB_ISO_FRESH as the stream starts. An IN packet holds what
+ * came; an OUT packet is filled with what goes next, and its length set; then the packet is queued again, after
+ * every other one queued.
+ */
+typedef void (*usb_iso_callback)(void *context, usb_iso_packet *packet);
+
+/** An isochronous stream, as usb_iso_start() starts it on an endpoint usb_configure_endpoint() made usable. */
+typedef struct
+{
+    uint8_t          endpoint;     ///< Its address: number, and 0x80 for IN.
+    uint16_t         packets;      ///< Packets queued ahead, at most USB_ISO_PACKETS_MAX.
+    uint32_t         packet_size;  ///< The most a packet moves: at most the endpoint's packets of a service interval.
+    usb_iso_callback callback;
+    void            *context;
+} usb_iso_stream;
+
 /**
  * What a host controller driver (xHCI, EHCI, OHCI) does for the USB core and the class drivers. Each controller
  * registers one usb_host; root ports, hot-plugging on them and the controller's own interrupts stay in its driver.
@@ -93,6 +129,19 @@ typedef struct
 
     /** Bulk transfers on different endpoints, queued together (usb_transfers). NULL when the controller has none. */
     int (*transfers)(usb_device *device, usb_bulk *list, unsigned count, uint32_t timeout);
+
+    /**
+     * Starts an isochronous stream on an endpoint configured for it (usb_iso_start), or starts it again: packets that
+     * are still queued from before it stopped stay queued. Never waits: interrupts may be off. NULL when the controller
+     * has no isochronous transfers.
+     */
+    bool (*iso_start)(usb_device *device, const usb_iso_stream *stream);
+
+    /**
+     * Stops an endpoint's stream: the callback is not called again, and packets still queued end by themselves. Never
+     * waits. The endpoint's memory goes when it is configured again or the device goes.
+     */
+    void (*iso_stop)(usb_device *device, uint8_t endpoint);
 } usb_host_ops;
 
 /** Times a port's device may fail to enumerate in a row before the port is tried only now and then. */
@@ -198,6 +247,20 @@ int usb_transfer(usb_device *device, uint8_t endpoint, void *data, uint32_t leng
  * @return The first one's result: the bytes it moved, -1 on an error, -2 on a timeout.
  */
 int usb_transfers(usb_device *device, usb_bulk *list, unsigned count, uint32_t timeout);
+
+/**
+ * Starts an isochronous stream on an isochronous endpoint that usb_configure_endpoint() made usable, with the device in
+ * the alternate setting that has it: each packet of @p stream is handed to its callback, USB_ISO_FRESH, then queued,
+ * one each service interval of the endpoint from a few (micro)frames on; each one that ends is handed to the callback
+ * and queued again after the others, until usb_iso_stop(). A stream stopped and started again goes on with the packets
+ * still queued. Never waits, so that a sound card's start may call it with interrupts off.
+ * @return False when the controller has no isochronous transfers, the endpoint is not configured for them, or the
+ * packets are too many or too large for it.
+ */
+bool usb_iso_start(usb_device *device, const usb_iso_stream *stream);
+
+/** Stops an endpoint's isochronous stream: its callback is not called again once this returns. Never waits. */
+void usb_iso_stop(usb_device *device, uint8_t endpoint);
 
 /** Clears a halted endpoint: the controller's state and the device's (CLEAR_FEATURE ENDPOINT_HALT). */
 bool usb_clear_halt(usb_device *device, uint8_t endpoint);
