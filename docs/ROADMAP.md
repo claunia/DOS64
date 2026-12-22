@@ -695,15 +695,10 @@ sample that links into a working program.
 - [x] IPv4 fragments (D315): datagrams that come in pieces put together again, 4 at a time for 30 seconds, and
       datagrams larger than the MTU sent in pieces, so that UDP sends and takes datagrams of up to 65,507 bytes and
       large pings are answered; the interface's queue of 256 frames for what answers a frame being received
-- [ ] PING `-l` beyond 1472 bytes, now that the stack fragments: the echo call's limit in `<dos64/syscalls.h>`, the
-      kernel's buffer, PING's switch and its help
-- [x] TCP's sender reads the peer's SACK blocks, and sends again only what they leave out (RFC 6675), with NewReno's
-      partial acknowledgements (RFC 6582) for a peer without them (D354)
-
 - [x] PING `-l` beyond 1472 bytes, now that the stack fragments: the echo call's limit in `<dos64/syscalls.h>`, the
       kernel's buffer, PING's switch and its help (D353)
-- [ ] TCP's sender reads the peer's SACK blocks, and sends again only what they leave out (RFC 6675), with NewReno's
-      partial acknowledgements (RFC 6582) for a peer without them
+- [x] TCP's sender reads the peer's SACK blocks, and sends again only what they leave out (RFC 6675), with NewReno's
+      partial acknowledgements (RFC 6582) for a peer without them (D354)
 
 **Exit criteria:** in LEMU with user networking and a host Samba share, `NET USE X: \\HOST\SHARE` maps the share, and
 `COPY` and `DIR` work on it with long names.
