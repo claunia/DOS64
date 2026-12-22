@@ -1,0 +1,115 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// RBASIC's manual: running a program in the environment, and the debugger: stepping, breakpoints, Set Next
+// Statement, tracing and the Immediate window. Pictures to take once the IDE exists are marked "Picture:".
+
+[[debugger]]
+== Running and Debugging in the Environment
+
+=== Running a Program
+
+Start, in the Run menu, or kbd:[Shift+F5], runs the program from its first line. RBASIC first checks the whole
+program, as QBasic does: what a line alone cannot tell, such as an array used with the wrong number of subscripts, a
+`FOR` without its `NEXT`, or a `CALL` of a `SUB` that does not exist. It shows the first fault it finds in a dialog
+box, with the cursor on it, and does not run the program until it is corrected. <<messages>> lists the messages.
+
+The program then runs on its output screen. When it ends, RBASIC writes "Press any key to continue" on the screen's
+last line, and comes back to the editor at a key. kbd:[Ctrl+Break] stops it between two statements: the editor shows
+the statement it would run next, highlighted, and kbd:[F5] continues from there. An error the program does not trap
+stops it in the same way, with the error's message in a dialog box: see <<errors>>.
+
+kbd:[F5], Continue, runs a stopped program on from where it stopped, or starts it when it was not running. Restart
+leaves the program stopped at its first statement, its variables cleared, for stepping from the start.
+
+=== Stepping
+
+When a program is stopped, its next statement is highlighted. Then:
+
+[cols="1,1,4"]
+|===
+|Command |Key |What it does
+
+|Step
+|kbd:[F8]
+|Runs the next statement, and stops at the one after it. In a call of a `SUB` or a `FUNCTION`, it stops at the
+procedure's first statement, whose view RBASIC shows.
+
+|Procedure Step
+|kbd:[F10]
+|Runs the next statement, and stops at the one after it in the same procedure: a procedure it calls runs whole.
+
+|Continue
+|kbd:[F5]
+|Runs on to the next breakpoint, or the end.
+|===
+
+kbd:[F8] and kbd:[F10] also start a program that is not running, stopped at its first statement.
+
+Trace On, in the Debug menu, runs the program a statement at a time on its own, showing each statement highlighted as
+it runs it, until it ends or kbd:[Ctrl+Break] stops it, so that you can follow where it goes.
+
+=== Breakpoints
+
+// Picture: rbasic-debug-breakpoint.png, a program stopped at a breakpoint, its current statement and the breakpoint's
+// line in their colours.
+
+A breakpoint stops the program when it reaches a line. Put the cursor on the line and press kbd:[F9], or choose Toggle
+Breakpoint in the Debug menu; the line shows in the breakpoint's colour. kbd:[F9] again takes it away, and Clear All
+Breakpoints takes them all. Run the program: it stops before the line's first statement, which is highlighted, and
+kbd:[F5] continues.
+
+Breakpoints are not saved with the program.
+
+=== Set Next Statement
+
+Set Next Statement, in the Debug menu, makes the statement at the cursor the next to run when the program continues,
+in the procedure that is stopped: to run a part again, or to skip one. The variables keep their values.
+
+[[ide-immediate]]
+=== The Immediate Window
+
+// Picture: rbasic-debug-immediate.png, a stopped program with PRINT of a variable and an assignment in the
+// Immediate window.
+
+The Immediate window runs a statement as soon as it is typed: kbd:[F6] goes to it, type the statement and press
+kbd:[Enter]. Its output shows on the output screen, as the program's would, until a key is pressed.
+
+----
+PRINT 3 * 4.5, SQR(2)
+----
+
+When the program is stopped, the statements run in its context: they see the variables of the procedure that is
+stopped, and change them. This is how a variable's value is seen while debugging, and corrected:
+
+----
+PRINT score, player$
+score = 100
+----
+
+Several statements may be typed on one line, separated by colons; a `FOR` loop and its `NEXT` on one line run whole.
+The window keeps its last lines: put the cursor on one and press kbd:[Enter] to run it again. Statements that only
+mean something in a program, such as `SUB`, `DECLARE`, `DEF FN`, `TYPE` or a label, are not allowed there: RBASIC
+says "Illegal in direct mode".
+
+=== Changing a Stopped Program
+
+A stopped program may be edited, and continued: most changes, to a statement or to an expression, let it go on with
+its variables as they are. A change that alters what the program's variables are, such as a `DIM` of an array that
+exists, a new `SHARED` or a type changed, cannot keep them: RBASIC says so, and the program starts again from its
+first line when it is run.

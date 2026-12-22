@@ -60,4 +60,6 @@ include::starting.adoc[]
 
 include::ide.adoc[]
 
+include::debugger.adoc[]
+
 include::reference.adoc[]
