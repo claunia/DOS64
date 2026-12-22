@@ -42,8 +42,8 @@ metacommands, labels, and a line with an error, each in a colour of its own, whi
 a program in one colour. The switches `+/B+` and `+/NOHI+`, and a check box of that dialog box, turn the colours off.
 
 <<rb-command-dollar,COMMAND$>>::
-It gives the command line the program was started with, in capitals, as in QuickBASIC; QBasic 1.1 had no such function,
-and stopped with "Advanced feature unavailable".
+It gives a compiled program the command line it was started with, in capitals, as in QuickBASIC; QBasic 1.1 had no such
+function, and stopped with "Advanced feature unavailable".
 
 Long file names::
 File names longer than DOS's eight and three characters go to DOS64 as they are, which takes them, in <<rb-open,OPEN>>,
