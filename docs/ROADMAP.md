@@ -1773,9 +1773,12 @@ the isochronous transfers that sound needs.
       translators a port were never selected. Then tried on the real machine, its USB controller passed through to a KVM
       machine with both devices behind the same hubs: both work from their first report, the keyboard's Caps Lock light
       too. `2109:8888` is the firmware interface of VIA's hub chip in a monitor's hub, labelled a boot keyboard but with
-      no keys in its reports, which answers no boot request: it is now left alone, as Linux leaves it. Left: the mouse's
-      very first request, GET_DESCRIPTOR of 64 bytes at the default address through the Genesys hub's single transaction
-      translator, goes unanswered for 2 s and the next try works, where Linux's first try works
+      no keys in its reports, which answers no boot request: it is now left alone, as Linux leaves it. The mouse's very
+      first request, GET_DESCRIPTOR of 64 bytes at the default address through the Genesys hub's single transaction
+      translator, went unanswered for 2 s, and the next try worked, because the mouse was not ready 10 ms after its
+      port's reset (the specification's minimum): it answers at once after 40 ms and after 50, which Linux waits, and
+      every port now waits 50 (D351). Three runs on the real machine since: both devices answer every request from the
+      first. Left: one run with hands on both devices, to see their first reports with this kernel
 - [x] USB Attached SCSI (UAS) driver for USB mass storage, alongside Bulk-Only Transport
 - [x] USB mass storage quirks from Linux's lists of unusual devices (`unusual_devs.h`, `unusual_uas.h`), generated
       into the driver's table when the kernel is built: UAS set aside for Bulk-Only, capacities one block too many,
