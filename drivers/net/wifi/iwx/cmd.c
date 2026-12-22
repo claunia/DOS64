@@ -315,6 +315,87 @@ int iwx_monitor_action(const void *payload, size_t length, unsigned mhz, unsigne
 bool iwx_tx_stalled(unsigned queued, uint64_t since, uint64_t now)
 { return queued && now >= since && now - since >= IWX_TX_STALL_MS; }
 
+int iwx_agg_tid(const uint8_t *frame, size_t length)
+{
+    // iwx_tx(): QoS data, not a QoS Null, to a unicast address; its QoS Control after the addresses.
+    if(length < 26 || ((frame[0] >> 2) & 3) != 2 || !(frame[0] & 0x80) || (frame[0] & 0x40) || (frame[4] & 1))
+        return -1;
+
+    size_t at = (frame[1] & 3) == 3 ? 30 : 24;
+
+    if(length < at + 2) return -1;
+
+    unsigned tid = frame[at] & 0x0F;
+
+    return tid < IWX_AGG_TIDS ? (int)tid : -1;
+}
+
+bool iwx_parse_compressed_ba(const void *payload, size_t length, uint8_t sta_id, iwx_ba_notif *n)
+{
+    struct iwx_compressed_ba_notif ba;
+
+    memset(n, 0, sizeof(*n));
+
+    if(length < sizeof(ba)) return false;
+
+    memcpy(&ba, payload, sizeof(ba));
+
+    // The TFD queues' entries follow, where the structure has its RA-TID entries too, as iwx reads them; the length
+    // is checked for both counts, as iwx checks it.
+    size_t tfds = sizeof(ba);
+    size_t need = tfds + (size_t)ba.ra_tid_cnt * sizeof(struct iwx_compressed_ba_ratid) +
+                  (size_t)ba.tfd_cnt * sizeof(struct iwx_compressed_ba_tfd);
+
+    if(ba.sta_id != sta_id || !ba.tfd_cnt || length < need) return false;
+
+    n->flags = ba.flags;
+    n->txed  = ba.txed;
+    n->done  = ba.done;
+    n->rate  = ba.tx_rate;
+
+    for(unsigned i = 0; i < ba.tfd_cnt && n->count < IWX_AGG_TIDS; i++)
+    {
+        struct iwx_compressed_ba_tfd t;
+
+        memcpy(&t, (const uint8_t *)payload + tfds + i * sizeof(t), sizeof(t));
+        n->tfd[n->count++] = (iwx_ba_tfd){t.q_num, t.tfd_index, t.tid};
+    }
+
+    return true;
+}
+
+bool iwx_tx_resp_ssn(const void *payload, size_t length, unsigned *frames, uint32_t *ssn)
+{
+    struct iwx_tx_resp r;
+
+    if(length < sizeof(r)) return false;
+
+    memcpy(&r, payload, sizeof(r));
+
+    // After the status of each frame comes the scheduler's SSN.
+    size_t at = offsetof(struct iwx_tx_resp, status) + (size_t)(r.frame_count ? r.frame_count : 1) * sizeof(r.status);
+
+    if(length < at + sizeof(*ssn)) return false;
+
+    *frames = r.frame_count;
+    memcpy(ssn, (const uint8_t *)payload + at, sizeof(*ssn));
+    return true;
+}
+
+unsigned iwx_ring_advance(unsigned *tail, unsigned *tail_hw, unsigned to, unsigned queued, unsigned ring_size,
+                          unsigned hw_size)
+{
+    if(to >= hw_size) return 0;
+
+    unsigned n = (to + hw_size - *tail_hw) % hw_size;
+
+    if(n > queued) return 0;
+
+    *tail    = (*tail + n) % ring_size;
+    *tail_hw = to;
+    return n;
+}
+
 size_t iwx_build_notify_width(uint8_t *frame, const uint8_t address[6], const uint8_t bssid[6], bool wide)
 {
     // An action frame to the access point, of the HT category, 7: Notify Channel Width, 0, with the width the station
@@ -614,19 +695,22 @@ uint32_t iwx_tx_flags(const uint8_t *frame, size_t length, bool rate_scaling, un
 bool iwx_has_sec_key(int sec_key_version) { return sec_key_version != 0 && sec_key_version != IWX_FW_CMD_VER_UNKNOWN; }
 
 void iwx_build_key(iwx_command *c, int sec_key_version, uint8_t sta_id, bool group, uint8_t index, const uint8_t *key,
-                   bool remove)
+                   bool mfp, bool remove)
 {
+    mfp = mfp && !group;
+
     if(iwx_has_sec_key(sec_key_version))
     {
         // iwx_mld_set_sta_key_cmd(): the key of a mask of stations and a key ID; taken out with the same fields.
         struct iwx_sec_key_cmd cmd;
 
         memset(&cmd, 0, sizeof(cmd));
-        cmd.action          = remove ? IWX_FW_CTXT_ACTION_REMOVE : IWX_FW_CTXT_ACTION_ADD;
-        cmd.u.add.sta_mask  = 1u << sta_id;
-        cmd.u.add.key_id    = index;
-        cmd.u.add.key_flags = IWX_SEC_KEY_FLAG_CIPHER_CCMP | (group ? IWX_SEC_KEY_FLAG_MCAST_KEY : 0);
-        cmd.u.add.tx_seq    = 0;
+        cmd.action         = remove ? IWX_FW_CTXT_ACTION_REMOVE : IWX_FW_CTXT_ACTION_ADD;
+        cmd.u.add.sta_mask = 1u << sta_id;
+        cmd.u.add.key_id   = index;
+        cmd.u.add.key_flags =
+            IWX_SEC_KEY_FLAG_CIPHER_CCMP | (group ? IWX_SEC_KEY_FLAG_MCAST_KEY : 0) | (mfp ? IWX_SEC_KEY_FLAG_MFP : 0);
+        cmd.u.add.tx_seq = 0;
 
         if(key) memcpy(cmd.u.add.key, key, 16);
 
@@ -645,7 +729,7 @@ void iwx_build_key(iwx_command *c, int sec_key_version, uint8_t sta_id, bool gro
     if(remove)
         cmd.common.key_flags |= IWX_STA_KEY_NOT_VALID | IWX_STA_KEY_FLG_NO_ENC;
     else
-        cmd.common.key_flags |= IWX_STA_KEY_FLG_CCM | (group ? IWX_STA_KEY_MULTICAST : 0);
+        cmd.common.key_flags |= IWX_STA_KEY_FLG_CCM | (group ? IWX_STA_KEY_MULTICAST : 0) | (mfp ? IWX_STA_KEY_MFP : 0);
 
     cmd.common.key_offset = group ? 1 : 0;
     cmd.common.sta_id     = sta_id;
@@ -655,6 +739,40 @@ void iwx_build_key(iwx_command *c, int sec_key_version, uint8_t sta_id, bool gro
 
     set_command(c, IWX_ADD_STA_KEY, &cmd, sizeof(cmd));
     memset(&cmd, 0, sizeof(cmd));
+}
+
+bool iwx_assoc_mfp(const uint8_t *frame, size_t length)
+{
+    // Capability Information and Listen Interval, and a reassociation's current access point, then the elements.
+    if(length < 24 || ((frame[0] >> 2) & 3) != 0 || ((frame[0] >> 4) != 0 && (frame[0] >> 4) != 2)) return false;
+
+    size_t at = 24 + 4 + ((frame[0] >> 4) == 2 ? 6 : 0);
+
+    while(at + 2 <= length && at + 2 + frame[at + 1] <= length)
+    {
+        const uint8_t *e = frame + at + 2;
+        size_t         n = frame[at + 1];
+
+        if(frame[at] == 48)
+        {
+            // Version, group cipher, pairwise ciphers, AKMs, then the RSN capabilities, MFPC in bit 7.
+            size_t p = 2 + 4;
+
+            if(p + 2 > n) return false;
+
+            p += 2 + 4 * (size_t)(e[p] | e[p + 1] << 8);
+
+            if(p + 2 > n) return false;
+
+            p += 2 + 4 * (size_t)(e[p] | e[p + 1] << 8);
+
+            return p + 2 <= n && (e[p] & 0x80);
+        }
+
+        at += 2 + n;
+    }
+
+    return false;
 }
 
 size_t iwx_tx_crypto(const uint8_t *frame, size_t length, const iwx_keys *keys)

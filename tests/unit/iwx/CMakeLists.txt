@@ -20,14 +20,14 @@
 # the platform NVM file, the NVM's channels, the commands built and the notifications read, and the station's commands
 # and the access point's frames read, and 802.11n's, on 20 and on 40 MHz; wider channels, 6 GHz and 802.11ax; CCMP in
 # the firmware, whose A-MSDUs put together again the 802.11 layer's own parser (net/wifi) reads; Block Ack sessions;
-# the firmware's own scan.
+# the firmware's own scan; A-MPDUs sent.
 
 set(iwx "${PROJECT_SOURCE_DIR}/drivers/net/wifi/iwx")
 
 dos64_add_unit_test(iwx_tests
-    SOURCES ba_tests.cpp ccmp_tests.cpp cmd_tests.cpp fw_tests.cpp he_tests.cpp ht40_tests.cpp ht_tests.cpp
-            nvm_tests.cpp rx_tests.cpp scan_tests.cpp station_tests.cpp "${iwx}/cmd.c" "${iwx}/fw.c" "${iwx}/nvm.c"
-            "${iwx}/rx.c"
+    SOURCES aggtx_tests.cpp ba_tests.cpp ccmp_tests.cpp cmd_tests.cpp fw_tests.cpp he_tests.cpp ht40_tests.cpp
+            ht_tests.cpp nvm_tests.cpp rx_tests.cpp scan_tests.cpp station_tests.cpp "${iwx}/cmd.c" "${iwx}/fw.c"
+            "${iwx}/nvm.c" "${iwx}/rx.c"
             "${PROJECT_SOURCE_DIR}/net/wifi/data.c"
     LIBRARIES dos64_base)
 target_include_directories(iwx_tests PRIVATE "${iwx}" "${PROJECT_SOURCE_DIR}/net/include"

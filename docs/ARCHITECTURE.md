@@ -8664,6 +8664,53 @@ In LEMU, with 1% and 3% of TCP segments lost on their way, 16 MB went 1.7 to 2.5
 with SACK, and 2.4 times faster at 3% to QEMU's user networking, whose TCP has no SACK (at 1%, as fast as before, a
 loss a window); without loss, as fast as before (TESTING.md, "TCP's loss recovery").
 
+### D355: A-MPDUs sent by IWX.SYS: a queue for each TID, the firmware's own sessions, and M25's last tasks
+
+2026-12-22. The AX210's uploads were single frames, every data frame from the station's queue of the management TID
+(D342): 17 Mbit/s up at 5 GHz where 60 came down. IWX.SYS now sends A-MPDUs. How the firmware wants it was learnt on
+the card, the first way failing:
+
+- **The layer's sessions, first.** IWX.SYS declared `DOS64_WIFI_DEVICE_AMPDU_TX`, so that the layer asked the access
+  point for a Block Ack session of TID 0 (D309), and on `DOS64_WIFI_BA_TX_START` enabled the TID's queue, as OpenBSD's
+  `iwx_sta_tx_agg_start()` does once net80211's session is agreed. With CCMP in the firmware the access point never
+  answered: three requests, no ADDBA response. With `/SOFTCCMP` it answered at once. The firmware, which then has the
+  pairwise key, decrypted the access point's ADDBA response and kept it: its microcode, of the rate scaling in the
+  firmware (TLC_MNG_CONFIG), manages the station's Block Ack sessions to send itself, which Linux's iwlwifi, read as
+  a reference only, tells mac80211 with `TX_AMPDU_SETUP_IN_HW` and by never calling its own session code with such a
+  firmware. A session the layer set up with `/SOFTCCMP` made no A-MPDU either: 22,703 frames went one at a time from
+  the TID's queue, no BA_NOTIF came.
+- **So the firmware's sessions.** IWX.SYS leaves `DOS64_WIFI_DEVICE_AMPDU_TX` clear: the layer asks nothing. It gives
+  each TID of QoS data its own queue instead, as iwlwifi gives each TID of a station one: the first QoS data frame of
+  TID 0 to 7 to the access point asks for it, and SCD_QUEUE_CONFIG for the station and the TID makes it once the
+  contexts are free (the frames meanwhile on the station's queue), with a ring of 256 slots made the first time and
+  kept; the firmware picks the queue's number. From then on the TID's QoS data frames, not the QoS Nulls nor group
+  frames, go to that queue, numbered by the layer, and the firmware asks the access point for the session, sends
+  A-MPDUs and takes the Block Acks. A queue the firmware does not give is not asked for again on that connection.
+- **The firmware's management frames protected.** The firmware's ADDBA request is a robust management frame, which
+  a connection of protected management frames requires protected. The pairwise key is given with the management frame
+  protection flag (`IWX_SEC_KEY_FLAG_MFP`, ADD_STA_KEY's `STA_KEY_MFP`) when the connection protects them, as iwlwifi
+  gives it to such a station, which IWX.SYS tells from the association request the layer sends: its RSN element's
+  MFPC, which the layer sets only then. The layer's own protected management frames are still the layer's, sent as
+  they are.
+- **Their frames done.** A TX response of a TID's queue tells a frame sent alone, whose SSN, which counts the ring's
+  slots and not sequence numbers on these devices, frees the queue up to it, or an A-MPDU, whose frames the compressed
+  Block Ack notification (BA_NOTIF) that follows frees, by each queue's TFD index, as `iwx_rx_tx_cmd()` and
+  `iwx_rx_compressed_ba()` do. The stall watch and the latency of D342 count every queue.
+- **The teardown.** The station's flush drops the TIDs' queues' frames too, and the queues are removed after it and
+  after the Block Ack sessions received (D342), before REMOVE_STA, as `iwx_deauth()` disables its aggregation queues.
+- `/NOAMPDUTX` keeps every frame on the station's queue, for comparing; `/NOAMPDU` now does both. The log tells each
+  TID's queue, the first Block Acks, and at the end the frames sent from the TIDs' queues, in A-MPDUs and acknowledged.
+
+The commands and notifications are `cmd.c`'s, tested on the host: the frames a TID's queue takes, SCD_QUEUE_CONFIG of
+a TID, the association's MFPC and the key's flag, the TX responses' SSN, BA_NOTIF's queues, the ring's advance.
+
+**M25's other tasks on the card.** What their text asked and the runs had not shown:
+
+- **WPA2 with CCMP in the firmware.** The router is WPA2/WPA3, and the layer joined it with WPA3 whenever given a
+  passphrase. A PSK of 64 hexadecimal digits is WPA2's key itself, which SAE cannot take as its password; the layer
+  took it for one, as any passphrase. It now joins a network that takes PSK too with PSK, as wpa_supplicant tells its
+  `psk` from its `sae_password`; `WIFITEST JOIN /PSK` reckons the passphrase's PSK (PBKDF2) and gives its digits.
+
 ### D356: A USB microphone's volume is its gain, up to its feature unit's maximum, in the unit's own steps
 
 2026-12-22. D348 made 100 of every volume 0 dB, or the unit's maximum below it, and the rest the 48 dB below. That

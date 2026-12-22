@@ -189,7 +189,7 @@ TEST(IwxCcmp, SecKeyCmdOfThePairwiseKey)
 {
     iwx_command c;
 
-    iwx_build_key(&c, 1, IWX_STATION_ID, false, 0, tk, false);
+    iwx_build_key(&c, 1, IWX_STATION_ID, false, 0, tk, false, false);
     EXPECT_EQ(c.id, iwx_cmd_id(IWX_SEC_KEY_CMD, IWX_DATA_PATH_GROUP, 0));
     EXPECT_EQ(c.id, uint32_t(IWX_WIDE_ID(IWX_DATA_PATH_GROUP, IWX_SEC_KEY_CMD)));
 
@@ -228,7 +228,7 @@ TEST(IwxCcmp, SecKeyCmdOfAGroupKeyAndOfAKeyRemoved)
     iwx_command c;
 
     // A group key, of key ID 2: a multicast key.
-    iwx_build_key(&c, 1, IWX_STATION_ID, true, 2, tk, false);
+    iwx_build_key(&c, 1, IWX_STATION_ID, true, 2, tk, false, false);
 
     iwx_sec_key_cmd k = as<iwx_sec_key_cmd>(c);
 
@@ -240,7 +240,7 @@ TEST(IwxCcmp, SecKeyCmdOfAGroupKeyAndOfAKeyRemoved)
 
     // Removed, iwx_mld_set_sta_key_cmd() with remove_key: the same fields, which are the remove command's station
     // mask, key ID and key flags, with the action; the layer gives no key then.
-    iwx_build_key(&c, 1, IWX_STATION_ID, true, 2, nullptr, true);
+    iwx_build_key(&c, 1, IWX_STATION_ID, true, 2, nullptr, false, true);
     k = as<iwx_sec_key_cmd>(c);
     EXPECT_EQ(k.action, uint32_t(IWX_FW_CTXT_ACTION_REMOVE));
     EXPECT_EQ(k.u.remove.sta_mask, 1u);
@@ -248,7 +248,7 @@ TEST(IwxCcmp, SecKeyCmdOfAGroupKeyAndOfAKeyRemoved)
     EXPECT_EQ(k.u.remove.key_flags, uint32_t(IWX_SEC_KEY_FLAG_CIPHER_CCMP | IWX_SEC_KEY_FLAG_MCAST_KEY));
     EXPECT_EQ(hex(k.u.add.key, 32), std::string(64, '0'));
 
-    iwx_build_key(&c, 1, IWX_STATION_ID, false, 0, nullptr, true);
+    iwx_build_key(&c, 1, IWX_STATION_ID, false, 0, nullptr, false, true);
     k = as<iwx_sec_key_cmd>(c);
     EXPECT_EQ(k.action, uint32_t(IWX_FW_CTXT_ACTION_REMOVE));
     EXPECT_EQ(k.u.remove.key_flags, uint32_t(IWX_SEC_KEY_FLAG_CIPHER_CCMP));
@@ -259,7 +259,7 @@ TEST(IwxCcmp, AddStaKeyWithoutSecKeyCmd)
     iwx_command c;
 
     // iwx_add_sta_key_cmd() of the pairwise key: CCM, the key map, key ID 0, at offset 0 of station 0.
-    iwx_build_key(&c, IWX_FW_CMD_VER_UNKNOWN, IWX_STATION_ID, false, 0, tk, false);
+    iwx_build_key(&c, IWX_FW_CMD_VER_UNKNOWN, IWX_STATION_ID, false, 0, tk, false, false);
     EXPECT_EQ(c.id, uint32_t(IWX_ADD_STA_KEY));
 
     iwx_add_sta_key_cmd e;
@@ -276,7 +276,7 @@ TEST(IwxCcmp, AddStaKeyWithoutSecKeyCmd)
     EXPECT_EQ(c.length, 76u);
 
     // A group key, of key ID 1: multicast, at offset 1.
-    iwx_build_key(&c, 0, IWX_STATION_ID, true, 1, tk, false);
+    iwx_build_key(&c, 0, IWX_STATION_ID, true, 1, tk, false, false);
 
     iwx_add_sta_key_cmd k = as<iwx_add_sta_key_cmd>(c);
 
@@ -286,7 +286,7 @@ TEST(IwxCcmp, AddStaKeyWithoutSecKeyCmd)
     EXPECT_EQ(k.common.key_flags & IWX_STA_KEY_MFP, 0);
 
     // iwx_delete_key(): not valid, no encryption, the key map and the key ID, at the key's offset.
-    iwx_build_key(&c, 0, IWX_STATION_ID, true, 1, nullptr, true);
+    iwx_build_key(&c, 0, IWX_STATION_ID, true, 1, nullptr, false, true);
     k = as<iwx_add_sta_key_cmd>(c);
     EXPECT_EQ(k.common.key_flags, IWX_STA_KEY_NOT_VALID | IWX_STA_KEY_FLG_NO_ENC | IWX_STA_KEY_FLG_WEP_KEY_MAP |
                                       (1 << IWX_STA_KEY_FLG_KEYID_POS));

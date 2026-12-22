@@ -420,6 +420,56 @@ extern "C"
      */
     bool iwx_tx_stalled(unsigned queued, uint64_t since, uint64_t now);
 
+/// A-MPDUs sent (D355), as OpenBSD's iwx_sta_tx_agg_start(), iwx_rx_tx_cmd() and iwx_rx_compressed_ba() do them.
+#define IWX_AGG_TIDS   8   ///< The TIDs of QoS data that have an aggregation queue: 0 to 7.
+#define IWX_AGG_WINDOW 64  ///< The window the firmware's scheduler sends in: a session of a smaller one is refused.
+
+    /**
+     * The TID of a frame of @p length bytes that an aggregation queue may take: a QoS data frame with data (not a
+     * QoS Null), to a unicast address, of TID 0 to 7. -1 for any other.
+     */
+    int iwx_agg_tid(const uint8_t *frame, size_t length);
+
+    /** A queue's progress in a compressed Block Ack notification. */
+    typedef struct
+    {
+        uint16_t queue;  ///< The firmware's number of the queue.
+        uint16_t index;  ///< The queue's index its frames are done up to, not included: of the ring's hardware count.
+        uint8_t  tid;
+    } iwx_ba_tfd;
+
+    /** A compressed Block Ack notification (BA_NOTIF), what iwx_rx_compressed_ba() reads of it. */
+    typedef struct
+    {
+        uint32_t   flags;  ///< IWX_MVM_BA_RESP_*'s bits: why it came.
+        uint16_t   txed;   ///< Frames sent in the A-MPDU, of every TID,
+        uint16_t   done;   ///< and those the Block Ack acknowledged.
+        uint32_t   rate;   ///< The rate_n_flags it was sent at.
+        unsigned   count;  ///< The queues in tfd,
+        iwx_ba_tfd tfd[IWX_AGG_TIDS];
+    } iwx_ba_notif;
+
+    /**
+     * Reads the BA_NOTIF of @p length bytes at @p payload into @p n, its queues' progress kept up to IWX_AGG_TIDS of
+     * them. false when it is too short for its counts, of another station than @p sta_id, or tells no queue.
+     */
+    bool iwx_parse_compressed_ba(const void *payload, size_t length, uint8_t sta_id, iwx_ba_notif *n);
+
+    /**
+     * The frames of the TX response of @p length bytes at @p payload in @p frames, 1 for a frame sent alone and more
+     * for an A-MPDU, and the index of its queue its frames are done up to, not included, in @p ssn: on these devices
+     * the scheduler's SSN counts the ring's slots, not sequence numbers. false when it is too short.
+     */
+    bool iwx_tx_resp_ssn(const void *payload, size_t length, unsigned *frames, uint32_t *ssn);
+
+    /**
+     * The slots of a ring of @p ring_size, whose hardware index wraps at @p hw_size, done from @p tail and
+     * @p tail_hw up to the hardware index @p to, not included, both moved there: how many. 0 when @p to is beyond
+     * the @p queued slots there are, as an index of a queue started again.
+     */
+    unsigned iwx_ring_advance(unsigned *tail, unsigned *tail_hw, unsigned to, unsigned queued, unsigned ring_size,
+                              unsigned hw_size);
+
 /// Block Ack sessions of A-MPDUs received (D342), as iwx_sta_rx_agg() sets them up.
 #define IWX_NO_BAID    0xFF  ///< A TID without a session.
 #define IWX_BAR_LENGTH 20    ///< A Block Ack Request, without its FCS.
@@ -673,11 +723,19 @@ extern "C"
      * SEC_KEY_CMD, iwx_mld_set_sta_key_cmd(), when it has one, which the microcode of API 77 does, and ADD_STA_KEY,
      * iwx_add_sta_key_cmd(), when it has none. The pairwise key, or with @p group the group key, of key ID @p index;
      * @p key is its 16 bytes, or NULL for none, as a key taken out. The firmware counts the packet numbers of what it
-     * sends from 0. Without the management frame protection flag iwx sets: protected management frames are the 802.11
-     * layer's (D298).
+     * sends from 0. With @p mfp, a pairwise key of a connection that protects its management frames, the management
+     * frame protection flag, as iwlwifi gives it for such a station: the firmware then protects its own management
+     * frames, its Block Ack sessions' requests among them; the layer's stay the layer's (D298, D355).
      */
     void iwx_build_key(iwx_command *c, int sec_key_version, uint8_t sta_id, bool group, uint8_t index,
-                       const uint8_t *key, bool remove);
+                       const uint8_t *key, bool mfp, bool remove);
+
+    /**
+     * Whether the association or reassociation request of @p length bytes at @p frame asks for protected management
+     * frames: its RSN element's capabilities with MFPC, which the 802.11 layer gives only when the connection protects
+     * them (D355).
+     */
+    bool iwx_assoc_mfp(const uint8_t *frame, size_t length);
 
     /** Whether the firmware of SEC_KEY_CMD version @p sec_key_version takes keys with it, and not with ADD_STA_KEY. */
     bool iwx_has_sec_key(int sec_key_version);

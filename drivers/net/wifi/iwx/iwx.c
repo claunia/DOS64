@@ -123,7 +123,8 @@
 #define RX_RING       IWX_RX_MQ_RING_COUNT_DOS64
 #define RBUF_SIZE     4096
 #define TX_RING       IWX_DEFAULT_QUEUE_SIZE
-#define TX_QUEUES     2  ///< The command queue and the monitor's.
+#define AGG_QUEUE     2  ///< The first ring of the aggregation queues, one for each TID of QoS data (D355).
+#define TX_QUEUES     (AGG_QUEUE + IWX_AGG_TIDS)  ///< The command queue, the station's, and those.
 #define FIRMWARE_MAX  (4 * 1024 * 1024)
 #define PNVM_MAX      (1024 * 1024)
 #define CMD_TIMEOUT   2000  ///< Milliseconds a command's answer is waited for.
@@ -166,7 +167,12 @@ typedef struct
 {
     dma      desc, cmd, bc, payload;
     unsigned cur, cur_hw, queued;
-    bool     narrow[TX_RING];  ///< A command of group 0, sent in the long group.
+    unsigned tail, tail_hw;     ///< The first slot not yet done, of an aggregation queue, whose responses tell it.
+    uint16_t fw_queue;          ///< The firmware's number of an aggregation queue enabled; 0 for none (D355).
+    bool     narrow[TX_RING];   ///< A command of group 0, sent in the long group.
+    uint8_t  slot_fc[TX_RING];  ///< The frame control of the frame of each slot of the queue, for its status.
+    uint16_t slot_len[TX_RING];
+    uint64_t slot_sent[TX_RING];  ///< When each slot's frame was queued: its TX response's latency (D342).
 } tx_ring;
 
 typedef struct
@@ -277,15 +283,19 @@ typedef struct
     unsigned  rx_mgmt_decrypted, mgmt_shown;  ///< Management frames the firmware decrypted, handed on (D342).
     uint8_t   baid[IWX_BA_TIDS];              ///< The BAID of each TID's Block Ack session, or IWX_NO_BAID.
     bool      no_ampdu;                       ///< /NOAMPDU: the access point's Block Ack sessions are declined.
+    bool      no_ampdu_tx;                    ///< /NOAMPDUTX, or /NOAMPDU: no A-MPDU is sent (D355).
+    uint8_t   tid_wanted;                     ///< TIDs whose QoS data are to have their queue, once the contexts
+                                              ///< are free (D355);
+    uint8_t   tid_failed;                     ///< and those whose queue the firmware did not give.
+    bool      mfp;  ///< The association asked for protected management frames: the pairwise key protects them too.
+    unsigned  agg_sent, ba_notifs, ba_shown;  ///< Frames queued to aggregation queues, and BA_NOTIFs.
+    unsigned  ba_txed, ba_done, agg_tx_resp;  ///< Frames the BA_NOTIFs said sent and acknowledged; A-MPDU responses.
     unsigned  bars_made, bars_shown;          ///< Block Ack Requests the firmware took, told the layer.
     unsigned  tx_encrypted, crypto_shown, crypto_drop_shown, amsdu_shown;
     uint32_t  rate_n_flags;  ///< That rate, as the firmware gave it.
     unsigned  rate_changes;
     uint64_t  sta_started;
     unsigned  sta_rx_shown, sta_tx_shown, data_rx_shown, data_tx_shown, notif_shown, monitor_shown;
-    uint8_t   slot_fc[TX_RING];  ///< The frame control of the frame of each slot of the queue, for its status.
-    uint16_t  slot_len[TX_RING];
-    uint64_t  slot_sent[TX_RING];  ///< When each slot's frame was queued: its TX response's latency (D342).
 
     // The latency diagnostics (D342): who drained the receive ring, how long TX responses took, by period.
     bool     from_tick;               ///< The 20 ms tick, not an interrupt, runs service().
@@ -318,9 +328,10 @@ typedef struct
 
 static iwx_softc *devices[DEVICES_MAX];
 static bool       quiet;
-static bool       soft_ccmp;   ///< /SOFTCCMP: CCMP is left to the 802.11 layer.
-static bool       no_ampdu;    ///< /NOAMPDU: no A-MPDU is received.
-static bool       layer_scan;  ///< /LAYERSCAN: the 802.11 layer scans channel by channel, not the firmware (D345).
+static bool       soft_ccmp;    ///< /SOFTCCMP: CCMP is left to the 802.11 layer.
+static bool       no_ampdu;     ///< /NOAMPDU: no A-MPDU is received, nor sent.
+static bool       no_ampdu_tx;  ///< /NOAMPDUTX: no A-MPDU is sent (D355).
+static bool       layer_scan;   ///< /LAYERSCAN: the 802.11 layer scans channel by channel, not the firmware (D345).
 
 /// The log.
 
@@ -532,6 +543,9 @@ static bool alloc_rx_ring(iwx_softc *sc)
 static bool alloc_tx_ring(iwx_softc *sc, unsigned qid)
 {
     tx_ring *ring = &sc->txq[qid];
+
+    // An aggregation queue's ring is made for its first session, and kept (D355).
+    if(ring->desc.vaddr) return true;
     size_t bc = sc->family >= IWX_FAMILY_AX210 ? sizeof(struct iwx_gen3_bc_tbl_entry) * IWX_TFD_QUEUE_BC_SIZE_GEN3_AX210
                                                : sizeof(struct iwx_agn_scd_bc_tbl);
 
@@ -1860,6 +1874,100 @@ static void tlc_update(iwx_softc *sc, const struct iwx_tlc_update_notif *n)
     }
 }
 
+/** The frames queued on every queue of the station: the stall watch's. */
+static unsigned queued_all(const iwx_softc *sc)
+{
+    unsigned n = 0;
+
+    for(unsigned q = 1; q < TX_QUEUES; q++) n += sc->txq[q].queued;
+
+    return n;
+}
+
+/** A frame's TX response or Block Ack came at @p now, @p waited after it was queued: for the stall watch and log. */
+static void tx_answered(iwx_softc *sc, uint64_t now, uint64_t waited)
+{
+    if(sc->tx_stall_shown)
+        trace(sc, "TX going again: a TX response after %llu ms, %u frames still queued",
+              (unsigned long long)(now - sc->tx_since), queued_all(sc));
+
+    sc->tx_stall_shown = false;
+    sc->tx_since       = now;
+    sc->tx_done++;
+    sc->tx_latency += waited;
+
+    if(waited > sc->tx_longest) sc->tx_longest = waited;
+
+    if(waited >= 20) sc->tx_slow++;
+}
+
+/** The ring of the aggregation queue the firmware numbers @p queue, its TID in @p tid; NULL for none (D355). */
+static tx_ring *agg_ring(iwx_softc *sc, unsigned queue, unsigned *tid)
+{
+    for(unsigned t = 0; t < IWX_AGG_TIDS; t++)
+        if(queue && sc->txq[AGG_QUEUE + t].fw_queue == queue)
+        {
+            *tid = t;
+            return &sc->txq[AGG_QUEUE + t];
+        }
+
+    return NULL;
+}
+
+/**
+ * The frames of an aggregation queue done up to its hardware index @p to, not included, as iwx_txq_advance() frees
+ * them: by a TX response's SSN or a BA_NOTIF, the firmware sending the frames of a session in A-MPDUs of its own.
+ */
+static void agg_advance(iwx_softc *sc, tx_ring *ring, unsigned to)
+{
+    unsigned from = ring->tail;
+    unsigned n    = iwx_ring_advance(&ring->tail, &ring->tail_hw, to, ring->queued, TX_RING, sc->max_tfd_queue_size);
+    uint64_t now  = dos64k_ticks();
+
+    for(unsigned i = 0; i < n; i++)
+    {
+        unsigned slot = (from + i) % TX_RING;
+
+        tx_answered(sc, now, now >= ring->slot_sent[slot] ? now - ring->slot_sent[slot] : 0);
+    }
+
+    ring->queued -= n;
+}
+
+/** A TX response of an aggregation queue: a frame sent alone, whose SSN frees the queue, or an A-MPDU's, the BA's. */
+static void agg_tx_response(iwx_softc *sc, tx_ring *ring, unsigned tid, const void *payload, size_t length)
+{
+    struct iwx_tx_resp r;
+    unsigned           frames;
+    uint32_t           ssn;
+
+    if(!iwx_tx_resp_ssn(payload, length, &frames, &ssn)) return;
+
+    memcpy(&r, payload, sizeof(r));
+
+    // iwx_rx_tx_cmd(): an A-MPDU's frames are freed by the BA_NOTIF that follows.
+    if(frames > 1)
+    {
+        sc->agg_tx_resp++;
+        return;
+    }
+
+    unsigned status = r.status.status & IWX_TX_STATUS_MSK;
+    bool     failed = status != IWX_TX_STATUS_SUCCESS && status != IWX_TX_STATUS_DIRECT_DONE;
+
+    if(failed)
+    {
+        sc->tx_failed++;
+        sc->tx_failed_period++;
+
+        if(sc->tx_failed % 100 == 1)
+            trace(sc, "frame of TID %u's aggregation queue %u not sent: status %X, %u tries, rate %08X", tid,
+                  ring->fw_queue, status, r.failure_frame + 1u, r.initial_rate);
+    }
+
+    if(ssn < sc->max_tfd_queue_size) agg_advance(sc, ring, ssn);
+}
+
 static void notification(iwx_softc *sc, struct iwx_rx_packet *pkt, uint32_t code, size_t maxlen)
 {
     size_t length = iwx_rx_packet_payload_len(pkt);
@@ -1872,15 +1980,24 @@ static void notification(iwx_softc *sc, struct iwx_rx_packet *pkt, uint32_t code
         case IWX_TX_CMD:
         {
             struct iwx_tx_resp r;
+            unsigned           tid;
+            tx_ring           *agg = agg_ring(sc, pkt->hdr.qid & 0x7F, &tid);
 
             if(length < sizeof(r)) break;
 
+            if(agg)
+            {
+                agg_tx_response(sc, agg, tid, pkt->data, length);
+                break;
+            }
+
             memcpy(&r, pkt->data, sizeof(r));
 
+            tx_ring *ring   = &sc->txq[1];
             unsigned status = r.status.status & IWX_TX_STATUS_MSK;
             bool     failed = status != IWX_TX_STATUS_SUCCESS && status != IWX_TX_STATUS_DIRECT_DONE;
             unsigned idx    = pkt->hdr.idx % TX_RING;
-            uint8_t  fc     = sc->slot_fc[idx];
+            uint8_t  fc     = ring->slot_fc[idx];
             bool     data   = ((fc >> 2) & 3) == 2;
 
             if(failed)
@@ -1889,27 +2006,12 @@ static void notification(iwx_softc *sc, struct iwx_rx_packet *pkt, uint32_t code
                 sc->tx_failed_period++;
             }
 
-            if(sc->txq[1].queued) sc->txq[1].queued--;
+            if(ring->queued) ring->queued--;
 
-            // The queue goes: a stall logged ends.
+            // The queue goes: a stall logged ends; how long the frame waited, for the latency diagnostics.
             uint64_t now = dos64k_ticks();
 
-            if(sc->tx_stall_shown)
-                trace(sc, "TX going again: a TX response after %llu ms, %u frames still queued",
-                      (unsigned long long)(now - sc->tx_since), sc->txq[1].queued);
-
-            sc->tx_stall_shown = false;
-            sc->tx_since       = now;
-
-            // How long the frame waited for its response, for the latency diagnostics.
-            uint64_t waited = now >= sc->slot_sent[idx] ? now - sc->slot_sent[idx] : 0;
-
-            sc->tx_done++;
-            sc->tx_latency += waited;
-
-            if(waited > sc->tx_longest) sc->tx_longest = waited;
-
-            if(waited >= 20) sc->tx_slow++;
+            tx_answered(sc, now, now >= ring->slot_sent[idx] ? now - ring->slot_sent[idx] : 0);
 
             bool shown = sc->mode == MODE_STATION
                              ? (data ? sc->data_tx_shown++ < DATA_SHOWN : sc->sta_tx_shown++ < STA_SHOWN)
@@ -1920,7 +2022,7 @@ static void notification(iwx_softc *sc, struct iwx_rx_packet *pkt, uint32_t code
                 if(sc->mode != MODE_STATION) sc->sent_shown++;
 
                 trace(sc, "frame sent: type %u subtype %u, %u bytes: status %X%s, %u tries, rate %08X", (fc >> 2) & 3,
-                      fc >> 4, sc->slot_len[idx], status, failed ? " (failed)" : "", r.failure_frame + 1u,
+                      fc >> 4, ring->slot_len[idx], status, failed ? " (failed)" : "", r.failure_frame + 1u,
                       r.initial_rate);
             }
 
@@ -1953,6 +2055,37 @@ static void notification(iwx_softc *sc, struct iwx_rx_packet *pkt, uint32_t code
             trace(sc, "station: %u beacons missed in a row, %u since the last frame; %u received of %u expected",
                   n.consec_missed_beacons, n.consec_missed_beacons_since_last_rx, n.num_recvd_beacons,
                   n.num_expected_beacons);
+            break;
+        }
+        case IWX_BA_NOTIF:
+        {
+            // iwx_rx_compressed_ba(): the access point's Block Ack of an A-MPDU the firmware sent, and the queues it
+            // frees, up to the index each tells (D355).
+            iwx_ba_notif n;
+
+            if(!iwx_parse_compressed_ba(pkt->data, length, IWX_STATION_ID, &n)) break;
+
+            sc->ba_notifs++;
+            sc->ba_txed += n.txed;
+            sc->ba_done += n.done;
+
+            if(sc->ba_shown < CRYPTO_SHOWN)
+            {
+                sc->ba_shown++;
+                trace(sc,
+                      "Block Ack of an A-MPDU sent: flags %X, %u frames sent and %u acknowledged, rate %08X; TID %u's "
+                      "queue %u done up to %u",
+                      n.flags, n.txed, n.done, n.rate, n.tfd[0].tid, n.tfd[0].queue, n.tfd[0].index);
+            }
+
+            for(unsigned i = 0; i < n.count; i++)
+            {
+                unsigned tid;
+                tx_ring *ring = agg_ring(sc, n.tfd[i].queue, &tid);
+
+                if(ring && tid == n.tfd[i].tid) agg_advance(sc, ring, n.tfd[i].index);
+            }
+
             break;
         }
         case IWX_BAR_FRAME_RELEASE:
@@ -2715,10 +2848,14 @@ static bool restart(iwx_softc *sc)
     {
         tx_ring *ring = &sc->txq[q];
 
+        if(!ring->desc.vaddr) continue;
+
         memset(ring->desc.vaddr, 0, ring->desc.size);
         memset(ring->bc.vaddr, 0, ring->bc.size);
-        ring->cur = ring->cur_hw = ring->queued = 0;
+        ring->cur = ring->cur_hw = ring->queued = ring->tail = ring->tail_hw = ring->fw_queue = 0;
     }
+
+    sc->tid_wanted = sc->tid_failed = 0;
 
     memset(sc->rx_stat.vaddr, 0, sc->rx_stat.size);
     memset(sc->rx_used.vaddr, 0, sc->rx_used.size);
@@ -2943,19 +3080,112 @@ static int disable_queue(iwx_softc *sc, uint8_t sta_id)
     return r;
 }
 
+/**
+ * The queue of @p tid, iwx_enable_txq() of iwx_sta_tx_agg_start()'s: enabled for the station's TID, unless it already
+ * is, its ring made the first time and kept. The firmware gives the queue its number, and, managing the aggregation
+ * itself as its rate scaling (TLC) does, asks the access point for the TID's Block Ack session and sends A-MPDUs of the
+ * queue's frames (D355). 0, or a negated DOS64_E_* code.
+ */
+static int enable_agg_queue(iwx_softc *sc, unsigned tid)
+{
+    tx_ring    *ring    = &sc->txq[AGG_QUEUE + tid];
+    int         version = iwx_lookup_cmd_ver(&sc->fw, IWX_DATA_PATH_GROUP, IWX_SCD_QUEUE_CONFIG_CMD);
+    iwx_command c;
+    int         r;
+
+    if(ring->fw_queue) return 0;
+
+    if(!alloc_tx_ring(sc, AGG_QUEUE + tid))
+    {
+        trace(sc, "TID %u's aggregation queue: no DMA memory for its ring", tid);
+        return -DOS64_E_NO_MEMORY;
+    }
+
+    // iwx_reset_tx_ring(): a queue starts at 0.
+    memset(ring->desc.vaddr, 0, ring->desc.size);
+    memset(ring->bc.vaddr, 0, ring->bc.size);
+    ring->cur = ring->cur_hw = ring->queued = ring->tail = ring->tail_hw = 0;
+
+    if(!iwx_build_queue(&c, version, IWX_STATION_ID, (uint8_t)tid, TX_RING, ring->desc.paddr, ring->bc.paddr))
+        return -DOS64_E_NOT_SUPPORTED;
+
+    if((r = send_logged(sc, &c, "SCD_QUEUE_CONFIG of an aggregation queue")) < 0) return r;
+
+    size_t                      length;
+    const uint8_t              *rsp = resp_payload(sc, &length);
+    struct iwx_tx_queue_cfg_rsp q;
+
+    if(!rsp || length != sizeof(q))
+    {
+        trace(sc, "TID %u's aggregation queue: an answer of %zu bytes", tid, length);
+        return -DOS64_E_GENERAL_FAILURE;
+    }
+
+    memcpy(&q, rsp, sizeof(q));
+
+    // The firmware picks the queue's number, the next one unused, as iwx expects; its write pointer is the ring's.
+    if(q.queue_number < IWX_FIRST_AGG_TX_QUEUE || q.queue_number >= 0x80 || q.write_pointer != 0)
+    {
+        trace(sc, "TID %u's aggregation queue: the firmware gave queue %u at %u", tid, q.queue_number, q.write_pointer);
+        return -DOS64_E_GENERAL_FAILURE;
+    }
+
+    ring->fw_queue = q.queue_number;
+    trace(sc,
+          "queue %u of station %u, TID %u, enabled (SCD_QUEUE_CONFIG version %d): the TID's QoS data go there, the "
+          "firmware asking for its Block Ack session and sending A-MPDUs itself",
+          q.queue_number, IWX_STATION_ID, tid, version);
+    return 0;
+}
+
+/** The aggregation queues taken away before the station, as iwx_deauth() disables them after the flush. */
+static void disable_agg_queues(iwx_softc *sc)
+{
+    int version = iwx_lookup_cmd_ver(&sc->fw, IWX_DATA_PATH_GROUP, IWX_SCD_QUEUE_CONFIG_CMD);
+
+    sc->tid_wanted = sc->tid_failed = 0;
+
+    for(unsigned tid = 0; tid < IWX_AGG_TIDS; tid++)
+    {
+        tx_ring    *ring = &sc->txq[AGG_QUEUE + tid];
+        iwx_command c;
+
+        if(!ring->fw_queue) continue;
+
+        if(version != 0 && version != IWX_FW_CMD_VER_UNKNOWN &&
+           iwx_build_queue_remove(&c, version, IWX_STATION_ID, (uint8_t)tid))
+        {
+            int r = send_logged(sc, &c, "SCD_QUEUE_CONFIG removing an aggregation queue");
+
+            trace(sc, "TID %u's aggregation queue %u removed%s", tid, ring->fw_queue, r < 0 ? ": not taken" : "");
+        }
+
+        ring->fw_queue = 0;
+        ring->cur = ring->cur_hw = ring->queued = ring->tail = ring->tail_hw = 0;
+    }
+
+    if(sc->agg_sent || sc->ba_notifs)
+        trace(sc,
+              "A-MPDUs sent: %u frames queued for them, %u Block Acks, %u frames sent in them and %u acknowledged, %u "
+              "TX responses of A-MPDUs",
+              sc->agg_sent, sc->ba_notifs, sc->ba_txed, sc->ba_done, sc->agg_tx_resp);
+
+    sc->agg_sent = sc->ba_notifs = sc->ba_shown = sc->ba_txed = sc->ba_done = sc->agg_tx_resp = 0;
+}
+
 /** Gives the frames queued a moment to go, as a deauthentication the layer sent before leaving. */
 static void wait_tx_idle(iwx_softc *sc)
 {
     uint64_t until = dos64k_ticks() + TX_IDLE_WAIT;
 
-    while(sc->txq[1].queued && !sc->dead && dos64k_ticks() < until)
+    while(queued_all(sc) && !sc->dead && dos64k_ticks() < until)
     {
         collect(sc);
         service(sc);
         dos64k_sleep(1);
     }
 
-    if(sc->txq[1].queued) trace(sc, "%u frames still queued after %u ms: flushed", sc->txq[1].queued, TX_IDLE_WAIT);
+    if(queued_all(sc)) trace(sc, "%u frames still queued after %u ms: flushed", queued_all(sc), TX_IDLE_WAIT);
 }
 
 /** iwx_flush_sta(): station @p sta_id drained, its queued frames dropped, and undrained. */
@@ -2985,6 +3215,16 @@ static int flush_station(iwx_softc *sc, uint8_t sta_id)
             trace(sc, "station %u flushed: an answer of %zu bytes", sta_id, length);
 
         sc->txq[1].queued = 0;
+
+        // The aggregation queues' frames are dropped too: the firmware's read pointer is at their write pointer.
+        for(unsigned t = 0; t < IWX_AGG_TIDS; t++)
+        {
+            tx_ring *ring = &sc->txq[AGG_QUEUE + t];
+
+            ring->tail    = ring->cur;
+            ring->tail_hw = ring->cur_hw;
+            ring->queued  = 0;
+        }
     }
 
     iwx_build_drain(&c, sta_id, false);
@@ -3507,7 +3747,7 @@ static void narrow_station(iwx_softc *sc)
 
     if(sc->mode != MODE_STATION || !sc->associated || sc->chan.width <= 20) return;
 
-    unsigned queued = sc->txq[1].queued, width = sc->chan.width;
+    unsigned queued = queued_all(sc), width = sc->chan.width;
 
     if(queued) flush_station(sc, IWX_STATION_ID);
 
@@ -3554,7 +3794,7 @@ static void log_period(iwx_softc *sc, uint64_t now)
               "%u data frames received",
               (unsigned long long)(now - sc->period_at), sc->irqs, sc->rx_irq, sc->rx_tick, sc->tx_done,
               (unsigned long long)(sc->tx_done ? sc->tx_latency / sc->tx_done : 0), (unsigned long long)sc->tx_longest,
-              sc->tx_slow, sc->tx_failed_period, sc->txq[1].queued, sc->rx_data_period);
+              sc->tx_slow, sc->tx_failed_period, queued_all(sc), sc->rx_data_period);
     }
 
     sc->period_at = now;
@@ -3569,8 +3809,7 @@ static void watch_tx(iwx_softc *sc)
 
     log_period(sc, now);
 
-    if(sc->mode != MODE_STATION || sc->dead || sc->tx_stall_shown ||
-       !iwx_tx_stalled(sc->txq[1].queued, sc->tx_since, now))
+    if(sc->mode != MODE_STATION || sc->dead || sc->tx_stall_shown || !iwx_tx_stalled(queued_all(sc), sc->tx_since, now))
         return;
 
     bool narrow = sc->associated && iwx_mhz_band(sc->chan.mhz) == IWX_PHY_BAND_24 && sc->chan.width > 20;
@@ -3578,7 +3817,7 @@ static void watch_tx(iwx_softc *sc)
     sc->tx_stall_shown = true;
     sc->tx_stalls++;
     trace(sc, "TX stalled: %u frames queued, no TX response for %llu ms, on %u MHz (%s), %u MHz wide; stall %u%s",
-          sc->txq[1].queued, (unsigned long long)(now - sc->tx_since), sc->chan.mhz, band_name(sc->chan.mhz),
+          queued_all(sc), (unsigned long long)(now - sc->tx_since), sc->chan.mhz, band_name(sc->chan.mhz),
           sc->chan.width, sc->tx_stalls, narrow ? ": the station goes to 20 MHz" : "");
 
     if(narrow)
@@ -3617,12 +3856,27 @@ static void take_copied(iwx_softc *sc)
     take_peer(sc, &sc->peer_copy);
 }
 
+/** The queues the TIDs of the QoS data sent asked for, made (D355); one the firmware does not give is not asked again.
+ */
+static void make_tid_queues(iwx_softc *sc)
+{
+    for(unsigned tid = 0; tid < IWX_AGG_TIDS && sc->associated && !sc->dead; tid++)
+    {
+        if(!(sc->tid_wanted & 1u << tid)) continue;
+
+        sc->tid_wanted &= (uint8_t)~(1u << tid);
+
+        if(enable_agg_queue(sc, tid) < 0) sc->tid_failed |= (uint8_t)(1u << tid);
+    }
+}
+
 static void run_work(void *context)
 {
     iwx_softc *sc = context;
 
     if(sc->dead || sc->mode != MODE_STATION ||
-       (!sc->assoc_pending && !sc->peer_pending && !sc->narrow_pending && !sc->peer_copied) || sc->ops_busy)
+       (!sc->assoc_pending && !sc->peer_pending && !sc->narrow_pending && !sc->peer_copied && !sc->tid_wanted) ||
+       sc->ops_busy)
         return;
 
     sc->ops_busy = true;
@@ -3635,6 +3889,8 @@ static void run_work(void *context)
         apply_peer(sc);
 
     if(sc->narrow_pending && sc->associated) narrow_station(sc);
+
+    if(sc->tid_wanted && sc->associated) make_tid_queues(sc);
 
     sc->ops_busy = false;
 }
@@ -3677,6 +3933,7 @@ static int stop_station(iwx_softc *sc)
         // firmware asserts at a REMOVE_STA of a station with BAIDs (D342).
         flush_station(sc, IWX_STATION_ID);
         end_rx_ba(sc);
+        disable_agg_queues(sc);
 
         if(!iwx_fw_has_api(&sc->fw, IWX_UCODE_TLV_API_SMART_FIFO_OFFLOAD))
         {
@@ -3712,6 +3969,7 @@ static int stop_station(iwx_softc *sc)
 
     memset(&sc->keys, 0, sizeof(sc->keys));
     memset(sc->fw_key, 0, sizeof(sc->fw_key));
+    sc->mfp = false;
     memset(sc->rx_crypto_dropped, 0, sizeof(sc->rx_crypto_dropped));
     sc->amsdu.length = 0;
     sc->rx_decrypted = sc->rx_trimmed = sc->rx_amsdus = sc->tx_encrypted = 0;
@@ -3934,6 +4192,7 @@ static int wifi_set_peer(void *context, const dos64_wifi_peer *peer)
         sc->peer_pending = false;
         sc->peer_known   = false;
         sc->peer_copied  = false;
+        sc->tid_wanted = sc->tid_failed = 0;
         trace(sc, "station: the layer says the access point is gone");
         return 0;
     }
@@ -4095,10 +4354,34 @@ static int wifi_transmit(void *context, const void *frame, size_t length, unsign
     iwx_softc     *sc   = context;
     tx_ring       *ring = &sc->txq[1];
     const uint8_t *f    = frame;
+    uint16_t       qid  = IWX_DQA_MGMT_QUEUE;
 
     if(sc->dead || sc->mode == MODE_NONE) return -DOS64_E_NOT_READY;
 
     if(length < 24) return -DOS64_E_INVALID_PARAMETER;
+
+    // The QoS data of a TID go to its own queue, as iwlwifi's queue for each TID of a station, where the firmware,
+    // which manages the aggregation itself, sets up the TID's Block Ack session and sends A-MPDUs (D355). A TID's
+    // first frames go to the station's queue while its queue is made, once the contexts are free.
+    int tid = sc->mode == MODE_STATION && sc->associated ? iwx_agg_tid(f, length) : -1;
+
+    if(tid >= 0 && sc->txq[AGG_QUEUE + tid].fw_queue)
+    {
+        ring = &sc->txq[AGG_QUEUE + tid];
+        qid  = ring->fw_queue;
+    }
+    else if(tid >= 0 && !sc->no_ampdu_tx && !(sc->tid_failed & 1u << tid) && !(sc->tid_wanted & 1u << tid))
+    {
+        sc->tid_wanted |= (uint8_t)(1u << tid);
+
+        if(!dos64k_defer(run_work, sc)) trace(sc, "TID %u's queue: not queued: made at the next frame sent", tid);
+    }
+
+    // The association asks for protected management frames when its RSN element's capabilities say MFPC, which the
+    // layer says only when the connection protects them: the firmware is to protect its own then, its Block Ack
+    // sessions' among them, with the pairwise key.
+    if(sc->mode == MODE_STATION && ((f[0] >> 2) & 3) == 0 && ((f[0] >> 4) == 0 || (f[0] >> 4) == 2))
+        sc->mfp = iwx_assoc_mfp(f, length);
 
     size_t header = iwx_header_length(f);
 
@@ -4109,7 +4392,8 @@ static int wifi_transmit(void *context, const void *frame, size_t length, unsign
     // The firmware is told of the association, and of the network the layer told of, before the first frame after
     // them, should the deferred work not have run.
     if(sc->mode == MODE_STATION &&
-       (sc->assoc_pending || sc->peer_copied || ((sc->peer_pending || sc->narrow_pending) && sc->associated)) &&
+       (sc->assoc_pending || sc->peer_copied ||
+        ((sc->peer_pending || sc->narrow_pending || sc->tid_wanted) && sc->associated)) &&
        !sc->ops_busy)
     {
         sc->ops_busy = true;
@@ -4121,6 +4405,8 @@ static int wifi_transmit(void *context, const void *frame, size_t length, unsign
             apply_peer(sc);
 
         if(sc->narrow_pending && sc->associated) narrow_station(sc);
+
+        if(sc->tid_wanted && sc->associated) make_tid_queues(sc);
 
         sc->ops_busy = false;
 
@@ -4150,7 +4436,7 @@ static int wifi_transmit(void *context, const void *frame, size_t length, unsign
 
     memset(cmd, 0, sizeof(*cmd));
     cmd->hdr.code = IWX_TX_CMD;
-    cmd->hdr.qid  = IWX_DQA_MGMT_QUEUE;
+    cmd->hdr.qid  = (uint8_t)qid;
     cmd->hdr.idx  = (uint8_t)idx;
     size = iwx_build_tx(cmd->data, sc->family >= IWX_FAMILY_AX210, f, header, sent, rate_n_flags, flags, skip != 0);
     memcpy(body, f + header + skip, sent - header);
@@ -4180,16 +4466,18 @@ static int wifi_transmit(void *context, const void *frame, size_t length, unsign
     else
         ((struct iwx_agn_scd_bc_tbl *)ring->bc.vaddr)->tfd_offset[idx] = (uint16_t)((sent + 3) / 4 | chunks << 12);
 
-    // The stall watch counts from the first frame of an empty queue.
-    if(!ring->queued) sc->tx_since = dos64k_ticks();
+    // The stall watch counts from the first frame of empty queues.
+    if(!queued_all(sc)) sc->tx_since = dos64k_ticks();
 
-    sc->slot_fc[idx]   = f[0];
-    sc->slot_len[idx]  = (uint16_t)length;
-    sc->slot_sent[idx] = dos64k_ticks();
-    ring->cur          = (ring->cur + 1) % TX_RING;
-    ring->cur_hw       = (ring->cur_hw + 1) % sc->max_tfd_queue_size;
+    ring->slot_fc[idx]   = f[0];
+    ring->slot_len[idx]  = (uint16_t)length;
+    ring->slot_sent[idx] = dos64k_ticks();
+    ring->cur            = (ring->cur + 1) % TX_RING;
+    ring->cur_hw         = (ring->cur_hw + 1) % sc->max_tfd_queue_size;
     ring->queued++;
-    WRITE(sc, IWX_HBUS_TARG_WRPTR, (uint32_t)IWX_DQA_MGMT_QUEUE << 16 | ring->cur_hw);
+    WRITE(sc, IWX_HBUS_TARG_WRPTR, (uint32_t)qid << 16 | ring->cur_hw);
+
+    if(qid != IWX_DQA_MGMT_QUEUE) sc->agg_sent++;
 
     if(sc->sent++ < SENT_SHOWN)
         trace(sc,
@@ -4292,7 +4580,7 @@ static int key_command(iwx_softc *sc, bool group, uint8_t index, const uint8_t *
     int         version = iwx_lookup_cmd_ver(&sc->fw, IWX_DATA_PATH_GROUP, IWX_SEC_KEY_CMD);
     bool        sec     = iwx_has_sec_key(version);
 
-    iwx_build_key(&c, version, IWX_STATION_ID, group, index, key, remove);
+    iwx_build_key(&c, version, IWX_STATION_ID, group, index, key, sc->mfp, remove);
 
     // The key flags, which are not the key: SEC_KEY_CMD's after its action, station mask and key ID, ADD_STA_KEY's
     // after its station and offset.
@@ -4314,10 +4602,11 @@ static int key_command(iwx_softc *sc, bool group, uint8_t index, const uint8_t *
 
     if(sec)
         trace(sc,
-              "CCMP: SEC_KEY_CMD version %d %s the %s key %u: station mask %X, key flags %02X (CCMP%s, without MFP), "
+              "CCMP: SEC_KEY_CMD version %d %s the %s key %u: station mask %X, key flags %02X (CCMP%s, %s MFP), "
               "TX sequence 0, %zu bytes: %s (error %d)",
               version, remove ? "removing" : "adding", group ? "group" : "pairwise", index, 1u << IWX_STATION_ID, flags,
-              group ? ", multicast" : "", sizeof(struct iwx_sec_key_cmd), r < 0 ? "not taken" : "taken", -r);
+              group ? ", multicast" : "", flags & IWX_SEC_KEY_FLAG_MFP ? "with" : "without",
+              sizeof(struct iwx_sec_key_cmd), r < 0 ? "not taken" : "taken", -r);
     else
         trace(sc,
               "CCMP: ADD_STA_KEY (SEC_KEY_CMD version %d) %s the %s key %u: station %u, key offset %u, key flags %04X, "
@@ -4760,6 +5049,9 @@ static bool start_wifi(iwx_softc *sc)
     sc->wifi.block_ack = wifi_block_ack;
 
     if(!sc->no_ampdu) sc->wifi.flags |= DOS64_WIFI_DEVICE_AMPDU_RX;
+
+    // The station's A-MPDUs are the firmware's, which asks the access point for their sessions itself (D355): the
+    // layer is not to ask, so DOS64_WIFI_DEVICE_AMPDU_TX stays clear.
     sc->wifi.set_peer = wifi_set_peer;
     sc->wifi.get_rate = wifi_get_rate;
 
@@ -4956,7 +5248,7 @@ static bool attach(iwx_softc *sc)
     if(ok && sc->family >= IWX_FAMILY_AX210)
         ok = dma_alloc(&sc->prph_scratch, sizeof(struct iwx_prph_scratch)) && dma_alloc(&sc->prph_info, 4096);
 
-    for(unsigned q = 0; ok && q < TX_QUEUES; q++) ok = alloc_tx_ring(sc, q);
+    for(unsigned q = 0; ok && q < AGG_QUEUE; q++) ok = alloc_tx_ring(sc, q);
 
     if(!ok || !alloc_rx_ring(sc))
     {
@@ -5022,10 +5314,11 @@ int DriverEntry(const dos64_driver_info *info)
         return -DOS64_E_NOT_SUPPORTED;
     }
 
-    quiet      = has_switch(info->arguments, "Q");
-    soft_ccmp  = has_switch(info->arguments, "SOFTCCMP");
-    no_ampdu   = has_switch(info->arguments, "NOAMPDU");
-    layer_scan = has_switch(info->arguments, "LAYERSCAN");
+    quiet       = has_switch(info->arguments, "Q");
+    soft_ccmp   = has_switch(info->arguments, "SOFTCCMP");
+    no_ampdu    = has_switch(info->arguments, "NOAMPDU");
+    no_ampdu_tx = no_ampdu || has_switch(info->arguments, "NOAMPDUTX");
+    layer_scan  = has_switch(info->arguments, "LAYERSCAN");
 
     unsigned       count = 0, found = 0;
     dos64_pci_info pci;
@@ -5046,11 +5339,12 @@ int DriverEntry(const dos64_driver_info *info)
             break;
         }
 
-        sc->pci       = i;
-        sc->info      = pci;
-        sc->timer     = -1;
-        sc->soft_ccmp = soft_ccmp;
-        sc->no_ampdu  = no_ampdu;
+        sc->pci         = i;
+        sc->info        = pci;
+        sc->timer       = -1;
+        sc->soft_ccmp   = soft_ccmp;
+        sc->no_ampdu    = no_ampdu;
+        sc->no_ampdu_tx = no_ampdu_tx;
         memset(sc->baid, IWX_NO_BAID, sizeof(sc->baid));
         dos64k_format(sc->name, sizeof(sc->name), "iwx%u (%02X:%02X.%u)", count, pci.bus, pci.device, pci.function);
 

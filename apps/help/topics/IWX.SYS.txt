@@ -31,23 +31,24 @@ used, even when COUNTRY names another.
 
 A card joins an open network, or a WPA2-Personal or WPA3-Personal one with
 its passphrase; a network that takes both WPA2 and WPA3 is joined with
-WPA3. A 6 GHz network takes WPA3-Personal alone, as 6 GHz requires; when
-the same network is heard at 6 GHz well enough, it is joined there rather
-than at 2.4 or 5 GHz. The AX210 joins a 6 GHz network at 802.11ax's
-speeds (Wi-Fi 6E), on the network's channel of 20, 40, 80 or 160 MHz: up
-to 2402 Mbit/s on two streams at 160 MHz. An 802.11ax network at 2.4 GHz
-is joined at 802.11ax's speeds too, and one at 5 GHz at 802.11ax's or
-802.11ac's on an 80 MHz channel: up to 1201 Mbit/s on two streams. An
-802.11n network is joined at 802.11n's speeds, on a 40 MHz channel where
-the network has one: up to 150 Mbit/s on one stream, and up to 300 Mbit/s
-on two with a card of two antennas and an access point that has two
-streams too. Other networks are joined at 802.11a, b and g's speeds, up
-to 54 Mbit/s. 160 MHz channels at 5 GHz are to come. At 2.4 GHz, where
-a 40 MHz channel shares its second half with the neighbours' networks,
-the card goes back to 20 MHz and tells the access point when its
-microcode finds that half busy, or when its frames stop going out for
-half a second; it then keeps to 20 MHz at 2.4 GHz until the driver is
-loaded again. The system's log tells why.
+WPA3, or with WPA2 when it is given WPA2's key itself, 64 hexadecimal
+digits, rather than a passphrase. A 6 GHz network takes WPA3-Personal
+alone, as 6 GHz requires; when the same network is heard at 6 GHz well
+enough, it is joined there rather than at 2.4 or 5 GHz. The AX210 joins a
+6 GHz network at 802.11ax's speeds (Wi-Fi 6E), on the network's channel of
+20, 40, 80 or 160 MHz: up to 2402 Mbit/s on two streams at 160 MHz. An
+802.11ax network at 2.4 GHz is joined at 802.11ax's speeds too, and one at
+5 GHz at 802.11ax's or 802.11ac's on an 80 MHz channel: up to 1201 Mbit/s
+on two streams. An 802.11n network is joined at 802.11n's speeds, on a 40
+MHz channel where the network has one: up to 150 Mbit/s on one stream, and
+up to 300 Mbit/s on two with a card of two antennas and an access point
+that has two streams too. Other networks are joined at 802.11a, b and g's
+speeds, up to 54 Mbit/s. 160 MHz channels at 5 GHz are to come. At 2.4
+GHz, where a 40 MHz channel shares its second half with the neighbours'
+networks, the card goes back to 20 MHz and tells the access point when its
+microcode finds that half busy, or when its frames stop going out for half
+a second; it then keeps to 20 MHz at 2.4 GHz until the driver is loaded
+again. The system's log tells why.
 Either way the card chooses the fastest speed that gets through, and
 changes it as the signal does; WIFITEST JOIN shows the speed it sends at
 once joined. Once joined, the card is a network interface like a network
@@ -58,14 +59,18 @@ save are joined by themselves as the card is added: see <NET.CFG>.
 
 Syntax (in CONFIG.SYS, or after DEVLOAD):
 
-  DEVICE=[drive:][path]IWX.SYS [/Q] [/SOFTCCMP] [/NOAMPDU] [/LAYERSCAN]
+  DEVICE=[drive:][path]IWX.SYS [/Q] [/SOFTCCMP] [/NOAMPDU] [/NOAMPDUTX]
+                                 [/LAYERSCAN]
 
   /Q         Does not announce the driver nor the cards; they still go in
              the system's log.
   /SOFTCCMP  Leaves the encryption of every frame to DOS64, and gives the
              card no key: see the notes.
   /NOAMPDU   Declines the access point's aggregated frames, A-MPDUs, which
-             it then sends one at a time: see the notes.
+             it then sends one at a time, and sends the card's frames one
+             at a time too: see the notes.
+  /NOAMPDUTX Sends the card's frames one at a time, but still takes the
+             access point's A-MPDUs.
   /LAYERSCAN Leaves the scans to DOS64, which tunes the card to each
              channel in turn, rather than to the card's microcode. The
              microcode then learns no country, and the card has no 6 GHz.
@@ -128,9 +133,16 @@ for and the microcode's answer. With /NOAMPDU the sessions are declined,
 and the access point sends its frames one at a time, which is slower: for
 an access point whose aggregated frames are lost.
 
+The card sends its own frames aggregated too: each kind of traffic gets
+a queue of its own on the card, whose microcode asks the access point for
+a session, puts up to 64 frames in one transmission and takes the access
+point's acknowledgement of them all. The system's log tells each queue,
+the first acknowledgements and, as the network is left, how many frames
+went aggregated. With /NOAMPDUTX, or /NOAMPDU, the card sends its frames
+one at a time, which is slower.
+
 The driver is ported from OpenBSD's iwx driver, its 6 GHz and 802.11ax
-written from the 802.11ax standard. The aggregation of the frames the card
-sends and its power saving are to come.
+written from the 802.11ax standard. Its power saving is to come.
 
 Related: <NETDRIVERS>, <RTL8XXXU.SYS>, <INSTALLHW>, <DEVICE>, <DEVLOAD>
 .page Examples
