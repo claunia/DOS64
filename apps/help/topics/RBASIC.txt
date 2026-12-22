@@ -28,9 +28,9 @@ QBasic's message for the error, where it is (the line, counted from the top
 of the program or of its SUB or FUNCTION, and the procedure's name), and that
 line as RBASIC lists it.
 
-The statements of files, graphics and sound, and some others, are not yet
-joined to the interpreter: a program that uses them stops with "Advanced
-feature unavailable".
+PEEK, POKE, CALL ABSOLUTE and the other statements of the hardware are not
+yet joined to the interpreter: a program that uses them stops with
+"Advanced feature unavailable".
 
 RBASIC returns exit code 0 when the program ran, and 1 when it could not be
 loaded or run, or failed.
