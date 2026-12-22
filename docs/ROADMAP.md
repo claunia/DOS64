@@ -1606,10 +1606,12 @@ from the MS-DOS 6.22 reference media; QBasic's code is never used.
 
 ### Graphics, sound and hardware
 
-- [ ] Graphics modes: `SCREEN` 1, 2, 7, 8, 9, 10, 11, 12 and 13 on DOS64's graphics surfaces (D021), with
-      `PSET`, `PRESET`, `LINE` with boxes and styles, `CIRCLE` with arcs and aspect, `PAINT` with tiles, `DRAW`'s
-      language, `GET` and `PUT` with QBasic's array layout and its actions, `POINT`, `VIEW`, `WINDOW`, `PMAP`,
-      `PALETTE`, `PALETTE USING` and `PCOPY` with the screen pages; unit tested on surfaces in memory
+- [x] Graphics modes: `SCREEN` 1, 2, 7, 8, 9, 10, 11, 12 and 13 in memory, with `PSET`, `PRESET`, `LINE` with boxes
+      and styles, `CIRCLE` with arcs and aspect, `PAINT` with tiles, `DRAW`'s language, `GET` and `PUT` with QBasic's
+      array layout and its actions, `POINT`, `VIEW`, `WINDOW`, `PMAP`, `PALETTE`, `PALETTE USING` and `PCOPY` with
+      the screen pages, pixel for pixel as QBasic 1.1 draws them; unit tested on surfaces in memory (D322)
+- [ ] Graphics modes shown on DOS64's graphics surfaces (D021): the visible page and its palette, `SCREEN` 10's
+      blinking, and text written in the graphics modes
 - [ ] Sound: `BEEP`, `SOUND` and `PLAY`'s music language, in the foreground and the background, through the kernel's
       beeps and the mixer (D163, D167)
 - [ ] Hardware: `PEEK`, `POKE`, `DEF SEG`, `VARPTR`, `VARSEG`, `SADD`, `BLOAD` and `BSAVE` on a model of the
