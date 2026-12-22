@@ -1,0 +1,220 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// RBASIC's manual: the error messages: the numbered errors of common/errors.h, the checker's messages before a
+// program runs, and the syntax messages of a line.
+
+[appendix]
+[[messages]]
+== Error Messages
+
+RBASIC's messages are QBasic's, word for word, so that a message looked up in a book about QBasic means the same.
+
+=== Errors with Numbers
+
+These errors have a number, which `ERR` gives in an error handler and `ERROR` raises. Those found while the program
+runs can be trapped with `ON ERROR`; some are also given before it runs, when the program's text already shows them.
+
+[cols="1,3,6"]
+|===
+|Number |Message |Meaning
+
+|1 |NEXT without FOR |A `NEXT` has no `FOR` before it, or names another loop's variable.
+|2 |Syntax error |A statement is not written as the language allows; or `READ` found text where it reads a number.
+|3 |RETURN without GOSUB |A `RETURN` ran with no `GOSUB` to return to.
+|4 |Out of DATA |`READ` has read every item of the `DATA` statements.
+|5 |Illegal function call |An argument is out of the range the statement or function takes, such as `SQR(-1)`,
+`LEFT$(a$, -1)`, or a colour the mode does not have.
+|6 |Overflow |A number is too large for its type: an `INTEGER` beyond 32,767, a `SINGLE` beyond 3.4E+38; or 0 / 0.
+|7 |Out of memory |The program, its arrays, or what it asks for, do not fit in the memory there is.
+|8 |Label not defined |A `GOTO`, `GOSUB`, `RESTORE` or another statement names a label or line number that does not
+exist.
+|9 |Subscript out of range |A subscript is outside its array's bounds, or an array has another number of dimensions.
+|10 |Duplicate definition |A name is defined twice: an array dimensioned again, a variable given a type after its
+use, a constant assigned to, a name used both as a variable and a procedure.
+|11 |Division by zero |A number was divided by zero, or zero raised to a negative power.
+|12 |Illegal in direct mode |A statement that only a program may hold was typed in the Immediate window.
+|13 |Type mismatch |A string where a number is needed, or a number where a string is.
+|14 |Out of string space |A string longer than 32,767 characters, or the strings do not fit in their space.
+|16 |String formula too complex |A string expression has too many parts to compute.
+|17 |Cannot continue |The program changed while it was stopped in a way that does not let it go on.
+|18 |Function not defined |A `FUNCTION` or `DEF FN` that is not defined, or used before its `DEF FN`.
+|19 |No RESUME |An error handler reached its end without `RESUME`.
+|20 |RESUME without error |A `RESUME` ran outside an error handler.
+|24 |Device timeout |A device did not answer in time.
+|25 |Device fault |A device reported a fault.
+|26 |FOR without NEXT |A `FOR` has no `NEXT`.
+|27 |Out of paper |The printer is out of paper.
+|29 |WHILE without WEND |A `WHILE` has no `WEND`.
+|30 |WEND without WHILE |A `WEND` has no `WHILE`.
+|33 |Duplicate label |Two lines have the same label or line number.
+|35 |Subprogram not defined |A `SUB` called does not exist.
+|37 |Argument-count mismatch |A procedure was called with more or fewer arguments than it has parameters.
+|38 |Array not defined |A procedure used an array it did not dimension.
+|39 |CASE ELSE expected |No `CASE` matched, where one must.
+|40 |Variable required |A statement needs a variable where it was given an expression.
+|50 |FIELD overflow |`FIELD`'s variables are longer than the record.
+|51 |Internal error |RBASIC failed. This should not happen; it is RBASIC's fault, not the program's.
+|52 |Bad file name or number |A file number not open, or outside 1 to 255, or an empty file name.
+|53 |File not found |The file does not exist.
+|54 |Bad file mode |A statement does not work on a file opened in that mode, as `PUT` on a file for `INPUT`.
+|55 |File already open |The file number is in use, or the file is open for `OUTPUT` or `APPEND` already.
+|56 |FIELD statement active |`GET` or `PUT` with a variable, on a file whose record has `FIELD`.
+|57 |Device I/O error |A device failed to read or write.
+|58 |File already exists |`NAME` would give a file a name already in use.
+|59 |Bad record length |A record is longer than the file's records.
+|61 |Disk full |The disk has no room for what is written.
+|62 |Input past end of file |A file was read past its end, or a file opened for writing was read.
+|63 |Bad record number |A record number of 0 or less.
+|64 |Bad file name |A file's name is not one DOS64 takes, or has wildcards where none are allowed.
+|67 |Too many files |No more files can be open, or the directory is full.
+|68 |Device unavailable |The device does not exist, or is not ready.
+|69 |Communication-buffer overflow |A serial port received more than its buffer holds.
+|70 |Permission denied |The file is read-only, or locked by another program.
+|71 |Disk not ready |The drive has no disk in it.
+|72 |Disk-media error |The disk could not be read or written.
+|73 |Advanced feature unavailable |RBASIC does not do this: machine code it cannot run, or a statement of
+QuickBASIC that QBasic did not have either.
+|74 |Rename across disks |`NAME` cannot move a file to another drive.
+|75 |Path/File access error |A file or directory could not be reached as asked: a directory removed that is not
+empty, a file opened that is a directory.
+|76 |Path not found |A directory of the path does not exist.
+|===
+
+`ERROR` with any other number from 1 to 255 raises an error with no message of its own: untrapped, it stops the
+program with "Unprintable error".
+
+=== Errors Found Before the Program Runs
+
+These messages are given when the program is checked as a whole, before it runs. Besides those of the table above
+that the program's text shows, such as `Duplicate definition`, `Label not defined` or `FOR without NEXT`, they are:
+
+[cols="2,3"]
+|===
+|Message |Meaning
+
+|Array already dimensioned
+|An array is dimensioned twice, or after it was used, or a static array is given `REDIM`; or `OPTION BASE` comes after
+an array.
+
+|Block IF without END IF
+|An `IF ... THEN` block has no `END IF`.
+
+|CASE without SELECT
+|A `CASE` is outside a `SELECT CASE` block.
+
+|DEF without END DEF
+|A `DEF FN` block has no `END DEF`.
+
+|DO without LOOP
+|A `DO` has no `LOOP`.
+
+|Element not defined
+|A record's element that its `TYPE` does not have.
+
+|ELSE without IF
+|An `ELSE` or `ELSEIF` outside an `IF` block.
+
+|END DEF without DEF
+|An `END DEF` with no `DEF FN` block.
+
+|END IF without block IF
+|An `END IF` with no `IF` block.
+
+|END SELECT without SELECT
+|An `END SELECT` with no `SELECT CASE`.
+
+|END TYPE without TYPE
+|An `END TYPE` with no `TYPE` block.
+
+|EXIT DO not within DO...LOOP
+|An `EXIT DO` outside a `DO` loop.
+
+|EXIT not within FOR...NEXT
+|An `EXIT FOR` outside a `FOR` loop.
+
+|Expected: *
+|A string in a `TYPE` block must have its length: `STRING * n`.
+
+|Illegal in procedure or DEF FN
+|A statement only the main module may hold, such as `DEF FN` in a `SUB`, or `RESUME` in a procedure.
+
+|Illegal outside of SUB/FUNCTION
+|A statement only a procedure may hold, such as `EXIT SUB` or `SHARED`, in the main module.
+
+|Illegal outside of SUB, FUNCTION or DEF FN
+|`STATIC` in the main module.
+
+|Invalid constant
+|A `CONST`'s value is not made of constants.
+
+|LOOP without DO
+|A `LOOP` with no `DO`.
+
+|Parameter type mismatch
+|A variable of another type passed by reference to a parameter.
+
+|SELECT without END SELECT
+|A `SELECT CASE` has no `END SELECT`.
+
+|Statement illegal in TYPE block
+|A statement other than an element inside a `TYPE` block.
+
+|Statement illegal outside TYPE block
+|An element, `name AS type`, outside a `TYPE` block.
+
+|Statements/labels illegal between SELECT CASE and CASE
+|Something between `SELECT CASE` and its first `CASE`.
+
+|Type not defined
+|`AS` names a type no `TYPE` block defines.
+
+|TYPE without END TYPE
+|A `TYPE` block has no `END TYPE`.
+
+|Wrong number of dimensions
+|An array used with another number of subscripts than it was dimensioned with.
+|===
+
+=== Errors in a Line
+
+These messages are given as soon as a line is typed, or loaded, when its syntax is wrong; the cursor goes to where
+RBASIC could not go on.
+
+Expected: _something_::
+RBASIC expected a word, a sign or a part of the statement that is not there, and names what it expected: "Expected:
+THEN", "Expected: )", "Expected: expression", "Expected: end-of-statement" (the statement goes on after its end), and
+others the same way.
+
+Identifier too long::
+A name of more than 40 characters.
+
+Invalid identifier::
+A name that is not allowed where it is.
+
+Illegal number::
+A number written wrongly, such as `&H` with no digits.
+
+Line too long::
+A line of more than 255 characters.
+
+Overflow::
+A constant too large for any type, or for its suffix's.
+
+Syntax error::
+A line RBASIC cannot read at all.
