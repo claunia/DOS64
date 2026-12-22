@@ -82,9 +82,13 @@
 #   NIC_MODEL   net variant: QEMU's card, such as e1000, e1000e or rtl8139 (default: virtio-net-pci)
 #   SMB_PORT    net variant: the host's port the guest's 10.0.2.100:445 reaches (default: 4445)
 #   NET_HOSTFWD net variant: a host forward, such as tcp:127.0.0.1:4450-:445, to reach a server in the guest
-#   AUDIO       sound for any variant, one or more of: hda (Intel HDA with a duplex codec), ac97 and pcspk (the PC
-#               speaker), separated by blanks; what they play goes to AUDIO_WAV (default:
-#               build/<preset>/lemu/audio.wav), which LEMU's sound tool or a script can check
+#   AUDIO       sound for any variant, one or more of: hda (Intel HDA with a duplex codec), ac97, pcspk (the PC
+#               speaker) and usb (QEMU's usb-audio, a USB Audio Class 1 speaker, on the variant's USB controller:
+#               xHCI, OHCI, UHCI or EHCI, or an xHCI controller of its own), separated by blanks; what they play goes
+#               to AUDIO_WAV (default: build/<preset>/lemu/audio.wav), which LEMU's sound tool or a script can check
+#   USB_AUDIO_BUS
+#               AUDIO=usb: the QEMU bus to plug usb-audio into, such as uhci.0 or hub.0 (default: the variant's
+#               controller); with USB_AUDIO_BUS=none it is left out, to be plugged in later with QMP's device_add
 #   AUDIO_DRIVER QEMU's audio backend for it: wav (default), which keeps what it plays but records nothing, or none,
 #               which records silence, for recording tests
 #   BAD_SECTORS blank variant: sectors of the second disk that fail to read, separated by blanks, for SCANDISK's
@@ -107,7 +111,7 @@ root="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 variant="${1:-}"
 
 if [ -z "$variant" ]; then
-    sed -n '20,102p' "$0"
+    sed -n '20,106p' "$0"
     exit 2
 fi
 
@@ -393,6 +397,21 @@ for card in ${AUDIO:-}; do
         hda) args+=(-device intel-hda -device hda-duplex,audiodev=snd0) ;;
         ac97) args+=(-device AC97,audiodev=snd0) ;;
         pcspk) args+=(-machine pcspk-audiodev=snd0) ;;
+        usb)
+            case "$variant" in
+                usb | usb-boot | install-usb | uas) bus=xhci.0 ;;
+                ohci) bus=ohci.0 ;;
+                uhci) bus=uhci.0 ;;
+                ehci) bus=ehci.0 ;;
+                *)
+                    args+=(-device qemu-xhci,id=audioxhci)
+                    bus=audioxhci.0
+                    ;;
+            esac
+
+            bus="${USB_AUDIO_BUS:-$bus}"
+            [ "$bus" = none ] || args+=(-device "usb-audio,id=usbaudio,audiodev=snd0,bus=$bus")
+            ;;
         *)
             echo "run-vm.sh: unknown AUDIO '$card'" >&2
             exit 2

@@ -104,3 +104,32 @@ QEMU's tablet has no tilt, no second barrel button and no proximity bit: the til
 XP-Pen Deco 01 V2's report descriptor, and real HID digitizers wait for a tablet on real hardware.
 
 Last run on 2026-12-22, in LEMU's QEMU with KVM: all three as written.
+
+## USB audio and isochronous transfers
+
+QEMU's `usb-audio` is a full speed USB Audio Class 1 speaker: 16-bit stereo at 48 kHz, in packets of exactly 192
+bytes a millisecond on an isochronous OUT endpoint, with a feature unit's master mute and each channel's volume.
+`run-vm.sh`'s `AUDIO=usb` plugs it into the variant's controller (`USB_AUDIO_BUS` chooses another bus, `none` leaves
+it out), and QEMU's wav backend keeps what it plays in `build/uefi-debug/lemu/audio.wav`, which LEMU's sound tool
+hears and `tests/lemu/m16-audio/wavcheck.py` measures.
+
+1. Start the VM with `AUDIO=usb tests/lemu/vms/run-vm.sh <variant>`, for each of `usb` (xHCI), `ohci`, `uhci` and
+   `ehci` (an ICH9 EHCI, whose UHCI companions take the full speed device). The kernel's log shows the device, such as
+   `xhci0:8: 46f4:0002, full speed, class other`, with its interfaces 01/01/00 and 01/02/00 without a driver.
+2. `DEVLOAD C:\DOS64\USBAUDIO.SYS` says `audio device 0, QEMU USB Audio`, `plays 2 channels of 16 bits at 48000 Hz`,
+   then `waiting for USB audio devices`.
+3. With LEMU's sound tool listening (`sound start`), `C:\TESTS\AUDIOTEST TONE 440 2` plays with no underruns, and
+   `sound wait` hears one sound 2.00 s long, near -7 dBFS. `AUDIOTEST TONE 1000 3 22050 8 1` gives 3.06 s, and
+   wavcheck.py finds the tone's frequency, the same on both channels.
+4. `AUDIOTEST VOLUME 0 MASTER 30` makes the tone quieter (QEMU maps the volume's raw value linearly, so by little);
+   `AUDIOTEST VOLUME 0 MASTER 0` mutes it: the sound tool hears nothing but its first 10 ms.
+5. Hot-plugging: QMP's `device_del` with `id` `usbaudio` makes the driver say `QEMU USB Audio is gone`; a tone that
+   was playing ends with AUDIOTEST's `the device stopped taking samples`, and the system goes on. `device_add` of
+   `usb-audio` with `audiodev` `snd0` on the same bus, or on a hub's port (`port` `2.3` on `ohci.0`, `2.4` on
+   `uhci.0`), announces it again as audio device 0, and a tone plays as in step 3.
+
+Last run on 2026-12-22, in LEMU's QEMU without KVM: steps 1 to 3 and 5 on xHCI, OHCI and UHCI, behind hubs too, and 1
+to 3 on EHCI's companions; step 4 on xHCI. 440 Hz for 2 s was heard 2.00 s long at -6.7 dBFS on each; wavcheck.py
+found 1000 Hz at peaks of 14229 (xHCI) and 14209 (OHCI), and 250 Hz at 14262 (UHCI), on both channels. QEMU's EHCI
+does not run siTDs and QEMU has no high speed isochronous device, so EHCI's own iTDs and siTDs are tested only by the
+unit tests.
