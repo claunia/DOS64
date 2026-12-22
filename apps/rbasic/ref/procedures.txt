@@ -177,7 +177,14 @@ parameterlist :: The parameters, as on the procedure's {SUB} or {FUNCTION} line.
 for each procedure that the main module calls and does not declare yet, at the top, as QBasic does.
 
 RBASIC checks every call against the procedure's own `SUB` or `FUNCTION` line, so a program runs the same with its
-`DECLARE`s and without them; they help the reader, and other BASICs that need them.
+declarations and without them. A `DECLARE` must agree with the procedure it declares, as QBasic checks it before the
+program runs: a `FUNCTION` of another type than its declaration gives, by its suffix or by the `DEFtype` in force
+where each is, is a duplicate definition, and a parameter of another type, or marked `BYVAL`, which QBasic keeps for
+procedures written in other languages, is a parameter type mismatch. A parameter declared `AS ANY` is not compared.
+A `DECLARE` of a procedure the program does not have is an error only when it is called.
+.errors
+10 The type of a `FUNCTION` is not the one its `DECLARE` gives it.
+37 The `DECLARE` has another number of parameters than the procedure.
 .example
 DECLARE FUNCTION Average! (a!, b!)
 DECLARE SUB Greet (who$)
