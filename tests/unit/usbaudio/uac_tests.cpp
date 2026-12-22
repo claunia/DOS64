@@ -602,24 +602,94 @@ TEST(UsbAudio, Feedback)
     EXPECT_EQ(uac_feedback_step(wrong, 3, false, 8, nominal), 0u);
 }
 
+TEST(UsbAudio, GeneralplusHeadset)
+{
+    // The configuration descriptor of a Generalplus 1B3F:2008 "USB Audio Device" headset, as it sent it.
+    static const uint8_t c[] = {
+        0x09, 0x02, 0xFD, 0x00, 0x04, 0x01, 0x00, 0x80, 0x32, 0x09, 0x04, 0x00, 0x00, 0x00, 0x01, 0x01, 0x00,
+        0x00, 0x0A, 0x24, 0x01, 0x00, 0x01, 0x64, 0x00, 0x02, 0x01, 0x02, 0x0C, 0x24, 0x02, 0x01, 0x01, 0x01,
+        0x00, 0x02, 0x03, 0x00, 0x00, 0x00, 0x0C, 0x24, 0x02, 0x04, 0x01, 0x02, 0x00, 0x01, 0x01, 0x00, 0x00,
+        0x00, 0x09, 0x24, 0x03, 0x03, 0x01, 0x03, 0x00, 0x06, 0x00, 0x09, 0x24, 0x03, 0x02, 0x01, 0x01, 0x00,
+        0x09, 0x00, 0x07, 0x24, 0x05, 0x09, 0x01, 0x05, 0x00, 0x0A, 0x24, 0x06, 0x06, 0x08, 0x01, 0x01, 0x02,
+        0x02, 0x00, 0x09, 0x24, 0x06, 0x05, 0x04, 0x01, 0x43, 0x00, 0x00, 0x09, 0x24, 0x06, 0x07, 0x04, 0x01,
+        0x03, 0x00, 0x00, 0x0D, 0x24, 0x04, 0x08, 0x02, 0x01, 0x07, 0x02, 0x03, 0x00, 0x00, 0x00, 0x00, 0x09,
+        0x04, 0x01, 0x00, 0x00, 0x01, 0x02, 0x00, 0x00, 0x09, 0x04, 0x01, 0x01, 0x01, 0x01, 0x02, 0x00, 0x00,
+        0x07, 0x24, 0x01, 0x01, 0x01, 0x01, 0x00, 0x0E, 0x24, 0x02, 0x01, 0x02, 0x02, 0x10, 0x02, 0x44, 0xAC,
+        0x00, 0x80, 0xBB, 0x00, 0x09, 0x05, 0x05, 0x01, 0xC0, 0x00, 0x01, 0x00, 0x00, 0x07, 0x25, 0x01, 0x01,
+        0x00, 0x00, 0x00, 0x09, 0x04, 0x02, 0x00, 0x00, 0x01, 0x02, 0x00, 0x00, 0x09, 0x04, 0x02, 0x01, 0x01,
+        0x01, 0x02, 0x00, 0x00, 0x07, 0x24, 0x01, 0x02, 0x01, 0x01, 0x00, 0x0E, 0x24, 0x02, 0x01, 0x01, 0x02,
+        0x10, 0x02, 0x44, 0xAC, 0x00, 0x80, 0xBB, 0x00, 0x09, 0x05, 0x86, 0x01, 0x64, 0x00, 0x01, 0x00, 0x00,
+        0x07, 0x25, 0x01, 0x01, 0x00, 0x00, 0x00, 0x09, 0x04, 0x03, 0x00, 0x01, 0x03, 0x00, 0x00, 0x00, 0x09,
+        0x21, 0x01, 0x02, 0x00, 0x01, 0x22, 0x29, 0x00, 0x07, 0x05, 0x83, 0x03, 0x08, 0x00, 0x20};
+    uac_function f;
+
+    ASSERT_TRUE(uac_parse(c, sizeof(c), 0, false, &f));
+    ASSERT_TRUE(f.play.present);
+    ASSERT_TRUE(f.record.present);
+
+    EXPECT_EQ(f.play.setting.endpoint, 0x05);
+    EXPECT_EQ(f.play.setting.channels, 2);
+    EXPECT_EQ(f.play.feature.unit, 6);
+    EXPECT_TRUE(f.play.feature.mute[0]);
+    EXPECT_TRUE(f.play.feature.volume[1] && f.play.feature.volume[2]);
+
+    // The microphone, through a selector: its feature unit has a master mute and volume.
+    EXPECT_EQ(f.record.terminal, 0x0201);
+    EXPECT_EQ(f.record.setting.endpoint, 0x86);
+    EXPECT_EQ(f.record.setting.channels, 1);
+    EXPECT_EQ(f.record.feature.unit, 5);
+    EXPECT_TRUE(f.record.feature.mute[0] && f.record.feature.volume[0]);
+
+    uint32_t record = 0;
+
+    EXPECT_EQ(uac_choose_rate(&f, &record), 48000u);
+    EXPECT_EQ(record, 48000u);
+}
+
 TEST(UsbAudio, Volume)
 {
     // QEMU's range, -128 dB to +8 dB: 100 is 0 dB, the rest over the 48 dB below it.
-    EXPECT_EQ(uac_volume(100, (int16_t)0x8001, 0x0800), 0);
-    EXPECT_EQ(uac_volume(0, (int16_t)0x8001, 0x0800), -48 * 256);
-    EXPECT_EQ(uac_volume(50, (int16_t)0x8001, 0x0800), -24 * 256);
-    EXPECT_EQ(uac_volume(80, (int16_t)0x8001, 0x0800), (int16_t)(-48 * 256 + 48 * 256 * 80 / 100));
+    EXPECT_EQ(uac_volume(100, (int16_t)0x8001, 0x0800, 1, false), 0);
+    EXPECT_EQ(uac_volume(0, (int16_t)0x8001, 0x0800, 1, false), -48 * 256);
+    EXPECT_EQ(uac_volume(50, (int16_t)0x8001, 0x0800, 1, false), -24 * 256);
+    EXPECT_EQ(uac_volume(80, (int16_t)0x8001, 0x0800, 1, false), (int16_t)(-48 * 256 + 48 * 256 * 80 / 100));
 
     // A narrower range is used whole; one below 0 dB tops at its maximum.
-    EXPECT_EQ(uac_volume(0, -10 * 256, 0), -10 * 256);
-    EXPECT_EQ(uac_volume(100, -60 * 256, -6 * 256), -6 * 256);
-    EXPECT_EQ(uac_volume(0, -60 * 256, -6 * 256), -54 * 256);
+    EXPECT_EQ(uac_volume(0, -10 * 256, 0, 1, false), -10 * 256);
+    EXPECT_EQ(uac_volume(100, -60 * 256, -6 * 256, 1, false), -6 * 256);
+    EXPECT_EQ(uac_volume(0, -60 * 256, -6 * 256, 1, false), -54 * 256);
+
+    // An output that is all gain goes over it.
+    EXPECT_EQ(uac_volume(100, 0, 12 * 256, 1, false), 12 * 256);
+    EXPECT_EQ(uac_volume(0, 0, 12 * 256, 1, false), 0);
+
+    // The Generalplus headset's microphone, -12 dB to +33 dB in steps of 1.5 dB: an input goes up to its maximum,
+    // over its whole range, in its steps.
+    EXPECT_EQ(uac_volume(100, -12 * 256, 33 * 256, 384, true), 33 * 256);
+    EXPECT_EQ(uac_volume(80, -12 * 256, 33 * 256, 384, true), 24 * 256);
+    EXPECT_EQ(uac_volume(0, -12 * 256, 33 * 256, 384, true), -12 * 256);
+
+    for(unsigned v = 0; v <= 100; v++)
+    {
+        int16_t db = uac_volume(v, -12 * 256, 33 * 256, 384, true);
+
+        EXPECT_EQ((db + 12 * 256) % 384, 0) << v;
+        EXPECT_LE(db, 33 * 256) << v;
+        EXPECT_GE(db, v ? uac_volume(v - 1, -12 * 256, 33 * 256, 384, true) : -12 * 256) << v;
+    }
+
+    // Its headphones, -45 dB to 0 dB in steps of 1.5 dB: 80 is -9 dB.
+    EXPECT_EQ(uac_volume(80, -45 * 256, 0, 384, false), -9 * 256);
+
+    // A step that would pass the maximum stays below it.
+    EXPECT_EQ(uac_volume(100, 0, 1000, 384, true), 768);
 
     const uint8_t range[] = {0x01, 0x00, 0x00, 0xC4, 0x00, 0x00, 0x00, 0x01};
-    int16_t       min = 0, max = 1;
+    int16_t       min = 0, max = 1, res = 0;
 
-    ASSERT_TRUE(uac_range16(range, sizeof(range), &min, &max));
+    ASSERT_TRUE(uac_range16(range, sizeof(range), &min, &max, &res));
     EXPECT_EQ(min, -60 * 256);
     EXPECT_EQ(max, 0);
-    EXPECT_FALSE(uac_range16(range, 4, &min, &max));
+    EXPECT_EQ(res, 256);
+    EXPECT_FALSE(uac_range16(range, 4, &min, &max, &res));
 }

@@ -28,9 +28,10 @@ device with it; programs that were playing on it stop hearing it.
 * A device with only a microphone is a device that records and does not
   play.
 * Volumes: the master volume is the device's own volume and mute on the
-  way to its speakers or headphones. The recording volume, MIC for a
-  microphone or LINE for another input, is its volume on the way from
-  that input. MIXER sets them.
+  way to its speakers or headphones; 100 is 0 dB, its full level. The
+  recording volume, MIC for a microphone or LINE for another input, is
+  the gain of that input: 100 is the most the device has, 0 the least.
+  MIXER sets them.
 * MIXER chooses the device that plays and the one that records, as it does
   for sound cards; a device plugged in later is listed from then on.
 

@@ -157,14 +157,19 @@ extern "C"
     /// Volumes.
 
     /**
-     * A volume of 1 to 100 as a feature unit's volume, in 1/256 dB, between @p min and @p max that the unit says: 100
-     * is 0 dB, or the most below it; the rest is linear in decibels over the 48 dB below that, or the unit's range when
-     * it is smaller.
+     * A volume of 0 to 100 as a feature unit's volume, in 1/256 dB, between @p min and @p max that the unit says, in
+     * its steps of @p res from @p min. 100 is the top: for an output, 0 dB, or the unit's maximum when it is below,
+     * or the whole range is a gain; for an input (@p gain), the unit's maximum, as a microphone's preamplifier is
+     * there to be raised. The rest is linear in decibels over the 48 dB below the top, or the unit's range when it is
+     * smaller.
      */
-    int16_t uac_volume(unsigned volume, int16_t min, int16_t max);
+    int16_t uac_volume(unsigned volume, int16_t min, int16_t max, int16_t res, bool gain);
 
-    /** Reads the first subrange of a UAC 2 RANGE answer of 2-byte values: its minimum and maximum. False when short. */
-    bool uac_range16(const uint8_t *data, size_t length, int16_t *min, int16_t *max);
+    /**
+     * Reads the first subrange of a UAC 2 RANGE answer of 2-byte values: its minimum, maximum and resolution. False
+     * when short.
+     */
+    bool uac_range16(const uint8_t *data, size_t length, int16_t *min, int16_t *max, int16_t *res);
 
 #ifdef __cplusplus
 }

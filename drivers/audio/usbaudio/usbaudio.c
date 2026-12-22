@@ -51,6 +51,7 @@
 #define REQ_RANGE          0x02  ///< UAC 2.
 #define REQ_GET_MIN        0x82  ///< UAC 1.
 #define REQ_GET_MAX        0x83
+#define REQ_GET_RES        0x84
 
 #define TYPE_TO_INTERFACE 0x01
 #define TYPE_CLASS_SET_IF 0x21
@@ -80,7 +81,7 @@ typedef struct
     uint32_t             most_frames;  ///< A packet's at most.
     int16_t             *frames;       ///< A packet's in the kernel's format.
     dos64_audio_device  *device;       ///< The kernel's device it plays or records on.
-    int16_t              volume_min, volume_max;
+    int16_t              volume_min, volume_max, volume_res;
     uint8_t              volume_channel;  ///< The channel whose volume was read: 0 the master.
     volatile unsigned    left, right;     ///< The volume to set, 0 to 100.
 } direction;
@@ -253,6 +254,10 @@ static void set_control(card *c, uint8_t unit, uint8_t selector, uint8_t channel
             (uint16_t)(unit << 8 | c->function.control), data, size);
 }
 
+/** A volume of 0 to 100 as the direction's feature unit's, in 1/256 dB: a recording's is its gain. */
+static int16_t decibels(const direction *d, unsigned volume)
+{ return uac_volume(volume, d->volume_min, d->volume_max, d->volume_res, d->in); }
+
 /**
  * Sets a direction's feature unit to its volume: each channel's own volume when it has them (left the first, right
  * the second and the rest, a single channel their mean), else the master's at their mean; and mute when both are 0,
@@ -270,14 +275,12 @@ static void apply_volume(card *c, direction *d)
     {
         unsigned v = channels == 1 ? mean : ch == 1 ? left : right;
 
-        if(f->volume[ch])
-            set_control(c, f->unit, CS_VOLUME, (uint8_t)ch, uac_volume(v, d->volume_min, d->volume_max), 2);
+        if(f->volume[ch]) set_control(c, f->unit, CS_VOLUME, (uint8_t)ch, decibels(d, v), 2);
 
         if(f->mute[ch] && !f->mute[0]) set_control(c, f->unit, CS_MUTE, (uint8_t)ch, v == 0, 1);
     }
 
-    if(f->volume[0] && !f->volume[1])
-        set_control(c, f->unit, CS_VOLUME, 0, uac_volume(mean, d->volume_min, d->volume_max), 2);
+    if(f->volume[0] && !f->volume[1]) set_control(c, f->unit, CS_VOLUME, 0, decibels(d, mean), 2);
 
     if(f->mute[0]) set_control(c, f->unit, CS_MUTE, 0, left == 0 && right == 0, 1);
 }
@@ -306,7 +309,7 @@ static void set_volume(dos64_audio_device *device, unsigned volume, unsigned lef
     if(!c->volumes_queued) c->volumes_queued = dos64k_defer(apply_volumes, c);
 }
 
-/** Reads the range of a direction's volume, from the master's control or its first channel's. */
+/** Reads the range of a direction's volume, from the master's control or its first channel's, and its steps. */
 static void read_volume_range(card *c, direction *d)
 {
     const uac_feature *f = &d->direction->feature;
@@ -314,6 +317,7 @@ static void read_volume_range(card *c, direction *d)
 
     d->volume_min = -48 * 256;
     d->volume_max = 0;
+    d->volume_res = 1;
 
     for(unsigned ch = 0; ch < UAC_FEATURES && f->unit; ch++)
     {
@@ -327,14 +331,19 @@ static void read_volume_range(card *c, direction *d)
         {
             int got = control(c, TYPE_CLASS_GET_IF, REQ_RANGE, value, index, data, sizeof(data));
 
-            uac_range16(data, got > 0 ? (size_t)got : 0, &d->volume_min, &d->volume_max);
+            uac_range16(data, got > 0 ? (size_t)got : 0, &d->volume_min, &d->volume_max, &d->volume_res);
         }
         else if(control(c, TYPE_CLASS_GET_IF, REQ_GET_MIN, value, index, data, 2) == 2 &&
                 control(c, TYPE_CLASS_GET_IF, REQ_GET_MAX, value, index, data + 2, 2) == 2)
         {
             d->volume_min = (int16_t)(data[0] | data[1] << 8);
             d->volume_max = (int16_t)(data[2] | data[3] << 8);
+
+            if(control(c, TYPE_CLASS_GET_IF, REQ_GET_RES, value, index, data + 4, 2) == 2)
+                d->volume_res = (int16_t)(data[4] | data[5] << 8);
         }
+
+        if(d->volume_res <= 0) d->volume_res = 1;
 
         if(d->volume_min > d->volume_max) d->volume_min = d->volume_max;
 

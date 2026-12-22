@@ -8616,3 +8616,16 @@ on the real machine. The slot contexts were right in each case (the hub's slot a
 the mouse's naming the hub's slot and port as its translator), and the request a second time worked, so the device
 was not ready, not the path to it. Linux waits 10 ms plus 40 after every port's reset, which is why its first try
 worked. Enumeration takes 40 ms more a device; a device that answers sooner loses nothing else.
+
+### D356: A USB microphone's volume is its gain, up to its feature unit's maximum, in the unit's own steps
+
+2026-12-22. D348 made 100 of every volume 0 dB, or the unit's maximum below it, and the rest the 48 dB below. That
+suits a way to the speakers, but a microphone's feature unit is mostly gain above 0 dB: a Generalplus 1B3F:2008
+headset's microphone goes from -12 dB to +33 dB in steps of 1.5 dB, so the kernel's 80 gave it -2.4 dB, 35 dB less
+than the +33 dB Linux leaves it at. Its recordings had speech peaks at -24 dBFS, and the 1 kHz of its own earphones
+was 35 dB quieter than under Linux. So a recording's volume, MIC or LINE, now reaches the unit's maximum at 100,
+linear in decibels over the 48 dB below it, or the whole range when it is smaller: that microphone's 80 is +24 dB, its
+0 the -12 dB it can go down to. An output keeps 0 dB at 100 unless its range is all gain, then its maximum. Each value
+goes to the nearest of the unit's steps from its minimum, the resolution UAC 1's GET_RES and UAC 2's RANGE give, as
+a device may refuse others. With the headset passed to QEMU's xHCI, the room's noise recorded at -68 to -73 dBFS RMS
+before, and at -41 to -45 at 80 and -35 to -37 at 100 after, where Linux recorded -45 at +24 dB and -40 at +33 dB.

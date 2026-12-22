@@ -582,21 +582,26 @@ uint32_t uac_feedback_step(const uint8_t *data, uint32_t length, bool high_speed
     return 0;
 }
 
-int16_t uac_volume(unsigned volume, int16_t min, int16_t max)
+int16_t uac_volume(unsigned volume, int16_t min, int16_t max, int16_t res, bool gain)
 {
-    int32_t top    = max < 0 ? max : min > 0 ? min : 0;
+    if(min > max) min = max;
+
+    int32_t top    = gain || max <= 0 || min >= 0 ? max : 0;
     int32_t bottom = top - 48 * 256 > min ? top - 48 * 256 : min;
+    int32_t value  = volume >= 100 ? top : bottom + (top - bottom) * (int32_t)volume / 100;
+    int32_t step   = res > 0 ? res : 1;
 
-    if(volume >= 100) return (int16_t)top;
-
-    return (int16_t)(bottom + (top - bottom) * (int32_t)volume / 100);
+    // To the nearest of the unit's steps, which some devices take alone, and within its range.
+    value = min + (value - min + step / 2) / step * step;
+    return (int16_t)(value > max ? value - step >= min ? value - step : min : value);
 }
 
-bool uac_range16(const uint8_t *data, size_t length, int16_t *min, int16_t *max)
+bool uac_range16(const uint8_t *data, size_t length, int16_t *min, int16_t *max, int16_t *res)
 {
     if(length < 8 || !le16(data)) return false;
 
     *min = (int16_t)le16(data + 2);
     *max = (int16_t)le16(data + 4);
+    *res = (int16_t)le16(data + 6);
     return true;
 }
