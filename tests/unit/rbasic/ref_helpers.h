@@ -42,7 +42,7 @@ namespace rbref_test
 {
 namespace fs = std::filesystem;
 
-inline fs::path source_root() { return fs::path(__FILE__).parent_path().parent_path().parent_path().parent_path(); }
+inline fs::path source_root() { return fs::path(DOS64_SOURCE_DIR); }
 
 inline std::string read_file(const fs::path &p)
 {
