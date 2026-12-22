@@ -1,0 +1,138 @@
+.topic KEYS, SHORTCUT KEYS
+.title Shortcut Keys
+.kind page
+.manual none
+.order 30
+.text
+These keys give the commands of the menus without opening them. The keys of each part of RBASIC are in their own
+topics: {Editing Keys}, {View and Search Keys}, {Run and Debug Keys} and {Help Keys}.
+
+.table
+Key | Command
+Alt | Moves to the menu bar; a highlighted letter then opens its menu
+F1 | Help on the word under the cursor
+Shift+F1 | {Using Help}
+F2 | The list of SUBs and FUNCTIONs (View, SUBs)
+Shift+F2 | The next procedure
+Ctrl+F2 | The previous procedure
+F3 | Finds the text found last again (Search, Repeat Last Find)
+F4 | Shows the program's output screen; any key comes back
+F5 | Continues the program
+Shift+F5 | Starts the program from its beginning
+F6 | Moves to the next window
+Shift+F6 | Moves to the previous window
+F7 | Runs the program up to the line of the cursor
+F8 | Runs the next statement (Step)
+F9 | Sets or clears a breakpoint on the line of the cursor
+F10 | Runs the next statement, a procedure it calls in one step
+Shift+Del | Cuts the selection to the clipboard
+Ctrl+Ins | Copies the selection to the clipboard
+Shift+Ins | Pastes the clipboard
+Del | Deletes the selection
+Ctrl+Break | Stops the program that runs
+.end
+
+.topic EDITING KEYS
+.title Editing Keys
+.kind page
+.manual none
+.order 31
+.text
+RBASIC checks a line when the cursor leaves it: it puts the keywords in capitals, spaces the line as QBasic does, and
+shows an error at once when the line is wrong. These keys move the cursor and change the program.
+
+.heading Moving the cursor
+.table
+Key | Moves
+Arrow keys | One character or one line
+Ctrl+Left, Ctrl+Right | One word left or right
+Home, End | To the start or the end of the line
+Ctrl+Home, Ctrl+End | To the start or the end of the program
+PgUp, PgDn | One window up or down
+Ctrl+PgUp, Ctrl+PgDn | One window left or right
+Ctrl+Up, Ctrl+Down | Scrolls the text one line, the cursor kept
+.end
+
+.heading Selecting text
+.table
+Key | Selects
+Shift+arrow keys | One character or one line more
+Shift+Ctrl+Left, Shift+Ctrl+Right | One word more
+Shift+Home, Shift+End | To the start or the end of the line
+Shift+Ctrl+Home, Shift+Ctrl+End | To the start or the end of the program
+Shift+PgUp, Shift+PgDn | One window more
+.end
+
+.heading Changing text
+.table
+Key | Does
+Ins | Switches between inserting and overwriting
+Backspace | Deletes the character before the cursor
+Del | Deletes the character at the cursor, or the selection
+Ctrl+Y | Cuts the line to the clipboard
+Ctrl+N | Inserts an empty line above the cursor
+Ctrl+P, then a key | Types the control character of that key
+Tab, Shift+Tab | Indents the selected lines, or takes their indent off
+Enter | Ends the line, which RBASIC then checks
+.end
+
+.topic VIEW AND SEARCH KEYS
+.title View and Search Keys
+.kind page
+.manual none
+.order 32
+.text
+.table
+Key | Does
+F2 | Lists the SUBs and FUNCTIONs to show, edit or delete
+Shift+F2, Ctrl+F2 | Shows the next or the previous procedure
+F4 | Shows the output screen until a key is pressed
+F6, Shift+F6 | Moves to the next or the previous window
+Ctrl+F10 | Makes the window as large as the screen, and back
+Alt+Plus, Alt+Minus | Makes the window one line taller or shorter
+F3 | Finds the text found last again
+Ctrl+Q, then F | Finds a text (Search, Find)
+Ctrl+Q, then A | Finds a text and changes it (Search, Change)
+.end
+
+.topic RUN AND DEBUG KEYS
+.title Run and Debug Keys
+.kind page
+.manual none
+.order 33
+.text
+A program stopped by a breakpoint, by STOP, by Ctrl+Break or by an error goes on from the statement shown in bright
+colours. Between its steps, the Immediate window runs statements in the stopped program's variables.
+
+.table
+Key | Does
+Shift+F5 | Starts the program from its beginning
+F5 | Continues the stopped program
+F7 | Runs up to the line of the cursor
+F8 | Runs one statement; a procedure it calls is entered
+F10 | Runs one statement; a procedure it calls is run whole
+F9 | Sets or clears a breakpoint on the line of the cursor
+Ctrl+Break | Stops the program at its next statement
+F4 | Shows the output screen
+.end
+
+.topic HELP KEYS
+.title Help Keys
+.kind page
+.manual none
+.order 34
+.text
+.table
+Key | Does
+F1 | Help on the word at the cursor; on a link, follows it
+Shift+F1 | Shows {Using Help}
+Alt+F1 | Goes back to the topic seen before, up to twenty
+Ctrl+F1 | Shows the next topic of the help
+Shift+Ctrl+F1 | Shows the previous topic of the help
+Tab, Shift+Tab | Moves to the next or the previous link
+A letter | Moves to the next link that starts with it
+Enter | Follows the link at the cursor
+PgUp, PgDn | Scrolls the topic
+Shift+F6, F6 | Moves between the help and the program
+Esc | Closes the help window
+.end

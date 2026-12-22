@@ -1,0 +1,151 @@
+.topic ERRORS, ERROR MESSAGES, RUN-TIME ERRORS
+.title Run-Time Error Messages
+.kind page
+.manual messages
+.order 40
+.text
+When a statement fails, RBASIC stops the program at it and shows the error's message, unless {ON ERROR} has set a
+handler: the handler then finds the error's number in {ERR} and the line in {ERL}, and goes on with {RESUME}. {ERROR}
+raises an error by its number, as a program's own errors may. The numbers and the messages are QBasic's; a number
+with no message of its own, from 1 to 255, shows "Unprintable error".
+
+.errorlist
+1 A NEXT ran without a FOR loop to end, as when GOTO jumped into a loop.
+2 DATA held text where READ wanted a number, or a line could not be read as a statement.
+3 RETURN ran without a GOSUB to return to.
+4 READ asked for more items than the DATA statements hold.
+5 An argument is outside what the statement or function takes, as `SQR(-1)`, `LEFT$(a$, -1)` or `ON x GOTO`
+  with x above 255.
+6 A number does not fit in its type: an INTEGER beyond -32768 to 32767, a LONG beyond -2147483648 to
+  2147483647, or a SINGLE or DOUBLE beyond their range.
+7 The program asked for more memory than is left, for an array or a statement.
+8 GOTO, GOSUB, RESTORE, RESUME or ON ERROR names a label or a line number that does not exist.
+9 A subscript is outside the bounds the array was dimensioned with.
+10 A name was declared twice: an array dimensioned again, a variable given a type after its use, a constant
+  assigned to.
+11 A number was divided by zero, with `/`, `\` or MOD.
+12 A statement that only a program may run was typed in the Immediate window.
+13 A string was given where a number is wanted, or a number where a string is.
+14 The strings fill the space they have, or a string would be longer than 32,767 characters.
+16 An expression of strings is too long or too deep to be worked out.
+17 The program was changed in a way that it cannot go on from where it stopped; start it again.
+18 A FUNCTION or DEF FN is used that does not exist, or a DEF FN is used before its lines.
+19 The program ran past the end of its ON ERROR handler without a RESUME.
+20 RESUME ran when no error was being handled.
+24 A printer or a serial port did not answer in time.
+25 A device reported a fault.
+26 A FOR has no NEXT.
+27 The printer is out of paper.
+29 A WHILE has no WEND.
+30 A WEND has no WHILE.
+33 The same label or line number is on two lines.
+35 A SUB is called that does not exist.
+37 A procedure is called with more or fewer arguments than it has parameters.
+38 An array is used in a SUB or FUNCTION that has not dimensioned it.
+39 SELECT CASE found no CASE for its value, and has no CASE ELSE.
+40 A statement wants a variable where it was given an expression.
+50 FIELD's fields are longer than the file's records.
+51 RBASIC itself failed.
+52 A file number is not one of an open file, or is outside 1 to 255, or a file's name is empty.
+53 The file does not exist.
+54 The file is not open for what the statement does, as PRINT # to a file opened FOR INPUT.
+55 The file is open already, and cannot be opened again or deleted.
+56 FIELD's variables of a file were used where a FIELD does not allow it.
+57 A device failed while it was read or written.
+58 NAME tried to give a file a name that another file has.
+59 A RANDOM file's record length is wrong: zero, too large, or not the same as GET or PUT wants.
+61 The disk has no room left.
+62 A read went past the end of the file, or read from a file opened for output.
+63 A record number is zero or negative.
+64 A file's name is not one the system takes, as a name with wildcards for OPEN.
+67 Too many files are open.
+68 The device does not exist, or is not ready to be used.
+69 More bytes came to a serial port than its buffer holds.
+70 The file or the directory cannot be written, or is in use by another program.
+71 The drive has no disk, or its door is open.
+72 The disk has a fault.
+73 The statement or function is not available in RBASIC.
+74 NAME tried to move a file to another drive.
+75 A directory cannot be made or removed, or a file is a directory.
+76 A directory of the path does not exist.
+.end
+
+.heading Errors found before the program runs
+Before a program runs, RBASIC checks it whole, as QBasic does, and shows what it finds at the line where it found it,
+without running a statement. Besides some of the errors above (Duplicate definition, Type mismatch, Label not defined,
+Array not defined, Argument-count mismatch), these messages tell what is wrong with the program's blocks and
+declarations: "Block IF without END IF", "ELSE without IF", "END IF without block IF", "DO without LOOP", "LOOP
+without DO", "FOR without NEXT", "NEXT without FOR", "WHILE without WEND", "SELECT without END SELECT", "CASE without
+SELECT", "EXIT DO not within DO...LOOP", "EXIT not within FOR...NEXT", "Array already dimensioned", "Wrong number of
+dimensions", "Parameter type mismatch", "Subprogram not defined", "Function not defined", "Element not defined",
+"Type not defined", "Invalid constant", "Illegal outside of SUB/FUNCTION", "Illegal in procedure or DEF FN", and a
+line's syntax error, "Expected:" and what was expected.
+
+.topic SCAN CODES, KEYBOARD SCAN CODES
+.title Keyboard Scan Codes
+.kind page
+.manual none
+.order 41
+.text
+Each key of the keyboard has a scan code. {INKEY$} gives a key that has no character, as a function key or an arrow,
+as two characters: `CHR$(0)` and a code, most often the key's scan code. {KEY} 15 to 25 name a key by its scan code
+for {ON KEY}.
+
+.heading The keys' scan codes
+.table
+Key | Code | Key | Code | Key | Code
+Esc | 1 | A | 30 | F1 to F10 | 59 to 68
+1 to 9, 0 | 2 to 11 | S | 31 | Num Lock | 69
+Minus | 12 | D | 32 | Scroll Lock | 70
+Equals | 13 | F | 33 | Home | 71
+Backspace | 14 | G | 34 | Up | 72
+Tab | 15 | H | 35 | PgUp | 73
+Q | 16 | J | 36 | Grey minus | 74
+W | 17 | K | 37 | Left | 75
+E | 18 | L | 38 | Keypad 5 | 76
+R | 19 | Semicolon | 39 | Right | 77
+T | 20 | Apostrophe | 40 | Grey plus | 78
+Y | 21 | Grave accent | 41 | End | 79
+U | 22 | Left Shift | 42 | Down | 80
+I | 23 | Backslash | 43 | PgDn | 81
+O | 24 | Z X C V B N M | 44 to 50 | Ins | 82
+P | 25 | Comma | 51 | Del | 83
+Left bracket | 26 | Period | 52 | F11 | 87
+Right bracket | 27 | Slash | 53 | F12 | 88
+Enter | 28 | Right Shift | 54 | |
+Ctrl | 29 | Alt | 56 | |
+Space | 57 | Caps Lock | 58 | |
+.end
+
+.heading What INKEY$ gives after CHR$(0)
+.table
+Key | Alone | With Shift | With Ctrl | With Alt
+F1 to F10 | 59 to 68 | 84 to 93 | 94 to 103 | 104 to 113
+F11, F12 | 133, 134 | 135, 136 | 137, 138 | 139, 140
+Home | 71 | | 119 |
+End | 79 | | 117 |
+PgUp | 73 | | 132 |
+PgDn | 81 | | 118 |
+Left, Right | 75, 77 | | 115, 116 |
+Up, Down | 72, 80 | | 141, 145 |
+Ins, Del | 82, 83 | | 146, 147 |
+Letters A to Z | | | | their scan codes
+Digits 1 to 0 | | | | 120 to 129
+Tab | | 15 | 148 | 165
+.end
+
+Keys with a character give that character alone: a letter, a digit, Enter as `CHR$(13)`, Esc as `CHR$(27)`,
+Backspace as `CHR$(8)`, Tab as `CHR$(9)`, and Ctrl with a letter its control code, 1 for Ctrl+A to 26 for Ctrl+Z.
+
+.topic ASCII, ASCII CHARACTER CODES, CHARACTER CODES
+.title ASCII Character Codes
+.kind page
+.manual none
+.order 42
+.text
+These are the 256 characters of the screen, by their codes, in decimal and hexadecimal. {CHR$} makes a character of
+its code and {ASC} gives a character's code. The codes from 0 to 31 are control characters, which {PRINT} carries out
+(7 sounds the bell, 13 starts a line) and which the screen shows as symbols when they are written to its memory; the
+codes from 128 to 255 are the code page's, here code page 437's, which DOS64's screen shows.
+
+.ascii

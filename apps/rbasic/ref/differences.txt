@@ -1,0 +1,54 @@
+.topic DIFFERENCES, QBASIC DIFFERENCES
+.title How RBASIC Differs from QBasic 1.1
+.kind page
+.manual differences
+.order 50
+.text
+RBASIC runs QBasic 1.1's programs as QBasic runs them: its language, its numbers, its screens, its files and its
+sound were compared with QBasic's, program by program. Where it differs, it does on purpose, for one of three reasons:
+DOS64 is not the PC QBasic ran on, a fault of QBasic's is not worth copying, or RBASIC does more. This topic lists
+every such difference.
+
+.heading More than QBasic
+- RBASIC makes executables of programs, with Make EXE File on the Run menu, as QuickBASIC did: they are DOS64
+  programs that run without RBASIC.
+- RBASIC's editor colours each part of a line by what it is: keywords, functions, numbers, strings, comments, labels
+  and a line with an error, each in a colour of its own, which Options, Display sets. QBasic shows a program in one
+  colour. The switches `/B` and `/NOHI`, and a check box of that dialog, turn the colours off.
+- {COMMAND$} gives the command line the program was started with, in capitals; QBasic 1.1 had no such function and
+  stopped with "Advanced feature unavailable".
+- File names longer than DOS's eight and three characters go to DOS64 as they are, which takes them. QBasic refused
+  them.
+- The program's environment, which {ENVIRON} changes, never fills: QBasic's filled at once and gave "Out of memory".
+- `RBASIC /EDITOR` runs DOS64's EDIT, as MS-DOS's EDIT was QBasic in another mode.
+
+.heading Faults of QBasic that RBASIC does not copy
+- The INTEGER division of -32768 by -1 (`-32768 \ -1`) stopped QBasic with a fault of the processor, which went on at
+  the wrong place. RBASIC gives "Overflow", and `-32768 MOD -1` is 0.
+- {PRINT USING} of a number with a fraction far too wide for its field printed a wrong exponent in QBasic; RBASIC prints
+  the right one. An infinity or a NaN, which only {CVS} and {CVD} can make, prints as `1.#INF`, `1.#NAN` or
+  `-1.#IND`, where QBasic printed garbled digits.
+- {STICK} and {STRIG} give 0 when there is no joystick. QBasic gave whatever its BIOS left behind.
+- QBasic played notes shorter than about 20 milliseconds up to a fifth shorter than written, and some notes one tick
+  short; RBASIC plays each note as long as {PLAY}'s tempo and length make it. Music is still played on QBasic's clock,
+  so it lasts as long as in QBasic, 3% longer than the tempo says.
+
+.heading What DOS64 makes different
+- Numbers are worked out in IEEE 754 double precision, where QBasic used the 8087's 80 bits within an expression. The
+  last digit of a long calculation may differ; SINGLE values are still kept wide within an expression and rounded
+  where QBasic rounds them, so that comparisons and printed results match.
+- DOS64 is a 64-bit system whose programs have no real-mode memory. {PEEK}, {POKE}, {DEF SEG}, {VARPTR}, {VARSEG},
+  {SADD}, {INP}, {OUT} and {WAIT} work on a model of the PC of QBasic's time: the BIOS's data, the screen's memory as
+  a VGA holds it, the palette, the timer, the speaker and the keyboard's ports, and the program's own variables, which
+  give back what QBasic gave. The variables are not at the addresses QBasic gave them, as those depended on QBasic's
+  own tables.
+- {CALL ABSOLUTE} runs machine code in an 8086 of RBASIC's own, over that model, with the BIOS's and DOS's interrupts
+  a QBasic program uses (the screen, the keyboard, the clock, the mouse). Code that needs an 80386 or an 8087, or an
+  interrupt the model does not serve, stops with "Advanced feature unavailable".
+- The strings' space is larger than QBasic's, so "Out of string space" comes later; a string still holds at most
+  32,767 characters, as in QBasic.
+- The characters of the screen in its graphics modes are drawn with DOS64's code page fonts.
+- {KEY} 15 to 25 match a key by its scan code and its Shift, Ctrl and Alt; the state of Caps Lock, Num Lock and
+  Scroll Lock and whether the key is on the extended keyboard are not compared, as DOS64's keyboard does not tell
+  them. The arrows of KEY 11 to 14 are trapped whichever arrow keys typed them.
+- Files that a program opens are not inherited by the commands {SHELL} runs.

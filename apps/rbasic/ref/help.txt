@@ -1,0 +1,57 @@
+.topic CONTENTS, TABLE OF CONTENTS
+.title Table of Contents
+.kind page
+.manual none
+.order 1
+.text
+  Help
+    {Using Help}                   {Index}
+    {Keywords by Programming Task|TASKS}  {Syntax Conventions|SYNTAX}
+
+  The language
+    {Characters and Names|CHARACTERS}   {Data Types|TYPES}
+    {Constants|CONSTANTS}               {Operators|OPERATORS}
+    {Statements and Lines|LINES}        {Procedures|PROCEDURES}
+    {Metacommands|METACOMMANDS}         {Limits|LIMITS}
+
+  Keys
+    {Shortcut Keys|KEYS}                {Editing Keys}
+    {View and Search Keys}              {Run and Debug Keys}
+    {Help Keys}
+
+  Quick reference
+    {Run-Time Error Messages|ERRORS}    {Keyboard Scan Codes|SCAN CODES}
+    {ASCII Character Codes|ASCII}       {How RBASIC Differs from QBasic|DIFFERENCES}
+
+.topic USING HELP
+.title Using Help
+.kind page
+.manual none
+.order 2
+.text
+RBASIC's help tells what each word of the language does, with an example that you can copy into your program.
+
+- To get help on a word of a program, put the cursor on it and press F1, or click it with the right mouse button.
+- To see this topic, press Shift+F1. The {Contents} and the {Index} are on the Help menu and at the top of each topic.
+- In the help window, Tab and Shift+Tab move the cursor from one link to the next or the previous one. A link is
+  shown between two arrows, as {Index} is. Press Enter or F1 to see the topic it leads to; typing a letter moves to the
+  next link that starts with it.
+- Alt+F1 goes back to the topics seen before, up to twenty of them. Ctrl+F1 shows the next topic of the help, and
+  Shift+Ctrl+F1 the one before it.
+- PgUp and PgDn scroll the topic; Shift+F6 and F6 move between the help and the program. Esc closes the help.
+- To copy an example, select its lines with Shift and the arrow keys and choose Copy on the Edit menu, then paste them
+  into your program.
+
+See {Help Keys} for every key of the help window.
+
+.topic INDEX
+.title Index
+.kind page
+.manual none
+.order 3
+
+.topic TASKS, KEYWORDS BY TASK
+.title Keywords by Programming Task
+.kind page
+.manual none
+.order 4
