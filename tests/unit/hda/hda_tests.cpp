@@ -333,12 +333,12 @@ TEST(HdaCodec, Alcs1200aPlaysFromTheFirstDacToTheLineOutsAndHeadphones)
     EXPECT_EQ(fake.get(fake.power, 0x01), 0);
     EXPECT_EQ(c.dac, 0x02);
 
-    // Line outs (front, surround, centre and LFE), then the front headphones; 0x17 is not connected, 0x11 and 0x1E
-    // are digital.
+    // Line outs by their sequence in association 1 (front, centre and LFE, surround), then the front headphones; 0x17
+    // is not connected, 0x11 and 0x1E are digital.
     ASSERT_EQ(c.pin_count, 4u);
     EXPECT_EQ(c.pins[0], 0x14);
-    EXPECT_EQ(c.pins[1], 0x15);
-    EXPECT_EQ(c.pins[2], 0x16);
+    EXPECT_EQ(c.pins[1], 0x16);
+    EXPECT_EQ(c.pins[2], 0x15);
     EXPECT_EQ(c.pins[3], 0x1B);
 
     // Front line out 0x14 <- mixer 0x0C <- DAC 0x02: the mixer's DAC input unmuted at 0 dB, the DAC at 0 dB (0x57).
@@ -363,6 +363,20 @@ TEST(HdaCodec, Alcs1200aPlaysFromTheFirstDacToTheLineOutsAndHeadphones)
     EXPECT_EQ(fake.get(fake.pin_control, 0x16), -1);
     EXPECT_EQ(fake.amp(0x0B, false, 0), -1);
     EXPECT_EQ(fake.amp(0x0D, false, 1), -1);
+}
+
+TEST(HdaCodec, TheFrontLineOutIsTheFirstOfItsAssociation)
+{
+    FakeCodec fake("asus-b550m-alcs1200a.txt");
+    hda_codec c;
+
+    // A board whose front jack is pin 0x15: its DAC, 0x03, plays.
+    fake.nodes[0x14].config = 0x01011012;
+    fake.nodes[0x15].config = 0x01014010;
+    ASSERT_TRUE(probe(fake, c));
+    EXPECT_EQ(c.pins[0], 0x15);
+    EXPECT_EQ(c.pins[2], 0x14);
+    EXPECT_EQ(c.dac, 0x03);
 }
 
 TEST(HdaCodec, Alcs1200aHasItsCoefficientSet)

@@ -146,6 +146,9 @@ static void read_connections(hda_codec *c, uint8_t nid)
     }
 }
 
+/** A pin's place among the pins of its kind: its association, then its sequence in it. */
+static uint32_t order(hda_codec *c, uint8_t pin) { return hda_verb(c, pin, HDA_GET_PIN_CONFIG, 0) & 0xFF; }
+
 /** Finds a way from @p nid back to a DAC, @p depth deep at most, into @p path: its length, 0 when there is none. */
 static unsigned find_dac(hda_codec *c, uint8_t nid, uint8_t *path, unsigned depth, uint8_t want)
 {
@@ -344,18 +347,30 @@ bool hda_codec_probe(hda_codec *c)
         if(w->caps & CAPS_CONN_LIST) read_connections(c, (uint8_t)n);
     }
 
-    // The pins that play, as the default configuration describes them: line out, speaker, headphones, in that order.
+    // The pins that play, as the default configuration describes them: line out, speaker, headphones, in that order,
+    // and among those of a kind by their association and their sequence in it, the front of a line out's first.
     for(unsigned device = 0; device < 3; device++)
-        for(unsigned n = c->first; n < c->first + c->count && n < HDA_NODES; n++)
+    {
+        unsigned first_of_kind = c->pin_count;
+
+        for(unsigned n = c->first; n < c->first + c->count && n < HDA_NODES && c->pin_count < HDA_PINS; n++)
         {
+            if(c->widgets[n].type != HDA_WIDGET_PIN) continue;
+
             uint32_t config = hda_verb(c, (uint8_t)n, HDA_GET_PIN_CONFIG, 0);
 
-            if(c->widgets[n].type != HDA_WIDGET_PIN || !(parameter(c, (uint8_t)n, HDA_P_PIN_CAPS) & PIN_CAPS_OUTPUT) ||
-               (config >> 30) == 1 || ((config >> 20) & 0xF) != device || c->pin_count == HDA_PINS)
+            if(!(parameter(c, (uint8_t)n, HDA_P_PIN_CAPS) & PIN_CAPS_OUTPUT) || (config >> 30) == 1 ||
+               ((config >> 20) & 0xF) != device)
                 continue;
 
-            c->pins[c->pin_count++] = (uint8_t)n;
+            unsigned at = c->pin_count++;
+
+            for(; at > first_of_kind && order(c, c->pins[at - 1]) > (config & 0xFF); at--)
+                c->pins[at] = c->pins[at - 1];
+
+            c->pins[at] = (uint8_t)n;
         }
+    }
 
     // The first pin with a way to a DAC chooses it; the others take that DAC when they can reach it.
     uint8_t  path[PATH_MAX_LEN];
