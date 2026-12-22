@@ -53,6 +53,9 @@ extern "C"
 #define HDA_SET_EAPD              0x70C
 #define HDA_SET_FORMAT            0x2
 #define HDA_SET_AMP               0x3
+#define HDA_SET_PROC_COEF         0x4
+#define HDA_SET_COEF_INDEX        0x5
+#define HDA_GET_PROC_COEF         0xC
 
 #define HDA_P_VENDOR       0x00
 #define HDA_P_SUBORDINATES 0x04

@@ -44,6 +44,31 @@
 #define PATH_MAX_LEN      6
 #define POWER_POLLS       10000
 
+/**
+ * A vendor's coefficient that a codec needs changed before it plays: its processing widget's coefficient @p index,
+ * with the bits of @p clear cleared and those of @p set set.
+ */
+typedef struct
+{
+    uint32_t vendor;
+    uint8_t  nid;
+    uint8_t  index;
+    uint16_t clear, set;
+} coefficient;
+
+/**
+ * Realtek's ALC899, ALC900, ALCS1200A and ALC1220 have bit 1 of coefficient 7 of widget 0x20 cleared, as Linux's
+ * driver, read as a reference, does first, among the coefficients for the external amplifier's (EAPD) control that it
+ * sets on Realtek's codecs.
+ */
+static const coefficient coefficients[] = {
+    {0x10EC0899, 0x20, 0x07, 0x0002, 0},
+    {0x10EC0900, 0x20, 0x07, 0x0002, 0},
+    {0x10EC0B00, 0x20, 0x07, 0x0002, 0},
+    {0x10EC1168, 0x20, 0x07, 0x0002, 0},
+    {0x10EC1220, 0x20, 0x07, 0x0002, 0},
+};
+
 uint32_t hda_verb(hda_codec *c, uint8_t nid, unsigned verb, uint8_t payload)
 { return c->verb(c->context, nid, (uint32_t)verb << 8 | payload); }
 
@@ -65,6 +90,24 @@ static uint32_t amp_caps(hda_codec *c, uint8_t nid, bool output)
     hda_widget *w = &c->widgets[nid];
 
     return parameter(c, (w->caps & CAPS_AMP_OVERRIDE) ? nid : c->afg, output ? HDA_P_AMP_OUT : HDA_P_AMP_IN);
+}
+
+/** Sets the vendor's coefficients the codec needs. */
+static void set_coefficients(hda_codec *c)
+{
+    for(unsigned i = 0; i < sizeof(coefficients) / sizeof(coefficients[0]); i++)
+    {
+        const coefficient *k = &coefficients[i];
+
+        if(k->vendor != c->vendor) continue;
+
+        c->verb(c->context, k->nid, (uint32_t)HDA_SET_COEF_INDEX << 16 | k->index);
+
+        uint32_t value = c->verb(c->context, k->nid, (uint32_t)HDA_GET_PROC_COEF << 16);
+
+        c->verb(c->context, k->nid, (uint32_t)HDA_SET_COEF_INDEX << 16 | k->index);
+        c->verb(c->context, k->nid, (uint32_t)HDA_SET_PROC_COEF << 16 | (((value & ~k->clear) | k->set) & 0xFFFF));
+    }
 }
 
 /** Unmutes @p nid's output amplifier at 0 dB, its offset. */
@@ -283,6 +326,8 @@ bool hda_codec_probe(hda_codec *c)
 
         if(state == 0xFFFFFFFFu || !(state & 0xF0)) break;
     }
+
+    set_coefficients(c);
 
     uint32_t nodes = parameter(c, c->afg, HDA_P_SUBORDINATES);
 

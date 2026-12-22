@@ -365,6 +365,25 @@ TEST(HdaCodec, Alcs1200aPlaysFromTheFirstDacToTheLineOutsAndHeadphones)
     EXPECT_EQ(fake.amp(0x0D, false, 1), -1);
 }
 
+TEST(HdaCodec, Alcs1200aHasItsCoefficientSet)
+{
+    FakeCodec fake("asus-b550m-alcs1200a.txt");
+    hda_codec c;
+
+    fake.coefficients[0x07] = 0x2032;
+    ASSERT_TRUE(probe(fake, c));
+    EXPECT_EQ(fake.coefficients[0x07], 0x2030);
+}
+
+TEST(HdaCodec, OtherCodecsHaveNoCoefficientSet)
+{
+    FakeCodec fake("nvidia-gb205-hdmi.txt");
+    hda_codec c;
+
+    probe(fake, c);
+    EXPECT_TRUE(fake.coefficients.empty());
+}
+
 TEST(HdaCodec, Alcs1200aRecordsFromTheRearMicrophone)
 {
     FakeCodec fake("asus-b550m-alcs1200a.txt");
