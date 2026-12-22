@@ -7764,17 +7764,37 @@ missing, it is QBasic's message with RBASIC's file's name, Retry and Cancel. A m
 messages' page for a run-time error's message and the contents otherwise; the dialogs' Help buttons say that the manual
 tells of them, as RBASIC's help is on the language and not on the environment.
 
-**Make EXE File and COMMAND$.** QBasic 1.1's Run menu has Start, Restart and Continue alone (measured), and QBasic
-1.1 has no `COMMAND$` (D331 gives RBASIC QuickBASIC's). RBASIC's Run menu adds QuickBASIC 4.5's two items after them,
-Modify COMMAND$... and, after a line, Make EXE File...; the other items of QuickBASIC's (Make Library, Set Main Module)
-have nothing to do in RBASIC. Modify COMMAND$ sets, in capitals, what `COMMAND$` gives the programs run from the IDE;
-it starts as what follows the program's name on RBASIC's command line (`RBASIC /RUN REPORT MARCH` gives `MARCH`), so
-that the words after the file are the program's, as QuickBASIC's `/CMD` gave them, and no longer "Too many
-parameters". Make EXE File's dialog is QuickBASIC 4.5's less what RBASIC has no use for: the EXE File Name, the
-program's with `.EXE`, and one check box, Produce Debug Code, which is `/D` (D331's overflow and subscript checks and
-Ctrl+Break at every statement), with two lines that say so, since the name means less than in QuickBASIC; there is no
-choice of a run-time module, as a stand-alone executable is the only kind. Its buttons are Make EXE, Make EXE and Exit,
-Cancel and Help. An untitled program is saved first, as errors in the executable name its source. The program is
-checked as Start checks it, its error shown at its line, and `rbx_make_exe_file()` writes the executable from
-`RBASIC\RBRT.OVL` beside `RBASIC.EXE`, as `RBASIC /EXE` does; a message box says it was made, with `/EXE`'s words, or
-why it was not (QuickBASIC showed its compiler's and linker's output instead).
+**Make EXE File and COMMAND$.** QBasic 1.1's Run menu has Start, Restart and Continue alone (measured), and QBasic 1.1
+has no `COMMAND$` (D331 gives RBASIC QuickBASIC's). RBASIC's Run menu adds QuickBASIC 4.5's two items after them, Modify
+COMMAND$... and, after a line, Make EXE File...; the other items of QuickBASIC's (Make Library, Set Main Module) have
+nothing to do in RBASIC. Modify COMMAND$ sets, in capitals, what `COMMAND$` gives the programs run from the IDE; it
+starts as what follows the program's name on RBASIC's command line (`RBASIC /RUN REPORT MARCH` gives `MARCH`), so that
+the words after the file are the program's, as QuickBASIC's `/CMD` gave them, and no longer "Too many parameters". Make
+EXE File's dialog is QuickBASIC 4.5's less what RBASIC has no use for: the EXE File Name, the program's with `.EXE`, and
+one check box, Produce Debug Code, which is `/D` (D331's overflow and subscript checks and Ctrl+Break at every
+statement), with two lines that say so, since the name means less than in QuickBASIC; there is no choice of a run-time
+module, as a stand-alone executable is the only kind. Its buttons are Make EXE, Make EXE and Exit, Cancel and Help. An
+untitled program is saved first, as errors in the executable name its source. The program is checked as Start checks it,
+its error shown at its line, and `rbx_make_exe_file()` writes the executable from `RBASIC\RBRT.OVL` beside `RBASIC.EXE`,
+as `RBASIC /EXE` does; a message box says it was made, with `/EXE`'s words, or why it was not (QuickBASIC showed its
+compiler's and linker's output instead).
+
+**Stepping, as measured.** The interpreter's hook (D330) asks `rbe_debug_stop()` at every statement mark, with the
+mark's line and `rbi_depth()`. QBasic 1.1 stepped T2.BAS so: the first F8 shows the first executable statement (past
+`DECLARE`) highlighted without running it; each F8 then runs one, into a `SUB` at its first statement in the SUB's view,
+`END SUB` and `NEXT` being statements of their own; F10 runs a `CALL` whole; F5 runs to a breakpoint. RBASIC's marks
+stop where QBasic's did, which `tests/unit/rbasic/edit_debug_tests.cpp` checks. The current statement is QBasic's
+colour, 1Fh, from its first column to the one after it (QBasic highlights the blank or colon that follows); a
+breakpoint's line is the breakpoint colour, 47h, across the whole window, and the current statement on it 4Fh, the
+current statement's foreground on the breakpoint's background. With the syntax colours (D329), whose keywords are the
+current statement's bright white, the current statement keeps its colours on a background of its own: the current
+statement colour's when it differs from Normal Text's, dark grey for QBasic's default. A breakpoint is a line of the
+program (its parsed line, so that it follows the line when lines are put before it) and stops a running program when it
+comes to the line, not at each statement of a loop within the line; breakpoints of lines deleted are forgotten before
+each run. While a program is stopped the status line is `<Shift+F1=Help> <F5=Continue> <F9=Toggle Bkpt> <F8=Step>`, and
+its keys are buttons for the mouse. Set Next Statement takes the statement of the cursor's line at or before the cursor,
+in the procedure that is running (`rbi_set_stmt()` refuses another, with RBASIC's message). Trace On is a bullet in the
+Debug menu; while it is on, each statement of a running program in a text mode is drawn highlighted in the editor before
+it runs, and the output screen put back, as QBasic shows a trace. F10 is Procedure Step, as in QBasic 1.1, and no longer
+opens the menus, which Alt does. An edited program does not go on where it stopped: F5, F8 and F10 start it again
+(QBasic 1.1 kept going after most edits; edit and continue is a task of its own).

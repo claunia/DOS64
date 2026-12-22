@@ -37,6 +37,7 @@
 #include <tui/tui.h>
 
 #include "dos64/host.h"
+#include "edit/debug.h"
 #include "edit/edit.h"
 #include "edit/helpview.h"
 #include "edit/options.h"
@@ -120,7 +121,9 @@ typedef struct ide
     rbi_machine  *machine;
     rbir_program *ir;
     uint32_t      ir_generation;  ///< The program's generation the machine was made from.
-    bool          resumable;      ///< The machine stopped (STOP, Ctrl+Break) and can go on.
+    bool          resumable;      ///< The machine stopped (STOP, Ctrl+Break, the debugger) and can go on.
+    rbe_debug     debug;          ///< Breakpoints, Trace On, and how the machine runs on (D336).
+    bool          in_immediate;   ///< An Immediate window's line runs: the hook looks at Ctrl+Break alone.
     uint16_t     *output;         ///< The output screen's text, as DOS or the last program left it.
     int           output_rows, output_cols;
     unsigned      output_row, output_col;
@@ -264,6 +267,12 @@ void ide_restart(ide *e);
 void ide_output_screen(ide *e);
 void ide_execute_immediate(ide *e, const char *text, size_t len);
 void ide_run_end(ide *e);
+/** Debug, Step (F8) and Procedure Step (F10): one statement, from the first when no program is stopped. */
+void ide_step(ide *e, bool over);
+/** Debug, Toggle Breakpoint (F9): on the cursor's line of the active View window. */
+void ide_toggle_breakpoint(ide *e);
+/** Debug, Set Next Statement: the statement at the cursor goes next. */
+void ide_set_next_statement(ide *e);
 void ide_capture_output(ide *e);
 /** Puts the output screen on DOS64's screen, with its cursor. */
 void ide_put_output(ide *e);

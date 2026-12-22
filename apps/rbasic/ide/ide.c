@@ -193,8 +193,12 @@ static void keys_status(ide *e)
         return;
     }
 
-    ide_status(e, e->active == 2 ? " <Shift+F1=Help> <F6=Window> <Enter=Execute Line>"
-                                 : " <Shift+F1=Help> <F6=Window> <F2=Subs> <F5=Run> <F8=Step>");
+    // A program stopped: the debugger's keys, measured on QBasic 1.1.
+    if(e->active != 2 && e->machine && e->resumable)
+        ide_status(e, " <Shift+F1=Help> <F5=Continue> <F9=Toggle Bkpt> <F8=Step>");
+    else
+        ide_status(e, e->active == 2 ? " <Shift+F1=Help> <F6=Window> <Enter=Execute Line>"
+                                     : " <Shift+F1=Help> <F6=Window> <F2=Subs> <F5=Run> <F8=Step>");
 }
 
 void ide_draw_title(ide *e, const ide_window *w, const char *title, bool active, bool view, uint8_t normal)
@@ -250,6 +254,9 @@ static void draw_text(ide *e, ide_window *w, bool active)
 
         if(line < rbe_lines(v) && colour) rbe_colour(v, line, classes, len);
 
+        // A breakpoint's line is the breakpoint colour across the window, as QBasic 1.1 shows it.
+        bool breakpoint = w != &e->immediate && line < rbe_lines(v) && rbe_debug_has(&e->debug, rbe_line(v, line));
+
         tui_put(s, row, 0, tui_line(s, 0xB3), normal);
 
         for(int c = 0; c < cols; c++)
@@ -260,7 +267,26 @@ static void draw_text(ide *e, ide_window *w, bool active)
 
             if(colour && col < len) a = shown(e, e->options.syntax[classes[col]]);
 
-            if(marked(&e->current, v, line, col)) a = shown(e, e->options.current);
+            if(breakpoint) a = shown(e, e->options.breakpoint);
+
+            // The current statement on a breakpoint's line: its colour on the breakpoint's background (measured).
+            // With the syntax colours, whose keywords are the current statement's bright white, it keeps their
+            // colours on its own background, or on dark grey when that is Normal Text's (QBasic's default).
+            if(marked(&e->current, v, line, col))
+            {
+                uint8_t current = e->options.current;
+
+                if(colour && col < len)
+                {
+                    uint8_t back = (current & 0xF0) != (e->options.normal & 0xF0) ? current & 0xF0 : 0x80;
+
+                    current = (uint8_t)(back | (e->options.syntax[classes[col]] & 0x0F));
+                }
+                else if(colour)
+                    current = (current & 0xF0) != (e->options.normal & 0xF0) ? current : 0x80;
+
+                a = shown(e, breakpoint ? (uint8_t)((e->options.breakpoint & 0xF0) | (current & 0x0F)) : current);
+            }
 
             if(selected && line >= from.line && line <= to.line && (lines || (col >= from.col && col < to.col)))
                 a = inverse(normal);
@@ -975,27 +1001,45 @@ static void mouse(ide *e, const tui_event *ev)
     // The status line's keys are buttons.
     if(ev->row == (int)e->screen.rows - 1 && ev->pressed)
     {
-        static const struct
+        typedef struct
         {
             int from, to;
             int command;
-        } keys[] = {
+        } key;
+
+        static const key keys[] = {
             { 1, 15, CMD_HELP_USING},
             {17, 27,             -1},
             {29, 37,       CMD_SUBS},
             {39, 46,      CMD_START},
             {48, 56,       CMD_STEP},
         };
+        // A program stopped: <F5=Continue> <F9=Toggle Bkpt> <F8=Step>.
+        static const key stopped[] = {
+            { 1, 15, CMD_HELP_USING},
+            {17, 29,      CMD_START},
+            {31, 46, CMD_BREAKPOINT},
+            {48, 55,       CMD_STEP},
+        };
+        bool       debugging = e->active != 2 && e->machine && e->resumable;
+        const key *list      = debugging ? stopped : keys;
+        unsigned   count     = debugging ? sizeof(stopped) / sizeof(key) : sizeof(keys) / sizeof(key);
 
-        for(unsigned i = 0; i < sizeof(keys) / sizeof(keys[0]); i++)
-            if(ev->column >= keys[i].from && ev->column <= keys[i].to)
+        for(unsigned i = 0; i < count; i++)
+            if(ev->column >= list[i].from && ev->column <= list[i].to)
             {
-                if(keys[i].command < 0)
+                if(list[i].command < 0)
                     window_next(e, 1);
-                else if(keys[i].command == CMD_SUBS)
+                else if(list[i].command == CMD_SUBS)
                     ide_subs(e);
-                else if(keys[i].command == CMD_START)
+                else if(list[i].command == CMD_START)
                     ide_continue(e);
+                else if(list[i].command == CMD_BREAKPOINT)
+                    ide_toggle_breakpoint(e);
+                else if(list[i].command == CMD_STEP)
+                    ide_step(e, false);
+                else if(list[i].command == CMD_HELP_USING)
+                    ide_help_show(e, IDE_HELP_USING, true);
             }
 
         return;
@@ -1174,6 +1218,22 @@ static void command(ide *e, int which)
         case CMD_COMMAND:
             ide_modify_command(e);
             break;
+        case CMD_STEP:
+        case CMD_PROCEDURE_STEP:
+            ide_step(e, which == CMD_PROCEDURE_STEP);
+            break;
+        case CMD_TRACE:
+            e->debug.trace = !e->debug.trace;
+            break;
+        case CMD_BREAKPOINT:
+            ide_toggle_breakpoint(e);
+            break;
+        case CMD_CLEAR_BREAKPOINTS:
+            rbe_debug_clear(&e->debug);
+            break;
+        case CMD_NEXT_STATEMENT:
+            ide_set_next_statement(e);
+            break;
         case CMD_MAKE_EXE:
             ide_make_exe(e);
             break;
@@ -1261,6 +1321,14 @@ static bool shortcut(ide *e, const tui_event *ev)
         case TUI_KEY_F1 + 5:
             window_next(e, shift ? -1 : 1);
             return true;
+        case TUI_KEY_F1 + 7:
+            if(shift || ctrl) return false;
+            ide_step(e, false);
+            return true;
+        case TUI_KEY_F1 + 8:
+            if(shift || ctrl) return false;
+            ide_toggle_breakpoint(e);
+            return true;
         case TUI_KEY_F1 + 9:
             if(ctrl)
             {
@@ -1268,7 +1336,9 @@ static bool shortcut(ide *e, const tui_event *ev)
                 ide_layout(e);
                 return true;
             }
-            return false;
+            if(shift) return false;
+            ide_step(e, true);
+            return true;
         default:
             return false;
     }
@@ -1512,5 +1582,6 @@ int ide_main(const ide_args *args)
     rbf_program_free(e.immediate_doc.prog);
     rbe_help_free(&e.help);
     rbh_close(e.help_file);
+    rbe_debug_free(&e.debug);
     return 0;
 }

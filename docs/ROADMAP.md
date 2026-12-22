@@ -1673,8 +1673,10 @@ from the MS-DOS 6.22 reference media; QBasic's code is never used.
 - [x] Running: Start, Restart and Continue (F5), the program's screen while it runs and for F4, "Press any key to
       continue", `Ctrl+Break`, `STOP`, and errors shown in the editor at their statement, highlighted as the current
       statement (D330)
-- [ ] Stepping: Step (F8) and Procedure Step (F10), Trace On, Set Next Statement, breakpoints (F9) and clearing them,
-      on the running machine's hook (D330)
+- [x] Stepping: Step (F8) and Procedure Step (F10), Trace On, Set Next Statement, breakpoints (F9) and clearing them,
+      on the running machine's hook (D330, D336)
+- [ ] Edit and continue: a stopped program edited goes on where it stopped when its variables can be kept, as QBasic
+      1.1 does after most edits, and asks before an edit that must start it again
 - [ ] The Immediate window runs statements in the stopped program's context, as QBasic's does
 
 ### Compiler

@@ -54,8 +54,14 @@ statement, with QBasic's message. Ctrl+Break stops a program, and F5 goes on
 from where it stopped. With /RUN the program runs at once and RBASIC goes to
 the editor when it ends, unless it ends with SYSTEM.
 
+The debugger is QBasic's: F8 (Step) runs one statement, into procedures, F10
+(Procedure Step) one of the procedure that is running, F9 sets or clears a
+breakpoint on the cursor's line, F5 continues to the next breakpoint, and the
+Debug menu has Trace On, Clear All Breakpoints and Set Next Statement. The
+next statement is highlighted in the editor.
+
 The Immediate window runs each line when Enter is pressed, as a program of its
-own. The debugger is not there yet.
+own.
 
 Run, Modify COMMAND$ sets what COMMAND$ gives the programs run from RBASIC
 (what follows the program's name on RBASIC's command line at first). Run, Make

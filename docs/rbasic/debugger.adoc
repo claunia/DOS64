@@ -61,8 +61,13 @@ procedure's first statement, whose view RBASIC shows.
 
 kbd:[F8] and kbd:[F10] also start a program that is not running, stopped at its first statement.
 
-Trace On, in the Debug menu, runs the program a statement at a time on its own, showing each statement highlighted as
-it runs it, until it ends or kbd:[Ctrl+Break] stops it, so that you can follow where it goes.
+Trace On, in the Debug menu, marks itself with a bullet: while it is on, a running program shows each statement
+highlighted in the editor before it runs it, and its output screen again for it, so that you can follow where it goes.
+Choose it again to turn it off. A program in a graphics mode is not traced, as its screen cannot come back after the
+editor's.
+
+When a program is stopped, the status line shows the debugger's keys: kbd:[F5] Continue, kbd:[F9] Toggle Breakpoint
+and kbd:[F8] Step.
 
 === Breakpoints
 
@@ -109,7 +114,6 @@ says "Illegal in direct mode".
 
 === Changing a Stopped Program
 
-A stopped program may be edited, and continued: most changes, to a statement or to an expression, let it go on with
-its variables as they are. A change that alters what the program's variables are, such as a `DIM` of an array that
-exists, a new `SHARED` or a type changed, cannot keep them: RBASIC says so, and the program starts again from its
-first line when it is run.
+A stopped program may be edited, but it cannot then go on where it stopped: once a line is changed, kbd:[F5], kbd:[F8]
+and kbd:[F10] start it again from its first line, with its variables cleared. Breakpoints stay on the lines that are
+kept.

@@ -40,14 +40,38 @@
 #include "check/check.h"
 #include "ide/ide.h"
 
-/** Called at each statement: the screen is shown now and then, and Ctrl+Break stops the program. */
+static void show_statement(ide *e, uint32_t stmt, bool error, int err);
+static void show_ide(ide *e);
+
+/**
+ * Called at each statement: the screen is shown now and then, Ctrl+Break stops the program, and the debugger stops it
+ * where Step, Procedure Step or a breakpoint asks (edit/debug.h). With Trace On, each statement is shown highlighted
+ * in the editor before it runs, as QBasic shows it, and the program's screen comes back for it.
+ */
 static bool hook(void *ctx, uint32_t stmt)
 {
     ide *e = ctx;
 
-    (void)stmt;
     rbd_poll(&e->host);
-    return rbd_break(&e->host);
+
+    if(rbd_break(&e->host)) return true;
+
+    if(e->in_immediate || !e->machine) return false;
+
+    if(rbe_debug_stop(&e->debug, rbe_debug_line(e->doc.prog, e->ir, stmt), rbi_depth(e->machine))) return true;
+
+    // Trace On shows each statement, where the program's screen is text that the editor can give back.
+    if(e->debug.trace && rbi_console(e->machine)->mode == 0)
+    {
+        show_ide(e);
+        show_statement(e, stmt, false, 0);
+        ide_redraw(e);
+        tui_flush(&e->screen);
+        ide_put_output(e);
+        rbd_show(&e->host);
+    }
+
+    return false;
 }
 
 /** Puts the output screen back on DOS64's screen, in the text mode it was in. */
@@ -173,7 +197,7 @@ static void show_statement(ide *e, uint32_t stmt, bool error, int err)
     e->current.line  = s->line;
     e->current.from  = s->col;
 
-    // To the end of the statement: its colon, or the line's end.
+    // To the end of the statement and a column after it, its colon or a blank, as QBasic 1.1 highlights it.
     char   text[RBE_LINE_MAX * 2 + 2];
     size_t n = s->line < proc->nlines ? rbf_line_list(proc->lines[s->line], e->doc.prog->names, text, sizeof(text)) : 0;
     size_t end    = s->col;
@@ -186,7 +210,7 @@ static void show_statement(ide *e, uint32_t stmt, bool error, int err)
         end++;
     }
 
-    e->current.to = (uint16_t)end;
+    e->current.to = (uint16_t)(end + 1);
 
     if(error)
         ide_show_error(e, proc, s->line, s->col, rbi_error_text(err), true);
@@ -197,10 +221,14 @@ static void show_statement(ide *e, uint32_t stmt, bool error, int err)
     }
 }
 
-/** Runs the machine from where it is, with its screen, until it stops; then the IDE again. */
-static void run_machine(ide *e)
+/** Runs the machine from where it is, as @p mode asks, with its screen, until it stops; then the IDE again. */
+static void run_machine(ide *e, rbe_run_mode mode)
 {
     rbs_console *console = rbi_console(e->machine);
+
+    // From the statement it stopped at, which a breakpoint does not stop again.
+    rbe_debug_go(&e->debug, mode, e->resumable ? rbe_debug_line(e->doc.prog, e->ir, rbi_stmt(e->machine)) : NULL,
+                 rbi_depth(e->machine));
 
     e->current.shown = false;
     ide_put_output(e);
@@ -264,6 +292,7 @@ static bool prepare(ide *e)
     if(!ide_commit_all(e)) return false;
 
     ide_run_end(e);
+    rbe_debug_prune(&e->debug, e->doc.prog);
 
     rbc_error err;
 
@@ -308,24 +337,24 @@ static bool prepare(ide *e)
 
 void ide_start(ide *e)
 {
-    if(prepare(e)) run_machine(e);
+    if(prepare(e)) run_machine(e, RBE_GO);
+}
+
+/** Whether a stopped program can go on: stopped, and not changed since it was made. */
+static bool can_go_on(ide *e)
+{
+    if(!e->machine || !e->resumable || e->ir_generation != e->doc.generation) return false;
+
+    return ide_commit_all(e) && e->ir_generation == e->doc.generation;
 }
 
 void ide_continue(ide *e)
 {
     // A program stopped and not changed since goes on; otherwise it starts.
-    if(e->machine && e->resumable && e->ir_generation == e->doc.generation)
-    {
-        if(!ide_commit_all(e)) return;
-
-        if(e->ir_generation == e->doc.generation)
-        {
-            run_machine(e);
-            return;
-        }
-    }
-
-    ide_start(e);
+    if(can_go_on(e))
+        run_machine(e, RBE_GO);
+    else
+        ide_start(e);
 }
 
 void ide_restart(ide *e)
@@ -337,6 +366,69 @@ void ide_restart(ide *e)
 
         if(e->ir->nstmts) show_statement(e, 0, false, 0);
     }
+}
+
+void ide_step(ide *e, bool over)
+{
+    // Without a stopped program, the first statement shown, not run, as QBasic 1.1's first F8 does.
+    if(!can_go_on(e))
+    {
+        ide_restart(e);
+        return;
+    }
+
+    run_machine(e, over ? RBE_PROCEDURE_STEP : RBE_STEP);
+}
+
+void ide_toggle_breakpoint(ide *e)
+{
+    ide_window *w = ide_view_window(e);
+
+    ide_handle_result(e, rbe_commit(&w->view));
+
+    const rbf_line *line = rbe_line(&w->view, w->view.cursor.line);
+
+    if(line) rbe_debug_toggle(&e->debug, line);
+}
+
+void ide_set_next_statement(ide *e)
+{
+    if(!can_go_on(e))
+    {
+        ide_restart(e);
+
+        if(!e->resumable) return;
+    }
+
+    ide_window *w    = ide_view_window(e);
+    uint32_t    proc = 0, stmt = UINT32_MAX;
+
+    for(uint32_t i = 0; i < e->doc.prog->nprocs; i++)
+        if(e->doc.prog->procs[i] == w->view.proc) proc = i;
+
+    // The line's statement where the cursor is, or its first.
+    for(uint32_t i = 0; i < e->ir->nstmts; i++)
+    {
+        const rbir_stmt *s = &e->ir->stmts[i];
+
+        if(s->proc != proc || s->line != w->view.cursor.line) continue;
+
+        if(stmt == UINT32_MAX || s->col <= w->view.cursor.col) stmt = i;
+    }
+
+    if(stmt == UINT32_MAX)
+    {
+        ide_message(e, "There is no statement on this line.", "OK");
+        return;
+    }
+
+    if(!rbi_set_stmt(e->machine, stmt))
+    {
+        ide_message(e, "The next statement must be in the procedure that is running.", "OK");
+        return;
+    }
+
+    show_statement(e, stmt, false, 0);
 }
 
 void ide_output_screen(ide *e)
@@ -382,10 +474,10 @@ void ide_execute_immediate(ide *e, const char *text, size_t len)
         return;
     }
 
-    // The line runs as a program of its own; in the stopped program's context with the debugger (M26).
     char   buf[RBE_LINE_MAX * 2 + 2];
     size_t n = rbe_line_text(v, line, buf, sizeof(buf));
 
+    // The line runs as a program of its own; in the stopped program's context with the debugger (M26).
     rbf_program *prog = rbf_program_new();
 
     if(!prog || !rbf_program_insert_line(prog, prog->procs[0], 0, buf, n))
@@ -415,7 +507,7 @@ void ide_execute_immediate(ide *e, const char *text, size_t len)
                   .files_ctx   = &e->host,
                   .sound       = &sound,
                   .environment = (const char *const *)e->envp,
-                  .command     = ""};
+                  .command     = e->command};
     rbd_hw(&e->host, &h.hw);
 
     rbi_machine *m = rbi_new(ir, &h, 0);
@@ -428,11 +520,13 @@ void ide_execute_immediate(ide *e, const char *text, size_t len)
         rbd_attach(&e->host, console);
         rbd_attach_hw(&e->host, rbi_hw(m));
         rbd_break(&e->host);
+        e->in_immediate = true;
         rbi_set_hook(m, hook, e);
 
         rbi_status status = rbi_run(m, 0);
         int        error  = status == RBI_ERROR ? rbi_error(m) : 0;
 
+        e->in_immediate = false;
         rbd_end(&e->host);
         keep_output(e, console);
         rbi_free(m);

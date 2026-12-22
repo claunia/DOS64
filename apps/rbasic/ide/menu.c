@@ -190,7 +190,8 @@ bool ide_menu_opens(const ide *e, const tui_event *event)
 
     if(event->kind != TUI_EVENT_KEY) return false;
 
-    if(event->key == TUI_KEY_ALT || (event->key == TUI_KEY_F1 + 9 && !event->modifiers)) return true;
+    // F10 is Procedure Step in QBasic 1.1, not the menus' key.
+    if(event->key == TUI_KEY_ALT) return true;
 
     return (event->modifiers & TUI_MOD_ALT) && menu_of_letter(event->key) >= 0;
 }
@@ -226,14 +227,6 @@ static bool disabled(const ide *e, int command)
             return !e->clip;
         case CMD_CONTINUE:
             return false;
-        case CMD_STEP:
-        case CMD_PROCEDURE_STEP:
-        case CMD_TRACE:
-        case CMD_BREAKPOINT:
-        case CMD_CLEAR_BREAKPOINTS:
-        case CMD_NEXT_STATEMENT:
-            // The debugger comes with later work (M26).
-            return true;
         default:
             return false;
     }
@@ -273,7 +266,8 @@ static void draw_menu(ide *e, int index, int selected)
         tui_fill(s, (tui_rect){row, box.column + 1, 1, box.columns - 2}, ' ', normal);
 
         // Syntax Checking's bullet, as QBasic marks an option that is on.
-        if(it->command == CMD_SYNTAX_CHECKING && e->options.syntax_checking)
+        if((it->command == CMD_SYNTAX_CHECKING && e->options.syntax_checking) ||
+           (it->command == CMD_TRACE && e->debug.trace))
             tui_put(s, row, box.column + 1, 0x07, normal);
 
         // Topic: names the word at the cursor, as QBasic's does.
@@ -423,9 +417,6 @@ int ide_menu_run(ide *e, const tui_event *event)
             case 27:
             case TUI_KEY_ALT:
                 done = true;
-                break;
-            case TUI_KEY_F1 + 9:
-                done = !ev.modifiers;
                 break;
             case TUI_KEY_LEFT:
                 current  = (current + MENUS - 1) % MENUS;
