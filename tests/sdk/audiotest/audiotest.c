@@ -23,7 +23,8 @@
  *     AUDIOTEST LIST                                     the devices, their rates, inputs and volume controls
  *     AUDIOTEST TONE [hz [seconds [rate [bits [channels]]]]]   plays a sine tone, 440 Hz for 2 s at 44100 Hz 16-bit
  *                                                        stereo unless given, then says how it went
- *     AUDIOTEST RECORD file.wav [seconds]                records 3 s unless given, 16-bit stereo at 44100 Hz
+ *     AUDIOTEST RECORD file.wav [seconds]                records 3 s unless given, 16-bit stereo at 44100 Hz,
+ *                                                        and says its peak and RMS levels
  *     AUDIOTEST VOLUME [device control [left [right]]]   shows a device's volumes, or sets one (0 to 100)
  *
  * TONE and RECORD use the default device, or device n after /D:n anywhere on the command line.
@@ -154,6 +155,9 @@ static int record(int argc, char **argv)
     uint8_t  header[44] = {'R', 'I', 'F', 'F', 0, 0, 0, 0, 'W', 'A', 'V', 'E', 'f', 'm', 't', ' ', 16,  0,   0,   0,
                            1,   0,   2,   0,   0, 0, 0, 0, 0,   0,   0,   0,   4,   0,   16,  0,   'd', 'a', 't', 'a'};
     uint8_t  buffer[4096];
+    int      peak    = 0;
+    double   squares = 0;
+    uint32_t zeros   = 0;
 
     put32(header + 24, format.rate);
     put32(header + 28, format.rate * 4);
@@ -167,6 +171,16 @@ static int record(int argc, char **argv)
 
         fwrite(buffer, 1, (size_t)n, file);
         got += (uint32_t)n;
+
+        // How loud it was: a silent input gives zeros, a working microphone at least its noise.
+        for(int64_t i = 0; i + 1 < n; i += 2)
+        {
+            int sample = (int16_t)(buffer[i] | buffer[i + 1] << 8);
+
+            if(!sample) zeros++;
+            if(abs(sample) > peak) peak = abs(sample);
+            squares += (double)sample * sample;
+        }
     }
 
     put32(header + 4, 36 + got);
@@ -176,6 +190,16 @@ static int record(int argc, char **argv)
     fclose(file);
     dos64_audio_close(stream, 0);
     printf("Recorded %u bytes to %s.\n", got, argv[0]);
+
+    if(got >= 2)
+    {
+        double rms = sqrt(squares / (got / 2));
+
+        printf("Peak %d (%.1f dBFS), RMS %.0f (%.1f dBFS), %u of %u samples zero.\n", peak,
+               peak ? 20 * log10(peak / 32768.0) : -96.0, rms, rms > 0 ? 20 * log10(rms / 32768.0) : -96.0, zeros,
+               got / 2);
+    }
+
     return got == total ? 0 : 1;
 }
 
