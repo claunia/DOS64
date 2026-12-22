@@ -6842,3 +6842,45 @@ only allowed in some blocks.
 QBasic's message was read for the first. Two of QBasic's ways were
 found only by measuring them, and are followed: `PRINT USING` lists a comma as `;`, and a SINGLE constant below the
 smallest SINGLE is 0 (`1E-45` lists as `0!`, where IEEE 754 would round it up).
+
+### D321: RBASIC's runtime values: errors returned, SINGLE kept wide, and QBasic's numbers, text and strings measured
+
+2026-12-22. The runtime's first part, `apps/rbasic/runtime/` (`number`, `format`, `string`) with QBasic's error numbers
+and messages in `apps/rbasic/common/errors`, is what the interpreter and compiled programs share for values (D319).
+Every expected value of its unit tests was measured on QBasic 1.1: programs that wrote each case's result to a file,
+and `ERROR n` for every n read from QBasic's screen.
+
+- **Errors are returned, never jumped.** Each runtime function that can fail returns QBasic's error number, 0 for
+  none, and writes its result through a pointer. The interpreter goes to its `ON ERROR` handler on a non-zero answer,
+  and compiled code tests it after the call; the runtime keeps no state an error would leave half done. Numeric
+  arguments arrive converted to their QBasic type by the caller, so a conversion's Overflow is raised where QBasic
+  raises it (`LEFT$(A$, 32768)`).
+- **SINGLE values are DOUBLE within expressions.** QBasic computes in the x87's registers and rounds to SINGLE only
+  where it stores a value in a SINGLE variable, prints it or makes it bytes: `1E+38 * 10 / 100` is `1E+37`, `CDBL(1 /
+  3)` has 16 digits, `A! * A! = 1.21` is false for `A! = 1.1`, and Overflow comes when `1E+38 * 10` is printed. The
+  runtime's numbers of type SINGLE therefore hold a DOUBLE, which `rbrt_to_single` rounds at those places; SINGLE and
+  DOUBLE share their operators and functions. The x87's 64-bit precision is not kept, so the last bits of a long
+  calculation may differ, which the tests bound to one unit in the last place.
+- **Numbers as measured.** Conversions to INTEGER and LONG round to even; LONG with SINGLE gives DOUBLE; `/` and `^`
+  are DOUBLE with a LONG operand; `\`, `MOD` and the logical operators round floating operands to LONG; 0 / 0 is
+  Overflow, x / 0 Division by zero, 0 ^ -1 Illegal function call; zero results are never negative. `SIN`, `COS` and
+  `TAN` reduce their argument by the x87's 64-bit pi, which shows in their last digits and near pi / 2, and refuse 2^31
+  and more. `RND` is QBasic's 24-bit generator (multiplier &HFD43FD, increment &HC39EC3, seed &H50000), and `RND` of a
+  negative number and `RANDOMIZE` derive their seeds from the bits of the SINGLE and of the DOUBLE as QBasic does.
+- **Two of QBasic's faults are not copied.** INTEGER `-32768 \ -1` stops QBasic with a processor fault that resumes
+  at the wrong place; RBASIC gives Overflow, and 0 for `MOD`. `PRINT USING` of a number with a fraction that is far too
+  wide for its field gives QBasic a wrong exponent (`"##"` with 1234567.5 prints `% 1D+05`); RBASIC prints the right
+  one. `PRINT USING` of an infinity or a NaN, which only `CVS` and `CVD` can make, prints QBasic's text of it
+  (`1.#INF`) instead of QBasic's garbled digits.
+- **Text of numbers.** `STR$` and `PRINT` use 7 significant digits for SINGLE and 16 for DOUBLE, from the C library's
+  correctly rounded conversion. `PRINT USING` rounds the value's 16 significant digits half away from zero, as
+  QBasic's results show (`.15#` gives 0.2, `.15` gives 0.2, `.35` gives 0.3), and turns a number more than four
+  characters wider than its field into its exponent form. `VAL`'s quirks are kept: `"1.5E"` is 0, `"&H-10"` is -16,
+  `"-&H10"` is Type mismatch, hexadecimal beyond 32 bits keeps QBasic's result.
+- **Strings live in a string space the runtime owns.** Descriptors (length and address) are what variables and
+  temporaries hold; each string's block in the space names its descriptor, so a compacting collector, run when an
+  allocation finds no room, moves strings and updates them, as QBasic's did. The caller gives the space its memory and
+  the address `SADD` counts from, so that the interpreter and compiled programs can place it in their model of DOS
+  memory. Functions read their arguments through descriptors after they allocate, so a collection in between cannot
+  leave them pointing at moved bytes. A string holds at most 32,767 bytes; a string or a space too large is Out of
+  string space, as QBasic says when its space, much smaller than DOS64's, fills.
