@@ -8427,6 +8427,16 @@ controller may still be reading its link then); a TD still active then was not r
 packets queued stay within the 1024 frames of the list. Tested in QEMU with `usb-audio` behind a hub, and through the
 UHCI companions of an ICH9 EHCI controller.
 
+**EHCI** (`ehci.c`): a high speed endpoint's packets go in iTDs, one a frame with the transactions of the
+microframes its interval asks for (8 at an interval of one microframe), its buffer from a page boundary within an
+iTD's seven pages; a full speed endpoint behind a high speed hub's transaction translator has an siTD a packet, its
+start splits in microframes 0 onwards, one each 188 bytes, going out, or one in microframe 0 with complete splits in
+microframes 2 to 7 coming in (the hub's address and port from the device, the back pointer unused). Each descriptor
+goes in its frame's entry of the frame list, ahead of the periodic schedule's queue heads, three frames ahead at
+least, as a controller may cache a whole frame, and is taken out on the timer tick once its frame has passed. QEMU's
+EHCI does not run siTDs, and QEMU has no high speed isochronous device, so this code is tested only on the host
+(the descriptors in `iso.c`), not yet in a machine: full speed audio devices on QEMU's EHCI go to its companions.
+
 ### D349: Joysticks and gamepads: one kernel interface, HID's report descriptors, Xbox's protocols, the game port
 
 2026-12-22. Games and emulators need joysticks and gamepads, which USB brought in two kinds: HID devices, which describe
