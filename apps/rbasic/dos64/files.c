@@ -448,7 +448,13 @@ static int device_close(void *ctx, void *handle)
 static int printer_open(void *ctx, int port, void **handle)
 {
     (void)ctx;
-    char name[] = "LPT1";
+    char                name[] = "LPT1";
+    dos64_port_settings settings;
+
+    // DOS64 opens LPT1 to LPT3 whether their ports are there or not; QBasic finds the port missing from the BIOS's
+    // table and fails with Device unavailable, unless MODE sent its output to a serial port.
+    if(dos64_port_get(DOS64_PORT_LPT1 + (unsigned)port - 1, &settings) < 0 || (!settings.present && !settings.redirect))
+        return RB_ERR_DEVICE_UNAVAILABLE;
 
     name[3] = (char)('0' + port);
     return device_open(name, DOS64_OPEN_WRITE, handle);

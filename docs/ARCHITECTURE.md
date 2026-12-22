@@ -7257,6 +7257,11 @@ one of its later ticks, on the way back from whichever call came next, in the mi
 `PLAY(0)` gave 5 instead of 10 once in the suite). `rbd_attach()` now presents the screen itself, so that the redraw is
 done before the first statement.
 
+**Printer ports that are not there.** DOS64 opens `LPT1` to `LPT3` whether their ports answer or not; QBasic fails
+`OPEN "LPT3:"` with Device unavailable (ERDEV 1, ERDEV$ "LPT3") on a PC without that port. The host asks DOS64 whether
+the port is present, or sends its output to a serial port as MODE sets it, before it opens the device (ERDEV in the
+suite on DOS64, whose VM has only LPT1).
+
 ### D327: RBASIC's hardware: a PC of QBasic's time in memory, and CALL ABSOLUTE run by an 8086 of its own
 
 2026-12-22. `PEEK`, `POKE`, `DEF SEG`, `VARPTR`, `VARSEG`, `SADD`, `BLOAD`, `BSAVE`, `INP`, `OUT`, `WAIT`, `STICK`,
