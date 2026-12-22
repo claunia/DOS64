@@ -7730,3 +7730,36 @@ shows them.
   gave 140102 with an INTEGER array of 10000 elements, and 8000 bytes fewer after `REDIM` of 1000 DOUBLEs. RBASIC's
   procedures take no QBasic stack, so `FRE(-2)` is always 1048, what QBasic gave at every depth of a recursion (1052
   in another program).
+
+### D336: RBASIC's help window and debugger: QBasic 1.1's measured, on models tested on the host
+
+2026-12-22. D330 left the help and the debugger to later work; this is how the IDE does them. Every screen was measured
+on QBasic 1.1 in MS-DOS 6.22 from dumps of the text screen's cells and attributes (T2.BAS, a module that calls a SUB in
+a loop, was the program), and RBASIC's were compared with them on DOS64 in LEMU.
+
+**Two models apart from the screen.** As `edit/edit.h` is the editor without its screen, `edit/helpview.h`
+(`rbe_help_*`) is the help window's topic, cursor, selection and history on `help/help.h`, and `edit/debug.h`
+(`rbe_debug_*`) the breakpoints, where Step and Procedure Step stop, and the Immediate window's lines in a stopped
+program. Both are plain C tested on the host, with the generated `RBASIC.HLP` and the interpreter; `ide/help.c` and
+`ide/run.c` draw them and give them the keys.
+
+**The help window, as measured.** It opens above the other windows: on 25 rows its title is on row 2 and its text on
+rows 3 to 21, each View window keeps its title and one row and the Immediate window its title alone, as F1 left them in
+QBasic (opened from the Help menu QBasic gave the Immediate window its row back; RBASIC keeps one layout). Its text is
+grey on black from the window's first column; the links' arrows are bright green and their text grey, headings bright
+white, and the bar's link to the topic shown (Index in the index) bright white whole. F1 on a keyword shows its topic
+and leaves the cursor in the View window; on a word that is no keyword it does nothing, as QBasic 1.1 has no help on a
+program's names. Shift+F1 and the Help menu (Index, Contents, Topic: with the word at the cursor, Using Help) make the
+help window active: its title highlighted, a vertical scroll bar alone, and the status line `<Shift+F1=Help> <F6=Window>
+<Esc=Cancel> <Ctrl+F1=Next> <Alt+F1=Back>` with an empty place. F6 goes from the View windows to the Immediate window
+and then to the help window; Esc closes it and goes back to a View window, even from the Immediate window. A topic is
+shown from its top with the cursor on its first link's first letter; Tab, Shift+Tab and a letter put the cursor on a
+link, one out of sight on the window's sixth row (QBasic's index shows P's box above PAINT); Enter or F1 follows it, or
+looks up the word under the cursor; Alt+F1 goes back through twenty topics, each from its top again (not where it was
+left, as D333's history allowed: QBasic does not). The arrows, PgUp and PgDn move the cursor, and Shift with them
+selects, whole rows across rows; Edit, Copy (Ctrl+Ins) copies the selection without the links' arrows or the rows'
+trailing blanks, for Shift+Ins in the program. The right mouse button on a word or a link is F1, as in QBasic.
+`RBASIC.HLP` is looked for in Options, Help Path's directories, beside `RBASIC.EXE`, then in the current directory;
+missing, it is QBasic's message with RBASIC's file's name, Retry and Cancel. A message box's Help button shows the error
+messages' page for a run-time error's message and the contents otherwise; the dialogs' Help buttons say that the manual
+tells of them, as RBASIC's help is on the language and not on the environment.

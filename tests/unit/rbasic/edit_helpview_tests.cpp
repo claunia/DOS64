@@ -122,7 +122,7 @@ TEST(EditHelp, FollowingALinkAndComingBack)
     // In the index, a letter goes to the next keyword that starts with it.
     ASSERT_TRUE(rbe_help_letter(&w.h, 'p'));
     EXPECT_EQ(w.row(w.h.row)[w.h.col], 'P');
-    EXPECT_GT(w.h.top, 0) << "the window follows the cursor";
+    EXPECT_EQ(w.h.top, w.h.row - 5) << "on the window's sixth row, under the letter's box, as QBasic 1.1 shows it";
     int first = w.h.row * 100 + w.h.col;
     ASSERT_TRUE(rbe_help_letter(&w.h, 'P'));
     EXPECT_NE(w.h.row * 100 + w.h.col, first) << "the next one";

@@ -38,6 +38,7 @@
 
 #include "dos64/host.h"
 #include "edit/edit.h"
+#include "edit/helpview.h"
 #include "edit/options.h"
 #include "interp/interp.h"
 
@@ -91,8 +92,16 @@ typedef struct ide
     int        nviews;
     ide_window immediate;
     rbe_doc    immediate_doc;
-    int        active;  ///< 0 or 1, a View window; 2, the Immediate window.
+    int        active;  ///< 0 or 1, a View window; 2, the Immediate window; 3, the help window.
     bool       zoomed;
+
+    /* The help window (D336): above the others while it is open. */
+    rbh_file  *help_file;  ///< RBASIC.HLP, read the first time the help is asked for.
+    rbe_help   help;
+    bool       help_open;
+    ide_window help_window;        ///< Its place; its view is not used.
+    int        help_from;          ///< The window that was active when the help window was made active.
+    char       exe_dir[IDE_PATH];  ///< RBASIC.EXE's directory, where RBASIC.HLP and RBASIC\RBRT.OVL are.
 
     /* Editing. */
     char    *clip;
@@ -139,6 +148,41 @@ void        ide_show_error(ide *e, rbf_proc *proc, uint32_t line, uint16_t col, 
 const char *ide_title(const ide *e, const rbf_proc *proc, char *out, size_t size);
 void        ide_handle_result(ide *e, rbe_result r);
 bool        ide_commit_all(ide *e);
+/** The View window commands act on: the active one, or the first while the Immediate or the help window is. */
+ide_window *ide_view_window(ide *e);
+/** A window's title row: its frame, its centred title, and the maximize arrow of the View and help windows. */
+void        ide_draw_title(ide *e, const ide_window *w, const char *title, bool active, bool arrow, uint8_t normal);
+
+/* help.c */
+/** The topics the help opens by themselves, besides a topic's number. */
+enum
+{
+    IDE_HELP_CONTENTS = -2,
+    IDE_HELP_INDEX    = -3,
+    IDE_HELP_USING    = -4,
+};
+
+/**
+ * Shows a topic of the help (one of IDE_HELP_*, or a topic's number) in the help window, reading RBASIC.HLP first,
+ * and makes the help window active with @p activate. False when the help file cannot be read.
+ */
+bool ide_help_show(ide *e, int topic, bool activate);
+/** The topic of the word at the cursor of the active window, -1 for none; the word in @p word (Help menu, Topic:). */
+int  ide_help_word(ide *e, char *word, size_t size);
+/** Closes the help window. */
+void ide_help_close(ide *e);
+/** A key for the help window, when it is active. True when it took the key. */
+bool ide_help_key(ide *e, const tui_event *ev);
+/** The mouse in the help window. */
+void ide_help_mouse(ide *e, const tui_event *ev);
+/** Draws the help window at its place. */
+void ide_help_draw(ide *e);
+/** Places the cursor in the help window. */
+void ide_help_cursor(ide *e);
+/** Copies the help window's selection to the clipboard (Edit, Copy). */
+void ide_help_copy(ide *e);
+/** The Help button of a message box: the error messages for an error's, the contents for another. */
+void ide_help_for_message(ide *e, const char *message);
 
 /* menu.c */
 /** Runs QBasic's menus from @p event: the command chosen, or 0. */

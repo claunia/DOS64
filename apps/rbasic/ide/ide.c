@@ -45,10 +45,18 @@ static uint8_t inverse(uint8_t a) { return (uint8_t)((a & 0x07) << 4 | (a >> 4 &
 /** What /NOHI leaves of an attribute: no bright foreground. */
 static uint8_t shown(const ide *e, uint8_t a) { return e->nohi ? (uint8_t)(a & 0xF7) : a; }
 
-ide_window *ide_window_active(ide *e) { return e->active == 2 ? &e->immediate : &e->views[e->active]; }
+ide_window *ide_window_active(ide *e)
+{
+    if(e->active == 3) return &e->help_window;
 
+    return e->active == 2 ? &e->immediate : &e->views[e->active];
+}
+
+ide_window *ide_view_window(ide *e) { return &e->views[e->active < 2 ? e->active : 0]; }
+
+/** The active View window's scroll bars, where it has rows for them (QBasic hides them beside the help window). */
 static bool has_scroll_bars(const ide *e, const ide_window *w)
-{ return e->options.scroll_bars && e->active < 2 && w == &e->views[e->active]; }
+{ return e->options.scroll_bars && e->active < 2 && w == &e->views[e->active] && w->rows >= 4; }
 
 /** The rows of text a window shows. */
 static int text_rows(const ide *e, const ide_window *w) { return w->rows - 1 - (has_scroll_bars(e, w) ? 1 : 0); }
@@ -66,6 +74,28 @@ void ide_layout(ide *e)
 
         w->top  = 1;
         w->rows = rows - 2;
+
+        if(w == &e->help_window) e->help.rows = w->rows - 1;
+
+        return;
+    }
+
+    // With the help open, measured on QBasic 1.1: the help window on top, each View window its title and one row,
+    // the Immediate window its title alone.
+    if(e->help_open)
+    {
+        e->help_window.top  = 1;
+        e->help_window.rows = rows - 3 - 2 * e->nviews;
+
+        for(int i = 0; i < e->nviews; i++)
+        {
+            e->views[i].top  = 1 + e->help_window.rows + 2 * i;
+            e->views[i].rows = 2;
+        }
+
+        e->immediate.top  = rows - 2;
+        e->immediate.rows = 1;
+        e->help.rows      = e->help_window.rows - 1;
         return;
     }
 
@@ -148,16 +178,29 @@ void ide_status(ide *e, const char *keys)
 /** The status line of the keys QBasic shows outside menus and dialogs. */
 static void keys_status(ide *e)
 {
+    if(e->active == 3)
+    {
+        // The help window's keys, and the place's box, empty (measured on QBasic 1.1).
+        tui_screen *s    = &e->screen;
+        int         row  = (int)s->rows - 1;
+        uint8_t     keys = e->mono ? 0x70 : shown(e, 0x3F), place = e->mono ? 0x70 : 0x30;
+
+        tui_fill(s, (tui_rect){row, 0, 1, (int)s->columns}, ' ', keys);
+        tui_text(s, row, 0, (int)s->columns, " <Shift+F1=Help> <F6=Window> <Esc=Cancel> <Ctrl+F1=Next> <Alt+F1=Back>",
+                 keys, false);
+        tui_fill(s, (tui_rect){row, 72, 1, (int)s->columns - 73}, ' ', place);
+        tui_put(s, row, 72, tui_line(s, 0xB3), place);
+        return;
+    }
+
     ide_status(e, e->active == 2 ? " <Shift+F1=Help> <F6=Window> <Enter=Execute Line>"
                                  : " <Shift+F1=Help> <F6=Window> <F2=Subs> <F5=Run> <F8=Step>");
 }
 
-/** A window's title row: its frame, its centred title, and the View windows' maximize arrow. */
-static void draw_title(ide *e, const ide_window *w, const char *title, bool active, bool view)
+void ide_draw_title(ide *e, const ide_window *w, const char *title, bool active, bool view, uint8_t normal)
 {
-    tui_screen *s      = &e->screen;
-    uint8_t     normal = shown(e, e->options.normal);
-    int         W      = (int)s->columns;
+    tui_screen *s = &e->screen;
+    int         W = (int)s->columns;
     char        text[IDE_PATH + 8];
 
     tui_put(s, w->top, 0, tui_line(s, w->top == 1 ? 0xDA : 0xC3), normal);
@@ -270,9 +313,10 @@ static void draw_window(ide *e, ide_window *w)
     if(w->rows < 2) return;
 
     if(w == &e->immediate)
-        draw_title(e, w, "Immediate", active, false);
+        ide_draw_title(e, w, "Immediate", active, false, shown(e, e->options.normal));
     else
-        draw_title(e, w, ide_title(e, w->view.proc, title, sizeof(title)), active, true);
+        ide_draw_title(e, w, ide_title(e, w->view.proc, title, sizeof(title)), active, true,
+                       shown(e, e->options.normal));
 
     keep_visible(e, w);
     draw_text(e, w, active);
@@ -282,6 +326,12 @@ static void draw_window(ide *e, ide_window *w)
 
 static void place_cursor(ide *e)
 {
+    if(e->active == 3)
+    {
+        ide_help_cursor(e);
+        return;
+    }
+
     ide_window *w   = ide_window_active(e);
     rbe_view   *v   = &w->view;
     int         row = w->top + 1 + (int)(v->cursor.line - v->top), col = 1 + (int)(v->cursor.col - v->left);
@@ -297,10 +347,14 @@ void ide_redraw(ide *e)
     tui_fill(s, (tui_rect){0, 0, (int)s->rows, (int)s->columns}, ' ', shown(e, e->options.normal));
     ide_menu_bar_draw(e, e->menu_shown, false);
 
-    if(e->zoomed)
+    if(e->zoomed && e->active == 3)
+        ide_help_draw(e);
+    else if(e->zoomed)
         draw_window(e, ide_window_active(e));
     else
     {
+        if(e->help_open) ide_help_draw(e);
+
         for(int i = 0; i < e->nviews; i++) draw_window(e, &e->views[i]);
 
         draw_window(e, &e->immediate);
@@ -314,6 +368,8 @@ void ide_redraw(ide *e)
 
 void ide_show_error(ide *e, rbf_proc *proc, uint32_t line, uint16_t col, const char *message, bool token)
 {
+    if(e->active == 3) e->active = 0;
+
     ide_window *w = ide_window_active(e);
 
     if(w == &e->immediate && proc != e->immediate.view.proc) w = &e->views[e->active = 0];
@@ -404,7 +460,7 @@ bool ide_commit_all(ide *e)
 
 void ide_show_proc(ide *e, rbf_proc *proc)
 {
-    if(e->active == 2) e->active = 0;
+    if(e->active >= 2) e->active = 0;
 
     ide_window *w = &e->views[e->active];
 
@@ -474,13 +530,20 @@ static void scroll(ide *e, ide_window *w, int lines)
     if(v->cursor.line >= v->top + (uint32_t)rows) move(e, w, v->top + (uint32_t)rows - 1, v->cursor.col, false);
 }
 
+/** F6 and Shift+F6: the View windows, the Immediate window, then the help window, as QBasic 1.1 goes round. */
 static void window_next(ide *e, int step)
 {
-    int count = e->nviews + 1, at = e->active == 2 ? e->nviews : e->active;
+    int count = e->nviews + 1 + (e->help_open ? 1 : 0);
+    int at    = e->active == 3 ? e->nviews + 1 : e->active == 2 ? e->nviews : e->active;
 
-    rbe_commit(&ide_window_active(e)->view);
+    int from = e->active;
+
+    if(from != 3) rbe_commit(&ide_window_active(e)->view);
+
     at        = (at + step + count) % count;
-    e->active = at == e->nviews ? 2 : at;
+    e->active = at == e->nviews + 1 ? 3 : at == e->nviews ? 2 : at;
+
+    if(e->active == 3) e->help_from = from;
 
     if(e->zoomed) ide_layout(e);
 }
@@ -785,6 +848,9 @@ static ide_window *window_at(ide *e, int row)
         return row >= w->top && row < w->top + w->rows ? w : NULL;
     }
 
+    if(e->help_open && row >= e->help_window.top && row < e->help_window.top + e->help_window.rows)
+        return &e->help_window;
+
     for(int i = 0; i < e->nviews; i++)
         if(row >= e->views[i].top && row < e->views[i].top + e->views[i].rows) return &e->views[i];
 
@@ -795,11 +861,14 @@ static ide_window *window_at(ide *e, int row)
 
 static void activate(ide *e, ide_window *w)
 {
-    int index = w == &e->immediate ? 2 : (int)(w - e->views);
+    int index = w == &e->help_window ? 3 : w == &e->immediate ? 2 : (int)(w - e->views);
 
     if(index == e->active) return;
 
-    rbe_commit(&ide_window_active(e)->view);
+    if(e->active != 3) rbe_commit(&ide_window_active(e)->view);
+
+    if(index == 3) e->help_from = e->active;
+
     e->active = index;
 }
 
@@ -819,6 +888,39 @@ static void mouse(ide *e, const tui_event *ev)
     if(ev->released & TUI_MOUSE_LEFT)
     {
         e->dragging = 0;
+        return;
+    }
+
+    // The help window's own, while it is active or the pointer is on it.
+    if((e->active == 3 && (e->dragging || !ev->pressed)) ||
+       (ev->pressed && e->help_open && window_at(e, ev->row) == &e->help_window))
+    {
+        if(ev->pressed) activate(e, &e->help_window);
+
+        ide_help_mouse(e, ev);
+        return;
+    }
+
+    // The right button on a word of the program: its help, as QBasic gives it.
+    if(ev->pressed & TUI_MOUSE_RIGHT)
+    {
+        ide_window *at = window_at(e, ev->row);
+
+        if(at && at != &e->help_window && ev->row > at->top && ev->column >= 1 && ev->column < W - 1)
+        {
+            activate(e, at);
+
+            uint32_t line = at->view.top + (uint32_t)(ev->row - at->top - 1);
+
+            if(line >= rbe_lines(&at->view)) line = rbe_lines(&at->view) - 1;
+
+            move(e, at, line, at->view.left + (uint32_t)(ev->column - 1), false);
+
+            int topic = ide_help_word(e, NULL, 0);
+
+            if(topic >= 0) ide_help_show(e, topic, false);
+        }
+
         return;
     }
 
@@ -984,6 +1086,14 @@ static void command(ide *e, int which)
 {
     ide_window *w = ide_window_active(e);
 
+    // In the help window, Copy copies its selection; nothing else of the Edit menu changes it.
+    if(e->active == 3 && (which == CMD_CUT || which == CMD_COPY || which == CMD_PASTE || which == CMD_CLEAR))
+    {
+        if(which == CMD_COPY) ide_help_copy(e);
+
+        return;
+    }
+
     switch(which)
     {
         case CMD_NEW:
@@ -1061,6 +1171,23 @@ static void command(ide *e, int which)
         case CMD_ABOUT:
             ide_about(e);
             break;
+        case CMD_HELP_INDEX:
+            ide_help_show(e, IDE_HELP_INDEX, true);
+            break;
+        case CMD_HELP_CONTENTS:
+            ide_help_show(e, IDE_HELP_CONTENTS, true);
+            break;
+        case CMD_HELP_TOPIC:
+        {
+            int topic = ide_help_word(e, NULL, 0);
+
+            if(topic >= 0) ide_help_show(e, topic, true);
+
+            break;
+        }
+        case CMD_HELP_USING:
+            ide_help_show(e, IDE_HELP_USING, true);
+            break;
         default:
             not_yet(e);
             break;
@@ -1077,7 +1204,24 @@ static bool shortcut(ide *e, const tui_event *ev)
     switch(ev->key)
     {
         case TUI_KEY_F1:
-            not_yet(e);
+            if(shift)
+                ide_help_show(e, IDE_HELP_USING, true);
+            else if(ev->modifiers & TUI_MOD_ALT)
+            {
+                if(e->help_open && rbe_help_back(&e->help)) return true;
+            }
+            else if(ctrl)
+            {
+                if(e->help_open) rbe_help_show(&e->help, rbh_next(e->help_file, rbe_help_topic(&e->help)));
+            }
+            else
+            {
+                // F1 on a keyword: its help, the cursor staying where it is (measured on QBasic 1.1); on another
+                // word, nothing.
+                int topic = ide_help_word(e, NULL, 0);
+
+                if(topic >= 0) ide_help_show(e, topic, false);
+            }
             return true;
         case TUI_KEY_F1 + 1:
             if(shift || ctrl)
@@ -1237,6 +1381,11 @@ int ide_main(const ide_args *args)
     e.mbf        = args->mbf;
     e.envp       = args->envp;
     ini_path(args->program, e.ini_path, sizeof(e.ini_path));
+
+    const char *slash = args->program ? strrchr(args->program, '\\') : NULL;
+
+    if(slash) snprintf(e.exe_dir, sizeof(e.exe_dir), "%.*s", (int)(slash - args->program), args->program);
+
     load_options(&e);
 
     if(e.nohi) e.options.highlight = false;
@@ -1287,6 +1436,7 @@ int ide_main(const ide_args *args)
     e.nviews = 1;
     rbe_view_init(&e.views[0].view, &e.doc, e.doc.prog->procs[0]);
     rbe_view_init(&e.immediate.view, &e.immediate_doc, e.immediate_doc.prog->procs[0]);
+    rbe_view_init(&e.help_window.view, &e.immediate_doc, e.immediate_doc.prog->procs[0]);
     ide_layout(&e);
 
     if(args->file)
@@ -1334,6 +1484,8 @@ int ide_main(const ide_args *args)
             continue;
         }
 
+        if(e.active == 3 && ide_help_key(&e, &ev)) continue;
+
         if(!shortcut(&e, &ev)) editor_key(&e, &ev);
     }
 
@@ -1350,5 +1502,7 @@ int ide_main(const ide_args *args)
 
     rbf_program_free(e.doc.prog);
     rbf_program_free(e.immediate_doc.prog);
+    rbe_help_free(&e.help);
+    rbh_close(e.help_file);
     return 0;
 }

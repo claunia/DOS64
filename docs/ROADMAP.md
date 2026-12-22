@@ -1665,8 +1665,8 @@ from the MS-DOS 6.22 reference media; QBasic's code is never used.
       written for RBASIC, not copied; `RBASIC.HLP` beside `RBASIC.EXE`, the manual's Language Reference chapter, and
       `help/help.h`, which finds a topic by name or by the word under the cursor, lays it out with its links and keeps
       the way back
-- [ ] Help on the language in the IDE, as QBasic's help window: `help/help.h`'s topics drawn in the help window with
-      their links, `F1` on a keyword and on a link, `Shift+F1`, `Alt+F1`, `Ctrl+F1`, Tab and the Help menu
+- [x] Help on the language in the IDE, as QBasic's help window: `help/help.h`'s topics drawn in the help window with
+      their links, `F1` on a keyword and on a link, `Shift+F1`, `Alt+F1`, `Ctrl+F1`, Tab and the Help menu (D336)
 
 ### Debugger
 

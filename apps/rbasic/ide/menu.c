@@ -207,7 +207,10 @@ static bool disabled(const ide *e, int command)
     const rbe_view *v = e->active < 2 ? &e->views[e->active].view : &e->immediate.view;
     rbe_pos         from, to;
     bool            lines;
-    bool            selected = rbe_selection(v, &from, &to, &lines);
+    bool            selected = e->active == 3 ? e->help.marking : rbe_selection(v, &from, &to, &lines);
+
+    // The help window's text is only copied.
+    if(e->active == 3 && (command == CMD_CUT || command == CMD_CLEAR || command == CMD_PASTE)) return true;
 
     switch(command)
     {
@@ -225,11 +228,7 @@ static bool disabled(const ide *e, int command)
         case CMD_BREAKPOINT:
         case CMD_CLEAR_BREAKPOINTS:
         case CMD_NEXT_STATEMENT:
-        case CMD_HELP_INDEX:
-        case CMD_HELP_CONTENTS:
-        case CMD_HELP_TOPIC:
-        case CMD_HELP_USING:
-            // The debugger and the help come with later work (M26).
+            // The debugger comes with later work (M26).
             return true;
         default:
             return false;
@@ -273,7 +272,18 @@ static void draw_menu(ide *e, int index, int selected)
         if(it->command == CMD_SYNTAX_CHECKING && e->options.syntax_checking)
             tui_put(s, row, box.column + 1, 0x07, normal);
 
-        tui_label(s, row, box.column + 2, it->label, normal, hot);
+        // Topic: names the word at the cursor, as QBasic's does.
+        char topic[48];
+
+        if(it->command == CMD_HELP_TOPIC)
+        {
+            char word[24];
+
+            ide_help_word(e, word, sizeof(word));
+            snprintf(topic, sizeof(topic), "&Topic: %s", word);
+        }
+
+        tui_label(s, row, box.column + 2, it->command == CMD_HELP_TOPIC ? topic : it->label, normal, hot);
 
         if(it->shortcut)
             tui_text(s, row, box.column + box.columns - 2 - (int)strlen(it->shortcut), box.columns, it->shortcut,

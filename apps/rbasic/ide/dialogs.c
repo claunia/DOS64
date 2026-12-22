@@ -119,7 +119,9 @@ static int run(ide *e, tui_dialog *d)
     return tui_dialog_run(&e->screen, d);
 }
 
-static void no_help(ide *e) { ide_message(e, "Help is not there yet.", "OK"); }
+/** A dialog's Help: RBASIC's help is on the language; the dialogs are told of in its manual. */
+static void no_help(ide *e)
+{ ide_message(e, "RBASIC's manual tells of this dialog box,\nin its chapter on the environment.", "OK"); }
 
 /* ---- Message boxes ---------------------------------------------------------------------------------------------- */
 
@@ -206,11 +208,11 @@ int ide_message(ide *e, const char *text, const char *buttons)
 
         if(pressed == TUI_DIALOG_ESCAPE) return -1;
 
-        // Help, the last button but for Cancel, is not there yet.
+        // Help: the message's help in the help window, the message box gone, as QBasic shows it.
         if(!strcmp(labels[pressed], "Help"))
         {
-            no_help(e);
-            continue;
+            ide_help_for_message(e, lines[0]);
+            return -1;
         }
 
         if(!strcmp(labels[pressed], "Cancel")) return -1;
@@ -824,7 +826,7 @@ bool ide_find_next(ide *e)
 {
     if(!e->find[0]) return false;
 
-    if(e->active == 2) e->active = 0;
+    if(e->active >= 2) e->active = 0;
 
     ide_window  *w     = &e->views[e->active];
     rbf_program *prog  = e->doc.prog;
@@ -1233,7 +1235,7 @@ void ide_new_proc(ide *e, bool function)
     // As if "SUB name" were typed on a line of its own: the procedure's view, or its error.
     if(!ide_commit_all(e)) return;
 
-    if(e->active == 2) e->active = 0;
+    if(e->active >= 2) e->active = 0;
 
     ide_window *w = &e->views[e->active];
     char        line[96];

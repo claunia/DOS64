@@ -169,6 +169,12 @@ static void to_link(rbe_help *h, int link)
     h->marking = false;
     h->row     = l->row;
     h->col     = l->col + 1;
+
+    // A link out of sight comes to the window's sixth row, as QBasic shows the index's P under its box.
+    int rows = h->rows > 0 ? h->rows : 1;
+
+    if(h->row < h->top || h->row >= h->top + rows) h->top = h->row > 5 ? h->row - 5 : 0;
+
     keep_visible(h);
 }
 

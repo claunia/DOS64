@@ -53,7 +53,14 @@ from where it stopped. With /RUN the program runs at once and RBASIC goes to
 the editor when it ends, unless it ends with SYSTEM.
 
 The Immediate window runs each line when Enter is pressed, as a program of its
-own. The debugger and the help are not there yet.
+own. The debugger is not there yet.
+
+F1 on a keyword opens the help on the language in a window above the program,
+from RBASIC.HLP beside RBASIC.EXE (or where Options, Help Path says). In the
+help, Tab and Shift+Tab go from link to link, Enter or F1 follows one, Alt+F1
+goes back, Ctrl+F1 and Shift+Ctrl+F1 show the next and the previous topic,
+Shift+F1 how to use the help, and Esc closes it. Shift with the arrows selects
+an example, which Edit, Copy takes into the clipboard for the program.
 
 RBASIC returns exit code 0, or 1 when /EXE cannot make the executable.
 
