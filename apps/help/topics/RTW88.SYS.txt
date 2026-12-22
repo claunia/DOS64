@@ -35,7 +35,8 @@ Syntax (in CONFIG.SYS, or after DEVLOAD):
 When an adapter is plugged in, the driver powers its chip on, reads its
 settings and its address, loads the chip's firmware, sets up the radio,
 gives the antenna to Wi-Fi, starts listening, and gives the adapter to
-DOS64 as a Wi-Fi device, whose name it shows.
+DOS64 as a Wi-Fi device, whose name it shows. Once the command prompt has
+started, what it says goes only to the system's log, KLOG$.
 
 The firmware is \DOS64\FIRMWARE\rtw88\rtw8821c_fw.bin, with Realtek's
 licence beside it.

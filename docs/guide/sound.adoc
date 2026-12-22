@@ -101,7 +101,9 @@ hear the display, choose it as the output device in MIXER.
 * VIA's and SiS's AC'97 sound is not taken by `AC97.SYS`.
 
 USB audio devices come and go while DOS64 runs. With `USBAUDIO.SYS` loaded, a device plugged in is announced and
-becomes an audio device; one unplugged is announced as gone, and its audio device with it:
+becomes an audio device; one unplugged is announced as gone, and its audio device with it. Once DOS64 has started its
+command prompt, these announcements go only to the system's log, KLOG$, so that they never appear over a program or a
+game; a device plugged in as DOS64 starts is announced on the screen:
 
 ----
 USBAUDIO.SYS: audio device 1, USB Headset

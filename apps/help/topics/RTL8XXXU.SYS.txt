@@ -42,7 +42,8 @@ When an adapter is plugged in, the driver tells its chip (RTL8188CUS,
 RTL8192CU, RTL8188EU...), its antennas for sending and receiving (1T1R,
 2T2R), the chip's maker and version, and its address. It then loads the chip's
 firmware, sets up the radio and calibrates it, starts listening, and gives
-the adapter to DOS64 as a Wi-Fi device, whose name it shows.
+the adapter to DOS64 as a Wi-Fi device, whose name it shows. Once the command
+prompt has started, what it says goes only to the system's log, KLOG$.
 
 The firmware comes from \DOS64\FIRMWARE\rtlwifi, with Realtek's licence
 beside it: rtl8192cufw_A.bin for the first version of the RTL8188CUS and

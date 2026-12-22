@@ -16,7 +16,10 @@ Syntax (in CONFIG.SYS, or after DEVLOAD):
 Each device is announced with its audio device number and its name, then
 how it plays and how it records: its channels, its sample size and its
 rate. When it is unplugged, the driver says that it is gone, and its audio
-device with it; programs that were playing on it stop hearing it.
+device with it; programs that were playing on it stop hearing it. Only what
+the driver says as it loads, or before the command prompt starts, is shown;
+later, devices come and go in the system's log, KLOG$, and never over a
+program's screen.
 
 * Formats: the device's PCM formats of 16, 24 or 32 bits, from one to
   eight channels. The driver picks the format nearest 16-bit stereo, and

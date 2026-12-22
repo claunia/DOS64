@@ -33,6 +33,8 @@ Syntax (in CONFIG.SYS, or after DEVLOAD):
 As it loads, each driver says which devices it is waiting for. When one is
 plugged in, it announces the device's interface, name and address. When
 one is unplugged, its interface goes down and the driver keeps waiting.
+Once the command prompt has started, these announcements go only to the
+system's log, KLOG$, and never over a program's screen.
 
 A device with both a vendor's own interface and a standard one: the system
 picks the standard configuration when the device has one, and USBNET.SYS
