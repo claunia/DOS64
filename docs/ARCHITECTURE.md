@@ -6778,3 +6778,67 @@ scenes and compare hashes of what QBasic drew. What they found:
 
 Errors are QBasic's numbers, returned by each function (5, Illegal function call; 6, Overflow; 7, Out of memory),
 until they become the common ones of `common/errors.h`.
+
+### D320: RBASIC's lines: parsed as typed, listed back as QBasic lists them, and a tree whose names the checker resolves
+
+2026-12-22. RBASIC's front end, in `apps/rbasic/front/`, is what D319 calls the lines: a program as QBasic keeps it,
+each line parsed when it is typed or loaded and listed back from its tokens. What QBasic 1.1 does was measured on it,
+by loading files and saving them and by typing lines in its editor, and the unit tests hold what it did.
+
+**The program** (`program.h`) is a list of procedures, the first the main module, each a list of parsed lines. A file
+loads line by line: a `SUB` or `FUNCTION` line starts a procedure, which takes with it the comments, blank lines and
+`DEFtype` statements just before it (less the blank lines first), and ends at its `END SUB` or `END FUNCTION`; what
+follows goes back to the main module, and the main module's last blank lines are dropped. Loading never fails for a
+syntax error: QBasic keeps such a line as it was typed, and so does RBASIC. A file saves as QBasic saves it: first the
+`DECLARE`s QBasic adds, then the main module, then each procedure in the order of their names, each after a blank
+line, a blank line last, every line ending in CR LF; no `DEFtype` is written before a procedure. QBasic adds a
+`DECLARE` for each `FUNCTION`, used or not, and each `SUB` called, with `CALL` or without, that the main module does not
+declare, at the top, in the order the procedures were made, with every parameter's type written out from the
+`DEFtype`s where the procedure starts (`b()` is `b!()`, `c` after `DEFINT A-Z` is `c%`); a `SUB` never called gets
+none. Each procedure keeps the `DEFtype`s in force where it starts, for those `DECLARE`s and for the
+checker. A program saved and loaded again saves the same.
+
+**A line** (`front.h`) is its text as typed, its tokens, its tree, and its syntax error if it has one: the message, in
+QBasic's words, and the column QBasic puts the cursor on, the start of the token it could not take or just past the
+end of the line. A line with an error has no tree and lists as typed. `rbf_line_parse()` takes a context: in a
+procedure (`RBF_CTX_PROC`) `SHARED` is allowed, and outside one it is "Illegal outside of SUB/FUNCTION", as QBasic
+says when the line is typed; outside one `EXIT SUB` and `EXIT FUNCTION` list as `EXIT DEF`, as QBasic lists them. QBasic
+checks nothing but the syntax when a line is entered (`x = "a" + 1` is accepted), and neither does the front end.
+
+**Tokens** keep the column they were typed at and the blanks before them, and the parser marks those whose listing
+depends on what they are (a sign, the dash of a point, the parentheses of a procedure's header, PRINT's missing `;`,
+CASE's missing `IS`). The listing is made from them: keywords in capitals, a name spelt the way it was last typed
+anywhere in the program (the names are a table the whole program shares, and a line respells its names only if it
+parses), a space around operators and after commas, none inside parentheses, the indentation and the blanks after a
+line number or label kept as typed, a statement after a colon kept at the column it was typed at when it was typed
+with two blanks or more before it, a `'` comment kept at its column when there is room, else against the code.
+Numbers are kept as values with a type and listed as QBasic lists them: without a suffix an INTEGER up to 32767, a
+LONG up to 2147483647, beyond that a DOUBLE; with a point or an `E` a SINGLE of 7 digits or fewer, else a DOUBLE; a
+suffix only where the listing would not tell the type (`1&`, `1000!`, `2.5#`), 7 or 16 digits, `E` or `D` exponents of
+two digits at least, `&H` and `&O` in capitals. Each token also gets its column in the listing, which is where the
+checker and the debugger point.
+
+**The tree** is one kind of node (`rbf_node`) for statements and expressions: a kind, a type, an operator or a keyword,
+flags, a name, a number or a text, and children, a left-out part being a NULL child so that each kind's children keep
+their places; `front.h` documents each kind's children, and `rbf_line_dump()` writes a tree as compact text, which is
+how the tests check every statement. Expressions follow QBasic's precedence; the built-in functions are checked for
+their arguments' count and parentheses as QBasic checks them when a line is typed.
+
+**Names are resolved by the checker, not the parser.** QBasic cannot know, when it reads `x(1)`, whether `x` is an
+array or a `FUNCTION`, and neither does the parser: a name in an expression is an `RBF_N_VAR` with its suffix and, if
+it had parentheses, its arguments (`a()` with none). The checker makes it an array's element when the procedure or the
+main module has an array of that name (dimensioned, or used with subscripts and no `FUNCTION` of that name, which
+QBasic dimensions to 10), a call when a `FUNCTION` of that name exists, a whole array where one is passed or named
+(`LBOUND`, `ERASE`, a `CALL`'s argument), and a variable otherwise. A name with periods (`a.b.c`) is one name, flagged
+`RBF_F_DOTTED`: the checker reads it as a record's elements when `a` is a variable of a `TYPE`, and as a name with
+periods otherwise; an element after a subscript, `a(1).b`, is an `RBF_N_MEMBER`. A statement that starts with a name is
+an assignment when `=` follows its reference, and a call without `CALL` otherwise, its first argument in parentheses
+if it starts with one (`x (1)` passes 1 by value, as QBasic reads it), and `x(1, 2)` alone is "Expected: =", as in
+QBasic. Labels are `RBF_N_LABEL` nodes, a line number or a name, matched to lines by the checker. `name AS type` is a
+`TYPE`'s element wherever it is typed; the checker refuses it outside a `TYPE` block, and the other statements that are
+only allowed in some blocks.
+
+**Not measured, so guessed**: the words of a few messages, where several parts of a statement may be missing and
+QBasic's message was read for the first. Two of QBasic's ways were
+found only by measuring them, and are followed: `PRINT USING` lists a comma as `;`, and a SINGLE constant below the
+smallest SINGLE is 0 (`1E-45` lists as `0!`, where IEEE 754 would round it up).
