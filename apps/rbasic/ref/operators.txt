@@ -1,0 +1,305 @@
+.topic AND
+.title AND Operator
+.kind operator
+.group Operators
+.summary
+AND gives true when both its operands are true; on numbers, it keeps the bits that are set in both.
+.syntax
+expression1 AND expression2
+.args
+expression1, expression2 :: Numbers, usually conditions.
+.description
+A condition is a number in RBASIC: a relation such as `a > 0` gives -1 when it holds, all of its bits set, and 0
+when it does not, and `IF` takes any number other than 0 as true. `AND` works on each bit of its operands, so that
+on conditions it gives -1 when both hold and 0 otherwise:
+.table
+expression1 | expression2 | AND
+true (-1) | true (-1) | true (-1)
+true (-1) | false (0) | false (0)
+false (0) | true (-1) | false (0)
+false (0) | false (0) | false (0)
+.end
+
+On other numbers, it keeps the bits set in both: `12 AND 10` is 8, and `n AND 15` the lowest four bits of `n`, which
+is how a program tests a flag in a number. Both operands are always computed, even when the first is false: `i <= 10
+AND a(i) > 0` still reads `a(i)` when `i` is 11.
+
+The operands are INTEGERs when both are, LONGs otherwise; a SINGLE or a DOUBLE is rounded to a LONG first, halves to
+the even number. The result has the operands' type.
+.returns
+The bits set in both operands, as an INTEGER or a LONG.
+.errors
+6 An operand is a number outside the range of a LONG.
+13 An operand is a string.
+.example
+FOR n = 1 TO 6
+    IF n > 2 AND n < 5 THEN PRINT n; "is between 2 and 5"
+NEXT
+flags = 13
+PRINT "Bit 2 is"; (flags AND 4) <> 0; "and bit 1 is"; (flags AND 2) <> 0
+PRINT 12 AND 10; &HFF00 AND -1
+.output
+ 3 is between 2 and 5
+ 4 is between 2 and 5
+Bit 2 is-1 and bit 1 is 0
+ 8 -256
+.see OR, XOR, NOT, EQV, IMP, OPERATORS
+
+.topic OR
+.title OR Operator
+.kind operator
+.group Operators
+.summary
+OR gives true when either of its operands is true; on numbers, it keeps the bits that are set in either.
+.syntax
+expression1 OR expression2
+.args
+expression1, expression2 :: Numbers, usually conditions.
+.description
+On conditions, which are -1 when they hold and 0 when they do not, `OR` is true when one or both hold:
+.table
+expression1 | expression2 | OR
+true (-1) | true (-1) | true (-1)
+true (-1) | false (0) | true (-1)
+false (0) | true (-1) | true (-1)
+false (0) | false (0) | false (0)
+.end
+
+On other numbers it sets each bit that is set in either operand: `12 OR 3` is 15, and `n OR 32` sets bit 5 of `n`.
+Both operands are always computed. As with {AND}, the operands are INTEGERs when both are, LONGs otherwise, a
+SINGLE or a DOUBLE rounded to a LONG first.
+.returns
+The bits set in either operand, as an INTEGER or a LONG.
+.errors
+6 An operand is a number outside the range of a LONG.
+13 An operand is a string.
+.example
+FOR i = 1 TO 4
+    READ c$
+    IF c$ = "y" OR c$ = "Y" THEN PRINT c$; " is yes" ELSE PRINT c$; " is no"
+NEXT
+PRINT 12 OR 3; ASC("a") OR 32; CHR$(ASC("Q") OR 32)
+DATA y, n, Y, x
+.output
+y is yes
+n is no
+Y is yes
+x is no
+ 15  97 q
+.see AND, XOR, NOT, EQV, IMP, OPERATORS
+
+.topic XOR
+.title XOR Operator
+.kind operator
+.group Operators
+.summary
+XOR gives true when one of its operands is true but not both; on numbers, it keeps the bits that differ.
+.syntax
+expression1 XOR expression2
+.args
+expression1, expression2 :: Numbers, usually conditions.
+.description
+`XOR`, exclusive or, is true when exactly one of its conditions holds:
+.table
+expression1 | expression2 | XOR
+true (-1) | true (-1) | false (0)
+true (-1) | false (0) | true (-1)
+false (0) | true (-1) | true (-1)
+false (0) | false (0) | false (0)
+.end
+
+On other numbers it sets the bits that are set in one operand and not in the other. `n XOR mask` changes the bits of
+`n` that `mask` has, and doing it twice gives `n` back, which makes `XOR` the way to switch a flag on and off. The
+operands are INTEGERs when both are, LONGs otherwise, a SINGLE or a DOUBLE rounded to a LONG first.
+.returns
+The bits that differ between the operands, as an INTEGER or a LONG.
+.errors
+6 An operand is a number outside the range of a LONG.
+13 An operand is a string.
+.example
+' A light that each press switches on and off
+light = 0
+FOR press = 1 TO 3
+    light = light XOR -1
+    IF light THEN PRINT "On" ELSE PRINT "Off"
+NEXT
+code = 1234 XOR 4321
+PRINT code; code XOR 4321
+.output
+On
+Off
+On
+ 5171  1234
+.see AND, OR, NOT, EQV, IMP, OPERATORS
+
+.topic EQV
+.title EQV Operator
+.kind operator
+.group Operators
+.summary
+EQV, equivalence, gives true when its operands are both true or both false; on numbers, it sets the bits that are
+equal in both.
+.syntax
+expression1 EQV expression2
+.args
+expression1, expression2 :: Numbers, usually conditions.
+.description
+`a EQV b` is `NOT (a XOR b)`:
+.table
+expression1 | expression2 | EQV
+true (-1) | true (-1) | true (-1)
+true (-1) | false (0) | false (0)
+false (0) | true (-1) | false (0)
+false (0) | false (0) | true (-1)
+.end
+
+On conditions it tells whether two of them agree. On other numbers each bit of the result is set where the operands'
+bits are the same; the operands are INTEGERs when both are, LONGs otherwise, a SINGLE or a DOUBLE rounded to a LONG
+first. `EQV` binds more loosely than every other operator but {IMP}.
+.returns
+An INTEGER or a LONG, its bits set where the operands' bits are equal.
+.errors
+6 An operand is a number outside the range of a LONG.
+13 An operand is a string.
+.example
+FOR i = 1 TO 3
+    READ a, b
+    IF (a > 0) EQV (b > 0) THEN
+        PRINT a; "and"; b; "have the same sign"
+    ELSE
+        PRINT a; "and"; b; "have different signs"
+    END IF
+NEXT
+PRINT 5 EQV 3
+DATA 4, 9, -2, 7, -1, -8
+.output
+ 4 and 9 have the same sign
+-2 and 7 have different signs
+-1 and-8 have the same sign
+-7
+.see AND, OR, XOR, NOT, IMP, OPERATORS
+
+.topic IMP
+.title IMP Operator
+.kind operator
+.group Operators
+.summary
+IMP, implication, is false only when its first operand is true and its second false; on numbers, it works on each
+bit so.
+.syntax
+expression1 IMP expression2
+.args
+expression1, expression2 :: Numbers, usually conditions.
+.description
+`a IMP b` is `(NOT a) OR b`: "if a holds, then b holds", which is broken only by a true `a` and a false `b`:
+.table
+expression1 | expression2 | IMP
+true (-1) | true (-1) | true (-1)
+true (-1) | false (0) | false (0)
+false (0) | true (-1) | true (-1)
+false (0) | false (0) | true (-1)
+.end
+
+On other numbers each bit of the result is clear only where the first operand's bit is set and the second's is not.
+The operands are INTEGERs when both are, LONGs otherwise, a SINGLE or a DOUBLE rounded to a LONG first. `IMP` binds
+more loosely than every other operator.
+.returns
+An INTEGER or a LONG.
+.errors
+6 An operand is a number outside the range of a LONG.
+13 An operand is a string.
+.example
+' A rule: a member pays no fee. Check each visitor against it.
+FOR i = 1 TO 3
+    READ who$, member, fee
+    IF member IMP (fee = 0) THEN ok$ = "keeps" ELSE ok$ = "breaks"
+    PRINT who$; " "; ok$; " the rule"
+NEXT
+DATA Ann, -1, 0, Ben, 0, 5, Cid, -1, 5
+.output
+Ann keeps the rule
+Ben keeps the rule
+Cid breaks the rule
+.see AND, OR, XOR, NOT, EQV, OPERATORS
+
+.topic NOT
+.title NOT Operator
+.kind operator
+.group Operators
+.summary
+NOT turns a true condition false and a false one true; on numbers, it changes every bit.
+.syntax
+NOT expression
+.args
+expression :: A number, usually a condition.
+.description
+`NOT -1` is 0 and `NOT 0` is -1, so `NOT` reverses the conditions that relations give. On other numbers it changes
+each bit: `NOT n` is `-n - 1`, and `NOT 1` is -2, which is true. A test of a variable that holds something other than
+-1 or 0, such as `IF NOT found THEN`, works only if the variable holds a condition; write `IF found = 0 THEN` for any
+other number.
+
+`NOT` binds more loosely than the relations: `NOT a = b` is `NOT (a = b)`. Its operand is an INTEGER when it is one,
+and a LONG otherwise, a SINGLE or a DOUBLE rounded to a LONG first.
+.returns
+The operand with each bit changed, as an INTEGER or a LONG.
+.errors
+6 The operand is a number outside the range of a LONG.
+13 The operand is a string.
+.example
+done = 0
+count = 0
+DO WHILE NOT done
+    count = count + 1
+    IF count * count > 50 THEN done = -1
+LOOP
+PRINT count; "squared is more than 50"
+PRINT NOT 0; NOT -1; NOT 5; NOT 2 = 3
+.output
+ 8 squared is more than 50
+-1  0 -6 -1
+.see AND, OR, XOR, EQV, IMP, OPERATORS
+
+.topic MOD
+.title MOD Operator
+.kind operator
+.group Operators
+.group Numbers
+.summary
+MOD gives the remainder of dividing one whole number by another.
+.syntax
+expression1 MOD expression2
+.args
+expression1 :: The number divided.
+expression2 :: The number it is divided by, other than 0.
+.description
+`a MOD b` is what is left of `a` after `a \ b`, the whole quotient, is taken away: `17 MOD 5` is 2. The remainder
+has the sign of `a`: `-17 MOD 5` is -2 and `17 MOD -5` is 2. A program uses `MOD` to tell whether a number divides
+another (`n MOD 2 = 0` for an even number), and to go round a range of numbers (`(i + 1) MOD 7`).
+
+The operands are INTEGERs when both are, LONGs otherwise; a SINGLE or a DOUBLE is rounded to a whole number first,
+halves to the even one, so that `7.5 MOD 2` is `8 MOD 2`, 0. `MOD` binds more loosely than `\` and more tightly
+than `+` and `-`.
+.returns
+The remainder, as an INTEGER or a LONG.
+.errors
+6 An operand is a number outside the range of a LONG.
+11 The second operand is 0, or rounds to 0.
+13 An operand is a string.
+.example
+FOR n = 10 TO 15
+    IF n MOD 2 = 0 THEN PRINT n; "even" ELSE PRINT n; "odd"
+NEXT
+seconds& = 4000
+PRINT seconds& \ 3600; "h"; (seconds& MOD 3600) \ 60; "min";
+PRINT seconds& MOD 60; "s"
+PRINT 17 MOD 5; -17 MOD 5; 17 MOD -5
+.output
+ 10 even
+ 11 odd
+ 12 even
+ 13 odd
+ 14 even
+ 15 odd
+ 1 h 6 min 40 s
+ 2 -2  2
+.see OPERATORS, INT, FIX

@@ -1,0 +1,567 @@
+.topic SYNTAX, SYNTAX CONVENTIONS
+.title Syntax Conventions
+.kind page
+.manual language
+.order 10
+.text
+Each statement, function and operator of RBASIC has a topic of its own, which starts with what it is for and its
+syntax: the words and the punctuation that make it up, in this notation:
+
+- `KEYWORD`: a word of the language, in capitals, is typed as shown, in any case.
+- `name`: words in lower case stand for what the program gives.
+- `[item]`: the item between brackets may be left out.
+- `{a | b}`: one of the items between the braces, separated by bars, must be given.
+- `item...`: the item may be repeated.
+- Commas, semicolons, parentheses, equal signs and the other punctuation are typed as shown.
+
+For example, `LOCATE [row] [, column]` says that `LOCATE` may have a row, a column, both or neither, with a comma
+before the column; `OPTION BASE {0 | 1}` that it takes 0 or 1. Brackets and braces that a statement really has, as
+the strings of `DRAW` and `PRINT USING` may, are said so in its topic.
+
+After the syntax come the arguments, each with what it is; the description of what the statement does, in detail;
+for a function, what it gives back; the run-time errors it raises, with their numbers and when; one or more examples,
+whole programs that you can copy and run, each followed by what it shows; and links to the topics near it.
+
+.topic CHARACTERS, CHARACTER SET, NAMES
+.title Characters and Names
+.kind page
+.manual language
+.order 11
+.text
+A program is written with letters, digits, blanks and the characters below. Letters may be in either case:
+RBASIC puts the language's words in capitals as a line is entered, and writes each name of the program as it was last
+typed, so `Total`, `TOTAL` and `total` are one name.
+.table
+Character | Use
+`- + * / \ ^` | Arithmetic, and `+` to join strings
+`= < >` | Relations, and `=` to assign
+`( )` | Arguments, subscripts, order of operations
+`"` | Starts and ends a string
+`,` | Separates arguments and items
+`;` | Separates the items of `PRINT`, with no space
+`:` | Separates statements, and ends a label
+`.` | Decimal point, and a record's elements
+`'` | Starts a comment
+`%  &  !  #  $` | Suffixes: INTEGER, LONG, SINGLE, DOUBLE, STRING
+`&H  &O  &` | Start hexadecimal and octal numbers
+`?` | Short for `PRINT`
+.end
+
+.heading Names
+Variables, arrays, constants, procedures, record types and their elements, and labels have names. A name:
+
+- starts with a letter, and goes on with letters, digits and periods, up to 40 characters;
+- may end with a suffix, `%`, `&`, `!`, `#` or `$`, which is part of the name and gives its type;
+- is not one of the language's words: `print` or `local` cannot be a name, but `printer` and `locals` can;
+- does not start with `FN`, which marks the functions of {DEF FN}.
+
+The suffix makes different variables of one name: `a%`, `a&`, `a!`, `a#` and `a$` are five variables, and `a` is one
+of them, the one its first letter's {DEFtype|DEFINT} gives, `a!` by default. An array and a variable may share a name:
+`a(3)` and `a` are apart. A variable declared with `AS`, as `DIM a AS INTEGER`, is `a` and `a%` alike, and takes no
+other suffix.
+
+A period in a name is an ordinary character, as in `last.name`, unless the name before it is a record's: then the
+period names an element of the record (see {TYPE}).
+
+.topic TYPES, DATA TYPES
+.title Data Types
+.kind page
+.manual language
+.order 12
+.text
+Every value in RBASIC is a number of one of four types or a string. Each variable, array element and function has a
+type, which its suffix gives, or `AS` in its declaration, or its first letter's {DEFtype|DEFINT} statement; a name
+with none of them is a SINGLE.
+.table
+Type | Suffix | Size | Values
+{INTEGER} | `%` | 2 bytes | -32,768 to 32,767
+{LONG} | `&` | 4 bytes | -2,147,483,648 to 2,147,483,647
+{SINGLE} | `!` | 4 bytes | 7 digits, up to 3.402823E+38
+{DOUBLE} | `#` | 8 bytes | 16 digits, up to 1.797693134862316D+308
+{STRING} | `$` | 0 to 32,767 | characters, of any length
+`STRING * n` | none | n bytes | n characters
+.end
+
+SINGLE and DOUBLE numbers are positive or negative, and as small as about 1.4E-45 and 4.9D-324 before they become
+0. A SINGLE prints with up to 7 significant digits and a DOUBLE with up to 16, in the exponent form, `1.5E+12` or
+`2D-20`, when they are very large or very small.
+
+.heading Records
+A {TYPE} statement makes a type of record from the types above and other record types. A variable or
+an array of that type is declared with `AS`, and its elements are named with periods: `ship.speed`.
+
+.heading Conversions
+A number assigned to a variable, or passed to a procedure by value, is converted to the variable's type. To INTEGER
+and LONG it is rounded to the nearest whole number, halves to the even one, so 2.5 becomes 2 and 3.5 becomes 4; a
+value outside the type's range is an Overflow. A DOUBLE stored in a SINGLE keeps its 7 first digits, rounded.
+Numbers and strings do not convert into each other by themselves: assigning one to the other is Type mismatch, and
+{STR$} and {VAL} convert them.
+
+Within an expression the operands of each operator are brought to one type, as {Operators|OPERATORS} says: an
+INTEGER and a LONG are added as LONGs, a SINGLE and a DOUBLE as DOUBLEs. RBASIC keeps the digits a SINGLE
+calculation has until it stores, prints or converts the result, and rounds it to a SINGLE there.
+
+.topic CONSTANTS
+.title Constants
+.kind page
+.manual language
+.order 13
+.text
+A constant is a value written in the program: a string or a number as it is typed, or a name given to one with
+{CONST}.
+
+.heading Strings
+A string is its characters between double quotes: `"Hello, world"`. It holds any character but the double quote and
+the characters that cannot be typed, which {CHR$} gives: `CHR$(34)` is the double quote. A string that is not closed
+runs to the end of the line. The empty string is `""`.
+
+.heading Numbers
+A number is written in decimal, with digits, a sign, a point and an exponent, or in hexadecimal or octal:
+.table
+Written | Example | Value
+Whole number | `-250` | -250
+With a point | `3.75` | 3.75
+With an exponent `E` | `6.02E+23` | 6.02 times 10 to the 23rd
+With an exponent `D` | `1.5D-8` | 1.5 times 10 to the -8th, as a DOUBLE
+Hexadecimal | `&H1F` | 31
+Octal | `&O17` or `&17` | 15
+.end
+
+A number's type comes from how it is written. Without a point or an exponent, it is an INTEGER up to 32,767, a LONG
+up to 2,147,483,647 and a DOUBLE beyond. With a point or an `E` exponent, it is a SINGLE when it has 7 digits or
+fewer and a DOUBLE when it has more; with a `D` exponent it is a DOUBLE. A suffix gives the type instead: `5&` is a
+LONG, `0.1#` a DOUBLE whose digits are those of 0.1 as a DOUBLE, not those of a SINGLE. A suffix the number does not
+fit, as `1.5%`, is an Illegal number, and a number too large for its type an Overflow, when the line is entered.
+
+Hexadecimal and octal numbers are INTEGERs up to `&HFFFF` and LONGs up to `&HFFFFFFFF`. They give the bits of the
+number, so that `&HFFFF` is -1 and `&H8000` is -32768, as INTEGERs; `&HFFFF&`, a LONG, is 65535.
+
+RBASIC lists numbers as QBasic does: `1.50` becomes `1.5`, `1e3` becomes `1000!` and `&hff` becomes `&HFF`, with a
+suffix written only where the number would not have its type without it.
+
+.heading Named constants
+{CONST} gives a name to a number or a string, or to an expression of them, which the program then uses as the value
+itself, and cannot change:
+
+  CONST rows = 25, title$ = "Ledger"
+
+.topic OPERATORS, PRECEDENCE
+.title Operators
+.kind page
+.manual language
+.order 14
+.text
+Operators combine values into expressions: arithmetic on numbers, relations that compare numbers or strings, logical
+operators on the bits of numbers and on conditions, and `+` that joins strings.
+
+.heading Precedence
+An expression is computed in this order, from the operators that bind most tightly; parentheses change the order, and
+operators of the same row are computed from left to right:
+.table
+Order | Operators | Meaning
+1 | `^` | raise to a power
+2 | `-`  `+` | sign of a number
+3 | `*`  `/` | multiply, divide
+4 | `\` | divide whole numbers
+5 | `MOD` | remainder
+6 | `+`  `-` | add, subtract, join strings
+7 | `=  <>  <  >  <=  >=` | relations
+8 | {NOT} | each bit changed
+9 | {AND} | bits set in both
+10 | {OR} | bits set in either
+11 | {XOR} | bits set in one only
+12 | {EQV} | equal bits
+13 | {IMP} | implication
+.end
+
+So `3 + 4 * 2 ^ 2 / 8` is 5, `7 \ 2 * 3` is `7 \ 6`, 1, and `2 ^ 3 ^ 2` is `8 ^ 2`, 64. A sign binds more loosely
+than `^`: `-3 ^ 2` is -9, and `2 ^ -2` is 0.25. `NOT` binds more loosely than the relations, so `NOT a = b` is
+`NOT (a = b)`.
+
+.heading Arithmetic
+.table
+Operator | Example | Gives
+`+` | `7 + 2` | 9, the sum
+`-` | `7 - 2` | 5, the difference; `-x` is x with the other sign
+`*` | `7 * 2` | 14, the product
+`/` | `7 / 2` | 3.5, the quotient
+`\` | `7 \ 2` | 3, the quotient without its fraction
+{MOD} | `7 MOD 2` | 1, the remainder of `\`
+`^` | `7 ^ 2` | 49, the power
+.end
+
+`+`, `-` and `*` work in the wider type of their operands: INTEGER with INTEGER gives an INTEGER, with a LONG a LONG,
+with a SINGLE a SINGLE, with a DOUBLE a DOUBLE; a LONG with a SINGLE gives a DOUBLE, the one type that holds both. A
+result too large for its type is an Overflow, even when the variable it goes to would hold it: `x& = 300 * 200`
+overflows, as both numbers are INTEGERs, and `x& = 300& * 200` does not.
+
+`/` and `^` give a SINGLE, or a DOUBLE when an operand is a LONG or a DOUBLE. Dividing by 0 is Division by zero, and
+0 divided by 0 an Overflow. A negative number raised to a power with a fraction, and 0 raised to a negative power,
+are Illegal function call.
+
+`\` and `MOD` work on whole numbers: INTEGERs when both operands are, LONGs otherwise, a SINGLE or a DOUBLE rounded
+first, halves to the even number. `\` drops the quotient's fraction, towards 0: `-7 \ 2` is -3. The remainder of
+`MOD` has the sign of the number divided. Both are Division by zero when the second operand is 0.
+
+.heading Relations
+.table
+Operator | True when
+`=` | the operands are equal
+`<>` | they are not equal
+`<` | the first is less than the second
+`>` | the first is greater
+`<=` | the first is less or equal
+`>=` | the first is greater or equal
+.end
+
+A relation gives -1 when it holds and 0 when it does not, an INTEGER that `IF`, `WHILE`, `DO` and the logical
+operators take as a condition, and that a program may use as a number: `PRINT 2 < 3` prints -1. Numbers are compared
+in the wider type of the two. Comparing a number with a string is Type mismatch.
+
+Strings are compared character by character, by the characters' codes, until two differ: `"apple" < "pear"`, and
+`"Zoo" < "apple"`, as capitals come before small letters. When one string is the start of the other, the shorter is
+less: `"ab" < "abc"`. Blanks count, at the end too: `"a " > "a"`.
+
+.heading Logical operators
+{NOT}, {AND}, {OR}, {XOR}, {EQV} and {IMP} work on the bits of whole numbers. Since a true condition is -1, all of
+its bits set, and a false one 0, they also combine conditions: `IF age >= 18 AND age < 65 THEN`. Their operands are
+INTEGERs when both are, LONGs otherwise, a SINGLE or a DOUBLE rounded to a LONG. Both operands are always computed,
+even when the first decides the result.
+
+.heading Strings
+`+` joins two strings into one: `"rapid" + " " + "BASIC"` is `"rapid BASIC"`. A string may not grow beyond 32,767
+characters, and the strings of a program together not beyond the string space; either is Out of string space. A
+number and a string cannot be added: {STR$} makes a number's text and {VAL} a text's number.
+
+.topic LINES, STATEMENTS
+.title Statements and Lines
+.kind page
+.manual language
+.order 15
+.text
+A program is lines of text, each of up to 255 characters, which hold its statements. A line has, each part optional:
+
+  [line-number | label:] [statement] [: statement]... ['comment]
+
+.heading Statements
+A statement starts with a word of the language (`PRINT`, `FOR`, `DIM`) or with a name: a name followed by `=` is an
+assignment, which {LET} may start, and a name followed by anything else calls the `SUB` of that name. Several
+statements on a line are separated by colons. A line may be empty, or hold a label or a comment alone.
+
+RBASIC reads each line as it is entered, or as a file is loaded: it puts the language's words in capitals, spaces the
+line as QBasic does, and shows a syntax error at once. Whether the names and the types agree, whether each `FOR` has
+its `NEXT` and each label exists, is checked for the whole program before it runs.
+
+A statement cannot go on to the next line: RBASIC has no character that continues a line. Long statements are split
+into several, or into blocks.
+
+.heading Blocks
+Some statements make blocks of several lines, each closed by a statement of its own:
+.table
+Opens | Closes
+`IF ... THEN` | `END IF`
+`SELECT CASE` | `END SELECT`
+`FOR` | `NEXT`
+`DO` | `LOOP`
+`WHILE` | `WEND`
+`SUB`, `FUNCTION` | `END SUB`, `END FUNCTION`
+`DEF FN` | `END DEF`
+`TYPE` | `END TYPE`
+.end
+
+Blocks may be nested, each wholly inside the one around it. An `IF` whose `THEN` is followed by statements on the same
+line is a block of one line, with no `END IF` (see {IF}).
+
+.heading Line numbers and labels
+{GOTO}, {GOSUB}, {RESTORE}, {RESUME} and the other statements that go to a line name it by its line number or its
+label. A line number is a whole number from 0 to 65529 at the start of the line; it need not grow from one line to the
+next, nor be on every line, and it is only a name: RBASIC runs the lines in the order they are written. A label is a
+name followed by a colon at the start of the line, as `Retry:`; the statements that go to it name it without the
+colon. Each line number and label is used once in its procedure or in the main module.
+
+  Retry:
+      INPUT "A number from 1 to 9"; n
+      IF n < 1 OR n > 9 THEN GOTO Retry
+
+.heading Comments
+{REM} makes the rest of the line a comment, and so does `'` wherever it is, but within a string. `REM` is a statement,
+so after other statements it needs a colon before it; `'` does not. A comment may hold a metacommand (see
+{Metacommands|METACOMMANDS}).
+
+.heading The main module and procedures
+The lines outside every `SUB` and `FUNCTION` are the main module, and the program starts at its first line. Each
+procedure's lines are kept apart from the module's, and the editor shows one at a time (see {Procedures|PROCEDURES}).
+
+.topic PROCEDURES
+.title Procedures
+.kind page
+.manual language
+.order 16
+.text
+A procedure is a part of a program with a name, which the rest calls, as often as needed, instead of repeating its
+statements. RBASIC has three kinds:
+
+- {SUB} procedures, called as statements: `CALL Box(1, 1, 10, 40)` or `Box 1, 1, 10, 40`.
+- {FUNCTION} procedures, which give back a value and are used in expressions: `area = Circle(radius)`.
+- {DEF FN} functions, of the main module, defined in one line or in a block: `DEF FNsq (x) = x * x`.
+
+A `SUB` and a `FUNCTION` are each a list of lines of their own, from their first line to `END SUB` or `END FUNCTION`,
+after the main module, which the editor shows one at a time. One may not be written inside another.
+
+.heading Arguments
+A procedure's parameters are the names in parentheses on its first line, each with its type; the arguments of a call
+are matched with them in order, as many as there are parameters, or it is Argument-count mismatch.
+
+A `SUB` or a `FUNCTION` receives its arguments by reference: a parameter is the variable that was passed, and what
+the procedure assigns to it, the caller's variable keeps. An argument that is not a variable (a number, an
+expression, or a variable in parentheses) is passed by value: the procedure receives a copy, converted to the
+parameter's type, and what it does to the copy is lost.
+
+  x = 1
+  CALL AddTen((x))    ' x is still 1
+  CALL AddTen(x)      ' x is now 11
+
+  SUB AddTen (n)
+      n = n + 10
+  END SUB
+
+A variable passed by reference must have the parameter's type, or it is Parameter type mismatch before the program
+runs. An element of an array is passed by reference too, and a whole array as its name with empty parentheses:
+`CALL Sort(list())`, to a parameter written `list()`. A record is passed whole, to a parameter declared `AS` its type.
+
+The arguments of a `DEF FN` are always passed by value.
+
+.heading Variables of procedures
+The variables of a `SUB` or a `FUNCTION` are its own: a name in a procedure is not the main module's variable of that
+name, nor another procedure's, and its variables start at zero, or empty, at each call. {STATIC} keeps their values
+from one call to the next, and {SHARED} in the procedure, or `DIM SHARED` in the main module, gives it the main
+module's variables. Arrays of a procedure must be dimensioned in it. The main module's {CONST} constants and record
+types are known everywhere.
+
+A `DEF FN` has its parameters and its `STATIC` variables of its own; every other name in it is the main module's.
+
+.heading Recursion
+A `SUB` or a `FUNCTION` may call itself, each call with its own variables, as when a problem is made of smaller
+problems of the same kind:
+
+  FUNCTION Fact# (n)
+      IF n <= 1 THEN Fact# = 1 ELSE Fact# = n * Fact#(n - 1)
+  END FUNCTION
+
+Calls that go too deep, as when the recursion never ends, are Out of stack space. A `DEF FN` cannot call itself.
+
+.heading Declarations
+A procedure may be called before its lines, and a `SUB` without `CALL`. When RBASIC saves a program, it writes a
+{DECLARE} line for each `FUNCTION` and each `SUB` that is called, at the top of the main module, as QBasic does.
+
+.topic METACOMMANDS
+.title Metacommands
+.kind page
+.manual language
+.order 17
+.text
+A metacommand is a word starting with `$`, written in a comment, that tells RBASIC how to treat the lines after it
+rather than doing anything when it runs. RBASIC has the two metacommands of QBasic 1.1:
+.table
+Metacommand | Arrays dimensioned after it
+{$STATIC} | static, when their bounds are constants (the default)
+{$DYNAMIC} | dynamic, always
+.end
+
+A metacommand goes after `REM` or `'`, at the start of the comment or after a blank anywhere in it:
+
+  REM $DYNAMIC
+  ' $STATIC
+
+RBASIC takes `$STATIC` and `$DYNAMIC` wherever they are in a comment, as QBasic did, so that `' make the $DYNAMIC
+arrays` makes them dynamic; a comment with both counts the last. A metacommand counts from its line to the end of
+the main module's code or of the procedure it is in; each `SUB` and `FUNCTION` starts with `$STATIC`.
+
+A static array exists from the start of the program, and {ERASE} only empties it; a dynamic array is made when its
+{DIM} runs, and can be freed with `ERASE` and made again with {REDIM}. See {DIM} for which arrays are which.
+
+.topic LIMITS
+.title Limits
+.kind page
+.manual language
+.order 18
+.text
+These are the largest and the smallest of what a program may hold or do in RBASIC.
+.table
+What | Limit
+A program's line | 255 characters
+A name or a label | 40 characters
+A line number | 0 to 65529
+A string | 0 to 32,767 characters
+A fixed-length string | 1 to 32,767 characters
+All the strings of a program | 53,248 bytes
+An array's dimensions | 60
+An array's subscripts | -32,768 to 32,767
+An array's elements | 268,435,456, as memory allows
+An INTEGER | -32,768 to 32,767
+A LONG | -2,147,483,648 to 2,147,483,647
+A SINGLE | up to 3.402823E+38, 7 digits
+A DOUBLE | up to 1.797693134862316D+308, 16 digits
+Procedure calls in progress | 2,000
+.end
+
+The space of all the strings is what `FRE("")` gives when a program starts. A string, or that space, beyond its limit
+is Out of string space, and procedure calls beyond theirs Out of stack space. QBasic held an array in 64 KB at most;
+RBASIC's arrays have no such limit.
+
+.topic $STATIC
+.title $STATIC Metacommand
+.kind metacommand
+.group Metacommands
+.group Arrays
+.summary
+$STATIC makes the arrays dimensioned after it with constant bounds static: made once, when the program starts.
+.syntax
+{REM | '} $STATIC
+.description
+`$STATIC` is how RBASIC treats arrays when no metacommand says otherwise, and it undoes a {$DYNAMIC} before it. A
+{DIM} with numbers or constants for its bounds, in the main module or in a `STATIC` procedure, then makes a static
+array: it exists from the start with those bounds, {ERASE} sets its elements to zero without freeing it, and {REDIM}
+cannot change it. An array whose bounds are variables or expressions with variables, and the arrays of a procedure
+that is not `STATIC`, are dynamic whatever the metacommand.
+
+The metacommand counts from its comment to the end of the main module or of the procedure it is in; see
+{Metacommands|METACOMMANDS}.
+.example
+' $DYNAMIC
+DIM work(1000)
+PRINT UBOUND(work)
+ERASE work
+' $STATIC
+DIM counts(3)
+counts(2) = 7
+ERASE counts
+PRINT counts(2); UBOUND(counts)
+.output
+ 1000
+ 0  3
+.see $DYNAMIC, METACOMMANDS, DIM, ERASE
+
+.topic $DYNAMIC
+.title $DYNAMIC Metacommand
+.kind metacommand
+.group Metacommands
+.group Arrays
+.summary
+$DYNAMIC makes every array dimensioned after it dynamic: made when its DIM runs, and free to be erased and made again.
+.syntax
+{REM | '} $DYNAMIC
+.description
+After `$DYNAMIC`, each {DIM} makes its array when it runs, even with constant bounds, so that the array takes memory
+only from then, {ERASE} frees it, and {REDIM} makes it again with other bounds. A program that needs large arrays
+for a part of its work makes them dynamic, and erases them when that part is done.
+
+The metacommand counts from its comment to the end of the main module or of the procedure it is in, until a
+{$STATIC}; see {Metacommands|METACOMMANDS}.
+.example
+REM $DYNAMIC
+DIM samples(1 TO 4)
+FOR i = 1 TO 4: samples(i) = i * 1.5: NEXT
+PRINT samples(4); UBOUND(samples)
+REDIM samples(1 TO 8)
+PRINT samples(4); UBOUND(samples)
+.output
+ 6  4
+ 0  8
+.see $STATIC, METACOMMANDS, DIM, REDIM, ERASE
+
+.topic ANY
+.title ANY Keyword
+.kind keyword
+.group Procedures
+.summary
+ANY, in a DECLARE statement, leaves a parameter's type unsaid.
+.description
+`DECLARE SUB name (parameter AS ANY)` declares a parameter without its type, which QuickBASIC used to pass variables
+of several types to procedures written in other languages. RBASIC accepts it, but a BASIC procedure's parameter has
+the type its own `SUB` or `FUNCTION` line gives it, and RBASIC checks each argument against that type all the same.
+`ANY` is reserved: it cannot be a name.
+.see DECLARE, AS, PROCEDURES
+
+.topic ALIAS
+.title ALIAS Keyword
+.kind keyword
+.group Procedures
+.summary
+ALIAS is a reserved word that RBASIC does not use.
+.description
+QuickBASIC took `ALIAS` in a `DECLARE` to give the name a procedure written in another language has in its object
+file. QBasic 1.1 and RBASIC call no procedures of other languages, and refuse `ALIAS` in a `DECLARE`; the word is
+reserved all the same, and cannot be a name.
+.see DECLARE, CDECL, PROCEDURES
+
+.topic BYVAL
+.title BYVAL Keyword
+.kind keyword
+.group Procedures
+.summary
+BYVAL is a reserved word, which QuickBASIC used to pass arguments by value to procedures of other languages.
+.description
+QBasic 1.1 and RBASIC call no procedures of other languages. RBASIC accepts `BYVAL` before a parameter of a
+{DECLARE}, `SUB` or `FUNCTION` line, as QBasic accepted such lines, but it passes the arguments of BASIC procedures
+as the {Procedures|PROCEDURES} page says: a variable by reference, anything else by value. To pass a variable by
+value, put it in parentheses: `CALL Show((count))`. `BYVAL` cannot be a name.
+.see DECLARE, PROCEDURES, CALL
+
+.topic CALLS
+.title CALLS Keyword
+.kind keyword
+.group Procedures
+.summary
+CALLS is a reserved word that RBASIC does not use.
+.description
+QuickBASIC's `CALLS` statement called a procedure written in another language, passing its arguments by far
+addresses. QBasic 1.1 and RBASIC have no such statement; the word is reserved all the same, and cannot be a name. To
+call a `SUB`, use {CALL}, and to run machine code, {CALL ABSOLUTE}.
+.see CALL, CALL ABSOLUTE, PROCEDURES
+
+.topic CDECL
+.title CDECL Keyword
+.kind keyword
+.group Procedures
+.summary
+CDECL is a reserved word that RBASIC does not use.
+.description
+QuickBASIC took `CDECL` in a `DECLARE` for a procedure written in C, whose arguments are passed in C's order. QBasic
+1.1 and RBASIC call no procedures of other languages, and refuse `CDECL` in a `DECLARE`; the word is reserved all
+the same, and cannot be a name.
+.see DECLARE, ALIAS, PROCEDURES
+
+.topic LIST
+.title LIST Keyword
+.kind keyword
+.group Keyboard
+.summary
+LIST is a word of KEY LIST, which lists the function keys' texts.
+.description
+`LIST` appears only in `KEY LIST`, which writes the texts of the function keys on the screen, one a line (see
+{KEY}). Elsewhere it is reserved and cannot be a name.
+.see KEY
+
+.topic LOCAL
+.title LOCAL Keyword
+.kind keyword
+.group Procedures
+.summary
+LOCAL is a reserved word that RBASIC does not use.
+.description
+No statement of QBasic 1.1 or RBASIC takes `LOCAL`, but it is reserved and cannot be a name. The variables of a
+`SUB` or a `FUNCTION` are already its own: see {Procedures|PROCEDURES}, and {STATIC} and {SHARED}.
+.see STATIC, SHARED, PROCEDURES
+
+.topic SEG
+.title SEG Keyword
+.kind keyword
+.group Memory and ports
+.summary
+SEG is a word of DEF SEG, which sets the segment of PEEK, POKE and the other statements that reach memory.
+.description
+`SEG` appears in {DEF SEG}. QuickBASIC also took it before a parameter of a `DECLARE`, to pass an argument to a
+procedure of another language by its far address, which QBasic 1.1 and RBASIC do not; elsewhere it is reserved and
+cannot be a name.
+.see DEF SEG, PEEK, POKE, VARSEG

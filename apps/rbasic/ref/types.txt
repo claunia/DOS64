@@ -1,0 +1,438 @@
+.topic DIM
+.title DIM Statement
+.kind statement
+.group Arrays
+.group Variables and types
+.summary
+DIM declares variables and arrays: it gives a variable its type, and an array its dimensions and their bounds.
+.syntax
+DIM [SHARED] name[(subscripts)] [AS type]
+    [, name[(subscripts)] [AS type]]...
+.args
+SHARED :: In the main module, makes the variables and arrays of the statement the module's for every `SUB` and
+  `FUNCTION` too, as if each named them in a {SHARED} statement.
+name :: The name of the variable or the array. A suffix (`%`, `&`, `!`, `#` or `$`) gives its type, unless `AS` does.
+subscripts :: One bound or a pair of bounds for each dimension, separated by commas: `[lower TO] upper`. Without
+  `lower`, the dimension starts at 0, or at 1 after `OPTION BASE 1`. Up to 60 dimensions.
+type :: `INTEGER`, `LONG`, `SINGLE`, `DOUBLE`, `STRING`, `STRING * length` for a string of a fixed length, or the name
+  of a type made with {TYPE}.
+.description
+Without subscripts, `DIM` declares a variable: `DIM total AS LONG` makes `total` a LONG wherever the procedure uses
+it, with or without the `&` suffix, and no other suffix may then be put on that name. A variable must be declared
+before its first use, and only once.
+
+With subscripts, `DIM` makes an array, whose elements all start at zero, or empty for strings. An array of the main
+module that is used with subscripts before any `DIM` gets 11 elements in each of its dimensions, 0 to 10 (1 to 10
+after `OPTION BASE 1`); an array of a procedure must have its `DIM`.
+
+An array is static or dynamic. A static array exists from the start of the program with the bounds its `DIM` gives,
+and running its `DIM` again does nothing. RBASIC makes an array static when its bounds are numbers or constants, the
+`DIM` is in the main module or in a `STATIC` procedure, and the {$DYNAMIC} metacommand is not in force. Every other
+array is dynamic: it is made when its `DIM` runs, with bounds that may be any expressions, and {REDIM} can make it
+again with other bounds. {ERASE} empties a static array and takes a dynamic one away.
+
+Each bound is rounded to an INTEGER, from -32768 to 32767. An array is as large as memory allows, which QBasic's
+limit of 64 KB an array does not bind.
+
+Before the program runs, RBASIC refuses an array dimensioned twice, a static array dimensioned after its first use
+(Array already dimensioned), a variable dimensioned twice or given a type after its first use (Duplicate
+definition), and constant bounds whose lower is above the upper (Subscript out of range).
+.errors
+6 A bound is not from -32768 to 32767.
+7 There is not enough memory for the array.
+9 A dynamic array's lower bound is above its upper one.
+10 A dynamic array is dimensioned again without an {ERASE} first.
+.example
+DIM scores(1 TO 5) AS INTEGER, names(1 TO 5) AS STRING
+DIM best AS INTEGER
+best = 1
+FOR i = 1 TO 5
+    READ names(i), scores(i)
+    IF scores(i) > scores(best) THEN best = i
+NEXT
+PRINT "Best score:"; scores(best); "by "; names(best)
+DATA Ann, 71, Ben, 88, Cid, 64, Dot, 90, Eve, 85
+.output
+Best score: 90 by Dot
+.example
+' A table of the multiplications up to 4 times 4
+DIM table(1 TO 4, 1 TO 4)
+FOR row = 1 TO 4
+    FOR col = 1 TO 4
+        table(row, col) = row * col
+        PRINT USING "###"; table(row, col);
+    NEXT
+    PRINT
+NEXT
+.output
+  1  2  3  4
+  2  4  6  8
+  3  6  9 12
+  4  8 12 16
+.see REDIM, ERASE, LBOUND, OPTION BASE, TYPE, SHARED, $DYNAMIC
+
+.topic REDIM
+.title REDIM Statement
+.kind statement
+.group Arrays
+.summary
+REDIM makes a dynamic array again, with new bounds, all its elements back to zero.
+.syntax
+REDIM [SHARED] name(subscripts) [AS type] [, name(subscripts) [AS type]]...
+.args
+SHARED :: In the main module, makes the arrays the module's for every procedure too.
+name :: The array's name.
+subscripts :: `[lower TO] upper` for each dimension, separated by commas, as in {DIM}. The bounds may be any
+  expressions.
+type :: The type of the elements, as in {DIM}. It must be the type the array already has.
+.description
+`REDIM` frees what the array held and makes it with the bounds given, its numbers zero and its strings empty. It
+makes an array that does not exist yet as well, always a dynamic one, so that a program can make an array as large as
+the data it reads and grow it later.
+
+The array keeps its number of dimensions and its type: a `REDIM` with other dimensions is Wrong number of dimensions,
+and one with another type Duplicate definition, before the program runs. A static array cannot be made again: its
+`REDIM` is Array already dimensioned.
+.errors
+6 A bound is not from -32768 to 32767.
+7 There is not enough memory for the array.
+9 A lower bound is above its upper one.
+.example
+' Grow a list as its items come
+REDIM words$(1 TO 2)
+count = 0
+DO
+    READ w$
+    IF w$ = "." THEN EXIT DO
+    count = count + 1
+    IF count > UBOUND(words$) THEN
+        ' REDIM empties the array: keep the old items first
+        REDIM keep$(1 TO count - 1)
+        FOR i = 1 TO count - 1: keep$(i) = words$(i): NEXT
+        REDIM words$(1 TO count * 2)
+        FOR i = 1 TO count - 1: words$(i) = keep$(i): NEXT
+    END IF
+    words$(count) = w$
+LOOP
+PRINT count; "words in room for"; UBOUND(words$)
+FOR i = 1 TO count: PRINT words$(i); " ";: NEXT
+DATA red, orange, yellow, green, blue, .
+.output
+ 5 words in room for 6
+red orange yellow green blue
+.see DIM, ERASE, LBOUND, $DYNAMIC
+
+.topic ERASE
+.title ERASE Statement
+.kind statement
+.group Arrays
+.summary
+ERASE empties a static array and takes a dynamic array away.
+.syntax
+ERASE array [, array]...
+.args
+array :: The name of an array, without parentheses.
+.description
+A static array keeps its bounds: `ERASE` sets its numbers to zero, its strings to empty strings and its fixed-length
+strings and records to zero bytes. A dynamic array is freed, with its memory: it has no elements until a {DIM} or a
+{REDIM} makes it again, and using one of them before is Subscript out of range.
+
+A name that is not an array's is Array not defined before the program runs.
+.errors
+9 An element of a dynamic array is used after `ERASE`, before the array is made again.
+.example
+DIM counts(1 TO 3)
+counts(1) = 5: counts(2) = 7: counts(3) = 9
+ERASE counts
+PRINT counts(1); counts(2); counts(3)
+REDIM buffer(100)
+PRINT UBOUND(buffer)
+ERASE buffer
+REDIM buffer(10)
+PRINT UBOUND(buffer)
+.output
+ 0  0  0
+ 100
+ 10
+.see DIM, REDIM, CLEAR
+
+.topic LBOUND, UBOUND
+.title LBOUND, UBOUND Functions
+.kind function
+.group Arrays
+.summary
+LBOUND and UBOUND give the lowest and the highest subscript of a dimension of an array.
+.syntax
+LBOUND(array [, dimension])
+UBOUND(array [, dimension])
+.args
+array :: The name of an array, without parentheses.
+dimension :: Which dimension, 1 for the first. Without it, the first.
+.description
+The two functions let a procedure that is given an array work on all of it, whatever its bounds, and let a program
+find how large a dynamic array was made.
+.returns
+An INTEGER: the lower bound of the dimension for `LBOUND`, its upper bound for `UBOUND`.
+.errors
+9 The dimension is less than 1 or more than the array has, or the array is a dynamic one that {ERASE} took away.
+.example
+DECLARE FUNCTION Total (a())
+DIM month(1 TO 12), week(6)
+FOR i = 1 TO 12: month(i) = i: NEXT
+FOR i = 0 TO 6: week(i) = 10: NEXT
+PRINT Total(month()); Total(week())
+DIM grid(-2 TO 2, 5 TO 9)
+PRINT LBOUND(grid, 1); UBOUND(grid, 1); LBOUND(grid, 2); UBOUND(grid, 2)
+
+FUNCTION Total (a())
+    FOR i = LBOUND(a) TO UBOUND(a)
+        sum = sum + a(i)
+    NEXT
+    Total = sum
+END FUNCTION
+.output
+ 78  70
+-2  2  5  9
+.see DIM, REDIM, OPTION BASE
+
+.topic OPTION BASE, OPTION, BASE
+.title OPTION BASE Statement
+.kind statement
+.group Arrays
+.summary
+OPTION BASE sets the lower bound that arrays get when their dimensions give only an upper one.
+.syntax
+OPTION BASE {0 | 1}
+.description
+Arrays start at 0 unless a program says otherwise. After `OPTION BASE 1`, `DIM a(10)` has the elements 1 to 10, and
+an array used without a `DIM` the elements 1 to 10 of each dimension. A bound given with `TO` is not changed.
+
+`OPTION BASE` must come before any array of the program is made or used; it is Array already dimensioned
+otherwise. A number other than 0 and 1 is refused when the line is typed.
+.example
+OPTION BASE 1
+DIM day$(7)
+FOR i = 1 TO 7: READ day$(i): NEXT
+PRINT LBOUND(day$); UBOUND(day$); day$(1); " "; day$(7)
+DATA Mon, Tue, Wed, Thu, Fri, Sat, Sun
+.output
+ 1  7 Mon Sun
+.see DIM, LBOUND
+
+.topic TYPE, END TYPE
+.title TYPE Statement
+.kind statement
+.group Variables and types
+.summary
+TYPE defines a type of record: a variable made of named elements of other types, kept together.
+.syntax
+TYPE typename
+    element AS type
+    [element AS type]
+    ...
+END TYPE
+.args
+typename :: The name of the new type, which `AS` then takes in {DIM}, {REDIM}, {COMMON}, {SHARED}, {STATIC} and in a
+  procedure's parameters.
+element :: The name of an element, without a suffix.
+type :: `INTEGER`, `LONG`, `SINGLE`, `DOUBLE`, `STRING * length`, or another record type.
+.description
+A record's elements are written after its name and a period: `p.x`, `ship.position.x`, `fleet(3).name`. A record
+can be assigned whole to another of its type, exchanged with {SWAP}, passed to a procedure, and read and written
+with {GET} and {PUT} in a file as one record, its elements' bytes one after the other, with no gaps: {LEN} gives its
+size.
+
+A record holds no variable-length string (the element must be `STRING * length`, or it is Expected: *) and no
+array; an array of records holds as many as needed. `TYPE` is allowed in the main module only, not in a `SUB` or a
+`FUNCTION` (Illegal in procedure or DEF FN). A variable of a type that no `TYPE` defines is Type not defined, and an
+element the type does not have, Element not defined.
+.example
+TYPE Coord
+    x AS INTEGER
+    y AS INTEGER
+END TYPE
+TYPE City
+    title AS STRING * 10
+    where AS Coord
+    people AS LONG
+END TYPE
+DIM towns(1 TO 2) AS City
+towns(1).title = "Northby": towns(1).where.x = 3
+towns(1).where.y = 4: towns(1).people = 120000
+towns(2) = towns(1)
+towns(2).title = "Southby": towns(2).where.y = -4
+FOR i = 1 TO 2
+    PRINT towns(i).title; towns(i).where.x; towns(i).where.y;
+    PRINT towns(i).people
+NEXT
+PRINT "Each record takes"; LEN(towns(1)); "bytes"
+.output
+Northby    3  4  120000
+Southby    3 -4  120000
+Each record takes 18 bytes
+.see DIM, AS, LEN, GET, PUT, LSET
+
+.topic AS
+.title AS Keyword
+.kind keyword
+.group Variables and types
+.summary
+AS gives a type to what is declared; in OPEN, FIELD and NAME it comes before a file number, a variable or a name.
+.description
+In {DIM}, {REDIM}, {COMMON}, {SHARED} and {STATIC}, in the elements of a {TYPE}, and in the parameters of {SUB},
+{FUNCTION}, {DEF FN} and {DECLARE}, `AS` is followed by a type: `INTEGER`, `LONG`, `SINGLE`, `DOUBLE`, `STRING`,
+`STRING * length` (not in parameters), a type made with `TYPE`, or `ANY` in a `DECLARE`. A name declared `AS` a type
+is that type without a suffix, and takes no other suffix.
+
+In {OPEN}, `AS` comes before the file number, and in {FIELD} before each variable of the record. {NAME} takes `AS`
+between the old and the new name of a file.
+.see DIM, TYPE, INTEGER, LONG, SINGLE, DOUBLE, STRING, ANY
+
+.topic CONST
+.title CONST Statement
+.kind statement
+.group Variables and types
+.summary
+CONST gives a name to a value that does not change while the program runs.
+.syntax
+CONST name = expression [, name = expression]...
+.args
+name :: The constant's name. A suffix gives its type; without one, the type is the value's.
+expression :: A number or a string, made of numbers, strings, other constants and the operators, but no variables
+  and no functions.
+.description
+A constant is used as a number or a string written in its place: in an expression, in the bounds of a {DIM}, which
+then makes a static array. Naming the values a program depends on, such as a size or a limit, puts each of them in
+one place.
+
+The constant's type comes from its value: `CONST rows = 20` is an INTEGER, `CONST big = 100000` a LONG, `CONST
+rate = 0.15` a SINGLE. A suffix converts the value to its type: `CONST third# = 1 / 3` keeps all the digits of a
+DOUBLE. The `DEFtype` statements do not change a constant's type.
+
+A constant of the main module is known in every `SUB` and `FUNCTION`; one in a procedure only there. Before the
+program runs, RBASIC refuses a constant assigned to, or a name made a constant after its use as a variable (Duplicate
+definition), and an expression with a variable or a function (Invalid constant).
+.errors
+6 The value does not fit in the type of the constant's suffix.
+11 The expression divides by zero.
+.example
+CONST cols = 4, title$ = "Squares", most = cols * cols
+DIM n(1 TO most)
+PRINT title$; " up to"; most
+FOR i = 1 TO most
+    n(i) = i * i
+    PRINT USING "#####"; n(i);
+    IF i MOD cols = 0 THEN PRINT
+NEXT
+.output
+Squares up to 16
+    1    4    9   16
+   25   36   49   64
+   81  100  121  144
+  169  196  225  256
+.see DIM, DEFINT, TYPES, CONSTANTS
+
+.topic DEFINT, DEFLNG, DEFSNG, DEFDBL, DEFSTR
+.title DEFINT, DEFLNG, DEFSNG, DEFDBL, DEFSTR Statements
+.kind statement
+.group Variables and types
+.summary
+The DEFtype statements set the type of the variables, arrays and functions whose names start with the letters given
+and that have no suffix.
+.syntax
+DEFINT letter[-letter] [, letter[-letter]]...
+DEFLNG letter[-letter] [, letter[-letter]]...
+DEFSNG letter[-letter] [, letter[-letter]]...
+DEFDBL letter[-letter] [, letter[-letter]]...
+DEFSTR letter[-letter] [, letter[-letter]]...
+.args
+letter :: A letter from A to Z, or a range of them such as `I-N`, in either case.
+.description
+A name without a suffix is a SINGLE unless a `DEFtype` statement covers its first letter: `DEFINT` makes such names
+INTEGER, `DEFLNG` LONG, `DEFSNG` SINGLE, `DEFDBL` DOUBLE and `DEFSTR` STRING. `DEFINT A-Z` is common at the top of a
+program, as INTEGER arithmetic is the fastest. A suffix, or a type given with `AS`, still wins over the letter.
+
+A `DEFtype` statement counts from its line to the end of its procedure, or of the main module's code. Each `SUB` and
+`FUNCTION` starts with the `DEFtype` statements in force at its first line, which is why RBASIC keeps a `DEFINT A-Z`
+written before a procedure with it. The type of a `FUNCTION` without a suffix follows the same rule; that of a
+`DEF FN` function without a suffix is the type of the letter F.
+.example
+DEFINT I-N
+DEFSTR S
+DEFDBL X
+i = 7.6
+s = "seven"
+x = 1 / 3
+y = 1 / 3
+PRINT i; s; x; y
+.output
+ 8 seven .3333333333333333  .3333333
+.see DIM, TYPES, INTEGER, LONG, SINGLE, DOUBLE, STRING
+
+.topic INTEGER
+.title INTEGER Keyword
+.kind keyword
+.group Variables and types
+.summary
+INTEGER is the type of whole numbers from -32768 to 32767, kept in two bytes.
+.description
+`AS INTEGER` declares an INTEGER in {DIM}, {TYPE}, a procedure's parameters and the other declarations; the `%`
+suffix and {DEFINT} give the type too. INTEGER arithmetic is the fastest. A value stored in an INTEGER is rounded to
+the nearest whole number, halves to the even one (2.5 to 2, 3.5 to 4), and one outside its range is an Overflow; so
+is a sum or a product of two INTEGERs outside it, as in `30000 + 30000`. See {Data Types|TYPES}.
+.see TYPES, LONG, DEFINT, CINT, AS
+
+.topic LONG
+.title LONG Keyword
+.kind keyword
+.group Variables and types
+.summary
+LONG is the type of whole numbers from -2147483648 to 2147483647, kept in four bytes.
+.description
+`AS LONG` declares a LONG in {DIM}, {TYPE}, a procedure's parameters and the other declarations; the `&` suffix and
+{DEFLNG} give the type too. A value stored in a LONG is rounded to the nearest whole number, halves to the even one,
+and one outside its range is an Overflow. An INTEGER and a LONG together are computed as LONGs. See
+{Data Types|TYPES}.
+.see TYPES, INTEGER, DEFINT, CLNG, AS
+
+.topic SINGLE
+.title SINGLE Keyword
+.kind keyword
+.group Variables and types
+.summary
+SINGLE is the type of numbers with a fraction, kept in four bytes with about 7 significant digits.
+.description
+`AS SINGLE` declares a SINGLE in {DIM}, {TYPE}, a procedure's parameters and the other declarations; the `!` suffix
+and {DEFSNG} give the type too, and a name with neither a suffix nor a `DEFtype` is a SINGLE. A SINGLE goes from about
+1.4E-45 to 3.402823E+38 in size, either sign, and prints with up to 7 digits. Within an expression RBASIC keeps the
+digits a SINGLE's calculation has and rounds them to a SINGLE when it stores, prints or converts the result, as
+QBasic did. See {Data Types|TYPES}.
+.see TYPES, DOUBLE, DEFINT, CSNG, AS
+
+.topic DOUBLE
+.title DOUBLE Keyword
+.kind keyword
+.group Variables and types
+.summary
+DOUBLE is the type of numbers with a fraction, kept in eight bytes with about 16 significant digits.
+.description
+`AS DOUBLE` declares a DOUBLE in {DIM}, {TYPE}, a procedure's parameters and the other declarations; the `#` suffix
+and {DEFDBL} give the type too. A DOUBLE goes from about 4.9D-324 to 1.797693134862316D+308 in size, either sign,
+and prints with up to 16 digits. A number written with `D` in its exponent, or with more than 7 digits, is a DOUBLE.
+See {Data Types|TYPES}.
+.see TYPES, SINGLE, DEFINT, CDBL, AS
+
+.topic STRING
+.title STRING Keyword
+.kind keyword
+.group Variables and types
+.summary
+STRING is the type of text: a string of 0 to 32,767 characters, or of a fixed length.
+.description
+`AS STRING` declares a string whose length changes with what is assigned to it, in {DIM} and the other declarations
+and in a procedure's parameters; the `$` suffix and {DEFSTR} give the type too. `AS STRING * length` declares a
+string of a fixed length, from 1 to 32,767: what is assigned to it is cut to that length or filled with blanks after
+it, and until then it holds zero bytes, `CHR$(0)`. The strings of a {TYPE} must be of a fixed length.
+
+{STRING$} is the function that makes a string of one character repeated. See {Data Types|TYPES}.
+.see TYPES, DEFINT, STRING$, LSET, AS
