@@ -30,6 +30,7 @@ endfunction()
 
 add_subdirectory(access)
 add_subdirectory(acpi)
+add_subdirectory(ahci)
 add_subdirectory(ansi)
 add_subdirectory(audio)
 add_subdirectory(backup)
