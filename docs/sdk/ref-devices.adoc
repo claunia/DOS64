@@ -16,12 +16,14 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 //
-// The SDK's book: the reference's device functions, DOS64's calls of group 06h: IOCTL, and joysticks and gamepads.
+// The SDK's book: the reference's device functions, DOS64's calls of group 06h: IOCTL, joysticks and gamepads, and
+// Bluetooth.
 
 == Device Functions
 
 These functions are DOS64's calls of group 06h. The first asks devices and drives what DOS's IOCTL asked them, and its
-functions are in `<ioctl.h>`, which a program may include by itself. The others read joysticks and gamepads.
+functions are in `<ioctl.h>`, which a program may include by itself. The others read joysticks and gamepads, and find
+Bluetooth devices.
 
 DOS64 numbers each joystick and gamepad from 0, in the order they were plugged in; one that is unplugged leaves its
 number to the next. Its drivers take USB joysticks and gamepads of the HID class, and wired Xbox 360, Xbox One and Xbox
@@ -29,6 +31,11 @@ Series controllers. A device has up to `DOS64_JOYSTICK_AXES` (8) axes, `DOS64_JO
 `DOS64_JOYSTICK_BUTTONS` (32) buttons. Each axis comes as the device reports it, and calibrated: from -32767 at its
 least, which is left, up, or a trigger let go, to 32767 at its most, and 0 at its centre. The calibration belongs to a
 kind of device, known by its vendor and product: the JOYSTICK program sets it, and keeps it for each start.
+
+DOS64 numbers each Bluetooth controller from 0 too, in the order they were plugged in: a computer's built-in controller
+or a USB dongle. A controller starts on, and is turned off and on again with `dos64_bluetooth_power`. A scan finds the
+devices around it, those of classic Bluetooth (BR/EDR), which answer an inquiry, and those of Bluetooth Low Energy
+(LE), which advertise, with their names, what they are and how strong their signal is.
 
 [.function]
 === dos64_ioctl
@@ -286,6 +293,222 @@ Errors::
 
 See Also::
 `dos64_joystick_get_calibration`, `dos64_joystick_get_info`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_bluetooth_controller_info
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64.h>
+int64_t dos64_bluetooth_controller_info(unsigned index,
+            dos64_bluetooth_controller *info);
+----
+
+Description::
++
+--
+The `dos64_bluetooth_controller_info` function describes Bluetooth controller `index` in the
+`dos64_bluetooth_controller` at `info`, whose `size` the program sets first:
+
+`id`::: A number of its own, which no other controller plugged in has until DOS64 restarts: a program tells by it that
+a controller was unplugged and another one took its index.
+
+`address`::: Its address, its most significant byte first, as it is written: 00:11:22:33:44:55 is `{0x00, 0x11,
+0x22, 0x33, 0x44, 0x55}`.
+
+`state`::: `DOS64_BLUETOOTH_ON` while it works, `DOS64_BLUETOOTH_OFF` once turned off, `DOS64_BLUETOOTH_STARTING`
+while it is reset and set up, and `DOS64_BLUETOOTH_FAILED` when it did not answer as it was.
+
+`flags`::: `DOS64_BLUETOOTH_BREDR` when it has classic Bluetooth, `DOS64_BLUETOOTH_LE` when it has Low Energy, and
+`DOS64_BLUETOOTH_SCANNING` while it scans.
+
+`hci_version`, `hci_revision`, `lmp_version`, `lmp_subversion`::: The version of the Bluetooth Core Specification it
+implements, numbered as the specification numbers it: 6 for 4.0, 9 for 5.0, 13 for 5.4; its link manager's; and their
+revisions, which its manufacturer gives.
+
+`manufacturer`::: Its manufacturer, by the Bluetooth SIG's company identifier: 2 for Intel, 10 for CSR, 15 for
+Broadcom, 93 for Realtek.
+
+`vendor`, `product`::: USB's identifiers of the device it is.
+
+`features`::: Its LMP features, eight bytes, as the specification sets them out.
+
+`name`, `device`::: DOS64's name for it, `hci0` for the first, and the USB device it is, as the kernel's log names it.
+--
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_NO_MORE_FILES` past the last controller, `DOS64_E_INVALID_DATA` for a `size` too small, and
+`DOS64_E_BAD_POINTER`.
+
+See Also::
+`dos64_bluetooth_power`, `dos64_bluetooth_scan`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_bluetooth_power
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64.h>
+int64_t dos64_bluetooth_power(unsigned index, int on);
+----
+
+Description::
++
+--
+The `dos64_bluetooth_power` function turns Bluetooth controller `index` on when `on` is not 0, and off when it is 0, and
+returns once it is done. Turning it on resets it and sets it up again, as when it was plugged in, and forgets the
+devices it heard; turning it off resets it and leaves it so: it scans for nothing, takes no connection, and no other
+device finds it. A controller that is on is set up again all the same.
+--
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_NO_MORE_FILES` past the last controller, and `DOS64_E_NOT_READY` when the controller does not answer.
+
+See Also::
+`dos64_bluetooth_controller_info`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_bluetooth_scan
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64.h>
+int64_t dos64_bluetooth_scan(unsigned index, unsigned seconds);
+----
+
+Description::
++
+--
+The `dos64_bluetooth_scan` function starts a scan of about `seconds` seconds with Bluetooth controller `index`, and
+returns at once; `dos64_bluetooth_scanning` tells when it ends, and `dos64_bluetooth_devices` lists what it found,
+during the scan and after it. 0 seconds are `DOS64_BLUETOOTH_SCAN_SECONDS` (10), and a scan is
+`DOS64_BLUETOOTH_SCAN_SECONDS_MAX` (60) seconds long at most.
+
+The scan looks for classic Bluetooth's devices first, those that can be discovered, for the time asked; then for Low
+Energy's, which advertise, for the time asked again; then it asks the names of the classic devices that did not give
+theirs, which takes a few seconds more for each one. A controller that has only one of the two looks only for its
+devices. A scan that is going on goes on, and the call starts no other.
+--
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_NO_MORE_FILES` past the last controller, and `DOS64_E_NOT_READY` while the controller is off or starts.
+
+See Also::
+`dos64_bluetooth_scanning`, `dos64_bluetooth_devices`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_bluetooth_scanning
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64.h>
+int64_t dos64_bluetooth_scanning(unsigned index);
+----
+
+Description::
++
+--
+The `dos64_bluetooth_scanning` function tells whether Bluetooth controller `index` scans.
+--
+
+Returns::
+1 while the controller scans, 0 when it does not.
+
+Errors::
+`DOS64_E_NO_MORE_FILES` past the last controller.
+
+See Also::
+`dos64_bluetooth_scan`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_bluetooth_devices
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64.h>
+int64_t dos64_bluetooth_devices(unsigned index,
+            dos64_bluetooth_device *devices, size_t count);
+----
+
+Description::
++
+--
+The `dos64_bluetooth_devices` function writes the devices Bluetooth controller `index` heard since it was turned on,
+the strongest signal first, to the `count` `dos64_bluetooth_device` structures at `devices`. The controller keeps
+`DOS64_BLUETOOTH_DEVICES_MAX` (64); where it hears more, it forgets those it heard longest ago. Each has:
+
+`address`::: Its address, its most significant byte first, as `dos64_bluetooth_controller_info` gives the
+controller's. A device that is both classic and Low Energy, and advertises with its own address, is one device.
+
+`flags`::: `DOS64_BLUETOOTH_DEVICE_BREDR` when it answered an inquiry, `DOS64_BLUETOOTH_DEVICE_LE` when it advertised,
+and `DOS64_BLUETOOTH_DEVICE_RANDOM` when its address is a random one, which many Low Energy devices change every few
+minutes; `DOS64_BLUETOOTH_DEVICE_NAME` when it gave a name, and `DOS64_BLUETOOTH_DEVICE_FULL_NAME` when that name is
+whole, not shortened; `DOS64_BLUETOOTH_DEVICE_CLASS` and `DOS64_BLUETOOTH_DEVICE_APPEARANCE` when it told its class of
+device or its appearance; `DOS64_BLUETOOTH_DEVICE_CONNECTABLE` when it takes connections over Low Energy.
+
+`name`::: Its name, in UTF-8 and ending with a NUL, at most `DOS64_BLUETOOTH_NAME_MAX` (64) bytes of it, cut at a
+character's end; empty when it gave none.
+
+`kind`::: What it is, from its class of device or its appearance: `DOS64_BLUETOOTH_KIND_COMPUTER`, `_PHONE`,
+`_HEADSET`, `_SPEAKER`, `_KEYBOARD`, `_MOUSE`, `_COMBO` (a keyboard with a pointing device), `_GAMEPAD`, `_TABLET`,
+`_REMOTE`, `_INPUT`, `_DISPLAY`, `_WATCH`, `_PRINTER`, `_NETWORK`, `_HEALTH`, `_TOY`, `_TAG` and `_OTHER`;
+`DOS64_BLUETOOTH_KIND_UNKNOWN` when it told neither.
+
+`device_class`, `appearance`::: Its class of device, 24 bits, and its appearance, as it told them.
+
+`signal`::: The strength of its signal when it was last heard, in dBm, from about -100 for a far one to about -30 for
+one beside the computer; `DOS64_BLUETOOTH_NO_SIGNAL` when the controller did not tell it.
+
+`age`::: The seconds since it was last heard.
+--
+
+Returns::
+How many devices the controller keeps, of which the first `count` are written.
+
+Errors::
+`DOS64_E_NO_MORE_FILES` past the last controller, and `DOS64_E_BAD_POINTER`.
+
+See Also::
+`dos64_bluetooth_scan`, `dos64_bluetooth_controller_info`
 
 Systems::
 DOS64

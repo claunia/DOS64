@@ -595,6 +595,18 @@ extern "C"
     /** Sets the calibration of every joystick of the calibration's vendor and product, until DOS64 restarts. */
     int64_t dos64_joystick_set_calibration(const dos64_joystick_calibration *calibration);
 
+    /// Bluetooth (D358): the controllers, each from index 0; DOS64_E_NO_MORE_FILES past the last.
+    /** Describes Bluetooth controller @p index. */
+    int64_t dos64_bluetooth_controller_info(unsigned index, dos64_bluetooth_controller *info);
+    /** Turns Bluetooth controller @p index on, @p on not 0, or off, and returns once it is done. */
+    int64_t dos64_bluetooth_power(unsigned index, int on);
+    /** Starts a scan of about @p seconds (0 for the default) with Bluetooth controller @p index; returns at once. */
+    int64_t dos64_bluetooth_scan(unsigned index, unsigned seconds);
+    /** 1 while Bluetooth controller @p index scans, 0 when it does not. */
+    int64_t dos64_bluetooth_scanning(unsigned index);
+    /** The devices Bluetooth controller @p index heard, the strongest first: how many there are. */
+    int64_t dos64_bluetooth_devices(unsigned index, dos64_bluetooth_device *devices, size_t count);
+
     /// Sockets (D130): a negated DOS64_E_* code on failure, as every call.
     int64_t dos64_socket(int type);
     int64_t dos64_connect(int64_t socket, uint32_t address, uint16_t port);

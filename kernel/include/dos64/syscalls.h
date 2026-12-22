@@ -736,6 +736,121 @@ extern "C"
         uint64_t time;  ///< Milliseconds since DOS64 started.
     } dos64_pen;
 
+    // Group 0x06, functions 0x60 to 0x6F: Bluetooth (D358). Controllers, USB's built-in ones and dongles, are numbered
+    // from 0 in the order they were plugged in; one unplugged leaves its number to the next. Each starts on, and a scan
+    // finds the devices around it, BR/EDR's and LE's: their addresses, names, kinds and signals.
+
+/** (index from 0, dos64_bluetooth_controller *): what controller @p index is; DOS64_E_NO_MORE_FILES past the last. */
+#define DOS64_SYS_BLUETOOTH_CONTROLLER 0x0660
+
+/**
+ * (index from 0, 1 for on or 0 for off): turns the controller on, resetting it and setting it up again, or off,
+ * resetting it and leaving it so: off, it scans for nothing, takes no connection and is not seen. Returns once it is
+ * done: 0, DOS64_E_NO_MORE_FILES past the last, DOS64_E_NOT_READY when the controller does not answer.
+ */
+#define DOS64_SYS_BLUETOOTH_POWER 0x0661
+
+/**
+ * (index from 0, seconds): starts a scan of about @p seconds, DOS64_BLUETOOTH_SCAN_SECONDS for 0, at most
+ * DOS64_BLUETOOTH_SCAN_SECONDS_MAX, and returns at once: BR/EDR's inquiry, then LE's active scanning, each for the
+ * time asked, then the names of the BR/EDR devices that did not give theirs. The devices heard are kept and
+ * DOS64_SYS_BLUETOOTH_DEVICES lists them, during the scan and after it. A scan that is going on goes on.
+ * DOS64_E_NOT_READY while the controller is off; DOS64_E_NO_MORE_FILES past the last.
+ */
+#define DOS64_SYS_BLUETOOTH_SCAN 0x0662
+
+/** (index from 0): 1 while the controller scans, 0 when it does not; DOS64_E_NO_MORE_FILES past the last. */
+#define DOS64_SYS_BLUETOOTH_SCANNING 0x0663
+
+/**
+ * (index from 0, dos64_bluetooth_device *, count): the devices the controller heard since it was turned on, the
+ * strongest first: how many there are, DOS64_BLUETOOTH_DEVICES_MAX at most, of which the first @p count are written.
+ * DOS64_E_NO_MORE_FILES past the last.
+ */
+#define DOS64_SYS_BLUETOOTH_DEVICES 0x0664
+
+#define DOS64_BLUETOOTH_SCAN_SECONDS     10   ///< A scan's length when none is asked for.
+#define DOS64_BLUETOOTH_SCAN_SECONDS_MAX 60   ///< The longest scan.
+#define DOS64_BLUETOOTH_DEVICES_MAX      64   ///< Devices a controller keeps: where more are heard, the oldest go.
+#define DOS64_BLUETOOTH_NAME_MAX         64   ///< Bytes of a device's name kept, UTF-8, with no NUL.
+#define DOS64_BLUETOOTH_NO_SIGNAL        127  ///< A signal not told, in dos64_bluetooth_device's signal.
+
+/// A controller's state, in dos64_bluetooth_controller's state.
+#define DOS64_BLUETOOTH_OFF      0  ///< Turned off.
+#define DOS64_BLUETOOTH_STARTING 1  ///< Being reset and set up.
+#define DOS64_BLUETOOTH_ON       2  ///< Working.
+#define DOS64_BLUETOOTH_FAILED   3  ///< It did not answer as it was set up.
+
+/// What a controller has, in dos64_bluetooth_controller's flags.
+#define DOS64_BLUETOOTH_BREDR    0x01  ///< BR/EDR, classic Bluetooth.
+#define DOS64_BLUETOOTH_LE       0x02  ///< Low Energy.
+#define DOS64_BLUETOOTH_SCANNING 0x04  ///< It scans.
+
+    /** A Bluetooth controller: DOS64_SYS_BLUETOOTH_CONTROLLER. */
+    typedef struct
+    {
+        uint32_t size;         ///< Of this structure, set by the caller.
+        uint32_t id;           ///< Each controller plugged in has its own, until DOS64 restarts.
+        uint8_t  address[6];   ///< Its address, its most significant byte first, as it is written.
+        uint8_t  state;        ///< DOS64_BLUETOOTH_OFF, _STARTING, _ON or _FAILED.
+        uint8_t  flags;        ///< DOS64_BLUETOOTH_BREDR, _LE and _SCANNING.
+        uint8_t  hci_version;  ///< The Core Specification's version it implements: 6 for 4.0, 9 for 5.0, 13 for 5.4.
+        uint8_t  lmp_version;  ///< Its link manager's, numbered as hci_version.
+        uint16_t hci_revision;
+        uint16_t lmp_subversion;
+        uint16_t manufacturer;     ///< The Bluetooth SIG's company identifier: 2 Intel, 10 CSR, 93 Realtek...
+        uint16_t vendor, product;  ///< USB's IDs.
+        uint8_t  features[8];      ///< Its LMP features, as the controller gives them.
+        char     name[16];         ///< The kernel's name for it: hci0, hci1...
+        char     device[24];       ///< The USB device it is, as the kernel's log names it.
+    } dos64_bluetooth_controller;
+
+/// What a device is, in dos64_bluetooth_device's kind: from its class of device or its appearance.
+#define DOS64_BLUETOOTH_KIND_UNKNOWN  0
+#define DOS64_BLUETOOTH_KIND_COMPUTER 1
+#define DOS64_BLUETOOTH_KIND_PHONE    2
+#define DOS64_BLUETOOTH_KIND_HEADSET  3  ///< A headset, headphones or earbuds.
+#define DOS64_BLUETOOTH_KIND_SPEAKER  4  ///< A loudspeaker, or another audio device: hi-fi, car audio...
+#define DOS64_BLUETOOTH_KIND_KEYBOARD 5
+#define DOS64_BLUETOOTH_KIND_MOUSE    6   ///< A mouse, a trackball or a touchpad.
+#define DOS64_BLUETOOTH_KIND_COMBO    7   ///< A keyboard with a pointing device.
+#define DOS64_BLUETOOTH_KIND_GAMEPAD  8   ///< A gamepad or a joystick.
+#define DOS64_BLUETOOTH_KIND_TABLET   9   ///< A graphics tablet, or a pen.
+#define DOS64_BLUETOOTH_KIND_REMOTE   10  ///< A remote control.
+#define DOS64_BLUETOOTH_KIND_INPUT    11  ///< Another input device.
+#define DOS64_BLUETOOTH_KIND_DISPLAY  12  ///< A television, a monitor, a projector, a video device.
+#define DOS64_BLUETOOTH_KIND_WATCH    13  ///< A watch, or another wearable.
+#define DOS64_BLUETOOTH_KIND_PRINTER  14  ///< A printer, a scanner, a camera.
+#define DOS64_BLUETOOTH_KIND_NETWORK  15  ///< A network access point.
+#define DOS64_BLUETOOTH_KIND_HEALTH   16  ///< A health or fitness sensor.
+#define DOS64_BLUETOOTH_KIND_TOY      17
+#define DOS64_BLUETOOTH_KIND_TAG      18  ///< A tag or a beacon.
+#define DOS64_BLUETOOTH_KIND_OTHER    19  ///< Something else the device told.
+
+/// What is known of a device, in dos64_bluetooth_device's flags.
+#define DOS64_BLUETOOTH_DEVICE_BREDR       0x0001  ///< Heard over BR/EDR, through an inquiry.
+#define DOS64_BLUETOOTH_DEVICE_LE          0x0002  ///< Heard over LE, advertising.
+#define DOS64_BLUETOOTH_DEVICE_RANDOM      0x0004  ///< Its LE address is a random one, not its public address.
+#define DOS64_BLUETOOTH_DEVICE_NAME        0x0008  ///< It told a name, which may be shortened.
+#define DOS64_BLUETOOTH_DEVICE_FULL_NAME   0x0010  ///< The name is its whole name.
+#define DOS64_BLUETOOTH_DEVICE_CLASS       0x0020  ///< It told its class of device.
+#define DOS64_BLUETOOTH_DEVICE_APPEARANCE  0x0040  ///< It told its appearance.
+#define DOS64_BLUETOOTH_DEVICE_CONNECTABLE 0x0080  ///< It takes connections over LE.
+
+    /** A device a controller heard: DOS64_SYS_BLUETOOTH_DEVICES. */
+    typedef struct
+    {
+        uint8_t  address[6];    ///< Its most significant byte first, as it is written.
+        uint8_t  kind;          ///< DOS64_BLUETOOTH_KIND_*.
+        int8_t   signal;        ///< The last signal heard, in dBm; DOS64_BLUETOOTH_NO_SIGNAL when none was told.
+        uint16_t flags;         ///< DOS64_BLUETOOTH_DEVICE_*.
+        uint16_t appearance;    ///< LE's appearance, with DOS64_BLUETOOTH_DEVICE_APPEARANCE.
+        uint32_t device_class;  ///< BR/EDR's 24-bit class of device, with DOS64_BLUETOOTH_DEVICE_CLASS.
+        uint32_t age;           ///< Seconds since it was last heard.
+        char     name[DOS64_BLUETOOTH_NAME_MAX + 1];  ///< UTF-8, ending with a NUL; empty when it told none.
+        uint8_t  reserved[3];
+    } dos64_bluetooth_device;
+
     // Group 0x07: drives.
 
 #define DOS64_SYS_GET_DRIVE  0x0700  ///< (): the current drive, 0 for A:.

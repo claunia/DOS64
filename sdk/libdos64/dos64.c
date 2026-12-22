@@ -833,6 +833,21 @@ int64_t dos64_joystick_get_calibration(unsigned index, dos64_joystick_calibratio
 int64_t dos64_joystick_set_calibration(const dos64_joystick_calibration *calibration)
 { return dos64_syscall(DOS64_SYS_JOYSTICK_SET_CALIBRATION, (uint64_t)calibration, 0, 0, 0, 0, 0); }
 
+int64_t dos64_bluetooth_controller_info(unsigned index, dos64_bluetooth_controller *info)
+{ return dos64_syscall(DOS64_SYS_BLUETOOTH_CONTROLLER, index, (uint64_t)info, 0, 0, 0, 0); }
+
+int64_t dos64_bluetooth_power(unsigned index, int on)
+{ return dos64_syscall(DOS64_SYS_BLUETOOTH_POWER, index, on ? 1 : 0, 0, 0, 0, 0); }
+
+int64_t dos64_bluetooth_scan(unsigned index, unsigned seconds)
+{ return dos64_syscall(DOS64_SYS_BLUETOOTH_SCAN, index, seconds, 0, 0, 0, 0); }
+
+int64_t dos64_bluetooth_scanning(unsigned index)
+{ return dos64_syscall(DOS64_SYS_BLUETOOTH_SCANNING, index, 0, 0, 0, 0, 0); }
+
+int64_t dos64_bluetooth_devices(unsigned index, dos64_bluetooth_device *devices, size_t count)
+{ return dos64_syscall(DOS64_SYS_BLUETOOTH_DEVICES, index, (uint64_t)devices, count, 0, 0, 0); }
+
 int64_t dos64_socket(int type) { return dos64_syscall(DOS64_SYS_NET_SOCKET, (uint64_t)type, 0, 0, 0, 0, 0); }
 
 int64_t dos64_connect(int64_t socket, uint32_t address, uint16_t port)
