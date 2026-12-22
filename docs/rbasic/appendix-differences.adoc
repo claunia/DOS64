@@ -16,61 +16,114 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 //
-// RBASIC's manual: every deliberate difference from QBasic 1.1, from the decisions D318 to D329 (D334 for the list).
+// Made by tools/rbasic/mkrbhelp.py from the language reference's source, apps/rbasic/ref, which RBASIC's
+// help is made from too: change the topics there and run it with --adoc docs/rbasic, not this file.
 
 [appendix]
 [[differences]]
 == How RBASIC Differs from QBasic 1.1
 
-RBASIC does what QBasic 1.1 does, as it was measured doing it. This appendix lists where it does not, each time on
-purpose: what RBASIC adds, what DOS64 does otherwise than MS-DOS, and the faults of QBasic it does not copy.
+RBASIC runs QBasic 1.1's programs as QBasic runs them: its language, its numbers, its screens, its files and its sound
+were measured on QBasic 1.1 and compared, program by program. Where RBASIC differs, it does so on purpose, for one of
+three reasons: RBASIC does more than QBasic did, DOS64 is not the PC QBasic ran on, or a fault of QBasic's is not worth
+copying. Every such difference is listed here.
 
 === What RBASIC Adds
 
-* *Syntax colouring.* The editor colours each part of a line, with colours chosen in the Display dialog box; QBasic
-showed a program in one colour. `/B`, `/NOHI` and the dialog box turn it off.
-* *A compiler.* Make EXE File, in the Run menu, makes a program into a DOS64 executable, which QBasic could not do;
-QuickBASIC could.
-* *`COMMAND$`* gives the program's command line, as in QuickBASIC; in QBasic 1.1 it was `Advanced feature
-unavailable`.
-* *Long file names.* `OPEN`, `KILL`, `NAME`, `FILES` and the other statements of files take DOS64's long names, which
-QBasic refused.
-* *`/EDITOR`* starts EDIT, the DOS64 Editor, a program of its own, where QBasic's `/EDITOR` was QBasic itself as an
-editor.
+A compiler::
+Make EXE File, on the Run menu, and `+RBASIC /EXE+` at the prompt make a program into a DOS64 executable that runs
+without RBASIC, as QuickBASIC's compiler did; QBasic had none. QuickBASIC's `+/D+` makes the compiled program check for
+overflow and subscripts out of range. The executable is the program's author's: the part of RBASIC it holds asks nothing
+of it, so it may be given away or sold on any terms.
+
+Syntax colouring::
+The editor colours each part of a line by what it is: keywords, types, functions, numbers, strings, comments,
+metacommands, labels, and a line with an error, each in a colour of its own, which Options, Display sets; QBasic showed
+a program in one colour. The switches `+/B+` and `+/NOHI+`, and a check box of that dialog box, turn the colours off.
+
+<<rb-command-dollar,COMMAND$>>::
+It gives the command line the program was started with, in capitals, as in QuickBASIC; QBasic 1.1 had no such function,
+and stopped with "Advanced feature unavailable".
+
+Long file names::
+File names longer than DOS's eight and three characters go to DOS64 as they are, which takes them, in <<rb-open,OPEN>>,
+<<rb-kill,KILL>>, <<rb-name,NAME>>, <<rb-files,FILES>> and the other statements of files. QBasic refused them.
+
+`+/EDITOR+`::
+`+RBASIC /EDITOR+` starts EDIT, the DOS64 Editor, a program of its own, where MS-DOS's EDIT was QBasic in another mode.
+
+The help's index::
+It lists the keywords as links, which Tab, Enter and a first letter reach as in any topic; QBasic's listed them as words
+for F1 to look up.
+
+The example::
+RBASIC comes with an example program of its own, TANKS.BAS, an artillery duel, in place of those that came with QBasic,
+such as GORILLA.BAS and NIBBLES.BAS.
 
 === Where DOS64 Differs from MS-DOS
 
-* *The environment* is the program's own and does not fill up: `ENVIRON` gives no `Out of memory`, where QBasic's
-small copy of it filled at once.
-* *Characters* are drawn with the code page's font that DOS64 uses, rather than the VGA's own: the same as QBasic's
-in code page 437.
-* *Memory addresses.* `VARPTR`, `VARSEG` and `SADD` give addresses of QBasic's kind, in its data segment and in
-segments of their own for arrays, and `PEEK` and `POKE` there reach the variables; but they are not the very
-addresses QBasic gave, which depended on QBasic's own tables.
-* *The hardware* is a model of a PC of QBasic's time, kept within RBASIC: `PEEK`, `POKE`, `INP`, `OUT`, `WAIT` and the
-machine code of `CALL ABSOLUTE` reach it, not DOS64's real memory and ports. `CALL ABSOLUTE` runs 8086 and 80186
-code, and the interrupts of the video BIOS, the keyboard, the clock, DOS's console and the mouse driver; it gives
-`Advanced feature unavailable` for the instructions of the 80386 and of the 8087, for other interrupts, and for a
-routine that tries to end the program.
-* *Joysticks.* Without a joystick, `STICK` and `STRIG` give 0. QBasic gave whatever its machine's BIOS left behind.
-* *User-defined keys.* `KEY 15` to `25` compare a key's scan code and kbd:[Shift], kbd:[Ctrl] and kbd:[Alt], but not
-the state of the lock keys, nor whether the key is one of the extended keyboard's; and `ON KEY(11)` to `14` trap the
-grey arrow keys as well as the keypad's.
-* *Files* that a program opens are not open in the programs `SHELL` runs.
+Arithmetic::
+Numbers are worked out in IEEE 754's double precision, with 53 bits, where QBasic used the 8087's registers, with 64,
+within an expression. A SINGLE behaves as in QBasic, computed wide within an expression and rounded where QBasic rounded
+it, so that comparisons and printed results match; but the last digit of a long DOUBLE calculation may differ by one
+unit.
+
+The hardware::
+DOS64 is a 64-bit system whose programs have no real-mode memory nor ports. <<rb-peek,PEEK>>, <<rb-poke,POKE>>,
+<<rb-def-seg,DEF SEG>>, <<rb-inp,INP>>, <<rb-out,OUT>>, <<rb-wait,WAIT>>, <<rb-bload,BLOAD>>, <<rb-bsave,BSAVE>> and the
+machine code of <<rb-call-absolute,CALL ABSOLUTE>> reach a model of the PC of QBasic's time, kept within RBASIC: the
+BIOS's data, the screens' memory as a VGA holds it, the VGA's registers, the timer, the speaker, the keyboard's and the
+joystick's ports. They give back what QBasic's machine gave, and what a program writes there shows on DOS64's screen.
+
+Memory addresses::
+<<rb-varptr,VARPTR>>, <<rb-varptr,VARSEG>> and <<rb-sadd,SADD>> give addresses of QBasic's kind, in its data segment and
+in segments of their own for arrays, and <<rb-peek,PEEK>> and <<rb-poke,POKE>> there reach the variables; but they are
+not the very addresses QBasic gave, which depended on QBasic's own tables.
+
+Machine code::
+<<rb-call-absolute,CALL ABSOLUTE>> runs 8086 and 80186 code in a processor of RBASIC's own, with the interrupts of the
+video BIOS, the keyboard, the clock, DOS's console and the mouse driver that QBasic programs call. It gives "Advanced
+feature unavailable" for the instructions of the 80386 and of the 8087, for other interrupts, and for a routine that
+tries to end the program.
+
+Memory left::
+<<rb-fre,FRE>>`+(-1)+` counts down the room for arrays from what a program had in QBasic, by the bytes of the arrays
+that exist in QBasic's layout, and <<rb-fre,FRE>>`+(-2)+` always gives 1048, what QBasic gave at any depth of calls:
+RBASIC's procedures do not take QBasic's small stack.
+
+Strings::
+The strings' space is larger than QBasic's, so "Out of string space" comes later; a string still holds at most 32,767
+characters, as in QBasic. A string whose length a program shortened with <<rb-poke,POKE>> gives no "String space
+corrupt" when RBASIC ends, as it did when QBasic ended.
+
+The environment::
+The program's environment, which <<rb-environ,ENVIRON>> changes and the commands <<rb-shell,SHELL>> runs get, is the
+program's own and does not fill up: QBasic's small copy of it filled at once and gave "Out of memory".
+
+Characters::
+The characters of the screen in its graphics modes are drawn with the code page's font that DOS64 uses, rather than the
+VGA's own: the same as QBasic's in code page 437.
+
+Joysticks::
+Without a joystick, <<rb-stick,STICK>> and <<rb-strig,STRIG>> give 0. QBasic gave whatever its machine's BIOS left
+behind.
+
+User-defined keys::
+<<rb-key,KEY>> 15 to 25 compare a key's scan code and Shift, Ctrl and Alt, but not the state of the lock keys, nor
+whether the key is one of the extended keyboard's, which DOS64's keyboard does not tell; and `+ON KEY(11)+`
+to `+ON KEY(14)+` trap the grey arrow keys as well as the keypad's.
+
+Files::
+Files that a program opens are not open in the programs <<rb-shell,SHELL>> runs.
 
 === QBasic's Faults Not Copied
 
-* `-32768 \ -1`, of `INTEGER`s, stopped QBasic with a processor fault; RBASIC gives `Overflow`, and `-32768 MOD -1`
-is 0.
-* `PRINT USING` of a number far too wide for its field gave QBasic a wrong exponent: `PRINT USING "##"; 1234567.5`
-printed `% 1D+05`. RBASIC prints `% 1D+06`.
-* `PRINT USING` of an infinity or a NaN, which only `CVS` and `CVD` make, printed garbled digits in QBasic; RBASIC
-prints `1.#INF` and its kin, as QBasic's `PRINT` did.
-* QBasic played some notes a tick shorter than their length, and notes shorter than about 20 milliseconds up to a fifth
-shorter. RBASIC gives every note its length on QBasic's music clock.
-
-=== Arithmetic
-
-QBasic computed in the 8087's registers, with 64 bits of precision, and RBASIC computes in IEEE 754's double precision,
-with 53. A `SINGLE` behaves as in QBasic, computed wide within an expression and rounded where QBasic rounded it, but
-the last digit of a long `DOUBLE` calculation may differ by one unit.
+* `+-32768 \ -1+`, of INTEGERs, stopped QBasic with a fault of the processor, which went on at the wrong place. RBASIC
+gives "Overflow", and `+-32768 MOD -1+` is 0.
+* <<rb-print-using,PRINT USING>> of a number far too wide for its field gave QBasic a wrong
+exponent: `+PRINT USING "##"; 1234567.5+` printed ``% 1D{plus}05``. RBASIC prints ``% 1D{plus}06``.
+* <<rb-print-using,PRINT USING>> of an infinity or a NaN, which only <<rb-cvi,CVS>> and <<rb-cvi,CVD>> make, printed
+garbled digits in QBasic; RBASIC prints `+1.#INF+`, `+1.#NAN+` or `+-1.#IND+`, as QBasic's <<rb-print,PRINT>> did.
+* QBasic played notes shorter than about 20 milliseconds up to a fifth shorter than written, and some notes a tick
+short. RBASIC gives every note the length <<rb-play,PLAY>>'s tempo and length make it, on QBasic's music clock, so that
+music lasts as long as in QBasic: 3% longer than the tempo says.
