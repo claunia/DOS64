@@ -1803,9 +1803,11 @@ the isochronous transfers that sound needs.
 - [x] USB isochronous transfers on xHCI, EHCI, OHCI and UHCI, which every host driver refuses today: a stream of
       transfers queued ahead, one each (micro)frame, with their lengths and status given back; the USB audio driver
       and M28's headset microphones need them (D347)
-- [ ] EHCI's isochronous transfers on a machine: its iTDs with a high speed USB audio device, and its siTDs with a full
-      speed one behind a USB 2 hub, on real hardware, as QEMU's EHCI runs no siTDs and QEMU has no high speed
-      isochronous device; and USBAUDIO.SYS's recording, UAC 2 and feedback with real headsets and microphones
+- [ ] EHCI's siTDs with a full speed isochronous device behind a USB 2 hub, on a real EHCI controller, as QEMU's EHCI
+      runs no siTDs; and USBAUDIO.SYS's UAC 2 and feedback with real devices. Proven: EHCI's iTDs, with a real high
+      speed device passed through to QEMU's EHCI (a Logitech StreamCam's microphone, UAC 1, 48 kHz stereo, 196 bytes
+      each millisecond): 5 s recorded whole, no frame lost, no gap, click or packet repeated; and USBAUDIO.SYS's
+      recording, with a real USB headset's microphone (D356, D357)
 - [ ] USB audio devices: the USB Audio Class 1 and 2 (headsets, speakers, microphones and sound cards), their playback
       and capture streams as output and input devices of the kernel's mixer (D163) at the rates and formats they
       take, their volume and mute through their feature units, plugged in and out at any time; chosen with MIXER like
