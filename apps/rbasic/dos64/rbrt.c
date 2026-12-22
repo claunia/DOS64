@@ -26,6 +26,7 @@
 
 #include "comp/crt.h"
 #include "dos64/host.h"
+#include "runtime/string.h"
 
 /** The program's section in the image in memory, or NULL when there is none. */
 static const uint8_t *find_program(size_t *size)
@@ -81,6 +82,9 @@ int main(int argc, char *argv[], char *envp[])
         printf("This program was not made by this version of RBASIC, or is damaged.\n");
         return 1;
     }
+
+    // Compiled by RBASIC /MBF: the runtime's MKS$, MKD$, CVS and CVD in Microsoft Binary Format
+    rbrt_set_mbf(img.header->flags & RBX_HF_MBF);
 
     static rbd_host host;
     rbsnd_output    sound;

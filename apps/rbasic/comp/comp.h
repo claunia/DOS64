@@ -39,6 +39,8 @@ extern "C"
         bool checks;
         /** A call of the runtime at every statement, which counts them: for tests that stop a program that loops. */
         bool count;
+        /** /MBF: the program's MKS$, MKD$, CVS and CVD use Microsoft Binary Format, as the runtime is told. */
+        bool mbf;
     } rbx_options;
 
     /**

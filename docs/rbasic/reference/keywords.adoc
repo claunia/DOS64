@@ -1756,6 +1756,8 @@ The bytes of a SINGLE or a DOUBLE are taken as they are, so a string of bytes th
 value, which RBASIC prints as `+1.#INF+`.
 +
 For the older Microsoft Binary Format of SINGLE and DOUBLE numbers, use <<rb-cvsmbf,CVSMBF>> and <<rb-cvsmbf,CVDMBF>>.
+When RBASIC is started with `+/MBF+`, CVS and CVD read that format themselves, as CVSMBF and CVDMBF do, and so do the
+programs it compiles then.
 
 Returns::
 CVI an INTEGER, CVL a LONG, CVS a SINGLE and CVD a DOUBLE.
@@ -6063,7 +6065,10 @@ for MKL$ and MKS$, 8 for MKD$. The lowest byte comes first, and a SINGLE or a DO
 +
 The number is first converted to the function's type, rounded to the nearest for MKI$ and MKL$.
 +
-For the Microsoft Binary Format of older BASICs, use <<rb-mksmbf-dollar,MKSMBF$>> and <<rb-mksmbf-dollar,MKDMBF$>>.
+For the Microsoft Binary Format of older BASICs, use <<rb-mksmbf-dollar,MKSMBF$>> and <<rb-mksmbf-dollar,MKDMBF$>>. When
+RBASIC is started with `+/MBF+`, MKS$ and MKD$ give that format themselves, as MKSMBF$ and MKDMBF$ do, and so do the
+programs it compiles then: a number larger than the format holds is then an Overflow, and one too small for it gives
+zeros.
 
 Returns::
 A string of 2, 4, 4 or 8 bytes.

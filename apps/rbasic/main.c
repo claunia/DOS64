@@ -37,6 +37,7 @@
 #include "front/program.h"
 #include "ide/ide.h"
 #include "interp/interp.h"
+#include "runtime/string.h"
 
 /** What the command line asked for. */
 typedef struct
@@ -56,7 +57,7 @@ static void usage(void)
 {
     printf("Starts Claunia's Rapid BASIC, which runs and compiles QBasic programs.\n\n"
            "RBASIC [/B] [/EDITOR] [/G] [/H] [/MBF] [/NOHI] [[/RUN] [drive:][path]filename]\n"
-           "RBASIC /EXE [/D] [drive:][path]filename\n\n"
+           "RBASIC /EXE [/D] [/MBF] [drive:][path]filename\n\n"
            "  /B        Uses a monochrome screen.\n"
            "  /EDITOR   Starts EDIT, the DOS64 Editor, instead. /ED is the same.\n"
            "  /G        Accepted, for CGA screens; it changes nothing.\n"
@@ -67,6 +68,7 @@ static void usage(void)
            "  /EXE      Compiles the program to an executable of the same name, .EXE.\n"
            "  /D        With /EXE: checks overflow and subscripts, and lets Ctrl+Break\n"
            "            stop the program anywhere.\n"
+           "            /MBF with /EXE makes the program use Microsoft's binary format.\n"
            "  filename  The program, .BAS when it has no extension.\n");
 }
 
@@ -180,7 +182,8 @@ static int run_editor(const char *self, const char *file)
 /* ---- Compiling -------------------------------------------------------------------------------------------------- */
 
 /** /EXE: the program compiled into NAME.EXE beside it, from RBRT.OVL in RBASIC\ beside RBASIC.EXE. */
-static int make_exe(const char *self, const char *path, const rbf_program *prog, const rbir_program *ir, bool checks)
+static int make_exe(const char *self, const char *path, const rbf_program *prog, const rbir_program *ir, bool checks,
+                    bool mbf)
 {
     char runtime[512], exe[512];
 
@@ -201,7 +204,7 @@ static int make_exe(const char *self, const char *path, const rbf_program *prog,
 
     strncat(exe, ".EXE", sizeof(exe) - strlen(exe) - 1);
 
-    rbx_options o = {.checks = checks};
+    rbx_options o = {.checks = checks, .mbf = mbf};
     rbx_result  r = rbx_make_exe_file(ir, prog, path + (base - exe), &o, runtime, exe);
 
     if(r != RBX_MADE)
@@ -254,7 +257,7 @@ static int compile(const options *o, const char *self)
         return 1;
     }
 
-    int code = make_exe(self, path, prog, ir, o->checks);
+    int code = make_exe(self, path, prog, ir, o->checks, o->mbf);
 
     rbir_program_free(ir);
     rbf_program_free(prog);
@@ -322,6 +325,9 @@ int main(int argc, char *argv[], char *envp[])
 
         return compile(&o, argc ? argv[0] : "");
     }
+
+    // /MBF is the runtime's, for every program the IDE runs
+    rbrt_set_mbf(o.mbf);
 
     ide_args args = {
         .file    = o.file,

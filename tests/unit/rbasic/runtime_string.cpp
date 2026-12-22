@@ -323,6 +323,98 @@ TEST_F(RbasicString, MicrosoftBinaryFormat)
     EXPECT_EQ(rbrt_cvsmbf(&abc, &v), RB_ERR_ILLEGAL_FUNCTION_CALL);
 }
 
+// QBasic 1.1 started with /MBF, measured: MKS$, MKD$, CVS and CVD give and take what MKSMBF$ and its kin do,
+// Overflow for what Microsoft Binary Format cannot hold, 0 for what is too small for it; MKI$ and CVI do not change.
+TEST_F(RbasicString, MbfSwitch)
+{
+    auto mks = [&](float v) { return bytes([&](rbrt_str *o) { return rbrt_mks(&heap, o, v); }); };
+    auto mkd = [&](double v) { return bytes([&](rbrt_str *o) { return rbrt_mkd(&heap, o, v); }); };
+    auto cvs = [&](const char *b)
+    {
+        rbrt_str  s   = rbrt_str_view(b, 4);
+        rb_single v   = 0;
+        int       err = rbrt_cvs(&s, &v);
+        return str(err, S(v));
+    };
+    auto cvd = [&](const char *b)
+    {
+        rbrt_str  s   = rbrt_str_view(b, 8);
+        rb_double v   = 0;
+        int       err = rbrt_cvd(&s, &v);
+        return str(err, D(v));
+    };
+
+    EXPECT_FALSE(rbrt_mbf());
+    EXPECT_EQ(mks(1), "0000803F");
+    rbrt_set_mbf(true);
+    EXPECT_TRUE(rbrt_mbf());
+    EXPECT_EQ(mks(0), "00000000");
+    EXPECT_EQ(mks(1), "00000081");
+    EXPECT_EQ(mks(-1), "00008081");
+    EXPECT_EQ(mks(.5f), "00000080");
+    EXPECT_EQ(mks(.1f), "CDCC4C7D");
+    EXPECT_EQ(mks(-.1f), "CDCCCC7D");
+    EXPECT_EQ(mks(3), "00004082");
+    EXPECT_EQ(mks(1e10f), "F90215A2");
+    EXPECT_EQ(mks(123.456f), "79E97687");
+    EXPECT_EQ(mks(1.701411e38f), "F8FF7FFF");
+    EXPECT_EQ(mks(1.701412e38f), "E6");
+    EXPECT_EQ(mks(3.402823e38f), "E6");
+    EXPECT_EQ(mks(-3.402823e38f), "E6");
+    EXPECT_EQ(mks(1e38f), "997616FF");
+    EXPECT_EQ(mks(2.938736e-38f), "00002004");
+    EXPECT_EQ(mks(2.938736e-39f), "00000000");
+    EXPECT_EQ(mks(1.175494e-38f), "00000000");
+    EXPECT_EQ(mks(1e-40f), "00000000");
+    EXPECT_EQ(mks(-1e-40f), "00000000");
+    EXPECT_EQ(mks(.3333333f), "AAAA2A7F");
+    EXPECT_EQ(mks(16777215), "FFFF7F98");
+    EXPECT_EQ(mkd(0), "0000000000000000");
+    EXPECT_EQ(mkd(1), "0000000000000081");
+    EXPECT_EQ(mkd(-1), "0000000000008081");
+    EXPECT_EQ(mkd(.1), "D0CCCCCCCCCC4C7D");
+    EXPECT_EQ(mkd(-.1), "D0CCCCCCCCCCCC7D");
+    EXPECT_EQ(mkd(1e10), "00000000F90215A2");
+    EXPECT_EQ(mkd(123.456), "B8F3FDD478E97687");
+    EXPECT_EQ(mkd(1.0 / 3), "A8AAAAAAAAAA2A7F");
+    EXPECT_EQ(mkd(1.701411834604692e38), "F0FFFFFFFFFF7FFF");
+    EXPECT_EQ(mkd(1.7014118346046923e38), "E6");
+    EXPECT_EQ(mkd(1.7e38), "68FD663C9EC97FFF");
+    EXPECT_EQ(mkd(1e39), "E6");
+    EXPECT_EQ(mkd(1e100), "E6");
+    EXPECT_EQ(mkd(-1e100), "E6");
+    EXPECT_EQ(mkd(1.797693134862315e308), "E6");
+    EXPECT_EQ(mkd(2.938735877055719e-39), "0000000000000001");
+    EXPECT_EQ(mkd(1e-39), "0000000000000000");
+    EXPECT_EQ(mkd(1e-100), "0000000000000000");
+    EXPECT_EQ(mkd(4.940656458412465e-324), "0000000000000000");
+    EXPECT_EQ(mkd(0.1234567890123456789), "F8B237BAE9D67C7D");
+    EXPECT_EQ(cvs("\x00\x00\x00\x81"), " 1");
+    EXPECT_EQ(cvs("\x00\x00\x00\x00"), " 0");
+    EXPECT_EQ(cvs("\xFF\xFF\xFF\x00"), " 0");
+    EXPECT_EQ(cvs("\x00\x00\x00\x01"), " 0");
+    EXPECT_EQ(cvs("\x00\x00\x00\x02"), " 0");
+    EXPECT_EQ(cvs("\x00\x00\x00\x03"), " 1.175494E-38");
+    EXPECT_EQ(cvs("\x00\x00\x00\x80"), " .5");
+    EXPECT_EQ(cvs("\x00\x00\x80\x7F"), "-.25");
+    EXPECT_EQ(cvs("\xFF\xFF\xFF\xFF"), "-1.701412E+38");
+    EXPECT_EQ(cvs("\xFF\xFF\x7F\xFF"), " 1.701412E+38");
+    EXPECT_EQ(cvs("\x00\x00\x80\x01"), " 0");
+    EXPECT_EQ(cvs("\x00\x00\x00\xFF"), " 8.507059E+37");
+    EXPECT_EQ(cvd("\x00\x00\x00\x00\x00\x00\x00\x81"), " 1");
+    EXPECT_EQ(cvd("\x00\x00\x00\x00\x00\x00\x00\x01"), " 2.938735877055719D-39");
+    EXPECT_EQ(cvd("\xFF\xFF\xFF\xFF\xFF\xFF\x7F\xFF"), " 1.701411834604692D+38");
+    EXPECT_EQ(cvd("\xFF\xFF\xFF\xFF\xFF\xFF\xFF\xFF"), "-1.701411834604692D+38");
+    EXPECT_EQ(cvd("\x00\x00\x00\x00\x00\x00\x80\x01"), "-2.938735877055719D-39");
+    EXPECT_EQ(cvd("\x00\x00\x00\x00\x00\x00\x00\x02"), " 5.877471754111438D-39");
+    EXPECT_EQ(cvd("\x00\x00\x00\x00\x00\x00\x00\xFF"), " 8.507059173023462D+37");
+    EXPECT_EQ(cvd("\x11\x11\x11\x11\x11\x11\x11\x81"), " 1.133333333333333");
+    // MKI$ and MKL$ are not Microsoft Binary Format's
+    EXPECT_EQ(bytes([&](rbrt_str *o) { return rbrt_mki(&heap, o, 1); }), "0100");
+    rbrt_set_mbf(false);
+    EXPECT_EQ(mkd(1), "000000000000F03F");
+}
+
 TEST_F(RbasicString, MidStatementLsetRset)
 {
     auto mid_set = [&](const char *target, int start, int length, const char *with)

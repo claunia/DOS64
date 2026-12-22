@@ -107,15 +107,25 @@ extern "C"
     int rbrt_hex_string(rbrt_heap *h, rbrt_str *out, rbrt_num n);  ///< HEX$
     int rbrt_oct_string(rbrt_heap *h, rbrt_str *out, rbrt_num n);  ///< OCT$
 
-    /* MKI$, MKL$, MKS$, MKD$ and their inverses: the numbers' bytes, little-endian, IEEE 754 for SINGLE and DOUBLE. */
-    int rbrt_mki(rbrt_heap *h, rbrt_str *out, rb_integer v);
-    int rbrt_mkl(rbrt_heap *h, rbrt_str *out, rb_long v);
-    int rbrt_mks(rbrt_heap *h, rbrt_str *out, rb_single v);
-    int rbrt_mkd(rbrt_heap *h, rbrt_str *out, rb_double v);
-    int rbrt_cvi(const rbrt_str *s, rb_integer *out);
-    int rbrt_cvl(const rbrt_str *s, rb_long *out);
-    int rbrt_cvs(const rbrt_str *s, rb_single *out);
-    int rbrt_cvd(const rbrt_str *s, rb_double *out);
+    /*
+     * MKI$, MKL$, MKS$, MKD$ and their inverses: the numbers' bytes, little-endian, IEEE 754 for SINGLE and DOUBLE; in
+     * Microsoft Binary Format for SINGLE and DOUBLE while /MBF is on, as MKSMBF$ and its kin give them.
+     */
+    int  rbrt_mki(rbrt_heap *h, rbrt_str *out, rb_integer v);
+    int  rbrt_mkl(rbrt_heap *h, rbrt_str *out, rb_long v);
+    int  rbrt_mks(rbrt_heap *h, rbrt_str *out, rb_single v);
+    int  rbrt_mkd(rbrt_heap *h, rbrt_str *out, rb_double v);
+    int  rbrt_cvi(const rbrt_str *s, rb_integer *out);
+    int  rbrt_cvl(const rbrt_str *s, rb_long *out);
+    int  rbrt_cvs(const rbrt_str *s, rb_single *out);
+    int  rbrt_cvd(const rbrt_str *s, rb_double *out);
+    /**
+     * QBasic's /MBF: MKS$, MKD$, CVS and CVD as MKSMBF$, MKDMBF$, CVSMBF and CVDMBF, for every program the process
+     * runs (RBASIC's IDE, or a compiled program whose header says so). Off at the start. Nothing else changes: PUT and
+     * GET of SINGLE and DOUBLE variables still write and read IEEE 754.
+     */
+    void rbrt_set_mbf(bool on);
+    bool rbrt_mbf(void);
 
     /*
      * Microsoft Binary Format, as MKSMBF$, MKDMBF$, CVSMBF and CVDMBF (and /MBF) use it: a byte of exponent biased by

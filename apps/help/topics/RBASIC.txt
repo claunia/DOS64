@@ -4,7 +4,7 @@ Starts Claunia's Rapid BASIC, which runs programs written for QBasic 1.1 and
 compiles them to programs of their own.
 
 RBASIC [/B] [/EDITOR] [/G] [/H] [/MBF] [/NOHI] [[/RUN] [drive:][path]filename]
-RBASIC /EXE [/D] [drive:][path]filename
+RBASIC /EXE [/D] [/MBF] [drive:][path]filename
 
   /B        Uses a monochrome screen.
   /EDITOR   Starts EDIT, the DOS64 Editor, instead. /ED is the same.
@@ -16,6 +16,7 @@ RBASIC /EXE [/D] [drive:][path]filename
   /EXE      Compiles the program to an executable of the same name, .EXE.
   /D        With /EXE: checks overflow and subscripts, and lets Ctrl+Break
             stop the program anywhere.
+            /MBF with /EXE makes the program use Microsoft's binary format.
   filename  The program, .BAS when it has no extension.
 .page Notes
 RBASIC opens its editor, QBasic's: the menus (Alt or F10), a View window on

@@ -302,9 +302,24 @@ int rbrt_mki(rbrt_heap *h, rbrt_str *out, rb_integer v) { return rbrt_str_set(h,
 
 int rbrt_mkl(rbrt_heap *h, rbrt_str *out, rb_long v) { return rbrt_str_set(h, out, &v, sizeof(v)); }
 
-int rbrt_mks(rbrt_heap *h, rbrt_str *out, rb_single v) { return rbrt_str_set(h, out, &v, sizeof(v)); }
+/** /MBF: MKS$, MKD$, CVS and CVD in Microsoft Binary Format, for every program the process runs. */
+static bool mbf_switch;
 
-int rbrt_mkd(rbrt_heap *h, rbrt_str *out, rb_double v) { return rbrt_str_set(h, out, &v, sizeof(v)); }
+void rbrt_set_mbf(bool on) { mbf_switch = on; }
+
+bool rbrt_mbf(void) { return mbf_switch; }
+
+int rbrt_mks(rbrt_heap *h, rbrt_str *out, rb_single v)
+{
+    if(mbf_switch) return rbrt_mksmbf(h, out, v);
+    return rbrt_str_set(h, out, &v, sizeof(v));
+}
+
+int rbrt_mkd(rbrt_heap *h, rbrt_str *out, rb_double v)
+{
+    if(mbf_switch) return rbrt_mkdmbf(h, out, v);
+    return rbrt_str_set(h, out, &v, sizeof(v));
+}
 
 static int bytes_of(const rbrt_str *s, void *out, size_t size)
 {
@@ -317,9 +332,17 @@ int rbrt_cvi(const rbrt_str *s, rb_integer *out) { return bytes_of(s, out, sizeo
 
 int rbrt_cvl(const rbrt_str *s, rb_long *out) { return bytes_of(s, out, sizeof(*out)); }
 
-int rbrt_cvs(const rbrt_str *s, rb_single *out) { return bytes_of(s, out, sizeof(*out)); }
+int rbrt_cvs(const rbrt_str *s, rb_single *out)
+{
+    if(mbf_switch) return rbrt_cvsmbf(s, out);
+    return bytes_of(s, out, sizeof(*out));
+}
 
-int rbrt_cvd(const rbrt_str *s, rb_double *out) { return bytes_of(s, out, sizeof(*out)); }
+int rbrt_cvd(const rbrt_str *s, rb_double *out)
+{
+    if(mbf_switch) return rbrt_cvdmbf(s, out);
+    return bytes_of(s, out, sizeof(*out));
+}
 
 /* Microsoft Binary Format */
 

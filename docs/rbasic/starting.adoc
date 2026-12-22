@@ -83,7 +83,9 @@ These switches are QBasic's, and do what they did there:
 
 |`/MBF`
 |Makes `MKS$`, `MKD$`, `CVS` and `CVD` use Microsoft's binary format of numbers, the format of GW-BASIC and BASICA,
-instead of IEEE 754, for the files of programs written for them.
+instead of IEEE 754, for the files of programs written for them. A number too large for that format is an Overflow,
+and one too small for it becomes 0. The other functions, `PUT` and `GET` keep IEEE 754. A program compiled by
+`RBASIC /EXE /MBF` keeps the switch.
 
 |`/NOHI`
 |For a screen without high-intensity colours. The editor shows the program without syntax colouring, whose colours

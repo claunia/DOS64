@@ -72,6 +72,7 @@ extern "C"
 
 #define RBX_HF_CHECKS 0x01  ///< Compiled with /D
 #define RBX_HF_MARKS  0x02  ///< Its statement marks call the runtime
+#define RBX_HF_MBF    0x04  ///< Compiled by RBASIC /MBF: MKS$, MKD$, CVS and CVD in Microsoft Binary Format
 
     /** The table the code is given in R15. Its offsets are the code's. */
     typedef struct rbx_table

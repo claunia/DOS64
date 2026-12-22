@@ -1046,7 +1046,7 @@ bool rbx_compile(const rbir_program *ir, const rbf_program *src, const char *nam
     // The section: its header, the code, the IR, the offsets and the names
     rbx_header h = {.version = RBX_VERSION};
     memcpy(h.magic, RBX_MAGIC, sizeof h.magic);
-    h.flags        = (g.o.checks ? RBX_HF_CHECKS : 0) | (g.marks ? RBX_HF_MARKS : 0);
+    h.flags        = (g.o.checks ? RBX_HF_CHECKS : 0) | (g.marks ? RBX_HF_MARKS : 0) | (g.o.mbf ? RBX_HF_MBF : 0);
     h.frame_record = sizeof(rbx_frame);
     h.array_size   = sizeof(rbir_array);
     h.main_out     = rbx_frame_layout(ir->procs[0]).out;
