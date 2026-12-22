@@ -131,7 +131,37 @@ static int input(rbi_machine *m, const rbir_insn *in, uint32_t pc, bool line)
 
 /* ---- The functions ---------------------------------------------------------------------------------------------- */
 
+/** Whether a runtime function draws, after which QBasic leaves the VGA's graphics controller as it draws (D327). */
+static bool graphics_rt(int32_t fn)
+{
+    switch(fn)
+    {
+        case RBIR_RT_CLS:
+        case RBIR_RT_PSET:
+        case RBIR_RT_LINE:
+        case RBIR_RT_CIRCLE:
+        case RBIR_RT_PAINT:
+        case RBIR_RT_VIEW:
+        case RBIR_RT_GGET:
+        case RBIR_RT_GPUT:
+        case RBIR_RT_DRAW:
+        case RBIR_RT_PCOPY:
+            return true;
+        default:
+            return false;
+    }
+}
+
+static int runtime(rbi_machine *m, const rbir_insn *in, uint32_t pc);
+
 int rbi_runtime(rbi_machine *m, const rbir_insn *in, uint32_t pc)
+{
+    int err = runtime(m, in, pc);
+    if(graphics_rt(in->b)) rbhw_graphics_used(m->hw);
+    return err;
+}
+
+static int runtime(rbi_machine *m, const rbir_insn *in, uint32_t pc)
 {
     void *dst = in->a != RBIR_NO_OP ? rbi_addr(m, in->a) : NULL;
     switch((rbir_rt)in->b)

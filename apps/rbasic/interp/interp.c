@@ -776,27 +776,6 @@ static int return_gosub(rbi_machine *m, const rbir_insn *in)
     return RB_OK;
 }
 
-/** Whether a runtime function draws, after which QBasic leaves the VGA's graphics controller as it draws (D327). */
-static bool graphics_rt(int32_t fn)
-{
-    switch(fn)
-    {
-        case RBIR_RT_CLS:
-        case RBIR_RT_PSET:
-        case RBIR_RT_LINE:
-        case RBIR_RT_CIRCLE:
-        case RBIR_RT_PAINT:
-        case RBIR_RT_VIEW:
-        case RBIR_RT_GGET:
-        case RBIR_RT_GPUT:
-        case RBIR_RT_DRAW:
-        case RBIR_RT_PCOPY:
-            return true;
-        default:
-            return false;
-    }
-}
-
 /* The fast forms' operands: a slot's cell, the storage an operand names, and the values in it. */
 #define SLOT(op) (((op) & RBIR_GLOBAL ? globals : cells) + ((op) & RBIR_SLOT_MASK))
 #define ADDR(op) ((op) & RBIR_INDIRECT ? SLOT(op)->p : (void *)SLOT(op))
@@ -1226,7 +1205,6 @@ rbi_status rbi_run(rbi_machine *m, uint64_t steps)
             case RBIR_RT:
                 err   = rbi_runtime(m, in, pc);
                 m->pc = pc + 1 + (uint32_t)in->c;
-                if(graphics_rt(in->b)) rbhw_graphics_used(m->hw);
                 break;
             case RBIR_ARG:
                 break;

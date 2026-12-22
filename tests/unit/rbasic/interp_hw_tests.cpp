@@ -18,10 +18,11 @@
  */
 /**
  * @file interp_hw_tests.cpp
- * @brief The model of the PC in the interpreter: the blocks VARPTR maps go with their storage, and what QBasic gives
- *        that no screen shows.
+ * @brief The model of the PC in the interpreter and in compiled programs: the blocks VARPTR maps go with their
+ *        storage, and what QBasic gives that no screen shows.
  */
 
+#include "comp_helpers.h"
 #include "interp_helpers.h"
 
 #include <gtest/gtest.h>
@@ -36,6 +37,25 @@ TEST(MachineHw, FramesReleaseTheirBlocks)
                           "DIM a%(2000)\n"
                           "x = VARSEG(a%(0)) + VARPTR(b&)\n"
                           "END SUB\n"),
+              "DONE\n");
+}
+
+/** The same in a compiled program: its runtime's frames give their blocks back as the interpreter's do. */
+TEST(MachineHw, CompiledFramesReleaseTheirBlocks)
+{
+    EXPECT_EQ(run_compiled("DECLARE SUB s ()\n"
+                           "FOR i = 1 TO 2000: s: NEXT\n"
+                           "' $DYNAMIC\n"
+                           "DIM a%(10000)\n"
+                           "v = VARSEG(a%(0))\n"
+                           "FOR i = 1 TO 200: ERASE a%: DIM a%(10000): IF VARSEG(a%(0)) <> v THEN PRINT \"MOVED\"\n"
+                           "NEXT\n"
+                           "PRINT \"DONE\"\n"
+                           "SUB s\n"
+                           "DIM a%(2000)\n"
+                           "x = VARSEG(a%(0)) + VARPTR(b&)\n"
+                           "END SUB\n",
+                           rbx_options{}),
               "DONE\n");
 }
 

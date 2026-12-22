@@ -7650,3 +7650,9 @@ The clock is now looked at about once a millisecond (the statements between two 
 and halve when it moved more than two), and a text page and cursor that did not change since they were last shown are
 not shown again; a graphics page is still shown 60 times a second. A loop that prints a counter at each turn still
 shows it moving while it runs.
+
+**Compiled programs** run the hardware's statements through the same runtime functions, and `comp/crt.c` does at its
+marks and frames what the interpreter does: it polls the model's devices now and then, gives back the blocks of a
+frame's cells and of an array when they go, and plays the background music to its end at `END`. `rbhw_graphics_used`
+is called from `rbi_runtime()` itself after a drawing function, so that both have it. The suite's `HW` programs give
+QBasic's output compiled too, with and without `/D`.

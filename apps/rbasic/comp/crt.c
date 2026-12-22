@@ -95,6 +95,7 @@ static void clear_array(rbi_machine *m, rbir_array *a, bool release)
     if(release)
     {
         rbi_forget_fields(m, a->data, (uint8_t *)a->data + (size_t)a->count * a->esize);
+        rbi_hw_release(m, a->data, (uint8_t *)a->data + (size_t)a->count * a->esize);
         free(a->data);
         a->data  = NULL;
         a->count = 0;
@@ -108,15 +109,19 @@ static void clear_array(rbi_machine *m, rbir_array *a, bool release)
 static void release_cells(rbi_machine *m, rbi_cell *c, const rbir_proc *proc)
 {
     rbi_forget_fields(m, c, c + proc->nslots);
+    size_t extra = 0;
     for(uint32_t i = 0; i < proc->nslots; i++)
     {
         const rbir_slot *s = &proc->slots[i];
+        extra += rbx_slot_extra(s);
         if(s->flags & RBIR_SF_PARAM) continue;
         if(s->type == RBIR_STR)
             rbrt_str_free(&m->heap, &c[i].s);
         else if(s->type == RBIR_ARR && c[i].p)
             clear_array(m, c[i].p, true);
     }
+    // The variables, records and fixed-length strings the model of the PC knew go with them, as the interpreter's
+    rbi_hw_release(m, c, (uint8_t *)(c + proc->nslots) + extra);
 }
 
 /** Takes the top frame away: a procedure's, or a handler's. */
@@ -375,6 +380,12 @@ static RBX_ABI uintptr_t fn_mark(rbx_ctx *x, uint32_t stmt, uint32_t pc)
     m->stmt        = stmt;
     m->frame->stmt = stmt;
     uintptr_t to   = 0;
+    if(m->hw_polls && ++m->hw_ticks >= 256)
+    {
+        // The joystick's and the mouse's buttons, now and then, as the interpreter's marks look at them
+        m->hw_ticks = 0;
+        rbhw_poll(m->hw);
+    }
     if(m->trapping || m->snd.playing || m->snd.count)
     {
         int trap = rbi_poll(m);
@@ -455,6 +466,8 @@ static RBX_ABI uintptr_t fn_end(rbx_ctx *x, uint32_t kind)
     if(kind == RBIR_END_MODULE && m->in_handler) return fail(x, RB_ERR_NO_RESUME);
     x->system = kind == RBIR_END_SYSTEM;
     m->system = x->system;
+    // QBasic's background music goes on after END, as the interpreter plays it
+    if(!m->system) rbi_music_finish(m);
     return exit_with(x, RBI_END);
 }
 

@@ -1675,9 +1675,9 @@ from the MS-DOS 6.22 reference media; QBasic's code is never used.
 
 - [x] RBASIC's runtime: the library a compiled program links, sharing its code with the interpreter (strings, numbers,
       files, the screen, graphics, sound and the hardware model), built in `apps/rbasic/` (`RBRT.OVL`, D331)
-- [ ] The hardware model in compiled programs, once the interpreter runs its statements: `rbhw_poll` at the marks of a
+- [x] The hardware model in compiled programs, once the interpreter runs its statements: `rbhw_poll` at the marks of a
       program with `ON STRIG`, and whatever the interpreter's frames and statement marks gain for it, in the runtime's
-      frames and marks (`comp/crt.c`)
+      frames and marks (`comp/crt.c`, D332)
 - [x] Code generation and linking as the design decision says, from the parsed program to a native DOS64 program
       (D019) that behaves as the interpreted one, with the error and event handling it uses (D331)
 - [x] Make EXE File's command line switch, `RBASIC /EXE [/D]`, with the options QuickBASIC offers that apply (error
