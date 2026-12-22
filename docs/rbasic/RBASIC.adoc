@@ -68,4 +68,6 @@ include::screen.adoc[]
 
 include::graphics.adoc[]
 
+include::sound.adoc[]
+
 include::reference.adoc[]

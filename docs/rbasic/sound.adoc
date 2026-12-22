@@ -1,0 +1,108 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// RBASIC's manual: BEEP, SOUND, PLAY's music language, music in the background and PLAY(n).
+
+[[sound]]
+== Sound
+
+A QBasic program's sound is the PC's speaker: tones of one frequency at a time. RBASIC plays them through DOS64's
+sound, on the speaker or on the sound card, at the frequencies and lengths QBasic gave them.
+
+=== BEEP and SOUND
+
+`BEEP` sounds the bell. `SOUND frequency, duration` plays a tone of 37 to 32,767 hertz for a number of the clock's
+ticks, 18.2 to a second; a frequency with a duration of 0 stops the tone that sounds.
+
+[source,basic]
+----
+FOR f = 200 TO 2000 STEP 100
+    SOUND f, 1
+NEXT
+----
+
+=== PLAY
+
+`PLAY` plays music written in a string, as notes and the commands that set how they are played:
+
+[cols="1,4"]
+|===
+|Command |What it does
+
+|`A` to `G`
+|Plays a note of the current octave, followed by `#` or `+` for a sharp, `-` for a flat, a length, and dots, each one
+making it half as long again.
+
+|`N n`
+|Plays note n, 1 to 84 over the seven octaves; 0 is a rest.
+
+|`O n`
+|Sets the octave, 0 to 6; the A of octave 2 is 440 hertz.
+
+|`<` and `>`
+|Go down and up an octave.
+
+|`L n`
+|Sets the length of the notes: 1 a whole note, 4 a quarter, up to 64.
+
+|`P n`
+|A pause, of length n.
+
+|`T n`
+|Sets the tempo, 32 to 255 quarter notes a minute; 120 at the start.
+
+|`MN`, `ML`, `MS`
+|Plays the notes normal, for 7/8 of their length; legato, for all of it; or staccato, for 3/4.
+
+|`MF`, `MB`
+|Plays in the foreground, the program waiting for the music to end; or in the background, while the program goes on.
+
+|`X string`
+|Plays a string variable's commands, written `"X" + VARPTR$(s$)`.
+|===
+
+[source,basic]
+----
+PLAY "T160 O3 L8 C D E F G4 G4 A A A A G2"
+PLAY "MB O2 L16 C E G > C"     ' in the background
+----
+
+As in QBasic, a whole note at the tempo of 120 lasts about 2.06 seconds, not 2: QBasic counted its music's time
+three hundredths too slow, and programs written for it were tuned by ear to that pace, which RBASIC keeps.
+
+=== Music in the Background
+
+With `MB`, `PLAY` and `SOUND` put their notes in a queue and return, and the music plays while the program goes on. The
+queue holds 38 tones and silences besides the one that sounds: 38 notes in legato, but 19 in the normal style, whose
+short silence after each note takes room too. A `PLAY` that has more waits for room. `PLAY(0)` gives how many notes are
+waiting, and `ON PLAY(n) GOSUB` runs a subroutine when they fall below n, to give the queue more music before it runs
+out: see <<events>>.
+
+[source,basic]
+----
+ON PLAY(3) GOSUB MoreMusic
+PLAY ON
+PLAY "MB"
+GOSUB MoreMusic
+DO: LOOP UNTIL INKEY$ <> ""      ' the game goes on here
+END
+
+MoreMusic:
+    PLAY "O2 L8 C E G E C E G E"
+    RETURN
+----
