@@ -219,6 +219,29 @@ program ran on the VDM's DPMI host, in compatibility mode, rather than fully in 
 | HX                | JWasm 2.20 (JWASMD)          | assembles a .COM that runs            | Native
 | Borland PowerPack | none freely licensed found   |                                       | Untested
 
+### RBASIC's speed
+
+The interpreter's speed is measured with `tests/unit/rbasic/bench/BENCH.BAS`, which times six loops of 200,000 turns
+with `TIMER`: four statements (`LOOP4`: a LONG `FOR`, an INTEGER sum and an `IF`), INTEGER arithmetic and `AND`
+(`INT`), a DOUBLE sum of a LONG times a constant (`FLT`), a string grown by concatenation and emptied (`STR`), an
+INTEGER array's element from the one before it (`ARR`), and a `SUB` called with a LONG by reference (`SUB`). On DOS64
+it runs with `RBASIC /RUN BENCH.BAS` in LEMU (QEMU with TCG, q35, 1 GB, on the disk of `tests/lemu/vms/make-disk.sh`);
+on the host, a program built with `-O2` from `apps/rbasic` (as the unit tests take it, without `dos64/`) runs it with
+the turns raised to 5,000,000, and the best of five runs is kept. Seconds; the speed-up in brackets.
+
+| Loop  | DOS64 before | DOS64 after   | Host before | Host after   |
+|-------|--------------|---------------|-------------|--------------|
+| LOOP4 | 1.32         | 0.27 (4.9x)   | 0.71        | 0.27 (2.6x)  |
+| INT   | 0.99         | 0.22 (4.5x)   | 0.65        | 0.22 (3.0x)  |
+| FLT   | 1.10         | 0.28 (3.9x)   | 0.70        | 0.22 (3.2x)  |
+| STR   | 1.37         | 0.49 (2.8x)   | 0.88        | 0.43 (2.0x)  |
+| ARR   | 1.54         | 0.33 (4.7x)   | 1.20        | 0.38 (3.2x)  |
+| SUB   | 2.69         | 0.44 (6.1x)   | 1.65        | 0.38 (4.3x)  |
+
+Before is devel at 9ef507ce, after is D332's fast forms with DOS64's clock looked at once a millisecond. `LOOP4`
+went from about 450,000 statements a second to 2.2 million on DOS64 in LEMU, and from 21 to 56 million on the host
+(2026-12-22). On DOS64 most of the gain is the display's: the clock and the screen were looked at far too often.
+
 ## 3. Real hardware
 
 The image for a USB flash drive is the `uefi-debug` build's USB image, `dos64-usb.img`, with `log=both` in
