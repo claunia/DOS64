@@ -97,9 +97,9 @@
  * node would give iwx of an 802.11n network with WMM: the access point's HT capabilities and protection, and the EDCA
  * parameters. iwx_run()'s HT steps follow: the PHY context's receive chains for MIMO, the access point's station as an
  * HT node, the MAC context with the EDCA parameters and HT protection, the smart FIFO's watermark, and TLC_MNG_CONFIG
- * with the MCS both have, so that the firmware's rate scaling sends at 802.11n's rates. QoS data frames go on the one
- * queue, of the management TID, as iwx sends those that are not aggregated; no Block Ack session is set up. The rate
- * the firmware's notifications tell is the layer's get_rate.
+ * with the MCS both have, so that the firmware's rate scaling sends at 802.11n's rates. QoS data frames go on a queue
+ * of their TID, in which the firmware sets up the Block Ack sessions and sends A-MPDUs itself (D355); the access
+ * point's sessions are taken (D342). The rate the firmware's notifications tell is the layer's get_rate.
  *
  * The interrupt only takes the device's causes and leaves the work to deferred work, which hands the frames received
  * to the layer; a command waits for its answer by reading the receive ring itself, so that it needs no interrupt.
@@ -108,9 +108,8 @@
  *
  * Left out: the AX201 and AX211 (integrated, they need their SoC's settings), the Bz devices, MSI without MSI-X (the
  * ICT table is not used: the causes are read from their registers), the firmware's debug destination and its error
- * dumps but for the error's name, the firmware's protection of management frames (its IGTK), block acknowledgements
- * and aggregation, power saving, statistics, temperature and RF kill but for logging, and
- * stopping the device.
+ * dumps but for the error's name, the firmware's IGTK, power saving, statistics, temperature and RF kill but for
+ * logging, and stopping the device.
  */
 
 #include <dos64/driver.h>
@@ -267,6 +266,7 @@ typedef struct
     unsigned        rx_chains;   ///< The PHY context's receive chains: 1, 2 for an 802.11n network with MIMO.
     bool            width_told;  ///< The firmware refused the wider channel: the access point is to be told of 20 MHz.
     bool            narrow_24;   ///< 2.4 GHz's secondary channel was found busy: 20 MHz there from then on (D342).
+    uint8_t         narrow_bands;  ///< The bands, by IWX_PHY_BAND_*, whose stations send on 20 MHz from then on (D355).
     bool            narrow_pending;  ///< The station is to go to 20 MHz, once the contexts are free.
     bool     tx_narrow;       ///< At 5 or 6 GHz, a secondary channel busy: it sends on 20 MHz, receives on all (D355).
     uint64_t tx_since;        ///< The last TX response, or the first frame queued after none: the stall watch's.
@@ -3543,8 +3543,17 @@ static int configure_link(iwx_softc *sc)
         }
     }
 
-    // What the station sends to: at 5 and 6 GHz, on the primary 20 MHz alone once a secondary channel was found busy.
+    // What the station sends to: at 5 and 6 GHz, on the primary 20 MHz alone once a secondary channel was found busy,
+    // on this connection or an earlier one of the band.
     iwx_bss to = sc->bss;
+
+    if(!sc->tx_narrow && sc->bss.width > 20 && iwx_mhz_band(sc->chan.mhz) != IWX_PHY_BAND_24 &&
+       (sc->narrow_bands & 1u << iwx_mhz_band(sc->chan.mhz)))
+    {
+        sc->tx_narrow = true;
+        trace(sc, "station: sends on 20 MHz at %s, where a secondary channel was found busy before",
+              band_name(sc->chan.mhz));
+    }
 
     if(sc->tx_narrow) iwx_bss_narrow(&to, sc->chan.mhz);
 
@@ -3758,21 +3767,17 @@ static int run_station(iwx_softc *sc)
  * At 5 and 6 GHz a station whose frames stopped going, the firmware finding a secondary channel busy, sends on its
  * primary channel's 20 MHz from then on, as ADD_STA and TLC_MNG_CONFIG of 20 MHz tell the firmware, and still receives
  * on the whole channel, its PHY context left as it is: the access point needs not be told, and keeps sending as wide
- * as it can. At 6 GHz on 160 MHz, in two runs on the card, the 4-way handshake's message 2 never went, the firmware
- * telling the extension channel's CCA busy, and the access point deauthenticated the station (D355). The frames stuck
- * are flushed after their moment, as at 2.4 GHz.
+ * as it can. At 6 GHz on 160 MHz, in runs on the card, the 4-way handshake's message 2 never went, the firmware telling
+ * the extension channel's CCA busy, and the access point deauthenticated the station (D355). The frames queued are
+ * kept, to go on 20 MHz: message 2 flushed was not asked for again before the access point gave the station up. Later
+ * joins in that band send on 20 MHz from the start, until the driver is loaded again.
  */
 static void narrow_tx(iwx_softc *sc)
 {
     if(sc->tx_narrow) return;
 
-    wait_tx_idle(sc);
-
-    unsigned queued = queued_all(sc);
-
-    if(queued) flush_station(sc, IWX_STATION_ID);
-
     sc->tx_narrow = true;
+    sc->narrow_bands |= (uint8_t)(1u << iwx_mhz_band(sc->chan.mhz));
 
     iwx_bss     to = sc->bss;
     iwx_command c;
@@ -3788,9 +3793,8 @@ static void narrow_tx(iwx_softc *sc)
 
     trace(sc,
           "station: sends on the 20 MHz of %u MHz at %s from now on, its %u MHz channel's secondary busy, and receives "
-          "on "
-          "all of it; %u frames stuck flushed%s",
-          sc->chan.mhz, band_name(sc->chan.mhz), sc->chan.width, queued, r ? ", with errors" : "");
+          "on all of it; %u frames queued kept, to go on 20 MHz%s",
+          sc->chan.mhz, band_name(sc->chan.mhz), sc->chan.width, queued_all(sc), r ? ", with errors" : "");
 }
 
 /**

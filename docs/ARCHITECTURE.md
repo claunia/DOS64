@@ -8782,4 +8782,6 @@ HDMI, without a display, was left out. Whether the sound is heard is the user's 
   2.4 GHz, until the access point deauthenticated the station (reason 7). D345's join there had gone. At 5 and 6 GHz
   the station now sends on its primary channel's 20 MHz from then on, ADD_STA and TLC_MNG_CONFIG of 20 MHz with its
   PHY context left as it is, so that it still receives on the whole channel and the access point needs no telling, on
-  that notification or on a stall of its queue there; the frames stuck are flushed after their moment.
+  that notification or on a stall of its queue there. The frames queued are kept, to go on 20 MHz: message 2 flushed,
+  in the next run, was not asked for again before the access point gave the station up. Later joins in that band send
+  on 20 MHz from the start, until the driver is loaded again, as 2.4 GHz's stay on 20 MHz (D342).
