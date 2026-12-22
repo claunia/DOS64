@@ -129,6 +129,7 @@
 #define SENT_SHOWN    16    ///< And the first frames sent, and their status.
 #define UNKNOWN_SHOWN 16    ///< And the first notifications not handled.
 #define TX_PAYLOAD    2048  ///< A frame's body, after its header, sent from the monitor's queue.
+#define LONG_CMD_SIZE 4096  ///< The command queue's buffer of a command longer than its slot, with its header.
 #define TX_HIMARK     224   ///< if_iwxvar.h's IWX_TX_RING_HIMARK: frames queued before the queue counts as full.
 #define HEARD_MAX     64    ///< Access points whose beacons are remembered, for the one joined.
 #define STA_SHOWN     24    ///< In a network: the access point's management frames, and those sent, logged.
@@ -517,7 +518,7 @@ static bool alloc_tx_ring(iwx_softc *sc, unsigned qid)
 
     return dma_alloc(&ring->desc, TX_RING * sizeof(struct iwx_tfh_tfd)) && dma_alloc(&ring->bc, bc) &&
            dma_alloc(&ring->cmd, TX_RING * sizeof(struct iwx_device_cmd)) &&
-           (qid == 0 || dma_alloc(&ring->payload, TX_RING * TX_PAYLOAD));
+           dma_alloc(&ring->payload, qid == 0 ? LONG_CMD_SIZE : TX_RING * TX_PAYLOAD);
 }
 
 /// Interrupts: iwx_intr() and iwx_intr_msix() split in two, the causes taken in the interrupt, the work deferred.
@@ -1286,7 +1287,11 @@ static bool load_pnvm(iwx_softc *sc)
 
 /// Commands: iwx_send_cmd() and iwx_cmd_done(), waited for.
 
-/** Sends @p c and waits for its answer, which is then in sc->resp: 0, or a negated DOS64_E_* code. */
+/**
+ * Sends @p c and waits for its answer, which is then in sc->resp: 0, or a negated DOS64_E_* code. A command longer
+ * than a slot of the command queue, as SCAN_REQ_UMAC, goes from the queue's buffer of long commands, as iwx_send_cmd()
+ * sends it from an mbuf of its own: one at a time, as each is waited for.
+ */
 static int send_cmd(iwx_softc *sc, uint32_t id, const void *data, size_t paylen)
 {
     tx_ring               *ring  = &sc->txq[0];
@@ -1300,8 +1305,14 @@ static int send_cmd(iwx_softc *sc, uint32_t id, const void *data, size_t paylen)
 
     if(paylen > sizeof(cmd->data_wide))
     {
-        trace(sc, "command %X too long: %zu bytes", id, paylen);
-        return -DOS64_E_INVALID_PARAMETER;
+        if(paylen > LONG_CMD_SIZE - sizeof(cmd->hdr_wide))
+        {
+            trace(sc, "command %X too long: %zu bytes", id, paylen);
+            return -DOS64_E_INVALID_PARAMETER;
+        }
+
+        cmd   = ring->payload.vaddr;
+        paddr = ring->payload.paddr;
     }
 
     // The firmware of API 50 and later refuses commands of group 0: they go in the long group.
@@ -1311,14 +1322,14 @@ static int send_cmd(iwx_softc *sc, uint32_t id, const void *data, size_t paylen)
 
     size_t hdrlen = sizeof(cmd->hdr_wide);
 
-    memset(cmd, 0, sizeof(*cmd));
+    memset(cmd, 0, sizeof(cmd->hdr_wide) + (paylen > sizeof(cmd->data_wide) ? paylen : sizeof(cmd->data_wide)));
     cmd->hdr_wide.opcode   = iwx_cmd_opcode(code);
     cmd->hdr_wide.group_id = iwx_cmd_groupid(code);
     cmd->hdr_wide.qid      = 0;
     cmd->hdr_wide.idx      = (uint8_t)idx;
     cmd->hdr_wide.length   = (uint16_t)paylen;
     cmd->hdr_wide.version  = iwx_cmd_version(code);
-    memcpy(cmd->data_wide, data, paylen);
+    memcpy((uint8_t *)cmd + sizeof(cmd->hdr_wide), data, paylen);
 
     memset(desc, 0, sizeof(*desc));
     desc->tbs[0].tb_len = (uint16_t)(hdrlen + paylen < IWX_FIRST_TB_SIZE ? hdrlen + paylen : IWX_FIRST_TB_SIZE);
