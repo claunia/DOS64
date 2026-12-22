@@ -2597,6 +2597,21 @@ slot, and the medium mode is set by the link's speed as axen does.
 batches fit a slot, and a frame whose transfer would be a whole number of packets is sent a byte longer, as the common
 part sends no zero-length packet.
 
+`SR9700.SYS` drives CoreChip's SR9700 (`0fe6:9700`), written from Davicom's DM9601 datasheet and from what Linux's
+sr9700 driver, GPL-2.0-only, read and not used, shows of how the SR9700 differs from the DM9601: it has neither an
+MII nor a multicast filter, runs at 10 Mbit/s and half duplex only, and has its address in its registers, which it
+loads from its EEPROM. Its registers are read and written with vendor requests 0, 1 and 3 (one register from wValue);
+each received frame comes behind a status byte, which has bit 6 set, and its length with its CRC, and the frames of a
+transfer follow each other; each sent frame goes behind its 2-byte length, one byte longer when the transfer would be
+a whole number of packets. What touches the chip only through its registers, given as a bus of requests, and the
+headers are in `sr9700chip.c`, which the host's unit tests compile with a fake of the requests. Two things the common
+part gained for it: a chip may give a status() that the common part feeds from the interface's interrupt IN endpoint,
+listened to through the same slot as the bulk one, so that the SR9700's link is the network status register its
+interrupt endpoint sends when it changes (the register is read each second until a status has come); and a match may
+name the interface the chip is with `USBNET_INTERFACE(n)` in its flags, as the SR9700's `0fe6:9702` has a CD of drivers
+as interface 0 and the chip as interface 1. The receive slots hold 4 KiB, the most a full speed device's bulk endpoint
+is listened to with behind OHCI and UHCI.
+
 ### D140: NET.CFG configures each card with a Protocol TCPIP section of its own
 
 2026-12-18. NET.CFG takes up to four Protocol TCPIP sections, each configuring one card, so that every card can have

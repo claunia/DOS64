@@ -1787,7 +1787,8 @@ the isochronous transfers that sound needs.
 - [ ] A driver for the USB Ethernet adapter `0fe6:9700`, the CoreChip SR9700 (full speed, 10/100, Linux's `sr9700`,
       a relative of Davicom's DM9601), beside the other USB network adapters' in `drivers/net/usbnet`: its registers
       through vendor control requests, its MAC address, its link and its frames' headers on the bulk endpoints; its
-      HELP topic, and INSTALLHW's entry for it
+      HELP topic, and INSTALLHW's entry for it. `SR9700.SYS` is written (D139), with unit tests of its start, its
+      headers and its status on a fake of the chip; left: DHCP and PING through a real adapter
 - [ ] USB graphics tablets: HID digitizers (usage page 0Dh: the pen's position, in range, tip, pressure, tilt, barrel
       buttons and eraser) read from their report descriptors, and Wacom's own protocol for the tablets that are not
       HID's, such as QEMU's `usb-wacom-tablet` (a PenPartner); the pen moving the mouse's pointer absolutely, its tip

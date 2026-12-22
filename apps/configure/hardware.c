@@ -64,9 +64,9 @@ static struct
 /// DOS64's network card drivers, as NETDRIVERS lists them: the Time and Network categories need one. A Wi-Fi card is a
 /// network card once it has joined a network, which NET.CFG's Protocol TCPIP sections configure too.
 static const char *const network_drivers[] = {
-    "3C905",  "ASIX",  "AX88179", "E1000",  "E1000E",  "EEPRO100", "IGB",     "IPHETH",  "IWX",
-    "NE2000", "PCNET", "RHINE",   "ROCKER", "RTL8125", "RTL8139",  "RTL8152", "RTL8168", "RTL8XXXU",
-    "RTW88",  "TG3",   "TULIP",   "USBNET", "VIRTIO",  "VMXNET3",  "WD8003",  "XENNET"};
+    "3C905",  "ASIX",   "AX88179", "E1000",  "E1000E",  "EEPRO100", "IGB",     "IPHETH",  "IWX",
+    "NE2000", "PCNET",  "RHINE",   "ROCKER", "RTL8125", "RTL8139",  "RTL8152", "RTL8168", "RTL8XXXU",
+    "RTW88",  "SR9700", "TG3",     "TULIP",  "USBNET",  "VIRTIO",   "VMXNET3", "WD8003",  "XENNET"};
 
 /// The Wi-Fi drivers among them: the Network category's Wi-Fi networks page needs one.
 static const char *const wifi_drivers[] = {"IWX", "RTL8XXXU", "RTW88"};

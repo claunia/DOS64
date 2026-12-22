@@ -82,6 +82,7 @@ DOS64 has drivers for these cards:
 |RTL8139.SYS |Realtek RTL8139 and its clones
 |RTL8152.SYS |USB adapters with Realtek's RTL8152, RTL8153 or RTL8156 chips
 |RTL8168.SYS |Realtek RTL8168, RTL8111 and RTL8411 gigabit cards
+|SR9700.SYS |USB 1.1 adapters with CoreChip's SR9700 chip
 |TG3.SYS |Broadcom Tigon3 cards (BCM5700 to BCM5704)
 |TULIP.SYS |DEC Tulip cards (21040, 21041, 21140, 21142, 21143)
 |USBNET.SYS |USB network adapters and phones that share their connection (CDC-ECM, CDC-NCM, RNDIS)

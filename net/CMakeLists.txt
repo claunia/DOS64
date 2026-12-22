@@ -61,7 +61,7 @@ if(DOS64_BUILD_SDK)
     foreach(entry virtio:VIRTIO e1000:E1000,E1000E rtl8139:RTL8139 rtl8125:RTL8125 ne2000:NE2000 pcnet:PCNET
                   eepro100:EEPRO100 tulip:TULIP vmxnet3:VMXNET3 igb:IGB rhine:RHINE wd8003:WD8003
                   3c905:3C905 tg3:TG3 rtl8168:RTL8168 rocker:ROCKER xen:XENNET
-                  usbnet:USBNET,IPHETH,ASIX,AX88179,RTL8152)
+                  usbnet:USBNET,IPHETH,ASIX,AX88179,RTL8152,SR9700)
         string(REPLACE ":" ";" entry "${entry}")
         list(GET entry 0 driver)
         list(GET entry 1 names)
