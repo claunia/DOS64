@@ -8121,3 +8121,18 @@ upload's 7.9 Mbit/s is single frames from the management TID's queue.
 6 GHz; at 2.4 GHz the notification, or the stall, and the 4-way handshake going on at 20 MHz; at 5 GHz the access
 point's ADDBA request logged and accepted with a BAID, the pings without their 100 ms, and the downloads' speed with
 and without `/NOAMPDU`.
+
+### D343: Sapphire has a host of its own, SAPPHIRE.EXE, as GEM.EXE; MAXVIEW is its Desktop
+
+2026-12-22. D251 and the roadmap had Sapphire's components live in MAXVIEW, which hosted them, so that a Sapphire
+program started at the prompt started MAXVIEW and ran in it: MAXVIEW was both what GEM.EXE was, the program that held
+the VDI and the AES, and GEM's Desktop, the first program GEM ran. They are two programs, as in GEM. Sapphire, GEM's VDI
+and AES, gets a host of its own, `SAPPHIRE.EXE`, in `\DOS64` with its HELP topic: it holds Sapphire's components
+(drawing, windows and events, controls and resources, the accessories) and runs the programs, which reach it through
+Sapphire's bindings and carry none of its code. MAXVIEW is GEM's Desktop: a Sapphire program like the others, the one
+SAPPHIRE runs when it is started alone, as GEM.EXE ran DESKTOP.APP. Started with a program, SAPPHIRE runs that program
+instead, and a Sapphire program started at the prompt or from a batch file starts SAPPHIRE with it, or says it cannot
+find it and ends; `MAXVIEW` typed at the prompt still starts the Desktop, through SAPPHIRE. So Sapphire does not need
+MAXVIEW, and MAXVIEW is replaced or left out without touching Sapphire. MAXVIEW's drawing and controls still become
+Sapphire's components, as D251 said, but they move into SAPPHIRE, not stay in MAXVIEW; the components keep the licence
+D269 gives Sapphire, and SAPPHIRE and MAXVIEW are DOS64's programs, under its own.
