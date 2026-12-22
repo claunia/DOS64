@@ -81,6 +81,14 @@ struct usbnet_chip
 
     /// Asked each second: whether the link is up. It may log the speed when the link comes up.
     bool (*link)(struct usbnet *u);
+
+    /// Bytes the interrupt IN endpoint's status has, which the common part listens to when the chip gives status():
+    /// 0 for a chip whose interrupt endpoint is not used.
+    u16 status_length;
+
+    /// The interrupt IN endpoint's status, in the interrupt: the chip may only keep what it needs for link(). NULL
+    /// for a chip whose interrupt endpoint is not used.
+    void (*status)(struct usbnet *u, const u8 *data, u32 length);
 };
 
 /** A device a chip takes, by its USB vendor and product. */
@@ -88,9 +96,14 @@ struct usbnet_match
 {
     u16                       vendor, product;
     const struct usbnet_chip *chip;
-    u32                       flags;  ///< The chip's own: its model, its quirks.
+    u32                       flags;  ///< The chip's own, bits 0 to 23: its model, quirks; USBNET_INTERFACE().
     const char               *card;   ///< The card's name, as the driver announces it.
 };
+
+/// In a usbnet_match's flags: the interface the chip is, for a device whose interface 0 is another function (such as
+/// a CD of drivers); without it, the chip is interface 0.
+#define USBNET_INTERFACE(n)        ((u32)(n) << 24)
+#define USBNET_INTERFACE_OF(flags) ((u8)((flags) >> 24))
 
 // It starts with the IDs, as INSTALLHW reads DOS64_HWIDS_USB_ID tables (D175).
 _Static_assert(offsetof(struct usbnet_match, product) == 2, "usbnet_match starts with the USB IDs");
@@ -102,11 +115,11 @@ struct usbnet
     struct napi_struct        napi;
     dos64_usb_device         *usb;
     char                      name[24];
-    bool                      ecm;    ///< CDC-ECM: bare frames; else RNDIS.
-    bool                      ncm;    ///< CDC-NCM: frames in NCM transfer blocks.
-    bool                      apple;  ///< An iPhone's USB Ethernet: frames behind 2 bytes of padding.
-    const struct usbnet_chip *chip;   ///< A vendor's chip, or NULL for the classes above.
-    u32                       chip_flags;
+    bool                      ecm;             ///< CDC-ECM: bare frames; else RNDIS.
+    bool                      ncm;             ///< CDC-NCM: frames in NCM transfer blocks.
+    bool                      apple;           ///< An iPhone's USB Ethernet: frames behind 2 bytes of padding.
+    const struct usbnet_chip *chip;            ///< A vendor's chip, or NULL for the classes above.
+    u32                       chip_flags;      ///< The match's flags, without USBNET_INTERFACE().
     u64                       chip_state[32];  ///< The chip's own state, 256 bytes.
     struct timer_list         carrier_timer;
     u8                        control_interface;

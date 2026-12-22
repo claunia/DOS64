@@ -220,6 +220,14 @@ static void received(void *context, const uint8_t *data, uint32_t length)
     napi_schedule(&u->napi);
 }
 
+/** Each status of a chip's interrupt IN endpoint, in the interrupt. The context is the device's slot. */
+static void status_received(void *context, const uint8_t *data, uint32_t length)
+{
+    struct usbnet *u = *(struct usbnet *volatile *)context;
+
+    if(u && u->up && u->chip && u->chip->status) u->chip->status(u, data, length);
+}
+
 void usbnet_deliver(struct usbnet *u, struct napi_struct *napi, const u8 *frame, u32 length)
 {
 
@@ -547,14 +555,14 @@ static bool is_apple_management(const dos64_usb_interface *i)
 static bool is_ecm(const dos64_usb_interface *i)
 { return i->interface_class == 0x02 && i->subclass == 0x06 && i->protocol == 0x00; }
 
-/** The vendor's chip of this module that takes @p i's device, which is one of its interface 0's. */
+/** The vendor's chip of this module that takes @p i, the interface its entry names (0 for most) of its device. */
 static const struct usbnet_match *find_chip(const dos64_usb_interface *i)
 {
     // Some of them give a CDC configuration as well: there, USBNET.SYS takes the device.
-    if(!usbnet_module.chips || i->number != 0 || i->interface_class == 0x02 || i->interface_class == 0x0A) return NULL;
+    if(!usbnet_module.chips || i->interface_class == 0x02 || i->interface_class == 0x0A) return NULL;
 
     for(const struct usbnet_match *m = usbnet_module.chips; m->chip; m++)
-        if(m->vendor == i->vendor && m->product == i->product) return m;
+        if(m->vendor == i->vendor && m->product == i->product && USBNET_INTERFACE_OF(m->flags) == i->number) return m;
 
     return NULL;
 }
@@ -832,6 +840,21 @@ static bool start(struct usbnet *u, const dos64_usb_interface *data)
         return false;
     }
 
+    // A chip that tells its link on its interrupt IN endpoint has it listened to as well; without it, link() asks.
+    if(u->chip && u->chip->status)
+    {
+        const dos64_usb_endpoint *status = NULL;
+
+        for(unsigned e = 0; e < data->endpoint_count; e++)
+            if(data->endpoints[e].type == 3 && (data->endpoints[e].address & 0x80)) status = &data->endpoints[e];
+
+        if(!status || !dos64k_usb_configure_endpoint(u->usb, status) ||
+           !dos64k_usb_listen(u->usb, status->address, u->chip->status_length, status_received, slot))
+            dev_warn(&u->dev, "its interrupt endpoint cannot be listened to: the link is asked for each second");
+        else
+            dev_info(&u->dev, "interrupt IN %02x (%u bytes) tells the link", status->address, status->max_packet);
+    }
+
     if(register_netdev(u->netdev) < 0)
     {
         u->up = false;
@@ -939,7 +962,7 @@ static bool usbnet_probe(void *context, dos64_usb_device *usb, const dos64_usb_i
     u->ncm               = !match && usbnet_module.classes && is_ncm(interface);
     u->apple             = !match && usbnet_module.apple && is_apple(interface);
     u->chip              = match ? match->chip : NULL;
-    u->chip_flags        = match ? match->flags : 0;
+    u->chip_flags        = match ? match->flags & ~USBNET_INTERFACE(0xFF) : 0;
     u->rx_size           = match ? match->chip->rx_size : u->apple ? APPLE_TRANSFER : TRANSFER;
     u->rx                = kzalloc((size_t)RX_SLOTS * u->rx_size, GFP_KERNEL);
 
