@@ -3723,6 +3723,18 @@ static int wifi_set_channel(void *context, const dos64_wifi_channel *channel)
 
     if(sc->chub_pending && sc->mode != MODE_STATION) chub_update(sc);
 
+    // A station's PHY context is its network's: modifying it under the station made the firmware assert (20101A28,
+    // D342, D345). The layer takes the station away first; until it has, the channel stays.
+    if(sc->mode == MODE_STATION)
+    {
+        sc->ops_busy = false;
+
+        if(n == sc->chan.mhz) return 0;
+
+        trace(sc, "%u MHz: not tuned, the device being a station of the network on %u MHz", n, sc->chan.mhz);
+        return -DOS64_E_NOT_READY;
+    }
+
     if(sc->mode == MODE_NONE)
     {
         r            = start_listening(sc, n);
