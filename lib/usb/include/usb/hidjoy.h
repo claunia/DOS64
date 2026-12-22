@@ -74,6 +74,16 @@ extern "C"
     void usb_hid_walk_inputs(const uint8_t *descriptor, size_t length, usb_hid_input_callback callback, void *context,
                              bool *report_ids);
 
+    /**
+     * Whether a report descriptor has an input field in a top-level application collection of @p usage. A boot
+     * keyboard's interface whose descriptor has none of Generic Desktop's Keyboard or Keypad is not a keyboard, as
+     * Linux sees it: some hubs' firmware interfaces carry the boot keyboard's class and only vendor reports.
+     */
+    bool usb_hid_has_application(const uint8_t *descriptor, size_t length, uint32_t usage);
+
+#define USB_HID_USAGE_KEYBOARD USB_HID_USAGE(0x01, 0x06)
+#define USB_HID_USAGE_KEYPAD   USB_HID_USAGE(0x01, 0x07)
+
     /** A field's value in a report's bits (after the ID), sign-extended when its logical range is signed. */
     int32_t usb_hid_field_value(const usb_hid_field *field, const uint8_t *data, size_t length);
 

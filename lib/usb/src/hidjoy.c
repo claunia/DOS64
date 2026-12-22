@@ -329,3 +329,25 @@ bool usb_hid_decode_joystick(const usb_hid_joystick *j, const uint8_t *report, s
 
     return true;
 }
+
+typedef struct
+{
+    uint32_t usage;
+    bool     found;
+} application_search;
+
+static void application_field(const usb_hid_input *input, void *context)
+{
+    application_search *search = context;
+
+    if(input->application == search->usage) search->found = true;
+}
+
+bool usb_hid_has_application(const uint8_t *descriptor, size_t length, uint32_t usage)
+{
+    application_search search = {usage, false};
+
+    usb_hid_walk_inputs(descriptor, length, application_field, &search, NULL);
+
+    return search.found;
+}

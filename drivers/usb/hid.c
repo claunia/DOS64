@@ -25,6 +25,7 @@
 #include <base/format.h>
 #include <base/string.h>
 #include <usb/hid.h>
+#include <usb/hidjoy.h>
 
 #include "arch/cpu.h"
 #include "console/keyboard.h"
@@ -198,6 +199,28 @@ static bool attach_keyboard(usb_device *d, const usb_interface *interface, const
 
     if(!k || slot < 0)
     {
+        kfree(k);
+        return false;
+    }
+
+    // A boot keyboard's report descriptor has a Keyboard or a Keypad. One that has neither is not a keyboard, as Linux
+    // sees it: VIA's hubs label their firmware interface a boot keyboard, give it only vendor reports, and answer no
+    // boot request. One whose descriptor cannot be read still speaks the boot protocol.
+    uint8_t *descriptor = interface->report_length ? kmalloc(interface->report_length) : NULL;
+    bool     keys       = true;
+
+    if(descriptor &&
+       usb_control(d, USB_TYPE_IN | USB_TYPE_INTERFACE, USB_REQUEST_GET_DESCRIPTOR, USB_DESCRIPTOR_REPORT << 8,
+                   interface->number, descriptor, interface->report_length) == interface->report_length)
+        keys = usb_hid_has_application(descriptor, interface->report_length, USB_HID_USAGE_KEYBOARD) ||
+               usb_hid_has_application(descriptor, interface->report_length, USB_HID_USAGE_KEYPAD);
+
+    kfree(descriptor);
+
+    if(!keys)
+    {
+        klog("usb", "%s: interface %u is labelled a boot keyboard, but its reports have no keys: left alone", d->name,
+             interface->number);
         kfree(k);
         return false;
     }
