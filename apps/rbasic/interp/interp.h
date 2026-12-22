@@ -78,10 +78,14 @@ extern "C"
          * CHAIN and RUN file$: loads the BASIC program a file holds (".BAS" added to a name without an extension),
          * checks it and gives it, to stay valid as long as the machine (D339). It returns QBasic's error: File not
          * found when there is no such file. NULL: CHAIN and RUN file$ fail with Advanced feature unavailable.
+         * RBI_LOAD_CANCELLED: the user would not leave the program (the IDE's "Save it now?" cancelled); the machine
+         * breaks before the statement, as at a breakpoint, and may go on from there.
          */
         int (*load)(void *ctx, const char *name, const rbir_program **prog);
         void *load_ctx;
     } rbi_host;
+
+#define RBI_LOAD_CANCELLED (-1)  ///< rbi_host's load: the user cancelled; CHAIN or RUN breaks before it runs
 
     /** Why rbi_run() returned. */
     typedef enum

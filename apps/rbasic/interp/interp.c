@@ -1513,6 +1513,12 @@ rbi_status rbi_run(rbi_machine *m, uint64_t steps)
             err = rbi_chain(m, &swapped);
             if(!err) return rbi_run(m, steps ? (budget ? budget : 1) : 0);
             if(swapped) return fail(m, err);
+            if(err == RBI_LOAD_CANCELLED)
+            {
+                m->pc          = m->prog->stmts[m->stmt].insn;
+                m->resume_mark = true;
+                return RBI_BREAK;
+            }
         }
     failed:
         m->pc = pc;
