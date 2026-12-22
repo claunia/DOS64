@@ -266,6 +266,7 @@ static int randomize_ask(rbi_machine *m)
         const uint8_t *text;
         size_t         len;
         int            err = rbs_line_input(&m->con, (const uint8_t *)prompt, strlen(prompt), false, &text, &len);
+        if(err == RBS_BREAK) return RBI_DO_BREAK_NEXT;
         if(err) return err;
         rbrt_num n = rbrt_integer(0);
         size_t   i = 0;

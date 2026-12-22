@@ -81,10 +81,19 @@ bool rbd_breaking(void) { return break_pressed; }
 
 bool rbd_break(rbd_host *h)
 {
-    (void)h;
     bool was      = break_pressed;
     break_pressed = false;
+    h->break_told = false;
     return was;
+}
+
+/** In the IDE, a Ctrl+Break not yet given to the keyboard's reader: RBS_KEY_BREAK, once. */
+static bool break_key(rbd_host *h)
+{
+    if(!h->ide || !break_pressed || h->break_told) return false;
+
+    h->break_told = true;
+    return true;
 }
 
 /* ---- The keyboard ----------------------------------------------------------------------------------------------- */
@@ -129,7 +138,16 @@ static bool next_key(rbd_host *h, int *key)
     return true;
 }
 
-static bool key_read(void *ctx, int *key) { return next_key(ctx, key); }
+static bool key_read(void *ctx, int *key)
+{
+    if(break_key(ctx))
+    {
+        *key = RBS_KEY_BREAK;
+        return true;
+    }
+
+    return next_key(ctx, key);
+}
 
 int rbd_wait_key(rbd_host *h)
 {
@@ -137,15 +155,15 @@ int rbd_wait_key(rbd_host *h)
 
     rbd_show(h);
 
-    while(!next_key(h, &key))
+    for(;;)
     {
-        // Ctrl+Break stops the program while it waits, as it does between statements; in the IDE, at the next one.
-        if(break_pressed)
-        {
-            if(h->ide) return '\r';
+        // Ctrl+Break stops the program while it waits, as it does between statements; in the IDE, the wait is told,
+        // and the program stops at its next statement.
+        if(break_key(h)) return RBS_KEY_BREAK;
 
-            rbd_stop(h);
-        }
+        if(break_pressed && !h->ide) rbd_stop(h);
+
+        if(next_key(h, &key)) break;
 
         rbd_refresh(h);
         dos64_sleep(10);

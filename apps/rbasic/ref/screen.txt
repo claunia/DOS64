@@ -261,6 +261,10 @@ once a good line was typed.
 After the line, the cursor goes to the next line, unless a semicolon follows INPUT: then it stays after what was
 typed, and a {PRINT} goes on there.
 
+Ctrl+Break or Ctrl+C while the line is typed stops the program at INPUT itself, as QBasic does: the variables keep
+their values, and what was typed stays on the screen with the cursor after it. When the program goes on, INPUT asks
+for the line again from there.
+
 INPUT # reads items from a file: a number up to a blank, a comma or the end of a line, as {VAL} reads it; a string
 up to a comma or the end of a line, the blanks around it taken off, or between quotation marks, which may then hold
 commas and line ends. {WRITE} # writes items in that form. Reading past the end of the file is an error, which
@@ -311,6 +315,9 @@ filenumber :: The number of a file opened for input or random access.
 LINE INPUT shows the prompt and lets you type a line, which you edit with the same keys as for {INPUT}. Everything
 typed goes into the variable as it is: commas, quotation marks and blanks at either end are kept. After Enter the
 cursor goes to the next line, unless a semicolon follows LINE INPUT, which keeps it after what was typed.
+
+Ctrl+Break or Ctrl+C while the line is typed stops the program at the statement after LINE INPUT, as QBasic does: the
+variable keeps its value, and what was typed stays on the screen with the cursor after it.
 
 LINE INPUT # reads the characters of a file up to the next carriage return, which ends the line, and skips a line
 feed that follows it, so that it reads the lines that {PRINT} # writes.
@@ -396,7 +403,8 @@ filenumber :: The number of a file opened for input, binary or random access. Wi
 .description
 From the keyboard, INPUT$ waits until n characters were typed and gives them all, without showing them. Every key
 counts as typed, Enter and Esc too: Enter gives `CHR$(13)`. A key that types no character, such as a cursor key,
-gives two bytes, `CHR$(0)` and its scan code, as {INKEY$} gives them.
+gives two bytes, `CHR$(0)` and its scan code, as {INKEY$} gives them. Ctrl+C is `CHR$(3)`; Ctrl+Break does not end
+the wait, and stops the program at the next statement once the characters were typed.
 
 From a file, INPUT$ gives the next n bytes as they are, line ends and all, and moves the position past them.
 .returns

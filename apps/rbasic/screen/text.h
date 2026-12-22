@@ -46,6 +46,14 @@ extern "C"
 #define RBS_LINE_MAX   255    ///< The longest line INPUT and LINE INPUT take.
 #define RBS_KEY_EXT    0x100  ///< Added to a scan code: a key that INKEY$ gives as CHR$(0) + CHR$(scan).
 #define RBS_FIELDS_MAX 64     ///< The most variables one INPUT reads.
+/**
+ * The key a keyboard gives, once for each press, when Ctrl+Break is pressed while a program run from the IDE waits for
+ * one: INPUT, LINE INPUT and RANDOMIZE's question stop reading their line, as Ctrl+C does there, while INKEY$, INPUT$
+ * and the ON KEY traps never see it.
+ */
+#define RBS_KEY_BREAK  0x200
+/** What rbs_input() and rbs_line_input() return when Ctrl+Break or Ctrl+C stopped the line: nothing was read. */
+#define RBS_BREAK      (-2)
 
     /* Scan codes of the extended keys the line editor uses. */
 #define RBS_KEY_F1         (RBS_KEY_EXT | 59)
@@ -247,11 +255,12 @@ extern "C"
      * INPUT [;] ["prompt" ; | ,] variables: shows the prompt, with "? " after it when it was followed by ';' or when
      * there is none, reads a line, and splits it into one value of each type (RB_STRING for a string variable, any
      * numeric type), saying "Redo from start" and asking again until the line holds them. same_line is INPUT's ';':
-     * the cursor stays after the line typed.
+     * the cursor stays after the line typed. RBS_BREAK when Ctrl+Break (RBS_KEY_BREAK) or Ctrl+C stopped the line, as
+     * QBasic 1.1 stops: the values are not read, and the cursor stays after what was typed, which stays on the screen.
      */
     int rbs_input(rbs_console *c, const uint8_t *prompt, size_t prompt_length, bool question, bool same_line,
                   size_t count, const rb_type *types, rbs_input_value *values);
-    /** LINE INPUT [;] ["prompt" ;] variable: the line as typed, in the console's line. */
+    /** LINE INPUT [;] ["prompt" ;] variable: the line as typed, in the console's line; RBS_BREAK as rbs_input(). */
     int rbs_line_input(rbs_console *c, const uint8_t *prompt, size_t prompt_length, bool same_line,
                        const uint8_t **text, size_t *length);
 

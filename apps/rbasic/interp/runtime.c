@@ -140,6 +140,7 @@ static int input(rbi_machine *m, const rbir_insn *in, uint32_t pc, bool line)
         const uint8_t *text;
         size_t         len;
         int            err = rbs_line_input(&m->con, plen ? p : NULL, plen, same, &text, &len);
+        if(err == RBS_BREAK) return RBI_DO_BREAK_NEXT;
         if(err) return err;
         return rbi_assign_text(m, rbi_arg(m, pc, 2), text, len);
     }
@@ -149,6 +150,7 @@ static int input(rbi_machine *m, const rbir_insn *in, uint32_t pc, bool line)
     if(nvars > RBS_FIELDS_MAX) return RB_ERR_INTERNAL;
     for(uint32_t i = 0; i < nvars; i++) types[i] = rbi_basic_type((rbir_type)rbi_arg(m, pc, 2 + i)->t);
     int err = rbs_input(&m->con, plen ? p : NULL, plen, !(flags & RBIR_INPUT_NOQUESTION), same, nvars, types, values);
+    if(err == RBS_BREAK) return RBI_DO_BREAK;
     if(err) return err;
     for(uint32_t i = 0; i < nvars; i++)
     {

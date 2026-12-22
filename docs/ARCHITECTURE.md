@@ -7569,6 +7569,17 @@ today, and will be lowered against the stopped machine's slots (D319).
 disabled; `/MBF` is accepted but the interpreter has no Microsoft binary format mode yet; printing goes to `LPT1:`
 through the files' host and was not seen on paper.
 
+**Ctrl+Break while a line is read** (measured on QBasic 1.1 in its IDE, Ctrl+Break sent as Ctrl+Scroll Lock, which
+QEMU's Ctrl+Pause did not deliver). `INPUT` stops the program at itself, highlighted: its variables keep their values,
+what was typed stays on the output screen with the cursor after it, without a new line, and F5 runs `INPUT` again,
+whose prompt follows what was typed ("x? 123x? 5"). `LINE INPUT` and `RANDOMIZE`'s question stop it at the next
+statement, nothing read, the cursor likewise left. Ctrl+C does the same there, while a running program, `INPUT$` and
+`INKEY$` take it as `CHR$(3)`; `INPUT$` waits on through Ctrl+Break and the program stops after it, its characters
+read; `SLEEP` ends. RBASIC's keyboard gives the IDE's waits `RBS_KEY_BREAK` once for each Ctrl+Break, in place of the
+Enter it gave before: the line editor returns `RBS_BREAK` at it or at Ctrl+C, and the machine breaks before the
+`INPUT`'s statement (as Continue runs it again) or at the next one; `INKEY$`, `INPUT$`, the `ON KEY` traps and `KYBD:`
+never see it. A compiled program ends there, as Ctrl+Break ends it anywhere.
+
 ### D331: RBASIC's compiler: its own x86-64 code on the interpreter's runtime, and RBRT.OVL with the program added
 
 2026-12-22. D319's compiler is `apps/rbasic/comp/` (`comp.h`, prefix `rbx_`) and RBASIC's runtime, `RBRT.OVL`, is

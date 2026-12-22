@@ -78,10 +78,12 @@ extern "C"
         uint8_t      dos_palette[17];
         uint8_t      dos_dac[16][3];
         /**
-         * Set by the IDE, which runs programs and comes back: Ctrl+Break while a program waits for a key ends the wait
-         * (with Enter) rather than RBASIC, and the program stops at its next statement.
+         * Set by the IDE, which runs programs and comes back: Ctrl+Break while a program waits for a key gives the
+         * wait RBS_KEY_BREAK, once, rather than ending RBASIC: INPUT and LINE INPUT stop their line, and the program
+         * stops (screen/text.h).
          */
         bool         ide;
+        bool         break_told;  ///< RBS_KEY_BREAK was given for the Ctrl+Break rbd_break() has not taken yet.
 
         /* The model of the PC: its colours shown, the mouse and the keyboard it reads. */
         rbhw   *hw;             ///< The machine's, once rbd_attach_hw() gave it: the colours shown are its.
@@ -140,11 +142,14 @@ extern "C"
     bool           rbd_break(rbd_host *h);
     /**
      * Ctrl+Break while the program waits for a key: ends the host (rbd_end) and the program, with exit code 0; in the
-     * IDE the wait ends instead, and the hook stops the program.
+     * IDE the wait is given RBS_KEY_BREAK instead, and the hook stops the program.
      */
     _Noreturn void rbd_stop(rbd_host *h);
 
-    /** Waits for a key and takes it, as rbs_keyboard's wait does, showing the console while it waits. */
+    /**
+     * Waits for a key and takes it, as rbs_keyboard's wait does, showing the console while it waits; RBS_KEY_BREAK
+     * once for a Ctrl+Break in the IDE.
+     */
     int rbd_wait_key(rbd_host *h);
 
 #ifdef __cplusplus

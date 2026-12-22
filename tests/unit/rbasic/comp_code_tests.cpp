@@ -181,3 +181,14 @@ TEST(CompCode, FasterThanTheInterpreter)
     printf("Interpreted in %.3f s, compiled in %.3f s\n", ti, tc);
     EXPECT_LT(tc * 5, ti);
 }
+
+/* Ctrl+C or Ctrl+Break while a compiled program reads a line ends it, as Ctrl+Break does anywhere in it. */
+TEST(Compiler, BreakInInputEndsTheProgram)
+{
+    for(const char *text : {"INPUT x\nPRINT \"after\"\n", "LINE INPUT l$\nPRINT \"after\"\n"})
+    {
+        TestHost h;
+        h.keys = {'1', '2', 3};
+        EXPECT_EQ(trim_output(run_compiled(text, rbx_options{}, {}, &h)), text[0] == 'I' ? "? 12" : "12") << text;
+    }
+}

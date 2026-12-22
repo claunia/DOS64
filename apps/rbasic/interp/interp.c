@@ -1492,6 +1492,17 @@ rbi_status rbi_run(rbi_machine *m, uint64_t steps)
                 break;
         }
         if(!err) continue;
+        if(err == RBI_DO_BREAK)
+        {
+            m->pc          = m->prog->stmts[m->stmt].insn;
+            m->resume_mark = true;
+            return RBI_BREAK;
+        }
+        if(err == RBI_DO_BREAK_NEXT)
+        {
+            m->brk = true;
+            continue;
+        }
         if(err >= RBI_DO_CLEAR && err <= RBI_DO_CHAIN)
         {
             // CLEAR, RUN and CHAIN, which their runtime functions leave to the machine (D339)

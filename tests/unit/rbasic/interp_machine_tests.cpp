@@ -185,3 +185,53 @@ TEST(Check, WritesTheIrAsText)
     rbir_program_free(ir);
     rbf_program_free(p);
 }
+
+/*
+ * Ctrl+Break and Ctrl+C while a line is read, as QBasic 1.1 stops in its IDE: INPUT breaks before its own statement,
+ * its variable unchanged, and asks again at the cursor, after what was typed, when the program goes on.
+ */
+TEST(Machine, BreakInInputStopsAtTheInput)
+{
+    for(int key : {RBS_KEY_BREAK, 3})
+    {
+        Machine x("x = 7\nINPUT \"x\"; x\nPRINT \"x=\"; x\n");
+        for(char c : std::string("123")) x.h.keys.push_back(c);
+        x.h.keys.push_back(key);
+        EXPECT_EQ(rbi_run(x.m, 0), RBI_BREAK);
+        EXPECT_EQ(x.line(), "INPUT \"x\"; x");
+        EXPECT_EQ(trim_output(x.text()), "x? 123");
+        x.h.type("5");
+        EXPECT_EQ(rbi_run(x.m, 0), RBI_END);
+        EXPECT_EQ(trim_output(x.text()), "x? 123x? 5\nx= 5");
+    }
+}
+
+/* LINE INPUT and RANDOMIZE's question break before the next statement, nothing read (measured). */
+TEST(Machine, BreakInLineInputStopsAfterIt)
+{
+    for(int key : {RBS_KEY_BREAK, 3})
+    {
+        Machine x("l$ = \"old\"\nLINE INPUT \"l\"; l$\nPRINT \"d[\"; l$; \"]\"\n");
+        for(char c : std::string("new")) x.h.keys.push_back(c);
+        x.h.keys.push_back(key);
+        EXPECT_EQ(rbi_run(x.m, 0), RBI_BREAK);
+        EXPECT_EQ(x.line(), "PRINT \"d[\"; l$; \"]\"");
+        EXPECT_EQ(rbi_run(x.m, 0), RBI_END);
+        EXPECT_EQ(trim_output(x.text()), "lnewd[old]");
+    }
+    Machine x("RANDOMIZE\nPRINT \"r\"\n");
+    x.h.keys = {'1', '2', RBS_KEY_BREAK};
+    EXPECT_EQ(rbi_run(x.m, 0), RBI_BREAK);
+    EXPECT_EQ(x.line(), "PRINT \"r\"");
+    EXPECT_EQ(rbi_run(x.m, 0), RBI_END);
+    EXPECT_EQ(trim_output(x.text()), "Random-number seed (-32768 to 32767)? 12r");
+}
+
+/* INPUT$ waits on through Ctrl+Break, which never reaches the program's keys. */
+TEST(Machine, BreakIsNotAKeyOfInputChars)
+{
+    Machine x("a$ = INPUT$(1)\nPRINT ASC(a$)\nPRINT INKEY$ = \"\"\n");
+    x.h.keys = {RBS_KEY_BREAK, 'z', RBS_KEY_BREAK};
+    EXPECT_EQ(rbi_run(x.m, 0), RBI_END);
+    EXPECT_EQ(trim_output(x.text()), " 122\n-1");
+}

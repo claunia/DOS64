@@ -14,6 +14,9 @@
  * Ctrl+Left and Ctrl+Right go from word to word, Backspace and Del delete, Ctrl+End deletes to the end, Esc empties
  * the line, Tab puts spaces up to the next multiple of 8 characters, a function key types its text, and Enter ends
  * the line. A function key gives its text to INKEY$ and INPUT$ too, a character at a time.
+ *
+ * Ctrl+Break and Ctrl+C stop the line, as QBasic 1.1 stops it: nothing is read, and what was typed stays on the screen
+ * with the cursor after it. INKEY$ and INPUT$ never see Ctrl+Break, and take Ctrl+C as CHR$(3).
  */
 
 #include <string.h>
@@ -67,7 +70,9 @@ void rbs_inkey(rbs_console *c, uint8_t key[2], size_t *length)
 {
     int k;
     *length = 0;
-    if(!next_key(c, false, &k)) return;
+    do
+        if(!next_key(c, false, &k)) return;
+    while(k == RBS_KEY_BREAK);
     if(k >= RBS_KEY_EXT)
     {
         key[0]  = 0;
@@ -86,6 +91,12 @@ int rbs_input_chars(rbs_console *c, long n, uint8_t *out)
     {
         int k;
         if(!next_key(c, true, &k)) return RB_ERR_INPUT_PAST_END;
+        // Ctrl+Break does not end the wait: the program stops after it, once the keys have come (measured)
+        if(k == RBS_KEY_BREAK)
+        {
+            i--;
+            continue;
+        }
         if(k >= RBS_KEY_EXT)
         {
             /* An extended key is two bytes: the scan code waits for the next one. */
@@ -180,8 +191,11 @@ static bool type_char(editor *e, size_t *pos, uint8_t ch)
 
 static bool is_space(uint8_t ch) { return ch == ' '; }
 
-/** Reads a line at the cursor: the editor's keys until Enter. same_line leaves the cursor after the line. */
-static void edit_line(rbs_console *c, bool same_line)
+/**
+ * Reads a line at the cursor: the editor's keys until Enter. same_line leaves the cursor after the line. False when
+ * Ctrl+Break or Ctrl+C stopped it: the cursor stays after the line, on its row, as same_line leaves it.
+ */
+static bool edit_line(rbs_console *c, bool same_line)
 {
     if(RBS_COL(c) > c->cols) rbs_line_feed(c);
     editor e       = {.c = c, .row = RBS_ROW(c), .col = RBS_COL(c)};
@@ -190,12 +204,18 @@ static void edit_line(rbs_console *c, bool same_line)
     c->editing     = true;
     c->insert      = false;
     draw(&e, 0, 0);
+    bool broken = false;
     for(;;)
     {
         int key;
         if(!next_key(c, true, &key)) break;
         size_t from = pos;
         if(key == 13) break;
+        if(key == RBS_KEY_BREAK || key == 3)
+        {
+            broken = true;
+            break;
+        }
         switch(key)
         {
             case 8:
@@ -270,7 +290,9 @@ static void edit_line(rbs_console *c, bool same_line)
     if(RBS_ROW(c) > c->rows) RBS_ROW(c) = c->rows;
     c->editing = false;
     c->insert  = false;
+    if(broken) return false;
     if(!same_line) rbs_print_end(c);
+    return true;
 }
 
 /** Splits the line into the values INPUT reads: 0, RBRT_REDO, or Overflow. */
@@ -333,7 +355,7 @@ int rbs_input(rbs_console *c, const uint8_t *prompt, size_t prompt_length, bool 
     {
         if(prompt != NULL) rbs_write(c, prompt, prompt_length);
         if(question) write_text(c, "? ");
-        edit_line(c, same_line);
+        if(!edit_line(c, same_line)) return RBS_BREAK;
         int err = split(c, count, types, values);
         if(err == RB_OK) return RB_OK;
         if(err != RBRT_REDO && err != RB_ERR_OVERFLOW) return err;
@@ -348,7 +370,7 @@ int rbs_line_input(rbs_console *c, const uint8_t *prompt, size_t prompt_length, 
                    size_t *length)
 {
     if(prompt != NULL) rbs_write(c, prompt, prompt_length);
-    edit_line(c, same_line);
+    if(!edit_line(c, same_line)) return RBS_BREAK;
     *text   = c->line;
     *length = c->line_length;
     return RB_OK;

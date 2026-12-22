@@ -4499,6 +4499,10 @@ a good line was typed.
 After the line, the cursor goes to the next line, unless a semicolon follows INPUT: then it stays after what was typed,
 and a <<rb-print,PRINT>> goes on there.
 +
+Ctrl{plus}Break or Ctrl{plus}C while the line is typed stops the program at INPUT itself, as QBasic does: the variables
+keep their values, and what was typed stays on the screen with the cursor after it. When the program goes on, INPUT asks
+for the line again from there.
++
 INPUT pass:[#] reads items from a file: a number up to a blank, a comma or the end of a line, as <<rb-val,VAL>> reads
 it; a string up to a comma or the end of a line, the blanks around it taken off, or between quotation marks, which may
 then hold commas and line ends. <<rb-write,WRITE>> pass:[#] writes items in that form. Reading past the end of the file
@@ -4572,7 +4576,8 @@ INPUT$ reads a number of characters from the keyboard, waiting for them and with
 +
 From the keyboard, INPUT$ waits until n characters were typed and gives them all, without showing them. Every key counts
 as typed, Enter and Esc too: Enter gives `+CHR$(13)+`. A key that types no character, such as a cursor key, gives two
-bytes, `+CHR$(0)+` and its scan code, as <<rb-inkey-dollar,INKEY$>> gives them.
+bytes, `+CHR$(0)+` and its scan code, as <<rb-inkey-dollar,INKEY$>> gives them. Ctrl{plus}C is `+CHR$(3)+`;
+Ctrl{plus}Break does not end the wait, and stops the program at the next statement once the characters were typed.
 +
 From a file, INPUT$ gives the next n bytes as they are, line ends and all, and moves the position past them.
 
@@ -5299,6 +5304,9 @@ file.
 LINE INPUT shows the prompt and lets you type a line, which you edit with the same keys as for <<rb-input,INPUT>>.
 Everything typed goes into the variable as it is: commas, quotation marks and blanks at either end are kept. After Enter
 the cursor goes to the next line, unless a semicolon follows LINE INPUT, which keeps it after what was typed.
++
+Ctrl{plus}Break or Ctrl{plus}C while the line is typed stops the program at the statement after LINE INPUT, as QBasic
+does: the variable keeps its value, and what was typed stays on the screen with the cursor after it.
 +
 LINE INPUT pass:[#] reads the characters of a file up to the next carriage return, which ends the line, and skips a line
 feed that follows it, so that it reads the lines that <<rb-print,PRINT>> pass:[#] writes.
@@ -8612,7 +8620,8 @@ Without RANDOMIZE, a program draws the same random numbers each time it runs. `+
 the clock, so that each run draws different numbers.
 +
 RANDOMIZE without a seed asks "Random-number seed (-32768 to 32767)?" and waits for a number. When what is typed is not
-an INTEGER, it says "Redo from start", after "Overflow" when the number is too large, and asks again.
+an INTEGER, it says "Redo from start", after "Overflow" when the number is too large, and asks again. Ctrl{plus}Break or
+Ctrl{plus}C while the number is typed keeps the seed, and stops the program after RANDOMIZE.
 +
 RANDOMIZE changes only part of the generator's state, so running RANDOMIZE twice with the same seed does not repeat the
 numbers. To draw the same sequence again, first restart the generator with <<rb-rnd,RND>> of a negative number.

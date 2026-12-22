@@ -365,3 +365,54 @@ TEST(RbasicScreenInput, SleepWaitsForAKeyOrSeconds)
     rbs_sleep(&t.c, true, -1);
     EXPECT_EQ(t.sleeps, (std::vector<long>{3000, -1, -1, -1}));
 }
+
+/*
+ * Ctrl+Break, and Ctrl+C, while INPUT or LINE INPUT reads a line, measured on QBasic 1.1 in its IDE: the line is not
+ * read, what was typed stays on the screen and the cursor stays after it, on its row.
+ */
+TEST(RbasicScreenInput, BreakStopsTheLine)
+{
+    for(int key : {RBS_KEY_BREAK, 3})
+    {
+        Console t;
+        t.type("123").press({key});
+        rb_type         type = RB_SINGLE;
+        rbs_input_value v{};
+        EXPECT_EQ(rbs_input(&t.c, reinterpret_cast<const uint8_t *>("x"), 1, true, false, 1, &type, &v), RBS_BREAK);
+        EXPECT_EQ(t.dump(), "1:x? 123");
+        EXPECT_EQ(rbs_csrlin(&t.c), 1);
+        EXPECT_EQ(rbs_pos(&t.c), 7);
+        EXPECT_TRUE(t.keys.empty());
+    }
+    for(int key : {RBS_KEY_BREAK, 3})
+    {
+        Console t;
+        // Where the cursor was in the line does not matter: it goes after what was typed
+        t.type("new").press({RBS_KEY_LEFT, RBS_KEY_LEFT, key});
+        const uint8_t *text;
+        size_t         length;
+        EXPECT_EQ(rbs_line_input(&t.c, reinterpret_cast<const uint8_t *>("l"), 1, false, &text, &length), RBS_BREAK);
+        EXPECT_EQ(t.dump(), "1:lnew");
+        EXPECT_EQ(rbs_pos(&t.c), 5);
+    }
+}
+
+/* INKEY$ and INPUT$ never see Ctrl+Break, and take Ctrl+C as CHR$(3) (measured). */
+TEST(RbasicScreenInput, KeysWithoutTheBreak)
+{
+    Console t;
+    t.press({RBS_KEY_BREAK, 'z', RBS_KEY_BREAK, 3});
+    uint8_t out[2];
+    EXPECT_EQ(rbs_input_chars(&t.c, 2, out), 0);
+    EXPECT_EQ(out[0], 'z');
+    EXPECT_EQ(out[1], 3);
+    t.press({RBS_KEY_BREAK});
+    uint8_t key[2];
+    size_t  length = 9;
+    rbs_inkey(&t.c, key, &length);
+    EXPECT_EQ(length, 0u);
+    t.press({RBS_KEY_BREAK, 3});
+    rbs_inkey(&t.c, key, &length);
+    ASSERT_EQ(length, 1u);
+    EXPECT_EQ(key[0], 3);
+}

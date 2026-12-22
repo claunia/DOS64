@@ -413,7 +413,10 @@ static int console_write(void *ctx, const uint8_t *data, size_t len)
 
 static int keyboard_read(void *ctx, uint8_t *c)
 {
+    // Ctrl+Break does not end a read of KYBD: the program stops after it.
     int key = rbd_wait_key(ctx);
+
+    while(key == RBS_KEY_BREAK) key = rbd_wait_key(ctx);
 
     *c = key & RBS_KEY_EXT ? 0 : (uint8_t)key;
     return RB_OK;

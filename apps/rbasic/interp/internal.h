@@ -31,9 +31,16 @@
  * What the runtime functions of CLEAR, RUN and CHAIN return for the machine to do (D339): they are not errors, and
  * the interpreter's loop and compiled programs' runtime act on them where they handle errors.
  */
-#define RBI_DO_CLEAR 1001  ///< CLEAR ran: the GOSUB stack is forgotten, and the program goes on
-#define RBI_DO_RUN   1002  ///< RUN: the program starts again at run_pc of the main module, everything cleared
-#define RBI_DO_CHAIN 1003  ///< CHAIN or RUN file$: the program chain_name names runs in this one's place
+#define RBI_DO_CLEAR      1001  ///< CLEAR ran: the GOSUB stack is forgotten, and the program goes on
+#define RBI_DO_RUN        1002  ///< RUN: the program starts again at run_pc of the main module, everything cleared
+#define RBI_DO_CHAIN      1003  ///< CHAIN or RUN file$: the program chain_name names runs in this one's place
+/*
+ * Ctrl+Break or Ctrl+C stopped a line being read, as QBasic 1.1 stops (D330): INPUT breaks before its own statement,
+ * which asks again when the program goes on; LINE INPUT and RANDOMIZE's question break before the next one. Nothing
+ * was read. A compiled program ends, as at Ctrl+Break.
+ */
+#define RBI_DO_BREAK      1004  ///< Break before the statement, which runs again
+#define RBI_DO_BREAK_NEXT 1005  ///< Break before the next statement
 
 #define RBI_FAR_OVERHEAD 5170  ///< SETMEM(0) less FRE(-1) in a program without arrays nor files (D339)
 #define RBI_FAR_LEAST    1030  ///< The least FRE(-1) a SETMEM that gives memory back leaves (D339)

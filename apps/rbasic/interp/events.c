@@ -199,6 +199,7 @@ static int key_trap(rbi_machine *m, int key)
 /** Whether a key is taken by ON KEY: its trap is ON or STOP. The event is noted when its handler is set. */
 static bool trap_key(rbi_machine *m, int key)
 {
+    if(key == RBS_KEY_BREAK) return false;
     int n = key_trap(m, key);
     if(n == 0) return false;
     rbi_trap *t = &m->traps[RBI_TRAP_KEY + n];
@@ -207,14 +208,17 @@ static bool trap_key(rbi_machine *m, int key)
     return true;
 }
 
-/** Takes the keys typed from the host's keyboard: those ON KEY traps become events, the others wait in order. */
+/**
+ * Takes the keys typed from the host's keyboard: those ON KEY traps become events, the others wait in order. Ctrl+Break
+ * does not wait: the program stops at its next statement.
+ */
 static void take_keys(rbi_machine *m)
 {
     const rbs_keyboard *k = &m->host.screen.keyboard;
     if(!k->read) return;
     int key;
     while(m->nkeys < RBI_KEYS && k->read(k->ctx, &key))
-        if(!trap_key(m, key)) m->keys[m->nkeys++] = key;
+        if(key != RBS_KEY_BREAK && !trap_key(m, key)) m->keys[m->nkeys++] = key;
 }
 
 static int pop_key(rbi_machine *m)

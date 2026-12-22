@@ -343,7 +343,7 @@ static RBX_ABI int fn_leave(rbx_ctx *x)
 static RBX_ABI uintptr_t fn_raise(rbx_ctx *x, int err)
 {
     rbi_machine *m = x->m;
-    if(err == RBX_ERR_BREAK) return exit_with(x, RBI_BREAK);
+    if(err == RBX_ERR_BREAK || err == RBI_DO_BREAK || err == RBI_DO_BREAK_NEXT) return exit_with(x, RBI_BREAK);
     if(err == RBI_DO_RUN)
     {
         // RUN: the procedures left, everything cleared, and the main module started again at its line (D339)

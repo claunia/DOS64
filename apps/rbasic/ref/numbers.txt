@@ -534,6 +534,7 @@ the clock, so that each run draws different numbers.
 
 RANDOMIZE without a seed asks "Random-number seed (-32768 to 32767)?" and waits for a number. When what is typed is
 not an INTEGER, it says "Redo from start", after "Overflow" when the number is too large, and asks again.
+Ctrl+Break or Ctrl+C while the number is typed keeps the seed, and stops the program after RANDOMIZE.
 
 RANDOMIZE changes only part of the generator's state, so running RANDOMIZE twice with the same seed does not repeat
 the numbers. To draw the same sequence again, first restart the generator with {RND} of a negative number.

@@ -29,10 +29,12 @@ program, as QBasic does: what a line alone cannot tell, such as an array used wi
 `FOR` without its `NEXT`, or a `CALL` of a `SUB` that does not exist. It shows the first fault it finds in a dialog
 box, with the cursor on it, and does not run the program until it is corrected. <<messages>> lists the messages.
 
-The program then runs on its output screen. When it ends, RBASIC writes "Press any key to continue" on the screen's
-last line, and comes back to the editor at a key. kbd:[Ctrl+Break] stops it between two statements: the editor shows
-the statement it would run next, highlighted, and kbd:[F5] continues from there. An error the program does not trap
-stops it in the same way, with the error's message in a dialog box: see <<errors>>.
+The program then runs on its output screen. When it ends, RBASIC writes "Press any key to continue" on the screen's last
+line, and comes back to the editor at a key. kbd:[Ctrl+Break] stops it between two statements: the editor shows the
+statement it would run next, highlighted, and kbd:[F5] continues from there. While `INPUT` waits for its line, it stops
+at `INPUT`, which asks for the line again when the program continues; `LINE INPUT` stops after itself, its variable
+unchanged. An error the program does not trap stops it in the same way, with the error's message in a dialog box: see
+<<errors>>.
 
 kbd:[F5], Continue, runs a stopped program on from where it stopped, or starts it when it was not running. Restart
 leaves the program stopped at its first statement, its variables cleared, for stepping from the start.
