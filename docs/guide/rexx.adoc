@@ -209,7 +209,7 @@ For REXX's switches, the PC DOS utilities and how REXX works on DOS64, type `HEL
 Regina REXX you have, type `REXX -v`.
 
 The REXX language itself, its instructions and its built-in functions, and Regina's own functions, are described in
-Regina's manual, which comes with DOS64 as `C:\DOS64\DOC\REXX\REGINA.PDF`. It is a PDF file, to read on another
+Regina's manual, which comes with DOS64 as `C:\DOS64\DOCS\REXX\REGINA.PDF`. It is a PDF file, to read on another
 computer, or printed; Regina's authors also publish it at Regina REXX's web site,
 `https://regina-rexx.sourceforge.io`. Most books about REXX, written for IBM's REXX on OS/2, PC DOS or mainframes,
 also apply, as REXX is the same language on each.
