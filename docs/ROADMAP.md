@@ -1625,11 +1625,16 @@ from the MS-DOS 6.22 reference media; QBasic's code is never used.
 - [x] Sound: `BEEP`, `SOUND` and `PLAY`'s music language, in the foreground and the background, with `PLAY(n)` and
       `ON PLAY`'s count, as a stream of tones and silences on QBasic's music clock; unit tested (D325)
 - [x] Sound through the kernel's beeps and the mixer (D163, D167): the sound part's output and its clock on DOS64 (D328)
-- [ ] Hardware: `PEEK`, `POKE`, `DEF SEG`, `VARPTR`, `VARSEG`, `SADD`, `BLOAD` and `BSAVE` on a model of the
+- [x] Hardware: `PEEK`, `POKE`, `DEF SEG`, `VARPTR`, `VARSEG`, `SADD`, `BLOAD` and `BSAVE` on a model of the
       memory DOS programs know (the BIOS data area, the text and graphics memory at A000h and B800h, the program's
       own variables), `INP`, `OUT` and `WAIT` on the ports QBasic programs use (the palette, the PC speaker, the
       keyboard), `STICK` and `STRIG` on the joystick, `PEN`, and `CALL ABSOLUTE`'s 16-bit machine code, or an
-      explanation where it cannot run
+      explanation where it cannot run; unit tested against QBasic 1.1 (D327)
+- [ ] The hardware model in the interpreter: those statements and functions lowered to `hw/hw.h`'s calls, the
+      variables' blocks given to `VARPTR`, `VARSEG` and `CALL ABSOLUTE` and released with their storage, the string
+      space's origin in DGROUP, `rbhw_graphics_used` after the graphics statements and `rbhw_poll` at the marks for
+      `ON STRIG`; and on DOS64 its callbacks (the clock, the keyboard's flags and scan codes, the joystick, the mouse,
+      the speaker) and `rbhw_rgb` for the colours shown (D327)
 
 ### IDE
 

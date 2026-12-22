@@ -7179,3 +7179,78 @@ files and sound statements are not yet joined to the interpreter and stop with A
 display of SCREEN 1, 2, 7 (on page 1), 8, 9, 10 (blinking), 11, 12 (with `PALETTE`) and 13 with text, and `PLAY`,
 `SOUND` and `BEEP` (their notes' frequencies and lengths recorded from QEMU's PC speaker: 3.35 s for them all, as the
 music clock makes it), were tested by a harness that called the parts directly, not kept.
+
+### D327: RBASIC's hardware: a PC of QBasic's time in memory, and CALL ABSOLUTE run by an 8086 of its own
+
+2026-12-22. `PEEK`, `POKE`, `DEF SEG`, `VARPTR`, `VARSEG`, `SADD`, `BLOAD`, `BSAVE`, `INP`, `OUT`, `WAIT`, `STICK`,
+`STRIG`, `PEN` and `CALL ABSOLUTE` work on a model of the machine a QBasic program knew, `apps/rbasic/hw/` (`hw.h`,
+prefix `rbhw_`), part of the runtime (D319) and, like the rest of it, without DOS64's calls: what only the system has
+(a clock of microseconds, the keyboard's flags and last scan code, the joystick, the mouse, the speaker, Ctrl+Break)
+comes through callbacks. DOS64 is a 64-bit system whose programs have no real-mode memory, so the model does not map a
+real one: it answers each address and each port from the parts that hold what QBasic kept there.
+
+- **Memory.** One megabyte and the HMA (`FFFF:0010` is not `0000:0000`, as on QBasic's machine with `DOS=HIGH`), by
+  `DEF SEG` and an offset, each -32768 to 65535. The interrupt vectors and plain memory keep what is written; the ROM
+  reads FFh but the model byte, FCh; nothing (FFh) where a VGA in the mode has no memory (A000h in text, B000h). The
+  BIOS's data at 0040h starts as QBasic found it and computes the fields that follow the program from the console and
+  the clock: the equipment word (monochrome in `SCREEN` 10), the keyboard's flags (written back, so programs set Caps
+  Lock) and buffer (setting its head to its tail empties it), the BIOS mode, columns, page size and start, each
+  page's cursor and its shape, the visual page, rows and character height, and the timer's ticks; every byte but the
+  ticks and two of the VGA BIOS's own matched QBasic's in all ten modes, three text sizes and two page settings.
+- **Video memory** is the console's and the graphics part's own (D322, D324), turned into a VGA's bytes when read and
+  back when written: the text pages at B800h (page 1 of 40 columns at 0800h, which the console now does too); `SCREEN`
+  1 and 2's interleaved lines at B800h; `SCREEN` 13's bytes at A000h; and in 7 to 12 the four planes, through the
+  latches, the read map and colour compare, the map mask, set/reset, the rotation, the logical functions, the bit mask
+  and write modes 0 to 3. `SCREEN` 10 writes an attribute's bits to planes 0 and 1 and to 2 and 3 and reads them from
+  0 and 2; `SCREEN` 11 writes all four and reads plane 0; the planes last written are kept, so that what a program
+  wrote reads back as on the VGA while its pixels show it. QBasic's drawing leaves set/reset off, write mode 0, the
+  whole bit mask and every plane in 7 to 10 and 12 (not in 11), which the interpreter tells the model after each
+  graphics statement. A program that runs the scenes of the measuring program gets QBasic's bytes and pixels.
+- **Ports.** The VGA's registers start as QBasic left them in each mode; the DAC and the attribute controller follow
+  `PALETTE`, and what `OUT` writes to them changes the colours shown (`rbhw_rgb`, the graphics part's own colours until
+  a program does), `SCREEN` 0's too, with the blink bit. Port 3DAh has a vertical retrace 70 times a second from the
+  clock, and a read in a frame whose retrace it missed still sees one, so `WAIT &H3DA, 8` paces at 70 frames a second
+  however coarse the clock. The timer counts at 1,193,182 Hz and its channel 2 plays through the sound part's output
+  while port 61h lets it; 61h's refresh bit changes at each read; 60h is the last scan code, 64h 1Ch; the joystick
+  port's one-shots last as many reads as the axes' positions. Other ports read FFh.
+- **Devices.** `STICK(0)` reads both joysticks and `STICK(1)` to 3 give what it read; even `STRIG`s are presses since
+  the last call, odd ones buttons held, and `ON STRIG`'s events have their own record. Without a joystick both give 0:
+  QBasic on the measuring machine returned what its BIOS left in the registers (0, 1, 78, 1 and -1 for odd `STRIG`s),
+  which is not copied. `PEN` without a light pen gives 0, and 1 for the rows and columns, as QBasic did.
+- **The program's data.** QBasic's DGROUP is 428Ah, as measured, and `VARSEG` of a variable is that. The interpreter
+  gives the model a block for each variable, array or temporary `VARPTR`, `VARSEG` or `CALL ABSOLUTE` asks about (its
+  storage, its size in QBasic's layout, whether it is strings, whether it is an array of numbers or records), and the
+  model gives it a place at its first request: variables and string arrays in DGROUP from 0A00h, and each array of
+  numbers or records a segment of its own from 5290h, at offset 0, as QBasic gave them. Bytes are read and written in
+  the storage itself, in QBasic's layout (an INTEGER's 2 bytes, a LONG's 4, IEEE 754 SINGLE and DOUBLE); a string is a
+  descriptor of 4 bytes, its length and `SADD`, whose length a `POKE` may shorten, as QBasic's does; the string space
+  lies in DGROUP from its origin (D321), so `PEEK(SADD(a$))` reads the characters and `POKE` changes them. The model
+  does not lay variables out where QBasic did (its addresses depend on QBasic's own tables), only as QBasic did.
+- **`BSAVE` and `BLOAD`** use QBasic's file, FDh, the segment, the offset and the length, and the bytes, through the
+  file callbacks of D325; `BLOAD` without an offset loads where the file says.
+
+**`CALL ABSOLUTE` runs the code in an 8086 of RBASIC's own.** QBasic 1.1 has no statement for the mouse, so its
+programs that use one call INT 33h from machine code with `CALL ABSOLUTE`; the others call the video BIOS (cursor
+shapes, the DAC, blinking) or fill memory. Refusing them would leave out the programs the task names, and a QBasic
+program that is to give the same output in RBASIC and in QBasic, as M26's suite and `TANKS.BAS`'s mouse do, needs
+QBasic's way to reach the mouse. The model already holds the memory and the ports that code reaches, so an 8086
+interpreter over it (with the 80186's additions) runs such routines as QBasic did: DS, SS and CS as QBasic sets them
+(DS and SS DGROUP, CS `DEF SEG`'s), the arguments' near addresses pushed in order, an array's element through a
+temporary in DGROUP as QBasic copies it, a far return. Interrupt vectors are real: those the model serves (INT 10h's
+modes, cursor, scrolling, characters, pixels and palette; 11h, 12h; 16h's keys; 1Ah's clock; 21h's console, clock,
+vectors and version; 33h's driver with Microsoft's coordinates as the reference machine's driver gave them in each
+mode) point into its ROM, and a vector a program sets is followed. What it cannot run, it refuses with Advanced feature
+unavailable: an interrupt nothing serves, the 80386's and the 8087's instructions, and ending the program from machine
+code; a division overflow is Division by zero, and Ctrl+Break stops a loop that never returns.
+
+**What the interpreter provides.** For `VARPTR`, `VARSEG` and `CALL ABSOLUTE`'s arguments, the `rbhw_block` of the
+variable (its storage in QBasic's layout), and `rbhw_release` or `rbhw_release_range` when storage goes (`ERASE`,
+`REDIM`, a frame's return); the string space's origin in DGROUP at or above 0A00h, clear of the stack below it, so that
+`SADD` and the model agree; a call to `rbhw_graphics_used` after each graphics statement and to `rbhw_poll` at the
+statement marks where events are checked; `rbhw_rgb` and `rbhw_blink` to whoever shows the screen; and `RBHW_BREAK`
+from `WAIT` and `CALL ABSOLUTE` taken as Ctrl+Break.
+
+Every expected value of the unit tests was measured on QBasic 1.1 in MS-DOS 6.22 on QEMU's VGA with CuteMouse: the
+programs `tests/unit/rbasic/qbasic/HW1.BAS` to `HW4.BAS` PEEKed the BIOS's data and the video memory, read the VGA's
+registers and DAC, drove the graphics controller's write and read modes, ran routines with `CALL ABSOLUTE`, and wrote
+what they found to files.
