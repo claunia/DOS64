@@ -8774,3 +8774,6 @@ HDMI, without a display, was left out. Whether the sound is heard is the user's 
 
 - **802.11n alone.** The router is of 802.11ax; IWX.SYS's `/11N` gives the layer neither the VHT nor the HE
   capabilities, so that the card joins at 802.11n's rates and widths, as at an 802.11n router.
+- **2.4 GHz's way back to 20 MHz** flushed the station's queue as it began (D342), after the stall had ended in a run:
+  the 4-way handshake's message 4, queued meanwhile, went with it, and the access point disassociated the station. The
+  frames queued are now given 200 ms to go first; only those still stuck are flushed.

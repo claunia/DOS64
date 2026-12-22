@@ -3756,6 +3756,11 @@ static void narrow_station(iwx_softc *sc)
 
     if(sc->mode != MODE_STATION || !sc->associated || sc->chan.width <= 20) return;
 
+    // The frames still going are given their moment first: the stall may have ended before this ran, and a frame
+    // queued since, the 4-way handshake's message 4 in a run on the card, was flushed, which the access point answered
+    // by disassociating the station (D355). Only the frames still stuck are flushed.
+    wait_tx_idle(sc);
+
     unsigned queued = queued_all(sc), width = sc->chan.width;
 
     if(queued) flush_station(sc, IWX_STATION_ID);
