@@ -1509,7 +1509,7 @@ static bool reset_port(xhci_controller *hc, uint32_t port, uint8_t *speed)
         wait_register(hc->op, OP_PORTSC + 0x10 * (port - 1), PORT_PRC, PORT_PRC, 500);
     }
 
-    timer_sleep(10);
+    timer_sleep(USB_RESET_RECOVERY);
     port_write(hc, port, 0, PORT_CHANGES);
 
     uint32_t status = port_read(hc, port);
