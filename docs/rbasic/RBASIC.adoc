@@ -70,4 +70,6 @@ include::graphics.adoc[]
 
 include::sound.adoc[]
 
+include::files.adoc[]
+
 include::reference.adoc[]

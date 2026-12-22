@@ -1,0 +1,167 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// RBASIC's manual: files in their modes, text and records, directories, devices, the printer and the serial ports,
+// the environment and SHELL.
+
+[[files]]
+== Files and Devices
+
+=== Opening and Closing Files
+
+`OPEN` opens a file under a number, from 1 to 255, which the statements that read and write it name with `#`.
+`FREEFILE` gives a number not in use. `CLOSE` closes a file, or all of them; `END` and the end of the program close
+them too.
+
+[source,basic]
+----
+f = FREEFILE
+OPEN "SCORES.TXT" FOR OUTPUT AS #f
+PRINT #f, "Alice", 120
+CLOSE #f
+----
+
+A file is opened in one of five modes:
+
+[cols="1,4"]
+|===
+|Mode |What the file is for
+
+|`INPUT`
+|Reading text from the start. The file must exist.
+
+|`OUTPUT`
+|Writing text, from the start: a file that exists is emptied first.
+
+|`APPEND`
+|Writing text at its end.
+
+|`RANDOM`
+|Reading and writing records of one length, by their numbers. The mode when none is given.
+
+|`BINARY`
+|Reading and writing bytes, at any place.
+|===
+
+File names are DOS64's, with their drive and their directories, and long names too: `OPEN "C:\Games\High
+scores.txt" FOR INPUT AS #1` opens that file, where QBasic accepted 8.3 names alone.
+
+A file may be opened twice, under two numbers, unless either is for `OUTPUT` or `APPEND`. `ACCESS` and `LOCK` in
+`OPEN`, and the statements `LOCK` and `UNLOCK`, keep other programs from a file or from some of its records while it is
+open.
+
+=== Text Files
+
+`PRINT #` and `WRITE #` write lines of text, and `INPUT #` and `LINE INPUT #` read them:
+
+* `PRINT #` writes as `PRINT` does on the screen, its zones and `TAB` included, and `PRINT # USING` with a format.
+* `WRITE #` writes its items separated by commas, strings in quotes and numbers without spaces, so that `INPUT #` reads
+them back as they were.
+* `INPUT #` reads items separated by commas or the ends of lines, a string in quotes keeping its commas.
+* `LINE INPUT #` reads a whole line.
+
+`EOF` tells when there is nothing more to read. A text file ends at its last byte, or at a Ctrl+Z.
+
+[source,basic]
+----
+OPEN "SCORES.TXT" FOR INPUT AS #1
+DO UNTIL EOF(1)
+    INPUT #1, player$, points
+    PRINT player$, points
+LOOP
+CLOSE #1
+----
+
+=== Records
+
+A `RANDOM` file is a series of records of the length `OPEN` gives with `LEN`, 128 bytes when it gives none. `PUT`
+writes a record by its number and `GET` reads one. The simplest record is a variable of a `TYPE`:
+
+[source,basic]
+----
+TYPE Entry
+    name AS STRING * 20
+    points AS LONG
+END TYPE
+DIM e AS Entry
+
+OPEN "SCORES.DAT" FOR RANDOM AS #1 LEN = LEN(e)
+e.name = "Alice": e.points = 120
+PUT #1, 1, e
+GET #1, 1, e
+PRINT e.name; e.points
+CLOSE #1
+----
+
+The older way is `FIELD`, which lays string variables over the record's bytes, with `LSET` and `RSET` to fill them
+and `MKI$`, `MKL$`, `MKS$` and `MKD$` to make numbers into bytes, and `CVI`, `CVL`, `CVS` and `CVD` to read them back.
+
+In a `BINARY` file, `GET` and `PUT` read and write a variable's bytes at a byte's position, from 1, and `SEEK` sets
+the position. `LOC` gives the last position read or written, `LOF` the file's length, and `SEEK` as a function the next
+position.
+
+=== Files and Directories
+
+`FILES` lists a directory's files, as `DIR /W` does. `KILL` deletes files, `NAME ... AS` renames one or moves it to
+another directory of its drive, `MKDIR`, `CHDIR` and `RMDIR` make, change and remove directories.
+
+=== Devices
+
+A device is opened as a file, by its name:
+
+[cols="1,4"]
+|===
+|Device |What it is
+
+|`SCRN:`
+|The screen, for writing.
+
+|`KYBD:`
+|The keyboard, for reading.
+
+|`CONS:`
+|The program's standard output, for writing, which a redirection sends to a file.
+
+|`LPT1:` to `LPT3:`
+|The printers. `LPRINT` and `LPRINT USING` write to `LPT1:` without opening it.
+
+|`COM1:` and `COM2:`
+|The serial ports.
+|===
+
+A serial port is opened with its settings after its name, as `OPEN "COM1:9600,N,8,1" AS #1`: the speed, 75 to
+19,200, the parity, `N`, `E`, `O`, `S` or `M`, the data bits and the stop bits, and options, among them `RS` to
+ignore RTS, `CS`, `DS` and `CD` with times to wait for those signals, `BIN` and `ASC` for bytes or text, and `LF` to
+send a line feed after each carriage return. `LOC` gives the bytes waiting to be read, and `INPUT$` reads them;
+`ON COM` runs a subroutine when they come.
+
+=== The Environment and Other Programs
+
+`ENVIRON$("PATH")` gives a variable of the program's environment, and `ENVIRON$(n)` the n-th, as `NAME=value`.
+`ENVIRON "NAME=value"` sets one for the program and for the programs it runs; a variable set to nothing goes.
+
+`COMMAND$` gives the command line the program was started with, in capitals. In RBASIC it is what follows the
+program's name after `/RUN`; in a compiled program, its own command line.
+
+`SHELL` runs a command of DOS64, as typed at the prompt, and comes back when it ends; `SHELL` alone starts a command
+prompt, which `EXIT` leaves. What the command wrote on a text screen stays on the program's screen.
+
+[source,basic]
+----
+SHELL "DIR *.BAS > LIST.TXT"
+----
