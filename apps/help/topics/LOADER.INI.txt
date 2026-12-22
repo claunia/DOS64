@@ -38,6 +38,9 @@ Settings:
   logo=C:\path\FILE.BMP    Covers it with another picture, a BMP file on C:.
   logo=off                 Shows no logo: what DOS64 writes while it starts
                            is seen.
+  usb-storage.quirks=VID:PID:QUIRKS[,VID:PID:QUIRKS...]
+                           Gives USB disks the quirks they need, as Linux's
+                           setting of the same name does. See the Notes.
 .page Notes
 resolution: the graphics mode cannot change once DOS64 runs, so the loader
 picks it before it starts the kernel. Firmware lists every mode the graphics
@@ -92,6 +95,50 @@ DOS64's own logo is C:\LOGO.SYS, a read-only, hidden and system file, which
 SYS copies with DOS64.SYS. With log=screen or log=both there is no logo, as
 the log is to be seen.
 
+usb-storage.quirks: some USB disks, flash drives, card readers and
+enclosures do not follow the standards. DOS64 knows several hundred of them,
+and drives each as it needs; this setting gives another one its quirks, or
+changes those DOS64 gives one. It is read before DOS64 starts USB, so it
+works for the disk DOS64 starts from. Each device is VID:PID:QUIRKS, its
+maker's and model's numbers in hexadecimal, as SYSINFO's USB page and the
+start-up log show them; devices are separated by commas, 16 at most. The
+quirks are Linux's letters, or DOS64's names joined by +, or both:
+
+  a  SENSE_ANY       the device gives sense data of any length
+  b  SENSE_18        it gives 18 bytes of sense data at most
+  c  CAPACITY_COUNT  it says it has one sector more than it has
+  d  NO_DISC_INFO    READ DISC INFORMATION is refused, not sent to it
+  e  NO_CAPACITY_16  READ CAPACITY (16) is not sent
+  f  NO_REPORT_OPCODES  REPORT SUPPORTED OPERATION CODES is refused
+  g  MAX_240         at most 240 sectors are read or written at once
+  h  CAPACITY_ODD    an odd count of sectors is one too many
+  i  IGNORE          the device is not driven as a disk
+  j  NO_REPORT_LUNS  UAS: REPORT LUNS is not sent, unit 0 alone is used
+  k  NO_WRITE_SAME   WRITE SAME is refused
+  l  NO_LOCK         the media is not locked in
+  m  MAX_64          at most 64 sectors are read or written at once
+  n  FIRST_READ      a first read is made, and dropped, when media comes
+  o  CAPACITY_OK     the capacity it gives is right
+  p  WRITE_CACHE     it caches writes
+  r  NO_RESIDUE      the residue in its status is wrong
+  s  SINGLE_LUN      it has one unit: it is not asked how many
+  t  NO_ATA_PASS     ATA PASS-THROUGH is refused
+  u  NO_UAS          USB Attached SCSI is not used, Bulk-Only instead
+  w  NO_MODE_SENSE   it is not asked whether it is write-protected
+  y  SYNC_WRITES     its cache is flushed after each write
+
+and, without letters: SLOW (a millisecond before each command), CBW_32 (the
+command sent as 32 bytes), ANY_TAG (its status tag is not checked),
+NO_INQUIRY (it is not asked what it is), CAPACITY_16 (READ CAPACITY (16)
+first), SENSE_AFTER_SYNC (REQUEST SENSE after each flush), NO_FUA (a write's
+FUA bit cleared, and the cache flushed after it) and MAX_PAGE (at most 4 KB
+at once). A part is read as a name first, so SLOW is the quirk, not s, l, o
+and w. The quirks take the place of those DOS64 gives the device; with a +
+first they are added to them, and with none after the last colon the device
+has none. The start-up log tells what the setting gives each device, which
+devices it could not read, and the quirks each disk is driven with. A disk
+with UAS alone keeps it, even with u.
+
 LOADER.INI is read before DOS64.SYS is loaded, so it is on the loader's own
 volume. As the EFI System partition gets no drive letter in DOS64, the file
 is best changed with CONFIGURE, in its Loader category, which finds the
@@ -115,3 +162,8 @@ Related: <BOOT>, <SYS>, <CONFIGURE>, <MODE>, <CONFIG.SYS>
 
   logo=C:\PICTURES\SUNSET.BMP
     Shows SUNSET.BMP while DOS64 starts, in place of DOS64's logo.
+
+  usb-storage.quirks=1234:0001:u,1234:5678:+SLOW+c
+    Drives the disk 1234:0001 through Bulk-Only, with no other quirk, and
+    gives 1234:5678 SLOW and CAPACITY_COUNT besides the quirks DOS64 knows
+    it needs.
