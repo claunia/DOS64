@@ -602,10 +602,11 @@ Strings live in a space of memory of about 52 KB that RBASIC manages. A string t
 leaves its old characters behind, as garbage. FRE with a string argument first moves the strings that are used
 together, to free the garbage, and then tells how much room there is.
 
-FRE with a number other than -1 and -2 does the same. FRE(-1) tells how much room is left for arrays of numbers, of
-records and of fixed-length strings: RBASIC counts their bytes as QBasic laid them out, from the room a program had
-in QBasic, about 156 KB. FRE(-2) tells how much of the stack is left; RBASIC's procedures do not take QBasic's stack,
-so it always gives what QBasic had, 1048 bytes.
+FRE with a number other than -1 and -2 does the same. FRE(-1) tells how much room is left for arrays of numbers,
+of records and of fixed-length strings: RBASIC counts their bytes as QBasic laid them out, in whole paragraphs of
+16 bytes, from the room a program had in QBasic, about 156 KB, less what {SETMEM} gave back. FRE(-2) tells how
+much of the stack is left; RBASIC's procedures do not take QBasic's stack, so it always gives what QBasic had, 1048
+bytes.
 .returns
 A LONG: the free bytes.
 .example

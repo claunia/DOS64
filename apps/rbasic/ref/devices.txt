@@ -610,24 +610,32 @@ PRINT n%
 .kind function
 .group Memory and ports
 .summary
-SETMEM asks for more or less memory for the program's arrays, and gives how much they have.
+SETMEM gives memory of the far heap back, or takes it again, and gives the far heap's size.
 .syntax
 SETMEM(change)
 .args
-change :: How many bytes to add to the memory for arrays; a negative number gives memory back, 0 changes nothing.
+change :: How many bytes to add to the far heap; a negative number gives memory back, 0 changes nothing.
 .description
-In QBasic, the memory a program's arrays took and the memory left for other programs, such as those {SHELL} runs,
-came from one store: a program gave some back with a negative SETMEM before it ran a large program, and took it again
-afterwards. SETMEM gives the size of the memory for arrays after the change.
+In QBasic, the memory a program's dynamic arrays took (its far heap) and the memory left for other programs, such as
+those {SHELL} runs, came from one store: a program gave some back with a negative SETMEM before it ran a large program,
+and took it again afterwards. RBASIC keeps the far heap's sizes as QBasic counted them, so that such programs see the
+same numbers:
 
-This version of RBASIC checks SETMEM but does not run it: it stops the program with Advanced feature unavailable.
+- the heap grows and shrinks by whole paragraphs of 16 bytes: `SETMEM(-1)` gives back 16 bytes;
+- it never grows above the size it had when the program started;
+- it never shrinks so far that less than 1030 bytes are left for arrays, as {FRE}`(-1)` tells; the first time it stops
+  there, 10 more bytes are gone until the program ends.
+
+`FRE(-1)` falls by what SETMEM gave back, and rises again when SETMEM takes it.
 .returns
-A LONG, the bytes of memory for arrays.
+A LONG: the far heap's size after the change, which is larger than `FRE(-1)` by what the heap holds itself.
 .errors
-73 This version of RBASIC does not run SETMEM yet.
+6 `change` does not fit a LONG.
 .example
 before& = SETMEM(0)
 after& = SETMEM(-2048)
 PRINT "Given back:"; before& - after&; "bytes"
-.pending 73 SETMEM is checked but not run by the interpreter yet
+again& = SETMEM(2048)
+.output
+Given back: 2048 bytes
 .see FRE, SHELL, DIM

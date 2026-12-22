@@ -3607,9 +3607,9 @@ its old characters behind, as garbage. FRE with a string argument first moves th
 free the garbage, and then tells how much room there is.
 +
 FRE with a number other than -1 and -2 does the same. FRE(-1) tells how much room is left for arrays of numbers, of
-records and of fixed-length strings: RBASIC counts their bytes as QBasic laid them out, from the room a program had in
-QBasic, about 156 KB. FRE(-2) tells how much of the stack is left; RBASIC's procedures do not take QBasic's stack, so it
-always gives what QBasic had, 1048 bytes.
+records and of fixed-length strings: RBASIC counts their bytes as QBasic laid them out, in whole paragraphs of 16 bytes,
+from the room a program had in QBasic, about 156 KB, less what <<rb-setmem,SETMEM>> gave back. FRE(-2) tells how much of
+the stack is left; RBASIC's procedures do not take QBasic's stack, so it always gives what QBasic had, 1048 bytes.
 
 Returns::
 A LONG: the free bytes.
@@ -9632,24 +9632,32 @@ SETMEM(change)
 ....
 
 Description::
-SETMEM asks for more or less memory for the program's arrays, and gives how much they have.
+SETMEM gives memory of the far heap back, or takes it again, and gives the far heap's size.
 +
 [cols="2,5",frame=none,grid=none]
 |===
-|`+change+` |How many bytes to add to the memory for arrays; a negative number gives memory back, 0 changes nothing.
+|`+change+` |How many bytes to add to the far heap; a negative number gives memory back, 0 changes nothing.
 |===
 +
-In QBasic, the memory a program's arrays took and the memory left for other programs, such as those <<rb-shell,SHELL>>
-runs, came from one store: a program gave some back with a negative SETMEM before it ran a large program, and took it
-again afterwards. SETMEM gives the size of the memory for arrays after the change.
+In QBasic, the memory a program's dynamic arrays took (its far heap) and the memory left for other programs, such as
+those <<rb-shell,SHELL>> runs, came from one store: a program gave some back with a negative SETMEM before it ran a
+large program, and took it again afterwards. RBASIC keeps the far heap's sizes as QBasic counted them, so that such
+programs see the same numbers:
 +
-This version of RBASIC checks SETMEM but does not run it: it stops the program with Advanced feature unavailable.
+* the heap grows and shrinks by whole paragraphs of 16 bytes: `+SETMEM(-1)+` gives back 16 bytes;
++
+* it never grows above the size it had when the program started;
++
+* it never shrinks so far that less than 1030 bytes are left for arrays, as <<rb-fre,FRE>>`+(-1)+` tells; the first time
+it stops there, 10 more bytes are gone until the program ends.
++
+`+FRE(-1)+` falls by what SETMEM gave back, and rises again when SETMEM takes it.
 
 Returns::
-A LONG, the bytes of memory for arrays.
+A LONG: the far heap's size after the change, which is larger than `+FRE(-1)+` by what the heap holds itself.
 
 Errors::
-Advanced feature unavailable (73): This version of RBASIC does not run SETMEM yet.
+Overflow (6): `+change+` does not fit a LONG.
 
 See Also::
 <<rb-fre,FRE>>, <<rb-shell,SHELL>>, <<rb-dim,DIM>>
@@ -9661,7 +9669,14 @@ Example::
 before& = SETMEM(0)
 after& = SETMEM(-2048)
 PRINT "Given back:"; before& - after&; "bytes"
+again& = SETMEM(2048)
 ----
++
+produces the following:
++
+....
+Given back: 2048 bytes
+....
 
 Systems::
 RBASIC and compiled programs, on DOS64

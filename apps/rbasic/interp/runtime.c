@@ -62,6 +62,38 @@ rb_type rbi_basic_type(rbir_type t)
     }
 }
 
+/* ---- The far heap: FRE(-1) and SETMEM ------------------------------------------------------------------------- */
+
+int32_t rbi_far_free(const rbi_machine *m)
+{
+    size_t used = m->far_bytes + m->far_given + (m->far_lost ? RBI_FAR_LOST : 0);
+    return used >= RBI_FAR_MEMORY ? 0 : (int32_t)(RBI_FAR_MEMORY - used);
+}
+
+int32_t rbi_setmem(rbi_machine *m, int32_t change)
+{
+    // QBasic moves the heap's top by whole paragraphs, never above where it started, and never so low that less than
+    // RBI_FAR_LEAST bytes are left for arrays: then the top stops there, and the first time it does 10 bytes are lost
+    int64_t step = ((int64_t)(change < 0 ? -(int64_t)change : change) + 15) & ~(int64_t)15;
+    if(change > 0)
+        m->far_given = (int64_t)m->far_given > step ? m->far_given - (size_t)step : 0;
+    else if(change < 0)
+    {
+        int64_t room = (int64_t)rbi_far_free(m) - RBI_FAR_LEAST;
+        if(step > room)
+        {
+            if(!m->far_lost)
+            {
+                m->far_lost = true;
+                room -= RBI_FAR_LOST;
+            }
+            step = room > 0 ? room : 0;
+        }
+        m->far_given += (size_t)step;
+    }
+    return (int32_t)(RBI_FAR_MEMORY + RBI_FAR_OVERHEAD - m->far_given);
+}
+
 static void sink_screen(void *ctx, const uint8_t *data, size_t len)
 {
     rbi_machine *m = ctx;
@@ -380,13 +412,16 @@ static int runtime(rbi_machine *m, const rbir_insn *in, uint32_t pc)
             // FRE(-1) is the memory left for arrays, FRE(-2) the stack left, any other number the string space's
             double n = rbi_dbl_arg(m, pc, 0);
             if(n == -1)
-                *(int32_t *)dst = m->far_bytes >= RBI_FAR_MEMORY ? 0 : (int32_t)(RBI_FAR_MEMORY - m->far_bytes);
+                *(int32_t *)dst = rbi_far_free(m);
             else if(n == -2)
                 *(int32_t *)dst = RBI_STACK_FREE;
             else
                 *(int32_t *)dst = (int32_t)rbrt_heap_collect(&m->heap);
             return RB_OK;
         }
+        case RBIR_RT_SETMEM:
+            *(int32_t *)dst = rbi_setmem(m, rbi_num_arg(m, pc, 0).l);
+            return RB_OK;
         case RBIR_RT_FRE_STR:
             *(int32_t *)dst = (int32_t)rbrt_heap_collect(&m->heap);
             return RB_OK;

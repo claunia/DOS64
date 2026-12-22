@@ -246,7 +246,8 @@ extern "C"
     X(IOCTL_FN, "ioctl$", "STR", "I")                                                                         \
     X(FILEATTR, "fileattr", "I32", "II")                                                                      \
     X(ERDEV, "erdev", "I16", "")                                                                              \
-    X(ERDEV_STR, "erdev$", "STR", "")
+    X(ERDEV_STR, "erdev$", "STR", "")                                                                         \
+    X(SETMEM, "setmem", "I32", "L")
 
 /* The flags of the graphics statements' first argument. */
 #define RBIR_G_STEP   0x01  ///< The (first) point is relative: STEP.
