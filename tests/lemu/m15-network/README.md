@@ -20,9 +20,10 @@ lost when the keyboard buffer fills.
 2. `IPCONFIG /ALL` shows the address, the mask, the gateway, the DHCP server 10.0.2.2, the DNS server 10.0.2.3 and
    when the lease ends. `IPCONFIG /RELEASE` leaves 0.0.0.0, and `IPCONFIG /RENEW` gets 10.0.2.15 again.
 3. `PING 10.0.2.2`: four replies and the statistics. `PING -n 14 -l 1400 10.0.2.2` gets every reply (the RTL8139's
-   receive ring wraps). `PING -n 2 -w 500 10.0.2.99` times out twice, and `PING -n 1 -i 1 8.8.8.8` says the TTL
-   expired in transit. With the host online, `PING example.org` resolves the name and gets replies, and
-   `PING nothing.invalid` cannot find the host.
+   receive ring wraps). `PING -n 2 -l 1473 10.0.2.2`, `-l 8000` and `-l 65500` get every reply, sent and answered in
+   fragments, and `PING -l 65501 10.0.2.2` says the valid range is from 0 to 65500. `PING -n 2 -w 500 10.0.2.99`
+   times out twice, and `PING -n 1 -i 1 8.8.8.8` says the TTL expired in transit. With the host online,
+   `PING example.org` resolves the name and gets replies, and `PING nothing.invalid` cannot find the host.
 4. With the host online, `C:\TESTS\NETTEST HTTP example.org` shows `HTTP/1.1 200 OK` and `C:\TESTS\NETTEST DNS 10.0.2.3
    example.org` its answers; both say `NETTEST: passed`.
 5. Before SMB.SYS is loaded, `NET USE X: \\10.0.2.100\share` says that the network client is not loaded.

@@ -30,6 +30,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+/** The most data in a request, as Microsoft's PING allows: more than a frame holds goes in fragments. */
+#define DATA_MAX 65500
+
+_Static_assert(DATA_MAX <= DOS64_NET_ECHO_MAX, "the echo call sends what PING asks");
+
 static volatile int stop;
 
 static int on_ctrl_c(void)
@@ -45,7 +50,7 @@ static void usage(void)
          "Options:\n"
          "    -t          Pings the host until stopped with Ctrl-C.\n"
          "    -n count    Number of echo requests to send (4).\n"
-         "    -l size     Bytes of data in each request (32, at most 1472).\n"
+         "    -l size     Bytes of data in each request (32, at most 65500).\n"
          "    -i TTL      Time to live (64).\n"
          "    -w timeout  Milliseconds to wait for each reply (1000).");
 }
@@ -146,7 +151,7 @@ int main(int argc, char **argv)
                     if(!number(argc, argv, &i, 1, 4294967295UL, &count)) return 1;
                     continue;
                 case 'l':
-                    if(!number(argc, argv, &i, 0, 1472, &size)) return 1;
+                    if(!number(argc, argv, &i, 0, DATA_MAX, &size)) return 1;
                     continue;
                 case 'i':
                     if(!number(argc, argv, &i, 1, 255, &ttl)) return 1;

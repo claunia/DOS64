@@ -7,7 +7,7 @@ PING [-t] [-n count] [-l size] [-i TTL] [-w timeout] host
 
     -t          Pings the host until stopped with Ctrl-C.
     -n count    Number of echo requests to send (4).
-    -l size     Bytes of data in each request (32, at most 1472).
+    -l size     Bytes of data in each request (32, at most 65500).
     -i TTL      Time to live (64).
     -w timeout  Milliseconds to wait for each reply (1000).
 
@@ -22,8 +22,11 @@ destination is unreachable, or that the TTL expired on the way. At the end,
 or when Ctrl+C stops it, it shows how many requests were sent, received and
 lost, and the shortest, longest and average round trip times.
 
-Requests are never fragmented, so a size of 1472 bytes, the most, fills a
-1500-byte Ethernet frame.
+A request of up to 1472 bytes fills one 1500-byte Ethernet frame and is
+never fragmented. A larger one goes in fragments, up to 45 of them for
+65500 bytes, and so does its reply: the host must put the fragments
+together, and a router or firewall that drops fragments makes such
+requests time out while small ones are answered.
 
 When no network card has an address, PING says so: load the card's driver
 in CONFIG.SYS, and see <IPCONFIG> for whether DHCP has answered.
@@ -44,3 +47,7 @@ Related: <IPCONFIG>, <NET>, <FTP>, <TELNET>
   PING -n 10 -l 1400 -w 3000 server
     Sends ten requests of 1400 bytes, waiting up to three seconds for each
     reply.
+
+  PING -l 8000 192.168.1.1
+    Sends four requests of 8000 bytes, in six fragments each, to check that
+    large datagrams cross the network.

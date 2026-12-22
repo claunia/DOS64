@@ -377,6 +377,9 @@ Notes:
 not answer pings, as many Windows computers do not.
 * "`Ping request could not find host`" means that the DNS servers do not know the name, or cannot be reached.
 * When no card has an address, PING says so. See "`Seeing the Address with IPCONFIG`".
+* `PING -l` and a number of bytes, up to 65500, sends larger requests than the 32 bytes PING sends by itself. A request
+of more than 1472 bytes does not fit in one Ethernet frame and goes in pieces, as its reply does: when small requests
+are answered and large ones time out, something on the way drops the pieces.
 * `PING -t` pings until you press kbd:[Ctrl+C]. For PING's other switches, type `HELP PING`.
 
 [[network-phone]]
