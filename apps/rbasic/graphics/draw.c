@@ -195,7 +195,7 @@ int rbg_line(rbg_screen *s, const rbg_coord *from, rbg_coord to, bool has_color,
     else
         err = rbg_resolve(s, (rbg_coord){0, 0, true}, &lx1, &ly1, &x1, &y1);
     if(err) return err;
-    if((err = rbg_resolve(s, to, &lx2, &ly2, &x2, &y2))) return err;
+    if((err = rbg_resolve_second(s, lx1, ly1, x1, y1, to, &lx2, &ly2, &x2, &y2))) return err;
     int       c   = has_color ? rbg_color_value(s, color) : s->foreground;
     rbg_style st  = {(unsigned)style & 0xFFFF, 0};
     s->draw_color = c;

@@ -98,6 +98,18 @@ int rbg_resolve(const rbg_screen *s, rbg_coord c, double *lx, double *ly, int *p
     return RBG_OK;
 }
 
+int rbg_resolve_second(const rbg_screen *s, double lx0, double ly0, int px0, int py0, rbg_coord c, double *lx,
+                       double *ly, int *px, int *py)
+{
+    if(c.step)
+    {
+        c.x += s->window_set ? lx0 : px0;
+        c.y += s->window_set ? ly0 : py0;
+        c.step = false;
+    }
+    return rbg_resolve(s, c, lx, ly, px, py);
+}
+
 void rbg_cursor_set(rbg_screen *s, double lx, double ly, int px, int py)
 {
     s->cursor_x  = px;

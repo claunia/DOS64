@@ -42,6 +42,13 @@ void rbg_frame(const rbg_screen *s, int *origin_x, int *origin_y, int *span_x, i
 /** A coordinate pair resolved: STEP added, mapped by WINDOW, rounded to pixels of the frame. */
 int rbg_resolve(const rbg_screen *s, rbg_coord c, double *lx, double *ly, int *px, int *py);
 
+/**
+ * A statement's second coordinate pair resolved: its STEP is relative to the first pair, (lx0, ly0) in WINDOW's units
+ * and (px0, py0) in pixels of the frame, not to the graphics cursor, as LINE's and GET's are in QBasic.
+ */
+int rbg_resolve_second(const rbg_screen *s, double lx0, double ly0, int px0, int py0, rbg_coord c, double *lx,
+                       double *ly, int *px, int *py);
+
 /** Puts the graphics cursor at frame pixel (px, py), at (lx, ly) in WINDOW's units. */
 void rbg_cursor_set(rbg_screen *s, double lx, double ly, int px, int py);
 
