@@ -18,23 +18,28 @@
  */
 /**
  * @file gamepad.c
- * @brief USB joysticks and gamepads of the HID class, read from their report descriptors (D349), which hand their
- * reports to the kernel's joystick interface.
+ * @brief USB joysticks and gamepads: HID's, read from their report descriptors, and Xbox controllers, which speak
+ * their own protocols (D349). Both hand their reports to the kernel's joystick interface.
  *
  * The HID driver offers each interface it finds no keyboard on here first; one whose report descriptor has a joystick,
- * game pad or multi-axis application collection is taken, and one without goes on to be a mouse or a tablet.
+ * game pad or multi-axis application collection is taken, and one without goes on to be a mouse or a tablet. Xbox
+ * controllers have vendor-specific interfaces: the Xbox 360 controller's FF/5D/01, which many other gamepads copy, and
+ * the Xbox One and Xbox Series controllers' FF/47/D0, interface 0, which speaks GIP and reports only once turned on.
  */
 
 #include <base/format.h>
 #include <base/string.h>
 #include <usb/hidjoy.h>
 
+#include "arch/cpu.h"
 #include "core.h"
 #include "core/log.h"
+#include "core/work.h"
 #include "dev/joystick.h"
 #include "mm/kheap.h"
+#include "xboxpad.h"
 
-/// Milliseconds to wait for SET_IDLE, which some gamepads do not answer.
+/// Milliseconds to wait for SET_IDLE, which some gamepads do not answer, and for a message to an Xbox controller.
 #define OPTIONAL_TIMEOUT 250
 
 /** The product's name from its string descriptor, in ASCII, or @p fallback. */
@@ -168,5 +173,160 @@ bool usb_hid_joystick_probe(usb_device *d, const usb_interface *interface, const
     usb_listen(d, in->address, in->max_packet ? in->max_packet : 64, hid_report, j);
     klog("usb", "%s: %s, report %u: %u axes, %u hats, %u buttons", d->name, desc.name, h->report_id, h->axis_count,
          h->hat_count, h->button_count);
+    return true;
+}
+
+// ----- Xbox controllers
+
+typedef struct
+{
+    usb_driver_instance instance;
+    usb_device         *device;
+    bool                gip;
+    volatile bool       gone;
+    int                 number;  ///< The kernel's.
+    uint8_t             out;     ///< The interrupt OUT endpoint.
+    xbox_pad            pad;
+    uint8_t             sequence;  ///< GIP's, for the messages sent.
+    volatile bool       sending;   ///< A reply waits in reply[].
+    uint8_t             reply[GIP_REPLY_MAX];
+    size_t              reply_length;
+} xbox;
+
+static void report_pad(xbox *x) { joystick_report(x->number, x->pad.axes, &x->pad.hat, x->pad.buttons); }
+
+/** Sends the reply an interrupt left, outside it. */
+static void send_reply(void *argument)
+{
+    xbox *x = argument;
+
+    if(!x->gone) usb_transfer(x->device, x->out, x->reply, (uint32_t)x->reply_length, OPTIONAL_TIMEOUT);
+
+    x->sending = false;
+}
+
+static void xbox_report(void *context, const uint8_t *data, uint32_t length)
+{
+    xbox *x = context;
+
+    if(x->gone) return;
+
+    if(!x->gip)
+    {
+        if(xbox360_decode(data, length, &x->pad)) report_pad(x);
+
+        return;
+    }
+
+    uint8_t reply[GIP_REPLY_MAX];
+    size_t  reply_length;
+
+    if(gip_packet(data, length, &x->pad, &x->sequence, reply, &reply_length)) report_pad(x);
+
+    // One reply at a time: a controller asks again for what it is not answered.
+    if(reply_length && !x->sending)
+    {
+        base_memcpy(x->reply, reply, reply_length);
+        x->reply_length = reply_length;
+        x->sending      = true;
+
+        if(!work_defer(send_reply, x)) x->sending = false;
+    }
+}
+
+static void free_xbox(void *argument) { kfree(argument); }
+
+static void xbox_detach(usb_driver_instance *instance)
+{
+    xbox *x = (xbox *)instance;
+
+    x->gone = true;
+    joystick_unregister(x->number);
+
+    // After any reply queued before.
+    if(!work_defer(free_xbox, x)) klog("usb", "%s: Xbox controller's memory kept", x->device->name);
+}
+
+bool usb_xbox_probe(usb_device *d, const usb_interface *interface)
+{
+    bool x360 = interface->interface_class == 0xFF && interface->subclass == 0x5D && interface->protocol == 0x01;
+    bool gip  = interface->interface_class == 0xFF && interface->subclass == 0x47 && interface->protocol == 0xD0 &&
+                interface->number == 0;
+
+    if(!x360 && !gip) return false;
+
+    const usb_endpoint *in = NULL, *out = NULL;
+
+    for(int i = 0; i < interface->endpoint_count; i++)
+    {
+        const usb_endpoint *e = &interface->endpoints[i];
+
+        if(e->type != USB_ENDPOINT_INTERRUPT) continue;
+
+        if(e->address & 0x80)
+        {
+            if(!in) in = e;
+        }
+        else if(!out)
+            out = e;
+    }
+
+    int slot;
+
+    for(slot = 0; slot < 8 && d->drivers[slot]; slot++) {}
+
+    xbox *x = in && out && slot < 8 ? kzalloc(sizeof(*x)) : NULL;
+
+    if(!x || !usb_configure_endpoint(d, in) || !usb_configure_endpoint(d, out))
+    {
+        kfree(x);
+        return false;
+    }
+
+    x->instance.detach = xbox_detach;
+    x->device          = d;
+    x->gip             = gip;
+    x->out             = out->address;
+    x->sequence        = 1;
+    x->pad.hat         = XBOX_HAT_CENTERED;
+
+    // The sticks rest near their centre, not at it: a dead zone of an eighth of their travel, until JOYSTICK
+    // calibrates them. The triggers rest at their least.
+    int32_t              trigger = gip ? 1023 : 255;
+    joystick_description desc    = {
+        .kind         = gip ? DOS64_JOYSTICK_XBOXONE : DOS64_JOYSTICK_XBOX360,
+        .vendor       = d->descriptor.vendor,
+        .product      = d->descriptor.product,
+        .axis_count   = XBOX_AXES,
+        .hat_count    = 1,
+        .button_count = XBOX_BUTTONS,
+        .axes         = {DOS64_JOYSTICK_AXIS_X, DOS64_JOYSTICK_AXIS_Y, DOS64_JOYSTICK_AXIS_RX, DOS64_JOYSTICK_AXIS_RY,
+                         DOS64_JOYSTICK_AXIS_LEFT_TRIGGER, DOS64_JOYSTICK_AXIS_RIGHT_TRIGGER}
+    };
+
+    for(int i = 0; i < 4; i++) desc.calibration[i] = (dos64_joystick_axis_calibration){-32768, 0, 32767, 4096, 0};
+    for(int i = 4; i < 6; i++) desc.calibration[i] = (dos64_joystick_axis_calibration){0, 0, trigger, 0, 0};
+
+    product_name(d, desc.name, sizeof(desc.name), gip ? "Xbox One controller" : "Xbox 360 controller");
+
+    x->number = joystick_register(&desc);
+
+    if(x->number < 0)
+    {
+        kfree(x);
+        return false;
+    }
+
+    d->drivers[slot] = &x->instance;
+    usb_listen(d, in->address, in->max_packet ? in->max_packet : 32, xbox_report, x);
+
+    // An Xbox 360 controller lights its ring for player 1; a GIP controller is turned on, and reports from then on.
+    uint8_t message[5];
+    size_t  length = gip ? gip_power_on(x->sequence++, message) : xbox360_led(1, message);
+
+    if(usb_transfer(d, x->out, message, (uint32_t)length, OPTIONAL_TIMEOUT) < 0)
+        klog("usb", "%s: the controller took no %s", d->name, gip ? "power on" : "LED message");
+
+    klog("usb", "%s: %s, %s", d->name, desc.name, gip ? "GIP" : "Xbox 360 protocol");
     return true;
 }
