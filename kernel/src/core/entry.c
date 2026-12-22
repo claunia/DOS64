@@ -24,6 +24,7 @@
  * entry point checks the boot information and brings the kernel up one subsystem at a time.
  */
 
+#include <base/string.h>
 #include <part/part.h>
 
 #include "acpi/acpi.h"
@@ -49,6 +50,7 @@
 #include "storage/ahci.h"
 #include "storage/fdc.h"
 #include "storage/nvme.h"
+#include "usb/core.h"
 #include "usb/ehci.h"
 #include "usb/ohci.h"
 #include "usb/uhci.h"
@@ -236,6 +238,14 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     bcache_init(bcache_default_buffers());
     ahci_init();
     nvme_init();
+
+    // The user's own quirks of USB disks, for those found as the controllers start (D346).
+    char usb_quirks[sizeof(boot_info->usb_storage_quirks)];
+
+    base_memcpy(usb_quirks, boot_info->usb_storage_quirks, sizeof(usb_quirks));
+    usb_quirks[sizeof(usb_quirks) - 1] = '\0';
+    usb_storage_user_quirks(usb_quirks);
+
     xhci_init();
     ehci_init();
     ohci_init();  // After EHCI, which hands its companions the full and low speed ports.

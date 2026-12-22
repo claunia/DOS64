@@ -1026,16 +1026,34 @@ static size_t report_luns(storage *s, uint8_t *luns)
     return 1;
 }
 
-/** Logs the quirks a device is driven with, when it has any. */
+/** Logs the quirks a device is driven with, when it has any, or when the user's took the table's away. */
 static void log_quirks(storage *s)
 {
     char names[160];
 
-    if(!s->quirks) return;
+    if(!s->quirks && !s->user_quirks) return;
 
     usb_quirk_names(s->quirks, names, sizeof(names));
-    klog("usb", "%s: %04x:%04x quirks: %s", s->device->name, s->device->descriptor.vendor,
-         s->device->descriptor.product, names);
+    klog("usb", "%s: %04x:%04x quirks%s: %s", s->device->name, s->device->descriptor.vendor,
+         s->device->descriptor.product, s->user_quirks ? ", as LOADER.INI says" : "", names);
+}
+
+void usb_storage_user_quirks(const char *setting)
+{
+    usb_quirk_user entries[USB_QUIRK_USER_MAX];
+    char           error[96], names[160];
+    size_t         count = usb_quirk_parse(setting, entries, USB_QUIRK_USER_MAX, error, sizeof(error));
+
+    if(error[0]) klog("usb", "LOADER.INI's usb-storage.quirks=: %s, left out", error);
+
+    for(size_t i = 0; i < count; i++)
+    {
+        usb_quirk_names(entries[i].flags, names, sizeof(names));
+        klog("usb", "LOADER.INI gives %04x:%04x %s: %s", entries[i].vendor, entries[i].product,
+             entries[i].add ? "these quirks besides its own" : "its quirks", names);
+    }
+
+    usb_quirk_set_user(entries, count);
 }
 
 bool usb_storage_probe(usb_device *d, const usb_interface *interface)
@@ -1051,9 +1069,12 @@ bool usb_storage_probe(usb_device *d, const usb_interface *interface)
 
     if(interface->interface_class != USB_CLASS_STORAGE && quirk.protocol == USB_QUIRK_OWN) return false;
 
+    // Who says so, in what is logged: the lists, or the user.
+    const char *says = quirk.user ? "LOADER.INI says" : "a quirk says";
+
     if(quirk.flags & USB_QUIRK_IGNORE)
     {
-        klog("usb", "%s: %04x:%04x not driven: a quirk says it is no disk", d->name, vendor, product);
+        klog("usb", "%s: %04x:%04x not driven: %s it is no disk", d->name, vendor, product, says);
         return false;
     }
 
@@ -1063,11 +1084,11 @@ bool usb_storage_probe(usb_device *d, const usb_interface *interface)
     if(has_uas && usb_quirk_no_uas(vendor, product, release))
     {
         if(has_classic)
-            klog("usb", "%s: %04x:%04x UAS set aside for Bulk-Only: a quirk says it does not work", d->name, vendor,
-                 product);
+            klog("usb", "%s: %04x:%04x UAS set aside for Bulk-Only: %s it does not work", d->name, vendor, product,
+                 says);
         else
-            klog("usb", "%s: %04x:%04x UAS used though a quirk says it does not work: the device has no Bulk-Only",
-                 d->name, vendor, product);
+            klog("usb", "%s: %04x:%04x UAS used though %s it does not work: the device has no Bulk-Only", d->name,
+                 vendor, product, says);
 
         has_uas = !has_classic;
     }
@@ -1089,6 +1110,7 @@ bool usb_storage_probe(usb_device *d, const usb_interface *interface)
     s->device          = d;
     s->interface       = interface->number;
     s->quirks          = has_uas ? uas_quirk.flags : quirk.flags;
+    s->user_quirks     = has_uas ? uas_quirk.user : quirk.user;
     d->drivers[slot]   = &s->instance;
 
     uint8_t luns[STORAGE_MAX_LUNS];
@@ -1103,7 +1125,8 @@ bool usb_storage_probe(usb_device *d, const usb_interface *interface)
         if(has_classic)
             usb_control(d, USB_TYPE_INTERFACE, USB_REQUEST_SET_INTERFACE, classic.alternate, classic.number, NULL, 0);
 
-        s->quirks = quirk.flags;
+        s->quirks      = quirk.flags;
+        s->user_quirks = quirk.user;
     }
 
     if(!started && (!has_classic || s->gone || !start_classic(s, &classic)))

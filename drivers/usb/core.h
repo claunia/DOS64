@@ -303,6 +303,8 @@ bool usb_storage_probe(usb_device *device, const usb_interface *interface);
 /** Joysticks and gamepads (D349): a HID interface whose report descriptor has one, and Xbox controllers. */
 bool usb_hid_joystick_probe(usb_device *device, const usb_interface *interface, const usb_endpoint *in);
 bool usb_xbox_probe(usb_device *device, const usb_interface *interface);
+/** Reads the user's own mass storage quirks, LOADER.INI's usb-storage.quirks= (D346): before USB starts. */
+void usb_storage_user_quirks(const char *setting);
 
 /** Offers interface @p index of @p device to the loadable drivers, or keeps it for one that comes later (D138). */
 bool usb_loadable_probe(usb_device *device, unsigned index, const usb_interface *interface);

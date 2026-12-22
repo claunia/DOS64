@@ -80,12 +80,20 @@ extern "C"
     {
         uint32_t flags;               ///< USB_QUIRK_*.
         uint8_t  subclass, protocol;  ///< As in usb_quirk_entry.
+        bool     user;                ///< The user's own quirks, from LOADER.INI, took the table's place or were added.
     } usb_quirk;
 
     /**
+     * The user's own quirks, LOADER.INI's usb-storage.quirks= as usb_quirk_parse() read it (D346), which
+     * usb_quirk_find() applies from now on: copied, @p count at most USB_QUIRK_USER_MAX.
+     */
+    void usb_quirk_set_user(const usb_quirk_user *entries, size_t count);
+
+    /**
      * Finds the quirks of a device by its vendor, product and bcdDevice: those of the first entry that covers it,
-     * among all of them, or among the UAS list's alone when @p uas, for a device driven through UAS. False, with no
-     * quirks, when no entry covers it.
+     * among all of them, or among the UAS list's alone when @p uas, for a device driven through UAS; then the user's
+     * first entry for the device takes their place, or is added to them. False, with no quirks, when no entry covers
+     * it.
      */
     bool usb_quirk_find(uint16_t vendor, uint16_t product, uint16_t release, bool uas, usb_quirk *quirk);
 

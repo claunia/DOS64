@@ -8383,6 +8383,34 @@ Measured on the AX210, WPA3 to the router at `172.21.2.1:8103`, 16 MB each way, 
 The 6 GHz link's rate was HE-MCS 3 at 490 Mbit/s right after the join; its downloads are slower than 5 GHz's, for
 reasons not looked into yet.
 
+### D346: A user's own USB mass storage quirks are LOADER.INI's `usb-storage.quirks=`, read before USB starts
+
+2026-12-22. A device that needs a quirk the lists of D301 do not give it, or that one of their entries gives a quirk it
+does not need, gets its quirks from the user, as Linux's `usb-storage.quirks=` gives them. The setting is in
+LOADER.INI, not CONFIG.SYS: the USB disks plugged in when DOS64 starts are found before CONFIG.SYS is read, as it is on
+one of them, and the disk DOS64 starts from, a flash drive that says it has a block too many or hangs on a command, is
+the one most likely to need a quirk; a CONFIG.SYS setting would reach only the devices plugged in later. LOADER.INI is
+read by the loader before the kernel starts, as Linux's command line is, and the loader hands the value to the kernel as
+text in BootInfo, version 5, 256 bytes; the kernel reads it before it starts the USB host controllers.
+
+`usb-storage.quirks=VID:PID:QUIRKS[,VID:PID:QUIRKS...]`, the vendor and product in hexadecimal, for every release of
+the device. The quirks are Linux's letters, as its documentation of the parameter gives them to the user (`a` to `y`,
+each the DOS64 quirk the same quirk of the lists became, D301), so that a line from a Linux guide works as it is; the
+quirks Linux has no letter for (SLOW, CBW_32, ANY_TAG, NO_INQUIRY, CAPACITY_16, SENSE_AFTER_SYNC, NO_FUA, MAX_PAGE,
+OVERRIDE) are written by the names the log shows, and names and letters are separated by `+`. A part is taken as a
+name first, so that `SLOW` is the quirk and not `s`, `l`, `o` and `w`. The quirks take the place of those the table
+gives the device, as Linux's do, the table's subclass and transport kept; quirks that start with `+` are added to the
+table's instead, and an entry with no quirks takes them all away. Up to 16 devices; a device written wrongly is left out
+and logged, the others kept.
+
+The parser is `usb_quirk_parse()` in `lib/usb`, with the quirks' bits and names, which moved there from the driver,
+since the kernel and CONFIGURE both read the setting: CONFIGURE's Loader category has a page for it, which checks what
+is typed with the same parser. Through Bulk-Only or UAS alike the user's entry for the device applies on top of the
+table's (D301's two lookups). The log says what the setting gives at start, `usb: LOADER.INI gives 46f4:0003 its
+quirks: NO_UAS`, and, when a device is driven, `xhci0:1: 46f4:0003 quirks, as LOADER.INI says: NO_UAS`, and that UAS
+was set aside, or used anyway, because LOADER.INI says so. `tests/lemu/m27-usb/quirks.sh` gives QEMU's `usb-uas` and
+`usb-storage` quirks through LOADER.INI and reads the log.
+
 ### D347: USB isochronous streams: packets queued ahead, each handed back as it ends and queued again
 
 2026-12-22. D071's operations gain an isochronous stream, for USB audio (D348) and M28's headset microphones. A class

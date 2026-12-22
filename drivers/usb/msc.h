@@ -53,7 +53,8 @@ typedef struct storage
     volatile bool       gone;
     uint8_t             luns;
     storage_unit       *units[STORAGE_MAX_LUNS];
-    uint32_t            quirks;  ///< USB_QUIRK_*: what the device needs that the specifications do not say.
+    uint32_t            quirks;       ///< USB_QUIRK_*: what the device needs that the specifications do not say.
+    bool                user_quirks;  ///< They are the user's, from LOADER.INI (D346).
 
     // USB Attached SCSI.
     uas_pipes pipes;

@@ -63,10 +63,24 @@ const usb_quirk_statistic *usb_quirk_statistics(size_t *count, usb_quirk_counts 
 }
 #endif
 
+/// The user's own quirks, from LOADER.INI (D346).
+static usb_quirk_user user_quirks[USB_QUIRK_USER_MAX];
+static size_t         user_count;
+
+void usb_quirk_set_user(const usb_quirk_user *entries, size_t count)
+{
+    user_count = count < USB_QUIRK_USER_MAX ? count : USB_QUIRK_USER_MAX;
+
+    for(size_t i = 0; i < user_count; i++) user_quirks[i] = entries[i];
+}
+
 bool usb_quirk_find(uint16_t vendor, uint16_t product, uint16_t release, bool uas, usb_quirk *quirk)
 {
+    bool found = false;
+
     quirk->flags    = 0;
     quirk->subclass = quirk->protocol = USB_QUIRK_OWN;
+    quirk->user                       = false;
 
     for(size_t i = 0; i < sizeof(quirk_table) / sizeof(quirk_table[0]); i++)
     {
@@ -79,10 +93,21 @@ bool usb_quirk_find(uint16_t vendor, uint16_t product, uint16_t release, bool ua
         quirk->flags    = e->flags;
         quirk->subclass = e->subclass;
         quirk->protocol = e->protocol;
-        return true;
+        found           = true;
+        break;
     }
 
-    return false;
+    // The user's quirks for the device, through any transport, as Linux's usb-storage.quirks= gives them; the table's
+    // subclass and transport stay.
+    for(size_t i = 0; i < user_count; i++)
+        if(user_quirks[i].vendor == vendor && user_quirks[i].product == product)
+        {
+            quirk->flags = user_quirks[i].add ? quirk->flags | user_quirks[i].flags : user_quirks[i].flags;
+            quirk->user  = true;
+            return true;
+        }
+
+    return found;
 }
 
 bool usb_quirk_no_uas(uint16_t vendor, uint16_t product, uint16_t release)

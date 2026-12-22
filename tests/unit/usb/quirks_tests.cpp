@@ -23,6 +23,7 @@
 
 #include <gtest/gtest.h>
 
+#include <cstdio>
 #include <cstring>
 #include <string>
 
@@ -296,4 +297,60 @@ TEST(UsbQuirks, ParseLeavesOutWhatIsWrong)
     EXPECT_EQ(usb_quirk_parse("46f4:0002", entries, USB_QUIRK_USER_MAX, error, 8), 0u);
     EXPECT_STREQ(error, "not VID");
     EXPECT_EQ(usb_quirk_parse("46f4:0002", entries, USB_QUIRK_USER_MAX, NULL, 0), 0u);
+}
+
+TEST(UsbQuirks, UserOwn)
+{
+    usb_quirk_user entries[USB_QUIRK_USER_MAX];
+    usb_quirk      q, before;
+
+    // A device of the table, with a quirk the lists' entry gives it, and QEMU's usb-uas, in none of the lists.
+    const usb_quirk_entry *table;
+    size_t                 count;
+
+    table = usb_quirk_table(&count);
+    ASSERT_GT(count, 0u);
+
+    const usb_quirk_entry *e = &table[0];
+
+    ASSERT_TRUE(usb_quirk_find(e->vendor, e->product, e->release_min, false, &before));
+    EXPECT_FALSE(before.user);
+    EXPECT_FALSE(usb_quirk_find(0x46F4, 0x0003, 0x0100, true, &q));
+
+    char text[64];
+
+    snprintf(text, sizeof(text), "%04x:%04x:+SLOW,46f4:0003:uj,%04x:%04x:s", e->vendor, e->product, e->vendor,
+             e->product);
+    ASSERT_EQ(usb_quirk_parse(text, entries, USB_QUIRK_USER_MAX, NULL, 0), 3u);
+    usb_quirk_set_user(entries, 3);
+
+    // Added to the table's, whose subclass and transport stay; the first entry for a device is the one.
+    ASSERT_TRUE(usb_quirk_find(e->vendor, e->product, e->release_min, false, &q));
+    EXPECT_TRUE(q.user);
+    EXPECT_EQ(q.flags, before.flags | USB_QUIRK_SLOW);
+    EXPECT_EQ(q.subclass, before.subclass);
+    EXPECT_EQ(q.protocol, before.protocol);
+
+    // A device in no list gets them through UAS and Bulk-Only alike, and every release.
+    ASSERT_TRUE(usb_quirk_find(0x46F4, 0x0003, 0x0100, true, &q));
+    EXPECT_TRUE(q.user);
+    EXPECT_EQ(q.flags, USB_QUIRK_NO_UAS | USB_QUIRK_NO_REPORT_LUNS);
+    EXPECT_EQ(q.subclass, USB_QUIRK_OWN);
+    ASSERT_TRUE(usb_quirk_find(0x46F4, 0x0003, 0x9999, false, &q));
+    EXPECT_TRUE(usb_quirk_no_uas(0x46F4, 0x0003, 0x0100));
+
+    // Taking the table's place: no quirks at all.
+    snprintf(text, sizeof(text), "%04x:%04x:", e->vendor, e->product);
+    ASSERT_EQ(usb_quirk_parse(text, entries, USB_QUIRK_USER_MAX, NULL, 0), 1u);
+    usb_quirk_set_user(entries, 1);
+    ASSERT_TRUE(usb_quirk_find(e->vendor, e->product, e->release_min, false, &q));
+    EXPECT_TRUE(q.user);
+    EXPECT_EQ(q.flags, 0u);
+
+    // None again, for the other tests.
+    usb_quirk_set_user(entries, 0);
+    ASSERT_TRUE(usb_quirk_find(e->vendor, e->product, e->release_min, false, &q));
+    EXPECT_FALSE(q.user);
+    EXPECT_EQ(q.flags, before.flags);
+    EXPECT_FALSE(usb_quirk_find(0x46F4, 0x0003, 0x0100, false, &q));
 }
