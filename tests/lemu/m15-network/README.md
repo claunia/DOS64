@@ -156,7 +156,16 @@ lost when the keyboard buffer fills.
     `NET USER dos64 x /ADD` gives 2224, `NET USER bob y` 2221, `NET USER bad/name x /ADD` 1315. `NET USER alice
     /DELETE`, with alice connected, refuses her next request and her new logons, and SERVER.INI's `[users]` keeps
     dos64 alone.
-25. `vm-power quit`, and stop Samba with `pkill -f build/uefi-debug/lemu/samba`, which ends its spoolss workers too,
+25. TCP's loss recovery: `tests/lemu/m15-network/loss-relay.py` drops TCP segments with data at random, with the
+    share given (`0.01` for 1%), and times each way. Two DOS64s on disks of their own, each with a NET.CFG of a fixed
+    address (192.168.50.1 and .2, mask 255.255.255.0) and the second with step 18's SERVER.INI and a 16 MB
+    `C:\SHARE\BIG.BIN`, started with the `-netdev dgram` arguments its comment gives and
+    different MAC addresses: `SERVER` on the second; `NET USE X: \\192.168.50.2\SHARE Dos64Test! /USER:dos64` on
+    the first, then `COPY X:\BIG.BIN C:\` and `COPY C:\BIG.BIN X:\A.BIN`, which `FC /B` finds equal. Or one DOS64
+    on user networking through the relay's `redirect` mode, and `WGET -q -O NUL --post-file=C:\BIG.BIN
+    http://10.0.2.2:<port>/post` to an HTTP server on the host. Both finish, and only about what was lost goes
+    again: the relay's count of bytes is the file's and the lost segments'.
+26. `vm-power quit`, and stop Samba with `pkill -f build/uefi-debug/lemu/samba`, which ends its spoolss workers too,
     the TLS server with `pkill -f s_server`, the TELNET server with `pkill -f telnet-server.py`, and ProFTPD with
     `kill "$(cat build/uefi-debug/lemu/ftp/proftpd.pid)"`.
 
