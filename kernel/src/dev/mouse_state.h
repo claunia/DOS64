@@ -146,6 +146,13 @@ extern "C"
     int32_t mouse_x(const mouse_state *mouse);
     int32_t mouse_y(const mouse_state *mouse);
 
+    /**
+     * Moves the pointer to (@p x, @p y), inside the range, as a pointer that knows where it is (a tablet) moves it: the
+     * mickeys count what a mouse would have counted for the pixels it went, at the mickey ratio. Returns MOUSE_MOVED
+     * when the position changed, otherwise 0.
+     */
+    uint32_t mouse_move_to(mouse_state *mouse, int32_t x, int32_t y);
+
     /** Moves the pointer, inside the range. */
     void mouse_set_position(mouse_state *mouse, int32_t x, int32_t y);
 

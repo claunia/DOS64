@@ -240,6 +240,38 @@ TEST(Mouse, PixelsMoveAsTheyAre)
     EXPECT_EQ(mouse_y(&m), 192);
 }
 
+TEST(Mouse, MovesToCountMickeys)
+{
+    mouse_state m = text_mouse();
+    int32_t     x, y;
+
+    mouse_set_position(&m, 0, 0);
+    mouse_take_mickeys(&m, &x, &y);
+
+    // A tablet puts the pointer where its pen is: 80 pixels across and 40 down are 80 mickeys and 80 at the default
+    // ratio, 8 for 8 pixels across and 16 for 8 down, whatever the sensitivity.
+    mouse_set_sensitivity(&m, 100, 100, 1);
+    EXPECT_EQ(mouse_move_to(&m, 80, 40), (uint32_t)MOUSE_MOVED);
+    EXPECT_EQ(mouse_x(&m), 80);
+    EXPECT_EQ(mouse_y(&m), 40);
+    mouse_take_mickeys(&m, &x, &y);
+    EXPECT_EQ(x, 80);
+    EXPECT_EQ(y, 80);
+
+    // Back, and nowhere: the same place raises nothing and counts nothing.
+    EXPECT_EQ(mouse_move_to(&m, 16, 40), (uint32_t)MOUSE_MOVED);
+    EXPECT_EQ(mouse_move_to(&m, 16, 40), 0U);
+    mouse_take_mickeys(&m, &x, &y);
+    EXPECT_EQ(x, -64);
+    EXPECT_EQ(y, 0);
+
+    // Past the range it counts only what the pointer went.
+    EXPECT_EQ(mouse_move_to(&m, 5000, 40), (uint32_t)MOUSE_MOVED);
+    mouse_take_mickeys(&m, &x, &y);
+    EXPECT_EQ(mouse_x(&m), 632);
+    EXPECT_EQ(x, 639 - 16);
+}
+
 TEST(Mouse, AccelerationProfiles)
 {
     mouse_state m = text_mouse();

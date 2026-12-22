@@ -315,6 +315,31 @@ uint32_t mouse_motion_pixels(mouse_state *m, int32_t dx, int32_t dy, uint8_t but
     return conditions | buttons_change(m, buttons);
 }
 
+uint32_t mouse_move_to(mouse_state *m, int32_t x, int32_t y)
+{
+    int32_t before_x = mouse_x(m), before_y = mouse_y(m);
+    int64_t fine_x = m->fine_x, fine_y = m->fine_y;
+
+    mouse_set_position(m, x, y);
+
+    // The mickeys a mouse would have counted for the pixels the pointer went, at the program's ratio, so that a program
+    // following the mickeys, as the VDM's mouse driver does, sees a tablet's pen move.
+    int64_t dx = (m->fine_x - fine_x) / FINE, dy = (m->fine_y - fine_y) / FINE;
+
+    m->mickeys_x += (int32_t)(dx * m->ratio_x / 8);
+    m->mickeys_y += (int32_t)(dy * m->ratio_y / 8);
+
+    if(mouse_x(m) == before_x && mouse_y(m) == before_y) return 0;
+
+    if(m->excluded && in_exclusion(m))
+    {
+        m->excluded = false;
+        m->shown--;
+    }
+
+    return MOUSE_MOVED;
+}
+
 void mouse_set_position(mouse_state *m, int32_t x, int32_t y)
 {
     m->fine_x = (int64_t)x * FINE;

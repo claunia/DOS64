@@ -187,15 +187,11 @@ static void report(int device, move_kind kind, int32_t dx, int32_t dy, uint32_t 
 
         if(kind == MOVE_ABSOLUTE)
         {
-            int32_t before_x = mouse_x(&state), before_y = mouse_y(&state);
-
-            mouse_set_position(&state,
-                               (int32_t)((uint64_t)(x < x_range ? x : x_range) * (uint32_t)(state.width - 1) /
-                                         (x_range ? x_range : 1)),
-                               (int32_t)((uint64_t)(y < y_range ? y : y_range) * (uint32_t)(state.height - 1) /
-                                         (y_range ? y_range : 1)));
-
-            if(mouse_x(&state) != before_x || mouse_y(&state) != before_y) conditions |= MOUSE_MOVED;
+            conditions |= mouse_move_to(&state,
+                                        (int32_t)((uint64_t)(x < x_range ? x : x_range) * (uint32_t)(state.width - 1) /
+                                                  (x_range ? x_range : 1)),
+                                        (int32_t)((uint64_t)(y < y_range ? y : y_range) * (uint32_t)(state.height - 1) /
+                                                  (y_range ? y_range : 1)));
         }
 
         if(kind == MOVE_PIXELS)

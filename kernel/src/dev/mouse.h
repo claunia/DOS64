@@ -60,7 +60,9 @@ void mouse_report(int device, int32_t dx, int32_t dy, int32_t dz, uint32_t butto
 
 /**
  * Hands over a report of a pointer that knows where it is, such as a tablet: the pointer goes to @p x of @p x_range
- * across the screen and @p y of @p y_range down it, within the range programs set. The rest is as mouse_report().
+ * across the screen and @p y of @p y_range down it, within the range programs set. The mickeys count what a mouse would
+ * have counted for the move, so that programs following them, as the VDM does, follow the pointer. The rest is as
+ * mouse_report().
  */
 void mouse_report_absolute(int device, uint32_t x, uint32_t x_range, uint32_t y, uint32_t y_range, int32_t dz,
                            uint32_t buttons);
