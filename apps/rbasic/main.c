@@ -25,8 +25,8 @@
  * that ends with END, STOP or its last line says "Press any key to continue" on the screen's last row, as QBasic's
  * output screen does, while SYSTEM returns at once. The screen is left as the program left it.
  *
- * The interpreter prints through an rbi_console made over the console (screen/text.h): a small adapter, until the
- * interpreter takes the console, the files and the sound itself.
+ * The interpreter's machine owns the console, the files and the sound (D326); the DOS64 host (dos64/host.h) gives it
+ * DOS64's keyboard, clock, fonts, files and beeps, and shows its console on DOS64's screen.
  */
 
 #include <ctype.h>
@@ -68,37 +68,6 @@ static void usage(void)
 
 /* ---- The interpreter's console, over RBASIC's ------------------------------------------------------------------- */
 
-static void con_write(void *ctx, const uint8_t *text, size_t len) { rbs_write(ctx, text, len); }
-
-static void con_newline(void *ctx) { rbs_print_end(ctx); }
-
-static int con_column(void *ctx) { return rbs_pos(ctx); }
-
-static int con_width(void *ctx) { return ((rbs_console *)ctx)->cols; }
-
-static bool con_read_line(void *ctx, uint8_t *buf, size_t cap, size_t *len, bool stay)
-{
-    const uint8_t *text;
-    size_t         length;
-
-    if(rbs_line_input(ctx, NULL, 0, stay, &text, &length)) return false;
-
-    *len = length < cap ? length : cap;
-    memcpy(buf, text, *len);
-    return true;
-}
-
-static int con_read_key(void *ctx, uint8_t key[2])
-{
-    size_t length = 0;
-
-    rbs_inkey(ctx, key, &length);
-    return (int)length;
-}
-
-static double con_timer(void *ctx) { return rbs_timer(ctx); }
-
-/** Shows the screen now and then, and stops at Ctrl+Break. */
 static bool hook(void *ctx, uint32_t stmt)
 {
     (void)stmt;
@@ -189,19 +158,6 @@ static void report(const rbf_program *prog, const char *file, const char *messag
     }
 }
 
-/** Whether the statement the program ended at ended it with SYSTEM. */
-static bool ended_by_system(const rbir_program *ir, uint32_t stmt)
-{
-    if(stmt >= ir->nstmts) return false;
-
-    const rbir_proc *proc = ir->procs[ir->stmts[stmt].irproc];
-
-    for(uint32_t pc = ir->stmts[stmt].insn + 1; pc < proc->ncode && proc->code[pc].op != RBIR_STMT; pc++)
-        if(proc->code[pc].op == RBIR_END) return proc->code[pc].x == RBIR_END_SYSTEM;
-
-    return false;
-}
-
 /** "Press any key to continue" on the last row, as QBasic's output screen says when a program ends. */
 static void press_any_key(rbd_host *h, rbs_console *c)
 {
@@ -249,7 +205,7 @@ static int run_editor(const char *self, const char *file)
 
 /* ---- Running ---------------------------------------------------------------------------------------------------- */
 
-static int run(const options *o)
+static int run(const options *o, char **envp)
 {
     char   path[512];
     size_t len = 0;
@@ -287,10 +243,15 @@ static int run(const options *o)
         return 1;
     }
 
-    static rbd_host    host;
-    static rbs_console console;
-    static rbg_screen  gfx;
-    rbs_env            env;
+    static rbd_host host;
+    rbsnd_output    sound;
+    rbi_host        h = {
+        .files       = &rbd_io,
+        .files_ctx   = &host,
+        .sound       = &sound,
+        .environment = (const char *const *)envp,
+        .command     = "",
+    };
 
     if(!rbd_init(&host))
     {
@@ -298,13 +259,10 @@ static int run(const options *o)
         return 1;
     }
 
-    rbd_env(&host, &env);
-    rbg_init(&gfx);
-    rbs_init(&console, &gfx, &env);
-    rbd_attach(&host, &console);
+    rbd_env(&host, &h.screen);
+    rbd_sound(&host, &sound);
 
-    rbi_console con = {&console, con_write, con_newline, con_column, con_width, con_read_line, con_read_key, con_timer};
-    rbi_machine *m  = rbi_new(ir, &con, 0);
+    rbi_machine *m    = rbi_new(ir, &h, 0);
     int          code = 0;
 
     if(!m)
@@ -315,6 +273,9 @@ static int run(const options *o)
     }
     else
     {
+        rbs_console *console = rbi_console(m);
+
+        rbd_attach(&host, console);
         rbi_set_hook(m, hook, &host);
 
         rbi_status status = rbi_run(m, 0);
@@ -323,7 +284,7 @@ static int run(const options *o)
         {
             const rbir_stmt *s = &ir->stmts[rbi_stmt(m)];
 
-            bool mid_line = rbs_pos(&console) > 1;
+            bool mid_line = rbs_pos(console) > 1;
 
             rbd_end(&host);
 
@@ -334,8 +295,7 @@ static int run(const options *o)
         }
         else
         {
-            if(status != RBI_BREAK && !(status == RBI_END && ended_by_system(ir, rbi_stmt(m))))
-                press_any_key(&host, &console);
+            if(status != RBI_BREAK && !(status == RBI_END && rbi_system(m))) press_any_key(&host, console);
 
             rbd_end(&host);
         }
@@ -343,13 +303,12 @@ static int run(const options *o)
         rbi_free(m);
     }
 
-    rbs_free(&console);
     rbir_program_free(ir);
     rbf_program_free(prog);
     return code;
 }
 
-int main(int argc, char *argv[])
+int main(int argc, char *argv[], char *envp[])
 {
     options o = {0};
 
@@ -402,5 +361,5 @@ int main(int argc, char *argv[])
         return 1;
     }
 
-    return run(&o);
+    return run(&o, envp);
 }
