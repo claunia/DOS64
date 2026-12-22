@@ -1290,3 +1290,379 @@ void iwx_build_power(iwx_command *device, iwx_command *mac, const iwx_bss *bss)
     mcmd.keep_alive_seconds = (uint16_t)((keep_alive + 999) / 1000);
     set_command(mac, IWX_MAC_PM_POWER_TABLE, &mcmd, sizeof(mcmd));
 }
+
+/// The firmware's own scan (D345).
+
+#define SCAN_DWELL_ACTIVE      10   ///< iwx's IWX_SCAN_DWELL_ACTIVE, in TUs,
+#define SCAN_DWELL_PASSIVE     110  ///< and IWX_SCAN_DWELL_PASSIVE.
+#define SCAN_ADWELL_BUDGET     300  ///< IWX_SCAN_ADWELL_MAX_BUDGET_FULL_SCAN: TUs adaptive dwell may add,
+#define SCAN_ADWELL_DIRECTED   100  ///< and IWX_SCAN_ADWELL_MAX_BUDGET_DIRECTED_SCAN, for a network named.
+#define SCAN_ADWELL_HB_APS     8    ///< The access points adaptive dwell waits for on a 5 GHz channel,
+#define SCAN_ADWELL_LB_APS     2    ///< on a 2.4 GHz one,
+#define SCAN_ADWELL_SOCIAL_APS 10   ///< and on channels 1, 6 and 11.
+#define SCAN_N_APS_GO_FRIENDLY 10   ///< iwx's n_aps_override.
+#define SCAN_N_APS_SOCIAL_CHS  2
+#define SCAN_6GHZ_BSSIDS_PSC   6  ///< iwlwifi's most BSSIDs probed for on a preferred scanning channel,
+#define SCAN_6GHZ_BSSIDS       9  ///< and on another;
+#define SCAN_6GHZ_SSIDS_PSC    2  ///< and its most short SSIDs,
+#define SCAN_6GHZ_SSIDS        3
+
+bool iwx_psc(unsigned mhz)
+{
+    if(mhz < IWX_MHZ_6GHZ || mhz == 5935) return false;
+
+    unsigned n = iwx_mhz_number(mhz);
+
+    return n >= 5 && n <= 229 && (n - 5) % 16 == 0;
+}
+
+uint32_t iwx_short_ssid(const uint8_t *ssid, size_t length)
+{
+    uint32_t crc = 0xFFFFFFFFu;
+
+    for(size_t i = 0; i < length; i++)
+    {
+        crc ^= ssid[i];
+
+        for(unsigned b = 0; b < 8; b++) crc = crc >> 1 ^ (crc & 1 ? 0xEDB88320u : 0);
+    }
+
+    return ~crc;
+}
+
+/** Appends element @p id of @p length bytes of @p body at @p *at of @p buf: false when it has no room. */
+static bool put_element(uint8_t *buf, size_t size, size_t *at, uint8_t id, const uint8_t *body, size_t length)
+{
+    if(*at + 2 + length > size) return false;
+
+    buf[*at]     = id;
+    buf[*at + 1] = (uint8_t)length;
+    memcpy(buf + *at + 2, body, length);
+    *at += 2 + length;
+    return true;
+}
+
+/**
+ * The probe request the firmware sends, iwx_fill_probe_req(): its header with an empty SSID, which the firmware fills
+ * in; by band, 2.4 GHz's eleven rates and the DS Parameter Set the firmware sets, 5 GHz's eight of OFDM with the VHT
+ * capabilities, and 6 GHz's eight with the HE 6 GHz Band Capabilities; and for both of the first two the HT
+ * capabilities, and for all the HE ones, which are 802.11ax's.
+ */
+static bool build_probe(struct iwx_scan_probe_req *preq, const iwx_scan_params *p)
+{
+    static const uint8_t rates_24[8]   = {0x02, 0x04, 0x0B, 0x16, 0x0C, 0x12, 0x18, 0x24};
+    static const uint8_t xrates_24[4]  = {0x30, 0x48, 0x60, 0x6C};
+    static const uint8_t rates_ofdm[8] = {0x0C, 0x12, 0x18, 0x24, 0x30, 0x48, 0x60, 0x6C};
+    uint8_t             *buf           = preq->buf;
+    size_t               size = sizeof(preq->buf), at = 24, start;
+    uint8_t              e[32], ht[26];
+    bool                 has_ht = p->ht && p->ht->ht;
+
+    memset(ht, 0, sizeof(ht));
+
+    if(has_ht)
+    {
+        ht[0] = (uint8_t)p->ht->capabilities;
+        ht[1] = (uint8_t)(p->ht->capabilities >> 8);
+        ht[2] = p->ht->ampdu;
+        memcpy(ht + 3, p->ht->mcs, 16);
+    }
+
+    memset(preq, 0, sizeof(*preq));
+
+    // Management, probe request, to everyone; the duration and the sequence number are the firmware's.
+    buf[0] = 0x40;
+    memset(buf + 4, 0xFF, 6);
+    memcpy(buf + 10, p->mac, 6);
+    memset(buf + 16, 0xFF, 6);
+
+    if(!put_element(buf, size, &at, 0, NULL, 0)) return false;
+
+    preq->mac_header.offset = 0;
+    preq->mac_header.len    = (uint16_t)at;
+
+    // 2.4 GHz.
+    start = at;
+
+    if(!put_element(buf, size, &at, 1, rates_24, sizeof(rates_24)) ||
+       !put_element(buf, size, &at, 50, xrates_24, sizeof(xrates_24)))
+        return false;
+
+    e[0] = 0;
+
+    if(p->ds_param && !put_element(buf, size, &at, 3, e, 1)) return false;
+
+    if(has_ht && !put_element(buf, size, &at, 45, ht, sizeof(ht))) return false;
+
+    preq->band_data[0].offset = (uint16_t)start;
+    preq->band_data[0].len    = (uint16_t)(at - start);
+
+    // 5 GHz.
+    start = at;
+
+    if(!put_element(buf, size, &at, 1, rates_ofdm, sizeof(rates_ofdm))) return false;
+
+    if(has_ht && !put_element(buf, size, &at, 45, ht, sizeof(ht))) return false;
+
+    if(p->vht && p->vht->vht)
+    {
+        uint32_t v = p->vht->capabilities;
+
+        memset(e, 0, 12);
+        e[0] = (uint8_t)v;
+        e[1] = (uint8_t)(v >> 8);
+        e[2] = (uint8_t)(v >> 16);
+        e[3] = (uint8_t)(v >> 24);
+        e[4] = (uint8_t)p->vht->mcs;
+        e[5] = (uint8_t)(p->vht->mcs >> 8);
+        e[8] = (uint8_t)p->vht->mcs;
+        e[9] = (uint8_t)(p->vht->mcs >> 8);
+
+        if(!put_element(buf, size, &at, 191, e, 12)) return false;
+    }
+
+    preq->band_data[1].offset = (uint16_t)start;
+    preq->band_data[1].len    = (uint16_t)(at - start);
+
+    // 6 GHz: no HT nor VHT there, the HE 6 GHz Band Capabilities instead.
+    start = at;
+
+    if(!put_element(buf, size, &at, 1, rates_ofdm, sizeof(rates_ofdm))) return false;
+
+    if(p->he && p->he->he && p->he->band_6ghz)
+    {
+        e[0] = 59;
+        e[1] = (uint8_t)p->he->band_6ghz;
+        e[2] = (uint8_t)(p->he->band_6ghz >> 8);
+
+        if(!put_element(buf, size, &at, 255, e, 3)) return false;
+    }
+
+    preq->band_data[2].offset = (uint16_t)start;
+    preq->band_data[2].len    = (uint16_t)(at - start);
+
+    // All bands: the HE capabilities, without PPE thresholds.
+    start = at;
+
+    if(p->he && p->he->he)
+    {
+        unsigned maps = 2 + (p->he->phy[0] & 0x08 ? 2 : 0) + (p->he->phy[0] & 0x10 ? 2 : 0);
+        size_t   n    = 1 + 6 + 11 + 2 * (size_t)maps;
+
+        e[0] = 35;
+        memcpy(e + 1, p->he->mac, 6);
+        memcpy(e + 7, p->he->phy, 11);
+        e[7 + 6] &= (uint8_t)~0x80;
+
+        for(unsigned i = 0; i < maps; i++)
+        {
+            e[18 + 2 * i]     = (uint8_t)p->he->mcs[i];
+            e[18 + 2 * i + 1] = (uint8_t)(p->he->mcs[i] >> 8);
+        }
+
+        if(!put_element(buf, size, &at, 255, e, n)) return false;
+    }
+
+    preq->common_data.offset = (uint16_t)start;
+    preq->common_data.len    = (uint16_t)(at - start);
+    return true;
+}
+
+/** A channel's configuration: its band in the flags from version 17, before it in the byte psd_20 takes then. */
+static void scan_channel(struct iwx_scan_channel_cfg_umac_v5 *cfg, int cmd_version, unsigned mhz, uint32_t flags)
+{
+    uint8_t band = iwx_mhz_band(mhz);
+
+    cfg->channel_num   = (uint8_t)iwx_mhz_number(mhz);
+    cfg->iter_count    = 1;
+    cfg->iter_interval = 0;
+    cfg->flags         = flags;
+
+    if(cmd_version >= 17)
+    {
+        cfg->flags |= (uint32_t)band << IWX_CHAN_CFG_FLAGS_BAND_POS;
+        cfg->psd_20 = IWX_SCAN_PSD_RESERVED;
+    }
+    else
+        cfg->psd_20 = band;
+}
+
+/**
+ * The 6 GHz channels: the reported access points' BSSIDs and short SSIDs, and the SSID named, in the probe
+ * parameters; on each channel those of its access points, BSSIDs first, up to iwlwifi's limits, passive past them; a
+ * preferred scanning channel without one probed for any network, another left out.
+ */
+static unsigned scan_6ghz(struct iwx_scan_req_params_v17 *sp, int cmd_version, const iwx_scan_params *p, unsigned limit)
+{
+    struct iwx_scan_probe_params_v4 *pb    = &sp->probe_params;
+    unsigned                         ssids = 0, bssids = 0, count = 0;
+    bool                             named   = p->ssid && p->ssid_length;
+    uint32_t                         short_n = named ? iwx_short_ssid(p->ssid, p->ssid_length) : 0;
+
+    if(named)
+    {
+        pb->short_ssid[ssids] = short_n;
+
+        if(p->hidden_6ghz)
+        {
+            pb->direct_scan[ssids].id  = 0;
+            pb->direct_scan[ssids].len = p->ssid_length;
+            memcpy(pb->direct_scan[ssids].ssid, p->ssid, p->ssid_length);
+        }
+
+        ssids++;
+    }
+
+    for(unsigned j = 0; j < p->ap_count; j++)
+    {
+        const iwx_scan_ap *ap = &p->aps[j];
+        unsigned           k;
+
+        if(ap->flags & IWX_SCAN_AP_SHORT_SSID)
+        {
+            for(k = 0; k < ssids && pb->short_ssid[k] != ap->short_ssid; k++) {}
+
+            if(k == ssids && ssids < IWX_SCAN_SHORT_SSID_MAX_SIZE) pb->short_ssid[ssids++] = ap->short_ssid;
+        }
+
+        for(k = 0; k < bssids && memcmp(pb->bssid_array[k], ap->bssid, 6); k++) {}
+
+        if(k == bssids && bssids < IWX_SCAN_BSSID_MAX_SIZE) memcpy(pb->bssid_array[bssids++], ap->bssid, 6);
+    }
+
+    pb->short_ssid_num = (uint8_t)ssids;
+    pb->bssid_num      = (uint8_t)bssids;
+
+    for(unsigned i = 0; i < p->count && count < limit; i++)
+    {
+        unsigned mhz        = p->mhz[i];
+        bool     psc        = iwx_psc(mhz);
+        uint32_t bssid_bits = 0, ssid_bits = 0;
+        unsigned n_bssids = 0, n_ssids = 0;
+        bool     reported = false, over = false;
+
+        if(mhz < IWX_MHZ_6GHZ) continue;
+
+        for(unsigned j = 0; j < p->ap_count; j++)
+        {
+            const iwx_scan_ap *ap = &p->aps[j];
+
+            if(ap->mhz != mhz) continue;
+
+            reported = true;
+
+            // Its BSSID, up to the channel's most; then its short SSID; past both, the channel is listened to.
+            unsigned k;
+
+            for(k = 0; k < bssids && memcmp(pb->bssid_array[k], ap->bssid, 6); k++) {}
+
+            if(k < bssids && (bssid_bits & 1u << k)) continue;
+
+            if(k < bssids && n_bssids < (psc ? SCAN_6GHZ_BSSIDS_PSC : SCAN_6GHZ_BSSIDS))
+            {
+                bssid_bits |= 1u << k;
+                n_bssids++;
+                continue;
+            }
+
+            for(k = 0; k < ssids && pb->short_ssid[k] != ap->short_ssid; k++) {}
+
+            if((ap->flags & IWX_SCAN_AP_SHORT_SSID) && k < ssids &&
+               n_ssids < (psc ? SCAN_6GHZ_SSIDS_PSC : SCAN_6GHZ_SSIDS))
+            {
+                if(!(ssid_bits & 1u << k)) n_ssids++;
+
+                ssid_bits |= 1u << k;
+                continue;
+            }
+
+            over = true;
+        }
+
+        // The network named, on every channel probed.
+        if(named && (psc || reported)) ssid_bits |= 1;
+
+        // Not a preferred scanning channel, and no access point reported on it: not scanned.
+        if(!psc && !reported) continue;
+
+        uint32_t flags = over || (!psc && !(bssid_bits | ssid_bits)) ? IWX_UHB_CHAN_CFG_FLAG_FORCE_PASSIVE
+                                                                     : bssid_bits | ssid_bits << 16;
+
+        scan_channel(&sp->channel_params.channel_config[count++], cmd_version, mhz, flags);
+    }
+
+    sp->channel_params.flags = named ? 0 : IWX_SCAN_CHANNEL_FLAG_6G_PSC_NO_FILTER;
+    return count;
+}
+
+size_t iwx_build_scan(struct iwx_scan_req_umac_v17 *cmd, int cmd_version, const iwx_scan_params *p, unsigned *channels)
+{
+    if(cmd_version < 14 || cmd_version > 17) return 0;
+
+    struct iwx_scan_req_params_v17     *sp    = &cmd->scan_params;
+    struct iwx_scan_general_params_v11 *gp    = &sp->general_params;
+    bool                                named = p->ssid && p->ssid_length;
+    bool                                six   = p->count && p->mhz[0] >= IWX_MHZ_6GHZ;
+    unsigned                            limit = p->max_channels < 67 ? p->max_channels : 67;
+
+    memset(cmd, 0, sizeof(*cmd));
+    cmd->uid          = 0;
+    cmd->ooc_priority = IWX_SCAN_PRIORITY_EXT_6;
+
+    // iwx_scan_umac_flags_v2() and iwx_scan_umac_fill_general_p_v11(): active, unless a channel's rules say otherwise.
+    uint16_t flags = IWX_UMAC_SCAN_GEN_FLAGS_V2_PASS_ALL | IWX_UMAC_SCAN_GEN_FLAGS_V2_NTFY_ITER_COMPLETE |
+                     IWX_UMAC_SCAN_GEN_FLAGS_V2_ADAPTIVE_DWELL;
+
+    if(named) flags |= IWX_UMAC_SCAN_GEN_FLAGS_V2_USE_ALL_RX_CHAINS;
+
+    if(p->passive_6ghz && !six) flags |= IWX_UMAC_SCAN_GEN_FLAGS_V2_6GHZ_PASSIVE_SCAN;
+
+    gp->flags                                  = flags;
+    gp->adwell_default_social_chn              = SCAN_ADWELL_SOCIAL_APS;
+    gp->adwell_default_2g                      = SCAN_ADWELL_LB_APS;
+    gp->adwell_default_5g                      = SCAN_ADWELL_HB_APS;
+    gp->adwell_max_budget                      = named ? SCAN_ADWELL_DIRECTED : SCAN_ADWELL_BUDGET;
+    gp->scan_priority                          = IWX_SCAN_PRIORITY_EXT_6;
+    gp->active_dwell[IWX_SCAN_LB_LMAC_IDX]     = SCAN_DWELL_ACTIVE;
+    gp->passive_dwell[IWX_SCAN_LB_LMAC_IDX]    = SCAN_DWELL_PASSIVE;
+    gp->active_dwell[IWX_SCAN_HB_LMAC_IDX]     = SCAN_DWELL_ACTIVE;
+    gp->passive_dwell[IWX_SCAN_HB_LMAC_IDX]    = SCAN_DWELL_PASSIVE;
+    gp->scan_start_mac_or_link_id              = 0;
+    sp->periodic_params.schedule[0].interval   = 0;
+    sp->periodic_params.schedule[0].iter_count = 1;
+
+    if(!build_probe(&sp->probe_params.preq, p)) return 0;
+
+    unsigned count = 0;
+
+    if(six)
+        count = scan_6ghz(sp, cmd_version, p, limit);
+    else
+    {
+        // The network named, as iwx's direct_scan[0], probed for on every channel; any network besides.
+        if(named)
+        {
+            sp->probe_params.direct_scan[0].id  = 0;
+            sp->probe_params.direct_scan[0].len = p->ssid_length;
+            memcpy(sp->probe_params.direct_scan[0].ssid, p->ssid, p->ssid_length);
+        }
+
+        for(unsigned i = 0; i < p->count && count < limit; i++)
+            if(p->mhz[i] < IWX_MHZ_6GHZ)
+                scan_channel(&sp->channel_params.channel_config[count++], cmd_version, p->mhz[i], named ? 1 : 0);
+
+        // iwlwifi's passive scan of 6 GHz: its preferred scanning channels, with no flag.
+        for(unsigned n = 5; p->passive_6ghz && n <= 229 && count < limit; n += 16)
+            scan_channel(&sp->channel_params.channel_config[count++], cmd_version, iwx_mhz(IWX_PHY_BAND_6, n), 0);
+
+        sp->channel_params.flags             = IWX_SCAN_CHANNEL_FLAG_ENABLE_CHAN_ORDER;
+        sp->channel_params.n_aps_override[0] = SCAN_N_APS_GO_FRIENDLY;
+        sp->channel_params.n_aps_override[1] = SCAN_N_APS_SOCIAL_CHS;
+    }
+
+    sp->channel_params.count = (uint8_t)count;
+
+    if(channels) *channels = count;
+
+    return count ? sizeof(*cmd) : 0;
+}

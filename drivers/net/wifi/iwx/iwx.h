@@ -584,6 +584,58 @@ extern "C"
     /** MCC_UPDATE of country @p alpha2, as iwx_send_update_mcc_cmd() sends "ZZ", from source @p source. */
     void iwx_build_mcc(iwx_command *c, const char alpha2[2], uint8_t source);
 
+    /// The firmware's own scan (D345): SCAN_REQ_UMAC of versions 14 to 17, as iwx_umac_scan_v14() and
+    /// iwx_umac_scan_v17() send it, and its 6 GHz scan.
+
+#define IWX_SCAN_AP_SHORT_SSID 0x01  ///< iwx_scan_ap's flags: its short SSID is known.
+
+    /** A 6 GHz access point another named in its Reduced Neighbor Report, which a scan of 6 GHz probes for. */
+    typedef struct
+    {
+        uint8_t  bssid[6];
+        uint16_t mhz;
+        uint32_t short_ssid;
+        uint8_t  flags;  ///< IWX_SCAN_AP_*.
+    } iwx_scan_ap;
+
+    /** What a scan goes through, and what the device's probe requests say. */
+    typedef struct
+    {
+        const uint16_t    *mhz;  ///< The channels, by frequency: 2.4 and 5 GHz's, or 6 GHz's alone.
+        unsigned           count;
+        unsigned           max_channels;  ///< What the firmware takes, its TLV's.
+        const uint8_t     *ssid;          ///< The network looked for, probed for by name; NULL for any.
+        uint8_t            ssid_length;
+        const iwx_scan_ap *aps;  ///< At 6 GHz, the access points reported there.
+        unsigned           ap_count;
+        bool passive_6ghz;  ///< Of 2.4 and 5 GHz: the firmware listens on 6 GHz's 15 preferred scanning channels too.
+        bool hidden_6ghz;   ///< The firmware probes for a 6 GHz network by its SSID too, not by its short SSID alone.
+        bool ds_param;      ///< The firmware writes the channel in a DS Parameter Set element of the probe requests.
+        const uint8_t      *mac;
+        const iwx_ht_caps  *ht;
+        const iwx_vht_caps *vht;
+        const iwx_he_caps  *he;
+    } iwx_scan_params;
+
+    /**
+     * Builds SCAN_REQ_UMAC of version @p cmd_version, 14 to 17, in @p cmd: the scan of @p p's channels once, with the
+     * adaptive dwell, every beacon and probe response passed up, and the iteration's end notified, as
+     * iwx_umac_scan_v14() and v17() ask; actively, probe requests to any network, and by name to @p p's. Of 2.4 and 5
+     * GHz, with the firmware's passive scan of 6 GHz's preferred scanning channels when @p p asks for it, as iwlwifi
+     * adds them when no 6 GHz channel is enabled. Of 6 GHz, as iwlwifi's 6 GHz scan: the reported access points' BSSIDs
+     * and short SSIDs probed for on their channels, the preferred scanning channels probed and listened to, the others
+     * left out. The channels the firmware does not take beyond max_channels are left out too. Its length, or 0 for
+     * another version.
+     */
+    size_t iwx_build_scan(struct iwx_scan_req_umac_v17 *cmd, int cmd_version, const iwx_scan_params *p,
+                          unsigned *channels);
+
+    /** Whether @p mhz is one of 6 GHz's 15 preferred scanning channels, 5, 21, 37 to 229. */
+    bool iwx_psc(unsigned mhz);
+
+    /** The short SSID of an SSID, IEEE 802.11-2020 9.4.2.170.3: the CRC-32 of its bytes. */
+    uint32_t iwx_short_ssid(const uint8_t *ssid, size_t length);
+
     /** iwx_allow_mcast(): every group frame of the network of @p bssid passed up. */
     void iwx_build_mcast_filter(iwx_command *c, const uint8_t bssid[6]);
 

@@ -31,12 +31,14 @@
  */
 /**
  * @file iwlapi.h
- * @brief The firmware's HE station context, STA_HE_CTXT_CMD, and its data path's monitor notification, which OpenBSD's
- * if_iwxreg.h does not define.
+ * @brief The firmware's HE station context, STA_HE_CTXT_CMD, its data path's monitor notification, and its scan's
+ * 6 GHz flags, which OpenBSD's if_iwxreg.h does not define.
  *
  * Taken from Linux's iwlwifi firmware API headers, fw/api/datapath.h (the command's ID, MONITOR_NOTIF and struct
- * iwl_datapath_monitor_notif) and fw/api/mac.h (struct iwl_he_sta_context_cmd_v1 and _v2, and enum
- * iwl_he_sta_ctxt_flags), by Intel,
+ * iwl_datapath_monitor_notif), fw/api/mac.h (struct iwl_he_sta_context_cmd_v1 and _v2, and enum
+ * iwl_he_sta_ctxt_flags), fw/api/scan.h (the 6 GHz flags of enum iwl_umac_scan_general_flags_v2, enum
+ * iwl_umac_scan_general_params_flags2 and the IWL_UHB_CHAN_CFG_FLAG_* of the channels), fw/api/rx.h (enum
+ * iwl_rx_mpdu_mac_phy_band) and fw/file.h (the scan's capabilities of enum iwl_ucode_tlv_capa), by Intel,
  * "GPL-2.0 OR BSD-3-Clause", taken under BSD-3-Clause, with iwx's IWX_ prefix (D306). Only those API headers were
  * read, not iwlwifi's driver.
  */
@@ -140,5 +142,29 @@ struct iwx_he_sta_context_cmd_v2
     uint8_t                          bssid_count;
     uint8_t                          reserved4[3];
 } __attribute__((packed));
+
+/// enum iwl_umac_scan_general_flags_v2's flags past if_iwxreg.h's (D345).
+#define IWX_UMAC_SCAN_GEN_FLAGS_V2_6GHZ_PASSIVE_SCAN \
+    (1u << 13)  ///< The firmware listens on 6 GHz's preferred scanning channels too, though none is enabled.
+
+/// enum iwl_umac_scan_general_params_flags2.
+#define IWX_UMAC_SCAN_GEN_PARAMS_FLAGS2_DONT_TOGGLE_ANT (1u << 2)  ///< The antenna of the scan before.
+
+/// The flags of a 6 GHz channel of the scan, past its bitmaps of BSSIDs (bits 0-15) and short SSIDs (bits 16-19).
+#define IWX_UHB_CHAN_CFG_FLAG_UNSOLICITED_PROBE_RES (1u << 24)
+#define IWX_UHB_CHAN_CFG_FLAG_PSC_CHAN_NO_LISTEN    (1u << 25)
+#define IWX_UHB_CHAN_CFG_FLAG_FORCE_PASSIVE         (1u << 26)
+
+/** A scan channel's psd_20 of SCAN_CHANNEL_CONFIG_API_S_VER_5: no power spectral density known. */
+#define IWX_SCAN_PSD_RESERVED 0x80
+
+/** enum iwl_rx_mpdu_mac_phy_band: an RX_MPDU's band, IWX_PHY_BAND_*, in mac_phy_idx's top bits. */
+#define IWX_RX_MPDU_MAC_PHY_BAND_BAND_MASK  0xC0
+#define IWX_RX_MPDU_MAC_PHY_BAND_BAND_SHIFT 6
+
+/// enum iwl_ucode_tlv_capa's capabilities of the scan.
+#define IWX_UCODE_TLV_CAPA_HIDDEN_6GHZ_SCAN     59   ///< Hidden networks' SSIDs in a 6 GHz scan.
+#define IWX_UCODE_TLV_CAPA_PSC_CHAN_SUPPORT     98   ///< 6 GHz's preferred scanning channels.
+#define IWX_UCODE_TLV_CAPA_SCAN_DONT_TOGGLE_ANT 111  ///< DONT_TOGGLE_ANT.
 
 #endif  // IWX_IWLAPI_H
