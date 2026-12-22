@@ -1813,9 +1813,11 @@ the isochronous transfers that sound needs.
         a real Xbox Series controller (`045E:0B12`, GIP) passed through to the VM: JOYSTICK follows its sticks,
         triggers and buttons, and Wolfenstein 3D's player walks, turns and fires with it through the game port, as a
         Gravis GamePad of four buttons
-- [ ] Joysticks: a USB HID gamepad (such as a DualShock 4, a DualSense or a PC gamepad) and a wired Xbox 360
-      controller (`045E:028E` or one of its copies) proven on real hardware as the Xbox Series controller was: JOYSTICK
-      following them, and a DOS game's player moved with them through the game port
+- [ ] Joysticks: a wired Xbox 360 controller (`045E:028E` or one of its copies) proven on real hardware as the
+      Xbox Series controller and the DualSense were: JOYSTICK following it, and a DOS game's player moved with it
+      through the game port. A USB HID gamepad is proven: a DualSense (`054C:0CE6`) passed through to the VM is taken
+      from its report descriptor (6 axes, a hat, 15 buttons) and plays Wolfenstein 3D as a Gravis GamePad of four
+      buttons, its buttons in Sony's order rather than Xbox's
 - [x] A driver for the USB Ethernet adapter `0fe6:9700`, the CoreChip SR9700 (full speed, 10 Mbit/s half duplex,
       Linux's `sr9700`, a relative of Davicom's DM9601), beside the other USB network adapters' in
       `drivers/net/usbnet`: its registers through vendor control requests, its MAC address, its link and its frames'
