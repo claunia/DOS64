@@ -71,12 +71,13 @@ extern "C"
         uint32_t rates[UAC_RATES];
     } uac_setting;
 
-    /** A feature unit's controls: by channel, 0 the master, whether it has a mute and a volume. */
+    /** A feature unit's controls: by channel, 0 the master, whether it has a mute, a volume and automatic gain. */
     typedef struct
     {
         uint8_t unit;  ///< 0 for none.
         bool    mute[UAC_FEATURES];
         bool    volume[UAC_FEATURES];
+        bool    agc[UAC_FEATURES];
     } uac_feature;
 
     /** What a direction of an audio function uses. */

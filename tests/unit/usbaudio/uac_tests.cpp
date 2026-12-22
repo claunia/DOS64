@@ -633,12 +633,13 @@ TEST(UsbAudio, GeneralplusHeadset)
     EXPECT_TRUE(f.play.feature.mute[0]);
     EXPECT_TRUE(f.play.feature.volume[1] && f.play.feature.volume[2]);
 
-    // The microphone, through a selector: its feature unit has a master mute and volume.
+    // The microphone, through a selector: its feature unit has a master mute, volume and automatic gain.
     EXPECT_EQ(f.record.terminal, 0x0201);
     EXPECT_EQ(f.record.setting.endpoint, 0x86);
     EXPECT_EQ(f.record.setting.channels, 1);
     EXPECT_EQ(f.record.feature.unit, 5);
-    EXPECT_TRUE(f.record.feature.mute[0] && f.record.feature.volume[0]);
+    EXPECT_TRUE(f.record.feature.mute[0] && f.record.feature.volume[0] && f.record.feature.agc[0]);
+    EXPECT_FALSE(f.play.feature.agc[0]);
 
     uint32_t record = 0;
 

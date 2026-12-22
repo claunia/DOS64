@@ -61,6 +61,7 @@
 
 #define CS_MUTE   0x01
 #define CS_VOLUME 0x02
+#define CS_AGC    0x07
 #define CS_RATE   0x01  ///< UAC 1's endpoint's sampling frequency, UAC 2's clock's.
 
 typedef struct card card;
@@ -309,7 +310,10 @@ static void set_volume(dos64_audio_device *device, unsigned volume, unsigned lef
     if(!c->volumes_queued) c->volumes_queued = dos64k_defer(apply_volumes, c);
 }
 
-/** Reads the range of a direction's volume, from the master's control or its first channel's, and its steps. */
+/**
+ * Reads the range of a direction's volume, from the master's control or its first channel's, and its steps; and turns
+ * its automatic gain off, which would undo the volume.
+ */
 static void read_volume_range(card *c, direction *d)
 {
     const uac_feature *f = &d->direction->feature;
@@ -318,6 +322,9 @@ static void read_volume_range(card *c, direction *d)
     d->volume_min = -48 * 256;
     d->volume_max = 0;
     d->volume_res = 1;
+
+    for(unsigned ch = 0; ch < UAC_FEATURES && f->unit; ch++)
+        if(f->agc[ch]) set_control(c, f->unit, CS_AGC, (uint8_t)ch, 0, 1);
 
     for(unsigned ch = 0; ch < UAC_FEATURES && f->unit; ch++)
     {

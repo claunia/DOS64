@@ -110,9 +110,11 @@ static void features(entity *e, uint8_t version, const uint8_t *controls, unsign
 
         for(unsigned b = 0; b < size && b < 4; b++) bits |= (uint32_t)controls[c * size + b] << (8 * b);
 
-        // UAC 1: a bit each, mute then volume. UAC 2: two bits each, 11b when the host may set it.
+        // UAC 1: a bit each, mute, volume, and automatic gain the seventh. UAC 2: two bits each, 11b when the host
+        // may set it, automatic gain the seventh pair.
         e->feature.mute[c]   = version == 1 ? bits & 1 : (bits & 3) == 3;
         e->feature.volume[c] = version == 1 ? bits >> 1 & 1 : (bits >> 2 & 3) == 3;
+        e->feature.agc[c]    = version == 1 ? bits >> 6 & 1 : (bits >> 12 & 3) == 3;
     }
 
     e->feature.unit = e->id;

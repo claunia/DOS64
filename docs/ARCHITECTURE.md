@@ -8629,3 +8629,6 @@ linear in decibels over the 48 dB below it, or the whole range when it is smalle
 goes to the nearest of the unit's steps from its minimum, the resolution UAC 1's GET_RES and UAC 2's RANGE give, as
 a device may refuse others. With the headset passed to QEMU's xHCI, the room's noise recorded at -68 to -73 dBFS RMS
 before, and at -41 to -45 at 80 and -35 to -37 at 100 after, where Linux recorded -45 at +24 dB and -40 at +33 dB.
+
+A feature unit's automatic gain control, which UAC 1 and 2 give a bit and a pair of bits of its controls, is turned
+off as the device comes, as it would undo the volume set: the same microphone's unit has one.
