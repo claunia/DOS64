@@ -1711,7 +1711,7 @@ from the MS-DOS 6.22 reference media; QBasic's code is never used.
 
 ### Documentation
 
-- [ ] RBASIC's manual in AsciiDoc, made into a PDF in Open Watcom's documentation's style (M22's look and feel): the
+- [x] RBASIC's manual in AsciiDoc, made into a PDF in Open Watcom's documentation's style (M22's look and feel): the
       IDE and the debugger, running and compiling programs, the language with each statement and function as a
       reference entry (its syntax, its description, what it gives back, its errors and an example), the error
       messages, and how RBASIC differs from QBasic 1.1 where it does; built with DOS64 so that it follows the code, and
