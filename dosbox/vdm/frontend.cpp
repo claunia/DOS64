@@ -33,6 +33,7 @@
 #include "gui/render/render.h"
 #include "gui/titlebar.h"
 #include "input.h"
+#include "joystick.h"
 #include "launch.h"
 #include "libs/loguru/loguru.hpp"
 #include "nls.h"
@@ -67,6 +68,7 @@ void GFX_InitAndStartGui()
     VDM_DpmiStart();
     VDM_TextStart();
     VDM_InputStart();
+    VDM_JoystickStart();
 }
 
 // Called once DOSBox has shut down, when the program ended normally.
@@ -74,6 +76,7 @@ void GFX_Destroy()
 {
     VDM_TextStop();
     VDM_InputStop();
+    VDM_JoystickStop();
     VDM_End();
 }
 
@@ -93,6 +96,7 @@ void GFX_MaybePresentFrame() {}
 bool GFX_PollAndHandleEvents()
 {
     VDM_InputPoll();
+    VDM_JoystickPoll();
     VDM_TextSync(false);
     return true;
 }
