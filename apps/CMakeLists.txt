@@ -49,6 +49,19 @@ if(DOS64_BUILD_SDK)
 
     # TANKS.BAS, RBASIC's example program, beside it as QBasic's examples were beside QBASIC (D335).
     dos64_stage_file(FILE "${CMAKE_CURRENT_SOURCE_DIR}/rbasic/examples/TANKS.BAS" DESTINATION DOS64/TANKS.BAS)
+    # RBASIC's help on its language, beside it, from the reference's one source (D333).
+    find_program(DOS64_PYTHON NAMES python3 REQUIRED)
+    set(rbasic_ref "${CMAKE_CURRENT_SOURCE_DIR}/rbasic")
+    set(rbasic_help "${CMAKE_CURRENT_BINARY_DIR}/rbasic/RBASIC.HLP")
+    file(GLOB rbasic_topics CONFIGURE_DEPENDS "${rbasic_ref}/ref/*.txt")
+    add_custom_command(OUTPUT "${rbasic_help}"
+        COMMAND "${DOS64_PYTHON}" -I "${PROJECT_SOURCE_DIR}/tools/rbasic/mkrbhelp.py" --help-file "${rbasic_help}"
+        DEPENDS "${PROJECT_SOURCE_DIR}/tools/rbasic/mkrbhelp.py" ${rbasic_topics} "${rbasic_ref}/front/keywords.h"
+                "${rbasic_ref}/common/errors.h" "${rbasic_ref}/common/errors.c"
+        COMMENT "Making RBASIC.HLP"
+        VERBATIM)
+    add_custom_target(rbasic_help_file DEPENDS "${rbasic_help}")
+    dos64_stage_file(FILE "${rbasic_help}" DESTINATION DOS64/RBASIC.HLP DEPENDS rbasic_help_file)
 
     # bzip2, also as BUNZIP2 and BZCAT, which it tells apart by its name, as on Unix where they are its links.
     dos64_add_sdk_program(bzip2 "${CMAKE_CURRENT_SOURCE_DIR}/bzip2" BZIP2.EXE)
