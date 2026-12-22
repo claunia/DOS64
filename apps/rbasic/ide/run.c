@@ -289,7 +289,7 @@ static bool prepare(ide *e)
         .files_ctx   = &e->host,
         .sound       = &sound,
         .environment = (const char *const *)e->envp,
-        .command     = "",
+        .command     = e->command,
     };
 
     rbd_hw(&e->host, &h.hw);

@@ -43,20 +43,22 @@
 typedef struct
 {
     const char *file;
-    bool        run;     ///< /RUN
-    bool        exe;     ///< /EXE: compiles the program to an executable
-    bool        checks;  ///< /D: the executable checks overflow and subscripts, and stops at Ctrl+Break
-    bool        editor;  ///< /EDITOR, /ED
-    bool        mbf;     ///< /MBF: MKS$, CVS and their kin in Microsoft's binary format, for the runtime.
-    bool        mono;    ///< /B
-    bool        most;    ///< /H
-    bool        nohi;    ///< /NOHI
+    bool        run;           ///< /RUN
+    bool        exe;           ///< /EXE: compiles the program to an executable
+    bool        checks;        ///< /D: the executable checks overflow and subscripts, and stops at Ctrl+Break
+    bool        editor;        ///< /EDITOR, /ED
+    bool        mbf;           ///< /MBF: MKS$, CVS and their kin in Microsoft's binary format, for the runtime.
+    bool        mono;          ///< /B
+    bool        most;          ///< /H
+    bool        nohi;          ///< /NOHI
+    char        command[128];  ///< What follows the file's name: the program's COMMAND$, in capitals (D336).
 } options;
 
 static void usage(void)
 {
     printf("Starts Claunia's Rapid BASIC, which runs and compiles QBasic programs.\n\n"
-           "RBASIC [/B] [/EDITOR] [/G] [/H] [/MBF] [/NOHI] [[/RUN] [drive:][path]filename]\n"
+           "RBASIC [/B] [/EDITOR] [/G] [/H] [/MBF] [/NOHI] [[/RUN] [drive:][path]filename\n"
+           "       [arguments]]\n"
            "RBASIC /EXE [/D] [/MBF] [drive:][path]filename\n\n"
            "  /B        Uses a monochrome screen.\n"
            "  /EDITOR   Starts EDIT, the DOS64 Editor, instead. /ED is the same.\n"
@@ -69,7 +71,8 @@ static void usage(void)
            "  /D        With /EXE: checks overflow and subscripts, and lets Ctrl+Break\n"
            "            stop the program anywhere.\n"
            "            /MBF with /EXE makes the program use Microsoft's binary format.\n"
-           "  filename  The program, .BAS when it has no extension.\n");
+           "  filename  The program, .BAS when it has no extension.\n"
+           "  arguments What COMMAND$ gives the program, in capitals.\n");
 }
 
 /* ---- The interpreter's console, over RBASIC's ------------------------------------------------------------------- */
@@ -272,14 +275,20 @@ int main(int argc, char *argv[], char *envp[])
     {
         const char *a = argv[i];
 
+        // What follows the program's name is its COMMAND$, in capitals, as QuickBASIC's programs had it.
+        if(o.file)
+        {
+            size_t at = strlen(o.command);
+
+            snprintf(o.command + at, sizeof(o.command) - at, "%s%s", at ? " " : "", a);
+
+            for(char *p = o.command + at; *p; p++) *p = (char)toupper((unsigned char)*p);
+
+            continue;
+        }
+
         if(a[0] != '/')
         {
-            if(o.file)
-            {
-                printf("Too many parameters - %s\n", a);
-                return 1;
-            }
-
             o.file = a;
             continue;
         }
@@ -338,6 +347,7 @@ int main(int argc, char *argv[], char *envp[])
         .mbf     = o.mbf,
         .program = argc ? argv[0] : NULL,
         .envp    = envp,
+        .command = o.command,
     };
 
     return ide_main(&args);

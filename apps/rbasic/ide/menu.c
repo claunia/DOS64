@@ -80,10 +80,14 @@ static const item search_items[] = {
     {       "&Change...", NULL, CMD_CHANGE,                           "Finds and changes specified text"},
 };
 
+// QBasic 1.1's three, then QuickBASIC 4.5's Modify COMMAND$ and Make EXE File, which RBASIC adds (D336).
 static const item run_items[] = {
-    {   "&Start", "Shift+F5",    CMD_START,                                           "Runs current program"},
-    { "&Restart",       NULL,  CMD_RESTART, "Clears variables in preparation for restarting single stepping"},
-    {"&Continue",       "F5", CMD_CONTINUE,                              "Continues execution after a break"},
+    {             "&Start", "Shift+F5",    CMD_START,                                           "Runs current program"},
+    {           "&Restart",       NULL,  CMD_RESTART, "Clears variables in preparation for restarting single stepping"},
+    {          "&Continue",       "F5", CMD_CONTINUE,                              "Continues execution after a break"},
+    {"Modify COMMAND&$...",       NULL,  CMD_COMMAND,                       "Sets the text COMMAND$ gives the program"},
+    {                 NULL,       NULL,            0,                                                             NULL},
+    {  "Make E&XE File...",       NULL, CMD_MAKE_EXE,                                "Creates executable file on disk"},
 };
 
 // clang-format off

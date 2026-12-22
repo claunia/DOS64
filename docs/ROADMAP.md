@@ -1688,7 +1688,8 @@ from the MS-DOS 6.22 reference media; QBasic's code is never used.
       (D019) that behaves as the interpreted one, with the error and event handling it uses (D331)
 - [x] Make EXE File's command line switch, `RBASIC /EXE [/D]`, with the options QuickBASIC offers that apply (error
       checking, event trapping, a stand-alone program) (D331)
-- [ ] Make EXE File in the IDE's Run menu, its dialog with `/D`'s option, calling `rbx_make_exe_file()`
+- [x] Make EXE File in the IDE's Run menu, its dialog with `/D`'s option, calling `rbx_make_exe_file()`, and the
+      programs' `COMMAND$` in the IDE: Run, Modify COMMAND$ and the words after the file on RBASIC's command line (D336)
 
 ### QBASIC and testing
 

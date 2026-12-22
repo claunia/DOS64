@@ -3,7 +3,8 @@
 Starts Claunia's Rapid BASIC, which runs programs written for QBasic 1.1 and
 compiles them to programs of their own.
 
-RBASIC [/B] [/EDITOR] [/G] [/H] [/MBF] [/NOHI] [[/RUN] [drive:][path]filename]
+RBASIC [/B] [/EDITOR] [/G] [/H] [/MBF] [/NOHI] [[/RUN] [drive:][path]filename
+       [arguments]]
 RBASIC /EXE [/D] [/MBF] [drive:][path]filename
 
   /B        Uses a monochrome screen.
@@ -18,6 +19,7 @@ RBASIC /EXE [/D] [/MBF] [drive:][path]filename
             stop the program anywhere.
             /MBF with /EXE makes the program use Microsoft's binary format.
   filename  The program, .BAS when it has no extension.
+  arguments What COMMAND$ gives the program, in capitals.
 .page Notes
 RBASIC opens its editor, QBasic's: the menus (Alt or F10), a View window on
 the program and the Immediate window under it. Each SUB and FUNCTION has its
@@ -54,6 +56,11 @@ the editor when it ends, unless it ends with SYSTEM.
 
 The Immediate window runs each line when Enter is pressed, as a program of its
 own. The debugger is not there yet.
+
+Run, Modify COMMAND$ sets what COMMAND$ gives the programs run from RBASIC
+(what follows the program's name on RBASIC's command line at first). Run, Make
+EXE File compiles the program as RBASIC /EXE does, beside it, with Produce
+Debug Code for /D; Make EXE and Exit leaves RBASIC then.
 
 F1 on a keyword opens the help on the language in a window above the program,
 from RBASIC.HLP beside RBASIC.EXE (or where Options, Help Path says). In the

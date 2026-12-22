@@ -33,6 +33,8 @@
 
 #include <dos64.h>
 
+#include "check/check.h"
+#include "comp/comp.h"
 #include "ide/ide.h"
 
 #define DIALOG_KEYS " F1=Help   Enter=Execute   Esc=Cancel   Tab=Next Field   Arrow=Next Item"
@@ -1467,4 +1469,169 @@ void ide_help_path(ide *e)
 
     snprintf(e->options.help_path, sizeof(e->options.help_path), "%s", path);
     ide_save_options(e);
+}
+
+/* ---- Run: COMMAND$ and Make EXE File (D336) --------------------------------------------------------------------- */
+
+void ide_modify_command(ide *e)
+{
+    char        text[sizeof(e->command)];
+    tui_control c[8];
+    decor       d = {0};
+    int         n = 0;
+
+    snprintf(text, sizeof(text), "%s", e->command);
+    memset(c, 0, sizeof(c));
+    d.boxes[d.nboxes++]     = (box){3, 1, 3, 51};
+    d.lines[d.nlines++]     = 6;
+    d.texts[d.ntexts]       = "Enter new COMMAND$:";
+    d.text_row[d.ntexts]    = 1;
+    d.text_column[d.ntexts] = 2;
+    d.ntexts++;
+    c[n++]            = canvas(&d, 8, 53);
+    c[n++]            = field(4, 2, 49, text, sizeof(text));
+    c[n]              = button(7, 9, "OK", 1);
+    c[n++].is_default = true;
+    c[n]              = button(7, 22, "Cancel", 0);
+    c[n++].is_cancel  = true;
+    c[n++]            = button(7, 39, "Help", 2);
+
+    tui_dialog dialog = {.title    = "Modify COMMAND$",
+                         .row      = 7,
+                         .column   = 12,
+                         .rows     = 10,
+                         .columns  = 55,
+                         .controls = c,
+                         .count    = (unsigned)n,
+                         .focus    = 1};
+    int        pressed;
+
+    while((pressed = run(e, &dialog)) == 2) no_help(e);
+
+    if(pressed != 1) return;
+
+    // In capitals, as a compiled program's COMMAND$ is (D331).
+    for(char *p = text; *p; p++) *p = (char)toupper((unsigned char)*p);
+
+    snprintf(e->command, sizeof(e->command), "%s", text);
+}
+
+/** The executable's name for the program's file: its name with .EXE. */
+static void exe_name(const char *path, char *out, size_t size)
+{
+    snprintf(out, size, "%s", path);
+
+    char *base = out, *dot;
+
+    for(char *p = out; *p; p++)
+        if(*p == '\\' || *p == '/' || *p == ':') base = p + 1;
+
+    if((dot = strrchr(base, '.')) != NULL) *dot = '\0';
+
+    strncat(out, ".EXE", size - strlen(out) - 1);
+}
+
+void ide_make_exe(ide *e)
+{
+    // The program is compiled from its file's name, which its errors give: an untitled one is saved first.
+    if(!e->path[0] && !ide_save_as(e)) return;
+
+    if(!ide_commit_all(e)) return;
+
+    char        name[IDE_PATH];
+    tui_control c[10];
+    decor       d = {0};
+    int         n = 0;
+
+    exe_name(e->path, name, sizeof(name));
+    memset(c, 0, sizeof(c));
+    d.boxes[d.nboxes++]     = (box){1, 17, 3, 39};
+    d.boxes[d.nboxes++]     = (box){4, 1, 5, 55};
+    d.lines[d.nlines++]     = 9;
+    d.texts[d.ntexts]       = "Checks overflow and subscripts, and lets Ctrl+Break";
+    d.text_row[d.ntexts]    = 6;
+    d.text_column[d.ntexts] = 3;
+    d.ntexts++;
+    d.texts[d.ntexts]       = "stop the program anywhere, as RBASIC /EXE /D does.";
+    d.text_row[d.ntexts]    = 7;
+    d.text_column[d.ntexts] = 3;
+    d.ntexts++;
+    c[n++] = canvas(&d, 11, 57);
+    c[n++] = (tui_control){.kind = TUI_LABEL, .row = 2, .column = 2, .label = "&EXE File Name:"};
+    c[n++] = field(2, 18, 37, name, sizeof(name));
+
+    int checks = n;
+
+    c[n++]            = (tui_control){.kind = TUI_CHECK, .row = 5, .column = 3, .label = "Produce &Debug Code"};
+    c[n]              = button(10, 2, "Make EXE", 1);
+    c[n++].is_default = true;
+    c[n++]            = button(10, 15, "Make EXE and E&xit", 3);
+    c[n]              = button(10, 37, "Cancel", 0);
+    c[n++].is_cancel  = true;
+    c[n++]            = button(10, 48, "Help", 2);
+
+    tui_dialog dialog = {.title    = "Make EXE File",
+                         .row      = 5,
+                         .column   = 10,
+                         .rows     = 13,
+                         .columns  = 59,
+                         .controls = c,
+                         .count    = (unsigned)n,
+                         .focus    = 2};
+    int        pressed;
+
+    while((pressed = run(e, &dialog)) == 2) no_help(e);
+
+    if(pressed != 1 && pressed != 3) return;
+
+    // The program as the IDE runs it, checked; its error shown at its line, as Start does.
+    rbir_program *ir = NULL;
+    rbc_error     err;
+
+    if(!rbc_check(e->doc.prog, &ir, &err))
+    {
+        rbf_proc *proc = err.proc < e->doc.prog->nprocs ? e->doc.prog->procs[err.proc] : e->doc.prog->procs[0];
+
+        ide_show_proc(e, proc);
+        ide_show_error(e, proc, err.line, err.col, err.text, err.token != UINT32_MAX);
+        return;
+    }
+
+    // RBRT.OVL in RBASIC\ beside RBASIC.EXE, as RBASIC /EXE finds it.
+    char runtime[IDE_PATH + 32];
+
+    if(e->exe_dir[0])
+        snprintf(runtime, sizeof(runtime), "%s\\RBASIC\\RBRT.OVL", e->exe_dir);
+    else
+        snprintf(runtime, sizeof(runtime), "RBASIC\\RBRT.OVL");
+
+    const char *base = e->path;
+
+    for(const char *p = e->path; *p; p++)
+        if(*p == '\\' || *p == '/' || *p == ':') base = p + 1;
+
+    rbx_options o = {.checks = c[checks].checked};
+    rbx_result  r = rbx_make_exe_file(ir, e->doc.prog, base, &o, runtime, name);
+
+    rbir_program_free(ir);
+    ide_redraw(e);
+
+    if(r != RBX_MADE)
+    {
+        ide_message(e, rbx_result_text(r), "OK");
+        return;
+    }
+
+    if(pressed == 3)
+    {
+        if(ide_ask_save(e)) e->quit = true;
+
+        return;
+    }
+
+    // What RBASIC /EXE says of it.
+    char made[IDE_PATH + 8];
+
+    snprintf(made, sizeof(made), "%s made.", name);
+    ide_message(e, made, "OK");
 }

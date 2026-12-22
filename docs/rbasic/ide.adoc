@@ -83,10 +83,11 @@ menu.
 |Repeat Last Find |kbd:[F3]
 |Change..., to replace a text with another |
 
-.4+|Run
+.5+|Run
 |Start |kbd:[Shift+F5]
 |Restart, to start again at the next Step |
 |Continue |kbd:[F5]
+|Modify COMMAND$..., to set what `COMMAND$` gives the program |
 |Make EXE File..., to compile the program |
 
 .6+|Debug

@@ -198,7 +198,8 @@ COMMAND$
 .description
 A program that RBASIC made into an executable file gets what follows the program's name on the command line that
 started it, with the blanks before it taken away and its letters in capitals: started with `SORT names.txt /r`, it
-gets `NAMES.TXT /R`. A program that runs in RBASIC gets an empty string.
+gets `NAMES.TXT /R`. A program that runs in RBASIC gets what followed its name on RBASIC's command line, or what
+Modify COMMAND$ in the Run menu set since, in capitals as well.
 
 QBasic 1.1 had no COMMAND$, but QuickBASIC had it, and its programs use it to take the names of their files.
 .returns

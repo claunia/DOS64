@@ -1171,6 +1171,12 @@ static void command(ide *e, int which)
         case CMD_ABOUT:
             ide_about(e);
             break;
+        case CMD_COMMAND:
+            ide_modify_command(e);
+            break;
+        case CMD_MAKE_EXE:
+            ide_make_exe(e);
+            break;
         case CMD_HELP_INDEX:
             ide_help_show(e, IDE_HELP_INDEX, true);
             break;
@@ -1380,6 +1386,8 @@ int ide_main(const ide_args *args)
     e.nohi       = args->nohi;
     e.mbf        = args->mbf;
     e.envp       = args->envp;
+
+    if(args->command) snprintf(e.command, sizeof(e.command), "%s", args->command);
     ini_path(args->program, e.ini_path, sizeof(e.ini_path));
 
     const char *slash = args->program ? strrchr(args->program, '\\') : NULL;

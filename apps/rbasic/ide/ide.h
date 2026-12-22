@@ -55,6 +55,7 @@ typedef struct
     bool        mbf;      ///< /MBF
     const char *program;  ///< RBASIC.EXE's path, where RBASIC.INI is kept.
     char      **envp;
+    const char *command;  ///< COMMAND$ for the programs run, from what follows the file's name.
 } ide_args;
 
 /** A window: a View window on a procedure, or the Immediate window. */
@@ -131,6 +132,7 @@ typedef struct ide
      * ends the program as END does (measured on QBasic 1.1).
      */
     bool          run_switch;
+    char          command[128];  ///< COMMAND$ of the programs run from the IDE: Run, Modify COMMAND$.
     bool          mouse_hidden;  ///< The mouse pointer is hidden while the output screen shows.
     int           menu_shown;    ///< The menu whose command runs, its title highlighted, or -1.
 } ide;
@@ -227,6 +229,8 @@ enum
     CMD_HELP_TOPIC,
     CMD_HELP_USING,
     CMD_ABOUT,
+    CMD_COMMAND,
+    CMD_MAKE_EXE,
 };
 
 /* dialogs.c */
@@ -248,6 +252,10 @@ void ide_display(ide *e);
 void ide_help_path(ide *e);
 void ide_about(ide *e);
 void ide_save_options(ide *e);
+/** Run, Modify COMMAND$: what COMMAND$ gives the programs run from the IDE. */
+void ide_modify_command(ide *e);
+/** Run, Make EXE File: the program compiled to an executable beside it (D331, D336). */
+void ide_make_exe(ide *e);
 
 /* run.c */
 void ide_start(ide *e);

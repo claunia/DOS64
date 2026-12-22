@@ -71,12 +71,17 @@ and test `IF ERRORLEVEL 1`.
 . Load the program in RBASIC, and correct any error that Start finds in it.
 . Choose Make EXE File... in the Run menu.
 +
-The Make EXE File dialog box opens, with the executable's name: the program's, with `.EXE`.
-. Change the name or the options if you want, and choose Make EXE.
+The Make EXE File dialog box opens, with the executable's name: the program's, with `.EXE`. A program not yet saved is
+saved first, as the executable takes its name.
+. Change the name if you want, and check Produce Debug Code for the checks that follow.
+. Choose Make EXE.
 +
-RBASIC checks the program, compiles it, and writes the executable beside it. An error in the program is shown as Start
-shows it, in the editor, and no executable is made.
-. Leave RBASIC, and type the executable's name at the prompt to run it.
+RBASIC checks the program, compiles it, writes the executable, and says that it made it. An error in the program is
+shown as Start shows it, in the editor, and no executable is made. Make EXE and Exit makes it and leaves RBASIC, asking
+first whether to save the program if it changed.
+. Type the executable's name at the prompt to run it.
+
+`RBASIC /EXE` does the same from the prompt, and `/D` checks Produce Debug Code.
 
 === Error Checking and Event Trapping
 

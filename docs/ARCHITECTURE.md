@@ -7763,3 +7763,18 @@ trailing blanks, for Shift+Ins in the program. The right mouse button on a word 
 missing, it is QBasic's message with RBASIC's file's name, Retry and Cancel. A message box's Help button shows the error
 messages' page for a run-time error's message and the contents otherwise; the dialogs' Help buttons say that the manual
 tells of them, as RBASIC's help is on the language and not on the environment.
+
+**Make EXE File and COMMAND$.** QBasic 1.1's Run menu has Start, Restart and Continue alone (measured), and QBasic
+1.1 has no `COMMAND$` (D331 gives RBASIC QuickBASIC's). RBASIC's Run menu adds QuickBASIC 4.5's two items after them,
+Modify COMMAND$... and, after a line, Make EXE File...; the other items of QuickBASIC's (Make Library, Set Main Module)
+have nothing to do in RBASIC. Modify COMMAND$ sets, in capitals, what `COMMAND$` gives the programs run from the IDE;
+it starts as what follows the program's name on RBASIC's command line (`RBASIC /RUN REPORT MARCH` gives `MARCH`), so
+that the words after the file are the program's, as QuickBASIC's `/CMD` gave them, and no longer "Too many
+parameters". Make EXE File's dialog is QuickBASIC 4.5's less what RBASIC has no use for: the EXE File Name, the
+program's with `.EXE`, and one check box, Produce Debug Code, which is `/D` (D331's overflow and subscript checks and
+Ctrl+Break at every statement), with two lines that say so, since the name means less than in QuickBASIC; there is no
+choice of a run-time module, as a stand-alone executable is the only kind. Its buttons are Make EXE, Make EXE and Exit,
+Cancel and Help. An untitled program is saved first, as errors in the executable name its source. The program is
+checked as Start checks it, its error shown at its line, and `rbx_make_exe_file()` writes the executable from
+`RBASIC\RBRT.OVL` beside `RBASIC.EXE`, as `RBASIC /EXE` does; a message box says it was made, with `/EXE`'s words, or
+why it was not (QuickBASIC showed its compiler's and linker's output instead).
