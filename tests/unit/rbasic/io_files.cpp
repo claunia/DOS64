@@ -640,8 +640,13 @@ TEST_F(RbasicIo, DevicesFunctions)
     EXPECT_EQ(rbio_put_record(&h.io, 1, 1), RB_ERR_BAD_FILE_MODE);
     EXPECT_EQ(rbio_width(&h.io, 1, 20), RB_OK);
     println(1, "on screen");
+    // Measured on QBasic 1.1: SCRN: takes a carriage return and its line feed as one new line, either alone as one
+    print(1, "a\nb");
+    println(1, "c\rd");
+    print(1, "e\r");
+    print(1, "\nf\n\n");
     rbio_close(&h.io, 1);
-    EXPECT_EQ(h.screen, "on screen\r\n");
+    EXPECT_EQ(h.screen, "on screen\ra\nbc\rd\re\rf\n\n");
     ASSERT_EQ(open("KYBD:", RBIO_INPUT, 1), RB_OK);
     EXPECT_EQ(where(1).substr(0, 7), "E5 0 E5");
     h.keys = {'a', 'b', '\r', 'c'};

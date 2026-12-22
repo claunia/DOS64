@@ -217,8 +217,21 @@ int rbio_out(rbio *io, rbio_file *f, const void *data, size_t len)
                 err = cache_write(io, f, d, len);
                 break;
             case RBIO_DEV_SCRN:
-                err = io->host->screen_write(io->ctx, d, len);
+            {
+                /* The screen device takes a carriage return and the line feed after it as one new line, as QBasic's
+                   did; either alone starts a line too. */
+                size_t start = 0;
+                for(size_t i = 0; i < len && !err; i++)
+                {
+                    bool lf_after_cr = d[i] == '\n' && (i > 0 ? d[i - 1] == '\r' : f->after_cr);
+                    if(!lf_after_cr) continue;
+                    if(i > start) err = io->host->screen_write(io->ctx, d + start, i - start);
+                    start = i + 1;
+                }
+                if(!err && start < len) err = io->host->screen_write(io->ctx, d + start, len - start);
+                if(len) f->after_cr = d[len - 1] == '\r';
                 break;
+            }
             case RBIO_DEV_CONS:
                 err = io->host->console_write ? io->host->console_write(io->ctx, d, len) : RB_ERR_ADVANCED_FEATURE;
                 break;

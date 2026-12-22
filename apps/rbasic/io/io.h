@@ -96,6 +96,7 @@ extern "C"
         uint64_t         cache_pos;
         size_t           cache_len;
         bool             dirty;
+        bool             after_cr;  ///< SCRN: wrote a carriage return last, which a line feed then only follows.
     } rbio_file;
 
     /** An environment string: NAME=value. */
