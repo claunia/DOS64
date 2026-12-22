@@ -91,9 +91,10 @@ A card switched off by the computer's wireless switch is not started.
 
 The card encrypts and decrypts a WPA2 or WPA3 network's data frames
 itself, with the keys DOS64 agrees with the access point; DOS64 encrypts
-and decrypts the protected management frames, which the card sends and
-receives as they are, and any frame of a key the card's microcode does
-not take. The system's log tells each key given to the card with the
+the protected management frames, which the card sends as they are, and
+checks those received, which the card decrypts with the network's key as
+it does data frames; DOS64 encrypts and decrypts any frame of a key the
+card's microcode does not take. The system's log tells each key given to the card with the
 microcode's answer, the first frames it encrypted and decrypted, and
 every frame dropped for its decryption. With /SOFTCCMP the card is given
 no key and DOS64 encrypts and decrypts every frame, which is slower: for

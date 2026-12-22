@@ -448,28 +448,52 @@ TEST(IwxCcmp, FramesReceivedByTheKeysInTheFirmware)
     EXPECT_EQ(crypto(bad, ccm, keys), IWX_RX_AS_IS);
 }
 
-TEST(IwxCcmp, ManagementFramesStayTheLayers)
+TEST(IwxCcmp, ManagementFramesOfThePairwiseKey)
 {
-    iwx_keys             keys = both_keys();
+    iwx_keys             keys = both_keys(), none = {};
     std::vector<uint8_t> m(24 + 8 + 2 + 8, 0);
 
-    // A protected deauthentication of the access point: as it came, for the layer's CCMP (D298).
+    // A protected deauthentication of the access point, of the pairwise key the firmware has: decrypted, its MIC right,
+    // it is handed on for DOS64_WIFI_DEVICE_MGMT_DECRYPT (D342); one the firmware did not decrypt, or of a wrong MIC,
+    // is dropped, the layer taking what it is handed for decrypted.
     m[0] = 0xC0;
     m[1] = 0x40;
     memcpy(&m[4], own, 6);
     memcpy(&m[10], bssid, 6);
     memcpy(&m[16], bssid, 6);
     m[24 + 3] = 0x20;
-    EXPECT_EQ(crypto(m, IWX_RX_MPDU_RES_STATUS_SEC_CCM_ENC, keys), IWX_RX_AS_IS);
-    EXPECT_EQ(crypto(m, IWX_RX_MPDU_RES_STATUS_SEC_NO_ENC, keys), IWX_RX_AS_IS);
-
-    // One the firmware decrypted all the same is no longer what the layer checks: dropped.
     EXPECT_EQ(crypto(m, decrypted, keys), IWX_RX_MGMT_DECRYPTED);
+    EXPECT_EQ(crypto(m, IWX_RX_MPDU_RES_STATUS_SEC_CCM_ENC, keys), IWX_RX_NOT_DECRYPTED);
+    EXPECT_EQ(crypto(m, IWX_RX_MPDU_RES_STATUS_SEC_NO_ENC, keys), IWX_RX_NOT_DECRYPTED);
+    EXPECT_EQ(crypto(m, decrypted & ~uint32_t(IWX_RX_MPDU_RES_STATUS_MIC_OK), keys), IWX_RX_BAD_MIC);
+
+    // Without the pairwise key in the firmware, as with /SOFTCCMP: as it came, for the layer's CCMP (D298).
+    EXPECT_EQ(crypto(m, IWX_RX_MPDU_RES_STATUS_SEC_CCM_ENC, none), IWX_RX_AS_IS);
+    EXPECT_EQ(crypto(m, decrypted, none), IWX_RX_UNEXPECTED);
 
     // A beacon, and an unprotected action frame.
     m[0] = 0x80;
     m[1] = 0;
     EXPECT_EQ(crypto(m, 0, keys), IWX_RX_AS_IS);
+}
+
+TEST(IwxCcmp, TheMicTheFirmwareLeavesAfterAManagementFrame)
+{
+    // The AX210's ADDBA request of 52 bytes, decrypted: its descriptor's flags 40 tell 8 bytes of MIC after it.
+    std::vector<uint8_t> m(52, 0);
+    iwx_rx_frame         f = received(m, decrypted);
+
+    f.mac_flags1 = 0x40;
+    EXPECT_EQ(iwx_mgmt_mic_left(&f), 8u);
+
+    // A data frame's flags, 02: none.
+    f.mac_flags1 = 0x02;
+    EXPECT_EQ(iwx_mgmt_mic_left(&f), 0u);
+
+    // Too short to hold a MIC after its CCMP header.
+    f.mac_flags1 = 0x40;
+    f.length     = 24 + 8 + 4;
+    EXPECT_EQ(iwx_mgmt_mic_left(&f), 0u);
 }
 
 TEST(IwxCcmp, TheStatusAndFlagsOfTheDescriptor)

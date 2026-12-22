@@ -203,8 +203,17 @@ int iwx_rx_crypto(const iwx_rx_frame *f, const iwx_keys *keys, const uint8_t bss
     // Another network's frames, which the filter may let through, are of no key of the firmware's.
     if(memcmp(p + 10, bssid, 6) != 0) return done ? IWX_RX_UNEXPECTED : IWX_RX_AS_IS;
 
-    // A management frame is the layer's to check: one the firmware decrypted is no longer what the layer takes.
-    if(type == 0) return done ? IWX_RX_MGMT_DECRYPTED : IWX_RX_AS_IS;
+    // A management frame to the station, of the pairwise key the firmware has: decrypted as its data frames, whatever
+    // the key's flags, and handed on so, as DOS64_WIFI_DEVICE_MGMT_DECRYPT tells the layer (D342); one it did not
+    // decrypt is dropped, the layer taking what it is handed for decrypted.
+    if(type == 0)
+    {
+        if(!keys->pairwise || (p[4] & 1)) return done ? IWX_RX_UNEXPECTED : IWX_RX_AS_IS;
+
+        if(!done) return IWX_RX_NOT_DECRYPTED;
+
+        return f->status & IWX_RX_MPDU_RES_STATUS_MIC_OK ? IWX_RX_MGMT_DECRYPTED : IWX_RX_BAD_MIC;
+    }
 
     if(type != 2) return IWX_RX_AS_IS;
 
@@ -224,6 +233,15 @@ int iwx_rx_crypto(const iwx_rx_frame *f, const iwx_keys *keys, const uint8_t bss
     if(!done) return IWX_RX_NOT_DECRYPTED;
 
     return f->status & IWX_RX_MPDU_RES_STATUS_MIC_OK ? IWX_RX_DECRYPTED : IWX_RX_BAD_MIC;
+}
+
+size_t iwx_mgmt_mic_left(const iwx_rx_frame *f)
+{
+    // The bytes of MIC and CRC the descriptor tells, in 2-byte words: 8 for the MIC the firmware leaves after a
+    // management frame's body, 0 after a data frame's, the CRC being gone. A frame too short to hold it keeps it.
+    size_t told = (size_t)((f->mac_flags1 & IWX_RX_MPDU_MFLG1_MIC_CRC_LEN_MASK) >> IWX_RX_MPDU_MFLG1_MIC_CRC_LEN_SHIFT);
+
+    return told >= IWX_CCMP_MIC && f->length >= 24 + IWX_CCMP_HEADER + IWX_CCMP_MIC ? IWX_CCMP_MIC : 0;
 }
 
 /** Whether an MSDU starts at @p msdu: RFC 1042's LLC/SNAP header, or 802.1H's bridge tunnel. */

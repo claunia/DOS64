@@ -262,6 +262,7 @@ typedef struct
     iwx_amsdu amsdu;          ///< The A-MSDU being put together again of the subframes the firmware gives.
     unsigned  amsdu_idle;     ///< Passes of the receive ring that brought it nothing.
     unsigned  rx_decrypted, rx_trimmed, rx_amsdus, rx_crypto_dropped[IWX_RX_MGMT_DECRYPTED + 1];
+    unsigned  rx_mgmt_decrypted, mgmt_shown;  ///< Management frames the firmware decrypted, handed on (D342).
     unsigned  tx_encrypted, crypto_shown, crypto_drop_shown, amsdu_shown;
     uint32_t  rate_n_flags;  ///< That rate, as the firmware gave it.
     unsigned  rate_changes;
@@ -1538,7 +1539,7 @@ static const char *crypto_drop_name(int how)
         case IWX_RX_OTHER_KEY:
             return "to the station, of another key ID than the pairwise key's";
         default:
-            return "a management frame the firmware decrypted";
+            return "unknown";
     }
 }
 
@@ -1575,6 +1576,36 @@ static void deliver(iwx_softc *sc, uint8_t *payload, size_t maxlen)
     size_t   length = f.length;
     int      how    = sc->mode == MODE_STATION ? iwx_rx_crypto(&f, &sc->keys, sc->bss.bssid) : IWX_RX_AS_IS;
     bool     sub    = (f.mac_flags2 & IWX_RX_MPDU_MFLG2_AMSDU) != 0;
+
+    if(how == IWX_RX_MGMT_DECRYPTED)
+    {
+        // A protected management frame decrypted by the firmware, as the layer was told with
+        // DOS64_WIFI_DEVICE_MGMT_DECRYPT (D342): its MIC, which the firmware leaves, taken off. Its category and action
+        // are logged, for what an access point asks of the station: Block Ack sessions, SA Queries.
+        size_t trim = iwx_mgmt_mic_left(&f);
+        size_t body = iwx_header_length(frame) + IWX_CCMP_HEADER;
+
+        sc->rx_mgmt_decrypted++;
+
+        if(sc->mgmt_shown < CRYPTO_SHOWN || sc->rx_mgmt_decrypted % 100 == 0)
+        {
+            sc->mgmt_shown++;
+            trace(sc,
+                  "CCMP: management frame %u decrypted by the firmware, handed on: subtype %u, %zu bytes, %zu of MIC "
+                  "taken off; category %u, action %u%s",
+                  sc->rx_mgmt_decrypted, frame[0] >> 4, length, trim, length > body ? frame[body] : 0u,
+                  length > body + 1 ? frame[body + 1] : 0u,
+                  length > body + 1 && frame[body] == 3 ? (frame[body + 1] == 0   ? " (ADDBA request)"
+                                                           : frame[body + 1] == 2 ? " (DELBA)"
+                                                                                  : " (Block Ack)")
+                  : length > body && frame[body] == 8   ? " (SA Query)"
+                                                        : "");
+        }
+
+        amsdu_flush(sc);
+        hand_on(sc, frame, length - trim, f.signal, f.channel);
+        return;
+    }
 
     if(how != IWX_RX_AS_IS && how != IWX_RX_DECRYPTED)
     {
@@ -3291,18 +3322,18 @@ static int stop_station(iwx_softc *sc)
     if(sc->rx_decrypted || sc->tx_encrypted)
         trace(sc,
               "CCMP: by the firmware, %u frames encrypted and %u decrypted (%u with a MIC left, %u A-MSDUs put "
-              "together); dropped: %u not decrypted, %u of a wrong MIC, %u decrypted unexpectedly, %u of another key "
-              "ID, %u management frames decrypted",
-              sc->tx_encrypted, sc->rx_decrypted, sc->rx_trimmed, sc->rx_amsdus,
+              "together), %u management frames decrypted and handed on; dropped: %u not decrypted, %u of a wrong "
+              "MIC, %u decrypted unexpectedly, %u of another key ID",
+              sc->tx_encrypted, sc->rx_decrypted, sc->rx_trimmed, sc->rx_amsdus, sc->rx_mgmt_decrypted,
               sc->rx_crypto_dropped[IWX_RX_NOT_DECRYPTED], sc->rx_crypto_dropped[IWX_RX_BAD_MIC],
-              sc->rx_crypto_dropped[IWX_RX_UNEXPECTED], sc->rx_crypto_dropped[IWX_RX_OTHER_KEY],
-              sc->rx_crypto_dropped[IWX_RX_MGMT_DECRYPTED]);
+              sc->rx_crypto_dropped[IWX_RX_UNEXPECTED], sc->rx_crypto_dropped[IWX_RX_OTHER_KEY]);
 
     memset(&sc->keys, 0, sizeof(sc->keys));
     memset(sc->fw_key, 0, sizeof(sc->fw_key));
     memset(sc->rx_crypto_dropped, 0, sizeof(sc->rx_crypto_dropped));
     sc->amsdu.length = 0;
     sc->rx_decrypted = sc->rx_trimmed = sc->rx_amsdus = sc->tx_encrypted = 0;
+    sc->rx_mgmt_decrypted = sc->mgmt_shown = 0;
     sc->crypto_shown = sc->crypto_drop_shown = sc->amsdu_shown = 0;
     memset(&sc->rate, 0, sizeof(sc->rate));
 
@@ -3987,7 +4018,11 @@ static bool start_wifi(iwx_softc *sc)
 
     // The firmware's rate scaling chooses the data frames' rate; QoS data frames go as the others do; 802.11n as the
     // NVM allows it.
-    sc->wifi.flags    = DOS64_WIFI_DEVICE_RATE_CONTROL | DOS64_WIFI_DEVICE_QOS;
+    sc->wifi.flags = DOS64_WIFI_DEVICE_RATE_CONTROL | DOS64_WIFI_DEVICE_QOS;
+
+    // The firmware decrypts the protected management frames of the pairwise key it has, whatever the key's flags:
+    // handed on decrypted (D342).
+    if(!sc->soft_ccmp) sc->wifi.flags |= DOS64_WIFI_DEVICE_MGMT_DECRYPT;
     sc->wifi.set_peer = wifi_set_peer;
     sc->wifi.get_rate = wifi_get_rate;
 

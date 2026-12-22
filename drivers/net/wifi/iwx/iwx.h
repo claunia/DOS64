@@ -634,7 +634,8 @@ extern "C"
 #define IWX_RX_UNEXPECTED    4  ///< A data frame decrypted with a key the layer does not know it has: dropped.
 #define IWX_RX_OTHER_KEY     5  ///< A frame to the station of another key ID than the pairwise key's: dropped.
 #define IWX_RX_MGMT_DECRYPTED \
-    6  ///< A management frame the firmware decrypted, which the layer could not tell: dropped.
+    6  ///< A management frame of the pairwise key the firmware decrypted, its MIC right: handed on, without its
+       ///< MIC, as DOS64_WIFI_DEVICE_MGMT_DECRYPT says (D342).
 
     /**
      * What becomes of frame @p f, IWX_RX_*, by the RX_MPDU status, as iwx_rx_hwdecrypt() reads it, and the keys the
@@ -656,6 +657,12 @@ extern "C"
      * some firmware versions keep; D298's contract takes it off, which this does when it is sure of it.
      */
     size_t iwx_mic_left(const uint8_t *msdu, size_t size);
+
+    /**
+     * The bytes of MIC the firmware left after management frame @p f it decrypted, by what its descriptor tells: 8, or
+     * 0. Unlike a data frame's, a management frame's MIC stays, and the descriptor says so (D342).
+     */
+    size_t iwx_mgmt_mic_left(const iwx_rx_frame *f);
 
 /// What the firmware gives after the headers of a frame it took out of an A-MSDU.
 #define IWX_SUBFRAME_MSDU    0  ///< The MSDU, from LLC/SNAP: what iwx_rx_mpdu_mq() takes it for.
