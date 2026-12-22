@@ -122,8 +122,12 @@ void beep(uint32_t hz, uint32_t milliseconds)
     sound_note(hz, milliseconds);
     cpu_restore_flags(flags);
 
-    // A long beep is shown by ShowSounds, as another program's sound.
-    if(hz) showsounds_beep(milliseconds);
+    // A long beep is shown by ShowSounds, as another program's sound, once it has sounded long enough; a silence
+    // ends it.
+    if(hz)
+        showsounds_beep(milliseconds);
+    else
+        showsounds_beep_stop();
 }
 
 void beep_notes(const beep_note *notes, unsigned count)

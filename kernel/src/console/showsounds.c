@@ -28,6 +28,7 @@
  */
 
 #include "console/showsounds.h"
+#include "arch/cpu.h"
 #include "console/keyboard.h"
 #include "console/screen.h"
 #include "core/work.h"
@@ -41,6 +42,13 @@ static volatile access_shown wanted;  ///< The symbol to show, or ACCESS_SHOWN_N
 static volatile bool         flash;   ///< The screen is to flash.
 static volatile uint64_t     until;   ///< When the symbol or the flash goes; 0 when none shows.
 static bool                  hooked;
+
+// A program's beep: shown only once it has sounded SHOWSOUNDS_OTHER_MS, judged by how long it sounds, not by how long
+// it was asked for, as a program may ask for a long tone and stop it (RBASIC's music does).
+static volatile uint64_t beep_from;      ///< When the beep started.
+static volatile uint64_t beep_to;        ///< When it ends, as asked, or when it was stopped.
+static volatile bool     beep_pending;   ///< It has not sounded long enough to be shown yet.
+static volatile uint64_t beep_shown_at;  ///< When its symbol was shown; 0 when it shows none.
 
 static void apply_work(void *argument)
 {
@@ -72,10 +80,23 @@ static void tick(uint64_t ticks)
 {
     if(until && ticks >= until)
     {
-        until  = 0;
-        wanted = ACCESS_SHOWN_NONE;
-        flash  = false;
+        until         = 0;
+        wanted        = ACCESS_SHOWN_NONE;
+        flash         = false;
+        beep_shown_at = 0;
         work_defer(apply_work, 0);
+    }
+
+    // A beep that has sounded long enough, and still sounds, is shown until it ends.
+    if(beep_pending && ticks >= beep_from + SHOWSOUNDS_OTHER_MS)
+    {
+        beep_pending = false;
+
+        if(ticks < beep_to)
+        {
+            showsounds_show(ACCESS_SHOWN_OTHER, (uint32_t)(beep_to - ticks));
+            beep_shown_at = ticks;
+        }
     }
 }
 
@@ -98,5 +119,34 @@ void showsounds_show(access_shown shown, uint32_t milliseconds)
 
 void showsounds_beep(uint32_t milliseconds)
 {
-    if(milliseconds >= SHOWSOUNDS_OTHER_MS) showsounds_show(ACCESS_SHOWN_OTHER, milliseconds);
+    if(!hooked) hooked = timer_on_tick(tick);
+
+    if(!hooked) return;
+
+    uint64_t flags = cpu_save_flags_and_disable();
+    uint64_t now   = timer_ticks();
+
+    beep_from    = now;
+    beep_to      = now + milliseconds;
+    beep_pending = milliseconds >= SHOWSOUNDS_OTHER_MS;
+    cpu_restore_flags(flags);
+}
+
+void showsounds_beep_stop(void)
+{
+    uint64_t flags = cpu_save_flags_and_disable();
+    uint64_t now   = timer_ticks();
+
+    beep_pending = false;
+    beep_to      = now;
+
+    // The beep's own symbol, not an aid's that took its place, goes once it has shown its least.
+    if(beep_shown_at && wanted == ACCESS_SHOWN_OTHER && !flash)
+    {
+        uint64_t least = beep_shown_at + NOTE_LEAST;
+
+        until = now > least ? now : least;
+    }
+
+    cpu_restore_flags(flags);
 }

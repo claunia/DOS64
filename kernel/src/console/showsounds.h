@@ -36,7 +36,13 @@
  */
 void showsounds_show(access_shown shown, uint32_t milliseconds);
 
-/** A program's beep: shown, as another program's sound, when it lasts SHOWSOUNDS_OTHER_MS or longer. */
+/**
+ * A program's beep starts, for @p milliseconds: shown, as another program's sound, once it has sounded
+ * SHOWSOUNDS_OTHER_MS, until it ends. A beep cut short or followed by another before then is not shown.
+ */
 void showsounds_beep(uint32_t milliseconds);
+
+/** The program's beep stopped before its time: its symbol goes, once it has shown for its least time. */
+void showsounds_beep_stop(void);
 
 #endif  // DOS64_KERNEL_CONSOLE_SHOWSOUNDS_H
