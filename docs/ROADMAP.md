@@ -2497,6 +2497,12 @@ Wanted someday, not scheduled in any milestone.
       a transfer such as COPY's or XCOPY's sounds like it would on a PC of the time; the seeks following the requests
       as they jump across the disk, off by default, with a setting and its volume in CONFIGURE and HELP; the samples
       DOSBox Staging plays (its `disk-noises` resources), once their license is checked, or recorded anew
+- [ ] Ctrl+Shift+Esc while a DOS program runs in the VDM: an overlay the kernel draws over the VDM's screen, in any
+      of its text and graphics modes, with the VDM paused behind it, which changes the disk in an emulated floppy
+      drive or CD-ROM drive (an image file chosen from a list of the drives' folders, a drive of DOS64's, or none, as
+      ejecting it) and force-closes the VDM when its program hangs, after asking; the keys taken by the kernel before
+      the VDM sees them, so a hung program cannot keep them; Esc closes it and the program goes on; its HELP topic,
+      the User's Guide, and a LEMU scenario changing a floppy image and closing a hung program
 
 ## SDK libraries
 
