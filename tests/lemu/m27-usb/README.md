@@ -74,3 +74,33 @@ Gamepads to try: an Xbox 360 controller or one of its many copies (`045e:028e`),
 One or Xbox Series controller (`045e:02ea`, `045e:0b12`), for GIP; and a HID gamepad, such as a DualShock 4
 (`054c:05c4` or `054c:09cc`), a DualSense (`054c:0ce6`), a Logitech F310 in its DirectInput mode (`046d:c216`) or any
 cheap PC gamepad.
+
+## Graphics tablets
+
+QEMU's `usb-wacom-tablet` is a Wacom PenPartner (056A:0000). It comes up as a boot mouse and speaks Wacom's own
+protocol once told to; LEMU's pointer tools drive it, the left button being the pen's tip at half pressure and the
+right its barrel's button. Start the `usb` variant with it added:
+
+    LEMU_QEMU=$HOME/Development/lemu/build-x86_64/qemu-system-x86_64 \
+        tests/lemu/vms/run-vm.sh usb -device usb-wacom-tablet,bus=xhci.0 -name dos64-tablet
+
+1. **The tablet starts.** The log shows `xhci0:8: 056a:0000, full speed, class HID`, `USB pen xhci0:8: 3 buttons`,
+   `xhci0:8: tablet, Wacom PenPartner, in Wacom's mode`, then its first packets, report 2 of 7 bytes
+   (`02 00 00 00 00 00 81` before the pen moves).
+2. **The pen moves the pointer and presses.** At the prompt, `C:\TESTS\PENTEST` says `PENTEST: 1 tablets` and shows
+   the pen on the last row. `mouse-move` to (160, 160) of the 1280x800 screen puts the cursor at the cell near it
+   (`X= 72 Y= 32 pen 630, 756 flags 0101`: in range, the tablet telling pressure). With `mouse-button down`, a
+   natural `mouse-move` to (1100, 640) and `mouse-button up`, the cursor follows and the row shows
+   `flags 0103 pressure 32767` while the button is down; a right click adds the barrel's flag. A key ends it: it
+   writes, on the screen and on COM1, `Reports 89, moves 87, most pressure 32767, flags seen 0107`, the last report
+   (`tablet 0 at 4330,3027 of 5040,3780, pointer 544,152, ... 255 levels`) and `PASS pentest`.
+3. **The VDM follows it.** `C:\TESTS\MOUSE7D`, a DOS program in the VDM, says each second how often its event
+   handler was called for movement and where its pointer is: moving the pen while it runs calls it (`moved 0043`)
+   and moves its pointer (from `0140 0060` to `0200 0098`, then towards the pen). MOUSE7D chooses the Fast
+   acceleration profile, which DOSBox applies to the pen's movement too, so its pointer overshoots the pen's place
+   until it reaches an edge.
+
+QEMU's tablet has no tilt, no second barrel button and no proximity bit: the tilt is tested on the host with the
+XP-Pen Deco 01 V2's report descriptor, and real HID digitizers wait for a tablet on real hardware.
+
+Last run on 2026-12-22, in LEMU's QEMU with KVM: all three as written.
