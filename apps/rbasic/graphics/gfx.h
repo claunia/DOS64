@@ -119,11 +119,12 @@ extern "C"
      * functions below. */
     typedef struct rbg_screen
     {
-        const rbg_mode *mode;                 ///< NULL in SCREEN 0, where graphics statements are illegal.
+        const rbg_mode *mode;                 ///< NULL in SCREEN 0: graphics statements but PALETTE are illegal.
         uint8_t        *page[RBG_MAX_PAGES];  ///< Each width * height attributes, row after row.
         int             active_page;          ///< Where statements draw.
         int             visual_page;          ///< What is shown.
-        int32_t         palette[256];         ///< Each attribute's colour, as the mode's rbg_color_space says.
+        int32_t         palette[256];         ///< Each attribute's colour, as the mode's rbg_color_space says; in
+                                              ///< SCREEN 0, the EGA's colour of each of the 16 text attributes.
         uint16_t        palette_set;          ///< SCREEN 1: attributes PALETTE gave a colour, which COLOR keeps.
         int             cga_palette;          ///< SCREEN 1: COLOR's palette, 0 or 1.
         int             foreground;           ///< COLOR's foreground: the colour drawn when none is given.
@@ -147,7 +148,7 @@ extern "C"
     /** The mode SCREEN's number names, or NULL. */
     const rbg_mode *rbg_mode_info(int number);
 
-    /** A screen in SCREEN 0. */
+    /** A screen in SCREEN 0, with the text mode's palette. */
     void rbg_init(rbg_screen *s);
     /** Frees a screen's pages. */
     void rbg_free(rbg_screen *s);
@@ -161,16 +162,22 @@ extern "C"
     int      rbg_screen_set(rbg_screen *s, int mode, int apage, int vpage);
     /** COLOR: foreground and background (SCREEN 7 to 10), foreground (12, 13), background and palette (SCREEN 1). */
     int      rbg_color(rbg_screen *s, bool has_first, long first, bool has_second, long second);
-    /** PALETTE attribute, colour. A colour of -1 leaves the attribute as it is. */
+    /**
+     * PALETTE attribute, colour. A colour of -1 leaves the attribute as it is. In SCREEN 0 it takes attributes 0 to 15
+     * and the EGA's colours, 0 to 63, as QBasic does on a VGA.
+     */
     int      rbg_palette(rbg_screen *s, long attribute, long color);
-    /** PALETTE without arguments: the mode's own colours. */
+    /**
+     * PALETTE without arguments: the mode's own colours. Whoever keeps SCREEN 0 calls it when the text mode is set up
+     * again in SCREEN 0 (WIDTH with other columns or rows, SCREEN 0 with a page), as QBasic resets the palette then.
+     */
     int      rbg_palette_reset(rbg_screen *s);
     /**
      * PALETTE USING: one colour an attribute, from the array's element on; -1 leaves one as it is. Every colour is
      * checked before any changes, as on QBasic.
      */
     int      rbg_palette_using(rbg_screen *s, const int32_t *colors, size_t count);
-    /** The colour an attribute shows, as 0xRRGGBB; blink chooses SCREEN 10's second phase. */
+    /** The colour an attribute shows, as 0xRRGGBB, SCREEN 0's too; blink chooses SCREEN 10's second phase. */
     uint32_t rbg_rgb(const rbg_screen *s, int attribute, bool blink);
     /** PCOPY source, destination. */
     int      rbg_pcopy(rbg_screen *s, int source, int destination);

@@ -82,10 +82,19 @@ const rbg_mode *rbg_mode_info(int number)
     return NULL;
 }
 
+/** SCREEN 0's palette, as a VGA's text mode starts: the EGA's colours of the CGA's 16. */
+static void text_palette(rbg_screen *s)
+{
+    memset(s->palette, 0, sizeof(s->palette));
+    for(int i = 0; i < 16; i++) s->palette[i] = i < 8 ? i : 56 + i - 8;
+    s->palette[6] = 20;
+}
+
 void rbg_init(rbg_screen *s)
 {
     memset(s, 0, sizeof(*s));
     s->draw_scale = 4;
+    text_palette(s);
 }
 
 void rbg_free(rbg_screen *s)
@@ -107,6 +116,11 @@ static const int32_t cga_palettes[2][3] = {
 static void default_palette(rbg_screen *s)
 {
     const rbg_mode *m = s->mode;
+    if(m == NULL)
+    {
+        text_palette(s);
+        return;
+    }
     memset(s->palette, 0, sizeof(s->palette));
     s->palette_set = 0;
     s->cga_palette = 1;
@@ -153,6 +167,8 @@ int rbg_screen_set(rbg_screen *s, int mode, int apage, int vpage)
     {
         if(apage > 0 || vpage > 0) return RB_ERR_ILLEGAL_FUNCTION_CALL;
         rbg_free(s);
+        /* Leaving a graphics mode sets the text mode up again, its palette too; SCREEN 0 in SCREEN 0 keeps it. */
+        if(m != NULL) text_palette(s);
         return RBG_OK;
     }
     if(change)
@@ -226,10 +242,10 @@ int rbg_color(rbg_screen *s, bool has_first, long first, bool has_second, long s
     return RBG_OK;
 }
 
-/** Checks a colour PALETTE gives in the mode. */
+/** Checks a colour PALETTE gives in the mode; SCREEN 0 (m NULL) takes the EGA's. */
 static bool palette_color_valid(const rbg_mode *m, long color)
 {
-    switch(m->colors)
+    switch(m == NULL ? RBG_COLORS_EGA : m->colors)
     {
         case RBG_COLORS_CGA:
             return color >= 0 && color < 16;
@@ -242,29 +258,30 @@ static bool palette_color_valid(const rbg_mode *m, long color)
     }
 }
 
+/** The attributes PALETTE gives colours to: SCREEN 0's 16, or the mode's. */
+static int palette_attributes(const rbg_mode *m) { return m == NULL ? 16 : m->attributes; }
+
 /** Checks what PALETTE attribute, colour takes: any attribute with a colour of -1, as QBasic checks nothing else. */
 static int palette_check(const rbg_mode *m, long attribute, long color)
 {
     if(color == -1) return RBG_OK;
-    if(attribute < 0 || attribute >= m->attributes) return RB_ERR_ILLEGAL_FUNCTION_CALL;
+    if(attribute < 0 || attribute >= palette_attributes(m)) return RB_ERR_ILLEGAL_FUNCTION_CALL;
     if(!palette_color_valid(m, color)) return RB_ERR_ILLEGAL_FUNCTION_CALL;
     return RBG_OK;
 }
 
 int rbg_palette(rbg_screen *s, long attribute, long color)
 {
-    const rbg_mode *m = s->mode;
-    if(m == NULL) return RB_ERR_ILLEGAL_FUNCTION_CALL;
-    int err = palette_check(m, attribute, color);
+    const rbg_mode *m   = s->mode;
+    int             err = palette_check(m, attribute, color);
     if(err || color == -1) return err;
     s->palette[attribute] = (int32_t)color;
-    if(m->number == 1) s->palette_set |= (uint16_t)(1u << attribute);
+    if(m != NULL && m->number == 1) s->palette_set |= (uint16_t)(1u << attribute);
     return RBG_OK;
 }
 
 int rbg_palette_reset(rbg_screen *s)
 {
-    if(s->mode == NULL) return RB_ERR_ILLEGAL_FUNCTION_CALL;
     default_palette(s);
     return RBG_OK;
 }
@@ -272,11 +289,12 @@ int rbg_palette_reset(rbg_screen *s)
 int rbg_palette_using(rbg_screen *s, const int32_t *colors, size_t count)
 {
     const rbg_mode *m = s->mode;
-    if(m == NULL || count < (size_t)m->attributes) return RB_ERR_ILLEGAL_FUNCTION_CALL;
+    int             n = palette_attributes(m);
+    if(count < (size_t)n) return RB_ERR_ILLEGAL_FUNCTION_CALL;
     /* QBasic checks every colour before it changes any. */
-    for(int i = 0; i < m->attributes; i++)
+    for(int i = 0; i < n; i++)
         if(palette_check(m, i, colors[i])) return RB_ERR_ILLEGAL_FUNCTION_CALL;
-    for(int i = 0; i < m->attributes; i++) rbg_palette(s, i, colors[i]);
+    for(int i = 0; i < n; i++) rbg_palette(s, i, colors[i]);
     return RBG_OK;
 }
 
@@ -286,9 +304,9 @@ static uint32_t level8(uint32_t v) { return (v * 255 + 31) / 63; }
 uint32_t rbg_rgb(const rbg_screen *s, int attribute, bool blink)
 {
     const rbg_mode *m = s->mode;
-    if(m == NULL || attribute < 0 || attribute >= m->attributes) return 0;
+    if(attribute < 0 || attribute >= palette_attributes(m)) return 0;
     uint32_t c = (uint32_t)s->palette[attribute];
-    switch(m->colors)
+    switch(m == NULL ? RBG_COLORS_EGA : m->colors)
     {
         case RBG_COLORS_CGA:
             return cga_rgb[c & 15];
