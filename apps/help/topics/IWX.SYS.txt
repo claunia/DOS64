@@ -85,7 +85,10 @@ card's settings for the network, its 802.11n and 802.11ax capabilities and
 the access point's, the channel's width, the speeds the card may choose
 among, the access point's answers, the first frames sent with how many
 tries they took, the first data frames received, and each speed the card
-changes to, with its HE-MCS, streams and guard interval.
+changes to, with its HE-MCS, streams and guard interval. Every 10 seconds
+on a network, for its first 10 minutes, it tells the card's interrupts,
+the frames received after one and those the driver found by itself every
+20 ms, and how long the frames sent waited for the card's answer.
 When a step fails, the driver says so, leaves the card stopped, and does
 not stay loaded unless another card came up.
 

@@ -273,6 +273,15 @@ typedef struct
     unsigned  sta_rx_shown, sta_tx_shown, data_rx_shown, data_tx_shown, notif_shown, monitor_shown;
     uint8_t   slot_fc[TX_RING];  ///< The frame control of the frame of each slot of the queue, for its status.
     uint16_t  slot_len[TX_RING];
+    uint64_t  slot_sent[TX_RING];  ///< When each slot's frame was queued: its TX response's latency (D342).
+
+    // The latency diagnostics (D342): who drained the receive ring, how long TX responses took, by period.
+    bool     from_tick;               ///< The 20 ms tick, not an interrupt, runs service().
+    unsigned irqs, rx_irq, rx_tick;   ///< Interrupts, and receive buffers drained after one and by the tick.
+    unsigned tx_done, tx_slow;        ///< TX responses, and those of 20 ms or more.
+    uint64_t tx_latency, tx_longest;  ///< Their milliseconds in all, and the longest.
+    uint64_t period_at;               ///< When the period logged last began.
+    unsigned periods;                 ///< Periods logged.
 
     dos64_wifi_device wifi;
     bool              registered;
@@ -553,6 +562,8 @@ static void interrupt(void *context)
     iwx_softc *sc = context;
     bool       got;
 
+    sc->irqs++;
+
     if(sc->msix)
     {
         got = collect(sc);
@@ -579,7 +590,9 @@ static void tick(void *context)
     iwx_softc *sc = context;
 
     collect(sc);
+    sc->from_tick = true;
     service(sc);
+    sc->from_tick = false;
     watch_tx(sc);
 }
 
@@ -1823,6 +1836,16 @@ static void notification(iwx_softc *sc, struct iwx_rx_packet *pkt, uint32_t code
             sc->tx_stall_shown = false;
             sc->tx_since       = now;
 
+            // How long the frame waited for its response, for the latency diagnostics.
+            uint64_t waited = now >= sc->slot_sent[idx] ? now - sc->slot_sent[idx] : 0;
+
+            sc->tx_done++;
+            sc->tx_latency += waited;
+
+            if(waited > sc->tx_longest) sc->tx_longest = waited;
+
+            if(waited >= 20) sc->tx_slow++;
+
             bool shown = sc->mode == MODE_STATION
                              ? (data ? sc->data_tx_shown++ < DATA_SHOWN : sc->sta_tx_shown++ < STA_SHOWN)
                              : sc->sent_shown < SENT_SHOWN;
@@ -2060,6 +2083,11 @@ static void notif_intr(iwx_softc *sc)
     {
         rx_buffer(sc, sc->rx_cur);
         sc->rx_cur = (sc->rx_cur + 1) % RX_RING;
+
+        if(sc->from_tick)
+            sc->rx_tick++;
+        else
+            sc->rx_irq++;
     }
 
     // The buffers go back to the device, by eights.
@@ -3249,10 +3277,42 @@ static void narrow_station(iwx_softc *sc)
           queued, r ? ", with errors" : "");
 }
 
+#define PERIOD_MS     10000  ///< The latency diagnostics' period, on a network.
+#define PERIODS_SHOWN 60     ///< Ten minutes of them.
+
+/**
+ * The latency diagnostics of a period (D342): the interrupts, the receive buffers drained after one and by the 20 ms
+ * tick, which would drain all were interrupts lost, and the TX responses' latency. Logged every PERIOD_MS on a
+ * network with traffic, for the next run on the card to tell where the 100 ms of its pings went.
+ */
+static void log_period(iwx_softc *sc, uint64_t now)
+{
+    if(!sc->period_at || sc->mode != MODE_STATION) sc->period_at = now;
+
+    if(now - sc->period_at < PERIOD_MS) return;
+
+    if(sc->periods < PERIODS_SHOWN && (sc->rx_irq || sc->rx_tick || sc->tx_done))
+    {
+        sc->periods++;
+        trace(sc,
+              "latency over %llu ms: %u interrupts; receive buffers %u after an interrupt, %u by the 20 ms tick; %u TX "
+              "responses, %llu ms on average, the longest %llu ms, %u of 20 ms or more; %u frames queued",
+              (unsigned long long)(now - sc->period_at), sc->irqs, sc->rx_irq, sc->rx_tick, sc->tx_done,
+              (unsigned long long)(sc->tx_done ? sc->tx_latency / sc->tx_done : 0), (unsigned long long)sc->tx_longest,
+              sc->tx_slow, sc->txq[1].queued);
+    }
+
+    sc->period_at = now;
+    sc->irqs = sc->rx_irq = sc->rx_tick = sc->tx_done = sc->tx_slow = 0;
+    sc->tx_latency = sc->tx_longest = 0;
+}
+
 /** The queue's frames without a TX response for IWX_TX_STALL_MS: logged once a stall, and 40 MHz at 2.4 GHz left. */
 static void watch_tx(iwx_softc *sc)
 {
     uint64_t now = dos64k_ticks();
+
+    log_period(sc, now);
 
     if(sc->mode != MODE_STATION || sc->dead || sc->tx_stall_shown ||
        !iwx_tx_stalled(sc->txq[1].queued, sc->tx_since, now))
@@ -3775,10 +3835,11 @@ static int wifi_transmit(void *context, const void *frame, size_t length, unsign
     // The stall watch counts from the first frame of an empty queue.
     if(!ring->queued) sc->tx_since = dos64k_ticks();
 
-    sc->slot_fc[idx]  = f[0];
-    sc->slot_len[idx] = (uint16_t)length;
-    ring->cur         = (ring->cur + 1) % TX_RING;
-    ring->cur_hw      = (ring->cur_hw + 1) % sc->max_tfd_queue_size;
+    sc->slot_fc[idx]   = f[0];
+    sc->slot_len[idx]  = (uint16_t)length;
+    sc->slot_sent[idx] = dos64k_ticks();
+    ring->cur          = (ring->cur + 1) % TX_RING;
+    ring->cur_hw       = (ring->cur_hw + 1) % sc->max_tfd_queue_size;
     ring->queued++;
     WRITE(sc, IWX_HBUS_TARG_WRPTR, (uint32_t)IWX_DQA_MGMT_QUEUE << 16 | ring->cur_hw);
 
