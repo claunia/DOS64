@@ -60,8 +60,10 @@ static int set_string(rbi_machine *m, void *dst, const void *data, size_t len)
 static int array_tail(rbi_machine *m, uint32_t pc, uint32_t i, uint8_t **data, size_t *len)
 {
     rbir_array *a = rbi_obj(m, rbi_arg(m, pc, i)->a);
-    uint8_t    *e = rbi_addr(m, rbi_arg(m, pc, i + 1)->a);
     if(!a->data) return RB_ERR_SUBSCRIPT_OUT_OF_RANGE;
+    // The array named alone, without an element: from its first
+    const rbir_insn *el = rbi_arg(m, pc, i + 1);
+    uint8_t         *e  = el->t == RBIR_ARR ? (uint8_t *)a->data : rbi_addr(m, el->a);
     uint8_t *end = (uint8_t *)a->data + (size_t)a->count * a->esize;
     if(e < (uint8_t *)a->data || e >= end) return RB_ERR_SUBSCRIPT_OUT_OF_RANGE;
     *data = e;
