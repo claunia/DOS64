@@ -237,6 +237,18 @@ static int set_number(void *a, rbir_type t, rbrt_num n)
     }
 }
 
+/**
+ * The host's turn, at a statement mark or a call of the runtime: once every 16, the host's poll, which shows the
+ * screen now and then and looks at the clock, a system call, once every 64 of its own; once every 64, Ctrl+Break.
+ * Compiled statements are fast enough that this still comes many times a second.
+ */
+static bool host_break(rbx_ctx *x)
+{
+    uint32_t turn = ++x->turns;
+    if(x->rt.poll && (turn & 15) == 0) x->rt.poll(x->rt.ctx);
+    return x->rt.brk && (turn & 63) == 0 && x->rt.brk(x->rt.ctx);
+}
+
 /* ---- The table's functions -------------------------------------------------------------------------------------- */
 
 static RBX_ABI int fn_enter(rbx_ctx *x, uint32_t index, uint8_t *cells, void **args, uintptr_t sp, uintptr_t bp)
@@ -368,9 +380,8 @@ static uintptr_t take_event(rbx_ctx *x, int trap, uint32_t pc)
 static RBX_ABI uintptr_t fn_mark(rbx_ctx *x, uint32_t stmt, uint32_t pc)
 {
     rbi_machine *m = x->m;
-    if(x->rt.poll) x->rt.poll(x->rt.ctx);
     if(x->rt.steps && x->budget-- == 0) return exit_with(x, RBI_STEPS);
-    if(x->rt.brk && x->rt.brk(x->rt.ctx)) return exit_with(x, RBI_BREAK);
+    if(host_break(x)) return exit_with(x, RBI_BREAK);
     m->stmt        = stmt;
     m->frame->stmt = stmt;
     uintptr_t to   = 0;
@@ -703,8 +714,8 @@ static int exec_insn(rbi_machine *m, const rbir_insn *in, uint32_t pc)
 static RBX_ABI int fn_exec(rbx_ctx *x, uint32_t pc)
 {
     rbi_machine *m = x->m;
-    if(x->rt.poll) x->rt.poll(x->rt.ctx);
-    if(x->rt.brk && x->rt.brk(x->rt.ctx)) return RBX_ERR_BREAK;
+    x->calls++;
+    if(host_break(x)) return RBX_ERR_BREAK;
     m->stmt        = x->table.stmt;
     m->frame->stmt = m->stmt;
     return exec_insn(m, &m->frame->proc->code[pc], pc);
@@ -765,3 +776,5 @@ uint32_t rbx_stmt(const rbx_ctx *x) { return x->end_stmt; }
 bool rbx_system(const rbx_ctx *x) { return x->system; }
 
 rbi_machine *rbx_machine(rbx_ctx *x) { return x->m; }
+
+uint64_t rbx_calls(const rbx_ctx *x) { return x->calls; }

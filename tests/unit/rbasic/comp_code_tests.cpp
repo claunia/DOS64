@@ -96,9 +96,7 @@ TEST(CompCode, ArithmeticWithoutChecksWhereNothingOverflows)
     EXPECT_EQ(run_compiled(text, rbx_options{}), run_program(text));
 }
 
-/** Counts the calls of the runtime: EXEC calls the host's poll, as the statement marks do. */
-static void count_poll(void *ctx) { ++*static_cast<int *>(ctx); }
-
+/** How many instructions a program's code leaves to the runtime's EXEC. */
 static int runtime_calls(const std::string &text)
 {
     rbf_program *p = rbf_program_new();
@@ -111,15 +109,13 @@ static int runtime_calls(const std::string &text)
     rbx_image            img;
     EXPECT_TRUE(rbx_image_open(&img, code.p, code.size));
     TestHost h;
-    rbi_host host  = h.host();
-    int      calls = 0;
-    rbx_host rt    = {};
+    rbi_host host = h.host();
+    rbx_host rt   = {};
     char     here;
-    rt.ctx         = &calls;
-    rt.poll        = count_poll;
     rt.stack_limit = reinterpret_cast<uintptr_t>(&here) - (6u << 20);
     rbx_ctx *x     = rbx_new(&img, &host, &rt);
     EXPECT_EQ(rbx_run(x), RBI_END);
+    int calls = (int)rbx_calls(x);
     rbx_free(x);
     rbx_image_close(&img);
     rbir_program_free(ir);

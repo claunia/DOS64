@@ -58,6 +58,8 @@ struct rbx_ctx
     int              error;
     bool             system;
     uint64_t         budget;  ///< Statements left with steps given
+    uint32_t         turns;   ///< The host's turns, for Ctrl+Break
+    uint64_t         calls;   ///< EXEC's calls
 };
 
 #endif

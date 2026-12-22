@@ -206,6 +206,8 @@ extern "C"
     bool         rbx_system(const rbx_ctx *x);
     /** The machine the program runs on: its console, files and sound. */
     rbi_machine *rbx_machine(rbx_ctx *x);
+    /** How many instructions the code left to the runtime's EXEC: for the tests and to measure. */
+    uint64_t     rbx_calls(const rbx_ctx *x);
 
 #ifdef __cplusplus
 }
