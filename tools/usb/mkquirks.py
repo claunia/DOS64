@@ -23,10 +23,10 @@
 # Each UNUSUAL_DEV or COMPLIANT_DEV entry gives a vendor and product, a range of bcdDevice, two names, the subclass and
 # transport to use instead of the interface's (or the device's own), a vendor-specific initialisation (or NULL), and
 # quirk names ORed together. The quirk names are read as plain names and mapped to DOS64's own quirks, USB_QUIRK_* of
-# drivers/usb/quirks.h: a name DOS64 does not know is counted and reported, and its entry kept with the quirks it does
-# know. An entry with a vendor-specific initialisation, subclass or transport, which needs a driver of its own, is
-# left out and counted. USUAL_DEV's entries, which match the mass storage class's subclasses and transports by
-# themselves, are counted and left out: the driver takes those by class.
+# lib/usb's <usb/storage_quirks.h>: a name DOS64 does not know is counted and reported, and its entry kept with the
+# quirks it does know. An entry with a vendor-specific initialisation, subclass or transport, which needs a driver of
+# its own, is left out and counted. USUAL_DEV's entries, which match the mass storage class's subclasses and
+# transports by themselves, are counted and left out: the driver takes those by class.
 #
 # The files' preprocessor lines are followed: #if, #ifdef, #ifndef, #else, #endif and #define, with defined(),
 # IS_ENABLED(), !, && and ||, and #include of a file beside them. Linux's configuration is taken to have none of the
@@ -38,7 +38,7 @@ import os
 import re
 import sys
 
-# Linux's quirk names and the DOS64 quirk each becomes. The meanings are DOS64's, in drivers/usb/quirks.h.
+# Linux's quirk names and the DOS64 quirk each becomes. The meanings are DOS64's, in <usb/storage_quirks.h>.
 QUIRKS = {
     "IGNORE_UAS": "USB_QUIRK_NO_UAS",
     "IGNORE_DEVICE": "USB_QUIRK_IGNORE",

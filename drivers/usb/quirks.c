@@ -24,9 +24,6 @@
  * tools/usb/mkquirks.py; the meanings of the quirks are DOS64's, in quirks.h.
  */
 
-#include <base/format.h>
-#include <base/string.h>
-
 #include "quirks.h"
 
 #include "usb_quirks.inc"
@@ -96,40 +93,6 @@ bool usb_quirk_no_uas(uint16_t vendor, uint16_t product, uint16_t release)
     usb_quirk_find(vendor, product, release, true, &uas);
 
     return (all.flags | uas.flags) & USB_QUIRK_NO_UAS;
-}
-
-void usb_quirk_names(uint32_t flags, char *buffer, size_t size)
-{
-    static const char *const names[] = {"NO_UAS",         "IGNORE",        "SINGLE_LUN",       "NO_REPORT_LUNS",
-                                        "SLOW",           "CBW_32",        "ANY_TAG",          "NO_RESIDUE",
-                                        "CAPACITY_COUNT", "CAPACITY_ODD",  "CAPACITY_OK",      "NO_CAPACITY_16",
-                                        "CAPACITY_16",    "NO_MODE_SENSE", "FIRST_READ",       "NO_INQUIRY",
-                                        "SYNC_WRITES",    "WRITE_CACHE",   "SENSE_AFTER_SYNC", "SENSE_ANY",
-                                        "SENSE_18",       "MAX_64",        "MAX_240",          "MAX_PAGE",
-                                        "NO_LOCK",        "NO_FUA",        "NO_ATA_PASS",      "NO_REPORT_OPCODES",
-                                        "NO_WRITE_SAME",  "NO_DISC_INFO",  "OVERRIDE"};
-    size_t                   used    = 0;
-
-    if(!size) return;
-
-    buffer[0] = 0;
-
-    for(unsigned bit = 0; bit < sizeof(names) / sizeof(names[0]); bit++)
-    {
-        if(!(flags & 1u << bit)) continue;
-
-        int n = base_snprintf(buffer + used, size - used, "%s%s", used ? ", " : "", names[bit]);
-
-        if(n < 0 || (size_t)n >= size - used)
-        {
-            buffer[used] = 0;
-            return;
-        }
-
-        used += (size_t)n;
-    }
-
-    if(!used) base_snprintf(buffer, size, "none");
 }
 
 bool usb_quirk_answers(uint32_t flags, const uint8_t *cdb, uint8_t length, bool *refused)
