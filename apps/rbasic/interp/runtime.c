@@ -371,6 +371,17 @@ static int runtime(rbi_machine *m, const rbir_insn *in, uint32_t pc)
             return rbrt_str_set(&m->heap, dst, key, n);
         }
         case RBIR_RT_FRE:
+        {
+            // FRE(-1) is the memory left for arrays, FRE(-2) the stack left, any other number the string space's
+            double n = rbi_dbl_arg(m, pc, 0);
+            if(n == -1)
+                *(int32_t *)dst = m->far_bytes >= RBI_FAR_MEMORY ? 0 : (int32_t)(RBI_FAR_MEMORY - m->far_bytes);
+            else if(n == -2)
+                *(int32_t *)dst = RBI_STACK_FREE;
+            else
+                *(int32_t *)dst = (int32_t)rbrt_heap_collect(&m->heap);
+            return RB_OK;
+        }
         case RBIR_RT_FRE_STR:
             *(int32_t *)dst = (int32_t)rbrt_heap_collect(&m->heap);
             return RB_OK;

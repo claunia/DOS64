@@ -7675,3 +7675,9 @@ shows them.
 - `LSET` between records copies the bytes the smaller of the two holds and leaves the rest of the target as it was
   (a record of a 2-byte string set from one of an INTEGER and a 3-byte string takes the INTEGER's bytes), lowered to
   a `MOV` of records of that size; `RSET` between records is Type mismatch.
+- `FRE(-1)` is the room left for arrays and `FRE(-2)` the stack left, as QBasic gives them; other numbers and strings
+  give the string space's free bytes. RBASIC's arrays are not in a PC's memory, so `FRE(-1)` counts down from 160102
+  the bytes of the arrays of numbers, records and fixed-length strings that exist, in QBasic's layout: QBasic 1.1
+  gave 140102 with an INTEGER array of 10000 elements, and 8000 bytes fewer after `REDIM` of 1000 DOUBLEs. RBASIC's
+  procedures take no QBasic stack, so `FRE(-2)` is always 1048, what QBasic gave at every depth of a recursion (1052
+  in another program).

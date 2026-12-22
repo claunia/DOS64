@@ -589,29 +589,36 @@ PRINT "["; b$; "]"
 .kind function
 .group Memory and ports
 .summary
-FRE tells how many bytes of the string space are free.
+FRE tells how many bytes of the string space are free, or with -1 and -2 the room for arrays and on the stack.
 .syntax
 FRE(string-expression)
 FRE(numeric-expression)
 .args
 string-expression :: Any string: its value does not matter.
-numeric-expression :: Any number: its value does not matter.
+numeric-expression :: -1 for the room for arrays, -2 for the room on the stack, any other number for the string
+  space.
 .description
 Strings live in a space of memory of about 52 KB that RBASIC manages. A string that is changed or no longer used
 leaves its old characters behind, as garbage. FRE with a string argument first moves the strings that are used
 together, to free the garbage, and then tells how much room there is.
 
-In RBASIC, FRE with a numeric argument does the same. QBasic gave other measures of memory for -1 and -2: the room
-for arrays and the room on the stack.
+FRE with a number other than -1 and -2 does the same. FRE(-1) tells how much room is left for arrays of numbers, of
+records and of fixed-length strings: RBASIC counts their bytes as QBasic laid them out, from the room a program had
+in QBasic, about 156 KB. FRE(-2) tells how much of the stack is left; RBASIC's procedures do not take QBasic's stack,
+so it always gives what QBasic had, 1048 bytes.
 .returns
-A LONG: the free bytes of the string space.
+A LONG: the free bytes.
 .example
 before& = FRE("")
 big$ = SPACE$(10000)
 IF before& - FRE("") >= 10000 THEN PRINT "The string took its room"
 big$ = ""
 IF FRE("") = before& THEN PRINT "and gave it back"
+arrays& = FRE(-1)
+REDIM numbers#(999)
+PRINT "The array took"; arrays& - FRE(-1); "bytes"
 .output
 The string took its room
 and gave it back
+The array took 8000 bytes
 .see CLEAR, SPACE$

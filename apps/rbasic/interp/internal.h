@@ -23,6 +23,8 @@
 
 #define RBI_STRING_SPACE  53248   ///< QBasic's string space, about 52 KB of DGROUP
 #define RBI_STRING_ORIGIN 0x2000  ///< Where it starts in DGROUP, for SADD: above CALL ABSOLUTE's stack (D327)
+#define RBI_FAR_MEMORY    160102  ///< FRE(-1) without arrays: QBasic 1.1's 140102 with 20,000 bytes of them (D332)
+#define RBI_STACK_FREE    1048    ///< FRE(-2): the stack QBasic 1.1 had left, whatever the depth (D332)
 
 typedef union
 {
@@ -185,10 +187,11 @@ struct rbi_machine
     rbg_screen   gfx;
     rbio         io;
     rbsnd_state  snd;
-    rbsnd_output snd_out;   ///< The machine's own output, which passes the host's on and keeps its clock
-    rbhw        *hw;        ///< The PC a program sees: PEEK, POKE, INP, OUT, CALL ABSOLUTE (D327)
-    bool         hw_polls;  ///< The host has a joystick or a mouse, which the marks look at now and then
-    uint32_t     hw_ticks;  ///< Marks until they look at them again
+    rbsnd_output snd_out;    ///< The machine's own output, which passes the host's on and keeps its clock
+    rbhw        *hw;         ///< The PC a program sees: PEEK, POKE, INP, OUT, CALL ABSOLUTE (D327)
+    size_t       far_bytes;  ///< The bytes of the arrays of numbers, records and fixed-length strings: FRE(-1)
+    bool         hw_polls;   ///< The host has a joystick or a mouse, which the marks look at now and then
+    uint32_t     hw_ticks;   ///< Marks until they look at them again
 
     /* The keyboard: keys taken from the host, which ON KEY did not trap */
     int    keys[RBI_KEYS];

@@ -64,7 +64,7 @@ static void jump_with(rbx_ctx *x, rbi_frame *f)
     x->table.jump_cells = f->cells;
 }
 
-static int alloc_array(rbir_array *a, const int32_t *bounds, uint32_t nd)
+static int alloc_array(rbi_machine *m, rbir_array *a, const int32_t *bounds, uint32_t nd)
 {
     uint64_t count = 1;
     for(uint32_t i = 0; i < nd; i++)
@@ -77,6 +77,7 @@ static int alloc_array(rbir_array *a, const int32_t *bounds, uint32_t nd)
     if(!data) return RB_ERR_OUT_OF_MEMORY;
     a->data  = data;
     a->count = (uint32_t)count;
+    if(a->etype != RBIR_STR) m->far_bytes += (size_t)count * a->esize;
     a->ndims = (uint8_t)nd;
     for(uint32_t i = 0; i < nd; i++)
     {
@@ -96,6 +97,7 @@ static void clear_array(rbi_machine *m, rbir_array *a, bool release)
     {
         rbi_forget_fields(m, a->data, (uint8_t *)a->data + (size_t)a->count * a->esize);
         rbi_hw_release(m, a->data, (uint8_t *)a->data + (size_t)a->count * a->esize);
+        if(a->etype != RBIR_STR) m->far_bytes -= (size_t)a->count * a->esize;
         free(a->data);
         a->data  = NULL;
         a->count = 0;
@@ -269,7 +271,7 @@ static RBX_ABI int fn_enter(rbx_ctx *x, uint32_t index, uint8_t *cells, void **a
         a->dynamic    = !(s->flags & RBIR_SF_STATIC);
         if(s->flags & RBIR_SF_STATIC)
         {
-            int err = alloc_array(a, m->prog->bounds + s->bounds, s->ndims);
+            int err = alloc_array(m, a, m->prog->bounds + s->bounds, s->ndims);
             if(err)
             {
                 release_cells(m, c, proc);
@@ -568,7 +570,7 @@ static int dim(rbi_machine *m, const rbir_insn *in)
     }
     int32_t bounds[2 * RBIR_MAX_DIMS];
     for(uint32_t i = 0; i < 2u * in->x; i++) bounds[i] = *(int16_t *)rbi_addr(m, in->c + (int32_t)i);
-    return alloc_array(a, bounds, in->x);
+    return alloc_array(m, a, bounds, in->x);
 }
 
 static int swap(rbi_machine *m, const rbir_insn *in)
