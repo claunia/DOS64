@@ -1802,15 +1802,20 @@ the isochronous transfers that sound needs.
       (D348): USBAUDIO.SYS, its HELP topic, the scenario in `tests/lemu/m27-usb`, which plays on xHCI, OHCI, UHCI and
       EHCI's companions with its volume, mute and hot-plugging. Left: recording, which QEMU's device does not do; the
       VDM through it, as the VDM showed no screen in the run (with or without the driver); and MIXER choosing it
-- [ ] Joysticks and gamepads: a kernel joystick interface (each device's axes, buttons and hats, and a system call
+- [x] Joysticks and gamepads: a kernel joystick interface (each device's axes, buttons and hats, and a system call
       for programs, decided in the decision log), USB HID joysticks and gamepads read from their report descriptors,
       Xbox controllers' own protocol (not HID), and the VDM's game port (port 201h and INT 15h AH=84h) fed from the
       first one; a `JOYSTICK` program to see and calibrate them; their HELP topics, and a LEMU scenario with a USB
       gamepad passed through to QEMU, which has none of its own
       - Written (D349): the kernel's interface and its calls (0x0640 to 0x0643), HID joysticks from their report
         descriptors, the Xbox 360 protocol and GIP, the VDM's game port, `JOYSTICK` with `JOYSTICK.INI` and
-        CONFIGURE's page, tested on the host and, without a device, in `tests/lemu/m27-usb/joystick.sh`. Left: a
-        real gamepad of each kind passed through (`JOY_USB`), and a DOS game's player moved with it
+        CONFIGURE's page, tested on the host and, without a device, in `tests/lemu/m27-usb/joystick.sh`. Proven with
+        a real Xbox Series controller (`045E:0B12`, GIP) passed through to the VM: JOYSTICK follows its sticks,
+        triggers and buttons, and Wolfenstein 3D's player walks, turns and fires with it through the game port, as a
+        Gravis GamePad of four buttons
+- [ ] Joysticks: a USB HID gamepad (such as a DualShock 4, a DualSense or a PC gamepad) and a wired Xbox 360
+      controller (`045E:028E` or one of its copies) proven on real hardware as the Xbox Series controller was: JOYSTICK
+      following them, and a DOS game's player moved with them through the game port
 - [x] A driver for the USB Ethernet adapter `0fe6:9700`, the CoreChip SR9700 (full speed, 10 Mbit/s half duplex,
       Linux's `sr9700`, a relative of Davicom's DM9601), beside the other USB network adapters' in
       `drivers/net/usbnet`: its registers through vendor control requests, its MAC address, its link and its frames'
