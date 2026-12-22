@@ -7590,6 +7590,12 @@ foreground music's queue out first (a note or two). Background music (MB), which
 is left for the program, which plays it on when it continues. One measurement is not followed: four `SOUND`s of 2.9 s
 broken during the fourth's wait sounded three tones, the fourth never, as if the `SOUND` that waited was dropped.
 
+**The block in the top left corner** that a program run from the IDE showed while it played is ShowSounds's note (D237),
+character 0Eh in black on grey, the kernel's overlay over a beep of half a second or longer (read from the kernel's
+cells as drawn: 700Eh at row 0, column 0, while the cells held the program's text and the mouse's pointer was hidden).
+It is the access aid at work, and stays. The mouse's pointer is not on the output screen: the IDE hides it there, as
+QBasic 1.1 does (measured with CuteMouse, moving the mouse while a program ran).
+
 ### D331: RBASIC's compiler: its own x86-64 code on the interpreter's runtime, and RBRT.OVL with the program added
 
 2026-12-22. D319's compiler is `apps/rbasic/comp/` (`comp.h`, prefix `rbx_`) and RBASIC's runtime, `RBRT.OVL`, is
