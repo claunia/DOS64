@@ -269,3 +269,28 @@ TEST(EditorSyntax, ShippedDefinitions)
 
     EXPECT_GE(count, 15u);
 }
+
+// BASIC.SYN colours QBasic's lines as RBASIC's editor does, but for errors.
+TEST(EditorSyntax, BasicAsRbasic)
+{
+    std::string text = read_file(std::filesystem::path(DOS64_EDIT_SYNTAX) / "BASIC.SYN");
+    ed_syntax  *b    = ed_syntax_parse(text.data(), text.size());
+
+    ASSERT_NE(b, nullptr);
+    EXPECT_TRUE(ed_syntax_matches(b, "NIBBLES.BAS", nullptr, 0));
+    EXPECT_EQ(colours(b, "DECLARE SUB Center (row%, text$)"), "kkkkkkk.kkk.wwwwww..wwww..wwwww.");
+    EXPECT_EQ(colours(b, "DIM SHARED arena(1 TO 50) AS INTEGER"), "kkk.kkkkkk.wwwww.n.kk.nn..kk.ttttttt");
+    EXPECT_EQ(colours(b, "IF INSTR(a$, \"x\") > 0 THEN PRINT LEFT$(a$, 2)"),
+              "kk.fffff.ww..sss..o.n.kkkk.kkkkk.fffff.ww..n.");
+    EXPECT_EQ(colours(b, "k = (k MOD 4) + 1: a$ = INKEY$"), "w.o..w.ooo.n..o.n..ww.o.ffffff");
+    EXPECT_EQ(colours(b, "PLAY \"T160\": t! = TIMER"), "kkkk.ssssss..ww.o.fffff");
+    EXPECT_EQ(colours(b, "MID$(a$, 1, 1) = \"q\""), "ffff.ww..n..n..o.sss");
+    EXPECT_EQ(colours(b, "ON ERROR GOTO Handler"), "kk.kkkkk.kkkk.lllllll");
+    EXPECT_EQ(colours(b, "Handler:"), "llllllll");
+    EXPECT_EQ(colours(b, "100 IF x& < &HFFFF& THEN 200 ELSE 300"), "lll.kk.ww.o.nnnnnnn.kkkk.lll.kkkk.lll");
+    EXPECT_EQ(colours(b, "REM $DYNAMIC"), "ccccpppppppp");
+    EXPECT_EQ(colours(b, "x# = 1.5D-3 ' rate"), "ww.o.nnnnnn.cccccc");
+    EXPECT_EQ(colours(b, "SCREEN 13: c = POINT(1, 2)"), "kkkkkk.nn..w.o.fffff.n..n.");
+    EXPECT_EQ(colours(b, "x = a EQV b IMP NOT c XOR d"), "w.o.w.ooo.w.ooo.ooo.w.ooo.w");
+    ed_syntax_free(b);
+}

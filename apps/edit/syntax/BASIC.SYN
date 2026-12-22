@@ -16,27 +16,46 @@
 ; You should have received a copy of the GNU General Public License
 ; along with this program. If not, see <https://www.gnu.org/licenses/>.
 ;
-; EDIT's syntax highlighting for BASIC. The format is described in apps/edit/syntax.h.
+; EDIT's syntax highlighting for BASIC. The format is described in apps/edit/syntax.h. The words are QBasic 1.1's
+; reserved words as RBASIC's front end knows them (apps/rbasic/front/keywords.h), so that EDIT colours a program as
+; RBASIC's editor does: its statements and clauses are keywords, its built-in functions functions, and the words that
+; are both (SCREEN, PLAY, MID$, ...) are in both lists, a function before a parenthesis. DATE$, TIME$ and TIMER, read
+; far more often than set, are functions alone.
 
 [Syntax]
 Name=BASIC
 Files=*.bas *.bi
 IgnoreCase=Yes
-WordCharacters=_$%!#&
+WordCharacters=_.
+Suffixes=$%!#&
+NumberPrefixes=&
 [Comment]
 Line='
-LineStart=REM 
+Line=REM 
+Directive=$
 [String]
 Delimiters="
-[Line]
-Preprocessor=$
+[Label]
+Suffix=:
+LineNumbers=Yes
+After=GOSUB GOTO RESTORE RESUME RETURN RUN
+NumberAfter=ELSE THEN
 [Keywords]
-and as beep call case chain circle close cls color common const data declare def defint deflng defsng defdbl
-defstr dim do else elseif end endif environ erase error exit field for function get gosub goto if input key
-kill let line locate loop lprint lset mid mod name next not on open option or out paint palette play poke
-print pset put randomize read redim restore resume return rset run screen seek select shared shell sleep sound
-static step stop sub swap system then to type until using view wait wend while width window write xor
+ACCESS ALIAS APPEND AS BASE BEEP BINARY BLOAD BSAVE BYVAL CALL CALLS CASE CDECL CHAIN CHDIR CIRCLE CLEAR CLOSE CLS
+COLOR COM COMMON CONST DATA DECLARE DEF DEFDBL DEFINT DEFLNG DEFSNG DEFSTR DIM DO DRAW ELSE ELSEIF END ENDIF ENVIRON
+ERASE ERROR EXIT FIELD FILES FOR FUNCTION GET GOSUB GOTO IF INPUT IOCTL IS KEY KILL LET LINE LIST LOCAL LOCATE LOCK
+LOOP LPRINT LSET MID$ MKDIR NAME NEXT OFF ON OPEN OPTION OUT OUTPUT PAINT PALETTE PCOPY PEN PLAY POKE PRESET PRINT
+PSET PUT RANDOM RANDOMIZE READ REDIM RESET RESTORE RESUME RETURN RMDIR RSET RUN SCREEN SEEK SEG SELECT SHARED SHELL
+SIGNAL SLEEP SOUND STATIC STEP STOP STRIG SUB SWAP SYSTEM THEN TO TROFF TRON TYPE UEVENT UNLOCK UNTIL USING VIEW
+WAIT WEND WHILE WIDTH WINDOW WRITE
 [Types]
-integer long single double string any abs asc atn chr$ cint clng cos csng cvi date$ eof exp fix hex$ inkey$
-instr int lbound lcase$ left$ len log ltrim$ oct$ peek pos right$ rnd rtrim$ sgn sin space$ sqr str$ string$
-tan time$ timer ubound ucase$ val
+ANY DOUBLE INTEGER LONG SINGLE STRING
+[Functions]
+ABS ASC ATN CDBL CHR$ CINT CLNG COMMAND$ COS CSNG CSRLIN CVD CVDMBF CVI CVL CVS CVSMBF DATE$ ENVIRON$ EOF ERDEV
+ERDEV$ ERL ERR EXP FILEATTR FIX FRE FREEFILE HEX$ INKEY$ INP INPUT$ INSTR INT IOCTL$ LBOUND LCASE$ LEFT$ LEN LOC LOF
+LOG LPOS LTRIM$ MID$ MKD$ MKDMBF$ MKI$ MKL$ MKS$ MKSMBF$ OCT$ PEEK PEN PLAY PMAP POINT POS RIGHT$ RND RTRIM$ SADD
+SCREEN SEEK SETMEM SGN SIN SPACE$ SPC SQR STICK STR$ STRIG STRING$ TAB TAN TIME$ TIMER UBOUND UCASE$ VAL VARPTR
+VARPTR$ VARSEG
+[Operators]
+AND EQV IMP MOD NOT OR XOR
++ - * / \ ^ = < > <> >< <= =< >= =>
