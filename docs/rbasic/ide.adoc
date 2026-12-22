@@ -1,0 +1,266 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// RBASIC's manual: the IDE, as QBasic's: its screen, menus, windows, editing, procedures, files, searching, syntax
+// colouring and options. Pictures to take once the IDE exists are marked "Picture:" in comments.
+
+[[ide]]
+== The RBASIC Environment
+
+RBASIC's environment is QBasic's: a screen of menus and windows where a program is written, run and debugged, with
+the mouse or the keyboard. Those who know QBasic's find their way at once; RBASIC adds syntax colouring, and Make EXE
+File in the Run menu.
+
+[[ide-screen]]
+=== The Screen
+
+// Picture: rbasic-ide-screen.png, the environment with a short program in the View window, coloured, and a line in
+// the Immediate window.
+
+The screen has these parts:
+
+* The menu bar, on the top line, with the menus File, Edit, View, Search, Run, Debug, Options and Help.
+* The View window, which shows the program, or one of its procedures. Its title is the file's name, Untitled for a new
+program, followed by the procedure's name when it shows one.
+* The Immediate window, below it, where a statement typed is run at once. See <<ide-immediate>>.
+* The status bar, on the bottom line: on its left, the keys most used; on its right, the line and the column of the
+cursor.
+
+kbd:[F6] goes from one window to the next, and kbd:[Shift+F6] back; a click in a window goes to it. kbd:[Ctrl+F10]
+makes the window take the whole screen, and gives it back its size. kbd:[Alt+Plus] and kbd:[Alt+Minus] make the window
+one line taller or shorter.
+
+[[ide-menus]]
+=== The Menus
+
+kbd:[Alt] goes to the menu bar, and a menu's highlighted letter opens it; or press kbd:[Alt] and the letter at once,
+kbd:[Alt+F] for File. In a menu, the arrow keys move to a command and kbd:[Enter] chooses it, or its highlighted letter
+does; kbd:[Esc] closes it. A command followed by dots opens a dialog box; a key beside a command chooses it without the
+menu.
+
+[cols="1,4,1"]
+|===
+|Menu |Command |Key
+
+.6+|File
+|New, to start a new program |
+|Open..., to load a program |
+|Save |
+|Save As..., under another name |
+|Print..., the program, a procedure or the selected text |
+|Exit, to leave RBASIC |
+
+.6+|Edit
+|Cut |kbd:[Shift+Del]
+|Copy |kbd:[Ctrl+Ins]
+|Paste |kbd:[Shift+Ins]
+|Clear, the selected text |kbd:[Del]
+|New SUB..., to write a new `SUB` |
+|New FUNCTION..., to write a new `FUNCTION` |
+
+.3+|View
+|SUBs..., to show, move or delete a procedure |kbd:[F2]
+|Split, to show two parts of the program at once |
+|Output Screen, to see what the program showed |kbd:[F4]
+
+.3+|Search
+|Find... |
+|Repeat Last Find |kbd:[F3]
+|Change..., to replace a text with another |
+
+.4+|Run
+|Start |kbd:[Shift+F5]
+|Restart, to start again at the next Step |
+|Continue |kbd:[F5]
+|Make EXE File..., to compile the program |
+
+.6+|Debug
+|Step |kbd:[F8]
+|Procedure Step |kbd:[F10]
+|Trace On |
+|Toggle Breakpoint |kbd:[F9]
+|Clear All Breakpoints |
+|Set Next Statement |
+
+.3+|Options
+|Display..., the colours and the tab stops |
+|Help Path..., where the help file is |
+|Syntax Checking, on or off |
+
+.5+|Help
+|Index |
+|Contents |
+|Topic, on the word at the cursor |kbd:[F1]
+|Using Help |kbd:[Shift+F1]
+|About... |
+|===
+
+[[ide-editing]]
+=== Writing a Program
+
+Type the program's lines in the View window. When the cursor leaves a line, by kbd:[Enter], an arrow key or a click,
+RBASIC reads it:
+
+* It puts the keywords in capitals and spaces the line as QBasic does, whatever way it was typed: `print a;b` becomes
+`PRINT a; b`.
+* A name is spelt everywhere as it was last typed: when `Score` is typed, every `score` of the program becomes `Score`.
+* A line whose syntax is wrong gives a dialog box with QBasic's message, such as "Expected: THEN", and the cursor goes
+back to where RBASIC could not go on. Press kbd:[Enter] or kbd:[Esc] and correct it; or press kbd:[F1] for help on
+the message.
+* A `SUB` or `FUNCTION` line starts a new procedure, which RBASIC shows in a view of its own. See <<ide-procedures>>.
+
+Syntax Checking, in the Options menu, turns that checking off, for typing a long program in pieces; RBASIC still checks
+the lines when it runs the program.
+
+The editing keys are QBasic's, which are those of EDIT and of most programs of DOS: the arrow keys, kbd:[Home] and
+kbd:[End], kbd:[PgUp] and kbd:[PgDn], kbd:[Ctrl+Home] and kbd:[Ctrl+End] for the start and the end of the program,
+kbd:[Ctrl+Left] and kbd:[Ctrl+Right] by words; kbd:[Ins] between inserting and replacing; kbd:[Ctrl+Y] deletes the
+line and kbd:[Ctrl+N] inserts one. kbd:[Shift] with the keys that move the cursor selects text, and so does dragging
+with the mouse; kbd:[Tab] and kbd:[Shift+Tab] indent the selected lines and take their indentation away.
+
+[[ide-procedures]]
+=== Procedures
+
+Each `SUB` and `FUNCTION` is kept apart from the main module, the program's lines outside any procedure, and shown in
+a view of its own, as in QBasic. To write a new one:
+
+. Choose New SUB... or New FUNCTION... in the Edit menu, type its name and press kbd:[Enter]; or type the `SUB` or
+`FUNCTION` line anywhere in the program.
++
+RBASIC opens the procedure's view, with its first line and its `END SUB` or `END FUNCTION`.
+. Type its lines between them.
+
+To go to a procedure, press kbd:[F2]: the SUBs dialog box lists the main module first, then each procedure under it.
+Choose one and press kbd:[Enter] to show it. Edit in Split Window shows it in the other half of a split window, and
+Delete removes it from the program.
+
+When the program is saved, RBASIC writes a `DECLARE` statement at the top for each procedure the program calls, as
+QBasic does, so that it loads in QBasic too.
+
+[[ide-files]]
+=== Opening and Saving Programs
+
+New, in the File menu, starts a new program, after asking whether to save the one that changed. Open... shows the
+Open dialog box: type the file's name, or choose it in the list of the directory's `.BAS` files, and press
+kbd:[Enter]. Save writes the program under its name; Save As... asks for one first.
+
+Programs are saved as QBasic saves them, as text with lines ending in CR and LF: the `DECLARE` statements, the main
+module, then each procedure, in the order of their names. RBASIC loads any text file, and a line it cannot read stays
+as it was, with its syntax error shown when the cursor reaches it.
+
+Print... prints the selected text, the procedure shown or the whole program, on `LPT1`.
+
+[[ide-search]]
+=== Finding and Changing Text
+
+Find... asks for a text and finds its next occurrence; kbd:[F3] finds the next one again. Its check boxes find whole
+words alone, and match capitals and small letters exactly. Change... finds a text and replaces it, one at a time with
+a question each time, or all of them at once. Both look through the whole program, its procedures included.
+
+[[ide-colours]]
+=== Syntax Colouring
+
+// Picture: rbasic-ide-colours.png, a program with every class: a label, a comment with $DYNAMIC, a string, numbers,
+// a function, and a line with a syntax error.
+
+RBASIC shows each part of a line in its own colour, by what it is: QBasic showed a whole program in one colour. Each
+line is coloured as RBASIC reads it, from the words it found in it, so the colours are always those of the line's
+meaning: a keyword in a string is part of the string, and a name that is also a keyword's start is a name.
+
+[cols="2,3,2"]
+|===
+|Part |What it is |Colour
+
+|Keywords
+|The statements and their clauses: `PRINT`, `IF`, `THEN`, `TO`, `AS`
+|Bright white
+
+|Types
+|`INTEGER`, `LONG`, `SINGLE`, `DOUBLE`, `STRING`
+|Cyan
+
+|Functions
+|The built-in functions: `LEFT$`, `SIN`, `INKEY$`, `TIMER`
+|Light cyan
+
+|Numbers
+|`10`, `3.14`, `&HFF`, `1E+10`
+|Light green
+
+|Strings
+|`"Hello"`
+|Yellow
+
+|Comments
+|`REM` and `'` and what follows them
+|Dark grey
+
+|Metacommands
+|`$STATIC`, `$DYNAMIC`, in a comment
+|Brown
+
+|Labels
+|Labels and line numbers, where they mark a line and where `GOTO`, `GOSUB` and the others name them
+|Light magenta
+
+|Names and operators
+|Variables, arrays, procedures, and `+`, `=`, `AND`
+|White, as normal text
+
+|Errors
+|A line with a syntax error
+|Light red
+|===
+
+The colours are chosen in the Display dialog box, as the next section tells, and look best on QBasic's blue. There is
+no colouring with `/B` or `/NOHI`, whose screens cannot show the colours, nor when the dialog box turns it off: the
+program is then in the colour of normal text, as in QBasic.
+
+EDIT, the DOS64 Editor, colours `.BAS` files in the same colours, so that a program looks the same in both.
+
+[[ide-options]]
+=== Options
+
+// Picture: rbasic-ide-display.png, the Display dialog box.
+
+Display..., in the Options menu, opens the Display dialog box. Its list names the kinds of text, each with its
+foreground and its background colour: QBasic's three, Normal Text, Current Statement and Breakpoint Lines, then each
+part of the syntax colouring. Choose one and choose its colours; the list shows them as you choose. Its check boxes show
+the scroll bars and turn syntax colouring on and off, and Tab Stops sets the columns kbd:[Tab] goes to.
+
+Help Path... tells RBASIC where its help file is, when it is not beside `RBASIC.EXE`.
+
+RBASIC keeps the options, and the place of the window and the colours chosen, from one session to the next.
+
+[[ide-help]]
+=== Help
+
+kbd:[F1] on a keyword opens its topic: what it does, its syntax and an example; kbd:[Shift+F1] tells how to use help.
+In the Help menu, Index lists the keywords, Contents the subjects, and About... RBASIC's version. In a topic, the words
+between arrows lead to other topics: kbd:[Tab] goes to the next and kbd:[Enter] follows it, and kbd:[Alt+F1] goes back.
+kbd:[Esc] closes help.
+
+The help window is a window as the others: kbd:[F6] goes from it to the program and back, and Copy takes an example
+from it into the program.
+
+[[ide-output]]
+=== The Output Screen
+
+A program shows its output on a screen of its own, which RBASIC keeps when it stops: kbd:[F4], or Output Screen in the
+View menu, shows it, and any key comes back to the editor. In the debugger the output screen shows while each statement
+runs, so that what it draws is seen.

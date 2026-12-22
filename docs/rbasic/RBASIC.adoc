@@ -58,4 +58,6 @@ include::introduction.adoc[]
 
 include::starting.adoc[]
 
+include::ide.adoc[]
+
 include::reference.adoc[]
