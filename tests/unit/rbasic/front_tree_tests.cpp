@@ -65,6 +65,7 @@ const Statement statements[] = {
     {"LET a.b = 1", "LET a.b = 1", "(let :let (var :dotted a.b) (num 1))"},
     {"a(1).b = 2", "a(1).b = 2", "(let (member b (var a (num 1))) (num 2))"},
     {"fna = 3", "fna = 3", "(let (fn fna) (num 3))"},
+    {"to$ = name$ + x$", "to$ = name$ + x$", "(let (var to$) (+ (var name$) (var x$)))"},
     {"foo 1, a(), (b)", "foo 1, a(), (b)", "(call foo (num 1) (var :parens a) (paren (var b)))"},
     {"foo", "foo", "(call foo)"},
     {"x (1)", "x (1)", "(call x (paren (num 1)))"},

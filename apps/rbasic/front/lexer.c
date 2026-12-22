@@ -358,7 +358,7 @@ static bool lex_word(lexer *lx, size_t start, size_t gap)
     if(i < lx->len && t[i] == '$') kw = rbf_keyword_find(t + start, wlen + 1);
     if(kw != RBF_KW_NONE)
         i++;
-    else
+    else if(i >= lx->len || t[i] != '$')  // A reserved word with a $ that makes no keyword is a name: name$, to$
         kw = rbf_keyword_find(t + start, wlen);
 
     if(kw != RBF_KW_NONE)
