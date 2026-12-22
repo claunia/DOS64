@@ -20,24 +20,30 @@ says "no High Definition Audio controller was found" and does not load.
 On each controller, the first codec that has an audio function and a way
 from a DAC to an output pin is used:
 * Playing: the pins the BIOS marks as connected, line out, speakers and
-  headphones in that order, are followed back through mixers and selectors
-  to a DAC. The first one found picks the DAC; the others get the same
-  sound where they can reach it.
+  headphones in that order, the front line out first, are followed back
+  through mixers and selectors to a DAC. The first one found picks the
+  DAC; the others get the same sound where they can reach it.
+* A codec with only HDMI or DisplayPort pins, a graphics card's, plays on
+  the first of them with a display connected.
 * Recording: an ADC with a way back to a microphone pin, else to a line
   input, records through the controller's first input stream.
 * The device plays and records 16-bit stereo at 48 kHz, which every codec
   has. The system converts other rates and formats.
 * The master volume is the DAC's output amplifier (or the pins'), and the
   recording volume (MIC or LINE) the ADC's input amplifier. MIXER sets
-  them.
+  them. HDMI and DisplayPort have no master volume of their own: the
+  system volume sets theirs.
 
 The announcement names the device number, the codec, the DAC and the pins
 used, then the PCI address, the memory and the interrupt, and last, for a
-device that records, its input: the microphone or the line in.
+device that records, its input: the microphone or the line in; for a
+display, HDMI or DisplayPort and the display's name.
 
 The HDMI and DisplayPort audio of graphics cards are High Definition Audio
-controllers too. Their codecs have none of the pins above, so they do not
-play.
+controllers too. One without a display connected when the driver loads
+says "has no display connected to its HDMI or DisplayPort outputs" and is
+left out. Each controller is a device of its own, in PCI order, so a
+graphics card's may be device 0: choose the output device in MIXER.
 
 Related: <AC97.SYS>, <MIXER>, <VDM>, <DEVICE>, <DEVLOAD>, <INSTALLHW>
 .page Examples

@@ -39,6 +39,14 @@
 #define PIN_CAPS_HP       0x008u
 #define PIN_CAPS_INPUT    0x020u
 #define PIN_CAPS_EAPD     0x10000u
+#define PIN_CAPS_TRIGGER  0x002u
+#define PIN_CAPS_PRESENCE 0x004u
+#define PIN_CAPS_HDMI     0x080u
+#define PIN_CAPS_DP       0x1000000u
+#define SENSE_PRESENT     0x80000000u
+#define SENSE_ELD_VALID   0x40000000u
+#define ELD_VALID         0x80000000u
+#define NVIDIA            0x10DE
 #define AFG               0x01
 #define DEVICE_HP         0x2  ///< The default configuration's headphones.
 #define PATH_MAX_LEN      6
@@ -294,6 +302,142 @@ static void find_input(hda_codec *c)
     hda_verb(c, c->input_pin, HDA_SET_PIN_CONTROL, control);
 }
 
+/**
+ * Reads the display's ELD, which its pin has from the display's EDID: how it is connected, in bits 3 and 2 of byte 5,
+ * and its name, from byte 20, as long as bits 4 to 0 of byte 4 say.
+ */
+static void read_eld(hda_codec *c, uint8_t pin)
+{
+    uint8_t  eld[20 + 16];
+    unsigned length = 20;
+
+    for(unsigned i = 0; i < length; i++)
+    {
+        uint32_t byte = hda_verb(c, pin, HDA_GET_ELD, (uint8_t)i);
+
+        if(byte == 0xFFFFFFFFu || !(byte & ELD_VALID)) return;
+
+        eld[i] = (uint8_t)byte;
+
+        if(i == 4) length = 20 + ((eld[4] & 0x1Fu) < 16 ? (eld[4] & 0x1Fu) : 16);
+    }
+
+    c->display = ((eld[5] >> 2) & 3) == 1 ? HDA_DISPLAY_DP : HDA_DISPLAY_HDMI;
+
+    for(unsigned i = 20; i < length && eld[i] >= ' ' && eld[i] < 0x7F; i++)
+    {
+        c->monitor[i - 20] = (char)eld[i];
+        c->monitor[i - 19] = 0;
+    }
+}
+
+/**
+ * Sends the display the audio InfoFrame, which HDMI requires and DisplayPort takes as a secondary data packet: two
+ * channels of PCM, front left and right, the stream's header telling the rest. NVIDIA's DisplayPort pins take HDMI's
+ * layout with DisplayPort's version and length, as Linux's driver, read as a reference, says.
+ */
+static void send_infoframe(hda_codec *c, uint8_t pin)
+{
+    uint8_t  frame[9] = {0x84, 0x01, 0x0A, 0, 0x01, 0, 0, 0, 0};
+    unsigned length   = sizeof(frame);
+
+    if(c->display == HDA_DISPLAY_DP && c->vendor >> 16 == NVIDIA)
+    {
+        frame[1] = 0x1B;
+        frame[2] = 0x11 << 2;
+    }
+    else if(c->display == HDA_DISPLAY_DP)
+    {
+        // DisplayPort's own: no checksum.
+        static const uint8_t dp[8] = {0x84, 0x1B, 0x11 << 2, 0x01, 0, 0, 0, 0};
+
+        memcpy(frame, dp, sizeof(dp));
+        length = sizeof(dp);
+    }
+
+    if(length == sizeof(frame))
+    {
+        uint8_t sum = 0;
+
+        for(unsigned i = 0; i < length; i++) sum = (uint8_t)(sum + frame[i]);
+
+        frame[3] = (uint8_t)-sum;
+    }
+
+    hda_verb(c, pin, HDA_SET_DIP_TRANSMIT, 0x00);
+    hda_verb(c, pin, HDA_SET_DIP_INDEX, 0);
+
+    for(unsigned i = 0; i < length; i++) hda_verb(c, pin, HDA_SET_DIP_DATA, frame[i]);
+
+    hda_verb(c, pin, HDA_SET_DIP_TRANSMIT, 0xC0);  // Sent in every frame, as best it can.
+}
+
+/**
+ * Finds a display: the first HDMI or DisplayPort pin, or device of a pin that has several, as DisplayPort's
+ * multi-stream pins have, whose presence detect sees a display. Its first converter plays: the pin selects it, plays,
+ * and sends the InfoFrame; the converter takes digital PCM in two channels. False when no display is connected.
+ */
+static bool find_display(hda_codec *c)
+{
+    for(unsigned n = c->first; n < c->first + c->count && n < HDA_NODES; n++)
+    {
+        hda_widget *w   = &c->widgets[n];
+        uint8_t     pin = (uint8_t)n;
+
+        if(w->type != HDA_WIDGET_PIN) continue;
+
+        uint32_t caps = parameter(c, pin, HDA_P_PIN_CAPS), config = hda_verb(c, pin, HDA_GET_PIN_CONFIG, 0);
+
+        if(!(caps & (PIN_CAPS_HDMI | PIN_CAPS_DP)) || !(caps & PIN_CAPS_OUTPUT) || !(caps & PIN_CAPS_PRESENCE) ||
+           (config >> 30) == 1)
+            continue;
+
+        unsigned devices = (parameter(c, pin, HDA_P_DEVICES) & 0x3F) + 1, converter = 0;
+
+        while(converter < w->count && c->widgets[w->connections[converter]].type != HDA_WIDGET_OUTPUT) converter++;
+
+        if(converter == w->count) continue;
+
+        c->displays = true;
+
+        for(unsigned d = 0; d < devices && !c->dac; d++)
+        {
+            if(devices > 1) hda_verb(c, pin, HDA_SET_DEVICE, (uint8_t)d);
+
+            if(caps & PIN_CAPS_TRIGGER) hda_verb(c, pin, HDA_SET_PIN_SENSE, 0);
+
+            uint32_t sense = hda_verb(c, pin, HDA_GET_PIN_SENSE, 0);
+
+            if(sense == 0xFFFFFFFFu || !(sense & SENSE_PRESENT)) continue;
+
+            c->dac       = w->connections[converter];
+            c->device    = (uint8_t)d;
+            c->pins[0]   = pin;
+            c->pin_count = 1;
+            c->display   = HDA_DISPLAY_HDMI;
+
+            if(sense & SENSE_ELD_VALID) read_eld(c, pin);
+        }
+
+        if(!c->dac) continue;
+
+        if(c->widgets[c->dac].caps & CAPS_POWER) hda_verb(c, c->dac, HDA_SET_POWER, 0);
+
+        if(w->caps & CAPS_POWER) hda_verb(c, pin, HDA_SET_POWER, 0);
+
+        if(w->count > 1) hda_verb(c, pin, HDA_SET_CONNECTION, (uint8_t)converter);
+
+        unmute_output(c, pin);
+        hda_verb(c, pin, HDA_SET_PIN_CONTROL, 0x40);
+        hda_verb(c, c->dac, HDA_SET_DIGITAL, 0x01);  // Digital output on, as PCM.
+        hda_verb(c, c->dac, HDA_SET_CHANNEL_COUNT, 1);
+        send_infoframe(c, pin);
+        return true;
+    }
+
+    return false;
+}
+
 bool hda_codec_probe(hda_codec *c)
 {
     hda_verb_function verb    = c->verb;
@@ -383,6 +527,9 @@ bool hda_codec_probe(hda_codec *c)
             set_path(c, path, length);
         }
 
+    // A codec without analog outputs, a graphics card's, plays on a display.
+    if(!c->dac && !c->pin_count) return find_display(c);
+
     if(!c->dac) return false;
 
     for(unsigned p = 0; p < c->pin_count; p++)
@@ -410,6 +557,16 @@ static void set_gain(hda_codec *c, uint8_t nid, bool output, unsigned index, uns
 
     set_amp(c, nid, output, index, left * steps / 100, left == 0, true, false);
     set_amp(c, nid, output, index, right * steps / 100, right == 0, false, true);
+}
+
+bool hda_codec_output_volume(const hda_codec *c)
+{
+    if(c->widgets[c->dac].caps & CAPS_OUT_AMP) return true;
+
+    for(unsigned p = 0; p < c->pin_count; p++)
+        if(c->widgets[c->pins[p]].caps & CAPS_OUT_AMP) return true;
+
+    return false;
 }
 
 void hda_codec_set_output_volume(hda_codec *c, unsigned left, unsigned right)

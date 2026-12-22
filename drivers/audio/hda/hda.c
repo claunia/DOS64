@@ -459,7 +459,7 @@ static int add_card(hda *c, uint32_t index, const dos64_pci_info *pci, bool sile
         else
         {
             uint16_t codecs = r16(c, STATESTS);
-            bool     usable = false;
+            bool     usable = false, displays = false;
 
             for(unsigned codec = 0; codec < 15 && !usable; codec++)
                 if(codecs & (1u << codec))
@@ -468,9 +468,14 @@ static int add_card(hda *c, uint32_t index, const dos64_pci_info *pci, bool sile
                     c->codec.verb    = command;
                     c->codec.context = c;
                     usable           = hda_codec_probe(&c->codec);
+                    displays |= c->codec.displays;
+
+                    if(!usable) dos64k_log("hda: codec %u, %08X, has no way to play", codec, c->codec.vendor);
                 }
 
-            if(!usable || !setup_streams(c))
+            if(!usable && displays)
+                problem = "has no display connected to its HDMI or DisplayPort outputs";
+            else if(!usable || !setup_streams(c))
                 problem = "has no codec with a way to play";
             else if((mode = dos64k_pci_interrupt(index, interrupt, c)) < 0)
                 problem = "cannot have its interrupt";
@@ -491,7 +496,9 @@ static int add_card(hda *c, uint32_t index, const dos64_pci_info *pci, bool sile
     dos64k_format(c->name, sizeof(c->name), "Intel HD Audio, codec %04X:%04X", vendor >> 16, vendor & 0xFFFF);
     c->device.name        = c->name;
     c->device.rate        = RATE;
-    c->device.volumes     = 1u << DOS64_AUDIO_VOLUME_MASTER | (c->codec.adc ? 1u << input_control(c) : 0);
+    // A display's converter has no amplifier: the system's volume, which the kernel's mixer applies, is its only one.
+    c->device.volumes     = (hda_codec_output_volume(&c->codec) ? 1u << DOS64_AUDIO_VOLUME_MASTER : 0) |
+                            (c->codec.adc ? 1u << input_control(c) : 0);
     c->device.input       = c->codec.adc != 0;
     c->device.context     = c;
     c->device.start_input = c->codec.adc ? start_input : NULL;
@@ -526,10 +533,18 @@ static int add_card(hda *c, uint32_t index, const dos64_pci_info *pci, bool sile
         // The input on a line of its own: the first line is nearly 80 columns already.
         if(c->codec.adc)
             dos64k_print("    Records from %s", c->codec.input == HDA_INPUT_MIC ? "the microphone" : "the line in");
+
+        if(c->codec.display)
+            dos64k_print("    Plays on %s%s%s", c->codec.display == HDA_DISPLAY_DP ? "DisplayPort" : "HDMI",
+                         c->codec.monitor[0] ? ", to " : "", c->codec.monitor);
     }
 
     dos64k_log("hda: codec %u, AFG %u, DAC %u, %u output pins, ADC %u from pin %u", c->address, c->codec.afg,
                c->codec.dac, c->codec.pin_count, c->codec.adc, c->codec.input_pin);
+
+    if(c->codec.display)
+        dos64k_log("hda: display on pin %u, device %u, %s, \"%s\"", c->codec.pins[0], c->codec.device,
+                   c->codec.display == HDA_DISPLAY_DP ? "DisplayPort" : "HDMI", c->codec.monitor);
     return 0;
 }
 

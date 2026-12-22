@@ -292,6 +292,8 @@ struct FakeCodec
                 return (uint32_t)n.connections.size();
             case 0x12:
                 return n.has_amp_out ? n.amp_out : default_amp_out;
+            case 0x15:
+                return n.present.empty() ? 0 : (uint32_t)n.present.size() - 1;
             default:
                 return 0;
         }
@@ -445,4 +447,131 @@ TEST(HdaCodec, StreamsGoToTheConverters)
     EXPECT_EQ(fake.get(fake.format, 0x02), 0x0011);
     EXPECT_EQ(fake.get(fake.stream, 0x08), 0x20);
     EXPECT_EQ(fake.get(fake.format, 0x08), 0x0011);
+}
+
+/// The HDMI codecs of an RTX 5070 (a monitor on its first output) and of a Ryzen 7 5700G (no monitor).
+
+namespace
+{
+
+/** An ELD: a display of @p name, connected by HDMI (0) or DisplayPort (1). */
+std::vector<uint8_t> eld(const std::string &name, int connection)
+{
+    std::vector<uint8_t> e(20 + name.size() + 4, 0);
+
+    e[0] = 0x10;  // Version 2.
+    e[2] = (uint8_t)((e.size() - 4 + 3) / 4);
+    e[4] = (uint8_t)(0x20 | name.size());
+    e[5] = (uint8_t)(1 << 4 | connection << 2);  // One short audio descriptor.
+    std::memcpy(&e[20], name.data(), name.size());
+    e[20 + name.size()] = 0x09;  // LPCM, 2 channels, 32 to 48 kHz, 16 to 24 bits.
+    e[21 + name.size()] = 0x07;
+    e[22 + name.size()] = 0x07;
+    return e;
+}
+
+}  // namespace
+
+TEST(HdaCodec, NvidiaHdmiPlaysOnTheMonitorsPin)
+{
+    FakeCodec fake("nvidia-gb205-hdmi.txt");
+    hda_codec c;
+
+    fake.eld = eld("U27G4R", 0);
+    ASSERT_TRUE(probe(fake, c));
+    EXPECT_EQ(c.vendor, 0x10DE00AFu);
+    EXPECT_EQ(c.display, (unsigned)HDA_DISPLAY_HDMI);
+    EXPECT_STREQ(c.monitor, "U27G4R");
+    ASSERT_EQ(c.pin_count, 1u);
+    EXPECT_EQ(c.pins[0], 0x04);
+    EXPECT_EQ(c.device, 0);
+    EXPECT_EQ(c.dac, 0x08);
+    EXPECT_EQ(c.adc, 0);
+    EXPECT_FALSE(hda_codec_output_volume(&c));
+
+    // The pin takes its first converter and plays; the converter is on, as PCM, in two channels.
+    EXPECT_EQ(fake.get(fake.select, 0x04), 0);
+    EXPECT_EQ(fake.get(fake.pin_control, 0x04), 0x40);
+    EXPECT_EQ(fake.get(fake.digital, 0x08), 0x01);
+    EXPECT_EQ(fake.get(fake.channels, 0x08), 1);
+
+    // HDMI's audio InfoFrame, its checksum making its bytes add up to 0, sent in every frame.
+    const std::vector<uint8_t> &frame = fake.dip[0x04];
+
+    ASSERT_EQ(frame.size(), 9u);
+    EXPECT_EQ(frame[0], 0x84);
+    EXPECT_EQ(frame[1], 0x01);
+    EXPECT_EQ(frame[2], 0x0A);
+    EXPECT_EQ(frame[4], 0x01);  // Two channels.
+    EXPECT_EQ(frame[7], 0x00);  // Front left and right.
+
+    uint8_t sum = 0;
+
+    for(uint8_t b : frame) sum = (uint8_t)(sum + b);
+
+    EXPECT_EQ(sum, 0);
+    EXPECT_EQ(fake.get(fake.dip_transmit, 0x04), 0xC0);
+
+    hda_codec_set_streams(&c, 1, 2, 0x0011);
+    EXPECT_EQ(fake.get(fake.stream, 0x08), 0x10);
+    EXPECT_EQ(fake.get(fake.format, 0x08), 0x0011);
+}
+
+TEST(HdaCodec, NvidiaDisplayPortTakesHdmisLayout)
+{
+    FakeCodec fake("nvidia-gb205-hdmi.txt");
+    hda_codec c;
+
+    fake.eld = eld("U27G4R", 1);
+    ASSERT_TRUE(probe(fake, c));
+    EXPECT_EQ(c.display, (unsigned)HDA_DISPLAY_DP);
+
+    const std::vector<uint8_t> &frame = fake.dip[0x04];
+
+    ASSERT_EQ(frame.size(), 9u);
+    EXPECT_EQ(frame[1], 0x1B);
+    EXPECT_EQ(frame[2], 0x44);
+}
+
+TEST(HdaCodec, NvidiaFindsTheMonitorOnAnotherDevice)
+{
+    FakeCodec fake("nvidia-gb205-hdmi.txt");
+    hda_codec c;
+
+    // A DisplayPort monitor on device 2 of the second pin, a multi-stream one, and none on the first.
+    fake.eld                    = eld("DP MON", 1);
+    fake.nodes[0x04].present[0] = fake.nodes[0x04].eld_valid[0] = false;
+    fake.nodes[0x05].present[2] = fake.nodes[0x05].eld_valid[2] = true;
+    ASSERT_TRUE(probe(fake, c));
+    EXPECT_EQ(c.pins[0], 0x05);
+    EXPECT_EQ(c.device, 2);
+    EXPECT_EQ(fake.get(fake.device, 0x05), 2);
+    EXPECT_STREQ(c.monitor, "DP MON");
+}
+
+TEST(HdaCodec, AmdHdmiWithoutAMonitorDoesNotPlay)
+{
+    FakeCodec fake("amd-cezanne-hdmi.txt");
+    hda_codec c;
+
+    EXPECT_FALSE(probe(fake, c));
+    EXPECT_EQ(c.vendor, 0x1002AA01u);
+    EXPECT_TRUE(fake.dip.empty());
+}
+
+TEST(HdaCodec, AmdHdmiPlaysOnAMonitorWithoutAnEld)
+{
+    FakeCodec fake("amd-cezanne-hdmi.txt");
+    hda_codec c;
+
+    // A monitor on the second output, pin 0x05, whose ELD the codec does not have.
+    fake.nodes[0x05].present   = {true};
+    fake.nodes[0x05].eld_valid = {false};
+    ASSERT_TRUE(probe(fake, c));
+    EXPECT_EQ(c.pins[0], 0x05);
+    EXPECT_EQ(c.dac, 0x04);
+    EXPECT_EQ(c.display, (unsigned)HDA_DISPLAY_HDMI);
+    EXPECT_STREQ(c.monitor, "");
+    EXPECT_EQ(fake.get(fake.select, 0x05), -1);  // Its only converter.
+    EXPECT_EQ(fake.dip[0x05].size(), 9u);
 }

@@ -19,7 +19,7 @@
 /**
  * @file codec.h
  * @brief HDA.SYS's codecs: the audio function group's widgets, the ways from a DAC to the pins and from the pins to an
- * ADC, and the amplifiers that set the volumes (D164).
+ * ADC, a display's HDMI or DisplayPort pin, and the amplifiers that set the volumes (D164, D360).
  *
  * The codec is reached only through the verb function its caller gives, so that the unit tests can answer for a codec
  * of a real machine, as Linux dumped it.
@@ -46,11 +46,19 @@ extern "C"
 #define HDA_GET_POWER             0xF05
 #define HDA_GET_PIN_SENSE         0xF09
 #define HDA_GET_PIN_CONFIG        0xF1C
+#define HDA_GET_ELD               0xF2F
 #define HDA_SET_CONNECTION        0x701
 #define HDA_SET_POWER             0x705
 #define HDA_SET_STREAM_CHANNEL    0x706
 #define HDA_SET_PIN_CONTROL       0x707
+#define HDA_SET_PIN_SENSE         0x709
 #define HDA_SET_EAPD              0x70C
+#define HDA_SET_DIGITAL           0x70D
+#define HDA_SET_CHANNEL_COUNT     0x72D
+#define HDA_SET_DIP_INDEX         0x730
+#define HDA_SET_DIP_DATA          0x731
+#define HDA_SET_DIP_TRANSMIT      0x732
+#define HDA_SET_DEVICE            0x735
 #define HDA_SET_FORMAT            0x2
 #define HDA_SET_AMP               0x3
 #define HDA_SET_PROC_COEF         0x4
@@ -65,12 +73,21 @@ extern "C"
 #define HDA_P_AMP_IN       0x0D
 #define HDA_P_CONN_LENGTH  0x0E
 #define HDA_P_AMP_OUT      0x12
+#define HDA_P_DEVICES      0x15
 
 #define HDA_WIDGET_OUTPUT   0
 #define HDA_WIDGET_INPUT    1
 #define HDA_WIDGET_MIXER    2
 #define HDA_WIDGET_SELECTOR 3
 #define HDA_WIDGET_PIN      4
+
+    /** How a display is connected, as its ELD says. */
+    enum
+    {
+        HDA_DISPLAY_NONE,
+        HDA_DISPLAY_HDMI,
+        HDA_DISPLAY_DP
+    };
 
     /** What the codec's input records from, as the default configuration calls its pin. */
     enum
@@ -104,10 +121,14 @@ extern "C"
         hda_widget        widgets[HDA_NODES];
         uint8_t           dac;  ///< The DAC that plays.
         uint8_t           pins[HDA_PINS];
-        unsigned          pin_count;  ///< The output pins, the first the DAC's.
-        uint8_t           adc;        ///< The ADC that records, or 0.
-        uint8_t           input_pin;  ///< The pin it records from.
-        unsigned          input;      ///< HDA_INPUT_*, by that pin.
+        unsigned          pin_count;    ///< The output pins, the first the DAC's.
+        bool              displays;     ///< It has HDMI or DisplayPort pins, a display on them or not.
+        unsigned          display;      ///< HDA_DISPLAY_*: the pin is a display's, HDMI or DisplayPort.
+        uint8_t           device;       ///< The display's device on its pin, which may have several.
+        char              monitor[17];  ///< The display's name, as its ELD gives it, or "".
+        uint8_t           adc;          ///< The ADC that records, or 0.
+        uint8_t           input_pin;    ///< The pin it records from.
+        unsigned          input;        ///< HDA_INPUT_*, by that pin.
     } hda_codec;
 
     /** Sends @p verb, a 12-bit verb, with payload @p payload, to @p nid. */
@@ -121,6 +142,9 @@ extern "C"
 
     /** Sets the DAC, and the ADC when there is one, to take stream @p out (and @p in) in format @p format. */
     void hda_codec_set_streams(hda_codec *c, uint8_t out, uint8_t in, uint16_t format);
+
+    /** Whether the output has an amplifier, the DAC's or the pins', for its volume. */
+    bool hda_codec_output_volume(const hda_codec *c);
 
     /** Sets the output's volume, both sides from 0 to 100: the DAC's output amplifier, else the pins'. */
     void hda_codec_set_output_volume(hda_codec *c, unsigned left, unsigned right);

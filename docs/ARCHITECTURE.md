@@ -8646,3 +8646,32 @@ none after in 15 s at the microphone's 100 and 11 s at 80, MIXER's test among th
 empty packets themselves come from the passing through, as QEMU's host side fills them late, and are not the
 driver's, it seems: with more of QEMU's isochronous buffers (isobufs=16), one of two 5 s recordings had none, and the
 other 35 against 51 and 56 without.
+
+### D360: HDA.SYS on real codecs: tested against Linux's dumps, and HDMI and DisplayPort on displays
+
+2026-12-22. HDA.SYS had only played on QEMU's codec. The codec's half (`drivers/audio/hda/codec.c`) reaches the codec
+only through a verb function, so its unit tests answer as codecs of a real machine answered, from what Linux dumped
+of them (`/proc/asound/card*/codec#*`): an ASUS TUF Gaming B550M-Plus's Realtek ALCS1200A, and the HDMI codecs of its
+Ryzen 7 5700G and of an RTX 5070. What they found, and what running there through VFIO found, was fixed: a way to a
+DAC went through another pin (the analog loopback mixer's input from the rear microphone's jack, which became an
+output); line outs were given the headphone amplifier; the microphone had no bias voltage (80% of the reference, else
+50%, else 100%, as Linux gives an electret microphone); the output pins of a kind are ordered by association and
+sequence, so the front line out chooses the DAC; the audio function group is waited for until it reports D0; Realtek's
+ALC899, ALC900, ALCS1200A and ALC1220 get the coefficient Linux's driver sets first (bit 1 of coefficient 7 of widget
+20h cleared); unsolicited responses in the RIRB are passed over; and AMD's, ATI's and NVIDIA's controllers are told
+to snoop, as Linux tells them, by their PCI registers 42h (AMD and ATI southbridges) and 4Ch to 4Eh (NVIDIA).
+
+A codec with no analog output pins, a graphics card's, plays on a display: the first HDMI or DisplayPort pin, or
+device of a multi-stream pin, whose presence detect sees one when the driver loads. The pin selects its first
+converter, plays, and sends the audio InfoFrame (HDMI's, or DisplayPort's secondary data packet; NVIDIA's DisplayPort
+pins take HDMI's layout with DisplayPort's version and length); the converter has its digital output on and two
+channels. The ELD names the connection and the display, which the announcement gives. Converters have no amplifier,
+so such a device has no MASTER control, and the system volume is its volume. A controller whose displays are all
+disconnected is left out, saying so. AMD's own HDMI verbs (Linux's ATI channel allocation and ELD verbs) are not used:
+its controllers play with the standard ones or not at all, untried with a display.
+
+On artemisa through VFIO, the ALCS1200A played a 3 s tone in 142 interrupts and 141 periods (48 kHz, 1024 frames),
+without underruns, and recorded the microphone input's noise floor; recorded through its own line out's jack (pin 14h
+both output and input, an experiment not kept), the 1000 Hz tone came back at 1000 Hz, and 26 dB lower at MASTER 40
+than at 80, so the analog path plays. The RTX 5070 played on the AOC U27G4R on its HDMI pin 4 the same way. The 5700G's
+HDMI, without a display, was left out. Whether the sound is heard is the user's to say.
