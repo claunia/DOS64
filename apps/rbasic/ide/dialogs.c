@@ -137,7 +137,7 @@ static int message_button_width(const char *label)
 
 int ide_message(ide *e, const char *text, const char *buttons)
 {
-    char        labels[4][24], lines[6][96];
+    char        labels[4][24], hot[4][26], lines[6][96];
     int         nlabels = 0, nlines = 0, width = 0, row_width = 0;
     tui_control c[12];
     decor       d = {0};
@@ -159,6 +159,8 @@ int ide_message(ide *e, const char *text, const char *buttons)
         size_t n = strcspn(p, "|");
 
         snprintf(labels[nlabels], sizeof(labels[0]), "%.*s", (int)n, p);
+        // Each button's first letter is its key, as QBasic's: N for No in "Save it now?".
+        snprintf(hot[nlabels], sizeof(hot[0]), "&%s", labels[nlabels]);
         row_width += message_button_width(labels[nlabels]) + (nlabels ? 3 : 0);
         nlabels++;
         p += n + (p[n] == '|');
@@ -185,7 +187,7 @@ int ide_message(ide *e, const char *text, const char *buttons)
 
     for(int i = 0; i < nlabels; i++)
     {
-        c[n]            = button(nlines + 3, column, labels[i], i);
+        c[n]            = button(nlines + 3, column, hot[i], i);
         c[n].width      = message_button_width(labels[i]);
         c[n].is_default = i == 0;
         // Esc is Cancel, or the first button where there is none, as QBasic's OK.
