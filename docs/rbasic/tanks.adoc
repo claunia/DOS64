@@ -27,8 +27,8 @@ for two players or for one against the computer. It is written in QBasic 1.1's l
 runs in RBASIC, interpreted or compiled, and in QBasic itself, and it is commented to be read: each `SUB` and
 `FUNCTION` says what it does, and the harder parts why.
 
-// Picture: rbasic-tanks.png, TANKS in SCREEN 12 during a match: the hills, the two tanks, the flag and a shell's
-// trail.
+.TANKS during a match: the hills, the two tanks, the flag and the trails of two shells
+image::rbasic-tanks.png[]
 
 === Playing
 
