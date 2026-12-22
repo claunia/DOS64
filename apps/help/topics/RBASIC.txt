@@ -35,7 +35,7 @@ feature unavailable".
 RBASIC returns exit code 0 when the program ran, and 1 when it could not be
 loaded or run, or failed.
 
-Related: <EDIT>
+Related: <QBASIC>, <EDIT>
 .page Examples
   RBASIC /RUN GAME
     Runs GAME.BAS.

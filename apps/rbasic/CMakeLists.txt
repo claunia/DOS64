@@ -17,15 +17,19 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 # Builds Claunia's Rapid BASIC with the DOS64 SDK (D319, D328): RBASIC.EXE, from every part of this directory but the
-# IDE, which comes later, with its program's entry and its DOS64 host (D318).
+# IDE, which comes later, with its program's entry and its DOS64 host, and QBASIC.COM, which runs it (D318).
 
 cmake_minimum_required(VERSION 3.25)
 project(rbasic LANGUAGES C)
 
 file(GLOB_RECURSE sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.c")
-list(FILTER sources EXCLUDE REGEX "^${CMAKE_CURRENT_SOURCE_DIR}/ide/")
+list(FILTER sources EXCLUDE REGEX "^${CMAKE_CURRENT_SOURCE_DIR}/(ide/|dos64/qbasic\\.c$)")
 
 add_executable(rbasic ${sources})
 target_include_directories(rbasic PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(rbasic PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 set_target_properties(rbasic PROPERTIES OUTPUT_NAME RBASIC SUFFIX ".EXE" C_STANDARD 17)
+
+add_executable(qbasic dos64/qbasic.c)
+target_compile_options(qbasic PRIVATE -Wall -Wextra)
+set_target_properties(qbasic PROPERTIES OUTPUT_NAME QBASIC SUFFIX ".COM" C_STANDARD 17)

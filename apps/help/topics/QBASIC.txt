@@ -1,0 +1,16 @@
+.topic QBASIC
+.title QBASIC
+Starts Claunia's Rapid BASIC, as MS-DOS's QBASIC started QBasic. QBASIC.COM
+runs RBASIC.EXE with the same command line and returns its exit code.
+
+QBASIC [/B] [/EDITOR] [/G] [/H] [/MBF] [/NOHI] [[/RUN] [drive:][path]filename]
+
+The switches are RBASIC's; its topic tells what each does.
+.page Notes
+QBASIC is kept for the batch files and programs that run it by that name.
+RBASIC.EXE must be in the same directory as QBASIC.COM.
+
+Related: <RBASIC>, <EDIT>
+.page Examples
+  QBASIC /RUN GAME.BAS
+    Runs GAME.BAS with RBASIC.

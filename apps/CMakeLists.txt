@@ -39,10 +39,13 @@ if(DOS64_BUILD_SDK)
                          DEPENDS sdk-program-backup)
     endforeach()
 
-    # Claunia's Rapid BASIC (D318, D328).
-    dos64_add_sdk_program(rbasic "${CMAKE_CURRENT_SOURCE_DIR}/rbasic" RBASIC.EXE)
-    dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/rbasic/RBASIC.EXE" DESTINATION DOS64/RBASIC.EXE
-                     DEPENDS sdk-program-rbasic)
+    # Claunia's Rapid BASIC, and QBASIC.COM, which runs it (D318, D328).
+    dos64_add_sdk_program(rbasic "${CMAKE_CURRENT_SOURCE_DIR}/rbasic" RBASIC.EXE QBASIC.COM)
+
+    foreach(name RBASIC.EXE QBASIC.COM)
+        dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/rbasic/${name}" DESTINATION DOS64/${name}
+                         DEPENDS sdk-program-rbasic)
+    endforeach()
 
     # bzip2, also as BUNZIP2 and BZCAT, which it tells apart by its name, as on Unix where they are its links.
     dos64_add_sdk_program(bzip2 "${CMAKE_CURRENT_SOURCE_DIR}/bzip2" BZIP2.EXE)

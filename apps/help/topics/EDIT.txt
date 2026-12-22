@@ -37,7 +37,7 @@ Settings (tab stops, tabs or blanks, highlighting, the line end and encoding
 of new files) and colours are kept in EDIT.INI beside EDIT.EXE. Syntax
 definitions are the .SYN files of the SYNTAX directory there; each says which
 files it applies to by their names, so more languages can be added by adding
-files. DOS64 has no QBASIC: EDIT is its own program.
+files. EDIT is its own program, not an editor mode of QBASIC.
 
 /nnn takes a number from 10 to 9999. /H switches the screen to 50 lines while
 EDIT runs.
