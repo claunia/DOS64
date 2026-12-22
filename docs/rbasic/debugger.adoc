@@ -149,3 +149,11 @@ line of a `CALL` or a `GOSUB` that is still running.
 
 A line with a syntax error waits: the program goes on once the error is corrected, or kbd:[F5] shows the error.
 Breakpoints stay on the lines that are kept.
+
+=== Programs That Chain
+
+`CHAIN` and `RUN` with a file name load the other program into the editor, as they would load it with File, Open, and
+run it there: its lines are the ones shown, highlighted and stepped through, and kbd:[Shift+F5] starts it again. When
+the program in the editor was changed and not saved, RBASIC first asks "Loaded file is not saved. Save it now?": Yes
+saves it and No leaves the changes, and both go on with the other program; Cancel stops the program at its `CHAIN` or
+`RUN`, which kbd:[F5] runs again.

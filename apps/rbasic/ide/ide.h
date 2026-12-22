@@ -120,30 +120,34 @@ typedef struct ide
     ide_mark current, error;
 
     /* Running. */
-    rbd_host      host;
-    rbi_machine  *machine;
-    rbir_program *ir;
-    uint32_t      ir_generation;  ///< The program's generation the machine was made from.
-    bool          resumable;      ///< The machine stopped (STOP, Ctrl+Break, the debugger) and can go on.
-    rbe_debug     debug;          ///< Breakpoints, Trace On, and how the machine runs on (D336).
-    bool          in_immediate;   ///< An Immediate window's line runs: the hook looks at Ctrl+Break alone.
-    rbe_snapshot  snap;           ///< The program's lines as the machine's program was checked from (D340).
-    rbe_journal   journal;        ///< The changes of the edit being made while a program is stopped.
-    uint32_t      edit_from;      ///< The program's generation before that edit.
-    uint16_t     *output;         ///< The output screen's text, as DOS or the last program left it.
-    int           output_rows, output_cols;
-    unsigned      output_row, output_col;
-    int           rows;  ///< The display's.
-    bool          quit;
-    bool          system;  ///< A program ended with SYSTEM: RBASIC ends, leaving its screen.
+    rbd_host       host;
+    rbi_machine   *machine;
+    rbir_program  *ir;
+    uint32_t       ir_generation;  ///< The program's generation the machine was made from.
+    bool           resumable;      ///< The machine stopped (STOP, Ctrl+Break, the debugger) and can go on.
+    rbe_debug      debug;          ///< Breakpoints, Trace On, and how the machine runs on (D336).
+    bool           in_immediate;   ///< An Immediate window's line runs: the hook looks at Ctrl+Break alone.
+    rbe_snapshot   snap;           ///< The program's lines as the machine's program was checked from (D340).
+    rbe_journal    journal;        ///< The changes of the edit being made while a program is stopped.
+    uint32_t       edit_from;      ///< The program's generation before that edit.
+    rbir_program **retired;        ///< Programs CHAIN and RUN left, kept until the machine goes (D339).
+    uint32_t       nretired;
+    bool           chain_failed;  ///< A program CHAIN or RUN loaded has an error, in chain_error.
+    rbc_error      chain_error;
+    uint16_t      *output;  ///< The output screen's text, as DOS or the last program left it.
+    int            output_rows, output_cols;
+    unsigned       output_row, output_col;
+    int            rows;  ///< The display's.
+    bool           quit;
+    bool           system;  ///< A program ended with SYSTEM: RBASIC ends, leaving its screen.
     /**
      * The program runs as /RUN asked: SYSTEM ends RBASIC then, as it does after QBASIC /RUN, where from the editor it
      * ends the program as END does (measured on QBasic 1.1).
      */
-    bool          run_switch;
-    char          command[128];  ///< COMMAND$ of the programs run from the IDE: Run, Modify COMMAND$.
-    bool          mouse_hidden;  ///< The mouse pointer is hidden while the output screen shows.
-    int           menu_shown;    ///< The menu whose command runs, its title highlighted, or -1.
+    bool           run_switch;
+    char           command[128];  ///< COMMAND$ of the programs run from the IDE: Run, Modify COMMAND$.
+    bool           mouse_hidden;  ///< The mouse pointer is hidden while the output screen shows.
+    int            menu_shown;    ///< The menu whose command runs, its title highlighted, or -1.
 } ide;
 
 /** Runs the IDE until File, Exit, or a program's SYSTEM. RBASIC's exit code. */
@@ -246,27 +250,31 @@ enum
 
 /* dialogs.c */
 /** QBasic's message box: @p text, and @p buttons apart with '|'; the index of the one pressed, -1 for Esc. */
-int  ide_message(ide *e, const char *text, const char *buttons);
-bool ide_open(ide *e);
-bool ide_save_as(ide *e);
-bool ide_save(ide *e);
+int          ide_message(ide *e, const char *text, const char *buttons);
+bool         ide_open(ide *e);
+bool         ide_save_as(ide *e);
+bool         ide_save(ide *e);
 /** Asks "Loaded file is not saved. Save it now?" when it is not: false when the user cancels. */
-bool ide_ask_save(ide *e);
-bool ide_load(ide *e, const char *path);
-void ide_new_program(ide *e);
-void ide_print(ide *e);
-void ide_find(ide *e, bool change);
-bool ide_find_next(ide *e);
-void ide_subs(ide *e);
-void ide_new_proc(ide *e, bool function);
-void ide_display(ide *e);
-void ide_help_path(ide *e);
-void ide_about(ide *e);
-void ide_save_options(ide *e);
+bool         ide_ask_save(ide *e);
+bool         ide_load(ide *e, const char *path);
+/** A program's file read and parsed, or NULL with QBasic's error: File not found, Out of memory. */
+rbf_program *ide_read_program(const char *path, int *err);
+/** Makes @p prog, read from @p path, the program the IDE edits, in place of the one it had. */
+void         ide_take_program(ide *e, rbf_program *prog, const char *path);
+void         ide_new_program(ide *e);
+void         ide_print(ide *e);
+void         ide_find(ide *e, bool change);
+bool         ide_find_next(ide *e);
+void         ide_subs(ide *e);
+void         ide_new_proc(ide *e, bool function);
+void         ide_display(ide *e);
+void         ide_help_path(ide *e);
+void         ide_about(ide *e);
+void         ide_save_options(ide *e);
 /** Run, Modify COMMAND$: what COMMAND$ gives the programs run from the IDE. */
-void ide_modify_command(ide *e);
+void         ide_modify_command(ide *e);
 /** Run, Make EXE File: the program compiled to an executable beside it (D331, D336). */
-void ide_make_exe(ide *e);
+void         ide_make_exe(ide *e);
 
 /* run.c */
 void ide_start(ide *e);

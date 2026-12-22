@@ -1663,9 +1663,9 @@ from the MS-DOS 6.22 reference media; QBasic's code is never used.
       `ERDEV` and `ERDEV$`, `SETMEM` and the far heap's paragraphs in `FRE(-1)`, user events kept unavailable as
       QBasic keeps them, String space corrupt after a `POKE` into a string, `CLEAR`, `RUN`, `RUN file$` and `CHAIN`
       with `COMMON`, each with its suite program and its reference examples run
-- [ ] `CHAIN` and `RUN file$` in the IDE and `RBASIC /RUN`: `ide/run.c` gives `rbi_host`'s `load`, which loads the
+- [x] `CHAIN` and `RUN file$` in the IDE and `RBASIC /RUN`: `ide/run.c` gives `rbi_host`'s `load`, which loads the
       file into the editor as QBasic does, checks it and gives its IR, and shows the chained program's statements
-      (`rbi_program()`) for its errors and its debugger (D339)
+      (`rbi_program()`) for its errors and its debugger (D339, D340)
 - [x] The language reference, one source for the help and the manual (D333): a topic for each keyword with its
       syntax, its details, its errors and an example run by the unit tests, the contents, an index, the keywords by
       task, the keys, the error messages, the scan codes and the characters, and how RBASIC differs from QBasic 1.1;

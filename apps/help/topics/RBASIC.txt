@@ -42,8 +42,9 @@ keys (Ctrl+Q with Y, S, D, R, C, E, X, F and A). The mouse opens menus,
 places the cursor, selects by dragging and moves the scroll bars.
 
 User events (ON UEVENT and UEVENT), which QBasic 1.1 does not run either,
-stop a program with "Advanced feature unavailable", as do CHAIN and RUN
-with a file name, which do not load another program yet.
+stop a program with "Advanced feature unavailable". CHAIN and RUN with a
+file name load the other program into the editor and run it there, after
+asking to save the program when it was changed.
 
 Lines are coloured by what they are: keywords, functions, operators, numbers,
 strings, comments, labels and names, and lines with an error. Options,

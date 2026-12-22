@@ -7930,3 +7930,14 @@ statement is marked again where it is now; a check error waits (the program may 
 otherwise QBasic's question. RBASIC differs where QBasic's editor does: QBasic changes the line the cursor was on when
 Enter splits it at its first column, so the new text there ran before the `STOP` that moved down, where RBASIC puts a
 new line in before the `STOP`, which the program then does not run.
+
+**CHAIN and RUN file$ in the IDE (D339's task).** `ide/run.c` gives `rbi_host`'s `load`: the file (`.BAS` added to a
+name without an extension) is read and parsed; when the program in the editor was changed, "Loaded file is not saved.
+Save it now?" is asked over the editor, as QBasic 1.1 asked it when its `CHAIN` ran (measured); Yes saves, No goes on,
+and Cancel returns `RBI_LOAD_CANCELLED`, a value added to the interpreter for it, which breaks the machine before its
+`CHAIN`, resumable as at a breakpoint (QBasic stayed stopped there). The program loaded becomes the editor's, as File,
+Open makes it (its title in the View window, as QBasic showed CB.BAS after `CHAIN "CB"`), is checked, and its IR given
+to the machine; the IR left is kept until the machine goes, as the machine frees its cells after the load. Restart and
+Shift+F5 then start the chained program, as QBasic's did. A chained program with a syntax error is shown at its error,
+as Start shows one. The IDE shows statements of the program the machine runs through `rbi_program()`: errors, the
+current statement, breakpoints, Set Next Statement and the Immediate window.

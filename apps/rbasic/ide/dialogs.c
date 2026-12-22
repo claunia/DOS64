@@ -486,18 +486,18 @@ static void file_error(ide *e, int64_t err)
     ide_message(e, "Path/File access error", "OK|Help");
 }
 
-bool ide_load(ide *e, const char *path)
+rbf_program *ide_read_program(const char *path, int *err)
 {
     FILE *f = fopen(path, "rb");
 
-    if(!f)
-    {
-        ide_message(e, "File not found", "OK|Help");
-        return false;
-    }
+    *err = RB_ERR_FILE_NOT_FOUND;
+
+    if(!f) return NULL;
 
     char  *text = NULL;
     size_t size = 0, cap = 0;
+
+    *err = RB_ERR_OUT_OF_MEMORY;
 
     for(;;)
     {
@@ -509,8 +509,7 @@ bool ide_load(ide *e, const char *path)
             {
                 free(text);
                 fclose(f);
-                ide_message(e, "Out of memory", "OK|Help");
-                return false;
+                return NULL;
             }
 
             text = more;
@@ -531,12 +530,16 @@ bool ide_load(ide *e, const char *path)
     {
         free(text);
         rbf_program_free(prog);
-        ide_message(e, "Out of memory", "OK|Help");
-        return false;
+        return NULL;
     }
 
     free(text);
-    ide_run_end(e);
+    *err = RB_OK;
+    return prog;
+}
+
+void ide_take_program(ide *e, rbf_program *prog, const char *path)
+{
     rbf_program_free(e->doc.prog);
     e->doc.prog     = prog;
     e->doc.modified = false;
@@ -545,10 +548,25 @@ bool ide_load(ide *e, const char *path)
     e->active        = 0;
     e->zoomed        = false;
     e->current.shown = false;
+    e->error.shown   = false;
     rbe_view_init(&e->views[0].view, &e->doc, prog->procs[0]);
 
     if(dos64_truename(path, e->path, sizeof(e->path)) < 0) snprintf(e->path, sizeof(e->path), "%s", path);
+}
 
+bool ide_load(ide *e, const char *path)
+{
+    int          err;
+    rbf_program *prog = ide_read_program(path, &err);
+
+    if(!prog)
+    {
+        ide_message(e, err == RB_ERR_FILE_NOT_FOUND ? "File not found" : "Out of memory", "OK|Help");
+        return false;
+    }
+
+    ide_run_end(e);
+    ide_take_program(e, prog, path);
     return true;
 }
 

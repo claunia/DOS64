@@ -29,7 +29,7 @@
  * The machine is kept after it stops, which is how the debugger goes on: rbi_run() returns at STOP, at Ctrl+Break and
  * when the hook asks it to break (Step, breakpoints), and Continue runs it again from its statement. An edit of the
  * stopped program is checked as it is made, and the machine moved to the program edited (edit/cont.h), or QBasic's
- * question asked (D340).
+ * question asked (D340). CHAIN and RUN file$ load their program into the editor, as QBasic does (D339).
  */
 
 #include <stdio.h>
@@ -175,7 +175,12 @@ void ide_run_end(ide *e)
 
     if(e->ir) rbir_program_free(e->ir);
 
+    for(uint32_t i = 0; i < e->nretired; i++) rbir_program_free(e->retired[i]);
+
+    free(e->retired);
     rbe_snapshot_free(&e->snap);
+    e->retired       = NULL;
+    e->nretired      = 0;
     e->machine       = NULL;
     e->ir            = NULL;
     e->resumable     = false;
@@ -278,6 +283,19 @@ static void run_machine(ide *e, rbe_run_mode mode)
             e->resumable = false;
             show_ide(e);
 
+            if(e->chain_failed)
+            {
+                // The program CHAIN or RUN loaded has an error, shown in it as Start shows it
+                rbf_proc *proc = e->chain_error.proc < e->doc.prog->nprocs ? e->doc.prog->procs[e->chain_error.proc]
+                                                                           : e->doc.prog->procs[0];
+
+                e->chain_failed = false;
+                ide_show_proc(e, proc);
+                ide_show_error(e, proc, e->chain_error.line, e->chain_error.col, e->chain_error.text,
+                               e->chain_error.token != UINT32_MAX);
+                break;
+            }
+
             show_statement(e, stmt, true, err);
             break;
         }
@@ -290,6 +308,76 @@ static void run_machine(ide *e, rbe_run_mode mode)
             show_statement(e, rbi_stmt(e->machine), false, 0);
             break;
     }
+}
+
+/**
+ * CHAIN and RUN file$ (D339): the file is loaded into the editor, as QBasic 1.1 does, after "Loaded file is not saved.
+ * Save it now?" when the program was changed (Cancel stops the program at its CHAIN); it is checked, and its IR given
+ * to the machine. The program left is kept until the machine goes, as the machine frees its variables after the load.
+ */
+static int load_program(void *ctx, const char *name, const rbir_program **out)
+{
+    ide        *e = ctx;
+    char        path[IDE_PATH];
+    const char *base = name;
+
+    for(const char *p = name; *p; p++)
+        if(*p == '\\' || *p == '/' || *p == ':') base = p + 1;
+
+    snprintf(path, sizeof(path), strchr(base, '.') ? "%s" : "%s.BAS", name);
+
+    int          err;
+    rbf_program *prog = ide_read_program(path, &err);
+
+    if(!prog) return err;
+
+    if(e->doc.modified)
+    {
+        rbs_console *console = rbi_console(e->machine);
+
+        rbd_end(&e->host);
+        keep_output(e, console);
+        show_ide(e);
+
+        bool go_on = ide_ask_save(e);
+
+        ide_put_output(e);
+        rbd_attach(&e->host, console);
+        rbd_attach_hw(&e->host, rbi_hw(e->machine));
+
+        if(!go_on)
+        {
+            rbf_program_free(prog);
+            return RBI_LOAD_CANCELLED;
+        }
+    }
+
+    rbir_program **retired = realloc(e->retired, (e->nretired + 1) * sizeof(*retired));
+
+    if(!retired)
+    {
+        rbf_program_free(prog);
+        return RB_ERR_OUT_OF_MEMORY;
+    }
+
+    e->retired = retired;
+    ide_take_program(e, prog, path);
+    rbe_debug_prune(&e->debug, e->doc.prog);
+
+    rbir_program *ir = NULL;
+
+    if(!rbc_check(e->doc.prog, &ir, &e->chain_error))
+    {
+        e->chain_failed = true;
+        return e->chain_error.msg == RBC_MSG_OUT_OF_MEMORY ? RB_ERR_OUT_OF_MEMORY : RB_ERR_SYNTAX;
+    }
+
+    e->retired[e->nretired++] = e->ir;
+    e->ir                     = ir;
+    e->ir_generation          = e->doc.generation;
+    rbe_snapshot_take(&e->snap, e->doc.prog);
+    *out = ir;
+    return RB_OK;
 }
 
 /** Checks the program and makes a machine for it, or shows the checker's error. */
@@ -325,6 +413,8 @@ static bool prepare(ide *e)
         .sound       = &sound,
         .environment = (const char *const *)e->envp,
         .command     = e->command,
+        .load        = load_program,
+        .load_ctx    = e,
     };
 
     rbd_hw(&e->host, &h.hw);
@@ -338,6 +428,7 @@ static bool prepare(ide *e)
     }
 
     e->ir_generation = e->doc.generation;
+    e->chain_failed  = false;
 
     // The lines the program was checked from, which an edit is compared with (D340); without them every edit restarts.
     rbe_snapshot_take(&e->snap, e->doc.prog);
@@ -420,7 +511,7 @@ static int keep(ide *e, bool show_error)
 
     if(moved == RB_OK)
     {
-        // The machine runs the program as it is now: the old IR can go
+        // The machine runs the program as it is now: the old IR can go, as a CHAIN's earlier ones
         if(e->ir) rbir_program_free(e->ir);
 
         e->ir            = ir;
