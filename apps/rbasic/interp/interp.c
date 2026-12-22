@@ -1711,3 +1711,360 @@ rbi_status rbi_immediate(rbi_machine *m, const rbir_program *prog, uint32_t firs
     m->hook_ctx    = hook_ctx;
     return status;
 }
+
+/* ---- Edit and continue (D340) ----------------------------------------------------------------------------------- */
+
+#define REMAP_NONE UINT32_MAX
+
+/** A list of cells of the stopped program, and the one made for it in the program checked again. */
+typedef struct
+{
+    rbi_cell        *old;
+    const rbir_slot *old_slots;
+    uint32_t         old_n;
+    rbi_cell        *cells;
+    const rbir_slot *slots;
+    uint32_t         n;
+    const uint32_t  *map;   ///< The old slot of each new one
+    uint32_t        *back;  ///< The new slot of each old one
+} remap_block;
+
+/** Where an address is in the old lists of cells: in a cell, or in what a slot owns beside it. False when in none. */
+static bool remap_find(const remap_block *b, uint32_t nb, const void *p, uint32_t *block, uint32_t *slot,
+                       size_t *offset, bool *owned)
+{
+    const uint8_t *q = p;
+    if(!q) return false;
+    for(uint32_t i = 0; i < nb; i++)
+    {
+        const uint8_t *lo = (const uint8_t *)b[i].old;
+        if(q >= lo && q < lo + (size_t)b[i].old_n * sizeof(rbi_cell))
+        {
+            *block  = i;
+            *slot   = (uint32_t)((size_t)(q - lo) / sizeof(rbi_cell));
+            *offset = (size_t)(q - lo) % sizeof(rbi_cell);
+            *owned  = false;
+            return true;
+        }
+        for(uint32_t o = 0; o < b[i].old_n; o++)
+        {
+            size_t x = slot_extra(&b[i].old_slots[o]);
+            if(!x) continue;
+            const uint8_t *start = b[i].old[o].p;
+            if(q >= start && q < start + x)
+            {
+                *block  = i;
+                *slot   = o;
+                *offset = (size_t)(q - start);
+                *owned  = true;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+/** The address @p p had in the old cells, in the new ones; @p p when it is in none, NULL when its variable went. */
+static void *remap_address(const remap_block *b, uint32_t nb, void *p)
+{
+    uint32_t block, slot;
+    size_t   offset;
+    bool     owned;
+    if(!remap_find(b, nb, p, &block, &slot, &offset, &owned)) return p;
+    uint32_t to = b[block].back[slot];
+    if(to == REMAP_NONE) return NULL;
+    return owned ? (uint8_t *)b[block].cells[to].p + offset : (uint8_t *)&b[block].cells[to] + offset;
+}
+
+/** Whether an address given by reference is still somewhere after the remap. */
+static bool remap_keeps(const remap_block *b, uint32_t nb, const void *p)
+{
+    uint32_t block, slot;
+    size_t   offset;
+    bool     owned;
+    return !remap_find(b, nb, p, &block, &slot, &offset, &owned) || b[block].back[slot] != REMAP_NONE;
+}
+
+/** Moves the values of the slots that stay into the new cells. */
+static void remap_move(rbi_machine *m, remap_block *b)
+{
+    for(uint32_t j = 0; j < b->n; j++)
+    {
+        uint32_t o = b->map[j];
+        if(o == REMAP_NONE) continue;
+        const rbir_slot *s    = &b->slots[j];
+        rbi_cell        *from = &b->old[o], *to = &b->cells[j];
+        if(s->flags & RBIR_SF_PARAM)
+        {
+            *to = *from;
+            continue;
+        }
+        switch((rbir_type)s->type)
+        {
+            case RBIR_STR:
+                rbrt_str_move(&m->heap, &to->s, &from->s);
+                break;
+            case RBIR_FIX:
+            case RBIR_REC:
+                memcpy(to->p, from->p, s->size);
+                break;
+            case RBIR_ARR:
+            {
+                rbir_array *na = to->p, *oa = from->p;
+                if(na->data) clear_array(m, na, true);
+                uint8_t dynamic = na->dynamic;
+                *na             = *oa;
+                na->dynamic     = dynamic;
+                oa->data        = NULL;
+                oa->count       = 0;
+                oa->ndims       = 0;
+                break;
+            }
+            default:
+                *to = *from;
+                break;
+        }
+    }
+}
+
+/** The handler of an ONERROR or ONEVENT that names @p handler, in the new program. */
+static bool remap_handler(const rbi_machine *m, const rbir_program *prog, const rbi_remap *r, uint8_t op,
+                          int32_t handler, int32_t *out)
+{
+    for(uint32_t p = 0; p < m->prog->nprocs; p++)
+    {
+        const rbir_proc *proc = m->prog->procs[p];
+        for(uint32_t i = 0; i < proc->ncode; i++)
+        {
+            if(proc->code[i].op != op || proc->code[i].a != handler) continue;
+            uint32_t pc, stmt, np = r->procs[p];
+            if(np == REMAP_NONE || !r->pc(r->ctx, p, i, REMAP_NONE, &pc, &stmt)) continue;
+            if(pc < prog->procs[np]->ncode && prog->procs[np]->code[pc].op == op)
+            {
+                *out = prog->procs[np]->code[pc].a;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+/** The list of cells of a slot table, with the map from the new slots to the old; false when a slot changed kind. */
+static bool remap_block_init(remap_block *b, rbi_cell *old, const rbir_slot *old_slots, uint32_t old_n,
+                             const rbir_slot *slots, uint32_t n, const uint32_t *map)
+{
+    b->old       = old;
+    b->old_slots = old_slots;
+    b->old_n     = old_n;
+    b->slots     = slots;
+    b->n         = n;
+    b->map       = map;
+    b->cells     = NULL;
+    b->back      = malloc((old_n ? old_n : 1) * sizeof *b->back);
+    if(!b->back) return false;
+    for(uint32_t o = 0; o < old_n; o++) b->back[o] = REMAP_NONE;
+    for(uint32_t j = 0; j < n; j++)
+    {
+        uint32_t o = map ? map[j] : REMAP_NONE;
+        if(o == REMAP_NONE) continue;
+        const rbir_slot *a = &old_slots[o], *s = &slots[j];
+        if(o >= old_n || a->type != s->type || a->size != s->size || a->etype != s->etype ||
+           (a->flags & RBIR_SF_PARAM) != (s->flags & RBIR_SF_PARAM))
+            return false;
+        b->back[o] = j;
+    }
+    return true;
+}
+
+int rbi_remap_program(rbi_machine *m, const rbir_program *prog, const rbi_remap *r)
+{
+    if(m->done) return -1;
+    const rbir_program *old = m->prog;
+
+    // The frames, from the top down
+    uint32_t nframes = 0;
+    for(rbi_frame *f = m->frame; f; f = f->caller) nframes++;
+    rbi_frame  **frames = calloc(nframes, sizeof *frames);
+    uint32_t    *pos    = calloc(nframes * 5 + m->ngosub + 1, sizeof *pos);
+    remap_block *blocks = calloc(nframes + 1, sizeof *blocks);
+    uint8_t    **forms  = rbi_fast_forms(prog);
+    size_t      *plain  = calloc(prog->nprocs ? prog->nprocs : 1, sizeof *plain);
+    void       **spare  = calloc(prog->nprocs ? prog->nprocs : 1, sizeof *spare);
+    int          result = RB_ERR_OUT_OF_MEMORY;
+    uint32_t     nb = 0, cur_pc = 0, cur_stmt = 0, hi = m->ngosub, err_stmt = m->err_stmt;
+    int32_t      on_error = RBIR_NO_OP, handlers[RBI_TRAPS];
+    uint32_t    *index = NULL, *ret = NULL, *stmts = NULL, *gosubs = NULL, *own = NULL;
+    int32_t     *dst = NULL;
+    if(!frames || !pos || !blocks || !forms || !plain || !spare) goto out;
+    for(uint32_t p = 1; p < prog->nprocs; p++) plain[p] = plain_bytes(prog->procs[p]);
+
+    index   = pos;
+    ret     = pos + nframes;
+    stmts   = pos + 2 * nframes;
+    own     = pos + 3 * nframes;
+    dst     = (int32_t *)(pos + 4 * nframes);
+    gosubs  = pos + 5 * nframes;
+    nframes = 0;
+    for(rbi_frame *f = m->frame; f; f = f->caller) frames[nframes++] = f;
+
+    // Every place the machine comes back to, in the new program
+    result = -1;
+    for(uint32_t i = 0; i < nframes; i++)
+    {
+        rbi_frame *f = frames[i];
+        index[i]     = f->index < old->nprocs ? r->procs[f->index] : REMAP_NONE;
+        if(index[i] == REMAP_NONE || index[i] >= prog->nprocs) goto out;
+        if(i == 0)
+        {
+            if(!r->pc(r->ctx, f->index, m->pc, m->stmt, &cur_pc, &cur_stmt)) goto out;
+            stmts[i] = cur_stmt;
+        }
+        else if(!r->stmt(r->ctx, f->stmt, &stmts[i]))
+            goto out;
+        uint32_t how = f->kind == RBI_FRAME_PROC ? RBI_REMAP_AFTER : REMAP_NONE;
+        if(f->caller && !r->pc(r->ctx, f->caller->index, f->ret_pc, how, &ret[i], &(uint32_t){0})) goto out;
+        for(uint32_t g = f->gosub; g < hi; g++)
+        {
+            how = m->gosub[g].trap ? REMAP_NONE : RBI_REMAP_AFTER;
+            if(!r->pc(r->ctx, f->index, m->gosub[g].pc, how, &gosubs[g], &(uint32_t){0})) goto out;
+        }
+        hi = f->gosub;
+    }
+    if(m->on_error != RBIR_NO_OP && !remap_handler(m, prog, r, RBIR_ONERROR, m->on_error, &on_error)) goto out;
+    for(int t = 0; t < RBI_TRAPS; t++)
+    {
+        handlers[t] = RBIR_NO_OP;
+        if(m->traps[t].handler != RBIR_NO_OP &&
+           !remap_handler(m, prog, r, RBIR_ONEVENT, m->traps[t].handler, &handlers[t]))
+            goto out;
+    }
+    if(m->in_handler && !r->stmt(r->ctx, m->err_stmt, &err_stmt)) goto out;
+    if(m->data > prog->ndata) goto out;
+
+    // The lists of cells: the globals, then each frame's own (a handler's frame borrows the main module's)
+    if(!remap_block_init(&blocks[nb++], m->globals, old->globals, old->nglobals, prog->globals, prog->nglobals,
+                         r->globals))
+        goto out;
+    for(uint32_t i = 0; i < nframes; i++)
+    {
+        rbi_frame *f = frames[i];
+        if(f->kind != RBI_FRAME_PROC) continue;
+        const rbir_proc *np = prog->procs[index[i]];
+        if(!remap_block_init(&blocks[nb++], f->cells, f->proc->slots, f->proc->nslots, np->slots, np->nslots,
+                             r->slots[index[i]]))
+            goto out;
+    }
+    // Each frame's list of cells: its own, or the main module's that a handler's frame borrows
+    for(uint32_t i = 0, k = 1; i < nframes; i++) own[i] = frames[i]->kind == RBI_FRAME_PROC ? k++ : 0;
+    for(uint32_t i = 0; i < nframes; i++)
+        if(frames[i]->kind != RBI_FRAME_PROC) own[i] = own[nframes - 1];
+    // A function's result goes to its caller's slot, which must still be there
+    for(uint32_t i = 0; i < nframes; i++)
+    {
+        int32_t d = frames[i]->dst;
+        dst[i]    = d;
+        if(d == RBIR_NO_OP || !frames[i]->caller) continue;
+        const remap_block *cb   = &blocks[(d & RBIR_GLOBAL) ? 0 : own[i + 1]];
+        uint32_t           slot = (uint32_t)d & RBIR_SLOT_MASK;
+        if(slot >= cb->old_n || cb->back[slot] == REMAP_NONE) goto out;
+        dst[i] = (int32_t)((uint32_t)d & ~(uint32_t)RBIR_SLOT_MASK) | (int32_t)cb->back[slot];
+    }
+    // What a procedure was given by reference must still be there
+    for(uint32_t i = 1; i < nb; i++)
+        for(uint32_t o = 0; o < blocks[i].old_n; o++)
+            if((blocks[i].old_slots[o].flags & RBIR_SF_PARAM) && !remap_keeps(blocks, nb, blocks[i].old[o].p)) goto out;
+
+    // The new cells, made as the new program makes them: its $STATIC arrays from its bounds
+    result  = RB_ERR_OUT_OF_MEMORY;
+    m->prog = prog;
+    for(uint32_t i = 0; i < nb; i++)
+    {
+        int err;
+        blocks[i].cells = make_cells(m, blocks[i].slots, blocks[i].n, &err);
+        if(!blocks[i].cells || err)
+        {
+            m->prog = old;
+            goto out;
+        }
+    }
+
+    // From here nothing fails: the values move, the addresses given by reference with them
+    for(uint32_t i = 0; i < nb; i++) remap_move(m, &blocks[i]);
+    for(uint32_t i = 0; i < nb; i++)
+        for(uint32_t j = 0; j < blocks[i].n; j++)
+        {
+            const rbir_slot *s = &blocks[i].slots[j];
+            if((s->flags & RBIR_SF_PARAM) || s->type == RBIR_PTR)
+                blocks[i].cells[j].p = remap_address(blocks, nb, blocks[i].cells[j].p);
+        }
+    uint32_t kept = 0, b = 1;
+    for(uint32_t i = 0; i < m->nrefs; i++)
+    {
+        void *p = remap_address(blocks, nb, m->refs[i].p);
+        if(!p) continue;
+        m->refs[kept]     = m->refs[i];
+        m->refs[kept++].p = p;
+    }
+    m->nrefs = kept;
+
+    // The old cells go, and the old program's tables
+    m->prog = old;
+    for(uint32_t i = 0; i < nb; i++)
+    {
+        rbi_forget_fields(m, blocks[i].old, blocks[i].old + blocks[i].old_n);
+        free_cells(m, blocks[i].old, blocks[i].old_slots, blocks[i].old_n);
+        blocks[i].old = NULL;
+    }
+    for(uint32_t p = 0; p < old->nprocs; p++) free(m->spare_cells[p]);
+    rbi_fast_free(m->forms, old->nprocs);
+    free(m->plain);
+    free(m->spare_cells);
+    m->prog        = prog;
+    m->forms       = forms;
+    m->plain       = plain;
+    m->spare_cells = spare;
+    forms          = NULL;
+    plain          = NULL;
+    spare          = NULL;
+    m->globals     = blocks[0].cells;
+
+    // The frames on the new program, and every place on its code
+    for(uint32_t i = nframes; i-- > 0;)
+    {
+        rbi_frame *f = frames[i];
+        f->index     = index[i];
+        f->proc      = prog->procs[index[i]];
+        f->forms     = m->forms[index[i]];
+        f->stmt      = stmts[i];
+        f->dst       = dst[i];
+        if(f->caller) f->ret_pc = ret[i];
+    }
+    // The blocks were made from the top frame down, the main module's last
+    for(uint32_t i = 0; i < nframes; i++)
+        if(frames[i]->kind == RBI_FRAME_PROC) frames[i]->cells = blocks[b++].cells;
+    for(uint32_t i = 0; i < nframes; i++)
+        if(frames[i]->kind != RBI_FRAME_PROC) frames[i]->cells = m->main->cells;
+    for(uint32_t g = 0; g < m->ngosub; g++) m->gosub[g].pc = gosubs[g];
+    m->on_error = on_error;
+    for(int t = 0; t < RBI_TRAPS; t++) m->traps[t].handler = handlers[t];
+    m->err_stmt    = err_stmt;
+    // At the start of a statement, which the machine runs without stopping there again
+    m->resume_mark = m->resume_mark || cur_pc == prog->stmts[cur_stmt].insn;
+    m->pc          = cur_pc;
+    m->stmt        = cur_stmt;
+    result         = RB_OK;
+
+out:
+    for(uint32_t i = 0; i < nb; i++)
+    {
+        if(result != RB_OK && blocks[i].cells) free_cells(m, blocks[i].cells, blocks[i].slots, blocks[i].n);
+        free(blocks[i].back);
+    }
+    if(forms) rbi_fast_free(forms, prog->nprocs);
+    free(plain);
+    free(spare);
+    free(blocks);
+    free(pos);
+    free(frames);
+    return result;
+}

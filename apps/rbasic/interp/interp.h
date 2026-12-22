@@ -151,6 +151,44 @@ extern "C"
     /** The program the machine runs: the one it was made for, or the one CHAIN or RUN file$ loaded. */
     const rbir_program *rbi_program(const rbi_machine *m);
 
+    /**
+     * How the program a stopped machine runs maps to the same program checked again after an edit (D340), which
+     * rbi_remap_program() follows. UINT32_MAX in a table is "none".
+     */
+    typedef struct
+    {
+        const uint32_t        *procs;    ///< The new procedure of each old one
+        const uint32_t        *globals;  ///< The old global slot of each new one: none for a slot the edit made
+        const uint32_t *const *slots;    ///< For each new procedure, the old slot of each of its slots
+        /**
+         * Where instruction @p pc of old procedure @p proc is in the new program: its instruction and its statement.
+         * False when it is not there. @p current is the statement the machine stopped at, whose code @p pc is in or
+         * just after (after STOP): the machine's place may move to the start of its line when the line changed, or to
+         * the next statement when its own went. The other places must be where they were: RBI_REMAP_AFTER where a
+         * CALL or a GOSUB comes back, just after the instruction of its statement that made it; UINT32_MAX for a
+         * handler, or where an event's handler or an error comes back to.
+         */
+        bool (*pc)(void *ctx, uint32_t proc, uint32_t pc, uint32_t current, uint32_t *new_pc, uint32_t *new_stmt);
+        /** The new statement of old statement @p stmt; false when it is gone. */
+        bool (*stmt)(void *ctx, uint32_t stmt, uint32_t *new_stmt);
+        void *ctx;
+    } rbi_remap;
+
+#define RBI_REMAP_AFTER (UINT32_MAX - 1)  ///< rbi_remap's pc: where a CALL or a GOSUB comes back
+
+    /**
+     * Edit and continue (D340): the stopped machine runs @p prog, the program it ran checked again after an edit, from
+     * where it stopped, as @p r maps it. Every frame's cells are made for its procedure in @p prog, with the values of
+     * the slots @p r maps (strings, arrays, records and fixed-length strings moved, and the addresses a procedure was
+     * given by reference moved with them); the new slots start as a program starts them. Where the machine is, where
+     * each procedure, GOSUB and event's handler comes back to, ON ERROR's and the traps' handlers and the statement an
+     * error handler would RESUME are moved; FOR loops go on with the limits and steps they kept. FIELD's variables
+     * of the cells that moved are forgotten. RB_OK; -1 when a place the machine must come back
+     * to, or a procedure it is in, is not in @p prog; or RB_ERR_OUT_OF_MEMORY: then the machine is as it was.
+     * @p prog must outlive the machine, or the next rbi_remap_program().
+     */
+    int rbi_remap_program(rbi_machine *m, const rbir_program *prog, const rbi_remap *r);
+
     /** The program's console: its text pages and cursor, and its graphics screen (the console's gfx). */
     rbs_console *rbi_console(rbi_machine *m);
     /** The program's PC: whoever shows the screen takes its colours from rbhw_rgb() and rbhw_blink(). */
