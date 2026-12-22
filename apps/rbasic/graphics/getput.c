@@ -52,9 +52,11 @@ int rbg_get(rbg_screen *s, rbg_coord from, rbg_coord to, uint8_t *buffer, size_t
 {
     const rbg_mode *m = s->mode;
     if(m == NULL) return RB_ERR_ILLEGAL_FUNCTION_CALL;
-    double lx, ly;
+    double lx1, ly1, lx2, ly2;
     int    x1, y1, x2, y2, ox, oy, sx, sy, err;
-    if((err = rbg_resolve(s, from, &lx, &ly, &x1, &y1)) || (err = rbg_resolve(s, to, &lx, &ly, &x2, &y2))) return err;
+    if((err = rbg_resolve(s, from, &lx1, &ly1, &x1, &y1)) ||
+       (err = rbg_resolve_second(s, lx1, ly1, x1, y1, to, &lx2, &ly2, &x2, &y2)))
+        return err;
     rbg_frame(s, &ox, &oy, &sx, &sy);
     x1 += ox;
     x2 += ox;

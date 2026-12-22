@@ -140,3 +140,42 @@ TEST(RbasicGraphicsStep, LineSecondStepInWindowAndView)
     ASSERT_EQ(LineSteps(&twelve.s, At(100, 100), Step(10, 10), 4), 0);
     ExpectCursor(&twelve.s, 110, 110, 110, 110);
 }
+
+TEST(RbasicGraphicsStep, GetSecondStepFromTheFirstPoint)
+{
+    uint8_t buffer[4096];
+
+    /* GET (100, 100)-STEP(10, 20): 11 by 21 pixels; GET STEP(10, 10)-STEP(5, 7) after PSET (5, 5): 6 by 8. */
+    Screen      scr(13);
+    rbg_screen *s = &scr.s;
+    rbg_pset(s, At(5, 5), true, 1, false);
+    ASSERT_EQ(rbg_get(s, At(100, 100), Step(10, 20), buffer, sizeof buffer), 0);
+    EXPECT_EQ(buffer[0] | buffer[1] << 8, 88);
+    EXPECT_EQ(buffer[2] | buffer[3] << 8, 21);
+    rbg_pset(s, At(5, 5), true, 1, false);
+    ASSERT_EQ(rbg_get(s, Step(10, 10), Step(5, 7), buffer, sizeof buffer), 0);
+    EXPECT_EQ(buffer[0] | buffer[1] << 8, 48);
+    EXPECT_EQ(buffer[2] | buffer[3] << 8, 8);
+
+    /* WINDOW SCREEN (0, 0)-(159, 99): GET (20, 20)-STEP(5, 6) is pixels 40 to 50 by 40 to 52. */
+    rbg_window(s, true, true, 0, 0, 159, 99);
+    rbg_pset(s, At(5, 5), true, 1, false);
+    ASSERT_EQ(rbg_get(s, At(20, 20), Step(5, 6), buffer, sizeof buffer), 0);
+    EXPECT_EQ(buffer[0] | buffer[1] << 8, 88);
+    EXPECT_EQ(buffer[2] | buffer[3] << 8, 13);
+
+    /* VIEW (10, 10)-(200, 150): GET (20, 20)-STEP(5, 6) in the view's pixels. */
+    rbg_window(s, false, false, 0, 0, 0, 0);
+    rbg_view(s, true, false, 10, 10, 200, 150, false, 0, false, 0);
+    rbg_pset(s, At(5, 5), true, 1, false);
+    ASSERT_EQ(rbg_get(s, At(20, 20), Step(5, 6), buffer, sizeof buffer), 0);
+    EXPECT_EQ(buffer[0] | buffer[1] << 8, 48);
+    EXPECT_EQ(buffer[2] | buffer[3] << 8, 7);
+
+    /* SCREEN 12, its width in pixels. */
+    Screen twelve(12);
+    rbg_pset(&twelve.s, At(5, 5), true, 1, false);
+    ASSERT_EQ(rbg_get(&twelve.s, At(100, 100), Step(10, 20), buffer, sizeof buffer), 0);
+    EXPECT_EQ(buffer[0] | buffer[1] << 8, 11);
+    EXPECT_EQ(buffer[2] | buffer[3] << 8, 21);
+}
