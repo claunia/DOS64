@@ -330,6 +330,7 @@ TEST(HdaCodec, Alcs1200aPlaysFromTheFirstDacToTheLineOutsAndHeadphones)
     ASSERT_TRUE(probe(fake, c));
     EXPECT_EQ(c.vendor, 0x10EC0B00u);
     EXPECT_EQ(c.afg, 1);
+    EXPECT_EQ(fake.get(fake.power, 0x01), 0);
     EXPECT_EQ(c.dac, 0x02);
 
     // Line outs (front, surround, centre and LFE), then the front headphones; 0x17 is not connected, 0x11 and 0x1E

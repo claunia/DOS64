@@ -42,6 +42,7 @@
 #define AFG               0x01
 #define DEVICE_HP         0x2  ///< The default configuration's headphones.
 #define PATH_MAX_LEN      6
+#define POWER_POLLS       10000
 
 uint32_t hda_verb(hda_codec *c, uint8_t nid, unsigned verb, uint8_t payload)
 { return c->verb(c->context, nid, (uint32_t)verb << 8 | payload); }
@@ -271,7 +272,17 @@ bool hda_codec_probe(hda_codec *c)
 
     if(!c->afg) return false;
 
+    // The function group wakes from D3, where a codec left by an operating system may be, before its widgets answer
+    // as they should: its actual state, in bits 7 to 4, says when it is in D0. A verb takes a frame of the link at
+    // least, 21 microseconds: some 200 ms at most.
     hda_verb(c, c->afg, HDA_SET_POWER, 0);
+
+    for(unsigned n = 0; n < POWER_POLLS; n++)
+    {
+        uint32_t state = hda_verb(c, c->afg, HDA_GET_POWER, 0);
+
+        if(state == 0xFFFFFFFFu || !(state & 0xF0)) break;
+    }
 
     uint32_t nodes = parameter(c, c->afg, HDA_P_SUBORDINATES);
 
