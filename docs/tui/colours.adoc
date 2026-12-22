@@ -17,7 +17,7 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 //
 // The guide's chapter on colours: attributes, the themes and each of their colours, MS-DOS 6's and the monochrome
-// one, a theme of a program's own, and drawing in a theme's colours.
+// one, a theme of a program's own, drawing in a theme's colours, and the colours of a program's syntax.
 
 == Colours
 
@@ -233,3 +233,44 @@ SYSINFO draws its pages this way: headings in `heading`, followed by a line in t
 values brighter, in `dialog_hotkey`, which is white on the same grey; and bars with `tui_gauge()` in `progress` and
 `progress_done`. The field to take is that of a part of the interface that looks like what is drawn, so that every
 theme, the monochrome one too, gives it a look that matches.
+
+=== Syntax Colours
+
+An editor that colours a program by its syntax, as EDIT and RBASIC do, takes the colours of the parts of a line from
+two tables, so that a program looks the same in every editor of DOS64. `tui_syntax_class` names the parts, and
+`tui_syntax_colours` and `tui_syntax_names` give each its colour on the editors' blue and the name their colour dialogs
+show:
+
+[cols="2,1,1,3"]
+|===
+|Class |Name |Attribute |What it colours
+
+|`TUI_SYNTAX_NAME` |Names |`0x17` |Names of variables and procedures, and any word of no other class
+|`TUI_SYNTAX_KEYWORD` |Keywords |`0x1F` |Statements and their clauses
+|`TUI_SYNTAX_TYPE` |Types |`0x13` |Types
+|`TUI_SYNTAX_FUNCTION` |Functions |`0x1B` |Built-in functions
+|`TUI_SYNTAX_OPERATOR` |Operators |`0x17` |Operators, symbols such as `+` and `<=` and words such as `MOD`
+|`TUI_SYNTAX_NUMBER` |Numbers |`0x1A` |Numbers
+|`TUI_SYNTAX_STRING` |Strings |`0x1E` |Strings, with their quotes
+|`TUI_SYNTAX_COMMENT` |Comments |`0x18` |Comments
+|`TUI_SYNTAX_DIRECTIVE` |Directives |`0x16` |C's preprocessor lines, BASIC's metacommands, an assembler's directives
+|`TUI_SYNTAX_LABEL` |Labels |`0x1D` |Labels and line numbers
+|`TUI_SYNTAX_ERROR` |Errors |`0x1C` |A line with a syntax error, in an editor that parses its lines
+|===
+
+Keywords are white, built-in functions light cyan, numbers light green, strings yellow, labels light magenta and a line
+in error light red. Names and operators keep the light grey of the text, so that the eye goes to the words of the
+language; comments are dark grey, dimmer than the text, and types and directives cyan and brown. The table is for
+colour screens: on a monochrome one an editor colours with white and light grey alone, or not at all.
+
+An editor that lets the user change the colours keeps them in its own settings, and starts from this table:
+
+[source,c]
+----
+uint8_t colours[TUI_SYNTAX_COUNT];
+
+memcpy(colours, tui_syntax_colours, sizeof(colours));
+
+for(int i = 0; i < TUI_SYNTAX_COUNT; i++)
+    items[i] = tui_syntax_names[i];
+----

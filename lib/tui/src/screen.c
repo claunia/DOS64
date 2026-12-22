@@ -72,6 +72,19 @@ const tui_theme tui_theme_mono = {.desktop              = 0x07,
                                   .tab_selected         = 0x0F,
                                   .heading              = 0x0F};
 
+// EDIT's and RBASIC's syntax (D329), on the blue of their text: what is read most is brightest.
+const uint8_t tui_syntax_colours[TUI_SYNTAX_COUNT] = {
+    [TUI_SYNTAX_NAME] = 0x17,     [TUI_SYNTAX_KEYWORD] = 0x1F,  [TUI_SYNTAX_TYPE] = 0x13,
+    [TUI_SYNTAX_FUNCTION] = 0x1B, [TUI_SYNTAX_OPERATOR] = 0x17, [TUI_SYNTAX_NUMBER] = 0x1A,
+    [TUI_SYNTAX_STRING] = 0x1E,   [TUI_SYNTAX_COMMENT] = 0x18,  [TUI_SYNTAX_DIRECTIVE] = 0x16,
+    [TUI_SYNTAX_LABEL] = 0x1D,    [TUI_SYNTAX_ERROR] = 0x1C};
+
+const char *const tui_syntax_names[TUI_SYNTAX_COUNT] = {
+    [TUI_SYNTAX_NAME] = "Names",         [TUI_SYNTAX_KEYWORD] = "Keywords",   [TUI_SYNTAX_TYPE] = "Types",
+    [TUI_SYNTAX_FUNCTION] = "Functions", [TUI_SYNTAX_OPERATOR] = "Operators", [TUI_SYNTAX_NUMBER] = "Numbers",
+    [TUI_SYNTAX_STRING] = "Strings",     [TUI_SYNTAX_COMMENT] = "Comments",   [TUI_SYNTAX_DIRECTIVE] = "Directives",
+    [TUI_SYNTAX_LABEL] = "Labels",       [TUI_SYNTAX_ERROR] = "Errors"};
+
 bool tui_open(tui_screen *screen, unsigned columns, unsigned rows, const tui_backend *backend, const tui_theme *theme)
 {
     memset(screen, 0, sizeof(*screen));

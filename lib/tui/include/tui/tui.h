@@ -152,6 +152,28 @@ extern "C"
     extern const tui_theme tui_theme_dos;
     extern const tui_theme tui_theme_mono;
 
+    /** The classes of a program's syntax that EDIT and RBASIC colour, each with its colour and its name (D329). */
+    typedef enum
+    {
+        TUI_SYNTAX_NAME,       ///< Names: variables, procedures, any word of no other class.
+        TUI_SYNTAX_KEYWORD,    ///< Keywords: statements and clauses.
+        TUI_SYNTAX_TYPE,       ///< Types.
+        TUI_SYNTAX_FUNCTION,   ///< Built-in functions.
+        TUI_SYNTAX_OPERATOR,   ///< Operators, symbols and words.
+        TUI_SYNTAX_NUMBER,     ///< Numbers.
+        TUI_SYNTAX_STRING,     ///< Strings.
+        TUI_SYNTAX_COMMENT,    ///< Comments.
+        TUI_SYNTAX_DIRECTIVE,  ///< Directives: C's preprocessor, BASIC's metacommands.
+        TUI_SYNTAX_LABEL,      ///< Labels and line numbers.
+        TUI_SYNTAX_ERROR,      ///< A line with a syntax error, in an editor that parses.
+        TUI_SYNTAX_COUNT
+    } tui_syntax_class;
+
+    /** Each class's default attribute, on QBasic's and EDIT's blue. */
+    extern const uint8_t     tui_syntax_colours[TUI_SYNTAX_COUNT];
+    /** Each class's name, as the editors' colour dialogs show it ("Keywords"). */
+    extern const char *const tui_syntax_names[TUI_SYNTAX_COUNT];
+
     typedef struct
     {
         int row, column, rows, columns;

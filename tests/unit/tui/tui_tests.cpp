@@ -1473,3 +1473,24 @@ TEST(TuiFixes, AFieldsEditingKeysComeBeforeTheDialogs)
     s.key('q');
     EXPECT_EQ(tui_dialog_run(&s.screen, &b.d), 7);
 }
+
+// EDIT's and RBASIC's syntax colours (D329): each class named, and read on the blue of their text.
+TEST(Tui, SyntaxColours)
+{
+    for(int i = 0; i < TUI_SYNTAX_COUNT; i++)
+    {
+        ASSERT_NE(tui_syntax_names[i], nullptr);
+        EXPECT_EQ(tui_syntax_colours[i] >> 4, 1) << tui_syntax_names[i];
+        EXPECT_NE(tui_syntax_colours[i] & 15, 1) << tui_syntax_names[i];
+    }
+
+    EXPECT_EQ(tui_syntax_colours[TUI_SYNTAX_KEYWORD], 0x1F);
+    EXPECT_EQ(tui_syntax_colours[TUI_SYNTAX_FUNCTION], 0x1B);
+    EXPECT_EQ(tui_syntax_colours[TUI_SYNTAX_NUMBER], 0x1A);
+    EXPECT_EQ(tui_syntax_colours[TUI_SYNTAX_STRING], 0x1E);
+    EXPECT_EQ(tui_syntax_colours[TUI_SYNTAX_LABEL], 0x1D);
+    EXPECT_EQ(tui_syntax_colours[TUI_SYNTAX_ERROR], 0x1C);
+    EXPECT_EQ(tui_syntax_colours[TUI_SYNTAX_NAME], tui_theme_dos.desktop);
+    EXPECT_EQ(tui_syntax_colours[TUI_SYNTAX_OPERATOR], tui_theme_dos.desktop);
+    EXPECT_STREQ(tui_syntax_names[TUI_SYNTAX_DIRECTIVE], "Directives");
+}
