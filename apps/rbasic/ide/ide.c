@@ -99,23 +99,12 @@ void ide_layout(ide *e)
         return;
     }
 
-    int view_rows = rows - 5;
-
-    e->immediate.top  = rows - 4;
-    e->immediate.rows = 3;
-
-    if(e->nviews == 1)
-    {
-        e->views[0].top  = 1;
-        e->views[0].rows = view_rows;
-    }
-    else
-    {
-        e->views[0].top  = 1;
-        e->views[0].rows = view_rows / 2;
-        e->views[1].top  = 1 + view_rows / 2;
-        e->views[1].rows = view_rows - view_rows / 2;
-    }
+    e->immediate.rows = e->wins.immediate + 1;
+    e->immediate.top  = rows - 1 - e->immediate.rows;
+    e->views[0].top   = 1;
+    e->views[0].rows  = e->wins.view[0] + 1;
+    e->views[1].top   = 1 + e->views[0].rows;
+    e->views[1].rows  = e->wins.view[1] + 1;
 }
 
 /** Keeps the cursor of window @p w in sight. */
@@ -336,7 +325,7 @@ static void draw_window(ide *e, ide_window *w)
     bool active = w == ide_window_active(e);
     char title[IDE_PATH + 64];
 
-    if(w->rows < 2) return;
+    if(w->rows < 1) return;
 
     if(w == &e->immediate)
         ide_draw_title(e, w, "Immediate", active, false, shown(e, e->options.normal));
@@ -583,6 +572,7 @@ static void split(ide *e)
         if(e->active == 1) e->views[0] = e->views[1];
 
         e->nviews = 1;
+        rbe_layout_split(&e->wins, false);
 
         if(e->active == 1) e->active = 0;
 
@@ -592,7 +582,8 @@ static void split(ide *e)
     rbe_commit(&e->views[0].view);
     e->views[1] = e->views[0];
     e->nviews   = 2;
-    e->zoomed   = false;
+    rbe_layout_split(&e->wins, true);
+    e->zoomed = false;
 }
 
 /** Ctrl+Q's second key, as WordStar's. */
@@ -1327,6 +1318,14 @@ static bool shortcut(ide *e, const tui_event *ev)
         case TUI_KEY_F1 + 5:
             window_next(e, shift ? -1 : 1);
             return true;
+        case '+':
+        case '-':
+            // Alt+Plus and Alt+Minus: the active window a row taller or shorter, as QBasic's.
+            if(!(ev->modifiers & TUI_MOD_ALT) || e->zoomed || e->help_open) return false;
+
+            rbe_layout_grow(&e->wins, e->active, ev->key == '+' ? 1 : -1);
+            ide_layout(e);
+            return true;
         case TUI_KEY_F1 + 7:
             if(shift || ctrl) return false;
             ide_step(e, false);
@@ -1518,6 +1517,7 @@ int ide_main(const ide_args *args)
     }
 
     e.nviews = 1;
+    rbe_layout_init(&e.wins, (int)e.screen.rows);
     rbe_view_init(&e.views[0].view, &e.doc, e.doc.prog->procs[0]);
     rbe_view_init(&e.immediate.view, &e.immediate_doc, e.immediate_doc.prog->procs[0]);
     rbe_view_init(&e.help_window.view, &e.immediate_doc, e.immediate_doc.prog->procs[0]);

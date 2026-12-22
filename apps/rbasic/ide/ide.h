@@ -40,6 +40,7 @@
 #include "edit/debug.h"
 #include "edit/edit.h"
 #include "edit/helpview.h"
+#include "edit/layout.h"
 #include "edit/options.h"
 #include "interp/interp.h"
 
@@ -96,6 +97,7 @@ typedef struct ide
     rbe_doc    immediate_doc;
     int        active;  ///< 0 or 1, a View window; 2, the Immediate window; 3, the help window.
     bool       zoomed;
+    rbe_layout wins;  ///< The windows' rows, which Split, Alt+Plus and Alt+Minus change.
 
     /* The help window (D336): above the others while it is open. */
     rbh_file  *help_file;  ///< RBASIC.HLP, read the first time the help is asked for.
