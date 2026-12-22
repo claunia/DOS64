@@ -1577,9 +1577,9 @@ from the MS-DOS 6.22 reference media; QBasic's code is never used.
 
 ### Language
 
-- [ ] Lexer and parser for QBasic 1.1's language: line numbers and labels, keywords, type suffixes (`%`, `&`, `!`, `#`,
+- [x] Lexer and parser for QBasic 1.1's language: line numbers and labels, keywords, type suffixes (`%`, `&`, `!`, `#`,
       `$`), `DEFINT` and the other `DEFtype` statements, constants, and every statement and function; syntax errors with
-      QBasic's messages; unit tested
+      QBasic's messages; unit tested (D320)
 - [ ] Values and variables: INTEGER, LONG, SINGLE, DOUBLE, variable and fixed-length STRING, user types with `TYPE`,
       `DIM` and `REDIM` with bounds, `$STATIC` and `$DYNAMIC` arrays, `ERASE`, `SHARED`, `STATIC` and `COMMON`;
       QBasic's rules for numeric conversion, overflow and rounding; unit tested
