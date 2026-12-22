@@ -345,6 +345,7 @@ TEST(HdaCodec, Alcs1200aPlaysFromTheFirstDacToTheLineOutsAndHeadphones)
     EXPECT_EQ(fake.amp(0x0C, false, 0, true), 0x00);
     EXPECT_EQ(fake.amp(0x02, true), 0x57);
     EXPECT_EQ(fake.amp(0x14, true), 0x00);
+    EXPECT_EQ(fake.get(fake.pin_control, 0x14), 0x40);  // A line out, without the headphone amplifier.
     EXPECT_EQ(fake.get(fake.eapd, 0x14), 0x02);
     EXPECT_EQ(fake.get(fake.power, 0x14), 0);
     EXPECT_EQ(fake.get(fake.power, 0x02), 0);
@@ -353,7 +354,7 @@ TEST(HdaCodec, Alcs1200aPlaysFromTheFirstDacToTheLineOutsAndHeadphones)
     EXPECT_EQ(fake.get(fake.select, 0x1B), 0);
     EXPECT_EQ(fake.amp(0x1B, true), 0x00);
     EXPECT_EQ(fake.get(fake.eapd, 0x1B), 0x02);
-    EXPECT_EQ(fake.get(fake.pin_control, 0x1B) & 0xC0, 0xC0);
+    EXPECT_EQ(fake.get(fake.pin_control, 0x1B), 0xC0);
 
     // The surround and centre outputs have mixers of other DACs only, and the analog loopback mixer
     // 0x0B, whose inputs are the jacks, is no way to DAC 0x02 through the microphone 0x18: they are left alone.

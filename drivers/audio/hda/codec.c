@@ -40,6 +40,7 @@
 #define PIN_CAPS_INPUT    0x020u
 #define PIN_CAPS_EAPD     0x10000u
 #define AFG               0x01
+#define DEVICE_HP         0x2  ///< The default configuration's headphones.
 #define PATH_MAX_LEN      6
 
 uint32_t hda_verb(hda_codec *c, uint8_t nid, unsigned verb, uint8_t payload)
@@ -154,10 +155,12 @@ static void set_path(hda_codec *c, const uint8_t *path, unsigned length)
         }
     }
 
-    // The pin plays, into headphones too when it can drive them, with its external amplifier on.
-    uint32_t pin_caps = parameter(c, path[0], HDA_P_PIN_CAPS);
+    // The pin plays, with its headphone amplifier when the default configuration calls it headphones, as a line
+    // out's jack is not meant to drive them, and with its external amplifier on.
+    uint32_t pin_caps   = parameter(c, path[0], HDA_P_PIN_CAPS);
+    bool     headphones = ((hda_verb(c, path[0], HDA_GET_PIN_CONFIG, 0) >> 20) & 0xF) == DEVICE_HP;
 
-    hda_verb(c, path[0], HDA_SET_PIN_CONTROL, (uint8_t)(0x40 | (pin_caps & PIN_CAPS_HP ? 0x80 : 0)));
+    hda_verb(c, path[0], HDA_SET_PIN_CONTROL, (uint8_t)(0x40 | (headphones && (pin_caps & PIN_CAPS_HP) ? 0x80 : 0)));
 
     if(pin_caps & PIN_CAPS_EAPD) hda_verb(c, path[0], HDA_SET_EAPD, 0x02);
 }
