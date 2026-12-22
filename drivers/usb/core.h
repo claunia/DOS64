@@ -308,6 +308,9 @@ bool usb_hid_probe(usb_device *device, const usb_interface *interface);
 bool usb_tablet_probe(usb_device *device, const usb_interface *interface, const usb_endpoint *in);
 bool usb_storage_probe(usb_device *device, const usb_interface *interface);
 
+/** Takes a Bluetooth controller's interfaces (E0h/01h/01h), for the kernel's Bluetooth layer (D358). */
+bool usb_bluetooth_probe(usb_device *device, const usb_interface *interface);
+
 /** Joysticks and gamepads (D349): a HID interface whose report descriptor has one, and Xbox controllers. */
 bool usb_hid_joystick_probe(usb_device *device, const usb_interface *interface, const usb_endpoint *in);
 bool usb_xbox_probe(usb_device *device, const usb_interface *interface);

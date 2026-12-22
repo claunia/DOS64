@@ -22,7 +22,7 @@
 target_include_directories(kernel PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_sources(kernel PRIVATE bluetooth/bluetooth.c bluetooth/devices.c bluetooth/hci.c
     storage/ahci.c storage/ahci_port.c storage/fdc.c storage/nvme.c
-    usb/ehci.c usb/gamepad.c usb/hid.c usb/hub.c usb/iso.c usb/loadable.c usb/ohci.c usb/quirks.c
+    usb/bluetooth.c usb/ehci.c usb/gamepad.c usb/hid.c usb/hub.c usb/iso.c usb/loadable.c usb/ohci.c usb/quirks.c
     usb/storage.c usb/tablet.c usb/uas.c usb/uas_iu.c usb/uhci.c usb/usb.c usb/xboxpad.c usb/xhci.c)
 target_link_libraries(kernel PRIVATE dos64_usb)
 
