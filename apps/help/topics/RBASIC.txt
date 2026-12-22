@@ -1,0 +1,44 @@
+.topic RBASIC
+.title RBASIC
+Starts Claunia's Rapid BASIC, which runs programs written for QBasic 1.1 and
+will compile them to programs of their own.
+
+RBASIC [/B] [/EDITOR] [/G] [/H] [/MBF] [/NOHI] [[/RUN] [drive:][path]filename]
+
+  /B        Uses a monochrome screen.
+  /EDITOR   Starts EDIT, the DOS64 Editor, instead. /ED is the same.
+  /G        Accepted, for CGA screens; it changes nothing.
+  /H        Shows the most lines the screen can.
+  /MBF      Makes MKS$, MKD$, CVS and CVD use Microsoft's binary format.
+  /NOHI     For screens without high intensity.
+  /RUN      Runs the program at once.
+  filename  The program, .BAS when it has no extension.
+.page Notes
+RBASIC's editor and debugger are not there yet: RBASIC runs the program it is
+given, with or without /RUN, and says so when it is given none.
+
+The program's screen starts with what the screen showed, as QBasic's did.
+When the program ends with END, STOP or its last line, RBASIC writes "Press
+any key to continue" on the last row and waits for a key; SYSTEM ends it at
+once. Ctrl+Break stops it. A text screen stays as the program left it; after
+a graphics mode, the screen DOS64 had comes back.
+
+A program RBASIC cannot run, or that fails while it runs, ends it with
+QBasic's message for the error, where it is (the line, counted from the top
+of the program or of its SUB or FUNCTION, and the procedure's name), and that
+line as RBASIC lists it.
+
+The statements of files, graphics and sound, and some others, are not yet
+joined to the interpreter: a program that uses them stops with "Advanced
+feature unavailable".
+
+RBASIC returns exit code 0 when the program ran, and 1 when it could not be
+loaded or run, or failed.
+
+Related: <EDIT>
+.page Examples
+  RBASIC /RUN GAME
+    Runs GAME.BAS.
+
+  RBASIC /EDITOR NOTES.TXT
+    Edits NOTES.TXT with EDIT.
