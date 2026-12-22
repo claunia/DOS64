@@ -3417,6 +3417,17 @@ static void narrow_station(iwx_softc *sc)
     iwx_bss_narrow(&sc->bss, sc->chan.mhz);
     sc->width_told = true;
 
+    // The station and the rate scaling narrowed before the PHY context, as mac80211 narrows a station's bandwidth
+    // before its channel: the AX210's firmware asserted (20101A28) at a PHY context of 20 MHz under a station of 40.
+    iwx_command c;
+    int         version = iwx_lookup_cmd_ver(&sc->fw, IWX_DATA_PATH_GROUP, IWX_TLC_MNG_CONFIG_CMD);
+
+    iwx_build_ap_station(&c, sc->bss.bssid, true, &sc->bss, &sc->ht);
+    send_add_sta(sc, &c, "ADD_STA narrowing the access point");
+
+    if(sc->rate_scaling && iwx_build_tlc(&c, version, &sc->bss, &sc->ht, &sc->vht, &sc->he))
+        send_logged(sc, &c, "TLC_MNG_CONFIG narrowing the rates");
+
     int r = configure_link(sc);
 
     trace(sc, "station: from %u MHz to 20 MHz at 2.4 GHz, %u frames stuck flushed%s; 20 MHz there from now on", width,
