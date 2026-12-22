@@ -1,0 +1,876 @@
+.topic PRINT, LPRINT, ?
+.title PRINT, LPRINT Statements
+.kind statement
+.group Text screen
+.group Files
+.group Devices
+.summary
+PRINT writes numbers and text on the screen, PRINT # writes them to a file, and LPRINT sends them to the printer.
+.syntax
+PRINT [expressionlist] [{; | ,}]
+PRINT #filenumber, [expressionlist] [{; | ,}]
+LPRINT [expressionlist] [{; | ,}]
+.args
+expressionlist :: The numbers and strings to write, each followed by a semicolon, a comma or nothing. `TAB(n)` and
+  `SPC(n)` may be among them.
+filenumber :: The number a file was opened with by {OPEN}, for output, appending or random access.
+.description
+PRINT writes its items one after the other at the cursor, in the colour that {COLOR} set, and moves the cursor past
+them. A string is written as it is. A number is written with a blank before it, or a minus sign when it is negative,
+and a blank after it: `PRINT 5` writes ` 5 `. Numbers have at most 7 significant digits as SINGLE values and 16 as
+DOUBLE ones, and very large or very small ones take the exponent form, as {STR$} makes them.
+
+What separates the items says where the next one goes:
+
+- A semicolon writes the next item right after the one before. Two items with nothing between them are written in
+  the same way.
+- A comma moves the cursor to the start of the next zone of 14 columns, at column 15, 29, 43, 57 or 71 in 80
+  columns. When no whole zone is left on the line, the next item starts the next line.
+- A PRINT ends the line after its last item, unless that item is followed by a semicolon or a comma, or is a
+  {TAB} or a {SPC}. Then the next PRINT goes on from where this one stopped. PRINT alone writes an empty line.
+
+An item that does not fit in what is left of the line starts the next line, unless the cursor is in the first
+column; an item wider than the screen goes on over as many lines as it needs. A character written in the last column
+leaves the cursor after it, and the next character starts the next line: a line that fills the width exactly takes
+one line, not two. Below the last row of the text view, which {VIEW PRINT} sets, the view scrolls up.
+
+Control characters in strings do what they did on QBasic's screen: `CHR$(7)` beeps, `CHR$(9)` writes blanks up to
+the column after the next multiple of 8, `CHR$(10)` and `CHR$(13)` start a new line, `CHR$(11)` goes to the first
+row of the view, `CHR$(12)` clears the view as {CLS} does, and `CHR$(28)` to `CHR$(31)` move the cursor right, left,
+up and down. Every other character is written as the symbol of its code, `CHR$(0)` as a blank.
+
+You can type `?` for PRINT: the editor lists it as `PRINT`.
+
+PRINT # writes to a file the same characters that PRINT shows, ended by a carriage return and a line feed where
+PRINT starts a new line, and with the same zones. A file has no width until `WIDTH #` gives it one; then an item
+that does not fit on the line starts a new one, as on the screen. Read the file back with {LINE INPUT} #, or with
+{INPUT} # when its items are separated by commas, which {WRITE} # does for you. PRINT # on a file opened for random
+access writes into its record, which {PUT} then stores.
+
+LPRINT sends the same text to the printer on LPT1:, whose width is 80 columns unless {WIDTH} LPRINT changes it.
+{LPOS} tells where the printer's head is.
+.errors
+6 A SINGLE number printed is beyond the range of SINGLE values, or the number given to `TAB` or `SPC` is not from
+  -32768 to 32767.
+52 PRINT # names a file number that is not open.
+54 PRINT # names a file opened for input.
+24 The printer does not answer in time (LPRINT).
+25 The printer reports a fault (LPRINT).
+68 There is no printer (LPRINT).
+.example
+PRINT "Fruit", "Boxes"
+PRINT "Apples", 34
+PRINT "Pears", 7
+PRINT
+PRINT "In all:"; 34 + 7; "boxes";
+PRINT ", of which"; -1 + 2; "is open"
+.output
+Fruit         Boxes
+Apples         34
+Pears          7
+
+In all: 41 boxes, of which 1 is open
+.example
+OPEN "LIST.TXT" FOR OUTPUT AS #1
+PRINT #1, "Apples"; 12
+PRINT #1, "Pears", 7
+CLOSE #1
+OPEN "LIST.TXT" FOR INPUT AS #1
+DO UNTIL EOF(1)
+    LINE INPUT #1, l$
+    PRINT "["; l$; "]"
+LOOP
+CLOSE #1
+.output
+[Apples 12 ]
+[Pears          7 ]
+.see PRINT USING, WRITE, LOCATE, COLOR, TAB, SPC, WIDTH, OPEN, LPOS
+
+.topic PRINT USING, LPRINT USING, USING
+.title PRINT USING, LPRINT USING Statements
+.kind statement
+.group Text screen
+.group Files
+.group Devices
+.summary
+PRINT USING writes numbers and strings in the shape a format string gives them: so many digits, a decimal point, a
+sign, a dollar sign, commas between thousands.
+.syntax
+PRINT [#filenumber,] USING format$; expressionlist [{; | ,}]
+LPRINT USING format$; expressionlist [{; | ,}]
+.args
+format$ :: A string of fields, one for each item, and text to write between them.
+expressionlist :: The numbers and strings to write, separated by semicolons or commas, which both only separate
+  them here.
+filenumber :: The number of a file opened for output, appending or random access, to write to instead of the
+  screen.
+.description
+PRINT USING writes the text of `format$` up to its first field, then the first item in the shape of that field, then
+the text up to the next field and the next item, and so on. When the items outnumber the fields, the format starts
+again from its beginning; when the items end first, the text that follows the last field used is written up to the
+next field. A number goes in a number field and a string in a string field.
+
+The line ends as PRINT ends it: a semicolon or a comma after the last item keeps the cursor after it. The items take
+no zones and no blanks of their own: the format gives every character.
+
+.heading String fields
+- `!` writes the string's first character, or a blank for an empty string.
+- `&` writes the whole string.
+- `\  \`, two backslashes with blanks between them, writes as many characters of the string as the field is wide,
+  backslashes included, and blanks after a shorter string. The narrowest field, `\\`, is two characters wide.
+
+.heading Number fields
+- `#` is a digit. The number is aligned on the right of the digits before the point, with blanks in front.
+- `.` is the decimal point. The number is rounded to as many decimals as there are `#` after it, halves away from
+  zero.
+- `,` among the `#` before the point writes a comma between each three digits on the left of the point. It counts as
+  one more digit place.
+- `+` at the start or the end of the field writes the number's sign there, `+` or `-`.
+- `-` at the end of the field writes a minus sign after a negative number, and a blank after any other.
+- `**` at the start fills the blanks in front of the number with asterisks. The two count as two more digit places.
+- `$$` at the start writes a dollar sign right before the number. The two count as one more digit place.
+- `**$` at the start does both: asterisks in front, then the dollar sign.
+- `^^^^` after the digits writes the number in the exponent form, `E+nn`, or `D+nn` for a DOUBLE number; `^^^^^`
+  gives the exponent three digits.
+
+Without a `+` or a `-` in the field, a negative number takes one of the places before the point for its minus sign.
+A number too wide for its field is written whole, with a `%` before it; one more than four characters wider than the
+field is written in the exponent form after the `%`.
+
+.heading Other characters
+An underscore writes the character after it as it is, so that `_#` writes `#`, `_&` writes `&` and `__` writes `_`.
+Every other character of the format is written as it is.
+.errors
+5 The format is an empty string, or it has no field and there are items to write.
+13 A number is given to a string field, or a string to a number field.
+52 PRINT # USING names a file number that is not open.
+54 PRINT # USING names a file opened for input.
+.example
+PRINT USING "###.##"; 3.14159; 42; -7.5
+PRINT USING "Item: \        \ Price: $$#,###.##"; "Keyboard"; 1249.5
+PRINT USING "**#####"; 42
+PRINT USING "+##.#   ##.#-"; 3.25; -3.25
+PRINT USING "##.##^^^^"; 123456
+PRINT USING "! is for &"; "Apple"; "Apple"
+PRINT USING "##"; 123
+PRINT USING "Ticket _###"; 7
+.output
+  3.14 42.00 -7.50
+Item: Keyboard   Price:  $1,249.50
+*****42
+ +3.3    3.3-
+ 1.23E+05
+A is for Apple
+%123
+Ticket # 7
+.example
+DATA "Rent", 650, "Food", 312.4, "Books", 28.75
+total = 0
+FOR i = 1 TO 3
+    READ what$, amount
+    PRINT USING "\        \ #,###.##"; what$; amount
+    total = total + amount
+NEXT
+PRINT USING "Total      #,###.##"; total
+.output
+Rent         650.00
+Food         312.40
+Books         28.75
+Total        991.15
+.see PRINT, WRITE, STR$, LPOS
+
+.topic WRITE
+.title WRITE Statement
+.kind statement
+.group Text screen
+.group Files
+.summary
+WRITE writes numbers and strings separated by commas, with the strings in quotation marks, so that {INPUT} # can read
+them back.
+.syntax
+WRITE [expressionlist]
+WRITE #filenumber, [expressionlist]
+.args
+expressionlist :: The numbers and strings to write, separated by commas or semicolons.
+filenumber :: The number of a file opened for output, appending or random access.
+.description
+WRITE writes its items on one line with a comma between each two, and ends the line. A string is written between
+quotation marks, as it is; a number as {PRINT} writes it but without the blank before it and the one after it.
+WRITE alone writes an empty line.
+
+WRITE # writes the same line to a file, ended by a carriage return and a line feed. Read back with INPUT #, each
+item becomes one variable again: the quotation marks keep a string's commas and blanks in it. A string that holds a
+quotation mark itself cannot be read back whole.
+.errors
+52 WRITE # names a file number that is not open.
+54 WRITE # names a file opened for input.
+.example
+WRITE "Ann", 34, 1.5, -2
+WRITE
+WRITE "Done"
+.output
+"Ann",34,1.5,-2
+
+"Done"
+.example
+OPEN "PEOPLE.TXT" FOR OUTPUT AS #1
+WRITE #1, "Lee, Kim", 29
+WRITE #1, "Ruiz", 41
+CLOSE #1
+OPEN "PEOPLE.TXT" FOR INPUT AS #1
+DO UNTIL EOF(1)
+    INPUT #1, n$, age
+    PRINT n$; " is"; age
+LOOP
+CLOSE #1
+.output
+Lee, Kim is 29
+Ruiz is 41
+.see PRINT, INPUT, OPEN
+
+.topic INPUT
+.title INPUT Statement
+.kind statement
+.group Keyboard
+.group Files
+.summary
+INPUT reads values typed at the keyboard into variables, and INPUT # reads them from a file.
+.syntax
+INPUT [;] ["prompt"{; | ,}] variablelist
+INPUT #filenumber, variablelist
+.args
+prompt :: A string constant to show before the input. Followed by a semicolon, it is shown with a question mark and
+  a blank after it; followed by a comma, it is shown alone.
+variablelist :: One or more variables, separated by commas, of any type: simple variables, array elements or elements
+  of a record.
+filenumber :: The number of a file opened for input or random access.
+.description
+INPUT shows the prompt, then `? ` when the prompt is followed by a semicolon or when there is none, and lets you type
+a line. The line is edited as in QBasic: the cursor keys, Home and End move the cursor, Ctrl+Left and Ctrl+Right move
+it by words, Backspace and Del delete, Ctrl+End deletes to the end of the line, Esc empties the line, Ins switches
+between overwriting and inserting, Tab writes blanks up to the next multiple of 8 characters, and a function key that
+{KEY} gave a text types that text. Enter ends the line.
+
+The line must hold one value for each variable, separated by commas. A number may be written as a program writes it
+(`-12`, `1.5E3`, `&HFF`), and an empty item is 0. A string is everything between two commas without the blanks around
+it, or a text in quotation marks, which may hold commas. When the line does not fit the variables, because it holds
+too many items or too few, or a word where a number goes, INPUT writes "Redo from start" on a new line ("Overflow"
+before it when a number is too large for its variable) and asks for the whole line again. The variables only change
+once a good line was typed.
+
+After the line, the cursor goes to the next line, unless a semicolon follows INPUT: then it stays after what was
+typed, and a {PRINT} goes on there.
+
+INPUT # reads items from a file: a number up to a blank, a comma or the end of a line, as {VAL} reads it; a string
+up to a comma or the end of a line, the blanks around it taken off, or between quotation marks, which may then hold
+commas and line ends. {WRITE} # writes items in that form. Reading past the end of the file is an error, which
+{EOF} lets you avoid.
+.errors
+52 INPUT # names a file number that is not open.
+62 INPUT # reads past the end of the file, or from a file opened for output or appending.
+.example
+INPUT "Your name"; n$
+INPUT "Width and height: ", w, h
+PRINT n$; "'s rectangle has an area of"; w * h
+.input
+Sam
+3, 4
+.output
+Your name? Sam
+Width and height: 3, 4
+Sam's rectangle has an area of 12
+.example
+INPUT "How many"; n%
+PRINT "Twice that is"; n% * 2
+.input
+lots
+12
+.output
+How many? lots
+Redo from start
+How many? 12
+Twice that is 24
+.see LINE INPUT, INKEY$, INPUT$, PRINT, WRITE, OPEN, EOF
+
+.topic LINE INPUT
+.title LINE INPUT Statement
+.kind statement
+.group Keyboard
+.group Files
+.summary
+LINE INPUT reads a whole line, commas and quotation marks included, into a string variable, from the keyboard or
+from a file.
+.syntax
+LINE INPUT [;] ["prompt";] stringvariable
+LINE INPUT #filenumber, stringvariable
+.args
+prompt :: A string constant shown before the input. No question mark is added to it.
+stringvariable :: A variable-length or fixed-length string variable, array element or record element.
+filenumber :: The number of a file opened for input or random access.
+.description
+LINE INPUT shows the prompt and lets you type a line, which you edit with the same keys as for {INPUT}. Everything
+typed goes into the variable as it is: commas, quotation marks and blanks at either end are kept. After Enter the
+cursor goes to the next line, unless a semicolon follows LINE INPUT, which keeps it after what was typed.
+
+LINE INPUT # reads the characters of a file up to the next carriage return, which ends the line, and skips a line
+feed that follows it, so that it reads the lines that {PRINT} # writes.
+.errors
+52 LINE INPUT # names a file number that is not open.
+62 LINE INPUT # reads past the end of the file, or from a file opened for output or appending.
+.example
+LINE INPUT "Say something: "; s$
+PRINT "You said ["; s$; "], in"; LEN(s$); "characters"
+.input
+Hello, "world"
+.output
+Say something: Hello, "world"
+You said [Hello, "world"], in 14 characters
+.see INPUT, INPUT$, INKEY$, OPEN, EOF
+
+.topic INKEY$
+.title INKEY$ Function
+.kind function
+.group Keyboard
+.summary
+INKEY$ gives the next key that was typed, without waiting for one.
+.syntax
+INKEY$
+.description
+INKEY$ takes the oldest key waiting in the keyboard's buffer and gives it, or gives an empty string at once when no
+key waits. Nothing is shown on the screen.
+
+A key that types a character gives that character, one byte. Enter gives `CHR$(13)`, Esc `CHR$(27)`, Backspace
+`CHR$(8)` and Tab `CHR$(9)`. The keys that type no character, such as the function keys, the cursor keys and Alt with
+a letter, give two bytes: `CHR$(0)` and the key's scan code, listed in {Keyboard Scan Codes|SCAN CODES}. A function
+key that {KEY} gave a text gives that text instead, one character each time.
+
+Keys that {ON KEY} traps are taken by the trap and never reach INKEY$.
+.returns
+A string of no, one or two bytes.
+.example
+PRINT "Type some letters; Enter ends."
+DO
+    k$ = INKEY$
+    IF k$ = CHR$(13) THEN EXIT DO
+    IF k$ <> "" THEN PRINT "You pressed "; k$; ", code"; ASC(k$)
+LOOP
+PRINT "Bye"
+.input
+ab
+.output
+Type some letters; Enter ends.
+You pressed a, code 97
+You pressed b, code 98
+Bye
+.example
+PRINT "Press Up or Down; Enter ends."
+DO
+    k$ = INKEY$
+    SELECT CASE k$
+        CASE ""
+        CASE CHR$(0) + "H": PRINT "Up"
+        CASE CHR$(0) + "P": PRINT "Down"
+        CASE CHR$(13): EXIT DO
+        CASE ELSE: PRINT "Not an arrow key: "; k$
+    END SELECT
+LOOP
+.input
+x
+.output
+Press Up or Down; Enter ends.
+Not an arrow key: x
+.see INPUT$, INPUT, LINE INPUT, SLEEP, KEY, ON KEY, SCAN CODES
+
+.topic INPUT$
+.title INPUT$ Function
+.kind function
+.group Keyboard
+.group Files
+.summary
+INPUT$ reads a number of characters from the keyboard, waiting for them and without showing them, or from a file.
+.syntax
+INPUT$(n [, [#]filenumber])
+.args
+n :: How many characters to read, from 1 to 32767.
+filenumber :: The number of a file opened for input, binary or random access. Without it, INPUT$ reads the keyboard.
+.description
+From the keyboard, INPUT$ waits until n characters were typed and gives them all, without showing them. Every key
+counts as typed, Enter and Esc too: Enter gives `CHR$(13)`. A key that types no character, such as a cursor key,
+gives two bytes, `CHR$(0)` and its scan code, as {INKEY$} gives them.
+
+From a file, INPUT$ gives the next n bytes as they are, line ends and all, and moves the position past them.
+.returns
+A string of n characters.
+.errors
+5 n is less than 1 or more than 32767.
+52 The file number is not open.
+62 The file has fewer than n bytes left, or is open for output or appending.
+.example
+PRINT "Type three letters: ";
+a$ = INPUT$(3)
+PRINT UCASE$(a$)
+.input
+abc
+.output
+Type three letters: ABC
+.example
+OPEN "CODE.TXT" FOR OUTPUT AS #1
+PRINT #1, "ABCDEFGH"
+CLOSE #1
+OPEN "CODE.TXT" FOR INPUT AS #1
+PRINT INPUT$(3, #1); "-"; INPUT$(3, 1)
+CLOSE #1
+.output
+ABC-DEF
+.see INKEY$, INPUT, LINE INPUT, OPEN
+
+.topic LOCATE
+.title LOCATE Statement
+.kind statement
+.group Text screen
+.summary
+LOCATE moves the cursor to a row and a column of the screen, and shows or hides it.
+.syntax
+LOCATE [row] [, [column] [, [cursor] [, [start] [, stop]]]]
+.args
+row :: The row, from the first to the last of the text view that {VIEW PRINT} sets. The screen's last row is allowed
+  too while the function keys' line is off.
+column :: The column, from 1 to the width of the screen, 40 or 80.
+cursor :: 1 shows the cursor while the program runs, 0 hides it.
+start :: The first scan line of the cursor's shape, from 0 to 31.
+stop :: The last scan line of the cursor's shape, from 0 to 31.
+.description
+LOCATE puts the cursor where the next {PRINT} writes. A part left out keeps its value: `LOCATE 5` goes to row 5 in
+the same column, `LOCATE , 20` to column 20 of the same row. The cursor is hidden while a program runs, except while
+{INPUT} or {LINE INPUT} reads a line, unless `LOCATE , , 1` shows it.
+
+The cursor is a block of scan lines in its cell, numbered from the top; `start` and `stop` choose them.
+.errors
+5 A row is outside the text view, or a column outside the screen, or cursor is not 0 or 1, or start or stop is not
+  from 0 to 31.
+.example
+CLS
+LOCATE 3, 10: PRINT "Row 3, column 10"
+LOCATE 5: PRINT "Row 5"
+LOCATE , 20: PRINT "Row 6, column 20"
+LOCATE 1, 1: PRINT "Top";
+.output
+Top
+
+         Row 3, column 10
+
+Row 5
+                   Row 6, column 20
+.see CSRLIN, POS, PRINT, VIEW PRINT, WIDTH
+
+.topic CSRLIN
+.title CSRLIN Function
+.kind function
+.group Text screen
+.summary
+CSRLIN gives the row the cursor is on.
+.syntax
+CSRLIN
+.description
+The row is counted from 1 at the top of the screen. After a character was written in the last column, the cursor is
+past it, and CSRLIN gives the row where the next character will be written.
+
+Save CSRLIN and {POS} before writing elsewhere with {LOCATE}, to come back afterwards.
+.returns
+An INTEGER, from 1 to the number of rows of the screen.
+.example
+PRINT "Hello";
+r = CSRLIN: c = POS(0)
+PRINT
+PRINT "The cursor was at row"; r; "and column"; c
+.output
+Hello
+The cursor was at row 1 and column 6
+.see POS, LOCATE
+
+.topic POS
+.title POS Function
+.kind function
+.group Text screen
+.summary
+POS gives the column the cursor is in.
+.syntax
+POS(n)
+.args
+n :: Any number. It is not used.
+.description
+The column is counted from 1 at the left. After a character was written in the last column, the cursor is past it,
+and POS gives 1, the column where the next character will be written on the next line.
+.returns
+An INTEGER, from 1 to the width of the screen.
+.example
+PRINT "abc";
+PRINT POS(0)
+.output
+abc 4
+.see CSRLIN, LOCATE, LPOS, TAB
+
+.topic COLOR
+.title COLOR Statement
+.kind statement
+.group Text screen
+.group Graphics
+.summary
+COLOR chooses the colours that text, and in the graphics modes drawing, are made in.
+.syntax
+COLOR [foreground] [, [background] [, border]]       (SCREEN 0)
+COLOR [background] [, palette]                       (SCREEN 1)
+COLOR [foreground] [, background]                    (SCREEN 7 to 10)
+COLOR [foreground]                                   (SCREEN 12 and 13)
+.args
+foreground :: The colour of the characters, and in the graphics modes the colour that drawing uses when it is given
+  none.
+background :: The colour behind the characters, or in the graphics modes the colour of the whole background.
+border :: The colour of the screen's border, from 0 to 15.
+palette :: In SCREEN 1: an even number for the palette of green, red and brown, an odd one for cyan, magenta and
+  white.
+.description
+In SCREEN 0, the text mode, the foreground is a colour from 0 to 15, or from 16 to 31 for the same colours
+blinking, and the background a colour from 0 to 7; 8 to 15 are taken as 0 to 7. The colours are those of the table
+below. COLOR changes the colour of what is written from then on, not what is on the screen already; {CLS} clears the
+screen in the background colour. A program starts with `COLOR 7, 0`, grey on black. COLOR needs at least one
+argument.
+.table
+Number | Colour | Number | Colour
+0 | Black | 8 | Grey
+1 | Blue | 9 | Light blue
+2 | Green | 10 | Light green
+3 | Cyan | 11 | Light cyan
+4 | Red | 12 | Light red
+5 | Magenta | 13 | Light magenta
+6 | Brown | 14 | Yellow
+7 | White | 15 | Bright white
+.end
+
+In the graphics modes the numbers are attributes, which {PALETTE} maps to colours:
+
+- SCREEN 1: the first number is the background's colour, from 0 to 15, and the second chooses the palette of
+  attributes 1 to 3. The text is always in attribute 3.
+- SCREEN 2 and 11 have no COLOR: their two colours are fixed.
+- SCREEN 7 and 8: a foreground attribute from 0 to 15, a background colour from 0 to 15.
+- SCREEN 9: a foreground attribute from 0 to 15, a background colour from 0 to 63.
+- SCREEN 10: a foreground attribute from 0 to 3, a background colour from 0 to 8.
+- SCREEN 12 and 13: a foreground attribute only, from 0 to 15 or to 255. The background is attribute 0, which
+  {PALETTE} 0 changes.
+
+The background colour changes at once, for the whole screen, in the graphics modes.
+.errors
+5 A number is out of the range of the screen mode, a background is given in SCREEN 12 or 13, COLOR is used in
+  SCREEN 2 or 11, or COLOR has no arguments in SCREEN 0.
+.example
+COLOR 14, 1
+PRINT "Yellow on blue"
+COLOR 31, 4
+PRINT "Blinking bright white on red"
+COLOR 7, 0
+PRINT "Back to grey on black"
+.output
+Yellow on blue
+Blinking bright white on red
+Back to grey on black
+.example
+SCREEN 12
+COLOR 10
+PRINT "Light green text"
+LINE (0, 20)-(200, 20)
+COLOR 4
+CIRCLE (100, 100), 50
+.see SCREEN, PALETTE, PRINT, CLS
+
+.topic CLS
+.title CLS Statement
+.kind statement
+.group Text screen
+.group Graphics
+.summary
+CLS clears the screen, the text view or the graphics viewport.
+.syntax
+CLS [{0 | 1 | 2}]
+.args
+0 :: Clears the whole screen.
+1 :: Clears the graphics viewport that {VIEW} set, or the whole screen in a graphics mode without one. In SCREEN 0
+  it does nothing.
+2 :: Clears the text view that {VIEW PRINT} set.
+.description
+CLS fills what it clears with the background colour that {COLOR} set, and puts the cursor on the first row of the
+text view, in the first column.
+
+CLS alone clears the text view in SCREEN 0. In a graphics mode it clears the viewport when {VIEW} set one, and the
+whole screen otherwise. When the function keys' line is on, CLS 0 and CLS alone draw it again.
+.errors
+5 The number is not 0, 1 or 2.
+.example
+PRINT "This line goes away"
+CLS
+PRINT "A clean screen"
+.output
+A clean screen
+.example
+PRINT "A title that stays"
+VIEW PRINT 3 TO 10
+PRINT "Some text in the view"
+CLS 2
+PRINT "The view is cleared"
+.output
+A title that stays
+
+The view is cleared
+.see VIEW PRINT, VIEW, COLOR, SCREEN
+
+.topic WIDTH
+.title WIDTH Statement
+.kind statement
+.group Text screen
+.group Files
+.group Devices
+.summary
+WIDTH sets the number of columns and rows of the screen, or the width of the lines of a file, a device or the
+printer.
+.syntax
+WIDTH [columns] [, rows]
+WIDTH #filenumber, width
+WIDTH device$, width
+WIDTH LPRINT width
+.args
+columns :: 40 or 80.
+rows :: 25, 43 or 50 in SCREEN 0; in the graphics modes, the rows the mode has (see below).
+filenumber :: The number of an open file.
+device$ :: The name of a device: `"SCRN:"` for the screen, `"LPT1:"` for the printer.
+width :: The number of characters a line holds, from 1 to 255; 255 means that lines have no limit.
+.description
+WIDTH with columns and rows changes the size of the screen. In SCREEN 0 it takes 40 or 80 columns and 25, 43 or 50
+rows. A new size clears the screen, resets the text view as {VIEW PRINT} alone does, and puts the cursor at the top.
+The screen keeps its size when it is the same.
+
+In a graphics mode, WIDTH changes the number of rows of text when the mode has them: 25 or 43 in SCREEN 9 and 10, 30
+or 60 in SCREEN 11 and 12. A number of columns the mode does not have changes the mode instead: SCREEN 1 and 2, and
+SCREEN 7 and 8, become each other, and SCREEN 9 with 40 columns becomes SCREEN 7. When no graphics mode fits, the
+screen goes back to SCREEN 0 with that size. SCREEN 10 takes 40 columns as 80.
+
+`WIDTH #` sets the width of a file's lines: {PRINT} # starts a new line before an item that would go past it. Files
+are opened with no limit. `WIDTH "LPT1:"` and `WIDTH LPRINT` set the printer's width, 80 columns at first, and
+`WIDTH "SCRN:"` the screen's columns.
+.errors
+5 The size is not one the screen mode or the text mode has, or a width is not from 1 to 255.
+52 WIDTH # names a file number that is not open.
+.example
+WIDTH 40
+PRINT "Forty columns"
+PRINT STRING$(45, "*")
+.output
+Forty columns
+****************************************
+*****
+.example
+OPEN "NARROW.TXT" FOR OUTPUT AS #1
+WIDTH #1, 12
+PRINT #1, "one"; " two"; " three"; " four"
+CLOSE #1
+OPEN "NARROW.TXT" FOR INPUT AS #1
+DO UNTIL EOF(1)
+    LINE INPUT #1, l$
+    PRINT l$
+LOOP
+CLOSE #1
+.output
+one two
+ three four
+.see SCREEN, VIEW PRINT, PRINT, OPEN
+
+.topic VIEW PRINT
+.title VIEW PRINT Statement
+.kind statement
+.group Text screen
+.summary
+VIEW PRINT sets the rows of the screen that text is written in and scrolls in, the text view.
+.syntax
+VIEW PRINT [toprow TO bottomrow]
+.args
+toprow :: The first row of the view.
+bottomrow :: The last row of the view, not above the first, and at most the last row of the screen.
+.description
+Text that {PRINT} writes past the view's last row scrolls the view up, and the rows outside it stay as they are,
+which keeps a title or a status line in place. VIEW PRINT puts the cursor on the view's first row. {LOCATE} only
+goes to the view's rows, and {CLS} and `CLS 2` clear the view alone.
+
+VIEW PRINT alone makes every row of the screen the view. A program starts with a view of every row but the last,
+where the function keys' line goes; {WIDTH} and a change of {SCREEN} mode set that view again.
+.errors
+5 A row is outside the screen, or the first row is below the last.
+.example
+CLS
+PRINT "Title that stays"
+VIEW PRINT 3 TO 6
+FOR i = 1 TO 8
+    PRINT "Line"; i
+NEXT
+.output
+Title that stays
+
+Line 6
+Line 7
+Line 8
+.see CLS, LOCATE, WIDTH, VIEW
+
+.topic KEY, KEY LIST, KEY ON, KEY OFF
+.title KEY Statements
+.kind statement
+.group Keyboard
+.summary
+KEY gives the function keys texts that they type, lists them, and shows or hides their line at the bottom of the
+screen. It also defines the keys that {ON KEY} traps.
+.syntax
+KEY n, text$
+KEY LIST
+KEY ON
+KEY OFF
+.args
+n :: 1 to 10 for F1 to F10, 30 and 31 for F11 and F12, or 15 to 25 for a key of your own that {ON KEY} traps.
+text$ :: For a function key, the text it types, up to 15 characters; an empty string takes the text away. For a key
+  of your own, two characters: the shift keys and the scan code.
+.description
+A function key with a text types that text, as if its characters were typed one after the other, in {INPUT},
+{LINE INPUT} and {INKEY$}. Add `CHR$(13)` to the text to end a line with it. At first the keys have no texts.
+
+KEY LIST writes the texts of F1 to F12 on the screen, one a line, a carriage return in them shown as a blank.
+
+KEY ON shows the function keys' line on the last row of the screen: for each of F1 to F10 (F1 to F5 in 40 columns),
+in 8 columns, the key's number and the first characters of its text, in reverse colours. KEY OFF takes the line away.
+The line is not protected: what is printed on the last row writes over it, and a text view that has the last row
+scrolls it.
+
+KEY 15 to KEY 25 define keys that {ON KEY} traps beyond the function keys and the cursor keys. Their text is
+`CHR$(shift) + CHR$(scancode)`: the shift is 0 for the key alone, or the sum of 1, 2 or 3 for Shift, 4 for Ctrl and 8
+for Alt; the scan code is in {Keyboard Scan Codes|SCAN CODES}. QBasic also took 32 for Num Lock, 64 for Caps Lock and
+128 for the keys of the extended keyboard, which had to match the state of the keyboard; RBASIC accepts them and looks
+at Shift, Ctrl and Alt alone, so that a key is trapped whatever the lock keys are.
+
+`KEY(n) ON`, `KEY(n) OFF` and `KEY(n) STOP` are another statement, which {ON KEY} describes.
+.errors
+5 n is not one of the numbers above, or the text of a key of your own is not two characters.
+.example
+KEY 1, "FILES" + CHR$(13)
+KEY 2, "RUN"
+KEY LIST
+.output
+F1  FILES
+F2  RUN
+F3
+F4
+F5
+F6
+F7
+F8
+F9
+F10
+F11
+F12
+.example
+KEY 15, CHR$(4) + CHR$(31)
+ON KEY(15) GOSUB Saving
+KEY(15) ON
+PRINT "Press Ctrl+S to save, Q to end"
+DO: LOOP UNTIL UCASE$(INKEY$) = "Q"
+END
+Saving:
+PRINT "Saved"
+RETURN
+.input
+q
+.output
+Press Ctrl+S to save, Q to end
+.see ON KEY, INKEY$, INPUT, SCAN CODES
+
+.topic SPC
+.title SPC Function
+.kind function
+.group Text screen
+.summary
+SPC writes blanks among the items of a {PRINT} or an {LPRINT}.
+.syntax
+SPC(n)
+.args
+n :: How many blanks. A number less than 0 writes none.
+.description
+SPC can only be an item of PRINT, PRINT # and LPRINT. It writes n blanks, or, when n is as large as the width of the
+line or larger, n modulo the width, in the colour of the text. The blanks go on to the next line as text does.
+
+A PRINT that ends with SPC does not end the line.
+.returns
+Nothing that a program can keep: it only writes blanks.
+.errors
+6 n is not from -32768 to 32767.
+.example
+PRINT "A"; SPC(5); "B"
+FOR i = 1 TO 3
+    PRINT SPC(i * 2); "Step"; i
+NEXT
+.output
+A     B
+  Step 1
+    Step 2
+      Step 3
+.see TAB, PRINT, SPACE$
+
+.topic TAB
+.title TAB Function
+.kind function
+.group Text screen
+.summary
+TAB moves to a column among the items of a {PRINT} or an {LPRINT}.
+.syntax
+TAB(column)
+.args
+column :: The column to go to. A number less than 1 is taken as 1.
+.description
+TAB can only be an item of PRINT, PRINT # and LPRINT. It writes blanks up to the column. When the cursor is past
+the column already, TAB goes to that column of the next line. A column beyond the width of the line is taken modulo
+the width.
+
+A PRINT that ends with TAB does not end the line.
+.returns
+Nothing that a program can keep: it only moves the cursor.
+.errors
+6 The column is not from -32768 to 32767.
+.example
+PRINT TAB(10); "ten"; TAB(20); "twenty"
+PRINT "abcdefghijkl"; TAB(5); "column 5 of the next line"
+PRINT "Name"; TAB(12); "Score"
+PRINT "Pat"; TAB(12); 97
+.output
+         ten       twenty
+abcdefghijkl
+    column 5 of the next line
+Name       Score
+Pat         97
+.see SPC, PRINT, LOCATE, POS
+
+.topic LPOS
+.title LPOS Function
+.kind function
+.group Devices
+.summary
+LPOS gives the column of the printer's head, as far as {LPRINT} moved it.
+.syntax
+LPOS(n)
+.args
+n :: The printer's number. RBASIC counts for LPT1: whatever it is.
+.description
+LPOS counts the characters that LPRINT sent to the printer since its last carriage return or line feed, and gives
+the column the next one goes to. A program can use it to end a line before it gets too long.
+.returns
+An INTEGER, 1 at the start of a line.
+.example
+LPRINT "Hello";
+PRINT "The printer's head is at column"; LPOS(1)
+LPRINT
+PRINT "And now at column"; LPOS(1)
+.output
+The printer's head is at column 6
+And now at column 1
+.see LPRINT, POS, WIDTH

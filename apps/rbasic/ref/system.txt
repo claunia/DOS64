@@ -1,0 +1,246 @@
+.topic DATE$
+.title DATE$ Function and Statement
+.kind function
+.group Time
+.summary
+The DATE$ function gives today's date as a string; the DATE$ statement sets the computer's date.
+.syntax
+DATE$
+DATE$ = date$
+.args
+date$ :: The new date: the month, the day and the year, separated by `-` or `/`.
+.description
+The DATE$ function gives the date in the form `mm-dd-yyyy`, ten characters, the month and the day with two digits
+each: `05-31-1994`.
+
+The DATE$ statement sets the date of the computer's clock. The month and the day take one or two digits each, the
+year two or four: a year of two digits is one of 1980 to 1999, and one of four goes from 1980 to 2099. The day must
+be one its month has, the 29th of February only in a leap year. Characters after a whole date are not looked at.
+.returns
+A string of 10 characters, `mm-dd-yyyy`.
+.errors
+5 The DATE$ statement is given a date of another form, or one that does not exist or is out of range.
+.example
+d$ = DATE$
+PRINT "Today is "; d$
+PRINT "Month"; VAL(LEFT$(d$, 2)); "of the year"; VAL(RIGHT$(d$, 4))
+.output
+Today is 05-31-1994
+Month 5 of the year 1994
+.example
+' Sets the clock to the first day of 1999
+DATE$ = "1/1/99"
+.see TIME$, TIMER
+
+.topic TIME$
+.title TIME$ Function and Statement
+.kind function
+.group Time
+.summary
+The TIME$ function gives the time of day as a string; the TIME$ statement sets the computer's clock.
+.syntax
+TIME$
+TIME$ = time$
+.args
+time$ :: The new time: the hours, from 0 to 23, the minutes and the seconds, separated by `:` or `.`.
+.description
+The TIME$ function gives the time in the form `hh:mm:ss`, eight characters on a clock of 24 hours: `14:05:09`.
+
+The TIME$ statement sets the time of the computer's clock. Each part takes one or two digits. The minutes must be
+followed by a separator, and the seconds may then be left out, so that `"9:30:"` sets half past nine; `"9:30"` alone
+is not accepted, as in QBasic. Characters after a whole time are not looked at.
+.returns
+A string of 8 characters, `hh:mm:ss`.
+.errors
+5 The TIME$ statement is given a time of another form, or one with too many hours, minutes or seconds.
+.example
+t$ = TIME$
+h = VAL(LEFT$(t$, 2))
+IF h < 12 THEN PRINT "Good morning" ELSE PRINT "Good afternoon"
+PRINT "It is "; t$
+.output
+Good afternoon
+It is 12:00:00
+.example
+' Sets the clock to a quarter past eight in the morning
+TIME$ = "8:15:00"
+.see DATE$, TIMER, ON TIMER
+
+.topic TIMER
+.title TIMER Function
+.kind function
+.group Time
+.summary
+TIMER gives the number of seconds since midnight, with hundredths.
+.syntax
+TIMER
+.description
+TIMER counts the ticks of the PC's clock, about 18.2 a second, since midnight, and gives them as seconds cut to
+hundredths: it steps by 0.05 or 0.06 at a time, and starts again from 0 at midnight. Two readings tell how long
+something took, to about a twentieth of a second, when no midnight came between them.
+
+TIMER is also what {RANDOMIZE} TIMER takes for a seed that changes from one run to the next. `ON TIMER`, `TIMER ON`,
+`TIMER OFF` and `TIMER STOP` are another statement, which {ON TIMER} describes.
+.returns
+A SINGLE number from 0 to 86399.99.
+.example
+t = TIMER
+SLEEP 2
+PRINT "About"; INT(TIMER - t + .5); "seconds went by"
+.output
+About 2 seconds went by
+.example
+' Waits for half a second, even across midnight
+start = TIMER
+DO
+    passed = TIMER - start
+    IF passed < 0 THEN passed = passed + 86400
+LOOP UNTIL passed >= .5
+PRINT "Half a second later"
+.output
+Half a second later
+.see TIME$, DATE$, SLEEP, ON TIMER, RANDOMIZE
+
+.topic SLEEP
+.title SLEEP Statement
+.kind statement
+.group Time
+.group Keyboard
+.summary
+SLEEP stops the program for a number of seconds, or until a key is pressed.
+.syntax
+SLEEP [seconds]
+.args
+seconds :: How many seconds to wait. Without it, or with 0 or less, SLEEP waits for a key alone.
+.description
+SLEEP ends when the seconds have passed or a key is typed, whichever comes first. A key typed before SLEEP began does
+not end it. The key that ends it is not taken: {INKEY$} or {INPUT} reads it afterwards.
+
+While a program traps events with {ON TIMER}, {ON KEY} and the others, an event that is trapped ends SLEEP too.
+.errors
+6 The number of seconds is not from -2147483648 to 2147483647.
+.example
+PRINT "Wait a second..."
+SLEEP 1
+PRINT "Press a key to go on."
+SLEEP
+k$ = INKEY$
+PRINT "Thank you."
+.input
+x
+.output
+Wait a second...
+Press a key to go on.
+Thank you.
+.see INKEY$, TIMER, ON TIMER
+
+.topic ENVIRON, ENVIRON$
+.title ENVIRON Statement, ENVIRON$ Function
+.kind statement
+.group System
+.summary
+The ENVIRON$ function reads the program's environment variables, and the ENVIRON statement sets them.
+.syntax
+ENVIRON setting$
+ENVIRON$(name$)
+ENVIRON$(n)
+.args
+setting$ :: The variable's name and its value, separated by an equals sign or blanks: `"NAME=value"` or
+  `"NAME value"`.
+name$ :: A variable's name.
+n :: A number from 1 to 255: the place of a variable in the environment.
+.description
+A program starts with a copy of the environment that DOS64 gave RBASIC: the variables that the SET command of
+COMMAND.COM shows, such as `PATH` and `COMSPEC`. ENVIRON changes that copy, which the commands and programs that
+{SHELL} runs then get. The program's changes are lost when it ends.
+
+ENVIRON sets a variable to a value, adding it at the end of the environment, or moving it there when it was set
+before. A setting with no value, such as `"NAME="`, takes the variable away.
+
+`ENVIRON$(name$)` gives the value of a variable, or an empty string when there is none. `ENVIRON$(n)` gives the nth
+variable of the environment whole, its name, an equals sign and its value, or an empty string after the last one.
+
+Names keep the case they were given and are told apart by it: `path` is not `PATH`. DOS64's own variables have
+names in capitals.
+.returns
+ENVIRON$ gives a string.
+.errors
+5 The setting has no name, or no equals sign or blank after it, or ENVIRON$ is given an empty name or a number
+  that is not from 1 to 255.
+7 There is no room in memory for the variable.
+.example
+ENVIRON "GREETING=Hello there"
+PRINT ENVIRON$("GREETING")
+ENVIRON "GREETING="
+PRINT "Now it is ["; ENVIRON$("GREETING"); "]"
+.output
+Hello there
+Now it is []
+.example
+' Lists the whole environment
+i = 1
+DO
+    e$ = ENVIRON$(i)
+    IF e$ = "" THEN EXIT DO
+    PRINT e$
+    i = i + 1
+LOOP
+.see SHELL, COMMAND$
+
+.topic COMMAND$
+.title COMMAND$ Function
+.kind function
+.group System
+.summary
+COMMAND$ gives the command line that the program was started with.
+.syntax
+COMMAND$
+.description
+A program that RBASIC made into an executable file gets what follows the program's name on the command line that
+started it, with the blanks before it taken away and its letters in capitals: started with `SORT names.txt /r`, it
+gets `NAMES.TXT /R`. A program that runs in RBASIC gets an empty string.
+
+QBasic 1.1 had no COMMAND$, but QuickBASIC had it, and its programs use it to take the names of their files.
+.returns
+A string, in capitals.
+.example
+args$ = COMMAND$
+IF args$ = "" THEN
+    PRINT "No arguments were given."
+ELSE
+    PRINT "Arguments: "; args$
+END IF
+.output
+No arguments were given.
+.see ENVIRON, SHELL
+
+.topic SHELL
+.title SHELL Statement
+.kind statement
+.group System
+.summary
+SHELL runs a command of COMMAND.COM, or another program, and comes back to the program when it ends.
+.syntax
+SHELL [command$]
+.args
+command$ :: A command as you would type it at the prompt: an internal command, a program with its arguments, or a
+  batch file.
+.description
+SHELL starts the command interpreter that the `COMSPEC` variable names, COMMAND.COM, with the command to run, and
+waits for it to end; then the program goes on with the next statement. What the command writes goes to the program's
+screen, which then shows it until the program writes over it.
+
+SHELL alone starts the command interpreter for you to type commands. Type `EXIT` to come back to the program.
+
+The command gets the program's environment, with the changes that {ENVIRON} made, and starts in the current
+directory.
+.errors
+5 The command holds a character that a command cannot hold, such as `CHR$(0)`.
+53 The command interpreter could not be started.
+.example
+' Lists the BASIC programs of the current directory, then asks for a name
+SHELL "DIR *.BAS /B"
+INPUT "Which one"; f$
+.input
+SORT.BAS
+.see ENVIRON, COMMAND$, FILES

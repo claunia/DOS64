@@ -1,0 +1,143 @@
+.topic BEEP
+.title BEEP Statement
+.kind statement
+.group Sound
+.summary
+BEEP sounds the speaker for a quarter of a second.
+.syntax
+BEEP
+.description
+BEEP waits until the music that {PLAY} and {SOUND} put in the queue has ended, then sounds a tone of 800 Hz for a
+quarter of a second, and returns when it ends. Printing `CHR$(7)` beeps in the same way.
+.example
+PRINT "Working..."
+FOR i = 1 TO 1000: NEXT
+PRINT "Done"
+BEEP
+.output
+Working...
+Done
+.see SOUND, PLAY
+
+.topic SOUND
+.title SOUND Statement
+.kind statement
+.group Sound
+.summary
+SOUND plays a tone of a frequency, for a time counted in the clock's ticks.
+.syntax
+SOUND frequency, duration
+.args
+frequency :: The tone's frequency in hertz, from 37 to 32767.
+duration :: How long it sounds, in ticks of the PC's clock, which ticks about 18.2 times a second: from 0 to 65535.
+  Fractions are allowed. 0 stops the sound.
+.description
+SOUND puts its tone in the same queue as the notes of {PLAY}, after what waits there. In the foreground, as `PLAY
+"MF"` sets and as a program starts, SOUND returns once the tones before it have ended and its own has begun, so that
+the program goes on while the last tone sounds; in the background, after `PLAY "MB"`, it returns at once.
+
+A duration of 0 stops the tone that sounds and empties the queue; the frequency is then not checked.
+
+As in QBasic, a tick of a duration lasts a little longer than a tick of the clock, by about 3%, because of the way
+QBasic counts the time of its music: `SOUND 440, 18.2` lasts about 1.03 seconds.
+.errors
+5 The frequency is less than 37, or the duration is less than 0 or more than 65535.
+6 The frequency is more than 32767.
+.example
+' A siren: up and down twice
+FOR n = 1 TO 2
+    FOR f = 400 TO 1000 STEP 50
+        SOUND f, .5
+    NEXT
+    FOR f = 1000 TO 400 STEP -50
+        SOUND f, .5
+    NEXT
+NEXT
+.see PLAY, BEEP, ON PLAY
+
+.topic PLAY
+.title PLAY Statement and Function
+.kind statement
+.group Sound
+.summary
+The PLAY statement plays music written as a string of notes, lengths, octaves and tempos. The PLAY function tells
+how many notes wait to be played in the background.
+.syntax
+PLAY commands$
+PLAY(n)
+.args
+commands$ :: A string of the commands of the music language below.
+n :: Any number. It is not used.
+.description
+PLAY reads its string from left to right and puts each note and each pause in the music queue, which the speaker
+plays one after the other. In the foreground, as a program starts, PLAY returns once its last note begins to sound;
+after `MB`, in the background, it returns as soon as its notes are in the queue and the program goes on while they
+play. The queue holds 38 tones and silences besides the one that sounds: about 19 notes, as each note but those of
+`ML` ends with a short silence. When it is full, PLAY waits for room even in the background.
+
+The settings that the commands change, the octave, the length, the tempo and the style, stay as they are for the next
+PLAY. A program starts with `O4 L4 T120 MN MF`.
+
+.heading The music language
+Letters may be in capitals or not. Blanks and semicolons may separate the commands, and blanks may come between a
+command and its number, which may have a plus sign.
+
+.table
+Command | What it does
+A to G | Plays a note of the current octave.
+# or + | After a note: a semitone higher. Not after E or B.
+- | After a note: a semitone lower. Not after C or F.
+n | After a note: its length, as for L.
+On | Sets the octave, from 0 to 6.
+> | Goes one octave up, at most to 6.
+< | Goes one octave down, at least to 0.
+Nn | Plays note n, from 1 to 84, of the 7 octaves; N0 is a pause.
+Ln | Sets the length of the notes: 1 whole, 2 half, 4 quarter, up to 64.
+Pn | A pause of length n, from 1 to 64 (0 for the current one).
+.. | After a note or a pause: half of its length again.
+Tn | Sets the tempo: n quarter notes a minute, from 32 to 255.
+MN | Normal style: each note sounds 7/8 of its length.
+ML | Legato: each note sounds its whole length.
+MS | Staccato: each note sounds 3/4 of its length.
+MF | Foreground: PLAY and SOUND wait for their music.
+MB | Background: they return while the music plays.
+.end
+
+Octave 2 starts at middle C, and its A is 440 Hz; each octave starts at C and ends at B. `N` numbers the notes from
+the C of octave 0, so that N25 is middle C. Each dot after a note adds half of what the dot before it added: a note
+with two dots lasts 1 3/4 of its length.
+
+.heading Strings and numbers within the music
+`X` followed by {VARPTR$} of a string variable plays that string's commands, as if they were written in that place:
+`PLAY "X" + VARPTR$(tune$)`. A number may also come from a numeric variable: `=` followed by its VARPTR$, as in
+`PLAY "T=" + VARPTR$(speed%)`, takes the variable's value, rounded, for the command's number.
+
+.heading The PLAY function
+`PLAY(n)` gives how many notes and pauses wait in the queue, without the one that sounds. A program that plays in the
+background can test it to know when the music ends, or to put more in the queue before it runs out; {ON PLAY} calls a
+routine of the program when the count falls below a number.
+.returns
+The PLAY function gives an INTEGER, the number of notes and pauses that wait.
+.errors
+5 A command is not one of the language's, a number is out of its range, a sharp follows E or B, or a flat C or F.
+13 `X` is followed by the VARPTR$ of a number.
+.example
+PLAY "T160 O2 L8 CDEFGAB > C4"
+PLAY "L4 C. L8 C L4 E G2"
+.example
+PLAY "MB T200 L8 CDEFGAB > C"
+waited = 0
+DO WHILE PLAY(0) > 0
+    waited = waited + 1
+LOOP
+PRINT "The scale played in the background."
+.output
+The scale played in the background.
+.example
+tune$ = "L16 CEG > C < GEC"
+FOR i = 1 TO 2
+    PLAY "X" + VARPTR$(tune$)
+NEXT
+speed% = 90
+PLAY "T=" + VARPTR$(speed%) + " O3 C4 C#4 D2"
+.see SOUND, BEEP, ON PLAY, VARPTR$
