@@ -1580,12 +1580,12 @@ from the MS-DOS 6.22 reference media; QBasic's code is never used.
 - [x] Lexer and parser for QBasic 1.1's language: line numbers and labels, keywords, type suffixes (`%`, `&`, `!`, `#`,
       `$`), `DEFINT` and the other `DEFtype` statements, constants, and every statement and function; syntax errors with
       QBasic's messages; unit tested (D320)
-- [ ] Values and variables: INTEGER, LONG, SINGLE, DOUBLE, variable and fixed-length STRING, user types with `TYPE`,
+- [x] Values and variables: INTEGER, LONG, SINGLE, DOUBLE, variable and fixed-length STRING, user types with `TYPE`,
       `DIM` and `REDIM` with bounds, `$STATIC` and `$DYNAMIC` arrays, `ERASE`, `SHARED`, `STATIC` and `COMMON`;
-      QBasic's rules for numeric conversion, overflow and rounding; unit tested
-- [ ] Control flow: `IF` in one line and in blocks, `SELECT CASE`, `FOR`, `DO` and `WHILE` loops, `GOTO`, `GOSUB` and
+      QBasic's rules for numeric conversion, overflow and rounding; unit tested (D321, D323)
+- [x] Control flow: `IF` in one line and in blocks, `SELECT CASE`, `FOR`, `DO` and `WHILE` loops, `GOTO`, `GOSUB` and
       `RETURN`, `ON ... GOTO` and `ON ... GOSUB`, `SUB` and `FUNCTION` with their parameters by reference and by value,
-      recursion, `DEF FN`, `DECLARE`, `END`, `STOP` and `SYSTEM`; unit tested
+      recursion, `DEF FN`, `DECLARE`, `END`, `STOP` and `SYSTEM`; unit tested (D323)
 - [x] Strings and numbers: every string and math function (`MID$` as a statement too, `INSTR`, `LTRIM$`, `STR$`,
       `VAL`, `HEX$`, `OCT$`, `MKI$` and `CVI` and the other conversions, `RND` and `RANDOMIZE` as QBasic computes
       them), and `PRINT USING`'s formats; unit tested

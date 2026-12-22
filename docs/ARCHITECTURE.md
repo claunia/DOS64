@@ -6957,3 +6957,85 @@ found:
 Two things were not copied: QBasic in the measuring machine took each grey cursor key twice, which an emulated
 keyboard may cause and DOS64's keyboard will not; and the VGA's font, which the console takes from whoever shows it
 (DOS64's code page fonts), so that the tests check where and in what colours a glyph goes with a font of their own.
+
+### D323: RBASIC's checker, IR and interpreter: typed slots, arguments by address, a mark for each statement
+
+2026-12-22. The core D319 describes is three parts of `apps/rbasic/`: `check/` puts a program's lines together, checks
+them and lowers them, `ir/` is what it lowers them to, and `interp/` runs that. Every rule below that is QBasic's was
+measured on QBasic 1.1: the programs of `tests/unit/rbasic/programs/` were run with `QBASIC /RUN` and their screens read
+back, the error dialogs too, and each program's `.OUT` is what QBasic showed; the unit tests run them all.
+
+**The IR** (`ir/ir.h`) is, for each procedure (the main module, each `SUB` and `FUNCTION`, each `DEF FN`), a list of
+16-byte instructions (an opcode, two types, a small operand and three operands) on numbered slots. A slot has a storage
+type: INTEGER, LONG and DOUBLE as themselves; a SINGLE twice, `F32` in memory, a float, and `SNG` while it is computed,
+a double, so that it is rounded only where QBasic rounds it (D321); a string descriptor; and, held by address, a
+fixed-length string, a record or an array's descriptor. An operand is a slot's number with two flags: global (the
+module's variables, every `STATIC` variable and what `SHARED` and `COMMON` name, which live as long as the program) and
+indirect (the slot holds the address of the storage: a parameter, an array's element, a record's element). One `MOV`
+converts between any two types as QBasic does; `BIN` applies any operator of the runtime's numbers to operands already
+converted to the operator's type; `RT` calls a runtime function from a fixed list whose arguments each have a type, so
+that the compiler calls one function for each. Arrays keep QBasic's layout: elements packed by type, the first
+subscript varying fastest; a `$STATIC` array's bounds are in its slot and it is allocated with the slot, a dynamic one
+by `DIM` when it runs. Strings are descriptors that own their bytes in the runtime's string space; a constant is a
+view of the program's text that is copied, never stored, when a variable takes it. Every argument of a `CALL` is an
+address: a variable's, an element's, or that of a temporary of the parameter's type into which an expression, a
+variable in parentheses, or any argument of a `DEF FN` was copied, which is how QBasic passes them. A `FUNCTION`'s
+result is a slot of its frame, moved to the caller's when it returns. `rbir_dump()` writes it all as text.
+
+**Statement marks.** Each statement starts with `STMT`, the index of its entry in the statement table: its procedure,
+line, column, the last line number before it (`ERL`) and its instruction. The debugger stops at marks, Step and
+Procedure Step count them, and Set Next Statement jumps to one. `ON ERROR`, the next task, fits them so: an error leaves
+the machine at the statement that raised it, whose mark it ran last; with a handler, the machine keeps its frames,
+notes the statement, its frame and `ERR`, and runs the handler in the module's code; `RESUME` goes back to that frame
+and that statement's mark, `RESUME NEXT` to the next mark of its procedure, `RESUME label` to the module's label. The
+compiler's statement table holds the same entries with addresses.
+
+**The checker** resolves names as QBasic does: a variable is its name and its type (from its suffix, or its first
+letter's `DEFtype` where it is used), except that one declared `AS` a type takes no other suffix; arrays and variables
+are apart; a name with periods is a record's elements when its first part is a record. What QBasic was found to do:
+
+- **Arrays.** The main module makes an array by its first use, from `OPTION BASE` to 10; a procedure must dimension
+  its own ("Array not defined"). `DIM` with constant bounds in the main module or a `STATIC` procedure makes a
+  `$STATIC` array, unless `$DYNAMIC` is in force: it exists from the start, its `DIM` does nothing when run again, and
+  `ERASE` zeroes it. Other arrays, a procedure's and `REDIM`'s are dynamic: `ERASE` frees them, and `DIM` of one that
+  has its bounds is Duplicate definition when it runs. `$STATIC` and `$DYNAMIC` count wherever they are in a comment,
+  the last one winning: `' $STATIC and $DYNAMIC arrays` makes the arrays after it dynamic. Subscripts are converted to
+  INTEGER (`a(40000)` is Overflow, `a(2.5)` is `a(2)`).
+- **Before running**, QBasic reports, at the token it highlights: Duplicate definition (a variable given a type after
+  its use, another suffix for one declared `AS`, a variable named as a procedure, a constant assigned to, a scalar
+  dimensioned twice), Array already dimensioned (an array dimensioned twice or after its first use, `REDIM` of a
+  `$STATIC` one, `OPTION BASE` after any array), Wrong number of dimensions, Array not defined, Type mismatch (at the
+  right operand, or at an assignment's target), Argument-count mismatch, Parameter type mismatch (a variable of another
+  type passed by reference), Subprogram not defined, Function not defined, Label not defined, Duplicate label, Element
+  not defined, Type not defined, Invalid constant, Overflow (`DIM a(40000)`), and the blocks' messages (NEXT without
+  FOR, FOR without NEXT, Block IF without END IF, ELSE without IF, END IF without block IF, DO without LOOP, LOOP
+  without DO, WHILE without WEND, WEND without WHILE, SELECT without END SELECT, CASE without SELECT, EXIT DO not within
+  DO...LOOP, EXIT not within FOR...NEXT), "Illegal outside of SUB/FUNCTION" for `EXIT SUB` in the main module, "Illegal
+  outside of SUB, FUNCTION or DEF FN" for `STATIC` there, "Illegal in procedure or DEF FN" for `DEF FN` in a `SUB`,
+  "Expected: *" for a variable-length string in a `TYPE`, and a line's syntax error. Constant subscripts out of range,
+  Overflow, Division by zero, Out of DATA, `READ` of text into a number (Syntax error), `RETURN` without `GOSUB` (a
+  `SUB`'s `RETURN` cannot return to the module's `GOSUB`), Illegal function call for `ON` below 0 or above 255, and
+  Out of stack space are run-time errors.
+- **DEF FN** is defined where its lines are, after them: it cannot call itself ("Function not defined"), and a `SUB`
+  may call it. Its parameters are its own, by value; its `STATIC` variables are its own; every other name is the
+  module's.
+- **FOR** keeps its limit and its step in hidden slots of its variable's type (`STEP .6` for an INTEGER is 1), adds the
+  step to the variable, stores it rounded, and compares the sum before rounding with the limit: `FOR x! = 0 TO 2 STEP
+  1 / 3` runs 6 times, as QBasic's x87 compares a sum of 2.0000001 that it stores as 2.
+- Unmeasured, so guessed: the words of TYPE without END TYPE, END TYPE without TYPE, DEF without END DEF, END DEF
+  without DEF, END SELECT without SELECT, statements before a `SELECT`'s first `CASE`, and a `TYPE`'s element outside
+  one; and that `DEF FNA`'s type comes from the `DEFtype` of F.
+
+**The interpreter** (`interp/interp.h`) is a machine with its own stack of frames, a frame a block of 16-byte cells
+for a procedure's slots and the memory its slots own, never moved while it lives, as the string space's blocks name
+their owners. `rbi_run()` runs until the program ends, `STOP`s, fails (the error's number and statement), a number of
+statements has started, or a hook called at each mark asks to break, and runs on from there when called again: the
+debugger's Step, Procedure Step (`rbi_depth()`), breakpoints and Continue. It prints to a console of callbacks (write,
+new line, the cursor's column, the width, read a line, read a key, the time), which the text screen part provides and
+the tests implement in memory. PRINT is QBasic's: a number is STR$'s text and a space; an item that does not fit on what
+is left of the line, its space counted, goes to the next one, even one wider than the line; a comma goes to the next
+zone of 14 columns, or to the next line when no whole zone is left; `TAB(n)` takes n less the width while it is wider,
+and goes to the next line when the cursor is past it. INPUT asks again with a blank line and "Redo from start" when
+the fields do not fit the variables. Statements of the parts still to come (files, the screen, graphics, sound, events
+and errors) are checked and lowered to `RT UNSUPPORTED`, which stops the program with Advanced feature unavailable
+until their parts add their runtime functions.
