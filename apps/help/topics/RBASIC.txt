@@ -40,5 +40,9 @@ Related: <QBASIC>, <EDIT>
   RBASIC /RUN GAME
     Runs GAME.BAS.
 
+  RBASIC /RUN \DOS64\TANKS
+    Plays TANKS, the artillery duel that comes with RBASIC as an example of
+    what its language does. Its program is written to be read.
+
   RBASIC /EDITOR NOTES.TXT
     Edits NOTES.TXT with EDIT.

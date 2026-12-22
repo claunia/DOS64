@@ -7275,6 +7275,7 @@ Every expected value of the unit tests was measured on QBasic 1.1 in MS-DOS 6.22
 programs `tests/unit/rbasic/qbasic/HW1.BAS` to `HW4.BAS` PEEKed the BIOS's data and the video memory, read the VGA's
 registers and DAC, drove the graphics controller's write and read modes, ran routines with `CALL ABSOLUTE`, and wrote
 what they found to files.
+
 ### D326: RBASIC's parts joined: one machine on an rbi_host, QBasic's error handlers and event traps measured
 
 2026-12-22. The interpreter (D323) now owns the runtime's parts and runs every statement they implement. A machine is
@@ -7356,3 +7357,26 @@ of messages follows `common/errors.h` and the checker's and the parser's message
 lists what the decisions of RBASIC's parts (D320 to D329, and those after them) record as done otherwise than QBasic,
 each in the reader's terms. Pictures of programs' output are taken on DOS64 in LEMU, as the User's Guide's are; those of
 the environment and the debugger are taken from RBASIC's IDE itself.
+
+### D335: TANKS.BAS, RBASIC's example: QBasic 1.1's language only, in \DOS64 beside RBASIC
+
+2026-12-22. M26's example program is an artillery duel of our own, `apps/rbasic/examples/TANKS.BAS`, staged as
+`\DOS64\TANKS.BAS`, beside `RBASIC.EXE` and where its help will be, as MS-DOS put QBasic's examples beside `QBASIC.EXE`
+in `C:\DOS`; it is in the DOS64 package with RBASIC, and RBASIC's HELP topic names it. One file in `\DOS64` needs no
+folder of its own; more examples would get `\DOS64\RBASIC\`.
+
+- **QBasic 1.1's language and nothing more**, so that it shows what RBASIC runs and doubles as a check of RBASIC
+  against QBasic: it is played on QBasic 1.1 in MS-DOS 6.22 before each change, and wherever RBASIC behaves otherwise
+  the fault is RBASIC's, fixed there rather than worked around in the game.
+- **The mouse through INT 33h**, as QBasic programs reach it: 51 bytes of 8086 code read from `DATA` into a string and
+  run with `CALL ABSOLUTE`, after a look at INT 33h's vector with `PEEK`. Where machine code cannot run, the error is
+  taken by `ON ERROR` and the game is played from the keyboard alone, which does everything the mouse does.
+- **Time from `TIMER`**: a shell's flight takes the steps that the time since it was fired asks for, and pauses wait
+  for `TIMER` to move, so the game plays at one speed on any machine, interpreted or compiled; foreground `SOUND`
+  paces the explosions.
+- **Commented to be read**, as the example a user learns from: what each `SUB` and `FUNCTION` does, and why for GET
+  and PUT's masks, the machine code, the computer's search for its shot and the craters.
+
+Its unit test, `tests/unit/rbasic/examples_tanks.cpp`, loads and checks it with the checker and plays a turn against
+the computer in the interpreter on the host, with keys typed as the game waits for them; the LEMU scenario
+`tests/lemu/m26-tanks` plays a round on DOS64.

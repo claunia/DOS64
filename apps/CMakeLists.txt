@@ -47,6 +47,9 @@ if(DOS64_BUILD_SDK)
                          DEPENDS sdk-program-rbasic)
     endforeach()
 
+    # TANKS.BAS, RBASIC's example program, beside it as QBasic's examples were beside QBASIC (D335).
+    dos64_stage_file(FILE "${CMAKE_CURRENT_SOURCE_DIR}/rbasic/examples/TANKS.BAS" DESTINATION DOS64/TANKS.BAS)
+
     # bzip2, also as BUNZIP2 and BZCAT, which it tells apart by its name, as on Unix where they are its links.
     dos64_add_sdk_program(bzip2 "${CMAKE_CURRENT_SOURCE_DIR}/bzip2" BZIP2.EXE)
 
