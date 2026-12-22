@@ -1555,14 +1555,16 @@ licenses.
       with `COUNTRY=034` showed ES and scanned 2.4 GHz's 13 channels and 5 GHz's 25; its 6 GHz channels were cut by
       the driver, D342. The AX210's microcode refuses a country of the host's with every MCC source and keeps 00,
       without 6 GHz; it learns its country from the access points of its own scans and says so, which IWX.SYS now
-      follows: left for the firmware's scan, D342)
-- [ ] 6 GHz on `IWX.SYS`: networks found by the reduced neighbor reports of 2.4 and 5 GHz beacons and on the
+      follows: left for the firmware's scan, D342. With the firmware's scan, D345, the AX210 found GB, the country the
+      router's access points name, and opened 6 GHz's 24 channels of Europe; Spain's own is still refused)
+- [x] 6 GHz on `IWX.SYS`: networks found by the reduced neighbor reports of 2.4 and 5 GHz beacons and on the
       preferred scanning channels, ABI 15's channels told apart by their band as well as their number, 802.11ax's HE
       capabilities and the 6 GHz band capabilities in the association, WPA3 alone as 6 GHz allows; the scan by the
       firmware (OpenBSD's `iwx_umac_scan()`), with a call for a device that scans by itself, delivering what it hears
       and saying when it is done (2026-12-22: the AX210's 6 GHz channels were never read, its device entries lacking
-      iwx's `uhb`, D342; read now, but the microcode's domain 00 has no valid one, D342: the firmware's scan, from
-      which it learns the country, is what is left)
+      iwx's `uhb`, D342; read now, but the microcode's domain 00 has no valid one, D342. D345: the firmware's scan,
+      `scan` and `scan_status` in ABI 15, from which the AX210 learnt the country and opened 6 GHz; joined at 6 GHz on
+      160 MHz with WPA3 in the VM, no ping lost, 16 MB at 28.1 Mbit/s down and 11.2 up)
 - [x] `IWX.SYS` after the AX210's first 802.11ax run (D342): the protected management frames its firmware decrypts
       handed on (`DOS64_WIFI_DEVICE_MGMT_DECRYPT`), the access point's Block Ack sessions taken with A-MPDUs received
       (`/NOAMPDU` to decline them), 2.4 GHz's busy secondary channel left for 20 MHz, stalls and latency logged.

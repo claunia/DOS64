@@ -8299,6 +8299,90 @@ number is little-endian, as in PE.
   (D343) the image to read, and the host walks the tree in place, copying nothing it only reads. MAXVIEW reads a
   program's `.icon` from the file through the section table.
 
+### D345: The firmware's own scan in IWX.SYS: a device that scans itself, and the country its access points name
+
+2026-12-22. The AX210's firmware refuses a country of the host's (D342); it takes one only from the access points it
+hears in scans of its own, which it tells with MCC_CHUB_UPDATE, and until then keeps the world's domain, 00, without
+6 GHz. The 802.11 layer scanned by tuning the device channel by channel (D290), so the firmware never scanned and
+never learnt a country. The firmware's own scan is now used, and the layer gained the call for it.
+
+**ABI 15 grown, not bumped.** `dos64_wifi_device` gains, after `update_peer`, `scan` and `scan_status`, read when
+`size` takes them in. `scan` starts the device's scan of a `dos64_wifi_scan`: the channels, the network a join looks
+for, and with 6 GHz's channels the 6 GHz access points the table has there, each a `dos64_wifi_reported` (BSSID,
+frequency, short SSID). The layer asks for 2.4 and 5 GHz's channels first, then for 6 GHz's alone, with the access
+points the first batch's Reduced Neighbor Reports added, as cfg80211 splits a scan for iwlwifi; it polls
+`scan_status` every tick, 1 while the scan goes on, and gives a batch up after 15 seconds. Frames come by
+`dos64k_wifi_receive()` with their frequency, as before; the layer neither tunes the device nor sets its filter
+meanwhile. A device that keeps the rules itself may change its channels before it says the scan ended: the layer
+takes them again before the next batch, which is how 6 GHz's channels, opened by the country found in the first
+batch, are scanned in the second. A `scan` that fails makes the layer scan channel by channel itself, so other
+drivers and a firmware that cannot scan are as before. Polling, rather than a new `dos64k_` function for the end,
+keeps the kernel's exports as they are and the device's calls in the layer's tick, where they may wait.
+
+**IWX.SYS's scan.** SCAN_CFG_CMD as OpenBSD's `iwx_config_umac_scan_reduced()` at init, and SCAN_REQ_UMAC of
+versions 14 to 17 (the AX210's firmware 77 reports 15), whose structures `if_iwxreg.h` has: `iwx_umac_scan_v14()`'s
+and v17's general parameters, adaptive dwell, every beacon and probe response passed up, the iteration's end notified,
+and the probe request template by band, 2.4 GHz's rates and DS Parameter Set, 5 GHz's with the VHT capabilities, 6
+GHz's with the HE 6 GHz Band Capabilities, the HE capabilities for all. Before version 17 a channel's band is the byte
+after its number, from it in the flags. The command, of 1940 bytes, goes from a buffer of its own, as iwx sends a
+command longer than a slot of the command queue. The listener goes for the scan and comes back after it, as iwx scans
+without a context; SCAN_COMPLETE_UMAC ends it, SCAN_ABORT_UMAC after 12 seconds without it. What Linux's iwlwifi does
+for 6 GHz, read as a reference only, and Intel's firmware API headers, taken under BSD-3-Clause as D306 does for their
+flags, gave the rest:
+
+- **The passive scan of 6 GHz.** While the firmware has no 6 GHz channel, the scan of 2.4 and 5 GHz adds 6 GHz's 15
+  preferred scanning channels with `IWX_UMAC_SCAN_GEN_FLAGS_V2_6GHZ_PASSIVE_SCAN`, on firmware that has the
+  capability (58), within a minute of its start and fifty minutes after the last time otherwise, as iwlwifi limits it.
+  The firmware only listens there.
+- **The scan of 6 GHz.** The reported access points' BSSIDs and short SSIDs, and the joined network's short SSID, in
+  the probe parameters; each channel probes for those reported on it, BSSIDs first, up to iwlwifi's limits, and is
+  passive past them; a preferred scanning channel without one probes for any network; the others are left out.
+- **The band of a frame** is the AX210's descriptor's (`mac_phy_idx`'s top bits), as iwlwifi reads it: a scan hears
+  every band, and the channel number alone does not tell 6 GHz's from 2.4 GHz's.
+- **The country.** MCC_CHUB_UPDATE, taken since D342, is asked for with MCC_UPDATE of its source as the scan ends,
+  before the layer is told the scan ended, so its channels are the layer's at once.
+
+`/LAYERSCAN` leaves the scans to the layer, for comparing. The builder of SCAN_REQ_UMAC is in `cmd.c`, tested on the
+host byte for byte; the layer's batches and reported access points are `scan.c`'s, tested too.
+
+**What the firmware did.** In the VM of D342, with `COUNTRY=034`: MCC_UPDATE of "ES" refused as before; the first
+scan, of 2.4 and 5 GHz with 6 GHz's preferred channels listened to, took 4.3 seconds, and the firmware then sent
+MCC_CHUB_UPDATE of GB, source 5 (WIFI), the country the router's Country elements name; MCC_UPDATE of GB, source 5,
+was taken (status 0, new channel profile) and opened 24 channels at 6 GHz, 1 to 93, 5945 to 6425 MHz, all passive
+until a beacon is heard, as Europe's low power indoor rules have them. The 6 GHz batch, 6 channels, found the
+router's 6 GHz access point on channel 85, heard and not only reported, and the layer joined it with WPA3, SAE's
+hash-to-element, the HE 6 GHz Band Capabilities and the 6 GHz operation information of its HE Operation, on 160 MHz
+centred on channel 79. The country of the access points is the one used, not CONFIG.SYS's: no permission was asked
+of the firmware that its platform did not give; the LARI_CONFIG_CHANGE and ACPI questions of D342 did not arise,
+the firmware allowing 6 GHz in GB without them. Once, after a firmware restart, a 6 GHz batch ended with
+MCC_CHUB_UPDATE of ZZ, which the driver followed back to 00 until the next scan found GB again. The scans' probe
+requests drew probe responses at 6 GHz but none counted at 2.4 and 5 GHz, where every network was found by its
+beacons; why is not known yet.
+
+**Faults found on the way.**
+
+- `set_peer` told while the contexts were busy, as `run_station()` waited for a command, wrote the access point's
+  width into the driver's state under the commands being built: the PHY context stayed 20 MHz and TLC_MNG_CONFIG
+  went for 160 MHz, which the firmware asserted on (`20101A27`). What the layer tells while the contexts are busy is
+  now copied and taken once they are free.
+- The layer started a scan right after a program left a network, before the next tick tore the connection down, so it
+  tuned a device that was still the network's station: IWX.SYS modified the station's PHY context, and the firmware
+  asserted (`20101A28`), D342's unexplained assert at a retune after leaving. The scan now tears a left connection
+  down first, and IWX.SYS refuses to retune a station.
+- The layer told programs the width it chose, 40 MHz, after IWX.SYS had gone to 20 at 2.4 GHz (D342): the width of
+  the device's rate of 802.11n, ac or ax is now the one told.
+
+Measured on the AX210, WPA3 to the router at `172.21.2.1:8103`, 16 MB each way, A-MPDUs taken:
+
+| Band, width            | Join                         | Pings lost, average   | 16 MB down  | 16 MB up    |
+|------------------------|------------------------------|-----------------------|-------------|-------------|
+| 6 GHz, 160             | 802.11ax, WPA3, SAE H2E      | 0 of 40, 5 and 4 ms   | 28.1 Mbit/s | 11.2 Mbit/s |
+| 5 GHz, 80              | 802.11ax, WPA3               | 0 of 40, 6 and 5 ms   | 60.4 Mbit/s | 17.1 Mbit/s |
+| 2.4 GHz, 40 to 20      | 802.11ax, WPA3               | 0 of 40, 4 and 3 ms   | 33.4 Mbit/s | 13.5 Mbit/s |
+
+The 6 GHz link's rate was HE-MCS 3 at 490 Mbit/s right after the join; its downloads are slower than 5 GHz's, for
+reasons not looked into yet.
+
 ### D349: Joysticks and gamepads: one kernel interface, HID's report descriptors, Xbox's protocols, the game port
 
 2026-12-22. Games and emulators need joysticks and gamepads, which USB brought in two kinds: HID devices, which describe
