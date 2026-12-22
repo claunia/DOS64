@@ -8414,6 +8414,13 @@ packets queued before it that had no event of their own (a Missed Service) are l
 no packet and are let be: the next packet's doorbell starts the ring again. Tested in QEMU with `usb-audio`, on a root
 port and behind a full speed hub, and plugged in and out while it played.
 
+**OHCI** (`ohci.c`): an isochronous endpoint's ED, of the isochronous format and with its direction, goes at the end
+of the 1-frame list, after every interrupt ED, as OHCI wants them, and the controller runs isochronous EDs (IE). Each
+packet is an isochronous TD of one frame, from a ring of 129 whose last queued leads to the ED's tail, so the TDs
+queued are a run retired in turn; a TD is over when its condition code is written, and its packet's status word gives
+the bytes an IN received (a data underrun is no error). Tested in QEMU with `usb-audio`, on a root port and behind a
+hub, and plugged in and out.
+
 ### D349: Joysticks and gamepads: one kernel interface, HID's report descriptors, Xbox's protocols, the game port
 
 2026-12-22. Games and emulators need joysticks and gamepads, which USB brought in two kinds: HID devices, which describe
