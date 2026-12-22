@@ -49,7 +49,7 @@ static void blanks(cursor *c)
 }
 
 /** VARPTR$'s three bytes, resolved. */
-static int varptr(cursor *c, const rbs_vars *vars, rbs_value *v)
+static int varptr(cursor *c, const rbsnd_vars *vars, rbsnd_value *v)
 {
     if(c->len - c->pos < 3 || vars == NULL || vars->resolve == NULL) return RB_ERR_ILLEGAL_FUNCTION_CALL;
     int err = vars->resolve(vars->ctx, c->s + c->pos, v);
@@ -61,15 +61,15 @@ static int varptr(cursor *c, const rbs_vars *vars, rbs_value *v)
  * A command's number: digits after blanks and a plus sign, or = and a numeric variable's VARPTR$. @p required says
  * whether it may be left out, when @p out is -1.
  */
-static int number(cursor *c, const rbs_vars *vars, bool required, long *out)
+static int number(cursor *c, const rbsnd_vars *vars, bool required, long *out)
 {
     blanks(c);
     *out = -1;
     if(peek(c) == '=')
     {
         c->pos++;
-        rbs_value v;
-        int       err = varptr(c, vars, &v);
+        rbsnd_value v;
+        int         err = varptr(c, vars, &v);
         if(err) return err;
         if(v.is_string) return RB_ERR_ILLEGAL_FUNCTION_CALL;
         double r = nearbyint(v.number);
@@ -106,28 +106,28 @@ static int dots(cursor *c)
 }
 
 /** Puts a note (1 to 84) or a pause (0) of a length (1 to 64) with its dots in the queue. */
-static void note(rbs_state *s, int n, int length, int ndots, bool *queued)
+static void note(rbsnd_state *s, int n, int length, int ndots, bool *queued)
 {
-    uint32_t  base = 144000u / ((uint32_t)s->tempo * (uint32_t)length);
-    double    f    = 2.0 - ldexp(1.0, -ndots);
-    uint32_t  q    = (uint32_t)floor(base * f);
-    rbs_entry e[2];
-    size_t    count = 1;
+    uint32_t    base = 144000u / ((uint32_t)s->tempo * (uint32_t)length);
+    double      f    = 2.0 - ldexp(1.0, -ndots);
+    uint32_t    q    = (uint32_t)floor(base * f);
+    rbsnd_entry e[2];
+    size_t      count = 1;
     if(n == 0)
-        e[0] = (rbs_entry){RBS_PAUSE, 0, q};
+        e[0] = (rbsnd_entry){RBSND_PAUSE, 0, q};
     else
     {
         uint32_t tone = s->style ? q * (uint32_t)(s->style - 1) / s->style : q;
         if(s->style == 4) tone = q * 3 / 4;
-        e[0] = (rbs_entry){RBS_TONE, rbs_note_divisor(n), tone};
-        e[1] = (rbs_entry){RBS_GAP, 0, q - tone};
+        e[0] = (rbsnd_entry){RBSND_TONE, rbsnd_note_divisor(n), tone};
+        e[1] = (rbsnd_entry){RBSND_GAP, 0, q - tone};
         count += q > tone;
     }
-    rbs_queue_item(s, e, count);
+    rbsnd_queue_item(s, e, count);
     *queued = true;
 }
 
-static int parse(rbs_state *s, cursor *c, const rbs_vars *vars, int depth, bool *queued)
+static int parse(rbsnd_state *s, cursor *c, const rbsnd_vars *vars, int depth, bool *queued)
 {
     static const int8_t steps[7] = {9, 11, 0, 2, 4, 5, 7}; /* A to G, from C */
     for(;;)
@@ -225,7 +225,7 @@ static int parse(rbs_state *s, cursor *c, const rbs_vars *vars, int depth, bool 
                 break;
             case 'X':
             {
-                rbs_value x;
+                rbsnd_value x;
                 if((err = varptr(c, vars, &x)) != RB_OK) return err;
                 if(!x.is_string) return RB_ERR_TYPE_MISMATCH;
                 if(depth >= DEPTH_MAX) return RB_ERR_OUT_OF_MEMORY;
@@ -239,11 +239,11 @@ static int parse(rbs_state *s, cursor *c, const rbs_vars *vars, int depth, bool 
     }
 }
 
-int rbs_play(rbs_state *s, const uint8_t *text, size_t len, const rbs_vars *vars)
+int rbsnd_play(rbsnd_state *s, const uint8_t *text, size_t len, const rbsnd_vars *vars)
 {
     cursor c      = {text, len, 0};
     bool   queued = false;
     int    err    = parse(s, &c, vars, 0, &queued);
-    rbs_finish(s, queued);
+    rbsnd_finish(s, queued);
     return err;
 }

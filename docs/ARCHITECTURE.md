@@ -7047,7 +7047,7 @@ are parts of the runtime (D319) that never call the system. Every access to file
 keyboard, the printer and the serial ports goes through a table of callbacks, `io/files.h`'s `rbio_host`, which the
 program's entry fills with `libdos64`'s calls and the unit tests with a drive C: on a temporary directory and devices
 kept in strings. Each callback answers with one of QBasic's error numbers, so the system's own errors become QBasic's
-where they happen. Sound goes to an `rbs_output` (start a tone by the timer's divisor, stop it, wait for the clock),
+where they happen. Sound goes to an `rbsnd_output` (start a tone by the timer's divisor, stop it, wait for the clock),
 which DOS64's beeper and mixer (D163, D167) implement. What QBasic 1.1 does was measured on it, by programs that ran
 each case under `ON ERROR` and wrote what they got to files read back afterwards, with QBasic's writes to the timer
 traced and its speaker heard from QEMU; the unit tests hold the answers.

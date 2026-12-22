@@ -42,11 +42,12 @@ static const uint16_t note_divisors[84] = {
     359,   338,   319,   301,   285,   269,   253,   239,   226,   213,   201,   190,  179,  169,  159,  150,
 };
 
-uint16_t rbs_note_divisor(int note) { return note >= 1 && note <= 84 ? note_divisors[note - 1] : 0; }
+uint16_t rbsnd_note_divisor(int note) { return note >= 1 && note <= 84 ? note_divisors[note - 1] : 0; }
 
-uint16_t rbs_hz_divisor(int frequency) { return frequency > 0 ? (uint16_t)(RBS_TONE_CLOCK / (uint32_t)frequency) : 0; }
+uint16_t rbsnd_hz_divisor(int frequency)
+{ return frequency > 0 ? (uint16_t)(RBSND_TONE_CLOCK / (uint32_t)frequency) : 0; }
 
-void rbs_init(rbs_state *s, const rbs_output *out)
+void rbsnd_init(rbsnd_state *s, const rbsnd_output *out)
 {
     memset(s, 0, sizeof(*s));
     s->out    = out;
@@ -59,20 +60,20 @@ void rbs_init(rbs_state *s, const rbs_output *out)
 /* ---- The queue -------------------------------------------------------------------------------------------- */
 
 /** Starts the next entry: a tone sounds, a silence stops what sounded. */
-static void start_next(rbs_state *s)
+static void start_next(rbsnd_state *s)
 {
     while(s->count > 0)
     {
         s->current = s->queue[s->head];
-        s->head    = (s->head + 1) % RBS_QUEUE;
+        s->head    = (s->head + 1) % RBSND_QUEUE;
         s->count--;
-        if(s->current.kind != RBS_GAP)
+        if(s->current.kind != RBSND_GAP)
         {
-            int before = rbs_waiting(s) + 1;
+            int before = rbsnd_waiting(s) + 1;
             if(s->trigger > 0 && before == s->trigger) s->event = true;
         }
         s->playing = true;
-        if(s->current.kind == RBS_TONE)
+        if(s->current.kind == RBSND_TONE)
             s->out->tone(s->out->ctx, s->current.divisor);
         else
             s->out->silence(s->out->ctx);
@@ -82,15 +83,15 @@ static void start_next(rbs_state *s)
     s->playing = false;
 }
 
-int rbs_waiting(const rbs_state *s)
+int rbsnd_waiting(const rbsnd_state *s)
 {
     int n = 0;
     for(size_t i = 0; i < s->count; i++)
-        if(s->queue[(s->head + i) % RBS_QUEUE].kind != RBS_GAP) n++;
+        if(s->queue[(s->head + i) % RBSND_QUEUE].kind != RBSND_GAP) n++;
     return n;
 }
 
-void rbs_advance(rbs_state *s, uint32_t ticks)
+void rbsnd_advance(rbsnd_state *s, uint32_t ticks)
 {
     /* At each tick, what plays goes on or ends, and the queue's next entry starts at once; an entry put in an idle
      * queue starts at the next tick, as QBasic's do. */
@@ -114,28 +115,28 @@ void rbs_advance(rbs_state *s, uint32_t ticks)
 }
 
 /** Lets the clock run until the output says it ticked. */
-static void wait_tick(rbs_state *s) { rbs_advance(s, s->out->wait(s->out->ctx)); }
+static void wait_tick(rbsnd_state *s) { rbsnd_advance(s, s->out->wait(s->out->ctx)); }
 
 /** Puts entries in the queue, waiting while it is full. */
-static void put(rbs_state *s, const rbs_entry *e, size_t n)
+static void put(rbsnd_state *s, const rbsnd_entry *e, size_t n)
 {
     for(size_t i = 0; i < n; i++)
     {
         if(e[i].ticks == 0) continue;
-        while(s->count == RBS_QUEUE) wait_tick(s);
-        s->queue[(s->head + s->count) % RBS_QUEUE] = e[i];
+        while(s->count == RBSND_QUEUE) wait_tick(s);
+        s->queue[(s->head + s->count) % RBSND_QUEUE] = e[i];
         s->count++;
     }
 }
 
-void rbs_queue_item(rbs_state *s, const rbs_entry *e, size_t n)
+void rbsnd_queue_item(rbsnd_state *s, const rbsnd_entry *e, size_t n)
 {
     put(s, e, n);
     s->last_entries = 0;
     for(size_t i = 0; i < n; i++) s->last_entries += e[i].ticks > 0;
 }
 
-void rbs_finish(rbs_state *s, bool queued)
+void rbsnd_finish(rbsnd_state *s, bool queued)
 {
     if(s->background || !queued) return;
     /* In the foreground a statement returns once its last note or pause is the next to sound: what came before it has
@@ -145,14 +146,14 @@ void rbs_finish(rbs_state *s, bool queued)
         size_t left = s->count;
         if(left > s->last_entries)
             wait_tick(s);
-        else if(left == s->last_entries && left > 0 && s->playing && s->current.kind != RBS_GAP)
+        else if(left == s->last_entries && left > 0 && s->playing && s->current.kind != RBSND_GAP)
             wait_tick(s);
         else
             return;
     }
 }
 
-void rbs_stop(rbs_state *s)
+void rbsnd_stop(rbsnd_state *s)
 {
     s->count = 0;
     s->head  = 0;
@@ -162,43 +163,43 @@ void rbs_stop(rbs_state *s)
 
 /* ---- SOUND, BEEP, PLAY(n), ON PLAY ------------------------------------------------------------------------- */
 
-uint32_t rbs_seconds_ticks(double seconds) { return (uint32_t)floor(seconds * RBS_DURATION_HZ + 0.5); }
+uint32_t rbsnd_seconds_ticks(double seconds) { return (uint32_t)floor(seconds * RBSND_DURATION_HZ + 0.5); }
 
-int rbs_sound(rbs_state *s, int frequency, double duration)
+int rbsnd_sound(rbsnd_state *s, int frequency, double duration)
 {
     if(duration < 0 || duration >= 65535.5) return RB_ERR_ILLEGAL_FUNCTION_CALL;
     if(duration == 0)
     {
-        rbs_stop(s);
+        rbsnd_stop(s);
         return RB_OK;
     }
     if(frequency < 37) return RB_ERR_ILLEGAL_FUNCTION_CALL;
-    rbs_entry e = {RBS_TONE, rbs_hz_divisor(frequency), rbs_seconds_ticks(duration / 18.2)};
-    rbs_queue_item(s, &e, 1);
+    rbsnd_entry e = {RBSND_TONE, rbsnd_hz_divisor(frequency), rbsnd_seconds_ticks(duration / 18.2)};
+    rbsnd_queue_item(s, &e, 1);
     /* In the foreground SOUND returns once no more than itself waits. */
     if(!s->background)
         while(s->count > 1) wait_tick(s);
     return RB_OK;
 }
 
-int rbs_beep(rbs_state *s)
+int rbsnd_beep(rbsnd_state *s)
 {
     /* BEEP waits for the music, then sounds by itself. */
     while(s->playing || s->count) wait_tick(s);
-    rbs_entry e = {RBS_TONE, rbs_hz_divisor(800), rbs_seconds_ticks(0.25)};
+    rbsnd_entry e = {RBSND_TONE, rbsnd_hz_divisor(800), rbsnd_seconds_ticks(0.25)};
     put(s, &e, 1);
     while(s->playing || s->count) wait_tick(s);
     return RB_OK;
 }
 
-int rbs_notes(const rbs_state *s, int n, rb_integer *out)
+int rbsnd_notes(const rbsnd_state *s, int n, rb_integer *out)
 {
     (void)n;
-    *out = (rb_integer)rbs_waiting(s);
+    *out = (rb_integer)rbsnd_waiting(s);
     return RB_OK;
 }
 
-int rbs_on_play(rbs_state *s, int n)
+int rbsnd_on_play(rbsnd_state *s, int n)
 {
     if(n < 1 || n > 32) return RB_ERR_ILLEGAL_FUNCTION_CALL;
     s->trigger = n;
@@ -206,7 +207,7 @@ int rbs_on_play(rbs_state *s, int n)
     return RB_OK;
 }
 
-bool rbs_take_event(rbs_state *s)
+bool rbsnd_take_event(rbsnd_state *s)
 {
     bool e   = s->event;
     s->event = false;

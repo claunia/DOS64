@@ -45,26 +45,26 @@ extern "C"
 {
 #endif
 
-#define RBS_CLOCK_HZ    (1193182.0 / 2048)  ///< The music clock: 32 ticks of it to a tick of TIMER.
-#define RBS_DURATION_HZ 600                 ///< The rate QBasic counts the music clock at to turn durations into ticks
-#define RBS_TONE_CLOCK  1193180u            ///< The clock QBasic divides by a SOUND's frequency
-#define RBS_QUEUE       38  ///< How many tones and silences wait in QBasic's queue at most, the playing one apart.
+#define RBSND_CLOCK_HZ    (1193182.0 / 2048)  ///< The music clock: 32 ticks of it to a tick of TIMER.
+#define RBSND_DURATION_HZ 600       ///< The rate QBasic counts the music clock at to turn durations into ticks
+#define RBSND_TONE_CLOCK  1193180u  ///< The clock QBasic divides by a SOUND's frequency
+#define RBSND_QUEUE       38  ///< How many tones and silences wait in QBasic's queue at most, the playing one apart.
 
     /** What a queue's entry is. */
     typedef enum
     {
-        RBS_TONE,   ///< A note, or a SOUND.
-        RBS_GAP,    ///< The silence that ends a note played legato (MN) or staccato (MS).
-        RBS_PAUSE,  ///< A pause or a rest: P, N0.
-    } rbs_kind;
+        RBSND_TONE,   ///< A note, or a SOUND.
+        RBSND_GAP,    ///< The silence that ends a note played legato (MN) or staccato (MS).
+        RBSND_PAUSE,  ///< A pause or a rest: P, N0.
+    } rbsnd_kind;
 
     /** A tone or a silence. */
     typedef struct
     {
-        rbs_kind kind;
-        uint16_t divisor;  ///< What QBasic programs the timer's channel 2 with for the tone: 0 for a silence.
-        uint32_t ticks;    ///< How long it lasts, in ticks of the music clock.
-    } rbs_entry;
+        rbsnd_kind kind;
+        uint16_t   divisor;  ///< What QBasic programs the timer's channel 2 with for the tone: 0 for a silence.
+        uint32_t   ticks;    ///< How long it lasts, in ticks of the music clock.
+    } rbsnd_entry;
 
     /** Where the tones go: DOS64's beeper or mixer, or a test's record. */
     typedef struct
@@ -76,10 +76,10 @@ extern "C"
         void (*silence)(void *ctx);
         /**
          * Lets time pass while PLAY, SOUND or BEEP waits: returns once the music clock has ticked, with the number of
-         * its ticks since the last call. The runtime calls rbs_advance with them.
+         * its ticks since the last call. The runtime calls rbsnd_advance with them.
          */
         uint32_t (*wait)(void *ctx);
-    } rbs_output;
+    } rbsnd_output;
 
     /** A variable VARPTR$ names in PLAY's string: X with a string, = with a number. */
     typedef struct
@@ -88,59 +88,59 @@ extern "C"
         const uint8_t *s;  ///< A string's bytes.
         size_t         len;
         double         number;  ///< A number's value.
-    } rbs_value;
+    } rbsnd_value;
 
     /** How PLAY reads VARPTR$'s three bytes (the variable's type, then its address), which the interpreter made. */
     typedef struct
     {
         void *ctx;
-        int (*resolve)(void *ctx, const uint8_t ref[3], rbs_value *out);
-    } rbs_vars;
+        int (*resolve)(void *ctx, const uint8_t ref[3], rbsnd_value *out);
+    } rbsnd_vars;
 
     /** The state of the music: PLAY's settings, which last from one PLAY to the next, and the queue. */
     typedef struct
     {
-        const rbs_output *out;
-        uint8_t           octave;      ///< O: 0 to 6
-        uint8_t           length;      ///< L: 1 to 64
-        uint8_t           tempo;       ///< T: 32 to 255 quarter notes a minute
-        uint8_t           style;       ///< 8 for MN (7/8 of each note), 4 for MS (3/4), 0 for ML (all of it)
-        bool              background;  ///< MB, rather than MF
-        rbs_entry         queue[RBS_QUEUE];
-        size_t            head, count;
-        rbs_entry         current;  ///< What plays: its ticks are those left of it.
-        bool              playing;
-        size_t            last_entries;  ///< The entries of the last note, pause or SOUND put in the queue.
-        int               trigger;       ///< ON PLAY(n)'s n, 0 when none.
-        bool              event;         ///< The queue's notes fell below the trigger.
-    } rbs_state;
+        const rbsnd_output *out;
+        uint8_t             octave;      ///< O: 0 to 6
+        uint8_t             length;      ///< L: 1 to 64
+        uint8_t             tempo;       ///< T: 32 to 255 quarter notes a minute
+        uint8_t             style;       ///< 8 for MN (7/8 of each note), 4 for MS (3/4), 0 for ML (all of it)
+        bool                background;  ///< MB, rather than MF
+        rbsnd_entry         queue[RBSND_QUEUE];
+        size_t              head, count;
+        rbsnd_entry         current;  ///< What plays: its ticks are those left of it.
+        bool                playing;
+        size_t              last_entries;  ///< The entries of the last note, pause or SOUND put in the queue.
+        int                 trigger;       ///< ON PLAY(n)'s n, 0 when none.
+        bool                event;         ///< The queue's notes fell below the trigger.
+    } rbsnd_state;
 
     /** Starts with QBasic's settings: O4, L4, T120, MN, MF, nothing playing. */
-    void rbs_init(rbs_state *s, const rbs_output *out);
+    void rbsnd_init(rbsnd_state *s, const rbsnd_output *out);
 
     /** PLAY string: @p vars resolves X and = with VARPTR$; NULL when the program has none. */
-    int  rbs_play(rbs_state *s, const uint8_t *text, size_t len, const rbs_vars *vars);
+    int  rbsnd_play(rbsnd_state *s, const uint8_t *text, size_t len, const rbsnd_vars *vars);
     /**
      * SOUND frequency, duration: the frequency (37 to 32767 Hz) as an INTEGER, the duration in ticks of TIMER (0 to
      * 65535). A duration of 0 stops what plays and empties the queue.
      */
-    int  rbs_sound(rbs_state *s, int frequency, double duration);
+    int  rbsnd_sound(rbsnd_state *s, int frequency, double duration);
     /** BEEP: 800 Hz for a quarter of a second, after what the queue holds. */
-    int  rbs_beep(rbs_state *s);
+    int  rbsnd_beep(rbsnd_state *s);
     /** PLAY(n): the notes and pauses waiting in the queue. */
-    int  rbs_notes(const rbs_state *s, int n, rb_integer *out);
+    int  rbsnd_notes(const rbsnd_state *s, int n, rb_integer *out);
     /** ON PLAY(n): the event comes when the notes waiting fall from n to n - 1; n is 1 to 32. */
-    int  rbs_on_play(rbs_state *s, int n);
+    int  rbsnd_on_play(rbsnd_state *s, int n);
     /** Whether ON PLAY's event came since the last call; the event's ON, OFF and STOP are the runtime's. */
-    bool rbs_take_event(rbs_state *s);
+    bool rbsnd_take_event(rbsnd_state *s);
     /** Lets @p ticks of the music clock pass: what plays ends and the queue's next entries start. */
-    void rbs_advance(rbs_state *s, uint32_t ticks);
+    void rbsnd_advance(rbsnd_state *s, uint32_t ticks);
     /** Stops everything: the end of the program, and SOUND with a duration of 0. */
-    void rbs_stop(rbs_state *s);
+    void rbsnd_stop(rbsnd_state *s);
 
     /** The timer's divisor of a note (1 to 84, as N counts them) and of a frequency in Hz. */
-    uint16_t rbs_note_divisor(int note);
-    uint16_t rbs_hz_divisor(int frequency);
+    uint16_t rbsnd_note_divisor(int note);
+    uint16_t rbsnd_hz_divisor(int frequency);
 
 #ifdef __cplusplus
 }

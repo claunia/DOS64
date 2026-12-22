@@ -43,7 +43,7 @@ struct Recorder
 {
     uint32_t                              now = 0;
     std::vector<std::pair<uint32_t, int>> events;  ///< (tick, divisor or 0 for silence)
-    rbs_output                            out{};
+    rbsnd_output                          out{};
 
     Recorder()
     {
@@ -63,13 +63,13 @@ struct Recorder
 class RbasicSound : public ::testing::Test
 {
 protected:
-    Recorder  rec;
-    rbs_state s;
+    Recorder    rec;
+    rbsnd_state s;
 
-    void SetUp() override { rbs_init(&s, &rec.out); }
+    void SetUp() override { rbsnd_init(&s, &rec.out); }
 
-    int play(const std::string &text, const rbs_vars *vars = nullptr)
-    { return rbs_play(&s, (const uint8_t *)text.data(), text.size(), vars); }
+    int play(const std::string &text, const rbsnd_vars *vars = nullptr)
+    { return rbsnd_play(&s, (const uint8_t *)text.data(), text.size(), vars); }
 
     /** Lets the queue play out, the clock going on. */
     void drain()
@@ -77,7 +77,7 @@ protected:
         while(s.playing || s.count)
         {
             rec.now++;
-            rbs_advance(&s, 1);
+            rbsnd_advance(&s, 1);
         }
     }
 
@@ -181,7 +181,7 @@ TEST_F(RbasicSound, ErrorsAsQBasicGivesThem)
     for(auto &c : cases)
     {
         SCOPED_TRACE(c.text);
-        rbs_stop(&s);
+        rbsnd_stop(&s);
         s.background = true;
         s.tempo      = 255;
         s.length     = 64;
@@ -193,17 +193,17 @@ TEST_F(RbasicSound, ErrorsAsQBasicGivesThem)
 TEST_F(RbasicSound, NotesDivisorsAsQBasicProgramsThem)
 {
     /* What QBasic wrote to the timer for N1 to N84, octave 0's C to octave 6's B. */
-    EXPECT_EQ(rbs_note_divisor(1), 18356);
-    EXPECT_EQ(rbs_note_divisor(34), 2711);
-    EXPECT_EQ(rbs_note_divisor(49), 1139);
-    EXPECT_EQ(rbs_note_divisor(84), 150);
-    EXPECT_EQ(rbs_hz_divisor(37), 32248);
-    EXPECT_EQ(rbs_hz_divisor(100), 11931);
-    EXPECT_EQ(rbs_hz_divisor(1000), 1193);
-    EXPECT_EQ(rbs_hz_divisor(20000), 59);
-    EXPECT_EQ(rbs_hz_divisor(32766), 36);
-    EXPECT_EQ(rbs_hz_divisor(32767), 36);
-    EXPECT_EQ(rbs_hz_divisor(440), 2711);
+    EXPECT_EQ(rbsnd_note_divisor(1), 18356);
+    EXPECT_EQ(rbsnd_note_divisor(34), 2711);
+    EXPECT_EQ(rbsnd_note_divisor(49), 1139);
+    EXPECT_EQ(rbsnd_note_divisor(84), 150);
+    EXPECT_EQ(rbsnd_hz_divisor(37), 32248);
+    EXPECT_EQ(rbsnd_hz_divisor(100), 11931);
+    EXPECT_EQ(rbsnd_hz_divisor(1000), 1193);
+    EXPECT_EQ(rbsnd_hz_divisor(20000), 59);
+    EXPECT_EQ(rbsnd_hz_divisor(32766), 36);
+    EXPECT_EQ(rbsnd_hz_divisor(32767), 36);
+    EXPECT_EQ(rbsnd_hz_divisor(440), 2711);
     /* Notes by name and octave, with > and < stopping at the ends. */
     s.background = true;
 
@@ -235,10 +235,10 @@ TEST_F(RbasicSound, NotesDivisorsAsQBasicProgramsThem)
     for(auto &n : notes)
     {
         SCOPED_TRACE(n.text);
-        rbs_stop(&s);
+        rbsnd_stop(&s);
         rec.events.clear();
         ASSERT_EQ(play(n.text), RB_OK);
-        rbs_advance(&s, 1);
+        rbsnd_advance(&s, 1);
         ASSERT_FALSE(rec.events.empty());
         EXPECT_EQ(rec.events[0].second, n.divisor);
     }
@@ -286,7 +286,7 @@ TEST_F(RbasicSound, NoteLengthsTemposAndDots)
     for(auto &c : cases)
     {
         SCOPED_TRACE(std::to_string(c.tempo) + " " + std::to_string(c.length) + " " + std::to_string(c.dots));
-        rbs_stop(&s);
+        rbsnd_stop(&s);
         rec.events.clear();
         rec.now          = 0;
         s.background     = true;
@@ -301,28 +301,28 @@ TEST_F(RbasicSound, NoteLengthsTemposAndDots)
 
 TEST_F(RbasicSound, SoundAndItsLimits)
 {
-    EXPECT_EQ(rbs_sound(&s, 36, 1), RB_ERR_ILLEGAL_FUNCTION_CALL);
-    EXPECT_EQ(rbs_sound(&s, 37, 0), RB_OK);
-    EXPECT_EQ(rbs_sound(&s, 32767, 0), RB_OK);
-    EXPECT_EQ(rbs_sound(&s, 37, 65536), RB_ERR_ILLEGAL_FUNCTION_CALL);
-    EXPECT_EQ(rbs_sound(&s, 37, -1), RB_ERR_ILLEGAL_FUNCTION_CALL);
-    EXPECT_EQ(rbs_sound(&s, 0, 0), RB_OK);
-    EXPECT_EQ(rbs_sound(&s, -1, 0), RB_OK);
+    EXPECT_EQ(rbsnd_sound(&s, 36, 1), RB_ERR_ILLEGAL_FUNCTION_CALL);
+    EXPECT_EQ(rbsnd_sound(&s, 37, 0), RB_OK);
+    EXPECT_EQ(rbsnd_sound(&s, 32767, 0), RB_OK);
+    EXPECT_EQ(rbsnd_sound(&s, 37, 65536), RB_ERR_ILLEGAL_FUNCTION_CALL);
+    EXPECT_EQ(rbsnd_sound(&s, 37, -1), RB_ERR_ILLEGAL_FUNCTION_CALL);
+    EXPECT_EQ(rbsnd_sound(&s, 0, 0), RB_OK);
+    EXPECT_EQ(rbsnd_sound(&s, -1, 0), RB_OK);
     s.background = true;
-    EXPECT_EQ(rbs_sound(&s, 100, 65535.5), RB_ERR_ILLEGAL_FUNCTION_CALL);
-    EXPECT_EQ(rbs_sound(&s, 37, 65535.4), RB_OK);
-    rbs_advance(&s, 1);
+    EXPECT_EQ(rbsnd_sound(&s, 100, 65535.5), RB_ERR_ILLEGAL_FUNCTION_CALL);
+    EXPECT_EQ(rbsnd_sound(&s, 37, 65535.4), RB_OK);
+    rbsnd_advance(&s, 1);
     rb_integer n;
-    rbs_notes(&s, 0, &n);
+    rbsnd_notes(&s, 0, &n);
     EXPECT_EQ(n, 0);
     EXPECT_TRUE(s.playing);
     /* A duration of 0 stops what plays. */
-    EXPECT_EQ(rbs_sound(&s, 100, 0), RB_OK);
+    EXPECT_EQ(rbsnd_sound(&s, 100, 0), RB_OK);
     EXPECT_FALSE(s.playing);
     rec.events.clear();
     rec.now = 0;
     /* SOUND's ticks of TIMER are 600 / 18.2 ticks of the music clock each. */
-    EXPECT_EQ(rbs_sound(&s, 1000, 36.4), RB_OK);
+    EXPECT_EQ(rbsnd_sound(&s, 1000, 36.4), RB_OK);
     drain();
     std::vector<std::pair<uint32_t, int>> expect = {
         {   1, 1193},
@@ -338,21 +338,21 @@ TEST_F(RbasicSound, TheQueueHolds38Entries)
     s.background = true;
     ASSERT_EQ(play("MLT255L1" + std::string(40, 'C')), RB_OK);
     rb_integer n;
-    rbs_notes(&s, 0, &n);
+    rbsnd_notes(&s, 0, &n);
     EXPECT_EQ(n, 38);
-    rbs_stop(&s);
+    rbsnd_stop(&s);
     ASSERT_EQ(play("MNT255L1" + std::string(40, 'C')), RB_OK);
-    rbs_notes(&s, 0, &n);
+    rbsnd_notes(&s, 0, &n);
     EXPECT_EQ(n, 19);
-    rbs_stop(&s);
+    rbsnd_stop(&s);
     std::string pauses;
     for(int i = 0; i < 40; i++) pauses += "P1";
     ASSERT_EQ(play("MLT255L1" + pauses), RB_OK);
-    rbs_notes(&s, 0, &n);
+    rbsnd_notes(&s, 0, &n);
     EXPECT_EQ(n, 38);
-    rbs_stop(&s);
-    for(int i = 0; i < 60; i++) rbs_sound(&s, 1000, .5);
-    rbs_notes(&s, 0, &n);
+    rbsnd_stop(&s);
+    for(int i = 0; i < 60; i++) rbsnd_sound(&s, 1000, .5);
+    rbsnd_notes(&s, 0, &n);
     EXPECT_EQ(n, 38);
 }
 
@@ -362,16 +362,16 @@ TEST_F(RbasicSound, PlayCountsWhatWaits)
     s.background = true;
     ASSERT_EQ(play("MLT64L1CCC"), RB_OK);
     rb_integer n;
-    rbs_notes(&s, 0, &n);
+    rbsnd_notes(&s, 0, &n);
     EXPECT_EQ(n, 3);
-    rbs_advance(&s, 1);
-    rbs_notes(&s, 0, &n);
+    rbsnd_advance(&s, 1);
+    rbsnd_notes(&s, 0, &n);
     EXPECT_EQ(n, 2);
-    rbs_advance(&s, 2250);
-    rbs_notes(&s, 0, &n);
+    rbsnd_advance(&s, 2250);
+    rbsnd_notes(&s, 0, &n);
     EXPECT_EQ(n, 1);
     drain();
-    rbs_notes(&s, 0, &n);
+    rbsnd_notes(&s, 0, &n);
     EXPECT_EQ(n, 0);
 }
 
@@ -404,7 +404,7 @@ TEST_F(RbasicSound, ForegroundReturnsWhenTheLastNoteIsNext)
     for(auto &c : cases)
     {
         SCOPED_TRACE(c.text);
-        rbs_init(&s, &rec.out);
+        rbsnd_init(&s, &rec.out);
         rec.now = 0;
         ASSERT_EQ(play(std::string("T64L1") + c.text), RB_OK);
         EXPECT_EQ(rec.now, c.at);
@@ -429,9 +429,9 @@ TEST_F(RbasicSound, ForegroundSoundWaitsForTheOneBefore)
 
     for(auto &c : cases)
     {
-        rbs_init(&s, &rec.out);
+        rbsnd_init(&s, &rec.out);
         rec.now = 0;
-        for(int i = 0; i < c.sounds; i++) ASSERT_EQ(rbs_sound(&s, 1000, 40), RB_OK);
+        for(int i = 0; i < c.sounds; i++) ASSERT_EQ(rbsnd_sound(&s, 1000, 40), RB_OK);
         if(c.play_after) ASSERT_EQ(play("MLT64L1C"), RB_OK);
         EXPECT_EQ(rec.now, c.at);
     }
@@ -439,21 +439,21 @@ TEST_F(RbasicSound, ForegroundSoundWaitsForTheOneBefore)
 
 TEST_F(RbasicSound, OnPlayComesAsTheCountFalls)
 {
-    EXPECT_EQ(rbs_on_play(&s, 0), RB_ERR_ILLEGAL_FUNCTION_CALL);
-    EXPECT_EQ(rbs_on_play(&s, 33), RB_ERR_ILLEGAL_FUNCTION_CALL);
-    EXPECT_EQ(rbs_on_play(&s, 32), RB_OK);
-    EXPECT_EQ(rbs_on_play(&s, 3), RB_OK);
+    EXPECT_EQ(rbsnd_on_play(&s, 0), RB_ERR_ILLEGAL_FUNCTION_CALL);
+    EXPECT_EQ(rbsnd_on_play(&s, 33), RB_ERR_ILLEGAL_FUNCTION_CALL);
+    EXPECT_EQ(rbsnd_on_play(&s, 32), RB_OK);
+    EXPECT_EQ(rbsnd_on_play(&s, 3), RB_OK);
     s.background = true;
     ASSERT_EQ(play("MNT255L2CCCCCCCCCC"), RB_OK);
     std::vector<int> at;
     while(s.playing || s.count)
     {
         rec.now++;
-        rbs_advance(&s, 1);
-        if(rbs_take_event(&s))
+        rbsnd_advance(&s, 1);
+        if(rbsnd_take_event(&s))
         {
             rb_integer n;
-            rbs_notes(&s, 0, &n);
+            rbsnd_notes(&s, 0, &n);
             at.push_back(n);
         }
     }
@@ -464,13 +464,13 @@ TEST_F(RbasicSound, OnPlayComesAsTheCountFalls)
 /** VARPTR$ as the interpreter would make it: a type byte, then an index into the test's variables. */
 struct Vars
 {
-    std::vector<rbs_value> values;
-    rbs_vars               v{};
+    std::vector<rbsnd_value> values;
+    rbsnd_vars               v{};
 
     Vars()
     {
         v.ctx     = this;
-        v.resolve = [](void *ctx, const uint8_t ref[3], rbs_value *out)
+        v.resolve = [](void *ctx, const uint8_t ref[3], rbsnd_value *out)
         {
             auto  *self = static_cast<Vars *>(ctx);
             size_t i    = ref[1] | ref[2] << 8;
@@ -480,7 +480,7 @@ struct Vars
         };
     }
 
-    std::string ref(const rbs_value &value)
+    std::string ref(const rbsnd_value &value)
     {
         values.push_back(value);
         size_t i = values.size() - 1;
@@ -515,7 +515,7 @@ TEST_F(RbasicSound, VarptrInPlay)
 
 TEST_F(RbasicSound, BeepIs800HertzForAQuarterSecond)
 {
-    EXPECT_EQ(rbs_beep(&s), RB_OK);
+    EXPECT_EQ(rbsnd_beep(&s), RB_OK);
     std::vector<std::pair<uint32_t, int>> expect = {
         {  1, 1491},
         {151,    0}

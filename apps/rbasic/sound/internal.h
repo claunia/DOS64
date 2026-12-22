@@ -27,12 +27,12 @@
 #include "sound/sound.h"
 
 /** The notes, pauses and SOUNDs waiting in the queue: PLAY(n). */
-int      rbs_waiting(const rbs_state *s);
+int      rbsnd_waiting(const rbsnd_state *s);
 /** Puts a note's, a pause's or a SOUND's entries in the queue, waiting while it is full. */
-void     rbs_queue_item(rbs_state *s, const rbs_entry *e, size_t n);
+void     rbsnd_queue_item(rbsnd_state *s, const rbsnd_entry *e, size_t n);
 /** The end of PLAY or SOUND: in the foreground, waits until the last item put is the next to sound. */
-void     rbs_finish(rbs_state *s, bool queued);
+void     rbsnd_finish(rbsnd_state *s, bool queued);
 /** A duration in seconds as ticks of the music clock, as QBasic counts them. */
-uint32_t rbs_seconds_ticks(double seconds);
+uint32_t rbsnd_seconds_ticks(double seconds);
 
 #endif
