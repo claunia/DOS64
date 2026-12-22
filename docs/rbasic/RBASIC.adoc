@@ -62,4 +62,6 @@ include::ide.adoc[]
 
 include::debugger.adoc[]
 
+include::language.adoc[]
+
 include::reference.adoc[]

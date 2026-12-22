@@ -1,0 +1,460 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// RBASIC's manual: the language's structure: lines, labels, types and their numbers, variables, arrays, records,
+// constants, expressions, control flow, procedures and the module. Each keyword's entry is the reference's.
+
+[[language]]
+== Writing Programs
+
+This chapter describes how a program is made: its lines, its values and their types, its variables and arrays, its
+expressions, its blocks and its procedures. Each statement and function has its own entry in the reference.
+
+=== Lines and Statements
+
+A program is a series of lines, each of up to 255 characters. A line holds one statement, or several separated by
+colons:
+
+[source,basic]
+----
+CLS
+x = 1: y = 2: PRINT x + y
+----
+
+Keywords and names may be typed in capitals or small letters: RBASIC puts keywords in capitals and spells each name as
+it was last typed. Spaces between the parts of a statement are free, and RBASIC lists the line with its own spacing.
+
+A comment starts with `REM`, or with an apostrophe anywhere a statement may end; the rest of the line is the comment:
+
+[source,basic]
+----
+REM Draws the board
+total = total + 1   ' one more
+----
+
+=== Line Numbers and Labels
+
+A line may start with a line number, from 0 to 65529, as BASIC's programs had, or with a label, a name followed by a
+colon. Neither is needed: they only mark the lines that `GOTO`, `GOSUB`, `RESTORE`, `RESUME`, `ON ... GOTO` and
+`ON ERROR` go to. Line numbers need not be in order.
+
+[source,basic]
+----
+10 PRINT "Hello"
+20 GOTO 10
+
+Again:
+    PRINT "Hello"
+    GOTO Again
+----
+
+A label is unique in the program; a line number's last value before a statement is what `ERL` gives when it fails.
+
+=== Names
+
+A name, of a variable, an array, a procedure, a label or a constant, starts with a letter and goes on with letters,
+digits and periods, up to 40 characters. A name may not be a keyword, but may start with one: `PRINTER` and `endpoint`
+are names. Capitals and small letters are the same name.
+
+A name with periods, as `player.score`, is one name, unless it starts with a variable of a record type: then its
+parts name the record's elements. See <<language-records>>.
+
+=== Types
+
+Every value has a type, one of QBasic's:
+
+[cols="2,1,4"]
+|===
+|Type |Suffix |Values
+
+|`INTEGER`
+|`%`
+|Whole numbers from -32,768 to 32,767, in 2 bytes.
+
+|`LONG`
+|`&`
+|Whole numbers from -2,147,483,648 to 2,147,483,647, in 4 bytes.
+
+|`SINGLE`
+|`!`
+|Numbers with a fraction, to 7 digits, up to about 3.4E+38, in 4 bytes: IEEE 754 single precision.
+
+|`DOUBLE`
+|`#`
+|Numbers with a fraction, to 16 digits, up to about 1.8D+308, in 8 bytes: IEEE 754 double precision.
+
+|`STRING`
+|`$`
+|Text, of 0 to 32,767 characters; a fixed-length string, `STRING * n`, holds exactly n.
+|===
+
+A variable's type is its name's suffix: `count%` is an `INTEGER`, `name$` a `STRING`. A name without a suffix takes
+the type its first letter has: `SINGLE`, unless a `DEFtype` statement gave the letter another:
+
+[source,basic]
+----
+DEFINT A-Z        ' every name without a suffix is an INTEGER
+DEFSTR S          ' but those starting with S are strings
+----
+
+`DEFINT`, `DEFLNG`, `DEFSNG`, `DEFDBL` and `DEFSTR` count from where they are to the end of the module, and each
+procedure keeps those in force where it starts. A variable declared with `AS` in `DIM`, `SHARED`, `STATIC` or `COMMON`
+has that type whatever its letter, and takes no suffix:
+
+[source,basic]
+----
+DIM total AS LONG, title AS STRING * 20
+----
+
+The same name with two suffixes is two variables: `a%` and `a$` are apart, and both are apart from the array `a()`.
+
+=== Numbers
+
+Constants are written as in QBasic: `42`, `-7`, `3.5`, `.25`, `1E+10` and `1.5D-3` (an exponent with `D` makes a
+`DOUBLE`), `&HFF` in hexadecimal and `&O17` in octal. A constant's type is the smallest that holds it: an `INTEGER` up
+to 32,767, a `LONG` up to 2,147,483,647, a `SINGLE` with a point or an exponent and 7 digits or fewer, a `DOUBLE`
+otherwise. A suffix gives it another: `1&` is a `LONG`, `2.5#` a `DOUBLE`. RBASIC lists constants as QBasic lists them,
+with a suffix only where the type would not be told otherwise.
+
+Arithmetic is done as QBasic does it, which matters to programs that print many digits or compare results:
+
+* `INTEGER` and `LONG` arithmetic gives `Overflow` when its result does not fit, rather than wrapping round.
+* A `SINGLE` is computed in double precision within an expression, and rounded to its 7 digits only where it is stored
+in a `SINGLE` variable, printed, or made into bytes. So `a! * a!` may differ from a `SINGLE` that holds the same
+product.
+* Converting a number to an `INTEGER` or a `LONG`, by `CINT`, `CLNG`, by storing it, or as a subscript, rounds it to the
+nearest whole number, and a half to the even one: 2.5 is 2, 3.5 is 4. `INT` rounds down, `FIX` toward zero.
+* `\` and `MOD` divide whole numbers; their operands are rounded to whole numbers first. `/` always gives a fraction.
+* Dividing by zero is `Division by zero`, and 0 / 0 is `Overflow`.
+* `RND` gives the same series of numbers as QBasic, and `RANDOMIZE` with the same seed starts the same series.
+
+[[language-strings]]
+=== Strings
+
+A string constant is written between double quotes: `"Hello, world"`. A string has no quote inside it; `CHR$(34)` makes
+one. Strings are joined with `+`, and compared with `=`, `<` and the other relations, character by character by
+their codes.
+
+A variable-length string holds from 0 to 32,767 characters, and grows and shrinks as it is assigned. A fixed-length
+string, `DIM s AS STRING * 10`, always holds its length: a shorter value is padded with spaces, a longer one cut.
+
+=== Arrays
+
+An array is a set of variables of one type, reached by subscripts. `DIM` gives an array its bounds:
+
+[source,basic]
+----
+DIM scores(1 TO 10) AS INTEGER
+DIM board(7, 7)          ' 0 TO 7 each, 64 elements
+DIM names$(100)
+scores(3) = 95
+----
+
+A bound without `TO` is the upper one, and the lower is 0, or 1 after `OPTION BASE 1`. A subscript outside its bounds
+gives `Subscript out of range`.
+
+In the main module, an array used without a `DIM` has 11 elements, 0 to 10, in each of its dimensions, as in QBasic;
+a procedure must give its own arrays their `DIM`.
+
+Arrays are static or dynamic, as in QBasic. A static array exists from the start of the program, with the bounds its
+`DIM` gave in constants; `ERASE` sets its elements to zero. A dynamic array is made when its `DIM` runs, may be made
+again with other bounds by `REDIM`, and is freed by `ERASE`. An array is dynamic when its bounds are expressions, when
+a procedure that is not `STATIC` dimensions it, when `REDIM` makes it, or after the metacommand `$DYNAMIC` in a
+comment; `$STATIC` turns that back:
+
+[source,basic]
+----
+' $DYNAMIC
+DIM buffer(size)
+REDIM buffer(size * 2)
+----
+
+`LBOUND` and `UBOUND` give an array's bounds.
+
+[[language-records]]
+=== Records
+
+A `TYPE` block makes a type of record, whose elements have each its own type; numbers, fixed-length strings, and
+records of other types. `DIM ... AS` the type makes variables and arrays of it, and a period names an element:
+
+[source,basic]
+----
+TYPE Player
+    name AS STRING * 12
+    x AS INTEGER
+    y AS INTEGER
+    score AS LONG
+END TYPE
+
+DIM p AS Player, team(1 TO 4) AS Player
+p.name = "Alice"
+team(2).score = team(2).score + 10
+----
+
+A record is laid out as in QBasic, its elements one after the other without gaps, so that `GET` and `PUT` read and
+write it as QBasic's files hold it.
+
+=== Constants
+
+`CONST` gives a value a name, which cannot be assigned:
+
+[source,basic]
+----
+CONST PI = 3.141592653589793#, TITLE = "Tanks"
+CONST TRUE = -1, FALSE = 0
+----
+
+A constant's value may be an expression of other constants. Its type is its value's, or its suffix's.
+
+=== Expressions
+
+Operators are applied in this order, the first before the others; operators of the same rank go from left to right,
+and parentheses change the order:
+
+[cols="1,3"]
+|===
+|Operator |Operation
+
+|`^`
+|Exponent
+
+|`-`
+|Negation
+
+|`*` `/`
+|Multiplication, division
+
+|`\`
+|Whole-number division
+
+|`MOD`
+|Remainder
+
+|`+` `-`
+|Addition, subtraction; `+` also joins strings
+
+|`=` `<>` `<` `>` `+<=+` `>=`
+|Relations, giving -1 for true and 0 for false
+
+|`NOT`
+|Not
+
+|`AND`
+|And
+
+|`OR`
+|Or
+
+|`XOR`
+|Exclusive or
+
+|`EQV`
+|Equivalence
+
+|`IMP`
+|Implication
+|===
+
+The logical operators work on the bits of whole numbers, so they serve both for conditions, whose truth is -1, and
+for masks: `flags AND 4`. In a condition, any value but 0 is true.
+
+When the operands of an operator have two types, the narrower is converted to the wider; a `LONG` with a `SINGLE` is
+computed in `DOUBLE`. A number and a string together are `Type mismatch`.
+
+=== Control Flow
+
+==== IF
+
+`IF` runs statements when a condition is true. On one line:
+
+[source,basic]
+----
+IF x > 10 THEN PRINT "Big" ELSE PRINT "Small"
+IF ok THEN 200                ' a line number after THEN is a GOTO
+----
+
+Or as a block, which may have `ELSEIF` parts and an `ELSE`, and ends with `END IF`:
+
+[source,basic]
+----
+IF score >= 90 THEN
+    grade$ = "A"
+ELSEIF score >= 80 THEN
+    grade$ = "B"
+ELSE
+    grade$ = "C"
+END IF
+----
+
+==== SELECT CASE
+
+`SELECT CASE` runs the statements of the first `CASE` that matches a value, or of `CASE ELSE`. A `CASE` lists values,
+ranges with `TO`, and relations with `IS`:
+
+[source,basic]
+----
+SELECT CASE key$
+    CASE "Y", "y"
+        answer = 1
+    CASE "0" TO "9"
+        digit = VAL(key$)
+    CASE IS < " "
+        PRINT "A control key"
+    CASE ELSE
+        BEEP
+END SELECT
+----
+
+When no `CASE` matches and there is no `CASE ELSE`, nothing is run.
+
+==== Loops
+
+`FOR` counts a variable from a value to another, by 1 or by its `STEP`:
+
+[source,basic]
+----
+FOR i = 1 TO 10
+    PRINT i;
+NEXT i
+
+FOR angle! = 0 TO 6.28 STEP .1
+    PSET (160 + 50 * COS(angle!), 100 + 50 * SIN(angle!))
+NEXT
+----
+
+Its limit and its step are computed once, when the loop starts. `EXIT FOR` leaves it.
+
+`DO ... LOOP` repeats while or until a condition holds, tested before or after each round; without a condition it
+repeats until `EXIT DO`:
+
+[source,basic]
+----
+DO WHILE INKEY$ = ""
+LOOP
+
+DO
+    INPUT "A number from 1 to 10"; n
+LOOP UNTIL n >= 1 AND n <= 10
+----
+
+`WHILE ... WEND` is the older form of `DO WHILE ... LOOP`.
+
+==== Jumps
+
+`GOTO` goes to a label or a line number. `GOSUB` goes to one and comes back with `RETURN` to the statement after the
+`GOSUB`; `ON n GOTO` and `ON n GOSUB` choose a label from a list by a number from 1. These come from older BASICs; a
+`SUB` is the better way to give a part of a program a name.
+
+=== Procedures
+
+A program's parts are written as procedures: a `SUB` does something, and a `FUNCTION` gives back a value.
+
+[source,basic]
+----
+DECLARE SUB Box (x1%, y1%, x2%, y2%)
+DECLARE FUNCTION Average! (values!(), count%)
+
+Box 1, 1, 40, 10
+PRINT Average(data!(), 5)
+
+SUB Box (x1%, y1%, x2%, y2%)
+    LOCATE y1%, x1%: PRINT STRING$(x2% - x1% + 1, "*")
+    LOCATE y2%, x1%: PRINT STRING$(x2% - x1% + 1, "*")
+END SUB
+
+FUNCTION Average! (values!(), count%)
+    total! = 0
+    FOR i% = 1 TO count%
+        total! = total! + values!(i%)
+    NEXT
+    Average! = total! / count%
+END FUNCTION
+----
+
+A `SUB` is called by its name and its arguments, or with `CALL` and its arguments in parentheses: `CALL Box(1, 1,
+40, 10)`. A `FUNCTION` is called in an expression, and gives back what was assigned to its name. `EXIT SUB` and
+`EXIT FUNCTION` return at once. A procedure may call itself.
+
+Arguments are passed by reference, as in QBasic: a procedure that changes its parameter changes the caller's
+variable. An expression, a constant, or a variable in parentheses is passed by value, as a copy:
+
+[source,basic]
+----
+SUB Twice (n%)
+    n% = n% * 2
+END SUB
+
+a% = 5
+Twice a%       ' a% is now 10
+Twice (a%)     ' a% stays 10: the copy is doubled
+----
+
+A parameter's type must be the argument's when it is passed by reference, or RBASIC says `Parameter type mismatch`. A
+whole array is passed with empty parentheses: `values!()`.
+
+`DECLARE` tells the program about a procedure that is written below, so that it is checked where it is called. RBASIC
+writes the `DECLARE` statements itself when it saves the program, as QBasic does.
+
+==== Variables in Procedures
+
+A procedure's variables are its own: each call has new ones, set to zero and to empty strings, which go when it
+returns. In a `STATIC` procedure, or for the variables a `STATIC` statement names, they keep their values from one
+call to the next. A procedure reaches the main module's variables only when they are shared: `SHARED` in the procedure
+names some, and `DIM SHARED` in the main module shares a variable with every procedure.
+
+[source,basic]
+----
+DIM SHARED score AS LONG
+
+SUB AddPoints (n%)
+    STATIC calls%
+    calls% = calls% + 1
+    score = score + n%
+END SUB
+----
+
+==== DEF FN
+
+`DEF FN` defines a function of the main module, as older BASICs did, on one line or as a block:
+
+[source,basic]
+----
+DEF FNsquare (x) = x * x
+
+DEF FNclamp (v, lo, hi)
+    IF v < lo THEN v = lo
+    IF v > hi THEN v = hi
+    FNclamp = v
+END DEF
+----
+
+Its parameters are passed by value, and every other name it uses is the main module's. It is defined where its lines
+are, so it must come before its first use, and it cannot call itself.
+
+=== The Module
+
+A program is one module, kept in one file: the main module's lines, where the program starts, then the procedures.
+The main module also holds what is the program's as a whole: `TYPE` blocks, `CONST`, `DATA`, `DEF FN`, the handlers
+of errors and events, and the labels they name.
+
+`COMMON` names the variables a program passes to the next with `CHAIN`, in the order they are listed, so that the
+program `CHAIN` starts finds them in its own `COMMON`. `DATA` statements hold values that `READ` reads in order, and
+`RESTORE` starts again at a label.
+
+`END` ends the program; `STOP` stops it, in the environment, so that it can be continued; `SYSTEM` ends it and leaves
+RBASIC when it was started with `/RUN`.
