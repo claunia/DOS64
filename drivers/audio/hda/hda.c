@@ -25,13 +25,15 @@
  * Written from Intel's High Definition Audio Specification 1.0a. Every controller, up to four, is a device of its own
  * (D166). Each controller is reset and its codecs found; verbs go through the CORB and their answers come back in the
  * RIRB, which the driver polls. The first codec with an audio function group and a way from a DAC to an output pin is
- * used: the pins that play (line out, speaker, headphones), connected as the BIOS's default configuration says, are
+ * used (codec.c): the pins that play (line out, speaker, headphones), connected as the default configuration says, are
  * searched back through mixers and selectors to a DAC, each widget on the way selecting the next and its amplifiers
  * unmuted; the other output pins are sent the same DAC's sound where they can reach it. The device plays 16-bit stereo
  * at 48 kHz from four periods of 1024 frames in a cyclic buffer; each period's interrupt has the kernel fill the period
  * that just played (D163). The master volume is the DAC's output amplifier, else the pins'. /Q leaves out the
  * announcement.
  */
+
+#include "codec.h"
 
 #include <dos64/driver.h>
 #include <dos64/syscalls.h>
@@ -75,44 +77,6 @@
 #define SD_STS_BCIS 0x04
 #define INTCTL_GIE  0x80000000u
 
-/// Verbs and parameters.
-#define GET_PARAMETER         0xF00
-#define GET_CONNECTIONS       0xF02
-#define GET_PIN_CONFIG        0xF1C
-#define SET_CONNECTION        0x701
-#define GET_CONNECTION_SELECT 0xF01
-#define SET_POWER             0x705
-#define SET_STREAM_CHANNEL    0x706
-#define SET_PIN_CONTROL       0x707
-#define SET_EAPD              0x70C
-#define SET_FORMAT            0x2  ///< A 4-bit verb with 16 bits of payload.
-#define SET_AMP               0x3
-
-#define P_VENDOR       0x00
-#define P_SUBORDINATES 0x04
-#define P_GROUP_TYPE   0x05
-#define P_WIDGET_CAPS  0x09
-#define P_PIN_CAPS     0x0C
-#define P_AMP_IN       0x0D
-#define P_CONN_LENGTH  0x0E
-#define P_AMP_OUT      0x12
-
-#define WIDGET_OUTPUT     0
-#define WIDGET_MIXER      2
-#define WIDGET_SELECTOR   3
-#define WIDGET_PIN        4
-#define CAPS_IN_AMP       0x002u
-#define CAPS_OUT_AMP      0x004u
-#define CAPS_AMP_OVERRIDE 0x008u
-#define CAPS_CONN_LIST    0x100u
-#define CAPS_POWER        0x400u
-#define PIN_CAPS_OUTPUT   0x010u
-#define PIN_CAPS_HP       0x008u
-#define PIN_CAPS_INPUT    0x020u
-#define WIDGET_INPUT      1
-#define PIN_CAPS_EAPD     0x10000u
-#define AFG               0x01
-
 #define RATE          48000
 #define FORMAT_48K_16 0x0011  ///< 48 kHz, 16 bits, 2 channels.
 #define PERIODS       4
@@ -120,8 +84,6 @@
 #define PERIOD_BYTES  (PERIOD_FRAMES * 4)
 #define OUT_TAG       1
 #define IN_TAG        2
-#define NODES         128
-#define PATH_MAX_LEN  6
 #define CARDS         4  ///< As many as the kernel has audio devices.
 
 /**
@@ -129,14 +91,6 @@
  * that the ticks stand still there. A read of the controller's memory takes about a microsecond: some 10 ms in all.
  */
 #define WAIT_READS 10000
-
-typedef struct
-{
-    uint32_t caps;
-    uint8_t  type;
-    uint8_t  connections[16];
-    uint8_t  count;
-} widget;
 
 /** A stream descriptor and its cyclic buffer. */
 typedef struct
@@ -156,16 +110,9 @@ typedef struct
     uint32_t          *corb;
     uint64_t          *rirb;
     uint16_t           rirb_read;
-    unsigned           codec;
-    uint8_t            afg;
-    widget             widgets[NODES];
-    uint8_t            dac;
-    uint8_t            pins[8];
-    unsigned           pin_count;
+    unsigned           address;  ///< The codec's on the link.
+    hda_codec          codec;
     stream             out, in;
-    uint8_t            adc;            ///< The ADC that records, or 0.
-    uint8_t            input_pin;      ///< The pin it records from.
-    unsigned           input_control;  ///< DOS64_AUDIO_VOLUME_MIC or _LINE, by that pin.
     char               name[96];
     dos64_audio_device device;
 } hda;
@@ -201,11 +148,12 @@ static bool wait_for(hda *c, unsigned reg, unsigned bytes, uint32_t mask, uint32
 
 /// Verbs through the CORB, answers through the RIRB.
 
-/** Sends @p verb (already with its payload) to @p nid: its answer, or 0xFFFFFFFF when none came. */
-static uint32_t command(hda *c, uint8_t nid, uint32_t verb)
+/** Sends @p verb (already with its payload) to @p nid of the codec: its answer, or 0xFFFFFFFF when none came. */
+static uint32_t command(void *context, uint8_t nid, uint32_t verb)
 {
+    hda     *c     = context;
     uint16_t wp    = (uint16_t)((r16(c, CORBWP) + 1) & 0xFF);
-    uint32_t value = (uint32_t)c->codec << 28 | (uint32_t)nid << 20 | (verb & 0xFFFFF);
+    uint32_t value = (uint32_t)c->address << 28 | (uint32_t)nid << 20 | (verb & 0xFFFFF);
 
     c->corb[wp] = value;
     w16(c, CORBWP, wp);
@@ -220,266 +168,6 @@ static uint32_t command(hda *c, uint8_t nid, uint32_t verb)
 
     dos64k_log("hda: no answer to verb %08X", value);
     return 0xFFFFFFFFu;
-}
-
-static uint32_t verb12(hda *c, uint8_t nid, unsigned verb, uint8_t payload)
-{ return command(c, nid, (uint32_t)verb << 8 | payload); }
-
-static uint32_t parameter(hda *c, uint8_t nid, uint8_t which) { return verb12(c, nid, GET_PARAMETER, which); }
-
-/** Sets an amplifier: @p output or input @p index, both sides, to @p gain, unmuted unless @p mute. */
-static void set_amp(hda *c, uint8_t nid, bool output, unsigned index, unsigned gain, bool mute, bool left, bool right)
-{
-    uint32_t payload = (output ? 0x8000u : 0x4000u) | (left ? 0x2000u : 0) | (right ? 0x1000u : 0) |
-                       (index & 0xF) << 8 | (mute ? 0x80u : 0) | (gain & 0x7F);
-
-    command(c, nid, (uint32_t)SET_AMP << 16 | payload);
-}
-
-/// The codec's widgets and the path from a DAC to the pins.
-
-static uint32_t amp_caps(hda *c, uint8_t nid, bool output)
-{
-    widget  *w    = &c->widgets[nid];
-    uint32_t caps = (w->caps & CAPS_AMP_OVERRIDE) ? parameter(c, nid, output ? P_AMP_OUT : P_AMP_IN)
-                                                  : parameter(c, c->afg, output ? P_AMP_OUT : P_AMP_IN);
-
-    return caps;
-}
-
-/** Unmutes @p nid's output amplifier at 0 dB, its offset. */
-static void unmute_output(hda *c, uint8_t nid)
-{
-    if(!(c->widgets[nid].caps & CAPS_OUT_AMP)) return;
-
-    set_amp(c, nid, true, 0, amp_caps(c, nid, true) & 0x7F, false, true, true);
-}
-
-static void read_connections(hda *c, uint8_t nid)
-{
-    widget  *w      = &c->widgets[nid];
-    uint32_t length = parameter(c, nid, P_CONN_LENGTH);
-    bool     wide   = (length & 0x80) != 0;
-    unsigned count  = length & 0x7F;
-
-    w->count = 0;
-
-    for(unsigned i = 0; i < count && w->count < sizeof(w->connections);)
-    {
-        uint32_t entries = verb12(c, nid, GET_CONNECTIONS, (uint8_t)i);
-
-        for(unsigned e = 0; e < (wide ? 2u : 4u) && i < count; e++, i++)
-        {
-            uint32_t entry = wide ? (entries >> (16 * e)) & 0xFFFF : (entries >> (8 * e)) & 0xFF;
-            uint32_t node  = entry & (wide ? 0x7FFF : 0x7F);
-
-            // A range: the previous entry up to this one.
-            if(entry & (wide ? 0x8000 : 0x80))
-                for(uint32_t n = w->count ? w->connections[w->count - 1] + 1u : node; n <= node && w->count < 16; n++)
-                    w->connections[w->count++] = (uint8_t)n;
-            else if(node < NODES)
-                w->connections[w->count++] = (uint8_t)node;
-        }
-    }
-}
-
-/** Finds a way from @p nid back to a DAC, @p depth deep at most, into @p path: its length, 0 when there is none. */
-static unsigned find_dac(hda *c, uint8_t nid, uint8_t *path, unsigned depth, uint8_t want)
-{
-    widget *w = &c->widgets[nid];
-
-    if(!depth) return 0;
-
-    path[0] = nid;
-
-    if(w->type == WIDGET_OUTPUT) return want && nid != want ? 0 : 1;
-
-    if(w->type != WIDGET_PIN && w->type != WIDGET_MIXER && w->type != WIDGET_SELECTOR) return 0;
-
-    for(unsigned i = 0; i < w->count; i++)
-    {
-        unsigned n = find_dac(c, w->connections[i], path + 1, depth - 1, want);
-
-        if(n) return n + 1;
-    }
-
-    return 0;
-}
-
-/** Sets the path @p path of @p length nodes, pin first, DAC last, up: selections, amplifiers and power. */
-static void set_path(hda *c, const uint8_t *path, unsigned length)
-{
-    for(unsigned i = 0; i < length; i++)
-    {
-        uint8_t nid = path[i];
-        widget *w   = &c->widgets[nid];
-
-        if(w->caps & CAPS_POWER) verb12(c, nid, SET_POWER, 0);
-
-        unmute_output(c, nid);
-
-        if(i + 1 < length)
-        {
-            unsigned index = 0;
-
-            while(index < w->count && w->connections[index] != path[i + 1]) index++;
-
-            // A mixer sums its inputs: the one taken is unmuted; a selector or a pin picks it.
-            if(w->type == WIDGET_MIXER && (w->caps & CAPS_IN_AMP))
-                set_amp(c, nid, false, index, amp_caps(c, nid, false) & 0x7F, false, true, true);
-            else if(w->count > 1)
-                verb12(c, nid, SET_CONNECTION, (uint8_t)index);
-        }
-    }
-
-    // The pin plays, into headphones too when it can drive them, with its external amplifier on.
-    uint32_t pin_caps = parameter(c, path[0], P_PIN_CAPS);
-
-    verb12(c, path[0], SET_PIN_CONTROL, (uint8_t)(0x40 | (pin_caps & PIN_CAPS_HP ? 0x80 : 0)));
-
-    if(pin_caps & PIN_CAPS_EAPD) verb12(c, path[0], SET_EAPD, 0x02);
-}
-
-/** Finds a way from ADC @p nid to an input pin of default device @p device, @p depth deep at most: its length. */
-static unsigned find_pin(hda *c, uint8_t nid, uint8_t *path, unsigned depth, unsigned device)
-{
-    widget *w = &c->widgets[nid];
-
-    if(!depth) return 0;
-
-    path[0] = nid;
-
-    if(w->type == WIDGET_PIN)
-    {
-        uint32_t config = verb12(c, nid, GET_PIN_CONFIG, 0);
-
-        return (parameter(c, nid, P_PIN_CAPS) & PIN_CAPS_INPUT) && (config >> 30) != 1 &&
-               ((config >> 20) & 0xF) == device;
-    }
-
-    if(w->type != WIDGET_INPUT && w->type != WIDGET_MIXER && w->type != WIDGET_SELECTOR) return 0;
-
-    for(unsigned i = 0; i < w->count; i++)
-    {
-        unsigned n = find_pin(c, w->connections[i], path + 1, depth - 1, device);
-
-        if(n) return n + 1;
-    }
-
-    return 0;
-}
-
-/**
- * Finds the input: an ADC with a way back to a microphone, else to a line input, as the default configuration names
- * them. Each widget on the way selects the next, its amplifiers unmuted, and the pin takes input.
- */
-static void find_input(hda *c, unsigned first, unsigned count)
-{
-    static const unsigned devices[2] = {0xA, 0x8}, controls[2] = {DOS64_AUDIO_VOLUME_MIC, DOS64_AUDIO_VOLUME_LINE};
-    uint8_t               path[PATH_MAX_LEN];
-    unsigned              length = 0;
-
-    for(unsigned i = 0; i < 2 && !c->adc; i++)
-        for(unsigned n = first; n < first + count && n < NODES && !c->adc; n++)
-            if(c->widgets[n].type == WIDGET_INPUT && (length = find_pin(c, (uint8_t)n, path, PATH_MAX_LEN, devices[i])))
-            {
-                c->adc           = (uint8_t)n;
-                c->input_pin     = path[length - 1];
-                c->input_control = controls[i];
-            }
-
-    if(!c->adc) return;
-
-    // ADC first, pin last: each takes the next.
-    for(unsigned i = 0; i < length; i++)
-    {
-        uint8_t  nid   = path[i];
-        widget  *w     = &c->widgets[nid];
-        unsigned index = 0;
-
-        if(w->caps & CAPS_POWER) verb12(c, nid, SET_POWER, 0);
-
-        if(i + 1 < length)
-        {
-            while(index < w->count && w->connections[index] != path[i + 1]) index++;
-
-            if(w->type != WIDGET_MIXER && w->count > 1) verb12(c, nid, SET_CONNECTION, (uint8_t)index);
-        }
-
-        if(w->caps & CAPS_IN_AMP) set_amp(c, nid, false, index, amp_caps(c, nid, false) & 0x7F, false, true, true);
-
-        unmute_output(c, nid);
-    }
-
-    verb12(c, c->input_pin, SET_PIN_CONTROL, 0x20);
-}
-
-/** Reads the codec's audio function group: false when it has none, or no way to play. */
-static bool probe_codec(hda *c, unsigned codec)
-{
-    c->codec = codec;
-
-    uint32_t root = parameter(c, 0, P_SUBORDINATES);
-
-    if(root == 0xFFFFFFFFu) return false;
-
-    for(unsigned g = (root >> 16) & 0xFF, end = g + (root & 0xFF); g < end; g++)
-        if((parameter(c, (uint8_t)g, P_GROUP_TYPE) & 0xFF) == AFG)
-        {
-            c->afg = (uint8_t)g;
-            break;
-        }
-
-    if(!c->afg) return false;
-
-    verb12(c, c->afg, SET_POWER, 0);
-
-    uint32_t nodes = parameter(c, c->afg, P_SUBORDINATES);
-    unsigned first = (nodes >> 16) & 0xFF, count = nodes & 0xFF;
-
-    for(unsigned n = first; n < first + count && n < NODES; n++)
-    {
-        widget *w = &c->widgets[n];
-
-        w->caps = parameter(c, (uint8_t)n, P_WIDGET_CAPS);
-        w->type = (uint8_t)((w->caps >> 20) & 0xF);
-
-        if(w->caps & CAPS_CONN_LIST) read_connections(c, (uint8_t)n);
-    }
-
-    // The pins that play, as the default configuration describes them: line out, speaker, headphones, in that order.
-    static const unsigned devices[] = {0, 1, 2};
-
-    for(unsigned d = 0; d < 3; d++)
-        for(unsigned n = first; n < first + count && n < NODES; n++)
-        {
-            uint32_t config = verb12(c, (uint8_t)n, GET_PIN_CONFIG, 0);
-
-            if(c->widgets[n].type != WIDGET_PIN || !(parameter(c, (uint8_t)n, P_PIN_CAPS) & PIN_CAPS_OUTPUT) ||
-               (config >> 30) == 1 || ((config >> 20) & 0xF) != devices[d] || c->pin_count == 8)
-                continue;
-
-            c->pins[c->pin_count++] = (uint8_t)n;
-        }
-
-    // The first pin with a way to a DAC chooses it; the others take that DAC when they can reach it.
-    uint8_t  path[PATH_MAX_LEN];
-    unsigned length;
-
-    for(unsigned p = 0; p < c->pin_count && !c->dac; p++)
-        if((length = find_dac(c, c->pins[p], path, PATH_MAX_LEN, 0)))
-        {
-            c->dac = path[length - 1];
-            set_path(c, path, length);
-        }
-
-    if(!c->dac) return false;
-
-    for(unsigned p = 0; p < c->pin_count; p++)
-        if((length = find_dac(c, c->pins[p], path, PATH_MAX_LEN, c->dac))) set_path(c, path, length);
-
-    find_input(c, first, count);
-    return true;
 }
 
 /// The streams.
@@ -522,7 +210,7 @@ static void interrupt(void *context)
 
     serve(c, &c->out, status);
 
-    if(c->adc) serve(c, &c->in, status);
+    if(c->codec.adc) serve(c, &c->in, status);
 }
 
 static void run(hda *c, stream *st)
@@ -572,44 +260,19 @@ static void stop_input(dos64_audio_device *device)
     halt(c, &c->in);
 }
 
-/** Sets the gain of @p nid's output, or input @p index, amplifier, both sides from 0 to 100. */
-static void set_gain(hda *c, uint8_t nid, bool output, unsigned index, unsigned left, unsigned right)
-{
-    unsigned steps = (amp_caps(c, nid, output) >> 8) & 0x7F;
+/** The volume control of the codec's input. */
+static unsigned input_control(const hda *c)
+{ return c->codec.input == HDA_INPUT_MIC ? DOS64_AUDIO_VOLUME_MIC : DOS64_AUDIO_VOLUME_LINE; }
 
-    set_amp(c, nid, output, index, left * steps / 100, left == 0, true, false);
-    set_amp(c, nid, output, index, right * steps / 100, right == 0, false, true);
-}
-
-/**
- * The master volume is the DAC's output amplifier, else the pins'; the input's, MIC or LINE by its pin, is the ADC's
- * input amplifier on the connection it records from, else the pin's. Left and right from 0 to 100.
- */
+/** The master volume, and the input's, MIC or LINE by its pin. Left and right from 0 to 100. */
 static void set_volume(dos64_audio_device *device, unsigned control, unsigned left, unsigned right)
 {
     hda *c = device->context;
 
     if(control == DOS64_AUDIO_VOLUME_MASTER)
-    {
-        uint8_t  nodes[9] = {c->dac};
-        unsigned count    = 1;
-
-        if(!(c->widgets[c->dac].caps & CAPS_OUT_AMP))
-            for(unsigned p = 0; p < c->pin_count; p++) nodes[count++] = c->pins[p];
-
-        for(unsigned i = 0; i < count; i++)
-            if(c->widgets[nodes[i]].caps & CAPS_OUT_AMP) set_gain(c, nodes[i], true, 0, left, right);
-    }
-    else if(c->adc && control == c->input_control)
-    {
-        widget *adc = &c->widgets[c->adc];
-
-        if(adc->caps & CAPS_IN_AMP)
-            set_gain(c, c->adc, false, adc->count > 1 ? verb12(c, c->adc, GET_CONNECTION_SELECT, 0) & 0xFF : 0, left,
-                     right);
-        else if(c->widgets[c->input_pin].caps & CAPS_IN_AMP)
-            set_gain(c, c->input_pin, false, 0, left, right);
-    }
+        hda_codec_set_output_volume(&c->codec, left, right);
+    else if(c->codec.adc && control == input_control(c))
+        hda_codec_set_input_volume(&c->codec, left, right);
 }
 
 /** Resets the controller and its CORB and RIRB: false when it does not come out of reset. */
@@ -706,17 +369,9 @@ static bool setup_streams(hda *c)
     if(!outputs || !setup_stream(c, &c->out, inputs, OUT_TAG)) return false;
 
     // The converters take the streams' samples, in the same format.
-    command(c, c->dac, (uint32_t)SET_FORMAT << 16 | FORMAT_48K_16);
-    verb12(c, c->dac, SET_STREAM_CHANNEL, OUT_TAG << 4);
+    if(c->codec.adc && (!inputs || !setup_stream(c, &c->in, 0, IN_TAG))) c->codec.adc = 0;
 
-    if(c->adc && (!inputs || !setup_stream(c, &c->in, 0, IN_TAG))) c->adc = 0;
-
-    if(c->adc)
-    {
-        command(c, c->adc, (uint32_t)SET_FORMAT << 16 | FORMAT_48K_16);
-        verb12(c, c->adc, SET_STREAM_CHANNEL, IN_TAG << 4);
-    }
-
+    hda_codec_set_streams(&c->codec, OUT_TAG, IN_TAG, FORMAT_48K_16);
     return true;
 }
 
@@ -758,10 +413,10 @@ static int add_card(hda *c, uint32_t index, const dos64_pci_info *pci, bool sile
             for(unsigned codec = 0; codec < 15 && !usable; codec++)
                 if(codecs & (1u << codec))
                 {
-                    memset(c->widgets, 0, sizeof(c->widgets));
-                    c->afg = c->dac = c->adc = 0;
-                    c->pin_count             = 0;
-                    usable                   = probe_codec(c, codec);
+                    c->address       = codec;
+                    c->codec.verb    = command;
+                    c->codec.context = c;
+                    usable           = hda_codec_probe(&c->codec);
                 }
 
             if(!usable || !setup_streams(c))
@@ -780,16 +435,16 @@ static int add_card(hda *c, uint32_t index, const dos64_pci_info *pci, bool sile
         return mode < 0 ? mode : -DOS64_E_GENERAL_FAILURE;
     }
 
-    uint32_t vendor = parameter(c, 0, P_VENDOR);
+    uint32_t vendor = c->codec.vendor;
 
     dos64k_format(c->name, sizeof(c->name), "Intel HD Audio, codec %04X:%04X", vendor >> 16, vendor & 0xFFFF);
     c->device.name        = c->name;
     c->device.rate        = RATE;
-    c->device.volumes     = 1u << DOS64_AUDIO_VOLUME_MASTER | (c->adc ? 1u << c->input_control : 0);
-    c->device.input       = c->adc != 0;
+    c->device.volumes     = 1u << DOS64_AUDIO_VOLUME_MASTER | (c->codec.adc ? 1u << input_control(c) : 0);
+    c->device.input       = c->codec.adc != 0;
     c->device.context     = c;
-    c->device.start_input = c->adc ? start_input : NULL;
-    c->device.stop_input  = c->adc ? stop_input : NULL;
+    c->device.start_input = c->codec.adc ? start_input : NULL;
+    c->device.stop_input  = c->codec.adc ? stop_input : NULL;
     c->device.start       = start;
     c->device.stop        = stop;
     c->device.set_volume  = set_volume;
@@ -812,19 +467,18 @@ static int add_card(hda *c, uint32_t index, const dos64_pci_info *pci, bool sile
     // Each line of the announcement is a call of its own.
     if(!silent)
     {
-        dos64k_print("HDA.SYS: audio device %d, %s, DAC %u, %u pin%s", device, c->name, c->dac, c->pin_count,
-                     c->pin_count == 1 ? "" : "s");
+        dos64k_print("HDA.SYS: audio device %d, %s, DAC %u, %u pin%s", device, c->name, c->codec.dac,
+                     c->codec.pin_count, c->codec.pin_count == 1 ? "" : "s");
         dos64k_print("    PCI %02X:%02X.%u, memory %llXh-%llXh, %s", pci->bus, pci->device, pci->function,
                      (unsigned long long)address, (unsigned long long)(address + size - 1), modes[mode]);
 
         // The input on a line of its own: the first line is nearly 80 columns already.
-        if(c->adc)
-            dos64k_print("    Records from %s",
-                         c->input_control == DOS64_AUDIO_VOLUME_MIC ? "the microphone" : "the line in");
+        if(c->codec.adc)
+            dos64k_print("    Records from %s", c->codec.input == HDA_INPUT_MIC ? "the microphone" : "the line in");
     }
 
-    dos64k_log("hda: codec %u, AFG %u, DAC %u, %u output pins, ADC %u from pin %u", c->codec, c->afg, c->dac,
-               c->pin_count, c->adc, c->input_pin);
+    dos64k_log("hda: codec %u, AFG %u, DAC %u, %u output pins, ADC %u from pin %u", c->address, c->codec.afg,
+               c->codec.dac, c->codec.pin_count, c->codec.adc, c->codec.input_pin);
     return 0;
 }
 
