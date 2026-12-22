@@ -1704,7 +1704,7 @@ from the MS-DOS 6.22 reference media; QBasic's code is never used.
 
 - [x] `QBASIC.COM` in `\DOS64`, which runs `RBASIC.EXE` with its command line, and the HELP topics of both with their
       `/?` text (D328)
-- [ ] A suite of BASIC programs in `tests/`, each with the output it must give, measured on QBasic 1.1 under MS-DOS
+- [x] A suite of BASIC programs in `tests/`, each with the output it must give, measured on QBasic 1.1 under MS-DOS
       6.22, run by the interpreter on the host in the unit tests and compiled in LEMU
 - [x] LEMU scenario: open a program in the IDE, edit it, run it, stop at a breakpoint, step through it, change a
       variable in the Immediate window, and compile it to an executable that runs from the prompt

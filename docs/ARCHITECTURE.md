@@ -7611,7 +7611,15 @@ from it. On DOS64 in LEMU, `RBASIC /EXE` made executables of the suite's `SORT`,
 and `EVTIMER` (`ON TIMER`, `SLEEP` woken by it, `TIMER STOP` and `OFF`), which gave the suite's outputs from the
 prompt, and of a `SCREEN 12` program whose screen was the interpreter's, pixel for pixel; `/D` stopped a loop at
 Ctrl+Break. A loop of 2,000,000 passes of LONG and DOUBLE arithmetic and `MOD` took 16.04 s interpreted, 0.22 s
-compiled and 1.75 s compiled with `/D`, in QEMU without acceleration.
+compiled and 1.75 s compiled with `/D`, in QEMU without acceleration. The whole suite is compiled on DOS64 by a LEMU
+scenario, `tests/lemu/m26-suite`: each program made with `RBASIC /EXE` (all but the nine whose errors only `/D`
+catches) and with `/EXE /D`, run from a batch file, `KEYSTACK` typing what `INPUT` reads, and the screen it leaves read
+back by a compiled `SAVESCR.BAS` with `SCREEN()`, as a compiled program starts with the screen DOS showed; its run-time
+error goes to a file, as RBRT.OVL writes it to standard output. All 261 runs give QBasic's output but `DRAWPLAY`'s,
+whose `PLAY(0)` just after a `PLAY` in the background mostly finds the notes played: a tick of `TIMER`, which the
+music's clock follows, passes between the two, most likely in the display's deferred change from `SCREEN 1` back to
+`SCREEN 0`; a statement between them that reads `TIMER` avoids it. `HWCALL`'s mouse reset gives 3 buttons for the VM's
+mouse, 2 for the one QBasic was measured with.
 
 ### D338: RBASIC's runtime and code generator are Apache-2.0 WITH LLVM-exception, so compiled programs are the author's
 
