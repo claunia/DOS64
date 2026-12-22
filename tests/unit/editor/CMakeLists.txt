@@ -26,4 +26,5 @@ target_include_directories(editor_tests PRIVATE "${edit}")
 
 # The double-byte tests read the DBCS.SYS the build makes.
 add_dependencies(editor_tests dos64_dbcs_sys)
-target_compile_definitions(editor_tests PRIVATE "DOS64_DBCS_SYS=\"${DOS64_DBCS_SYS}\"")
+target_compile_definitions(editor_tests PRIVATE "DOS64_DBCS_SYS=\"${DOS64_DBCS_SYS}\""
+                                           "DOS64_EDIT_SYNTAX=\"${edit}/syntax\"")

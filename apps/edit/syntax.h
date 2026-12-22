@@ -28,26 +28,40 @@
  *     FirstLine=#!*sh*          ; or the first lines, with wildcards
  *     IgnoreCase=No             ; keywords in any case
  *     Numbers=Yes               ; numbers have their colour
+ *     NumberPrefixes=&          ; texts that start a number before a letter or a digit (BASIC's &H1F)
  *     Escape=\                  ; in strings, the next character is the string's
- *     WordCharacters=_          ; what keywords are made of besides letters and digits
+ *     WordCharacters=_          ; what words are made of besides letters and digits
+ *     Suffixes=$%!#&            ; characters that may end a word or a number, one of them (BASIC's A$, 10#)
  *     [Comment]
  *     Line=//                   ; to the end of the line; may be given more than once
  *     LineStart=REM             ; the same, only as the line's first text
  *     Block={ }                 ; from the first to the second, over lines (C's is slash star, star slash)
+ *     Directive=$               ; a word starting so, first in a Line or LineStart comment, is a directive
  *     [String]
  *     Delimiters=" '
  *     [Line]
  *     Preprocessor=#            ; a line starting so (after blanks) is all of that class
  *     [Region]
  *     Keyword=< >               ; from the first to the second, over lines
+ *     [Label]
+ *     Suffix=:                  ; a line's first word followed at once by this (and not by it twice) is a label
+ *     LineNumbers=Yes           ; a number first on a line is a label
+ *     After=GOTO GOSUB          ; the names and numbers after these words, apart by commas, are labels
+ *     NumberAfter=THEN ELSE     ; the numbers after these words are labels
  *     [Keywords]
  *     if else while             ; words of the keyword class, any number of lines
  *     [Types]
  *     int char void
+ *     [Functions]
+ *     abs strlen
+ *     [Operators]
+ *     MOD AND <= <> + -         ; words, as keywords are, and symbols, the longest first, anywhere but in words
  *
  * A Line or LineStart comment, or a [Line] class, that ends in a blank is a word: the text must be followed by a
- * blank or the line's end. Classes are Keyword, Type, Comment, String, Number and Preprocessor. ';' starts a comment
- * only at the start of a definition line, so that patterns may hold it.
+ * blank or the line's end. Classes are Keyword, Type, Function, Operator, Comment, String, Number, Preprocessor (or
+ * Directive), Label and Name. A word in no list is a name. A word both in [Keywords] and in [Functions] is a function
+ * when '(' follows it, and a keyword otherwise (BASIC's SCREEN 12 and SCREEN(1, 1)). ';' starts a comment only at
+ * the start of a definition line, so that patterns may hold it.
  */
 
 #ifndef DOS64_EDITOR_SYNTAX_H
@@ -72,6 +86,10 @@ extern "C"
         ED_SYN_STRING,
         ED_SYN_NUMBER,
         ED_SYN_PREPROCESSOR,
+        ED_SYN_FUNCTION,
+        ED_SYN_OPERATOR,
+        ED_SYN_LABEL,
+        ED_SYN_NAME,
         ED_SYN_COUNT
     } ed_syn_class;
 

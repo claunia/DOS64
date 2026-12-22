@@ -21,6 +21,9 @@
  * @brief Tests of EDIT's syntax highlighting: definitions, file matching and colouring.
  */
 
+#include <filesystem>
+#include <fstream>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -64,7 +67,10 @@ const char batch_definition[] = "[Syntax]\n"
                                 "[Keywords]\n"
                                 "echo goto if\n";
 
-/** The classes of a line as letters: . normal, k keyword, t type, c comment, s string, n number, p preprocessor. */
+/**
+ * The classes of a line as letters: . normal, k keyword, t type, c comment, s string, n number, p preprocessor, f
+ * function, o operator, l label, w a name.
+ */
 std::string colours(const ed_syntax *s, unsigned &state, const std::string &line)
 {
     std::vector<uint8_t> classes(line.size() + 1);
@@ -73,7 +79,7 @@ std::string colours(const ed_syntax *s, unsigned &state, const std::string &line
 
     std::string out;
 
-    for(size_t i = 0; i < line.size(); i++) out += ".ktcsnp"[classes[i]];
+    for(size_t i = 0; i < line.size(); i++) out += ".ktcsnpfolw"[classes[i]];
 
     return out;
 }
@@ -112,19 +118,19 @@ TEST(EditorSyntax, ColoursC)
     unsigned   state = 0;
 
     ASSERT_NE(c, nullptr);
-    EXPECT_EQ(colours(c, state, "int x = 42; // hi"), "ttt.....nn..ccccc");
-    EXPECT_EQ(colours(c, state, "if(s == \"a\\\"b\") return 'c';"), "kk......ssssss..kkkkkk.sss.");
+    EXPECT_EQ(colours(c, state, "int x = 42; // hi"), "ttt.w...nn..ccccc");
+    EXPECT_EQ(colours(c, state, "if(s == \"a\\\"b\") return 'c';"), "kk.w....ssssss..kkkkkk.sss.");
     EXPECT_EQ(colours(c, state, "  #include <stdio.h>"), "..pppppppppppppppppp");
 
     // A block comment over lines carries its state.
-    EXPECT_EQ(colours(c, state, "x /* start"), "..cccccccc");
+    EXPECT_EQ(colours(c, state, "x /* start"), "w.cccccccc");
     EXPECT_NE(state, 0u);
     EXPECT_EQ(colours(c, state, "middle"), "cccccc");
     EXPECT_EQ(colours(c, state, "end */ else"), "cccccc.kkkk");
     EXPECT_EQ(state, 0u);
 
     // Keywords are whole words; numbers do not start inside words.
-    EXPECT_EQ(colours(c, state, "iffy x1 0x1F"), "........nnnn");
+    EXPECT_EQ(colours(c, state, "iffy x1 0x1F"), "wwww.ww.nnnn");
     ed_syntax_free(c);
 }
 
@@ -134,12 +140,132 @@ TEST(EditorSyntax, ColoursBatch)
     unsigned   state = 0;
 
     ASSERT_NE(b, nullptr);
-    EXPECT_EQ(colours(b, state, "@ECHO %PATH% 12"), ".kkkk.tttttt...");
+    EXPECT_EQ(colours(b, state, "@ECHO %PATH% 12"), ".kkkk.tttttt.ww");
     EXPECT_EQ(colours(b, state, "rem a comment"), "ccccccccccccc");
     EXPECT_EQ(colours(b, state, "REM"), "ccc");
-    EXPECT_EQ(colours(b, state, "REMARK"), "......");
+    EXPECT_EQ(colours(b, state, "REMARK"), "wwwwww");
     EXPECT_EQ(colours(b, state, ":LOOP"), "ppppp");
     EXPECT_EQ(colours(b, state, ":: note"), "ccccccc");
-    EXPECT_EQ(colours(b, state, "goto loop"), "kkkk.....");
+    EXPECT_EQ(colours(b, state, "goto loop"), "kkkk.wwww");
     ed_syntax_free(b);
+}
+
+namespace
+{
+
+const char basic_like[] = "[Syntax]\n"
+                          "Name=Test\n"
+                          "IgnoreCase=Yes\n"
+                          "WordCharacters=_.\n"
+                          "Suffixes=$%\n"
+                          "NumberPrefixes=&\n"
+                          "[Comment]\n"
+                          "Line='\n"
+                          "Line=REM \n"
+                          "Directive=$\n"
+                          "[Label]\n"
+                          "Suffix=:\n"
+                          "LineNumbers=Yes\n"
+                          "After=GOTO GOSUB\n"
+                          "NumberAfter=THEN\n"
+                          "[Keywords]\n"
+                          "print if then on screen goto gosub\n"
+                          "[Types]\n"
+                          "integer\n"
+                          "[Functions]\n"
+                          "chr$ screen\n"
+                          "[Operators]\n"
+                          "MOD and\n"
+                          "+ < <= <> =\n";
+
+std::string read_file(const std::filesystem::path &path)
+{
+    std::ifstream     in(path, std::ios::binary);
+    std::stringstream text;
+
+    text << in.rdbuf();
+    return text.str();
+}
+
+std::string colours(const ed_syntax *s, const std::string &line)
+{
+    unsigned state = 0;
+
+    return colours(s, state, line);
+}
+
+}  // namespace
+
+TEST(EditorSyntax, FunctionsAndOperators)
+{
+    ed_syntax *b = ed_syntax_parse(basic_like, sizeof(basic_like) - 1);
+
+    ASSERT_NE(b, nullptr);
+    EXPECT_EQ(colours(b, "x$ = CHR$(65) + y%"), "ww.o.ffff.nn..o.ww");
+    EXPECT_EQ(colours(b, "a = b MOD 3 AND c <= d"), "w.o.w.ooo.n.ooo.w.oo.w");
+    EXPECT_EQ(colours(b, "IF a<>b THEN"), "kk.woow.kkkk");
+    EXPECT_EQ(colours(b, "DIM i AS INTEGER"), "www.w.ww.ttttttt");
+
+    // A word both a keyword and a function: a function before its arguments.
+    EXPECT_EQ(colours(b, "SCREEN 12"), "kkkkkk.nn");
+    EXPECT_EQ(colours(b, "x = SCREEN (1, 1)"), "w.o.ffffff..n..n.");
+    ed_syntax_free(b);
+}
+
+TEST(EditorSyntax, Labels)
+{
+    ed_syntax *b = ed_syntax_parse(basic_like, sizeof(basic_like) - 1);
+
+    ASSERT_NE(b, nullptr);
+    EXPECT_EQ(colours(b, "start: PRINT"), "llllll.kkkkk");
+    EXPECT_EQ(colours(b, "PRINT: PRINT"), "kkkkk..kkkkk");
+    EXPECT_EQ(colours(b, "  10 PRINT 20"), "..ll.kkkkk.nn");
+    EXPECT_EQ(colours(b, "GOTO done"), "kkkk.llll");
+    EXPECT_EQ(colours(b, "ON i GOSUB a, b.c, 30"), "kk.w.kkkkk.l..lll..ll");
+    EXPECT_EQ(colours(b, "IF x THEN 100"), "kk.w.kkkk.lll");
+    EXPECT_EQ(colours(b, "IF x THEN y = 1"), "kk.w.kkkk.w.o.n");
+    EXPECT_EQ(colours(b, "GOTO a b"), "kkkk.l.w");
+
+    // A suffix twice is no label's (C++'s std::cout).
+    const char cpp[] = "[Syntax]\nName=C++\n[Label]\nSuffix=:\n";
+    ed_syntax *c     = ed_syntax_parse(cpp, sizeof(cpp) - 1);
+
+    ASSERT_NE(c, nullptr);
+    EXPECT_EQ(colours(c, "std::cout"), "www..wwww");
+    EXPECT_EQ(colours(c, "out: x"), "llll.w");
+    ed_syntax_free(c);
+    ed_syntax_free(b);
+}
+
+TEST(EditorSyntax, NumbersAndDirectives)
+{
+    ed_syntax *b = ed_syntax_parse(basic_like, sizeof(basic_like) - 1);
+
+    ASSERT_NE(b, nullptr);
+    EXPECT_EQ(colours(b, "x = &H1F + &O17 + 1.5E+3 + .5 + 7%"), "w.o.nnnn.o.nnnn.o.nnnnnn.o.nn.o.nn");
+    EXPECT_EQ(colours(b, "x = 1E+ & y"), "w.o.nno...w");
+    EXPECT_EQ(colours(b, "REM $STATIC"), "ccccppppppp");
+    EXPECT_EQ(colours(b, "' $DYNAMIC arrays"), "ccppppppppccccccc");
+    EXPECT_EQ(colours(b, "x = 1 ' $ in comment"), "w.o.n.cccccccccccccc");
+    EXPECT_EQ(colours(b, "x = 1: REM note $X"), "w.o.n..ccccccccccc");
+    EXPECT_EQ(colours(b, "REMARK = 1"), "wwwwww.o.n");
+    ed_syntax_free(b);
+}
+
+// Every definition EDIT comes with is read, the old classes in them as before.
+TEST(EditorSyntax, ShippedDefinitions)
+{
+    unsigned count = 0;
+
+    for(const auto &entry : std::filesystem::directory_iterator(DOS64_EDIT_SYNTAX))
+    {
+        std::string text = read_file(entry.path());
+        ed_syntax  *s    = ed_syntax_parse(text.data(), text.size());
+
+        EXPECT_NE(s, nullptr) << entry.path();
+        ed_syntax_free(s);
+        count++;
+    }
+
+    EXPECT_GE(count, 15u);
 }
