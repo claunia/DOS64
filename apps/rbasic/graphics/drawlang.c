@@ -62,13 +62,13 @@ static int number(draw_state *st, const char *c, size_t n, size_t *i, bool requi
     if(*i < n && c[*i] == '=')
     {
         double v;
-        if(*i + 4 > n || st->env == NULL || st->env->number == NULL) return RBG_ERR_ILLEGAL_FUNCTION_CALL;
+        if(*i + 4 > n || st->env == NULL || st->env->number == NULL) return RB_ERR_ILLEGAL_FUNCTION_CALL;
         int err = st->env->number(st->env->ctx, (const unsigned char *)c + *i + 1, &v);
         if(err) return err;
         *i += 4;
         if(*i < n && c[*i] == ';') (*i)++;
         int r;
-        if(!rbg_cint(v, &r)) return RBG_ERR_OVERFLOW;
+        if(!rbg_cint(v, &r)) return RB_ERR_OVERFLOW;
         *value = r;
         return RBG_OK;
     }
@@ -82,7 +82,7 @@ static int number(draw_state *st, const char *c, size_t n, size_t *i, bool requi
     }
     if(at >= n || c[at] < '0' || c[at] > '9')
     {
-        if(required || at != *i) return RBG_ERR_ILLEGAL_FUNCTION_CALL;
+        if(required || at != *i) return RB_ERR_ILLEGAL_FUNCTION_CALL;
         *value = fallback;
         return RBG_OK;
     }
@@ -90,7 +90,7 @@ static int number(draw_state *st, const char *c, size_t n, size_t *i, bool requi
     while(at < n && c[at] >= '0' && c[at] <= '9')
     {
         v = v * 10 + (c[at] - '0');
-        if(v > 32767) return RBG_ERR_OVERFLOW;
+        if(v > 32767) return RB_ERR_OVERFLOW;
         at++;
     }
     *i     = at;
@@ -131,7 +131,7 @@ static int run(draw_state *st, const char *c, size_t n, int depth)
     int         err;
     for(;;)
     {
-        if(!skip_blanks(c, n, &i)) return RBG_ERR_ILLEGAL_FUNCTION_CALL;
+        if(!skip_blanks(c, n, &i)) return RB_ERR_ILLEGAL_FUNCTION_CALL;
         if(i >= n) return RBG_OK;
         char cmd = c[i++];
         if(cmd >= 'a' && cmd <= 'z') cmd = (char)(cmd - 'a' + 'A');
@@ -167,7 +167,7 @@ static int run(draw_state *st, const char *c, size_t n, int depth)
                 bool relative = i < n && (c[i] == '+' || c[i] == '-');
                 if((err = number(st, c, n, &i, true, 0, &v))) return err;
                 while(i < n && c[i] == ' ') i++;
-                if(i >= n || c[i] != ',') return RBG_ERR_ILLEGAL_FUNCTION_CALL;
+                if(i >= n || c[i] != ',') return RB_ERR_ILLEGAL_FUNCTION_CALL;
                 i++;
                 if((err = number(st, c, n, &i, true, 0, &w))) return err;
                 if(relative)
@@ -196,27 +196,27 @@ static int run(draw_state *st, const char *c, size_t n, int depth)
                 break;
             case 'S':
                 if((err = number(st, c, n, &i, true, 0, &v))) return err;
-                if(v < 1 || v > 255) return RBG_ERR_ILLEGAL_FUNCTION_CALL;
+                if(v < 1 || v > 255) return RB_ERR_ILLEGAL_FUNCTION_CALL;
                 s->draw_scale = (int)v;
                 break;
             case 'A':
                 if((err = number(st, c, n, &i, true, 0, &v))) return err;
-                if(v < 0 || v > 3) return RBG_ERR_ILLEGAL_FUNCTION_CALL;
+                if(v < 0 || v > 3) return RB_ERR_ILLEGAL_FUNCTION_CALL;
                 s->draw_angle = (int)v * 90;
                 break;
             case 'T':
                 while(i < n && c[i] == ' ') i++;
-                if(i >= n || (c[i] != 'A' && c[i] != 'a')) return RBG_ERR_ILLEGAL_FUNCTION_CALL;
+                if(i >= n || (c[i] != 'A' && c[i] != 'a')) return RB_ERR_ILLEGAL_FUNCTION_CALL;
                 i++;
                 if((err = number(st, c, n, &i, true, 0, &v))) return err;
-                if(v < -360 || v > 360) return RBG_ERR_ILLEGAL_FUNCTION_CALL;
+                if(v < -360 || v > 360) return RB_ERR_ILLEGAL_FUNCTION_CALL;
                 s->draw_angle = (int)v;
                 break;
             case 'P':
             {
                 if((err = number(st, c, n, &i, true, 0, &v))) return err;
                 while(i < n && c[i] == ' ') i++;
-                if(i >= n || c[i] != ',') return RBG_ERR_ILLEGAL_FUNCTION_CALL;
+                if(i >= n || c[i] != ',') return RB_ERR_ILLEGAL_FUNCTION_CALL;
                 i++;
                 if((err = number(st, c, n, &i, true, 0, &w))) return err;
                 int x, y;
@@ -231,14 +231,14 @@ static int run(draw_state *st, const char *c, size_t n, int depth)
                 const char *sub;
                 size_t      len;
                 if(i + 3 > n || st->env == NULL || st->env->string == NULL || depth >= DRAW_DEPTH)
-                    return RBG_ERR_ILLEGAL_FUNCTION_CALL;
+                    return RB_ERR_ILLEGAL_FUNCTION_CALL;
                 if((err = st->env->string(st->env->ctx, (const unsigned char *)c + i, &sub, &len))) return err;
                 i += 3;
                 if((err = run(st, sub, len, depth + 1))) return err;
                 break;
             }
             default:
-                return RBG_ERR_ILLEGAL_FUNCTION_CALL;
+                return RB_ERR_ILLEGAL_FUNCTION_CALL;
         }
         blind = back = false;
     }
@@ -246,7 +246,7 @@ static int run(draw_state *st, const char *c, size_t n, int depth)
 
 int rbg_draw(rbg_screen *s, const char *commands, size_t length, const rbg_draw_env *env)
 {
-    if(s->mode == NULL) return RBG_ERR_ILLEGAL_FUNCTION_CALL;
+    if(s->mode == NULL) return RB_ERR_ILLEGAL_FUNCTION_CALL;
     draw_state st = {s, env};
     return run(&st, commands, length, 0);
 }

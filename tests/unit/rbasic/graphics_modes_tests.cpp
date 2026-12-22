@@ -67,7 +67,7 @@ int fnc(int c, int k) { return 1 + (c - 1) % (k - 1); }
 int StringVar(void *, const unsigned char ref[3], const char **text, size_t *length)
 {
     static const char s[] = "U5R5";
-    if(ref[0] != 3) return RBG_ERR_ILLEGAL_FUNCTION_CALL;
+    if(ref[0] != 3) return RB_ERR_ILLEGAL_FUNCTION_CALL;
     *text   = s;
     *length = 4;
     return RBG_OK;
@@ -75,7 +75,7 @@ int StringVar(void *, const unsigned char ref[3], const char **text, size_t *len
 
 int NumberVar(void *, const unsigned char ref[3], double *value)
 {
-    if(ref[0] != 2) return RBG_ERR_ILLEGAL_FUNCTION_CALL;
+    if(ref[0] != 2) return RB_ERR_ILLEGAL_FUNCTION_CALL;
     *value = 7;
     return RBG_OK;
 }

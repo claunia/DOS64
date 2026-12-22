@@ -151,20 +151,20 @@ int rbg_screen_set(rbg_screen *s, int mode, int apage, int vpage)
 
     if(mode == 0 || (mode < 0 && m == NULL))
     {
-        if(apage > 0 || vpage > 0) return RBG_ERR_ILLEGAL_FUNCTION_CALL;
+        if(apage > 0 || vpage > 0) return RB_ERR_ILLEGAL_FUNCTION_CALL;
         rbg_free(s);
         return RBG_OK;
     }
     if(change)
     {
         m = rbg_mode_info(mode);
-        if(m == NULL) return RBG_ERR_ILLEGAL_FUNCTION_CALL;
+        if(m == NULL) return RB_ERR_ILLEGAL_FUNCTION_CALL;
         if(apage < 0) apage = 0;
     }
     else if(apage < 0)
         apage = s->active_page;
     if(vpage < 0) vpage = apage_given ? apage : change ? 0 : s->visual_page;
-    if(apage >= m->pages || vpage >= m->pages) return RBG_ERR_ILLEGAL_FUNCTION_CALL;
+    if(apage >= m->pages || vpage >= m->pages) return RB_ERR_ILLEGAL_FUNCTION_CALL;
     if(change)
     {
         uint8_t *pages[RBG_MAX_PAGES] = {0};
@@ -174,7 +174,7 @@ int rbg_screen_set(rbg_screen *s, int mode, int apage, int vpage)
             if(pages[i] == NULL)
             {
                 for(int j = 0; j < i; j++) free(pages[j]);
-                return RBG_ERR_OUT_OF_MEMORY;
+                return RB_ERR_OUT_OF_MEMORY;
             }
         }
         rbg_free(s);
@@ -196,13 +196,13 @@ int rbg_screen_set(rbg_screen *s, int mode, int apage, int vpage)
 int rbg_color(rbg_screen *s, bool has_first, long first, bool has_second, long second)
 {
     const rbg_mode *m = s->mode;
-    if(m == NULL) return RBG_ERR_ILLEGAL_FUNCTION_CALL;
+    if(m == NULL) return RB_ERR_ILLEGAL_FUNCTION_CALL;
     switch(m->number)
     {
         case 1:
             /* COLOR background, palette: the foreground is always 3. */
             if((has_first && (first < 0 || first > 255)) || (has_second && (second < 0 || second > 255)))
-                return RBG_ERR_ILLEGAL_FUNCTION_CALL;
+                return RB_ERR_ILLEGAL_FUNCTION_CALL;
             if(has_first) s->palette[0] = (int32_t)(first & 15);
             if(has_second)
             {
@@ -213,14 +213,14 @@ int rbg_color(rbg_screen *s, bool has_first, long first, bool has_second, long s
             return RBG_OK;
         case 2:
         case 11:
-            return RBG_ERR_ILLEGAL_FUNCTION_CALL;
+            return RB_ERR_ILLEGAL_FUNCTION_CALL;
         default:
             break;
     }
     long backgrounds = m->colors == RBG_COLORS_EGA ? 64 : m->colors == RBG_COLORS_MONO ? 9 : 16;
     if(has_second && (m->colors == RBG_COLORS_VGA || second < 0 || second >= backgrounds))
-        return RBG_ERR_ILLEGAL_FUNCTION_CALL;
-    if(has_first && (first < 0 || first >= m->attributes)) return RBG_ERR_ILLEGAL_FUNCTION_CALL;
+        return RB_ERR_ILLEGAL_FUNCTION_CALL;
+    if(has_first && (first < 0 || first >= m->attributes)) return RB_ERR_ILLEGAL_FUNCTION_CALL;
     if(has_first) s->foreground = (int)first;
     if(has_second) s->palette[0] = (int32_t)second;
     return RBG_OK;
@@ -245,10 +245,10 @@ static bool palette_color_valid(const rbg_mode *m, long color)
 int rbg_palette(rbg_screen *s, long attribute, long color)
 {
     const rbg_mode *m = s->mode;
-    if(m == NULL) return RBG_ERR_ILLEGAL_FUNCTION_CALL;
+    if(m == NULL) return RB_ERR_ILLEGAL_FUNCTION_CALL;
     if(color == -1) return RBG_OK; /* QBasic checks nothing else then. */
-    if(attribute < 0 || attribute >= m->attributes) return RBG_ERR_ILLEGAL_FUNCTION_CALL;
-    if(!palette_color_valid(m, color)) return RBG_ERR_ILLEGAL_FUNCTION_CALL;
+    if(attribute < 0 || attribute >= m->attributes) return RB_ERR_ILLEGAL_FUNCTION_CALL;
+    if(!palette_color_valid(m, color)) return RB_ERR_ILLEGAL_FUNCTION_CALL;
     s->palette[attribute] = (int32_t)color;
     if(m->number == 1) s->palette_set |= (uint16_t)(1u << attribute);
     return RBG_OK;
@@ -256,7 +256,7 @@ int rbg_palette(rbg_screen *s, long attribute, long color)
 
 int rbg_palette_reset(rbg_screen *s)
 {
-    if(s->mode == NULL) return RBG_ERR_ILLEGAL_FUNCTION_CALL;
+    if(s->mode == NULL) return RB_ERR_ILLEGAL_FUNCTION_CALL;
     default_palette(s);
     return RBG_OK;
 }
@@ -264,7 +264,7 @@ int rbg_palette_reset(rbg_screen *s)
 int rbg_palette_using(rbg_screen *s, const int32_t *colors, size_t count)
 {
     const rbg_mode *m = s->mode;
-    if(m == NULL || count < (size_t)m->attributes) return RBG_ERR_ILLEGAL_FUNCTION_CALL;
+    if(m == NULL || count < (size_t)m->attributes) return RB_ERR_ILLEGAL_FUNCTION_CALL;
     for(int i = 0; i < m->attributes; i++)
     {
         int err = rbg_palette(s, i, colors[i]);
@@ -308,7 +308,7 @@ int rbg_pcopy(rbg_screen *s, int source, int destination)
 {
     const rbg_mode *m = s->mode;
     if(m == NULL || source < 0 || destination < 0 || source >= m->pages || destination >= m->pages)
-        return RBG_ERR_ILLEGAL_FUNCTION_CALL;
+        return RB_ERR_ILLEGAL_FUNCTION_CALL;
     if(source != destination) memcpy(s->page[destination], s->page[source], (size_t)m->width * (size_t)m->height);
     return RBG_OK;
 }
@@ -316,7 +316,7 @@ int rbg_pcopy(rbg_screen *s, int source, int destination)
 int rbg_cls(rbg_screen *s)
 {
     const rbg_mode *m = s->mode;
-    if(m == NULL) return RBG_ERR_ILLEGAL_FUNCTION_CALL;
+    if(m == NULL) return RB_ERR_ILLEGAL_FUNCTION_CALL;
     uint8_t *p = s->page[s->active_page];
     for(int y = s->view_y1; y <= s->view_y2; y++)
         memset(p + (size_t)y * (size_t)m->width + (size_t)s->view_x1, 0, (size_t)(s->view_x2 - s->view_x1 + 1));

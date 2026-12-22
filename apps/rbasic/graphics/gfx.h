@@ -25,8 +25,9 @@
  * What an attribute looks like is the palette's business: rbg_rgb() gives it, so that whoever shows the visible
  * page (the IDE's output screen, a compiled program's runtime) only copies bytes and looks colours up.
  *
- * Every statement returns 0 or QBasic's error number (RBG_ERR_...). Coordinates are what the program gave, in its
- * WINDOW's units when it has one; STEP makes them relative to the graphics cursor. Nothing here calls DOS64.
+ * Every statement returns 0 or QBasic's error number (common/errors.h's RB_ERR_...). Coordinates are what the program
+ * gave, in its WINDOW's units when it has one; STEP makes them relative to the graphics cursor. Nothing here calls
+ * DOS64.
  */
 
 #ifndef RBASIC_GRAPHICS_GFX_H
@@ -36,16 +37,15 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "common/errors.h"
+
 #ifdef __cplusplus
 extern "C"
 {
 #endif
 
 /* QBasic's error numbers the graphics statements raise. They become common/errors.h's when the parts are merged. */
-#define RBG_OK                        0
-#define RBG_ERR_ILLEGAL_FUNCTION_CALL 5
-#define RBG_ERR_OVERFLOW              6
-#define RBG_ERR_OUT_OF_MEMORY         7
+#define RBG_OK 0
 
 #define RBG_MAX_PAGES 8  ///< The most pages a mode has (SCREEN 7 on a VGA).
 

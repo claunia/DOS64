@@ -51,7 +51,7 @@ static int page_pixel(const rbg_screen *s, long x, long y)
 int rbg_get(rbg_screen *s, rbg_coord from, rbg_coord to, uint8_t *buffer, size_t capacity)
 {
     const rbg_mode *m = s->mode;
-    if(m == NULL) return RBG_ERR_ILLEGAL_FUNCTION_CALL;
+    if(m == NULL) return RB_ERR_ILLEGAL_FUNCTION_CALL;
     double lx, ly;
     int    x1, y1, x2, y2, ox, oy, sx, sy, err;
     if((err = rbg_resolve(s, from, &lx, &ly, &x1, &y1)) || (err = rbg_resolve(s, to, &lx, &ly, &x2, &y2))) return err;
@@ -72,10 +72,10 @@ int rbg_get(rbg_screen *s, rbg_coord from, rbg_coord to, uint8_t *buffer, size_t
         y1    = y2;
         y2    = t;
     }
-    if(x1 < 0 || y1 < 0) return RBG_ERR_ILLEGAL_FUNCTION_CALL;
+    if(x1 < 0 || y1 < 0) return RB_ERR_ILLEGAL_FUNCTION_CALL;
     int    w = x2 - x1 + 1, h = y2 - y1 + 1;
     size_t size = rbg_image_size(s, w, h), rb = row_bytes(m, w);
-    if(size == 0 || size > capacity) return RBG_ERR_ILLEGAL_FUNCTION_CALL;
+    if(size == 0 || size > capacity) return RB_ERR_ILLEGAL_FUNCTION_CALL;
     unsigned header = m->planes > 1 ? (unsigned)w : (unsigned)w * (unsigned)m->bits;
     buffer[0]       = (uint8_t)header;
     buffer[1]       = (uint8_t)(header >> 8);
@@ -101,7 +101,7 @@ int rbg_get(rbg_screen *s, rbg_coord from, rbg_coord to, uint8_t *buffer, size_t
 int rbg_put(rbg_screen *s, rbg_coord at, const uint8_t *buffer, size_t length, rbg_put_action action)
 {
     const rbg_mode *m = s->mode;
-    if(m == NULL || length < 4) return RBG_ERR_ILLEGAL_FUNCTION_CALL;
+    if(m == NULL || length < 4) return RB_ERR_ILLEGAL_FUNCTION_CALL;
     double lx, ly;
     int    x0, y0, ox, oy, sx, sy, err;
     if((err = rbg_resolve(s, at, &lx, &ly, &x0, &y0))) return err;
@@ -111,9 +111,9 @@ int rbg_put(rbg_screen *s, rbg_coord at, const uint8_t *buffer, size_t length, r
     int header = buffer[0] | buffer[1] << 8;
     int w      = m->planes > 1 ? header : header / m->bits;
     int h      = buffer[2] | buffer[3] << 8;
-    if(w <= 0 || h <= 0 || rbg_image_size(s, w, h) > length) return RBG_ERR_ILLEGAL_FUNCTION_CALL;
+    if(w <= 0 || h <= 0 || rbg_image_size(s, w, h) > length) return RB_ERR_ILLEGAL_FUNCTION_CALL;
     if(x0 < 0 || y0 < s->view_y1 || x0 + w - 1 > s->view_x2 || y0 + h - 1 > s->view_y2)
-        return RBG_ERR_ILLEGAL_FUNCTION_CALL;
+        return RB_ERR_ILLEGAL_FUNCTION_CALL;
     size_t         rb   = row_bytes(m, w);
     int            mask = m->attributes - 1;
     const uint8_t *in   = buffer + 4;

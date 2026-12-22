@@ -173,7 +173,7 @@ static void box_side(rbg_screen *s, int x1, int y1, int x2, int y2, int color, r
 
 int rbg_pset(rbg_screen *s, rbg_coord at, bool has_color, long color, bool reset)
 {
-    if(s->mode == NULL) return RBG_ERR_ILLEGAL_FUNCTION_CALL;
+    if(s->mode == NULL) return RB_ERR_ILLEGAL_FUNCTION_CALL;
     double lx, ly;
     int    px, py, err = rbg_resolve(s, at, &lx, &ly, &px, &py);
     if(err) return err;
@@ -187,7 +187,7 @@ int rbg_pset(rbg_screen *s, rbg_coord at, bool has_color, long color, bool reset
 int rbg_line(rbg_screen *s, const rbg_coord *from, rbg_coord to, bool has_color, long color, rbg_line_shape shape,
              bool has_style, long style)
 {
-    if(s->mode == NULL) return RBG_ERR_ILLEGAL_FUNCTION_CALL;
+    if(s->mode == NULL) return RB_ERR_ILLEGAL_FUNCTION_CALL;
     double lx1, ly1, lx2, ly2;
     int    x1, y1, x2, y2, err;
     if(from != NULL)
@@ -325,9 +325,9 @@ int rbg_circle(rbg_screen *s, rbg_coord centre, double radius, bool has_color, l
                bool has_end, double end, bool has_aspect, double aspect)
 {
     const rbg_mode *m = s->mode;
-    if(m == NULL) return RBG_ERR_ILLEGAL_FUNCTION_CALL;
+    if(m == NULL) return RB_ERR_ILLEGAL_FUNCTION_CALL;
     const double two_pi = (float)(2 * M_PI);
-    if((has_start && fabs(start) > two_pi) || (has_end && fabs(end) > two_pi)) return RBG_ERR_ILLEGAL_FUNCTION_CALL;
+    if((has_start && fabs(start) > two_pi) || (has_end && fabs(end) > two_pi)) return RB_ERR_ILLEGAL_FUNCTION_CALL;
     double lx, ly;
     int    cx, cy, err = rbg_resolve(s, centre, &lx, &ly, &cx, &cy);
     if(err) return err;
@@ -339,7 +339,7 @@ int rbg_circle(rbg_screen *s, rbg_coord centre, double radius, bool has_color, l
         rp *= (double)sx / (s->window_x2 - s->window_x1);
     }
     int r;
-    if(!rbg_cint(rp, &r)) return RBG_ERR_OVERFLOW;
+    if(!rbg_cint(rp, &r)) return RB_ERR_OVERFLOW;
     /* The aspect in 256ths: of y when it is at most 1, of x by its inverse otherwise. */
     int  scale   = m->aspect;
     bool scale_y = true;
@@ -348,18 +348,18 @@ int rbg_circle(rbg_screen *s, rbg_coord centre, double radius, bool has_color, l
         double a = fabs(aspect);
         if(a <= 1)
         {
-            if(!rbg_cint((long double)a * 256, &scale)) return RBG_ERR_OVERFLOW;
+            if(!rbg_cint((long double)a * 256, &scale)) return RB_ERR_OVERFLOW;
         }
         else
         {
-            if(!rbg_cint(256.0L / a, &scale)) return RBG_ERR_OVERFLOW;
+            if(!rbg_cint(256.0L / a, &scale)) return RB_ERR_OVERFLOW;
             scale_y = false;
         }
     }
     int c             = has_color ? rbg_color_value(s, color) : s->foreground;
     s->draw_color     = c;
     circle_point *oct = malloc(sizeof(circle_point) * ((size_t)r + 2));
-    if(oct == NULL) return RBG_ERR_OUT_OF_MEMORY;
+    if(oct == NULL) return RB_ERR_OUT_OF_MEMORY;
     size_t n   = circle_octant(r, oct);
     bool   arc = has_start || has_end;
     int    so = 0, eo = 7;
@@ -453,7 +453,7 @@ int rbg_flood(rbg_screen *s, int x, int y, int color, const uint8_t *tile, size_
     {
         free(seen);
         free(stack);
-        return RBG_ERR_OUT_OF_MEMORY;
+        return RB_ERR_OUT_OF_MEMORY;
     }
     stack[top * 2]     = x;
     stack[top * 2 + 1] = y;
@@ -492,7 +492,7 @@ int rbg_flood(rbg_screen *s, int x, int y, int color, const uint8_t *tile, size_
                     {
                         free(seen);
                         free(stack);
-                        return RBG_ERR_OUT_OF_MEMORY;
+                        return RB_ERR_OUT_OF_MEMORY;
                     }
                     stack = grown;
                     cap *= 2;
@@ -512,10 +512,10 @@ int rbg_paint(rbg_screen *s, rbg_coord at, bool has_color, long color, const uin
               bool has_border, long border, const uint8_t *background, size_t background_length)
 {
     const rbg_mode *m = s->mode;
-    if(m == NULL) return RBG_ERR_ILLEGAL_FUNCTION_CALL;
+    if(m == NULL) return RB_ERR_ILLEGAL_FUNCTION_CALL;
     if(tile != NULL)
     {
-        if(tile_length == 0 || tile_length > 64) return RBG_ERR_ILLEGAL_FUNCTION_CALL;
+        if(tile_length == 0 || tile_length > 64) return RB_ERR_ILLEGAL_FUNCTION_CALL;
         /* A background the tile has in two rows running would stop QBasic's painting: it refuses it. */
         size_t row = m->planes > 1 ? (size_t)m->planes : 1, rows = (tile_length + row - 1) / row;
         if(background != NULL && background_length > 0)
@@ -528,7 +528,7 @@ int rbg_paint(rbg_screen *s, rbg_coord at, bool has_color, long color, const uin
                     uint8_t b = i % row < background_length ? background[i % row] : 0;
                     same      = (t < tile_length ? tile[t] : 0) == b;
                 }
-                if(same) return RBG_ERR_ILLEGAL_FUNCTION_CALL;
+                if(same) return RB_ERR_ILLEGAL_FUNCTION_CALL;
             }
     }
     double lx, ly;

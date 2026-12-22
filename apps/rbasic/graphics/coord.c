@@ -92,7 +92,7 @@ int rbg_resolve(const rbg_screen *s, rbg_coord c, double *lx, double *ly, int *p
     }
     long double fx = x, fy = y;
     if(s->window_set) to_pixels(s, x, y, &fx, &fy);
-    if(!rbg_cint(fx, px) || !rbg_cint(fy, py)) return RBG_ERR_OVERFLOW;
+    if(!rbg_cint(fx, px) || !rbg_cint(fy, py)) return RB_ERR_OVERFLOW;
     *lx = x;
     *ly = y;
     return RBG_OK;
@@ -129,7 +129,7 @@ int rbg_view(rbg_screen *s, bool set, bool screen, double x1, double y1, double 
              long color, bool has_border, long border)
 {
     const rbg_mode *m = s->mode;
-    if(m == NULL) return RBG_ERR_ILLEGAL_FUNCTION_CALL;
+    if(m == NULL) return RB_ERR_ILLEGAL_FUNCTION_CALL;
     if(!set)
     {
         s->view_set = s->view_screen = false;
@@ -140,8 +140,7 @@ int rbg_view(rbg_screen *s, bool set, bool screen, double x1, double y1, double 
         return RBG_OK;
     }
     int ix1, iy1, ix2, iy2;
-    if(!rbg_cint(x1, &ix1) || !rbg_cint(y1, &iy1) || !rbg_cint(x2, &ix2) || !rbg_cint(y2, &iy2))
-        return RBG_ERR_OVERFLOW;
+    if(!rbg_cint(x1, &ix1) || !rbg_cint(y1, &iy1) || !rbg_cint(x2, &ix2) || !rbg_cint(y2, &iy2)) return RB_ERR_OVERFLOW;
     if(ix1 > ix2)
     {
         int t = ix1;
@@ -154,7 +153,7 @@ int rbg_view(rbg_screen *s, bool set, bool screen, double x1, double y1, double 
         iy1   = iy2;
         iy2   = t;
     }
-    if(ix1 < 0 || iy1 < 0 || ix2 >= m->width || iy2 >= m->height) return RBG_ERR_ILLEGAL_FUNCTION_CALL;
+    if(ix1 < 0 || iy1 < 0 || ix2 >= m->width || iy2 >= m->height) return RB_ERR_ILLEGAL_FUNCTION_CALL;
     s->view_set    = true;
     s->view_screen = screen;
     s->view_x1     = ix1;
@@ -186,7 +185,7 @@ int rbg_view(rbg_screen *s, bool set, bool screen, double x1, double y1, double 
 
 int rbg_window(rbg_screen *s, bool set, bool screen, double x1, double y1, double x2, double y2)
 {
-    if(s->mode == NULL) return RBG_ERR_ILLEGAL_FUNCTION_CALL;
+    if(s->mode == NULL) return RB_ERR_ILLEGAL_FUNCTION_CALL;
     if(!set)
     {
         s->window_set = s->window_screen = false;
@@ -194,7 +193,7 @@ int rbg_window(rbg_screen *s, bool set, bool screen, double x1, double y1, doubl
         s->cursor_ly                     = s->cursor_y;
         return RBG_OK;
     }
-    if(x1 == x2 || y1 == y2) return RBG_ERR_ILLEGAL_FUNCTION_CALL;
+    if(x1 == x2 || y1 == y2) return RB_ERR_ILLEGAL_FUNCTION_CALL;
     s->window_set    = true;
     s->window_screen = screen;
     s->window_x1     = x1 < x2 ? x1 : x2;
@@ -207,7 +206,7 @@ int rbg_window(rbg_screen *s, bool set, bool screen, double x1, double y1, doubl
 
 int rbg_pmap(const rbg_screen *s, double value, long function, double *result)
 {
-    if(s->mode == NULL || function < 0 || function > 3) return RBG_ERR_ILLEGAL_FUNCTION_CALL;
+    if(s->mode == NULL || function < 0 || function > 3) return RB_ERR_ILLEGAL_FUNCTION_CALL;
     long double v = value;
     if(s->window_set)
     {
@@ -227,14 +226,14 @@ int rbg_pmap(const rbg_screen *s, double value, long function, double *result)
         }
     }
     int r;
-    if(!rbg_cint(v, &r)) return RBG_ERR_OVERFLOW;
+    if(!rbg_cint(v, &r)) return RB_ERR_OVERFLOW;
     *result = r;
     return RBG_OK;
 }
 
 int rbg_point(const rbg_screen *s, double x, double y, long *result)
 {
-    if(s->mode == NULL) return RBG_ERR_ILLEGAL_FUNCTION_CALL;
+    if(s->mode == NULL) return RB_ERR_ILLEGAL_FUNCTION_CALL;
     double lx, ly;
     int    px, py, ox, oy, sx, sy;
     int    err = rbg_resolve(s, (rbg_coord){x, y, false}, &lx, &ly, &px, &py);
@@ -251,7 +250,7 @@ int rbg_point(const rbg_screen *s, double x, double y, long *result)
 
 int rbg_point_cursor(const rbg_screen *s, long n, double *result)
 {
-    if(s->mode == NULL || n < 0 || n > 3) return RBG_ERR_ILLEGAL_FUNCTION_CALL;
+    if(s->mode == NULL || n < 0 || n > 3) return RB_ERR_ILLEGAL_FUNCTION_CALL;
     int px, py;
     rbg_cint(s->cursor_x, &px);
     rbg_cint(s->cursor_y, &py);
