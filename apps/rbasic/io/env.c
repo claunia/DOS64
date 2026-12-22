@@ -68,7 +68,7 @@ static int append(rbio *io, const uint8_t *name, size_t nlen, const uint8_t *val
     memcpy(text, name, nlen);
     text[nlen] = '=';
     memcpy(text + nlen + 1, value, vlen);
-    text[nlen + vlen + 1] = 0;
+    text[nlen + vlen + 1]   = 0;
     io->env[io->nenv].text  = text;
     io->env[io->nenv++].len = nlen + vlen + 1;
     return RB_OK;

@@ -80,32 +80,32 @@ extern "C"
     /** An open file number. */
     typedef struct
     {
-        rbio_mode   mode;
-        rbio_device device;
-        int         port;    ///< LPTn: or COMn:'s n.
-        void       *handle;  ///< The callbacks' handle.
-        unsigned    access;  ///< What the handle allows: RBIO_ACCESS_*.
-        char       *path;    ///< The file's full path, to find it open twice; NULL for a device.
-        uint64_t    pos;     ///< The next byte, from 0, in a sequential or binary file.
-        uint32_t    reclen;  ///< RANDOM's record length (128 unless LEN says otherwise).
-        uint32_t    next;    ///< The record GET or PUT use when none is given; LOC is the one before it.
-        bool        short_read;  ///< The last GET read past the end of the file: EOF of RANDOM and BINARY.
-        uint8_t    *buffer;      ///< RANDOM's record buffer, which FIELD maps variables on.
-        uint32_t    buffer_pos;  ///< Where PRINT #, WRITE # and INPUT # are in the record buffer.
-        rbrt_str  **fields;      ///< The variables FIELD maps on the buffer, emptied by CLOSE.
-        size_t      nfields;
-        size_t      fields_size;
-        uint16_t    width;   ///< WIDTH #: 255 for no limit.
-        uint16_t    column;  ///< PRINT #'s column, from 0.
-        int         peeked;  ///< A byte read ahead from a device, or -1.
-        rbio_com_options com;  ///< COMn:'s settings.
-        int         pending;  ///< An error a sink's write met, which the statement returns.
-        void       *owner;    ///< The rbio the file belongs to, for its sink.
+        rbio_mode        mode;
+        rbio_device      device;
+        int              port;        ///< LPTn: or COMn:'s n.
+        void            *handle;      ///< The callbacks' handle.
+        unsigned         access;      ///< What the handle allows: RBIO_ACCESS_*.
+        char            *path;        ///< The file's full path, to find it open twice; NULL for a device.
+        uint64_t         pos;         ///< The next byte, from 0, in a sequential or binary file.
+        uint32_t         reclen;      ///< RANDOM's record length (128 unless LEN says otherwise).
+        uint32_t         next;        ///< The record GET or PUT use when none is given; LOC is the one before it.
+        bool             short_read;  ///< The last GET read past the end of the file: EOF of RANDOM and BINARY.
+        uint8_t         *buffer;      ///< RANDOM's record buffer, which FIELD maps variables on.
+        uint32_t         buffer_pos;  ///< Where PRINT #, WRITE # and INPUT # are in the record buffer.
+        rbrt_str       **fields;      ///< The variables FIELD maps on the buffer, emptied by CLOSE.
+        size_t           nfields;
+        size_t           fields_size;
+        uint16_t         width;    ///< WIDTH #: 255 for no limit.
+        uint16_t         column;   ///< PRINT #'s column, from 0.
+        int              peeked;   ///< A byte read ahead from a device, or -1.
+        rbio_com_options com;      ///< COMn:'s settings.
+        int              pending;  ///< An error a sink's write met, which the statement returns.
+        void            *owner;    ///< The rbio the file belongs to, for its sink.
         /* What the file keeps of its bytes: cache_len of them, from byte cache_pos, changed when dirty. */
-        uint8_t     cache[RBIO_CACHE];
-        uint64_t    cache_pos;
-        size_t      cache_len;
-        bool        dirty;
+        uint8_t          cache[RBIO_CACHE];
+        uint64_t         cache_pos;
+        size_t           cache_len;
+        bool             dirty;
     } rbio_file;
 
     /** An environment string: NAME=value. */
@@ -152,9 +152,9 @@ extern "C"
 
     /* ---- Functions of an open file --------------------------------------------------------------------------- */
 
-    int rbio_eof(rbio *io, int number, rb_integer *out);  ///< EOF(n): -1 or 0
-    int rbio_lof(rbio *io, int number, rb_long *out);     ///< LOF(n)
-    int rbio_loc(rbio *io, int number, rb_long *out);     ///< LOC(n)
+    int rbio_eof(rbio *io, int number, rb_integer *out);    ///< EOF(n): -1 or 0
+    int rbio_lof(rbio *io, int number, rb_long *out);       ///< LOF(n)
+    int rbio_loc(rbio *io, int number, rb_long *out);       ///< LOC(n)
     int rbio_seek_pos(rbio *io, int number, rb_long *out);  ///< SEEK(n)
     /** SEEK #n, position: a record in a RANDOM file, a byte (from 1) in the others. */
     int rbio_seek(rbio *io, int number, rb_long position);
@@ -184,7 +184,8 @@ extern "C"
     int rbio_sink_begin(rbio *io, int number, rbrt_sink *sink);
     int rbio_sink_end(rbio *io, int number);
 
-    /** WRITE #'s items: a number as STR$ without its leading space, a string in quotes, then , or CR LF after the last. */
+    /** WRITE #'s items: a number as STR$ without its leading space, a string in quotes, then , or CR LF after the last.
+     */
     int rbio_write_number(rbio *io, int number, rbrt_num n, bool last);
     int rbio_write_string(rbio *io, int number, const uint8_t *s, size_t len, bool last);
     /** WRITE # without items: CR LF. */
@@ -225,7 +226,7 @@ extern "C"
 
     /* ---- Files and directories by name ----------------------------------------------------------------------- */
 
-    int rbio_kill(rbio *io, const rbrt_str *pattern);  ///< KILL, with wildcards
+    int rbio_kill(rbio *io, const rbrt_str *pattern);                   ///< KILL, with wildcards
     int rbio_name(rbio *io, const rbrt_str *from, const rbrt_str *to);  ///< NAME from AS to
     int rbio_mkdir(rbio *io, const rbrt_str *path);
     int rbio_rmdir(rbio *io, const rbrt_str *path);

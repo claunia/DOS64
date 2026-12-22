@@ -83,15 +83,15 @@ int rbio_com_parse(const uint8_t *options, size_t len, rbio_com_options *out)
 {
     static const uint32_t speeds[] = {75, 110, 150, 300, 600, 1200, 1800, 2400, 4800, 9600, 19200};
     memset(out, 0, sizeof(*out));
-    out->speed  = 300;
-    out->parity = 'E';
-    out->data   = 7;
-    out->cs     = 1000;
-    out->ds     = 1000;
-    out->rb     = 512;
-    out->tb     = 512;
+    out->speed       = 300;
+    out->parity      = 'E';
+    out->data        = 7;
+    out->cs          = 1000;
+    out->ds          = 1000;
+    out->rb          = 512;
+    out->tb          = 512;
     const uint8_t *p = options, *end = options + len;
-    bool           more = len > 0;
+    bool           more     = len > 0;
     bool           cs_given = false;
     for(int i = 0; i < 4 && more; i++)
     {

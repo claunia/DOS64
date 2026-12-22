@@ -53,13 +53,13 @@ int rbio_write_at(rbio *io, rbio_file *f, uint64_t pos, const void *buf, size_t 
  * The next byte of a file read as text (INPUT #, LINE INPUT #, INPUT$ of a sequential file, a device or a record
  * buffer), without taking it: -1 at its end, which ^Z also is when @p text.
  */
-int rbio_peek(rbio *io, rbio_file *f, bool text, int *c);
+int  rbio_peek(rbio *io, rbio_file *f, bool text, int *c);
 /** Takes the byte rbio_peek gave. */
 void rbio_take(rbio_file *f);
 /** Whether PRINT # and INPUT # work on the record buffer: a RANDOM file, not a device. */
 bool rbio_buffered(const rbio_file *f);
 /** The error reading past the end gives: Field overflow in a record buffer, Input past end of file elsewhere. */
-int rbio_past_end(const rbio_file *f);
+int  rbio_past_end(const rbio_file *f);
 
 /** Writes bytes as PRINT # and WRITE # do, keeping the column. */
 int rbio_out(rbio *io, rbio_file *f, const void *data, size_t len);

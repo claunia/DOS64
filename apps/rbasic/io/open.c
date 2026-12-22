@@ -169,8 +169,11 @@ int rbio_peek(rbio *io, rbio_file *f, bool text, int *c)
             *c = f->peeked;
             if(*c == RBIO_EOF && text && f->com.asc) *c = -1;
             return RB_OK;
-        case RBIO_DEV_FILE: break;
-        default: *c = -1; return RB_OK;
+        case RBIO_DEV_FILE:
+            break;
+        default:
+            *c = -1;
+            return RB_OK;
     }
     if(f->pos < f->cache_pos || f->pos >= f->cache_pos + f->cache_len)
     {
@@ -220,12 +223,18 @@ int rbio_out(rbio *io, rbio_file *f, const void *data, size_t len)
     {
         switch(f->device)
         {
-            case RBIO_DEV_FILE: err = cache_write(io, f, d, len); break;
-            case RBIO_DEV_SCRN: err = io->host->screen_write(io->ctx, d, len); break;
+            case RBIO_DEV_FILE:
+                err = cache_write(io, f, d, len);
+                break;
+            case RBIO_DEV_SCRN:
+                err = io->host->screen_write(io->ctx, d, len);
+                break;
             case RBIO_DEV_CONS:
                 err = io->host->console_write ? io->host->console_write(io->ctx, d, len) : RB_ERR_ADVANCED_FEATURE;
                 break;
-            case RBIO_DEV_LPT: err = io->host->printer_write(io->ctx, f->handle, d, len); break;
+            case RBIO_DEV_LPT:
+                err = io->host->printer_write(io->ctx, f->handle, d, len);
+                break;
             case RBIO_DEV_COM:
                 if(f->com.lf)
                 {
@@ -243,7 +252,9 @@ int rbio_out(rbio *io, rbio_file *f, const void *data, size_t len)
                 else
                     err = io->host->com_write(io->ctx, f->handle, d, len);
                 break;
-            default: err = RB_ERR_BAD_FILE_MODE; break;
+            default:
+                err = RB_ERR_BAD_FILE_MODE;
+                break;
         }
     }
     for(size_t i = 0; i < n; i++)
@@ -306,11 +317,16 @@ static bool device_mode(rbio_device dev, rbio_mode mode)
     switch(dev)
     {
         case RBIO_DEV_SCRN:
-        case RBIO_DEV_LPT: return mode == RBIO_OUTPUT || mode == RBIO_RANDOM;
-        case RBIO_DEV_CONS: return mode == RBIO_OUTPUT;
-        case RBIO_DEV_KYBD: return mode == RBIO_INPUT;
-        case RBIO_DEV_COM: return mode != RBIO_BINARY;
-        default: return true;
+        case RBIO_DEV_LPT:
+            return mode == RBIO_OUTPUT || mode == RBIO_RANDOM;
+        case RBIO_DEV_CONS:
+            return mode == RBIO_OUTPUT;
+        case RBIO_DEV_KYBD:
+            return mode == RBIO_INPUT;
+        case RBIO_DEV_COM:
+            return mode != RBIO_BINARY;
+        default:
+            return true;
     }
 }
 
@@ -341,9 +357,15 @@ static int open_file(rbio *io, rbio_file *f, const char *name, unsigned access, 
     }
     switch(f->mode)
     {
-        case RBIO_INPUT: err = h->open(io->ctx, name, RBIO_ACCESS_READ, RBIO_OPEN_EXISTING, share, &f->handle); break;
-        case RBIO_OUTPUT: err = h->open(io->ctx, name, RBIO_ACCESS_WRITE, RBIO_CREATE, share, &f->handle); break;
-        case RBIO_APPEND: err = h->open(io->ctx, name, RBIO_ACCESS_WRITE, RBIO_OPEN_ALWAYS, share, &f->handle); break;
+        case RBIO_INPUT:
+            err = h->open(io->ctx, name, RBIO_ACCESS_READ, RBIO_OPEN_EXISTING, share, &f->handle);
+            break;
+        case RBIO_OUTPUT:
+            err = h->open(io->ctx, name, RBIO_ACCESS_WRITE, RBIO_CREATE, share, &f->handle);
+            break;
+        case RBIO_APPEND:
+            err = h->open(io->ctx, name, RBIO_ACCESS_WRITE, RBIO_OPEN_ALWAYS, share, &f->handle);
+            break;
         default:
             if(access != RBIO_ACCESS_DEFAULT)
             {
@@ -370,9 +392,7 @@ static int open_file(rbio *io, rbio_file *f, const char *name, unsigned access, 
             break;
     }
     if(err) return err;
-    f->access = f->mode == RBIO_INPUT    ? RBIO_ACCESS_READ
-                : writes(f->mode)        ? RBIO_ACCESS_WRITE
-                                         : access;
+    f->access = f->mode == RBIO_INPUT ? RBIO_ACCESS_READ : writes(f->mode) ? RBIO_ACCESS_WRITE : access;
     f->path   = malloc(strlen(full) + 1);
     if(f->path == NULL)
     {
@@ -421,12 +441,12 @@ static int open_device(rbio *io, rbio_file *f, const char *rest)
             if(h->com_open == NULL) return RB_ERR_DEVICE_UNAVAILABLE;
             return h->com_open(io->ctx, f->port, &f->com, &f->handle);
         }
-        default: return RB_OK;
+        default:
+            return RB_OK;
     }
 }
 
-int rbio_open(rbio *io, const rbrt_str *name, rbio_mode mode, unsigned access, rbio_share share, int number,
-              int reclen)
+int rbio_open(rbio *io, const rbrt_str *name, rbio_mode mode, unsigned access, rbio_share share, int number, int reclen)
 {
     if(number < 1 || number > RBIO_FILES_MAX) return RB_ERR_BAD_FILE_NAME_OR_NUMBER;
     if(io->files[number] != NULL) return RB_ERR_FILE_ALREADY_OPEN;
@@ -467,12 +487,23 @@ int rbio_open_old(rbio *io, const rbrt_str *mode, int number, const rbrt_str *na
     rbio_mode m;
     switch(mode->len ? toupper(mode->data[0]) : 0)
     {
-        case 'O': m = RBIO_OUTPUT; break;
-        case 'I': m = RBIO_INPUT; break;
-        case 'A': m = RBIO_APPEND; break;
-        case 'R': m = RBIO_RANDOM; break;
-        case 'B': m = RBIO_BINARY; break;
-        default: return RB_ERR_BAD_FILE_MODE;
+        case 'O':
+            m = RBIO_OUTPUT;
+            break;
+        case 'I':
+            m = RBIO_INPUT;
+            break;
+        case 'A':
+            m = RBIO_APPEND;
+            break;
+        case 'R':
+            m = RBIO_RANDOM;
+            break;
+        case 'B':
+            m = RBIO_BINARY;
+            break;
+        default:
+            return RB_ERR_BAD_FILE_MODE;
     }
     return rbio_open(io, name, m, RBIO_ACCESS_DEFAULT, RBIO_SHARE_COMPAT, number, reclen);
 }
@@ -505,9 +536,14 @@ int rbio_close(rbio *io, int number)
                 if(!err) err = e;
             }
             break;
-        case RBIO_DEV_LPT: err = h->printer_close(io->ctx, f->handle); break;
-        case RBIO_DEV_COM: err = h->com_close(io->ctx, f->handle); break;
-        default: break;
+        case RBIO_DEV_LPT:
+            err = h->printer_close(io->ctx, f->handle);
+            break;
+        case RBIO_DEV_COM:
+            err = h->com_close(io->ctx, f->handle);
+            break;
+        default:
+            break;
     }
     free_file(f);
     return err;
@@ -545,9 +581,13 @@ int rbio_eof(rbio *io, int number, rb_integer *out)
     switch(f->device)
     {
         case RBIO_DEV_SCRN:
-        case RBIO_DEV_LPT: return RB_ERR_ILLEGAL_FUNCTION_CALL;
-        case RBIO_DEV_CONS: return RB_ERR_BAD_FILE_MODE;
-        case RBIO_DEV_KYBD: *out = 0; return RB_OK;
+        case RBIO_DEV_LPT:
+            return RB_ERR_ILLEGAL_FUNCTION_CALL;
+        case RBIO_DEV_CONS:
+            return RB_ERR_BAD_FILE_MODE;
+        case RBIO_DEV_KYBD:
+            *out = 0;
+            return RB_OK;
         case RBIO_DEV_COM:
         {
             size_t waiting, room;
@@ -556,7 +596,8 @@ int rbio_eof(rbio *io, int number, rb_integer *out)
             *out = waiting || f->peeked >= 0 ? 0 : -1;
             return RB_OK;
         }
-        default: break;
+        default:
+            break;
     }
     if(f->mode == RBIO_OUTPUT || f->mode == RBIO_APPEND) return RB_ERR_BAD_FILE_MODE;
     if(f->mode == RBIO_RANDOM || f->mode == RBIO_BINARY)
@@ -594,8 +635,10 @@ int rbio_lof(rbio *io, int number, rb_long *out)
             *out = (rb_long)room;
             return RB_OK;
         }
-        case RBIO_DEV_CONS: return RB_ERR_BAD_FILE_MODE;
-        default: return RB_ERR_ILLEGAL_FUNCTION_CALL;
+        case RBIO_DEV_CONS:
+            return RB_ERR_BAD_FILE_MODE;
+        default:
+            return RB_ERR_ILLEGAL_FUNCTION_CALL;
     }
 }
 
@@ -606,7 +649,8 @@ int rbio_loc(rbio *io, int number, rb_long *out)
     if(err) return err;
     switch(f->device)
     {
-        case RBIO_DEV_FILE: break;
+        case RBIO_DEV_FILE:
+            break;
         case RBIO_DEV_COM:
         {
             size_t waiting, room;
@@ -615,17 +659,27 @@ int rbio_loc(rbio *io, int number, rb_long *out)
             *out = (rb_long)waiting + (f->peeked >= 0);
             return RB_OK;
         }
-        case RBIO_DEV_CONS: return RB_ERR_BAD_FILE_MODE;
-        default: return RB_ERR_ILLEGAL_FUNCTION_CALL;
+        case RBIO_DEV_CONS:
+            return RB_ERR_BAD_FILE_MODE;
+        default:
+            return RB_ERR_ILLEGAL_FUNCTION_CALL;
     }
     uint64_t v;
     switch(f->mode)
     {
-        case RBIO_RANDOM: v = f->next - 1; break;
-        case RBIO_BINARY: v = f->pos; break;
+        case RBIO_RANDOM:
+            v = f->next - 1;
+            break;
+        case RBIO_BINARY:
+            v = f->pos;
+            break;
         /* Sequential files count 128-byte blocks: those written, or those read, the first counting from the start. */
-        case RBIO_INPUT: v = f->pos == 0 ? 1 : (f->pos + 127) / 128; break;
-        default: v = f->pos / 128; break;
+        case RBIO_INPUT:
+            v = f->pos == 0 ? 1 : (f->pos + 127) / 128;
+            break;
+        default:
+            v = f->pos / 128;
+            break;
     }
     *out = v > INT32_MAX ? INT32_MAX : (rb_long)v;
     return RB_OK;
