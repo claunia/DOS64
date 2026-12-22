@@ -16,11 +16,14 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 //
-// RBASIC's manual: the language reference. A placeholder until the reference's generator writes this file from the
-// language reference's source, an entry for each statement and function.
+// Made by tools/rbasic/mkrbhelp.py from the language reference's source, apps/rbasic/ref, which RBASIC's
+// help is made from too: change the topics there and run it with --adoc docs/rbasic, not this file.
 
 [[reference]]
 == Language Reference
 
-The entries of the language reference, one for each statement and function, are made from the same source as
-RBASIC's help.
+Each statement, function, operator, metacommand and keyword of RBASIC's language has an entry of its own here, in
+alphabetical order; words that work together, as `LBOUND` and `UBOUND`, share one. The same entries are RBASIC's help,
+where kbd:[F1] on a word shows its entry.
+
+include::reference/keywords.adoc[]
