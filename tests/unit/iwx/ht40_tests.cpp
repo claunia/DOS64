@@ -363,4 +363,33 @@ TEST(IwxHt40, NotifyChannelWidthTellsTheAccessPoint)
     EXPECT_EQ(frame[26], 1);
 }
 
+TEST(IwxHt40, TheExtensionChannelBusyAt24GhzNarrows)
+{
+    // MONITOR_NOTIF of the AX210 on 40 MHz at 2.4 GHz, its frames stopped: type 0, the extension channel's CCA.
+    const uint8_t ext_cca[8] = {0, 0, 0, 0, 1, 0, 0, 0};
+    uint32_t      type       = 0xFF;
+
+    EXPECT_EQ(iwx_monitor_action(ext_cca, sizeof(ext_cca), 2412, 40, &type), IWX_MONITOR_NARROW);
+    EXPECT_EQ(type, (uint32_t)IWX_DP_MON_NOTIF_TYPE_EXT_CCA);
+
+    // Already of 20 MHz, or at 5 and 6 GHz, where the station keeps its width; another type; too short.
+    EXPECT_EQ(iwx_monitor_action(ext_cca, sizeof(ext_cca), 2412, 20, &type), IWX_MONITOR_IGNORE);
+    EXPECT_EQ(iwx_monitor_action(ext_cca, sizeof(ext_cca), 5220, 80, &type), IWX_MONITOR_IGNORE);
+    EXPECT_EQ(iwx_monitor_action(ext_cca, sizeof(ext_cca), 6375, 160, &type), IWX_MONITOR_IGNORE);
+
+    const uint8_t other[8] = {1, 0, 0, 0, 1, 0, 0, 0};
+
+    EXPECT_EQ(iwx_monitor_action(other, sizeof(other), 2412, 40, &type), IWX_MONITOR_IGNORE);
+    EXPECT_EQ(type, 1u);
+    EXPECT_EQ(iwx_monitor_action(ext_cca, 4, 2412, 40, &type), -1);
+}
+
+TEST(IwxHt40, AQueueWithoutTxResponsesStalls)
+{
+    EXPECT_FALSE(iwx_tx_stalled(0, 1000, 5000));  // Nothing queued.
+    EXPECT_FALSE(iwx_tx_stalled(2, 1000, 1000 + IWX_TX_STALL_MS - 1));
+    EXPECT_TRUE(iwx_tx_stalled(2, 1000, 1000 + IWX_TX_STALL_MS));
+    EXPECT_FALSE(iwx_tx_stalled(2, 5000, 1000));  // A clock behind the start is no stall.
+}
+
 }  // namespace

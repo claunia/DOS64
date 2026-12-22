@@ -180,6 +180,24 @@ bool iwx_bss_narrow(iwx_bss *bss, unsigned mhz)
     return wide;
 }
 
+int iwx_monitor_action(const void *payload, size_t length, unsigned mhz, unsigned width, uint32_t *type)
+{
+    struct iwx_datapath_monitor_notif n;
+
+    if(length < sizeof(n)) return -1;
+
+    memcpy(&n, payload, sizeof(n));
+    *type = n.type;
+
+    // Only 2.4 GHz's 40 MHz has a secondary channel that neighbours of 20 MHz share so often.
+    if(n.type != IWX_DP_MON_NOTIF_TYPE_EXT_CCA || mhz >= IWX_MHZ_5GHZ || width <= 20) return IWX_MONITOR_IGNORE;
+
+    return IWX_MONITOR_NARROW;
+}
+
+bool iwx_tx_stalled(unsigned queued, uint64_t since, uint64_t now)
+{ return queued && now >= since && now - since >= IWX_TX_STALL_MS; }
+
 size_t iwx_build_notify_width(uint8_t *frame, const uint8_t address[6], const uint8_t bssid[6], bool wide)
 {
     // An action frame to the access point, of the HT category, 7: Notify Channel Width, 0, with the width the station

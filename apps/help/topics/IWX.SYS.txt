@@ -36,7 +36,12 @@ is joined at 802.11ax's speeds too, and one at 5 GHz at 802.11ax's or
 the network has one: up to 150 Mbit/s on one stream, and up to 300 Mbit/s
 on two with a card of two antennas and an access point that has two
 streams too. Other networks are joined at 802.11a, b and g's speeds, up
-to 54 Mbit/s. 160 MHz channels at 5 GHz are to come.
+to 54 Mbit/s. 160 MHz channels at 5 GHz are to come. At 2.4 GHz, where
+a 40 MHz channel shares its second half with the neighbours' networks,
+the card goes back to 20 MHz and tells the access point when its
+microcode finds that half busy, or when its frames stop going out for
+half a second; it then keeps to 20 MHz at 2.4 GHz until the driver is
+loaded again. The system's log tells why.
 Either way the card chooses the fastest speed that gets through, and
 changes it as the signal does; WIFITEST JOIN shows the speed it sends at
 once joined. Once joined, the card is a network interface like a network

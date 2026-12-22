@@ -238,17 +238,22 @@ typedef struct
 
     // The station: the access point, and what was done of iwx_auth() and iwx_run().
     iwx_bss  bss;
-    bool     beacon_seen;    ///< A beacon of the access point was heard since the station was added.
-    bool     te_active;      ///< The session protection is on.
-    bool     assoc_pending;  ///< The access point answered the association: iwx_run() is due.
-    bool     associated;     ///< iwx_run() was done.
-    bool     rate_scaling;   ///< The firmware's rate scaling took the access point's rates.
-    bool     peer_pending;   ///< The layer told of the access point, with set_peer: iwx_run()'s HT steps are due.
-    bool     peer_known;     ///< It did, and they were done: sc->bss has its HT and QoS.
-    bool     ops_busy;       ///< A change of the contexts is under way: the commands are not nested.
-    unsigned rx_chains;      ///< The PHY context's receive chains: 1, 2 for an 802.11n network with MIMO.
-    bool     width_told;     ///< The firmware refused the wider channel: the access point is to be told of 20 MHz.
-    iwx_rate rate;           ///< The data frames' rate, as the rate scaling last told it; kbps 0 for none yet.
+    bool     beacon_seen;     ///< A beacon of the access point was heard since the station was added.
+    bool     te_active;       ///< The session protection is on.
+    bool     assoc_pending;   ///< The access point answered the association: iwx_run() is due.
+    bool     associated;      ///< iwx_run() was done.
+    bool     rate_scaling;    ///< The firmware's rate scaling took the access point's rates.
+    bool     peer_pending;    ///< The layer told of the access point, with set_peer: iwx_run()'s HT steps are due.
+    bool     peer_known;      ///< It did, and they were done: sc->bss has its HT and QoS.
+    bool     ops_busy;        ///< A change of the contexts is under way: the commands are not nested.
+    unsigned rx_chains;       ///< The PHY context's receive chains: 1, 2 for an 802.11n network with MIMO.
+    bool     width_told;      ///< The firmware refused the wider channel: the access point is to be told of 20 MHz.
+    bool     narrow_24;       ///< 2.4 GHz's secondary channel was found busy: 20 MHz there from then on (D342).
+    bool     narrow_pending;  ///< The station is to go to 20 MHz, once the contexts are free.
+    uint64_t tx_since;        ///< The last TX response, or the first frame queued after none: the stall watch's.
+    bool     tx_stall_shown;  ///< The stall going on was logged.
+    unsigned tx_stalls;       ///< Stalls of the queue, each logged.
+    iwx_rate rate;            ///< The data frames' rate, as the rate scaling last told it; kbps 0 for none yet.
 
     // CCMP in the firmware (D313): the keys the layer was told it took, and those it has.
     iwx_keys  keys;
@@ -261,7 +266,7 @@ typedef struct
     uint32_t  rate_n_flags;  ///< That rate, as the firmware gave it.
     unsigned  rate_changes;
     uint64_t  sta_started;
-    unsigned  sta_rx_shown, sta_tx_shown, data_rx_shown, data_tx_shown, notif_shown;
+    unsigned  sta_rx_shown, sta_tx_shown, data_rx_shown, data_tx_shown, notif_shown, monitor_shown;
     uint8_t   slot_fc[TX_RING];  ///< The frame control of the frame of each slot of the queue, for its status.
     uint16_t  slot_len[TX_RING];
 
@@ -561,13 +566,16 @@ static void interrupt(void *context)
         __atomic_store_n(&sc->service_queued, false, __ATOMIC_SEQ_CST);
 }
 
-/** A backstop, should no interrupt come: the causes and the receive ring every 20 ms. */
+static void watch_tx(iwx_softc *sc);
+
+/** A backstop, should no interrupt come: the causes and the receive ring every 20 ms; and the stall watch. */
 static void tick(void *context)
 {
     iwx_softc *sc = context;
 
     collect(sc);
     service(sc);
+    watch_tx(sc);
 }
 
 static void enable_interrupts(iwx_softc *sc)
@@ -1770,6 +1778,16 @@ static void notification(iwx_softc *sc, struct iwx_rx_packet *pkt, uint32_t code
 
             if(sc->txq[1].queued) sc->txq[1].queued--;
 
+            // The queue goes: a stall logged ends.
+            uint64_t now = dos64k_ticks();
+
+            if(sc->tx_stall_shown)
+                trace(sc, "TX going again: a TX response after %llu ms, %u frames still queued",
+                      (unsigned long long)(now - sc->tx_since), sc->txq[1].queued);
+
+            sc->tx_stall_shown = false;
+            sc->tx_since       = now;
+
             bool shown = sc->mode == MODE_STATION
                              ? (data ? sc->data_tx_shown++ < DATA_SHOWN : sc->sta_tx_shown++ < STA_SHOWN)
                              : sc->sent_shown < SENT_SHOWN;
@@ -1812,6 +1830,32 @@ static void notification(iwx_softc *sc, struct iwx_rx_packet *pkt, uint32_t code
             trace(sc, "station: %u beacons missed in a row, %u since the last frame; %u received of %u expected",
                   n.consec_missed_beacons, n.consec_missed_beacons_since_last_rx, n.num_recvd_beacons,
                   n.num_expected_beacons);
+            break;
+        }
+        case IWX_WIDE_ID(IWX_DATA_PATH_GROUP, IWX_MONITOR_NOTIF):
+        {
+            // The extension channel's CCA: at 2.4 GHz, the station goes to its 20 MHz, which takes commands, deferred.
+            uint32_t type   = 0;
+            bool     sta    = sc->mode == MODE_STATION && sc->associated;
+            int      action = iwx_monitor_action(pkt->data, length, sc->chan.mhz, sta ? sc->chan.width : 20, &type);
+
+            if(action < 0) break;
+
+            if(sc->monitor_shown++ < NOTIF_SHOWN)
+                trace(sc, "the firmware's data path monitor: type %u%s, on %u MHz, %u MHz wide%s", type,
+                      type == IWX_DP_MON_NOTIF_TYPE_EXT_CCA
+                          ? " (the extension channel's clear channel assessment: the secondary channel is busy)"
+                          : "",
+                      sc->chan.mhz, sc->chan.width, action == IWX_MONITOR_NARROW ? ": the station goes to 20 MHz" : "");
+
+            if(action == IWX_MONITOR_NARROW && sta)
+            {
+                sc->narrow_24      = true;
+                sc->narrow_pending = true;
+
+                if(!dos64k_defer(run_work, sc)) trace(sc, "station: not queued: done at the next frame sent");
+            }
+
             break;
         }
         case IWX_WIDE_ID(IWX_DATA_PATH_GROUP, IWX_TLC_MNG_UPDATE_NOTIF):
@@ -2754,16 +2798,19 @@ static int start_station(iwx_softc *sc, const uint8_t bssid[6])
     // Authenticated and associated on the primary channel's 20 MHz: the width follows once the layer tells of it.
     sc->chan = narrow(channel);
     find_heard(sc, bssid);
-    sc->beacon_seen   = false;
-    sc->te_active     = false;
-    sc->assoc_pending = false;
-    sc->associated    = false;
-    sc->rate_scaling  = false;
-    sc->peer_pending  = false;
-    sc->peer_known    = false;
-    sc->rx_chains     = 1;
-    sc->rate_changes  = 0;
-    sc->rate_n_flags  = 0;
+    sc->beacon_seen    = false;
+    sc->te_active      = false;
+    sc->assoc_pending  = false;
+    sc->associated     = false;
+    sc->rate_scaling   = false;
+    sc->peer_pending   = false;
+    sc->peer_known     = false;
+    sc->rx_chains      = 1;
+    sc->rate_changes   = 0;
+    sc->narrow_pending = false;
+    sc->tx_stall_shown = false;
+    sc->monitor_shown  = 0;
+    sc->rate_n_flags   = 0;
     memset(&sc->rate, 0, sizeof(sc->rate));
     sc->sta_started  = dos64k_ticks();
     sc->sta_rx_shown = sc->sta_tx_shown = sc->data_rx_shown = sc->data_tx_shown = sc->notif_shown = 0;
@@ -2853,8 +2900,20 @@ static int configure_link(iwx_softc *sc)
     iwx_command c;
     int         r, first = 0;
     unsigned    chains = (sc->bss.ht && sc->ht.mimo) || (sc->bss.he && sc->he.mimo) ? 2 : 1;
-    iwx_chandef wide   = {sc->chan.mhz, sc->bss.width ? sc->bss.width : 20,
-                          sc->bss.center_mhz ? sc->bss.center_mhz : sc->chan.mhz};
+
+    // 2.4 GHz's secondary channel, once found busy, is not taken again: 20 MHz, the access point told (D342).
+    if(sc->narrow_24 && iwx_mhz_band(sc->chan.mhz) == IWX_PHY_BAND_24 && sc->bss.width > 20)
+    {
+        trace(sc,
+              "station: 20 MHz at 2.4 GHz rather than %u: its secondary channel was found busy before; the access "
+              "point is told",
+              sc->bss.width);
+        iwx_bss_narrow(&sc->bss, sc->chan.mhz);
+        sc->width_told = true;
+    }
+
+    iwx_chandef wide = {sc->chan.mhz, sc->bss.width ? sc->bss.width : 20,
+                        sc->bss.center_mhz ? sc->bss.center_mhz : sc->chan.mhz};
 
     // iwx_run(): an HT or HE node's PHY context receives on two chains with MIMO, on the channel's width the layer
     // chose, as iwx_phy_ctxt_update() changes it for 40, 80 and 160 MHz.
@@ -3103,6 +3162,57 @@ static int run_station(iwx_softc *sc)
     return first;
 }
 
+/**
+ * The station of 40 MHz at 2.4 GHz goes to its primary channel's 20 MHz, where the firmware found the secondary channel
+ * busy or the frames stopped going (D342): the frames stuck in the queue flushed, which the layer sends again as it
+ * must, then the PHY context, ADD_STA, the MAC context and TLC_MNG_CONFIG of 20 MHz, and the access point told by a
+ * Notify Channel Width frame.
+ */
+static void narrow_station(iwx_softc *sc)
+{
+    sc->narrow_pending = false;
+
+    if(sc->mode != MODE_STATION || !sc->associated || sc->chan.width <= 20) return;
+
+    unsigned queued = sc->txq[1].queued, width = sc->chan.width;
+
+    if(queued) flush_station(sc, IWX_STATION_ID);
+
+    iwx_bss_narrow(&sc->bss, sc->chan.mhz);
+    sc->width_told = true;
+
+    int r = configure_link(sc);
+
+    trace(sc, "station: from %u MHz to 20 MHz at 2.4 GHz, %u frames stuck flushed%s; 20 MHz there from now on", width,
+          queued, r ? ", with errors" : "");
+}
+
+/** The queue's frames without a TX response for IWX_TX_STALL_MS: logged once a stall, and 40 MHz at 2.4 GHz left. */
+static void watch_tx(iwx_softc *sc)
+{
+    uint64_t now = dos64k_ticks();
+
+    if(sc->mode != MODE_STATION || sc->dead || sc->tx_stall_shown ||
+       !iwx_tx_stalled(sc->txq[1].queued, sc->tx_since, now))
+        return;
+
+    bool narrow = sc->associated && iwx_mhz_band(sc->chan.mhz) == IWX_PHY_BAND_24 && sc->chan.width > 20;
+
+    sc->tx_stall_shown = true;
+    sc->tx_stalls++;
+    trace(sc, "TX stalled: %u frames queued, no TX response for %llu ms, on %u MHz (%s), %u MHz wide; stall %u%s",
+          sc->txq[1].queued, (unsigned long long)(now - sc->tx_since), sc->chan.mhz, band_name(sc->chan.mhz),
+          sc->chan.width, sc->tx_stalls, narrow ? ": the station goes to 20 MHz" : "");
+
+    if(narrow)
+    {
+        sc->narrow_24      = true;
+        sc->narrow_pending = true;
+
+        if(!dos64k_defer(run_work, sc)) trace(sc, "station: not queued: done at the next frame sent");
+    }
+}
+
 /** The layer told of the access point after iwx_run(): the steps it shapes again. */
 static void apply_peer(iwx_softc *sc)
 {
@@ -3123,14 +3233,18 @@ static void run_work(void *context)
 {
     iwx_softc *sc = context;
 
-    if(sc->dead || sc->mode != MODE_STATION || (!sc->assoc_pending && !sc->peer_pending) || sc->ops_busy) return;
+    if(sc->dead || sc->mode != MODE_STATION || (!sc->assoc_pending && !sc->peer_pending && !sc->narrow_pending) ||
+       sc->ops_busy)
+        return;
 
     sc->ops_busy = true;
 
     if(sc->assoc_pending)
         run_station(sc);
-    else if(sc->associated)
+    else if(sc->associated && sc->peer_pending)
         apply_peer(sc);
+
+    if(sc->narrow_pending && sc->associated) narrow_station(sc);
 
     sc->ops_busy = false;
 }
@@ -3520,14 +3634,17 @@ static int wifi_transmit(void *context, const void *frame, size_t length, unsign
 
     // The firmware is told of the association, and of the network the layer told of, before the first frame after
     // them, should the deferred work not have run.
-    if(sc->mode == MODE_STATION && (sc->assoc_pending || (sc->peer_pending && sc->associated)) && !sc->ops_busy)
+    if(sc->mode == MODE_STATION &&
+       (sc->assoc_pending || ((sc->peer_pending || sc->narrow_pending) && sc->associated)) && !sc->ops_busy)
     {
         sc->ops_busy = true;
 
         if(sc->assoc_pending)
             run_station(sc);
-        else
+        else if(sc->peer_pending)
             apply_peer(sc);
+
+        if(sc->narrow_pending && sc->associated) narrow_station(sc);
 
         sc->ops_busy = false;
 
@@ -3586,6 +3703,9 @@ static int wifi_transmit(void *context, const void *frame, size_t length, unsign
         ((struct iwx_gen3_bc_tbl_entry *)ring->bc.vaddr)[idx].tfd_offset = (uint16_t)(sent | chunks << 14);
     else
         ((struct iwx_agn_scd_bc_tbl *)ring->bc.vaddr)->tfd_offset[idx] = (uint16_t)((sent + 3) / 4 | chunks << 12);
+
+    // The stall watch counts from the first frame of an empty queue.
+    if(!ring->queued) sc->tx_since = dos64k_ticks();
 
     sc->slot_fc[idx]  = f[0];
     sc->slot_len[idx] = (uint16_t)length;

@@ -400,6 +400,26 @@ extern "C"
      */
     bool iwx_bss_narrow(iwx_bss *bss, unsigned mhz);
 
+/// What a MONITOR_NOTIF asks of the station (D342).
+#define IWX_MONITOR_IGNORE 0  ///< Nothing: another type, or a station already of 20 MHz, or not at 2.4 GHz.
+#define IWX_MONITOR_NARROW 1  ///< The extension channel is busy at 2.4 GHz: the station goes to its 20 MHz.
+
+    /**
+     * What the MONITOR_NOTIF of @p length bytes at @p payload asks of a station on @p mhz, @p width MHz wide:
+     * IWX_MONITOR_*, or -1 when it is too short; its type in @p type. The firmware tells the extension channel's clear
+     * channel assessment busy, and its frames on 40 MHz at 2.4 GHz stop going, where neighbours on the secondary
+     * channel take the air.
+     */
+    int iwx_monitor_action(const void *payload, size_t length, unsigned mhz, unsigned width, uint32_t *type);
+
+#define IWX_TX_STALL_MS 500  ///< Frames queued without a TX response for this long: the queue counts as stalled.
+
+    /**
+     * Whether @p queued frames waiting since @p since, the last TX response or the first frame queued after none, are
+     * stalled at @p now, in milliseconds.
+     */
+    bool iwx_tx_stalled(unsigned queued, uint64_t since, uint64_t now);
+
 #define IWX_NOTIFY_WIDTH_LENGTH 27  ///< A Notify Channel Width frame.
 
     /**

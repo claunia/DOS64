@@ -31,10 +31,12 @@
  */
 /**
  * @file iwlapi.h
- * @brief The firmware's HE station context, STA_HE_CTXT_CMD, which OpenBSD's if_iwxreg.h does not define.
+ * @brief The firmware's HE station context, STA_HE_CTXT_CMD, and its data path's monitor notification, which OpenBSD's
+ * if_iwxreg.h does not define.
  *
- * Taken from Linux's iwlwifi firmware API headers, fw/api/datapath.h (the command's ID) and fw/api/mac.h (struct
- * iwl_he_sta_context_cmd_v1 and _v2, and enum iwl_he_sta_ctxt_flags), by Intel,
+ * Taken from Linux's iwlwifi firmware API headers, fw/api/datapath.h (the command's ID, MONITOR_NOTIF and struct
+ * iwl_datapath_monitor_notif) and fw/api/mac.h (struct iwl_he_sta_context_cmd_v1 and _v2, and enum
+ * iwl_he_sta_ctxt_flags), by Intel,
  * "GPL-2.0 OR BSD-3-Clause", taken under BSD-3-Clause, with iwx's IWX_ prefix (D306). Only those API headers were
  * read, not iwlwifi's driver.
  */
@@ -48,6 +50,23 @@
 
 /** STA_HE_CTXT_CMD, of IWX_DATA_PATH_GROUP: the firmware is told the station is an HE access point's. */
 #define IWX_STA_HE_CTXT_CMD 0x07
+
+/**
+ * MONITOR_NOTIF, of IWX_DATA_PATH_GROUP: the data path's monitoring, struct iwx_datapath_monitor_notif. The AX210's
+ * firmware sent it on a station of 40 MHz at 2.4 GHz whose frames had stopped going (D342).
+ */
+#define IWX_MONITOR_NOTIF 0xF4
+
+/// enum iwl_datapath_monitor_notif_type.
+#define IWX_DP_MON_NOTIF_TYPE_EXT_CCA 0  ///< The extension channel's clear channel assessment: the secondary is busy.
+
+/** struct iwl_datapath_monitor_notif (MONITOR_NTF_API_S_VER_1). */
+struct iwx_datapath_monitor_notif
+{
+    uint32_t type;     ///< IWX_DP_MON_NOTIF_TYPE_*.
+    uint8_t  link_id;  ///< The MAC's link: the MAC context's ID on a firmware without links.
+    uint8_t  reserved[3];
+} __attribute__((packed));
 
 /// enum iwl_he_sta_ctxt_flags.
 #define IWX_STA_CTXT_HE_REF_BSSID_VALID      (1u << 4)
