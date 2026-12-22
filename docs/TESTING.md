@@ -507,7 +507,7 @@ captured every frame to or from it during a 16 MB upload (28.8 Mbit/s) and downl
 - **The TL-WN725N's RTSs (2026-12-22):** captured the same way, 4,362 at 11 Mbit/s and 47 at 1 to 5.5, all with the
   long preamble, answered by 4,454 CTSs; 4,132 Block Acks to its A-MPDUs, of 40 MHz, MCS 7; 27.6 Mbit/s up, 41.6 down.
 
-- **Left:** the CTS to itself and the short preamble need a network with stations of 802.11b.
+- **Not tried:** the CTS to itself and the short preamble, which only a network with stations of 802.11b asks for.
 
 ## 4. Before every commit
 

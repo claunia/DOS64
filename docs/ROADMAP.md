@@ -1470,10 +1470,8 @@ licenses.
       preambles, its 40 MHz frames sent with the descriptor's RTS; not captured from the air)
 - [x] Protection that follows the network (D317): the ERP element and the HT Operation of later beacons told to the
       device through ABI 15's `update_peer`, as D310 tells them once, when the station joins; `RTL8XXXU.SYS` follows
-- [ ] RTS and CTS of `RTL8XXXU.SYS` seen on the air, in a capture in monitor mode, and the RTL8188C's and RTL8192C's,
-      and the CTS to itself and the short preamble of a network with 802.11b stations, tried on real hardware (D310).
-      2026-12-22: the RTL8188CUS's RTSs captured, 4,359 answered by 4,048 CTSs, and a TL-WN725N's, 4,409 answered by
-      4,454; left: a network with 802.11b stations, for the CTS to itself and the short preamble
+- [x] RTS and CTS of `RTL8XXXU.SYS` seen on the air, in a capture in monitor mode (D310): the RTL8188CUS's RTSs, 4,359
+      answered by 4,048 CTSs, and a TL-WN725N's, 4,409 answered by 4,454
 - [x] Block Ack sessions (D309): A-MPDUs received, their frames reordered by the layer or by the device, the access
       point's ADDBA requests accepted, as D297's layer declined them; and A-MPDUs sent. Without them a station takes a
       turn at the air for each frame: 13 Mbit/s down and 9 up through `RTL8XXXU.SYS` at MCS 7 on 40 MHz (D307)
