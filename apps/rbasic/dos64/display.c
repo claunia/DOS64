@@ -299,12 +299,17 @@ void rbd_attach(rbd_host *h, rbs_console *c)
     }
 
     unsigned row, col;
+    bool     fresh = c->cursor_row[0] == 1 && c->cursor_col[0] == 1;
 
     if(dos64_video_get_cursor(0, &row, &col, NULL) >= 0)
     {
         c->cursor_row[0] = (int)row + 1;
         c->cursor_col[0] = (int)col + 1;
     }
+
+    // A program that starts with DOS's prompt on the last row, below the view, scrolls the view once, as QBasic's
+    // does, so that nothing it prints stays on that row for DOS's next prompt to overwrite.
+    if(fresh) rbs_enter_view(c);
 
     // DOS64's text mode is already the console's: it is only mapped.
     dos64_video_map map;

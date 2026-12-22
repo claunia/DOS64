@@ -222,6 +222,13 @@ static void enter_text(rbs_console *c, int cols, int rows)
     rbs_key_draw(c);
 }
 
+void rbs_enter_view(rbs_console *c)
+{
+    if(RBS_ROW(c) <= c->view_bottom) return;
+    rbs_scroll(c);
+    RBS_ROW(c) = c->view_bottom;
+}
+
 int rbs_screen(rbs_console *c, long mode, long apage, long vpage)
 { return rbs_screen_switch(c, mode, -1, apage, vpage); }
 

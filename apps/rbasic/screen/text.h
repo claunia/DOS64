@@ -170,16 +170,21 @@ extern "C"
     /** Where the cursor of the visible page is, and whether it shows (when LOCATE showed it or the editor reads). */
     void           rbs_cursor(const rbs_console *c, int *row, int *col, bool *visible);
 
+    /**
+     * Brings the cursor into the view as QBasic does when a program starts with it below the view's last row (DOS's
+     * prompt on the screen's last row): the view scrolls once and the cursor goes to its last row.
+     */
+    void rbs_enter_view(rbs_console *c);
     /** SCREEN mode, , apage, vpage; -1 for one left out: SCREEN with its colour switch left out. */
-    int rbs_screen(rbs_console *c, long mode, long apage, long vpage);
+    int  rbs_screen(rbs_console *c, long mode, long apage, long vpage);
     /**
      * SCREEN mode, colorswitch, apage, vpage; -1 for one left out. In SCREEN 0, a switch of 0 turns colour off and
      * any other, or none, on; SCREEN 0 in SCREEN 0 that changes it sets the text mode up again, as QBasic 1.1 does:
      * every page cleared, COLOR 7, 0, VIEW PRINT and the cursors reset, the palette the text mode's.
      */
-    int rbs_screen_switch(rbs_console *c, long mode, long colorswitch, long apage, long vpage);
+    int  rbs_screen_switch(rbs_console *c, long mode, long colorswitch, long apage, long vpage);
     /** WIDTH columns, rows; -1 for one left out. */
-    int rbs_width(rbs_console *c, long cols, long rows);
+    int  rbs_width(rbs_console *c, long cols, long rows);
     /** COLOR in any mode: in SCREEN 0 foreground (0 to 31), background (0 to 15) and border (0 to 15). */
     int rbs_color(rbs_console *c, bool has_first, long first, bool has_second, long second, bool has_third, long third);
     /** CLS n; -1 when left out. */
