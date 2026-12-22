@@ -205,7 +205,12 @@ static int runtime(rbi_machine *m, const rbir_insn *in, uint32_t pc)
             free((void *)m->using.format);
             m->using.format = NULL;
             int err         = rbrt_using_begin(&m->using, copy, f->len);
-            if(err) free(copy);
+            if(err)
+            {
+                // A format that fails is not kept: the machine would free it again
+                free(copy);
+                m->using.format = NULL;
+            }
             return err;
         }
         case RBIR_RT_USING_NUM:

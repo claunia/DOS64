@@ -1,0 +1,4 @@
+x 5  5
+A
+ERROR: Illegal function call
+AT: PRINT USING ""; 5
