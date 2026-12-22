@@ -122,6 +122,12 @@ extern "C"
     void rbe_delete(rbe_view *v);
     /** Tab: blanks to the next stop of @p stops columns, or over them in overtype. */
     void rbe_tab(rbe_view *v, unsigned stops, bool overtype);
+    /**
+     * Tab and Shift+Tab (@p back) on a selection of whole lines: each line indented by @p cols blanks, or its leading
+     * blanks taken away up to @p cols, as QBasic 1.1 does; the lines stay selected. False when no lines are selected,
+     * and Tab is then the cursor's.
+     */
+    bool rbe_indent(rbe_view *v, unsigned cols, bool back);
     /** Ctrl+T: the word at the cursor and the blanks after it. */
     void rbe_delete_word(rbe_view *v);
     /** Ctrl+Q Y: from the cursor to the end of the line. */

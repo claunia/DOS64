@@ -359,3 +359,44 @@ TEST(EditView, SavedAsQBasicSaves)
     rbe_commit(&sub);
     EXPECT_EQ(d.save(), "PRINT 1\n\nSUB hi\nPRINT 2\nEND SUB\n\n");
 }
+
+TEST(EditView, TabIndentsTheLinesSelected)
+{
+    // QBasic 1.1: a = 1, b = 2, c = 3, Ctrl+Home, Shift+Down twice, Tab: the lines selected move 8 columns right.
+    Doc       d("a = 1\nb = 2\nc = 3\n");
+    rbe_view *v = &d.view;
+    EXPECT_FALSE(rbe_indent(v, 8, false)) << "nothing selected: Tab is the cursor's";
+    rbe_mark(v);
+    rbe_goto(v, 2, 0);
+    ASSERT_TRUE(rbe_indent(v, 8, false));
+    EXPECT_EQ(d.line(0), "        a = 1");
+    EXPECT_EQ(d.line(1), "        b = 2");
+    EXPECT_EQ(d.line(2), "c = 3") << "the selection ends at its column 0";
+    rbe_pos from, to;
+    bool    lines;
+    ASSERT_TRUE(rbe_selection(v, &from, &to, &lines)) << "the lines stay selected";
+    EXPECT_TRUE(lines);
+    EXPECT_EQ(from.line, 0u);
+    EXPECT_EQ(to.line, 1u);
+
+    // Shift+Tab takes away up to 8 leading blanks, and no more than a line has.
+    ASSERT_TRUE(rbe_indent(v, 8, false));
+    ASSERT_TRUE(rbe_indent(v, 8, true));
+    EXPECT_EQ(d.line(0), "        a = 1");
+    rbe_unmark(v);
+    rbe_goto(v, 0, 0);
+    rbe_mark(v);
+    rbe_goto(v, 3, 0);
+    ASSERT_TRUE(rbe_indent(v, 8, true));
+    ASSERT_TRUE(rbe_indent(v, 8, true));
+    EXPECT_EQ(d.line(0), "a = 1");
+    EXPECT_EQ(d.line(1), "b = 2");
+    EXPECT_EQ(d.line(2), "c = 3");
+
+    // A selection within a line is not indented.
+    rbe_unmark(v);
+    rbe_goto(v, 0, 0);
+    rbe_mark(v);
+    rbe_goto(v, 0, 3);
+    EXPECT_FALSE(rbe_indent(v, 8, false));
+}

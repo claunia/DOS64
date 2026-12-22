@@ -392,6 +392,43 @@ void rbe_tab(rbe_view *v, unsigned stops, bool overtype)
     v->want = v->cursor.col;
 }
 
+bool rbe_indent(rbe_view *v, unsigned cols, bool back)
+{
+    rbe_pos from, to;
+    bool    lines;
+
+    if(!rbe_selection(v, &from, &to, &lines) || !lines) return false;
+
+    rbe_pos anchor = v->anchor, cursor = v->cursor;
+
+    v->marking = false;
+
+    for(uint32_t line = from.line; line <= to.line && line < v->proc->nlines; line++)
+    {
+        if(rbe_goto(v, line, 0).status != RBE_OK) break;
+
+        if(back)
+        {
+            load(v);
+
+            uint32_t n = 0;
+
+            while(n < cols && n < v->len && v->text[n] == ' ') n++;
+
+            for(uint32_t i = 0; i < n; i++) rbe_delete(v);
+        }
+        else
+            for(unsigned i = 0; i < cols && rbe_type(v, ' ', false); i++) {}
+
+        rbe_commit(v);
+    }
+
+    rbe_goto(v, cursor.line, cursor.col);
+    v->anchor  = anchor;
+    v->marking = true;
+    return true;
+}
+
 static bool word_char(char c) { return isalnum((unsigned char)c) || c == '_' || c == '.' || c == '$' || c == '%'; }
 
 void rbe_delete_word(rbe_view *v)

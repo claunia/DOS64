@@ -833,8 +833,14 @@ static void editor_key(ide *e, const tui_event *ev)
             if(!replace_selection(w)) rbe_backspace(v);
             return;
         case '\t':
+            // Lines selected: indented, or unindented with Shift, as QBasic 1.1 does; otherwise a tab at the cursor.
+            if(rbe_indent(v, e->options.tab_stops, false)) return;
+
             rbe_unmark(v);
             rbe_tab(v, e->options.tab_stops, e->screen.overtype);
+            return;
+        case TUI_KEY_BACKTAB:
+            rbe_indent(v, e->options.tab_stops, true);
             return;
         case 27:
             rbe_unmark(v);
