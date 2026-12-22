@@ -203,10 +203,16 @@ static int enter_graphics(rbs_console *c, int mode, long apage, long vpage, int 
     return RB_OK;
 }
 
-/** Changes to SCREEN 0 in cols by rows, from any mode: the screen cleared, COLOR 7, 0. */
+/**
+ * Changes to SCREEN 0 in cols by rows, from any mode, or sets SCREEN 0 up again: every page cleared, COLOR 7, 0, the
+ * view and the cursors reset, and the palette the text mode's.
+ */
 static void enter_text(rbs_console *c, int cols, int rows)
 {
-    if(c->mode != 0) rbg_screen_set(c->gfx, 0, -1, -1);
+    if(c->mode != 0)
+        rbg_screen_set(c->gfx, 0, -1, -1);
+    else
+        rbg_palette_reset(c->gfx);
     if(!rows_valid(0, rows)) rows = 25;
     c->foreground = 7;
     c->background = 0;
@@ -217,8 +223,12 @@ static void enter_text(rbs_console *c, int cols, int rows)
 }
 
 int rbs_screen(rbs_console *c, long mode, long apage, long vpage)
+{ return rbs_screen_switch(c, mode, -1, apage, vpage); }
+
+int rbs_screen_switch(rbs_console *c, long mode, long colorswitch, long apage, long vpage)
 {
-    if(mode < -1 || apage < -1 || vpage < -1 || mode > 255 || apage > 255 || vpage > 255)
+    if(mode < -1 || apage < -1 || vpage < -1 || mode > 255 || apage > 255 || vpage > 255 || colorswitch < -1 ||
+       colorswitch > 255)
         return RB_ERR_ILLEGAL_FUNCTION_CALL;
     if(mode == -1) mode = c->mode;
     if(mode != 0)
@@ -237,12 +247,16 @@ int rbs_screen(rbs_console *c, long mode, long apage, long vpage)
         if(apage >= m->pages || vpage >= m->pages) return RB_ERR_ILLEGAL_FUNCTION_CALL;
         return enter_graphics(c, (int)mode, apage, vpage, c->rows);
     }
-    bool change = c->mode != 0;
-    int  pages  = change ? page_count(c->cols, rows_valid(0, c->rows) ? c->rows : 25) : c->pages;
+    /* A colour switch of 0 turns colour off, any other on, and so does leaving it out; SCREEN 0 in SCREEN 0 sets the
+       text mode up again when it changes it, and changes only the pages otherwise. */
+    bool off    = colorswitch == 0;
+    bool change = c->mode != 0 || off != c->color_off;
+    int  pages  = c->mode != 0 ? page_count(c->cols, rows_valid(0, c->rows) ? c->rows : 25) : c->pages;
     int  active = apage >= 0 ? (int)apage : change ? 0 : c->active_page;
     int  visual = vpage >= 0 ? (int)vpage : apage >= 0 ? active : change ? 0 : c->visual_page;
     if(active >= pages || visual >= pages) return RB_ERR_ILLEGAL_FUNCTION_CALL;
     if(change) enter_text(c, c->cols, c->rows);
+    c->color_off   = off;
     c->active_page = active;
     c->visual_page = visual;
     return RB_OK;
@@ -259,7 +273,9 @@ int rbs_width(rbs_console *c, long cols, long rows)
     {
         if(!rows_valid(0, want_rows)) return RB_ERR_ILLEGAL_FUNCTION_CALL;
         if(want_cols == c->cols && want_rows == c->rows) return RB_OK;
+        /* A new size sets the text mode up again, its palette too. */
         set_text(c, want_cols, want_rows);
+        rbg_palette_reset(c->gfx);
         rbs_key_draw(c);
         return RB_OK;
     }

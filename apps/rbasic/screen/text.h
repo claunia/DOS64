@@ -124,7 +124,8 @@ extern "C"
     {
         rbg_screen *gfx;  ///< The graphics part's screen, which the graphics modes draw into.
         rbs_env     env;
-        int         mode;  ///< SCREEN's mode: 0 is text.
+        int         mode;       ///< SCREEN's mode: 0 is text.
+        bool        color_off;  ///< SCREEN 0's colour switch was 0 last.
         int         cols, rows;
         int         char_height;  ///< In the graphics modes: pixel lines a character's cell has.
         /* SCREEN 0's pages, as at B800h: page n starts at n * page_size. */
@@ -169,8 +170,14 @@ extern "C"
     /** Where the cursor of the visible page is, and whether it shows (when LOCATE showed it or the editor reads). */
     void           rbs_cursor(const rbs_console *c, int *row, int *col, bool *visible);
 
-    /** SCREEN mode, , apage, vpage; -1 for one left out. */
+    /** SCREEN mode, , apage, vpage; -1 for one left out: SCREEN with its colour switch left out. */
     int rbs_screen(rbs_console *c, long mode, long apage, long vpage);
+    /**
+     * SCREEN mode, colorswitch, apage, vpage; -1 for one left out. In SCREEN 0, a switch of 0 turns colour off and
+     * any other, or none, on; SCREEN 0 in SCREEN 0 that changes it sets the text mode up again, as QBasic 1.1 does:
+     * every page cleared, COLOR 7, 0, VIEW PRINT and the cursors reset, the palette the text mode's.
+     */
+    int rbs_screen_switch(rbs_console *c, long mode, long colorswitch, long apage, long vpage);
     /** WIDTH columns, rows; -1 for one left out. */
     int rbs_width(rbs_console *c, long cols, long rows);
     /** COLOR in any mode: in SCREEN 0 foreground (0 to 31), background (0 to 15) and border (0 to 15). */
