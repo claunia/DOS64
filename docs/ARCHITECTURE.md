@@ -4175,14 +4175,16 @@ back as the numeric or cursor pad it was. The double click of + is four steps, 6
 
 ShowSounds (`console/showsounds.c`) shows each sound as AccessDOS's help screens draw it: in the top left corner, the
 note (0Eh) and after it an arrow up (18h) or down (19h) for a siren, a solid dot (07h) for a high beep, a hollow one
-(09h) for a low beep, or nothing for another program's sound, in black on grey, for as long as the sound and at least
-a second; or, with the flash chosen instead, every cell's colours swapped for 150 ms. The aids' clicks are not shown,
-and a program's beep (`DOS64_SYS_AUDIO_BEEP` and the console's bell) only from half a second on, as AccessDOS showed
-only longer sounds of other programs. The symbol is a third overlay of the text screen, after the two programs' (D060),
-which only the kernel sets; the screen changes in deferred work, as the sounds come in interrupts. Its settings are
-AccessDOS's defaults, the note on and the flash off. Text modes show it, the VDM's included, as they share the
-console's cells; graphics modes, DOS64's and the VDM's, do not yet, nor the VDM's emulated speaker, as AccessDOS could
-not show its note over every program either.
+(09h) for a low beep, or nothing for another program's sound, in black on grey, for as long as the sound and at least a
+second; or, with the flash chosen instead, every cell's colours swapped for 150 ms. The aids' clicks are not shown, and
+a program's beep (`DOS64_SYS_AUDIO_BEEP` and the console's bell) only from half a second on, as AccessDOS showed only
+longer sounds of other programs: once it has sounded that long, judged by the time it sounds, not the time it was asked
+for, and until it ends or a silence stops it (a program may ask for a long tone and stop it, as RBASIC's music does,
+whose notes showed the symbol for the whole time asked). The symbol is a third overlay of the text screen, after the two
+programs' (D060), which only the kernel sets; the screen changes in deferred work, as the sounds come in interrupts. Its
+settings are AccessDOS's defaults, the note on and the flash off. Text modes show it, the VDM's included, as they share
+the console's cells; graphics modes, DOS64's and the VDM's, do not yet, nor the VDM's emulated speaker, as AccessDOS
+could not show its note over every program either.
 
 SerialKeys (`console/serialkeys.c`) reads a COM port the kernel takes from programs with `serial_listen()`, byte by
 byte in the port's interrupt, with whether each came with an error, at the settings' port and speed (COM1 and 300 baud
@@ -7289,9 +7291,9 @@ in, and which is copied:
 
 `rbi_new(program, host, string_space)` builds the console (which owns the graphics screen), the files and the music;
 `rbi_console()` gives the console to whoever shows it; `rbi_run()`, `rbi_stmt()`, `rbi_error()`, `rbi_depth()` and
-`rbi_set_hook()` are D323's; `rbi_break()` is Ctrl+Break, taken at the next statement; `rbi_system()` tells `SYSTEM` from
-`END`; `rbi_free()` closes the files and stops the music, as the end of a program, an error or `END` does. The string
-space is 52 KB from offset 2000h of DGROUP, so that `SADD` stays above `CALL ABSOLUTE`'s stack (D327).
+`rbi_set_hook()` are D323's; `rbi_break()` is Ctrl+Break, taken at the next statement; `rbi_system()` tells `SYSTEM`
+from `END`; `rbi_free()` closes the files and stops the music, as the end of a program, an error or `END` does. The
+string space is 52 KB from offset 2000h of DGROUP, so that `SADD` stays above `CALL ABSOLUTE`'s stack (D327).
 
 **The IR** grows by what the parts need, and stays the compiler's: a runtime function for each statement and function
 of the console, files, graphics and sound (`RBIR_RT_LIST_PARTS`, an INTEGER mask of the optional arguments given where
