@@ -1136,9 +1136,11 @@ static void lower_stmt(rbc_ctx *c, const rbf_node *s)
     uint32_t st = no_mark(s->kind) ? UINT32_MAX : mark(c, s);
     switch(s->kind)
     {
+        case RBF_N_S_DECLARE:
+            rbc_check_declare(c, s);
+            break;
         case RBF_N_S_EMPTY:
         case RBF_N_S_DATA:
-        case RBF_N_S_DECLARE:
         case RBF_N_S_TRON:
         case RBF_N_S_TROFF:
             break;

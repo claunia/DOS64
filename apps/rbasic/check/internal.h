@@ -156,8 +156,9 @@ typedef struct
     uint8_t    kind;   ///< RBIR_PROC_SUB, RBIR_PROC_FUNCTION or RBIR_PROC_DEFFN
     uint8_t    btype;  ///< A function's result
     uint8_t    is_static;
-    uint32_t   ir;   ///< Its IR procedure
-    uint32_t   src;  ///< Its procedure in the program, for a SUB or a FUNCTION
+    uint32_t   ir;    ///< Its IR procedure
+    uint32_t   src;   ///< Its procedure in the program, for a SUB or a FUNCTION
+    uint32_t   line;  ///< Its SUB or FUNCTION line in that procedure
     rbc_param *params;
     uint32_t   nparams;
 } rbc_sig;
@@ -237,6 +238,8 @@ _Noreturn void rbc_fail(rbc_ctx *c, rbc_msg msg, const rbf_node *at);
 _Noreturn void rbc_oom(rbc_ctx *c);
 _Noreturn void rbc_fail_tok(rbc_ctx *c, rbc_msg msg, uint32_t tok);
 void           rbc_read_params(rbc_ctx *c, rbc_sig *sig, const rbf_node *n, uint32_t first);
+/** DECLARE: what it says of a SUB or FUNCTION the program has must be what its definition says. */
+void           rbc_check_declare(rbc_ctx *c, const rbf_node *s);
 void           rbc_list_add(rbc_ctx *c, rbc_list *l, uint32_t v);
 void           rbc_patch(rbc_ctx *c, rbc_list *l, uint32_t target);
 uint32_t rbc_emit(rbc_ctx *c, rbir_opcode op, rbir_type t, rbir_type t2, uint8_t x, int32_t a, int32_t b, int32_t c3);

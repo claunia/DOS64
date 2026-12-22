@@ -1,0 +1,2 @@
+ERROR: Parameter type mismatch
+AT: DECLARE SUB T (BYVAL a%)

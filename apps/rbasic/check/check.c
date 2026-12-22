@@ -423,6 +423,46 @@ void rbc_read_params(rbc_ctx *c, rbc_sig *sig, const rbf_node *n, uint32_t first
     }
 }
 
+void rbc_check_declare(rbc_ctx *c, const rbf_node *s)
+{
+    rbc_sig *sig = rbc_find_sig(c, s->name, s->kw == RBF_KW_FUNCTION ? RBIR_PROC_FUNCTION : RBIR_PROC_SUB);
+    if(!sig) return;  // a procedure the program does not have: Subprogram not defined where it is called
+    if(sig->kind == RBIR_PROC_FUNCTION)
+    {
+        // The function's type by the DEFtype in force at the DECLARE: another at its FUNCTION line is Duplicate
+        // definition there, as QBasic reports it
+        rb_type t = s->type != RB_TYPE_NONE ? (rb_type)s->type : rbc_default_type(c, s->name);
+        if(t != sig->btype)
+        {
+            c->cur       = NULL;
+            c->line      = sig->line;
+            rbc_error *e = c->err;
+            e->msg       = RBC_MSG_DUPLICATE_DEFINITION;
+            e->syntax    = RBF_MSG_NONE;
+            e->text      = rbc_msg_text(RBC_MSG_DUPLICATE_DEFINITION);
+            e->proc      = sig->src;
+            e->line      = sig->line;
+            e->token     = UINT32_MAX;
+            e->col       = 0;
+            longjmp(c->fail, 1);
+        }
+    }
+    if(!(s->flags & RBF_F_PARENS)) return;  // DECLARE without a list of parameters checks none
+    if(s->nkids != sig->nparams) rbc_fail(c, RBC_MSG_ARGUMENT_COUNT, s);
+    for(uint32_t i = 0; i < s->nkids; i++)
+    {
+        const rbf_node  *pm   = s->kids[i];
+        const rbc_param *want = &sig->params[i];
+        // BYVAL is for procedures in other languages: a BASIC procedure's parameter never matches it
+        if(pm->flags & RBF_F_BYVAL) rbc_fail(c, RBC_MSG_PARAMETER_TYPE, pm);
+        if(pm->kids[0] && pm->kids[0]->type == RB_TYPE_NONE) continue;  // AS ANY
+        uint32_t ut;
+        rb_type  t = param_type(c, pm, &ut);
+        if(t != want->btype || ut != want->utype || ((pm->flags & RBF_F_ARRAY) != 0) != (want->array != 0))
+            rbc_fail(c, RBC_MSG_PARAMETER_TYPE, pm);
+    }
+}
+
 /** Finds each SUB's and FUNCTION's line and makes its signature and its IR procedure. */
 static void read_procs(rbc_ctx *c, rbc_proc *scratch)
 {
@@ -466,6 +506,7 @@ static void read_procs(rbc_ctx *c, rbc_proc *scratch)
             sig->name      = s->name;
             sig->kind      = s->kind == RBF_N_S_SUB ? RBIR_PROC_SUB : RBIR_PROC_FUNCTION;
             sig->src       = i;
+            sig->line      = l;
             sig->is_static = (s->flags & RBF_F_STATIC) != 0;
             sig->btype     = sig->kind == RBIR_PROC_FUNCTION
                                  ? (uint8_t)(s->type != RB_TYPE_NONE ? s->type : rbc_default_type(c, s->name))

@@ -7665,3 +7665,10 @@ shows them.
 
 - An array may not take a constant's name, whatever its case or suffix: `CONST GRASS = 2` then `DIM SHARED
   Grass(0 TO 9)` is Duplicate definition at the `DIM`.
+- `DECLARE` is checked against the procedure the program has: a `FUNCTION` whose type differs from what the
+  `DECLARE` gave it, by its suffix or the `DEFtype` in force there (`DECLARE FUNCTION F (a)` then `DEFINT A-Z`), is
+  Duplicate definition at its `FUNCTION` line; a parameter of another type, or one marked `BYVAL` (which QBasic keeps
+  for procedures in other languages), is Parameter type mismatch at the `DECLARE`; `AS ANY` checks nothing, the
+  procedure's own parameter deciding as at any call (a string passed to a SINGLE is Type mismatch at the call). A
+  `DECLARE` of a procedure the program does not have says nothing until it is called, and one with another number
+  of parameters is Argument-count mismatch, which was not measured.
