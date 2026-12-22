@@ -237,7 +237,14 @@ static void find_input(hda_codec *c)
         unmute_output(c, nid);
     }
 
-    hda_verb(c, c->input_pin, HDA_SET_PIN_CONTROL, 0x20);
+    // A microphone's pin takes input with the bias voltage an electret microphone needs: 80% of the reference,
+    // else 50%, else 100%, as it has them. A line input takes none.
+    uint32_t vrefs   = parameter(c, c->input_pin, HDA_P_PIN_CAPS) >> 8;
+    uint8_t  control = 0x20;
+
+    if(c->input == HDA_INPUT_MIC) control |= vrefs & 0x10 ? 0x4 : vrefs & 0x02 ? 0x1 : vrefs & 0x20 ? 0x5 : 0;
+
+    hda_verb(c, c->input_pin, HDA_SET_PIN_CONTROL, control);
 }
 
 bool hda_codec_probe(hda_codec *c)

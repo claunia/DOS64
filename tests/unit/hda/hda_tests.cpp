@@ -377,7 +377,7 @@ TEST(HdaCodec, Alcs1200aRecordsFromTheRearMicrophone)
     EXPECT_EQ(c.input, (unsigned)HDA_INPUT_MIC);
     EXPECT_EQ(fake.amp(0x23, false, 0), 0x00);
     EXPECT_EQ(fake.amp(0x08, false, 0), 0x17);
-    EXPECT_EQ(fake.get(fake.pin_control, 0x18) & 0x60, 0x20);
+    EXPECT_EQ(fake.get(fake.pin_control, 0x18), 0x24);  // Input, its bias at 80% of the reference.
 }
 
 TEST(HdaCodec, Alcs1200aVolumesScaleTheAmplifiersSteps)
