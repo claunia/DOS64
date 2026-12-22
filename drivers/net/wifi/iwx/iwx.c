@@ -286,6 +286,8 @@ typedef struct
     bool     from_tick;               ///< The 20 ms tick, not an interrupt, runs service().
     unsigned irqs, rx_irq, rx_tick;   ///< Interrupts, and receive buffers drained after one and by the tick.
     unsigned tx_done, tx_slow;        ///< TX responses, and those of 20 ms or more.
+    unsigned tx_failed_period;        ///< TX responses of a frame that did not go, in the period.
+    unsigned rx_data_period;          ///< Data frames handed to the layer in the period.
     uint64_t tx_latency, tx_longest;  ///< Their milliseconds in all, and the longest.
     uint64_t period_at;               ///< When the period logged last began.
     unsigned periods;                 ///< Periods logged.
@@ -1501,8 +1503,10 @@ static void station_frame(iwx_softc *sc, const iwx_rx_frame *f)
         else if(sc->sta_rx_shown < STA_SHOWN)
         {
             sc->sta_rx_shown++;
-            trace(sc, "station: management frame of subtype %u from the access point, %u bytes, %d dBm%s", subtype,
-                  f->length, f->signal,
+            trace(sc,
+                  "station: management frame of subtype %u from the access point, %u bytes, %d dBm, %llu ms after "
+                  "joining%s",
+                  subtype, f->length, f->signal, (unsigned long long)(dos64k_ticks() - sc->sta_started),
                   subtype == 11   ? " (authentication)"
                   : subtype == 12 ? " (deauthentication)"
                   : subtype == 10 ? " (disassociation)"
@@ -1527,6 +1531,8 @@ static void station_frame(iwx_softc *sc, const iwx_rx_frame *f)
 /** Hands the 802.11 layer a frame, heard on the channel numbered @p channel of the band tuned. */
 static void hand_on(iwx_softc *sc, const uint8_t *frame, size_t length, int signal, unsigned channel)
 {
+    if(length >= 2 && ((frame[0] >> 2) & 3) == 2) sc->rx_data_period++;
+
     // The frame's channel is a number of the band tuned, which tells 6 GHz's from 2.4 GHz's.
     if(sc->registered)
         dos64k_wifi_receive(&sc->wifi, frame, length, signal,
@@ -1837,7 +1843,11 @@ static void notification(iwx_softc *sc, struct iwx_rx_packet *pkt, uint32_t code
             uint8_t  fc     = sc->slot_fc[idx];
             bool     data   = ((fc >> 2) & 3) == 2;
 
-            if(failed) sc->tx_failed++;
+            if(failed)
+            {
+                sc->tx_failed++;
+                sc->tx_failed_period++;
+            }
 
             if(sc->txq[1].queued) sc->txq[1].queued--;
 
@@ -3432,14 +3442,15 @@ static void log_period(iwx_softc *sc, uint64_t now)
         sc->periods++;
         trace(sc,
               "latency over %llu ms: %u interrupts; receive buffers %u after an interrupt, %u by the 20 ms tick; %u TX "
-              "responses, %llu ms on average, the longest %llu ms, %u of 20 ms or more; %u frames queued",
+              "responses, %llu ms on average, the longest %llu ms, %u of 20 ms or more, %u failed; %u frames queued; "
+              "%u data frames received",
               (unsigned long long)(now - sc->period_at), sc->irqs, sc->rx_irq, sc->rx_tick, sc->tx_done,
               (unsigned long long)(sc->tx_done ? sc->tx_latency / sc->tx_done : 0), (unsigned long long)sc->tx_longest,
-              sc->tx_slow, sc->txq[1].queued);
+              sc->tx_slow, sc->tx_failed_period, sc->txq[1].queued, sc->rx_data_period);
     }
 
     sc->period_at = now;
-    sc->irqs = sc->rx_irq = sc->rx_tick = sc->tx_done = sc->tx_slow = 0;
+    sc->irqs = sc->rx_irq = sc->rx_tick = sc->tx_done = sc->tx_slow = sc->tx_failed_period = sc->rx_data_period = 0;
     sc->tx_latency = sc->tx_longest = 0;
 }
 
