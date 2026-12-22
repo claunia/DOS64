@@ -31,6 +31,8 @@
  *                                EDID<n>D.BIN, to see what a machine's firmware gives
  *   logo=C:\\LOGO.SYS|off|<path>  the start-up logo: C:\\LOGO.SYS, the default; none; or another BMP file on C:, the
  *                                drive DOS64 starts from, where DOS64.SYS is found (D271)
+ *   usb-storage.quirks=<list>    a user's own USB mass storage quirks, VID:PID:QUIRKS separated by commas, as Linux's
+ *                                parameter of that name: passed to the kernel as written, which reads it (D346)
  */
 
 #include <base/string.h>
@@ -141,6 +143,20 @@ static void apply(loader_config *config, const char *key, size_t key_length, con
             config->logo[value_length] = '\0';
             return;
         }
+    }
+
+    // usb-storage.quirks=, for the kernel, which reads it before it starts USB (D346).
+    if(key_length == 18 && !base_strncasecmp(key, "usb-storage.quirks", 18))
+    {
+        if(value_length < sizeof(config->usb_storage_quirks))
+        {
+            base_memcpy(config->usb_storage_quirks, value, value_length);
+            config->usb_storage_quirks[value_length] = '\0';
+            return;
+        }
+
+        log_info("LOADER.INI: usb-storage.quirks= is longer than %u characters",
+                 (unsigned)sizeof(config->usb_storage_quirks) - 1);
     }
 
     log_info("LOADER.INI: ignoring %.*s=%.*s", (int)key_length, key, (int)value_length, value);

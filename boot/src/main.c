@@ -24,6 +24,7 @@
  * boot services and jumps to the kernel. See docs/ARCHITECTURE.md, section 3.
  */
 
+#include <base/string.h>
 #include <efi.h>
 
 #include "loader.h"
@@ -204,6 +205,7 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *system_table)
 
     // Set first, for the squares (D077).
     info->flags = config.flags;
+    base_memcpy(info->usb_storage_quirks, config.usb_storage_quirks, sizeof(info->usb_storage_quirks));
 
     status = exit_boot_services(&map, info);
 

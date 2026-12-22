@@ -35,13 +35,16 @@
 
 /// "DOS64BI" plus a zero, little endian.
 #define DOS64_BOOTINFO_MAGIC   0x0049423436534F44ULL
-#define DOS64_BOOTINFO_VERSION 4
+#define DOS64_BOOTINFO_VERSION 5
 
 /// Maximum size of the copy of the UEFI device path of the boot volume.
 #define DOS64_BOOT_DEVICE_PATH_MAX 512
 
 /// Maximum size of the copy of the display's EDID: its base block and up to 7 extensions.
 #define DOS64_EDID_MAX 1024
+
+/// Size of the copy of LOADER.INI's usb-storage.quirks=, with its terminating zero.
+#define DOS64_USB_QUIRKS_MAX 256
 
 /// dos64_boot_info flags.
 #define DOS64_BOOT_LOG_SCREEN    0x01  ///< log=screen or both: the kernel log on screen till its console starts.
@@ -149,6 +152,9 @@ typedef struct
     uint64_t logo_physical;  ///< The start-up logo's pixels, 0x00RRGGBB, the top row first; 0 for no logo (D271).
     uint32_t logo_width;
     uint32_t logo_height;
+
+    // Version 5.
+    char usb_storage_quirks[DOS64_USB_QUIRKS_MAX];  ///< LOADER.INI's usb-storage.quirks=, as written; empty for none.
 } dos64_boot_info;
 
 /** The kernel entry point, called with the Microsoft x64 ABI, interrupts disabled and the loader's page tables. */

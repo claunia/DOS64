@@ -77,6 +77,7 @@ typedef struct
     bool     dump_edid;   ///< edid=dump: every EDID the firmware gives is written to \EFI\DOS64.
     bool     no_logo;     ///< logo=off: no start-up logo.
     char     logo[128];   ///< logo=C:\path: the start-up logo's BMP file, without C:; empty for \LOGO.SYS.
+    char     usb_storage_quirks[DOS64_USB_QUIRKS_MAX];  ///< usb-storage.quirks=: for the kernel, which reads it.
 } loader_config;
 
 /// Virtual address where the direct map of all physical memory starts.
