@@ -1,0 +1,201 @@
+' SPDX-License-Identifier: GPL-3.0-or-later
+'
+' This file is part of DOS64.
+' Copyright (c) 2026 Natalia Portillo.
+'
+' This program is free software: you can redistribute it and/or modify
+' it under the terms of the GNU General Public License as published by
+' the Free Software Foundation, either version 3 of the License, or
+' (at your option) any later version.
+'
+' This program is distributed in the hope that it will be useful, but
+' WITHOUT ANY WARRANTY; without even the implied warranty of
+' MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+' General Public License for more details.
+'
+' You should have received a copy of the GNU General Public License
+' along with this program. If not, see <https://www.gnu.org/licenses/>.
+'
+' Where variables, arrays and strings are (VARSEG, VARPTR, SADD) and their bytes, POKE into them, CALL ABSOLUTE's
+' arguments, STICK, STRIG and PEN without devices, BSAVE and BLOAD, PEEK, POKE, DEF SEG, INP and OUT's ranges, into
+' C:\OUT\HW2.TXT and C:\OUT\B*.BIN.
+DECLARE SUB DUMP (L$, SG&, OF&, N%)
+DECLARE SUB LOADCODE (C%())
+DEFINT A-Z
+DIM SHARED CODE(40)
+DIM R(16)
+DIM ST(5) AS LONG
+A = 4660: L& = &H12345678: S! = 1.5: D# = -2.25: T$ = "HELLO": U$ = ""
+DIM F AS STRING * 6
+F = "FIX"
+DIM SA(3) AS INTEGER
+' $DYNAMIC
+DIM DA(3) AS INTEGER
+DIM DS$(2)
+DS$(0) = "AB": DS$(1) = "CDE"
+SA(1) = 7: DA(2) = 9
+ON ERROR GOTO EH
+OPEN "C:\OUT\HW2.TXT" FOR OUTPUT AS #1
+PRINT #1, "DGROUP VARSEG(A)="; HEX$(VARSEG(A)); " VARPTR(A)="; HEX$(VARPTR(A))
+PRINT #1, "L&"; HEX$(VARSEG(L&)); " "; HEX$(VARPTR(L&))
+PRINT #1, "S!"; HEX$(VARSEG(S!)); " "; HEX$(VARPTR(S!))
+PRINT #1, "D#"; HEX$(VARSEG(D#)); " "; HEX$(VARPTR(D#))
+PRINT #1, "T$"; HEX$(VARSEG(T$)); " "; HEX$(VARPTR(T$)); " SADD "; HEX$(SADD(T$))
+PRINT #1, "U$"; HEX$(VARSEG(U$)); " "; HEX$(VARPTR(U$)); " SADD "; HEX$(SADD(U$))
+PRINT #1, "F"; HEX$(VARSEG(F)); " "; HEX$(VARPTR(F))
+PRINT #1, "SA(0)"; HEX$(VARSEG(SA(0))); " "; HEX$(VARPTR(SA(0))); " SA(1) "; HEX$(VARPTR(SA(1)))
+PRINT #1, "DA(0)"; HEX$(VARSEG(DA(0))); " "; HEX$(VARPTR(DA(0))); " DA(2) "; HEX$(VARPTR(DA(2)))
+PRINT #1, "DS$(0)"; HEX$(VARSEG(DS$(0))); " "; HEX$(VARPTR(DS$(0)));
+PRINT #1, " DS$(1) "; HEX$(VARPTR(DS$(1))); " SADD "; HEX$(SADD(DS$(1)))
+PRINT #1, "CODE(0)"; HEX$(VARSEG(CODE(0))); " "; HEX$(VARPTR(CODE(0)))
+PRINT #1, "FRE"; FRE(""); FRE(-1); FRE(-2)
+DUMP "A", VARSEG(A), VARPTR(A), 2
+DUMP "L&", VARSEG(L&), VARPTR(L&), 4
+DUMP "S!", VARSEG(S!), VARPTR(S!), 4
+DUMP "D#", VARSEG(D#), VARPTR(D#), 8
+DUMP "T$", VARSEG(T$), VARPTR(T$), 4
+DUMP "T$DATA", VARSEG(T$), SADD(T$), 5
+DUMP "U$", VARSEG(U$), VARPTR(U$), 4
+DUMP "DS$", VARSEG(DS$(0)), VARPTR(DS$(0)), 12
+DUMP "DA", VARSEG(DA(0)), VARPTR(DA(0)), 8
+DUMP "SA", VARSEG(SA(0)), VARPTR(SA(0)), 8
+DUMP "BEFOREA", VARSEG(A), VARPTR(A) - 16, 48
+DEF SEG = VARSEG(A): POKE VARPTR(A), &H21: DEF SEG
+PRINT #1, "POKED A="; HEX$(A)
+DEF SEG = VARSEG(T$): POKE SADD(T$), 74: DEF SEG
+PRINT #1, "POKED T$="; T$
+DEF SEG = VARSEG(T$): POKE VARPTR(T$), 3: DEF SEG
+PRINT #1, "POKED LEN T$="; LEN(T$); T$
+' DEF SEG default
+DEF SEG
+PRINT #1, "DEFSEG PEEK A"; PEEK(VARPTR(A))
+REM ----- CALL ABSOLUTE register dump
+RESTORE C1
+LOADCODE CODE()
+DEF SEG = VARSEG(CODE(0))
+CALL ABSOLUTE(R(0), VARPTR(CODE(0)))
+DEF SEG
+PRINT #1, "REGS DS SS SP BP CS ES RETIP RETCS";
+FOR I = 0 TO 7: PRINT #1, " "; HEX$(R(I)); : NEXT
+PRINT #1, " VARPTR(R(0))="; HEX$(VARPTR(R(0))); " VARSEG(R)="; HEX$(VARSEG(R(0)))
+REM ----- order of arguments
+RESTORE C2
+LOADCODE CODE()
+X = 100: Y = 30
+DEF SEG = VARSEG(CODE(0))
+CALL ABSOLUTE(X, Y, VARPTR(CODE(0)))
+DEF SEG
+PRINT #1, "ORDER X="; X; " Y="; Y
+REM ----- by value of an expression
+X = 5
+DEF SEG = VARSEG(CODE(0))
+CALL ABSOLUTE((X), Y, VARPTR(CODE(0)))
+DEF SEG
+PRINT #1, "PAREN X="; X
+REM ----- mouse
+RESTORE C3
+LOADCODE CODE()
+R(0) = 0: R(1) = 0: R(2) = 0: R(3) = 0
+DEF SEG = VARSEG(CODE(0))
+CALL ABSOLUTE(R(0), VARPTR(CODE(0)))
+DEF SEG
+PRINT #1, "MOUSE0"; HEX$(R(0)); " "; HEX$(R(1)); " "; HEX$(R(2)); " "; HEX$(R(3))
+DATA 0,1,2,7,8,9,10,11,12,13
+RESTORE MODES
+FOR MI = 0 TO 9
+READ M
+SCREEN M
+R(0) = 4: R(2) = 1000: R(3) = 1000
+DEF SEG = VARSEG(CODE(0)): CALL ABSOLUTE(R(0), VARPTR(CODE(0))): DEF SEG
+R(0) = 3
+DEF SEG = VARSEG(CODE(0)): CALL ABSOLUTE(R(0), VARPTR(CODE(0))): DEF SEG
+PRINT #1, "MOUSE MODE"; M; " MAX"; R(2); R(3);
+R(0) = 4: R(2) = 0: R(3) = 0
+DEF SEG = VARSEG(CODE(0)): CALL ABSOLUTE(R(0), VARPTR(CODE(0))): DEF SEG
+R(0) = 4: R(2) = 13: R(3) = 13
+DEF SEG = VARSEG(CODE(0)): CALL ABSOLUTE(R(0), VARPTR(CODE(0))): DEF SEG
+R(0) = 3
+DEF SEG = VARSEG(CODE(0)): CALL ABSOLUTE(R(0), VARPTR(CODE(0))): DEF SEG
+PRINT #1, " 13->"; R(2); R(3)
+NEXT
+SCREEN 0
+REM ----- devices
+FOR I = 0 TO 9: PRINT #1, "PEN"; I; : PRINT #1, PEN(I): NEXT
+FOR I = 0 TO 3: PRINT #1, "STICK"; I; : PRINT #1, STICK(I): NEXT
+FOR I = 0 TO 7: PRINT #1, "STRIG"; I; : PRINT #1, STRIG(I): NEXT
+PRINT #1, "STICK4"; : PRINT #1, STICK(4)
+PRINT #1, "STRIG8"; : PRINT #1, STRIG(8)
+PRINT #1, "INP 201"; INP(&H201)
+REM ----- BSAVE / BLOAD
+DEF SEG = &HB800
+FOR I = 0 TO 15: POKE I, 65 + I: NEXT
+BSAVE "C:\OUT\B1.BIN", 0, 16
+DEF SEG = VARSEG(SA(0))
+BSAVE "C:\OUT\B2.BIN", VARPTR(SA(0)), 8
+DEF SEG
+SA(1) = 0
+DEF SEG = VARSEG(SA(0))
+BLOAD "C:\OUT\B2.BIN", VARPTR(SA(0))
+PRINT #1, "BLOAD SA(1)="; SA(1)
+SA(1) = 0
+BLOAD "C:\OUT\B2.BIN"
+PRINT #1, "BLOAD NOOFS SA(1)="; SA(1)
+DEF SEG
+BSAVE "C:\OUT\B3.BIN", 0, 0
+PRINT #1, "BSAVE 0 len"
+BSAVE "C:\OUT\B4.BIN", 65535, 1
+DEF SEG = &HFFFF
+PRINT #1, "PEEK FFFF:10 "; PEEK(&H10); " 0:0 ";
+DEF SEG = 0: PRINT #1, PEEK(0)
+DEF SEG = &HFFFF: POKE &H20, 77: DEF SEG = 0: PRINT #1, "WRAP "; PEEK(&H10)
+DEF SEG = &HA000: PRINT #1, "A000 IN TEXT "; PEEK(0); PEEK(100)
+DEF SEG = &HB000: PRINT #1, "B000 IN TEXT "; PEEK(0); PEEK(100)
+DEF SEG = &HF000: PRINT #1, "F000:FFFE "; PEEK(&HFFFE)
+DEF SEG = 0
+PRINT #1, "PEEK -1"; : PRINT #1, PEEK(-1)
+PRINT #1, "PEEK 65536"; : PRINT #1, PEEK(65536)
+PRINT #1, "POKE 256"; : POKE &H500, 256: PRINT #1, PEEK(&H500)
+PRINT #1, "POKE -1"; : POKE &H500, -1: PRINT #1, PEEK(&H500)
+PRINT #1, "DEFSEG -1"; : DEF SEG = -1: PRINT #1, "OK"
+PRINT #1, "DEFSEG 65536"; : DEF SEG = 65536: PRINT #1, "OK"
+PRINT #1, "INP -1"; : PRINT #1, INP(-1)
+PRINT #1, "INP 65535"; : PRINT #1, INP(65535)
+PRINT #1, "OUT 65536"; : OUT 65536, 1: PRINT #1, "OK"
+PRINT #1, "OUT 1,256"; : OUT &H80, 256: PRINT #1, "OK"
+PRINT #1, "WAIT"; : WAIT &H3DA, 8: WAIT &H3DA, 8, 8: PRINT #1, "OK"
+CLOSE
+SYSTEM
+EH:
+PRINT #1, " ERR"; ERR
+RESUME NEXT
+MODES:
+DATA 0,1,2,7,8,9,10,11,12,13
+C1:
+DATA 85,137,229,139,94,6,140,31,140,87,2,137,103,4,137,111,6,140,79,8,140,71,10
+DATA 139,70,2,137,71,12,139,70,4,137,71,14,93,202,2,0,-1
+C2:
+DATA 85,137,229,139,94,8,139,7,139,94,6,43,7,139,94,8,137,7,93,202,4,0,-1
+C3:
+DATA 85,137,229,139,118,6,139,4,139,92,2,139,76,4,139,84,6,205,51
+DATA 139,118,6,137,4,137,92,2,137,76,4,137,84,6,93,202,2,0,-1
+
+SUB DUMP (L$, SG&, OF&, N%)
+DEF SEG = SG&
+PRINT #1, L$;
+FOR I& = OF& TO OF& + N% - 1
+PRINT #1, " "; RIGHT$("0" + HEX$(PEEK(I&)), 2);
+NEXT
+PRINT #1,
+DEF SEG
+END SUB
+
+SUB LOADCODE (C%())
+DEF SEG = VARSEG(C%(0))
+P& = VARPTR(C%(0))
+DO
+READ B
+IF B < 0 THEN EXIT DO
+POKE P&, B: P& = P& + 1
+LOOP
+DEF SEG
+END SUB
