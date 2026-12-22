@@ -1784,6 +1784,10 @@ the isochronous transfers that sound needs.
       Xbox controllers' own protocol (not HID), and the VDM's game port (port 201h and INT 15h AH=84h) fed from the
       first one; a `JOYSTICK` program to see and calibrate them; their HELP topics, and a LEMU scenario with a USB
       gamepad passed through to QEMU, which has none of its own
+      - Written (D349): the kernel's interface and its calls (0x0640 to 0x0643), HID joysticks from their report
+        descriptors, the Xbox 360 protocol and GIP, the VDM's game port, `JOYSTICK` with `JOYSTICK.INI` and
+        CONFIGURE's page, tested on the host and, without a device, in `tests/lemu/m27-usb/joystick.sh`. Left: a
+        real gamepad of each kind passed through (`JOY_USB`), and a DOS game's player moved with it
 - [ ] A driver for the USB Ethernet adapter `0fe6:9700`, the CoreChip SR9700 (full speed, 10/100, Linux's `sr9700`,
       a relative of Davicom's DM9601), beside the other USB network adapters' in `drivers/net/usbnet`: its registers
       through vendor control requests, its MAC address, its link and its frames' headers on the bulk endpoints; its
@@ -2405,6 +2409,8 @@ Wanted someday, not scheduled in any milestone.
       88h, XDFCOPY from 3Fh on, and XDFCOPY formats that head with sectors up to A5h, which XDF.COM's map passes; an
       ED XDF disk is needed to find out which is right
 - [ ] VDM: screenshots and video capture, with zlib-ng and libpng (D085)
+- [ ] VDM: a DOS program's standard handles follow the shell's redirection: `PROGRAM > FILE`, `> AUX` and pipes
+      take what it writes to standard output, which goes to the screen today, and `< FILE` gives its input
 - [ ] ShowSounds in graphics modes: its symbol and its flash drawn over DOS64's graphics modes and the VDM's frames,
       and the VDM's emulated PC speaker shown as another program's sound (D237)
 - [ ] Virtual CD-ROM drives: ISO images and CUE/BIN images (data tracks and CD audio tracks) mounted as CD-ROM drive
