@@ -25,8 +25,18 @@
 #define RBI_STRING_ORIGIN 0x2000  ///< Where it starts in DGROUP, for SADD: above CALL ABSOLUTE's stack (D327)
 #define RBI_FAR_MEMORY    160102  ///< FRE(-1) without arrays: QBasic 1.1's 140102 with 20,000 bytes of them (D332)
 #define RBI_STACK_FREE    1048    ///< FRE(-2): the stack QBasic 1.1 had left, whatever the depth (D332)
-#define RBI_FAR_OVERHEAD  5170    ///< SETMEM(0) less FRE(-1) in a program without arrays nor files (D339)
-#define RBI_FAR_LEAST     1030    ///< The least FRE(-1) a SETMEM that gives memory back leaves (D339)
+#define RBI_STACK_USED    56      ///< FRE(-2) after CLEAR ,,n: n less what QBasic's own calls held of it (D339)
+
+/*
+ * What the runtime functions of CLEAR, RUN and CHAIN return for the machine to do (D339): they are not errors, and
+ * the interpreter's loop and compiled programs' runtime act on them where they handle errors.
+ */
+#define RBI_DO_CLEAR 1001  ///< CLEAR ran: the GOSUB stack is forgotten, and the program goes on
+#define RBI_DO_RUN   1002  ///< RUN: the program starts again at run_pc of the main module, everything cleared
+#define RBI_DO_CHAIN 1003  ///< CHAIN or RUN file$: the program chain_name names runs in this one's place
+
+#define RBI_FAR_OVERHEAD 5170  ///< SETMEM(0) less FRE(-1) in a program without arrays nor files (D339)
+#define RBI_FAR_LEAST    1030  ///< The least FRE(-1) a SETMEM that gives memory back leaves (D339)
 
 typedef union
 {
@@ -190,13 +200,17 @@ struct rbi_machine
     rbg_screen   gfx;
     rbio         io;
     rbsnd_state  snd;
-    rbsnd_output snd_out;    ///< The machine's own output, which passes the host's on and keeps its clock
-    rbhw        *hw;         ///< The PC a program sees: PEEK, POKE, INP, OUT, CALL ABSOLUTE (D327)
-    size_t       far_bytes;  ///< The bytes of the arrays of numbers, records and fixed-length strings: FRE(-1)
-    size_t       far_given;  ///< The bytes SETMEM gave back from the far heap's top
-    size_t       far_lost;   ///< What SETMEM lost rounding the far heap's least top to a paragraph
-    bool         hw_polls;   ///< The host has a joystick or a mouse, which the marks look at now and then
-    uint32_t     hw_ticks;   ///< Marks until they look at them again
+    rbsnd_output snd_out;     ///< The machine's own output, which passes the host's on and keeps its clock
+    rbhw        *hw;          ///< The PC a program sees: PEEK, POKE, INP, OUT, CALL ABSOLUTE (D327)
+    size_t       far_bytes;   ///< The bytes of the arrays of numbers, records and fixed-length strings: FRE(-1)
+    int32_t      stack_size;  ///< CLEAR's stack size, 0 for QBasic's own: FRE(-2)
+    uint32_t     run_pc;      ///< RUN's instruction in the main module
+    char        *chain_name;  ///< CHAIN's or RUN's file, from malloc()
+    bool         chain_keep;  ///< CHAIN: the files stay open and COMMON's variables are handed on
+    size_t       far_given;   ///< The bytes SETMEM gave back from the far heap's top
+    size_t       far_lost;    ///< What SETMEM lost rounding the far heap's least top to a paragraph
+    bool         hw_polls;    ///< The host has a joystick or a mouse, which the marks look at now and then
+    uint32_t     hw_ticks;    ///< Marks until they look at them again
 
     /* The keyboard: keys taken from the host, which ON KEY did not trap */
     int    keys[RBI_KEYS];
@@ -243,6 +257,18 @@ struct rbi_machine
     uint32_t nrefs;
     uint32_t crefs;
 };
+
+/**
+ * CLEAR, and the start of RUN: every variable and array of the main module and the procedures' STATIC ones emptied,
+ * the files closed (but by CHAIN), the traps and ON ERROR's handler forgotten. The caller forgets the GOSUBs and the
+ * procedures' frames, which compiled programs keep themselves.
+ */
+void rbi_clear(rbi_machine *m, bool close_files);
+/**
+ * CHAIN or RUN file$: loads the program chain_name names and makes it the machine's (interp.c). An error before the
+ * old program is let go leaves @p swapped false, and the old program may trap it; after, the machine cannot go on.
+ */
+int  rbi_chain(rbi_machine *m, bool *swapped);
 
 /** FRE(-1): the far heap's bytes left for arrays, after what SETMEM gave back. */
 int32_t rbi_far_free(const rbi_machine *m);

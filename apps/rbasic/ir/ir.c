@@ -52,6 +52,7 @@ void rbir_program_free(rbir_program *p)
     free(p->data);
     free(p->bounds);
     free(p->utypes);
+    free(p->common);
     free(p);
 }
 
@@ -178,6 +179,15 @@ uint32_t rbir_add_bounds(rbir_program *p, const int32_t *bounds, uint32_t n)
         p->bounds[p->nbounds++] = bounds[i];
     }
     return first;
+}
+
+uint32_t rbir_add_common(rbir_program *p, uint32_t slot)
+{
+    for(uint32_t i = 0; i < p->ncommon; i++)
+        if(p->common[i] == slot) return i;
+    if(!GROW(p->common, p->ncommon, p->ccommon)) return UINT32_MAX;
+    p->common[p->ncommon] = slot;
+    return p->ncommon++;
 }
 
 uint32_t rbir_add_utype(rbir_program *p, uint32_t name)

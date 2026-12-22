@@ -1,0 +1,4 @@
+in gosub
+cleared
+ERROR: RETURN without GOSUB
+AT: g: CLEAR : PRINT "cleared": RETURN

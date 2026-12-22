@@ -73,8 +73,9 @@ std::string run_example(const std::string &text, const std::string &input)
     out               = screen_text(m);
     if(st == RBI_ERROR)
     {
-        const rbir_stmt *s = &ir->stmts[rbi_stmt(m)];
-        out += std::string("\nERROR: ") + rbi_error_text(rbi_error(m)) + "\nAT: " + listed_line(p, s->proc, s->line);
+        const rbir_stmt *s = &rbi_program(m)->stmts[rbi_stmt(m)];
+        out += std::string("\nERROR: ") + rbi_error_text(rbi_error(m)) +
+               "\nAT: " + listed_line(h.source_of(rbi_program(m), p), s->proc, s->line);
     }
     if(st == RBI_STEPS) out += "\nTIMEOUT";
     if(st == RBI_STOP) out += "\nSTOP";

@@ -65,6 +65,50 @@ struct TestHost
     unsigned                         shift_flags = 0;           ///< The keyboard's flags at 0417h, which programs set
     int                              mouse_x = 0, mouse_y = 0;  ///< A mouse of two buttons, in the screen's units
     std::function<void(TestHost &)>  on_sleep;  ///< What happens while the program sleeps: keys typed, bytes come
+    std::vector<rbf_program *>       sources;   ///< The programs CHAIN and RUN file$ loaded, as typed
+    std::vector<rbir_program *>      loaded;    ///< And as checked
+
+    TestHost()                            = default;
+    TestHost(const TestHost &)            = delete;
+    TestHost &operator=(const TestHost &) = delete;
+
+    ~TestHost()
+    {
+        for(auto *ir : loaded) rbir_program_free(ir);
+        for(auto *p : sources) rbf_program_free(p);
+    }
+
+    /** CHAIN and RUN file$: the program from the files' disk, ".BAS" added to a name without an extension. */
+    static int load(void *ctx, const char *name, const rbir_program **out)
+    {
+        auto       *h    = static_cast<TestHost *>(ctx);
+        std::string file = name;
+        size_t      base = file.find_last_of("\\:");
+        if(file.find('.', base == std::string::npos ? 0 : base) == std::string::npos) file += ".BAS";
+        if(!h->files->exists(file)) return RB_ERR_FILE_NOT_FOUND;
+        std::string  text = h->files->read_file(file);
+        rbf_program *p    = rbf_program_new();
+        rbf_program_load(p, text.data(), text.size());
+        rbir_program *ir = nullptr;
+        rbc_error     err;
+        if(!rbc_check(p, &ir, &err))
+        {
+            rbf_program_free(p);
+            return RB_ERR_SYNTAX;
+        }
+        h->sources.push_back(p);
+        h->loaded.push_back(ir);
+        *out = ir;
+        return RB_OK;
+    }
+
+    /** The source of a program the machine runs: @p first, or one CHAIN loaded. */
+    const rbf_program *source_of(const rbir_program *ir, const rbf_program *first) const
+    {
+        for(size_t i = 0; i < loaded.size(); i++)
+            if(loaded[i] == ir) return sources[i];
+        return first;
+    }
 
     /** Types a line and Enter. */
     void type(const std::string &line)
@@ -181,6 +225,8 @@ struct TestHost
         r.hw.shift_flags        = get_flags;
         r.hw.set_shift_flags    = set_flags;
         r.hw.mouse              = {this, mouse_buttons, mouse_state, mouse_move, nullptr, nullptr};
+        r.load                  = load;
+        r.load_ctx              = this;
         return r;
     }
 };
@@ -244,9 +290,9 @@ static inline std::string run_program(const std::string &text, std::deque<std::s
     if(!out.empty()) out += '\n';
     if(st == RBI_ERROR)
     {
-        const rbir_stmt *s = &ir->stmts[rbi_stmt(m)];
-        out +=
-            std::string("ERROR: ") + rbi_error_text(rbi_error(m)) + "\nAT: " + listed_line(p, s->proc, s->line) + "\n";
+        const rbir_stmt *s = &rbi_program(m)->stmts[rbi_stmt(m)];
+        out += std::string("ERROR: ") + rbi_error_text(rbi_error(m)) +
+               "\nAT: " + listed_line(h.source_of(rbi_program(m), p), s->proc, s->line) + "\n";
     }
     if(st == RBI_STEPS) out += "TIMEOUT\n";
     if(st == RBI_STOP) out += "STOP\n";

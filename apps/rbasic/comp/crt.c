@@ -344,6 +344,18 @@ static RBX_ABI uintptr_t fn_raise(rbx_ctx *x, int err)
 {
     rbi_machine *m = x->m;
     if(err == RBX_ERR_BREAK) return exit_with(x, RBI_BREAK);
+    if(err == RBI_DO_RUN)
+    {
+        // RUN: the procedures left, everything cleared, and the main module started again at its line (D339)
+        while(m->frame != m->main) pop_frame(x);
+        x->ngosub = 0;
+        rbi_clear(m, true);
+        m->data = 0;
+        jump_with(x, m->main);
+        return address(x, 0, m->run_pc);
+    }
+    // A compiled program cannot load another: CHAIN and RUN file$ are the interpreter's
+    if(err == RBI_DO_CHAIN) err = RB_ERR_ADVANCED_FEATURE;
     m->stmt = x->table.stmt;
     if(m->on_error == RBIR_NO_OP || m->in_handler || err == RBI_ERR_STRING_SPACE_CORRUPT) return fail(x, err);
     m->err       = err;
@@ -723,7 +735,14 @@ static RBX_ABI int fn_exec(rbx_ctx *x, uint32_t pc)
     if(host_break(x)) return RBX_ERR_BREAK;
     m->stmt        = x->table.stmt;
     m->frame->stmt = m->stmt;
-    return exec_insn(m, &m->frame->proc->code[pc], pc);
+    int err        = exec_insn(m, &m->frame->proc->code[pc], pc);
+    if(err == RBI_DO_CLEAR)
+    {
+        // CLEAR forgets the GOSUBs, which the compiled program keeps here (D339)
+        x->ngosub = 0;
+        return RB_OK;
+    }
+    return err;
 }
 
 /* ---- Running ---------------------------------------------------------------------------------------------------- */

@@ -7827,3 +7827,53 @@ now?"; and Make EXE File compiles with `/MBF` when RBASIC was started with it.
 window with the interpreter on the program QBasic 1.1 was measured with, the layout, the indentation and the prompt. The
 IDE on DOS64 in LEMU by `tests/lemu/m26-ide`, which wrote, opened, edited, ran, debugged and compiled a program and took
 the manual's pictures of the environment.
+### D339: RBASIC's last statements of QBasic 1.1, as QBasic ran them
+
+**Context.** RBASIC still refused with Advanced feature unavailable `IOCTL`, `IOCTL$`, `FILEATTR`, `ERDEV`, `ERDEV$`,
+`SETMEM`, user events, `CLEAR`, `RUN` and `CHAIN`, and never said String space corrupt. Each was measured on QBasic 1.1
+under MS-DOS 6.22 (QBASIC /RUN of programs writing what they saw to a file, then the suite's programs read off the
+screen), and RBASIC does what was measured.
+
+**Decision.**
+
+- `IOCTL` and `IOCTL$` fail with Illegal function call on every open number (files, `SCRN:`, `KYBD:`, `CONS:`,
+  `LPT1:`, `COM1:`, `CON`, `PRN`, `NUL`, a working printer too), Bad file name or number on another: no driver QBasic
+  opens takes control strings. `FILEATTR` is a LONG: mode 1, 2, 4, 8 or 32, and as handle the one DOS would have given,
+  the lowest free from 5 among files and printers (QBasic opens those through DOS), 0 for `SCRN:`, `KYBD:`, `CONS:` and
+  `COMn:`; another attribute is Illegal function call. `io/attr.c` keeps the handle in the file (`dos_handle`).
+- `ERDEV` and `ERDEV$` stay 0 and empty through every file and disk error measured (File not found, Path not found,
+  Path/File access error, a drive with no disk, which QBasic reported as Path not found) and `ERROR n`. The one device
+  error that set them is a printer port the PC does not have (`OPEN "LPTn:"` or `LPRINT`: Device unavailable): `ERDEV`
+  1 and four bytes of `ERDEV$` that name nothing, which RBASIC fills with the port's name. `io` notes it
+  (`rbio_device_error`).
+- `SETMEM` moves a far heap's top by paragraphs, never above its start and never so low that `FRE(-1)` falls under
+  1030; there the top is rounded up to a paragraph, and what the rounding takes stays lost to arrays. The heap is
+  `FRE(-1)` and 5170 bytes (a program with a file open showed 9184: the file's buffer is in the heap, which RBASIC does
+  not model). QBasic counts arrays in paragraphs: `REDIM` of 1001 DOUBLEs took 8016 bytes, so `rbi_far_size` rounds.
+- User events: QBasic 1.1 checks `ON UEVENT` and `UEVENT ON`, `OFF` and `STOP`, and each stops with a trappable
+  Advanced feature unavailable when it runs. RBASIC keeps doing so, now on purpose.
+- String space corrupt: a `POKE` that lengthens or shortens a descriptor, changes its address, or writes the two bytes
+  before a string's characters lets QBasic go on until `FRE("")` (or `FRE` of a number but -1 and -2) moves the
+  strings; then it prints the message and quits, untrappable. A length put back first leaves the strings whole; a loop
+  of 20000 allocations found nothing. The model of the PC lets a length change within its block, notes what it cannot
+  show (`strings_poked`), and `FRE` asks it and `rbrt_heap_intact`, which checks every live block against its
+  descriptor; the machine stops with `RBI_ERR_STRING_SPACE_CORRUPT`, which `ON ERROR` does not take.
+- `CLEAR` empties every variable in place (numbers 0, strings empty, fixed-length strings and records zero bytes,
+  `$STATIC` arrays zeros, dynamic ones erased), closes the files, forgets the traps, `ON ERROR` and the `GOSUB`s
+  (a `RETURN` after it is RETURN without GOSUB), and is Illegal function call in a procedure. Its stack size makes
+  `FRE(-2)` the size less 56 (as the suite's program showed; another showed 80); a negative one is Out of stack space,
+  one past 32767 Overflow (QBasic said Out of data space at 32767, which RBASIC does not model).
+- `RUN [line]` leaves the procedures, clears as `CLEAR` does and starts the main module again at its first instruction
+  or the line's, `DATA` from its first item. `RUN file$` and `CHAIN file$` load another program through `rbi_host`'s
+  `load` callback, which reads, checks and keeps it; the machine then lets the old program go (its frames, cells and
+  tables) and runs the new one in its place, its console, files (closed by `RUN`), sound and model kept. `CHAIN` hands
+  on the variables `COMMON` names by their places where both programs' types agree, a whole array included: the checker
+  lists `COMMON`'s global slots in `rbir_program`'s `common`. A file that is not there is a trappable File not found.
+- The runtime functions of `CLEAR`, `RUN` and `CHAIN` return `RBI_DO_CLEAR`, `RBI_DO_RUN` and `RBI_DO_CHAIN`, which
+  the interpreter's loop and compiled programs' `fn_exec` and `fn_raise` act on where they handle errors: they own the
+  frames and the `GOSUB` stack. A compiled program cannot load another, so its `CHAIN` and `RUN file$` are Advanced
+  feature unavailable, and the compiled suite skips the programs that use them.
+
+**Consequences.** The reference's last pending examples run. The IDE and `RBASIC /RUN` do not give `load` yet: a task
+of M26 has them load the chained program into the editor, as QBasic does, and show its statements through
+`rbi_program()`.

@@ -61,13 +61,18 @@ class CompiledPrograms : public ::testing::TestWithParam<std::string>
 {
 };
 
+/** Whether a program loads another, which only the interpreter can: CHAIN, RUN file$ (D339). */
+static bool loads_another(const std::string &text)
+{ return text.find("CHAIN \"") != std::string::npos || text.find("RUN \"") != std::string::npos; }
+
 TEST_P(CompiledPrograms, GiveQBasicsOutputWithChecks)
 {
     std::string expected = read_file(programs_dir() / (GetParam() + ".OUT"));
     std::string text     = read_file(programs_dir() / (GetParam() + ".BAS"));
-    rbx_options o        = {};
-    o.checks             = true;
-    o.count              = true;
+    if(loads_another(text)) GTEST_SKIP() << "loads another program";
+    rbx_options o = {};
+    o.checks      = true;
+    o.count       = true;
     EXPECT_EQ(trim_output(run_compiled(text, o, typed_lines(GetParam()))), trim_output(expected));
 }
 
@@ -78,6 +83,7 @@ TEST_P(CompiledPrograms, GiveQBasicsOutputWithoutChecks)
     for(const char *only : {"Overflow", "Subscript out of range", "Out of stack space", "TIMEOUT"})
         if(expected.find(only) != std::string::npos) GTEST_SKIP() << "needs /D";
     std::string text = read_file(programs_dir() / (GetParam() + ".BAS"));
+    if(loads_another(text)) GTEST_SKIP() << "loads another program";
     EXPECT_EQ(trim_output(run_compiled(text, rbx_options{}, typed_lines(GetParam()))), trim_output(expected));
 }
 

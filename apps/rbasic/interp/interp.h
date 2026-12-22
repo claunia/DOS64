@@ -74,6 +74,13 @@ extern "C"
          * own, which sees the keys the machine keeps; a NULL speaker is the sound's output.
          */
         rbhw_env hw;
+        /**
+         * CHAIN and RUN file$: loads the BASIC program a file holds (".BAS" added to a name without an extension),
+         * checks it and gives it, to stay valid as long as the machine (D339). It returns QBasic's error: File not
+         * found when there is no such file. NULL: CHAIN and RUN file$ fail with Advanced feature unavailable.
+         */
+        int (*load)(void *ctx, const char *name, const rbir_program **prog);
+        void *load_ctx;
     } rbi_host;
 
     /** Why rbi_run() returned. */
@@ -140,6 +147,9 @@ extern "C"
      * which end the line but not the program; RBI_END when the line ended the program (END, SYSTEM).
      */
     rbi_status rbi_immediate(rbi_machine *m, const rbir_program *prog, uint32_t first, uint32_t last);
+
+    /** The program the machine runs: the one it was made for, or the one CHAIN or RUN file$ loaded. */
+    const rbir_program *rbi_program(const rbi_machine *m);
 
     /** The program's console: its text pages and cursor, and its graphics screen (the console's gfx). */
     rbs_console *rbi_console(rbi_machine *m);

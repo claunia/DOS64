@@ -476,6 +476,13 @@ static void static_decl(rbc_ctx *c, const rbf_node *s)
     }
 }
 
+/** Notes a variable or an array COMMON names, for CHAIN to hand on in COMMON's order (D339). */
+static void add_common(rbc_ctx *c, const rbc_sym *v)
+{
+    if(!(v->op & RBIR_GLOBAL)) return;
+    if(rbir_add_common(c->ir, (uint32_t)(v->op & RBIR_SLOT_MASK)) == UINT32_MAX) rbc_oom(c);
+}
+
 static void common(rbc_ctx *c, const rbf_node *s)
 {
     if(c->cur->kind != RBIR_PROC_MAIN) rbc_fail(c, RBC_MSG_ILLEGAL_IN_PROCEDURE, s);
@@ -491,12 +498,14 @@ static void common(rbc_ctx *c, const rbf_node *s)
             rbc_sym *a = rbc_array_sym(c, d, d->name, as ? RB_TYPE_NONE : d->type, 0, false);
             if(!a) a = rbc_new_array(c, d->name, bt, width, utype, as, NULL, 0, d);
             a->shared |= shared;
+            add_common(c, a);
             continue;
         }
         rbc_sym *v = rbc_var_sym(c, d, d->name, as ? RB_TYPE_NONE : d->type, false);
         if(v && as && v->btype != bt) rbc_fail(c, RBC_MSG_DUPLICATE_DEFINITION, d);
         if(!v) v = declare_scalar(c, d, shared, false);
         v->shared |= shared;
+        add_common(c, v);
     }
 }
 

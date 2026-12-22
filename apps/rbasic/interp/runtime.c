@@ -413,13 +413,50 @@ static int runtime(rbi_machine *m, const rbir_insn *in, uint32_t pc)
             if(n == -1)
                 *(int32_t *)dst = rbi_far_free(m);
             else if(n == -2)
-                *(int32_t *)dst = RBI_STACK_FREE;
+                *(int32_t *)dst = m->stack_size ? m->stack_size - RBI_STACK_USED : RBI_STACK_FREE;
             else
             {
                 if(rbhw_strings_corrupt(m->hw)) return RBI_ERR_STRING_SPACE_CORRUPT;
                 *(int32_t *)dst = (int32_t)rbrt_heap_collect(&m->heap);
             }
             return RB_OK;
+        }
+        case RBIR_RT_CLEAR:
+        {
+            // Not in a procedure, nor in a handler run from one; the stack's size is read before the cells go
+            for(const rbi_frame *f = m->frame; f && f != m->main; f = f->caller)
+                if(f->kind == RBI_FRAME_PROC) return RB_ERR_ILLEGAL_FUNCTION_CALL;
+            bool    sized = rbi_int_arg(m, pc, 0) != 0;
+            int32_t size  = rbi_num_arg(m, pc, 1).l;
+            rbi_clear(m, true);
+            if(sized)
+            {
+                if(size < 0) return RBI_ERR_OUT_OF_STACK;
+                if(size > 32767) return RB_ERR_OVERFLOW;
+                m->stack_size = size;
+            }
+            return RBI_DO_CLEAR;
+        }
+        case RBIR_RT_RUN:
+            m->run_pc = (uint32_t)rbi_arg(m, pc, 0)->a;
+            return RBI_DO_RUN;
+        case RBIR_RT_RUN_FILE:
+        case RBIR_RT_CHAIN:
+        {
+            rbrt_str *name = rbi_str_arg(m, pc, 0);
+            char     *copy = malloc((size_t)name->len + 1);
+            if(!copy) return RB_ERR_OUT_OF_MEMORY;
+            if(name->len) memcpy(copy, name->data, name->len);
+            copy[name->len] = 0;
+            if(memchr(copy, 0, name->len) != NULL || name->len == 0)
+            {
+                free(copy);
+                return RB_ERR_BAD_FILE_NAME;
+            }
+            free(m->chain_name);
+            m->chain_name = copy;
+            m->chain_keep = in->b == RBIR_RT_CHAIN;
+            return RBI_DO_CHAIN;
         }
         case RBIR_RT_SETMEM:
             *(int32_t *)dst = rbi_setmem(m, rbi_num_arg(m, pc, 0).l);

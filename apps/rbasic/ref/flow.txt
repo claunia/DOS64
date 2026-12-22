@@ -523,13 +523,16 @@ RUN [{linenumber | file$}]
 linenumber :: A line number of the main module to start at. Labels are not allowed.
 file$ :: The name of a BASIC program to load and run instead; `.BAS` is added when it has no extension.
 .description
-`RUN` closes every file, clears every variable and array, as {CLEAR} does, and starts the program from its first line,
-or from the line number given. `RUN file$` ends the program and runs the other one in its place.
+`RUN` closes every file, clears every variable and array, as {CLEAR} does, forgets the procedures and subroutines it
+was called from, and starts the program from its first line, or from the line number given, with {DATA} read again
+from the first item. It may be used anywhere, in a procedure too.
 
-RBASIC does not run `RUN` yet: it stops the program with Advanced feature unavailable.
+`RUN file$` closes the files and runs the other program in this one's place, from its first line, with every
+variable empty. When the file is not there, the program goes on with File not found, which {ON ERROR} can trap. A
+program compiled with RBASIC cannot load another: there `RUN file$` fails with Advanced feature unavailable.
 .errors
 53 `file$` does not exist.
-73 RBASIC cannot run `RUN` yet.
+73 A compiled program cannot run `RUN file$`.
 .example
 PRINT "Starting"
 INPUT "Again (Y/N)"; a$
@@ -544,7 +547,6 @@ Again (Y/N)? y
 Starting
 Again (Y/N)? n
 Finished
-.pending 73 RUN is not joined to the interpreter yet
 .see CHAIN, CLEAR, END
 
 .topic CHAIN
@@ -559,25 +561,26 @@ CHAIN file$
 file$ :: The name of the BASIC program to run; `.BAS` is added when it has no extension.
 .description
 The program that is chained to starts from its first line. Its files stay open. The variables both programs list in
-the same order in {COMMON} statements keep their values; every other variable starts again at zero or empty.
+the same order in {COMMON} statements keep their values, a whole array included, where they are of the same type;
+every other variable starts again at zero or empty. When the file is not there, the program goes on with File not
+found, which {ON ERROR} can trap.
 
-RBASIC does not run `CHAIN` yet: it stops the program with Advanced feature unavailable.
+A program compiled with RBASIC cannot load another: there `CHAIN` fails with Advanced feature unavailable.
 .errors
 53 `file$` does not exist.
-73 RBASIC cannot run `CHAIN` yet.
+73 A compiled program cannot run `CHAIN`.
 .example
+COMMON score
 OPEN "PART2.BAS" FOR OUTPUT AS #1
 PRINT #1, "COMMON score"
-PRINT #1, "PRINT ""Part 2 got"", score"
+PRINT #1, "PRINT " + CHR$(34) + "Part 2 got" + CHR$(34) + "; score"
 CLOSE #1
-COMMON score
 score = 42
 PRINT "Part 1 hands over"; score
 CHAIN "PART2"
 .output
 Part 1 hands over 42
 Part 2 got 42
-.pending 73 CHAIN is not joined to the interpreter yet
 .see COMMON, RUN
 
 .topic CLEAR
@@ -593,21 +596,23 @@ CLEAR [, [stringspace] [, stacksize]]
 stringspace :: Ignored; QBasic's programs gave it for older BASICs, and RBASIC accepts it.
 stacksize :: How many bytes of stack the program may use, for its procedures and `GOSUB`s.
 .description
-Every numeric variable becomes 0 and every string becomes empty. Arrays that were dimensioned when the program ran
-lose their elements, and `$STATIC` arrays are set to zeros. Every file is closed, the event traps are turned off,
-the {ON ERROR} handler is forgotten and `GOSUB`s are forgotten, so `CLEAR` belongs at the start of the main module,
-not in a subroutine or a procedure. Constants keep their values.
+Every numeric variable becomes 0 and every string becomes empty; a fixed-length string and a record are filled with
+zero bytes. Arrays that were dimensioned when the program ran lose their elements, and `$STATIC` arrays are set to
+zeros. Every file is closed, the event traps are turned off, the {ON ERROR} handler is forgotten and `GOSUB`s are
+forgotten, so that a `RETURN` after `CLEAR` is RETURN without GOSUB: `CLEAR` belongs at the start of the main module.
+In a procedure it is an Illegal function call. Constants keep their values.
 
-RBASIC does not run `CLEAR` yet: it stops the program with Advanced feature unavailable.
+With `stacksize`, {FRE}`(-2)` gives the new stack's size less what is already used of it. A negative size stops the
+program with Out of stack space, and one too large with Overflow.
 .errors
-73 RBASIC cannot run `CLEAR` yet.
+5 `CLEAR` in a SUB or a FUNCTION.
+6 `stacksize` is too large.
 .example
 a = 5: b$ = "kept?"
 CLEAR
 PRINT "a ="; a; "b$ = ["; b$; "]"
 .output
 a = 0 b$ = []
-.pending 73 CLEAR is not joined to the interpreter yet
 .see ERASE, RUN, FRE
 
 .topic LET

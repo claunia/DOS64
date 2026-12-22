@@ -247,7 +247,11 @@ extern "C"
     X(FILEATTR, "fileattr", "I32", "II")                                                                      \
     X(ERDEV, "erdev", "I16", "")                                                                              \
     X(ERDEV_STR, "erdev$", "STR", "")                                                                         \
-    X(SETMEM, "setmem", "I32", "L")
+    X(SETMEM, "setmem", "I32", "L")                                                                           \
+    X(CLEAR, "clear", "VOID", "IL") /* 1 when a stack size is given, the size */                              \
+    X(RUN, "run", "VOID", "*")      /* an ARG whose a is the main module's instruction to start at */         \
+    X(RUN_FILE, "run", "VOID", "S") /* RUN file$ */                                                           \
+    X(CHAIN, "chain", "VOID", "S")
 
 /* The flags of the graphics statements' first argument. */
 #define RBIR_G_STEP   0x01  ///< The (first) point is relative: STEP.
@@ -505,6 +509,9 @@ extern "C"
         rbir_utype *utypes;
         uint32_t    nutypes;
         uint32_t    cutypes;
+        uint32_t   *common;  ///< The global slots COMMON names, in its order: what CHAIN hands on (D339)
+        uint32_t    ncommon;
+        uint32_t    ccommon;
     } rbir_program;
 
     /**
@@ -538,6 +545,7 @@ extern "C"
     uint32_t      rbir_add_data(rbir_program *p, const char *text, size_t len, bool quoted);
     uint32_t      rbir_add_bounds(rbir_program *p, const int32_t *bounds, uint32_t n);
     uint32_t      rbir_add_utype(rbir_program *p, uint32_t name);
+    uint32_t      rbir_add_common(rbir_program *p, uint32_t slot);  ///< A global slot COMMON names, once
     uint32_t      rbir_add_element(rbir_utype *u, const rbir_element *e);
 
     /** The bytes a value of a storage type takes in memory (an array's element, a record's element). */

@@ -228,6 +228,227 @@ static int push_borrowed(rbi_machine *m, uint8_t kind, uint8_t trap, uint32_t re
 /** Whether the machine runs the main module's code with its cells: the main frame or a handler's. */
 static bool in_module(const rbi_machine *m) { return m->frame == m->main || m->frame->kind != RBI_FRAME_PROC; }
 
+/* ---- CLEAR, RUN and CHAIN -------------------------------------------------------------------------------------- */
+
+/** Empties a list of cells in place, as CLEAR does: numbers 0, strings empty, fixed-length strings and records of
+ *  zero bytes, $STATIC arrays of zeros, dynamic arrays erased. */
+static void reset_cells(rbi_machine *m, rbi_cell *c, const rbir_slot *slots, uint32_t n)
+{
+    for(uint32_t i = 0; i < n; i++)
+    {
+        const rbir_slot *s = &slots[i];
+        if(s->flags & RBIR_SF_PARAM) continue;
+        switch((rbir_type)s->type)
+        {
+            case RBIR_STR:
+                rbrt_str_free(&m->heap, &c[i].s);
+                break;
+            case RBIR_FIX:
+            case RBIR_REC:
+                memset(c[i].p, 0, s->size);
+                break;
+            case RBIR_ARR:
+            {
+                rbir_array *a = c[i].p;
+                if(a->data) clear_array(m, a, a->dynamic);
+                break;
+            }
+            default:
+                memset(&c[i], 0, sizeof c[i]);
+                break;
+        }
+    }
+}
+
+/** What QBasic forgets with the variables: the traps, ON ERROR's handler, the names VARPTR$ gave. */
+static void forget_state(rbi_machine *m)
+{
+    for(int i = 0; i < RBI_TRAPS; i++) m->traps[i] = (rbi_trap){.handler = RBIR_NO_OP};
+    m->trapping   = false;
+    m->returned   = false;
+    m->on_error   = RBIR_NO_OP;
+    m->in_handler = false;
+    m->err        = 0;
+    m->erl        = 0;
+    m->nrefs      = 0;
+    m->using_to   = 0;
+}
+
+void rbi_clear(rbi_machine *m, bool close_files)
+{
+    if(close_files) rbio_close_all(&m->io);
+    reset_cells(m, m->globals, m->prog->globals, m->prog->nglobals);
+    reset_cells(m, m->main->cells, m->main->proc->slots, m->main->proc->nslots);
+    forget_state(m);
+}
+
+/** A value of a COMMON variable, kept while CHAIN changes the program. */
+typedef struct
+{
+    const rbir_slot *slot;
+    rbi_cell         cell;
+    void            *bytes;  ///< A fixed-length string's or a record's, from malloc()
+    rbir_array       array;
+} common_value;
+
+/** Takes the values of the old program's COMMON variables out of its cells, for the new program's. */
+static common_value *take_common(rbi_machine *m)
+{
+    const rbir_program *p = m->prog;
+    common_value       *v = calloc(p->ncommon ? p->ncommon : 1, sizeof *v);
+    if(!v) return NULL;
+    for(uint32_t i = 0; i < p->ncommon; i++)
+    {
+        const rbir_slot *s = &p->globals[p->common[i]];
+        rbi_cell        *c = &m->globals[p->common[i]];
+        v[i].slot          = s;
+        switch((rbir_type)s->type)
+        {
+            case RBIR_STR:
+                rbrt_str_move(&m->heap, &v[i].cell.s, &c->s);
+                break;
+            case RBIR_FIX:
+            case RBIR_REC:
+                v[i].bytes = malloc(s->size ? s->size : 1);
+                if(v[i].bytes) memcpy(v[i].bytes, c->p, s->size);
+                break;
+            case RBIR_ARR:
+            {
+                // The array goes over whole: its elements and its bounds
+                rbir_array *a = c->p;
+                v[i].array    = *a;
+                a->data       = NULL;
+                a->count      = 0;
+                a->ndims      = 0;
+                break;
+            }
+            default:
+                v[i].cell = *c;
+                break;
+        }
+    }
+    return v;
+}
+
+/** Gives the new program's COMMON variables the old one's values, by their places, where their types agree. */
+static void give_common(rbi_machine *m, common_value *v, uint32_t n)
+{
+    const rbir_program *p = m->prog;
+    for(uint32_t i = 0; i < n; i++)
+    {
+        const rbir_slot *old = v[i].slot;
+        if(i >= p->ncommon) break;
+        const rbir_slot *s    = &p->globals[p->common[i]];
+        rbi_cell        *c    = &m->globals[p->common[i]];
+        bool             same = s->type == old->type && s->size == old->size && s->etype == old->etype;
+        if(!same) continue;
+        switch((rbir_type)s->type)
+        {
+            case RBIR_STR:
+                rbrt_str_move(&m->heap, &c->s, &v[i].cell.s);
+                break;
+            case RBIR_FIX:
+            case RBIR_REC:
+                if(v[i].bytes) memcpy(c->p, v[i].bytes, s->size);
+                break;
+            case RBIR_ARR:
+            {
+                rbir_array *a = c->p;
+                if(a->data) clear_array(m, a, true);
+                uint8_t dynamic = a->dynamic;
+                *a              = v[i].array;
+                a->dynamic      = dynamic;
+                v[i].array.data = NULL;
+                break;
+            }
+            default:
+                *c = v[i].cell;
+                break;
+        }
+    }
+}
+
+/** Frees what give_common() did not hand on. */
+static void free_common(rbi_machine *m, common_value *v, uint32_t n)
+{
+    for(uint32_t i = 0; i < n; i++)
+    {
+        if(v[i].slot->type == RBIR_STR) rbrt_str_free(&m->heap, &v[i].cell.s);
+        if(v[i].array.data) clear_array(m, &v[i].array, true);
+        free(v[i].bytes);
+    }
+    free(v);
+}
+
+/** Makes the machine's tables for its program: the fast forms and the procedures' plain cells. */
+static int program_tables(rbi_machine *m)
+{
+    const rbir_program *prog = m->prog;
+    m->forms                 = rbi_fast_forms(prog);
+    m->plain                 = calloc(prog->nprocs ? prog->nprocs : 1, sizeof *m->plain);
+    m->spare_cells           = calloc(prog->nprocs ? prog->nprocs : 1, sizeof *m->spare_cells);
+    if(!m->forms || !m->plain || !m->spare_cells) return RB_ERR_OUT_OF_MEMORY;
+    for(uint32_t p = 1; p < prog->nprocs; p++) m->plain[p] = plain_bytes(prog->procs[p]);
+    return RB_OK;
+}
+
+static void free_program_tables(rbi_machine *m)
+{
+    for(uint32_t p = 0; p < m->prog->nprocs; p++)
+        if(m->spare_cells) free(m->spare_cells[p]);
+    rbi_fast_free(m->forms, m->prog->nprocs);
+    free(m->plain);
+    free(m->spare_cells);
+    m->forms       = NULL;
+    m->plain       = NULL;
+    m->spare_cells = NULL;
+}
+
+int rbi_chain(rbi_machine *m, bool *swapped)
+{
+    const rbir_program *next = NULL;
+    *swapped                 = false;
+    if(!m->host.load) return RB_ERR_ADVANCED_FEATURE;
+    int err = m->host.load(m->host.load_ctx, m->chain_name, &next);
+    if(err) return err;
+    if(!next) return RB_ERR_FILE_NOT_FOUND;
+    // From here the old program is gone: its frames, its cells, and its variables but COMMON's
+    while(m->frame != m->main) pop_frame(m);
+    m->ngosub         = 0;
+    uint32_t      n   = m->chain_keep ? m->prog->ncommon : 0;
+    common_value *val = n ? take_common(m) : NULL;
+    if(n && !val) return RB_ERR_OUT_OF_MEMORY;
+    *swapped = true;
+    if(!m->chain_keep) rbio_close_all(&m->io);
+    rbi_forget_fields(m, m->globals, m->globals + m->prog->nglobals);
+    free_cells(m, m->main->cells, m->main->proc->slots, m->main->proc->nslots);
+    free_cells(m, m->globals, m->prog->globals, m->prog->nglobals);
+    m->main->cells = NULL;
+    m->globals     = NULL;
+    free_program_tables(m);
+    forget_state(m);
+    m->prog = next;
+    err     = program_tables(m);
+    if(!err) m->globals = make_cells(m, next->globals, next->nglobals, &err);
+    if(!err && m->globals)
+    {
+        m->main->proc  = next->procs[0];
+        m->main->forms = m->forms[0];
+        m->main->index = 0;
+        m->main->cells = make_cells(m, next->procs[0]->slots, next->procs[0]->nslots, &err);
+    }
+    if(!err && (!m->globals || !m->main->cells)) err = RB_ERR_OUT_OF_MEMORY;
+    if(val)
+    {
+        if(!err) give_common(m, val, n);
+        free_common(m, val, n);
+    }
+    m->data = 0;
+    m->pc   = 0;
+    m->stmt = 0;
+    return err;
+}
+
 /* ---- The machine ------------------------------------------------------------------------------------------------ */
 
 rbi_machine *rbi_new(const rbir_program *prog, const rbi_host *host, size_t string_space)
@@ -308,6 +529,7 @@ void rbi_free(rbi_machine *m)
     free_cells(m, m->globals, m->prog->globals, m->prog->nglobals);
     rbi_parts_free(m);
     free(m->gosub);
+    free(m->chain_name);
     free((void *)m->using.format);
     free(m->heap_mem);
     for(uint32_t p = 0; p < m->prog->nprocs; p++) free(m->spare_cells[p]);
@@ -341,6 +563,8 @@ bool rbi_system(const rbi_machine *m) { return m->system; }
 void rbi_break(rbi_machine *m) { m->brk = true; }
 
 rbs_console *rbi_console(rbi_machine *m) { return &m->con; }
+
+const rbir_program *rbi_program(const rbi_machine *m) { return m->prog; }
 
 void rbi_set_hook(rbi_machine *m, bool (*hook)(void *ctx, uint32_t stmt), void *ctx)
 {
@@ -1268,6 +1492,28 @@ rbi_status rbi_run(rbi_machine *m, uint64_t steps)
                 break;
         }
         if(!err) continue;
+        if(err >= RBI_DO_CLEAR && err <= RBI_DO_CHAIN)
+        {
+            // CLEAR, RUN and CHAIN, which their runtime functions leave to the machine (D339)
+            if(err == RBI_DO_CLEAR)
+            {
+                m->ngosub = 0;
+                continue;
+            }
+            if(err == RBI_DO_RUN)
+            {
+                while(m->frame != m->main) pop_frame(m);
+                m->ngosub = 0;
+                rbi_clear(m, true);
+                m->data = 0;
+                m->pc   = m->run_pc;
+                continue;
+            }
+            bool swapped;
+            err = rbi_chain(m, &swapped);
+            if(!err) return rbi_run(m, steps ? (budget ? budget : 1) : 0);
+            if(swapped) return fail(m, err);
+        }
     failed:
         m->pc = pc;
         if(take_error(m, err, pc)) continue;

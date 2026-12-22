@@ -761,6 +761,32 @@ bool rbc_lower_part(rbc_ctx *c, const rbf_node *s)
             if(x == RBIR_RESUME_LABEL) rbc_module_label(c, label, i, s);
             return true;
         }
+        case RBF_N_S_CLEAR:
+            // The string space's size and the first argument of older BASICs are checked, then left alone
+            for(uint32_t i = 0; i < 2; i++)
+                if(kid(s, i)) num_op(c, s->kids[i], RBIR_DBL);
+            add(&l, konst(c, kid(s, 2) != NULL, RBIR_I16), RBIR_I16);
+            add(&l, opt_op(c, kid(s, 2), RBIR_I32), RBIR_I32);
+            call(c, RBIR_RT_CLEAR, &l);
+            return true;
+        case RBF_N_S_RUN:
+            if(kid(s, 0) && s->kids[0]->kind != RBF_N_LABEL)
+            {
+                add(&l, str_op(c, s->kids[0]), RBIR_STR);
+                call(c, RBIR_RT_RUN_FILE, &l);
+                return true;
+            }
+            rbc_emit(c, RBIR_RT, RBIR_VOID, RBIR_VOID, 0, RBIR_NO_OP, RBIR_RT_RUN, 1);
+            {
+                // The instruction to start at: the main module's first, or the line's, which is resolved later
+                uint32_t at = rbc_emit(c, RBIR_ARG, RBIR_VOID, RBIR_VOID, 0, 0, 0, 0);
+                if(kid(s, 0)) rbc_module_label(c, s->kids[0], at, s);
+            }
+            return true;
+        case RBF_N_S_CHAIN:
+            add(&l, str_op(c, s->kids[0]), RBIR_STR);
+            call(c, RBIR_RT_CHAIN, &l);
+            return true;
         case RBF_N_S_IOCTL:
             add(&l, num_op(c, s->kids[0], RBIR_I16), RBIR_I16);
             add(&l, str_op(c, s->kids[1]), RBIR_STR);
