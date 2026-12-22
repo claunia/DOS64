@@ -1586,7 +1586,7 @@ from the MS-DOS 6.22 reference media; QBasic's code is never used.
 - [ ] Control flow: `IF` in one line and in blocks, `SELECT CASE`, `FOR`, `DO` and `WHILE` loops, `GOTO`, `GOSUB` and
       `RETURN`, `ON ... GOTO` and `ON ... GOSUB`, `SUB` and `FUNCTION` with their parameters by reference and by value,
       recursion, `DEF FN`, `DECLARE`, `END`, `STOP` and `SYSTEM`; unit tested
-- [ ] Strings and numbers: every string and math function (`MID$` as a statement too, `INSTR`, `LTRIM$`, `STR$`,
+- [x] Strings and numbers: every string and math function (`MID$` as a statement too, `INSTR`, `LTRIM$`, `STR$`,
       `VAL`, `HEX$`, `OCT$`, `MKI$` and `CVI` and the other conversions, `RND` and `RANDOMIZE` as QBasic computes
       them), and `PRINT USING`'s formats; unit tested
 - [ ] Errors and events: `ON ERROR GOTO`, `RESUME`, `ERR`, `ERL`, `ERROR`, QBasic's error numbers and messages, and
