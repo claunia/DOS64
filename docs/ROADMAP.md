@@ -1809,22 +1809,18 @@ the isochronous transfers that sound needs.
       each millisecond): 5 s recorded whole, no frame lost, no gap, click or packet repeated; and USBAUDIO.SYS's
       recording, with a real USB headset's microphone (D356, D357)
 - [ ] USB audio devices: the USB Audio Class 1 and 2 (headsets, speakers, microphones and sound cards), their playback
-      and capture streams as output and input devices of the kernel's mixer (D163) at the rates and formats they
-      take, their volume and mute through their feature units, plugged in and out at any time; chosen with MIXER like
-      any other, so that native programs and the VDM's sound cards play and record through them as through HDA and
-      AC97 (M16); its HELP topic and a LEMU scenario with QEMU's `usb-audio`, heard with LEMU's sound tool. Written
-      (D348): USBAUDIO.SYS, its HELP topic, the scenario in `tests/lemu/m27-usb`, which plays on xHCI, OHCI, UHCI and
-      EHCI's companions with its volume, mute and hot-plugging. On a real UAC 1 headset (Generalplus 1B3F:2008, full
-      speed, passed to QEMU's xHCI): playing without underruns, recording at 48 and 44.1 kHz with no frame lost and
-      the microphone's gain following MIC up to the unit's maximum (D356, D357), MIXER choosing it over an HDA card
-      as the output and input, Wolfenstein 3D's VDM opening it as its output with the HDA card silent, and unplugging
-      and plugging it again while playing and in the VDM. Left: a UAC 2 device and an asynchronous one with feedback
-      on real hardware; and a listener's word that the VDM's sound is heard in the headset
-
-      EHCI's companions with its volume, mute and hot-plugging. The VDM plays through it (D364): Wolfenstein 3D's
-      music and Sound Blaster effects reached QEMU's `usb-audio` and a Generalplus headset passed through, with and
-      without KVM; still to be heard by ear on the headset. Left: recording, which QEMU's device does not do; and
-      MIXER choosing it
+      and capture streams as output and input devices of the kernel's mixer (D163) at the rates and formats they take,
+      their volume and mute through their feature units, plugged in and out at any time; chosen with MIXER like any
+      other, so that native programs and the VDM's sound cards play and record through them as through HDA and AC97
+      (M16); its HELP topic and a LEMU scenario with QEMU's `usb-audio`, heard with LEMU's sound tool. Written (D348):
+      USBAUDIO.SYS, its HELP topic, the scenario in `tests/lemu/m27-usb`, which plays on xHCI, OHCI, UHCI and EHCI's
+      companions with its volume, mute and hot-plugging. On a real UAC 1 headset (Generalplus 1B3F:2008, full speed,
+      passed to QEMU's xHCI): playing without underruns, recording at 48 and 44.1 kHz with no frame lost and the
+      microphone's gain following MIC up to the unit's maximum (D356, D357), MIXER choosing it over an HDA card as the
+      output and input, and unplugging and plugging it again while playing and in the VDM. The VDM plays through it
+      (D364): Wolfenstein 3D's music and Sound Blaster effects reached QEMU's `usb-audio` and the headset, with and
+      without KVM. Left: a UAC 2 device and an asynchronous one with feedback on real hardware; and a listener's word
+      that the VDM's sound is heard in the headset
 - [x] Joysticks and gamepads: a kernel joystick interface (each device's axes, buttons and hats, and a system call
       for programs, decided in the decision log), USB HID joysticks and gamepads read from their report descriptors,
       Xbox controllers' own protocol (not HID), and the VDM's game port (port 201h and INT 15h AH=84h) fed from the
