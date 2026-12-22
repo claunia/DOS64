@@ -1302,12 +1302,15 @@ typedef struct
     rbi_machine     *m;
     const rbi_frame *frame;
     uint32_t         first, last;
+    bool (*hook)(void *ctx, uint32_t stmt);  ///< The machine's own hook, which may still break (Ctrl+Break)
+    void *hook_ctx;
 } imm_range;
 
 static bool imm_hook(void *ctx, uint32_t stmt)
 {
     const imm_range *r = ctx;
-    return r->m->frame == r->frame && (stmt < r->first || stmt > r->last);
+    if(r->m->frame == r->frame && (stmt < r->first || stmt > r->last)) return true;
+    return r->hook && r->hook(r->hook_ctx, stmt);
 }
 
 /**
@@ -1412,7 +1415,7 @@ rbi_status rbi_immediate(rbi_machine *m, const rbir_program *prog, uint32_t firs
     bool           resume = m->resume_mark, brk = m->brk;
     bool (*hook)(void *, uint32_t) = m->hook;
     void     *hook_ctx             = m->hook_ctx;
-    imm_range range                = {m, frame, first, last};
+    imm_range range                = {m, frame, first, last, m->hook, m->hook_ctx};
 
     m->forms       = forms;
     m->plain       = plain;

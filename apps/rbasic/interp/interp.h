@@ -134,7 +134,9 @@ extern "C"
      * The Immediate window in a stopped program (D336): runs statements @p first to @p last of @p prog, the machine's
      * own program checked again with a line added in the procedure the machine is in (edit/debug.h), among the
      * machine's variables there, and comes back to where it stopped. The slots the machine has must have kept their
-     * numbers in @p prog. RBI_BREAK when the statements ran to their end; RBI_STOP, or RBI_ERROR with rbi_error(),
+     * numbers in @p prog. The machine's hook is still called at each statement, and may break the line (Ctrl+Break),
+     * but not end it at the line's last statement, which the machine does. RBI_BREAK when the statements ran to their
+     * end, or the hook broke them; RBI_STOP, or RBI_ERROR with rbi_error(),
      * which end the line but not the program; RBI_END when the line ended the program (END, SYSTEM).
      */
     rbi_status rbi_immediate(rbi_machine *m, const rbir_program *prog, uint32_t first, uint32_t last);
