@@ -79,7 +79,8 @@
 #   OVMF_CODE   OVMF firmware code (default: /usr/share/edk2/x64/OVMF_CODE.4m.fd)
 #   OVMF_VARS   OVMF variable store template (default: /usr/share/edk2/x64/OVMF_VARS.4m.fd)
 #   DISPLAY_UI  QEMU display, such as sdl or gtk (default: none; LEMU screenshots work without a window)
-#   NIC_MODEL   net variant: QEMU's card, such as e1000, e1000e or rtl8139 (default: virtio-net-pci)
+#   NIC_MODEL   net variant: QEMU's card, such as e1000, e1000e, rtl8139 or rocker (a switch, one port; default:
+#               virtio-net-pci)
 #   SMB_PORT    net variant: the host's port the guest's 10.0.2.100:445 reaches (default: 4445)
 #   NET_HOSTFWD net variant: a host forward, such as tcp:127.0.0.1:4450-:445, to reach a server in the guest
 #   AUDIO       sound for any variant, one or more of: hda (Intel HDA with a duplex codec), ac97, pcspk (the PC
@@ -333,8 +334,11 @@ case "$variant" in
         # -device of its own: one -nic makes has no MSI-X (QEMU gives a -nic virtio card no vectors).
         # NET_HOSTFWD, such as tcp:127.0.0.1:4450-:445, lets the host reach a server in the guest.
         forward="guestfwd=tcp:10.0.2.100:445-cmd:nc 127.0.0.1 ${SMB_PORT:-4445}${NET_HOSTFWD:+,hostfwd=$NET_HOSTFWD}"
+        # QEMU's rocker takes its front-panel ports as a list, which only -device's JSON form can give: one port.
+        nic="${NIC_MODEL:-virtio-net-pci},netdev=net0"
+        [ "${NIC_MODEL:-}" = rocker ] && nic='{"driver":"rocker","name":"sw1","ports":["net0"]}'
         args+=(-drive "if=none,id=disk0,format=raw,file=$disk" -device ide-hd,drive=disk0,bus=ahci.0
-            -netdev "user,id=net0,$forward" -device "${NIC_MODEL:-virtio-net-pci},netdev=net0")
+            -netdev "user,id=net0,$forward" -device "$nic")
         ;;
     nvme-shell)
         if [ ! -f "$state/shell.img" ]; then
