@@ -23,7 +23,7 @@
 set(rbasic "${PROJECT_SOURCE_DIR}/apps/rbasic")
 
 file(GLOB_RECURSE rbasic_sources CONFIGURE_DEPENDS "${rbasic}/*.c")
-list(FILTER rbasic_sources EXCLUDE REGEX "/(ide|dos64)/|/main\\.c$")
+list(FILTER rbasic_sources EXCLUDE REGEX "^${rbasic}/(ide|dos64)/|^${rbasic}/main\\.c$")
 file(GLOB rbasic_tests CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
 
 dos64_add_unit_test(rbasic_tests SOURCES ${rbasic_tests} ${rbasic_sources})
