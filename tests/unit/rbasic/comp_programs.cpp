@@ -21,7 +21,7 @@
  * @brief The suite of BASIC programs compiled: each of programs/NAME.BAS compiled to x86-64, its code run on the host
  *        with the runtime's table, and its output compared with NAME.OUT, which QBasic 1.1 gave.
  *
- * The program section the compiler writes is copied into executable memory and run as RBRT.EXE runs it, on the same
+ * The program section the compiler writes is copied into executable memory and run as RBRT.OVL runs it, on the same
  * test host as the interpreter's tests (interp_helpers.h). Compiled with /D, a program gives what the interpreter
  * gives; without it, the programs that do not overflow give the same.
  */

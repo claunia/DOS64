@@ -17,7 +17,7 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 # Builds Claunia's Rapid BASIC with the DOS64 SDK (D319, D328): RBASIC.EXE, from every part of this directory, with its
-# IDE (D330), QBASIC.COM, which runs it (D318), and RBRT.EXE, the runtime of the programs it compiles: every part a
+# IDE (D330), QBASIC.COM, which runs it (D318), and RBRT.OVL, the runtime of the programs it compiles: every part a
 # program runs with, without the lines, the checker and the compiler, with its own entry (D331).
 #
 # What goes into a compiled program, the runtime and the code the compiler writes, is Apache-2.0 WITH LLVM-exception,
@@ -75,4 +75,4 @@ target_include_directories(rbrt PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(rbrt PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 # Each procedure's slots are in its stack frame, as deep as QBasic's 2000 calls
 target_link_options(rbrt PRIVATE -Wl,--stack,8388608)
-set_target_properties(rbrt PROPERTIES OUTPUT_NAME RBRT SUFFIX ".EXE" C_STANDARD 17)
+set_target_properties(rbrt PROPERTIES OUTPUT_NAME RBRT SUFFIX ".OVL" C_STANDARD 17)

@@ -39,9 +39,9 @@ if(DOS64_BUILD_SDK)
                          DEPENDS sdk-program-backup)
     endforeach()
 
-    # Claunia's Rapid BASIC, QBASIC.COM, which runs it (D318, D328), and RBRT.EXE, the runtime its compiled programs are
+    # Claunia's Rapid BASIC, QBASIC.COM, which runs it (D318, D328), and RBRT.OVL, the runtime its compiled programs are
     # made of, beside it in \DOS64\RBASIC (D331).
-    dos64_add_sdk_program(rbasic "${CMAKE_CURRENT_SOURCE_DIR}/rbasic" RBASIC.EXE QBASIC.COM RBRT.EXE)
+    dos64_add_sdk_program(rbasic "${CMAKE_CURRENT_SOURCE_DIR}/rbasic" RBASIC.EXE QBASIC.COM RBRT.OVL)
 
     foreach(name RBASIC.EXE QBASIC.COM)
         dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/rbasic/${name}" DESTINATION DOS64/${name}
@@ -63,7 +63,7 @@ if(DOS64_BUILD_SDK)
         VERBATIM)
     add_custom_target(rbasic_help_file DEPENDS "${rbasic_help}")
     dos64_stage_file(FILE "${rbasic_help}" DESTINATION DOS64/RBASIC.HLP DEPENDS rbasic_help_file)
-    dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/rbasic/RBRT.EXE" DESTINATION DOS64/RBASIC/RBRT.EXE
+    dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/rbasic/RBRT.OVL" DESTINATION DOS64/RBASIC/RBRT.OVL
                      DEPENDS sdk-program-rbasic)
 
     # bzip2, also as BUNZIP2 and BZCAT, which it tells apart by its name, as on Unix where they are its links.

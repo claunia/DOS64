@@ -19,7 +19,7 @@
 /**
  * @file comp_helpers.h
  * @brief What the compiler's tests share: a program compiled, its section put in executable memory and run on the
- *        interpreter's test host, as RBRT.EXE runs it.
+ *        interpreter's test host, as RBRT.OVL runs it.
  */
 
 #ifndef RBASIC_TESTS_COMP_HELPERS_H
@@ -36,7 +36,7 @@ extern "C"
 #include "comp/crt.h"
 }
 
-/** A program section in executable memory, as the loader maps RBRT.EXE's. */
+/** A program section in executable memory, as the loader maps RBRT.OVL's. */
 struct ExecutableSection
 {
     uint8_t *p    = nullptr;

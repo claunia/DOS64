@@ -6724,9 +6724,9 @@ QuickBASIC's `BC` and `LINK` needed nothing else). It turns the IR into x86-64 c
 its stack frame, the instructions in a few machine instructions each, with a simple allocation of registers within a
 statement and SSE2 for SINGLE and DOUBLE, and calls to the runtime by the System V calling convention that DOS64's
 programs use. It writes no object file and has no linker. The runtime is built, with the SDK, as a complete DOS64
-program, `RBRT.EXE`, in `\DOS64\RBASIC`, whose PE32+ image has an empty section reserved for a program, and whose
+program, `RBRT.OVL`, in `\DOS64\RBASIC`, whose PE32+ image has an empty section reserved for a program, and whose
 entry point, after it has set the runtime up, calls the program's main procedure through a table at that section's
-start. Make EXE File copies `RBRT.EXE` and fills the section in: the program's code, its constants, its statement
+start. Make EXE File copies `RBRT.OVL` and fills the section in: the program's code, its constants, its statement
 table (each statement's address and line, for `ERL`, errors and `RESUME`), and its table of entry points; then it sets
 the section's sizes and the image's in the headers. The program's code calls the runtime through a table of function
 addresses the runtime gives it in a register at entry, so no relocation crosses between the two, and the code is
@@ -7488,20 +7488,20 @@ today, and will be lowered against the stopped machine's slots (D319).
 disabled; `/MBF` is accepted but the interpreter has no Microsoft binary format mode yet; printing goes to `LPT1:`
 through the files' host and was not seen on paper.
 
-### D331: RBASIC's compiler: its own x86-64 code on the interpreter's runtime, and RBRT.EXE with the program added
+### D331: RBASIC's compiler: its own x86-64 code on the interpreter's runtime, and RBRT.OVL with the program added
 
-2026-12-22. D319's compiler is `apps/rbasic/comp/` (`comp.h`, prefix `rbx_`) and RBASIC's runtime, `RBRT.EXE`, is
+2026-12-22. D319's compiler is `apps/rbasic/comp/` (`comp.h`, prefix `rbx_`) and RBASIC's runtime, `RBRT.OVL`, is
 every part of RBASIC a program runs with (the interpreter's machine, the runtime, the console, files, sound, graphics,
 the hardware model and the DOS64 host) without the lines, the checker and the compiler, with its own entry,
 `dos64/rbrt.c`, staged in `\DOS64\RBASIC\`.
 
 **The section.** `rbx_compile()` makes a program section of a checked program: a header, the code, the IR the compiler
 read (written as it is in memory, its counts and arrays), the offset of every IR instruction's code, and the names of
-the source and its procedures, which a run-time error gives. `RBRT.EXE` reserves no section: Make EXE File adds the
+the source and its procedures, which a run-time error gives. `RBRT.OVL` reserves no section: Make EXE File adds the
 section, named `.rbprog`, after the runtime's last, in the image's addresses and at the end of the file, sets the
 image's size, the number of sections, the size of code and the checksum, and marks it code, executable and readable.
 The image is always relocated (D019's loader), and nothing of the runtime moves, so none of its relocations change;
-reserving a section in the middle of the image would have moved what follows it. `RBRT.EXE`'s entry finds the section
+reserving a section in the middle of the image would have moved what follows it. `RBRT.OVL`'s entry finds the section
 by its name in its own headers, refuses one of another version or of other structures' sizes, and runs it; without one
 it says what it is. The code is position-independent and holds no address: it calls the runtime only through the table
 it is given.
@@ -7533,10 +7533,10 @@ asks, with `/D`, and in the tests, which count statements. Errors, `ON ERROR`'s 
 goes on and the stack, frame and cells to jump with. An error's handler, or an event's, taken in a procedure runs the
 main module's code with the main module's cells below the procedure's frame, which stays for `RESUME` and `RETURN`.
 A frame that cannot be made (Out of stack space, at 2000 calls or when the stack runs low) is the caller's statement's
-error. `RBRT.EXE` has a stack of 8 MB.
+error. `RBRT.OVL` has a stack of 8 MB.
 
 **Make EXE File** is `RBASIC /EXE [/D] file`, which checks the program as for running it and writes `NAME.EXE` beside
-it, from `RBASIC\RBRT.EXE` beside `RBASIC.EXE`; the IDE's Run menu calls the same `rbx_make_exe_file()`. Of
+it, from `RBASIC\RBRT.OVL` beside `RBASIC.EXE`; the IDE's Run menu calls the same `rbx_make_exe_file()`. Of
 QuickBASIC's options, error checking (`/E`, `/X`) and event trapping (`/V`, `/W`) need no switch: the compiler sees
 whether the program has `ON ERROR` and `ON event`. `/D` is QuickBASIC's: INTEGER and LONG overflow and subscripts out
 of range are errors, and Ctrl+Break is looked at every statement. Without it they wrap and go unchecked, and Ctrl+Break
@@ -7547,8 +7547,10 @@ only kind: there is no shared runtime to choose. A compiled program starts with 
 it is, without "Press any key to continue"; an error ends it with "message in line n of NAME.BAS" (and "of procedure"
 in one), exit code 1; `COMMAND$` is its command line in capitals, as QuickBASIC's programs had it.
 
-A compiled program contains `RBRT.EXE`, whose code is RBASIC's; D338 licenses it, and the code the compiler writes,
-so that a compiled program can be given away under any terms.
+A compiled program contains `RBRT.OVL`, whose code is RBASIC's; D338 licenses it, and the code the compiler writes,
+so that a compiled program can be given away under any terms. The runtime is named `RBRT.OVL`, not `.EXE`: it is a PE
+image like any program, but it is never run by itself, only copied into the programs RBASIC compiles, and an `.OVL`
+is what DOS calls such a file, which COMMAND.COM does not offer to run; started anyway, it says what it is.
 
 Tested on the host: the suite of BASIC programs runs compiled, its section in executable memory with the runtime's
 table, and gives QBasic's output with `/D`, and without it where nothing overflows; 300 programs of random arithmetic
@@ -7565,7 +7567,7 @@ compiled and 1.75 s compiled with `/D`, in QEMU without acceleration.
 ### D338: RBASIC's runtime and code generator are Apache-2.0 WITH LLVM-exception, so compiled programs are the author's
 
 **Decision:** what RBASIC copies into the programs it compiles is licensed Apache-2.0 WITH LLVM-exception, as the
-SDK's runtime is (D027), instead of GPL-3.0-or-later: the parts `RBRT.EXE` is built from (`common/`, `runtime/`,
+SDK's runtime is (D027), instead of GPL-3.0-or-later: the parts `RBRT.OVL` is built from (`common/`, `runtime/`,
 `graphics/`, `screen/`, `io/`, `sound/`, `hw/`, `ir/`, `interp/`, `dos64/` but `qbasic.c`, `comp/crt.c` and
 `comp/image.c`, with the three headers of `front/` they read), and the whole of `comp/`, whose generator writes its
 code into every program. The rest of RBASIC (the lines, the checker, the IDE, its editor and help, `main.c` and
@@ -7574,7 +7576,7 @@ allows. `apps/rbasic/CMakeLists.txt` lists the files and fails the configuration
 license, so a part added to the runtime later cannot bring the GPL into compiled programs unnoticed. The DOS64
 package lists the runtime's license as "RBASIC runtime", with LLVM's text.
 
-**Why:** a compiled program is `RBRT.EXE` with the program added (D331). Under the GPL alone, every program compiled
+**Why:** a compiled program is `RBRT.OVL` with the program added (D331). Under the GPL alone, every program compiled
 with RBASIC would have to be given away under the GPL with its source, which QuickBASIC's and every other BASIC
 compiler's users never had to do. GCC solves it with its runtime library exception, but that text is written for
 GCC and may not be changed; LLVM's exception is written for the same case (runtime code embedded in a compiled

@@ -179,7 +179,7 @@ static int run_editor(const char *self, const char *file)
 
 /* ---- Compiling -------------------------------------------------------------------------------------------------- */
 
-/** /EXE: the program compiled into NAME.EXE beside it, from RBRT.EXE in RBASIC\ beside RBASIC.EXE. */
+/** /EXE: the program compiled into NAME.EXE beside it, from RBRT.OVL in RBASIC\ beside RBASIC.EXE. */
 static int make_exe(const char *self, const char *path, const rbf_program *prog, const rbir_program *ir, bool checks)
 {
     char runtime[512], exe[512];
@@ -189,7 +189,7 @@ static int make_exe(const char *self, const char *path, const rbf_program *prog,
     char *slash = strrchr(runtime, '\\');
 
     snprintf(slash ? slash + 1 : runtime, sizeof(runtime) - (size_t)(slash ? slash + 1 - runtime : 0),
-             "RBASIC\\RBRT.EXE");
+             "RBASIC\\RBRT.OVL");
     snprintf(exe, sizeof(exe), "%s", path);
 
     char *base = exe, *dot;

@@ -35,7 +35,7 @@ RBASIC is part of DOS64 and is installed with it, in the DOS64 package; it needs
 |`\DOS64\QBASIC.COM`
 |MS-DOS's `QBASIC` command, which runs `RBASIC.EXE` with its command line.
 
-|`\DOS64\RBASIC\RBRT.EXE`
+|`\DOS64\RBASIC\RBRT.OVL`
 |The runtime of compiled programs, which Make EXE File copies into each program it makes.
 |===
 

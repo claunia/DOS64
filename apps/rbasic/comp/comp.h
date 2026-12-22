@@ -9,12 +9,12 @@
 /**
  * @file comp.h
  * @brief RBASIC's compiler: a checked program's IR turned into x86-64 code, and an executable made of it and the
- *        runtime, RBRT.EXE (D319, D331).
+ *        runtime, RBRT.OVL (D319, D331).
  *
  * rbx_compile() translates the IR (ir/ir.h) of a checked program into a program section: the machine code of every
  * procedure, the IR the runtime reads the slots, the statements and the runtime functions' arguments from, the
  * offset of each instruction's code, and the names that a run-time error's message gives. rbx_make_exe() copies
- * RBRT.EXE and adds that section to it; rbx_make_exe_file() does it all from files, for RBASIC's command line and
+ * RBRT.OVL and adds that section to it; rbx_make_exe_file() does it all from files, for RBASIC's command line and
  * the IDE's Make EXE File. The code calls the runtime only through the table it is given at its entry (comp/crt.h).
  */
 
@@ -49,8 +49,8 @@ extern "C"
                      uint8_t **section, size_t *size);
 
     /**
-     * Makes an executable: @p runtime, the bytes of RBRT.EXE, with @p section added after its last section. The image
-     * from malloc() in @p exe, @p exe_size bytes. False if RBRT.EXE is not one it can add to, or out of memory.
+     * Makes an executable: @p runtime, the bytes of RBRT.OVL, with @p section added after its last section. The image
+     * from malloc() in @p exe, @p exe_size bytes. False if RBRT.OVL is not one it can add to, or out of memory.
      */
     bool rbx_make_exe(const uint8_t *runtime, size_t runtime_size, const uint8_t *section, size_t size, uint8_t **exe,
                       size_t *exe_size);
@@ -60,8 +60,8 @@ extern "C"
     {
         RBX_MADE,          ///< The executable was written.
         RBX_NO_MEMORY,     ///< Out of memory.
-        RBX_NO_RUNTIME,    ///< RBRT.EXE could not be read.
-        RBX_BAD_RUNTIME,   ///< RBRT.EXE is not RBASIC's runtime, or already holds a program.
+        RBX_NO_RUNTIME,    ///< RBRT.OVL could not be read.
+        RBX_BAD_RUNTIME,   ///< RBRT.OVL is not RBASIC's runtime, or already holds a program.
         RBX_CANNOT_WRITE,  ///< The executable could not be written.
     } rbx_result;
 

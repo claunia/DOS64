@@ -8,7 +8,7 @@
  */
 /**
  * @file exe.c
- * @brief Make EXE File: RBRT.EXE's PE32+ image with the program's section added after its last (D331).
+ * @brief Make EXE File: RBRT.OVL's PE32+ image with the program's section added after its last (D331).
  *
  * The section goes after every section of the runtime, in the image's address space and in the file, so that nothing
  * of the runtime moves and none of its relocations change: its header is added to the section table, which has room
@@ -181,9 +181,9 @@ const char *rbx_result_text(rbx_result result)
         case RBX_NO_MEMORY:
             return "Out of memory";
         case RBX_NO_RUNTIME:
-            return "RBASIC's runtime, RBRT.EXE, cannot be read";
+            return "RBASIC's runtime, RBRT.OVL, cannot be read";
         case RBX_BAD_RUNTIME:
-            return "RBRT.EXE is not RBASIC's runtime";
+            return "RBRT.OVL is not RBASIC's runtime";
         default:
             return "The program cannot be written";
     }

@@ -8,10 +8,10 @@
  */
 /**
  * @file rbrt.c
- * @brief RBRT.EXE's entry: RBASIC's runtime, which runs the compiled program Make EXE File added to a copy of it
+ * @brief RBRT.OVL's entry: RBASIC's runtime, which runs the compiled program Make EXE File added to a copy of it
  *        (D319, D331).
  *
- * The program is the section named .rbprog after the image's last, which RBRT.EXE itself does not have: the entry
+ * The program is the section named .rbprog after the image's last, which RBRT.OVL itself does not have: the entry
  * finds it in its own image's headers, opens it, sets up the runtime on DOS64 (dos64/host.h) as RBASIC does to run a
  * program, and calls the program's code. A compiled program's screen starts with what DOS's screen showed and is left
  * as the program left it, without "Press any key to continue"; a run-time error ends it with QBasic's message and
@@ -72,7 +72,7 @@ int main(int argc, char *argv[], char *envp[])
     const uint8_t *section = find_program(&size);
     if(!section)
     {
-        printf("RBRT.EXE is the runtime of the programs RBASIC compiles: RBASIC /EXE makes them.\n");
+        printf("RBRT.OVL is the runtime of the programs RBASIC compiles: RBASIC /EXE makes them.\n");
         return 1;
     }
     rbx_image img;

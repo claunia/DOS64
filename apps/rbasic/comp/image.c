@@ -11,7 +11,7 @@
  * @brief The program section: the IR written into it and read back, the section opened, and the frames' layout.
  *
  * The IR is written as it is in memory: counts, then the arrays of instructions, slots, constants, statements, DATA
- * items, bounds and user types, which are plain structures of fixed-size fields. RBASIC.EXE writes it and RBRT.EXE
+ * items, bounds and user types, which are plain structures of fixed-size fields. RBASIC.EXE writes it and RBRT.OVL
  * reads it, both built for DOS64 from the same sources, and the section's version tells a mismatch.
  */
 
