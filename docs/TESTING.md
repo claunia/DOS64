@@ -635,6 +635,31 @@ SACK. Before: the build without D354, its fast retransmit and go-back after a ti
   timestamps (RFC 7323) would time the round trip from every ACK, and RACK (RFC 8985) would find a lost
   retransmission without a timeout, which at 3% still happens.
 
+**2026-12-22: a Bluetooth dongle passed through to QEMU.**
+
+QEMU has no Bluetooth controller; a real one is passed through to the VM's xHCI with `guest-reset=false`, as some
+cheap dongles hang when they are reset:
+
+    tests/lemu/vms/run-vm.sh disk -device qemu-xhci,id=hx \
+        -device usb-host,bus=hx.0,hostbus=B,hostaddr=A,guest-reset=false
+
+after `lsusb` gave the bus and address and the device's node in `/dev/bus/usb` was made the tester's. In the VM's
+monitor, `device_del` of the `usb-host` device unplugs it and `device_add` plugs it in again. Lists of devices heard
+show the addresses of real devices around: none goes in the repository.
+
+- **The dongle:** a CSR8510 A10 (`0a12:0001`, bcdDevice 88.91h, one of the clones), Bluetooth 4.0, BR/EDR and LE,
+  full speed.
+- **What works:**
+  - set up as it comes: version, features and address read, event masks and inquiry mode set;
+  - `BLUETOOTH` lists it; `BLUETOOTH OFF` resets it and `BLUETOOTH SCAN` then says it is off; `BLUETOOTH ON` sets it
+    up again;
+  - `BLUETOOTH SCAN` of 10 and 3 seconds: LE's active scanning heard 9 or 10 devices around (254 and 90 advertising
+    reports), each with its signal; the inquiry ran its time and ended with Inquiry Complete;
+  - unplugged and plugged in again, at the prompt and in the middle of a scan, which `BLUETOOTH SCAN` reports as the
+    controller gone.
+- **Not tried yet:** inquiry results and remote names, as no device around was discoverable: a DualSense in pairing
+  mode, or a phone with its Bluetooth settings open, will show them.
+
 ## 4. Before every commit
 
 - The code is formatted with `.clang-format` (`tools/check-format.sh`).

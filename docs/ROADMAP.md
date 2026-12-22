@@ -1876,16 +1876,25 @@ controller through to the VM, and the exit criteria are on real hardware.
       (D358)
 - [ ] The USB transport: controllers of Bluetooth's USB class (E0h/01h/01h), HCI commands on the control endpoint,
       events on the interrupt endpoint, ACL data on the bulk endpoints; a controller plugged in or out at any time
+      (D359: written, with commands, events and hot-plugging proven on a CSR8510 dongle; the bulk endpoints are
+      listened to and sent on, but carry no ACL data until connections come with the HCI and L2CAP task)
 - [ ] Firmware: Intel's controllers (such as `8087:0032`, AX210's) load linux-firmware's `ibt-*` files before they
       answer, and Realtek's theirs; the files are bundled with their licenses, as M25's Wi-Fi drivers bundle
       iwlwifi's
 - [ ] HCI and L2CAP: the controller reset, its address and features read, inquiry and LE scanning, connections made
       and taken, L2CAP channels over them, for BR/EDR and LE
+      (D359: the reset, the address and features read, inquiry and LE scanning, with names from extended inquiry
+      responses, advertising data and remote name requests, and kinds from classes of device and appearances, are
+      done; LE scanning proven on a CSR8510 dongle, inquiry run but with no device discoverable around; connections
+      and L2CAP are left)
 - [ ] Pairing and bonding: Secure Simple Pairing (numeric comparison, passkey entry for keyboards, Just Works) on
       BR/EDR, LE Secure Connections and legacy pairing through SMP; the link keys, LTKs and IRKs kept
 - [ ] `BLUETOOTH`: scans and lists the devices around with their names and kinds, pairs one (showing the passkey a
       keyboard must type, or the number to compare), lists the paired ones and whether they are connected,
       connects, disconnects and forgets them, and turns the controller on and off; its HELP topic
+      (D359: the list of controllers, ON, OFF and SCAN, with its HELP topic, `/?` and the User's Guide's chapter,
+      proven on a CSR8510 dongle; PAIR, a list of the paired devices, CONNECT, DISCONNECT and FORGET come with
+      pairing, on the system calls D358 numbers 0665h to 0669h)
 - [ ] Reconnecting by itself: the controller listens for paired BR/EDR devices that call back (keyboards and mice
       do), scans in the background for paired LE devices' advertising, and calls the paired audio devices when DOS64
       starts and when they come back in range; a device that goes away is let go cleanly (its keys and buttons up)
