@@ -242,13 +242,21 @@ static bool palette_color_valid(const rbg_mode *m, long color)
     }
 }
 
+/** Checks what PALETTE attribute, colour takes: any attribute with a colour of -1, as QBasic checks nothing else. */
+static int palette_check(const rbg_mode *m, long attribute, long color)
+{
+    if(color == -1) return RBG_OK;
+    if(attribute < 0 || attribute >= m->attributes) return RB_ERR_ILLEGAL_FUNCTION_CALL;
+    if(!palette_color_valid(m, color)) return RB_ERR_ILLEGAL_FUNCTION_CALL;
+    return RBG_OK;
+}
+
 int rbg_palette(rbg_screen *s, long attribute, long color)
 {
     const rbg_mode *m = s->mode;
     if(m == NULL) return RB_ERR_ILLEGAL_FUNCTION_CALL;
-    if(color == -1) return RBG_OK; /* QBasic checks nothing else then. */
-    if(attribute < 0 || attribute >= m->attributes) return RB_ERR_ILLEGAL_FUNCTION_CALL;
-    if(!palette_color_valid(m, color)) return RB_ERR_ILLEGAL_FUNCTION_CALL;
+    int err = palette_check(m, attribute, color);
+    if(err || color == -1) return err;
     s->palette[attribute] = (int32_t)color;
     if(m->number == 1) s->palette_set |= (uint16_t)(1u << attribute);
     return RBG_OK;
@@ -265,11 +273,10 @@ int rbg_palette_using(rbg_screen *s, const int32_t *colors, size_t count)
 {
     const rbg_mode *m = s->mode;
     if(m == NULL || count < (size_t)m->attributes) return RB_ERR_ILLEGAL_FUNCTION_CALL;
+    /* QBasic checks every colour before it changes any. */
     for(int i = 0; i < m->attributes; i++)
-    {
-        int err = rbg_palette(s, i, colors[i]);
-        if(err) return err;
-    }
+        if(palette_check(m, i, colors[i])) return RB_ERR_ILLEGAL_FUNCTION_CALL;
+    for(int i = 0; i < m->attributes; i++) rbg_palette(s, i, colors[i]);
     return RBG_OK;
 }
 

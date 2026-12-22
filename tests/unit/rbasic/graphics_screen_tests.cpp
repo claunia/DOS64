@@ -318,3 +318,24 @@ TEST(RbasicGraphicsScreen, ViewAndWindow)
 }
 
 }  // namespace
+
+TEST(RbasicGraphicsScreen, PaletteUsingChecksEveryColourFirst)
+{
+    /* qbasic/PALTEXT2.BAS. SCREEN 9: sixteen 5s but a 64 at the eighth: Illegal function call, and the mode's own
+     * colours stay. */
+    Screen  nine(9);
+    int32_t c[256];
+    for(int i = 0; i < 16; i++) c[i] = 5;
+    c[7] = 64;
+    EXPECT_EQ(rbg_palette_using(&nine.s, c, 16), 5);
+    EXPECT_EQ(nine.s.palette[0], 0);
+    EXPECT_EQ(nine.s.palette[6], 20);
+
+    /* SCREEN 13: &H3F everywhere but &H400000 at 200: DAC entry 0 stays black, 1 blue. */
+    Screen thirteen(13);
+    for(int i = 0; i < 256; i++) c[i] = 0x3F;
+    c[200] = 0x400000;
+    EXPECT_EQ(rbg_palette_using(&thirteen.s, c, 256), 5);
+    EXPECT_EQ(thirteen.s.palette[0], 0);
+    EXPECT_EQ(thirteen.s.palette[1], 0x2A0000);
+}

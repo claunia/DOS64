@@ -165,7 +165,10 @@ extern "C"
     int      rbg_palette(rbg_screen *s, long attribute, long color);
     /** PALETTE without arguments: the mode's own colours. */
     int      rbg_palette_reset(rbg_screen *s);
-    /** PALETTE USING: one colour an attribute, from the array's element on; -1 leaves one as it is. */
+    /**
+     * PALETTE USING: one colour an attribute, from the array's element on; -1 leaves one as it is. Every colour is
+     * checked before any changes, as on QBasic.
+     */
     int      rbg_palette_using(rbg_screen *s, const int32_t *colors, size_t count);
     /** The colour an attribute shows, as 0xRRGGBB; blink chooses SCREEN 10's second phase. */
     uint32_t rbg_rgb(const rbg_screen *s, int attribute, bool blink);
