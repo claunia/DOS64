@@ -1,0 +1,63 @@
+.topic JOYSTICK
+.title JOYSTICK
+Shows the joysticks and gamepads, their axes, hats and buttons as they
+move, and calibrates them.
+
+JOYSTICK [n] [/C | /R]
+JOYSTICK /LOAD
+
+  n      The joystick or gamepad, from 1, as JOYSTICK alone lists them.
+  /C     Calibrates it: let go of it, then move each stick and trigger
+         to its ends. The calibration is kept in JOYSTICK.INI.
+  /R     Puts its driver's calibration back, and forgets the one kept.
+  /LOAD  Sets the calibrations JOYSTICK.INI keeps, without a word.
+.page Notes
+DOS64 takes USB joysticks and gamepads of the HID class, such as Sony's
+DualShock 4 and DualSense and most PC gamepads and flight sticks, and
+wired Xbox 360, Xbox One and Xbox Series controllers, and gamepads that
+speak the Xbox 360 controller's protocol. They are numbered from 1 in the
+order they were plugged in.
+
+JOYSTICK alone lists them, with their USB vendor and product IDs, their
+kind, and how many axes, hats and buttons each has. JOYSTICK n shows
+joystick n's axes, each with its calibrated value from -32767 to 32767,
+a bar and the value the device reports, its hats' directions and the
+buttons held, as they move, until a key is pressed.
+
+JOYSTICK n /C calibrates it in two steps. First let go of every stick and
+trigger and press a key: where each axis rests is its centre. Then move
+each stick to its ends, all round, and press each trigger fully, a few
+times, and press a key. An axis that did not move keeps its driver's
+calibration; a trigger, which rests at an end, is calibrated from 0 to
+32767. The calibration applies at once, to every device of the same
+vendor and product, and is kept in JOYSTICK.INI, beside JOYSTICK.EXE in
+\DOS64. DOS64 forgets it when it restarts: JOYSTICK /LOAD in
+AUTOEXEC.BAT sets it again at every start. <CONFIGURE> adds that line.
+
+The <VDM> gives DOS programs a game port, port 201h and INT 15h AH=84h,
+fed from the first two devices: joystick A is the first one's stick, or
+its hat while it is pressed, and its first two buttons; joystick B is the
+second device, or the first one's right stick and its third and fourth
+buttons. The joysticktype setting, among the VDM's settings of
+<CONFIGURE>, chooses otherwise: 2axis the first two devices' sticks;
+4axis the first device's two sticks and four buttons, 4axis_2 the
+second's; disabled and hidden no joystick at all.
+
+Exit codes:
+  0  Done.
+  1  A switch was wrong, there is no such joystick, or JOYSTICK.INI
+     could not be written.
+
+Related: <VDM>, <AUTOEXEC.BAT>, <CONFIGURE>
+.page Examples
+  JOYSTICK
+    Lists the joysticks and gamepads.
+
+  JOYSTICK 1
+    Shows the first one's axes, hats and buttons as they move.
+
+  JOYSTICK 1 /C
+    Calibrates the first one, and keeps its calibration.
+
+  JOYSTICK /LOAD
+    In AUTOEXEC.BAT: sets the calibrations kept.

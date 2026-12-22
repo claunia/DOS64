@@ -17,7 +17,7 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 # Unit tests for the joysticks' calibration (kernel/src/dev/joystick_calibration.c) and the Xbox controllers'
-# protocols (drivers/usb/xboxpad.c), built for the host.
+# protocols (drivers/usb/xboxpad.c), and for JOYSTICK.EXE's JOYSTICK.INI (apps/joystick/settings.c), built for the host.
 
 set(kernel "${PROJECT_SOURCE_DIR}/kernel/src")
 
@@ -26,3 +26,9 @@ set(usb_drivers "${PROJECT_SOURCE_DIR}/drivers/usb")
 dos64_add_unit_test(joystick_tests SOURCES calibration_tests.cpp xbox_tests.cpp "${kernel}/dev/joystick_calibration.c"
                                            "${usb_drivers}/xboxpad.c")
 target_include_directories(joystick_tests PRIVATE "${kernel}" "${usb_drivers}" "${PROJECT_SOURCE_DIR}/kernel/include")
+
+# JOYSTICK.EXE's JOYSTICK.INI and calibrations, built from its own sources.
+set(joystick "${PROJECT_SOURCE_DIR}/apps/joystick")
+
+dos64_add_unit_test(joystick_ini_tests SOURCES ini_tests.cpp "${joystick}/settings.c" LIBRARIES dos64_shell)
+target_include_directories(joystick_ini_tests PRIVATE "${joystick}" "${PROJECT_SOURCE_DIR}/kernel/include")

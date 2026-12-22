@@ -255,6 +255,39 @@ Or, for a game that knows only the older Sound Blaster Pro 2:
 sbtype = sbpro2
 ----
 
+=== Joysticks and Gamepads
+
+indexterm:[joysticks]indexterm:[gamepads]
+DOS programs see a game port, the joystick port PCs had, with up to two joysticks of two axes and two buttons each.
+DOS64 feeds it from the joysticks and gamepads plugged into the computer's USB ports: those of the USB HID class,
+which most PC gamepads and flight sticks are, Sony's DualShock 4 and DualSense among them, and wired Xbox 360, Xbox One
+and Xbox Series controllers. Plug one in before or while the program runs; a game asks for "`joystick`" in its setup
+program, and most ask you to calibrate it, moving the stick to its corners, as they did on DOS.
+
+Joystick A of the game port is the first device plugged in: its stick, or its directional pad while you press it, and
+its first two buttons, A and B on an Xbox controller. Joystick B is the second device, or, without one, the first
+one's right stick and its third and fourth buttons. The VDM's joysticktype setting, in CONFIGURE's settings of the VDM
+(see "`Changing the VDM's Settings`"), changes that: `2axis` for the sticks of the first two devices, `4axis` for the
+first device's two sticks and four buttons, and `disabled` for no joystick at all.
+
+indexterm:[JOYSTICK]
+The JOYSTICK command shows what DOS64 sees. Alone, it lists the joysticks and gamepads:
+
+----
+C:\>JOYSTICK
+1: Controller (045E:028E), Xbox 360, 6 axes, 1 hat, 11 buttons
+----
+
+`JOYSTICK 1` shows the first one's axes, each from -32767 to 32767 with a bar, its directional pad and the buttons
+held, as you move them, until you press a key.
+
+A stick that is worn may not come back to its centre, or not reach its ends. Calibrate it with `JOYSTICK 1 /C`: let
+go of every stick and trigger and press a key, then move each stick to its ends, all round, and press each trigger
+fully, a few times, and press a key. The calibration applies at once to every device of the same make and model, and
+JOYSTICK keeps it in `\DOS64\JOYSTICK.INI`. DOS64 forgets it when it restarts; `JOYSTICK /LOAD` in AUTOEXEC.BAT sets
+it again at every start, and CONFIGURE's Start-up category adds that line for you. `JOYSTICK 1 /R` puts the
+calibration DOS64 started with back.
+
 === Graphics in DOS Programs
 
 The VDM emulates an S3 Trio64 graphics card, which has the VGA's modes and the VESA modes that later games used. Most
