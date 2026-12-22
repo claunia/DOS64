@@ -259,7 +259,18 @@ void rbhw_vga_sync(rbhw *hw)
         }
         for(int i = 0; i < 256; i++) hw->palette_seen[i] = INT32_MIN;
     }
-    if(m == NULL) return;
+    if(m == NULL)
+    {
+        /* SCREEN 0: PALETTE sets the attribute controller's 16 registers to EGA colours, as QBasic does. */
+        for(int a = 0; a < 16; a++)
+        {
+            int32_t v = c->gfx->palette[a];
+            if(v == hw->palette_seen[a]) continue;
+            hw->palette_seen[a] = v;
+            hw->ac[a]           = (uint8_t)(v & 0x3F);
+        }
+        return;
+    }
     for(int a = 0; a < m->attributes; a++)
     {
         int32_t v = c->gfx->palette[a];

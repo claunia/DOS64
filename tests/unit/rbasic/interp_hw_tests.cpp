@@ -91,3 +91,16 @@ TEST(MachineHw, OwnAbsoluteIsCalled)
                           "END SUB\n"),
               "MINE 3\n");
 }
+
+/**
+ * PALETTE in SCREEN 0 sets the attribute controller's registers, which INP reads back as qbasic/PALTEXT.BAS found on
+ * QBasic 1.1; PALETTE alone gives the defaults back.
+ */
+TEST(MachineHw, PaletteInScreen0ReachesTheAttributeController)
+{
+    const char *read = "FOR r = 0 TO 15: x = INP(&H3DA): OUT &H3C0, r: PRINT HEX$(INP(&H3C1)); \" \";: NEXT\n"
+                       "x = INP(&H3DA): OUT &H3C0, &H20: PRINT\n";
+    EXPECT_EQ(run_program(std::string("PALETTE 1, 63: PALETTE 15, 0: PALETTE 0, 1\n") + read + "PALETTE\n" + read),
+              "1 3F 2 3 4 5 14 7 38 39 3A 3B 3C 3D 3E 0\n"
+              "0 1 2 3 4 5 14 7 38 39 3A 3B 3C 3D 3E 3F\n");
+}

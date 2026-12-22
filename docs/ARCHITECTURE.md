@@ -7656,3 +7656,7 @@ marks and frames what the interpreter does: it polls the model's devices now and
 frame's cells and of an array when they go, and plays the background music to its end at `END`. `rbhw_graphics_used`
 is called from `rbi_runtime()` itself after a drawing function, so that both have it. The suite's `HW` programs give
 QBasic's output compiled too, with and without `/D`.
+
+In SCREEN 0 the model's attribute controller follows `PALETTE` too: its 16 registers take the console's text palette,
+EGA colours 0 to 63, as QBasic sets them (qbasic/PALTEXT.BAS), so that `INP(&H3C1)` reads them back and `rbhw_rgb`
+shows them.
