@@ -32,7 +32,9 @@ Delimiters=" '
 address arg by call do drop else end exit expose forever forward guard if interpret iterate leave nop numeric
 options otherwise parse procedure pull push queue return say select signal then to trace until upper use value
 var when while with
-[Types]
+[Label]
+Suffix=:
+[Functions]
 abbrev abs b2x bitand center changestr compare copies countstr c2d c2x datatype date delstr delword digits d2c
 d2x errortext form format insert lastpos left length linein lineout lines max min overlay pos queued random
 reverse right sign sourceline space stream strip substr subword symbol time translate trunc verify word

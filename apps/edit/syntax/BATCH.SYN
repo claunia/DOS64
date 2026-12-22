@@ -31,7 +31,9 @@ LineStart=::
 [String]
 Delimiters="
 [Line]
-Preprocessor=:
+Label=:
+[Label]
+After=goto gosub
 [Region]
 Type=% %
 [Keywords]

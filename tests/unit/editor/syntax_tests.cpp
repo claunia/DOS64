@@ -294,3 +294,26 @@ TEST(EditorSyntax, BasicAsRbasic)
     EXPECT_EQ(colours(b, "x = a EQV b IMP NOT c XOR d"), "w.o.w.ooo.w.ooo.ooo.w.ooo.w");
     ed_syntax_free(b);
 }
+
+// The other definitions' labels and functions.
+TEST(EditorSyntax, ShippedLabelsAndFunctions)
+{
+    auto parse = [](const char *name)
+    {
+        std::string text = read_file(std::filesystem::path(DOS64_EDIT_SYNTAX) / name);
+
+        return ed_syntax_parse(text.data(), text.size());
+    };
+    ed_syntax *batch = parse("BATCH.SYN"), *nasm = parse("NASM.SYN"), *rexx = parse("REXX.SYN");
+
+    ASSERT_NE(batch, nullptr);
+    ASSERT_NE(nasm, nullptr);
+    ASSERT_NE(rexx, nullptr);
+    EXPECT_EQ(colours(batch, ":again"), "llllll");
+    EXPECT_EQ(colours(batch, "GOTO again"), "kkkk.lllll");
+    EXPECT_EQ(colours(nasm, ".next: mov eax, 1"), "llllll.kkk.ttt..n");
+    EXPECT_EQ(colours(rexx, "main: say length(x)"), "lllll.kkk.ffffff.w.");
+    ed_syntax_free(batch);
+    ed_syntax_free(nasm);
+    ed_syntax_free(rexx);
+}

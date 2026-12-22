@@ -29,6 +29,8 @@ Line=;
 Delimiters=" ' `
 [Line]
 Preprocessor=%
+[Label]
+Suffix=:
 [Keywords]
 mov movzx movsx movsxd lea push pop call ret jmp je jne jz jnz ja jae jb jbe jg jge jl jle jc jnc jo jno js
 jns loop cmp test add adc sub sbb mul imul div idiv inc dec neg not and or xor shl shr sal sar rol ror rcl rcr
