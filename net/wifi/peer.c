@@ -261,6 +261,21 @@ bool wifi_device_rate(const dos64_wifi_device *device, dos64_wifi_rate *rate)
     return HAS(device, get_rate) && device->get_rate && device->get_rate(device->context, rate) == 0 && rate->kbps;
 }
 
+/**
+ * The width of the channel the device sends on: the station's, or, which a device may have narrowed by itself, as
+ * IWX.SYS does at 2.4 GHz when the secondary channel is busy (D342), the width of its rate of 802.11n, ac or ax when
+ * @p known.
+ */
+static unsigned link_width(const wifi_sta *s, const dos64_wifi_rate *rate, bool known)
+{
+    if(!known || rate->mcs == DOS64_WIFI_NO_MCS || !rate->kbps) return s->width ? s->width : 20;
+
+    return rate->flags & DOS64_WIFI_RATE_160MHZ  ? 160
+           : rate->flags & DOS64_WIFI_RATE_80MHZ ? 80
+           : rate->flags & DOS64_WIFI_RATE_40MHZ ? 40
+                                                 : 20;
+}
+
 void wifi_peer_state(const dos64_wifi_device *device, const wifi_sta *s, dos64_wifi_state *state)
 {
     dos64_wifi_rate rate;
@@ -281,6 +296,8 @@ void wifi_peer_state(const dos64_wifi_device *device, const wifi_sta *s, dos64_w
                        (rate.flags & DOS64_WIFI_RATE_80MHZ ? DOS64_WIFI_LINK_80MHZ : 0) |
                        (rate.flags & DOS64_WIFI_RATE_VHT ? DOS64_WIFI_LINK_VHT : 0);
         state->nss = rate.nss;
+
+        if(state->width) state->width = (uint16_t)link_width(s, &rate, true);
 
         // An HE rate's MCS is an HE-MCS: told with its streams and guard interval.
         if(rate.flags & DOS64_WIFI_RATE_HE)
@@ -306,8 +323,10 @@ void wifi_peer_log_counts(const dos64_wifi_device *device, const wifi_sta *s)
 
     dos64_wifi_rate rate;
     char            text[48];
+    bool            known = wifi_device_rate(device, &rate);
+    unsigned        width = link_width(s, &rate, known);
 
-    if(wifi_device_rate(device, &rate))
+    if(known)
         base_snprintf(text, sizeof(text), "%u.%u Mbit/s, the device's%s", rate.kbps / 1000, rate.kbps % 1000 / 100,
                       rate.mcs != DOS64_WIFI_NO_MCS ? "" : ", legacy");
     else
@@ -319,19 +338,18 @@ void wifi_peer_log_counts(const dos64_wifi_device *device, const wifi_sta *s)
         klog("wifi",
              "%s: %s%s on %u MHz, rate %s, HE-MCS %u, %u stream%s, %s us GI; A-MSDUs received %llu, Block Ack sessions "
              "declined %llu",
-             device->name, phy, s->qos ? " with QoS" : "", s->width, text, rate.mcs, rate.nss, rate.nss == 1 ? "" : "s",
+             device->name, phy, s->qos ? " with QoS" : "", width, text, rate.mcs, rate.nss, rate.nss == 1 ? "" : "s",
              rate.gi == DOS64_WIFI_HE_GI_3_2   ? "3.2"
              : rate.gi == DOS64_WIFI_HE_GI_1_6 ? "1.6"
                                                : "0.8",
              (unsigned long long)s->amsdu_rx, (unsigned long long)s->addba_declined);
     else if(rate.mcs != DOS64_WIFI_NO_MCS && rate.kbps)
         klog("wifi", "%s: %s%s on %u MHz, rate %s, %sMCS %u%s; A-MSDUs received %llu, Block Ack sessions declined %llu",
-             device->name, phy, s->qos ? " with QoS" : "", s->width, text,
-             rate.flags & DOS64_WIFI_RATE_VHT ? "VHT-" : "", rate.mcs,
-             rate.flags & DOS64_WIFI_RATE_SHORT_GI ? ", short guard interval" : "", (unsigned long long)s->amsdu_rx,
-             (unsigned long long)s->addba_declined);
+             device->name, phy, s->qos ? " with QoS" : "", width, text, rate.flags & DOS64_WIFI_RATE_VHT ? "VHT-" : "",
+             rate.mcs, rate.flags & DOS64_WIFI_RATE_SHORT_GI ? ", short guard interval" : "",
+             (unsigned long long)s->amsdu_rx, (unsigned long long)s->addba_declined);
     else
         klog("wifi", "%s: %s%s on %u MHz, rate %s; A-MSDUs received %llu, Block Ack sessions declined %llu",
-             device->name, phy, s->qos ? " with QoS" : "", s->width, text, (unsigned long long)s->amsdu_rx,
+             device->name, phy, s->qos ? " with QoS" : "", width, text, (unsigned long long)s->amsdu_rx,
              (unsigned long long)s->addba_declined);
 }
