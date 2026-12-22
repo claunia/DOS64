@@ -315,3 +315,99 @@ TEST_F(AhciPort, ReturnsADeviceErrorAtOnceAndRestartsTheEngine)
     // The port takes the next command.
     EXPECT_EQ(ahci_execute(&p, &cmd, &error), BLOCK_OK);
 }
+
+TEST_F(AhciPort, WaitsForASlowCommandWithinItsTimeout)
+{
+    ahci_command cmd = write_command();
+    uint8_t      error;
+
+    m.takes     = 20000;
+    cmd.timeout = 30000;
+
+    EXPECT_EQ(ahci_execute(&p, &cmd, &error), BLOCK_OK);
+    EXPECT_GE(m.now, 20000u);
+    EXPECT_EQ(m.resets, 0);
+    EXPECT_TRUE(log_lines.empty());
+}
+
+TEST_F(AhciPort, ResetsThePortAndTriesAgainAfterATimeout)
+{
+    ahci_command cmd = write_command();
+    uint8_t      error;
+
+    m.stuck = 1;
+
+    EXPECT_EQ(ahci_execute(&p, &cmd, &error), BLOCK_OK);
+    EXPECT_GE(m.now, 5000u);
+    EXPECT_EQ(m.resets, 1);
+    ASSERT_EQ(m.issued.size(), 2u);
+    EXPECT_EQ(m.issued[1], 0x35);
+    EXPECT_TRUE(m.cmd & CMD_ST);
+    EXPECT_EQ(m.sctl & 0xF, 0u);
+    EXPECT_TRUE(logged("port 0: command 35 timed out after 5000 ms, try 1 of 3"));
+    EXPECT_TRUE(logged("port 0: resetting the port"));
+    EXPECT_TRUE(logged("port 0: reset, the device is ready"));
+    EXPECT_TRUE(logged("port 0: trying command 35 again"));
+    EXPECT_TRUE(logged("port 0: command 35 done on try 2 of 3"));
+}
+
+TEST_F(AhciPort, GivesUpAfterThreeTries)
+{
+    ahci_command cmd = write_command();
+    uint8_t      error;
+
+    m.stuck = 100;
+
+    EXPECT_EQ(ahci_execute(&p, &cmd, &error), BLOCK_TIMEOUT);
+    EXPECT_EQ(m.issued.size(), 3u);
+    EXPECT_EQ(m.resets, 3);
+    EXPECT_GE(m.now, 15000u);
+    EXPECT_TRUE(logged("try 3 of 3"));
+    EXPECT_TRUE(logged("port 0: command 35 failed 3 times, giving up"));
+
+    // The port was reset after the last try too, so it takes the next command.
+    m.stuck = 0;
+    EXPECT_EQ(ahci_execute(&p, &cmd, &error), BLOCK_OK);
+}
+
+TEST_F(AhciPort, TriesAgainAfterAnInterfaceError)
+{
+    ahci_command cmd = write_command();
+    uint8_t      error;
+
+    m.interface_once = true;
+
+    EXPECT_EQ(ahci_execute(&p, &cmd, &error), BLOCK_OK);
+    EXPECT_EQ(m.issued.size(), 2u);
+    EXPECT_EQ(m.resets, 1);
+    EXPECT_TRUE(logged("interface error"));
+}
+
+TEST_F(AhciPort, TriesAPassedThroughCommandOnce)
+{
+    ahci_command cmd = write_command();
+    uint8_t      error;
+
+    cmd.once = true;
+    m.stuck  = 1;
+
+    EXPECT_EQ(ahci_execute(&p, &cmd, &error), BLOCK_TIMEOUT);
+    EXPECT_EQ(m.issued.size(), 1u);
+    EXPECT_EQ(m.resets, 1);
+    EXPECT_TRUE(logged("try 1 of 1"));
+
+    EXPECT_EQ(ahci_execute(&p, &cmd, &error), BLOCK_OK);
+}
+
+TEST_F(AhciPort, ResetsADeviceStillBusyBeforeTheCommand)
+{
+    ahci_command cmd = write_command();
+    uint8_t      error;
+
+    m.tfd = 0xD0;  // Busy with something that never ends
+
+    EXPECT_EQ(ahci_execute(&p, &cmd, &error), BLOCK_OK);
+    EXPECT_EQ(m.resets, 1);
+    EXPECT_EQ(m.issued.size(), 1u);
+    EXPECT_TRUE(logged("port 0: busy for 5000 ms before command 35, try 1 of 3"));
+}

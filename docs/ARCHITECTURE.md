@@ -7956,7 +7956,7 @@ Shift+F5 then start the chained program, as QBasic's did. A chained program with
 as Start shows one. The IDE shows statements of the program the machine runs through `rbi_program()`: errors, the
 current statement, breakpoints, Set Next Statement and the Immediate window.
 
-### D341: AHCI commands wait 30 seconds, by the HPET
+### D341: AHCI commands wait 30 seconds, by the HPET, and a timeout resets the port and tries again
 
 2026-12-22. A write of 1929 sectors failed with "Not ready writing drive C" while another agent compiled programs on
 DOS64 in QEMU without acceleration, on a busy host: the port gave each command 5 seconds, counted in timer ticks, and
@@ -7971,6 +7971,26 @@ collecting its garbage, a USB-SATA bridge. A slow disk must not make DOS fail a 
   virtual CPU is not run, so a count of ticks makes a timeout longer than asked. Without an HPET the ticks are counted:
   they lose time but never gain it, so the wait is then longer, never shorter.
 
+- **What a timeout does.** The command is not left in the slot: the port is reset with a COMRESET (AHCI 1.3.1 10.4.2:
+  the command engine stopped, PxSCTL.DET held at 1 for a millisecond, the link waited for up to a second and the
+  device's BSY for up to 10 seconds, PxSERR cleared, the engine started again), and the command is tried again, up to
+  three tries in all, each with its whole timeout, before the error goes up to DOS. The same is done when the link or
+  the controller fails a command (interface, host bus or overflow errors, a PhyRdy change) and when the device is
+  still busy before a command is issued. A command the device ends with an error goes up at once, after the command
+  engine's restart (6.2.2.1), as before: the device answered, and DOS's critical error handler offers Retry. A SCSI
+  command passed through to a CD drive is tried once, and the port reset all the same, since its caller knows whether
+  it may be repeated. Each step is in the kernel's log: the timeout with its try, the reset, the device ready, the
+  next try, the try that worked or the giving up. Linux's libata does the same in outline (a timeout ends in its error
+  handler, a hard reset and up to five tries); its code was not used, only what it does.
+- **Tested.** `ahci_port.c` holds the port's command engine, which reaches the hardware through hooks, so
+  `tests/unit/ahci` runs it against a model of a port: a command slower than its timeout, one stuck once (reset and
+  done on the second try), one stuck for good (three tries, then `BLOCK_TIMEOUT`, and the port still usable), an
+  interface error, a device busy before the command, a device error not tried again, and a passed-through command
+  tried once.
+
 Reproduced in LEMU: QEMU's write throttle (`block_set_io_throttle`, 15000 bytes a second) on the AHCI disk made a
 `COPY` of a 1 MiB file fail after 5 seconds with the kernel's "command 35 timed out" and DOS's "Not ready writing
-drive C".
+drive C". With 30 seconds by the HPET the same copies ended well, the writes taking 7.5 seconds each on average. At
+2500 bytes a second a write timed out after 30 seconds, the port was reset and the second try ended it; at 1000
+bytes a second all three tries timed out, DOS asked Abort, Retry, Ignore, Fail, and Retry, with the throttle lifted,
+finished the copies on the same port. Every copy compared equal to its source, and `fsck.fat` found the disk clean.

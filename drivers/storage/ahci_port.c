@@ -66,16 +66,96 @@ bool ahci_wait(volatile uint8_t *registers, uint32_t reg, uint32_t mask, uint32_
 
 uint32_t ahci_transferred(const ahci_port *p) { return ((const command_header *)p->memory)->transferred; }
 
-block_status ahci_execute(ahci_port *p, const ahci_command *cmd, uint8_t *error)
+/** How a try at a command ended. */
+typedef enum
+{
+    ENDED,         ///< The command ended well.
+    DEVICE_ERROR,  ///< The device ended it with an error: it answered, so the command is not tried again.
+    LINK_ERROR,    ///< The controller or the link failed: interface, host bus or overflow errors.
+    STILL_BUSY,    ///< The device stayed busy with something before: the command could not be issued.
+    TIMED_OUT,     ///< The command did not end in time.
+} outcome;
+
+/** Waits @p milliseconds, at least, halting until each interrupt. */
+static void delay(uint32_t milliseconds)
+{
+    uint64_t until = ahci_milliseconds() + milliseconds + 1;
+
+    while(ahci_milliseconds() < until) ahci_halt();
+}
+
+/** Restarts the port's command engine after an error, so that the next command can run (AHCI 1.3.1 6.2.2.1). */
+static bool restart_engine(ahci_port *p)
+{
+    port_write(p, PORT_CMD, port_read(p, PORT_CMD) & ~CMD_ST);
+
+    if(!ahci_wait(p->registers, PORT_CMD, CMD_CR, 0, 500)) return false;
+
+    port_write(p, PORT_SERR, 0xFFFFFFFF);
+    port_write(p, PORT_IS, 0xFFFFFFFF);
+    p->pending = 0;
+    port_write(p, PORT_CMD, port_read(p, PORT_CMD) | CMD_ST);
+
+    return true;
+}
+
+/**
+ * Resets the port and its device with a COMRESET (AHCI 1.3.1 10.4.2), which ends whatever the device was doing, then
+ * waits for the link and for the device to be ready, and starts the command engine again.
+ */
+static bool reset_port(ahci_port *p)
+{
+    klog("ahci", "port %u: resetting the port", p->number);
+
+    port_write(p, PORT_CMD, port_read(p, PORT_CMD) & ~CMD_ST);
+
+    if(!ahci_wait(p->registers, PORT_CMD, CMD_CR, 0, 500))
+        klog("ahci", "port %u: the command engine does not stop, resetting anyway", p->number);
+
+    // DET 1 sends COMRESET for as long as it stays, at least a millisecond.
+    uint32_t control = port_read(p, PORT_SCTL) & ~0xFU;
+
+    port_write(p, PORT_SCTL, control | 1);
+    delay(1);
+    port_write(p, PORT_SCTL, control);
+
+    if(!ahci_wait(p->registers, PORT_SSTS, 0xF, 3, 1000))
+    {
+        klog("ahci", "port %u: no link after the reset", p->number);
+        return false;
+    }
+
+    // Until the error register's exchanged bit is cleared, no FIS is taken, and the device's first one says it is
+    // ready.
+    port_write(p, PORT_SERR, 0xFFFFFFFF);
+
+    if(!ahci_wait(p->registers, PORT_TFD, TFD_BSY | TFD_DRQ, 0, 10000))
+    {
+        klog("ahci", "port %u: the device is still busy 10 s after the reset", p->number);
+        return false;
+    }
+
+    port_write(p, PORT_SERR, 0xFFFFFFFF);
+    port_write(p, PORT_IS, 0xFFFFFFFF);
+    p->pending = 0;
+    port_write(p, PORT_CMD, port_read(p, PORT_CMD) | CMD_ST);
+    klog("ahci", "port %u: reset, the device is ready", p->number);
+
+    return true;
+}
+
+/** Issues the command in slot 0 once and waits for it to end. */
+static outcome try_command(ahci_port *p, const ahci_command *cmd, uint8_t *error, uint32_t *status)
 {
     command_header *h     = (command_header *)p->memory;
     uint8_t        *table = p->memory + 2048;
     uint8_t        *fis   = table;
     prd            *entry = (prd *)(table + 0x80);
 
-    *error = 0;
+    *error  = 0;
+    *status = 0;
 
-    if(!ahci_wait(p->registers, PORT_TFD, TFD_BSY | TFD_DRQ, 0, cmd->timeout)) return BLOCK_TIMEOUT;
+    if(!ahci_wait(p->registers, PORT_TFD, TFD_BSY | TFD_DRQ, 0, cmd->timeout)) return STILL_BUSY;
 
     base_memset(table, 0, 0x80 + sizeof(prd));
 
@@ -119,12 +199,7 @@ block_status ahci_execute(ahci_port *p, const ahci_command *cmd, uint8_t *error)
         // error bit is no sign of one until the command ends: it still holds the last command's status before that.
         if((port_read(p, PORT_IS) | p->pending) & IS_ERRORS) break;
         if(!(port_read(p, PORT_CI) & 1)) break;
-
-        if(ahci_milliseconds() >= until)
-        {
-            klog("ahci", "port %u: command %02x timed out", p->number, cmd->command);
-            return BLOCK_TIMEOUT;
-        }
+        if(ahci_milliseconds() >= until) return TIMED_OUT;
 
         // Without an interrupt, a command that ends within microseconds would wait for the next tick, a millisecond
         // for each 64 KiB: look again for a while first.
@@ -146,19 +221,57 @@ block_status ahci_execute(ahci_port *p, const ahci_command *cmd, uint8_t *error)
 
     uint32_t tfd = port_read(p, PORT_TFD);
 
-    if(((port_read(p, PORT_IS) | p->pending) & IS_ERRORS) || (tfd & TFD_ERR))
+    *status = (port_read(p, PORT_IS) | p->pending) & IS_ERRORS;
+    *error  = (uint8_t)(tfd >> 8);
+
+    if(*status & ~IS_TFES) return LINK_ERROR;
+    if(*status || (tfd & TFD_ERR)) return DEVICE_ERROR;
+
+    *error = 0;
+    return ENDED;
+}
+
+block_status ahci_execute(ahci_port *p, const ahci_command *cmd, uint8_t *error)
+{
+    uint32_t tries = cmd->once ? 1 : AHCI_TRIES;
+
+    for(uint32_t attempt = 1;; attempt++)
     {
-        *error = (uint8_t)(tfd >> 8);
+        uint32_t status;
+        outcome  result = try_command(p, cmd, error, &status);
 
-        // Restart the port's command engine so the next command can run.
-        port_write(p, PORT_CMD, port_read(p, PORT_CMD) & ~CMD_ST);
-        ahci_wait(p->registers, PORT_CMD, CMD_CR, 0, 500);
-        port_write(p, PORT_SERR, 0xFFFFFFFF);
-        port_write(p, PORT_IS, 0xFFFFFFFF);
-        port_write(p, PORT_CMD, port_read(p, PORT_CMD) | CMD_ST);
+        switch(result)
+        {
+            case ENDED:
+                if(attempt > 1)
+                    klog("ahci", "port %u: command %02x done on try %u of %u", p->number, cmd->command, attempt, tries);
+                return BLOCK_OK;
+            case DEVICE_ERROR:
+                if(!restart_engine(p)) reset_port(p);
+                return BLOCK_ERROR;
+            case LINK_ERROR:
+                klog("ahci", "port %u: command %02x failed on try %u of %u: interface error, status %08x, error %08x",
+                     p->number, cmd->command, attempt, tries, status, port_read(p, PORT_SERR));
+                break;
+            case STILL_BUSY:
+                klog("ahci", "port %u: busy for %u ms before command %02x, try %u of %u", p->number, cmd->timeout,
+                     cmd->command, attempt, tries);
+                break;
+            case TIMED_OUT:
+                klog("ahci", "port %u: command %02x timed out after %u ms, try %u of %u", p->number, cmd->command,
+                     cmd->timeout, attempt, tries);
+                break;
+        }
 
-        return BLOCK_ERROR;
+        // The command, or the device, is stuck: a COMRESET ends it, and the command is tried again.
+        reset_port(p);
+
+        if(attempt == tries)
+        {
+            klog("ahci", "port %u: command %02x failed %u times, giving up", p->number, cmd->command, tries);
+            return result == LINK_ERROR ? BLOCK_ERROR : BLOCK_TIMEOUT;
+        }
+
+        klog("ahci", "port %u: trying command %02x again", p->number, cmd->command);
     }
-
-    return BLOCK_OK;
 }

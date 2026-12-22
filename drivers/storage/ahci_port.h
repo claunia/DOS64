@@ -62,6 +62,8 @@
 #define TFD_DRQ 0x08
 #define TFD_BSY 0x80
 
+#define AHCI_TRIES 3  ///< Tries at a command that times out or fails on the link, each after a port reset.
+
 struct controller;
 
 /** A port with a device on it. */
@@ -93,14 +95,16 @@ typedef struct
     const uint8_t *packet;  ///< 12-byte ATAPI command, or NULL.
     uint32_t       bytes;   ///< Data to move through the bounce buffer.
     bool           write;
-    uint32_t       timeout;  ///< Milliseconds.
+    uint32_t       timeout;  ///< Milliseconds for each try.
+    bool           once;     ///< Tried once, as a SCSI command passed through is, which its caller may try again.
 } ahci_command;
 
 /** Waits until (register & mask) == value, or @p milliseconds pass. */
 bool ahci_wait(volatile uint8_t *registers, uint32_t reg, uint32_t mask, uint32_t value, uint32_t milliseconds);
 
 /**
- * Runs a command in slot 0 and waits for it.
+ * Runs a command in slot 0 and waits for it. A command that times out, or that the link or the controller fails, ends
+ * with a port reset and is tried again, up to AHCI_TRIES times; one the device ends with an error is not.
  * @return BLOCK_OK, BLOCK_TIMEOUT, or BLOCK_ERROR with the task file error register in @p error.
  */
 block_status ahci_execute(ahci_port *p, const ahci_command *cmd, uint8_t *error);

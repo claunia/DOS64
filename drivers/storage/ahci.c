@@ -456,7 +456,8 @@ static block_status cd_scsi(block_device *device, block_scsi_request *request)
                       .packet   = cdb,
                       .bytes    = bytes,
                       .write    = request->direction == BLOCK_SCSI_OUT,
-                      .timeout  = request->timeout ? request->timeout : TIMEOUT_CD};
+                      .timeout  = request->timeout ? request->timeout : TIMEOUT_CD,
+                      .once     = true};
 
     request->transferred = 0;
     request->status      = 0;
