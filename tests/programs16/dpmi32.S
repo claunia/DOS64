@@ -20,12 +20,12 @@
  * @file dpmi32.S
  * @brief A 32-bit DPMI client that uses INT 31h's DPMI 0.9 services as extenders do: descriptors made 32-bit, a far
  * jump into 32-bit code, extended memory, a real-mode interrupt simulated, an interrupt hooked and one chained to the
- * host's default, an exception handled, DOS memory, a real-mode callback, the timer's interrupts; exits with code 42
- * when every check passed.
+ * host's default, an exception handled, DOS memory, a real-mode callback, the timer's interrupts, CR0 read and
+ * written as Windows lets a client use it; exits with code 42 when every check passed.
  *
  * Exit codes: 42 passed; 1 no host; 2 no switch; 4 descriptors; 5 extended memory; 6 simulated interrupt; 7 hooked
  * interrupt; 8 chained interrupt; 9 exception handler; 10 DOS memory; 11 real-mode callback; 12 hardware interrupts;
- * 13 video memory.
+ * 13 video memory; 14 CR0.
  */
 
     .code16
@@ -321,6 +321,19 @@ protected32:
     xor %ax, %ax
     mov %ax, %gs
 
+    // CR0, read and written as Windows lets a client use it, through another register than EAX: protection on, no
+    // emulation; setting EM changes nothing.
+    mov %cr0, %ecx
+    test $1, %ecx
+    jz bad_cr0
+    test $4, %ecx
+    jnz bad_cr0
+    or $4, %ecx
+    mov %ecx, %cr0
+    mov %cr0, %edx
+    test $4, %edx
+    jnz bad_cr0
+
     mov $passed, %edx
     mov $0x0900, %ax
     int $0x21
@@ -400,6 +413,9 @@ bad_interrupts:
     int $0x21
 bad_video:
     mov $0x4C0D, %ax
+    int $0x21
+bad_cr0:
+    mov $0x4C0E, %ax
     int $0x21
 
     .data

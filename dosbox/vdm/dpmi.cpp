@@ -108,6 +108,10 @@ constexpr uint32_t vga_start = 0xA0000, vga_end = 0xC0000;
 constexpr uint32_t lfb_start = PciMemoryBase, lfb_end = shared_linear;
 constexpr size_t   shared_name = 128;  ///< The longest shared memory block name, its NUL included.
 
+/// CR0 as a client reads it: paging and protection on, a coprocessor that reports its errors natively (MP, ET, NE),
+/// not emulated (EM clear), and no task switched (TS clear), as INT 31h AX=0E00h says.
+constexpr uint32_t client_cr0 = 0x80010033;
+
 constexpr unsigned vector_breakpoint = 3;
 constexpr unsigned vector_gp         = 13;
 
@@ -2111,6 +2115,19 @@ bool privileged_instruction()
         case 0xF4:  // HLT: wait for an interrupt.
             idle();
             break;
+        case 0x0F:  // MOV r32,CR0 and MOV CR0,r32, as Windows lets clients use them: Borland's 32RTM reads CR0 to
+                    // find the coprocessor, then writes its MP, EM and ET bits back. The write changes nothing, as the
+                    // coprocessor stays native, as with INT 31h AX=0E01h.
+        {
+            if((code[1] != 0x20 && code[1] != 0x22) || (code[2] & 0xF8) != 0xC0) return false;
+
+            uint32_t *const registers[] = {&c.eax, &c.ecx, &c.edx, &c.ebx, &c.esp, &c.ebp, &c.esi, &c.edi};
+
+            if(code[1] == 0x20) *registers[code[2] & 7] = client_cr0;
+
+            size += 2;
+            break;
+        }
         case 0xE4:  // IN AL,imm8
             c.eax = (c.eax & ~0xFFu) | IO_ReadB(code[1]);
             size++;
