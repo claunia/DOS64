@@ -91,6 +91,138 @@ uint32_t rbe_header(const rbf_proc *proc)
     return UINT32_MAX;
 }
 
+/* ---- The journal (D340) ----------------------------------------------------------------------------------------- */
+
+void rbe_journal_clear(rbe_journal *j)
+{
+    for(uint32_t i = 0; i < j->n; i++) free(j->changes[i].text);
+
+    j->n    = 0;
+    j->lost = false;
+}
+
+void rbe_journal_free(rbe_journal *j)
+{
+    rbe_journal_clear(j);
+    free(j->changes);
+    memset(j, 0, sizeof(*j));
+}
+
+/** Notes a change in the document's journal, if it has one: @p old is the line as it was, for its text. */
+static void note(rbe_doc *d, uint8_t kind, rbf_proc *proc, uint32_t index, const rbf_line *old)
+{
+    rbe_journal *j = d->journal;
+
+    if(!j || j->lost) return;
+
+    if(j->n == j->cap)
+    {
+        uint32_t    cap     = j->cap ? j->cap * 2 : 16;
+        rbe_change *changes = realloc(j->changes, cap * sizeof(*changes));
+
+        if(!changes)
+        {
+            j->lost = true;
+            return;
+        }
+
+        j->changes = changes;
+        j->cap     = cap;
+    }
+
+    char *text = old ? rbf_line_list_alloc(old, d->prog->names) : NULL;
+
+    if(old && !text)
+    {
+        j->lost = true;
+        return;
+    }
+
+    j->changes[j->n++] = (rbe_change){kind, proc, index, text};
+}
+
+/** Takes the last note back when the change it noted failed. */
+static void unnote(rbe_doc *d)
+{
+    if(d->journal && !d->journal->lost && d->journal->n) free(d->journal->changes[--d->journal->n].text);
+}
+
+static rbf_line *ins(rbe_view *v, rbf_proc *proc, uint32_t index, const char *text, size_t len)
+{
+    rbf_line *line = rbf_program_insert_line(v->doc->prog, proc, index, text, len);
+
+    if(line) note(v->doc, RBE_CHANGE_INSERT, proc, index, NULL);
+
+    return line;
+}
+
+rbf_line *rbe_doc_replace_line(rbe_doc *doc, rbf_proc *proc, uint32_t index, const char *text, size_t len)
+{
+    note(doc, RBE_CHANGE_REPLACE, proc, index, index < proc->nlines ? proc->lines[index] : NULL);
+
+    rbf_line *line = rbf_program_replace_line(doc->prog, proc, index, text, len);
+
+    if(!line) unnote(doc);
+
+    return line;
+}
+
+static rbf_line *rep(rbe_view *v, rbf_proc *proc, uint32_t index, const char *text, size_t len)
+{ return rbe_doc_replace_line(v->doc, proc, index, text, len); }
+
+static void del(rbe_view *v, rbf_proc *proc, uint32_t index)
+{
+    if(index >= proc->nlines) return;
+
+    note(v->doc, RBE_CHANGE_DELETE, proc, index, proc->lines[index]);
+    rbf_program_delete_line(proc, index);
+}
+
+static rbf_proc *add_proc(rbe_view *v, rbf_keyword kind, uint32_t name)
+{
+    rbf_proc *proc = rbf_program_add_proc(v->doc->prog, kind, name);
+
+    if(proc) note(v->doc, RBE_CHANGE_PROC, proc, 0, NULL);
+
+    return proc;
+}
+
+bool rbe_journal_undo(rbe_doc *doc)
+{
+    rbe_journal *j = doc->journal;
+
+    if(!j) return false;
+
+    bool ok = !j->lost;
+
+    for(uint32_t i = j->n; ok && i-- > 0;)
+    {
+        const rbe_change *c    = &j->changes[i];
+        const char       *text = c->text ? c->text : "";
+
+        switch(c->kind)
+        {
+            case RBE_CHANGE_INSERT:
+                if(c->index < c->proc->nlines) rbf_program_delete_line(c->proc, c->index);
+                break;
+            case RBE_CHANGE_REPLACE:
+                ok = c->index < c->proc->nlines &&
+                     rbf_program_replace_line(doc->prog, c->proc, c->index, text, strlen(text)) != NULL;
+                break;
+            case RBE_CHANGE_DELETE:
+                ok = rbf_program_insert_line(doc->prog, c->proc, c->index, text, strlen(text)) != NULL;
+                break;
+            default:
+                rbf_program_remove_proc(doc->prog, c->proc);
+                break;
+        }
+    }
+
+    rbe_journal_clear(j);
+    doc->generation++;
+    return ok;
+}
+
 static void changed(rbe_view *v)
 {
     v->doc->modified = true;
@@ -155,15 +287,15 @@ static rbe_result make_proc(rbe_view *v, uint32_t index, const rbf_node *head)
     }
 
     bool      sub  = head->kind == RBF_N_S_SUB;
-    rbf_proc *proc = rbf_program_add_proc(prog, sub ? RBF_KW_SUB : RBF_KW_FUNCTION, head->name);
+    rbf_proc *proc = add_proc(v, sub ? RBF_KW_SUB : RBF_KW_FUNCTION, head->name);
     char      text[RBE_LINE_MAX * 2 + 2];
     size_t    n = rbf_line_list(v->proc->lines[index], prog->names, text, sizeof(text));
 
-    if(!proc || !rbf_program_insert_line(prog, proc, 0, text, n) || !rbf_program_insert_line(prog, proc, 1, "", 0) ||
-       !rbf_program_insert_line(prog, proc, 2, sub ? "END SUB" : "END FUNCTION", sub ? 7 : 12))
+    if(!proc || !ins(v, proc, 0, text, n) || !ins(v, proc, 1, "", 0) ||
+       !ins(v, proc, 2, sub ? "END SUB" : "END FUNCTION", sub ? 7 : 12))
         return result(RBE_NO_MEMORY);
 
-    rbf_program_delete_line(v->proc, index);
+    del(v, v->proc, index);
     v->loaded = false;
     r.proc    = proc;
     return r;
@@ -173,10 +305,9 @@ rbe_result rbe_commit(rbe_view *v)
 {
     if(!v->loaded || !v->changed) return result(RBE_OK);
 
-    rbf_program *prog   = v->doc->prog;
-    uint32_t     index  = v->cursor.line;
-    uint32_t     header = rbe_header(v->proc);
-    bool         past   = index >= v->proc->nlines;
+    uint32_t index  = v->cursor.line;
+    uint32_t header = rbe_header(v->proc);
+    bool     past   = index >= v->proc->nlines;
 
     // Blanks typed after the last character are not kept, as QBasic keeps none.
     while(v->len && v->text[v->len - 1] == ' ') v->text[--v->len] = '\0';
@@ -186,8 +317,7 @@ rbe_result rbe_commit(rbe_view *v)
     // The empty line after the program's last stays empty.
     if(past && !v->len) return result(RBE_OK);
 
-    rbf_line *line = past ? rbf_program_insert_line(prog, v->proc, index, v->text, v->len)
-                          : rbf_program_replace_line(prog, v->proc, index, v->text, v->len);
+    rbf_line *line = past ? ins(v, v->proc, index, v->text, v->len) : rep(v, v->proc, index, v->text, v->len);
 
     if(!line) return result(RBE_NO_MEMORY);
 
@@ -298,7 +428,7 @@ static void join(rbe_view *v, uint32_t line, uint32_t col, const char *first, si
 
     if(line + 1 < v->proc->nlines)
     {
-        rbf_program_delete_line(v->proc, line + 1);
+        del(v, v->proc, line + 1);
         changed(v);
     }
 
@@ -341,7 +471,7 @@ void rbe_backspace(rbe_view *v)
 
     if(v->cursor.line < v->proc->nlines)
     {
-        rbf_program_delete_line(v->proc, v->cursor.line);
+        del(v, v->proc, v->cursor.line);
         changed(v);
     }
 
@@ -505,8 +635,7 @@ rbe_result rbe_enter(rbe_view *v)
     if(r.status == RBE_ERROR)
     {
         // The line is kept whole, as typed, and the cursor goes to its error.
-        if(right_len && !rbf_program_replace_line(v->doc->prog, v->proc, line, whole, whole_len))
-            return result(RBE_NO_MEMORY);
+        if(right_len && !rep(v, v->proc, line, whole, whole_len)) return result(RBE_NO_MEMORY);
 
         set_text(v, whole, whole_len);
         v->changed    = false;
@@ -516,12 +645,10 @@ rbe_result rbe_enter(rbe_view *v)
 
     if(r.status != RBE_OK) return r;
 
-    rbf_program *prog = v->doc->prog;
-
     // An Enter on the empty last line makes a blank line of it.
     if(past && line >= v->proc->nlines)
     {
-        if(!rbf_program_insert_line(prog, v->proc, line, "", 0)) return result(RBE_NO_MEMORY);
+        if(!ins(v, v->proc, line, "", 0)) return result(RBE_NO_MEMORY);
 
         changed(v);
     }
@@ -538,7 +665,7 @@ rbe_result rbe_enter(rbe_view *v)
             n += indent;
         }
 
-        if(!rbf_program_insert_line(prog, v->proc, line + 1, text, n)) return result(RBE_NO_MEMORY);
+        if(!ins(v, v->proc, line + 1, text, n)) return result(RBE_NO_MEMORY);
 
         changed(v);
     }
@@ -558,7 +685,7 @@ rbe_result rbe_insert_line(rbe_view *v)
 
     if(v->cursor.line > v->proc->nlines) v->cursor.line = v->proc->nlines;
 
-    if(!rbf_program_insert_line(v->doc->prog, v->proc, v->cursor.line, "", 0)) return result(RBE_NO_MEMORY);
+    if(!ins(v, v->proc, v->cursor.line, "", 0)) return result(RBE_NO_MEMORY);
 
     changed(v);
     v->loaded     = false;
@@ -743,7 +870,7 @@ void rbe_clear(rbe_view *v)
     }
 
     for(uint32_t l = to.line + 1; l-- > from.line;)
-        if(l < v->proc->nlines) rbf_program_delete_line(v->proc, l);
+        if(l < v->proc->nlines) del(v, v->proc, l);
 
     changed(v);
     v->loaded      = false;
@@ -781,7 +908,7 @@ rbe_result rbe_paste(rbe_view *v, const char *text, size_t len)
 
         if(n > RBE_LINE_MAX) n = RBE_LINE_MAX;
 
-        rbf_line *line = rbf_program_insert_line(v->doc->prog, v->proc, at++, text, n);
+        rbf_line *line = ins(v, v->proc, at++, text, n);
 
         if(!line) return result(RBE_NO_MEMORY);
 
@@ -822,7 +949,7 @@ char *rbe_delete_line(rbe_view *v, size_t *len)
 
     if(v->cursor.line < v->proc->nlines)
     {
-        rbf_program_delete_line(v->proc, v->cursor.line);
+        del(v, v->proc, v->cursor.line);
         changed(v);
     }
 

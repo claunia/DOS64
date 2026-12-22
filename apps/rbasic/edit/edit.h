@@ -50,13 +50,56 @@ extern "C"
         uint32_t line, col;
     } rbe_pos;
 
+    /** A change an edit made to a program's lines, which a journal keeps to take it back. */
+    typedef struct
+    {
+        uint8_t   kind;   ///< RBE_CHANGE_*
+        rbf_proc *proc;   ///< The procedure changed, or made
+        uint32_t  index;  ///< The line
+        char     *text;   ///< The line as it was, from malloc(), for a line replaced or deleted
+    } rbe_change;
+
+    enum
+    {
+        RBE_CHANGE_INSERT,   ///< A line was put at index
+        RBE_CHANGE_REPLACE,  ///< The line at index was text
+        RBE_CHANGE_DELETE,   ///< The line text was at index
+        RBE_CHANGE_PROC,     ///< The procedure was made
+    };
+
+    /**
+     * The changes made to a program since it was last cleared, newest last, so that an edit a stopped program cannot
+     * go on after can be taken back when the user cancels it (D340).
+     */
+    typedef struct
+    {
+        rbe_change *changes;
+        uint32_t    n, cap;
+        bool        lost;  ///< A change could not be noted: the journal cannot take them back.
+    } rbe_journal;
+
+    /** Forgets the changes noted. */
+    void rbe_journal_clear(rbe_journal *j);
+    void rbe_journal_free(rbe_journal *j);
+
     /** A program being edited: what every view of it shares. */
     typedef struct
     {
         rbf_program *prog;
         bool         modified;    ///< Changed since it was loaded or saved.
         uint32_t     generation;  ///< Counts the changes, so that a run knows the program changed since it started.
+        rbe_journal *journal;     ///< Where the changes are noted, or NULL.
     } rbe_doc;
+
+    /**
+     * Takes back the changes the document's journal noted, newest first, and clears it: the lines are as they were
+     * (new objects in place of the lines taken back), a procedure made goes. False when the journal lost a change or
+     * memory ran out; the changes taken back by then stay taken back.
+     */
+    bool rbe_journal_undo(rbe_doc *doc);
+
+    /** Puts a line in place of line @p index of @p proc as rbf_program_replace_line() does, noted in the journal. */
+    rbf_line *rbe_doc_replace_line(rbe_doc *doc, rbf_proc *proc, uint32_t index, const char *text, size_t len);
 
     /** What committing a line, or an edit that commits one, did. */
     typedef enum
