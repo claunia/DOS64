@@ -7582,3 +7582,39 @@ compiler's users never had to do. GCC solves it with its runtime library excepti
 GCC and may not be changed; LLVM's exception is written for the same case (runtime code embedded in a compiled
 program needs no notice and no license of the program's), is the one the SDK's runtime already uses, and needs no
 text of DOS64's own. The user chose it. Every file changed is the project's own, written for DOS64.
+
+### D332: RBASIC's interpreter joined to the model of the PC, and made fast
+
+2026-12-22. The hardware's statements and functions now run in the interpreter on the model of D327.
+
+**Lowering.** `PEEK`, `POKE`, `DEF SEG`, `INP`, `OUT`, `WAIT`, `BLOAD`, `BSAVE`, `STICK`, `STRIG` and `PEN` are runtime
+functions of the IR whose offsets, ports, values and segments are LONGs, so that the model gives QBasic's Overflow
+beyond -32768 to 65535. `VARPTR` and `VARSEG` take two references: the variable, record or array that holds what they
+name, which the checker notes as it lowers any variable (`rbc_ctx`'s `holder`), then the variable, element or record's
+element; the machine gives the model the holder's whole storage as one block (an array's elements, a record's bytes,
+a string's descriptor) and the offset of the value in it, so that an element's `VARPTR` is its place in its array's
+segment, as in QBasic. `CALL ABSOLUTE` is QBasic's when the program has no procedure named `ABSOLUTE`: each argument
+is such a pair, a variable by reference or an expression (a variable in parentheses too) in a temporary of its own
+type, then the offset. `VARPTR`, `VARSEG` and `SADD` are INTEGERs, as measured (QBasic's `SADD(t$) + 32767` overflows):
+an offset from 8000h on is negative. `VARPTR$` gives QBasic's type byte and `VARPTR`, and `DRAW`'s and `PLAY`'s `X` and
+`=` find the variable by that offset.
+
+**The machine.** It makes the model with its console and its string space, whose origin is 2000h of DGROUP (D326). A
+block leaves the model when its storage goes: an array's at `ERASE`, `REDIM` and its frame's end, a frame's variables
+at its return, by the range of addresses, which also takes the blocks `VARPTR$` made of single elements. After each
+drawing statement (`CLS`, `PSET`, `LINE`, `CIRCLE`, `PAINT`, `VIEW`, `GET`, `PUT`, `DRAW`, `PCOPY`) it calls
+`rbhw_graphics_used`; at the marks where `ON STRIG` is on it calls `rbhw_poll` and takes the model's events as well as
+the host's. Ctrl+Break in `WAIT` or in `CALL ABSOLUTE`'s code stops the program at the next mark. `rbi_host` grows by
+the model's `rbhw_env`: its clock, the keyboard's shift flags and last scan code, Ctrl+Break, the joystick, the mouse
+and the speaker; the machine puts its own keyboard in front (the model's `key_peek` sees the keys the machine keeps,
+its `flush_keys` empties them) and the sound's output is the speaker when the host gives none. `rbi_hw()` gives the
+model to whoever shows the screen.
+
+**Measured on QBasic 1.1** in MS-DOS 6.22 on QEMU with CuteMouse, the programs of the suite `HWPEEK` (the BIOS's data,
+B800h and A000h, the keyboard's flags written), `HWVAR` (`VARPTR`, `VARSEG` and `SADD` with `POKE` into INTEGERs,
+LONGs, SINGLEs, DOUBLEs, strings, arrays and records, a string's length shortened by `POKE`), `HWBLOAD` (an array and
+the text screen saved and loaded, the file's header), `HWOUT` (the DAC and the VGA's registers through `OUT` and `INP`
+in SCREEN 13, 12 and 0) and `HWCALL` (a routine's arguments, by reference, in parentheses and an array's element, and
+INT 33h's reset, position and move with a mouse of two buttons). QEMU's VGA reads its PEL mask, 3C6h, as 0, where a
+VGA reads the mask, FFh, which the model gives; the suite leaves it out. QBasic itself reports "String space corrupt"
+when it leaves after a program shortened a string by `POKE`, which RBASIC does not.

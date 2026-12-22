@@ -262,6 +262,77 @@ static void kb_sleep(void *ctx, long ms)
     if(k->sleep) k->sleep(k->ctx, ms);
 }
 
+/* ---- The hardware's callbacks: the host's, and the machine's keyboard -------------------------------------------- */
+
+static bool hw_key_peek(void *ctx, int *key)
+{
+    rbi_machine *m = ctx;
+    take_keys(m);
+    if(!m->nkeys) return false;
+    *key = m->keys[0];
+    return true;
+}
+
+static void hw_flush_keys(void *ctx)
+{
+    rbi_machine *m = ctx;
+    take_keys(m);
+    m->nkeys = 0;
+    if(m->host.hw.flush_keys) m->host.hw.flush_keys(m->host.hw.ctx);
+}
+
+static uint64_t hw_microseconds(void *ctx)
+{
+    rbi_machine *m = ctx;
+    return m->host.hw.microseconds(m->host.hw.ctx);
+}
+
+static unsigned hw_shift_flags(void *ctx)
+{
+    rbi_machine *m = ctx;
+    return m->host.hw.shift_flags ? m->host.hw.shift_flags(m->host.hw.ctx) : 0;
+}
+
+static void hw_set_shift_flags(void *ctx, unsigned flags)
+{
+    rbi_machine *m = ctx;
+    if(m->host.hw.set_shift_flags) m->host.hw.set_shift_flags(m->host.hw.ctx, flags);
+}
+
+static uint8_t hw_scan_code(void *ctx)
+{
+    rbi_machine *m = ctx;
+    return m->host.hw.scan_code ? m->host.hw.scan_code(m->host.hw.ctx) : 0;
+}
+
+static bool hw_interrupted(void *ctx)
+{
+    rbi_machine *m = ctx;
+    return m->brk || (m->host.hw.interrupted && m->host.hw.interrupted(m->host.hw.ctx));
+}
+
+/** The model of the PC (hw/hw.h) over the console and the string space, with the host's devices. */
+static int hw_init(rbi_machine *m)
+{
+    const rbhw_env *h   = &m->host.hw;
+    rbhw_env        env = {
+        .ctx             = m,
+        .microseconds    = h->microseconds ? hw_microseconds : NULL,
+        .key_peek        = hw_key_peek,
+        .flush_keys      = hw_flush_keys,
+        .shift_flags     = h->shift_flags ? hw_shift_flags : NULL,
+        .set_shift_flags = hw_set_shift_flags,
+        .scan_code       = h->scan_code ? hw_scan_code : NULL,
+        .interrupted     = hw_interrupted,
+        .joystick        = h->joystick,
+        .mouse           = h->mouse,
+        .speaker         = h->speaker ? h->speaker : m->host.sound,
+    };
+    m->hw       = rbhw_new(&m->con, &m->heap, &env);
+    m->hw_polls = h->joystick.read || h->mouse.state;
+    return m->hw ? RB_OK : RB_ERR_OUT_OF_MEMORY;
+}
+
 /* ---- Clocks and sound ------------------------------------------------------------------------------------------- */
 
 double rbi_clock(rbi_machine *m) { return rbs_timer(&m->con); }
@@ -332,6 +403,7 @@ int rbi_parts_init(rbi_machine *m)
     for(int i = 0; i < RBI_TRAPS; i++) m->traps[i].handler = RBIR_NO_OP;
     m->music_last = -1;
     m->lwidth     = 80;
+    if(!err) err = hw_init(m);
     if(err) rbi_parts_free(m);
     return err;
 }
@@ -346,6 +418,8 @@ void rbi_parts_end(rbi_machine *m)
 
 void rbi_parts_free(rbi_machine *m)
 {
+    rbhw_free(m->hw);
+    m->hw = NULL;
     rbio_free(&m->io);
     rbs_free(&m->con);
     free(m->refs);
@@ -518,12 +592,18 @@ int rbi_poll(rbi_machine *m)
         if(w > m->com_seen[p - 1]) note(m, RBI_TRAP_COM + p);
         m->com_seen[p - 1] = w;
     }
+    bool polled = false;
+    for(int b = 0; b < 8; b++)
+    {
+        if(m->traps[RBI_TRAP_STRIG + b].state == RBIR_EVENT_OFF) continue;
+        if(!polled) rbhw_poll(m->hw);
+        polled = true;
+        if(rbhw_strig_event(m->hw, b) ||
+           (m->host.device_event && m->host.device_event(m->host.device_ctx, RBI_DEVICE_STRIG, b)))
+            note(m, RBI_TRAP_STRIG + b);
+    }
     if(m->host.device_event)
     {
-        for(int b = 0; b < 8; b++)
-            if(m->traps[RBI_TRAP_STRIG + b].state != RBIR_EVENT_OFF &&
-               m->host.device_event(m->host.device_ctx, RBI_DEVICE_STRIG, b))
-                note(m, RBI_TRAP_STRIG + b);
         if(m->traps[RBI_TRAP_PEN].state != RBIR_EVENT_OFF &&
            m->host.device_event(m->host.device_ctx, RBI_DEVICE_PEN, 0))
             note(m, RBI_TRAP_PEN);

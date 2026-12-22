@@ -226,7 +226,22 @@ extern "C"
     X(GPUT, "gput", "VOID", "IDDIRR")               /* flags, x, y, rbg_put_action, the array, its element */ \
     X(POINT, "point", "I16", "DD")                                                                            \
     X(POINT_CURSOR, "point", "SNG", "I") /* POINT(n) */                                                       \
-    X(PMAP, "pmap", "SNG", "DI")
+    X(PMAP, "pmap", "SNG", "DI")                                                                              \
+    X(PEEK, "peek", "I16", "L")                                                                               \
+    X(POKE, "poke", "VOID", "LL")                                                                             \
+    X(DEF_SEG, "defseg", "VOID", "IL") /* 1 when a segment is given, the segment */                           \
+    X(VARPTR, "varptr", "I16", "RR")   /* the variable or array holding it, the variable or element */        \
+    X(VARSEG, "varseg", "I16", "RR")   /* as VARPTR */                                                        \
+    X(SADD, "sadd", "I16", "R")        /* a variable-length string */                                         \
+    X(BLOAD, "bload", "VOID", "SIL")   /* file, 1 when an offset is given, the offset */                      \
+    X(BSAVE, "bsave", "VOID", "SLL")   /* file, offset, length */                                             \
+    X(INP, "inp", "I16", "L")                                                                                 \
+    X(OUT, "out", "VOID", "LL")                                                                               \
+    X(WAIT, "wait", "VOID", "LLL") /* port, AND mask, XOR mask (0 when left out) */                           \
+    X(STICK, "stick", "I16", "I")                                                                             \
+    X(STRIG, "strig", "I16", "I")                                                                             \
+    X(PEN, "pen", "I16", "I")                                                                                 \
+    X(CALL_ABSOLUTE, "absolute", "VOID", "LR*") /* offset, each argument as VARPTR's two references */
 
 /* The flags of the graphics statements' first argument. */
 #define RBIR_G_STEP   0x01  ///< The (first) point is relative: STEP.
@@ -242,7 +257,9 @@ extern "C"
 /**
  * The runtime functions of RT: X(id, "name", result, arguments). The arguments are written as letters: N a number of
  * any type (the ARG's type tells), I an INTEGER, L a LONG, D a DOUBLE, S a string, R a reference (an ARG with x 1),
- * and * for any number of what precedes. The result is the type RT's t gives, VOID for none.
+ * and * for any number of what precedes. The result is the type RT's t gives, VOID for none. VARPTR's, VARSEG's and
+ * CALL ABSOLUTE's references come in pairs: the variable, record or array that holds the value (its block in the
+ * model of the PC, hw/hw.h), then the value itself; an ARG of a FIX or a REC has its width or size in its c.
  */
 #define RBIR_RT_LIST(X)                                                                                       \
     X(UNSUPPORTED, "unsupported", "VOID", "I") /* a statement or function RBIR cannot run yet: its keyword */ \

@@ -115,7 +115,10 @@ struct rbi_machine
     rbg_screen   gfx;
     rbio         io;
     rbsnd_state  snd;
-    rbsnd_output snd_out;  ///< The machine's own output, which passes the host's on and keeps its clock
+    rbsnd_output snd_out;   ///< The machine's own output, which passes the host's on and keeps its clock
+    rbhw        *hw;        ///< The PC a program sees: PEEK, POKE, INP, OUT, CALL ABSOLUTE (D327)
+    bool         hw_polls;  ///< The host has a joystick or a mouse, which the marks look at now and then
+    uint32_t     hw_ticks;  ///< Marks until they look at them again
 
     /* The keyboard: keys taken from the host, which ON KEY did not trap */
     int    keys[RBI_KEYS];
@@ -147,7 +150,7 @@ struct rbi_machine
     int   lpos;     ///< The printer's column, from 0
     int   lwidth;   ///< WIDTH LPRINT
 
-    /* FIELD's next offset, and the variables VARPTR$ named */
+    /* FIELD's next offset, and the variables VARPTR$ named, by their VARPTR */
     uint32_t field_offset;
 
     struct rbi_ref
@@ -155,6 +158,7 @@ struct rbi_machine
         void    *p;
         uint8_t  type;
         uint32_t width;
+        uint16_t offset;  ///< Its VARPTR
     } *refs;
 
     uint32_t nrefs;
@@ -184,6 +188,13 @@ int  rbi_runtime_parts(rbi_machine *m, const rbir_insn *in, uint32_t pc, void *d
 int  rbi_lprint(rbi_machine *m, const uint8_t *text, size_t len);
 /** A sink of PRINT USING's text on the printer. */
 void rbi_lprint_sink(void *ctx, const uint8_t *text, size_t len);
+
+/* hw.c: PEEK, POKE, VARPTR, CALL ABSOLUTE and the rest of the hardware's functions */
+int  rbi_runtime_hw(rbi_machine *m, const rbir_insn *in, uint32_t pc, void *dst);
+/** VARPTR of the variable an ARG names by reference, as a variable of its own: VARPTR$'s offset. */
+int  rbi_hw_varptr(rbi_machine *m, const rbir_insn *a, uint16_t *offset);
+/** The model forgets the variables whose storage lies from @p low to before @p high: it is going away. */
+void rbi_hw_release(rbi_machine *m, const void *low, const void *high);
 
 /* events.c */
 /** Sets up the console, the files, the sound and the traps of a new machine. */

@@ -12,8 +12,8 @@
  *        and sound (D326).
  *
  * Each RT function of RBIR_RT_LIST_PARTS calls its part's function with the arguments converted, and returns its
- * error number. The variables DRAW's and PLAY's X and = name come from VARPTR$, whose three bytes here are the
- * variable's type, as QBasic's, and its index in a table the machine keeps of the variables VARPTR$ was given.
+ * error number. The variables DRAW's and PLAY's X and = name come from VARPTR$, whose three bytes are the variable's
+ * type and VARPTR, as QBasic's, which the machine notes with the variable so that it finds it again.
  */
 
 #include "interp/internal.h"
@@ -150,8 +150,12 @@ static int varptr(rbi_machine *m, uint32_t pc, void *dst)
     const rbir_insn *a = rbi_arg(m, pc, 0);
     rbir_type        t = (rbir_type)a->t;
     void            *p = t == RBIR_FIX ? rbi_obj(m, a->a) : rbi_addr(m, a->a);
-    uint32_t         i = 0;
-    while(i < m->nrefs && (m->refs[i].p != p || m->refs[i].type != t)) i++;
+    uint16_t         offset;
+    int              err = rbi_hw_varptr(m, a, &offset);
+    if(err) return err;
+    // The variable at that offset now, which DRAW's and PLAY's X and = read back: the last one VARPTR$ named there
+    uint32_t i = 0;
+    while(i < m->nrefs && m->refs[i].offset != offset) i++;
     if(i == m->nrefs)
     {
         if(m->nrefs == 65536) return RB_ERR_OUT_OF_MEMORY;
@@ -163,17 +167,19 @@ static int varptr(rbi_machine *m, uint32_t pc, void *dst)
             m->refs  = n;
             m->crefs = cap;
         }
-        m->refs[m->nrefs++] = (struct rbi_ref){p, (uint8_t)t, (uint32_t)a->c};
+        m->nrefs++;
     }
-    uint8_t bytes[3] = {varptr_type(t), (uint8_t)(i & 0xFF), (uint8_t)(i >> 8)};
+    m->refs[i]       = (struct rbi_ref){p, (uint8_t)t, (uint32_t)a->c, offset};
+    uint8_t bytes[3] = {varptr_type(t), (uint8_t)(offset & 0xFF), (uint8_t)(offset >> 8)};
     return set_string(m, dst, bytes, 3);
 }
 
 static const struct rbi_ref *ref_of(rbi_machine *m, const unsigned char ref[3])
 {
-    uint32_t i = ref[1] | (uint32_t)ref[2] << 8;
-    if(i >= m->nrefs || varptr_type((rbir_type)m->refs[i].type) != ref[0]) return NULL;
-    return &m->refs[i];
+    uint16_t offset = (uint16_t)(ref[1] | ref[2] << 8);
+    for(uint32_t i = 0; i < m->nrefs; i++)
+        if(m->refs[i].offset == offset && varptr_type((rbir_type)m->refs[i].type) == ref[0]) return &m->refs[i];
+    return NULL;
 }
 
 static int ref_string(rbi_machine *m, const unsigned char ref[3], const uint8_t **text, size_t *len)
@@ -778,6 +784,6 @@ int rbi_runtime_parts(rbi_machine *m, const rbir_insn *in, uint32_t pc, void *ds
             return err;
         }
         default:
-            return RB_ERR_INTERNAL;
+            return rbi_runtime_hw(m, in, pc, dst);
     }
 }

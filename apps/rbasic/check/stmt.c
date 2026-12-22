@@ -1162,6 +1162,12 @@ static void lower_stmt(rbc_ctx *c, const rbf_node *s)
         case RBF_N_S_CALL:
         {
             rbc_sig *sig = rbc_find_sig(c, s->name, RBIR_PROC_SUB);
+            if(!sig && !rbc_find_sig(c, s->name, -1) && s->name == rbf_names_find(c->prog->names, "ABSOLUTE", 8))
+            {
+                // QBasic's own CALL ABSOLUTE, unless the program has a procedure of that name
+                rbc_call_absolute(c, s);
+                break;
+            }
             if(!sig) rbc_fail(c, RBC_MSG_SUBPROGRAM_NOT_DEFINED, s);
             rbc_call_args(c, sig, s, 0, s);
             break;

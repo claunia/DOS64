@@ -409,8 +409,6 @@ Overflow (6): The offset is less than -32768 or more than 65535.
 File not found (53): The file does not exist.
 +
 Bad file mode (54): The file was not made by BSAVE.
-+
-Advanced feature unavailable (73): This version of RBASIC does not run BLOAD yet.
 
 See Also::
 <<rb-bsave,BSAVE>>, <<rb-def-seg,DEF SEG>>, <<rb-varptr,VARPTR>>
@@ -474,8 +472,6 @@ Errors::
 Overflow (6): The offset or the length is less than -32768 or more than 65535.
 +
 Disk full (61): The disk is full.
-+
-Advanced feature unavailable (73): This version of RBASIC does not run BSAVE yet.
 +
 Path/File access error (75): The file is read-only, or is a directory.
 +
@@ -2134,8 +2130,6 @@ DEF SEG without a segment goes back to the program's own data, where its variabl
 
 Errors::
 Overflow (6): The segment is less than -32768 or more than 65535.
-+
-Advanced feature unavailable (73): This version of RBASIC does not run DEF SEG yet.
 
 See Also::
 <<rb-peek,PEEK>>, <<rb-poke,POKE>>, <<rb-varptr,VARPTR>>, <<rb-bload,BLOAD>>, <<rb-bsave,BSAVE>>,
@@ -4412,8 +4406,6 @@ An INTEGER from 0 to 255.
 
 Errors::
 Overflow (6): The port is less than -32768 or more than 65535.
-+
-Advanced feature unavailable (73): This version of RBASIC does not run INP yet.
 
 See Also::
 <<rb-out,OUT>>, <<rb-wait,WAIT>>, <<rb-peek,PEEK>>
@@ -7323,8 +7315,6 @@ tone on the speaker. A port that the model does not have takes the byte and does
 
 Errors::
 Overflow (6): The port or the byte is less than -32768 or more than 65535.
-+
-Advanced feature unavailable (73): This version of RBASIC does not run OUT yet.
 
 See Also::
 <<rb-inp,INP>>, <<rb-wait,WAIT>>, <<rb-poke,POKE>>, <<rb-palette,PALETTE>>
@@ -7613,8 +7603,6 @@ An INTEGER from 0 to 255.
 
 Errors::
 Overflow (6): The address is less than -32768 or more than 65535.
-+
-Advanced feature unavailable (73): This version of RBASIC does not run PEEK yet.
 
 See Also::
 <<rb-poke,POKE>>, <<rb-def-seg,DEF SEG>>, <<rb-varptr,VARPTR>>, <<rb-sadd,SADD>>, <<rb-inp,INP>>
@@ -7679,8 +7667,6 @@ An INTEGER.
 
 Errors::
 Illegal function call (5): `+n+` is not from 0 to 9.
-+
-Advanced feature unavailable (73): This version of RBASIC does not run PEN yet.
 
 See Also::
 <<rb-on-pen,ON PEN>>, <<rb-stick,STICK>>
@@ -7991,8 +7977,6 @@ can spoil the program's own data but nothing beyond it.
 
 Errors::
 Overflow (6): The address or the byte is less than -32768 or more than 65535.
-+
-Advanced feature unavailable (73): This version of RBASIC does not run POKE yet.
 
 See Also::
 <<rb-peek,PEEK>>, <<rb-def-seg,DEF SEG>>, <<rb-varptr,VARPTR>>, <<rb-sadd,SADD>>, <<rb-out,OUT>>
@@ -9242,8 +9226,6 @@ An INTEGER, the offset; -32768 to -1 stand for 32768 to 65535.
 
 Errors::
 Type mismatch (13): The argument is not a variable-length string.
-+
-Advanced feature unavailable (73): This version of RBASIC does not run SADD yet.
 
 See Also::
 <<rb-varptr,VARPTR>>, <<rb-peek,PEEK>>, <<rb-poke,POKE>>, <<rb-len,LEN>>
@@ -10324,8 +10306,6 @@ An INTEGER.
 
 Errors::
 Illegal function call (5): `+n+` is not from 0 to 3.
-+
-Advanced feature unavailable (73): This version of RBASIC does not run STICK yet.
 
 See Also::
 <<rb-strig,STRIG>>, <<rb-on-strig,ON STRIG>>
@@ -10501,8 +10481,6 @@ Returns::
 
 Errors::
 Illegal function call (5): `+n+` is not from 0 to 7.
-+
-Advanced feature unavailable (73): This version of RBASIC does not run STRIG yet.
 
 See Also::
 <<rb-stick,STICK>>, <<rb-on-strig,ON STRIG>>
@@ -11387,8 +11365,6 @@ pass them as they come to <<rb-def-seg,DEF SEG>>, <<rb-peek,PEEK>> and <<rb-poke
 
 Errors::
 Out of memory (7): The memory for variables is full.
-+
-Advanced feature unavailable (73): This version of RBASIC does not run VARPTR and VARSEG yet.
 
 See Also::
 <<rb-varptr-dollar,VARPTR$>>, <<rb-sadd,SADD>>, <<rb-peek,PEEK>>, <<rb-poke,POKE>>, <<rb-def-seg,DEF SEG>>,
@@ -11576,8 +11552,6 @@ every machine. Ctrl{plus}Break stops a WAIT that never ends.
 
 Errors::
 Overflow (6): A number is less than -32768 or more than 65535.
-+
-Advanced feature unavailable (73): This version of RBASIC does not run WAIT yet.
 
 See Also::
 <<rb-inp,INP>>, <<rb-out,OUT>>, <<rb-sleep,SLEEP>>

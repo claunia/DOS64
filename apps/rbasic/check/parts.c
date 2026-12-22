@@ -508,6 +508,37 @@ bool rbc_lower_part(rbc_ctx *c, const rbf_node *s)
     args l = {0};
     switch(s->kind)
     {
+        /* The hardware */
+        case RBF_N_S_POKE:
+        case RBF_N_S_OUT:
+            add(&l, num_op(c, s->kids[0], RBIR_I32), RBIR_I32);
+            add(&l, num_op(c, s->kids[1], RBIR_I32), RBIR_I32);
+            call(c, s->kind == RBF_N_S_POKE ? RBIR_RT_POKE : RBIR_RT_OUT, &l);
+            return true;
+        case RBF_N_S_WAIT:
+            add(&l, num_op(c, s->kids[0], RBIR_I32), RBIR_I32);
+            add(&l, num_op(c, s->kids[1], RBIR_I32), RBIR_I32);
+            add(&l, opt_op(c, kid(s, 2), RBIR_I32), RBIR_I32);
+            call(c, RBIR_RT_WAIT, &l);
+            return true;
+        case RBF_N_S_DEF_SEG:
+            add(&l, konst(c, s->nkids != 0, RBIR_I16), RBIR_I16);
+            add(&l, opt_op(c, kid(s, 0), RBIR_I32), RBIR_I32);
+            call(c, RBIR_RT_DEF_SEG, &l);
+            return true;
+        case RBF_N_S_BLOAD:
+            add(&l, str_op(c, s->kids[0]), RBIR_STR);
+            add(&l, konst(c, kid(s, 1) != NULL, RBIR_I16), RBIR_I16);
+            add(&l, opt_op(c, kid(s, 1), RBIR_I32), RBIR_I32);
+            call(c, RBIR_RT_BLOAD, &l);
+            return true;
+        case RBF_N_S_BSAVE:
+            add(&l, str_op(c, s->kids[0]), RBIR_STR);
+            add(&l, num_op(c, s->kids[1], RBIR_I32), RBIR_I32);
+            add(&l, num_op(c, s->kids[2], RBIR_I32), RBIR_I32);
+            call(c, RBIR_RT_BSAVE, &l);
+            return true;
+
         case RBF_N_S_PRINT:
             print_to(c, s, num_op(c, s->kids[0], RBIR_I16));
             return true;
@@ -752,11 +783,58 @@ static rbc_val value(rbc_ctx *c, rbir_rt fn, rb_type bt, const args *l, const rb
     return rbc_mkval(rbc_rt(c, fn, st, l->a, l->n), st, bt, n);
 }
 
+/**
+ * VARPTR's and VARSEG's argument: the variable or array that holds it, then the variable or element, each by reference
+ * with its width or size, so that the machine gives the model the whole block (D327).
+ */
+static rbc_val where(rbc_ctx *c, rbir_rt fn, const rbf_node *n)
+{
+    args    l = {0};
+    rbc_val v = rbc_lvalue(c, n->kids[0], false);
+    rbc_val h = c->holder;
+    add_ref(&l, h);
+    add_ref(&l, v);
+    rbc_val r = value(c, fn, RB_INTEGER, &l, n);
+    if(h.st == RBIR_FIX) set_width(c, 2, h.width);
+    if(h.st == RBIR_REC) set_width(c, 2, rbc_utype_size(c, h.utype));
+    if(v.st == RBIR_FIX) set_width(c, 1, v.width);
+    if(v.st == RBIR_REC) set_width(c, 1, rbc_utype_size(c, v.utype));
+    return r;
+}
+
 bool rbc_part_function(rbc_ctx *c, const rbf_node *n, rbc_val *out)
 {
     args l = {0};
     switch(n->kw)
     {
+        /* The hardware */
+        case RBF_KW_PEEK:
+        case RBF_KW_INP:
+            add(&l, num_op(c, n->kids[0], RBIR_I32), RBIR_I32);
+            *out = value(c, n->kw == RBF_KW_PEEK ? RBIR_RT_PEEK : RBIR_RT_INP, RB_INTEGER, &l, n);
+            return true;
+        case RBF_KW_STICK:
+        case RBF_KW_STRIG:
+        case RBF_KW_PEN:
+            add(&l, num_op(c, n->kids[0], RBIR_I16), RBIR_I16);
+            *out = value(c,
+                         n->kw == RBF_KW_STICK   ? RBIR_RT_STICK
+                         : n->kw == RBF_KW_STRIG ? RBIR_RT_STRIG
+                                                 : RBIR_RT_PEN,
+                         RB_INTEGER, &l, n);
+            return true;
+        case RBF_KW_VARPTR:
+        case RBF_KW_VARSEG:
+            *out = where(c, n->kw == RBF_KW_VARPTR ? RBIR_RT_VARPTR : RBIR_RT_VARSEG, n);
+            return true;
+        case RBF_KW_SADD:
+        {
+            rbc_val v = rbc_lvalue(c, n->kids[0], false);
+            if(v.st != RBIR_STR) rbc_fail(c, RBC_MSG_TYPE_MISMATCH, n->kids[0]);
+            add_ref(&l, v);
+            *out = value(c, RBIR_RT_SADD, RB_INTEGER, &l, n);
+            return true;
+        }
         case RBF_KW_ERR:
             *out = value(c, RBIR_RT_ERR, RB_INTEGER, &l, n);
             return true;

@@ -23,7 +23,8 @@
  *
  * The host types what the test queues (INPUT's lines, each followed by Enter), has a clock that moves on a thousandth
  * of a second each time it is read, or by the time a SLEEP or the music waits, records the tones the music plays, and
- * gives the files a drive C: on a temporary directory (io_host.h). What a program printed is read back from the
+ * gives the files a drive C: on a temporary directory (io_host.h), and has a mouse of two buttons and the keyboard's
+ * shift flags for the model of the PC. What a program printed is read back from the
  * console's text page, as QBasic's screen was read when the expected outputs were measured.
  */
 
@@ -60,6 +61,8 @@ struct TestHost
     std::unique_ptr<rbio_test::Host> files = std::make_unique<rbio_test::Host>();
     std::vector<std::pair<int, int>> device_events;  ///< ON STRIG's and ON PEN's events to report: device, n
     rbsnd_output                     sound{};
+    unsigned                         shift_flags = 0;           ///< The keyboard's flags at 0417h, which programs set
+    int                              mouse_x = 0, mouse_y = 0;  ///< A mouse of two buttons, in the screen's units
     std::function<void(TestHost &)>  on_sleep;  ///< What happens while the program sleeps: keys typed, bytes come
 
     /** Types a line and Enter. */
@@ -126,6 +129,27 @@ struct TestHost
         return false;
     }
 
+    static unsigned get_flags(void *ctx) { return static_cast<TestHost *>(ctx)->shift_flags; }
+
+    static void set_flags(void *ctx, unsigned flags) { static_cast<TestHost *>(ctx)->shift_flags = flags; }
+
+    static int mouse_buttons(void *) { return 2; }
+
+    static void mouse_state(void *ctx, int *x, int *y, unsigned *buttons)
+    {
+        auto *h  = static_cast<TestHost *>(ctx);
+        *x       = h->mouse_x;
+        *y       = h->mouse_y;
+        *buttons = 0;
+    }
+
+    static void mouse_move(void *ctx, int x, int y)
+    {
+        auto *h    = static_cast<TestHost *>(ctx);
+        h->mouse_x = x;
+        h->mouse_y = y;
+    }
+
     rbi_host host()
     {
         rbi_host r              = {};
@@ -142,6 +166,10 @@ struct TestHost
         r.files_ctx             = files->io.ctx;
         r.device_ctx            = this;
         r.device_event          = device;
+        r.hw.ctx                = this;
+        r.hw.shift_flags        = get_flags;
+        r.hw.set_shift_flags    = set_flags;
+        r.hw.mouse              = {this, mouse_buttons, mouse_state, mouse_move, nullptr, nullptr};
         return r;
     }
 };

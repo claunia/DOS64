@@ -47,14 +47,7 @@ std::string tanks_text()
     return s.str();
 }
 
-/**
- * TANKS.BAS loaded and checked, freed with the test.
- *
- * Until the hardware model is joined to the checker and the interpreter (D327), RBASIC does not know CALL ABSOLUTE,
- * which the game's mouse needs. Then the statement is replaced with ERROR 73, Advanced feature unavailable, which is
- * what a BASIC that cannot run machine code gives: the game takes it as no mouse and is played with the keyboard.
- * Once CALL ABSOLUTE is known, the file is checked as it is.
- */
+/** TANKS.BAS loaded and checked as it is, CALL ABSOLUTE and its mouse included, freed with the test. */
 struct Tanks
 {
     rbf_program  *prog = nullptr;
@@ -62,18 +55,7 @@ struct Tanks
     rbc_error     err{};
     bool          checked = false;
 
-    Tanks()
-    {
-        std::string text = tanks_text();
-        if(!load(text) && listed_line(prog, err.proc, err.line).rfind("CALL ABSOLUTE(", 0) == 0)
-        {
-            std::string call = "CALL ABSOLUTE(a, b, c, d, SADD(MouseCode))";
-            size_t      at   = text.find(call);
-            if(at != std::string::npos) text.replace(at, call.size(), "ERROR 73");
-            rbf_program_free(prog);
-            load(text);
-        }
-    }
+    Tanks() { load(tanks_text()); }
 
     bool load(const std::string &text)
     {

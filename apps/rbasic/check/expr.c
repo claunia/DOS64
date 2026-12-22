@@ -580,7 +580,8 @@ static bool dotted(rbc_ctx *c, const rbf_node *n, rbc_val *out)
     if(!s) return false;
     for(uint32_t i = 1; i < np; i++)
         if(parts[i] == RBF_NO_NAME) rbc_fail(c, RBC_MSG_ELEMENT_NOT_DEFINED, n);
-    *out = members(c, sym_value(s, n), parts + 1, np - 1, n->type, n);
+    *out      = members(c, sym_value(s, n), parts + 1, np - 1, n->type, n);
+    c->holder = sym_value(s, n);
     return true;
 }
 
@@ -611,26 +612,31 @@ rbc_val rbc_lvalue(rbc_ctx *c, const rbf_node *n, bool assign)
                 rbc_sig *f = rbc_find_sig(c, n->name, RBIR_PROC_FUNCTION);
                 if(f) rbc_fail(c, RBC_MSG_DUPLICATE_DEFINITION, n);
                 rbc_sym *s = rbc_array_sym(c, n, n->name, n->type, n->nkids, true);
-                return element(c, s, n);
+                rbc_val  e = element(c, s, n);
+                c->holder  = mkval(s->op, RBIR_ARR, (rb_type)s->btype, n);
+                return e;
             }
             rbc_val v;
             if((n->flags & RBF_F_DOTTED) && dotted(c, n, &v)) return v;
             if(find_const(c, n->name)) rbc_fail(c, RBC_MSG_DUPLICATE_DEFINITION, n);
-            if(assign && is_own_result(c, n->name)) return result_slot(c, n);
-            rbc_sym *s = rbc_var_sym(c, n, n->name, n->type, true);
-            return sym_value(s, n);
+            if(assign && is_own_result(c, n->name)) return c->holder = result_slot(c, n);
+            rbc_sym *s       = rbc_var_sym(c, n, n->name, n->type, true);
+            return c->holder = sym_value(s, n);
         }
         case RBF_N_MEMBER:
         {
-            rbc_val  base = rbc_lvalue(c, n->kids[0], assign);
+            rbc_val  base   = rbc_lvalue(c, n->kids[0], assign);
+            rbc_val  holder = c->holder;
             uint32_t parts[64];
             uint32_t np = split_dots(c, n->name, parts, 64);
             for(uint32_t i = 0; i < np; i++)
                 if(parts[i] == RBF_NO_NAME) rbc_fail(c, RBC_MSG_ELEMENT_NOT_DEFINED, n);
-            return members(c, base, parts, np, n->type, n);
+            rbc_val v = members(c, base, parts, np, n->type, n);
+            c->holder = holder;
+            return v;
         }
         case RBF_N_FN:
-            if(assign && is_own_result(c, n->name)) return result_slot(c, n);
+            if(assign && is_own_result(c, n->name)) return c->holder = result_slot(c, n);
             rbc_fail(c, RBC_MSG_DUPLICATE_DEFINITION, n);
         default:
             rbc_fail(c, RBC_MSG_VARIABLE_REQUIRED, n);
@@ -718,6 +724,50 @@ static void call(rbc_ctx *c, rbc_sig *sig, const rbf_node *n, uint32_t first, in
 
 void rbc_call_args(rbc_ctx *c, rbc_sig *sig, const rbf_node *n, uint32_t first, const rbf_node *at)
 { call(c, sig, n, first, RBIR_NO_OP, RBIR_VOID, at); }
+
+/** The width of a FIX or the size of a REC that an ARG names, in its c. */
+static uint32_t ref_size(rbc_ctx *c, rbc_val v)
+{
+    if(v.st == RBIR_FIX) return v.width;
+    if(v.st == RBIR_REC) return rbc_utype_size(c, v.utype);
+    return 0;
+}
+
+void rbc_call_absolute(rbc_ctx *c, const rbf_node *n)
+{
+    if(n->nkids == 0) rbc_fail(c, RBC_MSG_ARGUMENT_COUNT, n);
+    uint32_t nargs = n->nkids - 1;
+    rbc_val  local[16];
+    rbc_val *refs = nargs <= 8 ? local : malloc(2 * nargs * sizeof *refs);
+    if(!refs) rbc_oom(c);
+    for(uint32_t i = 0; i < nargs; i++)
+    {
+        const rbf_node *a = n->kids[i];
+        if(is_reference(c, a))
+        {
+            refs[2 * i + 1] = rbc_lvalue(c, a, false);
+            refs[2 * i]     = c->holder;
+            continue;
+        }
+        // An expression, or a variable in parentheses: a temporary of its own type, as QBasic passes it
+        if(a->kind == RBF_N_PAREN) a = a->kids[0];
+        rbc_val v = rbc_expr(c, a);
+        if(v.bt == RB_USER) rbc_fail(c, RBC_MSG_TYPE_MISMATCH, a);
+        rb_type   bt = v.bt == RB_FIXED_STRING ? RB_STRING : (rb_type)v.bt;
+        rbir_type st = rbc_storage_type(bt);
+        int32_t   t  = rbc_temp(c, st);
+        rbc_store(c, mkval(t, st, bt, a), v, a);
+        refs[2 * i] = refs[2 * i + 1] = mkval(t, st, bt, a);
+    }
+    rbc_val off = rbc_expr(c, n->kids[nargs]);
+    if(!rbc_is_numeric((rb_type)off.bt)) rbc_fail(c, RBC_MSG_TYPE_MISMATCH, n->kids[nargs]);
+    int32_t offset = rbc_as(c, off, RBIR_I32, 0);
+    rbc_emit(c, RBIR_RT, RBIR_VOID, RBIR_VOID, 0, RBIR_NO_OP, RBIR_RT_CALL_ABSOLUTE, (int32_t)(1 + 2 * nargs));
+    rbc_emit(c, RBIR_ARG, RBIR_I32, RBIR_VOID, 0, offset, 0, 0);
+    for(uint32_t i = 0; i < 2 * nargs; i++)
+        rbc_emit(c, RBIR_ARG, (rbir_type)refs[i].st, RBIR_VOID, 1, refs[i].op, 0, (int32_t)ref_size(c, refs[i]));
+    if(refs != local) free(refs);
+}
 
 static rbc_val call_function(rbc_ctx *c, rbc_sig *sig, const rbf_node *n)
 {

@@ -79,6 +79,7 @@ static void clear_array(rbi_machine *m, rbir_array *a, bool release)
     if(release)
     {
         rbi_forget_fields(m, a->data, (uint8_t *)a->data + (size_t)a->count * a->esize);
+        rbi_hw_release(m, a->data, (uint8_t *)a->data + (size_t)a->count * a->esize);
         free(a->data);
         a->data  = NULL;
         a->count = 0;
@@ -127,15 +128,19 @@ static rbi_cell *make_cells(rbi_machine *m, const rbir_slot *slots, uint32_t n, 
 static void free_cells(rbi_machine *m, rbi_cell *c, const rbir_slot *slots, uint32_t n)
 {
     if(!c) return;
+    size_t extra = 0;
     for(uint32_t i = 0; i < n; i++)
     {
         const rbir_slot *s = &slots[i];
+        extra += slot_extra(s);
         if(s->flags & RBIR_SF_PARAM) continue;
         if(s->type == RBIR_STR)
             rbrt_str_free(&m->heap, &c[i].s);
         else if(s->type == RBIR_ARR && c[i].p)
             clear_array(m, c[i].p, true);
     }
+    // The variables, records and fixed-length strings the model knew go with them
+    rbi_hw_release(m, c, (uint8_t *)(c + (n ? n : 1)) + extra);
     free(c);
 }
 
@@ -695,6 +700,27 @@ static int return_gosub(rbi_machine *m, const rbir_insn *in)
     return RB_OK;
 }
 
+/** Whether a runtime function draws, after which QBasic leaves the VGA's graphics controller as it draws (D327). */
+static bool graphics_rt(int32_t fn)
+{
+    switch(fn)
+    {
+        case RBIR_RT_CLS:
+        case RBIR_RT_PSET:
+        case RBIR_RT_LINE:
+        case RBIR_RT_CIRCLE:
+        case RBIR_RT_PAINT:
+        case RBIR_RT_VIEW:
+        case RBIR_RT_GGET:
+        case RBIR_RT_GPUT:
+        case RBIR_RT_DRAW:
+        case RBIR_RT_PCOPY:
+            return true;
+        default:
+            return false;
+    }
+}
+
 rbi_status rbi_run(rbi_machine *m, uint64_t steps)
 {
     if(m->done) return m->done_status;
@@ -837,6 +863,7 @@ rbi_status rbi_run(rbi_machine *m, uint64_t steps)
             case RBIR_RT:
                 err   = rbi_runtime(m, in, pc);
                 m->pc = pc + 1 + (uint32_t)in->c;
+                if(graphics_rt(in->b)) rbhw_graphics_used(m->hw);
                 break;
             case RBIR_ARG:
                 break;

@@ -59,7 +59,6 @@ Everything else is plain memory, which keeps what {POKE} writes.
 An INTEGER from 0 to 255.
 .errors
 6 The address is less than -32768 or more than 65535.
-73 This version of RBASIC does not run PEEK yet.
 .example
 CLS
 PRINT "Hi"
@@ -69,7 +68,6 @@ DEF SEG
 .output
 Hi
 Hi in colours 7
-.pending 73 PEEK is checked but not joined to the hardware model yet
 .see POKE, DEF SEG, VARPTR, SADD, INP
 
 .topic POKE
@@ -93,7 +91,6 @@ QBasic let POKE write anywhere, and a wrong address could stop the machine. RBAS
 POKE can spoil the program's own data but nothing beyond it.
 .errors
 6 The address or the byte is less than -32768 or more than 65535.
-73 This version of RBASIC does not run POKE yet.
 .example
 CLS
 text$ = "HELLO"
@@ -106,7 +103,6 @@ DEF SEG
 LOCATE 3, 1
 .output
 HELLO
-.pending 73 POKE is checked but not joined to the hardware model yet
 .see PEEK, DEF SEG, VARPTR, SADD, OUT
 
 .topic DEF SEG
@@ -128,7 +124,6 @@ DEF SEG without a segment goes back to the program's own data, where its variabl
 {VARSEG} gives for a variable. It is the segment when the program starts.
 .errors
 6 The segment is less than -32768 or more than 65535.
-73 This version of RBASIC does not run DEF SEG yet.
 .example
 DEF SEG = &H40
 mode = PEEK(&H49)
@@ -137,7 +132,6 @@ DEF SEG
 PRINT "Video mode"; mode; "with"; columns; "columns"
 .output
 Video mode 3 with 80 columns
-.pending 73 DEF SEG is checked but not joined to the hardware model yet
 .see PEEK, POKE, VARSEG, BLOAD, BSAVE, CALL ABSOLUTE
 
 .topic VARPTR, VARSEG
@@ -172,7 +166,6 @@ An INTEGER. Segments and offsets above 32767 come out negative, as in QBasic: ad
 are, or pass them as they come to {DEF SEG}, {PEEK} and {POKE}, which take them so.
 .errors
 7 The memory for variables is full.
-73 This version of RBASIC does not run VARPTR and VARSEG yet.
 .example
 n% = 258
 DEF SEG = VARSEG(n%)
@@ -182,7 +175,6 @@ PRINT "Segment &H"; HEX$(VARSEG(n%))
 .output
 Low byte 2 high byte 1
 Segment &H428A
-.pending 73 VARPTR and VARSEG are checked but not joined to the hardware model yet
 .see VARPTR$, SADD, PEEK, POKE, DEF SEG, CALL ABSOLUTE
 
 .topic VARPTR$
@@ -246,7 +238,6 @@ A fixed-length string is a variable of fixed size, whose address {VARPTR} gives.
 An INTEGER, the offset; -32768 to -1 stand for 32768 to 65535.
 .errors
 13 The argument is not a variable-length string.
-73 This version of RBASIC does not run SADD yet.
 .example
 a$ = "Basic"
 DEF SEG
@@ -256,7 +247,6 @@ PRINT a$
 .output
 First character: B
 basic
-.pending 73 SADD is checked but not joined to the hardware model yet
 .see VARPTR, PEEK, POKE, LEN
 
 .topic BSAVE
@@ -281,7 +271,6 @@ bytes at &HA000. The four planes of `SCREEN` 7 to 12 are saved one at a time, ch
 .errors
 6 The offset or the length is less than -32768 or more than 65535.
 61 The disk is full.
-73 This version of RBASIC does not run BSAVE yet.
 75 The file is read-only, or is a directory.
 76 A directory of the path does not exist.
 .example
@@ -300,7 +289,6 @@ CLOSE #1
 This text was saved
 
 The file has 4007 bytes
-.pending 73 BSAVE is checked but not joined to the hardware model yet
 .see BLOAD, DEF SEG, PEEK
 
 .topic BLOAD
@@ -326,7 +314,6 @@ Make sure the block fits where it goes: BLOAD writes as many bytes as the file h
 6 The offset is less than -32768 or more than 65535.
 53 The file does not exist.
 54 The file was not made by BSAVE.
-73 This version of RBASIC does not run BLOAD yet.
 .example
 DEF SEG = &H7000
 FOR i = 0 TO 9
@@ -343,7 +330,6 @@ NEXT
 DEF SEG
 .output
  0  1  4  9  16  25  36  49  64  81
-.pending 73 BLOAD is checked but not joined to the hardware model yet
 .see BSAVE, DEF SEG, VARPTR
 
 .topic INP
@@ -372,7 +358,6 @@ Every other port reads &HFF.
 An INTEGER from 0 to 255.
 .errors
 6 The port is less than -32768 or more than 65535.
-73 This version of RBASIC does not run INP yet.
 .example
 ' The red, green and blue of colour 1 (blue), each 0 to 63
 OUT &H3C7, 1
@@ -380,7 +365,6 @@ r = INP(&H3C9): g = INP(&H3C9): b = INP(&H3C9)
 PRINT "Red"; r; "green"; g; "blue"; b
 .output
 Red 0 green 0 blue 42
-.pending 73 INP is checked but not joined to the hardware model yet
 .see OUT, WAIT, PEEK
 
 .topic OUT
@@ -401,7 +385,6 @@ and {POKE} reach the planes of `SCREEN` 7 to 12; the timer's channel 2 and port 
 port that the model does not have takes the byte and does nothing.
 .errors
 6 The port or the byte is less than -32768 or more than 65535.
-73 This version of RBASIC does not run OUT yet.
 .example
 ' Make colour 1 a bright red: its red, green and blue, 0 to 63
 OUT &H3C8, 1
@@ -410,7 +393,6 @@ OUT &H3C7, 1
 PRINT INP(&H3C9); INP(&H3C9); INP(&H3C9)
 .output
  63  0  0
-.pending 73 OUT is checked but not joined to the hardware model yet
 .see INP, WAIT, POKE, PALETTE
 
 .topic WAIT
@@ -435,7 +417,6 @@ of the VGA gives 70 times a second: a program that waits for it before each fram
 speed on every machine. Ctrl+Break stops a WAIT that never ends.
 .errors
 6 A number is less than -32768 or more than 65535.
-73 This version of RBASIC does not run WAIT yet.
 .example
 ' Wait for 70 retraces: about a second
 FOR frame = 1 TO 70
@@ -445,7 +426,6 @@ NEXT
 PRINT "One second later"
 .output
 One second later
-.pending 73 WAIT is checked but not joined to the hardware model yet
 .see INP, OUT, SLEEP
 
 .topic STICK
@@ -475,7 +455,6 @@ The values go from 1 to about 200, the middle near 100. Without a joystick, STIC
 An INTEGER.
 .errors
 5 `n` is not from 0 to 3.
-73 This version of RBASIC does not run STICK yet.
 .example
 x = STICK(0)
 y = STICK(1)
@@ -486,7 +465,6 @@ ELSE
 END IF
 .output
 No joystick
-.pending 73 STICK is checked but not joined to the hardware model yet
 .see STRIG, ON STRIG
 
 .topic STRIG
@@ -518,7 +496,6 @@ A press is counted even when it is over before the program asks. To run a routin
 -1 (true) or 0 (false).
 .errors
 5 `n` is not from 0 to 7.
-73 This version of RBASIC does not run STRIG yet.
 .example
 IF STRIG(1) THEN
     PRINT "Fire!"
@@ -527,7 +504,6 @@ ELSE
 END IF
 .output
 Holding fire
-.pending 73 STRIG is checked but not joined to the hardware model yet
 .see STICK, ON STRIG
 
 .topic PEN
@@ -557,7 +533,6 @@ the rows and columns.
 An INTEGER.
 .errors
 5 `n` is not from 0 to 9.
-73 This version of RBASIC does not run PEN yet.
 .example
 IF PEN(0) THEN
     PRINT "Touched at row"; PEN(6); "column"; PEN(7)
@@ -566,7 +541,6 @@ ELSE
 END IF
 .output
 The pen has not touched the screen
-.pending 73 PEN is checked but not joined to the hardware model yet
 .see ON PEN, STICK
 
 .topic CALL ABSOLUTE, ABSOLUTE
@@ -624,7 +598,6 @@ DEF SEG
 PRINT n%
 .output
  42
-.pending 35 the checker does not know CALL ABSOLUTE yet, and takes ABSOLUTE for a SUB that is missing
 .see DEF SEG, VARPTR, SADD, PEEK, POKE, CALL
 
 .topic SETMEM

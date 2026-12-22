@@ -227,6 +227,8 @@ typedef struct
 
     uint32_t nmodrefs;
     uint32_t cmodrefs;
+    /** The variable or array that holds what the last rbc_lvalue() named: VARPTR's and CALL ABSOLUTE's block. */
+    rbc_val  holder;
 } rbc_ctx;
 
 /* check.c */
@@ -268,7 +270,10 @@ rbc_val    rbc_mkval(int32_t op, rbir_type st, rb_type bt, const rbf_node *n);
 /** A value's operand in its own value type (a SINGLE variable widened, a fixed string made a string). */
 rbc_val    rbc_load(rbc_ctx *c, rbc_val v);
 rbc_val    rbc_expr(rbc_ctx *c, const rbf_node *n);
+/** A variable, an element or a record's element; c->holder is then the variable or array that holds it. */
 rbc_val    rbc_lvalue(rbc_ctx *c, const rbf_node *n, bool assign);
+/** CALL ABSOLUTE ([arguments,] offset): each argument by reference, or a temporary of an expression's own type. */
+void       rbc_call_absolute(rbc_ctx *c, const rbf_node *n);
 int32_t    rbc_as(rbc_ctx *c, rbc_val v, rbir_type st, uint32_t width);
 rbc_val    rbc_convert(rbc_ctx *c, rbc_val v, rb_type bt);
 void       rbc_store(rbc_ctx *c, rbc_val dst, rbc_val v, const rbf_node *at);

@@ -26,6 +26,7 @@
 #ifndef RBASIC_INTERP_INTERP_H
 #define RBASIC_INTERP_INTERP_H
 
+#include "hw/hw.h"
 #include "io/files.h"
 #include "ir/ir.h"
 #include "screen/text.h"
@@ -67,6 +68,12 @@ extern "C"
         void               *device_ctx;
         /** Whether a device's event came since the last call for it: ON STRIG(n), ON PEN. NULL: never. */
         bool (*device_event)(void *ctx, rbi_device device, int n);
+        /**
+         * What the model of the PC (hw/hw.h) asks of the system: its clock of microseconds, the keyboard's shift
+         * flags and last scan code, Ctrl+Break, the joystick, the mouse and the speaker. Its key_peek is the machine's
+         * own, which sees the keys the machine keeps; a NULL speaker is the sound's output.
+         */
+        rbhw_env hw;
     } rbi_host;
 
     /** Why rbi_run() returned. */
@@ -119,6 +126,8 @@ extern "C"
 
     /** The program's console: its text pages and cursor, and its graphics screen (the console's gfx). */
     rbs_console *rbi_console(rbi_machine *m);
+    /** The program's PC: whoever shows the screen takes its colours from rbhw_rgb() and rbhw_blink(). */
+    rbhw        *rbi_hw(rbi_machine *m);
 
 #define RBI_MAX_DEPTH        2000
 #define RBI_ERR_OUT_OF_STACK 28
