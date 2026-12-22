@@ -55,9 +55,45 @@ put on DOS64's images.
 14. **The log.** Every program above logs `[vdm] DPMI: a 32-bit client starts` after its `[vdm] arguments:` line,
     T.COM, F.COM and J.COM excepted (they are real mode programs). The serial log has no `program ended by` line.
 
-## Not in the matrix yet
+## Borland PowerPack
 
-- **Borland PowerPack** (RTM32, DPMI32VM): no freely licensed program built with it has been found.
+No freely distributable program built with the PowerPack (Borland's 32-bit DOS extender, 32RTM and DPMI32VM) has been
+found, and Borland's compiler and run-time are not freely distributable either. This test needs the tester's own copy of
+Borland C++: nothing of Borland's is committed, put on DOS64's images or kept with the test. It was run with Borland
+C++ 4.52 (the Internet Archive's item `borland-c-4-5`), whose compiler and linker are PowerPack programs themselves, and
+the 32RTM of Borland C++ 5.02 (item `borland-c-5-02`): 4.52's own 32RTM runs Borland's tools only, and refuses other
+programs with "This program cannot be run in DOS mode".
+
+### The files
+
+Make a directory, `borland` below, with:
+
+- `BIN`: `BCC32.EXE` and `TLINK32.EXE` from 4.52's `BC45\BIN`; `32RTM.EXE` and `DPMI32VM.OVL` from 5.02's `BC5\BIN`;
+  `32STUB.EXE`, the stub TLINK32 puts in front of a PowerPack program, which neither release has as a file: the MZ
+  program at the start of 4.52's `TLIB.EXE`, its first 2160 bytes, as its MZ header gives the size; `BCC32.CFG` with
+  the lines `-ID:\BORLAND\INCLUDE` and `-LD:\BORLAND\LIB`, and `TLINK32.CFG` with `-LD:\BORLAND\LIB`.
+- `LIB`: `C0X32.OBJ` and `CW32.LIB` from 4.52's `BC45\LIB`, and `DPMI32.LIB`, which neither release has either: the
+  import library of the three `.DEF` files in 4.52's `BC45\SOURCE\RTL\SOURCE\DEFS\DPMI32`, made with Borland's own
+  tools on DOS: `IMPLIB R.LIB 32RTM.DEF`, `IMPLIB K.LIB KRNLD32.DEF`, `IMPLIB U.LIB USERD32.DEF`, then
+  `TLIB DPMI32.LIB +R.LIB +K.LIB +U.LIB`.
+- `INCLUDE`: 4.52's `BC45\INCLUDE`.
+- `SRC`: `RTMTEST.C`, a small C program that prints PASS and ends with code 42 when its checks pass: 32-bit `int` and
+  pointers, INT 31h AX=0400h (the DPMI version, a 32-bit host) and AX=0500h through `__emit__` and pseudo-registers
+  (inline assembly needs TASM32, which Borland C++ 4.52 does not have), eight blocks of 1 MiB allocated, written and
+  read back, a file of 1000 lines created, read back, measured and deleted, and DOS's version through INT 21h AH=30h.
+  `BCC32 -WX RTMTEST.C` builds it, on MS-DOS 6.22 as on DOS64.
+
+`BORLAND=<the directory> tests/lemu/m13-dpmi/make-matrix.sh` copies it to `D:\BORLAND` on the matrix's disk.
+
+### Steps
+
+1. `D:\n`, `CD \BORLAND\SRC\n` and `PATH D:\BORLAND\BIN;C:\DOS64\n`, each once the prompt is back.
+2. `BCC32 -WX RTMTEST.C\n` prints the banners of Borland C++ 4.52 and Turbo Link 1.50 and no error; `ECHO %?\n` prints
+   `0`. BCC32 runs TLINK32 itself, in the same client.
+3. `RTMTEST\n` prints `DPMI 1.00, flags 0001h`, `allocated 8 MB`, every check `ok` and `RTMTEST: PASS`; `ECHO %?\n`
+   prints `42`.
+4. The log shows `[vdm] DPMI: a 32-bit client starts` after the `[vdm] arguments:` lines of BCC32.EXE and RTMTEST.EXE,
+   and no `DPMI client ended by` line.
 
 ## HIMEM, EMM386 and DPMS
 

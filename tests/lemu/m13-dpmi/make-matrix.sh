@@ -25,7 +25,10 @@
 # disk stays in the build directory: the programs are never committed or put on DOS64's images. Needs curl,
 # sha256sum, unzip, sfdisk and mtools.
 #
-# Usage: tests/lemu/m13-dpmi/make-matrix.sh [preset]
+# Borland's PowerPack is not freely distributable, so its test needs the tester's own copy of Borland C++: when
+# BORLAND names a directory, made as tests/lemu/m13-dpmi/README.md says, it is copied to \BORLAND on the disk.
+#
+# Usage: [BORLAND=<directory>] tests/lemu/m13-dpmi/make-matrix.sh [preset]
 
 set -euo pipefail
 
@@ -113,6 +116,13 @@ if [ -d "$watcom" ]; then
     find "$watcom/H/SYS" -maxdepth 1 -type f -exec mcopy -o -i "$disk@@1M" {} ::/WATCOM/H/SYS/ \;
     find "$watcom/LIB386" -maxdepth 1 -type f -exec mcopy -o -i "$disk@@1M" {} ::/WATCOM/LIB386/ \;
     find "$watcom/LIB386/DOS" -maxdepth 1 -type f -exec mcopy -o -i "$disk@@1M" {} ::/WATCOM/LIB386/DOS/ \;
+fi
+
+# The tester's own Borland C++ files, for the PowerPack's test.
+if [ -n "${BORLAND:-}" ]; then
+    mcopy -s -o -i "$disk@@1M" "$BORLAND" ::/BORLAND
+    mattrib -/ -r -i "$disk@@1M" ::/BORLAND
+    echo "copied: $BORLAND"
 fi
 
 # The scenario's inputs, with DOS line endings.
