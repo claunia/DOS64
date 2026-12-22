@@ -20,14 +20,18 @@
  * @file tcp.c
  * @brief TCP (RFC 793, RFC 1122, RFC 5681, RFC 6298): connections, listeners, retransmission and congestion control.
  *
- * Segments that come in order are taken; those that come early are dropped and answered with a duplicate ACK, so the
- * sender's fast retransmit fills the gap. Every segment is acknowledged at once. The send buffer holds what is not
- * acknowledged yet from send_base on; the receive buffer is a ring the program reads from. There are no window
- * scaling, timestamps or selective acknowledgements: windows stay within 64 KiB, which a LAN and DOS64's buffers fill.
+ * Both buffers are rings of NET_TCP_BUFFER bytes, with windows scaled to say all of it (RFC 7323). The receiver keeps
+ * what comes after a gap and tells it with SACK (RFC 2018); it acknowledges every second segment that comes in order.
+ * The sender reads the peer's SACK blocks into a scoreboard (tcp_sack.c) and recovers from losses as RFC 6675 says,
+ * sending again only what they leave out, as far as the pipe leaves room in the congestion window; with a peer without
+ * SACK it recovers as NewReno does (RFC 6582), sending the next hole at each partial ACK. Limited Transmit (RFC 3042)
+ * sends new data on the first duplicate ACKs. Timestamps are not sent: the round trip is timed a segment at a time.
  */
 
 #include <base/string.h>
 #include <net/stack.h>
+
+#include "tcp_sack.h"
 
 #define FIN 0x01
 #define SYN 0x02
@@ -235,6 +239,34 @@ static void arm_rto(net_stack *s, net_tcp_conn *c)
     if(!c->rto_at) c->rto_at = now(s) + c->rto;
 }
 
+static uint32_t min32(uint32_t a, uint32_t b) { return a < b ? a : b; }
+
+static uint32_t max32(uint32_t a, uint32_t b) { return a > b ? a : b; }
+
+/**
+ * Sends again the @p length bytes of sequence space from @p seq, which were sent before: data, and the FIN when its
+ * place is among them. A segment sent again is not timed (Karn's rule, RFC 6298, 3).
+ */
+static void resend(net_stack *s, net_tcp_conn *c, uint32_t seq, uint32_t length)
+{
+    uint32_t data_end = c->send_base + c->send_length;
+    uint32_t data     = seq_lt(seq, data_end) ? min32(length, data_end - seq) : 0;
+    uint8_t  flags    = ACK;
+
+    if(c->fin_sent && seq_le(seq, data_end) && seq_gt(seq + length, data_end)) flags |= FIN;
+
+    if(!data && !(flags & FIN)) return;
+
+    send_segment(s, c, seq, flags, seq - c->send_base, data);
+
+    if(c->timing && seq_le(seq, c->timed_seq) && seq_lt(c->timed_seq, seq + length)) c->timing = false;
+
+    arm_rto(s, c);
+}
+
+/** The slow start threshold after a loss (RFC 5681, equation 4): half of what is on its way, two segments at least. */
+static uint32_t half_flight(const net_tcp_conn *c, uint32_t flight) { return max32(flight / 2, 2u * c->mss); }
+
 static void release(net_stack *s, net_tcp_conn *c)
 {
     if(s->platform.release)
@@ -293,18 +325,72 @@ static void output(net_stack *s, net_tcp_conn *c, bool ack)
 
     for(;;)
     {
+        uint32_t clip = c->snd_max;
+
+        // Going back after a timeout, what the peer has told it holds is not sent again (RFC 6675, 5.1).
+        if(c->sack_seen && seq_lt(c->snd_nxt, c->snd_max))
+            c->snd_nxt = tcp_sack_unsacked(&c->sacked, c->snd_nxt, c->snd_max, &clip);
+
         uint32_t offset    = seq_gt(c->snd_nxt, c->send_base) ? c->snd_nxt - c->send_base : 0;
         uint32_t remaining = offset < c->send_length ? c->send_length - offset : 0;
-        uint32_t flight    = c->snd_nxt - c->snd_una;
-        uint32_t limit     = c->snd_wnd < c->cwnd ? c->snd_wnd : c->cwnd;
-        uint32_t room      = limit > flight ? limit - flight : 0;
+        uint32_t sent_out  = c->snd_nxt - c->snd_una;
+        uint32_t window    = c->snd_wnd > sent_out ? c->snd_wnd - sent_out : 0;
+
+        // The congestion window counts what is on its way: not what the peer SACKed, going back after a timeout.
+        uint32_t flight = sent_out - (c->sack_seen ? tcp_sack_below(&c->sacked, c->snd_nxt) : 0);
+        uint32_t room   = min32(c->cwnd > flight ? c->cwnd - flight : 0, window);
+
+        if(seq_lt(c->snd_nxt, c->snd_max) && remaining > clip - c->snd_nxt) remaining = clip - c->snd_nxt;
+
+        if(c->recovering && c->sack_seen)
+        {
+            // RFC 6675, (C): while the congestion window has a segment's room beyond the pipe, NextSeg() says what
+            // goes: a hole deemed lost, new data, a hole not deemed lost yet, or the rescue retransmission.
+            uint32_t pipe = tcp_sack_pipe(&c->sacked, c->snd_una, c->snd_max, c->high_rxt, c->mss);
+            uint32_t seq, length;
+
+            if(pipe + c->mss > c->cwnd) break;
+
+            tcp_next_rule rule = tcp_sack_next(&c->sacked, c->snd_una, c->snd_max, c->high_rxt, c->mss,
+                                               remaining && window >= min32(remaining, c->mss),
+                                               seq_gt(c->snd_una, c->rescue_end), &seq, &length);
+
+            if(rule == TCP_NEXT_NONE) break;
+
+            if(rule != TCP_NEXT_NEW)
+            {
+                resend(s, c, seq, length);
+
+                // The rescue retransmission is once a recovery, and leaves HighRxt where it was.
+                if(rule == TCP_NEXT_RESCUE)
+                    c->rescue_end = c->recover;
+                else if(seq_gt(seq + length, c->high_rxt))
+                    c->high_rxt = seq + length;
+
+                sent = true;
+                continue;
+            }
+
+            room = min32(window, c->mss);
+        }
+        else if(c->dupacks && !c->recovering && c->snd_nxt == c->snd_max)
+        {
+            // Limited Transmit (RFC 3042; RFC 6675, 5, step 3): new data for each of the first duplicate ACKs, as
+            // far as the pipe leaves room in the congestion window with SACK, two segments past it without. Not
+            // while going back after a timeout, which the congestion window alone paces.
+            uint32_t pipe =
+                c->sack_seen ? tcp_sack_pipe(&c->sacked, c->snd_una, c->snd_max, c->snd_una, c->mss) : flight;
+            uint32_t allow = c->sack_seen ? c->cwnd : c->cwnd + min32(c->dupacks, NET_TCP_DUPTHRESH - 1) * c->mss;
+
+            room = min32(allow > pipe ? allow - pipe : 0, window);
+        }
 
         if(remaining == 0) break;
 
         if(room == 0)
         {
             // A closed window is probed now and then, as the update that opens it may be lost.
-            if(c->snd_wnd == 0 && flight == 0 && !c->persist_at) c->persist_at = now(s) + c->rto;
+            if(c->snd_wnd == 0 && sent_out == 0 && !c->persist_at) c->persist_at = now(s) + c->rto;
 
             break;
         }
@@ -321,7 +407,10 @@ static void output(net_stack *s, net_tcp_conn *c, bool ack)
 
         send_segment(s, c, c->snd_nxt, ACK | (size == remaining ? PSH : 0), offset, size);
 
-        if(!c->timing)
+        if(c->dupacks && !c->recovering && c->snd_nxt == c->snd_max) c->limited += size;
+
+        // Only what goes for the first time is timed (Karn's rule).
+        if(!c->timing && c->snd_nxt == c->snd_max)
         {
             c->timing    = true;
             c->timed_seq = c->snd_nxt;
@@ -381,6 +470,7 @@ static net_tcp_conn *new_connection(net_stack *s)
         c->iss     = s->tcp_isn;
         c->snd_una = c->snd_nxt = c->snd_max = c->iss;
         c->send_base                         = c->iss + 1;
+        c->recover = c->high_rxt = c->rescue_end = c->iss;
         return c;
     }
 
@@ -639,6 +729,44 @@ static void read_options(net_tcp_conn *c, const uint8_t *options, size_t length)
     }
 }
 
+/** The SACK option's blocks (RFC 2018, 3), 4 at most: how many there are. */
+static unsigned read_sack(const uint8_t *options, size_t length, net_tcp_range *blocks)
+{
+    for(size_t at = 0; at < length;)
+    {
+        uint8_t kind = options[at];
+
+        if(kind == 0) break;
+
+        if(kind == 1)
+        {
+            at++;
+            continue;
+        }
+
+        if(at + 1 >= length || options[at + 1] < 2 || at + options[at + 1] > length) break;
+
+        if(kind == 5 && options[at + 1] >= 10 && (options[at + 1] - 2) % 8 == 0)
+        {
+            unsigned count = (options[at + 1] - 2u) / 8u;
+
+            if(count > 4) count = 4;
+
+            for(unsigned i = 0; i < count; i++)
+            {
+                blocks[i].start = net_get32(options + at + 2 + 8 * i);
+                blocks[i].end   = net_get32(options + at + 6 + 8 * i);
+            }
+
+            return count;
+        }
+
+        at += options[at + 1];
+    }
+
+    return 0;
+}
+
 static void rtt_sample(net_tcp_conn *c, uint32_t measured)
 {
     // RFC 6298.
@@ -662,8 +790,77 @@ static void rtt_sample(net_tcp_conn *c, uint32_t measured)
     if(c->rto > RTO_MAX) c->rto = RTO_MAX;
 }
 
-/** What an ACK of @p ack means for what was sent. */
-static void process_ack(net_stack *s, net_tcp_conn *c, uint32_t ack, uint32_t seq, uint32_t wnd, size_t length)
+/**
+ * Fast retransmit, and loss recovery: SACK's (RFC 6675, 5, step 4) or NewReno's (RFC 6582, 3.2, step 2). The first
+ * segment not acknowledged goes again, up to the first byte SACKed; the rest goes from output().
+ */
+static void enter_recovery(net_stack *s, net_tcp_conn *c)
+{
+    // What Limited Transmit sent is not counted in FlightSize here (RFC 5681, 3.2).
+    uint32_t flight = c->snd_max - c->snd_una;
+    uint32_t length = min32(c->mss, flight);
+
+    c->ssthresh     = half_flight(c, flight > c->limited ? flight - c->limited : 0);
+    c->recover      = c->snd_max;
+    c->recovering   = true;
+    c->partial_seen = false;
+
+    if(c->sacked.count) length = min32(length, c->sacked.run[0].start - c->snd_una);
+
+    resend(s, c, c->snd_una, length);
+    c->high_rxt = c->rescue_end = c->snd_una + length;
+
+    // With SACK the pipe says what is on its way; NewReno counts the segments the duplicate ACKs say have left.
+    c->cwnd = c->sack_seen ? c->ssthresh : c->ssthresh + NET_TCP_DUPTHRESH * c->mss;
+}
+
+/** The congestion window for an ACK of @p acked new bytes, and the recovery's end when it acknowledges all of it. */
+static void new_ack(net_stack *s, net_tcp_conn *c, uint32_t acked)
+{
+    bool restart = true;
+
+    if(!c->recovering)
+    {
+        // RFC 5681: slow start below ssthresh, then about one MSS each round trip.
+        if(c->cwnd < c->ssthresh)
+            c->cwnd += acked < c->mss ? acked : c->mss;
+        else
+            c->cwnd += c->mss * c->mss / (c->cwnd ? c->cwnd : 1) + 1;
+    }
+    else if(seq_ge(c->snd_una, c->recover))
+    {
+        // A full ACK ends the recovery (RFC 6675, A; RFC 6582, 3.2, step 3). SACK's congestion window is ssthresh
+        // already; NewReno's, inflated, comes down to what is on its way and a segment, ssthresh at most.
+        c->recovering = false;
+
+        if(!c->sack_seen) c->cwnd = min32(c->ssthresh, max32(c->snd_max - c->snd_una, c->mss) + c->mss);
+    }
+    else if(!c->sack_seen)
+    {
+        // NewReno's partial ACK: the next hole goes again at once, and the window comes down by what was
+        // acknowledged, less a segment for the one that left; only the first one restarts the timer.
+        resend(s, c, c->snd_una, min32(c->mss, c->snd_max - c->snd_una));
+        c->cwnd = c->cwnd > acked ? c->cwnd - acked : 0;
+
+        if(acked >= c->mss) c->cwnd += c->mss;
+
+        if(c->cwnd < c->mss) c->cwnd = c->mss;
+
+        restart         = !c->partial_seen;
+        c->partial_seen = true;
+    }
+
+    if(c->cwnd > NET_TCP_BUFFER) c->cwnd = NET_TCP_BUFFER;
+
+    if(c->snd_una == c->snd_max)
+        c->rto_at = 0;
+    else if(restart)
+        c->rto_at = now(s) + c->rto;
+}
+
+/** What an ACK of @p ack, with the peer's @p count SACK @p blocks, means for what was sent. */
+static void process_ack(net_stack *s, net_tcp_conn *c, uint32_t ack, uint32_t seq, uint32_t wnd, size_t length,
+                        const net_tcp_range *blocks, unsigned count)
 {
     if(seq_gt(ack, c->snd_max))
     {
@@ -671,9 +868,11 @@ static void process_ack(net_stack *s, net_tcp_conn *c, uint32_t ack, uint32_t se
         return;
     }
 
-    uint32_t flight = c->snd_nxt - c->snd_una;
+    bool     outstanding = c->snd_una != c->snd_max;
+    bool     advanced    = seq_gt(ack, c->snd_una);
+    uint32_t acked       = advanced ? ack - c->snd_una : 0;
 
-    if(seq_gt(ack, c->snd_una))
+    if(advanced)
     {
         uint32_t data = seq_gt(ack, c->send_base) ? ack - c->send_base : 0;
 
@@ -690,43 +889,39 @@ static void process_ack(net_stack *s, net_tcp_conn *c, uint32_t ack, uint32_t se
             c->timing = false;
         }
 
-        uint32_t acked = ack - c->snd_una;
-
         c->snd_una = ack;
 
         if(seq_lt(c->snd_nxt, c->snd_una)) c->snd_nxt = c->snd_una;
 
+        if(seq_lt(c->high_rxt, c->snd_una)) c->high_rxt = c->snd_una;
+
         c->retries = 0;
         c->dupacks = 0;
-
-        // RFC 5681: slow start below ssthresh, then about one MSS each round trip.
-        if(c->cwnd < c->ssthresh)
-            c->cwnd += acked < c->mss ? acked : c->mss;
-        else
-            c->cwnd += c->mss * c->mss / (c->cwnd ? c->cwnd : 1) + 1;
-
-        if(c->cwnd > NET_TCP_BUFFER) c->cwnd = NET_TCP_BUFFER;
-
-        c->rto_at = c->snd_una == c->snd_max ? 0 : now(s) + c->rto;
+        c->limited = 0;
     }
-    else if(ack == c->snd_una && length == 0 && flight && wnd == c->snd_wnd && ++c->dupacks == 3)
+
+    // RFC 6675's Update(), and its duplicate ACK: one that SACKs what was not. An ACK without blocks, or from a peer
+    // without SACK, is a duplicate one in RFC 5681's sense: no data, nothing new acknowledged, the same window.
+    uint32_t newly = c->sack_seen ? tcp_sack_update(&c->sacked, c->snd_una, c->snd_max, blocks, count) : 0;
+    bool     dup   = c->sack_seen && count ? newly > 0 && c->snd_una != c->snd_max
+                                           : !advanced && length == 0 && outstanding && wnd == c->snd_wnd;
+
+    if(advanced) new_ack(s, c, acked);
+
+    if(dup && !c->recovering)
     {
-        // Fast retransmit: the first segment not acknowledged goes again.
-        c->ssthresh = flight / 2 > 2u * c->mss ? flight / 2 : 2u * c->mss;
-        c->cwnd     = c->ssthresh + 3u * c->mss;
+        // A new recovery waits for the cumulative ACK to reach the last one's, or a timeout's, RecoveryPoint: with
+        // SACK all it covered (RFC 6675, 5.1), without it a byte more (RFC 6582, 3.2, step 2).
+        bool may = c->sack_seen ? seq_ge(c->snd_una, c->recover) : seq_gt(ack, c->recover);
 
-        uint32_t saved = c->snd_nxt;
+        if(c->dupacks < UINT8_MAX) c->dupacks++;
 
-        c->snd_nxt = c->snd_una;
-
-        uint32_t room = c->snd_wnd;
-
-        c->snd_wnd = c->mss;
-        output(s, c, false);
-        c->snd_wnd = room;
-
-        if(seq_gt(saved, c->snd_nxt)) c->snd_nxt = saved;
+        if(may &&
+           (c->dupacks >= NET_TCP_DUPTHRESH || (c->sack_seen && tcp_sack_is_lost(&c->sacked, c->snd_una, c->mss))))
+            enter_recovery(s, c);
     }
+    else if(dup && !c->sack_seen)
+        c->cwnd = min32(c->cwnd + c->mss, NET_TCP_BUFFER);  // NewReno: each duplicate ACK is a segment that left.
 
     // The window, from the newest segment (RFC 793's SND.WL1 and SND.WL2).
     if(seq_lt(c->snd_wl1, seq) || (c->snd_wl1 == seq && seq_le(c->snd_wl2, ack)))
@@ -814,9 +1009,9 @@ static void early_take(net_tcp_conn *c)
     }
 }
 
-/** A segment for an existing connection, past SYN-SENT. */
+/** A segment for an existing connection, past SYN-SENT, with the @p count SACK @p blocks of its options. */
 static void segment_input(net_stack *s, net_tcp_conn *c, uint32_t seq, uint32_t ack, uint8_t flags, uint32_t wnd,
-                          const uint8_t *data, size_t length)
+                          const uint8_t *data, size_t length, const net_tcp_range *blocks, unsigned count)
 {
     uint32_t space = receive_free(c);
 
@@ -866,7 +1061,7 @@ static void segment_input(net_stack *s, net_tcp_conn *c, uint32_t seq, uint32_t 
         c->rto_at  = 0;
     }
 
-    process_ack(s, c, ack, seq, wnd, length);
+    process_ack(s, c, ack, seq, wnd, length, blocks, count);
 
     if(!c->used || c->state == TCP_CLOSED) return;
 
@@ -1120,8 +1315,11 @@ static void tcp_input(net_stack *s, void *context, const net_ipv4_packet *packet
         return;
     }
 
+    net_tcp_range blocks[4];
+    unsigned      count = c->sack_seen ? read_sack(t + NET_TCP_HEADER, header - NET_TCP_HEADER, blocks) : 0;
+
     // The window of a segment without SYN is scaled.
-    segment_input(s, c, seq, ack, flags, flags & SYN ? wnd : wnd << c->snd_scale, data, length);
+    segment_input(s, c, seq, ack, flags, flags & SYN ? wnd : wnd << c->snd_scale, data, length, blocks, count);
 }
 
 void net_tcp_tick(net_stack *s)
@@ -1150,16 +1348,25 @@ void net_tcp_tick(net_stack *s)
                 continue;
             }
 
-            // RFC 6298 and 5681: back off, start slowly again, and send from the first byte not acknowledged.
-            uint32_t flight = c->snd_nxt - c->snd_una;
+            // RFC 6298 and 5681: back off, start slowly again, and send from the first byte not acknowledged. The
+            // threshold comes down at the first timeout of a segment, not again at those after it.
+            if(c->retries == 0) c->ssthresh = half_flight(c, c->snd_max - c->snd_una);
+
+            // A recovery ends, and none begins again until all that was sent is acknowledged (RFC 6582, 3.2, step 4;
+            // RFC 6675, 5.1); what the peer told with SACK is forgotten, as it may have thrown it away (RFC 2018, 8).
+            c->recover    = c->snd_max;
+            c->recovering = false;
+            c->dupacks    = 0;
+            c->limited    = 0;
+            c->high_rxt   = c->snd_una;
+            tcp_sack_clear(&c->sacked);
 
             c->retries++;
-            c->rto      = c->rto * 2 > RTO_MAX ? RTO_MAX : c->rto * 2;
-            c->ssthresh = flight / 2 > 2u * c->mss ? flight / 2 : 2u * c->mss;
-            c->cwnd     = c->mss;
-            c->timing   = false;
-            c->rto_at   = 0;
-            c->snd_nxt  = syn ? c->iss : c->snd_una;
+            c->rto     = c->rto * 2 > RTO_MAX ? RTO_MAX : c->rto * 2;
+            c->cwnd    = c->mss;
+            c->timing  = false;
+            c->rto_at  = 0;
+            c->snd_nxt = syn ? c->iss : c->snd_una;
             output(s, c, false);
             arm_rto(s, c);
         }

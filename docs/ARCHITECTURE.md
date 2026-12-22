@@ -8617,6 +8617,53 @@ the mouse's naming the hub's slot and port as its translator), and the request a
 was not ready, not the path to it. Linux waits 10 ms plus 40 after every port's reset, which is why its first try
 worked. Enumeration takes 40 ms more a device; a device that answers sooner loses nothing else.
 
+### D354: TCP's sender recovers with the peer's SACK blocks (RFC 6675), and as NewReno without them (RFC 6582)
+
+2026-12-22. D307's receiver tells what came after a gap, but its sender read no SACK blocks: after three duplicate ACKs
+it sent the first segment not acknowledged again, left its congestion window inflated by three segments without
+deflating it, and after a timeout sent everything from the first byte not acknowledged. A second loss in a window
+waited for the timer, at least 200 ms, and cost every segment after the hole. The sender now recovers as the RFCs say:
+
+- **The scoreboard** (`net/core/tcp_sack.c`) keeps up to `NET_TCP_SACKED` (16) runs the peer SACKed, in order and
+  apart, rather than a mark for each byte, as RFC 6675, section 3, allows; the cumulative ACK trims them, blocks below
+  it (D-SACKs) or past what was sent are cut, and with no room the highest run is forgotten, which makes its bytes look
+  unSACKed: at worst sent again. Between two runs the bytes of a hole have the same runs above them, so IsLost() is one
+  answer for the whole hole and SetPipe() and NextSeg() go from hole to hole. They are pure functions, which the host's
+  tests drive with RFC 6675's definitions. IsLost() counts runs for its "DupThresh discontiguous SACKed sequences",
+  together with its "more than (DupThresh - 1) * SMSS bytes".
+- **With a peer that permits SACK** (RFC 6675, 5): a duplicate ACK is one that SACKs what was not; the third, or the
+  first after which IsLost(HighACK + 1) holds, starts the recovery. RecoveryPoint is HighData; ssthresh and the window
+  become half of FlightSize, less what Limited Transmit sent (RFC 5681's equation 4, two segments at least); the first
+  segment not acknowledged goes again, up to the first SACKed byte, and sets HighRxt and RescueRxt. Then, at each ACK,
+  while the window has a segment's room beyond the pipe, NextSeg()'s rules choose: a hole deemed lost, new data the
+  peer's window takes, a hole below the highest run not deemed lost yet, and once a recovery the rescue of the tail.
+  A cumulative ACK of RecoveryPoint ends the recovery, the window at ssthresh. RFC 6298's timer is restarted by each
+  ACK of new data, as section 6 allows.
+- **The rescue retransmission** (rule 4) is only of bytes past HighRxt. The rule's text would also send again, a third
+  time, the last hole below the highest run once the cumulative ACK passes RescueRxt; that segment was sent again by
+  rule 1 or 3 already, so rule 4 is left for a tail nothing told of, which is what it is for.
+- **Without SACK** (RFC 6582): the third duplicate ACK in RFC 5681's sense starts the recovery when the ACK covers more
+  than `recover`; the window is ssthresh and three segments, and each later duplicate ACK grows it by one. A partial
+  ACK sends the next hole at once, deflates the window by what it acknowledged and adds back a segment, and keeps the
+  recovery; only the first restarts the timer. A full ACK ends it, with the window at min(ssthresh, FlightSize + SMSS).
+  `recover` starts at the ISS taken as the byte before the first, so that a loss of the very first data segment is
+  recovered too.
+- **Limited Transmit** (RFC 3042; RFC 6675, 5, step 3): the first two duplicate ACKs send new data, as far as the pipe
+  leaves room in the window with SACK, two segments past the window without.
+- **Timeouts** (RFC 6298, RFC 5681, RFC 6675, 5.1): a timeout ends any recovery, sets RecoveryPoint to HighData so that
+  none begins until all that was sent is acknowledged, and forgets the scoreboard, as RFC 2018 says, the receiver
+  being allowed to throw SACKed data away. Going back from the first byte not acknowledged, what ACKs SACK afterwards
+  is skipped, and not counted on its way. ssthresh comes down at the first timeout of a segment only, as RFC 5681
+  says, and from all the data outstanding: before, each later timeout halved again what had just been sent again.
+  A segment sent again is never timed (Karn's rule), which the fast retransmit broke.
+
+Nothing changes in `<dos64/syscalls.h>` or the driver ABI: the connection's structure, `net/include/net/stack.h`, is
+the kernel's own.
+
+In LEMU, with 1% and 3% of TCP segments lost on their way, 16 MB went 1.7 to 2.5 times faster between two DOS64s,
+with SACK, and 2.4 times faster at 3% to QEMU's user networking, whose TCP has no SACK (at 1%, as fast as before, a
+loss a window); without loss, as fast as before (TESTING.md, "TCP's loss recovery").
+
 ### D356: A USB microphone's volume is its gain, up to its feature unit's maximum, in the unit's own steps
 
 2026-12-22. D348 made 100 of every volume 0 dB, or the unit's maximum below it, and the rest the 48 dB below. That

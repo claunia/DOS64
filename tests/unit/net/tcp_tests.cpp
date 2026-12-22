@@ -23,6 +23,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
 #include <deque>
@@ -32,6 +33,11 @@
 #include <vector>
 
 #include "net/stack.h"
+
+extern "C"
+{
+#include "core/tcp_sack.h"
+}
 
 namespace
 {
@@ -147,6 +153,140 @@ protected:
         ASSERT_EQ(TCP_ESTABLISHED, A()->tcp[client].state);
         ASSERT_EQ(TCP_ESTABLISHED, B()->tcp[server].state);
         net_tcp_close(B(), listener);
+    }
+
+    /**
+     * A connection from A to B's port 80 without SACK: the option that permits it is taken out of A's SYN, as a peer
+     * without it sends its SYN, so that B does not permit it either.
+     */
+    void ConnectWithoutSack(int &client, int &server)
+    {
+        int listener = net_tcp_listen(B(), 80, 4);
+
+        ASSERT_GE(listener, 0);
+        client = net_tcp_connect(A(), kIpB, 80);
+        ASSERT_GE(client, 0);
+
+        for(int guard = 0; guard < 10 && !wire.empty() && FlagsOf(wire.front().second) != 0x02; guard++)
+        {
+            auto [to, frame] = wire.front();
+
+            wire.pop_front();
+            net_input(&sides[to].stack, 1, frame.data(), frame.size());
+        }
+
+        ASSERT_FALSE(wire.empty());
+
+        // MSS, NOP and window scale, two NOPs and SACK permitted: the last two bytes become NOPs (RFC 1624).
+        uint8_t *ip  = wire.front().second.data() + 14;
+        uint8_t *t   = ip + (ip[0] & 15) * 4;
+        uint32_t sum = (uint32_t)(uint16_t)~net_get16(t + 16);
+
+        ASSERT_EQ(4, t[30]);
+        sum += (uint16_t)~net_get16(t + 30);
+        t[30] = t[31] = 1;
+        sum += net_get16(t + 30);
+
+        while(sum >> 16) sum = (sum & 0xFFFF) + (sum >> 16);
+
+        net_put16(t + 16, (uint16_t)~sum);
+        Pump();
+        server = net_tcp_accept(B(), listener);
+        ASSERT_GE(server, 0);
+        ASSERT_FALSE(A()->tcp[client].sack_seen);
+        ASSERT_FALSE(B()->tcp[server].sack_seen);
+        net_tcp_close(B(), listener);
+    }
+
+    /** A's segments with data on their way to B, taken off the wire: their sequence numbers and lengths. */
+    std::vector<std::pair<uint32_t, uint32_t>> TakeSent()
+    {
+        std::vector<std::pair<uint32_t, uint32_t>> sent;
+
+        for(auto it = wire.begin(); it != wire.end();)
+        {
+            if(it->first == 1 && (PayloadOf(it->second) || FlagsOf(it->second) & 0x01))
+            {
+                const uint8_t *t = it->second.data() + 14 + (it->second[14] & 15) * 4;
+
+                sent.push_back({net_get32(t + 4), (uint32_t)PayloadOf(it->second)});
+                it = wire.erase(it);
+            }
+            else
+                ++it;
+        }
+
+        return sent;
+    }
+
+    /** An ACK from B to A's @p client, as a peer would send it: @p ack, and SACK's @p blocks, the newest first. */
+    void Ack(int client, uint32_t ack, std::vector<std::pair<uint32_t, uint32_t>> blocks = {})
+    {
+        const net_tcp_conn  &c       = A()->tcp[client];
+        size_t               options = blocks.empty() ? 0 : 4 + 8 * blocks.size();
+        size_t               tcp     = 20 + options;
+        std::vector<uint8_t> f(14 + 20 + tcp, 0);
+        uint8_t             *ip = f.data() + 14, *t = ip + 20;
+
+        std::memcpy(f.data(), kMacA, 6);
+        std::memcpy(f.data() + 6, kMacB, 6);
+        net_put16(f.data() + 12, NET_TYPE_IPV4);
+        ip[0] = 0x45;
+        net_put16(ip + 2, (uint16_t)(20 + tcp));
+        ip[8] = 64;
+        ip[9] = NET_PROTOCOL_TCP;
+        net_put32(ip + 12, kIpB);
+        net_put32(ip + 16, kIpA);
+        net_put16(ip + 10, net_checksum(ip, 20));
+        net_put16(t, c.remote_port);
+        net_put16(t + 2, c.local_port);
+        net_put32(t + 4, c.rcv_nxt);
+        net_put32(t + 8, ack);
+        t[12] = (uint8_t)(tcp / 4 << 4);
+        t[13] = 0x10;
+        net_put16(t + 14, 0xFFFF);
+
+        if(!blocks.empty())
+        {
+            t[20] = t[21] = 1;
+            t[22]         = 5;
+            t[23]         = (uint8_t)(2 + 8 * blocks.size());
+
+            for(size_t i = 0; i < blocks.size(); i++)
+            {
+                net_put32(t + 24 + 8 * i, blocks[i].first);
+                net_put32(t + 28 + 8 * i, blocks[i].second);
+            }
+        }
+
+        uint8_t pseudo[12];
+
+        net_put32(pseudo, kIpB);
+        net_put32(pseudo + 4, kIpA);
+        pseudo[8] = 0;
+        pseudo[9] = NET_PROTOCOL_TCP;
+        net_put16(pseudo + 10, (uint16_t)tcp);
+        net_put16(t + 16, net_checksum_finish(net_checksum_add(net_checksum_add(0, pseudo, 12), t, tcp)));
+        net_input(A(), 1, f.data(), f.size());
+    }
+
+    /**
+     * Puts @p segments whole segments in A's @p client, with a congestion window that sends them all at once, and
+     * takes them off the wire: B, a peer the test plays, has them on their way. Returns the first one's sequence.
+     */
+    uint32_t SendWindow(int client, unsigned segments)
+    {
+        net_tcp_conn &c = A()->tcp[client];
+        std::string   data(segments * c.mss, 'w');
+
+        c.cwnd     = 20u * c.mss;
+        c.ssthresh = NET_TCP_BUFFER;
+
+        uint32_t first = c.snd_nxt;
+
+        EXPECT_EQ((int)data.size(), net_tcp_send(A(), client, data.data(), data.size()));
+        EXPECT_EQ(segments, TakeSent().size());
+        return first;
     }
 
     std::string Read(net_stack *stack, int index)
@@ -588,8 +728,9 @@ TEST_F(Tcp, KeepsWhatComesAfterALostSegment)
 
             if((t[12] >> 4) * 4 > 20 && t[20] == 1 && t[21] == 1 && t[22] == 5)
             {
+                // B may have taken the segment sent again since it sent this ACK, which was on the wire behind it.
                 sacks++;
-                EXPECT_EQ(net_get32(t + 8), B()->tcp[server].rcv_nxt);
+                EXPECT_LE((int32_t)(net_get32(t + 8) - B()->tcp[server].rcv_nxt), 0);
                 EXPECT_TRUE((int32_t)(net_get32(t + 24) - net_get32(t + 8)) > 0);
             }
         }
@@ -625,4 +766,583 @@ TEST_F(Tcp, KeepsWhatComesAfterALostSegment)
     EXPECT_EQ((sent.size() + 1459) / 1460 + 1, data);
     EXPECT_EQ(0, B()->tcp[server].early_count);
     EXPECT_EQ(sent, Read(B(), server));
+}
+
+TEST_F(Tcp, SackSendsAgainOnlyTheLostSegment)
+{
+    int client, server;
+
+    Connect(client, server);
+
+    net_tcp_conn  &c = A()->tcp[client];
+    const uint32_t M = c.mss, first = SendWindow(client, 20);
+    auto           S = [&](uint32_t i) { return first + i * M; };
+
+    // Segment 3 is lost. The first three came; the next three come, each ACK a duplicate in RFC 6675's sense.
+    Ack(client, S(3));
+    EXPECT_TRUE(TakeSent().empty());
+    Ack(client, S(3),
+        {
+            {S(4), S(5)}
+    });
+    Ack(client, S(3),
+        {
+            {S(4), S(6)}
+    });
+    EXPECT_TRUE(TakeSent().empty());
+    EXPECT_FALSE(c.recovering);
+    EXPECT_EQ(2, c.dupacks);
+
+    // The third: fast retransmit of segment 3 alone, and the recovery, to HighData, with half of the 17 segments.
+    Ack(client, S(3),
+        {
+            {S(4), S(7)}
+    });
+
+    auto sent = TakeSent();
+
+    ASSERT_EQ(1u, sent.size());
+    EXPECT_EQ(S(3), sent[0].first);
+    EXPECT_EQ(M, sent[0].second);
+    EXPECT_TRUE(c.recovering);
+    EXPECT_EQ(S(20), c.recover);
+    EXPECT_EQ(17 * M / 2, c.ssthresh);
+    EXPECT_EQ(c.ssthresh, c.cwnd);
+
+    // The rest comes: nothing else is lost, and nothing else goes.
+    for(uint32_t i = 8; i <= 20; i++)
+        Ack(client, S(3),
+            {
+                {S(4), S(i)}
+        });
+
+    EXPECT_TRUE(TakeSent().empty());
+
+    // Segment 3 comes: a full ACK ends the recovery, with the window at ssthresh.
+    Ack(client, S(20));
+    EXPECT_FALSE(c.recovering);
+    EXPECT_EQ(17 * M / 2, c.cwnd);
+    EXPECT_EQ(0, c.sacked.count);
+    EXPECT_TRUE(TakeSent().empty());
+    EXPECT_EQ(0u, c.send_length);
+}
+
+TEST_F(Tcp, SackFillsSeveralHolesAsThePipeAllows)
+{
+    int client, server;
+
+    Connect(client, server);
+
+    net_tcp_conn  &c = A()->tcp[client];
+    const uint32_t M = c.mss, first = SendWindow(client, 20);
+    auto           S      = [&](uint32_t i) { return first + i * M; };
+    auto           expect = [&](std::vector<uint32_t> segments)
+    {
+        auto sent = TakeSent();
+
+        ASSERT_EQ(segments.size(), sent.size());
+
+        for(size_t i = 0; i < sent.size(); i++)
+        {
+            EXPECT_EQ(S(segments[i]), sent[i].first);
+            EXPECT_EQ(M, sent[i].second);
+        }
+    };
+
+    // Segments 3, 7 and 12 are lost. Three duplicate ACKs: segment 3 goes again, and the window is 8.5 segments.
+    Ack(client, S(3));
+    Ack(client, S(3),
+        {
+            {S(4), S(5)}
+    });
+    Ack(client, S(3),
+        {
+            {S(4), S(6)}
+    });
+    Ack(client, S(3),
+        {
+            {S(4), S(7)}
+    });
+    expect({3});
+    ASSERT_EQ(17 * M / 2, c.cwnd);
+
+    // Segments 8 to 11: 7 is deemed lost once three are SACKed above it, but the pipe is still too full.
+    Ack(client, S(3),
+        {
+            {S(8), S(9)},
+            {S(4), S(7)}
+    });
+    Ack(client, S(3),
+        {
+            {S(8), S(10)},
+            {S(4),  S(7)}
+    });
+    Ack(client, S(3),
+        {
+            {S(8), S(11)},
+            {S(4),  S(7)}
+    });
+    Ack(client, S(3),
+        {
+            {S(8), S(12)},
+            {S(4),  S(7)}
+    });
+    expect({});
+    EXPECT_EQ(9 * M, tcp_sack_pipe(&c.sacked, c.snd_una, c.snd_max, c.high_rxt, M));
+
+    // Segment 13: a pipe of 8 segments. Segment 14: of 7, which leaves room for 7, the lost hole (rule 1).
+    Ack(client, S(3),
+        {
+            {S(13), S(14)},
+            { S(8), S(12)},
+            { S(4),  S(7)}
+    });
+    expect({});
+    Ack(client, S(3),
+        {
+            {S(13), S(15)},
+            { S(8), S(12)},
+            { S(4),  S(7)}
+    });
+    expect({7});
+    EXPECT_EQ(S(8), c.high_rxt);
+
+    // Segment 15: 12 is deemed lost, and goes; then nothing: no new data, no hole below the highest run, and no rescue
+    // before the cumulative ACK passes the first segment sent again.
+    Ack(client, S(3),
+        {
+            {S(13), S(16)},
+            { S(8), S(12)},
+            { S(4),  S(7)}
+    });
+    expect({12});
+
+    for(uint32_t i = 17; i <= 20; i++)
+        Ack(client, S(3),
+            {
+                {S(13),  S(i)},
+                { S(8), S(12)},
+                { S(4),  S(7)}
+        });
+
+    expect({});
+
+    // Segment 3 comes: a partial ACK, with nothing to send. Then 7 and 12: the full ACK.
+    Ack(client, S(7),
+        {
+            {S(13), S(20)},
+            { S(8), S(12)}
+    });
+    expect({});
+    EXPECT_TRUE(c.recovering);
+    Ack(client, S(12),
+        {
+            {S(13), S(20)}
+    });
+    expect({});
+    Ack(client, S(20));
+    expect({});
+    EXPECT_FALSE(c.recovering);
+    EXPECT_EQ(0u, c.send_length);
+}
+
+TEST_F(Tcp, SackSendsNewDataWithinThePipeDuringRecovery)
+{
+    int client, server;
+
+    Connect(client, server);
+
+    net_tcp_conn  &c = A()->tcp[client];
+    const uint32_t M = c.mss, first = SendWindow(client, 20);
+    auto           S = [&](uint32_t i) { return first + i * M; };
+
+    // 40 segments more to send: the window of 20 holds them back.
+    std::string more(40 * M, 'n');
+
+    ASSERT_EQ((int)more.size(), net_tcp_send(A(), client, more.data(), more.size()));
+    ASSERT_TRUE(TakeSent().empty());
+
+    // Segment 0 is lost. The first two duplicate ACKs each let Limited Transmit send a new segment, as SACKed bytes
+    // have left the pipe (RFC 6675, 5, step 3). The third begins the recovery with a window of half of the 20 sent
+    // before them, and sends segment 0 again. The pipe is then 19 segments: segment 0 sent again and 18 not SACKed.
+    // Each ACK takes one off; once it has come down to 9, each ACK sends a new segment.
+    for(uint32_t i = 2; i <= 20; i++)
+    {
+        Ack(client, S(0),
+            {
+                {S(1), S(i)}
+        });
+
+        auto sent = TakeSent();
+
+        if(i == 2 || i == 3)
+        {
+            ASSERT_EQ(1u, sent.size());
+            EXPECT_EQ(S(20 + i - 2), sent[0].first);
+            EXPECT_FALSE(c.recovering);
+        }
+        else if(i == 4)
+        {
+            ASSERT_EQ(1u, sent.size());
+            EXPECT_EQ(S(0), sent[0].first);
+            EXPECT_TRUE(c.recovering);
+            EXPECT_EQ(10 * M, c.cwnd);
+            EXPECT_EQ(19 * M, tcp_sack_pipe(&c.sacked, c.snd_una, c.snd_max, c.high_rxt, M));
+        }
+        else if(i < 14)
+            EXPECT_TRUE(sent.empty());
+        else
+        {
+            ASSERT_EQ(1u, sent.size());
+            EXPECT_EQ(S(22 + i - 14), sent[0].first);
+            EXPECT_EQ(10 * M, tcp_sack_pipe(&c.sacked, c.snd_una, c.snd_max, c.high_rxt, M));
+        }
+    }
+
+    // Segment 0 comes, and the ACK reaches segment 20: short of RecoveryPoint, 22, as Limited Transmit sent 20 and
+    // 21 before the recovery began. Once all is acknowledged it ends, and the window of 10 segments sends 10.
+    Ack(client, S(20),
+        {
+            {S(21), S(23)}
+    });
+    EXPECT_TRUE(c.recovering);
+    Ack(client, S(29));
+    EXPECT_FALSE(c.recovering);
+    EXPECT_EQ(10u, TakeSent().size());
+}
+
+TEST_F(Tcp, NewRenoSendsTheNextHoleOnEachPartialAck)
+{
+    int client, server;
+
+    ConnectWithoutSack(client, server);
+
+    net_tcp_conn  &c = A()->tcp[client];
+    const uint32_t M = c.mss, first = SendWindow(client, 20);
+    auto           S = [&](uint32_t i) { return first + i * M; };
+
+    // Segments 3, 7 and 12 are lost. The third duplicate ACK sends 3 again: ssthresh is half of the 17 segments on
+    // their way, and the window is that and the three segments the duplicate ACKs tell have left (RFC 6582, 3.2).
+    Ack(client, S(3));
+
+    for(int i = 0; i < 3; i++) Ack(client, S(3));
+
+    auto sent = TakeSent();
+
+    ASSERT_EQ(1u, sent.size());
+    EXPECT_EQ(S(3), sent[0].first);
+    EXPECT_EQ(M, sent[0].second);
+    EXPECT_TRUE(c.recovering);
+    EXPECT_EQ(S(20), c.recover);
+    EXPECT_EQ(17 * M / 2, c.ssthresh);
+    EXPECT_EQ(17 * M / 2 + 3 * M, c.cwnd);
+
+    // Segments 8 to 11 and 13 to 19: each duplicate ACK grows the window by a segment; there is no new data to send.
+    for(int i = 0; i < 11; i++) Ack(client, S(3));
+
+    EXPECT_TRUE(TakeSent().empty());
+    EXPECT_EQ(17 * M / 2 + 14 * M, c.cwnd);
+
+    // Segment 3 comes: a partial ACK, of 4 segments. Segment 7 goes at once, the recovery goes on, the window comes
+    // down by 4 segments and up by one, and the timer starts again.
+    clock += 10;
+    Ack(client, S(7));
+    sent = TakeSent();
+    ASSERT_EQ(1u, sent.size());
+    EXPECT_EQ(S(7), sent[0].first);
+    EXPECT_TRUE(c.recovering);
+    EXPECT_EQ(17 * M / 2 + 11 * M, c.cwnd);
+    EXPECT_EQ(clock + c.rto, c.rto_at);
+
+    // Segment 7 comes: the second partial ACK sends 12, and leaves the timer as it was.
+    uint64_t timer = c.rto_at;
+
+    clock += 10;
+    Ack(client, S(12));
+    sent = TakeSent();
+    ASSERT_EQ(1u, sent.size());
+    EXPECT_EQ(S(12), sent[0].first);
+    EXPECT_TRUE(c.recovering);
+    EXPECT_EQ(17 * M / 2 + 7 * M, c.cwnd);
+    EXPECT_EQ(timer, c.rto_at);
+
+    // Segment 12 comes: the full ACK ends the recovery; with nothing on its way, the window is two segments.
+    Ack(client, S(20));
+    EXPECT_FALSE(c.recovering);
+    EXPECT_EQ(2 * M, c.cwnd);
+    EXPECT_TRUE(TakeSent().empty());
+    EXPECT_EQ(0u, c.rto_at);
+
+    // Three duplicate ACKs of what was sent before the recovery's end do not begin another (RFC 6582, 3.2, step 2).
+    std::string more(M, 'm');
+
+    ASSERT_EQ((int)M, net_tcp_send(A(), client, more.data(), more.size()));
+    ASSERT_EQ(1u, TakeSent().size());
+
+    for(int i = 0; i < 3; i++) Ack(client, S(20));
+
+    EXPECT_FALSE(c.recovering);
+    EXPECT_TRUE(TakeSent().empty());
+}
+
+TEST_F(Tcp, SackDoesNotSendAgainWhatCameOutOfOrder)
+{
+    int client, server;
+
+    Connect(client, server);
+
+    net_tcp_conn  &c = A()->tcp[client];
+    const uint32_t M = c.mss, first = SendWindow(client, 10);
+    auto           S = [&](uint32_t i) { return first + i * M; };
+
+    // Segment 3 comes after 4 and 5: two duplicate ACKs, two segments SACKed above it, which is not a loss.
+    Ack(client, S(3));
+    Ack(client, S(3),
+        {
+            {S(4), S(5)}
+    });
+    Ack(client, S(3),
+        {
+            {S(4), S(6)}
+    });
+    EXPECT_FALSE(c.recovering);
+    Ack(client, S(6));
+    Ack(client, S(10));
+    EXPECT_FALSE(c.recovering);
+    EXPECT_TRUE(TakeSent().empty());
+    EXPECT_EQ(0u, c.send_length);
+    EXPECT_EQ(0, c.sacked.count);
+}
+
+TEST_F(Tcp, SackEntersRecoveryOnBytesSackedBeforeThreeDuplicates)
+{
+    int client, server;
+
+    Connect(client, server);
+
+    net_tcp_conn  &c = A()->tcp[client];
+    const uint32_t M = c.mss, first = SendWindow(client, 10);
+    auto           S = [&](uint32_t i) { return first + i * M; };
+
+    // One ACK, the delayed answer to three segments past a hole, SACKs them all: IsLost(HighACK + 1) is true.
+    Ack(client, S(0),
+        {
+            {S(1), S(4)}
+    });
+
+    auto sent = TakeSent();
+
+    ASSERT_EQ(1u, sent.size());
+    EXPECT_EQ(S(0), sent[0].first);
+    EXPECT_TRUE(c.recovering);
+    EXPECT_EQ(1, c.dupacks);
+}
+
+TEST_F(Tcp, ForgetsWhatWasSackedOnATimeoutAndSkipsItGoingBack)
+{
+    int client, server;
+
+    Connect(client, server);
+
+    net_tcp_conn  &c = A()->tcp[client];
+    const uint32_t M = c.mss, first = SendWindow(client, 20);
+    auto           S = [&](uint32_t i) { return first + i * M; };
+
+    // Segment 3 is lost, and so is its fast retransmission.
+    Ack(client, S(3));
+    Ack(client, S(3),
+        {
+            {S(4), S(5)}
+    });
+    Ack(client, S(3),
+        {
+            {S(4), S(6)}
+    });
+    Ack(client, S(3),
+        {
+            {S(4), S(7)}
+    });
+    ASSERT_EQ(1u, TakeSent().size());
+    ASSERT_TRUE(c.recovering);
+
+    uint32_t ssthresh = c.ssthresh;
+
+    // The timer: the recovery ends, the scoreboard is forgotten (RFC 2018, 8), RecoveryPoint is HighData, ssthresh
+    // stays as the recovery left it (RFC 5681: FlightSize is still 17 segments), and segment 3 goes once more.
+    for(int guard = 0; guard < 100 && c.retries == 0; guard++)
+    {
+        clock += NET_TICK_MS;
+        net_tcp_tick(A());
+    }
+
+    auto sent = TakeSent();
+
+    ASSERT_EQ(1u, sent.size());
+    EXPECT_EQ(S(3), sent[0].first);
+    EXPECT_FALSE(c.recovering);
+    EXPECT_EQ(0, c.sacked.count);
+    EXPECT_EQ(S(20), c.recover);
+    EXPECT_EQ(ssthresh, c.ssthresh);
+    EXPECT_EQ(M, c.cwnd);
+
+    // Duplicate ACKs that SACK what the receiver still holds do not begin a recovery before the cumulative ACK
+    // reaches RecoveryPoint (RFC 6675, 5.1); going back, what they SACK is skipped.
+    Ack(client, S(3),
+        {
+            {S(4), S(7)}
+    });
+    Ack(client, S(3),
+        {
+            {S(4), S(8)}
+    });
+    Ack(client, S(3),
+        {
+            {S(4), S(9)}
+    });
+    EXPECT_FALSE(c.recovering);
+    EXPECT_TRUE(TakeSent().empty());
+
+    // Segment 3 comes, and the ACK SACKs 10 and 11 past a hole at 9: with its window of two segments, A sends 9, skips
+    // what was SACKed, and sends 12.
+    Ack(client, S(9),
+        {
+            {S(10), S(12)}
+    });
+    sent = TakeSent();
+    ASSERT_EQ(2u, sent.size());
+    EXPECT_EQ(S(9), sent[0].first);
+    EXPECT_EQ(S(12), sent[1].first);
+    EXPECT_FALSE(c.recovering);
+
+    // The rest comes: the window grows, and only what was never SACKed goes.
+    Ack(client, S(13));
+    sent = TakeSent();
+    ASSERT_EQ(3u, sent.size());
+    EXPECT_EQ(S(13), sent[0].first);
+    EXPECT_EQ(S(15), sent[2].first);
+}
+
+TEST_F(Tcp, SackRescuesALostTailWithoutATimeout)
+{
+    int client, server;
+
+    Connect(client, server);
+
+    net_tcp_conn  &c = A()->tcp[client];
+    const uint32_t M = c.mss, first = SendWindow(client, 10);
+    auto           S = [&](uint32_t i) { return first + i * M; };
+
+    // Segments 0 and 9, the last, are lost: 0 goes again at the third duplicate ACK, and nothing tells of 9.
+    Ack(client, S(0),
+        {
+            {S(1), S(2)}
+    });
+    Ack(client, S(0),
+        {
+            {S(1), S(3)}
+    });
+    Ack(client, S(0),
+        {
+            {S(1), S(4)}
+    });
+
+    auto sent = TakeSent();
+
+    ASSERT_EQ(1u, sent.size());
+    EXPECT_EQ(S(0), sent[0].first);
+
+    for(uint32_t i = 5; i <= 9; i++)
+        Ack(client, S(0),
+            {
+                {S(1), S(i)}
+        });
+
+    EXPECT_TRUE(TakeSent().empty());
+
+    // Segment 0 comes: the partial ACK passes RescueRxt, and with no hole below a run and no new data, the rescue
+    // retransmission sends the last segment (RFC 6675, NextSeg's rule 4), once.
+    Ack(client, S(9));
+    sent = TakeSent();
+    ASSERT_EQ(1u, sent.size());
+    EXPECT_EQ(S(9), sent[0].first);
+    EXPECT_EQ(M, sent[0].second);
+    EXPECT_EQ(S(10), c.rescue_end);
+    Ack(client, S(9));
+    EXPECT_TRUE(TakeSent().empty());
+    Ack(client, S(10));
+    EXPECT_FALSE(c.recovering);
+    EXPECT_EQ(0u, c.send_length);
+}
+
+TEST_F(Tcp, RecoversFromSeveralLossesInAWindowWithoutATimeout)
+{
+    for(bool sack : {true, false})
+    {
+        SCOPED_TRACE(sack ? "SACK" : "NewReno");
+        TearDown();
+        wire.clear();
+        SetUp();
+
+        int client, server;
+
+        if(sack)
+            Connect(client, server);
+        else
+            ConnectWithoutSack(client, server);
+
+        std::string sent(200000, '\0');
+
+        for(size_t i = 0; i < sent.size(); i++) sent[i] = (char)(i * 7 + i / 1000);
+
+        // Four segments of a window are lost, three of them apart, the first time they go; and later a lone one.
+        std::set<uint32_t> lost, seen;
+        unsigned           again = 0, timeouts = 0;
+        uint32_t           base = A()->tcp[client].snd_nxt;
+        const uint32_t     M    = A()->tcp[client].mss;
+        auto               lose = [&](int to, const std::vector<uint8_t> &f)
+        {
+            if(A()->tcp[client].retries) timeouts++;
+
+            if(to != 1 || !PayloadOf(f)) return false;
+
+            uint32_t seq = net_get32(f.data() + 14 + (f[14] & 15) * 4 + 4), segment = (seq - base) / M;
+
+            if(!seen.insert(seq).second)
+            {
+                again++;
+                return false;
+            }
+
+            if(segment == 40 || segment == 44 || segment == 45 || segment == 51 || segment == 120)
+            {
+                lost.insert(seq);
+                return true;
+            }
+
+            return false;
+        };
+
+        size_t at = 0;
+
+        for(int round = 0; round < 3000 && net_tcp_readable(B(), server) < sent.size(); round++)
+        {
+            if(at < sent.size())
+            {
+                int n = net_tcp_send(A(), client, sent.data() + at, sent.size() - at);
+
+                ASSERT_GE(n, 0);
+                at += (size_t)n;
+            }
+
+            Pump(lose);
+            Advance(NET_TICK_MS, lose);
+        }
+
+        // Each lost segment went once more, and nothing else; the timer never ran out.
+        EXPECT_EQ(5u, lost.size());
+        EXPECT_EQ(lost.size(), again);
+        EXPECT_EQ(0u, timeouts);
+        EXPECT_FALSE(A()->tcp[client].recovering);
+        EXPECT_TRUE(sent == Read(B(), server));
+    }
 }

@@ -294,6 +294,15 @@ extern "C"
         uint8_t  retries;
         uint32_t cwnd, ssthresh;
         uint8_t  dupacks;
+
+        // Loss recovery: SACK's (RFC 6675) with a peer that permits it, NewReno's (RFC 6582) without.
+        net_tcp_scoreboard sacked;
+        bool               recovering;
+        bool               partial_seen;  ///< NewReno: the first partial ACK restarted the timer.
+        uint32_t           recover;       ///< snd_max when recovery or a timeout last began (RecoveryPoint).
+        uint32_t           high_rxt;      ///< The byte after the last one sent again in this recovery (HighRxt).
+        uint32_t           rescue_end;    ///< The byte after RFC 6675's RescueRxt.
+        uint32_t           limited;       ///< Bytes sent by Limited Transmit (RFC 3042) since the last new ACK.
     } net_tcp_conn;
 
     struct net_stack
