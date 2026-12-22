@@ -1,0 +1,683 @@
+.topic ABS
+.title ABS Function
+.kind function
+.group Numbers
+.summary
+ABS gives the absolute value of a number: the number without its sign.
+.syntax
+ABS(numeric-expression)
+.args
+numeric-expression :: Any number, of any numeric type.
+.description
+The result has the type of its argument: `ABS(-3%)` is an INTEGER, `ABS(-2.5#)` a DOUBLE. Negative zero does not
+exist in RBASIC, so the result is never negative.
+
+The absolute value of the most negative INTEGER, -32768, does not fit in an INTEGER, nor that of the most negative
+LONG in a LONG: both are an Overflow.
+.returns
+The value of `numeric-expression` if it is zero or more, its negation otherwise.
+.errors
+6 The argument is -32768 as an INTEGER or -2147483648 as a LONG.
+13 The argument is a string.
+.example
+PRINT ABS(-12); ABS(12); ABS(-0.25)
+a% = -7
+PRINT "Distance from"; a%; "to 0 is"; ABS(a%)
+.output
+ 12  12  .25
+Distance from-7 to 0 is 7
+.see SGN, INT, FIX
+
+.topic ATN
+.title ATN Function
+.kind function
+.group Numbers
+.summary
+ATN gives the arctangent of a number: the angle, in radians, whose tangent is that number.
+.syntax
+ATN(numeric-expression)
+.args
+numeric-expression :: The tangent of the angle wanted: any number.
+.description
+The angle is in radians, from -pi/2 to pi/2. To turn radians into degrees, multiply them by 180 and divide them by pi.
+RBASIC has no constant for pi, but `4 * ATN(1)` is pi to the precision of a SINGLE, and `4 * ATN(1#)` to that of a
+DOUBLE.
+
+The result is a SINGLE for an INTEGER or a SINGLE argument, and a DOUBLE for a LONG or a DOUBLE one.
+.returns
+The angle in radians, greater than -pi/2 and less than pi/2.
+.errors
+13 The argument is a string.
+.example
+pi# = 4 * ATN(1#)
+PRINT "pi is"; pi#
+' The slope of a ramp that rises 3 units over 4
+PRINT "The ramp rises at"; ATN(3 / 4) * 180 / pi#; "degrees"
+.output
+pi is 3.141592653589793
+The ramp rises at 36.86989764584402 degrees
+.see TAN, SIN, COS
+
+.topic CDBL
+.title CDBL Function
+.kind function
+.group Numbers
+.summary
+CDBL converts a number to a DOUBLE.
+.syntax
+CDBL(numeric-expression)
+.args
+numeric-expression :: Any number.
+.description
+Every INTEGER, LONG and SINGLE has an exact DOUBLE, so CDBL never loses anything. It shows what a SINGLE really
+holds: the SINGLE nearest to 1.1 is a little more than 1.1, which its DOUBLE shows to 16 digits.
+
+A calculation made of SINGLE values keeps more precision than a SINGLE until it is stored or printed, so
+`CDBL(1 / 3)` has the digits of a DOUBLE.
+.returns
+The value of `numeric-expression` as a DOUBLE.
+.errors
+13 The argument is a string.
+.example
+a! = 1.1
+PRINT a!; CDBL(a!)
+PRINT CDBL(1 / 3)
+.output
+ 1.1  1.100000023841858
+ .3333333333333333
+.see CSNG, CINT, CLNG, DOUBLE
+
+.topic CINT
+.title CINT Function
+.kind function
+.group Numbers
+.summary
+CINT converts a number to an INTEGER, rounding it to the nearest whole number.
+.syntax
+CINT(numeric-expression)
+.args
+numeric-expression :: A number from -32768.5 to 32767.5, less than the latter.
+.description
+A number halfway between two whole numbers goes to the even one: `CINT(2.5)` is 2 and `CINT(3.5)` is 4. Assigning a
+number with a fraction to an INTEGER variable rounds it in the same way.
+
+To drop the fraction instead of rounding, use {FIX} or {INT}.
+.returns
+The nearest INTEGER to `numeric-expression`.
+.errors
+6 The rounded number is not from -32768 to 32767.
+13 The argument is a string.
+.example
+PRINT CINT(2.5); CINT(3.5); CINT(-2.7); CINT(1.49)
+price = 19.75
+PRINT "About"; CINT(price); "dollars"
+.output
+ 2  4 -3  1
+About 20 dollars
+.see CLNG, CSNG, CDBL, FIX, INT, INTEGER
+
+.topic CLNG
+.title CLNG Function
+.kind function
+.group Numbers
+.summary
+CLNG converts a number to a LONG, rounding it to the nearest whole number.
+.syntax
+CLNG(numeric-expression)
+.args
+numeric-expression :: A number that rounds to a value from -2147483648 to 2147483647.
+.description
+CLNG rounds as {CINT} does, a number halfway between two whole numbers to the even one, but its result can be as
+large as a LONG.
+.returns
+The nearest LONG to `numeric-expression`.
+.errors
+6 The rounded number is not from -2147483648 to 2147483647.
+13 The argument is a string.
+.example
+PRINT CLNG(100000.5); CLNG(100001.5); CLNG(-3.5)
+seconds# = 86400# * 365.25
+PRINT "A year has"; CLNG(seconds#); "seconds"
+.output
+ 100000  100002 -4
+A year has 31557600 seconds
+.see CINT, CSNG, CDBL, LONG
+
+.topic CSNG
+.title CSNG Function
+.kind function
+.group Numbers
+.summary
+CSNG converts a number to a SINGLE.
+.syntax
+CSNG(numeric-expression)
+.args
+numeric-expression :: A number whose size fits a SINGLE, up to about 3.4E+38.
+.description
+A DOUBLE converted to a SINGLE keeps about 7 significant digits. The value is rounded to the SINGLE nearest to it
+when it is stored in a variable or printed; within an expression it keeps its precision, as every SINGLE value does.
+.returns
+The value of `numeric-expression` as a SINGLE.
+.errors
+6 The number is too large for a SINGLE.
+13 The argument is a string.
+.example
+third# = 1# / 3
+PRINT third#; CSNG(third#)
+s! = CSNG(123456789#)
+PRINT s!
+.output
+ .3333333333333333  .3333333
+ 1.234568E+08
+.see CDBL, CINT, CLNG, SINGLE
+
+.topic COS
+.title COS Function
+.kind function
+.group Numbers
+.summary
+COS gives the cosine of an angle given in radians.
+.syntax
+COS(angle)
+.args
+angle :: The angle in radians, less than 2147483648 either way. To give it in degrees, multiply them by pi and divide
+  them by 180.
+.description
+The result is from -1 to 1. It is a SINGLE for an INTEGER or a SINGLE angle, and a DOUBLE for a LONG or a DOUBLE one.
+
+RBASIC reduces a large angle by the value of pi that the computer's floating-point unit uses, as QBasic does, so its
+last digits are QBasic's.
+.returns
+The cosine of `angle`.
+.errors
+5 The angle is 2147483648 or more, or -2147483648 or less.
+13 The argument is a string.
+.example
+pi = 4 * ATN(1)
+' Where the hand of a clock of radius 10 points, every 3 hours
+FOR hour = 0 TO 9 STEP 3
+    a = (90 - hour * 30) * pi / 180
+    PRINT hour; "o'clock:"; CINT(10 * COS(a)); CINT(10 * SIN(a))
+NEXT
+.output
+ 0 o'clock: 0  10
+ 3 o'clock: 10  0
+ 6 o'clock: 0 -10
+ 9 o'clock:-10  0
+.see SIN, TAN, ATN
+
+.topic CVI, CVL, CVS, CVD
+.title CVI, CVL, CVS, CVD Functions
+.kind function
+.group Strings
+.group Files
+.summary
+CVI, CVL, CVS and CVD turn the bytes that {MKI$}, {MKL$}, {MKS$} and {MKD$} made back into a number.
+.syntax
+CVI(2-byte-string)
+CVL(4-byte-string)
+CVS(4-byte-string)
+CVD(8-byte-string)
+.args
+2-byte-string :: A string of at least 2 bytes: the first two are an INTEGER.
+4-byte-string :: A string of at least 4 bytes: the first four are a LONG for CVL, a SINGLE for CVS.
+8-byte-string :: A string of at least 8 bytes: the first eight are a DOUBLE.
+.description
+A number in a random-access or a binary file, written through a {FIELD} buffer or with {PUT}, is stored as its bytes
+in memory: the lowest byte first, and a SINGLE or a DOUBLE in the IEEE format. These functions read such bytes back
+into a number. Only the first bytes of the string count; any after them are ignored.
+
+The bytes of a SINGLE or a DOUBLE are taken as they are, so a string of bytes that is no number can make an infinite
+value, which RBASIC prints as `1.#INF`.
+
+For the older Microsoft Binary Format of SINGLE and DOUBLE numbers, use {CVSMBF} and {CVDMBF}.
+.returns
+CVI an INTEGER, CVL a LONG, CVS a SINGLE and CVD a DOUBLE.
+.errors
+5 The string is shorter than the number's bytes.
+13 The argument is a number.
+.example
+record$ = MKI$(1234) + MKL$(100000) + MKS$(2.5) + MKD$(1# / 3)
+PRINT "The record takes"; LEN(record$); "bytes"
+PRINT CVI(LEFT$(record$, 2)); CVL(MID$(record$, 3, 4))
+PRINT CVS(MID$(record$, 7, 4)); CVD(MID$(record$, 11))
+PRINT CVI(CHR$(1) + CHR$(1))
+.output
+The record takes 18 bytes
+ 1234  100000
+ 2.5  .3333333333333333
+ 257
+.see MKI$, CVSMBF, FIELD, GET
+
+.topic CVSMBF, CVDMBF
+.title CVSMBF, CVDMBF Functions
+.kind function
+.group Strings
+.group Files
+.summary
+CVSMBF and CVDMBF turn the bytes of a number in Microsoft Binary Format, as old BASICs wrote them, into a SINGLE or a
+DOUBLE.
+.syntax
+CVSMBF(4-byte-string)
+CVDMBF(8-byte-string)
+.args
+4-byte-string :: A string of at least 4 bytes: a SINGLE in Microsoft Binary Format.
+8-byte-string :: A string of at least 8 bytes: a DOUBLE in Microsoft Binary Format.
+.description
+BASICA, GW-BASIC and the BASIC compilers before QuickBASIC 4 stored SINGLE and DOUBLE numbers in Microsoft Binary
+Format, which keeps the exponent in the last byte. Files those programs wrote can be read with these functions, and
+written for them with {MKSMBF$} and {MKDMBF$}.
+
+A number too small for a SINGLE or a DOUBLE of RBASIC becomes 0. A DOUBLE in Microsoft Binary Format has three more
+bits than RBASIC's: CVDMBF rounds them away, to the nearest.
+.returns
+CVSMBF a SINGLE and CVDMBF a DOUBLE.
+.errors
+5 The string is shorter than 4 bytes for CVSMBF, or 8 bytes for CVDMBF.
+13 The argument is a number.
+.example
+' The bytes GW-BASIC wrote for 10 and for -0.5
+ten$ = CHR$(0) + CHR$(0) + CHR$(32) + CHR$(132)
+half$ = CHR$(0) + CHR$(0) + CHR$(128) + CHR$(128)
+PRINT CVSMBF(ten$); CVSMBF(half$)
+PRINT CVSMBF(MKSMBF$(3.75))
+.output
+ 10 -.5
+ 3.75
+.see MKSMBF$, CVI, FIELD
+
+.topic MKI$, MKL$, MKS$, MKD$
+.title MKI$, MKL$, MKS$, MKD$ Functions
+.kind function
+.group Strings
+.group Files
+.summary
+MKI$, MKL$, MKS$ and MKD$ turn a number into the string of its bytes, to be stored in a random-access or binary file.
+.syntax
+MKI$(integer-expression)
+MKL$(long-expression)
+MKS$(single-expression)
+MKD$(double-expression)
+.args
+integer-expression :: A number that rounds to an INTEGER, from -32768 to 32767.
+long-expression :: A number that rounds to a LONG.
+single-expression :: A number that fits a SINGLE.
+double-expression :: Any number.
+.description
+A {FIELD} buffer holds only strings, so a number goes into one as the bytes it takes in memory: 2 for MKI$, 4 for
+MKL$ and MKS$, 8 for MKD$. The lowest byte comes first, and a SINGLE or a DOUBLE is in the IEEE format. {CVI},
+{CVL}, {CVS} and {CVD} read the number back.
+
+The number is first converted to the function's type, rounded to the nearest for MKI$ and MKL$.
+
+For the Microsoft Binary Format of older BASICs, use {MKSMBF$} and {MKDMBF$}.
+.returns
+A string of 2, 4, 4 or 8 bytes.
+.errors
+6 The number does not fit the function's type.
+13 The argument is a string.
+.example
+a$ = MKI$(258)
+PRINT LEN(a$); ASC(LEFT$(a$, 1)); ASC(RIGHT$(a$, 1))
+PRINT LEN(MKL$(1)); LEN(MKS$(1)); LEN(MKD$(1))
+PRINT CVL(MKL$(-123456))
+.output
+ 2  2  1
+ 4  4  8
+-123456
+.see CVI, MKSMBF$, FIELD, LSET, PUT
+
+.topic MKSMBF$, MKDMBF$
+.title MKSMBF$, MKDMBF$ Functions
+.kind function
+.group Strings
+.group Files
+.summary
+MKSMBF$ and MKDMBF$ turn a number into the string of its bytes in Microsoft Binary Format, as old BASICs stored it.
+.syntax
+MKSMBF$(single-expression)
+MKDMBF$(double-expression)
+.args
+single-expression :: A number that fits a SINGLE.
+double-expression :: Any number up to about 1.7E+38 either way.
+.description
+MKSMBF$ makes a string of 4 bytes and MKDMBF$ one of 8, which BASICA, GW-BASIC and the BASIC compilers before
+QuickBASIC 4 read as a SINGLE or a DOUBLE. {CVSMBF} and {CVDMBF} read them back.
+
+Microsoft Binary Format reaches no further than about 1.7E+38, so a larger number is an Overflow. A number too small
+for it becomes 0.
+.returns
+A string of 4 bytes for MKSMBF$, 8 for MKDMBF$.
+.errors
+6 The number is too large for Microsoft Binary Format, or for a SINGLE.
+13 The argument is a string.
+.example
+m$ = MKSMBF$(10)
+FOR i = 1 TO 4
+    PRINT HEX$(ASC(MID$(m$, i, 1))); " ";
+NEXT
+PRINT
+PRINT CVDMBF(MKDMBF$(0.1#))
+.output
+0 0 20 84
+ .1
+.see CVSMBF, MKI$, FIELD
+
+.topic EXP
+.title EXP Function
+.kind function
+.group Numbers
+.summary
+EXP gives e, the base of natural logarithms, raised to a power.
+.syntax
+EXP(numeric-expression)
+.args
+numeric-expression :: The power: up to about 88 for a SINGLE result, about 709 for a DOUBLE one.
+.description
+e is about 2.718282. EXP is the inverse of {LOG}: `EXP(LOG(x))` is x again.
+
+The result is a SINGLE for an INTEGER or a SINGLE argument, and a DOUBLE for a LONG or a DOUBLE one. A SINGLE result
+too large for a SINGLE is an Overflow when it is stored or printed.
+.returns
+e to the power of `numeric-expression`.
+.errors
+6 The result is too large for its type.
+13 The argument is a string.
+.example
+PRINT EXP(0); EXP(1); EXP(1#)
+' 1000 growing at 5% a year, compounded continuously, for 10 years
+PRINT CINT(1000 * EXP(.05 * 10))
+.output
+ 1  2.718282  2.718281828459045
+ 1649
+.see LOG
+
+.topic FIX
+.title FIX Function
+.kind function
+.group Numbers
+.summary
+FIX drops the fraction of a number, keeping its whole part.
+.syntax
+FIX(numeric-expression)
+.args
+numeric-expression :: Any number.
+.description
+FIX goes towards zero: `FIX(2.7)` is 2 and `FIX(-2.7)` is -2. {INT} goes down instead, to -3 for -2.7; the two
+differ only for negative numbers with a fraction. Neither rounds to the nearest: {CINT} and {CLNG} do.
+
+The result has the type of the argument, so FIX of a large SINGLE is still a SINGLE.
+.returns
+The whole part of `numeric-expression`.
+.errors
+13 The argument is a string.
+.example
+PRINT FIX(2.7); FIX(-2.7); INT(2.7); INT(-2.7)
+hours = 7.75
+PRINT FIX(hours); "hours and"; (hours - FIX(hours)) * 60; "minutes"
+.output
+ 2 -2  2 -3
+ 7 hours and 45 minutes
+.see INT, CINT, CLNG
+
+.topic INT
+.title INT Function
+.kind function
+.group Numbers
+.summary
+INT gives the largest whole number that is not greater than a number: it rounds down.
+.syntax
+INT(numeric-expression)
+.args
+numeric-expression :: Any number.
+.description
+INT rounds towards minus infinity: `INT(2.7)` is 2 and `INT(-2.7)` is -3. {FIX} drops the fraction instead, which
+gives -2 for -2.7.
+
+The result has the type of the argument. To round to the nearest whole number, add 0.5 before INT, or use {CINT}
+or {CLNG}, which round a half to the even number.
+.returns
+The largest whole number not greater than `numeric-expression`.
+.errors
+13 The argument is a string.
+.example
+PRINT INT(2.7); INT(-2.7); INT(5)
+' A die: a whole number from 1 to 6
+RANDOMIZE 5
+FOR i = 1 TO 8
+    PRINT INT(RND * 6) + 1;
+NEXT
+.output
+ 2 -3  5
+ 2  5  5  2  5  3  6  3
+.see FIX, CINT, CLNG, RND
+
+.topic LOG
+.title LOG Function
+.kind function
+.group Numbers
+.summary
+LOG gives the natural logarithm of a number: the power to which e must be raised to give it.
+.syntax
+LOG(numeric-expression)
+.args
+numeric-expression :: A number greater than 0.
+.description
+LOG is the inverse of {EXP}. For the logarithm in another base, divide by the logarithm of the base:
+`LOG(x) / LOG(10)` is the logarithm of x in base 10.
+
+The result is a SINGLE for an INTEGER or a SINGLE argument, and a DOUBLE for a LONG or a DOUBLE one.
+.returns
+The natural logarithm of `numeric-expression`.
+.errors
+5 The argument is 0 or negative.
+13 The argument is a string.
+.example
+PRINT LOG(1); LOG(EXP(2))
+PRINT "Base 10:"; LOG(1000) / LOG(10)
+PRINT "Base 2:"; LOG(1024) / LOG(2)
+.output
+ 0  2
+Base 10: 3
+Base 2: 10
+.see EXP
+
+.topic RND
+.title RND Function
+.kind function
+.group Numbers
+.summary
+RND gives a random number from 0 to 1, less than 1.
+.syntax
+RND[(n)]
+.args
+n :: Leaves the choice of the number to RND when it is greater than 0 or left out; when it is 0, RND gives the last
+  number again; when it is negative, RND starts the sequence that `n` chooses.
+.description
+RND's numbers are a sequence that a seed starts. Each program starts with the same seed, so it draws the same numbers
+each time it runs until {RANDOMIZE} changes the seed: `RANDOMIZE TIMER` gives a different sequence each time.
+
+RND with a negative argument starts again the sequence of that argument: the same negative number gives the same
+numbers after it. RBASIC draws the very numbers QBasic draws, for every seed.
+
+`INT(RND * n)` is a whole number from 0 to n - 1, and `INT(RND * n) + 1` one from 1 to n.
+.returns
+A SINGLE greater than or equal to 0 and less than 1.
+.errors
+13 The argument is a string.
+.example
+PRINT RND; RND(0); RND
+a = RND(-7)
+b = RND
+IF a = RND(-7) AND b = RND THEN PRINT "The same sequence again"
+.output
+ .7055475  .7055475  .533424
+The same sequence again
+.see RANDOMIZE, INT, TIMER
+
+.topic RANDOMIZE
+.title RANDOMIZE Statement
+.kind statement
+.group Numbers
+.summary
+RANDOMIZE gives {RND} a new seed, so that it draws other numbers.
+.syntax
+RANDOMIZE [seed]
+.args
+seed :: Any number. Left out, RANDOMIZE asks for an INTEGER from -32768 to 32767.
+.description
+Without RANDOMIZE, a program draws the same random numbers each time it runs. `RANDOMIZE TIMER` takes the seed from
+the clock, so that each run draws different numbers.
+
+RANDOMIZE without a seed asks "Random-number seed (-32768 to 32767)?" and waits for a number. When what is typed is
+not an INTEGER, it says "Redo from start", after "Overflow" when the number is too large, and asks again.
+
+RANDOMIZE changes only part of the generator's state, so running RANDOMIZE twice with the same seed does not repeat
+the numbers. To draw the same sequence again, first restart the generator with {RND} of a negative number.
+.errors
+13 The seed is a string.
+.example
+FOR pass = 1 TO 2
+    x = RND(-1)
+    RANDOMIZE 99
+    FOR i = 1 TO 6
+        PRINT INT(RND * 10);
+    NEXT
+    PRINT
+NEXT
+.output
+ 2  5  6  6  1  6
+ 2  5  6  6  1  6
+.example
+RANDOMIZE
+PRINT "Card"; INT(RND * 52) + 1
+.input
+12
+.output
+Random-number seed (-32768 to 32767)? 12
+Card 50
+.see RND, TIMER
+
+.topic SGN
+.title SGN Function
+.kind function
+.group Numbers
+.summary
+SGN tells the sign of a number: -1 when it is negative, 0 when it is zero, 1 when it is positive.
+.syntax
+SGN(numeric-expression)
+.args
+numeric-expression :: Any number.
+.description
+The result is always an INTEGER, whatever the type of the argument. A number times its SGN is its absolute value, as
+{ABS} gives it.
+.returns
+-1, 0 or 1.
+.errors
+13 The argument is a string.
+.example
+PRINT SGN(-5); SGN(0); SGN(3.2)
+balance = -42.5
+state$ = "in debt  empty    in credit"
+PRINT "The account is "; MID$(state$, SGN(balance) * 9 + 10, 9)
+.output
+-1  0  1
+The account is in debt
+.see ABS
+
+.topic SIN
+.title SIN Function
+.kind function
+.group Numbers
+.summary
+SIN gives the sine of an angle given in radians.
+.syntax
+SIN(angle)
+.args
+angle :: The angle in radians, less than 2147483648 either way. To give it in degrees, multiply them by pi and divide
+  them by 180.
+.description
+The result is from -1 to 1. It is a SINGLE for an INTEGER or a SINGLE angle, and a DOUBLE for a LONG or a DOUBLE one.
+
+RBASIC reduces a large angle by the value of pi that the computer's floating-point unit uses, as QBasic does, so its
+last digits are QBasic's.
+.returns
+The sine of `angle`.
+.errors
+5 The angle is 2147483648 or more, or -2147483648 or less.
+13 The argument is a string.
+.example
+pi = 4 * ATN(1)
+' A wave of 8 steps, scaled to the screen's columns
+FOR i = 0 TO 7
+    PRINT TAB(20 + CINT(15 * SIN(i * pi / 4))); "*"
+NEXT
+.output
+                   *
+                              *
+                                  *
+                              *
+                   *
+        *
+    *
+        *
+.see COS, TAN, ATN
+
+.topic SQR
+.title SQR Function
+.kind function
+.group Numbers
+.summary
+SQR gives the square root of a number.
+.syntax
+SQR(numeric-expression)
+.args
+numeric-expression :: A number, 0 or greater.
+.description
+The result is a SINGLE for an INTEGER or a SINGLE argument, and a DOUBLE for a LONG or a DOUBLE one. For other roots,
+raise the number to a fraction with `^`: `x ^ (1 / 3)` is its cube root.
+.returns
+The square root of `numeric-expression`.
+.errors
+5 The argument is negative.
+13 The argument is a string.
+.example
+PRINT SQR(2); SQR(2#)
+' The distance between two points
+x1 = 1: y1 = 2: x2 = 4: y2 = 6
+PRINT "Distance:"; SQR((x2 - x1) ^ 2 + (y2 - y1) ^ 2)
+.output
+ 1.414214  1.414213562373095
+Distance: 5
+.see EXP, LOG
+
+.topic TAN
+.title TAN Function
+.kind function
+.group Numbers
+.summary
+TAN gives the tangent of an angle given in radians.
+.syntax
+TAN(angle)
+.args
+angle :: The angle in radians, less than 2147483648 either way. To give it in degrees, multiply them by pi and divide
+  them by 180.
+.description
+The tangent is the sine divided by the cosine. Near pi/2 and the angles that differ from it by a multiple of pi, it
+grows very large. The result is a SINGLE for an INTEGER or a SINGLE angle, and a DOUBLE for a LONG or a DOUBLE one.
+
+RBASIC reduces a large angle by the value of pi that the computer's floating-point unit uses, as QBasic does, so its
+last digits, and its values near pi/2, are QBasic's.
+.returns
+The tangent of `angle`.
+.errors
+5 The angle is 2147483648 or more, or -2147483648 or less.
+13 The argument is a string.
+.example
+pi = 4 * ATN(1)
+' The height of a tree seen at 35 degrees from 20 metres away
+h = 20 * TAN(35 * pi / 180)
+PRINT "The tree is about"; CINT(h); "metres high"
+.output
+The tree is about 14 metres high
+.see ATN, SIN, COS

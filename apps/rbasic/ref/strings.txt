@@ -1,0 +1,617 @@
+.topic HEX$
+.title HEX$ Function
+.kind function
+.group Strings
+.group Numbers
+.summary
+HEX$ gives the hexadecimal digits of a whole number, as a string.
+.syntax
+HEX$(numeric-expression)
+.args
+numeric-expression :: A number that rounds to a LONG, from -2147483648 to 2147483647.
+.description
+An INTEGER gives its 16 bits, so a negative INTEGER has four digits: `HEX$(-1)` is `FFFF`. Any other number is first
+rounded to a LONG, as {CLNG} rounds it, and gives its 32 bits: `HEX$(-1&)` is `FFFFFFFF`. The digits A to F are
+capital letters, and there are no zeros before the first digit that is not zero.
+
+The string has no `&H` before it. To read hexadecimal digits back into a number, give {VAL} the string with `&H`
+before it.
+.returns
+A string of 1 to 8 hexadecimal digits.
+.errors
+6 The rounded number does not fit a LONG.
+13 The argument is a string.
+.example
+PRINT HEX$(255); " "; HEX$(-1); " "; HEX$(-1&); " "; HEX$(65536)
+FOR c = 64 TO 68
+    PRINT CHR$(c); " is &H"; HEX$(c); "  ";
+NEXT
+PRINT
+PRINT VAL("&H" + HEX$(4096))
+.output
+FF FFFF FFFFFFFF 10000
+@ is &H40  A is &H41  B is &H42  C is &H43  D is &H44
+ 4096
+.see OCT$, STR$, VAL
+
+.topic OCT$
+.title OCT$ Function
+.kind function
+.group Strings
+.group Numbers
+.summary
+OCT$ gives the octal digits of a whole number, as a string.
+.syntax
+OCT$(numeric-expression)
+.args
+numeric-expression :: A number that rounds to a LONG, from -2147483648 to 2147483647.
+.description
+OCT$ works as {HEX$} does, in base 8: an INTEGER gives its 16 bits, so `OCT$(-1)` is `177777`, and any other number
+is rounded to a LONG and gives its 32 bits. The string has no `&O` before it and no zeros before its first digit
+that is not zero.
+.returns
+A string of 1 to 11 octal digits.
+.errors
+6 The rounded number does not fit a LONG.
+13 The argument is a string.
+.example
+PRINT OCT$(8); " "; OCT$(511); " "; OCT$(-1)
+PRINT VAL("&O" + OCT$(100))
+.output
+10 777 177777
+ 100
+.see HEX$, STR$, VAL
+
+.topic STR$
+.title STR$ Function
+.kind function
+.group Strings
+.group Numbers
+.summary
+STR$ gives the text of a number, as PRINT shows it.
+.syntax
+STR$(numeric-expression)
+.args
+numeric-expression :: Any number.
+.description
+The string starts with a space when the number is 0 or more, and with its minus sign when it is negative; unlike
+{PRINT}, STR$ adds no space after the number. A SINGLE shows up to 7 significant digits and a DOUBLE up to 16, with
+no zeros at the end and no 0 before the point of a number below 1. A number with too many digits before or after the
+point is shown with an exponent: E for a SINGLE, D for a DOUBLE.
+
+{LTRIM$} takes away the leading space. {VAL} reads the number back from the string.
+.returns
+The text of `numeric-expression`.
+.errors
+6 The value is too large for a SINGLE when the expression is a SINGLE.
+13 The argument is a string.
+.example
+PRINT "[" + STR$(42) + "][" + STR$(-3.5) + "][" + STR$(0.25) + "]"
+PRINT STR$(1E+07); STR$(123456789#); STR$(1 / 3)
+n = 7
+PRINT "Chapter " + LTRIM$(STR$(n)) + "."
+.output
+[ 42][-3.5][ .25]
+ 1E+07 123456789 .3333333
+Chapter 7.
+.see VAL, LTRIM$, HEX$, OCT$, PRINT USING
+
+.topic VAL
+.title VAL Function
+.kind function
+.group Strings
+.group Numbers
+.summary
+VAL reads the number at the start of a string.
+.syntax
+VAL(string-expression)
+.args
+string-expression :: A string that starts with a number, after any spaces.
+.description
+VAL skips spaces, tabs and line ends, before the number and within it, and reads the number up to the first
+character that cannot belong to it: `VAL("12abc")` is 12, `VAL(" 1 2")` is 12 and `VAL("1,000")` is 1. A string
+that does not start with a number gives 0.
+
+The number may have a sign, a point and an exponent of E or D (`VAL("1.5E3")` is 1500); an exponent letter with no
+digits after it makes the whole value 0. `&H` before hexadecimal digits and `&O` or `&` before octal ones read them
+as {HEX$} and {OCT$} write them: up to `&HFFFF` the value is an INTEGER's, so `VAL("&HFFFF")` is -1, and above it a
+LONG's. A minus sign may come after the `&H`, not before it.
+.returns
+A DOUBLE: the value of the number, or 0.
+.errors
+6 The number is too large for a DOUBLE.
+13 The string has a minus or a plus sign before `&H`, `&O` or `&`.
+.example
+PRINT VAL("12abc"); VAL(" 1 2"); VAL("1,000"); VAL("abc")
+PRINT VAL("-2.5E2"); VAL("&HFF"); VAL("&HFFFF"); VAL("&O17")
+INPUT "Two numbers separated by a space"; a$
+p = INSTR(a$, " ")
+PRINT "Their sum is"; VAL(LEFT$(a$, p)) + VAL(MID$(a$, p))
+.input
+12 30.5
+.output
+ 12  12  1  0
+-250  255 -1  15
+Two numbers separated by a space? 12 30.5
+Their sum is 42.5
+.see STR$, HEX$, OCT$, INPUT
+
+.topic ASC
+.title ASC Function
+.kind function
+.group Strings
+.summary
+ASC gives the code of the first character of a string.
+.syntax
+ASC(string-expression)
+.args
+string-expression :: A string of at least one character.
+.description
+The code is from 0 to 255, in the character set of the screen (code page 437 on most PCs). Only the first character
+counts. {CHR$} does the opposite: it makes the character of a code.
+
+See the table of {ASCII Character Codes|ASCII} for every code.
+.returns
+An INTEGER from 0 to 255.
+.errors
+5 The string is empty.
+13 The argument is a number.
+.example
+PRINT ASC("A"); ASC("abc"); ASC(" ")
+w$ = "Hello"
+FOR i = 1 TO LEN(w$)
+    PRINT MID$(w$, i, 1); "="; ASC(MID$(w$, i, 1)); " ";
+NEXT
+.output
+ 65  97  32
+H= 72  e= 101  l= 108  l= 108  o= 111
+.see CHR$, ASCII, INSTR
+
+.topic CHR$
+.title CHR$ Function
+.kind function
+.group Strings
+.summary
+CHR$ gives the one-character string of a character code.
+.syntax
+CHR$(code)
+.args
+code :: A character code from 0 to 255.
+.description
+CHR$ makes characters that cannot be typed into a program: the double quote, `CHR$(34)`, the control codes below 32,
+and the line-drawing characters above 127. {ASC} does the opposite: it gives the code of a character.
+
+{PRINT} on the screen acts on some control codes, as on `CHR$(7)`, which beeps, and on `CHR$(13)`, which goes to the
+next line. See the table of {ASCII Character Codes|ASCII} for every code.
+.returns
+A string of one character.
+.errors
+5 The code is less than 0 or greater than 255.
+6 The code does not fit an INTEGER.
+13 The argument is a string.
+.example
+PRINT CHR$(65); CHR$(66); CHR$(67)
+PRINT "She said "; CHR$(34); "hello"; CHR$(34)
+FOR c = ASC("a") TO ASC("e")
+    PRINT CHR$(c - 32);
+NEXT
+PRINT
+.output
+ABC
+She said "hello"
+ABCDE
+.see ASC, STRING$, ASCII
+
+.topic INSTR
+.title INSTR Function
+.kind function
+.group Strings
+.summary
+INSTR finds where a string appears within another.
+.syntax
+INSTR([start,] string-expression, search-string)
+.args
+start :: Where the search starts, from 1 for the first character. 1 when it is left out.
+string-expression :: The string searched.
+search-string :: The string looked for.
+.description
+INSTR compares the characters exactly: capital and small letters differ. To search without regard to case, change
+both strings with {UCASE$} or {LCASE$} first.
+
+To find every place a string appears, search again from the place after the last one found.
+
+An empty `search-string` is found at once, at `start`, unless `start` is past the end of `string-expression`.
+.returns
+An INTEGER: the position of the first character of the first match at or after `start`, or 0 when there is none.
+.errors
+5 `start` is less than 1.
+6 `start` does not fit an INTEGER.
+13 An argument is not of its type.
+.example
+s$ = "the cat sat on the mat"
+PRINT INSTR(s$, "at"); INSTR(10, s$, "at"); INSTR(s$, "dog")
+p = INSTR(s$, "the")
+DO WHILE p > 0
+    PRINT "Found at"; p
+    p = INSTR(p + 1, s$, "the")
+LOOP
+.output
+ 6  10  0
+Found at 1
+Found at 16
+.see MID$, LEFT$, UCASE$
+
+.topic LCASE$
+.title LCASE$ Function
+.kind function
+.group Strings
+.summary
+LCASE$ gives a string with its capital letters made small.
+.syntax
+LCASE$(string-expression)
+.args
+string-expression :: Any string.
+.description
+Only the letters A to Z change; digits, signs and the accented letters above code 127 stay as they are.
+.returns
+A string of the same length.
+.errors
+13 The argument is a number.
+.example
+PRINT LCASE$("RBASIC 1.0 Is HERE")
+INPUT "Continue (yes or no)"; a$
+IF LCASE$(a$) = "yes" THEN PRINT "Going on" ELSE PRINT "Stopping"
+.input
+YeS
+.output
+rbasic 1.0 is here
+Continue (yes or no)? YeS
+Going on
+.see UCASE$
+
+.topic UCASE$
+.title UCASE$ Function
+.kind function
+.group Strings
+.summary
+UCASE$ gives a string with its small letters made capital.
+.syntax
+UCASE$(string-expression)
+.args
+string-expression :: Any string.
+.description
+Only the letters a to z change; digits, signs and the accented letters above code 127 stay as they are. UCASE$ is
+the usual way to compare what is typed without regard to case.
+.returns
+A string of the same length.
+.errors
+13 The argument is a number.
+.example
+PRINT UCASE$("Press any key")
+k$ = "q"
+IF UCASE$(k$) = "Q" THEN PRINT "Quit"
+.output
+PRESS ANY KEY
+Quit
+.see LCASE$, INSTR
+
+.topic LEFT$
+.title LEFT$ Function
+.kind function
+.group Strings
+.summary
+LEFT$ gives the first characters of a string.
+.syntax
+LEFT$(string-expression, n)
+.args
+string-expression :: Any string.
+n :: How many characters, from 0 to 32767.
+.description
+When `n` is the length of the string or more, LEFT$ gives the whole string; when it is 0, the empty string.
+.returns
+A string of `n` characters at most.
+.errors
+5 `n` is negative.
+6 `n` does not fit an INTEGER.
+13 An argument is not of its type.
+.example
+name$ = "Ada Lovelace"
+PRINT LEFT$(name$, 3); "|"; LEFT$(name$, 50); "|"; LEFT$(name$, 0); "|"
+PRINT LEFT$(name$, INSTR(name$, " ") - 1)
+.output
+Ada|Ada Lovelace||
+Ada
+.see RIGHT$, MID$, LEN
+
+.topic RIGHT$
+.title RIGHT$ Function
+.kind function
+.group Strings
+.summary
+RIGHT$ gives the last characters of a string.
+.syntax
+RIGHT$(string-expression, n)
+.args
+string-expression :: Any string.
+n :: How many characters, from 0 to 32767.
+.description
+When `n` is the length of the string or more, RIGHT$ gives the whole string; when it is 0, the empty string.
+.returns
+A string of `n` characters at most.
+.errors
+5 `n` is negative.
+6 `n` does not fit an INTEGER.
+13 An argument is not of its type.
+.example
+file$ = "REPORT.TXT"
+PRINT RIGHT$(file$, 3)
+' A number in a column of 6, with zeros before it
+PRINT RIGHT$("000000" + LTRIM$(STR$(42)), 6)
+.output
+TXT
+000042
+.see LEFT$, MID$, LEN
+
+.topic MID$
+.title MID$ Function and Statement
+.kind function
+.group Strings
+.summary
+The MID$ function gives part of a string, from any position; the MID$ statement replaces characters within a
+string variable.
+.syntax
+MID$(string-expression, start[, length])
+MID$(stringvariable, start[, length]) = string-expression
+.args
+string-expression :: Any string: the one taken from as a function, the one put in as a statement.
+start :: The position of the first character, from 1.
+length :: How many characters. Left out, all of them to the end of the string.
+stringvariable :: A string variable, an element of a string array or a string element of a record, variable-length
+  or fixed-length.
+.description
+The function gives `length` characters of `string-expression` from `start`, fewer when the string ends first. When
+`start` is past the end, it gives the empty string.
+
+The statement writes the characters of `string-expression` over those of `stringvariable` from `start`: as many as
+`length` says, or all of them, but never past the end of the variable. The variable keeps its length, so what does
+not fit is left out.
+.returns
+The function gives a string of `length` characters at most.
+.errors
+5 `start` is less than 1 or `length` is negative; for the statement, also `start` past the end of the variable.
+6 `start` does not fit an INTEGER, or `length` a LONG.
+13 An argument is not of its type.
+.example
+s$ = "Monday Tuesday Wednesday"
+PRINT MID$(s$, 8, 7); "|"; MID$(s$, 16); "|"; MID$(s$, 99); "|"
+d$ = "2026-12-22"
+MID$(d$, 5) = "/"
+MID$(d$, 8, 1) = "/."
+PRINT d$
+MID$(d$, 9) = "31 December"
+PRINT d$
+.output
+Tuesday|Wednesday||
+2026/12/22
+2026/12/31
+.see LEFT$, RIGHT$, INSTR, LEN
+
+.topic LEN
+.title LEN Function
+.kind function
+.group Strings
+.group Variables and types
+.summary
+LEN gives the length of a string, or the number of bytes a variable takes.
+.syntax
+LEN(string-expression)
+LEN(variable)
+.args
+string-expression :: Any string.
+variable :: A variable of any type, an array element or a record.
+.description
+For a string, LEN counts its characters; a fixed-length string always has its declared length. For a variable of
+another type, LEN gives the bytes it takes in memory, and in a record of a random-access file: 2 for an INTEGER, 4
+for a LONG and a SINGLE, 8 for a DOUBLE, and the sum of its elements for a record of a {TYPE}. The length of a record
+is what {OPEN}'s `LEN =` needs.
+.returns
+An INTEGER from 0 to 32767.
+.errors
+13 The argument is a number that is not a variable.
+.example
+TYPE Person
+    pname AS STRING * 20
+    age AS INTEGER
+    height AS SINGLE
+END TYPE
+DIM p AS Person
+a% = 1: b# = 1
+PRINT LEN("Hello"); LEN(""); LEN(a%); LEN(b#); LEN(p)
+.output
+ 5  0  2  8  26
+.see MID$, TYPE, OPEN
+
+.topic LTRIM$
+.title LTRIM$ Function
+.kind function
+.group Strings
+.summary
+LTRIM$ gives a string without the spaces at its start.
+.syntax
+LTRIM$(string-expression)
+.args
+string-expression :: Any string.
+.description
+Only spaces are taken away, not tabs or other characters. LTRIM$ is often used on the text of {STR$}, which starts
+with a space for a number that is 0 or more.
+.returns
+The string from its first character that is not a space.
+.errors
+13 The argument is a number.
+.example
+PRINT "["; LTRIM$("   left"); "]"
+n = 12
+PRINT "File" + LTRIM$(STR$(n)) + ".DAT"
+.output
+[left]
+File12.DAT
+.see RTRIM$, STR$
+
+.topic RTRIM$
+.title RTRIM$ Function
+.kind function
+.group Strings
+.summary
+RTRIM$ gives a string without the spaces at its end.
+.syntax
+RTRIM$(string-expression)
+.args
+string-expression :: Any string.
+.description
+Only spaces are taken away, not tabs or other characters. RTRIM$ takes away the spaces that fill a fixed-length
+string, or a field of a random-access file, after its text.
+.returns
+The string up to its last character that is not a space.
+.errors
+13 The argument is a number.
+.example
+DIM city AS STRING * 12
+city = "Madrid"
+PRINT "["; city; "]"
+PRINT "["; RTRIM$(city); "]"
+.output
+[Madrid      ]
+[Madrid]
+.see LTRIM$, LSET
+
+.topic SPACE$
+.title SPACE$ Function
+.kind function
+.group Strings
+.summary
+SPACE$ gives a string of spaces.
+.syntax
+SPACE$(n)
+.args
+n :: How many spaces, from 0 to 32767.
+.description
+SPACE$(n) is the same as `STRING$(n, 32)`. It is useful to make room in a string, and to fill a buffer before
+{LSET} or {MID$} write in it. To move the cursor along a line of {PRINT}, {SPC} needs no string.
+.returns
+A string of `n` spaces.
+.errors
+5 `n` is negative.
+6 `n` does not fit an INTEGER.
+14 There is no room in the string space for the result.
+.example
+FOR i = 1 TO 4
+    PRINT SPACE$(4 - i); STRING$(i * 2 - 1, "*")
+NEXT
+.output
+   *
+  ***
+ *****
+*******
+.see STRING$, SPC, LSET
+
+.topic STRING$
+.title STRING$ Function
+.kind function
+.group Strings
+.summary
+STRING$ gives a string made of one character repeated.
+.syntax
+STRING$(n, code)
+STRING$(n, string-expression)
+.args
+n :: How many characters, from 0 to 32767.
+code :: The code of the character, from 0 to 255.
+string-expression :: A string whose first character is repeated.
+.description
+Only the low byte of `code` counts: `STRING$(3, 256)` is three `CHR$(0)`. Of `string-expression`, only the first
+character counts.
+.returns
+A string of `n` characters.
+.errors
+5 `n` is negative, or `string-expression` is empty.
+6 `n` or `code` does not fit an INTEGER.
+14 There is no room in the string space for the result.
+.example
+PRINT STRING$(5, "-"); STRING$(3, 42); STRING$(5, "-+")
+title$ = "Results"
+PRINT title$
+PRINT STRING$(LEN(title$), "=")
+.output
+-----***-----
+Results
+=======
+.see SPACE$, CHR$
+
+.topic LSET, RSET
+.title LSET, RSET Statements
+.kind statement
+.group Strings
+.group Files
+.summary
+LSET and RSET put a string in a string variable without changing its length: LSET at its left, RSET at its right.
+.syntax
+LSET stringvariable = string-expression
+RSET stringvariable = string-expression
+.args
+stringvariable :: A string variable, an array element or a string element of a record, variable-length or
+  fixed-length; often a field of a {FIELD} statement.
+string-expression :: The string put in it.
+.description
+The variable keeps its length. LSET writes the string from the first character of the variable and fills the rest
+with spaces; RSET fills the start with spaces and writes the string at the end. A string longer than the variable is
+cut at its end to the variable's length, by both statements.
+
+The variables that {FIELD} gives a random-access file's buffer must be filled with LSET or RSET: an assignment with
+`=` would give the variable new characters elsewhere, outside the buffer. Numbers go into such fields as the strings
+of {MKI$} and its kin.
+.errors
+13 The variable or the expression is not a string.
+.example
+a$ = SPACE$(8)
+b$ = SPACE$(8)
+LSET a$ = "left"
+RSET b$ = "right"
+PRINT "["; a$; "]["; b$; "]"
+RSET b$ = "far too long"
+PRINT "["; b$; "]"
+.output
+[left    ][   right]
+[far too ]
+.see FIELD, MID$, MKI$, PUT
+
+.topic FRE
+.title FRE Function
+.kind function
+.group Memory and ports
+.summary
+FRE tells how many bytes of the string space are free.
+.syntax
+FRE(string-expression)
+FRE(numeric-expression)
+.args
+string-expression :: Any string: its value does not matter.
+numeric-expression :: Any number: its value does not matter.
+.description
+Strings live in a space of memory of about 52 KB that RBASIC manages. A string that is changed or no longer used
+leaves its old characters behind, as garbage. FRE with a string argument first moves the strings that are used
+together, to free the garbage, and then tells how much room there is.
+
+In RBASIC, FRE with a numeric argument does the same. QBasic gave other measures of memory for -1 and -2: the room
+for arrays and the room on the stack.
+.returns
+A LONG: the free bytes of the string space.
+.example
+before& = FRE("")
+big$ = SPACE$(10000)
+IF before& - FRE("") >= 10000 THEN PRINT "The string took its room"
+big$ = ""
+IF FRE("") = before& THEN PRINT "and gave it back"
+.output
+The string took its room
+and gave it back
+.see CLEAR, SPACE$
