@@ -3340,12 +3340,12 @@ FILEATTR(filenumber, attribute)
 ....
 
 Description::
-FILEATTR tells how a file number was opened: its mode, or the handle DOS64 gave the file.
+FILEATTR tells how a file number was opened: its mode, or the handle DOS gave the file in QBasic.
 +
 [cols="2,5",frame=none,grid=none]
 |===
 |`+filenumber+` |The number of an open file.
-|`+attribute+` |1 for the mode, 2 for the system's handle.
+|`+attribute+` |1 for the mode, 2 for the handle.
 |===
 +
 With 1, FILEATTR gives a number for the mode the file was opened in:
@@ -3361,17 +3361,18 @@ With 1, FILEATTR gives a number for the mode the file was opened in:
 |`+BINARY+` |32
 |===
 +
-With 2, it gives the number by which DOS64 knows the open file, which programs pass to the system's own calls.
+With 2, it gives the handle DOS gave the file when QBasic opened it: the lowest number from 5 that no other open file or
+printer holds, so the first file a program opens is 5. `+SCRN:+`, `+KYBD:+`, `+CONS:+` and the serial ports, which
+QBasic drove itself, give 0. DOS64's own calls do not take these numbers: RBASIC keeps them as QBasic numbered them, for
+the programs that print them or compare them.
 
 Returns::
-An INTEGER.
+A LONG.
 
 Errors::
 Illegal function call (5): `+attribute+` is not 1 or 2.
 +
 Bad file name or number (52): The file number is not open.
-+
-Advanced feature unavailable (73): This version of RBASIC does not run FILEATTR yet.
 
 See Also::
 <<rb-open,OPEN>>, <<rb-ioctl,IOCTL>>
@@ -4783,20 +4784,20 @@ IOCTL sends a control string to the driver of a device opened with <<rb-open,OPE
 +
 Some device drivers take settings, or report their state, through a channel of their own beside the data a program reads
 and writes. IOCTL writes such a string to the driver and IOCTL$ reads the driver's answer. What the strings are depends
-on each driver; a file, or a device whose driver has no such channel, takes none.
+on each driver.
 +
-This version of RBASIC checks IOCTL and IOCTL$ but does not run them: they stop the program with Advanced feature
-unavailable.
+None of the files and devices a program opens takes control strings, as in QBasic 1.1: not a file,
+not `+SCRN:+`, `+KYBD:+` or `+CONS:+`, not a printer or a serial port. IOCTL and IOCTL$ on an open file number fail with
+Illegal function call, which a program can trap with <<rb-on-error,ON ERROR>> to learn that the device has no such
+channel.
 
 Returns::
 IOCTL$ gives the driver's control string.
 
 Errors::
-Illegal function call (5): The device's driver takes no control strings, or the file number is a file's.
+Illegal function call (5): The device's driver takes no control strings: every file and device RBASIC opens.
 +
 Bad file name or number (52): The file number is not open.
-+
-Advanced feature unavailable (73): This version of RBASIC does not run IOCTL and IOCTL$ yet.
 
 See Also::
 <<rb-open,OPEN>>, <<rb-fileattr,FILEATTR>>
@@ -4805,11 +4806,21 @@ Example::
 +
 [source,basic]
 ----
+ON ERROR GOTO NoControl
 OPEN "LPT1:" FOR OUTPUT AS #1
 IOCTL #1, "PL66"
-PRINT "The printer says: "; IOCTL$(#1)
 CLOSE #1
+END
+NoControl:
+PRINT "The printer takes no control strings: error"; ERR
+RESUME NEXT
 ----
++
+produces the following:
++
+....
+The printer takes no control strings: error 5
+....
 
 Systems::
 RBASIC and compiled programs, on DOS64

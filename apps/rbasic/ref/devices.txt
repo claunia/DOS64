@@ -13,22 +13,27 @@ string$ :: The control string: what it means is the driver's own, up to 255 char
 .description
 Some device drivers take settings, or report their state, through a channel of their own beside the data a program
 reads and writes. IOCTL writes such a string to the driver and IOCTL$ reads the driver's answer. What the strings
-are depends on each driver; a file, or a device whose driver has no such channel, takes none.
+are depends on each driver.
 
-This version of RBASIC checks IOCTL and IOCTL$ but does not run them: they stop the program with Advanced feature
-unavailable.
+None of the files and devices a program opens takes control strings, as in QBasic 1.1: not a file, not `SCRN:`,
+`KYBD:` or `CONS:`, not a printer or a serial port. IOCTL and IOCTL$ on an open file number fail with Illegal function
+call, which a program can trap with {ON ERROR} to learn that the device has no such channel.
 .returns
 IOCTL$ gives the driver's control string.
 .errors
-5 The device's driver takes no control strings, or the file number is a file's.
+5 The device's driver takes no control strings: every file and device RBASIC opens.
 52 The file number is not open.
-73 This version of RBASIC does not run IOCTL and IOCTL$ yet.
 .example
+ON ERROR GOTO NoControl
 OPEN "LPT1:" FOR OUTPUT AS #1
 IOCTL #1, "PL66"
-PRINT "The printer says: "; IOCTL$(#1)
 CLOSE #1
-.pending 73 IOCTL and IOCTL$ are checked but not run by the interpreter yet
+END
+NoControl:
+PRINT "The printer takes no control strings: error"; ERR
+RESUME NEXT
+.output
+The printer takes no control strings: error 5
 .see OPEN, FILEATTR
 
 .topic PEEK

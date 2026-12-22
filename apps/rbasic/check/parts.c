@@ -761,6 +761,11 @@ bool rbc_lower_part(rbc_ctx *c, const rbf_node *s)
             if(x == RBIR_RESUME_LABEL) rbc_module_label(c, label, i, s);
             return true;
         }
+        case RBF_N_S_IOCTL:
+            add(&l, num_op(c, s->kids[0], RBIR_I16), RBIR_I16);
+            add(&l, str_op(c, s->kids[1]), RBIR_STR);
+            call(c, RBIR_RT_IOCTL, &l);
+            return true;
         case RBF_N_S_ERROR:
             add(&l, num_op(c, s->kids[0], RBIR_I16), RBIR_I16);
             call(c, RBIR_RT_ERROR, &l);
@@ -925,6 +930,15 @@ bool rbc_part_function(rbc_ctx *c, const rbf_node *n, rbc_val *out)
         }
         case RBF_KW_COMMAND_S:
             *out = value(c, RBIR_RT_COMMAND, RB_STRING, &l, n);
+            return true;
+        case RBF_KW_IOCTL_S:
+            add(&l, num_op(c, n->kids[0], RBIR_I16), RBIR_I16);
+            *out = value(c, RBIR_RT_IOCTL_FN, RB_STRING, &l, n);
+            return true;
+        case RBF_KW_FILEATTR:
+            add(&l, num_op(c, n->kids[0], RBIR_I16), RBIR_I16);
+            add(&l, num_op(c, n->kids[1], RBIR_I16), RBIR_I16);
+            *out = value(c, RBIR_RT_FILEATTR, RB_LONG, &l, n);
             return true;
         default:
             return false;

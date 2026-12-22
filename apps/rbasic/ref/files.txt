@@ -737,12 +737,12 @@ KEEP    .TXT
 .kind function
 .group Files
 .summary
-FILEATTR tells how a file number was opened: its mode, or the handle DOS64 gave the file.
+FILEATTR tells how a file number was opened: its mode, or the handle DOS gave the file in QBasic.
 .syntax
 FILEATTR(filenumber, attribute)
 .args
 filenumber :: The number of an open file.
-attribute :: 1 for the mode, 2 for the system's handle.
+attribute :: 1 for the mode, 2 for the handle.
 .description
 With 1, FILEATTR gives a number for the mode the file was opened in:
 
@@ -755,13 +755,15 @@ Mode | FILEATTR(n, 1)
 `BINARY` | 32
 .end
 
-With 2, it gives the number by which DOS64 knows the open file, which programs pass to the system's own calls.
+With 2, it gives the handle DOS gave the file when QBasic opened it: the lowest number from 5 that no other open file
+or printer holds, so the first file a program opens is 5. `SCRN:`, `KYBD:`, `CONS:` and the serial ports, which
+QBasic drove itself, give 0. DOS64's own calls do not take these numbers: RBASIC keeps them as QBasic numbered them,
+for the programs that print them or compare them.
 .returns
-An INTEGER.
+A LONG.
 .errors
 5 `attribute` is not 1 or 2.
 52 The file number is not open.
-73 This version of RBASIC does not run FILEATTR yet.
 .example
 OPEN "MODES.TXT" FOR APPEND AS #1
 SELECT CASE FILEATTR(1, 1)
@@ -772,5 +774,4 @@ END SELECT
 CLOSE #1
 .output
 writing text
-.pending 73 FILEATTR is checked but not run by the interpreter yet
 .see OPEN, IOCTL

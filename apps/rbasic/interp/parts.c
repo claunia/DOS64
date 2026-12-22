@@ -701,6 +701,11 @@ int rbi_runtime_parts(rbi_machine *m, const rbir_insn *in, uint32_t pc, void *ds
             return rbio_environ_index(&m->io, rbi_int_arg(m, pc, 0), dst);
         case RBIR_RT_COMMAND:
             return rbio_command(&m->io, dst);
+        case RBIR_RT_IOCTL:
+        case RBIR_RT_IOCTL_FN:
+            return rbio_ioctl(&m->io, rbi_int_arg(m, pc, 0));
+        case RBIR_RT_FILEATTR:
+            return rbio_fileattr(&m->io, rbi_int_arg(m, pc, 0), rbi_int_arg(m, pc, 1), dst);
 
         /* Graphics */
         case RBIR_RT_PSET:
