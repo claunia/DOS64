@@ -66,7 +66,9 @@ RBASIC /EXE checks the program as it does before running it and compiles it to
 machine code, in a program of its own beside it: GAME.BAS becomes GAME.EXE. The
 executable is a copy of RBASIC's runtime, RBRT.EXE in \DOS64\RBASIC, with the
 program added; it runs without RBASIC and gives what the program gives when
-RBASIC runs it.
+RBASIC runs it. The runtime is under the Apache License 2.0 with LLVM's
+exceptions, so a compiled program can be given away on any terms its author
+chooses, without its source and without any notice of RBASIC's.
 
 A compiled program's screen starts with what the screen showed and is left as
 the program left it, without "Press any key to continue". A run-time error ends

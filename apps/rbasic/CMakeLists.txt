@@ -16,10 +16,13 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# Builds Claunia's Rapid BASIC with the DOS64 SDK (D319, D328): RBASIC.EXE, from every part of this directory but the
-# IDE, which comes later, with its program's entry and its DOS64 host, QBASIC.COM, which runs it (D318), and RBRT.EXE,
-# the runtime of the programs it compiles: every part a program runs with, without the lines, the checker and the
-# compiler, with its own entry (D331).
+# Builds Claunia's Rapid BASIC with the DOS64 SDK (D319, D328): RBASIC.EXE, from every part of this directory, with its
+# IDE (D330), QBASIC.COM, which runs it (D318), and RBRT.EXE, the runtime of the programs it compiles: every part a
+# program runs with, without the lines, the checker and the compiler, with its own entry (D331).
+#
+# What goes into a compiled program, the runtime and the code the compiler writes, is Apache-2.0 WITH LLVM-exception,
+# as the SDK's runtime is, so a compiled program can be given away under any terms (D338): the configuration fails
+# when one of those files says otherwise.
 
 cmake_minimum_required(VERSION 3.25)
 project(rbasic LANGUAGES C)
@@ -53,6 +56,21 @@ set(runtime ${sources})
 list(FILTER runtime EXCLUDE REGEX
      "^${CMAKE_CURRENT_SOURCE_DIR}/(main\\.c|ide/|edit/|help/|front/|check/|comp/(gen|x64|exe)\\.c)")
 add_executable(rbrt ${runtime} dos64/rbrt.c)
+
+file(GLOB runtime_licensed CONFIGURE_DEPENDS
+     "${CMAKE_CURRENT_SOURCE_DIR}/comp/*.[ch]" "${CMAKE_CURRENT_SOURCE_DIR}/front/front.h"
+     "${CMAKE_CURRENT_SOURCE_DIR}/front/keywords.h" "${CMAKE_CURRENT_SOURCE_DIR}/front/program.h")
+foreach(dir IN ITEMS common runtime graphics screen io sound hw ir interp dos64)
+    file(GLOB found CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${dir}/*.[ch]")
+    list(APPEND runtime_licensed ${found})
+endforeach()
+list(FILTER runtime_licensed EXCLUDE REGEX "/dos64/qbasic\\.c$")
+foreach(file IN LISTS runtime_licensed)
+    file(STRINGS "${file}" spdx LIMIT_COUNT 1)
+    if(NOT spdx STREQUAL "// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception")
+        message(FATAL_ERROR "${file} goes into compiled programs and must be Apache-2.0 WITH LLVM-exception (D338)")
+    endif()
+endforeach()
 target_include_directories(rbrt PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(rbrt PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 # Each procedure's slots are in its stack frame, as deep as QBasic's 2000 calls

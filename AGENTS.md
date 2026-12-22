@@ -134,7 +134,9 @@ Files that cannot hold comments, such as JSON, have no header.
 The SDK's runtime, which is linked into every program built with the SDK (`sdk/`, DOS64's public header
 `kernel/include/dos64/syscalls.h`, Sapphire, `lib/sapphire`, by decision D269, and the text-mode user interface,
 `lib/tui`, with `lib/nls`, by decision D278), is licensed Apache-2.0 WITH LLVM-exception instead, like the LLVM
-runtimes it extends (decision D027). Its files start with this header, or the same text in `#` comments:
+runtimes it extends (decision D027). So is what RBASIC copies into the programs it compiles: its runtime and its
+compiler's code generator, the files of `apps/rbasic` that its `CMakeLists.txt` lists (decision D338). Their files
+start with this header, or the same text in `#` comments:
 
 ```c
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception

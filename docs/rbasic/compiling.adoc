@@ -37,6 +37,10 @@ a compiled program does what it did in RBASIC: it prints the same, draws the sam
 The executable is a program of DOS64's like any other, and stands alone: it can be copied to another computer running
 DOS64 and run there. It is as large as the runtime and the program together.
 
+The program is yours, and so is the executable: the runtime and the code RBASIC writes into it are under the Apache
+License 2.0 with LLVM's exceptions, which ask nothing of a compiled program. It can be given away or sold on any
+terms, without its source and without any notice of RBASIC's.
+
 === Making an Executable
 
 // Picture: rbasic-make-exe.png, the Make EXE File dialog box.

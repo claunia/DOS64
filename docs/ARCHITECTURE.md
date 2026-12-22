@@ -7547,8 +7547,8 @@ only kind: there is no shared runtime to choose. A compiled program starts with 
 it is, without "Press any key to continue"; an error ends it with "message in line n of NAME.BAS" (and "of procedure"
 in one), exit code 1; `COMMAND$` is its command line in capitals, as QuickBASIC's programs had it.
 
-A compiled program contains `RBRT.EXE`, whose code is RBASIC's, under GPL-3.0-or-later; whether the runtime should
-carry an exception for the programs it is copied into is a question for a later decision.
+A compiled program contains `RBRT.EXE`, whose code is RBASIC's; D338 licenses it, and the code the compiler writes,
+so that a compiled program can be given away under any terms.
 
 Tested on the host: the suite of BASIC programs runs compiled, its section in executable memory with the runtime's
 table, and gives QBasic's output with `/D`, and without it where nothing overflows; 300 programs of random arithmetic
@@ -7561,3 +7561,22 @@ and `EVTIMER` (`ON TIMER`, `SLEEP` woken by it, `TIMER STOP` and `OFF`), which g
 prompt, and of a `SCREEN 12` program whose screen was the interpreter's, pixel for pixel; `/D` stopped a loop at
 Ctrl+Break. A loop of 2,000,000 passes of LONG and DOUBLE arithmetic and `MOD` took 16.04 s interpreted, 0.22 s
 compiled and 1.75 s compiled with `/D`, in QEMU without acceleration.
+
+### D338: RBASIC's runtime and code generator are Apache-2.0 WITH LLVM-exception, so compiled programs are the author's
+
+**Decision:** what RBASIC copies into the programs it compiles is licensed Apache-2.0 WITH LLVM-exception, as the
+SDK's runtime is (D027), instead of GPL-3.0-or-later: the parts `RBRT.EXE` is built from (`common/`, `runtime/`,
+`graphics/`, `screen/`, `io/`, `sound/`, `hw/`, `ir/`, `interp/`, `dos64/` but `qbasic.c`, `comp/crt.c` and
+`comp/image.c`, with the three headers of `front/` they read), and the whole of `comp/`, whose generator writes its
+code into every program. The rest of RBASIC (the lines, the checker, the IDE, its editor and help, `main.c` and
+`QBASIC.COM`) stays GPL-3.0-or-later; RBASIC.EXE, which holds both, is GPL-3.0-or-later as a whole, which Apache-2.0
+allows. `apps/rbasic/CMakeLists.txt` lists the files and fails the configuration when one of them carries another
+license, so a part added to the runtime later cannot bring the GPL into compiled programs unnoticed. The DOS64
+package lists the runtime's license as "RBASIC runtime", with LLVM's text.
+
+**Why:** a compiled program is `RBRT.EXE` with the program added (D331). Under the GPL alone, every program compiled
+with RBASIC would have to be given away under the GPL with its source, which QuickBASIC's and every other BASIC
+compiler's users never had to do. GCC solves it with its runtime library exception, but that text is written for
+GCC and may not be changed; LLVM's exception is written for the same case (runtime code embedded in a compiled
+program needs no notice and no license of the program's), is the one the SDK's runtime already uses, and needs no
+text of DOS64's own. The user chose it. Every file changed is the project's own, written for DOS64.
