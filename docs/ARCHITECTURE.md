@@ -7429,3 +7429,61 @@ back through twenty places, Ctrl+F1 and Shift+Ctrl+F1 to the next and the previo
 keywords as plain words that F1 looks up; RBASIC's lists them as links, under the same boxed letters, so that Tab,
 Enter and the first letter reach them as anywhere else in the help. A topic is one page, its example and its "see
 also" at its end, as QBasic 1.1's are.
+
+### D330: RBASIC's IDE: QBasic 1.1's screen measured, an editor model apart, and programs run on a machine kept
+
+2026-12-22. RBASIC starts its IDE, which is QBasic 1.1's as it was measured on MS-DOS 6.22 from dumps of the text
+screen's cells and attributes: every menu, dialog and window was opened on QBasic and its places, sizes, words and
+colours copied, and RBASIC's were compared with them in LEMU.
+
+**Three parts.** `apps/rbasic/edit/` is the editor without its screen, plain C tested on the host: a view
+(`rbe_view`) is a procedure of the program and its cursor, with the cursor's line held as text while it is typed and
+committed when the cursor leaves it, through the front end (D320): parsed, put in the program, listed again; a syntax
+error keeps the line as typed, the cursor on the error's column, as QBasic does; a `SUB` or `FUNCTION` line typed
+anywhere but on its own procedure's header makes the procedure, its `END` line and an empty line between. Enter splits
+and indents the new line as the one before; a selection across lines takes whole lines; find, cut, copy, paste, Ctrl+Y
+and the WordStar keys are its functions. `edit/options.h` is RBASIC.INI, beside RBASIC.EXE as EDIT.INI is beside
+EDIT.EXE: QBasic's display options and the syntax classes' colours. `apps/rbasic/ide/` is the screen, on lib/tui as
+EDIT is, and only built for DOS64; `main.c` starts it. The mouse opens the menus, places the cursor, selects by
+dragging, moves the scroll bars, zooms with the maximize arrow, and presses the status line's keys.
+
+**The screen, as measured.** The menu bar's titles from column 3, two blanks apart, Help at the right; each menu's box
+a column before its title's highlight, of its own width (lib/tui's menus size themselves to their items, as MS-DOS
+EDIT's, so the IDE draws QBasic's with lib/tui's cells); the status line says what the highlighted item does. On 25
+rows the View window takes rows 2 to 21 with its title centred and highlighted while active, the maximize arrow near its
+right end, and while active its scroll bars (the vertical one's thumb where the cursor's line is among the view's
+lines, a black cell on shades); the Immediate window's title on row 22 and its two lines below; the status line on row
+25 with the keys and, from column 63, the cursor's line and column, `00001:001`. Split makes two View windows of ten
+rows; Ctrl+F10 gives the active window every row between the menu bar and the status line. QBasic's dialogs have fields
+in frames of their own on the dialog's grey, a line across above the buttons, and show their letters only with Alt:
+the IDE gives lib/tui's dialogs a theme of those colours and draws the frames and lines with canvases. Message boxes
+are QBasic's: the text two blanks from the sides at least, buttons of eight cells three apart, centred on the screen
+unless that hides the cursor's line, at the bottom then. QBasic 1.1 has no list of recent files and its SUBs dialog
+has no Move; RBASIC has neither.
+
+**Colours (D329).** Each line is coloured by its tokens when Options, Display's Syntax Colors is checked; the line being
+typed is parsed in a table of names of its own as it is drawn, so that its colours follow the typing without changing
+the program's spellings, and shows no error until it is checked; a line with an error is the error's colour whole, as
+its error is often past its end. The Display dialog lists QBasic's three items and the eleven classes, with sixteen
+foreground colours, as the defaults need the bright ones.
+
+**Running.** Start checks the program (D323) and shows the checker's error in the editor at its line and token; then
+it makes a machine (D326) on DOS64's host (D328), with `rbd_host`'s `ide` set so that Ctrl+Break ends a wait instead of
+RBASIC, and runs it. The output screen starts with what DOS showed, or what the last program left, as QBasic's does;
+it is kept as cells after each run, for F4, for the next program and for DOS's screen when RBASIC ends (QBasic leaves
+the output screen). A program that ends says "Press any key to continue" on its last row and goes back to the editor;
+`SYSTEM` does the same from the editor and ends RBASIC after `/RUN` (both measured on QBasic 1.1). A run-time error goes
+to the editor at its statement, highlighted as the current statement with its first token selected, and QBasic's
+message.
+
+**The debugger's way in.** The machine is kept after it stops: `rbi_run()` returns at `STOP`, at Ctrl+Break and when the
+hook given to `rbi_set_hook()` returns true, and Continue (F5) runs it again from its statement while the program is
+unchanged since it was made (a counter of the document's changes tells); Restart makes a new machine stopped before
+the first statement. The hook is where Step (stop at the next mark), Procedure Step (stop at the next mark at the same
+`rbi_depth()` or less), breakpoints (a set of statements, the marks' lines) and Trace On (show each statement, then go
+on) will go, with the current statement shown as now; the Immediate window runs each line as a program of its own
+today, and will be lowered against the stopped machine's slots (D319).
+
+**Not done.** The help (F1, Shift+F1, the Help menu, Help Path's files) and the debugger's commands, which are shown
+disabled; `/MBF` is accepted but the interpreter has no Microsoft binary format mode yet; printing goes to `LPT1:`
+through the files' host and was not seen on paper.

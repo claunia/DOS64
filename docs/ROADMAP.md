@@ -1638,19 +1638,21 @@ from the MS-DOS 6.22 reference media; QBasic's code is never used.
 
 ### IDE
 
-- [ ] The editor in QBasic's look, on `lib/tui`: the menus and dialogs, the View and Immediate windows and the split
+- [x] The editor in QBasic's look, on `lib/tui`: the menus and dialogs, the View and Immediate windows and the split
       view, each `SUB` and `FUNCTION` in its own view and the `SUBs` list (F2), keywords put in capitals and lines
-      checked as they are typed, the clipboard, Find and Change, the output screen (F4), and the mouse
-- [ ] Syntax colouring in the editor (D329): each line coloured by the front end's tokens as it is typed and listed
+      checked as they are typed, the clipboard, Find and Change, the output screen (F4), and the mouse (D330)
+- [x] Syntax colouring in the editor (D329): each line coloured by the front end's tokens as it is typed and listed
       (keywords, functions, operators, numbers, strings, comments and metacommands, labels and line numbers, names, and
       a line with a syntax error), with colours chosen in Options, Display, beside QBasic's for normal text, the current
-      statement and breakpoints, and saved with the other options; off with `/B`, `/NOHI` and in the dialog
+      statement and breakpoints, and saved with the other options; off with `/B`, `/NOHI` and in the dialog (D330)
 - [x] EDIT's highlighting with RBASIC's scheme (D329): the classes of functions, operators and labels in its
       definition files, the default colours of each class in one table of `lib/tui` that RBASIC's editor uses too,
       the Colors dialog naming the classes as RBASIC's does, and BASIC.SYN with QBasic's keywords, functions and
       operators as RBASIC's front end knows them
-- [ ] Files: New, Open, Save, Save As and Print, programs in QBasic's text format and the files it saves, and the
-      `/RUN`, `/EDITOR`, `/B`, `/G`, `/H`, `/MBF` and `/NOHI` switches
+- [x] Files: New, Open, Save, Save As and Print, programs in QBasic's text format and the files it saves, and the
+      `/RUN`, `/EDITOR`, `/B`, `/G`, `/H` and `/NOHI` switches (D330)
+- [ ] `/MBF`: `MKS$`, `MKD$`, `CVS` and `CVD` in Microsoft's binary format, in the interpreter and in compiled programs
+      (the switch is taken, and does nothing yet)
 - [x] The language reference, one source for the help and the manual (D333): a topic for each keyword with its
       syntax, its details, its errors and an example run by the unit tests, the contents, an index, the keywords by
       task, the keys, the error messages, the scan codes and the characters, and how RBASIC differs from QBasic 1.1;
@@ -1662,8 +1664,11 @@ from the MS-DOS 6.22 reference media; QBasic's code is never used.
 
 ### Debugger
 
-- [ ] Running and stepping: Start, Restart and Continue (F5), Step (F8) and Procedure Step (F10), Trace On, the
-      current statement highlighted, Set Next Statement, breakpoints (F9) and clearing them, and `Ctrl+Break`
+- [x] Running: Start, Restart and Continue (F5), the program's screen while it runs and for F4, "Press any key to
+      continue", `Ctrl+Break`, `STOP`, and errors shown in the editor at their statement, highlighted as the current
+      statement (D330)
+- [ ] Stepping: Step (F8) and Procedure Step (F10), Trace On, Set Next Statement, breakpoints (F9) and clearing them,
+      on the running machine's hook (D330)
 - [ ] The Immediate window runs statements in the stopped program's context, as QBasic's does
 
 ### Compiler

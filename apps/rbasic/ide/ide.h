@@ -1,0 +1,219 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file ide.h
+ * @brief RBASIC's IDE: QBasic 1.1's screen, menus, dialogs and editor on lib/tui, and programs run from it (D330).
+ *
+ * The screen is QBasic's, measured on QBasic 1.1: the menu bar on the first row, one or two View windows (Split), each
+ * showing a procedure of the program with its title, scroll bars on the active one, the Immediate window of two lines
+ * above the status line, which shows the keys and the cursor's line and column. F6 goes from window to window, Ctrl+F10
+ * zooms the active one. The editing is apps/rbasic/edit/'s, which this part draws and gives the keys to; programs run
+ * on the interpreter (interp/interp.h) with DOS64's host (dos64/host.h), their screen shown while they run and kept
+ * for F4.
+ */
+
+#ifndef RBASIC_IDE_IDE_H
+#define RBASIC_IDE_IDE_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#include <tui/tui.h>
+
+#include "dos64/host.h"
+#include "edit/edit.h"
+#include "edit/options.h"
+#include "interp/interp.h"
+
+#define IDE_PATH 260
+
+/** What the command line gives the IDE. */
+typedef struct
+{
+    const char *file;     ///< The program to load, or NULL.
+    bool        run;      ///< /RUN: run it at once.
+    bool        mono;     ///< /B
+    bool        most;     ///< /H: the most lines the display has.
+    bool        nohi;     ///< /NOHI: no high-intensity colours.
+    bool        mbf;      ///< /MBF
+    const char *program;  ///< RBASIC.EXE's path, where RBASIC.INI is kept.
+    char      **envp;
+} ide_args;
+
+/** A window: a View window on a procedure, or the Immediate window. */
+typedef struct
+{
+    rbe_view view;
+    int      top;   ///< Its title's row.
+    int      rows;  ///< Its rows, the title's included.
+} ide_window;
+
+/** Where the debugger's current statement is, or an error's token, shown in a View window. */
+typedef struct
+{
+    bool      shown;
+    rbf_proc *proc;
+    uint32_t  line;
+    uint16_t  from, to;  ///< Columns of the line as listed.
+} ide_mark;
+
+typedef struct ide
+{
+    tui_screen  screen;
+    tui_theme   theme;
+    rbe_options options;
+    char        ini_path[IDE_PATH];
+    bool        mono, nohi, mbf;
+    char      **envp;
+
+    /* The program. */
+    rbe_doc doc;
+    char    path[IDE_PATH];  ///< Its file, empty while Untitled.
+
+    /* The windows: views[0], views[1] when split, and the Immediate window. */
+    ide_window views[2];
+    int        nviews;
+    ide_window immediate;
+    rbe_doc    immediate_doc;
+    int        active;  ///< 0 or 1, a View window; 2, the Immediate window.
+    bool       zoomed;
+
+    /* Editing. */
+    char    *clip;
+    size_t   clip_len;
+    char     find[128], change[128];
+    unsigned find_flags;
+    bool     wordstar_q, wordstar_k;
+    int      dragging;  ///< The mouse: 0 none, 1 selecting text, 2 the vertical thumb, 3 the horizontal thumb.
+
+    /* What the editor shows of a run: the current statement and an error's token. */
+    ide_mark current, error;
+
+    /* Running. */
+    rbd_host      host;
+    rbi_machine  *machine;
+    rbir_program *ir;
+    uint32_t      ir_generation;  ///< The program's generation the machine was made from.
+    bool          resumable;      ///< The machine stopped (STOP, Ctrl+Break) and can go on.
+    uint16_t     *output;         ///< The output screen's text, as DOS or the last program left it.
+    int           output_rows, output_cols;
+    unsigned      output_row, output_col;
+    int           rows;  ///< The display's.
+    bool          quit;
+    bool          system;  ///< A program ended with SYSTEM: RBASIC ends, leaving its screen.
+    /**
+     * The program runs as /RUN asked: SYSTEM ends RBASIC then, as it does after QBASIC /RUN, where from the editor it
+     * ends the program as END does (measured on QBasic 1.1).
+     */
+    bool          run_switch;
+    bool          mouse_hidden;  ///< The mouse pointer is hidden while the output screen shows.
+    int           menu_shown;    ///< The menu whose command runs, its title highlighted, or -1.
+} ide;
+
+/** Runs the IDE until File, Exit, or a program's SYSTEM. RBASIC's exit code. */
+int ide_main(const ide_args *args);
+
+/* ide.c */
+ide_window *ide_window_active(ide *e);
+void        ide_layout(ide *e);
+void        ide_redraw(ide *e);
+void        ide_status(ide *e, const char *keys);
+void        ide_show_proc(ide *e, rbf_proc *proc);
+void        ide_show_error(ide *e, rbf_proc *proc, uint32_t line, uint16_t col, const char *message, bool token);
+const char *ide_title(const ide *e, const rbf_proc *proc, char *out, size_t size);
+void        ide_handle_result(ide *e, rbe_result r);
+bool        ide_commit_all(ide *e);
+
+/* menu.c */
+/** Runs QBasic's menus from @p event: the command chosen, or 0. */
+int  ide_menu_run(ide *e, const tui_event *event);
+bool ide_menu_opens(const ide *e, const tui_event *event);
+void ide_menu_bar_draw(ide *e, int highlighted, bool letters);
+
+enum
+{
+    CMD_NEW = 1,
+    CMD_OPEN,
+    CMD_SAVE,
+    CMD_SAVE_AS,
+    CMD_PRINT,
+    CMD_EXIT,
+    CMD_CUT,
+    CMD_COPY,
+    CMD_PASTE,
+    CMD_CLEAR,
+    CMD_NEW_SUB,
+    CMD_NEW_FUNCTION,
+    CMD_SUBS,
+    CMD_SPLIT,
+    CMD_OUTPUT,
+    CMD_FIND,
+    CMD_REPEAT,
+    CMD_CHANGE,
+    CMD_START,
+    CMD_RESTART,
+    CMD_CONTINUE,
+    CMD_STEP,
+    CMD_PROCEDURE_STEP,
+    CMD_TRACE,
+    CMD_BREAKPOINT,
+    CMD_CLEAR_BREAKPOINTS,
+    CMD_NEXT_STATEMENT,
+    CMD_DISPLAY,
+    CMD_HELP_PATH,
+    CMD_SYNTAX_CHECKING,
+    CMD_HELP_INDEX,
+    CMD_HELP_CONTENTS,
+    CMD_HELP_TOPIC,
+    CMD_HELP_USING,
+    CMD_ABOUT,
+};
+
+/* dialogs.c */
+/** QBasic's message box: @p text, and @p buttons apart with '|'; the index of the one pressed, -1 for Esc. */
+int  ide_message(ide *e, const char *text, const char *buttons);
+bool ide_open(ide *e);
+bool ide_save_as(ide *e);
+bool ide_save(ide *e);
+/** Asks "Loaded file is not saved. Save it now?" when it is not: false when the user cancels. */
+bool ide_ask_save(ide *e);
+bool ide_load(ide *e, const char *path);
+void ide_new_program(ide *e);
+void ide_print(ide *e);
+void ide_find(ide *e, bool change);
+bool ide_find_next(ide *e);
+void ide_subs(ide *e);
+void ide_new_proc(ide *e, bool function);
+void ide_display(ide *e);
+void ide_help_path(ide *e);
+void ide_about(ide *e);
+void ide_save_options(ide *e);
+
+/* run.c */
+void ide_start(ide *e);
+void ide_continue(ide *e);
+void ide_restart(ide *e);
+void ide_output_screen(ide *e);
+void ide_execute_immediate(ide *e, const char *text, size_t len);
+void ide_run_end(ide *e);
+void ide_capture_output(ide *e);
+/** Puts the output screen on DOS64's screen, with its cursor. */
+void ide_put_output(ide *e);
+
+#endif

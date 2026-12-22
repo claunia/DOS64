@@ -22,11 +22,24 @@
 cmake_minimum_required(VERSION 3.25)
 project(rbasic LANGUAGES C)
 
-file(GLOB_RECURSE sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.c")
-list(FILTER sources EXCLUDE REGEX "^${CMAKE_CURRENT_SOURCE_DIR}/(ide/|dos64/qbasic\\.c$)")
+set(lib "${CMAKE_CURRENT_SOURCE_DIR}/../../lib")
 
-add_executable(rbasic ${sources})
-target_include_directories(rbasic PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+file(GLOB_RECURSE sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.c")
+list(FILTER sources EXCLUDE REGEX "^${CMAKE_CURRENT_SOURCE_DIR}/dos64/qbasic\\.c$")
+
+# The IDE draws with lib/tui, as EDIT does.
+add_executable(rbasic ${sources}
+    "${lib}/base/src/string.c"
+    "${lib}/nls/src/codepages.c"
+    "${lib}/nls/src/console.c"
+    "${lib}/nls/src/dbcs.c"
+    "${lib}/nls/src/nls.c"
+    "${lib}/tui/backend/dos64.c"
+    "${lib}/tui/src/dialog.c"
+    "${lib}/tui/src/menu.c"
+    "${lib}/tui/src/screen.c")
+target_include_directories(rbasic PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${lib}/base/include" "${lib}/nls/include"
+                                          "${lib}/tui/include")
 target_compile_options(rbasic PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 set_target_properties(rbasic PROPERTIES OUTPUT_NAME RBASIC SUFFIX ".EXE" C_STANDARD 17)
 

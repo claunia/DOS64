@@ -18,27 +18,17 @@
  */
 /**
  * @file main.c
- * @brief RBASIC.EXE's entry: QBasic's command line, and a program loaded, checked and run (D318, D328).
+ * @brief RBASIC.EXE's entry: QBasic's command line, and the IDE (D318, D328, D330).
  *
- * Until the IDE comes, RBASIC runs the program it is given, as QBASIC /RUN does: the program's screen starts with
- * what DOS showed, a check's error or a run-time error is shown with QBasic's message and where it is, and a program
- * that ends with END, STOP or its last line says "Press any key to continue" on the screen's last row, as QBasic's
- * output screen does, while SYSTEM returns at once. The screen is left as the program left it.
- *
- * The interpreter's machine owns the console, the files and the sound (D326); the DOS64 host (dos64/host.h) gives it
- * DOS64's keyboard, clock, fonts, files and beeps, and shows its console on DOS64's screen.
+ * RBASIC starts its IDE, with the program it is given; with /RUN it runs it at once and comes back to the IDE when it
+ * ends, as QBasic does, unless it ends with SYSTEM. /EDITOR runs DOS64's EDIT, which is its own program (D017).
  */
 
-#include <ctype.h>
 #include <dos64.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 
-#include "check/check.h"
-#include "dos64/host.h"
-#include "front/program.h"
-#include "interp/interp.h"
+#include "ide/ide.h"
 
 /** What the command line asked for. */
 typedef struct
@@ -66,121 +56,6 @@ static void usage(void)
            "  filename  The program, .BAS when it has no extension.\n");
 }
 
-/* ---- The interpreter's console, over RBASIC's ------------------------------------------------------------------- */
-
-static bool hook(void *ctx, uint32_t stmt)
-{
-    (void)stmt;
-    rbd_poll(ctx);
-    return rbd_break(ctx);
-}
-
-/* ---- Loading and errors ----------------------------------------------------------------------------------------- */
-
-/** The file's text, from malloc(); NULL with QBasic's error number in @p err. */
-static char *load(const char *path, size_t *len, int *err)
-{
-    FILE *f = fopen(path, "rb");
-
-    if(!f)
-    {
-        *err = RB_ERR_FILE_NOT_FOUND;
-        return NULL;
-    }
-
-    char  *text = NULL;
-    size_t size = 0, cap = 0;
-
-    for(;;)
-    {
-        if(size == cap)
-        {
-            char *more = realloc(text, cap = cap ? cap * 2 : 16384);
-
-            if(!more)
-            {
-                free(text);
-                fclose(f);
-                *err = RB_ERR_OUT_OF_MEMORY;
-                return NULL;
-            }
-
-            text = more;
-        }
-
-        size_t got = fread(text + size, 1, cap - size, f);
-
-        if(!got) break;
-
-        size += got;
-    }
-
-    fclose(f);
-    *len = size;
-    return text;
-}
-
-/** The name as QBasic takes it: .BAS added when it has no extension. */
-static void file_name(const char *given, char *out, size_t size)
-{
-    const char *base = given;
-
-    for(const char *p = given; *p; p++)
-        if(*p == '\\' || *p == '/' || *p == ':') base = p + 1;
-
-    snprintf(out, size, strchr(base, '.') ? "%s" : "%s.BAS", given);
-}
-
-/**
- * Says what is wrong and where: the message, the line in its procedure (counted from 1, as QBasic's editor shows
- * them), the procedure's name when it is not the main module, and the line as listed.
- */
-static void report(const rbf_program *prog, const char *file, const char *message, uint32_t proc, uint32_t line)
-{
-    const char *base = file;
-
-    for(const char *p = file; *p; p++)
-        if(*p == '\\' || *p == '/' || *p == ':') base = p + 1;
-
-    if(proc < prog->nprocs && prog->procs[proc]->name != RBF_NO_NAME)
-        printf("%s in line %u of %s in %s\n", message, line + 1, rbf_names_text(prog->names, prog->procs[proc]->name),
-               base);
-    else
-        printf("%s in line %u of %s\n", message, line + 1, base);
-
-    if(proc < prog->nprocs && line < prog->procs[proc]->nlines)
-    {
-        char *text = rbf_line_list_alloc(prog->procs[proc]->lines[line], prog->names);
-
-        if(text) printf("  %s\n", text);
-
-        free(text);
-    }
-}
-
-/** "Press any key to continue" on the last row, as QBasic's output screen says when a program ends. */
-static void press_any_key(rbd_host *h, rbs_console *c)
-{
-    static const char prompt[] = "Press any key to continue";
-    int               page     = c->active_page;
-    uint8_t           row[2 * 80];
-    uint8_t          *cells     = c->vram + (size_t)page * c->page_size + (size_t)(c->rows - 1) * c->cols * 2;
-    int               saved_row = c->cursor_row[page], saved_col = c->cursor_col[page];
-
-    if(c->mode == 0) memcpy(row, cells, (size_t)c->cols * 2);
-
-    c->cursor_row[page] = c->rows;
-    c->cursor_col[page] = 1;
-    rbs_write(c, (const uint8_t *)prompt, sizeof(prompt) - 1);
-    rbd_wait_key(h);
-
-    // In SCREEN 0 the screen is DOS's again: the row is as it was, the cursor where the program left it.
-    if(c->mode == 0) memcpy(cells, row, (size_t)c->cols * 2);
-
-    c->cursor_row[page] = saved_row;
-    c->cursor_col[page] = saved_col;
-}
-
 /** /EDITOR: DOS64's EDIT, which is its own program (D017), beside RBASIC. */
 static int run_editor(const char *self, const char *file)
 {
@@ -201,111 +76,6 @@ static int run_editor(const char *self, const char *file)
     }
 
     return (int)(r & 0xFF);
-}
-
-/* ---- Running ---------------------------------------------------------------------------------------------------- */
-
-static int run(const options *o, char **envp)
-{
-    char   path[512];
-    size_t len = 0;
-    int    err = 0;
-
-    file_name(o->file, path, sizeof(path));
-
-    char *text = load(path, &len, &err);
-
-    if(!text)
-    {
-        printf("%s\n", rb_error_message(err));
-        return 1;
-    }
-
-    rbf_program *prog = rbf_program_new();
-
-    if(!prog || !rbf_program_load(prog, text, len))
-    {
-        free(text);
-        rbf_program_free(prog);
-        printf("%s\n", rb_error_message(RB_ERR_OUT_OF_MEMORY));
-        return 1;
-    }
-
-    free(text);
-
-    rbir_program *ir = NULL;
-    rbc_error     check;
-
-    if(!rbc_check(prog, &ir, &check))
-    {
-        report(prog, path, check.text, check.proc, check.line);
-        rbf_program_free(prog);
-        return 1;
-    }
-
-    static rbd_host host;
-    rbsnd_output    sound;
-    rbi_host        h = {
-        .files       = &rbd_io,
-        .files_ctx   = &host,
-        .sound       = &sound,
-        .environment = (const char *const *)envp,
-        .command     = "",
-    };
-
-    if(!rbd_init(&host))
-    {
-        printf("%s\n", rb_error_message(RB_ERR_OUT_OF_MEMORY));
-        return 1;
-    }
-
-    rbd_env(&host, &h.screen);
-    rbd_sound(&host, &sound);
-
-    rbi_machine *m    = rbi_new(ir, &h, 0);
-    int          code = 0;
-
-    if(!m)
-    {
-        rbd_end(&host);
-        printf("%s\n", rb_error_message(RB_ERR_OUT_OF_MEMORY));
-        code = 1;
-    }
-    else
-    {
-        rbs_console *console = rbi_console(m);
-
-        rbd_attach(&host, console);
-        rbi_set_hook(m, hook, &host);
-
-        rbi_status status = rbi_run(m, 0);
-
-        if(status == RBI_ERROR)
-        {
-            const rbir_stmt *s = &ir->stmts[rbi_stmt(m)];
-
-            bool mid_line = rbs_pos(console) > 1;
-
-            rbd_end(&host);
-
-            if(mid_line) printf("\n");
-
-            report(prog, path, rbi_error_text(rbi_error(m)), s->proc, s->line);
-            code = 1;
-        }
-        else
-        {
-            if(status != RBI_BREAK && !(status == RBI_END && rbi_system(m))) press_any_key(&host, console);
-
-            rbd_end(&host);
-        }
-
-        rbi_free(m);
-    }
-
-    rbir_program_free(ir);
-    rbf_program_free(prog);
-    return code;
 }
 
 int main(int argc, char *argv[], char *envp[])
@@ -355,11 +125,16 @@ int main(int argc, char *argv[], char *envp[])
 
     if(o.editor) return run_editor(argc ? argv[0] : "", o.file);
 
-    if(!o.file)
-    {
-        printf("RBASIC's editor is not there yet: RBASIC /RUN filename runs a program.\n");
-        return 1;
-    }
+    ide_args args = {
+        .file    = o.file,
+        .run     = o.run && o.file,
+        .mono    = o.mono,
+        .most    = o.most,
+        .nohi    = o.nohi,
+        .mbf     = o.mbf,
+        .program = argc ? argv[0] : NULL,
+        .envp    = envp,
+    };
 
-    return run(&o, envp);
+    return ide_main(&args);
 }

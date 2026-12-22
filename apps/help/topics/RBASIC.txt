@@ -14,31 +14,55 @@ RBASIC [/B] [/EDITOR] [/G] [/H] [/MBF] [/NOHI] [[/RUN] [drive:][path]filename]
   /RUN      Runs the program at once.
   filename  The program, .BAS when it has no extension.
 .page Notes
-RBASIC's editor and debugger are not there yet: RBASIC runs the program it is
-given, with or without /RUN, and says so when it is given none.
+RBASIC opens its editor, QBasic's: the menus (Alt or F10), a View window on
+the program and the Immediate window under it. Each SUB and FUNCTION has its
+own view: F2 lists them, Shift+F2 shows the next. A line is checked when the
+cursor leaves it, its keywords put in capitals, and a syntax error is shown
+at once. Typing SUB or FUNCTION and a name on a line makes the procedure.
 
-The program's screen starts with what the screen showed, as QBasic's did.
-When the program ends with END, STOP or its last line, RBASIC writes "Press
-any key to continue" on the last row and waits for a key; SYSTEM ends it at
-once. Ctrl+Break stops it. A text screen stays as the program left it; after
-a graphics mode, the screen DOS64 had comes back.
+  F2        SUBs: shows, or deletes, a procedure.
+  F3        Finds what Search, Find found last, again.
+  F4        Shows the output screen until a key is pressed.
+  F5        Continues a program that stopped, or starts it.
+  Shift+F5  Starts the program.
+  F6        Goes to the next window; Shift+F6 to the one before.
+  Ctrl+F10  Makes the active window take the whole screen, or gives it back.
 
-A program RBASIC cannot run, or that fails while it runs, ends it with
-QBasic's message for the error, where it is (the line, counted from the top
-of the program or of its SUB or FUNCTION, and the procedure's name), and that
-line as RBASIC lists it.
+The editor takes the cursor keys, Home, End, Ctrl with the arrows, PgUp and
+PgDn, Ins for overtype, Shift with them to select, Shift+Del, Ctrl+Ins and
+Shift+Ins to cut, copy and paste, Ctrl+Y to delete a line, and the WordStar
+keys (Ctrl+Q with Y, S, D, R, C, E, X, F and A). The mouse opens menus,
+places the cursor, selects by dragging and moves the scroll bars.
 
 PEEK, POKE, CALL ABSOLUTE and the other statements of the hardware are not
 yet joined to the interpreter: a program that uses them stops with
 "Advanced feature unavailable".
 
-RBASIC returns exit code 0 when the program ran, and 1 when it could not be
-loaded or run, or failed.
+Lines are coloured by what they are: keywords, functions, operators, numbers,
+strings, comments, labels and names, and lines with an error. Options,
+Display chooses each colour and turns the colours off; /B and /NOHI keep the
+program in one colour. The options are kept in RBASIC.INI, beside
+RBASIC.EXE.
+
+A program runs on the output screen, which starts with what the screen
+showed. When it ends RBASIC says "Press any key to continue" and goes back to
+the editor; SYSTEM ends RBASIC. An error is shown in the editor at its
+statement, with QBasic's message. Ctrl+Break stops a program, and F5 goes on
+from where it stopped. With /RUN the program runs at once and RBASIC goes to
+the editor when it ends, unless it ends with SYSTEM.
+
+The Immediate window runs each line when Enter is pressed, as a program of its
+own. The debugger and the help are not there yet.
+
+RBASIC returns exit code 0.
 
 Related: <QBASIC>, <EDIT>
 .page Examples
+  RBASIC GAME
+    Opens GAME.BAS in the editor.
+
   RBASIC /RUN GAME
-    Runs GAME.BAS.
+    Runs GAME.BAS, then opens it in the editor.
 
   RBASIC /RUN \DOS64\TANKS
     Plays TANKS, the artillery duel that comes with RBASIC as an example of

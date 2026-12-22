@@ -1,0 +1,441 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file run.c
+ * @brief Programs run from the IDE: checked, run on the interpreter, their screen shown and kept for F4 (D330).
+ *
+ * Start checks the program (check/check.h) and shows its error in the editor, at its line, as QBasic does; then a
+ * machine is made (interp/interp.h) on DOS64's host and run. Its screen is the output screen: it starts with what the
+ * last program, or DOS, left on it, as QBasic's does, shows while the program runs, says "Press any key to continue"
+ * on its last row when the program ends, and comes back with F4. A run-time error goes back to the editor at its
+ * statement, with QBasic's message.
+ *
+ * The machine is kept after it stops, which is how the debugger will go on: rbi_run() returns at STOP, at Ctrl+Break
+ * and when the hook asks it to break (Step, breakpoints), and Continue runs it again from its statement. A change to
+ * the program after that makes the next Continue start the program again.
+ */
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <dos64.h>
+
+#include "check/check.h"
+#include "ide/ide.h"
+
+/** Called at each statement: the screen is shown now and then, and Ctrl+Break stops the program. */
+static bool hook(void *ctx, uint32_t stmt)
+{
+    ide *e = ctx;
+
+    (void)stmt;
+    rbd_poll(&e->host);
+    return rbd_break(&e->host);
+}
+
+/** Puts the output screen back on DOS64's screen, in the text mode it was in. */
+void ide_put_output(ide *e)
+{
+    dos64_video_mode mode;
+
+    // The output screen is the program's: no mouse pointer of the IDE's on it.
+    if(!e->mouse_hidden)
+    {
+        dos64_mouse_hide();
+        e->mouse_hidden = true;
+    }
+
+    if(dos64_video_get_mode(&mode) >= 0 && (int)mode.rows != e->output_rows)
+        dos64_video_text_rows((unsigned)e->output_rows);
+
+    dos64_video_blink(1);
+
+    for(int r = 0; r < e->output_rows && e->output; r++)
+        dos64_video_write_cells((unsigned)r, 0, e->output + (size_t)r * e->output_cols, (size_t)e->output_cols);
+
+    dos64_video_set_cursor(e->output_row, e->output_col, 0);
+    dos64_video_cursor_shape(14, 15, 0);
+}
+
+/** Back to the IDE's screen: its text mode, bright backgrounds, everything drawn again. */
+static void show_ide(ide *e)
+{
+    dos64_video_mode mode;
+
+    if(dos64_video_get_mode(&mode) < 0 || mode.graphics || (int)mode.columns != (int)e->screen.columns)
+        dos64_video_set_mode(DOS64_VIDEO_TEXT_80X25, 0);
+
+    if(dos64_video_get_mode(&mode) >= 0 && (int)mode.rows != (int)e->screen.rows) dos64_video_text_rows(e->screen.rows);
+
+    dos64_video_blink(0);
+
+    if(e->mouse_hidden)
+    {
+        dos64_mouse_show();
+        e->mouse_hidden = false;
+    }
+
+    ide_redraw(e);
+    e->screen.dirty_top    = 0;
+    e->screen.dirty_bottom = (int)e->screen.rows - 1;
+}
+
+/** "Press any key to continue" on the last row, as QBasic's output screen says when a program ends. */
+static void press_any_key(ide *e, rbs_console *c)
+{
+    static const char prompt[]  = "Press any key to continue";
+    int               page      = c->active_page;
+    int               saved_row = c->cursor_row[page], saved_col = c->cursor_col[page];
+    uint8_t           row[2 * 80];
+    uint8_t          *cells = c->vram + (size_t)page * c->page_size + (size_t)(c->rows - 1) * c->cols * 2;
+
+    if(c->mode == 0) memcpy(row, cells, (size_t)c->cols * 2);
+
+    c->cursor_row[page] = c->rows;
+    c->cursor_col[page] = 1;
+    rbs_write(c, (const uint8_t *)prompt, sizeof(prompt) - 1);
+    rbd_wait_key(&e->host);
+
+    // The prompt is not part of the output screen F4 shows.
+    if(c->mode == 0) memcpy(cells, row, (size_t)c->cols * 2);
+
+    c->cursor_row[page] = saved_row;
+    c->cursor_col[page] = saved_col;
+}
+
+/** Keeps the console's text page as the output screen F4 shows and the next program starts with. */
+static void keep_output(ide *e, rbs_console *c)
+{
+    if(c->mode != 0)
+    {
+        ide_capture_output(e);
+        return;
+    }
+
+    int       rows = c->rows, cols = c->cols;
+    uint16_t *cells = realloc(e->output, (size_t)rows * cols * sizeof(uint16_t));
+
+    if(!cells) return;
+
+    const uint8_t *page = rbs_visible_cells(c);
+
+    for(int i = 0; i < rows * cols; i++) cells[i] = (uint16_t)(page[i * 2] | page[i * 2 + 1] << 8);
+
+    e->output      = cells;
+    e->output_rows = rows;
+    e->output_cols = cols;
+
+    int  row, col;
+    bool visible;
+
+    rbs_cursor(c, &row, &col, &visible);
+    e->output_row = (unsigned)(row > 0 ? row - 1 : 0);
+    e->output_col = (unsigned)(col > 0 ? (col > cols ? cols - 1 : col - 1) : 0);
+}
+
+void ide_run_end(ide *e)
+{
+    if(e->machine) rbi_free(e->machine);
+
+    if(e->ir) rbir_program_free(e->ir);
+
+    e->machine       = NULL;
+    e->ir            = NULL;
+    e->resumable     = false;
+    e->current.shown = false;
+}
+
+/** Shows statement @p stmt of the machine's program in the editor as the current statement. */
+static void show_statement(ide *e, uint32_t stmt, bool error, int err)
+{
+    const rbir_stmt *s    = &e->ir->stmts[stmt];
+    rbf_proc        *proc = s->proc < e->doc.prog->nprocs ? e->doc.prog->procs[s->proc] : e->doc.prog->procs[0];
+
+    e->current.shown = true;
+    e->current.proc  = proc;
+    e->current.line  = s->line;
+    e->current.from  = s->col;
+
+    // To the end of the statement: its colon, or the line's end.
+    char   text[RBE_LINE_MAX * 2 + 2];
+    size_t n = s->line < proc->nlines ? rbf_line_list(proc->lines[s->line], e->doc.prog->names, text, sizeof(text)) : 0;
+    size_t end    = s->col;
+    bool   quoted = false;
+
+    while(end < n && (quoted || text[end] != ':'))
+    {
+        if(text[end] == '"') quoted = !quoted;
+
+        end++;
+    }
+
+    e->current.to = (uint16_t)end;
+
+    if(error)
+        ide_show_error(e, proc, s->line, s->col, rbi_error_text(err), true);
+    else
+    {
+        ide_show_proc(e, proc);
+        ide_window_active(e)->view.cursor = (rbe_pos){s->line, s->col};
+    }
+}
+
+/** Runs the machine from where it is, with its screen, until it stops; then the IDE again. */
+static void run_machine(ide *e)
+{
+    rbs_console *console = rbi_console(e->machine);
+
+    e->current.shown = false;
+    ide_put_output(e);
+    rbd_attach(&e->host, console);
+
+    // A Ctrl+Break typed in the editor is not the program's.
+    rbd_break(&e->host);
+    rbi_set_hook(e->machine, hook, e);
+
+    rbi_status status      = rbi_run(e->machine, 0);
+    bool       from_switch = e->run_switch;
+
+    e->run_switch = false;
+
+    switch(status)
+    {
+        case RBI_END:
+            if(rbi_system(e->machine) && from_switch)
+            {
+                rbd_end(&e->host);
+                keep_output(e, console);
+                e->system = true;
+                e->quit   = true;
+                ide_run_end(e);
+                return;
+            }
+
+            press_any_key(e, console);
+            rbd_end(&e->host);
+            keep_output(e, console);
+            e->resumable = false;
+            show_ide(e);
+            break;
+        case RBI_ERROR:
+        {
+            int      err  = rbi_error(e->machine);
+            uint32_t stmt = rbi_stmt(e->machine);
+
+            rbd_end(&e->host);
+            keep_output(e, console);
+            e->resumable = false;
+            show_ide(e);
+            show_statement(e, stmt, true, err);
+            break;
+        }
+        default:
+            // STOP, Ctrl+Break, or the hook's break: the editor at the statement, which Continue runs.
+            rbd_end(&e->host);
+            keep_output(e, console);
+            e->resumable = true;
+            show_ide(e);
+            show_statement(e, rbi_stmt(e->machine), false, 0);
+            break;
+    }
+}
+
+/** Checks the program and makes a machine for it, or shows the checker's error. */
+static bool prepare(ide *e)
+{
+    if(!ide_commit_all(e)) return false;
+
+    ide_run_end(e);
+
+    rbc_error err;
+
+    if(!rbc_check(e->doc.prog, &e->ir, &err))
+    {
+        rbf_proc *proc = err.proc < e->doc.prog->nprocs ? e->doc.prog->procs[err.proc] : e->doc.prog->procs[0];
+
+        e->ir = NULL;
+        ide_show_proc(e, proc);
+        ide_show_error(e, proc, err.line, err.col, err.text, err.token != UINT32_MAX);
+        return false;
+    }
+
+    rbs_env             env;
+    static rbsnd_output sound;
+
+    rbd_env(&e->host, &env);
+    rbd_sound(&e->host, &sound);
+
+    rbi_host h = {
+        .screen      = env,
+        .files       = &rbd_io,
+        .files_ctx   = &e->host,
+        .sound       = &sound,
+        .environment = (const char *const *)e->envp,
+        .command     = "",
+    };
+
+    e->machine = rbi_new(e->ir, &h, 0);
+
+    if(!e->machine)
+    {
+        ide_run_end(e);
+        ide_message(e, "Out of memory", "OK|Help");
+        return false;
+    }
+
+    e->ir_generation = e->doc.generation;
+    return true;
+}
+
+void ide_start(ide *e)
+{
+    if(prepare(e)) run_machine(e);
+}
+
+void ide_continue(ide *e)
+{
+    // A program stopped and not changed since goes on; otherwise it starts.
+    if(e->machine && e->resumable && e->ir_generation == e->doc.generation)
+    {
+        if(!ide_commit_all(e)) return;
+
+        if(e->ir_generation == e->doc.generation)
+        {
+            run_machine(e);
+            return;
+        }
+    }
+
+    ide_start(e);
+}
+
+void ide_restart(ide *e)
+{
+    // A new machine at the program's first statement, which Continue or Step will run.
+    if(prepare(e))
+    {
+        e->resumable = true;
+
+        if(e->ir->nstmts) show_statement(e, 0, false, 0);
+    }
+}
+
+void ide_output_screen(ide *e)
+{
+    ide_put_output(e);
+
+    if(e->machine)
+    {
+        rbs_console *console = rbi_console(e->machine);
+
+        rbd_attach(&e->host, console);
+        rbd_show(&e->host);
+        rbd_wait_key(&e->host);
+        rbd_end(&e->host);
+    }
+    else
+        rbd_wait_key(&e->host);
+
+    // A key typed to come back is not the editor's.
+    show_ide(e);
+}
+
+void ide_execute_immediate(ide *e, const char *text, size_t len)
+{
+    rbe_view  *v = &e->immediate.view;
+    rbe_result r = rbe_commit(v);
+
+    (void)text;
+    (void)len;
+
+    if(r.status != RBE_OK)
+    {
+        ide_handle_result(e, r);
+        return;
+    }
+
+    uint32_t line = v->cursor.line;
+
+    if(line >= v->proc->nlines || !v->proc->lines[line]->body)
+    {
+        rbe_goto(v, line + 1, 0);
+        return;
+    }
+
+    // The line runs as a program of its own; in the stopped program's context with the debugger (M26).
+    char   buf[RBE_LINE_MAX * 2 + 2];
+    size_t n = rbe_line_text(v, line, buf, sizeof(buf));
+
+    rbf_program *prog = rbf_program_new();
+
+    if(!prog || !rbf_program_insert_line(prog, prog->procs[0], 0, buf, n))
+    {
+        rbf_program_free(prog);
+        return;
+    }
+
+    rbir_program *ir = NULL;
+    rbc_error     err;
+
+    if(!rbc_check(prog, &ir, &err))
+    {
+        ide_message(e, err.text, "OK|Help");
+        rbf_program_free(prog);
+        return;
+    }
+
+    rbs_env             env;
+    static rbsnd_output sound;
+
+    rbd_env(&e->host, &env);
+    rbd_sound(&e->host, &sound);
+
+    rbi_host     h = {.screen      = env,
+                      .files       = &rbd_io,
+                      .files_ctx   = &e->host,
+                      .sound       = &sound,
+                      .environment = (const char *const *)e->envp,
+                      .command     = ""};
+    rbi_machine *m = rbi_new(ir, &h, 0);
+
+    if(m)
+    {
+        rbs_console *console = rbi_console(m);
+
+        ide_put_output(e);
+        rbd_attach(&e->host, console);
+        rbd_break(&e->host);
+        rbi_set_hook(m, hook, e);
+
+        rbi_status status = rbi_run(m, 0);
+        int        error  = status == RBI_ERROR ? rbi_error(m) : 0;
+
+        rbd_end(&e->host);
+        keep_output(e, console);
+        rbi_free(m);
+        show_ide(e);
+
+        if(error) ide_message(e, rbi_error_text(error), "OK|Help");
+    }
+
+    rbir_program_free(ir);
+    rbf_program_free(prog);
+    rbe_goto(v, line + 1, 0);
+}
