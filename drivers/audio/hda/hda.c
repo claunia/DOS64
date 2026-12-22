@@ -77,6 +77,8 @@
 #define SD_STS_BCIS 0x04
 #define INTCTL_GIE  0x80000000u
 
+#define RIRB_UNSOLICITED (1ull << 36)
+
 #define RATE          48000
 #define FORMAT_48K_16 0x0011  ///< 48 kHz, 16 bits, 2 channels.
 #define PERIODS       4
@@ -158,12 +160,17 @@ static uint32_t command(void *context, uint8_t nid, uint32_t verb)
     c->corb[wp] = value;
     w16(c, CORBWP, wp);
 
+    // An unsolicited response, which a codec sends when a jack is plugged in or out, is in the RIRB among the answers,
+    // marked in bit 4 of the entry's upper half: it is passed over.
     for(uint64_t until = dos64k_ticks() + 100; dos64k_ticks() <= until;)
-        if((r16(c, RIRBWP) & 0xFF) != c->rirb_read)
+        while((r16(c, RIRBWP) & 0xFF) != c->rirb_read)
         {
             c->rirb_read = (uint16_t)((c->rirb_read + 1) & 0xFF);
             w8(c, RIRBSTS, 0x05);
-            return (uint32_t)c->rirb[c->rirb_read];
+
+            uint64_t entry = ((volatile uint64_t *)c->rirb)[c->rirb_read];
+
+            if(!(entry & RIRB_UNSOLICITED)) return (uint32_t)entry;
         }
 
     dos64k_log("hda: no answer to verb %08X", value);
