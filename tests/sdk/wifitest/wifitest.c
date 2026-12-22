@@ -336,8 +336,17 @@ static bool find_in_band(unsigned index, const char *ssid, const char *wanted, u
         if(n->ssid_length != ssid_length || memcmp(n->ssid, ssid, ssid_length) || strcmp(b, wanted)) continue;
 
         memcpy(bssid, n->bssid, 6);
-        printf("Of %lld networks heard, the access point at %s: channel %u (%u MHz), %d dBm\n", (long long)count,
-               band(n->mhz), n->channel, n->mhz, n->signal);
+
+        // One only a neighbour report named has no signal yet: the join scans for it.
+        if(n->signal == DOS64_WIFI_NO_SIGNAL)
+            printf("Of %lld networks known, the access point at %s: channel %u (%u MHz), %s\n", (long long)count,
+                   band(n->mhz), n->channel, n->mhz,
+                   n->flags & DOS64_WIFI_NETWORK_REPORTED ? "reported by a neighbour, not heard yet"
+                                                          : "no signal told");
+        else
+            printf("Of %lld networks heard, the access point at %s: channel %u (%u MHz), %d dBm\n", (long long)count,
+                   band(n->mhz), n->channel, n->mhz, n->signal);
+
         return true;
     }
 
