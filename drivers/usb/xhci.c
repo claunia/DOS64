@@ -1093,6 +1093,11 @@ static int control(usb_device *d, const usb_setup *setup, void *data, uint32_t t
 
     int moved = finish(d, ep, 1, length, timeout);
 
+    // Which request a device did not answer: the endpoint's own message names only the endpoint.
+    if(moved == -2 && !d->gone)
+        klog("xhci", "%s: request %02x %02x %04x %04x not answered in %u ms", d->name, setup->request_type,
+             setup->request, setup->value, setup->index, timeout);
+
     // Any error halts endpoint 0, a stall as a transaction error, a babble or a split transaction error: it is reset,
     // or every later request would wait behind the failed one and time out. A stall is a device's answer, the others
     // are logged, as a full or low speed device behind a high speed hub's transaction translator may see them.
