@@ -16,12 +16,16 @@ neighbours tell it where to ask too. It scans once as the driver loads,
 and again whenever a program asks; a scan of the three bands takes about
 16 seconds.
 
-The card's channels are those the country allows: the driver tells the
-card's microcode the country of CONFIG.SYS's COUNTRY line, and takes the
-channels it opens for that country, 6 GHz's among them where the country
-has them, as in Spain and the rest of Europe from 5945 to 6425 MHz.
-Without a COUNTRY line, the card keeps the channels its own settings give
-it.
+The card's channels are those its microcode allows. The driver tells the
+microcode the country of CONFIG.SYS's COUNTRY line, but the AX210's
+microcode refuses a country given that way: it learns its country from
+the access points it hears, in scans of its own, which the driver does
+not run yet. Until it has one, it keeps the rules every country allows,
+with 13 channels at 2.4 GHz, 25 at 5 GHz and none at 6 GHz, so the AX210
+does not use 6 GHz yet. When the microcode finds a country
+by itself, the driver asks for its rules and takes the channels they open,
+6 GHz's among them where the country has them, as in Spain and the rest of
+Europe from 5945 to 6425 MHz; the next scan uses them.
 
 A card joins an open network, or a WPA2-Personal or WPA3-Personal one with
 its passphrase; a network that takes both WPA2 and WPA3 is joined with
@@ -88,9 +92,13 @@ tries they took, the first data frames received, and each speed the card
 changes to, with its HE-MCS, streams and guard interval. Every 10 seconds
 on a network, for its first 10 minutes, it tells the card's interrupts,
 the frames received after one and those the driver found by itself every
-20 ms, and how long the frames sent waited for the card's answer.
+20 ms, how long the frames sent waited for the card's answer, those that
+did not go, and the data frames received.
 When a step fails, the driver says so, leaves the card stopped, and does
-not stay loaded unless another card came up.
+not stay loaded unless another card came up. When the card's microcode
+fails later, the log tells where, and the driver starts the microcode
+again at the next scan or join, up to 8 times: the network it was on is
+lost and must be joined again.
 
 A card switched off by the computer's wireless switch is not started.
 
@@ -125,7 +133,8 @@ Related: <NETDRIVERS>, <RTL8XXXU.SYS>, <INSTALLHW>, <DEVICE>, <DEVLOAD>
 
   COUNTRY=034
   DEVICE=C:\DOS64\IWX.SYS
-    Opens the channels Spain allows, 6 GHz's to 6425 MHz among them.
+    Tells the card's microcode the country is Spain; the log tells whether
+    it takes it.
 
   \TESTS\WIFITEST JOIN 0 HomeNet C:\HOMENET.TXT
     Joins the network HomeNet with the first card, with the passphrase on
