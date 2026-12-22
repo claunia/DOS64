@@ -124,16 +124,17 @@ struct Player
 };
 
 /**
- * A turn against the computer: 2 on the title screen, Space fires the red tank's first shot, the computer answers,
- * then Esc and Y leave the match and 3 quits. The test's clock moves a millisecond at each reading, so the flights and
- * pauses run on it; without a mouse the game is played from the keyboard.
+ * A round against the computer: 2 on the title screen, Space fires the red tank's first shot, the computer answers and
+ * wins the round, Space leaves its box, the computer fires first in the next round, then Esc and Y leave the match and
+ * 3 quits. The test's clock moves a millisecond at each reading, so the flights and
+ * pauses run on it; the mouse stays still, so the game is played from the keyboard.
  */
 TEST(ExamplesTanks, PlaysATurnAgainstTheComputer)
 {
     Tanks t;
     ASSERT_TRUE(t.checked) << t.where();
     TestHost     h;
-    Player       player(&h, t, {'2', ' ', 27, 'Y', '3'});
+    Player       player(&h, t, {'2', ' ', ' ', 27, 'Y', '3'});
     rbi_host     host = h.host();
     rbi_machine *m    = rbi_new(t.ir, &host, 0);
     ASSERT_EQ(player.waits.size(), 2u);
@@ -148,10 +149,10 @@ TEST(ExamplesTanks, PlaysATurnAgainstTheComputer)
     EXPECT_EQ(st, RBI_END) << (st == RBI_ERROR ? rbi_error_text(rbi_error(m)) : "steps") << " at " << at;
     EXPECT_TRUE(player.keys.empty());
     EXPECT_EQ(screen_text(m), "Thank you for playing TANKS.");
-    // Both tanks fired: each shot's report starts with SOUND 110.
+    // Three shots: the red tank's and the computer's two. Each shot's report starts with SOUND 110.
     int shots = 0;
     for(const auto &tone : h.tones)
         if(tone.first == RBSND_TONE_CLOCK / 110) shots++;
-    EXPECT_EQ(shots, 2);
+    EXPECT_EQ(shots, 3);
     rbi_free(m);
 }

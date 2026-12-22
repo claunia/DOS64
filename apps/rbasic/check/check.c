@@ -418,6 +418,7 @@ void rbc_read_params(rbc_ctx *c, rbc_sig *sig, const rbf_node *n, uint32_t first
                 rbc_fail(c, RBC_MSG_DUPLICATE_DEFINITION, pm);
         sig->params[i].name  = pm->name;
         sig->params[i].array = (pm->flags & RBF_F_ARRAY) != 0;
+        sig->params[i].as    = pm->kids[0] != NULL;
         sig->params[i].btype = (uint8_t)param_type(c, pm, &sig->params[i].utype);
     }
 }

@@ -559,7 +559,7 @@ static void make_params(rbc_ctx *c, rbc_proc *p)
         ns.kind    = pm->array ? RBC_ARRAY : RBC_VAR;
         ns.btype   = pm->btype;
         ns.utype   = pm->utype;
-        ns.as      = 1;
+        ns.as      = pm->as;
         ns.dynamic = 1;
         ns.dimmed  = 1;
         ns.op      = sl.type == RBIR_PTR ? (int32_t)(idx | RBIR_INDIRECT) : (int32_t)idx;

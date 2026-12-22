@@ -143,6 +143,7 @@ typedef struct
     uint32_t name;
     uint8_t  btype;
     uint8_t  array;
+    uint8_t  as;  ///< Declared with AS: its name takes no other suffix; else its suffix or DEFtype is part of it
     uint32_t utype;
 } rbc_param;
 
