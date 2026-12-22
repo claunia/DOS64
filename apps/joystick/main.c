@@ -149,16 +149,18 @@ static void axis_line(char *line, const char *name, int16_t value, int32_t raw)
     snprintf(line, LINE_SIZE, "  %-9s %+6d  [%s]  %ld", name, value, bar, (long)raw);
 }
 
-/** Writes @p count lines from @p row, each padded to the screen's width. */
+/**
+ * Writes @p count lines from @p row, each padded to 79 columns. Each line is flushed before the cursor moves to the
+ * next, or the lines would all come out after the last move, as one run wrapping at the screen's width.
+ */
 static void draw(unsigned row, char lines[][LINE_SIZE], unsigned count)
 {
     for(unsigned i = 0; i < count; i++)
     {
         dos64_video_set_cursor(row + i, 0, 0);
         printf("%-79s", lines[i]);
+        fflush(stdout);
     }
-
-    fflush(stdout);
 }
 
 /** Room for the lines from the cursor down, scrolling the screen as needed: the first line's row. */
