@@ -738,7 +738,8 @@ These programs are excluded on purpose:
 - DoubleSpace, DriveSpace, Stacker and SuperStor.
 - MS-DOS `MEMMAKER` (not applicable to DOS64) and `DOSSHELL` (`MAXVIEW`, after DR-DOS's ViewMAX, is the graphical
   shell instead).
-- MS-DOS `QBASIC`: `EDIT` takes its place as the editor, and the original runs in the VDM for those who have it.
+- MS-DOS `QBASIC` itself: Claunia's Rapid BASIC replaces it, and `QBASIC.COM` runs `RBASIC.EXE` (M26, D318). `EDIT`
+  stays the editor, and the original runs in the VDM for those who have it.
 - PC-DOS `E`, and `RAMBOOST`, `QCONFIG` and the PCMCIA programs (not applicable to DOS64).
 - DR-DOS `TASKMGR`, `DISKOPT` (a clone of `DEFRAG`), `NWCACHE` (clashes with `SMARTDRV`, which is implemented) and
   `DOSBOOK` (DR-DOS's `HELP`, which is implemented). Programs are not installed under second names.
@@ -1567,11 +1568,11 @@ from the MS-DOS 6.22 reference media; QBasic's code is never used.
 
 ### Design
 
-- [ ] A decision that revisits D017 and the exclusion of `QBASIC` in M17: RBASIC replaces it, and `QBASIC.COM` runs
-      `RBASIC.EXE`; update M17's exclusions to match
-- [ ] A decision on how RBASIC runs and compiles programs: the form a program takes once parsed (tokens or a tree, as
-      QBasic checks each line when it is typed), the interpreter that runs it, and the compiler's back end (its own
-      x86-64 code and PE32+ writer with the runtime linked in, so that it needs no SDK, or LLVM through the SDK's
+- [x] A decision that revisits D017 and the exclusion of `QBASIC` in M17: RBASIC replaces it, and `QBASIC.COM` runs
+      `RBASIC.EXE`; update M17's exclusions to match (D318)
+- [ ] A decision on how RBASIC runs and compiles programs: the form a program takes once parsed (tokens or a
+      tree, as QBasic checks each line when it is typed), the interpreter that runs it, and the compiler's back end (its
+      own x86-64 code and PE32+ writer with the runtime linked in, so that it needs no SDK, or LLVM through the SDK's
       clang and lld)
 
 ### Language
@@ -2130,7 +2131,7 @@ colour schemes as themes for every program. It is licensed Apache-2.0 WITH LLVM-
 - [ ] Windows: any number of them, overlapping, each a program's, with their parts (title, close, full, move, size,
       scroll bars and arrows, information line) and the desktop behind; the visible rectangles a program redraws
       in; moving, sizing, topping and closing by mouse and by keyboard
-- [ ] Events: one wait for keys, mouse buttons, the mouse entering and leaving rectangles, timers and messages
+      - [ ] Events: one wait for keys, mouse buttons, the mouse entering and leaving rectangles, timers and messages
       (redraw, topped, closed, moved, sized, scrolled, a menu's item chosen), and messages from one program to
       another
 - [ ] Controls and resources: trees of objects (boxes, text, editable fields, buttons, check boxes, radio buttons,

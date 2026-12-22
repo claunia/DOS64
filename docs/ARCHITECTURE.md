@@ -644,7 +644,8 @@ directories, so that a directory known only by its id is still bounded.
 ### D017: No QBASIC; EDIT highlights syntax instead
 
 2026-12-15. A QBasic-compatible interpreter would be a project of its own: the language, its graphics, sound and
-hardware access, and the IDE with its debugger. DOS64 leaves `QBASIC` out. `EDIT`, which on MS-DOS 5 and 6 was QBASIC
+hardware access, and the IDE with its debugger. DOS64 leaves `QBASIC` out. (Revisited by D318: it became that project,
+M26's Claunia's Rapid BASIC.) `EDIT`, which on MS-DOS 5 and 6 was QBASIC
 in editor mode, is its own program, and gains syntax highlighting from definition files users can add. Users who own
 QBASIC run it in the VDM like any 16-bit program.
 
@@ -6672,3 +6673,16 @@ dropped for want of room goes to the log as a connection ends, and was 0 in the 
 Left: `rtw88`'s USB aggregation, several frames in a bulk transfer, up to 3 sent for the RTL8821C
 (`usb_tx_agg_desc_num`) and received by `rtw_usb_dynamic_rx_agg()`: the upload is at one bulk OUT transfer a frame,
 some 410 microseconds each, and the download waits on the station's TCP window most of its time, as D309 found.
+
+### D318: Claunia's Rapid BASIC replaces QBASIC, and QBASIC.COM runs it
+
+2026-12-22. D017 left `QBASIC` out as a project of its own. It is now one, M26: Claunia's Rapid BASIC, `RBASIC.EXE`, a
+clone of QBasic 1.1 with all of its language, its IDE and its debugger, which also compiles programs to executables,
+as QuickBASIC did. `QBASIC.COM` in `\DOS64` does nothing but run `RBASIC.EXE` with its command line, so that `QBASIC`
+and `QBASIC /RUN GAME.BAS` work as on MS-DOS; it is not a second name of RBASIC's, which M17's rule forbids, but
+MS-DOS's command, kept for what calls it. Both have their HELP topic and their `/?` text.
+
+What D017 decided otherwise stands. `EDIT` stays its own program, as on PC-DOS 7, and does not become RBASIC in an
+editor mode; QBasic itself still runs in the VDM for those who have it, and is what RBASIC is compared with, from the
+MS-DOS 6.22 reference media, by its documentation and its observed behaviour: its code is never read or used. M17's
+exclusion of `QBASIC` now names the original alone.
