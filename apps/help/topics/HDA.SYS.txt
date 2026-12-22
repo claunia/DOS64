@@ -13,9 +13,10 @@ Syntax (in CONFIG.SYS, or after DEVLOAD):
 .page Notes
 HDA.SYS takes every PCI function of class 04h, subclass 03h (any vendor's
 High Definition Audio controller), up to four, each a device of its own in
-PCI order. A controller that fails is announced with its PCI address and
-left out; the driver stays loaded when at least one plays. With none it
-says "no High Definition Audio controller was found" and does not load.
+PCI order, the displays' last. A controller that fails is announced with
+its PCI address and left out; the driver stays loaded when at least one
+plays. With none it says "no High Definition Audio controller was found"
+and does not load.
 
 On each controller, the first codec that has an audio function and a way
 from a DAC to an output pin is used:
@@ -42,8 +43,8 @@ display, HDMI or DisplayPort and the display's name.
 The HDMI and DisplayPort audio of graphics cards are High Definition Audio
 controllers too. One without a display connected when the driver loads
 says "has no display connected to its HDMI or DisplayPort outputs" and is
-left out. Each controller is a device of its own, in PCI order, so a
-graphics card's may be device 0: choose the output device in MIXER.
+left out. The displays' devices come after the sound cards', so that a
+graphics card's is not device 0 when the computer has a sound card too.
 
 Related: <AC97.SYS>, <MIXER>, <VDM>, <DEVICE>, <DEVLOAD>, <INSTALLHW>
 .page Examples

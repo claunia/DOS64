@@ -8667,7 +8667,9 @@ converter, plays, and sends the audio InfoFrame (HDMI's, or DisplayPort's second
 pins take HDMI's layout with DisplayPort's version and length); the converter has its digital output on and two
 channels. The ELD names the connection and the display, which the announcement gives. Converters have no amplifier,
 so such a device has no MASTER control, and the system volume is its volume. A controller whose displays are all
-disconnected is left out, saying so. AMD's own HDMI verbs (Linux's ATI channel allocation and ELD verbs) are not used:
+disconnected is left out, saying so. The displays' devices are registered after the sound cards', each kind in PCI
+order, rather than all in PCI order as D166 had it: a graphics card's controller is often first on the bus, and device
+0 plays when nothing chose another. AMD's own HDMI verbs (Linux's ATI channel allocation and ELD verbs) are not used:
 its controllers play with the standard ones or not at all, untried with a display.
 
 On artemisa through VFIO, the ALCS1200A played a 3 s tone in 142 interrupts and 141 periods (48 kHz, 1024 frames),

@@ -96,8 +96,8 @@ and does not load. Try the other driver, or check that the sound card is enabled
 `HELP AC97.SYS`.
 * The sound of a graphics card's HDMI or DisplayPort output is a High Definition Audio controller too. It plays when
 a display is connected as DOS64 starts, and otherwise says that it `has no display connected to its HDMI or
-DisplayPort outputs`. Its volume is the system volume. When it is device 0, choose the sound card as the output device
-in MIXER.
+DisplayPort outputs`. Its volume is the system volume. Its device comes after those of the computer's sound cards: to
+hear the display, choose it as the output device in MIXER.
 * VIA's and SiS's AC'97 sound is not taken by `AC97.SYS`.
 
 USB audio devices come and go while DOS64 runs. With `USBAUDIO.SYS` loaded, a device plugged in is announced and

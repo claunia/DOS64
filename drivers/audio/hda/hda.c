@@ -120,6 +120,9 @@ typedef struct
     unsigned           address;  ///< The codec's on the link.
     hda_codec          codec;
     stream             out, in;
+    dos64_pci_info     info;
+    uint64_t           base, size;  ///< The registers' BAR.
+    int                mode;        ///< The interrupt's: 0 polled, 1 MSI, 2 MSI-X, 3 INTx.
     char               name[96];
     dos64_audio_device device;
 } hda;
@@ -434,20 +437,19 @@ static void enable_snoop(uint32_t index, const dos64_pci_info *pci)
 }
 
 /**
- * Starts the controller PCI function @p index describes as @p c and registers its device: 0, or a negated DOS64_E_*
- * code, said on the screen unless @p silent.
+ * Starts the controller PCI function @p index describes as @p c: 0, or a negated DOS64_E_* code, said on the screen
+ * unless @p silent.
  */
-static int add_card(hda *c, uint32_t index, const dos64_pci_info *pci, bool silent)
+static int start_card(hda *c, uint32_t index, const dos64_pci_info *pci, bool silent)
 {
-    uint64_t    address, size;
     bool        io;
     const char *problem = NULL;
-    int         mode    = 0;
 
-    c->pci = index;
+    c->pci  = index;
+    c->info = *pci;
 
-    if(!dos64k_pci_bar(index, 0, &address, &size, &io) || io ||
-       !(c->mmio = dos64k_map_device(address, size < 0x4000 ? 0x4000 : size)))
+    if(!dos64k_pci_bar(index, 0, &c->base, &c->size, &io) || io ||
+       !(c->mmio = dos64k_map_device(c->base, c->size < 0x4000 ? 0x4000 : c->size)))
         problem = "has registers that cannot be mapped";
     else
     {
@@ -477,21 +479,24 @@ static int add_card(hda *c, uint32_t index, const dos64_pci_info *pci, bool sile
                 problem = "has no display connected to its HDMI or DisplayPort outputs";
             else if(!usable || !setup_streams(c))
                 problem = "has no codec with a way to play";
-            else if((mode = dos64k_pci_interrupt(index, interrupt, c)) < 0)
+            else if((c->mode = dos64k_pci_interrupt(index, interrupt, c)) < 0)
                 problem = "cannot have its interrupt";
         }
     }
 
-    if(problem)
-    {
-        if(!silent)
-            dos64k_print("HDA.SYS: the controller at PCI %02X:%02X.%u %s", pci->bus, pci->device, pci->function,
-                         problem);
+    if(!problem) return 0;
 
-        return mode < 0 ? mode : -DOS64_E_GENERAL_FAILURE;
-    }
+    if(!silent)
+        dos64k_print("HDA.SYS: the controller at PCI %02X:%02X.%u %s", pci->bus, pci->device, pci->function, problem);
 
-    uint32_t vendor = c->codec.vendor;
+    return c->mode < 0 ? c->mode : -DOS64_E_GENERAL_FAILURE;
+}
+
+/** Registers started controller @p c's device: 0, or a negated DOS64_E_* code, said on the screen unless @p silent. */
+static int register_card(hda *c, bool silent)
+{
+    const dos64_pci_info *pci    = &c->info;
+    uint32_t              vendor = c->codec.vendor;
 
     dos64k_format(c->name, sizeof(c->name), "Intel HD Audio, codec %04X:%04X", vendor >> 16, vendor & 0xFFFF);
     c->device.name        = c->name;
@@ -511,7 +516,7 @@ static int add_card(hda *c, uint32_t index, const dos64_pci_info *pci, bool sile
 
     if(device < 0)
     {
-        dos64k_pci_interrupt_free(index);
+        dos64k_pci_interrupt_free(c->pci);
 
         if(!silent)
             dos64k_print("HDA.SYS: no more audio devices for the controller at PCI %02X:%02X.%u", pci->bus, pci->device,
@@ -528,7 +533,7 @@ static int add_card(hda *c, uint32_t index, const dos64_pci_info *pci, bool sile
         dos64k_print("HDA.SYS: audio device %d, %s, DAC %u, %u pin%s", device, c->name, c->codec.dac,
                      c->codec.pin_count, c->codec.pin_count == 1 ? "" : "s");
         dos64k_print("    PCI %02X:%02X.%u, memory %llXh-%llXh, %s", pci->bus, pci->device, pci->function,
-                     (unsigned long long)address, (unsigned long long)(address + size - 1), modes[mode]);
+                     (unsigned long long)c->base, (unsigned long long)(c->base + c->size - 1), modes[c->mode]);
 
         // The input on a line of its own: the first line is nearly 80 columns already.
         if(c->codec.adc)
@@ -548,7 +553,6 @@ static int add_card(hda *c, uint32_t index, const dos64_pci_info *pci, bool sile
     return 0;
 }
 
-/** Every High Definition Audio controller, up to CARDS: loaded when one at least plays. */
 /** Every High Definition Audio controller, class 04h, subclass 03h. */
 static const dos64_pci_match hda_ids[] = {
     {DOS64_HWIDS_ANY, DOS64_HWIDS_ANY, DOS64_HWIDS_ANY, DOS64_HWIDS_ANY, 0x040300, 0xFFFF00}
@@ -566,14 +570,14 @@ int DriverEntry(const dos64_driver_info *info)
     }
 
     bool           silent = quiet(info->arguments);
-    unsigned       count = 0, found = 0;
+    unsigned       count = 0, found = 0, registered = 0;
     int            error = -DOS64_E_FILE_NOT_FOUND;
     dos64_pci_info pci;
 
     for(uint32_t i = 0; count < CARDS && dos64k_pci_get(i, &pci) == 0; i++)
         if(pci.class_code == 0x04 && pci.subclass == 0x03 && !pci.claimed && dos64k_pci_claim(i))
         {
-            int result = add_card(&cards[count], i, &pci, silent);
+            int result = start_card(&cards[count], i, &pci, silent);
 
             found++;
 
@@ -586,7 +590,21 @@ int DriverEntry(const dos64_driver_info *info)
             }
         }
 
+    // The sound cards' devices first, in PCI order, then the displays': a graphics card's HDMI, often first on the
+    // bus, is not the first device, which plays when nothing chose another.
+    for(unsigned pass = 0; pass < 2; pass++)
+        for(unsigned i = 0; i < count; i++)
+            if((cards[i].codec.display != HDA_DISPLAY_NONE) == (pass == 1))
+            {
+                int result = register_card(&cards[i], silent);
+
+                if(result == 0)
+                    registered++;
+                else
+                    error = result;
+            }
+
     if(!found && !silent) dos64k_print("HDA.SYS: no High Definition Audio controller was found");
 
-    return count ? 0 : error;
+    return registered ? 0 : error;
 }
