@@ -104,10 +104,10 @@ TEST(EditColour, DataItems)
     EXPECT_EQ(listed, "DATA 1, \"a\", b");
 }
 
-TEST(EditColour, AnErrorFromItsColumn)
+TEST(EditColour, ALineWithAnErrorIsTheErrorsColour)
 {
     std::string listed;
-    EXPECT_EQ(classes("print (1", &listed), "kkkkkko9");
-    EXPECT_EQ(classes("x = (", &listed), "nnooo");
-    EXPECT_EQ(classes("x = 1 1", &listed), "nnoo99e");
+    EXPECT_EQ(classes("print (1", &listed), "eeeeeeee");
+    EXPECT_EQ(classes("x = (", &listed), "eeeee");
+    EXPECT_EQ(classes("x = 1 1", &listed), "eeeeeee");
 }

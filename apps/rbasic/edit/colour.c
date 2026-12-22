@@ -25,7 +25,7 @@
  * tree tells a function that is also a statement (SCREEN, PLAY, MID$) by its BUILTIN node, and labels by their LABEL
  * nodes, which GOTO, GOSUB, RESTORE, RESUME, RETURN, RUN and the THEN of a line number point at. A comment is a
  * comment to the end of the line but for a metacommand in it ($STATIC, $DYNAMIC). DATA's items are numbers, strings or
- * names, as EDIT colours them.
+ * names, as EDIT colours them. A line with a syntax error is the error's colour whole: its error may be past its end.
  */
 
 #include "edit/edit.h"
@@ -222,7 +222,8 @@ void rbe_colour_line(const rbf_line *line, const char *text, size_t len, bool ty
         if(t->kind == RBF_TK_DATA) data_items(text, end < len ? end : len, start, classes, width);
     }
 
-    if(show_error && line->error != RBF_MSG_NONE) fill(classes, width, line->error_col, width, RBE_CLASS_ERROR);
+    // A line with an error is the error's colour, its tokens not trusted, so that it shows wherever the error is.
+    if(show_error && line->error != RBF_MSG_NONE) fill(classes, width, 0, width, RBE_CLASS_ERROR);
 }
 
 void rbe_colour(const rbe_view *v, uint32_t line, uint8_t *classes, size_t width)

@@ -191,15 +191,14 @@ extern "C"
 
     /**
      * The syntax class (tui_syntax_class's numbers) of each column of line @p line as it shows, in @p classes of
-     * @p width columns: from the front end's tokens, of the line as listed, or as typed for the line being typed and
-     * for a line with a syntax error, whose columns from the error are the error's class. The line being typed shows
-     * no error until it is checked.
+     * @p width columns: from the front end's tokens, of the line as listed, or as typed for the line being typed; a
+     * line with a syntax error is the error's class whole. The line being typed shows no error until it is checked.
      */
     void rbe_colour(const rbe_view *v, uint32_t line, uint8_t *classes, size_t width);
 
     /**
-     * The same for a parsed line shown as @p text of @p len bytes: as listed, or as typed when @p typed; its error's
-     * columns in the error's class when @p show_error.
+     * The same for a parsed line shown as @p text of @p len bytes: as listed, or as typed when @p typed; a line with
+     * an error in the error's class when @p show_error.
      */
     void rbe_colour_line(const rbf_line *line, const char *text, size_t len, bool typed, bool show_error,
                          uint8_t *classes, size_t width);
