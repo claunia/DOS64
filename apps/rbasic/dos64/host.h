@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file host.h
+ * @brief What RBASIC's parts ask of the system, on DOS64: the console's keyboard, clock, beep and fonts, and the
+ *        display of the console's visible page (D328).
+ *
+ * RBASIC's parts never call DOS64 (D319): each takes a table of callbacks. This directory fills them with libdos64's
+ * calls, gathered in one rbd_host that every callback is given as its context:
+ *
+ * - rbd_env(): the console's rbs_env (screen/text.h): DOS64's keyboard, polled, with extended keys as RBS_KEY_EXT and
+ *   their scan code; its clock; the console's bell; the code page's fonts of 8, 14 and 16 lines.
+ * - rbd_show() and rbd_poll(): the console's visible page shown on DOS64's screen, text modes as text with their
+ *   attributes, blinking and cursor, graphics modes on a graphics surface of their resolution with the mode's palette.
+ *   rbd_poll() and rbd_refresh() show it again when a sixtieth of a second has passed, and DOS64 notices Ctrl+Break.
+ *
+ * The program's screen starts as DOS left it and is left as the program left it, as QBasic's /RUN does.
+ */
+
+#ifndef RBASIC_DOS64_HOST_H
+#define RBASIC_DOS64_HOST_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "screen/text.h"
+
+#ifdef __cplusplus
+extern "C"
+{
+#endif
+
+#define RBD_KEYS 64  ///< Keys taken from DOS64's keyboard and not read yet.
+
+    /** The host: what the callbacks share. */
+    typedef struct rbd_host
+    {
+        rbs_console *console;  ///< The console shown and that SCRN: and KYBD: use, once set up.
+        /* The keyboard: keys taken from DOS64 by the console's SLEEP and waits, in order. */
+        int          keys[RBD_KEYS];
+        unsigned     key_head, key_count;
+        /* The code page's fonts. */
+        uint8_t      font8[256 * 8], font14[256 * 14], font16[256 * 16];
+        /* The display: what DOS64's screen shows now. */
+        int          shown_mode;  ///< SCREEN's mode shown, -1 before the first.
+        int          shown_cols, shown_rows;
+        void        *map;  ///< The mapped screen.
+        uint32_t     pitch;
+        uint32_t     rgb[256];   ///< The colours given to the DAC.
+        int64_t      last_show;  ///< dos64_ticks() at the last showing.
+        unsigned     polls;
+        /* The video state DOS64 had, given back at the end. */
+        void        *saved;
+        bool         graphics_used;
+    } rbd_host;
+
+    /**
+     * Sets the host up: saves the video state, reads the fonts, and takes Ctrl+Break and critical errors (which fail
+     * the call, as QBasic's own handler did). False if out of memory.
+     */
+    bool rbd_init(rbd_host *h);
+    /**
+     * Gives the console a host to show: its text page takes what DOS's screen shows and its cursor, as QBasic's output
+     * screen starts with the screen it was started from.
+     */
+    void rbd_attach(rbd_host *h, rbs_console *console);
+    /**
+     * Ends: shows the console one last time, then gives back DOS64's text screen with what the console shows when it
+     * is in a text mode of DOS64's, or the video state found at the start after a graphics mode.
+     */
+    void rbd_end(rbd_host *h);
+
+    /** The console's keyboard, clock, bell and fonts. */
+    void rbd_env(rbd_host *h, rbs_env *env);
+
+    /** Shows the console's visible page now. */
+    void           rbd_show(rbd_host *h);
+    /** Shows it if a sixtieth of a second has passed since it was last shown: while the program waits. */
+    void           rbd_refresh(rbd_host *h);
+    /** Shows it now and then: call it at each statement; it looks at the clock once every 64 calls. */
+    void           rbd_poll(rbd_host *h);
+    /** Whether Ctrl+Break was pressed since the last call. */
+    bool           rbd_break(rbd_host *h);
+    /** Ctrl+Break while the program waits for a key: ends the host (rbd_end) and the program, with exit code 0. */
+    _Noreturn void rbd_stop(rbd_host *h);
+
+    /** Waits for a key and takes it, as rbs_keyboard's wait does, showing the console while it waits. */
+    int rbd_wait_key(rbd_host *h);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif
