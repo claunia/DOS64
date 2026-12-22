@@ -1,0 +1,3 @@
+ran
+ERROR: Out of stack space
+AT: CALL forever(n + 1)

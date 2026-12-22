@@ -1,0 +1,2 @@
+ERROR: Parameter type mismatch
+AT: CALL s(x)

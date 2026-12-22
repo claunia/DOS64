@@ -1,0 +1,2 @@
+ERROR: Array already dimensioned
+AT: DIM a(5)

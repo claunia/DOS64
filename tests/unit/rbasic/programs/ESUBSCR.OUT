@@ -1,0 +1,3 @@
+ran
+ERROR: Subscript out of range
+AT: a(i) = 1

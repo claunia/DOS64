@@ -1,0 +1,2 @@
+ERROR: Array already dimensioned
+AT: REDIM a(6)

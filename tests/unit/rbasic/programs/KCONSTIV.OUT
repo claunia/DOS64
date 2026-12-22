@@ -1,0 +1,2 @@
+ERROR: Invalid constant
+AT: CONST c = x

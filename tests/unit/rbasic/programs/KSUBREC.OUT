@@ -1,0 +1,2 @@
+ERROR: Argument-count mismatch
+AT: IF n < 3 THEN s n + 1, 2

@@ -1,0 +1,3 @@
+ran
+ERROR: Division by zero
+AT: PRINT 1 / n

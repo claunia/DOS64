@@ -1,0 +1,3 @@
+ran
+ERROR: Duplicate definition
+AT: DIM a(5)

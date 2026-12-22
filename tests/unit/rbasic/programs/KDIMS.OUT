@@ -1,0 +1,2 @@
+ERROR: Wrong number of dimensions
+AT: a(1, 2) = 3

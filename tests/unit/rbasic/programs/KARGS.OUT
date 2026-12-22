@@ -1,0 +1,2 @@
+ERROR: Argument-count mismatch
+AT: CALL s(1, 2)

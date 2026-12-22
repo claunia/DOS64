@@ -1,0 +1,2 @@
+ERROR: Array not defined
+AT: t(2) = t(2) + 1

@@ -1,0 +1,2 @@
+ERROR: Array not defined
+AT: PRINT LBOUND(nope)

@@ -1,0 +1,2 @@
+ERROR: Function not defined
+AT: IF n <= 1 THEN fnf = 1 ELSE fnf = n * fnf(n - 1)

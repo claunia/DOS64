@@ -1,0 +1,2 @@
+ERROR: Block IF without END IF
+AT: IF 1 THEN

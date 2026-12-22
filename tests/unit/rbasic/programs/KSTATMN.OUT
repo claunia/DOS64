@@ -1,0 +1,2 @@
+ERROR: Illegal outside of SUB, FUNCTION or DEF FN
+AT: STATIC x

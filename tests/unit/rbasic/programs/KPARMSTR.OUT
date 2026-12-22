@@ -1,0 +1,2 @@
+ERROR: Type mismatch
+AT: CALL s("a")
