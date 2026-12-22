@@ -4074,6 +4074,20 @@ static int wifi_block_ack(void *context, const dos64_wifi_block_ack *b)
     iwx_command c;
 
     sc->ops_busy = true;
+
+    // A session asked for again replaces the one the TID has: its BAID goes first, as mac80211 stops a session before
+    // it starts the one an access point asks for again; the firmware asserts at a second BAID of a TID (D342).
+    if(start && sc->baid[b->tid] != IWX_NO_BAID)
+    {
+        iwx_build_rx_ba(&c, baid_cmd, version, false, b->tid, 0, 0, sc->baid[b->tid]);
+
+        int e = send_logged(sc, &c, what);
+
+        trace(sc, "Block Ack session of TID %u asked for again: BAID %u removed first (%s)", b->tid, sc->baid[b->tid],
+              e < 0 ? "not taken" : "taken");
+        sc->baid[b->tid] = IWX_NO_BAID;
+    }
+
     iwx_build_rx_ba(&c, baid_cmd, version, start, b->tid, b->start, b->buffer, sc->baid[b->tid]);
 
     int     r      = send_logged(sc, &c, what);
