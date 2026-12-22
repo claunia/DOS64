@@ -21,11 +21,11 @@
  * @brief A 32-bit DPMI client that uses INT 31h's DPMI 0.9 services as extenders do: descriptors made 32-bit, a far
  * jump into 32-bit code, extended memory, a real-mode interrupt simulated, an interrupt hooked and one chained to the
  * host's default, an exception handled, DOS memory, a real-mode callback, the timer's interrupts, CR0 read and
- * written as Windows lets a client use it; exits with code 42 when every check passed.
+ * written and the PSP set and got as Windows lets a client do it; exits with code 42 when every check passed.
  *
  * Exit codes: 42 passed; 1 no host; 2 no switch; 4 descriptors; 5 extended memory; 6 simulated interrupt; 7 hooked
  * interrupt; 8 chained interrupt; 9 exception handler; 10 DOS memory; 11 real-mode callback; 12 hardware interrupts;
- * 13 video memory; 14 CR0.
+ * 13 video memory; 14 CR0; 15 PSP.
  */
 
     .code16
@@ -334,6 +334,47 @@ protected32:
     test $4, %edx
     jnz bad_cr0
 
+    // The PSP, as Windows translates it: AH=62h gives a selector; AH=50h with another selector over the PSP makes it
+    // the current one, which AH=62h then gives; AH=50h with the first puts it back.
+    mov $0x6200, %ax
+    int $0x21
+    mov %bx, psp_selector
+    mov $0x0006, %ax
+    int $0x31
+    jc bad_psp
+    push %cx
+    push %dx
+    xor %ax, %ax
+    mov $1, %cx
+    int $0x31
+    pop %dx
+    pop %cx
+    jc bad_psp
+    mov %ax, psp_alias
+    mov %ax, %bx
+    mov $0x0007, %ax
+    int $0x31
+    jc bad_psp
+    xor %cx, %cx
+    mov $0xFF, %dx
+    mov $0x0008, %ax
+    int $0x31
+    jc bad_psp
+    mov psp_alias, %bx
+    mov $0x5000, %ax
+    int $0x21
+    mov $0x6200, %ax
+    int $0x21
+    cmp psp_alias, %bx
+    jne bad_psp
+    mov psp_selector, %bx
+    mov $0x5000, %ax
+    int $0x21
+    mov $0x6200, %ax
+    int $0x21
+    cmp psp_selector, %bx
+    jne bad_psp
+
     mov $passed, %edx
     mov $0x0900, %ax
     int $0x21
@@ -417,6 +458,9 @@ bad_video:
 bad_cr0:
     mov $0x4C0E, %ax
     int $0x21
+bad_psp:
+    mov $0x4C0F, %ax
+    int $0x21
 
     .data
 entry:
@@ -432,6 +476,10 @@ data32:
 memory:
     .word 0
 dos_selector:
+    .word 0
+psp_selector:
+    .word 0
+psp_alias:
     .word 0
 hooked:
     .byte 0

@@ -165,9 +165,11 @@ struct Client
     dos64_dpmi_context      context{};
     uint16_t                private_segment = 0, real_ss = 0, real_sp = 0;
     uint16_t                host_cs = 0, host_ss = 0;
-    uint16_t                real_stack   = 0;  ///< A selector for the real-mode stack in callbacks.
-    uint16_t                psp_selector = 0;  ///< The PSP's, given at the switch and by INT 21h AH=51h and 62h.
-    FarPointer              dta{};             ///< INT 21h AH=1Ah's, for the find calls DOS translation copies.
+    uint16_t                real_stack      = 0;  ///< A selector for the real-mode stack in callbacks.
+    uint16_t                psp_selector    = 0;  ///< The PSP's, given at the switch and by INT 21h AH=51h and 62h.
+    uint16_t                current_psp     = 0;  ///< The PSP INT 21h AH=50h set last, as a segment.
+    uint16_t                current_psp_sel = 0;  ///< And as the client's selector.
+    FarPointer              dta{};                ///< INT 21h AH=1Ah's, for the find calls DOS translation copies.
     bool                    callback_done = false;
     std::array<RealCallback, real_callbacks> callbacks{};
     std::array<uint32_t, 256>                original_vectors{};  ///< Real-mode vectors the host hooked, else 0.
@@ -321,6 +323,30 @@ uint16_t real_segment_of(uint16_t selector)
     const uint32_t base = base_of(selector);
 
     return base < 0x100000 && !(base & 0xF) ? static_cast<uint16_t>(base >> 4) : 0;
+}
+
+/**
+ * The selector INT 21h AH=51h and 62h give for the PSP at real-mode segment @p segment: the client's own, the one it
+ * set with AH=50h, or one made as INT 31h AX=0002h makes it, as Windows does for the PSPs DOS extenders make.
+ */
+uint16_t psp_selector_of(uint16_t segment)
+{
+    if(segment == client.current_psp && selector_valid(client.current_psp_sel)) return client.current_psp_sel;
+
+    if(segment == base_of(client.psp_selector) >> 4) return client.psp_selector;
+
+    auto found = client.segment_selectors.find(segment);
+
+    if(found == client.segment_selectors.end())
+    {
+        const uint16_t made = segment_selector(segment, false);
+
+        if(!made) return client.psp_selector;
+
+        found = client.segment_selectors.emplace(segment, made).first;
+    }
+
+    return found->second;
 }
 
 // ----- The client's registers and stack
@@ -1820,9 +1846,22 @@ bool dos_translate()
             c.es  = client.vectors[al].selector;
             c.ebx = client.vectors[al].offset;
             return true;
-        case 0x51:  // The PSP: a selector.
+        case 0x50:  // Set the PSP: BX is a selector, for DOS its segment; a value that is none goes to DOS as it is.
+        {
+            const uint16_t segment = real_segment_of(static_cast<uint16_t>(ebx));
+
+            if(!segment) return false;
+
+            set16(c.ebx, segment);
+            reflect(0x21);
+            c.ebx                  = ebx;
+            client.current_psp     = segment;
+            client.current_psp_sel = static_cast<uint16_t>(ebx);
+            return true;
+        }
+        case 0x51:  // The PSP: a selector, the one the client set with AH=50h, or one made for it.
         case 0x62:
-            set16(c.ebx, client.psp_selector);
+            set16(c.ebx, psp_selector_of(dos.psp()));
             return true;
         case 0x38:  // Country information to DS:EDX, 34 bytes, unless DX is FFFFh, which sets the country.
             if(static_cast<uint16_t>(edx) == 0xFFFF) return false;
