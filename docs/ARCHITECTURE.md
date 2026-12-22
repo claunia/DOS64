@@ -7487,3 +7487,77 @@ today, and will be lowered against the stopped machine's slots (D319).
 **Not done.** The help (F1, Shift+F1, the Help menu, Help Path's files) and the debugger's commands, which are shown
 disabled; `/MBF` is accepted but the interpreter has no Microsoft binary format mode yet; printing goes to `LPT1:`
 through the files' host and was not seen on paper.
+
+### D331: RBASIC's compiler: its own x86-64 code on the interpreter's runtime, and RBRT.EXE with the program added
+
+2026-12-22. D319's compiler is `apps/rbasic/comp/` (`comp.h`, prefix `rbx_`) and RBASIC's runtime, `RBRT.EXE`, is
+every part of RBASIC a program runs with (the interpreter's machine, the runtime, the console, files, sound, graphics,
+the hardware model and the DOS64 host) without the lines, the checker and the compiler, with its own entry,
+`dos64/rbrt.c`, staged in `\DOS64\RBASIC\`.
+
+**The section.** `rbx_compile()` makes a program section of a checked program: a header, the code, the IR the compiler
+read (written as it is in memory, its counts and arrays), the offset of every IR instruction's code, and the names of
+the source and its procedures, which a run-time error gives. `RBRT.EXE` reserves no section: Make EXE File adds the
+section, named `.rbprog`, after the runtime's last, in the image's addresses and at the end of the file, sets the
+image's size, the number of sections, the size of code and the checksum, and marks it code, executable and readable.
+The image is always relocated (D019's loader), and nothing of the runtime moves, so none of its relocations change;
+reserving a section in the middle of the image would have moved what follows it. `RBRT.EXE`'s entry finds the section
+by its name in its own headers, refuses one of another version or of other structures' sizes, and runs it; without one
+it says what it is. The code is position-independent and holds no address: it calls the runtime only through the table
+it is given.
+
+**The code.** The entry is `int entry(rbx_table *t)` by the System V convention, D319's, which the runtime's functions
+are declared with too (`sysv_abi`): DOS64's programs are otherwise built with Microsoft's x64 convention, as PE32+
+images are, and the host tests' with System V's. R15 holds the table, R14 the global
+slots' cells, R13 the running procedure's cells, RBP its frame; a slot is a 16-byte cell, as in the interpreter, so
+that the runtime reads the same cells. Each procedure's frame holds, from RSP, the arguments of the calls it makes
+(the result's address and type, then each argument's address, as D323 passes them), its cells, the memory of its
+fixed-length strings, records and array descriptors, and the runtime's record of the frame, which the interpreter's
+runtime functions take for one of the interpreter's frames. The main module's cells are the machine's. RSP does not
+move within a procedure, so the runtime can send the code back to any statement. What the code does itself:
+numbers moved and converted with QBasic's rounding, SINGLE kept wide and rounded where it is stored (D321), INTEGER,
+LONG, SINGLE and DOUBLE arithmetic, comparisons and logic in the general registers and SSE2, jumps, `ON ... GOTO`,
+array elements and records' elements, and the calls of the program's procedures. Each has a fast path, and whatever
+it cannot decide alone (an overflow, a division by zero, an infinity or a NaN, a subscript out of range, an array not
+dimensioned) goes to an out-of-line stub that has the runtime run the whole instruction as the interpreter does, which
+gives QBasic's result or error. Strings, `RT`'s functions, `DIM`, `READ`, `SWAP`, the math functions and the events'
+statements are always calls of the runtime's EXEC with the instruction's index: the runtime reads the arguments from
+the cells by the instruction's ARGs, as the interpreter does, so that a runtime function added to the IR needs nothing
+in the compiler, and both run the same code for it.
+
+**Statements, errors and events.** Each statement mark stores its number in the table: one instruction, which keeps a
+run-time error's line, `ERL` and `RESUME` exact even after a jump into the middle of a loop, where D319 had marks
+compile to nothing. Marks call the runtime only in programs with event traps or music, which it advances, as D319
+asks, with `/D`, and in the tests, which count statements. Errors, `ON ERROR`'s handler, `RESUME`, `GOSUB`, `RETURN`,
+`END` and events are the runtime's, following the interpreter's rules (D323, D326): it answers with where the code
+goes on and the stack, frame and cells to jump with. An error's handler, or an event's, taken in a procedure runs the
+main module's code with the main module's cells below the procedure's frame, which stays for `RESUME` and `RETURN`.
+A frame that cannot be made (Out of stack space, at 2000 calls or when the stack runs low) is the caller's statement's
+error. `RBRT.EXE` has a stack of 8 MB.
+
+**Make EXE File** is `RBASIC /EXE [/D] file`, which checks the program as for running it and writes `NAME.EXE` beside
+it, from `RBASIC\RBRT.EXE` beside `RBASIC.EXE`; the IDE's Run menu calls the same `rbx_make_exe_file()`. Of
+QuickBASIC's options, error checking (`/E`, `/X`) and event trapping (`/V`, `/W`) need no switch: the compiler sees
+whether the program has `ON ERROR` and `ON event`. `/D` is QuickBASIC's: INTEGER and LONG overflow and subscripts out
+of range are errors, and Ctrl+Break is looked at every statement. Without it they wrap and go unchecked, and Ctrl+Break
+is looked at when the program calls the runtime (printing, strings, the keyboard, files), once every 64 calls as at
+the marks; conversions, divisions and
+the statements' errors are errors always, as the x87 and QuickBASIC's runtime made them. A stand-alone program is the
+only kind: there is no shared runtime to choose. A compiled program starts with DOS's screen and leaves the screen as
+it is, without "Press any key to continue"; an error ends it with "message in line n of NAME.BAS" (and "of procedure"
+in one), exit code 1; `COMMAND$` is its command line in capitals, as QuickBASIC's programs had it.
+
+A compiled program contains `RBRT.EXE`, whose code is RBASIC's, under GPL-3.0-or-later; whether the runtime should
+carry an exception for the programs it is copied into is a question for a later decision.
+
+Tested on the host: the suite of BASIC programs runs compiled, its section in executable memory with the runtime's
+table, and gives QBasic's output with `/D`, and without it where nothing overflows; 300 programs of random arithmetic
+on every type, operator and conversion, their errors taken by a handler that goes on, give what the interpreter gives;
+a loop of arithmetic, array elements and a `FUNCTION` called 100,000 times leaves only `PRINT`'s calls to the runtime;
+the IR is read back from a section as it was; the image is written into a runtime's PE32+ headers and the program runs
+from it. On DOS64 in LEMU, `RBASIC /EXE` made executables of the suite's `SORT`, `ERRS2` (errors in `SUB`s and
+`FUNCTION`s with `RESUME` and `RESUME NEXT`), `EDIVZ` (an error that ends the program), `FILES1` (sequential files)
+and `EVTIMER` (`ON TIMER`, `SLEEP` woken by it, `TIMER STOP` and `OFF`), which gave the suite's outputs from the
+prompt, and of a `SCREEN 12` program whose screen was the interpreter's, pixel for pixel; `/D` stopped a loop at
+Ctrl+Break. A loop of 2,000,000 passes of LONG and DOUBLE arithmetic and `MOD` took 16.04 s interpreted, 0.22 s
+compiled and 1.75 s compiled with `/D`, in QEMU without acceleration.
