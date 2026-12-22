@@ -7092,3 +7092,24 @@ traced and its speaker heard from QEMU; the unit tests hold the answers.
 The parts are tested on the host: files on the temporary drive and the devices' strings, and the sound on the stream of
 tones and silences its output records against a clock the tests advance. DOS64's callbacks, which use `libdos64`, and
 its sound output come with the program's entry.
+
+### D329: RBASIC's editor colours BASIC's syntax, beyond QBasic
+
+2026-12-22. QBasic 1.1's editor shows a program in one colour, with the current statement and breakpoints in their
+own. RBASIC's colours each part of a line by what it is, as EDIT does for the languages it knows (D017), and as
+programmers expect of an editor now: it is the one place where RBASIC's IDE goes beyond QBasic's look on purpose.
+
+The colours come from the front end, not from a definition file as EDIT's do: each line is tokenized as it is typed
+and listed (D320), and its tokens already say what they are. The classes are keywords (statements and clauses),
+built-in functions, operators, numbers, strings, comments (`REM` and `'`) with the metacommands in them (`$STATIC`,
+`$DYNAMIC`) apart, labels and line numbers, names, and a line with a syntax error, whose tokens past the error are
+not trusted. A line is coloured on its own, as BASIC's lines stand alone, so colouring costs nothing as the editor
+scrolls.
+
+The colours are chosen in Options, Display, which in QBasic sets normal text, the current statement and breakpoint
+lines; RBASIC's adds one for each class, and saves them with the other options as QBasic saves them in QBASIC.INI.
+The defaults read well on QBasic's blue: keywords bright white, functions light cyan, numbers light green, strings
+yellow, comments light grey, labels light magenta, names and operators in the normal text's white, and an error's
+line in light red. Colouring is off, the program in the normal text's colour as in QBasic, with `/B` (a monochrome or
+composite screen), with `/NOHI` (no high-intensity colours, which the defaults need), and with a check box in the
+dialog.

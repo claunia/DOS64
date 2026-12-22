@@ -1633,6 +1633,10 @@ from the MS-DOS 6.22 reference media; QBasic's code is never used.
 - [ ] The editor in QBasic's look, on `lib/tui`: the menus and dialogs, the View and Immediate windows and the split
       view, each `SUB` and `FUNCTION` in its own view and the `SUBs` list (F2), keywords put in capitals and lines
       checked as they are typed, the clipboard, Find and Change, the output screen (F4), and the mouse
+- [ ] Syntax colouring in the editor (D329): each line coloured by the front end's tokens as it is typed and listed
+      (keywords, functions, operators, numbers, strings, comments and metacommands, labels and line numbers, names, and
+      a line with a syntax error), with colours chosen in Options, Display, beside QBasic's for normal text, the current
+      statement and breakpoints, and saved with the other options; off with `/B`, `/NOHI` and in the dialog
 - [ ] Files: New, Open, Save, Save As and Print, programs in QBasic's text format and the files it saves, and the
       `/RUN`, `/EDITOR`, `/B`, `/G`, `/H`, `/MBF` and `/NOHI` switches
 - [ ] Help on the language, as QBasic's help: the contents, an index, a topic for each keyword with its syntax, its
