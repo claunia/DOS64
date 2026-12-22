@@ -560,6 +560,27 @@ captured every frame to or from it during a 16 MB upload (28.8 Mbit/s) and downl
 
 - **Not tried:** the CTS to itself and the short preamble, which only a network with stations of 802.11b asks for.
 
+**2026-12-22: `HDA.SYS` on real controllers** (D360). Each of the three High Definition Audio controllers of an ASUS
+TUF Gaming B550M-Plus with a Ryzen 7 5700G and an RTX 5070, alone in its IOMMU group, moved from `snd_hda_intel` to
+`vfio-pci` and passed to QEMU with KVM (`-device vfio-pci,host=...`, 512 MB), then given back; `DEVLOAD
+C:\DOS64\HDA.SYS`, `AUDIOTEST LIST`, `VOLUME`, `TONE 440 3`, `TONE 1000 2 22050 8 1` and `RECORD`, the kernel's log
+on COM1. Before a run, Linux's dumps of the codecs (`/proc/asound/card*/codec#*`, `eld#*`) are the reference; they are
+the unit tests' codecs in `tests/unit/hda/codecs`.
+
+| Controller                       | Codec                 | Result
+|----------------------------------|-----------------------|-----------------------------------------------------------
+| `1022:15E3`, the Ryzen's audio   | Realtek ALCS1200A     | DAC 2 to the line outs and front headphones, the rear
+|                                  |                       | microphone recorded; 142 interrupts for 3 s, no underruns
+| `10DE:2F80`, the RTX 5070's HDMI | NVIDIA `10DE:00AF`    | HDMI pin 4 to the AOC U27G4R, by its ELD; 142 interrupts
+| `1002:1637`, the Radeon's HDMI   | ATI R6xx HDMI         | left out: no display connected
+
+- **The line out plays:** with pin 14h both output and input, and ADC 8 recording it through mixer 23h, an experiment
+  not kept, a 1000 Hz tone at MASTER 80 came back at 1000 Hz, peaks of 29,607, and a 440 Hz one at MASTER 40, 26 dB
+  lower. The microphone input, with nothing plugged in, recorded a noise floor of about 100.
+- **Not yet heard:** speakers or headphones on the green jacks, and the monitor's speakers, are the proof left.
+- **Snooping:** register 42h of the AMD controller reads 00 before and after it is written, after Linux wrote it too:
+  this controller does not keep the bit, and plays without it. NVIDIA's 4Eh takes 0Fh.
+
 ## 4. Before every commit
 
 - The code is formatted with `.clang-format` (`tools/check-format.sh`).
