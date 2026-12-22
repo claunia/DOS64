@@ -96,13 +96,15 @@ int64_t dos64_net_ping(dos64_net_echo *echo);
 Description::
 The `dos64_net_ping` function sends an ICMP echo request and waits for its reply, an error about it, or the timeout, as
 PING does; the `dos64_net_echo` at `echo` gives the address, the data's size and the timeout, and gets which came and
-how long it took.
+how long it took. The data may be up to `DOS64_NET_ECHO_MAX` bytes, 65,507: a request larger than the network's frames
+goes in fragments, and a reply in fragments is put together before it counts.
 
 Returns::
 0.
 
 Errors::
-`DOS64_E_INVALID_PARAMETER` only for bad arguments.
+`DOS64_E_INVALID_PARAMETER` only for bad arguments, among them more data than `DOS64_NET_ECHO_MAX`;
+`DOS64_E_NO_MEMORY` when there is no room for the request's data.
 
 Systems::
 DOS64

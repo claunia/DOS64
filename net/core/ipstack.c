@@ -42,8 +42,9 @@
 #include "netif.h"
 
 #define ECHO_ID     0xD064
-#define ECHO_MAX    1472
 #define MAX_TIMEOUT 60000
+
+_Static_assert(DOS64_NET_ECHO_MAX == NET_ICMP_ECHO_MAX, "the echo call sends what ICMP does");
 
 static net_stack stack;
 static net_dhcp  dhcp[NET_MAX_INTERFACES];  ///< By the stack's slot.
@@ -60,8 +61,6 @@ static struct
     net_icmp_event event;
     uint16_t       length;
 } echo;
-
-static uint8_t echo_data[ECHO_MAX];
 
 static bool transmit(void *context, int index, const void *frame, size_t length)
 {
@@ -371,10 +370,16 @@ static int64_t sys_echo(syscall_frame *frame)
 
     if((r = user_read(&request, user, sizeof(request))) < 0) return r;
 
-    if(request.length > ECHO_MAX || request.timeout > MAX_TIMEOUT) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+    if(request.length > DOS64_NET_ECHO_MAX || request.timeout > MAX_TIMEOUT)
+        return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
 
-    // The data is the alphabet over and over, as other systems' PING sends.
-    for(uint16_t i = 0; i < request.length; i++) echo_data[i] = (uint8_t)('a' + i % 23);
+    // The data is the alphabet over and over, as other systems' PING sends, in a buffer of the request's: up to 64 KiB,
+    // neither on the kernel's stack nor kept between requests.
+    uint8_t *data = request.length ? kmalloc(request.length) : NULL;
+
+    if(request.length && !data) return SYSCALL_ERROR(DOS64_E_NO_MEMORY);
+
+    for(uint16_t i = 0; i < request.length; i++) data[i] = (uint8_t)('a' + i % 23);
 
     ipstack_start();
     echo.waiting  = true;
@@ -383,7 +388,9 @@ static int64_t sys_echo(syscall_frame *frame)
 
     uint64_t   sent = timer_microseconds();
     net_result result =
-        net_icmp_echo(&stack, request.destination, ECHO_ID, echo.sequence, request.ttl, echo_data, request.length);
+        net_icmp_echo(&stack, request.destination, ECHO_ID, echo.sequence, request.ttl, data, request.length);
+
+    kfree(data);
 
     request.result = DOS64_ECHO_TIMEOUT;
 

@@ -1609,6 +1609,12 @@ extern "C"
 #define DOS64_DHCP_RELEASE 1
 #define DOS64_DHCP_RENEW   2
 
+/**
+ * The most data DOS64_SYS_NET_ECHO sends, what an IPv4 datagram holds after the ICMP header: a request larger than the
+ * interface's MTU goes in fragments.
+ */
+#define DOS64_NET_ECHO_MAX 65507
+
 /// The results of DOS64_SYS_NET_ECHO.
 #define DOS64_ECHO_REPLY         0
 #define DOS64_ECHO_TIMEOUT       1
@@ -2822,7 +2828,7 @@ extern "C"
         uint32_t size;         ///< Of this structure, set by the caller.
         uint32_t destination;  ///< In.
         uint32_t timeout;      ///< In: milliseconds to wait.
-        uint16_t length;       ///< In: data bytes, at most 1472.
+        uint16_t length;       ///< In: data bytes, at most DOS64_NET_ECHO_MAX.
         uint8_t  ttl;          ///< In: 0 for 64.
         uint8_t  result;       ///< DOS64_ECHO_*.
         uint8_t  code;         ///< An error's ICMP code.

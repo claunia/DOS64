@@ -8625,6 +8625,27 @@ the mouse's naming the hub's slot and port as its translator), and the request a
 was not ready, not the path to it. Linux waits 10 ms plus 40 after every port's reset, which is why its first try
 worked. Enumeration takes 40 ms more a device; a device that answers sooner loses nothing else.
 
+### D353: PING's requests of up to 65,500 bytes, in fragments
+
+2026-12-22. D315 put fragments together and sent datagrams larger than the MTU, but PING's own requests stayed at
+1472 bytes: `net_icmp_echo()` built them in the stack's `scratch` of 1500 bytes, the kernel kept a static buffer of
+1472 for their data, and `DOS64_SYS_NET_ECHO` and PING refused more.
+
+- **The stack:** `net_icmp_echo()` takes up to `NET_ICMP_ECHO_MAX`, 65,507 bytes, what an IPv4 datagram holds after
+  the ICMP header, and builds what does not fit in `scratch` in `large`, as UDP does; `net_ipv4_send()` cuts it into
+  fragments. Their reply comes in fragments and is put together by D315's reassembly, whose 4 datagrams of 65,535
+  bytes and 30 seconds are enough for a request a second.
+- **The system call:** `<dos64/syscalls.h>` names the limit, `DOS64_NET_ECHO_MAX` (65,507). `dos64_net_echo`'s
+  `length` and `reply_length` were already 16-bit, so the structure and its size are unchanged and programs built
+  before keep working. The kernel takes the request's data from the heap for each request, up to 64 KiB, and gives
+  it back once it is sent, instead of a buffer kept for good; with no room it fails with `DOS64_E_NO_MEMORY`.
+- **PING:** `-l` takes 0 to 65,500, as Microsoft's PING does, with its message for a value out of range.
+
+Tried in LEMU on QEMU's user network with VIRTIO.SYS: 1473, 4000, 8000 and 65,500 bytes to 10.0.2.2, 20 requests of
+65,500 bytes in a row (45 fragments each way), and 1473 and 8000 bytes to an Internet host through it, every one
+answered; 65,501 is refused. A host on the Internet that answers small pings and not large ones is the network's doing:
+the host itself got no answer to them either.
+
 ### D354: TCP's sender recovers with the peer's SACK blocks (RFC 6675), and as NewReno without them (RFC 6582)
 
 2026-12-22. D307's receiver tells what came after a gap, but its sender read no SACK blocks: after three duplicate ACKs
