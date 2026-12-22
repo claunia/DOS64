@@ -98,6 +98,30 @@ TEST_F(RbasicIo, OpenErrors)
     rbio_close(&h.io, 1);
 }
 
+TEST_F(RbasicIo, LockAndUnlock)
+{
+    /* Measured with SHARE loaded: ranges must be unlocked as they were locked, a sequential file is locked whole. */
+    ASSERT_EQ(open("LK.DAT", RBIO_RANDOM, 1, 10), RB_OK);
+    EXPECT_EQ(rbio_lock(&h.io, 1, 2, 3, true), RB_OK);
+    EXPECT_EQ(rbio_lock(&h.io, 1, 2, RBIO_NONE, false), RB_ERR_PERMISSION_DENIED);
+    EXPECT_EQ(rbio_lock(&h.io, 1, 2, 3, false), RB_OK);
+    EXPECT_EQ(rbio_lock(&h.io, 1, RBIO_NONE, RBIO_NONE, true), RB_OK);
+    EXPECT_EQ(rbio_lock(&h.io, 1, RBIO_NONE, RBIO_NONE, false), RB_OK);
+    EXPECT_EQ(rbio_lock(&h.io, 1, 3, 2, true), RB_ERR_PERMISSION_DENIED);
+    EXPECT_EQ(rbio_lock(&h.io, 1, 0, RBIO_NONE, true), RB_ERR_BAD_RECORD_NUMBER);
+    EXPECT_EQ(rbio_lock(&h.io, 1, RBIO_NONE, 2, true), RB_OK);
+    EXPECT_EQ(rbio_lock(&h.io, 1, RBIO_NONE, 2, false), RB_OK);
+    EXPECT_EQ(rbio_lock(&h.io, 1, 100, RBIO_NONE, true), RB_OK);
+    EXPECT_EQ(rbio_lock(&h.io, 1, 100, RBIO_NONE, false), RB_OK);
+    EXPECT_EQ(rbio_lock(&h.io, 1, 2, RBIO_NONE, true), RB_OK);
+    EXPECT_EQ(rbio_lock(&h.io, 1, 2, RBIO_NONE, true), RB_ERR_PERMISSION_DENIED);
+    rbio_close(&h.io, 1);
+    ASSERT_EQ(open("LK.DAT", RBIO_INPUT, 1), RB_OK);
+    EXPECT_EQ(rbio_lock(&h.io, 1, 2, 3, true), RB_OK);
+    EXPECT_EQ(rbio_lock(&h.io, 1, RBIO_NONE, RBIO_NONE, false), RB_OK);
+    EXPECT_EQ(rbio_lock(&h.io, 1, 2, 3, false), RB_ERR_PERMISSION_DENIED);
+}
+
 TEST_F(RbasicIo, NumbersThatAreNotOpen)
 {
     rb_integer e;

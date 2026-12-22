@@ -678,7 +678,8 @@ int rbio_lock(rbio *io, int number, rb_long first, rb_long last, bool lock)
         if(first != RBIO_NONE)
         {
             if(last == RBIO_NONE) last = first;
-            if(last < first) return RB_ERR_ILLEGAL_FUNCTION_CALL;
+            /* DOS refuses a range that ends before it starts, and QBasic gives what DOS says. */
+            if(last < first) return RB_ERR_PERMISSION_DENIED;
             pos = (uint64_t)(first - 1) * unit;
             len = (uint64_t)(last - first + 1) * unit;
         }
