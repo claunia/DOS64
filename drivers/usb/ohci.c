@@ -1184,7 +1184,7 @@ static bool reset_port(ohci_controller *hc, uint32_t port, uint8_t *speed)
     port_write(hc, port, PORT_PRS);
     wait_register(hc, HC_RH_PORT + 4 * (port - 1), PORT_PRSC, PORT_PRSC, 100);
     port_write(hc, port, PORT_CHANGES);
-    delay(10);  // Reset recovery.
+    delay(USB_RESET_RECOVERY);
 
     uint32_t status = port_read(hc, port);
 
