@@ -7672,3 +7672,6 @@ shows them.
   procedure's own parameter deciding as at any call (a string passed to a SINGLE is Type mismatch at the call). A
   `DECLARE` of a procedure the program does not have says nothing until it is called, and one with another number
   of parameters is Argument-count mismatch, which was not measured.
+- `LSET` between records copies the bytes the smaller of the two holds and leaves the rest of the target as it was
+  (a record of a 2-byte string set from one of an INTEGER and a 3-byte string takes the INTEGER's bytes), lowered to
+  a `MOV` of records of that size; `RSET` between records is Type mismatch.

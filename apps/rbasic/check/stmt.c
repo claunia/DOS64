@@ -1433,6 +1433,13 @@ static void lower_stmt(rbc_ctx *c, const rbf_node *s)
         {
             rbc_val v = rbc_expr(c, s->kids[1]);
             rbc_val t = rbc_lvalue(c, s->kids[0], true);
+            if(s->kind == RBF_N_S_LSET && t.bt == RB_USER && v.bt == RB_USER)
+            {
+                // LSET between records copies the bytes the smaller holds, and leaves the rest of the target
+                uint32_t tsize = rbc_utype_size(c, t.utype), vsize = rbc_utype_size(c, v.utype);
+                rbc_emit(c, RBIR_MOV, RBIR_REC, RBIR_REC, 0, t.op, v.op, (int32_t)(tsize < vsize ? tsize : vsize));
+                break;
+            }
             if((t.bt != RB_STRING && t.bt != RB_FIXED_STRING) || (v.bt != RB_STRING && v.bt != RB_FIXED_STRING))
                 rbc_fail(c, RBC_MSG_TYPE_MISMATCH, s->kids[0]);
             int32_t src = rbc_as(c, v, RBIR_STR, 0);
