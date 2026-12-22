@@ -23,6 +23,9 @@
 /** The open file of a number: Bad file name or number when it is out of range or not open. */
 int rbio_get_file(rbio *io, int number, rbio_file **f);
 
+/** Gives a file being opened the handle DOS would give it, for FILEATTR (attr.c). */
+void rbio_assign_handle(rbio *io, rbio_file *f);
+
 /** A string as a C string, in @p buf of @p size bytes: Bad file name when it holds a NUL or does not fit. */
 int rbio_cstr(const rbrt_str *s, char *buf, size_t size);
 

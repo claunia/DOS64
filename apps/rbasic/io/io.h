@@ -97,6 +97,9 @@ extern "C"
         size_t           cache_len;
         bool             dirty;
         bool             after_cr;  ///< SCRN: wrote a carriage return last, which a line feed then only follows.
+
+        /* FILEATTR(n, 2): the handle DOS would have given it, 0 for QBasic's own devices (D339) */
+        uint16_t dos_handle;
     } rbio_file;
 
     /** An environment string: NAME=value. */
@@ -117,6 +120,10 @@ extern "C"
         size_t           nenv;
         size_t           env_size;
         char            *command;  ///< COMMAND$
+
+        /* ERDEV and ERDEV$: the last device error, 0 for none, and the device's name (D339) */
+        int  erdev;
+        char erdev_name[9];
     } rbio;
 
     /** Starts the runtime's files with the system's callbacks and the string space strings are made in. */
@@ -244,6 +251,21 @@ extern "C"
     int rbio_set_command(rbio *io, const char *line);
     /** COMMAND$ */
     int rbio_command(rbio *io, rbrt_str *out);
+
+    /**
+     * FILEATTR(n, attribute): 1 gives the mode (1 INPUT, 2 OUTPUT, 4 RANDOM, 8 APPEND, 32 BINARY), 2 the handle DOS
+     * would have given the file: the lowest from 5 that no other open file or printer holds, 0 for the screen, the
+     * keyboard, CONS: and the serial ports, which QBasic drives itself. Bad file name or number when it is not open,
+     * Illegal function call for another attribute.
+     */
+    int  rbio_fileattr(rbio *io, int number, int attribute, rb_long *out);
+    /**
+     * IOCTL #n and IOCTL$(n): QBasic 1.1 sends control strings only to drivers that take them, and none of the files
+     * and devices it opens do: Illegal function call for an open number, Bad file name or number for another.
+     */
+    int  rbio_ioctl(rbio *io, int number);
+    /** Notes a device error for ERDEV and ERDEV$: its code, and the device's name. */
+    void rbio_device_error(rbio *io, int code, const char *name);
 
     /** Checks the options of "COMn:options" as OPEN does: Bad file name when one is wrong. */
     int rbio_com_parse(const uint8_t *options, size_t len, rbio_com_options *out);

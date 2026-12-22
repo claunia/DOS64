@@ -374,6 +374,7 @@ int keyboard_read_cb(void *ctx, uint8_t *c)
 
 int printer_open_cb(void *, int port, void **handle)
 {
+    if(port == 3) return RB_ERR_DEVICE_UNAVAILABLE;  // A PC with two printer ports
     *handle = (void *)(intptr_t)port;
     return RB_OK;
 }

@@ -429,9 +429,19 @@ static int open_device(rbio *io, rbio_file *f, const char *rest)
             f->width = (uint16_t)(h->screen_width ? h->screen_width(io->ctx) : 80);
             return RB_OK;
         case RBIO_DEV_LPT:
+        {
             if(h->printer_open == NULL) return RB_ERR_ADVANCED_FEATURE;
             f->width = 80;
-            return h->printer_open(io->ctx, f->port, &f->handle);
+            int err  = h->printer_open(io->ctx, f->port, &f->handle);
+            if(err == RB_ERR_DEVICE_UNAVAILABLE)
+            {
+                // QBasic notes a printer port that is not there for ERDEV and ERDEV$ (D339)
+                char name[] = "LPT1";
+                name[3]     = (char)('0' + f->port);
+                rbio_device_error(io, 1, name);
+            }
+            return err;
+        }
         case RBIO_DEV_COM:
         {
             int err = rbio_com_parse((const uint8_t *)rest, strlen(rest), &f->com);
@@ -481,6 +491,7 @@ int rbio_open(rbio *io, const rbrt_str *name, rbio_mode mode, unsigned access, r
         free_file(f);
         return err;
     }
+    rbio_assign_handle(io, f);
     io->files[number] = f;
     return RB_OK;
 }
