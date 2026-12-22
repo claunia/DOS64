@@ -2032,6 +2032,14 @@ Extenders with their own translation hook INT 21h and never reach it, and those 
 the translation of calls whose pointers DOS could not have used before. DPMIDOS.COM tests it, and JWASMD joins the
 test matrix.
 
+2026-12-22: Borland's PowerPack (32RTM, DPMI32VM.OVL) needed two more. The PSP calls are translated for 32-bit clients:
+AH=50h takes a selector of the client's and gives DOS its real-mode segment (anything else goes to DOS as it is), and
+AH=51h and 62h give back the selector the client set, the first PSP's, or one made as INT 31h AX=0002h makes it; 32RTM
+switches between three PSPs in a run, and read its environment's selector as a segment before. And a client's MOV to and
+from CR0 at ring 3, which 32RTM uses to find the coprocessor, is emulated as Windows does: a read gives 80010033h, with
+EM and TS clear, and a write changes nothing. `dpmi32.S` tests both, and a program built with Borland C++ 4.52's
+PowerPack, from the tester's own copy, joins the matrix.
+
 ### D113: C11's threads on LLVM libc, with libc++ on them
 
 2026-12-17. The cooperative fibers of D084 are given as C11's `<threads.h>` (D111), in
