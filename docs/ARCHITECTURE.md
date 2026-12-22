@@ -7428,7 +7428,13 @@ folder of its own; more examples would get `\DOS64\RBASIC\`.
 
 Its unit test, `tests/unit/rbasic/examples_tanks.cpp`, loads and checks it with the checker and plays a turn against
 the computer in the interpreter on the host, with keys typed as the game waits for them; the LEMU scenario
-`tests/lemu/m26-tanks` plays a round on DOS64.
+`tests/lemu/m26-tanks` plays a round on DOS64. Played so on DOS64 in LEMU, with QEMU's PS/2 mouse through DOS64's
+mouse driver, interpreted (`RBASIC /RUN TANKS`, against the computer) and compiled (`TANKS.EXE`, two players), it
+showed the screens QBasic 1.1 showed: the title, the status, aiming from the keyboard and with the pointer, flights and
+craters, the computer's answers, a tank blown up and the box of the round's winner with the score, the next round
+started by the other tank, leaving the match and quitting; the speaker played the title's tune, the turn's tone, the
+shot and the bursts. The interpreter draws the title in about 11 s in QEMU without acceleration, the compiled program
+in under 2 s; the flights follow `TIMER`, so both play at one speed.
 
 ### D333: RBASIC's language reference: one source for its help and its manual, and a help engine the IDE draws
 

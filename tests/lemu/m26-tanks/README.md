@@ -38,5 +38,5 @@ round shows, not where shells land.
 
 ## Compiled
 
-11. Once RBASIC compiles programs: TANKS compiled to `TANKS.EXE`, which, run from the prompt, plays steps 1 to 10 the
-    same, at the same speed.
+11. `RBASIC /EXE \DOS64\TANKS` makes `TANKS.EXE`, which, run from the prompt, plays steps 1 to 10 the same, at the
+    same speed; `1` there plays two players, Red and Gold, each aiming in turn.

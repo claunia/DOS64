@@ -1719,7 +1719,7 @@ from the MS-DOS 6.22 reference media; QBasic's code is never used.
 
 ### The example
 
-- [ ] An artillery game written in RBASIC, `TANKS.BAS`, as the example of what RBASIC does: two tanks, two players or
+- [x] An artillery game written in RBASIC, `TANKS.BAS`, as the example of what RBASIC does: two tanks, two players or
       one against the computer, on hills drawn anew each round, taking turns to give their gun's angle and power, the
       shell flying under gravity and the wind shown by a flag, the ground cratered where it lands and a tank hit
       blown up, with sound and a score kept over the rounds. Its own game in the genre, not a recreation of another:
