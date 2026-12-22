@@ -30,6 +30,8 @@ The help's index :: It lists the keywords as links, which Tab, Enter and a first
   listed them as words for F1 to look up.
 The example :: RBASIC comes with an example program of its own, TANKS.BAS, an artillery duel, in place of those
   that came with QBasic, such as GORILLA.BAS and NIBBLES.BAS.
+Locks :: {LOCK} and {UNLOCK} work on DOS64 as it is; MS-DOS needed SHARE loaded, and QBasic gave "Permission denied"
+  without it.
 .end
 
 .heading Where DOS64 Differs from MS-DOS

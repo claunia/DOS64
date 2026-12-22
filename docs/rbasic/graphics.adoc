@@ -242,6 +242,8 @@ attribute shows. `COLOR` sets the attributes drawing and text use, and `PALETTE 
 palette: the colour is one of the EGA's 64 in `SCREEN 9`, as in the text screen, `SCREEN 0`, and in modes 11 to 13
 a number made of the red, green and blue levels of the VGA, each 0 to 63, as `65536 * blue + 256 * green + red`.
 `PALETTE USING` sets them all from an array, and `PALETTE` alone sets them back.
+In `SCREEN 0`, a new size given to `WIDTH` and a change of the colour switch of `SCREEN` set the palette back too, and
+so does the end of the program: DOS's prompt shows in its own colours.
 
 Changing the palette changes the colour of every pixel of that attribute at once, already drawn or not, which
 programs use to animate a picture without drawing it again.

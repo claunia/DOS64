@@ -135,7 +135,8 @@ A device is opened as a file, by its name:
 |The keyboard, for reading.
 
 |`CONS:`
-|The program's standard output, for writing, which a redirection sends to a file.
+|The program's standard output, for writing, which a redirection sends to a file. On the screen, its text goes where
+the program's cursor is, without moving it: what the program prints next writes over it.
 
 |`LPT1:` to `LPT3:`
 |The printers. `LPRINT` and `LPRINT USING` write to `LPT1:` without opening it.
@@ -147,8 +148,8 @@ A device is opened as a file, by its name:
 A serial port is opened with its settings after its name, as `OPEN "COM1:9600,N,8,1" AS #1`: the speed, 75 to
 19,200, the parity, `N`, `E`, `O`, `S` or `M`, the data bits and the stop bits, and options, among them `RS` to
 ignore RTS, `CS`, `DS` and `CD` with times to wait for those signals, `BIN` and `ASC` for bytes or text, and `LF` to
-send a line feed after each carriage return. `LOC` gives the bytes waiting to be read, and `INPUT$` reads them;
-`ON COM` runs a subroutine when they come.
+send a line feed after each carriage return, which alone ends each line `PRINT #` writes there. `LOC` gives the bytes
+waiting to be read, and `INPUT$` reads them; `ON COM` runs a subroutine when they come.
 
 === The Environment and Other Programs
 
