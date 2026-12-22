@@ -342,7 +342,7 @@ static int open_file(rbio *io, rbio_file *f, const char *name, unsigned access, 
     for(int i = 1; i <= RBIO_FILES_MAX; i++)
     {
         rbio_file *o = io->files[i];
-        if(o != NULL && o->path != NULL && strcmp(o->path, full) == 0 && (writes(o->mode) || writes(f->mode)))
+        if(o != NULL && o->path != NULL && strcmp(o->path, full) == 0 && writes(f->mode))
             return RB_ERR_FILE_ALREADY_OPEN;
     }
     switch(f->mode)

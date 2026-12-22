@@ -81,7 +81,7 @@ file.
 52 The file number is not from 1 to 255, or the name is empty.
 53 A file opened for `INPUT` does not exist.
 54 The device does not take the mode, or `mode$` does not start with one of the five letters.
-55 The file number is open already; the file is open under another number, and one of the two is `OUTPUT` or
+55 The file number is open already; the file is open under another number and is opened again for `OUTPUT` or
   `APPEND`; or the serial port is open already.
 64 The name holds a wildcard (`*` or `?`), names no device before its colon, or a serial port's setting is wrong.
 68 The serial port does not exist.

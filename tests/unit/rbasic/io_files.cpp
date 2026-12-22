@@ -46,12 +46,20 @@ TEST_F(RbasicIo, OpenErrors)
         rbio_mode a, b;
         int       err;
     } twice[] = {
-        {RBIO_OUTPUT, RBIO_OUTPUT, 55},
-        { RBIO_INPUT,  RBIO_INPUT,  0},
+        // Measured on QBasic 1.1: only a second opening that writes, OUTPUT or APPEND, finds the file open
+        {RBIO_OUTPUT,  RBIO_INPUT,  0},
         { RBIO_INPUT, RBIO_OUTPUT, 55},
+        {RBIO_OUTPUT, RBIO_OUTPUT, 55},
+        {RBIO_APPEND,  RBIO_INPUT,  0},
+        { RBIO_INPUT, RBIO_APPEND, 55},
+        { RBIO_INPUT,  RBIO_INPUT,  0},
+        {RBIO_RANDOM, RBIO_OUTPUT, 55},
+        {RBIO_OUTPUT, RBIO_RANDOM,  0},
+        {RBIO_RANDOM, RBIO_RANDOM,  0},
         {RBIO_BINARY, RBIO_BINARY,  0},
-        {RBIO_RANDOM,  RBIO_INPUT,  0},
-        {RBIO_APPEND,  RBIO_INPUT, 55}
+        {RBIO_BINARY,  RBIO_INPUT,  0},
+        {RBIO_OUTPUT, RBIO_BINARY,  0},
+        {RBIO_APPEND, RBIO_APPEND, 55},
     };
 
     for(auto &t : twice)

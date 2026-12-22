@@ -7129,8 +7129,8 @@ File not found (53): A file opened for `+INPUT+` does not exist.
 +
 Bad file mode (54): The device does not take the mode, or `+mode$+` does not start with one of the five letters.
 +
-File already open (55): The file number is open already; the file is open under another number, and one of the two
-is `+OUTPUT+` or `+APPEND+`; or the serial port is open already.
+File already open (55): The file number is open already; the file is open under another number and is opened again
+for `+OUTPUT+` or `+APPEND+`; or the serial port is open already.
 +
 Bad file name (64): The name holds a wildcard (`+*+` or `+?+`), names no device before its colon, or a serial port's
 setting is wrong.
