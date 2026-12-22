@@ -129,6 +129,9 @@ if(DOS64_BUILD_SDK)
     dos64_add_sdk_program(mousetst "${PROJECT_SOURCE_DIR}/tests/sdk/mousetst" MOUSETST.EXE)
     dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/mousetst/MOUSETST.EXE" DESTINATION TESTS/MOUSETST.EXE
                      DEPENDS sdk-program-mousetst)
+    dos64_add_sdk_program(pentest "${PROJECT_SOURCE_DIR}/tests/sdk/pentest" PENTEST.EXE)
+    dos64_stage_file(FILE "${CMAKE_BINARY_DIR}/sdk/programs/pentest/PENTEST.EXE" DESTINATION TESTS/PENTEST.EXE
+                     DEPENDS sdk-program-pentest)
 endif()
 
 # A text with tabs, for the M23 scenario's network printer, which expands them in text mode (D266).
