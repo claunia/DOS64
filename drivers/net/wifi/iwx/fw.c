@@ -84,6 +84,7 @@ static const iwx_device ax210_ty = {
     .firmware = FIRMWARE_DIR "iwlwifi-ty-a0-gf-a0-77.ucode",
     .pnvm     = FIRMWARE_DIR "iwlwifi-ty-a0-gf-a0.pnvm",
     .family   = IWX_FAMILY_AX210,
+    .uhb      = true,  // iwx's sc_uhb_supported of the discrete AX210: its NVM has 6 GHz's channels.
 };
 
 /** The AX210s of the So MAC, whose microcode DOS64 does not bundle: the driver says which file they need. */
@@ -92,6 +93,7 @@ static const iwx_device ax210_so = {
     .firmware = FIRMWARE_DIR "iwlwifi-so-a0-gf-a0-77.ucode",
     .pnvm     = FIRMWARE_DIR "iwlwifi-so-a0-gf-a0.pnvm",
     .family   = IWX_FAMILY_AX210,
+    .uhb      = true,
 };
 
 /** iwx_dev_info_table's 0x2725 entries of the Ty MAC, by subsystem; its 0x0090 is of the So MAC. */

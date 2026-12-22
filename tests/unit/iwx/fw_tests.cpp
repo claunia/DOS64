@@ -85,6 +85,7 @@ TEST(IwxDevice, TheAx200AndAx210AreTaken)
     EXPECT_EQ(ax200->family, IWX_FAMILY_22000);
     EXPECT_STREQ(ax200->firmware, "FIRMWARE\\iwlwifi\\iwlwifi-cc-a0-77.ucode");
     EXPECT_EQ(ax200->pnvm, nullptr);
+    EXPECT_FALSE(ax200->uhb);
 
     // An AX210 of a subsystem iwx lists, and one of the Ty MAC's type it does not list.
     const iwx_device *ax210 = iwx_find_device(0x2725, 0x0024, 0x0420, 0x10D000);
@@ -93,6 +94,7 @@ TEST(IwxDevice, TheAx200AndAx210AreTaken)
     EXPECT_EQ(ax210->family, IWX_FAMILY_AX210);
     EXPECT_STREQ(ax210->firmware, "FIRMWARE\\iwlwifi\\iwlwifi-ty-a0-gf-a0-77.ucode");
     EXPECT_STREQ(ax210->pnvm, "FIRMWARE\\iwlwifi\\iwlwifi-ty-a0-gf-a0.pnvm");
+    EXPECT_TRUE(ax210->uhb);  // 6 GHz's channels are read from its NVM, as iwx's sc_uhb_supported.
     EXPECT_EQ(iwx_find_device(0x2725, 0x1234, 0x0420, 0), ax210);
 
     // The So MAC's, as iwx: its own microcode.
@@ -100,6 +102,7 @@ TEST(IwxDevice, TheAx200AndAx210AreTaken)
 
     ASSERT_NE(so, nullptr);
     EXPECT_STREQ(so->firmware, "FIRMWARE\\iwlwifi\\iwlwifi-so-a0-gf-a0-77.ucode");
+    EXPECT_TRUE(so->uhb);
 }
 
 TEST(IwxDevice, OthersAreNot)
