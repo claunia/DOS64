@@ -129,8 +129,13 @@ int rbd_wait_key(rbd_host *h)
 
     while(!next_key(h, &key))
     {
-        // Ctrl+Break stops the program while it waits, as it does between statements.
-        if(break_pressed) rbd_stop(h);
+        // Ctrl+Break stops the program while it waits, as it does between statements; in the IDE, at the next one.
+        if(break_pressed)
+        {
+            if(h->ide) return '\r';
+
+            rbd_stop(h);
+        }
 
         rbd_refresh(h);
         dos64_sleep(10);
@@ -156,7 +161,12 @@ static void key_sleep(void *ctx, long milliseconds)
     {
         take_keys(h);
 
-        if(break_pressed) rbd_stop(h);
+        if(break_pressed)
+        {
+            if(h->ide) return;
+
+            rbd_stop(h);
+        }
 
         if(h->key_count > before || h->key_count == RBD_KEYS) return;
 

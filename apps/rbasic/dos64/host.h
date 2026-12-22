@@ -77,6 +77,11 @@ extern "C"
         /* The video state DOS64 had, given back at the end. */
         void        *saved;
         bool         graphics_used;
+        /**
+         * Set by the IDE, which runs programs and comes back: Ctrl+Break while a program waits for a key ends the wait
+         * (with Enter) rather than RBASIC, and the program stops at its next statement.
+         */
+        bool         ide;
     } rbd_host;
 
     /**
@@ -112,7 +117,10 @@ extern "C"
     void           rbd_poll(rbd_host *h);
     /** Whether Ctrl+Break was pressed since the last call. */
     bool           rbd_break(rbd_host *h);
-    /** Ctrl+Break while the program waits for a key: ends the host (rbd_end) and the program, with exit code 0. */
+    /**
+     * Ctrl+Break while the program waits for a key: ends the host (rbd_end) and the program, with exit code 0; in the
+     * IDE the wait ends instead, and the hook stops the program.
+     */
     _Noreturn void rbd_stop(rbd_host *h);
 
     /** Waits for a key and takes it, as rbs_keyboard's wait does, showing the console while it waits. */
