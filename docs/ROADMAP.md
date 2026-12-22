@@ -1773,14 +1773,20 @@ the isochronous transfers that sound needs.
 - [ ] A user's own USB mass storage quirks, as Linux's `usb-storage.quirks=VID:PID:flags`: a setting (in `LOADER.INI`
       or `CONFIG.SYS`, decided in the decision log) that adds or replaces a device's quirks, with its CONFIGURE page,
       its HELP topic, and a LEMU scenario giving QEMU's `usb-uas` and `usb-storage` quirks by it
-- [ ] USB isochronous transfers on xHCI, EHCI, OHCI and UHCI, which every host driver refuses today: a stream of
+- [x] USB isochronous transfers on xHCI, EHCI, OHCI and UHCI, which every host driver refuses today: a stream of
       transfers queued ahead, one each (micro)frame, with their lengths and status given back; the USB audio driver
-      and M28's headset microphones need them
+      and M28's headset microphones need them (D347)
+- [ ] EHCI's isochronous transfers on a machine: its iTDs with a high speed USB audio device, and its siTDs with a full
+      speed one behind a USB 2 hub, on real hardware, as QEMU's EHCI runs no siTDs and QEMU has no high speed
+      isochronous device; and USBAUDIO.SYS's recording, UAC 2 and feedback with real headsets and microphones
 - [ ] USB audio devices: the USB Audio Class 1 and 2 (headsets, speakers, microphones and sound cards), their playback
       and capture streams as output and input devices of the kernel's mixer (D163) at the rates and formats they
       take, their volume and mute through their feature units, plugged in and out at any time; chosen with MIXER like
       any other, so that native programs and the VDM's sound cards play and record through them as through HDA and
-      AC97 (M16); its HELP topic and a LEMU scenario with QEMU's `usb-audio`, heard with LEMU's sound tool
+      AC97 (M16); its HELP topic and a LEMU scenario with QEMU's `usb-audio`, heard with LEMU's sound tool. Written
+      (D348): USBAUDIO.SYS, its HELP topic, the scenario in `tests/lemu/m27-usb`, which plays on xHCI, OHCI, UHCI and
+      EHCI's companions with its volume, mute and hot-plugging. Left: recording, which QEMU's device does not do; the
+      VDM through it, as the VDM showed no screen in the run (with or without the driver); and MIXER choosing it
 - [ ] Joysticks and gamepads: a kernel joystick interface (each device's axes, buttons and hats, and a system call
       for programs, decided in the decision log), USB HID joysticks and gamepads read from their report descriptors,
       Xbox controllers' own protocol (not HID), and the VDM's game port (port 201h and INT 15h AH=84h) fed from the
