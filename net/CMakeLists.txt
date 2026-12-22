@@ -23,7 +23,7 @@ target_include_directories(kernel PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE
 target_sources(kernel PRIVATE core/addr.c core/checksum.c core/dhcp.c core/dns.c core/icmp.c core/ipstack.c
                               core/netcfg.c core/netif.c core/packet.c core/printers.c core/redirect.c core/sockets.c
                               core/stack.c
-                              core/tcp.c core/udp.c)
+                              core/tcp.c core/tcp_sack.c core/udp.c)
 
 # wifi: the kernel's 802.11 layer (D289, D290, D291, D295, D296, D297, D298, D304, D305, D306, D309), which the Wi-Fi
 # drivers register their devices with; all but wifi.c touch no device, and are unit tested on the host.

@@ -198,6 +198,21 @@ extern "C"
 #define NET_TCP_ACK_DELAY   40  ///< A lone segment's ACK waits at most this long, in ms, and for the tick after it.
 #define NET_TCP_HOLES       8   ///< Runs of data that came after a gap, kept until the gap is filled.
 #define NET_TCP_SACK_BLOCKS 3   ///< Of them, how many an ACK tells the peer of (RFC 2018).
+#define NET_TCP_SACKED      16  ///< Runs the peer has told it holds, that the sender keeps (RFC 6675's scoreboard).
+#define NET_TCP_DUPTHRESH   3   ///< Duplicate ACKs that tell of a loss (RFC 5681, RFC 6675's DupThresh).
+
+    /** A run of sequence numbers: the first, and the one after the last. */
+    typedef struct
+    {
+        uint32_t start, end;
+    } net_tcp_range;
+
+    /** What the peer told with SACK it holds past the cumulative ACK: runs in order, apart from one another. */
+    typedef struct
+    {
+        net_tcp_range run[NET_TCP_SACKED];
+        uint8_t       count;
+    } net_tcp_scoreboard;
 
     typedef enum
     {
