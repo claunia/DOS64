@@ -240,6 +240,10 @@ struct rbi_machine
     uint32_t crefs;
 };
 
+/** The bytes an array takes from the far heap that FRE(-1) counts: QBasic gives whole paragraphs of 16 (D339). */
+static inline size_t rbi_far_size(const rbir_array *a)
+{ return a->etype == RBIR_STR ? 0 : ((size_t)a->count * a->esize + 15) & ~(size_t)15; }
+
 void    *rbi_addr(rbi_machine *m, int32_t op);
 void    *rbi_obj(rbi_machine *m, int32_t op);
 rbrt_num rbi_num(rbi_machine *m, int32_t op, rbir_type t);

@@ -61,7 +61,7 @@ static int alloc_array(rbi_machine *m, rbir_array *a, const int32_t *bounds, uin
     if(!data) return RB_ERR_OUT_OF_MEMORY;
     a->data  = data;
     a->count = (uint32_t)count;
-    if(a->etype != RBIR_STR) m->far_bytes += (size_t)count * a->esize;
+    m->far_bytes += rbi_far_size(a);
     a->ndims = (uint8_t)nd;
     for(uint32_t i = 0; i < nd; i++)
     {
@@ -81,7 +81,7 @@ static void clear_array(rbi_machine *m, rbir_array *a, bool release)
     {
         rbi_forget_fields(m, a->data, (uint8_t *)a->data + (size_t)a->count * a->esize);
         rbi_hw_release(m, a->data, (uint8_t *)a->data + (size_t)a->count * a->esize);
-        if(a->etype != RBIR_STR) m->far_bytes -= (size_t)a->count * a->esize;
+        m->far_bytes -= rbi_far_size(a);
         free(a->data);
         a->data  = NULL;
         a->count = 0;
