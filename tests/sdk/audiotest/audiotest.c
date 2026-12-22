@@ -23,8 +23,10 @@
  *     AUDIOTEST LIST                                     the devices, their rates, inputs and volume controls
  *     AUDIOTEST TONE [hz [seconds [rate [bits [channels]]]]]   plays a sine tone, 440 Hz for 2 s at 44100 Hz 16-bit
  *                                                        stereo unless given, then says how it went
- *     AUDIOTEST RECORD file.wav [seconds]                records 3 s unless given, 16-bit stereo at 44100 Hz,
- *                                                        and says its peak and RMS levels
+ *     AUDIOTEST RECORD file.wav [seconds [hz [rate]]]    records 3 s unless given, 16-bit stereo at 44100 Hz or
+ *                                                        rate, and says its peak and RMS levels and the frames
+ *                                                        lost; with hz other than 0, plays a tone of hz on the
+ *                                                        default output meanwhile, for a microphone to hear
  *     AUDIOTEST VOLUME [device control [left [right]]]   shows a device's volumes, or sets one (0 to 100)
  *
  * TONE and RECORD use the default device, or device n after /D:n anywhere on the command line.
@@ -132,12 +134,12 @@ static int record(int argc, char **argv)
 {
     if(argc < 1)
     {
-        printf("AUDIOTEST RECORD file.wav [seconds]\n");
+        printf("AUDIOTEST RECORD file.wav [seconds [hz [rate]]]\n");
         return 1;
     }
 
     double             seconds = argc > 1 ? atof(argv[1]) : 3;
-    dos64_audio_format format  = {44100, 2, 16, DOS64_AUDIO_INPUT, 0};
+    dos64_audio_format format  = {argc > 3 ? (uint32_t)atoi(argv[3]) : 44100, 2, 16, DOS64_AUDIO_INPUT, 0};
     int64_t            stream  = dos64_audio_open(device, &format);
 
     if(stream < 0) return fail("the input cannot be opened", stream);
@@ -159,12 +161,41 @@ static int record(int argc, char **argv)
     double   squares = 0;
     uint32_t zeros   = 0;
 
+    // A tone meanwhile, on the default output, fed as it has room.
+    double             hz      = argc > 2 ? atof(argv[2]) : 0;
+    dos64_audio_format out     = {44100, 2, 16, 0, 0};
+    int64_t            speaker = hz > 0 ? dos64_audio_open(-1, &out) : -1;
+    uint32_t           played = 0, pending = 0, offset = 0;
+    int16_t            tone[512 * 2];
+
+    if(hz > 0 && speaker < 0) printf("AUDIOTEST: the default output cannot play the tone\n");
+    if(speaker >= 0) dos64_audio_set_option(speaker, DOS64_AUDIO_OPTION_NONBLOCKING, 1);
+
     put32(header + 24, format.rate);
     put32(header + 28, format.rate * 4);
     fwrite(header, 1, sizeof(header), file);
 
     while(got < total)
     {
+        while(speaker >= 0)
+        {
+            if(!pending)
+            {
+                for(unsigned f = 0; f < 512; f++, played++)
+                    tone[2 * f] = tone[2 * f + 1] = (int16_t)(sin(2 * 3.14159265358979 * hz * played / 44100) * 16000);
+
+                pending = sizeof(tone);
+                offset  = 0;
+            }
+
+            int64_t w = dos64_audio_write(speaker, (uint8_t *)tone + offset, pending);
+
+            if(w <= 0) break;
+
+            offset += (uint32_t)w;
+            pending -= (uint32_t)w;
+        }
+
         int64_t n = dos64_audio_read(stream, buffer, total - got < sizeof(buffer) ? total - got : sizeof(buffer));
 
         if(n <= 0) break;
@@ -188,7 +219,15 @@ static int record(int argc, char **argv)
     fseek(file, 0, SEEK_SET);
     fwrite(header, 1, sizeof(header), file);
     fclose(file);
+
+    // Frames that came while the ring was full are lost: the program read too slowly.
+    dos64_audio_status status;
+
+    dos64_audio_get_status(stream, &status);
     dos64_audio_close(stream, 0);
+
+    if(speaker >= 0) dos64_audio_close(speaker, 0);
+
     printf("Recorded %u bytes to %s.\n", got, argv[0]);
 
     if(got >= 2)
@@ -198,6 +237,7 @@ static int record(int argc, char **argv)
         printf("Peak %d (%.1f dBFS), RMS %.0f (%.1f dBFS), %u of %u samples zero.\n", peak,
                peak ? 20 * log10(peak / 32768.0) : -96.0, rms, rms > 0 ? 20 * log10(rms / 32768.0) : -96.0, zeros,
                got / 2);
+        printf("%u frame%s lost to a full ring.\n", status.underruns, status.underruns == 1 ? "" : "s");
     }
 
     return got == total ? 0 : 1;
@@ -249,7 +289,7 @@ int main(int argc, char **argv)
     if(argc < 2)
     {
         printf("AUDIOTEST LIST\nAUDIOTEST TONE [hz [seconds [rate [bits [channels]]]]]\n"
-               "AUDIOTEST RECORD file.wav [seconds]\nAUDIOTEST VOLUME [device control [left [right]]]\n"
+               "AUDIOTEST RECORD file.wav [seconds [hz [rate]]]\nAUDIOTEST VOLUME [device control [left [right]]]\n"
                "/D:n plays or records with device n.\n");
         return 1;
     }
