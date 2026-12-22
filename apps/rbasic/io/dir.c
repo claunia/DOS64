@@ -146,18 +146,15 @@ int rbio_files(rbio *io, const rbrt_str *pattern, int width, const rbrt_sink *ou
     const rbio_host *h = io->host;
     void            *search;
     rbio_dirent      e;
-    err = h->find_first(io->ctx, path, &search, &e);
-    if(err) return err == RB_ERR_PATH_NOT_FOUND ? RB_ERR_FILE_NOT_FOUND : err;
-    char drive = path[0] && path[1] == ':' ? (char)toupper((unsigned char)path[0]) : 0;
-    char cwd[PATH_MAX_LEN];
+    char             drive = path[0] && path[1] == ':' ? (char)toupper((unsigned char)path[0]) : 0;
+    char             cwd[PATH_MAX_LEN];
     err = h->getcwd(io->ctx, drive, cwd, sizeof(cwd));
-    if(err)
-    {
-        h->find_close(io->ctx, search);
-        return err;
-    }
+    if(err) return err;
+    /* The directory comes first, before File not found when nothing matches, as on QBasic 1.1. */
     put(out, cwd, strlen(cwd));
     put(out, "\r\n", 2);
+    err = h->find_first(io->ctx, path, &search, &e);
+    if(err) return err == RB_ERR_PATH_NOT_FOUND ? RB_ERR_FILE_NOT_FOUND : err;
     size_t column = 0;
     while(!err)
     {

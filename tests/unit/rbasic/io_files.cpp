@@ -493,8 +493,11 @@ TEST_F(RbasicIo, FilesListsAsQBasic)
     rbrt_str dir1 = h.str("\\DIR1");
     EXPECT_EQ(rbio_files(&h.io, &dir1, 80, &sink), RB_OK);
     EXPECT_EQ(t.text, "C:\\T\r\nDIR1        <DIR> \r\n 123456789 Bytes free\r\n");
+    // The directory is written before File not found, as QBasic 1.1 wrote it
     rbrt_str none = h.str("NOSUCH.*"), nodir = h.str("\\NODIR\\*.*");
+    t.text.clear();
     EXPECT_EQ(rbio_files(&h.io, &none, 80, &sink), RB_ERR_FILE_NOT_FOUND);
+    EXPECT_EQ(t.text, "C:\\T\r\n");
     EXPECT_EQ(rbio_files(&h.io, &nodir, 80, &sink), RB_ERR_FILE_NOT_FOUND);
 }
 
