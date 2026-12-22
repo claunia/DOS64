@@ -38,6 +38,7 @@
 #include "core/log.h"
 #include "core/work.h"
 #include "dev/timer.h"
+#include "iso.h"
 #include "mm/kheap.h"
 #include "mm/pmm.h"
 #include "mm/vmm.h"
@@ -46,6 +47,9 @@
 #define MAX_CONTROLLERS 8
 #define MAX_PORTS       8
 #define MAX_LISTENERS   32
+#define MAX_STREAMS     8  ///< Isochronous streams a controller runs at once.
+#define ISO_LEAD        2  ///< Frames ahead of the current one that a stream that starts or fell behind is queued at.
+#define FRAMES          1024
 #define POOL_PAGES      16  ///< Queue heads and transfer descriptors, 16 bytes each.
 #define POOL_CELLS      (POOL_PAGES * PAGE_SIZE / 16)
 #define BULK_BYTES      0x4000  ///< What one chain of descriptors moves.
@@ -133,6 +137,28 @@ typedef struct
     volatile uint32_t link, status, token, buffer;
 } uhci_td;
 
+/**
+ * An isochronous endpoint's stream (D347): a TD for each packet, put in the frame list's entry for its frame, ahead of
+ * the skeleton queue heads, and taken out of it once that frame has passed.
+ */
+typedef struct
+{
+    usb_iso_callback callback;
+    void            *context;
+    volatile bool    running;
+    bool             in;
+    uint16_t         packets;
+    uint32_t         packet_size;
+    uint8_t         *buffer;  ///< Each packet's, one after the other.
+    uint64_t         buffer_physical;
+    uint32_t         buffer_pages;
+    uhci_td         *tds[USB_ISO_PACKETS_MAX];
+    uint64_t         frames[USB_ISO_PACKETS_MAX];  ///< The frame each packet queued is in.
+    uint16_t         head, queued;                 ///< The oldest packet queued, and how many are.
+    iso_clock        clock;
+    uint64_t         frame;  ///< The controller's frame number, made 64 bits long.
+} uhci_iso;
+
 typedef struct
 {
     bool     used;
@@ -158,6 +184,8 @@ typedef struct
     void               *context;
     uint16_t            length;
     uint8_t             errors;
+
+    uhci_iso *iso;  ///< An isochronous endpoint's stream.
 } endpoint;
 
 typedef struct
@@ -183,6 +211,7 @@ typedef struct
     uint32_t  addresses[4];  ///< USB addresses in use, a bit each; 0 is the default one.
 
     endpoint *volatile listeners[MAX_LISTENERS];
+    endpoint *volatile streams[MAX_STREAMS];  ///< Isochronous endpoints, looked at on each tick.
 
     usb_device *roots[MAX_PORTS + 1];
 
@@ -480,11 +509,19 @@ static void stop_listening(uhci_controller *hc, endpoint *ep)
     cpu_restore_flags(flags);
 }
 
+static void close_iso(uhci_controller *hc, endpoint *ep);
+
 static void close_endpoint(uhci_controller *hc, endpoint *ep)
 {
     if(!ep->used) return;
 
     stop_listening(hc, ep);
+
+    if(ep->iso)
+    {
+        close_iso(hc, ep);
+        return;
+    }
     unlink_qh(hc, ep);
     ep->qh->element = LINK_TERMINATE;
     free_chain(hc, ep);
@@ -493,6 +530,198 @@ static void close_endpoint(uhci_controller *hc, endpoint *ep)
     if(ep->buffer) pmm_free(ep->buffer_physical, ep->buffer_size / PAGE_SIZE);
 
     base_memset(ep, 0, sizeof(*ep));
+}
+
+// ----- Isochronous streams (D347)
+
+/** The controller's frame number, made 64 bits long. */
+static uint64_t iso_now(uhci_controller *hc, uhci_iso *iso)
+{
+    iso->frame = iso_frame_extend(iso->frame, read16(hc, REG_FRAME) & 0x7FF, 11);
+    return iso->frame;
+}
+
+/** Takes TD @p t out of the frame list's entry for @p frame, where it is ahead of the skeletons or after other TDs. */
+static void iso_unlink(uhci_controller *hc, uhci_td *t, uint64_t frame)
+{
+    uint32_t           physical = physical_of(hc, t);
+    volatile uint32_t *link     = &hc->frames[frame % FRAMES];
+
+    while(!(*link & (LINK_TERMINATE | LINK_QH)) && (*link & LINK_ADDRESS) != physical)
+        link = &((uhci_td *)cell_at(hc, *link))->link;
+
+    if(!(*link & (LINK_TERMINATE | LINK_QH))) *link = t->link;
+}
+
+/** An isochronous endpoint: a TD for each packet it may queue, put in the frame list when the packet is. */
+static bool open_iso(uhci_controller *hc, usb_device *d, endpoint *ep, const usb_endpoint *e)
+{
+    uhci_iso *iso = kzalloc(sizeof(*iso));
+
+    if(!iso) return false;
+
+    for(uint32_t i = 0; i < USB_ISO_PACKETS_MAX; i++)
+        if(!(iso->tds[i] = cell_alloc(hc)))
+        {
+            for(uint32_t j = 0; j < i; j++) cell_free(hc, iso->tds[j]);
+
+            kfree(iso);
+            return false;
+        }
+
+    iso->in        = e->address & 0x80;
+    iso->clock     = (iso_clock){0, iso_interval(d->speed, e->interval) / 8};
+    ep->iso        = iso;
+    ep->type       = USB_ENDPOINT_ISOCHRONOUS;
+    ep->max_packet = e->max_packet & 0x7FF;
+    ep->device     = d;
+    ep->address    = e->address;
+    ep->used       = true;
+    return true;
+}
+
+/** Takes an isochronous endpoint's TDs out of the frame list and frees them, once the controller has left them. */
+static void close_iso(uhci_controller *hc, endpoint *ep)
+{
+    uhci_iso *iso   = ep->iso;
+    uint64_t  flags = cpu_save_flags_and_disable();
+
+    iso->running = false;
+
+    for(uint32_t i = 0; i < MAX_STREAMS; i++)
+        if(hc->streams[i] == ep) hc->streams[i] = NULL;
+
+    for(; iso->queued; iso->queued--, iso->head = (uint16_t)((iso->head + 1) % iso->packets))
+        iso_unlink(hc, iso->tds[iso->head], iso->frames[iso->head]);
+
+    cpu_restore_flags(flags);
+    wait_frames(hc, 2);
+
+    for(uint32_t i = 0; i < USB_ISO_PACKETS_MAX; i++) cell_free(hc, iso->tds[i]);
+
+    if(iso->buffer) pmm_free(iso->buffer_physical, iso->buffer_pages);
+
+    kfree(iso);
+    base_memset(ep, 0, sizeof(*ep));
+}
+
+/** Queues packet @p index of a stream, @p length bytes, in the frame after the others', or a few frames on. */
+static void iso_queue(uhci_controller *hc, endpoint *ep, uint16_t index, uint32_t length)
+{
+    uhci_iso *iso   = ep->iso;
+    uhci_td  *t     = iso->tds[index];
+    uint64_t  frame = iso_schedule(&iso->clock, iso_now(hc, iso) + ISO_LEAD);
+
+    if(length > iso->packet_size) length = iso->packet_size;
+
+    iso->frames[index] = frame;
+    t->buffer          = (uint32_t)(iso->buffer_physical + (uint64_t)index * iso->packet_size);
+    t->token           = iso_uhci_token(ep->device->address, ep->address, iso->in, length);
+    t->status          = iso_uhci_status();
+    t->link            = hc->frames[frame % FRAMES];
+    __sync_synchronize();
+    hc->frames[frame % FRAMES] = physical_of(hc, t);
+    iso->queued++;
+}
+
+/** Hands packet @p index to the stream's callback with @p status and @p length; it is queued again. */
+static void iso_hand(uhci_controller *hc, endpoint *ep, uint16_t index, int status, uint32_t length)
+{
+    uhci_iso      *iso    = ep->iso;
+    usb_iso_packet packet = {iso->buffer + (size_t)index * iso->packet_size, length, status};
+
+    if(!iso->running) return;
+
+    iso->callback(iso->context, &packet);
+    iso_queue(hc, ep, index, iso->in ? iso->packet_size : packet.length);
+}
+
+/**
+ * On each tick: each packet whose frame has passed, in turn, taken out of the frame list, handed over and queued
+ * again. One still active then was not reached, as its frame came before it was queued: it is lost.
+ */
+static void iso_poll(uhci_controller *hc, endpoint *ep)
+{
+    uhci_iso *iso = ep->iso;
+    uint64_t  now = iso_now(hc, iso);
+
+    while(iso->queued && iso->frames[iso->head] < now)
+    {
+        uint16_t index  = iso->head;
+        uhci_td *t      = iso->tds[index];
+        uint32_t status = t->status, length = 0;
+        bool     ok = !(status & TD_ACTIVE) && iso_uhci_result(status, &length);
+
+        t->status = 0;
+        iso_unlink(hc, t, iso->frames[index]);
+        iso->head = (uint16_t)((iso->head + 1) % iso->packets);
+        iso->queued--;
+        iso_hand(hc, ep, index, ok ? USB_ISO_OK : USB_ISO_ERROR, ok ? length : 0);
+    }
+}
+
+static bool iso_start(usb_device *d, const usb_iso_stream *stream)
+{
+    uhci_controller *hc = of(d);
+    device_state    *s  = d->gone ? NULL : d->host_data;
+    endpoint        *ep = s ? &s->endpoints[endpoint_index(stream->endpoint)] : NULL;
+
+    // The packets queued must stay within the frame list's 1024 frames.
+    if(!ep || !ep->used || !ep->iso || stream->packet_size > ep->max_packet ||
+       (uint32_t)stream->packets * ep->iso->clock.interval > FRAMES - 4 * ISO_LEAD)
+        return false;
+
+    uint64_t  flags = cpu_save_flags_and_disable();
+    uhci_iso *iso   = ep->iso;
+    bool      fits  = iso->buffer && iso->packets == stream->packets && iso->packet_size == stream->packet_size;
+    bool      ok    = fits || !iso->queued;
+
+    if(ok && !fits)
+    {
+        if(iso->buffer) pmm_free(iso->buffer_physical, iso->buffer_pages);
+
+        iso->buffer_pages = (uint32_t)(((uint64_t)stream->packets * stream->packet_size + PAGE_SIZE - 1) / PAGE_SIZE);
+        iso->buffer       = dma_alloc(iso->buffer_pages, &iso->buffer_physical);
+        iso->packets      = iso->buffer ? stream->packets : 0;
+        iso->packet_size  = stream->packet_size;
+        iso->head         = 0;
+        ok                = iso->buffer != NULL;
+    }
+
+    bool listed = false;
+
+    for(uint32_t i = 0; i < MAX_STREAMS && ok; i++) listed |= hc->streams[i] == ep;
+
+    for(uint32_t i = 0; i < MAX_STREAMS && ok && !listed; i++)
+        if(!hc->streams[i])
+        {
+            hc->streams[i] = ep;
+            listed         = true;
+        }
+
+    if(ok && listed)
+    {
+        iso->callback = stream->callback;
+        iso->context  = stream->context;
+        iso->running  = true;
+
+        for(uint16_t n = iso->queued; n < iso->packets; n++)
+            iso_hand(hc, ep, (uint16_t)((iso->head + iso->queued) % iso->packets), USB_ISO_FRESH, 0);
+    }
+
+    cpu_restore_flags(flags);
+    return ok && listed;
+}
+
+static void iso_stop(usb_device *d, uint8_t address)
+{
+    device_state *s     = d->host_data;
+    endpoint     *ep    = s ? &s->endpoints[endpoint_index(address)] : NULL;
+    uint64_t      flags = cpu_save_flags_and_disable();
+
+    if(ep && ep->used && ep->iso) ep->iso->running = false;
+
+    cpu_restore_flags(flags);
 }
 
 static bool open_endpoint(uhci_controller *hc, endpoint *ep, const usb_endpoint *e)
@@ -630,11 +859,13 @@ static bool configure_endpoint(usb_device *d, const usb_endpoint *e)
     device_state    *s     = d->host_data;
     uint32_t         index = endpoint_index(e->address);
 
-    if(!s || e->type == USB_ENDPOINT_ISOCHRONOUS || e->type == USB_ENDPOINT_CONTROL || index < 2) return false;
+    if(!s || e->type == USB_ENDPOINT_CONTROL || index < 2) return false;
 
     close_endpoint(hc, &s->endpoints[index]);
 
-    if(open_endpoint(hc, &s->endpoints[index], e)) return true;
+    if(e->type == USB_ENDPOINT_ISOCHRONOUS ? open_iso(hc, d, &s->endpoints[index], e)
+                                           : open_endpoint(hc, &s->endpoints[index], e))
+        return true;
 
     klog("uhci", "%s: no memory for endpoint %02x", d->name, e->address);
     return false;
@@ -766,7 +997,7 @@ static int transfer(usb_device *d, uint8_t address, void *data, uint32_t length,
     bool      in    = address & 0x80;
     uint32_t  moved = 0;
 
-    if(ep->callback) return -1;  // Its reports go to the listener.
+    if(ep->callback || ep->iso) return -1;  // Its reports go to the listener, or its packets to the stream.
 
     do
     {
@@ -794,6 +1025,7 @@ static bool clear_halt(usb_device *d, uint8_t address)
     uint32_t      index = endpoint_index(address);
 
     if(!s || !s->endpoints[index].used || index < 2) return s && index < 2;
+    if(s->endpoints[index].iso) return true;  // Isochronous endpoints have no halt and no toggle.
 
     // The data toggle starts again at DATA0, here and in the device; the queue is already empty.
     s->endpoints[index].toggle = 0;
@@ -842,7 +1074,7 @@ static bool listen(usb_device *d, uint8_t address, uint16_t length, usb_report_c
 
     endpoint *ep = &s->endpoints[endpoint_index(address)];
 
-    if(ep->callback) return false;
+    if(ep->callback || ep->iso) return false;
 
     // The chain of a listen that ended after its errors is taken back; then a descriptor for each packet of the report.
     if(ep->first) take_back(hc, ep);
@@ -979,6 +1211,13 @@ static void poll(uint64_t ticks)
 
             if(ep && ep->callback) poll_listener(hc, ep, l);
         }
+
+        for(uint32_t i = 0; i < MAX_STREAMS; i++)
+        {
+            endpoint *ep = hc->streams[i];
+
+            if(ep && ep->iso) iso_poll(hc, ep);
+        }
     }
 }
 
@@ -1098,7 +1337,9 @@ static const usb_host_ops ops = {.add_device         = add_device,
                                  .transfer           = transfer,
                                  .clear_halt         = clear_halt,
                                  .listen             = listen,
-                                 .unlisten           = unlisten};
+                                 .unlisten           = unlisten,
+                                 .iso_start          = iso_start,
+                                 .iso_stop           = iso_stop};
 
 static bool allocate_memory(uhci_controller *hc)
 {

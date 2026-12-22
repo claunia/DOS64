@@ -8421,6 +8421,12 @@ queued are a run retired in turn; a TD is over when its condition code is writte
 the bytes an IN received (a data underrun is no error). Tested in QEMU with `usb-audio`, on a root port and behind a
 hub, and plugged in and out.
 
+**UHCI** (`uhci.c`): each packet is an isochronous TD of its own, put in its frame's entry of the frame list, ahead of
+the skeleton queue heads, and taken out on the timer tick once its frame has passed (not as it goes inactive, as the
+controller may still be reading its link then); a TD still active then was not reached and its packet is lost. The
+packets queued stay within the 1024 frames of the list. Tested in QEMU with `usb-audio` behind a hub, and through the
+UHCI companions of an ICH9 EHCI controller.
+
 ### D349: Joysticks and gamepads: one kernel interface, HID's report descriptors, Xbox's protocols, the game port
 
 2026-12-22. Games and emulators need joysticks and gamepads, which USB brought in two kinds: HID devices, which describe
