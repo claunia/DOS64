@@ -71,6 +71,8 @@ Graphics mode     resolution=: the firmware's mode, or a size the loader
 Firmware's runtime services
                   runtime=off, for firmware that stops while starting.
 Display's EDID    edid=dump, to write the display's EDIDs beside it.
+USB disks' quirks usb-storage.quirks=: what USB disks DOS64 does not know
+                  need, as VID:PID:QUIRKS, checked as it is typed.
 
 Hardware:
 Drivers           The drivers in \DOS64 that declare their hardware, as

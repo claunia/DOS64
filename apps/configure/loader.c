@@ -19,7 +19,8 @@
 /**
  * @file loader.c
  * @brief CONFIGURE's Loader category: LOADER.INI's settings, where the loader is (D262): where the log goes, the
- * start-up logo (D271), the graphics mode, the firmware's runtime services and the EDID dump.
+ * start-up logo (D271), the graphics mode, the firmware's runtime services, the EDID dump and the USB disks' quirks
+ * (D346).
  *
  * LOADER.INI's settings may sit under any section; a setting at its default has no line. Where the log goes decides
  * whether the Serial ports category offers COM1.
@@ -29,6 +30,7 @@
 #include <string.h>
 
 #include <dos64/dos64.h>
+#include <usb/storage_quirks.h>
 
 #include "configure.h"
 
@@ -63,7 +65,9 @@ static struct
     unsigned logo, was_logo;        ///< LOGO_*.
     char     picture[128];          ///< LOGO_OTHER's file, as C:\PATH.
     char     was_picture[128];
-    char     now[32];  ///< The mode in use, as the kernel has it.
+    char     now[32];      ///< The mode in use, as the kernel has it.
+    char     quirks[256];  ///< usb-storage.quirks=, as written; empty for none.
+    char     was_quirks[256];
 } c;
 
 bool configure_log_serial(void) { return c.log == LOG_SERIAL || c.log == LOG_BOTH; }
@@ -135,12 +139,15 @@ static void read(void)
             snprintf(c.now, sizeof(c.now), "%ux%u", info.width, info.height);
     }
 
+    config_ini_value(ini, NULL, "usb-storage.quirks", c.quirks, sizeof(c.quirks));
+
     c.was_log     = c.log;
     c.was_mode    = c.mode;
     c.was_runtime = c.runtime;
     c.was_edid    = c.edid;
     c.was_logo    = c.logo;
     snprintf(c.was_picture, sizeof(c.was_picture), "%s", c.picture);
+    snprintf(c.was_quirks, sizeof(c.was_quirks), "%s", c.quirks);
 }
 
 static int log_page(bool first)
@@ -248,6 +255,35 @@ static int edid_page(bool first)
         "Write the display's EDIDs:", choices, 2, &c.edid, first);
 }
 
+/** USB disks' quirks the kernel reads: each device right, as many as it takes. */
+static bool valid_quirks(const char *value, char *why, size_t why_size)
+{
+    usb_quirk_user entries[USB_QUIRK_USER_MAX];
+    char           error[72];  // The message's one line on the screen.
+
+    usb_quirk_parse(value, entries, USB_QUIRK_USER_MAX, error, sizeof(error));
+
+    if(!error[0]) return true;
+
+    // What the kernel would log, as a sentence.
+    error[0] = (char)(error[0] >= 'a' && error[0] <= 'z' ? error[0] - 'a' + 'A' : error[0]);
+    snprintf(why, why_size, "%s", error);
+    return false;
+}
+
+static int quirks_page(bool first)
+{
+    return configure_field_page(
+        "USB disks' quirks",
+        "Some USB disks, flash drives and card readers do not follow the standards. DOS64 knows several hundred of "
+        "them and drives each as it needs; another one can be given its quirks here, as Linux's usb-storage.quirks= "
+        "gives them: VID:PID:QUIRKS, the maker's and model's numbers in hexadecimal, as SYSINFO shows them, and "
+        "Linux's letters (u: no UAS, c: a sector too many, s: one unit...) or DOS64's names, such as SLOW, joined "
+        "by +. They take the place of those DOS64 knows for the device; with a + first they are added to them. "
+        "HELP LOADER.INI lists them. Empty for none.",
+        "The quirks:", c.quirks, sizeof(c.quirks), valid_quirks, first);
+}
+
 static void put(const char *key, const char *value)
 {
     config_text *ini = configure_text(FILE_LOADER);
@@ -279,6 +315,8 @@ static void apply(void)
 
         put("logo", c.logo == LOGO_NONE ? "off" : other ? picture : NULL);
     }
+
+    if(strcmp(c.quirks, c.was_quirks)) put("usb-storage.quirks", c.quirks[0] ? c.quirks : NULL);
 }
 
 static const configure_page pages[] = {
@@ -288,6 +326,7 @@ static const configure_page pages[] = {
     {              "Graphics mode",    mode_page,       NULL},
     {"Firmware's runtime services", runtime_page,       NULL},
     {             "Display's EDID",    edid_page,       NULL},
+    {          "USB disks' quirks",  quirks_page,       NULL},
 };
 
 const configure_subject configure_loader = {"Loader", read, apply, pages, sizeof(pages) / sizeof(pages[0])};
