@@ -39,7 +39,7 @@ screen and sounds from its speaker, as it did on that PC, and what it reads is w
 |Address |What it holds
 
 |`0000:0000`
-|The interrupt vectors, which `CALL ABSOLUTE`'s machine code follows.
+|The interrupt vectors, which the machine code of `CALL ABSOLUTE` follows.
 
 |`0040:0000`
 |The BIOS's data, as the BIOS keeps it: the equipment, the keyboard's flags and buffer, the video mode, its columns,
@@ -72,11 +72,11 @@ DEF SEG
 === The Program's Variables
 
 `VARPTR` and `VARSEG` give a variable's address, and `SADD` a string's characters', in the program's data segment, as
-QBasic gave them; `PEEK` and `POKE` there read and write the variable itself, in QBasic's layout: an `INTEGER`'s two
-bytes, a `LONG`'s four, a `SINGLE`'s and a `DOUBLE`'s in IEEE 754, a string's four-byte descriptor, its length and its
-characters' address. Each array of numbers or of records is in a segment of its own, from its offset 0. The addresses
-are QBasic's kind of addresses, not the very ones QBasic gave, which depended on QBasic's own tables: a program that
-takes an address from `VARPTR` works; one that wrote a fixed address into its code does not.
+QBasic gave them; `PEEK` and `POKE` there read and write the variable itself, in QBasic's layout: two bytes for an
+`INTEGER`, four for a `LONG`, IEEE 754's four and eight for a `SINGLE` and a `DOUBLE`, and a string's descriptor of four
+bytes, its length and its characters' address. Each array of numbers or of records is in a segment of its own, from its
+offset 0. The addresses are QBasic's kind of addresses, not the very ones QBasic gave, which depended on QBasic's own
+tables: a program that takes an address from `VARPTR` works; one that wrote a fixed address into its code does not.
 
 `BSAVE` saves memory into a file, and `BLOAD` loads it back, in QBasic's format, so that pictures and data saved by a
 program in QBasic load in RBASIC and the other way.

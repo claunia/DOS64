@@ -36,7 +36,7 @@ Running "as it ran" is meant to the letter. What QBasic does was measured on QBa
 statement, and RBASIC does the same: it puts keywords in capitals and spaces a line as QBasic does, gives a syntax
 error with QBasic's message as soon as a line is left, computes numbers with QBasic's rounding and prints them with its
 digits, places the items of `PRINT` in QBasic's zones, draws each pixel of a `LINE`, a `CIRCLE` or a `PAINT` where
-QBasic draws it, plays `PLAY`'s music at QBasic's pace, and answers `PEEK` with the bytes QBasic's machine held. A
+QBasic draws it, plays the music of `PLAY` at QBasic's pace, and answers `PEEK` with the bytes QBasic's machine held. A
 program that relies on how QBasic behaves, even on a quirk of it, finds that behaviour in RBASIC.
 
 Where RBASIC does differ, it does so on purpose: to do what QBasic could not (long file names, a compiler, a coloured

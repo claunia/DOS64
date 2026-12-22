@@ -89,8 +89,8 @@ with the procedure's call kept, and `RESUME` and `RESUME NEXT` go back into the 
 the main module. An error in the handler itself is not trapped, and stops the program; a handler that ends without
 `RESUME` stops it with `No RESUME`.
 
-`RESUME NEXT` after an `IF`'s condition goes on with the `IF`'s statements; after a `SELECT CASE`'s, past its
-`END SELECT`; after a loop's condition, into the loop.
+`RESUME NEXT` after the condition of an `IF` goes on with the statements of the `IF`; after that of a `SELECT CASE`,
+past its `END SELECT`; after a loop's condition, into the loop.
 
 === Raising Errors
 

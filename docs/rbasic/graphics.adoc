@@ -94,8 +94,8 @@ size, so that a program's pictures look as they did. Text is written in the grap
 |1
 |===
 
-Changing the mode clears the screen and sets the colours, the view, the window and `DRAW`'s state back as they start;
-`SCREEN` with the mode it already has changes only the pages. `WIDTH` changes the rows of text in a mode that has
+Changing the mode clears the screen and sets the colours, the view, the window and the state of `DRAW` back as they
+start; `SCREEN` with the mode it already has changes only the pages. `WIDTH` changes the rows of text in a mode that has
 two sizes of them.
 
 === Coordinates
