@@ -86,6 +86,13 @@ TEST(EditColour, LabelsAndLineNumbers)
     EXPECT_EQ(listed, "top: GOSUB 20");
 }
 
+TEST(EditColour, AColonBetweenStatements)
+{
+    std::string listed;
+    EXPECT_EQ(classes("for i=1 to 3000000:next", &listed), "kkkknnoo99kkk9999999ookkkk");
+    EXPECT_EQ(listed, "FOR i = 1 TO 3000000: NEXT");
+}
+
 TEST(EditColour, OperatorWords) { EXPECT_EQ(classes("x = a and not b mod 2"), "nnoonnoooooooonnoooo9"); }
 
 TEST(EditColour, CommentsAndMetacommands)
