@@ -99,6 +99,7 @@ int main(int argc, char *argv[], char *envp[])
     }
     rbd_env(&host, &h.screen);
     rbd_sound(&host, &sound);
+    rbd_hw(&host, &h.hw);
 
     // Frames may take the stack down to 64 KB above its end, which the runtime's own calls keep
     const dos64_pib *pib = dos64_get_pib();
@@ -117,6 +118,7 @@ int main(int argc, char *argv[], char *envp[])
     }
     rbs_console *console = rbi_console(rbx_machine(x));
     rbd_attach(&host, console);
+    rbd_attach_hw(&host, rbi_hw(rbx_machine(x)));
     rbi_status status = rbx_run(x);
     int        code   = 0;
     if(status == RBI_ERROR)
