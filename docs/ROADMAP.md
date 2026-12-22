@@ -1481,6 +1481,9 @@ licenses.
 - [x] A-MPDUs sent by the RTL8188C and RTL8192C in `RTL8XXXU.SYS`, tried on real hardware (D309): an RTL8188CUS sent
       22,589 of its 22,614 frames in A-MPDUs, which the access point answered with 3,341 Block Acks; the RTL8192CU,
       of the same code, has not been tried, as there is none here
+- [ ] A-MPDUs of 40 MHz from the RTL8188C and RTL8192C in `RTL8XXXU.SYS`: their firmware's rate adaptation sends 80%
+      of an A-MPDU's frames at 20 MHz on a 40 MHz network, where single frames go at 40 (D310); what the firmware
+      needs, in its MACID configuration or the descriptor, to keep 40 MHz
 - [x] TCP's ACKs sent as frames come in over Wi-Fi, not at the 802.11 layer's next tick (D309): what the stack sends
       as it takes a frame goes once the frame is done, the host's pings answered in 3.8 ms rather than 9.5; downloads
       did not move beyond the network's noise, as their window waits on the access point's queue

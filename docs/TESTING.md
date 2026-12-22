@@ -492,8 +492,19 @@ captured every frame to or from it during a 16 MB upload (28.8 Mbit/s) and downl
   the chip takes the rate of `INIRTS_RATE_SEL`, the fastest basic rate, CCK's 11 Mbit/s here.
 - **The width:** 20,052 data frames at 20 MHz and 3,696 at 40, all at MCS 7 but 63. A CCK RTS reserves the primary
   channel alone. Before protection (D310) the same adapter sent 17,340 of 17,560 at 40 MHz.
+- **The RTS's rate in `INIRTS_RATE_SEL`, and what holds the width:** with the register written with the protection,
+  OFDM's 24 Mbit/s while 802.11n's protection alone was asked for, 192 RTSs of 4,598 went at 24 Mbit/s, the frames
+  after them still mostly at 20 MHz (783 of 950). Three more builds, each with one change, 16 MB each way:
+
+| Build                                       | Data frames at 20 MHz | Up          | Down
+|---------------------------------------------|-----------------------|-------------|------------
+| As committed, RTS at 24 when it may be      | 80%                   | 26.9 Mbit/s | 40.7 Mbit/s
+| With `RTS_BW40` for an OFDM RTS             | 80%                   | 31.0        | 38.7
+| Without protection                          | 82%                   | 35.8        | 61.1
+| Without A-MPDUs sent                        | none                  | 7.9         | 14.0
+
 - **Left:** the CTS to itself and the short preamble need a network with stations of 802.11b; the RTL8188E's RTSs, a
-  TL-WN725N's, were not captured.
+  TL-WN725N's, were not captured; the RTL8188C's A-MPDUs at 40 MHz.
 
 ## 4. Before every commit
 

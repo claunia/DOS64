@@ -6587,10 +6587,19 @@ goes at the fastest basic CCK rate instead, with the short preamble when the net
 OFDM rate then too, which the stations it is for cannot read. In an A-MPDU the chip protects the whole of it once.
 Before a frame at the firmware's rate the descriptor's RTS rate is not the one used: captured from the air, an
 RTL8188CUS sent 4,323 of its 4,359 RTSs at 11 Mbit/s and none at an OFDM rate, though the ERP element asked for
-protection only half the time. The chip takes the rate of `INIRTS_RATE_SEL`, the network's fastest basic rate, here
-CCK's 11 Mbit/s, a basic rate as 802.11 wants a control frame's. A CCK RTS reserves the primary 20 MHz alone, so the
-chip sent 85% of its frames at 20 MHz on the 40 MHz network while protection was on (D317's beacons turned it on
-and off), where it sent them at 40 MHz before D310.
+protection only half the time. The chip takes the rate of `INIRTS_RATE_SEL`, which the RTL8188C was given once, CCK's
+11 Mbit/s, and the RTL8188E the network's fastest basic rate. The driver now writes it with the protection, at join
+and as D317's beacons change it: the fastest basic CCK rate while the ERP element asks for protection, OFDM's 24
+Mbit/s while 802.11n's alone is asked for, as a CCK RTS reserves the primary 20 MHz alone. Captured again, 192 RTSs
+went at 24 Mbit/s, the ERP element asking for protection most of the time on this router.
+
+The same captures showed the RTL8188CUS sending most of its frames at 20 MHz on the 40 MHz network: 20,052 of 23,748.
+Neither protection nor the RTS's rate does it. Without protection the share was the same (19,332 of 23,486); with the
+descriptor's `RTS_BW40`, for an OFDM RTS in non-HT duplicate, too, so the bit is not set. Without A-MPDUs every frame
+went at 40 MHz, after an RTS or not: it is the firmware's rate adaptation of A-MPDUs, which FreeBSD's `rtwn` notes
+may leave 40 MHz off. A-MPDUs at 20 MHz are still worth more than single frames at 40: 27 to 36 Mbit/s up and 39 to
+61 down with them, 7.9 and 14.0 without. Without protection one run gave 35.8 and 61.1, with it 27 to 31 and 39 to
+44: protection costs, as it is meant to, and is what the network asks for.
 The short preamble, when the access point's capabilities have it and the ERP element's Barker_Preamble_Mode does not
 forbid it, is set for a frame at CCK's 2, 5.5 or 11 Mbit/s of the driver's (`R92C_TXDW4_DATA_SHPRE`, FreeBSD's
 `r92c_fill_tx_desc_shpreamble()`) and for the chip's own answers (`R92C_WMAC_TRXPTCL_CTL`'s bit, as
