@@ -420,6 +420,38 @@ extern "C"
      */
     bool iwx_tx_stalled(unsigned queued, uint64_t since, uint64_t now);
 
+/// Block Ack sessions of A-MPDUs received (D342), as iwx_sta_rx_agg() sets them up.
+#define IWX_NO_BAID    0xFF  ///< A TID without a session.
+#define IWX_BAR_LENGTH 20    ///< A Block Ack Request, without its FCS.
+#define IWX_BA_TIDS    8     ///< The TIDs sessions are kept for, the layer's.
+
+    /**
+     * The command that starts, @p start, or ends the Block Ack session of the access point's station for @p tid, from
+     * sequence number @p ssn with a window of @p window frames, in @p c: RX_BAID_ALLOCATION_CONFIG of version
+     * @p baid_version on a firmware of BAID_ML_SUPPORT, @p baid_cmd, as iwx_sta_rx_agg_baid_cfg_cmd() sends it, else
+     * ADD_STA as iwx_sta_rx_agg_sta_cmd(); an end names the session's @p baid for version 1.
+     */
+    void iwx_build_rx_ba(iwx_command *c, bool baid_cmd, int baid_version, bool start, uint8_t tid, uint16_t ssn,
+                         uint16_t window, uint8_t baid);
+
+    /** The BAID the firmware gave a session started, by the answer's @p status: -1 when it gave none. */
+    int iwx_rx_ba_baid(bool baid_cmd, uint32_t status);
+
+    /**
+     * A BAR_FRAME_RELEASE notification of @p length bytes at @p payload: the firmware took the access point's Block
+     * Ack Request of station @p sta's TID @p tid, of session @p baid, which moves its window to @p nssn. False when it
+     * is too short.
+     */
+    bool iwx_parse_bar_release(const void *payload, size_t length, unsigned *sta, unsigned *tid, unsigned *baid,
+                               uint16_t *nssn);
+
+    /**
+     * The compressed Block Ack Request (IEEE 802.11-2020 9.3.1.7) of the access point @p bssid to the station @p own
+     * for @p tid, from sequence number @p ssn, in @p frame, IWX_BAR_LENGTH bytes: what the firmware took, given to
+     * the layer, whose window it moves, as DOS64_WIFI_DEVICE_AMPDU_RX asks.
+     */
+    void iwx_build_bar(uint8_t *frame, const uint8_t own[6], const uint8_t bssid[6], unsigned tid, uint16_t ssn);
+
 #define IWX_NOTIFY_WIDTH_LENGTH 27  ///< A Notify Channel Width frame.
 
     /**

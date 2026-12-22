@@ -263,6 +263,9 @@ typedef struct
     unsigned  amsdu_idle;     ///< Passes of the receive ring that brought it nothing.
     unsigned  rx_decrypted, rx_trimmed, rx_amsdus, rx_crypto_dropped[IWX_RX_MGMT_DECRYPTED + 1];
     unsigned  rx_mgmt_decrypted, mgmt_shown;  ///< Management frames the firmware decrypted, handed on (D342).
+    uint8_t   baid[IWX_BA_TIDS];              ///< The BAID of each TID's Block Ack session, or IWX_NO_BAID.
+    bool      no_ampdu;                       ///< /NOAMPDU: the access point's Block Ack sessions are declined.
+    unsigned  bars_made, bars_shown;          ///< Block Ack Requests the firmware took, told the layer.
     unsigned  tx_encrypted, crypto_shown, crypto_drop_shown, amsdu_shown;
     uint32_t  rate_n_flags;  ///< That rate, as the firmware gave it.
     unsigned  rate_changes;
@@ -279,6 +282,7 @@ typedef struct
 static iwx_softc *devices[DEVICES_MAX];
 static bool       quiet;
 static bool       soft_ccmp;  ///< /SOFTCCMP: CCMP is left to the 802.11 layer.
+static bool       no_ampdu;   ///< /NOAMPDU: no A-MPDU is received.
 
 /// The log.
 
@@ -1863,6 +1867,33 @@ static void notification(iwx_softc *sc, struct iwx_rx_packet *pkt, uint32_t code
                   n.num_expected_beacons);
             break;
         }
+        case IWX_BAR_FRAME_RELEASE:
+        {
+            // The firmware answered the access point's Block Ack Request itself: the layer, which keeps the session's
+            // window, is given it, as iwx_rx_bar_frame_release() releases its frames (D342).
+            unsigned sta, tid, baid;
+            uint16_t nssn;
+
+            if(!iwx_parse_bar_release(pkt->data, length, &sta, &tid, &baid, &nssn) || sta != IWX_STATION_ID ||
+               tid >= IWX_BA_TIDS || sc->baid[tid] != baid || sc->mode != MODE_STATION)
+                break;
+
+            uint8_t bar[IWX_BAR_LENGTH];
+
+            iwx_build_bar(bar, sc->mac, sc->bss.bssid, tid, nssn);
+            sc->bars_made++;
+
+            if(sc->bars_shown < NOTIF_SHOWN)
+            {
+                sc->bars_shown++;
+                trace(sc, "Block Ack Request of TID %u taken by the firmware: the window from sequence number %u", tid,
+                      nssn);
+            }
+
+            amsdu_flush(sc);
+            hand_on(sc, bar, sizeof(bar), DOS64_WIFI_NO_SIGNAL, iwx_mhz_number(sc->chan.mhz));
+            break;
+        }
         case IWX_WIDE_ID(IWX_DATA_PATH_GROUP, IWX_MONITOR_NOTIF):
         {
             // The extension channel's CCA: at 2.4 GHz, the station goes to its 20 MHz, which takes commands, deferred.
@@ -3334,6 +3365,12 @@ static int stop_station(iwx_softc *sc)
     sc->amsdu.length = 0;
     sc->rx_decrypted = sc->rx_trimmed = sc->rx_amsdus = sc->tx_encrypted = 0;
     sc->rx_mgmt_decrypted = sc->mgmt_shown = 0;
+
+    // The firmware's sessions go with the station.
+    if(sc->bars_made) trace(sc, "%u Block Ack Requests the firmware took told the layer", sc->bars_made);
+
+    memset(sc->baid, IWX_NO_BAID, sizeof(sc->baid));
+    sc->bars_made = sc->bars_shown = 0;
     sc->crypto_shown = sc->crypto_drop_shown = sc->amsdu_shown = 0;
     memset(&sc->rate, 0, sizeof(sc->rate));
 
@@ -3761,6 +3798,65 @@ static int wifi_transmit(void *context, const void *frame, size_t length, unsign
     return 0;
 }
 
+/**
+ * A Block Ack session of the access point's A-MPDUs, iwx_sta_rx_agg() (D342): the firmware acknowledges them with Block
+ * Acks, and hands their frames on as they come, the layer putting them in order. 0 accepts a session, which the layer
+ * then answers; an error declines it.
+ */
+static int wifi_block_ack(void *context, const dos64_wifi_block_ack *b)
+{
+    iwx_softc *sc    = context;
+    bool       start = b->action == DOS64_WIFI_BA_RX_START;
+
+    if(b->action != DOS64_WIFI_BA_RX_START && b->action != DOS64_WIFI_BA_RX_STOP) return -DOS64_E_NOT_SUPPORTED;
+
+    if(b->tid >= IWX_BA_TIDS) return -DOS64_E_INVALID_PARAMETER;
+
+    if(start && sc->no_ampdu) return -DOS64_E_NOT_SUPPORTED;
+
+    // Its end needs nothing once the station is gone, which takes its sessions with it.
+    if(sc->dead || sc->mode != MODE_STATION || !sc->associated || sc->ops_busy) return start ? -DOS64_E_NOT_READY : 0;
+
+    if(!start && sc->baid[b->tid] == IWX_NO_BAID) return 0;
+
+    bool        baid_cmd = iwx_fw_has_capa(&sc->fw, IWX_UCODE_TLV_CAPA_BAID_ML_SUPPORT);
+    int         version  = iwx_lookup_cmd_ver(&sc->fw, IWX_DATA_PATH_GROUP, IWX_RX_BAID_ALLOCATION_CONFIG_CMD);
+    const char *what     = baid_cmd ? "RX_BAID_ALLOCATION_CONFIG" : "ADD_STA of a Block Ack session";
+    iwx_command c;
+
+    sc->ops_busy = true;
+    iwx_build_rx_ba(&c, baid_cmd, version, start, b->tid, b->start, b->buffer, sc->baid[b->tid]);
+
+    int     r      = send_logged(sc, &c, what);
+    int64_t status = r == 0 ? resp_status(sc) : -1;
+
+    sc->ops_busy = false;
+
+    if(!start)
+    {
+        trace(sc, "Block Ack session of TID %u, BAID %u, ended: %s (status %lld)", b->tid, sc->baid[b->tid], what,
+              (long long)status);
+        sc->baid[b->tid] = IWX_NO_BAID;
+        return 0;
+    }
+
+    int baid = status < 0 ? -1 : iwx_rx_ba_baid(baid_cmd, (uint32_t)status);
+
+    trace(
+        sc,
+        "Block Ack session of TID %u asked for: %u frames, from sequence number %u, A-MSDUs %s, timeout %u TU; %s: %s "
+        "(status %llX)",
+        b->tid, b->buffer, b->start, b->amsdu ? "in it" : "not in it", b->timeout, what,
+        baid < 0 ? "refused, declined" : "taken", (unsigned long long)status);
+
+    if(baid < 0) return r < 0 ? r : -DOS64_E_GENERAL_FAILURE;
+
+    sc->baid[b->tid] = (uint8_t)baid;
+    trace(sc, "Block Ack session of TID %u: BAID %d, A-MPDUs acknowledged by the firmware, put in order by the layer",
+          b->tid, baid);
+    return 0;
+}
+
 /// CCMP in the firmware (D298, D313): iwx_add_sta_key() and iwx_delete_key().
 
 /**
@@ -4023,6 +4119,11 @@ static bool start_wifi(iwx_softc *sc)
     // The firmware decrypts the protected management frames of the pairwise key it has, whatever the key's flags:
     // handed on decrypted (D342).
     if(!sc->soft_ccmp) sc->wifi.flags |= DOS64_WIFI_DEVICE_MGMT_DECRYPT;
+
+    // The access point's A-MPDUs, acknowledged by the firmware and put in order by the layer (D342), unless /NOAMPDU.
+    sc->wifi.block_ack = wifi_block_ack;
+
+    if(!sc->no_ampdu) sc->wifi.flags |= DOS64_WIFI_DEVICE_AMPDU_RX;
     sc->wifi.set_peer = wifi_set_peer;
     sc->wifi.get_rate = wifi_get_rate;
 
@@ -4280,6 +4381,7 @@ int DriverEntry(const dos64_driver_info *info)
 
     quiet     = has_switch(info->arguments, "Q");
     soft_ccmp = has_switch(info->arguments, "SOFTCCMP");
+    no_ampdu  = has_switch(info->arguments, "NOAMPDU");
 
     unsigned       count = 0, found = 0;
     dos64_pci_info pci;
@@ -4304,6 +4406,8 @@ int DriverEntry(const dos64_driver_info *info)
         sc->info      = pci;
         sc->timer     = -1;
         sc->soft_ccmp = soft_ccmp;
+        sc->no_ampdu  = no_ampdu;
+        memset(sc->baid, IWX_NO_BAID, sizeof(sc->baid));
         dos64k_format(sc->name, sizeof(sc->name), "iwx%u (%02X:%02X.%u)", count, pci.bus, pci.device, pci.function);
 
         // A device that does not come up keeps its memory, which its DMA and interrupt may still reach: the log

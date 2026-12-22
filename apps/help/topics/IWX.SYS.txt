@@ -52,12 +52,14 @@ save are joined by themselves as the card is added: see <NET.CFG>.
 
 Syntax (in CONFIG.SYS, or after DEVLOAD):
 
-  DEVICE=[drive:][path]IWX.SYS [/Q] [/SOFTCCMP]
+  DEVICE=[drive:][path]IWX.SYS [/Q] [/SOFTCCMP] [/NOAMPDU]
 
   /Q         Does not announce the driver nor the cards; they still go in
              the system's log.
   /SOFTCCMP  Leaves the encryption of every frame to DOS64, and gives the
              card no key: see the notes.
+  /NOAMPDU   Declines the access point's aggregated frames, A-MPDUs, which
+             it then sends one at a time: see the notes.
 .page Notes
 For each card, the driver tells its model, its hardware revision and its
 radio. It then loads the card's microcode, which the card starts itself,
@@ -94,15 +96,23 @@ itself, with the keys DOS64 agrees with the access point; DOS64 encrypts
 the protected management frames, which the card sends as they are, and
 checks those received, which the card decrypts with the network's key as
 it does data frames; DOS64 encrypts and decrypts any frame of a key the
-card's microcode does not take. The system's log tells each key given to the card with the
-microcode's answer, the first frames it encrypted and decrypted, and
-every frame dropped for its decryption. With /SOFTCCMP the card is given
+card's microcode does not take. The system's log tells each key given
+to the card with the microcode's answer, the first frames it encrypted
+and decrypted, the first management frames it decrypted, and every frame
+dropped for its decryption. With /SOFTCCMP the card is given
 no key and DOS64 encrypts and decrypts every frame, which is slower: for
 a card whose microcode takes the keys and then loses frames.
 
+The card receives the access point's frames aggregated, many in one
+transmission, A-MPDUs, and acknowledges them itself; DOS64 puts them back
+in order. The system's log tells each such session the access point asks
+for and the microcode's answer. With /NOAMPDU the sessions are declined,
+and the access point sends its frames one at a time, which is slower: for
+an access point whose aggregated frames are lost.
+
 The driver is ported from OpenBSD's iwx driver, its 6 GHz and 802.11ax
-written from the 802.11ax standard. The aggregation of frames, the card's
-own scan and its power saving are to come.
+written from the 802.11ax standard. The aggregation of the frames the card
+sends, its own scan and its power saving are to come.
 
 Related: <NETDRIVERS>, <RTL8XXXU.SYS>, <INSTALLHW>, <DEVICE>, <DEVLOAD>
 .page Examples

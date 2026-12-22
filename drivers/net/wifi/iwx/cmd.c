@@ -180,6 +180,107 @@ bool iwx_bss_narrow(iwx_bss *bss, unsigned mhz)
     return wide;
 }
 
+void iwx_build_rx_ba(iwx_command *c, bool baid_cmd, int baid_version, bool start, uint8_t tid, uint16_t ssn,
+                     uint16_t window, uint8_t baid)
+{
+    if(baid_cmd)
+    {
+        struct iwx_rx_baid_cfg_cmd cmd;
+
+        memset(&cmd, 0, sizeof(cmd));
+
+        if(start)
+        {
+            cmd.action            = IWX_RX_BAID_ACTION_ADD;
+            cmd.alloc.sta_id_mask = 1u << IWX_STATION_ID;
+            cmd.alloc.tid         = tid;
+            cmd.alloc.ssn         = ssn;
+            cmd.alloc.win_size    = window;
+        }
+        else
+        {
+            cmd.action = IWX_RX_BAID_ACTION_REMOVE;
+
+            if(baid_version == 1)
+                cmd.remove_v1.baid = baid;
+            else
+            {
+                cmd.remove.sta_id_mask = 1u << IWX_STATION_ID;
+                cmd.remove.tid         = tid;
+            }
+        }
+
+        set_command(c, IWX_WIDE_ID(IWX_DATA_PATH_GROUP, IWX_RX_BAID_ALLOCATION_CONFIG_CMD), &cmd, sizeof(cmd));
+        return;
+    }
+
+    struct iwx_add_sta_cmd cmd;
+
+    memset(&cmd, 0, sizeof(cmd));
+    cmd.sta_id         = IWX_STATION_ID;
+    cmd.mac_id_n_color = IWX_FW_CMD_ID_AND_COLOR(IWX_MAC_ID, IWX_COLOR);
+    cmd.add_modify     = IWX_STA_MODE_MODIFY;
+
+    if(start)
+    {
+        cmd.add_immediate_ba_tid = tid;
+        cmd.add_immediate_ba_ssn = ssn;
+        cmd.rx_ba_window         = window;
+    }
+    else
+        cmd.remove_immediate_ba_tid = tid;
+
+    cmd.modify_mask = start ? IWX_STA_MODIFY_ADD_BA_TID : IWX_STA_MODIFY_REMOVE_BA_TID;
+    set_command(c, IWX_ADD_STA, &cmd, sizeof(cmd));
+}
+
+int iwx_rx_ba_baid(bool baid_cmd, uint32_t status)
+{
+    uint32_t baid;
+
+    if(baid_cmd)
+        baid = status;
+    else
+    {
+        // ADD_STA's status, with the BAID, as iwx_sta_rx_agg_sta_cmd() reads it.
+        if((status & IWX_ADD_STA_STATUS_MASK) != IWX_ADD_STA_SUCCESS || !(status & IWX_ADD_STA_BAID_VALID_MASK))
+            return -1;
+
+        baid = (status & IWX_ADD_STA_BAID_MASK) >> IWX_ADD_STA_BAID_SHIFT;
+    }
+
+    return baid == IWX_RX_REORDER_DATA_INVALID_BAID || baid >= IWX_MAX_BAID ? -1 : (int)baid;
+}
+
+bool iwx_parse_bar_release(const void *payload, size_t length, unsigned *sta, unsigned *tid, unsigned *baid,
+                           uint16_t *nssn)
+{
+    struct iwx_bar_frame_release r;
+
+    if(length < sizeof(r)) return false;
+
+    memcpy(&r, payload, sizeof(r));
+    *tid  = r.sta_tid & IWX_BAR_FRAME_RELEASE_TID_MASK;
+    *sta  = (r.sta_tid & IWX_BAR_FRAME_RELEASE_STA_MASK) >> IWX_BAR_FRAME_RELEASE_STA_SHIFT;
+    *baid = (r.ba_info & IWX_BAR_FRAME_RELEASE_BAID_MASK) >> IWX_BAR_FRAME_RELEASE_BAID_SHIFT;
+    *nssn = (uint16_t)(r.ba_info & IWX_BAR_FRAME_RELEASE_NSSN_MASK);
+    return true;
+}
+
+void iwx_build_bar(uint8_t *frame, const uint8_t own[6], const uint8_t bssid[6], unsigned tid, uint16_t ssn)
+{
+    // Control, subtype 8; the station's address, then the access point's; BAR Control of a compressed bitmap and the
+    // TID; the Starting Sequence Control, its fragment number 0.
+    memset(frame, 0, IWX_BAR_LENGTH);
+    frame[0] = 0x84;
+    memcpy(frame + 4, own, 6);
+    memcpy(frame + 10, bssid, 6);
+    frame[16] = 0x04;
+    frame[17] = (uint8_t)((tid & 0x0F) << 4);
+    frame[18] = (uint8_t)(ssn << 4);
+    frame[19] = (uint8_t)((ssn & 0x0FFF) >> 4);
+}
+
 int iwx_monitor_action(const void *payload, size_t length, unsigned mhz, unsigned width, uint32_t *type)
 {
     struct iwx_datapath_monitor_notif n;
