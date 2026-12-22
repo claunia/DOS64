@@ -122,3 +122,48 @@ TEST(MachineMusic, TimerTickAfterPlay)
     h.seconds = 43200.007;
     EXPECT_EQ(run_program("PLAY \"MB T255 L64 CDE\"\nPRINT PLAY(0)\n", {}, &h), " 3\n");
 }
+
+static bool break_after_play(void *ctx, uint32_t stmt)
+{
+    (void)ctx;
+    return stmt == 1;
+}
+
+/** Number of notes that sounded. */
+static int notes_sounded(const TestHost &h)
+{
+    int notes = 0;
+    for(auto &t : h.tones)
+        if(t.first) notes++;
+    return notes;
+}
+
+/*
+ * Ctrl+Break during a foreground PLAY does not cut it short: the program stops after it, and QBasic 1.1 played its
+ * last note, which still waited in the queue then, while its editor showed the program stopped (7 of 7 half notes
+ * heard, the break taken at the second and at the sixth). Background music is the program's to go on with.
+ */
+TEST(MachineMusic, ForegroundMusicPlaysOutAtABreak)
+{
+    for(bool background : {false, true})
+    {
+        TestHost     h;
+        rbi_host     host = h.host();
+        rbf_program *p    = rbf_program_new();
+        std::string  text = std::string("PLAY \"") + (background ? "MB " : "") + "T60 L2 CDEFGAB\"\nPRINT \"after\"\n";
+        rbf_program_load(p, text.data(), text.size());
+        rbir_program *ir = nullptr;
+        rbc_error     err;
+        ASSERT_TRUE(rbc_check(p, &ir, &err));
+        rbi_machine *m = rbi_new(ir, &host, 0);
+        rbi_set_hook(m, break_after_play, nullptr);
+        EXPECT_EQ(rbi_run(m, 0), RBI_BREAK);
+        int before = notes_sounded(h);
+        EXPECT_LT(before, 7);
+        rbi_music_play_out(m);
+        EXPECT_EQ(notes_sounded(h), background ? before : 7);
+        rbi_free(m);
+        rbir_program_free(ir);
+        rbf_program_free(p);
+    }
+}

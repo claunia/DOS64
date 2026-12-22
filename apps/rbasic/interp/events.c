@@ -713,6 +713,11 @@ int rbi_sleep(rbi_machine *m, bool has_seconds, long seconds)
     }
 }
 
+void rbi_music_play_out(rbi_machine *m)
+{
+    if(!m->snd.background && rbi_music_on(m)) rbi_music_finish(m);
+}
+
 void rbi_music_finish(rbi_machine *m)
 {
     const rbs_keyboard *k = &m->host.screen.keyboard;

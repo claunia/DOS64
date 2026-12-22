@@ -300,7 +300,11 @@ static void run_machine(ide *e, rbe_run_mode mode)
             break;
         }
         default:
-            // STOP, Ctrl+Break, or the hook's break: the editor at the statement, which Continue runs.
+            // STOP, Ctrl+Break, or the hook's break: the editor at the statement, which Continue runs. The notes PLAY
+            // or SOUND left in the queue sound to their end first, as QBasic plays them on (the break taken, so that
+            // the waits wait).
+            rbd_break(&e->host);
+            rbi_music_play_out(e->machine);
             rbd_end(&e->host);
             keep_output(e, console);
             e->resumable = true;

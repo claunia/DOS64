@@ -7580,6 +7580,16 @@ Enter it gave before: the line editor returns `RBS_BREAK` at it or at Ctrl+C, an
 `INPUT`'s statement (as Continue runs it again) or at the next one; `INKEY$`, `INPUT$`, the `ON KEY` traps and `KYBD:`
 never see it. A compiled program ends there, as Ctrl+Break ends it anywhere.
 
+**Ctrl+Break during PLAY and SOUND** (measured on QBasic 1.1, in the IDE and with `/RUN` alike, the break early and
+late, QEMU's speaker recorded). Ctrl+Break does not cut a foreground `PLAY` short: the program stops at the statement
+after it, once it has queued its last note, as RBASIC already did; Ctrl+C is a key there, and the program runs on. The
+notes still sounding and waiting then are heard to their end while the editor shows the stopped program: 7 of
+`PLAY "T60 L2 CDEFGAB"`'s 7 half notes, and both tones of `SOUND 440, 36: SOUND 660, 36` (4.1 s) broken at 0.5 s.
+RBASIC silenced the speaker as the editor came back, cutting the last note: `rbi_music_play_out()` now plays the
+foreground music's queue out first (a note or two). Background music (MB), which QBasic plays on under its editor,
+is left for the program, which plays it on when it continues. One measurement is not followed: four `SOUND`s of 2.9 s
+broken during the fourth's wait sounded three tones, the fourth never, as if the `SOUND` that waited was dropped.
+
 ### D331: RBASIC's compiler: its own x86-64 code on the interpreter's runtime, and RBRT.OVL with the program added
 
 2026-12-22. D319's compiler is `apps/rbasic/comp/` (`comp.h`, prefix `rbx_`) and RBASIC's runtime, `RBRT.OVL`, is

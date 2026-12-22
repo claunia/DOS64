@@ -134,6 +134,12 @@ extern "C"
      * callbacks while a statement waits; a callback that is reading a line should then give Enter to end it.
      */
     void rbi_break(rbi_machine *m);
+    /**
+     * A stopped program's music, when it is foreground music (MF), plays to its end, as QBasic 1.1 plays it on while
+     * its editor shows the program stopped: what sounds and what waits, at most the last notes of a PLAY or SOUND that
+     * Ctrl+Break did not cut short. Background music (MB) is left to the program, which plays it on when it goes on.
+     */
+    void rbi_music_play_out(rbi_machine *m);
 
     /**
      * Set Next Statement: the stopped machine goes on at statement @p stmt, without calling the hook for it. False
