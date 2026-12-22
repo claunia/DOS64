@@ -1,0 +1,19 @@
+h 11  100
+ 5
+in s
+h 11  0
+after in s
+in t
+h 11  7
+f=h 11  0
+in f
+ 0
+h 11  100
+then
+next
+h 11  100
+then2
+next2
+h 11  100
+block then
+end 0  100

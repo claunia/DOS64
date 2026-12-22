@@ -1,0 +1,4 @@
+a
+in h
+ERROR: Division by zero
+AT: y = 1 / 0

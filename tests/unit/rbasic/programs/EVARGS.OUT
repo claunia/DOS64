@@ -1,0 +1,12 @@
+timer0 err 5
+timer86400timer86401 err 5
+key0key26 err 5
+key31key32 err 5
+play0 err 5
+play32play33 err 5
+com1com3 err 5
+strig0strig1 err 5
+strig8 err 5
+penkey0offtimerneg err 5
+keyneg err 5
+ok

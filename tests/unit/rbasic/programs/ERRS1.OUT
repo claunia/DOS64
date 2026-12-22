@@ -1,0 +1,11 @@
+start
+err 11 erl 20
+same line
+after 0  20
+err 57 erl 30
+e57
+err 5 erl 30
+at 40 0  30
+err 200 erl 40
+err 6 erl 40
+done 0  40

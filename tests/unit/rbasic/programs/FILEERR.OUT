@@ -1,0 +1,11 @@
+open missing err 53
+bad number err 52
+twice err 55
+used err 55
+read output err 62
+eof closed err 52
+past end err 62
+kill missing err 53
+rmdir missing err 76
+field over err 50
+end
