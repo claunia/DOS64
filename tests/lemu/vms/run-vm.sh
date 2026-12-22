@@ -101,6 +101,9 @@
 #               The user running the VM needs to write the device's /dev/bus/usb node: as root, setfacl -m
 #               u:<user>:rw /dev/bus/usb/<bus>/<device>, until it is unplugged; and QEMU needs libusb, which a LEMU
 #               build has after meson configure -Dlibusb=enabled in its build directory (default: none)
+#   KVM         any variant: 1 runs the VM with KVM and the host's CPU (-accel kvm -cpu host), 0 with QEMU's own CPU,
+#               which LEMU's debugging tools step and stop best in; without KVM, programs run about ten times slower
+#               and the VDM's sound has gaps (default: 1 when /dev/kvm can be opened, else 0)
 #
 # The VM is named dos64-<variant>. COM1 is also logged to build/<preset>/lemu/<variant>-serial.log, COM2 goes to
 # <variant>-com2.log for the tests of the COMn devices, and each variant
@@ -143,6 +146,11 @@ args=(
     -serial "${COM2:-file:$state/$variant-com2.log}"
     -device ahci,id=ahci
 )
+
+# KVM when it is there: the host's CPU, at its speed.
+if [ "${KVM:-$([ -r /dev/kvm ] && [ -w /dev/kvm ] && echo 1 || echo 0)}" = 1 ]; then
+    args+=(-accel kvm -cpu host)
+fi
 
 case "$variant" in
     disk)
