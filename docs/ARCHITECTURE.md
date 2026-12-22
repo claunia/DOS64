@@ -8122,6 +8122,66 @@ upload's 7.9 Mbit/s is single frames from the management TID's queue.
 point's ADDBA request logged and accepted with a BAID, the pings without their 100 ms, and the downloads' speed with
 and without `/NOAMPDU`.
 
+**The second run, in a virtual machine (2026-12-22).** The AX210 was then passed through to a KVM virtual machine
+on another computer, with VFIO, which let DOS64 be tried on it as often as needed; its firmware is OVMF's, without
+the ACPI and UEFI tables a laptop's has. Learned from the logs, and, for what the firmware wants, from Linux's iwlwifi
+and mac80211 read as a reference only, none of their code taken:
+
+- **The teardown.** The access point's disassociation made the firmware assert (UMAC `2010303A`, last command
+  REMOVE_STA): the station was removed with its two BAIDs still allocated. OpenBSD's `iwx_run_stop()` ends every
+  session right after the flush, before `iwx_rm_sta()`, and mac80211 tears a station's sessions down before it
+  removes it; `stop_station()` now does so. A second request for a TID's session, which the access point sent a
+  second after the first, asserted too (`2010350B`): the TID's BAID is removed before the new one, as mac80211 stops a
+  session before it starts the one asked for again.
+- **A firmware that fails is started again.** After an assert every command failed until DOS64 started again. As
+  `iwx_nic_error()`'s task does with `iwx_stop()` and `iwx_init()`, and iwlwifi restarts its firmware, the driver
+  resets the device, empties its rings, loads the microcode and platform NVM again, runs the init sequence and gives
+  the country back, at the layer's next call, at most 8 times and never after a critical temperature; the network is
+  lost, and joined again by whoever joined it.
+- **The disassociation 22 seconds after each join.** With the access point's sessions taken, the router disassociated
+  the station, reason 1, 22.7 seconds after every join, with no TX failure, no stall and no Block Ack Request before
+  it, and kept it with `/NOAMPDU`. The station told the access point HE MAC capabilities of all 0, a Trigger Frame
+  MAC Padding Duration of 0 us, which the firmware cannot answer a trigger frame in, and STA_HE_CTXT_CMD did not
+  tell the firmware NIC_NOT_ACK_ENABLED, that the station takes no ack-enabled A-MPDUs, as its capabilities say; iwlwifi
+  gives both. With 16 us and the flag, the sessions held through every run since. (The "TX stall" of frames 10 to 12
+  in the first run's log was the log's limit of the first frames shown, not a stall: those frames had their TX
+  responses, the latency lines counting them.)
+- **2.4 GHz.** The secondary channel was busy again: the frames stopped on 40 MHz, and the way back to 20 MHz
+  modified the PHY context under a station of 40 MHz, which asserted (`20101A28`). As mac80211 narrows a station's
+  bandwidth before its channel, ADD_STA and TLC_MNG_CONFIG of 20 MHz go first, and then the PHY context; the 4-way
+  handshake then ends at 20 MHz.
+- **The country, and 6 GHz.** MCC_UPDATE of "ES", and of "SP", is refused as illegal (status 4, no channel) with every
+  source there is: MCC_API, BIOS, WIFI, ME, both 3G_LTE, DEFAULT and OLD_FW; the firmware keeps the world domain 00,
+  whose 110-channel profile has every 6 GHz channel invalid. iwlwifi never gives the firmware a country of the host's:
+  its device keeps the rules itself (self-managed), and the firmware's country comes from the computer's ACPI or UEFI
+  tables (WRDD, with the source BIOS, and LARI_CONFIG_CHANGE's bitmap of where 6 GHz is allowed, from the DSM
+  function ENABLE_6E) or from the access points the firmware hears in its own scans, which it tells with
+  MCC_CHUB_UPDATE, and the driver then asks for with MCC_UPDATE of that source. IWX.SYS now does the latter, and the
+  layer takes a device's channels again when they change; but the notification never came, the firmware's own scan
+  (OpenBSD's `iwx_umac_scan()`) not being used. Writing the platform's 6 GHz permission into LARI_CONFIG_CHANGE
+  without the computer's tables would give the card a permission its maker did not, so it is not done. In a virtual
+  machine there are no such tables; on bare metal a laptop's would have to be read by DOS64 from ACPI. What is left to
+  open 6 GHz: the firmware's scan, so that it finds Spain from the access points, and, on computers that have them,
+  the ACPI tables.
+
+Measured on the AX210, WPA3 to the router at `172.21.2.1:8103`, 16 MB each way, with the A-MPDUs taken, and declined
+with `/NOAMPDU`, in the last runs:
+
+| Band, width, mode      | Join                  | Pings lost, average   | 16 MB down  | 16 MB up    |
+|------------------------|-----------------------|-----------------------|-------------|-------------|
+| 6 GHz                  | not heard: no channel |                       |             |             |
+| 5 GHz, 80, HW2         | 802.11ax, WPA3        | 0 of 40, 17 and 14 ms | 50.9 Mbit/s | 17.0 Mbit/s |
+| 5 GHz, 80, NA2         | 802.11ax, WPA3        | 0 of 40, 10 and 8 ms  | 23.5 Mbit/s | 10.8 Mbit/s |
+| 2.4 GHz, 40 to 20, HW2 | 802.11ax, WPA3        | 0 of 40, 4 and 3 ms   | 32.6 Mbit/s | 12.2 Mbit/s |
+| 2.4 GHz, 40 to 20, NA2 | 802.11ax, WPA3        | 0 of 40, 8 and 5 ms   | 11.4 Mbit/s | 5.3 Mbit/s  |
+
+A-MPDUs received double the download at 5 GHz and nearly triple it at 2.4 GHz; the uploads, single frames from the
+management TID's queue, gain less. The first run's 100 ms pings are gone, the worst ones now 35 to 150 ms. One
+assert is not explained: 20101A28 at a PHY_CONTEXT modify came twice at 2.4 GHz's way back to 20 MHz, before
+ADD_STA and TLC_MNG_CONFIG went first, and then once more in a `/NOAMPDU` run, at the listener's tuning from
+channel 1 to 2 after leaving the 5 GHz network; the firmware was started again each time and the next join
+worked.
+
 ### D343: Sapphire has a host of its own, SAPPHIRE.EXE, as GEM.EXE; MAXVIEW is its Desktop; `.APP` and `.ACC`
 
 2026-12-22. D251 and the roadmap had Sapphire's components live in MAXVIEW, which hosted them, so that a Sapphire
