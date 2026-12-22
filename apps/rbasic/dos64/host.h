@@ -126,6 +126,9 @@ extern "C"
     void rbd_attach_hw(rbd_host *h, rbhw *hw);
     /** Whether Ctrl+Break was pressed and not yet taken by rbd_break(). */
     bool rbd_breaking(void);
+    /** Whether DOS64 wrote on the screen since the last call, as it writes ^C at Ctrl+Break: rbd_show() shows it all.
+     */
+    bool rbd_screen_written(void);
 
     /** Shows the console's visible page now. */
     void           rbd_show(rbd_host *h);

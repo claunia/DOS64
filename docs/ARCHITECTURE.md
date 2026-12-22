@@ -7262,6 +7262,11 @@ done before the first statement.
 the port is present, or sends its output to a serial port as MODE sets it, before it opens the device (ERDEV in the
 suite on DOS64, whose VM has only LPT1).
 
+**^C on the output screen.** DOS64 writes ^C on standard output before it calls a program's Ctrl-C handler, as DOS
+did; QBasic took Ctrl+Break itself and nothing was written. The console's page, shown only where it changed, kept the
+^C for as long as the program went on, as through a foreground `PLAY`, and the IDE's output screen with it: the handler
+now notes that DOS64 wrote on the screen, and the next showing shows the page whole.
+
 ### D327: RBASIC's hardware: a PC of QBasic's time in memory, and CALL ABSOLUTE run by an 8086 of its own
 
 2026-12-22. `PEEK`, `POKE`, `DEF SEG`, `VARPTR`, `VARSEG`, `SADD`, `BLOAD`, `BSAVE`, `INP`, `OUT`, `WAIT`, `STICK`,

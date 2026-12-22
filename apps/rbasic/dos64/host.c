@@ -26,12 +26,24 @@
 #define BELL_MS 120
 
 static volatile bool break_pressed;
+static volatile bool screen_written;
 
-/** Ctrl+Break and Ctrl+C: noted for the interpreter, which stops at its next statement. */
+/**
+ * Ctrl+Break and Ctrl+C: noted for the interpreter, which stops at its next statement. DOS64 has written ^C on the
+ * screen before it calls the handler, where the console's page shows: the page is shown again whole.
+ */
 static int on_break(void)
 {
-    break_pressed = true;
+    break_pressed  = true;
+    screen_written = true;
     return 1;
+}
+
+bool rbd_screen_written(void)
+{
+    bool was       = screen_written;
+    screen_written = false;
+    return was;
 }
 
 /** A critical error fails the call, which returns its error to the program, as QBasic's handler did. */

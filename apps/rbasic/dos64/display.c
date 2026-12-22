@@ -236,6 +236,12 @@ void rbd_show(rbd_host *h)
 
     h->last_show = dos64_ticks();
 
+    if(rbd_screen_written())
+    {
+        memset(h->shown_cells, 0xFF, sizeof(h->shown_cells));
+        memset(h->shown_cursor, 0xFF, sizeof(h->shown_cursor));
+    }
+
     if((h->shown_mode != c->mode || h->shown_cols != c->cols || h->shown_rows != c->rows || !h->map) && !set_mode(h, c))
         return;
 
