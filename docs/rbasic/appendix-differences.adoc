@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// RBASIC's manual: every deliberate difference from QBasic 1.1, from the decisions D318 to D329 (D334 for the list).
+
+[appendix]
+[[differences]]
+== How RBASIC Differs from QBasic 1.1
+
+RBASIC does what QBasic 1.1 does, as it was measured doing it. This appendix lists where it does not, each time on
+purpose: what RBASIC adds, what DOS64 does otherwise than MS-DOS, and the faults of QBasic it does not copy.
+
+=== What RBASIC Adds
+
+* *Syntax colouring.* The editor colours each part of a line, with colours chosen in the Display dialog box; QBasic
+showed a program in one colour. `/B`, `/NOHI` and the dialog box turn it off.
+* *A compiler.* Make EXE File, in the Run menu, makes a program into a DOS64 executable, which QBasic could not do;
+QuickBASIC could.
+* *`COMMAND$`* gives the program's command line, as in QuickBASIC; in QBasic 1.1 it was `Advanced feature
+unavailable`.
+* *Long file names.* `OPEN`, `KILL`, `NAME`, `FILES` and the other statements of files take DOS64's long names, which
+QBasic refused.
+* *`/EDITOR`* starts EDIT, the DOS64 Editor, a program of its own, where QBasic's `/EDITOR` was QBasic itself as an
+editor.
+
+=== Where DOS64 Differs from MS-DOS
+
+* *The environment* is the program's own and does not fill up: `ENVIRON` gives no `Out of memory`, where QBasic's
+small copy of it filled at once.
+* *Characters* are drawn with the code page's font that DOS64 uses, rather than the VGA's own: the same as QBasic's
+in code page 437.
+* *Memory addresses.* `VARPTR`, `VARSEG` and `SADD` give addresses of QBasic's kind, in its data segment and in
+segments of their own for arrays, and `PEEK` and `POKE` there reach the variables; but they are not the very
+addresses QBasic gave, which depended on QBasic's own tables.
+* *The hardware* is a model of a PC of QBasic's time, kept within RBASIC: `PEEK`, `POKE`, `INP`, `OUT`, `WAIT` and the
+machine code of `CALL ABSOLUTE` reach it, not DOS64's real memory and ports. `CALL ABSOLUTE` runs 8086 and 80186
+code, and the interrupts of the video BIOS, the keyboard, the clock, DOS's console and the mouse driver; it gives
+`Advanced feature unavailable` for the instructions of the 80386 and of the 8087, for other interrupts, and for a
+routine that tries to end the program.
+* *Joysticks.* Without a joystick, `STICK` and `STRIG` give 0. QBasic gave whatever its machine's BIOS left behind.
+* *User-defined keys.* `KEY 15` to `25` compare a key's scan code and kbd:[Shift], kbd:[Ctrl] and kbd:[Alt], but not
+the state of the lock keys, nor whether the key is one of the extended keyboard's; and `ON KEY(11)` to `14` trap the
+grey arrow keys as well as the keypad's.
+* *Files* that a program opens are not open in the programs `SHELL` runs.
+
+=== QBasic's Faults Not Copied
+
+* `-32768 \ -1`, of `INTEGER`s, stopped QBasic with a processor fault; RBASIC gives `Overflow`, and `-32768 MOD -1`
+is 0.
+* `PRINT USING` of a number far too wide for its field gave QBasic a wrong exponent: `PRINT USING "##"; 1234567.5`
+printed `% 1D+05`. RBASIC prints `% 1D+06`.
+* `PRINT USING` of an infinity or a NaN, which only `CVS` and `CVD` make, printed garbled digits in QBasic; RBASIC
+prints `1.#INF` and its kin, as QBasic's `PRINT` did.
+* QBasic played some notes a tick shorter than their length, and notes shorter than about 20 milliseconds up to a fifth
+shorter. RBASIC gives every note its length on QBasic's music clock.
+
+=== Arithmetic
+
+QBasic computed in the 8087's registers, with 64 bits of precision, and RBASIC computes in IEEE 754's double precision,
+with 53. A `SINGLE` behaves as in QBasic, computed wide within an expression and rounded where QBasic rounded it, but
+the last digit of a long `DOUBLE` calculation may differ by one unit.

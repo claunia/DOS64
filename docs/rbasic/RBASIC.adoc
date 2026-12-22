@@ -85,3 +85,5 @@ include::compiling.adoc[]
 include::reference.adoc[]
 
 include::appendix-messages.adoc[]
+
+include::appendix-differences.adoc[]
