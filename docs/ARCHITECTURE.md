@@ -6884,3 +6884,62 @@ and `ERROR n` for every n read from QBasic's screen.
   memory. Functions read their arguments through descriptors after they allocate, so a collection in between cannot
   leave them pointing at moved bytes. A string holds at most 32,767 bytes; a string or a space too large is Out of
   string space, as QBasic says when its space, much smaller than DOS64's, fills.
+
+### D324: RBASIC's console: QBasic's screen of text, its keyboard and its clock, measured and kept in memory
+
+2026-12-22. RBASIC's console (`apps/rbasic/screen/`, `text.h`) is what `PRINT`, `INPUT`, `LOCATE`, `COLOR`, `CLS`,
+`WIDTH`, `VIEW PRINT`, `KEY`, `SCREEN`, `DATE$`, `TIME$`, `TIMER` and `SLEEP` work on (D319's runtime). In `SCREEN` 0 it
+keeps the text pages as a VGA does, a character and an attribute a cell in a model of the 32 KB at B800h, so that the
+hardware model can give them to `PEEK`; in the graphics modes it draws characters into the graphics part's surfaces
+(D322) with the font it is given, and reads them back from there. DOS64's keyboard, clock and beep come through
+callbacks, and whoever shows the console (the IDE's output screen, a compiled program's runtime) reads the visible
+page and the cursor; nothing in the part calls DOS64. The interpreter formats `PRINT`'s items (numbers with the
+runtime's text) and hands them over one by one, with the commas, `TAB` and `SPC`, so that the console places them.
+
+Every rule was measured on QBasic 1.1 in MS-DOS 6.22, with programs that printed scenes and read every cell back with
+`SCREEN(row, col)` and `SCREEN(row, col, 1)`, or every pixel of a cell with `POINT`; the programs are in
+`tests/unit/rbasic/qbasic/SCREEN*.BAS`, and the unit tests play the same scenes and compare the screens. What they
+found:
+
+- **The cursor after the last column.** A character in the last column leaves the cursor past it; what is written
+  next starts the next line first. So a line that fills the width and ends its `PRINT` takes one line, not two, and
+  one at the bottom of the view scrolls only when something follows; `CSRLIN` and `POS` show such a cursor where the
+  next line will start. A carriage return printed as `CHR$(13)` is written, so it starts a line of its own.
+- **Placing items.** An item that does not fit in what is left of the line starts the next one, unless the cursor is
+  in the first column; a number's text counts its spaces. A comma goes to the next zone of 14 columns if a whole zone
+  is left (the last at column 57 in 80 columns, 15 in 40), and to the next line otherwise. `TAB(n)` takes n from 1 to
+  the width, n beyond it modulo the width, and goes to the next line when n is left of the cursor; `SPC(n)` writes n
+  modulo the width spaces. Both write spaces, in the current colour; a `PRINT` that ends with one of them keeps its
+  line.
+- **Control characters** in `PRINT`: 7 beeps, 9 writes spaces to the column after the next multiple of 8, 10 and 13
+  start a line, 11 goes to the view's first row, 12 clears the view as `CLS` does, 28 to 31 move the cursor within the
+  view (right and left continue on the next and previous rows); the others, and 0, are written as characters, 0 kept
+  in the text memory and read as a space.
+- **The view.** A program starts with `VIEW PRINT 1 TO` the last row but one, and `VIEW PRINT` alone takes every row;
+  `WIDTH` and a change of mode set the first again. A line feed on the view's last row, or below it, scrolls the view
+  and blanks its last row in the current colour (colour 0 in the graphics modes). `LOCATE` takes the view's rows, and
+  the last row too while the function keys' line is off.
+- **`CLS`**: 0 clears the screen, 2 the view, 1 the graphics viewport (nothing in `SCREEN` 0); `CLS` alone clears the
+  view and draws the function keys' line again, or blanks its row, and in a graphics mode clears the viewport if
+  `VIEW` set one (the text cursor left alone) or the whole screen. Each puts the cursor at the view's top.
+- **`WIDTH`** takes 40 or 80 columns and 25, 43 or 50 rows in `SCREEN` 0; a new size clears the screen. In a graphics
+  mode it changes its rows (43 in 9 and 10, 60 in 11 and 12), or goes to the mode of the other width (1 and 2, 7 and
+  8, 9 to 7), or to `SCREEN` 0 when only text has the size, as QBasic does; `SCREEN 10` takes `WIDTH 40` as 80. A new
+  mode keeps the rows of the one before when it has them, and `SCREEN` 0 the columns, after `COLOR 7, 0`.
+- **`COLOR`** in `SCREEN` 0 takes a foreground of 0 to 31 (16 and more blink), a background and a border of 0 to 15
+  (the background's attribute bits are 3), and not nothing at all. **Pages**: 8 in 25 rows, 4 in 43 and 50, each
+  with its own cursor.
+- **The function keys' line**: QBasic gives the keys no texts. The line shows ten keys in 80 columns, five in 40,
+  eight columns each: the number, as much of the text as fits in the 7 columns less the number's, and a space; in
+  `SCREEN` 0 the text is black on grey when `COLOR`'s background is 0, grey on black otherwise, its control characters
+  as symbols. It is drawn on the last row and nothing protects it: what is printed there overwrites it, and a view
+  that has the row scrolls it. `KEY LIST` prints F1 to F12, a carriage return as a space. `KEY 15` to 26 take the two
+  bytes of a key for `ON KEY`, `KEY 30` and 31 are F11 and F12.
+- **Text in the graphics modes**: a character fills its cell, its glyph in the foreground colour and the rest in
+  colour 0; the function keys' line is all in the foreground colour. `SCREEN(row, col)` finds the character whose
+  glyph has the cell's lit pixels, a space when none has, and gives the colour of its last lit pixel as the attribute
+  (`SCREEN` 10 shows its colours 1, 2 and 3 as 3, 12 and 15).
+
+Two things were not copied: QBasic in the measuring machine took each grey cursor key twice, which an emulated
+keyboard may cause and DOS64's keyboard will not; and the VGA's font, which the console takes from whoever shows it
+(DOS64's code page fonts), so that the tests check where and in what colours a glyph goes with a font of their own.
