@@ -66,7 +66,7 @@ extern "C"
         ACCESS_SHOWN_OTHER,  ///< A sound of another program's, half a second or longer: the note alone.
     } access_shown;
 
-    /** The aids' settings; access_defaults() gives AccessDOS's. */
+    /** The aids' settings; access_defaults() gives AccessDOS's, with every aid off. */
     typedef struct
     {
         bool     sticky;                 ///< StickyKeys is on.

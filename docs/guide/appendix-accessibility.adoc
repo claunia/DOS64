@@ -213,7 +213,8 @@ understanding each other, the device can send three NUL characters in a row, whi
 
 === Seeing Sounds with ShowSounds
 
-indexterm:[ShowSounds] ShowSounds shows the sounds you might not hear. In the ShowSounds dialog you choose one of:
+indexterm:[ShowSounds] ShowSounds shows the sounds you might not hear. It is off until you turn it on: in the
+ShowSounds dialog you choose one of:
 
 Visual note on:: A note in the top left corner of the screen for each sound, for as long as the sound lasts and at
 least a second. Beside the note, an arrow pointing up shows that an aid went on, one pointing down that an aid went

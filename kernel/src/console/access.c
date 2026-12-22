@@ -87,7 +87,7 @@ void access_defaults(access_settings *settings)
                                   .mouse_sound           = true,
                                   .mouse_speed           = 80,
                                   .mouse_ramp            = 1000,
-                                  .show_note             = true,
+                                  .show_note             = false,
                                   .show_flash            = false,
                                   .serial                = false,
                                   .serial_port           = 1,

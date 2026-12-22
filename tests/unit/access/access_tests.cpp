@@ -154,7 +154,7 @@ TEST(Access, Defaults)
     EXPECT_TRUE(s.mouse_sound);
     EXPECT_EQ(s.mouse_speed, 80u);
     EXPECT_EQ(s.mouse_ramp, 1000u);
-    EXPECT_TRUE(s.show_note);
+    EXPECT_FALSE(s.show_note);
     EXPECT_FALSE(s.show_flash);
     EXPECT_FALSE(s.serial);
     EXPECT_EQ(s.serial_port, 1);

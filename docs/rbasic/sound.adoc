@@ -24,9 +24,9 @@
 A QBasic program's sound is the PC's speaker: tones of one frequency at a time. RBASIC plays them through DOS64's
 sound, on the speaker or on the sound card, at the frequencies and lengths QBasic gave them.
 
-DOS64's ShowSounds, one of its access aids, shows a sound of half a second or longer as a note in the top left corner
-of the screen, in black on grey, for as long as it sounds: a long tone of `SOUND` or a slow tune of `PLAY` show it on
-the program's screen. ACCESS sets how ShowSounds shows sounds.
+DOS64's ShowSounds, one of its access aids, is off until ACCESS turns it on. Then it shows a sound of half a second or
+longer as a note in the top left corner of the screen, in black on grey, for as long as it sounds: a long tone of
+`SOUND` or a slow tune of `PLAY` show it on the program's screen.
 
 === BEEP and SOUND
 

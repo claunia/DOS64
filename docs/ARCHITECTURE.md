@@ -4181,10 +4181,10 @@ a program's beep (`DOS64_SYS_AUDIO_BEEP` and the console's bell) only from half 
 longer sounds of other programs: once it has sounded that long, judged by the time it sounds, not the time it was asked
 for, and until it ends or a silence stops it (a program may ask for a long tone and stop it, as RBASIC's music does,
 whose notes showed the symbol for the whole time asked). The symbol is a third overlay of the text screen, after the two
-programs' (D060), which only the kernel sets; the screen changes in deferred work, as the sounds come in interrupts. Its
-settings are AccessDOS's defaults, the note on and the flash off. Text modes show it, the VDM's included, as they share
-the console's cells; graphics modes, DOS64's and the VDM's, do not yet, nor the VDM's emulated speaker, as AccessDOS
-could not show its note over every program either.
+programs' (D060), which only the kernel sets; the screen changes in deferred work, as the sounds come in interrupts. The
+note and the flash are both off until ACCESS turns one on: AccessDOS had the note on, but none of DOS64's aids is on by
+default. Text modes show it, the VDM's included, as they share the console's cells; graphics modes, DOS64's and the
+VDM's, do not yet, nor the VDM's emulated speaker, as AccessDOS could not show its note over every program either.
 
 SerialKeys (`console/serialkeys.c`) reads a COM port the kernel takes from programs with `serial_listen()`, byte by
 byte in the port's interrupt, with whether each came with an error, at the settings' port and speed (COM1 and 300 baud
@@ -7593,8 +7593,9 @@ broken during the fourth's wait sounded three tones, the fourth never, as if the
 **The block in the top left corner** that a program run from the IDE showed while it played is ShowSounds's note (D237),
 character 0Eh in black on grey, the kernel's overlay over a beep of half a second or longer (read from the kernel's
 cells as drawn: 700Eh at row 0, column 0, while the cells held the program's text and the mouse's pointer was hidden).
-It is the access aid at work, and stays. The mouse's pointer is not on the output screen: the IDE hides it there, as
-QBasic 1.1 does (measured with CuteMouse, moving the mouse while a program ran).
+It is the access aid at work, which now shows only once ACCESS turns it on (D237). The mouse's pointer is not on the
+output screen: the IDE hides it there, as QBasic 1.1 does (measured with CuteMouse, moving the mouse while a program
+ran).
 
 ### D331: RBASIC's compiler: its own x86-64 code on the interpreter's runtime, and RBRT.OVL with the program added
 
