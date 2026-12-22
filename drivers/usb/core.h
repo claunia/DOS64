@@ -234,6 +234,9 @@ bool usb_hub_probe(usb_device *device, const usb_interface *interface);
 bool usb_hid_probe(usb_device *device, const usb_interface *interface);
 bool usb_storage_probe(usb_device *device, const usb_interface *interface);
 
+/** Joysticks and gamepads (D349): a HID interface whose report descriptor has one. */
+bool usb_hid_joystick_probe(usb_device *device, const usb_interface *interface, const usb_endpoint *in);
+
 /** Offers interface @p index of @p device to the loadable drivers, or keeps it for one that comes later (D138). */
 bool usb_loadable_probe(usb_device *device, unsigned index, const usb_interface *interface);
 
