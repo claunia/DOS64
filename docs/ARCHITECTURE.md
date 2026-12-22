@@ -6741,3 +6741,40 @@ Microsoft's binary format with `/MBF`, for `MKS$`, `CVS` and their kin), roundin
 prints; `RND` and `RANDOMIZE` give QBasic's sequence. Strings have descriptors and are moved by a collector the
 runtime owns, so that `FRE`, `SADD` and `VARPTR` answer in QBasic's terms; their limits are QBasic's (32,767 bytes a
 string) so that programs that test them behave the same.
+
+### D322: RBASIC's graphics: QBasic's screens as surfaces of attributes, drawn as QBasic 1.1 draws them
+
+2026-12-22. RBASIC's graphics (`apps/rbasic/graphics/`, `gfx.h`) keep each screen as QBasic sets it up on a VGA, in
+memory: its pages, each a surface of one byte a pixel holding the pixel's attribute, what `POINT` returns (D021), and
+the state `SCREEN`, `COLOR`, `PALETTE`, `VIEW`, `WINDOW` and `DRAW` leave, with the graphics cursor. What an attribute
+looks like is the palette's: `rbg_rgb()` turns it into a colour as the mode's `PALETTE` takes them (the CGA's 16 in
+`SCREEN` 1, 2, 7 and 8, the EGA's 64 in 9, the monochrome levels and blinking of 10, the VGA's 262,144 in 11 to 13).
+Whatever shows the visible page, the IDE's output screen or a compiled program's runtime, copies its bytes and looks
+their colours up; nothing in the part calls DOS64.
+
+Every rule was measured on QBasic 1.1 in MS-DOS 6.22, with programs that drew scenes, read them back with `POINT`,
+and read the VGA's registers; the programs are in `tests/unit/rbasic/qbasic/`, and the unit tests draw the same
+scenes and compare hashes of what QBasic drew. What they found:
+
+- **Modes.** Pages as on a VGA with 256 KB: 8 in `SCREEN` 7, 4 in 8, 2 in 9 and 10, 1 in the others; a visual page
+  follows the active one when only that is given. `SCREEN` with the mode already set changes only the pages; another
+  mode clears its pages and resets the palette, `COLOR`, `VIEW`, `WINDOW` and `DRAW`, and puts the graphics cursor in
+  the middle. Colours beyond a mode's are taken: `SCREEN` 13 keeps the low byte, the others take their highest.
+- **Coordinates.** `WINDOW` maps onto the `VIEW`, or onto the whole screen under `VIEW SCREEN`, by factors kept as
+  doubles and products in extended precision, rounded half to even as `CINT` does. `DRAW`'s absolute `M` is in the
+  screen's pixels even in a `VIEW`. `POINT(2)` and `POINT(3)` keep the last `WINDOW` coordinates, which `DRAW` leaves.
+- **Lines** are drawn from the left end, their minor coordinate the slope times the major one plus three quarters,
+  truncated, after being cut to the viewport where they cross its edges; a style starts afresh with each statement
+  and goes round a box's sides in a fixed order.
+- **Circles** are midpoint circles of the radius rounded, their other axis scaled by the aspect in 256ths; an arc's
+  ends are the octant points whose minor coordinate is the radius times the angle's sine or cosine, the two points
+  nearest a diagonal counting as one.
+- **`PAINT`** paints a row's run between borders, then the runs next to it; a run it leaves unchanged stops it, which
+  is why a tile stops on a background that looks like one of its rows, and what `PAINT`'s background is for.
+- **`DRAW`** turns moves by `A` or `TA` in a space where a pixel's height counts as the aspect makes it, and keeps the
+  fraction of the position; its colour is the last one drawn with, which `COLOR` does not change.
+- **`GET` and `PUT`** use QBasic's arrays: the width (in bits where pixels are packed, in pixels where they are in
+  planes) and the height, then the rows, a run of bytes for each plane in `SCREEN` 7 to 10 and 12.
+
+Errors are QBasic's numbers, returned by each function (5, Illegal function call; 6, Overflow; 7, Out of memory),
+until they become the common ones of `common/errors.h`.
