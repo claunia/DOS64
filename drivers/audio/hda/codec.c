@@ -114,8 +114,12 @@ static unsigned find_dac(hda_codec *c, uint8_t nid, uint8_t *path, unsigned dept
 
     if(w->type != HDA_WIDGET_PIN && w->type != HDA_WIDGET_MIXER && w->type != HDA_WIDGET_SELECTOR) return 0;
 
+    // Only the first widget is a pin: a mixer's connection to another pin takes that pin's input, which is no way to
+    // a DAC, as in the analog loopback mixers of Realtek's codecs, whose inputs are the jacks.
     for(unsigned i = 0; i < w->count; i++)
     {
+        if(c->widgets[w->connections[i]].type == HDA_WIDGET_PIN) continue;
+
         unsigned n = find_dac(c, w->connections[i], path + 1, depth - 1, want);
 
         if(n) return n + 1;

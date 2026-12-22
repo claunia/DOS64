@@ -354,6 +354,13 @@ TEST(HdaCodec, Alcs1200aPlaysFromTheFirstDacToTheLineOutsAndHeadphones)
     EXPECT_EQ(fake.amp(0x1B, true), 0x00);
     EXPECT_EQ(fake.get(fake.eapd, 0x1B), 0x02);
     EXPECT_EQ(fake.get(fake.pin_control, 0x1B) & 0xC0, 0xC0);
+
+    // The surround and centre outputs have mixers of other DACs only, and the analog loopback mixer
+    // 0x0B, whose inputs are the jacks, is no way to DAC 0x02 through the microphone 0x18: they are left alone.
+    EXPECT_EQ(fake.get(fake.pin_control, 0x15), -1);
+    EXPECT_EQ(fake.get(fake.pin_control, 0x16), -1);
+    EXPECT_EQ(fake.amp(0x0B, false, 0), -1);
+    EXPECT_EQ(fake.amp(0x0D, false, 1), -1);
 }
 
 TEST(HdaCodec, Alcs1200aRecordsFromTheRearMicrophone)
@@ -369,7 +376,7 @@ TEST(HdaCodec, Alcs1200aRecordsFromTheRearMicrophone)
     EXPECT_EQ(c.input, (unsigned)HDA_INPUT_MIC);
     EXPECT_EQ(fake.amp(0x23, false, 0), 0x00);
     EXPECT_EQ(fake.amp(0x08, false, 0), 0x17);
-    EXPECT_EQ(fake.get(fake.pin_control, 0x18) & 0x20, 0x20);
+    EXPECT_EQ(fake.get(fake.pin_control, 0x18) & 0x60, 0x20);
 }
 
 TEST(HdaCodec, Alcs1200aVolumesScaleTheAmplifiersSteps)
