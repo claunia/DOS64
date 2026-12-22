@@ -25,7 +25,8 @@
  * attribute each as at B800h, in DOS64's text mode of the console's columns and rows, blinking on, the cursor where
  * and as LOCATE put it; in the graphics modes, the attributes, a byte a pixel (D021), in DOS64's mode of the same
  * resolution, whose palette registers are made to name the DAC's first entries and the DAC to hold rbg_rgb()'s
- * colours. SCREEN 10's blinking colours change phase twice a second.
+ * colours. SCREEN 10's blinking colours change phase twice a second. SCREEN 0's attributes take their colours in the
+ * same way, so that PALETTE changes them.
  */
 
 #include "dos64/host.h"
@@ -61,6 +62,34 @@ static unsigned dos64_mode(int screen)
     }
 }
 
+/** Makes the 16 palette registers name the DAC's first entries, which then take rbg_rgb()'s colours. */
+static void name_dac_entries(rbd_host *h)
+{
+    uint8_t registers[17];
+
+    for(int i = 0; i < 16; i++) registers[i] = (uint8_t)i;
+
+    registers[16] = 0;
+    dos64_video_set_palette(registers);
+    memset(h->rgb, 0xFF, sizeof(h->rgb));
+}
+
+/** Gives the DAC's first entries the colours of the screen's attributes that changed since they were last given. */
+static void give_colours(rbd_host *h, const rbg_screen *g, int attributes, bool blink)
+{
+    for(int i = 0; i < attributes; i++)
+    {
+        uint32_t rgb = rbg_rgb(g, i, blink);
+
+        if(rgb == h->rgb[i]) continue;
+
+        dos64_rgb colour = {(uint8_t)(rgb >> 16), (uint8_t)(rgb >> 8), (uint8_t)rgb};
+
+        dos64_video_set_dac((unsigned)i, 1, &colour);
+        h->rgb[i] = rgb;
+    }
+}
+
 /** Sets DOS64's mode for what the console shows, and maps its screen. */
 static bool set_mode(rbd_host *h, const rbs_console *c)
 {
@@ -76,6 +105,7 @@ static bool set_mode(rbd_host *h, const rbs_console *c)
         if(c->rows != 25) dos64_video_text_rows((unsigned)c->rows);
 
         dos64_video_blink(1);
+        name_dac_entries(h);
     }
     else
     {
@@ -83,16 +113,10 @@ static bool set_mode(rbd_host *h, const rbs_console *c)
 
         // Each attribute takes the DAC's entry of its number, which the palette gives its colour.
         if(c->gfx->mode->attributes < 256)
-        {
-            uint8_t registers[17];
+            name_dac_entries(h);
+        else
+            memset(h->rgb, 0xFF, sizeof(h->rgb));
 
-            for(int i = 0; i < 16; i++) registers[i] = (uint8_t)i;
-
-            registers[16] = 0;
-            dos64_video_set_palette(registers);
-        }
-
-        memset(h->rgb, 0xFF, sizeof(h->rgb));
         h->graphics_used = true;
     }
 
@@ -146,6 +170,9 @@ static void show_text(rbd_host *h, const rbs_console *c)
 
     if(col > c->cols) col = c->cols;
 
+    // SCREEN 0's 16 attributes take PALETTE's colours.
+    give_colours(h, c->gfx, 16, false);
+
     cursor_shape(c, &first, &last);
     dos64_video_set_cursor((unsigned)(row - 1), (unsigned)(col - 1), 0);
     dos64_video_cursor_shape(first, last, !visible);
@@ -157,17 +184,7 @@ static void show_graphics(rbd_host *h, const rbs_console *c)
     const rbg_mode   *m     = g->mode;
     bool              blink = m->colors == RBG_COLORS_MONO && dos64_ticks() / BLINK_MS % 2;
 
-    for(int i = 0; i < m->attributes; i++)
-    {
-        uint32_t rgb = rbg_rgb(g, i, blink);
-
-        if(rgb == h->rgb[i]) continue;
-
-        dos64_rgb colour = {(uint8_t)(rgb >> 16), (uint8_t)(rgb >> 8), (uint8_t)rgb};
-
-        dos64_video_set_dac((unsigned)i, 1, &colour);
-        h->rgb[i] = rgb;
-    }
+    give_colours(h, g, m->attributes, blink);
 
     const uint8_t *page = g->page[g->visual_page];
 
@@ -248,6 +265,7 @@ void rbd_attach(rbd_host *h, rbs_console *c)
     h->shown_cols = c->cols;
     h->shown_rows = c->rows;
     dos64_video_blink(1);
+    name_dac_entries(h);
 }
 
 void rbd_end(rbd_host *h)
