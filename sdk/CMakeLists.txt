@@ -449,9 +449,17 @@ endfunction()
 
 # NASM for the host (D265), which assembles programs written in assembly for DOS64 as the SDK's clang compiles C: NASM's
 # own build, configured out of third_party/nasm's tree, without DOS64's patches, which are for NASM on DOS64. NASM's
-# Makefile runs autogen.sh again when configure is older than configure.ac, which a fresh checkout leaves to chance, its
-# files dated in the order git wrote them: the files autoconf made are dated now first, their contents unchanged.
+# Makefile runs autogen.sh again when configure is older than configure.ac, and its Perl scripts again when a table is
+# older than the .dat file it was made from, which a fresh checkout leaves to chance, its files dated in the order git
+# wrote them; the scripts then fail in a build out of the tree. So the files autoconf and the scripts made, all in the
+# release, are dated now first, in the order they are made from each other, their contents unchanged.
 set(host_nasm "${DOS64_SDK_DIR}/host-nasm/nasm")
+set(host_nasm_generated
+    x86/insns.xda x86/iflag.c x86/iflaggen.h x86/insnsb.c x86/insnsa.c x86/insnsd.c x86/insnsi.h x86/insnsn.c
+    x86/regs.c x86/regflags.c x86/regdis.c x86/regdis.h x86/regvals.c x86/regs.h version.h version.mac version.sed
+    version.mak asm/pptok.h asm/pptok.c asm/pptok.ph asm/directiv.h asm/directbl.c asm/warnings_c.h include/warnings.h
+    macros/macros.c asm/tokhash.c asm/tokens.h)
+list(TRANSFORM host_nasm_generated PREPEND "${PROJECT_SOURCE_DIR}/third_party/nasm/")
 
 ExternalProject_Add(sdk-host-nasm
     SOURCE_DIR "${PROJECT_SOURCE_DIR}/third_party/nasm"
@@ -459,6 +467,7 @@ ExternalProject_Add(sdk-host-nasm
     DOWNLOAD_COMMAND ""
     CONFIGURE_COMMAND "${CMAKE_COMMAND}" -E touch_nocreate <SOURCE_DIR>/configure <SOURCE_DIR>/config/config.h.in
                       <SOURCE_DIR>/Makefile.in <SOURCE_DIR>/doc/Makefile.in
+              COMMAND "${CMAKE_COMMAND}" -E touch_nocreate ${host_nasm_generated}
               # The rule that makes macros/macros.c again names version.mac bare, in the build directory.
               COMMAND "${CMAKE_COMMAND}" -E copy_if_different <SOURCE_DIR>/version.mac <BINARY_DIR>/version.mac
               COMMAND <SOURCE_DIR>/configure
