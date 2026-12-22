@@ -169,6 +169,8 @@ Each milestone has a directory in `tests/lemu/`, such as `tests/lemu/m1-boot/`, 
 | M27       | `tests/lemu/m27-usb/uas.sh`: USB Attached SCSI disks on USB 3 (xHCI, with streams) and USB 2 (EHCI,
 |           | without), each with a FAT and an exFAT unit, read, written, compared with FC and checked with CHKDSK
 |           | beside a Bulk-Only disk; the USB 3 disk unplugged and plugged in again through QEMU's monitor
+|           | `tests/lemu/m27-usb/joystick.sh`: JOYSTICK, the joystick calls and the VDM's game port (port 201h, INT 15h
+|           | AH=84h) without a joystick, and with a USB gamepad of the host's passed through (`JOY_USB`)
 
 ### Debugging with LEMU
 
