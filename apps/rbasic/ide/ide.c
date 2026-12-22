@@ -274,7 +274,8 @@ static void draw_text(ide *e, ide_window *w, bool active)
                 else if(colour)
                     current = (current & 0xF0) != (e->options.normal & 0xF0) ? current : 0x80;
 
-                a = shown(e, breakpoint ? (uint8_t)((e->options.breakpoint & 0xF0) | (current & 0x0F)) : current);
+                a = shown(e, breakpoint ? (uint8_t)((e->options.breakpoint & 0xF0) | (e->options.current & 0x0F))
+                                        : current);
             }
 
             if(selected && line >= from.line && line <= to.line && (lines || (col >= from.col && col < to.col)))
