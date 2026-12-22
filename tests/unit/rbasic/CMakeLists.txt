@@ -28,3 +28,7 @@ file(GLOB rbasic_tests CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
 
 dos64_add_unit_test(rbasic_tests SOURCES ${rbasic_tests} ${rbasic_sources})
 target_include_directories(rbasic_tests PRIVATE "${rbasic}")
+# Where the tests' BASIC programs and TANKS.BAS are: __FILE__ is relative when the build is inside the source tree, and
+# the tests are listed from their build folder.
+target_compile_definitions(rbasic_tests PRIVATE RBASIC_PROGRAMS="${CMAKE_CURRENT_SOURCE_DIR}/programs"
+                                                DOS64_SOURCE_DIR="${PROJECT_SOURCE_DIR}")

@@ -39,8 +39,7 @@ namespace
 {
 std::string tanks_text()
 {
-    fs::path path = fs::path(__FILE__).parent_path().parent_path().parent_path().parent_path() / "apps" / "rbasic" /
-                    "examples" / "TANKS.BAS";
+    fs::path           path = fs::path(DOS64_SOURCE_DIR) / "apps" / "rbasic" / "examples" / "TANKS.BAS";
     std::ifstream      in(path, std::ios::binary);
     std::ostringstream s;
     s << in.rdbuf();

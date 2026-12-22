@@ -36,7 +36,7 @@
 
 namespace fs = std::filesystem;
 
-static fs::path programs_dir() { return fs::path(__FILE__).parent_path() / "programs"; }
+static fs::path programs_dir() { return fs::path(RBASIC_PROGRAMS); }
 
 static std::string read_file(const fs::path &p)
 {
