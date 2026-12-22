@@ -18,10 +18,13 @@
  */
 /**
  * @file interp_helpers.h
- * @brief What the checker's and the interpreter's tests share: a console in memory, and a program run on it.
+ * @brief What the checker's and the interpreter's tests share: a host of the machine in memory, and a program run on
+ *        it.
  *
- * The console is QBasic's screen without its height: 80 columns, text wrapping to the next line past the 80th, and
- * a CHR$(0) shown as a blank. INPUT reads the lines given to it, echoing them as the screen does.
+ * The host types what the test queues (INPUT's lines, each followed by Enter), has a clock that moves on a thousandth
+ * of a second each time it is read, or by the time a SLEEP or the music waits, records the tones the music plays, and
+ * gives the files a drive C: on a temporary directory (io_host.h). What a program printed is read back from the
+ * console's text page, as QBasic's screen was read when the expected outputs were measured.
  */
 
 #ifndef RBASIC_TESTS_INTERP_HELPERS_H
@@ -30,8 +33,12 @@
 #include <algorithm>
 #include <cstdlib>
 #include <deque>
+#include <functional>
+#include <memory>
 #include <string>
 #include <vector>
+
+#include "io_host.h"
 
 extern "C"
 {
@@ -41,61 +48,125 @@ extern "C"
 #include "interp/interp.h"
 }
 
-/** A screen in memory: what was printed, and the lines INPUT will read. */
-struct BufferConsole
+/** The machine's host in memory: keyboard, clock, sound and files. */
+struct TestHost
 {
-    std::string             text;
-    int                     col = 1;
-    std::deque<std::string> input;
+    std::deque<int>                  keys;             ///< Keys typed: characters, or RBS_KEY_EXT + scan code
+    double                           seconds = 43200;  ///< The clock: seconds since midnight
+    double                           tick    = 0.001;  ///< How far each reading moves it
+    std::vector<std::pair<int, int>> tones;            ///< The music: divisors (0 for a silence), and ticks waited
+    std::vector<long>                sleeps;           ///< SLEEP's waits, in milliseconds
+    int                              beeps = 0;
+    std::unique_ptr<rbio_test::Host> files = std::make_unique<rbio_test::Host>();
+    std::vector<std::pair<int, int>> device_events;  ///< ON STRIG's and ON PEN's events to report: device, n
+    rbsnd_output                     sound{};
+    std::function<void(TestHost &)>  on_sleep;  ///< What happens while the program sleeps: keys typed, bytes come
 
-    static void write(void *ctx, const uint8_t *t, size_t n)
+    /** Types a line and Enter. */
+    void type(const std::string &line)
     {
-        auto *c = static_cast<BufferConsole *>(ctx);
-        for(size_t i = 0; i < n; i++)
-        {
-            if(c->col > 80)
-            {
-                c->text += '\n';
-                c->col = 1;
-            }
-            c->text += t[i] ? static_cast<char>(t[i]) : ' ';
-            c->col++;
-        }
+        for(unsigned char ch : line) keys.push_back(ch);
+        keys.push_back(13);
     }
 
-    static void newline(void *ctx)
+    static bool read(void *ctx, int *key)
     {
-        auto *c = static_cast<BufferConsole *>(ctx);
-        c->text += '\n';
-        c->col = 1;
-    }
-
-    static int column(void *ctx) { return static_cast<BufferConsole *>(ctx)->col; }
-
-    static bool read_line(void *ctx, uint8_t *buf, size_t cap, size_t *len, bool stay)
-    {
-        auto *c = static_cast<BufferConsole *>(ctx);
-        if(c->input.empty()) return false;
-        std::string line = c->input.front();
-        c->input.pop_front();
-        *len = std::min(line.size(), cap);
-        std::copy(line.begin(), line.begin() + static_cast<long>(*len), buf);
-        write(ctx, buf, *len);
-        if(!stay) newline(ctx);
+        auto *h = static_cast<TestHost *>(ctx);
+        if(h->keys.empty()) return false;
+        *key = h->keys.front();
+        h->keys.pop_front();
         return true;
     }
 
-    rbi_console console()
+    static void sleep(void *ctx, long ms)
     {
-        rbi_console con = {};
-        con.ctx         = this;
-        con.write       = write;
-        con.newline     = newline;
-        con.column      = column;
-        con.read_line   = read_line;
-        return con;
+        auto *h = static_cast<TestHost *>(ctx);
+        h->sleeps.push_back(ms);
+        if(ms > 0) h->seconds += ms / 1000.0;
+        if(h->on_sleep) h->on_sleep(*h);
+    }
+
+    static void now(void *ctx, rbs_datetime *t)
+    {
+        auto *h = static_cast<TestHost *>(ctx);
+        h->seconds += h->tick;
+        long hs      = (long)(h->seconds * 100) % 8640000;
+        t->year      = 1994;
+        t->month     = 5;
+        t->day       = 31;
+        t->hour      = (int)(hs / 360000);
+        t->minute    = (int)(hs / 6000 % 60);
+        t->second    = (int)(hs / 100 % 60);
+        t->hundredth = (int)(hs % 100);
+    }
+
+    static void beep(void *ctx) { static_cast<TestHost *>(ctx)->beeps++; }
+
+    static void tone(void *ctx, uint16_t divisor) { static_cast<TestHost *>(ctx)->tones.push_back({divisor, 0}); }
+
+    static void silence(void *ctx) { static_cast<TestHost *>(ctx)->tones.push_back({0, 0}); }
+
+    static uint32_t wait(void *ctx)
+    {
+        auto *h = static_cast<TestHost *>(ctx);
+        h->seconds += 32 / RBSND_CLOCK_HZ;
+        if(!h->tones.empty()) h->tones.back().second += 32;
+        return 32;
+    }
+
+    static bool device(void *ctx, rbi_device d, int n)
+    {
+        auto *h = static_cast<TestHost *>(ctx);
+        for(auto it = h->device_events.begin(); it != h->device_events.end(); ++it)
+            if(it->first == (int)d && it->second == n)
+            {
+                h->device_events.erase(it);
+                return true;
+            }
+        return false;
+    }
+
+    rbi_host host()
+    {
+        rbi_host r              = {};
+        r.screen.keyboard.ctx   = this;
+        r.screen.keyboard.read  = read;
+        r.screen.keyboard.sleep = sleep;
+        r.screen.clock.ctx      = this;
+        r.screen.clock.now      = now;
+        r.screen.beep_ctx       = this;
+        r.screen.beep           = beep;
+        sound                   = {this, tone, silence, wait};
+        r.sound                 = &sound;
+        r.files                 = files->io.host;
+        r.files_ctx             = files->io.ctx;
+        r.device_ctx            = this;
+        r.device_event          = device;
+        return r;
     }
 };
+
+/** What the console's visible page shows: its rows, the blanks at their ends and the empty rows at the end left out. */
+static inline std::string screen_text(rbi_machine *m)
+{
+    rbs_console   *c     = rbi_console(m);
+    const uint8_t *cells = rbs_visible_cells(c);
+    std::string    out;
+    if(c->mode != 0) return out;
+    for(int r = 0; r < c->rows; r++)
+    {
+        std::string line;
+        for(int col = 0; col < c->cols; col++)
+        {
+            uint8_t ch = cells[(r * c->cols + col) * 2];
+            line += ch ? static_cast<char>(ch) : ' ';
+        }
+        while(!line.empty() && line.back() == ' ') line.pop_back();
+        out += line + '\n';
+    }
+    while(!out.empty() && out.back() == '\n') out.pop_back();
+    return out;
+}
 
 /** A line of a program as QBasic lists it, without its indentation. */
 static inline std::string listed_line(const rbf_program *p, uint32_t proc, uint32_t line)
@@ -107,10 +178,11 @@ static inline std::string listed_line(const rbf_program *p, uint32_t proc, uint3
 }
 
 /**
- * Checks and runs a program's text, typing @p input to its INPUTs. Returns what it printed, then, if it would not
- * run or stopped with an error, `ERROR: message` and `AT: the line`, as QBasic shows them.
+ * Checks and runs a program's text, typing @p input to its INPUTs. Returns what its screen shows, then, if it would
+ * not run or stopped with an error, `ERROR: message` and `AT: the line`, as QBasic shows them.
  */
-static inline std::string run_program(const std::string &text, std::deque<std::string> input = {})
+static inline std::string run_program(const std::string &text, std::deque<std::string> input = {},
+                                      TestHost *given = nullptr)
 {
     rbf_program *p = rbf_program_new();
     rbf_program_load(p, text.data(), text.size());
@@ -123,13 +195,14 @@ static inline std::string run_program(const std::string &text, std::deque<std::s
         rbf_program_free(p);
         return out;
     }
-    BufferConsole con;
-    con.input       = std::move(input);
-    rbi_console  c  = con.console();
-    rbi_machine *m  = rbi_new(ir, &c, 0);
-    rbi_status   st = rbi_run(m, 100000000);
-    out             = con.text;
-    if(!out.empty() && out.back() != '\n') out += '\n';
+    TestHost  own;
+    TestHost &h = given ? *given : own;
+    for(const auto &line : input) h.type(line);
+    rbi_host     host = h.host();
+    rbi_machine *m    = rbi_new(ir, &host, 0);
+    rbi_status   st   = rbi_run(m, 100000000);
+    out               = screen_text(m);
+    if(!out.empty()) out += '\n';
     if(st == RBI_ERROR)
     {
         const rbir_stmt *s = &ir->stmts[rbi_stmt(m)];

@@ -138,14 +138,6 @@ static rbc_val load(rbc_ctx *c, rbc_val v)
     return v;
 }
 
-/** Runs a runtime function: RT and its ARGs. args holds operands, types and by-reference flags. */
-typedef struct
-{
-    int32_t op;
-    uint8_t t;
-    uint8_t ref;
-} rbc_arg;
-
 static int32_t rt(rbc_ctx *c, rbir_rt fn, rbir_type result, const rbc_arg *args, uint32_t n)
 {
     int32_t dst = result == RBIR_VOID ? RBIR_NO_OP : rbc_temp(c, result);
@@ -154,6 +146,13 @@ static int32_t rt(rbc_ctx *c, rbir_rt fn, rbir_type result, const rbc_arg *args,
         rbc_emit(c, RBIR_ARG, (rbir_type)args[i].t, RBIR_VOID, args[i].ref, args[i].op, 0, 0);
     return dst;
 }
+
+int32_t rbc_rt(rbc_ctx *c, rbir_rt fn, rbir_type result, const rbc_arg *args, uint32_t n)
+{ return rt(c, fn, result, args, n); }
+
+rbc_val rbc_mkval(int32_t op, rbir_type st, rb_type bt, const rbf_node *n) { return mkval(op, st, bt, n); }
+
+rbc_val rbc_load(rbc_ctx *c, rbc_val v) { return load(c, v); }
 
 /* ---- Constants -------------------------------------------------------------------------------------------------- */
 
@@ -1052,10 +1051,14 @@ static rbc_val builtin(rbc_ctx *c, const rbf_node *n)
         case RBF_KW_SPC:
             rbc_fail(c, RBC_MSG_ILLEGAL_FUNCTION_CALL, n);
         default:
-            // Statements of the other parts (files, the screen, graphics, sound, the hardware): checked, not run yet
+        {
+            rbc_val v;
+            if(rbc_part_function(c, n, &v)) return v;
+            // The hardware's functions (PEEK, INP, STICK, ...): checked, not run yet
             for(uint32_t i = 0; i < n->nkids; i++)
                 if(n->kids[i]) rbc_expr(c, n->kids[i]);
             return unsupported(c, n);
+        }
     }
 }
 

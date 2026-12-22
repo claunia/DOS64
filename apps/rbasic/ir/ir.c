@@ -391,6 +391,27 @@ static void insn(out *o, const rbir_program *p, const rbir_insn *i)
         case RBIR_RESTORE:
             put(o, " %d", i->a);
             break;
+        case RBIR_ONERROR:
+            if(i->a == RBIR_NO_OP)
+                put(o, " 0");
+            else
+                put(o, " @%d", i->a);
+            break;
+        case RBIR_RESUME:
+            put(o, " %d", i->x);
+            if(i->x == RBIR_RESUME_LABEL) put(o, " @%d", i->a);
+            break;
+        case RBIR_ONEVENT:
+        case RBIR_EVENT:
+            put(o, ".%s ev%d", rbir_type_name(i->t), i->x);
+            operand(o, i->b);
+            if(i->op == RBIR_EVENT)
+                put(o, " %d", i->c);
+            else if(i->a == RBIR_NO_OP)
+                put(o, " 0");
+            else
+                put(o, " @%d", i->a);
+            break;
         default:
             break;
     }

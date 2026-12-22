@@ -18,21 +18,22 @@
  */
 /**
  * @file internal.h
- * @brief What the interpreter's files share: the machine, its frames and cells (D323).
+ * @brief What the interpreter's files share: the machine, its frames and cells, its handlers and traps (D323, D326).
  */
 
 #ifndef RBASIC_INTERP_INTERNAL_H
 #define RBASIC_INTERP_INTERNAL_H
 
+#include "graphics/gfx.h"
 #include "interp/interp.h"
+#include "io/io.h"
 #include "runtime/format.h"
 #include "runtime/number.h"
 #include "runtime/string.h"
 
-/** QBasic's string space, about what it leaves a small program. */
-#define RBI_STRING_SPACE 60000
+#define RBI_STRING_SPACE  53248   ///< QBasic's string space, about 52 KB of DGROUP
+#define RBI_STRING_ORIGIN 0x2000  ///< Where it starts in DGROUP, for SADD: above CALL ABSOLUTE's stack (D327)
 
-/** A slot's cell: a value of its type, a string descriptor, or an address. */
 typedef union
 {
     int16_t  i;
@@ -43,7 +44,11 @@ typedef union
     void    *p;
 } rbi_cell;
 
-/** A call of a procedure. */
+/* What a frame is. */
+#define RBI_FRAME_PROC  0  ///< A procedure's call, or the main module's
+#define RBI_FRAME_EVENT 1  ///< An event's handler run from a procedure: the main module's cells, borrowed
+#define RBI_FRAME_ERROR 2  ///< An error's handler run from a procedure: the main module's cells, borrowed
+
 typedef struct rbi_frame rbi_frame;
 
 struct rbi_frame
@@ -54,40 +59,157 @@ struct rbi_frame
     uint32_t         ret_pc;    ///< Where the caller goes on
     int32_t          dst;       ///< The caller's slot for a function's result
     uint8_t          dst_type;  ///< Its type
+    uint8_t          kind;      ///< RBI_FRAME_*
+    uint8_t          trap;      ///< An event frame's trap
     uint32_t         gosub;     ///< The GOSUB stack's depth when the frame was made: its RETURNs go no lower
+    uint32_t         stmt;      ///< The statement the frame is at
 };
+
+/** A GOSUB's return, or an event's: trap is its trap plus one, 0 for a GOSUB. */
+typedef struct
+{
+    uint32_t pc;
+    uint8_t  trap;
+} rbi_gosub;
+
+/* The traps: ON TIMER, ON KEY(1 to 31), ON PLAY, ON COM(1, 2), ON STRIG(0 to 7), ON PEN. */
+#define RBI_TRAP_TIMER 0
+#define RBI_TRAP_KEY   0  ///< Plus the key's number, 1 to 31
+#define RBI_TRAP_PLAY  32
+#define RBI_TRAP_COM   32  ///< Plus the port, 1 or 2
+#define RBI_TRAP_STRIG 35  ///< Plus the button, 0 to 7
+#define RBI_TRAP_PEN   43
+#define RBI_TRAPS      44
+
+/** A trap: its handler, its state (RBIR_EVENT_*), an event that came and waits, and whether its handler runs. */
+typedef struct
+{
+    int32_t handler;
+    uint8_t state;
+    bool    pending;
+    bool    held;
+} rbi_trap;
+
+#define RBI_KEYS 64  ///< The keys the machine keeps, taken from the keyboard and not yet read
 
 struct rbi_machine
 {
     const rbir_program *prog;
-    rbi_console         con;
+    rbi_host            host;
     rbrt_heap           heap;
     void               *heap_mem;
     rbrt_rnd_state      rnd;
     rbi_cell           *globals;
     rbi_frame          *frame;
+    rbi_frame          *main;  ///< The main module's frame, at the bottom
     uint32_t            depth;
     uint32_t            pc;
     uint32_t            stmt;
     int                 error;
     bool                done;
+    bool                system;
+    bool                brk;  ///< rbi_break(): stop at the next mark
     rbi_status          done_status;
     bool                resume_mark;  ///< Run the statement at pc without calling the hook for its mark again
-    uint32_t           *gosub;
+    rbi_gosub          *gosub;
     uint32_t            ngosub;
     uint32_t            cgosub;
-    uint32_t            data;    ///< The next DATA item READ reads
-    int                 column;  ///< The cursor's column when the console does not say it
+    uint32_t            data;  ///< The next DATA item READ reads
     rbrt_using using;
+    int using_to;  ///< Where PRINT USING writes: 0 the screen, -1 the printer, else a file
     bool (*hook)(void *ctx, uint32_t stmt);
     void *hook_ctx;
+
+    /* The runtime's parts */
+    rbs_console  con;
+    rbg_screen   gfx;
+    rbio         io;
+    rbsnd_state  snd;
+    rbsnd_output snd_out;  ///< The machine's own output, which passes the host's on and keeps its clock
+
+    /* The keyboard: keys taken from the host, which ON KEY did not trap */
+    int    keys[RBI_KEYS];
+    size_t nkeys;
+
+    /* ON ERROR */
+    int32_t    on_error;    ///< The handler's instruction in the main module, RBIR_NO_OP for none
+    bool       in_handler;  ///< The handler runs: until RESUME
+    int        err;         ///< ERR
+    int32_t    erl;         ///< ERL
+    uint32_t   err_stmt;    ///< The statement that failed
+    rbi_frame *err_frame;   ///< Its frame
+    uint32_t   err_gosub;   ///< The GOSUB stack's depth then
+
+    /* Events */
+    rbi_trap traps[RBI_TRAPS];
+    bool     trapping;      ///< A trap is ON or STOP: the marks look for events
+    bool     returned;      ///< Back from an event's handler: the statement runs before the next event is taken
+    int32_t  timer_period;  ///< ON TIMER's seconds
+    double   timer_start;   ///< When the period started, in seconds of the console's clock
+    size_t   com_seen[2];   ///< The bytes waiting at each serial port when it was last looked at
+
+    /* The music clock, from the console's clock between statements */
+    double music_last;   ///< The clock's time when the music last advanced, -1 when not known
+    double music_ticks;  ///< The fraction of a tick not yet given
+
+    /* LPRINT */
+    void *printer;  ///< The handle of LPT1:, opened by the first LPRINT
+    int   lpos;     ///< The printer's column, from 0
+    int   lwidth;   ///< WIDTH LPRINT
+
+    /* FIELD's next offset, and the variables VARPTR$ named */
+    uint32_t field_offset;
+
+    struct rbi_ref
+    {
+        void    *p;
+        uint8_t  type;
+        uint32_t width;
+    } *refs;
+
+    uint32_t nrefs;
+    uint32_t crefs;
 };
 
 void    *rbi_addr(rbi_machine *m, int32_t op);
 void    *rbi_obj(rbi_machine *m, int32_t op);
 rbrt_num rbi_num(rbi_machine *m, int32_t op, rbir_type t);
 int      rbi_set_num(rbi_machine *m, int32_t op, rbir_type t, rbrt_num n);
-/** Runs an RT instruction at @p pc, its ARGs after it. */
 int      rbi_runtime(rbi_machine *m, const rbir_insn *in, uint32_t pc);
+
+/* runtime.c: the arguments of RT */
+const rbir_insn *rbi_arg(rbi_machine *m, uint32_t pc, uint32_t i);
+rbrt_num         rbi_num_arg(rbi_machine *m, uint32_t pc, uint32_t i);
+int              rbi_int_arg(rbi_machine *m, uint32_t pc, uint32_t i);
+double           rbi_dbl_arg(rbi_machine *m, uint32_t pc, uint32_t i);
+rbrt_str        *rbi_str_arg(rbi_machine *m, uint32_t pc, uint32_t i);
+/** Assigns a number or text to a variable an ARG names by reference. */
+int              rbi_assign_text(rbi_machine *m, const rbir_insn *a, const uint8_t *text, size_t len);
+int              rbi_assign_number(rbi_machine *m, const rbir_insn *a, rbrt_num n);
+rb_type          rbi_basic_type(rbir_type t);
+
+/* parts.c: the console's, the graphics', the sound's and the files' runtime functions */
+int  rbi_runtime_parts(rbi_machine *m, const rbir_insn *in, uint32_t pc, void *dst);
+/** LPRINT's output, on LPT1:, opened by the first; the column it leaves is LPOS's. */
+int  rbi_lprint(rbi_machine *m, const uint8_t *text, size_t len);
+/** A sink of PRINT USING's text on the printer. */
+void rbi_lprint_sink(void *ctx, const uint8_t *text, size_t len);
+
+/* events.c */
+/** Sets up the console, the files, the sound and the traps of a new machine. */
+int    rbi_parts_init(rbi_machine *m);
+void   rbi_parts_free(rbi_machine *m);
+/** The end of the program: files closed, music stopped. */
+void   rbi_parts_end(rbi_machine *m);
+/** At a statement mark: the music clock, and the events that came. Returns the trap to take, or -1. */
+int    rbi_poll(rbi_machine *m);
+/** The console's clock, in seconds since midnight. */
+double rbi_clock(rbi_machine *m);
+int    rbi_sleep(rbi_machine *m, bool has_seconds, long seconds);
+void   rbi_music_sync(rbi_machine *m);
+int    rbi_on_event(rbi_machine *m, const rbir_insn *in);
+int    rbi_event(rbi_machine *m, const rbir_insn *in);
+/** Forgets the FIELD variables between two addresses: a frame or an array going away. */
+void   rbi_forget_fields(rbi_machine *m, const void *from, const void *to);
 
 #endif

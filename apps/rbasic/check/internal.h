@@ -113,6 +113,7 @@ typedef struct
     rbc_val         var;    ///< FOR's variable, SELECT's value
     int32_t         limit;
     int32_t         step;
+    uint32_t        mark;  ///< SELECT's statement, whose RESUME NEXT goes past its END SELECT
 } rbc_block;
 
 /** A label defined in a procedure: a line number or a name, and its instruction. */
@@ -210,7 +211,22 @@ typedef struct
     int                option_base;
     bool               base_set;
     bool               any_array;
-    uint32_t         **datamap;  ///< For each procedure and line, the first DATA item at or after it
+    uint32_t         **datamap;      ///< For each procedure and line, the first DATA item at or after it
+    rbc_labeldef      *main_labels;  ///< The main module's labels, kept for the jumps to them from anywhere
+    uint32_t           nmain_labels;
+
+    struct rbc_modref
+    {
+        const rbf_node *label;
+        const rbf_node *at;
+        uint32_t        irproc;  ///< The IR procedure of the jump
+        uint32_t        insn;
+        uint32_t        src;  ///< Its procedure in the program and its line, for the error
+        uint32_t        line;
+    } *modrefs;
+
+    uint32_t nmodrefs;
+    uint32_t cmodrefs;
 } rbc_ctx;
 
 /* check.c */
@@ -237,7 +253,20 @@ int32_t     rbc_new_var_slot(rbc_ctx *c, rb_type bt, uint32_t width, uint32_t ut
 uint32_t    rbc_utype_find(rbc_ctx *c, uint32_t name);
 uint32_t    rbc_utype_size(rbc_ctx *c, uint32_t ut);
 
+/** An argument of a runtime function: an operand, its type, and whether it is passed by reference (ARG's x). */
+typedef struct
+{
+    int32_t op;
+    uint8_t t;
+    uint8_t ref;
+} rbc_arg;
+
 /* expr.c */
+/** Emits RT and its ARGs; returns the result's new temporary, or RBIR_NO_OP for RBIR_VOID. */
+int32_t    rbc_rt(rbc_ctx *c, rbir_rt fn, rbir_type result, const rbc_arg *args, uint32_t n);
+rbc_val    rbc_mkval(int32_t op, rbir_type st, rb_type bt, const rbf_node *n);
+/** A value's operand in its own value type (a SINGLE variable widened, a fixed string made a string). */
+rbc_val    rbc_load(rbc_ctx *c, rbc_val v);
 rbc_val    rbc_expr(rbc_ctx *c, const rbf_node *n);
 rbc_val    rbc_lvalue(rbc_ctx *c, const rbf_node *n, bool assign);
 int32_t    rbc_as(rbc_ctx *c, rbc_val v, rbir_type st, uint32_t width);
@@ -258,6 +287,16 @@ rbc_sym   *rbc_new_array(rbc_ctx *c, uint32_t name, rb_type bt, uint32_t width, 
 void       rbc_set_static_bounds(rbc_ctx *c, rbc_sym *s, const int32_t *bounds, uint32_t ndims);
 /** The array LBOUND, UBOUND or ERASE names. */
 rbc_sym   *rbc_named_array(rbc_ctx *c, const rbf_node *a);
+
+/* parts.c: the statements and functions of the console, files, graphics, sound, errors and events (D326) */
+/** Lowers a statement of the other parts; false when it is none of theirs. */
+bool rbc_lower_part(rbc_ctx *c, const rbf_node *s);
+/** Lowers a built-in function of the other parts into @p out; false when it is none of theirs. */
+bool rbc_part_function(rbc_ctx *c, const rbf_node *n, rbc_val *out);
+/** A jump to a label of the main module, from any procedure: ON ERROR's, RESUME's, ON event's. */
+void rbc_module_label(rbc_ctx *c, const rbf_node *label, uint32_t insn, const rbf_node *at);
+/** Resolves the jumps to the main module's labels, once every procedure is lowered. */
+void rbc_resolve_module_labels(rbc_ctx *c, rbc_proc *scratch);
 
 /* stmt.c */
 void rbc_lower_proc(rbc_ctx *c, rbc_proc *p);

@@ -33,8 +33,8 @@ struct Machine
     rbf_program  *prog = nullptr;
     rbir_program *ir   = nullptr;
     rbi_machine  *m    = nullptr;
-    BufferConsole con;
-    rbi_console   c;
+    TestHost      h;
+    rbi_host      host;
 
     explicit Machine(const std::string &text)
     {
@@ -42,8 +42,8 @@ struct Machine
         rbf_program_load(prog, text.data(), text.size());
         rbc_error err;
         EXPECT_TRUE(rbc_check(prog, &ir, &err)) << err.text;
-        c = con.console();
-        if(ir) m = rbi_new(ir, &c, 0);
+        host = h.host();
+        if(ir) m = rbi_new(ir, &host, 0);
     }
 
     ~Machine()
@@ -52,6 +52,9 @@ struct Machine
         rbir_program_free(ir);
         rbf_program_free(prog);
     }
+
+    /** What the screen shows. */
+    std::string text() const { return screen_text(m); }
 
     /** The line of the statement the machine is at, as listed. */
     std::string line() const
@@ -70,7 +73,7 @@ TEST(Machine, RunsStatementByStatement)
     EXPECT_EQ(st, RBI_END);
     // FOR, then PRINT and NEXT twice: each call runs one, the last one on to the end
     EXPECT_EQ(steps, 4);
-    EXPECT_EQ(trim_output(x.con.text), " 1\n 2");
+    EXPECT_EQ(trim_output(x.text()), " 1\n 2");
 }
 
 static bool break_at_print(void *ctx, uint32_t stmt)
@@ -87,11 +90,11 @@ TEST(Machine, HookBreaksBeforeAStatementAndRunsOnFromIt)
     rbi_set_hook(x.m, break_at_print, &calls);
     EXPECT_EQ(rbi_run(x.m, 0), RBI_BREAK);
     EXPECT_EQ(x.line(), "PRINT a");
-    EXPECT_EQ(x.con.text, "");
+    EXPECT_EQ(x.text(), "");
     EXPECT_EQ(rbi_run(x.m, 0), RBI_END);
     // The statement it broke at is not offered to the hook again
     EXPECT_EQ(calls.size(), 3u);
-    EXPECT_EQ(trim_output(x.con.text), " 1\n 2");
+    EXPECT_EQ(trim_output(x.text()), " 1\n 2");
 }
 
 TEST(Machine, StopsAndContinues)
@@ -100,7 +103,7 @@ TEST(Machine, StopsAndContinues)
     EXPECT_EQ(rbi_run(x.m, 0), RBI_STOP);
     EXPECT_EQ(x.line(), "STOP");
     EXPECT_EQ(rbi_run(x.m, 0), RBI_END);
-    EXPECT_EQ(trim_output(x.con.text), " 1\n 2");
+    EXPECT_EQ(trim_output(x.text()), " 1\n 2");
 }
 
 TEST(Machine, ErrorKeepsItsStatementAndDepth)
@@ -178,7 +181,7 @@ TEST(Check, WritesTheIrAsText)
                     "  10: rt.void print_num - 1\n"
                     "  11: arg.i16 g1\n"
                     "  12: rt.void print_end - 0\n"
-                    "  13: end 0\n");
+                    "  13: end 3\n");
     rbir_program_free(ir);
     rbf_program_free(p);
 }

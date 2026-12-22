@@ -607,6 +607,7 @@ bool rbc_check(const rbf_program *prog, rbir_program **out, rbc_error *err)
             rbc_finish_proc(c, p);
             free_proc(p);
         }
+        rbc_resolve_module_labels(c, p);
         ok = true;
     }
     rbc_free_deffn(c);
@@ -618,6 +619,8 @@ bool rbc_check(const rbf_program *prog, rbir_program **out, rbc_error *err)
     if(c->datamap)
         for(uint32_t i = 0; i < prog->nprocs; i++) free(c->datamap[i]);
     free(c->datamap);
+    free(c->main_labels);
+    free(c->modrefs);
     if(ok)
         *out = c->ir;
     else

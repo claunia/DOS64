@@ -18,12 +18,17 @@
  */
 /**
  * @file interp.c
- * @brief RBASIC's interpreter: frames of cells, the instructions, arrays, GOSUB and calls (D323).
+ * @brief RBASIC's interpreter: frames of cells, the instructions, arrays, GOSUB, calls, ON ERROR and events (D323,
+ *        D326).
  *
  * Each call of a procedure gets a frame: a cell for each of its slots, and the memory of its fixed-length strings,
  * records and array descriptors, allocated together and never moved while the frame lives, as the string space's
  * blocks name the descriptors that own them. The main module's variables are the global frame. The machine keeps
  * its own stack of frames, not C's, so that it can stop at any statement and run on later.
+ *
+ * An error with an ON ERROR handler, and an event that is trapped, run their handler in the main module's code while
+ * the frames of the procedures it came from stay: from a procedure, a frame that borrows the main module's cells is
+ * put on top, which RESUME, or the event's RETURN, takes away again.
  */
 
 #include "interp/internal.h"
@@ -83,6 +88,7 @@ static void clear_array(rbi_machine *m, rbir_array *a, bool release)
         for(uint32_t i = 0; i < a->count; i++) rbrt_str_free(&m->heap, (rbrt_str *)((uint8_t *)a->data + i * a->esize));
     if(release)
     {
+        rbi_forget_fields(m, a->data, (uint8_t *)a->data + (size_t)a->count * a->esize);
         free(a->data);
         a->data  = NULL;
         a->count = 0;
@@ -145,18 +151,55 @@ static void free_cells(rbi_machine *m, rbi_cell *c, const rbir_slot *slots, uint
 
 static void free_frame(rbi_machine *m, rbi_frame *f)
 {
-    free_cells(m, f->cells, f->proc->slots, f->proc->nslots);
+    if(f->kind == RBI_FRAME_PROC)
+    {
+        rbi_forget_fields(m, f->cells, f->cells + f->proc->nslots);
+        free_cells(m, f->cells, f->proc->slots, f->proc->nslots);
+    }
     free(f);
 }
 
+/** Takes the top frame away: a procedure's, or a handler's that borrowed the main module's cells. */
+static void pop_frame(rbi_machine *m)
+{
+    rbi_frame *f = m->frame;
+    m->frame     = f->caller;
+    m->ngosub    = f->gosub;
+    m->depth--;
+    if(m->frame) m->stmt = m->frame->stmt;
+    free_frame(m, f);
+}
+
+/** Puts a frame on top that runs the main module's code with its cells: a handler's, from a procedure. */
+static int push_borrowed(rbi_machine *m, uint8_t kind, uint8_t trap, uint32_t ret_pc)
+{
+    rbi_frame *f = calloc(1, sizeof *f);
+    if(!f) return RB_ERR_OUT_OF_MEMORY;
+    f->proc   = m->main->proc;
+    f->cells  = m->main->cells;
+    f->kind   = kind;
+    f->trap   = trap;
+    f->dst    = RBIR_NO_OP;
+    f->ret_pc = ret_pc;
+    f->gosub  = m->ngosub;
+    f->stmt   = m->stmt;
+    f->caller = m->frame;
+    m->frame  = f;
+    m->depth++;
+    return RB_OK;
+}
+
+/** Whether the machine runs the main module's code with its cells: the main frame or a handler's. */
+static bool in_module(const rbi_machine *m) { return m->frame == m->main || m->frame->kind != RBI_FRAME_PROC; }
+
 /* ---- The machine ------------------------------------------------------------------------------------------------ */
 
-rbi_machine *rbi_new(const rbir_program *prog, const rbi_console *con, size_t string_space)
+rbi_machine *rbi_new(const rbir_program *prog, const rbi_host *host, size_t string_space)
 {
     rbi_machine *m = calloc(1, sizeof *m);
     if(!m) return NULL;
     m->prog = prog;
-    m->con  = *con;
+    if(host) m->host = *host;
     if(!string_space) string_space = RBI_STRING_SPACE;
     m->heap_mem = malloc(string_space);
     if(!m->heap_mem)
@@ -164,8 +207,14 @@ rbi_machine *rbi_new(const rbir_program *prog, const rbi_console *con, size_t st
         free(m);
         return NULL;
     }
-    rbrt_heap_init(&m->heap, m->heap_mem, string_space, 0);
+    rbrt_heap_init(&m->heap, m->heap_mem, string_space, RBI_STRING_ORIGIN);
     rbrt_rnd_init(&m->rnd);
+    if(rbi_parts_init(m))
+    {
+        free(m->heap_mem);
+        free(m);
+        return NULL;
+    }
     int err;
     m->globals = make_cells(m, prog->globals, prog->nglobals, &err);
     if(!m->globals || err)
@@ -179,22 +228,24 @@ rbi_machine *rbi_new(const rbir_program *prog, const rbi_console *con, size_t st
         rbi_free(m);
         return NULL;
     }
-    f->proc  = prog->procs[0];
-    f->cells = make_cells(m, f->proc->slots, f->proc->nslots, &err);
-    f->dst   = RBIR_NO_OP;
-    m->frame = f;
+    f->proc     = prog->procs[0];
+    f->cells    = make_cells(m, f->proc->slots, f->proc->nslots, &err);
+    f->dst      = RBIR_NO_OP;
+    m->frame    = f;
+    m->main     = f;
+    m->on_error = RBIR_NO_OP;
     if(!f->cells || err)
     {
         rbi_free(m);
         return NULL;
     }
-    m->column = 1;
     return m;
 }
 
 void rbi_free(rbi_machine *m)
 {
     if(!m) return;
+    rbi_parts_end(m);
     while(m->frame)
     {
         rbi_frame *up = m->frame->caller;
@@ -202,6 +253,7 @@ void rbi_free(rbi_machine *m)
         m->frame = up;
     }
     free_cells(m, m->globals, m->prog->globals, m->prog->nglobals);
+    rbi_parts_free(m);
     free(m->gosub);
     free((void *)m->using.format);
     free(m->heap_mem);
@@ -216,6 +268,12 @@ const char *rbi_error_text(int err)
 uint32_t rbi_stmt(const rbi_machine *m) { return m->stmt; }
 
 uint32_t rbi_depth(const rbi_machine *m) { return m->depth; }
+
+bool rbi_system(const rbi_machine *m) { return m->system; }
+
+void rbi_break(rbi_machine *m) { m->brk = true; }
+
+rbs_console *rbi_console(rbi_machine *m) { return &m->con; }
 
 void rbi_set_hook(rbi_machine *m, bool (*hook)(void *ctx, uint32_t stmt), void *ctx)
 {
@@ -484,6 +542,7 @@ static int call(rbi_machine *m, const rbir_insn *in, uint32_t pc)
     f->dst_type = in->t;
     f->ret_pc   = pc + 1 + (uint32_t)in->b;
     f->gosub    = m->ngosub;
+    f->stmt     = m->stmt;
     f->caller   = m->frame;
     m->frame    = f;
     m->depth++;
@@ -499,6 +558,7 @@ static int ret(rbi_machine *m)
     m->frame              = f->caller;
     m->depth--;
     m->ngosub = f->gosub;
+    m->stmt   = m->frame->stmt;
     if(f->dst != RBIR_NO_OP && proc->result != UINT32_MAX)
     {
         rbi_cell *r = &f->cells[proc->result];
@@ -530,27 +590,119 @@ static int ret(rbi_machine *m)
     return err;
 }
 
-static int push_gosub(rbi_machine *m, uint32_t pc)
+static int push_gosub(rbi_machine *m, uint32_t pc, uint8_t trap)
 {
     if(m->ngosub == m->cgosub)
     {
         uint32_t cap = m->cgosub ? m->cgosub * 2 : 16;
         if(cap > 65536) return RBI_ERR_OUT_OF_STACK;
-        uint32_t *n = realloc(m->gosub, cap * sizeof *n);
+        rbi_gosub *n = realloc(m->gosub, cap * sizeof *n);
         if(!n) return RB_ERR_OUT_OF_MEMORY;
         m->gosub  = n;
         m->cgosub = cap;
     }
-    m->gosub[m->ngosub++] = pc;
+    m->gosub[m->ngosub].pc     = pc;
+    m->gosub[m->ngosub++].trap = trap;
     return RB_OK;
 }
 
 /* ---- The loop --------------------------------------------------------------------------------------------------- */
 
+/** The end of the program: its files closed and its music stopped, as QBasic does when a program ends. */
+static rbi_status finish(rbi_machine *m, rbi_status status)
+{
+    m->done        = true;
+    m->done_status = status;
+    rbi_parts_end(m);
+    return status;
+}
+
 static rbi_status fail(rbi_machine *m, int err)
 {
     m->error = err;
-    return RBI_ERROR;
+    return finish(m, RBI_ERROR);
+}
+
+/** An error the ON ERROR handler takes: the statement noted, the handler run in the module's code. */
+static bool take_error(rbi_machine *m, int err, uint32_t pc)
+{
+    if(m->on_error == RBIR_NO_OP || m->in_handler) return false;
+    m->err       = err;
+    m->erl       = m->prog->stmts[m->stmt].erl;
+    m->err_stmt  = m->stmt;
+    m->err_frame = m->frame;
+    m->err_gosub = m->ngosub;
+    if(!in_module(m) && push_borrowed(m, RBI_FRAME_ERROR, 0, pc)) return false;
+    m->in_handler = true;
+    m->pc         = (uint32_t)m->on_error;
+    return true;
+}
+
+/** RESUME: back to the frame that failed (or the module's, for a label), the handler done. */
+static int resume(rbi_machine *m, const rbir_insn *in)
+{
+    if(!m->in_handler) return RB_ERR_RESUME_WITHOUT_ERROR;
+    rbi_frame *target = in->x == RBIR_RESUME_LABEL ? m->main : m->err_frame;
+    while(m->frame != target && m->frame->caller) pop_frame(m);
+    if(m->frame == m->err_frame) m->ngosub = m->err_gosub;
+    m->in_handler = false;
+    m->err        = 0;
+    if(in->x == RBIR_RESUME_LABEL)
+    {
+        m->pc = (uint32_t)in->a;
+        return RB_OK;
+    }
+    const rbir_stmt *st = &m->prog->stmts[m->err_stmt];
+    m->stmt             = m->err_stmt;
+    m->frame->stmt      = m->err_stmt;
+    m->pc               = in->x == RBIR_RESUME_NEXT ? st->next : st->insn;
+    return RB_OK;
+}
+
+/** A trapped event: a GOSUB of its handler, coming back to the statement at @p pc, the event held until then. */
+static int take_event(rbi_machine *m, int trap, uint32_t pc)
+{
+    rbi_trap *t = &m->traps[trap];
+    int       err;
+    if(in_module(m))
+        err = push_gosub(m, pc, (uint8_t)(trap + 1));
+    else
+        err = push_borrowed(m, RBI_FRAME_EVENT, (uint8_t)trap, pc);
+    if(err) return err;
+    t->pending = false;
+    t->held    = true;
+    m->pc      = (uint32_t)t->handler;
+    return RB_OK;
+}
+
+/** RETURN: from a GOSUB, an event's handler, or an event's handler run from a procedure. */
+static int return_gosub(rbi_machine *m, const rbir_insn *in)
+{
+    if(m->ngosub <= m->frame->gosub)
+    {
+        if(m->frame->kind != RBI_FRAME_EVENT) return RB_ERR_RETURN_WITHOUT_GOSUB;
+        rbi_frame *f           = m->frame;
+        m->traps[f->trap].held = false;
+        if(in->a != RBIR_NO_OP)
+        {
+            // RETURN label from an event's handler: on in the module's code, the procedures left as they were
+            f->kind = RBI_FRAME_ERROR;
+            m->pc   = (uint32_t)in->a;
+            return RB_OK;
+        }
+        m->pc       = f->ret_pc;
+        m->returned = true;
+        pop_frame(m);
+        return RB_OK;
+    }
+    rbi_gosub g = m->gosub[--m->ngosub];
+    if(g.trap)
+    {
+        m->traps[g.trap - 1].held = false;
+        m->returned               = in->a == RBIR_NO_OP;
+    }
+    m->pc = in->a != RBIR_NO_OP ? (uint32_t)in->a : g.pc;
+    return RB_OK;
 }
 
 rbi_status rbi_run(rbi_machine *m, uint64_t steps)
@@ -569,7 +721,8 @@ rbi_status rbi_run(rbi_machine *m, uint64_t steps)
             case RBIR_NOP:
                 break;
             case RBIR_STMT:
-                m->stmt = (uint32_t)in->a;
+                m->stmt        = (uint32_t)in->a;
+                m->frame->stmt = m->stmt;
                 if(m->resume_mark)
                     m->resume_mark = false;
                 else
@@ -580,13 +733,20 @@ rbi_status rbi_run(rbi_machine *m, uint64_t steps)
                         m->resume_mark = false;
                         return RBI_STEPS;
                     }
-                    if(m->hook && m->hook(m->hook_ctx, m->stmt))
+                    if(m->brk || (m->hook && m->hook(m->hook_ctx, m->stmt)))
                     {
+                        m->brk         = false;
                         m->pc          = pc;
                         m->resume_mark = true;
                         return RBI_BREAK;
                     }
                 }
+                if(m->trapping || m->snd.playing || m->snd.count)
+                {
+                    int trap = rbi_poll(m);
+                    if(trap >= 0 && !m->returned) err = take_event(m, trap, pc);
+                }
+                m->returned = false;
                 break;
             case RBIR_MOV:
                 err = mov(m, in);
@@ -648,17 +808,11 @@ rbi_status rbi_run(rbi_machine *m, uint64_t steps)
                 break;
             }
             case RBIR_GOSUB:
-                err = push_gosub(m, m->pc);
+                err = push_gosub(m, m->pc, 0);
                 if(!err) m->pc = (uint32_t)in->a;
                 break;
             case RBIR_RETURN:
-                if(m->ngosub <= m->frame->gosub)
-                {
-                    err = RB_ERR_RETURN_WITHOUT_GOSUB;
-                    break;
-                }
-                m->pc = m->gosub[--m->ngosub];
-                if(in->a != RBIR_NO_OP) m->pc = (uint32_t)in->a;
+                err = return_gosub(m, in);
                 break;
             case RBIR_ON:
             {
@@ -670,7 +824,7 @@ rbi_status rbi_run(rbi_machine *m, uint64_t steps)
                     break;
                 }
                 if(v == 0 || v > in->b) break;
-                if(in->x) err = push_gosub(m, m->pc);
+                if(in->x) err = push_gosub(m, m->pc, 0);
                 if(!err) m->pc = (uint32_t)code[pc + (uint32_t)v].a;
                 break;
             }
@@ -682,15 +836,14 @@ rbi_status rbi_run(rbi_machine *m, uint64_t steps)
                 err = ret(m);
                 break;
             case RBIR_END:
-                m->done        = true;
-                m->done_status = in->x == RBIR_END_STOP ? RBI_STOP : RBI_END;
-                if(in->x == RBIR_END_STOP)
+                if(in->x == RBIR_END_STOP) return RBI_STOP;  // STOP can be continued: the machine stays where it is
+                if(in->x == RBIR_END_MODULE && m->in_handler)
                 {
-                    // STOP can be continued: the machine stays where it is
-                    m->done = false;
-                    return RBI_STOP;
+                    m->pc = pc;
+                    return fail(m, RB_ERR_NO_RESUME);
                 }
-                return RBI_END;
+                m->system = in->x == RBIR_END_SYSTEM;
+                return finish(m, RBI_END);
             case RBIR_RT:
                 err   = rbi_runtime(m, in, pc);
                 m->pc = pc + 1 + (uint32_t)in->c;
@@ -727,6 +880,24 @@ rbi_status rbi_run(rbi_machine *m, uint64_t steps)
             case RBIR_RESTORE:
                 m->data = (uint32_t)in->a;
                 break;
+            case RBIR_ONERROR:
+                if(in->a == RBIR_NO_OP && m->in_handler)
+                {
+                    // ON ERROR GOTO 0 in the handler stops the program with its error, at this statement
+                    m->pc = pc;
+                    return fail(m, m->err);
+                }
+                m->on_error = in->a;
+                break;
+            case RBIR_RESUME:
+                err = resume(m, in);
+                break;
+            case RBIR_ONEVENT:
+                err = rbi_on_event(m, in);
+                break;
+            case RBIR_EVENT:
+                err = rbi_event(m, in);
+                break;
             default:
                 err = RB_ERR_INTERNAL;
                 break;
@@ -734,6 +905,7 @@ rbi_status rbi_run(rbi_machine *m, uint64_t steps)
         if(err)
         {
             m->pc = pc;
+            if(take_error(m, err, pc)) continue;
             return fail(m, err);
         }
     }

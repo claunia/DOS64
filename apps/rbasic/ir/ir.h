@@ -42,6 +42,16 @@
  * the same procedure. Every statement starts with a STMT mark naming its entry in the statement table: its line, for
  * errors, ERL, the debugger, and ON ERROR's handler (D323).
  *
+ * **Errors and events** (D326). Every runtime function and instruction that fails gives QBasic's error number. With
+ * an ON ERROR handler (ONERROR), the machine notes the failing statement, its frame and ERR, and runs the handler,
+ * which is always an instruction of the main module, in the module's code while the frames of the procedures it was
+ * called from stay; RESUME goes back to the statement's STMT, RESUME NEXT to its entry's `next`, RESUME label to the
+ * module's label, leaving the procedures. An error within the handler, ON ERROR GOTO 0 in it, and END MODULE reached in
+ * it (No RESUME) stop the program. Events (ONEVENT, EVENT) are checked at the STMT marks: a trapped event whose
+ * trapping is ON is taken there, before the statement, as a GOSUB of its handler in the main module that returns to
+ * that STMT, with the event held (as STOP) until its RETURN. A compiled program does the same in a runtime call at
+ * each mark of a program that has ON ERROR or ON event.
+ *
  * `rbir_dump()` writes a program as text, one instruction a line, which the tests compare.
  */
 
@@ -109,7 +119,11 @@ extern "C"
     X(BOUND, "bound")     /* a (INTEGER) = LBOUND (x 0) or UBOUND (x 1) of array b, dimension c (INTEGER) */      \
     X(SWAP, "swap")       /* exchange a and b, of type t; c: FIX width or REC size */                             \
     X(READ, "read")       /* a (type t) = the next DATA item; c: FIX width */                                     \
-    X(RESTORE, "restore") /* the next READ reads DATA item a */
+    X(RESTORE, "restore") /* the next READ reads DATA item a */                                                   \
+    X(ONERROR, "onerror") /* ON ERROR GOTO: a, the handler's instruction in the main module; NO_OP: GOTO 0 */     \
+    X(RESUME, "resume")   /* x: RBIR_RESUME_*; a: RESUME label's instruction in the main module */                \
+    X(ONEVENT, "onevent") /* ON event(b) GOSUB a: x the event, a its handler or NO_OP, b (type t) or NO_OP */     \
+    X(EVENT, "event")     /* event(b) ON, OFF or STOP: x the event, c RBIR_EVENT_*, b (type t) or NO_OP */
 
 #define RBIR_OP_ENUM(id, text) RBIR_##id,
 
@@ -119,6 +133,121 @@ extern "C"
     } rbir_opcode;
 
 #undef RBIR_OP_ENUM
+
+/*
+ * The runtime functions of the other parts, joined by D326: errors, the console, files, graphics and sound. A first
+ * argument named "mask" holds a bit for each optional argument that was given (the first argument after the mask is
+ * bit 0); the value of one left out is 0 and is not read. Colours, rows, columns and pages are INTEGERs, coordinates
+ * DOUBLEs. A file number is an INTEGER; 0 stands for the screen and -1 for the printer where the comment says so.
+ * Records and positions are LONGs, RBIO_NONE (INT32_MIN) when left out. An R argument of type RBIR_FIX carries its
+ * width in the ARG's c, one of type RBIR_REC its size.
+ */
+#define RBIR_RT_LIST_PARTS(X)                                                                                 \
+    X(ERR, "err", "I16", "")                  /* ERR */                                                       \
+    X(ERL, "erl", "I32", "")                  /* ERL */                                                       \
+    X(ERROR, "error", "VOID", "I")            /* ERROR n */                                                   \
+    X(CLS, "cls", "VOID", "I")                /* CLS n, -1 when left out */                                   \
+    X(SCREEN, "screen", "VOID", "IIIII")      /* mask, mode, colour switch, active page, visual page */       \
+    X(COLOR, "color", "VOID", "IIII")         /* mask, up to three colours */                                 \
+    X(LOCATE, "locate", "VOID", "IIIIII")     /* mask, row, column, cursor, start, stop */                    \
+    X(WIDTH, "width", "VOID", "III")          /* mask, columns, rows */                                       \
+    X(WIDTH_FILE, "width#", "VOID", "II")     /* WIDTH #n, width */                                           \
+    X(WIDTH_DEVICE, "width$", "VOID", "SI")   /* WIDTH "device", width */                                     \
+    X(WIDTH_LPRINT, "widthl", "VOID", "I")    /* WIDTH LPRINT width */                                        \
+    X(VIEW_PRINT, "viewprint", "VOID", "III") /* 1 for VIEW PRINT top TO bottom, 0 for VIEW PRINT alone */    \
+    X(PCOPY, "pcopy", "VOID", "II")                                                                           \
+    X(CSRLIN, "csrlin", "I16", "")                                                                            \
+    X(SCREEN_FN, "screen", "I16", "II")    /* SCREEN(row, col) */                                             \
+    X(SCREEN_ATTR, "screen", "I16", "III") /* SCREEN(row, col, flag) */                                       \
+    X(KEY_SET, "key", "VOID", "IS")        /* KEY n, text */                                                  \
+    X(KEY_LINE, "keyline", "VOID", "I")    /* KEY ON (1), KEY OFF (0) */                                      \
+    X(KEY_LIST, "keylist", "VOID", "")                                                                        \
+    X(DATE, "date$", "STR", "")                                                                               \
+    X(TIME, "time$", "STR", "")                                                                               \
+    X(DATE_SET, "date$=", "VOID", "S")                                                                        \
+    X(TIME_SET, "time$=", "VOID", "S")                                                                        \
+    X(INPUT_CHARS, "input$", "STR", "I")       /* INPUT$(n) from the keyboard */                              \
+    X(INPUT_CHARS_FILE, "input$", "STR", "II") /* INPUT$(n, #f) */                                            \
+    X(SLEEP, "sleep", "VOID", "IL")            /* mask, seconds */                                            \
+    X(BEEP, "beep", "VOID", "")                                                                               \
+    X(SOUND, "sound", "VOID", "DD") /* frequency, duration in ticks of TIMER */                               \
+    X(PLAY, "play", "VOID", "S")                                                                              \
+    X(PLAY_FN, "play", "I16", "I") /* PLAY(n) */                                                              \
+    X(DRAW, "draw", "VOID", "S")                                                                              \
+    X(VARPTR_STR, "varptr$", "STR", "R")      /* what DRAW's and PLAY's X and = name a variable with */       \
+    X(RANDOMIZE_ASK, "randomize", "VOID", "") /* RANDOMIZE alone: asks for the seed */                        \
+    X(LPRINT_NUM, "lprint_num", "VOID", "N")                                                                  \
+    X(LPRINT_STR, "lprint_str", "VOID", "S")                                                                  \
+    X(LPRINT_COMMA, "lprint_comma", "VOID", "")                                                               \
+    X(LPRINT_TAB, "lprint_tab", "VOID", "I")                                                                  \
+    X(LPRINT_SPC, "lprint_spc", "VOID", "I")                                                                  \
+    X(LPRINT_END, "lprint_end", "VOID", "")                                                                   \
+    X(LPOS, "lpos", "I16", "I")                                                                               \
+    X(USING_TO, "using_to", "VOID", "I")      /* where the next PRINT USING writes: 0, -1 or a file number */ \
+    X(WRITE_NUM, "write_num", "VOID", "INI")  /* file (0: the screen), value, 1 for the last item */          \
+    X(WRITE_STR, "write_str", "VOID", "ISI")  /* file (0: the screen), value, 1 for the last item */          \
+    X(WRITE_END, "write_end", "VOID", "I")    /* WRITE without items: file (0: the screen) */                 \
+    X(PRINTF_NUM, "printf_num", "VOID", "IN") /* PRINT #n's items, as PRINT's */                              \
+    X(PRINTF_STR, "printf_str", "VOID", "IS")                                                                 \
+    X(PRINTF_COMMA, "printf_comma", "VOID", "I")                                                              \
+    X(PRINTF_TAB, "printf_tab", "VOID", "II")                                                                 \
+    X(PRINTF_SPC, "printf_spc", "VOID", "II")                                                                 \
+    X(PRINTF_END, "printf_end", "VOID", "I")                                                                  \
+    X(INPUT_FILE, "input#", "VOID", "IR") /* one variable of INPUT #n */                                      \
+    X(LINE_INPUT_FILE, "lineinput#", "VOID", "IR")                                                            \
+    X(OPEN, "open", "VOID", "SIIIIL")   /* name, rbio_mode, access, rbio_share, number, record length */      \
+    X(OPEN_OLD, "open", "VOID", "SISL") /* mode$, number, name, record length */                              \
+    X(CLOSE, "close", "VOID", "I")                                                                            \
+    X(CLOSE_ALL, "close", "VOID", "") /* CLOSE without numbers, RESET */                                      \
+    X(FREEFILE, "freefile", "I16", "")                                                                        \
+    X(EOF, "eof", "I16", "I")                                                                                 \
+    X(LOF, "lof", "I32", "I")                                                                                 \
+    X(LOC, "loc", "I32", "I")                                                                                 \
+    X(SEEK_FN, "seek", "I32", "I")                                                                            \
+    X(SEEK, "seek", "VOID", "IL")                                                                             \
+    X(LOCK, "lock", "VOID", "ILL")                                                                            \
+    X(UNLOCK, "unlock", "VOID", "ILL")                                                                        \
+    X(FIELD, "field", "VOID", "IIIR") /* number, width, 1 for FIELD's first variable, the variable */         \
+    X(GET_REC, "get", "VOID", "IL")   /* GET #n, record: a RANDOM file's buffer */                            \
+    X(PUT_REC, "put", "VOID", "IL")                                                                           \
+    X(GET_VAR, "get", "VOID", "ILR") /* GET #n, record or position, variable */                               \
+    X(PUT_VAR, "put", "VOID", "ILR")                                                                          \
+    X(KILL, "kill", "VOID", "S")                                                                              \
+    X(NAME, "name", "VOID", "SS")                                                                             \
+    X(MKDIR, "mkdir", "VOID", "S")                                                                            \
+    X(RMDIR, "rmdir", "VOID", "S")                                                                            \
+    X(CHDIR, "chdir", "VOID", "S")                                                                            \
+    X(FILES, "files", "VOID", "IS") /* mask, pattern */                                                       \
+    X(SHELL, "shell", "VOID", "IS") /* mask, command */                                                       \
+    X(ENVIRON, "environ", "VOID", "S")                                                                        \
+    X(ENVIRON_NAME, "environ$", "STR", "S")                                                                   \
+    X(ENVIRON_INDEX, "environ$", "STR", "I")                                                                  \
+    X(COMMAND, "command$", "STR", "")                                                                         \
+    X(PSET, "pset", "VOID", "IDDI")         /* RBIR_G_* flags, x, y, colour */                                \
+    X(LINE, "line", "VOID", "IDDDDII")      /* flags, x1, y1, x2, y2, colour, style */                        \
+    X(CIRCLE, "circle", "VOID", "IDDDIDDD") /* flags, x, y, radius, colour, start, end, aspect */             \
+    X(PAINT, "paint", "VOID", "IDDISIS")    /* flags, x, y, colour, tile, border, background */               \
+    X(VIEW, "view", "VOID", "IDDDDII")      /* flags, x1, y1, x2, y2, colour, border */                       \
+    X(WINDOW, "window", "VOID", "IDDDD")    /* flags, x1, y1, x2, y2 */                                       \
+    X(PALETTE, "palette", "VOID", "IL")     /* attribute, colour */                                           \
+    X(PALETTE_RESET, "palette", "VOID", "")                                                                   \
+    X(PALETTE_USING, "palette_using", "VOID", "RR") /* the array, its element */                              \
+    X(GGET, "gget", "VOID", "IDDDDRR")              /* flags, x1, y1, x2, y2, the array, its element */       \
+    X(GPUT, "gput", "VOID", "IDDIRR")               /* flags, x, y, rbg_put_action, the array, its element */ \
+    X(POINT, "point", "I16", "DD")                                                                            \
+    X(POINT_CURSOR, "point", "SNG", "I") /* POINT(n) */                                                       \
+    X(PMAP, "pmap", "SNG", "DI")
+
+/* The flags of the graphics statements' first argument. */
+#define RBIR_G_STEP   0x01  ///< The (first) point is relative: STEP.
+#define RBIR_G_STEP2  0x02  ///< LINE's and GET's second point is relative.
+#define RBIR_G_FROM   0x04  ///< LINE: the first point was given. VIEW, WINDOW: the corners were given.
+#define RBIR_G_COLOR  0x08  ///< A colour was given (PAINT: a colour, not a tile; VIEW: the fill's).
+#define RBIR_G_RESET  0x10  ///< PSET: PRESET. VIEW, WINDOW: SCREEN.
+#define RBIR_G_TILE   0x10  ///< PAINT: a tile was given.
+#define RBIR_G_START  0x20  ///< CIRCLE: start. LINE: B. PAINT: border.
+#define RBIR_G_END    0x40  ///< CIRCLE: end. LINE: BF. PAINT: background. VIEW: border.
+#define RBIR_G_ASPECT 0x80  ///< CIRCLE: aspect. LINE: style.
 
 /**
  * The runtime functions of RT: X(id, "name", result, arguments). The arguments are written as letters: N a number of
@@ -179,7 +308,8 @@ extern "C"
     X(POS, "pos", "I16", "I")                                                                                 \
     X(INKEY, "inkey$", "STR", "")                                                                             \
     X(FRE, "fre", "I32", "N")     /* FRE of a number */                                                       \
-    X(FRE_STR, "fre", "I32", "S") /* FRE of a string: the string space, collected */
+    X(FRE_STR, "fre", "I32", "S") /* FRE of a string: the string space, collected */                          \
+    RBIR_RT_LIST_PARTS(X)
 
 #define RBIR_RT_ENUM(id, text, result, args) RBIR_RT_##id,
 
@@ -198,6 +328,26 @@ extern "C"
 #define RBIR_END_END    0
 #define RBIR_END_STOP   1
 #define RBIR_END_SYSTEM 2
+#define RBIR_END_MODULE 3  ///< The end of the main module's code: as END, but No RESUME in an error handler
+
+/* RESUME's kinds. */
+#define RBIR_RESUME_RETRY 0  ///< RESUME, RESUME 0: the statement that failed, again
+#define RBIR_RESUME_NEXT  1  ///< RESUME NEXT: the statement table's next of the one that failed
+#define RBIR_RESUME_LABEL 2  ///< RESUME label: a, in the main module
+
+/* The events of ONEVENT and EVENT, and their argument: what QBasic takes. */
+#define RBIR_EV_TIMER 0  ///< ON TIMER(seconds): a LONG of 1 to 86400
+#define RBIR_EV_KEY   1  ///< ON KEY(n): 1 to 25, 30 or 31; KEY(0) ON, OFF and STOP are every key's
+#define RBIR_EV_PLAY  2  ///< ON PLAY(notes): 1 to 32
+#define RBIR_EV_COM   3  ///< ON COM(port): 1 or 2
+#define RBIR_EV_STRIG 4  ///< ON STRIG(button): 0, 2, 4 or 6; STRIG ON alone is every button's
+#define RBIR_EV_PEN   5  ///< ON PEN: no argument
+#define RBIR_EV_COUNT 6
+
+/* EVENT's actions. */
+#define RBIR_EVENT_OFF  0
+#define RBIR_EVENT_ON   1
+#define RBIR_EVENT_STOP 2
 
     /** An instruction: 16 bytes. */
     typedef struct
@@ -282,6 +432,7 @@ extern "C"
         int32_t  erl;     ///< The number of the last numbered line at or before it, 0 if none: ERL
         uint32_t irproc;  ///< The IR procedure it is in
         uint32_t insn;    ///< Its STMT instruction
+        uint32_t next;    ///< Where RESUME NEXT goes on after it: the instruction after its own, in its procedure
     } rbir_stmt;
 
     /** A DATA item, as typed: its text in the pool. */

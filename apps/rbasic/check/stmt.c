@@ -44,7 +44,7 @@ static const rbf_line *cur_line(rbc_ctx *c) { return c->prog->procs[c->cur->src]
 /* ---- Marks and blocks ------------------------------------------------------------------------------------------- */
 
 /** A statement mark: the statement's entry in the table, and STMT. Starts the statement's temporaries afresh. */
-static void mark(rbc_ctx *c, const rbf_node *s)
+static uint32_t mark(rbc_ctx *c, const rbf_node *s)
 {
     const rbf_line *ln = cur_line(c);
     rbir_stmt       st;
@@ -59,6 +59,13 @@ static void mark(rbc_ctx *c, const rbf_node *s)
     if(i == UINT32_MAX) rbc_oom(c);
     rbc_reset_temps(c);
     rbc_emit(c, RBIR_STMT, RBIR_VOID, RBIR_VOID, 0, (int32_t)i, 0, 0);
+    return i;
+}
+
+/** Where RESUME NEXT goes on after a statement: the instruction lowered next, unless the statement says otherwise. */
+static void set_next(rbc_ctx *c, uint32_t stmt)
+{
+    if(stmt != UINT32_MAX) c->ir->stmts[stmt].next = rbc_here(c);
 }
 
 static rbc_block *push(rbc_ctx *c, uint8_t kind, const rbf_node *s)
@@ -610,8 +617,8 @@ static void def_fn(rbc_ctx *c, const rbf_node *s)
     if(s->kids[0])
     {
         // DEF FN name(params) = expression
-        mark(c, s);
-        rbc_val r;
+        uint32_t st = mark(c, s);
+        rbc_val  r;
         memset(&r, 0, sizeof r);
         rbc_val   v = rbc_expr(c, s->kids[0]);
         rbir_type t = (rbir_type)p->ir->rtype;
@@ -620,6 +627,7 @@ static void def_fn(rbc_ctx *c, const rbf_node *s)
         r.bt        = g->btype;
         r.utype     = UINT32_MAX;
         rbc_store(c, r, v, s->kids[0]);
+        set_next(c, st);
     }
 }
 
@@ -703,7 +711,7 @@ static void print(rbc_ctx *c, const rbf_node *s)
 {
     if(s->kids[0])
     {
-        unsupported_stmt(c, s);
+        rbc_lower_part(c, s);
         return;
     }
     bool using = s->kids[1] != NULL;
@@ -765,7 +773,7 @@ static void input(rbc_ctx *c, const rbf_node *s, bool line)
 {
     if(s->kids[0])
     {
-        unsupported_stmt(c, s);
+        rbc_lower_part(c, s);
         return;
     }
     uint32_t nvars = s->nkids - 2;
@@ -945,7 +953,7 @@ static void next_one(rbc_ctx *c, const rbf_node *s, const rbf_node *vn)
 }
 
 /** CASE: a test of SELECT's value against each item, any of which goes to the CASE's statements. */
-static void case_stmt(rbc_ctx *c, const rbf_node *s)
+static uint32_t case_stmt(rbc_ctx *c, const rbf_node *s)
 {
     rbc_block *b = top(c);
     if(!b || b->kind != RBC_BLK_SELECT) rbc_fail(c, RBC_MSG_CASE_WITHOUT_SELECT, s);
@@ -955,9 +963,9 @@ static void case_stmt(rbc_ctx *c, const rbf_node *s)
     if(s->kind == RBF_N_S_CASE_ELSE)
     {
         b->had_else = 1;
-        return;
+        return UINT32_MAX;
     }
-    mark(c, s);
+    uint32_t st    = mark(c, s);
     rbc_list match = {0};
     for(uint32_t i = 0; i < s->nkids; i++)
     {
@@ -1006,6 +1014,7 @@ static void case_stmt(rbc_ctx *c, const rbf_node *s)
     rbc_list_add(c, &b->next, jump(c));
     rbc_patch(c, &match, rbc_here(c));
     free(match.v);
+    return st;
 }
 
 static rbc_block *find_block(rbc_ctx *c, uint8_t kind)
@@ -1124,7 +1133,7 @@ static void lower_stmt(rbc_ctx *c, const rbf_node *s)
     if(b && b->kind == RBC_BLK_SELECT && !b->had_case && s->kind != RBF_N_S_CASE && s->kind != RBF_N_S_CASE_ELSE &&
        s->kind != RBF_N_S_REM && s->kind != RBF_N_S_EMPTY && s->kind != RBF_N_S_END_SELECT)
         rbc_fail(c, RBC_MSG_STATEMENTS_BEFORE_CASE, s);
-    if(!no_mark(s->kind)) mark(c, s);
+    uint32_t st = no_mark(s->kind) ? UINT32_MAX : mark(c, s);
     switch(s->kind)
     {
         case RBF_N_S_EMPTY:
@@ -1169,6 +1178,9 @@ static void lower_stmt(rbc_ctx *c, const rbf_node *s)
         case RBF_N_S_IF:
         {
             uint32_t jz = cond_jump(c, s->kids[0], RBIR_JZ);
+            // RESUME NEXT after an error in the condition goes on with THEN's statements, as QBasic does
+            set_next(c, st);
+            st = UINT32_MAX;
             lower_block(c, s->kids[1]);
             if(s->kids[2])
             {
@@ -1199,7 +1211,7 @@ static void lower_stmt(rbc_ctx *c, const rbf_node *s)
                 b->had_else = 1;
                 break;
             }
-            mark(c, s);
+            st = mark(c, s);
             rbc_list_add(c, &b->next, cond_jump(c, s->kids[0], RBIR_JZ));
             break;
         }
@@ -1228,16 +1240,20 @@ static void lower_stmt(rbc_ctx *c, const rbf_node *s)
                 rbc_emit(c, RBIR_MOV, vt, (rbir_type)v.st, 0, h, v.op, v.st == RBIR_FIX ? (int32_t)(v.width << 16) : 0);
             rbc_block *nb = push(c, RBC_BLK_SELECT, s);
             nb->var       = hv;
+            // RESUME NEXT after an error in SELECT's expression goes past its END SELECT, as QBasic does
+            nb->mark      = st;
+            st            = UINT32_MAX;
             break;
         }
         case RBF_N_S_CASE:
         case RBF_N_S_CASE_ELSE:
-            case_stmt(c, s);
+            st = case_stmt(c, s);
             break;
         case RBF_N_S_END_SELECT:
             if(!b || b->kind != RBC_BLK_SELECT) rbc_fail(c, RBC_MSG_END_SELECT_WITHOUT_SELECT, s);
             rbc_patch(c, &b->next, rbc_here(c));
             rbc_patch(c, &b->ends, rbc_here(c));
+            set_next(c, b->mark);
             pop(c);
             break;
         case RBF_N_S_FOR:
@@ -1454,13 +1470,15 @@ static void lower_stmt(rbc_ctx *c, const rbf_node *s)
                 rt_call(c, RBIR_RT_RANDOMIZE, &op, &t, 1);
             }
             else
-                unsupported_stmt(c, s);
+                rt_call(c, RBIR_RT_RANDOMIZE_ASK, NULL, NULL, 0);
             break;
         default:
-            // What the other parts of RBASIC run: files, the screen, graphics, sound, events, errors
-            unsupported_stmt(c, s);
+            // What the other parts of RBASIC run: the console, files, graphics, sound, errors and events; the
+            // hardware's statements are checked, not run yet
+            if(!rbc_lower_part(c, s)) unsupported_stmt(c, s);
             break;
     }
+    set_next(c, st);
 }
 
 void rbc_lower_proc(rbc_ctx *c, rbc_proc *p)
@@ -1525,7 +1543,7 @@ void rbc_lower_proc(rbc_ctx *c, rbc_proc *p)
         rbc_fail(c, msg, b->node);
     }
     if(p->kind == RBIR_PROC_MAIN)
-        rbc_emit(c, RBIR_END, RBIR_VOID, RBIR_VOID, RBIR_END_END, 0, 0, 0);
+        rbc_emit(c, RBIR_END, RBIR_VOID, RBIR_VOID, RBIR_END_MODULE, 0, 0, 0);
     else
     {
         rbc_patch(c, &p->exitproc, rbc_here(c));
@@ -1550,5 +1568,56 @@ void rbc_finish_proc(rbc_ctx *c, rbc_proc *p)
         }
         p->ir->code[r->insn].a = (int32_t)def->insn;
     }
+    if(p->kind == RBIR_PROC_MAIN && !c->main_labels && p->nlabels)
+    {
+        c->main_labels = malloc(p->nlabels * sizeof *c->main_labels);
+        if(!c->main_labels) rbc_oom(c);
+        memcpy(c->main_labels, p->labels, p->nlabels * sizeof *c->main_labels);
+        c->nmain_labels = p->nlabels;
+    }
     c->cur = save;
+}
+
+void rbc_module_label(rbc_ctx *c, const rbf_node *label, uint32_t insn, const rbf_node *at)
+{
+    if(c->cur->kind == RBIR_PROC_SUB || c->cur->kind == RBIR_PROC_FUNCTION)
+    {
+        // The main module is lowered first: its labels are known, and the error comes in its order, as QBasic's
+        for(uint32_t k = 0; k < c->nmain_labels; k++)
+            if(label_is(label, c->main_labels[k].kind, c->main_labels[k].value))
+            {
+                c->cur->ir->code[insn].a = (int32_t)c->main_labels[k].insn;
+                return;
+            }
+        rbc_fail(c, RBC_MSG_LABEL_NOT_DEFINED, at);
+    }
+    if(c->nmodrefs == c->cmodrefs)
+    {
+        uint32_t           cap = c->cmodrefs ? c->cmodrefs * 2 : 16;
+        struct rbc_modref *n   = realloc(c->modrefs, cap * sizeof *n);
+        if(!n) rbc_oom(c);
+        c->modrefs  = n;
+        c->cmodrefs = cap;
+    }
+    c->modrefs[c->nmodrefs++] = (struct rbc_modref){label, at, c->cur->irindex, insn, c->cur->src, c->line};
+}
+
+void rbc_resolve_module_labels(rbc_ctx *c, rbc_proc *scratch)
+{
+    for(uint32_t i = 0; i < c->nmodrefs; i++)
+    {
+        const struct rbc_modref *r   = &c->modrefs[i];
+        const rbc_labeldef      *def = NULL;
+        for(uint32_t k = 0; k < c->nmain_labels && !def; k++)
+            if(label_is(r->label, c->main_labels[k].kind, c->main_labels[k].value)) def = &c->main_labels[k];
+        if(!def)
+        {
+            // QBasic's handlers are the main module's: a label of a procedure is not one
+            scratch->src = r->src;
+            c->cur       = scratch;
+            c->line      = r->line;
+            rbc_fail(c, RBC_MSG_LABEL_NOT_DEFINED, r->at);
+        }
+        c->ir->procs[r->irproc]->code[r->insn].a = (int32_t)def->insn;
+    }
 }
