@@ -7251,6 +7251,12 @@ in `draw_cell`; RBASIC's own display had not shown the new mode yet). When the h
 BEEP alike, and the music's time after PLAY, SOUND or BEEP starts from a second reading of it, after the work the first
 one let run. Hosts without one keep TIMER.
 
+**The screen redrawn at the start.** The 85 ms were RBASIC's own: taking DOS's screen at the start sets the palette's
+registers to name the DAC's first entries, which changes the colours of every cell, and DOS64 drew all of them again at
+one of its later ticks, on the way back from whichever call came next, in the middle of the program (EVPLAY's first
+`PLAY(0)` gave 5 instead of 10 once in the suite). `rbd_attach()` now presents the screen itself, so that the redraw is
+done before the first statement.
+
 ### D327: RBASIC's hardware: a PC of QBasic's time in memory, and CALL ABSOLUTE run by an 8086 of its own
 
 2026-12-22. `PEEK`, `POKE`, `DEF SEG`, `VARPTR`, `VARSEG`, `SADD`, `BLOAD`, `BSAVE`, `INP`, `OUT`, `WAIT`, `STICK`,

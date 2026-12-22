@@ -326,6 +326,10 @@ void rbd_attach(rbd_host *h, rbs_console *c)
     h->shown_rows = c->rows;
     dos64_video_blink(1);
     name_dac_entries(h);
+
+    // The palette's registers changed the colours of every cell, which DOS64 draws again: now, and not at one of its
+    // later ticks, on the way back from a call in the middle of the program, 85 ms in QEMU that the music would lose.
+    dos64_video_present(NULL);
 }
 
 void rbd_end(rbd_host *h)
