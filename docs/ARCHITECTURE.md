@@ -7113,3 +7113,12 @@ yellow, comments light grey, labels light magenta, names and operators in the no
 line in light red. Colouring is off, the program in the normal text's colour as in QBasic, with `/B` (a monochrome or
 composite screen), with `/NOHI` (no high-intensity colours, which the defaults need), and with a check box in the
 dialog.
+
+EDIT colours the same way: one scheme for both editors, so that a program looks the same in EDIT and in RBASIC.
+EDIT's classes, from its definition files, grow to RBASIC's: besides keywords, types, comments, strings, numbers and
+the preprocessor (where BASIC's metacommands go), functions, operators and labels, each with a section or a rule of
+its definition files; only the syntax error's class is RBASIC's alone, as EDIT does not parse. The default colours of
+each class are one table in `lib/tui`, which both programs use, and EDIT's Colors dialog names the classes as
+RBASIC's Display dialog does; each program keeps its own choices, EDIT in EDIT.INI. EDIT's BASIC definition lists
+QBasic's keywords, functions and operators as RBASIC's front end knows them, so that EDIT colours a .BAS file as
+RBASIC's editor does, but for errors.

@@ -1637,6 +1637,10 @@ from the MS-DOS 6.22 reference media; QBasic's code is never used.
       (keywords, functions, operators, numbers, strings, comments and metacommands, labels and line numbers, names, and
       a line with a syntax error), with colours chosen in Options, Display, beside QBasic's for normal text, the current
       statement and breakpoints, and saved with the other options; off with `/B`, `/NOHI` and in the dialog
+- [ ] EDIT's highlighting with RBASIC's scheme (D329): the classes of functions, operators and labels in its
+      definition files, the default colours of each class in one table of `lib/tui` that RBASIC's editor uses too,
+      the Colors dialog naming the classes as RBASIC's does, and BASIC.SYN with QBasic's keywords, functions and
+      operators as RBASIC's front end knows them
 - [ ] Files: New, Open, Save, Save As and Print, programs in QBasic's text format and the files it saves, and the
       `/RUN`, `/EDITOR`, `/B`, `/G`, `/H`, `/MBF` and `/NOHI` switches
 - [ ] Help on the language, as QBasic's help: the contents, an index, a topic for each keyword with its syntax, its
