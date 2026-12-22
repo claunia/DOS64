@@ -129,6 +129,10 @@ after GOTO
 SUB.BTM got one two three, 3 in all
 after SHIFT: two three
 back from SUB 5
+SUB.BTM got x  , 1 in all
+after SHIFT:
+SUB.BTM got y  , 1 in all
+after SHIFT:
 == ON
 ON ERROR caught it
 == TEXT ENDTEXT

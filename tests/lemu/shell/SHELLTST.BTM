@@ -237,6 +237,7 @@ echo after GOTO
 echo == CALL SHIFT QUIT
 call SUB.BTM one two three
 echo back from SUB %_?
+for %f in (x y) do call SUB.BTM %f
 
 echo == ON
 call ONERR.BTM

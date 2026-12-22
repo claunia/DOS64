@@ -91,9 +91,21 @@ typedef struct
 
 static gosub_frame frames[MAX_GOSUB];
 static int         frame_count;
-static unsigned    jumps;
+/** The jumps counted at each depth: [0] for those that end every batch file, [n] for those of the batch file at depth n,
+ *  so that a GOTO or QUIT in a batch file another CALLs does not end the caller's line or loop. */
+static unsigned jumps[MAX_DEPTH + 1];
 
-unsigned batch_jumps(void) { return jumps; }
+unsigned batch_jumps(void)
+{
+    unsigned sum = 0;
+
+    for(int i = 0; i <= depth; i++) sum += jumps[i];
+
+    return sum;
+}
+
+/** A jump in the batch file running: it ends that batch file's line and the loops it is outside of. */
+static void jumped(void) { jumps[depth]++; }
 
 /** A batch file to run in place of the current one, when one ran another without CALL. */
 static char chained_path[PATH_BYTES];
@@ -253,11 +265,11 @@ static void ask_cancel(batch *b)
         case 'A':
             for(int i = 0; i < depth; i++) stack[i]->ended = true;
 
-            jumps++;
+            jumps[0]++;
             break;
         default:
             b->ended = true;
-            jumps++;
+            jumped();
             break;
     }
 }
@@ -544,7 +556,7 @@ static int cmd_goto(const char *arguments)
             end_loop(b);
 
         b->at = at;
-        jumps++;
+        jumped();
         return 0;
     }
 
@@ -686,7 +698,7 @@ static int cmd_return(const char *arguments)
     if(*arguments) shell.exit_code = atoi(arguments) & 0xFF;
 
     b->returning = true;
-    jumps++;
+    jumped();
 
     return shell.exit_code;
 }
@@ -737,7 +749,7 @@ static int cmd_shift(const char *arguments)
 
 static int cmd_quit(const char *arguments)
 {
-    jumps++;
+    jumped();
 
     if(depth) stack[depth - 1]->ended = true;
 
@@ -749,7 +761,7 @@ static int cmd_quit(const char *arguments)
 
 static int cmd_cancel(const char *arguments)
 {
-    jumps++;
+    jumps[0]++;
 
     for(int i = 0; i < depth; i++) stack[i]->ended = true;
 
@@ -1220,7 +1232,7 @@ static int cmd_iterate(const char *arguments)
     if(!b) return 1;
 
     next_round(b);
-    jumps++;
+    jumped();
 
     return 0;
 }
@@ -1236,7 +1248,7 @@ static int cmd_leave(const char *arguments)
     conditional_unwind(b->loops[b->loop_count - 1].blocks);
     b->at = b->loops[b->loop_count - 1].after;
     end_loop(b);
-    jumps++;
+    jumped();
 
     return 0;
 }
