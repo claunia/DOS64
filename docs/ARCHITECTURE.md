@@ -7955,3 +7955,22 @@ to the machine; the IR left is kept until the machine goes, as the machine frees
 Shift+F5 then start the chained program, as QBasic's did. A chained program with a syntax error is shown at its error,
 as Start shows one. The IDE shows statements of the program the machine runs through `rbi_program()`: errors, the
 current statement, breakpoints, Set Next Statement and the Immediate window.
+
+### D341: AHCI commands wait 30 seconds, by the HPET
+
+2026-12-22. A write of 1929 sectors failed with "Not ready writing drive C" while another agent compiled programs on
+DOS64 in QEMU without acceleration, on a busy host: the port gave each command 5 seconds, counted in timer ticks, and
+QEMU took longer to write the megabyte to the host's file. Real disks take long too: a disk spinning up, a busy SSD
+collecting its garbage, a USB-SATA bridge. A slow disk must not make DOS fail a write.
+
+- **How long.** Reads, writes and flushes of a disk, and CD commands, are given 30 seconds, as Linux's SCSI disk and CD
+  drivers give theirs; IDENTIFY and SMART, which only a disk spinning up holds, 10 seconds. The ATA specification sets
+  no limit, and AHCI 1.3.1 leaves the timeout to software.
+- **Counted by what.** By the HPET's counter, read directly (`ahci_milliseconds()`), which counts the time that passes:
+  in QEMU without acceleration it follows the host's clock, while the 1 ms ticks come late or are lost when the
+  virtual CPU is not run, so a count of ticks makes a timeout longer than asked. Without an HPET the ticks are counted:
+  they lose time but never gain it, so the wait is then longer, never shorter.
+
+Reproduced in LEMU: QEMU's write throttle (`block_set_io_throttle`, 15000 bytes a second) on the AHCI disk made a
+`COPY` of a 1 MiB file fail after 5 seconds with the kernel's "command 35 timed out" and DOS's "Not ready writing
+drive C".

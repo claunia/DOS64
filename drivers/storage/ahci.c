@@ -39,6 +39,7 @@
 #include "bus/pci.h"
 #include "core/kernel.h"
 #include "core/log.h"
+#include "dev/hpet.h"
 #include "dev/timer.h"
 #include "mm/kheap.h"
 #include "mm/pmm.h"
@@ -80,10 +81,11 @@
 #define ATA_IDENTIFY_ATAPI 0xA1
 #define ATA_PACKET         0xA0
 
-#define BOUNCE_SIZE  (1024 * 1024)  ///< One physical region of a command, which takes up to 4 MiB.
-#define BOUNCE_SMALL (64 * 1024)    ///< When there is no megabyte in a row below 4 GiB.
-#define TIMEOUT_DISK 5000           ///< Milliseconds for a disk command.
-#define TIMEOUT_CD   15000          ///< Milliseconds for a CD command, which may spin the disc up.
+#define BOUNCE_SIZE      (1024 * 1024)  ///< One physical region of a command, which takes up to 4 MiB.
+#define BOUNCE_SMALL     (64 * 1024)    ///< When there is no megabyte in a row below 4 GiB.
+#define TIMEOUT_DISK     30000  ///< Milliseconds for a disk's reads, writes and flushes, as other systems give them.
+#define TIMEOUT_IDENTIFY 10000  ///< Milliseconds for IDENTIFY and SMART, which a disk spinning up may hold.
+#define TIMEOUT_CD       30000  ///< Milliseconds for a CD command, which may spin the disc up.
 
 typedef struct controller controller;
 
@@ -118,7 +120,11 @@ uint32_t ahci_read(volatile uint8_t *registers, uint32_t reg) { return *(volatil
 void ahci_write(volatile uint8_t *registers, uint32_t reg, uint32_t value)
 { *(volatile uint32_t *)(registers + reg) = value; }
 
-uint64_t ahci_milliseconds(void) { return timer_ticks(); }
+/**
+ * The HPET's count, which goes on in a virtual machine whose ticks come late or not at all while its host is busy; the
+ * ticks only without one, which lose time but never gain it, so a timeout is then longer, never shorter.
+ */
+uint64_t ahci_milliseconds(void) { return hpet_available() ? hpet_microseconds() / 1000 : timer_ticks(); }
 
 void ahci_pause(void) { cpu_pause(); }
 
@@ -209,7 +215,7 @@ static block_status disk_submit(block_device *device, const block_request *reque
     if(request->operation == BLOCK_FLUSH)
     {
         uint8_t error;
-        command cmd = {.command = p->lba48 ? ATA_FLUSH_EXT : ATA_FLUSH, .timeout = TIMEOUT_DISK * 6};
+        command cmd = {.command = p->lba48 ? ATA_FLUSH_EXT : ATA_FLUSH, .timeout = TIMEOUT_DISK};
 
         return ahci_execute(p, &cmd, &error);
     }
@@ -239,7 +245,7 @@ static block_status port_smart(block_device *device, dos64_disk_smart *out)
     // SMART's commands take the signature 0xC24F in LBA bits 8 to 23.
     uint8_t error;
     command cmd = {
-        .command = ATA_SMART, .features = 0xD0, .lba = 0xC24F00, .count = 1, .bytes = 512, .timeout = TIMEOUT_DISK};
+        .command = ATA_SMART, .features = 0xD0, .lba = 0xC24F00, .count = 1, .bytes = 512, .timeout = TIMEOUT_IDENTIFY};
     block_status status = ahci_execute(p, &cmd, &error);
 
     if(status != BLOCK_OK) return status;
@@ -595,7 +601,8 @@ static void probe_port(controller *c, uint32_t number)
     }
 
     uint8_t error;
-    command identify = {.command = p->atapi ? ATA_IDENTIFY_ATAPI : ATA_IDENTIFY, .bytes = 512, .timeout = TIMEOUT_DISK};
+    command identify = {
+        .command = p->atapi ? ATA_IDENTIFY_ATAPI : ATA_IDENTIFY, .bytes = 512, .timeout = TIMEOUT_IDENTIFY};
 
     if(ahci_execute(p, &identify, &error) != BLOCK_OK)
     {
