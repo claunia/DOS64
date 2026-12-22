@@ -8122,7 +8122,7 @@ upload's 7.9 Mbit/s is single frames from the management TID's queue.
 point's ADDBA request logged and accepted with a BAID, the pings without their 100 ms, and the downloads' speed with
 and without `/NOAMPDU`.
 
-### D343: Sapphire has a host of its own, SAPPHIRE.EXE, as GEM.EXE; MAXVIEW is its Desktop
+### D343: Sapphire has a host of its own, SAPPHIRE.EXE, as GEM.EXE; MAXVIEW is its Desktop; `.APP` and `.ACC`
 
 2026-12-22. D251 and the roadmap had Sapphire's components live in MAXVIEW, which hosted them, so that a Sapphire
 program started at the prompt started MAXVIEW and ran in it: MAXVIEW was both what GEM.EXE was, the program that held
@@ -8130,12 +8130,24 @@ the VDI and the AES, and GEM's Desktop, the first program GEM ran. They are two 
 and AES, gets a host of its own, `SAPPHIRE.EXE`, in `\DOS64` with its HELP topic: it holds Sapphire's components
 (drawing, windows and events, controls and resources, the accessories) and runs the programs, which reach it through
 Sapphire's bindings and carry none of its code. MAXVIEW is GEM's Desktop: a Sapphire program like the others, the one
-SAPPHIRE runs when it is started alone, as GEM.EXE ran DESKTOP.APP. Started with a program, SAPPHIRE runs that program
-instead, and a Sapphire program started at the prompt or from a batch file starts SAPPHIRE with it, or says it cannot
-find it and ends; `MAXVIEW` typed at the prompt still starts the Desktop, through SAPPHIRE. So Sapphire does not need
-MAXVIEW, and MAXVIEW is replaced or left out without touching Sapphire. MAXVIEW's drawing and controls still become
-Sapphire's components, as D251 said, but they move into SAPPHIRE, not stay in MAXVIEW; the components keep the licence
-D269 gives Sapphire, and SAPPHIRE and MAXVIEW are DOS64's programs, under its own.
+SAPPHIRE runs when it is started alone, as GEM.EXE ran DESKTOP.APP. Started with a program, `SAPPHIRE NAME.APP`, it runs
+that program instead. So Sapphire does not need MAXVIEW, and MAXVIEW is replaced or left out without touching Sapphire.
+MAXVIEW's drawing and controls still become Sapphire's components, as D251 said, but they move into SAPPHIRE, not stay
+in MAXVIEW; the components keep the licence D269 gives Sapphire, and SAPPHIRE and MAXVIEW are DOS64's programs, under
+its own.
+
+As in GEM, whose programs DOS's COMMAND.COM could not run, Sapphire's programs are `.APP` files and its accessories
+`.ACC` files, which SAPPHIRE loads as it starts and offers in every program's menu, MAXVIEW's calculator and clock among
+them. COMMAND.COM looks only for `.COM`, `.EXE` and `.BAT` in the path, so a program's name typed at the prompt does not
+start it: it is started from MAXVIEW, or with `SAPPHIRE NAME.APP` at the prompt or in a batch file. MAXVIEW is the one
+exception, `MAXVIEW.EXE`, which typed at the prompt starts SAPPHIRE with the Desktop, as `GEM` did; `SAPPHIRE.EXE` is a
+program like any other. The extension only keeps COMMAND.COM from them: an `.APP` or `.ACC` is marked as one by the
+subsystem of its PE header, 5341h ("SA"), a value of DOS64's own outside Microsoft's, which DOS64's LLD names `sapphire`
+and the SDK's CMake files give the programs and accessories they make. The loader refuses an image of that subsystem
+unless SAPPHIRE asks for it, whatever the file is called, so a program that loads one by its name through the EXEC call
+is told it is not a DOS64 program, and Sapphire's bindings refuse to start without the host besides, as a second check.
+MAXVIEW.EXE, the Desktop itself, keeps the console subsystem, so the loader runs it: started at the prompt, its bindings
+find no host and start SAPPHIRE with it, the one program allowed to; SAPPHIRE started alone runs it too.
 
 ### D344: Resources in the executable: Sapphire's in `.rsrc`, in PE's tree, and icons, SVG and PNG, in `.icon`
 

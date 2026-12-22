@@ -2147,15 +2147,16 @@ dialogs, events and resources, as a modern API of its own. It keeps none of GEM'
 ported to it by changing its calls, which is expected. It is modelled on GEM as a whole, not only on its libraries: as
 `GEM.EXE` held the VDI and the AES and its programs reached them through small bindings, Sapphire's components live in a
 host of their own, `SAPPHIRE.EXE`, and programs carry only Sapphire's bindings, never the library. Started alone,
-SAPPHIRE runs MAXVIEW, as GEM ran its Desktop; started with a program, it runs that program. A Sapphire program started
-at the prompt or from a batch file starts SAPPHIRE with it; when it cannot find SAPPHIRE it does not load. MAXVIEW
-becomes a Sapphire program, GEM's Desktop: several windows of drives and folders at once, beside the programs'. Sapphire
-grows from MAXVIEW's own drawing and controls (D251), which move into the host (D343). GEM's sources, released under the
-GPL, may be read as a reference for what the VDI and the AES do. It depends on M20: programs that share the screen are
-run with its coroutines, and it reads the keyboard through its key events. It keeps GEM's look without GEM's limits
-(D269): true colour, the display's own resolution at a whole-number scale, outline fonts through stb_truetype beside
-bitmap ones, colour icons, and MAXVIEW's colour schemes as themes for every program. It is licensed Apache-2.0 WITH
-LLVM-exception, as the SDK's runtime.
+SAPPHIRE runs MAXVIEW, as GEM ran its Desktop; started with a program, it runs that program. As in GEM, Sapphire's
+programs are `.APP` files and its accessories `.ACC` files, which COMMAND.COM does not run: they are started from
+MAXVIEW or with `SAPPHIRE NAME.APP`, and the loader refuses them unless SAPPHIRE asks; MAXVIEW is the one exception,
+`MAXVIEW.EXE`, which starts SAPPHIRE with itself. MAXVIEW becomes a Sapphire program, GEM's Desktop: several windows of
+drives and folders at once, beside the programs'. Sapphire grows from MAXVIEW's own drawing and controls (D251), which
+move into the host (D343). GEM's sources, released under the GPL, may be read as a reference for what the VDI and the
+AES do. It depends on M20: programs that share the screen are run with its coroutines, and it reads the keyboard through
+its key events. It keeps GEM's look without GEM's limits (D269): true colour, the display's own resolution at a
+whole-number scale, outline fonts through stb_truetype beside bitmap ones, colour icons, and MAXVIEW's colour schemes as
+themes for every program. It is licensed Apache-2.0 WITH LLVM-exception, as the SDK's runtime.
 
 - [ ] The design, in the decision log: SAPPHIRE as the host of Sapphire's components and the programs' bindings to
       them, as GEM's programs reached its VDI and AES (D343); the layers (drawing, windows and events, controls and
@@ -2168,9 +2169,13 @@ LLVM-exception, as the SDK's runtime.
       MAXVIEW, now a program SAPPHIRE runs, showing nothing changed; Sapphire's bindings, the small library programs
       link, under the SDK runtime's licence (D269), with their public header in the SDK, reach the components in
       SAPPHIRE, which programs never carry; SAPPHIRE's HELP topic and `/?`
-- [ ] Starting a Sapphire program: from MAXVIEW, which has SAPPHIRE run it in a window of its own; at the prompt, its
-      bindings start SAPPHIRE with it, and when SAPPHIRE cannot be found the program says so and ends without loading;
-      `SAPPHIRE` alone starts MAXVIEW, and `MAXVIEW` at the prompt starts SAPPHIRE with it, as before
+- [ ] Starting a Sapphire program (D343): programs are `.APP` files and accessories `.ACC` files, of the `sapphire`
+      subsystem (5341h) that DOS64's LLD gains and the SDK's CMake files give them; from MAXVIEW, which has SAPPHIRE
+      run it in a window of its own, or with `SAPPHIRE NAME.APP` at the prompt and in batch files; the loader refusing
+      an image of that subsystem unless SAPPHIRE asks for it, whatever its name, and the bindings refusing to start
+      without the host; `SAPPHIRE` alone starts MAXVIEW, and `MAXVIEW.EXE`, the one exception, of the console
+      subsystem, starts SAPPHIRE with itself when typed at the prompt; COMMAND.COM's HELP and the User's Guide saying
+      how they are started
 - [ ] True colour and the display's resolution (D269): colours as red, green, blue and alpha in every call, surfaces
       in the display's format or indexed with a palette, blending by alpha; drawing on the native mode in Sapphire's
       pixels, the display's times the scale, chosen from the display's size and pixels (EDID when known), bitmaps
@@ -2220,7 +2225,8 @@ LLVM-exception, as the SDK's runtime.
 - [ ] The resource script and its compiler (D344): the `.SRS` language, `SRSC` built for the host and for DOS64 in
       `\DEV\BIN`, writing a COFF object with `.rsrc` and `.icon` and the C header of the numbers, unit tested on the
       host; `sapphire_add_resources()` in the SDK's CMake files; the language and the tool in the SDK Reference
-- [ ] The file selector, alerts, the clipboard, and accessories: small programs offered in every program's menu
+- [ ] The file selector, alerts, the clipboard, and accessories: `.ACC` files SAPPHIRE loads as it starts, offered
+      in every program's menu
 - [ ] Several programs at once, in SAPPHIRE: each a coroutine of M20 with its windows, the top one getting the keys,
       the others redrawing when asked; a program started from another, and ended
 - [ ] MAXVIEW as GEM's desktop: several windows of drives and folders open at once, beside the programs' windows,
@@ -2236,10 +2242,10 @@ LLVM-exception, as the SDK's runtime.
       translated or copied; their own HELP topics, and the same proof of Sapphire
 
 **Exit criteria:** Sapphire's unit tests pass; SAPPHIRE hosts it and MAXVIEW runs on it, with several windows, and
-passes its LEMU scenario; the SDK's sample builds on DOS64 with `CLANG`, carries none of Sapphire's components, and runs
-in SAPPHIRE, started from MAXVIEW and from the prompt, and refuses to load without it; two programs and an accessory
-share the screen, each redrawing its windows as they are moved over each other; the ported GEM program runs and does
-what it did on GEM.
+passes its LEMU scenario; the SDK's sample builds on DOS64 with `CLANG`, carries none of Sapphire's components, and is
+an `.APP` that runs in SAPPHIRE, started from MAXVIEW and with `SAPPHIRE NAME.APP`, and that the loader refuses when
+anything else starts it; two programs and an accessory share the screen, each redrawing its windows as they are moved
+over each other; the ported GEM program runs and does what it did on GEM.
 
 ---
 
