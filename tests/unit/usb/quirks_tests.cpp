@@ -190,3 +190,110 @@ TEST(UsbQuirks, MaxTransfer)
     EXPECT_EQ(usb_quirk_max_transfer(USB_QUIRK_MAX_PAGE, 65536, 8192), 8192u);  // A block at least.
     EXPECT_EQ(usb_quirk_max_transfer(USB_QUIRK_MAX_64 | USB_QUIRK_MAX_PAGE, 65536, 512), 4096u);
 }
+
+TEST(UsbQuirks, NamedAndLettered)
+{
+    EXPECT_EQ(usb_quirk_named("NO_UAS", 6), USB_QUIRK_NO_UAS);
+    EXPECT_EQ(usb_quirk_named("slow", 4), USB_QUIRK_SLOW);
+    EXPECT_EQ(usb_quirk_named("SLOWER", 4), USB_QUIRK_SLOW);  // Only the length given.
+    EXPECT_EQ(usb_quirk_named("SLO", 3), 0u);
+    EXPECT_EQ(usb_quirk_named("OVERRIDE", 8), USB_QUIRK_OVERRIDE);
+
+    // Linux's letters, each the quirk the same quirk of the lists became.
+    EXPECT_EQ(usb_quirk_letter('u'), USB_QUIRK_NO_UAS);
+    EXPECT_EQ(usb_quirk_letter('U'), USB_QUIRK_NO_UAS);
+    EXPECT_EQ(usb_quirk_letter('c'), USB_QUIRK_CAPACITY_COUNT);
+    EXPECT_EQ(usb_quirk_letter('h'), USB_QUIRK_CAPACITY_ODD);
+    EXPECT_EQ(usb_quirk_letter('m'), USB_QUIRK_MAX_64);
+    EXPECT_EQ(usb_quirk_letter('r'), USB_QUIRK_NO_RESIDUE);
+    EXPECT_EQ(usb_quirk_letter('w'), USB_QUIRK_NO_MODE_SENSE);
+    EXPECT_EQ(usb_quirk_letter('y'), USB_QUIRK_SYNC_WRITES);
+    EXPECT_EQ(usb_quirk_letter('q'), 0u);
+    EXPECT_EQ(usb_quirk_letter('v'), 0u);
+    EXPECT_EQ(usb_quirk_letter('x'), 0u);
+    EXPECT_EQ(usb_quirk_letter('z'), 0u);
+    EXPECT_EQ(usb_quirk_letter('1'), 0u);
+
+    // Every letter has a quirk of its own.
+    uint32_t seen = 0;
+
+    for(char c = 'a'; c <= 'z'; c++)
+    {
+        uint32_t quirk = usb_quirk_letter(c);
+
+        EXPECT_EQ(seen & quirk, 0u) << c;
+        seen |= quirk;
+    }
+}
+
+TEST(UsbQuirks, Parse)
+{
+    usb_quirk_user entries[USB_QUIRK_USER_MAX];
+    char           error[96];
+
+    // Linux's own example.
+    ASSERT_EQ(usb_quirk_parse("0419:aaf5:rl,0421:0433:rc", entries, USB_QUIRK_USER_MAX, error, sizeof(error)), 2u);
+    EXPECT_STREQ(error, "");
+    EXPECT_EQ(entries[0].vendor, 0x0419);
+    EXPECT_EQ(entries[0].product, 0xAAF5);
+    EXPECT_EQ(entries[0].flags, USB_QUIRK_NO_RESIDUE | USB_QUIRK_NO_LOCK);
+    EXPECT_FALSE(entries[0].add);
+    EXPECT_EQ(entries[1].vendor, 0x0421);
+    EXPECT_EQ(entries[1].product, 0x0433);
+    EXPECT_EQ(entries[1].flags, USB_QUIRK_NO_RESIDUE | USB_QUIRK_CAPACITY_COUNT);
+
+    // Names and letters, added, blanks around the parts, a comma at the end.
+    ASSERT_EQ(usb_quirk_parse(" 46F4 : 1 : +SLOW + cbw_32+su , ", entries, USB_QUIRK_USER_MAX, error, sizeof(error)),
+              1u);
+    EXPECT_STREQ(error, "");
+    EXPECT_EQ(entries[0].vendor, 0x46F4);
+    EXPECT_EQ(entries[0].product, 0x0001);
+    EXPECT_TRUE(entries[0].add);
+    EXPECT_EQ(entries[0].flags, USB_QUIRK_SLOW | USB_QUIRK_CBW_32 | USB_QUIRK_SINGLE_LUN | USB_QUIRK_NO_UAS);
+
+    // No quirks at all: the table's are taken away.
+    ASSERT_EQ(usb_quirk_parse("46f4:0003:", entries, USB_QUIRK_USER_MAX, error, sizeof(error)), 1u);
+    EXPECT_EQ(entries[0].flags, 0u);
+    EXPECT_FALSE(entries[0].add);
+
+    // Nothing.
+    EXPECT_EQ(usb_quirk_parse("", entries, USB_QUIRK_USER_MAX, error, sizeof(error)), 0u);
+    EXPECT_STREQ(error, "");
+    EXPECT_EQ(usb_quirk_parse(NULL, entries, USB_QUIRK_USER_MAX, error, sizeof(error)), 0u);
+}
+
+TEST(UsbQuirks, ParseLeavesOutWhatIsWrong)
+{
+    usb_quirk_user entries[USB_QUIRK_USER_MAX];
+    char           error[96];
+
+    // Each wrong device is left out, the others kept, and the first one is told of.
+    ASSERT_EQ(usb_quirk_parse("46f4:0001:s,46f4:0002,46f4:0003:u", entries, USB_QUIRK_USER_MAX, error, sizeof(error)),
+              2u);
+    EXPECT_STREQ(error, "not VID:PID:QUIRKS: 46f4:0002");
+    EXPECT_EQ(entries[1].product, 3);
+
+    EXPECT_EQ(usb_quirk_parse("46f4:00001:s", entries, USB_QUIRK_USER_MAX, error, sizeof(error)), 0u);
+    EXPECT_STREQ(error, "the vendor and product are 4 hexadecimal digits each: 46f4:00001:s");
+    EXPECT_EQ(usb_quirk_parse("46g4:0001:s", entries, USB_QUIRK_USER_MAX, error, sizeof(error)), 0u);
+    EXPECT_EQ(usb_quirk_parse(":0001:s", entries, USB_QUIRK_USER_MAX, error, sizeof(error)), 0u);
+    EXPECT_NE(error[0], 0);
+
+    EXPECT_EQ(usb_quirk_parse("46f4:0001:sq", entries, USB_QUIRK_USER_MAX, error, sizeof(error)), 0u);
+    EXPECT_STREQ(error, "no quirk is named so, nor has those letters: sq");
+    EXPECT_EQ(usb_quirk_parse("46f4:0001:SLOWZ", entries, USB_QUIRK_USER_MAX, error, sizeof(error)), 0u);
+    EXPECT_EQ(usb_quirk_parse("46f4:0001:slowly", entries, USB_QUIRK_USER_MAX, error, sizeof(error)), 1u);  // Letters.
+    EXPECT_EQ(entries[0].flags, USB_QUIRK_SINGLE_LUN | USB_QUIRK_NO_LOCK | USB_QUIRK_CAPACITY_OK |
+                                    USB_QUIRK_NO_MODE_SENSE | USB_QUIRK_SYNC_WRITES);
+    EXPECT_EQ(usb_quirk_parse("46f4:0001:s++u", entries, USB_QUIRK_USER_MAX, error, sizeof(error)), 0u);
+    EXPECT_STREQ(error, "a quirk is missing between two +: ");
+
+    // Too many.
+    ASSERT_EQ(usb_quirk_parse("1:1:s,2:2:s,3:3:s", entries, 2, error, sizeof(error)), 2u);
+    EXPECT_STREQ(error, "too many devices: 3:3:s");
+
+    // What is told is cut to the room given, and no room is fine.
+    EXPECT_EQ(usb_quirk_parse("46f4:0002", entries, USB_QUIRK_USER_MAX, error, 8), 0u);
+    EXPECT_STREQ(error, "not VID");
+    EXPECT_EQ(usb_quirk_parse("46f4:0002", entries, USB_QUIRK_USER_MAX, NULL, 0), 0u);
+}

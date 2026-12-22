@@ -18,10 +18,12 @@
  */
 /**
  * @file storage_quirks.h
- * @brief USB mass storage quirks: DOS64's quirks and their names.
+ * @brief USB mass storage quirks: DOS64's quirks, their names, and the user's own quirks of LOADER.INI.
  *
  * The meanings of the quirks, and what the mass storage driver does for each, are DOS64's own (drivers/usb/quirks.h
- * has the table of the devices that need them). Their names are what the start-up log shows.
+ * has the table of the devices that need them). Their names are what the start-up log shows, and what LOADER.INI's
+ * usb-storage.quirks= takes beside Linux's letters; the kernel and CONFIGURE both read the setting with
+ * usb_quirk_parse().
  */
 
 #ifndef DOS64_USB_STORAGE_QUIRKS_H
@@ -79,8 +81,39 @@ extern "C"
 /// The entry's subclass and transport are needed: only a note, since DOS64 always takes them.
 #define USB_QUIRK_OVERRIDE (1u << 30)
 
+/// The most devices LOADER.INI's usb-storage.quirks= gives quirks to.
+#define USB_QUIRK_USER_MAX 16
+
+    /** A device's quirks from LOADER.INI's usb-storage.quirks=. */
+    typedef struct
+    {
+        uint16_t vendor, product;
+        uint32_t flags;  ///< USB_QUIRK_*.
+        bool     add;    ///< Added to the table's quirks for the device; otherwise they take their place.
+    } usb_quirk_user;
+
     /** Writes the names of the quirks of @p flags into @p buffer, separated by commas: "none" when there are none. */
     void usb_quirk_names(uint32_t flags, char *buffer, size_t size);
+
+    /** The quirk named @p name, of @p length characters, in any case: 0 when there is none of that name. */
+    uint32_t usb_quirk_named(const char *name, size_t length);
+
+    /**
+     * The quirks of one of the letters of Linux's usb-storage.quirks=, in either case, as Linux documents them for
+     * the user: 0 for one it has not.
+     */
+    uint32_t usb_quirk_letter(char letter);
+
+    /**
+     * Reads the value of LOADER.INI's usb-storage.quirks=: devices separated by commas, each VID:PID:QUIRKS, the
+     * vendor and product in hexadecimal, and the quirks as Linux's letters (such as "su"), DOS64's names (such as
+     * "SLOW") or both, separated by +; nothing for none. Quirks that begin with + are added to those the table gives
+     * the device, others take their place. Blanks around the devices and their parts are allowed.
+     *
+     * @return The devices read, at most @p most, into @p entries. A device that cannot be read is left out, and
+     * @p error, when given, says what was wrong with the first one; it is empty when nothing was.
+     */
+    size_t usb_quirk_parse(const char *text, usb_quirk_user *entries, size_t most, char *error, size_t error_size);
 
 #ifdef __cplusplus
 }
