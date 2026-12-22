@@ -22,7 +22,7 @@
  * network (D289, D290, D291).
  *
  *     WIFITEST [index]
- *     WIFITEST JOIN index ssid [passphrase-file [band]]
+ *     WIFITEST JOIN index ssid [passphrase-file [band]] [/PSK]
  *     WIFITEST LEAVE index
  *
  * Every Wi-Fi interface without an argument, or the one of @p index. For each, its name, driver, address and channel,
@@ -34,7 +34,9 @@
  * it waits up to 15 more for DHCP to give the network interface an address, as IPCONFIG would show it, and shows the
  * connection and the address. With @p band, 2.4, 5 or 6, and "-" for no passphrase file, it scans first and joins the
  * strongest access point of that name heard in that band, by its address, where the layer would take the strongest
- * of any band: a network of one name on two bands is then tried on each. LEAVE leaves the network.
+ * of any band: a network of one name on two bands is then tried on each. With /PSK it gives the layer the
+ * passphrase's PSK, 64 hexadecimal digits, rather than the passphrase: WPA2-Personal's key, which the layer never takes
+ * for WPA3's password, so that a WPA2/WPA3 network is joined with WPA2 (D355). LEAVE leaves the network.
  *
  * Ends with "WIFITEST: passed", or "WIFITEST: FAILED" when a call fails, there is no Wi-Fi interface, or a join ends
  * without an address, with exit code 0 or 1. It lets the 802.11 layer be tried on real hardware before NET knows
@@ -48,6 +50,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#include "psk.h"
 
 #define MAX_NETWORKS DOS64_WIFI_NETWORKS_MAX
 #define WAIT_MS      30000
@@ -354,7 +358,7 @@ static bool find_in_band(unsigned index, const char *ssid, const char *wanted, u
     return false;
 }
 
-static int join(unsigned index, const char *ssid, const char *passphrase_file, const char *wanted)
+static int join(unsigned index, const char *ssid, const char *passphrase_file, const char *wanted, bool psk)
 {
     dos64_wifi_join_request request     = {.size = sizeof(request)};
     size_t                  ssid_length = strlen(ssid);
@@ -384,6 +388,26 @@ static int join(unsigned index, const char *ssid, const char *passphrase_file, c
 
         request.passphrase_length = (uint8_t)length;
         printf("Passphrase: %d characters, from %s\n", length, passphrase_file);
+
+        if(psk)
+        {
+            uint8_t key[WIFITEST_PSK_LENGTH];
+            char    text[2 * WIFITEST_PSK_LENGTH + 1];
+
+            if(!wifitest_psk(request.passphrase, (size_t)length, (const uint8_t *)ssid, ssid_length, key))
+            {
+                printf("/PSK: WPA2-Personal takes a passphrase of 8 to 63 characters.\n");
+                memset(&request, 0, sizeof(request));
+                return 1;
+            }
+
+            wifitest_psk_hex(key, text);
+            memcpy(request.passphrase, text, 2 * WIFITEST_PSK_LENGTH);
+            request.passphrase_length = 2 * WIFITEST_PSK_LENGTH;
+            memset(key, 0, sizeof(key));
+            memset(text, 0, sizeof(text));
+            printf("/PSK: the passphrase's PSK given instead, for WPA2-Personal\n");
+        }
     }
     else
         printf("No passphrase: an open network\n");
@@ -499,15 +523,28 @@ static bool is(const char *word, const char *command)
 
 int main(int argc, char **argv)
 {
-    int failed = 0;
+    int  failed = 0;
+    bool psk    = false;
+
+    // /PSK, wherever it is after JOIN's index and name.
+    for(int i = 4; i < argc; i++)
+        if(is(argv[i], "/PSK"))
+        {
+            psk = true;
+
+            for(int j = i; j + 1 < argc; j++) argv[j] = argv[j + 1];
+
+            argc--;
+            break;
+        }
 
     if(argc >= 4 && is(argv[1], "JOIN"))
-        failed = join((unsigned)atoi(argv[2]), argv[3], argc > 4 ? argv[4] : NULL, argc > 5 ? argv[5] : NULL);
+        failed = join((unsigned)atoi(argv[2]), argv[3], argc > 4 ? argv[4] : NULL, argc > 5 ? argv[5] : NULL, psk);
     else if(argc >= 3 && is(argv[1], "LEAVE"))
         failed = leave((unsigned)atoi(argv[2]));
     else if(argc > 1 && (is(argv[1], "JOIN") || is(argv[1], "LEAVE")))
     {
-        printf("WIFITEST [index]\nWIFITEST JOIN index ssid [passphrase-file [band]]\nWIFITEST LEAVE index\n");
+        printf("WIFITEST [index]\nWIFITEST JOIN index ssid [passphrase-file [band]] [/PSK]\nWIFITEST LEAVE index\n");
         failed = 1;
     }
     else if(argc > 1)

@@ -21,6 +21,6 @@
 cmake_minimum_required(VERSION 3.25)
 project(wifitest LANGUAGES C)
 
-add_executable(wifitest wifitest.c)
+add_executable(wifitest wifitest.c psk.c)
 target_compile_options(wifitest PRIVATE -Wall -Wextra)
 set_target_properties(wifitest PROPERTIES OUTPUT_NAME WIFITEST SUFFIX ".EXE" C_STANDARD 17)
