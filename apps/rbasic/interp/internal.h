@@ -208,6 +208,10 @@ int    rbi_poll(rbi_machine *m);
 double rbi_clock(rbi_machine *m);
 int    rbi_sleep(rbi_machine *m, bool has_seconds, long seconds);
 void   rbi_music_sync(rbi_machine *m);
+/** Whether music plays or waits in the queue. */
+bool   rbi_music_on(const rbi_machine *m);
+/** Plays what the queue holds to its end, as QBasic's music goes on after END. */
+void   rbi_music_finish(rbi_machine *m);
 int    rbi_on_event(rbi_machine *m, const rbir_insn *in);
 int    rbi_event(rbi_machine *m, const rbir_insn *in);
 /** Forgets the FIELD variables between two addresses: a frame or an array going away. */

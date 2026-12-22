@@ -56,6 +56,7 @@ struct TestHost
     double                           seconds = 43200;  ///< The clock: seconds since midnight
     double                           tick    = 0.001;  ///< How far each reading moves it
     std::vector<std::pair<int, int>> tones;            ///< The music: divisors (0 for a silence), and ticks waited
+    std::vector<double>              tone_at;          ///< When each of tones started, by the clock
     std::vector<long>                sleeps;           ///< SLEEP's waits, in milliseconds
     int                              beeps = 0;
     std::unique_ptr<rbio_test::Host> files = std::make_unique<rbio_test::Host>();
@@ -105,9 +106,19 @@ struct TestHost
 
     static void beep(void *ctx) { static_cast<TestHost *>(ctx)->beeps++; }
 
-    static void tone(void *ctx, uint16_t divisor) { static_cast<TestHost *>(ctx)->tones.push_back({divisor, 0}); }
+    static void tone(void *ctx, uint16_t divisor)
+    {
+        auto *h = static_cast<TestHost *>(ctx);
+        h->tones.push_back({divisor, 0});
+        h->tone_at.push_back(h->seconds);
+    }
 
-    static void silence(void *ctx) { static_cast<TestHost *>(ctx)->tones.push_back({0, 0}); }
+    static void silence(void *ctx)
+    {
+        auto *h = static_cast<TestHost *>(ctx);
+        h->tones.push_back({0, 0});
+        h->tone_at.push_back(h->seconds);
+    }
 
     static uint32_t wait(void *ctx)
     {

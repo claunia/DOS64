@@ -859,6 +859,8 @@ rbi_status rbi_run(rbi_machine *m, uint64_t steps)
                     return fail(m, RB_ERR_NO_RESUME);
                 }
                 m->system = in->x == RBIR_END_SYSTEM;
+                // QBasic's background music goes on after END, while "Press any key to continue" waits
+                if(!m->system) rbi_music_finish(m);
                 return finish(m, RBI_END);
             case RBIR_RT:
                 err   = rbi_runtime(m, in, pc);

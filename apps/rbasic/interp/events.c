@@ -244,6 +244,18 @@ static int kb_wait(void *ctx)
     rbi_machine        *m = ctx;
     const rbs_keyboard *k = &m->host.screen.keyboard;
     if(m->nkeys) return pop_key(m);
+    // While music plays, the keyboard is looked at between its ticks: INPUT and INPUT$ let it go on
+    while(rbi_music_on(m) && k->read && k->sleep)
+    {
+        int key;
+        if(k->read(k->ctx, &key))
+        {
+            if(!trap_key(m, key)) return key;
+            continue;
+        }
+        rbi_music_sync(m);
+        k->sleep(k->ctx, 10);
+    }
     for(;;)
     {
         int key;
@@ -336,6 +348,8 @@ static int hw_init(rbi_machine *m)
 /* ---- Clocks and sound ------------------------------------------------------------------------------------------- */
 
 double rbi_clock(rbi_machine *m) { return rbs_timer(&m->con); }
+
+bool rbi_music_on(const rbi_machine *m) { return m->snd.playing || m->snd.count; }
 
 /** Seconds from one time of the clock to another, across midnight. */
 static double elapsed(double from, double to) { return to >= from ? to - from : to + 86400.0 - from; }
@@ -620,13 +634,14 @@ int rbi_poll(rbi_machine *m)
 
 int rbi_sleep(rbi_machine *m, bool has_seconds, long seconds)
 {
-    if(!m->trapping)
+    if(!m->trapping && (!rbi_music_on(m) || !m->host.screen.keyboard.sleep))
     {
         // Nothing to wake it but a key: the keys the machine keeps were typed before, and do not end it
         rbs_sleep(&m->con, has_seconds, seconds);
-        m->music_last = m->snd.playing || m->snd.count ? m->music_last : -1;
+        m->music_last = -1;
         return RB_OK;
     }
+    // Events and the music go on while it sleeps, as QBasic's timer interrupt plays the music in the background
     const rbs_keyboard *k     = &m->host.screen.keyboard;
     double              start = rbi_clock(m);
     size_t              keys  = m->nkeys;
@@ -634,7 +649,27 @@ int rbi_sleep(rbi_machine *m, bool has_seconds, long seconds)
     {
         take_keys(m);
         if(m->nkeys > keys || rbi_poll(m) >= 0) return RB_OK;
-        if(has_seconds && seconds > 0 && elapsed(start, rbi_clock(m)) >= (double)seconds) return RB_OK;
+        double done = elapsed(start, rbi_clock(m));
+        if(has_seconds && seconds > 0 && done >= (double)seconds) return RB_OK;
+        if(!m->trapping && !rbi_music_on(m))
+        {
+            // The music has ended: the rest of the wait at once
+            if(k->sleep) k->sleep(k->ctx, has_seconds && seconds > 0 ? (long)(((double)seconds - done) * 1000) : -1);
+            m->music_last = -1;
+            return RB_OK;
+        }
         if(k->sleep) k->sleep(k->ctx, 50);
     }
+}
+
+void rbi_music_finish(rbi_machine *m)
+{
+    const rbs_keyboard *k = &m->host.screen.keyboard;
+    if(!k->sleep || !m->host.screen.clock.now)
+    {
+        // No clock to follow: the sound's own waits
+        while(rbi_music_on(m)) rbsnd_advance(&m->snd, snd_wait(m));
+        return;
+    }
+    for(rbi_music_sync(m); rbi_music_on(m); rbi_music_sync(m)) k->sleep(k->ctx, 10);
 }

@@ -7618,3 +7618,12 @@ in SCREEN 13, 12 and 0) and `HWCALL` (a routine's arguments, by reference, in pa
 INT 33h's reset, position and move with a mouse of two buttons). QEMU's VGA reads its PEL mask, 3C6h, as 0, where a
 VGA reads the mask, FFh, which the model gives; the suite leaves it out. QBasic itself reports "String space corrupt"
 when it leaves after a program shortened a string by `POKE`, which RBASIC does not.
+
+**Music while the program waits.** QBasic's timer interrupt plays the background queue whatever the program does: on
+QBasic 1.1, with QEMU's speaker recorded, `SOUND 440, 36 : SLEEP 3` sounded 2.06 s during the `SLEEP`, and
+`PLAY "MB T120 L2 CDEFGABC"` followed by the program's end played its 8.2 s while "Press any key to continue" waited.
+The machine's music advances at the statement marks (D326) and now in its waits too: `SLEEP` waits in steps of 50 ms
+while music plays, advancing it from the console's clock between them, and goes on with one wait once the queue is
+empty; the keyboard's wait (`INPUT`, `LINE INPUT`, `INPUT$`) looks at the keyboard every 10 ms while music plays.
+`END` and the end of the module's code play the queue to its end before the program ends, as the host's "Press any key
+to continue" comes after the machine; `SYSTEM` and errors stop it at once.
