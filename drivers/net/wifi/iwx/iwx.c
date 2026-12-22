@@ -138,6 +138,7 @@
                           ///< subframes of A-MSDUs and the frames it encrypts, each.
 #define NOTIF_SHOWN  8    ///< And the firmware's notifications of the station: missed beacons.
 #define RATES_SHOWN  32   ///< And the rate scaling's changes of rate, then every hundredth.
+#define RESTARTS_MAX 8    ///< Restarts of the firmware after a fatal error, before the device is left stopped.
 #define TX_IDLE_WAIT 200  ///< Milliseconds the frames queued are given to go before a station is taken away.
 
 /// What the device is, for the 802.11 layer.
@@ -217,6 +218,7 @@ typedef struct
     iwx_alive alive;
     uint32_t  init_complete;
     bool      dead, rfkill;
+    unsigned  restarts;  ///< Restarts of the firmware after its fatal errors (D342).
 
     iwx_nvm            nvm;
     iwx_ht_caps        ht;   ///< The device's 802.11n, of its NVM.
@@ -1257,6 +1259,14 @@ static bool load_pnvm(iwx_softc *sc)
                   "without",
                   from, sku[0], sku[1], sku[2], IWX_CSR_HW_REV_TYPE(sc->hw_rev), IWX_CSR_HW_RFID_TYPE(sc->hw_rf_id));
     }
+    else if(sc->pnvm_dma.vaddr)
+    {
+        // Started again (D342): the periphery scratch was written anew, without the platform NVM kept.
+        struct iwx_prph_scratch *ps = sc->prph_scratch.vaddr;
+
+        ps->ctrl_cfg.pnvm_cfg.pnvm_base_addr = sc->pnvm_dma.paddr;
+        ps->ctrl_cfg.pnvm_cfg.pnvm_size      = sc->pnvm_total;
+    }
 
     if(!nic_lock(sc)) return false;
 
@@ -2013,7 +2023,8 @@ static void notification(iwx_softc *sc, struct iwx_rx_packet *pkt, uint32_t code
 
             memcpy(&n, pkt->data, sizeof(n));
             say(sc, "critical temperature, %u degrees C: the device stops", n.temperature);
-            sc->dead = true;
+            sc->dead     = true;
+            sc->restarts = RESTARTS_MAX;
             break;
         }
         // Those iwx takes and has nothing to do with here: data of a network, statistics, debug messages.
@@ -2573,6 +2584,99 @@ static bool init_hw(iwx_softc *sc)
 
 static bool update_mcc(iwx_softc *sc, const char alpha2[2], int source);
 static void wifi_channels(iwx_softc *sc);
+
+/**
+ * The firmware started again after a fatal error (D342), as iwx_nic_error()'s task does with iwx_stop() and
+ * iwx_init(): the device stopped and reset, its rings emptied, the microcode loaded again with its platform NVM, the
+ * init sequence run again, and the country given back; every context of the firmware is gone, so the device is
+ * nothing, and the next channel the layer sets makes it a listener again. Run by the layer's calls, with the contexts
+ * the caller's (ops_busy), never from the receive ring. Whether the device works again.
+ */
+static bool restart(iwx_softc *sc)
+{
+    if(!sc->dead || sc->in_service || sc->restarts >= RESTARTS_MAX || sc->rfkill) return false;
+
+    sc->restarts++;
+    say(sc, "the firmware is started again after its error (restart %u of at most %u)", sc->restarts, RESTARTS_MAX);
+
+    // iwx_stop_device(): no interrupt, no DMA, the processor reset.
+    disable_interrupts(sc);
+    apm_stop(sc);
+    sw_reset(sc);
+
+    // iwx_reset_tx_ring() and iwx_reset_rx_ring(): the rings start again at 0.
+    for(unsigned q = 0; q < TX_QUEUES; q++)
+    {
+        tx_ring *ring = &sc->txq[q];
+
+        memset(ring->desc.vaddr, 0, ring->desc.size);
+        memset(ring->bc.vaddr, 0, ring->bc.size);
+        ring->cur = ring->cur_hw = ring->queued = 0;
+    }
+
+    memset(sc->rx_stat.vaddr, 0, sc->rx_stat.size);
+    memset(sc->rx_used.vaddr, 0, sc->rx_used.size);
+
+    if(sc->prph_info.vaddr) memset(sc->prph_info.vaddr, 0, sc->prph_info.size);
+
+    sc->rx_cur = 0;
+
+    for(unsigned i = 0; i < sc->paging_count; i++) dma_free(&sc->paging[i]);
+
+    sc->paging_count = 0;
+
+    // What the driver kept of the firmware's contexts and of the network.
+    sc->pend_int = sc->pend_fh = 0;
+    sc->nic_locks              = 0;
+    sc->wait_idx               = -1;
+    sc->cmd_done               = false;
+    sc->mode                   = MODE_NONE;
+    sc->assoc_pending = sc->associated = sc->rate_scaling = sc->peer_pending = sc->peer_known = false;
+    sc->te_active = sc->width_told = sc->narrow_pending = sc->tx_stall_shown = false;
+    sc->rx_chains                                                            = 1;
+    sc->amsdu.length                                                         = 0;
+    memset(&sc->keys, 0, sizeof(sc->keys));
+    memset(sc->fw_key, 0, sizeof(sc->fw_key));
+    memset(sc->baid, IWX_NO_BAID, sizeof(sc->baid));
+    memset(&sc->rate, 0, sizeof(sc->rate));
+
+    if(sc->chan.mhz) sc->chan = narrow(sc->chan.mhz);
+
+    sc->dead = false;
+
+    if(!start_hw(sc) || !init_hw(sc))
+    {
+        sc->dead = true;
+        say(sc, "the firmware does not start again: the device stops");
+        return false;
+    }
+
+    // The country the layer told, which the firmware forgot.
+    if(sc->nvm.lar && sc->country[0] && !(sc->country[0] == 'Z' && sc->country[1] == 'Z') && nic_lock(sc))
+    {
+        update_mcc(sc, sc->country, -1);
+        nic_unlock(sc);
+    }
+
+    wifi_channels(sc);
+    say(sc, "the firmware works again: %u channels; the network is joined again by the layer", sc->channel_count);
+    return true;
+}
+
+/** Restarts a firmware that failed, when the caller may change the contexts: whether the device works. */
+static bool alive_again(iwx_softc *sc)
+{
+    if(!sc->dead) return true;
+
+    if(sc->ops_busy) return false;
+
+    sc->ops_busy = true;
+
+    bool ok = restart(sc);
+
+    sc->ops_busy = false;
+    return ok;
+}
 
 /// The 802.11 layer's device: a listener, as iwx_auth() and iwx_run() set up in monitor mode, for scanning; a station
 /// of the network joined, as they set up in station mode.
@@ -3561,7 +3665,7 @@ static int wifi_set_channel(void *context, const dos64_wifi_channel *channel)
     iwx_chandef to = narrow(n);
     int         r;
 
-    if(sc->dead) return -DOS64_E_NOT_READY;
+    if(!alive_again(sc)) return -DOS64_E_NOT_READY;
 
     if(!iwx_mhz_number(n) || iwx_mhz(iwx_mhz_band(n), iwx_mhz_number(n)) != n) return -DOS64_E_INVALID_PARAMETER;
 
@@ -3616,7 +3720,7 @@ static int wifi_set_filter(void *context, unsigned filter, const uint8_t bssid[6
     iwx_softc *sc = context;
     int        r  = 0;
 
-    if(sc->dead || sc->ops_busy) return -DOS64_E_NOT_READY;
+    if(!alive_again(sc) || sc->ops_busy) return -DOS64_E_NOT_READY;
 
     if(filter == DOS64_WIFI_FILTER_BSSID && !bssid) return -DOS64_E_INVALID_PARAMETER;
 
@@ -3628,6 +3732,9 @@ static int wifi_set_filter(void *context, unsigned filter, const uint8_t bssid[6
     {
         if(sc->mode == MODE_STATION && (r = stop_station(sc)) < 0)
             trace(sc, "the station cannot be taken away (error %d)", -r);
+
+        // The firmware that failed taking it away is started again, without the station (D342).
+        if(r < 0 && restart(sc)) r = 0;
 
         // Before the first channel is set, the listener waits for it.
         if(r == 0 && sc->mode == MODE_NONE && sc->chan.mhz) r = start_listening(sc, sc->chan.mhz);
@@ -3642,6 +3749,8 @@ static int wifi_set_filter(void *context, unsigned filter, const uint8_t bssid[6
             r = stop_station(sc);
         else if(sc->mode == MODE_LISTENER)
             r = stop_listening(sc);
+
+        if(r < 0 && restart(sc)) r = 0;
 
         if(r < 0)
             trace(sc, "the device cannot leave what it was (error %d)", -r);
@@ -4185,7 +4294,7 @@ static int wifi_set_country(void *context, const char country[2])
 {
     iwx_softc *sc = context;
 
-    if(sc->dead) return -DOS64_E_NOT_READY;
+    if(!alive_again(sc)) return -DOS64_E_NOT_READY;
 
     // "00", the world's, is the NVM's own domain to the firmware, "ZZ".
     char alpha2[2] = {country[0], country[1]};
