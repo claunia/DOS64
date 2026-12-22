@@ -510,7 +510,9 @@ runs full screen.
       `/CLASSIFY` and `/DEBUG`, through new system information syscalls (D045, D110)
 - [x] Test matrix: DOS/4GW, PMODE/W, DOS32A, CWSDPMI/DJGPP, CauseWay and FASM programs, natively
       (tests/lemu/m13-dpmi, results in docs/TESTING.md)
-- [ ] A Borland PowerPack (RTM32) program in the test matrix, once a freely distributable one is found
+- [x] A Borland PowerPack (RTM32) program in the test matrix: tested with a program built locally with Borland C++
+      4.52's PowerPack, with BCC32 and TLINK32 running on DOS64 themselves; it is not kept in the repository, as
+      Borland's compiler and run-time are not freely distributable (tests/lemu/m13-dpmi)
 - [x] The "MS-DOS" vendor API (INT 2Fh AX=168Ah) and its DOS call translation for 32-bit clients, as Windows and
       HDPMI give them: INT 21h with buffers above the first megabyte, selectors for the PSP and DOS memory blocks.
       HX programs, such as JWasm's JWASMD.EXE, need them (D112)

@@ -201,7 +201,9 @@ images DOS64 builds, and never published with test results.
 
 The DPMI test matrix's programs (tests/lemu/m13-dpmi) are not of this kind either: they are freely licensed, and
 `make-matrix.sh` downloads FreeDOS's packages of them into the build directory, attached as D: by the `matrix` VM
-variant. They are still never committed or put on DOS64's images.
+variant. They are still never committed or put on DOS64's images. Borland C++, for the PowerPack's test, is the one
+of this kind: the tester's own copy, named in `BORLAND` when `make-matrix.sh` builds the disk; without it the test is
+skipped.
 
 The VDM's demos, Turbo C 2.01 and the Wolfenstein 3D shareware episode, are not of this kind: DOS64 distributes them
 by their copyright holders' permission (D094), and they are on the images in `C:\DEMOS`.
@@ -210,7 +212,10 @@ by their copyright holders' permission (D094), and they are on the images in `C:
 
 Programs built with each DOS extender, run from the DOS64 prompt by tests/lemu/m13-dpmi. "Native" means the
 program ran on the VDM's DPMI host, in compatibility mode, rather than fully in the emulated CPU. Last run on
-2026-12-17, in LEMU's QEMU (TCG) and in QEMU with KVM.
+2026-12-22, in LEMU's QEMU (TCG). The Borland PowerPack's test needs the tester's own copy of Borland C++, which is not
+freely distributable: tests/lemu/m13-dpmi says which files, from Borland C++ 4.52 and 5.02, and how to make the two
+neither has. Its program, built with `BCC32 -WX` on DOS64, allocates 8 MB, writes and reads back a file and asks the
+DPMI host its version.
 
 | Extender          | Program                      | Test                                  | Result
 |-------------------|------------------------------|---------------------------------------|-------
@@ -224,7 +229,7 @@ program ran on the VDM's DPMI host, in compatibility mode, rather than fully in 
 | DOS/32A 9.1.2     | SB/32A                       | shows its help                        | Native
 | FASM's own        | flat assembler 1.73.35       | assembles a .COM that runs            | Native
 | HX                | JWasm 2.20 (JWASMD)          | assembles a .COM that runs            | Native
-| Borland PowerPack | none freely licensed found   |                                       | Untested
+| Borland PowerPack | Borland C++ 4.52 BCC32       | compiles, links and runs a C program  | Native
 
 ### RBASIC's speed
 
