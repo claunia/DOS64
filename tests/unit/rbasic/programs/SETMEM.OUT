@@ -1,4 +1,4 @@
-top less free 9184
+top less free 5170
 give 2048 2048  2048
 take 2048 0  0
 past the top 0
@@ -8,10 +8,10 @@ give 17 64
 take all 0
 give 100000 100000  100000
 take 50000 50000
-give all 1030  9194
+give all 1030  5178
 again 0  0
-take all 0  10
-array 0  8026
-give all 1030  17210
-erased 10
+take all 0  8
+array 0  8024
+give all 1030  13194
+erased 8
 overflow 6

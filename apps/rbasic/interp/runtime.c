@@ -66,30 +66,29 @@ rb_type rbi_basic_type(rbir_type t)
 
 int32_t rbi_far_free(const rbi_machine *m)
 {
-    size_t used = m->far_bytes + m->far_given + (m->far_lost ? RBI_FAR_LOST : 0);
+    size_t used = m->far_bytes + m->far_given + m->far_lost;
     return used >= RBI_FAR_MEMORY ? 0 : (int32_t)(RBI_FAR_MEMORY - used);
 }
 
 int32_t rbi_setmem(rbi_machine *m, int32_t change)
 {
     // QBasic moves the heap's top by whole paragraphs, never above where it started, and never so low that less than
-    // RBI_FAR_LEAST bytes are left for arrays: then the top stops there, and the first time it does 10 bytes are lost
+    // RBI_FAR_LEAST bytes are left for arrays: the top then stops at the paragraph above, and what that rounding
+    // takes stays lost to the arrays until the program ends
     int64_t step = ((int64_t)(change < 0 ? -(int64_t)change : change) + 15) & ~(int64_t)15;
     if(change > 0)
         m->far_given = (int64_t)m->far_given > step ? m->far_given - (size_t)step : 0;
     else if(change < 0)
     {
-        int64_t room = (int64_t)rbi_far_free(m) - RBI_FAR_LEAST;
-        if(step > room)
+        if(step > (int64_t)rbi_far_free(m) - RBI_FAR_LEAST)
         {
-            if(!m->far_lost)
-            {
-                m->far_lost = true;
-                room -= RBI_FAR_LOST;
-            }
-            step = room > 0 ? room : 0;
+            size_t least = RBI_FAR_LEAST + RBI_FAR_OVERHEAD + m->far_bytes + m->far_lost;
+            m->far_lost += ((least + 15) & ~(size_t)15) - least;
+            size_t used  = m->far_bytes + m->far_lost + RBI_FAR_LEAST;
+            m->far_given = used >= RBI_FAR_MEMORY ? 0 : RBI_FAR_MEMORY - used;
         }
-        m->far_given += (size_t)step;
+        else
+            m->far_given += (size_t)step;
     }
     return (int32_t)(RBI_FAR_MEMORY + RBI_FAR_OVERHEAD - m->far_given);
 }

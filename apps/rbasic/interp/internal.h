@@ -25,9 +25,8 @@
 #define RBI_STRING_ORIGIN 0x2000  ///< Where it starts in DGROUP, for SADD: above CALL ABSOLUTE's stack (D327)
 #define RBI_FAR_MEMORY    160102  ///< FRE(-1) without arrays: QBasic 1.1's 140102 with 20,000 bytes of them (D332)
 #define RBI_STACK_FREE    1048    ///< FRE(-2): the stack QBasic 1.1 had left, whatever the depth (D332)
-#define RBI_FAR_OVERHEAD  9184    ///< SETMEM(0) less FRE(-1) without arrays: what QBasic's far heap holds itself (D339)
+#define RBI_FAR_OVERHEAD  5170    ///< SETMEM(0) less FRE(-1) in a program without arrays nor files (D339)
 #define RBI_FAR_LEAST     1030    ///< The least FRE(-1) a SETMEM that gives memory back leaves (D339)
-#define RBI_FAR_LOST      10      ///< The bytes the far heap loses the first time SETMEM shrinks it that far (D339)
 
 typedef union
 {
@@ -195,7 +194,7 @@ struct rbi_machine
     rbhw        *hw;         ///< The PC a program sees: PEEK, POKE, INP, OUT, CALL ABSOLUTE (D327)
     size_t       far_bytes;  ///< The bytes of the arrays of numbers, records and fixed-length strings: FRE(-1)
     size_t       far_given;  ///< The bytes SETMEM gave back from the far heap's top
-    bool         far_lost;   ///< SETMEM shrank the far heap to its least once: RBI_FAR_LOST bytes are gone
+    size_t       far_lost;   ///< What SETMEM lost rounding the far heap's least top to a paragraph
     bool         hw_polls;   ///< The host has a joystick or a mouse, which the marks look at now and then
     uint32_t     hw_ticks;   ///< Marks until they look at them again
 

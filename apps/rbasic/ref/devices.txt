@@ -630,12 +630,13 @@ same numbers:
 
 - the heap grows and shrinks by whole paragraphs of 16 bytes: `SETMEM(-1)` gives back 16 bytes;
 - it never grows above the size it had when the program started;
-- it never shrinks so far that less than 1030 bytes are left for arrays, as {FRE}`(-1)` tells; the first time it stops
-  there, 10 more bytes are gone until the program ends.
+- it never shrinks so far that less than 1030 bytes are left for arrays, as {FRE}`(-1)` tells: it stops at the
+  paragraph above, and the few bytes of that rounding are lost to the arrays until the program ends.
 
 `FRE(-1)` falls by what SETMEM gave back, and rises again when SETMEM takes it.
 .returns
-A LONG: the far heap's size after the change, which is larger than `FRE(-1)` by what the heap holds itself.
+A LONG: the far heap's size after the change, which is larger than `FRE(-1)` by what the heap holds itself, 5170
+bytes in a program without arrays.
 .errors
 6 `change` does not fit a LONG.
 .example
