@@ -8,14 +8,15 @@ DNS, sockets with NETTEST, IPCONFIG, and NET USE with a share of the host's Samb
 Build the uefi-debug preset. Start the host's private Samba with `tests/lemu/m15-network/start-samba.sh`: it shares
 `build/uefi-debug/lemu/samba/share` on port 4445 as the user running it, with the password `Dos64Test!`. Start the `net`
 variant with KVM: `tests/lemu/vms/run-vm.sh net -accel kvm -cpu host &` (`NIC_MODEL=e1000`, `e1000e` or `rtl8139` for
-another card), and wait for `DOS64: shell ready` on COM1. Without a `C:\DOS64\NET.CFG` the card asks DHCP for its
-address. Type each command after the last has finished: keys typed while a program runs are lost when the keyboard
-buffer fills.
+another card, `rocker` for QEMU's rocker switch with one port, which needs LEMU's QEMU: QEMU 11.0 and 11.1 give the CPU
+each frame a byte early, its last byte lost), and wait for `DOS64: shell ready` on COM1. Without a `C:\DOS64\NET.CFG`
+the card asks DHCP for its address. Type each command after the last has finished: keys typed while a program runs are
+lost when the keyboard buffer fills.
 
 ## Steps
 
-1. `DEVLOAD C:\DOS64\VIRTIO.SYS` (or `E1000.SYS`, `E1000E.SYS`, `RTL8139.SYS` for the card chosen): COM1 shows the
-   card as `eth0` and `DHCP gave address 10.0.2.15, netmask 255.255.255.0, router 10.0.2.2`.
+1. `DEVLOAD C:\DOS64\VIRTIO.SYS` (or `E1000.SYS`, `E1000E.SYS`, `RTL8139.SYS`, `ROCKER.SYS` for the card chosen):
+   COM1 shows the card as `eth0` and `DHCP gave address 10.0.2.15, netmask 255.255.255.0, router 10.0.2.2`.
 2. `IPCONFIG /ALL` shows the address, the mask, the gateway, the DHCP server 10.0.2.2, the DNS server 10.0.2.3 and
    when the lease ends. `IPCONFIG /RELEASE` leaves 0.0.0.0, and `IPCONFIG /RENEW` gets 10.0.2.15 again.
 3. `PING 10.0.2.2`: four replies and the statistics. `PING -n 14 -l 1400 10.0.2.2` gets every reply (the RTL8139's

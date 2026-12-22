@@ -139,7 +139,8 @@ Each milestone has a directory in `tests/lemu/`, such as `tests/lemu/m1-boot/`, 
 |           | a second `MAKE` has nothing to do, and `MAKE CLEAN` removes what it built. `NINJA` there builds them
 |           | again, with their objects in `BUILD`, a second `NINJA` has "no work to do", and `NINJA -t clean` removes
 |           | them
-| M15       | `NET USE` maps a Samba share; `COPY` and `DIR` work on it (`tests/lemu/m15-network`)
+| M15       | DHCP and PING through each card, QEMU's rocker switch among them; `NET USE` maps a Samba share; `COPY`
+|           | and `DIR` work on it (`tests/lemu/m15-network`)
 | M16       | A Sound Blaster test program plays audio, as detected by LEMU's sound tool
 | M17       | One scenario per program
 | M19       | Stopping DEFRAG partway leaves every file in place, on exFAT and FAT; large files read at the disk's speed

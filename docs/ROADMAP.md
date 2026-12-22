@@ -584,9 +584,9 @@ sample that links into a working program.
 - [x] DEC 21x4x driver, `TULIP.SYS`: QEMU's `tulip` (the 21143), LEMU's `tulip-21041`, and the Tulip family
 - [x] VMware vmxnet3 driver, `VMXNET3.SYS`: QEMU's `vmxnet3`
 - [x] Intel 82576 driver, `IGB.SYS`: QEMU's `igb`, and the 82575, 82576, 82580, I350 and I210/I211
-- [ ] Rocker switch driver, `ROCKER.SYS`: QEMU's `rocker`, each front port an interface. Written, its ports, flows
-      and rings working, but QEMU 11.1's rocker corrupts each frame it gives the CPU (a byte early, the last one lost):
-      test DHCP and PING once QEMU or LEMU is fixed
+- [x] Rocker switch driver, `ROCKER.SYS`: QEMU's `rocker`, each front port an interface. DHCP and PING work through a
+      port in LEMU, whose rocker no longer gives the CPU each frame a byte early with its last byte lost, as QEMU 11.0
+      and 11.1 do
 - [x] USB network devices, `USBNET.SYS`: RNDIS, QEMU's `usb-net`, on a new USB interface for loadable drivers
       (D138); it stays loaded with no device and takes devices as they are plugged in
 - [x] CDC-ECM USB network devices in `USBNET.SYS`, the data interface's alternate setting chosen by the driver
