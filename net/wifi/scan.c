@@ -26,6 +26,9 @@
  * passive but the 15 preferred scanning channels (IEEE 802.11ax-2021 26.17.2.3.3), so that a probe request goes
  * elsewhere only to a network a beacon, a FILS Discovery frame or a neighbour report told of. The steps take the time
  * as an argument, so the host's unit tests go through a scan without a clock.
+ *
+ * A device that scans itself (D345) is given the channels in two batches, 2.4 and 5 GHz's, then 6 GHz's with the
+ * access points the table has there, which neighbour reports heard in the first may have added.
  */
 
 #include <base/string.h>
@@ -95,4 +98,53 @@ void wifi_scan_heard(wifi_scan *scan, const wifi_channel *channels, bool beacon,
     scan->beacons++;
 
     if(mhz == channels[scan->index].mhz) scan->beacon_heard = true;
+}
+
+unsigned wifi_scan_batch(const wifi_channel *channels, unsigned count, bool six, wifi_channel *out)
+{
+    unsigned n = 0;
+
+    for(unsigned k = 0; k < count; k++)
+        if((wifi_band(channels[k].mhz) == WIFI_BAND_6GHZ) == six) out[n++] = channels[k];
+
+    return n;
+}
+
+/** Whether network @p b is the one named @p ssid: by its SSID, or by the short SSID a report gave. */
+static bool named(const wifi_bss *b, const uint8_t *ssid, uint8_t ssid_length)
+{
+    if(!ssid_length) return false;
+
+    if(b->ssid_length) return b->ssid_length == ssid_length && base_memcmp(b->ssid, ssid, ssid_length) == 0;
+
+    return b->short_ssid && b->short_ssid == wifi_short_ssid(ssid, ssid_length);
+}
+
+unsigned wifi_scan_reported(const wifi_bss_table *table, const uint8_t *ssid, uint8_t ssid_length, wifi_reported *out,
+                            unsigned max)
+{
+    unsigned n = 0;
+
+    for(int pass = 0; pass < 2; pass++)
+        for(unsigned k = 0; k < table->count && n < max; k++)
+        {
+            const wifi_bss *b = &table->entries[k];
+
+            if(wifi_band(b->mhz) != WIFI_BAND_6GHZ || named(b, ssid, ssid_length) != (pass == 0)) continue;
+
+            wifi_reported *r = &out[n++];
+
+            base_memset(r, 0, sizeof(*r));
+            base_memcpy(r->bssid, b->bssid, 6);
+            r->mhz = b->mhz;
+
+            if(b->ssid_length)
+                r->short_ssid = wifi_short_ssid(b->ssid, b->ssid_length);
+            else
+                r->short_ssid = b->short_ssid;
+
+            if(r->short_ssid) r->flags = WIFI_REPORTED_SHORT_SSID;
+        }
+
+    return n;
 }

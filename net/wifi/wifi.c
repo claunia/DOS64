@@ -69,13 +69,15 @@
 #include "mm/kheap.h"
 #include "wifi/wifi.h"
 
-#define WIFI_DEVICES 4
-#define REPORTED_MAX 16  ///< The access points one neighbour report names that are taken.
-#define TICK_MS      10
-#define QUEUED       4      ///< Management and EAPOL frames waiting to be sent.
-#define QUEUED_MAX   512    ///< The longest of them.
-#define DATA_SHOWN   5      ///< Data frames sent and received logged, after the connection.
-#define COUNTS_EVERY 30000  ///< Milliseconds between the connection's counters in the log.
+#define WIFI_DEVICES    4
+#define REPORTED_MAX    16  ///< The access points one neighbour report names that are taken.
+#define TICK_MS         10
+#define QUEUED          4      ///< Management and EAPOL frames waiting to be sent.
+#define QUEUED_MAX      512    ///< The longest of them.
+#define DATA_SHOWN      5      ///< Data frames sent and received logged, after the connection.
+#define COUNTS_EVERY    30000  ///< Milliseconds between the connection's counters in the log.
+#define DEVICE_REPORTED 32     ///< The 6 GHz access points a device that scans itself is given to probe for.
+#define DEVICE_SCAN_MS  15000  ///< The longest a batch of its scan is waited for.
 
 typedef struct
 {
@@ -109,6 +111,13 @@ typedef struct
     uint64_t  started;
     int       probe_result;  ///< The probe request of the channel tuned: 1 none, 0 sent, or a negated code.
     unsigned  probes, probes_failed;
+
+    // The device's own scan (D345), of a device that scans itself: its batches, 2.4 and 5 GHz's, then 6 GHz's.
+    bool                device_scan;   ///< The scan going on is the device's.
+    unsigned            device_batch;  ///< The batch asked for: 0 none yet, 1 2.4 and 5 GHz's, 2 6 GHz's.
+    uint64_t            device_since;  ///< When it was asked for.
+    dos64_wifi_channel  device_channels[WIFI_CHANNELS_MAX];
+    dos64_wifi_reported device_reported[DEVICE_REPORTED];
 
     // Counters.
     uint32_t scans;
@@ -313,20 +322,38 @@ static void finish(wifi_interface *i)
     unsigned           generation = i->generation;
     int                back       = i->before >= 0 ? i->before : 0;
 
-    if(!tune(i, back)) return;
+    bool itself = i->device_scan;
 
-    int r = d->set_filter(d->context, i->filter, i->filter_bssid);
+    // The device that scanned itself is back where it was by itself (D345).
+    if(itself)
+    {
+        i->device_scan  = false;
+        i->scan.running = false;
+        i->device_batch = 0;
+    }
+    else
+    {
+        if(!tune(i, back)) return;
 
-    if(i->generation != generation) return;
+        int r = d->set_filter(d->context, i->filter, i->filter_bssid);
 
-    if(r < 0) klog("wifi", "%s: cannot set its receive filter back (error %d)", d->name, -r);
+        if(i->generation != generation) return;
+
+        if(r < 0) klog("wifi", "%s: cannot set its receive filter back (error %d)", d->name, -r);
+    }
 
     wifi_bss_expire(&i->table, timer_ticks(), WIFI_BSS_AGE);
     i->scans++;
 
-    klog("wifi", "%s: scan done in %llu ms: %u networks; %u probe requests sent, %u failed; back on channel %u of %s",
-         d->name, (unsigned long long)(timer_ticks() - i->started), i->table.count, i->probes - i->probes_failed,
-         i->probes_failed, i->channels[back].number, wifi_band_name(i->channels[back].mhz));
+    if(!itself || i->current < 0)
+        klog("wifi",
+             "%s: scan done in %llu ms: %u networks; %u probe requests sent, %u failed; back on channel %u of %s",
+             d->name, (unsigned long long)(timer_ticks() - i->started), i->table.count, i->probes - i->probes_failed,
+             i->probes_failed, i->channels[back].number, wifi_band_name(i->channels[back].mhz));
+    else
+        klog("wifi", "%s: scan done in %llu ms by the device: %u networks; on channel %u of %s", d->name,
+             (unsigned long long)(timer_ticks() - i->started), i->table.count, i->channels[i->current].number,
+             wifi_band_name(i->channels[i->current].mhz));
 
     for(unsigned n = 0; n < i->table.count; n++) log_network(i, &i->table.entries[n], "");
 
@@ -337,6 +364,8 @@ static void finish(wifi_interface *i)
     auto_round(i);
 }
 
+static bool device_step(wifi_interface *i);
+
 /** Runs the scan's steps that are due on interface @p i. */
 static void step(wifi_interface *i)
 {
@@ -345,6 +374,18 @@ static void step(wifi_interface *i)
     unsigned generation = i->generation;
 
     i->busy = true;
+
+    // The device's own scan, when it scans itself (D345); when it cannot, the layer's channel by channel.
+    if(i->device_scan)
+    {
+        if(!device_step(i)) return;
+
+        if(i->device_scan || !i->scan.running)
+        {
+            i->busy = false;
+            return;
+        }
+    }
 
     for(bool more = true; more;)
     {
@@ -553,8 +594,130 @@ static int start_scan(wifi_interface *i)
     i->started       = now;
     i->probes        = 0;
     i->probes_failed = 0;
-    klog("wifi", "%s: scanning %u channels", name_of(i), i->channel_count);
+    i->device_scan   = wifi_device_scan(i->device) != NULL;
+    i->device_batch  = 0;
+    klog("wifi", "%s: scanning %u channels%s", name_of(i), i->channel_count,
+         i->device_scan ? ", by the device itself" : "");
     return 0;
+}
+
+/**
+ * Asks the device that scans itself for the next batch of the scan (D345): 2.4 and 5 GHz's, then 6 GHz's with the
+ * access points the table has there, of the network joined first. False when the device went away meanwhile; when it
+ * has no batch left, the scan is finished; when it refuses one, the layer scans channel by channel.
+ */
+static bool device_next(wifi_interface *i)
+{
+    dos64_wifi_device *d          = i->device;
+    unsigned           generation = i->generation;
+
+    while(++i->device_batch <= 2)
+    {
+        static wifi_channel  batch[WIFI_CHANNELS_MAX];
+        static wifi_reported reported[DEVICE_REPORTED];
+        bool                 six   = i->device_batch == 2;
+        unsigned             count = wifi_scan_batch(i->channels, i->channel_count, six, batch);
+
+        if(!count) continue;
+
+        for(unsigned k = 0; k < count; k++)
+            i->device_channels[k] = (dos64_wifi_channel){batch[k].mhz, batch[k].number, batch[k].flags};
+
+        dos64_wifi_scan request;
+
+        base_memset(&request, 0, sizeof(request));
+        request.size          = sizeof(request);
+        request.channel_count = (uint16_t)count;
+        request.channels      = i->device_channels;
+
+        if(i->joining && i->join_ssid_length)
+        {
+            request.ssid_length = i->join_ssid_length;
+            base_memcpy(request.ssid, i->join_ssid, i->join_ssid_length);
+        }
+
+        if(six)
+        {
+            request.reported_count =
+                (uint8_t)wifi_scan_reported(&i->table, request.ssid, request.ssid_length, reported, DEVICE_REPORTED);
+            request.reported = i->device_reported;
+
+            for(unsigned k = 0; k < request.reported_count; k++)
+            {
+                dos64_wifi_reported *r = &i->device_reported[k];
+
+                base_memset(r, 0, sizeof(*r));
+                base_memcpy(r->bssid, reported[k].bssid, 6);
+                r->mhz        = reported[k].mhz;
+                r->short_ssid = reported[k].short_ssid;
+                r->flags      = reported[k].flags & WIFI_REPORTED_SHORT_SSID ? DOS64_WIFI_REPORTED_SHORT_SSID : 0;
+            }
+        }
+
+        i->scan.frames = i->scan.beacons = i->scan.responses = 0;
+
+        int r = wifi_device_scan(d)(d->context, &request);
+
+        if(i->generation != generation) return false;
+
+        if(r == 0)
+        {
+            i->device_since = timer_ticks();
+            klog("wifi", "%s: the device scans %u channels of %s%s, %u access points reported there to probe for",
+                 d->name, count, six ? "6 GHz" : "2.4 and 5 GHz", request.ssid_length ? " for the network joined" : "",
+                 request.reported_count);
+            return true;
+        }
+
+        klog("wifi", "%s: the device does not scan %s (error %d): the layer scans channel by channel", d->name,
+             six ? "6 GHz" : "2.4 and 5 GHz", -r);
+        i->device_scan = false;
+        wifi_scan_start(&i->scan, i->channel_count);
+        return true;
+    }
+
+    finish(i);
+    return i->generation == generation;
+}
+
+/**
+ * A step of the device's own scan: the batch asked for waited for, until the device says it ended or DEVICE_SCAN_MS
+ * passed; the device's channels taken again when it changed them meanwhile, as to the country its firmware heard of
+ * the access points; then the next batch. False when the device went away meanwhile.
+ */
+static bool device_step(wifi_interface *i)
+{
+    dos64_wifi_device *d          = i->device;
+    unsigned           generation = i->generation;
+
+    if(i->device_batch == 0) return device_next(i);
+
+    int      r       = wifi_device_scan_status(d)(d->context);
+    uint64_t elapsed = timer_ticks() - i->device_since;
+
+    if(i->generation != generation) return false;
+
+    if(r > 0 && elapsed < DEVICE_SCAN_MS) return true;
+
+    klog("wifi",
+         "%s: the device's scan of %s %s after %llu ms: %u frames, %u beacons and probe responses, %u of them "
+         "probe responses",
+         d->name, i->device_batch == 2 ? "6 GHz" : "2.4 and 5 GHz",
+         r == 0  ? "ended"
+         : r > 0 ? "not ended: given up"
+                 : "failed",
+         (unsigned long long)elapsed, i->scan.frames, i->scan.beacons, i->scan.responses);
+
+    if(r < 0) klog("wifi", "%s: its error: %d", d->name, -r);
+
+    // A device that keeps the rules itself may have new channels now, as 6 GHz's of a country its firmware found.
+    if(wifi_device_regulatory(d) && channels_sum(d) != i->channels_sum)
+    {
+        klog("wifi", "%s: the device changed its channels during the scan: taken again", d->name);
+        load_channels(i);
+    }
+
+    return device_next(i);
 }
 
 /// The station's side: the frames it sends, the network interface it becomes, and the join.
@@ -1237,6 +1400,16 @@ DOS64_KERNEL_API void dos64k_wifi_receive(dos64_wifi_device *device, const void 
     wifi_scan_heard(&i->scan, i->channels, beacon || discovery, beacon ? wifi_beacon_mhz(&b, heard) : heard);
 
     if(beacon && b.probe_response && i->scan.running && i->scan.tuned) i->scan.responses++;
+
+    // A device's own scan counts what it hears as a whole (D345).
+    if(i->device_scan)
+    {
+        i->scan.frames++;
+
+        if(beacon || discovery) i->scan.beacons++;
+
+        if(beacon && b.probe_response) i->scan.responses++;
+    }
 
     int8_t signal = signal_dbm < -128 ? -128 : signal_dbm > 127 ? 127 : (int8_t)signal_dbm;
 

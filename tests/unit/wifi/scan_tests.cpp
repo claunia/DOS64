@@ -18,11 +18,13 @@
  */
 /**
  * @file scan_tests.cpp
- * @brief Tests of the 802.11 layer's scan: the channels gone through, the dwells, and probe requests where allowed.
+ * @brief Tests of the 802.11 layer's scan: the channels gone through, the dwells, and probe requests where allowed;
+ * the batches of a device that scans itself, and the 6 GHz access points it probes for (D345).
  */
 
 #include <gtest/gtest.h>
 
+#include <cstring>
 #include <vector>
 
 #include "wifi_frames.h"
@@ -176,3 +178,66 @@ TEST(WifiScan, FramesBeforeTheDwellAreNotCounted)
 }
 
 }  // namespace
+
+TEST(WifiScan, DeviceScanBatchesBandsApart)
+{
+    std::vector<wifi_channel> channels = {
+        {2412,  1,                    0},
+        {5180, 36, WIFI_CHANNEL_PASSIVE},
+        {5955,  1,                    0},
+        {6375, 85,                    0},
+        {2462, 11,                    0}
+    };
+    wifi_channel out[8];
+
+    ASSERT_EQ(wifi_scan_batch(channels.data(), unsigned(channels.size()), false, out), 3u);
+    EXPECT_EQ(out[0].mhz, 2412);
+    EXPECT_EQ(out[1].mhz, 5180);
+    EXPECT_EQ(out[1].flags, WIFI_CHANNEL_PASSIVE);
+    EXPECT_EQ(out[2].number, 11);
+
+    ASSERT_EQ(wifi_scan_batch(channels.data(), unsigned(channels.size()), true, out), 2u);
+    EXPECT_EQ(out[0].mhz, 5955);
+    EXPECT_EQ(out[1].number, 85);
+}
+
+TEST(WifiScan, DeviceScanProbesForTheNetworkNamedFirst)
+{
+    wifi_bss       entries[4] = {};
+    wifi_bss_table table;
+    const uint8_t  name[] = "Claunia.com";
+
+    wifi_bss_table_init(&table, entries, 4);
+    table.count = 4;
+
+    // A 5 GHz network, not taken; another's at 6 GHz, heard; the router's, only reported with its short SSID; one
+    // reported without it.
+    entries[0].mhz = 5220;
+    memcpy(entries[1].bssid, "\x02\x01\x01\x01\x01\x01", 6);
+    entries[1].mhz         = 5975;
+    entries[1].ssid_length = 3;
+    memcpy(entries[1].ssid, "abc", 3);
+    memcpy(entries[2].bssid, "\x36\xC5\x99\xE1\xA1\x56", 6);
+    entries[2].mhz        = 6375;
+    entries[2].reported   = true;
+    entries[2].short_ssid = wifi_short_ssid(name, 11);
+    memcpy(entries[3].bssid, "\x02\x02\x02\x02\x02\x02", 6);
+    entries[3].mhz      = 6115;
+    entries[3].reported = true;
+
+    wifi_reported out[4];
+
+    ASSERT_EQ(wifi_scan_reported(&table, name, 11, out, 4), 3u);
+    EXPECT_EQ(out[0].mhz, 6375);
+    EXPECT_EQ(out[0].flags, WIFI_REPORTED_SHORT_SSID);
+    EXPECT_EQ(out[0].short_ssid, wifi_short_ssid(name, 11));
+    EXPECT_EQ(out[1].mhz, 5975);
+    EXPECT_EQ(out[1].short_ssid, wifi_short_ssid((const uint8_t *)"abc", 3));
+    EXPECT_EQ(out[2].mhz, 6115);
+    EXPECT_EQ(out[2].flags, 0);
+
+    // Without a name, in the table's order; and no more than asked for.
+    ASSERT_EQ(wifi_scan_reported(&table, nullptr, 0, out, 2), 2u);
+    EXPECT_EQ(out[0].mhz, 5975);
+    EXPECT_EQ(out[1].mhz, 6375);
+}

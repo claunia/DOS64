@@ -675,6 +675,15 @@ without 802.11n, come and go: the access point as `set_peer` gave it, but with t
 that beacon. Nothing else changes, the rates, the keys and the Block Ack sessions stay; the card protects its frames,
 and sets its preamble, as the network now asks. `NULL` for none: the card keeps what `set_peer` told it until the next
 connection.
+`scan`:: For a card whose firmware scans by itself, starts its scan of a request's channels, a `dos64_wifi_scan`:
+the channels, the network a join looks for, and with 6 GHz's channels the access points there that neighbour reports
+named, each a `dos64_wifi_reported` with its BSSID, channel and short SSID. The layer asks for 2.4 and 5 GHz first,
+then for 6 GHz alone. The card hands what it hears to `dos64k_wifi_receive` as it hears it, each frame with its
+frequency, and is left alone until the scan ends; on an error the layer scans channel by channel itself. `NULL` for
+none.
+`scan_status`:: Tells, without waiting, whether that scan goes on: 1, 0 once it ended, or an error. A card that keeps
+the rules itself may change its `channels` first, as to the country its firmware heard of the access points; the layer
+takes them again, and scans the 6 GHz channels that country opened.
 
 Last comes `wide`, a `dos64_wifi_wide` for wider channels and 802.11ac, which a driver without them leaves 0. Its
 `widths` has `DOS64_WIFI_WIDTH_40` for a card that tunes 40 MHz channels, `DOS64_WIFI_WIDTH_80` for one that tunes 80

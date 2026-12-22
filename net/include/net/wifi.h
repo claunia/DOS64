@@ -454,6 +454,30 @@ extern "C"
      */
     bool wifi_scan_passive(const wifi_channel *c);
 
+    /**
+     * The channels of a batch of the scan of a device that scans itself (D345): @p channels' of 2.4 and 5 GHz, or of
+     * 6 GHz with @p six, in @p out. How many.
+     */
+    unsigned wifi_scan_batch(const wifi_channel *channels, unsigned count, bool six, wifi_channel *out);
+
+#define WIFI_REPORTED_SHORT_SSID 0x01  ///< wifi_reported's flags: DOS64_WIFI_REPORTED_SHORT_SSID's value.
+
+    /** A 6 GHz access point such a device probes for: dos64_wifi_reported's fields. */
+    typedef struct
+    {
+        uint8_t  bssid[6];
+        uint16_t mhz;
+        uint32_t short_ssid;  ///< With WIFI_REPORTED_SHORT_SSID: the CRC-32 of its SSID.
+        uint8_t  flags;
+    } wifi_reported;
+
+    /**
+     * The 6 GHz access points of @p table such a device probes for, heard or only reported, in @p out, @p max at most:
+     * those of the network @p ssid first, by their SSID or their short SSID, then the others. How many.
+     */
+    unsigned wifi_scan_reported(const wifi_bss_table *table, const uint8_t *ssid, uint8_t ssid_length,
+                                wifi_reported *out, unsigned max);
+
     /** A 2.4 GHz channel's centre frequency in MHz, 0 for none. */
     unsigned wifi_channel_mhz(unsigned channel);
 

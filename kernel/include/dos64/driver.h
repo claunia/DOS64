@@ -634,6 +634,33 @@ extern "C"
         uint8_t  reserved2[2];
     } dos64_wifi_block_ack;
 
+#define DOS64_WIFI_REPORTED_SHORT_SSID 0x01  ///< dos64_wifi_reported's flags: its short SSID is known.
+
+    /**
+     * A 6 GHz access point another access point named in its Reduced Neighbor Report, as the layer gives it to a device
+     * that scans itself, to probe for on its channel (D345).
+     */
+    typedef struct
+    {
+        uint8_t  bssid[6];
+        uint16_t mhz;         ///< Its channel's frequency.
+        uint32_t short_ssid;  ///< With DOS64_WIFI_REPORTED_SHORT_SSID: the CRC-32 of its SSID, as the report gave it.
+        uint8_t  flags;       ///< DOS64_WIFI_REPORTED_*.
+        uint8_t  reserved[3];
+    } dos64_wifi_reported;
+
+    /** What a device that scans itself is asked to scan, by scan (D345). */
+    typedef struct
+    {
+        uint32_t                   size;  ///< sizeof(dos64_wifi_scan) as the kernel was built: the structure may grow.
+        uint16_t                   channel_count;
+        uint8_t                    ssid_length;     ///< The network a join looks for, probed for by name; 0 for any.
+        uint8_t                    reported_count;  ///< Of reported.
+        const dos64_wifi_channel  *channels;        ///< Those to scan, of the device's: 6 GHz's, or the others.
+        const dos64_wifi_reported *reported;        ///< With 6 GHz's channels, the access points reported there.
+        uint8_t                    ssid[32];
+    } dos64_wifi_scan;
+
     /** A Wi-Fi device a driver adds. The kernel keeps the pointer, and names it, as "wlan0". */
     typedef struct dos64_wifi_device
     {
@@ -748,6 +775,26 @@ extern "C"
          * keeps what set_peer told it until the next connection.
          */
         int (*update_peer)(void *context, const dos64_wifi_peer *peer);
+
+        // Grown for a device that scans itself (D345): read when size takes them in.
+
+        /**
+         * Starts the device's own scan of @p request's channels, once each, for a device whose firmware scans by
+         * itself: 0, or a negated DOS64_E_* code, and the layer then scans channel by channel itself. The beacons and
+         * probe responses heard come with dos64k_wifi_receive() as they are heard, with the frequency of each. The
+         * layer neither tunes the device nor changes its filter until scan_status tells the scan ended; the device is
+         * then on the channel it was on, with its filter, as before. The layer asks for 6 GHz's channels in a request
+         * of their own, after the others', with the access points neighbours reported there. NULL for none.
+         */
+        int (*scan)(void *context, const dos64_wifi_scan *request);
+
+        /**
+         * Tells whether the scan scan started goes on, without waiting: 1 while it does, 0 once it ended, or a negated
+         * DOS64_E_* code when it failed. A device that keeps the rules itself may change its channels before it says
+         * the scan ended, as to a country its firmware heard of the access points: the layer takes them again then.
+         * NULL with scan.
+         */
+        int (*scan_status)(void *context);
     } dos64_wifi_device;
 
     /**

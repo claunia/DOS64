@@ -625,6 +625,24 @@ session of its flags.
 the ERP element (`erp`, `DOS64_WIFI_PEER_ERP`) and the HT Operation (`ht_operation`) of that beacon. Nothing else
 changes: the rates, the keys and the Block Ack sessions stay. 0, or a negated `DOS64_E_*` code, which the layer logs.
 NULL for none: the card keeps what `set_peer` told it until the next connection.
+
+|`scan`
+|For a card whose firmware scans by itself: starts its scan of a request's channels, once each, in a
+`dos64_wifi_scan`: `size`, the structure's as the kernel was built; `channels` and `channel_count`, of the card's;
+`ssid` and `ssid_length`, the network a join looks for, to probe for by name, 0 for any; and with 6 GHz's channels,
+`reported` and `reported_count`, the 6 GHz access points the layer heard of, each a `dos64_wifi_reported`: its
+`bssid`, the frequency of its channel, `mhz`, and with `DOS64_WIFI_REPORTED_SHORT_SSID` in `flags` its `short_ssid`,
+the CRC-32 of its SSID. The layer asks for 2.4 and 5 GHz's channels first, then for 6 GHz's in a request of their own,
+with the access points the first scan's neighbour reports named. The card hands what it hears to
+`dos64k_wifi_receive` as it hears it, with each frame's frequency. Until `scan_status` tells the scan ended, the
+layer neither tunes the card nor sets its filter; the card is then as it was before, on its channel, with its filter.
+0, or a negated `DOS64_E_*` code: the layer then scans channel by channel itself. NULL for none.
+
+|`scan_status`
+|With `scan`, tells whether the scan goes on, without waiting: 1 while it does, 0 once it ended, or a negated
+`DOS64_E_*` code when it failed. The layer asks every 10 ms, and gives a batch up after 15 seconds. A card that keeps
+the rules itself may change its `channels` before it tells the end, as to the country its firmware heard of the access
+points: the layer takes them again, and scans 6 GHz's channels the country opened. NULL with `scan`.
 |===
 
 The kernel calls `start` before `dos64k_wifi_register` returns, then `set_country`, then sets the filter to

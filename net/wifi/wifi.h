@@ -42,6 +42,12 @@ int (*wifi_device_set_peer(const dos64_wifi_device *device))(void *, const dos64
 /** The device's update_peer (D317), or NULL when its dos64_wifi_device has none. */
 int (*wifi_device_update_peer(const dos64_wifi_device *device))(void *, const dos64_wifi_peer *);
 
+/** The device's scan (D345), or NULL when its dos64_wifi_device has none, or no scan_status with it. */
+int (*wifi_device_scan(const dos64_wifi_device *device))(void *, const dos64_wifi_scan *);
+
+/** The device's scan_status, or NULL when it has no scan. */
+int (*wifi_device_scan_status(const dos64_wifi_device *device))(void *);
+
 /** The device's set_country, or NULL for none or a driver built before it (D305). */
 int (*wifi_device_set_country(const dos64_wifi_device *device))(void *, const char[2]);
 
