@@ -1869,10 +1869,11 @@ VDM see them alike; gamepads reach the joystick interface once M27's joystick ta
 speakers are audio devices of the kernel's mixer (D163). QEMU has no Bluetooth controller: the scenarios pass a real
 controller through to the VM, and the exit criteria are on real hardware.
 
-- [ ] The design, decided in the decision log: the layers (the USB transport, HCI, L2CAP, SDP, ATT and GATT, SMP),
+- [x] The design, decided in the decision log: the layers (the USB transport, HCI, L2CAP, SDP, ATT and GATT, SMP),
       BR/EDR and LE, which of them are in the kernel and which are loadable drivers, where the paired devices' keys
       are kept (a file in `\DOS64`, so that they survive a restart), how devices are told apart once paired (LE's
       resolvable private addresses through their IRKs), and the system calls a program uses to scan, pair and forget
+      (D358)
 - [ ] The USB transport: controllers of Bluetooth's USB class (E0h/01h/01h), HCI commands on the control endpoint,
       events on the interrupt endpoint, ACL data on the bulk endpoints; a controller plugged in or out at any time
 - [ ] Firmware: Intel's controllers (such as `8087:0032`, AX210's) load linux-firmware's `ibt-*` files before they

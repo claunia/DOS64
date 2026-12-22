@@ -8805,6 +8805,71 @@ empty packets themselves come from the passing through, as QEMU's host side fill
 driver's, it seems: with more of QEMU's isochronous buffers (isobufs=16), one of two 5 s recordings had none, and the
 other 35 against 51 and 56 without.
 
+### D358: Bluetooth: the host in the kernel, its controllers' USB transport with it, and group 06h's calls from 60h
+
+2026-12-22. M28 brings Bluetooth's keyboards, mice, gamepads and headphones, which must work at the prompt with no
+command, in EDIT and in the VDM, as USB's do. The design, written from the Bluetooth Core Specification (5.4); FreeBSD's
+`ng_hci` and `ng_l2cap` and NetBSD's `bluetooth` stack, BSD-licensed, may be read and their ideas used with
+attribution; BlueZ and Linux's `btusb`, GPL-2.0, only to learn how controllers behave, their code not used.
+
+- **The host is the kernel's**, in `drivers/bluetooth`, built into the kernel image as the USB core is, as D289 put
+  802.11 in the kernel once for every Wi-Fi card: HCI (the controllers, their commands and events, inquiry and LE
+  scanning, connections), L2CAP (signalling and channels over BR/EDR's ACL links, and LE's fixed channels and
+  credit-based ones), SDP's client (to read a HID device's descriptor and an audio device's records), ATT and GATT's
+  client (services, characteristics, notifications), SMP (LE pairing) and BR/EDR's Secure Simple Pairing, the paired
+  devices' keys, and the HID profile over both, which feeds the kernel's keyboard, mouse and joystick interface
+  (D349) as USB's HID does. A keyboard must come back at the prompt after a restart, before any `CONFIG.SYS` line:
+  that is the kernel's to do, as it does USB's keyboards. What is pure (packets built and taken apart, parsers, the
+  key file, the cryptography's functions) is in files the host's tests compile.
+- **The USB transport is the kernel's too**, `drivers/usb/bluetooth.c`, beside HID and storage in the USB core
+  (D138), since laptops' built-in controllers are USB devices of Bluetooth's class (E0h/01h/01h) and the keyboards
+  behind them must work from the start: HCI commands on the control endpoint, events on the interrupt endpoint, ACL
+  data on the bulk endpoints, the isochronous interface (SCO) taken with them for HFP later. A controller is plugged
+  in or out at any time.
+- **Loadable drivers**: what not every machine needs. A vendor's setup, such as Intel's and Realtek's firmware, which
+  their controllers need before they answer the standard commands, is a module (`BTINTEL.SYS`, `BTRTL.SYS`) that the
+  driver ABI will let register a setup for its USB IDs, called before the layer starts the controller; the audio
+  profiles, A2DP's AVDTP with its SBC encoder, AVRCP's volume and HFP over SCO, are `BTAUDIO.SYS`, a device of the
+  kernel's mixer (D163) over L2CAP channels and SCO links the ABI will give it. The ABI grows when those tasks come;
+  until then a controller that needs firmware is logged and left alone.
+- **BR/EDR and LE**: a controller is used for both when it has both (its LMP features say), and a device is known by
+  its address: a dual-mode device's BR/EDR address and its LE public address are one device. A scan runs BR/EDR's
+  inquiry (the General Inquiry Access Code, with RSSI and extended inquiry responses where the controller has them),
+  then LE's active scanning, then asks the names of the BR/EDR devices that gave none; names come from extended
+  inquiry responses, LE's advertising data and scan responses, and remote name requests, and what a device is from
+  its class of device (BR/EDR) or its appearance (LE).
+- **Events in the interrupt**: the USB transport puts the packets together from the endpoints' transfers, and the
+  layer takes each event as it comes, in the interrupt, updating its tables with interrupts off; commands go one at
+  a time, from system calls and deferred work, which wait for their Command Complete or Command Status; ACL data goes
+  to deferred work, as L2CAP's work may wait.
+- **The paired devices' keys** are in `\DOS64\BLUETOOTH.INI`, which the kernel reads as a controller starts and
+  writes as a device is paired or forgotten, so that they survive a restart and a reconnection needs no program: a
+  section a device, named by its address, with its address type, the address of the controller that paired it (keys
+  belong to that pair of addresses), its name and kind, and its keys in hexadecimal: BR/EDR's link key and its type,
+  LE's long-term key with its EDIV and Rand, its IRK and its identity address. A machine with two controllers keeps
+  each one's devices apart.
+- **LE's private addresses**: LE devices change their address every few minutes. A device that pairs gives its IRK
+  and identity address through SMP's key distribution; each advertising report from a resolvable private address
+  (its two top bits 01) is checked against the IRKs kept with SMP's `ah` function (AES-128, mbedTLS's, as the 802.11
+  layer has it): a match is that paired device, known by its identity address. The controller's resolving list
+  (Link Layer privacy) is used where it has one, to let its background scan find them; the host checks either way.
+  DOS64's own LE address stays its public one until a task asks for privacy.
+- **The system calls**, group 06h from 60h to 6Fh, after the joysticks' (40h) and the pens' (50h), as Bluetooth's
+  devices are devices: `DOS64_SYS_BLUETOOTH_CONTROLLER` (0660h) describes controller n (from 0, in the order they
+  were plugged in; one unplugged leaves its number to the next): its address, versions, manufacturer, features,
+  whether it is on and whether it scans; `DOS64_SYS_BLUETOOTH_POWER` (0661h) turns it on (reset and set up again) or
+  off (reset, nothing more: no scan, no connection, nothing heard); `DOS64_SYS_BLUETOOTH_SCAN` (0662h) starts a scan
+  of so many seconds and returns at once; `DOS64_SYS_BLUETOOTH_SCANNING` (0663h) tells whether it goes on;
+  `DOS64_SYS_BLUETOOTH_DEVICES` (0664h) gives the devices heard, and later the paired ones, each with its address
+  and its type, its name, its kind, its class of device or appearance, its signal and flags. Pairing takes the next
+  numbers, as its task comes: `DOS64_SYS_BLUETOOTH_PAIR` (0665h) starts pairing a device and returns at once;
+  `DOS64_SYS_BLUETOOTH_PAIRING` (0666h) tells its state, with the passkey a keyboard must type or the number to
+  compare, and takes the user's answer; `DOS64_SYS_BLUETOOTH_FORGET` (0667h), `DOS64_SYS_BLUETOOTH_CONNECT` (0668h)
+  and `DOS64_SYS_BLUETOOTH_DISCONNECT` (0669h) do as they say. `libdos64` wraps each.
+- **`BLUETOOTH`** (`apps/bluetooth`) is the program: it shows the controllers, turns one on and off, scans and lists
+  the devices around with their names and kinds, and, as their tasks come, pairs, lists the paired devices,
+  connects, disconnects and forgets them.
+
 ### D360: HDA.SYS on real codecs: tested against Linux's dumps, and HDMI and DisplayPort on displays
 
 2026-12-22. HDA.SYS had only played on QEMU's codec. The codec's half (`drivers/audio/hda/codec.c`) reaches the codec
