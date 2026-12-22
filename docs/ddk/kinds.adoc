@@ -311,7 +311,7 @@ replaces the first, and no call tells a driver which filter there was before. On
 drops no escape sequence by itself: the filter gets them all, and those it leaves in `shown` show.
 
 The kernel calls the filter wherever the console is written: in a program's system call, as the kernel prints a
-message, and in deferred work, when a driver prints a line as a device is plugged in. It must not wait, and must not
+message, and in deferred work, when a driver prints a line as it loads. It must not wait, and must not
 write to the console itself, with `dos64k_print()`, as that would call it again.
 
 ANSI.SYS keeps the state of the sequence it reads between the calls, carries out each one through the screen functions,

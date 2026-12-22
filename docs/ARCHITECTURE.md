@@ -8953,6 +8953,22 @@ both output and input, an experiment not kept), the 1000 Hz tone came back at 10
 than at 80, so the analog path plays. The RTX 5070 played on the AOC U27G4R on its HDMI pin 4 the same way. The 5700G's
 HDMI, without a display, was left out. Whether the sound is heard is the user's to say.
 
+### D362: A driver speaks on the screen only as it loads; what it says later goes only to the kernel's log
+
+2026-12-22. `dos64k_print()` wrote every line to the console, so a driver that spoke after it had loaded, as
+USBAUDIO.SYS does when a headset is unplugged and plugged in again, or the USB network and Wi-Fi drivers when an adapter
+comes, drew its lines over the screen of the program running, a game in a graphics mode in the VDM included. A DOS
+driver spoke only as it loaded, from `CONFIG.SYS` or `DEVLOAD`, and the screen was then the program's. Now the line
+always goes to the kernel's log (KLOG$, and COM1 or the screen as `log=` says), and to the console only while a driver
+is being loaded, through `driver_load()`, whatever it was loaded by, or before the first program starts, while
+`CONFIG.SYS` is read: a device plugged in as DOS64 starts is still announced. Once the shell runs, a device's coming and
+going is in the log, at the prompt as well as in a program, as the kernel cannot tell a prompt from a program waiting
+for a key. The line is drawn in the kernel's print path, not decided by each driver, so every loadable driver follows
+it, and `/Q` keeps its meaning: the driver says nothing, to the log either. The kernel's own messages that belong to the
+program in the foreground, as the request for another diskette, are not driver lines and still go to the console.
+Writing to the console from deferred work also went through the cooked output's Ctrl-S check, which could wait for a key
+there, in the middle of a program; after start-up, deferred work no longer writes to the console at all.
+
 ### D363: Keys typed while a DOS program ends or starts are kept, in order, with their shift state
 
 2026-12-22. Keys typed while the VDM ended were lost, and those typed with Shift sometimes lost it: `MD U` arrived as

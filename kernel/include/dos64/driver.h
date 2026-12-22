@@ -100,8 +100,9 @@ extern "C"
     DOS64_KERNEL_API void dos64k_log(const char *format, ...) __attribute__((format(printf, 1, 2)));
 
     /**
-     * Writes a line to the console, as printf does, and to the kernel log (ABI 5): what a driver says as it loads,
-     * which drivers leave out when their command line has /Q (D135).
+     * Writes a line to the kernel log, as printf does, and to the console while drivers load or before the first
+     * program starts (ABI 5): what a driver says as it loads, which drivers leave out when their command line has /Q
+     * (D135). Said later, as of a device plugged in, it goes only to the log, as the screen is a program's (D362).
      */
     DOS64_KERNEL_API void dos64k_print(const char *format, ...) __attribute__((format(printf, 1, 2)));
 

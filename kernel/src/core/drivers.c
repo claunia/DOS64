@@ -46,6 +46,7 @@
 #include "mm/kheap.h"
 #include "mm/pmm.h"
 #include "mm/vmm.h"
+#include "proc/process.h"
 #include "proc/syscalls.h"
 
 #define DRIVER_AREA_BASE 0xFFFFFFFFA0000000ULL
@@ -70,6 +71,7 @@ static loaded_driver *loaded, **loaded_end = &loaded;
  */
 static unsigned held;
 static uint64_t starting_base, starting_end;  ///< The image of the driver being started, while it starts.
+static unsigned loading;                      ///< Drivers being loaded: what dos64k_print() writes is shown (D362).
 
 /** True when the function was called from the code of the driver being started, and not by another's, as its timer. */
 #define MINE from_starting((uint64_t)__builtin_return_address(0))
@@ -120,7 +122,13 @@ DOS64_KERNEL_API void dos64k_print(const char *format, ...)
     base_vsnprintf(text, sizeof(text), format, arguments);
     va_end(arguments);
 
-    // A line of its own, even when it comes in the middle of another, as one from a device plugged in can.
+    klog("driver", "%s", text);
+
+    // The console has it only while a driver loads, or before the first program starts: afterwards, from a device
+    // plugged in or a driver's timer, the screen is a program's, maybe in a graphics mode, and only the log has it.
+    if(!loading && process_current()) return;
+
+    // A line of its own, even when it comes in the middle of another.
     uint32_t column, row;
 
     screen_get_cursor(&column, &row);
@@ -129,7 +137,6 @@ DOS64_KERNEL_API void dos64k_print(const char *format, ...)
 
     con_print(text);
     con_print("\r\n");
-    klog("driver", "%s", text);
 }
 
 DOS64_KERNEL_API void *dos64k_alloc(size_t bytes) { return kzalloc(bytes); }
@@ -649,7 +656,7 @@ static void protect(const pe_image *image, uint64_t base, uint64_t pages)
     }
 }
 
-int64_t driver_load(const char *path, const char *arguments)
+static int64_t load(const char *path, const char *arguments)
 {
     fs_volume *volume;
     fs_entry   entry;
@@ -764,6 +771,16 @@ int64_t driver_load(const char *path, const char *arguments)
         loaded_end    = &record->next;
     }
 
+    return result;
+}
+
+int64_t driver_load(const char *path, const char *arguments)
+{
+    loading++;
+
+    int64_t result = load(path, arguments);
+
+    loading--;
     return result;
 }
 

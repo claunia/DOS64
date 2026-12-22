@@ -89,13 +89,16 @@ void dos64k_print(const char *format, ...);
 Description::
 +
 --
-The `dos64k_print` function formats a line as `dos64k_log` does, and writes it to the console, and to the kernel's log.
-The line starts at the beginning of one, after a new line when the cursor is not there, as when a device plugged in
-later speaks in the middle of a program's output, and ends with a carriage return and a line feed, so `format` has none.
+The `dos64k_print` function formats a line as `dos64k_log` does, and writes it to the kernel's log, and to the console
+while a driver loads, from `CONFIG.SYS` or `DEVLOAD`, or before the first program starts. The line starts at the
+beginning of one, after a new line when the cursor is not there, and ends with a carriage return and a line feed, so
+`format` has none.
 
 It is what a driver says as it loads: a line that starts with the driver's file name, as `NE2000.SYS: ...`, which the
-driver leaves out when its command line has `/Q`. It writes to the screen, and is not for an interrupt handler. The
-compiler checks its arguments, as it does those of `dos64k_log`.
+driver leaves out when its command line has `/Q`. What a driver says later, as when a device is plugged in or taken
+away, goes only to the log, as DOS drivers spoke only as they loaded: the screen is then a program's, maybe in a
+graphics mode, and is not written over. It may write to the screen, and is not for an interrupt handler. The compiler
+checks its arguments, as it does those of `dos64k_log`.
 --
 
 See Also::
