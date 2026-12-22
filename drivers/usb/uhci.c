@@ -1248,7 +1248,7 @@ static bool reset_port(uhci_controller *hc, uint32_t port, uint8_t *speed)
     }
 
     port_change(hc, port, 0, PORT_CHANGES);
-    delay(10);  // Reset recovery.
+    delay(USB_RESET_RECOVERY);
 
     uint16_t status = port_read(hc, port);
 
