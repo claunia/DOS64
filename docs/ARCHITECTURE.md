@@ -6948,6 +6948,11 @@ found:
   its scan code, a function key with a text that text a character at a time; `INPUT$` takes bytes without echo.
   `SLEEP` waits for a key typed after it, or its seconds; none, 0 or less waits for a key alone, a key already waiting
   does not end it, and the key stays to be read.
+- **Time**: `TIMER` counts the PC's ticks, 1,573,040 a day, as seconds cut to hundredths, so it steps by 0.05 or 0.06.
+  `TIME$ =` takes hours, minutes and, after a second separator, seconds, of one or two digits each, separated by `:`
+  or `.`; `DATE$ =` takes month, day and year separated by `-` or `/`, the year of two digits (1980 to 1999) or four
+  (to 2099), the day checked against its month; what follows a whole time or date is ignored, anything else is
+  Illegal function call.
 
 Two things were not copied: QBasic in the measuring machine took each grey cursor key twice, which an emulated
 keyboard may cause and DOS64's keyboard will not; and the VGA's font, which the console takes from whoever shows it

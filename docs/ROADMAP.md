@@ -1606,7 +1606,8 @@ from the MS-DOS 6.22 reference media; QBasic's code is never used.
       `LOCK` and `UNLOCK`, `SEEK`, `EOF`, `LOF`, `LOC`, `FREEFILE`, `WRITE #`, `KILL`, `NAME`, `FILES`, `MKDIR`,
       `CHDIR`, `RMDIR`, `SHELL`, `ENVIRON`, `COMMAND$`, and the devices `CONS:`, `SCRN:`, `KYBD:`, `LPT1:` and
       `COM1:` with its options; long file names where DOS64 takes them; unit tested where no device is needed
-- [ ] Time: `DATE$`, `TIME$` as functions and statements, `TIMER`, `SLEEP`
+- [x] Time: `DATE$`, `TIME$` as functions and statements, `TIMER`, `SLEEP`; over the console's clock and keyboard
+      callbacks, unit tested against QBasic 1.1 (D324)
 
 ### Graphics, sound and hardware
 

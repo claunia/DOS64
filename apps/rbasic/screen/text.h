@@ -253,6 +253,17 @@ extern "C"
     int rbs_line_input(rbs_console *c, const uint8_t *prompt, size_t prompt_length, bool same_line,
                        const uint8_t **text, size_t *length);
 
+    /** DATE$: "mm-dd-yyyy". */
+    void      rbs_date(rbs_console *c, char text[11]);
+    /** TIME$: "hh:mm:ss". */
+    void      rbs_time(rbs_console *c, char text[9]);
+    /** DATE$ = text: "mm-dd-yy", "mm-dd-yyyy", with '-' or '/'. */
+    int       rbs_set_date(rbs_console *c, const uint8_t *text, size_t length);
+    /** TIME$ = text: "hh:mm:ss", the seconds may be left out after the second separator; with ':' or '.'. */
+    int       rbs_set_time(rbs_console *c, const uint8_t *text, size_t length);
+    /** TIMER: seconds since midnight, as the clock's ticks count them, in hundredths. */
+    rb_double rbs_timer(rbs_console *c);
+
 #ifdef __cplusplus
 }
 #endif
