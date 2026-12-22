@@ -531,11 +531,45 @@ static int usbnet_stop(struct net_device *netdev)
     return 0;
 }
 
+/**
+ * Another address, as NET.CFG's NODE ADDRESS gives it. A vendor's chip takes frames for the address it is told, so it
+ * is told the new one, or keeps its own when it cannot be; the classes' devices take the host's address as it is.
+ */
+static int usbnet_set_mac_address(struct net_device *netdev, void *pointer)
+{
+    struct usbnet         *u       = netdev_priv(netdev);
+    const struct sockaddr *address = pointer;
+    const u8              *mac     = (const u8 *)address->sa_data;
+
+    if(!is_valid_ether_addr(mac)) return -EINVAL;
+
+    if(u->chip)
+    {
+        if(!u->chip->set_address)
+        {
+            dev_warn(&u->dev, "the chip's address cannot be changed: it keeps its own");
+            return -EOPNOTSUPP;
+        }
+
+        int error = u->chip->set_address(u, mac);
+
+        if(error)
+        {
+            dev_warn(&u->dev, "the chip does not take the address: it keeps its own");
+            return error;
+        }
+    }
+
+    eth_hw_addr_set(netdev, mac);
+    return 0;
+}
+
 static const struct net_device_ops usbnet_ops = {
-    .ndo_open        = usbnet_open,
-    .ndo_stop        = usbnet_stop,
-    .ndo_start_xmit  = usbnet_xmit,
-    .ndo_set_rx_mode = usbnet_set_rx_mode,
+    .ndo_open            = usbnet_open,
+    .ndo_stop            = usbnet_stop,
+    .ndo_start_xmit      = usbnet_xmit,
+    .ndo_set_rx_mode     = usbnet_set_rx_mode,
+    .ndo_set_mac_address = usbnet_set_mac_address,
 };
 
 static struct usbnet *find(dos64_usb_device *usb)

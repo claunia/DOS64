@@ -1425,6 +1425,20 @@ static bool ure_link(struct usbnet *u)
     return up;
 }
 
+/** Writes the address the chip takes frames for, as ure_ifmedia_init() does at start. */
+static int ure_set_address(struct usbnet *u, const u8 *mac)
+{
+    struct ure *sc = URE(u);
+
+    memcpy(sc->mac, mac, ETH_ALEN);
+    ure_write_1(u, URE_PLA_CRWECR, URE_MCU_TYPE_PLA, URE_CRWECR_CONFIG);
+
+    int failed = ure_write_mem(u, URE_PLA_IDR, URE_MCU_TYPE_PLA | URE_BYTE_EN_SIX_BYTES, sc->mac, 8);
+
+    ure_write_1(u, URE_PLA_CRWECR, URE_MCU_TYPE_PLA, URE_CRWECR_NORAML);
+    return failed ? -EIO : 0;
+}
+
 static const struct usbnet_chip rtl8152 = {
     .rx_size     = URE_RX_BUFSZ,
     .init        = ure_init,
@@ -1432,6 +1446,7 @@ static const struct usbnet_chip rtl8152 = {
     .wrap        = ure_wrap,
     .set_rx_mode = ure_set_rx_mode,
     .link        = ure_link,
+    .set_address = ure_set_address,
 };
 
 /// ure's devices, but for Realtek's RTL8157 and RTL8159, whose PHY needs firmware.

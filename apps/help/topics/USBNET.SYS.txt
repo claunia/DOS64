@@ -52,6 +52,8 @@ adapters a computer may have; loading all of them does no harm.
   SR9700.SYS is told of the link by the adapter when it changes.
 * The SR9700 runs at 10 Mbit/s, half duplex only, whatever the other end
   offers. It has no multicast filter: it takes every multicast group.
+* NET.CFG's NODE ADDRESS gives an adapter another address, but for the
+  AX88172, which keeps its own.
 * ASIX.SYS and AX88179.SYS take every multicast group, and leave out jumbo
   frames and power saving. They have not yet been tried on real adapters.
 

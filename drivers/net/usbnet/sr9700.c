@@ -75,6 +75,13 @@ static void sr9700_set_rx_mode(struct usbnet *u)
         dev_warn(&u->dev, "the receive filter cannot be set");
 }
 
+static int sr9700_change_address(struct usbnet *u, const u8 *mac)
+{
+    sr9700_bus bus = bus_of(u);
+
+    return sr9700_set_address(&bus, mac) ? 0 : -EIO;
+}
+
 static int sr9700_init(struct usbnet *u, u8 *mac)
 {
     struct sr9700_state *s   = usbnet_state(u, struct sr9700_state);
@@ -196,6 +203,7 @@ static const struct usbnet_chip sr9700 = {
     .wrap          = sr9700_wrap,
     .set_rx_mode   = sr9700_set_rx_mode,
     .link          = sr9700_link,
+    .set_address   = sr9700_change_address,
     .status_length = SR9700_STATUS_LENGTH,
     .status        = sr9700_status_received,
 };

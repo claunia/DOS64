@@ -1181,6 +1181,10 @@ static const struct usbnet_chip ax88172 = {
     .link        = asix_link,
 };
 
+/** Writes the address the chip takes frames for; the AX88172 has no request for it, and keeps its own. */
+static int asix_set_address(struct usbnet *u, const u8 *mac)
+{ return ax_write(u, AX_CMD_WRITE_NODE_ID, 0, 0, mac, ETH_ALEN) < 0 ? -EIO : 0; }
+
 static const struct usbnet_chip ax88x7x = {
     .rx_size     = USBNET_TRANSFER,
     .init        = asix_init,
@@ -1188,6 +1192,7 @@ static const struct usbnet_chip ax88x7x = {
     .wrap        = asix_wrap,
     .set_rx_mode = asix_set_rx_mode,
     .link        = asix_link,
+    .set_address = asix_set_address,
 };
 
 /** The AX88172's GPIO toggles, by maker. */

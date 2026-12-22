@@ -2612,6 +2612,12 @@ name the interface the chip is with `USBNET_INTERFACE(n)` in its flags, as the S
 as interface 0 and the chip as interface 1. The receive slots hold 4 KiB, the most a full speed device's bulk endpoint
 is listened to with behind OHCI and UHCI.
 
+A chip takes frames for the address it is told, so NET.CFG's NODE ADDRESS reaches it through a set_address() of its
+own, which the common part's `ndo_set_mac_address` calls: ASIX's AX88772 family, the AX88179, Realtek's chips and the
+SR9700 have one. A chip without one (the AX88172) keeps its address, and the stack is told so; the classes' devices
+take the host's address as they are given it. Before, every module took NODE ADDRESS without telling its chip, which
+then dropped the frames sent to the new address.
+
 ### D140: NET.CFG configures each card with a Protocol TCPIP section of its own
 
 2026-12-18. NET.CFG takes up to four Protocol TCPIP sections, each configuring one card, so that every card can have

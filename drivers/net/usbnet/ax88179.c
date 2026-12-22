@@ -586,6 +586,8 @@ static bool ax88179_link(struct usbnet *u)
     return true;
 }
 
+static int ax88179_set_address(struct usbnet *u, const u8 *mac) { return mac_write(u, AX_NODE_ID, mac, ETH_ALEN); }
+
 static const struct usbnet_chip ax88179 = {
     .rx_size     = 16384,
     .init        = ax88179_init,
@@ -593,6 +595,7 @@ static const struct usbnet_chip ax88179 = {
     .wrap        = ax88179_wrap,
     .set_rx_mode = ax88179_set_rx_mode,
     .link        = ax88179_link,
+    .set_address = ax88179_set_address,
 };
 
 /** axen's devices. axen leaves the AX88178A out, as untested; it is taken here, untested as well. */

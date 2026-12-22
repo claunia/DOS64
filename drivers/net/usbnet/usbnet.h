@@ -82,6 +82,10 @@ struct usbnet_chip
     /// Asked each second: whether the link is up. It may log the speed when the link comes up.
     bool (*link)(struct usbnet *u);
 
+    /// Writes the address the chip takes frames for, which NET.CFG's NODE ADDRESS gives: 0, or a negative error. NULL
+    /// for a chip whose address cannot be changed, which keeps its own.
+    int (*set_address)(struct usbnet *u, const u8 *mac);
+
     /// Bytes the interrupt IN endpoint's status has, which the common part listens to when the chip gives status():
     /// 0 for a chip whose interrupt endpoint is not used.
     u16 status_length;
