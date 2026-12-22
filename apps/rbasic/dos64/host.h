@@ -73,6 +73,10 @@ extern "C"
         /* The video state DOS64 had, given back at the end. */
         void        *saved;
         bool         graphics_used;
+        /* DOS64's text palette at the start: its 16 palette registers and the border, and the DAC's first 16 entries,
+           red, green and blue, which showing SCREEN 0's palette changes. */
+        uint8_t      dos_palette[17];
+        uint8_t      dos_dac[16][3];
         /**
          * Set by the IDE, which runs programs and comes back: Ctrl+Break while a program waits for a key ends the wait
          * (with Enter) rather than RBASIC, and the program stops at its next statement.
@@ -98,7 +102,8 @@ extern "C"
     void rbd_attach(rbd_host *h, rbs_console *console);
     /**
      * Ends: shows the console one last time, then gives back DOS64's text screen with what the console shows when it
-     * is in a text mode of DOS64's, or the video state found at the start after a graphics mode.
+     * is in a text mode of DOS64's, in DOS64's own colours whatever PALETTE did, as QBasic leaves the text at DOS's
+     * prompt with the palette reset; or the video state found at the start after a graphics mode.
      */
     void rbd_end(rbd_host *h);
 

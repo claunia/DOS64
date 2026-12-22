@@ -339,10 +339,19 @@ void rbd_end(rbd_host *h)
         // A graphics mode gives way to the text screen DOS64 had.
         dos64_video_save_restore(h->saved, 0);
     else if(c)
-        // The text screen stays as the program left it, the cursor where it was, shown as DOS shows it.
+    {
+        // The text screen stays as the program left it, the cursor where it was, shown as DOS shows it, and in DOS's
+        // colours: QBasic resets the palette when it ends.
         dos64_video_cursor_shape(14, 15, 0);
+        dos64_video_set_palette(h->dos_palette);
+        dos64_video_set_dac(0, 16, (const dos64_rgb *)h->dos_dac);
+        memset(h->rgb, 0xFF, sizeof(h->rgb));
+    }
 
-    h->console = NULL;
+    // What DOS64's screen shows is no longer the console's: the next one shown sets its mode and colours up again.
+    h->console    = NULL;
+    h->map        = NULL;
+    h->shown_mode = -1;
 }
 
 _Noreturn void rbd_stop(rbd_host *h)

@@ -52,6 +52,8 @@ bool rbd_init(rbd_host *h)
     if(!h->saved) return false;
 
     dos64_video_save_restore(h->saved, 1);
+    dos64_video_get_palette(h->dos_palette);
+    dos64_video_get_dac(0, 16, (dos64_rgb *)h->dos_dac);
     dos64_video_get_font(8, h->font8);
     dos64_video_get_font(16, h->font16);
 
