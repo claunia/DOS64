@@ -71,6 +71,16 @@ Some USB disks, flash drives, card readers and enclosures do not quite follow th
 too many, hang on a command others answer, or lose data written in large pieces. DOS64 knows several hundred of them
 by their maker and model, and drives each the way it needs, without any setting. The start-up log names the device
 and what was done for it.
++
+indexterm:[USB disks,quirks]
+indexterm:[LOADER.INI,usb-storage.quirks]
+A disk DOS64 does not know, which loses data or stops answering, can be given its quirks by its maker's and model's
+numbers, which SYSINFO shows on its USB page: CONFIGURE asks for them in its Loader category, as `USB disks' quirks`,
+and keeps them in LOADER.INI as `usb-storage.quirks=`, the setting Linux has for the same purpose, with the same
+letters. For example, `1234:5678:u` drives that disk through Bulk-Only Transport instead of UAS, and
+`1234:5678:+SLOW` makes DOS64 pause before each of its commands, besides what it already does for it. The setting is
+read before DOS64 starts its USB controllers, so it works for the disk DOS64 starts from too. Type `HELP LOADER.INI`
+for every quirk.
 
 Diskettes::
 indexterm:[diskettes]

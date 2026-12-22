@@ -78,8 +78,9 @@ change to it, or to AUTOEXEC.BAT, takes effect the next time DOS64 starts.
 
 indexterm:[LOADER.INI]
 A fourth file, LOADER.INI, holds the settings of the loader itself: the graphics mode DOS64 uses, the logo it shows
-while it starts, and where it writes its start-up messages. It is on the disk's EFI System partition, which has no
-drive letter, so you change it with CONFIGURE, in its Loader category. Type `HELP LOADER.INI` for its settings.
+while it starts, where it writes its start-up messages, and the quirks of USB disks DOS64 does not know. It is on the
+disk's EFI System partition, which has no drive letter, so you change it with CONFIGURE, in its Loader category. Type
+`HELP LOADER.INI` for its settings.
 
 [[config-bypass]]
 === Starting Without Your Start-up Commands
@@ -680,7 +681,8 @@ move the cursor as terminals do.
 |System |kbd:[Ctrl+C] checking, the disk cache, the open files, the last drive letter, Num Lock, the mouse's speed and
 acceleration, the command interpreter, and the start-up switches.
 |Loader |The loader's settings: where the start-up messages go, the logo shown while DOS64 starts, the graphics mode,
-and two settings for computers whose firmware has trouble starting DOS64.
+two settings for computers whose firmware has trouble starting DOS64, and the quirks of USB disks DOS64 does not know
+(see <<disks>>).
 |Hardware |The drivers of your hardware, as INSTALLHW finds them, and the settings of ISA network cards.
 |Network |For each network card, whether it gets its address from the network (DHCP) or has a fixed one, whether to
 load the network client, which connects other computers' shares, and whether to start the file server.
