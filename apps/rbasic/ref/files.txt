@@ -1,0 +1,776 @@
+.topic OPEN, APPEND, BINARY, OUTPUT, RANDOM, ACCESS
+.title OPEN Statement
+.kind statement
+.group Files
+.group Devices
+.summary
+OPEN gives a file or a device a file number, so that the statements that take a number can read and write it.
+.syntax
+OPEN file$ [FOR mode] [ACCESS access] [lock] AS [#]filenumber [LEN=reclen]
+
+OPEN mode$, [#]filenumber, file$ [, reclen]
+.args
+file$ :: The name of a file, with a drive and a directory if it is not in the current one, or the name of a
+  device followed by a colon: `SCRN:`, `KYBD:`, `CONS:`, `LPT1:` to `LPT3:`, `COM1:` or `COM2:`.
+mode :: `INPUT`, `OUTPUT`, `APPEND`, `RANDOM` or `BINARY`. Without `FOR`, the file is opened `RANDOM`.
+access :: `READ`, `WRITE` or `READ WRITE`: what this program does with a `RANDOM` or `BINARY` file.
+lock :: What other programs may do with the file while it is open here: `SHARED` lets them read and write it,
+  `LOCK READ` keeps them from reading it, `LOCK WRITE` from writing it, `LOCK READ WRITE` from both. Without it,
+  the file is shared as DOS64 shares any file.
+filenumber :: A number from 1 to 255 that no open file has. {FREEFILE} gives one.
+reclen :: The length of a record of a `RANDOM` file, 1 to 32767 bytes, 128 when it is left out. Other modes
+  take it and do not use it.
+mode$ :: In the second form, a string whose first letter is the mode: `I`, `O`, `A`, `R` or `B`.
+.description
+The mode says how the file is used:
+
+- `INPUT` reads the file's text from its start, with {INPUT #|INPUT}, {LINE INPUT #|LINE INPUT} or {INPUT$}. The
+  file must exist.
+- `OUTPUT` writes text from the start of the file, with {PRINT #|PRINT} or {WRITE #|WRITE}. A file that exists
+  loses what it held.
+- `APPEND` writes text after the end of the file, which is made when it does not exist.
+- `RANDOM` reads and writes records of `reclen` bytes in any order, with {GET} and {PUT}, or through {FIELD}.
+- `BINARY` reads and writes bytes at any place of the file, with {GET} and {PUT}.
+
+A `RANDOM` or `BINARY` file is made when it does not exist. Without `ACCESS`, RBASIC opens it to read and write;
+when the file cannot be written, it is opened to be read only. A file may be open under several numbers at once, but
+not when one of them is `OUTPUT` or `APPEND`.
+
+The second form, with the mode in a string, is the one older BASICs had: `OPEN "O", #1, "LIST.TXT"` is
+`OPEN "LIST.TXT" FOR OUTPUT AS #1`.
+
+Long file names go to DOS64 as they are written, so a program may open a file whose name is longer than 8.3. QBasic
+refused them.
+
+.heading Devices
+
+A name made of a device's name and a colon opens the device instead of a file. Each takes some modes only:
+
+.table
+Device | What it is | Modes
+`SCRN:` | The screen, as PRINT writes it | `OUTPUT`, `RANDOM`
+`CONS:` | The standard output | `OUTPUT`
+`KYBD:` | The keyboard, read a key at a time | `INPUT`
+`LPT1:` to `LPT3:` | A printer port | `OUTPUT`, `RANDOM`
+`COM1:`, `COM2:` | A serial port | all but `BINARY`
+.end
+
+A serial port's name is followed by its settings, separated by commas; each may be left out, its comma kept when a
+later one follows:
+
+  OPEN "COMn:[speed][,[parity][,[data][,[stop]]]][,option]..." ...
+
+- `speed` is 75, 110, 150, 300, 600, 1200, 1800, 2400, 4800, 9600 or 19200 bits a second (300 when it is left out).
+- `parity` is `N` (none), `E` (even), `O` (odd), `S` (space) or `M` (mark); `E` when it is left out.
+- `data` is 5 to 8 data bits, 7 when left out; 8 bits need parity `N`.
+- `stop` is 1 or 2 stop bits; 2 at 75 and 110 bits a second and 1 at the others when it is left out.
+- `RS` leaves the RTS line off; `CS[n]`, `DS[n]` and `CD[n]` wait up to `n` milliseconds for CTS, DSR and
+  CD (CTS and DSR 1000, CD 0 when they are not given; with `RS`, CTS is not waited for unless `CS` is given);
+  `OP[n]` waits up to `n` milliseconds for the port to open.
+- `RB[n]` and `TB[n]` are the sizes of the receive and the transmit buffers, 512 bytes when they are left out.
+- `LF` sends a line feed after each carriage return, for printers on a serial port.
+- `ASC` reads and writes the port as text, which a Ctrl+Z (ASCII 26) ends; `BIN`, which is taken when neither is
+  given, passes every byte as it is. They may not be given together.
+
+Every number is at most 65535. A setting that is wrong makes OPEN fail with Bad file name. On a serial port, {LOC}
+is the number of bytes received and waiting, {LOF} the room left in the receive buffer, and {EOF} is true while
+nothing waits. A device's name without its colon, such as `CON`, `NUL` or `LPT1`, is opened as DOS64 opens it, as a
+file.
+.errors
+5 `LEN` is less than 1 or more than 32767.
+52 The file number is not from 1 to 255, or the name is empty.
+53 A file opened for `INPUT` does not exist.
+54 The device does not take the mode, or `mode$` does not start with one of the five letters.
+55 The file number is open already; the file is open under another number, and one of the two is `OUTPUT` or
+  `APPEND`; or the serial port is open already.
+64 The name holds a wildcard (`*` or `?`), names no device before its colon, or a serial port's setting is wrong.
+68 The serial port does not exist.
+70 Another program has the file open and locked.
+75 The name is a directory's, or the file is read-only and is opened to be written.
+76 A directory of the path does not exist.
+.example
+OPEN "FRUIT.TXT" FOR OUTPUT AS #1
+PRINT #1, "apple"
+PRINT #1, "pear"
+CLOSE #1
+OPEN "FRUIT.TXT" FOR APPEND AS #1
+PRINT #1, "plum"
+CLOSE #1
+OPEN "FRUIT.TXT" FOR INPUT AS #1
+DO UNTIL EOF(1)
+    LINE INPUT #1, fruit$
+    PRINT fruit$
+LOOP
+CLOSE #1
+.output
+apple
+pear
+plum
+.example
+' A modem on the first serial port: 9600 bits a second, no parity,
+' 8 data bits, 1 stop bit, a line feed after each carriage return
+OPEN "COM1:9600,N,8,1,LF" FOR RANDOM AS #1
+PRINT #1, "ATZ"
+PRINT "Bytes waiting:"; LOC(1)
+PRINT "Room for"; LOF(1); "more"
+CLOSE #1
+.output
+Bytes waiting: 0
+Room for 512 more
+.see CLOSE, FREEFILE, GET, PUT, FIELD, LOCK, FILEATTR, ON COM
+
+.topic CLOSE
+.title CLOSE Statement
+.kind statement
+.group Files
+.group Devices
+.summary
+CLOSE ends the use of files and devices opened with {OPEN}, and frees their numbers.
+.syntax
+CLOSE [[#]filenumber [, [#]filenumber] ...]
+.args
+filenumber :: The number of an open file. Without any, CLOSE closes every file.
+.description
+What the program wrote and RBASIC still holds is written to the file before it is closed, so that the file is whole
+when another program, or the same one, opens it again. The number may then be given to another file.
+
+A number that is not open is no error: CLOSE skips it. Variables that {FIELD} put in the file's record buffer become
+empty strings.
+
+{RESET}, {END}, {SYSTEM} and the end of the program close every file too.
+.errors
+57 The device or the disk failed while what was still held was written.
+61 The disk is full.
+.example
+OPEN "A.TXT" FOR OUTPUT AS #1
+OPEN "B.TXT" FOR OUTPUT AS #2
+PRINT #1, "first"
+PRINT #2, "second"
+CLOSE #1, #2
+OPEN "A.TXT" FOR INPUT AS #1
+LINE INPUT #1, a$
+CLOSE
+PRINT a$
+.output
+first
+.see OPEN, RESET, FREEFILE
+
+.topic RESET
+.title RESET Statement
+.kind statement
+.group Files
+.summary
+RESET closes every open file and device.
+.syntax
+RESET
+.description
+RESET does what {CLOSE} without numbers does: it writes what RBASIC still holds of each file, closes it and frees
+its number. It does not change the disk or the current directory.
+.errors
+57 The device or the disk failed while what was still held was written.
+61 The disk is full.
+.example
+OPEN "LOG1.TXT" FOR OUTPUT AS #1
+OPEN "LOG2.TXT" FOR OUTPUT AS #2
+PRINT "Next free number:"; FREEFILE
+RESET
+PRINT "After RESET:"; FREEFILE
+.output
+Next free number: 3
+After RESET: 1
+.see CLOSE, OPEN
+
+.topic FREEFILE
+.title FREEFILE Function
+.kind function
+.group Files
+.summary
+FREEFILE gives the lowest file number that no file is open with.
+.syntax
+FREEFILE
+.description
+A procedure that opens a file can ask FREEFILE for its number instead of choosing one that the rest of the program
+may be using. Call it just before {OPEN}: the number is free only until a file is opened with it.
+.returns
+An INTEGER from 1 to 255.
+.errors
+67 All 255 file numbers are in use.
+.example
+SUB SaveLine (file$, text$)
+    f = FREEFILE
+    OPEN file$ FOR APPEND AS #f
+    PRINT #f, text$
+    CLOSE #f
+END SUB
+
+OPEN "MAIN.TXT" FOR OUTPUT AS #1
+SaveLine "NOTES.TXT", "remember the milk"
+CLOSE #1
+OPEN "NOTES.TXT" FOR INPUT AS #1
+LINE INPUT #1, a$
+PRINT a$
+.output
+remember the milk
+.see OPEN, CLOSE
+
+.topic EOF
+.title EOF Function
+.kind function
+.group Files
+.group Devices
+.summary
+EOF tells whether a file has been read to its end.
+.syntax
+EOF(filenumber)
+.args
+filenumber :: The number of an open file.
+.description
+In a file opened for `INPUT`, EOF is true when nothing is left to read: the end of the file or a Ctrl+Z (ASCII 26),
+which ends a text file. Test it before each read, as reading past the end stops the program with Input past end of
+file.
+
+In a `RANDOM` or `BINARY` file, EOF is true when the last {GET} tried to read past the end of the file; a {SEEK} or
+a {PUT} makes it false again.
+
+On a serial port, EOF is true while no byte waits to be read. On `KYBD:` it is always false.
+.returns
+-1 (true) or 0 (false).
+.errors
+5 The file number is open on `SCRN:` or a printer.
+52 The file number is not open.
+54 The file is open for `OUTPUT` or `APPEND`, or on `CONS:`.
+.example
+OPEN "NUMBERS.TXT" FOR OUTPUT AS #1
+WRITE #1, 4, 8, 15, 16
+CLOSE #1
+OPEN "NUMBERS.TXT" FOR INPUT AS #1
+DO WHILE NOT EOF(1)
+    INPUT #1, n
+    total = total + n
+LOOP
+CLOSE #1
+PRINT "Total:"; total
+.output
+Total: 43
+.see LOF, LOC, OPEN, INPUT
+
+.topic LOF
+.title LOF Function
+.kind function
+.group Files
+.group Devices
+.summary
+LOF gives the length of an open file in bytes.
+.syntax
+LOF(filenumber)
+.args
+filenumber :: The number of an open file.
+.description
+The length counts what the program has written and RBASIC still holds. Divided by the record length, it gives the
+number of records of a `RANDOM` file.
+
+On a serial port, LOF is the room left in the receive buffer, in bytes.
+.returns
+A LONG.
+.errors
+5 The file number is open on `SCRN:`, `KYBD:` or a printer.
+52 The file number is not open.
+54 The file number is open on `CONS:`.
+.example
+OPEN "DATA.BIN" FOR BINARY AS #1
+a$ = STRING$(100, "*")
+PUT #1, , a$
+PRINT "The file has"; LOF(1); "bytes"
+CLOSE #1
+.output
+The file has 100 bytes
+.see LOC, EOF, SEEK, OPEN
+
+.topic LOC
+.title LOC Function
+.kind function
+.group Files
+.group Devices
+.summary
+LOC tells where the program is in an open file: the last record read or written, or the last byte.
+.syntax
+LOC(filenumber)
+.args
+filenumber :: The number of an open file.
+.description
+What LOC counts depends on the mode:
+
+- In a `RANDOM` file, the number of the last record read or written, 0 before the first.
+- In a `BINARY` file, the number of the last byte read or written, which is the position from the start.
+- In a file open for `INPUT`, the blocks of 128 bytes read so far, the first counted as soon as the file is open.
+- In a file open for `OUTPUT` or `APPEND`, the blocks of 128 bytes written so far.
+
+On a serial port, LOC is the number of bytes received and waiting to be read.
+.returns
+A LONG.
+.errors
+5 The file number is open on `SCRN:`, `KYBD:` or a printer.
+52 The file number is not open.
+54 The file number is open on `CONS:`.
+.example
+OPEN "SCORES.DAT" FOR RANDOM AS #1 LEN = 2
+FOR i% = 1 TO 5
+    PUT #1, , i%
+NEXT
+PRINT "Last record written:"; LOC(1)
+GET #1, 2, n%
+PRINT "Record"; LOC(1); "holds"; n%
+CLOSE #1
+.output
+Last record written: 5
+Record 2 holds 2
+.see SEEK, LOF, EOF
+
+.topic SEEK
+.title SEEK Function and Statement
+.kind function
+.group Files
+.summary
+The SEEK statement sets where the next read or write of a file happens; the SEEK function tells where that is.
+.syntax
+SEEK [#]filenumber, position
+SEEK(filenumber)
+.args
+filenumber :: The number of an open file.
+position :: In a `RANDOM` file, the number of a record, from 1; in any other file, the number of a byte, from 1.
+.description
+The SEEK statement moves the file's position without reading or writing. In a `RANDOM` file, the next {GET} or
+{PUT} without a record number uses the record given; in the other modes, the next read or write starts at the byte
+given. A position past the end of the file is allowed: reading there reads nothing, and writing there makes the file
+longer.
+
+The SEEK function gives the record or the byte the next read or write uses, which is one more than {LOC} in
+`RANDOM` and `BINARY` files. It gives 0 for a device.
+.returns
+A LONG, from 1.
+.errors
+52 The file number is not open.
+63 The position is 0 or negative.
+.example
+OPEN "ALPHA.TXT" FOR OUTPUT AS #1
+PRINT #1, "ABCDEFGHIJ";
+CLOSE #1
+OPEN "ALPHA.TXT" FOR BINARY AS #1
+SEEK #1, 6
+a$ = SPACE$(3)
+GET #1, , a$
+PRINT a$; " - next byte:"; SEEK(1)
+CLOSE #1
+.output
+FGH - next byte: 9
+.see LOC, GET, PUT, OPEN
+
+.topic GET
+.title GET Statement (Files)
+.kind statement
+.group Files
+.summary
+GET reads a record of a `RANDOM` file, or bytes of a `BINARY` file, into a variable or into the record buffer.
+.syntax
+GET [#]filenumber [, [position] [, variable]]
+.args
+filenumber :: The number of a file open in `RANDOM` or `BINARY` mode, or of a serial port.
+position :: The record to read in a `RANDOM` file, or the byte to read from in a `BINARY` file, from 1. Left out,
+  it is the one after the last read or written.
+variable :: Where to put what is read: a number, a string or a record of a {TYPE}.
+.description
+In a `RANDOM` file, GET without a variable reads the record into the file's buffer, where the variables of {FIELD}
+see it. With a variable, it reads as many bytes of the record as the variable has: 2 for an INTEGER, 4 for a LONG or
+a SINGLE, 8 for a DOUBLE, its length for a fixed-length string or a record. A variable-length string is read as
+{PUT} writes it, its length in the record's first two bytes and then its characters. A variable may not be given
+while {FIELD} maps the buffer.
+
+In a `BINARY` file, a variable is required. GET reads its bytes at the position, and a variable-length string reads
+as many characters as it has: give it the length wanted first, with {SPACE$} for example. The position moves past
+what was read.
+
+What lies past the end of the file is read as zeros, and {EOF} becomes true.
+
+GET of the graphics screen is another statement: see {GET (GRAPHICS)}.
+.errors
+40 The file is `BINARY` and no variable is given.
+52 The file number is not open.
+54 The file is not open in `RANDOM` or `BINARY` mode.
+56 A variable is given while {FIELD} maps the record buffer.
+59 The variable is longer than a record, or a string's length read from the record is.
+63 The position is 0 or negative.
+75 The file was opened with `ACCESS WRITE`.
+.example
+TYPE Pupil
+    nick AS STRING * 8
+    age AS INTEGER
+END TYPE
+DIM p AS Pupil
+OPEN "PUPILS.DAT" FOR RANDOM AS #1 LEN = LEN(p)
+p.nick = "Ada": p.age = 11: PUT #1, 1, p
+p.nick = "Tom": p.age = 12: PUT #1, 2, p
+GET #1, 1, p
+PRINT p.nick; p.age
+PRINT "Records:"; LOF(1) \ LEN(p)
+CLOSE #1
+.output
+Ada      11
+Records: 2
+.see PUT, FIELD, SEEK, OPEN, GET (GRAPHICS)
+
+.topic PUT
+.title PUT Statement (Files)
+.kind statement
+.group Files
+.summary
+PUT writes a variable, or the record buffer, to a `RANDOM` file's record or a `BINARY` file's bytes.
+.syntax
+PUT [#]filenumber [, [position] [, variable]]
+.args
+filenumber :: The number of a file open in `RANDOM` or `BINARY` mode, or of a device that takes `RANDOM`.
+position :: The record to write in a `RANDOM` file, or the byte to write from in a `BINARY` file, from 1. Left
+  out, it is the one after the last read or written.
+variable :: What to write: a number, a string or a record of a {TYPE}. A constant or an expression is not taken.
+.description
+In a `RANDOM` file, PUT without a variable writes the whole record buffer, which {FIELD}'s variables fill. With a
+variable, it writes the variable's bytes alone at the start of the record, leaving the rest of the record as it was:
+2 for an INTEGER, 4 for a LONG or a SINGLE, 8 for a DOUBLE, its length for a fixed-length string or a record. A
+variable-length string is written as its length in two bytes, then its characters, so that {GET} can read it back.
+A variable may not be given while {FIELD} maps the buffer.
+
+In a `BINARY` file, a variable is required. Its bytes are written at the position, a variable-length string's
+characters alone, and the position moves past them.
+
+Writing past the end of the file makes it longer. PUT of the graphics screen is another statement: see
+{PUT (GRAPHICS)}.
+.errors
+40 The file is `BINARY` and no variable is given.
+52 The file number is not open.
+54 The file is not open in `RANDOM` or `BINARY` mode.
+56 A variable is given while {FIELD} maps the record buffer.
+59 The variable is longer than a record (a variable-length string with its two bytes of length).
+61 The disk is full.
+63 The position is 0 or negative.
+75 The file was opened with `ACCESS READ`.
+.example
+OPEN "WORDS.DAT" FOR BINARY AS #1
+n = 1000
+w$ = "hello"
+PUT #1, , n
+PUT #1, , w$
+PRINT "Bytes:"; LOF(1)
+GET #1, 1, n
+a$ = SPACE$(5)
+GET #1, , a$
+PRINT n; a$
+CLOSE #1
+.output
+Bytes: 9
+ 1000 hello
+.see GET, FIELD, SEEK, OPEN, PUT (GRAPHICS)
+
+.topic FIELD
+.title FIELD Statement
+.kind statement
+.group Files
+.summary
+FIELD divides the record buffer of a `RANDOM` file into string variables, so that {GET} and {PUT} read and write
+them all at once.
+.syntax
+FIELD [#]filenumber, width AS stringvariable [, width AS stringvariable] ...
+.args
+filenumber :: The number of a file open in `RANDOM` mode.
+width :: How many bytes of the record the variable takes.
+stringvariable :: A variable-length string variable, or an element of an array of them.
+.description
+The first variable starts at the first byte of the record buffer and each next one after the one before it. The
+variables do not hold copies: they are the bytes of the buffer, which {GET} fills and {PUT} writes. Fill them with
+{LSET} and {RSET}, which change the bytes without moving the variable; numbers go in as strings made by {MKI$} and
+its kin, and come out with {CVI} and its kin.
+
+A variable that is assigned with `=` or {INPUT} leaves the buffer and becomes an ordinary string again. When the file
+is closed, its FIELD variables become empty strings.
+
+Several FIELD statements may divide the same buffer in different ways.
+.errors
+5 A width is negative.
+50 The widths add up to more than the record length.
+52 The file number is not open.
+54 The file is not open in `RANDOM` mode.
+.example
+OPEN "STOCK.DAT" FOR RANDOM AS #1 LEN = 14
+FIELD #1, 10 AS item$, 4 AS count$
+LSET item$ = "Bolts": LSET count$ = MKL$(250)
+PUT #1, 1
+LSET item$ = "Nuts": LSET count$ = MKL$(1200)
+PUT #1, 2
+FOR r = 1 TO 2
+    GET #1, r
+    PRINT item$; CVL(count$)
+NEXT
+CLOSE #1
+.output
+Bolts      250
+Nuts       1200
+.see GET, PUT, LSET, MKI$, CVI, OPEN
+
+.topic LOCK, UNLOCK
+.title LOCK, UNLOCK Statements
+.kind statement
+.group Files
+.summary
+LOCK keeps other programs from reading or writing a file, or some of its records or bytes, until UNLOCK lets them
+again.
+.syntax
+LOCK [#]filenumber [, {record | [start] TO end}]
+UNLOCK [#]filenumber [, {record | [start] TO end}]
+.args
+filenumber :: The number of an open file.
+record :: The one record (in a `RANDOM` file) or byte (in a `BINARY` file) to lock, from 1.
+start, end :: The first and the last record or byte to lock. Without `start`, it is 1.
+.description
+LOCK matters where several programs use one file, on a network or in DOS64's sessions: what one program locked,
+the others cannot read or write until it unlocks it. Without a record or a range, the whole file is locked. A file
+open for `INPUT`, `OUTPUT` or `APPEND` is always locked whole, whatever range is given.
+
+Each UNLOCK must name exactly what a LOCK locked, with the same numbers. Unlock everything before the file is
+closed. On a device, LOCK and UNLOCK do nothing.
+.errors
+52 The file number is not open.
+63 A record or a byte number is 0 or negative.
+70 What is asked for is locked by another program already, `end` is before `start`, or UNLOCK names what was not
+  locked.
+.example
+OPEN "SHARED.DAT" FOR RANDOM SHARED AS #1 LEN = 20
+FIELD #1, 20 AS person$
+LOCK #1, 3
+LSET person$ = "reserved"
+PUT #1, 3
+UNLOCK #1, 3
+GET #1, 3
+PRINT RTRIM$(person$)
+CLOSE #1
+.output
+reserved
+.see OPEN, GET, PUT
+
+.topic KILL
+.title KILL Statement
+.kind statement
+.group Files
+.summary
+KILL deletes files from a disk.
+.syntax
+KILL file$
+.args
+file$ :: The name of a file, with a drive and a directory when it is not in the current one. The name may hold the
+  wildcards `*` and `?`, to delete every file they match.
+.description
+KILL deletes files, never directories: use {RMDIR} for those. A file that the program has open may not be deleted:
+close it first.
+.errors
+53 No file matches the name (directories are not counted), or a directory of the path does not exist.
+55 One of the files is open.
+75 A file is read-only.
+.example
+FOR i = 1 TO 3
+    OPEN "TEMP" + LTRIM$(STR$(i)) + ".TMP" FOR OUTPUT AS #1
+    CLOSE #1
+NEXT
+OPEN "KEEP.TXT" FOR OUTPUT AS #1: CLOSE #1
+KILL "*.TMP"
+FILES
+.output
+C:\
+KEEP    .TXT
+ 123456789 Bytes free
+.see NAME, FILES, RMDIR
+
+.topic NAME
+.title NAME Statement
+.kind statement
+.group Files
+.summary
+NAME gives a file or a directory another name, or moves a file to another directory of the same drive.
+.syntax
+NAME oldname$ AS newname$
+.args
+oldname$ :: The name of a file or a directory that exists.
+newname$ :: Its new name, which no file or directory may have already. A different directory moves the file there.
+.description
+Neither name may hold wildcards. A file that the program has open may not be renamed.
+.errors
+53 `oldname$` does not exist or is empty.
+55 The file is open.
+58 A file or a directory named `newname$` exists already.
+64 One of the names holds a wildcard.
+74 The names are on different drives.
+76 A directory of `newname$`'s path does not exist, or the name is empty.
+.example
+OPEN "DRAFT.TXT" FOR OUTPUT AS #1
+PRINT #1, "Dear Sam,"
+CLOSE #1
+MKDIR "SENT"
+NAME "DRAFT.TXT" AS "SENT\LETTER.TXT"
+OPEN "SENT\LETTER.TXT" FOR INPUT AS #1
+LINE INPUT #1, a$
+PRINT a$
+CLOSE #1
+.output
+Dear Sam,
+.see KILL, FILES, MKDIR
+
+.topic FILES
+.title FILES Statement
+.kind statement
+.group Files
+.summary
+FILES lists the files and directories of a directory on the screen.
+.syntax
+FILES [filespec$]
+.args
+filespec$ :: Which files to list: a name that may hold the wildcards `*` and `?`, with a drive and a directory. A
+  directory alone, ended by a backslash, lists all of it. Left out, it lists the current directory.
+.description
+FILES writes the current directory of the drive, then the entries that match, several to a line, then the space free
+on the drive. Each entry takes 18 columns: its name in eight, a period and its extension, then `<DIR>` for a
+directory. A name longer than 8.3 is shown whole, and takes as many times 18 columns as it needs.
+.errors
+53 No entry matches, or a directory of the path does not exist.
+.example
+OPEN "README.TXT" FOR OUTPUT AS #1: CLOSE #1
+OPEN "GAME.BAS" FOR OUTPUT AS #1: CLOSE #1
+MKDIR "SAVES"
+FILES "*.BAS"
+.output
+C:\
+GAME    .BAS
+ 123456789 Bytes free
+.see KILL, NAME, CHDIR, MKDIR, SHELL
+
+.topic MKDIR
+.title MKDIR Statement
+.kind statement
+.group Files
+.summary
+MKDIR makes a new directory.
+.syntax
+MKDIR path$
+.args
+path$ :: The name of the directory to make, with the drive and the directories it goes in.
+.description
+MKDIR makes one directory: every directory of the path before the last must exist.
+.errors
+75 A file or a directory of that name exists already.
+76 The path is empty, or a directory of it does not exist.
+.example
+MKDIR "MUSIC"
+MKDIR "MUSIC\JAZZ"
+MKDIR "PHOTOS"
+FILES
+.output
+C:\
+MUSIC       <DIR> PHOTOS      <DIR>
+ 123456789 Bytes free
+.see CHDIR, RMDIR, FILES
+
+.topic CHDIR
+.title CHDIR Statement
+.kind statement
+.group Files
+.summary
+CHDIR changes the current directory of a drive.
+.syntax
+CHDIR path$
+.args
+path$ :: The directory that becomes the current one, with a drive when it is not the current drive's.
+.description
+Files named without a directory are then looked for, and made, in the directory given. CHDIR does not change the
+current drive: `CHDIR "D:\GAMES"` changes the current directory of drive D: alone.
+.errors
+76 The path is empty or does not exist.
+.example
+MKDIR "WORK"
+CHDIR "WORK"
+OPEN "TODAY.TXT" FOR OUTPUT AS #1
+PRINT #1, "written in WORK"
+CLOSE #1
+CHDIR "\"
+OPEN "WORK\TODAY.TXT" FOR INPUT AS #1
+LINE INPUT #1, a$
+CLOSE #1
+PRINT a$
+.output
+written in WORK
+.see MKDIR, RMDIR, FILES
+
+.topic RMDIR
+.title RMDIR Statement
+.kind statement
+.group Files
+.summary
+RMDIR deletes an empty directory.
+.syntax
+RMDIR path$
+.args
+path$ :: The directory to delete.
+.description
+The directory must be empty: delete its files with {KILL} and its directories with RMDIR first.
+.errors
+75 The directory is not empty, or DOS64 cannot delete it.
+76 The path is empty or does not exist.
+.example
+OPEN "KEEP.TXT" FOR OUTPUT AS #1: CLOSE #1
+MKDIR "SCRATCH"
+OPEN "SCRATCH\A.TMP" FOR OUTPUT AS #1: CLOSE #1
+KILL "SCRATCH\*.*"
+RMDIR "SCRATCH"
+FILES
+.output
+C:\
+KEEP    .TXT
+ 123456789 Bytes free
+.see MKDIR, CHDIR, KILL
+
+.topic FILEATTR
+.title FILEATTR Function
+.kind function
+.group Files
+.summary
+FILEATTR tells how a file number was opened: its mode, or the handle DOS64 gave the file.
+.syntax
+FILEATTR(filenumber, attribute)
+.args
+filenumber :: The number of an open file.
+attribute :: 1 for the mode, 2 for the system's handle.
+.description
+With 1, FILEATTR gives a number for the mode the file was opened in:
+
+.table
+Mode | FILEATTR(n, 1)
+`INPUT` | 1
+`OUTPUT` | 2
+`RANDOM` | 4
+`APPEND` | 8
+`BINARY` | 32
+.end
+
+With 2, it gives the number by which DOS64 knows the open file, which programs pass to the system's own calls.
+.returns
+An INTEGER.
+.errors
+5 `attribute` is not 1 or 2.
+52 The file number is not open.
+73 This version of RBASIC does not run FILEATTR yet.
+.example
+OPEN "MODES.TXT" FOR APPEND AS #1
+SELECT CASE FILEATTR(1, 1)
+    CASE 1: PRINT "reading"
+    CASE 2, 8: PRINT "writing text"
+    CASE ELSE: PRINT "records or bytes"
+END SELECT
+CLOSE #1
+.output
+writing text
+.pending 73 FILEATTR is checked but not run by the interpreter yet
+.see OPEN, IOCTL

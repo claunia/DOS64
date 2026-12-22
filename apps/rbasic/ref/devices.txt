@@ -1,0 +1,655 @@
+.topic IOCTL, IOCTL$
+.title IOCTL Statement, IOCTL$ Function
+.kind statement
+.group Devices
+.summary
+IOCTL sends a control string to the driver of a device opened with {OPEN}; IOCTL$ reads one back from it.
+.syntax
+IOCTL [#]filenumber, string$
+IOCTL$([#]filenumber)
+.args
+filenumber :: The number of a device opened with {OPEN}.
+string$ :: The control string: what it means is the driver's own, up to 255 characters.
+.description
+Some device drivers take settings, or report their state, through a channel of their own beside the data a program
+reads and writes. IOCTL writes such a string to the driver and IOCTL$ reads the driver's answer. What the strings
+are depends on each driver; a file, or a device whose driver has no such channel, takes none.
+
+This version of RBASIC checks IOCTL and IOCTL$ but does not run them: they stop the program with Advanced feature
+unavailable.
+.returns
+IOCTL$ gives the driver's control string.
+.errors
+5 The device's driver takes no control strings, or the file number is a file's.
+52 The file number is not open.
+73 This version of RBASIC does not run IOCTL and IOCTL$ yet.
+.example
+OPEN "LPT1:" FOR OUTPUT AS #1
+IOCTL #1, "PL66"
+PRINT "The printer says: "; IOCTL$(#1)
+CLOSE #1
+.pending 73 IOCTL and IOCTL$ are checked but not run by the interpreter yet
+.see OPEN, FILEATTR
+
+.topic PEEK
+.title PEEK Function
+.kind function
+.group Memory and ports
+.summary
+PEEK reads a byte of memory, in the segment {DEF SEG} chose.
+.syntax
+PEEK(address)
+.args
+address :: The offset of the byte in the segment, from 0 to 65535 (-32768 to -1 are taken as 32768 to 65535).
+.description
+DOS64 runs RBASIC as a 64-bit program, which has no memory of the kind a QBasic program saw. RBASIC gives a program
+a model of that memory instead, a megabyte and the 64 KB above it, where it finds what QBasic programs look for:
+
+- the interrupt vectors at segment 0, which keep what is written there;
+- the BIOS's data at segment &H40, which follows the screen, the keyboard and the clock: the video mode at offset
+  &H49, the columns at &H4A, the cursor of each page from &H50, the keyboard's flags at &H17 (Caps Lock and the
+  others), its buffer, and the timer's ticks at &H6C;
+- the text screen at segment &HB800, two bytes a character (its code, then its colours), and the graphics screens at
+  &HA000 (`SCREEN` 7 to 13) or &HB800 (`SCREEN` 1 and 2), laid out as a VGA lays them out;
+- the program's variables and strings, where {VARPTR}, {VARSEG} and {SADD} say they are;
+- the ROM at segment &HF000, which gives &HFF but at offset &HFFFE, where it says &HFC: an AT.
+
+Everything else is plain memory, which keeps what {POKE} writes.
+.returns
+An INTEGER from 0 to 255.
+.errors
+6 The address is less than -32768 or more than 65535.
+73 This version of RBASIC does not run PEEK yet.
+.example
+CLS
+PRINT "Hi"
+DEF SEG = &HB800
+PRINT CHR$(PEEK(0)); CHR$(PEEK(2)); " in colours"; PEEK(1)
+DEF SEG
+.output
+Hi
+Hi in colours 7
+.pending 73 PEEK is checked but not joined to the hardware model yet
+.see POKE, DEF SEG, VARPTR, SADD, INP
+
+.topic POKE
+.title POKE Statement
+.kind statement
+.group Memory and ports
+.summary
+POKE writes a byte into memory, in the segment {DEF SEG} chose.
+.syntax
+POKE address, byte
+.args
+address :: The offset of the byte in the segment, from 0 to 65535 (-32768 to -1 are taken as 32768 to 65535).
+byte :: The value to write; only its low eight bits are written.
+.description
+POKE writes into RBASIC's model of the memory of a PC of QBasic's time, which {PEEK} describes. A byte written into
+the text or the graphics screen appears there; one written into a variable, at the address {VARPTR} or {SADD} gives,
+changes it; one written into the keyboard's flags in the BIOS's data turns Caps Lock, Num Lock and Scroll Lock on or
+off. The ROM does not change.
+
+QBasic let POKE write anywhere, and a wrong address could stop the machine. RBASIC's memory is a model, so a wrong
+POKE can spoil the program's own data but nothing beyond it.
+.errors
+6 The address or the byte is less than -32768 or more than 65535.
+73 This version of RBASIC does not run POKE yet.
+.example
+CLS
+text$ = "HELLO"
+DEF SEG = &HB800
+FOR i = 0 TO LEN(text$) - 1
+    POKE i * 2, ASC(MID$(text$, i + 1, 1))
+    POKE i * 2 + 1, &H1E
+NEXT
+DEF SEG
+LOCATE 3, 1
+.output
+HELLO
+.pending 73 POKE is checked but not joined to the hardware model yet
+.see PEEK, DEF SEG, VARPTR, SADD, OUT
+
+.topic DEF SEG
+.title DEF SEG Statement
+.kind statement
+.group Memory and ports
+.summary
+DEF SEG chooses the segment of memory that {PEEK}, {POKE}, {BLOAD}, {BSAVE} and {CALL ABSOLUTE} work in.
+.syntax
+DEF SEG [= segment]
+.args
+segment :: A segment of memory, from 0 to 65535 (-32768 to -1 are taken as 32768 to 65535). Each segment starts
+  16 bytes after the one before it.
+.description
+An address in a PC's first megabyte is a segment and an offset: the byte at segment `s` and offset `o` is the one at
+`s * 16 + o`. DEF SEG sets the segment; the statements and functions that work in memory take the offset.
+
+DEF SEG without a segment goes back to the program's own data, where its variables and strings are: the segment
+{VARSEG} gives for a variable. It is the segment when the program starts.
+.errors
+6 The segment is less than -32768 or more than 65535.
+73 This version of RBASIC does not run DEF SEG yet.
+.example
+DEF SEG = &H40
+mode = PEEK(&H49)
+columns = PEEK(&H4A)
+DEF SEG
+PRINT "Video mode"; mode; "with"; columns; "columns"
+.output
+Video mode 3 with 80 columns
+.pending 73 DEF SEG is checked but not joined to the hardware model yet
+.see PEEK, POKE, VARSEG, BLOAD, BSAVE, CALL ABSOLUTE
+
+.topic VARPTR, VARSEG
+.title VARPTR, VARSEG Functions
+.kind function
+.group Memory and ports
+.summary
+VARPTR and VARSEG give where a variable is in memory: its offset and its segment.
+.syntax
+VARPTR(variable)
+VARSEG(variable)
+.args
+variable :: Any variable, an element of an array, or a field of a record.
+.description
+With {DEF SEG} set to VARSEG's segment, {PEEK} and {POKE} at VARPTR's offset read and write the variable's bytes,
+laid out as QBasic laid them out: an INTEGER in 2 bytes, a LONG in 4, the low byte first; a SINGLE in 4 bytes and a
+DOUBLE in 8, in the IEEE format; a fixed-length string or a record as its bytes. A variable-length string is a
+descriptor of 4 bytes, its length then the offset of its characters, which {SADD} gives directly.
+
+Simple variables, records and arrays of strings are in the program's own segment, which is QBasic's own, &H428A:
+VARSEG gives that number for them. Each array of numbers or of records has a segment of its own, from &H5290 up,
+its first element at offset 0. An array's elements follow one another, so the elements after one are reached
+from its address.
+
+The address of a variable stays the same while it exists. An array's address changes when {REDIM} or {ERASE}
+remakes it, and a procedure's variables go when it returns: ask for their address again after those. RBASIC lays
+the variables out as QBasic did, but not at the addresses QBasic gave them, which depended on QBasic's own tables.
+
+Give {CALL ABSOLUTE} the address of a routine kept in an array with VARSEG and VARPTR.
+.returns
+An INTEGER. Segments and offsets above 32767 come out negative, as in QBasic: add 65536 to have them as they
+are, or pass them as they come to {DEF SEG}, {PEEK} and {POKE}, which take them so.
+.errors
+7 The memory for variables is full.
+73 This version of RBASIC does not run VARPTR and VARSEG yet.
+.example
+n% = 258
+DEF SEG = VARSEG(n%)
+PRINT "Low byte"; PEEK(VARPTR(n%)); "high byte"; PEEK(VARPTR(n%) + 1)
+DEF SEG
+PRINT "Segment &H"; HEX$(VARSEG(n%))
+.output
+Low byte 2 high byte 1
+Segment &H428A
+.pending 73 VARPTR and VARSEG are checked but not joined to the hardware model yet
+.see VARPTR$, SADD, PEEK, POKE, DEF SEG, CALL ABSOLUTE
+
+.topic VARPTR$
+.title VARPTR$ Function
+.kind function
+.group Memory and ports
+.group Graphics
+.group Sound
+.summary
+VARPTR$ gives a variable's address as a string, for {DRAW} and {PLAY} to use the variable's value.
+.syntax
+VARPTR$(variable)
+.args
+variable :: A variable or an element of an array, of any type.
+.description
+A command of {DRAW} or {PLAY} that takes a number may take a variable instead, given as `=` and its VARPTR$:
+`DRAW "U=" + VARPTR$(size%)` moves up by `size%`. The `X` command of both runs another string of commands, given by
+its VARPTR$: `PLAY "X" + VARPTR$(tune$)`.
+
+The string has three bytes. The first is the variable's type: 2 for an INTEGER, 20 for a LONG, 4 for a SINGLE, 8
+for a DOUBLE, 3 for a string. The other two are, in QBasic, the variable's offset; in RBASIC, they name the variable
+in a table of its own, so use them only in DRAW and PLAY.
+.returns
+A string of 3 characters.
+.errors
+7 Too many variables were named by VARPTR$.
+.example
+a% = 1: b& = 1: c! = 1: d# = 1: e$ = ""
+PRINT ASC(VARPTR$(a%)); ASC(VARPTR$(b&)); ASC(VARPTR$(c!));
+PRINT ASC(VARPTR$(d#)); ASC(VARPTR$(e$))
+.output
+ 2  20  4  8  3
+.example
+SCREEN 12
+FOR angle% = 0 TO 330 STEP 30
+    PSET (320, 240)
+    DRAW "TA=" + VARPTR$(angle%) + " U100"
+NEXT
+tune$ = "T160 O3 L8 C E G > C"
+PLAY "X" + VARPTR$(tune$)
+.see DRAW, PLAY, VARPTR
+
+.topic SADD
+.title SADD Function
+.kind function
+.group Memory and ports
+.group Strings
+.summary
+SADD gives the offset of a variable-length string's characters in the program's segment.
+.syntax
+SADD(stringvariable)
+.args
+stringvariable :: A variable-length string variable or array element.
+.description
+The characters are in the program's own segment, the one {DEF SEG} without a segment chooses. They move whenever the
+string is assigned, and when RBASIC tidies its string space: use SADD's offset at once, before any other string
+changes. {PEEK} and {POKE} there read and change the string's characters in place.
+
+A fixed-length string is a variable of fixed size, whose address {VARPTR} gives.
+.returns
+An INTEGER, the offset; -32768 to -1 stand for 32768 to 65535.
+.errors
+13 The argument is not a variable-length string.
+73 This version of RBASIC does not run SADD yet.
+.example
+a$ = "Basic"
+DEF SEG
+PRINT "First character: "; CHR$(PEEK(SADD(a$)))
+POKE SADD(a$), ASC("b")
+PRINT a$
+.output
+First character: B
+basic
+.pending 73 SADD is checked but not joined to the hardware model yet
+.see VARPTR, PEEK, POKE, LEN
+
+.topic BSAVE
+.title BSAVE Statement
+.kind statement
+.group Memory and ports
+.group Files
+.summary
+BSAVE writes a block of memory into a file, for {BLOAD} to load back.
+.syntax
+BSAVE file$, offset, length
+.args
+file$ :: The name of the file to make.
+offset :: Where the block starts, in the segment {DEF SEG} chose: 0 to 65535.
+length :: How many bytes to save, 0 to 65535.
+.description
+The file starts with seven bytes: the value &HFD, then the segment, the offset and the length, two bytes each, the
+low byte first; the bytes of the block follow. QBasic wrote the same file, so either loads what the other saved.
+
+BSAVE is the quick way to keep a screen: the text screen is 4000 bytes at segment &HB800, `SCREEN` 13's 64000
+bytes at &HA000. The four planes of `SCREEN` 7 to 12 are saved one at a time, choosing each with {OUT}.
+.errors
+6 The offset or the length is less than -32768 or more than 65535.
+61 The disk is full.
+73 This version of RBASIC does not run BSAVE yet.
+75 The file is read-only, or is a directory.
+76 A directory of the path does not exist.
+.example
+CLS
+PRINT "This text was saved"
+DEF SEG = &HB800
+BSAVE "SCREEN.BIN", 0, 4000
+CLS
+BLOAD "SCREEN.BIN"
+DEF SEG
+OPEN "SCREEN.BIN" FOR BINARY AS #1
+LOCATE 3, 1
+PRINT "The file has"; LOF(1); "bytes"
+CLOSE #1
+.output
+This text was saved
+
+The file has 4007 bytes
+.pending 73 BSAVE is checked but not joined to the hardware model yet
+.see BLOAD, DEF SEG, PEEK
+
+.topic BLOAD
+.title BLOAD Statement
+.kind statement
+.group Memory and ports
+.group Files
+.summary
+BLOAD loads a file saved by {BSAVE} into memory.
+.syntax
+BLOAD file$ [, offset]
+.args
+file$ :: The name of a file that BSAVE made.
+offset :: Where to load the bytes, in the segment {DEF SEG} chose. Left out, they go back where they were saved
+  from: the segment and the offset the file holds.
+.description
+BLOAD reads the seven bytes at the start of the file, which say where the block came from and how long it is, and
+then copies the block into memory. Loading into a screen's memory shows it again; loading into an array of numbers,
+at the address {VARSEG} and {VARPTR} give, fills its elements.
+
+Make sure the block fits where it goes: BLOAD writes as many bytes as the file holds.
+.errors
+6 The offset is less than -32768 or more than 65535.
+53 The file does not exist.
+54 The file was not made by BSAVE.
+73 This version of RBASIC does not run BLOAD yet.
+.example
+DEF SEG = &H7000
+FOR i = 0 TO 9
+    POKE i, i * i
+NEXT
+BSAVE "SQUARES.BIN", 0, 10
+FOR i = 0 TO 9
+    POKE i, 0
+NEXT
+BLOAD "SQUARES.BIN"
+FOR i = 0 TO 9
+    PRINT PEEK(i);
+NEXT
+DEF SEG
+.output
+ 0  1  4  9  16  25  36  49  64  81
+.pending 73 BLOAD is checked but not joined to the hardware model yet
+.see BSAVE, DEF SEG, VARPTR
+
+.topic INP
+.title INP Function
+.kind function
+.group Memory and ports
+.summary
+INP reads a byte from an I/O port.
+.syntax
+INP(port)
+.args
+port :: The number of the port, 0 to 65535 (-32768 to -1 are taken as 32768 to 65535).
+.description
+DOS64 does not let programs reach the machine's ports. RBASIC answers INP and {OUT} from a model of the ports that
+QBasic programs used, which act on RBASIC's own screen, sound and keyboard:
+
+- the VGA's registers: the palette's DAC at &H3C7 to &H3C9, the attribute controller at &H3C0, the sequencer at
+  &H3C4, the graphics controller at &H3CE, the CRT controller at &H3D4, and the status at &H3DA, whose bit 3 is on
+  during the vertical retrace, 70 times a second;
+- the timer at &H40 to &H43, counting 1193182 times a second, and the speaker's gate at &H61;
+- the keyboard's last scan code at &H60;
+- the joystick at &H201.
+
+Every other port reads &HFF.
+.returns
+An INTEGER from 0 to 255.
+.errors
+6 The port is less than -32768 or more than 65535.
+73 This version of RBASIC does not run INP yet.
+.example
+' The red, green and blue of colour 1 (blue), each 0 to 63
+OUT &H3C7, 1
+r = INP(&H3C9): g = INP(&H3C9): b = INP(&H3C9)
+PRINT "Red"; r; "green"; g; "blue"; b
+.output
+Red 0 green 0 blue 42
+.pending 73 INP is checked but not joined to the hardware model yet
+.see OUT, WAIT, PEEK
+
+.topic OUT
+.title OUT Statement
+.kind statement
+.group Memory and ports
+.summary
+OUT writes a byte to an I/O port.
+.syntax
+OUT port, byte
+.args
+port :: The number of the port, 0 to 65535 (-32768 to -1 are taken as 32768 to 65535).
+byte :: The value to write; only its low eight bits are written.
+.description
+OUT writes to RBASIC's model of the ports QBasic programs used, which {INP} lists. Writing the VGA's palette changes
+the colours on the screen at once, in text modes too; the VGA's sequencer and graphics controller choose how {PEEK}
+and {POKE} reach the planes of `SCREEN` 7 to 12; the timer's channel 2 and port &H61 play a tone on the speaker. A
+port that the model does not have takes the byte and does nothing.
+.errors
+6 The port or the byte is less than -32768 or more than 65535.
+73 This version of RBASIC does not run OUT yet.
+.example
+' Make colour 1 a bright red: its red, green and blue, 0 to 63
+OUT &H3C8, 1
+OUT &H3C9, 63: OUT &H3C9, 0: OUT &H3C9, 0
+OUT &H3C7, 1
+PRINT INP(&H3C9); INP(&H3C9); INP(&H3C9)
+.output
+ 63  0  0
+.pending 73 OUT is checked but not joined to the hardware model yet
+.see INP, WAIT, POKE, PALETTE
+
+.topic WAIT
+.title WAIT Statement
+.kind statement
+.group Memory and ports
+.summary
+WAIT stops the program until bits of an I/O port take the values it wants.
+.syntax
+WAIT port, and-mask [, xor-mask]
+.args
+port :: The number of the port, 0 to 65535.
+and-mask :: The bits to watch.
+xor-mask :: The bits that are waited for to be off rather than on; 0 when it is left out.
+.description
+WAIT reads the port again and again. Each value is first combined with `xor-mask` by XOR, then with `and-mask` by
+AND; WAIT ends as soon as the result is not zero. So `WAIT port, 8` waits for bit 3 to be on, and
+`WAIT port, 8, 8` for it to be off.
+
+Its use in QBasic programs is to wait for the screen's vertical retrace, bit 3 of port &H3DA, which RBASIC's model
+of the VGA gives 70 times a second: a program that waits for it before each frame of an animation runs at the same
+speed on every machine. Ctrl+Break stops a WAIT that never ends.
+.errors
+6 A number is less than -32768 or more than 65535.
+73 This version of RBASIC does not run WAIT yet.
+.example
+' Wait for 70 retraces: about a second
+FOR frame = 1 TO 70
+    WAIT &H3DA, 8, 8
+    WAIT &H3DA, 8
+NEXT
+PRINT "One second later"
+.output
+One second later
+.pending 73 WAIT is checked but not joined to the hardware model yet
+.see INP, OUT, SLEEP
+
+.topic STICK
+.title STICK Function
+.kind function
+.group Devices
+.summary
+STICK gives where the joysticks point.
+.syntax
+STICK(n)
+.args
+n :: 0 to 3: what to give, from the table below.
+.description
+STICK(0) reads both joysticks at once and gives joystick A's x; the other values give what that reading found, so
+call STICK(0) first:
+
+.table
+n | Gives
+0 | Joystick A's x, after reading both joysticks
+1 | Joystick A's y
+2 | Joystick B's x
+3 | Joystick B's y
+.end
+
+The values go from 1 to about 200, the middle near 100. Without a joystick, STICK gives 0.
+.returns
+An INTEGER.
+.errors
+5 `n` is not from 0 to 3.
+73 This version of RBASIC does not run STICK yet.
+.example
+x = STICK(0)
+y = STICK(1)
+IF x = 0 AND y = 0 THEN
+    PRINT "No joystick"
+ELSE
+    PRINT "Joystick A at"; x; y
+END IF
+.output
+No joystick
+.pending 73 STICK is checked but not joined to the hardware model yet
+.see STRIG, ON STRIG
+
+.topic STRIG
+.title STRIG Function
+.kind function
+.group Devices
+.summary
+STRIG tells whether a joystick's button is held, or was pressed since it was last asked.
+.syntax
+STRIG(n)
+.args
+n :: 0 to 7: which button, and how, from the table below.
+.description
+.table
+n | Gives true when
+0 | Joystick A's first button was pressed since STRIG(0) was last asked
+1 | Joystick A's first button is held
+2 | Joystick B's first button was pressed since STRIG(2)
+3 | Joystick B's first button is held
+4 | Joystick A's second button was pressed since STRIG(4)
+5 | Joystick A's second button is held
+6 | Joystick B's second button was pressed since STRIG(6)
+7 | Joystick B's second button is held
+.end
+
+A press is counted even when it is over before the program asks. To run a routine when a button is pressed, use
+{ON STRIG} instead. Without a joystick, STRIG gives 0.
+.returns
+-1 (true) or 0 (false).
+.errors
+5 `n` is not from 0 to 7.
+73 This version of RBASIC does not run STRIG yet.
+.example
+IF STRIG(1) THEN
+    PRINT "Fire!"
+ELSE
+    PRINT "Holding fire"
+END IF
+.output
+Holding fire
+.pending 73 STRIG is checked but not joined to the hardware model yet
+.see STICK, ON STRIG
+
+.topic PEN
+.title PEN Function
+.kind function
+.group Devices
+.summary
+PEN tells what a light pen does: whether it touched the screen, and where.
+.syntax
+PEN(n)
+.args
+n :: 0 to 9: what to give, from the table below.
+.description
+.table
+n | Gives
+0 | True when the pen touched the screen since PEN(0) was last asked
+1, 2 | The x and the y in pixels where it last touched the screen
+3 | True when the pen is touching the screen now
+4, 5 | The x and the y in pixels where it is now
+6, 7 | The row and the column where it last touched the screen
+8, 9 | The row and the column where it is now
+.end
+
+DOS64 has no light pen, nor had most PCs of QBasic's time. RBASIC gives what QBasic gave without one: 0, and 1 for
+the rows and columns.
+.returns
+An INTEGER.
+.errors
+5 `n` is not from 0 to 9.
+73 This version of RBASIC does not run PEN yet.
+.example
+IF PEN(0) THEN
+    PRINT "Touched at row"; PEN(6); "column"; PEN(7)
+ELSE
+    PRINT "The pen has not touched the screen"
+END IF
+.output
+The pen has not touched the screen
+.pending 73 PEN is checked but not joined to the hardware model yet
+.see ON PEN, STICK
+
+.topic CALL ABSOLUTE, ABSOLUTE
+.title CALL ABSOLUTE Statement
+.kind statement
+.group Memory and ports
+.group Procedures
+.summary
+CALL ABSOLUTE runs a routine of 16-bit machine code that the program has put in memory.
+.syntax
+CALL ABSOLUTE([argument, ...] offset)
+.args
+argument :: A variable, an element of an array or an expression, whose address the routine is given.
+offset :: Where the routine starts, in the segment {DEF SEG} chose.
+.description
+QBasic programs used CALL ABSOLUTE to do what QBasic had no statement for: to reach the mouse through interrupt &H33,
+to call the video BIOS, or to fill memory fast. Such a routine is kept as bytes in a string or an array of INTEGERs,
+whose address {VARSEG} and {VARPTR} (or {SADD}) give.
+
+RBASIC runs the routine in a processor of its own, an 8086 with the 80186's additions, over its model of a PC's
+memory and ports, which {PEEK} and {INP} describe. It starts the routine as QBasic did:
+
+- CS is the segment of DEF SEG; DS and SS are the program's own segment, the one {VARSEG} gives for a variable;
+- the offset of each argument in DS is pushed on the stack in order, then a far return address. An expression is
+  put in a temporary variable first, and an element of an array of numbers is passed through a copy in DS, as QBasic
+  passes it;
+- the routine ends with a far return, `RETF n` where `n` is twice the number of arguments, to take them off the
+  stack.
+
+The interrupts the routine calls are served by RBASIC as a PC's BIOS, DOS and mouse driver would: INT &H10's video
+modes, cursor, scrolling, characters, pixels and palette; INT &H11 and &H12; INT &H16's keyboard; INT &H1A's clock;
+INT &H21's console, date and time, vectors and version; and INT &H33's mouse, with the coordinates Microsoft's
+driver gave in each screen mode. A routine may set an interrupt vector to its own code.
+
+What the model cannot run stops the program with Advanced feature unavailable: an interrupt that nothing serves, the
+instructions of the 80386 and of the 8087, and a routine that tries to end the program. A division that overflows is
+Division by zero, and Ctrl+Break stops a routine that never returns.
+.errors
+11 The routine divided by zero, or its quotient did not fit.
+73 The routine called an interrupt that RBASIC does not serve, used an instruction of a later processor, or tried to
+  end the program.
+.example
+' A routine that doubles the INTEGER it is given:
+' PUSH BP / MOV BP,SP / MOV BX,[BP+6] / SHL WORD [BX],1 / POP BP / RETF 2
+DATA 55,89,E5,8B,5E,06,D1,27,5D,CA,02,00
+DIM code%(1 TO 6)
+DEF SEG = VARSEG(code%(1))
+FOR i = 0 TO 11
+    READ byte$
+    POKE VARPTR(code%(1)) + i, VAL("&H" + byte$)
+NEXT
+n% = 21
+CALL ABSOLUTE(n%, VARPTR(code%(1)))
+DEF SEG
+PRINT n%
+.output
+ 42
+.pending 35 the checker does not know CALL ABSOLUTE yet, and takes ABSOLUTE for a SUB that is missing
+.see DEF SEG, VARPTR, SADD, PEEK, POKE, CALL
+
+.topic SETMEM
+.title SETMEM Function
+.kind function
+.group Memory and ports
+.summary
+SETMEM asks for more or less memory for the program's arrays, and gives how much they have.
+.syntax
+SETMEM(change)
+.args
+change :: How many bytes to add to the memory for arrays; a negative number gives memory back, 0 changes nothing.
+.description
+In QBasic, the memory a program's arrays took and the memory left for other programs, such as those {SHELL} runs,
+came from one store: a program gave some back with a negative SETMEM before it ran a large program, and took it again
+afterwards. SETMEM gives the size of the memory for arrays after the change.
+
+This version of RBASIC checks SETMEM but does not run it: it stops the program with Advanced feature unavailable.
+.returns
+A LONG, the bytes of memory for arrays.
+.errors
+73 This version of RBASIC does not run SETMEM yet.
+.example
+before& = SETMEM(0)
+after& = SETMEM(-2048)
+PRINT "Given back:"; before& - after&; "bytes"
+.pending 73 SETMEM is checked but not run by the interpreter yet
+.see FRE, SHELL, DIM
