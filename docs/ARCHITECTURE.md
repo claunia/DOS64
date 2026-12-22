@@ -8814,3 +8814,15 @@ without underruns, and recorded the microphone input's noise floor; recorded thr
 both output and input, an experiment not kept), the 1000 Hz tone came back at 1000 Hz, and 26 dB lower at MASTER 40
 than at 80, so the analog path plays. The RTX 5070 played on the AOC U27G4R on its HDMI pin 4 the same way. The 5700G's
 HDMI, without a display, was left out. Whether the sound is heard is the user's to say.
+
+### D363: Keys typed while a DOS program ends or starts are kept, in order, with their shift state
+
+2026-12-22. Keys typed while the VDM ended were lost, and those typed with Shift sometimes lost it: `MD U` arrived as
+`MD`, `F.COM` as `fM`. Changing the keyboard's mode emptied the queue of raw events (D089) and cleared the modifiers,
+so the keys the VDM had not taken yet were dropped, and a capital whose Shift went down before the change came out
+small. Native programs never lost type-ahead, so D097's rule is kept and completed at the boundary:
+- **Kernel:** when raw mode ends, the events nobody took go through the layout into the type-ahead buffer, as if typed
+  then, in the new mode. The raw queue (`console/rawkeys.c`, unit tested on the host) keeps the shift and lock state
+  as it stood before its oldest event, following the events as they are taken, so the keys left are typed from the
+  state they were typed in, and the state they leave is the one the keys made. The modifiers are no longer cleared
+  when the mode changes: every mode follows them, so a key held across the change stays held.

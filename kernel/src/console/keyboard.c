@@ -46,6 +46,7 @@
 #include "console/access.h"
 #include "console/keyboard.h"
 #include "console/keyevents.h"
+#include "console/rawkeys.h"
 #include "console/screen.h"
 #include "console/serialkeys.h"
 #include "console/showsounds.h"
@@ -300,48 +301,19 @@ static void on_release(kbd_event event)
     if(event.key == KEY_INSERT || event.key == KEY_KEYPAD_0) flags &= ~KBD_INSERT_DOWN;
 }
 
-#define RAW_SIZE 128  ///< Key events the raw queue holds.
-
-static uint16_t          raw_events[RAW_SIZE];  ///< Key | DOS64_KEYBOARD_RELEASED.
-static volatile uint32_t raw_head, raw_tail;
-static volatile bool     raw_mode;
-static volatile bool     secure;  ///< LOCK's: no restart, no break and no hooks (D240).
+static rawkeys       raw_queue;
+static volatile bool raw_mode;
+static volatile bool secure;  ///< LOCK's: no restart, no break and no hooks (D240).
 
 /** Raw mode: the key goes to the event queue, and only the shift and lock state still follow it. */
 static void on_raw_key(kbd_event event)
 {
-    uint32_t bit = 0;
+    uint16_t raw = (uint16_t)(event.key | (event.released ? DOS64_KEYBOARD_RELEASED : 0));
+    uint32_t old = flags;
 
-    switch(event.key)
-    {
-        case KEY_LEFT_SHIFT:
-            bit = KBD_LEFT_SHIFT;
-            break;
-        case KEY_RIGHT_SHIFT:
-            bit = KBD_RIGHT_SHIFT;
-            break;
-        case KEY_LEFT_CTRL:
-            bit = KBD_LEFT_CTRL_DOWN;
-            break;
-        case KEY_RIGHT_CTRL:
-            bit = KBD_RIGHT_CTRL_DOWN;
-            break;
-        case KEY_LEFT_ALT:
-            bit = KBD_LEFT_ALT_DOWN;
-            break;
-        case KEY_RIGHT_ALT:
-            bit = KBD_RIGHT_ALT_DOWN;
-            break;
-        default:
-            lock(event);
-            break;
-    }
+    flags = rawkeys_state(flags, raw);
 
-    if(bit)
-    {
-        flags = event.released ? flags & ~bit : flags | bit;
-        update_combined();
-    }
+    if((old ^ flags) & (KBD_SCROLL_LOCK | KBD_NUM_LOCK | KBD_CAPS_LOCK)) update_leds();
 
     // Ctrl+Alt+Del still restarts the computer, which is the way out of a program that hangs, unless it is locked.
     if(!secure && !event.released && (event.key == KEY_DELETE || event.key == KEY_KEYPAD_PERIOD) &&
@@ -351,8 +323,7 @@ static void on_raw_key(kbd_event event)
         return;
     }
 
-    if(raw_tail - raw_head < RAW_SIZE)
-        raw_events[raw_tail++ % RAW_SIZE] = (uint16_t)(event.key | (event.released ? DOS64_KEYBOARD_RELEASED : 0));
+    rawkeys_add(&raw_queue, raw);
 }
 
 /** The shift state as key events give it: the BIOS's low byte, and which Ctrl and Alt keys are down. */
@@ -828,8 +799,14 @@ void keyboard_key(kbd_event event) { physical_key(event); }
 void keyboard_set_mode(int mode)
 {
     uint64_t saved = cpu_save_flags_and_disable();
+    uint16_t unread[RAWKEYS_SIZE];
+    size_t   count = 0;
+    uint32_t state = flags;
 
-    raw_head  = raw_tail;
+    // The raw events nobody read are keys typed for the next reader: they go through the layout once the mode has
+    // changed, from the shift and lock state they were typed in (D363).
+    if(raw_mode && mode != DOS64_KEYBOARD_MODE_RAW) count = rawkeys_take(&raw_queue, unread, RAWKEYS_SIZE, &state);
+
     raw_mode  = mode == DOS64_KEYBOARD_MODE_RAW;
     keys_mode = mode == DOS64_KEYBOARD_MODE_KEYS;
     keyevents_reset(&key_queue);
@@ -837,9 +814,17 @@ void keyboard_set_mode(int mode)
     pending_dead = -1;
     flags &= ~(uint32_t)KBD_PAUSED;
 
-    // Keys held when the mode changes would otherwise stay down: the next key starts from no modifiers.
-    flags &= ~(uint32_t)(KBD_SHIFT | KBD_LEFT_CTRL_DOWN | KBD_RIGHT_CTRL_DOWN | KBD_LEFT_ALT_DOWN | KBD_RIGHT_ALT_DOWN);
-    update_combined();
+    // The modifiers and the locks follow the keys in every mode, so a key held across the change, as Shift while
+    // a capital is typed, stays held.
+    if(count)
+    {
+        flags = (flags & ~rawkeys_state_bits()) | (state & rawkeys_state_bits());
+
+        for(size_t i = 0; i < count; i++)
+            on_key((kbd_event){.key = (uint8_t)unread[i], .released = (unread[i] & DOS64_KEYBOARD_RELEASED) != 0});
+    }
+
+    rawkeys_reset(&raw_queue, flags);
 
     cpu_restore_flags(saved);
 }
@@ -866,9 +851,7 @@ bool keyboard_secure(void) { return secure; }
 size_t keyboard_raw_read(uint16_t *events, size_t count)
 {
     uint64_t saved = cpu_save_flags_and_disable();
-    size_t   taken = 0;
-
-    while(taken < count && raw_head != raw_tail) events[taken++] = raw_events[raw_head++ % RAW_SIZE];
+    size_t   taken = rawkeys_read(&raw_queue, events, count);
 
     cpu_restore_flags(saved);
 

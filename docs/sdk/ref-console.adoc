@@ -360,7 +360,9 @@ ends, and Ctrl+Alt+Del restarts the computer in every mode.
 `DOS64_KEYBOARD_MODE_NORMAL`::: Keys go through the layout to the type-ahead buffer, as ever.
 
 `DOS64_KEYBOARD_MODE_RAW`::: For a program that emulates a keyboard: keys no longer go through the layout to the
-type-ahead buffer, and their presses and releases are kept for `dos64_keyboard_events` instead.
+type-ahead buffer, and their presses and releases are kept for `dos64_keyboard_events` instead. When the mode
+ends, the events the program has not taken go through the layout to the type-ahead buffer, with the shift state they
+were typed in, for the next program to read.
 
 `DOS64_KEYBOARD_MODE_KEYS`::: For games and graphical programs: keys go through the layout, the locks and the access
 aids as ever, but what they give is kept for `dos64_keyboard_keys` instead of the type-ahead buffer, each press and
