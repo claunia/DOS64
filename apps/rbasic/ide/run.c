@@ -205,6 +205,7 @@ static void run_machine(ide *e)
     e->current.shown = false;
     ide_put_output(e);
     rbd_attach(&e->host, console);
+    rbd_attach_hw(&e->host, rbi_hw(e->machine));
 
     // A Ctrl+Break typed in the editor is not the program's.
     rbd_break(&e->host);
@@ -291,6 +292,7 @@ static bool prepare(ide *e)
         .command     = "",
     };
 
+    rbd_hw(&e->host, &h.hw);
     e->machine = rbi_new(e->ir, &h, 0);
 
     if(!e->machine)
@@ -346,6 +348,7 @@ void ide_output_screen(ide *e)
         rbs_console *console = rbi_console(e->machine);
 
         rbd_attach(&e->host, console);
+        rbd_attach_hw(&e->host, rbi_hw(e->machine));
         rbd_show(&e->host);
         rbd_wait_key(&e->host);
         rbd_end(&e->host);
@@ -407,12 +410,14 @@ void ide_execute_immediate(ide *e, const char *text, size_t len)
     rbd_env(&e->host, &env);
     rbd_sound(&e->host, &sound);
 
-    rbi_host     h = {.screen      = env,
-                      .files       = &rbd_io,
-                      .files_ctx   = &e->host,
-                      .sound       = &sound,
-                      .environment = (const char *const *)e->envp,
-                      .command     = ""};
+    rbi_host h = {.screen      = env,
+                  .files       = &rbd_io,
+                  .files_ctx   = &e->host,
+                  .sound       = &sound,
+                  .environment = (const char *const *)e->envp,
+                  .command     = ""};
+    rbd_hw(&e->host, &h.hw);
+
     rbi_machine *m = rbi_new(ir, &h, 0);
 
     if(m)
@@ -421,6 +426,7 @@ void ide_execute_immediate(ide *e, const char *text, size_t len)
 
         ide_put_output(e);
         rbd_attach(&e->host, console);
+        rbd_attach_hw(&e->host, rbi_hw(m));
         rbd_break(&e->host);
         rbi_set_hook(m, hook, e);
 

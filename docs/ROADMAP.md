@@ -1630,7 +1630,7 @@ from the MS-DOS 6.22 reference media; QBasic's code is never used.
       own variables), `INP`, `OUT` and `WAIT` on the ports QBasic programs use (the palette, the PC speaker, the
       keyboard), `STICK` and `STRIG` on the joystick, `PEN`, and `CALL ABSOLUTE`'s 16-bit machine code, or an
       explanation where it cannot run; unit tested against QBasic 1.1 (D327)
-- [ ] The hardware model in the interpreter: those statements and functions lowered to `hw/hw.h`'s calls, the
+- [x] The hardware model in the interpreter: those statements and functions lowered to `hw/hw.h`'s calls, the
       variables' blocks given to `VARPTR`, `VARSEG` and `CALL ABSOLUTE` and released with their storage, the string
       space's origin in DGROUP, `rbhw_graphics_used` after the graphics statements and `rbhw_poll` at the marks for
       `ON STRIG`; and on DOS64 its callbacks (the clock, the keyboard's flags and scan codes, the joystick, the mouse,
