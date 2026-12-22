@@ -8870,6 +8870,58 @@ attribution; BlueZ and Linux's `btusb`, GPL-2.0, only to learn how controllers b
   the devices around with their names and kinds, and, as their tasks come, pairs, lists the paired devices,
   connects, disconnects and forgets them.
 
+### D359: Bluetooth's first layer: controllers over USB, set up, scanning, and BLUETOOTH's list
+
+2026-12-22. The first part of D358's host: controllers come and go, are set up and turned on and off, and scan.
+
+- **The USB transport** (`drivers/usb/bluetooth.c`) is offered each interface before the loadable drivers are, and
+  takes those of Bluetooth's class, E0h/01h/01h: the first, with an interrupt IN endpoint and bulk IN and OUT ones, is
+  a controller, and a second of the device, the isochronous one of SCO, goes with it, left alone. A command is a class
+  request to the device (`bmRequestType` 20h, `bRequest` 0, `wIndex` the interface) whose data stage is the packet.
+  The interrupt endpoint is listened to a packet (16 bytes at full speed) at a time and the bulk IN endpoint 1 KiB at a
+  time; the pieces are put together by the length in each packet's header (`hci_reassemble()`), so that an event or an
+  ACL packet longer than a transfer, or ending at one's end with no short packet after it, comes whole, and one too
+  long for its 1028 bytes is dropped. A controller unplugged is taken from the layer before its memory goes, which is
+  freed by deferred work queued after any work that may hold it.
+- **Events in the interrupt**: the layer (`drivers/bluetooth/bluetooth.c`) takes each event where the transport hands
+  it, with interrupts off: a Command Complete or Command Status of the command waiting wakes it with its status and
+  return parameters; inquiry results (plain, with RSSI, extended), LE advertising reports and remote names go into the
+  controller's table; a Hardware Error starts the controller again from deferred work. ACL data is dropped until
+  L2CAP comes. An event that reports several devices is taken as one record a device, each record's fields together,
+  as FreeBSD's `ng_hci` reads them; every controller tried sends one device an event.
+- **Commands**, one at a time, wait for their result, 2 s (5 s for a reset); a controller's busy flag keeps the scan's
+  steps and the system calls from overlapping, and its generation, which changes as it goes, tells a waiting command
+  that its controller went away. Its slot is static, so nothing waiting touches freed memory.
+- **Setting a controller up**: HCI Reset; Read Local Version Information, Read Local Supported Features and Read
+  BD_ADDR, which must work; then, each allowed to fail, Set Event Mask (every event up to LE Meta but the reserved
+  ones), Write Inquiry Mode (extended inquiry responses when the features have them, else RSSI), Write LE Host Support
+  and LE Set Event Mask (the events of 4.0) on a controller with LE. The controller is neither discoverable nor
+  connectable, as after a reset, until pairing needs it. Off is a reset and nothing more.
+- **A scan** is steps of a 100 ms timer of the kernel's that runs only while a controller scans: an inquiry of the
+  General Inquiry Access Code for the seconds asked in units of 1.28 s (cancelled 2 s past its end if no Inquiry
+  Complete came), then LE's active scanning, 30 ms of each 60 ms from the public address, for the seconds asked, with
+  duplicates reported so that the signal stays fresh, then a Remote Name Request, with the page scan repetition mode
+  and clock offset the inquiry gave, to each BR/EDR device that gave no whole name, one at a time, each waited for
+  12 s at most (cancelled then). The kernel logs a summary as it ends: the devices, BR/EDR and LE, those named, and
+  the inquiry results, advertising reports and names counted.
+- **The devices** (`drivers/bluetooth/devices.c`): 64 a controller, one an address, where a BR/EDR address and an LE
+  public one are one device and an LE random one is a device of its own; the one heard longest ago makes room. Each
+  report adds what it tells: its signal, class of device, appearance, page scan values, and its name, whole or
+  shortened, which a shortened one does not replace. Its kind is from its appearance, the Assigned Numbers'
+  categories and the HID subcategories, and otherwise from its class of device, its major class and, for audio and
+  peripherals, its minor class. `DOS64_SYS_BLUETOOTH_DEVICES` gives them the strongest first, then those without a
+  signal, with addresses written most significant byte first.
+- **`BLUETOOTH`**: alone it lists the controllers; `ON` and `OFF`; `SCAN [seconds]` starts a scan, shows a dot each
+  second while it goes on, and lists the devices: address, type (BR/EDR, LE, both, LE random), kind, signal and name,
+  UTF-8 as native programs write it. `/C:n` chooses the controller.
+
+Tested with a CSR8510 A10 USB dongle (`0a12:0001`, Bluetooth 4.0, BR/EDR and LE, one of the clones whose bcdDevice is
+88.91h) passed through to QEMU's xHCI: it was set up as it came (version, features, address), scanned, turned off
+(a scan then refused) and on, unplugged and plugged in again, and unplugged while it scanned, which ended the scan and
+left the layer working. Its LE scans heard 9 or 10 devices around, with their signals; BR/EDR's inquiry ran its time
+and ended with Inquiry Complete, but no device around was discoverable, so inquiry results and remote names are tested
+on the host only so far.
+
 ### D360: HDA.SYS on real codecs: tested against Linux's dumps, and HDMI and DisplayPort on displays
 
 2026-12-22. HDA.SYS had only played on QEMU's codec. The codec's half (`drivers/audio/hda/codec.c`) reaches the codec

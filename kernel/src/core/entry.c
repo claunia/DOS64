@@ -40,6 +40,7 @@
 #include "block/bcache.h"
 #include "block/block.h"
 #include "block/cdplay.h"
+#include "bluetooth/bluetooth.h"
 #include "bus/pci.h"
 #include "console/con.h"
 #include "console/keyboard.h"
@@ -204,6 +205,7 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     nls_syscalls_init();
     mouse_syscalls_init();
     joystick_syscalls_init();
+    bluetooth_syscalls_init();
     pen_syscalls_init();
     dpmi_syscalls_init();
     audio_syscalls_init();
