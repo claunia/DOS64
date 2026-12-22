@@ -331,6 +331,7 @@ static bool       quiet;
 static bool       soft_ccmp;    ///< /SOFTCCMP: CCMP is left to the 802.11 layer.
 static bool       no_ampdu;     ///< /NOAMPDU: no A-MPDU is received, nor sent.
 static bool       no_ampdu_tx;  ///< /NOAMPDUTX: no A-MPDU is sent (D355).
+static bool       ht_only;      ///< /11N: 802.11n at most, no 802.11ac or ax (D355).
 static bool       layer_scan;   ///< /LAYERSCAN: the 802.11 layer scans channel by channel, not the firmware (D345).
 
 /// The log.
@@ -2722,6 +2723,14 @@ static bool init_hw(iwx_softc *sc)
     setup_ht(sc);
     setup_vht(sc);
     setup_he(sc);
+
+    // /11N: 802.11n at most, for trying the card at an 802.11n network with an access point of 802.11ac or ax (D355).
+    if(ht_only && (sc->vht.vht || sc->he.he))
+    {
+        memset(&sc->vht, 0, sizeof(sc->vht));
+        memset(&sc->he, 0, sizeof(sc->he));
+        trace(sc, "/11N: neither 802.11ac nor 802.11ax: 802.11n at most");
+    }
 
     if(sc->rfkill)
     {
@@ -5317,6 +5326,7 @@ int DriverEntry(const dos64_driver_info *info)
     quiet       = has_switch(info->arguments, "Q");
     soft_ccmp   = has_switch(info->arguments, "SOFTCCMP");
     no_ampdu    = has_switch(info->arguments, "NOAMPDU");
+    ht_only     = has_switch(info->arguments, "11N");
     no_ampdu_tx = no_ampdu || has_switch(info->arguments, "NOAMPDUTX");
     layer_scan  = has_switch(info->arguments, "LAYERSCAN");
 

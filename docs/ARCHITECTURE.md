@@ -8771,3 +8771,6 @@ without underruns, and recorded the microphone input's noise floor; recorded thr
 both output and input, an experiment not kept), the 1000 Hz tone came back at 1000 Hz, and 26 dB lower at MASTER 40
 than at 80, so the analog path plays. The RTX 5070 played on the AOC U27G4R on its HDMI pin 4 the same way. The 5700G's
 HDMI, without a display, was left out. Whether the sound is heard is the user's to say.
+
+- **802.11n alone.** The router is of 802.11ax; IWX.SYS's `/11N` gives the layer neither the VHT nor the HE
+  capabilities, so that the card joins at 802.11n's rates and widths, as at an 802.11n router.
