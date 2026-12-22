@@ -275,11 +275,16 @@ The JOYSTICK command shows what DOS64 sees. Alone, it lists the joysticks and ga
 
 ----
 C:\>JOYSTICK
-1: Controller (045E:028E), Xbox 360, 6 axes, 1 hat, 11 buttons
+1: Controller (045E:0B12), Xbox One, 6 axes, 1 hat, 11 buttons
 ----
 
 `JOYSTICK 1` shows the first one's axes, each from -32767 to 32767 with a bar, its directional pad and the buttons
-held, as you move them, until you press a key.
+held, as you move them, until you press a key. Beside each bar is the number the device itself sends, which tells a
+stick that does not come back to its centre. An Xbox Series controller, with its left stick pushed fully right, its
+right trigger pulled fully and A held, shows:
+
+.JOYSTICK following an Xbox Series controller
+image::dos-programs-joystick.png[]
 
 A stick that is worn may not come back to its centre, or not reach its ends. Calibrate it with `JOYSTICK 1 /C`: let
 go of every stick and trigger and press a key, then move each stick to its ends, all round, and press each trigger
