@@ -39,7 +39,8 @@ usb_quirks_table("${CMAKE_CURRENT_BINARY_DIR}/linux"
 usb_quirks_table("${CMAKE_CURRENT_BINARY_DIR}/made-up" "${CMAKE_CURRENT_SOURCE_DIR}/quirks/unusual_devs.h")
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/linux" "${CMAKE_CURRENT_BINARY_DIR}/made-up")
 
-dos64_add_unit_test(usb_tests SOURCES hid_tests.cpp hidjoy_tests.cpp storage_tests.cpp uas_tests.cpp usb_tests.cpp
+dos64_add_unit_test(usb_tests SOURCES hid_tests.cpp hidjoy_tests.cpp pen_tests.cpp storage_tests.cpp uas_tests.cpp
+                                       usb_tests.cpp
                                       quirks_tests.cpp "${usb_drivers}/uas_iu.c" "${usb_drivers}/quirks.c"
                                       "${CMAKE_CURRENT_BINARY_DIR}/linux/usb_quirks.inc" LIBRARIES dos64_usb)
 target_include_directories(usb_tests PRIVATE "${usb_drivers}" "${CMAKE_CURRENT_BINARY_DIR}/linux")
