@@ -285,7 +285,8 @@ programs, for building programs on DOS64 itself. The chapter on programming with
 DOS64 manuals::
 indexterm:[manuals]
 This book and DOS64's other manuals, as PDF files in `\DOS64\DOCS`: the SDK's, the C and C{pp} libraries', the DDK's,
-for writing drivers, and the guide to writing text-mode programs, to read on another computer or to print.
+for writing drivers, the guide to writing text-mode programs, and RBASIC's, to read on another computer or to
+print.
 DOS64 test programs::
 The programs that test DOS64, in `\TESTS`. They are for checking DOS64 itself, and are left out unless you choose
 them.

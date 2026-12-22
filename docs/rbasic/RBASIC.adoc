@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The manual of Claunia's Rapid BASIC, made into RBASIC.pdf (D273, D334): the guide to the IDE, the debugger, running
+// and compiling programs, and the language by its subjects, then the language reference, an entry for each statement
+// and function, written by the reference's generator into reference.adoc, and the appendices of the error messages
+// and of how RBASIC differs from QBasic 1.1.
+
+= Claunia's Rapid BASIC Guide and Reference
+:doctype: book
+:revnumber: 0.1
+:version-label: Version
+:toc:
+:toclevels: 2
+:sectnums:
+:sectnumlevels: 2
+:chapter-signifier:
+:toc-title: Table of Contents
+:source-highlighter:
+:experimental:
+:imagesdir: images
+
+[preface]
+== Preface
+
+This book describes Claunia's Rapid BASIC, RBASIC, the BASIC of DOS64: a programming environment that runs the
+programs written for Microsoft QBasic 1.1, with its editor and its debugger, and that also compiles them into programs
+that run without it. Its first chapters tell how to start RBASIC, how to write, run, debug and compile a program in
+its editor, and how the language works, by subjects: its lines and types, its procedures, the screen, graphics,
+sound, files and devices, the hardware a program of QBasic's time used, errors and events. The reference that follows
+describes each statement and function in an entry of its own. The appendices list the error messages, and what
+RBASIC does differently from QBasic 1.1.
+
+It is written for those who program in BASIC, or learn to, and for those who have programs written for QBasic and
+want them to run on DOS64. It does not teach programming from the start; it does explain each part of the language a
+program uses.
+
+Names that a program or a user types are written in Courier: `PRINT`, `RBASIC /RUN`, `GAME.BAS`. Keys are written as
+kbd:[Shift+F5]. In the syntax of a statement, words in capitals are typed as they are, words in italics stand for what
+the program gives, parts in square brackets may be left out, and a vertical bar separates choices.
+
+include::introduction.adoc[]
+
+include::starting.adoc[]
+
+include::reference.adoc[]

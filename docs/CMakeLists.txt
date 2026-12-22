@@ -18,8 +18,9 @@
 #
 # DOS64's manuals (D273). STYLE.pdf is how they are written, and the specimen of their look; SDK.pdf the SDK's book,
 # its programmer's guide and the reference of <dos64.h>; CLIB.pdf the DOS64 C Library Reference; CPPLIB.pdf the
-# DOS64 C++ Library Reference; DDK.pdf the DDK's book, its guide to drivers and the reference of <dos64/driver.h>.
-# All but STYLE.pdf go in \DOS64\DOCS, for the DOCS package.
+# DOS64 C++ Library Reference; DDK.pdf the DDK's book, its guide to drivers and the reference of <dos64/driver.h>;
+# RBASIC.pdf the guide and the language reference of Claunia's Rapid BASIC (D334). All but STYLE.pdf go in
+# \DOS64\DOCS, for the DOCS package.
 
 dos64_add_manual(style SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/style/STYLE.adoc" OUTPUT STYLE.pdf)
 
@@ -47,5 +48,10 @@ file(GLOB guide_chapters CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/guide/*.
      "${CMAKE_CURRENT_SOURCE_DIR}/guide/images/*.png")
 dos64_add_manual(guide SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/guide/GUIDE.adoc" OUTPUT GUIDE.pdf PACKAGE
                  DEPENDS ${guide_chapters})
+
+file(GLOB rbasic_chapters CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/rbasic/*.adoc"
+     "${CMAKE_CURRENT_SOURCE_DIR}/rbasic/images/*.png")
+dos64_add_manual(rbasic SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/rbasic/RBASIC.adoc" OUTPUT RBASIC.pdf PACKAGE
+                 DEPENDS ${rbasic_chapters})
 
 dos64_add_manuals_target()

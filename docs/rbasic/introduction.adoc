@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// RBASIC's manual: what RBASIC is, its compatibility with QBasic 1.1, QBASIC.COM, and how a program is run.
+
+[[introduction]]
+== Introduction
+
+Claunia's Rapid BASIC, RBASIC, is DOS64's BASIC. It is a programming environment in one program, `RBASIC.EXE`: a
+full-screen editor that checks each line as it is typed, an interpreter that runs the program at once, a debugger that
+stops it, steps through it and shows and changes its variables, and a compiler that makes it into an executable of its
+own.
+
+=== QBasic's Language and Programs
+
+RBASIC is a clone of Microsoft QBasic 1.1, the BASIC that came with MS-DOS 5 and 6. It has the whole of QBasic's
+language, its editor and its debugger, and it reads and writes QBasic's files: a program written for QBasic loads in
+RBASIC and runs as it ran in QBasic, and a program written in RBASIC loads in QBasic.
+
+Running "as it ran" is meant to the letter. What QBasic does was measured on QBasic 1.1 itself, statement by
+statement, and RBASIC does the same: it puts keywords in capitals and spaces a line as QBasic does, gives a syntax
+error with QBasic's message as soon as a line is left, computes numbers with QBasic's rounding and prints them with its
+digits, places the items of `PRINT` in QBasic's zones, draws each pixel of a `LINE`, a `CIRCLE` or a `PAINT` where
+QBasic draws it, plays `PLAY`'s music at QBasic's pace, and answers `PEEK` with the bytes QBasic's machine held. A
+program that relies on how QBasic behaves, even on a quirk of it, finds that behaviour in RBASIC.
+
+Where RBASIC does differ, it does so on purpose: to do what QBasic could not (long file names, a compiler, a coloured
+editor), or to leave out one of QBasic's faults. Every such difference is listed in <<differences>>.
+
+=== What RBASIC Adds
+
+Syntax colouring::
+The editor shows each part of a line in a colour of its own: keywords, functions, numbers, strings, comments, labels.
+QBasic showed a program in one colour. EDIT, the DOS64 Editor, colours `.BAS` files with the same colours.
+
+A compiler::
+Make EXE File, in the Run menu, makes the program into a DOS64 executable that runs without RBASIC, as QuickBASIC's
+compiler did. Nothing else is needed: RBASIC compiles the program itself, without the SDK.
+
+DOS64's files and devices::
+Programs open files with long names, and reach DOS64's printers and serial ports. `COMMAND$` gives the program's
+command line, as it did in QuickBASIC.
+
+A program of QBasic's time on DOS64::
+DOS64 is a 64-bit system, without the real-mode memory and BIOS of a PC of QBasic's time. RBASIC gives a program the
+machine it expects all the same: `PEEK`, `POKE`, `INP`, `OUT`, the screens' memory and the machine code of `CALL
+ABSOLUTE` reach a model of that PC, which shows on DOS64's screen what the program wrote. See <<hardware>>.
+
+=== QBASIC
+
+`QBASIC` is MS-DOS's command for QBasic, and DOS64 keeps it for the batch files and programs that run it by that name:
+`QBASIC.COM`, in `\DOS64`, runs `RBASIC.EXE` with the same command line and gives back its exit code. So
+`QBASIC /RUN GAME.BAS` runs `GAME.BAS` in RBASIC, as it ran in QBasic on MS-DOS.
+
+QBasic itself, from MS-DOS, still runs in DOS64's virtual DOS machine for those who have it.
+
+=== RBASIC and EDIT
+
+On MS-DOS, `EDIT` was QBasic in an editor's mode. On DOS64 it is a program of its own, the DOS64 Editor, and RBASIC's
+`/EDITOR` switch starts it. Both colour BASIC's lines alike, so that a program looks the same in either.
+
+=== How RBASIC Runs a Program
+
+A program is kept as lines of text, as QBasic keeps it, each `SUB` and `FUNCTION` apart. Each line is read when it is
+typed, or when a file is loaded, and its syntax is checked at once. When the program is run, RBASIC checks it as a
+whole, as QBasic does before it runs one: its types, its arrays, its procedures and their arguments, its labels and
+its blocks. Then it translates it into a simple code of its own, which the interpreter runs, statement by statement;
+the debugger stops it between two statements. The compiler translates that same code into the processor's
+instructions, so that a compiled program does what the interpreted one does.

@@ -7336,3 +7336,21 @@ the generator's middle bits itself, where `RANDOMIZE n` mixes a DOUBLE's.
 
 Not done: the hardware's statements (`PEEK`, `POKE`, `INP`, `OUT`, `CALL ABSOLUTE` and their kin, D327) are still
 checked and stop with Advanced feature unavailable, as are `IOCTL`, `FILEATTR`, `ERDEV` and `UEVENT`.
+
+### D334: RBASIC's manual: a guide by subjects, a generated reference, and appendices of messages and differences
+
+2026-12-22. RBASIC's manual is `RBASIC.pdf`, made from `docs/rbasic/RBASIC.adoc` by `manual_rbasic` with M22's theme
+(D273) and staged in `\DOS64\DOCS` for the DOCS package, as the other manuals are. It is one book, in the order Open
+Watcom's language books keep: the guide first (what RBASIC is, starting it, the environment, the debugger, then the
+language by subjects: its structure, the screen, graphics, sound, files and devices, the hardware model, errors,
+events, running and compiling), then the reference, an entry for each statement and function, then the appendices of
+the error messages and of every deliberate difference from QBasic 1.1. The guide's chapters never describe a keyword
+in full: they say what a subject is and how its statements work together, and leave each keyword's syntax, arguments,
+errors and example to its entry.
+
+The reference is not written by hand: `docs/rbasic/reference.adoc` is written by the reference's generator from the
+same source as RBASIC's help, so that the book and the help cannot disagree; the frame only includes it. The appendix
+of messages follows `common/errors.h` and the checker's and the parser's messages, and the appendix of differences
+lists what the decisions of RBASIC's parts (D320 to D329, and those after them) record as done otherwise than QBasic,
+each in the reader's terms. Pictures of programs' output are taken on DOS64 in LEMU, as the User's Guide's are; those of
+the environment and the debugger are taken from RBASIC's IDE itself.

@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// RBASIC's manual: where RBASIC's files are, its command line and its switches.
+
+[[starting]]
+== Installing and Starting RBASIC
+
+=== RBASIC's Files
+
+RBASIC is part of DOS64 and is installed with it, in the DOS64 package; it needs nothing else. Its files are:
+
+[cols="2,5"]
+|===
+|File |What it is
+
+|`\DOS64\RBASIC.EXE`
+|RBASIC: the editor, the interpreter, the debugger and the compiler.
+
+|`\DOS64\QBASIC.COM`
+|MS-DOS's `QBASIC` command, which runs `RBASIC.EXE` with its command line.
+
+|`\DOS64\RBASIC\RBRT.EXE`
+|The runtime of compiled programs, which Make EXE File copies into each program it makes.
+|===
+
+`\DOS64` is in the path DOS64 sets, so `RBASIC` and `QBASIC` are typed from any directory.
+
+=== The Command Line
+
+----
+RBASIC [/B] [/EDITOR] [/G] [/H] [/MBF] [/NOHI] [[/RUN] [drive:][path]filename]
+----
+
+With no file, RBASIC starts with an empty program, Untitled. With a file, it loads it into the editor; `.BAS` is added
+to a name without an extension. With `/RUN` before the file, it runs the program at once, as QBasic's `/RUN` does: see
+<<running>>.
+
+These switches are QBasic's, and do what they did there:
+
+[cols="1,5"]
+|===
+|Switch |What it does
+
+|`/B`
+|Uses black and white, for a monochrome or a composite screen. The editor shows the program without syntax colouring.
+
+|`/EDITOR`
+|Starts EDIT, the DOS64 Editor, instead of RBASIC, with the file named, if any. `/ED` is the same.
+
+|`/G`
+|Accepted, for QBasic's fast updates of a CGA screen; on DOS64 it changes nothing.
+
+|`/H`
+|Shows the editor in the most lines the screen can: 50 lines on DOS64's screen, instead of 25.
+
+|`/MBF`
+|Makes `MKS$`, `MKD$`, `CVS` and `CVD` use Microsoft's binary format of numbers, the format of GW-BASIC and BASICA,
+instead of IEEE 754, for the files of programs written for them.
+
+|`/NOHI`
+|For a screen without high-intensity colours. The editor shows the program without syntax colouring, whose colours
+need them.
+
+|`/RUN`
+|Runs the program named after it as soon as it is loaded.
+|===
+
+`RBASIC /?` shows the command line and its switches, and `HELP RBASIC` tells more.
+
+Examples:
+
+----
+RBASIC
+----
+
+Starts RBASIC with an empty program.
+
+----
+RBASIC GAME
+----
+
+Loads `GAME.BAS` into the editor.
+
+----
+QBASIC /RUN C:\GAMES\GORILLA.BAS
+----
+
+Runs `GORILLA.BAS`, as on MS-DOS.
+
+=== Leaving RBASIC
+
+Choose Exit in the File menu, or press kbd:[Alt], kbd:[F], kbd:[X]. When the program has changed since it was last
+saved, RBASIC asks whether to save it first. A program that ends with `SYSTEM` also leaves RBASIC when it was started
+with `/RUN`.
+
+RBASIC returns exit code 0 to DOS64, or 1 when a program run with `/RUN` could not be loaded or run, or failed with an
+error, so that a batch program can test it with `IF ERRORLEVEL 1`.

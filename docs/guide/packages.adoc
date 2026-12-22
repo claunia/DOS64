@@ -50,8 +50,8 @@ tells about it.
 
 |DOCS
 |`\DOS64\DOCS`
-|DOS64's manuals as PDF files: this User's Guide, the SDK's, the C and C{pp} libraries', the DDK's and the guide to
-writing text-mode programs.
+|DOS64's manuals as PDF files: this User's Guide, the SDK's, the C and C{pp} libraries', the DDK's, the guide to
+writing text-mode programs, and RBASIC's guide and reference.
 
 |DEMOS
 |`\DEMOS`
