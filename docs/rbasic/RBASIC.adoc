@@ -78,4 +78,8 @@ include::errors.adoc[]
 
 include::events.adoc[]
 
+include::running.adoc[]
+
+include::compiling.adoc[]
+
 include::reference.adoc[]

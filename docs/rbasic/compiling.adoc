@@ -1,0 +1,93 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// RBASIC's manual: compiling programs with Make EXE File: what a compiled program is, its options, what checks it
+// keeps, and how it behaves. Written from the compiler's design; to be checked against the compiler and its dialog.
+
+[[compiling]]
+== Compiling Programs
+
+RBASIC compiles a program into an executable of DOS64's, as QuickBASIC's compiler did for DOS: a program that runs
+from the prompt by its name, without RBASIC, and faster than in the interpreter.
+
+=== What a Compiled Program Is
+
+RBASIC compiles the program itself, into the processor's 64-bit instructions: it needs neither the SDK nor any other
+tool. The executable it makes holds the program's code and its constants, and RBASIC's runtime: the part of RBASIC
+that does what the statements do beyond arithmetic, the strings, the numbers' conversions, `PRINT USING`, files and
+devices, the screen, graphics, sound, the model of the PC's hardware, errors and events. The runtime is the same one
+the interpreter uses, and the code is compiled from the same translation of the program that the interpreter runs, so
+a compiled program does what it did in RBASIC: it prints the same, draws the same and fails with the same errors.
+
+The executable is a program of DOS64's like any other, and stands alone: it can be copied to another computer running
+DOS64 and run there. It is as large as the runtime and the program together.
+
+=== Making an Executable
+
+// Picture: rbasic-make-exe.png, the Make EXE File dialog box.
+
+. Load the program in RBASIC, and correct any error that Start finds in it.
+. Choose Make EXE File... in the Run menu.
++
+The Make EXE File dialog box opens, with the executable's name: the program's, with `.EXE`.
+. Change the name or the options if you want, and choose Make EXE.
++
+RBASIC checks the program, compiles it, and writes the executable beside it. An error in the program is shown as Start
+shows it, in the editor, and no executable is made.
+. Leave RBASIC, and type the executable's name at the prompt to run it.
+
+=== Error Checking and Event Trapping
+
+A program in the interpreter checks for events and is ready for errors at every statement. A compiled program does so
+only where it needs to, which makes it faster, as QuickBASIC's did when it was told which checks to keep; RBASIC sees
+for itself what the program needs:
+
+* A program with `ON ERROR` keeps the place of every statement, for `RESUME`, `RESUME NEXT` and `ERL`. Without it, the
+code has no such marks.
+* A program with `ON TIMER`, `ON KEY`, `ON PLAY` or another event's trap checks for events between its statements, as
+the interpreter does. Without one, it checks for none.
+
+The overflow of `INTEGER` and `LONG` arithmetic and subscripts out of their arrays' bounds are checked as the options
+of the Make EXE File dialog box say, as QuickBASIC's `/D` did: checked, the program gives `Overflow` and `Subscript out
+of range` as it does in the interpreter; unchecked, it is faster, but an overflow and a subscript out of range go
+unnoticed, and a program with such an error does what it was not meant to. Leave them checked until the program is
+known to be right.
+
+=== Running a Compiled Program
+
+A compiled program starts on the screen DOS64 showed, as a program run with `RBASIC /RUN` does, and its screen, its
+keyboard, its files and its sound are DOS64's in the same way. `COMMAND$` gives its command line.
+
+When it ends, with `END`, `SYSTEM` or its last line, it goes back to the prompt at once: there is no "Press any key to
+continue". A text screen stays as the program left it; after a graphics mode, DOS64's screen comes back. Its exit code
+is 0.
+
+An error the program does not trap ends it with the error's message and where it happened, the line counted in its
+procedure and the procedure's name, as RBASIC would show them, and exit code 1:
+
+----
+Subscript out of range in line 12 of Shoot in TANKS.BAS
+----
+
+kbd:[Ctrl+Break] ends a compiled program.
+
+=== What Differs from the Interpreter
+
+A compiled program has no debugger and no Immediate window, and `STOP` ends it as `END` does. Otherwise it behaves as
+in RBASIC, but for its speed: a program that waits for nothing runs faster compiled, so one that times itself by
+counting loops rather than by `TIMER` runs too fast, as such programs did on faster PCs.

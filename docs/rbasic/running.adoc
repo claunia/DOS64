@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// RBASIC's manual: running a program from the command line with /RUN: its screen, how it ends, its errors, and
+// running programs from batch files.
+
+[[running]]
+== Running Programs from the Command Line
+
+`RBASIC /RUN` and a program's name, or `QBASIC /RUN`, load the program and run it at once, without the editor first:
+
+----
+RBASIC /RUN GAME
+----
+
+This is how a program written in RBASIC is used as a program of DOS64's, from the prompt, a batch file or a menu,
+without compiling it.
+
+=== The Program's Screen
+
+The program starts on the screen DOS64 showed, with the cursor where it was, so that what it prints follows the
+command, as a program of DOS64's would. When it changes to a graphics mode, DOS64's screen changes to one of the same
+size.
+
+=== How It Ends
+
+[cols="1,3"]
+|===
+|The program |What RBASIC does
+
+|Ends with `END`, `STOP` or its last line
+|Writes "Press any key to continue" on the screen's last line, waits for a key, and goes to the editor with the
+program loaded, as QBasic does.
+
+|Ends with `SYSTEM`
+|Ends RBASIC at once, back at the prompt.
+
+|Stops with an error it does not trap
+|Goes to the editor, with the statement that failed highlighted and the error's message in a dialog box.
+
+|Cannot run, for an error found before it runs
+|Goes to the editor, with the cursor on the error and its message in a dialog box.
+
+|Is stopped with kbd:[Ctrl+Break]
+|Goes to the editor, stopped at the statement it would run next; kbd:[F5] continues it.
+|===
+
+A program meant to be run from the prompt therefore ends with `SYSTEM`, which leaves RBASIC as soon as it is done.
+After `SYSTEM`, a text screen stays as the program left it, and DOS64's prompt follows; after a graphics mode, the
+screen DOS64 had comes back.
+
+=== From a Batch File
+
+RBASIC's exit code tells a batch file how the program ended: 0 when it ran, 1 when it could not be loaded or run, or
+stopped with an error.
+
+----
+@ECHO OFF
+RBASIC /RUN REPORT
+IF ERRORLEVEL 1 ECHO The report could not be made.
+----
+
+`COMMAND$` gives the program what follows its name on RBASIC's command line, so that a program run with `/RUN` takes
+arguments as a compiled one does:
+
+----
+RBASIC /RUN REPORT MARCH
+----
