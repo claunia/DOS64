@@ -7122,3 +7122,60 @@ each class are one table in `lib/tui`, which both programs use, and EDIT's Color
 RBASIC's Display dialog does; each program keeps its own choices, EDIT in EDIT.INI. EDIT's BASIC definition lists
 QBasic's keywords, functions and operators as RBASIC's front end knows them, so that EDIT colours a .BAS file as
 RBASIC's editor does, but for errors.
+
+### D328: RBASIC on DOS64: one host behind the parts' callbacks, the console copied to DOS64's screen, QBASIC.COM
+
+2026-12-22. RBASIC's parts never call DOS64 (D319); `apps/rbasic/dos64/` is what fills their callbacks, and
+`apps/rbasic/main.c` is `RBASIC.EXE`'s entry. Both are built only with the SDK, and the host unit tests leave them out.
+
+- **One host.** `dos64/host.h`'s `rbd_host` is the context of every callback: `rbd_env()` gives the console's
+  `rbs_env` (D324), `rbd_io` is `io/files.h`'s `rbio_host` (D325), `rbd_sound()` gives `sound/sound.h`'s
+  `rbsnd_output`. Whoever runs a program (today's `main.c`, the IDE, a compiled program's runtime) sets one up, gives
+  the parts their tables, and calls `rbd_poll()` at each statement.
+- **The screen is copied, not shared.** The console and the graphics keep the screen in memory, as QBasic kept it in
+  the VGA's; `rbd_show()` copies the visible page onto DOS64's mapped screen (D021) when a sixtieth of a second has
+  passed, before any wait and at the end: SCREEN 0's cells, which are laid out as DOS64's, in DOS64's text mode of the
+  console's columns and rows (43 and 50 rows in 80 columns only), blinking on, the cursor where and as `LOCATE` put it
+  (LOCATE's scan lines under 8 as a CGA's eighths, a block while the line editor inserts); a graphics mode's attributes,
+  a byte a pixel, in DOS64's mode of the same resolution (SCREEN 9 and 10 both in 640x350 of 16 colours), whose palette
+  registers are set to name the DAC's first entries so that the DAC holds `rbg_rgb()`'s colours, SCREEN 10's blinking
+  colours changing phase twice a second. The console's page starts with what DOS's screen showed, and its cursor, as
+  QBasic's output screen does; at the end a text screen stays as the program left it, and a graphics mode gives way to
+  the video state DOS64 had. After `SHELL`, what the command left on the text screen is taken into the console's page.
+- **The keyboard is polled** into a queue of the host's own, every 10 milliseconds while a program waits, as MAXVIEW
+  polls it, so that `SLEEP` tells a key typed while it waits from one already waiting and leaves both to be read.
+  Extended keys are `RBS_KEY_EXT` and their scan code. Ctrl+Break is DOS64's Ctrl-C handler, which notes it: the
+  interpreter's hook stops the program at its next statement, and a wait for a key ends the program at once. A
+  critical error fails the call, which returns QBasic's error, as QBasic's own handler did.
+- **Sound** is DOS64's beeps (D167, D168): each tone a beep of the frequency of the timer's divisor, until the next
+  tone or a silence replaces it, up to a beep's 10 seconds; QBasic's music clock, 1193182 / 2048 ticks a second, runs on
+  `dos64_microseconds()`. Fonts are the code page's of 8 and 16 lines, the 14-line one the middle of the 16-line glyphs
+  as DOS64's console makes it (D021); the bell is the console's (896 Hz, 120 ms).
+- **Files** are DOS64's handles, not inherited by `SHELL`'s commands; DOS64's errors become QBasic's numbers as DOS's
+  did. `SCRN:` and `KYBD:` are the console's, `CONS:` standard output, `LPTn:` and `COMn:` DOS64's devices, a serial
+  port set with `dos64_port_set()` and read only for what it received, so that a read never waits. `SHELL` runs
+  `COMSPEC` with `/C`.
+
+**Until the IDE.** `RBASIC [/B] [/EDITOR] [/G] [/H] [/MBF] [/NOHI] [[/RUN] file]` takes QBasic's switches; `/EDITOR`
+runs DOS64's `EDIT`, as MS-DOS's `EDIT` was QBasic in that mode (D017), and the others wait for the IDE and the
+runtime. With a file, with or without `/RUN`, RBASIC loads it (`.BAS` added to a name without an extension), checks it
+and runs it; without one it says that the editor is not there yet. QBasic 1.1 was watched with `QBASIC /RUN`: a run-time
+error or a check's error opens the editor at the line, with the message alone in a dialog; a program that ends with
+`END` or its last line writes "Press any key to continue" on the screen's last row and goes to the editor, and `SYSTEM`
+returns to DOS; on leaving, DOS's screen is the program's. RBASIC, which has no editor yet, ends with the message and
+where it is instead: "Illegal function call in line 3 of ERR.BAS" (the line counted from 1 in its procedure, and "of
+Boom in SUBERR.BAS" in a procedure), then the line as listed; it says "Press any key to continue" as QBasic does,
+restoring the row afterwards. The interpreter prints through an `rbi_console` adapter over the console, kept small for
+the interpreter's own console to replace. Exit codes are 0, and 1 when the program could not be loaded or run, or
+failed.
+
+**QBASIC.COM** (D318) is a native DOS64 program named `.COM`, as `COMMAND.COM` is, since EXEC tells programs by their
+`.dos64` header and not their name (D019): it runs `RBASIC.EXE` from its own directory with its command line as given
+and returns RBASIC's exit code. Its `/?` is its own; the rest is RBASIC's.
+
+Tested in LEMU on DOS64: text, `PRINT USING`, `INPUT` with "Redo from start", `LINE INPUT`, `INKEY$` with extended keys,
+`TIMER`, the errors of the checker and of a run, `SYSTEM` and Ctrl+Break, by `RBASIC /RUN` and `QBASIC /RUN`. Graphics,
+files and sound statements are not yet joined to the interpreter and stop with Advanced feature unavailable; the
+display of SCREEN 1, 2, 7 (on page 1), 8, 9, 10 (blinking), 11, 12 (with `PALETTE`) and 13 with text, and `PLAY`,
+`SOUND` and `BEEP` (their notes' frequencies and lengths recorded from QEMU's PC speaker: 3.35 s for them all, as the
+music clock makes it), were tested by a harness that called the parts directly, not kept.

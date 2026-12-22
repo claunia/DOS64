@@ -1598,16 +1598,19 @@ from the MS-DOS 6.22 reference media; QBasic's code is never used.
 - [x] Text screen: `PRINT`, `INPUT`, `LINE INPUT`, `INKEY$`, `INPUT$`, `LOCATE`, `CSRLIN`, `POS`, `COLOR`, `CLS`,
       `WIDTH` (40 and 80 columns, 25, 43 and 50 lines), `VIEW PRINT`, `SCREEN` as a function, and the function key line
       with `KEY`; a console in memory, unit tested against the screens QBasic 1.1 showed (D324)
-- [ ] The console on DOS64: its visible text page and cursor (the cursor's shape from `LOCATE`, a block while the line
-      editor inserts) shown on DOS64's text screen, and in the IDE's output screen; its keyboard, clock and beep
-      callbacks on DOS64's keyboard (with `Ctrl+Break`), clock and speaker; the code page's fonts given to it for the
-      graphics modes; `SLEEP` woken by trapped events as well as keys
+- [x] The console on DOS64: its visible text page and cursor (the cursor's shape from `LOCATE`, a block while the line
+      editor inserts) shown on DOS64's text screen; its keyboard callbacks on DOS64's keyboard (with `Ctrl+Break`), the
+      code page's fonts given to it for the graphics modes (D328)
+- [ ] The rest of the console on DOS64: its clock and beep callbacks proven once `DATE$`, `TIME$`, `SLEEP` and `BEEP`
+      run in the interpreter (written in D328), the visible page in the IDE's output screen, and `SLEEP` woken by
+      trapped events as well as keys
 - [x] Files: `OPEN` in every mode (`INPUT`, `OUTPUT`, `APPEND`, `RANDOM` with `FIELD`, `GET` and `PUT`, `BINARY`),
       `LOCK` and `UNLOCK`, `SEEK`, `EOF`, `LOF`, `LOC`, `FREEFILE`, `WRITE #`, `KILL`, `NAME`, `FILES`, `MKDIR`,
       `CHDIR`, `RMDIR`, `SHELL`, `ENVIRON`, `COMMAND$`, and the devices `CONS:`, `SCRN:`, `KYBD:`, `LPT1:` and
       `COM1:` with its options; long file names where DOS64 takes them; unit tested where no device is needed (D325)
 - [ ] Files and devices on DOS64: `io/files.h`'s callbacks with `libdos64` (files, directories, `FILES`, `SHELL`),
-      `SCRN:` and `KYBD:` on the screen part, `CONS:`, and the printer and serial ports through their drivers
+      `SCRN:` and `KYBD:` on the screen part, `CONS:`, and the printer and serial ports through their drivers (written
+      in D328, to be tested once the file statements run in the interpreter)
 - [x] Time: `DATE$`, `TIME$` as functions and statements, `TIMER`, `SLEEP`; over the console's clock and keyboard
       callbacks, unit tested against QBasic 1.1 (D324)
 
@@ -1617,11 +1620,11 @@ from the MS-DOS 6.22 reference media; QBasic's code is never used.
       and styles, `CIRCLE` with arcs and aspect, `PAINT` with tiles, `DRAW`'s language, `GET` and `PUT` with QBasic's
       array layout and its actions, `POINT`, `VIEW`, `WINDOW`, `PMAP`, `PALETTE`, `PALETTE USING` and `PCOPY` with
       the screen pages, pixel for pixel as QBasic 1.1 draws them; unit tested on surfaces in memory (D322)
-- [ ] Graphics modes shown on DOS64's graphics surfaces (D021): the visible page and its palette, `SCREEN` 10's
-      blinking, and text written in the graphics modes
+- [x] Graphics modes shown on DOS64's graphics surfaces (D021): the visible page and its palette, `SCREEN` 10's
+      blinking, and text written in the graphics modes (D328)
 - [x] Sound: `BEEP`, `SOUND` and `PLAY`'s music language, in the foreground and the background, with `PLAY(n)` and
       `ON PLAY`'s count, as a stream of tones and silences on QBasic's music clock; unit tested (D325)
-- [ ] Sound through the kernel's beeps and the mixer (D163, D167): the sound part's output and its clock on DOS64
+- [x] Sound through the kernel's beeps and the mixer (D163, D167): the sound part's output and its clock on DOS64 (D328)
 - [ ] Hardware: `PEEK`, `POKE`, `DEF SEG`, `VARPTR`, `VARSEG`, `SADD`, `BLOAD` and `BSAVE` on a model of the
       memory DOS programs know (the BIOS data area, the text and graphics memory at A000h and B800h, the program's
       own variables), `INP`, `OUT` and `WAIT` on the ports QBasic programs use (the palette, the PC speaker, the
@@ -1663,8 +1666,8 @@ from the MS-DOS 6.22 reference media; QBasic's code is never used.
 
 ### QBASIC and testing
 
-- [ ] `QBASIC.COM` in `\DOS64`, which runs `RBASIC.EXE` with its command line, and the HELP topics of both with their
-      `/?` text
+- [x] `QBASIC.COM` in `\DOS64`, which runs `RBASIC.EXE` with its command line, and the HELP topics of both with their
+      `/?` text (D328)
 - [ ] A suite of BASIC programs in `tests/`, each with the output it must give, run by the interpreter on the host in
       the unit tests and compiled in LEMU, checked against QBasic 1.1 running in the VDM
 - [ ] LEMU scenario: open a program in the IDE, edit it, run it, stop at a breakpoint, step through it, change a
