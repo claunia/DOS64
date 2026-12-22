@@ -23,7 +23,8 @@ files, as `tests/unit/rbasic/comp_programs.cpp` does on the host.
 
 `EXE` leaves out the programs whose error only `/D` catches (`Overflow`, `Subscript out of range`, `Out of stack
 space`), which the unit tests skip without `/D` too: some of them run on for ever without it. `INPUT` and `RANDPR` read
-lines from the keyboard: `RUNONE.BAT` types them first with `KEYSTACK`.
+lines from the keyboard: `RUNONE.BAT` types them first with `KEYSTACK`. `check.py` skips in both the programs that
+load another with `CHAIN` or `RUN file$`, which only the interpreter does, as the unit tests skip them compiled.
 
 ## Steps
 
@@ -35,8 +36,9 @@ lines from the keyboard: `RUNONE.BAT` types them first with `KEYSTACK`.
 
 ## Expected result
 
-`check.sh` prints `PASS EXE NAME` and `PASS EXED NAME` for every program (`SKIP EXE` for those left out without `/D`)
-and ends with `0 failed`. A failure shows the output expected and the output DOS64 gave.
+`check.sh` prints `PASS EXE NAME` and `PASS EXED NAME` for every program (`SKIP EXE` for those left out without `/D`,
+`SKIP` for those that load another) and ends with `0 failed`. A failure shows the output expected and the output DOS64
+gave.
 
 One line tells of the machine rather than of RBASIC, and `check.py` takes either value: `HWCALL` resets the mouse
 driver through `CALL ABSOLUTE`, which gives the mouse's buttons, 2 on the machine QBasic was measured on and 3 for the

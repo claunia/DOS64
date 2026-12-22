@@ -68,8 +68,9 @@ def where(source, text):
     return m.group(1), statement
 
 def same_statement(a, b):
+    # QBasic lists "CLEAR : PRINT" where the source has "CLEAR: PRINT": blanks do not count
     def norm(s):
-        return re.sub(r"\s+", " ", s).strip().upper()
+        return re.sub(r"\s+", "", s).upper()
 
     return norm(a) == norm(b) or norm(a) in norm(b)
 
@@ -97,7 +98,8 @@ def output(directory, name, source):
     if not (directory / f"{name}.SCR").exists():
         return "(not run)"
     out = trim(read(directory / f"{name}.SCR"))
-    err = trim(read(directory / f"{name}.ERR"))
+    # The runtime starts its message on a line of its own when the program's last PRINT left the cursor in a line
+    err = trim(read(directory / f"{name}.ERR")).lstrip("\n")
     if err:
         found = where(source, err)
         tail = f"ERROR: {found[0]}\nAT: {found[1]}" if found else "RUN: " + err
@@ -115,6 +117,10 @@ def main():
                 print(f"SKIP {variant} {name} (needs /D)")
                 continue
             source = read(programs / f"{name}.BAS")
+            if 'CHAIN "' in source or 'RUN "' in source:
+                # Only the interpreter loads another program, as comp_programs.cpp skips them
+                print(f"SKIP {variant} {name} (loads another program)")
+                continue
             got = output(results / variant, name, source)
             if compare(name, expected, got):
                 print(f"PASS {variant} {name}")
