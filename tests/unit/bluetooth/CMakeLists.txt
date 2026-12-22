@@ -21,5 +21,6 @@
 
 set(bluetooth "${PROJECT_SOURCE_DIR}/drivers/bluetooth")
 
-dos64_add_unit_test(bluetooth_tests SOURCES hci_tests.cpp "${bluetooth}/hci.c")
+dos64_add_unit_test(bluetooth_tests SOURCES hci_tests.cpp devices_tests.cpp "${bluetooth}/hci.c"
+                                            "${bluetooth}/devices.c")
 target_include_directories(bluetooth_tests PRIVATE "${bluetooth}" "${PROJECT_SOURCE_DIR}/kernel/include")
