@@ -524,7 +524,8 @@ with its TID in its QoS Control field. 0, or a negated `DOS64_E_*` code,
 `index`, a group key when `group` is 1, for the access point `peer`, `length` bytes of `key`. The card then encrypts
 the protected data frames sent with that key, given with their CCMP header and without their MIC, and decrypts the
 data frames received, handing them on with their Protected bit and CCMP header kept and their MIC taken off once
-checked. Management frames, which the layer protects and checks itself, it sends and hands on as they are. 0, or a
+checked. Management frames, which the layer protects and checks itself, it sends and hands on as they are, unless its
+`flags` have `DOS64_WIFI_DEVICE_MGMT_DECRYPT`, which hands those of the pairwise key on decrypted. 0, or a
 negated `DOS64_E_*` code: the layer does that key's CCMP in software. NULL for a card without encryption, which sends
 and receives protected frames as they are.
 
@@ -545,7 +546,9 @@ which the layer then takes as they are, rather than leaving out those the countr
 receives A-MPDUs and answers them with Block Acks itself, so that the layer accepts the access point's Block Ack
 sessions and puts their frames in order, the card handing on the access point's Block Ack Requests as well, or, with
 `DOS64_WIFI_DEVICE_REORDER` too, takes them as the card hands them on, in order and without duplicates;
-`DOS64_WIFI_DEVICE_AMPDU_TX` when it sends A-MPDUs in the sessions `block_ack` starts. 0 for none.
+`DOS64_WIFI_DEVICE_AMPDU_TX` when it sends A-MPDUs in the sessions `block_ack` starts;
+`DOS64_WIFI_DEVICE_MGMT_DECRYPT` when its pairwise key decrypts the protected management frames to the station too,
+which it then hands on with their CCMP header and without their MIC, dropping those it did not decrypt. 0 for none.
 
 |`ht`
 |With `DOS64_WIFI_DEVICE_QOS`, the card's 802.11n capabilities, a `dos64_wifi_ht` as the HT Capabilities element

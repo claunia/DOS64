@@ -1696,20 +1696,24 @@ static bool robust_category(uint8_t category)
 
 /**
  * Decrypts a protected management frame with the pairwise key, in place, its body back after its header: its new
- * length, or 0 when it is not to be taken. Always here, even when the device has the key: a device hands management
- * frames on as they came, and decrypts data frames only.
+ * length, or 0 when it is not to be taken. Here, even when the device has the key, as a device hands management frames
+ * on as they came and decrypts data frames only; but one of DOS64_WIFI_DEVICE_MGMT_DECRYPT hands them on decrypted, as
+ * its data frames, with their CCMP header and without their MIC, which it checked (D342).
  */
 static size_t unprotect(wifi_sta *s, uint8_t *frame, size_t length)
 {
     uint64_t pn;
     unsigned index;
     size_t   plaintext;
+    bool     device = s->pairwise.hardware && (s->device_flags & WIFI_DEVICE_MGMT_DECRYPT);
 
-    if(!protecting(s) || length < MGMT_HEADER + WIFI_CCMP_HEADER + WIFI_CCMP_MIC ||
+    if(!protecting(s) || length < MGMT_HEADER + WIFI_CCMP_HEADER + (device ? 0 : WIFI_CCMP_MIC) ||
        !wifi_ccmp_read_header(frame + MGMT_HEADER, &pn, &index))
         return 0;
 
-    if(!wifi_ccmp_decrypt(s->pairwise.tk, frame, length, MGMT_HEADER, &plaintext))
+    if(device)
+        plaintext = length - MGMT_HEADER - WIFI_CCMP_HEADER;
+    else if(!wifi_ccmp_decrypt(s->pairwise.tk, frame, length, MGMT_HEADER, &plaintext))
     {
         if(++s->decrypt_errors <= ERRORS_LOGGED)
             say(s, "protected management frame of subtype %u not decrypted: its MIC is wrong", frame[0] >> 4);

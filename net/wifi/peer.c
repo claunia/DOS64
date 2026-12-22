@@ -58,7 +58,8 @@ void wifi_device_caps(const dos64_wifi_device *device, wifi_sta *sta)
 
     if(!(ampdu & DOS64_WIFI_DEVICE_AMPDU_RX)) ampdu &= ~(uint32_t)DOS64_WIFI_DEVICE_REORDER;
 
-    wifi_sta_device(sta, (flags & (WIFI_DEVICE_RATE_CONTROL | WIFI_DEVICE_QOS)) | ampdu, ht ? element : NULL);
+    wifi_sta_device(sta, (flags & (WIFI_DEVICE_RATE_CONTROL | WIFI_DEVICE_QOS | WIFI_DEVICE_MGMT_DECRYPT)) | ampdu,
+                    ht ? element : NULL);
 
     // 802.11ax's HE capabilities, of a device of QoS (D306).
     bool    he = HAS(device, he) && (flags & DOS64_WIFI_DEVICE_HE) && (flags & DOS64_WIFI_DEVICE_QOS);

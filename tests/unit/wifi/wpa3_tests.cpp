@@ -547,6 +547,64 @@ TEST(WifiWpa3, ProtectedManagementFrames)
     EXPECT_EQ(s.sta.reason, 4);
 }
 
+/** What a device of DOS64_WIFI_DEVICE_MGMT_DECRYPT hands on of a protected frame: CCMP header kept, body decrypted. */
+bytes_t decrypted_by_device(const bytes_t &plain, const bytes_t &protected_frame)
+{
+    bytes_t out(protected_frame.begin(), protected_frame.begin() + 24 + WIFI_CCMP_HEADER);
+
+    out.insert(out.end(), plain.begin() + 24, plain.end());
+    return out;
+}
+
+TEST(WifiWpa3, ManagementFramesTheDeviceDecrypted)
+{
+    Station     s;
+    AccessPoint ap(password);
+    auto        ap_rsn = rsn_of({2, 8}, 0x008C);
+    wifi_bss    bss    = network(wpa2_wpa3, ap_rsn);
+    uint8_t     ours[WIFI_RSN_STA_MAX];
+    size_t      n = wifi_rsn_build(ours, WIFI_AKM_SAE, WIFI_RSN_CAPABILITY_MFPC, false);
+
+    authenticate(s, ap, bss);
+    handshake(s, ap, ap_rsn, {}, WIFI_KEY_INFO_VERSION_AKM, bytes_t(ours, ours + n));
+
+    // The pairwise key in a device that decrypts management frames too, as the AX210's firmware does (D342).
+    s.sta.pairwise.hardware = true;
+    s.sta.device_flags |= WIFI_DEVICE_MGMT_DECRYPT;
+
+    // The access point's SA Query request, decrypted by the device: answered, protected.
+    size_t  sent  = s.sent.size();
+    bytes_t query = management(13, {8, 0, 0xAB, 0xCD});
+
+    s.receive(decrypted_by_device(query, ap.protect(query)), 100);
+    ASSERT_EQ(s.sent.size(), sent + 1);
+    EXPECT_EQ(hex(ap.unprotect(s.sent.back()).data() + 24, 4), "0801abcd");
+    EXPECT_EQ(s.sta.mgmt_protected_rx, 1u);
+
+    // Its ADDBA request, which the AX210's firmware decrypted and IWX.SYS dropped, the access point asking again and
+    // again: a station without A-MPDUs declines it, protected.
+    bytes_t addba = management(13, {3, 0, 7, 0x03, 0x10, 0, 0, 0x10, 0});
+
+    s.receive(decrypted_by_device(addba, ap.protect(addba)), 110);
+    ASSERT_EQ(s.sent.size(), sent + 2);
+
+    bytes_t answer = ap.unprotect(s.sent.back());
+
+    EXPECT_EQ(hex(answer.data() + 24, 3), "030107");  // Block Ack, ADDBA response, its dialog token.
+    EXPECT_EQ(s.sta.addba_declined, 1u);
+
+    // A replay of the device's frames is refused as any other's.
+    ap.tx_pn--;
+    s.receive(decrypted_by_device(query, ap.protect(query)), 120);
+    EXPECT_EQ(s.sent.size(), sent + 2);
+
+    // Without the flag, such a frame is no CCMP frame: its MIC is wrong, and it is not taken.
+    s.sta.device_flags &= ~(uint32_t)WIFI_DEVICE_MGMT_DECRYPT;
+    s.receive(decrypted_by_device(query, ap.protect(query)), 130);
+    EXPECT_EQ(s.sent.size(), sent + 2);
+    EXPECT_EQ(s.sta.mgmt_protected_rx, 2u);
+}
+
 TEST(WifiWpa3, ProtectedDeauthenticationAndBip)
 {
     Station     s;

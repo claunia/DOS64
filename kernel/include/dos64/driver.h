@@ -607,6 +607,9 @@ extern "C"
 #define DOS64_WIFI_DEVICE_AMPDU_TX \
     0x40  ///< It sends A-MPDUs in the sessions block_ack starts (D309): the layer asks the access point for
           ///< one for each TID it sends data frames of.
+#define DOS64_WIFI_DEVICE_MGMT_DECRYPT \
+    0x80  ///< With a pairwise key set_key installed, it decrypts the protected management frames to the
+          ///< station too, and hands them on as its data frames, CCMP header kept and MIC taken off (D342).
 
 #define DOS64_WIFI_BA_RX_START 1  ///< dos64_wifi_block_ack's action: the access point asks to send A-MPDUs,
 #define DOS64_WIFI_BA_RX_STOP  2  ///< and its session ended.
@@ -671,7 +674,8 @@ extern "C"
          * their CCMP header and without their MIC, and decrypts the data frames it receives with that key, handing them
          * on with their Protected bit and CCMP header kept, and their MIC taken off once checked; it drops those whose
          * MIC is wrong, and those of the key it did not decrypt. Management frames stay the layer's to protect and
-         * check: the device sends and hands on protected ones as they are, and drops one it decrypted all the same. 0,
+         * check: the device sends and hands on protected ones as they are, and drops one it decrypted all the same,
+         * unless its flags have DOS64_WIFI_DEVICE_MGMT_DECRYPT, for a device that cannot leave them encrypted. 0,
          * or a negated DOS64_E_* code: the layer does that key's CCMP itself. NULL for a device without encryption: the
          * layer does CCMP for every key, and the device sends and receives protected frames as they are, without
          * changing or dropping them.

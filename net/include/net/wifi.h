@@ -907,6 +907,7 @@ extern "C"
 #define WIFI_DEVICE_AMPDU_RX     0x10  ///< DOS64_WIFI_DEVICE_AMPDU_RX: it receives A-MPDUs and acknowledges them.
 #define WIFI_DEVICE_REORDER      0x20  ///< DOS64_WIFI_DEVICE_REORDER: it hands their frames on in order itself.
 #define WIFI_DEVICE_AMPDU_TX     0x40  ///< DOS64_WIFI_DEVICE_AMPDU_TX: it sends A-MPDUs in the sessions set up.
+#define WIFI_DEVICE_MGMT_DECRYPT 0x80  ///< DOS64_WIFI_DEVICE_MGMT_DECRYPT: its pairwise key decrypts management frames.
 
 /// The wider channels a device tunes itself, as the station is told by wifi_sta_device_wide().
 #define WIFI_WIDTH_40  0x01  ///< DOS64_WIFI_WIDTH_40.
