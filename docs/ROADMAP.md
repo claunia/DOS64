@@ -600,8 +600,8 @@ sample that links into a working program.
       RTL8152, RTL8153, RTL8153B, RTL8153D, RTL8156 and RTL8156B; not the RTL8157 and RTL8159, whose PHY needs firmware
 - [ ] Test `ASIX.SYS`, `AX88179.SYS` and `RTL8152.SYS` on real adapters: DHCP, PING with 1400 bytes, a large SMB
       copy, and unplugging the cable and the adapter
-- [ ] Test iPhone USB tethering on real hardware: DHCP from Personal Hotspot, PING and DNS through it, once M24
-      pairs DOS64 with the iPhone
+- [x] Test iPhone USB tethering on real hardware: DHCP from Personal Hotspot, PING and DNS through it, once M24
+      pairs DOS64 with the iPhone; done with an iPhone 16 Pro Max on iOS 26.3.1 through `IPHETH.SYS` (D288)
 - [x] CDC-NCM USB network devices in `USBNET.SYS`: NCM's transfer blocks (NTH16 and NDP16) around the frames
 - [x] LEMU's e1000 82543GC (`e1000-82543gc`), which E1000.SYS already takes (LEMU, unlike QEMU, has these cards)
 - [x] VIA Rhine driver, `RHINE.SYS`: LEMU's `via-rhine` (the VT6102 Rhine-II), and the Rhine and Rhine-III
