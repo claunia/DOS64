@@ -659,7 +659,8 @@ int rbi_runtime_parts(rbi_machine *m, const rbir_insn *in, uint32_t pc, void *ds
         {
             int n = rbi_int_arg(m, pc, 0), w = rbi_int_arg(m, pc, 1);
             if(rbi_int_arg(m, pc, 2)) m->field_offset = 0;
-            int err = rbio_field(&m->io, n, m->field_offset, w, rbi_addr(m, rbi_arg(m, pc, 3)->a));
+            m->fields_used = true;
+            int err        = rbio_field(&m->io, n, m->field_offset, w, rbi_addr(m, rbi_arg(m, pc, 3)->a));
             if(!err) m->field_offset += (uint32_t)w;
             return err;
         }

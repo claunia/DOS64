@@ -443,6 +443,7 @@ void rbi_parts_free(rbi_machine *m)
 void rbi_forget_fields(rbi_machine *m, const void *from, const void *to)
 {
     const uint8_t *lo = from, *hi = to;
+    if(!m->fields_used) return;  // no FIELD ran: a frame's return need not look at every file
     for(int n = 1; n <= RBIO_FILES_MAX; n++)
     {
         rbio_file *f = m->io.files[n];

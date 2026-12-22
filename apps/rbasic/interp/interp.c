@@ -26,6 +26,7 @@
 #include "common/errors.h"
 #include "runtime/format.h"
 
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -144,14 +145,52 @@ static void free_cells(rbi_machine *m, rbi_cell *c, const rbir_slot *slots, uint
     free(c);
 }
 
+/** A frame, from those kept or new, zeroed. NULL if out of memory. */
+static rbi_frame *new_frame(rbi_machine *m)
+{
+    rbi_frame *f = m->spare_frames;
+    if(!f) return calloc(1, sizeof *f);
+    m->spare_frames = f->caller;
+    m->nspare_frames--;
+    memset(f, 0, sizeof *f);
+    return f;
+}
+
 static void free_frame(rbi_machine *m, rbi_frame *f)
 {
     if(f->kind == RBI_FRAME_PROC)
     {
         rbi_forget_fields(m, f->cells, f->cells + f->proc->nslots);
-        free_cells(m, f->cells, f->proc->slots, f->proc->nslots);
+        size_t plain = m->plain ? m->plain[f->index] : 0;
+        if(plain && !m->spare_cells[f->index])
+        {
+            // Nothing in the cells to free: they are kept for the procedure's next call
+            rbi_hw_release(m, f->cells, (uint8_t *)f->cells + plain);
+            m->spare_cells[f->index] = f->cells;
+        }
+        else
+            free_cells(m, f->cells, f->proc->slots, f->proc->nslots);
     }
-    free(f);
+    if(m->nspare_frames < 64)
+    {
+        f->caller       = m->spare_frames;
+        m->spare_frames = f;
+        m->nspare_frames++;
+    }
+    else
+        free(f);
+}
+
+/** The bytes of a procedure's cells when none of its slots owns anything (a string, a record, an array), else 0. */
+static size_t plain_bytes(const rbir_proc *p)
+{
+    for(uint32_t i = 0; i < p->nslots; i++)
+    {
+        const rbir_slot *s = &p->slots[i];
+        if(s->flags & RBIR_SF_PARAM) continue;
+        if(s->type == RBIR_STR || s->type == RBIR_FIX || s->type == RBIR_REC || s->type == RBIR_ARR) return 0;
+    }
+    return (size_t)(p->nslots ? p->nslots : 1) * sizeof(rbi_cell);
 }
 
 /** Takes the top frame away: a procedure's, or a handler's that borrowed the main module's cells. */
@@ -168,9 +207,10 @@ static void pop_frame(rbi_machine *m)
 /** Puts a frame on top that runs the main module's code with its cells: a handler's, from a procedure. */
 static int push_borrowed(rbi_machine *m, uint8_t kind, uint8_t trap, uint32_t ret_pc)
 {
-    rbi_frame *f = calloc(1, sizeof *f);
+    rbi_frame *f = new_frame(m);
     if(!f) return RB_ERR_OUT_OF_MEMORY;
     f->proc   = m->main->proc;
+    f->forms  = m->main->forms;
     f->cells  = m->main->cells;
     f->kind   = kind;
     f->trap   = trap;
@@ -203,9 +243,25 @@ rbi_machine *rbi_new(const rbir_program *prog, const rbi_host *host, size_t stri
         return NULL;
     }
     rbrt_heap_init(&m->heap, m->heap_mem, string_space, RBI_STRING_ORIGIN);
+    m->forms       = rbi_fast_forms(prog);
+    m->plain       = calloc(prog->nprocs ? prog->nprocs : 1, sizeof *m->plain);
+    m->spare_cells = calloc(prog->nprocs ? prog->nprocs : 1, sizeof *m->spare_cells);
+    if(!m->forms || !m->plain || !m->spare_cells)
+    {
+        rbi_fast_free(m->forms, prog->nprocs);
+        free(m->plain);
+        free(m->spare_cells);
+        free(m->heap_mem);
+        free(m);
+        return NULL;
+    }
+    for(uint32_t p = 1; p < prog->nprocs; p++) m->plain[p] = plain_bytes(prog->procs[p]);
     rbrt_rnd_init(&m->rnd);
     if(rbi_parts_init(m))
     {
+        rbi_fast_free(m->forms, prog->nprocs);
+        free(m->plain);
+        free(m->spare_cells);
         free(m->heap_mem);
         free(m);
         return NULL;
@@ -224,6 +280,7 @@ rbi_machine *rbi_new(const rbir_program *prog, const rbi_host *host, size_t stri
         return NULL;
     }
     f->proc     = prog->procs[0];
+    f->forms    = m->forms[0];
     f->cells    = make_cells(m, f->proc->slots, f->proc->nslots, &err);
     f->dst      = RBIR_NO_OP;
     m->frame    = f;
@@ -252,6 +309,16 @@ void rbi_free(rbi_machine *m)
     free(m->gosub);
     free((void *)m->using.format);
     free(m->heap_mem);
+    for(uint32_t p = 0; p < m->prog->nprocs; p++) free(m->spare_cells[p]);
+    while(m->spare_frames)
+    {
+        rbi_frame *f    = m->spare_frames;
+        m->spare_frames = f->caller;
+        free(f);
+    }
+    rbi_fast_free(m->forms, m->prog->nprocs);
+    free(m->plain);
+    free(m->spare_cells);
     free(m);
 }
 
@@ -516,11 +583,20 @@ static int call(rbi_machine *m, const rbir_insn *in, uint32_t pc)
 {
     if(m->depth >= RBI_MAX_DEPTH) return RBI_ERR_OUT_OF_STACK;
     const rbir_proc *proc = m->prog->procs[in->a];
-    rbi_frame       *f    = calloc(1, sizeof *f);
+    rbi_frame       *f    = new_frame(m);
     if(!f) return RB_ERR_OUT_OF_MEMORY;
-    int err;
+    int err  = RB_OK;
     f->proc  = proc;
-    f->cells = make_cells(m, proc->slots, proc->nslots, &err);
+    f->forms = m->forms[in->a];
+    f->index = (uint32_t)in->a;
+    if(m->spare_cells[in->a])
+    {
+        f->cells = m->spare_cells[in->a];
+        memset(f->cells, 0, m->plain[in->a]);
+        m->spare_cells[in->a] = NULL;
+    }
+    else
+        f->cells = make_cells(m, proc->slots, proc->nslots, &err);
     if(!f->cells || err)
     {
         if(f->cells) free_cells(m, f->cells, proc->slots, proc->nslots);
@@ -721,49 +797,334 @@ static bool graphics_rt(int32_t fn)
     }
 }
 
+/* The fast forms' operands: a slot's cell, the storage an operand names, and the values in it. */
+#define SLOT(op) (((op) & RBIR_GLOBAL ? globals : cells) + ((op) & RBIR_SLOT_MASK))
+#define ADDR(op) ((op) & RBIR_INDIRECT ? SLOT(op)->p : (void *)SLOT(op))
+#define OBJ(op)  (((rbi_cell *)ADDR(op))->p)
+#define GET(T, v, op) \
+    T v;              \
+    memcpy(&v, ADDR(op), sizeof v)
+#define PUT(T, op, x)                     \
+    do                                    \
+    {                                     \
+        T v_ = (T)(x);                    \
+        memcpy(ADDR(op), &v_, sizeof v_); \
+    } while(0)
+
+/** An INTEGER's or a LONG's result: Overflow beyond its type, as rbrt_binary gives. */
+#define INT_RESULT(T, lo, hi, op, x) \
+    do                               \
+    {                                \
+        long long r_ = (x);          \
+        if(r_ < (lo) || r_ > (hi))   \
+        {                            \
+            err = RB_ERR_OVERFLOW;   \
+            goto failed;             \
+        }                            \
+        PUT(T, op, r_);              \
+    } while(0)
+
+/** + - * / of SINGLEs and DOUBLEs being computed, as rbrt_binary's: Overflow, Division by zero, no negative zero. */
+static inline int float_op(int f, double a, double b, double *out)
+{
+    double r;
+    switch(f)
+    {
+        case RBI_F_ADDD:
+            r = a + b;
+            break;
+        case RBI_F_SUBD:
+            r = a - b;
+            break;
+        case RBI_F_MULD:
+            r = a * b;
+            break;
+        default:
+            if(b == 0) return a == 0 || isnan(a) ? RB_ERR_OVERFLOW : RB_ERR_DIVISION_BY_ZERO;
+            r = a / b;
+            break;
+    }
+    if(!isfinite(r))
+    {
+        if(isnan(r) && !isnan(a) && !isnan(b)) return RB_ERR_OVERFLOW;
+        if(isinf(r) && isfinite(a) && isfinite(b)) return RB_ERR_OVERFLOW;
+    }
+    *out = r == 0 ? 0.0 : r;
+    return RB_OK;
+}
+
 rbi_status rbi_run(rbi_machine *m, uint64_t steps)
 {
     if(m->done) return m->done_status;
-    uint64_t budget = steps;
+    uint64_t        budget  = steps;
+    rbi_cell *const globals = m->globals;
     for(;;)
     {
-        const rbir_insn *code = m->frame->proc->code;
-        uint32_t         pc   = m->pc;
-        const rbir_insn *in   = &code[pc];
-        int              err  = RB_OK;
-        m->pc                 = pc + 1;
+        // The frame's code and cells, until an instruction of the general path changes the frame
+        const rbir_insn *code  = m->frame->proc->code;
+        const uint8_t   *forms = m->frame->forms;
+        rbi_cell        *cells = m->frame->cells;
+        uint32_t         pc    = m->pc;
+        const rbir_insn *in;
+        int              err = RB_OK;
+        for(;;)
+        {
+            in = &code[pc];
+            switch(forms[pc])
+            {
+                case RBI_F_NOP:
+                    pc++;
+                    continue;
+                case RBI_F_STMT:
+                    m->stmt        = (uint32_t)in->a;
+                    m->frame->stmt = m->stmt;
+                    if(m->resume_mark)
+                        m->resume_mark = false;
+                    else
+                    {
+                        if(steps && budget-- == 0)
+                        {
+                            m->pc          = pc;
+                            m->resume_mark = false;
+                            return RBI_STEPS;
+                        }
+                        if(m->brk || (m->hook && m->hook(m->hook_ctx, m->stmt)))
+                        {
+                            m->brk         = false;
+                            m->pc          = pc;
+                            m->resume_mark = true;
+                            return RBI_BREAK;
+                        }
+                    }
+                    if(m->hw_polls && ++m->hw_ticks >= 256)
+                    {
+                        // The joystick's and the mouse's buttons, now and then, for STRIG and INT 33h's counts
+                        m->hw_ticks = 0;
+                        rbhw_poll(m->hw);
+                    }
+                    if(m->trapping || m->snd.playing || m->snd.count)
+                    {
+                        m->pc    = pc + 1;
+                        int trap = rbi_poll(m);
+                        if(trap >= 0 && !m->returned)
+                        {
+                            m->returned = false;
+                            err         = take_event(m, trap, pc);
+                            if(err) goto failed;
+                            goto reload;
+                        }
+                    }
+                    m->returned = false;
+                    pc++;
+                    continue;
+                case RBI_F_JMP:
+                    pc = (uint32_t)in->a;
+                    continue;
+                case RBI_F_JZ16:
+                {
+                    GET(int16_t, v, in->a);
+                    pc = v == 0 ? (uint32_t)in->b : pc + 1;
+                    continue;
+                }
+                case RBI_F_JNZ16:
+                {
+                    GET(int16_t, v, in->a);
+                    pc = v != 0 ? (uint32_t)in->b : pc + 1;
+                    continue;
+                }
+                case RBI_F_LDK2:
+                    PUT(int16_t, in->a, m->prog->consts[in->b].i);
+                    pc++;
+                    continue;
+                case RBI_F_LDK4:
+                    PUT(int32_t, in->a, m->prog->consts[in->b].i);
+                    pc++;
+                    continue;
+                case RBI_F_LDK8:
+                    PUT(double, in->a, m->prog->consts[in->b].d);
+                    pc++;
+                    continue;
+                case RBI_F_MOV2:
+                    memcpy(ADDR(in->a), ADDR(in->b), 2);
+                    pc++;
+                    continue;
+                case RBI_F_MOV4:
+                    memcpy(ADDR(in->a), ADDR(in->b), 4);
+                    pc++;
+                    continue;
+                case RBI_F_MOV8:
+                    memcpy(ADDR(in->a), ADDR(in->b), 8);
+                    pc++;
+                    continue;
+                case RBI_F_MOVF:
+                {
+                    GET(float, v, in->b);
+                    PUT(float, in->a, v == 0 ? 0.0f : v);
+                    pc++;
+                    continue;
+                }
+                case RBI_F_MOVN:
+                    err = rbi_set_num(m, in->a, (rbir_type)in->t, rbi_num(m, in->b, (rbir_type)in->t2));
+                    if(err) goto failed;
+                    pc++;
+                    continue;
+                case RBI_F_I16_I32:
+                {
+                    GET(int32_t, v, in->b);
+                    INT_RESULT(int16_t, -32768, 32767, in->a, v);
+                    pc++;
+                    continue;
+                }
+                case RBI_F_I32_I16:
+                {
+                    GET(int16_t, v, in->b);
+                    PUT(int32_t, in->a, v);
+                    pc++;
+                    continue;
+                }
+                case RBI_F_D_I16:
+                {
+                    GET(int16_t, v, in->b);
+                    PUT(double, in->a, v);
+                    pc++;
+                    continue;
+                }
+                case RBI_F_D_I32:
+                {
+                    GET(int32_t, v, in->b);
+                    PUT(double, in->a, v);
+                    pc++;
+                    continue;
+                }
+                case RBI_F_F32_D:
+                {
+                    GET(double, v, in->b);
+                    float f;
+                    err = rbrt_to_single(v, &f);
+                    if(err) goto failed;
+                    PUT(float, in->a, f);
+                    pc++;
+                    continue;
+                }
+                case RBI_F_S_F32:
+                case RBI_F_D_F32:
+                {
+                    // A SINGLE widened; to DOUBLE as rbrt_convert makes it, without a negative zero
+                    GET(float, v, in->b);
+                    double d = v;
+                    if(forms[pc] == RBI_F_D_F32 && d == 0) d = 0.0;
+                    PUT(double, in->a, d);
+                    pc++;
+                    continue;
+                }
+                case RBI_F_LEN:
+                {
+                    const rbrt_str *str = ADDR(code[pc + 1].a);
+                    PUT(int16_t, in->a, str->len);
+                    pc += 1 + (uint32_t)in->c;
+                    continue;
+                }
+                case RBI_F_ELEM1:
+                {
+                    rbir_array *a = OBJ(in->b);
+                    GET(int16_t, i, in->c);
+                    if(!a->data || a->ndims != 1 || i < a->lower[0] || i > a->upper[0])
+                    {
+                        err = RB_ERR_SUBSCRIPT_OUT_OF_RANGE;
+                        goto failed;
+                    }
+                    ((rbi_cell *)ADDR(in->a))->p = (uint8_t *)a->data + (size_t)(i - a->lower[0]) * a->esize;
+                    pc++;
+                    continue;
+                }
+                case RBI_F_FLD:
+                    ((rbi_cell *)ADDR(in->a))->p = (uint8_t *)OBJ(in->b) + in->c;
+                    pc++;
+                    continue;
+
+#define BIN16(F, expr)                                   \
+    case F:                                              \
+    {                                                    \
+        GET(int16_t, x, in->b);                          \
+        GET(int16_t, y, in->c);                          \
+        INT_RESULT(int16_t, -32768, 32767, in->a, expr); \
+        pc++;                                            \
+        continue;                                        \
+    }
+#define BIN32(F, expr)                                          \
+    case F:                                                     \
+    {                                                           \
+        GET(int32_t, x, in->b);                                 \
+        GET(int32_t, y, in->c);                                 \
+        INT_RESULT(int32_t, INT32_MIN, INT32_MAX, in->a, expr); \
+        pc++;                                                   \
+        continue;                                               \
+    }
+#define CMP(F, T, cmp)                           \
+    case F:                                      \
+    {                                            \
+        GET(T, x, in->b);                        \
+        GET(T, y, in->c);                        \
+        PUT(int16_t, in->a, (x cmp y) ? -1 : 0); \
+        pc++;                                    \
+        continue;                                \
+    }
+                    BIN16(RBI_F_ADD16, (long long)x + y)
+                    BIN16(RBI_F_SUB16, (long long)x - y)
+                    BIN16(RBI_F_MUL16, (long long)x * y)
+                    BIN16(RBI_F_AND16, x & y)
+                    BIN16(RBI_F_OR16, x | y)
+                    BIN16(RBI_F_XOR16, x ^ y)
+                    BIN32(RBI_F_ADD32, (long long)x + y)
+                    BIN32(RBI_F_SUB32, (long long)x - y)
+                    BIN32(RBI_F_MUL32, (long long)x * y)
+                    BIN32(RBI_F_AND32, x & y)
+                    BIN32(RBI_F_OR32, x | y)
+                    BIN32(RBI_F_XOR32, x ^ y)
+                    CMP(RBI_F_EQ16, int16_t, ==)
+                    CMP(RBI_F_NE16, int16_t, !=)
+                    CMP(RBI_F_LT16, int16_t, <)
+                    CMP(RBI_F_LE16, int16_t, <=)
+                    CMP(RBI_F_GT16, int16_t, >)
+                    CMP(RBI_F_GE16, int16_t, >=)
+                    CMP(RBI_F_EQ32, int32_t, ==)
+                    CMP(RBI_F_NE32, int32_t, !=)
+                    CMP(RBI_F_LT32, int32_t, <)
+                    CMP(RBI_F_LE32, int32_t, <=)
+                    CMP(RBI_F_GT32, int32_t, >)
+                    CMP(RBI_F_GE32, int32_t, >=)
+                    CMP(RBI_F_EQD, double, ==)
+                    CMP(RBI_F_NED, double, !=)
+                    CMP(RBI_F_LTD, double, <)
+                    CMP(RBI_F_LED, double, <=)
+                    CMP(RBI_F_GTD, double, >)
+                    CMP(RBI_F_GED, double, >=)
+#undef BIN16
+#undef BIN32
+#undef CMP
+                case RBI_F_ADDD:
+                case RBI_F_SUBD:
+                case RBI_F_MULD:
+                case RBI_F_DIVD:
+                {
+                    GET(double, x, in->b);
+                    GET(double, y, in->c);
+                    double r;
+                    err = float_op(forms[pc], x, y, &r);
+                    if(err) goto failed;
+                    PUT(double, in->a, r);
+                    pc++;
+                    continue;
+                }
+                default:
+                    break;
+            }
+            break;
+        }
+        // The general path, which may change the frame
+        m->pc = pc + 1;
         switch((rbir_opcode)in->op)
         {
-            case RBIR_NOP:
-                break;
-            case RBIR_STMT:
-                m->stmt        = (uint32_t)in->a;
-                m->frame->stmt = m->stmt;
-                if(m->resume_mark)
-                    m->resume_mark = false;
-                else
-                {
-                    if(steps && budget-- == 0)
-                    {
-                        m->pc          = pc;
-                        m->resume_mark = false;
-                        return RBI_STEPS;
-                    }
-                    if(m->brk || (m->hook && m->hook(m->hook_ctx, m->stmt)))
-                    {
-                        m->brk         = false;
-                        m->pc          = pc;
-                        m->resume_mark = true;
-                        return RBI_BREAK;
-                    }
-                }
-                if(m->trapping || m->snd.playing || m->snd.count)
-                {
-                    int trap = rbi_poll(m);
-                    if(trap >= 0 && !m->returned) err = take_event(m, trap, pc);
-                }
-                m->returned = false;
-                break;
             case RBIR_MOV:
                 err = mov(m, in);
                 break;
@@ -921,11 +1282,18 @@ rbi_status rbi_run(rbi_machine *m, uint64_t steps)
                 err = RB_ERR_INTERNAL;
                 break;
         }
-        if(err)
-        {
-            m->pc = pc;
-            if(take_error(m, err, pc)) continue;
-            return fail(m, err);
-        }
+        if(!err) continue;
+    failed:
+        m->pc = pc;
+        if(take_error(m, err, pc)) continue;
+        return fail(m, err);
+    reload:;
     }
 }
+
+#undef SLOT
+#undef ADDR
+#undef OBJ
+#undef GET
+#undef PUT
+#undef INT_RESULT

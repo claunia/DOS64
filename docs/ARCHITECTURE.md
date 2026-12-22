@@ -7627,3 +7627,18 @@ while music plays, advancing it from the console's clock between them, and goes 
 empty; the keyboard's wait (`INPUT`, `LINE INPUT`, `INPUT$`) looks at the keyboard every 10 ms while music plays.
 `END` and the end of the module's code play the queue to its end before the program ends, as the host's "Press any key
 to continue" comes after the machine; `SYSTEM` and errors stop it at once.
+
+**Speed.** A four-statement loop ran about 450,000 statements a second on DOS64 in LEMU, about 15 million on the host.
+Measured with callgrind on the host, the time went to the runtime's general numbers: each `BIN` made two `rbrt_num`s,
+converted them to the operator's type and back with `rbrt_convert`, and each operand went through `rbi_addr`; a
+procedure's call allocated its frame and cells and walked every file for `FIELD`'s variables at its return. The
+machine now keeps beside each procedure's code a byte an instruction, its fast form (`interp/fast.c`), chosen once
+when the machine is made: the loop runs the forms in a switch of their own with the frame's code and cells in locals,
+and only the other instructions on the general path. The fast forms are the statement mark, jumps on an INTEGER, the
+constants, moves between numbers of the same or of the common types, an element of one dimension, a record's
+element, `LEN`, and + - * AND OR XOR and the comparisons of INTEGERs and LONGs, + - * / and the comparisons of SINGLEs
+and DOUBLEs being computed. Each gives what the general path gives in every case (the same Overflow, Division by
+zero, rounding to SINGLE, and no negative zero), which the suite and tests of the fast forms' errors show; the IR is
+unchanged, so the compiler is not concerned. A procedure without strings, records or arrays keeps its cells from one
+return for its next call, frames are kept for the next calls, and the files are looked at for `FIELD` only once a
+`FIELD` ran. The hook is still called at each mark when the host sets one; the events' check is a test of flags.

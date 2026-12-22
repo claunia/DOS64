@@ -41,9 +41,74 @@ typedef union
 
 typedef struct rbi_frame rbi_frame;
 
+/** The fast forms of instructions (fast.c): what the loop runs without the runtime's general numbers (D332). */
+enum
+{
+    RBI_F_SLOW,  ///< The general path
+    RBI_F_STMT,
+    RBI_F_NOP,  ///< NOP, and ARG, which the instruction before it reads
+    RBI_F_JMP,
+    RBI_F_JZ16,
+    RBI_F_JNZ16,
+    RBI_F_LDK2,     ///< An INTEGER constant
+    RBI_F_LDK4,     ///< A LONG constant
+    RBI_F_LDK8,     ///< A SINGLE or DOUBLE constant being computed
+    RBI_F_MOV2,     ///< INTEGER to INTEGER
+    RBI_F_MOV4,     ///< LONG to LONG
+    RBI_F_MOV8,     ///< DOUBLE to DOUBLE, SINGLE to SINGLE being computed
+    RBI_F_MOVF,     ///< SINGLE to SINGLE in memory
+    RBI_F_MOVN,     ///< Between other numeric types
+    RBI_F_I16_I32,  ///< LONG to INTEGER
+    RBI_F_I32_I16,  ///< INTEGER to LONG
+    RBI_F_D_I16,    ///< INTEGER to a SINGLE or DOUBLE being computed
+    RBI_F_D_I32,    ///< LONG to a SINGLE or DOUBLE being computed
+    RBI_F_F32_D,    ///< A SINGLE or DOUBLE being computed to a SINGLE in memory
+    RBI_F_S_F32,    ///< A SINGLE in memory to one being computed
+    RBI_F_D_F32,    ///< A SINGLE in memory to a DOUBLE
+    RBI_F_ELEM1,    ///< An element of an array of one dimension
+    RBI_F_LEN,      ///< RT LEN: a string's length
+    RBI_F_FLD,
+    RBI_F_ADD16,
+    RBI_F_SUB16,
+    RBI_F_MUL16,
+    RBI_F_AND16,
+    RBI_F_OR16,
+    RBI_F_XOR16,
+    RBI_F_EQ16,  ///< = <> < <= > >= of INTEGERs, in rbrt_op's order
+    RBI_F_NE16,
+    RBI_F_LT16,
+    RBI_F_LE16,
+    RBI_F_GT16,
+    RBI_F_GE16,
+    RBI_F_ADD32,
+    RBI_F_SUB32,
+    RBI_F_MUL32,
+    RBI_F_AND32,
+    RBI_F_OR32,
+    RBI_F_XOR32,
+    RBI_F_EQ32,
+    RBI_F_NE32,
+    RBI_F_LT32,
+    RBI_F_LE32,
+    RBI_F_GT32,
+    RBI_F_GE32,
+    RBI_F_ADDD,  ///< + - * / of SINGLEs or DOUBLEs being computed
+    RBI_F_SUBD,
+    RBI_F_MULD,
+    RBI_F_DIVD,
+    RBI_F_EQD,
+    RBI_F_NED,
+    RBI_F_LTD,
+    RBI_F_LED,
+    RBI_F_GTD,
+    RBI_F_GED,
+};
+
 struct rbi_frame
 {
     const rbir_proc *proc;
+    const uint8_t   *forms;  ///< Its code's fast forms
+    uint32_t         index;  ///< Its procedure's index in the program
     rbi_cell        *cells;
     rbi_frame       *caller;
     uint32_t         ret_pc;    ///< Where the caller goes on
@@ -85,6 +150,11 @@ typedef struct
 struct rbi_machine
 {
     const rbir_program *prog;
+    uint8_t           **forms;  ///< Each procedure's fast forms
+    size_t             *plain;  ///< Each procedure's cells' bytes when it has no strings, records or arrays, else 0
+    void              **spare_cells;   ///< A plain procedure's cells, kept from its last return for its next call
+    rbi_frame          *spare_frames;  ///< Frames kept for the next calls, through their caller
+    uint32_t            nspare_frames;
     rbi_host            host;
     rbrt_heap           heap;
     void               *heap_mem;
@@ -152,6 +222,7 @@ struct rbi_machine
 
     /* FIELD's next offset, and the variables VARPTR$ named, by their VARPTR */
     uint32_t field_offset;
+    bool     fields_used;  ///< A FIELD ran, whose variables may have to be forgotten
 
     struct rbi_ref
     {
@@ -188,6 +259,11 @@ int  rbi_runtime_parts(rbi_machine *m, const rbir_insn *in, uint32_t pc, void *d
 int  rbi_lprint(rbi_machine *m, const uint8_t *text, size_t len);
 /** A sink of PRINT USING's text on the printer. */
 void rbi_lprint_sink(void *ctx, const uint8_t *text, size_t len);
+
+/* fast.c */
+/** Each procedure's fast forms, from malloc(); NULL if out of memory. */
+uint8_t **rbi_fast_forms(const rbir_program *prog);
+void      rbi_fast_free(uint8_t **forms, uint32_t n);
 
 /* hw.c: PEEK, POKE, VARPTR, CALL ABSOLUTE and the rest of the hardware's functions */
 int  rbi_runtime_hw(rbi_machine *m, const rbir_insn *in, uint32_t pc, void *dst);
