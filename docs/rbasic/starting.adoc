@@ -35,8 +35,18 @@ RBASIC is part of DOS64 and is installed with it, in the DOS64 package; it needs
 |`\DOS64\QBASIC.COM`
 |MS-DOS's `QBASIC` command, which runs `RBASIC.EXE` with its command line.
 
+|`\DOS64\RBASIC.HLP`
+|The help on the language, which kbd:[F1] shows: the same entries as this book's reference.
+
+|`\DOS64\RBASIC.INI`
+|The options of the environment, kept from one session to the next; RBASIC writes it when they change.
+
+|`\DOS64\TANKS.BAS`
+|An example program, an artillery duel: see <<tanks>>.
+
 |`\DOS64\RBASIC\RBRT.OVL`
-|The runtime of compiled programs, which Make EXE File copies into each program it makes.
+|The runtime of compiled programs, which `RBASIC /EXE` and Make EXE File copy into each program they make. It is not a
+program to run by itself.
 |===
 
 `\DOS64` is in the path DOS64 sets, so `RBASIC` and `QBASIC` are typed from any directory.
@@ -45,11 +55,13 @@ RBASIC is part of DOS64 and is installed with it, in the DOS64 package; it needs
 
 ----
 RBASIC [/B] [/EDITOR] [/G] [/H] [/MBF] [/NOHI] [[/RUN] [drive:][path]filename]
+RBASIC /EXE [/D] [drive:][path]filename
 ----
 
 With no file, RBASIC starts with an empty program, Untitled. With a file, it loads it into the editor; `.BAS` is added
 to a name without an extension. With `/RUN` before the file, it runs the program at once, as QBasic's `/RUN` does: see
-<<running>>.
+<<running>>. With `/EXE`, it compiles the program into an executable instead, without starting the environment: see
+<<compiling>>.
 
 These switches are QBasic's, and do what they did there:
 
@@ -81,6 +93,20 @@ need them.
 |Runs the program named after it as soon as it is loaded.
 |===
 
+These two are QuickBASIC's, for compiling:
+
+[cols="1,5"]
+|===
+|Switch |What it does
+
+|`/EXE`
+|Compiles the program into an executable of the same name with `.EXE`, beside it, and ends.
+
+|`/D`
+|With `/EXE`: the executable checks for overflow and for subscripts out of range, and kbd:[Ctrl+Break] stops it
+anywhere.
+|===
+
 `RBASIC /?` shows the command line and its switches, and `HELP RBASIC` tells more.
 
 Examples:
@@ -103,11 +129,17 @@ QBASIC /RUN C:\GAMES\GORILLA.BAS
 
 Runs `GORILLA.BAS`, as on MS-DOS.
 
+----
+RBASIC /EXE /D GAME
+----
+
+Compiles `GAME.BAS` into `GAME.EXE`.
+
 === Leaving RBASIC
 
 Choose Exit in the File menu, or press kbd:[Alt], kbd:[F], kbd:[X]. When the program has changed since it was last
 saved, RBASIC asks whether to save it first. A program that ends with `SYSTEM` also leaves RBASIC when it was started
 with `/RUN`.
 
-RBASIC returns exit code 0 to DOS64, or 1 when a program run with `/RUN` could not be loaded or run, or failed with an
-error, so that a batch program can test it with `IF ERRORLEVEL 1`.
+RBASIC returns exit code 0 to DOS64, as QBasic did, however the program it ran ended. With `/EXE` it returns 0 when it
+made the executable and 1 when it could not, so that a batch program can test it with `IF ERRORLEVEL 1`.

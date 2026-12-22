@@ -66,18 +66,16 @@ screen DOS64 had comes back.
 
 === From a Batch File
 
-RBASIC's exit code tells a batch file how the program ended: 0 when it ran, 1 when it could not be loaded or run, or
-stopped with an error.
+A program run from a batch file ends with `SYSTEM`, so that the batch file goes on as soon as it is done. RBASIC's
+exit code is 0 however the program ended, as QBasic's was: a program that has to tell the batch file how it went
+writes it to a file that the batch file reads, or is compiled, since a compiled program's exit code is 1 when an error
+ends it. See <<compiling>>.
 
 ----
 @ECHO OFF
 RBASIC /RUN REPORT
-IF ERRORLEVEL 1 ECHO The report could not be made.
+TYPE REPORT.TXT
 ----
 
-`COMMAND$` gives the program what follows its name on RBASIC's command line, so that a program run with `/RUN` takes
-arguments as a compiled one does:
-
-----
-RBASIC /RUN REPORT MARCH
-----
+`COMMAND$` gives a program run in RBASIC an empty string; a program that takes arguments from its command line is
+compiled, and gets them there.

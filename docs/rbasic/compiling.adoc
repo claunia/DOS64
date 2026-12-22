@@ -17,7 +17,7 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 //
 // RBASIC's manual: compiling programs with Make EXE File: what a compiled program is, its options, what checks it
-// keeps, and how it behaves. Written from the compiler's design; to be checked against the compiler and its dialog.
+// keeps, and how it behaves. The Make EXE File dialog box's part is the IDE's, written with it.
 
 [[compiling]]
 == Compiling Programs
@@ -35,13 +35,36 @@ the interpreter uses, and the code is compiled from the same translation of the 
 a compiled program does what it did in RBASIC: it prints the same, draws the same and fails with the same errors.
 
 The executable is a program of DOS64's like any other, and stands alone: it can be copied to another computer running
-DOS64 and run there. It is as large as the runtime and the program together.
+DOS64 and run there. It is as large as the runtime and the program together. The runtime is `RBRT.OVL`, in
+`\DOS64\RBASIC`, which RBASIC copies into each executable it makes; it is not a program to run by itself, and says so
+when it is started.
 
 The program is yours, and so is the executable: the runtime and the code RBASIC writes into it are under the Apache
 License 2.0 with LLVM's exceptions, which ask nothing of a compiled program. It can be given away or sold on any
 terms, without its source and without any notice of RBASIC's.
 
-=== Making an Executable
+=== From the Prompt
+
+`RBASIC /EXE` and a program's name compile the program without starting the environment:
+
+----
+RBASIC /EXE GAME
+----
+
+RBASIC loads `GAME.BAS`, checks it as Start does before it runs a program, and writes `GAME.EXE` beside it, saying
+`GAME.EXE made.` An error found in the program is shown with its message, the line it is in, counted in its procedure,
+and the line itself, and no executable is made:
+
+----
+FOR without NEXT in line 3 of GAME.BAS
+  FOR i = 1 TO 10
+----
+
+`/D`, before the name, makes the executable check for overflow and for subscripts out of range: see the next sections.
+RBASIC's exit code is 0 when it made the executable and 1 when it could not, so that a batch file can compile programs
+and test `IF ERRORLEVEL 1`.
+
+=== Making an Executable in the Environment
 
 // Picture: rbasic-make-exe.png, the Make EXE File dialog box.
 
@@ -57,20 +80,25 @@ shows it, in the editor, and no executable is made.
 
 === Error Checking and Event Trapping
 
-A program in the interpreter checks for events and is ready for errors at every statement. A compiled program does so
-only where it needs to, which makes it faster, as QuickBASIC's did when it was told which checks to keep; RBASIC sees
-for itself what the program needs:
+A compiled program traps errors and events as the interpreter does, wherever it uses them, and is ready for them
+without being told: QuickBASIC's compiler had to be told with its switches, RBASIC sees for itself what the program
+needs.
 
-* A program with `ON ERROR` keeps the place of every statement, for `RESUME`, `RESUME NEXT` and `ERL`. Without it, the
-code has no such marks.
-* A program with `ON TIMER`, `ON KEY`, `ON PLAY` or another event's trap checks for events between its statements, as
-the interpreter does. Without one, it checks for none.
+* A program with `ON ERROR` has its handler taken at any statement that fails, and `RESUME`, `RESUME NEXT` and `ERL`
+work as in the interpreter: every statement keeps its place, at the cost of one instruction.
+* A program with `ON TIMER`, `ON KEY`, `ON PLAY` or another event's trap, or with music playing in the background,
+looks for events between its statements, as the interpreter does. A program without them does not, and is faster.
 
-The overflow of `INTEGER` and `LONG` arithmetic and subscripts out of their arrays' bounds are checked as the options
-of the Make EXE File dialog box say, as QuickBASIC's `/D` did: checked, the program gives `Overflow` and `Subscript out
-of range` as it does in the interpreter; unchecked, it is faster, but an overflow and a subscript out of range go
-unnoticed, and a program with such an error does what it was not meant to. Leave them checked until the program is
-known to be right.
+Some errors are checked only when the program is compiled with `/D`, QuickBASIC's switch for it: the overflow of
+`INTEGER` and `LONG` arithmetic, and subscripts out of their arrays' bounds. With `/D`, the program gives `Overflow` and
+`Subscript out of range` as it does in the interpreter. Without it, it is faster, but an `INTEGER` or a `LONG` that
+overflows wraps round, and a subscript out of range is not noticed: a program with such an error does what it was not
+meant to. Compile with `/D` until the program is known to be right. The other errors are errors with or without `/D`:
+conversions that overflow, divisions by zero, and every error of a statement or a function, such as `Illegal function
+call` or `File not found`.
+
+`/D` also decides when kbd:[Ctrl+Break] can stop the program: with it, at any statement; without it, only at a statement
+that prints, works on strings, reads the keyboard or uses a file, so that a loop of arithmetic alone cannot be stopped.
 
 === Running a Compiled Program
 
@@ -88,10 +116,15 @@ procedure and the procedure's name, as RBASIC would show them, and exit code 1:
 Subscript out of range in line 12 of Shoot in TANKS.BAS
 ----
 
-kbd:[Ctrl+Break] ends a compiled program.
+kbd:[Ctrl+Break] ends a compiled program, as the previous section tells. A program that RBASIC cannot run, because it
+was made by another version of RBASIC or the file is damaged, says so and ends with exit code 1.
 
 === What Differs from the Interpreter
 
-A compiled program has no debugger and no Immediate window, and `STOP` ends it as `END` does. Otherwise it behaves as
-in RBASIC, but for its speed: a program that waits for nothing runs faster compiled, so one that times itself by
-counting loops rather than by `TIMER` runs too fast, as such programs did on faster PCs.
+A compiled program has no debugger and no Immediate window, and `STOP` ends it as `END` does. `COMMAND$` gives it its
+command line, where a program run in RBASIC gets an empty string. Otherwise it behaves as in RBASIC, but for its speed.
+
+A program that computes runs many times faster compiled: a loop of `LONG` and `DOUBLE` arithmetic and `MOD`, run two
+million times, took about seventy times less time compiled than in the interpreter, and nine times less compiled with
+`/D`. A program that waits, for keys, for `TIMER` or for its music, runs as it did; one that times itself by counting
+loops rather than by `TIMER` runs too fast, as such programs did on faster PCs.
