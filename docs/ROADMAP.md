@@ -1602,10 +1602,12 @@ from the MS-DOS 6.22 reference media; QBasic's code is never used.
       editor inserts) shown on DOS64's text screen, and in the IDE's output screen; its keyboard, clock and beep
       callbacks on DOS64's keyboard (with `Ctrl+Break`), clock and speaker; the code page's fonts given to it for the
       graphics modes; `SLEEP` woken by trapped events as well as keys
-- [ ] Files: `OPEN` in every mode (`INPUT`, `OUTPUT`, `APPEND`, `RANDOM` with `FIELD`, `GET` and `PUT`, `BINARY`),
+- [x] Files: `OPEN` in every mode (`INPUT`, `OUTPUT`, `APPEND`, `RANDOM` with `FIELD`, `GET` and `PUT`, `BINARY`),
       `LOCK` and `UNLOCK`, `SEEK`, `EOF`, `LOF`, `LOC`, `FREEFILE`, `WRITE #`, `KILL`, `NAME`, `FILES`, `MKDIR`,
       `CHDIR`, `RMDIR`, `SHELL`, `ENVIRON`, `COMMAND$`, and the devices `CONS:`, `SCRN:`, `KYBD:`, `LPT1:` and
-      `COM1:` with its options; long file names where DOS64 takes them; unit tested where no device is needed
+      `COM1:` with its options; long file names where DOS64 takes them; unit tested where no device is needed (D325)
+- [ ] Files and devices on DOS64: `io/files.h`'s callbacks with `libdos64` (files, directories, `FILES`, `SHELL`),
+      `SCRN:` and `KYBD:` on the screen part, `CONS:`, and the printer and serial ports through their drivers
 - [x] Time: `DATE$`, `TIME$` as functions and statements, `TIMER`, `SLEEP`; over the console's clock and keyboard
       callbacks, unit tested against QBasic 1.1 (D324)
 
@@ -1617,8 +1619,9 @@ from the MS-DOS 6.22 reference media; QBasic's code is never used.
       the screen pages, pixel for pixel as QBasic 1.1 draws them; unit tested on surfaces in memory (D322)
 - [ ] Graphics modes shown on DOS64's graphics surfaces (D021): the visible page and its palette, `SCREEN` 10's
       blinking, and text written in the graphics modes
-- [ ] Sound: `BEEP`, `SOUND` and `PLAY`'s music language, in the foreground and the background, through the kernel's
-      beeps and the mixer (D163, D167)
+- [x] Sound: `BEEP`, `SOUND` and `PLAY`'s music language, in the foreground and the background, with `PLAY(n)` and
+      `ON PLAY`'s count, as a stream of tones and silences on QBasic's music clock; unit tested (D325)
+- [ ] Sound through the kernel's beeps and the mixer (D163, D167): the sound part's output and its clock on DOS64
 - [ ] Hardware: `PEEK`, `POKE`, `DEF SEG`, `VARPTR`, `VARSEG`, `SADD`, `BLOAD` and `BSAVE` on a model of the
       memory DOS programs know (the BIOS data area, the text and graphics memory at A000h and B800h, the program's
       own variables), `INP`, `OUT` and `WAIT` on the ports QBasic programs use (the palette, the PC speaker, the

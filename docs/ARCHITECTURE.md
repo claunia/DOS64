@@ -7039,3 +7039,56 @@ and goes to the next line when the cursor is past it. INPUT asks again with a bl
 the fields do not fit the variables. Statements of the parts still to come (files, the screen, graphics, sound, events
 and errors) are checked and lowered to `RT UNSUPPORTED`, which stops the program with Advanced feature unavailable
 until their parts add their runtime functions.
+
+### D325: RBASIC's files, devices and sound: the system behind callbacks, QBasic's answers measured
+
+2026-12-22. RBASIC's files and devices (`apps/rbasic/io/`, `io.h`) and its sound (`apps/rbasic/sound/`, `sound.h`)
+are parts of the runtime (D319) that never call the system. Every access to files, directories, the screen, the
+keyboard, the printer and the serial ports goes through a table of callbacks, `io/files.h`'s `rbio_host`, which the
+program's entry fills with `libdos64`'s calls and the unit tests with a drive C: on a temporary directory and devices
+kept in strings. Each callback answers with one of QBasic's error numbers, so the system's own errors become QBasic's
+where they happen. Sound goes to an `rbs_output` (start a tone by the timer's divisor, stop it, wait for the clock),
+which DOS64's beeper and mixer (D163, D167) implement. What QBasic 1.1 does was measured on it, by programs that ran
+each case under `ON ERROR` and wrote what they got to files read back afterwards, with QBasic's writes to the timer
+traced and its speaker heard from QEMU; the unit tests hold the answers.
+
+- **Files.** The runtime keeps the table of file numbers, each file's position, a cache of 512 bytes, and RANDOM's
+  record buffer, which `FIELD` maps variables on (they become empty strings at `CLOSE`, and leave the buffer when
+  assigned). `OPEN` checks the number, the name (empty is Bad file name or number, a wildcard Bad file name) and whether
+  the file is open already: a file may be opened again unless either opening is `OUTPUT` or `APPEND`. `BINARY` and
+  `RANDOM` without `ACCESS` open a read-only file to read it. Names longer than 8.3 go to the system as they are, which
+  DOS64 takes (QBasic refused them).
+- **Positions.** `LOC` counts blocks of 128 bytes in sequential files (those read, from 1, or those written), records
+  in `RANDOM` ones and bytes in `BINARY` ones; `SEEK` is the next of them. `GET` past the end reads zeros and makes
+  `EOF` true; in `BINARY` the position moves by what was read, and an empty string reads nothing without moving.
+  `PUT` of a variable writes its bytes alone, a variable-length string after its length in two bytes in a record.
+  Reading from a file open for `OUTPUT` or `APPEND` is Input past end of file, as in QBasic.
+- **Text.** `INPUT #` reads a number up to a blank, a comma or a carriage return as `VAL` reads it, and a string quoted
+  (to the next quote, line ends included) or up to a comma or a carriage return, its blanks around taken off; line feeds
+  and NULs inside items are dropped, ^Z ends a text file. `LINE INPUT #` ends at a carriage return that does not follow
+  a line feed. `PRINT #` and `WRITE #` write as QBasic did, byte for byte: zones of 14, `TAB` beyond the width taken
+  modulo it, items moved to a new line when `WIDTH #` would cut them, `WRITE`'s numbers without their blank and its
+  strings in quotes as they are. `PRINT #`, `WRITE #` and `INPUT #` on a `RANDOM` file work in its record buffer.
+- **Devices.** `SCRN:` and `LPTn:` take `OUTPUT` and `RANDOM`, `CONS:` `OUTPUT`, `KYBD:` `INPUT`, `COMn:` all but
+  `BINARY`, as QBasic allows; `LOF`, `LOC` and `EOF` give its errors on them, and a serial port's `LOC` and `LOF` are
+  what waits in its buffer and the room left. `COM1:` and `COM2:`'s options are checked as QBasic checks them (speeds
+  75 to 19200, 8 data bits only without parity, no 1.5 stop bits, `ASC` not with `BIN`, numbers up to 65535).
+- **Environment.** The program's environment is the runtime's: `ENVIRON` takes `NAME=value` or `NAME value`, names keep
+  their case, a variable set again moves to the end and one with no value goes. QBasic's own environment filled up at
+  once (Out of memory); DOS64's does not. `COMMAND$` gives the command line in capitals, as QuickBASIC's did: QBasic
+  1.1 had none (Advanced feature unavailable), but compiled programs need it.
+- **Sound.** QBasic programs the timer to interrupt 32 times as often while music plays, and so does RBASIC's model: a
+  clock of 1193182 / 2048 ticks a second, which the runtime advances. QBasic turns durations into those ticks as if the
+  clock ran at 600 a second, which is why its music is 3% slower than written: a whole note at `T120` is 1200 ticks and
+  sounded 2.06 seconds from QEMU's speaker, and `SOUND`'s ticks of `TIMER` are 600 / 18.2 of them each. A note is
+  144000 / (tempo × length) ticks, its dots added on that, `MN` sounding 7/8 of it and `MS` 3/4. The 84 notes' divisors
+  are the table QBasic writes to the timer (octave 2's A is 440 Hz); a `SOUND`'s is 1193180 / frequency. The queue
+  holds 38 tones and silences besides the one that sounds (19 notes in `MN`, whose ending silences take room);
+  `PLAY(n)` counts the notes and pauses that wait, and `ON PLAY(n)` comes as that count falls from n to n - 1. In the
+  foreground `PLAY` returns once its last note or pause is the next to sound, and `SOUND` once no more than itself
+  waits. QBasic's own rounding was not found in full: it played some notes a tick shorter than this formula, and notes
+  under about 20 milliseconds up to a fifth shorter (`T255 L64` is 7 ticks, not 8), which RBASIC does not copy.
+
+The parts are tested on the host: files on the temporary drive and the devices' strings, and the sound on the stream of
+tones and silences its output records against a clock the tests advance. DOS64's callbacks, which use `libdos64`, and
+its sound output come with the program's entry.
