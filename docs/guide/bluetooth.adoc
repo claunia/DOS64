@@ -1,0 +1,137 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The User's Guide's chapter on Bluetooth: the controllers DOS64 takes, BLUETOOTH's list of them, finding the devices
+// around with BLUETOOTH SCAN, and turning a controller off and on.
+
+[[bluetooth]]
+== Using Bluetooth
+
+indexterm:[Bluetooth]
+Bluetooth connects a computer by radio to devices close to it: keyboards, mice, gamepads, headphones, phones. A
+computer reaches them through a Bluetooth controller, built into most laptops, or plugged into a USB port as a small
+dongle. This chapter tells how to see your controller, find the devices around it, and turn it off and on.
+
+Bluetooth comes in two kinds, which most controllers and many devices speak both of: classic Bluetooth, which DOS64
+calls BR/EDR, as the Bluetooth specification does, and Bluetooth Low Energy, LE for short, which small devices that run
+on a battery for months use.
+
+[[bluetooth-controller]]
+=== Seeing Your Bluetooth Controller
+
+indexterm:[BLUETOOTH]
+indexterm:[Bluetooth,controller]
+DOS64 takes the Bluetooth controllers that are USB devices of Bluetooth's own class, as most USB dongles are, and as
+the controllers built into laptops are inside them. You need no driver: DOS64 finds the controller as it starts, or as
+you plug the dongle in, and turns it on.
+
+To see the controllers DOS64 found, type at the command prompt:
+
+----
+BLUETOOTH
+----
+
+BLUETOOTH lists each controller with the name DOS64 gives it, hci0 for the first, its address, the version of
+Bluetooth it has, the kinds it speaks, whether it is on, and who made it:
+
+----
+    Name  Address            Version  Kinds       State     Made by
+ 1  hci0  00:11:22:33:44:55  4.0      BR/EDR, LE  On        CSR, USB 0A12:0001
+----
+
+When no controller is found, BLUETOOTH says "`No Bluetooth controller`".
+
+[[bluetooth-scan]]
+=== Finding the Devices Around You
+
+indexterm:[BLUETOOTH,SCAN]
+BLUETOOTH SCAN finds the Bluetooth devices around the computer and lists them. A device is found only when it lets
+itself be: a phone while its Bluetooth settings are open, a keyboard, a mouse, a gamepad or a pair of headphones in
+pairing mode, as its manual tells. Most Low Energy devices can always be found.
+
+To find the devices around you:
+
+. Put the device you look for in pairing mode.
+. At the command prompt, type:
++
+----
+BLUETOOTH SCAN
+----
++
+BLUETOOTH shows a dot each second while it looks: first for classic Bluetooth's devices, for 10 seconds, then for Low
+Energy's, for 10 seconds more, then it asks the classic devices that did not tell their names for them, which takes a
+few seconds for each. Then it lists them, the strongest signal first:
++
+----
+Address            Type        Kind      Signal   Name
+00:11:22:33:44:66  BR/EDR      Phone     -52 dBm  Example Phone
+00:11:22:33:44:77  BR/EDR, LE  Headset   -60 dBm  Example Headphones
+00:11:22:33:44:88  LE random   Keyboard  -71 dBm  Example Keyboard
+00:11:22:33:44:99  LE random   -         -84 dBm  -
+
+4 Bluetooth devices found
+----
+
+Each line shows:
+
+Address::
+The device's address, which tells it apart from every other.
+
+Type::
+How it was heard: BR/EDR for classic Bluetooth, LE for Low Energy, and both for a device that speaks both. LE random is
+a Low Energy device that gives a random address, as many do to keep from being followed: it changes every few minutes,
+and the same device may then be listed twice.
+
+Kind::
+What the device says it is: Computer, Phone, Headset (headphones and earbuds too), Speaker, Keyboard, Mouse, Combo (a
+keyboard with a touchpad), Gamepad, Tablet, Remote, Display, Watch, Printer and others; - when it does not say.
+
+Signal::
+How strong the device was heard, in dBm: about -30 dBm beside the computer, -70 dBm in the next room, and -90 dBm
+about as far as Bluetooth reaches.
+
+Name::
+The device's name, - when it gave none. Many Low Energy devices give no name until they are connected.
+
+To look longer, which finds devices that answer slowly, give the seconds BLUETOOTH SCAN looks for each kind, up to 60:
+
+----
+BLUETOOTH SCAN 30
+----
+
+On a computer with two controllers, /C:2 chooses the second, for BLUETOOTH SCAN, ON and OFF.
+
+[[bluetooth-off]]
+=== Turning Bluetooth Off and On
+
+indexterm:[BLUETOOTH,OFF]
+indexterm:[BLUETOOTH,ON]
+To turn the controller off, so that it stops what it was doing, finds nothing and cannot be found, type:
+
+----
+BLUETOOTH OFF
+----
+
+To turn it on again, type:
+
+----
+BLUETOOTH ON
+----
+
+The controller then starts as it did when DOS64 started, and forgets the devices it heard. A controller that is off is
+on again after DOS64 restarts, and after it is unplugged and plugged in again.

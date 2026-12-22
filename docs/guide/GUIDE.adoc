@@ -62,6 +62,8 @@ include::network.adoc[]
 
 include::wireless.adoc[]
 
+include::bluetooth.adoc[]
+
 include::protecting.adoc[]
 
 include::memory.adoc[]

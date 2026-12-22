@@ -1,0 +1,63 @@
+.topic BLUETOOTH
+.title BLUETOOTH
+Shows the Bluetooth controllers, turns them on and off, and finds the
+devices around them.
+
+BLUETOOTH [ON | OFF] [/C:n]
+BLUETOOTH SCAN [seconds] [/C:n]
+
+  ON       Turns the controller on.
+  OFF      Turns the controller off: it finds nothing, and nothing
+           finds it.
+  SCAN     Finds the devices around the controller and lists them.
+  seconds  How long SCAN looks for each kind of device: 10 unless told,
+           60 at most.
+  /C:n     The controller, from 1, as BLUETOOTH alone lists them; the
+           first unless told.
+.page Notes
+DOS64 takes the Bluetooth controllers that are USB devices of Bluetooth's
+own class: most USB Bluetooth dongles, and the controllers built into
+laptops, which are USB devices inside them. They are numbered from 1 in
+the order DOS64 found them, and each is on as DOS64 starts.
+
+BLUETOOTH alone lists the controllers: the name DOS64 gives each one,
+hci0 for the first, its address, the version of Bluetooth it has, which
+kinds of Bluetooth it speaks, classic Bluetooth (BR/EDR) and Bluetooth
+Low Energy (LE), whether it is on, and who made it.
+
+BLUETOOTH SCAN finds the devices around the controller: first those of
+classic Bluetooth that can be discovered, such as a phone whose
+Bluetooth settings are open, or a keyboard or a pair of headphones in
+pairing mode; then the Low Energy devices, which most say they are
+there every second or so. It then asks for the names of the classic
+devices that did not give theirs, which takes a few seconds more for
+each. A dot is shown each second while it looks. Then it lists every
+device it heard: its address, whether it spoke classic Bluetooth, Low
+Energy or both, what kind of device it says it is, how strong its
+signal was, from about -100 dBm far away to about -30 dBm beside the
+computer, and its name. Many Low Energy devices give a random address,
+which they change every few minutes: they are listed as "LE random".
+
+BLUETOOTH OFF turns the controller off: it stops what it was doing,
+finds nothing and cannot be found. BLUETOOTH ON turns it on again, as it
+was when DOS64 started, and forgets the devices it heard.
+
+Exit codes:
+  0  Done.
+  1  A switch was wrong, or there is no such controller.
+  2  The controller did not answer, is off, or was unplugged.
+
+Related: <JOYSTICK>, <MIXER>
+.page Examples
+  BLUETOOTH
+    Lists the Bluetooth controllers.
+
+  BLUETOOTH SCAN
+    Finds the devices around the first controller and lists them.
+
+  BLUETOOTH SCAN 20 /C:2
+    Looks 20 seconds for each kind of device, with the second
+    controller.
+
+  BLUETOOTH OFF
+    Turns the first controller off.
