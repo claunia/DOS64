@@ -230,6 +230,11 @@ typedef struct
     int                mode;           ///< MODE_*.
     iwx_chandef        chan;           ///< The PHY context's channel: of 0 MHz before the first.
     char               country[2];     ///< The country the 802.11 layer told, as MCC_UPDATE took it.
+    uint16_t           mcc;            ///< The regulatory domain MCC_UPDATE's last answer named.
+    uint32_t           mcc_status;     ///< And its status.
+    uint16_t           chub_mcc;       ///< The domain the firmware found by itself, MCC_CHUB_UPDATE's (D342).
+    uint8_t            chub_source;    ///< Its source.
+    bool               chub_pending;   ///< It is to be asked for with MCC_UPDATE.
     unsigned           country_tries;  ///< MCC_UPDATEs sent for it.
 
     // The access points heard, for the one the layer joins: iwx keeps them in net80211's nodes.
@@ -1943,6 +1948,27 @@ static void notification(iwx_softc *sc, struct iwx_rx_packet *pkt, uint32_t code
 
             break;
         }
+        case IWX_MCC_CHUB_UPDATE_CMD:
+        {
+            // The firmware found a country, as from the access points' Country elements: asked for with MCC_UPDATE
+            // of that source once the device is free and not on a network (D342).
+            struct iwx_mcc_chub_notif n;
+
+            if(length < sizeof(n)) break;
+
+            memcpy(&n, pkt->data, sizeof(n));
+            trace(sc, "the firmware finds the regulatory domain %c%c, source %u%s", n.mcc >> 8, n.mcc & 0xFF,
+                  n.source_id, n.mcc == sc->mcc ? ", the one it has" : ": asked for at the next channel");
+
+            if(n.mcc != sc->mcc)
+            {
+                sc->chub_mcc     = n.mcc;
+                sc->chub_source  = n.source_id;
+                sc->chub_pending = true;
+            }
+
+            break;
+        }
         case IWX_WIDE_ID(IWX_DATA_PATH_GROUP, IWX_TLC_MNG_UPDATE_NOTIF):
         {
             struct iwx_tlc_update_notif n;
@@ -1995,7 +2021,6 @@ static void notification(iwx_softc *sc, struct iwx_rx_packet *pkt, uint32_t code
         case IWX_MFUART_LOAD_NOTIFICATION:
         case IWX_STATISTICS_NOTIFICATION:
         case IWX_DTS_MEASUREMENT_NOTIFICATION:
-        case IWX_MCC_CHUB_UPDATE_CMD:
         case IWX_DEBUG_LOG_MSG:
         case IWX_WIDE_ID(IWX_DATA_PATH_GROUP, IWX_RX_NO_DATA_NOTIF):
         case IWX_WIDE_ID(IWX_DATA_PATH_GROUP, 0xF8):
@@ -2361,7 +2386,7 @@ static void setup_he(iwx_softc *sc)
  * MCC_UPDATE, iwx_send_update_mcc_cmd(): "ZZ", the NVM's own domain, as iwx sends it while the device starts, or the
  * 802.11 layer's country; the channels the firmware allows then, its answer's status, country and source logged.
  */
-static bool update_mcc(iwx_softc *sc, const char alpha2[2])
+static bool update_mcc(iwx_softc *sc, const char alpha2[2], int source)
 {
     iwx_command c;
     bool        zz      = alpha2[0] == 'Z' && alpha2[1] == 'Z';
@@ -2377,8 +2402,9 @@ static bool update_mcc(iwx_softc *sc, const char alpha2[2])
 
     // "ZZ" as iwx: the current domain asked for. A country as the host's MCC API gives it, which OpenBSD does not do.
     iwx_build_mcc(&c, alpha2,
-                  zz ? (current ? IWX_MCC_SOURCE_GET_CURRENT : IWX_MCC_SOURCE_OLD_FW)
-                     : (current ? IWX_MCC_SOURCE_MCC_API : IWX_MCC_SOURCE_OLD_FW));
+                  source >= 0 ? (uint8_t)source
+                  : zz        ? (current ? IWX_MCC_SOURCE_GET_CURRENT : IWX_MCC_SOURCE_OLD_FW)
+                              : (current ? IWX_MCC_SOURCE_MCC_API : IWX_MCC_SOURCE_OLD_FW));
 
     if(send(sc, &c) < 0)
     {
@@ -2417,6 +2443,9 @@ static bool update_mcc(iwx_softc *sc, const char alpha2[2])
     if(!zz && ((mcc >> 8) != (uint8_t)alpha2[0] || (mcc & 0xFF) != (uint8_t)alpha2[1]))
         say(sc, "the firmware keeps the regulatory domain %c%c rather than \"%c%c\"", mcc >> 8, mcc & 0xFF, alpha2[0],
             alpha2[1]);
+
+    sc->mcc        = mcc;
+    sc->mcc_status = head.status;
 
     if(n > 0)
     {
@@ -2524,7 +2553,7 @@ static bool init_hw(iwx_softc *sc)
         // A listener has no power saving to set: iwx_set_pslevel() does nothing in monitor mode.
         if(sc->nvm.lar)
         {
-            if(!update_mcc(sc, "ZZ")) break;
+            if(!update_mcc(sc, "ZZ", -1)) break;
 
             log_channels(sc, "the regulatory domain");
         }
@@ -2541,6 +2570,9 @@ static bool init_hw(iwx_softc *sc)
     nic_unlock(sc);
     return ok;
 }
+
+static bool update_mcc(iwx_softc *sc, const char alpha2[2], int source);
+static void wifi_channels(iwx_softc *sc);
 
 /// The 802.11 layer's device: a listener, as iwx_auth() and iwx_run() set up in monitor mode, for scanning; a station
 /// of the network joined, as they set up in station mode.
@@ -3500,6 +3532,28 @@ static int stop_station(iwx_softc *sc)
     return 0;
 }
 
+/**
+ * The domain the firmware found by itself asked for with MCC_UPDATE of its source, as Linux's iwlwifi does with the
+ * MCC_CHUB_UPDATE notification, and the channels it allows given to the layer (D342).
+ */
+static void chub_update(iwx_softc *sc)
+{
+    char alpha2[2] = {(char)(sc->chub_mcc >> 8), (char)(sc->chub_mcc & 0xFF)};
+
+    sc->chub_pending = false;
+
+    if(!nic_lock(sc)) return;
+
+    bool ok = update_mcc(sc, alpha2, sc->chub_source);
+
+    nic_unlock(sc);
+
+    if(!ok) return;
+
+    log_channels(sc, "the regulatory domain the firmware found");
+    wifi_channels(sc);
+}
+
 static int wifi_set_channel(void *context, const dos64_wifi_channel *channel)
 {
     iwx_softc  *sc = context;
@@ -3514,6 +3568,8 @@ static int wifi_set_channel(void *context, const dos64_wifi_channel *channel)
     if(sc->ops_busy) return -DOS64_E_NOT_READY;
 
     sc->ops_busy = true;
+
+    if(sc->chub_pending && sc->mode != MODE_STATION) chub_update(sc);
 
     if(sc->mode == MODE_NONE)
     {
@@ -4156,7 +4212,7 @@ static int wifi_set_country(void *context, const char country[2])
     {
         sc->country_tries++;
 
-        if(!update_mcc(sc, alpha2)) r = -DOS64_E_GENERAL_FAILURE;
+        if(!update_mcc(sc, alpha2, -1)) r = -DOS64_E_GENERAL_FAILURE;
 
         nic_unlock(sc);
     }
