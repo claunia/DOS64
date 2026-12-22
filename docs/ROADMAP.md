@@ -2426,6 +2426,11 @@ Wanted someday, not scheduled in any milestone.
       (D087), and the VDM keeps its own frontend. Their headers and libraries go in the SDK's sysroot, with CMake
       package files so that `find_package(SDL2)` and `find_package(SDL3)` work, a sample program for each, and the
       SDK's documentation
+- [ ] Hard disk noises in DOS64 itself, as the VDM plays them: the spin-up, spinning and seek sounds of a hard disk
+      (and of a floppy drive, for a floppy disk) played on the sound card while DOS64 reads and writes a disk, so that
+      a transfer such as COPY's or XCOPY's sounds like it would on a PC of the time; the seeks following the requests
+      as they jump across the disk, off by default, with a setting and its volume in CONFIGURE and HELP; the samples
+      DOSBox Staging plays (its `disk-noises` resources), once their license is checked, or recorded anew
 
 ## SDK libraries
 
