@@ -70,12 +70,14 @@
 #define SD_BDPL   0x18
 #define SD_BDPU   0x1C
 
-#define GCTL_CRST   0x01
-#define SD_CTL_SRST 0x01
-#define SD_CTL_RUN  0x02
-#define SD_CTL_IOCE 0x04
-#define SD_STS_BCIS 0x04
-#define INTCTL_GIE  0x80000000u
+#define GCTL_CRST    0x01
+#define SD_CTL_SRST  0x01
+#define SD_CTL_RUN   0x02
+#define SD_CTL_IOCE  0x04
+#define SD_STS_BCIS  0x04
+#define SD_STS_FIFOE 0x08
+#define SD_STS_DESE  0x10
+#define INTCTL_GIE   0x80000000u
 
 #define RIRB_UNSOLICITED (1ull << 36)
 
@@ -103,6 +105,9 @@ typedef struct
     uint64_t *bdl;
     unsigned  next;  ///< The next period to fill, or to hand over: the one the engine is not on.
     bool      running;
+    unsigned  interrupts;  ///< Since it started, for the log.
+    unsigned  periods;     ///< Filled or handed over since it started.
+    uint8_t   errors;      ///< The FIFO and descriptor errors of its status, since it started.
 } stream;
 
 typedef struct
@@ -195,9 +200,14 @@ static void serve(hda *c, stream *st, uint32_t status)
 {
     if(!(status & (1u << st->index))) return;
 
-    w8(c, sd(st, SD_STS), r8(c, sd(st, SD_STS)));
+    uint8_t sts = r8(c, sd(st, SD_STS));
+
+    w8(c, sd(st, SD_STS), sts);
 
     if(!st->running) return;
+
+    st->interrupts++;
+    st->errors |= sts & (SD_STS_FIFOE | SD_STS_DESE);
 
     uint32_t current = r32(c, sd(st, SD_LPIB)) / PERIOD_BYTES;
 
@@ -205,6 +215,7 @@ static void serve(hda *c, stream *st, uint32_t status)
     {
         period_done(c, st, st->next);
         st->next = (st->next + 1) % PERIODS;
+        st->periods++;
     }
 }
 
@@ -222,8 +233,9 @@ static void interrupt(void *context)
 
 static void run(hda *c, stream *st)
 {
-    st->next    = 0;
-    st->running = true;
+    st->next       = 0;
+    st->running    = true;
+    st->interrupts = st->periods = st->errors = 0;
     w32(c, INTCTL, r32(c, INTCTL) | INTCTL_GIE | 1u << st->index);
     w32(c, sd(st, SD_CTL), r32(c, sd(st, SD_CTL)) | SD_CTL_RUN | SD_CTL_IOCE);
 }
@@ -235,6 +247,11 @@ static void halt(hda *c, stream *st)
 
     for(unsigned n = 0; n < WAIT_READS && (r32(c, sd(st, SD_CTL)) & SD_CTL_RUN); n++) {}
     w32(c, INTCTL, r32(c, INTCTL) & ~(1u << st->index));
+
+    // What tells, on a controller never tried, whether it ran: the interrupts, the periods, and its errors.
+    dos64k_log("hda: stream %u stopped after %u interrupts, %u periods, at byte %u%s%s", st->index, st->interrupts,
+               st->periods, r32(c, sd(st, SD_LPIB)), st->errors & SD_STS_FIFOE ? ", FIFO error" : "",
+               st->errors & SD_STS_DESE ? ", descriptor error" : "");
 }
 
 static bool start(dos64_audio_device *device)
