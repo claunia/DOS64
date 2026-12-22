@@ -1610,7 +1610,7 @@ void ide_make_exe(ide *e)
     for(const char *p = e->path; *p; p++)
         if(*p == '\\' || *p == '/' || *p == ':') base = p + 1;
 
-    rbx_options o = {.checks = c[checks].checked};
+    rbx_options o = {.checks = c[checks].checked, .mbf = e->mbf};
     rbx_result  r = rbx_make_exe_file(ir, e->doc.prog, base, &o, runtime, name);
 
     rbir_program_free(ir);
