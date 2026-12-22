@@ -7380,3 +7380,52 @@ folder of its own; more examples would get `\DOS64\RBASIC\`.
 Its unit test, `tests/unit/rbasic/examples_tanks.cpp`, loads and checks it with the checker and plays a turn against
 the computer in the interpreter on the host, with keys typed as the game waits for them; the LEMU scenario
 `tests/lemu/m26-tanks` plays a round on DOS64.
+
+### D333: RBASIC's language reference: one source for its help and its manual, and a help engine the IDE draws
+
+2026-12-22. RBASIC's help on the language and the reference half of its manual are one source, `apps/rbasic/ref/`:
+text files, one topic after another, in a format of our own (`ref/FORMAT.md`), each topic a keyword's (its names,
+title, kind, group, summary, syntax, arguments, description, result, errors by number, examples with the input they
+read and the screen they leave, and links to the topics near it) or a page (the contents, Using Help, the keys, the
+error messages, the scan codes, the characters, the language's pages, and how RBASIC differs from QBasic 1.1). Every
+word is ours, written from what RBASIC does and what QBasic 1.1 was measured to do; QBasic's help is not copied, and
+was looked at only for how it is organised and how it is navigated.
+
+**One generator, three outputs.** `tools/rbasic/mkrbhelp.py` reads the topics, checks them, and writes:
+
+- `RBASIC.HLP`, staged in `\DOS64` beside `RBASIC.EXE` when DOS64 is built: a header, a table of topics (title, body,
+  flags), a table of every name a topic is found by, sorted for a binary search, and the bodies, in code page 437.
+  A body is lines of a few kinds (a paragraph, a heading, an item, an argument or an error with its term, a line
+  shown as it is, an index letter, an empty row) with links inline, so that the help lays it out for any width rather
+  than storing it laid out; the contents come first and the pages before the keywords, the order Ctrl+F1 follows. The
+  index and Keywords by Programming Task are made from the topics' titles and groups.
+- The manual's Language Reference chapter (D334), `docs/rbasic/reference.adoc` and
+  `docs/rbasic/reference/keywords.adoc`: an entry for each keyword topic in the form STYLE.adoc gives (Synopsis,
+  Description, Returns, Errors, See Also, Example with what it produces, Systems), in alphabetical order. They are
+  generated into the source tree, where the manual's sources are, and kept there; a unit test fails when they are not
+  what the topics make. The help's pages are the help's: a page names the manual's chapter that tells the same
+  (`language`, `messages`, `differences`), where the manual's links to it go, or none (the keys, the scan codes, the
+  characters), and is then plain words in the manual; the generator fails when the chapter's anchor does not exist.
+- For the unit tests, each example as a program, the lines it is typed and the screen it must show.
+
+**What the build checks.** Every reserved word of the front end's keyword table (D320) is a name of some topic, every
+link and "see also" names a topic, every error is one of `common/errors.h`'s numbers (the messages come from
+`common/errors.c`, and the error list has each of them), and what the help shows as it is fits in 76 columns. Every
+example is loaded, checked and run in the interpreter on the host, and must end without an error and with the screen
+its topic shows: the help and the manual cannot show a program that does not work in RBASIC. An example of a
+statement not yet joined to the interpreter is marked with the error it stops with, and the test fails once it runs,
+so the mark goes.
+
+**The help engine**, `apps/rbasic/help/` (`help.h`, prefix `rbh_`), is plain C without DOS64's calls, tested on the
+host: it opens the file's bytes, finds a topic by name in any case, finds the topic of the word under the cursor (with
+a `$` before it or a type suffix after it, two words that are one name together, `?` as PRINT, a name starting with FN
+as DEF FN's), lays a topic out for a window's width with its links, and keeps the places Back goes to. The IDE draws
+what it lays out. As QBasic 1.1 was measured to show its help: the window's frame titled "HELP: " and the topic's title,
+a bar of `◄Contents►  ◄Index►  ◄Back►` on the topic's first row and a rule across its second, both scrolled with the
+text, the text from the window's first column at 78 columns in 80, and links between ◄ and ► (11h and 10h), the markers
+bright green and the link's text bright white. Shift+F1 shows Using Help, as QBasic 1.1 does, not the contents; Tab and
+Shift+Tab go from link to link, a letter to the next link that starts with it, Enter or F1 follows a link, Alt+F1 goes
+back through twenty places, Ctrl+F1 and Shift+Ctrl+F1 to the next and the previous topic. QBasic's index lists its
+keywords as plain words that F1 looks up; RBASIC's lists them as links, under the same boxed letters, so that Tab,
+Enter and the first letter reach them as anywhere else in the help. A topic is one page, its example and its "see
+also" at its end, as QBasic 1.1's are.

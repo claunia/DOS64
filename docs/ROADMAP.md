@@ -1651,8 +1651,14 @@ from the MS-DOS 6.22 reference media; QBasic's code is never used.
       operators as RBASIC's front end knows them
 - [ ] Files: New, Open, Save, Save As and Print, programs in QBasic's text format and the files it saves, and the
       `/RUN`, `/EDITOR`, `/B`, `/G`, `/H`, `/MBF` and `/NOHI` switches
-- [ ] Help on the language, as QBasic's help: the contents, an index, a topic for each keyword with its syntax, its
-      details and an example, hyperlinks, `Shift+F1` and `F1` on a keyword; written for RBASIC, not copied
+- [x] The language reference, one source for the help and the manual (D333): a topic for each keyword with its
+      syntax, its details, its errors and an example run by the unit tests, the contents, an index, the keywords by
+      task, the keys, the error messages, the scan codes and the characters, and how RBASIC differs from QBasic 1.1;
+      written for RBASIC, not copied; `RBASIC.HLP` beside `RBASIC.EXE`, the manual's Language Reference chapter, and
+      `help/help.h`, which finds a topic by name or by the word under the cursor, lays it out with its links and keeps
+      the way back
+- [ ] Help on the language in the IDE, as QBasic's help window: `help/help.h`'s topics drawn in the help window with
+      their links, `F1` on a keyword and on a link, `Shift+F1`, `Alt+F1`, `Ctrl+F1`, Tab and the Help menu
 
 ### Debugger
 
