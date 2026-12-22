@@ -35,7 +35,14 @@ int usb_control_timeout(usb_device *d, uint8_t request_type, uint8_t request, ui
 {
     usb_setup setup = {request_type, request, value, index, length};
 
-    return d->gone ? -1 : d->host->ops->control(d, &setup, data, timeout);
+    if(d->gone) return -1;
+
+    int moved = d->host->ops->control(d, &setup, data, timeout);
+
+    // A failed or timed-out request of a device behind a transaction translator: its buffer is freed for the next.
+    if(moved < 0 && d->tt_hub) usb_hub_clear_tt(d);
+
+    return moved;
 }
 
 int usb_control(usb_device *d, uint8_t request_type, uint8_t request, uint16_t value, uint16_t index, void *data,

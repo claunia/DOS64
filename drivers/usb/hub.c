@@ -35,6 +35,7 @@
 #define HUB_GET_STATUS    0
 #define HUB_CLEAR_FEATURE 1
 #define HUB_SET_FEATURE   3
+#define HUB_CLEAR_TT      8
 #define HUB_SET_DEPTH     12
 #define PORT_RESET        4
 #define PORT_POWER        8
@@ -51,6 +52,8 @@
 #define TYPE_PORT_OUT (USB_TYPE_CLASS | USB_TYPE_OTHER)
 #define TYPE_HUB_IN   (USB_TYPE_IN | USB_TYPE_CLASS)
 #define TYPE_HUB_OUT  USB_TYPE_CLASS
+
+#define HUB_CLEAR_TT_TIMEOUT 250  ///< Milliseconds a hub has to clear a transaction translator's buffer.
 
 #define HUB_WORK_ROUNDS 8  ///< Rounds of one hub_work call while changes keep coming: the next report brings the rest.
 
@@ -307,4 +310,20 @@ bool usb_hub_probe(usb_device *d, const usb_interface *interface)
     if(usb_configure_endpoint(d, &endpoint)) usb_listen(d, h->endpoint, (uint16_t)((d->hub_ports + 8) / 8), changed, h);
 
     return true;
+}
+
+void usb_hub_clear_tt(usb_device *d)
+{
+    usb_device *hub = d->tt_hub;
+
+    if(!hub || hub->gone || d->gone) return;
+
+    // CLEAR_TT_BUFFER (USB 2.0, 11.24.2.3) for endpoint 0: its type, control, is 0, and both directions, as a control
+    // transfer moves both ways. The translator is the port's on a hub with one a port, the hub's only one otherwise.
+    uint8_t  address = d->bus_address ? d->bus_address : d->address;
+    uint16_t value   = (uint16_t)(address << 4);
+    uint16_t tt      = hub->multi_tt ? d->tt_port : 1;
+
+    usb_control_timeout(hub, TYPE_PORT_OUT, HUB_CLEAR_TT, value | 0x8000, tt, NULL, 0, HUB_CLEAR_TT_TIMEOUT);
+    usb_control_timeout(hub, TYPE_PORT_OUT, HUB_CLEAR_TT, value, tt, NULL, 0, HUB_CLEAR_TT_TIMEOUT);
 }

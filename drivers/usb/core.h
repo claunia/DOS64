@@ -179,8 +179,9 @@ typedef struct usb_driver_instance
 struct usb_device
 {
     usb_host   *host;
-    void       *host_data;  ///< What the controller keeps for the device.
-    uint8_t     address;    ///< Its USB address (for xHCI, its slot).
+    void       *host_data;    ///< What the controller keeps for the device.
+    uint8_t     address;      ///< Its USB address (for xHCI, its slot).
+    uint8_t     bus_address;  ///< xHCI: the USB address the controller gave it, which hubs' requests name; else 0.
     uint8_t     speed;
     uint8_t     root_port;    ///< The controller's port it hangs from, from 1.
     uint32_t    route;        ///< xHCI's route string: the hub ports below the root port, four bits each.
@@ -303,6 +304,11 @@ bool usb_storage_probe(usb_device *device, const usb_interface *interface);
 /** Joysticks and gamepads (D349): a HID interface whose report descriptor has one, and Xbox controllers. */
 bool usb_hid_joystick_probe(usb_device *device, const usb_interface *interface, const usb_endpoint *in);
 bool usb_xbox_probe(usb_device *device, const usb_interface *interface);
+/**
+ * Frees the buffer of the transaction translator that splits a full or low speed device's control transfers, after
+ * one failed or was given up on: a split transaction left in it can keep the device's endpoint 0 from answering.
+ */
+void usb_hub_clear_tt(usb_device *device);
 /** Reads the user's own mass storage quirks, LOADER.INI's usb-storage.quirks= (D346): before USB starts. */
 void usb_storage_user_quirks(const char *setting);
 

@@ -826,6 +826,9 @@ static bool add_device(usb_device *d)
 
     if(code != CC_SUCCESS) klog("xhci", "%s: address device failed (%u)", d->name, code);
 
+    // The address the controller gave it on the bus, which hubs' requests about it name; the core's is the slot.
+    d->bus_address = (uint8_t)((const uint32_t *)context(hc, s->output, 0))[3];
+
     return code == CC_SUCCESS;
 }
 
