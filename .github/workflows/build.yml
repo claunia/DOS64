@@ -19,8 +19,9 @@
 # DOS64 built on GitHub's runners, one stage after the other: the cross toolchain, DOS64's clang and lld for the host
 # (D123, D124); the SDK, with LLVM libc and libdos64; the loader and the kernel; the programs and drivers built with
 # the SDK; the manuals; the demos, third-party programs staged as they are; and the packages and the two images. It
-# publishes no artifact. A tag, and only a tag, makes a release (D308): the release build, its packages signed, whose
-# USB and DVD images and manuals are the release's assets, with the commits since the tag before it as its notes.
+# publishes no artifact. Every build is the release build, optimized and without the test programs or the debug
+# monitor (D308). A tag, and only a tag, makes a release: its packages signed, its USB and DVD images and manuals the
+# release's assets, with the commits since the tag before it as its notes.
 
 name: Build
 
@@ -102,7 +103,7 @@ jobs:
       - name: Build the toolchain
         if: steps.cached.outputs.cache-hit != 'true'
         timeout-minutes: 320
-        run: cmake --preset uefi-debug
+        run: cmake --preset uefi-release
 
       - name: Save the toolchain
         if: steps.cached.outputs.cache-hit != 'true'
@@ -129,7 +130,7 @@ jobs:
     environment: ${{ startsWith(github.ref, 'refs/tags/') && 'packages' || '' }}
     env:
       CCACHE_MAXSIZE: 5G
-      PRESET: ${{ startsWith(github.ref, 'refs/tags/') && 'uefi-release' || 'uefi-debug' }}
+      PRESET: uefi-release
     steps:
       - uses: actions/checkout@v7
         with:
@@ -179,7 +180,7 @@ jobs:
       - name: Configure
         run: >-
           cmake --preset "$PRESET" -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
-          "-DDOS64_PACKAGE_KEY=$PACKAGE_KEY"
+          -DDOS64_TEST_PROGRAMS=OFF -DDOS64_DEBUG_MONITOR=OFF "-DDOS64_PACKAGE_KEY=$PACKAGE_KEY"
 
       # libdos64 and dos64krnl.lib with the rest: dos64krnl.lib, the import library drivers link with, comes with the
       # kernel's build.
@@ -202,6 +203,15 @@ jobs:
       - name: Make the packages and the images
         run: cmake --build --preset "$PRESET"
 
+      # The test programs are for the LEMU scenarios, never for users: none may reach a package or an image, which are
+      # made of the packages.
+      - name: Check that no test program is packaged
+        run: |
+          if [ -e "build/$PRESET/packages/TESTS.PKG" ] || [ -e "build/$PRESET/stage-live/TESTS" ]; then
+            echo "::error::The test programs reached the packages or the images"
+            exit 1
+          fi
+
       - name: Remove the packages' key
         if: always()
         run: rm -f "$RUNNER_TEMP/dos64-packages.pem"
@@ -215,7 +225,7 @@ jobs:
           mkdir release
           mv "build/$PRESET/images/dos64-usb.img" "release/dos64-$version-usb.img"
           mv "build/$PRESET/images/dos64-dvd.iso" "release/dos64-$version-dvd.iso"
-          for manual in GUIDE SDK CLIB CPPLIB DDK TUI; do
+          for manual in GUIDE SDK CLIB CPPLIB DDK TUI RBASIC; do
             cp "build/$PRESET/docs/$manual.pdf" "release/dos64-$version-${manual,,}.pdf"
           done
           ls -l release

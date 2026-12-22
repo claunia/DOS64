@@ -6283,14 +6283,19 @@ default target, for the packages and the two images (D300). The stages are steps
 new machine: it would compile the earlier stages again, or carry a build directory of gigabytes between machines. The
 workflow publishes no artifact.
 
-A tag `v*`, and only a tag, makes a release. Its build is the `uefi-release` preset, where a branch's is `uefi-debug`,
-and its packages are signed: the job takes the environment `packages`, which holds the publisher's key (D213), for a
-tag alone, so no other build is given the key. A third job, the only one that may write to the repository, creates the
-release: its assets are `dos64-<version>-usb.img`, `dos64-<version>-dvd.iso` and the six manuals of the DOCS package as
-`dos64-<version>-<manual>.pdf`, and its notes the subjects of the commits since the tag before it, newest first, or of
-every commit for the first tag, cut at 100000 characters with a link to the rest. The files go from the build's job to
-the release's in a cache of that run, which the release's job removes. A tag with a hyphen, as `v1.0.0-rc1`, makes a
-prerelease.
+Every build is the `uefi-release` preset, a branch's as a tag's: optimized, and without the test programs of
+`\TESTS` or the kernel's debug monitor, which the workflow also turns off by name. A step fails the build when
+`TESTS.PKG` or a `\TESTS` folder is made anyway, since the images are made of the packages. The test programs are
+for the LEMU scenarios, which run on a developer's `uefi-debug` build, not on GitHub, so a branch's build has no use
+for them; it is built as what a user would be given. (It was `uefi-debug` until 2026-12-22.)
+
+A tag `v*`, and only a tag, makes a release. Its packages are signed: the job takes the environment `packages`, which
+holds the publisher's key (D213), for a tag alone, so no other build is given the key. A third job, the only one that
+may write to the repository, creates the release: its assets are `dos64-<version>-usb.img`, `dos64-<version>-dvd.iso`
+and the seven manuals of the DOCS package as `dos64-<version>-<manual>.pdf`, and its notes the subjects of the commits
+since the tag before it, newest first, or of every commit for the first tag, cut at 100000 characters with a link to the
+rest. The files go from the build's job to the release's in a cache of that run, which the release's job removes. A tag
+with a hyphen, as `v1.0.0-rc1`, makes a prerelease.
 
 ### D315: IPv4 fragments: put together as they come, and sent for what is larger than the MTU
 
