@@ -64,11 +64,12 @@ struct TestHost
     rbsnd_output                     sound{};
     unsigned                         shift_flags = 0;           ///< The keyboard's flags at 0417h, which programs set
     int                              mouse_x = 0, mouse_y = 0;  ///< A mouse of two buttons, in the screen's units
-    std::function<void(TestHost &)>  on_sleep;       ///< What happens while the program sleeps: keys typed, bytes come
-    std::vector<rbf_program *>       sources;        ///< The programs CHAIN and RUN file$ loaded, as typed
-    std::vector<rbir_program *>      loaded;         ///< And as checked
-    bool                             micro = false;  ///< A clock of microseconds, as DOS64's, which reading leaves
-    double                           work  = 0;      ///< Seconds the system works on the way back from the next reading
+    std::function<void(TestHost &)>  on_sleep;  ///< What happens while the program sleeps: keys typed, bytes come
+    std::vector<rbf_program *>       sources;   ///< The programs CHAIN and RUN file$ loaded, as typed
+    std::vector<rbir_program *>      loaded;    ///< And as checked
+    bool                             micro    = false;  ///< A clock of microseconds, as DOS64's, which reading leaves
+    double                           work     = 0;  ///< Seconds the system works on the way back from the next reading
+    bool                             breaking = false;  ///< Ctrl+Break pressed, which the model of the PC sees
 
     TestHost()                            = default;
     TestHost(const TestHost &)            = delete;
@@ -202,6 +203,8 @@ struct TestHost
 
     static void set_flags(void *ctx, unsigned flags) { static_cast<TestHost *>(ctx)->shift_flags = flags; }
 
+    static bool interrupted(void *ctx) { return static_cast<TestHost *>(ctx)->breaking; }
+
     static int mouse_buttons(void *) { return 2; }
 
     static void mouse_state(void *ctx, int *x, int *y, unsigned *buttons)
@@ -240,8 +243,9 @@ struct TestHost
         r.hw.set_shift_flags    = set_flags;
         r.hw.mouse              = {this, mouse_buttons, mouse_state, mouse_move, nullptr, nullptr};
         if(micro) r.hw.microseconds = microseconds;
-        r.load     = load;
-        r.load_ctx = this;
+        r.hw.interrupted = interrupted;
+        r.load           = load;
+        r.load_ctx       = this;
         return r;
     }
 };

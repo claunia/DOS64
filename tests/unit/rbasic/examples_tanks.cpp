@@ -156,3 +156,53 @@ TEST(ExamplesTanks, PlaysATurnAgainstTheComputer)
     EXPECT_EQ(shots, 3);
     rbi_free(m);
 }
+
+/**
+ * Ctrl+Break and Continue, again and again: the same round, broken every so many statements wherever the game is (in
+ * its waits for a key, in MouseCall's CALL ABSOLUTE, which the model of the PC breaks, in its flights and sounds), as
+ * the IDE breaks it, and run on from where it stopped each time, as F5 does. The game ends as it does unbroken.
+ */
+TEST(ExamplesTanks, GoesOnAfterEachCtrlBreak)
+{
+    Tanks t;
+    ASSERT_TRUE(t.checked) << t.where();
+
+    struct Breaker
+    {
+        Player    player;
+        TestHost *host;
+        uint64_t  marks = 0, every = 0;
+
+        static bool hook(void *ctx, uint32_t stmt)
+        {
+            auto *b = static_cast<Breaker *>(ctx);
+            Player::hook(&b->player, stmt);
+            // Ctrl+Break is pressed while a statement runs, and seen at the next mark, as the IDE's hook sees it
+            if(b->host->breaking)
+            {
+                b->host->breaking = false;
+                return true;
+            }
+            if(++b->marks % b->every == 0) b->host->breaking = true;
+            return false;
+        }
+    };
+
+    // Every so many statements, a few periods apart, so that the breaks fall in different places each time
+    for(uint64_t every : {997u, 263u, 61u, 7u})
+    {
+        TestHost     h;
+        Breaker      b{Player(&h, t, {'2', ' ', ' ', 27, 'Y', '3'}), &h, 0, every};
+        rbi_host     host = h.host();
+        rbi_machine *m    = rbi_new(t.ir, &host, 0);
+        rbi_set_hook(m, Breaker::hook, &b);
+        int        breaks = 0;
+        rbi_status st;
+        while((st = rbi_run(m, 200000000)) == RBI_BREAK) breaks++;
+        EXPECT_EQ(st, RBI_END) << (st == RBI_ERROR ? rbi_error_text(rbi_error(m)) : "steps") << " every " << every;
+        EXPECT_GT(breaks, 100);
+        EXPECT_TRUE(b.player.keys.empty());
+        EXPECT_EQ(screen_text(m), "Thank you for playing TANKS.") << "every " << every;
+        rbi_free(m);
+    }
+}
