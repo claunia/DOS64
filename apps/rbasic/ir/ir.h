@@ -1,0 +1,397 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file ir.h
+ * @brief RBASIC's intermediate representation: what the checker makes of a program, and what the interpreter runs
+ *        and the compiler translates (D319, D323).
+ *
+ * A program is a list of procedures, each a list of instructions on numbered slots, and the tables they share: the
+ * module's global slots, constants, statements, DATA items and user types.
+ *
+ * **Slots.** A slot is a variable or a temporary, with a storage type (rbir_type). A procedure's slots are its own,
+ * made anew at each call: its parameters first, a FUNCTION's result next, then its variables and temporaries. The
+ * global slots are the module's variables, the STATIC variables of every procedure, and what SHARED and COMMON name;
+ * they live as long as the program. An operand names a slot by its number, with RBIR_GLOBAL for a global one, and
+ * RBIR_INDIRECT when the slot holds the address of the storage rather than the storage itself (a parameter, an
+ * array's element, a record's element). A slot of type RBIR_FIX, RBIR_REC or RBIR_ARR always holds the address of
+ * its fixed-length string, record or array descriptor, so it is never indirect.
+ *
+ * **Values.** INTEGER is RBIR_I16, LONG RBIR_I32, DOUBLE RBIR_DBL. A SINGLE has two types, as QBasic computes in the
+ * x87's registers and rounds only where it stores (D321): RBIR_F32 is a SINGLE in memory (a variable, an element), a
+ * float; RBIR_SNG is a SINGLE being computed, held as a double. Converting to RBIR_F32 rounds, with Overflow. A string
+ * is a descriptor (rbrt_str) that owns its characters in the string space, or a view of a constant.
+ *
+ * **Instructions** have an opcode, two types and an extra byte, and three operands a, b and c (rbir_insn). CALL, RT
+ * and ON are followed by their arguments, one RBIR_ARG instruction each. Jumps name the index of an instruction of
+ * the same procedure. Every statement starts with a STMT mark naming its entry in the statement table: its line, for
+ * errors, ERL, the debugger, and ON ERROR's handler (D323).
+ *
+ * `rbir_dump()` writes a program as text, one instruction a line, which the tests compare.
+ */
+
+#ifndef RBASIC_IR_IR_H
+#define RBASIC_IR_IR_H
+
+#include "common/rbasic.h"
+
+#ifdef __cplusplus
+extern "C"
+{
+#endif
+
+    /** The storage type of a slot or an operand. */
+    typedef enum
+    {
+        RBIR_VOID,  ///< No value.
+        RBIR_I16,   ///< INTEGER.
+        RBIR_I32,   ///< LONG.
+        RBIR_SNG,   ///< SINGLE being computed, held as a double.
+        RBIR_DBL,   ///< DOUBLE.
+        RBIR_F32,   ///< SINGLE in memory: a float.
+        RBIR_STR,   ///< A variable-length string: an rbrt_str descriptor.
+        RBIR_FIX,   ///< A fixed-length string: its bytes; the slot holds their address.
+        RBIR_REC,   ///< A record of a TYPE: its bytes; the slot holds their address.
+        RBIR_ARR,   ///< An array: the slot holds its descriptor's address (rbir_array).
+        RBIR_PTR,   ///< An address, which an RBIR_INDIRECT operand goes through.
+        RBIR_TYPE_COUNT
+    } rbir_type;
+
+/* Operands. */
+#define RBIR_GLOBAL    0x40000000  ///< A global slot.
+#define RBIR_INDIRECT  0x20000000  ///< The slot holds the address of the storage.
+#define RBIR_SLOT_MASK 0x1FFFFFFF  ///< The slot's number.
+#define RBIR_NO_OP     (-1)        ///< No operand: a call without a result, RETURN without a label.
+
+/** The largest number of dimensions of an array, as in QBasic. */
+#define RBIR_MAX_DIMS 60
+
+/** The opcodes: X(id, "name"). The operands' meanings are those of the comment. */
+#define RBIR_OP_LIST(X)                                                                                           \
+    X(NOP, "nop")         /* nothing */                                                                           \
+    X(STMT, "stmt")       /* a: statement index: the start of a statement */                                      \
+    X(MOV, "mov")         /* a (type t) = b (type t2), converting; c: FIX widths, dst | src << 16, or REC size */ \
+    X(LDK, "ldk")         /* a (type t) = constant b */                                                           \
+    X(ELEM, "elem")       /* a (PTR) = address of element of array b; c: first of x INTEGER subscript slots */    \
+    X(FLD, "fld")         /* a (PTR) = address in record b (REC or PTR) at offset c */                            \
+    X(BIN, "bin")         /* a (type t2) = b op c, op the rbrt_op in x, both operands of type t */                \
+    X(NEG, "neg")         /* a = -b, type t */                                                                    \
+    X(NOT, "not")         /* a (type t2) = NOT b (type t) */                                                      \
+    X(MATH, "math")       /* a (type t2) = the rbrt_fn x of b (type t) */                                         \
+    X(JMP, "jmp")         /* go to a */                                                                           \
+    X(JZ, "jz")           /* go to b if a (type t) is zero */                                                     \
+    X(JNZ, "jnz")         /* go to b if a (type t) is not zero */                                                 \
+    X(GOSUB, "gosub")     /* go to a, keeping the next instruction for RETURN */                                  \
+    X(RETURN, "return")   /* back from GOSUB, or to a if it is not RBIR_NO_OP */                                  \
+    X(ON, "on")           /* by a (type t), from 1 to b: go to (x 0) or GOSUB (x 1) the b ARGs' a */              \
+    X(CALL, "call")       /* call procedure a with b ARGs; its result to c (type t) */                            \
+    X(RET, "ret")         /* return from the procedure */                                                         \
+    X(END, "end")         /* end the program: x 0 END, 1 STOP, 2 SYSTEM */                                        \
+    X(RT, "rt")           /* a (type t) = runtime function b (rbir_rt) of c ARGs */                               \
+    X(ARG, "arg")         /* an argument: a of type t, by reference if x is 1, c a FIX's width; ON's label */     \
+    X(DIM, "dim")         /* dimension array a: c, the first of 2 * x INTEGER bounds; t2 1 for REDIM */           \
+    X(ERASE, "erase")     /* erase array a */                                                                     \
+    X(BOUND, "bound")     /* a (INTEGER) = LBOUND (x 0) or UBOUND (x 1) of array b, dimension c (INTEGER) */      \
+    X(SWAP, "swap")       /* exchange a and b, of type t; c: FIX width or REC size */                             \
+    X(READ, "read")       /* a (type t) = the next DATA item; c: FIX width */                                     \
+    X(RESTORE, "restore") /* the next READ reads DATA item a */
+
+#define RBIR_OP_ENUM(id, text) RBIR_##id,
+
+    typedef enum
+    {
+        RBIR_OP_LIST(RBIR_OP_ENUM) RBIR_OP_COUNT
+    } rbir_opcode;
+
+#undef RBIR_OP_ENUM
+
+/**
+ * The runtime functions of RT: X(id, "name", result, arguments). The arguments are written as letters: N a number of
+ * any type (the ARG's type tells), I an INTEGER, L a LONG, D a DOUBLE, S a string, R a reference (an ARG with x 1),
+ * and * for any number of what precedes. The result is the type RT's t gives, VOID for none.
+ */
+#define RBIR_RT_LIST(X)                                                                                       \
+    X(UNSUPPORTED, "unsupported", "VOID", "I") /* a statement or function RBIR cannot run yet: its keyword */ \
+    X(PRINT_NUM, "print_num", "VOID", "N")     /* PRINT a number, with its space */                           \
+    X(PRINT_STR, "print_str", "VOID", "S")     /* PRINT a string */                                           \
+    X(PRINT_COMMA, "print_comma", "VOID", "")  /* PRINT's comma: the next zone of 14 columns */               \
+    X(PRINT_TAB, "print_tab", "VOID", "I")     /* TAB(n) */                                                   \
+    X(PRINT_SPC, "print_spc", "VOID", "I")     /* SPC(n) */                                                   \
+    X(PRINT_END, "print_end", "VOID", "")      /* the end of a PRINT without ; or , at its end */             \
+    X(USING_BEGIN, "using_begin", "VOID", "S") /* PRINT USING's format */                                     \
+    X(USING_NUM, "using_num", "VOID", "N")     /* a number in PRINT USING */                                  \
+    X(USING_STR, "using_str", "VOID", "S")     /* a string in PRINT USING */                                  \
+    X(USING_END, "using_end", "VOID", "I")     /* the end of PRINT USING: 1 when a new line follows */        \
+    X(INPUT, "input", "VOID", "SIR*")          /* INPUT: prompt, flags (RBIR_INPUT_*), variables */           \
+    X(LINE_INPUT, "line_input", "VOID", "SIR") /* LINE INPUT: prompt, flags, variable */                      \
+    X(LEFT, "left$", "STR", "SI")                                                                             \
+    X(RIGHT, "right$", "STR", "SI")                                                                           \
+    X(MID, "mid$", "STR", "SIL")    /* the length is RBRT_NO_LENGTH when it is left out */                    \
+    X(INSTR, "instr", "I16", "ISS") /* start, string, what to find */                                         \
+    X(LCASE, "lcase$", "STR", "S")                                                                            \
+    X(UCASE, "ucase$", "STR", "S")                                                                            \
+    X(LTRIM, "ltrim$", "STR", "S")                                                                            \
+    X(RTRIM, "rtrim$", "STR", "S")                                                                            \
+    X(SPACE, "space$", "STR", "I")                                                                            \
+    X(STRING_CODE, "string$", "STR", "II")                                                                    \
+    X(STRING_CHAR, "string$", "STR", "IS")                                                                    \
+    X(CHR, "chr$", "STR", "I")                                                                                \
+    X(ASC, "asc", "I16", "S")                                                                                 \
+    X(LEN, "len", "I16", "S")                                                                                 \
+    X(STR, "str$", "STR", "N")                                                                                \
+    X(VAL, "val", "DBL", "S")                                                                                 \
+    X(HEX, "hex$", "STR", "N")                                                                                \
+    X(OCT, "oct$", "STR", "N")                                                                                \
+    X(MKI, "mki$", "STR", "I")                                                                                \
+    X(MKL, "mkl$", "STR", "L")                                                                                \
+    X(MKS, "mks$", "STR", "N") /* a SINGLE value, rounded */                                                  \
+    X(MKD, "mkd$", "STR", "D")                                                                                \
+    X(MKSMBF, "mksmbf$", "STR", "N")                                                                          \
+    X(MKDMBF, "mkdmbf$", "STR", "D")                                                                          \
+    X(CVI, "cvi", "I16", "S")                                                                                 \
+    X(CVL, "cvl", "I32", "S")                                                                                 \
+    X(CVS, "cvs", "SNG", "S")                                                                                 \
+    X(CVD, "cvd", "DBL", "S")                                                                                 \
+    X(CVSMBF, "cvsmbf", "SNG", "S")                                                                           \
+    X(CVDMBF, "cvdmbf", "DBL", "S")                                                                           \
+    X(MID_ASSIGN, "mid$=", "VOID", "RILS") /* MID$(v, start, length) = s */                                   \
+    X(LSET, "lset", "VOID", "RS")                                                                             \
+    X(RSET, "rset", "VOID", "RS")                                                                             \
+    X(RND, "rnd", "SNG", "")                                                                                  \
+    X(RND_ARG, "rnd", "SNG", "N")                                                                             \
+    X(RANDOMIZE, "randomize", "VOID", "D")                                                                    \
+    X(TIMER, "timer", "SNG", "")                                                                              \
+    X(POS, "pos", "I16", "I")                                                                                 \
+    X(INKEY, "inkey$", "STR", "")                                                                             \
+    X(FRE, "fre", "I32", "N")     /* FRE of a number */                                                       \
+    X(FRE_STR, "fre", "I32", "S") /* FRE of a string: the string space, collected */
+
+#define RBIR_RT_ENUM(id, text, result, args) RBIR_RT_##id,
+
+    typedef enum
+    {
+        RBIR_RT_LIST(RBIR_RT_ENUM) RBIR_RT_COUNT
+    } rbir_rt;
+
+#undef RBIR_RT_ENUM
+
+/* RT_INPUT's and RT_LINE_INPUT's flags. */
+#define RBIR_INPUT_SEMI       0x01  ///< A ; after INPUT: the cursor stays on the line after Enter.
+#define RBIR_INPUT_NOQUESTION 0x02  ///< The prompt was followed by a comma: no question mark.
+
+/* END's kinds. */
+#define RBIR_END_END    0
+#define RBIR_END_STOP   1
+#define RBIR_END_SYSTEM 2
+
+    /** An instruction: 16 bytes. */
+    typedef struct
+    {
+        uint8_t op;  ///< rbir_opcode
+        uint8_t t;   ///< rbir_type: the result's, or the operation's
+        uint8_t t2;  ///< rbir_type: a source's, or the result's (see the opcode)
+        uint8_t x;   ///< An extra small operand (see the opcode)
+        int32_t a;
+        int32_t b;
+        int32_t c;
+    } rbir_insn;
+
+/* Slot flags. */
+#define RBIR_SF_PARAM  0x01  ///< A parameter: it holds the address the caller passed.
+#define RBIR_SF_TEMP   0x02  ///< A temporary of a statement.
+#define RBIR_SF_STATIC 0x04  ///< An array allocated with the slot, from its bounds (a $STATIC array).
+#define RBIR_SF_RESULT 0x08  ///< A FUNCTION's or DEF FN's result.
+#define RBIR_SF_HIDDEN 0x10  ///< Made by the checker: a FOR's limit and step, a SELECT CASE's value.
+
+    /** A slot. */
+    typedef struct
+    {
+        uint8_t  type;   ///< rbir_type: what the slot holds (RBIR_PTR for a scalar parameter)
+        uint8_t  etype;  ///< An array's elements' type, a parameter's target type
+        uint8_t  ndims;  ///< A $STATIC array's dimensions
+        uint8_t  flags;  ///< RBIR_SF_*
+        uint32_t size;   ///< The width of a FIX, the size of a REC, the size of an array's element
+        uint32_t name;   ///< The variable's name in the program's names, UINT32_MAX for a temporary
+        uint8_t  btype;  ///< Its QBasic type (rb_type), for the debugger: a name with its suffix
+        uint8_t  pad[3];
+        uint32_t utype;   ///< A record's (or an array of records') user type, UINT32_MAX for none
+        uint32_t bounds;  ///< A $STATIC array's bounds: index of 2 * ndims numbers in the program's bounds
+    } rbir_slot;
+
+/* Procedure kinds. */
+#define RBIR_PROC_MAIN     0
+#define RBIR_PROC_SUB      1
+#define RBIR_PROC_FUNCTION 2
+#define RBIR_PROC_DEFFN    3
+
+    /** A procedure: the main module's code, a SUB, a FUNCTION or a DEF FN. */
+    typedef struct
+    {
+        uint32_t   name;   ///< Its name, UINT32_MAX for the main module
+        uint8_t    kind;   ///< RBIR_PROC_*
+        uint8_t    rtype;  ///< A function's result's storage type
+        uint16_t   pad;
+        uint32_t   nparams;  ///< Its parameters: slots 0 to nparams - 1
+        uint32_t   result;   ///< A function's result slot
+        uint32_t   source;   ///< The index of its procedure in the program (rbf_program's procs)
+        rbir_slot *slots;
+        uint32_t   nslots;
+        uint32_t   cslots;
+        rbir_insn *code;
+        uint32_t   ncode;
+        uint32_t   ccode;
+    } rbir_proc;
+
+    /** A constant: a number of type type, or a string of the pool. */
+    typedef struct
+    {
+        uint8_t  type;  ///< RBIR_I16, RBIR_I32, RBIR_SNG, RBIR_DBL or RBIR_STR
+        uint8_t  pad[3];
+        uint32_t len;  ///< A string's length
+
+        union
+        {
+            int32_t  i;    ///< INTEGER and LONG
+            double   d;    ///< SINGLE and DOUBLE
+            uint32_t off;  ///< A string's offset in the pool
+        };
+    } rbir_const;
+
+    /** A statement: where it is, for errors, ERL, the debugger and RESUME. */
+    typedef struct
+    {
+        uint32_t proc;  ///< Its procedure in the program (rbf_program's procs)
+        uint32_t line;  ///< Its line in that procedure
+        uint16_t col;   ///< Its column in the line as listed
+        uint16_t pad;
+        int32_t  erl;     ///< The number of the last numbered line at or before it, 0 if none: ERL
+        uint32_t irproc;  ///< The IR procedure it is in
+        uint32_t insn;    ///< Its STMT instruction
+    } rbir_stmt;
+
+    /** A DATA item, as typed: its text in the pool. */
+    typedef struct
+    {
+        uint32_t off;
+        uint32_t len;
+        uint8_t  quoted;  ///< It was in quotes: a string, never a number
+        uint8_t  pad[3];
+    } rbir_data;
+
+    /** An element of a user type. */
+    typedef struct
+    {
+        uint32_t name;    ///< Its name
+        uint32_t offset;  ///< Its offset in the record
+        uint8_t  type;    ///< rbir_type: I16, I32, F32, DBL, FIX or REC
+        uint8_t  btype;   ///< rb_type
+        uint8_t  pad[2];
+        uint32_t size;   ///< Its size: a FIX's width, a REC's size
+        uint32_t utype;  ///< A REC's type
+    } rbir_element;
+
+    /** A user type, TYPE ... END TYPE. */
+    typedef struct
+    {
+        uint32_t      name;
+        uint32_t      size;
+        rbir_element *elements;
+        uint32_t      nelements;
+    } rbir_utype;
+
+    /** A program. */
+    typedef struct
+    {
+        rbir_proc **procs;  ///< procs[0] is the main module
+        uint32_t    nprocs;
+        uint32_t    cprocs;
+        rbir_slot  *globals;
+        uint32_t    nglobals;
+        uint32_t    cglobals;
+        rbir_const *consts;
+        uint32_t    nconsts;
+        uint32_t    cconsts;
+        char       *pool;  ///< String constants' and DATA's text
+        uint32_t    npool;
+        uint32_t    cpool;
+        rbir_stmt  *stmts;
+        uint32_t    nstmts;
+        uint32_t    cstmts;
+        rbir_data  *data;
+        uint32_t    ndata;
+        uint32_t    cdata;
+        int32_t    *bounds;  ///< $STATIC arrays' bounds, lower and upper of each dimension
+        uint32_t    nbounds;
+        uint32_t    cbounds;
+        rbir_utype *utypes;
+        uint32_t    nutypes;
+        uint32_t    cutypes;
+    } rbir_program;
+
+    /**
+     * An array's descriptor, which an RBIR_ARR slot points to. Its elements are in column-major order, the first
+     * subscript varying fastest, as QBasic keeps them; their storage types are those of slots (a SINGLE is a float, a
+     * string a descriptor).
+     */
+    typedef struct
+    {
+        uint8_t  etype;    ///< The elements' rbir_type
+        uint8_t  ndims;    ///< 0 while not dimensioned
+        uint8_t  dynamic;  ///< ERASE frees it and REDIM may dimension it again
+        uint8_t  pad;
+        uint32_t esize;  ///< An element's size in bytes
+        uint32_t count;  ///< How many elements
+        void    *data;
+        int32_t  lower[RBIR_MAX_DIMS];
+        int32_t  upper[RBIR_MAX_DIMS];
+    } rbir_array;
+
+    /* Building a program. Every function that adds returns the new thing's index, or UINT32_MAX if out of memory. */
+    rbir_program *rbir_program_new(void);
+    void          rbir_program_free(rbir_program *p);
+    uint32_t      rbir_add_proc(rbir_program *p, uint8_t kind, uint32_t name);
+    uint32_t      rbir_add_slot(rbir_program *p, rbir_proc *proc, const rbir_slot *slot);  ///< proc NULL: global
+    uint32_t      rbir_emit(rbir_proc *proc, rbir_opcode op, rbir_type t, rbir_type t2, uint8_t x, int32_t a, int32_t b,
+                            int32_t c);
+    uint32_t      rbir_add_number(rbir_program *p, rbir_type type, double value);
+    uint32_t      rbir_add_string(rbir_program *p, const char *text, size_t len);
+    uint32_t      rbir_add_stmt(rbir_program *p, const rbir_stmt *stmt);
+    uint32_t      rbir_add_data(rbir_program *p, const char *text, size_t len, bool quoted);
+    uint32_t      rbir_add_bounds(rbir_program *p, const int32_t *bounds, uint32_t n);
+    uint32_t      rbir_add_utype(rbir_program *p, uint32_t name);
+    uint32_t      rbir_add_element(rbir_utype *u, const rbir_element *e);
+
+    /** The bytes a value of a storage type takes in memory (an array's element, a record's element). */
+    uint32_t    rbir_type_size(rbir_type t);
+    const char *rbir_type_name(rbir_type t);
+    const char *rbir_op_name(rbir_opcode op);
+    const char *rbir_rt_name(rbir_rt fn);
+    /** A runtime function's arguments, as RBIR_RT_LIST writes them. */
+    const char *rbir_rt_args(rbir_rt fn);
+
+    /**
+     * Writes a program as text, one procedure after another and one instruction a line, into @p buf of @p size
+     * bytes (NUL-terminated if @p size is not 0). Returns the length the whole text needs.
+     */
+    size_t rbir_dump(const rbir_program *p, char *buf, size_t size);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif
