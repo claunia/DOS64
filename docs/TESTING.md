@@ -490,21 +490,24 @@ captured every frame to or from it during a 16 MB upload (28.8 Mbit/s) and downl
   at 1, all with the long preamble, the network's ERP element having Barker_Preamble_Mode. None at an OFDM rate,
   though the router turned Use_Protection on and off about 1.4 times a second: before a frame at the firmware's rate
   the chip takes the rate of `INIRTS_RATE_SEL`, the fastest basic rate, CCK's 11 Mbit/s here.
-- **The width:** 20,052 data frames at 20 MHz and 3,696 at 40, all at MCS 7 but 63. A CCK RTS reserves the primary
-  channel alone. Before protection (D310) the same adapter sent 17,340 of 17,560 at 40 MHz.
-- **The RTS's rate in `INIRTS_RATE_SEL`, and what holds the width:** with the register written with the protection,
-  OFDM's 24 Mbit/s while 802.11n's protection alone was asked for, 192 RTSs of 4,598 went at 24 Mbit/s, the frames
-  after them still mostly at 20 MHz (783 of 950). Three more builds, each with one change, 16 MB each way:
+- **The width:** 40 MHz. The capture read 20,052 data frames as of 20 MHz and 3,696 of 40, but the RTL8811CU's
+  driver tells the width of an A-MPDU's first frame alone, the one with a signal: every frame with a signal is of
+  40 MHz, in this capture and the ones below.
+- **The RTS's rate in `INIRTS_RATE_SEL`:** with the register written with the protection, OFDM's 24 Mbit/s while
+  802.11n's protection alone was asked for, 192 RTSs of 4,598 went at 24 Mbit/s, the ERP element asking for
+  protection most of the time. Three more builds, each with one change, 16 MB each way, one run each:
 
-| Build                                       | Data frames at 20 MHz | Up          | Down
-|---------------------------------------------|-----------------------|-------------|------------
-| As committed, RTS at 24 when it may be      | 80%                   | 26.9 Mbit/s | 40.7 Mbit/s
-| With `RTS_BW40` for an OFDM RTS             | 80%                   | 31.0        | 38.7
-| Without protection                          | 82%                   | 35.8        | 61.1
-| Without A-MPDUs sent                        | none                  | 7.9         | 14.0
+| Build                                       | Up          | Down
+|---------------------------------------------|-------------|------------
+| As committed, RTS at 24 when it may be      | 26.9 Mbit/s | 40.7 Mbit/s
+| With `RTS_BW40` for an OFDM RTS             | 31.0        | 38.7
+| Without protection                          | 35.8        | 61.1
+| Without A-MPDUs sent                        | 7.9         | 14.0
 
-- **Left:** the CTS to itself and the short preamble need a network with stations of 802.11b; the RTL8188E's RTSs, a
-  TL-WN725N's, were not captured; the RTL8188C's A-MPDUs at 40 MHz.
+- **The TL-WN725N's RTSs (2026-12-22):** captured the same way, 4,362 at 11 Mbit/s and 47 at 1 to 5.5, all with the
+  long preamble, answered by 4,454 CTSs; 4,132 Block Acks to its A-MPDUs, of 40 MHz, MCS 7; 27.6 Mbit/s up, 41.6 down.
+
+- **Left:** the CTS to itself and the short preamble need a network with stations of 802.11b.
 
 ## 4. Before every commit
 

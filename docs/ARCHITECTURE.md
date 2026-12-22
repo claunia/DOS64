@@ -6593,13 +6593,13 @@ and as D317's beacons change it: the fastest basic CCK rate while the ERP elemen
 Mbit/s while 802.11n's alone is asked for, as a CCK RTS reserves the primary 20 MHz alone. Captured again, 192 RTSs
 went at 24 Mbit/s, the ERP element asking for protection most of the time on this router.
 
-The same captures showed the RTL8188CUS sending most of its frames at 20 MHz on the 40 MHz network: 20,052 of 23,748.
-Neither protection nor the RTS's rate does it. Without protection the share was the same (19,332 of 23,486); with the
-descriptor's `RTS_BW40`, for an OFDM RTS in non-HT duplicate, too, so the bit is not set. Without A-MPDUs every frame
-went at 40 MHz, after an RTS or not: it is the firmware's rate adaptation of A-MPDUs, which FreeBSD's `rtwn` notes
-may leave 40 MHz off. A-MPDUs at 20 MHz are still worth more than single frames at 40: 27 to 36 Mbit/s up and 39 to
-61 down with them, 7.9 and 14.0 without. Without protection one run gave 35.8 and 61.1, with it 27 to 31 and 39 to
-44: protection costs, as it is meant to, and is what the network asks for.
+Both adapters send their A-MPDUs at 40 MHz. The captures at first said otherwise, some 80% of the frames at 20 MHz
+with or without protection and none without A-MPDUs: the capturing RTL8811CU's driver tells the width only of an
+A-MPDU's first frame, which alone has the signal, and 0 for the others, sent tens of microseconds after it. Of the
+frames with a signal, every one is of 40 MHz. The descriptor's `RTS_BW40`, for an OFDM RTS in non-HT duplicate, was
+tried and changed nothing that could be seen: it is not set. Without protection one run gave 35.8 Mbit/s up and 61.1
+down, with it 27 to 31 and 39 to 44: protection costs, as it is meant to, and is what the network asks for; A-MPDUs
+give 27 to 36 up and 39 to 61 down, single frames 7.9 and 14.0.
 The short preamble, when the access point's capabilities have it and the ERP element's Barker_Preamble_Mode does not
 forbid it, is set for a frame at CCK's 2, 5.5 or 11 Mbit/s of the driver's (`R92C_TXDW4_DATA_SHPRE`, FreeBSD's
 `r92c_fill_tx_desc_shpreamble()`) and for the chip's own answers (`R92C_WMAC_TRXPTCL_CTL`'s bit, as
