@@ -72,4 +72,6 @@ include::sound.adoc[]
 
 include::files.adoc[]
 
+include::hardware.adoc[]
+
 include::reference.adoc[]

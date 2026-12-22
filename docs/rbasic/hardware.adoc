@@ -1,0 +1,169 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// RBASIC's manual: the PC of QBasic's time that RBASIC gives a program: memory, video memory, ports, joysticks and
+// the light pen, the program's variables, BSAVE and BLOAD, and CALL ABSOLUTE with what it runs.
+
+[[hardware]]
+== The Hardware
+
+QBasic's programs often reached past the language, into the PC itself: `PEEK` and `POKE` on its memory, `INP` and
+`OUT` on its ports, machine code run with `CALL ABSOLUTE`. DOS64 is a 64-bit system, whose programs have no such
+memory nor such ports, so RBASIC gives a program a PC of QBasic's time instead, kept within RBASIC: a megabyte of
+memory with the BIOS's data and the screens' memory where they were, a VGA's registers, the timer, the speaker, the
+keyboard's ports and a joystick's, and a processor for machine code. What a program writes there shows on DOS64's
+screen and sounds from its speaker, as it did on that PC, and what it reads is what QBasic's machine held.
+
+=== Memory
+
+`DEF SEG` sets the segment that `PEEK`, `POKE`, `BLOAD`, `BSAVE` and `CALL ABSOLUTE` count from, and an offset of
+-32,768 to 65,535 is added to it. `DEF SEG` alone sets the program's data segment. The memory holds:
+
+[cols="1,4"]
+|===
+|Address |What it holds
+
+|`0000:0000`
+|The interrupt vectors, which `CALL ABSOLUTE`'s machine code follows.
+
+|`0040:0000`
+|The BIOS's data, as the BIOS keeps it: the equipment, the keyboard's flags and buffer, the video mode, its columns,
+rows, pages and cursors, and the timer's ticks. Writing the keyboard's flags sets Caps Lock and the others; setting the
+buffer's head to its tail empties it.
+
+|`A000:0000`
+|The graphics memory of `SCREEN 7` to `13`.
+
+|`B800:0000`
+|The text pages of `SCREEN 0`, a character and its attribute for each place, and the memory of `SCREEN 1` and `2`.
+
+|`F000:0000`
+|The ROM, whose model byte at `F000:FFFE` is FCh, an AT's.
+|===
+
+The rest is memory that keeps what is written to it, and the screens' memory reads FFh where the mode has none. The
+memory of the screens is the program's screen: a `POKE` at `B800:0000` writes a character in the top left corner, and
+in the planar modes, 7 to 12, the VGA's registers decide what a write to `A000:0000` does, as on a VGA.
+
+[source,basic]
+----
+DEF SEG = &H40
+IF PEEK(&H17) AND &H40 THEN PRINT "Caps Lock is on"
+DEF SEG = &HB800
+POKE 0, ASC("A"): POKE 1, &H1E       ' a yellow A on blue, top left
+DEF SEG
+----
+
+=== The Program's Variables
+
+`VARPTR` and `VARSEG` give a variable's address, and `SADD` a string's characters', in the program's data segment, as
+QBasic gave them; `PEEK` and `POKE` there read and write the variable itself, in QBasic's layout: an `INTEGER`'s two
+bytes, a `LONG`'s four, a `SINGLE`'s and a `DOUBLE`'s in IEEE 754, a string's four-byte descriptor, its length and its
+characters' address. Each array of numbers or of records is in a segment of its own, from its offset 0. The addresses
+are QBasic's kind of addresses, not the very ones QBasic gave, which depended on QBasic's own tables: a program that
+takes an address from `VARPTR` works; one that wrote a fixed address into its code does not.
+
+`BSAVE` saves memory into a file, and `BLOAD` loads it back, in QBasic's format, so that pictures and data saved by a
+program in QBasic load in RBASIC and the other way.
+
+[source,basic]
+----
+SCREEN 13
+' ... draw ...
+DEF SEG = &HA000
+BSAVE "PICTURE.BSV", 0, 64000
+DEF SEG
+----
+
+=== Ports
+
+`INP` reads a port, `OUT` writes one, and `WAIT` waits until a port's bits are set. The ports a QBasic program used
+are there:
+
+* The VGA's registers: its palette, from 3C8h and 3C9h, which changes the colours shown, its sequencer and graphics
+controller, which decide how the planar modes write, and its status at 3DAh, with a vertical retrace 70 times a
+second, so that `WAIT &H3DA, 8` paces an animation.
+* The timer, at 40h to 43h, counting at 1,193,182 hertz; its channel 2 sounds through the speaker while port 61h lets
+it.
+* The keyboard's last scan code at 60h.
+* The joystick's port, 201h.
+
+The other ports read FFh, and what is written to them goes nowhere.
+
+[source,basic]
+----
+OUT &H3C8, 1                         ' colour 1 of the palette
+OUT &H3C9, 63: OUT &H3C9, 0: OUT &H3C9, 0     ' bright red
+----
+
+=== Joysticks and the Light Pen
+
+`STICK(0)` reads the first joystick's position and `STICK(1)` to `STICK(3)` give the positions it read; `STRIG` gives
+the buttons, pressed since the last time or held, and `ON STRIG` runs a subroutine when one is pressed. Without a
+joystick they give 0. `PEN` gives the light pen's state, which no PC of DOS64's has: 0, and 1 for its row and column.
+
+[[hardware-call-absolute]]
+=== CALL ABSOLUTE
+
+QBasic has no statement for the mouse, so its programs that use one call the mouse driver from a few bytes of machine
+code, with `CALL ABSOLUTE`; others call the video BIOS for the cursor's shape or the palette, or fill memory fast.
+RBASIC runs that machine code on a processor of its own, an 8086 with the 80186's additions, over its model of the PC,
+as QBasic ran it:
+
+[source,basic]
+----
+' A routine that calls INT 33h with the four values passed
+DIM code%(1 TO 20)
+' ... the routine's bytes put in code% ...
+DEF SEG = VARSEG(code%(1))
+CALL ABSOLUTE(ax%, bx%, cx%, dx%, VARPTR(code%(1)))
+DEF SEG
+----
+
+The routine is called far, with `DS` and `SS` the program's data segment, `CS` the segment `DEF SEG` set, and the
+near addresses of its arguments pushed in order, as QBasic called it; it returns with a far return. The interrupts it
+calls are served as a PC's BIOS, DOS and mouse driver served them:
+
+[cols="1,4"]
+|===
+|Interrupt |What it serves
+
+|10h
+|The video BIOS: modes, the cursor's place and shape, scrolling, characters, pixels, the palette and the DAC.
+
+|11h, 12h
+|The equipment list and the memory's size.
+
+|16h
+|The keyboard: keys and their state.
+
+|1Ah
+|The clock's ticks.
+
+|21h
+|DOS's console, date and time, interrupt vectors and version.
+
+|33h
+|The mouse driver, with the coordinates Microsoft's driver gives in each mode: its state, its buttons, its pointer
+shown, hidden and moved, its limits.
+|===
+
+A routine may also set an interrupt's vector, and RBASIC follows it. What it cannot run, it refuses with `Advanced
+feature unavailable`: an interrupt none of these serves, the instructions of the 80386 and of the 8087, and a routine
+that tries to end the program. A division by zero in the routine is `Division by zero`, and kbd:[Ctrl+Break] stops a
+routine that never returns.
