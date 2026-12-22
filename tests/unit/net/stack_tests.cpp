@@ -761,3 +761,66 @@ TEST_F(Stack, SendsWhatIsLargerThanTheMtuInFragments)
     EXPECT_EQ(0, net_checksum(reply.data(), reply.size()));
     EXPECT_TRUE(std::equal(echo.begin() + 8, echo.end(), reply.begin() + 8));
 }
+
+TEST_F(Stack, SendsLargeEchoRequestsInFragmentsAndTakesTheirReplies)
+{
+    Configure();
+    net_icmp_init(&stack, Icmp, this);
+    KnowPeer();
+
+    auto ipv4 = [this](uint32_t source, uint8_t protocol, std::vector<uint8_t> payload, uint16_t fragment)
+    { return Ipv4(source, kOurIp, protocol, payload, fragment); };
+
+    // 1472 bytes fill a frame of 1500 and go whole; from 1473 bytes on, in fragments of 1480, up to the most there is.
+    uint16_t sequence = 1;
+
+    for(size_t size :
+        {(size_t)1472, (size_t)1473, (size_t)4000, (size_t)8000, (size_t)65500, (size_t)NET_ICMP_ECHO_MAX})
+    {
+        auto data = Pattern(size, (unsigned)size);
+
+        sent.clear();
+        events.clear();
+        event_data.clear();
+        EXPECT_EQ(NET_OK, net_icmp_echo(&stack, kPeerIp, 0x99, sequence, 0, data.data(), data.size()));
+        ASSERT_EQ((NET_ICMP_HEADER + size + 1479) / 1480, sent.size()) << size;
+
+        std::vector<uint8_t> whole;
+
+        for(const auto &f : sent)
+        {
+            const uint8_t *h = f.data() + 14;
+
+            // A short last fragment's frame is padded to Ethernet's least: its header tells its length.
+            EXPECT_EQ(net_get16(sent[0].data() + 14 + 4), net_get16(h + 4));
+            whole.insert(whole.end(), h + NET_IPV4_HEADER, h + net_get16(h + 2));
+        }
+
+        EXPECT_EQ(sent.size() == 1 ? 0x4000 : 0x2000, net_get16(sent[0].data() + 14 + 6)) << size;
+        ASSERT_EQ(NET_ICMP_HEADER + size, whole.size());
+        EXPECT_EQ(NET_ICMP_ECHO_REQUEST, whole[0]);
+        EXPECT_EQ(0x99, net_get16(whole.data() + 4));
+        EXPECT_EQ(sequence, net_get16(whole.data() + 6));
+        EXPECT_EQ(0, net_checksum(whole.data(), whole.size()));
+        EXPECT_TRUE(std::equal(data.begin(), data.end(), whole.begin() + NET_ICMP_HEADER));
+
+        // Its reply, in fragments too, is put together and handed over whole.
+        for(const auto &f :
+            Pieces(ipv4, kPeerIp, NET_PROTOCOL_ICMP, Icmp(NET_ICMP_ECHO_REPLY, 0, 0x99, sequence, data), 1480))
+            Input(f);
+
+        ASSERT_EQ(1u, events.size()) << size;
+        EXPECT_EQ(NET_ICMP_ECHO_REPLY, events[0].type);
+        EXPECT_EQ(sequence, events[0].sequence);
+        EXPECT_EQ(data, event_data[0]);
+        sequence++;
+    }
+
+    // More than a datagram holds is refused, and nothing is sent.
+    std::vector<uint8_t> most(NET_ICMP_ECHO_MAX + 1);
+
+    sent.clear();
+    EXPECT_EQ(65507, NET_ICMP_ECHO_MAX);
+    EXPECT_EQ(NET_TOO_BIG, net_icmp_echo(&stack, kPeerIp, 0x99, sequence, 0, most.data(), most.size()));
+    EXPECT_TRUE(sent.empty());
+}

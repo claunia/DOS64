@@ -384,7 +384,12 @@ extern "C"
     /** Answers echo requests from now on, and hands echo replies and errors to @p handler, which may be NULL. */
     void net_icmp_init(net_stack *stack, net_icmp_handler handler, void *context);
 
-    /** Sends an echo request of @p length bytes of data, with @p ttl (0 for 64). */
+#define NET_ICMP_ECHO_MAX (NET_IPV4_MAX - NET_IPV4_HEADER - NET_ICMP_HEADER)  ///< An echo's data: 65507 bytes.
+
+    /**
+     * Sends an echo request of @p length bytes of data, at most NET_ICMP_ECHO_MAX, with @p ttl (0 for 64): in
+     * fragments when it is larger than the MTU.
+     */
     net_result net_icmp_echo(net_stack *stack, uint32_t destination, uint16_t id, uint16_t sequence, uint8_t ttl,
                              const void *data, size_t length);
 

@@ -24,9 +24,6 @@
 #include <base/string.h>
 #include <net/stack.h>
 
-/** Room for the largest echo: an IPv4 packet of a 1500-byte MTU. */
-#define ECHO_MAX (1500 - NET_IPV4_HEADER)
-
 static void icmp_input(net_stack *s, void *context, const net_ipv4_packet *packet)
 {
     (void)context;
@@ -110,9 +107,10 @@ void net_icmp_init(net_stack *s, net_icmp_handler handler, void *context)
 net_result net_icmp_echo(net_stack *s, uint32_t destination, uint16_t id, uint16_t sequence, uint8_t ttl,
                          const void *data, size_t length)
 {
-    uint8_t *message = s->scratch;
+    if(length > NET_ICMP_ECHO_MAX) return NET_TOO_BIG;
 
-    if(length + NET_ICMP_HEADER > ECHO_MAX) return NET_TOO_BIG;
+    // What does not fit in scratch is built where UDP builds its large datagrams, and goes in fragments.
+    uint8_t *message = length + NET_ICMP_HEADER > sizeof(s->scratch) ? s->large : s->scratch;
 
     message[0] = NET_ICMP_ECHO_REQUEST;
     message[1] = 0;
