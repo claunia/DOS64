@@ -62,7 +62,11 @@ The debugger is QBasic's: F8 (Step) runs one statement, into procedures, F10
 (Procedure Step) one of the procedure that is running, F9 sets or clears a
 breakpoint on the cursor's line, F5 continues to the next breakpoint, and the
 Debug menu has Trace On, Clear All Breakpoints and Set Next Statement. The
-next statement is highlighted in the editor.
+next statement is highlighted in the editor. A stopped program may be
+edited and then go on where it stopped, with its variables; before a change
+it cannot go on after (a CONST, a DIM, DATA, a SUB's parameters, the line of
+a CALL that is running) RBASIC asks "You will have to restart your program
+after this edit. Proceed anyway?", where Cancel puts the line back.
 
 The Immediate window runs each line when Enter is pressed: in a stopped
 program, among its variables (the module's, or those of the SUB or FUNCTION

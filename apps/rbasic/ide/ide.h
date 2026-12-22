@@ -37,6 +37,7 @@
 #include <tui/tui.h>
 
 #include "dos64/host.h"
+#include "edit/cont.h"
 #include "edit/debug.h"
 #include "edit/edit.h"
 #include "edit/helpview.h"
@@ -126,6 +127,9 @@ typedef struct ide
     bool          resumable;      ///< The machine stopped (STOP, Ctrl+Break, the debugger) and can go on.
     rbe_debug     debug;          ///< Breakpoints, Trace On, and how the machine runs on (D336).
     bool          in_immediate;   ///< An Immediate window's line runs: the hook looks at Ctrl+Break alone.
+    rbe_snapshot  snap;           ///< The program's lines as the machine's program was checked from (D340).
+    rbe_journal   journal;        ///< The changes of the edit being made while a program is stopped.
+    uint32_t      edit_from;      ///< The program's generation before that edit.
     uint16_t     *output;         ///< The output screen's text, as DOS or the last program left it.
     int           output_rows, output_cols;
     unsigned      output_row, output_col;
@@ -146,6 +150,8 @@ typedef struct ide
 int ide_main(const ide_args *args);
 
 /* ide.c */
+/** Before each key or command: the journal of the edit it may make, while a program is stopped. */
+void        ide_edit_begin(ide *e);
 ide_window *ide_window_active(ide *e);
 void        ide_layout(ide *e);
 void        ide_redraw(ide *e);
@@ -269,6 +275,17 @@ void ide_restart(ide *e);
 void ide_output_screen(ide *e);
 void ide_execute_immediate(ide *e, const char *text, size_t len);
 void ide_run_end(ide *e);
+/**
+ * After each key or command (D340): when the program is stopped and was edited, it is checked again and the machine
+ * moved to it, or QBasic's question asked: OK ends the program, which starts again next time; Cancel takes the edit
+ * back.
+ */
+void ide_after_edit(ide *e);
+/**
+ * Before an edit the stopped program cannot go on after (deleting a SUB): QBasic's question. True to go on with the
+ * edit, the program ended; true at once when no program is stopped.
+ */
+bool ide_may_restart(ide *e);
 /** Debug, Step (F8) and Procedure Step (F10): one statement, from the first when no program is stopped. */
 void ide_step(ide *e, bool over);
 /** Debug, Toggle Breakpoint (F9): on the cursor's line of the active View window. */

@@ -121,6 +121,31 @@ for it, RBASIC says so, and the variable can be used once the program is started
 
 === Changing a Stopped Program
 
-A stopped program may be edited, but it cannot then go on where it stopped: once a line is changed, kbd:[F5], kbd:[F8]
-and kbd:[F10] start it again from its first line, with its variables cleared. Breakpoints stay on the lines that are
-kept.
+A stopped program may be edited and then go on where it stopped, with its variables as they were: a mistake found
+while debugging is corrected, and kbd:[F5], kbd:[F8] or kbd:[F10] carry on from the same place. Each line is checked as
+the cursor leaves it, as when the program is not running, and the program follows the change:
+
+* An expression changed, a line put in or taken away, a new variable, a label, a new `STATIC` or `SHARED` variable in a
+  procedure, and a `DIM` put in without `AS` all let it go on. A line put just after the statement it stopped at runs
+  next.
+* When the line it stopped at is changed, it goes on from the start of that line; when the line is taken away, from the
+  statement after it.
+* A `FOR` loop that is running keeps the limit and the step it had when it started, even when its `FOR` line is changed.
+* The procedures it is in, the `GOSUB` routines it will come back from, the `ON ERROR` handler and the event handlers
+  follow their lines wherever the edit moves them.
+
+Some changes cannot be made to a program that is running. Before one of them, RBASIC asks:
+
+----
+You will have to restart your program after this edit. Proceed anyway?
+----
+
+OK keeps the change and ends the program, which kbd:[F5] then starts from its first line; Cancel puts the line back as
+it was, and the program stays stopped where it was. RBASIC asks when a line that is changed, put in or taken away holds
+`CONST`, `DEF FN`, `DEFINT`, `DEFLNG`, `DEFSNG`, `DEFDBL` or `DEFSTR`, `COMMON`, `DATA`, `DECLARE` or `OPTION BASE`;
+when a `DIM` is changed or taken away, or one with `AS` is put in; when a `SUB` or `FUNCTION` is made or deleted, or its
+parameters change; when a variable kept changes its type; and when the program must come back to the line changed: the
+line of a `CALL` or a `GOSUB` that is still running.
+
+A line with a syntax error waits: the program goes on once the error is corrected, or kbd:[F5] shows the error.
+Breakpoints stay on the lines that are kept.

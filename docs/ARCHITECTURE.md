@@ -7877,3 +7877,56 @@ screen), and RBASIC does what was measured.
 **Consequences.** The reference's last pending examples run. The IDE and `RBASIC /RUN` do not give `load` yet: a task
 of M26 has them load the chained program into the editor, as QBasic does, and show its statements through
 `rbi_program()`.
+
+### D340: RBASIC's edit and continue: QBasic 1.1's rules measured, the machine moved to the program checked again
+
+2026-12-22. D336 left an edited program to start again. QBasic 1.1 lets a stopped program go on after most edits, so
+RBASIC does, with the rules measured on QBasic 1.1 in MS-DOS 6.22 (programs stopped by `STOP` in the module, in a `SUB`,
+in a `SUB` called from a `GOSUB` routine; each edit made, the line left, and F5 pressed).
+
+**What QBasic 1.1 does, as measured.** The question comes when the line is left (or deleted with Ctrl+Y, the line shown
+selected), not at F5: a message box "You will have to restart your program after this edit. Proceed anyway?" with OK,
+Cancel and Help, 76 columns wide on 25 rows. OK keeps the edit and ends the program (the status line shows `<F5=Run>`
+again, and F5 starts it from its first line); Cancel puts the line back as it was (a line being put in stays an empty
+line) and the program stays stopped. It went on, with its variables, after: an expression changed; lines put in before
+or after the current statement (one put just after a `STOP` runs next); the current statement's line deleted (it went on
+with the next) or changed (it ran the new line from its start); a new variable, in the module of a program with a `SUB`
+too, and in the `SUB` it stopped in; `DIM b(5)` put in; a label put in or deleted; `STATIC` and `SHARED` put in a `SUB`;
+`TYPE` begun; the `FOR` line of the loop it was in changed (the loop kept its old limit); `NEXT i` changed to `NEXT`;
+lines of a `SUB` not running, and of the one running; the line after a `GOSUB` routine's `CALL` it was in. It asked
+after: a `DIM` changed or deleted, `DIM ... AS ...` put in (array or not), `CONST` put in or changed, `DEF FN` put in,
+`DEFINT` put in, `DATA` changed, `COMMON SHARED` changed, a `SUB`'s parameters changed, a `SUB` made, the line of the
+`CALL` the program was in, and the `GOSUB` line it was to come back to.
+
+**How RBASIC does it.** Three parts, each tested on the host with QBasic's outcomes (`edit_cont_tests.cpp`,
+`edit_journal_tests.cpp`):
+
+- `edit/cont.h`: a snapshot of the program's listed lines is taken when the machine is made; after an edit the program
+  is checked again (D323) and `rbe_cont_plan()` compares the two by their text, procedure by procedure (the longest
+  common lines, the lines between paired as changed). A line changed, put in or taken away that holds `CONST`, `DEF FN`,
+  a `DEF`type, `COMMON`, `DATA`, `DECLARE`, `OPTION BASE`, a `SUB` or `FUNCTION` line, or a `DIM` (but one put in
+  without `AS`), a procedure made or gone, parameters changed, or a variable kept with another type, size or `$STATIC`
+  bounds, is a restart, as QBasic's. Otherwise the plan maps the IR: procedures by their kinds and names; old statements
+  on lines kept to the new ones by their places in the line; variables by name, suffix and arrayness (the k-th of a name
+  to the k-th, as the checker's slot numbers move when a variable is new); a `FOR`'s and `SELECT CASE`'s hidden slots by
+  the statement that sets them, so that a loop keeps its limit and step; and the temporaries a statement kept passes to
+  a procedure or takes a function's result in, by their places in its code.
+- `interp/interp.h`'s `rbi_remap_program()` (added alone, D326's machine unchanged otherwise): every frame's cells made
+  for the new program and the mapped values moved into them (strings with their owners, arrays' descriptors, records'
+  and fixed-length strings' bytes), the addresses passed by reference and a function's result slot moved with them,
+  `VARPTR$`'s names too; then the frames' procedures and statements, where each `CALL` and `GOSUB` comes back (just
+  after the instruction of its statement that made it, so its own line must be kept), event returns, `ON ERROR`'s and
+  the traps' handlers (through the new program's `ON ERROR` and `ON event` instructions that name them) and the
+  statement `RESUME` would go back to. The place the machine stopped at follows its statement (after a `STOP`, to what
+  follows the `STOP` in the new code), the start of its line when the line changed, the next statement when it went.
+  When a place to come back to is on a changed line it refuses, the machine as it was: that is the question too.
+  `FIELD`'s variables whose cells moved are forgotten, as `rbi_immediate()` forgets them.
+- `edit/edit.h`'s journal: while a program is stopped, every change the editor makes to the program's lines (and a
+  procedure it makes) is noted, so that Cancel takes the edit back; the IDE's Change notes its replacements too, and
+  deleting a `SUB` from the SUBs dialog asks QBasic's question first.
+
+The IDE checks after each key or command that changed a stopped program (`ide_after_edit()`): moved, the current
+statement is marked again where it is now; a check error waits (the program may be half typed) and F5 shows it;
+otherwise QBasic's question. RBASIC differs where QBasic's editor does: QBasic changes the line the cursor was on when
+Enter splits it at its first column, so the new text there ran before the `STOP` that moved down, where RBASIC puts a
+new line in before the `STOP`, which the program then does not run.

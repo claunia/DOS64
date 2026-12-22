@@ -26,9 +26,10 @@
  * on its last row when the program ends, and comes back with F4. A run-time error goes back to the editor at its
  * statement, with QBasic's message.
  *
- * The machine is kept after it stops, which is how the debugger will go on: rbi_run() returns at STOP, at Ctrl+Break
- * and when the hook asks it to break (Step, breakpoints), and Continue runs it again from its statement. A change to
- * the program after that makes the next Continue start the program again.
+ * The machine is kept after it stops, which is how the debugger goes on: rbi_run() returns at STOP, at Ctrl+Break and
+ * when the hook asks it to break (Step, breakpoints), and Continue runs it again from its statement. An edit of the
+ * stopped program is checked as it is made, and the machine moved to the program edited (edit/cont.h), or QBasic's
+ * question asked (D340).
  */
 
 #include <stdio.h>
@@ -43,6 +44,9 @@
 
 static void show_statement(ide *e, uint32_t stmt, bool error, int err);
 static void show_ide(ide *e);
+
+/** The program the machine runs: its own, or the one CHAIN or RUN file$ loaded. */
+static const rbir_program *running(const ide *e) { return e->machine ? rbi_program(e->machine) : e->ir; }
 
 /**
  * Called at each statement: the screen is shown now and then, Ctrl+Break stops the program, and the debugger stops it
@@ -59,7 +63,7 @@ static bool hook(void *ctx, uint32_t stmt)
 
     if(e->in_immediate || !e->machine) return false;
 
-    if(rbe_debug_stop(&e->debug, rbe_debug_line(e->doc.prog, e->ir, stmt), rbi_depth(e->machine))) return true;
+    if(rbe_debug_stop(&e->debug, rbe_debug_line(e->doc.prog, running(e), stmt), rbi_depth(e->machine))) return true;
 
     // Trace On shows each statement, where the program's screen is text that the editor can give back.
     if(e->debug.trace && rbi_console(e->machine)->mode == 0)
@@ -171,16 +175,18 @@ void ide_run_end(ide *e)
 
     if(e->ir) rbir_program_free(e->ir);
 
+    rbe_snapshot_free(&e->snap);
     e->machine       = NULL;
     e->ir            = NULL;
     e->resumable     = false;
     e->current.shown = false;
+    e->doc.journal   = NULL;
 }
 
-/** Shows statement @p stmt of the machine's program in the editor as the current statement. */
-static void show_statement(ide *e, uint32_t stmt, bool error, int err)
+/** Marks statement @p stmt of the machine's program as the current statement, without moving the cursor. */
+static rbf_proc *mark_statement(ide *e, uint32_t stmt)
 {
-    const rbir_stmt *s    = &e->ir->stmts[stmt];
+    const rbir_stmt *s    = &running(e)->stmts[stmt];
     rbf_proc        *proc = s->proc < e->doc.prog->nprocs ? e->doc.prog->procs[s->proc] : e->doc.prog->procs[0];
 
     e->current.shown = true;
@@ -202,6 +208,14 @@ static void show_statement(ide *e, uint32_t stmt, bool error, int err)
     }
 
     e->current.to = (uint16_t)(end + 1);
+    return proc;
+}
+
+/** Shows statement @p stmt of the machine's program in the editor as the current statement. */
+static void show_statement(ide *e, uint32_t stmt, bool error, int err)
+{
+    rbf_proc        *proc = mark_statement(e, stmt);
+    const rbir_stmt *s    = &running(e)->stmts[stmt];
 
     if(error)
         ide_show_error(e, proc, s->line, s->col, rbi_error_text(err), true);
@@ -218,7 +232,7 @@ static void run_machine(ide *e, rbe_run_mode mode)
     rbs_console *console = rbi_console(e->machine);
 
     // From the statement it stopped at, which a breakpoint does not stop again.
-    rbe_debug_go(&e->debug, mode, e->resumable ? rbe_debug_line(e->doc.prog, e->ir, rbi_stmt(e->machine)) : NULL,
+    rbe_debug_go(&e->debug, mode, e->resumable ? rbe_debug_line(e->doc.prog, running(e), rbi_stmt(e->machine)) : NULL,
                  rbi_depth(e->machine));
 
     e->current.shown = false;
@@ -263,6 +277,7 @@ static void run_machine(ide *e, rbe_run_mode mode)
             keep_output(e, console);
             e->resumable = false;
             show_ide(e);
+
             show_statement(e, stmt, true, err);
             break;
         }
@@ -323,6 +338,9 @@ static bool prepare(ide *e)
     }
 
     e->ir_generation = e->doc.generation;
+
+    // The lines the program was checked from, which an edit is compared with (D340); without them every edit restarts.
+    rbe_snapshot_take(&e->snap, e->doc.prog);
     return true;
 }
 
@@ -331,20 +349,157 @@ void ide_start(ide *e)
     if(prepare(e)) run_machine(e, RBE_GO);
 }
 
-/** Whether a stopped program can go on: stopped, and not changed since it was made. */
-static bool can_go_on(ide *e)
+/** Puts the views back on the program after its edit was taken back: their procedures, lines and cursors. */
+static void views_back(ide *e)
 {
-    if(!e->machine || !e->resumable || e->ir_generation != e->doc.generation) return false;
+    for(int i = 0; i < 2; i++)
+    {
+        rbe_view *v     = &e->views[i].view;
+        bool      found = false;
 
-    return ide_commit_all(e) && e->ir_generation == e->doc.generation;
+        for(uint32_t p = 0; p < e->doc.prog->nprocs && !found; p++) found = e->doc.prog->procs[p] == v->proc;
+
+        if(!found)
+        {
+            rbe_view_init(v, &e->doc, e->doc.prog->procs[0]);
+            continue;
+        }
+
+        v->loaded  = false;
+        v->changed = false;
+        v->marking = false;
+
+        if(v->cursor.line >= rbe_lines(v)) v->cursor.line = rbe_lines(v) - 1;
+    }
+
+    e->error.shown = false;
+}
+
+/** What a stopped program does after an edit. */
+enum
+{
+    KEEP_NO    = -1,  ///< It stays stopped and cannot go on: an error to fix, or the user cancelled
+    KEEP_START = 0,   ///< It is no longer stopped: the next run starts it
+    KEEP_GO_ON = 1,   ///< It goes on where it stopped
+};
+
+/**
+ * Edit and continue (D340): the stopped program, edited, checked again and the machine moved to it. When it cannot
+ * be, QBasic's question: OK ends the program, Cancel takes back the edit being made. A checker's error is shown when
+ * @p show_error (Continue), and otherwise waits for the next run, as the program may be half typed.
+ */
+static int keep(ide *e, bool show_error)
+{
+    if(!e->machine || !e->resumable) return KEEP_START;
+
+    if(e->ir_generation == e->doc.generation) return KEEP_GO_ON;
+
+    rbir_program *ir = NULL;
+    rbc_error     err;
+
+    if(!rbc_check(e->doc.prog, &ir, &err))
+    {
+        if(show_error)
+        {
+            rbf_proc *proc = err.proc < e->doc.prog->nprocs ? e->doc.prog->procs[err.proc] : e->doc.prog->procs[0];
+
+            ide_show_proc(e, proc);
+            ide_show_error(e, proc, err.line, err.col, err.text, err.token != UINT32_MAX);
+        }
+
+        return KEEP_NO;
+    }
+
+    rbe_plan        plan;
+    rbe_cont_status status = rbe_cont_plan(&plan, &e->snap, running(e), e->doc.prog, ir);
+    int             moved  = status == RBE_CONT_OK          ? rbi_remap_program(e->machine, ir, &plan.remap)
+                             : status == RBE_CONT_NO_MEMORY ? RB_ERR_OUT_OF_MEMORY
+                                                            : -1;
+
+    if(status == RBE_CONT_OK) rbe_plan_free(&plan);
+
+    if(moved == RB_OK)
+    {
+        // The machine runs the program as it is now: the old IR can go
+        if(e->ir) rbir_program_free(e->ir);
+
+        e->ir            = ir;
+        e->ir_generation = e->doc.generation;
+
+        if(!rbe_snapshot_take(&e->snap, e->doc.prog)) rbe_snapshot_free(&e->snap);
+
+        if(e->current.shown) mark_statement(e, rbi_stmt(e->machine));
+
+        return KEEP_GO_ON;
+    }
+
+    rbir_program_free(ir);
+
+    if(moved == RB_ERR_OUT_OF_MEMORY)
+    {
+        ide_message(e, "Out of memory", "OK|Help");
+        return KEEP_NO;
+    }
+
+    int answer = ide_message(e, RBE_CONT_QUESTION, "OK|Cancel|Help");
+
+    if(answer == 0)
+    {
+        ide_run_end(e);
+        return KEEP_START;
+    }
+
+    if(answer == 2) ide_help_for_message(e, RBE_CONT_QUESTION);
+
+    // Cancel: the edit is taken back, as QBasic puts the line back as it was
+    bool whole = e->edit_from == e->ir_generation;
+
+    if(e->journal.n && rbe_journal_undo(&e->doc))
+    {
+        views_back(e);
+
+        if(whole) e->ir_generation = e->doc.generation;
+    }
+
+    return KEEP_NO;
+}
+
+void ide_after_edit(ide *e)
+{
+    if(e->machine && e->resumable && e->doc.generation != e->edit_from) keep(e, false);
+
+    rbe_journal_clear(&e->journal);
+    e->doc.journal = NULL;
+}
+
+bool ide_may_restart(ide *e)
+{
+    if(!e->machine || !e->resumable) return true;
+
+    if(ide_message(e, RBE_CONT_QUESTION, "OK|Cancel|Help") != 0) return false;
+
+    ide_run_end(e);
+    return true;
+}
+
+/** Whether a stopped program goes on (KEEP_GO_ON), starts again (KEEP_START), or stays as it is (KEEP_NO). */
+static int can_go_on(ide *e)
+{
+    if(!e->machine || !e->resumable) return KEEP_START;
+
+    if(!ide_commit_all(e)) return KEEP_NO;
+
+    return keep(e, true);
 }
 
 void ide_continue(ide *e)
 {
-    // A program stopped and not changed since goes on; otherwise it starts.
-    if(can_go_on(e))
+    // A stopped program goes on, edited or not, unless the edit made it start again (D340).
+    int how = can_go_on(e);
+
+    if(how == KEEP_GO_ON)
         run_machine(e, RBE_GO);
-    else
+    else if(how == KEEP_START)
         ide_start(e);
 }
 
@@ -362,9 +517,12 @@ void ide_restart(ide *e)
 void ide_step(ide *e, bool over)
 {
     // Without a stopped program, the first statement shown, not run, as QBasic 1.1's first F8 does.
-    if(!can_go_on(e))
+    int how = can_go_on(e);
+
+    if(how != KEEP_GO_ON)
     {
-        ide_restart(e);
+        if(how == KEEP_START) ide_restart(e);
+
         return;
     }
 
@@ -384,7 +542,11 @@ void ide_toggle_breakpoint(ide *e)
 
 void ide_set_next_statement(ide *e)
 {
-    if(!can_go_on(e))
+    int how = can_go_on(e);
+
+    if(how == KEEP_NO) return;
+
+    if(how == KEEP_START)
     {
         ide_restart(e);
 
@@ -398,9 +560,9 @@ void ide_set_next_statement(ide *e)
         if(e->doc.prog->procs[i] == w->view.proc) proc = i;
 
     // The line's statement where the cursor is, or its first.
-    for(uint32_t i = 0; i < e->ir->nstmts; i++)
+    for(uint32_t i = 0; i < running(e)->nstmts; i++)
     {
-        const rbir_stmt *s = &e->ir->stmts[i];
+        const rbir_stmt *s = &running(e)->stmts[i];
 
         if(s->proc != proc || s->line != w->view.cursor.line) continue;
 
@@ -467,14 +629,14 @@ static void after_immediate(ide *e, rbs_console *c, const uint8_t *before, size_
 /** The line in the stopped program, among its variables (D336); false when it must run as a program of its own. */
 static bool immediate_in_program(ide *e, const char *text, size_t len)
 {
-    if(!can_go_on(e)) return false;
+    if(can_go_on(e) != KEEP_GO_ON) return false;
 
-    const rbir_stmt *s     = &e->ir->stmts[rbi_stmt(e->machine)];
+    const rbir_stmt *s     = &running(e)->stmts[rbi_stmt(e->machine)];
     rbir_program    *ir    = NULL;
     uint32_t         first = 0, last = 0;
     rbc_error        err;
     rbe_imm_status   status =
-        rbe_debug_immediate(e->doc.prog, e->ir, s->proc, s->irproc, text, len, &ir, &first, &last, &err);
+        rbe_debug_immediate(e->doc.prog, running(e), s->proc, s->irproc, text, len, &ir, &first, &last, &err);
 
     switch(status)
     {

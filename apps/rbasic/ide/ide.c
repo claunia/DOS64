@@ -1453,6 +1453,38 @@ void ide_capture_output(ide *e)
     dos64_video_get_cursor(0, &e->output_row, &e->output_col, NULL);
 }
 
+void ide_edit_begin(ide *e)
+{
+    rbe_journal_clear(&e->journal);
+    e->doc.journal = e->machine && e->resumable ? &e->journal : NULL;
+    e->edit_from   = e->doc.generation;
+}
+
+/** A key, a click or a menu's command. */
+static void dispatch(ide *e, tui_event *ev)
+{
+    if(ide_menu_opens(e, ev))
+    {
+        int which = ide_menu_run(e, ev);
+
+        // The menu's title stays highlighted while its command runs, as in QBasic.
+        if(which) command(e, which);
+
+        e->menu_shown = -1;
+        return;
+    }
+
+    if(ev->kind == TUI_EVENT_MOUSE)
+    {
+        mouse(e, ev);
+        return;
+    }
+
+    if(e->active == 3 && ide_help_key(e, ev)) return;
+
+    if(!shortcut(e, ev)) editor_key(e, ev);
+}
+
 int ide_main(const ide_args *args)
 {
     static ide e;
@@ -1551,27 +1583,10 @@ int ide_main(const ide_args *args)
 
         if(!tui_event_next(&e.screen, &ev, true)) continue;
 
-        if(ide_menu_opens(&e, &ev))
-        {
-            int which = ide_menu_run(&e, &ev);
-
-            // The menu's title stays highlighted while its command runs, as in QBasic.
-            if(which) command(&e, which);
-
-            e.menu_shown = -1;
-
-            continue;
-        }
-
-        if(ev.kind == TUI_EVENT_MOUSE)
-        {
-            mouse(&e, &ev);
-            continue;
-        }
-
-        if(e.active == 3 && ide_help_key(&e, &ev)) continue;
-
-        if(!shortcut(&e, &ev)) editor_key(&e, &ev);
+        // An edit of a stopped program is checked when it is made, as QBasic does (D340).
+        ide_edit_begin(&e);
+        dispatch(&e, &ev);
+        ide_after_edit(&e);
     }
 
     ide_run_end(&e);
@@ -1585,6 +1600,7 @@ int ide_main(const ide_args *args)
 
     if(e.mouse_hidden) dos64_mouse_show();
 
+    rbe_journal_free(&e.journal);
     rbf_program_free(e.doc.prog);
     rbf_program_free(e.immediate_doc.prog);
     rbe_help_free(&e.help);

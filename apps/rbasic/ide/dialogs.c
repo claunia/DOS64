@@ -917,7 +917,7 @@ static void change_all(ide *e, bool verify)
                     // The match shown selected, as QBasic shows it, and the question asked.
                     if(line_changed)
                     {
-                        rbf_program_replace_line(prog, proc, l, text, n);
+                        rbe_doc_replace_line(&e->doc, proc, l, text, n);
                         line_changed = false;
                     }
 
@@ -960,7 +960,7 @@ static void change_all(ide *e, bool verify)
                 changed++;
             }
 
-            if(line_changed) rbf_program_replace_line(prog, proc, l, text, n);
+            if(line_changed) rbe_doc_replace_line(&e->doc, proc, l, text, n);
         }
     }
 
@@ -1188,7 +1188,7 @@ void ide_subs(ide *e)
 
         if(pressed == 1)
             ide_show_proc(e, chosen);
-        else if(pressed == 3 && chosen->name != RBF_NO_NAME)
+        else if(pressed == 3 && chosen->name != RBF_NO_NAME && ide_may_restart(e))
         {
             for(int i = 0; i < e->nviews; i++)
                 if(e->views[i].view.proc == chosen) rbe_view_init(&e->views[i].view, &e->doc, prog->procs[0]);
