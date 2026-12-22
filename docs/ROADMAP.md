@@ -2181,8 +2181,11 @@ LLVM-exception, as the SDK's runtime.
       operations and transparency; lines with styles, widths and ends; polylines, arcs, ellipses, pie slices and
       rounded boxes; filled polygons, flood fill, fill patterns and a program's own; the writing modes (replace,
       transparent, XOR, reverse transparent); clipping; images; the mouse pointer's shapes
-- [ ] Colour icons: in colour with alpha, in several sizes, the nearest drawn and the others scaled, where GEM's were
-      one colour on a mask; GEM's own, from a `.RSC` file, in two colours
+- [ ] Icons in the `.icon` section (D344): SVG and PNG, in colour with alpha, where GEM's were one colour on a mask;
+      the PNG of the size asked for, then the SVG drawn at it, then the nearest PNG scaled; an SVG renderer under a
+      licence the SDK's runtime allows (such as nanosvg, zlib) imported in `third_party`, the SVG checked before it is
+      drawn, the check fuzzed on the host with libFuzzer and a bad icon refused, not crashing; read from a program's
+      file through its section table, without loading it; GEM's own, from a `.RSC` file, converted to PNG
 - [ ] Text: bitmap fonts, the console's in the code page and others in GEM's style, and outline fonts, TrueType and
       OpenType, drawn by stb_truetype (MIT or public domain, imported in `third_party/stb`) with grey edges and
       `GPOS` kerning; a font's tables checked before stb_truetype reads them, the check fuzzed on the host with
@@ -2211,16 +2214,21 @@ LLVM-exception, as the SDK's runtime.
       another
 - [ ] Controls and resources: trees of objects (boxes, text, editable fields, buttons, check boxes, radio buttons,
       lists, icons, images, a program's own drawing) with their states and flags, drawn, found under the mouse and
-      edited; menus and dialogs made from them; resource files that hold them apart from the program, in a format
-      of Sapphire's own, and a host tool that converts a GEM `.RSC` file to it, to help ports
+      edited; menus and dialogs made from them; resources inside the program, in its `.rsrc` section (D344): PE's
+      tree with Sapphire's named types and its own data, a copy per language chosen by `COUNTRY=`, every offset and
+      size checked; a host tool that converts a GEM `.RSC` file to a resource script, to help ports
+- [ ] The resource script and its compiler (D344): the `.SRS` language, `SRSC` built for the host and for DOS64 in
+      `\DEV\BIN`, writing a COFF object with `.rsrc` and `.icon` and the C header of the numbers, unit tested on the
+      host; `sapphire_add_resources()` in the SDK's CMake files; the language and the tool in the SDK Reference
 - [ ] The file selector, alerts, the clipboard, and accessories: small programs offered in every program's menu
-- [ ] Several programs at once, in MAXVIEW: each a coroutine of M20 with its windows, the top one getting the keys,
+- [ ] Several programs at once, in SAPPHIRE: each a coroutine of M20 with its windows, the top one getting the keys,
       the others redrawing when asked; a program started from another, and ended
 - [ ] MAXVIEW as GEM's desktop: several windows of drives and folders open at once, beside the programs' windows,
-      moved, sized, topped and closed, on Sapphire's windows, menus and resources; its own accessories (the calculator
-      and the clock) as Sapphire's; its HELP topic and LEMU scenario updated
+      moved, sized, topped and closed, on Sapphire's windows, menus and resources; each program shown with the icon of
+      its `.icon` section, a generic one when it has none, and DOS64's own programs given theirs; its own accessories
+      (the calculator and the clock) as Sapphire's; its HELP topic and LEMU scenario updated
 - [ ] The SDK's part: Sapphire's documentation, a sample in `\DEV\SAMPLES` that opens a window with a menu and a
-      dialog from a resource file, and its HELP topic
+      dialog from its resources, with its icon, and its HELP topic
 - [ ] A GEM program ported to Sapphire as the proof, one whose license allows it, chosen then, with what the port
       needed written down for the next ones. If GEM Paint's and GEM Write's sources are not found, they are recreated
       instead, as 64 Paint and 64 Write: from watching the originals run, and from their decompilation read only to

@@ -8136,3 +8136,72 @@ find it and ends; `MAXVIEW` typed at the prompt still starts the Desktop, throug
 MAXVIEW, and MAXVIEW is replaced or left out without touching Sapphire. MAXVIEW's drawing and controls still become
 Sapphire's components, as D251 said, but they move into SAPPHIRE, not stay in MAXVIEW; the components keep the licence
 D269 gives Sapphire, and SAPPHIRE and MAXVIEW are DOS64's programs, under its own.
+
+### D344: Resources in the executable: Sapphire's in `.rsrc`, in PE's tree, and icons, SVG and PNG, in `.icon`
+
+2026-12-22. GEM kept a program's menus, dialogs, icons and strings in a `.RSC` file beside it, which the program loaded
+and could lose. DOS64's are inside the executable instead, as Windows keeps its own: DOS64's programs are PE32+ (D002),
+whose `.rsrc` section and resource data directory already have a format that LLVM's tools make, link and read.
+Sapphire's resources go there, in PE's container with data of Sapphire's own. Icons go in a section of their own,
+`.icon`, because they are not only Sapphire's: any program, a text-mode one too, may carry the icon MAXVIEW shows for
+it, and MAXVIEW reads it from the file on the disk, without loading the program or walking its resource tree. Every
+number is little-endian, as in PE.
+
+- **The container:** the `.rsrc` section of PE/COFF, found by the image's resource data directory (entry 2), with its
+  three levels of directories: the type, the resource's number or name, and its language, then the data entry. A DLL
+  carries resources the same way, and Sapphire is told which loaded image to look in.
+- **The types** are named, never numbered, so that none is taken for one of Windows' numbered types: `SAPPTREE` (a tree
+  of objects: a dialog, a form, a toolbar), `SAPPMENU` (a menu bar and its menus), `SAPPSTR` (a table of strings),
+  `SAPPIMG` (an image), `SAPPCURS` (a mouse pointer), `SAPPFONT` (a font) and `SAPPDATA` (bytes the program reads
+  itself). Icons are not among them: they are in `.icon`. Other types are left alone, so a program may also carry
+  Windows' version resource for the tools that show it.
+- **Names:** a resource is found by a number from 1 to 65535, which the script gives each by a symbolic name and writes
+  to a C header for the program, or by a name of its own.
+- **Languages:** the third level is Windows' 16-bit language identifier, as PE has it and the tools write it. A program
+  carries a tree, a menu or a string table once per language it is translated to, and once neutral (0). Sapphire takes
+  the one for the language of `COUNTRY=` (its table maps DOS's country codes to language identifiers), then the same
+  primary language in any sublanguage, then the neutral one, then US English (0409h), then the first there is.
+- **Every resource's data** starts with the same 16 bytes: the signature `SRES`, the format's version (1) in 16 bits,
+  the type again in 16 bits (1 tree, 2 menu, 3 strings, 4 image, 6 pointer, 7 font, 8 data), the size of the data that
+  follows in 32 bits, and 32 bits reserved, 0. Text is UTF-8, never a code page, in a pool at the end of the resource; a
+  field names a string by its offset from the start of the resource, FFFFFFFFh for none. Sapphire checks every offset,
+  count and size against the resource before it uses any, and refuses a resource that does not fit, as it does a corrupt
+  font.
+- **A tree** is an array of objects of 40 bytes, the first the root: the next sibling, the first child and the last
+  child by index (FFFFh for none); the kind (box, text, editable field, button, check box, radio button, list, image,
+  icon, frame, or the program's own drawing); the flags (selectable, default, exit, editable, radio group, hidden, focus
+  first); the state (selected, checked, disabled, focused); the position and size relative to the parent, in layout
+  units, a quarter of the theme's system font's average character width across and an eighth of its height down, so that
+  a dialog follows the font and the scale (D269); the text; a value of the kind's (an image's number, an icon's number
+  in `.icon`, an editable field's longest length and the template and characters it takes, a list's strings); the
+  theme's colour roles for text and fill, never colours, so that themes apply; and the key that chooses it, with its
+  modifiers.
+- **A menu** is a list of items in order, each with its depth (0 for the bar's titles), its flags (separator, checked,
+  disabled, has a submenu), the command number the program is sent, its text with the letter to underline, and its
+  shortcut key with modifiers.
+- **A string table** is its count, then the string's number and its offset, sorted by number.
+- **An image** is a PNG file as it is, decoded by Sapphire; **a pointer** is an image and its hot spot; **a font** is a
+  TrueType or OpenType file as it is, or a bitmap font in Sapphire's format of its fonts; **data** is bytes as they are.
+- **The `.icon` section** is an initialized, read-only data section named `.icon`, found by its name in the section
+  table, in the file as in memory. It starts with the signature `ICON`, the format's version (1) in 16 bits and the
+  number of entries in 16 bits, then the entries, 16 bytes each: the icon's number in 16 bits (1 is the program's own,
+  the one MAXVIEW shows; others are its documents' or for its dialogs), the picture's kind in 16 bits (1 SVG, 2 PNG),
+  its width and height in pixels in 16 bits each (an SVG's are the size it was drawn for, the pictures being scalable),
+  and the picture's offset from the start of the section and its size, in 32 bits each. An icon is every entry with its
+  number: an SVG, any number of PNGs at sizes, or both. For a size, DOS64 takes the PNG of that size, drawn by hand to
+  be sharp there, then the SVG drawn at that size, then the nearest PNG scaled; alpha is the mask. The SVG is the subset
+  a small renderer draws (paths and the basic shapes, fills, strokes and gradients, transforms; no text, scripts,
+  external references or animation), drawn by an imported one under a licence the SDK's runtime allows (such as
+  nanosvg's zlib licence), and checked before it is drawn, the check fuzzed on the host and a bad icon refused, not
+  crashing, as a font is. GEM's two-colour icons, converted from a `.RSC`, become PNGs.
+- **The script:** resources and icons are written in a text file, a `.SRS` (Sapphire resource script), with statements
+  of Sapphire's own for each type, the language each block is in, and images, icons and fonts named by their files.
+  `SRSC`, the resource compiler, built for the host and for DOS64 (`\DEV\BIN`), checks it and writes a COFF object
+  holding the `.rsrc` and `.icon` sections, linked into the program as any object (lld keeps `.icon` a section of its
+  own), and the C header of the numbers; the SDK's CMake files give `sapphire_add_resources()`, and a program with only
+  an icon is given one by a script of a single statement. The tool converting GEM's `.RSC` files writes a script, so
+  that a port's resources are then edited as text. A visual editor, as GEM's RCS was, may come later and reads and
+  writes the same script.
+- **At run time:** the loader maps `.rsrc` and `.icon` with the rest of the image; Sapphire's bindings tell the host
+  (D343) the image to read, and the host walks the tree in place, copying nothing it only reads. MAXVIEW reads a
+  program's `.icon` from the file through the section table.
