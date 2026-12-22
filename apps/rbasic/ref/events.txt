@@ -476,8 +476,7 @@ No pen
 .kind statement
 .group Events
 .summary
-ON UEVENT runs a subroutine when an event that a program's own machine-code routine signals comes; UEVENT ON, OFF and
-STOP start, end and hold its trap.
+ON UEVENT and UEVENT are the statements of user events, which QBasic 1.1 checks but does not run, nor does RBASIC.
 .syntax
 ON UEVENT GOSUB {linenumber | label}
 UEVENT ON
@@ -486,23 +485,25 @@ UEVENT STOP
 .args
 linenumber, label :: The subroutine in the main module that handles the event; 0 takes the handler away.
 .description
-A user event is one that something outside the BASIC program, such as an interrupt handler loaded with
-{CALL ABSOLUTE}, makes happen. The handler runs as {ON TIMER} describes; `UEVENT STOP` holds the event and `UEVENT OFF`
-loses it.
-
-RBASIC does not run `ON UEVENT` and `UEVENT` yet: they stop the program with Advanced feature unavailable.
+A user event is one that something outside the BASIC program, such as an interrupt handler of machine code, makes
+happen. QBasic 1.1 knows these statements and checks them, but has no way to run them: each stops the program with
+Advanced feature unavailable when it runs, which {ON ERROR} can trap. RBASIC does the same, so a program written for
+QBasic behaves alike in both.
 .errors
-73 RBASIC cannot run user events yet.
+73 Every user event statement, in QBasic 1.1 as in RBASIC.
 .example
+ON ERROR GOTO NoEvents
 ON UEVENT GOSUB Signalled
-UEVENT ON
-PRINT "Waiting for a user event"
-UEVENT OFF
+PRINT "Going on without user events"
 END
+NoEvents:
+PRINT "User events are unavailable: error"; ERR
+RESUME NEXT
 Signalled:
-PRINT "It came"
 RETURN
-.pending 73 user events are not joined to the interpreter yet
+.output
+User events are unavailable: error 73
+Going on without user events
 .see ON TIMER, CALL ABSOLUTE
 
 .topic SIGNAL

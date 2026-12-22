@@ -772,6 +772,7 @@ bool rbc_lower_part(rbc_ctx *c, const rbf_node *s)
             return true;
         case RBF_N_S_ON_EVENT:
         case RBF_N_S_EVENT:
+            // QBasic 1.1 stops every user event statement with Advanced feature unavailable when it runs (D339)
             if(s->kw == RBF_KW_UEVENT) return false;
             events(c, s);
             return true;
