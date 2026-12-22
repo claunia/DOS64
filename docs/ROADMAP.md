@@ -1790,11 +1790,12 @@ the isochronous transfers that sound needs.
         descriptors, the Xbox 360 protocol and GIP, the VDM's game port, `JOYSTICK` with `JOYSTICK.INI` and
         CONFIGURE's page, tested on the host and, without a device, in `tests/lemu/m27-usb/joystick.sh`. Left: a
         real gamepad of each kind passed through (`JOY_USB`), and a DOS game's player moved with it
-- [ ] A driver for the USB Ethernet adapter `0fe6:9700`, the CoreChip SR9700 (full speed, 10/100, Linux's `sr9700`,
-      a relative of Davicom's DM9601), beside the other USB network adapters' in `drivers/net/usbnet`: its registers
-      through vendor control requests, its MAC address, its link and its frames' headers on the bulk endpoints; its
-      HELP topic, and INSTALLHW's entry for it. `SR9700.SYS` is written (D139), with unit tests of its start, its
-      headers and its status on a fake of the chip; left: DHCP and PING through a real adapter
+- [x] A driver for the USB Ethernet adapter `0fe6:9700`, the CoreChip SR9700 (full speed, 10 Mbit/s half duplex,
+      Linux's `sr9700`, a relative of Davicom's DM9601), beside the other USB network adapters' in
+      `drivers/net/usbnet`: its registers through vendor control requests, its MAC address, its link and its frames'
+      headers on the bulk endpoints; its HELP topic, and INSTALLHW's entry for it. `SR9700.SYS` (D139), with unit tests
+      on a fake of the chip, proven on a real adapter passed through to a KVM machine: the link at 10 Mbit/s, an address
+      by DHCP, and PING of the router (20 of 20, and 10 of 10 of 1400 bytes) and of a name through DNS
 - [x] USB graphics tablets: HID digitizers (usage page 0Dh: the pen's position, in range, tip, pressure, tilt, barrel
       buttons and eraser) read from their report descriptors, and Wacom's own protocol for the tablets that are not
       HID's, such as QEMU's `usb-wacom-tablet` (a PenPartner); the pen moving the mouse's pointer absolutely, its tip
