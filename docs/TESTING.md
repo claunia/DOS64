@@ -168,9 +168,12 @@ Each milestone has a directory in `tests/lemu/`, such as `tests/lemu/m1-boot/`, 
 |           | the access point of the 4-way and group key handshakes, with IEEE 802.11's PSK and CCMP test vectors
 | M27       | `tests/lemu/m27-usb/uas.sh`: USB Attached SCSI disks on USB 3 (xHCI, with streams) and USB 2 (EHCI,
 |           | without), each with a FAT and an exFAT unit, read, written, compared with FC and checked with CHKDSK
-|           | beside a Bulk-Only disk; the USB 3 disk unplugged and plugged in again through QEMU's monitor
+|           | beside a Bulk-Only disk; the USB 3 disk unplugged and plugged in again through QEMU's monitor.
 |           | `tests/lemu/m27-usb/joystick.sh`: JOYSTICK, the joystick calls and the VDM's game port (port 201h, INT 15h
-|           | AH=84h) without a joystick, and with a USB gamepad of the host's passed through (`JOY_USB`)
+|           | AH=84h) without a joystick, and with a USB gamepad of the host's passed through (`JOY_USB`).
+|           | `tests/lemu/m27-usb/quirks.sh`: LOADER.INI's `usb-storage.quirks=` gives QEMU's `usb-uas` and
+|           | `usb-storage` quirks in place of their own and besides them, by Linux's letters and DOS64's names; the
+|           | log names what each device gets and the one written wrongly, and the disks are read and written
 
 ### Debugging with LEMU
 

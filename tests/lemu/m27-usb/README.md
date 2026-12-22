@@ -133,3 +133,26 @@ to 3 on EHCI's companions; step 4 on xHCI. 440 Hz for 2 s was heard 2.00 s long 
 found 1000 Hz at peaks of 14229 (xHCI) and 14209 (OHCI), and 250 Hz at 14262 (UHCI), on both channels. QEMU's EHCI
 does not run siTDs and QEMU has no high speed isochronous device, so EHCI's own iTDs and siTDs are tested only by the
 unit tests.
+
+## A user's own mass storage quirks
+
+`quirks.sh` runs by itself as `uas.sh` does. It puts `\EFI\DOS64\LOADER.INI` on its boot disk with
+
+    usb-storage.quirks=46f4:0003:uj, 46f4:0001:+SLOW+w+sny, 46g4:1:s
+
+which gives QEMU's `usb-uas` (46F4:0003, on `qemu-xhci`, with two units) NO_UAS and NO_REPORT_LUNS in place of its
+own quirks, by Linux's letters, gives its `usb-storage` (46F4:0001, on a second `qemu-xhci`) SINGLE_LUN, SLOW,
+NO_MODE_SENSE, FIRST_READ and SYNC_WRITES besides its own, by names and letters, and names a device wrongly.
+
+    tests/lemu/m27-usb/quirks.sh
+
+1. **The setting is read.** The log shows `LOADER.INI gives 46f4:0003 its quirks: NO_UAS, NO_REPORT_LUNS`, `LOADER.INI
+   gives 46f4:0001 these quirks besides its own: SINGLE_LUN, SLOW, NO_MODE_SENSE, FIRST_READ, SYNC_WRITES`, and that
+   `46g4:1:s` was left out.
+2. **The quirks apply.** `xhci0:1: 46f4:0003 UAS used though LOADER.INI says it does not work: the device has no
+   Bulk-Only` (QEMU's `usb-uas` has UAS alone, so NO_UAS cannot move it to Bulk-Only), and each disk's quirks `as
+   LOADER.INI says`. Without REPORT LUNS the `usb-uas` disk has its unit 0 alone: two USB units in all, not three.
+3. **The disks work with them.** `TYPE` reads the `usb-uas` disk's HELLO.TXT, and a 4 MB file copied to the
+   Bulk-Only disk compares the same with `FC /B`; CHKDSK finds no errors.
+
+Last run on 2026-12-22, in LEMU's QEMU with KVM: all three as written.
