@@ -396,7 +396,8 @@ XOR :: Each pixel becomes the screen's attribute XOR the picture's. This is the 
   twice at the same place gives back what was there, which moves a picture over a background.
 .description
 The coordinates are in the {WINDOW}'s units when one is set, and within the {VIEW}; they are rounded to whole
-pixels. GET and PUT do not move the graphics cursor. PUT's picture must lie inside the viewport.
+pixels. GET leaves the graphics cursor at its second corner and PUT at its point, even when they fail. PUT's
+picture must lie inside the viewport.
 
 .heading The array's layout
 GET writes the picture into the array's memory as QBasic does, so that pictures can be saved with {BSAVE} and
@@ -635,14 +636,16 @@ The colours are counted as the screen of the mode shows them:
 
 .table
 SCREEN | Colours
+0, 9 | 0 to 63, the EGA's colours (below)
 1, 2, 7, 8 | 0 to 15, the 16 colours of the text mode
-9 | 0 to 63, the EGA's colours (below)
 10 | 0 to 8, levels of a monochrome screen (below)
 11, 12, 13 | 65536 * blue + 256 * green + red, each 0 to 63
 .end
 
-In `SCREEN` 9 a colour is a sum of 1 for blue, 2 for green and 4 for red, each at two thirds of its brightness, and
-8, 16 and 32 for a third more of blue, green and red.
+In `SCREEN` 0 and 9 a colour is a sum of 1 for blue, 2 for green and 4 for red, each at two thirds of its
+brightness, and 8, 16 and 32 for a third more of blue, green and red. In `SCREEN` 0, PALETTE changes the colours of
+the text's 16 attributes, which {COLOR} chooses for the characters and their background; they stay changed through
+`SCREEN 0`, until a graphics mode or PALETTE alone sets them back.
 
 In `SCREEN` 10 the colours are 3 times a first level plus a second, the level 0 off, 1 on and 2 bright: the screen
 blinks between the two. 0 is off, 4 on and 8 bright; 3 blinks between on and off, 6 between bright and off.
@@ -668,6 +671,17 @@ FOR i = 0 TO 15
     LINE (i * 40, 0)-(i * 40 + 39, 479), i, BF
 NEXT
 PALETTE USING colours&(0)
+.example
+' The text's blue turns bright red, then back
+COLOR 1, 0
+PRINT "Watch this line"
+SLEEP 1
+PALETTE 1, 36
+SLEEP 1
+PALETTE
+COLOR 7, 0
+.output
+Watch this line
 .see COLOR, SCREEN
 
 .topic PCOPY
