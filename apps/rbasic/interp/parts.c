@@ -78,6 +78,7 @@ int rbi_lprint(rbi_machine *m, const uint8_t *text, size_t len)
     {
         if(!h->printer_open || !h->printer_write) return RB_ERR_ADVANCED_FEATURE;
         int err = h->printer_open(m->io.ctx, 1, &m->printer);
+        if(err == RB_ERR_DEVICE_UNAVAILABLE) rbio_device_error(&m->io, 1, "LPT1");
         if(err) return err;
     }
     for(size_t i = 0; i < len; i++) m->lpos = text[i] == '\r' || text[i] == '\n' ? 0 : m->lpos + 1;
@@ -706,6 +707,11 @@ int rbi_runtime_parts(rbi_machine *m, const rbir_insn *in, uint32_t pc, void *ds
             return rbio_ioctl(&m->io, rbi_int_arg(m, pc, 0));
         case RBIR_RT_FILEATTR:
             return rbio_fileattr(&m->io, rbi_int_arg(m, pc, 0), rbi_int_arg(m, pc, 1), dst);
+        case RBIR_RT_ERDEV:
+            *(int16_t *)dst = (int16_t)m->io.erdev;
+            return RB_OK;
+        case RBIR_RT_ERDEV_STR:
+            return rbrt_str_set(&m->heap, dst, (const uint8_t *)m->io.erdev_name, strlen(m->io.erdev_name));
 
         /* Graphics */
         case RBIR_RT_PSET:

@@ -940,6 +940,12 @@ bool rbc_part_function(rbc_ctx *c, const rbf_node *n, rbc_val *out)
             add(&l, num_op(c, n->kids[1], RBIR_I16), RBIR_I16);
             *out = value(c, RBIR_RT_FILEATTR, RB_LONG, &l, n);
             return true;
+        case RBF_KW_ERDEV:
+            *out = value(c, RBIR_RT_ERDEV, RB_INTEGER, &l, n);
+            return true;
+        case RBF_KW_ERDEV_S:
+            *out = value(c, RBIR_RT_ERDEV_STR, RB_STRING, &l, n);
+            return true;
         default:
             return false;
     }

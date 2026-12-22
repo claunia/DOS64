@@ -2956,20 +2956,19 @@ ERDEV$
 ....
 
 Description::
-ERDEV and ERDEV$ tell which device failed in the last critical error of the system, and how.
+ERDEV and ERDEV$ tell which device failed in the last device error, and how.
 +
-A critical error is one that DOS reports for a device: a drive with no disk, a printer out of paper. After one, in an
-<<rb-on-error,ON ERROR>> handler, `+ERDEV+` gives the system's code for it in its low byte and, in its high byte, the
-attribute bits of the device. `+ERDEV$+` gives the name of the device: a drive letter and colon for a disk, the name of
-the device, such as `+LPT1+`, for a character device.
+`+ERDEV+` gives a code for the last device error, and `+ERDEV$+` the name of the device it came from. Both keep their
+values until another device error comes: a program usually reads them in its <<rb-on-error,ON ERROR>> handler.
 +
-RBASIC does not run `+ERDEV+` and `+ERDEV$+` yet: they stop the program with Advanced feature unavailable.
+As in QBasic 1.1, the device error they report is a printer port that the computer does not have: opening `+LPT2:+` on a
+computer with one printer port, or `+LPRINT+` on one with none, fails with Device unavailable and sets `+ERDEV+` to 1
+and `+ERDEV$+` to the port's name, such as `+LPT2+`. Errors of files and disks, such as File not found or Path not
+found, and errors made with <<rb-error,ERROR>>, leave them as they were. Before any device error, `+ERDEV+` is 0
+and `+ERDEV$+` is empty.
 
 Returns::
 `+ERDEV+`, an INTEGER; `+ERDEV$+`, a string of up to 8 characters.
-
-Errors::
-Advanced feature unavailable (73): RBASIC cannot run `+ERDEV+` and `+ERDEV$+` yet.
 
 See Also::
 <<rb-err,ERR>>, <<rb-on-error,ON ERROR>>

@@ -244,7 +244,9 @@ extern "C"
     X(CALL_ABSOLUTE, "absolute", "VOID", "LR*") /* offset, each argument as VARPTR's two references */        \
     X(IOCTL, "ioctl", "VOID", "IS")                                                                           \
     X(IOCTL_FN, "ioctl$", "STR", "I")                                                                         \
-    X(FILEATTR, "fileattr", "I32", "II")
+    X(FILEATTR, "fileattr", "I32", "II")                                                                      \
+    X(ERDEV, "erdev", "I16", "")                                                                              \
+    X(ERDEV_STR, "erdev$", "STR", "")
 
 /* The flags of the graphics statements' first argument. */
 #define RBIR_G_STEP   0x01  ///< The (first) point is relative: STEP.
