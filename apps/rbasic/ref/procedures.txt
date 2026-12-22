@@ -1,0 +1,351 @@
+.topic SUB, END SUB
+.title SUB Statement
+.kind statement
+.group Procedures
+.summary
+SUB defines a procedure: a named block of statements, with its own variables, that a program calls with arguments.
+.syntax
+SUB name [(parameterlist)] [STATIC]
+    [statementblock]
+END SUB
+
+parameterlist: variable[()] [AS type] [, variable[()] [AS type]]...
+.args
+name :: The procedure's name, up to 40 characters, without a type suffix.
+parameterlist :: The variables that stand for the arguments of each call. A name followed by `()` is an array;
+  `AS type` gives the type: `INTEGER`, `LONG`, `SINGLE`, `DOUBLE`, `STRING` or a type of {TYPE}.
+statementblock :: The procedure's statements.
+.description
+A `SUB` is called with {CALL}, or by its name alone followed by its arguments: `CALL Box(5, 10)` and `Box 5, 10` do the
+same. The statements run until `END SUB` or {EXIT SUB}, then the program goes on after the call. In RBASIC's editor
+each `SUB` is kept and shown apart from the main module; the View menu's SUBs lists them.
+
+The parameters are the arguments themselves: when an argument is a variable, an array element or a record's
+element of the parameter's type, the procedure works on it and can change it. An argument that is an expression, a
+constant, or a variable in parentheses such as `(x)`, is copied first, so the procedure changes only the copy. A
+variable of another type than the parameter is Parameter type mismatch, found before the program runs; pass it in
+parentheses, or as an expression, to have it converted. A whole array is passed with empty parentheses: `Sort a()`.
+
+The other variables of a `SUB` are its own: they start at zero or empty at each call and are lost at its end, unless
+the `SUB` is `STATIC`, which keeps all of them from one call to the next, or they are named by the {STATIC}
+statement. The main module's variables are reached with {SHARED}, or when the main module declares them with
+`DIM SHARED` or `COMMON SHARED`. Labels and line numbers are the procedure's own too.
+
+A `SUB` may call itself, and a `SUB` that does so without end stops the program with Out of stack space. `SUB` cannot
+be nested in another procedure, nor hold a {DEF FN}.
+.errors
+6 An argument does not fit the type of the copy it is converted to.
+.example
+DECLARE SUB Box (text$)
+Box "RBASIC"
+Box "Hi"
+SUB Box (text$)
+    edge$ = "+" + STRING$(LEN(text$) + 2, "-") + "+"
+    PRINT edge$
+    PRINT "| "; text$; " |"
+    PRINT edge$
+END SUB
+.output
++--------+
+| RBASIC |
++--------+
++----+
+| Hi |
++----+
+.example
+a = 1: b = 2
+CALL Swapper(a, b)
+PRINT a; b
+CALL Swapper((a), b)
+PRINT a; b
+SUB Swapper (x, y)
+    t = x: x = y: y = t
+END SUB
+.output
+ 2  1
+ 2  2
+.see FUNCTION, CALL, DECLARE, SHARED, STATIC, EXIT
+
+.topic FUNCTION, END FUNCTION
+.title FUNCTION Statement
+.kind statement
+.group Procedures
+.summary
+FUNCTION defines a procedure that gives back a value, called by its name in an expression.
+.syntax
+FUNCTION name[suffix] [(parameterlist)] [STATIC]
+    [statementblock]
+    name = expression
+    [statementblock]
+END FUNCTION
+.args
+name :: The function's name. Its type, and so the type of the value it gives back, comes from its suffix (`%`, `&`,
+  `!`, `#` or `$`), or from the `DEFtype` in force for its first letter.
+parameterlist :: As a {SUB}'s: `variable[()] [AS type]`, separated by commas.
+expression :: The value to give back, assigned to the function's name.
+.description
+A function is used as any of RBASIC's own functions are: `y = Area(3, 4)`. Its statements run, and the value last
+assigned to its name inside it is what the call gives back; a function that assigns none gives 0, or an empty string.
+{EXIT FUNCTION} returns at once.
+
+Within the function, the name followed by arguments is a call, so a function can call itself, as in the example. The
+arguments are passed as a {SUB}'s are: variables by their place, so that the function can change them, and expressions
+as copies. Its other variables are its own, unless it is `STATIC` or names them with {STATIC} or {SHARED}.
+.returns
+The value assigned to the function's name, converted to the function's type.
+.errors
+6 The value does not fit the function's type.
+.example
+DECLARE FUNCTION Factorial# (n%)
+DECLARE FUNCTION Initials$ (fullname$)
+FOR i% = 1 TO 5
+    PRINT Factorial#(i%);
+NEXT
+PRINT
+PRINT Initials$("Ada Lovelace")
+FUNCTION Factorial# (n%)
+    IF n% <= 1 THEN Factorial# = 1 ELSE Factorial# = n% * Factorial#(n% - 1)
+END FUNCTION
+FUNCTION Initials$ (fullname$)
+    sp% = INSTR(fullname$, " ")
+    first$ = LEFT$(fullname$, 1)
+    Initials$ = first$ + "." + MID$(fullname$, sp% + 1, 1) + "."
+END FUNCTION
+.output
+ 1  2  6  24  120
+A.L.
+.see SUB, DEF FN, DECLARE, EXIT
+
+.topic CALL
+.title CALL Statement
+.kind statement
+.group Procedures
+.summary
+CALL runs a SUB procedure with its arguments.
+.syntax
+CALL name [(argumentlist)]
+name [argumentlist]
+.args
+name :: The name of a {SUB} of the program.
+argumentlist :: The arguments, separated by commas, one for each parameter of the `SUB`. An array is passed by its
+  name and empty parentheses, `a()`.
+.description
+With `CALL`, the arguments are in parentheses; without it, they follow the name, with none. The two forms are the
+same, so `CALL Show(x, "text")` is `Show x, "text"`. A `SUB` without parameters is called with its name alone.
+
+A variable passed alone is passed by reference: the procedure works on it, and what it puts in it is there after the
+call. An expression, or a variable in its own parentheses, is copied first, so the variable does not change. The
+arguments must be as many as the parameters, and a variable passed by reference must have the parameter's type;
+RBASIC checks this before the program runs (Argument-count mismatch, Parameter type mismatch). A name that is no
+`SUB` of the program is Subprogram not defined.
+
+`CALL` is also the first word of {CALL ABSOLUTE}, which runs machine code.
+.example
+DECLARE SUB Twice (n)
+x = 5
+CALL Twice(x)
+PRINT x
+Twice x
+PRINT x
+CALL Twice((x))
+PRINT x
+SUB Twice (n)
+    n = n * 2
+END SUB
+.output
+ 10
+ 20
+ 20
+.see SUB, DECLARE, CALL ABSOLUTE
+
+.topic DECLARE
+.title DECLARE Statement
+.kind statement
+.group Procedures
+.summary
+DECLARE states a SUB's or a FUNCTION's name and parameters at the top of the program.
+.syntax
+DECLARE {SUB | FUNCTION} name [([parameterlist])]
+
+parameterlist: variable[()] [AS {type | ANY}] [, ...]
+.args
+name :: The procedure's name; a function's with its type suffix when it has one.
+parameterlist :: The parameters, as on the procedure's {SUB} or {FUNCTION} line. `AS ANY` lets an argument of
+  any type through.
+.description
+`DECLARE` goes in the main module, before the procedure is used. When RBASIC saves a program, it adds a `DECLARE`
+for each procedure that the main module calls and does not declare yet, at the top, as QBasic does.
+
+RBASIC checks every call against the procedure's own `SUB` or `FUNCTION` line, so a program runs the same with its
+`DECLARE`s and without them; they help the reader, and other BASICs that need them.
+.example
+DECLARE FUNCTION Average! (a!, b!)
+DECLARE SUB Greet (who$)
+Greet "Grace"
+PRINT Average!(3, 8)
+FUNCTION Average! (a!, b!)
+    Average! = (a! + b!) / 2
+END FUNCTION
+SUB Greet (who$)
+    PRINT "Hello, "; who$
+END SUB
+.output
+Hello, Grace
+ 5.5
+.see SUB, FUNCTION, CALL, ANY
+
+.topic DEF FN, DEF, FN, END DEF
+.title DEF FN Statement
+.kind statement
+.group Procedures
+.summary
+DEF FN defines a function in the main module, on one line or in a block, whose name starts with FN.
+.syntax
+DEF FNname[(parameterlist)] = expression
+
+DEF FNname[(parameterlist)]
+    [statementblock]
+    FNname = expression
+    [statementblock]
+END DEF
+.args
+FNname :: The function's name: FN followed by a name, with or without a suffix for its type (`FNarea`,
+  `FNpad$`). With no suffix, the type is the `DEFtype` in force for the letter F.
+parameterlist :: The parameters, separated by commas: simple variables, with a suffix or `AS type`. Arrays and
+  records are not allowed.
+expression :: The value the function gives back.
+.description
+A `DEF FN` function exists from the line where it is defined: it must be defined above the lines that use it, and
+it cannot call itself; RBASIC reports both as Function not defined before the program runs. It is defined only in
+the main module, not in a `SUB` or a `FUNCTION`, though they may call it.
+
+Its parameters are its own, and the arguments are always copied, so the function never changes the variables passed to
+it. Every other variable it names is the main module's: it can read and change them. A {STATIC} statement in a block
+`DEF FN` gives it variables of its own that keep their values from one call to the next. {EXIT DEF} returns at once.
+
+A {FUNCTION} is the better choice in new programs: it can be anywhere, call itself, and has variables of its own.
+.returns
+The value of `expression`, or the value last assigned to the function's name in a block.
+.errors
+6 The value does not fit the function's type.
+.example
+DEF FNcelsius (f) = (f - 32) * 5 / 9
+DEF FNgrade$ (score)
+    IF score >= 90 THEN FNgrade$ = "A": EXIT DEF
+    IF score >= 75 THEN FNgrade$ = "B" ELSE FNgrade$ = "C"
+END DEF
+PRINT FNcelsius(212); FNcelsius(50)
+PRINT FNgrade$(95); FNgrade$(80); FNgrade$(40)
+.output
+ 100  10
+ABC
+.see FUNCTION, EXIT, STATIC
+
+.topic SHARED
+.title SHARED Statement
+.kind statement
+.group Procedures
+.group Variables and types
+.summary
+SHARED, in a procedure, gives it the main module's variables and arrays of the same names.
+.syntax
+SHARED variable[()] [AS type] [, variable[()] [AS type]]...
+.args
+variable :: A variable, or an array named with empty parentheses, of the main module.
+.description
+A {SUB} or {FUNCTION} has variables of its own; `SHARED` makes the names it lists mean the main module's instead, so
+that the procedure can read and change them. Only the procedure that says `SHARED` shares them. A variable the main
+module never uses is shared all the same, and keeps its value from one call to the next.
+
+`SHARED` is also a word of {DIM}, {REDIM} and {COMMON} in the main module: `DIM SHARED` shares the variables with every
+procedure at once.
+
+`SHARED` is allowed only in a `SUB` or a `FUNCTION`.
+.example
+DECLARE SUB AddItem (price)
+DIM SHARED count
+total = 0
+AddItem 2.5
+AddItem 4
+PRINT count; "items,"; total
+SUB AddItem (price)
+    SHARED total
+    total = total + price
+    count = count + 1
+END SUB
+.output
+ 2 items, 6.5
+.see STATIC, DIM, COMMON, SUB
+
+.topic STATIC
+.title STATIC Statement
+.kind statement
+.group Procedures
+.group Variables and types
+.summary
+STATIC, in a procedure, makes variables of its own that keep their values from one call to the next.
+.syntax
+STATIC variable[()] [AS type] [, variable[()] [AS type]]...
+.args
+variable :: A variable, or an array named with empty parentheses (then dimensioned with {DIM}).
+.description
+A procedure's variables normally start at zero or empty at each call. Those listed by `STATIC` start so only once,
+when the program starts, and keep what they hold between calls. They are still the procedure's own: the main module's
+variables of the same names are not touched.
+
+`STATIC` after a `SUB` or `FUNCTION` line's parameters makes all of the procedure's variables static at once. In a
+{DEF FN} block, `STATIC` gives the function variables of its own, which it otherwise does not have.
+
+`STATIC` is allowed only in a `SUB`, a `FUNCTION` or a `DEF FN`; in the main module it is reported before the program
+runs. `$STATIC`, a metacommand, is another thing: see {$STATIC}.
+.example
+DECLARE FUNCTION NextTicket% ()
+x = 100
+FOR i = 1 TO 3
+    PRINT "Ticket"; NextTicket%
+NEXT
+PRINT x
+FUNCTION NextTicket%
+    STATIC x
+    x = x + 1
+    NextTicket% = x
+END FUNCTION
+.output
+Ticket 1
+Ticket 2
+Ticket 3
+ 100
+.see SHARED, SUB, FUNCTION, $STATIC
+
+.topic COMMON
+.title COMMON Statement
+.kind statement
+.group Procedures
+.group Variables and types
+.summary
+COMMON lists the main module's variables that a program passes on to the program it CHAINs to; with SHARED, it
+also shares them with every procedure.
+.syntax
+COMMON [SHARED] variable[()] [AS type] [, variable[()] [AS type]]...
+.args
+variable :: A variable, or an array named with empty parentheses.
+.description
+{CHAIN} runs another program in place of this one. The variables of the first program's `COMMON` statements give their
+values to those of the second program's, by their order in the lists, not by their names, so both lists must have the
+same types in the same order.
+
+`COMMON SHARED` also shares the variables with every {SUB} and {FUNCTION} of the program, as `DIM SHARED` does.
+
+`COMMON` is allowed only in the main module. Put it at the top, before the statements that use its variables.
+.example
+COMMON SHARED total, title$
+DECLARE SUB Report ()
+title$ = "Points"
+total = 42
+Report
+SUB Report
+    PRINT title$; ":"; total
+END SUB
+.output
+Points: 42
+.see CHAIN, SHARED, DIM

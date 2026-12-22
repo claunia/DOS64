@@ -1,0 +1,533 @@
+.topic ON ERROR, ON ERROR GOTO
+.title ON ERROR Statement
+.kind statement
+.group Errors
+.summary
+ON ERROR GOTO names the lines that handle a run-time error, so that the program can deal with the error instead of
+stopping; ON ERROR GOTO 0 turns that off.
+.syntax
+ON ERROR GOTO {linenumber | label}
+ON ERROR GOTO 0
+.args
+linenumber, label :: Where the error handler starts: a line of the main module.
+0 :: Turns error handling off.
+.description
+Without a handler, a run-time error stops the program and RBASIC shows its message at the statement that failed. Once
+`ON ERROR GOTO` has run, an error jumps to the handler instead. The handler finds out what went wrong with {ERR} and
+{ERL}, does what it can, and ends with {RESUME}: to try the statement again, to go on after it, or to go on at another
+line.
+
+The handler is always in the main module, even when `ON ERROR GOTO` is in a `SUB` or a `FUNCTION`, whose own labels
+it cannot name. An error in a procedure runs the handler with the procedures that were running kept, so that `RESUME`
+and `RESUME NEXT` go back into them; `RESUME label` leaves them. Put an {END} or another jump before the handler, so
+that the program does not run into it.
+
+While the handler runs, a second error is not handled: it stops the program. `ON ERROR GOTO 0` in the handler stops
+the program with the error being handled, as if there had been no handler; elsewhere it only turns handling off. A
+handler that runs off the end of the main module without a `RESUME` is No RESUME.
+
+`ON ERROR GOTO` to a label that is not in the main module is Label not defined, found before the program runs.
+.errors
+19 The handler reached the end of the main module without a `RESUME`.
+.example
+ON ERROR GOTO Trouble
+FOR d = 2 TO -1 STEP -1
+    PRINT "12 /"; d; "="; 12 / d
+NEXT
+PRINT "Done"
+END
+Trouble:
+PRINT "cannot divide (error"; ERR; ")"
+RESUME NEXT
+.output
+12 / 2 = 6
+12 / 1 = 12
+12 / 0 =cannot divide (error 11 )
+12 /-1 =-12
+Done
+.see RESUME, ERR, ERL, ERROR
+
+.topic RESUME
+.title RESUME Statement
+.kind statement
+.group Errors
+.summary
+RESUME ends an error handler and goes back to the program: to the statement that failed, to the one after it, or to a
+line.
+.syntax
+RESUME [0]
+RESUME NEXT
+RESUME {linenumber | label}
+.args
+linenumber, label :: A line of the main module to go on at.
+.description
+- `RESUME` or `RESUME 0` runs the statement that failed again. The handler must have changed what made it fail, or
+  the same error comes back for ever. The whole statement runs again, so
+  what it did before it failed, such as printing, is done twice.
+- `RESUME NEXT` goes on with the statement after the one that failed, in the procedure where it failed. After an
+  error in the condition of an `IF`, that is the first statement after `THEN`; after one in the expression of a
+  `SELECT CASE`, the statement after its `END SELECT`.
+- `RESUME label` goes on at a line of the main module, leaving any procedure that was running.
+
+`RESUME` sets {ERR} to 0 and leaves {ERL} as it was. It is allowed only in the main module, where every handler is;
+in a procedure it is reported before the program runs.
+.errors
+20 `RESUME` runs when no error is being handled.
+.example
+ON ERROR GOTO Repair
+d = 0
+r = 100 / d
+PRINT "Answer:"; r
+END
+Repair:
+PRINT "Division by zero; using 4 instead"
+d = 4
+RESUME
+.output
+Division by zero; using 4 instead
+Answer: 25
+.see ON ERROR, ERR, ERL
+
+.topic ERR
+.title ERR Function
+.kind function
+.group Errors
+.summary
+ERR gives the number of the run-time error being handled.
+.syntax
+ERR
+.description
+In an {ON ERROR} handler, `ERR` tells which error happened: 11 for Division by zero, 53 for File not found, and so on
+(see {Run-Time Error Messages|ERRORS}), or the number given to an {ERROR} statement. It is 0 before any error and after
+{RESUME}.
+.returns
+An INTEGER: the error's number, or 0.
+.example
+ON ERROR GOTO NoFile
+OPEN "MISSING.TXT" FOR INPUT AS #1
+PRINT "Opened"
+END
+NoFile:
+IF ERR = 53 THEN PRINT "MISSING.TXT is not there" ELSE PRINT "Error"; ERR
+RESUME NEXT
+.output
+MISSING.TXT is not there
+Opened
+.see ERL, ON ERROR, ERROR
+
+.topic ERL
+.title ERL Function
+.kind function
+.group Errors
+.summary
+ERL gives the line number at or before the statement where the last error happened.
+.syntax
+ERL
+.description
+`ERL` is the last line number found before the statement that failed, in its own procedure or main module, counting
+the statement's own line. Labels that are names do not count. It is 0 when there is no line number before the
+statement in its procedure, and it keeps its value after {RESUME}, until the next error.
+
+`ERL` is useful in programs that number their lines, or that number only the lines whose errors they want to tell
+apart.
+.returns
+A LONG: the line number, or 0.
+.example
+ON ERROR GOTO Report
+10 a = 5
+20 b = a / 0
+30 c = SQR(-a)
+PRINT "Finished"
+END
+Report:
+PRINT "Error"; ERR; "in line"; ERL
+RESUME NEXT
+.output
+Error 11 in line 20
+Error 5 in line 30
+Finished
+.see ERR, ON ERROR, RESUME
+
+.topic ERROR
+.title ERROR Statement
+.kind statement
+.group Errors
+.summary
+ERROR raises a run-time error, one of RBASIC's or one of the program's own.
+.syntax
+ERROR number
+.args
+number :: The error to raise, from 1 to 255.
+.description
+`ERROR` makes the error happen as if a statement had failed: an {ON ERROR} handler takes it, with {ERR} set to the
+number, or the program stops with its message. A number that is not one of RBASIC's errors (see
+{Run-Time Error Messages|ERRORS}) is shown as Unprintable error when it stops the program; a program can use the
+numbers above 200 for its own errors and handle them itself.
+.errors
+5 The number is below 1 or above 255.
+.example
+ON ERROR GOTO Handler
+INPUT "Age"; age
+IF age < 0 OR age > 150 THEN ERROR 210
+PRINT "Thank you"
+END
+Handler:
+IF ERR = 210 THEN PRINT "That is not an age." ELSE PRINT "Error"; ERR
+RESUME NEXT
+.input
+200
+.output
+Age? 200
+That is not an age.
+Thank you
+.see ON ERROR, ERR, RESUME
+
+.topic ERDEV, ERDEV$
+.title ERDEV, ERDEV$ Functions
+.kind function
+.group Errors
+.group Devices
+.summary
+ERDEV and ERDEV$ tell which device failed in the last critical error of the system, and how.
+.syntax
+ERDEV
+ERDEV$
+.description
+A critical error is one that DOS reports for a device: a drive with no disk, a printer out of paper. After one, in an
+{ON ERROR} handler, `ERDEV` gives the system's code for it in its low byte and, in its high byte, the attribute bits
+of the device. `ERDEV$` gives the name of the device: a drive letter and colon for a disk, the name of the device,
+such as `LPT1`, for a character device.
+
+RBASIC does not run `ERDEV` and `ERDEV$` yet: they stop the program with Advanced feature unavailable.
+.returns
+`ERDEV`, an INTEGER; `ERDEV$`, a string of up to 8 characters.
+.errors
+73 RBASIC cannot run `ERDEV` and `ERDEV$` yet.
+.example
+PRINT "Last device error:"; ERDEV; "on ["; ERDEV$; "]"
+.output
+Last device error: 0 on []
+.pending 73 ERDEV and ERDEV$ are not joined to the interpreter yet
+.see ERR, ON ERROR
+
+.topic ON TIMER, TIMER ON, TIMER OFF, TIMER STOP
+.title ON TIMER, TIMER Statements
+.kind statement
+.group Events
+.group Time
+.summary
+ON TIMER runs a subroutine each time a number of seconds has passed; TIMER ON, OFF and STOP start, end and hold the
+trap.
+.syntax
+ON TIMER(seconds) GOSUB {linenumber | label}
+TIMER ON
+TIMER OFF
+TIMER STOP
+.args
+seconds :: How often the event comes: from 1 to 86400 (a day), in seconds.
+linenumber, label :: The subroutine in the main module that handles the event; 0 takes the handler away.
+.description
+Events are how a program reacts to something that happens while it does other work: time passing, a key, the music
+running low, bytes at a serial port, a joystick's button, the light pen. They all work as the timer's does.
+
+`ON TIMER` sets the period and the handler; `TIMER ON` starts counting. Each time the period has passed, RBASIC
+notes an event and, before the next statement starts, runs the handler as if by {GOSUB}: its {RETURN} comes back to
+that statement. While the handler runs, the timer's event is held, so a slow handler is not called again from within
+itself; events of other traps can still come.
+
+- `TIMER ON` turns trapping on, and starts the period afresh.
+- `TIMER STOP` holds the events: one that comes is kept, and handled at the next `TIMER ON`.
+- `TIMER OFF` turns trapping off; events that come are lost.
+
+{SLEEP} ends early when an event that will be handled comes, as it does at a key. The handlers of every trap are in
+the main module, even when the trap is set in a procedure.
+.errors
+5 `seconds` is below 1 or above 86400.
+.example
+ON TIMER(1) GOSUB Tick
+TIMER ON
+start! = TIMER
+DO
+    ' The program does its own work here
+LOOP UNTIL TIMER - start! >= 3.5
+TIMER OFF
+PRINT "Done after"; ticks; "ticks"
+END
+Tick:
+ticks = ticks + 1
+PRINT "Tick"; ticks
+RETURN
+.output
+Tick 1
+Tick 2
+Tick 3
+Done after 3 ticks
+.see TIMER, SLEEP, ON KEY, GOSUB
+
+.topic ON KEY, KEY(n)
+.title ON KEY, KEY(n) Statements
+.kind statement
+.group Events
+.group Keyboard
+.summary
+ON KEY runs a subroutine when a given key is pressed; KEY(n) ON, OFF and STOP start, end and hold its trap.
+.syntax
+ON KEY(n) GOSUB {linenumber | label}
+KEY(n) ON
+KEY(n) OFF
+KEY(n) STOP
+.args
+n :: The key: 1 to 10 for F1 to F10, 30 and 31 for F11 and F12, 11 to 14 for the Up, Left, Right and Down arrows,
+  and 15 to 25 for keys the program defines with {KEY} first. `KEY(0)` with ON, OFF or STOP sets the traps of every
+  key at once; `ON KEY(0)` is not allowed.
+linenumber, label :: The subroutine in the main module that handles the key; 0 takes the handler away.
+.description
+`KEY(n) ON` turns the key's trap on. When the key is pressed, RBASIC runs the handler before the next statement, as
+{ON TIMER} describes for every event. A key that a trap takes, ON or STOP, never reaches {INKEY$} or
+{INPUT}. `KEY(n) STOP` holds a key's event until `KEY(n) ON`; `KEY(n) OFF` lets the key through as any other.
+
+To trap another key, define it as one of the keys 15 to 25:
+
+  KEY n, CHR$(shiftflags) + CHR$(scancode)
+
+where `scancode` is the key's scan code (see {Keyboard Scan Codes|SCAN CODES}) and `shiftflags` adds 1 for Shift, 4 for
+Ctrl and 8 for Alt, held with it; 0 is the key alone. RBASIC compares the scan code and those three keys, and not the
+state of Caps Lock and Num Lock nor whether the key is one of the extended keyboard's. The arrows of keys 11 to 14 are
+trapped whichever arrow keys type them.
+.errors
+5 `n` is not 1 to 25, 30 or 31 (or 0 with ON, OFF or STOP).
+.example
+KEY 15, CHR$(0) + CHR$(16)
+ON KEY(15) GOSUB Quit
+KEY(15) ON
+PRINT "Working; press Q to stop"
+DO
+    n = n + 1
+LOOP UNTIL done
+KEY(15) OFF
+PRINT "Stopped by Q"
+END
+Quit:
+done = -1
+RETURN
+.input
+q
+.output
+Working; press Q to stop
+Stopped by Q
+.see KEY, INKEY$, ON TIMER, SCAN CODES
+
+.topic ON PLAY, PLAY ON, PLAY OFF, PLAY STOP
+.title ON PLAY, PLAY Statements (Event Trapping)
+.kind statement
+.group Events
+.group Sound
+.summary
+ON PLAY runs a subroutine when the music playing in the background is running out of notes, so that the program can
+give it more.
+.syntax
+ON PLAY(notes) GOSUB {linenumber | label}
+PLAY ON
+PLAY OFF
+PLAY STOP
+.args
+notes :: From 1 to 32: the event comes when the notes waiting to be played fall below this number.
+linenumber, label :: The subroutine in the main module that handles the event; 0 takes the handler away.
+.description
+Music played with {PLAY}'s `MB` plays in the background while the program goes on: `PLAY` puts its notes in a queue
+and waits only when the queue is full. With `PLAY ON`, the event comes as the notes waiting fall from `notes` to
+fewer, and the handler, run as {ON TIMER} describes, can queue the next part of the tune.
+
+`PLAY STOP` holds the event until `PLAY ON`; `PLAY OFF` loses it. {PLAY} with a number, `PLAY(0)`, tells how many
+notes are waiting.
+.errors
+5 `notes` is below 1 or above 32.
+.example
+ON PLAY(2) GOSUB MoreMusic
+PLAY ON
+PLAY "MB T240 L16 CDEFG"
+DO
+LOOP UNTIL parts = 3
+PLAY OFF
+PRINT "The tune was given"; parts; "more parts"
+END
+MoreMusic:
+parts = parts + 1
+PLAY "MB GFEDC"
+RETURN
+.output
+The tune was given 3 more parts
+.see PLAY, ON TIMER
+
+.topic ON COM, COM
+.title ON COM, COM Statements
+.kind statement
+.group Events
+.group Devices
+.summary
+ON COM runs a subroutine when bytes arrive at a serial port; COM(n) ON, OFF and STOP start, end and hold its trap.
+.syntax
+ON COM(n) GOSUB {linenumber | label}
+COM(n) ON
+COM(n) OFF
+COM(n) STOP
+.args
+n :: The serial port: 1 for COM1, 2 for COM2.
+linenumber, label :: The subroutine in the main module that handles the event; 0 takes the handler away.
+.description
+The event comes when more bytes are waiting at the port, opened with {OPEN} `"COMn:..."`, than when RBASIC last
+looked: the handler, run as {ON TIMER} describes, can then read them with {INPUT$} and {LOC}. `COM(n) ON` may be used
+before the port is opened. `COM(n) STOP` holds the event until `COM(n) ON`; `COM(n) OFF` loses it.
+.errors
+5 `n` is not 1 or 2.
+.example
+OPEN "COM1:9600,N,8,1" FOR RANDOM AS #1
+ON COM(1) GOSUB Arrived
+COM(1) ON
+start! = TIMER
+DO
+LOOP UNTIL TIMER - start! > 2
+COM(1) OFF
+CLOSE #1
+PRINT "Bytes received:"; received
+END
+Arrived:
+text$ = INPUT$(LOC(1), #1)
+received = received + LEN(text$)
+PRINT text$;
+RETURN
+.output
+Bytes received: 0
+.see OPEN, INPUT$, LOC, ON TIMER
+
+.topic ON STRIG, STRIG ON, STRIG OFF, STRIG STOP
+.title ON STRIG, STRIG Statements
+.kind statement
+.group Events
+.group Devices
+.summary
+ON STRIG runs a subroutine when a joystick's button is pressed; STRIG(n) ON, OFF and STOP start, end and hold its
+trap.
+.syntax
+ON STRIG(n) GOSUB {linenumber | label}
+STRIG(n) ON
+STRIG(n) OFF
+STRIG(n) STOP
+.args
+n :: The button: 0 the first button of the first joystick, 2 the first button of the second, 4 the second
+  button of the first, 6 the second button of the second.
+linenumber, label :: The subroutine in the main module that handles the event; 0 takes the handler away.
+.description
+When the button is pressed, RBASIC runs the handler as {ON TIMER} describes. `STRIG(n) STOP` holds the event until
+`STRIG(n) ON`; `STRIG(n) OFF` loses it. `STRIG ON`, `STRIG OFF` and `STRIG STOP` without a number act on all four
+buttons. The {STRIG} function reads the buttons without a trap, and {STICK} the joysticks' positions.
+.errors
+5 `n` is not 0, 2, 4 or 6.
+.example
+ON STRIG(0) GOSUB Fire
+STRIG(0) ON
+start! = TIMER
+DO
+LOOP UNTIL TIMER - start! > 2
+STRIG(0) OFF
+PRINT "Shots fired:"; shots
+END
+Fire:
+shots = shots + 1
+RETURN
+.output
+Shots fired: 0
+.see STRIG, STICK, ON TIMER
+
+.topic ON PEN, PEN ON, PEN OFF, PEN STOP
+.title ON PEN, PEN Statements
+.kind statement
+.group Events
+.group Devices
+.summary
+ON PEN runs a subroutine when the light pen is pressed against the screen; PEN ON, OFF and STOP start, end and hold
+its trap.
+.syntax
+ON PEN GOSUB {linenumber | label}
+PEN ON
+PEN OFF
+PEN STOP
+.args
+linenumber, label :: The subroutine in the main module that handles the event; 0 takes the handler away.
+.description
+When the pen is pressed, RBASIC runs the handler as {ON TIMER} describes, and the {PEN} function tells where. `PEN STOP`
+holds the event until `PEN ON`; `PEN OFF` loses it. A computer without a light pen never makes the event.
+.example
+ON PEN GOSUB Touched
+PEN ON
+start! = TIMER
+DO
+LOOP UNTIL TIMER - start! > 1
+PEN OFF
+IF touched THEN PRINT "The pen touched the screen" ELSE PRINT "No pen"
+END
+Touched:
+touched = -1
+RETURN
+.output
+No pen
+.see PEN, ON TIMER
+
+.topic UEVENT
+.title ON UEVENT, UEVENT Statements
+.kind statement
+.group Events
+.summary
+ON UEVENT runs a subroutine when an event that a program's own machine-code routine signals comes; UEVENT ON, OFF and
+STOP start, end and hold its trap.
+.syntax
+ON UEVENT GOSUB {linenumber | label}
+UEVENT ON
+UEVENT OFF
+UEVENT STOP
+.args
+linenumber, label :: The subroutine in the main module that handles the event; 0 takes the handler away.
+.description
+A user event is one that something outside the BASIC program, such as an interrupt handler loaded with
+{CALL ABSOLUTE}, makes happen. The handler runs as {ON TIMER} describes; `UEVENT STOP` holds the event and `UEVENT OFF`
+loses it.
+
+RBASIC does not run `ON UEVENT` and `UEVENT` yet: they stop the program with Advanced feature unavailable.
+.errors
+73 RBASIC cannot run user events yet.
+.example
+ON UEVENT GOSUB Signalled
+UEVENT ON
+PRINT "Waiting for a user event"
+UEVENT OFF
+END
+Signalled:
+PRINT "It came"
+RETURN
+.pending 73 user events are not joined to the interpreter yet
+.see ON TIMER, CALL ABSOLUTE
+
+.topic SIGNAL
+.title SIGNAL Keyword
+.kind keyword
+.group Events
+.summary
+SIGNAL is a reserved word that RBASIC does not use.
+.description
+`SIGNAL` cannot be the name of a variable or a procedure. It belongs to event trapping in other versions of BASIC,
+and does nothing in RBASIC, as in QBasic 1.1.
+.see ON TIMER, UEVENT
+
+.topic OFF
+.title OFF Keyword
+.kind keyword
+.group Events
+.summary
+OFF turns something off: an event's trap, or the function key line.
+.description
+`OFF` is a word of other statements:
+
+- {TIMER OFF|ON TIMER}, {KEY(n)} `OFF`, {PLAY OFF|ON PLAY}, {COM} `OFF`, {STRIG OFF|ON STRIG}, {PEN OFF|ON PEN} and
+  {UEVENT} `OFF` turn an event's trap off.
+- {KEY OFF|KEY} takes the function key line off the bottom of the screen.
+.see ON TIMER, KEY

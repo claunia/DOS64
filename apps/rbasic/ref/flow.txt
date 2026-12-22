@@ -1,0 +1,818 @@
+.topic IF, THEN, ELSE, ELSEIF, END IF, ENDIF
+.title IF...THEN...ELSE Statement
+.kind statement
+.group Program flow
+.summary
+IF runs statements only when a condition is true, and other statements, when given, when it is false.
+.syntax
+IF condition THEN statements [ELSE statements]
+IF condition THEN line [ELSE line]
+IF condition GOTO line [ELSE statements]
+
+IF condition THEN
+    [statementblock]
+[ELSEIF condition THEN
+    [statementblock]]...
+[ELSE
+    [statementblock]]
+END IF
+.args
+condition :: A numeric expression: true when it is not zero, false when it is zero. Comparisons such as `a > b`
+  give -1 when they hold and 0 when they do not, and {AND}, {OR} and {NOT} join them.
+statements :: One or more statements separated by colons, all on the same line as the `IF`.
+line :: A line number or a label to go to, as {GOTO} would.
+statementblock :: Any number of lines of statements, which may hold further blocks.
+.description
+The single-line form is all on one line. Everything after `THEN` up to `ELSE`, or up to the end of the line when there
+is no `ELSE`, runs when the condition is true; everything after `ELSE` runs when it is false. A line number or a label
+alone after `THEN`, `ELSE` or `GOTO` jumps there.
+
+The block form starts with a line that ends with `THEN` (a comment may follow it) and ends with `END IF`. RBASIC tests
+the conditions of the `IF` and of each `ELSEIF` in turn and runs the block of the first one that is true, then goes on
+after the `END IF`. When none is true, it runs the `ELSE` block, if there is one. Blocks may be left empty, and they
+may hold any other block, including more `IF`s.
+
+When you type `ENDIF` as one word, RBASIC writes it as `END IF`.
+
+The condition must be a number: a string there is a Type mismatch, which RBASIC reports before the program runs, as
+it reports an `END IF` without its `IF`, an `ELSE` or `ELSEIF` without one, and an `IF` block that is never closed.
+To test a string, compare it: `IF name$ = "" THEN`.
+
+When an error in a condition is handled by an {ON ERROR} handler that ends with `RESUME NEXT`, the program goes on
+with the statements after `THEN`, as QBasic does.
+.example
+FOR n = 9 TO 15
+    IF n MOD 15 = 0 THEN
+        PRINT n; "FizzBuzz"
+    ELSEIF n MOD 5 = 0 THEN
+        PRINT n; "Buzz"
+    ELSEIF n MOD 3 = 0 THEN
+        PRINT n; "Fizz"
+    END IF
+NEXT n
+temp = 31
+IF temp > 30 THEN PRINT "Hot" ELSE PRINT "Mild"
+.output
+ 9 Fizz
+ 10 Buzz
+ 12 Fizz
+ 15 FizzBuzz
+Hot
+.see SELECT CASE, GOTO, AND, OR, NOT
+
+.topic SELECT, SELECT CASE, CASE, CASE ELSE, END SELECT, IS
+.title SELECT CASE Statement
+.kind statement
+.group Program flow
+.summary
+SELECT CASE compares one value with lists of values and runs the block of the first list that matches.
+.syntax
+SELECT CASE expression
+CASE testlist
+    [statementblock]
+[CASE testlist
+    [statementblock]]...
+[CASE ELSE
+    [statementblock]]
+END SELECT
+.args
+expression :: The number or the string to test. It is worked out once, when the `SELECT CASE` runs.
+testlist :: One or more tests separated by commas, each one of:
+  `value` (equal to it); `low TO high` (from low to high, both included); `IS relation value`, where relation
+  is `=`, `<>`, `<`, `<=`, `>` or `>=`. The values are expressions of the same kind as `expression`, numbers
+  or strings.
+statementblock :: The lines that run when the test list matches.
+.description
+RBASIC tries the `CASE` lines in order. The first one with a test that matches runs its block, and the program then
+goes on after `END SELECT`: no other `CASE` runs, even if it matches too. `CASE ELSE` matches when no other did. When
+nothing matches and there is no `CASE ELSE`, nothing runs, without an error.
+
+A relation may be typed without `IS`: RBASIC adds it, so `CASE > 5` becomes `CASE IS > 5`. A range whose low end is
+above its high end matches nothing. Strings are compared by their characters' codes, as the relational
+{operators|OPERATORS} compare them, so `CASE "a" TO "m"` matches every string from "a" up to "m" but not "mango",
+which comes after "m".
+
+Only a comment may stand between `SELECT CASE` and the first `CASE`. A string tested against numbers, or a number
+against strings, is a Type mismatch, found before the program runs.
+
+When an error in `expression` is handled by `RESUME NEXT`, the program goes on after the `END SELECT`.
+.example
+FOR i = 1 TO 4
+    READ age
+    SELECT CASE age
+        CASE IS < 0
+            PRINT age; "is not an age"
+        CASE 0 TO 12
+            PRINT age; "child"
+        CASE 13 TO 19
+            PRINT age; "teenager"
+        CASE ELSE
+            PRINT age; "adult"
+    END SELECT
+NEXT i
+DATA 7, 15, 42, -1
+.output
+ 7 child
+ 15 teenager
+ 42 adult
+-1 is not an age
+.example
+FOR i = 1 TO 3
+    READ word$
+    SELECT CASE UCASE$(LEFT$(word$, 1))
+        CASE "A", "E", "I", "O", "U"
+            PRINT word$; " starts with a vowel"
+        CASE "A" TO "Z"
+            PRINT word$; " starts with a consonant"
+        CASE ELSE
+            PRINT word$; " starts with something else"
+    END SELECT
+NEXT i
+DATA Orange, kiwi, 3D
+.output
+Orange starts with a vowel
+kiwi starts with a consonant
+3D starts with something else
+.see IF, ON GOTO
+
+.topic FOR, NEXT, STEP, TO
+.title FOR...NEXT Statement
+.kind statement
+.group Program flow
+.summary
+FOR repeats a block of statements while a counter goes from a first value to a last one.
+.syntax
+FOR counter = start TO end [STEP increment]
+    [statementblock]
+NEXT [counter [, counter]...]
+.args
+counter :: A numeric variable, not an array element, that counts the turns.
+start :: The counter's first value.
+end :: The value the counter must not pass.
+increment :: What is added to the counter after each turn; 1 when `STEP` is left out. It may be negative, to count
+  down.
+.description
+`FOR` gives the counter its first value, then works out `end` and `increment` once: changing the variables they were
+made of inside the loop changes nothing. Before each turn, including the first, it compares the counter with `end`:
+with a positive or zero step the loop goes on while the counter is not above `end`, with a negative one while it is not
+below. So a loop whose start is already past its end does not run at all, and one with a step of 0 that starts
+within its range never ends by itself. `NEXT` adds the step to the counter and goes
+back to the test. The counter keeps the value that ended the loop: after `FOR i = 1 TO 3`, `i` is 4.
+
+The limit and the step are kept in the counter's own type: in an INTEGER loop, `STEP .6` is rounded to a step of 1.
+With SINGLE or DOUBLE counters, a step such as .1 cannot be held exactly, so the number of turns can be one less or
+one more than expected; count with an INTEGER and work out the fraction when it matters.
+
+`NEXT` without a variable closes the innermost loop. `NEXT j, i` closes two nested loops at once, the inner one
+first. A loop can be left early with {EXIT FOR}, and a counter changed inside the loop is used as it is.
+
+A `NEXT` without its `FOR`, a `FOR` without its `NEXT`, and a `NEXT` whose variable is not the open loop's are found
+before the program runs.
+.errors
+6 The counter does not fit its type when the step is added: an INTEGER counter passing 32767 makes the loop
+  `FOR i% = 1 TO 32767` end with Overflow at its `NEXT`.
+.example
+FOR i = 1 TO 5
+    PRINT i * i;
+NEXT i
+PRINT
+FOR countdown = 10 TO 0 STEP -2
+    PRINT countdown;
+NEXT
+PRINT "Liftoff!"
+FOR row = 1 TO 3
+    FOR col = 1 TO 4
+        PRINT row * col;
+    NEXT col, row
+.output
+ 1  4  9  16  25
+ 10  8  6  4  2  0 Liftoff!
+ 1  2  3  4  2  4  6  8  3  6  9  12
+.see DO, WHILE, EXIT
+
+.topic DO, LOOP, UNTIL
+.title DO...LOOP Statement
+.kind statement
+.group Program flow
+.summary
+DO repeats a block of statements while a condition is true, or until it becomes true, testing it before or after
+each turn.
+.syntax
+DO [{WHILE | UNTIL} condition]
+    [statementblock]
+LOOP
+
+DO
+    [statementblock]
+LOOP [{WHILE | UNTIL} condition]
+.args
+condition :: A numeric expression: true when it is not zero.
+statementblock :: The lines repeated.
+.description
+With `WHILE`, the loop goes on while the condition is true; with `UNTIL`, while it is false. A test on the `DO` line is
+made before each turn, so the block may never run; a test on the `LOOP` line is made after each turn, so the block
+runs at least once. A condition may be on one of the two lines, not on both. With no condition at all, the loop runs
+until a statement leaves it: {EXIT DO}, {GOTO}, {END} or another.
+
+Loops may be nested. A `DO` without its `LOOP`, a `LOOP` without its `DO` and `EXIT DO` outside a loop are found
+before the program runs.
+
+The {WHILE...WEND|WHILE} loop does what `DO WHILE...LOOP` does.
+.example
+n = 27: steps = 0
+DO WHILE n <> 1
+    IF n MOD 2 = 0 THEN n = n \ 2 ELSE n = 3 * n + 1
+    steps = steps + 1
+LOOP
+PRINT "27 reaches 1 in"; steps; "steps"
+total = 0
+DO
+    READ x
+    total = total + x
+LOOP UNTIL x = 0
+PRINT "Total:"; total
+DATA 5, 10, 20, 0
+.output
+27 reaches 1 in 111 steps
+Total: 35
+.example
+DO
+    INPUT "Guess my number (1 to 10)"; g
+    IF g = 7 THEN EXIT DO
+    PRINT "No, try again."
+LOOP
+PRINT "Right!"
+.input
+3
+7
+.output
+Guess my number (1 to 10)? 3
+No, try again.
+Guess my number (1 to 10)? 7
+Right!
+.see WHILE, FOR, EXIT
+
+.topic WHILE, WEND
+.title WHILE...WEND Statement
+.kind statement
+.group Program flow
+.summary
+WHILE repeats a block of statements as long as a condition is true.
+.syntax
+WHILE condition
+    [statementblock]
+WEND
+.args
+condition :: A numeric expression: true when it is not zero.
+statementblock :: The lines repeated.
+.description
+The condition is tested before each turn: when it is false the program goes on after the `WEND`, so the block may
+never run. `WHILE` loops may be nested; each `WEND` closes the innermost one. There is no statement that leaves a
+`WHILE` loop early: use a {DO...LOOP|DO} with {EXIT DO} when you need one.
+
+`WHILE` also appears in `DO WHILE` and `LOOP WHILE`, which are {DO...LOOP|DO}'s.
+
+A `WHILE` without `WEND` and a `WEND` without `WHILE` are found before the program runs.
+.example
+balance = 1000: years = 0
+WHILE balance < 2000
+    balance = balance * 1.08
+    years = years + 1
+WEND
+PRINT "Doubled after"; years; "years"
+.output
+Doubled after 10 years
+.see DO, FOR
+
+.topic GOTO
+.title GOTO Statement
+.kind statement
+.group Program flow
+.summary
+GOTO jumps to a line of the same procedure and goes on from there.
+.syntax
+GOTO {linenumber | label}
+.args
+linenumber :: A line number of the same procedure or main module.
+label :: A label of the same procedure or main module.
+.description
+A label is a name followed by a colon at the start of a line; a line number is a number at the start of a line. Both
+are known only in the procedure, or the main module, where they are, so `GOTO` cannot leave a `SUB` or a `FUNCTION`.
+A `GOTO` to a label that does not exist is Label not defined, found before the program runs.
+
+`GOTO` may jump into or out of a loop or a block, but loops and blocks are clearer and less error-prone:
+{DO...LOOP|DO}, {FOR...NEXT|FOR}, {IF...THEN...ELSE|IF} and {SELECT CASE} do most of what `GOTO` was used for in
+older BASICs.
+.example
+count = 0
+again:
+count = count + 1
+PRINT "Pass"; count
+IF count < 3 THEN GOTO again
+GOTO 100
+PRINT "This line is skipped"
+100 PRINT "Done"
+.output
+Pass 1
+Pass 2
+Pass 3
+Done
+.see GOSUB, ON GOTO, DO
+
+.topic GOSUB, RETURN
+.title GOSUB...RETURN Statements
+.kind statement
+.group Program flow
+.summary
+GOSUB runs the lines at a label as a subroutine; RETURN comes back to the statement after the GOSUB.
+.syntax
+GOSUB {linenumber | label}
+...
+RETURN [{linenumber | label}]
+.args
+linenumber, label :: Where the subroutine starts, or, after `RETURN`, where to go back to instead of the statement
+  after the `GOSUB`. In the same procedure or main module.
+.description
+`GOSUB` remembers where it was and jumps to the label. The next `RETURN` goes back to the statement that follows the
+`GOSUB`, even when it is on the same line after a colon. Subroutines may call other subroutines, and themselves, as
+deep as memory allows. `RETURN label` forgets where the `GOSUB` was and jumps to the label instead.
+
+A subroutine shares every variable of the procedure it is in. For a routine with its own variables and arguments, a
+{SUB} or a {FUNCTION} is better. Put an {END} or an {EXIT SUB} before the subroutines, so that the program does
+not run into them by itself.
+
+`GOSUB` and `RETURN` are also how {ON TIMER} and the other event traps run their handlers.
+.errors
+3 A `RETURN` runs that no `GOSUB` of its own procedure called: the program ran into a subroutine without a `GOSUB`,
+  or a `SUB` returns to its caller's `GOSUB`.
+.example
+FOR i = 1 TO 3
+    n = i * 10
+    GOSUB ShowBox
+NEXT
+END
+ShowBox:
+PRINT "["; STR$(n); " ]"
+RETURN
+.output
+[ 10 ]
+[ 20 ]
+[ 30 ]
+.see GOTO, ON GOTO, SUB
+
+.topic ON, ON GOTO, ON GOSUB
+.title ON...GOSUB, ON...GOTO Statements
+.kind statement
+.group Program flow
+.summary
+ON...GOTO and ON...GOSUB pick one of several labels by a number and jump to it, or call it as a subroutine.
+.syntax
+ON expression GOTO line [, line]...
+ON expression GOSUB line [, line]...
+.args
+expression :: A number from 0 to 255, rounded to an integer, that picks the label: 1 for the first, 2 for the
+  second, and so on.
+line :: A line number or a label of the same procedure or main module.
+.description
+When the number is 0 or larger than the number of labels, nothing happens and the program goes on with the next
+statement. `ON...GOSUB`'s `RETURN` comes back to the statement after the `ON`.
+
+`ON` also starts {ON ERROR} and the event traps, {ON TIMER}, {ON KEY}, {ON PLAY}, {ON COM}, {ON STRIG} and {ON PEN}.
+{SELECT CASE} is often clearer than `ON...GOTO`.
+.errors
+5 The number is below 0 or above 255.
+.example
+FOR choice = 1 TO 4
+    ON choice GOSUB Red, Green, Blue
+NEXT
+END
+Red: PRINT "red": RETURN
+Green: PRINT "green": RETURN
+Blue: PRINT "blue": RETURN
+.output
+red
+green
+blue
+.see SELECT CASE, GOSUB, GOTO
+
+.topic EXIT, EXIT DO, EXIT FOR, EXIT SUB, EXIT FUNCTION, EXIT DEF
+.title EXIT Statement
+.kind statement
+.group Program flow
+.group Procedures
+.summary
+EXIT leaves a loop, a SUB, a FUNCTION or a DEF FN before its end.
+.syntax
+EXIT {DO | FOR | SUB | FUNCTION | DEF}
+.description
+- `EXIT DO` leaves the innermost {DO...LOOP|DO} it is in and goes on after its `LOOP`.
+- `EXIT FOR` leaves the innermost {FOR...NEXT|FOR} loop and goes on after its `NEXT`. The counter keeps the value it
+  had.
+- `EXIT SUB` and `EXIT FUNCTION` return from the {SUB} or {FUNCTION} at once, to the caller. A function returns the
+  value given to its name so far, or 0 or an empty string when none was.
+- `EXIT DEF` returns from a {DEF FN} function in the same way.
+
+`EXIT DO` outside a `DO` loop and `EXIT FOR` outside a `FOR` loop are found before the program runs, and so is `EXIT
+SUB` or `EXIT FUNCTION` in the main module. There, where only a `DEF FN` could be left, RBASIC lists them as `EXIT
+DEF`, as QBasic does.
+.example
+DIM primes(1 TO 5)
+primes(1) = 2: primes(2) = 3: primes(3) = 5: primes(4) = 7: primes(5) = 11
+FOR i = 1 TO 5
+    IF primes(i) > 4 THEN EXIT FOR
+NEXT
+PRINT "First prime above 4:"; primes(i)
+PRINT Half(10); Half(-1)
+FUNCTION Half (x)
+    IF x < 0 THEN EXIT FUNCTION
+    Half = x / 2
+END FUNCTION
+.output
+First prime above 4: 5
+ 5  0
+.see DO, FOR, SUB, FUNCTION, DEF FN
+
+.topic END
+.title END Statement
+.kind statement
+.group Program flow
+.summary
+END stops the program; END followed by a word closes a block or a procedure.
+.syntax
+END
+END {IF | SELECT | SUB | FUNCTION | DEF | TYPE}
+.description
+`END` alone stops the program wherever it is, in the main module or in a procedure: the files are closed and the
+music stops. A program also ends when it runs past its last line. RBASIC then asks you, on the bottom line of the
+screen, to press a key before it goes on, so that you can read what the program left on the screen.
+
+The other forms close blocks: {END IF|IF}, {END SELECT|SELECT CASE}, {END SUB|SUB}, {END FUNCTION|FUNCTION},
+{END DEF|DEF FN} and {END TYPE|TYPE}. See their topics.
+
+{SYSTEM} ends the program too, without waiting for a key. {STOP} only halts it, so that it can go on.
+.example
+INPUT "Number to halve (0 to quit)"; n
+IF n = 0 THEN END
+PRINT n; "halved is"; n / 2
+.input
+9
+.output
+Number to halve (0 to quit)? 9
+ 9 halved is 4.5
+.see STOP, SYSTEM
+
+.topic STOP
+.title STOP Statement
+.kind statement
+.group Program flow
+.summary
+STOP halts the program at a statement, as a breakpoint does, so that you can look at it and go on.
+.syntax
+STOP
+.description
+When RBASIC meets `STOP`, it halts the program and shows the statement. Nothing is closed and every variable keeps
+its value: you can look at them, and change them, in the Immediate window, then go on from the next statement with
+Continue (F5), or step through the program from there.
+
+`STOP` is for finding faults while a program is written; take it out when the program is done. A program that runs
+on its own ends at a `STOP` as it would at an {END}.
+
+In an event trap, `STOP` has another meaning: `TIMER STOP`, `KEY(n) STOP` and their kin hold events back. See
+{ON TIMER}.
+.example
+total = 0
+FOR i = 1 TO 4
+    total = total + i
+    ' Halt here if the sum went wrong, to look at i and total
+    IF total > 100 THEN STOP
+NEXT
+PRINT "Sum:"; total
+.output
+Sum: 10
+.see END, SYSTEM, TRON
+
+.topic SYSTEM
+.title SYSTEM Statement
+.kind statement
+.group Program flow
+.group System
+.summary
+SYSTEM ends the program and goes straight back to where RBASIC was started.
+.syntax
+SYSTEM
+.description
+`SYSTEM` closes the files and stops the program, as {END} does, but without asking for a key at the end. A program
+started with `RBASIC /RUN` goes back to the command prompt at once, which suits programs run from batch files.
+.example
+PRINT "Work done."
+SYSTEM
+PRINT "This line never runs"
+.output
+Work done.
+.see END, STOP, SHELL
+
+.topic RUN
+.title RUN Statement
+.kind statement
+.group Program flow
+.summary
+RUN starts the program again from its beginning, or from a line, or loads and runs another program.
+.syntax
+RUN [{linenumber | file$}]
+.args
+linenumber :: A line number of the main module to start at. Labels are not allowed.
+file$ :: The name of a BASIC program to load and run instead; `.BAS` is added when it has no extension.
+.description
+`RUN` closes every file, clears every variable and array, as {CLEAR} does, and starts the program from its first line,
+or from the line number given. `RUN file$` ends the program and runs the other one in its place.
+
+RBASIC does not run `RUN` yet: it stops the program with Advanced feature unavailable.
+.errors
+53 `file$` does not exist.
+73 RBASIC cannot run `RUN` yet.
+.example
+PRINT "Starting"
+INPUT "Again (Y/N)"; a$
+IF UCASE$(a$) = "Y" THEN RUN
+PRINT "Finished"
+.input
+y
+n
+.output
+Starting
+Again (Y/N)? y
+Starting
+Again (Y/N)? n
+Finished
+.pending 73 RUN is not joined to the interpreter yet
+.see CHAIN, CLEAR, END
+
+.topic CHAIN
+.title CHAIN Statement
+.kind statement
+.group Program flow
+.summary
+CHAIN ends the program and runs another BASIC program in its place, which can keep the variables named by COMMON.
+.syntax
+CHAIN file$
+.args
+file$ :: The name of the BASIC program to run; `.BAS` is added when it has no extension.
+.description
+The program that is chained to starts from its first line. Its files stay open. The variables both programs list in
+the same order in {COMMON} statements keep their values; every other variable starts again at zero or empty.
+
+RBASIC does not run `CHAIN` yet: it stops the program with Advanced feature unavailable.
+.errors
+53 `file$` does not exist.
+73 RBASIC cannot run `CHAIN` yet.
+.example
+OPEN "PART2.BAS" FOR OUTPUT AS #1
+PRINT #1, "COMMON score"
+PRINT #1, "PRINT ""Part 2 got"", score"
+CLOSE #1
+COMMON score
+score = 42
+PRINT "Part 1 hands over"; score
+CHAIN "PART2"
+.output
+Part 1 hands over 42
+Part 2 got 42
+.pending 73 CHAIN is not joined to the interpreter yet
+.see COMMON, RUN
+
+.topic CLEAR
+.title CLEAR Statement
+.kind statement
+.group Variables and types
+.group Memory and ports
+.summary
+CLEAR closes every file and sets every variable to zero or empty, erasing the arrays.
+.syntax
+CLEAR [, [stringspace] [, stacksize]]
+.args
+stringspace :: Ignored; QBasic's programs gave it for older BASICs, and RBASIC accepts it.
+stacksize :: How many bytes of stack the program may use, for its procedures and `GOSUB`s.
+.description
+Every numeric variable becomes 0 and every string becomes empty. Arrays that were dimensioned when the program ran
+lose their elements, and `$STATIC` arrays are set to zeros. Every file is closed, the event traps are turned off,
+the {ON ERROR} handler is forgotten and `GOSUB`s are forgotten, so `CLEAR` belongs at the start of the main module,
+not in a subroutine or a procedure. Constants keep their values.
+
+RBASIC does not run `CLEAR` yet: it stops the program with Advanced feature unavailable.
+.errors
+73 RBASIC cannot run `CLEAR` yet.
+.example
+a = 5: b$ = "kept?"
+CLEAR
+PRINT "a ="; a; "b$ = ["; b$; "]"
+.output
+a = 0 b$ = []
+.pending 73 CLEAR is not joined to the interpreter yet
+.see ERASE, RUN, FRE
+
+.topic LET
+.title LET Statement
+.kind statement
+.group Variables and types
+.summary
+LET gives a variable the value of an expression. The word LET may be left out.
+.syntax
+[LET] variable = expression
+.args
+variable :: A variable, an array element or a record's element, or a whole record.
+expression :: The value to give it, of the same kind: a number for a numeric variable, a string for a string
+  variable, a record of the same type for a record.
+.description
+`LET x = 1` and `x = 1` are the same statement. A number is converted to the variable's type: a SINGLE given to an
+INTEGER is rounded to the nearest integer, halves to the even one, so `n% = 2.5` makes 2 and `n% = 3.5` makes 4. A
+fixed-length string takes the first characters of the value, or is filled with spaces when the value is shorter.
+
+A string given to a number, or a number to a string, is a Type mismatch, found before the program runs.
+.errors
+6 The value does not fit the variable's type, as 40000 in an INTEGER.
+.example
+LET price = 19.99
+qty% = 3
+total = price * qty%
+rounded% = total
+PRINT total; rounded%
+DIM code AS STRING * 4
+code = "ABCDEFG"
+PRINT "["; code; "]"
+.output
+ 59.97  60
+[ABCD]
+.see SWAP, LSET, MID$
+
+.topic REM, '
+.title REM Statement
+.kind statement
+.group Metacommands
+.summary
+REM and the apostrophe start a comment: the rest of the line is for the reader, and the program skips it.
+.syntax
+REM [remark]
+' [remark]
+.args
+remark :: Any text.
+.description
+A comment does nothing when the program runs. `REM` is a statement, so after other statements on the same line it
+must follow a colon; the apostrophe may come after any statement without one.
+
+Everything after `REM` or the apostrophe belongs to the comment, colons included. A comment also holds the
+{metacommands|METACOMMANDS} {$STATIC} and {$DYNAMIC}.
+.example
+REM Work out the area of a circle
+r = 2               ' the radius, in metres
+PRINT 3.14159 * r ^ 2: REM PRINT "never shown"
+.output
+ 12.56636
+.see $STATIC, $DYNAMIC
+
+.topic DATA
+.title DATA Statement
+.kind statement
+.group Variables and types
+.summary
+DATA holds numbers and strings in the program, for READ to take one after another.
+.syntax
+DATA constant [, constant]...
+.args
+constant :: A number (in decimal, or with `&H` or `&O`), or a string. A string needs quotation marks only when it
+  holds commas, colons, or blanks at its ends that must be kept.
+.description
+`DATA` lines do nothing when they run: they are only a list of values that {READ} takes in order, from the first
+`DATA` of the main module to the last, wherever they are in it. {RESTORE} starts the list again, from the start or
+from a line.
+
+The items of the main module's `DATA` lines come first, then those of the procedures'. `DATA` must be the only
+statement on its line or its last one, as the rest of the line belongs to it. An item left
+empty between two commas is read as an empty string, or as 0 into a number. A string that is not in quotation marks
+loses the blanks at its ends.
+.example
+FOR i = 1 TO 3
+    READ planet$, moons
+    PRINT planet$; " has"; moons; "moons"
+NEXT
+DATA Earth, 1, Mars, 2
+DATA "Jupiter, the giant", 95
+.output
+Earth has 1 moons
+Mars has 2 moons
+Jupiter, the giant has 95 moons
+.see READ, RESTORE
+
+.topic READ
+.title READ Statement
+.kind statement
+.group Variables and types
+.summary
+READ takes the next values of the program's DATA lines into variables.
+.syntax
+READ variable [, variable]...
+.args
+variable :: A numeric or string variable, array element or record's element, to fill in order.
+.description
+Each variable takes the next item of the {DATA} lists. A string variable takes any item as text; a numeric variable
+takes a number, converted to its type. After the last item there is nothing left to read until a {RESTORE}.
+.errors
+2 A numeric variable is given an item that is not a number.
+4 There are no more items: the last `DATA` was read.
+6 The number does not fit the variable's type.
+.example
+DIM days(1 TO 7) AS STRING
+FOR i = 1 TO 7
+    READ days(i)
+NEXT
+PRINT "The week starts on "; days(1); " and ends on "; days(7)
+DATA Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday
+.output
+The week starts on Monday and ends on Sunday
+.see DATA, RESTORE
+
+.topic RESTORE
+.title RESTORE Statement
+.kind statement
+.group Variables and types
+.summary
+RESTORE makes READ start again from the first DATA item, or from the DATA at a given line.
+.syntax
+RESTORE [{linenumber | label}]
+.args
+linenumber, label :: A line of the main module. The next {READ} takes the first item of the first `DATA` at or after
+  it.
+.description
+Without a line, the next `READ` takes the first item of the program's first {DATA} statement. With one, a program can
+hold several tables and read the one it needs.
+.example
+INPUT "French or Spanish"; lang$
+IF lang$ = "French" THEN RESTORE French ELSE RESTORE Spanish
+FOR i = 1 TO 3: READ w$: PRINT w$; " ";: NEXT
+PRINT
+END
+French:
+DATA un, deux, trois
+Spanish:
+DATA uno, dos, tres
+.input
+Spanish
+.output
+French or Spanish? Spanish
+uno dos tres
+.see DATA, READ
+
+.topic SWAP
+.title SWAP Statement
+.kind statement
+.group Variables and types
+.summary
+SWAP exchanges the values of two variables of the same type.
+.syntax
+SWAP variable1, variable2
+.args
+variable1, variable2 :: Two variables, array elements or records' elements of the same type, or two records of
+  the same type.
+.description
+Both must have exactly the same type: an INTEGER cannot be swapped with a SINGLE, nor a string of 10 characters with
+one of 20. RBASIC finds such a pair before the program runs and reports a Type mismatch. `SWAP` is a quick way of
+putting two items in order, as sorts do.
+.example
+DIM a(1 TO 5)
+FOR i = 1 TO 5: READ a(i): NEXT
+FOR i = 1 TO 4
+    FOR j = 1 TO 5 - i
+        IF a(j) > a(j + 1) THEN SWAP a(j), a(j + 1)
+    NEXT j
+NEXT i
+FOR i = 1 TO 5: PRINT a(i);: NEXT
+DATA 42, 7, 19, 3, 25
+.output
+ 3  7  19  25  42
+.see LET
+
+.topic TRON, TROFF
+.title TRON, TROFF Statements
+.kind statement
+.group Program flow
+.summary
+TRON turns on the tracing of the statements as they run; TROFF turns it off.
+.syntax
+TRON
+TROFF
+.description
+While tracing is on and the program runs in RBASIC's editor, each statement is shown highlighted in the program as it
+runs, so that you can follow where the program goes. `TROFF` turns that off again. Trace On on the Debug menu does
+the same as `TRON`.
+
+When the program runs on its own, outside the editor, `TRON` and `TROFF` do nothing.
+.example
+TRON
+FOR i = 1 TO 3
+    PRINT "Step"; i
+NEXT
+TROFF
+.output
+Step 1
+Step 2
+Step 3
+.see STOP
