@@ -74,7 +74,7 @@ menu.
 |New FUNCTION..., to write a new `FUNCTION` |
 
 .3+|View
-|SUBs..., to show, move or delete a procedure |kbd:[F2]
+|SUBs..., to show or delete a procedure |kbd:[F2]
 |Split, to show two parts of the program at once |
 |Output Screen, to see what the program showed |kbd:[F4]
 
@@ -146,8 +146,8 @@ RBASIC opens the procedure's view, with its first line and its `END SUB` or `END
 . Type its lines between them.
 
 To go to a procedure, press kbd:[F2]: the SUBs dialog box lists the main module first, then each procedure under it.
-Choose one and press kbd:[Enter] to show it. Edit in Split Window shows it in the other half of a split window, and
-Delete removes it from the program.
+Choose one and press kbd:[Enter], or Edit in Active, to show it in the active View window; Delete removes it from the
+program.
 
 When the program is saved, RBASIC writes a `DECLARE` statement at the top for each procedure the program calls, as
 QBasic does, so that it loads in QBasic too.
@@ -210,16 +210,20 @@ meaning: a keyword in a string is part of the string, and a name that is also a 
 |`REM` and `'` and what follows them
 |Dark grey
 
-|Metacommands
-|`$STATIC`, `$DYNAMIC`, in a comment
+|Directives
+|The metacommands `$STATIC` and `$DYNAMIC`, in a comment
 |Brown
 
 |Labels
 |Labels and line numbers, where they mark a line and where `GOTO`, `GOSUB` and the others name them
 |Light magenta
 
-|Names and operators
-|Variables, arrays, procedures, and `+`, `=`, `AND`
+|Names
+|Variables, arrays, procedures
+|White, as normal text
+
+|Operators
+|`+`, `=`, `AND`
 |White, as normal text
 
 |Errors
@@ -245,7 +249,7 @@ the scroll bars and turn syntax colouring on and off, and Tab Stops sets the col
 
 Help Path... tells RBASIC where its help file is, when it is not beside `RBASIC.EXE`.
 
-RBASIC keeps the options, and the place of the window and the colours chosen, from one session to the next.
+RBASIC keeps the options and the colours chosen from one session to the next, in `RBASIC.INI` beside `RBASIC.EXE`.
 
 [[ide-help]]
 === Help
