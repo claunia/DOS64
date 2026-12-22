@@ -143,7 +143,7 @@ static uint8_t reset_port(hub *h, uint8_t port)
     } while(!(change & (CHANGE_RESET | CHANGE_BH_RESET)) && timer_ticks() < until);
 
     clear_changes(h, port, change);
-    delay(10);  // Reset recovery.
+    delay(USB_RESET_RECOVERY);
 
     if(!port_status(h, port, &status, &change) || !(status & STATUS_CONNECTION) || !(status & STATUS_ENABLE)) return 0;
     if(h->super) return USB_SPEED_SUPER;

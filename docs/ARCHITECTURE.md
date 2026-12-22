@@ -8604,3 +8604,15 @@ it takes as mice, and the pen is the kernel's mouse anyway. What can be tested o
 Not done: touch digitizers (fingers), tablets' own buttons and wheels (Wacom's ExpressKeys, Huion's frame keys sent on
 vendor pages), several pens on one tablet told apart by their serial numbers, and a setting to map part of the tablet
 to the screen or keep its aspect.
+
+### D351: A device has 50 ms after its port's reset, as Linux gives it, not the specification's 10
+
+2026-12-22. After a port's reset, a hub's or a root port's on any host controller, DOS64 leaves the device alone for
+`USB_RESET_RECOVERY`, 50 ms, before its first request. The 10 ms of USB 2.0's reset recovery (TRSTRCY, 7.1.7.5) are
+a minimum the device may ask more than, and some do: the full speed mouse `258a:1007`, behind a Genesys `05e3:0610`
+hub with one transaction translator, left its first request (GET_DESCRIPTOR of the device descriptor at the default
+address) unanswered for the whole 2 s timeout after 10 ms and after 25, and answered it at once after 40 and after 50,
+on the real machine. The slot contexts were right in each case (the hub's slot a hub with its ports and think time,
+the mouse's naming the hub's slot and port as its translator), and the request a second time worked, so the device
+was not ready, not the path to it. Linux waits 10 ms plus 40 after every port's reset, which is why its first try
+worked. Enumeration takes 40 ms more a device; a device that answers sooner loses nothing else.

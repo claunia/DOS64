@@ -221,6 +221,13 @@ int usb_control(usb_device *device, uint8_t request_type, uint8_t request, uint1
 /// Milliseconds usb_control waits for a control transfer.
 #define USB_CONTROL_TIMEOUT 2000
 
+/**
+ * Milliseconds a device is left alone after its port's reset, before its first request. The specification's reset
+ * recovery (TRSTRCY) is 10, but some devices take longer to be ready: a full speed mouse (258a:1007) left its first
+ * request unanswered after 25, and answered it at once after 40. Linux gives 50 too.
+ */
+#define USB_RESET_RECOVERY 50
+
 /** usb_control, waiting at most @p timeout milliseconds: for requests a device may never answer. */
 int usb_control_timeout(usb_device *device, uint8_t request_type, uint8_t request, uint16_t value, uint16_t index,
                         void *data, uint16_t length, uint32_t timeout);
