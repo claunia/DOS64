@@ -6686,3 +6686,58 @@ What D017 decided otherwise stands. `EDIT` stays its own program, as on PC-DOS 7
 editor mode; QBasic itself still runs in the VDM for those who have it, and is what RBASIC is compared with, from the
 MS-DOS 6.22 reference media, by its documentation and its observed behaviour: its code is never read or used. M17's
 exclusion of `QBASIC` now names the original alone.
+
+### D319: How RBASIC runs and compiles programs: lines checked as typed, one IR for the interpreter and the compiler
+
+2026-12-22. RBASIC is written in C17 in `apps/rbasic/`, under GPL-3.0-or-later as DOS64's programs are, and its unit
+tests compile its sources from there (D154). It has five parts, each usable without the IDE, so that the tests run them
+on the host:
+
+- **Lines.** The program is kept as QBasic keeps it, a list of lines of text, each `SUB` and `FUNCTION` in its own
+  list. A line is tokenized and parsed as it is typed, or as a file is loaded, which puts keywords in capitals, spaces
+  it as QBasic does, and gives a syntax error at once, with QBasic's message, as QBasic does when a line is left. Lines
+  are written back as text, so that the files are QBasic's.
+- **The tree and its checking.** On Run, Make EXE File, or a change that needs it, the lines' parse trees are put
+  together and checked as a whole: the `DEFtype` ranges, the types of variables and arrays, `SHARED`, `STATIC` and
+  `COMMON`, the procedures and their `DECLARE`s, labels and line numbers, and block structure (`IF`, `SELECT`, `DO`,
+  `FOR`, `SUB`), with QBasic's messages for what it finds wrong, at the line it finds them, as QBasic does before it
+  runs a program.
+- **One intermediate representation.** The checked tree is lowered to RBASIC's IR: for each procedure, a list of
+  typed instructions on numbered slots (its variables and temporaries, each INTEGER, LONG, SINGLE, DOUBLE, a string
+  descriptor or an array descriptor), with jumps to labels, calls to procedures and to the runtime, and a statement
+  mark at the start of each statement, which carries its line. The marks are where events are checked, where the
+  debugger stops, where `ON ERROR`'s handler takes over and where `RESUME` and `RESUME NEXT` go back to. The
+  interpreter and the compiler read the same IR, so a program behaves the same in both by construction, as M26's exit
+  criteria ask: what QBasic computes is decided once, in the lowering and the runtime.
+- **The interpreter** runs the IR directly, as a machine of slots, with the runtime's functions. It is fast enough for
+  QBasic's programs, which ran on machines a thousand times slower, and it is what the IDE and the debugger use: Step,
+  Procedure Step, breakpoints, Set Next Statement and the Immediate window work on the statement marks, and the
+  Immediate window's statements are lowered against the stopped procedure's slots.
+- **The runtime**, in C, is everything a statement does beyond arithmetic: strings and their garbage collection, the
+  numeric conversions and their errors, `PRINT USING`, files and devices, the screen, graphics, sound, the model of DOS
+  memory for `PEEK` and `POKE`, errors and events. The interpreter and compiled programs share it.
+
+**The compiler is RBASIC's own** (the user's choice over clang and the SDK, so that compiling needs no `\DEV`, as
+QuickBASIC's `BC` and `LINK` needed nothing else). It turns the IR into x86-64 code itself: each procedure's slots in
+its stack frame, the instructions in a few machine instructions each, with a simple allocation of registers within a
+statement and SSE2 for SINGLE and DOUBLE, and calls to the runtime by the System V calling convention that DOS64's
+programs use. It writes no object file and has no linker. The runtime is built, with the SDK, as a complete DOS64
+program, `RBRT.EXE`, in `\DOS64\RBASIC`, whose PE32+ image has an empty section reserved for a program, and whose
+entry point, after it has set the runtime up, calls the program's main procedure through a table at that section's
+start. Make EXE File copies `RBRT.EXE` and fills the section in: the program's code, its constants, its statement
+table (each statement's address and line, for `ERL`, errors and `RESUME`), and its table of entry points; then it sets
+the section's sizes and the image's in the headers. The program's code calls the runtime through a table of function
+addresses the runtime gives it in a register at entry, so no relocation crosses between the two, and the code is
+position-independent within its section, RIP-relative for its data. The executable is a native DOS64 program with its
+`.dos64` header (D019), runs without RBASIC, and is as large as the runtime and the program.
+
+**Error checking and event trapping** cost compiled code only when asked for, as QuickBASIC's `/X`, `/V` and `/W`
+did: without `ON ERROR`, statement marks compile to nothing; without `ON event`, no event checks; with them, a call at
+each statement mark. Overflow and subscript checks follow the program's options in Make EXE File, as QuickBASIC's
+`/D`.
+
+**Numbers** are QBasic's: INTEGER of 16 bits and LONG of 32 with overflow errors, SINGLE and DOUBLE in IEEE 754 (and
+Microsoft's binary format with `/MBF`, for `MKS$`, `CVS` and their kin), rounding as QBasic rounds when it converts and
+prints; `RND` and `RANDOMIZE` give QBasic's sequence. Strings have descriptors and are moved by a collector the
+runtime owns, so that `FRE`, `SADD` and `VARPTR` answer in QBasic's terms; their limits are QBasic's (32,767 bytes a
+string) so that programs that test them behave the same.

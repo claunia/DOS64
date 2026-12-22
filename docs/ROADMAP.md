@@ -1570,7 +1570,7 @@ from the MS-DOS 6.22 reference media; QBasic's code is never used.
 
 - [x] A decision that revisits D017 and the exclusion of `QBASIC` in M17: RBASIC replaces it, and `QBASIC.COM` runs
       `RBASIC.EXE`; update M17's exclusions to match (D318)
-- [ ] A decision on how RBASIC runs and compiles programs: the form a program takes once parsed (tokens or a
+- [x] A decision on how RBASIC runs and compiles programs (D319): the form a program takes once parsed (tokens or a
       tree, as QBasic checks each line when it is typed), the interpreter that runs it, and the compiler's back end (its
       own x86-64 code and PE32+ writer with the runtime linked in, so that it needs no SDK, or LLVM through the SDK's
       clang and lld)
