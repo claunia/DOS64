@@ -580,6 +580,16 @@ extern "C"
     /** The state of Wi-Fi interface @p index's connection, and the network joined. */
     int64_t dos64_wifi_state_info(unsigned index, dos64_wifi_state *state);
 
+    /// Joysticks and gamepads (D349): a negated DOS64_E_* code on failure, DOS64_E_NO_MORE_FILES past the last.
+    /** What joystick @p index is: its axes, hats and buttons. */
+    int64_t dos64_joystick_get_info(unsigned index, dos64_joystick_info *info);
+    /** Joystick @p index's axes, calibrated and raw, hats and buttons. */
+    int64_t dos64_joystick_get_state(unsigned index, dos64_joystick_state *state);
+    /** The calibration joystick @p index uses. */
+    int64_t dos64_joystick_get_calibration(unsigned index, dos64_joystick_calibration *calibration);
+    /** Sets the calibration of every joystick of the calibration's vendor and product, until DOS64 restarts. */
+    int64_t dos64_joystick_set_calibration(const dos64_joystick_calibration *calibration);
+
     /// Sockets (D130): a negated DOS64_E_* code on failure, as every call.
     int64_t dos64_socket(int type);
     int64_t dos64_connect(int64_t socket, uint32_t address, uint16_t port);

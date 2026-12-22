@@ -8298,3 +8298,52 @@ number is little-endian, as in PE.
 - **At run time:** the loader maps `.rsrc` and `.icon` with the rest of the image; Sapphire's bindings tell the host
   (D343) the image to read, and the host walks the tree in place, copying nothing it only reads. MAXVIEW reads a
   program's `.icon` from the file through the section table.
+
+### D349: Joysticks and gamepads: one kernel interface, HID's report descriptors, Xbox's protocols, the game port
+
+2026-12-22. Games and emulators need joysticks and gamepads, which USB brought in two kinds: HID devices, which describe
+their reports, and Xbox controllers, which speak protocols of their own. The kernel keeps them in one interface
+(`kernel/src/dev/joystick.c`): a driver registers each device with what it is (HID, Xbox 360, Xbox One), its USB IDs,
+its name, up to 8 axes, each of a kind (X, Y, Z, Rx, Ry, Rz, slider, dial, wheel, the Simulation Controls' rudder,
+throttle, accelerator, brake and steering, and the Xbox triggers), up to 4 hats and up to 32 buttons, with how its
+axes are calibrated until the user does it, and hands each report to `joystick_report()` from its interrupt. Programs
+read it through four calls in a block of their own, group 0x06 from 0x40: `DOS64_SYS_JOYSTICK_INFO` (0x0640),
+`DOS64_SYS_JOYSTICK_STATE` (0x0641), `DOS64_SYS_JOYSTICK_GET_CALIBRATION` (0x0642) and
+`DOS64_SYS_JOYSTICK_SET_CALIBRATION` (0x0643). Devices are numbered from 0 in the order they were plugged in, each
+with an ID of its own so that a program tells one that took another's number; the state is polled, as games read a
+joystick each frame and DOS read the game port: each axis raw and calibrated, from -32767 to 32767 with 0 at rest, the
+hats' directions, the buttons, and a count of reports that tells a program whether anything moved. A calibration (each
+axis's least, rest and most, and a dead zone) belongs to a kind of device, its vendor and product, as games and
+Windows's control panel calibrated a model: the kernel keeps 16, applies one to every device of its kind, plugged in
+then or later, and an axis without one uses its driver's. Tested on the host (`joystick_calibration.c`).
+
+HID joysticks are read from their report descriptors by `lib/usb/src/hidjoy.c`: a walk of the descriptor's input
+fields, each with its usage and its top-level application collection, which any HID parser can be written on, and on
+it the joystick parser, which takes a Joystick, Game Pad or Multi-axis Controller collection's axes, hats and buttons
+from the first report that has any. The HID driver offers each interface without a boot keyboard to it first
+(`drivers/usb/gamepad.c`), before it is taken as a mouse: a gamepad's X and Y made it a tablet before. An axis's
+default centre is the middle of its logical range. Its tests parse the descriptors of a DualShock 4, a DualSense, a
+Switch Pro Controller and an Xbox One controller over Bluetooth, as the devices sent them; a Switch Pro Controller
+over USB reports only after Nintendo's own handshake, which is left out, and Sony's pads report over USB as they are.
+
+Xbox controllers are not HID devices: the Xbox 360 controller's interface FF/5D/01, which many third-party gamepads
+copy, sends 20-byte reports on its interrupt endpoint, and the Xbox One and Xbox Series controllers' interface 0,
+FF/47/D0, speaks GIP, whose messages have a 4-byte header (command, flags, sequence, length), and reports only once the
+host has turned it on with GIP's power message. `drivers/usb/xboxpad.c` decodes both and makes GIP's replies (power on
+after the controller's announcement, an acknowledgement for each message that asks for one, the Xbox button's
+among them), tested on the host; `gamepad.c` sends them from deferred work, as the reports come in the interrupt.
+Both give the sticks' Y down positive, as HID does, buttons in the same order (A, B, X, Y, LB, RB, View, Menu, the
+sticks pressed, Xbox), and the directional pad as a hat. Their sticks have a dead zone of an eighth of their travel
+until calibrated, as they rest near, not at, their centre. The protocols are written from their public descriptions
+and captures of the controllers; Linux's xpad, GPL-2.0-only, was not used. Wireless receivers, and Xbox One
+controllers whose firmware needs more than the power message, are left for when one can be tried.
+
+The VDM feeds DOSBox's game port emulation (port 201h, and INT 15h AH=84h on it), which SDL's mapper fed, from the
+interface (`dosbox/vdm/joystick.cpp`), as VDM.INI's joysticktype says: with auto, joystick A is the first device's
+first two axes (or its first hat while pressed) and two buttons, and joystick B the second device, or the first one's
+next two axes and buttons, as DOSBox's four-axis type. With no device, the port reads FFh and INT 15h AH=84h sets the
+carry, as on a PC without a joystick. `JOYSTICK` (`apps/joystick`) lists the devices, shows one's axes, hats and
+buttons as they move, and calibrates one: where its axes rest, then how far they go, an axis resting within a
+twentieth of an end taken as a trigger; it keeps the calibrations in `\DOS64\JOYSTICK.INI`, by vendor and product,
+which `JOYSTICK /LOAD` sets again at start-up from AUTOEXEC.BAT, as `MIXER /LOAD` does the volumes, and CONFIGURE's
+Start-up category adds that line.

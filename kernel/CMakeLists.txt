@@ -84,6 +84,8 @@ dos64_add_kernel_image(kernel
     src/fs/vfs.c
     src/dev/hpet.c
     src/dev/i8042.c
+    src/dev/joystick.c
+    src/dev/joystick_calibration.c
     src/dev/mouse.c
     src/dev/mouse_state.c
     src/dev/ps2_packet.c

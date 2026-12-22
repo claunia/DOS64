@@ -816,6 +816,18 @@ int64_t dos64_wifi_leave(unsigned index) { return dos64_syscall(DOS64_SYS_WIFI_L
 int64_t dos64_wifi_state_info(unsigned index, dos64_wifi_state *state)
 { return dos64_syscall(DOS64_SYS_WIFI_STATE, index, (uint64_t)state, 0, 0, 0, 0); }
 
+int64_t dos64_joystick_get_info(unsigned index, dos64_joystick_info *info)
+{ return dos64_syscall(DOS64_SYS_JOYSTICK_INFO, index, (uint64_t)info, 0, 0, 0, 0); }
+
+int64_t dos64_joystick_get_state(unsigned index, dos64_joystick_state *state)
+{ return dos64_syscall(DOS64_SYS_JOYSTICK_STATE, index, (uint64_t)state, 0, 0, 0, 0); }
+
+int64_t dos64_joystick_get_calibration(unsigned index, dos64_joystick_calibration *calibration)
+{ return dos64_syscall(DOS64_SYS_JOYSTICK_GET_CALIBRATION, index, (uint64_t)calibration, 0, 0, 0, 0); }
+
+int64_t dos64_joystick_set_calibration(const dos64_joystick_calibration *calibration)
+{ return dos64_syscall(DOS64_SYS_JOYSTICK_SET_CALIBRATION, (uint64_t)calibration, 0, 0, 0, 0, 0); }
+
 int64_t dos64_socket(int type) { return dos64_syscall(DOS64_SYS_NET_SOCKET, (uint64_t)type, 0, 0, 0, 0, 0); }
 
 int64_t dos64_connect(int64_t socket, uint32_t address, uint16_t port)

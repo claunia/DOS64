@@ -16,12 +16,19 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 //
-// The SDK's book: the reference's device function, DOS64's call of group 06h.
+// The SDK's book: the reference's device functions, DOS64's calls of group 06h: IOCTL, and joysticks and gamepads.
 
 == Device Functions
 
-This function asks devices and drives what DOS's IOCTL asked them. It is DOS64's call of group 06h, and its functions
-are in `<ioctl.h>`, which a program may include by itself.
+These functions are DOS64's calls of group 06h. The first asks devices and drives what DOS's IOCTL asked them, and its
+functions are in `<ioctl.h>`, which a program may include by itself. The others read joysticks and gamepads.
+
+DOS64 numbers each joystick and gamepad from 0, in the order they were plugged in; one that is unplugged leaves its
+number to the next. Its drivers take USB joysticks and gamepads of the HID class, and wired Xbox 360, Xbox One and Xbox
+Series controllers. A device has up to `DOS64_JOYSTICK_AXES` (8) axes, `DOS64_JOYSTICK_HATS` (4) hat switches and
+`DOS64_JOYSTICK_BUTTONS` (32) buttons. Each axis comes as the device reports it, and calibrated: from -32767 at its
+least, which is left, up, or a trigger let go, to 32767 at its most, and 0 at its centre. The calibration belongs to a
+kind of device, known by its vendor and product: the JOYSTICK program sets it, and keeps it for each start.
 
 [.function]
 === dos64_ioctl
@@ -89,6 +96,196 @@ Errors::
 
 See Also::
 `dos64_is_console`, `dos64_get_file_extents`, `dos64_get_drive_info`, `dos64_get_disk_model`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_joystick_get_info
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64.h>
+int64_t dos64_joystick_get_info(unsigned index,
+                                dos64_joystick_info *info);
+----
+
+Description::
++
+--
+The `dos64_joystick_get_info` function describes joystick `index` in the `dos64_joystick_info` at `info`, whose `size`
+the program sets first:
+
+`id`::: A number of its own, which no other device plugged in before DOS64 restarts has: a program that keeps it tells
+the device it was reading from another that took its number.
+
+`vendor`, `product`::: Its USB vendor and product IDs.
+
+`kind`::: `DOS64_JOYSTICK_HID` for a joystick or gamepad of the USB HID class, `DOS64_JOYSTICK_XBOX360` for an Xbox 360
+controller, or one that speaks its protocol, and `DOS64_JOYSTICK_XBOXONE` for an Xbox One or Xbox Series controller.
+
+`axis_count`, `hat_count`, `button_count`::: How many it has.
+
+`axes`::: What each axis is: `DOS64_JOYSTICK_AXIS_X`, `_Y`, `_Z`, `_RX`, `_RY`, `_RZ`, `_SLIDER`, `_DIAL`, `_WHEEL`,
+`_RUDDER`, `_THROTTLE`, `_ACCELERATOR`, `_BRAKE`, `_STEERING`, `_LEFT_TRIGGER` or `_RIGHT_TRIGGER`. A gamepad's left
+stick is X and Y; its right one is Z and Rz on most HID gamepads, and Rx and Ry on Xbox controllers.
+
+`name`::: The product's name, as the device gives it, or the driver's for it.
+
+An Xbox controller's buttons are A, B, X, Y, the left and right bumpers, View (Back), Menu (Start), the left and
+right sticks pressed, and the Xbox button, from button 1 to 11; its directional pad is its hat.
+--
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_NO_MORE_FILES` past the last device, `DOS64_E_INVALID_DATA` for a `size` too small, and `DOS64_E_BAD_POINTER`.
+
+See Also::
+`dos64_joystick_get_state`, `dos64_joystick_get_calibration`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_joystick_get_state
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64.h>
+int64_t dos64_joystick_get_state(unsigned index,
+                                 dos64_joystick_state *state);
+----
+
+Description::
++
+--
+The `dos64_joystick_get_state` function gives joystick `index`'s axes, hats and buttons, as its last report left them,
+in the `dos64_joystick_state` at `state`, whose `size` the program sets first:
+
+`id`::: The device's, as `dos64_joystick_get_info` gives it.
+
+`reports`::: The reports the device sent since it was plugged in, which changes when anything moved: a program that
+finds it as it was has nothing new to read.
+
+`buttons`::: Bit 0 for button 1, and so on, set while the button is down.
+
+`axes`::: Each axis, calibrated, from -32767 to 32767.
+
+`hats`::: Each hat switch's direction, from 0, up, to 7, up and left, clockwise; `DOS64_JOYSTICK_HAT_CENTERED` when it
+is not pressed.
+
+`raw`::: Each axis as the device reports it, which a program calibrating it reads.
+
+The function reads what the kernel keeps: it is quick enough to be called for each frame a game draws.
+--
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_NO_MORE_FILES` past the last device, `DOS64_E_INVALID_DATA` for a `size` too small, and `DOS64_E_BAD_POINTER`.
+
+Example::
++
+[source,c]
+----
+dos64_joystick_state s = {.size = sizeof(s)};
+
+if(dos64_joystick_get_state(0, &s) == 0 && (s.buttons & 1))
+    fire(s.axes[0], s.axes[1]);
+----
+
+See Also::
+`dos64_joystick_get_info`, `dos64_joystick_set_calibration`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_joystick_get_calibration
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64.h>
+int64_t dos64_joystick_get_calibration(unsigned index,
+                        dos64_joystick_calibration *calibration);
+----
+
+Description::
++
+--
+The `dos64_joystick_get_calibration` function gives the calibration joystick `index` uses in the
+`dos64_joystick_calibration` at `calibration`, whose `size` the program sets first: the device's `vendor` and `product`,
+and for each axis a `dos64_joystick_axis_calibration`, in the values the device reports:
+
+`minimum`, `center`, `maximum`::: Where the axis is at its least, at rest and at its most. Calibrated, they become
+-32767, 0 and 32767, and the values between them are spread evenly on each side. A trigger, at rest at its least, has
+its centre there, and goes from 0 to 32767.
+
+`dead_zone`::: How close to 0, out of 32767, a calibrated value is taken as 0, for a stick that does not quite come back
+to its centre; the values beyond it are spread from 0 again.
+
+Until a calibration is set, an axis uses its driver's: the range the device declares, with its centre in the middle,
+or an Xbox controller's sticks and triggers as they are made.
+--
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_NO_MORE_FILES` past the last device, `DOS64_E_INVALID_DATA` for a `size` too small, and `DOS64_E_BAD_POINTER`.
+
+See Also::
+`dos64_joystick_set_calibration`, `dos64_joystick_get_state`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_joystick_set_calibration
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64.h>
+int64_t dos64_joystick_set_calibration(
+            const dos64_joystick_calibration *calibration);
+----
+
+Description::
++
+--
+The `dos64_joystick_set_calibration` function sets the calibration of every joystick whose vendor and product are
+`calibration`'s, as `dos64_joystick_get_calibration` describes it: those plugged in now, and those plugged in later,
+until DOS64 restarts. A device need not be plugged in for its calibration to be set, so that a program can set the
+calibrations it saved at start-up, as `JOYSTICK /LOAD` does.
+
+An axis whose minimum is not below its maximum, or whose centre is not between them, keeps its driver's calibration; a
+calibration with no other axis forgets the one set before for its device.
+--
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_NO_MORE_FILES` when DOS64 keeps `DOS64_JOYSTICK_CALIBRATIONS` (16) calibrations of other devices already,
+`DOS64_E_INVALID_DATA` for a `size` too small, and `DOS64_E_BAD_POINTER`.
+
+See Also::
+`dos64_joystick_get_calibration`, `dos64_joystick_get_info`
 
 Systems::
 DOS64

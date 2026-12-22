@@ -592,6 +592,103 @@ extern "C"
         char    directory[256];  ///< The security directory.
     } dos64_security_info;
 
+    // Group 0x06, from 0x40: joysticks and gamepads (D349). Each device the kernel's drivers know (USB HID joysticks
+    // and gamepads, and Xbox controllers) is numbered from 0 in the order they were plugged in; one unplugged leaves
+    // its number to the next. Each has up to DOS64_JOYSTICK_AXES axes, DOS64_JOYSTICK_HATS hat switches and
+    // DOS64_JOYSTICK_BUTTONS buttons. An axis is given as the device reports it and calibrated: from -32767 at its
+    // least (left, up, or a trigger released) to 32767 at its most, 0 at its centre, as the calibration of its kind of
+    // device, known by its vendor and product, says.
+
+/** (index from 0, dos64_joystick_info *): what device @p index is; DOS64_E_NO_MORE_FILES past the last. */
+#define DOS64_SYS_JOYSTICK_INFO 0x0640
+
+/**
+ * (index from 0, dos64_joystick_state *): the device's axes, hats and buttons as its last report left them;
+ * DOS64_E_NO_MORE_FILES past the last.
+ */
+#define DOS64_SYS_JOYSTICK_STATE 0x0641
+
+/** (index from 0, dos64_joystick_calibration *): the calibration device @p index uses; DOS64_E_NO_MORE_FILES past. */
+#define DOS64_SYS_JOYSTICK_GET_CALIBRATION 0x0642
+
+/**
+ * (const dos64_joystick_calibration *): sets the calibration of every device of its vendor and product, those plugged
+ * in and those plugged in later, until DOS64 restarts. An axis whose minimum is not below its maximum, or whose centre
+ * is outside them, keeps the driver's own; a calibration with no such axis forgets the one set before.
+ * DOS64_E_NO_MORE_FILES when the kernel keeps DOS64_JOYSTICK_CALIBRATIONS of other devices already.
+ */
+#define DOS64_SYS_JOYSTICK_SET_CALIBRATION 0x0643
+
+#define DOS64_JOYSTICK_AXES         8
+#define DOS64_JOYSTICK_HATS         4
+#define DOS64_JOYSTICK_BUTTONS      32
+#define DOS64_JOYSTICK_CALIBRATIONS 16    ///< Kinds of devices the kernel keeps a calibration for.
+#define DOS64_JOYSTICK_HAT_CENTERED 0xFF  ///< A hat switch not pressed, in dos64_joystick_state's hats.
+#define DOS64_JOYSTICK_AXIS_MAX     32767
+
+/// What a device is, in dos64_joystick_info's kind.
+#define DOS64_JOYSTICK_HID     1  ///< A USB HID joystick or gamepad.
+#define DOS64_JOYSTICK_XBOX360 2  ///< An Xbox 360 controller, or one that speaks its protocol, wired.
+#define DOS64_JOYSTICK_XBOXONE 3  ///< An Xbox One or Xbox Series controller (GIP), wired.
+
+/// What an axis is, in dos64_joystick_info's axes.
+#define DOS64_JOYSTICK_AXIS_X             1
+#define DOS64_JOYSTICK_AXIS_Y             2
+#define DOS64_JOYSTICK_AXIS_Z             3
+#define DOS64_JOYSTICK_AXIS_RX            4
+#define DOS64_JOYSTICK_AXIS_RY            5
+#define DOS64_JOYSTICK_AXIS_RZ            6
+#define DOS64_JOYSTICK_AXIS_SLIDER        7
+#define DOS64_JOYSTICK_AXIS_DIAL          8
+#define DOS64_JOYSTICK_AXIS_WHEEL         9
+#define DOS64_JOYSTICK_AXIS_RUDDER        10
+#define DOS64_JOYSTICK_AXIS_THROTTLE      11
+#define DOS64_JOYSTICK_AXIS_ACCELERATOR   12
+#define DOS64_JOYSTICK_AXIS_BRAKE         13
+#define DOS64_JOYSTICK_AXIS_STEERING      14
+#define DOS64_JOYSTICK_AXIS_LEFT_TRIGGER  15
+#define DOS64_JOYSTICK_AXIS_RIGHT_TRIGGER 16
+
+    /** A joystick or a gamepad: DOS64_SYS_JOYSTICK_INFO. */
+    typedef struct
+    {
+        uint32_t size;             ///< Of this structure, set by the caller.
+        uint32_t id;               ///< Each device plugged in has its own, until DOS64 restarts.
+        uint16_t vendor, product;  ///< USB's IDs.
+        uint8_t  kind;             ///< DOS64_JOYSTICK_HID, _XBOX360 or _XBOXONE.
+        uint8_t  axis_count, hat_count, button_count;
+        uint8_t  axes[DOS64_JOYSTICK_AXES];  ///< What each axis is: DOS64_JOYSTICK_AXIS_*.
+        char     name[48];                   ///< Its product's name, as the device gives it, or the driver's.
+    } dos64_joystick_info;
+
+    /** A joystick's axes, hats and buttons: DOS64_SYS_JOYSTICK_STATE. */
+    typedef struct
+    {
+        uint32_t size;     ///< Of this structure, set by the caller.
+        uint32_t id;       ///< As dos64_joystick_info's.
+        uint32_t reports;  ///< Reports the device sent since it was plugged in: changes when something moved.
+        uint32_t buttons;  ///< Bit n for button n + 1, while it is down.
+        int16_t  axes[DOS64_JOYSTICK_AXES];  ///< Calibrated, from -32767 to 32767.
+        uint8_t  hats[DOS64_JOYSTICK_HATS];  ///< 0 up, 1 up and right, ... 7 up and left; DOS64_JOYSTICK_HAT_CENTERED.
+        int32_t  raw[DOS64_JOYSTICK_AXES];   ///< As the device reported them.
+    } dos64_joystick_state;
+
+    /** An axis's calibration, in the values the device reports. */
+    typedef struct
+    {
+        int32_t  minimum, center, maximum;
+        uint16_t dead_zone;  ///< Calibrated values from 0 this close to it are 0, out of DOS64_JOYSTICK_AXIS_MAX.
+        uint16_t reserved;
+    } dos64_joystick_axis_calibration;
+
+    /** A kind of device's calibration: DOS64_SYS_JOYSTICK_GET_CALIBRATION and DOS64_SYS_JOYSTICK_SET_CALIBRATION. */
+    typedef struct
+    {
+        uint32_t                        size;  ///< Of this structure, set by the caller.
+        uint16_t                        vendor, product;
+        dos64_joystick_axis_calibration axes[DOS64_JOYSTICK_AXES];
+    } dos64_joystick_calibration;
+
     // Group 0x07: drives.
 
 #define DOS64_SYS_GET_DRIVE  0x0700  ///< (): the current drive, 0 for A:.
