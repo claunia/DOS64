@@ -1604,7 +1604,7 @@ from the MS-DOS 6.22 reference media; QBasic's code is never used.
 - [x] The rest of the console on DOS64: its clock and beep callbacks proven once `DATE$`, `TIME$`, `SLEEP` and `BEEP`
       run in the interpreter (written in D328), the visible page in the IDE's output screen, and `SLEEP` woken by
       trapped events as well as keys
-- [ ] The IDE's output screen writes "Press any key to continue" on the visible page, as QBasic 1.1 does: after
+- [x] The IDE's output screen writes "Press any key to continue" on the visible page, as QBasic 1.1 does: after
       `SCREEN 0, , 1, 0` or `SCREEN 7, , 1, 0` it goes to the active page today and does not show
 - [x] The music plays while a program waits: `SOUND 440, 18.2` followed by `SLEEP 2` sounds for a second on QBasic
       1.1 and not at all on DOS64, as the interpreter advances the music only at statements and in trapping waits

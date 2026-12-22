@@ -38,6 +38,7 @@
 #include <dos64.h>
 
 #include "check/check.h"
+#include "edit/output.h"
 #include "ide/ide.h"
 
 static void show_statement(ide *e, uint32_t stmt, bool error, int err);
@@ -121,27 +122,17 @@ static void show_ide(ide *e)
     e->screen.dirty_bottom = (int)e->screen.rows - 1;
 }
 
-/** "Press any key to continue" on the last row, as QBasic's output screen says when a program ends. */
+/** "Press any key to continue" on the visible page's last row until a key, as QBasic's output screen says it. */
 static void press_any_key(ide *e, rbs_console *c)
 {
-    static const char prompt[]  = "Press any key to continue";
-    int               page      = c->active_page;
-    int               saved_row = c->cursor_row[page], saved_col = c->cursor_col[page];
-    uint8_t           row[2 * 80];
-    uint8_t          *cells = c->vram + (size_t)page * c->page_size + (size_t)(c->rows - 1) * c->cols * 2;
+    rbe_prompt p;
 
-    if(c->mode == 0) memcpy(row, cells, (size_t)c->cols * 2);
-
-    c->cursor_row[page] = c->rows;
-    c->cursor_col[page] = 1;
-    rbs_write(c, (const uint8_t *)prompt, sizeof(prompt) - 1);
+    rbe_prompt_show(c, "Press any key to continue", &p);
+    rbd_show(&e->host);
     rbd_wait_key(&e->host);
 
     // The prompt is not part of the output screen F4 shows.
-    if(c->mode == 0) memcpy(cells, row, (size_t)c->cols * 2);
-
-    c->cursor_row[page] = saved_row;
-    c->cursor_col[page] = saved_col;
+    rbe_prompt_hide(c, &p);
 }
 
 /** Keeps the console's text page as the output screen F4 shows and the next program starts with. */
