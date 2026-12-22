@@ -46,6 +46,7 @@ bool rbd_init(rbd_host *h)
     memset(h, 0, sizeof(*h));
     h->shown_mode    = -1;
     h->mouse_buttons = -1;
+    h->poll_every    = 64;
     h->saved         = malloc(sizeof(dos64_video_state));
 
     if(!h->saved) return false;

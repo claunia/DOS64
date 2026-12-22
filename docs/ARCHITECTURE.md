@@ -7642,3 +7642,11 @@ zero, rounding to SINGLE, and no negative zero), which the suite and tests of th
 unchanged, so the compiler is not concerned. A procedure without strings, records or arrays keeps its cells from one
 return for its next call, frames are kept for the next calls, and the files are looked at for `FIELD` only once a
 `FIELD` ran. The hook is still called at each mark when the host sets one; the events' check is a test of flags.
+
+On DOS64 that alone changed little: profiled in LEMU, the guest was idle three quarters of the time, and a build whose
+statements never looked at the clock ran five times faster. `rbd_poll()` called `dos64_ticks()` every 64 statements
+and showed the text page 60 times a second whether it changed or not, and DOS64 draws the cells anew when told to.
+The clock is now looked at about once a millisecond (the statements between two looks double while it has not moved
+and halve when it moved more than two), and a text page and cursor that did not change since they were last shown are
+not shown again; a graphics page is still shown 60 times a second. A loop that prints a counter at each turn still
+shows it moving while it runs.

@@ -67,10 +67,12 @@ static void name_dac_entries(rbd_host *h)
 
 /**
  * Gives the DAC's first entries the colours of the screen's attributes that changed since they were last given: the
- * model of the PC's (rbhw_rgb), which follow what OUT wrote to its VGA, once the display has it.
+ * model of the PC's (rbhw_rgb), which follow what OUT wrote to its VGA, once the display has it. False when none did.
  */
-static void give_colours(rbd_host *h, const rbg_screen *g, int attributes, bool blink)
+static bool give_colours(rbd_host *h, const rbg_screen *g, int attributes, bool blink)
 {
+    bool given = false;
+
     for(int i = 0; i < attributes; i++)
     {
         uint32_t rgb = h->hw ? rbhw_rgb(h->hw, i, blink) : rbg_rgb(g, i, blink);
@@ -81,7 +83,18 @@ static void give_colours(rbd_host *h, const rbg_screen *g, int attributes, bool 
 
         dos64_video_set_dac((unsigned)i, 1, &colour);
         h->rgb[i] = rgb;
+        given     = true;
     }
+
+    return given;
+}
+
+/** The rows of DOS64's text mode that show the console's: 40 columns have 25 of them, whatever the console has. */
+static int text_rows(const rbs_console *c)
+{
+    dos64_video_mode mode;
+
+    return c->mode == 0 && dos64_video_get_mode(&mode) >= 0 && (int)mode.rows < c->rows ? (int)mode.rows : c->rows;
 }
 
 /** Sets DOS64's mode for what the console shows, and maps its screen. */
@@ -117,8 +130,11 @@ static bool set_mode(rbd_host *h, const rbs_console *c)
 
     if(dos64_video_map_screen(&map) < 0) return false;
 
-    h->map        = map.address;
-    h->pitch      = map.pitch;
+    h->map   = map.address;
+    h->pitch = map.pitch;
+    memset(h->shown_cells, 0xFF, sizeof(h->shown_cells));
+    memset(h->shown_cursor, 0xFF, sizeof(h->shown_cursor));
+    h->text_rows  = text_rows(c);
     h->shown_mode = c->mode;
     h->shown_cols = c->cols;
     h->shown_rows = c->rows;
@@ -145,17 +161,25 @@ static void cursor_shape(const rbs_console *c, unsigned *first, unsigned *last)
     *last  = (unsigned)(stop > 15 ? 15 : stop);
 }
 
-static void show_text(rbd_host *h, const rbs_console *c)
+/** Shows the text page; false when neither it, its colours nor the cursor changed since it was last shown. */
+static bool show_text(rbd_host *h, const rbs_console *c)
 {
-    const uint8_t   *cells = rbs_visible_cells(c);
-    int              rows  = c->rows;
-    dos64_video_mode mode;
+    const uint8_t *cells   = rbs_visible_cells(c);
+    int            rows    = c->rows < h->text_rows ? c->rows : h->text_rows;
+    size_t         bytes   = (size_t)rows * (size_t)c->cols * 2;
+    bool           changed = false;
 
-    if(dos64_video_get_mode(&mode) >= 0 && mode.rows < rows) rows = mode.rows;
+    // SCREEN 0's 16 attributes take PALETTE's colours, and the model's blinking.
+    changed = give_colours(h, c->gfx, 16, false);
 
-    // The cells are as DOS64's text screen keeps them: character, then attribute.
-    for(int r = 0; r < rows; r++)
-        memcpy((uint8_t *)h->map + (size_t)r * h->pitch, cells + (size_t)r * c->cols * 2, (size_t)c->cols * 2);
+    int blink = h->hw && !rbhw_blink(h->hw) ? 0 : 1;
+
+    if(blink != h->shown_blink)
+    {
+        dos64_video_blink(blink);
+        h->shown_blink = blink;
+        changed        = true;
+    }
 
     int      row, col;
     bool     visible;
@@ -165,20 +189,27 @@ static void show_text(rbd_host *h, const rbs_console *c)
 
     if(col > c->cols) col = c->cols;
 
-    // SCREEN 0's 16 attributes take PALETTE's colours, and the model's blinking.
-    give_colours(h, c->gfx, 16, false);
+    cursor_shape(c, &first, &last);
 
-    int blink = h->hw && !rbhw_blink(h->hw) ? 0 : 1;
+    int cursor[5] = {row, col, visible, (int)first, (int)last};
 
-    if(blink != h->shown_blink)
+    if(memcmp(cursor, h->shown_cursor, sizeof cursor) != 0)
     {
-        dos64_video_blink(blink);
-        h->shown_blink = blink;
+        dos64_video_set_cursor((unsigned)(row - 1), (unsigned)(col - 1), 0);
+        dos64_video_cursor_shape(first, last, !visible);
+        memcpy(h->shown_cursor, cursor, sizeof cursor);
+        changed = true;
     }
 
-    cursor_shape(c, &first, &last);
-    dos64_video_set_cursor((unsigned)(row - 1), (unsigned)(col - 1), 0);
-    dos64_video_cursor_shape(first, last, !visible);
+    if(bytes <= sizeof(h->shown_cells) && memcmp(cells, h->shown_cells, bytes) == 0) return changed;
+
+    // The cells are as DOS64's text screen keeps them: character, then attribute.
+    for(int r = 0; r < rows; r++)
+        memcpy((uint8_t *)h->map + (size_t)r * h->pitch, cells + (size_t)r * c->cols * 2, (size_t)c->cols * 2);
+
+    if(bytes <= sizeof(h->shown_cells)) memcpy(h->shown_cells, cells, bytes);
+
+    return true;
 }
 
 static void show_graphics(rbd_host *h, const rbs_console *c)
@@ -209,7 +240,10 @@ void rbd_show(rbd_host *h)
         return;
 
     if(c->mode == 0)
-        show_text(h, c);
+    {
+        // A text page that did not change is not shown again: DOS64 draws every cell anew when told to
+        if(!show_text(h, c)) return;
+    }
     else
         show_graphics(h, c);
 
@@ -223,8 +257,23 @@ void rbd_refresh(rbd_host *h)
 
 void rbd_poll(rbd_host *h)
 {
-    // A tick is a syscall: looked at once every 64 statements, which also lets DOS64 notice Ctrl+Break.
-    if(++h->polls % 64 == 0) rbd_refresh(h);
+    // The clock is a system call, which costs as much as many statements: it is looked at about once a millisecond,
+    // the statements between two looks doubled while the clock has not moved and halved when it moved more. Each
+    // look also lets DOS64 notice Ctrl+Break.
+    if(++h->polls < h->poll_every) return;
+
+    h->polls     = 0;
+    int64_t now  = dos64_ticks();
+    int64_t gone = now - h->last_poll;
+
+    if(gone == 0 && h->poll_every < 65536)
+        h->poll_every *= 2;
+    else if(gone > 2 && h->poll_every > 16)
+        h->poll_every /= 2;
+
+    h->last_poll = now;
+
+    if(now - h->last_show >= SHOW_MS) rbd_show(h);
 }
 
 void rbd_attach(rbd_host *h, rbs_console *c)
@@ -262,8 +311,11 @@ void rbd_attach(rbd_host *h, rbs_console *c)
 
     if(dos64_video_map_screen(&map) < 0) return;
 
-    h->map        = map.address;
-    h->pitch      = map.pitch;
+    h->map   = map.address;
+    h->pitch = map.pitch;
+    memset(h->shown_cells, 0xFF, sizeof(h->shown_cells));
+    memset(h->shown_cursor, 0xFF, sizeof(h->shown_cursor));
+    h->text_rows  = text_rows(c);
     h->shown_mode = 0;
     h->shown_cols = c->cols;
     h->shown_rows = c->rows;

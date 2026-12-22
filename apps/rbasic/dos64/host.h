@@ -59,9 +59,14 @@ extern "C"
         int          shown_cols, shown_rows;
         void        *map;  ///< The mapped screen.
         uint32_t     pitch;
-        uint32_t     rgb[256];   ///< The colours given to the DAC.
-        int64_t      last_show;  ///< dos64_ticks() at the last showing.
-        unsigned     polls;
+        uint32_t     rgb[256];    ///< The colours given to the DAC.
+        int64_t      last_show;   ///< dos64_ticks() at the last showing.
+        unsigned     polls;       ///< Statements since the clock was last looked at.
+        unsigned     poll_every;  ///< How many statements go between two looks at the clock: about a millisecond.
+        int64_t      last_poll;   ///< dos64_ticks() at the last look.
+        uint8_t      shown_cells[80 * 50 * 2];  ///< The text page as last shown, to show it again only when it changed.
+        int          shown_cursor[5];           ///< The cursor as last shown: row, column, visible, first, last line.
+        int          text_rows;                 ///< The rows of DOS64's text mode the console's page shows in.
         /* The music clock. */
         int64_t      music_start;  ///< dos64_microseconds() when the clock started.
         uint64_t     music_ticks;  ///< Its ticks given to the runtime so far.
