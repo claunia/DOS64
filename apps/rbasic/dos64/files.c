@@ -311,8 +311,11 @@ static void dir_find_close(void *ctx, void *search)
 
 /* ---- SHELL ------------------------------------------------------------------------------------------------------ */
 
-/** After SHELL, the console's text page takes what the command left on the screen, as QBasic's was that screen. */
-static void take_screen(rbd_host *h)
+/**
+ * After SHELL and CONS:, the console's text page takes what DOS64 wrote on the screen, as QBasic's was that screen;
+ * after SHELL its cursor too.
+ */
+static void take_screen(rbd_host *h, bool cursor)
 {
     rbs_console     *c = h->console;
     dos64_video_mode mode;
@@ -336,7 +339,7 @@ static void take_screen(rbd_host *h)
 
     unsigned row, col;
 
-    if(dos64_video_get_cursor(0, &row, &col, NULL) >= 0)
+    if(cursor && dos64_video_get_cursor(0, &row, &col, NULL) >= 0)
     {
         c->cursor_row[c->visual_page] = (int)row + 1;
         c->cursor_col[c->visual_page] = (int)col + 1;
@@ -363,7 +366,7 @@ static int shell(void *ctx, const char *command, const char *environment)
     int64_t r = dos64_exec(comspec && comspec[0] ? comspec : "C:\\COMMAND.COM", line, environment, 0);
 
     free(line);
-    take_screen(h);
+    take_screen(h, true);
     h->map = NULL;
     rbd_show(h);
 
@@ -391,10 +394,19 @@ static int screen_width(void *ctx)
 
 static int console_write(void *ctx, const uint8_t *data, size_t len)
 {
-    // Standard output is the console's screen unless it was redirected: then it goes where it was sent.
-    if(dos64_is_console(DOS64_STDOUT)) return screen_write(ctx, data, len);
+    rbd_host *h       = ctx;
+    bool      console = dos64_is_console(DOS64_STDOUT);
+
+    // In a graphics mode the text goes on the console's page, as PRINT puts it.
+    if(console && (!h->console || h->console->mode != 0)) return screen_write(ctx, data, len);
+
+    // Standard output, at the console's cursor when it is the screen: as on QBasic, the text shows and stays on the
+    // page, and the program's own cursor does not move.
+    if(console) rbd_show(h);
 
     int64_t r = dos64_write(DOS64_STDOUT, data, len);
+
+    if(console) take_screen(h, false);
 
     return r < 0 ? error(r) : RB_OK;
 }
