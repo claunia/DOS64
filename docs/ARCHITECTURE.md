@@ -8826,3 +8826,11 @@ small. Native programs never lost type-ahead, so D097's rule is kept and complet
   as it stood before its oldest event, following the events as they are taken, so the keys left are typed from the
   state they were typed in, and the state they leave is the one the keys made. The modifiers are no longer cleared
   when the mode changes: every mode follows them, so a key held across the change stays held.
+- **VDM:** DOSBox's keyboard holds eight scan codes and drops them all when it overflows, and what it holds is lost
+  when the program ends. So the VDM takes a key from DOS64's queue only when DOSBox can pass it to the guest at once
+  (DOSBox patch 0033), and holds them in DOS64's queue, which holds 128 events, while the BIOS's buffer has no room for
+  them: until the BIOS has set it up, behind the keys typed before the program started (D097), and while it is full.
+  A program that took INT 9 reads the keys itself, and keys typed with Ctrl or Alt held need no room, Ctrl+Break and
+  hot keys, so those go to the guest anyway. A modifier held when the VDM takes the keyboard is pressed in DOSBox
+  first. When the program ends, the BIOS's keys go back first, then those DOS64 kept, so the next reader gets every
+  key, in the order typed; the most DOSBox can lose is the one key its controller holds as DOSBox ends.

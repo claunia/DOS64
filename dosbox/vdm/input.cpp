@@ -22,8 +22,11 @@
  *
  * The VDM puts DOS64's keyboard in raw mode (D089), so keys reach the emulated keyboard controller as presses and
  * releases, which DOSBox turns into scan codes, BIOS key words and its own key repeat; the console's repeated presses
- * are dropped for that. The mouse's movements, in mickeys, and its buttons and wheel are read from DOS64's mouse
- * and given to DOSBox's mouse interfaces: its INT 33h driver, the PS/2 port and the serial mice.
+ * are dropped for that. A key is taken from DOS64's queue only when the emulated keyboard can pass it to the guest at
+ * once (DOSBox patch 0033): the rest wait in DOS64's queue, which holds more than DOSBox's buffer of eight scan codes,
+ * and those the program never took become key words for the next program when raw mode ends (D363). The mouse's
+ * movements, in mickeys, and its buttons and wheel are read from DOS64's mouse and given to DOSBox's mouse interfaces:
+ * its INT 33h driver, the PS/2 port and the serial mice.
  */
 
 #include "input.h"
@@ -97,7 +100,9 @@ constexpr auto keys = make_keys();
 std::array<bool, 256> down;  ///< The keys DOSBox was told are down, so repeats are dropped.
 bool                  started, have_mouse;
 bool                  typeahead;  ///< Keys typed before the VDM took the keyboard may still be waiting.
-uint32_t              buttons;    ///< The mouse buttons DOSBox was told are down.
+uint16_t              held[4];    ///< Modifiers held when the VDM took the keyboard, for DOSBox to press first.
+unsigned              held_count;
+uint32_t              buttons;  ///< The mouse buttons DOSBox was told are down.
 
 constexpr MouseButtonId button_ids[] = {MouseButtonId::Left, MouseButtonId::Right, MouseButtonId::Middle};
 
@@ -135,6 +140,27 @@ void move_typeahead()
     }
 }
 
+/**
+ * Whether the keys typed now wait in DOS64's queue rather than go to the guest, where the BIOS would drop them: until
+ * the BIOS has set its buffer up, behind the keys typed before the program started, and while the buffer is full. A
+ * program that took the keyboard interrupt reads the keys itself, so they go to it; so do keys typed with Ctrl or Alt
+ * held, for Ctrl+Break and the program's hot keys, which need no room in the buffer (D363).
+ */
+bool hold_keys()
+{
+    const uint16_t start = mem_readw(BIOS_KEYBOARD_BUFFER_START), end = mem_readw(BIOS_KEYBOARD_BUFFER_END);
+
+    if(!start || end <= start) return true;
+
+    if(RealGetVec(0x09) != BIOS_DEFAULT_IRQ1_LOCATION) return false;
+
+    if(!typeahead && bios_buffer_room()) return false;
+
+    const int64_t shifts = dos64_keyboard_state(-1);
+
+    return shifts < 0 || !(shifts & (DOS64_KEY_CTRL | DOS64_KEY_ALT));
+}
+
 /** Gives the keys left in the BIOS's buffer back to DOS64's, for the shell, as they would stay for COMMAND.COM. */
 void return_typeahead()
 {
@@ -152,22 +178,31 @@ void return_typeahead()
     mem_writew(BIOS_KEYBOARD_BUFFER_HEAD, tail);
 }
 
+/**
+ * Gives DOSBox the keys typed since, one at a time as the guest takes them: its buffer holds eight scan codes and
+ * drops them all when it overflows, and a key left in it is lost when the program ends, while one left in DOS64's
+ * queue is typed for the next program (D363).
+ */
 void poll_keyboard()
 {
-    uint16_t events[32];
-    int64_t  count;
+    // Each key the guest takes leaves the controller ready for the next one; repeats and unknown keys take no turn.
+    for(unsigned turns = 0; turns < 256 && KEYBOARD_IsReadyForKey(); turns++)
+    {
+        uint16_t event;
 
-    while((count = dos64_keyboard_events(events, 32)) > 0)
-        for(int64_t i = 0; i < count; i++)
-        {
-            uint8_t code    = static_cast<uint8_t>(events[i]);
-            bool    pressed = !(events[i] & DOS64_KEYBOARD_RELEASED);
+        if(held_count)
+            event = held[--held_count];
+        else if(dos64_keyboard_events(&event, 1) <= 0)
+            return;
 
-            if(keys[code] == KBD_NONE || down[code] == pressed) continue;
+        uint8_t code    = static_cast<uint8_t>(event);
+        bool    pressed = !(event & DOS64_KEYBOARD_RELEASED);
 
-            down[code] = pressed;
-            KEYBOARD_AddKey(keys[code], pressed);
-        }
+        if(keys[code] == KBD_NONE || down[code] == pressed) continue;
+
+        down[code] = pressed;
+        KEYBOARD_AddKey(keys[code], pressed);
+    }
 }
 
 void poll_mouse()
@@ -243,6 +278,19 @@ void VDM_InputStart()
 {
     dos64_keyboard_raw(1);
 
+    // A modifier held as the keyboard changed mode is down for the keys after it, as Shift for the rest of a capital.
+    const int64_t shifts = dos64_keyboard_state(-1);
+
+    held_count = 0;
+
+    if(shifts > 0)
+    {
+        if(shifts & DOS64_KEY_LEFT_SHIFT) held[held_count++] = 0x2A;
+        if(shifts & DOS64_KEY_RIGHT_SHIFT) held[held_count++] = 0x36;
+        if(shifts & DOS64_KEY_CTRL) held[held_count++] = 0x1D;
+        if(shifts & DOS64_KEY_ALT) held[held_count++] = 0x38;
+    }
+
     // Resetting hides the console's pointer, which DOSBox's own mouse driver replaces.
     have_mouse = dos64_mouse_reset() > 0;
     started    = true;
@@ -258,7 +306,7 @@ void VDM_InputPoll()
 
     if(typeahead) move_typeahead();
 
-    poll_keyboard();
+    if(!hold_keys()) poll_keyboard();
 
     if(have_mouse) poll_mouse();
 }
@@ -268,10 +316,13 @@ void VDM_ModulesEnding()
     if(!started) return;
 
     started = false;
+
+    // Ending raw mode types the key events DOSBox was not given into DOS64's buffer, after any typed ahead that the
+    // BIOS's buffer had no room for (D363).
     dos64_keyboard_raw(0);
 
-    // The keys the program did not read go first, then any still in DOS64's buffer: typed ahead beyond what the
-    // BIOS's buffer took, or since raw mode ended.
+    // The keys the program did not read go first, then those still in DOS64's buffer: typed ahead beyond what the
+    // BIOS's buffer took, typed while the program ran but not given to it, or since raw mode ended.
     uint16_t later[64];
     size_t   count = 0;
 

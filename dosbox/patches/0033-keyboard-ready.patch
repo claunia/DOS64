@@ -1,0 +1,43 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the GNU General Public License, version 3 or later; see <https://www.gnu.org/licenses/>.
+
+Whether a key added now goes straight to the guest (KEYBOARD_IsReadyForKey): the keyboard scans, nothing waits in its
+buffer of eight scan codes, which drops every key when it overflows, and the controller has taken the last one. The
+VDM gives DOSBox a key only then, leaving the rest in DOS64's queue of raw key events, so that keys typed faster than
+the guest reads them are not lost, and those it never read are typed for the next program when it ends (D363, the
+VDM's input.cpp).
+
+--- a/src/hardware/input/keyboard.cpp
++++ b/src/hardware/input/keyboard.cpp
+@@ -684,6 +684,14 @@
+ 	buffer_add(scan_code);
+ }
+ 
++#if defined(__DOS64__)
++bool KEYBOARD_IsReadyForKey()
++{
++	return is_scanning && !buffer_num_used && !buffer_overflowed &&
++	       I8042_IsReadyForKbdFrame();
++}
++#endif
++
+ uint8_t KEYBOARD_GetLedState()
+ {
+ 	// We support only 3 leds
+--- a/src/hardware/input/keyboard.h
++++ b/src/hardware/input/keyboard.h
+@@ -210,6 +210,12 @@
+ // Simulate key press or release
+ void KEYBOARD_AddKey(const KBD_KEYS key_type, const bool is_pressed);
+ 
++#if defined(__DOS64__)
++// True when a key added now goes straight to the guest: the keyboard scans,
++// nothing waits in its buffer and the controller has taken the last one.
++bool KEYBOARD_IsReadyForKey();
++#endif
++
+ // bit 0: scroll_lock, bit 1: num_lock, bit 2: caps_lock
+ // TODO: BIOS does not update LEDs as of yet
+ uint8_t KEYBOARD_GetLedState();
