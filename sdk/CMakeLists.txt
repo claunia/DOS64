@@ -151,10 +151,12 @@ endif()
 find_program(DOS64_CCACHE ccache)
 
 # ccache, where there is one, speeds up the builds the SDK makes again: its runtimes', its programs' and LLVM's for
-# DOS64. LLVM's build takes it through LLVM_CCACHE_BUILD, which lets ccache cache what is compiled with precompiled
-# headers; the others through the compiler launcher.
+# DOS64. LLVM's build takes it through LLVM_CCACHE_BUILD, the others through the compiler launcher. LLVM's precompiled
+# headers are left out then: its ccache settings (pch_defines) let a precompiled header made in one build folder be
+# given back to another, where it names the first one's files and the compiler refuses it, as CI's cache did when its
+# builds moved from uefi-debug to uefi-release.
 if(DOS64_CCACHE)
-    set(host_llvm_ccache -DLLVM_CCACHE_BUILD=ON)
+    set(host_llvm_ccache -DLLVM_CCACHE_BUILD=ON -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON)
     set(sdk_ccache "-DCMAKE_C_COMPILER_LAUNCHER=${DOS64_CCACHE}" "-DCMAKE_CXX_COMPILER_LAUNCHER=${DOS64_CCACHE}")
 else()
     set(host_llvm_ccache "")
