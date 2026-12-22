@@ -1,0 +1,251 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// RBASIC's manual: the graphics screens, coordinates, drawing, DRAW's language, GET and PUT, colours and palettes,
+// and pages.
+
+[[graphics]]
+== Graphics
+
+`SCREEN` changes the program's screen to one of QBasic's graphics modes, which a VGA had, and `SCREEN 0` back to text.
+RBASIC draws each mode as QBasic drew it on a VGA, pixel for pixel, and DOS64 shows it in a graphics mode of the same
+size, so that a program's pictures look as they did. Text is written in the graphics modes too, with `PRINT` and
+`LOCATE`, in the code page's characters.
+
+=== The Screens
+
+[cols="1,2,2,2,1"]
+|===
+|Mode |Pixels |Colours |Text |Pages
+
+|0
+|Text only
+|16 colours, 8 backgrounds
+|40 or 80 by 25, 43 or 50
+|8 or 4
+
+|1
+|320 by 200
+|4 of 16
+|40 by 25
+|1
+
+|2
+|640 by 200
+|2
+|80 by 25
+|1
+
+|7
+|320 by 200
+|16 of 16
+|40 by 25
+|8
+
+|8
+|640 by 200
+|16 of 16
+|80 by 25
+|4
+
+|9
+|640 by 350
+|16 of 64
+|80 by 25 or 43
+|2
+
+|10
+|640 by 350
+|4 of 9, some blinking, for a monochrome screen
+|80 by 25 or 43
+|2
+
+|11
+|640 by 480
+|2 of 262,144
+|80 by 30 or 60
+|1
+
+|12
+|640 by 480
+|16 of 262,144
+|80 by 30 or 60
+|1
+
+|13
+|320 by 200
+|256 of 262,144
+|40 by 25
+|1
+|===
+
+Changing the mode clears the screen and sets the colours, the view, the window and `DRAW`'s state back as they start;
+`SCREEN` with the mode it already has changes only the pages. `WIDTH` changes the rows of text in a mode that has
+two sizes of them.
+
+=== Coordinates
+
+A pixel's coordinates are its column and its row, from 0, 0 at the top left: in `SCREEN 12` the bottom right is 639,
+479. A point may be given relative to the last point drawn, the graphics cursor, with `STEP`: `PSET STEP(10, 0)` is 10
+pixels right of it.
+
+`VIEW` makes a rectangle of the screen the viewport, where drawing goes and is cut off at its edges, its coordinates
+counted from its corner; `VIEW SCREEN` keeps the screen's coordinates. `WINDOW` gives the viewport coordinates of the
+program's own, as a graph's, from one corner to the other, the y axis going up; `WINDOW SCREEN` keeps y going down.
+`PMAP` turns coordinates of the window into the screen's, and back.
+
+[source,basic]
+----
+SCREEN 12
+VIEW (100, 50)-(539, 429), , 15        ' a viewport with a white frame
+WINDOW (-1, -1)-(1, 1)                  ' -1 to 1 on both axes
+FOR x = -1 TO 1 STEP .01
+    PSET (x, SIN(x * 3.14159))
+NEXT
+----
+
+=== Drawing
+
+[cols="1,4"]
+|===
+|Statement |What it draws
+
+|`PSET (x, y), c`
+|A pixel; `PRESET` draws it in the background's colour when no colour is given.
+
+|`LINE (x1, y1)-(x2, y2), c`
+|A line; with `B` a box, with `BF` a filled box, and with a style, a dotted or dashed one.
+
+|`CIRCLE (x, y), r, c`
+|A circle; with a start and an end angle in radians, an arc, a pie's slice when an angle is negative; with an aspect,
+an ellipse.
+
+|`PAINT (x, y), c, border`
+|Fills the area around the point up to the border's colour; with a string instead of a colour, a pattern of tiles.
+
+|`DRAW cmd$`
+|Draws the moves of a string, in DRAW's language.
+|===
+
+`POINT(x, y)` gives a pixel's colour; `POINT(0)` to `POINT(3)` the graphics cursor's coordinates.
+
+[source,basic]
+----
+SCREEN 12
+LINE (0, 400)-(639, 479), 2, BF           ' grass
+CIRCLE (520, 80), 40, 14                  ' the sun
+PAINT (520, 80), 14
+LINE (200, 250)-(400, 400), 6, BF         ' a house
+LINE (200, 250)-(300, 170), 4
+LINE -(400, 250), 4
+LINE -(200, 250), 4
+PAINT (300, 220), 4
+LINE (280, 330)-(320, 400), 0, BF         ' its door
+DRAW "BM100,300 C15 U40 E20 F20 D40 L40"  ' a tent
+SLEEP                                     ' until a key is pressed
+----
+
+produces the following:
+
+.A drawing in SCREEN 12, as RBASIC shows it on DOS64
+image::rbasic-graphics-scene.png[]
+
+=== DRAW's Language
+
+`DRAW` takes a string of commands, each a letter and, for most, a number. Spaces and semicolons between them are
+ignored.
+
+[cols="1,4"]
+|===
+|Command |What it does
+
+|`U n`, `D n`, `L n`, `R n`
+|Draws n units up, down, left or right; 1 when n is left out.
+
+|`E n`, `F n`, `G n`, `H n`
+|Draws n units diagonally: up and right, down and right, down and left, up and left.
+
+|`M x, y`
+|Draws to the point x, y; with a sign before x, by that much from where it is.
+
+|`B`
+|Before a move: moves without drawing.
+
+|`N`
+|Before a move: draws it and comes back.
+
+|`A n`
+|Turns the moves by n quarter turns, 0 to 3.
+
+|`TA n`
+|Turns the moves by n degrees, -360 to 360.
+
+|`C n`
+|Draws in colour n.
+
+|`S n`
+|Sets the unit: n quarters of a pixel, 4 by default.
+
+|`P fill, border`
+|Paints from where it is, as `PAINT` does.
+
+|`X string`
+|Runs the commands of a string variable, written `"X" + VARPTR$(s$)`.
+|===
+
+A number may also be a variable's value, written `"=" + VARPTR$(n)`, as in `"U=" + VARPTR$(size)`.
+
+=== Saving and Moving Pictures
+
+`GET` copies a rectangle of the screen into an array, and `PUT` draws it back anywhere, as it was or combined with
+what is there: `PSET` as it is, `PRESET` inverted, `AND`, `OR`, or `XOR`, the default, which a second `PUT` at the same
+place undoes, so that a shape moves over a background without spoiling it:
+
+[source,basic]
+----
+SCREEN 13
+DIM ball(230) AS INTEGER
+CIRCLE (10, 10), 8, 14: PAINT (10, 10), 14
+GET (0, 0)-(20, 20), ball
+CLS
+FOR x = 0 TO 290 STEP 2
+    PUT (x, 90), ball           ' draw it
+    t! = TIMER: DO: LOOP WHILE TIMER = t!
+    PUT (x, 90), ball           ' and take it away
+NEXT
+----
+
+The array holds the rectangle's width and height, then its pixels, laid out as QBasic laid them out in each mode, so
+that a program's pictures saved with `BSAVE` load in either.
+
+=== Colours and Palettes
+
+A pixel holds an attribute, a number from 0 to the mode's colours less one; the palette tells which colour each
+attribute shows. `COLOR` sets the attributes drawing and text use, and `PALETTE attribute, colour` changes the
+palette: the colour is one of the EGA's 64 in `SCREEN 9`, and in modes 11 to 13 a number made of the red, green and
+blue levels of the VGA, each 0 to 63, as `65536 * blue + 256 * green + red`. `PALETTE USING` sets them all from an
+array, and `PALETTE` alone sets them back.
+
+Changing the palette changes the colour of every pixel of that attribute at once, already drawn or not, which
+programs use to animate a picture without drawing it again.
+
+=== Pages
+
+The modes with more than one page let a program draw on one, the active page, while another, the visual page, is
+shown: `SCREEN 7, , 1, 0` draws on page 1 and shows page 0. Drawing the next frame of an animation on the hidden page,
+then showing it, keeps it from flickering. `PCOPY` copies a page onto another.

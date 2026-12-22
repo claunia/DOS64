@@ -66,4 +66,6 @@ include::language.adoc[]
 
 include::screen.adoc[]
 
+include::graphics.adoc[]
+
 include::reference.adoc[]
