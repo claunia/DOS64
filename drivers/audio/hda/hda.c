@@ -391,6 +391,32 @@ static bool quiet(const char *arguments)
 }
 
 /**
+ * Has the controller snoop the processor's caches when it reads and writes memory, for the buffers, which are cached,
+ * as Linux's driver, read as a reference, does: AMD's and ATI's southbridges by bit 1 of register 42h, NVIDIA's by the
+ * coherence bits of registers 4Ch, 4Dh and 4Eh. The firmware may leave it off, and the controller then reads what the
+ * caches have not written back yet. The controllers of graphics cards' HDMI, AMD's included, snoop as they are.
+ */
+static void enable_snoop(uint32_t index, const dos64_pci_info *pci)
+{
+    if(pci->vendor_id == 0x1022 || (pci->vendor_id == 0x1002 && (pci->device_id == 0x437B || pci->device_id == 0x4383)))
+    {
+        uint32_t before = dos64k_pci_read(index, 0x42, 1);
+
+        dos64k_pci_write(index, 0x42, 1, (before & ~0x07u) | 0x02);
+        dos64k_log("hda: snooping on, register 42h %02X, was %02X", dos64k_pci_read(index, 0x42, 1), before);
+    }
+    else if(pci->vendor_id == 0x10DE)
+    {
+        uint32_t before = dos64k_pci_read(index, 0x4E, 1);
+
+        dos64k_pci_write(index, 0x4E, 1, before | 0x0F);
+        dos64k_pci_write(index, 0x4D, 1, dos64k_pci_read(index, 0x4D, 1) | 0x01);
+        dos64k_pci_write(index, 0x4C, 1, dos64k_pci_read(index, 0x4C, 1) | 0x01);
+        dos64k_log("hda: snooping on, register 4Eh %02X, was %02X", dos64k_pci_read(index, 0x4E, 1), before);
+    }
+}
+
+/**
  * Starts the controller PCI function @p index describes as @p c and registers its device: 0, or a negated DOS64_E_*
  * code, said on the screen unless @p silent.
  */
@@ -409,6 +435,7 @@ static int add_card(hda *c, uint32_t index, const dos64_pci_info *pci, bool sile
     else
     {
         dos64k_pci_enable(index);
+        enable_snoop(index, pci);
 
         if(!reset_controller(c))
             problem = "does not come out of reset";
