@@ -40,6 +40,9 @@
 #include "text.h"
 
 #include <dos64.h>
+#include <SDL.h>
+
+#include <thread>
 
 // The log: DOS64's kernel log, which KLOG$ reads, never the screen, which is the DOS program's (DOS64's patch 0009).
 
@@ -92,12 +95,20 @@ PresentationMode GFX_GetPresentationMode() { return PresentationMode::DosRate; }
 
 void GFX_MaybePresentFrame() {}
 
-// Returns false only when the emulation is to end.
+/**
+ * Returns false only when the emulation is to end. DOSBox polls once each emulated millisecond, and while a sound card
+ * plays the emulation yields here to the mixer's thread and the sound's (D171, D364): they are cooperative fibers
+ * (D084), which otherwise run only while the emulation sleeps, ahead of real time, and a machine too slow to keep up
+ * never sleeps. Without a sound card nothing is heard, and the mixer keeps to those sleeps.
+ */
 bool GFX_PollAndHandleEvents()
 {
     VDM_InputPoll();
     VDM_JoystickPoll();
     VDM_TextSync(false);
+
+    if(SDL_GetCurrentAudioDriver()) std::this_thread::yield();
+
     return true;
 }
 

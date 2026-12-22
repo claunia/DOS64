@@ -8988,3 +8988,19 @@ small. Native programs never lost type-ahead, so D097's rule is kept and complet
   hot keys, so those go to the guest anyway. A modifier held when the VDM takes the keyboard is pressed in DOSBox
   first. When the program ends, the BIOS's keys go back first, then those DOS64 kept, so the next reader gets every
   key, in the order typed; the most DOSBox can lose is the one key its controller holds as DOSBox ends.
+
+### D364: While a sound card plays, the VDM's emulation yields to the mixer each emulated millisecond
+
+2026-12-22. The VDM's sound (D171) comes from two fibers (D084), DOSBox's mixer and the thread that feeds DOS64's
+stream, which ran only while the emulation slept, and DOSBox sleeps only when it is ahead of real time. On a machine
+that cannot keep up, as QEMU without KVM is for Wolfenstein 3D, it never was: the stream stayed empty and the card
+played silence, through USBAUDIO.SYS (a real headset passed through, and QEMU's `usb-audio`) as through HDA.SYS, while
+native programs played. Now the frontend's GFX_PollAndHandleEvents, which DOSBox calls once each emulated millisecond,
+yields to the other fibers while the audio device is open, so the mixer fills the stream as the device takes it. Mixing
+in real time costs what it costs, so a machine too slow for it runs the program slower with sound, as DOSBox does on a
+slow host; without a sound card nothing is heard, and the mixer keeps to the emulation's sleeps as before, costing it
+nothing. Tested in QEMU: without KVM, Wolfenstein 3D's music reached `usb-audio` and HDA where both played nothing
+before, the menu's music at -30 dBFS (about a quarter of it lost to underruns, as the emulation cannot keep up);
+with KVM, as fast as before, the menu's music at -23 dBFS and the pistol at -14 dBFS on `usb-audio`, the music at
+-24 dBFS on HDA; and with a Generalplus headset passed through, whose packets all carried the music with and without
+KVM.
