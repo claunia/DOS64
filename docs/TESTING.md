@@ -581,6 +581,26 @@ the unit tests' codecs in `tests/unit/hda/codecs`.
 - **Snooping:** register 42h of the AMD controller reads 00 before and after it is written, after Linux wrote it too:
   this controller does not keep the bit, and plays without it. NVIDIA's 4Eh takes 0Fh.
 
+**2026-12-22: TCP's loss recovery in LEMU** (D354). QEMU's networks lose nothing, so `loss-relay.py` (M15's
+scenario, step 25) dropped TCP segments with data at random, from the same seed for each build, and timed each way.
+Two DOS64s with KVM, each a virtio card on `-netdev dgram` to the relay: one runs `SERVER`, the other copies 16 MB
+from and to its share with `COPY` after `NET USE`, SACK permitted both ways. One DOS64 on user networking, whose
+frames to QEMU go through the relay: `WGET --post-file` of 16 MB to an HTTP timer on the host, QEMU's TCP having no
+SACK. Before: the build without D354, its fast retransmit and go-back after a timeout. `FC /B` found the copies equal.
+
+| Lost | Two DOS64s, SMB, from the server | to the server  | Upload to QEMU's TCP, before | after
+|------|----------------------------------|----------------|------------------------------|------------------
+| 0%   | 61.0 to 63.7 Mbit/s              | 100.4 to 97.9  | 136.8                        | 135.1
+| 1%   | 19.1 to 47.2                     | 12.4 to 21.4   | 61.7, 35.5                   | 59.0, 59.7
+| 3%   | 4.7 to 10.2                      | 3.4 to 6.3     | 8.3, 8.8                     | 19.9, 21.8
+
+- **What went again:** with SACK, the 16 MB and about the segments lost, as the relay counted (at 1%, 155 KB more
+  for 117 segments lost). Before, about as much went again, as the receiver kept what came after a gap, but a second
+  loss in a window waited for the timer, at least 200 ms, and the window started again from one segment.
+- **Left:** the window of 256 KiB and the round trip of a virtual machine keep a run without loss at what QEMU gives;
+  timestamps (RFC 7323) would time the round trip from every ACK, and RACK (RFC 8985) would find a lost
+  retransmission without a timeout, which at 3% still happens.
+
 ## 4. Before every commit
 
 - The code is formatted with `.clang-format` (`tools/check-format.sh`).
