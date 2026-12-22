@@ -27,7 +27,8 @@ QBasic's programs often reached past the language, into the PC itself: `PEEK` an
 memory nor such ports, so RBASIC gives a program a PC of QBasic's time instead, kept within RBASIC: a megabyte of
 memory with the BIOS's data and the screens' memory where they were, a VGA's registers, the timer, the speaker, the
 keyboard's ports and a joystick's, and a processor for machine code. What a program writes there shows on DOS64's
-screen and sounds from its speaker, as it did on that PC, and what it reads is what QBasic's machine held.
+screen and sounds from its speaker, as it did on that PC, and what it reads is what QBasic's machine held. A compiled
+program has the same PC, and gives the same answers.
 
 === Memory
 

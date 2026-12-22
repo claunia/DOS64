@@ -102,7 +102,9 @@ two sizes of them.
 
 A pixel's coordinates are its column and its row, from 0, 0 at the top left: in `SCREEN 12` the bottom right is 639,
 479. A point may be given relative to the last point drawn, the graphics cursor, with `STEP`: `PSET STEP(10, 0)` is 10
-pixels right of it.
+pixels right of it. In `LINE` and `GET`, which take two points, `STEP` before the second makes it relative to the
+first: `LINE (10, 10)-STEP(100, 50), , B` draws a box 100 pixels wide from (10, 10). `GET` leaves the graphics cursor at
+its second corner, and `PUT` at its point.
 
 `VIEW` makes a rectangle of the screen the viewport, where drawing goes and is cut off at its edges, its coordinates
 counted from its corner; `VIEW SCREEN` keeps the screen's coordinates. `WINDOW` gives the viewport coordinates of the
