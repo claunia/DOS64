@@ -1,0 +1,99 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// RBASIC's manual: the three times errors are found, and trapping them with ON ERROR, RESUME, ERR, ERL and ERROR.
+
+[[errors]]
+== Errors and Error Trapping
+
+=== When Errors Are Found
+
+RBASIC finds a program's errors at three times, and gives QBasic's message for each:
+
+As a line is typed::
+A line whose syntax is wrong: a word missing or in the wrong place, as "Expected: THEN" or "Syntax error". The editor
+shows it as soon as the cursor leaves the line, with the cursor where RBASIC could not go on.
+
+Before the program runs::
+What only the whole program tells: a name used as two things, an array with the wrong number of subscripts, a
+procedure or a label that does not exist, a block not closed, an argument of the wrong type, as "Duplicate
+definition", "Label not defined" or "FOR without NEXT". RBASIC checks the whole program when it is run, and shows the
+first such error with the cursor on it, before any line runs.
+
+While the program runs::
+What depends on the values: a number too large, `Overflow`; a division by zero; a file not found; a subscript out of
+the array's bounds. These are the errors a program may trap.
+
+<<messages>> lists every message, with its number.
+
+=== Errors While the Program Runs
+
+An error the program does not trap stops it. In the environment, RBASIC shows the error's message in a dialog box, and
+the statement that failed highlighted: correct it, and run the program again. A compiled program writes the message
+and where it happened, and ends; see <<compiling>>.
+
+=== Trapping Errors
+
+`ON ERROR GOTO label` makes the lines at the label the program's error handler: an error, wherever it happens, then
+runs the handler instead of stopping the program. The handler finds the error's number in `ERR` and the line number
+of the statement that failed in `ERL`, and leaves with `RESUME`:
+
+[cols="1,3"]
+|===
+|Statement |Where the program goes on
+
+|`RESUME`
+|At the statement that failed, to try it again.
+
+|`RESUME NEXT`
+|At the statement after the one that failed.
+
+|`RESUME label`
+|At a label of the main module.
+|===
+
+[source,basic]
+----
+found = -1
+ON ERROR GOTO NoFile
+OPEN "SCORES.TXT" FOR INPUT AS #1
+ON ERROR GOTO 0                     ' other errors stop the program
+IF found THEN INPUT #1, best: CLOSE #1
+PRINT "Best score:"; best
+END
+
+NoFile:
+    IF ERR = 53 THEN found = 0: RESUME NEXT     ' File not found
+    ON ERROR GOTO 0
+----
+
+`ON ERROR GOTO 0` turns trapping off: in the handler, it stops the program with the error being handled.
+
+The handler is in the main module, as its label is, even when it is set in a `SUB`; an error in a procedure runs it
+with the procedure's call kept, and `RESUME` and `RESUME NEXT` go back into the procedure. `RESUME` is only allowed in
+the main module. An error in the handler itself is not trapped, and stops the program; a handler that ends without
+`RESUME` stops it with `No RESUME`.
+
+`RESUME NEXT` after an `IF`'s condition goes on with the `IF`'s statements; after a `SELECT CASE`'s, past its
+`END SELECT`; after a loop's condition, into the loop.
+
+=== Raising Errors
+
+`ERROR n` raises error n, as if a statement had failed with it: a program uses it to test its handler, or to give
+errors of its own, numbered from 1 to 255, which a handler tells apart from RBASIC's by their numbers. A number that is
+not one of RBASIC's stops the program with "Unprintable error".

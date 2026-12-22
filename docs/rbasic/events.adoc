@@ -1,0 +1,103 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// RBASIC's manual: event trapping: ON event GOSUB, ON, OFF and STOP, when events are taken, and each event.
+
+[[events]]
+== Events
+
+An event is something that happens while the program does something else: a time passes, a key is pressed, the
+music's queue runs low, a byte comes to a serial port, a joystick's button is pressed. Rather than test for it again
+and again, a program traps it: it names a subroutine with `ON event GOSUB`, and turns the trap on.
+
+[source,basic]
+----
+ON TIMER(1) GOSUB ShowClock
+TIMER ON
+DO
+    ' the program's work
+LOOP UNTIL INKEY$ = CHR$(27)
+END
+
+ShowClock:
+    LOCATE 1, 72: PRINT TIME$;
+    RETURN
+----
+
+=== The Events
+
+[cols="2,4"]
+|===
+|Trap |Its event
+
+|`ON TIMER(n)`
+|n seconds have passed, 1 to 86,400, since the trap was turned on or the event last came.
+
+|`ON KEY(n)`
+|Key n is pressed: 1 to 10 the function keys kbd:[F1] to kbd:[F10], 11 to 14 the arrows up, left, right and down,
+15 to 25 the keys `KEY` defines, 30 and 31 kbd:[F11] and kbd:[F12].
+
+|`ON PLAY(n)`
+|The notes waiting in the background music's queue have fallen below n, 1 to 32.
+
+|`ON COM(n)`
+|Bytes have come to serial port n, 1 or 2.
+
+|`ON STRIG(n)`
+|A joystick's button is pressed: 0 and 4 the first joystick's, 2 and 6 the second's.
+
+|`ON PEN`
+|The light pen is pressed.
+|===
+
+A key of one's own is defined with `KEY n, CHR$(shift) + CHR$(scancode)`, n from 15 to 25, with the shift keys that
+must be down with it: 1 or 2 for a kbd:[Shift] key, 4 for kbd:[Ctrl], 8 for kbd:[Alt], added together.
+
+[source,basic]
+----
+KEY 15, CHR$(4) + CHR$(31)        ' Ctrl+S
+ON KEY(15) GOSUB SaveGame
+KEY(15) ON
+----
+
+A key that `ON KEY` traps goes to its subroutine alone, and never reaches `INKEY$` or `INPUT`.
+
+=== Turning Traps On and Off
+
+Each trap is turned on, off or held by its statement: `TIMER ON`, `KEY(n) ON`, `PLAY ON`, `COM(n) ON`, `STRIG(n) ON`,
+`PEN ON`, and the same with `OFF` and `STOP`:
+
+ON::
+The event runs its subroutine.
+
+OFF::
+The event is ignored, and lost.
+
+STOP::
+The event is noted but held; it runs its subroutine when the trap is turned on again.
+
+`KEY(0)` sets every key's trap at once.
+
+=== When Events Are Taken
+
+An event is taken between two statements: when it comes, the statement that runs ends first, then the subroutine runs,
+as a `GOSUB` from that place, and its `RETURN` comes back to where the program was. While its subroutine runs, the same
+event is held, as with `STOP`, so that it does not interrupt itself; other events may. The subroutines are in the main
+module, as their labels are, but an event is taken in a procedure too, which goes on after the `RETURN`.
+
+`SLEEP` ends when a trapped event comes, as when a key is pressed.
