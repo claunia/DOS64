@@ -7123,6 +7123,25 @@ RBASIC's Display dialog does; each program keeps its own choices, EDIT in EDIT.I
 QBasic's keywords, functions and operators as RBASIC's front end knows them, so that EDIT colours a .BAS file as
 RBASIC's editor does, but for errors.
 
+The table is `tui_syntax_colours`, with `tui_syntax_names` for the dialogs, indexed by `tui_syntax_class`: names,
+keywords, types, functions, operators, numbers, strings, comments, directives, labels and errors. Names and operators
+are `0x17`, keywords `0x1F`, functions `0x1B`, numbers `0x1A`, strings `0x1E`, labels `0x1D` and errors `0x1C`, as
+above; comments are `0x18`, dark grey (the grey QBasic's Display dialog calls Gray), as the light grey above is the
+normal text's own and a comment should read dimmer than the code; types are `0x13`, cyan, apart from the light cyan of
+functions; and the preprocessor's class, named Directives so that one name fits C's lines, NASM's and BASIC's
+metacommands, is `0x16`, brown. EDIT keeps the directives' colour under EDIT.INI's old `Preprocessor` key, and a file
+whose six syntax colours are still the old defaults takes the new scheme. A word of no list is a name in EDIT too.
+
+EDIT's definitions express BASIC with rules of a general kind: a comment's `Directive=$` colours a word starting with
+`$` first in a comment (`REM $STATIC`); `[Label]` makes a label of a line's first word before `Suffix=:`, of a number
+first on a line (`LineNumbers`), and of the names and numbers after the `After` words (`GOTO`, `GOSUB`, `RESTORE`,
+`RESUME`, `RETURN`, `RUN`, through `ON ... GOTO a, b`'s commas) and the numbers after the `NumberAfter` words (`THEN`,
+`ELSE`); `Suffixes` and `NumberPrefixes` read `A$`, `10#` and `&H1F`. A word that is both a statement and a function
+(`SCREEN`, `PLAY`, `MID$`, `SEEK`, `PEN`, `STRIG`) is in both lists and is a function before a parenthesis;
+`DATE$`, `TIME$` and `TIMER`, read far more than set, are functions alone. Where EDIT, which does not parse, still
+differs from RBASIC: a name after `THEN` or `ELSE` is never a label (it would be a variable as often), and `DATA`'s
+items are coloured as numbers, strings and names.
+
 ### D328: RBASIC on DOS64: one host behind the parts' callbacks, the console copied to DOS64's screen, QBASIC.COM
 
 2026-12-22. RBASIC's parts never call DOS64 (D319); `apps/rbasic/dos64/` is what fills their callbacks, and
@@ -7254,21 +7273,3 @@ Every expected value of the unit tests was measured on QBasic 1.1 in MS-DOS 6.22
 programs `tests/unit/rbasic/qbasic/HW1.BAS` to `HW4.BAS` PEEKed the BIOS's data and the video memory, read the VGA's
 registers and DAC, drove the graphics controller's write and read modes, ran routines with `CALL ABSOLUTE`, and wrote
 what they found to files.
-The table is `tui_syntax_colours`, with `tui_syntax_names` for the dialogs, indexed by `tui_syntax_class`: names,
-keywords, types, functions, operators, numbers, strings, comments, directives, labels and errors. Names and operators
-are `0x17`, keywords `0x1F`, functions `0x1B`, numbers `0x1A`, strings `0x1E`, labels `0x1D` and errors `0x1C`, as
-above; comments are `0x18`, dark grey (the grey QBasic's Display dialog calls Gray), as the light grey above is the
-normal text's own and a comment should read dimmer than the code; types are `0x13`, cyan, apart from the light cyan of
-functions; and the preprocessor's class, named Directives so that one name fits C's lines, NASM's and BASIC's
-metacommands, is `0x16`, brown. EDIT keeps the directives' colour under EDIT.INI's old `Preprocessor` key, and a file
-whose six syntax colours are still the old defaults takes the new scheme. A word of no list is a name in EDIT too.
-
-EDIT's definitions express BASIC with rules of a general kind: a comment's `Directive=$` colours a word starting with
-`$` first in a comment (`REM $STATIC`); `[Label]` makes a label of a line's first word before `Suffix=:`, of a number
-first on a line (`LineNumbers`), and of the names and numbers after the `After` words (`GOTO`, `GOSUB`, `RESTORE`,
-`RESUME`, `RETURN`, `RUN`, through `ON ... GOTO a, b`'s commas) and the numbers after the `NumberAfter` words (`THEN`,
-`ELSE`); `Suffixes` and `NumberPrefixes` read `A$`, `10#` and `&H1F`. A word that is both a statement and a function
-(`SCREEN`, `PLAY`, `MID$`, `SEEK`, `PEN`, `STRIG`) is in both lists and is a function before a parenthesis;
-`DATE$`, `TIME$` and `TIMER`, read far more than set, are functions alone. Where EDIT, which does not parse, still
-differs from RBASIC: a name after `THEN` or `ELSE` is never a label (it would be a variable as often), and `DATA`'s
-items are coloured as numbers, strings and names.
