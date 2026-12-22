@@ -74,6 +74,9 @@ void mouse_report_absolute(int device, uint32_t x, uint32_t x_range, uint32_t y,
  */
 void mouse_report_pixels(int device, int32_t dx, int32_t dy, uint32_t buttons);
 
+/** Where the pointer is, in virtual screen coordinates; from any context. */
+void mouse_position(int32_t *x, int32_t *y);
+
 /** Sets the mouse up for the screen, and looks for a PS/2 mouse. False when none was found yet. */
 bool mouse_init(void);
 

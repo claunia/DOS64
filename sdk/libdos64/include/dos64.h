@@ -538,6 +538,11 @@ extern "C"
     /** Chooses acceleration profile 1 to 4, or with 0 only asks; returns the one in use. */
     int64_t dos64_mouse_profile(unsigned profile);
 
+    /** A graphics tablet's pen's last report; returns how many tablets there are (D350). */
+    int64_t dos64_pen_state(dos64_pen *pen);
+    /** The pens' reports since the last call, oldest first, at most @p count; returns how many (D350). */
+    int64_t dos64_pen_read(dos64_pen *pens, unsigned count);
+
     /** Network interface @p index, from 0 (D129). */
     int64_t dos64_net_interface_info(unsigned index, dos64_net_interface *info);
     /** Sends an ICMP echo request and waits for what answers it (D129). */

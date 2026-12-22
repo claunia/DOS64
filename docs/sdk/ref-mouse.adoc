@@ -16,7 +16,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 //
-// The SDK's book: the reference's mouse functions, DOS64's calls of group 0Ch from 00h.
+// The SDK's book: the reference's mouse functions, the calls of group 0Ch from 00h, and the pens', 06h from 50h.
 
 == Mouse Functions
 
@@ -578,6 +578,89 @@ Errors::
 
 See Also::
 `dos64_mouse_set_sensitivity`
+
+Systems::
+DOS64
+
+== Graphics Tablets' Pens
+
+A graphics tablet's pen is a mouse to every program: while it is near the tablet, the pointer goes where it points,
+across the whole virtual screen, its tip touching the tablet is the left button, and its barrel's buttons are the
+right and middle ones. These functions, DOS64's calls of group 06h from 50h, give what a mouse cannot tell: how hard
+the pen presses, how it leans, its buttons, and whether its eraser is towards the tablet. Each report is a
+`dos64_pen`:
+
+[cols="1,3",options="header"]
+|===
+| Field | Meaning
+| `flags` | `DOS64_PEN_IN_RANGE`: the pen is near enough to be followed; `DOS64_PEN_TIP`: its tip, or its eraser,
+touches the tablet; `DOS64_PEN_BARREL` and `DOS64_PEN_BARREL2`: its barrel's buttons; `DOS64_PEN_ERASER`: it is the
+other way up; `DOS64_PEN_HAS_PRESSURE` and `DOS64_PEN_HAS_TILT`: the tablet tells them.
+| `pressure` | From 0 to `DOS64_PEN_PRESSURE_FULL`, 65535, whatever the tablet's own steps; 0 while the tip is up.
+| `tablet` | Which tablet sent it, from 0.
+| `tilt_x`, `tilt_y` | Degrees, from -90 to 90: how far the top of the pen leans to the right of its tip, and
+towards the user.
+| `x`, `y` | Where the pointer is, in the mouse's virtual screen coordinates.
+| `tablet_x`, `tablet_y` | Where the pen is on the tablet, in the tablet's own steps from its top left corner, to
+`tablet_x_max` and `tablet_y_max`.
+| `pressure_levels` | The pressures the tablet tells apart: 256 for 0 to 255; 0 when it tells none.
+| `time` | Milliseconds since DOS64 started.
+|===
+
+[.function]
+=== dos64_pen_state
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64.h>
+int64_t dos64_pen_state(dos64_pen *pen);
+----
+
+Description::
+The `dos64_pen_state` function gives the last report of a pen, of whichever tablet sent one last, in the `dos64_pen` at
+`pen`. With no tablet there, the `dos64_pen` is all zero.
+
+Returns::
+The number of tablets there are, 0 when there is none.
+
+Errors::
+`DOS64_E_BAD_POINTER` when `pen` is not the program's to write.
+
+See Also::
+`dos64_pen_read`, `dos64_mouse_get_status`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_pen_read
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64.h>
+int64_t dos64_pen_read(dos64_pen *pens, unsigned count);
+----
+
+Description::
+The `dos64_pen_read` function gives the pens' reports since it was last called, oldest first, at most `count` of them,
+in the `dos64_pen` array at `pens`. DOS64 keeps the last `DOS64_PEN_QUEUE`, 64, and loses older ones, so that a
+drawing program that reads them each time it draws follows every point of a stroke, with its pressure, however fast
+the pen goes.
+
+Returns::
+The number of reports it gave, 0 when there is none.
+
+Errors::
+`DOS64_E_BAD_POINTER` when `pens` is not the program's to write.
+
+See Also::
+`dos64_pen_state`
 
 Systems::
 DOS64

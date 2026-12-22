@@ -217,6 +217,15 @@ void mouse_report_absolute(int device, uint32_t x, uint32_t x_range, uint32_t y,
 void mouse_report_pixels(int device, int32_t dx, int32_t dy, uint32_t buttons)
 { report(device, MOVE_PIXELS, dx, dy, 0, 0, 0, 0, 0, buttons); }
 
+void mouse_position(int32_t *x, int32_t *y)
+{
+    uint64_t flags = cpu_save_flags_and_disable();
+
+    *x = mouse_x(&state);
+    *y = mouse_y(&state);
+    cpu_restore_flags(flags);
+}
+
 mouse_state *mouse_begin(void)
 {
     uint64_t flags = cpu_save_flags_and_disable();

@@ -202,6 +202,7 @@ __attribute__((ms_abi)) _Noreturn void kernel_entry(dos64_boot_info *info)
     nls_syscalls_init();
     mouse_syscalls_init();
     joystick_syscalls_init();
+    pen_syscalls_init();
     dpmi_syscalls_init();
     audio_syscalls_init();
     cd_audio_syscalls_init();

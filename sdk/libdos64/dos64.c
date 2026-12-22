@@ -756,6 +756,11 @@ int64_t dos64_mouse_get_profiles(dos64_mouse_profiles *profiles)
 
 int64_t dos64_mouse_profile(unsigned profile) { return dos64_syscall(DOS64_SYS_MOUSE_PROFILE, profile, 0, 0, 0, 0, 0); }
 
+int64_t dos64_pen_state(dos64_pen *pen) { return dos64_syscall(DOS64_SYS_PEN_STATE, (uint64_t)pen, 0, 0, 0, 0, 0); }
+
+int64_t dos64_pen_read(dos64_pen *pens, unsigned count)
+{ return dos64_syscall(DOS64_SYS_PEN_READ, (uint64_t)pens, count, 0, 0, 0, 0); }
+
 int64_t dos64_net_interface_info(unsigned index, dos64_net_interface *info)
 { return dos64_syscall(DOS64_SYS_NET_INTERFACE, index, (uint64_t)info, 0, 0, 0, 0); }
 

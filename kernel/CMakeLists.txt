@@ -88,6 +88,7 @@ dos64_add_kernel_image(kernel
     src/dev/joystick_calibration.c
     src/dev/mouse.c
     src/dev/mouse_state.c
+    src/dev/pen.c
     src/dev/ps2_packet.c
     src/dev/pit.c
     src/dev/ports.c
@@ -121,6 +122,7 @@ dos64_add_kernel_image(kernel
     src/proc/ioctl.c
     src/proc/memory.c
     src/proc/mouse.c
+    src/proc/pen.c
     src/proc/ports.c
     src/proc/process.c
     src/proc/protect.c

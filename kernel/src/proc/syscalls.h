@@ -42,6 +42,9 @@ void memory_syscalls_init(void);
 /** The mouse, with INT 33h's functions (mouse.c). */
 void mouse_syscalls_init(void);
 
+/** Graphics tablets' pens: their pressure, tilt and buttons (pen.c). */
+void pen_syscalls_init(void);
+
 /** Registers the DPMI syscalls, which run DPMI clients natively for the VDM (D099). */
 void dpmi_syscalls_init(void);
 

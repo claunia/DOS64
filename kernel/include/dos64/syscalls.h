@@ -689,6 +689,53 @@ extern "C"
         dos64_joystick_axis_calibration axes[DOS64_JOYSTICK_AXES];
     } dos64_joystick_calibration;
 
+    // Group 0x06, functions 0x50 to 0x5F: graphics tablets' pens (D350). A pen moves the mouse's pointer where it
+    // points, its tip the left button and its barrel's buttons the right and middle ones (group 0x0C); these give what
+    // the mouse cannot: its pressure, its tilt, its buttons and which end is towards the tablet.
+
+/**
+ * (dos64_pen *): the last report of a pen, of whichever tablet sent one last; returns how many tablets there are, 0
+ * when there is none, and the dos64_pen is then all zero.
+ */
+#define DOS64_SYS_PEN_STATE 0x0650
+
+/**
+ * (dos64_pen *, count): the pens' reports since the last call, oldest first, at most count of them; returns how many it
+ * gave. The kernel keeps the last DOS64_PEN_QUEUE reports, so that a drawing program misses none of a stroke's.
+ */
+#define DOS64_SYS_PEN_READ 0x0651
+
+#define DOS64_PEN_QUEUE         64      ///< Reports DOS64_SYS_PEN_READ keeps.
+#define DOS64_PEN_PRESSURE_FULL 0xFFFF  ///< A dos64_pen's pressure pressed as hard as the pen tells.
+
+/// A dos64_pen's flags.
+#define DOS64_PEN_IN_RANGE     0x0001  ///< The pen is near enough to the tablet to move the pointer.
+#define DOS64_PEN_TIP          0x0002  ///< Its tip, or its eraser, touches the tablet.
+#define DOS64_PEN_BARREL       0x0004  ///< Its barrel's first button.
+#define DOS64_PEN_BARREL2      0x0008  ///< Its barrel's second button.
+#define DOS64_PEN_ERASER       0x0010  ///< It is the other way up: its eraser is towards the tablet.
+#define DOS64_PEN_HAS_PRESSURE 0x0100  ///< The tablet tells the pressure.
+#define DOS64_PEN_HAS_TILT     0x0200  ///< The tablet tells the tilt.
+
+    /** A pen's report: DOS64_SYS_PEN_STATE and DOS64_SYS_PEN_READ. */
+    typedef struct
+    {
+        uint32_t flags;     ///< DOS64_PEN_*.
+        uint16_t pressure;  ///< 0 to DOS64_PEN_PRESSURE_FULL; 0 when the tip is up or the tablet tells none.
+        uint8_t  tablet;    ///< Which tablet, from 0.
+        uint8_t  reserved;
+        int16_t  tilt_x;           ///< Degrees, -90 to 90, the top of the pen to the right of its tip.
+        int16_t  tilt_y;           ///< Degrees, -90 to 90, the top of the pen towards the user.
+        int32_t  x, y;             ///< Where the pointer is, in the mouse's virtual screen coordinates.
+        uint32_t tablet_x;         ///< Where the pen is on the tablet, in the tablet's steps from its left edge...
+        uint32_t tablet_y;         ///< ...and from its top edge.
+        uint32_t tablet_x_max;     ///< The tablet's largest tablet_x...
+        uint32_t tablet_y_max;     ///< ...and tablet_y.
+        uint32_t pressure_levels;  ///< The pressures the tablet tells apart, 0 when it tells none.
+        uint32_t reserved2;
+        uint64_t time;  ///< Milliseconds since DOS64 started.
+    } dos64_pen;
+
     // Group 0x07: drives.
 
 #define DOS64_SYS_GET_DRIVE  0x0700  ///< (): the current drive, 0 for A:.
