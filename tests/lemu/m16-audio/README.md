@@ -66,7 +66,8 @@ What the audio drivers play is kept by QEMU's wav backend, and measured on the h
     log says `SDL: DOS64 audio initialised` and `MIXER: Initialised stereo 48000 Hz audio`. The title screens are
     silent; the menu (Space at the title screens) plays AdLib music, and a level (New Game, then Enter twice) plays it
     too, with the pistol's shot (Ctrl) on the Sound Blaster. wavcheck.py finds sound in nearly every window, the shots
-    louder than the music. Without HDA.SYS, the VDM runs as before, without sound.
+    louder than the music. Without HDA.SYS, the VDM runs as before, without sound. Without KVM the emulation cannot
+    keep up: the music still plays, with gaps, and the game runs slower while it does.
 
 13. MIXER's VDM tab: `MIXER`, Alt+V, shows VDM.INI's settings, DOSBox's defaults where it says nothing (Sound Blaster
     16 at 220h, IRQ 7, DMA 1 and 5; FluidSynth with GeneralUser-GS.sf2). Right on Sound Blaster gives Sound Blaster

@@ -1820,6 +1820,11 @@ the isochronous transfers that sound needs.
       as the output and input, Wolfenstein 3D's VDM opening it as its output with the HDA card silent, and unplugging
       and plugging it again while playing and in the VDM. Left: a UAC 2 device and an asynchronous one with feedback
       on real hardware; and a listener's word that the VDM's sound is heard in the headset
+
+      EHCI's companions with its volume, mute and hot-plugging. The VDM plays through it (D364): Wolfenstein 3D's
+      music and Sound Blaster effects reached QEMU's `usb-audio` and a Generalplus headset passed through, with and
+      without KVM; still to be heard by ear on the headset. Left: recording, which QEMU's device does not do; and
+      MIXER choosing it
 - [x] Joysticks and gamepads: a kernel joystick interface (each device's axes, buttons and hats, and a system call
       for programs, decided in the decision log), USB HID joysticks and gamepads read from their report descriptors,
       Xbox controllers' own protocol (not HID), and the VDM's game port (port 201h and INT 15h AH=84h) fed from the
