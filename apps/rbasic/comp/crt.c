@@ -239,7 +239,7 @@ static int set_number(void *a, rbir_type t, rbrt_num n)
 
 /* ---- The table's functions -------------------------------------------------------------------------------------- */
 
-static int fn_enter(rbx_ctx *x, uint32_t index, uint8_t *cells, void **args, uintptr_t sp, uintptr_t bp)
+static RBX_ABI int fn_enter(rbx_ctx *x, uint32_t index, uint8_t *cells, void **args, uintptr_t sp, uintptr_t bp)
 {
     rbi_machine     *m    = x->m;
     const rbir_proc *proc = m->prog->procs[index];
@@ -290,7 +290,7 @@ static int fn_enter(rbx_ctx *x, uint32_t index, uint8_t *cells, void **args, uin
     return RB_OK;
 }
 
-static int fn_leave(rbx_ctx *x)
+static RBX_ABI int fn_leave(rbx_ctx *x)
 {
     rbi_machine     *m    = x->m;
     rbi_frame       *f    = m->frame;
@@ -331,7 +331,7 @@ static int fn_leave(rbx_ctx *x)
     return err;
 }
 
-static uintptr_t fn_raise(rbx_ctx *x, int err)
+static RBX_ABI uintptr_t fn_raise(rbx_ctx *x, int err)
 {
     rbi_machine *m = x->m;
     if(err == RBX_ERR_BREAK) return exit_with(x, RBI_BREAK);
@@ -365,7 +365,7 @@ static uintptr_t take_event(rbx_ctx *x, int trap, uint32_t pc)
     return address(x, 0, (uint32_t)t->handler);
 }
 
-static uintptr_t fn_mark(rbx_ctx *x, uint32_t stmt, uint32_t pc)
+static RBX_ABI uintptr_t fn_mark(rbx_ctx *x, uint32_t stmt, uint32_t pc)
 {
     rbi_machine *m = x->m;
     if(x->rt.poll) x->rt.poll(x->rt.ctx);
@@ -383,9 +383,9 @@ static uintptr_t fn_mark(rbx_ctx *x, uint32_t stmt, uint32_t pc)
     return to;
 }
 
-static int fn_gosub(rbx_ctx *x, uint32_t pc) { return push_gosub(x, pc, 0); }
+static RBX_ABI int fn_gosub(rbx_ctx *x, uint32_t pc) { return push_gosub(x, pc, 0); }
 
-static uintptr_t fn_return(rbx_ctx *x, int32_t label)
+static RBX_ABI uintptr_t fn_return(rbx_ctx *x, int32_t label)
 {
     rbi_machine *m = x->m;
     if(x->ngosub <= m->frame->gosub)
@@ -416,7 +416,7 @@ static uintptr_t fn_return(rbx_ctx *x, int32_t label)
     return address(x, proc_of(m, m->frame), label != RBIR_NO_OP ? (uint32_t)label : g.pc);
 }
 
-static uintptr_t fn_resume(rbx_ctx *x, uint32_t kind, int32_t label)
+static RBX_ABI uintptr_t fn_resume(rbx_ctx *x, uint32_t kind, int32_t label)
 {
     rbi_machine *m = x->m;
     if(!m->in_handler) return fn_raise(x, RB_ERR_RESUME_WITHOUT_ERROR);
@@ -438,7 +438,7 @@ static uintptr_t fn_resume(rbx_ctx *x, uint32_t kind, int32_t label)
     return address(x, st->irproc, kind == RBIR_RESUME_NEXT ? st->next : st->insn);
 }
 
-static uintptr_t fn_onerror(rbx_ctx *x, int32_t label)
+static RBX_ABI uintptr_t fn_onerror(rbx_ctx *x, int32_t label)
 {
     rbi_machine *m = x->m;
     // ON ERROR GOTO 0 in the handler stops the program with its error, at this statement
@@ -447,7 +447,7 @@ static uintptr_t fn_onerror(rbx_ctx *x, int32_t label)
     return 0;
 }
 
-static uintptr_t fn_end(rbx_ctx *x, uint32_t kind)
+static RBX_ABI uintptr_t fn_end(rbx_ctx *x, uint32_t kind)
 {
     rbi_machine *m = x->m;
     if(kind == RBIR_END_STOP) return exit_with(x, RBI_STOP);
@@ -700,7 +700,7 @@ static int exec_insn(rbi_machine *m, const rbir_insn *in, uint32_t pc)
     }
 }
 
-static int fn_exec(rbx_ctx *x, uint32_t pc)
+static RBX_ABI int fn_exec(rbx_ctx *x, uint32_t pc)
 {
     rbi_machine *m = x->m;
     if(x->rt.poll) x->rt.poll(x->rt.ctx);
@@ -743,7 +743,7 @@ rbx_ctx *rbx_new(const rbx_image *img, const rbi_host *host, const rbx_host *rt)
 
 rbi_status rbx_run(rbx_ctx *x)
 {
-    int (*entry)(rbx_table *) = (int (*)(rbx_table *))(uintptr_t)x->img->code;
+    int(RBX_ABI * entry)(rbx_table *) = (int(RBX_ABI *)(rbx_table *))(uintptr_t)x->img->code;
     entry(&x->table);
     rbi_parts_end(x->m);
     return x->status;

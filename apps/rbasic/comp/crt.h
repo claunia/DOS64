@@ -50,6 +50,12 @@ extern "C"
 {
 #endif
 
+/**
+ * The calling convention of the code and of the runtime's functions it calls: System V's, as D319 says, whatever the
+ * C compiler's own is (DOS64's programs are built with Microsoft's, as PE32+ images are).
+ */
+#define RBX_ABI __attribute__((sysv_abi))
+
 #define RBX_MAGIC   "RBXPROG"  ///< The section's first 8 bytes, with its NUL
 #define RBX_VERSION 1
 #define RBX_SECTION ".rbprog"  ///< The section's name in the executable
