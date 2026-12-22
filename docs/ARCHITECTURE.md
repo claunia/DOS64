@@ -6891,6 +6891,12 @@ and `ERROR n` for every n read from QBasic's screen.
   memory. Functions read their arguments through descriptors after they allocate, so a collection in between cannot
   leave them pointing at moved bytes. A string holds at most 32,767 bytes; a string or a space too large is Out of
   string space, as QBasic says when its space, much smaller than DOS64's, fills.
+- **`/MBF`** is a switch of the whole process, `rbrt_set_mbf()`, as QBasic's was of the whole session: `MKS$`, `MKD$`,
+  `CVS` and `CVD` then give and take what `MKSMBF$` and its kin do, with QBasic 1.1 /MBF's bytes, Overflow for numbers
+  above the format's 1.701412E+38 and zeros below its smallest (measured for zero, rounding, signs, both ends and IEEE
+  754's denormals); `PUT` and `GET` keep IEEE 754, as QBasic's did. RBASIC sets it from its command line for every
+  program the IDE runs, and `RBASIC /EXE /MBF` sets the program section's `RBX_HF_MBF`, which RBRT.OVL gives the
+  runtime: the compiler's only part in it.
 
 ### D324: RBASIC's console: QBasic's screen of text, its keyboard and its clock, measured and kept in memory
 
@@ -6964,6 +6970,16 @@ found:
 Two things were not copied: QBasic in the measuring machine took each grey cursor key twice, which an emulated
 keyboard may cause and DOS64's keyboard will not; and the VGA's font, which the console takes from whoever shows it
 (DOS64's code page fonts), so that the tests check where and in what colours a glyph goes with a font of their own.
+
+Measured later on QBasic 1.1, with PALETTE 1, 63 set before each statement and the attribute controller read with
+`INP`: `SCREEN 0` in `SCREEN 0` sets the text mode up again (every page cleared, `COLOR 7, 0`, the view and the
+cursors reset, the palette the text mode's) only when its colour switch changes colour from on to off or back: 0 turns
+it off, any other value or none on, so that `SCREEN 0, 0` clears once and again only after colour was on; its pages
+alone change nothing else. `WIDTH` with other columns or rows resets the palette as well as clearing the screen.
+`rbs_screen_switch()` takes the switch, which the interpreter is to pass. A program that starts with DOS's cursor below
+the view's last row (DOS's prompt on the screen's last row) scrolls the view once and starts on its last row
+(`rbs_enter_view()`, which the host calls on a new console): the screen's last row stays blank, so that DOS's next
+prompt or a compiled program's error message overwrites nothing printed.
 
 ### D323: RBASIC's checker, IR and interpreter: typed slots, arguments by address, a mark for each statement
 
@@ -7062,7 +7078,8 @@ traced and its speaker heard from QEMU; the unit tests hold the answers.
 - **Files.** The runtime keeps the table of file numbers, each file's position, a cache of 512 bytes, and RANDOM's
   record buffer, which `FIELD` maps variables on (they become empty strings at `CLOSE`, and leave the buffer when
   assigned). `OPEN` checks the number, the name (empty is Bad file name or number, a wildcard Bad file name) and whether
-  the file is open already: a file may be opened again unless either opening is `OUTPUT` or `APPEND`. `BINARY` and
+  the file is open already: a file may be opened again unless the new opening is `OUTPUT` or `APPEND` (measured
+for every pair of modes: a file open for `OUTPUT` can be opened again for `INPUT`). `BINARY` and
   `RANDOM` without `ACCESS` open a read-only file to read it. Names longer than 8.3 go to the system as they are, which
   DOS64 takes (QBasic refused them).
 - **Positions.** `LOC` counts blocks of 128 bytes in sequential files (those read, from 1, or those written), records
@@ -7099,6 +7116,13 @@ traced and its speaker heard from QEMU; the unit tests hold the answers.
 The parts are tested on the host: files on the temporary drive and the devices' strings, and the sound on the stream of
 tones and silences its output records against a clock the tests advance. DOS64's callbacks, which use `libdos64`, and
 its sound output come with the program's entry.
+
+Measured later by one program that used every file statement and device on QBasic 1.1 and on DOS64, with QEMU's
+parallel and serial ports written to files: `SCRN:` takes a carriage return and the line feed after it as one new line
+(either alone starts one), while `PRINT` to the screen takes them as two; `PRINT #` ends a line on a serial port with a
+carriage return alone, which the `LF` option follows with a line feed, and on a printer with both; `FILES` writes its
+directory before File not found; `CONS:` writes where the program's cursor is without moving it, and its text stays
+on the screen. Without SHARE, QBasic's `LOCK` gave Permission denied; DOS64 locks.
 
 ### D329: RBASIC's editor colours BASIC's syntax, beyond QBasic
 
@@ -7205,6 +7229,17 @@ files and sound statements are not yet joined to the interpreter and stop with A
 display of SCREEN 1, 2, 7 (on page 1), 8, 9, 10 (blinking), 11, 12 (with `PALETTE`) and 13 with text, and `PLAY`,
 `SOUND` and `BEEP` (their notes' frequencies and lengths recorded from QEMU's PC speaker: 3.35 s for them all, as the
 music clock makes it), were tested by a harness that called the parts directly, not kept.
+
+Later, with the parts joined to the interpreter (D326), tested in LEMU on DOS64 against the same programs run on
+QBasic 1.1: `DATE$`, `TIME$`, `TIMER`, `SLEEP` with seconds, without, woken by `ON TIMER` and by a key `ON KEY` traps
+and not by a trap stopped, `BEEP` and the bell (heard from QEMU's speaker, 260 and 113 ms); every file statement and
+device, `LPT1:` and `COM1:`/`COM2:` read from QEMU's files, the only differences `LOCK` and `ENVIRON` (D325); the
+visible page of `SCREEN , , 1, 0` in text and graphics modes on the output screen and with F4; `/MBF` in the
+interpreter and in a compiled program, byte for byte as QBasic's. `CONS:` writes to standard output after showing the
+page, at the console's cursor, and takes the screen back into the page without moving the cursor. QBasic resets the
+palette when a program ends in `SCREEN 0`, its text left on the screen (read at DOS's prompt with DEBUG): the host keeps
+DOS64's palette registers and the DAC's first 16 entries at the start and sets them again at the end, and forgets the
+screen it showed, so that the next program shown sets its mode and colours up again.
 
 ### D327: RBASIC's hardware: a PC of QBasic's time in memory, and CALL ABSOLUTE run by an 8086 of its own
 

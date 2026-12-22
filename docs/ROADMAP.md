@@ -1601,14 +1601,20 @@ from the MS-DOS 6.22 reference media; QBasic's code is never used.
 - [x] The console on DOS64: its visible text page and cursor (the cursor's shape from `LOCATE`, a block while the line
       editor inserts) shown on DOS64's text screen; its keyboard callbacks on DOS64's keyboard (with `Ctrl+Break`), the
       code page's fonts given to it for the graphics modes (D328)
-- [ ] The rest of the console on DOS64: its clock and beep callbacks proven once `DATE$`, `TIME$`, `SLEEP` and `BEEP`
+- [x] The rest of the console on DOS64: its clock and beep callbacks proven once `DATE$`, `TIME$`, `SLEEP` and `BEEP`
       run in the interpreter (written in D328), the visible page in the IDE's output screen, and `SLEEP` woken by
       trapped events as well as keys
+- [ ] The IDE's output screen writes "Press any key to continue" on the visible page, as QBasic 1.1 does: after
+      `SCREEN 0, , 1, 0` or `SCREEN 7, , 1, 0` it goes to the active page today and does not show
+- [ ] The music plays while a program waits: `SOUND 440, 18.2` followed by `SLEEP 2` sounds for a second on QBasic
+      1.1 and not at all on DOS64, as the interpreter advances the music only at statements and in trapping waits
+- [ ] `SCREEN`'s colour switch passed to the console, `rbs_screen_switch()`, so that `SCREEN 0, 0` and
+      `SCREEN 0, 1` set the text mode up again as QBasic does (D324)
 - [x] Files: `OPEN` in every mode (`INPUT`, `OUTPUT`, `APPEND`, `RANDOM` with `FIELD`, `GET` and `PUT`, `BINARY`),
       `LOCK` and `UNLOCK`, `SEEK`, `EOF`, `LOF`, `LOC`, `FREEFILE`, `WRITE #`, `KILL`, `NAME`, `FILES`, `MKDIR`,
       `CHDIR`, `RMDIR`, `SHELL`, `ENVIRON`, `COMMAND$`, and the devices `CONS:`, `SCRN:`, `KYBD:`, `LPT1:` and
       `COM1:` with its options; long file names where DOS64 takes them; unit tested where no device is needed (D325)
-- [ ] Files and devices on DOS64: `io/files.h`'s callbacks with `libdos64` (files, directories, `FILES`, `SHELL`),
+- [x] Files and devices on DOS64: `io/files.h`'s callbacks with `libdos64` (files, directories, `FILES`, `SHELL`),
       `SCRN:` and `KYBD:` on the screen part, `CONS:`, and the printer and serial ports through their drivers (written
       in D328, to be tested once the file statements run in the interpreter)
 - [x] Time: `DATE$`, `TIME$` as functions and statements, `TIMER`, `SLEEP`; over the console's clock and keyboard
@@ -1651,8 +1657,8 @@ from the MS-DOS 6.22 reference media; QBasic's code is never used.
       operators as RBASIC's front end knows them
 - [x] Files: New, Open, Save, Save As and Print, programs in QBasic's text format and the files it saves, and the
       `/RUN`, `/EDITOR`, `/B`, `/G`, `/H` and `/NOHI` switches (D330)
-- [ ] `/MBF`: `MKS$`, `MKD$`, `CVS` and `CVD` in Microsoft's binary format, in the interpreter and in compiled programs
-      (the switch is taken, and does nothing yet)
+- [x] `/MBF`: `MKS$`, `MKD$`, `CVS` and `CVD` in Microsoft's binary format, in the interpreter and in compiled programs
+      (D321): `RBASIC /MBF` for the programs the IDE runs, `RBASIC /EXE /MBF` for compiled ones
 - [x] The language reference, one source for the help and the manual (D333): a topic for each keyword with its
       syntax, its details, its errors and an example run by the unit tests, the contents, an index, the keywords by
       task, the keys, the error messages, the scan codes and the characters, and how RBASIC differs from QBasic 1.1;
