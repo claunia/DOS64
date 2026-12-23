@@ -162,9 +162,6 @@ static size_t text_cells(const char *text, uint8_t attribute, uint16_t *out, siz
     return done;
 }
 
-static void overlay(unsigned index, uint32_t column, uint32_t row, const uint16_t *cells, size_t count, int64_t cursor)
-{ dos64_syscall(DOS64_SYS_CONSOLE_OVERLAY, index, column, row, (uint64_t)cells, count, (uint64_t)cursor); }
-
 /** Shows the composition at the cursor and the method, with its candidates, on the bottom row. */
 static void show(void)
 {
@@ -176,8 +173,8 @@ static void show(void)
     {
         if(overlays_shown)
         {
-            overlay(0, 0, 0, NULL, 0, -1);
-            overlay(1, 0, 0, NULL, 0, -1);
+            dos64_console_overlay(0, 0, 0, NULL, 0, -1);
+            dos64_console_overlay(1, 0, 0, NULL, 0, -1);
             overlays_shown = false;
         }
 
@@ -205,7 +202,7 @@ static void show(void)
 
     if(caret >= count) cursor = used;
 
-    overlay(0, DOS64_OVERLAY_AT_CURSOR, 0, cells, used, used ? (int64_t)cursor : -1);
+    dos64_console_overlay(0, DOS64_OVERLAY_AT_CURSOR, 0, cells, (unsigned)used, used ? (int)cursor : -1);
 
     // The bottom row: the method, and the candidates when a list is open.
     uint16_t        chosen;
@@ -218,7 +215,7 @@ static void show(void)
 
     if(!list)
     {
-        overlay(1, (uint32_t)(columns - used), (uint32_t)row, cells, used, -1);
+        dos64_console_overlay(1, (unsigned)(columns - used), (unsigned)row, cells, (unsigned)used, -1);
         return;
     }
 
@@ -239,7 +236,7 @@ static void show(void)
 
     while(used < columns) cells[used++] = (uint16_t)(' ' | STATUS_ATTRIBUTE << 8);
 
-    overlay(1, 0, (uint32_t)row, cells, used, -1);
+    dos64_console_overlay(1, 0, (unsigned)row, cells, (unsigned)used, -1);
 }
 
 /** Gives the program what the method made, before the key it is deciding about. */
@@ -256,7 +253,7 @@ static void give(void)
         for(size_t k = 0; k < made; k++) words[count++] = (uint8_t)bytes[k];
     }
 
-    if(count) dos64_syscall(DOS64_SYS_KEYBOARD_INSERT, (uint64_t)words, count, 0, 0, 0, 0);
+    if(count) dos64_keyboard_insert(words, count);
 }
 
 /** The method of a code page, with its dictionary. */
@@ -313,7 +310,7 @@ static uint64_t keyboard_hook(void *context, uint64_t word)
 
     if(method.method == IME_NONE) return 0;
 
-    uint8_t    shifts = (uint8_t)dos64_syscall(DOS64_SYS_KEYBOARD_KEY_SHIFTS, 0, 0, 0, 0, 0, 0);
+    uint8_t    shifts = (uint8_t)dos64_keyboard_key_shifts();
     ime_result result = ime_key(&method, (uint16_t)word, shifts);
 
     give();
