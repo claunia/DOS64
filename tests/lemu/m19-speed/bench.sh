@@ -26,7 +26,8 @@
 # USB 3 (xHCI) and of 256 MiB on USB 2 (EHCI) and full speed USB (OHCI and UHCI), and an AUTOEXEC.BAT that copies a file
 # of 64 MB to NUL, starts clang twice and writes SYSINFO's report, with their times on COM1, then switches off. The
 # lines of the report with the speeds are printed. The host reads a sparse file at gigabytes a second, so what is
-# measured is DOS64's path.
+# measured is DOS64's path. Once the report is printed, its disks in build/<preset>/lemu are deleted, and m19-serial.log
+# stays.
 #
 # Environment:
 #   PRESET  build preset whose images to use (default: uefi-debug)
@@ -79,4 +80,8 @@ timeout "${TIMEOUT:-600}" "$qemu" -name dos64-m19 -machine q35 $accel -m 512 -di
 
 sed -n '/M19-BEGIN/,/M19-END/p' "$log" | tr -d '\r' |
     grep -i 'COPY BIG\|CLANG --\|Elapsed\|Sequential\|Random\|Access time\|Cached read\|file write'
-grep -q M19-END "$log"
+grep -q M19-END "$log" || exit 1
+
+# The run is over: the disks go and the log stays (see tests/lemu/vms/clean.sh).
+PRESET="$preset" "$root/tests/lemu/vms/clean.sh" m19-boot.img m19-big.bin m19-autoexec.bat m19-ahci.img m19-nvme.img \
+    m19-xhci.img m19-ehci.img m19-ohci.img m19-uhci.img

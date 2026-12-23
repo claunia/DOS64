@@ -29,6 +29,7 @@
 # and given back through QEMU's monitor (a usb-uas added later is attached by its "attached" property), and its files
 # compared again.
 # Prints the log between UAS-BEGIN and UAS-END, then a line for each check, and exits with the number that failed.
+# Its files are in build/<preset>/lemu/m27-uas: once every check has passed, only serial.log stays there.
 #
 # Environment:
 #   PRESET  build preset whose images to use (default: uefi-debug)
@@ -155,5 +156,8 @@ if grep -q 'timed out' <<<"$out"; then
     echo 'FAIL: a command timed out'
     failed=$((failed + 1))
 fi
+
+# Once every check has passed, the disks go and the log stays (see tests/lemu/vms/clean.sh).
+[ "$failed" -ne 0 ] || PRESET="$preset" "$root/tests/lemu/vms/clean.sh" m27-uas
 
 exit "$failed"

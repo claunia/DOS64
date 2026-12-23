@@ -2,7 +2,8 @@
 
 Large reads and writes go at the disk's speed (D248). Two scripts start QEMU themselves, with KVM, run DOS64 from an
 `AUTOEXEC.BAT` that writes its results to COM1 and switches off, and need no LEMU tool; `QEMU` and `ACCEL="-accel
-tcg"` run them in LEMU's QEMU, whose VM is `dos64-m19`.
+tcg"` run them in LEMU's QEMU, whose VM is `dos64-m19`. Each deletes its disks in `build/<preset>/lemu` once it has
+passed, and keeps `m19-serial.log`; after a failure, the disks stay, to be examined.
 
 1. **Speeds.** `tests/lemu/m19-speed/bench.sh` boots a FAT disk of `make-disk.sh` with a sparse disk on each of AHCI,
    NVMe, xHCI, EHCI, OHCI and UHCI, and prints the time `COPY C:\BIG.BIN NUL` takes for a file of 64 MB, the times of

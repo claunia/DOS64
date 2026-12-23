@@ -28,6 +28,7 @@
 # With JOY_USB, the gamepad is passed through on an xHCI controller of its own: the kernel takes it, JOYSTICK lists
 # it, and the game port has joystick A, its axes dropping and INT 15h clearing the carry.
 # Prints the log between JOY-BEGIN and JOY-END, then a line for each check, and exits with the number that failed.
+# Its files are in build/<preset>/lemu/m27-joystick: once every check has passed, only serial.log stays there.
 #
 # Environment:
 #   JOY_USB  a USB gamepad of the host's to pass through, as vendor:product (lsusb's ID), such as 045e:028e for an
@@ -148,5 +149,8 @@ else
 fi
 
 check 'the end was reached' 1 'JOY-END'
+
+# Once every check has passed, the disks go and the log stays (see tests/lemu/vms/clean.sh).
+[ "$failed" -ne 0 ] || PRESET="$preset" "$root/tests/lemu/vms/clean.sh" m27-joystick
 
 exit "$failed"

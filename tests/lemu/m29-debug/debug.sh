@@ -30,6 +30,7 @@
 # TESTDLL.DLL. DBGTEST alone also runs DBGTEST STEP, whose step MOV SS holds back into the kernel's syscall entry: it
 # ends by a debug exception, and the system goes on. Prints the log between DBG-BEGIN and DBG-END, then a line for
 # each check, and exits with the number that failed.
+# Its files are in build/<preset>/lemu/m29-debug: once every check has passed, only serial.log stays there.
 #
 # The debug registers need a CPU that has them in the guest: KVM with -cpu host, or TCG.
 #
@@ -137,5 +138,8 @@ else
     echo "FAIL: the execution watchpoint stops at the function (RCX $mark, RIP $at)"
     failed=$((failed + 1))
 fi
+
+# Once every check has passed, the disks go and the log stays (see tests/lemu/vms/clean.sh).
+[ "$failed" -ne 0 ] || PRESET="$preset" "$root/tests/lemu/vms/clean.sh" m29-debug
 
 exit "$failed"

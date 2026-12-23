@@ -28,7 +28,8 @@ their keys from KEYSTACK. Screen commands (SCRPUT, VSCRPUT, DRAWBOX, DRAWHLINE, 
 2. Start the VM: `tests/lemu/vms/run-vm.sh shell &`.
 3. `vm-wait` until the VM stops: the suite takes a few seconds and powers off. COM1 ends with `[power] switching off`.
 4. `serial-read` port `serial1` shows the transcript; or run `tests/lemu/shell/check.sh`, which reads
-   `build/uefi-debug/lemu/shell-com2.log`.
+   `build/uefi-debug/lemu/shell-com2.log`. When the transcript is the expected one, `check.sh` deletes `shell.img` and
+   keeps the logs; when it differs, the disk stays, to be examined.
 
 ## Expected result
 

@@ -26,7 +26,8 @@
 # formatted on the host. AUTOEXEC.BAT copies a random file of that many megabytes from C: to D:, on D: again and back to
 # C:, compares it there with FC, and switches off. The host then compares what came back with the file it made and
 # checks the test disk with fsck.fat or fsck.exfat. Prints PASS or FAIL and returns 0 or 1. Full speed controllers move
-# 1 MB/s: give them 2.
+# 1 MB/s: give them 2. After a pass, its disks in build/<preset>/lemu are deleted, and m19-serial.log stays; after a
+# failure, they stay to be examined.
 #
 # Environment: PRESET, QEMU and ACCEL, as for bench.sh.
 
@@ -47,7 +48,7 @@ fs="${2:-}"
 megabytes="${3:-}"
 
 if [ -z "$megabytes" ]; then
-    sed -n '20,31p' "$0"
+    sed -n '20,33p' "$0"
     exit 2
 fi
 
@@ -113,4 +114,7 @@ fi
 
 rm -f "$disk.part"
 echo "$result $bus $fs ${megabytes} MB"
-[ "$result" = PASS ]
+[ "$result" = PASS ] || exit 1
+
+# The disks go and the log stays (see tests/lemu/vms/clean.sh).
+PRESET="$preset" "$root/tests/lemu/vms/clean.sh" m19-boot.img m19-test.img m19-big.bin m19-back.bin m19-autoexec.bat

@@ -20,4 +20,6 @@ It boots a FAT disk of `tests/lemu/vms/make-disk.sh` whose `AUTOEXEC.BAT` runs, 
    reads the program's file into the buffer, the same twice as the program reads it, then `.DLL` lists the program and
    `TESTDLL.DLL` with their paths, and the variable's second write, and `Program terminated normally (0)`.
 
-The log between `DBG-BEGIN` and `DBG-END` is printed, then a `PASS` or `FAIL` line for each check.
+The log between `DBG-BEGIN` and `DBG-END` is printed, then a `PASS` or `FAIL` line for each check. Once every check has
+passed, the script deletes its disks in `build/<preset>/lemu/m29-debug` and keeps `serial.log` there; after a failure,
+they stay, to be examined.

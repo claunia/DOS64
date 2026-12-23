@@ -17,7 +17,8 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# Compares the transcript the shell test suite sent to COM2 with expected.txt; prints the differences, if any.
+# Compares the transcript the shell test suite sent to COM2 with expected.txt; prints the differences, if any. When they
+# are the same, deletes shell.img from the log's folder, build/<preset>/lemu; when they differ, it stays to be examined.
 #
 # Usage: tests/lemu/shell/check.sh [com2 log]   (default: build/uefi-debug/lemu/shell-com2.log)
 
@@ -36,6 +37,13 @@ fi
 if diff -u <(cat "$root/tests/lemu/shell/expected.txt"; echo) \
     <(tr -d '\r' < "$log" | sed -n '/^---- SHELL BEGIN$/,/^---- SHELL END$/p' | sed '1d;$d'); then
     echo "PASS shell"
+
+    # The suite passed: shell.img goes, the logs stay (see tests/lemu/vms/clean.sh).
+    dir="$(cd "$(dirname "$log")" && pwd -P)"
+
+    case "$dir" in
+        "$root"/build/*/lemu) PRESET="$(basename "$(dirname "$dir")")" "$root/tests/lemu/vms/clean.sh" shell.img ;;
+    esac
 else
     echo "FAIL shell"
     exit 1

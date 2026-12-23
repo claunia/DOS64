@@ -32,7 +32,8 @@ load another with `CHAIN` or `RUN file$`, which only the interpreter does, as th
 2. Start the VM on that disk: `DISK_IMAGE=build/uefi-debug/lemu/rbsuite.img tests/lemu/vms/run-vm.sh disk &`.
 3. `serial-expect` `---- RBSUITE END`, with a timeout of 25 minutes: each program's name comes on COM1 as it ends,
    `NAME /D` for the second pass. Then `vm-wait` until the VM is gone: it powers off by itself.
-4. Run `tests/lemu/m26-suite/check.sh`.
+4. Run `tests/lemu/m26-suite/check.sh`. When every program passes, it deletes `rbsuite.img` and the outputs it copied
+   out, `build/uefi-debug/lemu/rbsuite`; when one fails, they stay, to be examined.
 
 ## Expected result
 

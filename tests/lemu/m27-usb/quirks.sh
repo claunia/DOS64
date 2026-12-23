@@ -31,6 +31,7 @@
 # HELLO.TXT, which only its unit 0 has, COPY of a 4 MB file to the Bulk-Only disk and FC /B against the original, and
 # CHKDSK. Prints the log between QUIRKS-BEGIN and QUIRKS-END with the kernel's USB lines, then a line for each check,
 # and exits with the number that failed.
+# Its files are in build/<preset>/lemu/m27-quirks: once every check has passed, only serial.log stays there.
 #
 # Environment:
 #   PRESET  build preset whose images to use (default: uefi-debug)
@@ -127,5 +128,8 @@ check 'no REPORT LUNS: the usb-uas disk has its unit 0 alone, beside the Bulk-On
 check 'TYPE read HELLO.TXT on the UAS disk' 1 '^Hello from UAS3FAT'
 check 'FC found no differences on the Bulk-Only disk' 1 'no differences encountered'
 check 'the end was reached' 1 'QUIRKS-END'
+
+# Once every check has passed, the disks go and the log stays (see tests/lemu/vms/clean.sh).
+[ "$failed" -ne 0 ] || PRESET="$preset" "$root/tests/lemu/vms/clean.sh" m27-quirks
 
 exit "$failed"

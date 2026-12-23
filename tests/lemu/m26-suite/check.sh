@@ -19,7 +19,8 @@
 #
 # Copies what the suite's programs showed on DOS64 from rbsuite.img, once its VM has powered off, and compares it with
 # the output QBasic 1.1 gave, tests/unit/rbasic/programs/NAME.OUT, as tests/unit/rbasic/comp_programs.cpp does on the
-# host; prints a line for each program and variant, and the differences.
+# host; prints a line for each program and variant, and the differences. When every program passes, deletes rbsuite.img
+# and the copies, build/<preset>/lemu/rbsuite; when one fails, they stay to be examined.
 #
 # Usage: tests/lemu/m26-suite/check.sh [preset]
 
@@ -33,4 +34,7 @@ out="$build/lemu/rbsuite"
 rm -rf "$out"
 mkdir -p "$out"
 mcopy -s -n -i "$image@@1M" ::/RBSUITE/EXE ::/RBSUITE/EXED "$out/"
-python3 "$root/tests/lemu/m26-suite/check.py" "$root/tests/unit/rbasic/programs" "$out"
+python3 "$root/tests/lemu/m26-suite/check.py" "$root/tests/unit/rbasic/programs" "$out" || exit 1
+
+# Every program gave QBasic's output: the disk and the copies go (see tests/lemu/vms/clean.sh).
+PRESET="${1:-uefi-debug}" "$root/tests/lemu/vms/clean.sh" rbsuite.img rbsuite
