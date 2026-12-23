@@ -104,7 +104,7 @@ int main(int argc, char **argv)
         strncat(arguments, argv[i], sizeof(arguments) - strlen(arguments) - 1);
     }
 
-    int64_t result = dos64_syscall(DOS64_SYS_LOAD_DRIVER, (uint64_t)argv[first], (uint64_t)arguments, 0, 0, 0, 0);
+    int64_t result = dos64_load_driver(argv[first], arguments);
 
     if(result < 0)
     {
