@@ -117,9 +117,12 @@ VDM.INI, as a PIF file did, in the same format:
   NAME.VDM                      In the program's own directory; it
                                 overrides the one above.
 
-DOS64 comes with two demos in C:\DEMOS: Turbo C 2.01 (TC) and the
-shareware episode of Wolfenstein 3D (WOLF3D). <DEBUG> runs 16-bit
-programs in the VDM too.
+DOS64 comes with demos in C:\DEMOS: Turbo C 2.01 (TC); the shareware
+episodes of Wolfenstein 3D (WOLF3D), DOOM (DOOM) and Quake (QUAKE); and
+three benchmarks, which time the VDM: SYSTEM SPEED TEST (SPEEDSYS),
+Superscape 3D Benchmark (3DBENCH) and Landmark System Speed Test
+(LANDMARK). C:\DEMOS\README.TXT tells how to start each. <DEBUG> runs
+16-bit programs in the VDM too.
 
 Related: <SHARING>, <HIMEM>, <EMM386>, <DPMS>, <MEM>, <MIXER>, <DEBUG>,
 <HDA.SYS>, <CONFIGURE>
@@ -127,6 +130,10 @@ Related: <SHARING>, <HIMEM>, <EMM386>, <DPMS>, <MEM>, <MIXER>, <DEBUG>,
   C:\DEMOS\WOLF3D> WOLF3D
     Runs Wolfenstein 3D in the VDM, with its music and sound effects on
     DOS64's sound card.
+
+  C:\DEMOS\DOOM> DOOM -TIMEDEMO DEMO3
+    Plays DOOM's third demo as fast as the VDM can, and shows how many
+    frames it drew in how long (GAMETICS and REALTICS).
 
   [dosbox]
   machine = svga_paradise

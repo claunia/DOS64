@@ -205,8 +205,10 @@ variant. They are still never committed or put on DOS64's images. Borland C++, f
 of this kind: the tester's own copy, named in `BORLAND` when `make-matrix.sh` builds the disk; without it the test is
 skipped.
 
-The VDM's demos, Turbo C 2.01 and the Wolfenstein 3D shareware episode, are not of this kind: DOS64 distributes them
-by their copyright holders' permission (D094), and they are on the images in `C:\DEMOS`.
+The VDM's demos are not of this kind: Turbo C 2.01 and the Wolfenstein 3D shareware episode, which DOS64 distributes
+by their copyright holders' permission (D094), and SYSTEM SPEED TEST, 3D Bench, Landmark System Speed Test and the
+DOOM and Quake shareware episodes, which it distributes under their own terms (D368), are on the images in
+`C:\DEMOS`.
 
 ### DPMI test matrix
 

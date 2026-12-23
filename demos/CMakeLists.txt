@@ -16,8 +16,10 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# The VDM's demos in C:\DEMOS (D094), from third_party/: Turbo C 2.01 in C:\DEMOS\TC, laid out as its INSTALL program
-# lays it out on a hard disk, and the Wolfenstein 3D shareware episode in C:\DEMOS\WOLF3D. Their files are
+# The VDM's demos in C:\DEMOS (D094, D368), from third_party/: Turbo C 2.01 in C:\DEMOS\TC, laid out as its INSTALL
+# program lays it out on a hard disk, the Wolfenstein 3D shareware episode in C:\DEMOS\WOLF3D, the benchmarks
+# SYSTEM SPEED TEST, 3D Bench and Landmark System Speed Test in C:\DEMOS\SPEEDSYS, 3DBENCH and LANDMARK, and the
+# shareware episodes of DOOM and Quake in C:\DEMOS\DOOM and QUAKE, as their installers unpack them. Their files are
 # unmodified. DOS64's own are README.TXT, and Turbo C's settings for C:\DEMOS\TC, which INSTALL and the integrated
 # environment write: TURBOC.CFG for TCC and TCCONFIG.TC for TC.
 
@@ -68,6 +70,22 @@ dos64_stage_demo_files("${turboc}/unpacked/STARTUP" DEMOS/TC/STARTUP "${turboc}/
 # Wolfenstein 3D's files, all of which make the legal shareware version, with its license.
 dos64_stage_demo_files("${wolf3d}" DEMOS/WOLF3D "${wolf3d}/*.WL1" "${wolf3d}/*.EXE" "${wolf3d}/*.DOC"
                        "${wolf3d}/*.FRM")
+
+# The benchmarks and the games of D368, each with all its files and its license, as its package holds them or its
+# installer unpacks them: every file of its directory in third_party/, its subdirectories too, but UPSTREAM.md.
+foreach(demo speedsys:SPEEDSYS 3dbench:3DBENCH landmark:LANDMARK doom:DOOM quake:QUAKE)
+    string(REPLACE ":" ";" demo "${demo}")
+    list(GET demo 0 source)
+    list(GET demo 1 destination)
+    set(source "${PROJECT_SOURCE_DIR}/third_party/${source}")
+
+    file(GLOB_RECURSE files RELATIVE "${source}" "${source}/*")
+    list(REMOVE_ITEM files UPSTREAM.md)
+
+    foreach(file IN LISTS files)
+        dos64_stage_file(FILE "${source}/${file}" DESTINATION "DEMOS/${destination}/${file}")
+    endforeach()
+endforeach()
 
 get_property(demos GLOBAL PROPERTY DOS64_STAGE_TARGETS)
 list(REMOVE_ITEM demos ${staged_before})

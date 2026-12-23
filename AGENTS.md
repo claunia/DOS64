@@ -44,7 +44,8 @@ The repository is organized into multiple modules:
 |              | samples                                                                                              |
 | dosbox/      | DOS64 backends and integration code for DOSBox Staging (the VDM), and the patches applied to it      |
 | packages/    | The definitions of DOS64's packages (D213): what each holds and its licenses                         |
-| demos/       | The VDM's demos in `C:\DEMOS`: Turbo C 2.01 and Wolfenstein 3D, imported in `third_party/`           |
+| demos/       | The VDM's demos in `C:\DEMOS`: Turbo C 2.01, Wolfenstein 3D, DOOM, Quake and three benchmarks,       |
+|              | imported in `third_party/`                                                                           |
 | tools/       | Host tools: `mkimage`, `mkpkg`, `cpi2c`, `zic`, and the generators of NLS, help, hardware ID and VDM |
 |              | data                                                                                                 |
 | cmake/       | The build's CMake modules: toolchains, disk images, packages, help, host tools                       |

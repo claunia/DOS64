@@ -505,7 +505,7 @@ timer and idle hooks, because there are no threads.
 | `sdk/`            | Sysroot sources, libc OS layer, toolchain files, samples
 | `dosbox/`         | DOS64 backends and integration for DOSBox Staging
 | `net/`            | Network stack and redirector drivers
-| `demos/`          | The VDM's demos in `C:\DEMOS`, from programs imported in `third_party/` (D094)
+| `demos/`          | The VDM's demos in `C:\DEMOS`, from programs imported in `third_party/` (D094, D368)
 | `packages/`       | The definitions of DOS64's packages: the paths each owns and its licenses (D213)
 | `tools/`          | Host tools, such as `mkimage` for disk and ISO images and `mkpkg` for packages
 | `tests/`          | GoogleTest unit tests (`tests/unit/`) and LEMU scenarios (`tests/lemu/`)
@@ -9004,3 +9004,25 @@ before, the menu's music at -30 dBFS (about a quarter of it lost to underruns, a
 with KVM, as fast as before, the menu's music at -23 dBFS and the pistol at -14 dBFS on `usb-audio`, the music at
 -24 dBFS on HDA; and with a Generalplus headset passed through, whose packets all carried the music with and without
 KVM.
+
+### D368: Three benchmarks and DOOM's and Quake's shareware episodes join the demos, each under its own terms
+
+2026-12-23. `C:\DEMOS` (D094) gains five programs the user chose, which time the VDM or show it running the games of
+DOS's last years: SYSTEM SPEED TEST 4.78 (`SPEEDSYS`, Vladimir Afanasiev's system information and benchmark program),
+Superscape 3D Benchmark VGA 1.0c (`3DBENCH`, Dimension International's frames per second), Landmark System Speed Test
+6.00 (`LANDMARK`, the processor's, coprocessor's and video's rating in MHz), and the shareware episodes of DOOM 1.9
+(`DOOM`) and Quake 1.06 (`QUAKE`, a 32-bit program, with its own CWSDPMI). Each is imported in `third_party/` from
+its original release, never from a later collection, unmodified, with an `UPSTREAM.md` giving its origin, checksums,
+license and date; what an archive's BBS added (comments, empty marker entries) is left out. DOOM's and Quake's
+installers only unpack a self-extracting archive, so their directories hold that archive's files, read with 7-Zip, as
+the installer leaves them; DOOM's SETUP, which the installer then runs, is left to the user. Like Wolfenstein 3D's,
+the files are committed as they are, the largest Quake's 18 MB `PAK0.PAK`. Why each may be shipped, free of charge:
+SYSTEM SPEED TEST is freeware, free to copy and distribute unmodified for noncommercial use without a fee (its author
+later released 4.79's source under the GPL); 3D Bench's `3DBENCH.DOC` permits free distribution, without charge,
+unaltered and not detached; DOOM's shareware version is made to be given away free, and John Carmack wrote in 1999
+that its WAD is freely distributable; Quake's `SLICNSE.TXT` lets the end user distribute the Software as a whole, free
+of charge only, with the license always beside it, which is why every file of its archive comes, and the user chose to
+ship it so. Landmark's release states no license ("All Rights Reserved", no terms of distribution); it was Landmark's
+free promotional release, given away on BBSes ("Release to the public" in its `FILE_ID.DIZ`), and the user chose to
+ship it as that, unmodified with its documentation. CWSDPMI's source is not in Quake's files: where it is available is
+said in `C:\DEMOS\README.TXT` and in Quake's `UPSTREAM.md`, outside Quake's own files, which stay as id made them.
