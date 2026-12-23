@@ -652,9 +652,9 @@ int64_t dos64_security_get(dos64_security_info *info);
 ----
 
 Description::
-The `dos64_security_get` function describes DR-DOS's system security in the `dos64_security_info` at `info`: whether it
-is on, DOS64 having started from a disk with a Master Key, how many secured drives are closed until a Master Key is
-given, and the security directory.
+The `dos64_security_get` function describes DR-DOS's system security in the `dos64_security_info` at `info`: `on`, 1
+when it is on, DOS64 having started from a disk with a Master Key, so that LOGIN takes the User Key too; `closed`, how
+many secured drives are closed until a Master Key is given; and `directory`, the security directory.
 
 Returns::
 0.
@@ -766,8 +766,9 @@ int64_t dos64_loader_volume(dos64_loader_volume_info *volume);
 
 Description::
 The `dos64_loader_volume` function describes the volume the firmware started DOS64's loader from, which holds
-`LOADER.INI` in `\EFI\DOS64`, in the `dos64_loader_volume_info` at `volume`: its drive, 1 for A:, when it has one, else
-0, with its disk and its first sector and size there, as the EFI System partition has no drive.
+`LOADER.INI` in `\EFI\DOS64`, in the `dos64_loader_volume_info` at `volume`: `drive`, its drive, 1 for A:, when it has
+one, else 0, as the EFI System partition has none; `disk`, its disk, from `DOS64_DISK_FIRST`, as the drive IOCTLs
+number disks; and `first_sector` and `sectors`, where it is on that disk, its first sector 0 for a whole disk.
 
 Returns::
 0.

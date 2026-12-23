@@ -177,11 +177,58 @@ int64_t dos64_get_power_status(dos64_power_status *status);
 ----
 
 Description::
-The `dos64_get_power_status` function gives, in the `dos64_power_status` at `status`, the power setting, how idle the
-processor has been, whether the AC adapter is connected, and the batteries' charge, as POWER shows them.
++
+--
+The `dos64_get_power_status` function gives, in the `dos64_power_status` at `status`, whose `size` the program sets
+first to `sizeof(dos64_power_status)`, the power setting, how idle the processor has been, whether the AC adapter is
+connected, and the batteries' charge, as POWER shows them:
+
+`size`::: Set by DOS64 to the size of its structure.
+
+`setting`::: The power setting, a `DOS64_POWER_*`, as `dos64_power_setting` sets it.
+
+`ac`::: 1 on mains power, 0 on batteries, and -1 when no AC adapter tells.
+
+`idle_us`, `up_us`::: The microseconds the processor was halted since DOS64 started, and those since it started: their
+ratio is how idle it was.
+
+`halted_polls`::: The times a program that polled was halted until the next interrupt.
+
+`battery_count`, `batteries`::: The batteries the firmware's ACPI tables describe, up to `DOS64_BATTERIES` (4), each a
+`dos64_battery`.
+
+A `dos64_battery` describes a battery as ACPI tells it:
+
+`present`::: 1 when a battery is in the bay.
+
+`milliamps`::: 1 when its capacities are in mAh and its rate in mA; 0 when they are in mWh and mW.
+
+`rechargeable`::: 1 for a battery that is recharged.
+
+`state`::: `DOS64_BATTERY_DISCHARGING` while it is discharged, `DOS64_BATTERY_CHARGING` while it is charged, and
+`DOS64_BATTERY_CRITICAL` when its charge is critically low.
+
+`design_capacity`, `full_capacity`, `remaining`::: Its capacity as it was made, when it was last charged fully, and
+now.
+
+`rate`::: The rate at which it is charged or discharged.
+
+`design_voltage`, `voltage`::: Its voltage as it was made, and now, in mV.
+
+`warning`, `low`::: The remaining capacities at which the firmware warns that it is low, and that it is very low.
+
+`cycles`::: The times it was charged.
+
+`model`, `serial`, `type`, `oem`::: Its model, serial number, chemistry and maker, as strings.
+
+A value the firmware does not know is `DOS64_BATTERY_UNKNOWN`.
+--
 
 Returns::
 0.
+
+Errors::
+`DOS64_E_INVALID_DATA` for a `size` smaller than the structure.
 
 See Also::
 `dos64_power_setting`
