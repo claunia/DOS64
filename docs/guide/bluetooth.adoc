@@ -129,6 +129,10 @@ passkey to type on it, then its Enter key, and a star for each digit it tells. W
 in the box the window opens, and choose OK. A device with neither a display nor keys pairs by itself. The window then
 says the device is paired, or why it is not; choose OK. kbd:[Esc] gives the pairing up.
 
+To pair from the other device instead, as a phone does, press kbd:[V] and choose the computer in the phone's Bluetooth
+settings. The same window shows the pairing, with the number to compare; once the phone is paired, the computer stops
+being visible.
+
 The other keys act on the highlighted device, in Devices and in Paired:
 
 [cols="1,4",options="header"]
@@ -138,9 +142,11 @@ The other keys act on the highlighted device, in Devices and in Paired:
 does the same, or disconnects a device that is connected.
 |kbd:[D] |Disconnects the device.
 |kbd:[F] |Forgets the device, after you choose Yes: its keys are deleted, and it must be paired again.
+|kbd:[V] |Makes the computer visible for two minutes, so that a phone or another computer finds it and pairs with it
+(see <<bluetooth-visible>>). The line above the list counts the seconds left; kbd:[V] again stops it.
 |kbd:[O] |Turns the controller on, or off, after you choose Yes.
 |kbd:[F1] |Shows the keys.
-|kbd:[Esc] |Leaves BLUETOOTH. A scan that is running goes on.
+|kbd:[Esc] |Leaves BLUETOOTH. A scan that is running goes on; the computer stops being visible.
 |===
 
 On a computer with two controllers, highlight one in the Controllers tab and press kbd:[Enter]: the other tabs then
