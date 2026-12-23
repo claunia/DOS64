@@ -50,7 +50,8 @@ extern "C"
         uint16_t clock_offset;  ///< As the inquiry result gave it.
         uint16_t appearance;
         uint32_t device_class;
-        uint64_t heard;  ///< When it was last heard, in the caller's milliseconds.
+        uint64_t heard;        ///< When it was last heard, in the caller's milliseconds.
+        uint64_t connectable;  ///< When it last advertised that it takes connections.
         char     name[BT_NAME_MAX + 1];
     } bt_device;
 

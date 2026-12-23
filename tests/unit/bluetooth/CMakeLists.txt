@@ -19,14 +19,16 @@
 # Unit tests for the kernel's Bluetooth layer (drivers/bluetooth), built for the host from its own sources: HCI's
 # commands, packets put together, the events of inquiry, LE scanning, remote names and connections, and L2CAP; SMP's
 # commands and pairing methods, the pairing cryptography against the specification's sample data, with the host's
-# mbedTLS, and BLUETOOTH.INI; HID's protocol clients, and Sony's pads' reports.
+# mbedTLS, and BLUETOOTH.INI; the decisions of paired devices coming back; HID's protocol clients, and Sony's pads'
+# reports.
 
 set(bluetooth "${PROJECT_SOURCE_DIR}/drivers/bluetooth")
 
 dos64_add_unit_test(bluetooth_tests SOURCES hci_tests.cpp devices_tests.cpp l2cap_tests.cpp keys_tests.cpp
-                                            smp_tests.cpp smpcrypto_tests.cpp lepair_tests.cpp "${bluetooth}/hci.c"
-                                            "${bluetooth}/devices.c" "${bluetooth}/l2cap.c" "${bluetooth}/keys.c"
-                                            "${bluetooth}/smp.c" "${bluetooth}/smpcrypto.c" "${bluetooth}/lepair.c"
+                                            smp_tests.cpp smpcrypto_tests.cpp lepair_tests.cpp reconnect_tests.cpp
+                                            "${bluetooth}/hci.c" "${bluetooth}/devices.c" "${bluetooth}/l2cap.c"
+                                            "${bluetooth}/keys.c" "${bluetooth}/smp.c" "${bluetooth}/smpcrypto.c"
+                                            "${bluetooth}/lepair.c" "${bluetooth}/reconnect.c"
                                     LIBRARIES dos64_base dos64_mbedtls_full)
 dos64_add_unit_test(bluetooth_profile_tests SOURCES sdp_tests.cpp att_tests.cpp gatt_tests.cpp hidp_tests.cpp
                                                     hogp_tests.cpp sonypad_tests.cpp "${bluetooth}/sdp.c"

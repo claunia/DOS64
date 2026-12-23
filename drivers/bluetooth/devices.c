@@ -222,7 +222,11 @@ int bt_table_add(bt_table *t, const bt_heard *h, uint64_t now)
 
     if(random) d->flags |= DOS64_BLUETOOTH_DEVICE_RANDOM;
     if(h->flags & BT_HEARD_RSSI) d->rssi = h->rssi;
-    if(h->flags & BT_HEARD_CONNECTABLE) d->flags |= DOS64_BLUETOOTH_DEVICE_CONNECTABLE;
+    if(h->flags & BT_HEARD_CONNECTABLE)
+    {
+        d->flags |= DOS64_BLUETOOTH_DEVICE_CONNECTABLE;
+        d->connectable = now;
+    }
 
     if(h->flags & BT_HEARD_CLASS)
     {
