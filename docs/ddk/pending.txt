@@ -19,16 +19,4 @@
 # The functions of <dos64/driver.h> that have no entry in the DDK's reference yet, one a line. Each task of M22 that
 # writes their entries takes them out; the ddk_reference test checks the list against the header and the entries, so
 # that a new function gets its entry or a line here.
-dos64k_bluetooth_rfcomm_open
-dos64k_bluetooth_rfcomm_listen
-dos64k_bluetooth_rfcomm_unlisten
-dos64k_bluetooth_rfcomm_send
-dos64k_bluetooth_rfcomm_modem
-dos64k_bluetooth_rfcomm_close
-dos64k_bluetooth_sdp_add
-dos64k_bluetooth_sdp_remove
-dos64k_bluetooth_sco_open
-dos64k_bluetooth_sco_accept
-dos64k_bluetooth_sco_close
-dos64k_bluetooth_sco_info
 dos64k_audio_chosen

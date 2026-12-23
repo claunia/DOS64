@@ -23,15 +23,17 @@
 These functions are for a driver of a Bluetooth profile, such as the audio driver: the kernel drives the controllers,
 pairs the devices and keeps their keys, and gives the driver connections to the paired devices and L2CAP channels over
 them. The driver registers a client, whose callbacks tell it of connections and channels; it opens channels to a
-profile's PSM, or listens for those the devices open, and sends and receives the profile's messages on them.
+profile's PSM, or listens for those the devices open, and sends and receives the profile's messages on them. Over
+those, the kernel gives LE's isochronous channels and ATT's channel, RFCOMM's streams, DOS64's SDP records, which
+devices read to find its services, and the synchronous links that carry a headset's voice.
 
 Addresses are written most significant byte first, as programs see them, in a `dos64_bluetooth_address` or a
 `dos64_bluetooth_device` of `<dos64/syscalls.h>`. A connection is known by a number that no other connection takes
 again, and a channel by its connection's number and its CID on DOS64's side.
 
-Every callback comes from deferred work, one at a time, and must not wait. The functions never wait either: what they
-send is queued. A driver calls them from its callbacks, from deferred work or a timer, or from `DriverEntry`, never from
-an interrupt handler.
+Every callback comes from deferred work, one at a time, and must not wait, but for a synchronous link's samples, which
+come from an interrupt. The functions never wait either: what they send is queued. A driver calls them from its
+callbacks, from deferred work or a timer, or from `DriverEntry`, never from an interrupt handler.
 
 [.function]
 === dos64k_bluetooth_register
@@ -524,7 +526,8 @@ numbers them, into the `dos64_bluetooth_le_info` that `info` points to, whose `s
 |`features`
 |The controller's LE features, as LE Read Local Supported Features gives them, the least significant byte first. Bit
 `DOS64_BLUETOOTH_LE_CIS_CENTRAL` (28) says it sets connected isochronous streams up as the central, which LE Audio
-needs.
+needs; `DOS64_BLUETOOTH_LE_CIS_PERIPHERAL` (29) that it takes them as the peripheral; `DOS64_BLUETOOTH_LE_ISO_HOST` (32)
+that it lets the host say it takes isochronous channels.
 
 |`iso_mtu`
 |The longest data load of an ISO data packet the controller takes, 0 when it has no ISO buffers.
@@ -705,6 +708,496 @@ Errors::
 
 See Also::
 `dos64k_bluetooth_connect`, `dos64k_bluetooth_send`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_bluetooth_rfcomm_open
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+int dos64k_bluetooth_rfcomm_open(dos64_bluetooth_rfcomm_client *client,
+                                 uint32_t link, uint8_t channel,
+                                 uint32_t *dlc);
+----
+
+Description::
++
+--
+RFCOMM carries serial ports' streams over an L2CAP channel of a BR/EDR connection: each stream is a data link
+connection, a DLC, to one of a device's server channels, numbered 1 to 30, which its SDP records name for each service,
+such as a headset's Headset or Hands-Free service. The kernel runs RFCOMM's session on each connection, its credits and
+its modem status; a driver opens DLCs and listens for those that devices open, through a client whose callbacks tell
+it of them.
+
+The `dos64k_bluetooth_rfcomm_open` function opens a DLC to the server channel `channel` of the device of the connection
+`link`, which the driver holds, as `dos64k_bluetooth_connect` gives it. It opens RFCOMM's session first when the
+connection has none. It returns at once, with the DLC's number in `dlc`, which no other DLC takes again; the client's
+`opened` tells when the DLC is open, its `closed` when it could not be. The kernel keeps the pointer `client`, which
+must stay valid while the client has DLCs or listens. The `dos64_bluetooth_rfcomm_client` it points to has these fields:
+
+[cols="1,3"]
+|===
+|Field |Meaning
+
+|`size`
+|`sizeof(dos64_bluetooth_rfcomm_client)`, as the structure may grow.
+
+|`context`
+|The driver's, given back to each callback.
+
+|`opened`
+|The DLC `dlc` opened on the connection `link`, to the device's server channel `channel` or to the one of DOS64's the
+client listens on. `mtu` is the most bytes a send takes.
+
+|`closed`
+|The DLC closed, `reason` 0, or could not open: `DOS64_BLUETOOTH_RFCOMM_REFUSED` when nobody listens on the device's
+channel or the device refused, `DOS64_BLUETOOTH_RFCOMM_TIMEOUT` when it did not answer, and
+`DOS64_BLUETOOTH_RFCOMM_LOST` when RFCOMM's session, its L2CAP channel or the connection went.
+
+|`received`
+|Data came on the DLC: `length` bytes at `data`, valid only during the call.
+
+|`modem`
+|The device changed its modem status on the DLC: the `DOS64_BLUETOOTH_MODEM_*` signals it sets, as
+`dos64k_bluetooth_rfcomm_modem` describes them. NULL to hear none.
+
+|`sent`
+|A send refused as busy may be tried again. NULL for a driver that tries again at its own pace.
+|===
+
+Every callback comes from deferred work, one at a time, and must not wait.
+--
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_PARAMETER` for a NULL `client` or `dlc`, a `size` too small, or a channel that is not 1 to 30;
+`DOS64_E_NOT_CONNECTED` when there is no such BR/EDR connection, or RFCOMM's L2CAP channel cannot be opened;
+`DOS64_E_ALREADY_ASSIGNED` when the connection has a DLC to that channel already; `DOS64_E_NO_MEMORY` when the kernel's
+tables of sessions and DLCs are full.
+
+See Also::
+`dos64k_bluetooth_rfcomm_listen`, `dos64k_bluetooth_rfcomm_send`, `dos64k_bluetooth_rfcomm_close`,
+`dos64k_bluetooth_connect`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+
+static dos64_bluetooth_rfcomm_client rfcomm;
+static uint32_t                      command_dlc;
+
+static void opened(void *context, uint32_t dlc, uint32_t link, uint8_t channel, uint16_t mtu)
+{
+    static const char hello[] = "AT+BRSF=0\r";
+
+    dos64k_bluetooth_rfcomm_send(dlc, hello, sizeof(hello) - 1);
+}
+
+static void closed(void *context, uint32_t dlc, int reason)
+{
+    dos64k_log("rfcomm: DLC %u closed (%d)", (unsigned)dlc, reason);
+}
+
+static void received(void *context, uint32_t dlc, const uint8_t *data, size_t length)
+{
+    dos64k_log("rfcomm: %u bytes", (unsigned)length);
+}
+
+// Opens a DLC to the server channel the device's SDP record names,
+// over the connection link the driver holds.
+int open_commands(uint32_t link, uint8_t channel)
+{
+    rfcomm.size     = sizeof(rfcomm);
+    rfcomm.opened   = opened;
+    rfcomm.closed   = closed;
+    rfcomm.received = received;
+
+    return dos64k_bluetooth_rfcomm_open(&rfcomm, link, channel, &command_dlc);
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_bluetooth_rfcomm_listen, dos64k_bluetooth_rfcomm_unlisten
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+int dos64k_bluetooth_rfcomm_listen(dos64_bluetooth_rfcomm_client *client,
+                                   uint8_t channel);
+void dos64k_bluetooth_rfcomm_unlisten(dos64_bluetooth_rfcomm_client *client,
+                                      uint8_t channel);
+----
+
+Description::
+The `dos64k_bluetooth_rfcomm_listen` function takes the DLCs that devices open to DOS64's server channel `channel`, 1 to
+30, or to the first channel free when `channel` is 0: each is accepted and told by the client's `opened`, on whatever
+connection it comes. A channel has one listener. The driver names the channel in its service's SDP record, which it
+adds with `dos64k_bluetooth_sdp_add`, for devices to find. The `dos64k_bluetooth_rfcomm_unlisten` function stops taking
+DLCs on a channel the client listens on; the DLCs open on it stay open. It passes over a channel another client listens
+on.
+
+Returns::
+`dos64k_bluetooth_rfcomm_listen`: the channel taken, 1 to 30.
+
+Errors::
+`DOS64_E_INVALID_PARAMETER` for a NULL `client`, a `size` too small, or a channel past 30;
+`DOS64_E_ALREADY_ASSIGNED` when another client listens on the channel; `DOS64_E_NO_MEMORY` when `channel` is 0 and
+every channel is taken.
+
+See Also::
+`dos64k_bluetooth_rfcomm_open`, `dos64k_bluetooth_sdp_add`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_bluetooth_rfcomm_send
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+int dos64k_bluetooth_rfcomm_send(uint32_t dlc, const void *data,
+                                 size_t length);
+----
+
+Description::
+The `dos64k_bluetooth_rfcomm_send` function sends the `length` bytes at `data` on the open DLC `dlc`, at most its MTU,
+as the client's `opened` told it. It copies them and returns. RFCOMM's credits pace each DLC: when the device gives
+none, or the controller's queue is full, the send is refused with `DOS64_E_WOULD_BLOCK`, and the client's `sent` tells
+when to try again.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_NOT_CONNECTED` when the DLC is not open; `DOS64_E_INVALID_DATA` for more bytes than its MTU;
+`DOS64_E_WOULD_BLOCK` while the device gives no credits or the controller's queue is full.
+
+See Also::
+`dos64k_bluetooth_rfcomm_open`, `dos64k_bluetooth_rfcomm_modem`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_bluetooth_rfcomm_modem
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+int dos64k_bluetooth_rfcomm_modem(uint32_t dlc, uint8_t signals);
+----
+
+Description::
++
+--
+The `dos64k_bluetooth_rfcomm_modem` function sets DOS64's modem status on the open DLC `dlc`, which RFCOMM sends the
+device: the V.24 signals of a serial port, those set in `signals`. The client's `modem` hears the device's.
+
+[cols="2,3"]
+|===
+|Signal |Meaning
+
+|`DOS64_BLUETOOTH_MODEM_FC`
+|Flow control: the sender takes no data now.
+
+|`DOS64_BLUETOOTH_MODEM_RTC`
+|Ready to communicate, as DTR and DSR.
+
+|`DOS64_BLUETOOTH_MODEM_RTR`
+|Ready to receive, as RTS and CTS.
+
+|`DOS64_BLUETOOTH_MODEM_IC`
+|An incoming call, as RI.
+
+|`DOS64_BLUETOOTH_MODEM_DV`
+|Data valid, as DCD.
+|===
+--
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_NOT_CONNECTED` when the DLC is not open.
+
+See Also::
+`dos64k_bluetooth_rfcomm_send`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_bluetooth_rfcomm_close
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+int dos64k_bluetooth_rfcomm_close(uint32_t dlc);
+----
+
+Description::
+The `dos64k_bluetooth_rfcomm_close` function closes the DLC `dlc`. The client's `closed` tells when it is closed: at
+once, before the function returns, for a DLC still waiting for its session, which is given up; later, once the device
+answers, for an open one.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_NOT_CONNECTED` for no such DLC.
+
+See Also::
+`dos64k_bluetooth_rfcomm_open`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_bluetooth_sdp_add, dos64k_bluetooth_sdp_remove
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+int dos64k_bluetooth_sdp_add(const void *record, size_t length,
+                             uint32_t *handle);
+int dos64k_bluetooth_sdp_remove(uint32_t handle);
+----
+
+Description::
++
+--
+DOS64 answers the SDP requests of devices, which read its service records to find what it offers: an A2DP source and an
+AVRCP controller are there from the start. The `dos64k_bluetooth_sdp_add` function adds the `length` bytes at `record`
+to them, as one service record: a data element sequence of attribute IDs and their values, in ascending order of ID,
+whose first attribute is the record's handle, attribute 0000h, a 32-bit unsigned integer. The kernel writes the
+handle's value, and copies the record; it gives the handle in `handle`.
+
+The `dos64k_bluetooth_sdp_remove` function takes back the record of handle `handle`, as a driver does before it is
+unloaded.
+--
+
+Returns::
+0.
+
+Errors::
+`dos64k_bluetooth_sdp_add`: `DOS64_E_INVALID_DATA` for a record that is not a well-formed data element sequence, that
+does not start with its handle, or that is longer than 512 bytes; `DOS64_E_NO_MEMORY` when 16 records are added already.
+`dos64k_bluetooth_sdp_remove`: `DOS64_E_INVALID_HANDLE` for a handle no record added has.
+
+See Also::
+`dos64k_bluetooth_rfcomm_listen`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+
+// A Serial Port service on RFCOMM's server channel 5.
+static const uint8_t record[] = {
+    0x35, 0x21,                                     // the record
+    0x09, 0x00, 0x00, 0x0A, 0x00, 0x00, 0x00, 0x00, // its handle, which the kernel writes
+    0x09, 0x00, 0x01, 0x35, 0x03, 0x19, 0x11, 0x01, // service class: Serial Port
+    0x09, 0x00, 0x04, 0x35, 0x0C,                   // protocols:
+    0x35, 0x03, 0x19, 0x01, 0x00,                   //   L2CAP
+    0x35, 0x05, 0x19, 0x00, 0x03, 0x08, 0x05,       //   RFCOMM, channel 5
+};
+
+static uint32_t serial_record;
+
+int add_serial_port(void)
+{
+    return dos64k_bluetooth_sdp_add(record, sizeof(record), &serial_record);
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_bluetooth_sco_open
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+int dos64k_bluetooth_sco_open(dos64_bluetooth_sco_client *client,
+                              uint32_t link, uint32_t flags,
+                              uint32_t *sco);
+----
+
+Description::
++
+--
+A synchronous link, SCO or eSCO, carries a headset's voice both ways on a BR/EDR connection, at the link's own pace. The
+`dos64k_bluetooth_sco_open` function sets one up on the connection `link`, which the driver holds: eSCO with the
+Hands-Free profile's settings, the best first, then SCO's for CVSD where the controller or the device takes no eSCO. It
+returns at once, with the link's number in `sco`; the client's `connected` tells when it is up. A controller carries one
+synchronous link at a time, and only where its transport can, as a USB controller's isochronous endpoints do.
+
+`flags` is `DOS64_BLUETOOTH_SCO_CVSD`, for CVSD in the air, made by the controller of the host's 16-bit samples at
+8 kHz, or `DOS64_BLUETOOTH_SCO_TRANSPARENT`, for the host's bytes as they are, as the Hands-Free profile's mSBC needs.
+
+The kernel keeps the pointer `client`, which must stay valid while the link is up. The `dos64_bluetooth_sco_client` it
+points to has these fields:
+
+[cols="1,3"]
+|===
+|Field |Meaning
+
+|`size`
+|`sizeof(dos64_bluetooth_sco_client)`, as the structure may grow.
+
+|`context`
+|The driver's, given back to each callback.
+
+|`connected`
+|The link `sco` is up, `status` 0, or could not be made: the controller's error code, or -1 when it gave none. From
+deferred work.
+
+|`disconnected`
+|The link went, for `reason`, the controller's error code. From deferred work.
+
+|`fill`
+|The next `length` bytes to send, at `data`: 16-bit samples at 8 kHz, mono, the least significant byte first, on a CVSD
+link; the transparent stream's bytes, mSBC's frames, on a transparent one. What the callback leaves goes as zeros.
+
+|`received`
+|The `length` bytes received at `data`, as `fill` gives them, with zeros where nothing came; valid only during the call.
+|===
+
+The kernel calls `fill` and `received` from the interrupt of the controller's isochronous stream, with interrupts off,
+as each packet goes out and comes in: they are quick, and never wait.
+--
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_PARAMETER` for a NULL `client` or `sco`, or a `size` too small; `DOS64_E_NOT_CONNECTED` when there is
+no such BR/EDR connection; `DOS64_E_NOT_SUPPORTED` when the controller cannot carry a synchronous link;
+`DOS64_E_ALREADY_ASSIGNED` when it carries one already; `DOS64_E_NO_MEMORY` when the kernel's table of links is full.
+
+See Also::
+`dos64k_bluetooth_sco_accept`, `dos64k_bluetooth_sco_close`, `dos64k_bluetooth_sco_info`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_bluetooth_sco_accept
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+int dos64k_bluetooth_sco_accept(dos64_bluetooth_sco_client *client,
+                                uint32_t link, uint32_t flags);
+----
+
+Description::
+The `dos64k_bluetooth_sco_accept` function takes the synchronous link that the device of the connection `link` sets up
+itself, as a headset does when its user answers a call on it, for the client `client`, coded as `flags` says, as for
+`dos64k_bluetooth_sco_open`. The client's `connected` tells when the link is up. A NULL `client` stops taking the
+device's links; the kernel refuses them then.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_PARAMETER` for a `size` too small; `DOS64_E_NOT_CONNECTED` when there is no such connection;
+`DOS64_E_NO_MEMORY` when the kernel takes links on 4 connections already.
+
+See Also::
+`dos64k_bluetooth_sco_open`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_bluetooth_sco_close
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+int dos64k_bluetooth_sco_close(uint32_t sco);
+----
+
+Description::
+The `dos64k_bluetooth_sco_close` function ends the synchronous link `sco`, or gives up setting it up. The client's
+`disconnected` tells when it is gone.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_NOT_CONNECTED` for no such link.
+
+See Also::
+`dos64k_bluetooth_sco_open`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_bluetooth_sco_info
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+bool dos64k_bluetooth_sco_info(uint32_t sco, uint32_t *link, bool *esco,
+                               uint8_t *air_mode);
+----
+
+Description::
+The `dos64k_bluetooth_sco_info` function describes the synchronous link `sco` while it is up: the connection it is on
+in `link`, true in `esco` when it is an eSCO link, and its air mode in `air_mode`, `DOS64_BLUETOOTH_AIR_CVSD` or
+`DOS64_BLUETOOTH_AIR_TRANSPARENT`. Any of the pointers may be NULL.
+
+Returns::
+True, or false when the link is not up.
+
+See Also::
+`dos64k_bluetooth_sco_open`
 
 Systems::
 DOS64
