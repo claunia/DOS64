@@ -48,29 +48,40 @@ BTINTEL.SYS and BTRTL.SYS load it. Until the driver loads, BLUETOOTH
 lists such a controller as starting.
 
 BLUETOOTH alone, at the command prompt, shows a full screen with three
-tabs, which Alt and the tab's letter, Tab, or a click shows:
+tabs, which Alt and the tab's letter, Tab or Shift+Tab, or a click shows.
+The line above the list shows the controller: its number, name and
+address, whether it is on, and whether it scans or is visible:
 
   Devices      The devices the controller heard, the strongest first,
                with their names, kinds, signals, addresses, and whether
                they are paired or connected. While a scan runs, they
                show up as they are heard.
+               Below the list: the device's full name, its kinds of
+               Bluetooth, and whether it is paired and connected.
   Paired       The devices paired with the controller, and whether each
                is connected, and encrypted.
-  Controllers  The controllers, as BLUETOOTH /LIST lists them.
+  Controllers  The controllers, as BLUETOOTH /LIST lists them; an
+               asterisk marks the one the other tabs show.
 
 Its keys, shown on its last line, which takes a click too:
 
-  S            Scans for the devices around.
+  Up, Down     Highlight a device; Page Up, Page Down, Home and End
+               move further.
+  S            Scans for the devices around, for 20 seconds or more;
+               the seconds show above the list.
   Enter        In Devices, pairs the device highlighted; in Paired,
                connects or disconnects it; in Controllers, shows the
                controller's devices in the other tabs.
-  C, D, F      Connect, disconnect, or forget the device highlighted.
+  C, D, F      Connect, disconnect, or forget the device highlighted,
+               in Devices and Paired. C waits until the connection is
+               encrypted, or 30 seconds; F asks first.
   V            Makes the computer visible for two minutes, as
                BLUETOOTH VISIBLE does, so that a phone finds it and
                pairs with it; V again stops it. The seconds left show
                above the list.
-  O            Turns the controller on or off.
-  F1           Shows the keys. Esc leaves.
+  O            Turns the controller on, or off after asking.
+  F1           Shows the keys.
+  Esc, Alt+X   Leave.
 
 A double click on a device is Enter. Pairing shows a window that
 follows it: the number to compare, which Yes or No answers, or the
@@ -121,8 +132,8 @@ unless told, when the device was heard so.
 BLUETOOTH VISIBLE lets a phone, or another computer, find this one and
 pair with it from its own Bluetooth settings. For two minutes, or the
 seconds given, up to 300, other devices that look around them list the
-computer, as a computer, under the host name of NET.CFG (HOST_NAME), or
-DOS64 when it gives none; at other times nothing finds it. BLUETOOTH
+computer, as a computer, under its name, which CONFIG.SYS's HOSTNAME
+gives, or DOS64 without it; at other times nothing finds it. BLUETOOTH
 waits, showing the seconds left. When a device pairs, both show a
 number: when the device shows the same one, accept the pairing on it
 and press Y, otherwise N; a passkey is typed or shown as with PAIR.
@@ -132,13 +143,21 @@ ends it too. A device can pair only while BLUETOOTH waits: one that
 tries at another time is refused. A device paired so is paired as any
 other: it comes back by itself, and BLUETOOTH FORGET forgets it.
 
+Some phones' Bluetooth settings list headphones and keyboards but never
+a computer. Such a phone finds DOS64 from an app that lists the Low
+Energy devices around it: connecting to DOS64 there starts the pairing.
+Or pair from DOS64's side: open the phone's Bluetooth settings, so that
+it can be found, and give BLUETOOTH PAIR the address BLUETOOTH SCAN
+lists for it.
+
 BLUETOOTH PAIRED lists the devices paired with the controller, and
 whether each is connected, and encrypted. BLUETOOTH CONNECT connects a
 paired device and encrypts the connection; a Low Energy device that
 changes its address must have been heard by a scan first. BLUETOOTH
 DISCONNECT ends a device's connection, and BLUETOOTH FORGET forgets a
 paired device: its keys are taken out of BLUETOOTH.INI, and it must be
-paired again to be used.
+paired again to be used. Each controller has its own paired devices: a
+device paired with one is not paired with the other.
 
 A paired keyboard, mouse or gamepad is used as soon as it connects, by
 itself or with BLUETOOTH CONNECT: a keyboard types as the computer's own
@@ -160,7 +179,35 @@ Exit codes:
   2  The controller did not answer, is off, or was unplugged; or the
      pairing failed, or the device was not paired, connected or heard.
 
-Related: <BTINTEL.SYS>, <BTRTL.SYS>, <JOYSTICK>, <MIXER>
+Related: <BTAUDIO.SYS>, <BTINTEL.SYS>, <BTRTL.SYS>, <HOSTNAME>,
+<JOYSTICK>, <MIXER>
+.page Troubleshooting
+* BLUETOOTH says "No Bluetooth controller": DOS64 found none. A dongle
+  can be plugged in at any time, and is taken as it comes.
+* The controller stays "Starting": it waits for its firmware. Load
+  BTINTEL.SYS for Intel's, BTRTL.SYS for Realtek's; INSTALLHW finds which.
+* The controller stays "Off" after its driver loaded: its firmware
+  could not be loaded. The driver says why as it loads, and KLOG$ keeps
+  it: most often a file missing from \DOS64\FIRMWARE. Put the file there,
+  then BLUETOOTH ON tries again.
+* A device that was paired with DOS64 before, and still keeps that
+  pairing, cannot pair again, nor connect, once DOS64 forgot it: DOS64
+  refuses its old keys, and KLOG$ says the device "asks to encrypt with a
+  key DOS64 does not keep". Forget DOS64 in the device's own settings, or
+  reset its pairings as its manual tells, then pair it again.
+* CONNECT says "Connected, but not encrypted: the device may have lost
+  its keys": the device forgot the pairing. BLUETOOTH FORGET it, then
+  pair it again.
+* A Low Energy keyboard or mouse that sleeps comes back only once a key
+  is pressed or the mouse moved: until then it says nothing, and DOS64
+  cannot hear it. Press a key, and type once it has connected.
+* "Pairing failed: the device asks for a way of pairing DOS64 does not
+  have": the device wants a PIN code, as those older than Bluetooth 2.1
+  do; DOS64 cannot pair with it.
+* A device that does not connect by itself may be connected to another
+  computer or phone: switch Bluetooth off there, or disconnect it.
+* Headphones that are paired but silent need BTAUDIO.SYS loaded and
+  their device chosen in MIXER.
 .page Examples
   BLUETOOTH
     Shows the full screen, to scan, pair, connect and forget devices.
