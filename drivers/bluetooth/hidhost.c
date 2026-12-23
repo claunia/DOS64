@@ -99,6 +99,7 @@ enum
     SDP_IDLE,
     SDP_HID,
     SDP_PNP,
+    SDP_AUDIO,  ///< A device that is not HID: an A2DP sink's record, which tells it is headphones or a speaker.
     SDP_FINISHED,
 };
 
@@ -705,13 +706,15 @@ static void sdp_send_next(session *s)
 
 static bool sdp_start(session *s, uint8_t phase)
 {
-    static const uint16_t hid[] = {SDP_UUID_HID}, pnp[] = {SDP_UUID_PNP_INFORMATION};
+    static const uint16_t hid[] = {SDP_UUID_HID}, pnp[] = {SDP_UUID_PNP_INFORMATION}, sink[] = {SDP_UUID_AUDIO_SINK};
     static const uint32_t all[] = {0x0000FFFFu}, ids[] = {(uint32_t)PNP_VENDOR_ID << 16 | PNP_PRODUCT_ID};
 
     s->sdp_phase = phase;
 
     bool started = phase == SDP_HID ? sdp_query_init(&s->query, s->sdp_buffer, SDP_ROOM, hid, 1, all, 1, SDP_MAX_BYTES)
-                                    : sdp_query_init(&s->query, s->sdp_buffer, PNP_ROOM, pnp, 1, ids, 1, SDP_MAX_BYTES);
+                   : phase == SDP_PNP
+                       ? sdp_query_init(&s->query, s->sdp_buffer, PNP_ROOM, pnp, 1, ids, 1, SDP_MAX_BYTES)
+                       : sdp_query_init(&s->query, s->sdp_buffer, SDP_ROOM, sink, 1, all, 1, SDP_MAX_BYTES);
 
     if(started) sdp_send_next(s);
 
@@ -755,6 +758,25 @@ static void hid_record(session *s)
     controller *c = controller_of(s);
 
     if(c) bt_security_describe(c, s->address, NULL, kind_of_subclass(info.subclass));
+}
+
+/** A device with no HID record: what an A2DP sink's record says it is, a speaker or headphones. */
+static void audio_record(session *s)
+{
+    sdp_element   lists;
+    sdp_a2dp_info sink;
+
+    if(!sdp_query_result(&s->query, &lists) || !sdp_a2dp_sink_record(&lists, &sink)) return;
+
+    // SupportedFeatures: 1 headphone, 2 speaker; a sink that says neither is taken for headphones.
+    uint8_t kind =
+        (sink.features & 2) && !(sink.features & 1) ? DOS64_BLUETOOTH_KIND_SPEAKER : DOS64_BLUETOOTH_KIND_HEADSET;
+
+    klog("bluetooth", "link %u: an A2DP sink, features %04x", s->link, sink.features);
+
+    controller *c = controller_of(s);
+
+    if(c) bt_security_describe(c, s->address, NULL, kind);
 }
 
 static void pnp_record(session *s)
@@ -821,13 +843,21 @@ static void sdp_received(void *context, uint32_t link, uint16_t cid, const uint8
 
     if(result != SDP_QUERY_DONE)
         klog("bluetooth", "link %u: SDP's %s query failed: %d (error %04x)", link,
-             s->sdp_phase == SDP_HID ? "HID" : "Device ID", result, s->query.error);
+             s->sdp_phase == SDP_HID   ? "HID"
+             : s->sdp_phase == SDP_PNP ? "Device ID"
+                                       : "audio",
+             result, s->query.error);
     else if(s->sdp_phase == SDP_HID)
         hid_record(s);
-    else
+    else if(s->sdp_phase == SDP_PNP)
         pnp_record(s);
+    else
+        audio_record(s);
 
     if(s->sdp_phase == SDP_HID && s->hid_found && sdp_start(s, SDP_PNP)) return;
+
+    // Not HID: perhaps headphones or a speaker, which BTAUDIO.SYS takes by their kind.
+    if(s->sdp_phase == SDP_HID && !s->hid_found && sdp_start(s, SDP_AUDIO)) return;
 
     sdp_finish(s);
 }
