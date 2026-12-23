@@ -48,7 +48,7 @@ set_target_properties(btaudio_liblc3 PROPERTIES C_STANDARD 11)
 dos64_add_unit_test(btaudio_lc3_tests SOURCES lc3_tests.cpp LIBRARIES btaudio_liblc3 m)
 target_include_directories(btaudio_lc3_tests PRIVATE "${btaudio}")
 
-dos64_add_unit_test(btaudio_leaudio_tests SOURCES bap_tests.cpp "${btaudio}/bap.c"
+dos64_add_unit_test(btaudio_leaudio_tests SOURCES bap_tests.cpp leiso_tests.cpp "${btaudio}/bap.c" "${btaudio}/leiso.c"
                                                   "${PROJECT_SOURCE_DIR}/drivers/bluetooth/att.c"
                                                   "${PROJECT_SOURCE_DIR}/drivers/bluetooth/gatt.c")
 target_include_directories(btaudio_leaudio_tests PRIVATE "${btaudio}" "${PROJECT_SOURCE_DIR}/drivers/bluetooth"
