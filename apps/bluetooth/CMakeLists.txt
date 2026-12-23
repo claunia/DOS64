@@ -16,11 +16,30 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# Builds BLUETOOTH.EXE with the DOS64 SDK.
+# Builds BLUETOOTH.EXE with the DOS64 SDK, and lib/tui with it for its full-screen view.
 
 cmake_minimum_required(VERSION 3.25)
 project(bluetooth LANGUAGES C)
 
-add_executable(bluetooth main.c visible.c words.c)
+set(lib "${CMAKE_CURRENT_SOURCE_DIR}/../../lib")
+
+add_executable(bluetooth
+    main.c
+    view.c
+    visible.c
+    words.c
+    "${lib}/base/src/string.c"
+    "${lib}/nls/src/codepages.c"
+    "${lib}/nls/src/console.c"
+    "${lib}/nls/src/dbcs.c"
+    "${lib}/nls/src/dbcsfile.c"
+    "${lib}/nls/src/nls.c"
+    "${lib}/tui/backend/dos64.c"
+    "${lib}/tui/src/dialog.c"
+    "${lib}/tui/src/menu.c"
+    "${lib}/tui/src/screen.c"
+    "${lib}/tui/src/views.c")
+target_include_directories(bluetooth PRIVATE "${lib}/base/include" "${lib}/nls/include" "${lib}/tui/include"
+                                             "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(bluetooth PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 set_target_properties(bluetooth PROPERTIES OUTPUT_NAME BLUETOOTH SUFFIX ".EXE" C_STANDARD 17)

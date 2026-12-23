@@ -10185,3 +10185,31 @@ was NET.CFG's `Host_Name`, a setting of each Protocol TCPIP section: `dos64k_hos
   changes to `<dos64/syscalls.h>` do. Until then NET shows the first card's name, which is HOSTNAME's unless its
   section has a `Host_Name`, and SERVER's default name stays "DOS64".
 - The loader's settings mirror no CONFIG.SYS directive, so HOSTNAME has no LOADER.INI setting.
+
+### D388: BLUETOOTH's full-screen view, and BLUETOOTH alone opening it at the console
+
+2026-12-23. `BLUETOOTH` alone opens a full-screen view on lib/tui, in MIXER's style: a bar of tabs, a framed panel on
+the desktop, and a key bar whose keys take a click too. Three tabs: Devices, those the controller heard, the strongest
+first, as `DOS64_SYS_BLUETOOTH_DEVICES` gives them, with their names, kinds, signals, addresses and a paired or
+connected mark; Paired, the devices paired with it and their connections; Controllers, as `BLUETOOTH /LIST` lists
+them. The view reads the controllers and the shown controller's devices twice a second, so a scan fills Devices as it
+hears them and a device connecting by itself shows up; the selection follows a device by its address as the list
+changes its order. S scans, Enter pairs in Devices and connects or disconnects in Paired, C, D and F connect,
+disconnect and forget, O turns the controller on or off, asking before turning it off. It needs no new system call:
+it is the calls of D358, D359 and D374 that the command line makes.
+
+A pairing runs in a window of the view's own that follows `DOS64_SYS_BLUETOOTH_PAIRING` without waiting for a key, as
+lib/tui's dialogs do: the device may move on, or give up, while a number is on the screen. The number to compare is
+answered with Yes or No (Y, N, a click; Esc is No), the passkey to type on the device shows a star for each digit the
+device tells, and the passkey a device shows is typed in a lib/tui dialog with a field. Connecting waits in a window
+like it, until the connection is encrypted or 30 seconds have gone, as `BLUETOOTH CONNECT` does; Esc stops waiting.
+
+`BLUETOOTH` alone listed the controllers, with exit code 1 when there are none. As NET SCAN does (D294), it opens the
+view only when its output is the console; redirected, or with `/LIST`, it lists them as before, so a batch file that
+asks whether there is a controller with `BLUETOOTH > NUL` still gets its exit code, and one that shows the list adds
+`/LIST`. Every other form, `ON`, `OFF`, `SCAN`, `PAIR`, `PAIRED`, `CONNECT`, `DISCONNECT` and `FORGET`, is as it was.
+`/C:n` chooses the controller the view starts on. Names are UTF-8 and shown in the screen's code page, a character it
+lacks as `?`.
+
+The controllers' and devices' words, addresses and the lists of devices heard and paired are `apps/bluetooth/words.c`,
+which calls nothing of the system and is tested on the host in `tests/unit/btcmd`; the view is `view.c`.

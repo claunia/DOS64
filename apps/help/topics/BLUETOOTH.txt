@@ -3,13 +3,16 @@
 Shows the Bluetooth controllers, turns them on and off, finds the
 devices around them, and pairs, connects and forgets them.
 
-BLUETOOTH [ON | OFF] [/C:n]
+BLUETOOTH [/LIST] [/C:n]
+BLUETOOTH ON | OFF [/C:n]
 BLUETOOTH SCAN [seconds] [/C:n]
 BLUETOOTH PAIR address [/BR | /LE] [/C:n]
 BLUETOOTH PAIRED [/C:n]
 BLUETOOTH CONNECT | DISCONNECT | FORGET address [/C:n]
 BLUETOOTH VISIBLE [seconds | OFF] [/C:n]
 
+  /LIST       Lists the controllers, rather than showing the full
+              screen.
   ON          Turns the controller on.
   OFF         Turns the controller off: it finds nothing, and nothing
               finds it.
@@ -28,8 +31,12 @@ BLUETOOTH VISIBLE [seconds | OFF] [/C:n]
               00:11:22:33:44:55.
   /BR         Pairs over classic Bluetooth (BR/EDR).
   /LE         Pairs over Bluetooth Low Energy.
-  /C:n        The controller, from 1, as BLUETOOTH alone lists them;
+  /C:n        The controller, from 1, as BLUETOOTH /LIST lists them;
               the first unless told.
+
+BLUETOOTH alone shows the controllers, the devices around and the paired
+ones on a full screen, to scan, pair, connect and forget them. With
+/LIST, or with its output redirected, it lists the controllers.
 .page Notes
 DOS64 takes the Bluetooth controllers that are USB devices of Bluetooth's
 own class: most USB Bluetooth dongles, and the controllers built into
@@ -40,7 +47,34 @@ Intel's and Realtek's controllers need their firmware before they work:
 BTINTEL.SYS and BTRTL.SYS load it. Until the driver loads, BLUETOOTH
 lists such a controller as starting.
 
-BLUETOOTH alone lists the controllers: the name DOS64 gives each one,
+BLUETOOTH alone, at the command prompt, shows a full screen with three
+tabs, which Alt and the tab's letter, Tab, or a click shows:
+
+  Devices      The devices the controller heard, the strongest first,
+               with their names, kinds, signals, addresses, and whether
+               they are paired or connected. While a scan runs, they
+               show up as they are heard.
+  Paired       The devices paired with the controller, and whether each
+               is connected, and encrypted.
+  Controllers  The controllers, as BLUETOOTH /LIST lists them.
+
+Its keys, shown on its last line, which takes a click too:
+
+  S            Scans for the devices around.
+  Enter        In Devices, pairs the device highlighted; in Paired,
+               connects or disconnects it; in Controllers, shows the
+               controller's devices in the other tabs.
+  C, D, F      Connect, disconnect, or forget the device highlighted.
+  O            Turns the controller on or off.
+  F1           Shows the keys. Esc leaves.
+
+A double click on a device is Enter. Pairing shows a window that
+follows it: the number to compare, which Yes or No answers, or the
+passkey to type on the device, or a field for the passkey the device
+shows. With no controller, the screen says so, and shows one as soon
+as it is plugged in. The screen leaves a scan running when it ends.
+
+BLUETOOTH /LIST lists the controllers: the name DOS64 gives each one,
 hci0 for the first, its address, the version of Bluetooth it has, which
 kinds of Bluetooth it speaks, classic Bluetooth (BR/EDR) and Bluetooth
 Low Energy (LE), whether it is on, and who made it.
@@ -122,7 +156,10 @@ Exit codes:
 Related: <BTINTEL.SYS>, <BTRTL.SYS>, <JOYSTICK>, <MIXER>
 .page Examples
   BLUETOOTH
-    Lists the Bluetooth controllers.
+    Shows the full screen, to scan, pair, connect and forget devices.
+
+  BLUETOOTH /LIST
+    Lists the Bluetooth controllers, as a batch file wants.
 
   BLUETOOTH SCAN
     Finds the devices around the first controller and lists them.

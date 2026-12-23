@@ -19,19 +19,21 @@
 /**
  * @file main.c
  * @brief BLUETOOTH.EXE: the Bluetooth controllers, turned on and off, the devices around them, and the paired ones
- * (D358, D359, D374).
+ * (D358, D359, D374, D388).
  *
- *     BLUETOOTH [ON | OFF] [/C:n]
+ *     BLUETOOTH [/LIST] [/C:n]
+ *     BLUETOOTH ON | OFF [/C:n]
  *     BLUETOOTH SCAN [seconds] [/C:n]
  *     BLUETOOTH PAIR address [/BR | /LE] [/C:n]
  *     BLUETOOTH PAIRED [/C:n]
  *     BLUETOOTH CONNECT | DISCONNECT | FORGET address [/C:n]
  *     BLUETOOTH VISIBLE [seconds | OFF] [/C:n]
  *
- * Alone, it lists the controllers; ON and OFF turn one on and off; SCAN scans for the devices around it and lists
- * them, with their addresses, what they are, their signals and their names. PAIR pairs a device, showing the number to
- * compare or the passkey to type; PAIRED lists the paired devices and whether they are connected; CONNECT, DISCONNECT
- * and FORGET do as they say. VISIBLE lets other devices find the computer and pair with it (visible.c).
+ * Alone, it shows its full-screen view (view.c) when its output is the console, and lists the controllers when it is
+ * not, or with /LIST, as batch files want; ON and OFF turn one on and off; SCAN scans for the devices around it and
+ * lists them, with their addresses, what they are, their signals and their names. PAIR pairs a device, showing the
+ * number to compare or the passkey to type; PAIRED lists the paired devices and whether they are connected; CONNECT,
+ * DISCONNECT and FORGET do as they say. VISIBLE lets other devices find the computer and pair with it (visible.c).
  */
 
 #include <ctype.h>
@@ -42,6 +44,7 @@
 
 #include <dos64.h>
 
+#include "view.h"
 #include "visible.h"
 #include "words.h"
 
@@ -52,12 +55,14 @@ static void usage(void)
 {
     printf("Shows the Bluetooth controllers, turns them on and off, finds the devices\n"
            "around them, and pairs, connects and forgets them.\n\n"
-           "BLUETOOTH [ON | OFF] [/C:n]\n"
+           "BLUETOOTH [/LIST] [/C:n]\n"
+           "BLUETOOTH ON | OFF [/C:n]\n"
            "BLUETOOTH SCAN [seconds] [/C:n]\n"
            "BLUETOOTH PAIR address [/BR | /LE] [/C:n]\n"
            "BLUETOOTH PAIRED [/C:n]\n"
            "BLUETOOTH CONNECT | DISCONNECT | FORGET address [/C:n]\n"
            "BLUETOOTH VISIBLE [seconds | OFF] [/C:n]\n\n"
+           "  /LIST       Lists the controllers, rather than showing the full screen.\n"
            "  ON          Turns the controller on.\n"
            "  OFF         Turns the controller off: it finds nothing and nothing finds it.\n"
            "  SCAN        Finds the devices around the controller and lists them.\n"
@@ -74,9 +79,11 @@ static void usage(void)
            "  address     The device's, as SCAN lists it: 00:11:22:33:44:55.\n"
            "  /BR         Pairs over classic Bluetooth (BR/EDR).\n"
            "  /LE         Pairs over Bluetooth Low Energy.\n"
-           "  /C:n        The controller, from 1, as BLUETOOTH alone lists them; 1 unless\n"
+           "  /C:n        The controller, from 1, as BLUETOOTH /LIST lists them; 1 unless\n"
            "              told.\n\n"
-           "BLUETOOTH alone lists the controllers.\n");
+           "BLUETOOTH alone shows the controllers, the devices around and the paired\n"
+           "ones on a full screen, to scan, pair, connect and forget them; with /LIST,\n"
+           "or with its output redirected, it lists the controllers.\n");
 }
 
 static void print_address(const uint8_t a[6])
@@ -601,7 +608,7 @@ int main(int argc, char **argv)
     } action = LIST;
 
     unsigned seconds = 0, controller = 1;
-    bool     have_seconds = false, have_address = false, off = false;
+    bool     have_seconds = false, have_address = false, off = false, list = false;
     uint8_t  address[6], type = DOS64_BLUETOOTH_ADDRESS_ANY;
 
     for(int i = 1; i < argc; i++)
@@ -627,23 +634,25 @@ int main(int argc, char **argv)
 
             controller = (unsigned)n;
         }
-        else if(action == LIST && !dos64_stricmp(a, "ON"))
+        else if(action == LIST && !dos64_stricmp(a, "/LIST"))
+            list = true;
+        else if(action == LIST && !list && !dos64_stricmp(a, "ON"))
             action = ON;
-        else if(action == LIST && !dos64_stricmp(a, "OFF"))
+        else if(action == LIST && !list && !dos64_stricmp(a, "OFF"))
             action = OFF;
-        else if(action == LIST && !dos64_stricmp(a, "SCAN"))
+        else if(action == LIST && !list && !dos64_stricmp(a, "SCAN"))
             action = SCAN;
-        else if(action == LIST && !dos64_stricmp(a, "PAIR"))
+        else if(action == LIST && !list && !dos64_stricmp(a, "PAIR"))
             action = PAIR;
-        else if(action == LIST && !dos64_stricmp(a, "PAIRED"))
+        else if(action == LIST && !list && !dos64_stricmp(a, "PAIRED"))
             action = PAIRED;
-        else if(action == LIST && !dos64_stricmp(a, "CONNECT"))
+        else if(action == LIST && !list && !dos64_stricmp(a, "CONNECT"))
             action = CONNECT;
-        else if(action == LIST && !dos64_stricmp(a, "DISCONNECT"))
+        else if(action == LIST && !list && !dos64_stricmp(a, "DISCONNECT"))
             action = DISCONNECT;
-        else if(action == LIST && !dos64_stricmp(a, "FORGET"))
+        else if(action == LIST && !list && !dos64_stricmp(a, "FORGET"))
             action = FORGET;
-        else if(action == LIST && !dos64_stricmp(a, "VISIBLE"))
+        else if(action == LIST && !list && !dos64_stricmp(a, "VISIBLE"))
             action = VISIBLE;
         else if(action == VISIBLE && !have_seconds && !dos64_stricmp(a, "OFF"))
             have_seconds = off = true;
@@ -708,6 +717,6 @@ int main(int argc, char **argv)
         case VISIBLE:
             return bluetooth_visible(controller - 1, off ? 0 : seconds ? seconds : DOS64_BLUETOOTH_VISIBLE_SECONDS);
         default:
-            return list_controllers();
+            return list || !dos64_is_console(1) ? list_controllers() : bluetooth_view(controller - 1);
     }
 }
