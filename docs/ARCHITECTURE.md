@@ -1858,6 +1858,11 @@ syscall instruction is off (EFER.SCE) while a client runs, so that AMD processor
 entering CSTAR; the client's GS takes the place of the thread block in GS's base, which is put back after each run.
 TSR hooks do not run on top of a client.
 
+2026-12-23: the slice is the VDM's, not one run's. The emulated machine (its timers, interrupts and screen) runs when 20
+ms have passed since it last ran, however often the client came back meanwhile: each run is given only what is left of
+the slice. Before, each run had a whole slice of its own, and Quake, which reads the timer's ports between frames, came
+back for each IN long before one ended, so the emulated machine never ran: no timer tick, no screen.
+
 ### D100: The DPMI host reports version 0.90 and gives the DPMI 1.0 functions it can
 
 2026-12-17. Superseded by D107. DPMI 1.0 also asks for shared memory, resident service providers, and device and

@@ -2649,9 +2649,23 @@ void run_client()
 {
     client.callback_done = false;
 
+    // The emulated machine runs when the slice ends, whatever the client raised meanwhile: a client that comes back
+    // often, as one reading the timer's ports in a loop does, would otherwise never let its timer tick or its screen
+    // be drawn.
+    int64_t slice_end = dos64_ticks() + slice_ms;
+
     while(!client.ending && !client.callback_done)
     {
-        client.context.slice = slice_ms;
+        const int64_t now = dos64_ticks();
+
+        if(now >= slice_end)
+        {
+            idle();
+            slice_end = dos64_ticks() + slice_ms;
+            continue;
+        }
+
+        client.context.slice = static_cast<uint32_t>(slice_end - now);
         null_stale_segments();
 
         if(dos64_dpmi_run(&client.context) < 0)
@@ -2661,7 +2675,10 @@ void run_client()
             break;
         }
 
-        handle_event();
+        if(client.context.vector == DOS64_DPMI_SLICE)
+            slice_end = 0;
+        else
+            handle_event();
     }
 }
 
