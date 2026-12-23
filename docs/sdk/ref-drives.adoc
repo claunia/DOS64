@@ -20,9 +20,10 @@
 
 == Drive Functions
 
-These functions give the current drive and describe drives, and make drives of directories and of other drives, as
-SUBST, ASSIGN and JOIN do. They are DOS64's calls of group 07h. A drive is 1 for A: in most of them, and 0 for the
-current one; the current drive's own functions count from 0 for A:, as INT 21h's did.
+These functions give the current drive and describe drives, play the audio of CD drives, and make drives of
+directories and of other drives, as SUBST, ASSIGN and JOIN do. They are DOS64's calls of group 07h. A drive is 1 for
+A: in most of them, and 0 for the current one, which the CD functions do not take; the current drive's own functions
+count from 0 for A:, as INT 21h's did.
 
 [.function]
 === dos64_get_drive, dos64_set_drive
@@ -202,6 +203,241 @@ cannot change its label.
 
 See Also::
 `dos64_get_drive_info`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_cd_get_toc
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64.h>
+int64_t dos64_cd_get_toc(int drive, dos64_cd_toc *toc);
+----
+
+Description::
++
+--
+The `dos64_cd_get_toc` function reads the table of contents of the disc in CD drive `drive`, 1 for A:, into the
+`dos64_cd_toc` at `toc`, as MSCDEX's audio disk and track requests gave it. It reads it from the disc each time, so
+that a disc changed since is seen. The program sets `size` to `sizeof(dos64_cd_toc)` first; DOS64 writes as much of
+the structure as `size` says, and leaves `size` as it was. The CD functions play a disc's audio tracks, and number its
+sectors from the first, 75 a second, as logical block addresses: sector 0 is MSF 00:02:00, two seconds into the disc.
+
+`first`, `last`::: The numbers of the disc's first and last tracks, from 1 to 99.
+
+`lead_out`::: The sector after the last track: the disc's length.
+
+`tracks`::: The tracks, `tracks[0]` the first one's, up to `tracks[last - first]`, each a `dos64_cd_track`: `start`,
+its first sector; `number`, from 1 to 99; and `control`, the control bits of its Q channel, `DOS64_CD_TRACK_DATA` for a
+data track, clear for an audio track, and 01h for an audio track recorded with pre-emphasis.
+--
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_DRIVE` for a drive that is not a CD drive, 0 included; `DOS64_E_NOT_READY` without a disc, or with one
+whose table of contents cannot be read; `DOS64_E_INVALID_PARAMETER` for a `size` smaller than its own field;
+`DOS64_E_BAD_POINTER`; `DOS64_E_NO_MEMORY`; and the drive's errors.
+
+See Also::
+`dos64_cd_play`, `dos64_cd_get_status`, `dos64_get_drive_info`
+
+Example::
++
+[source,c]
+----
+#include <stdio.h>
+#include <dos64.h>
+
+int main(void)
+{
+    dos64_cd_toc toc = {.size = sizeof(toc)};
+    int          drive = 4;  // D:
+
+    if(dos64_cd_get_toc(drive, &toc) < 0) return 1;
+
+    int count = toc.last - toc.first + 1;
+
+    for(int i = 0; i < count; i++)
+    {
+        const dos64_cd_track *t = &toc.tracks[i];
+        uint32_t end = i + 1 < count ? t[1].start : toc.lead_out;
+
+        printf("Track %2u: %s, %u seconds\n", t->number,
+               t->control & DOS64_CD_TRACK_DATA ? "data " : "audio",
+               (unsigned)((end - t->start) / 75));
+    }
+
+    return 0;
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_cd_play, dos64_cd_stop, dos64_cd_pause, dos64_cd_resume
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64.h>
+int64_t dos64_cd_play(int drive, uint32_t first, uint32_t sectors);
+int64_t dos64_cd_stop(int drive);
+int64_t dos64_cd_pause(int drive);
+int64_t dos64_cd_resume(int drive);
+----
+
+Description::
++
+--
+The `dos64_cd_play` function plays `sectors` sectors of the disc in CD drive `drive`, 1 for A:, from sector `first`,
+as MSCDEX's play audio request did, stopping what the drive played before. It reads the table of contents again
+first, as the disc may have changed. DOS64 reads the audio sectors from the disc and plays them on the default sound
+device, mixed with the rest at the CD volume of the mixer; where the drive cannot read audio sectors, or no sound card
+is loaded, it has the drive play them itself, to its own output. The function returns once playing has started.
+
+`dos64_cd_stop` stops playing and forgets where it was. `dos64_cd_pause` pauses, keeping where it was, as MSCDEX's
+stop audio request did the first time; `dos64_cd_resume` plays on from there to the end of the sectors
+`dos64_cd_play` asked for.
+--
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_DRIVE` for a drive that is not a CD drive, 0 included; `DOS64_E_NOT_READY` without a disc;
+`DOS64_E_NO_MEMORY`; and the drive's errors. `dos64_cd_play`: `DOS64_E_INVALID_PARAMETER` for 0 sectors, or for
+sectors past the end of the disc. `dos64_cd_pause`: `DOS64_E_INVALID_FUNCTION` when the drive neither plays nor is
+paused. `dos64_cd_resume`: `DOS64_E_INVALID_FUNCTION` when it is not paused.
+
+See Also::
+`dos64_cd_get_toc`, `dos64_cd_get_status`, `dos64_cd_set_volume`, `dos64_audio_set_volume`
+
+Example::
++
+[source,c]
+----
+#include <stdio.h>
+#include <dos64.h>
+
+int main(void)
+{
+    dos64_cd_toc toc = {.size = sizeof(toc)};
+    int          drive = 4;  // D:
+
+    if(dos64_cd_get_toc(drive, &toc) < 0) return 1;
+
+    int count = toc.last - toc.first + 1;
+
+    for(int i = 0; i < count; i++)
+    {
+        const dos64_cd_track *t = &toc.tracks[i];
+        uint32_t end = i + 1 < count ? t[1].start : toc.lead_out;
+
+        if(t->control & DOS64_CD_TRACK_DATA) continue;
+
+        if(dos64_cd_play(drive, t->start, end - t->start) < 0) return 1;
+
+        printf("Playing track %u\n", t->number);
+        return 0;
+    }
+
+    printf("The disc has no audio track\n");
+    return 1;
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_cd_get_status
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64.h>
+int64_t dos64_cd_get_status(int drive,
+                            dos64_cd_audio_status *status);
+----
+
+Description::
++
+--
+The `dos64_cd_get_status` function tells what CD drive `drive`, 1 for A:, plays, and where, as MSCDEX's audio status
+and Q channel requests did, in the `dos64_cd_audio_status` at `status`. The program sets `size` to
+`sizeof(dos64_cd_audio_status)` first; DOS64 writes as much of the structure as `size` says, and leaves `size` as it
+was.
+
+`state`::: `DOS64_CD_STOPPED`, `DOS64_CD_PLAYING` or `DOS64_CD_PAUSED`. Once the sectors asked for have played, the
+drive is stopped.
+
+`track`, `index`::: The track and the index within it of the sector playing, or of the sector where it paused or
+stopped.
+
+`digital`::: 1 when DOS64 plays the sectors on the sound card, 0 when the drive plays them itself.
+
+`position`::: The sector playing, or where it paused or stopped: `end` once the sectors asked for have played.
+
+`relative`::: The sectors from the start of the track to `position`.
+
+`start`, `end`::: The sectors `dos64_cd_play` asked for: the first, and the one after the last.
+
+`left`, `right`::: The volume of each channel, from 0 to 255, as `dos64_cd_set_volume` set it.
+
+`error`::: The last error playing met, a negated `DOS64_E_*` code, which stopped it; 0 for none.
+--
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_DRIVE` for a drive that is not a CD drive, 0 included; `DOS64_E_INVALID_PARAMETER` for a `size`
+smaller than its own field; `DOS64_E_BAD_POINTER`; and `DOS64_E_NO_MEMORY`.
+
+See Also::
+`dos64_cd_play`, `dos64_cd_get_toc`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_cd_set_volume
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64.h>
+int64_t dos64_cd_set_volume(int drive, unsigned left, unsigned right);
+----
+
+Description::
+The `dos64_cd_set_volume` function sets the volume of each channel of CD drive `drive`, 1 for A:, `left` and `right`
+from 0 to 255, as MSCDEX's audio channel control request did; both are 255 at first. It sets the volume of the audio
+DOS64 plays on the sound card, and the drive's own output where the drive has a volume to set. The CD volume of the
+mixer, which `dos64_audio_set_volume` sets, applies over it.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_DRIVE` for a drive that is not a CD drive, 0 included, and `DOS64_E_NO_MEMORY`.
+
+See Also::
+`dos64_cd_get_status`, `dos64_audio_set_volume`
 
 Systems::
 DOS64

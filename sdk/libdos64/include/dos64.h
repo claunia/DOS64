@@ -294,6 +294,23 @@ extern "C"
     int64_t        dos64_get_disk_model(int drive, char *model, size_t size);
     /** Sets a volume label. */
     int64_t        dos64_set_label(int drive, const char *label);
+    /**
+     * The table of contents of the disc in CD drive @p drive, 1 for A:, read again from the disc; the program sets its
+     * size first. With the dos64_cd_ functions after it, a CD's audio, as MSCDEX's audio requests gave it (D267).
+     */
+    int64_t        dos64_cd_get_toc(int drive, dos64_cd_toc *toc);
+    /** Plays @p sectors from sector @p first, 75 a second, MSF 00:02:00 being sector 0, stopping what played. */
+    int64_t        dos64_cd_play(int drive, uint32_t first, uint32_t sectors);
+    /** Stops playing, forgetting where it was. */
+    int64_t        dos64_cd_stop(int drive);
+    /** Pauses, keeping where it was. */
+    int64_t        dos64_cd_pause(int drive);
+    /** Plays on from where it paused. */
+    int64_t        dos64_cd_resume(int drive);
+    /** What the drive plays, and where; the program sets the structure's size first. */
+    int64_t        dos64_cd_get_status(int drive, dos64_cd_audio_status *status);
+    /** Each channel's volume, 0 to 255. */
+    int64_t        dos64_cd_set_volume(int drive, unsigned left, unsigned right);
     /** A single floppy drive's letter: 1 for A:, 2 for B:; @p letter 0 asks, 1 or 2 sets it without asking (D268). */
     int64_t        dos64_floppy_letter(unsigned letter);
     /** The time the computer switches itself on, set by each program under a name: DOS64_WAKE_* (D270). */

@@ -300,6 +300,30 @@ int64_t dos64_get_drive_info(int drive, dos64_drive_info *info)
 int64_t dos64_set_label(int drive, const char *label)
 { return dos64_syscall(DOS64_SYS_SET_LABEL, (uint64_t)(drive), (uint64_t)(label), 0, 0, 0, 0); }
 
+int64_t dos64_cd_get_toc(int drive, dos64_cd_toc *toc)
+{ return dos64_syscall(DOS64_SYS_CD_AUDIO, (uint64_t)(int64_t)drive, DOS64_CD_TOC, (uint64_t)toc, 0, 0, 0); }
+
+int64_t dos64_cd_play(int drive, uint32_t first, uint32_t sectors)
+{ return dos64_syscall(DOS64_SYS_CD_AUDIO, (uint64_t)(int64_t)drive, DOS64_CD_PLAY, first, sectors, 0, 0); }
+
+int64_t dos64_cd_stop(int drive)
+{ return dos64_syscall(DOS64_SYS_CD_AUDIO, (uint64_t)(int64_t)drive, DOS64_CD_STOP, 0, 0, 0, 0); }
+
+int64_t dos64_cd_pause(int drive)
+{ return dos64_syscall(DOS64_SYS_CD_AUDIO, (uint64_t)(int64_t)drive, DOS64_CD_PAUSE, 0, 0, 0, 0); }
+
+int64_t dos64_cd_resume(int drive)
+{ return dos64_syscall(DOS64_SYS_CD_AUDIO, (uint64_t)(int64_t)drive, DOS64_CD_RESUME, 0, 0, 0, 0); }
+
+int64_t dos64_cd_get_status(int drive, dos64_cd_audio_status *status)
+{ return dos64_syscall(DOS64_SYS_CD_AUDIO, (uint64_t)(int64_t)drive, DOS64_CD_STATUS, (uint64_t)status, 0, 0, 0); }
+
+int64_t dos64_cd_set_volume(int drive, unsigned left, unsigned right)
+{
+    return dos64_syscall(DOS64_SYS_CD_AUDIO, (uint64_t)(int64_t)drive, DOS64_CD_VOLUME,
+                         (left & 0xFF) | (right & 0xFF) << 8, 0, 0, 0);
+}
+
 int64_t dos64_floppy_letter(unsigned letter) { return dos64_syscall(DOS64_SYS_FLOPPY_LETTER, letter, 0, 0, 0, 0, 0); }
 
 int64_t dos64_wake(int operation, const char *name, dos64_time *time)
