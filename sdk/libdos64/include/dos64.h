@@ -98,6 +98,11 @@ extern "C"
     int64_t        dos64_environment_changes(char *buffer, size_t size);
     /** The program's PIB. */
     dos64_pib     *dos64_get_pib(void);
+    /**
+     * The base of the program's image or DLL that holds @p address, its size to @p size when not NULL, as unwinders
+     * find their tables; a negated error cast to a pointer otherwise: use DOS64_FAILED().
+     */
+    void          *dos64_find_module(const void *address, size_t *size);
     int64_t        dos64_log(const char *tag, const char *text);
     /**
      * A new copy of the program's thread-local storage, for another thread: the array of block pointers to store at

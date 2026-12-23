@@ -406,6 +406,55 @@ Systems::
 DOS64
 
 [.function]
+=== dos64_find_module
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64.h>
+void *dos64_find_module(const void *address, size_t *size);
+----
+
+Description::
+The `dos64_find_module` function finds which module of the program holds `address`: its image, or one of the DLLs it
+loaded. It gives the module's base, where its image starts, as a C++ program's unwinder needs it to find the module's
+unwind tables when an exception is thrown through its code; the size of the module's image goes to `size`, unless
+`size` is NULL.
+
+Returns::
+The module's base; for an error, a negated `DOS64_E_*` code cast to a pointer, which `DOS64_FAILED` tells.
+
+Errors::
+`DOS64_E_INVALID_PARAMETER` when no module of the program holds `address`.
+
+See Also::
+`dos64_get_pib`, `dos64_get_module_info`
+
+Example::
++
+[source,c]
+----
+#include <stdio.h>
+#include <dos64.h>
+
+int main(void)
+{
+    size_t size;
+    void  *base = dos64_find_module((const void *)&main, &size);
+
+    if(DOS64_FAILED(base)) return 1;
+
+    printf("main() is in the image at %p, of %zu bytes\n", base, size);
+    return 0;
+}
+----
+
+Systems::
+DOS64
+
+[.function]
 === dos64_log
 
 [horizontal.entry,labelwidth=18]

@@ -49,6 +49,15 @@ int64_t dos64_environment_changes(char *buffer, size_t size)
 
 dos64_pib *dos64_get_pib(void) { return (dos64_pib *)dos64_syscall(DOS64_SYS_GET_PIB, 0, 0, 0, 0, 0, 0); }
 
+void *dos64_find_module(const void *address, size_t *size)
+{
+    dos64_result r = dos64_syscall2(DOS64_SYS_FIND_MODULE, (uint64_t)address, 0, 0, 0, 0, 0);
+
+    if(size && r.value >= 0) *size = (size_t)r.second;
+
+    return (void *)r.value;
+}
+
 int64_t dos64_log(const char *tag, const char *text)
 { return dos64_syscall(DOS64_SYS_LOG, (uint64_t)(tag), (uint64_t)(text), 0, 0, 0, 0); }
 
