@@ -1896,6 +1896,9 @@ client that draws a pixel at a time pays a fault for each; one that copies its f
 pays one a copy. INT 31h AX=0800h gives the linear framebuffer's physical address as its linear one, so that a client
 draws on it as on real hardware.
 
+2026-12-23: where the emulated adapter keeps the memory as plain memory, the linear framebuffer and the SVGA modes'
+banked window, the client now reaches it directly (D375); the rest stays as described here.
+
 ### D102: A DPMI client that runs another waits below it, sharing the host's area and LDT
 
 2026-12-17. DOS programs that are DPMI clients run others that are too, as DJGPP's make runs gcc, all in one VDM.
@@ -9352,6 +9355,37 @@ keys off the curve or reflected; the keys written to BLUETOOTH.INI, read back an
 and replies byte for byte. On the CSR8510 dongle: the setup accepted, BLUETOOTH.INI read at start, listed, forgotten,
 rewritten and removed, and pairing and connecting to addresses no device has ending in the page timeout or given up. No
 device was paired: that needs the user's devices and hands.
+### D375: Native DPMI clients draw on the emulated adapter's plain video memory at the CPU's speed
+
+2026-12-23. Refines D101. Every access a native client made to the VGA window or the linear framebuffer faulted and
+went through the emulated CPU: PC Player Benchmark's 640x480 mode drew 0.3 frames a second and Quake's 640x480 0.6.
+Where DOSBox's adapter keeps a window as plain memory, the VDM now shows that memory there to the client:
+- **Which pages:** the ones DOSBox's own page handlers give the emulated CPU as host memory, the same for reading and
+  writing (`PFLAG_READABLE` and `PFLAG_WRITEABLE`), within the adapter's memory: the linear framebuffer, the banked
+  window of the SVGA modes of 8 bits and more while the bank read is the bank written, and the CGA modes. DOSBox
+  decides, so the VDM repeats none of the VGA's rules. Mode 13h is not among them: DOSBox keeps chain-4 as the planes,
+  each byte four apart, and copies it to a linear cache only for the display. Planar modes such as DOOM's mode X need
+  the latches, the map mask and the write modes, and text modes their planes, so all three stay with the emulated CPU,
+  as does an S3's MMIO window. A shadow of a plane, copied in and out around each change of the map mask, would be
+  wrong as soon as a program loads the latches with a read and copies them in write mode 1, which mode X games do:
+  it is not done.
+- **How:** DOSBox's video memory is a block of DOS64 memory of its own (DOSBox patch 0037). At a client's page fault
+  there, the VDM shows the run of pages around the fault whose memory follows on from one page to the next, with
+  `DOS64_SYS_MAP_LOW_PAGES`, a new call that shows pages of a block of the program's own below 4 GiB as
+  `DOS64_SYS_MAP_LOW` shows a whole one, and lets the client go on: the whole framebuffer, or the 64 KiB of the bank,
+  at once. The pages are RAM, write-back as in the block: write-combining would only slow down the renderer, which
+  reads them back.
+- **When they go:** whenever DOSBox changes how its memory is reached (it calls the VDM at the end of
+  `VGA_SetupHandlers`, for every mode and bank change, and when the framebuffer moves) and when the client ends.
+  The next access shows what is there then. A bank switch costs a fault and a remap, not one fault a pixel.
+- **What stays right:** the aliases are the adapter's memory itself, so the emulated CPU, real-mode code and
+  reflected interrupts included, reads and writes the same bytes, and DOSBox's renderer, which keeps no record of
+  changes (`VGA_KEEP_CHANGES` is off) and draws every frame from the memory, shows what the client drew.
+
+The run of pages and the aliases kept (`dosbox/vdm/vidmap.cpp`) are unit tested on the host. With KVM, PC Player
+Benchmark's 640x480 mode went from 0.3 to 224.7 frames a second, Chris's 3D SVGA Benchmark from 97.8 to 785 and more,
+and Quake's 640x480 timedemo from about 0.6 to 215; DOOM, in mode X, stays at 2.3.
+
 ### D376: Bluetooth's keyboards, mice and gamepads, and paired devices coming back by themselves
 
 2026-12-23. M28's HID tasks and its reconnection, on D370's connections, D373's protocol clients and D374's bonds,

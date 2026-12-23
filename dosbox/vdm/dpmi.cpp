@@ -52,6 +52,7 @@
 #include "hardware/port.h"
 #include "hardware/timer.h"
 #include "msr.h"
+#include "videomem.h"
 
 #include <dos64.h>
 #include <dpmi/descriptor.h>
@@ -2684,8 +2685,10 @@ void handle_event()
         return;
     }
 
-    // Video memory and the linear framebuffer are the emulated devices': the emulated CPU carries the access out.
-    if(c.vector == 14 && device_memory(c.fault_address) && emulate_instruction()) return;
+    // Video memory and the linear framebuffer are the emulated devices': where the adapter keeps plain memory, it is
+    // shown there and the client goes on (D375); otherwise the emulated CPU carries the access out.
+    if(c.vector == 14 && device_memory(c.fault_address) && (VDM_VideoShow(c.fault_address) || emulate_instruction()))
+        return;
 
     if(c.vector < 32)
     {
@@ -2787,6 +2790,9 @@ void finish()
 
     for(Block &block : client.blocks)
         if(block.memory) free_block(block);
+
+    // The video memory shown goes with the client; the next one's accesses show it again.
+    VDM_VideoHide();
 
     // The client that ran this one goes on, back from its EXEC; the host's area is its.
     if(client.nested)

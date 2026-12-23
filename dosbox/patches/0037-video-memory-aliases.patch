@@ -1,0 +1,61 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the GNU General Public License, version 3 or later; see <https://www.gnu.org/licenses/>.
+
+The emulated adapter's video memory is a block of DOS64 memory of its own, from the VDM, which shows its pages to a
+native DPMI client where it draws, and the VDM hears of every change to how the memory is reached: a mode, a bank or
+the linear framebuffer's address, after which the pages it showed may be other ones (D375).
+
+--- a/src/hardware/video/vga_memory.cpp
++++ b/src/hardware/video/vga_memory.cpp
+@@ -19,6 +19,12 @@
+ #include "utils/mem_host.h"
+ #include "utils/string_utils.h"
+ 
++#if defined(__DOS64__)
++// The VDM shows the video memory where a native DPMI client draws, while its pages stay as they are (D375).
++void* VDM_VideoMemoryAllocate(size_t bytes);
++void VDM_VideoMemoryChanged();
++#endif
++
+ #ifndef C_VGARAM_CHECKED
+ #define C_VGARAM_CHECKED 1
+ #endif
+@@ -1105,6 +1111,9 @@
+ 		MEM_SetPageHandler(VGA_PAGE_A0, 16, &vgaph.mmio);
+ 	}
+ range_done:
++#if defined(__DOS64__)
++	VDM_VideoMemoryChanged();
++#endif
+ 	PAGING_ClearTLB();
+ }
+ 
+@@ -1117,6 +1126,9 @@
+ 	vga.lfb.handler = &vgaph.lfbchanges;
+ #endif
+ 	MEM_SetLFB(vga.lfb.page, vga.vmemsize / 4096, vga.lfb.handler, &vgaph.mmio);
++#if defined(__DOS64__)
++	VDM_VideoMemoryChanged();
++#endif
+ }
+ 
+ void VGA_DestroyMemory()
+@@ -1196,8 +1208,16 @@
+ 	// one additional scanline worth of memory.
+ 	const auto num_linear_bytes = std::max(vga_mem_bytes_min, vga.vmemsize) +
+ 	                              vga_mem_scanline_reserve;
++#if defined(__DOS64__)
++	// Pages of DOS64 memory of their own, which the VDM can show to a
++	// native DPMI client.
++	vga.mem.linear = static_cast<uint8_t*>(
++	        VDM_VideoMemoryAllocate(num_linear_bytes));
++	(void)linear_buffer;
++#else
+ 	std::tie(linear_buffer, vga.mem.linear) =
+ 	        make_unique_aligned_array<uint8_t>(vmem_alignment, num_linear_bytes);
++#endif
+ 	assert(reinterpret_cast<uintptr_t>(vga.mem.linear) % vmem_alignment == 0);
+ 
+ 	// Allocate and verify alignment of the fast-memory buffer, which is
