@@ -1,0 +1,50 @@
+.topic BTAUDIO.SYS
+.title BTAUDIO.SYS (Bluetooth audio driver)
+BTAUDIO.SYS plays sound on Bluetooth headphones, headsets and speakers.
+Each one paired with the computer becomes an audio device of the system,
+named after it, as a sound card does: the system's mixer plays the sound of
+programs and of the VDM through it. The driver stays loaded with no device
+paired, and takes each one as it is paired, at startup or later.
+
+Syntax (in CONFIG.SYS, or after DEVLOAD):
+
+  DEVICE=[drive:][path]BTAUDIO.SYS [/Q]
+
+  /Q  Does not announce the driver, nor the devices it takes as it loads.
+.page Notes
+Pair the device first, with BLUETOOTH PAIR, while it is in pairing mode.
+The driver takes the paired devices that call themselves headphones,
+headsets or speakers, and asks any other paired device that connects
+whether it plays sound. Each is announced with its audio device number and
+its name; later, devices come and go in the system's log, KLOG$, and never
+over a program's screen.
+
+* Connecting: the driver connects each device as it takes it, so that the
+  sound starts at once when a program plays, and again when something plays
+  on it after it was switched off. While it is away, what plays on it is
+  not heard, and the driver calls it every few seconds; programs go on as
+  if it played.
+* Sound: SBC, the codec every Bluetooth audio device has, at 48 kHz in
+  joint stereo, at the high quality bit rate the device takes (about
+  345 kbit/s). The system converts the rates and formats programs use.
+* Volume: the master volume is the device's own, through its absolute
+  volume, when it has one; changing the volume on the device changes it in
+  MIXER too. A device without it has the sound scaled before it is sent.
+* MIXER chooses the device that plays, as it does for sound cards. These
+  devices do not record: a headset's microphone needs another profile.
+* A device that is forgotten with BLUETOOTH FORGET is let go, and its
+  audio device with it.
+
+Related: <BLUETOOTH>, <MIXER>, <HDA.SYS>, <USBAUDIO.SYS>, <VDM>, <DEVICE>,
+<DEVLOAD>
+.page Examples
+  DEVICE=C:\DOS64\BTAUDIO.SYS
+    Loads the driver at startup; it announces each paired device it takes.
+
+  BLUETOOTH PAIR 00:11:22:33:44:55
+  DEVLOAD C:\DOS64\BTAUDIO.SYS
+    Pairs a pair of headphones in pairing mode, then loads the driver,
+    which connects them and makes them an audio device.
+
+  MIXER
+    Chooses the headphones to play, and sets their volume.

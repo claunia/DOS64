@@ -9410,6 +9410,76 @@ session's states, the reconnection decisions (with the specification's ah sample
 the bonds, give way to BLUETOOTH SCAN and to a connection, and start again after BLUETOOTH OFF and ON; no device heard
 was connected to. No HID device was connected: that needs the user's devices and hands.
 
+### D378: BTAUDIO.SYS: paired sinks as the mixer's devices, A2DP at the mixer's pace, and Bluetooth for drivers
+
+2026-12-23. M28's headphones and speakers: D372's pure half made a driver, over the driver ABI that D358 said would give
+it L2CAP's channels. Written from AVDTP 1.3, A2DP 1.3.2 and AVRCP 1.6, as D372 was.
+
+- **Bluetooth for loadable drivers** (`dos64k_bluetooth_*`, driver ABI 16 grown with new functions only): a driver
+  registers a client, whose callbacks come from deferred work as bluetooth.h's do (D370). It lists the paired devices
+  (each controller's, those heard and those not, as `DOS64_SYS_BLUETOOTH_DEVICES` gives them, without reading
+  BLUETOOTH.INI, which the kernel read as the first controller started); connects one, or holds the connection anyone
+  else made (a program, a pairing, the device calling, another driver), a connection the layer made ending when its
+  last holder lets it go; opens channels to a PSM and listens for those devices open over BR/EDR; sends, a full
+  controller queue refusing as busy and telling the client when there is room, and asks a connection's backlog in the
+  queue; and hears of every connection made and gone, whoever made it, from a 100 ms timer that compares the
+  connections with those seen last, as connection.c tells only a connection's owner. `drivers/bluetooth/export.c` is a
+  thin layer over bluetooth.h; connection.c gained `bt_l2cap_channel_info()`, a channel's PSM and MTU. SDP stays the
+  driver's: it compiles the kernel's pure `sdp.c`, which needs only a channel. `dos64k_audio_volume_changed()` lets a
+  device's own volume change reach MIXER without calling its `set_volume` back.
+- **Which devices**: a paired BR/EDR device whose class of device makes it headphones, a headset or a speaker is
+  registered as the driver loads, or within a second of being paired, named after it, so that MIXER can choose it
+  while it is switched off; its SDP record is read at its first connection, and one with no A2DP sink is let go. Any
+  other paired device that connects (by anyone), but the input devices HID drives, is asked by SDP and registered when
+  it is a sink. The driver stays loaded with none, as USBAUDIO.SYS does, and declares Bluetooth controllers' USB class
+  as its hardware, so that INSTALLHW and CONFIGURE offer it where headphones can be paired. A device forgotten is let
+  go and unregistered.
+- **48 kHz**: the mixer's device has one rate (D163), fixed as it registers, before the sink's capabilities are known;
+  A2DP makes every sink take 44.1 and 48 kHz (4.3.2.1), so the device plays at 48 kHz and a sink without it is refused.
+- **The stream** (`a2dp.c`, pure, tested on the host against a sink played from AVDTP's procedures): as initiator,
+  Discover, Get All Capabilities (Get Capabilities for an AVDTP 1.2 sink, or one that rejects it), Set Configuration
+  of the first free audio sink end point taking SBC at 48 kHz without content protection (avdtp.c's choice, delay
+  reporting when offered), Open, then Start and Suspend as the mixer plays and stops, Close when it is let go; one
+  command at a time, aborted after 4 s without an answer. As acceptor, DOS64's one end point (SEID 1, an SBC source
+  at 48 kHz, every mode, bitpools 2 to 53) answers Discover, the capabilities, Get Configuration, a sink's own Set
+  Configuration, Open, Start (suspended again at once when nothing plays), Suspend (not started again until the mixer
+  stops and plays), Close, Abort and Delay Report; Reconfigure and Security Control are rejected and unknown signals
+  generally rejected. A device that calls DOS64 is given 1.5 s to open AVDTP's signalling itself before DOS64 does;
+  the first channel to AVDTP's PSM is the signalling channel, the second the media channel, whoever opens them. The
+  media channel lost with the stream configured aborts it.
+- **Connected ahead**: a sink is connected as it is registered and its stream set up and opened, so that the sound
+  starts when the mixer plays with a Start alone; the mixer's start and stop, which come with interrupts off, only
+  mark it and defer the work.
+- **The pace** (`pace.c`, pure, tested on the host): a Bluetooth sink has no clock the source sees, so the media
+  packets are due from the kernel's milliseconds since the stream started, at the configured rate, 40 ms ahead at
+  first; the mixer is read for every packet due, whether it can be sent or not, so programs' streams drain at their
+  rate and nothing drifts (an hour of a jittery 10 ms timer is within a packet of the clock). Packets more than 200 ms
+  late, as when deferred work was held up, are read and dropped. A 5 ms timer runs while something plays. While the
+  sink is not streaming (connecting, away, suspended by it), the mixer is read at the same pace and the sound dropped,
+  so that a program never waits on the radio.
+- **Media packets**: SBC frames (D372's encoder) at the configured bitpool, as many whole frames as the media
+  channel's MTU takes (15 at most), with RTP's sequence, timestamp and SSRC starting at random. The controller's ACL
+  buffers are the flow control: a packet is dropped, its time advancing the timestamp, when four of the connection's
+  PDUs already wait in the kernel's queue, or the queue is full; how many went and were dropped is logged as each
+  stream ends.
+- **Volume**: AVRCP's control channel is opened with the stream; GetCapabilities tells whether the device has
+  absolute volume. With it, MIXER's master volume is sent as Set Absolute Volume, the samples going at full scale, and
+  the volume changed notification is registered (again after each change), its value reaching MIXER. Without it, or
+  when the device refuses, the samples are scaled by the volume squared, as the system volume is. What the device's
+  controller asks of DOS64's target is answered NOT IMPLEMENTED (D372).
+- **Gone and back**: a device that goes away mid-stream has its stream, channels and connection forgotten (the layer
+  ending them), its audio device staying registered and silent; while something plays on it, it is called again every
+  5 s, and the stream is set up again when it answers. One that connects to DOS64 by itself is taken again as it
+  opens its channels, or as its connection is heard.
+
+Tested on the host: the stream's every step as initiator and acceptor, refusals, a sink without 48 kHz or SBC, the old
+capabilities command, timeouts and aborts, the media channel lost; the pace's lead, its drift over an hour, late
+packets dropped. On a CSR8510 dongle passed through to QEMU: the driver loads and waits with only a gamepad paired; with
+a made-up headset paired, it registers it as audio device 0, calls it (the page timeout ends it), plays AUDIOTEST's
+5 s tone on it to its end with no underrun while it is away, calls it again as the tone starts, and lets it go when
+it is forgotten; scans work with it loaded. No real headphones were connected: their stream, AVRCP and reconnection
+wait for the user's.
+
 ### D381: DEBUG's locations and unwinding: readers of bytes and callbacks, apart from the program's model
 
 2026-12-23. M29's DWARF expressions, location lists and call frame information are read in `apps/debug` (`dwexpr.c`,

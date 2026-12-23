@@ -18,7 +18,8 @@
 //
 // The User's Guide's chapter on Bluetooth: the controllers DOS64 takes, BLUETOOTH's list of them, finding the devices
 // around with BLUETOOTH SCAN, pairing them, the paired devices connected, disconnected and forgotten, keyboards, mice
-// and gamepads used and coming back by themselves, and turning a controller off and on.
+// and gamepads used and coming back by themselves, headphones and speakers through BTAUDIO.SYS, and turning a
+// controller off and on.
 
 [[bluetooth]]
 == Using Bluetooth
@@ -27,7 +28,7 @@ indexterm:[Bluetooth]
 Bluetooth connects a computer by radio to devices close to it: keyboards, mice, gamepads, headphones, phones. A
 computer reaches them through a Bluetooth controller, built into most laptops, or plugged into a USB port as a small
 dongle. This chapter tells how to see your controller, find the devices around it, pair them, use keyboards, mice and
-gamepads, and turn it off and on.
+gamepads, listen through headphones and speakers, and turn it off and on.
 
 Bluetooth comes in two kinds, which most controllers and many devices speak both of: classic Bluetooth, which DOS64
 calls BR/EDR, as the Bluetooth specification does, and Bluetooth Low Energy, LE for short, which small devices that run
@@ -245,6 +246,34 @@ flashes quickly. Then type BLUETOOTH SCAN, and BLUETOOTH PAIR with the address i
 A device that is switched off, or goes out of range, lets go of its keys and buttons, and leaves JOYSTICK's list; it
 connects again the next time it is switched on. A device paired without a scan before, which DOS64 could not yet name,
 gets its name and its kind as it connects, and BLUETOOTH PAIRED shows them from then on.
+
+[[bluetooth-audio]]
+=== Listening Through Bluetooth Headphones and Speakers
+
+indexterm:[Bluetooth,headphones]
+indexterm:[BTAUDIO.SYS]
+Bluetooth headphones, headsets and speakers play DOS64's sound, the VDM's included, once they are paired and the
+driver `BTAUDIO.SYS` is loaded. To use a pair of headphones:
+
+. Put the headphones in pairing mode, as their manual tells; most enter it when their power button is held down for a
+few seconds.
+. Find them with BLUETOOTH SCAN, and pair them with BLUETOOTH PAIR and their address. Headphones pair by themselves,
+with no number to compare.
+. Load the driver, with `DEVLOAD C:\DOS64\BTAUDIO.SYS` at the prompt, or with this line in `CONFIG.SYS`, so that it
+is loaded each time DOS64 starts:
++
+----
+DEVICE=C:\DOS64\BTAUDIO.SYS
+----
++
+INSTALLHW and CONFIGURE offer it on a computer with a Bluetooth controller.
+. In MIXER, choose the headphones as the output device.
+
+The driver connects the headphones as it takes them, so that the sound starts as soon as a program plays. Their volume
+is MIXER's master volume for them, and their own buttons change it in MIXER too. When the headphones are switched off
+or go out of range, what plays on them is not heard, and programs go on as if it were; the driver calls them again
+every few seconds while something plays, and the sound comes back once they are on. A device forgotten with BLUETOOTH
+FORGET is let go by the driver.
 
 [[bluetooth-off]]
 === Turning Bluetooth Off and On

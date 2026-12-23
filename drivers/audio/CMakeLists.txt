@@ -19,7 +19,7 @@
 # The audio drivers: loadable .SYS files built with the SDK, in \DOS64 for DEVICE= or DEVLOAD (D163).
 
 if(DOS64_BUILD_SDK)
-    foreach(entry ac97:AC97 hda:HDA usbaudio:USBAUDIO)
+    foreach(entry ac97:AC97 hda:HDA usbaudio:USBAUDIO btaudio:BTAUDIO)
         string(REPLACE ":" ";" entry "${entry}")
         list(GET entry 0 driver)
         list(GET entry 1 name)

@@ -1969,8 +1969,14 @@ controller through to the VM, and the exit criteria are on real hardware.
       (D372: the SBC encoder, in integers, every mode, proven by the tests' own decoder, itself proven on FFmpeg's
       frames, at 58 to 68 dB for sines in joint stereo at bitpools 35 and 53; AVDTP's signalling, fragmentation, SBC's
       configuration chosen from a sink's and the media packets; AVRCP's absolute volume packets; all pure, in
-      `drivers/audio/btaudio`, host tested; BTAUDIO.SYS itself, over L2CAP's channels and the driver ABI, and a pair of
-      headphones are left)
+      `drivers/audio/btaudio`, host tested. D378: BTAUDIO.SYS written, over a driver ABI that gives loadable drivers
+      the paired devices, connections and L2CAP channels: each paired headphones, headset or speaker (or other sink, by
+      SDP) an output device of the mixer at 48 kHz, connected ahead, AVDTP's stream set up, started and suspended with
+      the mixer (a state machine host tested as initiator and acceptor), SBC packets at the kernel's clock's pace,
+      dropped on the controller's flow control, AVRCP's absolute volume both ways, a device gone let go and called
+      again; on a CSR8510 dongle it loads, waits with no sink paired, registers a made-up headset, drains a tone at its
+      pace while it is away and lets it go when forgotten. Left: a pair of real headphones: the stream heard, AVRCP's
+      volume both ways, the VDM's sound, and a device switched off and on)
 - [ ] Headsets' microphones: HFP's audio over SCO (the USB transport's isochronous endpoints, after M27's
       isochronous transfers), with CVSD and mSBC, as an input device of the mixer, and their call buttons as keys
 - [ ] Each driver's and `BLUETOOTH`'s HELP topics, and a LEMU scenario with a controller passed through to QEMU

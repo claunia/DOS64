@@ -28,7 +28,7 @@ get their sound.
 === Loading the Sound Card's Driver
 
 indexterm:[sound card,drivers]
-DOS64 has three sound drivers, each a file in `\DOS64`:
+DOS64 has four sound drivers, each a file in `\DOS64`:
 
 [cols="1,3",options="header"]
 |===
@@ -38,6 +38,7 @@ DOS64 has three sound drivers, each a file in `\DOS64`:
 Intel, AMD or NVIDIA.
 | `USBAUDIO.SYS` indexterm:[USBAUDIO.SYS] | USB headsets, speakers, microphones and sound cards that follow the USB
 Audio Class, plugged in at any time.
+| `BTAUDIO.SYS` indexterm:[BTAUDIO.SYS] | Bluetooth headphones, headsets and speakers, paired with BLUETOOTH.
 |===
 
 Each driver takes up to four sound cards of its kind. Each card it takes becomes an audio device of DOS64, numbered
@@ -113,6 +114,17 @@ USBAUDIO.SYS: audio device 1, USB Headset
 
 The name, the channels and the rates are the device's own. To play through a USB headset rather than the computer's
 sound card, choose it as the output device in MIXER. For its details, type `HELP USBAUDIO.SYS`.
+
+indexterm:[Bluetooth,headphones]
+Bluetooth headphones and speakers play once they are paired with BLUETOOTH (see <<bluetooth-audio>>) and
+`BTAUDIO.SYS` is loaded. Each paired one becomes an audio device named after it, at 48 kHz:
+
+----
+BTAUDIO.SYS: audio device 1, Example Headphones
+----
+
+To hear them, choose them as the output device in MIXER. Their volume in MIXER is the headphones' own: turning it up
+or down on the headphones changes it in MIXER too. For its details, type `HELP BTAUDIO.SYS`.
 
 === Setting the Volume with MIXER
 
