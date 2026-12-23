@@ -43,6 +43,7 @@
 #include "hidhost.h"
 #include "l2cap.h"
 #include "mm/kheap.h"
+#include "reconnect.h"
 #include "security.h"
 
 #define LINKS     16
@@ -567,8 +568,9 @@ static void made(controller *c, link *l, const hci_connection *e)
             if(fixed[cid].ops && fixed[cid].ops->opened)
                 fixed[cid].ops->opened(fixed[cid].context, l->id, (uint16_t)cid);
 
-    // A paired device's connection is encrypted with its keys.
+    // A paired device's connection is encrypted with its keys, and one without a name asked for it.
     if(l->state == LINK_CONNECTED) bt_security_link_up(l->id);
+    if(l->state == LINK_CONNECTED) bt_listen_link_up(l->id);
 }
 
 static link *allocate(controller *c, const uint8_t address[6], uint8_t address_type, const bt_link_ops *ops,
@@ -669,11 +671,17 @@ static void connection_request(controller *c, const uint8_t *event, size_t lengt
         return;
     }
 
-    // DOS64 stays the peripheral: the device that called is the central.
+    // DOS64 stays the peripheral, the device that called the central, unless it has another connection already and
+    // can switch roles: then it asks to be the central, so as not to be the peripheral of several piconets.
+    int others = 0;
+
+    for(int i = 0; i < LINKS; i++)
+        if(links[i].state == LINK_CONNECTED && links[i].slot == (int)(c - bt_controllers) && !links[i].le) others++;
+
     l->incoming   = true;
     l->central    = false;
     l->deadline   = timer_ticks() + BREDR_CONNECT_TIMEOUT;
-    parameters[6] = HCI_ROLE_PERIPHERAL;
+    parameters[6] = bt_reconnect_role(HCI_FEATURE_ROLE_SWITCH(c->features), others);
     queue_command(c, HCI_ACCEPT_CONNECTION_REQUEST, parameters, 7, l->id);
 }
 

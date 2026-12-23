@@ -226,6 +226,7 @@ static bool start_controller(controller *c)
 
     bt_connections_start(c);
     bt_security_start(c);
+    bt_listen_start(c);
 
     if(c->gone) return false;
 
@@ -443,6 +444,14 @@ void bt_receive(int slot, uint8_t type, const uint8_t *p, size_t length)
 
             if(!base_memcmp(address, c->name_address, 6)) c->name_complete = true;
 
+            // A connected device's name, which its bond may lack.
+            if(!status && !c->name_queued)
+            {
+                base_memcpy(c->named_address, address, 6);
+                base_memcpy(c->named, heard[0].name, sizeof(c->named));
+                c->name_queued = work_defer(bt_listen_named, c);
+            }
+
             break;
         }
         case HCI_EV_HARDWARE_ERROR:
@@ -546,6 +555,9 @@ static void start_le(controller *c)
 {
     if(c->le)
     {
+        // The background scan for paired devices gives way, and starts again after.
+        bt_listen_pause(c);
+
         // Active scanning, so that scan responses bring the names: 30 ms of each 60 ms, from DOS64's public address.
         const uint8_t parameters[] = {0x01, 0x60, 0x00, 0x30, 0x00, 0x00, 0x00};
         const uint8_t enable[]     = {0x01, 0x00};
@@ -756,6 +768,7 @@ static int64_t sys_power(syscall_frame *frame)
         c->phase = SCAN_IDLE;
         bt_connections_reset(c);
         worked = bt_command_ok(c, "reset", HCI_RESET, NULL, 0, NULL, 0);
+        bt_listen_start(c);
 
         if(!c->gone) c->state = worked ? DOS64_BLUETOOTH_OFF : DOS64_BLUETOOTH_FAILED;
 
@@ -886,4 +899,5 @@ void bluetooth_syscalls_init(void)
     syscall_register(DOS64_SYS_BLUETOOTH_DEVICES, sys_devices);
     bt_security_init();
     bt_hid_init();
+    bt_listen_init();
 }

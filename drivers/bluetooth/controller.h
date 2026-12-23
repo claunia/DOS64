@@ -130,6 +130,14 @@ typedef struct
     bt_rx_slot        rx[BT_RX_SLOTS];
     bt_tx_slot        tx[BT_TX_SLOTS];
     bt_queued_command queued[BT_QUEUED_MAX];
+
+    // Paired devices coming back (listen.c).
+    uint8_t       scan_enable;       ///< Write Scan Enable's value set, 0 after a reset.
+    bool          background;        ///< LE's passive scan for paired devices runs.
+    uint64_t      background_since;  ///< When it started.
+    volatile bool name_queued;       ///< A remote name of a connected device waits for deferred work.
+    uint8_t       named_address[6];
+    char          named[BT_NAME_MAX + 1];
 } controller;
 
 extern controller bt_controllers[CONTROLLERS];
@@ -187,6 +195,22 @@ uint32_t bt_link_by_handle(const controller *c, uint16_t handle);
 
 /** The connection, made or being made, to @p address over BR/EDR or LE: its number, or 0. */
 uint32_t bt_link_by_address(const controller *c, const uint8_t address[6], bool le);
+
+/** Sets up listening for paired devices as the controller starts (listen.c): from deferred work, the controller held.
+ */
+void bt_listen_start(controller *c);
+
+/** Stops LE's background scan before the controller scans for a program: the controller held. */
+void bt_listen_pause(controller *c);
+
+/** A connection made: a paired device without a name is asked for it (listen.c). From deferred work. */
+void bt_listen_link_up(uint32_t link);
+
+/** Deferred work: the remote name the interrupt kept in @p controller given to the device's bond. */
+void bt_listen_named(void *controller);
+
+/** Registers listen.c's owner of the connections devices make to DOS64, and its timer. */
+void bt_listen_init(void);
 
 #ifdef DOS64_BLUETOOTH_SELFTEST
 /** A test build's self test (selftest.c), started as a controller is on. */
