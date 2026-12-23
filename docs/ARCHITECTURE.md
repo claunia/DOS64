@@ -9893,3 +9893,77 @@ asked: no serial device was paired.
 - **The VDM**: its DOSBox Staging has serial ports with the null modem and soft modem backends. A backend opening
   DOS64's COMn as a device (`serialN=` naming the port in `VDM.INI`) would take BTCOM.SYS's ports as any other, and
   give DOS programs a Bluetooth serial device on their COM1 to COM4; no change to the VDM now.
+
+### D386: LE Audio: liblc3 in the vector registers' sections, the kernel's isochronous channels, BAP in BTAUDIO.SYS
+
+2026-12-23. M28's LE Audio task: headsets that play and record at once over LE's connected isochronous channels, as a
+third device of the mixer beside the A2DP and HFP ones, chosen in MIXER and never switched by itself, as the user
+decided. Written from the Bluetooth Core Specification 5.4 (volume 4, parts B and E; volume 6, part B), the Basic Audio
+Profile 1.0.1, PACS 1.0.1, ASCS 1.0.1, VCS and VCP 1.0, CSIS and CSIP 1.0.1, LC3 1.0 and the Assigned Numbers.
+
+- **LC3 is Google's liblc3, imported, not written again** (`third_party/liblc3`, 1.1.3 and eleven commits, Apache-2.0,
+  compatible with GPL-3.0-or-later; linked into BTAUDIO.SYS, a loadable driver, so its licence goes with DOS64's
+  package). Weighed against an encoder and decoder written from the specification: liblc3 passes the Bluetooth SIG's
+  LC3 conformance tests (its repository's reports), is about 130 KB built without LC3plus (`LC3_PLUS` and
+  `LC3_PLUS_HR` 0), and encodes a 10 ms stereo frame at 48 kHz in 73 µs and decodes a microphone's 10 ms at 32 kHz to
+  48 kHz in 65 µs (on the build machine, with SSE and no AVX); a fixed-point LC3 of our own, which drivers' general
+  registers would have allowed, would be thousands of lines (MDCT, LTPF, TNS, noise shaping, the arithmetic coder,
+  concealment) proven by nothing but its own tests. liblc3 is floating point, so:
+- **Drivers may use the vector registers between `dos64k_fpu_begin()` and `dos64k_fpu_end()`** (driver ABI 16 grown):
+  the program's state is saved with XSAVE or FXSAVE into one area of the kernel's, the initial state loaded (every
+  exception masked, default rounding, so a program's MXCSR never faults the codec), and restored after. One section at
+  a time, none from an interrupt, nothing in between that waits, so that no other work runs inside it; a second is
+  refused and the driver does without (an SDU dropped). liblc3 is built with SSE but not AVX, as its own object
+  library, with `-mstackrealign`, as kernel paths need not keep the stack aligned for SSE; `lc3math.c` gives the six
+  `<math.h>` functions it calls.
+- **The kernel carries isochronous channels; the driver sets them up** (`drivers/bluetooth/iso.c`, `isodata.c`, pure
+  and host tested): as a controller with CISes starts, LE Read Local Supported Features, LE Read Buffer Size v2 (the
+  ISO buffers), LE CIS Established in the LE event mask, and LE Set Host Feature for isochronous channels (bit 32),
+  without which the controller refuses a CIG. A driver sends the commands of isochronous channels through
+  `dos64k_bluetooth_iso_command()` (a whitelist, and Disconnect only of a CIS), queued like the connections' commands
+  and told their result, a reset dropping them telling -1; the kernel watches LE Set CIG Parameters and LE Remove CIG
+  for the CISes' handles. Over USB, ISO data goes on the bulk endpoints with the ACL data (volume 4, part B), told
+  apart by the handle: a packet of a CIS's handle is put together (the PB flags, the SDU header, its time stamp) and
+  handed to the driver that set the CIS up, with LE CIS Established and the CIS's Disconnection Complete. SDUs sent
+  (`dos64k_bluetooth_iso_send()`, which never waits) are cut to the ISO packets' length and go first in the connections'
+  sending work, in the ISO buffers Number of Completed Packets gives back.
+- **ATT stays the HID host's**, which answers the device's requests and runs HID over GATT on every encrypted LE link.
+  Once it is done there (or found no HID service), the responses it does not wait for, and every notification and
+  indication (which it confirms), go to the drivers holding the link; `dos64k_bluetooth_att_mtu()` says when a driver
+  may send, one request at a time. A paired LE device's connection is now given, and found by
+  `dos64k_bluetooth_connect()`, by the address it was paired with rather than its resolvable private one; and a
+  connection a driver holds is no longer let go as unused by the reconnection's housekeeping.
+- **BAP's unicast client is BTAUDIO.SYS's** (`bap.c`, pure, over the kernel's GATT client, tested against a headset
+  written from ASCS's state machine): discovery of PACS (the LC3 capabilities, audio locations, available and
+  supported contexts), ASCS (the ASEs and the Control Point), VCS and CSIS; the configuration chosen once: stereo as one
+  ASE of both front channels (the left frame first in each SDU), as two ASEs of one channel each on two CISes, or mono;
+  LC3 at 48 kHz where the device takes it, 10 ms frames where it takes them, else 7.5, 120 bytes a channel (96 kbit/s,
+  BAP's 48_4) within its range; a mono microphone at the highest of 48, 32, 24 and 16 kHz it gives, on the first CIS,
+  both ways. The ASEs go through Config Codec, Config QoS (the device's preferred framing, PHY, retransmissions,
+  latency, and a presentation delay of 40 ms within its range), Enable (media's context for the sink, conversation's
+  for the source, where available), Receiver Start Ready for the source, and back through Disable and Receiver Stop
+  Ready, one Control Point operation at a time, each waited for until every ASE named has notified. The CIG and CISes
+  are the driver's (`leiso.c`): LE Set CIG Parameters with BAP's SDU interval both ways, LE Create CIS, the data paths
+  over HCI (transparent, the codec in the host), Disconnect when the stream stops (the CIG kept for the next), LE
+  Remove CIG when the device goes. A coordinated set's size and rank are read; only the member paired plays.
+- **The mixer's device** (`leaudio.c`): "<name> (LE Audio)", 48 kHz, output and input at once. A paired LE device of a
+  headset's or speaker's appearance is registered as the driver loads, any other paired LE device that may play sound
+  asked once it connects (the background scan of D376 connects paired LE devices), and one without PACS and ASCS let
+  go. The sound is read from the mixer at the SDU interval's pace (`pace.c`, 20 ms ahead at first, dropped past 100 ms
+  late), encoded a channel at a time by liblc3 (which takes the mixer's 48 kHz to a lower stream rate itself), and sent
+  with consecutive sequence numbers; the microphone's SDUs are decoded at 48 kHz (liblc3's decoder taking the stream's
+  rate up), a lost or short one concealed, and given to the programs that record, both channels the same. The volume
+  is Volume Control's, both ways (Set Absolute Volume with its change counter, read again when out of date), or the
+  samples are scaled. Nothing plays or records: the ASEs are disabled and the CISes disconnected.
+
+Tested on the host: liblc3 as the driver builds it at BAP's settings, round trips of two tones at 67 dB (48 kHz, 96
+kbit/s) to 41 dB (16 kHz, 32 kbit/s), decoded at 48 kHz too, a lost frame concealed, and `lc3math.c` against the C
+library; ISO data packets byte for byte, cut to the controller's length and put together, malformed ones refused; BAP's
+discovery, configurations of one ASE, two ASEs and mono, a whole stream and its stop and release, the volume both
+ways with a stale change counter, a device without ASCS, an unencrypted link and a refusal; the HCI commands and LE CIS
+Established byte for byte. On artemisa's AX210 through VFIO, with no device: the kernel read its LE features (CIS
+central and peripheral) and its 8 ISO buffers of 248 bytes, took isochronous channels, and BTAUDIO.SYS's CIG of
+BAP's 48_4 setting (10 ms, 240 bytes to the device and 80 from it, 2M, 2 retransmissions, 20 ms) was set up (CIS
+handle 900h), its input data path over HCI accepted (the AX210 takes it before the CIS is established), and the CIG
+removed. No LE Audio headset was connected: discovery on a real device, the CIS, the ISO data both ways and the volume
+wait for one.

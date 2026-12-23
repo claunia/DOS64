@@ -1997,6 +1997,16 @@ controller through to the VM, and the exit criteria are on real hardware.
       Profile with its Published Audio Capabilities and Audio Stream Control services), stereo output and the
       microphone at once, as a third device of the mixer beside the A2DP and headset ones; it needs a Bluetooth 5.2
       controller with isochronous channels, such as the AX210, which the CSR8510 is not
+      (D386: written. LC3 is Google's liblc3, imported and built without LC3plus, run between the new
+      dos64k_fpu_begin() and dos64k_fpu_end() that let drivers use the vector registers; round trips at 67 dB at
+      48 kHz, the microphone's 16 to 32 kHz decoded at 48 kHz. The kernel takes isochronous channels as a controller
+      with CISes starts, sends drivers' CIG and CIS commands, and carries ISO data on the USB bulk endpoints both ways;
+      ATT is shared with drivers once the HID host is done with a link. BTAUDIO.SYS has BAP's unicast client with
+      PACS, ASCS, VCS and CSIS, tested on the host against a headset written from ASCS, and makes each LE Audio headset
+      an audio device "<name> (LE Audio)" that plays in stereo and records at once. Proven on artemisa's AX210 without
+      a device: its features (CIS central) and 8 ISO buffers read, isochronous channels taken, a CIG of BAP's 48_4
+      setting set up, its ISO data path over HCI accepted, the CIG removed. Left: a real LE Audio headset, its CIS, the
+      sound and the microphone, and its volume)
 - [ ] Being found: `BLUETOOTH VISIBLE [seconds]` makes DOS64 discoverable for a while, BR/EDR's inquiry scan and LE's
       advertising with the computer's name, and DOS64 takes the pairing a device starts, as Secure Simple Pairing's
       responder on BR/EDR and SMP's peripheral on LE, with the number to compare or the passkey asked of the user, so
