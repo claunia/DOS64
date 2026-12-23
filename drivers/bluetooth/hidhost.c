@@ -1260,6 +1260,27 @@ static void att_closed(void *context, uint32_t link, uint16_t cid, int reason)
     (void)reason;
 }
 
+static void (*att_tap)(uint32_t link, const uint8_t *pdu, size_t length);
+
+/** Whether HID over GATT is done with ATT on a connection, so that another client may use it. */
+static bool att_idle(const session *s)
+{
+    if(!s->started || s->restart || s->extra_waiting || gatt_busy(&s->gatt->gatt)) return false;
+
+    return hogp_failed(s->gatt) || (hogp_ready(s->gatt) && s->extra == EXTRA_DONE);
+}
+
+void bt_hid_att_tap(void (*tap)(uint32_t link, const uint8_t *pdu, size_t length)) { att_tap = tap; }
+
+int bt_hid_att_mtu(uint32_t link)
+{
+    session *s = find(link);
+
+    if(!s) return ATT_MTU_DEFAULT;
+
+    return s->le && att_idle(s) ? s->gatt->gatt.mtu : 0;
+}
+
 static void att_received(void *context, uint32_t link, uint16_t cid, const uint8_t *data, size_t length)
 {
     session *s = find(link);
@@ -1268,7 +1289,16 @@ static void att_received(void *context, uint32_t link, uint16_t cid, const uint8
     (void)context;
     (void)cid;
 
-    if(!s || !s->le || !length) return;
+    if(!length) return;
+
+    // Another client's: the responses HID over GATT does not wait for, and every notification and indication.
+    bool response = data[0] == ATT_ERROR_RSP || data[0] == 0x21 ||  // 0x21: Read Multiple Variable Response.
+                    ((data[0] & 1) && data[0] <= ATT_EXECUTE_WRITE_RSP);
+    bool notified = data[0] == ATT_HANDLE_VALUE_NTF || data[0] == ATT_HANDLE_VALUE_IND;
+
+    if(att_tap && (notified || (response && (!s || !s->le || att_idle(s))))) att_tap(link, data, length);
+
+    if(!s || !s->le || (response && att_tap && att_idle(s))) return;
 
     if(s->extra_waiting && (data[0] == ATT_READ_BY_TYPE_RSP ||
                             (data[0] == ATT_ERROR_RSP && length >= 2 && data[1] == ATT_READ_BY_TYPE_REQ)))

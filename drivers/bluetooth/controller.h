@@ -37,7 +37,7 @@
 #define BT_RX_SLOTS      8   ///< ACL packets and connections' events waiting for deferred work.
 #define BT_TX_SLOTS      16  ///< PDUs waiting to go.
 #define BT_QUEUED_MAX    8   ///< Commands queued by what must not wait.
-#define BT_QUEUED_PARAMS 32
+#define BT_QUEUED_PARAMS 64  ///< LE Set CIG Parameters of two CISes takes 33.
 
 /** A packet the interrupt handed over, for connection.c's deferred work. */
 typedef struct
@@ -57,13 +57,24 @@ typedef struct
     uint8_t  pdu[L2CAP_PDU_MAX];
 } bt_tx_slot;
 
+struct controller;
+
+/**
+ * A queued command's result, from deferred work, the controller held: @p status as bt_command() returns it, and its
+ * return parameters after the status.
+ */
+typedef void (*bt_command_done)(struct controller *c, uint16_t opcode, const uint8_t *parameters, uint8_t length,
+                                int status, const uint8_t *reply, size_t reply_length, uint64_t cookie);
+
 /** A command queued, sent by deferred work when the controller is free. */
 typedef struct
 {
-    uint16_t opcode;
-    uint8_t  length;
-    uint32_t link;  ///< The connection it is for, told when it fails; 0 for none.
-    uint8_t  parameters[BT_QUEUED_PARAMS];
+    uint16_t        opcode;
+    uint8_t         length;
+    uint32_t        link;  ///< The connection it is for, told when it fails; 0 for none.
+    bt_command_done done;  ///< Told its result, or NULL (D386).
+    uint64_t        cookie;
+    uint8_t         parameters[BT_QUEUED_PARAMS];
 } bt_queued_command;
 
 typedef enum
@@ -75,7 +86,7 @@ typedef enum
     SCAN_NAMES,
 } scan_phase;
 
-typedef struct
+typedef struct controller
 {
     bool          used;
     volatile bool gone;
@@ -186,6 +197,13 @@ void bt_send_queued(void *controller);
  * full. A failure is told to the connection @p link's owner when it is one that makes or ends it.
  */
 bool bt_queue_command(controller *c, uint16_t opcode, const void *parameters, uint8_t length, uint32_t link);
+
+/** Queues a command as bt_queue_command() does, whose result goes to @p done with @p cookie (D386). */
+bool bt_queue_command_done(controller *c, uint16_t opcode, const void *parameters, uint8_t length, bt_command_done done,
+                           uint64_t cookie);
+
+/** Has the connections' sending work run, for data queued by another than L2CAP: the isochronous channels'. */
+void bt_tx_kick(controller *c);
 
 /** The connections made of controller @p index: their numbers, at most @p max, and their count. */
 int bt_links(int index, uint32_t *ids, int max);

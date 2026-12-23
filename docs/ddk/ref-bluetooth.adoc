@@ -84,7 +84,26 @@ negative when a request had no answer, its connection went, or the device broke 
 
 |`sent`
 |A send refused as busy may be tried again. NULL for a driver that tries again at its own pace.
+
+|`command`
+|The result of `dos64k_bluetooth_iso_command` of tag `tag`: `status` the controller's status, -1 when the command could
+not be sent, -2 when no answer came; `length` bytes of its return parameters after the status at `reply`, none for a
+command the controller answers with a Command Status.
+
+|`iso_event`
+|An event of the isochronous channels, whole, its code first: the LE Meta events of the CISes the driver set up, such as
+LE CIS Established, those of broadcast groups, and a CIS's Disconnection Complete.
+
+|`iso_received`
+|An SDU came on a CIS the driver set up: its `sequence` number, its `status` (0 valid, 1 possibly wrong, 2 lost, with no
+data), and `length` bytes at `sdu`, valid only during the call.
+
+|`att`
+|A PDU came on ATT's channel of an LE connection the driver holds: a response, a notification, or an indication, which
+the kernel confirms. Valid only during the call.
 |===
+
+The last four fields came later: a driver built before them has a smaller `size` and is told none of them.
 --
 
 Returns::
@@ -471,6 +490,219 @@ Errors::
 
 See Also::
 `dos64k_bluetooth_open`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_bluetooth_le_info
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+int dos64k_bluetooth_le_info(int controller, dos64_bluetooth_le_info *info);
+----
+
+Description::
++
+--
+The `dos64k_bluetooth_le_info` function describes the LE side of controller `controller`, numbered as `BLUETOOTH`
+numbers them, into the `dos64_bluetooth_le_info` that `info` points to, whose `size` the driver sets first:
+
+[cols="1,3"]
+|===
+|Field |Meaning
+
+|`size`
+|`sizeof(dos64_bluetooth_le_info)`, set by the driver: the kernel fills only what fits.
+
+|`features`
+|The controller's LE features, as LE Read Local Supported Features gives them, the least significant byte first. Bit
+`DOS64_BLUETOOTH_LE_CIS_CENTRAL` (28) says it sets connected isochronous streams up as the central, which LE Audio
+needs.
+
+|`iso_mtu`
+|The longest data load of an ISO data packet the controller takes, 0 when it has no ISO buffers.
+
+|`iso_packets`
+|The controller's ISO buffers.
+
+|`iso_host`
+|True when the kernel told the controller that the host takes isochronous channels, which it does as the controller
+starts when it has them: CISes may then be set up.
+|===
+--
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_PARAMETER` for a NULL `info` or a `size` too small; `DOS64_E_NO_MORE_FILES` past the last controller.
+
+See Also::
+`dos64k_bluetooth_iso_command`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_bluetooth_iso_command
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+int dos64k_bluetooth_iso_command(dos64_bluetooth_client *client, int controller, uint16_t opcode,
+                                 const void *parameters, uint8_t length, uint32_t tag);
+----
+
+Description::
++
+--
+The `dos64k_bluetooth_iso_command` function queues an HCI command of the isochronous channels to controller
+`controller`, with `length` bytes of parameters at `parameters`; the controller is sent it once it is free, and the
+client's `command` hears its result with `tag`. The commands it takes are LE Set CIG Parameters and its test version, LE
+Create CIS, LE Remove CIG, LE Setup ISO Data Path, LE Remove ISO Data Path, LE Read ISO TX Sync, the ISO tests and LE
+Read ISO Link Quality, and Disconnect of a CIS.
+
+The CISes whose handles LE Set CIG Parameters returns are the client's until LE Remove CIG removes their group: their
+events come to its `iso_event`, and the SDUs that come on them, once LE Setup ISO Data Path has set their output data
+path over HCI, to its `iso_received`. LE Create CIS names each CIS's LE connection by its handle, which
+`dos64k_bluetooth_link_handle` gives.
+--
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_PARAMETER` for another command, a client not registered, or a controller without isochronous channels;
+`DOS64_E_WOULD_BLOCK` when the controller's queue of commands is full; `DOS64_E_NO_MORE_FILES` past the last
+controller.
+
+See Also::
+`dos64k_bluetooth_le_info`, `dos64k_bluetooth_link_handle`, `dos64k_bluetooth_iso_send`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+
+#define TAG_CIG 1
+
+// Removes CIG 1 of controller 0; its result comes to the client's
+// command with TAG_CIG.
+int remove_cig(dos64_bluetooth_client *client)
+{
+    const uint8_t cig = 1;
+
+    return dos64k_bluetooth_iso_command(client, 0, 0x2065, &cig, 1, TAG_CIG);
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_bluetooth_link_handle
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+int dos64k_bluetooth_link_handle(uint32_t link);
+----
+
+Description::
+The `dos64k_bluetooth_link_handle` function gives the controller's handle of the connection `link`, as LE Create CIS
+names the LE connection of each CIS.
+
+Returns::
+The handle, from 0 to 0EFFh.
+
+Errors::
+`DOS64_E_NOT_CONNECTED` when the connection is not made.
+
+See Also::
+`dos64k_bluetooth_iso_command`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_bluetooth_iso_send
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+int dos64k_bluetooth_iso_send(int controller, uint16_t handle, uint16_t sequence, const void *sdu, size_t length);
+----
+
+Description::
+The `dos64k_bluetooth_iso_send` function sends an SDU of `length` bytes at `sdu` on the CIS `handle`, whose input data
+path LE Setup ISO Data Path has set over HCI, with its packet sequence number `sequence`, which goes up by one each SDU
+interval. The kernel cuts it into ISO data packets as long as the controller takes, and sends them as its ISO buffers
+allow. It never waits: an SDU the queue cannot take is refused, and a stream drops it rather than sends it late.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_WOULD_BLOCK` when the kernel's queue of ISO data is full; `DOS64_E_NOT_CONNECTED` when `handle` is no CIS set
+up by a client; `DOS64_E_INVALID_DATA` for an SDU longer than 512 bytes, or a controller without ISO buffers;
+`DOS64_E_NO_MORE_FILES` past the last controller.
+
+See Also::
+`dos64k_bluetooth_iso_command`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_bluetooth_att_mtu, dos64k_bluetooth_att_send
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+int dos64k_bluetooth_att_mtu(uint32_t link);
+int dos64k_bluetooth_att_send(uint32_t link, const void *pdu, size_t length);
+----
+
+Description::
++
+--
+ATT's channel of an LE connection is the kernel's: it answers the device's requests to DOS64's GATT server, and reads
+the services of a keyboard, a mouse or a gamepad there once the connection is encrypted. A driver that holds the
+connection may use it once the kernel is done with it.
+
+The `dos64k_bluetooth_att_mtu` function tells whether the driver may: it gives the connection's ATT_MTU, or 0 while the
+kernel still uses the channel, and the driver asks again later. The `dos64k_bluetooth_att_send` function sends a PDU of
+`length` bytes at `pdu` on the channel. The responses to the driver's requests, and the device's notifications and
+indications, come to the client's `att`. The driver sends one request at a time, and no confirmation: the kernel
+confirms indications.
+--
+
+Returns::
+`dos64k_bluetooth_att_mtu`: the ATT_MTU, or 0. `dos64k_bluetooth_att_send`: 0.
+
+Errors::
+`DOS64_E_NOT_CONNECTED` for no LE connection `link`; `dos64k_bluetooth_att_send`'s are `dos64k_bluetooth_send`'s.
+
+See Also::
+`dos64k_bluetooth_connect`, `dos64k_bluetooth_send`
 
 Systems::
 DOS64

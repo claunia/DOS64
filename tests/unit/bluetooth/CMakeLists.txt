@@ -20,12 +20,13 @@
 # commands, packets put together, the events of inquiry, LE scanning, remote names and connections, and L2CAP; SMP's
 # commands and pairing methods, the pairing cryptography against the specification's sample data, with the host's
 # mbedTLS, and BLUETOOTH.INI; the decisions of paired devices coming back; HID's protocol clients, a BR/EDR HID
-# session's states, and Sony's pads' reports.
+# session's states, and Sony's pads' reports; LE's isochronous channels' ISO data.
 
 set(bluetooth "${PROJECT_SOURCE_DIR}/drivers/bluetooth")
 
 dos64_add_unit_test(bluetooth_tests SOURCES hci_tests.cpp devices_tests.cpp l2cap_tests.cpp keys_tests.cpp
                                             smp_tests.cpp smpcrypto_tests.cpp lepair_tests.cpp reconnect_tests.cpp
+                                            isodata_tests.cpp "${bluetooth}/isodata.c"
                                             "${bluetooth}/hci.c" "${bluetooth}/devices.c" "${bluetooth}/l2cap.c"
                                             "${bluetooth}/keys.c" "${bluetooth}/smp.c" "${bluetooth}/smpcrypto.c"
                                             "${bluetooth}/lepair.c" "${bluetooth}/reconnect.c"

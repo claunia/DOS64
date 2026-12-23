@@ -41,6 +41,7 @@
 #include "core/work.h"
 #include "dev/timer.h"
 #include "hidhost.h"
+#include "iso.h"
 #include "l2cap.h"
 #include "mm/kheap.h"
 #include "reconnect.h"
@@ -153,7 +154,8 @@ static controller *controller_of(const link *l)
 // ----- Commands that must not wait
 
 /** Queues a command, sent once the controller is free: false when the queue is full. */
-static bool queue_command(controller *c, uint16_t opcode, const void *parameters, uint8_t length, uint32_t link_id)
+static bool queue_command_done(controller *c, uint16_t opcode, const void *parameters, uint8_t length, uint32_t link_id,
+                               bt_command_done done, uint64_t cookie)
 {
     if(c->queued_tail - c->queued_head >= BT_QUEUED_MAX || length > BT_QUEUED_PARAMS)
     {
@@ -166,6 +168,8 @@ static bool queue_command(controller *c, uint16_t opcode, const void *parameters
     q->opcode = opcode;
     q->length = length;
     q->link   = link_id;
+    q->done   = done;
+    q->cookie = cookie;
     base_memcpy(q->parameters, parameters, length);
     c->queued_tail++;
 
@@ -179,8 +183,15 @@ static bool queue_command(controller *c, uint16_t opcode, const void *parameters
     return true;
 }
 
+static bool queue_command(controller *c, uint16_t opcode, const void *parameters, uint8_t length, uint32_t link_id)
+{ return queue_command_done(c, opcode, parameters, length, link_id, NULL, 0); }
+
 bool bt_queue_command(controller *c, uint16_t opcode, const void *parameters, uint8_t length, uint32_t link_id)
 { return queue_command(c, opcode, parameters, length, link_id); }
+
+bool bt_queue_command_done(controller *c, uint16_t opcode, const void *parameters, uint8_t length, bt_command_done done,
+                           uint64_t cookie)
+{ return queue_command_done(c, opcode, parameters, length, 0, done, cookie); }
 
 static void start_timer(void);
 static void drop(link *l, uint8_t reason);
@@ -249,9 +260,19 @@ void bt_send_queued(void *argument)
 
         c->queued_head++;
 
-        int status = bt_command(c, q.opcode, q.parameters, q.length, NULL, 0, 2000);
+        uint8_t reply[BT_ANSWER_MAX];
+        int     status = bt_command(c, q.opcode, q.parameters, q.length, q.done ? reply : NULL, sizeof(reply), 2000);
 
-        if(status && c->generation == generation) command_failed(c, &q, status);
+        if(c->generation != generation) break;
+
+        if(q.done)
+            q.done(c, q.opcode, q.parameters, q.length, status, reply,
+                   status >= 0 && c->answer_length < sizeof(reply) ? c->answer_length
+                   : status >= 0                                   ? sizeof(reply)
+                                                                   : 0,
+                   q.cookie);
+        else if(status)
+            command_failed(c, &q, status);
     }
 
     if(c->generation == generation) bt_release(c);
@@ -268,6 +289,8 @@ static void defer_tx(controller *c)
     if(!work_defer(tx_pump, c)) c->tx_queued = false;
 }
 
+void bt_tx_kick(controller *c) { defer_tx(c); }
+
 /** Sends what the controller's buffers take of the PDUs queued, cut into ACL packets. */
 static void tx_pump(void *argument)
 {
@@ -281,6 +304,9 @@ static void tx_pump(void *argument)
     uint32_t generation = c->generation;
 
     c->tx_running = true;
+
+    // The isochronous channels' first: their data is late once its interval has gone.
+    bt_iso_pump(c);
 
     while(c->tx_head != c->tx_tail && c->generation == generation)
     {
@@ -331,7 +357,11 @@ static void tx_pump(void *argument)
 
         // Unless the queue was emptied meanwhile, as the controller was reset.
         if(t->sent >= t->length && c->tx_head == at) c->tx_head++;
+
+        if(c->generation == generation && bt_iso_pending(c)) bt_iso_pump(c);
     }
+
+    if(c->generation == generation && bt_iso_pending(c)) bt_iso_pump(c);
 
     if(c->generation == generation) c->tx_running = false;
 }
@@ -723,7 +753,10 @@ static void handle(controller *c, const bt_rx_slot *r)
             {
                 link *l = by_handle(slot, handle);
 
-                if(l) drop(l, reason);
+                if(l)
+                    drop(l, reason);
+                else
+                    bt_iso_disconnected(c, p, r->length, handle);
             }
             break;
         case HCI_EV_CONNECTION_REQUEST:
@@ -743,6 +776,8 @@ static void handle(controller *c, const bt_rx_slot *r)
 
             if(hci_connection_complete(p, r->length, &e))
                 connection_complete(c, &e);
+            else if(bt_iso_wants(p, r->length))
+                bt_iso_event(c, p, r->length);
             else if(hci_le_connection_update_complete(p, r->length, &status, &handle, &parameters))
             {
                 link *l = by_handle(slot, handle);
@@ -816,8 +851,12 @@ bool bt_connections_receive(controller *c, uint8_t type, const uint8_t *p, size_
             {
                 link *l = by_handle(slot, handles[i]);
 
-                // A connection gone gave its buffers back already.
-                if(!l) continue;
+                // A connection gone gave its buffers back already; a CIS's are the ISO buffers.
+                if(!l)
+                {
+                    bt_iso_completed(c, handles[i], counts[i]);
+                    continue;
+                }
 
                 uint16_t done = counts[i] < l->outstanding ? counts[i] : l->outstanding;
                 bool     le   = l->le && c->le_packets;
@@ -830,7 +869,7 @@ bool bt_connections_receive(controller *c, uint8_t type, const uint8_t *p, size_
                     c->acl_free = (uint16_t)(c->acl_free + done > c->acl_packets ? c->acl_packets : c->acl_free + done);
             }
 
-            if(c->tx_head != c->tx_tail) defer_tx(c);
+            if(c->tx_head != c->tx_tail || bt_iso_pending(c)) defer_tx(c);
 
             return true;
         }
@@ -840,12 +879,14 @@ bool bt_connections_receive(controller *c, uint8_t type, const uint8_t *p, size_
                     (p[0] == HCI_EV_LE_META &&
                      (p[2] == HCI_LE_EV_CONNECTION_COMPLETE || p[2] == HCI_LE_EV_ENHANCED_CONNECTION_COMPLETE ||
                       p[2] == HCI_LE_EV_CONNECTION_UPDATE || p[2] == HCI_LE_EV_PARAMETER_REQUEST)) ||
-                    bt_security_wants(p, length);
+                    bt_iso_wants(p, length) || bt_security_wants(p, length);
 
         if(!mine) return false;
     }
     else if(type != HCI_ACL_PACKET)
         return false;
+    else if(bt_iso_receive(c, p, length))
+        return true;  // A CIS's ISO data, which comes on the bulk endpoint too.
 
     if(length > HCI_ACL_MAX) return true;
 
@@ -911,6 +952,8 @@ void bt_connections_start(controller *c)
 
     klog("bluetooth", "%s: ACL buffers: %u of %u bytes; LE's: %u of %u bytes%s", c->name, c->acl_packets, c->acl_mtu,
          c->le_packets, c->le_mtu, c->le && !c->le_packets ? " (BR/EDR's shared)" : "");
+
+    bt_iso_start(c);
 }
 
 void bt_connections_reset(controller *c)
@@ -927,6 +970,7 @@ void bt_connections_reset(controller *c)
     c->queued_head = c->queued_tail;
     c->connecting  = 0;
     cpu_restore_flags(flags);
+    bt_iso_reset(c);
 }
 
 void bt_connections_gone(void *unused)

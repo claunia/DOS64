@@ -50,7 +50,7 @@ extern "C"
 /// (D297).
 /// 16: USB isochronous streams, and a USB device's speed (D347); grown, with new functions only, by Bluetooth's
 /// clients and a device's own volume changes (D378), by Bluetooth controllers' vendor setups (D377), and by the vector
-/// registers' sections (D386).
+/// registers' sections, LE Audio's isochronous channels and ATT for Bluetooth's clients (D386).
 #define DOS64_DRIVER_ABI 16
 
     /** What DriverEntry is told. */
@@ -1099,6 +1099,33 @@ extern "C"
 
         /** A send refused as busy may be tried again. NULL to try at the driver's own pace. */
         void (*sent)(void *context, uint32_t link, uint16_t cid);
+
+        // Grown for LE's isochronous channels and ATT (D386): told only to a client whose size takes them.
+
+        /**
+         * dos64k_bluetooth_iso_command()'s result, with its @p tag: @p status the HCI status, or -1 when it could not
+         * be sent, -2 when no answer came; the return parameters after the status, or nothing for a Command Status.
+         */
+        void (*command)(void *context, uint32_t tag, int status, const uint8_t *reply, size_t length);
+
+        /**
+         * An event of the isochronous channels, whole (its code, length and parameters): the LE Meta events of the
+         * CISes the client set up (LE CIS Established) and of BIGs, and the Disconnection Complete of such a CIS.
+         */
+        void (*iso_event)(void *context, int controller, const uint8_t *event, size_t length);
+
+        /**
+         * An SDU came on a CIS the client set up: its sequence number, its status (0 valid, 1 possibly invalid, 2
+         * lost, with no data), its bytes, valid only during the call.
+         */
+        void (*iso_received)(void *context, int controller, uint16_t handle, uint16_t sequence, uint8_t status,
+                             const uint8_t *sdu, size_t length);
+
+        /**
+         * A PDU came on ATT's channel of an LE connection the client holds: a response, a notification or an
+         * indication (which the kernel confirms). Valid only during the call.
+         */
+        void (*att)(void *context, uint32_t link, const uint8_t *pdu, size_t length);
     } dos64_bluetooth_client;
 
     /** A device paired, as dos64k_bluetooth_paired() lists it. */
@@ -1246,6 +1273,62 @@ extern "C"
      */
     DOS64_KERNEL_API int dos64k_bluetooth_hci_event(dos64_bluetooth_hci *hci, uint8_t code, void *parameters,
                                                     size_t size, uint32_t milliseconds);
+
+    /// LE's isochronous channels and ATT for Bluetooth's clients (D386), for LE Audio: a client sets up its CIG and
+    /// CISes with the HCI commands of isochronous channels, which the kernel sends and watches; the kernel carries
+    /// their ISO data, and lets the client use ATT on the LE connections it holds once the kernel's own HID host is
+    /// done.
+
+    /** A controller's LE side, as dos64k_bluetooth_le_info() describes it. */
+    typedef struct
+    {
+        uint32_t size;         ///< Set by the caller to sizeof(dos64_bluetooth_le_info): the kernel fills what fits.
+        uint8_t  features[8];  ///< LE Read Local Supported Features', least significant byte first.
+        uint16_t iso_mtu;      ///< An ISO data packet's load at most (ISO_Data_Packet_Length), 0 without ISO buffers.
+        uint16_t iso_packets;  ///< The controller's ISO buffers.
+        bool     iso_host;     ///< The kernel took isochronous channels (LE Set Host Feature): CISes may be set up.
+    } dos64_bluetooth_le_info;
+
+    /// dos64_bluetooth_le_info.features' bits.
+#define DOS64_BLUETOOTH_LE_CIS_CENTRAL    28
+#define DOS64_BLUETOOTH_LE_CIS_PERIPHERAL 29
+#define DOS64_BLUETOOTH_LE_ISO_HOST       32
+
+    /** Describes controller @p controller's LE side: 0, or a negated DOS64_E_* code, DOS64_E_NO_MORE_FILES past the
+     * last. */
+    DOS64_KERNEL_API int dos64k_bluetooth_le_info(int controller, dos64_bluetooth_le_info *info);
+
+    /**
+     * Queues an HCI command of the isochronous channels (LE Set CIG Parameters, LE Create CIS, LE Remove CIG, LE Setup
+     * ISO Data Path, LE Remove ISO Data Path, LE Read ISO TX Sync, the ISO tests and LE Read ISO Link Quality), or a
+     * Disconnect of a CIS, to controller @p controller: 0, and its result comes to the client's command with @p tag;
+     * or a negated DOS64_E_* code: DOS64_E_INVALID_PARAMETER for another command or a controller without isochronous
+     * channels, DOS64_E_WOULD_BLOCK when the controller's queue is full. The handles LE Set CIG Parameters returns are
+     * the client's CISes until LE Remove CIG.
+     */
+    DOS64_KERNEL_API int dos64k_bluetooth_iso_command(dos64_bluetooth_client *client, int controller, uint16_t opcode,
+                                                      const void *parameters, uint8_t length, uint32_t tag);
+
+    /** The HCI connection handle of a connection, as LE Create CIS names its ACL: or a negated DOS64_E_* code. */
+    DOS64_KERNEL_API int dos64k_bluetooth_link_handle(uint32_t link);
+
+    /**
+     * Sends an SDU on a CIS whose input data path goes over HCI, with its packet sequence number: 0, or a negated
+     * DOS64_E_* code: DOS64_E_WOULD_BLOCK when the queue of ISO data is full, DOS64_E_NOT_CONNECTED for no CIS of the
+     * client's, DOS64_E_INVALID_DATA for one longer than 512 bytes. Never waits.
+     */
+    DOS64_KERNEL_API int dos64k_bluetooth_iso_send(int controller, uint16_t handle, uint16_t sequence, const void *sdu,
+                                                   size_t length);
+
+    /**
+     * The ATT_MTU the client may use on an LE connection it holds, positive; 0 while the kernel still uses ATT there
+     * (until the link is encrypted and its HID over GATT set up or found absent), to be asked again later; or a
+     * negated DOS64_E_* code, DOS64_E_NOT_CONNECTED for no LE connection. Requests go one at a time, as ATT wants.
+     */
+    DOS64_KERNEL_API int dos64k_bluetooth_att_mtu(uint32_t link);
+
+    /** Sends a PDU on ATT's channel of an LE connection: 0, or a negated DOS64_E_* code, as dos64k_bluetooth_send(). */
+    DOS64_KERNEL_API int dos64k_bluetooth_att_send(uint32_t link, const void *pdu, size_t length);
 
     /// The vector registers for drivers (D386): code that needs floating point, such as a codec, compiled with SSE
     /// (but not AVX), runs between these two, the program's registers saved and given back.

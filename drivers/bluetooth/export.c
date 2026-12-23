@@ -28,6 +28,9 @@
  * those it saw last, and of the channels it opened or that devices opened to the PSMs it listens on. A send that
  * finds the controller's queue full is refused as busy, and the client is told when there is room again. Addresses
  * are written as programs see them, their most significant byte first.
+ *
+ * For LE Audio (D386), a client sends the commands of LE's isochronous channels through iso.c, which hands it its
+ * CISes' events and ISO data, and uses ATT on the LE connections it holds once the HID host is done with it there.
  */
 
 #include <base/string.h>
@@ -39,6 +42,9 @@
 #include "controller.h"
 #include "core/log.h"
 #include "core/work.h"
+#include "hidhost.h"
+#include "iso.h"
+#include "l2cap.h"
 #include "mm/kheap.h"
 #include "security.h"
 
@@ -79,6 +85,9 @@ static int                     timer = -1;
 static bool                    flush_queued;
 
 static void tick(void *unused);
+
+/** Whether a client's structure, of its own size, has the field @p f, which the structure grew by. */
+#define HAS(client, f) ((client)->size >= offsetof(dos64_bluetooth_client, f) + sizeof((client)->f) && (client)->f)
 
 static int client_index(const dos64_bluetooth_client *client)
 {
@@ -315,7 +324,8 @@ static void tick(void *unused)
 
 DOS64_KERNEL_API int dos64k_bluetooth_register(dos64_bluetooth_client *client)
 {
-    if(!client || client->size < sizeof(dos64_bluetooth_client)) return -DOS64_E_INVALID_PARAMETER;
+    // A driver built before the structure grew is taken: what it lacks it is not told.
+    if(!client || client->size < offsetof(dos64_bluetooth_client, command)) return -DOS64_E_INVALID_PARAMETER;
 
     if(client_index(client) >= 0) return 0;
 
@@ -364,6 +374,7 @@ DOS64_KERNEL_API void dos64k_bluetooth_unregister(dos64_bluetooth_client *client
         if(known[k].link && (known[k].holders & (1u << i))) dos64k_bluetooth_release(client, known[k].link);
 
     clients[i] = NULL;
+    bt_iso_forget_owner(i);
 
     bool any = false;
 
@@ -613,3 +624,108 @@ DOS64_KERNEL_API int dos64k_bluetooth_queued(uint32_t link)
 }
 
 DOS64_KERNEL_API int dos64k_bluetooth_close(uint32_t link, uint16_t cid) { return bt_l2cap_close(link, cid); }
+
+// ----- LE's isochronous channels and ATT (D386)
+
+bool bt_export_holds(uint32_t link)
+{
+    known_link *k = known_of(link);
+
+    return k && k->holders;
+}
+
+void bt_export_iso_command(int owner, uint32_t tag, int status, const uint8_t *reply, size_t length)
+{
+    if(owner >= 0 && owner < CLIENTS && clients[owner] && HAS(clients[owner], command))
+        clients[owner]->command(clients[owner]->context, tag, status, reply, length);
+}
+
+void bt_export_iso_event(int owner, int controller, const uint8_t *event, size_t length)
+{
+    for(int i = 0; i < CLIENTS; i++)
+        if((owner < 0 || owner == i) && clients[i] && HAS(clients[i], iso_event))
+            clients[i]->iso_event(clients[i]->context, controller, event, length);
+}
+
+void bt_export_iso_data(int owner, int controller, uint16_t handle, uint16_t sequence, uint8_t status,
+                        const uint8_t *sdu, size_t length)
+{
+    if(owner >= 0 && owner < CLIENTS && clients[owner] && HAS(clients[owner], iso_received))
+        clients[owner]->iso_received(clients[owner]->context, controller, handle, sequence, status, sdu, length);
+}
+
+/** The HID host's ATT tap: the PDUs go to the clients that hold the connection. */
+static void att_tap(uint32_t link, const uint8_t *pdu, size_t length)
+{
+    known_link *k = known_of(link);
+
+    for(int i = 0; k && i < CLIENTS; i++)
+        if((k->holders & (1u << i)) && clients[i] && HAS(clients[i], att))
+            clients[i]->att(clients[i]->context, link, pdu, length);
+}
+
+DOS64_KERNEL_API int dos64k_bluetooth_le_info(int controller_index, dos64_bluetooth_le_info *info)
+{
+    controller *c = controller_index >= 0 ? bt_controller_at((uint64_t)controller_index) : NULL;
+
+    if(!info || info->size < offsetof(dos64_bluetooth_le_info, iso_host) + sizeof(bool))
+        return -DOS64_E_INVALID_PARAMETER;
+
+    if(!c) return -DOS64_E_NO_MORE_FILES;
+
+    bt_iso_controller iso;
+
+    bt_iso_info(c, &iso);
+    base_memcpy(info->features, iso.features, 8);
+    info->iso_mtu     = iso.iso_mtu;
+    info->iso_packets = iso.iso_packets;
+    info->iso_host    = iso.iso_host;
+    return 0;
+}
+
+DOS64_KERNEL_API int dos64k_bluetooth_iso_command(dos64_bluetooth_client *client, int controller_index, uint16_t opcode,
+                                                  const void *parameters, uint8_t length, uint32_t tag)
+{
+    int         i = client_index(client);
+    controller *c = controller_index >= 0 ? bt_controller_at((uint64_t)controller_index) : NULL;
+
+    if(i < 0 || (length && !parameters) || length > BT_QUEUED_PARAMS) return -DOS64_E_INVALID_PARAMETER;
+
+    if(!c) return -DOS64_E_NO_MORE_FILES;
+
+    // The tap is set as the first client uses LE: the HID host keeps every PDU to itself until then.
+    bt_hid_att_tap(att_tap);
+    return bt_iso_command(c, i, opcode, parameters, length, tag);
+}
+
+DOS64_KERNEL_API int dos64k_bluetooth_link_handle(uint32_t link)
+{
+    bt_link_info info;
+
+    return bt_link_info_get(link, &info) ? info.handle : -DOS64_E_NOT_CONNECTED;
+}
+
+DOS64_KERNEL_API int dos64k_bluetooth_iso_send(int controller_index, uint16_t handle, uint16_t sequence,
+                                               const void *sdu, size_t length)
+{
+    controller *c = controller_index >= 0 ? bt_controller_at((uint64_t)controller_index) : NULL;
+
+    if(!c) return -DOS64_E_NO_MORE_FILES;
+
+    if(!sdu && length) return -DOS64_E_INVALID_PARAMETER;
+
+    return bt_iso_send(c, handle, sequence, sdu, length);
+}
+
+DOS64_KERNEL_API int dos64k_bluetooth_att_mtu(uint32_t link)
+{
+    bt_link_info info;
+
+    if(!bt_link_info_get(link, &info) || !info.le) return -DOS64_E_NOT_CONNECTED;
+
+    bt_hid_att_tap(att_tap);
+    return bt_hid_att_mtu(link);
+}
+
+DOS64_KERNEL_API int dos64k_bluetooth_att_send(uint32_t link, const void *pdu, size_t length)
+{ return bt_l2cap_send(link, L2CAP_CID_ATT, pdu, length); }
