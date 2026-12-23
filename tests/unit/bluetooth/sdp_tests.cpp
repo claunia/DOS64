@@ -23,9 +23,9 @@
  * records of a HID gamepad and an A2DP sink.
  *
  * The gamepad's record carries what FreeBSD's bthidcontrol read from a Sony DualShock 4 (054C:09CC), as published in
- * "Bluetooth game controller with bthidd(8)" on the FreeBSD forums (vidmak, 19 February 2025): its PSMs, its flags
- * and the report descriptor of its first collection, there taken from FreeBSD's ps4dshock(4). The record's shape is the
- * HID profile 1.1.1's (section 5.3), the sink's A2DP 1.3's (table 5.2).
+ * "Bluetooth game controller with bthidd(8)" on the FreeBSD forums (vidmak, 19 February 2025): its PSMs and its flags,
+ * with the report descriptor of vectors.h. The record's shape is the HID profile 1.1.1's (section 5.3), the sink's
+ * A2DP 1.3's (table 5.2).
  */
 
 #include <gtest/gtest.h>
@@ -33,6 +33,9 @@
 #include <vector>
 
 #include "sdp.h"
+#include "vectors.h"
+
+using test::ds4_descriptor;
 
 namespace
 {
@@ -78,15 +81,6 @@ bytes seq(std::initializer_list<bytes> parts)
 }
 
 bytes attribute(uint16_t id, const bytes &value) { return cat({u16(id), value}); }
-
-/// The report descriptor of the DualShock 4's first collection, as the forum post gives it.
-const bytes ds4_descriptor = {0x05, 0x01, 0x09, 0x05, 0xa1, 0x01, 0x85, 0x01, 0x09, 0x30, 0x09, 0x31, 0x09, 0x33, 0x09,
-                              0x34, 0x15, 0x00, 0x26, 0xff, 0x00, 0x75, 0x08, 0x95, 0x04, 0x81, 0x02, 0x09, 0x39, 0x15,
-                              0x00, 0x25, 0x07, 0x35, 0x00, 0x46, 0x3b, 0x01, 0x65, 0x14, 0x75, 0x04, 0x95, 0x01, 0x81,
-                              0x42, 0x65, 0x00, 0x45, 0x00, 0x05, 0x09, 0x19, 0x01, 0x29, 0x0e, 0x15, 0x00, 0x25, 0x01,
-                              0x75, 0x01, 0x95, 0x0e, 0x81, 0x02, 0x06, 0x00, 0xff, 0x09, 0x20, 0x75, 0x06, 0x95, 0x01,
-                              0x15, 0x00, 0x25, 0x3f, 0x81, 0x02, 0x05, 0x01, 0x09, 0x32, 0x09, 0x35, 0x15, 0x00, 0x26,
-                              0xff, 0x00, 0x75, 0x08, 0x95, 0x02, 0x81, 0x02, 0xc0};
 
 /// The DualShock 4's HID record, then its Device ID record, as a ServiceSearchAttributeResponse's lists hold them.
 bytes ds4_lists()
