@@ -21,8 +21,9 @@ the file, SERVER starts with the defaults, sharing nothing and with no
 accounts, and the first NET SHARE or NET USER creates it.
 
 SERVER.INI has these sections; lines starting with ; or # are comments:
-  [server]   name (DOS64 by default), workgroup (WORKGROUP), port (445),
-             and encrypt = yes to have every session encrypted.
+  [server]   name (by default the first 15 characters of the computer's,
+             <HOSTNAME>'s), workgroup (WORKGROUP), port (445), and
+             encrypt = yes to have every session encrypted.
   [shares]   name = directory, one line a share: DOCS = C:\DOCS
   [remarks]  name = text, the remark a share shows.
   [encrypt]  name = yes, for a share that must be encrypted.

@@ -490,10 +490,14 @@ static bool load_config(void)
     char    *text   = malloc(INI_MAX);
     size_t   length = text && file ? fread(text, 1, INI_MAX, file) : 0;
     unsigned line   = 0;
+    char     computer[64];
 
     if(file) fclose(file);
 
-    if(!text || !server_config_parse(text, length, &server.config, &line))
+    // The computer's name, CONFIG.SYS's HOSTNAME, unless SERVER.INI names the server (D390).
+    if(dos64_get_host_name(computer, sizeof(computer)) < 0) strcpy(computer, "DOS64");
+
+    if(!text || !server_config_parse(text, length, computer, &server.config, &line))
     {
         printf("SERVER: %s, line %u, is not understood.\n", path, text ? line : 0);
         free(text);

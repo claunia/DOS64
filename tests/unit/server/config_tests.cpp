@@ -34,7 +34,7 @@ extern "C"
 namespace
 {
 bool parse(const std::string &text, server_config *config, unsigned *line)
-{ return server_config_parse(text.data(), text.size(), config, line); }
+{ return server_config_parse(text.data(), text.size(), "DOS64", config, line); }
 }  // namespace
 
 TEST(ServerConfig, DefaultsWithoutAnything)
@@ -46,6 +46,10 @@ TEST(ServerConfig, DefaultsWithoutAnything)
     EXPECT_STREQ(config.name, "DOS64");
     EXPECT_STREQ(config.workgroup, "WORKGROUP");
     EXPECT_EQ(config.port, 445);
+
+    // The computer's name, as NetBIOS takes it: its first 15 characters.
+    ASSERT_TRUE(server_config_parse("", 0, "A-VERY-LONG-COMPUTER-NAME", &config, &line));
+    EXPECT_STREQ(config.name, "A-VERY-LONG-COM");
     EXPECT_EQ(config.share_count, 0u);
 }
 

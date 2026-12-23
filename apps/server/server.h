@@ -73,10 +73,12 @@ typedef struct
 } server_config;
 
 /**
- * Reads SERVER.INI's text, @p length bytes, into @p config, which starts with the defaults: false with the number
- * of the line it does not understand in *@p bad_line.
+ * Reads SERVER.INI's text, @p length bytes, into @p config, which starts with the defaults, the name the first 15
+ * characters of @p computer, the computer's name (D390): false with the number of the line it does not understand in
+ * *@p bad_line.
  */
-bool server_config_parse(const char *text, size_t length, server_config *config, unsigned *bad_line);
+bool server_config_parse(const char *text, size_t length, const char *computer, server_config *config,
+                         unsigned *bad_line);
 
 /** The share @p name names, case aside, or NULL. */
 const server_share *server_config_share(const server_config *config, const char *name);

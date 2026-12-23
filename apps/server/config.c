@@ -21,7 +21,7 @@
  * @brief SERVER.INI: the server's name, its shares and its accounts.
  *
  *     [server]
- *     name=DOS64                  NetBIOS name, DOS64 unless given
+ *     name=DOS64                  NetBIOS name, the computer's (HOSTNAME's) unless given
  *     workgroup=WORKGROUP
  *     port=445
  *     encrypt=yes                 every session encrypted, and clients that cannot refused; no unless given
@@ -97,12 +97,13 @@ static bool hex_hash(const char *text, uint8_t hash[16])
     return true;
 }
 
-bool server_config_parse(const char *text, size_t length, server_config *config, unsigned *bad_line)
+bool server_config_parse(const char *text, size_t length, const char *computer, server_config *config,
+                         unsigned *bad_line)
 {
     char section[32] = "";
 
     memset(config, 0, sizeof(*config));
-    snprintf(config->name, sizeof(config->name), "DOS64");
+    snprintf(config->name, sizeof(config->name), "%s", computer);  // A NetBIOS name: its first 15 characters.
     snprintf(config->workgroup, sizeof(config->workgroup), "WORKGROUP");
     config->port = 445;
 
