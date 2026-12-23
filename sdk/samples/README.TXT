@@ -115,6 +115,12 @@ builds the same programs from build.ninja, with the objects in BUILD; NINJA
 -t clean removes them. CMake builds a sample too, from its directory: CMAKE
 -G Ninja -B B, then NINJA -C B.
 
+MAKE DEBUG=1 builds them with debugging information, unoptimised, for
+DEBUG to follow by their source lines; MAKE DEBUG=split keeps it in a .DBG
+file beside each program, and MAKE DEBUG=pdb in a .PDB file. Run MAKE CLEAN
+first, as MAKE does not know that the options changed. With CMake,
+-DCMAKE_BUILD_TYPE=Debug builds them with debugging information.
+
 Building them on another computer
 Each directory is a CMake project, and this one builds all of them, with the
 SDK's toolchain file, where the SDK was unpacked in $SDK:
@@ -124,7 +130,8 @@ SDK's toolchain file, where the SDK was unpacked in $SDK:
     cmake --build build
 
 The programs are in build, each in its sample's directory, as
-build/hello/HELLO.EXE.
+build/hello/HELLO.EXE. -DCMAKE_BUILD_TYPE=Debug builds them with debugging
+information.
 
 The samples are licensed Apache-2.0 WITH LLVM-exception, as the SDK's
 libraries are: take from them what you like.

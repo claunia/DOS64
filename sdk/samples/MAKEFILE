@@ -12,9 +12,28 @@
 # finding dos64.inc through NASMENV, which DEVVARS sets, and clang links it without the C library.
 
 NASM = nasm
+OBJCOPY = llvm-objcopy
 NASMFLAGS = -f win64
 CFLAGS = -O2 -Wall
 CXXFLAGS = -O2 -Wall -std=c++20
+
+# MAKE DEBUG=1 builds the samples with DWARF in them, unoptimised, for DEBUG to follow by their source lines; MAKE
+# DEBUG=split puts it in NAME.DBG beside each instead, as DOS64's own programs have it; MAKE DEBUG=pdb in a PDB.
+ifneq ($(DEBUG),)
+CFLAGS = -O0 -g -Wall
+CXXFLAGS = -O0 -g -Wall -std=c++20
+ifeq ($(DEBUG),pdb)
+CFLAGS += -gcodeview
+CXXFLAGS += -gcodeview
+LDFLAGS += -Wl,--pdb=
+endif
+ifeq ($(DEBUG),split)
+define SPLIT
+$(OBJCOPY) --only-keep-debug $@ $(basename $@).dbg
+$(OBJCOPY) --strip-debug $@
+endef
+endif
+endif
 
 # The samples built from one C or C++ source of their name, by the pattern rules below.
 PROGRAMS = hello/hello.exe hellocpp/hellocpp.exe args/args.exe child/child.exe filelist/filelist.exe \
@@ -29,10 +48,12 @@ OTHERS = helloasm/helloasm.exe driver/sample.sys httpget/httpget.exe
 all: $(PROGRAMS) $(OTHERS)
 
 %.exe: %.c
-	$(CC) $(CFLAGS) $< -o $@
+	$(CC) $(CFLAGS) $(LDFLAGS) $< -o $@
+	$(SPLIT)
 
 %.exe: %.cpp
-	$(CXX) $(CXXFLAGS) $< -o $@
+	$(CXX) $(CXXFLAGS) $(LDFLAGS) $< -o $@
+	$(SPLIT)
 
 helloasm/helloasm.obj: helloasm/helloasm.asm
 	$(NASM) $(NASMFLAGS) $< -o $@
@@ -42,7 +63,8 @@ helloasm/helloasm.exe: helloasm/helloasm.obj
 
 # HTTPGET uses the SDK's TLS client, on mbedTLS.
 httpget/httpget.exe: httpget/httpget.c
-	$(CC) $(CFLAGS) $< -o $@ -ldos64tls -lmbedtls -lmbedx509 -lmbedcrypto
+	$(CC) $(CFLAGS) $(LDFLAGS) $< -o $@ -ldos64tls -lmbedtls -lmbedx509 -lmbedcrypto
+	$(SPLIT)
 
 # A driver runs in the kernel, which leaves the vector registers to programs: it is compiled without them, and linked
 # without the C library, starting at DriverEntry and importing the kernel's functions from dos64krnl.lib.
@@ -53,6 +75,7 @@ driver/sample.sys: driver/sample.obj
 	$(CC) -shared -nostdlib -Wl,--entry,DriverEntry -Wl,--subsystem,native $< -o $@ -ldos64krnl
 
 clean:
-	$(RM) $(PROGRAMS) $(OTHERS) helloasm/helloasm.obj driver/sample.obj
+	$(RM) $(PROGRAMS) $(OTHERS) helloasm/helloasm.obj driver/sample.obj $(PROGRAMS:.exe=.dbg) $(PROGRAMS:.exe=.pdb) \
+	      httpget/httpget.dbg httpget/httpget.pdb
 
 .PHONY: all clean

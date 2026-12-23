@@ -84,3 +84,41 @@ them loading clang to try the compiler.
 NOTE: DOS64 runs one program at a time and has no links. Each of LLVM's tools is there once, under the name it is run
 by, and its other names are batch files: `CLANG{pp}.BAT` runs clang as clang{pp}, and `LLD-LINK.BAT` runs lld as
 lld-link.
+
+=== Debugging Information
+
+`-g` puts DWARF, version 5, in the program or DLL, for DEBUG to follow it by its source lines and show its variables;
+`-gdwarf-4` gives version 4. The image keeps it in sections of their own, which the program never reads: it runs as it
+would without them, but its file is larger, and so is the memory it is loaded into. With CMake, the `Debug` and
+`RelWithDebInfo` configurations compile with `-g`:
+
+----
+cmake -S samples/hello -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE=$SDK/cmake/dos64-toolchain.cmake \
+      -DCMAKE_BUILD_TYPE=Debug
+----
+
+The debugging information can be kept in a file of its own instead, as DOS64's own programs keep theirs, so that the
+program given to others is as small as one built without it. `llvm-objcopy` splits it after the link: the first command
+writes `HELLO.DBG`, the second removes the information from `HELLO.EXE`:
+
+----
+llvm-objcopy --only-keep-debug HELLO.EXE HELLO.DBG
+llvm-objcopy --strip-debug HELLO.EXE
+----
+
+In a CMake project, `dos64_split_debug(target)` does the same after each link. DEBUG finds `HELLO.DBG` beside
+`HELLO.EXE`, and uses it only when it was made from that build of the program: both files carry the same identifier,
+which the linker writes into the program and which changes with it. A program linked with `-s` has no such identifier,
+and no debugging information either.
+
+`-gcodeview` makes CodeView instead of DWARF, which the linker writes into a PDB file beside the program when it is
+given `-Wl,--pdb=`; a name after the `=` names the PDB file. CMake does both in the configurations with debugging
+information when the project is configured with `-DDOS64_DEBUG_FORMAT=CodeView`.
+
+----
+$SDK/bin/clang --sysroot=$SDK/sysroot -g -gcodeview hello.c -o HELLO.EXE -Wl,--pdb=
+----
+
+On DOS64, CLANG and CMake take the same options, and `LLVM-OBJCOPY` is in `\DEV\BIN`. The samples' makefile builds
+them with debugging information with `MAKE DEBUG=1`, kept apart in `.DBG` files with `MAKE DEBUG=split`, and in PDB
+files with `MAKE DEBUG=pdb`.

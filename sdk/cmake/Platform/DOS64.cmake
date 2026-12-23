@@ -44,3 +44,41 @@ foreach(lang C CXX)
                   "-Wl,--entry,DriverEntry -Wl,--subsystem,native -o <TARGET> <OBJECTS> <LINK_LIBRARIES> "
                   "-ldos64krnl")
 endforeach()
+
+# Debugging information (D379): DWARF in the image by default, with -g in the Debug and RelWithDebInfo configurations,
+# as CMake gives them; DOS64_DEBUG_FORMAT=CodeView compiles CodeView instead and writes a PDB beside each program and
+# DLL in those configurations, which lld keeps only in a PDB.
+set(DOS64_DEBUG_FORMAT "DWARF" CACHE STRING "Debugging information: DWARF in the image, or CodeView in a PDB")
+set_property(CACHE DOS64_DEBUG_FORMAT PROPERTY STRINGS DWARF CodeView)
+
+if(DOS64_DEBUG_FORMAT STREQUAL "CodeView")
+    foreach(lang C CXX)
+        string(APPEND CMAKE_${lang}_FLAGS_INIT " -gcodeview")
+    endforeach()
+
+    foreach(kind EXE SHARED)
+        foreach(config DEBUG RELWITHDEBINFO)
+            string(APPEND CMAKE_${kind}_LINKER_FLAGS_${config}_INIT " -Wl,--pdb=")
+        endforeach()
+    endforeach()
+elseif(NOT DOS64_DEBUG_FORMAT STREQUAL "DWARF")
+    message(FATAL_ERROR "DOS64_DEBUG_FORMAT is DWARF or CodeView, not ${DOS64_DEBUG_FORMAT}")
+endif()
+
+# Splits a program's or DLL's DWARF into NAME.DBG beside it, after each link, as DOS64's own files are (D379): the
+# image keeps its debug directory, whose GUID and age NAME.DBG carries too, and DEBUG finds and matches it by them.
+#
+#   dos64_split_debug(<target>)
+function(dos64_split_debug target)
+    if(NOT CMAKE_OBJCOPY)
+        message(FATAL_ERROR "dos64_split_debug needs llvm-objcopy")
+    endif()
+
+    set(image "$<TARGET_FILE:${target}>")
+    set(debug_file "$<TARGET_FILE_DIR:${target}>/$<TARGET_FILE_BASE_NAME:${target}>.dbg")
+    add_custom_command(TARGET ${target} POST_BUILD
+        COMMAND "${CMAKE_OBJCOPY}" --only-keep-debug "${image}" "${debug_file}"
+        COMMAND "${CMAKE_OBJCOPY}" --strip-debug "${image}"
+        COMMENT "Splitting the debugging information of ${target}"
+        VERBATIM)
+endfunction()
