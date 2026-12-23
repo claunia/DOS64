@@ -43,6 +43,8 @@ Ctrl+C checking   BREAK=: Ctrl+C noticed at console input and output, or
                   at every system call.
 Disk cache        BUFFERS=: the cache's buffers, or DOS64's own size.
 Open files        FILES=: the files open at once, 128 unless given.
+Computer name     HOSTNAME=: the computer's name on networks, DOS64
+                  unless given.
 Last drive        LASTDRIVE=: the last drive letter, Z: unless given.
 Mouse speed       MOUSE=: the pointer's speed across and down, and the
                   double speed threshold's, 1 to 100 each.

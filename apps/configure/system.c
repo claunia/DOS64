@@ -20,10 +20,10 @@
  * @file system.c
  * @brief CONFIGURE's System category: the kernel's settings that CONFIG.SYS gives as directives.
  *
- * BREAK, BUFFERS, FILES, LASTDRIVE, MOUSE (on two pages), NUMLOCK, SHELL and SWITCHES, each on a page of its own, with
- * what it does, what it is now and its default; the values are those the kernel takes. DOS= and STACKS=, which DOS64
- * accepts and ignores, have a page only when CONFIG.SYS has them, to take them out. COUNTRY= is Regional settings', TZ=
- * and RTC= the time's, DEVICE= the drivers'. A setting left at its default has no line.
+ * BREAK, BUFFERS, FILES, HOSTNAME, LASTDRIVE, MOUSE (on two pages), NUMLOCK, SHELL and SWITCHES, each on a page of its
+ * own, with what it does, what it is now and its default; the values are those the kernel takes. DOS= and STACKS=,
+ * which DOS64 accepts and ignores, have a page only when CONFIG.SYS has them, to take them out. COUNTRY= is Regional
+ * settings', TZ= and RTC= the time's, DEVICE= the drivers'. A setting left at its default has no line.
  */
 
 #include <ctype.h>
@@ -37,7 +37,7 @@
 typedef struct
 {
     char     break_[8];  ///< ON or OFF.
-    char     buffers[8], files[8], lastdrive[4], numlock[8], shell[200];
+    char     buffers[8], files[8], hostname[64], lastdrive[4], numlock[8], shell[200];
     bool     fast, no_prompt, conventional;  ///< SWITCHES' /F, /N and /K.
     char     mouse[3][4];                    ///< MOUSE='s sensitivities across, down and of the threshold; "" for 50.
     unsigned profile;                        ///< MOUSE='s acceleration profile, 0 to 3 for 1 to 4.
@@ -61,6 +61,7 @@ static void read(void)
     value_of("BREAK", c.break_, sizeof(c.break_), true);
     value_of("BUFFERS", c.buffers, sizeof(c.buffers), false);
     value_of("FILES", c.files, sizeof(c.files), false);
+    value_of("HOSTNAME", c.hostname, sizeof(c.hostname), false);
     value_of("LASTDRIVE", c.lastdrive, sizeof(c.lastdrive), true);
     value_of("NUMLOCK", c.numlock, sizeof(c.numlock), true);
 
@@ -166,6 +167,35 @@ static int files_page(bool first)
         "or FILES=40 change nothing. Programs that open many files at once, such as databases and compilers, may "
         "need more. Leave it empty for 128.",
         "Files, from 8 to 4096:", c.files, sizeof(c.files), valid_files, first);
+}
+
+/** Whether @p value is empty or a name the kernel takes: a DNS label, 1 to 63 letters, digits and hyphens (D390). */
+static bool valid_hostname(const char *value, char *why, size_t size)
+{
+    size_t length = strlen(value);
+    bool   ok     = length <= 63 && (!length || (value[0] != '-' && value[length - 1] != '-'));
+
+    for(const char *p = value; ok && *p; p++)
+        ok = (*p >= 'A' && *p <= 'Z') || (*p >= 'a' && *p <= 'z') || (*p >= '0' && *p <= '9') || *p == '-';
+
+    if(!ok)
+        snprintf(why, size,
+                 "A name has 1 to 63 letters, digits and hyphens, and neither starts nor ends with a hyphen. "
+                 "Leave it empty for DOS64.");
+
+    return ok;
+}
+
+static int hostname_page(bool first)
+{
+    return configure_field_page(
+        "Computer name",
+        "The computer's name on networks: NET shows it, SMB.SYS gives it to the servers it connects to, and each "
+        "network card sends it to DHCP, whose server may then answer for it by name. A Host_Name in a card's section "
+        "of NET.CFG changes only what that card sends to DHCP. Windows networks take at most 15 characters of a "
+        "name, so keep it that short to share one, and give each computer a name of its own. Leave it empty for "
+        "DOS64.",
+        "The name, letters, digits and hyphens:", c.hostname, sizeof(c.hostname), valid_hostname, first);
 }
 
 static int lastdrive_page(bool first)
@@ -343,6 +373,7 @@ static void apply(void)
     put("BREAK", strcmp(c.break_, "ON") ? "" : "ON", strcmp(was.break_, "ON") ? "" : "ON");
     put("BUFFERS", c.buffers, was.buffers);
     put("FILES", c.files, was.files);
+    put("HOSTNAME", c.hostname, was.hostname);
     put("LASTDRIVE", c.lastdrive, was.lastdrive);
     put("NUMLOCK", c.numlock, was.numlock);
 
@@ -394,6 +425,7 @@ static const configure_page pages[] = {
     {       "Ctrl+C checking",        break_page,            NULL},
     {            "Disk cache",      buffers_page,            NULL},
     {            "Open files",        files_page,            NULL},
+    {         "Computer name",     hostname_page,            NULL},
     {            "Last drive",    lastdrive_page,            NULL},
     {           "Mouse speed",        mouse_page,            NULL},
     {    "Mouse acceleration", acceleration_page,            NULL},
