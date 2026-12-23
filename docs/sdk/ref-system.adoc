@@ -20,8 +20,8 @@
 
 == System Functions
 
-These functions give DOS64's version, what CONFIG.SYS set and the computer's name, restart and turn the computer off,
-save power, and read and write the firmware's UEFI variables. They are DOS64's calls of group 08h.
+These functions give DOS64's version, what CONFIG.SYS set and the computer's name, load drivers, restart and turn the
+computer off, save power, and read and write the firmware's UEFI variables. They are DOS64's calls of group 08h.
 
 [.function]
 === dos64_version
@@ -134,6 +134,65 @@ The name's length, without its terminator, or `-DOS64_E_INVALID_PARAMETER` when 
 
 See Also::
 `dos64_get_config_info`, `dos64_net_interface_info`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_load_driver
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64.h>
+int64_t dos64_load_driver(const char *path, const char *arguments);
+----
+
+Description::
+The `dos64_load_driver` function loads the driver at `path` into the kernel and starts it, as a `DEVICE=` line of
+`CONFIG.SYS` does, and as DEVLOAD does at the prompt. `arguments` is what the driver is given, as what follows its name
+on a `DEVICE=` line, or none with NULL; it has at most 255 bytes, and `path` at most 259. A driver is a DOS64 driver,
+built with the DDK: a native image that calls only `DOS64.SYS`. A driver that loads stays loaded until DOS64 ends, and
+MEM lists it. When a driver needs a function of the kernel that this DOS64 does not have, or refuses to start, it says
+why on the screen.
+
+Returns::
+0 when the driver started and stays loaded.
+
+Errors::
+`DOS64_E_FILE_NOT_FOUND` and `DOS64_E_PATH_NOT_FOUND`; `DOS64_E_INVALID_NAME` for a `path` or `arguments` too long;
+`DOS64_E_BAD_FORMAT` for a file that is not a DOS64 driver; `DOS64_E_PROC_NOT_FOUND` for a driver that needs a newer
+DOS64; `DOS64_E_READ_FAULT` when the file cannot be read; `DOS64_E_NO_MEMORY`; `DOS64_E_DLL_INIT_FAILED` when the
+driver refused to start; and `DOS64_E_BAD_POINTER`.
+
+See Also::
+`dos64_get_module_info`, `dos64_get_config_info`
+
+Example::
++
+[source,c]
+----
+#include <stdio.h>
+#include <dos64.h>
+
+int main(void)
+{
+    int64_t result = dos64_load_driver("C:\\DOS64\\RAMDRIVE.SYS",
+                                       "1024");
+
+    if(result < 0)
+    {
+        printf("The driver did not load (error %d)\n",
+               (int)-result);
+        return 1;
+    }
+
+    printf("Loaded\n");
+    return 0;
+}
+----
 
 Systems::
 DOS64

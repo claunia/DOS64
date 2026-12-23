@@ -398,6 +398,8 @@ extern "C"
     int64_t dos64_get_config_info(dos64_config_info *info);
     /** The computer's name, CONFIG.SYS's HOSTNAME or DOS64, in @p name, of @p size bytes; returns its length. */
     int64_t dos64_get_host_name(char *name, size_t size);
+    /** Loads a driver into the kernel, with @p arguments or none for NULL, as DEVICE= does; DEVLOAD uses it. */
+    int64_t dos64_load_driver(const char *path, const char *arguments);
     /** Loads a program stopped at its entry, for debugging; its registers go to @p registers. Returns its PIB. */
     int64_t dos64_debug_load(const char *path, const char *command_line, dos64_debug_registers *registers);
     /** Runs the program being debugged until it stops or ends; returns the DOS64_DEBUG_EVENT_* in @p event. */
