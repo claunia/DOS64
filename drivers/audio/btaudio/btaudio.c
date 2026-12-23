@@ -32,7 +32,8 @@
  * the media channel's MTU takes; a packet the controller's queue cannot take is dropped, so that a slow radio never
  * delays the sound. The volume is AVRCP's absolute volume when the device has it, its own changes coming back to
  * MIXER; otherwise the samples are scaled. A device that goes away leaves its audio device registered and silent,
- * the mixer read at its pace still, and is called again every few seconds while something plays on it.
+ * the mixer read at its pace still, and is called again every few seconds while something plays on it. LE Audio
+ * headsets are leaudio.c's (D386): an audio device each, beside the A2DP one, over LC3 and LE's isochronous channels.
  * /Q leaves out the announcements.
  */
 
@@ -44,6 +45,7 @@
 #include "a2dp.h"
 #include "avdtp.h"
 #include "avrcp.h"
+#include "leaudio.h"
 #include "pace.h"
 #include "sbc.h"
 #include "sdp.h"
@@ -656,6 +658,8 @@ static void bt_connected(void *context, uint32_t link, int status)
 
     (void)context;
 
+    if(leaudio_connected(link, status)) return;
+
     if(!s) return;
 
     if(status)
@@ -714,6 +718,8 @@ static const dos64_bluetooth_paired *paired_of(int count, int controller, const 
 static void bt_link(void *context, uint32_t link, bool up, uint8_t reason)
 {
     (void)context;
+
+    leaudio_link(link, up, reason);
 
     if(!up)
     {
@@ -1023,6 +1029,7 @@ static void housekeeping(void *unused)
     (void)unused;
 
     look_at_paired(now);
+    leaudio_housekeeping(now);
 
     for(int i = 0; i < SINKS; i++)
     {
@@ -1087,8 +1094,9 @@ int DriverEntry(const dos64_driver_info *info)
     }
 
     look_at_paired(dos64k_ticks());
+    leaudio_init(&client, quiet);
 
-    bool any = false;
+    bool any = leaudio_any();
 
     for(int i = 0; i < SINKS; i++) any |= sinks[i].registered;
 
