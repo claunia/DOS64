@@ -61,7 +61,16 @@ typedef struct
      * -1 when it could not be. Called from system calls and deferred work, never from an interrupt.
      */
     int (*send)(void *context, uint8_t type, const uint8_t *packet, size_t length);
+
+    /**
+     * Takes what comes on the bulk IN endpoint as events while @p events, as a vendor's bootloader sends them, and as
+     * ACL data again after (D377). NULL when the transport cannot.
+     */
+    void (*bulk_events)(void *context, bool events);
 } bt_transport;
+
+/// bt_transport.send()'s type for a command on the bulk OUT endpoint, as a vendor's setup sends some (D377).
+#define BT_TRANSPORT_BULK_COMMAND 0x81
 
 /** Adds a controller, which the layer then starts from deferred work: its slot, or -1 when there is no room. */
 int bt_controller_add(const bt_transport *transport);

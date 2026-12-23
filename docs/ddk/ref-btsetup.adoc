@@ -1,0 +1,291 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+//
+// The DDK's book: the reference's functions of Bluetooth controllers' vendor setups, as the kernel exports them to
+// drivers.
+
+== Bluetooth Setup Functions
+
+These functions are for a driver that sets up a vendor's Bluetooth controllers before the kernel's Bluetooth layer uses
+them, such as one that loads the firmware a controller needs before it answers the standard HCI commands. The kernel
+drives Bluetooth controllers itself, through their USB transport; a controller it knows to need its vendor's setup is
+left alone until a driver has registered a setup for it, then set up, then started.
+
+[.function]
+=== dos64k_bluetooth_setup_register
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+int dos64k_bluetooth_setup_register(const dos64_bluetooth_setup *setup);
+----
+
+Description::
++
+--
+The `dos64k_bluetooth_setup_register` function registers a setup for the Bluetooth controllers of the USB IDs it names.
+Before it returns, the setup runs for each controller of those IDs that waits for one, and for each the kernel started
+without it, as it ran its firmware already, which the kernel then starts again; a controller plugged in later is set up
+at the next safe point of the kernel, before its first use. The kernel keeps the pointer `setup`, and a setup
+stays registered for good, as drivers are never unloaded. A driver calls it from `DriverEntry`, last. The
+`dos64_bluetooth_setup` it points to has these fields:
+
+[cols="1,3"]
+|===
+|Field |Meaning
+
+|`size`
+|`sizeof(dos64_bluetooth_setup)`, as the driver was built: the structure may grow.
+
+|`name`
+|The driver's name, for the kernel log, such as `"BTINTEL"`.
+
+|`context`
+|The driver's, given back to `setup`.
+
+|`ids`, `id_count`
+|The USB vendor and product IDs of the controllers it sets up. A `product` of `DOS64_BLUETOOTH_ANY_PRODUCT` takes every
+controller of the vendor. The same table can be the driver's `DOS64_HWIDS_USB_ID` table, which INSTALLHW and CONFIGURE
+read.
+
+|`setup`
+|Sets up the controller `hci`, which `info` describes, through `dos64k_bluetooth_hci_command` and
+`dos64k_bluetooth_hci_event`. It is called where the driver may read files with `dos64k_read_file` and wait, never from
+an interrupt, and the kernel sends the controller nothing else meanwhile. It returns 0 when the controller now answers
+the standard commands, and the layer starts it: it resets it, reads what it is and turns it on. It returns
+`-DOS64_E_NOT_SUPPORTED` for a controller it does not know, which the layer starts as it is, and another negated
+`DOS64_E_*` code when the setup failed: the layer then leaves the controller alone, marked as failed, until BLUETOOTH
+turns it on again, which runs the setup again.
+|===
+
+The `dos64_bluetooth_hci_info` that `setup` is given is the kernel's until `setup` returns:
+
+[cols="1,3"]
+|===
+|Field |Meaning
+
+|`size`
+|`sizeof(dos64_bluetooth_hci_info)`, as the kernel was built: the structure may grow.
+
+|`name`
+|The controller's name, as the kernel log and BLUETOOTH give it: `"hci0"`.
+
+|`device`
+|Its USB device's name: `"xhci0:3.2"`.
+
+|`vendor`, `product`
+|Its USB IDs.
+|===
+
+A controller whose IDs a setup names is always set up before the layer starts it. The kernel also knows the USB IDs of
+Intel's controllers that load their firmware and of Realtek's that take a patch: while no setup names one, it asks
+whether the controller already runs its firmware (Intel's image type, Realtek's LMP subversion), starts one that does,
+as after a restart that kept it powered, and leaves the others alone until a setup is registered for them.
+--
+
+Returns::
+0.
+
+Errors::
+`-DOS64_E_INVALID_PARAMETER`::: `setup` has no IDs, or no `setup` function.
+`-DOS64_E_NO_MEMORY`::: The kernel's table of setups is full.
+
+See Also::
+`dos64k_bluetooth_hci_command`, `dos64k_bluetooth_hci_event`, `dos64k_read_file`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+#include <dos64/hwids.h>
+
+static const dos64_bluetooth_id ids[] = {{0x8087, 0x0032}};
+
+DOS64_DRIVER_HWIDS(DOS64_HWIDS_USB_ID, ids);
+
+static int setup(void *context, dos64_bluetooth_hci *hci,
+                 const dos64_bluetooth_hci_info *info)
+{
+    uint8_t reply[255], all = 0xFF;
+    int length = dos64k_bluetooth_hci_command(hci, 0, 0xFC05, &all, 1,
+                                              reply, sizeof(reply), 2000);
+
+    if(length < 1 || reply[0]) return -DOS64_E_NOT_READY;
+
+    dos64k_log("%s: %d bytes of version", info->name, length);
+    return 0;
+}
+
+static const dos64_bluetooth_setup example = {
+    .size = sizeof(dos64_bluetooth_setup), .name = "EXAMPLE",
+    .ids = ids, .id_count = 1, .setup = setup};
+
+int DriverEntry(const dos64_driver_info *info)
+{
+    return dos64k_bluetooth_setup_register(&example);
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_bluetooth_hci_command
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+int dos64k_bluetooth_hci_command(dos64_bluetooth_hci *hci, uint32_t flags,
+                                 uint16_t opcode, const void *parameters,
+                                 uint8_t length, void *reply, size_t size,
+                                 uint32_t milliseconds);
+----
+
+Description::
++
+--
+The `dos64k_bluetooth_hci_command` function sends the HCI command `opcode`, with the `length` bytes of `parameters`, to
+the controller `hci` that a setup is given, and waits up to `milliseconds` for its Command Complete or Command Status
+event. The return parameters of a Command Complete, its status first, go to `reply`, cut at `size` bytes; a Command
+Status gives its status alone. A setup calls it only from its `setup`, while the controller is its own.
+
+`flags` is 0, or a combination of:
+
+[cols="1,3"]
+|===
+|Flag |Meaning
+
+|`DOS64_BLUETOOTH_HCI_BULK`
+|The command goes on the controller's bulk OUT endpoint instead of its control endpoint, as Intel's bootloader takes the
+fragments of its firmware. From then until the setup returns, what the controller sends on its bulk IN endpoint is taken
+as events, which that bootloader sends there, and not as ACL data.
+
+|`DOS64_BLUETOOTH_HCI_NO_WAIT`
+|The command is sent and not waited for, for one that answers with no Command Complete or Command Status, such as Intel
+Reset, which answers with a vendor's event that `dos64k_bluetooth_hci_event` waits for.
+|===
+
+The events the controller sends while its setup runs are kept for the setup, sixteen at most, the oldest making room.
+Waiting for a command's result passes over the results of other commands, which nobody waits for any more, and keeps the
+other events for `dos64k_bluetooth_hci_event`.
+--
+
+Returns::
+The length of the command's return parameters, the status included, which may be more than `size`; 0 with
+`DOS64_BLUETOOTH_HCI_NO_WAIT`. The status is the first byte of `reply`: 0 when the command worked.
+
+Errors::
+`-DOS64_E_TIMED_OUT`::: No result came in `milliseconds`.
+`-DOS64_E_NOT_READY`::: The controller went away, or the command could not be sent to it, or `hci` is not in its setup.
+`-DOS64_E_NOT_SUPPORTED`::: `DOS64_BLUETOOTH_HCI_BULK`, and the controller's transport has no bulk endpoint to send on.
+
+See Also::
+`dos64k_bluetooth_hci_event`, `dos64k_bluetooth_setup_register`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+
+/* A fragment of an Intel controller's firmware, through Secure Send. */
+static int fragment(dos64_bluetooth_hci *hci, uint8_t type,
+                    const uint8_t *data, uint8_t length)
+{
+    uint8_t parameters[253], status;
+
+    parameters[0] = type;
+
+    for(int i = 0; i < length; i++) parameters[1 + i] = data[i];
+
+    int r = dos64k_bluetooth_hci_command(hci, DOS64_BLUETOOTH_HCI_BULK,
+                                         0xFC09, parameters, 1 + length,
+                                         &status, 1, 2000);
+
+    return r < 0 ? r : status ? -DOS64_E_NOT_READY : 0;
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_bluetooth_hci_event
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+int dos64k_bluetooth_hci_event(dos64_bluetooth_hci *hci, uint8_t code,
+                               void *parameters, size_t size,
+                               uint32_t milliseconds);
+----
+
+Description::
+The `dos64k_bluetooth_hci_event` function waits up to `milliseconds` for the next event of code `code` from the
+controller `hci` that a setup is given, such as `0xFF` for the vendor's events, and gives its parameters, after the
+event's code and length, in `parameters`, cut at `size` bytes. The events of other codes that came before it are passed
+over and dropped. A setup calls it only from its `setup`.
+
+Returns::
+The length of the event's parameters, which may be more than `size`.
+
+Errors::
+`-DOS64_E_TIMED_OUT`::: No such event came in `milliseconds`.
+`-DOS64_E_NOT_READY`::: The controller went away, or `hci` is not in its setup.
+
+See Also::
+`dos64k_bluetooth_hci_command`, `dos64k_bluetooth_setup_register`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+
+/* Intel Reset boots the firmware; the controller tells it booted. */
+static int boot(dos64_bluetooth_hci *hci, const uint8_t reset[8])
+{
+    uint8_t event[16];
+    int r = dos64k_bluetooth_hci_command(hci, DOS64_BLUETOOTH_HCI_NO_WAIT,
+                                         0xFC01, reset, 8, NULL, 0, 0);
+
+    while(r >= 0)
+    {
+        r = dos64k_bluetooth_hci_event(hci, 0xFF, event, sizeof(event),
+                                       5000);
+
+        if(r >= 1 && event[0] == 0x02) return 0;
+    }
+
+    return r;
+}
+----
+
+Systems::
+DOS64

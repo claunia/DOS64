@@ -72,3 +72,5 @@ include::ref-audio.adoc[]
 include::ref-usb.adoc[]
 
 include::ref-bluetooth.adoc[]
+
+include::ref-btsetup.adoc[]

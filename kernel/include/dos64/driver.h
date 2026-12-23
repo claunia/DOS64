@@ -49,7 +49,7 @@ extern "C"
 /// 15: Wi-Fi devices, which the kernel's 802.11 layer drives (D289, D290, D291); grown, through its size, for 802.11n
 /// (D297).
 /// 16: USB isochronous streams, and a USB device's speed (D347); grown, with new functions only, by Bluetooth's
-/// clients and a device's own volume changes (D378).
+/// clients and a device's own volume changes (D378), and by Bluetooth controllers' vendor setups (D377).
 #define DOS64_DRIVER_ABI 16
 
     /** What DriverEntry is told. */
@@ -1169,6 +1169,82 @@ extern "C"
      */
     DOS64_KERNEL_API void dos64k_audio_volume_changed(dos64_audio_device *device, unsigned control, unsigned left,
                                                       unsigned right);
+
+    /// Bluetooth controllers' vendor setups (D377): a driver, such as BTINTEL.SYS, that loads the firmware a USB
+    /// Bluetooth controller needs before it answers the standard commands, through the controller's HCI, before the
+    /// kernel's Bluetooth layer resets and sets it up. A controller the kernel knows to need one is left alone until it
+    /// has run.
+
+    /** A Bluetooth controller in its vendor's setup, the kernel's. */
+    typedef struct dos64_bluetooth_hci dos64_bluetooth_hci;
+
+    /** A USB vendor and product ID, as a DOS64_HWIDS_USB_ID table's entries start. */
+    typedef struct
+    {
+        uint16_t vendor, product;  ///< Product DOS64_BLUETOOTH_ANY_PRODUCT for any of the vendor's.
+    } dos64_bluetooth_id;
+
+#define DOS64_BLUETOOTH_ANY_PRODUCT 0xFFFF
+
+    /** What a setup is told of the controller it sets up. */
+    typedef struct
+    {
+        uint32_t    size;    ///< sizeof(dos64_bluetooth_hci_info) as the kernel was built: the structure may grow.
+        const char *name;    ///< The layer's, as the log names it: "hci0".
+        const char *device;  ///< The USB device's: "xhci0:3.2".
+        uint16_t    vendor, product;
+    } dos64_bluetooth_hci_info;
+
+    typedef struct
+    {
+        uint32_t                  size;  ///< sizeof(dos64_bluetooth_setup) as the driver was built: it may grow.
+        const char               *name;  ///< For the log, such as "BTINTEL".
+        void                     *context;
+        const dos64_bluetooth_id *ids;  ///< The controllers it sets up, by their USB IDs.
+        uint32_t                  id_count;
+
+        /**
+         * Sets the controller up, through dos64k_bluetooth_hci_command() and dos64k_bluetooth_hci_event(), before the
+         * layer starts it: 0 when it now answers the standard commands, DOS64_E_NOT_SUPPORTED negated when it is not
+         * one this setup knows (the layer starts it as it is), another negated DOS64_E_* code when the setup failed
+         * (the layer leaves it alone, until BLUETOOTH turns it on again). Called at a safe point of the kernel, where
+         * it may read files with dos64k_read_file() and wait; never from an interrupt.
+         */
+        int (*setup)(void *context, dos64_bluetooth_hci *hci, const dos64_bluetooth_hci_info *info);
+    } dos64_bluetooth_setup;
+
+    /**
+     * Registers a setup, which the kernel keeps a pointer to, and runs it, before returning, for the controllers of its
+     * IDs: those that wait for one, and those started without, as they ran their firmware already, which are started
+     * again after; those plugged in later are set up as they come. For DriverEntry: 0, or a negated DOS64_E_* code:
+     * DOS64_E_INVALID_PARAMETER for a setup without IDs or function, DOS64_E_NO_MEMORY when the kernel's table is
+     * full. It is for good, as drivers are never unloaded.
+     */
+    DOS64_KERNEL_API int dos64k_bluetooth_setup_register(const dos64_bluetooth_setup *setup);
+
+    /// dos64k_bluetooth_hci_command()'s flags.
+#define DOS64_BLUETOOTH_HCI_BULK    0x01  ///< On the bulk OUT endpoint, as Intel's bootloader takes Secure Send.
+#define DOS64_BLUETOOTH_HCI_NO_WAIT 0x02  ///< Not waited for: no Command Complete or Status comes, as for Intel Reset.
+
+    /**
+     * Sends an HCI command to a controller in its setup and waits up to @p milliseconds for its Command Complete or
+     * Command Status: the length of its return parameters, the status first (a Command Status gives its status alone),
+     * which go to @p reply, cut at @p size; 0 with DOS64_BLUETOOTH_HCI_NO_WAIT. A negated DOS64_E_* code when it fails:
+     * DOS64_E_TIMED_OUT when no answer came, DOS64_E_NOT_READY when the controller went away or could not be sent to.
+     * With DOS64_BLUETOOTH_HCI_BULK, what the controller sends on its bulk IN endpoint is taken as events until the
+     * setup ends, as Intel's bootloader sends them.
+     */
+    DOS64_KERNEL_API int dos64k_bluetooth_hci_command(dos64_bluetooth_hci *hci, uint32_t flags, uint16_t opcode,
+                                                      const void *parameters, uint8_t length, void *reply, size_t size,
+                                                      uint32_t milliseconds);
+
+    /**
+     * Waits up to @p milliseconds for the next event of code @p code (FFh for the vendor's events) from a controller in
+     * its setup, dropping the events of other codes that came before it: the length of its parameters, which go to
+     * @p parameters, cut at @p size; or a negated DOS64_E_* code: DOS64_E_TIMED_OUT, DOS64_E_NOT_READY.
+     */
+    DOS64_KERNEL_API int dos64k_bluetooth_hci_event(dos64_bluetooth_hci *hci, uint8_t code, void *parameters,
+                                                    size_t size, uint32_t milliseconds);
 
     /**
      * The driver's entry point: 0 to stay loaded, or a negated DOS64_E_* code to be unloaded, which the kernel logs

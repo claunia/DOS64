@@ -46,7 +46,8 @@ typedef struct
     volatile int        slot;  ///< The layer's, -1 until it has it.
     uint8_t             interface;
     uint8_t             events, acl_in, acl_out;
-    hci_reassembly      event_stream, acl_stream;
+    volatile bool       bulk_events;  ///< A vendor's setup takes the bulk IN endpoint's packets as events (D377).
+    hci_reassembly      event_stream, acl_stream, bulk_event_stream;
 } btusb;
 
 static void packet(void *context, uint8_t type, const uint8_t *data, size_t length)
@@ -67,7 +68,15 @@ static void acl_in(void *context, const uint8_t *data, uint32_t length)
 {
     btusb *b = context;
 
-    if(!b->gone) hci_reassemble(&b->acl_stream, data, length, packet, b);
+    if(!b->gone) hci_reassemble(b->bulk_events ? &b->bulk_event_stream : &b->acl_stream, data, length, packet, b);
+}
+
+static void bulk_events(void *context, bool events)
+{
+    btusb *b = context;
+
+    hci_reassembly_init(events ? &b->bulk_event_stream : &b->acl_stream, events ? HCI_EVENT_PACKET : HCI_ACL_PACKET);
+    b->bulk_events = events;
 }
 
 static int send(void *context, uint8_t type, const uint8_t *data, size_t length)
@@ -80,7 +89,8 @@ static int send(void *context, uint8_t type, const uint8_t *data, size_t length)
     if(type == HCI_COMMAND_PACKET)
         return usb_control(b->device, USB_TYPE_CLASS, 0, 0, b->interface, (void *)data, (uint16_t)length) < 0 ? -1 : 0;
 
-    if(type == HCI_ACL_PACKET)
+    // A vendor's setup sends some commands as Intel's bootloader takes them, on the bulk OUT endpoint (D377).
+    if(type == HCI_ACL_PACKET || type == BT_TRANSPORT_BULK_COMMAND)
         return usb_transfer(b->device, b->acl_out, (void *)data, (uint32_t)length, SEND_TIMEOUT) < 0 ? -1 : 0;
 
     return -1;
@@ -160,8 +170,12 @@ bool usb_bluetooth_probe(usb_device *d, const usb_interface *interface)
 
     d->drivers[slot] = &b->instance;
 
-    bt_transport transport = {
-        .name = d->name, .vendor = d->descriptor.vendor, .product = d->descriptor.product, .context = b, .send = send};
+    bt_transport transport = {.name        = d->name,
+                              .vendor      = d->descriptor.vendor,
+                              .product     = d->descriptor.product,
+                              .context     = b,
+                              .send        = send,
+                              .bulk_events = bulk_events};
 
     b->slot = bt_controller_add(&transport);
     klog("usb", "%s: Bluetooth controller", d->name);

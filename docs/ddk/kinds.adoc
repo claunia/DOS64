@@ -37,6 +37,7 @@ structure of `<dos64/driver.h>`, which the driver fills in with its functions, a
 |Wi-Fi device |`dos64_wifi_device` |`dos64k_wifi_register()`
 |Audio device |`dos64_audio_device` |`dos64k_audio_register()`
 |USB device driver |`dos64_usb_driver` |`dos64k_usb_register()`
+|Bluetooth controller setup |`dos64_bluetooth_setup` |`dos64k_bluetooth_setup_register()`
 |Network redirector |a `dos64_redirector` function |`dos64k_redirector_register()`
 |Network printer |`dos64_network_printer` |`dos64k_network_printer_add()`
 |===
@@ -1226,5 +1227,73 @@ int DriverEntry(const dos64_driver_info *info)
     (void)info;
 
     return dos64k_redirector_register("RAWPRINT", redirect, NULL);
+}
+----
+
+=== Bluetooth Controller Setups
+
+The kernel drives Bluetooth controllers itself, those that are USB devices of Bluetooth's class: it resets each one,
+reads what it is and turns it on. Some answer nothing but their vendor's commands until their firmware is loaded, as
+Intel's do, or need a patch first, as Realtek's do. The kernel knows them by their USB IDs and leaves them alone until a
+driver registers a setup for them with `dos64k_bluetooth_setup_register()`; it then runs the setup for each, and starts
+the controller once it has run. BTINTEL.SYS and BTRTL.SYS are such drivers.
+
+The setup is called where it may read files and wait: from `dos64k_bluetooth_setup_register()` itself, in `DriverEntry`,
+for the controllers that wait already, and at the next safe point of the kernel, at the start of a program's system
+call, for a controller plugged in later. Meanwhile the controller is the setup's: `dos64k_bluetooth_hci_command()` sends
+it a command and waits for its result, `dos64k_bluetooth_hci_event()` waits for one of its events, such as the vendor's
+event a firmware sends as it boots, and the kernel sends it nothing else. The setup returns 0 once the controller
+answers the standard commands.
+
+[source,c]
+----
+#include <dos64/driver.h>
+#include <dos64/hwids.h>
+
+/* A vendor's controller that takes its settings from a file before it
+   works: each record of the file is a vendor command's parameters. */
+static const dos64_bluetooth_id ids[] = {{0x1234, 0x5678}};
+
+DOS64_DRIVER_HWIDS(DOS64_HWIDS_USB_ID, ids);
+
+static int setup(void *context, dos64_bluetooth_hci *hci,
+                 const dos64_bluetooth_hci_info *info)
+{
+    (void)context;
+
+    size_t   size;
+    int      error;
+    uint8_t *file = dos64k_read_file("FIRMWARE\\EXAMPLE.BIN", 65536,
+                                     &size, &error);
+
+    if(!file) return error;
+
+    for(size_t at = 0; at < size; at += 1 + file[at])
+    {
+        uint8_t status;
+        int r = dos64k_bluetooth_hci_command(hci, 0, 0xFC20, file + at + 1,
+                                             file[at], &status, 1, 2000);
+
+        if(r < 0 || status)
+        {
+            dos64k_free(file);
+            dos64k_log("%s: the settings were refused", info->name);
+            return r < 0 ? r : -DOS64_E_NOT_READY;
+        }
+    }
+
+    dos64k_free(file);
+    return 0;
+}
+
+static const dos64_bluetooth_setup example = {
+    .size = sizeof(dos64_bluetooth_setup), .name = "EXAMPLE",
+    .ids = ids, .id_count = 1, .setup = setup};
+
+int DriverEntry(const dos64_driver_info *info)
+{
+    (void)info;
+
+    return dos64k_bluetooth_setup_register(&example);
 }
 ----

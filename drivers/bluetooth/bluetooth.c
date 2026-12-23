@@ -49,6 +49,7 @@
 #include "hidhost.h"
 #include "mm/kheap.h"
 #include "security.h"
+#include "vendor.h"
 
 #define TICK_MS       100
 #define RESET_TIMEOUT 5000   ///< And for a reset's, which some controllers take long over.
@@ -155,6 +156,9 @@ static bool start_controller(controller *c)
     c->phase       = SCAN_IDLE;
     c->table.count = 0;
     cpu_restore_flags(flags);
+
+    // A controller that needs its vendor's setup is left alone until it has had it (D377).
+    if(!bt_vendor_ready(c)) return false;
 
     // The reset ends every connection.
     bt_connections_reset(c);
@@ -295,6 +299,11 @@ static void start(void *argument)
     if(c->generation == generation) bt_release(c);
 }
 
+void bt_controller_start(controller *c)
+{
+    if(!work_defer(start, c)) klog("bluetooth", "%s: not started: deferred work is full", c->name);
+}
+
 int bt_controller_add(const bt_transport *transport)
 {
     uint64_t flags = cpu_save_flags_and_disable();
@@ -379,7 +388,7 @@ void bt_receive(int slot, uint8_t type, const uint8_t *p, size_t length)
 
     controller *c = &bt_controllers[slot];
 
-    if(!c->used || c->gone || length < HCI_EVENT_HEADER) return;
+    if(!c->used || c->gone || length < HCI_EVENT_HEADER || bt_vendor_receive(slot, type, p, length)) return;
 
     uint64_t flags = cpu_save_flags_and_disable();
 
