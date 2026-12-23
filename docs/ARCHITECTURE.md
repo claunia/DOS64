@@ -10213,3 +10213,13 @@ lacks as `?`.
 
 The controllers' and devices' words, addresses and the lists of devices heard and paired are `apps/bluetooth/words.c`,
 which calls nothing of the system and is tested on the host in `tests/unit/btcmd`; the view is `view.c`.
+
+2026-12-23, later. With D387's `DOS64_SYS_BLUETOOTH_VISIBLE` on devel, V makes the controller shown visible for
+`DOS64_BLUETOOTH_VISIBLE_SECONDS`, with `DOS64_BLUETOOTH_PAIR_INTERACTIVE`, and V again stops it. The view's refresh
+asks `DOS64_SYS_BLUETOOTH_VISIBLE_TIME` every 500 ms, well inside the two seconds the kernel wants to see a user
+there, and the pairing window asks it too while a pairing goes on; the seconds left show in the heading. A pairing a
+device starts, `DOS64_BLUETOOTH_PAIRED_INCOMING` in its flags, is told from the last one as BLUETOOTH VISIBLE does:
+the pairing's state is kept when V starts, and one with another address, state or flags is new. It goes through the
+same window as Enter's, and once a device is paired the controller stops being visible, as BLUETOOTH VISIBLE stops.
+Leaving the view stops it too, as nobody is left to answer a device. The Devices key bar gives C's place to V, to fit
+80 columns; C still connects.

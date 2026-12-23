@@ -65,14 +65,21 @@ Its keys, shown on its last line, which takes a click too:
                connects or disconnects it; in Controllers, shows the
                controller's devices in the other tabs.
   C, D, F      Connect, disconnect, or forget the device highlighted.
+  V            Makes the computer visible for two minutes, as
+               BLUETOOTH VISIBLE does, so that a phone finds it and
+               pairs with it; V again stops it. The seconds left show
+               above the list.
   O            Turns the controller on or off.
   F1           Shows the keys. Esc leaves.
 
 A double click on a device is Enter. Pairing shows a window that
 follows it: the number to compare, which Yes or No answers, or the
 passkey to type on the device, or a field for the passkey the device
-shows. With no controller, the screen says so, and shows one as soon
-as it is plugged in. The screen leaves a scan running when it ends.
+shows. A device that pairs while the computer is visible gets the
+same window, and once it is paired the computer is no longer visible;
+leaving the screen ends it too. With no controller, the screen says so,
+and shows one as soon as it is plugged in. The screen leaves a scan
+running when it ends.
 
 BLUETOOTH /LIST lists the controllers: the name DOS64 gives each one,
 hci0 for the first, its address, the version of Bluetooth it has, which

@@ -68,7 +68,7 @@ static const bar_key devices_bar[] = {
     {     "F1=Help", TUI_KEY_F1},
     {      "S=Scan",        'S'},
     {  "Enter=Pair",       '\r'},
-    {   "C=Connect",        'C'},
+    {   "V=Visible",        'V'},
     {"D=Disconnect",        'D'},
     {    "F=Forget",        'F'},
     {    "Esc=Exit",         27}
@@ -79,6 +79,7 @@ static const bar_key paired_bar[] = {
     { "D=Disconnect",        'D'},
     {     "F=Forget",        'F'},
     {       "S=Scan",        'S'},
+    {    "V=Visible",        'V'},
     {     "Esc=Exit",         27}
 };
 static const bar_key controllers_bar[] = {
@@ -86,6 +87,7 @@ static const bar_key controllers_bar[] = {
     {"Enter=Show",       '\r'},
     {  "O=On/Off",        'O'},
     {    "S=Scan",        'S'},
+    { "V=Visible",        'V'},
     {  "Esc=Exit",         27}
 };
 
@@ -134,6 +136,10 @@ static struct
     bool    scanning;
     int64_t scan_started;  ///< dos64_ticks() when S started the scan, 0 for one not started here.
     int64_t refreshed;
+
+    int64_t                 visible_left;        ///< Seconds the controller V made visible stays so; 0 when not.
+    unsigned                visible_controller;  ///< The controller V made visible.
+    dos64_bluetooth_pairing before;  ///< The pairing as it was, kept until the next starts: one apart from it is new.
 
     const nls_codepage *codepage;
 } v;
@@ -227,6 +233,14 @@ static void refresh(void)
     if(v.table.selected < 0) v.table.selected = 0;
 
     if(v.tab != TAB_CONTROLLERS) remember_selection();
+
+    // A program that answers the pairings devices start asks how long it stays visible at least every two seconds.
+    if(v.visible_left > 0)
+    {
+        int64_t left = dos64_bluetooth_visible_time(v.visible_controller);
+
+        v.visible_left = left > 0 ? left : 0;
+    }
 
     v.refreshed = dos64_ticks();
 }
@@ -424,7 +438,13 @@ static void draw_heading(void)
             snprintf(text + used, sizeof(text) - (size_t)used, ", scanning (%u s)",
                      (unsigned)((dos64_ticks() - v.scan_started) / 1000));
         else if(v.scanning)
-            snprintf(text + used, sizeof(text) - (size_t)used, ", scanning");
+            used += snprintf(text + used, sizeof(text) - (size_t)used, ", scanning");
+
+        if(v.visible_left > 0 && v.visible_controller == v.controller)
+            snprintf(text + used, sizeof(text) - (size_t)used, ", visible (%u s)", (unsigned)v.visible_left);
+        else if(v.visible_left > 0)
+            snprintf(text + used, sizeof(text) - (size_t)used, "; controller %u visible (%u s)",
+                     v.visible_controller + 1, (unsigned)v.visible_left);
     }
 
     tui_text(&v.screen, p.row + 1, p.column + 2, p.columns - 4, text, theme()->dialog, true);
@@ -445,6 +465,8 @@ static void draw_footing(void)
         hint = "The controller is off: O turns it on.";
     else if(c->state == DOS64_BLUETOOTH_STARTING)
         hint = "The controller is starting: some wait for BTINTEL.SYS or BTRTL.SYS.";
+    else if(v.visible_left > 0)
+        hint = "Visible: pair with this computer from the other device now. V stops it.";
     else if(v.tab == TAB_CONTROLLERS)
         hint = v.controller_count > 1 ? "Enter shows the highlighted controller's devices; * marks the one shown."
                                       : "O turns the controller on or off.";
@@ -673,56 +695,40 @@ static void call_failed(const char *title, int64_t r)
     tui_message(&v.screen, title, text, "OK", true);
 }
 
-/** Pairs the device selected, in a window that follows the pairing and asks what it needs. */
-static void pair(const dos64_bluetooth_device *d)
+/**
+ * Follows the pairing on controller @p index in a window titled @p title, about device @p who, asking what it needs,
+ * until it ends and the user has seen how: its last state in @p last.
+ */
+static void follow_pairing(unsigned index, const char *title, const char *who, dos64_bluetooth_pairing *last)
 {
-    dos64_bluetooth_address device = {.type = DOS64_BLUETOOTH_ADDRESS_ANY};
-    char                    name[NAME_BYTES * 2], address[BT_ADDRESS_TEXT], who[NAME_BYTES * 2 + 24];
-    char                    line2[96], line3[96];
-
-    memcpy(device.address, d->address, 6);
-    bt_address_text(d->address, address);
-    screen_name(d->name[0] ? d->name : "", name, sizeof(name));
-    snprintf(who, sizeof(who), "%s%s%s", name, name[0] ? ", " : "", address);
-
-    int64_t r = dos64_bluetooth_pair(v.controller, &device, DOS64_BLUETOOTH_PAIR_INTERACTIVE);
-
-    if(r == -DOS64_E_ACCESS_DENIED)
-    {
-        tui_message(&v.screen, "Pair", "Another device is being paired.", "OK", true);
-        return;
-    }
-
-    if(r == -DOS64_E_NOT_SUPPORTED)
-    {
-        tui_message(&v.screen, "Pair", "The controller does not speak the device's kind of Bluetooth.", "OK", true);
-        return;
-    }
-
-    if(r < 0)
-    {
-        call_failed("Pair", r);
-        return;
-    }
-
     live_window w;
     int         shown = -1, keys = -1;
+    bool        answered = false;  ///< The passkey was asked for, in the state that asks for it now.
+    char        line2[96], line3[96];
 
-    live_open(&w, "Pair");
+    live_open(&w, title);
 
     for(;;)
     {
         dos64_bluetooth_pairing p = {.size = sizeof(p)};
         uint16_t                key;
 
-        if(dos64_bluetooth_pairing_info(v.controller, &p, DOS64_BLUETOOTH_ANSWER_NONE, 0) < 0)
+        // A pairing a device starts goes on only while a user is seen to be there.
+        if(v.visible_left > 0) dos64_bluetooth_visible_time(v.visible_controller);
+
+        if(dos64_bluetooth_pairing_info(index, &p, DOS64_BLUETOOTH_ANSWER_NONE, 0) < 0)
         {
             live_close(&w);
-            tui_message(&v.screen, "Pair", "The Bluetooth controller went away.", "OK", true);
+            tui_message(&v.screen, title, "The Bluetooth controller went away.", "OK", true);
+            last->state = DOS64_BLUETOOTH_PAIRING_FAILED;
             return;
         }
 
+        *last = p;
+
         bool ended = p.state == DOS64_BLUETOOTH_PAIRING_DONE || p.state == DOS64_BLUETOOTH_PAIRING_FAILED;
+
+        if(p.state != DOS64_BLUETOOTH_PAIRING_ENTER) answered = false;
 
         if(p.state != shown || (p.state == DOS64_BLUETOOTH_PAIRING_DISPLAY && p.keys != keys))
         {
@@ -774,21 +780,21 @@ static void pair(const dos64_bluetooth_device *d)
                     lines[2] = "Pairing...";
                     break;
                 default:
-                    lines[2] = "Connecting...";
+                    lines[2] = p.flags & DOS64_BLUETOOTH_PAIRED_INCOMING ? "Asks to pair." : "Connecting...";
                     break;
             }
 
             live_set(&w, lines, buttons);
         }
 
-        // The passkey the device shows is typed in a dialog of its own.
-        if(p.state == DOS64_BLUETOOTH_PAIRING_ENTER)
+        // The passkey the device shows is typed in a dialog of its own, once for each time it is asked for.
+        if(p.state == DOS64_BLUETOOTH_PAIRING_ENTER && !answered)
         {
             uint32_t passkey;
             bool     typed = ask_passkey(&passkey);
 
-            dos64_bluetooth_pairing_info(v.controller, &p,
-                                         typed ? DOS64_BLUETOOTH_ANSWER_PASSKEY : DOS64_BLUETOOTH_ANSWER_NO,
+            answered = true;
+            dos64_bluetooth_pairing_info(index, &p, typed ? DOS64_BLUETOOTH_ANSWER_PASSKEY : DOS64_BLUETOOTH_ANSWER_NO,
                                          typed ? passkey : 0);
             shown = -1;
             continue;
@@ -803,17 +809,59 @@ static void pair(const dos64_bluetooth_device *d)
         {
             bool yes = pressed == 0 || key == 'Y';
 
-            dos64_bluetooth_pairing_info(v.controller, &p, yes ? DOS64_BLUETOOTH_ANSWER_YES : DOS64_BLUETOOTH_ANSWER_NO,
-                                         0);
+            dos64_bluetooth_pairing_info(index, &p, yes ? DOS64_BLUETOOTH_ANSWER_YES : DOS64_BLUETOOTH_ANSWER_NO, 0);
         }
         else if(!ended && (pressed == 0 || pressed == -2))
-            dos64_bluetooth_pairing_info(v.controller, &p, DOS64_BLUETOOTH_ANSWER_NO, 0);
+            dos64_bluetooth_pairing_info(index, &p, DOS64_BLUETOOTH_ANSWER_NO, 0);
 
         dos64_sleep(50);
     }
 
     live_close(&w);
     refresh();
+}
+
+/** A device's name and address, for a window's first line. */
+static void device_line(const char *utf8_name, const uint8_t address[6], char *out, size_t size)
+{
+    char name[NAME_BYTES * 2], text[BT_ADDRESS_TEXT];
+
+    bt_address_text(address, text);
+    screen_name(utf8_name, name, sizeof(name));
+    snprintf(out, size, "%s%s%s", name, name[0] ? ", " : "", text);
+}
+
+/** Pairs the device selected, in a window that follows the pairing and asks what it needs. */
+static void pair(const dos64_bluetooth_device *d)
+{
+    dos64_bluetooth_address device = {.type = DOS64_BLUETOOTH_ADDRESS_ANY};
+    dos64_bluetooth_pairing last;
+    char                    who[NAME_BYTES * 2 + 24];
+
+    memcpy(device.address, d->address, 6);
+    device_line(d->name, d->address, who, sizeof(who));
+
+    int64_t r = dos64_bluetooth_pair(v.controller, &device, DOS64_BLUETOOTH_PAIR_INTERACTIVE);
+
+    if(r == -DOS64_E_ACCESS_DENIED)
+    {
+        tui_message(&v.screen, "Pair", "Another device is being paired.", "OK", true);
+        return;
+    }
+
+    if(r == -DOS64_E_NOT_SUPPORTED)
+    {
+        tui_message(&v.screen, "Pair", "The controller does not speak the device's kind of Bluetooth.", "OK", true);
+        return;
+    }
+
+    if(r < 0)
+    {
+        call_failed("Pair", r);
+        return;
+    }
+
+    follow_pairing(v.controller, "Pair", who, &last);
 }
 
 /** Connects the device selected, waiting in a window until it is connected and encrypted. */
@@ -986,6 +1034,67 @@ static void scan(void)
     refresh();
 }
 
+/** Whether two pairings' states are the same one, as the kernel keeps the last until the next starts. */
+static bool same_pairing(const dos64_bluetooth_pairing *a, const dos64_bluetooth_pairing *b)
+{ return !memcmp(a->address, b->address, 6) && a->state == b->state && a->flags == b->flags; }
+
+/** Makes the controller shown visible, or stops the one V made visible. */
+static void visible(void)
+{
+    if(v.visible_left > 0)
+    {
+        dos64_bluetooth_visible(v.visible_controller, 0, 0);
+        v.visible_left = 0;
+        return;
+    }
+
+    if(no_controller("Visible")) return;
+
+    int64_t r =
+        dos64_bluetooth_visible(v.controller, DOS64_BLUETOOTH_VISIBLE_SECONDS, DOS64_BLUETOOTH_PAIR_INTERACTIVE);
+
+    if(r < 0)
+    {
+        call_failed("Visible", r);
+        return;
+    }
+
+    // The last pairing stays until the next starts: one a device starts from now on is new.
+    v.visible_controller = v.controller;
+    v.before             = (dos64_bluetooth_pairing){.size = sizeof(v.before)};
+    dos64_bluetooth_pairing_info(v.controller, &v.before, DOS64_BLUETOOTH_ANSWER_NONE, 0);
+
+    int64_t left   = dos64_bluetooth_visible_time(v.controller);
+    v.visible_left = left > 0 ? left : DOS64_BLUETOOTH_VISIBLE_SECONDS;
+}
+
+/** A pairing a device started while the computer is visible: followed in the pairing window, as Enter's. */
+static void take_incoming(void)
+{
+    dos64_bluetooth_pairing p = {.size = sizeof(p)};
+    char                    who[NAME_BYTES * 2 + 24];
+
+    if(v.visible_left <= 0 ||
+       dos64_bluetooth_pairing_info(v.visible_controller, &p, DOS64_BLUETOOTH_ANSWER_NONE, 0) < 0)
+        return;
+
+    if(!(p.flags & DOS64_BLUETOOTH_PAIRED_INCOMING) || p.state == DOS64_BLUETOOTH_PAIRING_NONE ||
+       same_pairing(&p, &v.before))
+        return;
+
+    device_line(p.name, p.address, who, sizeof(who));
+    follow_pairing(v.visible_controller, "Pairing request", who, &v.before);
+
+    // One device paired is what was asked: the computer stops being visible.
+    if(v.before.state == DOS64_BLUETOOTH_PAIRING_DONE)
+    {
+        dos64_bluetooth_visible(v.visible_controller, 0, 0);
+        v.visible_left = 0;
+    }
+
+    refresh();
+}
+
 static void help(void)
 {
     tui_message(&v.screen, "BLUETOOTH",
@@ -998,6 +1107,8 @@ static void help(void)
                 "Enter in Paired, or C, connects it; D disconnects it;\n"
                 "F forgets it and its keys. A double click is Enter.\n"
                 "\n"
+                "V makes the computer visible for two minutes, so that a\n"
+                "phone finds it and pairs with it; V again stops it.\n"
                 "O turns the controller on or off. With more than one,\n"
                 "Enter in Controllers chooses the one the tabs show.\n"
                 "\n"
@@ -1024,6 +1135,10 @@ static bool act(uint16_t key)
         case 'o':
         case 'O':
             power();
+            return true;
+        case 'v':
+        case 'V':
+            visible();
             return true;
         case '\t':
         case TUI_KEY_BACKTAB:
@@ -1094,6 +1209,7 @@ int bluetooth_view(unsigned first)
 
         if(dos64_ticks() - v.refreshed >= REFRESH_MS) refresh();
 
+        take_incoming();
         draw();
 
         // Nothing typed: the lists are read again twice a second, the scan's time with them.
@@ -1150,6 +1266,9 @@ int bluetooth_view(unsigned first)
 
         running = act(e.key);
     }
+
+    // Leaving the view ends what V started: no one is left to answer a device's pairing.
+    if(v.visible_left > 0) dos64_bluetooth_visible(v.visible_controller, 0, 0);
 
     tui_dos64_close(&v.screen);
     return 0;
