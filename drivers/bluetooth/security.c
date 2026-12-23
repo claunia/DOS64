@@ -665,6 +665,18 @@ static void smp_received(void *context, uint32_t link, uint16_t cid, const uint8
 
     if(!length) return;
 
+    // The commands that carry no key, logged whole, so that a device that will not pair says why: its features in a
+    // Pairing Request or Response, its reason in a Pairing Failed, what it asks for in a Security Request.
+    if(data[0] == SMP_PAIRING_REQUEST || data[0] == SMP_PAIRING_RESPONSE || data[0] == SMP_PAIRING_FAILED ||
+       data[0] == SMP_SECURITY_REQUEST)
+    {
+        char text[3 * 8 + 1];
+
+        for(size_t i = 0; i < length && i < 8; i++) base_snprintf(text + 3 * i, 4, "%02x ", data[i]);
+
+        klog("bluetooth", "link %u: SMP %s", link, text);
+    }
+
     if(pairing.le && pairing.link == link && lepair_active(&pairing.smp))
     {
         lepair_receive(&pairing.smp, timer_ticks(), data, length);
