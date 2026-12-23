@@ -134,9 +134,10 @@ errors as C does. The C library's own functions set `errno`, as ISO C says.
 
 === The System's Calls
 
-`<dos64.h>` has a function for every system call DOS64 has, which this book's reference describes. Each is
-named after what it does, `dos64_` before it, and takes its arguments as C ones. `dos64_syscall()` makes a call by its
-number, `DOS64_SYS_*`, with up to six arguments, for a call the header has no function for:
+`<dos64.h>` has a function for every system call DOS64 has, which this book's reference describes, but for
+`DOS64_SYS_CALLBACK_RETURN`, by which the kernel's callbacks return to the kernel, and which programs never make
+themselves. Each function is named after what it does, `dos64_` before it, and takes its arguments as C ones.
+`dos64_syscall()` makes any call by its number, `DOS64_SYS_*`, with up to six arguments:
 
 [source,c]
 ----
