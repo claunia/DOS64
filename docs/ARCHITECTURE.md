@@ -9771,6 +9771,58 @@ around (212 advertising reports), OFF and ON worked. On the host, the TLVs, the 
 and the commands of the real `.sfi` byte for byte, its `.ddc`'s records, and Realtek's formats, project IDs and patches
 cut from the real `rtl_bt` files of both formats. No Realtek controller was at hand: BTRTL.SYS is untried on one.
 
+### D383: RFCOMM, DOS64's SDP records and SCO links in the kernel's layer, and the Headset profile in BTAUDIO.SYS
+
+2026-12-23. M28's headsets' microphones need a voice link and the profiles that control it: HSP and HFP over RFCOMM,
+SPP over RFCOMM too, each announcing itself in DOS64's SDP records. Those shared layers are the kernel's, written from
+the RFCOMM specification 1.2 with ETSI TS 07.10's basic option, the Core Specification 5.4 (volume 4, part E, 7.1.26 to
+7.1.28, 7.1.45, 7.7.35 and 7.7.36; volume 4, part B, 2.1) and the Hands-Free Profile 1.8's synchronous settings, before
+any profile; the profiles build on their interfaces, which stay as committed.
+
+- **RFCOMM** (`rfcomm.c`, pure, host tested; `rfcommlink.c`, the kernel's): one session a BR/EDR connection on L2CAP's
+  PSM 3, started by DOS64 with its first data link connection (DLC) to the device, or taken when the device opens PSM 3;
+  both at once, the device's channel is kept and DOS64's closed. A DLC DOS64 opens is negotiated with PN (credit-based
+  flow control asked for, 7 credits, N1 the most both L2CAP channels carry, 1018 bytes with DOS64's MTU) then
+  established with SABM; each side sends MSC once open. A peer without credits is flowed with MSC's FC bit and
+  FCon/FCoff. Credits are given back as they are used, piggybacked on data or in an empty UIH. RPN is answered with its
+  settings taken, or with 9600 8N1 when asked; RLS and Test are answered; an unknown command gets NSC. SABM, DISC and PN
+  wait 20 s (T1). The initiator ends the session with its last DLC. The DLCI is the server channel shifted once with
+  the direction bit: the channels of the side that did not start the session are on even DLCIs. A DLC's data is refused
+  as busy while the controller's queue has fewer than 4 free slots, so that the session's own frames always fit.
+- **The interface**, in `bluetooth.h` for the kernel and `driver.h` for loadable drivers (ABI 16, grown with functions
+  only): `bt_rfcomm_open()` / `dos64k_bluetooth_rfcomm_open()` open a DLC to a device's server channel over a connection
+  the caller holds; `_listen()` takes the DLCs devices open to a server channel (0 chooses the first free, 1 to 30),
+  `_unlisten()`, `_send()` (at most the DLC's MTU, busy telling the client's `sent` later), `_modem()` (MSC's V.24
+  signals), `_close()`. A DLC is known by a number never used again; its client's callbacks (`opened` with the
+  connection, channel and MTU, `closed` with 0 or REFUSED, TIMEOUT, LOST, `received`, `modem`, `sent`) come from
+  deferred work, as L2CAP's do. A driver's `dos64_bluetooth_rfcomm_client` has a size, to grow by.
+- **DOS64's SDP records**: `sdpserver.c` keeps, after its A2DP source and AVRCP controller, up to 16 records added with
+  `bt_sdp_add()` / `dos64k_bluetooth_sdp_add()`: a data element sequence whose first attribute is the record's handle,
+  which the server writes (from 00010010h); `_remove()` takes one back. `sdp.c` gains, for the profiles' clients,
+  `sdp_rfcomm_record()` (the first record of a list with one of the classes asked for, in their order, with its RFCOMM
+  channel, profile version, SupportedFeatures and HSP's Remote Audio Volume Control) and `sdp_rfcomm_service()`, which
+  builds a service's record on a server channel.
+- **SCO and eSCO** (`sco.c`, the kernel's; HCI's commands, events and packets pure in `hci.c`): `bt_sco_open()` /
+  `dos64k_bluetooth_sco_open()` sets a link up on a connection, CVSD in the air from the host's 16-bit linear samples
+  at 8 kHz (voice setting 0060h), or transparent (0063h) for HFP's mSBC: eSCO with HFP 1.8's settings, best first,
+  skipping those the controller's features lack (S3: 2-EV3, 10 ms, for power; S2: 2-EV3, 7 ms; S1: EV3, 7 ms; then
+  SCO's D1: HV3 and D0: HV1 for CVSD; T2: 2-EV3, 13 ms, for quality, and T1: EV3, 8 ms, for transparent data), each
+  refused one trying the next. `_accept()` takes the link the device sets up on a connection, accepted with any packet
+  type and latency; a device's link nobody accepts is rejected. Setup Synchronous Connection is the legacy command, as
+  every controller has it and the CSR8510 has no enhanced one; HCI's enhanced commands are built for a profile that
+  will need them. One link a controller at a time.
+- **SCO's data never waits on deferred work**: synchronous flow control stays off, as after a reset, so the link's pace
+  is the transport's. The USB transport puts the controller's isochronous interface (the second, taken with the
+  controller since D359) in the alternate setting for one link (2 for 16-bit CVSD, 1 for transparent data: the table of
+  volume 4, part B, 2.1.1) as the link comes up, and back in 0 as it goes, and runs an isochronous stream each way of
+  24 packets (D347). Each SCO packet is three of the endpoint's packets: its header and 3 x MaxPacketSize - 3 bytes of
+  data (48, 24 samples, in setting 2's packets of 17 bytes), less if the controller's SCO buffers are shorter. As each
+  packet goes out the layer fills it, asking the link's owner (`fill`) for the next SCO packet's data; the packets
+  coming in are put together by their headers and handed to the owner (`received`), zeros where the controller says it
+  received nothing; both in the stream's interrupt, with interrupts off. So a sound card's device fed from those
+  callbacks runs at the controller's clock, as a USB sound card runs at its own. The link's `connected` and
+  `disconnected` come from deferred work.
+
 ### D384: The Hands-Free Profile's pure half: DOS64 as the Audio Gateway, mSBC, and CVSD's 8 kHz
 
 2026-12-23. M28's headsets' microphones, the part of HFP that touches no channel, written while D383's RFCOMM and SCO
@@ -9893,58 +9945,6 @@ asked: no serial device was paired.
 - **The VDM**: its DOSBox Staging has serial ports with the null modem and soft modem backends. A backend opening
   DOS64's COMn as a device (`serialN=` naming the port in `VDM.INI`) would take BTCOM.SYS's ports as any other, and
   give DOS programs a Bluetooth serial device on their COM1 to COM4; no change to the VDM now.
-
-### D383: RFCOMM, DOS64's SDP records and SCO links in the kernel's layer, and the Headset profile in BTAUDIO.SYS
-
-2026-12-23. M28's headsets' microphones need a voice link and the profiles that control it: HSP and HFP over RFCOMM,
-SPP over RFCOMM too, each announcing itself in DOS64's SDP records. Those shared layers are the kernel's, written from
-the RFCOMM specification 1.2 with ETSI TS 07.10's basic option, the Core Specification 5.4 (volume 4, part E, 7.1.26 to
-7.1.28, 7.1.45, 7.7.35 and 7.7.36; volume 4, part B, 2.1) and the Hands-Free Profile 1.8's synchronous settings, before
-any profile; the profiles build on their interfaces, which stay as committed.
-
-- **RFCOMM** (`rfcomm.c`, pure, host tested; `rfcommlink.c`, the kernel's): one session a BR/EDR connection on L2CAP's
-  PSM 3, started by DOS64 with its first data link connection (DLC) to the device, or taken when the device opens PSM 3;
-  both at once, the device's channel is kept and DOS64's closed. A DLC DOS64 opens is negotiated with PN (credit-based
-  flow control asked for, 7 credits, N1 the most both L2CAP channels carry, 1018 bytes with DOS64's MTU) then
-  established with SABM; each side sends MSC once open. A peer without credits is flowed with MSC's FC bit and
-  FCon/FCoff. Credits are given back as they are used, piggybacked on data or in an empty UIH. RPN is answered with its
-  settings taken, or with 9600 8N1 when asked; RLS and Test are answered; an unknown command gets NSC. SABM, DISC and PN
-  wait 20 s (T1). The initiator ends the session with its last DLC. The DLCI is the server channel shifted once with
-  the direction bit: the channels of the side that did not start the session are on even DLCIs. A DLC's data is refused
-  as busy while the controller's queue has fewer than 4 free slots, so that the session's own frames always fit.
-- **The interface**, in `bluetooth.h` for the kernel and `driver.h` for loadable drivers (ABI 16, grown with functions
-  only): `bt_rfcomm_open()` / `dos64k_bluetooth_rfcomm_open()` open a DLC to a device's server channel over a connection
-  the caller holds; `_listen()` takes the DLCs devices open to a server channel (0 chooses the first free, 1 to 30),
-  `_unlisten()`, `_send()` (at most the DLC's MTU, busy telling the client's `sent` later), `_modem()` (MSC's V.24
-  signals), `_close()`. A DLC is known by a number never used again; its client's callbacks (`opened` with the
-  connection, channel and MTU, `closed` with 0 or REFUSED, TIMEOUT, LOST, `received`, `modem`, `sent`) come from
-  deferred work, as L2CAP's do. A driver's `dos64_bluetooth_rfcomm_client` has a size, to grow by.
-- **DOS64's SDP records**: `sdpserver.c` keeps, after its A2DP source and AVRCP controller, up to 16 records added with
-  `bt_sdp_add()` / `dos64k_bluetooth_sdp_add()`: a data element sequence whose first attribute is the record's handle,
-  which the server writes (from 00010010h); `_remove()` takes one back. `sdp.c` gains, for the profiles' clients,
-  `sdp_rfcomm_record()` (the first record of a list with one of the classes asked for, in their order, with its RFCOMM
-  channel, profile version, SupportedFeatures and HSP's Remote Audio Volume Control) and `sdp_rfcomm_service()`, which
-  builds a service's record on a server channel.
-- **SCO and eSCO** (`sco.c`, the kernel's; HCI's commands, events and packets pure in `hci.c`): `bt_sco_open()` /
-  `dos64k_bluetooth_sco_open()` sets a link up on a connection, CVSD in the air from the host's 16-bit linear samples
-  at 8 kHz (voice setting 0060h), or transparent (0063h) for HFP's mSBC: eSCO with HFP 1.8's settings, best first,
-  skipping those the controller's features lack (S3: 2-EV3, 10 ms, for power; S2: 2-EV3, 7 ms; S1: EV3, 7 ms; then
-  SCO's D1: HV3 and D0: HV1 for CVSD; T2: 2-EV3, 13 ms, for quality, and T1: EV3, 8 ms, for transparent data), each
-  refused one trying the next. `_accept()` takes the link the device sets up on a connection, accepted with any packet
-  type and latency; a device's link nobody accepts is rejected. Setup Synchronous Connection is the legacy command, as
-  every controller has it and the CSR8510 has no enhanced one; HCI's enhanced commands are built for a profile that
-  will need them. One link a controller at a time.
-- **SCO's data never waits on deferred work**: synchronous flow control stays off, as after a reset, so the link's pace
-  is the transport's. The USB transport puts the controller's isochronous interface (the second, taken with the
-  controller since D359) in the alternate setting for one link (2 for 16-bit CVSD, 1 for transparent data: the table of
-  volume 4, part B, 2.1.1) as the link comes up, and back in 0 as it goes, and runs an isochronous stream each way of
-  24 packets (D347). Each SCO packet is three of the endpoint's packets: its header and 3 x MaxPacketSize - 3 bytes of
-  data (48, 24 samples, in setting 2's packets of 17 bytes), less if the controller's SCO buffers are shorter. As each
-  packet goes out the layer fills it, asking the link's owner (`fill`) for the next SCO packet's data; the packets
-  coming in are put together by their headers and handed to the owner (`received`), zeros where the controller says it
-  received nothing; both in the stream's interrupt, with interrupts off. So a sound card's device fed from those
-  callbacks runs at the controller's clock, as a USB sound card runs at its own. The link's `connected` and
-  `disconnected` come from deferred work.
 
 ### D386: LE Audio: liblc3 in the vector registers' sections, the kernel's isochronous channels, BAP in BTAUDIO.SYS
 
