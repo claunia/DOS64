@@ -9061,6 +9061,15 @@ starts write-back, the VGA window uncacheable, the BIOS areas write-protected an
 a write is kept and read back, and one with reserved bits or types faults as on a CPU. No other MSR is reachable: its
 RDMSR or WRMSR faults as before. Nothing reaches the processor's own MTRRs.
 
+2026-12-23: the machine's time ran ahead of the clock in two ways, and DOOM's timedemo hung at its end about one time
+in two, waiting thirty tics for its tick count to reach a value exactly while the count went at more than twice its
+rate. A handler of the client's that runs nested from the emulated machine (a hardware interrupt's, or a real-mode
+callback's) saw, at its first port, all the time the client owed from before as its own and spent it, and the catching
+up that called it spent it again: now the client's time starts again whenever the host borrows the emulated CPU, and
+what was owed before is owed again after. And idle() ended by running the emulated machine once more beyond the time
+caught up, which could end a millisecond's cycles early or take a second interrupt right after the first: it no longer
+does. With both, the tick count follows the clock, and the timedemo ended cleanly in every run since.
+
 ### D366: DOS64 hides its descriptor tables from programs where the processor can
 
 2026-12-23. Without help from the processor, SGDT, SIDT, SLDT, STR and SMSW work in ring 3 and give the kernel's own

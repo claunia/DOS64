@@ -485,12 +485,20 @@ int64_t client_time()
 /**
  * The emulated CPU's state, kept while the host borrows it. The time the emulated CPU then takes is the emulated
  * machine's own, which it keeps by itself: only the client's time before it is still owed to the machine after it.
+ * Meanwhile the client's time starts again: a handler of the client's that runs nested, for a hardware interrupt or
+ * a real-mode callback, and reaches a port, catches up only its own time, not the time owed from before, which
+ * would otherwise be spent twice, and the machine's time would run ahead of the clock.
  */
 struct SavedCpu
 {
     CPU_Regs regs = cpu_regs;
     Segments segs = Segs;
     int64_t  owed = client_time();
+
+    SavedCpu() { synced_us = GetTicksUs(); }
+
+    SavedCpu(const SavedCpu &)            = delete;
+    SavedCpu &operator=(const SavedCpu &) = delete;
 
     ~SavedCpu()
     {
@@ -609,9 +617,6 @@ void idle()
     // instructions the emulated CPU ran.
     // Inside a hardware interrupt's handler, the time goes on without another: the client would see two at once.
     saved.owed = advance_time(saved.owed, client.interrupt_depth == 0);
-
-    // The shutdown request, if any, is seen once the client is gone.
-    (void)CALLBACK_Idle();
 }
 
 /**
