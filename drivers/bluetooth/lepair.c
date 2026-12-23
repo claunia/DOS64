@@ -316,12 +316,8 @@ static void features(lepair *s, const smp_packet *p)
         return;
     }
 
-    // The responder distributes only what it was asked for.
-    if((p->features.resp_dist & ~request.resp_dist) || (p->features.init_dist & ~request.init_dist))
-    {
-        fail(s, SMP_ERR_INVALID_PARAMETERS);
-        return;
-    }
+    // A responder may answer keys it was not asked for, as a Razer Kraken Kitty V2 BT's LE side answers 07h for
+    // both: smp_negotiate() keeps those of both the request and the response, as other hosts do, instead of failing.
 
     // DOS64 has no out-of-band data: OOB cannot be.
     if(s->pairing.method == SMP_METHOD_OOB)

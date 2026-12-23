@@ -827,15 +827,35 @@ TEST_F(Pairing, EncryptionFails)
     EXPECT_EQ(events.back().second, LEPAIR_FAILED_ENCRYPTION | 0x06u);
 }
 
+TEST_F(Pairing, LegacyJustWorksWithKeysNotAskedFor)
+{
+    // As a Razer Kraken Kitty V2 BT's LE side answers: no input or output, bonding without Secure Connections, and keys
+    // both ways though the central asked for none of its own.
+    peripheral.io        = SMP_IO_NO_INPUT_OUTPUT;
+    peripheral.auth      = SMP_AUTH_BONDING;
+    peripheral.init_dist = SMP_DIST_ENC | SMP_DIST_ID | SMP_DIST_SIGN;
+    start();
+    run();
+
+    ASSERT_EQ(s.state, LEPAIR_DONE);
+    EXPECT_EQ(last_failure_sent(), 0);
+    EXPECT_FALSE(s.pairing.secure_connections);
+    EXPECT_EQ(s.pairing.init_dist, 0);
+    EXPECT_TRUE(s.bond.keys & BT_BOND_LTK);
+}
+
 TEST_F(Pairing, UnaskedKeysAndOutOfPlaceCommands)
 {
     start();
 
-    // A Pairing Response that hands out keys it was not asked for.
+    // A Pairing Response that answers keys it was not asked for: those of both the request and the response are kept.
     const Bytes greedy = {SMP_PAIRING_RESPONSE, SMP_IO_NO_INPUT_OUTPUT, 0, SMP_AUTH_BONDING, 16, 0x08, 0x07};
 
     lepair_receive(&s, now, greedy.data(), greedy.size());
-    EXPECT_EQ(last_failure_sent(), SMP_ERR_INVALID_PARAMETERS);
+    EXPECT_EQ(last_failure_sent(), 0);
+    EXPECT_NE(s.state, LEPAIR_FAILED);
+    EXPECT_EQ(s.pairing.init_dist, 0);
+    EXPECT_EQ(s.pairing.resp_dist, SMP_DIST_ENC | SMP_DIST_ID | SMP_DIST_SIGN);
 
     // A Pairing Random where the Response was waited for.
     sent.clear();
