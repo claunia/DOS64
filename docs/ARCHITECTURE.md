@@ -9046,3 +9046,14 @@ ship it so. Landmark's release states no license ("All Rights Reserved", no term
 free promotional release, given away on BBSes ("Release to the public" in its `FILE_ID.DIZ`), and the user chose to
 ship it as that, unmodified with its documentation. CWSDPMI's source is not in Quake's files: where it is available is
 said in `C:\DEMOS\README.TXT` and in Quake's `UPSTREAM.md`, outside Quake's own files, which stay as id made them.
+
+### D369: The VDM's DPMI host tells a client of a largest block that keeps part of DOS64's memory free
+
+2026-12-23. INT 31h AX=0500h and AX=050Bh no longer give a 32-bit DPMI client all the memory DOS64 has free as its
+largest block. They give that less a reserve, the larger of a sixteenth of the free memory and 16 MB, less the page
+tables the block and its alias below 4 GB would need, and no more than the linear room the client has left below the
+VDM's linear framebuffer. A client that asked for everything it was told of could not be given it, as the page tables
+need memory too, and clients such as CACHECHK then asked again a page less each time, clearing hundreds of megabytes
+on every try. Even a block that could be given would leave DOS64, the VDM's own emulation and the other programs with
+nothing. The reserve keeps them a share that grows with the machine; a client that knows better can still ask for
+more with AX=0501h, which is only refused when DOS64 cannot give it.
