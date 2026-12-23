@@ -1993,6 +1993,14 @@ controller through to the VM, and the exit criteria are on real hardware.
       Profile with its Published Audio Capabilities and Audio Stream Control services), stereo output and the
       microphone at once, as a third device of the mixer beside the A2DP and headset ones; it needs a Bluetooth 5.2
       controller with isochronous channels, such as the AX210, which the CSR8510 is not
+- [ ] Being found: `BLUETOOTH VISIBLE [seconds]` makes DOS64 discoverable for a while, BR/EDR's inquiry scan and LE's
+      advertising with the computer's name, and DOS64 takes the pairing a device starts, as Secure Simple Pairing's
+      responder on BR/EDR and SMP's peripheral on LE, with the number to compare or the passkey asked of the user, so
+      that a phone finds DOS64 and pairs with it
+- [ ] `BLUETOOTH`'s full-screen view on `lib/tui`, as MIXER's: the controllers, the devices heard, updated while it
+      scans, with their names, kinds and signal, the paired ones and their state, keys to scan, pair, connect,
+      disconnect, forget and make DOS64 visible, and the pairing's number or passkey in a dialog; the command line's
+      forms kept for batch files
 - [ ] Each driver's and `BLUETOOTH`'s HELP topics, and a LEMU scenario with a controller passed through to QEMU
 
 **Exit criteria:** On real hardware with a built-in controller and with a USB dongle, `BLUETOOTH` pairs a keyboard, a
