@@ -43,9 +43,9 @@
 #include <dos64.h>
 
 #include "visible.h"
+#include "words.h"
 
 #define NAME_COLUMNS 26  ///< Characters of a name shown in the list of devices.
-#define LIST_MAX     (DOS64_BLUETOOTH_DEVICES_MAX + DOS64_BLUETOOTH_PAIRED_MAX)
 #define KEY_ESC      0x1B
 
 static void usage(void)
@@ -79,65 +79,13 @@ static void usage(void)
            "BLUETOOTH alone lists the controllers.\n");
 }
 
-static const char *version_name(uint8_t version)
-{
-    static const char *const names[] = {"1.0b", "1.1", "1.2", "2.0", "2.1", "3.0", "4.0", "4.1",
-                                        "4.2",  "5.0", "5.1", "5.2", "5.3", "5.4", "6.0"};
-
-    return version < sizeof(names) / sizeof(names[0]) ? names[version] : "?";
-}
-
-static const char *manufacturer_name(uint16_t id)
-{
-    switch(id)
-    {
-        case 2:
-            return "Intel";
-        case 10:
-            return "CSR";
-        case 13:
-            return "Texas Instruments";
-        case 15:
-            return "Broadcom";
-        case 29:
-            return "Qualcomm";
-        case 70:
-            return "MediaTek";
-        case 93:
-            return "Realtek";
-        case 305:
-            return "Cypress";
-        default:
-            return NULL;
-    }
-}
-
-static const char *state_name(uint8_t state)
-{
-    switch(state)
-    {
-        case DOS64_BLUETOOTH_OFF:
-            return "Off";
-        case DOS64_BLUETOOTH_STARTING:
-            return "Starting";
-        case DOS64_BLUETOOTH_ON:
-            return "On";
-        default:
-            return "Failed";
-    }
-}
-
-static const char *kind_name(uint8_t kind)
-{
-    static const char *const names[] = {"-",       "Computer", "Phone",  "Headset", "Speaker", "Keyboard", "Mouse",
-                                        "Combo",   "Gamepad",  "Tablet", "Remote",  "Input",   "Display",  "Watch",
-                                        "Printer", "Network",  "Health", "Toy",     "Tag",     "Other"};
-
-    return kind < sizeof(names) / sizeof(names[0]) ? names[kind] : "Other";
-}
-
 static void print_address(const uint8_t a[6])
-{ printf("%02X:%02X:%02X:%02X:%02X:%02X", a[0], a[1], a[2], a[3], a[4], a[5]); }
+{
+    char text[BT_ADDRESS_TEXT];
+
+    bt_address_text(a, text);
+    fputs(text, stdout);
+}
 
 /** Prints a UTF-8 name, cut to @p columns characters. */
 static void print_name(const char *name, int columns)
@@ -172,7 +120,7 @@ static int list_controllers(void)
 
     for(unsigned i = 0; dos64_bluetooth_controller_info(i, &c) >= 0; i++)
     {
-        const char *made = manufacturer_name(c.manufacturer);
+        const char *made = bt_manufacturer_name(c.manufacturer);
         char        kinds[16];
 
         snprintf(kinds, sizeof(kinds), "%s%s%s", c.flags & DOS64_BLUETOOTH_BREDR ? "BR/EDR" : "",
@@ -181,8 +129,8 @@ static int list_controllers(void)
         printf("%2u  %-4s  ", i + 1, c.name);
         print_address(c.address);
         printf("  %-7s  %-10s  %-8s  ",
-               c.state == DOS64_BLUETOOTH_ON || c.state == DOS64_BLUETOOTH_OFF ? version_name(c.hci_version) : "-",
-               kinds, state_name(c.state));
+               c.state == DOS64_BLUETOOTH_ON || c.state == DOS64_BLUETOOTH_OFF ? bt_version_name(c.hci_version) : "-",
+               kinds, bt_state_name(c.state));
 
         if(made)
             printf("%s", made);
@@ -244,8 +192,8 @@ static int scan(unsigned index, unsigned seconds)
 
     printf("\n\n");
 
-    static dos64_bluetooth_device devices[LIST_MAX];
-    int64_t                       total = dos64_bluetooth_devices(index, devices, LIST_MAX);
+    static dos64_bluetooth_device devices[BT_LIST_MAX];
+    int64_t                       total = dos64_bluetooth_devices(index, devices, BT_LIST_MAX);
     int64_t                       n     = 0;
 
     if(total < 0)
@@ -255,7 +203,7 @@ static int scan(unsigned index, unsigned seconds)
     }
 
     // The devices heard: those paired but not heard come after them.
-    while(n < total && n < LIST_MAX && devices[n].flags & DOS64_BLUETOOTH_DEVICE_HEARD) n++;
+    while(n < total && n < BT_LIST_MAX && devices[n].flags & DOS64_BLUETOOTH_DEVICE_HEARD) n++;
 
     if(!n)
     {
@@ -267,52 +215,18 @@ static int scan(unsigned index, unsigned seconds)
 
     for(int64_t i = 0; i < n; i++)
     {
-        const dos64_bluetooth_device *d     = &devices[i];
-        bool                          bredr = d->flags & DOS64_BLUETOOTH_DEVICE_BREDR;
-        bool                          le    = d->flags & DOS64_BLUETOOTH_DEVICE_LE;
+        const dos64_bluetooth_device *d = &devices[i];
         char                          signal[16];
 
-        if(d->signal == DOS64_BLUETOOTH_NO_SIGNAL)
-            strcpy(signal, "-");
-        else
-            snprintf(signal, sizeof(signal), "%d dBm", d->signal);
-
+        bt_signal_text(d->signal, signal, sizeof(signal));
         print_address(d->address);
-        printf("  %-10s  %-8s  %-7s  ",
-               bredr && le                                ? "BR/EDR, LE"
-               : bredr                                    ? "BR/EDR"
-               : d->flags & DOS64_BLUETOOTH_DEVICE_RANDOM ? "LE random"
-                                                          : "LE",
-               kind_name(d->kind), signal);
+        printf("  %-10s  %-8s  %-7s  ", bt_type_name(d->flags), bt_kind_name(d->kind), signal);
         print_name(d->name[0] ? d->name : "-", NAME_COLUMNS);
         printf("%s\n", d->flags & DOS64_BLUETOOTH_DEVICE_PAIRED ? " (paired)" : "");
     }
 
     printf("\n%d Bluetooth device%s found\n", (int)n, n == 1 ? "" : "s");
     return 0;
-}
-
-/** Reads an address written as SCAN lists it, 00:11:22:33:44:55 (or with dashes). */
-static bool parse_address(const char *text, uint8_t address[6])
-{
-    for(int i = 0; i < 6; i++)
-    {
-        if(!isxdigit((unsigned char)text[0]) || !isxdigit((unsigned char)text[1])) return false;
-
-        char digits[3] = {text[0], text[1], 0};
-
-        address[i] = (uint8_t)strtoul(digits, NULL, 16);
-        text += 2;
-
-        if(i < 5)
-        {
-            if(*text != ':' && *text != '-') return false;
-
-            text++;
-        }
-    }
-
-    return *text == '\0';
 }
 
 /** Says why a call about controller @p index failed: the exit code. */
@@ -344,29 +258,6 @@ static int key(void)
 
 /** A key's character in upper case; extended keys as they are. */
 static int upper(int k) { return k > 0 && k < 0x100 ? toupper(k) : k; }
-
-static const char *failure_text(const dos64_bluetooth_pairing *p)
-{
-    switch(p->failure)
-    {
-        case DOS64_BLUETOOTH_FAILURE_CANCELLED:
-            return "it was given up";
-        case DOS64_BLUETOOTH_FAILURE_REFUSED:
-            return "the device refused";
-        case DOS64_BLUETOOTH_FAILURE_TIMEOUT:
-            return "the device stopped answering";
-        case DOS64_BLUETOOTH_FAILURE_AUTHENTICATION:
-            return "the numbers or the passkey did not match";
-        case DOS64_BLUETOOTH_FAILURE_CONNECTION:
-            return "the device could not be connected, or went away";
-        case DOS64_BLUETOOTH_FAILURE_NOT_SUPPORTED:
-            return "the device asks for a way of pairing DOS64 does not have";
-        case DOS64_BLUETOOTH_FAILURE_PROTOCOL:
-            return "the device answered out of turn, or with what makes no sense";
-        default:
-            return "for no reason told";
-    }
-}
 
 /** Asks the user for the passkey the device shows: false when given up. */
 static bool read_passkey(unsigned index, uint32_t *passkey)
@@ -533,7 +424,7 @@ static int pair(unsigned index, const uint8_t address[6], uint8_t type)
                            p.flags & DOS64_BLUETOOTH_PAIRED_SECURE ? ", Secure Connections" : "");
                     return 0;
                 case DOS64_BLUETOOTH_PAIRING_FAILED:
-                    printf("Pairing failed: %s", failure_text(&p));
+                    printf("Pairing failed: %s", bt_failure_text(p.failure));
 
                     if(p.reason) printf(" (%02X)", p.reason);
 
@@ -576,13 +467,13 @@ static int pair(unsigned index, const uint8_t address[6], uint8_t type)
 
 static int paired(unsigned index)
 {
-    static dos64_bluetooth_device devices[LIST_MAX];
-    int64_t                       total = dos64_bluetooth_devices(index, devices, LIST_MAX);
+    static dos64_bluetooth_device devices[BT_LIST_MAX];
+    int64_t                       total = dos64_bluetooth_devices(index, devices, BT_LIST_MAX);
     int                           n     = 0;
 
     if(total < 0) return controller_error(total);
 
-    for(int64_t i = 0; i < total && i < LIST_MAX; i++)
+    for(int64_t i = 0; i < total && i < BT_LIST_MAX; i++)
     {
         const dos64_bluetooth_device *d = &devices[i];
 
@@ -590,18 +481,8 @@ static int paired(unsigned index)
 
         if(!n++) printf("Address            Type        Kind      State                 Name\n");
 
-        bool bredr = d->flags & DOS64_BLUETOOTH_DEVICE_BREDR, le = d->flags & DOS64_BLUETOOTH_DEVICE_LE;
-
         print_address(d->address);
-        printf("  %-10s  %-8s  %-20s  ",
-               bredr && le                                ? "BR/EDR, LE"
-               : bredr                                    ? "BR/EDR"
-               : d->flags & DOS64_BLUETOOTH_DEVICE_RANDOM ? "LE random"
-                                                          : "LE",
-               kind_name(d->kind),
-               !(d->flags & DOS64_BLUETOOTH_DEVICE_CONNECTED) ? "Not connected"
-               : d->flags & DOS64_BLUETOOTH_DEVICE_ENCRYPTED  ? "Connected, encrypted"
-                                                              : "Connected");
+        printf("  %-10s  %-8s  %-20s  ", bt_type_name(d->flags), bt_kind_name(d->kind), bt_connection_name(d->flags));
         print_name(d->name[0] ? d->name : "-", NAME_COLUMNS);
         putchar('\n');
     }
@@ -617,10 +498,10 @@ static int paired(unsigned index)
 /** The device of @p address in the controller's list: its flags, 0 when it is not there. */
 static uint16_t device_flags(unsigned index, const uint8_t address[6])
 {
-    static dos64_bluetooth_device devices[LIST_MAX];
-    int64_t                       total = dos64_bluetooth_devices(index, devices, LIST_MAX);
+    static dos64_bluetooth_device devices[BT_LIST_MAX];
+    int64_t                       total = dos64_bluetooth_devices(index, devices, BT_LIST_MAX);
 
-    for(int64_t i = 0; i < total && i < LIST_MAX; i++)
+    for(int64_t i = 0; i < total && i < BT_LIST_MAX; i++)
         if(!memcmp(devices[i].address, address, 6)) return devices[i].flags;
 
     return 0;
@@ -770,7 +651,7 @@ int main(int argc, char **argv)
             type =
                 toupper((unsigned char)a[1]) == 'B' ? DOS64_BLUETOOTH_ADDRESS_BREDR : DOS64_BLUETOOTH_ADDRESS_LE_PUBLIC;
         else if((action == PAIR || action == CONNECT || action == DISCONNECT || action == FORGET) && !have_address &&
-                parse_address(a, address))
+                bt_parse_address(a, address))
             have_address = true;
         else if((action == SCAN || action == VISIBLE) && !have_seconds && isdigit((unsigned char)a[0]))
         {
