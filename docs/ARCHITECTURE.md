@@ -10019,3 +10019,34 @@ BAP's 48_4 setting (10 ms, 240 bytes to the device and 80 from it, 2M, 2 retrans
 handle 900h), its input data path over HCI accepted (the AX210 takes it before the CIS is established), and the CIG
 removed. No LE Audio headset was connected: discovery on a real device, the CIS, the ISO data both ways and the volume
 wait for one.
+
+- **The Headset profile in BTAUDIO.SYS** (`hsp.c` and `at.c`, pure, host tested; `headset.c`): DOS64 is the audio
+  gateway of HSP 1.2. Its record (Headset Audio Gateway 1112h and Generic Audio, HSP 1.2, "Voice Gateway") is added to
+  DOS64's SDP records on the first free RFCOMM channel, which BTAUDIO.SYS listens on. When a paired audio device's
+  connection is made, its records are asked for the Headset profile; the first with a headset's class, HSP 1.2's 1131h
+  before the older 1108h, gives its RFCOMM channel, and the headset gets its "(headset)" device. DOS64 opens a DLC to
+  that channel 1.5 s after the connection, unless the headset opened one to DOS64's first, which is taken instead.
+  AT+CKPD=200, AT+VGS and AT+VGM are answered OK, anything else ERROR. A headset whose only profile is HSP but has no
+  A2DP sink is not taken: its connection is the A2DP device's.
+- **One device a profile, chosen with MIXER, never switched by itself** (the user's decision): the "(headset)" device
+  plays and records in mono at 16 kHz, the Hands-Free profile's wide band rate, so that HFP's control can drive the
+  same device, preferred to HSP when a headset has both. The driver looks every 200 ms at the devices MIXER chose to
+  play and to record (`dos64k_audio_chosen()`, a new function of the driver ABI): while the "(headset)" device is one
+  of them, or plays or records, the headset's A2DP stream is held suspended (the A2DP device's mixer read at its pace
+  and dropped, as when the headset is away) and a CVSD link is set up; once it is neither, the link is ended and A2DP
+  let go, streaming again if something plays on it. A link refused is tried again every 5 s; after the second refusal
+  DOS64 sends RING, and the headset's button tries again at once, for headsets that take the gateway's link only once
+  their user answers.
+- **The voice**: the link's fill callback reads the mixer's 16 kHz frames and halves them with D384's half-band filter
+  (`hfprate.c`) into the CVSD link's 8 kHz samples; its received callback doubles the microphone's samples for the
+  streams that record; both in the controller's isochronous interrupt, so the device runs at the controller's clock.
+- **Volume and button**: MIXER's master volume is the headset's speaker gain (+VGS, 0 to 100 as 0 to 15, rounded) and
+  its microphone volume the headset's microphone gain (+VGM); the headset's AT+VGS and AT+VGM come back to MIXER. Its
+  button is a key: Space (scan code 39h), which pauses players and answers "press any key".
+
+Tested on the host: RFCOMM's frames against TS 07.10's FCS (SABM 1Ch, UA D7h, DISC FDh, UIH 70h), two sessions talking
+as client and server (PN, SABM, MSC, credits run out and given back, N1 lowered by a small L2CAP MTU, a peer without
+credits flowed by MSC and FCon/FCoff, RPN, RLS, Test, NSC, timeouts); SDP's RFCOMM records built and found; HCI's
+synchronous commands, events and SCO packets put together from 17-byte pieces; the AT parser and HSP's gateway. The
+CSR8510 dongle was in another session's use while this was written: the synchronous side on it and a headset, the
+user's Razer Kraken Kitty V2 BT, wait for the main session.

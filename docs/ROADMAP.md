@@ -1993,6 +1993,11 @@ controller through to the VM, and the exit criteria are on real hardware.
       user decided: a headset is a device of the mixer for each profile it has, chosen with MIXER, never switched by
       itself: one for A2DP (stereo, output only) and one for its headset profile (mono, output and input), the choice
       of one moving the headset to that profile
+      (D383: RFCOMM, DOS64's SDP records and SCO/eSCO links over the USB transport's isochronous interface in the
+      kernel, for kernel code and loadable drivers; HSP's audio gateway in BTAUDIO.SYS with its "(headset)" device at
+      16 kHz, its CVSD link halved and doubled, A2DP held suspended while it is chosen in MIXER, the volumes as +VGS and
+      +VGM, the button as Space; all tested on the host only. Left: the synchronous side on the CSR8510 dongle, and the
+      user's headset: a 400 Hz tone heard, the microphone recorded, the volumes, the button, and back to A2DP)
 - [ ] LE Audio: headsets that speak it (an LC3 stream over LE's connected isochronous channels, the Basic Audio
       Profile with its Published Audio Capabilities and Audio Stream Control services), stereo output and the
       microphone at once, as a third device of the mixer beside the A2DP and headset ones; it needs a Bluetooth 5.2
