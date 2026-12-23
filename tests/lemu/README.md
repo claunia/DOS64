@@ -73,8 +73,32 @@ before the agent attaches. `DISPLAY_UI=sdl` opens a window.
 4. `screenshot` to look at the screen, and the debug monitor's `screen` command (sent with `serial-write`) to read
    the console as text; see [docs/TESTING.md](../../docs/TESTING.md).
 5. `vm-power quit` when done.
+6. Once the scenario has passed, its last step deletes the disks it made (see below).
 
 Never use sleeps or scripts to wait: `serial-expect`, `wait-screen` and `vm-wait` do it.
+
+## Cleaning up
+
+What the VMs and the scenarios write goes in `build/<preset>/lemu`: each variant's logs and copy of the UEFI variables,
+the disks `run-vm.sh` makes for its variants (`blank.img`, `usb-stick.img`, `nvme-ns1.img` and the others), the disks
+a scenario's scripts make (`m4-mbr.img`, `m5-fat16.img`, `shell.img` and the others), and the disks its steps make by
+hand, with `make-disk.sh`, `mkfs.fat` or as a copy of an image: a step that names such a disk without a folder, such as
+`disk.img`, makes it there. Nothing would delete them, and they would pile up by gigabytes; [vms/clean.sh](vms/clean.sh)
+does:
+
+- Once a scenario has passed, its last step deletes the disks it made with `clean.sh` and their names, as its
+  `README.md` says. The scripts that run a scenario by themselves (`shell/check.sh`, `m19-speed`, `m26-suite/check.sh`,
+  `m27-usb`, `m29-debug`) do it when every check passes. The logs stay, to be read: QEMU writes each anew on the next
+  run, so they do not grow.
+- After a failure nothing is deleted, so that the disks can be examined.
+- `clean.sh --all` empties the folder: every disk, log and copy of the UEFI variables, of every scenario.
+
+`clean.sh` never deletes a file that a running VM holds open: it names it and returns 1.
+
+```sh
+tests/lemu/vms/clean.sh m4-boot.img m4-mbr.img m4-gpt.img
+tests/lemu/vms/clean.sh --all
+```
 
 ## Scenarios
 

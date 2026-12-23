@@ -108,6 +108,8 @@
 # The VM is named dos64-<variant>. COM1 is also logged to build/<preset>/lemu/<variant>-serial.log, COM2 goes to
 # <variant>-com2.log for the tests of the COMn devices, and each variant
 # keeps its own copy of the UEFI variables in build/<preset>/lemu/<variant>-vars.fd.
+# The disks the variants make stay there too, as the scenarios' do, until tests/lemu/vms/clean.sh deletes them: with
+# their names once a scenario has passed, or everything with --all.
 
 set -euo pipefail
 
@@ -115,7 +117,7 @@ root="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 variant="${1:-}"
 
 if [ -z "$variant" ]; then
-    sed -n '20,106p' "$0"
+    sed -n '20,112p' "$0"
     exit 2
 fi
 

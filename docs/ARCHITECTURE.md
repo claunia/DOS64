@@ -6031,6 +6031,19 @@ start it. A test that puts files on the disk from the host, with mtools, which r
 disk at test time with `tests/lemu/vms/make-disk.sh`, mkimage from the installed tree without the menu, as the shell
 suite's image and M19's speed tests do; M5 makes its FAT12 floppy, with the loader and kernel stripped, itself.
 
+**2026-12-23: the scenarios clean up after themselves.** `build/<preset>/lemu`, where `run-vm.sh` keeps its variants'
+logs and UEFI variables and every scenario makes its disks, had grown to 8.5 GB, as nothing ever deleted a disk: M4's
+partition tables, M5's file systems, M19's disks of each controller, the USB sticks, NVMe namespaces, blank disks and
+the writable copies steps make by hand. `tests/lemu/vms/clean.sh <names>` deletes named files and folders there (names
+relative to the folder, patterns allowed), keeping a folder's `*.log`; `clean.sh --all` empties it. Once a scenario
+has passed, its last step (a `Cleaning up` section in its README) deletes the disks it made, and the scripts that run a
+scenario by themselves (the shell suite's and RBASIC suite's `check.sh`, M19's, M27's and M29's) call it when every
+check passes. The logs stay, as they explain a failure and QEMU writes them anew on each run, so they do not grow; after
+a failure nothing is deleted, so that the disks can be examined. Disks a step names without a folder are made in
+`build/<preset>/lemu`, so `clean.sh` reaches them. It never deletes a file a running program holds open, as found in
+`/proc`, so a VM still running keeps its disks. Inputs no script can make again, such as the tester's installed DR DOS
+disks and M13's downloaded packages, are not named.
+
 ### D301: USB mass storage quirks come from Linux's lists, with DOS64's own quirks
 
 2026-12-21. USB disks, flash drives, card readers and enclosures that do not follow the mass storage specifications

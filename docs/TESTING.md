@@ -115,6 +115,12 @@ Each milestone has a directory in `tests/lemu/`, such as `tests/lemu/m1-boot/`, 
 - Any files to put on the image (`CONFIG.SYS`, `AUTOEXEC.BAT`, test batches and test programs).
 - `expected.txt` when the scenario compares a transcript.
 
+The VMs' logs and every disk a scenario makes, by its scripts, by `run-vm.sh`'s variants or by hand in its steps, go
+in `build/<preset>/lemu`. Once a scenario has passed, its last step deletes the disks it made with
+`tests/lemu/vms/clean.sh <names>`, and the logs of the last run stay; the scripts that run a scenario by themselves do
+it when every check passes. After a failure everything stays, to be examined. `tests/lemu/vms/clean.sh --all` empties
+the folder (see `tests/lemu/README.md`).
+
 ### Smoke scenarios by milestone
 
 | Milestone | Scenario
