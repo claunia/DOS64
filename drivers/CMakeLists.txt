@@ -26,6 +26,19 @@ target_sources(kernel PRIVATE bluetooth/bluetooth.c bluetooth/devices.c bluetoot
     usb/storage.c usb/tablet.c usb/uas.c usb/uas_iu.c usb/uhci.c usb/usb.c usb/xboxpad.c usb/xhci.c)
 target_link_libraries(kernel PRIVATE dos64_usb)
 
+# Bluetooth's pairing cryptography (D371), the only file of the layer that includes mbedTLS, built with the kernel's
+# configuration of it, the 802.11 layer's (net/CMakeLists.txt), whose library has the modules it calls: AES, CMAC,
+# SHA-256's HMAC and P-256.
+set(kernel_mbedtls "${PROJECT_SOURCE_DIR}/third_party/mbedtls")
+add_library(dos64_bluetooth_crypto STATIC bluetooth/smpcrypto.c)
+target_include_directories(dos64_bluetooth_crypto PRIVATE "${PROJECT_SOURCE_DIR}/net/wifi/mbedtls/include"
+                                                          "${PROJECT_SOURCE_DIR}/net/wifi/mbedtls"
+                                                          "${kernel_mbedtls}/include")
+target_compile_definitions(dos64_bluetooth_crypto PRIVATE "MBEDTLS_CONFIG_FILE=\"config.h\"")
+target_link_libraries(dos64_bluetooth_crypto PRIVATE dos64_base)
+dos64_target_no_simd(dos64_bluetooth_crypto)
+target_link_libraries(kernel PRIVATE dos64_bluetooth_crypto)
+
 # The USB mass storage driver's quirks table, from Linux's lists of unusual devices.
 find_program(DOS64_PYTHON NAMES python3 REQUIRED)
 set(usb_quirks_lists "${PROJECT_SOURCE_DIR}/third_party/linux-usb-storage")
