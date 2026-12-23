@@ -1562,8 +1562,8 @@ static void root_port_changed(xhci_controller *hc, uint32_t port)
     }
 
     // Gone, or gone and back between two looks, as a device that resets itself leaves the bus and comes back: the one
-    // that was there is gone either way.
-    if(!(status & PORT_CCS) || (status & PORT_CSC))
+    // that was there is gone either way. A port still enabled kept its device, whatever change it tells.
+    if(!(status & PORT_CCS) || ((status & PORT_CSC) && !(status & PORT_PED)))
     {
         if(hc->roots[port])
         {

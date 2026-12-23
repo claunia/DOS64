@@ -162,8 +162,8 @@ static void port_changed(hub *h, uint8_t port)
     clear_changes(h, port, change);
 
     // Gone, or gone and back between two looks, as a device that resets itself leaves the bus and comes back: the one
-    // that was there is gone either way.
-    if(!(status & STATUS_CONNECTION) || (change & CHANGE_CONNECTION))
+    // that was there is gone either way. A port still enabled kept its device, whatever change it tells.
+    if(!(status & STATUS_CONNECTION) || ((change & CHANGE_CONNECTION) && !(status & STATUS_ENABLE)))
     {
         if(d->children[port])
         {
