@@ -11,7 +11,9 @@ The name is the computer's wherever one is needed: NET shows it as the
 computer name, SMB.SYS gives it to the servers it connects to, <SERVER>
 takes its first 15 characters as its name unless SERVER.INI gives one, and
 each network card sends it to DHCP, which IPCONFIG /ALL shows as the host
-name. Programs read it with the SDK's dos64_get_host_name.
+name. Bluetooth shows it to the devices around while the computer is
+visible (see <BLUETOOTH>). Programs read it with the SDK's
+dos64_get_host_name.
 DOS64 knows it with or without a network card, and before the first
 DEVICE line is carried out, so a card's driver loaded by an earlier line
 already asks DHCP for an address with it. With a menu, the HOSTNAME line
