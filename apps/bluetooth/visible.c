@@ -299,7 +299,7 @@ int bluetooth_visible(unsigned index, unsigned seconds)
     {
         if(left != last)
         {
-            printf("\r%lu seconds left (Esc stops) ", (unsigned long)left);
+            printf("\r%lu second%s left (Esc stops) ", (unsigned long)left, left == 1 ? "" : "s");
             fflush(stdout);
             last = left;
         }
