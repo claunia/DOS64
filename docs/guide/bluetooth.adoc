@@ -40,8 +40,9 @@ on a battery for months use.
 indexterm:[BLUETOOTH]
 indexterm:[Bluetooth,controller]
 DOS64 takes the Bluetooth controllers that are USB devices of Bluetooth's own class, as most USB dongles are, and as
-the controllers built into laptops are inside them. You need no driver: DOS64 finds the controller as it starts, or as
-you plug the dongle in, and turns it on.
+the controllers built into laptops are inside them. Most need no driver: DOS64 finds the controller as it starts, or as
+you plug the dongle in, and turns it on. Intel's and Realtek's need their firmware first (see
+<<bluetooth-firmware>>).
 
 To see the controllers DOS64 found, type at the command prompt:
 
@@ -58,6 +59,28 @@ Bluetooth it has, the kinds it speaks, whether it is on, and who made it:
 ----
 
 When no controller is found, BLUETOOTH says "`No Bluetooth controller`".
+
+[[bluetooth-firmware]]
+==== Controllers That Need Their Firmware
+
+indexterm:[Bluetooth,firmware]
+indexterm:[BTINTEL.SYS]
+indexterm:[BTRTL.SYS]
+Some controllers work only once their maker's firmware is loaded into them, each time the computer is turned on: those
+of Intel, built into laptops beside their Wi-Fi, and those of Realtek, in many USB dongles. DOS64 finds them as it
+starts, but leaves them alone, and BLUETOOTH lists them as starting, until their driver loads:
+
+[cols="1,3",options="header"]
+|===
+|Driver |Controllers
+|BTINTEL.SYS |Intel's, with their Wi-Fi 6E AX210 and AX211 and Wi-Fi 7 BE200 and BE201 cards
+|BTRTL.SYS |Realtek's: the RTL8761BU of USB dongles such as TP-Link's UB500 and ASUS's USB-BT500, and the Bluetooth of
+Realtek's Wi-Fi cards
+|===
+
+The drivers bring the firmware with them, in the \DOS64\FIRMWARE directory. INSTALLHW and CONFIGURE find the driver
+your controller needs and add its DEVICE= line to CONFIG.SYS. The firmware takes a second or two to load, as the driver
+says, and then BLUETOOTH lists the controller as on. For their details, type `HELP BTINTEL.SYS` or `HELP BTRTL.SYS`.
 
 [[bluetooth-scan]]
 === Finding the Devices Around You

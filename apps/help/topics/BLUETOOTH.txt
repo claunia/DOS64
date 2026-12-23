@@ -32,6 +32,10 @@ own class: most USB Bluetooth dongles, and the controllers built into
 laptops, which are USB devices inside them. They are numbered from 1 in
 the order DOS64 found them, and each is on as DOS64 starts.
 
+Intel's and Realtek's controllers need their firmware before they work:
+BTINTEL.SYS and BTRTL.SYS load it. Until the driver loads, BLUETOOTH
+lists such a controller as starting.
+
 BLUETOOTH alone lists the controllers: the name DOS64 gives each one,
 hci0 for the first, its address, the version of Bluetooth it has, which
 kinds of Bluetooth it speaks, classic Bluetooth (BR/EDR) and Bluetooth
@@ -97,7 +101,7 @@ Exit codes:
   2  The controller did not answer, is off, or was unplugged; or the
      pairing failed, or the device was not paired, connected or heard.
 
-Related: <JOYSTICK>, <MIXER>
+Related: <BTINTEL.SYS>, <BTRTL.SYS>, <JOYSTICK>, <MIXER>
 .page Examples
   BLUETOOTH
     Lists the Bluetooth controllers.
