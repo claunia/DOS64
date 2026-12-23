@@ -26,7 +26,8 @@ A CMake project builds for DOS64 with the SDK's toolchain file, which gives CMak
 target and its sysroot:
 
 ----
-cmake -S samples/hello -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE=$SDK/cmake/dos64-toolchain.cmake
+cmake -S samples/hello -B build -G Ninja \
+      -DCMAKE_TOOLCHAIN_FILE=$SDK/cmake/dos64-toolchain.cmake
 cmake --build build
 ----
 
@@ -93,7 +94,8 @@ would without them, but its file is larger, and so is the memory it is loaded in
 `RelWithDebInfo` configurations compile with `-g`:
 
 ----
-cmake -S samples/hello -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE=$SDK/cmake/dos64-toolchain.cmake \
+cmake -S samples/hello -B build -G Ninja \
+      -DCMAKE_TOOLCHAIN_FILE=$SDK/cmake/dos64-toolchain.cmake \
       -DCMAKE_BUILD_TYPE=Debug
 ----
 
@@ -116,7 +118,8 @@ given `-Wl,--pdb=`; a name after the `=` names the PDB file. CMake does both in 
 information when the project is configured with `-DDOS64_DEBUG_FORMAT=CodeView`.
 
 ----
-$SDK/bin/clang --sysroot=$SDK/sysroot -g -gcodeview hello.c -o HELLO.EXE -Wl,--pdb=
+$SDK/bin/clang --sysroot=$SDK/sysroot -g -gcodeview hello.c \
+    -o HELLO.EXE -Wl,--pdb=
 ----
 
 On DOS64, CLANG and CMake take the same options, and `LLVM-OBJCOPY` is in `\DEV\BIN`. The samples' makefile builds

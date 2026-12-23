@@ -678,12 +678,14 @@ int main(void)
 {
     dos64_scsi_request request = {.cdb = {0x00}, .cdb_length = 12,
                                   .direction = DOS64_SCSI_NONE};
-    int64_t result = dos64_ioctl(4, DOS64_IOCTL_SCSI, (uint64_t)&request);
+    int64_t result = dos64_ioctl(4, DOS64_IOCTL_SCSI,
+                                 (uint64_t)&request);
 
     if(result == 0)
         printf("D: is ready\n");
     else if(request.sense_length)
-        printf("D: is not ready, sense key %Xh\n", request.sense[2] & 0x0F);
+        printf("D: is not ready, sense key %Xh\n",
+               request.sense[2] & 0x0F);
 
     return 0;
 }

@@ -431,7 +431,8 @@ Synopsis::
 #include <dos64.h>
 int64_t dos64_mouse_set_sensitivity(unsigned x, unsigned y,
                                     unsigned threshold);
-int64_t dos64_mouse_get_sensitivity(dos64_mouse_sensitivity *sensitivity);
+int64_t dos64_mouse_get_sensitivity(
+    dos64_mouse_sensitivity *sensitivity);
 ----
 
 Description::

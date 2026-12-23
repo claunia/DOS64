@@ -41,7 +41,8 @@ NASM assembles the program into a COFF object, which clang links without the C l
 
 ----
 nasm -f win64 -I $SDK/sysroot/include/ helloasm.asm -o helloasm.obj
-$SDK/bin/clang --sysroot=$SDK/sysroot -nostdlib helloasm.obj -o HELLOASM.EXE
+$SDK/bin/clang --sysroot=$SDK/sysroot -nostdlib helloasm.obj \
+    -o HELLOASM.EXE
 ----
 
 `-nostdlib` leaves the C library and its start-up code out, and keeps the entry point of `dos64_entry`. With CMake,

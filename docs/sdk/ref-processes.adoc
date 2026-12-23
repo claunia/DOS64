@@ -826,8 +826,8 @@ Synopsis::
 [source,c]
 ----
 #include <dos64.h>
-int64_t dos64_debug_watch(unsigned index, uint64_t address, unsigned bytes,
-                          unsigned kind);
+int64_t dos64_debug_watch(unsigned index, uint64_t address,
+                          unsigned bytes, unsigned kind);
 ----
 
 Description::

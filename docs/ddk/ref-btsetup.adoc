@@ -127,8 +127,9 @@ static int setup(void *context, dos64_bluetooth_hci *hci,
                  const dos64_bluetooth_hci_info *info)
 {
     uint8_t reply[255], all = 0xFF;
-    int length = dos64k_bluetooth_hci_command(hci, 0, 0xFC05, &all, 1,
-                                              reply, sizeof(reply), 2000);
+    int length = dos64k_bluetooth_hci_command(hci, 0, 0xFC05, &all,
+                                              1, reply, sizeof(reply),
+                                              2000);
 
     if(length < 1 || reply[0]) return -DOS64_E_NOT_READY;
 
@@ -158,9 +159,10 @@ Synopsis::
 [source,c]
 ----
 #include <dos64/driver.h>
-int dos64k_bluetooth_hci_command(dos64_bluetooth_hci *hci, uint32_t flags,
-                                 uint16_t opcode, const void *parameters,
-                                 uint8_t length, void *reply, size_t size,
+int dos64k_bluetooth_hci_command(dos64_bluetooth_hci *hci,
+                                 uint32_t flags, uint16_t opcode,
+                                 const void *parameters, uint8_t length,
+                                 void *reply, size_t size,
                                  uint32_t milliseconds);
 ----
 
@@ -272,7 +274,8 @@ Example::
 static int boot(dos64_bluetooth_hci *hci, const uint8_t reset[8])
 {
     uint8_t event[16];
-    int r = dos64k_bluetooth_hci_command(hci, DOS64_BLUETOOTH_HCI_NO_WAIT,
+    int r = dos64k_bluetooth_hci_command(hci,
+                                         DOS64_BLUETOOTH_HCI_NO_WAIT,
                                          0xFC01, reset, 8, NULL, 0, 0);
 
     while(r >= 0)

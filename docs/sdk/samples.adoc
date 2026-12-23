@@ -98,9 +98,11 @@ On a host, a sample builds as any CMake project, with the SDK's toolchain file, 
 all, each in a directory of the build's:
 
 ----
-cmake -S $SDK/samples/hellocpp -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE=$SDK/cmake/dos64-toolchain.cmake
+cmake -S $SDK/samples/hellocpp -B build -G Ninja \
+      -DCMAKE_TOOLCHAIN_FILE=$SDK/cmake/dos64-toolchain.cmake
 cmake --build build
-cmake -S $SDK/samples -B all -G Ninja -DCMAKE_TOOLCHAIN_FILE=$SDK/cmake/dos64-toolchain.cmake
+cmake -S $SDK/samples -B all -G Ninja \
+      -DCMAKE_TOOLCHAIN_FILE=$SDK/cmake/dos64-toolchain.cmake
 cmake --build all
 ----
 

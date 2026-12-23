@@ -369,8 +369,9 @@ Synopsis::
 [source,c]
 ----
 #include <dos64/driver.h>
-void dos64k_audio_volume_changed(dos64_audio_device *device, unsigned control,
-                                 unsigned left, unsigned right);
+void dos64k_audio_volume_changed(dos64_audio_device *device,
+                                 unsigned control, unsigned left,
+                                 unsigned right);
 ----
 
 Description::

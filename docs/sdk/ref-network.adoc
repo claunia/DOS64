@@ -841,7 +841,8 @@ int main(void)
     }
 
     // Waits for the scan, at most ten seconds.
-    for(int waited = 0; dos64_wifi_scanning(0) == 1 && waited < 100; waited++)
+    for(int waited = 0; dos64_wifi_scanning(0) == 1 && waited < 100;
+        waited++)
         dos64_sleep(100);
 
     printf("%d networks heard.\n", (int)dos64_wifi_networks(0, NULL, 0));

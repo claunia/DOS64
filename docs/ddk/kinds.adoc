@@ -767,9 +767,20 @@ static const dos64_wifi_channel channels[] = {
     {2472, 13, DOS64_WIFI_CHANNEL_PASSIVE},
 };
 
-static bool card_tune(card *c, unsigned mhz) { (void)c, (void)mhz; return true; }
+static bool card_tune(card *c, unsigned mhz)
+{
+    (void)c, (void)mhz;
+    return true;
+}
+
 static void card_receive_all(card *c) { (void)c; }
-static bool card_send(card *c, size_t length) { (void)c, (void)length; return true; }
+
+static bool card_send(card *c, size_t length)
+{
+    (void)c, (void)length;
+    return true;
+}
+
 static size_t card_next_frame(card *c, int *dbm)
 {
     (void)c;
@@ -782,7 +793,8 @@ static int set_channel(void *context, const dos64_wifi_channel *channel)
     return card_tune(context, channel->mhz) ? 0 : -DOS64_E_NOT_READY;
 }
 
-static int set_filter(void *context, unsigned filter, const uint8_t bssid[6])
+static int set_filter(void *context, unsigned filter,
+                      const uint8_t bssid[6])
 {
     (void)bssid;
 
@@ -838,7 +850,8 @@ int add_card(card *c, uint32_t pci, const uint8_t mac[6])
 
     for(int i = 0; i < 6; i++) c->wifi.mac[i] = mac[i];
 
-    if(dos64k_pci_interrupt(pci, interrupt, c) < 0) return -DOS64_E_NOT_READY;
+    if(dos64k_pci_interrupt(pci, interrupt, c) < 0)
+        return -DOS64_E_NOT_READY;
 
     int index = dos64k_wifi_register(&c->wifi);
 
@@ -1278,8 +1291,9 @@ static int setup(void *context, dos64_bluetooth_hci *hci,
     for(size_t at = 0; at < size; at += 1 + file[at])
     {
         uint8_t status;
-        int r = dos64k_bluetooth_hci_command(hci, 0, 0xFC20, file + at + 1,
-                                             file[at], &status, 1, 2000);
+        int r = dos64k_bluetooth_hci_command(hci, 0, 0xFC20,
+                                             file + at + 1, file[at],
+                                             &status, 1, 2000);
 
         if(r < 0 || status)
         {

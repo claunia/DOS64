@@ -172,7 +172,8 @@ Synopsis::
 ----
 #include <dos64.h>
 int64_t dos64_map_low(void *block, uint64_t linear);
-int64_t dos64_map_low_pages(void *address, uint64_t linear, uint64_t pages);
+int64_t dos64_map_low_pages(void *address, uint64_t linear,
+                            uint64_t pages);
 int64_t dos64_unmap_low(uint64_t linear);
 int64_t dos64_unmap_low_pages(uint64_t linear, uint64_t pages);
 ----
