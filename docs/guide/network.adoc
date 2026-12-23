@@ -249,8 +249,9 @@ indexterm:[HOSTNAME]
 indexterm:[names,of your computer]
 Your computer is called DOS64 on the network until you give it a name of its own. The name is the one NET CONFIG
 shows, the one the network client gives the servers you connect to, the name of your file server unless you give it
-another, and the one each card sends to the DHCP server, which many routers then know your computer by. Give each
-computer of a network a different name.
+another, and the one each card sends to the DHCP server, which many routers then know your computer by. Phones and
+other Bluetooth devices list the computer under it too, while it lets them find it (see <<bluetooth-visible>>). Give
+each computer of a network a different name.
 
 To name your computer:
 

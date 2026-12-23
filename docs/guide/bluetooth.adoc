@@ -17,10 +17,10 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 //
 // The User's Guide's chapter on Bluetooth: the controllers DOS64 takes, BLUETOOTH's full screen and its list of the
-// controllers, finding the devices
-// around with BLUETOOTH SCAN, pairing them, the paired devices connected, disconnected and forgotten, keyboards, mice
-// and gamepads used and coming back by themselves, headphones and speakers through BTAUDIO.SYS, and turning a
-// controller off and on.
+// controllers, finding the devices around with BLUETOOTH SCAN, pairing them, letting a phone find the computer, the
+// paired devices connected, disconnected and forgotten, keyboards, mice and gamepads used and coming back by
+// themselves, headphones, speakers and headsets through BTAUDIO.SYS, turning a controller off and on, and what to do
+// when Bluetooth does not work.
 
 [[bluetooth]]
 == Using Bluetooth
@@ -100,9 +100,10 @@ To use it, type at the command prompt:
 BLUETOOTH
 ----
 
-The screen has three tabs. To show one, click it, press kbd:[Tab], or press kbd:[Alt] and its letter, such as
-kbd:[Alt+P] for Paired. The line above the list shows the controller: its number, its name, its address, and whether
-it is on and scanning. The last line shows the keys of the tab, and a click on a key does the same as pressing it.
+The screen has three tabs. To show one, click it, press kbd:[Tab] or kbd:[Shift+Tab], or press kbd:[Alt] and its
+letter, such as kbd:[Alt+P] for Paired. The line above the list shows the controller: its number, its name, its
+address, and whether it is on, scanning or visible. The last line shows the keys of the tab, and a click on a key
+does the same as pressing it.
 
 Devices::
 The devices the controller heard, the strongest signal first, with their names, what kind of device each says it is,
@@ -148,8 +149,9 @@ does the same, or disconnects a device that is connected.
 |kbd:[V] |Makes the computer visible for two minutes, so that a phone or another computer finds it and pairs with it
 (see <<bluetooth-visible>>). The line above the list counts the seconds left; kbd:[V] again stops it.
 |kbd:[O] |Turns the controller on, or off, after you choose Yes.
+|kbd:[Up], kbd:[Down] |Highlight a device; kbd:[PgUp], kbd:[PgDn], kbd:[Home] and kbd:[End] move further.
 |kbd:[F1] |Shows the keys.
-|kbd:[Esc] |Leaves BLUETOOTH. A scan that is running goes on; the computer stops being visible.
+|kbd:[Esc] or kbd:[Alt+X] |Leaves BLUETOOTH. A scan that is running goes on; the computer stops being visible.
 |===
 
 On a computer with two controllers, highlight one in the Controllers tab and press kbd:[Enter]: the other tabs then
@@ -298,9 +300,9 @@ The computer is not seen by other devices, which keeps it private; to let them f
 BLUETOOTH VISIBLE
 ----
 
-For two minutes, the computer is listed by the devices that look for others around them, as a computer, under the
-host name of the network's settings, or DOS64 when they give none. A number of seconds after VISIBLE, up to 300, sets
-another time. BLUETOOTH shows the seconds left while it waits:
+For two minutes, the computer is listed by the devices that look for others around them, as a computer, under its
+name: the one CONFIG.SYS's HOSTNAME line gives it (see <<network-name>>), or DOS64 without one. A number of seconds
+after VISIBLE, up to 300, sets another time. BLUETOOTH shows the seconds left while it waits:
 
 ----
 The computer is visible: pair with it from the other device now.
@@ -323,6 +325,14 @@ connects again by itself, and is forgotten with BLUETOOTH FORGET.
 BLUETOOTH stops letting the computer be found as soon as a device is paired, when the time is over, or when Esc is
 pressed; BLUETOOTH VISIBLE OFF stops it too. Only while BLUETOOTH waits can a device pair: one that tries at another
 time is refused.
+
+Some phones list headphones, keyboards and other accessories in their Bluetooth settings, but never a computer. Such a
+phone can still pair with DOS64 in two ways:
+
+* From an app on the phone that lists the Low Energy devices around it: while BLUETOOTH VISIBLE waits, the computer is
+  listed there under its name, and connecting to it starts the pairing, with the number to compare.
+* From DOS64's side: open the phone's Bluetooth settings, so that it can be found, find it with BLUETOOTH SCAN, and
+  pair it with BLUETOOTH PAIR and the address listed for it (see <<bluetooth-pair>>).
 
 [[bluetooth-paired]]
 === Seeing, Connecting and Forgetting Paired Devices
@@ -356,8 +366,9 @@ Energy device that changes its address must have been heard by BLUETOOTH SCAN fi
 address ends a device's connection.
 
 To forget a paired device, so that it is no longer paired, type BLUETOOTH FORGET and its address. Its keys are taken
-out of BLUETOOTH.INI, and it must be paired again to be used. Forget a device on the device's side too, as its manual
-tells, before pairing it again.
+out of BLUETOOTH.INI, and it must be paired again to be used. Forget the computer on the device's side too, as its
+manual tells, before pairing it again: a device that still keeps the old pairing tries to use its old keys, which
+DOS64 refuses.
 
 [[bluetooth-input]]
 === Using Keyboards, Mice and Gamepads
@@ -380,7 +391,8 @@ with a game console:
   The controller listens for the devices paired with it whenever it has any, and answers only those.
 * A Low Energy device, such as an Xbox Wireless Controller, says it is there when it is switched on. While such a
   device is paired and not connected, the controller looks for it, and connects to it as soon as it hears it. It looks
-  for it again after a BLUETOOTH SCAN.
+  for it again after a BLUETOOTH SCAN. A Low Energy keyboard or mouse that has gone to sleep to save its battery says
+  nothing until a key is pressed or the mouse moved: press a key, and type once it has connected.
 
 To pair a DualSense, hold its Create button and its PS button until its light flashes quickly; to pair an Xbox
 Wireless Controller, switch it on with its Xbox button and hold its pair button, on its top, until the Xbox button
@@ -410,7 +422,9 @@ DEVICE=C:\DOS64\BTAUDIO.SYS
 ----
 +
 INSTALLHW and CONFIGURE offer it on a computer with a Bluetooth controller.
-. In MIXER, choose the headphones as the output device.
+. In MIXER, choose the headphones as the output device, on its Devices tab, and press kbd:[F2] to keep the choice.
+With `MIXER /LOAD` in `AUTOEXEC.BAT`, the headphones are chosen again each time DOS64 starts (see "`Setting the Saved
+Volumes at Every Start`"); in `MIXER.INI`, the audio devices are numbered from 0, as on the Devices tab.
 
 The driver connects the headphones as it takes them, so that the sound starts as soon as a program plays. Their volume
 is MIXER's master volume for them, and their own buttons change it in MIXER too. When the headphones are switched off
@@ -480,3 +494,52 @@ BLUETOOTH ON
 
 The controller then starts as it did when DOS64 started, and forgets the devices it heard. A controller that is off is
 on again after DOS64 restarts, and after it is unplugged and plugged in again.
+
+[[bluetooth-problems]]
+=== When Bluetooth Does Not Work
+
+indexterm:[Bluetooth,problems]
+Find the message you see, or what happens, in the table below, and do what it says. The kernel log, `KLOG$`, tells
+more about what Bluetooth did (see "`Getting More Information`").
+
+[cols="2,3",options="header"]
+|===
+|Message or problem |What to do
+
+|BLUETOOTH says `No Bluetooth controller`.
+|DOS64 found no controller. Plug in a USB dongle; it is taken at once, at any time. A laptop's controller may be
+switched off in the computer's firmware settings.
+
+|BLUETOOTH /LIST shows the controller as Starting.
+|The controller waits for its firmware. Load `BTINTEL.SYS` for an Intel controller, or `BTRTL.SYS` for a Realtek one;
+INSTALLHW finds which one it needs (see <<bluetooth-firmware>>).
+
+|The controller stays Off once its driver is loaded, and the driver said a file `could not be read`.
+|The controller's firmware file is missing from `\DOS64\FIRMWARE`. Put the file the driver names there, then type
+BLUETOOTH ON to try again.
+
+|A device that was paired before cannot pair or connect again.
+|The device still keeps its old pairing with the computer, whose keys DOS64 no longer has, and DOS64 refuses them.
+Forget the computer in the device's Bluetooth settings, or clear its pairings as its manual tells, then pair it again.
+
+|BLUETOOTH CONNECT says `Connected, but not encrypted: the device may have lost its keys`.
+|The device forgot the pairing. Type BLUETOOTH FORGET and its address, then pair it again.
+
+|A Low Energy keyboard or mouse does not come back by itself.
+|It sleeps to save its battery, and says nothing until it is used: press a key or move the mouse, and wait for it to
+connect.
+
+|A paired device does not connect by itself.
+|It may be connected to another computer or phone, which most devices allow one at a time. Turn Bluetooth off there,
+or disconnect it, then switch the device off and on.
+
+|BLUETOOTH PAIR says `Pairing failed: the device asks for a way of pairing DOS64 does not have`.
+|The device asks for a PIN code, as those made before Bluetooth 2.1 do. It cannot be paired with DOS64.
+
+|A phone does not list the computer.
+|Type BLUETOOTH VISIBLE first: at other times the computer cannot be found. If the phone's settings list no computers
+at all, pair from an app or from DOS64's side (see <<bluetooth-visible>>).
+
+|Paired headphones play nothing.
+|Load `BTAUDIO.SYS`, and choose the headphones as the output device in MIXER (see <<bluetooth-audio>>).
+|===
