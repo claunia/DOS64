@@ -550,9 +550,11 @@ void spend_cycles(int32_t cycles)
 
 /**
  * Moves the emulated machine's time on by @p us microseconds, the time the client ran natively: its cycles are spent
- * as if the emulated CPU had run them, and each millisecond they finish starts the next, with its timers.
+ * as if the emulated CPU had run them, and each millisecond they finish starts the next, with its timers. With
+ * @p interrupts, the machine runs at each millisecond's start, so that the interrupts it raises come one by one;
+ * without, they wait in the emulated PIC for the machine's next run.
  */
-void advance_time(int64_t us)
+void advance_time(int64_t us, bool interrupts = true)
 {
     const double target = PIC_FullIndex() + static_cast<double>(us) / 1000.0;
 
@@ -573,7 +575,11 @@ void advance_time(int64_t us)
         // The millisecond is over: the next one starts, with its timers and the interrupts they raise.
         CPU_CycleLeft = 0;
         CPU_Cycles    = 0;
-        (void)CALLBACK_Idle();
+
+        if(interrupts)
+            (void)CALLBACK_Idle();
+        else
+            TIMER_AddTick();
     }
 }
 
@@ -597,21 +603,21 @@ void idle()
 
 /**
  * Brings the emulated machine's time up to now before the client reaches its ports, as a client that polls one, such
- * as the VGA's status for the retrace, waits for that time to move on: within the millisecond its cycles are spent,
- * past it the machine runs, as between slices.
+ * as the VGA's status for the retrace or the PIT's counter, waits for that time to move on. Past the millisecond, the
+ * machine runs, as between slices, while the client takes interrupts; while it has them off, as when it times
+ * something with the PIT, the time still goes on, and the interrupts wait for the next run.
  */
 void sync_time()
 {
     const int64_t us = client_time();
 
-    if(PIC_FullIndex() + static_cast<double>(us) / 1000.0 >= static_cast<double>(PIC_Ticks) + 1.0)
+    if(client.vif && PIC_FullIndex() + static_cast<double>(us) / 1000.0 >= PIC_Ticks + 1.0)
     {
-        // Its interrupts come only while the client takes them; with them off, the slice's end brings the time.
-        if(client.vif) idle();
+        idle();
         return;
     }
 
-    spend_cycles(static_cast<int32_t>(static_cast<double>(us) / 1000.0 * CPU_CycleMax));
+    advance_time(us, false);
     synced_us = GetTicksUs();
 }
 

@@ -9022,8 +9022,10 @@ time stand still for a whole slice. Now the time the client runs natively is the
   the emulated CPU itself runs (a reflected interrupt, a translated call, the machine's own millisecond) is its own,
   and is not counted again.
 - **Ports:** before a client's IN or OUT, the time up to that moment is spent within the current millisecond, so the
-  retrace, the PIT's counter and the like move as the client polls them; a millisecond that ends runs the machine, when
-  the client takes interrupts, and waits for its slice's end when it does not.
+  retrace, the PIT's counter and the like move as the client polls them. A millisecond that ends runs the machine
+  when the client takes interrupts; when it has them off, as while it times something with the PIT, the millisecond
+  still ends and the next starts, with its timers, and the interrupts they raise wait in the emulated PIC for the
+  machine's next run.
 - An instruction the emulated CPU carries out on the devices' memory (D101) leaves the millisecond's cycles as they
   were, instead of ending it.
 
