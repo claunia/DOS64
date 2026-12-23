@@ -851,7 +851,19 @@ static int64_t sys_devices(syscall_frame *frame)
                                       .device_class = d->device_class,
                                       .age          = (uint32_t)((now - d->heard) / 1000)};
 
-        written_address(out.address, d->address);
+        // A paired device that changes its address is told by its identity, as BLUETOOTH.INI keeps it.
+        uint8_t identity[6];
+        bool    random;
+
+        if(bt_security_identity(c, d, identity, &random))
+        {
+            written_address(out.address, identity);
+            out.flags =
+                (uint16_t)((out.flags & ~DOS64_BLUETOOTH_DEVICE_RANDOM) | (random ? DOS64_BLUETOOTH_DEVICE_RANDOM : 0));
+        }
+        else
+            written_address(out.address, d->address);
+
         base_strlcpy(out.name, d->name, sizeof(out.name));
 
         int64_t w = user_write(&to[i], &out, sizeof(out));

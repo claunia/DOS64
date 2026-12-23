@@ -47,6 +47,13 @@ void bt_security_link_down(uint32_t link, uint8_t reason);
 uint16_t bt_security_flags(controller *c, const bt_device *device);
 
 /**
+ * A device heard that is paired and gave its identity address: that address, in HCI's order, and whether it is random.
+ * A device that changes its address is known by its identity, as it was paired and as BLUETOOTH.INI keeps it. False
+ * when it has none.
+ */
+bool bt_security_identity(controller *c, const bt_device *device, uint8_t address[6], bool *random);
+
+/**
  * The devices paired with the controller that @p heard does not hold, as DOS64_SYS_BLUETOOTH_DEVICES gives them: at
  * most @p max of them into @p out, and their count.
  */

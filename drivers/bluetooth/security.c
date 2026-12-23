@@ -1166,6 +1166,17 @@ uint16_t bt_security_flags(controller *c, const bt_device *d)
     return flags;
 }
 
+bool bt_security_identity(controller *c, const bt_device *d, uint8_t address[6], bool *random)
+{
+    int i = bond_of(c, d->address);
+
+    if(i < 0 || !(bonds[i].keys & BT_BOND_IDENTITY)) return false;
+
+    base_memcpy(address, bonds[i].identity, 6);
+    *random = bonds[i].identity_random;
+    return true;
+}
+
 int bt_security_unheard(controller *c, const bt_table *heard, dos64_bluetooth_device *out, int max)
 {
     int index = bt_controller_index(c), n = 0;
