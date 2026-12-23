@@ -54,9 +54,9 @@ TEST(MixerSettings, EmptyFileKeepsTheKernelsChoices)
 
 TEST(MixerSettings, ReadsSystemAndCards)
 {
-    mixer_settings s = parse("[System]\r\nVolume=70,60 ; quieter\r\nOutput=2\r\nInput=1\r\n"
-                             "[Card 1]\r\nName=Intel HD Audio, codec 1AF4:0022\r\nMaster=80,80\r\nLine=60\r\n"
-                             "[card 2]\r\nname=AC'97, codec 8384:7600\r\nPCM=50,40\r\n");
+    mixer_settings s = parse("[System]\r\nVolume=70,60 ; quieter\r\nOutput=1\r\nInput=0\r\n"
+                             "[Card 0]\r\nName=Intel HD Audio, codec 1AF4:0022\r\nMaster=80,80\r\nLine=60\r\n"
+                             "[card 1]\r\nname=AC'97, codec 8384:7600\r\nPCM=50,40\r\n");
 
     EXPECT_EQ(s.system[0], 70);
     EXPECT_EQ(s.system[1], 60);
@@ -77,12 +77,12 @@ TEST(MixerSettings, ReadsSystemAndCards)
 
 TEST(MixerSettings, IgnoresBadValues)
 {
-    mixer_settings s = parse("[System]\nVolume=120\nOutput=3\nInput=9\n[Card 1]\nName=X\nMaster=abc\n"
+    mixer_settings s = parse("[System]\nVolume=120\nOutput=2\nInput=8\n[Card 0]\nName=X\nMaster=abc\n"
                              "PCM=10,101\nCD=5,\n"
-                             "[Card 9]\nName=Too far\n");
+                             "[Card 8]\nName=Too far\n[Card -1]\nName=Before\n");
 
     EXPECT_EQ(s.system[0], 100);
-    EXPECT_EQ(s.output, 2);  // No [Card 3]: the third device, matched when there is one.
+    EXPECT_EQ(s.output, 2);  // No [Card 2]: the third device, matched when there is one.
     EXPECT_EQ(s.input, -1);  // Beyond the cards MIXER.INI keeps.
     ASSERT_EQ(s.count, 1u);
     EXPECT_FALSE(s.cards[0].has[0]);
@@ -139,7 +139,7 @@ TEST(MixerSettings, WriteFailsWhenTooSmall)
 
 TEST(MixerSettings, MatchesCardsByNameInOrder)
 {
-    mixer_settings s       = parse("[Card 1]\nName=HDA\n[Card 2]\nName=AC97\n[Card 3]\nName=hda\n");
+    mixer_settings s       = parse("[Card 0]\nName=HDA\n[Card 1]\nName=AC97\n[Card 2]\nName=hda\n");
     const char    *names[] = {"AC97", "HDA", "HDA", "HDA", "Other"};
     int            card_of[5];
 
@@ -148,14 +148,14 @@ TEST(MixerSettings, MatchesCardsByNameInOrder)
     EXPECT_EQ(card_of[0], 1);
     EXPECT_EQ(card_of[1], 0);
     EXPECT_EQ(card_of[2], 2);  // The second HDA takes the next card of that name.
-    EXPECT_EQ(card_of[3], 3);  // No [Card 4] or [Card 5]: the devices there by place, with nothing to set.
+    EXPECT_EQ(card_of[3], 3);  // No [Card 3] or [Card 4]: the devices there by place, with nothing to set.
     EXPECT_EQ(card_of[4], 4);
 }
 
 TEST(MixerSettings, CardsWithoutNamesAreTakenByPlace)
 {
-    // Only [System], as written by hand: Output=2 is the second device.
-    mixer_settings s       = parse("[System]\nOutput=2\nInput=1\n");
+    // Only [System], as written by hand: Output=1 is the second device.
+    mixer_settings s       = parse("[System]\nOutput=1\nInput=0\n");
     const char    *names[] = {"AC97", "HDA"};
     int            card_of[2];
 
@@ -168,7 +168,7 @@ TEST(MixerSettings, CardsWithoutNamesAreTakenByPlace)
 
 TEST(MixerSettings, VolumesOfACardWithoutANameGoToTheDeviceAtItsPlace)
 {
-    mixer_settings s       = parse("[Card 2]\nMaster=40,30\n");
+    mixer_settings s       = parse("[Card 1]\nMaster=40,30\n");
     const char    *names[] = {"AC97", "HDA", "USB"};
     int            card_of[3];
 
@@ -177,14 +177,14 @@ TEST(MixerSettings, VolumesOfACardWithoutANameGoToTheDeviceAtItsPlace)
     EXPECT_TRUE(s.cards[1].has[0]);
     EXPECT_EQ(s.cards[1].volume[0][0], 40);
     EXPECT_EQ(s.cards[1].volume[0][1], 30);
-    EXPECT_EQ(card_of[0], 0);  // Cards 1 and 3 have no section: by place too, with nothing to set.
+    EXPECT_EQ(card_of[0], 0);  // Cards 0 and 2 have no section: by place too, with nothing to set.
     EXPECT_EQ(card_of[2], 2);
 }
 
 TEST(MixerSettings, NamedCardsAreNotTakenByPlace)
 {
-    // Card 2 is named and absent: the second device is not it, so Output=2 chooses nothing.
-    mixer_settings s       = parse("[System]\nOutput=2\n[Card 1]\nName=HDA\n[Card 2]\nName=USB\n");
+    // Card 1 is named and absent: the second device is not it, so Output=1 chooses nothing.
+    mixer_settings s       = parse("[System]\nOutput=1\n[Card 0]\nName=HDA\n[Card 1]\nName=USB\n");
     const char    *names[] = {"HDA", "AC97"};
     int            card_of[2];
 
@@ -196,18 +196,18 @@ TEST(MixerSettings, NamedCardsAreNotTakenByPlace)
 
 TEST(MixerSettings, ANamedCardIsFoundWhereverItsDeviceIs)
 {
-    mixer_settings s       = parse("[System]\nOutput=1\n[Card 1]\nName=HDA\n");
+    mixer_settings s       = parse("[System]\nOutput=0\n[Card 0]\nName=HDA\n");
     const char    *names[] = {"AC97", "HDA"};
     int            card_of[2];
 
     mixer_settings_match(&s, names, 2, card_of);
-    EXPECT_EQ(card_of[0], -1);  // Card 1 is named, so not the first device by place.
-    EXPECT_EQ(card_of[1], 0);   // Card 2 has no section, but the HDA has its card by name.
+    EXPECT_EQ(card_of[0], -1);  // Card 0 is named, so not the first device by place.
+    EXPECT_EQ(card_of[1], 0);   // Card 1 has no section, but the HDA has its card by name.
 }
 
 TEST(MixerSettings, OutputBeyondTheDevicesMatchesNone)
 {
-    mixer_settings s       = parse("[System]\nOutput=3\n");
+    mixer_settings s       = parse("[System]\nOutput=2\n");
     const char    *names[] = {"AC97", "HDA"};
     int            card_of[2];
 
@@ -230,5 +230,55 @@ TEST(MixerSettings, CardsWithoutNamesAreWrittenWithout)
     auto   out    = std::string(text, length);
 
     EXPECT_EQ(out.find("Name=\r\n"), std::string::npos);
-    EXPECT_NE(out.find("[Card 2]\r\nName=HDA\r\n"), std::string::npos);
+    EXPECT_NE(out.find("[Card 1]\r\nName=HDA\r\n"), std::string::npos);
+}
+
+TEST(MixerSettings, OutputZeroChoosesTheFirstDevice)
+{
+    mixer_settings s       = parse("[System]\nOutput=0\nInput=0\n");
+    const char    *names[] = {"HDA", "AC97"};
+    int            card_of[2];
+
+    EXPECT_EQ(s.output, 0);
+    EXPECT_EQ(s.input, 0);
+    mixer_settings_match(&s, names, 2, card_of);
+    EXPECT_EQ(card_of[0], s.output);
+    EXPECT_NE(card_of[1], s.output);
+}
+
+TEST(MixerSettings, CardOneWithoutANameIsTheSecondDevice)
+{
+    mixer_settings s       = parse("[System]\nOutput=1\n[Card 1]\nMaster=30,20\n");
+    const char    *names[] = {"HDA", "AC97"};
+    int            card_of[2];
+
+    ASSERT_EQ(s.count, 2u);
+    mixer_settings_match(&s, names, 2, card_of);
+    ASSERT_EQ(card_of[1], 1);
+    EXPECT_EQ(card_of[1], s.output);
+    EXPECT_TRUE(s.cards[1].has[0]);
+    EXPECT_EQ(s.cards[1].volume[0][0], 30);
+    EXPECT_EQ(s.cards[1].volume[0][1], 20);
+    EXPECT_FALSE(s.cards[0].has[0]);  // Card 0 has no section: the first device, with nothing to set.
+}
+
+TEST(MixerSettings, CardsAreWrittenFromZero)
+{
+    mixer_settings s;
+
+    mixer_settings_init(&s);
+    s.output = 1;
+    s.input  = 0;
+    s.count  = 2;
+    std::strcpy(s.cards[0].name, "HDA");
+    std::strcpy(s.cards[1].name, "AC97");
+
+    char   text[512];
+    size_t length = mixer_settings_write(&s, text, sizeof(text));
+    auto   out    = std::string(text, length);
+
+    EXPECT_NE(out.find("Output=1\r\nInput=0\r\n"), std::string::npos);
+    EXPECT_NE(out.find("[Card 0]\r\nName=HDA\r\n"), std::string::npos);
+    EXPECT_NE(out.find("[Card 1]\r\nName=AC97\r\n"), std::string::npos);
+    EXPECT_EQ(out.find("[Card 2]"), std::string::npos);
 }

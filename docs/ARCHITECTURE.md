@@ -3146,13 +3146,23 @@ stay in it. `MIXER /LOAD` sets what the file says without the screen, for AUTOEX
 card at 80. The settings of the VDM's emulated sound cards will be a fourth tab once the VDM plays through DOS64. Tested
 in QEMU with an HDA and an AC'97 card, and with unit tests of MIXER.INI's reading, writing and matching.
 
-2026-12-23. A card without a Name is taken by its place, so that a MIXER.INI written by hand works: `Output=2` alone in
+2026-12-23. A card without a Name is taken by its place, so that a MIXER.INI written by hand works: `Output=1` alone in
 [System] had chosen nothing, since no card had a name to match and Output beyond the file's cards was dropped. Now a
-device that no named card matches takes the card of its own place, from 1 in the kernel's order, when that card has no
-Name or no section at all; Output, Input and the volumes of such a card go to that device, and a number beyond the
-devices chooses none. A named card is still found only by its name, wherever its device is, and chooses nothing when
-it is absent. F2 still writes every card's name, so saved files keep matching by name. Tested in QEMU with an HDA and
-an AC'97 card: `Output=2` alone moved the output to the AC'97, and `[Card 2]` with `Master=30,20` alone set its volume.
+device that no named card matches takes the card of its own place in the kernel's order, when that card has no Name or
+no section at all; Output, Input and the volumes of such a card go to that device, and a number beyond the devices
+chooses none. A named card is still found only by its name, wherever its device is, and chooses nothing when it is
+absent. F2 still writes every card's name, so saved files keep matching by name. Tested in QEMU with an HDA and an
+AC'97 card: an Output alone naming the AC'97 moved the output to it, and its card's section with `Master=30,20` alone
+set its volume.
+
+2026-12-23. MIXER.INI counts from 0, as the user decided: `[Card 0]` is the first card and `Output=0` and `Input=0` the
+first device, as MIXER's Devices tab, AUDIOTEST and the kernel number them, so a number in the file is the one the
+Devices tab shows. It had counted from 1, with `Output=0` keeping the kernel's choice; now only leaving Output or Input
+out keeps it. No migration: DOS64 is unreleased, and in a file the 1-based MIXER wrote, every card has its name, so the
+volumes still find their cards; only Output and Input move to the next card, until the devices are chosen again in
+MIXER and saved with F2. Unnamed cards, written by hand, move the same way. Tested with unit tests and in QEMU with
+an HDA and an AC'97 card: `Output=1` alone made the AC'97, device 1 on the Devices tab, the output, and F2 wrote
+`[Card 0]` and `[Card 1]` with their names.
 
 ### D171: The VDM's sound plays on a stream of DOS64's default output, fed by a thread of its own
 

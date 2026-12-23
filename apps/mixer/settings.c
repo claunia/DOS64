@@ -22,17 +22,18 @@
  *
  *     [System]
  *     Volume=100,100
- *     Output=1
- *     Input=1
- *     [Card 1]
+ *     Output=0
+ *     Input=0
+ *     [Card 0]
  *     Name=Intel HD Audio, codec 1AF4:0022
  *     Master=80,80
  *     Line=60,60
  *
  * A volume is left,right, from 0 to 100, or one number for both. Output and Input name the [Card n] that plays and
- * records; without them, or with 0, the kernel's choice stays. Cards are known by name, as the kernel gives it, and
- * by order among cards of the same name. A card without a Name, or without a [Card n] at all, as in a file written by
- * hand, is the n-th device, in the kernel's order.
+ * records; without them, the kernel's choice stays. Cards are numbered from 0, as MIXER's Devices tab, AUDIOTEST and
+ * the kernel number the devices. Cards are known by name, as the kernel gives it, and by order among cards of the
+ * same name. A card without a Name, or without a [Card n] at all, as in a file written by hand, is device n, counted
+ * from 0 in the kernel's order.
  */
 
 #include <ctype.h>
@@ -88,13 +89,13 @@ static bool parse_volume(const char *value, uint8_t volume[2])
     return true;
 }
 
-/** A card number from 1, as Output and Input give it: the card from 0, or -1 for none. */
+/** A card number from 0, as Output, Input and [Card n] give it, or -1 for none. */
 static int parse_card(const char *value)
 {
     char *end;
     long  n = strtol(value, &end, 10);
 
-    return end != value && !*end && n >= 1 && n <= MIXER_CARDS ? (int)n - 1 : -1;
+    return end != value && !*end && n >= 0 && n < MIXER_CARDS ? (int)n : -1;
 }
 
 static bool directive(void *context, const char *section, const char *name, const char *value, unsigned line)
@@ -119,7 +120,7 @@ static bool directive(void *context, const char *section, const char *name, cons
         return true;
     }
 
-    // [Card n]: n from 1, the cards before it counted even when missing.
+    // [Card n]: n from 0, the cards before it counted even when missing.
     char prefix[6];
 
     snprintf(prefix, sizeof(prefix), "%s", section);
@@ -173,15 +174,15 @@ size_t mixer_settings_write(const mixer_settings *settings, char *out, size_t si
     PUT("; MIXER.INI: volumes and devices, which MIXER /LOAD sets.\r\n");
     PUT("[System]\r\nVolume=%u,%u\r\n", settings->system[0], settings->system[1]);
 
-    if(settings->output >= 0) PUT("Output=%d\r\n", settings->output + 1);
+    if(settings->output >= 0) PUT("Output=%d\r\n", settings->output);
 
-    if(settings->input >= 0) PUT("Input=%d\r\n", settings->input + 1);
+    if(settings->input >= 0) PUT("Input=%d\r\n", settings->input);
 
     for(unsigned i = 0; i < settings->count; i++)
     {
         const mixer_card *c = &settings->cards[i];
 
-        PUT("\r\n[Card %u]\r\n", i + 1);
+        PUT("\r\n[Card %u]\r\n", i);
 
         if(c->name[0]) PUT("Name=%s\r\n", c->name);
 
