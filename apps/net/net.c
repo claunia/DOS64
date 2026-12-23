@@ -634,16 +634,17 @@ static int password(int argc, char **argv)
 
 static int config(void)
 {
-    dos64_net_use       who  = {.size = sizeof(who)};
-    dos64_net_interface card = {.size = sizeof(card)};
+    dos64_net_use who = {.size = sizeof(who)};
 
     // Without a redirector, NET's system calls fail with DOS64_E_NO_REDIRECTOR.
     bool has_redirector = dos64_net_who(&who) != -DOS64_E_NO_REDIRECTOR;
 
-    // The computer's name is NET.CFG's HOST_NAME, which IPCONFIG /ALL shows.
-    bool has_card = dos64_net_interface_info(0, &card) == 0;
+    // The computer's name is CONFIG.SYS's HOSTNAME, with or without a card (D390).
+    char name[64];
 
-    printf("Computer name               \\\\%s\n", has_card && card.host_name[0] ? card.host_name : "DOS64");
+    if(dos64_get_host_name(name, sizeof(name)) < 0) strcpy(name, "DOS64");
+
+    printf("Computer name               \\\\%s\n", name);
     printf("User name                   %s\n", who.user[0] ? who.user : "(none)");
     printf("Workgroup                   %s\n", who.domain[0] ? who.domain : "WORKGROUP");
     puts("Workstation root directory  C:\\DOS64");
