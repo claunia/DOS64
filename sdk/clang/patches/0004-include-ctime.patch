@@ -1,0 +1,39 @@
+SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the Apache License, Version 2.0 with LLVM Exceptions; see <https://llvm.org/LICENSE.txt>.
+
+The headers that declare what clang uses, where it uses it: time_t's <ctime> in FileEntry.h, GlobalModuleIndex.h and
+APINotesReader.cpp, which other systems' headers bring in indirectly, and which only LLVM's precompiled headers gave
+DOS64 before.
+
+--- a/include/clang/Basic/FileEntry.h
++++ b/include/clang/Basic/FileEntry.h
+@@ -25,6 +25,7 @@
+ #include "llvm/Support/ErrorOr.h"
+ #include "llvm/Support/FileSystem/UniqueID.h"
+ 
++#include <ctime>
+ #include <optional>
+ #include <utility>
+ 
+--- a/include/clang/Serialization/GlobalModuleIndex.h
++++ b/include/clang/Serialization/GlobalModuleIndex.h
+@@ -21,6 +21,7 @@
+ #include "llvm/ADT/StringMap.h"
+ #include "llvm/ADT/StringRef.h"
+ #include "llvm/Support/Error.h"
++#include <ctime>
+ #include <memory>
+ #include <utility>
+ 
+--- a/lib/APINotes/APINotesReader.cpp
++++ b/lib/APINotes/APINotesReader.cpp
+@@ -19,6 +19,7 @@
+ #include "llvm/Bitstream/BitstreamReader.h"
+ #include "llvm/Support/DJB.h"
+ #include "llvm/Support/OnDiskHashTable.h"
++#include <ctime>
+ 
+ namespace clang {
+ namespace api_notes {
