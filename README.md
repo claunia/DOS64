@@ -4,30 +4,39 @@
 
 ## A word from Dos S. Dosman
 
-Friends, I want you to remember something. Remember the hum of the fan, the click of the hard disk, and that blinking
-cursor waiting for you after `C:\>`. It asked for nothing, it promised nothing, and it did *exactly what you told it*.
-One command. One program. One task. When you typed `FORMAT A:`, the computer formatted A:, and it did not stop halfway
-to tell you about an update, to sync your photographs to somebody else's computer, or to ask whether you'd like to try
-the new and improved way of formatting A:.
+Psst. Hey. *Hey, you.* Yeah, you, with the sixteen-core monster and the face of someone who just watched a progress
+bar go backwards. Come over here a minute. No, closer. Don't mind the smell, that's just the bilge. Dos S. Dosman's the
+name, and have I got a vessel for *you*.
 
-And what have they given us instead? Sixteen cores! Thirty-two threads! Three hundred processes you never started,
-all of them running at once, all of them busy, and not one of them doing what *you* asked. Windows on top of windows.
-Icons on top of icons. Notifications popping up like weeds. A spinning circle where your prompt used to be. They call
-it progress. I call it noise. We've lost the purity of the command line, my friends: the honest, simple dignity of a
-machine that does one thing at a time, and does it well.
+Let me guess. You bought the big shiny ship. Sixteen cores! Thirty-two threads! A window manager with *transparency*!
+And what does it do all day? I'll tell you what it does, friend: three hundred processes you never hired are swabbing
+decks you never asked to have swabbed. The thing updates itself while you sleep. It pops little notifications up at
+you like a parrot that won't shut up. You click on an icon and you wait, and you wait, and a little circle spins where
+your prompt used to be. Multitasking, they call it. *Multi-tasking!* Back in my day a computer did *one* thing, and it
+did it *right now*, and then it sat there blinking at you, `C:\>`, humble, loyal, waiting for orders like a proper
+first mate. They took that from you, friend. They took the purity of the command line and they sold it for a
+screensaver.
 
-Well, I've got good news for you. **DOS64** is here, and it isn't some museum piece behind glass. It isn't an emulator
-in a little window on somebody else's desktop, and it isn't a trip down memory lane on a dusty 486 from the attic. It is
-a real operating system that boots on the computer you own *today*, takes the whole machine for itself, and hands you
-back your prompt. Your NVMe drive. Your USB keyboard. Your gigabit network card, your Wi-Fi, your HD Audio. All of it,
-working for *one program at a time*, the way the good Lord and the IBM PC intended.
+Now feast your eyes on *this* beauty. **DOS64.** Ohhh, look at those lines. `CONFIG.SYS` up front, `AUTOEXEC.BAT` in
+the back, one task at a time from stem to stern. Single owner. Barely sailed. Don't ask where I got it, I don't ask you
+where you got that hat. And here's the thing they don't want you to know: she's not some rotting hulk from the attic
+that takes on water every time you plug a mouse in. Oh no. I had her *refitted*. 64-bit hull! Boots on the UEFI
+machine you've got *today*! Your NVMe drive, your USB keyboard, your gigabit network card, your Wi-Fi, your fancy HD
+Audio: she takes 'em all aboard and puts every last one of 'em to work for *one program*. The way the old salts
+intended.
 
-This isn't just nostalgia, folks. Nostalgia is looking back. DOS64 lets you *go* back, to those better days of
-yesterday, and bring the hardware of tomorrow with you. `CONFIG.SYS`. `AUTOEXEC.BAT`. `EDIT`. `DIR /W`. Your old games
-and your old programs. And all of it as fast as your new computer can run it.
+Your old games? Your old programs from the good old days? Load 'em up, matey. They run. The 16-bit ones run in a
+compartment below decks so cozy they'll never know they've left 1993, and the 32-bit ones sail native, full speed, no
+oars. This isn't *nostalgia*, friend, nostalgia's for landlubbers who stand on the dock and wave. This is going *back*,
+all the way back to the better days of yesterday, with tomorrow's engine bolted on under the waterline where nobody
+can see it.
 
-So go on. Turn off the notifications, close the three hundred processes, and come home to `C:\>`. It's been waiting for
-you.
+And the price? You're gonna laugh. *Free.* Free as in the GNU General Public License, version three or later, signed
+and everything, my cousin's a lawyer. No hidden fees, no subscription, no "cloud". Some restrictions may apply. Do not
+operate while operating three hundred other things. Look, I'm practically giving her away here, and between you and me,
+there's a fella with an eyepatch been sniffing round her all week. So what do you say? Shake on it?
+
+`C:\>` is waiting for you, friend. She always was.
 
 ## Philosophy
 
@@ -115,7 +124,8 @@ reimplementation, many started from FreeDOS's programs and then completed agains
 - **Editors and programming:** `EDIT`, `EDLIN`, `DEBUG`, `EXE2BIN`, and Claunia's Rapid BASIC, which runs QBasic 1.1's
   programs in its own IDE and debugger and compiles them to `.EXE` files.
 - **PC-DOS:** `REXX`, AccessDOS's `ACCESS`, and the scheduler.
-- **DR-DOS:** `MAXVIEW`, the graphical shell after ViewMAX, `PASSWORD`, `LOCK` and `LOGIN`, and DR-DOS's switches throughout.
+- **DR-DOS:** `MAXVIEW`, the graphical shell after ViewMAX, `PASSWORD`, `LOCK` and `LOGIN`, and DR-DOS's switches
+  throughout.
 - **Networking:** `NET` with `NET USE`, `IPCONFIG`, `PING`, `FTP`, `TELNET`, `NTP`, `SERVER`, and `wget`.
 - **And DOS64's own:** `SETUP`, `CONFIGURE`, which sets everything in one wizard, `INSTALLHW`, `PKG` for packages,
   `MIXER`, `SYSINFO`, `BLUETOOTH`, `JOYSTICK`, `IPHONE`, and `GZIP`, `BZIP2`, `LZIP` and `ZSTD`.
