@@ -813,6 +813,38 @@ Systems::
 DOS64
 
 [.function]
+=== dos64_debug_module
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64.h>
+int64_t dos64_debug_module(uint64_t index, dos64_module_info *info);
+----
+
+Description::
+The `dos64_debug_module` function describes module `index` of the program being debugged, in a `dos64_module_info`:
+index 0 is the program, of kind `DOS64_MODULE_PROGRAM`, and the next ones are the DLLs it was linked with, of kind
+`DOS64_MODULE_DLL`, which the loader loaded with it, in the order it loaded them. `name` is the file's name, `path` the
+full path it was loaded from, `address` the base and `bytes` the size of its image in memory; `id` is the program's
+process. A debugger reads the list once the program is loaded, to find the debugging information of each image and set
+its breakpoints.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_FUNCTION` when no program is being debugged, `DOS64_E_NO_MORE_FILES` past the last module.
+
+See Also::
+`dos64_debug_run`, `dos64_get_module_info`
+
+Systems::
+DOS64
+
+[.function]
 === dos64_expand_arguments
 
 [horizontal.entry,labelwidth=18]

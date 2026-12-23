@@ -29,6 +29,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <dos64/syscalls.h>
 #include <pe/pe.h>
 
 struct process;
@@ -39,6 +40,7 @@ typedef struct module
     struct module *next;       ///< In the order they were loaded.
     struct module *init_next;  ///< In the order they start: each after the DLLs it imports from.
     char           name[64];   ///< The file name, without its directory.
+    char           path[260];  ///< The file it was loaded from, which a debugger reads its debugging information from.
     uint64_t       base;
     uint64_t       pages;
     pe_image       image;  ///< Its directories and size; the file it came from is gone.
@@ -54,6 +56,12 @@ typedef struct module
     bool           ready;    ///< Imports bound and sections protected.
     bool           started;  ///< Its entry point said yes.
 } module;
+
+/**
+ * Module @p index of @p p, for a debugger: the program image first, then its DLLs in the order they were loaded. False
+ * past the last.
+ */
+bool modules_describe(struct process *p, uint64_t index, dos64_module_info *info);
 
 /**
  * Lays out the program image in @p file for @p p, loading and binding the DLLs it imports. Gives the program's entry

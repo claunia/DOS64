@@ -9586,6 +9586,54 @@ a made-up headset paired, it registers it as audio device 0, calls it (the page 
 it is forgotten; scans work with it loaded. No real headphones were connected: their stream, AVRCP and reconnection
 wait for the user's.
 
+### D380: Watchpoints are the debugged program's own debug registers, and a debugger lists the program's images
+
+2026-12-23. M29's kernel side of source-level debugging, beside D054's calls: watchpoints, and the loaded images. DOS64
+loads a program's DLLs only when the program starts, those it was linked with (D026); it has no loading of DLLs while
+a program runs, and a debugger's list of the images is made once the program is loaded.
+
+- **Watchpoints per program**: `DOS64_SYS_DEBUG_WATCH` (0046h) sets one of four watchpoints of the debugged program,
+  on execution, writes, or reads and writes, of 1, 2, 4 or 8 bytes aligned to their size (execution: 1 byte), at a
+  program's address (below 800000000000h). They are the processor's DR0 to DR3 and DR7, kept in the debug session and
+  belonging to the program's `user_context`: there are no threads in the kernel (a program's fibers share its
+  context), so per program is per thread. `arch/watch.c` computes DR7 (its local enables, conditions and lengths, and
+  LE), pure and unit tested.
+- **Loaded only while their program runs**: every entry into ring 3 (`user_call`, `user_resume`, `user_run_dpmi`) loads
+  the debug registers of the context it enters and loads the previous context's back when it returns, DR7 being
+  written only when a context with watchpoints comes or goes, so that nothing changes while nobody debugs. The programs
+  the debugged program starts, its callbacks (a TSR's hook on top of it, a DLL's entry point), DPMI clients and the
+  VDM run with DR7 clear, and so does DEBUG while the program is stopped. The VDM's DPMI host offers no watchpoints
+  (functions 0B00h to 0B03h fail, as before), and DPMI clients cannot reach the debug registers: nothing of theirs
+  changes.
+- **The kernel itself keeps them set** while it works for the program, as a write into a watched buffer by READ is the
+  program's write too. #DB has a handler of its own, on a stack of its own (IST 4), which reads DR6 and clears it
+  (DR6 is sticky). From ring 3 the program stops (or, not being debugged, ends) as for any exception, with DR6's
+  conditions; from ring 0 the watchpoints that fired are kept in the context and the kernel goes on, a data
+  breakpoint being a trap after the access; the program stops when its system call returns, or the interrupt that set
+  them off returns to it, as if the `syscall` instruction had raised it, with `DOS64_DEBUG_WATCH_SYSTEM`. The IST
+  stack matters because MOV SS or POP SS holds a #DB back to the end of the next instruction: a `syscall` there takes
+  it at the first instruction of the syscall entry, still on the program's stack. That same case with TF (a step held
+  back into the kernel, whose TF the syscall cleared) panicked the kernel before; it is now ignored. Execution
+  breakpoints never fire in the kernel, whose addresses they cannot be set to.
+- **The event**: `DOS64_DEBUG_EVENT_WATCHPOINT` gives the vector 1, DR6 as the error code (bit _n_ for watchpoint _n_,
+  and `DOS64_DEBUG_DR6_STEP`, which shows a step of TF ending on the same instruction: a step and a watchpoint
+  coexist) and the address of the first that fired. An execution watchpoint stops before its instruction: the kernel
+  sets RF in the registers it gives the debugger, so that the program runs on through it.
+- **The loaded images**: `DOS64_SYS_DEBUG_MODULE` (0047h) lists the debugged program's modules in a
+  `dos64_module_info`, as `DOS64_SYS_MODULE_INFO` describes a running program's: the program first, then the DLLs it
+  was linked with, in the order the loader loaded them, with their names, the full paths they were loaded from (which
+  each module now keeps), their bases and sizes, so that DEBUG finds their files and debugging information.
+- **DEBUG** gets the least that proves them, in D379's family of commands beginning with a dot: `.WP [address [W|R|X]
+  [size]]` (the address may be a register, as the program stopped at an INT 3 gives it in RAX), `.WPC n|*` and `.DLL`,
+  which source-level work replaces or extends; and it says which watchpoint stopped the program.
+
+Tested on the host: DR7's fields for each kind and length, the alignment and address rules, clearing, and DR6's hits
+masked by what is enabled. In LEMU, with KVM and `-cpu host`, `tests/lemu/m29-debug/debug.sh`: DBGTEST.EXE, linked with
+TESTDLL.DLL, calls it; a step held back by MOV SS into the syscall entry ends its program and not the system; and under
+DEBUG the program stops on a write of 8 bytes, a step with the watchpoints set, an execution and runs on through it, a
+file the kernel reads into a buffer watched for reads and writes of 4 bytes, and the program's own reads of it, and
+`.DLL` lists the program and TESTDLL.DLL; under TCG too.
+
 ### D381: DEBUG's locations and unwinding: readers of bytes and callbacks, apart from the program's model
 
 2026-12-23. M29's DWARF expressions, location lists and call frame information are read in `apps/debug` (`dwexpr.c`,

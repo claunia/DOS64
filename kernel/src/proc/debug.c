@@ -44,6 +44,7 @@
 #include "mm/vmm.h"
 #include "proc/exec.h"
 #include "proc/handles.h"
+#include "proc/modules.h"
 #include "proc/process.h"
 #include "proc/syscalls.h"
 #include "proc/umem.h"
@@ -378,6 +379,18 @@ static int64_t sys_debug_port(syscall_frame *frame)
     }
 }
 
+static int64_t sys_debug_module(syscall_frame *frame)
+{
+    if(!session || debugger != process_current()) return SYSCALL_ERROR(DOS64_E_INVALID_FUNCTION);
+
+    dos64_module_info info;
+
+    if(!modules_describe(session->program.child, SYSCALL_ARG0(frame), &info))
+        return SYSCALL_ERROR(DOS64_E_NO_MORE_FILES);
+
+    return user_write((void *)SYSCALL_ARG1(frame), &info, sizeof(info));
+}
+
 void debug_process_ended(struct process *p)
 {
     // A debugger that ends takes its program with it.
@@ -394,4 +407,5 @@ void debug_syscalls_init(void)
     syscall_register(DOS64_SYS_DEBUG_END, sys_debug_end);
     syscall_register(DOS64_SYS_DEBUG_PORT, sys_debug_port);
     syscall_register(DOS64_SYS_DEBUG_WATCH, sys_debug_watch);
+    syscall_register(DOS64_SYS_DEBUG_MODULE, sys_debug_module);
 }

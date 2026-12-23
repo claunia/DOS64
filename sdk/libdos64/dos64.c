@@ -418,6 +418,9 @@ int64_t dos64_debug_port(uint16_t port, unsigned bytes, uint32_t value, int writ
 int64_t dos64_debug_watch(unsigned index, uint64_t address, unsigned bytes, unsigned kind)
 { return dos64_syscall(DOS64_SYS_DEBUG_WATCH, index, address, bytes, kind, 0, 0); }
 
+int64_t dos64_debug_module(uint64_t index, dos64_module_info *info)
+{ return dos64_syscall(DOS64_SYS_DEBUG_MODULE, index, (uint64_t)info, 0, 0, 0, 0); }
+
 int64_t dos64_get_memory_info(dos64_memory_info *info)
 { return dos64_syscall(DOS64_SYS_MEMORY_INFO, (uint64_t)(info), 0, 0, 0, 0, 0); }
 

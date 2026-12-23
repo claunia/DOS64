@@ -244,7 +244,7 @@ static int64_t setup_tls(process *p, module *m)
 }
 
 /** Lays out an image for @p p and binds it; the module joins the process's list as soon as it is laid out. */
-static int64_t load_image(process *p, const char *name, const uint8_t *file, size_t size, bool dll, int depth,
+static int64_t load_image(process *p, const char *path, const uint8_t *file, size_t size, bool dll, int depth,
                           module **out)
 {
     pe_image image;
@@ -260,7 +260,11 @@ static int64_t load_image(process *p, const char *name, const uint8_t *file, siz
     m->pages = (image.image_size + PAGE_SIZE - 1) / PAGE_SIZE;
     m->base  = umem_alloc(m->pages, p->id, UMEM_WRITE | UMEM_SYSTEM);
     m->dll   = dll;
+
+    const char *name = file_name(path);
+
     base_memcpy(m->name, name, base_strlen(name) < sizeof(m->name) ? base_strlen(name) : sizeof(m->name) - 1);
+    base_memcpy(m->path, path, base_strlen(path) < sizeof(m->path) ? base_strlen(path) : sizeof(m->path) - 1);
 
     if(!m->base)
     {
@@ -404,7 +408,7 @@ static int64_t load_dll(process *p, const char *name, int depth, module **out)
             result = SYSCALL_ERROR(DOS64_E_BAD_FORMAT);
         }
         else
-            result = load_image(p, file_name(path), (const uint8_t *)file, size, true, depth, out);
+            result = load_image(p, path, (const uint8_t *)file, size, true, depth, out);
 
         umem_free(file);
     }
@@ -417,7 +421,7 @@ static int64_t load_dll(process *p, const char *name, int depth, module **out)
 int64_t modules_load_program(process *p, const uint8_t *file, size_t size, uint64_t *entry, uint64_t *stack_bytes)
 {
     module *m;
-    int64_t result = load_image(p, file_name(p->pib->program), file, size, false, 0, &m);
+    int64_t result = load_image(p, p->pib->program, file, size, false, 0, &m);
 
     if(result < 0) return result;
 
@@ -594,4 +598,32 @@ void modules_init(void)
     syscall_register(DOS64_SYS_FIND_MODULE, sys_find_module);
     syscall_register(DOS64_SYS_TLS_CREATE, sys_tls_create);
     syscall_register(DOS64_SYS_TLS_FREE, sys_tls_free);
+}
+
+bool modules_describe(process *p, uint64_t index, dos64_module_info *info)
+{
+    base_memset(info, 0, sizeof(*info));
+
+    uint64_t dlls = 0;
+
+    for(const module *m = p->modules; m; m = m->next)
+        if(m->dll) dlls++;
+
+    // The list holds the most recent first.
+    const module *found       = NULL;
+    uint64_t      from_newest = index ? dlls - index : 0;
+
+    for(const module *m = p->modules; m && !found; m = m->next)
+        if(index == 0 ? !m->dll : m->dll && index <= dlls && from_newest-- == 0) found = m;
+
+    if(!found) return false;
+
+    info->kind    = found->dll ? DOS64_MODULE_DLL : DOS64_MODULE_PROGRAM;
+    info->id      = p->id;
+    info->address = found->base;
+    info->bytes   = found->pages * PAGE_SIZE;
+    base_memcpy(info->name, found->name, sizeof(found->name));
+    base_memcpy(info->path, found->path, sizeof(found->path));
+
+    return true;
 }

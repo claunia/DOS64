@@ -137,6 +137,12 @@ extern "C"
  */
 #define DOS64_SYS_DEBUG_WATCH 0x0046
 
+/**
+ * (index, dos64_module_info *): the debugged program's modules: the program first, then the DLLs it was linked with,
+ * which the loader loaded with it, with their names, full paths, bases and sizes. DOS64_E_NO_MORE_FILES past the last.
+ */
+#define DOS64_SYS_DEBUG_MODULE 0x0047
+
 #define DOS64_DEBUG_STEP 0x01  ///< Runs one instruction.
 
 /// What stopped the program.
