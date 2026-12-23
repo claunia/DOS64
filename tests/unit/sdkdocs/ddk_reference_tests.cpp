@@ -22,7 +22,8 @@
  *
  * The header's functions are its declarations of a name beginning with dos64k_ followed by a parenthesis; an entry is
  * a section with the role "function" in docs/ddk, its title the names it describes, separated by commas. Every function
- * has an entry or a line in docs/ddk/pending.txt, not both, and every entry and line names one of the header's.
+ * has an entry or a line in docs/ddk/pending.txt, not both, and every entry and line names one of the header's. Every
+ * structure the header names with a typedef is named in the reference, written as `dos64_...`.
  */
 
 #include <gtest/gtest.h>
@@ -155,4 +156,27 @@ TEST(DdkReference, EveryFunctionHasAnEntryOrIsPending)
         EXPECT_TRUE(functions.count(name)) << "the entry " << name << " is not a function of <dos64/driver.h>";
         EXPECT_EQ(entries.count(name), 1u) << name << " has more than one entry";
     }
+}
+
+TEST(DdkReference, EveryStructureIsNamed)
+{
+    static const std::regex structure(R"(^\s*(?:\}|typedef\s+(?:struct|union)\s+\w+)\s*(dos64_\w+)\s*;)");
+    std::string             docs;
+    std::istringstream      lines(read(DOS64_DRIVER_HEADER));
+    std::smatch             match;
+    size_t                  count = 0;
+
+    for(const auto &file : std::filesystem::directory_iterator(DOS64_DDK_DOCS))
+        if(file.path().extension() == ".adoc") docs += read(file.path());
+
+    for(std::string line; std::getline(lines, line);)
+    {
+        if(!std::regex_search(line, match, structure)) continue;
+
+        count++;
+        EXPECT_NE(docs.find("`" + match[1].str() + "`"), std::string::npos)
+            << match[1] << " of <dos64/driver.h> is not named in docs/ddk";
+    }
+
+    EXPECT_GT(count, 30u);
 }
