@@ -45,6 +45,7 @@
 #include "l2cap.h"
 #include "mm/kheap.h"
 #include "reconnect.h"
+#include "sco.h"
 #include "security.h"
 
 #define LINKS     16
@@ -222,6 +223,13 @@ static void command_failed(controller *c, const bt_queued_command *q, int status
     link *l = by_id(q->link);
 
     klog("bluetooth", "%s: command %04x failed: %d", c->name, q->opcode, status);
+
+    // A synchronous link's (D383).
+    if(q->link & BT_SCO_ID)
+    {
+        bt_sco_command_failed(c, q->opcode, q->link, status);
+        return;
+    }
 
     if(!l) return;
 
@@ -529,6 +537,7 @@ static void drop(link *l, uint8_t reason)
         l2cap_link_down(l->l2cap);
     }
 
+    bt_sco_link_down(l->id);
     bt_security_link_down(l->id, reason);
     bt_hid_link_down(l->id);
 
@@ -686,6 +695,9 @@ static void connection_request(controller *c, const uint8_t *event, size_t lengt
 
     if(!hci_connection_request(event, length, address, &device_class, &link_type)) return;
 
+    // A synchronous link the device sets up on its connection (D383).
+    if(bt_sco_request(c, address, link_type)) return;
+
     int   index  = bt_controller_index(c);
     bool  accept = link_type == HCI_LINK_ACL && incoming_ops && incoming_ops->accept &&
                    !by_address((int)(c - bt_controllers), address, false) &&
@@ -756,8 +768,13 @@ static void handle(controller *c, const bt_rx_slot *r)
                 if(l)
                     drop(l, reason);
                 else
-                    bt_iso_disconnected(c, p, r->length, handle);
+                    // Not an ACL link: one of LE's CISes, or a SCO link.
+                    if(!bt_iso_disconnected(c, p, r->length, handle)) bt_sco_disconnected(c, handle, reason);
             }
+            break;
+        case HCI_EV_SYNC_CONNECTION_COMPLETE:
+        case HCI_EV_SYNC_CONNECTION_CHANGED:
+            bt_sco_event(c, p, r->length);
             break;
         case HCI_EV_CONNECTION_REQUEST:
             connection_request(c, p, r->length);
@@ -875,13 +892,19 @@ bool bt_connections_receive(controller *c, uint8_t type, const uint8_t *p, size_
         }
 
         bool mine = p[0] == HCI_EV_CONNECTION_COMPLETE || p[0] == HCI_EV_DISCONNECTION_COMPLETE ||
-                    p[0] == HCI_EV_CONNECTION_REQUEST || p[0] == HCI_EV_ROLE_CHANGE ||
+                    p[0] == HCI_EV_CONNECTION_REQUEST || p[0] == HCI_EV_ROLE_CHANGE || bt_sco_wants(p, length) ||
                     (p[0] == HCI_EV_LE_META &&
                      (p[2] == HCI_LE_EV_CONNECTION_COMPLETE || p[2] == HCI_LE_EV_ENHANCED_CONNECTION_COMPLETE ||
                       p[2] == HCI_LE_EV_CONNECTION_UPDATE || p[2] == HCI_LE_EV_PARAMETER_REQUEST)) ||
                     bt_iso_wants(p, length) || bt_security_wants(p, length);
 
         if(!mine) return false;
+    }
+    else if(type == HCI_SCO_PACKET)
+    {
+        // A synchronous link's data goes to its owner from here, at the stream's pace (D383).
+        bt_sco_receive(c, p, length);
+        return true;
     }
     else if(type != HCI_ACL_PACKET)
         return false;
@@ -928,8 +951,14 @@ void bt_connections_start(controller *c)
 
     base_memset(r, 0, sizeof(r));
 
+    c->sco_mtu     = 0;
+    c->sco_packets = 0;
+
     if(bt_command_ok(c, "reading the buffers", HCI_READ_BUFFER_SIZE, NULL, 0, r, 7))
+    {
         hci_buffer_size(r, 7, &c->acl_mtu, &c->acl_packets);
+        hci_sco_buffer_size(r, 7, &c->sco_mtu, &c->sco_packets);
+    }
 
     base_memset(r, 0, sizeof(r));
 
@@ -950,8 +979,9 @@ void bt_connections_start(controller *c)
         bt_command_ok(c, "setting the page timeout", HCI_WRITE_PAGE_TIMEOUT, timeout, 2, NULL, 0);
     }
 
-    klog("bluetooth", "%s: ACL buffers: %u of %u bytes; LE's: %u of %u bytes%s", c->name, c->acl_packets, c->acl_mtu,
-         c->le_packets, c->le_mtu, c->le && !c->le_packets ? " (BR/EDR's shared)" : "");
+    klog("bluetooth", "%s: ACL buffers: %u of %u bytes; LE's: %u of %u bytes%s; SCO's: %u of %u bytes", c->name,
+         c->acl_packets, c->acl_mtu, c->le_packets, c->le_mtu, c->le && !c->le_packets ? " (BR/EDR's shared)" : "",
+         c->sco_packets, c->sco_mtu);
 
     bt_iso_start(c);
 }
@@ -959,6 +989,8 @@ void bt_connections_start(controller *c)
 void bt_connections_reset(controller *c)
 {
     int slot = (int)(c - bt_controllers);
+
+    bt_sco_reset(c);
 
     for(int i = 0; i < LINKS; i++)
         if(links[i].state != LINK_FREE && links[i].slot == slot) drop(&links[i], HCI_ERROR_LOCAL_HOST);

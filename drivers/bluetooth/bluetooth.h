@@ -67,10 +67,24 @@ typedef struct
      * ACL data again after (D377). NULL when the transport cannot.
      */
     void (*bulk_events)(void *context, bool events);
+
+    /**
+     * Carries SCO data for @p links synchronous links, their air coding transparent or CVSD from 16-bit samples, or
+     * none (D383): USB's isochronous interface in the alternate setting for them, its streams started, or stopped in
+     * alternate setting 0. The bytes each packet of the stream carries, which bt_sco_transmit() fills going out; 0 for
+     * none; -1 when it cannot. From deferred work. NULL when the transport has no synchronous data.
+     */
+    int (*sco)(void *context, int links, bool transparent);
 } bt_transport;
 
 /// bt_transport.send()'s type for a command on the bulk OUT endpoint, as a vendor's setup sends some (D377).
 #define BT_TRANSPORT_BULK_COMMAND 0x81
+
+/**
+ * Fills @p out with the next @p room bytes of SCO packets for the controller in slot @p slot, as its transport's
+ * isochronous stream takes them: their count, 0 when no synchronous link is up (D383). From the transport's interrupt.
+ */
+size_t bt_sco_transmit(int slot, uint8_t *out, size_t room);
 
 /** Adds a controller, which the layer then starts from deferred work: its slot, or -1 when there is no room. */
 int bt_controller_add(const bt_transport *transport);
@@ -246,6 +260,49 @@ int bt_sdp_add(const uint8_t *record, size_t length, uint32_t *handle);
 
 /** Takes a record added back: 0, or -DOS64_E_INVALID_HANDLE. */
 int bt_sdp_remove(uint32_t handle);
+
+// ----- SCO and eSCO links (D383)
+
+/** What a synchronous link tells its owner. */
+typedef struct
+{
+    /** The link is up, @p status 0, or could not be made: an HCI error code, or -1. From deferred work. */
+    void (*connected)(void *context, uint32_t sco, int status);
+
+    /** The link went, for @p reason, an HCI error code. From deferred work. */
+    void (*disconnected)(void *context, uint32_t sco, uint8_t reason);
+
+    /**
+     * The next @p length bytes to send: 16-bit samples at 8 kHz, mono, least significant byte first, for a CVSD link;
+     * the transparent stream's bytes for a transparent one. From the transport's interrupt, with interrupts off: it
+     * must be quick and never wait. Bytes it leaves as they are go as zeros.
+     */
+    void (*fill)(void *context, uint32_t sco, uint8_t *data, size_t length);
+
+    /** Bytes received, as fill() gives them; zeros where the controller received none. From the interrupt too. */
+    void (*received)(void *context, uint32_t sco, const uint8_t *data, size_t length);
+} bt_sco_ops;
+
+/**
+ * Sets a synchronous link up on a BR/EDR connection, its air coding CVSD from the host's 16-bit samples, or transparent
+ * (mSBC's bytes) with @p transparent: eSCO with the Hands-Free profile's settings tried first, best first (S3, S2, S1
+ * for CVSD, T2, T1 for transparent), then SCO's (D1, D0) for CVSD. One link a controller at a time. 0 with the link's
+ * number in @p sco, then @p ops->connected; or -DOS64_E_*: DOS64_E_NOT_CONNECTED, DOS64_E_ALREADY_ASSIGNED when the
+ * controller has a synchronous link, DOS64_E_NOT_SUPPORTED when its transport carries none.
+ */
+int bt_sco_open(uint32_t link, bool transparent, const bt_sco_ops *ops, void *context, uint32_t *sco);
+
+/**
+ * Takes the synchronous link the device of a connection sets up itself, with @p ops (NULL stops taking it): its
+ * coding as with bt_sco_open(). @p ops->connected tells of it with its number. 0, or -DOS64_E_*.
+ */
+int bt_sco_accept(uint32_t link, bool transparent, const bt_sco_ops *ops, void *context);
+
+/** Ends a synchronous link, or gives up setting it up: its disconnected tells when it is gone. 0, or -DOS64_E_*. */
+int bt_sco_close(uint32_t sco);
+
+/** A synchronous link up: its connection, whether it is eSCO, its air mode (HCI_AIR_*). False when there is none. */
+bool bt_sco_info(uint32_t sco, uint32_t *link, bool *esco, uint8_t *air_mode);
 
 /** Registers the Bluetooth system calls. */
 void bluetooth_syscalls_init(void);

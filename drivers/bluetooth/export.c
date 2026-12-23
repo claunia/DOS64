@@ -27,8 +27,9 @@
  * client hears of every connection made and gone, whoever made it, from a timer that compares the connections with
  * those it saw last, and of the channels it opened or that devices opened to the PSMs it listens on. A send that
  * finds the controller's queue full is refused as busy, and the client is told when there is room again. Addresses
- * are written as programs see them, their most significant byte first. RFCOMM's DLCs and DOS64's SDP records (D383)
- * are rfcommlink.c's and sdpserver.c's, each client's callbacks given its own context.
+ * are written as programs see them, their most significant byte first. RFCOMM's DLCs, DOS64's SDP records and the
+ * synchronous links (D383) are rfcommlink.c's, sdpserver.c's and sco.c's, each client's callbacks given its own
+ * context.
  *
  * For LE Audio (D386), a client sends the commands of LE's isochronous channels through iso.c, which hands it its
  * CISes' events and ISO data, and uses ATT on the LE connections it holds once the HID host is done with it there.
@@ -833,3 +834,56 @@ DOS64_KERNEL_API int dos64k_bluetooth_sdp_add(const void *record, size_t length,
 { return bt_sdp_add(record, length, handle); }
 
 DOS64_KERNEL_API int dos64k_bluetooth_sdp_remove(uint32_t handle) { return bt_sdp_remove(handle); }
+
+// ----- Synchronous links (D383)
+
+static void sco_connected(void *context, uint32_t sco, int status)
+{
+    dos64_bluetooth_sco_client *client = context;
+
+    if(client->connected) client->connected(client->context, sco, status);
+}
+
+static void sco_disconnected(void *context, uint32_t sco, uint8_t reason)
+{
+    dos64_bluetooth_sco_client *client = context;
+
+    if(client->disconnected) client->disconnected(client->context, sco, reason);
+}
+
+static void sco_fill(void *context, uint32_t sco, uint8_t *data, size_t length)
+{
+    dos64_bluetooth_sco_client *client = context;
+
+    if(client->fill) client->fill(client->context, sco, data, length);
+}
+
+static void sco_received(void *context, uint32_t sco, const uint8_t *data, size_t length)
+{
+    dos64_bluetooth_sco_client *client = context;
+
+    if(client->received) client->received(client->context, sco, data, length);
+}
+
+static const bt_sco_ops sco_ops = {
+    .connected = sco_connected, .disconnected = sco_disconnected, .fill = sco_fill, .received = sco_received};
+
+DOS64_KERNEL_API int dos64k_bluetooth_sco_open(dos64_bluetooth_sco_client *client, uint32_t link, uint32_t flags,
+                                               uint32_t *sco)
+{
+    if(!client || client->size < sizeof(dos64_bluetooth_sco_client)) return -DOS64_E_INVALID_PARAMETER;
+
+    return bt_sco_open(link, flags & DOS64_BLUETOOTH_SCO_TRANSPARENT, &sco_ops, client, sco);
+}
+
+DOS64_KERNEL_API int dos64k_bluetooth_sco_accept(dos64_bluetooth_sco_client *client, uint32_t link, uint32_t flags)
+{
+    if(client && client->size < sizeof(dos64_bluetooth_sco_client)) return -DOS64_E_INVALID_PARAMETER;
+
+    return bt_sco_accept(link, flags & DOS64_BLUETOOTH_SCO_TRANSPARENT, client ? &sco_ops : NULL, client);
+}
+
+DOS64_KERNEL_API int dos64k_bluetooth_sco_close(uint32_t sco) { return bt_sco_close(sco); }
+
+DOS64_KERNEL_API bool dos64k_bluetooth_sco_info(uint32_t sco, uint32_t *link, bool *esco, uint8_t *air_mode)
+{ return bt_sco_info(sco, link, esco, air_mode); }

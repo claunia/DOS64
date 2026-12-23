@@ -1427,6 +1427,66 @@ extern "C"
     /** Takes back a record added: 0, or a negated DOS64_E_INVALID_HANDLE. */
     DOS64_KERNEL_API int dos64k_bluetooth_sdp_remove(uint32_t handle);
 
+    /// SCO and eSCO links (D383): a driver sets up a synchronous link for a headset's voice on a BR/EDR connection it
+    /// holds, or takes the one the device sets up, and its samples go both ways at the link's pace: the kernel asks
+    /// for each packet's bytes as the controller's isochronous stream sends it, and hands each packet received, both
+    /// from the stream's interrupt. One link a controller at a time.
+
+    /** What a driver that uses a synchronous link is told. The kernel keeps the pointer: it must stay valid. */
+    typedef struct
+    {
+        uint32_t size;     ///< sizeof(dos64_bluetooth_sco_client), which may grow.
+        void    *context;  ///< Given back to each callback.
+
+        /** The link is up, @p status 0, or could not be made: an HCI error code, or -1. From deferred work. */
+        void (*connected)(void *context, uint32_t sco, int status);
+
+        /** The link went, for @p reason, an HCI error code. From deferred work. */
+        void (*disconnected)(void *context, uint32_t sco, uint8_t reason);
+
+        /**
+         * The next @p length bytes to send: 16-bit samples at 8 kHz, mono, least significant byte first, on a CVSD
+         * link; the bytes of the transparent stream (mSBC's frames) on a transparent one. From the stream's interrupt,
+         * with interrupts off: quick, and never waiting. What it leaves goes as zeros.
+         */
+        void (*fill)(void *context, uint32_t sco, uint8_t *data, size_t length);
+
+        /** Bytes received, as fill() gives them, zeros where nothing was received. From the stream's interrupt. */
+        void (*received)(void *context, uint32_t sco, const uint8_t *data, size_t length);
+    } dos64_bluetooth_sco_client;
+
+    /// dos64k_bluetooth_sco_open()'s and dos64k_bluetooth_sco_accept()'s flags.
+#define DOS64_BLUETOOTH_SCO_CVSD        0x00  ///< CVSD in the air, from the host's 16-bit samples.
+#define DOS64_BLUETOOTH_SCO_TRANSPARENT 0x01  ///< The host's bytes as they are, as HFP's mSBC needs.
+
+    /// Air modes, as dos64k_bluetooth_sco_info() tells them.
+#define DOS64_BLUETOOTH_AIR_CVSD        0x02
+#define DOS64_BLUETOOTH_AIR_TRANSPARENT 0x03
+
+    /**
+     * Sets a synchronous link up on the connection @p link: eSCO with the Hands-Free profile's settings tried best
+     * first, then SCO's for CVSD. 0 with the link's number in @p sco, then the client's connected; or a negated
+     * DOS64_E_* code: DOS64_E_NOT_CONNECTED, DOS64_E_ALREADY_ASSIGNED when the controller has a synchronous link,
+     * DOS64_E_NOT_SUPPORTED when the controller cannot carry one.
+     */
+    DOS64_KERNEL_API int dos64k_bluetooth_sco_open(dos64_bluetooth_sco_client *client, uint32_t link, uint32_t flags,
+                                                   uint32_t *sco);
+
+    /**
+     * Takes the synchronous link the device of connection @p link sets up itself, for @p client (NULL stops taking it),
+     * its coding as @p flags say: the client's connected tells of it. 0, or a negated DOS64_E_* code.
+     */
+    DOS64_KERNEL_API int dos64k_bluetooth_sco_accept(dos64_bluetooth_sco_client *client, uint32_t link, uint32_t flags);
+
+    /** Ends a synchronous link: the client's disconnected tells when it is gone. 0, or a negated DOS64_E_* code. */
+    DOS64_KERNEL_API int dos64k_bluetooth_sco_close(uint32_t sco);
+
+    /**
+     * A synchronous link up: its connection, whether it is eSCO, its air mode (DOS64_BLUETOOTH_AIR_*). False when there
+     * is none.
+     */
+    DOS64_KERNEL_API bool dos64k_bluetooth_sco_info(uint32_t sco, uint32_t *link, bool *esco, uint8_t *air_mode);
+
     /**
      * The driver's entry point: 0 to stay loaded, or a negated DOS64_E_* code to be unloaded, which the kernel logs
      * and the program that loaded the driver sees as DOS64_E_DLL_INIT_FAILED. Before failing, the driver takes back

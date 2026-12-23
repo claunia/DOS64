@@ -130,8 +130,10 @@ typedef struct controller
     uint8_t           commands[64];          ///< Read Local Supported Commands', all 0 when it failed.
     uint16_t          acl_mtu, acl_packets;  ///< The controller's ACL buffers: 0 packets, no connections.
     uint16_t          le_mtu, le_packets;    ///< LE's own, 0 when it shares BR/EDR's.
-    volatile uint16_t acl_free, le_free;     ///< Buffers not holding a packet sent.
-    uint32_t          connecting;            ///< The connection being made, which is one at a time.
+    uint8_t           sco_mtu;               ///< The longest SCO packet's data, as Read Buffer Size tells (D383).
+    uint16_t          sco_packets;
+    volatile uint16_t acl_free, le_free;  ///< Buffers not holding a packet sent.
+    uint32_t          connecting;         ///< The connection being made, which is one at a time.
     volatile bool     rx_queued, tx_queued, queued_queued;
     bool              tx_running;
     volatile uint32_t rx_head, rx_tail;

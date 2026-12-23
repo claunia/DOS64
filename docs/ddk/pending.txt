@@ -27,3 +27,7 @@ dos64k_bluetooth_rfcomm_modem
 dos64k_bluetooth_rfcomm_close
 dos64k_bluetooth_sdp_add
 dos64k_bluetooth_sdp_remove
+dos64k_bluetooth_sco_open
+dos64k_bluetooth_sco_accept
+dos64k_bluetooth_sco_close
+dos64k_bluetooth_sco_info
