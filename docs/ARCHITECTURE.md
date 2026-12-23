@@ -9076,6 +9076,50 @@ on every try. Even a block that could be given would leave DOS64, the VDM's own 
 nothing. The reserve keeps them a share that grows with the machine; a client that knows better can still ask for
 more with AX=0501h, which is only refused when DOS64 cannot give it.
 
+### D370: Bluetooth's connections and L2CAP: queues that never wait, and the profiles' interface
+
+2026-12-23. The rest of M28's HCI and L2CAP task, after D359: connections made and taken, and L2CAP's channels over
+them, for BR/EDR and LE, written from the Core Specification 5.4 (volume 4, part E; volume 3, part A), FreeBSD's
+`ng_l2cap` read for how its state machine is kept.
+
+- **Nothing waits but the controller's command**: L2CAP and the profiles answer what comes from deferred work, and a
+  callback that waited for a command could sit beneath the very work holding the controller. So what must not wait
+  queues: PDUs go into a queue of 16 a controller that deferred work cuts into ACL packets, and the commands of
+  connections (Create Connection, Disconnect, answering a device, LE's parameter updates) into a queue of 8 that
+  deferred work sends once the controller is not busy (`bt_release()` sends it). A controller started again by a
+  Hardware Error while busy is started when it is free, instead of waiting for it.
+- **The interrupt** hands ACL packets and the connections' events to deferred work through a ring of 8, in the order
+  they came, so a Connection Complete is handled before the connection's first data and a Disconnection Complete
+  after its last. It counts Number of Completed Packets itself: the controller's buffers, from Read Buffer Size and LE
+  Read Buffer Size (BR/EDR's shared when LE has none of its own), are the only flow control of BR/EDR's basic mode,
+  each connection keeping the count of packets the controller holds, given back when it goes.
+- **ACL**: a PDU goes in packets of the controller's ACL length, its first one flushable on BR/EDR and not on LE; a
+  PDU coming is put together by the packet boundary flags and L2CAP's length, up to 1028 bytes, and one cut short or
+  too long is dropped.
+- **Connections**: one being made at a time a controller; BR/EDR's with the page scan mode and clock offset an
+  inquiry gave, ended by the page timeout (5.12 s, set as the controller starts); LE's from DOS64's public address at
+  30 to 50 ms, cancelled after 20 s. LE Extended Create Connection only on a controller without the legacy command: the
+  scans are legacy, and the specification refuses the two families mixed until a reset, so extended connections come
+  with extended scanning. A device that calls is answered only when a profile listens (`bt_link_listen()`), DOS64
+  staying the peripheral; until pairing, none does. LE's connection parameters asked by the peripheral, through the
+  link layer or L2CAP's signalling, are taken when within the specification's limits.
+- **L2CAP** (`l2cap.c`, pure, unit tested) on BR/EDR: the information requests (extended features, then fixed
+  channels) before the first channel, given up after 5 s; channels in the basic mode only, configured with their MTU
+  (1024 taken, a peer's below 48 refused), other modes answered with the basic one; echo. On LE: credit-based
+  channels, with 8 credits given, given back by half, an MPS of 247, and a peer sending past its credits or an SDU past
+  the MTU disconnected; ATT's and SMP's fixed channels handed to whoever takes them. Requests time out after 20 s,
+  60 s once pending.
+- **The profiles' interface** is in `bluetooth.h`: connections and channels known by a link number never used again
+  and the CID on DOS64's side, callbacks from deferred work. It is the kernel's only: programs will connect through
+  D358's calls 0668h and 0669h, with pairing.
+- **Trying it** before a profile uses it: a test build's self test (`DOS64_BLUETOOTH_SELFTEST`) connects to a device
+  named in the build and logs every step, kept out of any other build.
+
+Tested with the CSR8510 dongle passed through to QEMU: its 10 ACL buffers of 310 bytes, LE sharing them, its supported
+commands and the page timeout read and set; a Create Connection to an address no device has paged until the page
+timeout, and an LE Create Connection to another was cancelled after 20 s, scanning working after both. No device was
+connected to: a connection, the channels and their data are tested on the host only so far.
+
 ### D371: Pairing's foundations: SMP's cryptography and commands, the method table, and BLUETOOTH.INI
 
 2026-12-23. What pairing (D358) is built on, pure and tested on the host, before the state machines that need L2CAP:

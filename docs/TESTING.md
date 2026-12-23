@@ -662,6 +662,26 @@ show the addresses of real devices around: none goes in the repository.
 - **Not tried yet:** inquiry results and remote names, as no device around was discoverable: a DualSense in pairing
   mode, or a phone with its Bluetooth settings open, will show them.
 
+**2026-12-23: connections and L2CAP, through a test build's self test.**
+
+No program connects yet (the system calls come with pairing), so a test build does: configured with
+`-DDOS64_BLUETOOTH_SELFTEST=BR:AA:BB:CC:DD:EE:FF` (a BR/EDR device), `LE:...` (an LE public address) or `LER:...` (an
+LE random one), the address written most significant byte first as `BLUETOOTH SCAN` shows it, the kernel connects to
+that device three seconds after the first controller is on, and logs each step on COM1 as `[bluetooth] self test: ...`.
+An empty value builds the kernel without it again. Only a device the tester owns and names is connected to.
+
+- **BR/EDR** (a DualSense or a phone, neither needing pairing for this): `link 1: connected to ... (BR/EDR, ...)`, the
+  L2CAP features the device gave, `echo answered`, `SDP's channel open`, `SDP's ServiceSearchAttributeResponse, n
+  bytes: 07 00 01 ...`, the channel closed (0) and `link 1 disconnected, reason 16`. A phone in its Bluetooth settings
+  and a DualSense in pairing mode (PS and Create held) answer pages; a DualSense not in pairing mode does not.
+- **LE**: `link 1: connected to ... (LE, handle ..., central, interval ..., latency ..., timeout ...)`, `ATT's
+  Exchange MTU Response: the device takes n bytes`, any parameters the device asks for, then `disconnected, reason
+  16` five seconds later.
+- **A failure** says why: error 04 is the page timeout (the device did not answer), 02 an LE connection cancelled
+  after 20 s.
+- **2026-12-23, CSR8510:** with addresses no device has, `BR:00:00:00:00:00:01` ended in the page timeout and
+  `LER:C0:00:00:00:00:01` was cancelled after 20 s, scanning working after both. No real device connected yet.
+
 ## 4. Before every commit
 
 - The code is formatted with `.clang-format` (`tools/check-format.sh`).

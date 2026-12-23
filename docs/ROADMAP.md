@@ -1882,7 +1882,8 @@ controller through to the VM, and the exit criteria are on real hardware.
 - [ ] The USB transport: controllers of Bluetooth's USB class (E0h/01h/01h), HCI commands on the control endpoint,
       events on the interrupt endpoint, ACL data on the bulk endpoints; a controller plugged in or out at any time
       (D359: written, with commands, events and hot-plugging proven on a CSR8510 dongle; the bulk endpoints are
-      listened to and sent on, but carry no ACL data until connections come with the HCI and L2CAP task)
+      listened to and sent on, and D370 puts ACL data on them, not yet carried on hardware: no device has been
+      connected to)
 - [ ] Firmware: Intel's controllers (such as `8087:0032`, AX210's) load linux-firmware's `ibt-*` files before they
       answer, and Realtek's theirs; the files are bundled with their licenses, as M25's Wi-Fi drivers bundle
       iwlwifi's
@@ -1890,8 +1891,11 @@ controller through to the VM, and the exit criteria are on real hardware.
       and taken, L2CAP channels over them, for BR/EDR and LE
       (D359: the reset, the address and features read, inquiry and LE scanning, with names from extended inquiry
       responses, advertising data and remote name requests, and kinds from classes of device and appearances, are
-      done; LE scanning proven on a CSR8510 dongle, inquiry run but with no device discoverable around; connections
-      and L2CAP are left)
+      done; LE scanning proven on a CSR8510 dongle, inquiry run but with no device discoverable around. D370:
+      connections and L2CAP's channels for BR/EDR and LE are written, the controller's buffers read and Create
+      Connection and LE Create Connection run on the dongle to addresses no device has, ending in the page timeout and
+      a cancel; a connection, the channels and their data are unit tested only. Left: a connection to a real device
+      with the self test of TESTING.md, a BR/EDR device's SDP and an LE device's ATT)
 - [ ] Pairing and bonding: Secure Simple Pairing (numeric comparison, passkey entry for keyboards, Just Works) on
       BR/EDR, LE Secure Connections and legacy pairing through SMP; the link keys, LTKs and IRKs kept
       (D371: SMP's cryptography, P-256 with the public key checked, SMP's commands, the method chosen, the key file
