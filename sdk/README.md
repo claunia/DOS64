@@ -67,10 +67,11 @@ HELLO.EXE` builds a program, and `bin/clang++` a C++ one.
   server's printer share, what it writes goes into a print job there (D266), which prints when the program closes
   the printer or ends; `dos64_net_printer()` prints the job now, keeps programs' output in one job, gives the setup
   string each job starts with, and turns tab expansion off, as INT 21h AX=5D07h to 5D09h and 5E02h to 5E05h did.
-- **CD audio:** `DOS64_SYS_CD_AUDIO` (D267) reads a CD drive's table of contents and plays, pauses, resumes and stops
-  a range of its sectors, with each channel's volume and where it plays, as MSCDEX's audio requests did. The audio
-  sectors are read and played on the sound card, at the CD volume MIXER sets; where the drive cannot read them, or no
-  sound card is loaded, the drive plays them itself, to its own output. Playing goes on after the program ends.
+- **CD audio:** `DOS64_SYS_CD_AUDIO` (D267), which `dos64_cd_get_toc()`, `dos64_cd_play()` and the other `dos64_cd_`
+  functions make, reads a CD drive's table of contents and plays, pauses, resumes and stops a range of its sectors,
+  with each channel's volume and where it plays, as MSCDEX's audio requests did. The audio sectors are read and played
+  on the sound card, at the CD volume MIXER sets; where the drive cannot read them, or no sound card is loaded, the
+  drive plays them itself, to its own output. Playing goes on after the program ends.
 - **A single floppy drive's letters:** a `DOS64_HOOK_FLOPPY` hook is called before the kernel asks for the other
   letter's diskette, with the new letter and the current one; returning 1 says the program asked for it on its own
   screen, as a full-screen program does, and the kernel's line is not shown (D268). `dos64_floppy_letter()` tells

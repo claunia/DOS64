@@ -303,7 +303,8 @@ The `dos64_cd_play` function plays `sectors` sectors of the disc in CD drive `dr
 as MSCDEX's play audio request did, stopping what the drive played before. It reads the table of contents again
 first, as the disc may have changed. DOS64 reads the audio sectors from the disc and plays them on the default sound
 device, mixed with the rest at the CD volume of the mixer; where the drive cannot read audio sectors, or no sound card
-is loaded, it has the drive play them itself, to its own output. The function returns once playing has started.
+is loaded, it has the drive play them itself, to its own output. The function returns once playing has started, and
+playing goes on after the program ends.
 
 `dos64_cd_stop` stops playing and forgets where it was. `dos64_cd_pause` pauses, keeping where it was, as MSCDEX's
 stop audio request did the first time; `dos64_cd_resume` plays on from there to the end of the sectors
