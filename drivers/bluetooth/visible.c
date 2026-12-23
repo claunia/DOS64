@@ -306,7 +306,9 @@ static int64_t sys_visible(syscall_frame *frame)
 
     if(seconds > DOS64_BLUETOOTH_VISIBLE_SECONDS_MAX) seconds = DOS64_BLUETOOTH_VISIBLE_SECONDS_MAX;
 
-    // 0 ends it at the timer's next tick, which puts the controller back.
+    if(!seconds && v->until) klog("bluetooth", "%s: no longer visible", c->name);
+
+    // 0 ends it now; the timer's next tick puts the controller back.
     v->until       = seconds ? now + seconds * 1000 : 0;
     v->interactive = (SYSCALL_ARG2(frame) & DOS64_BLUETOOTH_PAIR_INTERACTIVE) != 0;
     v->polled      = now;
