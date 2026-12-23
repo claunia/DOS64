@@ -3146,6 +3146,14 @@ stay in it. `MIXER /LOAD` sets what the file says without the screen, for AUTOEX
 card at 80. The settings of the VDM's emulated sound cards will be a fourth tab once the VDM plays through DOS64. Tested
 in QEMU with an HDA and an AC'97 card, and with unit tests of MIXER.INI's reading, writing and matching.
 
+2026-12-23. A card without a Name is taken by its place, so that a MIXER.INI written by hand works: `Output=2` alone in
+[System] had chosen nothing, since no card had a name to match and Output beyond the file's cards was dropped. Now a
+device that no named card matches takes the card of its own place, from 1 in the kernel's order, when that card has no
+Name or no section at all; Output, Input and the volumes of such a card go to that device, and a number beyond the
+devices chooses none. A named card is still found only by its name, wherever its device is, and chooses nothing when
+it is absent. F2 still writes every card's name, so saved files keep matching by name. Tested in QEMU with an HDA and
+an AC'97 card: `Output=2` alone moved the output to the AC'97, and `[Card 2]` with `Master=30,20` alone set its volume.
+
 ### D171: The VDM's sound plays on a stream of DOS64's default output, fed by a thread of its own
 
 2026-12-18. DOSBox Staging mixes its emulated devices (Sound Blaster, OPL, Gravis Ultrasound, PC speaker, Tandy, CMS and

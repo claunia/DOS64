@@ -46,6 +46,16 @@ AUTOEXEC.BAT sets the saved volumes and devices at every start. Cards are
 matched by their names, so the file still fits when cards are added or
 taken out.
 
+MIXER.INI can also be written by hand. In [System], Volume=left,right sets
+the system volume, and Output=n and Input=n choose card n to play and to
+record. Each [Card n] has the card's Name and its volumes, such as
+Master=80,80. A card without a Name, or without a [Card n] section, is the
+n-th device in the order MIXER lists them, counted from 1 where the
+Devices tab counts from 0, so these two lines alone make the second
+device, 1 on the Devices tab, play:
+  [System]
+  Output=2
+
 Exit codes:
   0  Done.
   1  A switch was wrong, or the screen could not be used.

@@ -349,6 +349,10 @@ static bool save(void)
 
     int output = default_device(DOS64_AUDIO_DEFAULT_OUTPUT), input = default_device(DOS64_AUDIO_DEFAULT_INPUT);
 
+    // A device matched to a card the file has no section for, by its place, keeps that card: new ones come after.
+    for(unsigned i = 0; i < m.count; i++)
+        if(card_of[i] >= (int)s.count) s.count = (unsigned)card_of[i] + 1;
+
     for(unsigned i = 0; i < m.count; i++)
     {
         int c = card_of[i];

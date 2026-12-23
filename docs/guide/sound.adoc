@@ -193,6 +193,17 @@ MIXER /LOAD
 CONFIGURE adds the same line for you, on its Sound volumes page, when you answer Yes. MIXER finds each card by its
 name, so the saved volumes still fit when you add a sound card or take one out.
 
+`MIXER.INI` is a text file, which you can also write yourself. In its `[System]` section, `Volume=` sets the system
+volume, and `Output=` and `Input=` give the number of the card that plays and of the one that records. Each card has a
+section such as `[Card 1]`, with its `Name=` and its volumes, such as `Master=80,80`. A card without a name, or without
+a section, is the device at that place in MIXER's list, counted from 1, while the Devices tab counts from 0. This file
+makes the second device play, the one the Devices tab numbers 1:
+
+----
+[System]
+Output=2
+----
+
 === Choosing the Sound Card That Plays
 
 When your computer has more than one sound card, such as one on the motherboard and one on a card, or a microphone

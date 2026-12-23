@@ -67,7 +67,8 @@ extern "C"
 
     /**
      * Matches the cards of @p settings to the @p count devices named @p names, in order: each device takes the first
-     * card not yet taken with its name. @p card_of_device gets each device's card, or -1.
+     * card not yet taken with its name. A device that has none takes the card at its own place when that card has no
+     * name, as in a MIXER.INI written by hand. @p card_of_device gets each device's card, or -1.
      */
     void mixer_settings_match(const mixer_settings *settings, const char *const *names, unsigned count,
                               int *card_of_device);

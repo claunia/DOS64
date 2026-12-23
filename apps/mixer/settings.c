@@ -31,7 +31,8 @@
  *
  * A volume is left,right, from 0 to 100, or one number for both. Output and Input name the [Card n] that plays and
  * records; without them, or with 0, the kernel's choice stays. Cards are known by name, as the kernel gives it, and
- * by order among cards of the same name.
+ * by order among cards of the same name. A card without a Name, or without a [Card n] at all, as in a file written by
+ * hand, is the n-th device, in the kernel's order.
  */
 
 #include <ctype.h>
@@ -152,10 +153,6 @@ void mixer_settings_parse(const char *text, size_t length, mixer_settings *setti
 {
     mixer_settings_init(settings);
     shell_ini_parse(text, length, directive, settings);
-
-    if(settings->output >= (int)settings->count) settings->output = -1;
-
-    if(settings->input >= (int)settings->count) settings->input = -1;
 }
 
 size_t mixer_settings_write(const mixer_settings *settings, char *out, size_t size)
@@ -184,7 +181,9 @@ size_t mixer_settings_write(const mixer_settings *settings, char *out, size_t si
     {
         const mixer_card *c = &settings->cards[i];
 
-        PUT("\r\n[Card %u]\r\nName=%s\r\n", i + 1, c->name);
+        PUT("\r\n[Card %u]\r\n", i + 1);
+
+        if(c->name[0]) PUT("Name=%s\r\n", c->name);
 
         for(int k = 0; k < MIXER_CONTROLS; k++)
             if(c->has[k]) PUT("%s=%u,%u\r\n", mixer_control_names[k], c->volume[k][0], c->volume[k][1]);
@@ -210,4 +209,8 @@ void mixer_settings_match(const mixer_settings *settings, const char *const *nam
                 card_of_device[d] = (int)c;
             }
     }
+
+    // A card without a name is the device at its place, unless that device has a card of its name.
+    for(unsigned d = 0; d < count && d < MIXER_CARDS; d++)
+        if(card_of_device[d] < 0 && !settings->cards[d].name[0]) card_of_device[d] = (int)d;
 }
