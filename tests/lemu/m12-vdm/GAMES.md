@@ -71,6 +71,8 @@ published results.
       (285, 437: y 490). The game prints "Thank you for playing Dune II." and the prompt `D:\DUNE2>` follows on the
       next line.
 4. `vm-power quit`.
+5. Once every game run has passed, delete the games' disk, which `make-software.sh` makes again from their directory:
+   `tests/lemu/vms/clean.sh m12-software.img`. After a failure, keep it to examine.
 
 ## Expected result
 

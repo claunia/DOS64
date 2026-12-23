@@ -61,3 +61,12 @@ a tab, and `\r\n` a carriage return and line feed.
 
 Every job holds what is described, the tabs expanded in text mode and kept in binary mode, each setup string first;
 PRINTTEST passes over SMB 3.1.1 and SMB1, and NETPRINT's calls give what is shown.
+
+## Cleaning up
+
+Once the scenario has passed, delete the disks it made in `build/uefi-debug/lemu`: the Sambas' folders, their logs
+aside. After a failure, keep them to examine.
+
+```sh
+tests/lemu/vms/clean.sh samba samba1
+```

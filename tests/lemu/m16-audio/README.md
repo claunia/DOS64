@@ -92,3 +92,12 @@ What the audio drivers play is kept by QEMU's wav backend, and measured on the h
 
 The tones' frequencies and levels in the recording are those asked for, whatever the stream's rate, bits and
 channels.
+
+## Cleaning up
+
+Once the scenario has passed, delete the disks it made in `build/uefi-debug/lemu`: the recordings, and the disk of step
+15 by the name it was given. After a failure, keep them to examine.
+
+```sh
+tests/lemu/vms/clean.sh audio.wav 'snd*.wav' <the disk>
+```

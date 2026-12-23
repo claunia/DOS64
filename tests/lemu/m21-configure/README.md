@@ -69,3 +69,12 @@ Disk security is checked apart, as it changes the disk's partition types: turnin
 takes the User Key; CONFIGURE refuses the User Key as the Master Key, and with the Master Key turns security off.
 
 Last run on 2026-12-20, in LEMU's QEMU: as written.
+
+## Cleaning up
+
+Once the scenario has passed, delete the disks it made in `build/uefi-debug/lemu`. After a failure, keep them to
+examine.
+
+```sh
+tests/lemu/vms/clean.sh disk.img fd.img
+```

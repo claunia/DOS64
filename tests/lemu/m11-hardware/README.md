@@ -252,3 +252,13 @@ QEMU monitor's `i/b` and `o/b` read and write the UART's registers, and `chardev
    C1.TXT` takes what the host sends until Ctrl-Z, and after `CTTY CON` the debug monitor answers `help` on COM1
    again. `TYPE COM2` shows what the host sends until Ctrl-Z.
 8. **Log.** The monitor's `panic` still writes the `[panic]` lines on COM1 after programs have written to AUX.
+
+## Cleaning up
+
+Once the sections run have passed, delete the disks they made in `build/uefi-debug/lemu`: the flash drives, the NVMe
+namespaces, the shell suite's disk and the floppies, the others by the names they were given. After a failure, keep them
+to examine.
+
+```sh
+tests/lemu/vms/clean.sh usb-stick.img uhci-stick.img 'nvme-ns*.img' shell.img fd.img a.img b.img dmf.img <the others>
+```

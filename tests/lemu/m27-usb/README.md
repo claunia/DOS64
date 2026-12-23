@@ -156,3 +156,13 @@ NO_MODE_SENSE, FIRST_READ and SYNC_WRITES besides its own, by names and letters,
    Bulk-Only disk compares the same with `FC /B`; CHKDSK finds no errors.
 
 Last run on 2026-12-22, in LEMU's QEMU with KVM: all three as written.
+
+## Cleaning up
+
+`uas.sh`, `joystick.sh` and `quirks.sh` delete their disks once every check has passed, and keep their `serial.log`.
+Once the scenarios run by hand have passed, delete the disks they made in `build/uefi-debug/lemu`: the UAS disks, the
+recording, and the others by the names they were given. After a failure, keep them to examine.
+
+```sh
+tests/lemu/vms/clean.sh 'uas*.img' audio.wav <the others>
+```

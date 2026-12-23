@@ -34,3 +34,12 @@ host, which the guest reaches as `10.0.2.2:1123`, giving the UTC second it is st
    `SMB.SYS` and the host's Samba, `NET USE` and `DIR` list a file Samba keeps at 07:08 UTC at 8:08.
 
 Last run on 2026-12-20, in LEMU's QEMU: as written.
+
+## Cleaning up
+
+Once the scenario has passed, delete the disks it made in `build/uefi-debug/lemu`. After a failure, keep them to
+examine.
+
+```sh
+tests/lemu/vms/clean.sh ntp.img
+```

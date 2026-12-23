@@ -845,3 +845,13 @@ Options > Settings dialog and Search > Find, and runs `SCANDISK C:`; `\TESTS\TUI
 3. **Code page 866.** With `COUNTRY=007`, everything as in 437, `√` included, which code page 866 has.
 4. **Code page 932.** Frames and lines in `+`, `-` and `|`, scroll bars of `:` with a `#` thumb, `*` for the check
    marks, ScanDisk's progress bar in `#` and its buttons without a shadow; no katakana anywhere.
+
+## Cleaning up
+
+Once the sections run have passed, delete the disks they made in `build/uefi-debug/lemu`: `blank.img`, `data.img`, and
+the others by the names they were given, such as the disk of `make-disk.sh` for XCOPY and the DATA volume of the short
+names. After a failure, keep them to examine.
+
+```sh
+tests/lemu/vms/clean.sh blank.img data.img <the others>
+```

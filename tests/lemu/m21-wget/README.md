@@ -50,3 +50,12 @@ Each run is given `-t 2 -T 20`, so that a site that does not answer does not hol
    not 10.0.2.2's, says `Resuming SSL session in data connection.`, and saves `FTP.TXT`, exit code 0.
 
 Last run on 2026-12-20, in QEMU: as written.
+
+## Cleaning up
+
+Once the scenario has passed, delete the disks it made in `build/uefi-debug/lemu`, and the FTP server's folder, its logs
+aside. After a failure, keep them to examine.
+
+```sh
+tests/lemu/vms/clean.sh <the disk> ftp
+```

@@ -77,3 +77,12 @@ without KVM: the VDM takes several seconds to start a program, so give each wait
 
 Every check passes. The images the steps leave changed (HELLO.OBJ, HELLO.EXE, Wolfenstein 3D's settings) are made
 afresh by the next build.
+
+## Cleaning up
+
+Once the scenario has passed, delete the disks it made in `build/uefi-debug/lemu`, the disk of step 6. After a failure,
+keep them to examine.
+
+```sh
+tests/lemu/vms/clean.sh disk.img
+```

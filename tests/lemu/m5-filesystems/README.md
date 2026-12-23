@@ -51,3 +51,12 @@ lists the long names next to their aliases (`LONGFI~1.TXT  Long File Name.txt`).
 ## Expected result
 
 Every variant boots and every check passes.
+
+## Cleaning up
+
+Once the scenario has passed, delete the disks it made in `build/uefi-debug/lemu`, the floppy's copy too. After a
+failure, keep them to examine.
+
+```sh
+tests/lemu/vms/clean.sh 'm5-*.img' m5.iso
+```

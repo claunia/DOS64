@@ -49,3 +49,12 @@ In the disk variant, `tests/lemu/vms/run-vm.sh disk`, with the test programs of 
    in LEMU's QEMU, which has no KVM, give smbclient `-t 200`, as they take longer than its 20 seconds.
 
 Last run on 2026-12-20, in LEMU's QEMU: as written.
+
+## Cleaning up
+
+Once the scenario has passed, delete the disks it made in `build/uefi-debug/lemu`: the copy of the image of step 3.
+After a failure, keep them to examine.
+
+```sh
+tests/lemu/vms/clean.sh <the copy>
+```

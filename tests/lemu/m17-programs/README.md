@@ -718,3 +718,13 @@ FF.BIN.
 ## Expected result
 
 Each program does what its scenario says, with the messages it gives.
+
+## Cleaning up
+
+Once the sections run have passed, delete the disks they made in `build/uefi-debug/lemu`: the second disks, the
+diskettes, and the disks of `make-disk.sh` by the names they were given. The disks DR DOS 6 was installed on,
+`drdos.img` and `secure.img`, stay: no script can make them again. After a failure, keep them to examine.
+
+```sh
+tests/lemu/vms/clean.sh join.img f1.img f2.img f3.img f720.img fa.img fl.img fd.img pw.img <the others>
+```

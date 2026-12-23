@@ -83,3 +83,12 @@ key a step, waiting for the screen to settle after each: a key typed while a pro
     AS INTEGER`, a label, a `FOR` loop with `INT(RND * 100)`, `GOTO` the label, `SQR`, and `PRINT "Done" +`, which has
     a syntax error and shows in red): picture `rbasic-ide-colours.png`. Options, Display...: picture
     `rbasic-ide-display.png`.
+
+## Cleaning up
+
+Once the scenario has passed, delete the disks it made in `build/uefi-debug/lemu`. After a failure, keep them to
+examine.
+
+```sh
+tests/lemu/vms/clean.sh scores.img
+```

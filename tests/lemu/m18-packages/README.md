@@ -73,3 +73,12 @@ if=none,id=r,format=raw,file=repo.img -device ide-hd,drive=r,bus=ahci.2"`; it is
 ## Expected result
 
 PKG does what the scenario says, with the messages it gives.
+
+## Cleaning up
+
+Once the scenario has passed, delete the disks it made in `build/uefi-debug/lemu`: the repository, the blank disk SETUP
+installed on, and the disk of step 2. After a failure, keep them to examine.
+
+```sh
+tests/lemu/vms/clean.sh repo.img install.img <the disk>
+```

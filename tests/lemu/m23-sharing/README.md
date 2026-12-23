@@ -51,3 +51,12 @@ and shows it, and locks bytes 0 to 4.
 
 Each kind of program meets the others' sharing modes and locks: native programs and SMB clients get sharing and lock
 violations, DOS programs DOS's errors 20h and 21h, and compatibility mode the critical error DOS gave.
+
+## Cleaning up
+
+Once the scenario has passed, delete the disks it made in `build/uefi-debug/lemu`. After a failure, keep them to
+examine.
+
+```sh
+tests/lemu/vms/clean.sh disk.img
+```

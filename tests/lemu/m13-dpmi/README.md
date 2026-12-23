@@ -122,3 +122,13 @@ MEM starts the VDM to measure what DOS programs get (D110), which takes about a 
    adds the conventional and upper memory detail: each memory control block's segment, size, name and type.
 3. `EMM386 OFF\n` and `HIMEM /OFF\n`, then `MEM\n`: no Upper or EMS lines, and no XMS free. `EMM386 ON\n`,
    `EMM386 RAM\n` and `HIMEM\n` put them back.
+
+## Cleaning up
+
+Once the scenario has passed, delete its disk. The packages downloaded stay in `build/uefi-debug/lemu/m13-cache`, so
+that `make-matrix.sh` need not download them again; naming `m13-cache` deletes them too. After a failure, keep them to
+examine.
+
+```sh
+tests/lemu/vms/clean.sh m13-matrix.img
+```

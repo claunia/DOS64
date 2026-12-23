@@ -26,3 +26,12 @@ if=none,id=again,format=raw,file=<the copy>` and `device_add usb-storage,bus=x.0
 
 Last run on 2026-12-20, in LEMU's QEMU: all four as written. The warm reset of a USB 3 port whose link failed, which
 QEMU's ports never do, is for the real machine: see [docs/TESTING.md](../../../docs/TESTING.md).
+
+## Cleaning up
+
+Once the scenario has passed, delete the disks it made in `build/uefi-debug/lemu`. After a failure, keep them to
+examine.
+
+```sh
+tests/lemu/vms/clean.sh <the copy of dos64-usb.img> <the FAT32 disk>
+```

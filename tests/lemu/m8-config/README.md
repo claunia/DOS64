@@ -34,3 +34,12 @@ on AUX, which is COM1 too.
 ## Expected result
 
 Each step behaves as described; with the menu, each item reaches the shell as `%CONFIG%`.
+
+## Cleaning up
+
+Once the scenario has passed, delete the disks it made in `build/uefi-debug/lemu`. After a failure, keep them to
+examine.
+
+```sh
+tests/lemu/vms/clean.sh copy.img
+```

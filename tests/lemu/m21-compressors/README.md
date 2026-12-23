@@ -75,3 +75,12 @@ ZSTD again, with `DIR\ONE.TXT` and `DIR\SUB\TWO.TXT` beside their `.zst`: `UNZST
 not overwritten, as on Linux, and ends with 1.
 
 Last run on 2026-12-20, in QEMU: as written.
+
+## Cleaning up
+
+Once the scenario has passed, delete the disks it made in `build/uefi-debug/lemu`, and the files copied out of it. After
+a failure, keep them to examine.
+
+```sh
+tests/lemu/vms/clean.sh <the disk> <the files>
+```

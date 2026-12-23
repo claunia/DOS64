@@ -24,3 +24,12 @@ AUX, then `REBOOT /P`; QEMU runs it with KVM, COM1 to a file.
    names `d\sub\c.txt` as `c.txt`.
 
 Last run on 2026-12-20, in QEMU: as written.
+
+## Cleaning up
+
+Once the scenario has passed, delete the disks it made in `build/uefi-debug/lemu`. After a failure, keep them to
+examine.
+
+```sh
+tests/lemu/vms/clean.sh <the disk>
+```

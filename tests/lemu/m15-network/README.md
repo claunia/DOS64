@@ -175,3 +175,12 @@ lost when the keyboard buffer fills.
 Each card answers PING, DHCP and DNS work, NETTEST passes, and the share's files are read, written, renamed and
 removed with their long names, and found by their 8.3 aliases. The NET commands log on and off and set the clock, and
 packet channels reach the wire and DOS64's own stack, from DOS64's programs and through the VDM's packet driver.
+
+## Cleaning up
+
+Once the scenario has passed, delete the disks it made in `build/uefi-debug/lemu`: the servers' folders, their logs
+aside, and the disk of step 18. After a failure, keep them to examine.
+
+```sh
+tests/lemu/vms/clean.sh samba samba1 samba-sign ftp tls disk.img
+```

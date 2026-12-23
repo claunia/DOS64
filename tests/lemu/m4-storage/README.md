@@ -45,3 +45,12 @@ in `build/uefi-debug/lemu`; each formatted partition has its own volume label. T
 ## Expected result
 
 Every check passes.
+
+## Cleaning up
+
+Once the scenario has passed, delete the disks it made in `build/uefi-debug/lemu`. After a failure, keep them to
+examine.
+
+```sh
+tests/lemu/vms/clean.sh m4-boot.img m4-mbr.img m4-gpt.img
+```
