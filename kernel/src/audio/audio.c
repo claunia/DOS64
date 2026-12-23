@@ -163,6 +163,13 @@ DOS64_KERNEL_API void dos64k_audio_unregister(dos64_audio_device *device)
     cpu_restore_flags(flags);
 }
 
+DOS64_KERNEL_API int dos64k_audio_chosen(bool input)
+{
+    int chosen = defaults[input ? 1 : 0];
+
+    return chosen >= 0 && chosen < DEVICES && devices[chosen].device ? chosen : -1;
+}
+
 DOS64_KERNEL_API void dos64k_audio_volume_changed(dos64_audio_device *device, unsigned control, unsigned left,
                                                   unsigned right)
 {

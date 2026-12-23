@@ -1199,6 +1199,13 @@ extern "C"
     DOS64_KERNEL_API void dos64k_audio_volume_changed(dos64_audio_device *device, unsigned control, unsigned left,
                                                       unsigned right);
 
+    /**
+     * The device chosen to play (or, with @p input, to record) with DOS64_SYS_AUDIO_SET_DEFAULT, as MIXER chooses it:
+     * its index, or -1 when none was chosen (D383). A device that is a profile of a headset follows it, as BTAUDIO.SYS
+     * moves the headset to the profile chosen.
+     */
+    DOS64_KERNEL_API int dos64k_audio_chosen(bool input);
+
     /// Bluetooth controllers' vendor setups (D377): a driver, such as BTINTEL.SYS, that loads the firmware a USB
     /// Bluetooth controller needs before it answers the standard commands, through the controller's HCI, before the
     /// kernel's Bluetooth layer resets and sets it up. A controller the kernel knows to need one is left alone until it

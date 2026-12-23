@@ -31,3 +31,4 @@ dos64k_bluetooth_sco_open
 dos64k_bluetooth_sco_accept
 dos64k_bluetooth_sco_close
 dos64k_bluetooth_sco_info
+dos64k_audio_chosen
