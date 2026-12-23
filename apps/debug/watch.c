@@ -18,12 +18,12 @@
  */
 /**
  * @file watch.c
- * @brief DEBUG's commands for the kernel's watchpoints and the debugged program's modules: .WP, .WPC and .DLL.
+ * @brief DEBUG's commands for the kernel's watchpoints: .WP and .WPC.
  *
  * The four watchpoints are the processor's debug registers, which the kernel loads for the debugged program. DEBUG
  * keeps its own copy, so that they hold for every program it loads, and gives them to the kernel when it sets one and
  * each time a program is loaded. Their numbers are C's, decimal or 0x hexadecimal, as in DEBUG's other commands
- * beginning with a dot. The modules, the program and the DLLs it was linked with, are listed from the kernel.
+ * beginning with a dot.
  */
 
 #include <ctype.h>
@@ -194,27 +194,6 @@ void watch_apply(void)
     for(unsigned i = 0; i < WATCHES; i++)
         if(watches[i].kind != DOS64_WATCH_OFF)
             dos64_debug_watch(i, watches[i].address, watches[i].bytes, watches[i].kind);
-}
-
-bool modules_command(const char *args)
-{
-    if(*skip(args)) return false;
-
-    dos64_module_info info;
-
-    if(dos64_debug_module(0, &info) < 0)
-    {
-        printf("No program loaded\n");
-        return true;
-    }
-
-    printf("Base              Size      Name         Path\n");
-
-    for(uint64_t i = 0; dos64_debug_module(i, &info) >= 0; i++)
-        printf("%016llX  %8llX  %-12s %s\n", (unsigned long long)info.address, (unsigned long long)info.bytes,
-               info.name, info.path);
-
-    return true;
 }
 
 bool watch_report(const dos64_debug_event *event)

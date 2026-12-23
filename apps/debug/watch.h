@@ -18,7 +18,7 @@
  */
 /**
  * @file watch.h
- * @brief DEBUG's commands for the kernel's watchpoints and the debugged program's modules: .WP, .WPC and .DLL.
+ * @brief DEBUG's commands for the kernel's watchpoints: .WP and .WPC.
  */
 
 #ifndef DOS64_DEBUG_WATCH_H
@@ -36,9 +36,6 @@ bool watch_command(const char *args, const dos64_debug_registers *registers);
 
 /** .WPC n|*: clears a watchpoint, or all. False for a syntax error. */
 bool watch_clear_command(const char *args);
-
-/** .DLL: lists the debugged program's image and its DLLs. False for a syntax error. */
-bool modules_command(const char *args);
 
 /** Gives the kernel DEBUG's watchpoints again, for a program just loaded. */
 void watch_apply(void);

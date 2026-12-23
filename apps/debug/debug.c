@@ -38,6 +38,7 @@
 
 #include <dos64.h>
 #include <ioctl.h>
+#include "source.h"
 #include "watch.h"
 #include "x86.h"
 
@@ -59,6 +60,24 @@ typedef struct
 } debugger;
 
 static debugger dbg;
+
+/** The program's images and their debugging information, for the dot commands and @ symbols (D379). */
+static src_session session;
+
+/**
+ * The debugging information's images: the program and the DLLs it was linked with, by the paths and bases the kernel
+ * lists, read when the program is loaded, so that .DLL, .SYM and @ names cover them.
+ */
+static void sync_images(void)
+{
+    dos64_module_info info;
+
+    src_clear(&session);
+
+    for(uint64_t i = 0; dos64_debug_module(i, &info) >= 0; i++) src_add_image(&session, info.path, info.address);
+}
+
+static char symbol_tree[SRC_PATH_SIZE];
 
 // ----- Output
 
@@ -112,6 +131,19 @@ static bool at_end(const char *p) { return !*skip(p); }
  */
 static bool parse_address(const char **p, uint64_t *value)
 {
+    const char *s = skip(*p);
+
+    // @name or @file:line, from the program's debugging information.
+    if(*s == '@')
+    {
+        size_t length = strcspn(s + 1, " \t,");
+
+        if(!src_resolve(&session, s + 1, length, value)) return false;
+
+        *p = s + 1 + length;
+        return true;
+    }
+
     if(!number(p, value)) return false;
 
     if(*value < WORK_SIZE) *value += (uint64_t)dbg.work;
@@ -141,7 +173,7 @@ static bool range(const char **p, uint64_t *start, uint64_t *count, uint64_t def
 
         if(!number(&s, count) || !*count) return false;
     }
-    else if(isxdigit((unsigned char)*s))
+    else if(isxdigit((unsigned char)*s) || *s == '@')
     {
         uint64_t end;
 
@@ -883,6 +915,10 @@ static void load_file(uint64_t address)
         dbg.executable    = true;
         dbg.unassemble_at = dbg.assemble_at = dbg.registers.rip;
         watch_apply();
+
+        // Its debugging information, found as D379 says, for the dot commands and @ symbols: the program's and its
+        // DLLs', by the paths and bases the kernel lists.
+        sync_images();
         return;
     }
 
@@ -1117,9 +1153,11 @@ static void help(void)
            "XA, XD, XM, XS               Expanded memory, which DOS64 does not have\n"
            ".WP [address [W|R|X] [size]] Watches memory or code, or lists watchpoints\n"
            ".WPC n|*                     Clears a watchpoint, or all\n"
-           ".DLL                         Lists the program and its DLLs\n"
-           "Numbers are hexadecimal; a range is start end, or start L length.\n"
-           "After a dot, numbers are decimal, or hexadecimal after 0x.\n");
+           ".LINE address|file:line      Shows the source line of an address, or a line's addresses\n"
+           ".SYM name|address            Finds symbols, with * and ?, or the symbol at an address\n"
+           ".DLL                         Lists the program's images and their debugging information\n"
+           "Numbers are hexadecimal; a range is start end, or start L length. An address may be\n"
+           "@name or @file:line. The . commands take numbers as C does: 0x for hexadecimal.\n");
 }
 
 /** The commands beginning with a dot: a word, then its arguments. */
@@ -1131,7 +1169,6 @@ static bool dot_command(const char *args)
 
     if(length == 2 && !dos64_strnicmp(args, "WP", 2)) return watch_command(args + 2, &dbg.registers);
     if(length == 3 && !dos64_strnicmp(args, "WPC", 3)) return watch_clear_command(args + 3);
-    if(length == 3 && !dos64_strnicmp(args, "DLL", 3)) return modules_command(args + 3);
 
     return false;
 }
@@ -1141,6 +1178,15 @@ static void execute(const char *line)
     const char *p = skip(line);
 
     if(!*p) return;
+
+    // The source-level commands are a dot and a word, which no MS-DOS DEBUG command starts with: the watchpoints',
+    // then the debugging information's.
+    if(*p == '.')
+    {
+        if(!dot_command(p + 1) && !src_command(&session, p, stdout)) error_at(line, p);
+
+        return;
+    }
 
     char        letter = (char)toupper((unsigned char)*p);
     const char *args   = p + 1;
@@ -1213,9 +1259,6 @@ static void execute(const char *line)
             else
                 ok = false;
 
-            break;
-        case '.':
-            ok = dot_command(args);
             break;
         case '?':
             help();
@@ -1302,6 +1345,9 @@ int main(int argc, char **argv)
                "  /16                     Starts the 16-bit DEBUG in the VDM, with or without\n"
                "                          a program.\n\n"
                "16-bit and DPMI programs go to the 16-bit DEBUG by themselves.\n"
+               "A program built with debugging information is followed by its source: its\n"
+               "debugging information is taken from the program, from a .DBG file beside it,\n"
+               "from \\DOS64\\SYMBOLS, or from the directories DBGPATH lists.\n"
                "Type ? at the - prompt for the list of commands.\n");
         return 0;
     }
@@ -1318,6 +1364,14 @@ int main(int argc, char **argv)
         printf("Insufficient memory\n");
         return 1;
     }
+
+    // The symbol tree is SYMBOLS beside DEBUG.EXE, in \DOS64 (D379).
+    const char *slash = strrchr(argv[0], '\\');
+
+    if(slash) snprintf(symbol_tree, sizeof(symbol_tree), "%.*s\\SYMBOLS", (int)(slash - argv[0]), argv[0]);
+
+    session.tree   = symbol_tree[0] ? symbol_tree : NULL;
+    session.search = getenv("DBGPATH");
 
     uint64_t origin      = (uint64_t)dbg.work + LOAD_OFFSET;
     dbg.dump_at          = origin;
@@ -1352,6 +1406,8 @@ int main(int argc, char **argv)
     }
 
     if(dbg.running) dos64_debug_end();
+
+    src_clear(&session);
 
     return 0;
 }

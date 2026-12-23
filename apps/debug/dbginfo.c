@@ -108,14 +108,19 @@ void dbg_info_add_exports(dbg_info *info, const pefile *image)
         if(e->forward) continue;
         if(!grow((void **)&info->symbols, info->symbol_count, sizeof(*info->symbols))) return;
 
+        // A copy: the image may be another file than the model's, freed before it.
         char        ordinal[16];
-        const char *name = e->name;
+        const char *name;
 
-        if(!name)
+        if(e->name)
+            name = dbg_info_keep(info, e->name, SIZE_MAX);
+        else
         {
             snprintf(ordinal, sizeof(ordinal), "#%u", (unsigned)e->ordinal);
             name = dbg_info_keep(info, ordinal, SIZE_MAX);
         }
+
+        if(!name) return;
 
         info->symbols[info->symbol_count++] = (dbg_symbol){
             .name = name, .address = image->image_base + e->rva, .kind = DBG_SYMBOL_EXPORT, .ordinal = e->ordinal};
