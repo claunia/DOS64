@@ -10146,6 +10146,23 @@ Write Extended Inquiry Response, Write Scan Enable 03h, LE Set Advertising Param
 Enable, on and off), and the controller back to Write Scan Enable 00h without bonds when the time was over, after Esc
 and after `BLUETOOTH VISIBLE OFF`. No device was paired or connected: a phone pairing with DOS64 needs the user's.
 
+### D389: DOS64_SYS_CONFIG_INFO fills as much of `dos64_config_info` as the caller's size says, at least 404 bytes
+
+2026-12-23. `dos64_config_info`'s `size` says the structure "may grow", but the call wrote the whole of the kernel's
+structure whatever the caller had: once it grew, every program built before would have had bytes written past its
+own. Of its callers, COMMAND passed a structure of zeros, size 0; the CFGINFO test program left `size` unset; LOGIN
+alone set it. The user approved the fix.
+
+- **The caller sets `size`** to its structure's size; the kernel writes the smaller of it and its own structure's, and
+  the `size` it writes back is its own structure's, so that a program learns there is more, as `dos64_net_interface`
+  is given (`write_sized`).
+- **Old callers**: a `size` smaller than the structure's first version, 404 bytes (`CONFIG_INFO_FIRST_SIZE`, today's
+  `sizeof`), is taken as 404: every program built so far has a structure of at least that size, so COMMAND's 0 is
+  given exactly what it was given before. A program that left `size` unset with a larger value gets no more than the
+  kernel's structure, which is still 404 bytes; once the structure grows, such a program could be written past, so
+  COMMAND and CFGINFO now set `size`, and the SDK Reference tells programs to.
+- `dos64_get_config_info()`, a new function of libdos64, makes the call, so that the SDK Reference documents it.
+
 ### D390: The computer's name is CONFIG.SYS's HOSTNAME, kept by the kernel; NET.CFG's Host_Name is a card's for DHCP
 
 2026-12-23. The user asked that the computer's name be set in CONFIG.SYS and apply wherever the network uses one. It

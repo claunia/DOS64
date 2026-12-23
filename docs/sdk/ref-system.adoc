@@ -20,8 +20,8 @@
 
 == System Functions
 
-These functions give DOS64's version, restart and turn the computer off, save power, and read and write the
-firmware's UEFI variables. They are DOS64's calls of group 08h.
+These functions give DOS64's version and what CONFIG.SYS set, restart and turn the computer off, save power, and read
+and write the firmware's UEFI variables. They are DOS64's calls of group 08h.
 
 [.function]
 === dos64_version
@@ -42,6 +42,40 @@ programs see, 7.10, as INT 21h AH=30h gave it; both have the major number in bit
 
 Returns::
 DOS64's version.
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_get_config_info
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64.h>
+int64_t dos64_get_config_info(dos64_config_info *info);
+----
+
+Description::
+The `dos64_get_config_info` function gives, in the `dos64_config_info` at `info`, what CONFIG.SYS set: `FILES`,
+`BUFFERS`, `LASTDRIVE`, `BREAK`, `NUMLOCK`, `SWITCHES`, `COUNTRY`, `SHELL` and `TZ`, the menu item chosen, as
+`%CONFIG%` holds it, how the user asked DOS64 to start (`DOS64_START_NORMAL`, `_BYPASS` with F5, `_CONFIRM` with F8),
+and whether the programs of CONFIG.SYS's `INSTALL` lines are running, before the shell. `FILES`, `BUFFERS`,
+`LASTDRIVE` and `BREAK` are the values in force, which may have changed since.
++
+The caller sets the structure's `size` field to its size, `sizeof(dos64_config_info)`: the function fills as much of
+the structure as that says and no more, so that a program built for a smaller structure is given what it has room
+for, and sets `size` to the size of the structure DOS64 has, which may be larger in a later version. A `size` smaller
+than the structure's first version, 404 bytes, is taken as that size, as programs built before the field was read
+left it 0.
+
+Returns::
+0, or a negated `DOS64_E_*` code when `info` cannot be written.
+
+See Also::
+`dos64_version`
 
 Systems::
 DOS64

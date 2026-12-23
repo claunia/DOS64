@@ -1128,7 +1128,10 @@ extern "C"
  */
 #define DOS64_SYS_UEFI_NEXT_VARIABLE 0x0812
 
-/** (dos64_config_info *): what CONFIG.SYS set. */
+/**
+ * (dos64_config_info *): what CONFIG.SYS set, in as much of the structure as its size field, set by the caller, says,
+ * and never less than the structure's first 404 bytes; the size field written back is the kernel's structure's.
+ */
 #define DOS64_SYS_CONFIG_INFO 0x0818
 
 /** (path, arguments or NULL): loads a driver into the kernel, as DEVICE= does. DEVLOAD uses it. */
@@ -2723,7 +2726,7 @@ extern "C"
     /** What CONFIG.SYS set, as DOS64_SYS_CONFIG_INFO gives it. */
     typedef struct
     {
-        uint32_t size;  ///< Of this structure, which may grow.
+        uint32_t size;  ///< Of this structure, which may grow: set by the caller, the kernel's on return.
         uint16_t files;
         uint16_t buffers;
         uint8_t  last_drive;  ///< Drive letters: 26 for A: to Z:.

@@ -672,15 +672,31 @@ static unsigned choose(void *context, const config_line *line, unsigned options)
     }
 }
 
+/**
+ * dos64_config_info's size before the call took the caller's (D389): a caller whose size is smaller, as COMMAND's 0
+ * was, gets this much, which every program built before has room for. Growing the structure leaves this as it is.
+ */
+#define CONFIG_INFO_FIRST_SIZE 404
+
+_Static_assert(sizeof(dos64_config_info) >= CONFIG_INFO_FIRST_SIZE, "dos64_config_info only grows");
+
 static int64_t sys_config_info(syscall_frame *frame)
 {
+    uint32_t size;
+    int64_t  r = user_read(&size, (const void *)SYSCALL_ARG0(frame), sizeof(size));
+
+    if(r < 0) return r;
+
     settings.files      = (uint16_t)sft_size();
     settings.buffers    = (uint16_t)bcache_size();
     settings.last_drive = (uint8_t)drive_last();
 
     settings.break_on = break_is_on();
 
-    return user_write((void *)SYSCALL_ARG0(frame), &settings, sizeof(settings));
+    // As much as the caller's structure holds, and never less than the first one's; its size field says the kernel's.
+    if(size < CONFIG_INFO_FIRST_SIZE) size = CONFIG_INFO_FIRST_SIZE;
+
+    return user_write((void *)SYSCALL_ARG0(frame), &settings, size < sizeof(settings) ? size : sizeof(settings));
 }
 
 /** Reads a CONFIG.SYS file, or gives NULL when there is none. */

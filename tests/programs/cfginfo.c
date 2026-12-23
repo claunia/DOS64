@@ -32,6 +32,8 @@ int main(dos64_pib *pib)
     int               failed = 0;
     dos64_config_info info;
 
+    info.size = sizeof(info);
+
     if(DOS64_CALL1(DOS64_SYS_CONFIG_INFO, &info) != 0 || info.size != sizeof(info)) failed |= 1 << 0;
     if(info.files != 300 || info.buffers != 400) failed |= 1 << 1;
     if(info.last_drive != 13 || DOS64_CALL1(DOS64_SYS_SET_DRIVE, 2) != 13) failed |= 1 << 2;

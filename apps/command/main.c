@@ -75,7 +75,7 @@ static void run_automatic(const char *name, const char *arguments)
 
 static void run_autoexec(bool skip, bool step)
 {
-    dos64_config_info info = {0};
+    dos64_config_info info = {.size = sizeof(info)};
 
     dos64_syscall(DOS64_SYS_CONFIG_INFO, (uint64_t)&info, 0, 0, 0, 0, 0);
 
