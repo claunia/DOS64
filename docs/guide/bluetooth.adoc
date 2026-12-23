@@ -204,6 +204,44 @@ asks for a PIN code, as those made before Bluetooth 2.1 do, cannot be paired wit
 A device that speaks both kinds of Bluetooth is paired over classic Bluetooth when it was heard so. To pair it over Low
 Energy, add /LE; /BR chooses classic Bluetooth.
 
+[[bluetooth-visible]]
+=== Letting a Phone Find the Computer
+
+indexterm:[BLUETOOTH,VISIBLE]
+indexterm:[Bluetooth,being found]
+A phone or another computer can pair with DOS64 from its own Bluetooth settings, as it does with a pair of headphones.
+The computer is not seen by other devices, which keeps it private; to let them find it for a while, type:
+
+----
+BLUETOOTH VISIBLE
+----
+
+For two minutes, the computer is listed by the devices that look for others around them, as a computer, under the
+host name of the network's settings, or DOS64 when they give none. A number of seconds after VISIBLE, up to 300, sets
+another time. BLUETOOTH shows the seconds left while it waits:
+
+----
+The computer is visible: pair with it from the other device now.
+104 seconds left (Esc stops)
+----
+
+On the phone, open the Bluetooth settings and choose the computer's name in the list of devices. Both show the same
+number:
+
+----
+Example Phone (00:11:22:33:44:66) asks to pair (Esc refuses)
+Does the device show 123456? (Y/N)
+----
+
+When the phone shows the same number, accept the pairing on the phone and press Y; otherwise press N. A device that
+shows a passkey of its own has it typed at BLUETOOTH's prompt, then Enter; one that types one, as a computer may, is
+shown the six digits to type on it. Once paired, the device is paired as any other: it is listed by BLUETOOTH PAIRED,
+connects again by itself, and is forgotten with BLUETOOTH FORGET.
+
+BLUETOOTH stops letting the computer be found as soon as a device is paired, when the time is over, or when Esc is
+pressed; BLUETOOTH VISIBLE OFF stops it too. Only while BLUETOOTH waits can a device pair: one that tries at another
+time is refused.
+
 [[bluetooth-paired]]
 === Seeing, Connecting and Forgetting Paired Devices
 

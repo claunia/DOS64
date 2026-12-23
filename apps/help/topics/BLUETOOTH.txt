@@ -8,18 +8,22 @@ BLUETOOTH SCAN [seconds] [/C:n]
 BLUETOOTH PAIR address [/BR | /LE] [/C:n]
 BLUETOOTH PAIRED [/C:n]
 BLUETOOTH CONNECT | DISCONNECT | FORGET address [/C:n]
+BLUETOOTH VISIBLE [seconds | OFF] [/C:n]
 
   ON          Turns the controller on.
   OFF         Turns the controller off: it finds nothing, and nothing
               finds it.
   SCAN        Finds the devices around the controller and lists them.
   seconds     How long SCAN looks for each kind of device: 10 unless
-              told, 60 at most.
+              told, 60 at most. How long VISIBLE lets the computer be
+              found: 120 unless told, 300 at most.
   PAIR        Pairs the device, which must be in pairing mode.
   PAIRED      Lists the paired devices, and whether they are connected.
   CONNECT     Connects a paired device.
   DISCONNECT  Disconnects a device.
   FORGET      Forgets a paired device and its keys.
+  VISIBLE     Lets other devices find the computer and pair with it,
+              until one is paired; OFF ends it.
   address     The device's address, as SCAN lists it:
               00:11:22:33:44:55.
   /BR         Pairs over classic Bluetooth (BR/EDR).
@@ -73,6 +77,20 @@ older than Bluetooth 2.1 do, cannot be paired. /BR or /LE chooses the
 kind of Bluetooth for a device that speaks both: classic Bluetooth
 unless told, when the device was heard so.
 
+BLUETOOTH VISIBLE lets a phone, or another computer, find this one and
+pair with it from its own Bluetooth settings. For two minutes, or the
+seconds given, up to 300, other devices that look around them list the
+computer, as a computer, under the host name of NET.CFG (HOST_NAME), or
+DOS64 when it gives none; at other times nothing finds it. BLUETOOTH
+waits, showing the seconds left. When a device pairs, both show a
+number: when the device shows the same one, accept the pairing on it
+and press Y, otherwise N; a passkey is typed or shown as with PAIR.
+Esc refuses the pairing. Once a device is paired, the time is over or
+Esc is pressed, the computer is no longer found; BLUETOOTH VISIBLE OFF
+ends it too. A device can pair only while BLUETOOTH waits: one that
+tries at another time is refused. A device paired so is paired as any
+other: it comes back by itself, and BLUETOOTH FORGET forgets it.
+
 BLUETOOTH PAIRED lists the devices paired with the controller, and
 whether each is connected, and encrypted. BLUETOOTH CONNECT connects a
 paired device and encrypts the connection; a Low Energy device that
@@ -124,3 +142,6 @@ Related: <BTINTEL.SYS>, <BTRTL.SYS>, <JOYSTICK>, <MIXER>
 
   BLUETOOTH FORGET 00:11:22:33:44:55
     Forgets the device and its keys.
+
+  BLUETOOTH VISIBLE
+    Lets a phone find the computer and pair with it, for two minutes.

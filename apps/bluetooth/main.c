@@ -26,11 +26,12 @@
  *     BLUETOOTH PAIR address [/BR | /LE] [/C:n]
  *     BLUETOOTH PAIRED [/C:n]
  *     BLUETOOTH CONNECT | DISCONNECT | FORGET address [/C:n]
+ *     BLUETOOTH VISIBLE [seconds | OFF] [/C:n]
  *
  * Alone, it lists the controllers; ON and OFF turn one on and off; SCAN scans for the devices around it and lists
  * them, with their addresses, what they are, their signals and their names. PAIR pairs a device, showing the number to
  * compare or the passkey to type; PAIRED lists the paired devices and whether they are connected; CONNECT, DISCONNECT
- * and FORGET do as they say.
+ * and FORGET do as they say. VISIBLE lets other devices find the computer and pair with it (visible.c).
  */
 
 #include <ctype.h>
@@ -40,6 +41,8 @@
 #include <string.h>
 
 #include <dos64.h>
+
+#include "visible.h"
 
 #define NAME_COLUMNS 26  ///< Characters of a name shown in the list of devices.
 #define LIST_MAX     (DOS64_BLUETOOTH_DEVICES_MAX + DOS64_BLUETOOTH_PAIRED_MAX)
@@ -53,17 +56,21 @@ static void usage(void)
            "BLUETOOTH SCAN [seconds] [/C:n]\n"
            "BLUETOOTH PAIR address [/BR | /LE] [/C:n]\n"
            "BLUETOOTH PAIRED [/C:n]\n"
-           "BLUETOOTH CONNECT | DISCONNECT | FORGET address [/C:n]\n\n"
+           "BLUETOOTH CONNECT | DISCONNECT | FORGET address [/C:n]\n"
+           "BLUETOOTH VISIBLE [seconds | OFF] [/C:n]\n\n"
            "  ON          Turns the controller on.\n"
            "  OFF         Turns the controller off: it finds nothing and nothing finds it.\n"
            "  SCAN        Finds the devices around the controller and lists them.\n"
            "  seconds     How long SCAN looks for each kind of device, 10 unless told,\n"
-           "              60 at most.\n"
+           "              60 at most; how long VISIBLE lets the computer be found, 120\n"
+           "              unless told, 300 at most.\n"
            "  PAIR        Pairs the device, which must be in pairing mode.\n"
            "  PAIRED      Lists the paired devices, and whether they are connected.\n"
            "  CONNECT     Connects a paired device.\n"
            "  DISCONNECT  Disconnects a device.\n"
            "  FORGET      Forgets a paired device and its keys.\n"
+           "  VISIBLE     Lets other devices find the computer and pair with it, until one\n"
+           "              is paired; OFF ends it.\n"
            "  address     The device's, as SCAN lists it: 00:11:22:33:44:55.\n"
            "  /BR         Pairs over classic Bluetooth (BR/EDR).\n"
            "  /LE         Pairs over Bluetooth Low Energy.\n"
@@ -708,12 +715,13 @@ int main(int argc, char **argv)
         PAIRED,
         CONNECT,
         DISCONNECT,
-        FORGET
+        FORGET,
+        VISIBLE
     } action = LIST;
 
     unsigned seconds = 0, controller = 1;
-    bool     have_seconds = false, have_address = false;
-    uint8_t  address[6], type                   = DOS64_BLUETOOTH_ADDRESS_ANY;
+    bool     have_seconds = false, have_address = false, off = false;
+    uint8_t  address[6], type = DOS64_BLUETOOTH_ADDRESS_ANY;
 
     for(int i = 1; i < argc; i++)
     {
@@ -754,18 +762,23 @@ int main(int argc, char **argv)
             action = DISCONNECT;
         else if(action == LIST && !dos64_stricmp(a, "FORGET"))
             action = FORGET;
+        else if(action == LIST && !dos64_stricmp(a, "VISIBLE"))
+            action = VISIBLE;
+        else if(action == VISIBLE && !have_seconds && !dos64_stricmp(a, "OFF"))
+            have_seconds = off = true;
         else if(action == PAIR && (!dos64_stricmp(a, "/BR") || !dos64_stricmp(a, "/LE")))
             type =
                 toupper((unsigned char)a[1]) == 'B' ? DOS64_BLUETOOTH_ADDRESS_BREDR : DOS64_BLUETOOTH_ADDRESS_LE_PUBLIC;
         else if((action == PAIR || action == CONNECT || action == DISCONNECT || action == FORGET) && !have_address &&
                 parse_address(a, address))
             have_address = true;
-        else if(action == SCAN && !have_seconds && isdigit((unsigned char)a[0]))
+        else if((action == SCAN || action == VISIBLE) && !have_seconds && isdigit((unsigned char)a[0]))
         {
             char         *end;
             unsigned long n = strtoul(a, &end, 10);
 
-            if(*end || n < 1 || n > DOS64_BLUETOOTH_SCAN_SECONDS_MAX)
+            if(*end || n < 1 ||
+               n > (action == SCAN ? DOS64_BLUETOOTH_SCAN_SECONDS_MAX : DOS64_BLUETOOTH_VISIBLE_SECONDS_MAX))
             {
                 printf("Invalid parameter - %s\n", a);
                 return 1;
@@ -811,6 +824,8 @@ int main(int argc, char **argv)
             return power(controller - 1, action == ON);
         case SCAN:
             return scan(controller - 1, seconds);
+        case VISIBLE:
+            return bluetooth_visible(controller - 1, off ? 0 : seconds ? seconds : DOS64_BLUETOOTH_VISIBLE_SECONDS);
         default:
             return list_controllers();
     }

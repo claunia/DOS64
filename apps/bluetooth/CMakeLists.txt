@@ -21,6 +21,6 @@
 cmake_minimum_required(VERSION 3.25)
 project(bluetooth LANGUAGES C)
 
-add_executable(bluetooth main.c)
+add_executable(bluetooth main.c visible.c)
 target_compile_options(bluetooth PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 set_target_properties(bluetooth PROPERTIES OUTPUT_NAME BLUETOOTH SUFFIX ".EXE" C_STANDARD 17)
