@@ -779,6 +779,17 @@ void hfp_ag_set_indicator(hfp_ag *ag, unsigned indicator, unsigned value)
     end(ag);
 }
 
+uint16_t hfp_ag_sdp_features(uint32_t features, bool msbc)
+{
+    uint16_t sdp = (uint16_t)(features & 0x1F);
+
+    if(msbc) sdp |= HFP_SDP_WIDE_BAND;
+
+    return (uint16_t)(sdp | (features >> 12 & 3) << 6);
+}
+
+bool hfp_hf_sdp_wide_band(uint16_t features) { return (features & HFP_SDP_WIDE_BAND) != 0; }
+
 unsigned hfp_gain_from_volume(unsigned volume)
 {
     if(volume > 100) volume = 100;

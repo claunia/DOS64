@@ -117,6 +117,8 @@ extern "C"
 #define HFP_CME_NOT_SUPPORTED 4
 #define HFP_CME_INVALID_INDEX 21
 
+#define HFP_SDP_WIDE_BAND 0x0020u  ///< Wide band speech in both sides' SDP SupportedFeatures.
+
 #define HFP_GAIN_MAX 15
 #define HFP_LINE_MAX 128
 #define HFP_OUT_MAX  512
@@ -193,6 +195,13 @@ extern "C"
     /** Changes one of the gateway's indicators, sent as +CIEV when the headset asked for them and has not switched
      * it off. DOS64 has no calls: call, callsetup and callheld stay 0, and it never sends RING. */
     void hfp_ag_set_indicator(hfp_ag *ag, unsigned indicator, unsigned value);
+
+    /** The SupportedFeatures attribute of DOS64's SDP record of the gateway (section 5.3, table 5.3): the first five
+     * features as +BRSF has them, wide band speech when @p msbc, and the two of voice recognition's status and text. */
+    uint16_t hfp_ag_sdp_features(uint32_t features, bool msbc);
+
+    /** Whether a headset's SDP record's SupportedFeatures (table 5.2) say it has wide band speech: mSBC. */
+    bool hfp_hf_sdp_wide_band(uint16_t features);
 
     /** The gain, 0 to 15, of a mixer's volume, 0 to 100, and back. */
     unsigned hfp_gain_from_volume(unsigned volume);

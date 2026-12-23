@@ -387,6 +387,16 @@ TEST(Hfp, CommandsAsHeadsetsWriteThem)
     EXPECT_EQ(hs.send("AT"), OK);  // And it goes on afterwards.
 }
 
+TEST(Hfp, SdpFeatures)
+{
+    // DOS64's record: none of the call features, wide band speech when the controller carries mSBC.
+    EXPECT_EQ(hfp_ag_sdp_features(HFP_AG_FEATURES_DOS64, true), 0x0020);
+    EXPECT_EQ(hfp_ag_sdp_features(HFP_AG_FEATURES_DOS64, false), 0x0000);
+    EXPECT_EQ(hfp_ag_sdp_features(HFP_AG_THREE_WAY | HFP_AG_VOICE_RECOGNITION | HFP_AG_VR_TEXT, false), 0x0085);
+    EXPECT_TRUE(hfp_hf_sdp_wide_band(0x003F));
+    EXPECT_FALSE(hfp_hf_sdp_wide_band(0x001F));
+}
+
 TEST(Hfp, OutputTakenInPieces)
 {
     Headset     hs;
