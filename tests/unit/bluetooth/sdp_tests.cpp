@@ -490,6 +490,54 @@ TEST(BluetoothSdp, A2dpSinkRecord)
     EXPECT_FALSE(sdp_hid_record(&e, &hid));
 }
 
+TEST(BluetoothSdp, RfcommServiceBuiltAndFound)
+{
+    // A headset's audio gateway, as HSP 1.2 describes it, on RFCOMM channel 5.
+    const uint16_t classes[] = {SDP_UUID_HEADSET_AG, SDP_UUID_GENERIC_AUDIO};
+    uint8_t        record[128];
+    size_t n = sdp_rfcomm_service(record, sizeof(record), classes, 2, 5, SDP_UUID_HEADSET, 0x0102, "Voice Gateway", -1);
+    const bytes expected = {0x35, 0x4B, 0x09, 0x00, 0x00, 0x0A, 0x00, 0x00, 0x00, 0x00, 0x09, 0x00, 0x01,
+                            0x35, 0x06, 0x19, 0x11, 0x12, 0x19, 0x12, 0x03, 0x09, 0x00, 0x04, 0x35, 0x0C,
+                            0x35, 0x03, 0x19, 0x01, 0x00, 0x35, 0x05, 0x19, 0x00, 0x03, 0x08, 0x05, 0x09,
+                            0x00, 0x05, 0x35, 0x03, 0x19, 0x10, 0x02, 0x09, 0x00, 0x09, 0x35, 0x08, 0x35,
+                            0x06, 0x19, 0x11, 0x08, 0x09, 0x01, 0x02, 0x09, 0x01, 0x00, 0x25, 0x0D, 'V',
+                            'o',  'i',  'c',  'e',  ' ',  'G',  'a',  't',  'e',  'w',  'a',  'y'};
+
+    ASSERT_EQ(bytes(record, record + n), expected);
+    ASSERT_TRUE(sdp_validate(record, n));
+
+    // Found again in a list of records, by the first class asked for that it has.
+    bytes lists = {0x35, (uint8_t)n};
+
+    lists.insert(lists.end(), record, record + n);
+
+    sdp_element     e;
+    sdp_rfcomm_info info;
+    const uint16_t  wanted[] = {SDP_UUID_HEADSET_HS, SDP_UUID_HEADSET_AG};
+
+    ASSERT_TRUE(sdp_element_parse(lists.data(), lists.size(), &e));
+    ASSERT_TRUE(sdp_rfcomm_record(&e, wanted, 2, SDP_UUID_HEADSET, &info));
+    EXPECT_EQ(info.channel, 5);
+    EXPECT_EQ(info.service_class, SDP_UUID_HEADSET_AG);
+    EXPECT_EQ(info.version, 0x0102);
+    EXPECT_EQ(info.features, 0);
+    EXPECT_FALSE(info.remote_volume);
+    EXPECT_FALSE(sdp_rfcomm_record(&e, wanted, 1, SDP_UUID_HEADSET, &info));
+
+    // SupportedFeatures, as a hands-free unit's record has them; too little room.
+    const uint16_t hf[] = {SDP_UUID_HANDSFREE, SDP_UUID_GENERIC_AUDIO};
+
+    n = sdp_rfcomm_service(record, sizeof(record), hf, 2, 3, SDP_UUID_HANDSFREE, 0x0109, nullptr, 0x0024);
+    ASSERT_TRUE(sdp_validate(record, n));
+    lists = {0x35, (uint8_t)n};
+    lists.insert(lists.end(), record, record + n);
+    ASSERT_TRUE(sdp_element_parse(lists.data(), lists.size(), &e));
+    ASSERT_TRUE(sdp_rfcomm_record(&e, hf, 1, SDP_UUID_HANDSFREE, &info));
+    EXPECT_EQ(info.channel, 3);
+    EXPECT_EQ(info.features, 0x0024);
+    EXPECT_EQ(sdp_rfcomm_service(record, 40, hf, 2, 3, SDP_UUID_HANDSFREE, 0x0109, nullptr, 0x0024), 0u);
+}
+
 namespace
 {
 /** DOS64's records, as sdpserver.c has them: an A2DP source and an AVRCP controller. */

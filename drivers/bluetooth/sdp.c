@@ -565,6 +565,159 @@ bool sdp_a2dp_sink_record(const sdp_element *lists, sdp_a2dp_info *out)
     return false;
 }
 
+bool sdp_rfcomm_channel(const sdp_element *list, uint8_t *channel)
+{
+    sdp_element protocol;
+    size_t      cursor = 0;
+
+    if(list->type == SDP_ALTERNATIVE)
+    {
+        sdp_element inner;
+
+        while(sdp_next(list, &cursor, &inner))
+            if(sdp_rfcomm_channel(&inner, channel)) return true;
+
+        return false;
+    }
+
+    if(list->type != SDP_SEQUENCE) return false;
+
+    while(sdp_next(list, &cursor, &protocol))
+    {
+        sdp_element uuid, parameter;
+        size_t      inner = 0;
+        uint64_t    v;
+
+        if(protocol.type != SDP_SEQUENCE || !sdp_next(&protocol, &inner, &uuid)) continue;
+
+        if(sdp_uuid_is(&uuid, SDP_UUID_RFCOMM) && sdp_next(&protocol, &inner, &parameter) && sdp_uint(&parameter, &v) &&
+           v >= 1 && v <= 30)
+        {
+            *channel = (uint8_t)v;
+            return true;
+        }
+    }
+
+    return false;
+}
+
+bool sdp_rfcomm_record(const sdp_element *lists, const uint16_t *classes, int count, uint16_t profile16,
+                       sdp_rfcomm_info *out)
+{
+    // The classes in the order asked: a headset's HSP 1.2 class before the older one, say.
+    for(int c = 0; c < count; c++)
+    {
+        sdp_element record;
+        size_t      cursor = 0;
+
+        while(sdp_next(lists, &cursor, &record))
+        {
+            sdp_element list;
+
+            if(!sdp_record_has_class(&record, classes[c])) continue;
+            if(!sdp_attribute(&record, SDP_ATTR_PROTOCOL_DESCRIPTOR_LIST, &list)) continue;
+
+            *out = (sdp_rfcomm_info){.service_class = classes[c]};
+
+            if(!sdp_rfcomm_channel(&list, &out->channel)) continue;
+
+            out->version       = sdp_profile_version(&record, profile16);
+            out->features      = number(&record, SDP_ATTR_SUPPORTED_FEATURES);
+            out->remote_volume = flag(&record, SDP_ATTR_REMOTE_AUDIO_VOLUME);
+            return true;
+        }
+    }
+
+    return false;
+}
+
+static uint8_t *put_uuid16(uint8_t *p, uint16_t uuid)
+{
+    *p++ = 0x19;
+    return put16(p, uuid);
+}
+
+static uint8_t *put_attribute(uint8_t *p, uint16_t id)
+{
+    *p++ = 0x09;
+    return put16(p, id);
+}
+
+size_t sdp_rfcomm_service(uint8_t *out, size_t room, const uint16_t *classes, int count, uint8_t channel,
+                          uint16_t profile16, uint16_t version, const char *name, int32_t features)
+{
+    size_t name_length = 0;
+
+    while(name && name[name_length]) name_length++;
+
+    if(count < 1 || count > 8 || name_length > 64) return 0;
+
+    // The attributes' bytes, then the sequence's header of two bytes (35h and their length) before them.
+    size_t body = 8 + (5 + 3 * (size_t)count) + 17 + 8 + 13 + (name ? 5 + name_length : 0) + (features >= 0 ? 6 : 0);
+
+    if(body + 2 > room || body > 255) return 0;
+
+    uint8_t *p = out;
+
+    *p++ = 0x35;
+    *p++ = (uint8_t)body;
+
+    p    = put_attribute(p, SDP_ATTR_SERVICE_RECORD_HANDLE);
+    *p++ = 0x0A;
+
+    for(int i = 0; i < 4; i++) *p++ = 0;
+
+    p    = put_attribute(p, SDP_ATTR_SERVICE_CLASS_ID_LIST);
+    *p++ = 0x35;
+    *p++ = (uint8_t)(3 * count);
+
+    for(int i = 0; i < count; i++) p = put_uuid16(p, classes[i]);
+
+    p    = put_attribute(p, SDP_ATTR_PROTOCOL_DESCRIPTOR_LIST);
+    *p++ = 0x35;
+    *p++ = 12;
+    *p++ = 0x35;
+    *p++ = 3;
+    p    = put_uuid16(p, SDP_UUID_L2CAP);
+    *p++ = 0x35;
+    *p++ = 5;
+    p    = put_uuid16(p, SDP_UUID_RFCOMM);
+    *p++ = 0x08;
+    *p++ = channel;
+
+    p    = put_attribute(p, SDP_ATTR_BROWSE_GROUP_LIST);
+    *p++ = 0x35;
+    *p++ = 3;
+    p    = put_uuid16(p, SDP_UUID_PUBLIC_BROWSE_ROOT);
+
+    p    = put_attribute(p, SDP_ATTR_PROFILE_DESCRIPTOR_LIST);
+    *p++ = 0x35;
+    *p++ = 8;
+    *p++ = 0x35;
+    *p++ = 6;
+    p    = put_uuid16(p, profile16);
+    *p++ = 0x09;
+    p    = put16(p, version);
+
+    if(name)
+    {
+        p    = put_attribute(p, SDP_ATTR_SERVICE_NAME);
+        *p++ = 0x25;
+        *p++ = (uint8_t)name_length;
+        copy(p, name, name_length);
+        p += name_length;
+    }
+
+    if(features >= 0)
+    {
+        p    = put_attribute(p, SDP_ATTR_SUPPORTED_FEATURES);
+        *p++ = 0x09;
+        p    = put16(p, (uint16_t)features);
+    }
+
+    return (size_t)(p - out);
+}
+
 // ----- The server
 
 /** Whether @p uuid is somewhere in @p e, nested sequences included. */

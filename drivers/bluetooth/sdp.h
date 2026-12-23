@@ -92,15 +92,27 @@ extern "C"
 #define SDP_ATTR_HID_NORMALLY_CONNECTABLE 0x020D
 #define SDP_ATTR_HID_BOOT_DEVICE          0x020E
 
-/// A2DP's SupportedFeatures.
+/// A2DP's SupportedFeatures, and HFP's, the same attribute.
 #define SDP_ATTR_A2DP_SUPPORTED_FEATURES 0x0311
+#define SDP_ATTR_SUPPORTED_FEATURES      0x0311
+
+/// The Headset profile's Remote Audio Volume Control, a headset's (HSP 1.2, 5.3).
+#define SDP_ATTR_REMOTE_AUDIO_VOLUME 0x0302
 
 /// 16-bit UUIDs of the Assigned Numbers: protocols and service classes.
 #define SDP_UUID_SDP                0x0001
+#define SDP_UUID_RFCOMM             0x0003
 #define SDP_UUID_L2CAP              0x0100
 #define SDP_UUID_HIDP               0x0011
 #define SDP_UUID_AVDTP              0x0019
 #define SDP_UUID_PUBLIC_BROWSE_ROOT 0x1002
+#define SDP_UUID_SERIAL_PORT        0x1101
+#define SDP_UUID_HEADSET            0x1108  ///< The Headset profile, and a headset's service class.
+#define SDP_UUID_HEADSET_AG         0x1112  ///< The Headset profile's audio gateway.
+#define SDP_UUID_HANDSFREE          0x111E
+#define SDP_UUID_HANDSFREE_AG       0x111F
+#define SDP_UUID_HEADSET_HS         0x1131  ///< A headset's service class, HSP 1.2's.
+#define SDP_UUID_GENERIC_AUDIO      0x1203
 #define SDP_UUID_AUDIO_SOURCE       0x110A
 #define SDP_UUID_AUDIO_SINK         0x110B
 #define SDP_UUID_ADVANCED_AUDIO     0x110D
@@ -260,6 +272,38 @@ extern "C"
 
     /** Finds the first A2DP sink's record (Audio Sink, 0x110B) of @p lists. False when there is none. */
     bool sdp_a2dp_sink_record(const sdp_element *lists, sdp_a2dp_info *out);
+
+    /**
+     * The RFCOMM server channel of a protocol descriptor list (L2CAP, then RFCOMM with its channel): false when it has
+     * none (D383).
+     */
+    bool sdp_rfcomm_channel(const sdp_element *list, uint8_t *channel);
+
+    /** A service reached over RFCOMM, as sdp_rfcomm_record() finds it. */
+    typedef struct
+    {
+        uint8_t  channel;        ///< Its RFCOMM server channel, 1 to 30.
+        uint16_t service_class;  ///< Which of the classes asked for its record has.
+        uint16_t version;        ///< Of the profile asked for, in its BluetoothProfileDescriptorList; 0 when not told.
+        uint16_t features;       ///< Its SupportedFeatures (HFP's), 0 when it has none.
+        bool     remote_volume;  ///< A headset's Remote Audio Volume Control (HSP).
+    } sdp_rfcomm_info;
+
+    /**
+     * Finds the first record of @p lists whose ServiceClassIDList holds one of the @p count classes, in the order they
+     * are given, with an RFCOMM channel; @p profile16 names the profile whose version is wanted. False when none has.
+     */
+    bool sdp_rfcomm_record(const sdp_element *lists, const uint16_t *classes, int count, uint16_t profile16,
+                           sdp_rfcomm_info *out);
+
+    /**
+     * Builds a service record reached over RFCOMM channel @p channel, for the server's records: its handle 0 (the
+     * server gives it one), the @p count service classes, L2CAP and RFCOMM, the public browse group, profile
+     * @p profile16 of @p version, @p name when not NULL (ServiceName), and SupportedFeatures when @p features is not
+     * negative. Its bytes, at most @p room, or 0 when they do not fit.
+     */
+    size_t sdp_rfcomm_service(uint8_t *out, size_t room, const uint16_t *classes, int count, uint8_t channel,
+                              uint16_t profile16, uint16_t version, const char *name, int32_t features);
 
     /// The server's (part B, 4.4): its error codes, and the most bytes of an answer it puts together.
 #define SDP_ERROR_INVALID_HANDLE 0x0002
