@@ -2707,10 +2707,11 @@ Wanted someday, not scheduled in any milestone.
       modes it is linear in, mapped straight into the client's address space, as a new DOS64 call that aliases the
       VDM's memory, so that a write no longer faults and goes through the emulated CPU (D101, D375). PC Player
       Benchmark's 640x480 mode went from 0.3 frames a second to 224.7, Quake's 640x480 from 0.6 to 215
-- [ ] Native DPMI clients' planar and chain-4 video memory: DOOM 1.9's mode X (2.3 frames a second) and mode 13h still
+- [x] Native DPMI clients' planar and chain-4 video memory: DOOM 1.9's mode X (2.3 frames a second) and mode 13h still
       go through the emulated CPU a fault an instruction (D375). A shadow of the planes is unsound with the latches;
       a way left to try is carrying on in the emulated CPU past the faulting instruction, for as long as the client's
-      code keeps reaching video memory, so that a loop costs one fault
+      code keeps reaching video memory, so that a loop costs one fault. Done so (D382): DOOM's timedemo went from 3.0
+      frames a second to 17.5, and ends cleanly; Quake's mode 10 from 3.5 to 29.8
 
 ## SDK libraries
 

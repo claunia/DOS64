@@ -9798,6 +9798,52 @@ around (212 advertising reports), OFF and ON worked. On the host, the TLVs, the 
 and the commands of the real `.sfi` byte for byte, its `.ddc`'s records, and Realtek's formats, project IDs and patches
 cut from the real `rtl_bt` files of both formats. No Realtek controller was at hand: BTRTL.SYS is untried on one.
 
+### D382: After an access to planar or chain-4 video memory, the emulated CPU goes on with the client's code
+
+2026-12-23. Refines D101 and D375. In the VGA's planar modes and mode 13h's chain-4, each of a native client's accesses
+to video memory faulted and the emulated CPU carried out that one instruction: DOOM 1.9, in mode X, drew 3 frames a
+second, a fault for each pixel of a column or a span.
+- **What was weighed:** a shadow of the planes, copied in and out around each change of the map mask, is wrong with the
+  latches (D375). Chain-4 cannot be shown at the page level either: DOSBox keeps chain-4's byte *n* in plane *n* mod 4
+  at plane offset *n* with its two low bits clear, so in its memory each four bytes of the window are followed by
+  twelve that chain-4 does not reach, and a page of the window is spread over four of DOSBox's, which no alias
+  shows; keeping it the other way would break a program that draws in mode 13h and then unchains it. A fast path for
+  planar writes in write mode 0 with every plane enabled would still cost a fault a store, and would repeat the VGA's
+  rules that DOSBox already has. Carrying on in the emulated CPU costs one fault a loop and leaves the map mask, the
+  latches, the read map, the write modes, the bit mask and set/reset all to DOSBox's page handlers, as before.
+- **The run:** after the faulting instruction, the emulated CPU goes on with the client's next instructions, with the
+  client's LDT, segments and registers, while they keep reaching the VGA window's pages that are not plain memory: a
+  counting page handler stands for them and passes each access on to DOSBox's own. The run ends when 256 instructions
+  in a row reached none, when the client's slice ends (the hardware interrupts then come as when it runs natively),
+  or before an instruction the emulated CPU does not carry out exactly as the processor would: anything of the FPU,
+  MMX or SSE, whose registers are the processor's; segment loads, PUSHF and POPF, far transfers, interrupts, IRET,
+  HLT, RDTSC, CPUID, privileged instructions; anything that can raise an exception (BOUND, INTO, invalid encodings,
+  DIV and IDIV of memory); REP CMPS and REP SCAS, which DOSBox runs to their end and then goes on unseen; and 486
+  instructions on an emulated 386. A DIV or IDIV of a register is carried out when its divisor and quotient are seen
+  to raise no divide error, as DOOM's fixed-point divisions between columns do not. The client then goes on
+  natively from there, with the registers and arithmetic flags the run left; its FPU, SSE and segment registers were
+  never touched. IN, OUT, CLI and STI on the way are carried out by the host between two runs, exactly as when they
+  fault natively, so ports see the time they are reached at (D365) and the virtual interrupt flag stays the host's;
+  an interrupt taken there gives the client back to its native loop. A client that single-steps sees one instruction.
+- **Speed:** instructions are decoded a straight run at a time, up to a jump, a call or a return, which the emulated
+  CPU carries out in one go; the runs decoded are kept, by address, for the next pass of a loop, and used again only
+  while their code is the same byte for byte. A REP MOVS, STOS or LODS is given as many cycles as its count, so that
+  it ends in one go and the emulated CPU stops right after it.
+- **Time:** the run takes the client's real time, which idle() catches up as the client's (D365); the machine's cycles
+  are left as they were, as for one instruction.
+- **Limits:** the emulated CPU reads the client's memory through DOSBox, where a page the client has not reads as
+  FFh rather than faulting, which only a faulty program would notice; the linear framebuffer's pages that are not
+  plain memory, as an S3's MMIO, are not counted, so a run there ends after 256 instructions.
+
+The choice of instructions, their lengths, the runs kept and when a run ends (`dosbox/vdm/vidrun.cpp`) are unit
+tested on the host. With KVM, against the VDM before this change: DOOM 1.9's `-timedemo demo3` from 3.0 frames a
+second (24,643 realtics, with D365's fixes of the same day; without them it hung at its end) to 17.5 (4,274); Quake's
+timedemo in mode 10 from 3.5 to 29.8, in mode 0 from 105.2 to 119.0, in mode 12 (640x480) from 193.9 to 279.8; PC
+Player Benchmark's VGA mode from 283.4 to 772.0 and its 640x480 mode from 243.8 to 732.1, most of both from D365's
+fixes, which alone give 464.2 there; Chris's 3D Benchmark 900.7 and 915.9, Superscape's 3D Benchmark 6.6 and 6.6, and
+CACHECHK's clock 125.3 MHz in both. The DPMI test programs pass, and the screens of DOOM, Quake, PC Player Benchmark
+and Wolfenstein 3D look as they should.
+
 ### D383: RFCOMM, DOS64's SDP records and SCO links in the kernel's layer, and the Headset profile in BTAUDIO.SYS
 
 2026-12-23. M28's headsets' microphones need a voice link and the profiles that control it: HSP and HFP over RFCOMM,

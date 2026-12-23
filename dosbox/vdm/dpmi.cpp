@@ -53,6 +53,7 @@
 #include "hardware/timer.h"
 #include "msr.h"
 #include "videomem.h"
+#include "vidrun.h"
 
 #include <dos64.h>
 #include <dpmi/descriptor.h>
@@ -2556,19 +2557,204 @@ void host_stub(uint32_t offset)
 bool device_memory(uint32_t address)
 { return (address >= vga_start && address < vga_end) || (address >= lfb_start && address < lfb_end); }
 
+/// The straight runs of instructions the emulated CPU carried out lately for the client (D382).
+VDM_LineCache line_cache;
+
+/// When the client's native run ends, in DOS64's milliseconds: an emulated run (D382) ends there too.
+int64_t run_deadline = 0;
+
 /**
- * Carries out the client's instruction at CS:EIP in the emulated CPU, in protected mode with the client's segments, so
- * that what it reads or writes in the emulated devices' memory goes through them; a string instruction runs to its
- * end. The emulated CPU's own state is put back after. With @p tables, the instruction is SGDT, SIDT, SLDT, STR or
- * SMSW, which raise general protection faults in ring 3 when DOS64 has turned on the processor's user-mode instruction
- * prevention: they show no GDT (base and limit 0), no LDT, the real-mode interrupt table, and CR0 as a client reads it.
+ * The emulated CPU, borrowed to carry out the client's instructions in protected mode with the client's LDT, registers
+ * and segments, so that what they read or write in the emulated devices' memory goes through the emulated devices.
+ * The emulated CPU's own state is put back when it goes; store() gives the client what the instructions left first.
+ * With @p tables, the instruction is SGDT, SIDT, SLDT, STR or SMSW, which raise general protection faults in ring 3
+ * when DOS64 has turned on the processor's user-mode instruction prevention: they show no GDT (base and limit 0), no
+ * LDT, the real-mode interrupt table, and CR0 as a client reads it.
  */
-bool emulate_instruction(bool tables)
+class ClientCpu
 {
-    dos64_dpmi_context &c = client.context;
+public:
+    explicit ClientCpu(bool tables)
+    {
+        const dos64_dpmi_context &c = client.context;
 
-    if(!client.tables) return false;
+        CPU_LGDT(bios_selector + 7, tables_linear);
+        CPU_SET_CRX(0, cpu.cr0 | CR0_PROTECTION);
+        CPU_LLDT(0x08);
+        cpu.cpl = 0;
 
+        if(tables)
+        {
+            CPU_LLDT(0);
+            CPU_SET_CRX(0, client_cr0 & ~CR0_PAGING);
+            CPU_LGDT(0, 0);
+        }
+
+        const uint16_t selectors[] = {c.es, c.cs, c.ss, c.ds, c.fs, c.gs};
+
+        for(unsigned i = 0; i < 6; i++)
+        {
+            Segs.val[i]  = selectors[i];
+            Segs.phys[i] = selector_valid(selectors[i]) || is_bios_selector(selectors[i]) ? base_of(selectors[i]) : 0;
+        }
+
+        cpu.code.big      = dpmi_descriptor_32bit(descriptor_of(c.cs));
+        cpu.stack.big     = dpmi_descriptor_32bit(descriptor_of(c.ss));
+        cpu.stack.mask    = cpu.stack.big ? 0xFFFFFFFF : 0xFFFF;
+        cpu.stack.notmask = ~cpu.stack.mask;
+
+        reg_eax = c.eax;
+        reg_ebx = c.ebx;
+        reg_ecx = c.ecx;
+        reg_edx = c.edx;
+        reg_esi = c.esi;
+        reg_edi = c.edi;
+        reg_ebp = c.ebp;
+        reg_esp = c.esp;
+        reg_eip = c.eip;
+        CPU_SetFlags(c.eflags & ~(FLAG_IF | FLAG_TF), FMASK_NORMAL);
+        lflags.type = t_UNKNOWN;
+    }
+
+    ClientCpu(const ClientCpu &)            = delete;
+    ClientCpu &operator=(const ClientCpu &) = delete;
+
+    ~ClientCpu()
+    {
+        cpu_regs   = saved_regs;
+        Segs       = saved_segs;
+        cpu        = saved_cpu;
+        lflags     = saved_lflags;
+        cpudecoder = saved_decoder;
+        CPU_LGDT(cpu.gdt.GetLimit(), cpu.gdt.GetBase());
+
+        // The instructions ran in the client's time, which idle() counts: the emulated machine's millisecond goes on.
+        CPU_Cycles    = saved_cycles;
+        CPU_CycleLeft = saved_left;
+    }
+
+    /** One step of the instruction at CS:EIP: a whole instruction, or a part of a REP string instruction. */
+    static void step()
+    {
+        CPU_Cycles    = 1;
+        CPU_CycleLeft = 0;
+        CPU_Core_Normal_Run();
+    }
+
+    /** The instruction at CS:EIP, to its end: a REP string instruction stays at its instruction until it is done. */
+    static void instruction()
+    {
+        const uint32_t start = reg_eip;
+
+        for(unsigned steps = 0; reg_eip == start && steps < 0x400000; steps++) step();
+    }
+
+    /// The most passes of a REP string instruction carried out at once, between two looks at the time.
+    static constexpr uint32_t max_repeat = 0x10000;
+
+    /**
+     * Reads VDM_LINE_CODE bytes of the client's code at linear address @p at into @p code; false for code in the
+     * devices' memory, which is left to the client, which faults there as it would anyway. Within a page, the code is
+     * read as the client would; across pages, through the emulated CPU, which reads a page the client has not as FFh,
+     * so that the bytes past an instruction cannot fault here.
+     */
+    static bool read_code(uint32_t at, uint8_t (&code)[VDM_LINE_CODE])
+    {
+        if(device_memory(at) || device_memory(at + sizeof(code) - 1)) return false;
+
+        if((at & 0xFFF) <= 0x1000 - sizeof(code))
+            std::memcpy(code, linear(at), sizeof(code));
+        else
+            for(uint32_t i = 0; i < sizeof(code); i++) code[i] = mem_readb(at + i);
+
+        return true;
+    }
+
+    /**
+     * Goes on with the instructions that follow, for as long as they keep reaching the VGA window's planar or chain-4
+     * memory (D382), until the client's slice ends: each straight run of them, up to a jump, a call or a return, is
+     * decoded once and carried out in one go.
+     *
+     * @return why it ended: VDM_RunNext::port for an IN, OUT, CLI or STI, for the host to carry out; otherwise the
+     *         client goes on natively from CS:EIP.
+     */
+    static VDM_RunNext run(VDM_RunBudget &budget)
+    {
+        const bool i486 = CPU_ArchitectureType >= ArchitectureType::Intel486OldSlow;
+
+        for(uint32_t lines = 1;; lines++)
+        {
+            const uint32_t at = static_cast<uint32_t>(Segs.phys[cs] + reg_eip);
+            uint8_t        code[VDM_LINE_CODE];
+
+            if(!read_code(at, code)) return VDM_RunNext::stop;
+
+            const VDM_Line &line = line_cache.get(at, code, cpu.code.big, i486);
+
+            unsigned count = line.count;
+
+            if(!count)
+            {
+                // A division of a register is carried out when it raises no divide error, which then stays the
+                // processor's to raise, with the client's handlers.
+                const uint32_t regs[8] = {reg_eax, reg_ecx, reg_edx, reg_ebx, reg_esp, reg_ebp, reg_esi, reg_edi};
+
+                if(line.next != VDM_RunNext::divide || VDM_DivideFaults(code, cpu.code.big, regs))
+                    return line.next == VDM_RunNext::port ? VDM_RunNext::port : VDM_RunNext::stop;
+
+                count = 1;
+            }
+
+            CPU_CycleLeft = 0;
+
+            if(line.repeat)
+            {
+                // The instructions before a REP string instruction, then it with as many cycles as its count, so that
+                // it runs to its end, or a long one in parts, and the emulated CPU stops right after it.
+                if(count > 1)
+                {
+                    CPU_Cycles = static_cast<int32_t>(count - 1);
+                    CPU_Core_Normal_Run();
+
+                    // Should the emulated CPU have stopped short of it, the run goes on from where it is.
+                    if(static_cast<uint32_t>(Segs.phys[cs] + reg_eip) != at + line.last) continue;
+                }
+
+                const uint32_t left = line.repeat == 32 ? reg_ecx : reg_cx;
+
+                CPU_Cycles = static_cast<int32_t>(left < 1 ? 1 : left > max_repeat ? max_repeat : left);
+            }
+            else
+                CPU_Cycles = static_cast<int32_t>(count);
+
+            CPU_Core_Normal_Run();
+
+            if(!budget.step(VDM_VideoAccesses(), count)) return VDM_RunNext::stop;
+
+            // The machine's time and interrupts come when the client's slice ends, as if it had run natively.
+            if(lines % 64 == 0 && dos64_ticks() >= run_deadline) return VDM_RunNext::stop;
+        }
+    }
+
+    /** Gives the client the registers and flags the instructions left. */
+    static void store()
+    {
+        dos64_dpmi_context &c = client.context;
+
+        FillFlags();
+        c.eax    = reg_eax;
+        c.ebx    = reg_ebx;
+        c.ecx    = reg_ecx;
+        c.edx    = reg_edx;
+        c.esi    = reg_esi;
+        c.edi    = reg_edi;
+        c.ebp    = reg_ebp;
+        c.esp    = reg_esp;
+        c.eip    = reg_eip;
+        c.eflags = (c.eflags & ~arithmetic_flags) | (reg_flags & arithmetic_flags);
+    }
+
+private:
     const CPU_Regs     saved_regs    = cpu_regs;
     const Segments     saved_segs    = Segs;
     const CPUBlock     saved_cpu     = cpu;
@@ -2576,77 +2762,65 @@ bool emulate_instruction(bool tables)
     CPU_Decoder *const saved_decoder = cpudecoder;
     const int32_t      saved_cycles  = CPU_Cycles;
     const int32_t      saved_left    = CPU_CycleLeft;
+};
 
-    CPU_LGDT(bios_selector + 7, tables_linear);
-    CPU_SET_CRX(0, cpu.cr0 | CR0_PROTECTION);
-    CPU_LLDT(0x08);
-    cpu.cpl = 0;
+/**
+ * Carries out the client's instruction at CS:EIP in the emulated CPU (D101); a string instruction runs to its end.
+ * After an access to video memory, the emulated CPU goes on with the client's next instructions while they keep
+ * drawing there, so that a loop drawing on the planes costs one fault (D382); IN, OUT, CLI and STI on the way are
+ * carried out by the host as when they fault, and the client goes on natively from where the run ends. A client
+ * that single-steps, with TF, sees one instruction at a time. With @p tables, the instruction is one of those that
+ * read the descriptor tables (ClientCpu).
+ */
+bool emulate_instruction(bool tables)
+{
+    if(!client.tables) return false;
 
-    if(tables)
+    const bool    go_on = !tables && !(client.context.eflags & FLAG_TF);
+    bool          first = true;
+    VDM_RunBudget budget(VDM_VideoAccesses());
+
+    // The accesses to video memory are counted while the client's instructions run in the emulated CPU, and while the
+    // host carries out its ports between two runs, which may change the adapter's handlers, whose new ones are counted.
+    struct Counting
     {
-        CPU_LLDT(0);
-        CPU_SET_CRX(0, client_cr0 & ~CR0_PAGING);
-        CPU_LGDT(0, 0);
-    }
+        explicit Counting(bool on) : on(on)
+        {
+            if(on) VDM_VideoCountStart();
+        }
 
-    const uint16_t selectors[] = {c.es, c.cs, c.ss, c.ds, c.fs, c.gs};
+        ~Counting()
+        {
+            if(on) VDM_VideoCountStop();
+        }
 
-    for(unsigned i = 0; i < 6; i++)
+        bool on;
+    } counting(go_on);
+
+    for(;;)
     {
-        Segs.val[i]  = selectors[i];
-        Segs.phys[i] = selector_valid(selectors[i]) || is_bios_selector(selectors[i]) ? base_of(selectors[i]) : 0;
+        VDM_RunNext next = VDM_RunNext::stop;
+
+        {
+            ClientCpu emulated(tables);
+
+            if(first) ClientCpu::instruction();
+
+            if(go_on) next = ClientCpu::run(budget);
+
+            ClientCpu::store();
+        }
+
+        first = false;
+
+        if(next != VDM_RunNext::port) return true;
+
+        // An interrupt the client took on the way, or its end, gives it back to the loop that runs it natively.
+        const uint64_t taken = interrupts_taken;
+
+        if(!privileged_instruction() || client.ending || interrupts_taken != taken || dos64_ticks() >= run_deadline)
+            return true;
     }
-
-    cpu.code.big      = dpmi_descriptor_32bit(descriptor_of(c.cs));
-    cpu.stack.big     = dpmi_descriptor_32bit(descriptor_of(c.ss));
-    cpu.stack.mask    = cpu.stack.big ? 0xFFFFFFFF : 0xFFFF;
-    cpu.stack.notmask = ~cpu.stack.mask;
-
-    reg_eax = c.eax;
-    reg_ebx = c.ebx;
-    reg_ecx = c.ecx;
-    reg_edx = c.edx;
-    reg_esi = c.esi;
-    reg_edi = c.edi;
-    reg_ebp = c.ebp;
-    reg_esp = c.esp;
-    reg_eip = c.eip;
-    CPU_SetFlags(c.eflags & ~(FLAG_IF | FLAG_TF), FMASK_NORMAL);
-    lflags.type = t_UNKNOWN;
-
-    // One instruction at a time, until EIP moves on: a REP stays at its instruction until it is done.
-    const uint32_t start = c.eip;
-
-    for(unsigned steps = 0; reg_eip == start && steps < 0x400000; steps++)
-    {
-        CPU_Cycles    = 1;
-        CPU_CycleLeft = 0;
-        CPU_Core_Normal_Run();
-    }
-
-    FillFlags();
-    c.eax    = reg_eax;
-    c.ebx    = reg_ebx;
-    c.ecx    = reg_ecx;
-    c.edx    = reg_edx;
-    c.esi    = reg_esi;
-    c.edi    = reg_edi;
-    c.ebp    = reg_ebp;
-    c.esp    = reg_esp;
-    c.eip    = reg_eip;
-    c.eflags = (c.eflags & ~arithmetic_flags) | (reg_flags & arithmetic_flags);
-
-    cpu_regs   = saved_regs;
-    Segs       = saved_segs;
-    cpu        = saved_cpu;
-    lflags     = saved_lflags;
-    cpudecoder = saved_decoder;
-    CPU_LGDT(cpu.gdt.GetLimit(), cpu.gdt.GetBase());
-
-    // The instruction ran in the client's time, which idle() counts: the emulated machine's millisecond goes on.
-    CPU_Cycles    = saved_cycles;
-    CPU_CycleLeft = saved_left;
-    return true;
 }
 
 void handle_event()
@@ -2798,6 +2972,7 @@ void finish()
 
     // The video memory shown goes with the client; the next one's accesses show it again.
     VDM_VideoHide();
+    line_cache.clear();
 
     // The client that ran this one goes on, back from its EXEC; the host's area is its.
     if(client.nested)
@@ -2833,6 +3008,14 @@ void run_client()
 {
     client.callback_done = false;
 
+    // A client that runs nested, as a hardware interrupt's handler does, has its slice; the one below keeps its own.
+    struct Deadline
+    {
+        int64_t outer = run_deadline;
+
+        ~Deadline() { run_deadline = outer; }
+    } deadline;
+
     // The emulated machine runs when the slice ends, whatever the client raised meanwhile: a client that comes back
     // often, as one reading the timer's ports in a loop does, would otherwise never let its timer tick or its screen
     // be drawn.
@@ -2852,6 +3035,7 @@ void run_client()
         }
 
         client.context.slice = static_cast<uint32_t>(slice_end - now);
+        run_deadline         = slice_end;
         null_stale_segments();
 
         if(dos64_dpmi_run(&client.context) < 0)
