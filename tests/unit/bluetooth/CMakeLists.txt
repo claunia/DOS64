@@ -19,7 +19,8 @@
 # Unit tests for the kernel's Bluetooth layer (drivers/bluetooth), built for the host from its own sources: HCI's
 # commands, packets put together, the events of inquiry, LE scanning, remote names and connections, and L2CAP; SMP's
 # commands and pairing methods, the pairing cryptography against the specification's sample data, with the host's
-# mbedTLS, and BLUETOOTH.INI; RFCOMM's frames and multiplexer; the decisions of paired devices coming back; HID's
+# mbedTLS, and BLUETOOTH.INI; LE pairing as the central and as the peripheral, paired with each other; what DOS64 says
+# of itself while it can be found; RFCOMM's frames and multiplexer; the decisions of paired devices coming back; HID's
 # protocol clients, a BR/EDR HID session's states, and Sony's pads' reports; LE's isochronous channels' ISO data.
 
 set(bluetooth "${PROJECT_SOURCE_DIR}/drivers/bluetooth")
@@ -28,11 +29,11 @@ dos64_add_unit_test(bluetooth_tests SOURCES hci_tests.cpp devices_tests.cpp l2ca
                                             smp_tests.cpp smpcrypto_tests.cpp lepair_tests.cpp reconnect_tests.cpp
                                             isodata_tests.cpp "${bluetooth}/isodata.c"
                                             rfcomm_tests.cpp "${bluetooth}/rfcomm.c"
-                                            leresp_tests.cpp
+                                            leresp_tests.cpp discover_tests.cpp
                                             "${bluetooth}/hci.c" "${bluetooth}/devices.c" "${bluetooth}/l2cap.c"
                                             "${bluetooth}/keys.c" "${bluetooth}/smp.c" "${bluetooth}/smpcrypto.c"
                                             "${bluetooth}/lepair.c" "${bluetooth}/reconnect.c"
-                                            "${bluetooth}/leresp.c"
+                                            "${bluetooth}/leresp.c" "${bluetooth}/discover.c"
                                     LIBRARIES dos64_base dos64_mbedtls_full)
 dos64_add_unit_test(bluetooth_profile_tests SOURCES sdp_tests.cpp att_tests.cpp gatt_tests.cpp hidp_tests.cpp
                                                     hogp_tests.cpp hidsession_tests.cpp sonypad_tests.cpp
