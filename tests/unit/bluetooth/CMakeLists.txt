@@ -19,8 +19,8 @@
 # Unit tests for the kernel's Bluetooth layer (drivers/bluetooth), built for the host from its own sources: HCI's
 # commands, packets put together, the events of inquiry, LE scanning, remote names and connections, and L2CAP; SMP's
 # commands and pairing methods, the pairing cryptography against the specification's sample data, with the host's
-# mbedTLS, and BLUETOOTH.INI; the decisions of paired devices coming back; HID's protocol clients, and Sony's pads'
-# reports.
+# mbedTLS, and BLUETOOTH.INI; the decisions of paired devices coming back; HID's protocol clients, a BR/EDR HID
+# session's states, and Sony's pads' reports.
 
 set(bluetooth "${PROJECT_SOURCE_DIR}/drivers/bluetooth")
 
@@ -31,8 +31,10 @@ dos64_add_unit_test(bluetooth_tests SOURCES hci_tests.cpp devices_tests.cpp l2ca
                                             "${bluetooth}/lepair.c" "${bluetooth}/reconnect.c"
                                     LIBRARIES dos64_base dos64_mbedtls_full)
 dos64_add_unit_test(bluetooth_profile_tests SOURCES sdp_tests.cpp att_tests.cpp gatt_tests.cpp hidp_tests.cpp
-                                                    hogp_tests.cpp sonypad_tests.cpp "${bluetooth}/sdp.c"
-                                                    "${bluetooth}/att.c" "${bluetooth}/gatt.c" "${bluetooth}/hidp.c"
-                                                    "${bluetooth}/hogp.c" "${bluetooth}/sonypad.c" LIBRARIES dos64_usb)
+                                                    hogp_tests.cpp hidsession_tests.cpp sonypad_tests.cpp
+                                                    "${bluetooth}/sdp.c" "${bluetooth}/att.c" "${bluetooth}/gatt.c"
+                                                    "${bluetooth}/hidp.c" "${bluetooth}/hogp.c"
+                                                    "${bluetooth}/hidsession.c" "${bluetooth}/sonypad.c"
+                                                    LIBRARIES dos64_usb)
 target_include_directories(bluetooth_profile_tests PRIVATE "${bluetooth}")
 target_include_directories(bluetooth_tests PRIVATE "${bluetooth}" "${PROJECT_SOURCE_DIR}/kernel/include")
