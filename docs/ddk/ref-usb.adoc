@@ -56,8 +56,8 @@ kernel keeps the pointer `driver`. The `dos64_usb_driver` it points to has these
 |The driver's, given back to each function.
 
 |`probe`
-|Offered an interface of `device`, which `interface` describes: true takes it. The driver may make transfers here,
-waited for, to set the device up.
+|Offered an interface of `device`, a `dos64_usb_device` which only the kernel looks inside, which `interface` describes:
+true takes it. The driver may make transfers here, waited for, to set the device up.
 
 |`disconnect`
 |The `device` of which the driver took an interface went away: it is called once for the device, however many of its
@@ -85,8 +85,8 @@ as `"xhci0:3.2"`.
 |What the interface is, as its descriptor says.
 
 |`endpoint_count`, `endpoints`
-|Its endpoints, up to 8: each one's `address`, with `0x80` for IN, its `type`, 0 control, 1 isochronous, 2 bulk or 3
-interrupt, its `max_packet` size and its polling `interval`.
+|Its endpoints, up to 8, each a `dos64_usb_endpoint`: its `address`, with `0x80` for IN, its `type`, 0 control, 1
+isochronous, 2 bulk or 3 interrupt, its `max_packet` size and its polling `interval`.
 
 |`config`, `config_length`
 |The whole configuration descriptor the device is set to, for the descriptors of the interface's other alternate
@@ -696,12 +696,13 @@ with `0x80` for IN: `packets` packets, each of up to `packet_size` bytes, queued
 endpoint from a few frames on, as sound wants them. The endpoint is configured first with
 `dos64k_usb_configure_endpoint`, after a SET_INTERFACE request selected the alternate setting that has it.
 
-As the stream starts, `callback` is called with `context` for each packet, its `status` `DOS64_USB_ISO_FRESH`: an OUT
-stream's callback fills `data` with what goes first and sets `length`. Then, as the controller ends each packet, in the
-order they were queued, `callback` gets it again: an IN packet holds the `length` bytes that came, and an OUT packet is
-filled with what goes next. `status` is `DOS64_USB_ISO_OK`, or `DOS64_USB_ISO_ERROR` when the packet was lost (an
-error on the bus, or a frame the controller missed), whose data does not count. The packet is then queued again after
-the others, so that the stream goes on until `dos64k_usb_iso_stop`.
+As the stream starts, `callback` is called with `context` for each packet, a `dos64_usb_iso_packet` of `data`, `length`
+and `status`, its `status` `DOS64_USB_ISO_FRESH`: an OUT stream's callback fills `data` with what goes first and sets
+`length`. Then, as the controller ends each packet, in the order they were queued, `callback` gets it again: an IN
+packet holds the `length` bytes that came, and an OUT packet is filled with what goes next. `status` is
+`DOS64_USB_ISO_OK`, or `DOS64_USB_ISO_ERROR` when the packet was lost (an error on the bus, or a frame the controller
+missed), whose data does not count. The packet is then queued again after the others, so that the stream goes on until
+`dos64k_usb_iso_stop`.
 
 The callback is called in the interrupt, or on the timer tick with interrupts off: it does not wait, and `data` is the
 kernel's until it returns. `dos64k_usb_iso_start` itself never waits, so a sound card's `start` may call it with

@@ -329,11 +329,11 @@ bool dos64k_bluetooth_link_info(uint32_t link, dos64_bluetooth_link *info);
 ----
 
 Description::
-The `dos64k_bluetooth_link_info` function describes the connection `link` in `info`: its `controller`, the device's
-`address` and its `type` (`DOS64_BLUETOOTH_ADDRESS_BREDR`, `_LE_PUBLIC` or `_LE_RANDOM`), and `incoming`, true when the
-device called DOS64. A driver told of a connection by its `link` callback finds out with it which device it is. A
-paired LE device that changes its address, as phones and headsets do, is given by the address it was paired with, as
-`dos64k_bluetooth_paired` lists it.
+The `dos64k_bluetooth_link_info` function describes the connection `link` in the `dos64_bluetooth_link` at `info`: its
+`controller`, the device's `address` and its `type` (`DOS64_BLUETOOTH_ADDRESS_BREDR`, `_LE_PUBLIC` or `_LE_RANDOM`), and
+`incoming`, true when the device called DOS64. A driver told of a connection by its `link` callback finds out with it
+which device it is. A paired LE device that changes its address, as phones and headsets do, is given by the address it
+was paired with, as `dos64k_bluetooth_paired` lists it.
 
 Returns::
 True; false when no connection of that number is made.

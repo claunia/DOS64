@@ -72,7 +72,7 @@ processors.
 int DriverEntry(const dos64_driver_info *info);
 ----
 
-The structure it gets tells the driver how it was loaded:
+The structure it gets, a `dos64_driver_info`, tells the driver how it was loaded:
 
 [cols="1,4",options="header"]
 |===

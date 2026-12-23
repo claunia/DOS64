@@ -63,18 +63,18 @@ stays registered for good, as drivers are never unloaded. A driver calls it from
 |The driver's, given back to `setup`.
 
 |`ids`, `id_count`
-|The USB vendor and product IDs of the controllers it sets up. A `product` of `DOS64_BLUETOOTH_ANY_PRODUCT` takes every
-controller of the vendor. The same table can be the driver's `DOS64_HWIDS_USB_ID` table, which INSTALLHW and CONFIGURE
-read.
+|The USB vendor and product IDs of the controllers it sets up, each a `dos64_bluetooth_id` of a `vendor` and a
+`product`. A `product` of `DOS64_BLUETOOTH_ANY_PRODUCT` takes every controller of the vendor. The same table can be the
+driver's `DOS64_HWIDS_USB_ID` table, which INSTALLHW and CONFIGURE read.
 
 |`setup`
-|Sets up the controller `hci`, which `info` describes, through `dos64k_bluetooth_hci_command` and
-`dos64k_bluetooth_hci_event`. It is called where the driver may read files with `dos64k_read_file` and wait, never from
-an interrupt, and the kernel sends the controller nothing else meanwhile. It returns 0 when the controller now answers
-the standard commands, and the layer starts it: it resets it, reads what it is and turns it on. It returns
-`-DOS64_E_NOT_SUPPORTED` for a controller it does not know, which the layer starts as it is, and another negated
-`DOS64_E_*` code when the setup failed: the layer then leaves the controller alone, marked as failed, until BLUETOOTH
-turns it on again, which runs the setup again.
+|Sets up the controller `hci`, a `dos64_bluetooth_hci` which only the kernel looks inside, which `info` describes,
+through `dos64k_bluetooth_hci_command` and `dos64k_bluetooth_hci_event`. It is called where the driver may read files
+with `dos64k_read_file` and wait, never from an interrupt, and the kernel sends the controller nothing else meanwhile.
+It returns 0 when the controller now answers the standard commands, and the layer starts it: it resets it, reads what it
+is and turns it on. It returns `-DOS64_E_NOT_SUPPORTED` for a controller it does not know, which the layer starts as it
+is, and another negated `DOS64_E_*` code when the setup failed: the layer then leaves the controller alone, marked as
+failed, until BLUETOOTH turns it on again, which runs the setup again.
 |===
 
 The `dos64_bluetooth_hci_info` that `setup` is given is the kernel's until `setup` returns:
