@@ -1933,8 +1933,10 @@ controller through to the VM, and the exit criteria are on real hardware.
       passive background scan while an LE device paired is not connected, giving way to BLUETOOTH SCAN, and a
       paired device heard advertising, by its address, identity or RPA, connected to and encrypted, tried again later
       when it does not answer; devices that go have their keys, buttons and joysticks released; the decisions tested
-      on the host, page scan and the background scan run on a CSR8510 dongle with made-up bonds. Left: a DualSense
-      calling back and an LE controller reconnecting, with the user's devices; and the audio devices called as DOS64
+      on the host, page scan and the background scan run on a CSR8510 dongle with made-up bonds. A DualSense, switched
+      off and its PS button pressed, called DOS64, was answered, looked at DOS64's SDP records, was encrypted with its
+      link key and came back as a joystick with no command. Left: an LE controller reconnecting, with the user's
+      devices; and the audio devices called as DOS64
       starts, which come with headphones)
 - [ ] Keyboards and mice over BR/EDR: the HID profile's control and interrupt channels, the boot protocol, and report
       descriptors read with the USB HID code's parser, into the kernel's keyboard (with its LEDs) and mouse
@@ -1958,8 +1960,10 @@ controller through to the VM, and the exit criteria are on real hardware.
       as Sony's DualShock 4 and DualSense, and Xbox's wireless controllers, each as a task when it is taken on
       (D376: HID gamepads over both into the joystick interface; the DualSense and DualShock 4 decoded from their short
       and full reports, the full one asked for, the light bar and player light set; the Xbox Wireless Controller over
-      LE through HID over GATT and its standard report map. Left: the DualSense and the Xbox controller tried with the
-      user, as TESTING.md says)
+      LE through HID over GATT and its standard report map. A DualSense over BR/EDR, paired with a CSR8510 dongle: a
+      joystick of 6 axes, a hat and 15 buttons, its full reports, its sticks, triggers and buttons as over USB in
+      JOYSTICK, its light bar blue and player light 1. Left: the Xbox controller over LE with the user, and a game
+      through the VDM's game port with a Bluetooth pad)
 - [ ] Headphones and speakers: A2DP's AVDTP signalling, an SBC encoder, and the stream as an output device of the
       kernel's mixer, chosen with MIXER like any other; the volume through AVRCP's absolute volume
       (D372: the SBC encoder, in integers, every mode, proven by the tests' own decoder, itself proven on FFmpeg's
