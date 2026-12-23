@@ -1924,25 +1924,42 @@ controller through to the VM, and the exit criteria are on real hardware.
       typed), PAIRED, CONNECT, DISCONNECT and FORGET written, with their HELP and the User's Guide, and run on the
       dongle against made-up bonds and addresses no device has; with a DualSense and an iPhone: PAIR (Just Works, and
       the number compared), PAIRED, CONNECT, DISCONNECT and FORGET. Left: the passkey a keyboard types, with a real
-      keyboard; and a device paired with no scan before has no name or kind until the next scan)
+      keyboard. D376: a device paired with no scan before gets its name and kind as it connects, from its remote name,
+      class of device, HID record or GATT name and appearance; left: that seen with a real device)
 - [ ] Reconnecting by itself: the controller listens for paired BR/EDR devices that call back (keyboards and mice
       do), scans in the background for paired LE devices' advertising, and calls the paired audio devices when DOS64
       starts and when they come back in range; a device that goes away is let go cleanly (its keys and buttons up)
+      (D376: page scan while BR/EDR devices are paired, only they answered, authenticated if they do not ask; LE's
+      passive background scan while an LE device paired is not connected, giving way to BLUETOOTH SCAN, and a
+      paired device heard advertising, by its address, identity or RPA, connected to and encrypted, tried again later
+      when it does not answer; devices that go have their keys, buttons and joysticks released; the decisions tested
+      on the host, page scan and the background scan run on a CSR8510 dongle with made-up bonds. Left: a DualSense
+      calling back and an LE controller reconnecting, with the user's devices; and the audio devices called as DOS64
+      starts, which come with headphones)
 - [ ] Keyboards and mice over BR/EDR: the HID profile's control and interrupt channels, the boot protocol, and report
       descriptors read with the USB HID code's parser, into the kernel's keyboard (with its LEDs) and mouse
       (D373: SDP's client, with continued responses and a HID record's report descriptor, PSMs and flags, and HIDP's
       messages, with input reports decoded by lib/usb's parser, are written and tested on the host, with a DualShock
       4's record and reports; left: the SDP query and the two channels over L2CAP, SET_PROTOCOL and the LEDs' output
-      report, and the reports fed to the kernel's keyboard and mouse as USB's HID feeds them)
+      report, and the reports fed to the kernel's keyboard and mouse as USB's HID feeds them. D376: the SDP query
+      after encryption, the channels opened or taken from a device that calls, SET_PROTOCOL for boot devices only,
+      keyboards in the report protocol through lib/usb's new keyboard parser with their LEDs, mice and joysticks;
+      tested on the host, built and run on the dongle without a device. Left: a real keyboard and mouse)
 - [ ] Keyboards and mice over LE: HID over GATT, with the ATT and GATT client it needs (services, characteristics,
       notifications), into the same keyboard and mouse
       (D373: ATT's PDUs, GATT's client procedures and HID over GATT's discovery and set-up (Report Map, reports and
       their references, Protocol Mode, HID Information, battery, notifications) are written as state machines without
       a transport and tested on the host against a GATT server's attribute table; left: running them over LE's ATT
       channel once L2CAP and SMP come, retrying after pairing on an authentication error, and the reports fed to the
-      kernel's keyboard and mouse)
+      kernel's keyboard and mouse. D376: HID over GATT run on the ATT channel once encrypted with the LTK, started
+      again after encryption on an authentication error, the PnP ID, name and appearance read, notifications fed to
+      the same keyboard, mouse and joysticks. Left: a real LE keyboard or mouse)
 - [ ] Gamepads: HID gamepads over both, into the joystick interface, and the ones whose reports are their own, such
       as Sony's DualShock 4 and DualSense, and Xbox's wireless controllers, each as a task when it is taken on
+      (D376: HID gamepads over both into the joystick interface; the DualSense and DualShock 4 decoded from their short
+      and full reports, the full one asked for, the light bar and player light set; the Xbox Wireless Controller over
+      LE through HID over GATT and its standard report map. Left: the DualSense and the Xbox controller tried with the
+      user, as TESTING.md says)
 - [ ] Headphones and speakers: A2DP's AVDTP signalling, an SBC encoder, and the stream as an output device of the
       kernel's mixer, chosen with MIXER like any other; the volume through AVRCP's absolute volume
       (D372: the SBC encoder, in integers, every mode, proven by the tests' own decoder, itself proven on FFmpeg's

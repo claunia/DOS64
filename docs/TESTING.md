@@ -720,6 +720,44 @@ An empty value builds the kernel without it again. Only a device the tester owns
     CONNECT <identity address>` connects to it and encrypts with the LTK (`encrypting with its LTK`, then
     `encrypted`). On the phone, Settings, Bluetooth then lists the PC; forget it there before pairing again.
 
+**2026-12-23: keyboards, mice and gamepads, and paired devices coming back (D376).**
+
+- **On the host:** `usb_tests` runs `HidKeyboard.*` (keyboards in the report protocol: arrays, bitmaps, IDs, LEDs);
+  `bluetooth_tests` runs `BluetoothReconnect.*` (page scan, callers answered, advertisers by address, identity and
+  IRK, the role, the waits); `bluetooth_profile_tests` runs `BluetoothHidSession.*` and `BluetoothSonyPad.*` (the
+  short and full reports, the CRCs, the output report).
+- **On the dongle alone, 2026-12-23, CSR8510:** with two made-up bonds in `BLUETOOTH.INI` (one BR/EDR with a link key,
+  one LE with an LTK, `Controller` the dongle's address), the log shows `listening for paired devices` (Write Scan
+  Enable, page scan) and `scanning for paired LE devices` (the passive scan); `BLUETOOTH SCAN 5` works between them,
+  the background scan starting again after; `BLUETOOTH OFF` and `ON` set both up again; `BLUETOOTH CONNECT` to the
+  BR/EDR one ends in the page timeout, the background scan stopping while it connects; `FORGET` of both logs `no
+  longer listening` and stops the scan. No device heard around was connected to.
+- **With the user's devices** (theirs only; their hands are needed). Boot with the dongle passed through as above, an
+  empty `BLUETOOTH.INI` or none. The log lines are on COM1, `[bluetooth] ...`.
+  - *DualSense (BR/EDR):* hold Create and PS until the light bar flashes quickly; `BLUETOOTH SCAN`, then
+    `BLUETOOTH PAIR <address>`. Expect, after `paired with ... (BR/EDR, Just Works)`: `link N: HID record: subclass
+    .., report descriptor of ... bytes, PSMs 0011 and 0013`, `device 054C:0CE6`, the channels `open to PSM 0011` and
+    `open to PSM 0013`, `DualSense Wireless Controller (054C:0CE6): a joystick of 6 axes, 1 hats, 15 buttons`, `... is
+    a joystick`, three `report of ... bytes` lines, `feature report 05, ... bytes`, then `the pad sends its full
+    reports`; the light bar turns blue with the middle player light. The connection is no longer let go after the
+    pairing. `JOYSTICK` lists it; `JOYSTICK 1` follows its sticks, triggers, hat and buttons (mute is button 15). In
+    `C:\DEMOS\WOLF3D` (WOLF3D, Configure, joystick, calibrate), it walks and fires through the game port.
+  - *DualSense coming back:* hold PS about 10 s to switch it off: `link N disconnected (reason 13)` and `its devices
+    are gone`; `JOYSTICK` no longer lists it. Press PS: `... calls: answered`, `link N: connected ... called us`,
+    authentication with the link key (`encrypted`), the HID channels opened by the pad (or `not encrypted yet:
+    authenticating`, then the host's), and the joystick again, with no command. `BLUETOOTH PAIRED` shows it
+    `Connected, encrypted`.
+  - *Xbox Wireless Controller (LE, firmware 5.x):* switch it on, hold its pair button until the Xbox button flashes
+    quickly; `BLUETOOTH SCAN`, then `BLUETOOTH PAIR <address> /LE`. Expect `paired with ... (LE, ...)`, then
+    `HID over GATT: report map of ... bytes, N reports`, `device 045E:0B13` (or its product), `... a joystick of ...
+    axes`, the bond named `Xbox Wireless Controller` if it had no name, and reports. `JOYSTICK 1` follows it; Wolf3D
+    as above. Switch it off (hold Xbox): the link goes, the joystick with it. Switch it on: `paired device ...
+    advertises as ...: connecting`, `encrypting with its LTK`, `encrypted`, HID over GATT again, the joystick back.
+    A failure says why: `HID over GATT failed: error 05` means the pad wants an authenticated pairing.
+  - *A device paired with no scan before:* `BLUETOOTH FORGET` it, put it in pairing mode, `BLUETOOTH OFF`, `ON` (the
+    table is empty), `BLUETOOTH PAIR <address>`: `BLUETOOTH PAIRED` first shows no name; once connected the log says
+    `... is <name>` and `... is a device of kind Gamepad`, and `BLUETOOTH PAIRED` and `BLUETOOTH.INI` have both.
+
 ## 4. Before every commit
 
 - The code is formatted with `.clang-format` (`tools/check-format.sh`).

@@ -9352,3 +9352,60 @@ keys off the curve or reflected; the keys written to BLUETOOTH.INI, read back an
 and replies byte for byte. On the CSR8510 dongle: the setup accepted, BLUETOOTH.INI read at start, listed, forgotten,
 rewritten and removed, and pairing and connecting to addresses no device has ending in the page timeout or given up. No
 device was paired: that needs the user's devices and hands.
+### D376: Bluetooth's keyboards, mice and gamepads, and paired devices coming back by themselves
+
+2026-12-23. M28's HID tasks and its reconnection, on D370's connections, D373's protocol clients and D374's bonds,
+written from the HID Profile 1.1.1, HID over GATT 1.0 and the Core Specification 5.4 (volume 4, part E, 7.3.18 and
+7.8; volume 3, part C, 9.3). Sony's pads from their public protocol notes; Linux's hid-playstation and BlueZ, GPL-2.0,
+were not used.
+
+- **The HID host** (`drivers/bluetooth/hidhost.c`) starts when a connection is encrypted, as security.c tells it, never
+  before: a device answers SDP fully, and reports what it must, only then (the DualSense answered an empty
+  ServiceSearchAttribute before pairing). BR/EDR: the HID record (report descriptor, PSMs, subclass, boot flag) and the
+  Device ID record (vendor, product) are read over SDP; the control and interrupt channels are opened by DOS64 when it
+  connected, or taken when the device opens them as it calls back (PSMs 11h and 13h are listened on), the host opening
+  them itself when a device that called has not within 3 s. A pure state machine decides those steps
+  (`hidsession.c`). Reports are taken in the report protocol, a BR/EDR device's default: SET_PROTOCOL is sent only to
+  put a boot device whose descriptor is not understood in the boot protocol. LE: HID over GATT (`hogp.c`) runs on the
+  ATT channel, which the host takes on every LE connection so that a device's own requests are answered as an empty
+  GATT server's; a set-up that fails for want of authentication or encryption on a link not yet encrypted starts again
+  once it is. Then the PnP ID (2A50h), the Device Name (2A00h) and the Appearance (2A01h) are read by type, the first
+  before the devices are made, as a joystick is known by its vendor and product.
+- **One decoder for USB's and Bluetooth's reports**: reports go through lib/usb as USB's do. Keyboards needed one more
+  parser, `usb_hid_parse_keyboard()` in lib/usb (`hidkbd.c`): HID over GATT keeps a keyboard in the report protocol, so
+  its modifiers, keys (an array or a bitmap) and LEDs are found in the descriptor, each report turned into the boot
+  report's eight bytes and given to `usb_hid_keyboard_changes()`; its keys repeat from the kernel's tick, and the lock
+  LEDs go as an output report (HIDP DATA on the interrupt channel, or a write of the Output Report characteristic).
+  Pointers go to the mouse, joysticks and gamepads to D349's interface, kind HID, with the vendor and product the
+  device gave, so that a calibration of a model serves it over USB and Bluetooth alike. The kinds of mouse and joystick
+  are USB's: the system calls have none for Bluetooth, and adding one is left for a change of `syscalls.h`.
+- **Sony's pads** (`sonypad.c`): the DualSense and DualShock 4 send a short report (01h) until a feature report, the
+  calibration (05h, 02h), is read; DOS64 reads it, then takes the full report (31h, 11h), whose CRC-32 of the HIDP
+  header and the report is checked. Both are decoded into USB's six axes (X, Y, Z, Rz, Rx, Ry), hat and buttons in
+  Sony's order (the DualSense's fifteenth, mute, only in the full report), and the output report, with its CRC, turns
+  the light bar blue and the first player's light on, which shows the pad is taken.
+- **Reconnection** (`listen.c`, decisions in the pure `reconnect.c`): BR/EDR devices call back, as keyboards, mice and
+  the DualSense's PS button do, and do not answer pages otherwise; so the controller keeps page scan on (Write Scan
+  Enable 02h, not inquiry scan: it is not discoverable) while it has a BR/EDR bond, and answers only the devices paired
+  with it. DOS64 stays the peripheral of a device that calls, unless it has another BR/EDR connection and can switch
+  roles: then it asks to be the central rather than the peripheral of several piconets. A device that called and has
+  not encrypted after 3 s is asked to authenticate with its link key. LE devices advertise: while an LE bond is not
+  connected, no program scans and no connection is being made, the controller scans passively (30 ms of each 60 ms,
+  duplicates reported, so that a device is heard again after an attempt that failed), and a paired device heard
+  advertising as connectable within the last 1.5 s, by its address, identity address or the RPA its IRK resolves (in
+  the host: a 4.0 controller has no resolving list), is connected to, the scan stopped first as legacy commands are
+  not mixed with it. BLUETOOTH SCAN stops the background scan, which starts again after. A device that does not answer,
+  or whose connection goes within 10 s (as when it lost its keys), waits 2 s, doubled each time up to a minute. The
+  connections made or taken this way that no profile uses after 15 s are let go. A paired HID device's connection is no
+  longer let go after pairing. A device that goes has its keys released, its mouse buttons up and its joystick taken
+  away.
+- **Names and kinds**: a device paired with no scan before had neither. Now a paired device connected without a name
+  is asked for it (Remote Name Request, the answer given to its bond), and its kind comes from the class of device of
+  the call, the HID record's subclass, or the LE appearance; GATT's Device Name names an LE device. A bond's name or
+  kind is never changed once it has one; BLUETOOTH.INI is written with them.
+
+Tested on the host: keyboards' descriptors (the boot keyboard, one with IDs and a consumer report, a bitmap one), the
+session's states, the reconnection decisions (with the specification's ah sample for an RPA), Sony's reports and CRCs
+(computed with zlib). On the CSR8510 dongle with made-up bonds: page scan and the background scan start and stop with
+the bonds, give way to BLUETOOTH SCAN and to a connection, and start again after BLUETOOTH OFF and ON; no device heard
+was connected to. No HID device was connected: that needs the user's devices and hands.
