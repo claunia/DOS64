@@ -639,8 +639,8 @@ card's meets for the rates both have, and `ht_operation` its HT Operation elemen
 slots waited after SIFS, `ecw_min` and `ecw_max`, for a contention window from 2 to the power of `ecw_min`, less 1, to 2
 to the power of `ecw_max`, less 1, slots, `acm`, 1 when admission control is mandatory, and `txop`, the TXOP limit in
 units of 32 microseconds, 0 for one frame at a time. `DOS64_WIFI_PEER_40MHZ` tells that the network allows 40 MHz. When
-the `dos64_wifi_peer`'s `size` takes it in, `wide` tells the channel the station uses, its `width` in MHz, 20, 40, 80,
-or 160 at 6 GHz, and the channel at its `center`, which the card tunes itself, and with `DOS64_WIFI_WIDE_VHT` in its
+the `size` of the `dos64_wifi_peer` takes it in, `wide` tells the channel the station uses, its `width` in MHz, 20, 40,
+80, or 160 at 6 GHz, and the channel at its `center`, which the card tunes itself, and with `DOS64_WIFI_WIDE_VHT` in its
 `flags`, that the connection is 802.11ac's: `vht` holds the access point's VHT capabilities and `vht_operation` its VHT
 Operation element's body. A kernel of 6 GHz and 802.11ax gives `he` too, a `dos64_wifi_peer_he`: `mhz`, the primary
 channel's frequency, which tells the band of `channel` and of `wide.center`, as 6 GHz's numbers are 2.4 GHz's too,
