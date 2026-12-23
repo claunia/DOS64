@@ -29,6 +29,9 @@
 /** Reads \CONFIG.SYS from the boot drive and applies what it says. */
 void startup_config(void);
 
+/** The computer's name on networks: CONFIG.SYS's HOSTNAME=, or DOS64 without one (D390). */
+const char *startup_host_name(void);
+
 /**
  * Runs SHELL=, by default \COMMAND.COM /P on the boot drive, with the first program's environment. When there is none
  * or it ends, it says why and asks for the command interpreter to start instead, as DOS did; it never returns.

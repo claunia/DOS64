@@ -45,6 +45,14 @@ std::string value(const config_line &line) { return std::string(line.value, line
 
 std::string name(const config_line &line) { return std::string(line.name, line.name_length); }
 
+/** config_host_name() on a line's text. */
+bool host_name(const char *text, char *name, size_t size)
+{
+    config_line line = parse(text);
+
+    return config_host_name(&line, name, size);
+}
+
 /** The lines config_walk() visits, as "NAME=value". */
 std::vector<std::string> walk(const std::string &text, const char *chosen)
 {
@@ -435,6 +443,61 @@ TEST(Config, FindsTheCountryLineThatApplies)
 
     EXPECT_FALSE(config_country(none.data(), none.size(), nullptr, &line));
     EXPECT_TRUE(config_country(none.data(), none.size(), "A", &line));
+}
+
+TEST(Config, FindsTheLastHostNameThatApplies)
+{
+    std::string text = "HOSTNAME=FIRST\n"
+                       "DEVICE=C:\\DOS64\\VIRTIO.SYS\n"
+                       "HOSTNAME=SECOND\n"
+                       "[MENU]\n"
+                       "MENUITEM=LAB\n"
+                       "MENUITEM=HOME\n"
+                       "[LAB]\n"
+                       "HOSTNAME=LABBOX\n"
+                       "[HOME]\n"
+                       "FILES=20\n";
+    config_line line;
+
+    ASSERT_TRUE(config_last(text.data(), text.size(), "LAB", CONFIG_HOSTNAME, &line));
+    EXPECT_EQ(value(line), "LABBOX");
+    ASSERT_TRUE(config_last(text.data(), text.size(), "HOME", CONFIG_HOSTNAME, &line));
+    EXPECT_EQ(value(line), "SECOND");
+    EXPECT_EQ(line.number, 3u);
+    EXPECT_FALSE(config_last(text.data(), text.size(), "HOME", CONFIG_TZ, &line));
+}
+
+TEST(Config, ReadsHostNames)
+{
+    char name[CONFIG_HOST_NAME_MAX + 1];
+
+    EXPECT_EQ(parse("HOSTNAME=TESTBOX").directive, CONFIG_HOSTNAME);
+    EXPECT_EQ(parse("hostname testbox").directive, CONFIG_HOSTNAME);
+
+    ASSERT_TRUE(host_name("HOSTNAME=TestBox", name, sizeof(name)));
+    EXPECT_STREQ(name, "TestBox");
+    ASSERT_TRUE(host_name("HOSTNAME = lab-pc-2", name, sizeof(name)));
+    EXPECT_STREQ(name, "lab-pc-2");
+    ASSERT_TRUE(host_name("HOSTNAME=7", name, sizeof(name)));
+    EXPECT_STREQ(name, "7");
+
+    // 63 characters, a DNS label's longest; 64 are too many.
+    std::string longest(63, 'a'), line = "HOSTNAME=" + longest;
+
+    ASSERT_TRUE(host_name(line.c_str(), name, sizeof(name)));
+    EXPECT_EQ(longest, name);
+    line += "a";
+    EXPECT_FALSE(host_name(line.c_str(), name, sizeof(name)));
+
+    // No room for it in the caller's buffer.
+    char small[8];
+
+    EXPECT_FALSE(host_name("HOSTNAME=TESTBOX1", small, sizeof(small)));
+    EXPECT_TRUE(host_name("HOSTNAME=TESTBOX", small, sizeof(small)));
+
+    for(const char *bad : {"HOSTNAME=", "HOSTNAME=-BOX", "HOSTNAME=BOX-", "HOSTNAME=MY BOX", "HOSTNAME=MY_BOX",
+                           "HOSTNAME=box.example.com", "HOSTNAME=CAF\xC3\x89", "HOSTNAME=A*"})
+        EXPECT_FALSE(host_name(bad, name, sizeof(name))) << bad;
 }
 
 TEST(Config, ReadsCountryValues)

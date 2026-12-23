@@ -60,6 +60,9 @@
 /** What CONFIG.SYS set, for DOS64_SYS_CONFIG_INFO. */
 static dos64_config_info settings = {.size = sizeof(dos64_config_info), .country = 1, .numlock = 0xFF};
 
+/** HOSTNAME=: the computer's name on networks, which the network's stack and drivers take (D390). */
+static char host_name[CONFIG_HOST_NAME_MAX + 1] = "DOS64";
+
 #define INSTALL_MAX 16
 
 /**
@@ -479,6 +482,17 @@ static bool apply(void *context, const config_line *line)
             mouse_end();
             break;
         }
+        case CONFIG_HOSTNAME:
+        {
+            char name[sizeof(host_name)];
+
+            if(!config_host_name(line, name, sizeof(name)))
+                error_at(line);
+            else
+                base_strlcpy(host_name, name, sizeof(host_name));
+
+            break;
+        }
         case CONFIG_RTC:
             if(config_name_is(line->value, line->value_length, "UTC"))
                 clock_set_rtc_utc(true);
@@ -848,6 +862,15 @@ void startup_config(void)
         return;
     }
 
+    // The computer's name is known before the first DEVICE line, whose network card asks DHCP for an address with it.
+    if(text && config_last(text, length, settings.config[0] ? settings.config : NULL, CONFIG_HOSTNAME, &line) &&
+       !confirm_each && !line.ask)
+    {
+        char name[sizeof(host_name)];
+
+        if(config_host_name(&line, name, sizeof(name))) base_strlcpy(host_name, name, sizeof(host_name));
+    }
+
     if(text) config_walk_with(text, length, settings.config[0] ? settings.config : NULL, apply, choose, NULL);
 
     kfree(text);
@@ -883,6 +906,8 @@ void startup_config(void)
     // F5 during the confirmation bypasses what is left, INSTALL lines included.
     if(settings.start != DOS64_START_BYPASS) run_installs();
 }
+
+const char *startup_host_name(void) { return host_name; }
 
 /** Splits "program arguments" at the first blank: the program into @p program, and where the arguments start. */
 static const char *split_command(const char *line, char *program, size_t size)

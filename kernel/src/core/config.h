@@ -62,9 +62,10 @@ extern "C"
         CONFIG_STACKS,
         CONFIG_SUBMENU,
         CONFIG_SWITCHES,
-        CONFIG_TZ,     ///< TZ and TIMEZONE: the time zone, by IANA's name (D255).
-        CONFIG_RTC,    ///< RTC=LOCAL or UTC: what the hardware clock holds (D255).
-        CONFIG_MOUSE,  ///< MOUSE=across,down,threshold,profile: the mouse's speed (D272).
+        CONFIG_TZ,        ///< TZ and TIMEZONE: the time zone, by IANA's name (D255).
+        CONFIG_RTC,       ///< RTC=LOCAL or UTC: what the hardware clock holds (D255).
+        CONFIG_MOUSE,     ///< MOUSE=across,down,threshold,profile: the mouse's speed (D272).
+        CONFIG_HOSTNAME,  ///< HOSTNAME=name: the computer's name on networks (D390).
 
         // DR-DOS's: labels, jumps and subroutines, messages, and choices.
         CONFIG_LABEL,  ///< :name, its name in name.
@@ -176,6 +177,14 @@ extern "C"
     bool config_on_off(const config_line *line, bool *on);
 
     /**
+     * The line with @p directive that applies when @p chosen is the menu item picked, or NULL before one is: the last
+     * one the walk visits, as each overrides the one before. The walk asks nothing, so SWITCH carries on after its
+     * line, and a line only a SWITCH reaches is not found. False when none applies.
+     */
+    bool config_last(const char *text, size_t length, const char *chosen, config_directive directive,
+                     config_line *line);
+
+    /**
      * The COUNTRY line that applies when @p chosen is the menu item picked, or NULL before one is: the last one the
      * walk visits, as each overrides the one before. The walk asks nothing, so SWITCH carries on after its line, and a
      * COUNTRY line only a SWITCH reaches is not found. False when none applies.
@@ -188,6 +197,14 @@ extern "C"
      */
     bool config_parse_country(const config_line *line, unsigned *country, unsigned *codepage, const char **file,
                               size_t *file_length);
+
+#define CONFIG_HOST_NAME_MAX 63  ///< A DNS label's longest.
+
+    /**
+     * Reads a HOSTNAME=name value into @p name, of @p size bytes: false unless it is a DNS label, 1 to 63 letters,
+     * digits and hyphens that neither start nor end with a hyphen (RFC 1123), kept as written.
+     */
+    bool config_host_name(const config_line *line, char *name, size_t size);
 
     /**
      * Converts the text to UTF-8 a line at a time, as COMMAND reads its lines (D057): a line that is valid UTF-8 is

@@ -46,6 +46,7 @@ static const struct
     {         "EXIT",        CONFIG_EXIT},
     {        "GOSUB",       CONFIG_GOSUB},
     {         "GOTO",        CONFIG_GOTO},
+    {     "HOSTNAME",    CONFIG_HOSTNAME},
     {    "HIBUFFERS",     CONFIG_BUFFERS}, // DR-DOS's names of BUFFERSHIGH, DEVICEHIGH, DOS=HIGH and INSTALLHIGH.
     {     "HIDEVICE",      CONFIG_DEVICE},
     {        "HIDOS",         CONFIG_DOS},
@@ -696,15 +697,16 @@ bool config_on_off(const config_line *line, bool *on)
 
 typedef struct
 {
-    config_line line;
-    bool        found;
-} country_search;
+    config_directive directive;
+    config_line      line;
+    bool             found;
+} last_search;
 
-static bool visit_country(void *context, const config_line *line)
+static bool visit_last(void *context, const config_line *line)
 {
-    country_search *search = context;
+    last_search *search = context;
 
-    if(line->directive == CONFIG_COUNTRY)
+    if(line->directive == search->directive)
     {
         search->line  = *line;
         search->found = true;
@@ -713,15 +715,40 @@ static bool visit_country(void *context, const config_line *line)
     return true;
 }
 
-bool config_country(const char *text, size_t length, const char *chosen, config_line *line)
+bool config_last(const char *text, size_t length, const char *chosen, config_directive directive, config_line *line)
 {
-    country_search search = {.found = false};
+    last_search search = {.directive = directive, .found = false};
 
-    config_walk_with(text, length, chosen, visit_country, NULL, &search);
+    config_walk_with(text, length, chosen, visit_last, NULL, &search);
 
     if(search.found) *line = search.line;
 
     return search.found;
+}
+
+bool config_country(const char *text, size_t length, const char *chosen, config_line *line)
+{ return config_last(text, length, chosen, CONFIG_COUNTRY, line); }
+
+static bool is_letter_or_digit(char c)
+{ return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'); }
+
+bool config_host_name(const config_line *line, char *name, size_t size)
+{
+    size_t      length = line->value_length;
+    const char *v      = line->value;
+
+    if(!length || length > CONFIG_HOST_NAME_MAX || length >= size) return false;
+
+    // A DNS label (RFC 1123): letters, digits and hyphens, neither first nor last a hyphen.
+    if(v[0] == '-' || v[length - 1] == '-') return false;
+
+    for(size_t i = 0; i < length; i++)
+        if(!is_letter_or_digit(v[i]) && v[i] != '-') return false;
+
+    base_memcpy(name, v, length);
+    name[length] = '\0';
+
+    return true;
 }
 
 bool config_parse_country(const config_line *line, unsigned *country, unsigned *codepage, const char **file,
