@@ -28,9 +28,11 @@ dos64_add_unit_test(bluetooth_tests SOURCES hci_tests.cpp devices_tests.cpp l2ca
                                             smp_tests.cpp smpcrypto_tests.cpp lepair_tests.cpp reconnect_tests.cpp
                                             isodata_tests.cpp "${bluetooth}/isodata.c"
                                             rfcomm_tests.cpp "${bluetooth}/rfcomm.c"
+                                            leresp_tests.cpp
                                             "${bluetooth}/hci.c" "${bluetooth}/devices.c" "${bluetooth}/l2cap.c"
                                             "${bluetooth}/keys.c" "${bluetooth}/smp.c" "${bluetooth}/smpcrypto.c"
                                             "${bluetooth}/lepair.c" "${bluetooth}/reconnect.c"
+                                            "${bluetooth}/leresp.c"
                                     LIBRARIES dos64_base dos64_mbedtls_full)
 dos64_add_unit_test(bluetooth_profile_tests SOURCES sdp_tests.cpp att_tests.cpp gatt_tests.cpp hidp_tests.cpp
                                                     hogp_tests.cpp hidsession_tests.cpp sonypad_tests.cpp

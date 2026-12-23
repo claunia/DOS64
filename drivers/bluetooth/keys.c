@@ -201,6 +201,11 @@ static void take(bt_bond *b, span name, span value, bool *controller)
         if((flag = read_yes(value)) >= 0)
             b->ltk_flags = (uint8_t)(flag ? b->ltk_flags | BT_LTK_SECURE : b->ltk_flags & ~BT_LTK_SECURE);
     }
+    else if(is(name, "PeripheralKey"))
+    {
+        if((flag = read_yes(value)) >= 0)
+            b->ltk_flags = (uint8_t)(flag ? b->ltk_flags | BT_LTK_PERIPHERAL : b->ltk_flags & ~BT_LTK_PERIPHERAL);
+    }
     else if(is(name, "IRK"))
     {
         if(read_hex(value, b->irk, 16, 0)) b->keys |= BT_BOND_IRK;
@@ -399,6 +404,14 @@ size_t bt_keys_write(const bt_bond *bonds, int count, char *out, size_t size)
             line_start(&w, "SecureConnections");
             puts_(&w, b->ltk_flags & BT_LTK_SECURE ? "Yes" : "No");
             line_end(&w);
+
+            // Only where it is so: the LTK DOS64 gave as the peripheral, which a central encrypts with.
+            if(b->ltk_flags & BT_LTK_PERIPHERAL)
+            {
+                line_start(&w, "PeripheralKey");
+                puts_(&w, "Yes");
+                line_end(&w);
+            }
         }
 
         if(b->keys & BT_BOND_IRK)

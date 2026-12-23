@@ -50,6 +50,7 @@ extern "C"
 /// Flags of a bond's LTK.
 #define BT_LTK_AUTHENTICATED 0x01  ///< Paired with MITM protection: not Just Works.
 #define BT_LTK_SECURE        0x02  ///< From LE Secure Connections.
+#define BT_LTK_PERIPHERAL    0x04  ///< Legacy pairing's LTK DOS64 gave as the peripheral: used only as the peripheral.
 
     /** A paired device. Addresses are kept as HCI sends them, their least significant byte first. */
     typedef struct
