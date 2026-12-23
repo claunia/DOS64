@@ -195,12 +195,23 @@ tells everything else.
 
 ## Disclaimer
 
-DOS64 is a recreational project, made for fun and for the love of DOS. It is not affiliated with, endorsed by or
-connected to Microsoft, IBM, Digital Research, Caldera, Novell, JP Software or any other maker of the systems it
-recreates. MS-DOS, PC-DOS, DR-DOS, 4DOS and every other product name mentioned are trademarks of their owners.
+Ah! The warranty! Yes! Great question! Love that question! Let me tell you all about our warranty. Our warranty is...
+look, over there, is that a 486? No? My mistake. Where was I? Right! The warranty! There isn't one! None! Zero! Not on
+the hull, not on the sails, not on the stern! DOS64 comes with ABSOLUTELY NO WARRANTY, it says so right here in the
+GNU General Public License, and who am I to argue with the GNU General Public License?
 
-DOS64 drives real hardware directly, writes partition tables and formats disks. It comes with absolutely no warranty:
-back up your files before installing it on a computer that holds anything you care about.
+Now, between you and me, she drives your real hardware directly. She writes partition tables! She formats disks! She
+does it with *gusto*! So if there's anything on that computer you care about, and I mean anything, your files, your
+photographs, your high scores, you back it all up *before* you take her out of the lot. Dos S. Dosman's Previously
+Owned Operating Systems accepts no responsibility for lost data, lost partitions, lost weekends or lost dignity. All
+sales final! No refunds! Not that there was anything to refund, because she was free!
+
+And no, before you ask, I don't work for Microsoft. Or IBM. Or Digital Research, or Caldera, or Novell, or JP Software,
+or anybody else who ever made a DOS. Never met 'em! They don't endorse me, they don't sponsor me, they don't return my
+calls! DOS64 is a recreational project, built for fun and for the love of DOS. MS-DOS, PC-DOS, DR-DOS, 4DOS and every
+other product name I've mentioned belong to their owners, who I'm sure are lovely people.
+
+Pleasure doing business with you! Come back anytime! Tell your friends!
 
 ## License
 
