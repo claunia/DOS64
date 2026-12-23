@@ -1306,7 +1306,7 @@ extern "C"
 
 /** (index from 0, dos64_audio_device_info *): describes a device; DOS64_E_NO_AUDIO past the last. */
 #define DOS64_SYS_AUDIO_DEVICE_INFO 0x0D40
-/** (device or -1 for the first, const dos64_audio_format *): opens a stream, its number. */
+/** (device or -1 for the default one, const dos64_audio_format *): opens a stream, its number. */
 #define DOS64_SYS_AUDIO_OPEN        0x0D41
 /** (stream, data, bytes): queues samples to play, waiting for room unless the stream does not wait; the bytes taken. */
 #define DOS64_SYS_AUDIO_WRITE       0x0D42

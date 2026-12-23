@@ -401,8 +401,8 @@ extern "C"
     /** How the cache keeps disk @p index's sectors, DOS64_CACHE_*, or -1 to ask; returns the old mode. */
     int64_t dos64_buffer_mode(uint64_t index, int mode);
     /**
-     * Where an open file's data is on its drive: from its first th run of sectors, at most @p max in @p extents;
-     * returns how many, fewer than @p max when they end (D195).
+     * Where an open file's data is on its drive: its runs of sectors from run @p first, from 0, at most @p max in
+     * @p extents; returns how many, fewer than @p max when they end (D195).
      */
     int64_t dos64_get_file_extents(int64_t handle, uint64_t first, dos64_extent *extents, uint32_t max);
     /** Writes what waits to be written; with DOS64_BUFFER_EMPTY forgets every sector too. */
@@ -663,7 +663,7 @@ extern "C"
 
     /// Audio (D163): devices, and the program's streams on them.
     int64_t dos64_audio_info(unsigned index, dos64_audio_device_info *info);
-    /** Opens a stream on device @p device, -1 for the first; returns its number. */
+    /** Opens a stream on device @p device, -1 for the default one; returns its number. */
     int64_t dos64_audio_open(int device, const dos64_audio_format *format);
     int64_t dos64_audio_write(int64_t stream, const void *data, size_t bytes);
     int64_t dos64_audio_read(int64_t stream, void *buffer, size_t bytes);

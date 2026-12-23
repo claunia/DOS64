@@ -98,13 +98,13 @@ extern "C"
         uint64_t count;
     } dos64_extent;
 
-    /** What DOS64_IOCTL_FILE_EXTENTS takes: runs from the first th, at most max in extents; count tells how many. */
+    /** What DOS64_IOCTL_FILE_EXTENTS takes: the file's runs from run first on, at most max, into extents. */
     typedef struct
     {
-        uint64_t      first;
-        uint32_t      max;
-        uint32_t      count;  ///< Set: fewer than max when the runs end.
-        dos64_extent *extents;
+        uint64_t      first;    ///< The first run to give, from 0.
+        uint32_t      max;      ///< How many runs extents has room for; more than 4096 count as 4096.
+        uint32_t      count;    ///< Set: how many runs it gave, fewer than max when the file's runs end.
+        dos64_extent *extents;  ///< The runs, in the file's order.
     } dos64_file_extents;
 
     /** What DOS64_IOCTL_IDENTIFY gives. */
@@ -189,7 +189,7 @@ extern "C"
         uint8_t cylinder;   ///< Where the head goes, and the cylinder of the ID field.
         uint8_t head;       ///< The head, and the head of the ID field.
         uint8_t id;         ///< The sector's number in its ID field.
-        uint8_t size_code;  ///< Its size: 128 bytes shifted left by it, 0 to 6 (8 KB).
+        uint8_t size_code;  ///< Its size: 128 bytes shifted left by it, 0 (128 bytes) to 7 (16 KB).
         uint8_t rate;       ///< DOS64_FLOPPY_RATE_*.
         uint8_t reserved[3];
         void   *buffer;  ///< 128 << size_code bytes.
