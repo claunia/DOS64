@@ -1,0 +1,163 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the GNU General Public License, version 3 or later; see <https://www.gnu.org/licenses/>.
+
+The List of Lists (INT 21h AH=52h) pointed to no drive parameter block: its first pointer was FFFF:FFFF, and the
+fake DPBs were 9-byte stubs overlapping one another. A program that walks the chain looking for a drive, as Norton's
+System Information does for its CMOS page, read on through whatever memory the pointers led to and never found the
+end. Each drive now has a whole DPB of DOS 4 and later (21h bytes), linked to the next one, the last to FFFF:FFFF,
+with the List of Lists pointing to the first; INT 21h AH=1Fh and 32h fill in the drive's sectors, clusters and free
+clusters, and the media IDs and the SFT's DPB pointers follow the new size.
+
+--- a/src/dos/dos.cpp
++++ b/src/dos/dos.cpp
+@@ -899,7 +899,27 @@
+ 			if (drive < DOS_DRIVES && Drives[drive] && !Drives[drive]->IsRemovable()) {
+ 				reg_al = 0x00;
+ 				SegSet16(ds,dos.tables.dpb);
+-				reg_bx = drive*9;
++				reg_bx = drive*DOS_DPB_SIZE;
++#if defined(__DOS64__)
++				// The drive's geometry as its allocation information
++				// gives it: sectors, clusters and the free ones.
++				uint16_t bytes_sector, total_clusters, free_clusters;
++				uint8_t sectors_cluster;
++				if (Drives[drive]->AllocationInfo(&bytes_sector, &sectors_cluster,
++				                                  &total_clusters, &free_clusters) &&
++				    sectors_cluster) {
++					const uint16_t dpb = reg_bx;
++					uint8_t shift = 0;
++					while ((1u << shift) < sectors_cluster) shift++;
++					real_writew(dos.tables.dpb, dpb + 0x02, bytes_sector);
++					real_writeb(dos.tables.dpb, dpb + 0x04, sectors_cluster - 1);
++					real_writeb(dos.tables.dpb, dpb + 0x05, shift);
++					real_writew(dos.tables.dpb, dpb + 0x0d,
++					            static_cast<uint16_t>(total_clusters + 1));
++					real_writeb(dos.tables.dpb, dpb + 0x18, 0);
++					real_writew(dos.tables.dpb, dpb + 0x1f, free_clusters);
++				}
++#endif
+ 				LOG(LOG_DOSMISC,LOG_ERROR)("Get drive parameter block.");
+ 			} else {
+ 				reg_al=0xff;
+--- a/src/dos/dos_files.cpp
++++ b/src/dos/dos_files.cpp
+@@ -1753,7 +1753,7 @@
+ 	uint16_t _free_clusters;
+ 	Drives[drive]->AllocationInfo(_bytes_sector,_sectors_cluster,_total_clusters,&_free_clusters);
+ 	SegSet16(ds,RealSegment(dos.tables.mediaid));
+-	reg_bx=RealOffset(dos.tables.mediaid+drive*9);
++	reg_bx=RealOffset(dos.tables.mediaid+drive*DOS_DPB_SIZE);
+ 	return true;
+ }
+ 
+--- a/src/dos/dos.h
++++ b/src/dos/dos.h
+@@ -305,6 +305,14 @@
+ bool DOS_FreeMemory(uint16_t segment);
+ void DOS_FreeProcessMemory(uint16_t pspseg);
+ uint16_t DOS_GetMemory(uint16_t pages);
++
++#if defined(__DOS64__)
++// The drive parameter blocks are DOS 4's, of 21h bytes, in a chain that the
++// List of Lists starts, as programs that walk it expect.
++constexpr int DOS_DPB_SIZE = 0x21;
++#else
++constexpr int DOS_DPB_SIZE = 9;
++#endif
+ void DOS_FreeTableMemory();
+ bool DOS_SetMemAllocStrategy(uint16_t strat);
+ void DOS_SetMcbFaultStrategy(const char *mcb_fault_strategy_pref);
+--- a/src/dos/dos_misc.cpp
++++ b/src/dos/dos_misc.cpp
+@@ -109,7 +109,7 @@
+ 				mem_writew(sftptr + sftofs + 0x05,
+ 				           0x40 | drive); // device info word
+ 				mem_writed(sftptr + sftofs + 0x07,
+-				           RealMake(dos.tables.dpb, drive * 9)); // dpb of the drive
++				           RealMake(dos.tables.dpb, drive * DOS_DPB_SIZE)); // dpb of the drive
+ 				mem_writew(sftptr + sftofs + 0x0d,
+ 				           Files[reg_bx]->time); // packed file
+ 				                                 // time
+--- a/src/dos/dos_tables.cpp
++++ b/src/dos/dos_tables.cpp
+@@ -138,6 +138,28 @@
+ 	dos_infoblock.SetFCBTable(RealMake(seg,0));
+ 
+ 	/* Create a fake DPB */
++#if defined(__DOS64__)
++	// One whole DPB a drive, each pointing to the next and the last to
++	// FFFF:FFFF, with the List of Lists pointing to the first: a program
++	// that walks the chain looking for a drive, as Norton's System
++	// Information does, finds it or the end instead of reading on forever.
++	dos.tables.dpb=DOS_GetMemory((DOS_DRIVES*DOS_DPB_SIZE+15)/16);
++	dos.tables.mediaid=RealMake(dos.tables.dpb,0x17);	//Media ID offset in DPB
++	for (i=0;i<DOS_DRIVES;i++) {
++		const uint16_t dpb = static_cast<uint16_t>(i*DOS_DPB_SIZE);
++		for (Bitu ct=0; ct<DOS_DPB_SIZE; ct++) real_writeb(dos.tables.dpb,dpb+ct,0);
++		real_writeb(dos.tables.dpb,dpb,i);					// drive number
++		real_writeb(dos.tables.dpb,dpb+1,i);				// unit number
++		real_writew(dos.tables.dpb,dpb+2,0x0200);			// bytes per sector
++		real_writeb(dos.tables.dpb,dpb+8,2);				// number of FATs
++		real_writed(dos.tables.dpb,dpb+0x13,0xffffffff);	// no device driver
++		real_writeb(dos.tables.dpb,dpb+0x18,0xff);			// not accessed yet
++		real_writed(dos.tables.dpb,dpb+0x19,i+1<DOS_DRIVES ?
++			RealMake(dos.tables.dpb,dpb+DOS_DPB_SIZE) : 0xffffffff);	// next DPB
++		real_writew(dos.tables.dpb,dpb+0x1f,0xffff);		// free clusters unknown
++	}
++	mem_writed(RealToPhysical(dos_infoblock.GetPointer()),RealMake(dos.tables.dpb,0));
++#else
+ 	dos.tables.dpb=DOS_GetMemory(16);
+ 	dos.tables.mediaid=RealMake(dos.tables.dpb,0x17);	//Media ID offset in DPB
+ 	for (i=0;i<DOS_DRIVES;i++) {
+@@ -146,6 +168,7 @@
+ 		real_writew(dos.tables.dpb,i*9+2,0x0200);		// bytes per sector
+ 		mem_writew(RealToPhysical(dos.tables.mediaid)+i*9,0);
+ 	}
++#endif
+ 
+ 	/* Create Device command packet area */
+ 	dos.dcp = DOS_GetMemory(3);
+--- a/src/dos/programs/mount_common.cpp
++++ b/src/dos/programs/mount_common.cpp
+@@ -37,7 +37,7 @@
+ 			case 2: return MSG_Get("MSCDEX_ERROR_MULTIPLE_CDROMS");
+ 		}
+ 		Drives[i_drive] = nullptr;
+-		mem_writeb(RealToPhysical(dos.tables.mediaid)+i_drive*9,0);
++		mem_writeb(RealToPhysical(dos.tables.mediaid)+i_drive*DOS_DPB_SIZE,0);
+ 		if (i_drive == DOS_GetDefaultDrive()) {
+ 			DOS_SetDrive(ZDRIVE_NUM);
+ 		}
+--- a/src/dos/programs/mount.cpp
++++ b/src/dos/programs/mount.cpp
+@@ -342,8 +342,8 @@
+ 	DriveManager::InitializeDrive(drive_index(params.drive));
+ 
+ 	// Set the correct media byte in the table
+-	// Each entry is 9 bytes, with the media byte at offset 0x00
+-	constexpr auto DptEntrySize = 9;
++	// Each entry is a DPB, with the media byte at offset 0x00
++	constexpr auto DptEntrySize = DOS_DPB_SIZE;
+ 
+ 	mem_writeb(RealToPhysical(dos.tables.mediaid) +
+ 	                   drive_index(params.drive) * DptEntrySize,
+@@ -449,7 +449,7 @@
+ 	DriveManager::InitializeDrive(drive_index(params.drive));
+ 
+ 	// Set the correct media byte in the table
+-	mem_writeb(RealToPhysical(dos.tables.mediaid) + drive_index(params.drive) * 9,
++	mem_writeb(RealToPhysical(dos.tables.mediaid) + drive_index(params.drive) * DOS_DPB_SIZE,
+ 	           params.mediaid);
+ 
+ 	// If instructed, attach to IDE controller as ATAPI CD-ROM device
+@@ -1395,7 +1395,7 @@
+ 
+ 	// Set the correct media byte in the table
+ 	mem_writeb(RealToPhysical(dos.tables.mediaid) +
+-	                   (drive_index(params.drive)) * 9,
++	                   (drive_index(params.drive)) * DOS_DPB_SIZE,
+ 	           newdrive->GetMediaByte());
+ 
+ 	if (params.type != MountType::Overlay) {
