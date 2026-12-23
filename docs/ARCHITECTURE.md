@@ -9020,7 +9020,10 @@ time stand still for a whole slice. Now the time the client runs natively is the
 - **Catching up:** idle() spends the client's time as the emulated CPU's cycles, at the configured cycles a
   millisecond, starting each millisecond it finishes, with its timers and interrupts, up to 100 ms at once. The time
   the emulated CPU itself runs (a reflected interrupt, a translated call, the machine's own millisecond) is its own,
-  and is not counted again.
+  and is not counted again. The catching up stops at the first hardware interrupt the client takes, and the rest waits
+  for a millisecond of the client's, as on the hardware the client runs between two of them: DOOM waits for its tick
+  count to reach a value exactly, and can miss it when two come at once. Inside a hardware interrupt's handler, the
+  time goes on without another.
 - **Ports:** before a client's IN or OUT, the time up to that moment is spent within the current millisecond, so the
   retrace, the PIT's counter and the like move as the client polls them. A millisecond that ends runs the machine
   when the client takes interrupts; when it has them off, as while it times something with the PIT, the millisecond

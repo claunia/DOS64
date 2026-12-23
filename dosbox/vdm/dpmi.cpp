@@ -465,6 +465,9 @@ bool is_default(const FarPointer &handler) { return handler.selector == client.h
 /// The real time the emulated machine's time stands for: the client's time after it is the machine's to catch up.
 int64_t synced_us = 0;
 
+/// The hardware interrupts the client's handlers have taken, counted so that the time catches up one at a time.
+uint64_t interrupts_taken = 0;
+
 /// The most time the emulated machine catches up at once, in microseconds, after the VDM itself was held up.
 constexpr int64_t catch_up_us = 100000;
 
@@ -551,25 +554,32 @@ void spend_cycles(int32_t cycles)
 /**
  * Moves the emulated machine's time on by @p us microseconds, the time the client ran natively: its cycles are spent
  * as if the emulated CPU had run them, and each millisecond they finish starts the next, with its timers. With
- * @p interrupts, the machine runs at each millisecond's start, so that the interrupts it raises come one by one;
- * without, they wait in the emulated PIC for the machine's next run.
+ * @p interrupts, the machine runs at each millisecond's start, and the time stops at the first interrupt the client
+ * takes, as the client runs between two on the hardware: a program that waits for its tick count to reach a value
+ * exactly, as DOOM does, would otherwise see it pass by. Without, they wait in the emulated PIC for the machine's next
+ * run.
+ *
+ * @return the microseconds still to catch up, after an interrupt.
  */
-void advance_time(int64_t us, bool interrupts = true)
+int64_t advance_time(int64_t us, bool interrupts = true)
 {
-    const double target = PIC_FullIndex() + static_cast<double>(us) / 1000.0;
+    const double   target = PIC_FullIndex() + static_cast<double>(us) / 1000.0;
+    const uint64_t taken  = interrupts_taken;
 
     // Each pass ends a millisecond at most; the limit only guards against a clock that does not move.
     for(int64_t pass = 0; pass <= us / 1000 + 2; pass++)
     {
         const double now = PIC_FullIndex();
 
-        if(now >= target) return;
+        if(now >= target) return 0;
+
+        if(interrupts_taken != taken) return static_cast<int64_t>((target - now) * 1000.0);
 
         if(target < static_cast<double>(PIC_Ticks) + 1.0)
         {
             // It ends in this millisecond: spend its cycles, so that the events before it are due.
             spend_cycles(static_cast<int32_t>((target - now) * CPU_CycleMax));
-            return;
+            return 0;
         }
 
         // The millisecond is over: the next one starts, with its timers and the interrupts they raise.
@@ -581,6 +591,8 @@ void advance_time(int64_t us, bool interrupts = true)
         else
             TIMER_AddTick();
     }
+
+    return 0;
 }
 
 /** Lets the emulated machine run its timers and interrupts, between the client's time slices. */
@@ -594,8 +606,8 @@ void idle()
     // The emulated machine's time goes on as the real time did while the client ran (D365): its timers, the PIT's
     // interrupts and the VGA's retrace, which the client may be waiting for, follow the clock and not only the
     // instructions the emulated CPU ran.
-    advance_time(saved.owed);
-    saved.owed = 0;
+    // Inside a hardware interrupt's handler, the time goes on without another: the client would see two at once.
+    saved.owed = advance_time(saved.owed, client.interrupt_depth == 0);
 
     // The shutdown request, if any, is seen once the client is gone.
     (void)CALLBACK_Idle();
@@ -605,19 +617,20 @@ void idle()
  * Brings the emulated machine's time up to now before the client reaches its ports, as a client that polls one, such
  * as the VGA's status for the retrace or the PIT's counter, waits for that time to move on. Past the millisecond, the
  * machine runs, as between slices, while the client takes interrupts; while it has them off, as when it times
- * something with the PIT, the time still goes on, and the interrupts wait for the next run.
+ * something with the PIT, or is in a hardware interrupt's handler, the time still goes on, and the interrupts wait for
+ * the next run.
  */
 void sync_time()
 {
     const int64_t us = client_time();
 
-    if(client.vif && PIC_FullIndex() + static_cast<double>(us) / 1000.0 >= PIC_Ticks + 1.0)
+    if(client.vif && !client.interrupt_depth && PIC_FullIndex() + static_cast<double>(us) / 1000.0 >= PIC_Ticks + 1.0)
     {
         idle();
         return;
     }
 
-    advance_time(us, false);
+    (void)advance_time(us, false);
     synced_us = GetTicksUs();
 }
 
@@ -1316,6 +1329,8 @@ Bitu interrupt_up(uint8_t vector)
     const bool               saved_vif = client.vif;
     dos64_dpmi_context      &c         = client.context;
     const FarPointer         handler   = client.vectors[vector];
+
+    interrupts_taken++;
 
     if(!client.interrupt_depth++)
     {
@@ -2819,7 +2834,9 @@ void run_client()
         if(now >= slice_end)
         {
             idle();
-            slice_end = dos64_ticks() + slice_ms;
+
+            // Time still to catch up after an interrupt comes after a millisecond of the client's (D365).
+            slice_end = dos64_ticks() + (client_time() >= 1000 ? 1 : slice_ms);
             continue;
         }
 
