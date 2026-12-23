@@ -117,6 +117,8 @@ static int                     pump_timer = -1;
 static uint64_t                last_look;
 static bool                    quiet_load, loading = true;
 static uint16_t                probe_handle;
+static uint8_t                 probed;  ///< The controllers whose isochronous channels were told, a bit each.
+static int                     probe_controller;
 
 static void bap_event(void *context, bap *b, int event);
 
@@ -559,6 +561,14 @@ static void on_command(void *context, uint32_t tag, int status, const uint8_t *r
         uint8_t  cig;
         uint16_t handle;
 
+        if(status < 0)
+        {
+            // Not sent, as the controller was started again: tried again once it is on.
+            probed &= (uint8_t)~(1u << probe_controller);
+            probe_handle = 0;
+            return;
+        }
+
         if(tag == TAG_PROBE_CIG)
         {
             if(status || leiso_cig_handles(reply, length, &cig, &handle, 1) < 1)
@@ -569,15 +579,15 @@ static void on_command(void *context, uint32_t tag, int status, const uint8_t *r
 
             probe_handle = handle;
             dos64k_log("btaudio: LE Audio: CIG %02x set up, CIS handle %03x", cig, handle);
-            dos64k_bluetooth_iso_command(client, 0, LEISO_SETUP_PATH, p, (uint8_t)leiso_setup_path(p, handle, 0),
-                                         TAG_PROBE_PATH);
+            dos64k_bluetooth_iso_command(client, probe_controller, LEISO_SETUP_PATH, p,
+                                         (uint8_t)leiso_setup_path(p, handle, LEISO_INPUT), TAG_PROBE_PATH);
         }
         else if(tag == TAG_PROBE_PATH)
         {
             dos64k_log("btaudio: LE Audio: ISO data path over HCI on CIS %03x before it is established: error %02x",
                        probe_handle, status & 0xFF);
-            dos64k_bluetooth_iso_command(client, 0, LEISO_REMOVE_CIG, p, (uint8_t)leiso_remove_cig(p, PROBE_CIG_ID),
-                                         TAG_PROBE_DONE);
+            dos64k_bluetooth_iso_command(client, probe_controller, LEISO_REMOVE_CIG, p,
+                                         (uint8_t)leiso_remove_cig(p, PROBE_CIG_ID), TAG_PROBE_DONE);
         }
         else
             dos64k_log("btaudio: LE Audio: CIG removed (error %02x)", status & 0xFF);
@@ -860,6 +870,50 @@ static void look_at_paired(void)
         }
 }
 
+/**
+ * Tells each controller's isochronous channels in the log, once it is on; the first that has them is tried with a CIG
+ * of BAP's 48_4 setting (10 ms, 240 bytes to the device and 80 from it on one CIS), a data path, and the CIG removed.
+ */
+static void look_at_controllers(void)
+{
+    for(int i = 0; i < 8; i++)
+    {
+        dos64_bluetooth_le_info info = {.size = sizeof(info)};
+
+        if(dos64k_bluetooth_le_info(i, &info) < 0) break;
+
+        bool central = info.features[DOS64_BLUETOOTH_LE_CIS_CENTRAL / 8] & (1u << (DOS64_BLUETOOTH_LE_CIS_CENTRAL % 8));
+
+        // Not started yet: its features are not read.
+        if((probed & (1u << i)) || (!info.features[0] && !info.features[1])) continue;
+
+        probed |= (uint8_t)(1u << i);
+        dos64k_log("btaudio: controller %d: %s, %u ISO buffers of %u bytes%s", i,
+                   central ? "CIS central" : "no CIS central, no LE Audio", info.iso_packets, info.iso_mtu,
+                   central && !info.iso_host ? ", isochronous channels not taken" : "");
+
+        if(!central || !info.iso_host || probe_handle) continue;
+
+        bap_cig_params cig = {
+            .interval       = 10000,
+            .phy            = 2,
+            .rtn            = 2,
+            .source_rtn     = 2,
+            .latency        = 20,
+            .source_latency = 20,
+            .count          = 1,
+            .sdu            = {240, 0},
+            .source_sdu     = { 80, 0}
+        };
+        uint8_t p[LEISO_PARAMETERS_MAX];
+
+        probe_handle     = 0xFFFF;
+        probe_controller = i;
+        dos64k_bluetooth_iso_command(client, i, LEISO_SET_CIG, p, (uint8_t)leiso_set_cig(p, PROBE_CIG_ID, &cig),
+                                     TAG_PROBE_CIG);
+    }
+}
+
 // ----- The interface
 
 bool leaudio_connected(uint32_t link, int status)
@@ -930,6 +984,7 @@ void leaudio_housekeeping(uint64_t now)
     if(now >= last_look + LOOK_MS)
     {
         last_look = now;
+        look_at_controllers();
         look_at_paired();
     }
 
@@ -986,38 +1041,7 @@ void leaudio_init(dos64_bluetooth_client *c, bool quiet)
     c->iso_received = on_iso_received;
     c->att          = on_att;
 
-    // Each controller's isochronous channels, told in the log; the first's tried with a CIG of BAP's 48_4 setting.
-    for(int i = 0;; i++)
-    {
-        dos64_bluetooth_le_info info = {.size = sizeof(info)};
-
-        if(dos64k_bluetooth_le_info(i, &info) < 0) break;
-
-        bool central = info.features[DOS64_BLUETOOTH_LE_CIS_CENTRAL / 8] & (1u << (DOS64_BLUETOOTH_LE_CIS_CENTRAL % 8));
-
-        dos64k_log("btaudio: controller %d: %s, %u ISO buffers of %u bytes", i,
-                   central ? "CIS central" : "no CIS central: no LE Audio", info.iso_packets, info.iso_mtu);
-
-        if(i == 0 && central && info.iso_host)
-        {
-            bap_cig_params cig = {
-                .interval       = 10000,
-                .phy            = 2,
-                .rtn            = 2,
-                .source_rtn     = 2,
-                .latency        = 20,
-                .source_latency = 20,
-                .count          = 1,
-                .sdu            = {240, 0},
-                .source_sdu     = { 80, 0}
-            };
-            uint8_t p[LEISO_PARAMETERS_MAX];
-
-            dos64k_bluetooth_iso_command(c, 0, LEISO_SET_CIG, p, (uint8_t)leiso_set_cig(p, PROBE_CIG_ID, &cig),
-                                         TAG_PROBE_CIG);
-        }
-    }
-
+    look_at_controllers();
     look_at_paired();
     loading = false;
 }
