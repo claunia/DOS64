@@ -129,6 +129,9 @@ passkey to type on it, then its Enter key, and a star for each digit it tells. W
 in the box the window opens, and choose OK. A device with neither a display nor keys pairs by itself. The window then
 says the device is paired, or why it is not; choose OK. kbd:[Esc] gives the pairing up.
 
+.BLUETOOTH scanning, with the devices it heard
+image::bluetooth-screen-devices.png[]
+
 To pair from the other device instead, as a phone does, press kbd:[V] and choose the computer in the phone's Bluetooth
 settings. The same window shows the pairing, with the number to compare; once the phone is paired, the computer stops
 being visible.
@@ -151,6 +154,9 @@ does the same, or disconnects a device that is connected.
 
 On a computer with two controllers, highlight one in the Controllers tab and press kbd:[Enter]: the other tabs then
 show its devices, and an asterisk marks it. `BLUETOOTH /C:2` starts with the second.
+
+.BLUETOOTH's Controllers tab
+image::bluetooth-screen-controllers.png[]
 
 When DOS64 has found no controller, the screen says so, and tells which drivers some controllers need; plugging a
 dongle in while BLUETOOTH runs shows it at once.

@@ -2034,10 +2034,15 @@ controller through to the VM, and the exit criteria are on real hardware.
       asked it to pair, the same number on both, paired authenticated with Secure Connections and kept in
       BLUETOOTH.INI, and DOS64 then reconnected to the phone by its identity and encrypted with the new LTK. iOS's
       Settings list no computers, so BR/EDR's side is proven only as far as the dongle accepting every command)
-- [ ] `BLUETOOTH`'s full-screen view on `lib/tui`, as MIXER's: the controllers, the devices heard, updated while it
+- [x] `BLUETOOTH`'s full-screen view on `lib/tui`, as MIXER's: the controllers, the devices heard, updated while it
       scans, with their names, kinds and signal, the paired ones and their state, keys to scan, pair, connect,
       disconnect, forget and make DOS64 visible, and the pairing's number or passkey in a dialog; the command line's
       forms kept for batch files
+      (D388: `BLUETOOTH` alone opens it at the console, `/LIST` and redirected output list as before. Proven on the
+      CSR8510 with the user's devices: a scan filling Devices live, a keyboard paired from it with Enter,
+      disconnected, reconnected by itself and forgotten in Paired, V making DOS64 visible and an iPhone pairing in
+      through the view's window with the number compared, authenticated with Secure Connections; its pictures are
+      in the User's Guide)
 - [ ] Each driver's and `BLUETOOTH`'s HELP topics, and a LEMU scenario with a controller passed through to QEMU
 
 **Exit criteria:** On real hardware with a built-in controller and with a USB dongle, `BLUETOOTH` pairs a keyboard, a
