@@ -26,7 +26,8 @@ target_compile_definitions(sdk_reference_tests PRIVATE
     "DOS64_SYSCALLS_HEADER=\"${PROJECT_SOURCE_DIR}/kernel/include/dos64/syscalls.h\""
     "DOS64_TLS_HEADER=\"${PROJECT_SOURCE_DIR}/sdk/tls/include/dos64/tls.h\""
     "DOS64_IOCTL_HEADER=\"${PROJECT_SOURCE_DIR}/kernel/include/ioctl.h\""
-    "DOS64_SDK_DOCS=\"${PROJECT_SOURCE_DIR}/docs/sdk\"")
+    "DOS64_SDK_DOCS=\"${PROJECT_SOURCE_DIR}/docs/sdk\""
+    "DOS64_LIBDOS64_SOURCES=\"${PROJECT_SOURCE_DIR}/sdk/libdos64\"")
 
 # The DOS64 C Library Reference against the C library's entry points: every one has its entry in docs/clib or is listed
 # as pending, and no entry names a function the library does not have (D273).

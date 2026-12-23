@@ -28,6 +28,9 @@
  * Every field of a structure the SDK's functions take is named in the reference, written as `field`: the structures
  * <dos64/syscalls.h> and <dos64.h> name with a typedef that <dos64.h> or <dos64/tls.h> names, and those they hold.
  * Fields named reserved are left out.
+ *
+ * Every system call of <dos64/syscalls.h>, each DOS64_SYS_ constant with a number, has a function in libdos64: its
+ * sources name it outside their comments. The calls programs never make themselves are left out.
  */
 
 #include <gtest/gtest.h>
@@ -205,6 +208,20 @@ std::map<std::string, structure> header_structures(const std::string &text)
     return structures;
 }
 
+/** The system calls of <dos64/syscalls.h>: its DOS64_SYS_ constants, each with a number. */
+std::set<std::string> header_syscalls()
+{
+    static const std::regex call(R"(^#define\s+(DOS64_SYS_\w+)\s+0x)");
+    std::set<std::string>   names;
+    std::istringstream      lines(read(DOS64_SYSCALLS_HEADER));
+    std::smatch             match;
+
+    for(std::string line; std::getline(lines, line);)
+        if(std::regex_search(line, match, call)) names.insert(match[1]);
+
+    return names;
+}
+
 }  // namespace
 
 TEST(SdkReference, FindsTheHeaderFunctions)
@@ -288,4 +305,31 @@ TEST(SdkReference, EveryFieldIsNamed)
             if(field.rfind("reserved", 0) != 0)
                 EXPECT_NE(docs.find("`" + field + "`"), std::string::npos)
                     << name << "." << field << " is not named in docs/sdk";
+}
+
+TEST(SdkReference, EverySystemCallHasAFunction)
+{
+    // How the kernel's callbacks return to it, through the code it gives them: no program makes it itself.
+    static const std::set<std::string> internal = {"DOS64_SYS_CALLBACK_RETURN"};
+    static const std::regex            name_in(R"(\bDOS64_SYS_\w+)");
+    const auto                         calls = header_syscalls();
+    std::set<std::string>              named;
+
+    for(const auto &file : std::filesystem::directory_iterator(DOS64_LIBDOS64_SOURCES))
+    {
+        if(file.path().extension() != ".c") continue;
+
+        const std::string text = without_comments(read(file.path()));
+
+        for(auto it = std::sregex_iterator(text.begin(), text.end(), name_in); it != std::sregex_iterator(); ++it)
+            named.insert(it->str());
+    }
+
+    EXPECT_GT(calls.size(), 300u);
+    EXPECT_TRUE(calls.count("DOS64_SYS_EXIT"));
+
+    for(const auto &name : internal) EXPECT_TRUE(calls.count(name)) << name << " is no longer a system call";
+
+    for(const auto &name : calls)
+        if(!internal.count(name)) EXPECT_TRUE(named.count(name)) << name << " has no function in libdos64";
 }
