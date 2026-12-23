@@ -17,8 +17,8 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 //
 // The User's Guide's chapter on Bluetooth: the controllers DOS64 takes, BLUETOOTH's list of them, finding the devices
-// around with BLUETOOTH SCAN, pairing them, the paired devices connected, disconnected and forgotten, and turning a
-// controller off and on.
+// around with BLUETOOTH SCAN, pairing them, the paired devices connected, disconnected and forgotten, keyboards, mice
+// and gamepads used and coming back by themselves, and turning a controller off and on.
 
 [[bluetooth]]
 == Using Bluetooth
@@ -26,8 +26,8 @@
 indexterm:[Bluetooth]
 Bluetooth connects a computer by radio to devices close to it: keyboards, mice, gamepads, headphones, phones. A
 computer reaches them through a Bluetooth controller, built into most laptops, or plugged into a USB port as a small
-dongle. This chapter tells how to see your controller, find the devices around it, pair them, and turn it off and
-on.
+dongle. This chapter tells how to see your controller, find the devices around it, pair them, use keyboards, mice and
+gamepads, and turn it off and on.
 
 Bluetooth comes in two kinds, which most controllers and many devices speak both of: classic Bluetooth, which DOS64
 calls BR/EDR, as the Bluetooth specification does, and Bluetooth Low Energy, LE for short, which small devices that run
@@ -214,6 +214,37 @@ address ends a device's connection.
 To forget a paired device, so that it is no longer paired, type BLUETOOTH FORGET and its address. Its keys are taken
 out of BLUETOOTH.INI, and it must be paired again to be used. Forget a device on the device's side too, as its manual
 tells, before pairing it again.
+
+[[bluetooth-input]]
+=== Using Keyboards, Mice and Gamepads
+
+indexterm:[Bluetooth,keyboards]indexterm:[Bluetooth,mice]indexterm:[Bluetooth,gamepads]
+A keyboard, a mouse or a gamepad paired with the computer is used as soon as it connects, at the prompt, in EDIT and
+in DOS programs, with no command:
+
+* A keyboard types as the computer's own keyboard does, and its Num Lock, Caps Lock and Scroll Lock lights follow the
+  computer's.
+* A mouse moves the pointer, with its buttons and its wheel.
+* A gamepad is a joystick: JOYSTICK lists it, and DOS games find it on the game port (see "`Joysticks and Gamepads`").
+  Sony's DualSense and DualShock 4 read alike over Bluetooth and USB, so a calibration of one serves the other; a
+  DualSense lights its first player's light once it is taken.
+
+Pair the device once with BLUETOOTH PAIR (see "`Pairing a Device`"). From then on it comes back by itself, as it does
+with a game console:
+
+* A classic Bluetooth device calls the computer: switch a keyboard or a mouse on, or press a DualSense's PS button.
+  The controller listens for the devices paired with it whenever it has any, and answers only those.
+* A Low Energy device, such as an Xbox Wireless Controller, says it is there when it is switched on. While such a
+  device is paired and not connected, the controller looks for it, and connects to it as soon as it hears it. It looks
+  for it again after a BLUETOOTH SCAN.
+
+To pair a DualSense, hold its Create button and its PS button until its light flashes quickly; to pair an Xbox
+Wireless Controller, switch it on with its Xbox button and hold its pair button, on its top, until the Xbox button
+flashes quickly. Then type BLUETOOTH SCAN, and BLUETOOTH PAIR with the address it lists for the pad.
+
+A device that is switched off, or goes out of range, lets go of its keys and buttons, and leaves JOYSTICK's list; it
+connects again the next time it is switched on. A device paired without a scan before, which DOS64 could not yet name,
+gets its name and its kind as it connects, and BLUETOOTH PAIRED shows them from then on.
 
 [[bluetooth-off]]
 === Turning Bluetooth Off and On

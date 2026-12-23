@@ -264,7 +264,9 @@ indexterm:[joysticks]indexterm:[gamepads]
 DOS programs see a game port, the joystick port PCs had, with up to two joysticks of two axes and two buttons each.
 DOS64 feeds it from the joysticks and gamepads plugged into the computer's USB ports: those of the USB HID class,
 which most PC gamepads and flight sticks are, Sony's DualShock 4 and DualSense among them, and wired Xbox 360, Xbox One
-and Xbox Series controllers. Plug one in before or while the program runs; a game asks for "`joystick`" in its setup
+and Xbox Series controllers, and from those paired over Bluetooth (see "`Using Keyboards, Mice and Gamepads`"), the
+DualSense, the DualShock 4 and the Xbox Wireless Controller among them. Plug one in, or connect it, before or while
+the program runs; a game asks for "`joystick`" in its setup
 program, and most ask you to calibrate it, moving the stick to its corners, as they did on DOS.
 
 Joystick A of the game port is the first device plugged in: its stick, or its directional pad while you press it, and

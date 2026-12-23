@@ -77,6 +77,20 @@ DISCONNECT ends a device's connection, and BLUETOOTH FORGET forgets a
 paired device: its keys are taken out of BLUETOOTH.INI, and it must be
 paired again to be used.
 
+A paired keyboard, mouse or gamepad is used as soon as it connects, by
+itself or with BLUETOOTH CONNECT: a keyboard types as the computer's own
+does, with its lock lights, a mouse moves the pointer, and a gamepad is
+a joystick for JOYSTICK and for games, the DualSense and DualShock 4
+alike over Bluetooth and USB. Paired devices come back by themselves:
+while a classic device is paired, the controller listens for it, so
+that a keyboard or a mouse switched on again, or a DualSense whose PS
+button is pressed, connects to DOS64; while a Low Energy device is
+paired and not connected, the controller looks for it, and connects to
+it as soon as it says it is there, as an Xbox controller does when it
+is switched on. A device switched off, or gone out of range, has its
+keys and buttons let go. A device paired before it was found by a scan
+learns its name and kind as it connects.
+
 Exit codes:
   0  Done.
   1  A switch was wrong, or there is no such controller.
