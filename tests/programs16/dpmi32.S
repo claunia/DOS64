@@ -21,11 +21,12 @@
  * @brief A 32-bit DPMI client that uses INT 31h's DPMI 0.9 services as extenders do: descriptors made 32-bit, a far
  * jump into 32-bit code, extended memory, a real-mode interrupt simulated, an interrupt hooked and one chained to the
  * host's default, an exception handled, DOS memory, a real-mode callback, the timer's interrupts, CR0 read and
- * written and the PSP set and got as Windows lets a client do it; exits with code 42 when every check passed.
+ * written and the PSP set and got as Windows lets a client do it, the MTRRs read and written as FASTVID does; exits
+ * with code 42 when every check passed.
  *
  * Exit codes: 42 passed; 1 no host; 2 no switch; 4 descriptors; 5 extended memory; 6 simulated interrupt; 7 hooked
  * interrupt; 8 chained interrupt; 9 exception handler; 10 DOS memory; 11 real-mode callback; 12 hardware interrupts;
- * 13 video memory; 14 CR0; 15 PSP.
+ * 13 video memory; 14 CR0; 15 PSP; 16 MTRRs.
  */
 
     .code16
@@ -334,6 +335,27 @@ protected32:
     test $4, %edx
     jnz bad_cr0
 
+    // The MTRRs, as FASTVID sets them: the VGA window's fixed range starts uncacheable and reads back what was
+    // written, and MTRRCAP gives 8 variable ranges, the fixed ones and write-combining.
+    mov $0x259, %ecx
+    rdmsr
+    or %eax, %edx
+    jnz bad_msr
+    mov $0x01010101, %edx
+    mov $0x00010101, %eax
+    wrmsr
+    xor %eax, %eax
+    xor %edx, %edx
+    rdmsr
+    cmp $0x00010101, %eax
+    jne bad_msr
+    cmp $0x01010101, %edx
+    jne bad_msr
+    mov $0xFE, %ecx
+    rdmsr
+    cmp $0x508, %eax
+    jne bad_msr
+
     // The PSP, as Windows translates it: AH=62h gives a selector; AH=50h with another selector over the PSP makes it
     // the current one, which AH=62h then gives; AH=50h with the first puts it back.
     mov $0x6200, %ax
@@ -460,6 +482,9 @@ bad_cr0:
     int $0x21
 bad_psp:
     mov $0x4C0F, %ax
+    int $0x21
+bad_msr:
+    mov $0x4C10, %ax
     int $0x21
 
     .data

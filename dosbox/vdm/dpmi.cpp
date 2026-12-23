@@ -51,6 +51,7 @@
 #include "hardware/pic.h"
 #include "hardware/port.h"
 #include "hardware/timer.h"
+#include "msr.h"
 
 #include <dos64.h>
 #include <dpmi/descriptor.h>
@@ -2302,10 +2303,24 @@ bool privileged_instruction()
         case 0xF4:  // HLT: wait for an interrupt.
             idle();
             break;
-        case 0x0F:  // MOV r32,CR0 and MOV CR0,r32, as Windows lets clients use them: Borland's 32RTM reads CR0 to
-                    // find the coprocessor, then writes its MP, EM and ET bits back. The write changes nothing, as the
-                    // coprocessor stays native, as with INT 31h AX=0E01h.
+        // MOV r32,CR0 and MOV CR0,r32, as Windows lets clients use them: Borland's 32RTM reads CR0 to find the
+        // coprocessor, then writes its MP, EM and ET bits back. The write changes nothing, as the coprocessor stays
+        // native, as with INT 31h AX=0E01h. RDMSR and WRMSR reach the VDM's copy of the MTRRs, which programs such as
+        // FASTVID set for the video memory, and no other MSR (D365).
+        case 0x0F:
         {
+            if(code[1] == 0x32 || code[1] == 0x30)
+            {
+                uint64_t value = static_cast<uint64_t>(c.edx) << 32 | c.eax;
+
+                if(code[1] == 0x32 ? !VDM_ReadMsr(c.ecx, &value) : !VDM_WriteMsr(c.ecx, value)) return false;
+
+                c.eax = static_cast<uint32_t>(value);
+                c.edx = static_cast<uint32_t>(value >> 32);
+                size++;
+                break;
+            }
+
             if((code[1] != 0x20 && code[1] != 0x22) || (code[2] & 0xF8) != 0xC0) return false;
 
             uint32_t *const registers[] = {&c.eax, &c.ecx, &c.edx, &c.ebx, &c.esp, &c.ebp, &c.esi, &c.edi};

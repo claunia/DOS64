@@ -1,0 +1,60 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the GNU General Public License, version 3 or later; see <https://www.gnu.org/licenses/>.
+
+RDMSR and WRMSR in the emulated CPU, for a program at ring 0 or in real mode: they reach the VDM's copy of the MTRRs,
+as a DPMI client's do through the VDM's host, and any other MSR raises a general protection fault. DOSBox had neither
+instruction, so a program that sets the video memory's type, as FASTVID does, met an invalid opcode when the native
+DPMI host was off.
+
+--- a/src/cpu/cpu.h
++++ b/src/cpu/cpu.h
+@@ -195,6 +195,12 @@
+ 
+ void CPU_ReadTSC();
+ 
++#if defined(__DOS64__)
++// RDMSR and WRMSR reach the VDM's copy of the MTRRs (dosbox/vdm/msr.h).
++bool VDM_ReadMsr(uint32_t msr, uint64_t* value);
++bool VDM_WriteMsr(uint32_t msr, uint64_t value);
++#endif
++
+ uint16_t CPU_Pop16();
+ uint32_t CPU_Pop32();
+ 
+--- a/src/cpu/core_normal/prefix_0f.h
++++ b/src/cpu/core_normal/prefix_0f.h
+@@ -209,6 +209,32 @@
+ 			if (CPU_WRITE_TRX(which,*eard)) RUNEXCEPTION();
+ 		}
+ 		break;
++#if defined(__DOS64__)
++	// The VDM's copy of the MTRRs, and no other MSR: a raw-mode program at
++	// ring 0 reaches them as a DPMI client does through the VDM's host
++	// (D365).
++	CASE_0F_B(0x30)												/* WRMSR */
++		if (CPU_ArchitectureType < ArchitectureType::Pentium) {
++			goto illegal_opcode;
++		}
++		if (cpu.pmode && cpu.cpl) EXCEPTION(EXCEPTION_GP);
++		if (!VDM_WriteMsr(reg_ecx, (static_cast<uint64_t>(reg_edx) << 32) | reg_eax)) {
++			EXCEPTION(EXCEPTION_GP);
++		}
++		break;
++	CASE_0F_B(0x32)												/* RDMSR */
++		{
++			if (CPU_ArchitectureType < ArchitectureType::Pentium) {
++				goto illegal_opcode;
++			}
++			if (cpu.pmode && cpu.cpl) EXCEPTION(EXCEPTION_GP);
++			uint64_t value = 0;
++			if (!VDM_ReadMsr(reg_ecx, &value)) EXCEPTION(EXCEPTION_GP);
++			reg_eax = static_cast<uint32_t>(value);
++			reg_edx = static_cast<uint32_t>(value >> 32);
++		}
++		break;
++#endif
+ 	CASE_0F_B(0x31)												/* RDTSC */
+ 		{
+ 	                if (CPU_ArchitectureType < ArchitectureType::Pentium) {

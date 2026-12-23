@@ -9010,6 +9010,31 @@ with KVM, as fast as before, the menu's music at -23 dBFS and the pistol at -14 
 -24 dBFS on HDA; and with a Generalplus headset passed through, whose packets all carried the music with and without
 KVM.
 
+### D365: The VDM's machine keeps the real time while a native DPMI client runs, and has MTRRs of its own
+
+2026-12-23. The emulated machine runs between the native client's slices (D099), but its time moved on only with the
+cycles its CPU ran there, a few instructions and a jump to its next event: the BIOS's tick count moved 0.7 times a
+second instead of 18.2 while a client ran, DOOM and CACHECHK crawled, and the benchmarks that time themselves with the
+PIT or the BIOS's ticks gave scores many times too high. A client polling the VGA's status port saw the retrace's
+time stand still for a whole slice. Now the time the client runs natively is the emulated machine's too:
+- **Catching up:** idle() spends the client's time as the emulated CPU's cycles, at the configured cycles a
+  millisecond, starting each millisecond it finishes, with its timers and interrupts, up to 100 ms at once. The time
+  the emulated CPU itself runs (a reflected interrupt, a translated call, the machine's own millisecond) is its own,
+  and is not counted again.
+- **Ports:** before a client's IN or OUT, the time up to that moment is spent within the current millisecond, so the
+  retrace, the PIT's counter and the like move as the client polls them; a millisecond that ends runs the machine, when
+  the client takes interrupts, and waits for its slice's end when it does not.
+- An instruction the emulated CPU carries out on the devices' memory (D101) leaves the millisecond's cycles as they
+  were, instead of ending it.
+
+The MTRRs are the VDM's too. Programs that speed up video memory, as FASTVID does, read and write them with RDMSR and
+WRMSR, which fault at ring 3; the VDM's video memory is the emulated adapter's, whose speed no memory type changes. As
+with CR0, the host carries the instructions out for a native client, and the emulated CPU for a program at ring 0 or
+in real mode, on a copy of the VDM's own: MTRRCAP gives 8 variable ranges, the fixed ones and write-combining; memory
+starts write-back, the VGA window uncacheable, the BIOS areas write-protected and the linear framebuffer uncacheable;
+a write is kept and read back, and one with reserved bits or types faults as on a CPU. No other MSR is reachable: its
+RDMSR or WRMSR faults as before. Nothing reaches the processor's own MTRRs.
+
 ### D366: DOS64 hides its descriptor tables from programs where the processor can
 
 2026-12-23. Without help from the processor, SGDT, SIDT, SLDT, STR and SMSW work in ring 3 and give the kernel's own
@@ -9075,23 +9100,6 @@ need memory too, and clients such as CACHECHK then asked again a page less each 
 on every try. Even a block that could be given would leave DOS64, the VDM's own emulation and the other programs with
 nothing. The reserve keeps them a share that grows with the machine; a client that knows better can still ask for
 more with AX=0501h, which is only refused when DOS64 cannot give it.
-
-### D365: While a native DPMI client runs, the VDM's emulated machine keeps the real time
-
-2026-12-23. The emulated machine runs between the native client's slices (D099), but its time moved on only with the
-cycles its CPU ran there, a few instructions and a jump to its next event: the BIOS's tick count moved 0.7 times a
-second instead of 18.2 while a client ran, DOOM and CACHECHK crawled, and the benchmarks that time themselves with the
-PIT or the BIOS's ticks gave scores many times too high. A client polling the VGA's status port saw the retrace's
-time stand still for a whole slice. Now the time the client runs natively is the emulated machine's too:
-- **Catching up:** idle() spends the client's time as the emulated CPU's cycles, at the configured cycles a
-  millisecond, starting each millisecond it finishes, with its timers and interrupts, up to 100 ms at once. The time
-  the emulated CPU itself runs (a reflected interrupt, a translated call, the machine's own millisecond) is its own,
-  and is not counted again.
-- **Ports:** before a client's IN or OUT, the time up to that moment is spent within the current millisecond, so the
-  retrace, the PIT's counter and the like move as the client polls them; a millisecond that ends runs the machine, when
-  the client takes interrupts, and waits for its slice's end when it does not.
-- An instruction the emulated CPU carries out on the devices' memory (D101) leaves the millisecond's cycles as they
-  were, instead of ending it.
 
 ### D370: Bluetooth's connections and L2CAP: queues that never wait, and the profiles' interface
 
