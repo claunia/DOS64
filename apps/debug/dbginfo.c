@@ -208,6 +208,7 @@ bool dbg_info_load(dbg_info *info, const void *data, size_t size)
         read_units(info);
         dbg_dwarf_lines(info);
         dbg_dwarf_symbols(info);
+        dbg_dwarf_types(info);
         // LINES
         // SYMBOLS
     }
@@ -289,6 +290,10 @@ void dbg_info_free(dbg_info *info)
     free(info->scopes);
     free(info->variables);
     free(info->symbols);
+    free(info->types);
+    free(info->members);
+    free(info->type_dies);
+    free(info->type_order);
     free(info->owned);
     memset(info, 0, sizeof(*info));
 }

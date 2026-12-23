@@ -2044,7 +2044,7 @@ a program through the kernel's debugging system calls (D054); this milestone add
 - [x] Symbols: functions and global variables with their address ranges, from DWARF and from the export tables,
       inlined functions, and C++ names demangled (LLVM's Itanium demangler, Apache-2.0 WITH LLVM-exception); unit
       tested
-- [ ] Types: base types, typedefs, qualifiers, pointers and references, arrays, enumerations, structures, unions,
+- [x] Types: base types, typedefs, qualifiers, pointers and references, arrays, enumerations, structures, unions,
       bit fields, and C++ classes with their bases, members and templates' names; unit tested
 - [x] Locations: DWARF expressions and location lists for arguments and locals, in registers, on the stack or in
       memory, and the frame base; unit tested

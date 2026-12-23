@@ -399,6 +399,10 @@ extern "C"
         DW_AT_addr_base            = 0x73,
         DW_AT_rnglists_base        = 0x74,
         DW_AT_loclists_base        = 0x8c,
+        DW_AT_bit_offset           = 0x0c,
+        DW_AT_containing_type      = 0x1d,
+        DW_AT_virtuality           = 0x4c,
+        DW_AT_enum_class           = 0x6d,
         DW_AT_MIPS_linkage_name    = 0x2007,
     };
 

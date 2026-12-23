@@ -208,6 +208,7 @@ static uint32_t add_function(dbg_info *info, const dw_die *die, uint32_t parent)
     f->external     = d.external;
     f->frame_base   = location_of(info, die, DW_AT_frame_base);
     f->type_die     = d.type_die;
+    f->type         = DBG_NONE;
     f->die          = die->offset;
     f->call_file    = DBG_NONE;
 

@@ -116,6 +116,7 @@ extern "C"
         bool         external;
         dbg_location frame_base;
         uint64_t     type_die;  ///< Its return type's entry, 0 for none.
+        uint32_t     type;      ///< Its return type in the types, DBG_NONE for void.
         uint64_t     die;
     } dbg_function;
 
@@ -151,6 +152,79 @@ extern "C"
         uint32_t          type;  ///< Index in the types once read, or DBG_NONE.
         uint64_t          die;
     } dbg_variable;
+
+    typedef enum
+    {
+        DBG_TYPE_BASE,         ///< int, char, double, bool...: its encoding says which.
+        DBG_TYPE_UNSPECIFIED,  ///< void as C++ names it, decltype(nullptr).
+        DBG_TYPE_TYPEDEF,
+        DBG_TYPE_CONST,
+        DBG_TYPE_VOLATILE,
+        DBG_TYPE_RESTRICT,
+        DBG_TYPE_ATOMIC,
+        DBG_TYPE_POINTER,
+        DBG_TYPE_REFERENCE,
+        DBG_TYPE_RVALUE_REFERENCE,
+        DBG_TYPE_POINTER_TO_MEMBER,
+        DBG_TYPE_ARRAY,  ///< Its members are its dimensions.
+        DBG_TYPE_ENUMERATION,
+        DBG_TYPE_STRUCTURE,
+        DBG_TYPE_UNION,
+        DBG_TYPE_CLASS,
+        DBG_TYPE_FUNCTION,  ///< Its target is what it returns, its members its parameters.
+    } dbg_type_kind;
+
+    typedef enum
+    {
+        DBG_MEMBER_FIELD,
+        DBG_MEMBER_BASE,  ///< A base class.
+        DBG_MEMBER_ENUMERATOR,
+        DBG_MEMBER_DIMENSION,  ///< An array's: value is its count of elements, -1 when unknown.
+        DBG_MEMBER_PARAMETER,
+        DBG_MEMBER_VARIADIC,  ///< A function's "...".
+        DBG_MEMBER_TEMPLATE_TYPE,
+        DBG_MEMBER_TEMPLATE_VALUE,
+    } dbg_member_kind;
+
+    typedef struct
+    {
+        dbg_member_kind kind;
+        const char     *name;
+        uint32_t        type;        ///< Index in the types, or DBG_NONE (void, or none).
+        uint64_t        offset;      ///< A field's or base's offset in bytes; a bit field's storage starts there.
+        uint32_t        bit_offset;  ///< A bit field's first bit from the structure's start.
+        uint16_t        bit_size;    ///< A bit field's width, 0 for other fields.
+        int64_t         value;       ///< An enumerator's or template value's value, a dimension's count.
+        bool            is_virtual;  ///< A virtual base.
+        bool            artificial;  ///< Made by the compiler, as a vtable pointer.
+    } dbg_member;
+
+    enum
+    {
+        DW_ATE_address       = 0x01,
+        DW_ATE_boolean       = 0x02,
+        DW_ATE_float         = 0x04,
+        DW_ATE_signed        = 0x05,
+        DW_ATE_signed_char   = 0x06,
+        DW_ATE_unsigned      = 0x07,
+        DW_ATE_unsigned_char = 0x08,
+        DW_ATE_UTF           = 0x10,
+    };
+
+    typedef struct
+    {
+        dbg_type_kind kind;
+        const char   *name;            ///< As declared: "point", "buffer<long, 4>"; NULL for none.
+        const char   *qualified_name;  ///< With its namespaces and classes: "shapes::buffer<long, 4>".
+        uint64_t      size;            ///< In bytes, 0 when unknown.
+        uint32_t      target;          ///< What it qualifies, names or points to, its elements; DBG_NONE for void.
+        uint16_t      encoding;        ///< A base type's DW_ATE_*.
+        uint32_t      first_member;
+        uint32_t      member_count;
+        bool          declaration;  ///< Declared, not defined here.
+        bool          cxx;          ///< From C++: its name needs no struct, union or enum before it.
+        uint64_t      die;
+    } dbg_type;
 
     typedef enum
     {
@@ -195,6 +269,12 @@ extern "C"
         size_t        variable_count;
         dbg_symbol   *symbols;  ///< Sorted by address.
         size_t        symbol_count;
+        dbg_type     *types;
+        size_t        type_count;
+        dbg_member   *members;
+        size_t        member_count;
+        uint64_t     *type_dies;  ///< The types' entries' offsets, sorted, beside type_order.
+        uint32_t     *type_order;
 
         dbg_string_block *strings;
         void             *owned;  ///< The file's bytes, when the model read them.
@@ -241,6 +321,9 @@ extern "C"
     /** Reads every unit's functions, inlined calls, scopes and variables (dwsym.c). */
     bool dbg_dwarf_symbols(dbg_info *info);
 
+    /** Reads every unit's types, and gives the functions and variables theirs (dwtype.c). */
+    bool dbg_dwarf_types(dbg_info *info);
+
     /** The model's file for file number @p number of unit @p unit, or DBG_NONE. */
     uint32_t dbg_unit_file(const dbg_info *info, uint32_t unit, uint64_t number);
 
@@ -274,6 +357,21 @@ extern "C"
 
     /** The symbol at or before @p address within its size, or the nearest before when its size is unknown. */
     const dbg_symbol *dbg_symbol_at(const dbg_info *info, uint64_t address);
+
+    /** The type of the entry at @p die in .debug_info, or DBG_NONE. */
+    uint32_t dbg_type_at_die(const dbg_info *info, uint64_t die);
+
+    /** The type named @p name, defined rather than only declared when it is both, or DBG_NONE. */
+    uint32_t dbg_type_named(const dbg_info *info, const char *name);
+
+    /** A type skipping its typedefs and qualifiers: what its values are. */
+    uint32_t dbg_type_strip(const dbg_info *info, uint32_t type);
+
+    /**
+     * Writes @p type as C or C++ writes it into @p out, of @p size bytes, with @p name declared of it when not NULL:
+     * "const char [6]", "int (*)(int)", "const point_t *a". The number of characters it needed.
+     */
+    size_t dbg_type_text(const dbg_info *info, uint32_t type, const char *name, char *out, size_t size);
 
     /** The index of @p function in the model. */
     uint32_t dbg_function_index(const dbg_info *info, const dbg_function *function);
