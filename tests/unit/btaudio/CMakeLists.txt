@@ -18,7 +18,8 @@
 #
 # Unit tests of BTAUDIO.SYS, built from the driver's own pure sources: the SBC encoder, against a decoder of the test's
 # own proven on FFmpeg's frames (data/), AVDTP's signalling and media packets, AVRCP's absolute volume, the stream's
-# state machine and its pace; and LE Audio's LC3 codec, liblc3 built as the driver builds it (D386).
+# state machine and its pace; and LE Audio's: the LC3 codec, liblc3 built as the driver builds it, and the Basic Audio
+# Profile's client over the kernel's GATT client (D386).
 
 set(btaudio "${PROJECT_SOURCE_DIR}/drivers/audio/btaudio")
 
@@ -46,3 +47,9 @@ set_target_properties(btaudio_liblc3 PROPERTIES C_STANDARD 11)
 
 dos64_add_unit_test(btaudio_lc3_tests SOURCES lc3_tests.cpp LIBRARIES btaudio_liblc3 m)
 target_include_directories(btaudio_lc3_tests PRIVATE "${btaudio}")
+
+dos64_add_unit_test(btaudio_leaudio_tests SOURCES bap_tests.cpp "${btaudio}/bap.c"
+                                                  "${PROJECT_SOURCE_DIR}/drivers/bluetooth/att.c"
+                                                  "${PROJECT_SOURCE_DIR}/drivers/bluetooth/gatt.c")
+target_include_directories(btaudio_leaudio_tests PRIVATE "${btaudio}" "${PROJECT_SOURCE_DIR}/drivers/bluetooth"
+                                                         "${PROJECT_SOURCE_DIR}/tests/unit")
