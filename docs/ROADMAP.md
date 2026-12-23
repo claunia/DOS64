@@ -2214,7 +2214,8 @@ and Open Watcom 2.0, but the samples are written for DOS64 and their code is nev
 - [ ] `sysconf`: DOS64's version, the CPU and its extensions, memory, the loaded drivers and modules, and the
       `CONFIG.SYS` values programs read
 - [ ] `dll`: a program and a DLL of its own, with exports by name and by ordinal, data shared between them, and the
-      DLL's entry point told of the program's start and end; and a DLL loaded at run time by name
+      DLL's entry point told of the program's start and end; the DLL loaded with the program, as DOS64 loads DLLs only
+      when a program starts
 - [ ] `sieve`: the sieve of Eratosthenes timed with the microsecond clock, a first benchmark
 - [ ] `alarm`: sleeps until a time given, then sounds an alarm and shows a message; and `bigclock`, the time in big
       digits that change each second
