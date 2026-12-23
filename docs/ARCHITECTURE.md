@@ -9301,3 +9301,54 @@ a keyboard laid out as the HID Service describes one (HID 1.11's boot keyboard d
 three parts at the default MTU and in one at 185), its report notified and decoded by lib/usb, a mouse with no battery
 or Protocol Mode, a Report Map that needs pairing first, and devices that lack their HID service or Report Map or stop
 answering. Nothing runs on a device yet: that waits for L2CAP's channels and pairing.
+### D374: Pairing and bonding: the controller's Secure Simple Pairing, SMP as the central, and the keys at safe points
+
+2026-12-23. M28's pairing, on D371's foundations and D370's connections, written from the Core Specification 5.4 (volume
+4, part E, 7.1, 7.3 and 7.7; volume 3, part H, 2.3 to 3.6; volume 3, part C, 5.2.2.6).
+
+- **BR/EDR's pairing is the controller's**: Secure Simple Pairing runs in its Link Manager. The host turns Simple
+  Pairing Mode on as a controller starts, and Secure Connections host support where Read Local Supported Commands has
+  it; the event mask of D359 already had every pairing event. To pair, the host asks for Authentication Requested on the
+  connection and answers: Link Key Request negatively for the device being paired (a new key) and with the bond's key
+  for a paired one; IO Capability Request with DisplayYesNo and MITM protection (General Bonding) when a user answers,
+  NoInputNoOutput without (and negatively for a device nobody pairs); User Confirmation Request accepted by itself when
+  the peer said NoInputNoOutput or nobody answers (Just Works: a gamepad or headphones pair with nothing to compare),
+  else shown to the user; User Passkey Request typed by the user; User Passkey Notification and Keypress Notification
+  shown. Link Key Notification's key and type are kept; Authentication Complete is followed by Set Connection
+  Encryption, and Encryption Change ends the pairing. PIN Code Request is refused: legacy pairing, of devices older than
+  2.1, is not done. An HCI pairing event is parsed into one structure (`hci_pairing_event()`).
+- **LE's pairing is the host's**, as the central only (`lepair.c`, pure): DOS64 says KeyboardDisplay when a user
+  answers, as a PC has both, so that a phone does Numeric Comparison, a keyboard types the passkey DOS64 shows, and a
+  device that shows a passkey has it typed on DOS64 (with DisplayYesNo neither side could type with a display-only
+  device, and it would be Just Works); NoInputNoOutput when nobody answers. AuthReq asks for bonding, Secure Connections
+  and CT2, and MITM with a user; the peripheral is asked for its LTK (legacy) and IRK with identity address, DOS64
+  distributing nothing of its own (its address is public; when a peripheral asks for DOS64's keys they are random ones,
+  as DOS64 is never the peripheral that would use them). The CSRK is not asked for. Secure Connections' public key is
+  checked, and a reflected one refused; Passkey Entry is its twenty rounds; legacy pairing's STK and the LTKs are cut to
+  the key size. The 30 s timeout restarts with each command sent; after it nothing is sent. A peripheral's Security
+  Request is answered with the bond's LTK, or with a pairing nobody answers when none goes on; a Pairing Request (DOS64
+  as peripheral) and an LE LTK Request are refused.
+- **One pairing at a time**, its state kept until the next starts, so that the program polls it
+  (`DOS64_SYS_BLUETOOTH_PAIRING`), sees the number or the passkey, and answers yes, no or the passkey typed. The
+  connection made to pair is let go two seconds after the end: profiles connect on their own.
+- **A paired device's connection is encrypted with its keys** as it is made (when DOS64 called it): LE Enable Encryption
+  with the LTK as central, Authentication Requested (then the stored link key) on BR/EDR. A device that called DOS64
+  asks for what it needs itself.
+- **BLUETOOTH.INI at safe points**: deferred work may run inside a file system operation's wait, so the file is read and
+  written from `work_defer_safe()` (the start of a system call) and from the Bluetooth system calls, never from the
+  events' work; it is read as the first controller starts, and every pairing call reads it first if not yet. Keys made
+  before it could be read are merged with it, not written over. It is removed when the last device is forgotten. An LE
+  device is kept by its identity address; its later resolvable addresses are recognised with its IRK in the list of
+  devices, CONNECT (which connects to the address last heard advertising) and DISCONNECT.
+- **The calls** (D358's 0665h to 0669h) take a `dos64_bluetooth_address` (address and type, ANY choosing as the device
+  was heard: BR/EDR first). `DOS64_SYS_BLUETOOTH_DEVICES` keeps its structure and lists the paired devices not heard
+  after those heard, with new flags (heard, paired, connected, encrypted); `DOS64_BLUETOOTH_PAIRED_MAX` bonds at most,
+  every controller's together, the oldest making room.
+
+Tested on the host: every SMP method against a peripheral written in the tests from the specification (Secure
+Connections' Just Works, Numeric Comparison and both Passkey Entries, legacy Just Works and both passkeys), with 2.2.3's
+sample data giving the Mconfirm sent and 2.2.4's the STK encrypted with; failures each way, timeouts, wrong passkeys,
+keys off the curve or reflected; the keys written to BLUETOOTH.INI, read back and an RPA resolved; HCI's pairing events
+and replies byte for byte. On the CSR8510 dongle: the setup accepted, BLUETOOTH.INI read at start, listed, forgotten,
+rewritten and removed, and pairing and connecting to addresses no device has ending in the page timeout or given up. No
+device was paired: that needs the user's devices and hands.

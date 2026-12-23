@@ -1907,13 +1907,19 @@ controller through to the VM, and the exit criteria are on real hardware.
       (D371: SMP's cryptography, P-256 with the public key checked, SMP's commands, the method chosen, the key file
       and private addresses resolved are written and checked against the specification's sample data on the host;
       the pairing state machines over L2CAP and HCI's pairing events, and the file read and written by the kernel,
-      are left)
+      are left. D374: BR/EDR's Secure Simple Pairing through the controller's events, LE pairing as the central
+      (legacy and Secure Connections, every method), encryption with the keys kept, BLUETOOTH.INI read and written at
+      safe points and the calls 0665h to 0669h are written; SMP proven on the host against a peripheral written from
+      the specification and its sample data, the setup and the key file on a CSR8510 dongle. Left: pairing a real
+      DualSense (BR/EDR) and an iPhone (LE Secure Connections), as TESTING.md tells)
 - [ ] `BLUETOOTH`: scans and lists the devices around with their names and kinds, pairs one (showing the passkey a
       keyboard must type, or the number to compare), lists the paired ones and whether they are connected,
       connects, disconnects and forgets them, and turns the controller on and off; its HELP topic
       (D359: the list of controllers, ON, OFF and SCAN, with its HELP topic, `/?` and the User's Guide's chapter,
       proven on a CSR8510 dongle; PAIR, a list of the paired devices, CONNECT, DISCONNECT and FORGET come with
-      pairing, on the system calls D358 numbers 0665h to 0669h)
+      pairing, on the system calls D358 numbers 0665h to 0669h. D374: PAIR (the number compared, the passkey shown or
+      typed), PAIRED, CONNECT, DISCONNECT and FORGET written, with their HELP and the User's Guide, and run on the
+      dongle against made-up bonds and addresses no device has; left: PAIR and CONNECT with real devices)
 - [ ] Reconnecting by itself: the controller listens for paired BR/EDR devices that call back (keyboards and mice
       do), scans in the background for paired LE devices' advertising, and calls the paired audio devices when DOS64
       starts and when they come back in range; a device that goes away is let go cleanly (its keys and buttons up)

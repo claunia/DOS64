@@ -682,6 +682,44 @@ An empty value builds the kernel without it again. Only a device the tester owns
 - **2026-12-23, CSR8510:** with addresses no device has, `BR:00:00:00:00:00:01` ended in the page timeout and
   `LER:C0:00:00:00:00:01` was cancelled after 20 s, scanning working after both. No real device connected yet.
 
+**2026-12-23: pairing (D374).**
+
+- **On the host:** `bluetooth_tests` runs `Pairing.*` (SMP as the central against a peripheral written in the test,
+  every method, the specification's c1 and s1 sample data, failures and timeouts, and the key file with an RPA
+  resolved) and `Hci.Pairing*` (the pairing events and replies).
+- **On the dongle alone, 2026-12-23, CSR8510:** no setup command failed (Write Simple Pairing Mode accepted; a 4.0
+  controller has no Secure Connections host support to set); `BLUETOOTH PAIRED` with no file says no device is paired;
+  `BLUETOOTH PAIR 00:00:00:00:00:01` ends in `Pairing failed: the device could not be connected, or went away (04)`,
+  the page timeout, and `BLUETOOTH PAIR C0:00:00:00:00:01 /LE` given up with Esc while connecting; a
+  `\DOS64\BLUETOOTH.INI` of two made-up bonds put on the disk with mtools (sections of D371's format, `Controller`
+  the dongle's address) is read at start (`[bluetooth] C:\DOS64\BLUETOOTH.INI: 2 paired devices`), listed by
+  `BLUETOOTH PAIRED` as not connected, `BLUETOOTH CONNECT` to the BR/EDR one says the device did not answer, `FORGET`
+  rewrites the file with the other section, and the last `FORGET` removes it.
+- **With the user's devices** (only theirs, which need their hands). Boot with the dongle passed through, as above.
+  - *DualSense (BR/EDR):* hold Create and PS until the light bar flashes quickly (pairing mode); `BLUETOOTH SCAN` lists
+    it as `BR/EDR  Gamepad  ...  DualSense Wireless Controller`; `BLUETOOTH PAIR <its address>`. It has neither
+    display nor keys: expect `Connecting...`, `Pairing...`, then `Paired with <address>, DualSense Wireless Controller
+    (Just Works, ...)` with no question asked (`Secure Connections` only where both controllers have it; the CSR8510
+    is 4.0, so not). The log shows `pairing with ... (BR/EDR, a user answers)`, `link N: connected`, `link N:
+    encrypted (status 00)`, `paired with ... (BR/EDR, Just Works)`, `C:\DOS64\BLUETOOTH.INI written: 1 paired
+    device`, and the link let go two seconds later. `TYPE C:\DOS64\BLUETOOTH.INI` shows its section with `LinkKey`
+    and `LinkKeyType=4` (5 if it asked for MITM). Then, with the pad in pairing mode again (it does not answer pages
+    otherwise), `BLUETOOTH CONNECT <address>` should show `Connected, encrypted`: the log says `is paired:
+    authenticating with its link key`, then `encrypted`. A failure prints its reason code: 05 authentication failure,
+    06 key missing (the pad forgot DOS64), 18 pairing not allowed.
+  - *iPhone with LightBlue (LE Secure Connections):* in LightBlue, Virtual Devices, add and turn on a virtual
+    peripheral (here "Find Me"), keeping the app in the foreground; `BLUETOOTH SCAN` lists an `LE random` device
+    named as the phone or the peripheral (the address changes every few minutes: scan just before). DOS64 as central
+    starts SMP by itself as it connects: no characteristic needs encryption. `BLUETOOTH PAIR <that address>` (it is
+    taken as LE random as heard). Expect `Does the device show NNNNNN? (Y/N)` while the iPhone shows a "Bluetooth
+    Pairing Request" with the same six digits: tap Pair on the phone and press Y. Then `Paired with ...
+    (authenticated, Secure Connections)`; the log shows `paired with ... (LE, Secure Connections, authenticated)` and
+    the file written with `LTK`, `IRK`, `IdentityAddress` (the phone's identity address, which `BLUETOOTH PAIRED`
+    lists) and `SecureConnections=1`. Pressing N, or Cancel on the phone, must end in `it was given up` or `the device
+    refused (0C)`. Afterwards, `BLUETOOTH SCAN` marks the phone's current random address `(paired)`, and `BLUETOOTH
+    CONNECT <identity address>` connects to it and encrypts with the LTK (`encrypting with its LTK`, then
+    `encrypted`). On the phone, Settings, Bluetooth then lists the PC; forget it there before pairing again.
+
 ## 4. Before every commit
 
 - The code is formatted with `.clang-format` (`tools/check-format.sh`).
