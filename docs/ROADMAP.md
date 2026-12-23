@@ -1822,8 +1822,12 @@ the isochronous transfers that sound needs.
       microphone's gain following MIC up to the unit's maximum (D356, D357), MIXER choosing it over an HDA card as the
       output and input, and unplugging and plugging it again while playing and in the VDM. The VDM plays through it
       (D364): Wolfenstein 3D's music and Sound Blaster effects reached QEMU's `usb-audio` and the headset, with and
-      without KVM. Left: a UAC 2 device and an asynchronous one with feedback on real hardware; and a listener's word
-      that the VDM's sound is heard in the headset
+      without KVM. A UAC 2 device, asynchronous with feedback (Creative Sound BlasterX G5 041E:3243, high speed, 24 bits
+      at 48 kHz, a packet each 4 microframes, a clock selector), passed to QEMU's xHCI: found, set up and fed a
+      clean, unbroken stream, the bus's packets as Linux's, but heard with holes that follow QEMU's isochronous
+      buffering, which gives the real controller its packets only just in time; Linux plays it steadily. Left: that
+      device on real hardware, artemisa's USB controller given to the VM with VFIO; and a listener's word that the
+      VDM's sound is heard in the headset
 - [x] Joysticks and gamepads: a kernel joystick interface (each device's axes, buttons and hats, and a system call
       for programs, decided in the decision log), USB HID joysticks and gamepads read from their report descriptors,
       Xbox controllers' own protocol (not HID), and the VDM's game port (port 201h and INT 15h AH=84h) fed from the
