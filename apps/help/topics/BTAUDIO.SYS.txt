@@ -33,8 +33,11 @@ over a program's screen.
 * Volume: the master volume is the device's own, through its absolute
   volume, when it has one; changing the volume on the device changes it in
   MIXER too. A device without it has the sound scaled before it is sent.
-* MIXER chooses the device that plays, as it does for sound cards. The
-  device named after the headset plays in stereo and does not record.
+* MIXER chooses the device that plays, on its Devices tab, as it does
+  for sound cards; MIXER /LOAD chooses it again at startup, by its name,
+  once F2 saved it. In MIXER.INI, devices are counted from 0, as on the
+  Devices tab: Output=n and Input=n in [System]. The device named after
+  the headset plays in stereo and does not record.
 * Headset: the "(headset)" device appears once the headset has connected
   and said it has the headset profile. Choosing it in MIXER, to play or to
   record, moves the headset to its voice link: the stereo device falls
@@ -48,6 +51,9 @@ over a program's screen.
 * LE Audio headsets are a device of their own too: see the next page.
 * A device that is forgotten with BLUETOOTH FORGET is let go, and its
   audio device with it.
+* Silent? The device must be paired, switched on, and chosen in MIXER;
+  KLOG$ tells whether it connected and why not. A device connected to a
+  phone may refuse a second source: disconnect it there.
 
 .page LE Audio
 Headsets of LE Audio, Bluetooth's newer audio over Low Energy, play and
@@ -87,3 +93,7 @@ Related: <BLUETOOTH>, <MIXER>, <HDA.SYS>, <USBAUDIO.SYS>, <VDM>, <DEVICE>,
     Chooses the headphones to play, and sets their volume.
     Choosing the "(headset)" device to play or to record uses the
     headset's microphone and its voice link.
+
+  MIXER /LOAD
+    In AUTOEXEC.BAT: chooses again the devices saved with F2, the
+    headphones among them once BTAUDIO.SYS has taken them.
