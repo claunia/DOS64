@@ -298,6 +298,30 @@ or go out of range, what plays on them is not heard, and programs go on as if it
 every few seconds while something plays, and the sound comes back once they are on. A device forgotten with BLUETOOTH
 FORGET is let go by the driver.
 
+[[bluetooth-le-audio]]
+==== LE Audio Headsets
+
+indexterm:[Bluetooth,LE Audio]
+indexterm:[LE Audio]
+Newer headsets and earbuds speak LE Audio, Bluetooth's audio over Low Energy, which plays in stereo and records from
+the microphone at the same time. DOS64 uses it on a computer whose Bluetooth controller is of version 5.2 or later and
+makes connected isochronous streams, as Intel's AX210 does; most USB dongles do not. The kernel log, `KLOG$`, tells
+for each controller whether it can once `BTAUDIO.SYS` is loaded.
+
+Pair the headset over LE: BLUETOOTH SCAN lists it with its LE address, and BLUETOOTH PAIR pairs it at that address.
+With `BTAUDIO.SYS` loaded, the headset becomes an audio device named after it with "(LE Audio)" after its name:
+
+----
+BTAUDIO.SYS: audio device 2, Example Earbuds (LE Audio)
+----
+
+A headset that also has Bluetooth's classic audio, and was paired for it too, is two audio devices, one for each. In
+MIXER, choose the LE Audio one as the output device to play through it, and as the input device to record from its
+microphone; DOS64 never moves a headset from one to the other by itself. The sound goes to the headset at 48 kHz, 96
+kbit/s a channel, and the microphone records in mono; programs record it at 48 kHz, as from a sound card. The volume is
+the headset's own, both ways, when it has a volume control. Of earbuds that pair as two devices, only the one paired
+plays.
+
 [[bluetooth-off]]
 === Turning Bluetooth Off and On
 

@@ -124,7 +124,9 @@ BTAUDIO.SYS: audio device 1, Example Headphones
 ----
 
 To hear them, choose them as the output device in MIXER. Their volume in MIXER is the headphones' own: turning it up
-or down on the headphones changes it in MIXER too. For its details, type `HELP BTAUDIO.SYS`.
+or down on the headphones changes it in MIXER too. A headset of LE Audio is an audio device of its own, named with
+"(LE Audio)" after its name, that also records from its microphone (see <<bluetooth-le-audio>>). For its details, type
+`HELP BTAUDIO.SYS`.
 
 === Setting the Volume with MIXER
 

@@ -31,9 +31,33 @@ over a program's screen.
   volume, when it has one; changing the volume on the device changes it in
   MIXER too. A device without it has the sound scaled before it is sent.
 * MIXER chooses the device that plays, as it does for sound cards. These
-  devices do not record: a headset's microphone needs another profile.
+  devices do not record: a headset's microphone needs another profile, or
+  LE Audio (see the next page).
 * A device that is forgotten with BLUETOOTH FORGET is let go, and its
   audio device with it.
+
+.page LE Audio
+Headsets of LE Audio, Bluetooth's newer audio over Low Energy, play and
+record at once. Each paired one is an audio device of its own, named
+"<name> (LE Audio)", beside the device of the same headset's classic audio
+if it has that too: MIXER chooses which plays, and the driver never moves
+from one to the other by itself.
+
+* It needs a controller of Bluetooth 5.2 or later that makes connected
+  isochronous streams as the central, such as Intel's AX210; older ones,
+  such as most USB dongles, do not. The driver says in KLOG$ as it loads
+  whether each controller can.
+* Pair the headset over LE with BLUETOOTH PAIR, at its LE address. The
+  driver takes the paired LE devices that call themselves headphones,
+  headsets or speakers at once, and finds out whether any other paired LE
+  device that connects has LE Audio.
+* Sound: LC3, LE Audio's codec, at 48 kHz in stereo, 96 kbit/s a channel,
+  where the headset takes it; earbuds get a channel each. The microphone
+  is mono, at the highest rate the headset gives of 48, 32, 24 and 16 kHz,
+  and programs record it at 48 kHz as from a sound card.
+* Volume: the headset's own volume control, both ways, when it has one;
+  otherwise the sound is scaled before it is sent.
+* Of a pair of earbuds that are two devices, only the one paired plays.
 
 Related: <BLUETOOTH>, <MIXER>, <HDA.SYS>, <USBAUDIO.SYS>, <VDM>, <DEVICE>,
 <DEVLOAD>
