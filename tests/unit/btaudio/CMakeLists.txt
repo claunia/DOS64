@@ -18,7 +18,7 @@
 #
 # Unit tests of BTAUDIO.SYS, built from the driver's own pure sources: the SBC encoder, against a decoder of the test's
 # own proven on FFmpeg's frames (data/), AVDTP's signalling and media packets, AVRCP's absolute volume, the stream's
-# state machine and its pace.
+# state machine and its pace; and LE Audio's LC3 codec, liblc3 built as the driver builds it (D386).
 
 set(btaudio "${PROJECT_SOURCE_DIR}/drivers/audio/btaudio")
 
@@ -36,3 +36,13 @@ target_sources(btaudio_tests PRIVATE hfp_tests.cpp "${btaudio}/hfp.c")
 
 # The Hands-Free Profile's 16 kHz halved and 8 kHz doubled for CVSD (D384).
 target_sources(btaudio_tests PRIVATE hfprate_tests.cpp "${btaudio}/hfprate.c")
+
+set(liblc3 "${PROJECT_SOURCE_DIR}/third_party/liblc3")
+file(GLOB liblc3_sources "${liblc3}/src/*.c")
+add_library(btaudio_liblc3 STATIC ${liblc3_sources})
+target_include_directories(btaudio_liblc3 PUBLIC "${liblc3}/include")
+target_compile_definitions(btaudio_liblc3 PUBLIC LC3_PLUS=0 LC3_PLUS_HR=0)
+set_target_properties(btaudio_liblc3 PROPERTIES C_STANDARD 11)
+
+dos64_add_unit_test(btaudio_lc3_tests SOURCES lc3_tests.cpp LIBRARIES btaudio_liblc3 m)
+target_include_directories(btaudio_lc3_tests PRIVATE "${btaudio}")
