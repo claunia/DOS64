@@ -30,3 +30,6 @@ target_compile_definitions(btaudio_tests PRIVATE BTAUDIO_DATA="${CMAKE_CURRENT_S
 
 # The Hands-Free Profile's mSBC (D384).
 target_sources(btaudio_tests PRIVATE msbc_tests.cpp "${btaudio}/msbc.c")
+
+# The Hands-Free Profile's Audio Gateway (D384).
+target_sources(btaudio_tests PRIVATE hfp_tests.cpp "${btaudio}/hfp.c")
