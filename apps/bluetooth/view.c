@@ -330,13 +330,12 @@ static const char *controller_cell(void *context, unsigned row, unsigned column)
             return bt_state_name(c->state);
         default:
         {
+            // The maker alone, which fits the column; its USB IDs are under the list.
             const char *made = bt_manufacturer_name(c->manufacturer);
 
-            if(made)
-                snprintf(text, sizeof(text), "%s, USB %04X:%04X", made, c->vendor, c->product);
-            else
-                snprintf(text, sizeof(text), "#%u, USB %04X:%04X", c->manufacturer, c->vendor, c->product);
+            if(made) return made;
 
+            snprintf(text, sizeof(text), "#%u", c->manufacturer);
             return text;
         }
     }
@@ -490,6 +489,20 @@ static void draw_footing(void)
         tui_text(&v.screen, p.row + p.rows - 3, p.column + 2, p.columns - 4, name, theme()->dialog, true);
         tui_text(&v.screen, p.row + p.rows - 2, p.column + 2, p.columns - 4, text, theme()->dialog, true);
         return;
+    }
+
+    // The highlighted controller's maker and USB IDs, which its column has no room for.
+    if(v.tab == TAB_CONTROLLERS && v.table.selected >= 0 && (unsigned)v.table.selected < v.controller_count)
+    {
+        const dos64_bluetooth_controller *h    = &v.controllers[v.table.selected];
+        const char                       *made = bt_manufacturer_name(h->manufacturer);
+
+        if(made)
+            snprintf(text, sizeof(text), "Made by %s; USB %04X:%04X", made, h->vendor, h->product);
+        else
+            snprintf(text, sizeof(text), "Made by maker #%u; USB %04X:%04X", h->manufacturer, h->vendor, h->product);
+
+        tui_text(&v.screen, p.row + p.rows - 3, p.column + 2, p.columns - 4, text, theme()->dialog, true);
     }
 
     tui_text(&v.screen, p.row + p.rows - 2, p.column + 2, p.columns - 4, hint ? hint : "", theme()->dialog, true);
