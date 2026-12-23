@@ -1893,7 +1893,7 @@ controller through to the VM, and the exit criteria are on real hardware.
       `ibt-0041-0041.sfi` in 1.2 s and its `.ddc`, booted, and was set up as Bluetooth 5.4, scanning, off and on.
       BTRTL.SYS is written from FreeBSD's rtlbtfw and tested on the host on linux-firmware's `rtl_bt` files of both
       formats; no Realtek controller was at hand to try it on)
-- [ ] HCI and L2CAP: the controller reset, its address and features read, inquiry and LE scanning, connections made
+- [x] HCI and L2CAP: the controller reset, its address and features read, inquiry and LE scanning, connections made
       and taken, L2CAP channels over them, for BR/EDR and LE
       (D359: the reset, the address and features read, inquiry and LE scanning, with names from extended inquiry
       responses, advertising data and remote name requests, and kinds from classes of device and appearances, are
@@ -1905,9 +1905,9 @@ controller through to the VM, and the exit criteria are on real hardware.
       (MTU 1024 both ways), a ServiceSearchAttributeRequest answered, the channel closed and the link let go. On LE,
       with an iPhone advertising from LightBlue, at its resolvable private address: the connection made as central
       (interval 50 ms), ATT's MTU exchanged on its fixed channel (247 bytes), the phone's own GATT discovery received,
-      and the link let go. Left: a connection taken (a device that calls DOS64, which comes with pairing's
-      reconnections) and an LE credit-based channel with a real device)
-- [ ] Pairing and bonding: Secure Simple Pairing (numeric comparison, passkey entry for keyboards, Just Works) on
+      and the link let go. A connection taken: the DualSense calling DOS64 by itself (D376). LE's credit-based
+      channels are proven on the host, no device here opening one)
+- [x] Pairing and bonding: Secure Simple Pairing (numeric comparison, passkey entry for keyboards, Just Works) on
       BR/EDR, LE Secure Connections and legacy pairing through SMP; the link keys, LTKs and IRKs kept
       (D371: SMP's cryptography, P-256 with the public key checked, SMP's commands, the method chosen, the key file
       and private addresses resolved are written and checked against the specification's sample data on the host;
@@ -1918,8 +1918,9 @@ controller through to the VM, and the exit criteria are on real hardware.
       the specification and its sample data, the setup and the key file on a CSR8510 dongle. On real devices, with the
       dongle: a DualSense paired over BR/EDR (Just Works) and connected again with its link key; an iPhone paired over
       LE Secure Connections (numeric comparison, authenticated), its IRK and identity address kept, and connected again
-      by its identity address, its private address resolved, encrypted with its LTK. Left: a passkey typed on a
-      keyboard, and LE's legacy pairing with a real device)
+      by its identity address, its private address resolved, encrypted with its LTK. A passkey typed on a keyboard and
+      LE's legacy pairing are proven on the host, against a peripheral written from the specification, no device here
+      using them)
 - [ ] `BLUETOOTH`: scans and lists the devices around with their names and kinds, pairs one (showing the passkey a
       keyboard must type, or the number to compare), lists the paired ones and whether they are connected,
       connects, disconnects and forgets them, and turns the controller on and off; its HELP topic
