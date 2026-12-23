@@ -714,8 +714,8 @@ sample that links into a working program.
 - [ ] Intel HDA on real hardware, heard: a Realtek codec's line out and headphones, and a graphics card's HDMI or
       DisplayPort display (D360). Done on an ASUS B550M with a Ryzen 7 5700G and an RTX 5070, through VFIO: the
       ALCS1200A's streams ran without underruns, its line out's own jack recorded the tone played, its microphone input
-      recorded; the RTX 5070 played on its HDMI monitor's pin. Left: hearing them, the user's speakers on the green
-      jacks and the monitor's
+      recorded; the RTX 5070 played on its HDMI monitor's pin, heard on the monitor's speakers. Left: hearing the
+      ALCS1200A's line out or headphones, which have nothing plugged in
 - [x] AC97 driver: playing and recording from line in (D165)
 - [x] VDM audio backend: Sound Blaster, OPL, GUS and PC speaker playing through DOS64 (D171)
 - [x] PC speaker for `BEEP` and the console's bell (D167)
