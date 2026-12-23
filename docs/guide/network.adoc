@@ -238,8 +238,35 @@ Protocol TCPIP
 ----
 
 Bind names the card, by its driver's name. You can write NET.CFG yourself with EDIT: its settings start at the left
-margin and their values are indented below them. Two more values are useful there: Host_Name, the name your computer
-gives itself on the network, and Domain_Name, the domain added to names that have no dot in them.
+margin and their values are indented below them. Two more values are useful there: Domain_Name, the domain added to
+names that have no dot in them, and Host_Name, a name the card gives the DHCP server in place of your computer's (see
+"`Naming Your Computer`").
+
+[[network-name]]
+==== Naming Your Computer
+
+indexterm:[HOSTNAME]
+indexterm:[names,of your computer]
+Your computer is called DOS64 on the network until you give it a name of its own. The name is the one NET CONFIG
+shows, the one the network client gives the servers you connect to, and the one each card sends to the DHCP server,
+which many routers then know your computer by. Give each computer of a network a different name.
+
+To name your computer:
+
+. Add a HOSTNAME line to CONFIG.SYS, such as:
++
+----
+HOSTNAME=STUDY-PC
+----
+. Restart the computer.
+
+A name has 1 to 63 letters, digits and hyphens, and neither starts nor ends with a hyphen. The names Windows networks
+use for their computers, NetBIOS names, hold 15 characters, and Windows takes the first 15 of a longer one: keep the
+name to 15 characters if your network has Windows computers. CONFIGURE's
+Computer name page, in the System category, writes the line for you.
+
+A Host_Name line in a card's Protocol TCPIP section of NET.CFG changes only the name that card sends to the DHCP
+server, as IPCONFIG /ALL shows it; everything else keeps CONFIG.SYS's name.
 
 ==== Seeing the Address with IPCONFIG
 

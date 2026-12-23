@@ -242,6 +242,7 @@ writes on the screen (`BREAK=OFF`).
 |`COUNTRY` |The country, its code page, and the file they come from. See <<config-country>>.
 |`DEVICE` |Loads a driver. See <<config-drivers>>.
 |`FILES` |How many files all programs together can have open at once.
+|`HOSTNAME` |Your computer's name on the network. See <<network-name>>.
 |`INSTALL` |Runs a program once CONFIG.SYS has been read, before the command interpreter starts.
 |`LASTDRIVE` |The last drive letter drivers and commands such as SUBST can use.
 |`MOUSE` |How fast the mouse moves the pointer.
