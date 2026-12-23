@@ -1879,11 +1879,10 @@ controller through to the VM, and the exit criteria are on real hardware.
       are kept (a file in `\DOS64`, so that they survive a restart), how devices are told apart once paired (LE's
       resolvable private addresses through their IRKs), and the system calls a program uses to scan, pair and forget
       (D358)
-- [ ] The USB transport: controllers of Bluetooth's USB class (E0h/01h/01h), HCI commands on the control endpoint,
+- [x] The USB transport: controllers of Bluetooth's USB class (E0h/01h/01h), HCI commands on the control endpoint,
       events on the interrupt endpoint, ACL data on the bulk endpoints; a controller plugged in or out at any time
-      (D359: written, with commands, events and hot-plugging proven on a CSR8510 dongle; the bulk endpoints are
-      listened to and sent on, and D370 puts ACL data on them, not yet carried on hardware: no device has been
-      connected to)
+      (D359: written, with commands, events and hot-plugging proven on a CSR8510 dongle; D370's ACL data carried both
+      ways on its bulk endpoints to and from a DualSense)
 - [ ] Firmware: Intel's controllers (such as `8087:0032`, AX210's) load linux-firmware's `ibt-*` files before they
       answer, and Realtek's theirs; the files are bundled with their licenses, as M25's Wi-Fi drivers bundle
       iwlwifi's
@@ -1894,8 +1893,10 @@ controller through to the VM, and the exit criteria are on real hardware.
       done; LE scanning proven on a CSR8510 dongle, inquiry run but with no device discoverable around. D370:
       connections and L2CAP's channels for BR/EDR and LE are written, the controller's buffers read and Create
       Connection and LE Create Connection run on the dongle to addresses no device has, ending in the page timeout and
-      a cancel; a connection, the channels and their data are unit tested only. Left: a connection to a real device
-      with the self test of TESTING.md, a BR/EDR device's SDP and an LE device's ATT)
+      a cancel. On BR/EDR, proven with the self test of TESTING.md on the dongle and a DualSense in pairing mode: the
+      connection made, L2CAP's information request and an echo answered, a channel to SDP opened and configured
+      (MTU 1024 both ways), a ServiceSearchAttributeRequest answered, the channel closed and the link let go. Left: an
+      LE connection and its ATT exchange with a real device)
 - [ ] Pairing and bonding: Secure Simple Pairing (numeric comparison, passkey entry for keyboards, Just Works) on
       BR/EDR, LE Secure Connections and legacy pairing through SMP; the link keys, LTKs and IRKs kept
       (D371: SMP's cryptography, P-256 with the public key checked, SMP's commands, the method chosen, the key file
