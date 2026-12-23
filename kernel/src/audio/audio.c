@@ -163,6 +163,21 @@ DOS64_KERNEL_API void dos64k_audio_unregister(dos64_audio_device *device)
     cpu_restore_flags(flags);
 }
 
+DOS64_KERNEL_API void dos64k_audio_volume_changed(dos64_audio_device *device, unsigned control, unsigned left,
+                                                  unsigned right)
+{
+    uint64_t flags = cpu_save_flags_and_disable();
+
+    if(device && device->index >= 0 && device->index < DEVICES && devices[device->index].device == device &&
+       control <= DOS64_AUDIO_VOLUME_CD)
+    {
+        devices[device->index].volume[control][0] = (uint8_t)(left > 100 ? 100 : left);
+        devices[device->index].volume[control][1] = (uint8_t)(right > 100 ? 100 : right);
+    }
+
+    cpu_restore_flags(flags);
+}
+
 /** Whether @p device is registered: a driver's interrupt may come after it unregistered. Interrupts off. */
 static bool registered(const dos64_audio_device *device)
 { return device && device->index >= 0 && device->index < DEVICES && devices[device->index].device == device; }

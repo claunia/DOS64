@@ -359,3 +359,34 @@ See Also::
 
 Systems::
 DOS64
+
+[.function]
+=== dos64k_audio_volume_changed
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+void dos64k_audio_volume_changed(dos64_audio_device *device, unsigned control,
+                                 unsigned left, unsigned right);
+----
+
+Description::
++
+--
+The `dos64k_audio_volume_changed` function tells the kernel that the device `device` changed its volume control
+`control`, a `DOS64_AUDIO_VOLUME_*`, by itself, to `left` and `right`, each from 0 to 100: as headphones do when their
+own buttons turn the volume up or down. Programs, MIXER among them, read the new volume from then on. The kernel does
+not call the device's `set_volume` for it.
+
+The driver calls it from deferred work or a timer. A device that is not registered, or a control out of range, is
+passed over.
+--
+
+See Also::
+`dos64k_audio_register`
+
+Systems::
+DOS64

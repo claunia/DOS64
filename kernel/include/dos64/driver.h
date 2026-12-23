@@ -48,8 +48,8 @@ extern "C"
 /// 14: dos64k_vformat(), which formats from a va_list.
 /// 15: Wi-Fi devices, which the kernel's 802.11 layer drives (D289, D290, D291); grown, through its size, for 802.11n
 /// (D297).
-/// 16: USB isochronous streams, and a USB device's speed (D347), grown, with new functions only, by Bluetooth's
-/// clients (D378).
+/// 16: USB isochronous streams, and a USB device's speed (D347); grown, with new functions only, by Bluetooth's
+/// clients and a device's own volume changes (D378).
 #define DOS64_DRIVER_ABI 16
 
     /** What DriverEntry is told. */
@@ -1162,6 +1162,13 @@ extern "C"
 
     /** Closes a channel: the client's closed tells when it is. */
     DOS64_KERNEL_API int dos64k_bluetooth_close(uint32_t link, uint16_t cid);
+
+    /**
+     * Tells the kernel that a device changed one of its volume controls itself, as headphones' buttons do (D378), so
+     * that MIXER shows it: left and right each 0 to 100. The device's set_volume is not called. From deferred work.
+     */
+    DOS64_KERNEL_API void dos64k_audio_volume_changed(dos64_audio_device *device, unsigned control, unsigned left,
+                                                      unsigned right);
 
     /**
      * The driver's entry point: 0 to stay loaded, or a negated DOS64_E_* code to be unloaded, which the kernel logs
