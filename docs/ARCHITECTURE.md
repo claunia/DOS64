@@ -10145,3 +10145,43 @@ parser. On the CSR8510 dongle passed through to QEMU: every command accepted (Wr
 Write Extended Inquiry Response, Write Scan Enable 03h, LE Set Advertising Parameters, Data, Scan Response Data and
 Enable, on and off), and the controller back to Write Scan Enable 00h without bonds when the time was over, after Esc
 and after `BLUETOOTH VISIBLE OFF`. No device was paired or connected: a phone pairing with DOS64 needs the user's.
+
+### D390: The computer's name is CONFIG.SYS's HOSTNAME, kept by the kernel; NET.CFG's Host_Name is a card's for DHCP
+
+2026-12-23. The user asked that the computer's name be set in CONFIG.SYS and apply wherever the network uses one. It
+was NET.CFG's `Host_Name`, a setting of each Protocol TCPIP section: `dos64k_host_name()` took the first section's,
+"DOS64" without one, so a computer had no name before NET.CFG was read, none without a card, and one per card.
+
+- **`HOSTNAME=name` in CONFIG.SYS**, a directive beside LASTDRIVE and COUNTRY, read by `config.c`
+  (`config_host_name()`) and kept by the kernel (`startup_host_name()`, in `startup.c`), "DOS64" without it, so the
+  name exists before and without the network's stack. The name is a DNS label (RFC 1123): 1 to 63 letters, digits and
+  hyphens, neither first nor last a hyphen, kept as written; anything else is "Error in CONFIG.SYS line n" and the name
+  stays. No dots: the domain is NET.CFG's `Domain_Name` or the lease's.
+- **Known before the first DEVICE line**: a network card's driver asks DHCP for an address as it loads, with the name,
+  so the HOSTNAME line that applies to the menu item chosen (the last one the walk visits, `config_last()`, which
+  `config_country()` now uses too) is taken before the walk, as COUNTRY's is (D052); the walk then carries it out again
+  in order, reporting a bad line. A line to be confirmed (F8, `?`) is taken only when the walk reaches it, and a
+  HOSTNAME in a CHAINed file once its line is reached, after the earlier cards' DHCP began.
+- **What takes it**: `dos64k_host_name()` returns it, so SMB.SYS's session setup gives it as the workstation's name, as
+  does every driver that names the computer, as Bluetooth's visible name will; each card's DHCP sends it as option 12.
+- **NET.CFG's `Host_Name` stays, as a card's override for DHCP**: a section's `Host_Name` is what its card sends to DHCP
+  in place of HOSTNAME's, and what `dos64_net_interface.host_name` (IPCONFIG /ALL) shows for it; nothing machine-wide
+  takes it any more. Precedence: for a card's DHCP, its section's `Host_Name`, then HOSTNAME, then "DOS64"; for
+  everything else, HOSTNAME, then "DOS64". Old NET.CFG files keep working: their name still reaches DHCP.
+- **DHCP always sends a name** now, "DOS64" without HOSTNAME or `Host_Name`, as Windows always sends its own; before,
+  a card without `Host_Name` sent none.
+- **NetBIOS's 15 characters**: DOS64's SMB client and server speak to port 445 directly and need no NetBIOS name; NTLM's
+  workstation field takes the whole name. Where a NetBIOS name is needed, the first 15 characters are taken, as Windows
+  takes them of a longer computer name; HELP, CONFIGURE and the User's Guide say to keep names to 15 characters on
+  Windows networks.
+- **Not machine names, left as they are**: SMB1's native OS and LAN manager strings ("DOS64", the system's name, as
+  Windows sends "Windows 2000 2195"), the iPhone lockdown client's label ("DOS64", the program's name, as
+  libimobiledevice sends its program's), the pairing certificate's "CN=DOS64 Host" (a fixed subject Apple's devices do
+  not show), and the names of DOS64's EFI boot entries, volumes and packages.
+- **Programs**: NET's computer name and SERVER's default name need the name without a card. The proposed reading is a
+  call of its own, `DOS64_SYS_HOST_NAME` (0x081A: a buffer and its size; the name's length), rather than a field at the
+  end of `dos64_config_info`: DOS64_SYS_CONFIG_INFO writes the whole structure whatever the caller's size, and COMMAND
+  passes it none, so growing it would write past the programs built before. It waits for the user's approval, as
+  changes to `<dos64/syscalls.h>` do. Until then NET shows the first card's name, which is HOSTNAME's unless its
+  section has a `Host_Name`, and SERVER's default name stays "DOS64".
+- The loader's settings mirror no CONFIG.SYS directive, so HOSTNAME has no LOADER.INI setting.
