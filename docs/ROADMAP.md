@@ -1998,7 +1998,7 @@ controller through to the VM, and the exit criteria are on real hardware.
       16 kHz, its CVSD link halved and doubled, A2DP held suspended while it is chosen in MIXER, the volumes as +VGS and
       +VGM, the button as Space; all tested on the host only. Left: the synchronous side on the CSR8510 dongle, and the
       user's headset: a 400 Hz tone heard, the microphone recorded, the volumes, the button, and back to A2DP)
-- [ ] LE Audio: headsets that speak it (an LC3 stream over LE's connected isochronous channels, the Basic Audio
+- [x] LE Audio: headsets that speak it (an LC3 stream over LE's connected isochronous channels, the Basic Audio
       Profile with its Published Audio Capabilities and Audio Stream Control services), stereo output and the
       microphone at once, as a third device of the mixer beside the A2DP and headset ones; it needs a Bluetooth 5.2
       controller with isochronous channels, such as the AX210, which the CSR8510 is not
@@ -2010,8 +2010,9 @@ controller through to the VM, and the exit criteria are on real hardware.
       PACS, ASCS, VCS and CSIS, tested on the host against a headset written from ASCS, and makes each LE Audio headset
       an audio device "<name> (LE Audio)" that plays in stereo and records at once. Proven on artemisa's AX210 without
       a device: its features (CIS central) and 8 ISO buffers read, isochronous channels taken, a CIG of BAP's 48_4
-      setting set up, its ISO data path over HCI accepted, the CIG removed. Left: a real LE Audio headset, its CIS, the
-      sound and the microphone, and its volume)
+      setting set up, its ISO data path over HCI accepted, the CIG removed. Implemented and untested with a headset,
+      as the user decided: no LE Audio headset is at hand; a Razer Kraken Kitty V2 BT's LE side is its app's control
+      service and Google Fast Pair, not LE Audio)
 - [ ] Being found: `BLUETOOTH VISIBLE [seconds]` makes DOS64 discoverable for a while, BR/EDR's inquiry scan and LE's
       advertising with the computer's name, and DOS64 takes the pairing a device starts, as Secure Simple Pairing's
       responder on BR/EDR and SMP's peripheral on LE, with the number to compare or the passkey asked of the user, so
