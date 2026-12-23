@@ -1993,7 +1993,7 @@ controller through to the VM, and the exit criteria are on real hardware.
       SBC end point configured at 48 kHz, bitpool 51, joint stereo (345 kbit/s), a 400 Hz tone heard steady with no
       packet dropped, its volume buttons followed by the mixer and the mixer's volume by the headphones, and Wolfenstein
       3D's sound heard through them from the VDM. A device switched off and on is the reconnecting task's)
-- [ ] Headsets' microphones: HSP's audio over SCO (the USB transport's isochronous endpoints, after M27's
+- [x] Headsets' microphones: HSP's audio over SCO (the USB transport's isochronous endpoints, after M27's
       isochronous transfers), with CVSD, as an input device of the mixer, and the headset's button as a key. As the
       user decided: a headset is a device of the mixer for each profile it has, chosen with MIXER, never switched by
       itself: one for A2DP (stereo, output only) and one for its headset profile (mono, output and input), the choice
@@ -2001,8 +2001,12 @@ controller through to the VM, and the exit criteria are on real hardware.
       (D383: RFCOMM, DOS64's SDP records and SCO/eSCO links over the USB transport's isochronous interface in the
       kernel, for kernel code and loadable drivers; HSP's audio gateway in BTAUDIO.SYS with its "(headset)" device at
       16 kHz, its CVSD link halved and doubled, A2DP held suspended while it is chosen in MIXER, the volumes as +VGS and
-      +VGM, the button as Space; all tested on the host only. Left: the synchronous side on the CSR8510 dongle, and the
-      user's headset: a 400 Hz tone heard, the microphone recorded, the volumes, the button, and back to A2DP)
+      +VGM, the button as Space. Proven on the CSR8510 dongle with the user's Razer Kraken Kitty V2 BT: chosen in
+      MIXER, A2DP held suspended and an eSCO CVSD link up with no packet lost, a steady 400 Hz tone and music heard at
+      the voice link's quality, the microphone recorded (quiet near -52 dBFS, the voice up to -25 dBFS, once its
+      samples were paired on the byte the dongle starts them on), the link let go after it, back to A2DP's stereo,
+      and the button, which this headset sends as AVRCP's play, typing one Space at the prompt, during the voice link
+      and during A2DP's playback)
 - [x] LE Audio: headsets that speak it (an LC3 stream over LE's connected isochronous channels, the Basic Audio
       Profile with its Published Audio Capabilities and Audio Stream Control services), stereo output and the
       microphone at once, as a third device of the mixer beside the A2DP and headset ones; it needs a Bluetooth 5.2
