@@ -9010,6 +9010,19 @@ with KVM, as fast as before, the menu's music at -23 dBFS and the pistol at -14 
 -24 dBFS on HDA; and with a Generalplus headset passed through, whose packets all carried the music with and without
 KVM.
 
+### D366: DOS64 hides its descriptor tables from programs where the processor can
+
+2026-12-23. Without help from the processor, SGDT, SIDT, SLDT, STR and SMSW work in ring 3 and give the kernel's own
+values. A DPMI client saw the low half of the GDT's address in DOS64's kernel space: MTRRLFBE, which looks for a free
+GDT entry to put a call gate in, as it may under Windows 9x and CWSDPMI, made a selector for that address and ended with
+a page fault. When the processor has user-mode instruction prevention (UMIP), DOS64 turns it on, and the five
+instructions raise general protection faults in ring 3. The VDM's DPMI host carries them out for its clients in the
+emulated CPU, which decodes their operands, with the values a client may see: no GDT (base and limit 0), no LDT
+(selector 0), the real-mode interrupt table, and CR0 as the host already shows it to MOV from CR0 (D112). MTRRLFBE then
+says it cannot read the LDT and ends, its own way of saying that it cannot set MTRRs here, which no ring 3 program can.
+A native DOS64 program has no use for those instructions and ends with the fault, as it would for any privileged
+instruction. Without UMIP, as on processors older than 2019 and virtual machines that do not offer it, nothing changes.
+
 ### D367: A text-mode DOS program's characters, colours and blinking reach the console; the rest stays the console's
 
 2026-12-23. Norton's System Information blinked all over and showed its frames and mouse pointer as stray characters in
@@ -9062,16 +9075,3 @@ need memory too, and clients such as CACHECHK then asked again a page less each 
 on every try. Even a block that could be given would leave DOS64, the VDM's own emulation and the other programs with
 nothing. The reserve keeps them a share that grows with the machine; a client that knows better can still ask for
 more with AX=0501h, which is only refused when DOS64 cannot give it.
-
-### D366: DOS64 hides its descriptor tables from programs where the processor can
-
-2026-12-23. Without help from the processor, SGDT, SIDT, SLDT, STR and SMSW work in ring 3 and give the kernel's own
-values. A DPMI client saw the low half of the GDT's address in DOS64's kernel space: MTRRLFBE, which looks for a free
-GDT entry to put a call gate in, as it may under Windows 9x and CWSDPMI, made a selector for that address and ended with
-a page fault. When the processor has user-mode instruction prevention (UMIP), DOS64 turns it on, and the five
-instructions raise general protection faults in ring 3. The VDM's DPMI host carries them out for its clients in the
-emulated CPU, which decodes their operands, with the values a client may see: no GDT (base and limit 0), no LDT
-(selector 0), the real-mode interrupt table, and CR0 as the host already shows it to MOV from CR0 (D112). MTRRLFBE then
-says it cannot read the LDT and ends, its own way of saying that it cannot set MTRRs here, which no ring 3 program can.
-A native DOS64 program has no use for those instructions and ends with the fault, as it would for any privileged
-instruction. Without UMIP, as on processors older than 2019 and virtual machines that do not offer it, nothing changes.
