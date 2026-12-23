@@ -12,9 +12,9 @@
  *
  * A driver is a PE32+ image (.SYS) that DEVICE= in CONFIG.SYS, or DEVLOAD, loads into the kernel. It starts at
  * DriverEntry, runs in ring 0 and imports these functions from DOS64.SYS through the SDK's dos64krnl.lib. Drivers must
- * not use the vector registers (compile with -mgeneral-regs-only), as the kernel keeps programs' in them, and must not
- * call the C library's functions that make syscalls. It includes <dos64/syscalls.h>, for the DOS64_E_* codes its
- * functions return and the constants they take.
+ * not use the vector registers (compile with -mgeneral-regs-only), as the kernel keeps programs' in them, but between
+ * dos64k_fpu_begin() and dos64k_fpu_end(), and must not call the C library's functions that make syscalls. It
+ * includes <dos64/syscalls.h>, for the DOS64_E_* codes its functions return and the constants they take.
  */
 
 #ifndef DOS64_DRIVER_H
@@ -49,7 +49,8 @@ extern "C"
 /// 15: Wi-Fi devices, which the kernel's 802.11 layer drives (D289, D290, D291); grown, through its size, for 802.11n
 /// (D297).
 /// 16: USB isochronous streams, and a USB device's speed (D347); grown, with new functions only, by Bluetooth's
-/// clients and a device's own volume changes (D378), and by Bluetooth controllers' vendor setups (D377).
+/// clients and a device's own volume changes (D378), by Bluetooth controllers' vendor setups (D377), and by the vector
+/// registers' sections (D386).
 #define DOS64_DRIVER_ABI 16
 
     /** What DriverEntry is told. */
@@ -1245,6 +1246,20 @@ extern "C"
      */
     DOS64_KERNEL_API int dos64k_bluetooth_hci_event(dos64_bluetooth_hci *hci, uint8_t code, void *parameters,
                                                     size_t size, uint32_t milliseconds);
+
+    /// The vector registers for drivers (D386): code that needs floating point, such as a codec, compiled with SSE
+    /// (but not AVX), runs between these two, the program's registers saved and given back.
+
+    /**
+     * Saves the program's vector registers and loads their initial state (every exception masked, default rounding),
+     * for the caller's code that uses them, until dos64k_fpu_end(): true; false when another driver's section is under
+     * way or there is no memory for the state, and the caller must do without. From deferred work or a system call,
+     * never an interrupt; nothing in between may wait.
+     */
+    DOS64_KERNEL_API bool dos64k_fpu_begin(void);
+
+    /** Ends dos64k_fpu_begin()'s section, giving the program its vector registers back. */
+    DOS64_KERNEL_API void dos64k_fpu_end(void);
 
     /**
      * The driver's entry point: 0 to stay loaded, or a negated DOS64_E_* code to be unloaded, which the kernel logs

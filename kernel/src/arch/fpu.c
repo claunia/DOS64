@@ -194,3 +194,29 @@ void fpu_reset(void)
     else
         fpu_restore(initial);
 }
+
+static void *kernel_area;  ///< The program's state while kernel code uses the registers.
+static bool  kernel_using;
+
+bool fpu_kernel_begin(void)
+{
+    if(!kernel_area && !(kernel_area = fpu_alloc_state())) return false;
+
+    uint64_t flags = cpu_save_flags_and_disable();
+    bool     taken = kernel_using;
+
+    kernel_using = true;
+    cpu_restore_flags(flags);
+
+    if(taken) return false;
+
+    fpu_save(kernel_area);
+    fpu_reset();
+    return true;
+}
+
+void fpu_kernel_end(void)
+{
+    fpu_restore(kernel_area);
+    kernel_using = false;
+}

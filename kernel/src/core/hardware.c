@@ -32,6 +32,7 @@
 #include "acpi/acpi.h"
 #include "arch/apic.h"
 #include "arch/cpu.h"
+#include "arch/fpu.h"
 #include "arch/idt.h"
 #include "arch/irq.h"
 #include "bus/pci.h"
@@ -615,6 +616,10 @@ DOS64_KERNEL_API uint64_t dos64k_physical(const void *address)
 
 DOS64_KERNEL_API bool dos64k_defer(dos64_callback function, void *context)
 { return work_defer((work_function)function, context); }
+
+DOS64_KERNEL_API bool dos64k_fpu_begin(void) { return fpu_kernel_begin(); }
+
+DOS64_KERNEL_API void dos64k_fpu_end(void) { fpu_kernel_end(); }
 
 DOS64_KERNEL_API int dos64k_timer_add(uint32_t milliseconds, dos64_callback function, void *context)
 {

@@ -456,3 +456,60 @@ bool card_reset(volatile uint8_t *command)
 
 Systems::
 DOS64
+
+[.function]
+=== dos64k_fpu_begin, dos64k_fpu_end
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+bool dos64k_fpu_begin(void);
+void dos64k_fpu_end(void);
+----
+
+Description::
++
+--
+A driver is compiled not to use the processor's vector registers, as the kernel leaves programs' state in them while it
+runs. The `dos64k_fpu_begin` function lets a driver's code that needs floating point, such as an audio codec, use them
+for a while: it saves the registers of the program that was running, then loads their initial state, every floating
+point exception masked and rounding to the nearest. The `dos64k_fpu_end` function gives the program its registers back.
+
+Only one such section is under way at a time. Between the two calls the code runs no other work: it must not wait,
+call `dos64k_sleep` or anything that may, and it is called from deferred work, a timer or a system call, never from an
+interrupt handler. The code of the section is compiled with SSE but not AVX, in a source file of its own built without
+`-mgeneral-regs-only`, and keeps every floating point value inside the section.
+--
+
+Returns::
+`dos64k_fpu_begin`: true when the section began; false when another is under way, or the kernel had no memory for the
+saved state, and the driver must do without, as by sending silence.
+
+See Also::
+`dos64k_defer`, `dos64k_timer_add`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+
+// In a file compiled with SSE.
+void codec_encode(const int16_t *pcm, uint8_t *frame);
+
+// Encodes a frame, or sends nothing when the registers are not free.
+bool encode_frame(const int16_t *pcm, uint8_t *frame)
+{
+    if(!dos64k_fpu_begin()) return false;
+
+    codec_encode(pcm, frame);
+    dos64k_fpu_end();
+    return true;
+}
+----
+
+Systems::
+DOS64

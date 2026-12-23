@@ -59,4 +59,15 @@ void fpu_restore(const void *area);
 /** Loads the initial state: everything zero, default control words. Every program starts with it. */
 void fpu_reset(void);
 
+/**
+ * Lets kernel code, such as a driver's codec, use the vector registers until fpu_kernel_end(): the program's state is
+ * saved and the initial state loaded (default MXCSR, every exception masked). False when another such section is under
+ * way, or there is no memory for the state: the caller then does without. Never from an interrupt; nothing in between
+ * may wait, so that no other work runs inside the section.
+ */
+bool fpu_kernel_begin(void);
+
+/** Ends fpu_kernel_begin()'s section: the program's state is restored. */
+void fpu_kernel_end(void);
+
 #endif  // DOS64_KERNEL_ARCH_FPU_H
