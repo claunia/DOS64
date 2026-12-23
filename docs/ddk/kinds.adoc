@@ -542,14 +542,13 @@ driver registers no `dos64_net_device` of its own. Driver ABI 15 brought this ki
 
 The layer joins open networks, WPA2-Personal's and WPA3-Personal's, with CCMP, and protects management frames when the
 network can. A card whose driver tells its 802.11n capabilities and sends QoS data frames joins an 802.11n network at
-its rates, on 40 MHz when both take it, with QoS; one that tells its 802.11ax capabilities too joins an 802.11ax
-network at 2.4 and 6 GHz at its rates, at 6 GHz on the network's width up to 160 MHz; another joins at 802.11a, b and
-g's rates. At 6 GHz the layer joins WPA3-Personal networks alone, with SAE's hash-to-element and protected management
-frames, as 6 GHz requires, and finds them by the neighbour reports 2.4 and 5 GHz access points send as well as by
-scanning. Each card is told the country whose rules apply, `CONFIG.SYS`'s `COUNTRY`, and the layer keeps a card that
-does not keep the rules itself to the channels that country allows. The layer does CCMP itself, in
-software, unless the driver installs the keys in its card, and BIP, which protects management frames sent to a group,
-always.
+its rates, on 40 MHz when both take it, with QoS; one that tells its 802.11ax capabilities too joins an 802.11ax network
+at 2.4 and 6 GHz at its rates, at 6 GHz on the network's width up to 160 MHz; another joins at 802.11a, b and g's rates.
+At 6 GHz the layer joins WPA3-Personal networks alone, with SAE's hash-to-element and protected management frames, as 6
+GHz requires, and finds them by the neighbour reports 2.4 and 5 GHz access points send as well as by scanning. Each card
+is told the country whose rules apply, the `COUNTRY` of `CONFIG.SYS`, and the layer keeps a card that does not keep the
+rules itself to the channels that country allows. The layer does CCMP itself, in software, unless the driver installs
+the keys in its card, and BIP, which protects management frames sent to a group, always.
 
 The driver fills in a `dos64_wifi_device`:
 
@@ -665,7 +664,7 @@ capabilities as the HE Capabilities element carries them, the widths it takes in
 (`DOS64_WIFI_HE_PHY0_40MHZ_24GHZ`, `_80MHZ`, `_160MHZ`), its HE-MCS maps for each width, two bits for each number of
 streams (`DOS64_WIFI_HE_MCS_0_7`, `_0_9`, `_0_11`, `_NONE`), and its HE 6 GHz Band Capabilities, 0 without 6 GHz. No
 PPE thresholds: a card that needs packet extension says so in the PHY's nominal packet padding. The channels it tunes
-itself are `wide`'s, `DOS64_WIFI_WIDTH_160` among them for 160 MHz.
+itself are those of `wide`, `DOS64_WIFI_WIDTH_160` among them for 160 MHz.
 `block_ack`:: Tells the card of a Block Ack session of one TID, 0 to 7, with the access point, in a
 `dos64_wifi_block_ack`: its `action`, its `tid`, whether its frames may be A-MSDUs, `amsdu`, the frames the
 receiver's window holds, `buffer`, 64 at most, the sequence number of its first frame, `start`, and its `timeout` in

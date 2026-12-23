@@ -122,7 +122,7 @@ Returns::
 The handle.
 
 Errors::
-As `dos64_open`'s, and `DOS64_E_DISK_FULL` when the directory has no room.
+Those of `dos64_open`, and `DOS64_E_DISK_FULL` when the directory has no room.
 
 See Also::
 `dos64_open`
@@ -171,8 +171,8 @@ int64_t dos64_read(int64_t handle, void *buffer, size_t bytes);
 ----
 
 Description::
-The `dos64_read` function reads up to `bytes` bytes from `handle`'s position into `buffer`, and moves the position past
-them, as INT 21h AH=3Fh did. On the console it reads a line, as DOS did.
+The `dos64_read` function reads up to `bytes` bytes from the position of `handle` into `buffer`, and moves the position
+past them, as INT 21h AH=3Fh did. On the console it reads a line, as DOS did.
 
 Returns::
 The bytes read: fewer than asked near the end, and 0 at the end.
@@ -200,9 +200,9 @@ int64_t dos64_write(int64_t handle, const void *buffer, size_t bytes);
 ----
 
 Description::
-The `dos64_write` function writes `bytes` bytes of `buffer` at `handle`'s position, or at the end for a handle opened
-with `DOS64_OPEN_APPEND`, and moves the position past them, as INT 21h AH=40h did. Writing no bytes sets the file's size
-to the position, as on DOS.
+The `dos64_write` function writes `bytes` bytes of `buffer` at the position of `handle`, or at the end for a handle
+opened with `DOS64_OPEN_APPEND`, and moves the position past them, as INT 21h AH=40h did. Writing no bytes sets the
+file's size to the position, as on DOS.
 
 Returns::
 The bytes written: fewer than given when the disk is full.
@@ -230,7 +230,7 @@ int64_t dos64_seek(int64_t handle, int64_t offset, int whence);
 ----
 
 Description::
-The `dos64_seek` function moves `handle`'s position by `offset` bytes from `whence`: `DOS64_SEEK_SET`, the start,
+The `dos64_seek` function moves the position of `handle` by `offset` bytes from `whence`: `DOS64_SEEK_SET`, the start,
 `DOS64_SEEK_CURRENT`, the position, or `DOS64_SEEK_END`, the end, as INT 21h AH=42h did, with 64-bit offsets. A position
 past the end is allowed: a write there grows the file.
 
@@ -260,8 +260,8 @@ int64_t dos64_duplicate(int64_t handle);
 ----
 
 Description::
-The `dos64_duplicate` function gives another handle to `handle`'s file, sharing its position, as INT 21h AH=45h did.
-Closing it writes what is cached, and leaves the first open.
+The `dos64_duplicate` function gives another handle to the file of `handle`, sharing its position, as INT 21h AH=45h
+did. Closing it writes what is cached, and leaves the first open.
 
 Returns::
 The new handle.
@@ -288,8 +288,8 @@ int64_t dos64_redirect(int64_t handle, int64_t target);
 ----
 
 Description::
-The `dos64_redirect` function makes `target` a handle to `handle`'s file, closing it first if it was open, as INT 21h
-AH=46h did: the way a program sends its standard output, handle 1, to a file.
+The `dos64_redirect` function makes `target` a handle to the file of `handle`, closing it first if it was open, as INT
+21h AH=46h did: the way a program sends its standard output, handle 1, to a file.
 
 Returns::
 0.
@@ -316,7 +316,7 @@ int64_t dos64_truncate(int64_t handle);
 ----
 
 Description::
-The `dos64_truncate` function sets the size of `handle`'s file to its position, as writing no bytes does.
+The `dos64_truncate` function sets the size of the file of `handle` to its position, as writing no bytes does.
 
 Returns::
 0.
@@ -343,8 +343,8 @@ int64_t dos64_flush(int64_t handle);
 ----
 
 Description::
-The `dos64_flush` function writes what is cached for `handle`'s file to its disk, and its directory entry, as INT 21h
-AH=68h did.
+The `dos64_flush` function writes what is cached for the file of `handle` to its disk, and its directory entry, as INT
+21h AH=68h did.
 
 Returns::
 0.
@@ -402,7 +402,7 @@ int64_t dos64_set_file_times(int64_t handle, const dos64_time *created,
 ----
 
 Description::
-The `dos64_set_file_times` function sets the times `handle`'s file was created, modified and accessed, as INT 21h
+The `dos64_set_file_times` function sets the times the file of `handle` was created, modified and accessed, as INT 21h
 AX=5701h did; a NULL time is left as it is. Closing the file keeps them, though it was written to.
 
 Returns::
@@ -457,12 +457,12 @@ int64_t dos64_lock(int64_t handle, uint64_t start, uint64_t length,
 ----
 
 Description::
-The `dos64_lock` function locks `length` bytes of `handle`'s file from `start` when `action` is `DOS64_LOCK_RANGE`, as
-INT 21h AH=5Ch did, or unlocks them with `DOS64_UNLOCK_RANGE`; an unlock names a range locked through the same handle,
-exactly. Others reading or writing locked bytes get `DOS64_E_LOCK_VIOLATION`, or, for a file in compatibility mode, the
-critical error "Lock violation". Ranges may not overlap, the program's own neither. A range of no bytes locks nothing.
-The program's locks go when it closes its last handle to the file, or ends. On a server's share, the server holds the
-lock too, for its other clients.
+The `dos64_lock` function locks `length` bytes of the file of `handle` from `start` when `action` is `DOS64_LOCK_RANGE`,
+as INT 21h AH=5Ch did, or unlocks them with `DOS64_UNLOCK_RANGE`; an unlock names a range locked through the same
+handle, exactly. Others reading or writing locked bytes get `DOS64_E_LOCK_VIOLATION`, or, for a file in compatibility
+mode, the critical error "Lock violation". Ranges may not overlap, the program's own neither. A range of no bytes locks
+nothing. The program's locks go when it closes its last handle to the file, or ends. On a server's share, the server
+holds the lock too, for its other clients.
 
 Returns::
 0.
@@ -516,9 +516,9 @@ int64_t dos64_get_file_extents(int64_t handle, uint64_t first,
 ----
 
 Description::
-The `dos64_get_file_extents` function tells where `handle`'s file is on its drive, as DEFRAG and UNDELETE need to know:
-runs of the drive's sectors, numbered as the drive IOCTLs number them, in the file's order, from the run `first`, at
-most `max` of them in `extents`. Each `dos64_extent` is a first sector and a count.
+The `dos64_get_file_extents` function tells where the file of `handle` is on its drive, as DEFRAG and UNDELETE need to
+know: runs of the drive's sectors, numbered as the drive IOCTLs number them, in the file's order, from the run `first`,
+at most `max` of them in `extents`. Each `dos64_extent` is a first sector and a count.
 
 Returns::
 How many runs it gave: fewer than `max` when the file ends.

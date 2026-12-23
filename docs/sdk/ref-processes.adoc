@@ -693,7 +693,7 @@ Returns::
 The loaded program's `dos64_pib`, as an address.
 
 Errors::
-As `dos64_exec`'s, and `DOS64_E_ACCESS_DENIED` while another program is being debugged.
+Those of `dos64_exec`, and `DOS64_E_ACCESS_DENIED` while another program is being debugged.
 
 See Also::
 `dos64_debug_run`, `dos64_debug_end`

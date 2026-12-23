@@ -178,8 +178,8 @@ int64_t dos64_joystick_get_state(unsigned index,
 Description::
 +
 --
-The `dos64_joystick_get_state` function gives joystick `index`'s axes, hats and buttons, as its last report left them,
-in the `dos64_joystick_state` at `state`, whose `size` the program sets first:
+The `dos64_joystick_get_state` function gives the axes, hats and buttons of joystick `index`, as its last report left
+them, in the `dos64_joystick_state` at `state`, whose `size` the program sets first:
 
 `id`::: The device's, as `dos64_joystick_get_info` gives it.
 
@@ -279,8 +279,8 @@ int64_t dos64_joystick_set_calibration(
 Description::
 +
 --
-The `dos64_joystick_set_calibration` function sets the calibration of every joystick whose vendor and product are
-`calibration`'s, as `dos64_joystick_get_calibration` describes it: those plugged in now, and those plugged in later,
+The `dos64_joystick_set_calibration` function sets the calibration of every joystick whose vendor and product are those
+of `calibration`, as `dos64_joystick_get_calibration` describes it: those plugged in now, and those plugged in later,
 until DOS64 restarts. A device need not be plugged in for its calibration to be set, so that a program can set the
 calibrations it saved at start-up, as `JOYSTICK /LOAD` does.
 

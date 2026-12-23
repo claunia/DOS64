@@ -98,8 +98,8 @@ int64_t dos64_net_dhcp(unsigned index, int action);
 ----
 
 Description::
-The `dos64_net_dhcp` function gives interface `index`'s lease back, with `DOS64_DHCP_RELEASE`, or gets a new one, with
-`DOS64_DHCP_RENEW`, waiting up to 10 seconds for it, as IPCONFIG /RELEASE and /RENEW do.
+The `dos64_net_dhcp` function gives the lease of interface `index` back, with `DOS64_DHCP_RELEASE`, or gets a new one,
+with `DOS64_DHCP_RENEW`, waiting up to 10 seconds for it, as IPCONFIG /RELEASE and /RENEW do.
 
 Returns::
 0.
@@ -379,7 +379,7 @@ Returns::
 How many shares the server has.
 
 Errors::
-As `dos64_net_map`'s.
+Those of `dos64_net_map`.
 
 See Also::
 `dos64_net_map`
@@ -592,7 +592,7 @@ Returns::
 The bytes sent or received.
 
 Errors::
-As `dos64_send`'s, and `DOS64_E_ACCESS_DENIED` for the broadcast address without `DOS64_SOCKET_BROADCAST`.
+Those of `dos64_send`, and `DOS64_E_ACCESS_DENIED` for the broadcast address without `DOS64_SOCKET_BROADCAST`.
 
 See Also::
 `dos64_send`

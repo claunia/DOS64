@@ -65,8 +65,8 @@ these fields:
 |The driver's, given back to each callback.
 
 |`connected`
-|`dos64k_bluetooth_connect`'s answer for the connection `link`: `status` 0 when it is made, else the controller's error
-code, or -1 when it gave none.
+|The answer to `dos64k_bluetooth_connect` for the connection `link`: `status` 0 when it is made, else the controller's
+error code, or -1 when it gave none.
 
 |`link`
 |A connection was made, `up` true, whoever made it: a driver, a program, a pairing, or the device calling DOS64; or it
@@ -709,7 +709,8 @@ Returns::
 `dos64k_bluetooth_att_mtu`: the ATT_MTU, or 0. `dos64k_bluetooth_att_send`: 0.
 
 Errors::
-`DOS64_E_NOT_CONNECTED` for no LE connection `link`; `dos64k_bluetooth_att_send`'s are `dos64k_bluetooth_send`'s.
+`DOS64_E_NOT_CONNECTED` for no LE connection `link`; those of `dos64k_bluetooth_att_send` are those of
+`dos64k_bluetooth_send`.
 
 See Also::
 `dos64k_bluetooth_connect`, `dos64k_bluetooth_send`

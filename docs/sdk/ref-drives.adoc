@@ -282,8 +282,9 @@ int64_t dos64_assigned(int drive);
 ----
 
 Description::
-The `dos64_assign` function sends `drive`'s requests to drive `to`, both 1 for A:, as ASSIGN does; `to` 0 ends that. The
-disk IOCTLs are not sent on, as MS-DOS's were not. `dos64_assigned` tells which drive `drive` is assigned to.
+The `dos64_assign` function sends the requests for drive `drive` to drive `to`, both 1 for A:, as ASSIGN does; `to` 0
+ends that. The disk IOCTLs are not sent on, as MS-DOS's were not. `dos64_assigned` tells which drive `drive` is assigned
+to.
 
 Returns::
 `dos64_assign`: 0; `dos64_assigned`: the drive, 1 for A:, or 0 when it is not assigned.

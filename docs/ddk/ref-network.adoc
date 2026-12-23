@@ -594,7 +594,7 @@ of HT capabilities and 80 MHz channels. All 0 for a card on 20 MHz channels with
 
 |`set_country`
 |Tells the card the country whose rules apply, `country`, ISO 3166's two capital letters, or `"00"` for the world's:
-`CONFIG.SYS`'s `COUNTRY`, as the card is added and again when it changes. A card that keeps the rules itself may
+the `COUNTRY` of `CONFIG.SYS`, as the card is added and again when it changes. A card that keeps the rules itself may
 change `channels` and `channel_count` before it returns, which the layer then reads again. 0, or a negated `DOS64_E_*`
 code, which the layer logs. NULL for none.
 
