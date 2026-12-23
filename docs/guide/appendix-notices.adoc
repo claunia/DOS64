@@ -107,6 +107,12 @@ License 1.1 |DOS64
 
 |Turbo C |2.01 |Borland's licence for its antique software |DEMOS
 |Wolfenstein 3D, its shareware episode |1.4 |Apogee's shareware licence |DEMOS
+|DOOM, its shareware episode |1.9 |id Software's shareware terms, given away free of charge |DEMOS
+|Quake, its shareware episode |1.06 |id Software's shareware licence, SLICNSE.TXT |DEMOS
+|CWSDPMI, with Quake |r1 |Charles W. Sandmann's; its source is at http://sandmann.dotster.com/cwsdpmi/ |DEMOS
+|SYSTEM SPEED TEST |4.78 |Vladimir Afanasiev's freeware licence |DEMOS
+|Superscape 3D Benchmark VGA |1.0c |Dimension International's free distribution terms |DEMOS
+|Landmark System Speed Test |6.00 |Landmark Research International's free release |DEMOS
 |===
 
 The packages you install later from FreeDOS's repositories with PKG bring their own licences, in the directories
@@ -116,8 +122,9 @@ those packages make.
 
 MS-DOS and Windows are trademarks of Microsoft Corporation. PC DOS is a trademark of International Business Machines
 Corporation. DR-DOS and ViewMAX belong to their owners. 4DOS is a trademark of JP Software Inc. Turbo C belongs to its
-owner, and Wolfenstein 3D to its owner. AccessDOS is a product of the Trace Center. Other names of companies, products
-and services in this book may be trademarks of others.
+owner, and Wolfenstein 3D to its owner. DOOM and Quake belong to id Software. SUPERSCAPE is a trademark of Dimension
+International. AccessDOS is a product of the Trace Center. Other names of companies, products and services in this
+book may be trademarks of others.
 
 DOS64 is not affiliated with Microsoft, IBM, JP Software or any other owner of these trademarks, nor endorsed by them.
 Their names are used only to say which programs DOS64 works like or works with.

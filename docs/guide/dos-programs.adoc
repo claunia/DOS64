@@ -28,7 +28,8 @@ did, by typing their names, and they find your drives, your files, your keyboard
 them.
 
 This chapter tells how DOS64 runs them, how to change what they see, such as their sound card, their screen and their
-speed, and how to try the two programs that come with DOS64 for this: Turbo C and Wolfenstein 3D.
+speed, and how to try the programs that come with DOS64 for this: Turbo C, the games Wolfenstein 3D, DOOM and Quake,
+and three benchmarks.
 
 === How DOS64 Runs DOS Programs
 
@@ -384,9 +385,24 @@ When a 32-bit program misbehaves, try it fully emulated first, as "`Running a Pr
 
 indexterm:[demos]
 indexterm:[C:\DEMOS]
-DOS64 comes with two DOS programs that show what the VDM does, in the C:\DEMOS directory, when you installed the
-demos with DOS64: Turbo C 2.01, Borland's C compiler of 1989, and the first episode of Wolfenstein 3D, id Software's
-game of 1992. Both belong to their owners. The file C:\DEMOS\README.TXT tells about them.
+DOS64 comes with DOS programs that show what the VDM does, in the C:\DEMOS directory, when you installed the demos
+with DOS64, each in a directory of its own:
+
+[cols="1,4",options="header"]
+|===
+|Directory |Program
+
+|`TC` |Turbo C 2.01, Borland's C compiler of 1989.
+|`WOLF3D` |The first episode of Wolfenstein 3D, id Software's game of 1992, its shareware release.
+|`DOOM` |The first episode of DOOM, id Software's game of 1993, its shareware release 1.9.
+|`QUAKE` |The first episode of Quake, id Software's game of 1996, its shareware release 1.06, a 32-bit program.
+|`SPEEDSYS` |SYSTEM SPEED TEST 4.78, Vladimir Afanasiev's system information and benchmark program.
+|`3DBENCH` |Superscape 3D Benchmark VGA 1.0c, Dimension International's 3D graphics benchmark of 1992.
+|`LANDMARK` |Landmark System Speed Test 6.00, Landmark Research International's speed rating of 1993.
+|===
+
+They belong to their owners, and come with DOS64 free of charge, each with its own licence and documentation in its
+directory. The file C:\DEMOS\README.TXT tells about them.
 
 ==== Building a Program with Turbo C
 
@@ -446,3 +462,112 @@ image::dos-programs-wolf3d.png[]
 
 When the game ends, the DOS64 prompt comes back with the screen as it was. The file VENDOR.DOC is the game's licence
 to be given away.
+
+==== Playing DOOM
+
+indexterm:[DOOM]
+DOOM is a game in VGA graphics, with music and sound effects on the Sound Blaster, which the VDM plays on your sound
+card.
+
+To play DOOM:
+
+. Choose its sound cards and controls first, the first time, with its SETUP program:
++
+----
+CD \DEMOS\DOOM
+SETUP
+----
++
+Choose the Sound Blaster for the music and the sound effects, then Save Parameters and Launch DOOM. SETUP keeps
+your choices in the file DEFAULT.CFG.
+. Later, start it from its directory with `DOOM`.
+. Choose New Game on its menu, then how hard the game is.
+. Move with the arrow keys, fire with kbd:[Ctrl] and open doors with kbd:[Space].
+. To leave the game, press kbd:[Esc], choose Quit Game and answer yes.
+
+DOOM also measures how fast it runs. The command
+
+----
+DOOM -TIMEDEMO DEMO3
+----
+
+plays the third of the demos it shows on its title screen as fast as it can, and when the demo ends it tells how many
+game tics it played and how many real tics, of 1/35 of a second, it took (`gametics` and `realtics`). The frames per
+second are the game tics divided by the real tics, times 35.
+
+README.TXT and the FAQ in the files DMFAQ66A.TXT to DMFAQ66D.TXT tell more about the game, and ORDER.FRM is its
+order form.
+
+==== Playing Quake
+
+indexterm:[Quake]
+Quake is a 32-bit game in 3D graphics, which runs on the DPMI host it brings, CWSDPMI, with its sound on the Sound
+Blaster.
+
+To play Quake:
+
+. Start it from its directory:
++
+----
+CD \DEMOS\QUAKE
+QUAKE
+----
+. Choose Single Player on its menu, then New Game, and walk through one of the doors to choose how hard the game is.
+. Move with the arrow keys, fire with kbd:[Ctrl] and jump with kbd:[Space].
+. To leave the game, press kbd:[Esc], choose Quit and answer yes.
+
+Quake measures how fast it runs too. The command
+
+----
+QUAKE +TIMEDEMO DEMO1
+----
+
+plays its first demo as fast as it can, and when the demo ends its console tells how many frames it drew in how many
+seconds, and the frames per second. Type `QUIT` there to leave Quake.
+
+The file SLICNSE.TXT is Quake's licence, which goes with it wherever it is copied; README.TXT and TECHINFO.TXT tell
+more about the game. CWSDPMI is Charles W. Sandmann's, and its source is available from its author, at
+http://sandmann.dotster.com/cwsdpmi/.
+
+==== Timing the VDM with the Benchmarks
+
+indexterm:[benchmarks]
+indexterm:[SYSTEM SPEED TEST]
+indexterm:[3D Bench]
+indexterm:[Landmark System Speed Test]
+The three benchmarks in C:\DEMOS measure the computer they run on. In DOS64 that computer is the VDM, so they tell how
+fast the VDM runs DOS programs, not how fast your own processor is: their results change with the VDM's settings, as
+"`Making a Program Run at the Right Speed`" tells.
+
+SYSTEM SPEED TEST::
+Tells what processor, caches, memory and video the VDM shows a program, and times them, in graphics. Start it with:
++
+----
+CD \DEMOS\SPEEDSYS
+SPEEDSYS
+----
++
+SPEEDSYS.TXT is its documentation and licence, and tells the options it takes.
+
+3D Bench::
+Flies through a world in 3D graphics, times one tour and gives the frames per second it drew. Start it with:
++
+----
+CD \DEMOS\3DBENCH
+3DBENCH
+----
++
+When the tour ends it shows the result, and goes on flying until you press kbd:[Esc]. 3DBENCH.DOC is its
+documentation and licence.
+
+Landmark System Speed Test::
+Rates the processor, the coprocessor and the video in MHz, as fast as an IBM AT at that speed would be. Start it
+with:
++
+----
+CD \DEMOS\LANDMARK
+SPEED600
+----
++
+Press kbd:[Esc] to leave it. SPEED600.DOC is its documentation, and tells the options it takes, such as `/B` to go
+straight to the tests.

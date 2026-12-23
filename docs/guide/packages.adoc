@@ -55,7 +55,8 @@ writing text-mode programs, and RBASIC's guide and reference.
 
 |DEMOS
 |`\DEMOS`
-|Turbo C 2.01 and the shareware episode of Wolfenstein 3D, which show DOS programs running in the VDM.
+|Turbo C 2.01, the shareware episodes of Wolfenstein 3D, DOOM and Quake, and three benchmarks, which show DOS
+programs running in the VDM.
 
 |TESTS
 |`\TESTS`
@@ -222,8 +223,8 @@ To install a package:
 ----
 C:\>PKG INSTALL DEMOS
 Packages to install or upgrade:
-  DEMOS            0.1.0            3 MB
-Install them, 3 MB to read (Y/N)?
+  DEMOS            0.1.0           13 MB
+Install them, 13 MB to read (Y/N)?
 ----
 +
 PKG lists the package, and every package it needs that is not installed yet, in the order it installs them.

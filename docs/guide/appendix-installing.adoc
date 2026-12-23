@@ -306,7 +306,7 @@ boot menu, or from its boot order.
 To install DOS64 beside another operating system:
 
 . Make room for DOS64 on the disk, if it has none: shrink a partition of the other system with that system's own disk
-tools, which leaves free space after it. DOS64 needs about 105 MB, or about 420 MB with the demos and the SDK.
+tools, which leaves free space after it. DOS64 needs about 105 MB, or about 445 MB with the demos and the SDK.
 . Start SETUP from DOS64's DVD or USB stick.
 . On the "Choose where DOS64 goes" screen, choose the free space, and press kbd:[Enter].
 +

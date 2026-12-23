@@ -48,7 +48,7 @@ module (CSM), sometimes called the legacy BIOS, and the computer may have none.
 * A graphics card that the firmware can show a picture with. DOS64 draws its text screen on it.
 * A keyboard, PS/2 or USB. A mouse is optional.
 * A hard disk to install DOS64 on: a SATA hard disk or solid-state drive, an NVMe drive, or a USB disk. DOS64 itself
-takes about 110 MB, and about 450 MB with the demos, the manuals and the SDK.
+takes about 110 MB, and about 475 MB with the demos, the manuals and the SDK.
 * A drive to install from: a DVD drive for DOS64's DVD, or a USB port for DOS64's USB stick.
 
 [[installing-before]]
@@ -276,8 +276,8 @@ DOS64 itself: its kernel, COMMAND.COM, its programs and drivers in `\DOS64`, and
 It is always installed.
 DOS64 demos::
 indexterm:[demos]
-Two DOS programs that show how DOS64 runs the programs of DOS: Turbo C 2.01 and the shareware episode of Wolfenstein
-3D, in `\DEMOS`. The chapter on running DOS programs tells how to use them.
+DOS programs that show how DOS64 runs the programs of DOS: Turbo C 2.01, the shareware episodes of Wolfenstein 3D,
+DOOM and Quake, and three benchmarks, in `\DEMOS`. The chapter on running DOS programs tells how to use them.
 DOS64 SDK::
 indexterm:[SDK,installing]
 The programming tools: the clang compiler and its libraries, make, NASM, ninja and CMake, in `\DEV`, with sample
