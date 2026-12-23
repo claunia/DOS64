@@ -1895,8 +1895,11 @@ controller through to the VM, and the exit criteria are on real hardware.
       Connection and LE Create Connection run on the dongle to addresses no device has, ending in the page timeout and
       a cancel. On BR/EDR, proven with the self test of TESTING.md on the dongle and a DualSense in pairing mode: the
       connection made, L2CAP's information request and an echo answered, a channel to SDP opened and configured
-      (MTU 1024 both ways), a ServiceSearchAttributeRequest answered, the channel closed and the link let go. Left: an
-      LE connection and its ATT exchange with a real device)
+      (MTU 1024 both ways), a ServiceSearchAttributeRequest answered, the channel closed and the link let go. On LE,
+      with an iPhone advertising from LightBlue, at its resolvable private address: the connection made as central
+      (interval 50 ms), ATT's MTU exchanged on its fixed channel (247 bytes), the phone's own GATT discovery received,
+      and the link let go. Left: a connection taken (a device that calls DOS64, which comes with pairing's
+      reconnections) and an LE credit-based channel with a real device)
 - [ ] Pairing and bonding: Secure Simple Pairing (numeric comparison, passkey entry for keyboards, Just Works) on
       BR/EDR, LE Secure Connections and legacy pairing through SMP; the link keys, LTKs and IRKs kept
       (D371: SMP's cryptography, P-256 with the public key checked, SMP's commands, the method chosen, the key file
