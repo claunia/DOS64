@@ -711,11 +711,11 @@ sample that links into a working program.
 - [x] Audio driver interface and syscalls (group `0x0D`, from `0x0D40`) (D163)
 - [x] Intel HDA driver: playing, from the first codec's DAC to its output pins (D164)
 - [x] Intel HDA: recording, from the microphone or line input through an ADC (D164)
-- [ ] Intel HDA on real hardware, heard: a Realtek codec's line out and headphones, and a graphics card's HDMI or
+- [x] Intel HDA on real hardware, heard: a Realtek codec's line out and headphones, and a graphics card's HDMI or
       DisplayPort display (D360). Done on an ASUS B550M with a Ryzen 7 5700G and an RTX 5070, through VFIO: the
       ALCS1200A's streams ran without underruns, its line out's own jack recorded the tone played, its microphone input
-      recorded; the RTX 5070 played on its HDMI monitor's pin, heard on the monitor's speakers. Left: hearing the
-      ALCS1200A's line out or headphones, which have nothing plugged in
+      recorded; the RTX 5070 played on its HDMI monitor's pin, heard on the monitor's speakers. The ALCS1200A's jacks
+      have nothing to hear them with: its line out's own recording of the tone stands for it, as the user decided
 - [x] AC97 driver: playing and recording from line in (D165)
 - [x] VDM audio backend: Sound Blaster, OPL, GUS and PC speaker playing through DOS64 (D171)
 - [x] PC speaker for `BEEP` and the console's bell (D167)
