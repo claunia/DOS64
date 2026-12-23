@@ -44,6 +44,7 @@
 #include "dev/timer.h"
 #include "fs/drives.h"
 #include "fs/vfs.h"
+#include "hidhost.h"
 #include "keys.h"
 #include "l2cap.h"
 #include "lepair.h"
@@ -87,6 +88,7 @@ static pairing_state pairing;
 static bt_bond     bonds[BT_BONDS_MAX];
 static int         bond_count;
 static bool        keys_loaded, save_queued, load_queued;
+static uint32_t    changes;  ///< Counts the changes of the bonds, for listen.c.
 static secure_link secure[SECURE_LINKS];
 static int         timer = -1;
 
@@ -179,6 +181,8 @@ static bool read_keys(void)
         // Devices paired before the file could be read keep their new keys.
         for(int i = 0; i < n && bond_count < BT_BONDS_MAX; i++)
             if(bt_keys_find(bonds, bond_count, read[i].controller, read[i].address) < 0) bonds[bond_count++] = read[i];
+
+        changes++;
 
         klog("bluetooth", "%s: %d paired device%s", path, n, n == 1 ? "" : "s");
     }
@@ -273,6 +277,8 @@ static void save_work(void *unused)
 /** Has the keys written at the next safe point. */
 static void request_save(void)
 {
+    changes++;
+
     if(!save_queued) save_queued = work_defer_safe(save_work, NULL);
 
     if(!save_queued) klog("bluetooth", "BLUETOOTH.INI not written: the queue is full");
@@ -300,6 +306,8 @@ static int bond_of(const controller *c, const uint8_t address[6])
 
 static void remove_bond(int i)
 {
+    changes++;
+
     for(int k = i + 1; k < bond_count; k++) bonds[k - 1] = bonds[k];
 
     bond_count--;
@@ -774,6 +782,9 @@ static void encryption_changed(controller *c, const hci_pairing *e)
 
     klog("bluetooth", "%s: link %u: %s (status %02x)", c->name, link, on ? "encrypted" : "not encrypted", e->status);
 
+    // The profiles that wait for it: HID reads its record and its reports only then.
+    if(on) bt_hid_secured(link);
+
     if(!pairing_active() || pairing.link != link)
     {
         if(e->status == HCI_ERROR_KEY_MISSING)
@@ -1069,9 +1080,15 @@ static void tick(void *unused)
 
     if(pairing.let_go && now >= pairing.let_go)
     {
-        pairing.let_go = 0;
+        // A HID device paired is kept: its profile took the connection.
+        if(pairing.link && bt_hid_holds(pairing.link))
+            pairing.let_go = now + LET_GO_MS;
+        else
+        {
+            pairing.let_go = 0;
 
-        if(pairing.link) bt_disconnect(pairing.link, HCI_ERROR_REMOTE_USER);
+            if(pairing.link) bt_disconnect(pairing.link, HCI_ERROR_REMOTE_USER);
+        }
     }
 
     if(!pairing_active() && !pairing.let_go && timer >= 0)
@@ -1217,6 +1234,63 @@ int bt_security_unheard(controller *c, const bt_table *heard, dos64_bluetooth_de
     }
 
     return n;
+}
+
+// ----- What the other files ask of the bonds
+
+const bt_bond *bt_security_bonds(int *count, uint32_t *changed)
+{
+    *count = bond_count;
+
+    if(changed) *changed = changes;
+
+    return bonds;
+}
+
+bool bt_security_bond(const controller *c, const uint8_t address[6], bt_bond *out)
+{
+    int i = bond_of(c, address);
+
+    if(i < 0) return false;
+
+    if(out) *out = bonds[i];
+
+    return true;
+}
+
+bool bt_security_encrypted(uint32_t link)
+{
+    secure_link *s = secure_of(link, false);
+
+    return s && s->encrypted;
+}
+
+void bt_security_describe(const controller *c, const uint8_t address[6], const char *name, uint8_t kind)
+{
+    int i = bond_of(c, address);
+
+    if(i < 0) return;
+
+    bool changed = false;
+    char text[18];
+
+    address_text(bonds[i].address, text);
+
+    if(name && name[0] && !bonds[i].name[0])
+    {
+        base_strlcpy(bonds[i].name, name, sizeof(bonds[i].name));
+        klog("bluetooth", "%s: %s is %s", c->name, text, bonds[i].name);
+        changed = true;
+    }
+
+    if(kind != DOS64_BLUETOOTH_KIND_UNKNOWN && bonds[i].kind == DOS64_BLUETOOTH_KIND_UNKNOWN)
+    {
+        bonds[i].kind = kind;
+        klog("bluetooth", "%s: %s is a device of kind %s", c->name, text, bt_kind_name(kind));
+        changed = true;
+    }
+
+    if(changed) request_save();
 }
 
 // ----- System calls

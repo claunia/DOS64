@@ -40,6 +40,7 @@
 #include "core/log.h"
 #include "core/work.h"
 #include "dev/timer.h"
+#include "hidhost.h"
 #include "l2cap.h"
 #include "mm/kheap.h"
 #include "security.h"
@@ -498,6 +499,7 @@ static void drop(link *l, uint8_t reason)
     }
 
     bt_security_link_down(l->id, reason);
+    bt_hid_link_down(l->id);
 
     if(l->le)
         for(int cid = 0; cid < FIXED; cid++)

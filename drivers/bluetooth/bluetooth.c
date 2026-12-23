@@ -46,6 +46,7 @@
 #include "dev/timer.h"
 #include "devices.h"
 #include "hci.h"
+#include "hidhost.h"
 #include "mm/kheap.h"
 #include "security.h"
 
@@ -884,4 +885,5 @@ void bluetooth_syscalls_init(void)
     syscall_register(DOS64_SYS_BLUETOOTH_SCANNING, sys_scanning);
     syscall_register(DOS64_SYS_BLUETOOTH_DEVICES, sys_devices);
     bt_security_init();
+    bt_hid_init();
 }

@@ -27,6 +27,7 @@
 #include <dos64/syscalls.h>
 
 #include "controller.h"
+#include "keys.h"
 
 /** Sets the controller up for pairing as it starts, and has the keys read when they are not yet. */
 void bt_security_start(controller *c);
@@ -58,6 +59,25 @@ bool bt_security_identity(controller *c, const bt_device *device, uint8_t addres
  * most @p max of them into @p out, and their count.
  */
 int bt_security_unheard(controller *c, const bt_table *heard, dos64_bluetooth_device *out, int max);
+
+/**
+ * The bonds of every controller, kept by this file: their count in @p count, and in @p changed, when not NULL, a number
+ * that changes whenever they do. Valid until the next call that pairs or forgets; from deferred work and system calls.
+ */
+const bt_bond *bt_security_bonds(int *count, uint32_t *changed);
+
+/** The bond of a device with controller @p c, found as bond_of() finds it: false when it is not paired. */
+bool bt_security_bond(const controller *c, const uint8_t address[6], bt_bond *out);
+
+/** Whether a connection is encrypted. */
+bool bt_security_encrypted(uint32_t link);
+
+/**
+ * Gives a paired device the name and kind it lacks, as a device paired with no scan before has none: what the device
+ * told once connected (its remote name, its GATT Device Name, its class of device, its HID record or appearance). A
+ * name or kind it has already is kept. Either may be NULL or DOS64_BLUETOOTH_KIND_UNKNOWN.
+ */
+void bt_security_describe(const controller *c, const uint8_t address[6], const char *name, uint8_t kind);
 
 /** Reads BLUETOOTH.INI if it was not read yet, at a system call's start or another safe point. */
 void bt_security_load(void);
