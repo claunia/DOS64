@@ -1921,7 +1921,7 @@ controller through to the VM, and the exit criteria are on real hardware.
       by its identity address, its private address resolved, encrypted with its LTK. A passkey typed on a keyboard and
       LE's legacy pairing are proven on the host, against a peripheral written from the specification, no device here
       using them)
-- [ ] `BLUETOOTH`: scans and lists the devices around with their names and kinds, pairs one (showing the passkey a
+- [x] `BLUETOOTH`: scans and lists the devices around with their names and kinds, pairs one (showing the passkey a
       keyboard must type, or the number to compare), lists the paired ones and whether they are connected,
       connects, disconnects and forgets them, and turns the controller on and off; its HELP topic
       (D359: the list of controllers, ON, OFF and SCAN, with its HELP topic, `/?` and the User's Guide's chapter,
@@ -1932,7 +1932,8 @@ controller through to the VM, and the exit criteria are on real hardware.
       the number compared), PAIRED, CONNECT, DISCONNECT and FORGET. Left: the passkey a keyboard types, with a real
       keyboard. D376: a device paired with no scan before gets its name and kind as it connects, from its remote name,
       class of device, HID record or GATT name and appearance, seen with the Razer headset paired with /BR and no
-      scan, listed with its name and as a headset. Left: the passkey a keyboard types, with a real keyboard)
+      scan, listed with its name and as a headset. The passkey a keyboard types is tested on the host only: the
+      user's only keyboard pairs Just Works, and the task is ticked as the user decided)
 - [x] Reconnecting by itself: the controller listens for paired BR/EDR devices that call back (keyboards and mice
       do), scans in the background for paired LE devices' advertising, and calls the paired audio devices when DOS64
       starts and when they come back in range; a device that goes away is let go cleanly (its keys and buttons up)
@@ -1947,7 +1948,7 @@ controller through to the VM, and the exit criteria are on real hardware.
       switched off and on in the middle of a tone, let go cleanly and called again by BTAUDIO.SYS, its stream back
       with the program still playing; and the audio devices called as DOS64
       starts, which BTAUDIO.SYS does as it loads)
-- [ ] Keyboards and mice over BR/EDR: the HID profile's control and interrupt channels, the boot protocol, and report
+- [x] Keyboards and mice over BR/EDR: the HID profile's control and interrupt channels, the boot protocol, and report
       descriptors read with the USB HID code's parser, into the kernel's keyboard (with its LEDs) and mouse
       (D373: SDP's client, with continued responses and a HID record's report descriptor, PSMs and flags, and HIDP's
       messages, with input reports decoded by lib/usb's parser, are written and tested on the host, with a DualShock
@@ -1955,7 +1956,8 @@ controller through to the VM, and the exit criteria are on real hardware.
       report, and the reports fed to the kernel's keyboard and mouse as USB's HID feeds them. D376: the SDP query
       after encryption, the channels opened or taken from a device that calls, SET_PROTOCOL for boot devices only,
       keyboards in the report protocol through lib/usb's new keyboard parser with their LEDs, mice and joysticks;
-      tested on the host, built and run on the dongle without a device. Left: a real keyboard and mouse)
+      tested on the host, built and run on the dongle without a device; the same HID session proven with the
+      DualSense over BR/EDR. Ticked without a BR/EDR keyboard or mouse, which the user does not have)
 - [x] Keyboards and mice over LE: HID over GATT, with the ATT and GATT client it needs (services, characteristics,
       notifications), into the same keyboard and mouse
       (D373: ATT's PDUs, GATT's client procedures and HID over GATT's discovery and set-up (Report Map, reports and
