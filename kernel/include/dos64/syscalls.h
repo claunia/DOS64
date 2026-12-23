@@ -476,6 +476,13 @@ extern "C"
  * the emulated devices' memory out of what DPMI clients reach directly (D101). They stay out until the alias goes.
  */
 #define DOS64_SYS_UNMAP_LOW_PAGES 0x0406
+/**
+ * (address, linear, pages): shows @p pages pages of a block of the program's own, from @p address, a page-aligned
+ * address within it, also at @p linear, below 4 GiB, as DOS64_SYS_MAP_LOW shows a whole block: the VDM shows the
+ * emulated adapter's video memory where a DPMI client draws (D375). DOS64_SYS_UNMAP_LOW with @p linear removes them;
+ * they go too when their pages are freed, or the program ends. DOS64_E_ACCESS_DENIED when the addresses are taken.
+ */
+#define DOS64_SYS_MAP_LOW_PAGES   0x0407
 
 #define DOS64_MEMORY_EXECUTE 0x01  ///< Code may run from the block.
 #define DOS64_MEMORY_ZERO    0x02  ///< The block is zeroed.

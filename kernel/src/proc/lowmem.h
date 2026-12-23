@@ -22,8 +22,9 @@
  *
  * The first 4 GiB of the address space are kept for 16- and 32-bit DOS programs. The VDM maps its guest RAM there,
  * at linear address 0, as a second mapping of a block it allocated (D098), so that a DPMI client running natively
- * sees the memory at the addresses it has in the VDM. An alias lasts until its block is freed or shrunk, or its
- * owner ends.
+ * sees the memory at the addresses it has in the VDM. Pages of a block can be shown too, as the VDM shows the
+ * emulated adapter's video memory where a client draws (D375). An alias lasts until it is removed, its pages are
+ * freed, or its owner ends.
  */
 
 #ifndef DOS64_KERNEL_PROC_LOWMEM_H
@@ -31,7 +32,7 @@
 
 #include <stdint.h>
 
-/** Registers DOS64_SYS_MAP_LOW, DOS64_SYS_UNMAP_LOW and DOS64_SYS_UNMAP_LOW_PAGES. */
+/** Registers DOS64_SYS_MAP_LOW, DOS64_SYS_UNMAP_LOW, DOS64_SYS_UNMAP_LOW_PAGES and DOS64_SYS_MAP_LOW_PAGES. */
 void lowmem_syscalls_init(void);
 
 /** Removes the aliases of any of the pages from @p start, before they are freed. */

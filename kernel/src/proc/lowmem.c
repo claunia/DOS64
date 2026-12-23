@@ -18,7 +18,7 @@
  */
 /**
  * @file lowmem.c
- * @brief DOS memory: aliases of a program's blocks in the first 4 GiB (D098).
+ * @brief DOS memory: aliases of a program's blocks, or of pages of them, in the first 4 GiB (D098, D375).
  */
 
 #include "proc/lowmem.h"
@@ -34,7 +34,8 @@
 
 typedef struct
 {
-    uint64_t block;   ///< The block the alias shows, in the native program space; 0 for a free slot.
+    uint64_t block;   ///< The block whose pages the alias shows, in the native program space; 0 for a free slot.
+    uint64_t source;  ///< The first page it shows: the block's start, or a page within it.
     uint64_t linear;  ///< Where it is shown, below 4 GiB.
     uint64_t pages;
 } alias;
@@ -47,17 +48,9 @@ static void drop(alias *a)
     a->block = 0;
 }
 
-static int64_t sys_map_low(syscall_frame *frame)
+/** Shows @p pages pages from @p source, within @p block, at @p linear; returns 0 or a syscall error. */
+static int64_t make_alias(uint64_t block, uint64_t source, uint64_t linear, uint64_t pages)
 {
-    process *p      = process_current();
-    uint64_t block  = SYSCALL_ARG0(frame);
-    uint64_t linear = SYSCALL_ARG1(frame);
-    uint64_t pages  = umem_pages(block);
-
-    // Only a whole block of the program's own, not the kernel's regions it uses such as its image.
-    if(!p || !pages || umem_owner(block) != p->id || (umem_flags(block) & (UMEM_SYSTEM | UMEM_PHYSICAL)))
-        return SYSCALL_ERROR(DOS64_E_INVALID_BLOCK);
-
     if(linear % PAGE_SIZE || linear >= LOW_END || pages > (LOW_END - linear) / PAGE_SIZE)
         return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
 
@@ -73,12 +66,12 @@ static int64_t sys_map_low(syscall_frame *frame)
     if(!slot) return SYSCALL_ERROR(DOS64_E_NO_MEMORY);
 
     // The same physical pages, page by page: a block's pages need not be contiguous. Code may run there, as DPMI
-    // clients' does.
+    // clients' does. They are RAM, write-back as in the block: the program reads them back as much as it writes them.
     for(uint64_t i = 0; i < pages; i++)
     {
         uint64_t physical;
 
-        if(!vmm_translate(block + i * PAGE_SIZE, &physical) ||
+        if(!vmm_translate(source + i * PAGE_SIZE, &physical) ||
            !vmm_map(linear + i * PAGE_SIZE, physical & ~(PAGE_SIZE - 1), 1, VMM_WRITE | VMM_USER | VMM_EXECUTE))
         {
             // Taken already, by another alias.
@@ -87,8 +80,38 @@ static int64_t sys_map_low(syscall_frame *frame)
         }
     }
 
-    *slot = (alias){block, linear, pages};
+    *slot = (alias){block, source, linear, pages};
     return 0;
+}
+
+/** True for a block of @p p's own that the memory syscalls may hand out, not the kernel's regions it uses. */
+static bool own_block(const process *p, uint64_t block)
+{ return p && block && umem_owner(block) == p->id && !(umem_flags(block) & (UMEM_SYSTEM | UMEM_PHYSICAL)); }
+
+static int64_t sys_map_low(syscall_frame *frame)
+{
+    process *p     = process_current();
+    uint64_t block = SYSCALL_ARG0(frame);
+    uint64_t pages = umem_pages(block);
+
+    // Only a whole block of the program's own, not the kernel's regions it uses such as its image.
+    if(!pages || !own_block(p, block)) return SYSCALL_ERROR(DOS64_E_INVALID_BLOCK);
+
+    return make_alias(block, block, SYSCALL_ARG1(frame), pages);
+}
+
+static int64_t sys_map_low_pages(syscall_frame *frame)
+{
+    process *p      = process_current();
+    uint64_t source = SYSCALL_ARG0(frame);
+    uint64_t pages  = SYSCALL_ARG2(frame);
+    uint64_t block  = umem_block_of(source);
+
+    // Pages of one block of the program's own, all of them within it.
+    if(source % PAGE_SIZE || !pages || !own_block(p, block) || pages > umem_pages(block) - (source - block) / PAGE_SIZE)
+        return SYSCALL_ERROR(DOS64_E_INVALID_BLOCK);
+
+    return make_alias(block, source, SYSCALL_ARG1(frame), pages);
 }
 
 static int64_t sys_unmap_low(syscall_frame *frame)
@@ -138,7 +161,7 @@ void lowmem_release(uint64_t start, uint64_t pages)
     {
         alias *a = &aliases[i];
 
-        if(a->block && start < a->block + a->pages * PAGE_SIZE && end > a->block) drop(a);
+        if(a->block && start < a->source + a->pages * PAGE_SIZE && end > a->source) drop(a);
     }
 }
 
@@ -147,4 +170,5 @@ void lowmem_syscalls_init(void)
     syscall_register(DOS64_SYS_MAP_LOW, sys_map_low);
     syscall_register(DOS64_SYS_UNMAP_LOW, sys_unmap_low);
     syscall_register(DOS64_SYS_UNMAP_LOW_PAGES, sys_unmap_low_pages);
+    syscall_register(DOS64_SYS_MAP_LOW_PAGES, sys_map_low_pages);
 }

@@ -65,6 +65,9 @@ unsigned umem_flags(uint64_t address);
 /** The owner of the region starting at @p address, or 0. */
 uint64_t umem_owner(uint64_t address);
 
+/** The first usable address of the region whose usable pages hold @p address, or 0 when none does. */
+uint64_t umem_block_of(uint64_t address);
+
 /** Changes the protection of pages inside a region. */
 bool umem_protect(uint64_t address, uint64_t pages, unsigned flags);
 

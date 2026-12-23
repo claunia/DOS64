@@ -271,6 +271,14 @@ uint64_t umem_owner(uint64_t address)
     return r ? r->owner : 0;
 }
 
+uint64_t umem_block_of(uint64_t address)
+{
+    for(region *r = regions; r; r = r->next)
+        if(address >= usable(r) && address < r->start + r->pages * PAGE_SIZE) return usable(r);
+
+    return 0;
+}
+
 bool umem_protect(uint64_t address, uint64_t pages, unsigned flags)
 {
     for(region *r = regions; r; r = r->next)
