@@ -47,6 +47,26 @@ or "start L length". A list is bytes and quoted strings.
   XA, XD, XM, XS              Say "EMS not installed": DOS64 has no expanded
                               memory.
 
+DOS64's own commands begin with a dot, and their numbers are decimal, or
+hexadecimal after 0x:
+
+  .WP [address [W|R|X] [size]]
+                              Sets a watchpoint, or lists them: the program
+                              stops after a write (W, the default) or a read
+                              or write (R) of size bytes (1, 2, 4 or 8,
+                              aligned to it; 4 by default) at the address, or
+                              before the instruction at it runs (X). The
+                              address may be a register, such as RAX. There
+                              are four.
+  .WPC n|*                    Clears watchpoint n, or all of them.
+  .DLL                        Lists the program and its DLLs: where each is,
+                              its size, its name and the file it came from.
+
+Watchpoints are the processor's debug registers: they hold for the program
+being debugged and its DLLs, not for the programs it starts, and for every
+program DEBUG loads until cleared. DEBUG also stops when the system touches
+watched memory for the program, a file read into it for one, and says which.
+
 The registers are RAX to R15, RIP and RFL (the flags). Without a program, a
 64 KiB work area takes the place of DEBUG's segment: files load at its offset
 100h, their size in RCX, and the code assembled there runs, when G, P or T is
@@ -75,6 +95,11 @@ Related: <VDM>, <EXE2BIN>, <EDLIN>, <MEM>
   -A
   -U
     Assembles a few instructions in the work area and unassembles them.
+
+  DEBUG PROGRAM.EXE
+  -.WP 0x404000 W 8
+  -G
+    Runs PROGRAM.EXE until it writes the 8 bytes at 404000h.
 
   DEBUG DATA.BIN
   -D 100 L 80

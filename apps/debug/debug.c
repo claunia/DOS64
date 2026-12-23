@@ -38,6 +38,7 @@
 
 #include <dos64.h>
 #include <ioctl.h>
+#include "watch.h"
 #include "x86.h"
 
 #define WORK_SIZE   (64 * 1024)
@@ -338,6 +339,7 @@ static bool ensure_program(void)
     dbg.registers.rsp = registers.rsp;
     dbg.running       = true;
     dbg.executable    = false;
+    watch_apply();
 
     // The other registers stay as the user set them.
     dbg.registers.rip    = registers.rip;
@@ -390,6 +392,8 @@ static bool run(bool step, const uint64_t *breaks, int count)
         dbg.registers.rip = 0;
         return false;
     }
+
+    if(watch_report(&event)) return true;
 
     if(kind == DOS64_DEBUG_EVENT_EXCEPTION)
     {
@@ -878,6 +882,7 @@ static void load_file(uint64_t address)
         dbg.running       = true;
         dbg.executable    = true;
         dbg.unassemble_at = dbg.assemble_at = dbg.registers.rip;
+        watch_apply();
         return;
     }
 
@@ -1110,7 +1115,25 @@ static void help(void)
            "U [range]                    Unassembles instructions\n"
            "W [address] [drive first count]  Writes the named file, or sectors\n"
            "XA, XD, XM, XS               Expanded memory, which DOS64 does not have\n"
-           "Numbers are hexadecimal; a range is start end, or start L length.\n");
+           ".WP [address [W|R|X] [size]] Watches memory or code, or lists watchpoints\n"
+           ".WPC n|*                     Clears a watchpoint, or all\n"
+           ".DLL                         Lists the program and its DLLs\n"
+           "Numbers are hexadecimal; a range is start end, or start L length.\n"
+           "After a dot, numbers are decimal, or hexadecimal after 0x.\n");
+}
+
+/** The commands beginning with a dot: a word, then its arguments. */
+static bool dot_command(const char *args)
+{
+    size_t length = 0;
+
+    while(isalpha((unsigned char)args[length])) length++;
+
+    if(length == 2 && !dos64_strnicmp(args, "WP", 2)) return watch_command(args + 2, &dbg.registers);
+    if(length == 3 && !dos64_strnicmp(args, "WPC", 3)) return watch_clear_command(args + 3);
+    if(length == 3 && !dos64_strnicmp(args, "DLL", 3)) return modules_command(args + 3);
+
+    return false;
 }
 
 static void execute(const char *line)
@@ -1190,6 +1213,9 @@ static void execute(const char *line)
             else
                 ok = false;
 
+            break;
+        case '.':
+            ok = dot_command(args);
             break;
         case '?':
             help();
