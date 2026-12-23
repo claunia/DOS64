@@ -21,6 +21,6 @@
 cmake_minimum_required(VERSION 3.25)
 project(debug LANGUAGES C)
 
-add_executable(debug debug.c apx.c assemble.c dbginfo.c decode.c dwarf.c pefile.c tables.c vex.c watch.c)
+add_executable(debug debug.c apx.c assemble.c dbginfo.c decode.c dwarf.c dwline.c pefile.c tables.c vex.c watch.c)
 target_compile_options(debug PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
 set_target_properties(debug PROPERTIES OUTPUT_NAME DEBUG SUFFIX ".EXE" C_STANDARD 17)

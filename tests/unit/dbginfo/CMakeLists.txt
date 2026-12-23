@@ -22,7 +22,7 @@
 
 set(debug "${PROJECT_SOURCE_DIR}/apps/debug")
 
-dos64_add_unit_test(dbginfo_tests SOURCES pefile_tests.cpp dwarf_tests.cpp "${debug}/pefile.c" "${debug}/dwarf.c"
-                                          "${debug}/dbginfo.c")
+dos64_add_unit_test(dbginfo_tests SOURCES pefile_tests.cpp dwarf_tests.cpp lines_tests.cpp "${debug}/pefile.c"
+                                          "${debug}/dwarf.c" "${debug}/dbginfo.c" "${debug}/dwline.c")
 target_include_directories(dbginfo_tests PRIVATE "${debug}")
 target_compile_definitions(dbginfo_tests PRIVATE DOS64_DBGINFO_IMAGES="${CMAKE_CURRENT_SOURCE_DIR}/images")

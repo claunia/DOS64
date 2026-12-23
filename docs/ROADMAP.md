@@ -2038,7 +2038,7 @@ a program through the kernel's debugging system calls (D054); this milestone add
       builds
 - [ ] Finding debug files (D379): DWARF in the image, `NAME.DBG` or the PDB beside it, the symbol tree and
       `DBGPATH`, matched by the debug directory's GUID and age, never by name alone; unit tested
-- [ ] Line tables: from an address to its file and line and back, with the statement and prologue marks; unit tested
+- [x] Line tables: from an address to its file and line and back, with the statement and prologue marks; unit tested
 - [ ] Symbols: functions and global variables with their address ranges, from DWARF and from the export tables,
       inlined functions, and C++ names demangled (LLVM's Itanium demangler, Apache-2.0 WITH LLVM-exception); unit
       tested

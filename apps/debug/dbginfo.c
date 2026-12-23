@@ -191,6 +191,7 @@ bool dbg_info_load(dbg_info *info, const void *data, size_t size)
     if(info->has_dwarf)
     {
         read_units(info);
+        dbg_dwarf_lines(info);
         // LINES
         // SYMBOLS
     }
