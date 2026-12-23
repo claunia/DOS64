@@ -1,0 +1,27 @@
+SPDX-License-Identifier: GPL-3.0-or-later
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+Licensed under the GNU General Public License, version 3 or later; see <https://www.gnu.org/licenses/>.
+
+The BIOS's copyright message gives a year, 1992, that of the BIOS's date, as every BIOS of its time did. Speedsys
+finds the BIOS's maker by looking for "198" or "199" in segment F000h, and when it finds neither it goes on with DS
+still F000h and a word left on its stack, and soon runs into memory that holds no code: the whole VDM hung on its
+first screen.
+
+--- a/src/ints/bios.cpp
++++ b/src/ints/bios.cpp
+@@ -1416,7 +1416,14 @@
+ 
+ 		// System BIOS identification
+ 		uint16_t i = 0;
++#if defined(__DOS64__)
++		// With the year of the BIOS date below, as every BIOS of its time
++		// had: programs that find the BIOS's maker by its copyright year,
++		// as Speedsys does, go wrong when there is none.
++		for (const auto c : "IBM COMPATIBLE 486 BIOS COPYRIGHT 1992 The DOSBox Team.")
++#else
+ 		for (const auto c : "IBM COMPATIBLE 486 BIOS COPYRIGHT The DOSBox Team.")
++#endif
+ 			phys_writeb(0xfe00e + i++, static_cast<uint8_t>(c));
+ 
+ 		// System BIOS version
