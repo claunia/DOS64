@@ -940,6 +940,7 @@ extern "C"
 #define DOS64_BLUETOOTH_FAILURE_AUTHENTICATION 4  ///< The values did not match: a wrong passkey, or another device.
 #define DOS64_BLUETOOTH_FAILURE_CONNECTION     5  ///< The device could not be connected, or its connection went.
 #define DOS64_BLUETOOTH_FAILURE_NOT_SUPPORTED  6  ///< It asks for what DOS64 does not do, as a PIN code.
+#define DOS64_BLUETOOTH_FAILURE_PROTOCOL       7  ///< It sent a message out of its place, or one that makes no sense.
 
 /// What a pairing gave, in dos64_bluetooth_pairing's flags.
 #define DOS64_BLUETOOTH_PAIRED_AUTHENTICATED 0x01  ///< Protected from another device in between: not Just Works.

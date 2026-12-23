@@ -174,8 +174,8 @@ Paired with 00:11:22:33:44:66, Example Phone (authenticated, Secure Connections)
 ----
 
 Esc gives the pairing up at any time. When the pairing fails, BLUETOOTH tells why: the device refused, stopped
-answering, could not be connected, or the numbers or the passkey did not match. A device that asks for a PIN code, as
-those made before Bluetooth 2.1 do, cannot be paired with DOS64.
+answering, could not be connected, answered out of turn, or the numbers or the passkey did not match. A device that
+asks for a PIN code, as those made before Bluetooth 2.1 do, cannot be paired with DOS64.
 
 A device that speaks both kinds of Bluetooth is paired over classic Bluetooth when it was heard so. To pair it over Low
 Energy, add /LE; /BR chooses classic Bluetooth.

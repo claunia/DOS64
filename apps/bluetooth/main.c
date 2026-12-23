@@ -354,6 +354,8 @@ static const char *failure_text(const dos64_bluetooth_pairing *p)
             return "the device could not be connected, or went away";
         case DOS64_BLUETOOTH_FAILURE_NOT_SUPPORTED:
             return "the device asks for a way of pairing DOS64 does not have";
+        case DOS64_BLUETOOTH_FAILURE_PROTOCOL:
+            return "the device answered out of turn, or with what makes no sense";
         default:
             return "for no reason told";
     }

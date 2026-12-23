@@ -626,7 +626,8 @@ the next starts.
 `DOS64_BLUETOOTH_FAILURE_REFUSED` when the device or its user refused, `DOS64_BLUETOOTH_FAILURE_TIMEOUT` when it stopped
 answering, `DOS64_BLUETOOTH_FAILURE_AUTHENTICATION` when the values did not match, for a passkey typed wrong or another
 device in between, `DOS64_BLUETOOTH_FAILURE_CONNECTION` when the device could not be connected or its connection went,
-and `DOS64_BLUETOOTH_FAILURE_NOT_SUPPORTED` when it asks for what DOS64 does not do, such as a PIN code.
+`DOS64_BLUETOOTH_FAILURE_NOT_SUPPORTED` when it asks for what DOS64 does not do, such as a PIN code, and
+`DOS64_BLUETOOTH_FAILURE_PROTOCOL` when it sent a message out of its place or one that makes no sense.
 
 `reason`::: The code behind `failure`, for those who know the specification: an HCI error code for classic Bluetooth,
 an SMP reason for Low Energy; 0 when there is none.

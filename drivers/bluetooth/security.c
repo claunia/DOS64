@@ -410,8 +410,8 @@ static void smp_failed(uint32_t value)
             failed(DOS64_BLUETOOTH_FAILURE_NOT_SUPPORTED, code);
             break;
         default:
-            failed(value & LEPAIR_FAILED_PEER ? DOS64_BLUETOOTH_FAILURE_REFUSED
-                                              : DOS64_BLUETOOTH_FAILURE_AUTHENTICATION,
+            // The peer's reason, or DOS64's own when the peer broke the protocol: not a mismatch, which has its codes.
+            failed(value & LEPAIR_FAILED_PEER ? DOS64_BLUETOOTH_FAILURE_REFUSED : DOS64_BLUETOOTH_FAILURE_PROTOCOL,
                    code);
             break;
     }
