@@ -38,10 +38,59 @@ int64_t dos64_port_set(unsigned port,
 ----
 
 Description::
++
+--
 The `dos64_port_get` function gives a serial or parallel port's settings and status in a `dos64_port_settings`: `port`
 is `DOS64_PORT_COM1` to 4 for COM1 to COM4, or `DOS64_PORT_LPT1` to 0x13 for LPT1 to LPT3. `dos64_port_set` sets a
 serial port's line, retry, timeout and flow control, or a parallel port's retry and redirection, as MODE COMn and MODE
-LPTn do; what is read only is ignored.
+LPTn do; what is read only is ignored. The structure's fields are:
+
+`present`::: 1 when the port answers.
+
+`address`::: Its I/O port.
+
+`retry`::: What a write does when the port does not take a byte in time, as MODE's `RETRY=` had it:
+`DOS64_RETRY_NONE` (N) and `DOS64_RETRY_ERROR` (E) fail as not ready, the second saying so in the status;
+`DOS64_RETRY_BUSY` (B) fails as not ready, the status saying busy; `DOS64_RETRY_CONTINUOUS` (P) tries again until the
+port takes it, or Ctrl+C; and `DOS64_RETRY_READY` (R) drops the byte and goes on as if it was sent.
+
+`status`::: A serial port's line status register, with the error bits, 1 to 4, of every byte received since the last
+`dos64_port_get`, as INT 14h AH=03h had them; a parallel port's status, as INT 17h AH=02h gave it, active high:
+`DOS64_PRINTER_TIME_OUT`, `DOS64_PRINTER_IO_ERROR`, `DOS64_PRINTER_SELECTED`, `DOS64_PRINTER_PAPER_OUT`,
+`DOS64_PRINTER_ACKNOWLEDGE` and `DOS64_PRINTER_NOT_BUSY`.
+
+`redirect`::: A parallel port's: the `DOS64_PORT_COM1` to 4 its output goes to, as MODE LPTn=COMn sets it, or 0.
+
+A serial port has these too:
+
+`baud`::: Its speed, 50 to 115200; DOS64 keeps the divisor of 115200 nearest to it.
+
+`parity`::: `DOS64_PARITY_NONE`, `_ODD`, `_EVEN`, `_MARK` or `_SPACE`.
+
+`data_bits`::: 5 to 8.
+
+`stop_halves`::: Its stop bits, times two: 2, 3 with 5 data bits, or 4 with 6 data bits or more.
+
+`timeout`::: How long, in seconds, 1 to 3600, a read waits for its first byte, and a write for the port to take more,
+before `retry` decides; 0 is the standard, reads waiting for as long as it takes, writes for a second.
+
+`flow`::: Its flow control: `DOS64_FLOW_XON`, XON/XOFF both ways, as MODE's `XON=ON`; `DOS64_FLOW_OCTS`, output waiting
+while CTS is off, `OCTS=ON`; `DOS64_FLOW_ODSR`, output waiting while DSR is off, `ODSR=ON`; and `DOS64_FLOW_IDSR`, input
+dropped while DSR is off, `IDSR=ON`.
+
+`rts`, `dtr`::: What its RTS and DTR lines do: `DOS64_SIGNAL_OFF`, `DOS64_SIGNAL_ON`, or `DOS64_SIGNAL_HANDSHAKE`, on,
+and off while its receive buffer is nearly full, as MODE's `HS`.
+
+`modem_status`::: Its modem status register.
+
+`irq`::: Its IRQ, or 0 when it is polled. Read only.
+
+`unread`, `unsent`::: The bytes received and not read yet, and those written and not sent yet. Read only.
+
+`errors`::: What it counted since DOS64 started, by `DOS64_PORT_ERROR_OVERRUN`, bytes received before the last was
+read, `_PARITY`, `_FRAMING`, `_BREAK`, breaks received, and `_LOST`, bytes dropped as the receive buffer was full;
+`DOS64_PORT_ERRORS` of them. Read only.
+--
 
 Returns::
 0.
