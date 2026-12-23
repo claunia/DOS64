@@ -16,9 +16,20 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# The firmware of Bluetooth controllers that the vendors' setups load (D377), unmodified from linux-firmware, with its
-# licences beside it. The kernel's Bluetooth layer, in this directory too, is built with the kernel
-# (drivers/CMakeLists.txt).
+# Bluetooth's loadable drivers, built with the SDK, in \DOS64 for DEVICE= or DEVLOAD: the vendors' setups, such as
+# BTINTEL.SYS (D377), and the firmware they load, unmodified from linux-firmware, with its licences beside it. The
+# kernel's Bluetooth layer, in this directory too, is built with the kernel (drivers/CMakeLists.txt).
+
+if(DOS64_BUILD_SDK)
+    foreach(entry btintel:BTINTEL)
+        string(REPLACE ":" ";" entry "${entry}")
+        list(GET entry 0 driver)
+        list(GET entry 1 name)
+        dos64_add_sdk_program(bluetooth-${driver} "${CMAKE_CURRENT_SOURCE_DIR}/${driver}" ${name}.SYS)
+        dos64_stage_file(FILE "${DOS64_SDK_DIR}/programs/bluetooth-${driver}/${name}.SYS" DESTINATION DOS64/${name}.SYS
+                         DEPENDS sdk-program-bluetooth-${driver})
+    endforeach()
+endif()
 
 set(firmware "${PROJECT_SOURCE_DIR}/third_party/linux-firmware")
 

@@ -1,0 +1,52 @@
+.topic BTINTEL.SYS
+.title BTINTEL.SYS (Intel Bluetooth firmware loader)
+BTINTEL.SYS loads the firmware of Intel's Bluetooth controllers, such as
+the one of the Wi-Fi 6E AX210, which answer nothing but Intel's own
+commands until their firmware is loaded. DOS64 finds such a controller as
+it starts, sees that it waits for its firmware, and leaves it alone until
+BTINTEL.SYS loads; the driver then loads the firmware, and DOS64 turns
+the controller on, as it does any other. A controller plugged in later is
+set up as it comes.
+
+Syntax (in CONFIG.SYS, or after DEVLOAD):
+
+  DEVICE=[drive:][path]BTINTEL.SYS [/RELOAD] [/Q]
+
+  /RELOAD  Loads the firmware again into a controller that runs one:
+           resets it first, once, as if it had just been turned on.
+  /Q       Does not announce the driver, nor the firmware it loads.
+.page Notes
+The driver takes Intel's controllers that read their firmware from a
+file, as Intel's AX210, AX211, BE200 and BE201 do: those whose USB IDs
+are 8087:0032, 8087:0033, 8087:0035 and 8087:0036. Each says which file
+it needs, named after its parts: ibt-0041-0041.sfi for the AX210, and
+ibt-0041-0041.ddc for its settings, which are written once the firmware
+runs. DOS64 comes with the AX210's, in \DOS64\FIRMWARE\intel, with
+Intel's licence beside them; another controller's files, from Linux's
+firmware collection, go in the same folder.
+
+Loading the firmware takes a second or two. The driver announces the file
+it loads and, once the firmware runs, that it does. A controller whose
+firmware is already running, as after a restart that kept it powered, is
+turned on at once, without BTINTEL.SYS; with /RELOAD, after the file in
+\DOS64\FIRMWARE\intel was replaced by a newer one, the controller leaves
+and comes back, and takes the new file. When the firmware cannot be
+loaded, because its file is missing or the controller refused it, the
+controller stays off, and its reasons go to the system's log, KLOG$;
+BLUETOOTH ON tries again.
+
+Intel's older controllers, such as the AX200 and AX201, are not loaded:
+DOS64 leaves them alone.
+
+Related: <BLUETOOTH>, <DEVICE>, <DEVLOAD>, <INSTALLHW>
+.page Examples
+  DEVICE=C:\DOS64\BTINTEL.SYS
+    Loads the driver at startup; it loads the firmware of the AX210's
+    Bluetooth, which BLUETOOTH then lists.
+
+  DEVLOAD C:\DOS64\BTINTEL.SYS /Q
+    Loads the driver from the command line without announcements.
+
+  DEVICE=C:\DOS64\BTINTEL.SYS /RELOAD
+    Loads the firmware file into the controller even when it kept the
+    firmware of before through a restart.
