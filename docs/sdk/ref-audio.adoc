@@ -24,6 +24,13 @@ These functions play and record sound on the sound cards' devices, through the k
 beep. They are DOS64's calls of group 0Dh from 40h on. Without a sound card's driver loaded, as HDA.SYS or AC97.SYS,
 only the PC speaker beeps.
 
+A device is a sound card's output, with its input when it has one, or a Bluetooth headset's profile; DOS64 numbers up to
+4 devices from 0. The default device that plays is the one chosen with `dos64_audio_set_default`, or without one the
+first device; the default device that records, the one chosen, or the first device with input. A stream is a program's:
+it plays or records at any rate from 4000 to 192000 frames a second, mono or stereo, in 8-bit unsigned or 16-bit signed
+samples, which the kernel converts to and from the device's own format, mixing the streams that play. Up to 16 streams
+are open at once, and a program's streams close when it ends.
+
 [.function]
 === dos64_audio_info
 
@@ -37,9 +44,10 @@ int64_t dos64_audio_info(unsigned index, dos64_audio_device_info *info);
 ----
 
 Description::
-The `dos64_audio_info` function describes audio device `index`, from 0, in a `dos64_audio_device_info`: its name, its
-card, whether it plays and records, and the rates and formats it takes. A device is a sound card's output, with its
-input when it has one.
+The `dos64_audio_info` function describes audio device `index`, from 0, in the `dos64_audio_device_info` at `info`:
+`name`, its name, as its driver gives it; `rate`, the rate it plays at, to which streams are converted; `input`, 1 when
+it records too; `volumes`, a bit `1 << DOS64_AUDIO_VOLUME_*` for each volume control it has; and `streams`, the streams
+open on it now.
 
 Returns::
 0.
@@ -67,16 +75,35 @@ int64_t dos64_audio_close(int64_t stream, unsigned flags);
 ----
 
 Description::
-The `dos64_audio_open` function opens a stream on `device`, or with -1 on the default one, in the `dos64_audio_format`
-at `format`: its rate, 4000 to 192000 frames a second, its channels, 1 or 2, its bits, 8 unsigned or 16 signed, the
-bytes it queues at most, and `DOS64_AUDIO_INPUT` to record. The kernel's mixer mixes the streams that play, at the rate
-the card takes. `dos64_audio_close` closes it, letting what it queued play first with `DOS64_AUDIO_CLOSE_DRAIN`.
++
+--
+The `dos64_audio_open` function opens a stream on `device`, or with -1 on the default device, that which plays or,
+for a stream that records, that which records, in the format of the `dos64_audio_format` at `format`:
+
+`rate`::: Frames a second, 4000 to 192000.
+
+`channels`::: 1 or 2; a stereo frame has its left sample first.
+
+`bits`::: 8, for unsigned samples, or 16, for signed samples, their least significant byte first.
+
+`flags`::: `DOS64_AUDIO_INPUT` for a stream that records; 0 for one that plays.
+
+`buffer`::: The bytes the stream queues at most, 0 for a quarter of a second; DOS64 rounds it up to a power of two from
+4 KB, and takes at most 1 MB.
+
+The first stream of a device starts it. The kernel's mixer mixes the streams that play, at the device's rate.
+`dos64_audio_close` closes the stream; with `DOS64_AUDIO_CLOSE_DRAIN` in `flags`, a stream that plays first lets what it
+queued play, waiting at most until the device stops taking it for two seconds.
+--
 
 Returns::
-`dos64_audio_open`: the stream; `dos64_audio_close`: 0.
+`dos64_audio_open`: the stream's number; `dos64_audio_close`: 0.
 
 Errors::
-`DOS64_E_NO_AUDIO` without a sound card's driver, and `DOS64_E_INVALID_PARAMETER` for a format it does not take.
+`dos64_audio_open`: `DOS64_E_NO_AUDIO` for no such device, or without one, and for a stream that records on a device
+without input; `DOS64_E_INVALID_PARAMETER` for a format it does not take; `DOS64_E_TOO_MANY_OPEN` when 16 streams are
+open; `DOS64_E_NO_MEMORY`; and `DOS64_E_GENERAL_FAILURE` when the device cannot start. `dos64_audio_close`:
+`DOS64_E_INVALID_HANDLE` for a stream that is not the program's.
 
 See Also::
 `dos64_audio_write`, `dos64_audio_read`
@@ -99,11 +126,17 @@ int64_t dos64_audio_read(int64_t stream, void *buffer, size_t bytes);
 ----
 
 Description::
-The `dos64_audio_write` function queues `bytes` of samples to play, waiting for room unless the stream does not wait;
-`dos64_audio_read` takes recorded samples, waiting for some unless the stream does not wait.
+The `dos64_audio_write` function queues the `bytes` at `data`, samples in the stream's format, to play, waiting for room
+unless the stream does not wait. `dos64_audio_read` takes up to `bytes` of recorded samples into `buffer`: it waits
+until some come, unless the stream does not wait, and returns those that came. Both move whole frames only, and give
+up waiting when the device takes or gives nothing for two seconds, or goes.
 
 Returns::
-The bytes taken or given.
+The bytes taken or given, fewer than `bytes` when the stream does not wait, or the device stopped.
+
+Errors::
+`DOS64_E_INVALID_HANDLE` for a stream that is not the program's, and for writing to a stream that records or reading
+from one that plays.
 
 See Also::
 `dos64_audio_get_status`, `dos64_audio_set_option`
@@ -125,11 +158,16 @@ int64_t dos64_audio_get_status(int64_t stream,
 ----
 
 Description::
-The `dos64_audio_get_status` function gives, in a `dos64_audio_status`, the bytes waiting to play or to be read, the
-room left, the frames played or recorded since the stream opened, and how many times it ran dry.
+The `dos64_audio_get_status` function gives the stream's state in the `dos64_audio_status` at `status`: `queued`, the
+bytes waiting to play, or recorded and waiting to be read; `room`, the bytes more that fit; `frames`, the frames played
+or recorded since the stream opened, at the device's rate; and `underruns`, the times it ran dry while playing, or
+recorded more than fitted.
 
 Returns::
 0.
+
+Errors::
+`DOS64_E_INVALID_HANDLE` for a stream that is not the program's.
 
 Systems::
 DOS64
@@ -156,7 +194,8 @@ Returns::
 0.
 
 Errors::
-`DOS64_E_INVALID_PARAMETER` for another option.
+`DOS64_E_INVALID_HANDLE` for a stream that is not the program's, and `DOS64_E_INVALID_PARAMETER` for another
+option.
 
 Systems::
 DOS64
@@ -176,17 +215,19 @@ int64_t dos64_audio_set_volume(unsigned device, unsigned control,
 ----
 
 Description::
-The `dos64_audio_get_volume` function gives one of a device's volumes, as MIXER shows them: `DOS64_AUDIO_VOLUME_MASTER`,
-`_PCM`, `_LINE`, `_MIC` or `_CD`; `dos64_audio_set_volume` sets it, `left` and `right` 0 to 100.
+The `dos64_audio_get_volume` function gives one of a device's volume controls, as MIXER shows them:
+`DOS64_AUDIO_VOLUME_MASTER`, `_PCM`, `_LINE`, `_MIC` or `_CD`, of those its `volumes` names; `dos64_audio_set_volume`
+sets it, `left` and `right` 0 to 100. The device `DOS64_AUDIO_SYSTEM` with `DOS64_AUDIO_VOLUME_MASTER` is the system's
+volume, over every device's.
 
 Returns::
 `dos64_audio_get_volume`: left | right << 8; `dos64_audio_set_volume`: 0.
 
 Errors::
-`DOS64_E_NO_AUDIO` for no such device.
+`DOS64_E_NO_AUDIO` for no such device, or a control it does not have.
 
 See Also::
-`dos64_audio_set_option`
+`dos64_audio_set_option`, `dos64_audio_info`
 
 Systems::
 DOS64
@@ -207,13 +248,15 @@ int64_t dos64_audio_set_default(unsigned which, unsigned device);
 Description::
 The `dos64_audio_get_default` function gives the device a stream opens on with -1, and beeps play on:
 `DOS64_AUDIO_DEFAULT_OUTPUT` for the one that plays, or `DOS64_AUDIO_DEFAULT_INPUT` for the one that records.
-`dos64_audio_set_default` makes `device` the default; one without input cannot be the input's.
+`dos64_audio_set_default` makes `device` the default, as MIXER does when the user chooses a device; one without input
+cannot be the input's. Drivers are told of the choice: a Bluetooth headset moves to the profile chosen.
 
 Returns::
 `dos64_audio_get_default`: the device; `dos64_audio_set_default`: 0.
 
 Errors::
-`DOS64_E_NO_AUDIO` without one.
+`DOS64_E_NO_AUDIO` when there is no default, for no such device, and for a device without input made the input's;
+`DOS64_E_INVALID_PARAMETER` for another `which`.
 
 Systems::
 DOS64
