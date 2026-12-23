@@ -169,7 +169,8 @@ int DriverEntry(const dos64_driver_info *info)
     for(int i = 0; i < count && i < 8; i++)
         if(paired[i].device.kind == DOS64_BLUETOOTH_KIND_SPEAKER)
         {
-            dos64_bluetooth_address to = {.type = DOS64_BLUETOOTH_ADDRESS_BREDR};
+            dos64_bluetooth_address to = {
+                .type = DOS64_BLUETOOTH_ADDRESS_BREDR};
 
             for(int b = 0; b < 6; b++)
                 to.address[b] = paired[i].device.address[b];
@@ -562,8 +563,10 @@ Synopsis::
 [source,c]
 ----
 #include <dos64/driver.h>
-int dos64k_bluetooth_iso_command(dos64_bluetooth_client *client, int controller, uint16_t opcode,
-                                 const void *parameters, uint8_t length, uint32_t tag);
+int dos64k_bluetooth_iso_command(dos64_bluetooth_client *client,
+                                 int controller, uint16_t opcode,
+                                 const void *parameters, uint8_t length,
+                                 uint32_t tag);
 ----
 
 Description::
@@ -650,7 +653,9 @@ Synopsis::
 [source,c]
 ----
 #include <dos64/driver.h>
-int dos64k_bluetooth_iso_send(int controller, uint16_t handle, uint16_t sequence, const void *sdu, size_t length);
+int dos64k_bluetooth_iso_send(int controller, uint16_t handle,
+                              uint16_t sequence, const void *sdu,
+                              size_t length);
 ----
 
 Description::
@@ -796,7 +801,8 @@ Example::
 static dos64_bluetooth_rfcomm_client rfcomm;
 static uint32_t                      command_dlc;
 
-static void opened(void *context, uint32_t dlc, uint32_t link, uint8_t channel, uint16_t mtu)
+static void opened(void *context, uint32_t dlc, uint32_t link,
+                   uint8_t channel, uint16_t mtu)
 {
     static const char hello[] = "AT+BRSF=0\r";
 
@@ -808,7 +814,8 @@ static void closed(void *context, uint32_t dlc, int reason)
     dos64k_log("rfcomm: DLC %u closed (%d)", (unsigned)dlc, reason);
 }
 
-static void received(void *context, uint32_t dlc, const uint8_t *data, size_t length)
+static void received(void *context, uint32_t dlc, const uint8_t *data,
+                     size_t length)
 {
     dos64k_log("rfcomm: %u bytes", (unsigned)length);
 }
@@ -1024,12 +1031,13 @@ Example::
 
 // A Serial Port service on RFCOMM's server channel 5.
 static const uint8_t record[] = {
-    0x35, 0x21,                                     // the record
-    0x09, 0x00, 0x00, 0x0A, 0x00, 0x00, 0x00, 0x00, // its handle, which the kernel writes
-    0x09, 0x00, 0x01, 0x35, 0x03, 0x19, 0x11, 0x01, // service class: Serial Port
-    0x09, 0x00, 0x04, 0x35, 0x0C,                   // protocols:
-    0x35, 0x03, 0x19, 0x01, 0x00,                   //   L2CAP
-    0x35, 0x05, 0x19, 0x00, 0x03, 0x08, 0x05,       //   RFCOMM, channel 5
+    0x35, 0x21,                               // the record
+    0x09, 0x00, 0x00, 0x0A, 0, 0, 0, 0,       // its handle, kernel's
+    0x09, 0x00, 0x01, 0x35, 0x03, 0x19, 0x11, // service class:
+    0x01,                                     //   Serial Port
+    0x09, 0x00, 0x04, 0x35, 0x0C,             // protocols:
+    0x35, 0x03, 0x19, 0x01, 0x00,             //   L2CAP
+    0x35, 0x05, 0x19, 0x00, 0x03, 0x08, 0x05, //   RFCOMM, channel 5
 };
 
 static uint32_t serial_record;
