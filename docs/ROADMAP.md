@@ -1885,9 +1885,14 @@ controller through to the VM, and the exit criteria are on real hardware.
       events on the interrupt endpoint, ACL data on the bulk endpoints; a controller plugged in or out at any time
       (D359: written, with commands, events and hot-plugging proven on a CSR8510 dongle; D370's ACL data carried both
       ways on its bulk endpoints to and from a DualSense)
-- [ ] Firmware: Intel's controllers (such as `8087:0032`, AX210's) load linux-firmware's `ibt-*` files before they
+- [x] Firmware: Intel's controllers (such as `8087:0032`, AX210's) load linux-firmware's `ibt-*` files before they
       answer, and Realtek's theirs; the files are bundled with their licenses, as M25's Wi-Fi drivers bundle
       iwlwifi's
+      (D377: vendors' setups registered by loadable drivers through the driver ABI, a controller that needs one left
+      alone until it has run; BTINTEL.SYS proven on artemisa's AX210 through VFIO: reset to its bootloader, it took
+      `ibt-0041-0041.sfi` in 1.2 s and its `.ddc`, booted, and was set up as Bluetooth 5.4, scanning, off and on.
+      BTRTL.SYS is written from FreeBSD's rtlbtfw and tested on the host on linux-firmware's `rtl_bt` files of both
+      formats; no Realtek controller was at hand to try it on)
 - [ ] HCI and L2CAP: the controller reset, its address and features read, inquiry and LE scanning, connections made
       and taken, L2CAP channels over them, for BR/EDR and LE
       (D359: the reset, the address and features read, inquiry and LE scanning, with names from extended inquiry

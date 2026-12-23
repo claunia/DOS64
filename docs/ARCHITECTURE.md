@@ -9446,8 +9446,8 @@ was connected to. No HID device was connected: that needs the user's devices and
 
 ### D377: Bluetooth controllers' firmware: vendors' setups in loadable drivers, BTINTEL.SYS and BTRTL.SYS
 
-2026-12-23. D358 left a controller that needs its vendor's firmware alone until the driver ABI let a loadable driver
-set it up. Intel's controllers of a bootloader (the AX210's `8087:0032` among them) answer nothing but Intel's commands
+2026-12-23. D358 left a controller that needs its vendor's firmware alone until the driver ABI let a loadable driver set
+it up. Intel's controllers of a bootloader (the AX210's `8087:0032` among them) answer nothing but Intel's commands
 until their firmware is loaded, and Realtek's run a ROM that wants a patch. Written from FreeBSD's iwmbtfw, rtlbtfw,
 ng_ubt_intel and ng_ubt_rtl (BSD-2-Clause), whose lists, file layouts and orders of commands are used with attribution;
 Linux's btintel and btrtl, GPL-2.0, were not used.
@@ -9458,49 +9458,54 @@ Linux's btintel and btrtl, GPL-2.0, were not used.
   `dos64_bluetooth_hci_info` (its names and IDs), and `dos64k_bluetooth_hci_command()` (a command and its Command
   Complete or Status, on the control endpoint, or on the bulk OUT one with `DOS64_BLUETOOTH_HCI_BULK`, or not waited for
   with `DOS64_BLUETOOTH_HCI_NO_WAIT`) and `dos64k_bluetooth_hci_event()` (the next event of a code, the vendor's FFh).
-  Both structures have a size, to grow by. - **Which controllers wait** (`drivers/bluetooth/vendorid.c`, pure, from
-  FreeBSD's lists): Intel's of a bootloader, from the 8260 on, and Realtek's, every one of its vendor ID and its chips
-  under other vendors' IDs. Without a setup registered for it, such a controller is asked, as FreeBSD's kernel asks,
-  whether it already runs its firmware (Intel Read Version's image type, or the firmware variant of the older version;
-  Realtek's LMP subversion, not one of its ROMs'): one that does is started at once, as after a restart that kept it
-  powered, so that its keyboards can come back before `CONFIG.SYS`; one that does not is logged and left alone
-  (STARTING, which BLUETOOTH lists as starting). A controller whose IDs a registered setup names is always set up before
-  the layer starts it: `start_controller()` asks `bt_vendor_ready()` first, which is all `bluetooth.c` gained, with the
-  hook that hands the setup the controller's events. - **Where a setup runs**: it reads files and waits seconds, so
-  never from plain deferred work, which may run inside a file system's wait (D374). `dos64k_bluetooth_setup_register()`
-  runs it at once for the controllers of its IDs that wait, and for those started without it, which are started again
-  after: `DriverEntry` may read files. A controller plugged in later has its setup queued with `work_defer_safe()`, run
-  at the next system call's start. Meanwhile the controller is marked busy, so the layer sends it nothing; every event
-  it sends goes to a ring of sixteen of the setup's, from which a command takes its result (other commands' results
-  passed over, the vendor's events kept) and a wait its event. A setup that fails leaves the controller FAILED until
-  BLUETOOTH ON, which runs it again; one that does not know the controller (`DOS64_E_NOT_SUPPORTED`) lets the layer
-  start it as it is. - **The USB transport** takes a command of the new type `BT_TRANSPORT_BULK_COMMAND` on its bulk OUT
-  endpoint, and, while a setup has asked for it, puts the bulk IN endpoint's bytes together as events, as Intel's
-  bootloader answers Secure Send there. - **BTINTEL.SYS** (`drivers/bluetooth/btintel`), for the TLV generation
-  (`8087:0032`, `0033`, `0035`, `0036`): Intel Read Version with FFh; in the bootloader (image type 1), with each
-  fragment answered (no limited CCE) and an RSA or ECDSA engine, the file `ibt-<CNVi>-<CNVr>.sfi` named from the tops
-  (the AX210's `ibt-0041-0041`), from `\DOS64\FIRMWARE\intel`; its CSS header, public key and signature (RSA's halves at
-  0, or ECDSA's after the RSA header, on the hardware variants from 17h), then its commands, those that end four bytes
-  aligned together, in Secure Send fragments of 252 bytes at most, on the bulk endpoint; the boot address from the
-  file's command FC0Eh; the vendor event 06h for the result; Intel Reset (boot option 1, that address), not waited for;
-  the vendor event 02h for the boot; the `.ddc`'s records with FC8Bh; Intel's event mask as iwmbtfw sets it. Older
-  controllers, which answer with the version of before the TLVs (the AX200, the AX201), are refused: they stay alone.
-  `/RELOAD` resets a controller running a firmware to its bootloader once (Intel Reset's hard reset), so that it leaves
-  the bus and comes back to load the file's, for a firmware updated without a power cycle; that is how the loading was
-  tried on a controller that a restart kept powered. - **BTRTL.SYS** (`drivers/bluetooth/btrtl`): Read Local Version
-  names the chip from rtlbtfw's table; Read ROM Version (FC6Dh) its cut; for the second format, the key ID from the
-  register rtlbtfw reads (FC61h); the patch for that cut from `rtl_bt/<chip>_fw.bin` (the first format's patch for the
-  ROM version, its last four bytes the file's version; the second's subsections of the cut, by priority, ties the last
-  first, as rtlbtfw sorts them), then the chip's config file; Realtek's download (FC20h) in fragments of 252 bytes,
-  indexed from 0 and wrapping from 7Fh to 1, the last marked 80h. A patched chip's subversion is no ROM's, so the kernel
-  starts it without the driver. - **The firmware**, from linux-firmware's tag 20261019 as the Wi-Fi's
-  (`third_party/linux-firmware`): the AX210's `ibt-0041-0041.sfi` and `.ddc` with `LICENCE.ibt_firmware`, in
-  `\DOS64\FIRMWARE\intel`; Realtek's USB chips' patches and configs (RTL8761BU, 8821C, 8723D, 8822CU, 8852AU, 8852BU,
-  8852CU, 8851BU) with the rtlwifi licence, in `\DOS64\FIRMWARE\rtl_bt`, a config that WHENCE links to another's
-  installed as a copy under the chip's name. - **USB hot-plugging**, found as the AX210 left the bus and came back
-  faster than the hub was looked at: a port whose connection changed but shows a device again had its old device kept,
-  and the new one never enumerated. A connect change now removes the device that was there, on hubs' ports and xHCI's
-  root ports, then enumerates what is there.
+  Both structures have a size, to grow by.
+- **Which controllers wait** (`drivers/bluetooth/vendorid.c`, pure, from FreeBSD's lists): Intel's of a bootloader, from
+  the 8260 on, and Realtek's, every one of its vendor ID and its chips under other vendors' IDs. Without a setup
+  registered for it, such a controller is asked, as FreeBSD's kernel asks, whether it already runs its firmware (Intel
+  Read Version's image type, or the firmware variant of the older version; Realtek's LMP subversion, not one of its
+  ROMs'): one that does is started at once, as after a restart that kept it powered, so that its keyboards can come back
+  before `CONFIG.SYS`; one that does not is logged and left alone (STARTING, which BLUETOOTH lists as starting). A
+  controller whose IDs a registered setup names is always set up before the layer starts it: `start_controller()` asks
+  `bt_vendor_ready()` first, which is all `bluetooth.c` gained, with the hook that hands the setup the controller's
+  events.
+- **Where a setup runs**: it reads files and waits seconds, so never from plain deferred work, which may run inside a
+  file system's wait (D374). `dos64k_bluetooth_setup_register()` runs it at once for the controllers of its IDs that
+  wait, and for those started without it, which are started again after: `DriverEntry` may read files. A controller
+  plugged in later has its setup queued with `work_defer_safe()`, run at the next system call's start. Meanwhile the
+  controller is marked busy, so the layer sends it nothing; every event it sends goes to a ring of sixteen of the
+  setup's, from which a command takes its result (other commands' results passed over, the vendor's events kept) and a
+  wait its event. A setup that fails leaves the controller FAILED until BLUETOOTH ON, which runs it again; one that does
+  not know the controller (`DOS64_E_NOT_SUPPORTED`) lets the layer start it as it is.
+- **The USB transport** takes a command of the new type `BT_TRANSPORT_BULK_COMMAND` on its bulk OUT endpoint, and, while
+  a setup has asked for it, puts the bulk IN endpoint's bytes together as events, as Intel's bootloader answers Secure
+  Send there.
+- **BTINTEL.SYS** (`drivers/bluetooth/btintel`), for the TLV generation (`8087:0032`, `0033`, `0035`, `0036`): Intel
+  Read Version with FFh; in the bootloader (image type 1), with each fragment answered (no limited CCE) and an RSA or
+  ECDSA engine, the file `ibt-<CNVi>-<CNVr>.sfi` named from the tops (the AX210's `ibt-0041-0041`), from
+  `\DOS64\FIRMWARE\intel`; its CSS header, public key and signature (RSA's halves at 0, or ECDSA's after the RSA header,
+  on the hardware variants from 17h), then its commands, those that end four bytes aligned together, in Secure Send
+  fragments of 252 bytes at most, on the bulk endpoint; the boot address from the file's command FC0Eh; the vendor event
+  06h for the result; Intel Reset (boot option 1, that address), not waited for; the vendor event 02h for the boot; the
+  `.ddc`'s records with FC8Bh; Intel's event mask as iwmbtfw sets it. Older controllers, which answer with the version
+  of before the TLVs (the AX200, the AX201), are refused: they stay alone. `/RELOAD` resets a controller running a
+  firmware to its bootloader once (Intel Reset's hard reset), so that it leaves the bus and comes back to load the
+  file's, for a firmware updated without a power cycle; that is how the loading was tried on a controller that a restart
+  kept powered.
+- **BTRTL.SYS** (`drivers/bluetooth/btrtl`): Read Local Version names the chip from rtlbtfw's table; Read ROM Version
+  (FC6Dh) its cut; for the second format, the key ID from the register rtlbtfw reads (FC61h); the patch for that cut
+  from `rtl_bt/<chip>_fw.bin` (the first format's patch for the ROM version, its last four bytes the file's version; the
+  second's subsections of the cut, by priority, ties the last first, as rtlbtfw sorts them), then the chip's config
+  file; Realtek's download (FC20h) in fragments of 252 bytes, indexed from 0 and wrapping from 7Fh to 1, the last marked
+  80h. A patched chip's subversion is no ROM's, so the kernel starts it without the driver.
+- **The firmware**, from linux-firmware's tag 20261019 as the Wi-Fi's (`third_party/linux-firmware`): the AX210's
+  `ibt-0041-0041.sfi` and `.ddc` with `LICENCE.ibt_firmware`, in `\DOS64\FIRMWARE\intel`; Realtek's USB chips' patches
+  and configs (RTL8761BU, 8821C, 8723D, 8822CU, 8852AU, 8852BU, 8852CU, 8851BU) with the rtlwifi licence, in
+  `\DOS64\FIRMWARE\rtl_bt`, a config that WHENCE links to another's installed as a copy under the chip's name.
+- **USB hot-plugging**, found as the AX210 left the bus and came back faster than the hub was looked at: a port whose
+  connection changed but showed a device again kept the device it had, and the new one was never enumerated. A connect
+  change that leaves the port disabled now removes the device that was there, on hubs' ports and xHCI's root ports, then
+  enumerates what is there; a port still enabled keeps its device, as a hub may tell a change after a high speed
+  device's reset.
 
 Tested on artemisa through VFIO (its chipset xHCI, the AX210's Bluetooth behind a hub): a controller running Linux's
 firmware, reset to its bootloader by `/RELOAD`, came back, took `ibt-0041-0041.sfi` in 2878 fragments in about 1.2 s
@@ -9629,3 +9634,8 @@ Tested on the host: every operation in hand-made expressions and CFA programs, e
 `.eh_frame_hdr`; every row of the `.eh_frame` of an SDK-built C program and of part of a C++ one's, and of two
 `.debug_frame`s, against llvm-dwarfdump's; a walk from a DLL into a program to the end of its stack; and the test
 program's own stack, unwound from its CFI through each way of finding an FDE and through its frame pointers alone.
+
+revision 3118h, BR/EDR and LE, 4 ACL buffers of 1021 bytes and 6 of LE's of 251; `BLUETOOTH SCAN 6` heard 13 LE devices
+around (212 advertising reports), OFF and ON worked. On the host, the TLVs, the files' names, both headers' fragments
+and the commands of the real `.sfi` byte for byte, its `.ddc`'s records, and Realtek's formats, project IDs and patches
+cut from the real `rtl_bt` files of both formats. No Realtek controller was at hand: BTRTL.SYS is untried on one.

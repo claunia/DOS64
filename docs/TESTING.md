@@ -758,6 +758,23 @@ An empty value builds the kernel without it again. Only a device the tester owns
     table is empty), `BLUETOOTH PAIR <address>`: `BLUETOOTH PAIRED` first shows no name; once connected the log says
     `... is <name>` and `... is a device of kind Gamepad`, and `BLUETOOTH PAIRED` and `BLUETOOTH.INI` have both.
 
+**2026-12-23: firmware (D377).**
+
+- **On the host:** `btfw_tests` checks the kernel's list of controllers that wait for their vendor's setup, the reading
+  of whether one runs its firmware, BTINTEL.SYS's TLVs, file names, both headers' fragments and the commands of
+  linux-firmware's real `ibt-0041-0041.sfi` byte for byte, its `.ddc`'s records, and BTRTL.SYS's chips, formats,
+  project IDs and patches cut from the real `rtl_bt` files of both formats.
+- **An Intel AX210 through VFIO on artemisa:** its Bluetooth (`8087:0032`) is behind a hub of the chipset's xHCI
+  (`0000:02:00.0`, IOMMU group 11, alone), which is bound to `vfio-pci` for the run and back to `xhci_hcd` after, as for
+  the G5's tests. Linux has loaded its firmware already, and the controller keeps it through the passthrough, so the
+  kernel starts it without BTINTEL.SYS. To load the firmware, `DEVICE=C:\DOS64\BTINTEL.SYS /RELOAD` resets it to its
+  bootloader: the log shows `resetting it to its bootloader`, the device `disconnected` and enumerated again, `BTINTEL
+  sets it up`, `loading ibt-0041-0041.sfi`, `sent in 2878 fragments, ... ms; boot address 00100800`, `image type 3,
+  build 00014118`, the `.ddc`'s settings written, then the layer's line for it, Bluetooth 5.4 (HCI revision 3118). An
+  AUTOEXEC.BAT that waits 15 s (`CHOICE /C:YN /T:Y,15`), then runs `BLUETOOTH`, `BLUETOOTH SCAN 6`, `OFF` and `ON`,
+  shows it on and scanning. Without `/RELOAD`, the setup finds the firmware running and the controller is started
+  again.
+
 ## 4. Before every commit
 
 - The code is formatted with `.clang-format` (`tools/check-format.sh`).
