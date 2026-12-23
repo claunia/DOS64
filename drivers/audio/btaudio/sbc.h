@@ -25,6 +25,10 @@
  * and SNR allocation, bitpools from 2 to 250. The analysis filter's prototype coefficients and the loudness offsets are
  * the specification's tables. Everything is in integers, as drivers have no floating point: samples go through the
  * filter in Q12, coefficients in Q31 and the matrix in Q28, with 64-bit sums.
+ *
+ * It also makes the frames of mSBC, the Hands-Free Profile's wide band speech codec (HFP 1.8, appendix A): SBC at
+ * 16 kHz, mono, 15 blocks, 8 subbands, loudness and bitpool 26, under a syncword of its own and two reserved bytes in
+ * place of the header's settings (D384).
  */
 
 #ifndef DOS64_DRIVERS_AUDIO_BTAUDIO_SBC_H
@@ -39,7 +43,8 @@ extern "C"
 {
 #endif
 
-#define SBC_SYNCWORD 0x9C
+#define SBC_SYNCWORD  0x9C
+#define MSBC_SYNCWORD 0xAD  ///< mSBC's syncword (HFP 1.8, A.1).
 
 /// The sampling frequencies, as the frame header numbers them (table 12.16).
 #define SBC_FREQ_16000 0
@@ -64,6 +69,12 @@ extern "C"
 #define SBC_FRAME_MAX     524  ///< The longest frame: 8 subbands, 16 blocks, dual channel at bitpool 128.
 #define SBC_FRAME_SAMPLES 128  ///< The most samples a channel a frame codes: 16 blocks of 8 subbands.
 
+/// mSBC's fixed settings: 15 blocks of 8 subbands, 120 samples at 16 kHz, in frames of 57 bytes.
+#define MSBC_BLOCKS       15
+#define MSBC_BITPOOL      26
+#define MSBC_FRAME_LENGTH 57
+#define MSBC_SAMPLES      120
+
     /** How a stream is coded: what every frame's header says. */
     typedef struct
     {
@@ -73,7 +84,14 @@ extern "C"
         uint8_t allocation;  ///< SBC_ALLOCATION_*.
         uint8_t subbands;    ///< 4 or 8.
         uint8_t bitpool;     ///< 2 to 250, and at most 16 (one channel) or 32 (two) times the subbands.
+        uint8_t msbc;        ///< Frames of mSBC: its syncword, reserved header and settings, which are then fixed.
     } sbc_config;
+
+    /// The analysis and synthesis filters' prototype of 8 subbands, table 12.24, in Q31.
+    extern const int32_t sbc_proto8[80];
+
+    /** mSBC's settings: 16 kHz, 15 blocks, mono, loudness, 8 subbands, bitpool 26. */
+    sbc_config sbc_msbc_config(void);
 
     /** An encoder: its configuration and each channel's last 80 samples, the analysis filter's memory. */
     typedef struct
@@ -82,7 +100,7 @@ extern "C"
         int32_t    x[2][80];
     } sbc_encoder;
 
-    /** Whether a configuration is one the specification allows. */
+    /** Whether a configuration is one the specification allows: SBC's, or exactly mSBC's when it says mSBC. */
     bool sbc_config_valid(const sbc_config *config);
 
     /** The sampling frequency in Hz of a frame header's number, 0 if it is none. */

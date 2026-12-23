@@ -27,3 +27,6 @@ dos64_add_unit_test(btaudio_tests SOURCES sbc_tests.cpp avdtp_tests.cpp avrcp_te
                                            "${btaudio}/a2dp.c" "${btaudio}/pace.c")
 target_include_directories(btaudio_tests PRIVATE "${btaudio}")
 target_compile_definitions(btaudio_tests PRIVATE BTAUDIO_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data")
+
+# The Hands-Free Profile's mSBC (D384).
+target_sources(btaudio_tests PRIVATE msbc_tests.cpp "${btaudio}/msbc.c")

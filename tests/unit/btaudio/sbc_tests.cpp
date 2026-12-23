@@ -25,6 +25,8 @@
  * It is proven first on frames FFmpeg's SBC encoder made of the same signals (data/: a sine at 44.1 kHz and noise at
  * 48 kHz, stereo, 16 blocks, 8 subbands, bitpools 54 and 52; and a sine at 32 kHz, mono, 12 blocks, 4 subbands,
  * bitpool 12), then decodes the encoder's frames, which must give the signal back above a signal-to-noise ratio.
+ * It decodes mSBC's frames too, proven on FFmpeg's (data/tone16.msbc: tones of 1 and 3 kHz at 16 kHz, which the
+ * encoder makes again byte for byte), and proves msbc.c's decoder, in integers, against itself.
  */
 
 #include <gtest/gtest.h>
@@ -36,6 +38,7 @@
 #include <iterator>
 #include <vector>
 
+#include "msbc.h"
 #include "sbc.h"
 
 namespace
@@ -125,7 +128,7 @@ public:
 
         while(at + 4 <= stream.size() && !broken)
         {
-            if(stream[at] != 0x9C)
+            if(stream[at] != 0x9C && stream[at] != 0xAD)
             {
                 broken = true;
                 return;
@@ -288,15 +291,29 @@ private:
         Bits   in{stream, start};
         Header h{};
 
-        in.get(8);
-        h.frequency  = in.get(2);
-        h.blocks     = (in.get(2) + 1) * 4;
-        h.mode       = in.get(2);
-        h.allocation = in.get(1);
-        h.subbands   = in.get(1) ? 8 : 4;
-        h.bitpool    = in.get(8);
-        h.crc        = in.get(8);
-        h.channels   = h.mode == 0 ? 1 : 2;
+        if(in.get(8) == 0xAD)
+        {
+            // mSBC (HFP 1.8, A.1): two reserved bytes, and settings that are fixed.
+            in.get(16);
+            h.frequency  = 0;
+            h.blocks     = 15;
+            h.mode       = 0;
+            h.allocation = 0;
+            h.subbands   = 8;
+            h.bitpool    = 26;
+        }
+        else
+        {
+            h.frequency  = in.get(2);
+            h.blocks     = (in.get(2) + 1) * 4;
+            h.mode       = in.get(2);
+            h.allocation = in.get(1);
+            h.subbands   = in.get(1) ? 8 : 4;
+            h.bitpool    = in.get(8);
+        }
+
+        h.crc      = in.get(8);
+        h.channels = h.mode == 0 ? 1 : 2;
 
         unsigned samples =
             h.mode < 2 ? h.blocks * h.channels * h.bitpool : (h.mode == 3 ? h.subbands : 0) + h.blocks * h.bitpool;
@@ -443,7 +460,7 @@ std::vector<uint8_t> load(const char *name)
 
 sbc_config config(uint8_t frequency, uint8_t mode, uint8_t bitpool, uint8_t blocks = 16, uint8_t subbands = 8,
                   uint8_t allocation = SBC_ALLOCATION_LOUDNESS)
-{ return sbc_config{frequency, blocks, mode, allocation, subbands, bitpool}; }
+{ return sbc_config{frequency, blocks, mode, allocation, subbands, bitpool, 0}; }
 
 /** Encodes @p pcm whole with @p cfg, the last frame padded with silence. */
 std::vector<uint8_t> encode(const sbc_config &cfg, std::vector<int16_t> pcm)
@@ -762,6 +779,166 @@ TEST(Sbc, EncoderSpeed)
 
     std::printf("SBC encoder: %.0f frames a second (48 kHz joint stereo, bitpool 53)\n", 1000 / seconds);
     EXPECT_GT(1000 / seconds, 375 * 10);
+}
+
+// ---- mSBC -------------------------------------------------------------------------------------------------------
+
+/** The tones FFmpeg's mSBC frames were made of, made again as stereo with the same samples on both sides. */
+std::vector<int16_t> tones16(unsigned frames)
+{
+    std::vector<int16_t> pcm;
+
+    for(unsigned i = 0; i < frames; i++)
+    {
+        auto sample = (int16_t)std::lround(12000 * std::sin(2 * M_PI * 1000 * i / 16000.0) +
+                                           6000 * std::sin(2 * M_PI * 3000 * i / 16000.0));
+
+        pcm.push_back(sample);
+        pcm.push_back(sample);
+    }
+
+    return pcm;
+}
+
+/** msbc.c's decoder over a stream of bare frames, given H2 headers, as stereo for snr(). */
+std::vector<double> decode_integer(const std::vector<uint8_t> &frames)
+{
+    msbc_decoder        decoder;
+    std::vector<double> out;
+
+    msbc_decoder_init(&decoder);
+
+    for(size_t at = 0, n = 0; at + MSBC_FRAME_LENGTH <= frames.size(); at += MSBC_FRAME_LENGTH, n++)
+    {
+        uint8_t packet[MSBC_PACKET] = {MSBC_H2_FIRST, msbc_h2((unsigned)n)};
+        int16_t pcm[MSBC_SAMPLES];
+
+        std::copy(&frames[at], &frames[at] + MSBC_FRAME_LENGTH, packet + 2);
+        EXPECT_EQ(msbc_receive(&decoder, packet, sizeof(packet), pcm, MSBC_SAMPLES), (size_t)MSBC_SAMPLES);
+        out.insert(out.end(), pcm, pcm + MSBC_SAMPLES);
+    }
+
+    EXPECT_EQ(decoder.concealed, 0u);
+    return out;
+}
+
+/** The signal-to-noise ratio of one decoding against another, sample for sample. */
+double agreement(const std::vector<double> &a, const std::vector<double> &b)
+{
+    double signal = 0, error = 0;
+
+    for(size_t i = 0; i < std::min(a.size(), b.size()); i++)
+    {
+        signal += a[i] * a[i];
+        error += (a[i] - b[i]) * (a[i] - b[i]);
+    }
+
+    return error > 0 ? 10 * std::log10(signal / error) : 1000;
+}
+
+TEST(Msbc, SettingsAndFrameLength)
+{
+    sbc_config cfg = sbc_msbc_config();
+
+    EXPECT_TRUE(sbc_config_valid(&cfg));
+    EXPECT_EQ(sbc_frame_length(&cfg), (size_t)MSBC_FRAME_LENGTH);
+    EXPECT_EQ(sbc_frame_samples(&cfg), (unsigned)MSBC_SAMPLES);
+    EXPECT_EQ(sbc_bit_rate(&cfg), 60800u);
+
+    // Its settings are fixed, and 15 blocks are mSBC's alone.
+    cfg.bitpool = 27;
+    EXPECT_FALSE(sbc_config_valid(&cfg));
+    cfg      = sbc_msbc_config();
+    cfg.msbc = 0;
+    EXPECT_FALSE(sbc_config_valid(&cfg));
+}
+
+TEST(Msbc, FfmpegFramesDecode)
+{
+    std::vector<uint8_t> stream = load("tone16.msbc");
+    Decoder              decoder;
+
+    ASSERT_EQ(stream.size(), 66u * MSBC_FRAME_LENGTH);
+    decoder.decode(stream);
+    EXPECT_FALSE(decoder.broken);
+    EXPECT_EQ(decoder.crc_errors, 0u);
+    ASSERT_EQ(decoder.headers.size(), 66u);
+    EXPECT_EQ(decoder.headers[0].length, (size_t)MSBC_FRAME_LENGTH);
+
+    std::vector<int16_t> pcm = tones16(66 * MSBC_SAMPLES);
+    double               db  = snr(pcm, 0, decoder.left);
+
+    std::printf("FFmpeg's mSBC frames, decoded in floating point: %.1f dB\n", db);
+    EXPECT_GT(db, 25);
+
+    // msbc.c's decoder, in integers, gives what the floating point one gives.
+    std::vector<double> integer = decode_integer(stream);
+    double              same    = agreement(decoder.left, integer);
+
+    std::printf("FFmpeg's mSBC frames: msbc.c's decoder against floating point: %.1f dB, against the source: "
+                "%.1f dB\n",
+                same, snr(pcm, 0, integer));
+    EXPECT_GT(same, 60);
+}
+
+TEST(Msbc, EncoderMakesFfmpegsFrames)
+{
+    // Both follow the specification's encoder to the letter: of these tones, they make the same bytes.
+    std::vector<uint8_t> stream = load("tone16.msbc");
+    std::vector<int16_t> pcm    = tones16(66 * MSBC_SAMPLES);
+    msbc_encoder         encoder;
+    size_t               differ = 0;
+
+    msbc_encoder_init(&encoder);
+    ASSERT_EQ(stream.size(), 66u * MSBC_FRAME_LENGTH);
+
+    for(unsigned n = 0; n < 66; n++)
+    {
+        uint8_t packet[MSBC_PACKET];
+
+        msbc_encode(&encoder, &pcm[2 * n * MSBC_SAMPLES], packet);
+
+        for(unsigned i = 0; i < MSBC_FRAME_LENGTH; i++) differ += packet[2 + i] != stream[n * MSBC_FRAME_LENGTH + i];
+    }
+
+    EXPECT_EQ(differ, 0u);
+}
+
+TEST(Msbc, EncoderPacketsDecode)
+{
+    std::vector<int16_t> pcm = tones16(200 * MSBC_SAMPLES);
+    msbc_encoder         encoder;
+    std::vector<uint8_t> frames;
+
+    msbc_encoder_init(&encoder);
+
+    for(unsigned n = 0; n < 200; n++)
+    {
+        uint8_t packet[MSBC_PACKET];
+
+        msbc_encode(&encoder, &pcm[2 * n * MSBC_SAMPLES], packet);
+        ASSERT_EQ(packet[0], 0x01);
+        ASSERT_EQ(packet[1], msbc_h2(n));
+        ASSERT_EQ(packet[2], MSBC_SYNCWORD);
+        ASSERT_EQ(packet[3], 0);
+        ASSERT_EQ(packet[4], 0);
+        ASSERT_EQ(packet[MSBC_PACKET - 1], 0);
+        frames.insert(frames.end(), packet + 2, packet + 2 + MSBC_FRAME_LENGTH);
+    }
+
+    Decoder decoder;
+
+    decoder.decode(frames);
+    EXPECT_FALSE(decoder.broken);
+    EXPECT_EQ(decoder.crc_errors, 0u);
+
+    std::vector<double> integer = decode_integer(frames);
+    double              db = snr(pcm, 0, decoder.left), same = agreement(decoder.left, integer);
+
+    std::printf("mSBC encoder: %.1f dB in floating point, msbc.c's decoder %.1f dB, the two agreeing at %.1f dB\n", db,
+                snr(pcm, 0, integer), same);
+    EXPECT_GT(db, 25);
+    EXPECT_GT(same, 60);
 }
 
 }  // namespace

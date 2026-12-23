@@ -39,7 +39,7 @@ static const int32_t proto4[40] = {
 };
 
 /// Table 12.24, Proto_8_80, in Q31.
-static const int32_t proto8[80] = {
+const int32_t sbc_proto8[80] = {
     0,         336243,     737138,    1191038,   1769354,   2447970,   3170548,   3830504,   4320362,    4517704,
     4283254,   3471542,    1937362,   -383982,   -3542770,  -7510125,  12153672,  17243030,  22459338,   27374475,
     31466061,  34154783,   34834004,  32896036,  27782384,  19021498,  6279423,   -10556558, -31440036,  -56070530,
@@ -103,8 +103,21 @@ unsigned sbc_frequency_hz(unsigned frequency)
 
 unsigned sbc_channels(const sbc_config *config) { return config->mode == SBC_MODE_MONO ? 1 : 2; }
 
+sbc_config sbc_msbc_config(void)
+{
+    sbc_config config = {
+        SBC_FREQ_16000, MSBC_BLOCKS, SBC_MODE_MONO, SBC_ALLOCATION_LOUDNESS, SBC_SUBBANDS_MAX, MSBC_BITPOOL, 1};
+
+    return config;
+}
+
 bool sbc_config_valid(const sbc_config *config)
 {
+    if(config->msbc)
+        return config->frequency == SBC_FREQ_16000 && config->blocks == MSBC_BLOCKS && config->mode == SBC_MODE_MONO &&
+               config->allocation == SBC_ALLOCATION_LOUDNESS && config->subbands == 8 &&
+               config->bitpool == MSBC_BITPOOL;
+
     if(config->frequency > SBC_FREQ_48000 || config->mode > SBC_MODE_JOINT_STEREO ||
        config->allocation > SBC_ALLOCATION_SNR)
         return false;
@@ -316,7 +329,7 @@ static void analyse8(const int32_t *x, int32_t *out)
     {
         int64_t sum = 0;
 
-        for(unsigned k = 0; k < 5; k++) sum += (int64_t)proto8[i + k * 16] * x[i + k * 16];
+        for(unsigned k = 0; k < 5; k++) sum += (int64_t)sbc_proto8[i + k * 16] * x[i + k * 16];
 
         y[i] = sum >> (31 - SAMPLE_SHIFT);
     }
@@ -448,10 +461,16 @@ size_t sbc_encode(sbc_encoder *encoder, const int16_t *pcm, uint8_t *out, size_t
 
     for(size_t i = 0; i < length; i++) out[i] = 0;
 
-    out[0] = SBC_SYNCWORD;
-    out[1] = (uint8_t)(config->frequency << 6 | (blocks / 4 - 1) << 4 | config->mode << 2 | config->allocation << 1 |
-                       (subbands == 8));
-    out[2] = config->bitpool;
+    // mSBC's header has its own syncword and two reserved bytes of zero, which its CRC covers as they are (A.1).
+    if(config->msbc)
+        out[0] = MSBC_SYNCWORD;
+    else
+    {
+        out[0] = SBC_SYNCWORD;
+        out[1] = (uint8_t)(config->frequency << 6 | (blocks / 4 - 1) << 4 | config->mode << 2 |
+                           config->allocation << 1 | (subbands == 8));
+        out[2] = config->bitpool;
+    }
 
     bit_writer writer = {out, 32};
 

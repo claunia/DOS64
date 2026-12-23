@@ -327,6 +327,7 @@ bool avdtp_sbc_config(const uint8_t element[4], uint8_t bitpool, sbc_config *con
     config->subbands   = element[1] & AVDTP_SBC_SUBBANDS_8 ? 8 : 4;
     config->allocation = element[1] & AVDTP_SBC_SNR ? SBC_ALLOCATION_SNR : SBC_ALLOCATION_LOUDNESS;
     config->bitpool    = bitpool;
+    config->msbc       = 0;
     return sbc_config_valid(config);
 }
 
