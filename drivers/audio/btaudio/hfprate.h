@@ -58,6 +58,29 @@ extern "C"
     /** Doubles @p count samples of 8 kHz mono into 2 * @p count samples at 16 kHz. */
     size_t hfp_rate_up(hfp_rate *rate, const int16_t *in, size_t count, int16_t *out);
 
+#define HFPRATE_WINDOW 128  ///< Samples of each byte's pairing compared before choosing one.
+
+    /**
+     * The microphone's bytes of a CVSD link made samples: 16-bit little-endian, though a controller may start them
+     * on the odd byte of its SCO packets (the CSR8510 does). The bytes are one stream across packets, and the samples
+     * start on the byte, even or odd, whose pairing gives the smoother signal.
+     */
+    typedef struct
+    {
+        uint64_t at;           ///< Bytes taken.
+        uint8_t  last;         ///< The byte before the next.
+        uint8_t  phase;        ///< The byte of each pair its samples start on: 0, even, or 1, odd.
+        int16_t  previous[2];  ///< The last pair of each phase.
+        uint32_t rough[2];     ///< Each phase's sum of differences between its pairs, in this window.
+        unsigned counted;      ///< Pairs of phase 1 in this window.
+    } hfp_voice_in;
+
+    /** Starts the microphone's stream, on the packets' even bytes. */
+    void hfp_voice_in_init(hfp_voice_in *in);
+
+    /** Takes @p length bytes of a SCO packet into at most @p length / 2 + 1 samples in @p out; returns how many. */
+    size_t hfp_voice_in_take(hfp_voice_in *in, const uint8_t *data, size_t length, int16_t *out);
+
 #ifdef __cplusplus
 }
 #endif

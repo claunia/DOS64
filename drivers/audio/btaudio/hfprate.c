@@ -23,6 +23,10 @@
  * A half-band low-pass filter: every other coefficient but the middle one is zero, so a sample of the lower rate costs
  * 12 products and the middle one. Its coefficients are the ideal half-band's, sin(pi * n / 2) / (pi * n), through a
  * Kaiser window of beta 5.653 (60 dB), in Q15.
+ *
+ * The microphone's bytes are paired into samples on the even or the odd byte, whichever gives the smoother signal over
+ * a window: paired on the wrong byte, a sample's high byte is the next one's low byte, noise at full scale, which made
+ * a CSR8510's microphone a constant roar.
  */
 
 #include "hfprate.h"
@@ -93,4 +97,42 @@ size_t hfp_rate_up(hfp_rate *rate, const int16_t *in, size_t count, int16_t *out
     }
 
     return 2 * count;
+}
+
+void hfp_voice_in_init(hfp_voice_in *in) { *in = (hfp_voice_in){0}; }
+
+size_t hfp_voice_in_take(hfp_voice_in *in, const uint8_t *data, size_t length, int16_t *out)
+{
+    size_t written = 0;
+
+    for(size_t i = 0; i < length; i++, in->at++)
+    {
+        uint8_t byte = data[i];
+
+        // The pair of the byte before and this one, which starts on the byte before's phase.
+        if(in->at)
+        {
+            unsigned phase = (unsigned)((in->at - 1) & 1);
+            int16_t  pair  = (int16_t)(in->last | byte << 8);
+            int32_t  step  = pair - in->previous[phase];
+
+            in->rough[phase] += (uint32_t)(step < 0 ? -step : step);
+            in->previous[phase] = pair;
+
+            if(phase == in->phase) out[written++] = pair;
+
+            // A window done: the other pairing taken when it is far smoother, as the wrong one is noise.
+            if(phase == 1 && ++in->counted == HFPRATE_WINDOW)
+            {
+                if(in->rough[!in->phase] * 4 < in->rough[in->phase]) in->phase = (uint8_t)!in->phase;
+
+                in->rough[0] = in->rough[1] = 0;
+                in->counted                 = 0;
+            }
+        }
+
+        in->last = byte;
+    }
+
+    return written;
 }

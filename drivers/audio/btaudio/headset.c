@@ -84,12 +84,13 @@ typedef struct
     volatile unsigned volume, mic;  ///< 0 to 100.
     volatile bool     gains_queued;
 
-    hfp_rate down, up;
-    int16_t  out_frames[4 * SAMPLES_MAX];
-    int16_t  out_mono[2 * SAMPLES_MAX];
-    int16_t  in_mono[SAMPLES_MAX];
-    int16_t  in_wide[2 * SAMPLES_MAX];
-    int16_t  in_frames[4 * SAMPLES_MAX];
+    hfp_rate     down, up;
+    hfp_voice_in in;
+    int16_t      out_frames[4 * SAMPLES_MAX];
+    int16_t      out_mono[2 * SAMPLES_MAX];
+    int16_t      in_mono[SAMPLES_MAX];
+    int16_t      in_wide[2 * SAMPLES_MAX];
+    int16_t      in_frames[4 * SAMPLES_MAX];
 } headset;
 
 static headset                       headsets[HEADSETS];
@@ -303,6 +304,7 @@ static void voice_connected(void *context, uint32_t sco, int status)
     {
         hfp_rate_init(&h->down);
         hfp_rate_init(&h->up);
+        hfp_voice_in_init(&h->in);
         h->sco_up       = true;
         h->sco_failures = 0;
         dos64k_log("btaudio: %s: voice link up", h->name);
@@ -352,14 +354,16 @@ static void voice_fill(void *context, uint32_t sco, uint8_t *data, size_t length
 /** The samples received, doubled, for the streams that record: in the controller's interrupt. */
 static void voice_received(void *context, uint32_t sco, const uint8_t *data, size_t length)
 {
-    headset *h       = by_sco(sco);
-    size_t   samples = length / 2;
+    headset *h = by_sco(sco);
 
     (void)context;
 
-    if(!h || !h->registered || !h->recording || samples > SAMPLES_MAX) return;
+    if(!h || !h->registered || length / 2 >= SAMPLES_MAX) return;
 
-    memcpy(h->in_mono, data, samples * 2);
+    // The bytes are one stream, taken while nothing records too, so that their pairing is known when a stream starts.
+    size_t samples = hfp_voice_in_take(&h->in, data, length, h->in_mono);
+
+    if(!h->recording) return;
 
     size_t wide = hfp_rate_up(&h->up, h->in_mono, samples, h->in_wide);
 

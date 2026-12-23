@@ -9831,6 +9831,18 @@ any profile; the profiles build on their interfaces, which stay as committed.
   callbacks runs at the controller's clock, as a USB sound card runs at its own. The link's `connected` and
   `disconnected` come from deferred work.
 
+2026-12-23, on hardware (a CSR8510 and a Razer Kraken Kitty V2 BT over eSCO CVSD): the microphone recorded a constant
+roar at full scale, whether the user talked or not. The controller's samples are 16-bit little-endian, but each of its
+48-byte SCO packets started on the second byte of a sample, the last byte of the packet before's last sample;
+`headset.c` paired the bytes of each packet from its first, so that every sample's high byte was the next one's low
+byte. A USB capture's packets, paired one byte later, give the microphone's quiet noise (77 of 32767). The SCO data is
+the controller's byte stream, not a packet of whole samples: `hfprate.c`'s `hfp_voice_in` takes the bytes across
+packets, a sample cut between two put together, and pairs them on the even or the odd byte, the one whose samples
+change less from one to the next, judged on each 128 samples (16 ms) and changed only when the other is four times
+smoother; paired wrongly, a signal is noise at full scale, and a tone near full scale at 3.4 kHz still changes less
+than that. The stream is taken from the link's start, while nothing records too, so that a recording starts paired.
+Playing through the same link was right: the controller takes the host's samples from the packets' first byte.
+
 ### D384: The Hands-Free Profile's pure half: DOS64 as the Audio Gateway, mSBC, and CVSD's 8 kHz
 
 2026-12-23. M28's headsets' microphones, the part of HFP that touches no channel, written while D383's RFCOMM and SCO

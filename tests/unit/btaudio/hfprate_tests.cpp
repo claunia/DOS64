@@ -19,7 +19,7 @@
 /**
  * @file hfprate_tests.cpp
  * @brief Unit tests for BTAUDIO.SYS's halving and doubling of the Hands-Free Profile's rates, from its own hfprate.c
- * (D384): tones through, what lies above 4 kHz kept out.
+ * (D384): tones through, what lies above 4 kHz kept out; and the microphone's bytes made samples on the right byte.
  */
 
 #include <gtest/gtest.h>
@@ -160,6 +160,117 @@ TEST(HfpRate, DoublesTonesWithoutImages)
         std::printf("8 to 16 kHz, %.0f Hz: %.1f dB\n", hz, db);
         EXPECT_GT(db, 40) << hz;
     }
+}
+
+/** @p pcm as the controller's bytes, little-endian, after @p stray bytes of another sample. */
+std::vector<uint8_t> bytes(const std::vector<int16_t> &pcm, size_t stray)
+{
+    std::vector<uint8_t> out(stray, 0x5A);
+
+    for(int16_t s : pcm)
+    {
+        out.push_back((uint8_t)s);
+        out.push_back((uint8_t)((uint16_t)s >> 8));
+    }
+
+    return out;
+}
+
+/** The samples of @p stream given in SCO packets of the sizes in @p sizes, in turn. */
+std::vector<int16_t> take(const std::vector<uint8_t> &stream, std::vector<size_t> sizes, hfp_voice_in *in)
+{
+    std::vector<int16_t> out;
+    size_t               turn = 0;
+
+    for(size_t at = 0; at < stream.size(); turn++)
+    {
+        size_t  n = std::min(sizes[turn % sizes.size()], stream.size() - at);
+        int16_t got[200];
+        size_t  count = hfp_voice_in_take(in, &stream[at], n, got);
+
+        EXPECT_LE(count, n / 2 + 1);
+        out.insert(out.end(), got, got + count);
+        at += n;
+    }
+
+    return out;
+}
+
+TEST(HfpVoiceIn, TakesPacketsOnTheirEvenBytes)
+{
+    std::vector<int16_t> pcm = tone(400, 8000, 4000, 8000);
+    hfp_voice_in         in;
+
+    hfp_voice_in_init(&in);
+    EXPECT_EQ(take(bytes(pcm, 0), {48}, &in), pcm);
+    EXPECT_EQ(in.phase, 0);
+}
+
+TEST(HfpVoiceIn, FindsSamplesStartedOnTheOddByte)
+{
+    // The CSR8510's microphone: every 48-byte packet starts with the last byte of a sample. Paired on the packets'
+    // bytes, it was a constant roar at full scale; the doubled stream must be the tone, bounded, within 20 ms.
+    std::vector<int16_t> pcm = tone(400, 8000, 4000, 8000);
+    hfp_voice_in         in;
+
+    hfp_voice_in_init(&in);
+
+    std::vector<int16_t> got = take(bytes(pcm, 1), {48}, &in);
+
+    EXPECT_EQ(in.phase, 1);
+    ASSERT_GE(got.size(), 3900u);
+
+    size_t start = HFPRATE_WINDOW;
+
+    EXPECT_LE(start, 160u);  // 20 ms at 8 kHz.
+
+    // Past the window that found it, the samples are the tone's.
+    for(size_t i = start; i < 3900; i++) ASSERT_EQ(got[i], pcm[i]) << i;
+
+    hfp_rate             rate;
+    std::vector<int16_t> part(got.begin() + (long)start, got.begin() + 3900), wide(2 * part.size());
+
+    hfp_rate_init(&rate);
+    hfp_rate_up(&rate, part.data(), part.size(), wide.data());
+
+    for(int16_t s : wide) ASSERT_LE(std::abs((int)s), 8300);
+
+    double db = snr(tone(400, 16000, wide.size(), 8000), wide);
+
+    std::printf("the microphone on the odd byte, 400 Hz doubled: %.1f dB\n", db);
+    EXPECT_GT(db, 40);
+}
+
+TEST(HfpVoiceIn, KeepsSilenceSilent)
+{
+    std::vector<int16_t> pcm(4000, 0);
+    hfp_voice_in         in;
+
+    hfp_voice_in_init(&in);
+
+    for(int16_t s : take(bytes(pcm, 0), {48}, &in)) ASSERT_EQ(s, 0);
+}
+
+TEST(HfpVoiceIn, JoinsPacketsOfOddSizes)
+{
+    // A sample cut between packets is put together, and the pairing stays.
+    std::vector<int16_t> pcm = tone(1000, 8000, 4000, 12000);
+    hfp_voice_in         in;
+
+    hfp_voice_in_init(&in);
+    EXPECT_EQ(take(bytes(pcm, 0), {47, 49, 1, 3, 60}, &in), pcm);
+    EXPECT_EQ(in.phase, 0);
+}
+
+TEST(HfpVoiceIn, KeepsALoudHighToneOnItsBytes)
+{
+    // 3.4 kHz near full scale changes most between samples, yet less than pairs of the wrong bytes.
+    std::vector<int16_t> pcm = tone(3400, 8000, 4000, 32000);
+    hfp_voice_in         in;
+
+    hfp_voice_in_init(&in);
+    EXPECT_EQ(take(bytes(pcm, 0), {48}, &in), pcm);
+    EXPECT_EQ(in.phase, 0);
 }
 
 }  // namespace
