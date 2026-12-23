@@ -173,4 +173,9 @@ bool bt_connections_receive(controller *c, uint8_t type, const uint8_t *packet, 
 /** Sends the queued commands, from deferred work, when the controller is not busy. */
 void bt_send_queued(void *controller);
 
+#ifdef DOS64_BLUETOOTH_SELFTEST
+/** A test build's self test (selftest.c), started as a controller is on. */
+void bt_selftest_start(void);
+#endif
+
 #endif  // DOS64_DRIVERS_BLUETOOTH_CONTROLLER_H

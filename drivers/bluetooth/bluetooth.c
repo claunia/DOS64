@@ -235,6 +235,10 @@ static bool start_controller(controller *c)
          c->le ? "LE" : "");
     c->state = DOS64_BLUETOOTH_ON;
 
+#ifdef DOS64_BLUETOOTH_SELFTEST
+    bt_selftest_start();
+#endif
+
     return true;
 }
 

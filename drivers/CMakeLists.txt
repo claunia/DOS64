@@ -41,6 +41,16 @@ target_link_libraries(dos64_bluetooth_crypto PRIVATE dos64_base)
 dos64_target_no_simd(dos64_bluetooth_crypto)
 target_link_libraries(kernel PRIVATE dos64_bluetooth_crypto)
 
+# A test build's Bluetooth self test (D370): the kernel connects to the device named and logs what it gets.
+set(DOS64_BLUETOOTH_SELFTEST "" CACHE STRING
+    "Bluetooth self test's device: BR:, LE: or LER: and its address, most significant byte first; empty for none")
+
+if(DOS64_BLUETOOTH_SELFTEST)
+    target_sources(kernel PRIVATE bluetooth/selftest.c)
+    set_source_files_properties(bluetooth/bluetooth.c bluetooth/selftest.c TARGET_DIRECTORY kernel
+        PROPERTIES COMPILE_DEFINITIONS "DOS64_BLUETOOTH_SELFTEST=\"${DOS64_BLUETOOTH_SELFTEST}\"")
+endif()
+
 # The USB mass storage driver's quirks table, from Linux's lists of unusual devices.
 find_program(DOS64_PYTHON NAMES python3 REQUIRED)
 set(usb_quirks_lists "${PROJECT_SOURCE_DIR}/third_party/linux-usb-storage")
