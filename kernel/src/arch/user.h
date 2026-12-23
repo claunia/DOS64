@@ -28,6 +28,7 @@
 #include <stdint.h>
 
 #include "arch/idt.h"
+#include "arch/watch.h"
 
 /** How a program run with user_run() ended. */
 typedef enum
@@ -71,6 +72,9 @@ typedef struct user_context
     uint64_t             fault_error;  ///< The exception's error code.
     void                *debug;        ///< The debug session of a debugged program, which stops rather than ending.
     void                *dpmi;         ///< The session of a DPMI client, which stops rather than ending.
+    const watch_set     *watch;  ///< A debugged program's watchpoints, loaded while it runs and nothing else; or NULL.
+    uint64_t             debug_status;   ///< DR6's conditions, WATCH_DR6_*, at its last debug exception in ring 3.
+    uint64_t             debug_pending;  ///< The watchpoints the kernel set off while working for it, to report.
 } user_context;
 
 /** The user registers on entry to a syscall, in the order syscall.S pushes them. */
@@ -149,6 +153,13 @@ _Noreturn void user_end(user_ending ending, uint64_t code);
 
 /** The program running in ring 3, or NULL. */
 user_context *user_current(void);
+
+/**
+ * Called as a system call returns to its program: a debugged program whose watchpoint the kernel set off while working
+ * for it stops there, after the syscall instruction. Watchpoints are loaded only while their program runs, not the
+ * programs it starts, and stay set while the kernel works for it.
+ */
+void user_syscall_return(syscall_frame *frame);
 
 /** Called for exceptions raised in ring 3: ends the program instead of stopping the system. */
 void user_fault(interrupt_frame *frame);

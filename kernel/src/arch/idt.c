@@ -117,6 +117,8 @@ void idt_init(void)
             ist = IST_NMI;
         else if(vector == VECTOR_MACHINE_CHECK)
             ist = IST_MACHINE_CHECK;
+        else if(vector == VECTOR_DEBUG)
+            ist = IST_DEBUG;
 
         set_gate((uint8_t)vector, isr_stub_table[vector], ist);
     }

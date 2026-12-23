@@ -41,6 +41,11 @@
 #define IST_DOUBLE_FAULT  1
 #define IST_NMI           2
 #define IST_MACHINE_CHECK 3
+/**
+ * Debug exceptions: a watchpoint's or a step's #DB that MOV SS or POP SS held back fires on the first instruction of
+ * the syscall entry, before it leaves the program's stack.
+ */
+#define IST_DEBUG         4
 
 /** Loads the kernel's GDT and TSS and reloads every segment register. */
 void gdt_init(void);

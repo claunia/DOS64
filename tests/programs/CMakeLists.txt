@@ -30,7 +30,8 @@ foreach(program ${DOS64_TEST_PROGRAMS})
     dos64_stage_file(TARGET ${program} DESTINATION TESTS/${name}.EXE)
 endforeach()
 
-# DLLs and thread-local storage: DLLTEST imports from TESTDLL, and NODLL from GONEDLL, which is never staged.
+# DLLs and thread-local storage: DLLTEST imports from TESTDLL, and NODLL from GONEDLL, which is never staged. DBGTEST
+# imports from TESTDLL too, and is what DEBUG's watchpoints are tried on.
 foreach(library testdll gonedll)
     string(TOUPPER ${library} name)
     dos64_add_library(${library} tls.c ${library}.c)
@@ -40,7 +41,7 @@ endforeach()
 
 dos64_stage_file(TARGET testdll DESTINATION TESTS/TESTDLL.DLL)
 
-foreach(program dlltest dllloop nodll)
+foreach(program dlltest dllloop nodll dbgtest)
     string(TOUPPER ${program} name)
     dos64_add_program(${program} crt0.c tls.c ${program}.c)
     set_target_properties(${program} PROPERTIES OUTPUT_NAME ${name})
@@ -49,6 +50,7 @@ foreach(program dlltest dllloop nodll)
 endforeach()
 
 dos64_link_library(dlltest testdll)
+dos64_link_library(dbgtest testdll)
 dos64_link_library(nodll gonedll)
 
 # Programs built with the SDK, as its users build theirs.

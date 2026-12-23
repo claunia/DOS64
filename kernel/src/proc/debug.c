@@ -26,6 +26,9 @@
  * from there. INT 3 and single steps (TF) are exceptions like the others. When it ends, it is finished as EXEC
  * finishes a program. Memory is shared by every program, so the debugger reads and writes it through the direct map,
  * read-only code included, after checking that ring 3 may read it.
+ *
+ * Its watchpoints are the processor's debug registers, which user.c loads while it runs and only then (D380); a
+ * watchpoint the kernel sets off while working for it stops it as its system call returns.
  */
 
 #include <base/string.h>
@@ -46,6 +49,7 @@
 #include "proc/umem.h"
 
 #define FLAG_TF     0x100
+#define FLAG_RF     0x10000
 #define EMPTY_STACK (64 * 1024)  ///< The stack of a program loaded without a file.
 
 /** A program being debugged. */
@@ -55,6 +59,7 @@ typedef struct debug_session
     user_registers    registers;
     void             *fpu;  ///< Its vector registers while it is stopped, NULL until it first stops.
     dos64_debug_event event;
+    watch_set         watch;
     bool              stepping;
 } debug_session;
 
@@ -93,7 +98,21 @@ static void trap(user_context *context, interrupt_frame *frame)
 
     s->event = (dos64_debug_event){.vector = (uint32_t)frame->vector, .error_code = frame->error_code};
 
-    if(frame->vector == VECTOR_DEBUG && s->stepping)
+    unsigned hits = (unsigned)(context->debug_status & WATCH_DR6_HITS);
+
+    if(frame->vector == VECTOR_DEBUG && hits)
+    {
+        unsigned first = (unsigned)__builtin_ctz(hits);
+
+        s->event.kind       = DOS64_DEBUG_EVENT_WATCHPOINT;
+        s->event.error_code = context->debug_status;
+        s->event.address    = s->watch.address[first];
+
+        // An execution breakpoint is a fault, before the instruction: RF lets it run when the program runs on.
+        if(!(context->debug_status & WATCH_SYSTEM) && watch_is_execute(s->watch.dr7, first))
+            s->registers.rflags |= FLAG_RF;
+    }
+    else if(frame->vector == VECTOR_DEBUG && s->stepping && context->debug_status & WATCH_DR6_STEP)
         s->event.kind = DOS64_DEBUG_EVENT_STEP;
     else if(frame->vector == VECTOR_BREAKPOINT)
         s->event.kind = DOS64_DEBUG_EVENT_BREAKPOINT;
@@ -201,6 +220,7 @@ static int64_t sys_debug_load(syscall_frame *frame)
     s->registers = (user_registers){
         .rcx = (uint64_t)s->program.child->pib, .rsp = s->program.stack_top, .rip = s->program.entry, .rflags = 0x202};
     s->program.child->context.debug = s;
+    s->program.child->context.watch = &s->watch;
     session                         = s;
     debugger                        = self;
 
@@ -310,6 +330,20 @@ static int64_t sys_debug_end(syscall_frame *frame)
     return 0;
 }
 
+static int64_t sys_debug_watch(syscall_frame *frame)
+{
+    if(!session || debugger != process_current()) return SYSCALL_ERROR(DOS64_E_INVALID_FUNCTION);
+
+    uint64_t index = SYSCALL_ARG0(frame), kind = SYSCALL_ARG3(frame);
+
+    // Loaded when the program runs again.
+    if(index >= WATCH_COUNT || kind > DOS64_WATCH_ACCESS ||
+       !watch_set_one(&session->watch, (unsigned)index, SYSCALL_ARG1(frame), SYSCALL_ARG2(frame), (unsigned)kind))
+        return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+
+    return 0;
+}
+
 static int64_t sys_debug_port(syscall_frame *frame)
 {
     uint16_t port  = (uint16_t)SYSCALL_ARG0(frame);
@@ -359,4 +393,5 @@ void debug_syscalls_init(void)
     syscall_register(DOS64_SYS_DEBUG_WRITE, sys_debug_write);
     syscall_register(DOS64_SYS_DEBUG_END, sys_debug_end);
     syscall_register(DOS64_SYS_DEBUG_PORT, sys_debug_port);
+    syscall_register(DOS64_SYS_DEBUG_WATCH, sys_debug_watch);
 }

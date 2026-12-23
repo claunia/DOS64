@@ -97,6 +97,31 @@ static inline uint64_t read_cr3(void)
 
 static inline void write_cr3(uint64_t value) { __asm__ volatile("mov %0, %%cr3" : : "r"(value) : "memory"); }
 
+/** The debug registers: DR6 says which conditions were met, DR7 enables DR0 to DR3. */
+static inline uint64_t read_dr6(void)
+{
+    uint64_t value;
+
+    __asm__ volatile("mov %%dr6, %0" : "=r"(value));
+
+    return value;
+}
+
+static inline void write_dr6(uint64_t value) { __asm__ volatile("mov %0, %%dr6" : : "r"(value)); }
+
+static inline void write_dr7(uint64_t value) { __asm__ volatile("mov %0, %%dr7" : : "r"(value) : "memory"); }
+
+/** Loads DR0 to DR3 with @p address. */
+static inline void write_dr0_3(const uint64_t address[4])
+{
+    __asm__ volatile("mov %0, %%dr0\n"
+                     "mov %1, %%dr1\n"
+                     "mov %2, %%dr2\n"
+                     "mov %3, %%dr3\n"
+                     :
+                     : "r"(address[0]), "r"(address[1]), "r"(address[2]), "r"(address[3]));
+}
+
 static inline void invlpg(uint64_t address) { __asm__ volatile("invlpg (%0)" : : "r"(address) : "memory"); }
 
 static inline uint64_t rdtsc(void)

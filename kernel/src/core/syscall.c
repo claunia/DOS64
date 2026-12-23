@@ -88,6 +88,9 @@ void syscall_dispatch(syscall_frame *frame)
     // A program busy with system calls never lets the kernel idle: what interrupts queued, such as redrawing the
     // screen, runs on the way back.
     work_run_pending();
+
+    // A debugged program whose watchpoint the call set off stops after it.
+    user_syscall_return(frame);
 }
 
 int64_t syscall_fs_error(fs_status status)

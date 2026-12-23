@@ -26,6 +26,7 @@
 #include "arch/fpu.h"
 #include "arch/gdt.h"
 #include "core/log.h"
+#include "core/panic.h"
 #include "mm/pmm.h"
 #include "mm/vmm.h"
 
@@ -52,6 +53,59 @@ extern _Noreturn void user_leave(user_context *context, uint64_t code);
 
 static user_context *current;
 
+/** DR7 as last loaded: the processor's debug registers are written only when a program with watchpoints comes or goes.
+ */
+static uint64_t loaded_dr7;
+
+/** Loads the debug registers for @p context, which is about to run or runs again: its watchpoints, or none. */
+static void load_watch(const user_context *context)
+{
+    uint64_t dr7 = context && context->watch ? context->watch->dr7 : 0;
+
+    if(dr7)
+    {
+        write_dr7(0);
+        write_dr0_3(context->watch->address);
+        write_dr7(dr7);
+    }
+    else if(loaded_dr7)
+        write_dr7(0);
+
+    loaded_dr7 = dr7;
+}
+
+/**
+ * Debug exceptions. From ring 3: a watchpoint, a step or ICEBP of the running program, which stops if it is debugged
+ * and ends otherwise. From ring 0: the program's watchpoint set off by the kernel working for it (a buffer it reads
+ * into), kept to report when it returns to the program; or a step MOV SS held back into the syscall entry, whose TF
+ * the syscall cleared. DR6 is sticky: it is cleared each time.
+ */
+static void debug_exception(interrupt_frame *frame)
+{
+    uint64_t dr6  = read_dr6();
+    unsigned hits = watch_hits(dr6, loaded_dr7);
+
+    write_dr6(WATCH_DR6_IDLE);
+
+    if(frame->cs & 3)
+    {
+        if(!current) panic_exception(frame);
+
+        current->debug_status = hits | (dr6 & WATCH_DR6_STEP);
+        user_fault(frame);
+    }
+
+    if(hits && current)
+    {
+        current->debug_pending |= hits;
+        return;
+    }
+
+    if(dr6 & WATCH_DR6_STEP) return;
+
+    panic_exception(frame);
+}
+
 void user_init(void)
 {
     // syscall enters at the kernel's 64-bit code segment; sysret leaves through the user segments after
@@ -64,6 +118,10 @@ void user_init(void)
     wrmsr(MSR_SFMASK, SYSCALL_FLAG_MASK);
 
     klog("cpu", "syscall entry ready");
+
+    idt_set_handler(VECTOR_DEBUG, debug_exception);
+    write_dr7(0);
+    write_dr6(WATCH_DR6_IDLE);
 
     // Programs do not see where the kernel's tables are: a DPMI client that read the GDT through SGDT's base found
     // a page fault there. The VDM's DPMI host carries those instructions out for its clients itself (D366).
@@ -111,10 +169,12 @@ uint64_t user_call(user_context *context, uint64_t rip, uint64_t rsp, const uint
     context->previous = current;
     context->ending   = USER_EXITED;
     current           = context;
+    load_watch(context);
 
     uint64_t code = user_enter(context, rip, rsp, arguments);
 
     current = context->previous;
+    load_watch(current);
 
     if(saved)
     {
@@ -152,13 +212,17 @@ uint64_t user_resume(user_context *context, const user_registers *registers, con
 
     entry.rflags = (registers->rflags & USER_FLAGS) | FLAG_IF | 0x2;
 
-    context->previous = current;
-    context->ending   = USER_EXITED;
-    current           = context;
+    context->previous      = current;
+    context->ending        = USER_EXITED;
+    context->debug_status  = 0;
+    context->debug_pending = 0;
+    current                = context;
+    load_watch(context);
 
     uint64_t code = user_enter_registers(context, &entry);
 
     current = context->previous;
+    load_watch(current);
 
     if(saved)
     {
@@ -229,10 +293,12 @@ uint64_t user_run_dpmi(user_context *context, const user_dpmi_registers *registe
     context->ending   = USER_EXITED;
     current           = context;
     entry.espfix      = user_espfix_for(entry.ss, entry.rsp);
+    load_watch(context);
 
     uint64_t code = user_enter_dpmi(context, &entry);
 
     current = context->previous;
+    load_watch(current);
 
     // The client's segments must not stay loaded: null them. GS's base, the program's thread block, is the caller's
     // to put back.
@@ -253,8 +319,55 @@ uint64_t user_run_dpmi(user_context *context, const user_dpmi_registers *registe
     return code;
 }
 
+/** Stops a debugged program whose watchpoint the kernel set off, at @p frame, which returns to it. */
+static void report_pending(interrupt_frame *frame)
+{
+    if(!current || !current->debug || !current->debug_pending || !user_debug_trap) return;
+
+    interrupt_frame stop = *frame;
+
+    stop.vector            = VECTOR_DEBUG;
+    stop.error_code        = 0;
+    current->debug_status  = current->debug_pending | WATCH_SYSTEM;
+    current->debug_pending = 0;
+    user_debug_trap(current, &stop);
+    current->ending = USER_DEBUG_STOP;
+    user_leave(current, 0);
+}
+
+void user_syscall_return(syscall_frame *frame)
+{
+    if(!current || !current->debug || !current->debug_pending) return;
+
+    // As the syscall instruction leaves them: RCX the return address, R11 the flags.
+    interrupt_frame stop = {
+        .r15    = frame->r15,
+        .r14    = frame->r14,
+        .r13    = frame->r13,
+        .r12    = frame->r12,
+        .r11    = frame->rflags,
+        .r10    = frame->r10,
+        .r9     = frame->r9,
+        .r8     = frame->r8,
+        .rbp    = frame->rbp,
+        .rdi    = frame->rdi,
+        .rsi    = frame->rsi,
+        .rdx    = frame->rdx,
+        .rcx    = frame->rip,
+        .rbx    = frame->rbx,
+        .rax    = frame->rax,
+        .rip    = frame->rip,
+        .rflags = frame->rflags,
+        .rsp    = frame->rsp,
+    };
+
+    report_pending(&stop);
+}
+
 bool user_interrupt_return(interrupt_frame *frame)
 {
+    report_pending(frame);
+
     if(!current || !current->dpmi) return true;
 
     if(user_dpmi_slice_over && user_dpmi_trap && user_dpmi_slice_over(current))

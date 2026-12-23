@@ -672,7 +672,8 @@ for an exception its vector, error code and the address a page fault accessed, o
 
 Returns::
 The event's kind: `DOS64_DEBUG_EVENT_STEP`, `DOS64_DEBUG_EVENT_BREAKPOINT` (an INT 3, RIP past it),
-`DOS64_DEBUG_EVENT_EXCEPTION`, or `DOS64_DEBUG_EVENT_ENDED`, after which the program is gone.
+`DOS64_DEBUG_EVENT_EXCEPTION`, `DOS64_DEBUG_EVENT_WATCHPOINT` (see `dos64_debug_watch`), or
+`DOS64_DEBUG_EVENT_ENDED`, after which the program is gone.
 
 Errors::
 `DOS64_E_INVALID_FUNCTION` when no program is being debugged.
@@ -761,6 +762,52 @@ The value read, or the value written.
 
 Errors::
 `DOS64_E_INVALID_DATA` for another size.
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_debug_watch
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64.h>
+int64_t dos64_debug_watch(unsigned index, uint64_t address, unsigned bytes,
+                          unsigned kind);
+----
+
+Description::
++
+--
+The `dos64_debug_watch` function sets watchpoint `index`, 0 to 3, of the program being debugged: the processor's debug
+registers, which stop it without changing its code. `kind` is `DOS64_WATCH_EXECUTE` to stop before the instruction at
+`address` runs, `DOS64_WATCH_WRITE` to stop after a write to any of the `bytes` at `address`, `DOS64_WATCH_ACCESS` after
+a read or a write, or `DOS64_WATCH_OFF` to clear the watchpoint. `bytes` is 1, 2, 4 or 8, and 1 for an execution;
+`address` is a program's address, aligned to `bytes`.
+
+The watchpoints take effect when the program runs again and stay until changed or the program ends. They watch the
+program and its DLLs, not the programs it starts. When the system itself touches the memory working for the program, a
+file read into a watched buffer for one, the program stops as the system call returns.
+
+`dos64_debug_run` then gives `DOS64_DEBUG_EVENT_WATCHPOINT`, with the watchpoint's address in `address`, the vector 1 in
+`vector`, and in `error_code` the processor's DR6: bit _n_ for each watchpoint _n_ that fired, `DOS64_DEBUG_DR6_STEP`
+when a step of `DOS64_DEBUG_STEP` ended at the same instruction, and `DOS64_DEBUG_WATCH_SYSTEM` when the system touched
+the memory, RIP being past the `syscall` instruction. After an execution watchpoint, the program runs on from the
+instruction it stopped at without stopping there again.
+--
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_FUNCTION` when no program is being debugged, `DOS64_E_INVALID_PARAMETER` for an index, kind or size
+out of range, an address not aligned to its size, or one that is not a program's.
+
+See Also::
+`dos64_debug_run`
 
 Systems::
 DOS64

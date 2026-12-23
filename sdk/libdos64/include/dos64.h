@@ -374,6 +374,8 @@ extern "C"
     int64_t dos64_debug_end(void);
     /** Reads (@p write 0) or writes an I/O port of 1, 2 or 4 bytes; returns the value read. */
     int64_t dos64_debug_port(uint16_t port, unsigned bytes, uint32_t value, int write);
+    /** Sets watchpoint @p index (0 to 3) of the program being debugged to a DOS64_WATCH_* on @p bytes at @p address. */
+    int64_t dos64_debug_watch(unsigned index, uint64_t address, unsigned bytes, unsigned kind);
     /** How much memory there is, how much is free, and what uses the rest. */
     int64_t dos64_get_memory_info(dos64_memory_info *info);
     /** Region @p index of the firmware's memory map; DOS64_E_NO_MORE_FILES past the last. */

@@ -54,7 +54,7 @@ static tss64 tss;
 uint64_t       *tss_rsp0 = &tss.rsp[0];
 static uint64_t gdt[12];
 
-static uint8_t ist_stacks[3][IST_STACK_SIZE] __attribute__((aligned(16)));
+static uint8_t ist_stacks[4][IST_STACK_SIZE] __attribute__((aligned(16)));
 
 /** Builds a code or data descriptor. Base and limit are ignored in 64-bit mode, except for 32-bit segments. */
 static uint64_t segment(uint8_t access, uint8_t flags)
@@ -75,6 +75,7 @@ void gdt_init(void)
     tss.ist[IST_DOUBLE_FAULT - 1]  = (uint64_t)(ist_stacks[0] + IST_STACK_SIZE);
     tss.ist[IST_NMI - 1]           = (uint64_t)(ist_stacks[1] + IST_STACK_SIZE);
     tss.ist[IST_MACHINE_CHECK - 1] = (uint64_t)(ist_stacks[2] + IST_STACK_SIZE);
+    tss.ist[IST_DEBUG - 1]         = (uint64_t)(ist_stacks[3] + IST_STACK_SIZE);
 
     uint64_t base  = (uint64_t)&tss;
     uint64_t limit = sizeof(tss) - 1;

@@ -129,6 +129,14 @@ extern "C"
 /** (port, bytes: 1, 2 or 4, value, 1 to write or 0 to read): I/O port access, for DEBUG's I and O; the value read. */
 #define DOS64_SYS_DEBUG_PORT 0x0045
 
+/**
+ * (index 0 to 3, address, bytes: 1, 2, 4 or 8, DOS64_WATCH_*): sets one of the debugged program's four watchpoints,
+ * the processor's debug registers, which stop it with DOS64_DEBUG_EVENT_WATCHPOINT; DOS64_WATCH_OFF clears it. The
+ * address is the program's, aligned to the bytes watched; execution watches 1 byte. They hold for the program and its
+ * DLLs, not for the programs it starts, until changed or the program ends. DOS64_E_INVALID_PARAMETER otherwise.
+ */
+#define DOS64_SYS_DEBUG_WATCH 0x0046
+
 #define DOS64_DEBUG_STEP 0x01  ///< Runs one instruction.
 
 /// What stopped the program.
@@ -136,6 +144,22 @@ extern "C"
 #define DOS64_DEBUG_EVENT_BREAKPOINT 2  ///< An INT 3: RIP is past it.
 #define DOS64_DEBUG_EVENT_EXCEPTION  3  ///< Another exception: vector, error code and the faulting address.
 #define DOS64_DEBUG_EVENT_ENDED      4  ///< The program ended: exit code and dos64_ending; it is gone.
+/**
+ * A watchpoint: the address of the first that fired; the error code is the processor's DR6, bit n for watchpoint n
+ * and DOS64_DEBUG_DR6_STEP when a step ended there too, with DOS64_DEBUG_WATCH_SYSTEM. A write stops after it, an
+ * execution before the instruction, which runs when the program runs on.
+ */
+#define DOS64_DEBUG_EVENT_WATCHPOINT 5
+
+/// What a watchpoint watches (DOS64_SYS_DEBUG_WATCH).
+#define DOS64_WATCH_OFF     0
+#define DOS64_WATCH_EXECUTE 1  ///< An instruction starting at the address.
+#define DOS64_WATCH_WRITE   2  ///< Writes.
+#define DOS64_WATCH_ACCESS  3  ///< Reads and writes.
+
+#define DOS64_DEBUG_DR6_STEP     0x4000  ///< In a watchpoint's error code: a step ended at the same instruction.
+/** In a watchpoint's error code: the system touched the memory during a system call; RIP is after the syscall. */
+#define DOS64_DEBUG_WATCH_SYSTEM (1ULL << 32)
 
     // Group 0x01: console, through the standard handles.
 
@@ -2209,9 +2233,9 @@ extern "C"
     typedef struct
     {
         uint32_t kind;        ///< DOS64_DEBUG_EVENT_*.
-        uint32_t vector;      ///< Exceptions: the vector.
-        uint64_t error_code;  ///< Exceptions: the error code the processor gave, or 0.
-        uint64_t address;     ///< Page faults: the address.
+        uint32_t vector;      ///< Exceptions and watchpoints: the vector.
+        uint64_t error_code;  ///< Exceptions: the error code the processor gave, or 0; watchpoints: DR6.
+        uint64_t address;     ///< Page faults: the address; watchpoints: the one that fired.
         uint64_t exit_code;   ///< Ended: the code, and its dos64_ending in bits 8 to 15.
     } dos64_debug_event;
 
