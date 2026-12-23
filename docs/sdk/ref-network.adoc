@@ -40,16 +40,44 @@ int64_t dos64_net_interface_info(unsigned index,
 ----
 
 Description::
-The `dos64_net_interface_info` function describes network interface `index`, from 0, in a `dos64_net_interface`, as
-IPCONFIG shows it: its card, its hardware address, its IPv4 address, mask and gateway, its DNS servers, and whether DHCP
-gave them. Its `host_name` is the name the card sends to the DHCP server: the `Host_Name` of its section of
-`NET.CFG`, or else the computer's, which `dos64_get_host_name` gives.
++
+--
+The `dos64_net_interface_info` function describes network interface `index`, from 0, in the `dos64_net_interface` at
+`info`, as IPCONFIG shows it. The program sets its `size` to `sizeof(dos64_net_interface)` first: DOS64 fills as much
+of the structure as that says, and sets `size` to the size of its own structure, which may be larger in a later
+version. Addresses are IPv4's, their first byte in the most significant one. The fields are:
+
+`name`, `driver`::: Its name, as `eth0`, and its card's driver, as `NET.CFG` names it, as `VIRTIO`.
+
+`mac`, `mtu`::: Its card's hardware address, and the largest packet it sends.
+
+`link`::: 1 while the card's link is up.
+
+`dhcp`::: 1 when DHCP gives its address.
+
+`address`, `netmask`, `router`::: Its address, 0 while it has none, its mask, and its gateway, 0 for none.
+
+`dns`::: Its DNS servers, up to three, 0 after the last.
+
+`rx_packets`, `rx_bytes`, `rx_dropped`, `tx_packets`, `tx_bytes`, `tx_errors`::: The packets and bytes received, and
+those dropped; the packets and bytes sent, and those the card could not send.
+
+`dhcp_server`, `lease`, `lease_remaining`::: The DHCP server that gave the lease, 0 without one; the lease's length in
+seconds, 0FFFFFFFFh for ever; and the seconds left of it.
+
+`host_name`::: The name the card sends to the DHCP server: the `Host_Name` of its section of `NET.CFG`, or else the
+computer's, which `dos64_get_host_name` gives.
+
+`domain`::: The DNS domain: that of `NET.CFG`, or the lease's.
+
+`ntp`::: The time servers the DHCP lease gave, up to three, 0 after the last.
+--
 
 Returns::
 0.
 
 Errors::
-`DOS64_E_NO_MORE_FILES` past the last.
+`DOS64_E_NO_MORE_FILES` past the last; `DOS64_E_INVALID_PARAMETER` when `size` is less than 4.
 
 See Also::
 `dos64_net_dhcp`, `dos64_get_host_name`
@@ -672,13 +700,15 @@ Description::
 +
 --
 The `dos64_wifi_interface_info` function describes Wi-Fi interface `index`, from 0, in the `dos64_wifi_interface` at
-`info`, whose `size` the program sets: its name, as `wlan0`, its driver, the card's address, the channel it listens on,
-the channels it can use, whether it scans, how many networks it heard, the frames it received and sent, and `country`,
-the two letters of ISO 3166 of the country whose rules the card follows, `CONFIG.SYS`'s `COUNTRY`, or `00` for the
-world's. A channel's band is its frequency's, `mhz`: 2.4 GHz below 4900 MHz, 5 GHz below 5925 MHz, 6 GHz from there,
-as numbers repeat from band to band. Wi-Fi
-interfaces are numbered apart from the network interfaces of `dos64_net_interface_info`: a card is one of those only
-once it joins a network, and `net_index` gives which, or -1 until then.
+`info`, whose `size` the program sets: `name`, its name, as `wlan0`; `driver`, its driver's; `mac`, the card's address;
+`channel` and `mhz`, the channel it listens on, 0 for none, and its frequency; `channel_count`, the channels it can use;
+`scanning`, 1 while it scans; `networks`, how many networks `dos64_wifi_networks` lists now; `scans`, the scans finished
+since the card was added; `rx_frames`, `tx_frames` and `tx_errors`, the frames it received and sent, and those it could
+not send; and `country`, the two letters of ISO 3166 of the country whose rules the card follows, the `COUNTRY` of
+`CONFIG.SYS`, or `00` for the world's. A channel's band is its frequency's, `mhz`: 2.4 GHz below 4900 MHz, 5 GHz below
+5925 MHz, 6 GHz from there, as numbers repeat from band to band. Wi-Fi interfaces are numbered apart from the network
+interfaces of `dos64_net_interface_info`: a card is one of those only once it joins a network, and `net_index` gives
+which, or -1 until then.
 
 A program goes through the cards from index 0 until the function fails with `DOS64_E_NO_MORE_FILES`.
 --
@@ -1103,19 +1133,20 @@ makes.
 From `DOS64_WIFI_STATE_AUTHENTICATING` on, it gives the network: its access point's address in `bssid`, its name in
 `ssid` and `ssid_length`, its channel as `channel` and `mhz`, its signal in dBm as last heard, its security as
 `DOS64_WIFI_SECURITY_*` flags, `DOS64_WIFI_SECURITY_RSN` and `DOS64_WIFI_SECURITY_PSK` for WPA2-Personal,
-`DOS64_WIFI_SECURITY_RSN` and `DOS64_WIFI_SECURITY_SAE` for WPA3-Personal, and none for an open network, and the
-rate data is sent at: in `rate`, in 500 kbit/s, 255 for 127.5 Mbit/s and faster, and in `rate_kbps`, in kbit/s, exact
-for 802.11n's and 802.11ac's rates, such as 72200 for 72.2 Mbit/s. `mcs` is that rate's 802.11n MCS, its 802.11ac
-VHT-MCS with `DOS64_WIFI_LINK_VHT`, or `DOS64_WIFI_NO_MCS` for a rate of 802.11a, b or g. `link` has
-`DOS64_WIFI_LINK_HT` when the connection is 802.11n's, `DOS64_WIFI_LINK_QOS` when its data frames are QoS ones,
-`DOS64_WIFI_LINK_SHORT_GI`, `DOS64_WIFI_LINK_40MHZ` and `DOS64_WIFI_LINK_80MHZ` for a rate of the short guard interval,
-of a 40 MHz channel or of an 80 MHz one, `DOS64_WIFI_LINK_VHT` for a rate of 802.11ac, and
-`DOS64_WIFI_LINK_DEVICE_RATE` when the card chose the rate and told it, rather than the rate being the one the kernel
-chose. `DOS64_WIFI_LINK_HE` tells an 802.11ax connection; with it and the card's rate, `mcs` is an HE-MCS, 0 to 11, and
-`gi` its guard interval, 0 for 0.8 microseconds, 1 for 1.6 and 2 for 3.2. `nss` is the spatial streams of a VHT or HE
-rate. `width` is the width of the channel used, 20, 40, 80 or 160 MHz, from the association on. Once connected,
-`connected_ms` tells for how long, and the counters, the data frames received and sent, dropped, not decrypted and
-replayed. A program built before `rate_kbps`, or before `width`, came gets the structure as far as its `size`.
+`DOS64_WIFI_SECURITY_RSN` and `DOS64_WIFI_SECURITY_SAE` for WPA3-Personal, and none for an open network, and the rate
+data is sent at: in `rate`, in 500 kbit/s, 255 for 127.5 Mbit/s and faster, and in `rate_kbps`, in kbit/s, exact for
+802.11n's and 802.11ac's rates, such as 72200 for 72.2 Mbit/s. `mcs` is that rate's 802.11n MCS, its 802.11ac VHT-MCS
+with `DOS64_WIFI_LINK_VHT`, or `DOS64_WIFI_NO_MCS` for a rate of 802.11a, b or g. `link` has `DOS64_WIFI_LINK_HT` when
+the connection is 802.11n's, `DOS64_WIFI_LINK_QOS` when its data frames are QoS ones, `DOS64_WIFI_LINK_SHORT_GI`,
+`DOS64_WIFI_LINK_40MHZ` and `DOS64_WIFI_LINK_80MHZ` for a rate of the short guard interval, of a 40 MHz channel or of an
+80 MHz one, `DOS64_WIFI_LINK_VHT` for a rate of 802.11ac, and `DOS64_WIFI_LINK_DEVICE_RATE` when the card chose the rate
+and told it, rather than the rate being the one the kernel chose. `DOS64_WIFI_LINK_HE` tells an 802.11ax connection;
+with it and the card's rate, `mcs` is an HE-MCS, 0 to 11, and `gi` its guard interval, 0 for 0.8 microseconds, 1 for 1.6
+and 2 for 3.2. `nss` is the spatial streams of a VHT or HE rate. `width` is the width of the channel used, 20, 40, 80 or
+160 MHz, from the association on. Once connected, `connected_ms` tells for how long, and the counters, `rx_data` and
+`tx_data`, the data frames received and sent, `rx_dropped`, those dropped, as not for the station, not decrypted or
+replayed, `decrypt_errors`, those whose CCMP MIC was wrong, and `replays`, those dropped as their packet number was not
+new. A program built before `rate_kbps`, or before `width`, came gets the structure as far as its `size`.
 --
 
 Returns::
