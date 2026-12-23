@@ -191,7 +191,8 @@ static int hostname_page(bool first)
     return configure_field_page(
         "Computer name",
         "The computer's name on networks: NET shows it, SMB.SYS gives it to the servers it connects to, and each "
-        "network card sends it to DHCP, whose server may then answer for it by name. A Host_Name in a card's section "
+        "network card sends it to DHCP, whose server may then answer for it by name; Bluetooth shows it while the "
+        "computer is visible. A Host_Name in a card's section "
         "of NET.CFG changes only what that card sends to DHCP. Windows networks take at most 15 characters of a "
         "name, so keep it that short to share one, and give each computer a name of its own. Leave it empty for "
         "DOS64.",
