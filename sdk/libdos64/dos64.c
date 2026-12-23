@@ -131,6 +131,18 @@ int64_t dos64_access_get(dos64_access_settings *settings, int defaults)
 int64_t dos64_keyboard_secure(int on)
 { return dos64_syscall(DOS64_SYS_KEYBOARD_SECURE, (uint64_t)(int64_t)on, 0, 0, 0, 0, 0); }
 
+int64_t dos64_keyboard_insert(const uint16_t *keys, size_t count)
+{ return dos64_syscall(DOS64_SYS_KEYBOARD_INSERT, (uint64_t)keys, count, 0, 0, 0, 0); }
+
+int64_t dos64_keyboard_key_shifts(void) { return dos64_syscall(DOS64_SYS_KEYBOARD_KEY_SHIFTS, 0, 0, 0, 0, 0, 0); }
+
+int64_t dos64_console_overlay(unsigned overlay, unsigned column, unsigned row, const uint16_t *cells, unsigned count,
+                              int cursor)
+{
+    return dos64_syscall(DOS64_SYS_CONSOLE_OVERLAY, overlay, column, row, (uint64_t)cells, count,
+                         (uint64_t)(int64_t)cursor);
+}
+
 int64_t dos64_access_set(const dos64_access_settings *settings)
 { return dos64_syscall(DOS64_SYS_ACCESS_SET, (uint64_t)settings, 0, 0, 0, 0, 0); }
 

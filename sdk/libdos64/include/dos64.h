@@ -161,6 +161,21 @@ extern "C"
      * no resident program's keyboard hooks, until it is turned off or the program ends. Returns the old setting.
      */
     int64_t        dos64_keyboard_secure(int on);
+    /**
+     * From a DOS64_HOOK_KEYBOARD hook, as an input method gives the characters it made of the keys it swallowed: puts
+     * @p count key words in the type-ahead buffer after the key the hooks decide about, before those they have not
+     * seen, without passing them to the hooks; returns how many it put, fewer when the buffer is full.
+     */
+    int64_t        dos64_keyboard_insert(const uint16_t *keys, size_t count);
+    /** The shift state (DOS64_KEY_*) of the key DOS64_HOOK_KEYBOARD hooks decide about; outside them, the current. */
+    int64_t        dos64_keyboard_key_shifts(void);
+    /**
+     * Shows @p count cells (character | attribute << 8) of overlay @p overlay, 0 or 1, over the screen from @p column
+     * (or DOS64_OVERLAY_AT_CURSOR) and @p row, without changing what is under them, the cursor on cell @p cursor
+     * (@p count after the last, -1 where it is); 0 cells remove the overlay. As an input method's conversion line.
+     */
+    int64_t        dos64_console_overlay(unsigned overlay, unsigned column, unsigned row, const uint16_t *cells,
+                                         unsigned count, int cursor);
     /** Sets the keyboard's access aids, as the ACCESS program does. */
     int64_t        dos64_access_set(const dos64_access_settings *settings);
     /** A serial or parallel port's settings and status, by DOS64_PORT_* number. */

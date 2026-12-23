@@ -619,6 +619,113 @@ Systems::
 DOS64
 
 [.function]
+=== dos64_keyboard_insert, dos64_keyboard_key_shifts
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64.h>
+int64_t dos64_keyboard_insert(const uint16_t *keys, size_t count);
+int64_t dos64_keyboard_key_shifts(void);
+----
+
+Description::
++
+--
+These functions are for an input method, which a `DOS64_HOOK_KEYBOARD` hook makes of a resident program: the hook sees
+each key typed before programs do, and swallows the keys it composes into characters.
+
+The `dos64_keyboard_insert` function puts the `count` key words at `keys`, each its scan code in the high byte and its
+character in the low one, in the type-ahead buffer, as the characters the input method made of the keys it swallowed.
+They go after the key the hooks are deciding about, and before the keys the hooks have not seen yet, so that they come
+in the order the user typed; the hooks do not see them. The buffer holds 64 key words.
+
+The `dos64_keyboard_key_shifts` function gives the shift state with which the key the hooks are deciding about was
+typed, which tells Ctrl+Space from Space, as the keys typed after it may have changed the shift state since. Outside
+the hooks, it gives the current shift state. The key words `dos64_keyboard_insert` put have no shift key down.
+--
+
+Returns::
+`dos64_keyboard_insert`: the key words it put, fewer than `count` when the buffer is full. `dos64_keyboard_key_shifts`:
+`DOS64_KEY_RIGHT_SHIFT`, `_LEFT_SHIFT`, `_CTRL`, `_ALT`, the three locks and `_INSERT`, as `dos64_keyboard_state`
+gives them in its first byte.
+
+Errors::
+`dos64_keyboard_insert`: `DOS64_E_BAD_POINTER` when `keys` is not the program's to read, or `count` is over 65536.
+
+See Also::
+`dos64_hook`, `dos64_keyboard_stuff`, `dos64_console_overlay`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_console_overlay
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64.h>
+int64_t dos64_console_overlay(unsigned overlay, unsigned column,
+                              unsigned row, const uint16_t *cells,
+                              unsigned count, int cursor);
+----
+
+Description::
++
+--
+The `dos64_console_overlay` function shows the `count` cells at `cells`, each a character in its low byte and its
+attribute in the high one, over the text on the screen, without changing it: what programs write and read of the
+screen stays as it was under them. An input method shows its conversion line and its candidates so.
+
+There are two overlays, `overlay` 0 and 1, the second shown over the first. The cells start at `column` and `row`, from
+0, and go on at the start of the next row, as far as the last row; a character of two bytes keeps to one row. A
+`column` of `DOS64_OVERLAY_AT_CURSOR` puts them where the cursor is, `row` then not counting. The cursor goes on cell
+`cursor` of the overlay, `count` putting it after the last, or stays where it is with -1. A `count` of 0 removes the
+overlay, and a change of video mode removes both.
+--
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_PARAMETER` for an `overlay` other than 0 or 1, more than 320 cells, a `column` or `row` off the
+screen, or a `cursor` past `count`; `DOS64_E_BAD_POINTER` when `cells` is not the program's to read.
+
+See Also::
+`dos64_keyboard_insert`, `dos64_video_write_cells`
+
+Example::
++
+[source,c]
+----
+#include <dos64.h>
+
+int main(void)
+{
+    static const char text[] = "Over the screen";
+    const unsigned    count  = sizeof(text) - 1;
+    uint16_t          cells[sizeof(text) - 1];
+
+    // White on blue, on the bottom row, until a key is pressed.
+    for(unsigned i = 0; i < count; i++)
+        cells[i] = (uint16_t)(text[i] | 0x1F << 8);
+
+    dos64_console_overlay(0, 0, 24, cells, count, -1);
+    dos64_console_read(0);
+    dos64_console_overlay(0, 0, 0, NULL, 0, -1);
+    return 0;
+}
+----
+
+Systems::
+DOS64
+
+[.function]
 === dos64_is_console
 
 [horizontal.entry,labelwidth=18]
