@@ -9793,11 +9793,6 @@ Tested on the host: every operation in hand-made expressions and CFA programs, e
 `.debug_frame`s, against llvm-dwarfdump's; a walk from a DLL into a program to the end of its stack; and the test
 program's own stack, unwound from its CFI through each way of finding an FDE and through its frame pointers alone.
 
-revision 3118h, BR/EDR and LE, 4 ACL buffers of 1021 bytes and 6 of LE's of 251; `BLUETOOTH SCAN 6` heard 13 LE devices
-around (212 advertising reports), OFF and ON worked. On the host, the TLVs, the files' names, both headers' fragments
-and the commands of the real `.sfi` byte for byte, its `.ddc`'s records, and Realtek's formats, project IDs and patches
-cut from the real `rtl_bt` files of both formats. No Realtek controller was at hand: BTRTL.SYS is untried on one.
-
 ### D382: After an access to planar or chain-4 video memory, the emulated CPU goes on with the client's code
 
 2026-12-23. Refines D101 and D375. In the VGA's planar modes and mode 13h's chain-4, each of a native client's accesses
