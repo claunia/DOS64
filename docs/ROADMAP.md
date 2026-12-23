@@ -2014,7 +2014,7 @@ a program through the kernel's debugging system calls (D054); this milestone add
       bit fields, and C++ classes with their bases, members and templates' names; unit tested
 - [x] Locations: DWARF expressions and location lists for arguments and locals, in registers, on the stack or in
       memory, and the frame base; unit tested
-- [ ] Unwinding: the call frame information in `.debug_frame` and `.eh_frame` (D029), to walk the stack from any
+- [x] Unwinding: the call frame information in `.debug_frame` and `.eh_frame` (D029), to walk the stack from any
       instruction of a function, through DLLs and into the C library; unit tested
 - [ ] CodeView and PDB: the MSF container, the DBI, TPI, IPI and module streams, their symbols, lines and types read
       into the same model as DWARF's; unit tested on PDB files lld-link writes

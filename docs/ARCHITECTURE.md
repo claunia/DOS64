@@ -9435,3 +9435,26 @@ they depend on no model of the program and DEBUG's (D379) fills them from its ow
   and a list with no range at the address makes the variable unavailable there.
 - **The frame base** is `DW_AT_frame_base` evaluated: a register location gives the register's content (clang's
   `DW_OP_reg6` is RBP's value), a memory location its address (`DW_OP_call_frame_cfa` is the CFA).
+- **Call frame information** is `.eh_frame` and `.debug_frame` (CIEs of versions 1, 3 and 4, DWARF 32 and 64; the
+  augmentations z, R, P, L, S and those skipped by z's length; every pointer encoding, indirect ones through a memory
+  callback), one table per section of a module, with its own bias. DOS64's images keep `.eh_frame`'s pointers
+  absolute (lld's COFF output), so the bias moves them as it moves `.debug_frame`'s; pc-relative ones are taken from
+  where the section is. An FDE is found through `.eh_frame_hdr`'s table where there is one (ELF), else through an index
+  sorted once, else by reading every entry; an entry DEBUG cannot read is passed over, not taken as the end. Every
+  `DW_CFA_*` but SPARC's and AArch64's is run; `DW_CFA_remember_state` keeps the CFA's rule with the registers', as
+  compilers expect after an epilogue in the middle of a function. Rules are kept for the general registers, the return
+  address and XMM0 to XMM15 (the Windows x64 convention DOS64 follows preserves XMM6 to XMM15); others are read and
+  dropped.
+- **Walking the stack** takes a frame's registers and gives its caller's: through the CFI of whichever module holds the
+  address, which a callback finds, so that the walk goes through DLLs and the C library linked into each; a return
+  address is looked up one byte before it, unless the frame below is a signal frame. A register with no rule is kept
+  when the convention preserves it (a mask: DOS64's, or System V's for the host's tests) and unknown otherwise. Where
+  no module has CFI for an address the walk goes on through RBP's chain, and the caller's frame says it was found so.
+  The stack ends at a return address the CFI makes undefined, a return address or a frame pointer of 0 (the slot the
+  kernel leaves above a program's entry is 0), or outside bounds the caller may give; a stack that would go down is an
+  error, so that no walk runs for ever.
+
+Tested on the host: every operation in hand-made expressions and CFA programs, every pointer encoding and augmentation,
+`.eh_frame_hdr`; every row of the `.eh_frame` of an SDK-built C program and of part of a C++ one's, and of two
+`.debug_frame`s, against llvm-dwarfdump's; a walk from a DLL into a program to the end of its stack; and the test
+program's own stack, unwound from its CFI through each way of finding an FDE and through its frame pointers alone.

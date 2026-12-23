@@ -17,9 +17,11 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 #
-# Unit tests for DEBUG's DWARF expressions and location lists (apps/debug), built for the host.
+# Unit tests for DEBUG's DWARF expressions, location lists and call frame information (apps/debug), built for the
+# host, with sections of images the SDK built in data/.
 
 set(debug "${PROJECT_SOURCE_DIR}/apps/debug")
 
-dos64_add_unit_test(dbgframes_tests SOURCES dwexpr_tests.cpp "${debug}/dwexpr.c")
+dos64_add_unit_test(dbgframes_tests SOURCES cfi_tests.cpp dwexpr_tests.cpp "${debug}/cfi.c" "${debug}/dwexpr.c")
 target_include_directories(dbgframes_tests PRIVATE "${debug}")
+target_compile_definitions(dbgframes_tests PRIVATE DBGFRAMES_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data")
