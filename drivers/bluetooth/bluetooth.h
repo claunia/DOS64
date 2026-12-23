@@ -168,6 +168,9 @@ int bt_l2cap_send(uint32_t link, uint16_t cid, const void *data, size_t length);
 /** Closes a channel; bt_channel_ops.closed tells when it is closed. */
 int bt_l2cap_close(uint32_t link, uint16_t cid);
 
+/** A channel's PSM, and the longest SDU the peer takes (at most L2CAP_MTU): false when there is no such channel. */
+bool bt_l2cap_channel_info(uint32_t link, uint16_t cid, uint16_t *psm, uint16_t *mtu);
+
 /** Registers the Bluetooth system calls. */
 void bluetooth_syscalls_init(void);
 

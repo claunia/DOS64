@@ -1289,3 +1289,15 @@ int bt_l2cap_close(uint32_t link_id, uint16_t cid)
     l2cap_disconnect(l->l2cap, channel);
     return 0;
 }
+
+bool bt_l2cap_channel_info(uint32_t link_id, uint16_t cid, uint16_t *psm, uint16_t *mtu)
+{
+    link          *l       = by_id(link_id);
+    l2cap_channel *channel = l && l->state == LINK_CONNECTED && l->l2cap ? l2cap_find(l->l2cap, cid) : NULL;
+
+    if(!channel) return false;
+
+    *psm = channel->psm;
+    *mtu = channel->remote_mtu < L2CAP_MTU ? channel->remote_mtu : L2CAP_MTU;
+    return true;
+}

@@ -1,0 +1,476 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The DDK's book: the reference's Bluetooth functions, as the kernel exports them to drivers.
+
+== Bluetooth Functions
+
+These functions are for a driver of a Bluetooth profile, such as the audio driver: the kernel drives the controllers,
+pairs the devices and keeps their keys, and gives the driver connections to the paired devices and L2CAP channels over
+them. The driver registers a client, whose callbacks tell it of connections and channels; it opens channels to a
+profile's PSM, or listens for those the devices open, and sends and receives the profile's messages on them.
+
+Addresses are written most significant byte first, as programs see them, in a `dos64_bluetooth_address` or a
+`dos64_bluetooth_device` of `<dos64/syscalls.h>`. A connection is known by a number that no other connection takes
+again, and a channel by its connection's number and its CID on DOS64's side.
+
+Every callback comes from deferred work, one at a time, and must not wait. The functions never wait either: what they
+send is queued. A driver calls them from its callbacks, from deferred work or a timer, or from `DriverEntry`, never from
+an interrupt handler.
+
+[.function]
+=== dos64k_bluetooth_register
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+int dos64k_bluetooth_register(dos64_bluetooth_client *client);
+----
+
+Description::
++
+--
+The `dos64k_bluetooth_register` function registers a client of the Bluetooth layer, which the other functions name. The
+kernel keeps the pointer `client` until `dos64k_bluetooth_unregister`. The `dos64_bluetooth_client` it points to has
+these fields:
+
+[cols="1,3"]
+|===
+|Field |Meaning
+
+|`size`
+|`sizeof(dos64_bluetooth_client)`, as the structure may grow.
+
+|`context`
+|The driver's, given back to each callback.
+
+|`connected`
+|`dos64k_bluetooth_connect`'s answer for the connection `link`: `status` 0 when it is made, else the controller's error
+code, or -1 when it gave none.
+
+|`link`
+|A connection was made, `up` true, whoever made it: a driver, a program, a pairing, or the device calling DOS64; or it
+went, `up` false, for `reason`, the controller's error code (13h when the device ended it, 16h when DOS64 did, 08h when
+it was lost). Told within a tenth of a second of the change. NULL to hear none.
+
+|`opened`
+|The channel `cid` of the connection `link` opened, to the PSM `psm`: one the driver opened, or one a device opened to a
+PSM the driver listens to. `mtu` is the longest SDU the device takes.
+
+|`closed`
+|The channel closed, or could not open: `reason` 0 when it closed, the device's refusal (an L2CAP connection result), or
+negative when a request had no answer, its connection went, or the device broke the protocol.
+
+|`received`
+|An SDU came on the channel, whole: `length` bytes at `data`, valid only during the call.
+
+|`sent`
+|A send refused as busy may be tried again. NULL for a driver that tries again at its own pace.
+|===
+--
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_PARAMETER` for a NULL `client` or a `size` too small; `DOS64_E_NO_MEMORY` when 4 clients are
+registered; `DOS64_E_NOT_READY` when the kernel's timer cannot be started.
+
+See Also::
+`dos64k_bluetooth_unregister`, `dos64k_bluetooth_paired`, `dos64k_bluetooth_connect`
+
+Example::
++
+[source,c]
+----
+#include <dos64/driver.h>
+#include <dos64/syscalls.h>
+
+#define PROFILE_PSM 0x0019
+
+static dos64_bluetooth_client client;
+static uint32_t               device_link;
+static uint16_t               device_cid;
+
+static void on_connected(void *context, uint32_t link, int status)
+{
+    if(status == 0)
+        dos64k_bluetooth_open(&client, link, PROFILE_PSM, &device_cid);
+}
+
+static void on_opened(void *context, uint32_t link, uint16_t cid,
+                      uint16_t psm, uint16_t mtu)
+{
+    static const uint8_t hello[2] = {0x00, 0x01};
+
+    dos64k_bluetooth_send(link, cid, hello, sizeof(hello));
+}
+
+static void on_received(void *context, uint32_t link, uint16_t cid,
+                        const uint8_t *data, size_t length)
+{
+    dos64k_log("example: %u bytes", (unsigned)length);
+}
+
+int DriverEntry(const dos64_driver_info *info)
+{
+    dos64_bluetooth_paired paired[8];
+
+    client = (dos64_bluetooth_client){.size      = sizeof(client),
+                                      .connected = on_connected,
+                                      .opened    = on_opened,
+                                      .received  = on_received};
+
+    int r = dos64k_bluetooth_register(&client);
+
+    if(r < 0) return r;
+
+    int count = dos64k_bluetooth_paired(paired, 8);
+
+    for(int i = 0; i < count && i < 8; i++)
+        if(paired[i].device.kind == DOS64_BLUETOOTH_KIND_SPEAKER)
+        {
+            dos64_bluetooth_address to = {.type = DOS64_BLUETOOTH_ADDRESS_BREDR};
+
+            for(int b = 0; b < 6; b++)
+                to.address[b] = paired[i].device.address[b];
+
+            dos64k_bluetooth_connect(&client, paired[i].controller, &to,
+                                     &device_link);
+            break;
+        }
+
+    return 0;
+}
+----
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_bluetooth_unregister
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+void dos64k_bluetooth_unregister(dos64_bluetooth_client *client);
+----
+
+Description::
+The `dos64k_bluetooth_unregister` function takes back a client: its channels are closed, the PSMs it listens to are
+listened to no more, and the connections it holds are let go, as `dos64k_bluetooth_release` does. Its callbacks are not
+called again. A driver whose `DriverEntry` fails calls it first.
+
+See Also::
+`dos64k_bluetooth_register`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_bluetooth_paired
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+int dos64k_bluetooth_paired(dos64_bluetooth_paired *out, int max);
+----
+
+Description::
++
+--
+The `dos64k_bluetooth_paired` function lists the devices paired with the controllers plugged in, every controller's in
+turn, as `BLUETOOTH PAIRED` shows them. It writes at most `max` of them to `out`, each a `dos64_bluetooth_paired`: its
+`controller`, numbered as `BLUETOOTH` numbers them, and its `device`, a `dos64_bluetooth_device` as
+`DOS64_SYS_BLUETOOTH_DEVICES` describes one: the device's address, its kind, its name, and flags that tell whether it
+was heard over BR/EDR or LE, is connected, and its connection encrypted. A device that changes its LE address is given
+by its identity address.
+
+The list is read from the kernel's tables: it does not read `\DOS64\BLUETOOTH.INI`, which the kernel has read as the
+first controller started. A driver looks at it again from a timer to see devices paired after it loaded, and those
+forgotten.
+--
+
+Returns::
+The number of devices paired, which may be more than `max`.
+
+Errors::
+`DOS64_E_NO_MEMORY` for want of memory.
+
+See Also::
+`dos64k_bluetooth_connect`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_bluetooth_connect
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+int dos64k_bluetooth_connect(dos64_bluetooth_client *client, int controller,
+                             const dos64_bluetooth_address *address,
+                             uint32_t *link);
+----
+
+Description::
++
+--
+The `dos64k_bluetooth_connect` function connects the device at `address` from the controller `controller`, over BR/EDR
+when its type is `DOS64_BLUETOOTH_ADDRESS_BREDR` or `DOS64_BLUETOOTH_ADDRESS_ANY`, else over LE. It returns at once
+with the connection's number in `link`; the client's `connected` tells how it went. A paired device's connection is
+authenticated and encrypted with its keys as it is made.
+
+Connections are shared. When the device is connected already, by a program, a pairing, another driver or the device
+itself, the client holds that connection, and its `connected` is called with 0 from deferred work. A connection that
+the function made ends when the last client holding it lets it go; one made by another stays.
+
+A controller makes one connection at a time: while another is being made, the function fails with
+`DOS64_E_WOULD_BLOCK`, to be tried again a little later.
+--
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_PARAMETER` for a client not registered; `DOS64_E_NO_MORE_FILES` for no such controller;
+`DOS64_E_NOT_READY` while the controller is off; `DOS64_E_WOULD_BLOCK` while another connection is being made;
+`DOS64_E_NO_MEMORY` when the kernel's table of connections is full.
+
+See Also::
+`dos64k_bluetooth_release`, `dos64k_bluetooth_link_info`, `dos64k_bluetooth_open`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_bluetooth_release
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+void dos64k_bluetooth_release(dos64_bluetooth_client *client, uint32_t link);
+----
+
+Description::
+The `dos64k_bluetooth_release` function lets the connection `link` go: the client's channels on it close, and the
+connection ends once no client holds it, if `dos64k_bluetooth_connect` made it. The client's `closed` tells of each
+channel as it closes.
+
+See Also::
+`dos64k_bluetooth_connect`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_bluetooth_link_info
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+bool dos64k_bluetooth_link_info(uint32_t link, dos64_bluetooth_link *info);
+----
+
+Description::
+The `dos64k_bluetooth_link_info` function describes the connection `link` in `info`: its `controller`, the device's
+`address` and its `type` (`DOS64_BLUETOOTH_ADDRESS_BREDR`, `_LE_PUBLIC` or `_LE_RANDOM`), and `incoming`, true when the
+device called DOS64. A driver told of a connection by its `link` callback finds out with it which device it is.
+
+Returns::
+True; false when no connection of that number is made.
+
+See Also::
+`dos64k_bluetooth_connect`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_bluetooth_listen
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+int dos64k_bluetooth_listen(dos64_bluetooth_client *client, uint16_t psm);
+----
+
+Description::
+The `dos64k_bluetooth_listen` function takes the channels that devices open to the PSM `psm` over BR/EDR: each is
+accepted and, once configured, told by the client's `opened`, on whatever connection it comes. A PSM has one listener.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_PARAMETER` for a client not registered or a PSM of 0; `DOS64_E_ALREADY_ASSIGNED` when another client
+listens to it; `DOS64_E_NO_MEMORY` when the kernel's table of listeners is full.
+
+See Also::
+`dos64k_bluetooth_open`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_bluetooth_open
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+int dos64k_bluetooth_open(dos64_bluetooth_client *client, uint32_t link,
+                          uint16_t psm, uint16_t *cid);
+----
+
+Description::
+The `dos64k_bluetooth_open` function opens a channel to the PSM `psm` over the connection `link`: a basic mode channel
+on BR/EDR, a credit-based one on LE. It returns at once with the channel's CID in `cid`; the client's `opened` tells
+when it is open and configured, its `closed` when it could not be.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_PARAMETER` for a client not registered; `DOS64_E_NOT_CONNECTED` when the connection is not made;
+`DOS64_E_WOULD_BLOCK` when the controller's queue is full; `DOS64_E_NO_MEMORY` when the connection has no room for
+another channel.
+
+See Also::
+`dos64k_bluetooth_close`, `dos64k_bluetooth_send`, `dos64k_bluetooth_listen`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_bluetooth_send
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+int dos64k_bluetooth_send(uint32_t link, uint16_t cid, const void *data,
+                          size_t length);
+----
+
+Description::
++
+--
+The `dos64k_bluetooth_send` function sends the `length` bytes at `data` as one SDU on the channel `cid` of the
+connection `link`, which the kernel cuts into the controller's packets as its buffers free. It copies them and returns.
+
+The controller's queue is shared by every connection: when it is full, the send is refused with `DOS64_E_WOULD_BLOCK`,
+and the client's `sent` tells when there is room. A driver that streams, such as an audio driver, rather looks at
+`dos64k_bluetooth_queued` before each packet, and drops what the radio cannot carry in time.
+--
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_NOT_CONNECTED` for no such channel; `DOS64_E_INVALID_DATA` for an SDU longer than the channel's MTU;
+`DOS64_E_WOULD_BLOCK` when the controller's queue is full, or an LE channel waits for the device's credits.
+
+See Also::
+`dos64k_bluetooth_queued`, `dos64k_bluetooth_open`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_bluetooth_queued
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+int dos64k_bluetooth_queued(uint32_t link);
+----
+
+Description::
+The `dos64k_bluetooth_queued` function tells how many SDUs of the connection `link` wait in the kernel's queue, not yet
+handed to the controller: they wait when the controller's buffers are full, as the radio goes slower than the driver
+sends. A stream keeps it small, dropping a packet rather than sending it late.
+
+Returns::
+The number of SDUs waiting, from 0.
+
+Errors::
+`DOS64_E_NOT_CONNECTED` when the connection is not made.
+
+See Also::
+`dos64k_bluetooth_send`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64k_bluetooth_close
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+int dos64k_bluetooth_close(uint32_t link, uint16_t cid);
+----
+
+Description::
+The `dos64k_bluetooth_close` function closes the channel `cid` of the connection `link`. The client's `closed` tells
+when it is closed.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_NOT_CONNECTED` for no such channel.
+
+See Also::
+`dos64k_bluetooth_open`
+
+Systems::
+DOS64

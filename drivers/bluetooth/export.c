@@ -1,0 +1,615 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file export.c
+ * @brief The Bluetooth layer for loadable drivers (D378): the paired devices, connections and L2CAP channels of
+ * bluetooth.h behind driver.h's dos64k_bluetooth_* functions.
+ *
+ * A thin layer: a driver registers a client, whose callbacks come from deferred work as bluetooth.h's do. Connections
+ * are shared: a driver connecting to a device already connected (by a program, a pairing, the device itself or
+ * another driver) holds that connection, and one this layer made is ended when its last holder lets it go. Every
+ * client hears of every connection made and gone, whoever made it, from a timer that compares the connections with
+ * those it saw last, and of the channels it opened or that devices opened to the PSMs it listens on. A send that
+ * finds the controller's queue full is refused as busy, and the client is told when there is room again. Addresses
+ * are written as programs see them, their most significant byte first.
+ */
+
+#include <base/string.h>
+#include <dos64/driver.h>
+#include <dos64/syscalls.h>
+
+#include "arch/cpu.h"
+#include "bluetooth.h"
+#include "controller.h"
+#include "core/log.h"
+#include "core/work.h"
+#include "mm/kheap.h"
+#include "security.h"
+
+#define CLIENTS  4
+#define KNOWN    16  ///< Connections followed, as connection.c has.
+#define CHANNELS 32
+#define TICK_MS  100
+#define LISTENS  8
+
+typedef struct
+{
+    uint32_t link;
+    bool     made;     ///< This layer made it, and ends it when nobody holds it.
+    bool     up;       ///< Connected, as the clients were told.
+    uint8_t  holders;  ///< A bit a client.
+    uint8_t  tell;     ///< Clients to tell it is connected (dos64k_bluetooth_connect() of a connection made).
+} known_link;
+
+typedef struct
+{
+    uint32_t link;
+    uint16_t cid;
+    int      client;
+    bool     busy;  ///< A send was refused for the queue: told when there is room.
+} channel;
+
+typedef struct
+{
+    uint16_t psm;
+    int      client;
+} listen_entry;
+
+static dos64_bluetooth_client *clients[CLIENTS];
+static known_link              known[KNOWN];
+static channel                 channels[CHANNELS];
+static listen_entry            listens[LISTENS];
+static int                     timer = -1;
+static bool                    flush_queued;
+
+static void tick(void *unused);
+
+static int client_index(const dos64_bluetooth_client *client)
+{
+    for(int i = 0; i < CLIENTS; i++)
+        if(client && clients[i] == client) return i;
+
+    return -1;
+}
+
+static known_link *known_of(uint32_t link)
+{
+    for(int i = 0; i < KNOWN; i++)
+        if(link && known[i].link == link) return &known[i];
+
+    return NULL;
+}
+
+static known_link *known_add(uint32_t link)
+{
+    known_link *k = known_of(link);
+
+    for(int i = 0; i < KNOWN && !k; i++)
+        if(!known[i].link)
+        {
+            k       = &known[i];
+            *k      = (known_link){0};
+            k->link = link;
+        }
+
+    return k;
+}
+
+static channel *channel_of(uint32_t link, uint16_t cid)
+{
+    for(int i = 0; i < CHANNELS; i++)
+        if(channels[i].link == link && channels[i].cid == cid && channels[i].client >= 0) return &channels[i];
+
+    return NULL;
+}
+
+static channel *channel_add(uint32_t link, uint16_t cid, int client)
+{
+    channel *ch = channel_of(link, cid);
+
+    for(int i = 0; i < CHANNELS && !ch; i++)
+        if(channels[i].client < 0 || !channels[i].link) ch = &channels[i];
+
+    if(ch) *ch = (channel){.link = link, .cid = cid, .client = client};
+
+    return ch;
+}
+
+/** HCI's order, least significant byte first, from a program's, and back. */
+static void reversed(uint8_t out[6], const uint8_t in[6])
+{
+    for(int i = 0; i < 6; i++) out[i] = in[5 - i];
+}
+
+// ----- The clients' callbacks
+
+static void tell_link(uint32_t link, bool up, uint8_t reason)
+{
+    for(int i = 0; i < CLIENTS; i++)
+        if(clients[i] && clients[i]->link) clients[i]->link(clients[i]->context, link, up, reason);
+}
+
+/** A connection went: its clients told, its channels forgotten. */
+static void link_gone(known_link *k, uint8_t reason)
+{
+    uint32_t link = k->link;
+    bool     told = k->up || k->holders;
+
+    *k = (known_link){0};
+
+    for(int i = 0; i < CHANNELS; i++)
+        if(channels[i].link == link) channels[i] = (channel){.client = -1};
+
+    if(told) tell_link(link, false, reason);
+}
+
+static void link_connected(void *context, uint32_t link, int status)
+{
+    known_link *k = known_of(link);
+
+    (void)context;
+
+    if(!k) return;
+
+    uint8_t holders = k->holders;
+
+    for(int i = 0; i < CLIENTS; i++)
+        if((holders & (1u << i)) && clients[i] && clients[i]->connected)
+            clients[i]->connected(clients[i]->context, link, status);
+
+    // Others hear of it from the timer, as of any connection.
+    if(status) *k = (known_link){0};
+}
+
+static void link_disconnected(void *context, uint32_t link, uint8_t reason)
+{
+    known_link *k = known_of(link);
+
+    (void)context;
+
+    if(k) link_gone(k, reason);
+}
+
+static const bt_link_ops link_ops = {.connected = link_connected, .disconnected = link_disconnected};
+
+static void channel_opened(void *context, uint32_t link, uint16_t cid)
+{
+    int      client = (int)(intptr_t)context;
+    uint16_t psm = 0, mtu = 0;
+
+    if(client < 0 || client >= CLIENTS || !clients[client] || !bt_l2cap_channel_info(link, cid, &psm, &mtu))
+    {
+        bt_l2cap_close(link, cid);
+        return;
+    }
+
+    if(!channel_add(link, cid, client))
+    {
+        klog("bluetooth", "link %u: channel %04x closed: no room for it", link, cid);
+        bt_l2cap_close(link, cid);
+        return;
+    }
+
+    if(clients[client]->opened) clients[client]->opened(clients[client]->context, link, cid, psm, mtu);
+}
+
+static void channel_closed(void *context, uint32_t link, uint16_t cid, int reason)
+{
+    int      client = (int)(intptr_t)context;
+    channel *ch     = channel_of(link, cid);
+
+    if(ch) *ch = (channel){.client = -1};
+
+    if(client >= 0 && client < CLIENTS && clients[client] && clients[client]->closed)
+        clients[client]->closed(clients[client]->context, link, cid, reason);
+}
+
+static void channel_received(void *context, uint32_t link, uint16_t cid, const uint8_t *data, size_t length)
+{
+    int client = (int)(intptr_t)context;
+
+    if(client >= 0 && client < CLIENTS && clients[client] && clients[client]->received)
+        clients[client]->received(clients[client]->context, link, cid, data, length);
+}
+
+static void channel_sent(void *context, uint32_t link, uint16_t cid)
+{
+    int      client = (int)(intptr_t)context;
+    channel *ch     = channel_of(link, cid);
+
+    if(ch) ch->busy = false;
+
+    if(client >= 0 && client < CLIENTS && clients[client] && clients[client]->sent)
+        clients[client]->sent(clients[client]->context, link, cid);
+}
+
+static const bt_channel_ops channel_ops = {
+    .opened = channel_opened, .closed = channel_closed, .received = channel_received, .sent = channel_sent};
+
+// ----- The timer: connections made and gone, room to send
+
+/** Tells the holders of connections already made that asked for them, from deferred work. */
+static void flush(void *unused)
+{
+    (void)unused;
+    flush_queued = false;
+
+    for(int k = 0; k < KNOWN; k++)
+    {
+        uint8_t tell = known[k].tell;
+
+        known[k].tell = 0;
+
+        for(int i = 0; i < CLIENTS && known[k].link; i++)
+            if((tell & (1u << i)) && clients[i] && clients[i]->connected)
+                clients[i]->connected(clients[i]->context, known[k].link, 0);
+    }
+}
+
+static void tick(void *unused)
+{
+    uint32_t ids[KNOWN];
+    bool     seen[KNOWN] = {false};
+
+    (void)unused;
+
+    for(int index = 0; bt_controller_at((uint64_t)index); index++)
+    {
+        int n = bt_links(index, ids, KNOWN);
+
+        for(int i = 0; i < n; i++)
+        {
+            known_link *k = known_add(ids[i]);
+
+            if(!k) continue;
+
+            seen[k - known] = true;
+
+            if(!k->up)
+            {
+                k->up = true;
+                tell_link(k->link, true, 0);
+            }
+        }
+    }
+
+    // Gone without this layer hearing it: the connections other owners made.
+    for(int i = 0; i < KNOWN; i++)
+        if(known[i].link && known[i].up && !seen[i] && !bt_link_info_get(known[i].link, &(bt_link_info){0}))
+            link_gone(&known[i], HCI_ERROR_CONNECTION_TIMEOUT);
+
+    // Room again in a controller's queue: the channels refused told.
+    for(int i = 0; i < CHANNELS; i++)
+    {
+        channel     *ch = &channels[i];
+        bt_link_info info;
+
+        if(ch->client < 0 || !ch->busy || !bt_link_info_get(ch->link, &info)) continue;
+
+        controller *c = bt_controller_at((uint64_t)info.controller);
+
+        if(!c || c->tx_tail - c->tx_head >= BT_TX_SLOTS) continue;
+
+        ch->busy = false;
+        channel_sent((void *)(intptr_t)ch->client, ch->link, ch->cid);
+    }
+}
+
+// ----- The functions
+
+DOS64_KERNEL_API int dos64k_bluetooth_register(dos64_bluetooth_client *client)
+{
+    if(!client || client->size < sizeof(dos64_bluetooth_client)) return -DOS64_E_INVALID_PARAMETER;
+
+    if(client_index(client) >= 0) return 0;
+
+    for(int i = 0; i < CLIENTS; i++)
+        if(!clients[i])
+        {
+            if(timer < 0)
+            {
+                for(int c = 0; c < CHANNELS; c++)
+                    if(!channels[c].link) channels[c].client = -1;
+
+                timer = dos64k_timer_add(TICK_MS, tick, NULL);
+
+                if(timer < 0) return timer;
+            }
+
+            clients[i] = client;
+            return 0;
+        }
+
+    return -DOS64_E_NO_MEMORY;
+}
+
+DOS64_KERNEL_API void dos64k_bluetooth_unregister(dos64_bluetooth_client *client)
+{
+    int i = client_index(client);
+
+    if(i < 0) return;
+
+    // Its channels closed, its listening ended, its connections let go.
+    for(int c = 0; c < CHANNELS; c++)
+        if(channels[c].client == i)
+        {
+            bt_l2cap_close(channels[c].link, channels[c].cid);
+            channels[c] = (channel){.client = -1};
+        }
+
+    for(int l = 0; l < LISTENS; l++)
+        if(listens[l].psm && listens[l].client == i)
+        {
+            bt_l2cap_listen(listens[l].psm, false, NULL, NULL);
+            listens[l] = (listen_entry){0};
+        }
+
+    for(int k = 0; k < KNOWN; k++)
+        if(known[k].link && (known[k].holders & (1u << i))) dos64k_bluetooth_release(client, known[k].link);
+
+    clients[i] = NULL;
+
+    bool any = false;
+
+    for(int c = 0; c < CLIENTS; c++) any |= clients[c] != NULL;
+
+    if(!any && timer >= 0)
+    {
+        dos64k_timer_remove(timer);
+        timer = -1;
+    }
+}
+
+DOS64_KERNEL_API int dos64k_bluetooth_paired(dos64_bluetooth_paired *out, int max)
+{
+    bt_table               *heard  = kmalloc(sizeof(*heard));
+    dos64_bluetooth_device *paired = kmalloc(sizeof(*paired) * DOS64_BLUETOOTH_PAIRED_MAX);
+    int                     n      = 0;
+
+    if(!heard || !paired)
+    {
+        kfree(heard);
+        kfree(paired);
+        return -DOS64_E_NO_MEMORY;
+    }
+
+    for(int index = 0; bt_controller_at((uint64_t)index); index++)
+    {
+        controller *c     = bt_controller_at((uint64_t)index);
+        uint64_t    flags = cpu_save_flags_and_disable();
+
+        base_memcpy(heard, &c->table, sizeof(*heard));
+        cpu_restore_flags(flags);
+
+        // Those heard, under their identity when they change their address; then those not heard.
+        for(int i = 0; i < heard->count; i++)
+        {
+            const bt_device *d     = &heard->devices[i];
+            uint16_t         extra = bt_security_flags(c, d);
+            uint8_t          identity[6];
+            bool             random;
+
+            if(!(extra & DOS64_BLUETOOTH_DEVICE_PAIRED)) continue;
+
+            if(n < max)
+            {
+                dos64_bluetooth_device *o = &out[n].device;
+
+                *o = (dos64_bluetooth_device){.kind         = d->kind,
+                                              .signal       = d->rssi,
+                                              .flags        = (uint16_t)(d->flags | extra),
+                                              .appearance   = d->appearance,
+                                              .device_class = d->device_class};
+
+                if(bt_security_identity(c, d, identity, &random))
+                {
+                    reversed(o->address, identity);
+                    o->flags = (uint16_t)((o->flags & ~DOS64_BLUETOOTH_DEVICE_RANDOM) |
+                                          (random ? DOS64_BLUETOOTH_DEVICE_RANDOM : 0));
+                }
+                else
+                    reversed(o->address, d->address);
+
+                base_strlcpy(o->name, d->name, sizeof(o->name));
+                out[n].controller = index;
+            }
+
+            n++;
+        }
+
+        int unheard = bt_security_unheard(c, heard, paired, DOS64_BLUETOOTH_PAIRED_MAX);
+
+        for(int i = 0; i < unheard; i++, n++)
+            if(n < max)
+            {
+                out[n].controller = index;
+                out[n].device     = paired[i];
+            }
+    }
+
+    kfree(heard);
+    kfree(paired);
+    return n;
+}
+
+DOS64_KERNEL_API int dos64k_bluetooth_connect(dos64_bluetooth_client *client, int controller_index,
+                                              const dos64_bluetooth_address *address, uint32_t *link)
+{
+    int i = client_index(client);
+
+    if(i < 0 || !address || !link) return -DOS64_E_INVALID_PARAMETER;
+
+    controller *c = controller_index >= 0 ? bt_controller_at((uint64_t)controller_index) : NULL;
+
+    if(!c) return -DOS64_E_NO_MORE_FILES;
+
+    uint8_t to[6], type;
+    bool le = address->type == DOS64_BLUETOOTH_ADDRESS_LE_PUBLIC || address->type == DOS64_BLUETOOTH_ADDRESS_LE_RANDOM;
+
+    reversed(to, address->address);
+    type = !le                                                  ? BT_ADDRESS_BREDR
+           : address->type == DOS64_BLUETOOTH_ADDRESS_LE_RANDOM ? BT_ADDRESS_LE_RANDOM
+                                                                : BT_ADDRESS_LE_PUBLIC;
+
+    // Connected already, by anyone: held, and its connected told from deferred work.
+    uint32_t existing = bt_link_by_address(c, to, le);
+
+    if(existing)
+    {
+        bt_link_info info;
+        known_link  *k = known_add(existing);
+
+        if(!k) return -DOS64_E_NO_MEMORY;
+
+        // Still being made by another: tried again later.
+        if(!bt_link_info_get(existing, &info) && !(k->holders && k->made)) return -DOS64_E_WOULD_BLOCK;
+
+        k->holders |= (uint8_t)(1u << i);
+
+        if(bt_link_info_get(existing, &info))
+        {
+            k->tell |= (uint8_t)(1u << i);
+
+            if(!flush_queued) flush_queued = work_defer(flush, NULL);
+        }
+
+        *link = existing;
+        return 0;
+    }
+
+    int status = bt_connect(controller_index, to, type, &link_ops, NULL, link);
+
+    if(status) return status;
+
+    known_link *k = known_add(*link);
+
+    if(!k)
+    {
+        bt_disconnect(*link, HCI_ERROR_REMOTE_USER);
+        return -DOS64_E_NO_MEMORY;
+    }
+
+    k->made    = true;
+    k->holders = (uint8_t)(1u << i);
+    return 0;
+}
+
+DOS64_KERNEL_API void dos64k_bluetooth_release(dos64_bluetooth_client *client, uint32_t link)
+{
+    int         i = client_index(client);
+    known_link *k = known_of(link);
+
+    if(i < 0 || !k) return;
+
+    k->holders &= (uint8_t)~(1u << i);
+    k->tell &= (uint8_t)~(1u << i);
+
+    // Its channels on the connection go with it.
+    for(int c = 0; c < CHANNELS; c++)
+        if(channels[c].client == i && channels[c].link == link)
+        {
+            bt_l2cap_close(link, channels[c].cid);
+            channels[c] = (channel){.client = -1};
+        }
+
+    if(!k->holders && k->made)
+    {
+        k->made = false;
+        bt_disconnect(link, HCI_ERROR_REMOTE_USER);
+    }
+}
+
+DOS64_KERNEL_API bool dos64k_bluetooth_link_info(uint32_t link, dos64_bluetooth_link *out)
+{
+    bt_link_info info;
+
+    if(!out || !bt_link_info_get(link, &info)) return false;
+
+    *out =
+        (dos64_bluetooth_link){.controller = info.controller,
+                               .type = !info.le                                    ? DOS64_BLUETOOTH_ADDRESS_BREDR
+                                       : info.address_type == BT_ADDRESS_LE_RANDOM ? DOS64_BLUETOOTH_ADDRESS_LE_RANDOM
+                                                                                   : DOS64_BLUETOOTH_ADDRESS_LE_PUBLIC,
+                               .incoming = info.incoming};
+    reversed(out->address, info.address);
+    return true;
+}
+
+DOS64_KERNEL_API int dos64k_bluetooth_listen(dos64_bluetooth_client *client, uint16_t psm)
+{
+    int i = client_index(client), free = -1;
+
+    if(i < 0 || !psm) return -DOS64_E_INVALID_PARAMETER;
+
+    for(int l = 0; l < LISTENS; l++)
+    {
+        if(listens[l].psm == psm) return listens[l].client == i ? 0 : -DOS64_E_ALREADY_ASSIGNED;
+
+        if(!listens[l].psm && free < 0) free = l;
+    }
+
+    if(free < 0) return -DOS64_E_NO_MEMORY;
+
+    int status = bt_l2cap_listen(psm, false, &channel_ops, (void *)(intptr_t)i);
+
+    if(status) return status;
+
+    listens[free] = (listen_entry){.psm = psm, .client = i};
+    return 0;
+}
+
+DOS64_KERNEL_API int dos64k_bluetooth_open(dos64_bluetooth_client *client, uint32_t link, uint16_t psm, uint16_t *cid)
+{
+    int i = client_index(client);
+
+    if(i < 0 || !cid) return -DOS64_E_INVALID_PARAMETER;
+
+    return bt_l2cap_open(link, psm, &channel_ops, (void *)(intptr_t)i, cid);
+}
+
+DOS64_KERNEL_API int dos64k_bluetooth_send(uint32_t link, uint16_t cid, const void *data, size_t length)
+{
+    int status = bt_l2cap_send(link, cid, data, length);
+
+    if(status == -DOS64_E_WOULD_BLOCK)
+    {
+        channel *ch = channel_of(link, cid);
+
+        if(ch) ch->busy = true;
+    }
+
+    return status;
+}
+
+DOS64_KERNEL_API int dos64k_bluetooth_queued(uint32_t link)
+{
+    bt_link_info info;
+
+    if(!bt_link_info_get(link, &info)) return -DOS64_E_NOT_CONNECTED;
+
+    controller *c = bt_controller_at((uint64_t)info.controller);
+    int         n = 0;
+
+    for(uint32_t i = c ? c->tx_head : 0; c && i != c->tx_tail; i++)
+        if(c->tx[i % BT_TX_SLOTS].link == link) n++;
+
+    return n;
+}
+
+DOS64_KERNEL_API int dos64k_bluetooth_close(uint32_t link, uint16_t cid) { return bt_l2cap_close(link, cid); }

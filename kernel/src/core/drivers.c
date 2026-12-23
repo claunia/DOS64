@@ -520,6 +520,15 @@ static int64_t count_network_printer_remove(int index)
     return result;
 }
 
+static int count_bluetooth_register(dos64_bluetooth_client *client)
+{ return counted(MINE, dos64k_bluetooth_register(client)); }
+
+static void count_bluetooth_unregister(dos64_bluetooth_client *client)
+{
+    taken(MINE);
+    dos64k_bluetooth_unregister(client);
+}
+
 static bool console_filtered;  ///< The driver being started installed a console filter.
 
 static void count_set_console_filter(dos64_console_filter filter)
@@ -544,15 +553,34 @@ typedef struct
 #define COUNTED(name) {(uint64_t)dos64k_##name, (uint64_t)count_##name}
 
 static const counted_export counted_exports[] = {
-    COUNTED(pci_interrupt),       COUNTED(pci_interrupt_free),     COUNTED(isa_interrupt),
-    COUNTED(isa_interrupt_free),  COUNTED(vector_interrupt),       COUNTED(vector_interrupt_free),
-    COUNTED(gsi_interrupt),       COUNTED(gsi_interrupt_free),     COUNTED(defer),
-    COUNTED(timer_add),           COUNTED(timer_remove),           COUNTED(net_register),
-    COUNTED(net_unregister),      COUNTED(usb_register),           COUNTED(usb_unregister),
-    COUNTED(usb_listen),          COUNTED(audio_register),         COUNTED(audio_unregister),
-    COUNTED(redirector_register), COUNTED(network_drive_add),      COUNTED(network_drive_remove),
-    COUNTED(network_printer_add), COUNTED(network_printer_remove), COUNTED(set_console_filter),
-    COUNTED(wifi_register),       COUNTED(wifi_unregister),
+    COUNTED(pci_interrupt),
+    COUNTED(pci_interrupt_free),
+    COUNTED(isa_interrupt),
+    COUNTED(isa_interrupt_free),
+    COUNTED(vector_interrupt),
+    COUNTED(vector_interrupt_free),
+    COUNTED(gsi_interrupt),
+    COUNTED(gsi_interrupt_free),
+    COUNTED(defer),
+    COUNTED(timer_add),
+    COUNTED(timer_remove),
+    COUNTED(net_register),
+    COUNTED(net_unregister),
+    COUNTED(usb_register),
+    COUNTED(usb_unregister),
+    COUNTED(usb_listen),
+    COUNTED(audio_register),
+    COUNTED(audio_unregister),
+    COUNTED(redirector_register),
+    COUNTED(network_drive_add),
+    COUNTED(network_drive_remove),
+    COUNTED(network_printer_add),
+    COUNTED(network_printer_remove),
+    COUNTED(set_console_filter),
+    COUNTED(wifi_register),
+    COUNTED(wifi_unregister),
+    COUNTED(bluetooth_register),
+    COUNTED(bluetooth_unregister),
 };
 
 /** What an import of the kernel's function at @p address is bound to: its counter, or the function itself. */

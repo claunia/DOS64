@@ -48,7 +48,8 @@ extern "C"
 /// 14: dos64k_vformat(), which formats from a va_list.
 /// 15: Wi-Fi devices, which the kernel's 802.11 layer drives (D289, D290, D291); grown, through its size, for 802.11n
 /// (D297).
-/// 16: USB isochronous streams, and a USB device's speed (D347).
+/// 16: USB isochronous streams, and a USB device's speed (D347), grown, with new functions only, by Bluetooth's
+/// clients (D378).
 #define DOS64_DRIVER_ABI 16
 
     /** What DriverEntry is told. */
@@ -1063,6 +1064,104 @@ extern "C"
      */
     DOS64_KERNEL_API int64_t dos64k_local_time(int64_t utc);
     DOS64_KERNEL_API int64_t dos64k_utc_time(int64_t local);
+
+    /// Bluetooth (D378): a loadable driver, such as BTAUDIO.SYS, reaches the devices paired with the kernel's
+    /// Bluetooth layer (D358, D370) through connections and L2CAP channels. Addresses are written most significant
+    /// byte first, as programs see them. Every callback comes from deferred work, one at a time, and must not wait; the
+    /// functions never wait, so callbacks may call them, as system calls and deferred work may, but not an interrupt.
+
+    /** What a driver that uses Bluetooth is told. The kernel keeps the pointer: it must stay valid. */
+    typedef struct
+    {
+        uint32_t size;     ///< sizeof(dos64_bluetooth_client), which may grow.
+        void    *context;  ///< Given back to each callback.
+
+        /** dos64k_bluetooth_connect()'s answer: @p status 0 when connected, an HCI error code, or -1. */
+        void (*connected)(void *context, uint32_t link, int status);
+
+        /**
+         * A connection was made (@p up), whoever made it: a driver, a program, a pairing, or the device calling; or it
+         * went, for @p reason, an HCI error code. Told within a tenth of a second. NULL to hear none.
+         */
+        void (*link)(void *context, uint32_t link, bool up, uint8_t reason);
+
+        /** A channel opened, by dos64k_bluetooth_open() or by the device to a PSM listened to; @p mtu is the longest
+         * SDU the device takes. */
+        void (*opened)(void *context, uint32_t link, uint16_t cid, uint16_t psm, uint16_t mtu);
+
+        /** A channel closed or could not open: @p reason 0, an L2CAP connection result, or negative when it timed
+         * out, its connection went or the device broke the protocol. */
+        void (*closed)(void *context, uint32_t link, uint16_t cid, int reason);
+
+        /** An SDU came, whole; @p data is valid only during the call. */
+        void (*received)(void *context, uint32_t link, uint16_t cid, const uint8_t *data, size_t length);
+
+        /** A send refused as busy may be tried again. NULL to try at the driver's own pace. */
+        void (*sent)(void *context, uint32_t link, uint16_t cid);
+    } dos64_bluetooth_client;
+
+    /** A device paired, as dos64k_bluetooth_paired() lists it. */
+    typedef struct
+    {
+        int32_t                controller;  ///< The controller it is paired with, as BLUETOOTH numbers them.
+        dos64_bluetooth_device device;      ///< As DOS64_SYS_BLUETOOTH_DEVICES describes it.
+    } dos64_bluetooth_paired;
+
+    /** A connection, as dos64k_bluetooth_link_info() describes it. */
+    typedef struct
+    {
+        int32_t controller;
+        uint8_t address[6];  ///< The device's, its most significant byte first.
+        uint8_t type;        ///< DOS64_BLUETOOTH_ADDRESS_BREDR, _LE_PUBLIC or _LE_RANDOM.
+        bool    incoming;    ///< The device called DOS64.
+    } dos64_bluetooth_link;
+
+    /** Registers a client: 0, or a negated DOS64_E_* code. */
+    DOS64_KERNEL_API int dos64k_bluetooth_register(dos64_bluetooth_client *client);
+
+    /** Takes a client back: its channels closed, its listening ended, its connections let go. */
+    DOS64_KERNEL_API void dos64k_bluetooth_unregister(dos64_bluetooth_client *client);
+
+    /**
+     * The devices paired with the controllers there are, every controller's, at most @p max of them into @p out: their
+     * count, or a negated DOS64_E_* code.
+     */
+    DOS64_KERNEL_API int dos64k_bluetooth_paired(dos64_bluetooth_paired *out, int max);
+
+    /**
+     * Connects a device, or holds its connection when it is connected already: 0 with the connection's number in
+     * @p link, then the client's connected tells how it went; or a negated DOS64_E_* code: DOS64_E_WOULD_BLOCK while
+     * another connection is being made, to try again later; DOS64_E_NOT_READY while the controller is off.
+     */
+    DOS64_KERNEL_API int dos64k_bluetooth_connect(dos64_bluetooth_client *client, int controller,
+                                                  const dos64_bluetooth_address *address, uint32_t *link);
+
+    /** Lets a connection go: the client's channels on it close, and it ends once nobody holds it, if it was a
+     * driver's. */
+    DOS64_KERNEL_API void dos64k_bluetooth_release(dos64_bluetooth_client *client, uint32_t link);
+
+    /** Describes a connection made: false when there is none of that number. */
+    DOS64_KERNEL_API bool dos64k_bluetooth_link_info(uint32_t link, dos64_bluetooth_link *info);
+
+    /** Takes the channels devices open to @p psm over BR/EDR: 0, or a negated DOS64_E_* code. */
+    DOS64_KERNEL_API int dos64k_bluetooth_listen(dos64_bluetooth_client *client, uint16_t psm);
+
+    /** Opens a channel to @p psm over a connection: 0 with its CID in @p cid, then the client's opened or closed. */
+    DOS64_KERNEL_API int dos64k_bluetooth_open(dos64_bluetooth_client *client, uint32_t link, uint16_t psm,
+                                               uint16_t *cid);
+
+    /**
+     * Sends an SDU on a channel open: 0, or a negated DOS64_E_* code: DOS64_E_WOULD_BLOCK when the controller's queue
+     * is full (the client's sent tells when to try again), DOS64_E_INVALID_DATA when it is longer than the channel's
+     * MTU, DOS64_E_NOT_CONNECTED when there is no such channel.
+     */
+    DOS64_KERNEL_API int dos64k_bluetooth_send(uint32_t link, uint16_t cid, const void *data, size_t length);
+
+    /** The SDUs of a connection still queued, not yet handed to the controller: its backlog, or a negated code. */
+    DOS64_KERNEL_API int dos64k_bluetooth_queued(uint32_t link);
+
+    /** Closes a channel: the client's closed tells when it is. */
+    DOS64_KERNEL_API int dos64k_bluetooth_close(uint32_t link, uint16_t cid);
 
     /**
      * The driver's entry point: 0 to stay loaded, or a negated DOS64_E_* code to be unloaded, which the kernel logs

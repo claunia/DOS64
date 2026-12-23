@@ -23,8 +23,8 @@
 == Kernel Functions
 
 The chapters that follow describe each function of `<dos64/driver.h>`, in an entry of its own: memory, PCI and ACPI,
-interrupts and timers, the kernel's services, devices and the console, the network, audio and USB. An entry gives, as
-each applies:
+interrupts and timers, the kernel's services, devices and the console, the network, audio, USB and Bluetooth. An entry
+gives, as each applies:
 
 Synopsis:: The header to include and the function's prototype.
 
