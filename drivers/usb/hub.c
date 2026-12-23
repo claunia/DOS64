@@ -45,6 +45,7 @@
 #define STATUS_ENABLE     0x0002
 #define STATUS_LOW_SPEED  0x0200
 #define STATUS_HIGH_SPEED 0x0400
+#define CHANGE_CONNECTION 0x0001
 #define CHANGE_RESET      0x0010
 #define CHANGE_BH_RESET   0x0020  ///< SuperSpeed hubs: warm reset done.
 
@@ -160,7 +161,9 @@ static void port_changed(hub *h, uint8_t port)
 
     clear_changes(h, port, change);
 
-    if(!(status & STATUS_CONNECTION))
+    // Gone, or gone and back between two looks, as a device that resets itself leaves the bus and comes back: the one
+    // that was there is gone either way.
+    if(!(status & STATUS_CONNECTION) || (change & CHANGE_CONNECTION))
     {
         if(d->children[port])
         {
@@ -169,7 +172,7 @@ static void port_changed(hub *h, uint8_t port)
             d->children[port] = NULL;
         }
 
-        return;
+        if(!(status & STATUS_CONNECTION)) return;
     }
 
     // A device that does not work is tried only now and then (usb_port_retry).

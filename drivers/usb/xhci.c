@@ -88,6 +88,7 @@
 // Ports.
 #define PORT_CCS     (1U << 0)
 #define PORT_PED     (1U << 1)
+#define PORT_CSC     (1U << 17)  ///< Connect status change.
 #define PORT_PR      (1U << 4)
 #define PORT_PP      (1U << 9)
 #define PORT_WPR     (1U << 31)
@@ -1560,7 +1561,9 @@ static void root_port_changed(xhci_controller *hc, uint32_t port)
         port_write(hc, port, 0, status & PORT_CHANGES);
     }
 
-    if(!(status & PORT_CCS))
+    // Gone, or gone and back between two looks, as a device that resets itself leaves the bus and comes back: the one
+    // that was there is gone either way.
+    if(!(status & PORT_CCS) || (status & PORT_CSC))
     {
         if(hc->roots[port])
         {
@@ -1569,7 +1572,7 @@ static void root_port_changed(xhci_controller *hc, uint32_t port)
             hc->roots[port] = NULL;
         }
 
-        return;
+        if(!(status & PORT_CCS)) return;
     }
 
     // A device that does not work is tried only now and then (usb_port_retry).
