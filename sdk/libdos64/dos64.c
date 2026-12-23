@@ -713,6 +713,8 @@ int64_t dos64_get_dbcs_table(unsigned country, unsigned codepage, uint8_t *table
 
 int64_t dos64_mouse_reset(void) { return dos64_syscall(DOS64_SYS_MOUSE_RESET, 0, 0, 0, 0, 0, 0); }
 
+int64_t dos64_mouse_soft_reset(void) { return dos64_syscall(DOS64_SYS_MOUSE_SOFT_RESET, 0, 0, 0, 0, 0, 0); }
+
 int64_t dos64_mouse_show(void) { return dos64_syscall(DOS64_SYS_MOUSE_SHOW, 0, 0, 0, 0, 0, 0); }
 
 int64_t dos64_mouse_hide(void) { return dos64_syscall(DOS64_SYS_MOUSE_HIDE, 0, 0, 0, 0, 0, 0); }

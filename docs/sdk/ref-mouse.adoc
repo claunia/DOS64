@@ -25,7 +25,7 @@ of group 0Ch, from 00h to 3Fh, each with its INT 33h function as its low byte. E
 programs; the virtual screen's coordinates are pixels, and a text mode's cells are 8 of them each way.
 
 [.function]
-=== dos64_mouse_reset
+=== dos64_mouse_reset, dos64_mouse_soft_reset
 
 [horizontal.entry,labelwidth=18]
 Synopsis::
@@ -34,13 +34,21 @@ Synopsis::
 ----
 #include <dos64.h>
 int64_t dos64_mouse_reset(void);
+int64_t dos64_mouse_soft_reset(void);
 ----
 
 Description::
++
+--
 The `dos64_mouse_reset` function resets the mouse driver, as INT 33h AX=0000h did: the pointer in the middle of the
 screen, the cursor hidden and of its default shapes, the whole screen as its range, the default mickey ratio and double
 speed threshold, no counts, and no handlers. The sensitivity and the acceleration profiles stay, as `MOUSE=` set them.
 Every mouse, PS/2 and USB, is one mouse to programs.
+
+The `dos64_mouse_soft_reset` function does the same, as INT 33h AX=0021h did, which reset the driver without resetting
+the mouse itself. DOS64 never resets the mice when a program resets the driver, so the two are one; a program written
+for INT 33h's software reset calls this one.
+--
 
 Returns::
 The number of buttons, at least 2, or 0 when there is no mouse.

@@ -519,6 +519,8 @@ extern "C"
 
     /** Resets the mouse (INT 33h AX=0000h): its buttons, or 0 when there is no mouse. */
     int64_t dos64_mouse_reset(void);
+    /** Resets the mouse driver's state as dos64_mouse_reset() does, without the hardware (INT 33h AX=0021h). */
+    int64_t dos64_mouse_soft_reset(void);
     /** Shows the mouse cursor, once as many times as it was hidden. */
     int64_t dos64_mouse_show(void);
     /** Hides the mouse cursor. */
