@@ -25,7 +25,10 @@
  * log. On BR/EDR: the L2CAP information requests, an echo, a channel to SDP (PSM 1), a ServiceSearchAttributeRequest
  * for every record of the public browse group, and its answer; then the channel is closed and the connection ended. On
  * LE: the connection's parameters, ATT's Exchange MTU on its fixed channel and its answer, then, five seconds later,
- * the connection ended. Kernel-internal only: no program reaches it.
+ * the connection ended. "SCO" names no device: it tries the controller's synchronous side alone (D383), its voice
+ * setting written and read back, then the USB transport's isochronous interface for one CVSD link for three seconds
+ * and for a transparent one for one, which logs the packets each stream moved. Kernel-internal only: no program
+ * reaches it.
  */
 
 #include <base/string.h>
@@ -46,11 +49,15 @@ typedef enum
     ACTION_CONNECT,
     ACTION_DISCONNECT,
     ACTION_DONE,
+    ACTION_SCO_CVSD,
+    ACTION_SCO_TRANSPARENT,
+    ACTION_SCO_OFF,
 } action;
 
 static struct
 {
     bool     started;
+    bool     sco;  ///< "SCO": the controller's synchronous side, no device.
     uint8_t  type;
     uint8_t  address[6];
     uint32_t link;
@@ -76,6 +83,12 @@ static int hex(char c)
 
 static bool parse(const char *text)
 {
+    if(!base_strcmp(text, "SCO"))
+    {
+        test.sco = true;
+        return true;
+    }
+
     if(!base_strncmp(text, "BR:", 3))
     {
         test.type = BT_ADDRESS_BREDR;
@@ -253,6 +266,40 @@ static void disconnected(void *context, uint32_t link, uint8_t reason)
 
 static const bt_link_ops link_ops = {.connected = connected, .disconnected = disconnected, .echo = echo};
 
+/** The first controller's voice setting written and read back, and its isochronous interface in a setting or off. */
+static void sco_step(action what)
+{
+    controller *c = bt_controller_at(0);
+
+    if(!c || !c->transport.sco)
+    {
+        klog("bluetooth", "self test: no controller with synchronous data");
+        return;
+    }
+
+    if(what == ACTION_SCO_CVSD && !c->busy)
+    {
+        const uint8_t setting[2] = {(uint8_t)HCI_VOICE_CVSD, (uint8_t)(HCI_VOICE_CVSD >> 8)};
+        uint8_t       read[2]    = {0};
+
+        c->busy       = true;
+        int written   = bt_command(c, HCI_WRITE_VOICE_SETTING, setting, 2, NULL, 0, 2000);
+        int read_back = bt_command(c, HCI_READ_VOICE_SETTING, NULL, 0, read, 2, 2000);
+
+        bt_release(c);
+        klog("bluetooth", "self test: Write Voice Setting %04x: %d; Read Voice Setting: %d, %04x; SCO buffers %u of %u",
+             HCI_VOICE_CVSD, written, read_back, read[0] | read[1] << 8, c->sco_packets, c->sco_mtu);
+    }
+
+    int size = c->transport.sco(c->transport.context, what == ACTION_SCO_OFF ? 0 : 1, what == ACTION_SCO_TRANSPARENT);
+
+    klog("bluetooth", "self test: isochronous interface for %s: %d",
+         what == ACTION_SCO_OFF    ? "no link"
+         : what == ACTION_SCO_CVSD ? "a CVSD link"
+                                   : "a transparent link",
+         size);
+}
+
 static void tick(void *context)
 {
     (void)context;
@@ -278,6 +325,18 @@ static void tick(void *context)
         case ACTION_DISCONNECT:
             klog("bluetooth", "self test: disconnecting: %d", bt_disconnect(test.link, HCI_ERROR_REMOTE_USER));
             break;
+        case ACTION_SCO_CVSD:
+            sco_step(what);
+            later(ACTION_SCO_TRANSPARENT, 3);
+            break;
+        case ACTION_SCO_TRANSPARENT:
+            sco_step(what);
+            later(ACTION_SCO_OFF, 1);
+            break;
+        case ACTION_SCO_OFF:
+            sco_step(what);
+            later(ACTION_DONE, 1);
+            break;
         case ACTION_DONE:
             klog("bluetooth", "self test: done");
             dos64k_timer_remove(test.timer);
@@ -300,7 +359,7 @@ void bt_selftest_start(void)
         return;
     }
 
-    if(test.type != BT_ADDRESS_BREDR) bt_l2cap_fixed(L2CAP_CID_ATT, &att_ops, NULL);
+    if(!test.sco && test.type != BT_ADDRESS_BREDR) bt_l2cap_fixed(L2CAP_CID_ATT, &att_ops, NULL);
 
     test.timer = dos64k_timer_add(1000, tick, NULL);
 
@@ -310,6 +369,7 @@ void bt_selftest_start(void)
         return;
     }
 
-    klog("bluetooth", "self test: connecting to %s in 3 s", DOS64_BLUETOOTH_SELFTEST);
-    later(ACTION_CONNECT, 3);
+    klog("bluetooth", "self test: %s in 3 s",
+         test.sco ? "the controller's synchronous side" : DOS64_BLUETOOTH_SELFTEST);
+    later(test.sco ? ACTION_SCO_CVSD : ACTION_CONNECT, 3);
 }

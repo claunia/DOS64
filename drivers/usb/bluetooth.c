@@ -60,6 +60,7 @@ typedef struct
     uint8_t        iso_in, iso_out;
     uint16_t       iso_size;  ///< The bytes of each packet.
     hci_reassembly sco_stream;
+    uint32_t       iso_received, iso_sent, iso_lost;  ///< Packets of the streams since they started, for the log.
 } btusb;
 
 static void packet_in(void *context, uint8_t type, const uint8_t *data, size_t length)
@@ -119,9 +120,12 @@ static void iso_in(void *context, usb_iso_packet *packet)
     // A packet lost leaves the SCO packet it was part of short: what follows starts a new one.
     if(packet->status != USB_ISO_OK)
     {
+        b->iso_lost++;
         hci_reassembly_init(&b->sco_stream, HCI_SCO_PACKET);
         return;
     }
+
+    b->iso_received++;
 
     if(packet->length) hci_reassemble(&b->sco_stream, packet->data, packet->length, packet_in, b);
 }
@@ -130,6 +134,8 @@ static void iso_out(void *context, usb_iso_packet *packet)
 {
     btusb *b = context;
 
+    if(packet->status == USB_ISO_OK) b->iso_sent++;
+
     packet->length = b->gone || b->slot < 0 ? 0 : (uint32_t)bt_sco_transmit(b->slot, packet->data, b->iso_size);
 }
 
@@ -137,6 +143,10 @@ static void iso_stop(btusb *b)
 {
     if(b->iso_in) usb_iso_stop(b->device, b->iso_in);
     if(b->iso_out) usb_iso_stop(b->device, b->iso_out);
+
+    if(b->iso_in || b->iso_out)
+        klog("usb", "%s: Bluetooth SCO streams stopped: %u packets in, %u out, %u lost", b->device->name,
+             b->iso_received, b->iso_sent, b->iso_lost);
 
     b->iso_in = b->iso_out = 0;
     b->iso_size            = 0;
@@ -193,7 +203,8 @@ static int sco(void *context, int links, bool transparent)
     uint16_t size = in && out ? (in->max_packet < out->max_packet ? in->max_packet : out->max_packet) : 0;
 
     hci_reassembly_init(&b->sco_stream, HCI_SCO_PACKET);
-    b->iso_size = size;
+    b->iso_size     = size;
+    b->iso_received = b->iso_sent = b->iso_lost = 0;
 
     usb_iso_stream rx = {.endpoint    = in ? in->address : 0,
                          .packets     = ISO_PACKETS,
