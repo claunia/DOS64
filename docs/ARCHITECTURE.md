@@ -10239,3 +10239,35 @@ was NET.CFG's `Host_Name`, a setting of each Protocol TCPIP section: `dos64k_hos
   shows it, with or without a card; SERVER takes its first 15 characters as its NetBIOS name when SERVER.INI gives
   none (`server_config_parse()` is given the computer's name as the default).
 - The loader's settings mirror no CONFIG.SYS directive, so HOSTNAME has no LOADER.INI setting.
+
+- **Programs**: NET's computer name and SERVER's default name need the name without a card. The proposed reading is a
+  call of its own, `DOS64_SYS_HOST_NAME` (0x081A: a buffer and its size; the name's length), rather than a field at the
+  end of `dos64_config_info`: DOS64_SYS_CONFIG_INFO writes the whole structure whatever the caller's size, and COMMAND
+  passes it none, so growing it would write past the programs built before. It waits for the user's approval, as
+  changes to `<dos64/syscalls.h>` do. Until then NET shows the first card's name, which is HOSTNAME's unless its
+  section has a `Host_Name`, and SERVER's default name stays "DOS64".
+- The loader's settings mirror no CONFIG.SYS directive, so HOSTNAME has no LOADER.INI setting.
+
+### D391: Future Crew's Second Reality joins the demos, as released, freeware and public domain, at a 486's speed
+
+2026-12-23. `C:\DEMOS` (D094, D368) gains Future Crew's demo Second Reality (`2NDREAL`), the winner of Assembly '93,
+which the user chose. As D368's programs are, it is imported in `third_party/secondreality` from its original release
+of 1993-10-07, never a later collection, unmodified, with an `UPSTREAM.md` giving its origin (the Hornet Archive's
+`demos/1993/0-9/2ndreal.zip`, which holds what Future Crew's `2NDREAL1.ZIP` and `2NDREAL2.ZIP` unpack to and has no
+BBS comment), checksums, license and date; the five files keep the upper-case names `README.1ST` gives them. Future
+Crew's patch of 1994 (`2NDFIX.EXE`, for some motherboards' timers) is left out: the demo is shipped as released, and
+runs in the VDM without it. Why it may be shipped, free of charge: `README.1ST` says "This demo is freeware. It can be
+freely distributed without modifications. No money can be charged for it.", and `FCINFO10.TXT` says the same of all of
+Future Crew's demos; and in 2013 Future Crew's Mika Tuomi published its source code and data under the Unlicense,
+which releases them into the public domain and lets anyone distribute the software in source form or as a compiled
+binary, for any purpose. `FCINFO10.TXT` asks PD distributors to contact Future Crew first; the Unlicense, which came
+twenty years later from Future Crew, needs no such contact, and DOS64 charges nothing for it.
+
+- **Its speed**: Second Reality is a real-mode program made for a 486 at 33 MHz. At the VDM's own speed for 16-bit
+  programs (3000 cycles, a 386SX's) its 3D parts draw about 6 frames a second; with 12000 cycles, the User's Guide's
+  figure for a 486 at 33 MHz, about 20. DOS64's `SECOND.VDM` beside `SECOND.EXE`, the program's own settings (as a PIF
+  was), gives it those 12000 cycles; the VDM's default stays as it is for the older programs it suits.
+- **Its sound**: the setup screen offers the Gravis UltraSound, the Sound Blaster and the Sound Blaster Pro; README.TXT
+  and the User's Guide name the Sound Blaster Pro, which the VDM emulates (its Sound Blaster 16 answers as one) and
+  which plays the music in stereo on DOS64's sound card. The 1 MB of EMS it needs with a Sound Blaster is there by
+  default.

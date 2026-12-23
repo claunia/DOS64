@@ -479,6 +479,8 @@ fully usable.
 - [x] More demos in `C:\DEMOS`, from their original releases, unmodified and with their own terms (D368): the
       benchmarks SYSTEM SPEED TEST 4.78, Superscape 3D Benchmark VGA 1.0c and Landmark System Speed Test 6.00, and
       the shareware episodes of DOOM 1.9 and Quake 1.06
+- [x] Future Crew's demo Second Reality (1993) in `C:\DEMOS\2NDREAL`, from its original release, unmodified, with its
+      own settings for a 486's speed, playing its music on the Sound Blaster (D391)
 - [x] LEMU scenarios with games the tester supplies, never put in the repository or on DOS64's images (TESTING.md):
       The Secret of Monkey Island and Dune II, which misbehave unless the environment is much to their liking
 

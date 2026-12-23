@@ -212,8 +212,8 @@ skipped.
 
 The VDM's demos are not of this kind: Turbo C 2.01 and the Wolfenstein 3D shareware episode, which DOS64 distributes
 by their copyright holders' permission (D094), and SYSTEM SPEED TEST, 3D Bench, Landmark System Speed Test and the
-DOOM and Quake shareware episodes, which it distributes under their own terms (D368), are on the images in
-`C:\DEMOS`.
+DOOM and Quake shareware episodes, which it distributes under their own terms (D368), and Future Crew's demo Second
+Reality, freeware whose source and data are in the public domain (D391), are on the images in `C:\DEMOS`.
 
 ### DPMI test matrix
 

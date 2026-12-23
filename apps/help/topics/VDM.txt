@@ -118,11 +118,12 @@ VDM.INI, as a PIF file did, in the same format:
                                 overrides the one above.
 
 DOS64 comes with demos in C:\DEMOS: Turbo C 2.01 (TC); the shareware
-episodes of Wolfenstein 3D (WOLF3D), DOOM (DOOM) and Quake (QUAKE); and
-three benchmarks, which time the VDM: SYSTEM SPEED TEST (SPEEDSYS),
-Superscape 3D Benchmark (3DBENCH) and Landmark System Speed Test
-(LANDMARK). C:\DEMOS\README.TXT tells how to start each. <DEBUG> runs
-16-bit programs in the VDM too.
+episodes of Wolfenstein 3D (WOLF3D), DOOM (DOOM) and Quake (QUAKE);
+Future Crew's demo Second Reality (2NDREAL), whose SECOND.VDM gives it
+the speed of a 486; and three benchmarks, which time the VDM: SYSTEM
+SPEED TEST (SPEEDSYS), Superscape 3D Benchmark (3DBENCH) and Landmark
+System Speed Test (LANDMARK). C:\DEMOS\README.TXT tells how to start
+each. <DEBUG> runs 16-bit programs in the VDM too.
 
 Related: <SHARING>, <HIMEM>, <EMM386>, <DPMS>, <MEM>, <MIXER>, <DEBUG>,
 <HDA.SYS>, <CONFIGURE>

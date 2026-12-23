@@ -34,6 +34,15 @@ QUAKE     Quake, the shareware episode, id Software's game of 1996, version
           CWSDPMI.EXE, the DPMI host Quake brings, is Charles W. Sandmann's;
           its source is available at http://sandmann.dotster.com/cwsdpmi/.
 
+2NDREAL   Second Reality, Future Crew's demo, the winner of Assembly '93,
+          released in October 1993. SECOND shows its setup screen first:
+          choose the Sound Blaster Pro or the Sound Blaster with the arrow
+          keys, then Enter starts the demo, which plays for about ten
+          minutes with its music; Esc leaves it. SECOND 2 to SECOND 5 start
+          it from a later part. SECOND.VDM, DOS64's, runs it at the speed of
+          the 33 MHz 486 it was made for. README.1ST is Future Crew's notes
+          and its license, FCINFO10.TXT tells about Future Crew.
+
 The benchmarks time the computer they run on, here DOS64's VDM:
 
 SPEEDSYS  SYSTEM SPEED TEST 4.78, Vladimir Afanasiev's system information
