@@ -166,8 +166,9 @@ static void configure(a2dp_stream *s, const avdtp_capabilities *caps, uint64_t n
                                caps->sbc[3]};
     uint8_t packet[24];
 
-    if(!caps->media_transport || !caps->has_sbc || caps->content_protection ||
-       !avdtp_sbc_choose(capabilities, s->element, &s->config))
+    // Content protection a sink offers (SCMS-T, as most do) is the source's to ask for: DOS64 does not, and the sink
+    // plays without it.
+    if(!caps->media_transport || !caps->has_sbc || !avdtp_sbc_choose(capabilities, s->element, &s->config))
     {
         s->sep_next++;
         next_capabilities(s, now);

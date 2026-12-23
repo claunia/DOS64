@@ -239,6 +239,29 @@ TEST(A2dp, SinksWithout48kHzOrSbcFail)
     EXPECT_EQ(f.last()[1], AVDTP_DISCOVER);
 }
 
+TEST(A2dp, ContentProtectionOfferedIsNotAskedFor)
+{
+    Fixture f;
+
+    a2dp_want_open(&f.s, true, f.now);
+    a2dp_opened(&f.s, 672, f.now);
+
+    // A Razer Kraken Kitty V2 BT's SBC end point: SCMS-T offered, and delay reporting.
+    f.answer(f.last(), AVDTP_ACCEPT, {1 << 2, 0x08});
+    f.answer(f.last(), AVDTP_ACCEPT,
+             {0x01, 0x00, 0x07, 0x06, 0x00, 0x00, 0xFF, 0xFF, 0x02, 0x35, 0x04, 0x02, 0x02, 0x00, 0x08, 0x00});
+
+    bytes set = f.last();
+
+    ASSERT_EQ(set[1], AVDTP_SET_CONFIGURATION);
+    EXPECT_EQ(set[2], 1 << 2);
+
+    // Its service capabilities: media transport, SBC and delay reporting, no content protection.
+    for(size_t i = 4; i + 1 < set.size(); i += 2u + set[i + 1]) EXPECT_NE(set[i], AVDTP_CONTENT_PROTECTION);
+
+    EXPECT_EQ(f.s.state, A2DP_CONFIGURING);
+}
+
 TEST(A2dp, RefusedConfigurationTriesTheNextSink)
 {
     Fixture f;

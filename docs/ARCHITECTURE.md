@@ -9437,16 +9437,16 @@ it L2CAP's channels. Written from AVDTP 1.3, A2DP 1.3.2 and AVRCP 1.6, as D372 w
 - **48 kHz**: the mixer's device has one rate (D163), fixed as it registers, before the sink's capabilities are known;
   A2DP makes every sink take 44.1 and 48 kHz (4.3.2.1), so the device plays at 48 kHz and a sink without it is refused.
 - **The stream** (`a2dp.c`, pure, tested on the host against a sink played from AVDTP's procedures): as initiator,
-  Discover, Get All Capabilities (Get Capabilities for an AVDTP 1.2 sink, or one that rejects it), Set Configuration
-  of the first free audio sink end point taking SBC at 48 kHz without content protection (avdtp.c's choice, delay
-  reporting when offered), Open, then Start and Suspend as the mixer plays and stops, Close when it is let go; one
-  command at a time, aborted after 4 s without an answer. As acceptor, DOS64's one end point (SEID 1, an SBC source
-  at 48 kHz, every mode, bitpools 2 to 53) answers Discover, the capabilities, Get Configuration, a sink's own Set
-  Configuration, Open, Start (suspended again at once when nothing plays), Suspend (not started again until the mixer
-  stops and plays), Close, Abort and Delay Report; Reconfigure and Security Control are rejected and unknown signals
-  generally rejected. A device that calls DOS64 is given 1.5 s to open AVDTP's signalling itself before DOS64 does;
-  the first channel to AVDTP's PSM is the signalling channel, the second the media channel, whoever opens them. The
-  media channel lost with the stream configured aborts it.
+  Discover, Get All Capabilities (Get Capabilities for an AVDTP 1.2 sink, or one that rejects it), Set Configuration of
+  the first free audio sink end point taking SBC at 48 kHz, with no content protection asked for, though the sink offers
+  it, as most offer SCMS-T (avdtp.c's choice, delay reporting when offered), Open, then Start and Suspend as the mixer
+  plays and stops, Close when it is let go; one command at a time, aborted after 4 s without an answer. As acceptor,
+  DOS64's one end point (SEID 1, an SBC source at 48 kHz, every mode, bitpools 2 to 53) answers Discover, the
+  capabilities, Get Configuration, a sink's own Set Configuration, Open, Start (suspended again at once when nothing
+  plays), Suspend (not started again until the mixer stops and plays), Close, Abort and Delay Report; Reconfigure and
+  Security Control are rejected and unknown signals generally rejected. A device that calls DOS64 is given 1.5 s to open
+  AVDTP's signalling itself before DOS64 does; the first channel to AVDTP's PSM is the signalling channel, the second
+  the media channel, whoever opens them. The media channel lost with the stream configured aborts it.
 - **Connected ahead**: a sink is connected as it is registered and its stream set up and opened, so that the sound
   starts when the mixer plays with a Start alone; the mixer's start and stop, which come with interrupts off, only
   mark it and defer the work.
