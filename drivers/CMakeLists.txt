@@ -29,6 +29,8 @@ target_sources(kernel PRIVATE bluetooth/bluetooth.c bluetooth/connection.c bluet
     storage/ahci.c storage/ahci_port.c storage/fdc.c storage/nvme.c
     usb/bluetooth.c usb/ehci.c usb/gamepad.c usb/hid.c usb/hub.c usb/iso.c usb/loadable.c usb/ohci.c usb/quirks.c
     usb/storage.c usb/tablet.c usb/uas.c usb/uas_iu.c usb/uhci.c usb/usb.c usb/xboxpad.c usb/xhci.c)
+# DOS64 being found, and the pairings devices start (D387).
+target_sources(kernel PRIVATE bluetooth/visible.c bluetooth/discover.c bluetooth/leresp.c)
 # Bluetooth for loadable drivers (D378).
 target_sources(kernel PRIVATE bluetooth/export.c)
 target_link_libraries(kernel PRIVATE dos64_usb)

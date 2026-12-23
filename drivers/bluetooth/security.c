@@ -24,7 +24,9 @@
  *
  * BR/EDR's pairing is the controller's Link Manager's: the host asks for authentication and answers its events, the IO
  * capability, the user's answer to the number compared or the passkey, and keeps the link key it is given. LE's is the
- * host's: lepair.c's state machine on SMP's fixed channel, then LE Enable Encryption. One pairing goes on at a time.
+ * host's: lepair.c's state machine on SMP's fixed channel, then LE Enable Encryption. While DOS64 is visible (D387), a
+ * device may start the pairing: the controller's events answered as the responder's on BR/EDR, leresp.c's state
+ * machine as the peripheral on LE, with the controller's LTK requests answered. One pairing goes on at a time.
  * Everything here runs from deferred work and system calls; the key file is read and written at safe points, the start
  * of a system call, when no file system operation is half done.
  */
@@ -48,8 +50,10 @@
 #include "keys.h"
 #include "l2cap.h"
 #include "lepair.h"
+#include "leresp.h"
 #include "mm/kheap.h"
 #include "security.h"
+#include "visible.h"
 
 #define TICK_MS          250
 #define KEYS_FILE_MAX    65536  ///< BLUETOOTH.INI read at most: 64 devices take about 25 KiB.
@@ -74,6 +78,8 @@ typedef struct
     uint8_t  address[6];  ///< As HCI sends it.
     uint8_t  type;        ///< BT_ADDRESS_*.
     bool     le, interactive, cancelled;
+    bool     incoming;   ///< The device started it, DOS64 being visible (D387).
+    bool     responder;  ///< LE: DOS64 is SMP's responder, resp's session, not smp's.
     uint32_t link;
     bool     made;     ///< The connection was made to pair: let go after.
     uint8_t  peer_io;  ///< BR/EDR: the IO Capability Response's.
@@ -81,6 +87,7 @@ typedef struct
     char     name[BT_NAME_MAX + 1];
     uint8_t  kind;
     lepair   smp;
+    leresp   resp;
 } pairing_state;
 
 static pairing_state pairing;
@@ -433,7 +440,56 @@ static void smp_failed(uint32_t value)
     }
 }
 
-// ----- LE: SMP on the fixed channel
+// ----- LE: SMP on the fixed channel, as the central (lepair.c) or the peripheral (leresp.c)
+
+static bool le_active(void) { return pairing.responder ? leresp_active(&pairing.resp) : lepair_active(&pairing.smp); }
+
+/** The session's end, as the connection or the channel went: nothing more is sent. */
+static void le_stop(void)
+{
+    if(!le_active()) return;
+
+    if(pairing.responder)
+        pairing.resp.state = LERESP_FAILED;
+    else
+        pairing.smp.state = LEPAIR_FAILED;
+}
+
+static void le_confirm(uint64_t now, bool yes)
+{
+    if(pairing.responder)
+        leresp_confirm(&pairing.resp, now, yes);
+    else
+        lepair_confirm(&pairing.smp, now, yes);
+}
+
+static void le_passkey(uint64_t now, uint32_t passkey)
+{
+    if(pairing.responder)
+        leresp_passkey(&pairing.resp, now, passkey);
+    else
+        lepair_passkey(&pairing.smp, now, passkey);
+}
+
+static void le_cancel(uint8_t reason)
+{
+    if(pairing.responder)
+        leresp_cancel(&pairing.resp, reason);
+    else
+        lepair_cancel(&pairing.smp, reason);
+}
+
+static void le_encrypted(uint64_t now, uint8_t status, bool on)
+{
+    if(pairing.responder)
+        leresp_encrypted(&pairing.resp, now, status, on);
+    else
+        lepair_encrypted(&pairing.smp, now, status, on);
+}
+
+static const bt_bond *le_bond(void) { return pairing.responder ? &pairing.resp.bond : &pairing.smp.bond; }
+
+static bool le_bonding(void) { return pairing.responder ? pairing.resp.pairing.bonding : pairing.smp.pairing.bonding; }
 
 static void smp_send(void *context, const uint8_t *pdu, size_t length)
 {
@@ -476,7 +532,7 @@ static void le_keep(void)
 
     if(!c) return;
 
-    const bt_bond *keys = &pairing.smp.bond;
+    const bt_bond *keys = le_bond();
 
     // Known by its identity address, which a resolvable private address is not.
     bool           identity = (keys->keys & BT_BOND_IDENTITY) != 0;
@@ -527,7 +583,7 @@ static void smp_event(void *context, int what, uint32_t value)
             pairing.value = value;
             pairing.state = DOS64_BLUETOOTH_PAIRING_COMPARE;
 
-            if(!pairing.interactive) lepair_confirm(&pairing.smp, timer_ticks(), true);
+            if(!pairing.interactive) le_confirm(timer_ticks(), true);
 
             break;
         case LEPAIR_EVENT_DISPLAY:
@@ -538,7 +594,7 @@ static void smp_event(void *context, int what, uint32_t value)
         case LEPAIR_EVENT_ENTER:
             pairing.state = DOS64_BLUETOOTH_PAIRING_ENTER;
 
-            if(!pairing.interactive) lepair_cancel(&pairing.smp, SMP_ERR_PASSKEY_ENTRY_FAILED);
+            if(!pairing.interactive) le_cancel(SMP_ERR_PASSKEY_ENTRY_FAILED);
 
             break;
         case LEPAIR_EVENT_KEYPRESS:
@@ -551,11 +607,10 @@ static void smp_event(void *context, int what, uint32_t value)
 
             break;
         case LEPAIR_EVENT_DONE:
-            if(pairing.smp.pairing.bonding) le_keep();
+            if(le_bonding()) le_keep();
 
-            finish((uint8_t)((pairing.smp.bond.ltk_flags & BT_LTK_AUTHENTICATED ? DOS64_BLUETOOTH_PAIRED_AUTHENTICATED
-                                                                                : 0) |
-                             (pairing.smp.bond.ltk_flags & BT_LTK_SECURE ? DOS64_BLUETOOTH_PAIRED_SECURE : 0)));
+            finish((uint8_t)((le_bond()->ltk_flags & BT_LTK_AUTHENTICATED ? DOS64_BLUETOOTH_PAIRED_AUTHENTICATED : 0) |
+                             (le_bond()->ltk_flags & BT_LTK_SECURE ? DOS64_BLUETOOTH_PAIRED_SECURE : 0)));
             break;
         case LEPAIR_EVENT_FAILED:
             smp_failed(value);
@@ -638,6 +693,55 @@ static void le_requested(uint32_t link, const bt_link_info *info)
     le_start();
 }
 
+/** Starts LE's pairing a central asked for with its Pairing Request, DOS64 its responder (leresp.c). */
+static void le_responder(uint32_t link, const bt_link_info *info, const uint8_t *request, size_t length)
+{
+    controller *c = bt_controller_at((uint64_t)info->controller);
+    char        text[18];
+
+    if(!c) return;
+
+    pairing = (pairing_state){.state       = DOS64_BLUETOOTH_PAIRING_WORKING,
+                              .slot        = (int)(c - bt_controllers),
+                              .generation  = c->generation,
+                              .le          = true,
+                              .incoming    = true,
+                              .responder   = true,
+                              .interactive = true,
+                              .link        = link,
+                              .type        = info->address_type};
+    base_memcpy(pairing.address, info->address, 6);
+
+    int known = bt_table_find(&c->table, info->address, info->address_type == BT_ADDRESS_LE_RANDOM);
+
+    if(known >= 0)
+    {
+        base_strlcpy(pairing.name, c->table.devices[known].name, sizeof(pairing.name));
+        pairing.kind = c->table.devices[known].kind;
+    }
+
+    address_text(info->address, text);
+    klog("bluetooth", "%s: %s asks to pair (LE)", c->name, text);
+    pairing.deadline = timer_ticks() + PAIRING_PATIENCE;
+    start_timer();
+
+    // As the central: a keyboard and a display, MITM protection, Secure Connections; the central's identity is asked
+    // for, DOS64's LTK (legacy pairing) and identity given. Legacy pairing's LTK of the central is not asked for: one
+    // LTK is kept, DOS64's, which the central encrypts with when DOS64 is its peripheral.
+    smp_features own = {
+        .io        = SMP_IO_KEYBOARD_DISPLAY,
+        .oob       = 0,
+        .auth      = SMP_AUTH_BONDING | SMP_AUTH_SC | SMP_AUTH_CT2 | SMP_AUTH_MITM,
+        .key_size  = SMP_KEY_SIZE_MAX,
+        .init_dist = SMP_DIST_ID,
+        .resp_dist = SMP_DIST_ENC | SMP_DIST_ID,
+    };
+
+    leresp_init(&pairing.resp, &smp_ops, NULL, c->address, false, info->address,
+                info->address_type == BT_ADDRESS_LE_RANDOM);
+    leresp_start(&pairing.resp, timer_ticks(), &own, request, length);
+}
+
 static void smp_opened(void *context, uint32_t link, uint16_t cid)
 {
     (void)context;
@@ -653,8 +757,7 @@ static void smp_closed(void *context, uint32_t link, uint16_t cid, int reason)
 
     if(!pairing.le || pairing.link != link) return;
 
-    if(lepair_active(&pairing.smp)) pairing.smp.state = LEPAIR_FAILED;
-
+    le_stop();
     failed(DOS64_BLUETOOTH_FAILURE_CONNECTION, 0);
 }
 
@@ -677,9 +780,13 @@ static void smp_received(void *context, uint32_t link, uint16_t cid, const uint8
         klog("bluetooth", "link %u: SMP %s", link, text);
     }
 
-    if(pairing.le && pairing.link == link && lepair_active(&pairing.smp))
+    if(pairing.le && pairing.link == link && le_active())
     {
-        lepair_receive(&pairing.smp, timer_ticks(), data, length);
+        if(pairing.responder)
+            leresp_receive(&pairing.resp, timer_ticks(), data, length);
+        else
+            lepair_receive(&pairing.smp, timer_ticks(), data, length);
+
         return;
     }
 
@@ -696,7 +803,7 @@ static void smp_received(void *context, uint32_t link, uint16_t cid, const uint8
         // A paired device asks for encryption: its keys; another for pairing, which needs nobody to answer.
         int i = bond_of(c, info.address);
 
-        if(i >= 0 && (bonds[i].keys & BT_BOND_LTK))
+        if(i >= 0 && (bonds[i].keys & BT_BOND_LTK) && !(bonds[i].ltk_flags & BT_LTK_PERIPHERAL))
         {
             le_encrypt(link, bonds[i].ltk, bonds[i].ediv, bonds[i].rand);
             return;
@@ -709,7 +816,14 @@ static void smp_received(void *context, uint32_t link, uint16_t cid, const uint8
         }
     }
 
-    // DOS64 is never the responder: a Pairing Request is refused (3.5.5).
+    // A central that connected to DOS64's advertising pairs, while DOS64 is visible and a user answers (D387).
+    if(data[0] == SMP_PAIRING_REQUEST && !info.central && !pairing_active() && bt_visible_user(c))
+    {
+        le_responder(link, &info, data, length);
+        return;
+    }
+
+    // Otherwise, as DOS64 does not pair with a device nobody asked it to, a Pairing Request is refused (3.5.5).
     if(data[0] == SMP_PAIRING_REQUEST || data[0] == SMP_SECURITY_REQUEST)
     {
         const uint8_t refused[] = {SMP_PAIRING_FAILED, SMP_ERR_PAIRING_NOT_SUPPORTED};
@@ -788,6 +902,14 @@ static void link_key_notification(controller *c, const hci_pairing *e)
     }
 
     request_save();
+
+    // A device that started the pairing encrypts the link when it wishes: paired once the key is kept, and asked for
+    // its name when it has none.
+    if(ours && pairing.incoming)
+    {
+        finish(pairing.flags);
+        bt_listen_link_up(pairing.link);
+    }
 }
 
 static void encryption_changed(controller *c, const hci_pairing *e)
@@ -815,7 +937,7 @@ static void encryption_changed(controller *c, const hci_pairing *e)
 
     if(pairing.le)
     {
-        lepair_encrypted(&pairing.smp, timer_ticks(), e->status, on);
+        le_encrypted(timer_ticks(), e->status, on);
         return;
     }
 
@@ -825,6 +947,79 @@ static void encryption_changed(controller *c, const hci_pairing *e)
         failed(hci_failure(e->status), e->status);
 }
 
+/**
+ * A device that is not being paired starts Secure Simple Pairing with DOS64 (D387): taken as the pairing when DOS64 is
+ * visible, a user answers and no other pairing goes on, then answered as one DOS64 started.
+ */
+static bool bredr_incoming(controller *c, const hci_pairing *e)
+{
+    switch(e->code)
+    {
+        case HCI_EV_IO_CAPABILITY_RESPONSE:
+        case HCI_EV_IO_CAPABILITY_REQUEST:
+        case HCI_EV_USER_CONFIRMATION_REQUEST:
+        case HCI_EV_USER_PASSKEY_REQUEST:
+        case HCI_EV_USER_PASSKEY_NOTIFICATION:
+            break;
+        default:
+            return false;
+    }
+
+    uint32_t link = bt_link_by_address(c, e->address, false);
+
+    if(pairing_active() || !link || !bt_visible_user(c)) return false;
+
+    char text[18];
+
+    pairing = (pairing_state){.state       = DOS64_BLUETOOTH_PAIRING_WORKING,
+                              .slot        = (int)(c - bt_controllers),
+                              .generation  = c->generation,
+                              .type        = BT_ADDRESS_BREDR,
+                              .incoming    = true,
+                              .interactive = true,
+                              .link        = link,
+                              .deadline    = timer_ticks() + PAIRING_PATIENCE};
+    base_memcpy(pairing.address, e->address, 6);
+
+    uint64_t flags = cpu_save_flags_and_disable();
+    int      known = bt_table_find(&c->table, e->address, false);
+
+    if(known >= 0)
+    {
+        base_strlcpy(pairing.name, c->table.devices[known].name, sizeof(pairing.name));
+        pairing.kind = c->table.devices[known].kind;
+    }
+
+    cpu_restore_flags(flags);
+
+    if(pairing.kind == DOS64_BLUETOOTH_KIND_UNKNOWN) pairing.kind = bt_visible_kind(c, e->address);
+
+    address_text(e->address, text);
+    klog("bluetooth", "%s: %s asks to pair (BR/EDR)", c->name, text);
+    start_timer();
+    return true;
+}
+
+/**
+ * DOS64 as an LE peripheral: the key the controller's LTK request asks for, of a bond paired with Secure Connections
+ * (its LTK serves both roles) or of one whose LTK DOS64 gave as the peripheral, its EDIV and Rand those asked for.
+ */
+static bool peripheral_key(controller *c, uint32_t link, uint16_t ediv, const uint8_t rand[8], uint8_t ltk[16])
+{
+    bt_link_info info;
+
+    if(!bt_link_info_get(link, &info) || !info.le || info.central) return false;
+
+    int i = bond_of(c, info.address);
+
+    if(i < 0 || !(bonds[i].keys & BT_BOND_LTK) || !(bonds[i].ltk_flags & (BT_LTK_SECURE | BT_LTK_PERIPHERAL)) ||
+       bonds[i].ediv != ediv || base_memcmp(bonds[i].rand, rand, 8))
+        return false;
+
+    base_memcpy(ltk, bonds[i].ltk, 16);
+    return true;
+}
+
 void bt_security_event(controller *c, const uint8_t *event, size_t length)
 {
     hci_pairing e;
@@ -832,7 +1027,7 @@ void bt_security_event(controller *c, const uint8_t *event, size_t length)
 
     if(!hci_pairing_event(event, length, &e)) return;
 
-    bool ours = bredr_ours(c, e.address);
+    bool ours = bredr_ours(c, e.address) || bredr_incoming(c, &e);
 
     if(ours) pairing.deadline = timer_ticks() + PAIRING_PATIENCE;
 
@@ -950,11 +1145,28 @@ void bt_security_event(controller *c, const uint8_t *event, size_t length)
             encryption_changed(c, &e);
             break;
         case HCI_LE_EV_LTK_REQUEST:
-            // DOS64 is never the peripheral it would be asked as.
+        {
+            // DOS64 as the peripheral, which a central encrypts: the key of the pairing as its responder, or of the
+            // bond; none otherwise.
+            uint32_t link = bt_link_by_handle(c, e.handle);
+            bool     have = false;
+
             p[0] = (uint8_t)e.handle;
             p[1] = (uint8_t)(e.handle >> 8);
-            reply(c, HCI_LE_LTK_REQUEST_NEGATIVE_REPLY, p, 2);
+
+            if(link && pairing_active() && pairing.responder && pairing.link == link)
+                have = leresp_ltk(&pairing.resp, timer_ticks(), e.ediv, e.rand, p + 2);
+            else if(link)
+                have = peripheral_key(c, link, e.ediv, e.rand, p + 2);
+
+            if(have)
+                reply(c, HCI_LE_LTK_REQUEST_REPLY, p, 18);
+            else
+                reply(c, HCI_LE_LTK_REQUEST_NEGATIVE_REPLY, p, 2);
+
+            base_memset(p, 0, sizeof(p));
             break;
+        }
         default:
             break;
     }
@@ -1038,11 +1250,20 @@ void bt_security_link_up(uint32_t link)
 
     secure_of(link, true);
 
-    // The pairing's own connection, and the devices that called DOS64, which ask for what they need.
-    if((pairing_active() && pairing.link == link) || info.incoming) return;
-
     controller *c = bt_controller_at((uint64_t)info.controller);
     int         i = c ? bond_of(c, info.address) : -1;
+
+    // A central that connected to DOS64's advertising and is not paired is asked to pair, when a user answers (D387).
+    if(info.incoming && info.le && !info.central && c && i < 0 && !pairing_active() && bt_visible_user(c))
+    {
+        const uint8_t request[] = {SMP_SECURITY_REQUEST, SMP_AUTH_BONDING | SMP_AUTH_MITM | SMP_AUTH_SC};
+
+        klog("bluetooth", "%s: link %u: asking the central to pair", c->name, link);
+        bt_l2cap_send(link, L2CAP_CID_SMP, request, sizeof(request));
+    }
+
+    // The pairing's own connection, and the devices that called DOS64, which ask for what they need.
+    if((pairing_active() && pairing.link == link) || info.incoming) return;
 
     if(i < 0) return;
 
@@ -1050,7 +1271,7 @@ void bt_security_link_up(uint32_t link)
 
     address_text(info.address, text);
 
-    if(info.le && info.central && (bonds[i].keys & BT_BOND_LTK))
+    if(info.le && info.central && (bonds[i].keys & BT_BOND_LTK) && !(bonds[i].ltk_flags & BT_LTK_PERIPHERAL))
     {
         klog("bluetooth", "%s: link %u: %s is paired: encrypting with its LTK", c->name, link, text);
         le_encrypt(link, bonds[i].ltk, bonds[i].ediv, bonds[i].rand);
@@ -1075,7 +1296,7 @@ void bt_security_link_down(uint32_t link, uint8_t reason)
     // Nothing more goes on SMP's channel, which went with the connection.
     pairing.link = 0;
 
-    if(pairing.le && lepair_active(&pairing.smp)) pairing.smp.state = LEPAIR_FAILED;
+    if(pairing.le) le_stop();
 
     failed(reason == HCI_ERROR_CONNECTION_TIMEOUT ? DOS64_BLUETOOTH_FAILURE_TIMEOUT
                                                   : DOS64_BLUETOOTH_FAILURE_CONNECTION,
@@ -1092,8 +1313,13 @@ static void tick(void *unused)
     {
         if(!pairing_controller())
             failed(DOS64_BLUETOOTH_FAILURE_CONNECTION, 0);
-        else if(pairing.le && lepair_active(&pairing.smp))
-            lepair_tick(&pairing.smp, now);
+        else if(pairing.le && le_active())
+        {
+            if(pairing.responder)
+                leresp_tick(&pairing.resp, now);
+            else
+                lepair_tick(&pairing.smp, now);
+        }
         else if(now >= pairing.deadline && pairing.state != DOS64_BLUETOOTH_PAIRING_CONNECTING)
             failed(DOS64_BLUETOOTH_FAILURE_TIMEOUT, 0);
     }
@@ -1277,6 +1503,8 @@ bool bt_security_bond(const controller *c, const uint8_t address[6], bt_bond *ou
 
     return true;
 }
+
+bool bt_security_pairing_on(uint32_t link) { return link && pairing_active() && pairing.link == link; }
 
 bool bt_security_encrypted(uint32_t link)
 {
@@ -1486,7 +1714,7 @@ static int64_t sys_pairing(syscall_frame *frame)
             pairing.state = DOS64_BLUETOOTH_PAIRING_WORKING;
 
             if(pairing.le)
-                lepair_confirm(&pairing.smp, now, true);
+                le_confirm(now, true);
             else
                 reply(c, HCI_USER_CONFIRMATION_REPLY, pairing.address, 6);
         }
@@ -1496,7 +1724,7 @@ static int64_t sys_pairing(syscall_frame *frame)
             pairing.state = DOS64_BLUETOOTH_PAIRING_WORKING;
 
             if(pairing.le)
-                lepair_passkey(&pairing.smp, now, passkey);
+                le_passkey(now, passkey);
             else
                 reply(c, HCI_USER_PASSKEY_REPLY, p, (uint8_t)hci_passkey_reply(p, pairing.address, passkey));
         }
@@ -1505,10 +1733,9 @@ static int64_t sys_pairing(syscall_frame *frame)
             pairing.cancelled = true;
 
             if(pairing.le)
-                lepair_cancel(&pairing.smp,
-                              pairing.state == DOS64_BLUETOOTH_PAIRING_COMPARE ? SMP_ERR_NUMERIC_COMPARISON_FAILED
-                              : pairing.state == DOS64_BLUETOOTH_PAIRING_ENTER ? SMP_ERR_PASSKEY_ENTRY_FAILED
-                                                                               : SMP_ERR_UNSPECIFIED);
+                le_cancel(pairing.state == DOS64_BLUETOOTH_PAIRING_COMPARE ? SMP_ERR_NUMERIC_COMPARISON_FAILED
+                          : pairing.state == DOS64_BLUETOOTH_PAIRING_ENTER ? SMP_ERR_PASSKEY_ENTRY_FAILED
+                                                                           : SMP_ERR_UNSPECIFIED);
             else if(pairing.state == DOS64_BLUETOOTH_PAIRING_COMPARE)
                 reply(c, HCI_USER_CONFIRMATION_NEGATIVE_REPLY, pairing.address, 6);
             else if(pairing.state == DOS64_BLUETOOTH_PAIRING_ENTER)
@@ -1530,7 +1757,7 @@ static int64_t sys_pairing(syscall_frame *frame)
         out.failure = pairing.failure;
         out.reason  = pairing.reason;
         out.keys    = pairing.keys;
-        out.flags   = pairing.flags;
+        out.flags   = (uint8_t)(pairing.flags | (pairing.incoming ? DOS64_BLUETOOTH_PAIRED_INCOMING : 0));
         out.value   = pairing.value;
         out.type    = pairing.type == BT_ADDRESS_BREDR       ? DOS64_BLUETOOTH_ADDRESS_BREDR
                       : pairing.type == BT_ADDRESS_LE_RANDOM ? DOS64_BLUETOOTH_ADDRESS_LE_RANDOM

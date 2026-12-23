@@ -47,6 +47,7 @@
 #include "iso.h"
 #include "reconnect.h"
 #include "security.h"
+#include "visible.h"
 
 #define TICK_MS      500
 #define RETRIES      8
@@ -141,15 +142,24 @@ static bool accept(void *context, int index, const uint8_t address[6], uint32_t 
 
     const bt_bond *bonds = bt_security_bonds(&count, NULL);
 
+    char text[18];
+
+    address_text(address, text);
+
     if(!bt_reconnect_accept(bonds, count, c->address, address))
     {
+        // While DOS64 is visible, devices that are not paired call to pair (visible.c).
+        if(bt_visible(c))
+        {
+            klog("bluetooth", "%s: %s calls while DOS64 is visible: answered", c->name, text);
+            bt_visible_called(c, address, device_class);
+            return true;
+        }
+
         klog("bluetooth", "%s: a device that is not paired called: refused", c->name);
         return false;
     }
 
-    char text[18];
-
-    address_text(address, text);
     klog("bluetooth", "%s: %s calls: answered", c->name, text);
 
     // Its class of device tells what it is, which a device paired with no scan before did not say.
@@ -335,7 +345,8 @@ static void let_go_unused(uint64_t now)
         // asked to authenticate with its link key, which encryption follows.
         controller *c = bt_controller_at((uint64_t)info.controller);
 
-        if(!o->le && !o->asked && now >= o->since + SECURE_MS && c && !bt_security_encrypted(o->link))
+        if(!o->le && !o->asked && now >= o->since + SECURE_MS && c && !bt_security_encrypted(o->link) &&
+           bt_security_bond(c, info.address, NULL))
         {
             uint8_t parameters[2] = {(uint8_t)info.handle, (uint8_t)(info.handle >> 8)};
 
@@ -344,8 +355,11 @@ static void let_go_unused(uint64_t now)
             bt_queue_command(c, HCI_AUTHENTICATION_REQUESTED, parameters, 2, 0);
         }
 
-        // Used by the HID host, or held by a loadable driver, as BTAUDIO.SYS holds headphones.
-        if(now < o->since + GRACE_MS || bt_hid_holds(o->link) || bt_export_holds(o->link)) continue;
+        // Used by the HID host, or held by a loadable driver, as BTAUDIO.SYS holds headphones; nor while a device that
+        // called to pair is paired, which waits for its user and DOS64's.
+        if(now < o->since + GRACE_MS || bt_hid_holds(o->link) || bt_export_holds(o->link) ||
+           bt_security_pairing_on(o->link))
+            continue;
 
         klog("bluetooth", "link %u: no profile uses it: let go", o->link);
         bt_disconnect(o->link, HCI_ERROR_REMOTE_USER);
@@ -362,13 +376,18 @@ static void controller_tick(controller *c, int index, uint64_t now)
 
     if(c->state != DOS64_BLUETOOTH_ON || c->gone) return;
 
-    // BR/EDR: page scan while a device paired may call.
+    // BR/EDR: page scan while a device paired may call, and inquiry scan with it while DOS64 is visible.
     uint8_t scan = c->bredr ? bt_reconnect_scan_enable(bonds, count, c->address) : BT_SCAN_NONE;
+
+    if(c->bredr && bt_visible(c)) scan = BT_SCAN_INQUIRY | BT_SCAN_PAGE;
 
     if(scan != c->scan_enable && bt_queue_command(c, HCI_WRITE_SCAN_ENABLE, &scan, 1, 0))
     {
         c->scan_enable = scan;
-        klog("bluetooth", "%s: %s for paired devices", c->name, scan ? "listening" : "no longer listening");
+        klog("bluetooth", "%s: %s", c->name,
+             scan & BT_SCAN_INQUIRY ? "discoverable"
+             : scan                 ? "listening for paired devices"
+                                    : "no longer listening for paired devices");
     }
 
     if(!c->le) return;
@@ -393,10 +412,12 @@ static void controller_tick(controller *c, int index, uint64_t now)
     bool missing = false;
 
     for(int b = 0; b < count && !missing; b++)
-        if(!base_memcmp(bonds[b].controller, c->address, 6) && (bonds[b].keys & BT_BOND_LTK) && !connected_bonds[b])
+        if(!base_memcmp(bonds[b].controller, c->address, 6) && (bonds[b].keys & BT_BOND_LTK) &&
+           !(bonds[b].ltk_flags & BT_LTK_PERIPHERAL) && !connected_bonds[b])
             missing = true;
 
-    bool     may        = missing && c->phase == SCAN_IDLE && !c->connecting;
+    // Not while DOS64 advertises, being visible: legacy scanning and advertising together are not every controller's.
+    bool     may        = missing && c->phase == SCAN_IDLE && !c->connecting && !bt_visible(c);
     uint32_t generation = c->generation;
 
     if(may && !c->background && hold(c))
@@ -435,9 +456,10 @@ static void tick(void *unused)
 
 void bt_listen_start(controller *c)
 {
-    // The reset turned page scan and LE's scan off.
+    // The reset turned page scan and LE's scan off, and DOS64's visibility.
     c->scan_enable = BT_SCAN_NONE;
     c->background  = false;
+    bt_visible_reset(c);
 
     if(timer >= 0) return;
 
@@ -489,4 +511,8 @@ void bt_listen_named(void *argument)
     if(c->used && !c->gone) bt_security_describe(c, address, name, DOS64_BLUETOOTH_KIND_UNKNOWN);
 }
 
-void bt_listen_init(void) { bt_link_listen(&incoming_ops, NULL); }
+void bt_listen_init(void)
+{
+    bt_link_listen(&incoming_ops, NULL);
+    bt_visible_init();
+}

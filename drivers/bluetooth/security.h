@@ -69,6 +69,9 @@ const bt_bond *bt_security_bonds(int *count, uint32_t *changed);
 /** The bond of a device with controller @p c, found as bond_of() finds it: false when it is not paired. */
 bool bt_security_bond(const controller *c, const uint8_t address[6], bt_bond *out);
 
+/** Whether a pairing goes on over the connection @p link. */
+bool bt_security_pairing_on(uint32_t link);
+
 /** Whether a connection is encrypted. */
 bool bt_security_encrypted(uint32_t link);
 

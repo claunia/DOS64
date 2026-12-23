@@ -47,6 +47,7 @@
 #include "reconnect.h"
 #include "sco.h"
 #include "security.h"
+#include "visible.h"
 
 #define LINKS     16
 #define LISTENERS 8
@@ -648,7 +649,14 @@ static void connection_complete(controller *c, const hci_connection *e)
 
     if(!e->le && e->link_type != HCI_LINK_ACL) return;
 
-    if(e->le)
+    if(e->le && !e->status && e->role == HCI_ROLE_PERIPHERAL)
+    {
+        // A central connected to DOS64's advertising, while DOS64 is visible (visible.c): answered as BR/EDR's calls.
+        if(incoming_ops && bt_visible(c) &&
+           (l = allocate(c, e->address, e->address_type, incoming_ops, incoming_context)))
+            l->incoming = true;
+    }
+    else if(e->le)
     {
         // One LE connection is made at a time; a cancelled one ends with no address.
         l = by_id(c->connecting);
