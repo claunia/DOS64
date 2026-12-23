@@ -130,7 +130,9 @@ DOS64's programs can still use, which is also the largest program DOS64 can run.
 
 The second table is the memory DOS programs get in the VDM, as its settings give it. The upper memory, EMS and HMA
 lines are there when the VDM gives them. The last line tells whether DOS programs can use VCPI, and whether 32-bit DOS
-programs run on DOS64's own DPMI host, at the processor's full speed, or fully emulated.
+programs run on DOS64's own DPMI host, at the processor's full speed, or fully emulated. A program on DOS64's own DPMI
+host can take all of DOS64's free memory but a sixteenth of it, and never less than 16 MB, which DOS64 and the VDM keep
+for themselves.
 
 indexterm:[MEMORY]
 The MEMORY command, built into COMMAND.COM, shows only the free memory, with the size of the environment and the

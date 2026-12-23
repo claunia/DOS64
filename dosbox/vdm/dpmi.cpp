@@ -938,6 +938,34 @@ void free_block(Block &block)
     block = Block{};
 }
 
+/**
+ * The most a client may allocate now: what DOS64 has free, less what DOS64 and the VDM keep for themselves and the
+ * page tables that showing the block at its linear address takes, and no more than the linear addresses left. A client
+ * told of all that DOS64 had free asked for it, could not be given it, and asked again a page less each time, each
+ * try clearing hundreds of megabytes: CACHECHK hung for minutes before its first line.
+ */
+uint32_t largest_free()
+{
+    constexpr int64_t page = 4096, table_span = 512 * page, least_kept = 16 << 20;
+    const int64_t     free = dos64_query(nullptr);
+
+    if(free <= 0) return 0;
+
+    const int64_t kept      = free / 16 > least_kept ? free / 16 : least_kept;
+    const int64_t available = free - kept;
+
+    // The block's own pages and its alias below 4 GiB each take a page table for every 2 MiB, and a few more above.
+    const int64_t tables = 2 * ((available + table_span - 1) / table_span) * page + 4 * page;
+    int64_t       bytes  = available > tables ? available - tables : 0;
+    const int64_t room   = client.next_linear < lfb_start ? lfb_start - client.next_linear : 0;
+
+    if(bytes > room) bytes = room;
+
+    if(bytes > 0x7FFFF000) bytes = 0x7FFFF000;
+
+    return static_cast<uint32_t>(bytes & ~(page - 1));
+}
+
 void memory_functions(uint16_t function)
 {
     dos64_dpmi_context &c = client.context;
@@ -947,8 +975,7 @@ void memory_functions(uint16_t function)
         case 0x0500:  // Free memory information at ES:(E)DI.
         {
             const uint32_t to    = base_of(c.es) + offset_register(c.edi);
-            const int64_t  free  = dos64_query(nullptr);
-            const uint32_t bytes = free > 0 && free < 0x80000000 ? static_cast<uint32_t>(free) : 0x7FFFF000;
+            const uint32_t bytes = largest_free();
             const uint32_t pages = bytes / 4096;
 
             std::memset(linear(to), 0xFF, 48);
@@ -1128,8 +1155,7 @@ void memory_functions(uint16_t function)
         case 0x050B:  // DPMI 1.0: memory information, 128 bytes at ES:(E)DI.
         {
             const uint32_t to    = base_of(c.es) + offset_register(c.edi);
-            const int64_t  free  = dos64_query(nullptr);
-            const uint32_t bytes = free > 0 && free < 0x80000000 ? static_cast<uint32_t>(free) : 0x7FFFF000;
+            const uint32_t bytes = largest_free();
             uint32_t       used  = 0;
 
             for(const Block &block : client.blocks)
