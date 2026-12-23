@@ -400,6 +400,7 @@ with DOS64, each in a directory of its own:
 |`WOLF3D` |The first episode of Wolfenstein 3D, id Software's game of 1992, its shareware release.
 |`DOOM` |The first episode of DOOM, id Software's game of 1993, its shareware release 1.9.
 |`QUAKE` |The first episode of Quake, id Software's game of 1996, its shareware release 1.06, a 32-bit program.
+|`2NDREAL` |Second Reality, Future Crew's demo of 1993, the winner of the Assembly '93 demo competition.
 |`SPEEDSYS` |SYSTEM SPEED TEST 4.78, Vladimir Afanasiev's system information and benchmark program.
 |`3DBENCH` |Superscape 3D Benchmark VGA 1.0c, Dimension International's 3D graphics benchmark of 1992.
 |`LANDMARK` |Landmark System Speed Test 6.00, Landmark Research International's speed rating of 1993.
@@ -532,6 +533,35 @@ seconds, and the frames per second. Type `QUIT` there to leave Quake.
 The file SLICNSE.TXT is Quake's licence, which goes with it wherever it is copied; README.TXT and TECHINFO.TXT tell
 more about the game. CWSDPMI is Charles W. Sandmann's, and its source is available from its author, at
 http://sandmann.dotster.com/cwsdpmi/.
+
+==== Watching Second Reality
+
+indexterm:[Second Reality]
+Second Reality is a demo: about ten minutes of graphics drawn as it runs, to its music, which Future Crew made
+for a 486 at 33 MHz with a Sound Blaster or a Gravis UltraSound. It won the demo competition of Assembly '93, in
+Finland, and is one of the best known demos made for the PC.
+
+To watch Second Reality:
+
+. Start it from its directory:
++
+----
+CD \DEMOS\2NDREAL
+SECOND
+----
++
+It shows its setup screen.
+. With kbd:[Right], choose Sound Blaster Pro (stereo), or Sound Blaster (mono), as the sound card. With kbd:[Down]
+and kbd:[Right] you can also choose the sound quality, and whether the demo starts again when it ends.
+. Press kbd:[Enter]. The demo plays, part after part, and ends with its credits and a long scrolling text.
+. To leave it before it ends, press kbd:[Esc].
+
+`SECOND 2` to `SECOND 5` start it from a later part, as the file README.1ST tells: from the title screen, the
+landscape, the vector part or the credits.
+
+The VDM runs Second Reality at the speed of the 486 it was made for, which the file SECOND.VDM in its directory gives
+it, as "`Making a Program Run at the Right Speed`" tells; at the VDM's own speed its parts slow down. README.1ST is
+Future Crew's notes and its licence, and FCINFO10.TXT tells about Future Crew.
 
 ==== Timing the VDM with the Benchmarks
 
