@@ -4,30 +4,38 @@
 
 ## A word from Dos S. Dosman
 
-Friends, I want you to remember something. Remember the hum of the fan, the click of the hard disk, and that blinking
-cursor waiting for you after `C:\>`. It asked for nothing, it promised nothing, and it did *exactly what you told it*.
-One command. One program. One task. When you typed `FORMAT A:`, the computer formatted A:, and it did not stop halfway
-to tell you about an update, to sync your photographs to somebody else's computer, or to ask whether you'd like to try
-the new and improved way of formatting A:.
+Hi there! Hello! Welcome, welcome, WELCOME to Dos S. Dosman's Previously Owned Operating Systems! Dos S. Dosman, that's
+me, and I can tell just by looking at you that you're a discerning customer. A customer of *taste*. A customer who
+deserves a little better than what they're running right now. Am I right? I'm right. I'm always right, it's in the
+brochure.
 
-And what have they given us instead? Sixteen cores! Thirty-two threads! Three hundred processes you never started,
-all of them running at once, all of them busy, and not one of them doing what *you* asked. Windows on top of windows.
-Icons on top of icons. Notifications popping up like weeds. A spinning circle where your prompt used to be. They call
-it progress. I call it noise. We've lost the purity of the command line, my friends: the honest, simple dignity of a
-machine that does one thing at a time, and does it well.
+Now don't tell me, let me guess. You've got one of those brand-new jobs. Sixteen cores! Thirty-two threads! Windows on
+top of windows on top of windows! And what's it doing right now, while you stand here talking to me? Three hundred
+things! Three hundred things you never asked for, all at once, all the time! Updating! Syncing! Notifying! Spinning a
+little circle at you! You can't even remember the last time you typed a command and the computer just *did it*, can
+you? Of course you can't. Nobody can. That's what they did to us, friend. They took the purity of the command line, one
+program, one task, one blinking `C:\>`, and they traded it in for *eye candy*. Tragic. Truly tragic. I get misty just
+thinking about it.
 
-Well, I've got good news for you. **DOS64** is here, and it isn't some museum piece behind glass. It isn't an emulator
-in a little window on somebody else's desktop, and it isn't a trip down memory lane on a dusty 486 from the attic. It is
-a real operating system that boots on the computer you own *today*, takes the whole machine for itself, and hands you
-back your prompt. Your NVMe drive. Your USB keyboard. Your gigabit network card, your Wi-Fi, your HD Audio. All of it,
-working for *one program at a time*, the way the good Lord and the IBM PC intended.
+But hey! HEY! Don't you worry about a thing, because have I got a deal for you! Step right over here and feast your eyes
+on THIS little beauty: **DOS64!** Look at her! Just look at her! One task at a time, just like the old days!
+`CONFIG.SYS`! `AUTOEXEC.BAT`! `DIR /W`! The whole package! And no, no, no, I know what you're thinking: "Dos, I don't
+want some rusty old relic that sinks the moment I plug in a USB keyboard." And I respect that! I *respect* that! That's
+why this one's been fully refitted, top to bottom, in genuine 64-bit! She boots on the computer you've got *today*!
+NVMe drives! USB! Gigabit Ethernet! Wi-Fi! HD Audio! Every last bit of that fancy new hardware, working for *one program
+at a time*! The way nature intended!
 
-This isn't just nostalgia, folks. Nostalgia is looking back. DOS64 lets you *go* back, to those better days of
-yesterday, and bring the hardware of tomorrow with you. `CONFIG.SYS`. `AUTOEXEC.BAT`. `EDIT`. `DIR /W`. Your old games
-and your old programs. And all of it as fast as your new computer can run it.
+But wait, there's more! Your old DOS games? Your old DOS programs? Included at NO EXTRA CHARGE! The 32-bit ones run
+native on the processor, and the 16-bit ones run in an emulator so seamless, so invisible, you'll never even know it's
+there! I don't even know it's there, and I'm the one selling it!
 
-So go on. Turn off the notifications, close the three hundred processes, and come home to `C:\>`. It's been waiting for
-you.
+This isn't nostalgia, friend. Nostalgia is for window shoppers! This is the real thing: going *back* to the better
+days of yesterday, on the hardware of today! And I'll tell you what, because I like you, because you remind me of
+myself at your age, I'm going to let you have her for the low, low price of... nothing! Free! Free software, GNU
+General Public License, version three or later, read the fine print, there's a lot of it!
+
+So what do you say? Shall we get the paperwork going? No? Just looking? That's fine! That's fine! Take your time! I'll
+be right here! Your `C:\>` will be right here too! It's been waiting for you all this time!
 
 ## Philosophy
 
