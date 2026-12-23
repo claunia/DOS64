@@ -2151,14 +2151,48 @@ void software_interrupt(uint8_t vector)
         interrupt_to(client.vectors[vector]);
 }
 
+bool emulate_instruction(bool tables = false);
+
+/** True for SGDT, SIDT or SMSW (0F 01 /0, /1, /4), or SLDT or STR (0F 00 /0, /1), after any prefixes at @p code. */
+bool table_instruction(const uint8_t *code)
+{
+    for(unsigned i = 0; i < 14; i++, code++) switch(code[0])
+        {
+            case 0x26:
+            case 0x2E:
+            case 0x36:
+            case 0x3E:
+            case 0x64:
+            case 0x65:
+            case 0x66:
+            case 0x67:
+            case 0xF0:
+            case 0xF2:
+            case 0xF3:
+                continue;
+            case 0x0F:
+            {
+                const unsigned which = (code[2] >> 3) & 7;
+
+                return (code[1] == 0x01 && (which <= 1 || which == 4)) || (code[1] == 0x00 && which <= 1);
+            }
+            default:
+                return false;
+        }
+
+    return false;
+}
+
 /** A general protection fault without an interrupt: what the instruction at CS:EIP is decides. */
 bool privileged_instruction()
 {
-    dos64_dpmi_context &c         = client.context;
-    const uint8_t      *code      = linear(base_of(c.cs) + c.eip);
-    const bool          big       = dpmi_descriptor_32bit(descriptor_of(c.cs));
-    unsigned            size      = 1;
-    bool                operand32 = big;
+    dos64_dpmi_context &c    = client.context;
+    const uint8_t      *code = linear(base_of(c.cs) + c.eip);
+
+    if(table_instruction(code)) return emulate_instruction(true);
+    const bool big       = dpmi_descriptor_32bit(descriptor_of(c.cs));
+    unsigned   size      = 1;
+    bool       operand32 = big;
 
     if(code[0] == 0x66)
     {
@@ -2395,9 +2429,11 @@ bool device_memory(uint32_t address)
 /**
  * Carries out the client's instruction at CS:EIP in the emulated CPU, in protected mode with the client's segments, so
  * that what it reads or writes in the emulated devices' memory goes through them; a string instruction runs to its
- * end. The emulated CPU's own state is put back after.
+ * end. The emulated CPU's own state is put back after. With @p tables, the instruction is SGDT, SIDT, SLDT, STR or
+ * SMSW, which raise general protection faults in ring 3 when DOS64 has turned on the processor's user-mode instruction
+ * prevention: they show no GDT (base and limit 0), no LDT, the real-mode interrupt table, and CR0 as a client reads it.
  */
-bool emulate_instruction()
+bool emulate_instruction(bool tables)
 {
     dos64_dpmi_context &c = client.context;
 
@@ -2413,6 +2449,13 @@ bool emulate_instruction()
     CPU_SET_CRX(0, cpu.cr0 | CR0_PROTECTION);
     CPU_LLDT(0x08);
     cpu.cpl = 0;
+
+    if(tables)
+    {
+        CPU_LLDT(0);
+        CPU_SET_CRX(0, client_cr0 & ~CR0_PAGING);
+        CPU_LGDT(0, 0);
+    }
 
     const uint16_t selectors[] = {c.es, c.cs, c.ss, c.ds, c.fs, c.gs};
 
