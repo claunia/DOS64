@@ -2017,6 +2017,11 @@ controller through to the VM, and the exit criteria are on real hardware.
       advertising with the computer's name, and DOS64 takes the pairing a device starts, as Secure Simple Pairing's
       responder on BR/EDR and SMP's peripheral on LE, with the number to compare or the passkey asked of the user, so
       that a phone finds DOS64 and pairs with it
+      (D387: written: DOS64_SYS_BLUETOOTH_VISIBLE and _VISIBLE_TIME, inquiry scan, the name, class of device and
+      extended inquiry response, LE's legacy advertising, devices that are not paired answered while visible, Secure
+      Simple Pairing as the responder, SMP as the peripheral (leresp.c, tested on the host against lepair.c's central
+      and the specification's sample data), the LTK Request answered, and `BLUETOOTH VISIBLE`; every command accepted
+      by a CSR8510 dongle. Left: a phone finding DOS64 and pairing, over BR/EDR and LE, with the user)
 - [ ] `BLUETOOTH`'s full-screen view on `lib/tui`, as MIXER's: the controllers, the devices heard, updated while it
       scans, with their names, kinds and signal, the paired ones and their state, keys to scan, pair, connect,
       disconnect, forget and make DOS64 visible, and the pairing's number or passkey in a dialog; the command line's

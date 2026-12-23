@@ -10050,3 +10050,59 @@ credits flowed by MSC and FCon/FCoff, RPN, RLS, Test, NSC, timeouts); SDP's RFCO
 synchronous commands, events and SCO packets put together from 17-byte pieces; the AT parser and HSP's gateway. The
 CSR8510 dongle was in another session's use while this was written: the synchronous side on it and a headset, the
 user's Razer Kraken Kitty V2 BT, wait for the main session.
+
+### D387: DOS64 being found: visible for a while, and the pairings a device starts, as the responder on BR/EDR and LE
+
+2026-12-23. M28's "Being found": a phone pairs with DOS64 from its own Bluetooth settings. Written from the Core
+Specification 5.4 (volume 4, part E, 7.3.11, 7.3.26, 7.3.56, 7.8.5 to 7.8.9 and 7.8.25; volume 3, part H, 2.3 to 3.6
+from the responder's side; volume 3, part C, 4.1 and 9.2) and the Supplement's data types.
+
+- **Visible for a while, never by default.** A new call of group 06h, `DOS64_SYS_BLUETOOTH_VISIBLE` (066Ah), makes a
+  controller visible for so many seconds, 120 for `BLUETOOTH VISIBLE`, 300 at most, 0 ending it, and returns at once;
+  `DOS64_SYS_BLUETOOTH_VISIBLE_TIME` (066Bh) tells the seconds left. A timer of `visible.c`, running only while a
+  controller is visible or must be put back, sends the commands from deferred work, the controller held: the local
+  name, which is NET.CFG's `HOST_NAME` or DOS64, the class of device of a desktop computer (000104h) and the extended
+  inquiry response with the name, then LE's advertising parameters (ADV_IND every 100 to 150 ms from the public
+  address), data (Flags, the appearance of a generic computer, the name, shortened when it does not fit) and scan
+  response, and the advertising turned on. listen.c's Write Scan Enable becomes 03h, inquiry scan with page scan, and
+  LE's background scan waits, legacy scanning and advertising together not being every controller's; legacy
+  advertising only, as D370 keeps the legacy and extended commands apart. A central that connects stops the
+  advertising, which starts again once it has gone; a controller that refuses it three times is found over BR/EDR
+  only. When the time is over the advertising stops and listen.c sets back what reconnection needs (02h with a BR/EDR
+  bond, else 00h); the name and the class of device stay, unseen. A reset ends the visibility.
+- **Devices that are not paired are answered while visible**: BR/EDR's Connection Request, through listen.c's owner,
+  DOS64 the peripheral as with paired devices, its class of device kept for the device's kind; and an LE connection to
+  the advertising (LE Connection Complete with the peripheral's role, never taken for the connection DOS64 makes), with
+  the same owner. Those connections are let go as listen.c lets go the others, but not while a pairing goes on over
+  them. Only paired devices are asked to authenticate after 3 s.
+- **A pairing a device starts is DOS64_SYS_BLUETOOTH_PAIRING's pairing**, marked `DOS64_BLUETOOTH_PAIRED_INCOMING`,
+  only when the call asked for `DOS64_BLUETOOTH_PAIR_INTERACTIVE` and a program has called
+  `DOS64_SYS_BLUETOOTH_VISIBLE_TIME` in the last 2.5 s: a user is there to compare the number. Otherwise, and while
+  another pairing goes on, it is refused as before, so that nobody near pairs with a computer left visible.
+  - BR/EDR: the first of the device's IO Capability Response, IO Capability Request or user events starts it; DOS64
+    answers DisplayYesNo with MITM protection and general bonding, the number of User Confirmation Request goes to the
+    user, a device without input or output pairs as Just Works, a PIN is refused. The pairing is done once Link Key
+    Notification's key is kept, the device encrypting when it wishes; its name is then asked for.
+  - LE: a central that connects while a user answers is sent a Security Request (bonding, MITM, Secure Connections),
+    and its Pairing Request starts `leresp.c`, SMP's responder, pure and beside lepair.c: DOS64 answers
+    KeyboardDisplay as it does as the central, Secure Connections and CT2, the central's IRK and identity asked for,
+    DOS64's LTK (legacy pairing) and identity given, its IRK a random one as its address is public. LE legacy pairing
+    and Secure Connections, every method; the central's DHKey check is kept while the user compares and checked before
+    DOS64's is sent; the controller's LTK Request is answered with the STK or the LTK (EDIV and Rand 0), and DOS64's
+    keys go first once the link is encrypted, then the central's are taken. One LTK is kept a bond: legacy pairing's is
+    the one DOS64 gave, which the central uses only while DOS64 is its peripheral, so the central's own is not asked
+    for, and the bond is marked (`PeripheralKey=Yes` in BLUETOOTH.INI) not to be used by DOS64 as the central;
+    Secure Connections' LTK serves both roles.
+  - **The LE LTK Request is answered** from then on: the pairing's key, or a bond's whose LTK serves DOS64 as the
+    peripheral and whose EDIV and Rand match; refused otherwise.
+- **`BLUETOOTH VISIBLE [seconds | OFF]`** waits while the controller is visible, the seconds left on one line, polling
+  `DOS64_SYS_BLUETOOTH_VISIBLE_TIME` and the pairing; it shows a pairing as PAIR does (the number, the passkey shown or
+  typed) and ends when a device is paired, the time is over or Esc is pressed, ending the visibility. The full-screen
+  view uses the same two calls.
+
+Tested on the host: the responder paired with lepair.c's central for every method and failure, against 2.2.3's and
+2.2.4's sample data from the responder's side, the key file's mark, and what DOS64 advertises read back with the scan's
+parser. On the CSR8510 dongle passed through to QEMU: every command accepted (Write Local Name, Write Class of Device,
+Write Extended Inquiry Response, Write Scan Enable 03h, LE Set Advertising Parameters, Data, Scan Response Data and
+Enable, on and off), and the controller back to Write Scan Enable 00h without bonds when the time was over, after Esc
+and after `BLUETOOTH VISIBLE OFF`. No device was paired or connected: a phone pairing with DOS64 needs the user's.
