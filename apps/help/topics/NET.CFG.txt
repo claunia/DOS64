@@ -25,7 +25,8 @@ between double quotes, and so does # as a line's first character.
     IP_Router addr      The router, the default gateway.
     DNS_Server addr     A DNS server; up to three lines.
     Domain_Name name    The domain added to names without a dot.
-    Host_Name name      The computer's name.
+    Host_Name name      The name the card sends to DHCP, in place of
+                        CONFIG.SYS's <HOSTNAME>.
     Bind driver [#n]    The card: its driver, and #2 for its second card.
   Wi-Fi                 Wi-Fi networks to join, up to four sections: see
                         the Wi-Fi page.
@@ -33,6 +34,10 @@ between double quotes, and so does # as a line's first character.
 A Protocol TCPIP section without Bind takes the first card no other
 section names. With no Protocol TCPIP section, every card uses DHCP; with
 one, a card that no section takes has no address.
+
+The computer's name is CONFIG.SYS's HOSTNAME, DOS64 without one. Host_Name
+changes only the name its card gives DHCP, as IPCONFIG /ALL shows it; NET,
+SMB.SYS and everything else keep HOSTNAME's.
 
 A line DOS64 does not understand is left out, and the kernel's log tells
 its number and what is wrong; the rest is read. NET.CFG is read as the

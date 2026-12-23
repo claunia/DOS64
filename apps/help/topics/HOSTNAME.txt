@@ -1,0 +1,34 @@
+.topic HOSTNAME
+.title HOSTNAME (CONFIG.SYS)
+Gives the computer its name on networks.
+
+  HOSTNAME=name
+
+  name  1 to 63 letters, digits and hyphens, which neither starts nor
+        ends with a hyphen. Without HOSTNAME the name is DOS64.
+.page Notes
+The name is the computer's wherever one is needed: NET shows it as the
+computer name, SMB.SYS gives it to the servers it connects to, and each
+network card sends it to DHCP, which IPCONFIG /ALL shows as the host name.
+DOS64 knows it with or without a network card, and before the first
+DEVICE line is carried out, so a card's driver loaded by an earlier line
+already asks DHCP for an address with it. With a menu, the HOSTNAME line
+of the item chosen applies, and when there are several the last one does.
+
+A Host_Name in a Protocol TCPIP section of NET.CFG overrides the name for
+that card's DHCP alone; everything else keeps HOSTNAME's (see <NET.CFG>).
+
+The name is kept as it is written; networks do not tell upper from lower
+case in names. Names of computers in Windows networks, NetBIOS names,
+have at most 15 characters, and Windows takes only the first 15 of a
+longer name: keep names to 15 characters for computers that share a
+Windows network, and make each computer's name its own.
+
+A name that is not one of these gives "Error in CONFIG.SYS line n", and
+the name stays DOS64. Dots are not allowed: the domain is NET.CFG's
+Domain_Name, or DHCP's.
+
+Related: <CONFIG.SYS>, <NET.CFG>, <NET>, <IPCONFIG>, <SMB.SYS>
+.page Examples
+  HOSTNAME=STUDY-PC
+    Names the computer STUDY-PC: NET shows \\STUDY-PC.

@@ -24,6 +24,7 @@ Directives:
   <FILES>        How many files can be open at once. FILESHIGH is the same.
   <GOSUB>        Carries out the lines after a label, then comes back.
   <GOTO>         Goes on from a label.
+  <HOSTNAME>     The computer's name on networks.
   <INCLUDE>      Carries out the lines of another block.
   <INSTALL>      Runs a program once CONFIG.SYS is read. INSTALLHIGH and
                  HIINSTALL are the same.
