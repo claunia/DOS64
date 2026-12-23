@@ -69,7 +69,9 @@ PINBALL
 What you see:
 
 * A program that writes text, such as a DOS utility, writes it on the screen as it is, below what was there, as
-DOS64's own programs do. The screen keeps its size, 25 or 50 lines.
+DOS64's own programs do. The screen keeps its size, 25 or 50 lines. A program that draws with characters of its own, or
+with bright backgrounds instead of blinking text, as Norton's utilities do, shows them as on a PC; when it ends, the
+prompt has DOS64's characters and colours again.
 * A program that uses graphics, such as a game, has the whole screen. Its picture is made larger to fill the
 screen, keeping its proportions. When the program ends, the screen shows DOS64's text again, as it was before the
 program started.

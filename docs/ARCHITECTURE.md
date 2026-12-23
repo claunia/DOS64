@@ -9005,6 +9005,26 @@ with KVM, as fast as before, the menu's music at -23 dBFS and the pistol at -14 
 -24 dBFS on HDA; and with a Generalplus headset passed through, whose packets all carried the music with and without
 KVM.
 
+### D367: A text-mode DOS program's characters, colours and blinking reach the console; the rest stays the console's
+
+2026-12-23. Norton's System Information blinked all over and showed its frames and mouse pointer as stray characters in
+the VDM: it turns blinking off for bright backgrounds (INT 10h AX=1003h) and draws its frames and its pointer with
+characters of its own, loaded into the font, and D086 gave the console only the program's cells and cursor. The
+console's video syscalls have all of it (blinking, fonts, the palette registers and the DAC), so the VDM now passes it
+on as it passes the cells, at each sync:
+- **Blinking** follows the emulated attribute controller's bit.
+- **Characters** are the program's only where its font differs from the emulated BIOS's for the character height in
+  use, its 9-dot replacements included; the others stay the console's own, so its code page's characters survive a
+  program that loads only a few, or that sets a mode and so reloads the BIOS's whole font. A glyph shorter than the
+  console's font gets blank lines below, a taller one loses its last lines.
+- **Palette registers and DAC entries** are the program's where they differ from what the emulated BIOS set when the VDM
+  started, and the console's own otherwise.
+
+The console's own look is read when the VDM starts and again whenever the VDM sets the console's text mode, which puts
+it back. When a program that changed any of it ends, the VDM sets the console's text mode again and draws the screen
+the program left, as it already did after a graphics mode: the prompt comes back in the console's characters, colours
+and blinking. The choice of what is the program's (`dosbox/vdm/look.cpp`) is unit tested on the host.
+
 ### D368: Three benchmarks and DOOM's and Quake's shareware episodes join the demos, each under its own terms
 
 2026-12-23. `C:\DEMOS` (D094) gains five programs the user chose, which time the VDM or show it running the games of

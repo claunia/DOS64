@@ -30,7 +30,7 @@ void VDM_TextStart();
 /** Brings the console up to the emulated text screen: at most every few frames, or @p now. */
 void VDM_TextSync(bool now);
 
-/** Gives the console its text back when the program ended in a graphics mode. */
+/** Gives the console its text back, in its own look, when the program ended in a graphics mode or changed its look. */
 void VDM_TextStop();
 
 #endif  // DOS64_VDM_TEXT_H
