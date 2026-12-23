@@ -22,8 +22,9 @@
 
 These functions describe the machine and what DOS64 does with it: memory, what is loaded, the disk cache, the VDM's
 memory, the PCI and USB hardware, ACPI and SMBIOS. They are DOS64's calls of group 0Bh, which MEM, SMARTDRV, SYSINFO
-and INSTALLHW use. Each of the lists counts from 0; past its last, a function gives `DOS64_E_NO_MORE_FILES`. The
-structures they fill are described with them in `<dos64/syscalls.h>`.
+and INSTALLHW use. Each of the lists counts from 0; past its last, a function gives `DOS64_E_NO_MORE_FILES`. Each
+entry describes the structures its functions fill. A structure whose first field is `size` has it set by DOS64 to the
+size of its own structure, which may grow in a later version.
 
 [.function]
 === dos64_get_memory_info, dos64_get_memory_map, dos64_get_free_memory, dos64_get_memory_block
@@ -43,11 +44,50 @@ int64_t dos64_get_memory_block(uint64_t index,
 ----
 
 Description::
++
+--
 These functions describe memory, as MEM shows it. `dos64_get_memory_info` gives how much there is, how much is free, and
-what uses the rest, in a `dos64_memory_info`. `dos64_get_memory_map` gives region `index` of the memory map the firmware
-gave, in address order; `dos64_get_free_memory`, run `index` of free memory; each in a `dos64_memory_range`.
-`dos64_get_memory_block` gives block `index` of program memory, with its owner and its use, in a `dos64_memory_block`.
-Each counts from 0.
+what uses the rest, in bytes, in a `dos64_memory_info`:
+
+`page_size`::: The size of the pages memory is handed out in.
+
+`installed`::: The RAM of the firmware's memory map, the firmware's own included.
+
+`total`::: The RAM DOS64 manages: what is installed, less what the firmware keeps.
+
+`free`::: The free RAM; a program can allocate all of it as one block.
+
+`largest_run`::: The largest run of free RAM that is contiguous, which only drivers and devices need.
+
+`firmware`::: The RAM the firmware keeps: UEFI's runtime services and ACPI's storage.
+
+`kernel`, `kernel_heap`, `kernel_heap_used`::: The kernel's image; the pages of its heap, and those of them handed out.
+
+`drivers`::: The images of the drivers loaded with `DEVICE=` or DEVLOAD.
+
+`programs`, `resident`::: The memory of the running programs, and of the resident ones.
+
+`system`::: The rest of what is used: page tables, buffers, video surfaces, the kernel's stacks.
+
+`free_runs`, `map_regions`::: How many runs `dos64_get_free_memory` gives, and how many regions `dos64_get_memory_map`
+gives.
+
+`dos64_get_memory_map` gives region `index` of the memory map the firmware gave, in address order, and
+`dos64_get_free_memory` run `index` of free memory, each in a `dos64_memory_range`: its physical `address`, its
+`bytes`, and its `type`, 0 for a free run, or for a region of the map: `DOS64_REGION_USABLE`, RAM, free or in use;
+`_RECLAIMABLE`, the firmware's and the loader's memory, given back to DOS64 once it started; `_RUNTIME_CODE` and
+`_RUNTIME_DATA`, UEFI's runtime services, which stay; `_ACPI_RECLAIMABLE`, ACPI's tables; `_ACPI_NVS`, ACPI's own
+storage; `_MMIO`, devices' memory; `_RESERVED`, kept by the firmware; `_UNUSABLE`, RAM with errors; `_PERSISTENT`,
+non-volatile memory; `_KERNEL`, the kernel's image; `_KERNEL_STACK`, the stack the kernel started on; `_BOOT_INFO`,
+what the loader gave the kernel; and `_PAGE_TABLES`, the page tables the loader built.
+
+`dos64_get_memory_block` gives block `index` of program memory, in address order, in a `dos64_memory_block`: its
+`address` and `bytes`; its `owner`, a process, 0 for the kernel; 1 in `writable` and `executable` when it is; and its
+`use`: `DOS64_BLOCK_SYSTEM`, the kernel's, such as callbacks' code and threads' blocks; `DOS64_BLOCK_PROGRAM`, a
+program's image; `DOS64_BLOCK_ENVIRONMENT`, its PIB, command line and environment; `DOS64_BLOCK_STACK`;
+`DOS64_BLOCK_DLL`, a DLL's image; `DOS64_BLOCK_DATA`, what the program allocated; and `DOS64_BLOCK_MAPPED`, memory of
+the kernel shown to the program, such as a video surface.
+--
 
 Returns::
 0.
@@ -74,9 +114,33 @@ int64_t dos64_get_module_info(uint64_t index, dos64_module_info *info);
 ----
 
 Description::
++
+--
 The `dos64_get_module_info` function describes module `index` of what is loaded, in a `dos64_module_info`, as MEM /C
 lists it: the kernel, the drivers loaded with `DEVICE=` or DEVLOAD, the devices, the resident programs, and the programs
 running, from the first to the caller, each followed by its DLLs.
+
+`kind`::: `DOS64_MODULE_KERNEL`, `DOS64.SYS`; `DOS64_MODULE_DRIVER`, a driver loaded with `DEVICE=` or DEVLOAD;
+`DOS64_MODULE_DEVICE`, a device of the kernel or of the driver that added it, which holds no memory of its own;
+`DOS64_MODULE_RESIDENT`, a program that stayed resident; `DOS64_MODULE_PROGRAM`, a running program; or
+`DOS64_MODULE_DLL`, a DLL of the program before it, whose memory is counted in that program's.
+
+`flags`::: `DOS64_MODULE_BLOCK_DEVICE` for a device that is a disk rather than a character device, and
+`DOS64_MODULE_CALLER` for the program asking.
+
+`id`, `parent_id`::: The process of a program, and of the program a DLL belongs to, else 0; and the program that started
+a running one, else 0.
+
+`address`, `bytes`::: Where its image starts, for a device that of the module that added it; and the memory it holds:
+its image, and for a program every block it owns.
+
+`blocks`::: The blocks of program memory a program owns, as `dos64_get_memory_block` lists them.
+
+`name`, `path`::: Its file's or device's name, without a directory; its full path, for a device the name of the module
+that added it.
+
+`arguments`::: What followed a driver's name on its line; a program's command line, cut short.
+--
 
 Returns::
 0.
@@ -104,9 +168,20 @@ int64_t dos64_get_buffer_disk(uint64_t index, dos64_buffer_disk *disk);
 ----
 
 Description::
-The `dos64_get_buffer_info` function describes the disk buffers, `BUFFERS=`, in a `dos64_buffer_info`: how many there
-are, their memory and what they hold, as SMARTDRV shows them. `dos64_get_buffer_disk` gives disk `index`, in the order
-the kernel found the disks, with its sectors in the buffers, in a `dos64_buffer_disk`.
++
+--
+The `dos64_get_buffer_info` function describes the disk buffers, `BUFFERS=`, in a `dos64_buffer_info`, as SMARTDRV
+shows them: `buffers`, how many there are, as `BUFFERS=` or the default sets it; `buffer_bytes`, the size of each, the
+largest sector it holds; `held`, the buffers that hold a sector, and `dirty`, those of them written and not yet on the
+disk; `disks`, how many disks `dos64_get_buffer_disk` gives; `address`, the physical address of their memory, which is
+contiguous; and since DOS64 started, `hits`, the sectors read from the buffers, `misses`, those read from the disks into
+them, and `writes`, those written from them to the disks.
+
+`dos64_get_buffer_disk` gives disk `index`, in the order the kernel found the disks, in a `dos64_buffer_disk`: `name`,
+DOS64's name for it, as `ahci0`; `drives`, the letters of its drives, as `CD`, SUBST drives left out; `sector_size`, its
+sectors' size, those larger than a buffer not kept in the buffers; `sectors`, its sectors; and `held` and `dirty`, the
+buffers that hold its sectors, and those of them not yet written to it.
+--
 
 Returns::
 0.
@@ -134,7 +209,10 @@ int64_t dos64_set_buffers(dos64_buffer_settings *settings);
 
 Description::
 The `dos64_set_buffers` function changes the disk cache's settings in the `dos64_buffer_settings` at `settings`, those
-not marked to be kept, as SMARTDRV does, and gives them all back in it.
+not marked to be kept, as SMARTDRV does, and gives them all back in it: `buffers`, the number of buffers, 16 to 16384,
+0 to keep it; `buffer_bytes`, given back, the size of each; `write_delay`, the milliseconds without writes after which
+the sectors written go to the disk, `DOS64_BUFFER_KEEP_DELAY` to keep it; and `flush_at_exit`, 1 to write what waits
+when a program ends and 0 not to, `DOS64_BUFFER_KEEP_FLAG` to keep it.
 
 Returns::
 0.
@@ -224,6 +302,21 @@ These functions carry what DOS programs get in the VDM to MEM. The VDM calls `do
 when MEM started it to measure, in a `dos64_vdm_memory`, and `count` memory control blocks; the kernel keeps them until
 the next call. `dos64_get_vdm_memory` gives what was last measured, and `dos64_get_vdm_memory_block` its block `index`,
 conventional memory's, then upper memory's.
++
+A `dos64_vdm_memory` gives, in bytes: in `flags`, what DOS programs have, `DOS64_VDM_XMS`, an XMS driver,
+`DOS64_VDM_HMA`, the High Memory Area through it, `DOS64_VDM_UMB`, upper memory blocks, `DOS64_VDM_EMS`, an expanded
+memory manager, `DOS64_VDM_VCPI`, VCPI, which only programs run with the DPMI host off use, and `DOS64_VDM_DPMI_HOST`,
+DOS64's native DPMI host; `conventional_total`, the memory below 640 KB, as the BIOS says, `conventional_free`, what is
+free for a program the shell starts, and `conventional_largest`, the largest program it can start; `upper_total`,
+`upper_free` and `upper_largest`, the same of upper memory, between 640 KB and 1 MB; `hma_free`, what is free of the
+High Memory Area's 64 KB; `extended`, the RAM above 1 MB; `xms_total`, `xms_free` and `xms_largest`, extended memory
+through XMS; `ems_total` and `ems_free`, expanded memory; and `blocks`, how many blocks there are.
++
+A `dos64_vdm_block` is a memory control block of the VDM's DOS: `segment`, the block's, which the memory follows;
+`owner`, the PSP of the program that owns it, 0 when it is free, 8 for DOS; its `bytes`; 1 in `upper` when it is in
+upper memory; its owner's `name`; and its `kind`: `DOS64_VDM_BLOCK_FREE`, `_SYSTEM`, DOS's own, `_RESERVED`, not memory
+but a hole of upper memory, such as the video memory, `_PROGRAM`, `_ENVIRONMENT`, or `_DATA`, what a program
+allocated.
 
 Returns::
 0.
@@ -251,9 +344,16 @@ int64_t dos64_get_pci_config(unsigned index, dos64_pci_config *config);
 
 Description::
 The `dos64_get_pci_function` function describes PCI function `index`, in the order the kernel found them, in a
-`dos64_pci_function`, as SYSINFO and INSTALLHW list the hardware. `dos64_get_pci_config` gives its configuration space,
-and its BARs as the kernel sized them, in a `dos64_pci_config`; the extended space past 256 bytes only where the machine
-has ECAM.
+`dos64_pci_function`, as SYSINFO and INSTALLHW list the hardware: its address, `segment`, `bus`, `device` and
+`function`; its class, `class_code`, `subclass` and `prog_if`; `vendor_id`, `device_id`, `subsystem_vendor_id`,
+`subsystem_id` and `revision`, as its configuration space has them; and `claimed`, 1 when a loadable driver has taken
+it, which the kernel's own drivers, as AHCI's and USB's, do not say.
++
+`dos64_get_pci_config` gives its configuration space, and its BARs as the kernel sized them, in a `dos64_pci_config`:
+`bars`, its six BARs, each a `dos64_pci_bar`, with its `address`, its `size`, 0 for a BAR without a range, 1 in `io`
+for I/O ports rather than memory, and 1 in `prefetchable` for prefetchable memory; `config_size`, 256, or 4096 with the
+extended space; and `config`, the space's bytes. The extended space past 256 bytes is there only where the machine has
+ECAM.
 
 Returns::
 0.
@@ -282,7 +382,11 @@ int64_t dos64_get_usb_device(unsigned index,
 
 Description::
 The `dos64_get_usb_device` function describes USB device `index` of those attached now, hubs included, in a
-`dos64_usb_device_info`.
+`dos64_usb_device_info`: `vendor_id`, `product_id` and `release`, its bcdDevice; its class, `device_class`, `subclass`
+and `protocol`; its `speed`, 1 for low, 2 for full, 3 for high and 4 for super speed; `claimed`, 1 when a driver has it
+or one of its interfaces; `interface_count` and `interfaces`, the interfaces of its configuration, up to
+`DOS64_USB_INTERFACES` (8), each with its `number`, `interface_class`, `subclass` and `protocol`, of alternate setting
+0; and `location`, its controller and ports, as `usb3:1.2`.
 
 Returns::
 0.
@@ -311,7 +415,9 @@ int64_t dos64_get_acpi_device(unsigned index,
 
 Description::
 The `dos64_get_acpi_device` function describes device `index` of ACPI's namespace that has a hardware ID, `_HID`, in
-namespace order, in a `dos64_acpi_device_info`.
+namespace order, in a `dos64_acpi_device_info`: `path`, its full name, as `\_SB.PCI0.SBRG.COM1`; `hid`, its `_HID`, as
+`PNP0501`; `cids` and `cid_count`, its compatible IDs, `_CID`, up to `DOS64_ACPI_CIDS` (4); and `status`, its `_STA`,
+bit 0 when it is present and bit 3 when it works, 0Fh for a device without one.
 
 Returns::
 0.
@@ -340,8 +446,8 @@ int64_t dos64_get_acpi_table(unsigned index, dos64_acpi_table_info *info,
 
 Description::
 The `dos64_get_acpi_table` function describes ACPI table `index`, the root table first, then those it lists, then the
-DSDT and the FACS, in a `dos64_acpi_table_info`, and copies its bytes into `table`, as many as `size` holds, or none
-with NULL.
+DSDT and the FACS, in a `dos64_acpi_table_info`, its `signature`, as `FACP`, its `length`, and its physical
+`address`; and copies its bytes into `table`, as many as `size` holds, or none with NULL.
 
 Returns::
 The table's length.
@@ -370,7 +476,10 @@ int64_t dos64_get_smbios(dos64_smbios_info *info, void *table,
 
 Description::
 The `dos64_get_smbios` function gives the SMBIOS version and entry point, SMBIOS 3's when there is one, in a
-`dos64_smbios_info`, and copies the structure table into `table`, as much as `size` holds, or none with NULL.
+`dos64_smbios_info`: the version, `major`, `minor` and `revision`, SMBIOS 3's document revision or 0; the entry point
+as the firmware gave it, `entry_length` bytes of `entry`, which starts with `_SM_` or `_SM3_`; the structure table's
+`table_length`, SMBIOS 3's maximum, and physical `table_address`; and `structures`, how many structures a 2.x entry
+point counts, 0 for SMBIOS 3. It copies the structure table into `table`, as much as `size` holds, or none with NULL.
 
 Returns::
 The table's length.
