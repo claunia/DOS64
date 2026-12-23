@@ -1910,8 +1910,11 @@ controller through to the VM, and the exit criteria are on real hardware.
       are left. D374: BR/EDR's Secure Simple Pairing through the controller's events, LE pairing as the central
       (legacy and Secure Connections, every method), encryption with the keys kept, BLUETOOTH.INI read and written at
       safe points and the calls 0665h to 0669h are written; SMP proven on the host against a peripheral written from
-      the specification and its sample data, the setup and the key file on a CSR8510 dongle. Left: pairing a real
-      DualSense (BR/EDR) and an iPhone (LE Secure Connections), as TESTING.md tells)
+      the specification and its sample data, the setup and the key file on a CSR8510 dongle. On real devices, with the
+      dongle: a DualSense paired over BR/EDR (Just Works) and connected again with its link key; an iPhone paired over
+      LE Secure Connections (numeric comparison, authenticated), its IRK and identity address kept, and connected again
+      by its identity address, its private address resolved, encrypted with its LTK. Left: a passkey typed on a
+      keyboard, and LE's legacy pairing with a real device)
 - [ ] `BLUETOOTH`: scans and lists the devices around with their names and kinds, pairs one (showing the passkey a
       keyboard must type, or the number to compare), lists the paired ones and whether they are connected,
       connects, disconnects and forgets them, and turns the controller on and off; its HELP topic
@@ -1919,7 +1922,9 @@ controller through to the VM, and the exit criteria are on real hardware.
       proven on a CSR8510 dongle; PAIR, a list of the paired devices, CONNECT, DISCONNECT and FORGET come with
       pairing, on the system calls D358 numbers 0665h to 0669h. D374: PAIR (the number compared, the passkey shown or
       typed), PAIRED, CONNECT, DISCONNECT and FORGET written, with their HELP and the User's Guide, and run on the
-      dongle against made-up bonds and addresses no device has; left: PAIR and CONNECT with real devices)
+      dongle against made-up bonds and addresses no device has; with a DualSense and an iPhone: PAIR (Just Works, and
+      the number compared), PAIRED, CONNECT, DISCONNECT and FORGET. Left: the passkey a keyboard types, with a real
+      keyboard; and a device paired with no scan before has no name or kind until the next scan)
 - [ ] Reconnecting by itself: the controller listens for paired BR/EDR devices that call back (keyboards and mice
       do), scans in the background for paired LE devices' advertising, and calls the paired audio devices when DOS64
       starts and when they come back in range; a device that goes away is let go cleanly (its keys and buttons up)
