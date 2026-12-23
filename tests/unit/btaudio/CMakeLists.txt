@@ -21,6 +21,6 @@
 
 set(btaudio "${PROJECT_SOURCE_DIR}/drivers/audio/btaudio")
 
-dos64_add_unit_test(btaudio_tests SOURCES sbc_tests.cpp "${btaudio}/sbc.c")
+dos64_add_unit_test(btaudio_tests SOURCES sbc_tests.cpp avdtp_tests.cpp "${btaudio}/sbc.c" "${btaudio}/avdtp.c")
 target_include_directories(btaudio_tests PRIVATE "${btaudio}")
 target_compile_definitions(btaudio_tests PRIVATE BTAUDIO_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data")
