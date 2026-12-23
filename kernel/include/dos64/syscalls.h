@@ -848,6 +848,27 @@ extern "C"
  */
 #define DOS64_SYS_BLUETOOTH_DISCONNECT 0x0669
 
+/**
+ * (index from 0, seconds, DOS64_BLUETOOTH_PAIR_INTERACTIVE or 0): makes the controller visible for @p seconds, at most
+ * DOS64_BLUETOOTH_VISIBLE_SECONDS_MAX, and returns at once; 0 ends it. While it is visible, other devices find it, as
+ * the computer it is, under NET.CFG's HOST_NAME or DOS64: BR/EDR's inquiries and LE's scans. A device that pairs with
+ * it then is DOS64_SYS_BLUETOOTH_PAIRING's pairing, DOS64_BLUETOOTH_PAIRED_INCOMING in its flags, when the call asked
+ * for DOS64_BLUETOOTH_PAIR_INTERACTIVE and a program calls DOS64_SYS_BLUETOOTH_VISIBLE_TIME at least every two seconds
+ * to show its number and take the user's answer; otherwise, and while another pairing goes on, it is refused. When the
+ * time is over the controller listens only for the devices paired with it again. DOS64_E_NOT_READY while the
+ * controller is off; DOS64_E_NO_MORE_FILES past the last.
+ */
+#define DOS64_SYS_BLUETOOTH_VISIBLE 0x066A
+
+/**
+ * (index from 0): the seconds the controller stays visible, 0 when it is not; a program that answers the pairings
+ * devices start calls it at least every two seconds. DOS64_E_NO_MORE_FILES past the last.
+ */
+#define DOS64_SYS_BLUETOOTH_VISIBLE_TIME 0x066B
+
+#define DOS64_BLUETOOTH_VISIBLE_SECONDS 120  ///< How long BLUETOOTH VISIBLE makes a controller visible, unless told.
+#define DOS64_BLUETOOTH_VISIBLE_SECONDS_MAX 300  ///< The longest a controller is visible at once.
+
 #define DOS64_BLUETOOTH_SCAN_SECONDS     10   ///< A scan's length when none is asked for.
 #define DOS64_BLUETOOTH_SCAN_SECONDS_MAX 60   ///< The longest scan.
 #define DOS64_BLUETOOTH_DEVICES_MAX      64   ///< Devices a controller keeps: where more are heard, the oldest go.
@@ -982,6 +1003,7 @@ extern "C"
 /// What a pairing gave, in dos64_bluetooth_pairing's flags.
 #define DOS64_BLUETOOTH_PAIRED_AUTHENTICATED 0x01  ///< Protected from another device in between: not Just Works.
 #define DOS64_BLUETOOTH_PAIRED_SECURE        0x02  ///< With Secure Connections' P-256 keys.
+#define DOS64_BLUETOOTH_PAIRED_INCOMING      0x04  ///< In every state: the device started it, DOS64 being visible.
 
     /** A pairing: DOS64_SYS_BLUETOOTH_PAIRING. */
     typedef struct
@@ -993,7 +1015,7 @@ extern "C"
         uint8_t  keys;        ///< DOS64_BLUETOOTH_PAIRING_DISPLAY: the digits the device's user has typed.
         uint8_t  address[6];  ///< The device's, its most significant byte first.
         uint8_t  type;        ///< DOS64_BLUETOOTH_ADDRESS_BREDR, _LE_PUBLIC or _LE_RANDOM.
-        uint8_t  flags;       ///< DOS64_BLUETOOTH_PAIRED_*, with DOS64_BLUETOOTH_PAIRING_DONE.
+        uint8_t  flags;       ///< DOS64_BLUETOOTH_PAIRED_*: with _DONE; _INCOMING in every state.
         uint32_t value;       ///< The number to compare, or the passkey to type, 0 to 999999.
         char     name[DOS64_BLUETOOTH_NAME_MAX + 1];  ///< The device's, UTF-8, ending with a NUL; empty when unknown.
         uint8_t  reserved[3];

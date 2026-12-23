@@ -626,6 +626,13 @@ extern "C"
     int64_t dos64_bluetooth_connect(unsigned index, const dos64_bluetooth_address *device);
     /** Disconnects @p device from Bluetooth controller @p index. */
     int64_t dos64_bluetooth_disconnect(unsigned index, const dos64_bluetooth_address *device);
+    /**
+     * Makes Bluetooth controller @p index visible for @p seconds, 0 ending it (DOS64_BLUETOOTH_PAIR_INTERACTIVE to
+     * answer the pairings devices start); returns at once.
+     */
+    int64_t dos64_bluetooth_visible(unsigned index, unsigned seconds, unsigned flags);
+    /** The seconds Bluetooth controller @p index stays visible, 0 when it is not. */
+    int64_t dos64_bluetooth_visible_time(unsigned index);
 
     /// Sockets (D130): a negated DOS64_E_* code on failure, as every call.
     int64_t dos64_socket(int type);

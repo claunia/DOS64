@@ -36,8 +36,9 @@ DOS64 numbers each Bluetooth controller from 0 too, in the order they were plugg
 or a USB dongle. A controller starts on, and is turned off and on again with `dos64_bluetooth_power`. A scan finds the
 devices around it, those of classic Bluetooth (BR/EDR), which answer an inquiry, and those of Bluetooth Low Energy
 (LE), which advertise, with their names, what they are and how strong their signal is. A device is paired with a
-controller once, with `dos64_bluetooth_pair`; its keys are kept in `\DOS64\BLUETOOTH.INI`, so that it stays paired
-after DOS64 restarts, and every connection to it after is encrypted with them.
+controller once, with `dos64_bluetooth_pair`, or pairs with it while `dos64_bluetooth_visible` lets other devices find
+the computer; its keys are kept in `\DOS64\BLUETOOTH.INI`, so that it stays paired after DOS64 restarts, and every
+connection to it after is encrypted with them.
 
 [.function]
 === dos64_ioctl
@@ -634,7 +635,8 @@ an SMP reason for Low Energy; 0 when there is none.
 
 `flags`::: Once paired, `DOS64_BLUETOOTH_PAIRED_AUTHENTICATED` when a number was compared or a passkey typed, which
 protects the connection from a device in between, and `DOS64_BLUETOOTH_PAIRED_SECURE` when the keys came from Secure
-Connections' elliptic curve.
+Connections' elliptic curve. In every state, `DOS64_BLUETOOTH_PAIRED_INCOMING` when the device started the pairing,
+the controller being visible.
 
 `address`, `type`, `name`::: The device, as it was paired, and its name as the controller heard it.
 --
@@ -647,7 +649,7 @@ Errors::
 `DOS64_E_NO_MORE_FILES` past the last controller, and `DOS64_E_BAD_POINTER`.
 
 See Also::
-`dos64_bluetooth_pair`
+`dos64_bluetooth_pair`, `dos64_bluetooth_visible`
 
 Systems::
 DOS64
@@ -753,6 +755,82 @@ Errors::
 
 See Also::
 `dos64_bluetooth_connect`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_bluetooth_visible
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64.h>
+int64_t dos64_bluetooth_visible(unsigned index, unsigned seconds,
+            unsigned flags);
+----
+
+Description::
++
+--
+The `dos64_bluetooth_visible` function makes Bluetooth controller `index` visible for `seconds`, at most
+`DOS64_BLUETOOTH_VISIBLE_SECONDS_MAX` (300), and returns at once; 0 ends it. `DOS64_BLUETOOTH_VISIBLE_SECONDS` (120)
+is how long the `BLUETOOTH` program makes it visible unless told. Calling it again while the controller is visible sets
+the time again.
+
+While it is visible, other devices find the controller as a computer, under the host name of the network's settings,
+or DOS64 when they give none: phones and computers list it as they look for devices, over classic Bluetooth and Low
+Energy. A device may then pair with it. With `flags` `DOS64_BLUETOOTH_PAIR_INTERACTIVE`, such a pairing is the one
+`dos64_bluetooth_pairing_info` describes, with `DOS64_BLUETOOTH_PAIRED_INCOMING` in its flags, and takes the user's
+answer as a pairing `dos64_bluetooth_pair` started: the number to compare, the passkey to show or to type. A device that
+pairs so is paired as any other. That only while the program calls `dos64_bluetooth_visible_time` at least every two
+seconds, which shows that it is there to show the number and take the answer; otherwise, with `flags` 0, or while
+another pairing goes on, the device is refused.
+
+When the time is over, the controller is no longer found, and listens again only for the devices paired with it.
+--
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_NOT_READY` while the controller is off, `DOS64_E_NO_MORE_FILES` past the last controller.
+
+See Also::
+`dos64_bluetooth_visible_time`, `dos64_bluetooth_pairing_info`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_bluetooth_visible_time
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64.h>
+int64_t dos64_bluetooth_visible_time(unsigned index);
+----
+
+Description::
++
+--
+The `dos64_bluetooth_visible_time` function tells how long Bluetooth controller `index` stays visible. A program that
+made it visible to answer the pairings devices start calls it at least every two seconds while it waits.
+--
+
+Returns::
+The seconds left, rounded up; 0 when the controller is not visible.
+
+Errors::
+`DOS64_E_NO_MORE_FILES` past the last controller.
+
+See Also::
+`dos64_bluetooth_visible`
 
 Systems::
 DOS64

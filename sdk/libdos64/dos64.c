@@ -873,6 +873,12 @@ int64_t dos64_bluetooth_connect(unsigned index, const dos64_bluetooth_address *d
 int64_t dos64_bluetooth_disconnect(unsigned index, const dos64_bluetooth_address *device)
 { return dos64_syscall(DOS64_SYS_BLUETOOTH_DISCONNECT, index, (uint64_t)device, 0, 0, 0, 0); }
 
+int64_t dos64_bluetooth_visible(unsigned index, unsigned seconds, unsigned flags)
+{ return dos64_syscall(DOS64_SYS_BLUETOOTH_VISIBLE, index, seconds, flags, 0, 0, 0); }
+
+int64_t dos64_bluetooth_visible_time(unsigned index)
+{ return dos64_syscall(DOS64_SYS_BLUETOOTH_VISIBLE_TIME, index, 0, 0, 0, 0, 0); }
+
 int64_t dos64_socket(int type) { return dos64_syscall(DOS64_SYS_NET_SOCKET, (uint64_t)type, 0, 0, 0, 0, 0); }
 
 int64_t dos64_connect(int64_t socket, uint32_t address, uint16_t port)
