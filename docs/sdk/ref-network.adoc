@@ -1029,8 +1029,8 @@ The `dos64_wifi_state_info` function describes the connection of Wi-Fi interface
 |Did not join the network, or lost it: `failure` tells why.
 |===
 
-`failure` is one of these, with the access point's own code in `status` when it refused, and in `reason` when it ended
-the connection, as IEEE 802.11 numbers them:
+`failure` is `DOS64_WIFI_FAIL_NONE` in any other state, and one of these with `DOS64_WIFI_STATE_FAILED`, with the access
+point's own code in `status` when it refused, and in `reason` when it ended the connection, as IEEE 802.11 numbers them:
 
 [cols="2,3"]
 |===
