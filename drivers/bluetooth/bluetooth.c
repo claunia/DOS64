@@ -38,6 +38,7 @@
 
 #include "arch/cpu.h"
 #include "bluetooth.h"
+#include "controller.h"
 #include "core/log.h"
 #include "core/syscall.h"
 #include "core/work.h"
@@ -46,73 +47,20 @@
 #include "hci.h"
 #include "mm/kheap.h"
 
-#define CONTROLLERS     4
-#define TICK_MS         100
-#define COMMAND_TIMEOUT 2000   ///< Milliseconds for a command's Command Complete or Command Status.
-#define RESET_TIMEOUT   5000   ///< And for a reset's, which some controllers take long over.
-#define NAME_TIMEOUT    12000  ///< For a Remote Name Request Complete: past the page timeout, 5.12 s by default.
+#define TICK_MS       100
+#define RESET_TIMEOUT 5000   ///< And for a reset's, which some controllers take long over.
+#define NAME_TIMEOUT  12000  ///< For a Remote Name Request Complete: past the page timeout, 5.12 s by default.
 
-#define BT_ANSWER_MAX 64  ///< Return parameters kept of a Command Complete.
-
-typedef enum
-{
-    SCAN_IDLE,
-    SCAN_START,
-    SCAN_INQUIRY,
-    SCAN_LE,
-    SCAN_NAMES,
-} scan_phase;
-
-typedef struct
-{
-    bool          used;
-    volatile bool gone;
-    uint32_t      id;
-    uint32_t      generation;  ///< Changes as the slot's controller goes.
-    bt_transport  transport;
-    char          name[16];    ///< hci0...
-    char          device[24];  ///< The transport's.
-    uint8_t       state;       ///< DOS64_BLUETOOTH_*.
-    bool          busy;        ///< A step or a system call sends commands.
-
-    // The command waiting for its result.
-    volatile uint16_t pending;
-    volatile bool     answered;
-    volatile uint8_t  answer_status;
-    volatile uint8_t  answer_length;
-    uint8_t           answer[BT_ANSWER_MAX];
-
-    // What it is.
-    uint8_t  address[6];
-    uint8_t  hci_version, lmp_version;
-    uint16_t hci_revision, lmp_subversion, manufacturer;
-    uint8_t  features[8];
-    bool     bredr, le;
-
-    // The scan.
-    scan_phase    phase;
-    uint32_t      seconds;
-    uint64_t      started;
-    uint64_t      until;  ///< When the phase ends.
-    volatile bool inquiry_complete;
-    bool          name_waiting;
-    volatile bool name_complete;
-    uint8_t       name_address[6];
-    uint32_t      inquiry_results, reports, names;
-
-    bt_table table;
-} controller;
-
-static controller controllers[CONTROLLERS];
-static int        order[CONTROLLERS];  ///< Slots, in the order the controllers were plugged in.
-static int        count;
-static uint32_t   next_id = 1;
-static int        timer   = -1;
+controller      bt_controllers[CONTROLLERS];
+static int      order[CONTROLLERS];  ///< Slots, in the order the controllers were plugged in.
+static int      count;
+static uint32_t next_id = 1;
+static int      timer   = -1;
 
 static bool start_timer(void);
 
 /** The controller programs call @p index: NULL past the last. */
-static controller *by_index(uint64_t index) { return index < (uint64_t)count ? &controllers[order[index]] : NULL; }
+static controller *by_index(uint64_t index) { return index < (uint64_t)count ? &bt_controllers[order[index]] : NULL; }
 
 /** The address as it is written, its most significant byte first. */
 static void address_text(const uint8_t address[6], char out[18])
@@ -134,8 +82,8 @@ static const char *version_name(uint8_t version)
  * the controller went away, -2 when no result came. Up to @p reply_size bytes of the return parameters after the
  * status go to @p reply.
  */
-static int command(controller *c, uint16_t opcode, const void *parameters, uint8_t length, void *reply,
-                   size_t reply_size, uint32_t timeout)
+int bt_command(controller *c, uint16_t opcode, const void *parameters, uint8_t length, void *reply, size_t reply_size,
+               uint32_t timeout)
 {
     uint8_t  packet[HCI_COMMAND_HEADER + 255];
     size_t   size       = hci_command(packet, opcode, parameters, length);
@@ -171,12 +119,12 @@ static int command(controller *c, uint16_t opcode, const void *parameters, uint8
     return c->answer_status;
 }
 
-/** As command(), logging a failure as @p what's. */
-static bool command_ok(controller *c, const char *what, uint16_t opcode, const void *parameters, uint8_t length,
-                       void *reply, size_t reply_size)
+/** As bt_command(), logging a failure as @p what's. */
+bool bt_command_ok(controller *c, const char *what, uint16_t opcode, const void *parameters, uint8_t length,
+                   void *reply, size_t reply_size)
 {
-    int status = command(c, opcode, parameters, length, reply, reply_size,
-                         opcode == HCI_RESET ? RESET_TIMEOUT : COMMAND_TIMEOUT);
+    int status = bt_command(c, opcode, parameters, length, reply, reply_size,
+                            opcode == HCI_RESET ? RESET_TIMEOUT : COMMAND_TIMEOUT);
 
     if(status > 0) klog("bluetooth", "%s: %s failed: error %02x", c->name, what, status);
 
@@ -194,8 +142,8 @@ static bool start_controller(controller *c)
     c->table.count = 0;
     cpu_restore_flags(flags);
 
-    if(!command_ok(c, "reset", HCI_RESET, NULL, 0, NULL, 0) ||
-       !command_ok(c, "reading the version", HCI_READ_LOCAL_VERSION, NULL, 0, r, 8))
+    if(!bt_command_ok(c, "reset", HCI_RESET, NULL, 0, NULL, 0) ||
+       !bt_command_ok(c, "reading the version", HCI_READ_LOCAL_VERSION, NULL, 0, r, 8))
     {
         if(!c->gone) c->state = DOS64_BLUETOOTH_FAILED;
 
@@ -208,8 +156,8 @@ static bool start_controller(controller *c)
     c->manufacturer   = (uint16_t)(r[4] | r[5] << 8);
     c->lmp_subversion = (uint16_t)(r[6] | r[7] << 8);
 
-    if(!command_ok(c, "reading the features", HCI_READ_LOCAL_FEATURES, NULL, 0, c->features, 8) ||
-       !command_ok(c, "reading the address", HCI_READ_BD_ADDR, NULL, 0, c->address, 6))
+    if(!bt_command_ok(c, "reading the features", HCI_READ_LOCAL_FEATURES, NULL, 0, c->features, 8) ||
+       !bt_command_ok(c, "reading the address", HCI_READ_BD_ADDR, NULL, 0, c->address, 6))
     {
         if(!c->gone) c->state = DOS64_BLUETOOTH_FAILED;
 
@@ -225,14 +173,14 @@ static bool start_controller(controller *c)
 
     for(int i = 0; i < 8; i++) p[i] = (uint8_t)(mask >> (8 * i));
 
-    command_ok(c, "setting the event mask", HCI_SET_EVENT_MASK, p, 8, NULL, 0);
+    bt_command_ok(c, "setting the event mask", HCI_SET_EVENT_MASK, p, 8, NULL, 0);
 
     if(c->bredr)
     {
         // Extended inquiry responses carry names, and RSSI the signal.
         p[0] = HCI_FEATURE_EIR(c->features) ? 2 : HCI_FEATURE_RSSI_INQUIRY(c->features) ? 1 : 0;
 
-        if(p[0]) command_ok(c, "setting the inquiry mode", HCI_WRITE_INQUIRY_MODE, p, 1, NULL, 0);
+        if(p[0]) bt_command_ok(c, "setting the inquiry mode", HCI_WRITE_INQUIRY_MODE, p, 1, NULL, 0);
     }
 
     if(c->le)
@@ -241,13 +189,13 @@ static bool start_controller(controller *c)
         {
             p[0] = 1;  // LE supported by the host...
             p[1] = 0;  // ...not simultaneously with BR/EDR on one link.
-            command_ok(c, "turning LE on", HCI_WRITE_LE_HOST_SUPPORT, p, 2, NULL, 0);
+            bt_command_ok(c, "turning LE on", HCI_WRITE_LE_HOST_SUPPORT, p, 2, NULL, 0);
         }
 
         // Every LE event of 4.0: connections, advertising reports, connection updates, remote features, LTK requests.
         base_memset(p, 0, 8);
         p[0] = 0x1F;
-        command_ok(c, "setting the LE event mask", HCI_LE_SET_EVENT_MASK, p, 8, NULL, 0);
+        bt_command_ok(c, "setting the LE event mask", HCI_LE_SET_EVENT_MASK, p, 8, NULL, 0);
     }
 
     if(c->gone) return false;
@@ -292,7 +240,7 @@ int bt_controller_add(const bt_transport *transport)
     int      slot  = -1;
 
     for(int i = 0; i < CONTROLLERS && slot < 0; i++)
-        if(!controllers[i].used) slot = i;
+        if(!bt_controllers[i].used) slot = i;
 
     if(slot < 0)
     {
@@ -301,7 +249,7 @@ int bt_controller_add(const bt_transport *transport)
         return -1;
     }
 
-    controller *c = &controllers[slot];
+    controller *c = &bt_controllers[slot];
     uint32_t    g = c->generation + 1;
 
     base_memset(c, 0, sizeof(*c));
@@ -325,7 +273,7 @@ void bt_controller_remove(int slot)
 {
     if(slot < 0 || slot >= CONTROLLERS) return;
 
-    controller *c     = &controllers[slot];
+    controller *c     = &bt_controllers[slot];
     uint64_t    flags = cpu_save_flags_and_disable();
 
     c->gone = true;
@@ -364,7 +312,7 @@ void bt_receive(int slot, uint8_t type, const uint8_t *p, size_t length)
 {
     if(slot < 0 || slot >= CONTROLLERS) return;
 
-    controller *c = &controllers[slot];
+    controller *c = &bt_controllers[slot];
 
     if(!c->used || c->gone || type != HCI_EVENT_PACKET || length < HCI_EVENT_HEADER) return;
 
@@ -504,7 +452,7 @@ static void next_name(controller *c)
         base_memcpy(c->name_address, p, 6);
         c->name_complete = false;
 
-        if(command(c, HCI_REMOTE_NAME_REQUEST, p, sizeof(p), NULL, 0, COMMAND_TIMEOUT) == 0)
+        if(bt_command(c, HCI_REMOTE_NAME_REQUEST, p, sizeof(p), NULL, 0, COMMAND_TIMEOUT) == 0)
         {
             c->name_waiting = true;
             c->until        = timer_ticks() + NAME_TIMEOUT;
@@ -530,8 +478,8 @@ static void start_le(controller *c)
         const uint8_t parameters[] = {0x01, 0x60, 0x00, 0x30, 0x00, 0x00, 0x00};
         const uint8_t enable[]     = {0x01, 0x00};
 
-        if(command_ok(c, "setting LE's scan", HCI_LE_SET_SCAN_PARAMETERS, parameters, sizeof(parameters), NULL, 0) &&
-           command_ok(c, "starting LE's scan", HCI_LE_SET_SCAN_ENABLE, enable, sizeof(enable), NULL, 0))
+        if(bt_command_ok(c, "setting LE's scan", HCI_LE_SET_SCAN_PARAMETERS, parameters, sizeof(parameters), NULL, 0) &&
+           bt_command_ok(c, "starting LE's scan", HCI_LE_SET_SCAN_ENABLE, enable, sizeof(enable), NULL, 0))
         {
             c->phase = SCAN_LE;
             c->until = timer_ticks() + c->seconds * 1000ULL;
@@ -583,7 +531,7 @@ static void step(controller *c)
 
                 c->inquiry_complete = false;
 
-                if(command_ok(c, "starting the inquiry", HCI_INQUIRY, p, sizeof(p), NULL, 0))
+                if(bt_command_ok(c, "starting the inquiry", HCI_INQUIRY, p, sizeof(p), NULL, 0))
                 {
                     c->phase = SCAN_INQUIRY;
                     c->until = now + p[3] * (uint64_t)HCI_INQUIRY_UNIT_MS + 2000;
@@ -599,7 +547,7 @@ static void step(controller *c)
                 start_le(c);
             else if(now >= c->until)
             {
-                command_ok(c, "cancelling the inquiry", HCI_INQUIRY_CANCEL, NULL, 0, NULL, 0);
+                bt_command_ok(c, "cancelling the inquiry", HCI_INQUIRY_CANCEL, NULL, 0, NULL, 0);
                 start_le(c);
             }
 
@@ -609,7 +557,7 @@ static void step(controller *c)
             {
                 const uint8_t disable[] = {0x00, 0x00};
 
-                command_ok(c, "stopping LE's scan", HCI_LE_SET_SCAN_ENABLE, disable, sizeof(disable), NULL, 0);
+                bt_command_ok(c, "stopping LE's scan", HCI_LE_SET_SCAN_ENABLE, disable, sizeof(disable), NULL, 0);
                 start_names(c);
             }
 
@@ -618,7 +566,7 @@ static void step(controller *c)
             if(c->name_waiting && !c->name_complete && now < c->until) break;
 
             if(c->name_waiting && !c->name_complete)
-                command(c, HCI_REMOTE_NAME_REQUEST_CANCEL, c->name_address, 6, NULL, 0, COMMAND_TIMEOUT);
+                bt_command(c, HCI_REMOTE_NAME_REQUEST_CANCEL, c->name_address, 6, NULL, 0, COMMAND_TIMEOUT);
 
             c->name_waiting = false;
             next_name(c);
@@ -638,8 +586,8 @@ static void tick(void *context)
 
     for(int i = 0; i < CONTROLLERS; i++)
     {
-        step(&controllers[i]);
-        scanning |= controllers[i].used && controllers[i].phase != SCAN_IDLE;
+        step(&bt_controllers[i]);
+        scanning |= bt_controllers[i].used && bt_controllers[i].phase != SCAN_IDLE;
     }
 
     if(!scanning && timer >= 0)
@@ -734,7 +682,7 @@ static int64_t sys_power(syscall_frame *frame)
     {
         // A scan stops with the reset, which ends the inquiry, LE's scanning and a name asked for.
         c->phase = SCAN_IDLE;
-        worked   = command_ok(c, "reset", HCI_RESET, NULL, 0, NULL, 0);
+        worked   = bt_command_ok(c, "reset", HCI_RESET, NULL, 0, NULL, 0);
 
         if(!c->gone) c->state = worked ? DOS64_BLUETOOTH_OFF : DOS64_BLUETOOTH_FAILED;
 
