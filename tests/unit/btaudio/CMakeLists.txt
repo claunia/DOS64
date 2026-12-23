@@ -33,3 +33,6 @@ target_sources(btaudio_tests PRIVATE msbc_tests.cpp "${btaudio}/msbc.c")
 
 # The Hands-Free Profile's Audio Gateway (D384).
 target_sources(btaudio_tests PRIVATE hfp_tests.cpp "${btaudio}/hfp.c")
+
+# The Hands-Free Profile's 16 kHz halved and 8 kHz doubled for CVSD (D384).
+target_sources(btaudio_tests PRIVATE hfprate_tests.cpp "${btaudio}/hfprate.c")
