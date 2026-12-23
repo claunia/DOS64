@@ -22,7 +22,7 @@
 
 These functions read and set the date and time, convert between UTC and local time, time and wait, and set the time
 the computer switches itself on. They are DOS64's calls of group 05h. DOS64's clock counts UTC, and gives local time in
-the zone of `CONFIG.SYS`'s `TZ=`; C's `time` and `localtime` give the same.
+the zone of the `TZ=` of `CONFIG.SYS`; C's `time` and `localtime` give the same.
 
 [.function]
 === dos64_get_time, dos64_set_time
@@ -38,9 +38,21 @@ int64_t dos64_set_time(const dos64_time *time);
 ----
 
 Description::
-The `dos64_get_time` function gives the local date and time, in the zone of `CONFIG.SYS`'s `TZ=`, in the `dos64_time` at
-`time`: its year, month, day, hour, minute, second and hundredths, as INT 21h AH=2Ah and AH=2Ch did. `dos64_set_time`
-sets them, and the computer's clock, as DATE and TIME do.
++
+--
+The `dos64_get_time` function gives the local date and time, in the zone of the `TZ=` of `CONFIG.SYS`, in the
+`dos64_time` at `time`, as INT 21h AH=2Ah and AH=2Ch did. `dos64_set_time` sets them, and the computer's clock, as DATE
+and TIME do. The fields are:
+
+`year`::: The year, as 2026. Where a `dos64_time` gives a file's time, 0 means the file system does not keep it.
+
+`month`, `day`::: The month, 1 to 12, and the day of the month, 1 to 31.
+
+`hour`, `minute`, `second`::: The time of day, from 0:00:00 to 23:59:59.
+
+`hundredths`::: The hundredths of the second, 0 to 99; `dos64_set_time` takes the time to the second, and leaves them
+out.
+--
 
 Returns::
 0.
@@ -122,12 +134,29 @@ int64_t dos64_time_zone_info(dos64_time_zone *zone);
 ----
 
 Description::
-The `dos64_time_zone_info` function describes the time zone, from `CONFIG.SYS`'s `TZ=`, in the `dos64_time_zone` at
-`zone`, whose `size` the caller sets first: its IANA name, as `Europe/Madrid`, the abbreviation of the local time now,
-as `CEST`, its offset east of UTC in seconds, whether summer time is in force, and whether the RTC keeps UTC.
++
+--
+The `dos64_time_zone_info` function describes the time zone, from the `TZ=` of `CONFIG.SYS`, in the `dos64_time_zone`
+at `zone`. The program sets its `size` to `sizeof(dos64_time_zone)` first: DOS64 fills as much of the structure as that
+says, and sets `size` to the size of its own. The fields are:
+
+`name`::: The zone's IANA name, as `Europe/Madrid`, or `UTC` when `CONFIG.SYS` sets no `TZ=`.
+
+`abbreviation`::: The abbreviation of the local time in force now, as `CET` or `CEST`.
+
+`offset`::: The seconds the local time is ahead of UTC now, negative west of Greenwich: local time is UTC plus
+`offset`.
+
+`summer`::: 1 while summer time is in force.
+
+`rtc_utc`::: 1 when the computer's clock keeps UTC, as `RTC=UTC` says, and 0 when it keeps local time.
+--
 
 Returns::
 0.
+
+Errors::
+`DOS64_E_INVALID_PARAMETER` when `size` is less than 4.
 
 See Also::
 `dos64_convert_time`
@@ -148,13 +177,23 @@ int64_t dos64_convert_time(dos64_zone_time *time, unsigned how);
 ----
 
 Description::
++
+--
 The `dos64_convert_time` function gives a time in UTC and in local time, from either, in the zone and at the offset in
 force then, in the `dos64_zone_time` at `time`. With `DOS64_CONVERT_FROM_UTC` its `utc` is given, with
-`DOS64_CONVERT_FROM_LOCAL` its `local`, both in seconds since 1970. Of a local hour that repeats as summer time ends,
-the first is taken, unless `DOS64_CONVERT_SECOND` is added; of one that summer time skips, as if the time before went
-on. The offset and whether it is summer time come back with it, and with `DOS64_CONVERT_ABBREVIATION` the abbreviation
-of the local time then, as `CET` or `CEST`, in `abbreviation`; without it, `time` may be the structure without its
-abbreviation, as programs built before it have it.
+`DOS64_CONVERT_FROM_LOCAL` its `local`, both in seconds since 1970, local time counted as if it were UTC. Of a local
+hour that repeats as summer time ends, the first is taken, unless `DOS64_CONVERT_SECOND` is added; of one that summer
+time skips, as if the time before went on. The function fills the other fields:
+
+`utc`, `local`::: The time in UTC and in local time.
+
+`offset`::: The seconds local time was ahead of UTC then: `local` is `utc` plus `offset`.
+
+`summer`::: 1 when summer time was in force then.
+
+`abbreviation`::: With `DOS64_CONVERT_ABBREVIATION`, the abbreviation of the local time then, as `CET` or `CEST`.
+Without it, `time` may be the structure without its `abbreviation`, as programs built before it have it.
+--
 
 Returns::
 0.

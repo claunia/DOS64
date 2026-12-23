@@ -40,13 +40,37 @@ int64_t dos64_get_country(unsigned country, unsigned codepage,
 ----
 
 Description::
-The `dos64_get_country` function gives country `country`'s information and tables in code page `codepage`, in the
++
+--
+The `dos64_get_country` function gives the information and tables of country `country` in code page `codepage`, in the
 `dos64_country_info` at `info`, as INT 21h AH=38h and AX=6501h to 6507h gave them: 0 is the current country, and the
-country's own code page. The information is the date's order, `DOS64_DATE_MDY`, `_DMY` or `_YMD`; the currency's symbol,
-its place, `DOS64_CURRENCY_AFTER`, `_SPACE` and `_DECIMAL`, and its digits; the thousands, decimal, date, time and list
-separators; and whether the clock has 24 hours, `DOS64_TIME_24`. The tables are the upper case of the bytes 80h to FFh,
-for text and for file names, the sorting weight of every byte, and the characters that end a file name. Other countries
-than the current one are read from the country file; their strings and tables are in the code page asked for.
+country's own code page. Other countries than the current one are read from the country file; their strings and tables
+are in the code page asked for. Each string ends with a zero byte. The fields are:
+
+`country`, `codepage`::: The country's code, as 34 for Spain, and the code page of its strings and tables.
+
+`info`::: The 34 bytes of INT 21h AH=38h, in fields of their own:
+
+`date_format`:::: The order of the date, `DOS64_DATE_MDY`, `DOS64_DATE_DMY` or `DOS64_DATE_YMD`.
+
+`currency`, `currency_format`, `currency_digits`:::: The currency's symbol; its place, `DOS64_CURRENCY_AFTER` when it
+follows the amount, `DOS64_CURRENCY_SPACE` with a space between them, and `DOS64_CURRENCY_DECIMAL` when it takes the
+place of the decimal separator; and its digits after the decimal separator.
+
+`thousands`, `decimal`, `date_separator`, `time_separator`, `list_separator`:::: The separators.
+
+`time_format`:::: `DOS64_TIME_24` for a 24-hour clock, else 0.
+
+`case_map`:::: The address of DOS's case map routine, which DOS64 has not: 0.
+
+`upper`::: The upper case of the bytes 80h to FFh, as AX=6502h gave it.
+
+`file_upper`::: The same for file names, as AX=6504h gave it.
+
+`collate`::: The sorting weight of each byte, as AX=6506h gave it.
+
+`terminators`::: The table of the characters that end a file name, as AX=6505h gave it, its size first, in a word.
+--
 
 Returns::
 The country.
@@ -254,11 +278,25 @@ int64_t dos64_keyb_select(int installed);
 ----
 
 Description::
++
+--
 The `dos64_keyb_install` function installs a keyboard layout, one record of DOS64's `KEYBOARD.SYS` of `bytes` bytes, as
 KEYB does; the kernel turns the layout's Unicode characters into the active code page's, again whenever it changes. NULL
-leaves the built-in US layout alone. `dos64_keyb_get_info` describes the layout in a `dos64_keyb_info`: its code, such
-as `GR`, whether one is installed and in use, its layer, its keyboard ID, and its code pages. `dos64_keyb_select` uses
-the US layout with 0, or the installed one with 1, as Ctrl+Alt+F1 and Ctrl+Alt+F2 do.
+leaves the built-in US layout alone. `dos64_keyb_select` uses the US layout with 0, or the installed one with 1, as
+Ctrl+Alt+F1 and Ctrl+Alt+F2 do. `dos64_keyb_get_info` describes the layout in a `dos64_keyb_info`, whose fields are:
+
+`name`::: The installed layout's code, such as `GR`; empty when there is none.
+
+`installed`, `active`::: 1 when KEYB installed a layout, and 1 while it is used, 0 while the US one is.
+
+`layer`::: Of a layout with more than one alphabet, the one in use, from 0. Of one with two, Alt with the left Shift
+chooses the first and Alt with the right Shift the second.
+
+`id`::: The keyboard ID of the `/ID:` switch of KEYB.
+
+`codepage`, `codepages`::: The code page the layout's characters are in, the active one; and those the layout was made
+for, the first preferred, 0 after the last.
+--
 
 Returns::
 0.

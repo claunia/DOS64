@@ -42,8 +42,9 @@ Description::
 The `dos64_find_first` function starts a search for the files and directories `pattern` names, with DOS's wildcards, `*`
 and `?`, in its last part, as INT 21h AH=4Eh did; `attributes` adds the hidden and system files and the directories,
 with `DOS64_ATTR_HIDDEN`, `DOS64_ATTR_SYSTEM` and `DOS64_ATTR_DIRECTORY`, to the ordinary files every search finds. The
-first match goes in the `dos64_find_data` at `data`: its `dos64_file_info`, its long name and its 8.3 name, both in
-UTF-8; the short name is empty on a file system without one. A search that finds nothing where it was named looks in
+first match goes in the `dos64_find_data` at `data`: `info`, its `dos64_file_info`, as `dos64_get_info` describes it;
+`name`, its long name; and `short_name`, its 8.3 name, as `NAME.EXT`, empty on a file system without one; both names in
+UTF-8. A search that finds nothing where it was named looks in
 APPEND's directories when APPEND says so.
 
 Returns::
@@ -354,8 +355,22 @@ int64_t dos64_get_info(const char *path, dos64_file_info *info);
 ----
 
 Description::
-The `dos64_get_info` function describes the file or directory `path` in the `dos64_file_info` at `info`: its size, the
-times it was created, modified and accessed, its attributes, and its drive, 0 for A:.
++
+--
+The `dos64_get_info` function describes the file or directory `path` in the `dos64_file_info` at `info`. The fields
+are:
+
+`size`::: The file's size in bytes.
+
+`created`, `modified`, `accessed`::: The times it was created, last written and last accessed, each a `dos64_time` in
+local time, as `dos64_get_time` describes it. A time the file system does not keep has a `year` of 0; FAT keeps the
+day it was accessed, without the time.
+
+`attributes`::: Its attributes: `DOS64_ATTR_READ_ONLY`, `DOS64_ATTR_HIDDEN`, `DOS64_ATTR_SYSTEM`,
+`DOS64_ATTR_VOLUME`, `DOS64_ATTR_DIRECTORY` and `DOS64_ATTR_ARCHIVE`.
+
+`drive`::: Its drive, 0 for A:.
+--
 
 Returns::
 0.
@@ -820,11 +835,13 @@ dos64_path_parts *dos64_split_path(const char *path,
 ----
 
 Description::
-The `dos64_split_path` function splits `path` into its drive, `"C:"`, its directory with its final separator,
-`"\DOS64\"`, its name, `"COMMAND"`, and its extension with its dot, `".COM"`, in the `dos64_path_parts` at `parts`, as
-DOS compilers' `fnsplit` and `_splitpath` did. `\` and `/` both separate directories; the extension is the last dot of
-the last part and what follows it, and `.` and `..` are names. Parts too long for their fields are cut short. It makes
-no system call.
+The `dos64_split_path` function splits `path` into the fields of the `dos64_path_parts` at `parts`, each empty when
+the path has no such part: `drive`, as `"C:"`; `directory`, with its final separator, as `"\DOS64\"`, empty for the
+current one; `name`, as `"COMMAND"`; and `extension`, with its dot, as `".COM"`; as `fnsplit` and `_splitpath` of
+compilers for DOS did. `\` and `/` both separate directories; the extension is the last dot of
+the last part and what follows it, and `.` and `..` are names. The fields hold `DOS64_DRIVE_MAX` bytes for the drive,
+`DOS64_DIRECTORY_MAX` for the directory and `DOS64_NAME_MAX` for the name and for the extension, their zero bytes
+included; parts too long for them are cut short. It makes no system call.
 
 Returns::
 `parts`.

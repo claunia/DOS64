@@ -392,13 +392,27 @@ int64_t dos64_keyboard_keys(dos64_key_event *events, size_t count,
 ----
 
 Description::
++
+--
 The `dos64_keyboard_keys` function takes up to `count` of the key events `DOS64_KEYBOARD_MODE_KEYS` kept, the oldest
 first, into `events`. When none is waiting it waits up to `milliseconds` for one: 0 not at all, and
-`DOS64_KEYBOARD_WAIT` until one comes. Each `dos64_key_event` gives the key, as a scan code set 1 make code with 0x80
-added for the keys sent with an E0 prefix; its flags, `DOS64_KEY_EVENT_RELEASED`, `_REPEAT` for a press the key's repeat
-makes, and `_CHARACTER` for another key word of the key before, as a dead key's; the key word it gave, or 0; the shift
-state after it; and the time, in milliseconds since DOS64 started. 256 events are kept; those past them are lost until
-they are read.
+`DOS64_KEYBOARD_WAIT` until one comes. 256 events are kept; those past them are lost until they are read. The fields of
+each `dos64_key_event` are:
+
+`key`::: The key, as a scan code set 1 make code, with 80h added for the keys sent with an E0 prefix.
+
+`flags`::: `DOS64_KEY_EVENT_RELEASED` when the key was released, else it was pressed; `DOS64_KEY_EVENT_REPEAT` for a
+press the repeat of the key makes; and `DOS64_KEY_EVENT_CHARACTER` for no key, but another key word of the key before
+it, as a dead key gives.
+
+`word`::: The key word the event gave, the scan code in its high byte and the character in its low one, as INT 16h
+AH=10h gives it, or 0 for none.
+
+`shifts`::: The shift state after the event, as `dos64_keyboard_state` gives it: `DOS64_KEY_RIGHT_SHIFT`,
+`DOS64_KEY_LEFT_CTRL` and the others.
+
+`time`::: When it came, in milliseconds since DOS64 started.
+--
 
 Returns::
 How many events it took.
@@ -524,11 +538,47 @@ int64_t dos64_access_set(const dos64_access_settings *settings);
 ----
 
 Description::
++
+--
 The `dos64_access_get` function gives the keyboard's access aids, as the ACCESS program shows them: StickyKeys,
 MouseKeys, ToggleKeys, the Keyboard Response group (RepeatKeys, SlowKeys and BounceKeys), ShowSounds, SerialKeys and
 TimeOut, whether each is on and its settings, as the keys that turn them on and off left them; with `defaults` non-zero,
 AccessDOS's defaults instead. `dos64_access_set` sets them; an aid turned off lets go of the keys and buttons it holds.
-The structure's `size` member is set to its size before either is called.
+The program sets `size` to `sizeof(dos64_access_settings)` before calling either. Each field but the numbers is 0 or 1,
+and the times are in milliseconds:
+
+`sticky`, `sticky_lock`, `sticky_two_keys_off`::: StickyKeys is on; a modifier pressed twice locks; two keys pressed at
+once turn it off.
+
+`sticky_sound_on_off`, `sticky_sound_modifier`, `sticky_click`::: The sirens of StickyKeys as Shift pressed five times
+turns it on or off; its beeps as a modifier is latched, locked and let go; a click for every key pressed while it is on.
+
+`mouse`, `mouse_sound`::: MouseKeys is on, and its sirens as left Alt, left Shift and Num Lock turn it on or off.
+
+`mouse_speed`, `mouse_ramp`::: The top speed of MouseKeys, 1 to 1000 pixels a second, and the time it takes to reach
+it, 100 to 10000.
+
+`toggle`, `toggle_sound_on_off`::: ToggleKeys is on, and its sirens as Num Lock held turns it on or off.
+
+`response`, `response_sound`::: The Keyboard Response group is on, and its sirens as the right Shift held turns it on or
+off.
+
+`repeat_rate`, `repeat_delay`::: RepeatKeys: the time between repeats, 0 for none, up to 10000, and the time before the
+first, 100 to 10000.
+
+`slow`, `slow_click`::: SlowKeys: the time a key is held to be taken, 0 for off, up to 10000; and its clicks as a key
+is pressed and as it is taken.
+
+`bounce`::: BounceKeys: the time after the release of a key during which it is not taken again, 0 for off, up to 10000.
+
+`show_note`, `show_flash`::: ShowSounds shows its symbol in the top left corner, or flashes the screen instead.
+
+`serial`, `serial_port`, `serial_baud`::: SerialKeys takes its port, which is 1 to 4, for COM1 to COM4, at 300, 600,
+1200, 2400, 4800 or 9600 baud.
+
+`timeout`, `timeout_sound`, `timeout_minutes`::: TimeOut is on; its siren as it turns the aids off; and the minutes
+without a key that it waits, 1 to 240.
+--
 
 Returns::
 0.

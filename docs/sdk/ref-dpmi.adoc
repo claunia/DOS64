@@ -43,10 +43,11 @@ These functions are the VDM's DPMI host's, which runs DPMI clients natively. `do
 `dos64_dpmi_run` runs a client from the `dos64_dpmi_context` at `context` until it stops, and gives back its registers
 and why it stopped.
 +
-The `dos64_dpmi_context` holds the client's registers, `eax` to `esp`, `eip` and `eflags`, whose IF is always set and
-IOPL 0 while it runs, and its selectors, `cs`, `ss`, `ds`, `es`, `fs` and `gs`; `slice`, the milliseconds it may run
-before it stops, 0 for no limit; and, set when it stops, `vector`, the exception's vector, or `DOS64_DPMI_SLICE` when
-its time ran out, `error_code`, the exception's error code or 0, and `fault_address`, a page fault's linear address.
+The `dos64_dpmi_context` holds the client's registers, `eax`, `ebx`, `ecx`, `edx`, `esi`, `edi`, `ebp`, `esp`, `eip` and
+`eflags`, whose IF is always set and IOPL 0 while it runs, and its selectors, `cs`, `ss`, `ds`, `es`, `fs` and `gs`;
+`slice`, the milliseconds it may run before it stops, 0 for no limit; and, set when it stops, `vector`, the exception's
+vector, or `DOS64_DPMI_SLICE` when its time ran out, `error_code`, the exception's error code or 0, and `fault_address`,
+a page fault's linear address.
 
 Returns::
 0.

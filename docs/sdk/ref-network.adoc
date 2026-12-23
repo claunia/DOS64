@@ -215,11 +215,38 @@ int64_t dos64_net_mapping(unsigned index, dos64_net_use_info *info);
 ----
 
 Description::
-The `dos64_net_map` function connects a server's share, `"\\server\share"`, with the user, password and domain of the
-`dos64_net_use` at `use`, or NET LOGON's when its user is empty, and gives it a drive letter, as NET USE does; with its
-`printer` set, a printer share instead, which LPTn's output then goes to. `dos64_net_unmap` disconnects a network drive,
-refusing while files are open on it unless `force`; `dos64_net_unmap_printer` a network printer, whose job is printed.
-`dos64_net_mapping` describes network drive `index`, then the printers, in a `dos64_net_use_info`.
++
+--
+The `dos64_net_map` function connects a server's share and gives it a drive letter, as NET USE does, or connects a
+printer share, which the output of an LPT port then goes to. `dos64_net_unmap` disconnects a network drive, refusing
+while files are open on it unless `force`; `dos64_net_unmap_printer` a network printer, whose job is printed. The
+fields of the `dos64_net_use` at `use` are:
+
+`size`::: `sizeof(dos64_net_use)`, which the program sets.
+
+`drive`::: The drive to give the share, 1 for A:, or 0 for the highest letter free.
+
+`printer`::: 1 for LPT1: to 3 for LPT3:, with a `drive` of 0, for a printer share; 0 for a drive.
+
+`unc`::: The share, as `"\\server\share"`.
+
+`user`, `password`, `domain`::: The user, the password and the user's domain or workgroup, which may be empty. With an
+empty `user`, the logon of NET LOGON is used, or else an anonymous one, which the server may make its guest.
+
+`dos64_net_mapping` describes network drive `index`, then the printers, in the `dos64_net_use_info` at `info`, whose
+`size` the program sets first. Its other fields are:
+
+`drive`, `printer`::: The drive, 1 for A:, or 0 for a printer; and the printer, 1 for LPT1: to 3 for LPT3:, or 0 for a
+drive.
+
+`unc`, `user`::: The share, and the user it was connected as.
+
+`guest`::: 1 when the server took the logon as its guest's.
+
+`connected`::: 1, or 0 once the connection to the server was lost.
+
+`dialect`::: The version of SMB spoken, as 0302h for 3.0.2, or 0100h for the NT LM 0.12 of SMB1.
+--
 
 Returns::
 `dos64_net_map`: the drive, 1 for A:, or the printer, 1 for LPT1; the others 0.
@@ -284,10 +311,10 @@ int64_t dos64_net_who(dos64_net_use *logon);
 ----
 
 Description::
-The `dos64_net_logon` function logs on with the user, password and domain of the `dos64_net_use` at `logon`, as NET
-LOGON does, for the connections that give no user. `dos64_net_logoff` forgets the logon and disconnects every network
-drive, refusing while files are open on one unless `force`. `dos64_net_who` gives the user and domain logged on, the
-password left empty, and an empty user without a logon.
+The `dos64_net_logon` function logs on with the `user`, `password` and `domain` of the `dos64_net_use` at `logon`, as
+NET LOGON does, for the connections that give no user. `dos64_net_logoff` forgets the logon and disconnects every
+network drive, refusing while files are open on one unless `force`. `dos64_net_who` gives the user and domain logged on,
+the password left empty, and an empty user without a logon.
 
 Returns::
 0.
@@ -344,7 +371,9 @@ int64_t dos64_net_view(const dos64_net_use *server,
 
 Description::
 The `dos64_net_view` function lists the shares of the server whose `"\\server"` is the `unc` of the `dos64_net_use` at
-`server`, as NET VIEW does: up to `count` of them, each a `dos64_net_share`, in `shares`.
+`server`, as NET VIEW does: up to `count` of them, each a `dos64_net_share`, in `shares`. Each gives the share's
+`name`; its `type`, `DOS64_SHARE_DISK`, `DOS64_SHARE_PRINTER`, `DOS64_SHARE_DEVICE` or `DOS64_SHARE_IPC`, with
+`DOS64_SHARE_SPECIAL` added for an administrative share, as `C$`; and the server's `remark` on it.
 
 Returns::
 How many shares the server has.
@@ -371,8 +400,10 @@ int64_t dos64_net_change_password(const dos64_net_password *change);
 ----
 
 Description::
-The `dos64_net_change_password` function changes a user's password on a server, as NET PASSWORD does, with the
-`dos64_net_password` at `change`; the user is NET LOGON's when it is empty, and the logon then takes the new password.
+The `dos64_net_change_password` function changes a user's password on a server, as NET PASSWORD does. The program sets
+the `size` of the `dos64_net_password` at `change` to `sizeof(dos64_net_password)`, and its `server`, as `"\\server"`
+or `"server"`; `user` and `domain`, the user and its domain or workgroup; and `old_password` and `new_password`. The
+user is that of NET LOGON when `user` is empty, and the logon then takes the new password.
 
 Returns::
 0.
@@ -491,7 +522,8 @@ int64_t dos64_accept(int64_t socket, dos64_net_peer *peer);
 Description::
 The `dos64_bind` function gives a socket its local `port`, or one the system chooses with 0. `dos64_listen` has a bound
 stream socket wait for connections, `backlog` of them at most; `dos64_accept` takes the next, as a new socket, with who
-made it in the `dos64_net_peer` at `peer` when it is not NULL, waiting for one unless the socket does not wait.
+made it in the `dos64_net_peer` at `peer` when it is not NULL, its `address` and its `port`, waiting for one unless the
+socket does not wait.
 
 Returns::
 `dos64_accept`: the new socket; the others 0.
@@ -613,8 +645,11 @@ int64_t dos64_poll(dos64_net_poll *sockets, size_t count,
 
 Description::
 The `dos64_poll` function waits until one of `count` sockets is ready, as `poll` and `select` do elsewhere, at most
-`milliseconds`, or for as long as it takes with 0xFFFFFFFF: each `dos64_net_poll` names a socket and the events wanted,
-`DOS64_POLL_READ` and `DOS64_POLL_WRITE`, and gets those that hold, with `DOS64_POLL_ERROR` and `DOS64_POLL_HANGUP`.
+`milliseconds`, or for as long as it takes with 0xFFFFFFFF. Each `dos64_net_poll` names a socket in `socket` and the
+events wanted in `events`: `DOS64_POLL_READ`, for data, a connection to accept, or the end of the stream, and
+`DOS64_POLL_WRITE`, for room to send. The function sets its `revents` to those that hold, with `DOS64_POLL_ERROR` when
+the connection failed and `DOS64_POLL_HANGUP` when the peer sends no more, which are given whether they are wanted or
+not.
 
 Returns::
 How many sockets are ready; 0 when the time ran out.
@@ -638,14 +673,18 @@ int64_t dos64_socket_info(int64_t socket, dos64_net_socket_info *info);
 ----
 
 Description::
-The `dos64_socket_info` function describes a socket in the `dos64_net_socket_info` at `info`: its kind, its state, its
-local and remote addresses and ports.
+The `dos64_socket_info` function describes a socket in the `dos64_net_socket_info` at `info`, whose `size` the program
+sets to `sizeof(dos64_net_socket_info)` first: `type`, `DOS64_SOCKET_STREAM` or `DOS64_SOCKET_DATAGRAM`; `state`, the
+TCP state of a stream socket, from 0 for CLOSED in the order of RFC 793: LISTEN, SYN-SENT, SYN-RECEIVED, ESTABLISHED,
+FIN-WAIT-1, FIN-WAIT-2, CLOSE-WAIT, CLOSING, LAST-ACK and TIME-WAIT; `local` and `remote`, its own address and port and
+those of its peer, each a `dos64_net_peer`; and `readable` and `writable`, the bytes waiting to be read and the room to
+send.
 
 Returns::
 0.
 
 Errors::
-`DOS64_E_INVALID_HANDLE`.
+`DOS64_E_INVALID_HANDLE`, and `DOS64_E_INVALID_PARAMETER` when `size` is less than 4.
 
 Systems::
 DOS64
@@ -669,8 +708,10 @@ int64_t dos64_packet_receive(int64_t channel, void *buffer,
 
 Description::
 These functions give a program the Ethernet frames of an interface, as a packet driver gave DOS programs theirs, as the
-VDM's does. `dos64_packet_open` opens a channel on interface `index` under an address of its own, given in the
-`dos64_net_packet_info` at `info`; `dos64_packet_close` closes it. `dos64_packet_send` sends a frame, from its
+VDM's does. `dos64_packet_open` opens a channel on interface `index` under an address of its own, and describes it in
+the `dos64_net_packet_info` at `info`, whose `size` the program sets first: `mac`, the channel's address, that of the
+card made locally administered and changed in one byte; and `mtu`, the largest payload, without the Ethernet header.
+`dos64_packet_close` closes it. `dos64_packet_send` sends a frame, from its
 destination address to the end of its payload, the source address being the channel's; `dos64_packet_receive` takes the
 oldest frame received, without waiting, cut to `size`.
 
@@ -838,7 +879,9 @@ Each entry gives the access point's address in `bssid`; the network's name, `ssi
 of any value and are followed by a null; whether its beacons hide the name, in `hidden`, with `ssid_length` 0 until an
 answer to a probe request names it; its channel, as `channel`, its number in its band, and `mhz`, whose band it is
 in; its signal, in dBm, as last heard, or `DOS64_WIFI_NO_SIGNAL`; its fastest rate of 802.11b and g in `max_rate`,
-whether it does 802.11n in `ht` and 802.11ax in `he`; how long ago it was last heard, in milliseconds, in `age`;
+whether it does 802.11n in `ht` and 802.11ax in `he`; how long ago it was last heard, in milliseconds, in `age`; the
+capability information of its beacons, as 802.11 gives it, in `capabilities`, and the time between them, in units of
+1024 microseconds, in `interval`;
 `DOS64_WIFI_NETWORK_REPORTED` in `flags` for a 6 GHz access point not heard yet, which another access point's neighbour
 report named, of the name of that access point's network when the report says so, and joined once its channel's scan
 hears it; and how it protects its frames, in `security`, these flags:

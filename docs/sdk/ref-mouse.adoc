@@ -117,9 +117,10 @@ int64_t dos64_mouse_set_position(int x, int y);
 ----
 
 Description::
-The `dos64_mouse_get_status` function gives, in the `dos64_mouse_status` at `status`, where the pointer is, in the
-virtual screen's coordinates, the buttons down, `DOS64_MOUSE_LEFT`, `_RIGHT`, `_MIDDLE`, `_BUTTON4` and `_BUTTON5`, and
-the wheel's steps since they were last asked for, as INT 33h AX=0003h did. `dos64_mouse_set_position` moves the pointer,
+The `dos64_mouse_get_status` function tells where the pointer is and what buttons are down, as INT 33h AX=0003h did, in
+the `dos64_mouse_status` at `status`: `x` and `y`, the pointer's place in the virtual screen's coordinates; `buttons`,
+those down, `DOS64_MOUSE_LEFT`, `_RIGHT`, `_MIDDLE`, `_BUTTON4` and `_BUTTON5`; and `wheel`, the wheel's steps towards
+the user since they were last asked for, negative away from the user. `dos64_mouse_set_position` moves the pointer,
 inside its range, as AX=0004h did.
 
 Returns::
@@ -145,10 +146,11 @@ int64_t dos64_mouse_releases(int button, dos64_mouse_count *count);
 ----
 
 Description::
-The `dos64_mouse_presses` function gives how many times `button` was pressed since it was last asked, and where the
-pointer was the last time, in the `dos64_mouse_count` at `count`, as INT 33h AX=0005h did; `dos64_mouse_releases` the
-same for its releases, as AX=0006h did. `button` is 0 for the left button, 1 the right one, 2 the middle one, and 3 and
-4 a five-button mouse's others; -1 gives the wheel's steps, as CuteMouse did.
+The `dos64_mouse_presses` function tells how many times `button` was pressed since it was last asked, as INT 33h
+AX=0005h did, in the `dos64_mouse_count` at `count`: `count`, the presses; `x` and `y`, where the pointer was at the
+last one; and `buttons`, the buttons down now. `dos64_mouse_releases` does the same for its releases, as AX=0006h did.
+`button` is 0 for the left button, 1 the right one, 2 the middle one, and 3 and 4 the others of a five-button mouse; -1
+gives the wheel's steps in `count`, as CuteMouse did.
 
 Returns::
 0.
@@ -322,8 +324,9 @@ The `dos64_mouse_alt_handler` function sets one of up to three alternate handler
 while the keys of its `mask` are held, as INT 33h AX=0018h did. The mask has the conditions it is called for,
 `DOS64_MOUSE_MOVED` and the left and right buttons', and at least one of `DOS64_MOUSE_ALT_SHIFT`, `_CTRL` and `_ALT`;
 the handler is called as the event handler is, its conditions with the keys held. The same keys again replace it, and
-NULL removes it. `dos64_mouse_get_alt_handler` finds the one of `mask`'s keys, in a `dos64_mouse_alternate`, as AX=0019h
-did.
+NULL removes it. `dos64_mouse_get_alt_handler` finds the one set for the keys of `mask`, as AX=0019h did, in the
+`dos64_mouse_alternate` at `handler`: `mask`, its whole mask, conditions and keys; `handler`, the function's address;
+and `context`, what it is given.
 
 Returns::
 `dos64_mouse_alt_handler`: 0; `dos64_mouse_get_alt_handler`: 1, or 0 when there is none.
@@ -433,8 +436,9 @@ int64_t dos64_mouse_get_sensitivity(dos64_mouse_sensitivity *sensitivity);
 
 Description::
 The `dos64_mouse_set_sensitivity` function sets the sensitivity across, `x`, down, `y`, and of the double speed
-threshold, each 1 to 100, 50 being normal, as INT 33h AX=001Ah did; `dos64_mouse_get_sensitivity` reads them, as
-AX=001Bh did. `CONFIG.SYS`'s `MOUSE=` sets them at start.
+threshold, each 1 to 100, 50 being normal, as INT 33h AX=001Ah did. `dos64_mouse_get_sensitivity` reads them, as
+AX=001Bh did, into the `x`, `y` and `double_speed` of the `dos64_mouse_sensitivity` at `sensitivity`. The `MOUSE=` of
+`CONFIG.SYS` sets them at start.
 
 Returns::
 0.
@@ -480,9 +484,24 @@ int64_t dos64_mouse_get_info(dos64_mouse_info *info);
 ----
 
 Description::
++
+--
 The `dos64_mouse_get_info` function describes the mouse in the `dos64_mouse_info` at `info`, as INT 33h AX=0024h and
-AX=0026h did: the driver's version, the first mouse's kind and IRQ, the most buttons any has, whether one has a wheel,
-how many there are, whether the driver is enabled, and the virtual screen's size.
+AX=0026h did. When several mice are plugged in, their movements and buttons are put together. The fields are:
+
+`version`::: The version of the driver's interface, as the BX of AX=0024h: 0820h for 8.20.
+
+`type`, `irq`::: The kind of the first mouse, `DOS64_MOUSE_PS2` or `DOS64_MOUSE_USB`, or `DOS64_MOUSE_NONE` without
+one, and its IRQ, 0 for a USB mouse.
+
+`buttons`, `wheel`::: The most buttons any mouse has, and 1 when one has a wheel.
+
+`mice`::: How many mice there are.
+
+`enabled`::: 1, or 0 after `dos64_mouse_enable` stopped following the mouse.
+
+`width`, `height`::: The size of the virtual screen: coordinates go from 0 to `width` - 1 and `height` - 1.
+--
 
 Returns::
 0.
@@ -533,10 +552,12 @@ int64_t dos64_mouse_get_ranges(dos64_mouse_ranges *ranges);
 ----
 
 Description::
-The `dos64_mouse_get_cursor` function gives the cursor's visibility counter, 0 when it shows and below when it is hidden
-as many times, and its hot spot, in a `dos64_mouse_cursor`, as INT 33h AX=002Ah did. `dos64_mouse_get_ranges` gives
-where the pointer may go and the virtual screen's largest coordinates, in a `dos64_mouse_ranges`, as AX=0031h and
-AX=0026h did.
+The `dos64_mouse_get_cursor` function describes the cursor in the `dos64_mouse_cursor` at `cursor`, as INT 33h AX=002Ah
+did: `shown`, its visibility counter, 0 when it shows and below when it is hidden as many times; and `hot_x` and
+`hot_y`, the graphics cursor's hot spot, from its top left corner. `dos64_mouse_get_ranges` tells, in the
+`dos64_mouse_ranges` at `ranges`, as AX=0031h and AX=0026h did, where the pointer may go, from `min_x` and `min_y` to
+`max_x` and `max_y`, as `dos64_mouse_range_x` and `dos64_mouse_range_y` set them, and the largest coordinates of the
+virtual screen, `most_x` and `most_y`.
 
 Returns::
 0.
@@ -565,10 +586,12 @@ int64_t dos64_mouse_profile(unsigned profile);
 Description::
 An acceleration profile speeds the pointer up more as the mouse moves faster: up to 32 steps of a speed, in mickeys a
 thirtieth of a second, and the factor, in sixteenths, of the speeds from it on, applied after the sensitivity and the
-double speed threshold. `dos64_mouse_set_profiles` loads four, in a `dos64_mouse_profiles` laid out as INT 33h
-AX=002Bh's buffer, or DOS64's own with NULL, and chooses `active`, 1 to 4; `dos64_mouse_get_profiles` reads them, as
-AX=002Ch did; `dos64_mouse_profile` chooses one, or with 0 only asks, as AX=002Dh did. DOS64's are Normal, which adds
-nothing and is chosen at first, Moderate, Fast and Fastest.
+double speed threshold. `dos64_mouse_set_profiles` loads four, in a `dos64_mouse_profiles` laid out as the buffer of INT
+33h AX=002Bh, or DOS64's own with NULL, and chooses `active`, 1 to 4: `lengths`, the steps of each profile; `speeds` and
+`factors`, each step's speed, rising, and its factor, 16 being 1, with 7Fh and 16 in the steps not used; and `names`,
+the profiles' names, padded with blanks. `dos64_mouse_get_profiles` reads them, as AX=002Ch did; `dos64_mouse_profile`
+chooses one, or with 0 only asks, as AX=002Dh did. DOS64's are Normal, which adds nothing and is chosen at first,
+Moderate, Fast and Fastest.
 
 Returns::
 `dos64_mouse_get_profiles` and `dos64_mouse_profile`: the profile in use; `dos64_mouse_set_profiles`: 0.

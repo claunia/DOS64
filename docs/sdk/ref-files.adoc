@@ -371,8 +371,9 @@ int64_t dos64_handle_info(int64_t handle, dos64_file_info *info);
 ----
 
 Description::
-The `dos64_handle_info` function describes `handle`'s file in the `dos64_file_info` at `info`: its size, the times it
-was created, modified and accessed, as `dos64_time`, its attributes, and its drive, 0 for A:.
+The `dos64_handle_info` function describes the file open as `handle` in the `dos64_file_info` at `info`, with the
+fields `dos64_get_info` gives: its `size`, the times it was `created`, `modified` and `accessed`, its `attributes`, and
+its `drive`, 0 for A:. For a device, such as `CON`, the structure is all zero but its `drive`, 0FFh.
 
 Returns::
 0.

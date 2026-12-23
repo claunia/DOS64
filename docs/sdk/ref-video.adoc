@@ -411,8 +411,8 @@ int64_t dos64_video_get_dac(unsigned first, unsigned count,
 
 Description::
 The `dos64_video_set_dac` function sets `count` entries of the DAC, the 256 colours of the palette, from `first`, to the
-`dos64_rgb` colours at `colours`, 8 bits a component, as INT 10h AX=1010h and 1012h did; `dos64_video_get_dac` reads
-them, as AX=1015h and 1017h did.
+`dos64_rgb` colours at `colours`, each its `red`, `green` and `blue`, 0 to 255, as INT 10h AX=1010h and 1012h did;
+`dos64_video_get_dac` reads them, as AX=1015h and 1017h did.
 
 Returns::
 0.

@@ -27,6 +27,12 @@ a Windows program, and calls nothing of Windows. Its functions follow the Micros
 do. `long` is 32 bits wide, as on Windows, and `wchar_t` 32 bits, as on Unix; `+__DOS64__+` is defined in every
 compilation.
 
+What marks it as a DOS64 program, so that a Windows program is not taken for one, is a `dos64_program_header` in a
+section named `.dos64`, which the SDK's start-up code gives every program. Its fields are `magic`, the eight characters
+of `DOS64_PROGRAM_MAGIC`, `DOS64EXE`, without a zero byte; `abi_major` and `abi_minor`, the version of DOS64's
+interface the program was built for, `DOS64_ABI_MAJOR` and `DOS64_ABI_MINOR`; and `flags`, 0. DOS64 refuses a
+program without the header, or whose `abi_major` is not its own, with `DOS64_E_BAD_FORMAT`.
+
 A program starts at `main()`, given its arguments as DOS's command line splits them, with the environment that
 `getenv()` reads, and ends when `main()` returns or `exit()` is called; its exit code is what `ERRORLEVEL` tests
 afterwards. `abort()` ends it with code 3. There are no signals, and no `fork()`: a program runs another with DOS64's

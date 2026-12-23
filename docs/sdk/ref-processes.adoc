@@ -270,10 +270,24 @@ int64_t dos64_last_fault(dos64_fault *fault);
 ----
 
 Description::
++
+--
 The `dos64_last_fault` function describes the exception that ended the last program the program ran, when its ending is
-`DOS64_ENDED_FAULT`: the exception's vector and name, the processor's error code, the address of the instruction, for a
-page fault the address it accessed, and the program or DLL the instruction is in, with its offset there. It fills the
-`dos64_fault` at `fault`.
+`DOS64_ENDED_FAULT`, in the `dos64_fault` at `fault`. The fields are:
+
+`vector`, `name`::: The exception's vector, as 0 for a divide error, 6 for an invalid opcode, 13 for a general
+protection fault or 14 for a page fault, and its name, as `page fault`.
+
+`error_code`::: The error code the processor gives with the exceptions that have one; for a page fault, bit 1 is set
+for a write and bit 4 for an instruction fetch.
+
+`address`::: The address of the instruction.
+
+`accessed`::: For a page fault, the address the instruction accessed.
+
+`module`, `offset`::: The name of the program or DLL the instruction is in, and its offset there, which the map or a
+disassembly of that file finds; an empty `module` and 0 when it is in neither.
+--
 
 Returns::
 0.
@@ -360,10 +374,27 @@ dos64_pib *dos64_get_pib(void);
 ----
 
 Description::
++
+--
 The `dos64_get_pib` function gives the program's process information block, `dos64_pib`, which plays the part of DOS's
-program segment prefix: its size and version, the program's id and its parent's, the program's full path, its command
-line as given, its environment, as `NAME=value` strings ended by an empty one, with the room it has, and where its image
-and its stack are.
+program segment prefix. The program gets the same pointer in RCX at its entry point. The fields are:
+
+`size`, `version`::: The size of the structure, which may grow in a later version of DOS64, and its version, 1.
+
+`id`, `parent_id`::: The program's id, and that of the program that ran it, 0 for the first program.
+
+`program`::: The program's full path.
+
+`command_line`::: What follows the program's name on its command line, as given, without the 127 characters' limit of
+DOS.
+
+`environment`, `environment_size`::: Its environment, `NAME=value` strings, each ending with a zero byte, then an empty
+string; and the bytes it may take, its strings and the room left after them, which the program may fill.
+
+`image`, `image_size`::: Where the program's image is loaded, and its size.
+
+`stack`, `stack_size`::: The lowest byte of its stack, and its size.
+--
 
 Returns::
 A pointer to the program's `dos64_pib`, which lasts as long as the program.
@@ -517,9 +548,8 @@ The `dos64_set_handler` function installs one of the program's handlers, as a DO
 to go on, or 0 to end the program.
 
 `DOS64_HANDLER_CRITICAL_ERROR`::: `int handler(const dos64_critical_error *error)`, called for a critical error, as a
-drive not ready or a sharing violation in compatibility mode: the drive, or 0xFF for a character device and its name,
-whether it was writing, the error, and the answers allowed; it returns `DOS64_CRITICAL_IGNORE`, `_RETRY`, `_ABORT` or
-`_FAIL`.
+drive not ready or a sharing violation in compatibility mode, which `error` describes as `dos64_critical_ask` tells;
+it returns `DOS64_CRITICAL_IGNORE`, `_RETRY`, `_ABORT` or `_FAIL`.
 
 A NULL `handler` puts the system's own back, which asks the user.
 --
@@ -549,15 +579,33 @@ int64_t dos64_critical_ask(const dos64_critical_error *error);
 ----
 
 Description::
++
+--
 The `dos64_critical_ask` function asks the user on the console what to do about the critical error `error` describes,
 with the question DOS64 asks a program that has no critical error handler of its own: the error and the drive or
 device, as "Not ready reading drive A", then "Abort, Retry, Ignore, Fail?" with the answers the error allows. It only
 asks: a critical error handler calls it to put the question as DOS64 does, then does what it chooses with the answer.
-COMMAND.COM's own handler does so, and ends the command, not itself, when the user chooses Abort.
+COMMAND.COM's own handler does so, and ends the command, not itself, when the user chooses Abort. The fields of the
+`dos64_critical_error` are:
+
+`drive`::: The drive, 0 for A:, or 0FFh for a character device.
+
+`writing`::: 1 when the error came writing, 0 reading.
+
+`allowed`::: The answers allowed, one bit for each, `1 << DOS64_CRITICAL_RETRY` for Retry and so on: all four, but
+Ignore for a sharing or a lock violation.
+
+`error`::: The error, as `DOS64_E_NOT_READY`, `DOS64_E_WRITE_PROTECT` or `DOS64_E_SHARING_VIOLATION`.
+
+`device`::: The character device's name, as `PRN`, with a `drive` of 0FFh; empty for a drive.
+--
 
 Returns::
 `DOS64_CRITICAL_IGNORE`, `DOS64_CRITICAL_RETRY`, `DOS64_CRITICAL_ABORT` or `DOS64_CRITICAL_FAIL`, one of those
 `error` allows.
+
+Errors::
+`DOS64_E_INVALID_PARAMETER` when `allowed` allows none.
 
 See Also::
 `dos64_set_handler`
@@ -636,10 +684,10 @@ int64_t dos64_debug_load(const char *path, const char *command_line,
 
 Description::
 The `dos64_debug_load` function, for debuggers, loads the program `path` with its command line, its DLLs started, and
-stops it at its entry point, giving its registers in the `dos64_debug_registers` at `registers`: `rax` to `rsp`, `r8`
-to `r15`, `rip` and `rflags`. A NULL `path` gives a program of nothing but a stack,
-which runs code the debugger keeps in its own memory, allocated with `DOS64_MEMORY_EXECUTE`, from the RIP it sets. One
-program is debugged at a time.
+stops it at its entry point, giving its registers in the `dos64_debug_registers` at `registers`: `rax`, `rbx`, `rcx`,
+`rdx`, `rsi`, `rdi`, `rbp`, `rsp`, `r8`, `r9`, `r10`, `r11`, `r12`, `r13`, `r14`, `r15`, `rip` and `rflags`. A NULL
+`path` gives a program of nothing but a stack, which runs code the debugger keeps in its own memory, allocated with
+`DOS64_MEMORY_EXECUTE`, from the RIP it sets. One program is debugged at a time.
 
 Returns::
 The loaded program's `dos64_pib`, as an address.

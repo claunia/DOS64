@@ -63,10 +63,25 @@ int64_t dos64_get_drive_info(int drive, dos64_drive_info *info);
 ----
 
 Description::
++
+--
 The `dos64_get_drive_info` function describes `drive`, 1 for A:, or 0 for the current one, in the `dos64_drive_info` at
-`info`: its file system's name, as `FAT32` or `exFAT`, its label and serial number, its cluster size, its clusters and
-those free, as INT 21h AH=36h gave the free space, its kind, `DOS64_DRIVE_FLOPPY`, `_FIXED`, `_CDROM`, `_RAM` or
-`_NETWORK`, and whether it is a SUBST or an assigned drive.
+`info`. The fields are:
+
+`filesystem`::: Its file system's name, as `FAT32`, `exFAT` or `ISO9660`.
+
+`label`, `serial`::: Its label, in UTF-8, empty when it has none, and its serial number.
+
+`cluster_size`, `clusters`, `free_clusters`::: The bytes of a cluster, and how many clusters it has and how many are
+free, as INT 21h AH=36h gave the free space.
+
+`kind`::: Its kind: `DOS64_DRIVE_FLOPPY`, `DOS64_DRIVE_FIXED`, `DOS64_DRIVE_CDROM`, `DOS64_DRIVE_RAM` or
+`DOS64_DRIVE_NETWORK`, a share of a server that NET USE gave a letter. A SUBST drive gives its host's kind.
+
+`flags`::: `DOS64_DRIVE_FLAG_SUBST` for a directory of another drive that SUBST made a drive, whose volume's
+information is its host's, and `DOS64_DRIVE_FLAG_ASSIGNED` for a letter ASSIGN sends to another drive, whose
+information is that drive's.
+--
 
 Returns::
 0.

@@ -281,10 +281,18 @@ int64_t dos64_uefi_get_variable(const char *name,
 ----
 
 Description::
-The `dos64_uefi_get_variable` function reads the firmware's UEFI variable `name` of the vendor `vendor`, a GUID, into
-`buffer` of `size` bytes, and its attributes, `DOS64_UEFI_NON_VOLATILE`, `_BOOT_SERVICE` and `_RUNTIME`, into
-`attributes` when it is not NULL, as SYS reads the boot entries. The firmware's runtime services must be on:
-LOADER.INI's `runtime=off` leaves them out.
++
+--
+The `dos64_uefi_get_variable` function reads the firmware's UEFI variable `name` of the vendor `vendor` into `buffer` of
+`size` bytes, and its attributes, `DOS64_UEFI_NON_VOLATILE`, `_BOOT_SERVICE` and `_RUNTIME`, into `attributes` when it
+is not NULL, as SYS reads the boot entries. The firmware's runtime services must be on: the setting `runtime=off` of
+`LOADER.INI` leaves them out.
+
+The vendor is a GUID, laid out in a `dos64_guid` as UEFI has it: `data1`, its first 32 bits, `data2` and `data3`, the
+next two groups of 16 bits, and `data4`, its last 8 bytes, in the order they are written. The GUID
+8BE4DF61-93CA-11D2-AA0D-00E098032B8C of UEFI's global variables is `{0x8BE4DF61, 0x93CA, 0x11D2, {0xAA, 0x0D, 0x00,
+0xE0, 0x98, 0x03, 0x2B, 0x8C}}`.
+--
 
 Returns::
 The variable's size.
