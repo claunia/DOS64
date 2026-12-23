@@ -40,10 +40,11 @@ int64_t dos64_video_next_mode(int64_t after);
 
 Description::
 The `dos64_video_get_mode` function describes the current video mode in the `dos64_video_mode` at `mode`, as INT 10h
-AH=0Fh did: its number, whether it is graphics, its bits a pixel, its size in pixels or characters, its character cells,
-pages, font height and colours, and whether it is the display itself rather than scaled onto it. `dos64_video_mode_info`
-describes the mode `mode`, as VBE's 4F01h did, and `dos64_video_next_mode` steps through the modes there are, after -1
-for the first, as VBE's 4F00h list.
+AH=0Fh did: `number`, its number; `graphics`, 0 for a text mode; `bits_per_pixel`, 1, 2, 4, 8 or 32 in a graphics mode;
+`width` and `height`, its size in pixels, or in columns and rows in a text mode; `columns` and `rows`, its character
+cells; `pages`; `font_height`, the scan lines of a character; `colours`; and `native`, 1 when the mode is the display
+itself rather than scaled onto it. `dos64_video_mode_info` describes the mode `mode`, as VBE's 4F01h did, and
+`dos64_video_next_mode` steps through the modes there are, after -1 for the first, as VBE's 4F00h list.
 
 Returns::
 `dos64_video_next_mode`: the next mode's number; the others 0.
@@ -70,9 +71,38 @@ int64_t dos64_video_set_mode(unsigned mode, unsigned flags);
 ----
 
 Description::
++
+--
 The `dos64_video_set_mode` function sets the video mode `mode`, a BIOS mode number, as INT 10h AH=00h did, or a VBE one,
 as 4F02h did; `DOS64_VIDEO_KEEP` in `flags` keeps the screen's contents, as bit 7 of the BIOS's mode number did. Text
-modes and graphics modes up to the display's own are drawn on the display, scaled.
+modes and graphics modes up to the display's own are drawn on the display, scaled. The modes have these constants:
+
+[cols="2,3"]
+|===
+|Mode |What it is
+
+|`DOS64_VIDEO_TEXT_40X25`, `DOS64_VIDEO_TEXT_80X25`
+|Text, 40 or 80 columns of 25 rows, 16 colours; 80 columns of 43 or 50 rows with `dos64_video_text_rows`.
+
+|`DOS64_VIDEO_TEXT_MONO`
+|Text, 80 by 25, with monochrome attributes.
+
+|`DOS64_VIDEO_CGA_320X200`, `DOS64_VIDEO_CGA_640X200`
+|CGA's graphics, 4 and 2 colours.
+
+|`DOS64_VIDEO_EGA_320X200`, `DOS64_VIDEO_EGA_640X200`, `DOS64_VIDEO_EGA_640X350`
+|EGA's graphics, 16 colours.
+
+|`DOS64_VIDEO_VGA_640X480X2`, `DOS64_VIDEO_VGA_640X480`, `DOS64_VIDEO_VGA_320X200`
+|VGA's graphics, 2, 16 and 256 colours.
+
+|`DOS64_VIDEO_VESA_640X480`
+|VBE's 640 by 480 with 256 colours; the other VBE modes up to 1280 by 1024 follow VBE's numbers.
+
+|`DOS64_VIDEO_NATIVE`
+|The display itself, at its own size, 32 bits a pixel.
+|===
+--
 
 Returns::
 0.
@@ -509,8 +539,9 @@ int64_t dos64_video_map_screen(dos64_video_map *map);
 
 Description::
 The `dos64_video_map_screen` function maps the screen into the program, as DOS programs used segments B800h and A000h
-and VBE's linear framebuffer, and describes it in the `dos64_video_map` at `map`: its address, the bytes from one row to
-the next, its size, its bits a pixel, and in 32-bit modes where red, green and blue are. A text mode's cells are
+and VBE's linear framebuffer, and describes it in the `dos64_video_map` at `map`: `address`, where it is; `pitch`, the
+bytes from one row to the next; `width` and `height`, its size; `bits_per_pixel`; and in 32-bit modes `red_shift`,
+`green_shift` and `blue_shift`, the bit each colour's byte starts at. A text mode's cells are
 `uint16_t`, character and attribute; a graphics mode's pixels are a byte each up to 8 bits a pixel. What the program
 writes there is shown at the next tick, 60 times a second, or at once with `dos64_video_present`.
 
