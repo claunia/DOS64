@@ -9770,3 +9770,69 @@ revision 3118h, BR/EDR and LE, 4 ACL buffers of 1021 bytes and 6 of LE's of 251;
 around (212 advertising reports), OFF and ON worked. On the host, the TLVs, the files' names, both headers' fragments
 and the commands of the real `.sfi` byte for byte, its `.ddc`'s records, and Realtek's formats, project IDs and patches
 cut from the real `rtl_bt` files of both formats. No Realtek controller was at hand: BTRTL.SYS is untried on one.
+
+### D385: Bluetooth's serial ports: BTCOM.SYS's COM devices over RFCOMM, MODE's settings as RPN, the lines as MSC
+
+2026-12-23. M28's Serial Port Profile (SPP 1.2), on the RFCOMM layer D383 gives the kernel, written from SPP 1.2,
+RFCOMM 1.2 (its null-modem emulation) and the TS 07.10 control messages it keeps. Untested on hardware, as the user
+asked: no serial device was paired.
+
+- **A loadable driver, BTCOM.SYS** (`drivers/bluetooth/btcom`), as few machines need it:
+  `DEVICE=BTCOM.SYS [COMn=address[,channel]]... [COMn=SERVER] [/IDLE:seconds] [/Q]`, up to four ports named COM2 to
+  COM9; COM1 is refused, as it carries the kernel's log and the debug monitor (D068). With no port named, COM5 is the
+  server port. A port named as a UART's hides that UART from programs, as a DOS device driver replaced the device of
+  its name: COM5 and up are the convention, COM2 to COM4 for an old program that knows only those.
+- **A client port** belongs to a paired device's address. As a program opens it, the driver holds the device's ACL
+  connection (`dos64k_bluetooth_connect()`), asks SDP for its Serial Port records (1101h) and takes the first whose
+  ProtocolDescriptorList is L2CAP then RFCOMM with a server channel, or the channel the line gives (for a device with
+  several, or one that publishes none), joins the device's RFCOMM session, the kernel's one for the link, which HSP and
+  HFP share, and opens the DLC. SPP 1.2 asks for security mode 4: the layer encrypts with the device's key, so a port
+  works only with a paired device. The connection is let go `/IDLE:` seconds (10 by default) after the last handle
+  closes, once what was written has gone, or 10 s past that at most, so that commands one after another (a COPY, then a
+  TYPE) do not page the device each time. A connection that cannot be made fails reads and writes as not ready for 2 s,
+  then the next use calls again, so a program that tries in a loop does not page without end. A connection lost drops
+  DSR, CTS and DCD (their changes marked), drops what was not sent, keeps what came for reading, fails a read waiting
+  as not ready, and the next use calls again.
+- **The server port**: DOS64 publishes an SDP record, the Serial Port class, L2CAP and RFCOMM on the server channel the
+  RFCOMM layer gives, the public browse group, English's language base, the profile at 1.2 and the name `DOS64 COMn`,
+  and listens on its channel. A paired device that opens a DLC to it gets the port, one device at a time; the device
+  ends the connection, never DOS64. Until one comes, reads wait as on a UART with nothing plugged in, and writes fill
+  the ring until `TO=` and `RETRY=` decide, as D068 says.
+- **Bytes** go through unchanged: the line settings are a virtual port's, told to the device, which may bridge to a
+  real line (an RS-232 adapter) or ignore them (a GPS, a printer, a microcontroller's module). The rings are D068's:
+  4 KiB received, 2 KiB to send, with `kernel/src/dev/uart.c`'s rings and flow control.
+- **MODE's settings are RPN's** (sent as a DLC opens, and again when a change alters what RPN carries): the speed as
+  the nearest of RPN's nine rates, 2400 to 230400 (the faster halfway, 2400 for the slower speeds), the speed asked
+  kept for MODE to show; the data bits; one stop bit, or one and a half, which TS 07.10 has for two with 6 data bits
+  or more; parity and its type; `XON=ON` as XON/XOFF on input and output, `RTS=HS` as RTR on input, `OCTS=ON` as RTR on
+  output, `DTR=HS` as RTC on input and `ODSR=ON` as RTC on output; `IDSR=` stays the port's, RPN having no flag for
+  it. A device's RPN command is answered taking every parameter but a rate with no code, and its values become the
+  port's, so that MODE shows what the device set; a port's speed goes to 230400.
+- **The modem lines are MSC's**, RFCOMM's null modem: DOS64 sends RTC for DTR, RTR for RTS, and DV with DTR (a null
+  modem wires DTR to the other end's DCD), never IC or FC; the device's RTR is CTS, its RTC DSR, its IC RI and its DV
+  DCD, in the 16550's modem status register with its change bits, which `DOS64_SYS_PORT_GET` clears as it reads
+  them. The handshakes are D068's: RTS or DTR drop at three quarters of the receive ring and come back at a quarter;
+  XON and XOFF go ahead of the data; output waits for CTS with `OCTS=ON` and for DSR with `ODSR=ON`. MODE COMn BREAK
+  sends MSC's break octet, in its 200 ms units (1 to 15); a break received is counted as D068's.
+- **Credits** are RFCOMM's flow control, which SPP 1.2 requires: a port gives the device credits only for the frames
+  its receive ring has room for, so nothing the device sends is dropped while a program does not read; RTS and XOFF
+  only reach a device that bridges to a real line.
+- **The pure half** is written and tested on the host: `spp.c` (RPN's values both ways and the answer to a device's,
+  MSC's signals and breaks, a device's Serial Port record found and DOS64's built, checked with the kernel's SDP
+  server), `port.c` (rings, flow control, credits, the settings and status `DOS64_SYS_PORT_GET` gives, the connection's
+  decisions as a client and a server) and `config.c` (the command line). The driver compiles the kernel's `sdp.c` and
+  `dev/uart.c`, as BTAUDIO.SYS compiles `sdp.c`.
+- **What the driver waits for.** The driver ABI's character devices (`dos64_char_device`) are told neither of opens
+  nor of closes, and carry no port settings: BTCOM.SYS needs a serial device of its own, added by a new function with a
+  structure that has a size field (read, write, input ready, open, close, get and set `dos64_port_settings`, break),
+  and the kernel's `DOS64_SYS_PORT_GET`, `DOS64_SYS_PORT_SET` and `DOS64_SYS_PORT_BREAK` must take `DOS64_PORT_COM1`
+  + 4 to + 8 (05h to 09h, below LPT's 11h) and route them to the device, and MODE take COM5 to COM9. Until then a port
+  would connect at its first read or write and let go `/IDLE:` seconds after its last use (a program polling for
+  input or a read waiting counts as a use), its settings 9600 baud, 8 data bits, no parity, 1 stop bit, out of MODE's
+  reach. And D383's RFCOMM must be reachable by a loadable driver: the session of a device's link shared by its
+  profiles, a DLC opened to a channel and a server channel listened on, an SDP record registered with the kernel's
+  server, and the credits it gives asked of the DLC's owner instead of its fixed seven. The glue is written once both
+  are on devel.
+- **The VDM**: its DOSBox Staging has serial ports with the null modem and soft modem backends. A backend opening
+  DOS64's COMn as a device (`serialN=` naming the port in `VDM.INI`) would take BTCOM.SYS's ports as any other, and
+  give DOS programs a Bluetooth serial device on their COM1 to COM4; no change to the VDM now.
