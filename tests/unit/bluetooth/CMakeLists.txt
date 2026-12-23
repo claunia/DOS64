@@ -18,12 +18,13 @@
 #
 # Unit tests for the kernel's Bluetooth layer (drivers/bluetooth), built for the host from its own sources: HCI's
 # commands, packets put together, and the events of inquiry, LE scanning and remote names; SMP's commands and pairing
-# methods, and the pairing cryptography against the specification's sample data, with the host's mbedTLS.
+# methods, the pairing cryptography against the specification's sample data, with the host's mbedTLS, and
+# BLUETOOTH.INI.
 
 set(bluetooth "${PROJECT_SOURCE_DIR}/drivers/bluetooth")
 
-dos64_add_unit_test(bluetooth_tests SOURCES hci_tests.cpp devices_tests.cpp smp_tests.cpp smpcrypto_tests.cpp
-                                            "${bluetooth}/hci.c" "${bluetooth}/devices.c" "${bluetooth}/smp.c"
-                                            "${bluetooth}/smpcrypto.c"
+dos64_add_unit_test(bluetooth_tests SOURCES hci_tests.cpp devices_tests.cpp keys_tests.cpp smp_tests.cpp
+                                            smpcrypto_tests.cpp "${bluetooth}/hci.c" "${bluetooth}/devices.c"
+                                            "${bluetooth}/keys.c" "${bluetooth}/smp.c" "${bluetooth}/smpcrypto.c"
                                     LIBRARIES dos64_base dos64_mbedtls_full)
 target_include_directories(bluetooth_tests PRIVATE "${bluetooth}" "${PROJECT_SOURCE_DIR}/kernel/include")

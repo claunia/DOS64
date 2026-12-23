@@ -1894,6 +1894,10 @@ controller through to the VM, and the exit criteria are on real hardware.
       and L2CAP are left)
 - [ ] Pairing and bonding: Secure Simple Pairing (numeric comparison, passkey entry for keyboards, Just Works) on
       BR/EDR, LE Secure Connections and legacy pairing through SMP; the link keys, LTKs and IRKs kept
+      (D371: SMP's cryptography, P-256 with the public key checked, SMP's commands, the method chosen, the key file
+      and private addresses resolved are written and checked against the specification's sample data on the host;
+      the pairing state machines over L2CAP and HCI's pairing events, and the file read and written by the kernel,
+      are left)
 - [ ] `BLUETOOTH`: scans and lists the devices around with their names and kinds, pairs one (showing the passkey a
       keyboard must type, or the number to compare), lists the paired ones and whether they are connected,
       connects, disconnects and forgets them, and turns the controller on and off; its HELP topic

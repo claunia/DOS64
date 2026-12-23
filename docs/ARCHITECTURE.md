@@ -9076,6 +9076,48 @@ on every try. Even a block that could be given would leave DOS64, the VDM's own 
 nothing. The reserve keeps them a share that grows with the machine; a client that knows better can still ask for
 more with AX=0501h, which is only refused when DOS64 cannot give it.
 
+### D371: Pairing's foundations: SMP's cryptography and commands, the method table, and BLUETOOTH.INI
+
+2026-12-23. What pairing (D358) is built on, pure and tested on the host, before the state machines that need L2CAP:
+
+- **The cryptography** (`drivers/bluetooth/smpcrypto.c`), on mbedTLS as the 802.11 layer has it (D289): SMP's `e`,
+  `ah`, `c1`, `s1`, AES-CMAC, `f4`, `f5`, `f6`, `g2`, `h6` and `h7`, the conversions between an LTK and a BR/EDR link
+  key both ways (through `h7` when both sides set CT2, else `h6`), Secure Simple Pairing's `f1`, `g`, `f2` and `f3`
+  with P-256 (HMAC-SHA-256 and SHA-256), and P-256's key pairs and DHKey. The peer's public key is checked to be a
+  point of the curve before it is used (both coordinates below p, on the curve, not the infinity), as the "Invalid
+  Curve" erratum demands; the debug key pair is known, and two public keys of the same X, neither the debug one, are
+  told apart for the pairing to fail. Values are kept as SMP and HCI carry them, least significant byte first; the
+  functions put the specification's messages together most significant byte first. It is the only file of the layer
+  that includes mbedTLS: the kernel builds it in a library of its own with the 802.11 layer's configuration
+  (`net/wifi/mbedtls/config.h`), which already had every module it calls (AES, CMAC, MD with SHA-256, and the bignums
+  and ECP of P-256 that SAE uses), so the kernel's mbedTLS did not grow; the tests build it with the host's. Random
+  numbers are the caller's, a function as SAE takes (the kernel's `random_bytes()`); mbedTLS's blinding draws from it.
+  BR/EDR's `h3`, `h4` and `h5` are not written: Secure Simple Pairing, its AES-CCM keys included, is the controller's
+  Link Manager's work, the host giving only its IO capabilities and its user's answers, so `f1` to `f3` are kept for
+  the tests and for out-of-band data the host might make.
+- **Every function is checked against the specification's sample data**: volume 3, part H, appendix D (AES-CMAC's
+  RFC 4493 vectors, `f4`, `f5`, `f6`, `g2`, `h6`, `ah`, `h7`, and the four key conversions) and the examples of `c1`
+  and `s1` in 2.2.3 and 2.2.4; volume 2, part G, 7.1.2 (both P-256 data sets: each public key from its private key,
+  and the same DHKey both ways, the first set's A being the debug key) and 7.2 (`f1`, `g`, `f2` and `f3` with P-256).
+  The sample of `g` gives as its "output" the six digits already, 147680 (000240E0h), not the 32 bits.
+- **SMP's commands** (`drivers/bluetooth/smp.c`): all fourteen built and taken apart, a wrong length or a field out of
+  its range (IO capability, OOB flag, key size outside 7 to 16, keypress type, identity address type) answered with
+  Invalid Parameters, a reserved code ignored. The pairing is decided from the Pairing Request and Response as 2.3.5.1
+  says: Secure Connections when both set SC; OOB when both sides have OOB data in legacy pairing, or either side with
+  Secure Connections; else Just Works when neither asks for MITM; else table 2.8, by the responder's IO capability and
+  the initiator's, whose cells with two methods are Just Works or Passkey Entry in legacy pairing and Numeric
+  Comparison with Secure Connections. The key size is the smaller of the two, the keys distributed those of the
+  response within the request's, bonding, keypress notifications and CT2 only when both ask.
+- **`\DOS64\BLUETOOTH.INI`** (`drivers/bluetooth/keys.c`), read from and written to a buffer, the file's I/O being the
+  kernel's: a section a device, `[AA:BB:CC:DD:EE:FF]`, its address most significant byte first, with `AddressType`
+  (Public or Random), `Controller` (the address of the controller that paired it, which a section must have; a device
+  paired with two controllers has two sections of the same name), `Name`, `Kind` (BLUETOOTH's names of the kinds),
+  `LinkKey` and `LinkKeyType` (HCI's number), `LTK`, `EDIV`, `Rand`, `KeySize`, `Authenticated` and
+  `SecureConnections`, `IRK`, and `IdentityAddress` with `IdentityAddressType`. Keys are in hexadecimal, most
+  significant byte first as the specification prints them; lines end with CR LF and are read with LF alone too, names
+  without case, `;` and `#` start comments, and what is not understood is passed over. A resolvable private address
+  (its two top bits 01) is resolved against the IRKs kept with `ah`, the controller's own bonds only.
+
 ### D372: BTAUDIO.SYS's pure half: the SBC encoder, AVDTP's packets and AVRCP's absolute volume
 
 2026-12-23. The parts of D358's `BTAUDIO.SYS` that touch no channel, written before the L2CAP channels and the driver
