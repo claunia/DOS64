@@ -19,8 +19,21 @@
 # Builds DEBUG.EXE with the DOS64 SDK, with its x86 decoder and assembler and its readers of debugging information.
 
 cmake_minimum_required(VERSION 3.25)
-project(debug LANGUAGES C)
+project(debug LANGUAGES C CXX)
 
-add_executable(debug debug.c apx.c assemble.c dbginfo.c decode.c dwarf.c dwline.c pefile.c tables.c vex.c watch.c)
-target_compile_options(debug PRIVATE -Wall -Wextra -Wno-missing-field-initializers)
-set_target_properties(debug PROPERTIES OUTPUT_NAME DEBUG SUFFIX ".EXE" C_STANDARD 17)
+get_filename_component(DOS64_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
+
+# LLVM's Itanium demangler, imported in third_party/llvm-demangle, shows C++ names; demangle.cpp gives it to DEBUG's C
+# (D379). It needs nothing of the C++ libraries but operator new and delete and std::terminate, which demangle.cpp
+# gives with the C library's malloc, free and abort: DEBUG links as a C program, without libc++, libc++abi and
+# libunwind, which would double its size and bring libc++abi's own copy of the demangler.
+set(demangle "${DOS64_ROOT}/third_party/llvm-demangle")
+set(CMAKE_CXX_IMPLICIT_LINK_LIBRARIES "")
+
+add_executable(debug debug.c apx.c assemble.c dbginfo.c decode.c demangle.cpp dwarf.c dwline.c dwsym.c pefile.c tables.c
+                     vex.c watch.c "${demangle}/lib/Demangle/ItaniumDemangle.cpp")
+target_include_directories(debug PRIVATE "${demangle}/include")
+target_compile_options(debug PRIVATE $<$<COMPILE_LANGUAGE:C>:-Wall -Wextra -Wno-missing-field-initializers>)
+target_compile_options(debug PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions -fno-rtti>)
+target_compile_definitions(debug PRIVATE $<$<COMPILE_LANGUAGE:CXX>:NDEBUG DOS64_DEBUG_NO_CXX_LIBRARY>)
+set_target_properties(debug PROPERTIES OUTPUT_NAME DEBUG SUFFIX ".EXE" C_STANDARD 17 CXX_STANDARD 17 LINKER_LANGUAGE C)

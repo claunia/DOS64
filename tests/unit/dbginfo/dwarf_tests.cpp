@@ -356,12 +356,18 @@ TEST_F(image_test, ReadsADllsUnitAndExports)
     EXPECT_STREQ(info.dw.units[0].name, "lib.c");
     EXPECT_EQ(tags()[DW_TAG_subprogram], 3);
 
-    // Its exports are symbols too, each reaching the next.
-    ASSERT_EQ(info.symbol_count, 2u);
-    EXPECT_STREQ(info.symbols[0].name, "lib_scale");
-    EXPECT_EQ(info.symbols[0].kind, DBG_SYMBOL_EXPORT);
-    EXPECT_EQ(info.symbols[0].address, info.image_base + 0x1000);
-    EXPECT_EQ(info.symbols[0].size, 0x30u);
+    // Its exports are symbols too, each reaching the next symbol.
+    std::vector<const dbg_symbol *> exports;
+
+    for(size_t i = 0; i < info.symbol_count; i++)
+        if(info.symbols[i].kind == DBG_SYMBOL_EXPORT) exports.push_back(&info.symbols[i]);
+
+    ASSERT_EQ(exports.size(), 2u);
+    EXPECT_STREQ(exports[0]->name, "lib_scale");
+    EXPECT_EQ(exports[0]->address, info.image_base + 0x1000);
+    EXPECT_EQ(exports[0]->size, 0x30u);
+    EXPECT_STREQ(exports[1]->name, "lib_negate");
+    EXPECT_EQ(exports[1]->ordinal, 1u);
 
     const dbg_symbol *at = dbg_symbol_at(&info, info.image_base + 0x1010);
 

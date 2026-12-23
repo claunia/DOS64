@@ -124,9 +124,19 @@ void dbg_info_add_exports(dbg_info *info, const pefile *image)
     if(info->symbol_count) qsort(info->symbols, info->symbol_count, sizeof(*info->symbols), compare_symbols);
 
     // An export's size reaches the next symbol's address.
-    for(size_t i = 0; i + 1 < info->symbol_count; i++)
-        if(info->symbols[i].kind == DBG_SYMBOL_EXPORT && !info->symbols[i].size)
-            info->symbols[i].size = info->symbols[i + 1].address - info->symbols[i].address;
+    for(size_t i = 0; i < info->symbol_count; i++)
+    {
+        dbg_symbol *e = &info->symbols[i];
+
+        if(e->kind != DBG_SYMBOL_EXPORT || e->size) continue;
+
+        for(size_t next = i + 1; next < info->symbol_count; next++)
+            if(info->symbols[next].address > e->address)
+            {
+                e->size = info->symbols[next].address - e->address;
+                break;
+            }
+    }
 }
 
 static void read_units(dbg_info *info)
@@ -192,6 +202,7 @@ bool dbg_info_load(dbg_info *info, const void *data, size_t size)
     {
         read_units(info);
         dbg_dwarf_lines(info);
+        dbg_dwarf_symbols(info);
         // LINES
         // SYMBOLS
     }
