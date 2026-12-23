@@ -95,17 +95,48 @@ int64_t dos64_net_ping(dos64_net_echo *echo);
 ----
 
 Description::
++
+--
 The `dos64_net_ping` function sends an ICMP echo request and waits for its reply, an error about it, or the timeout, as
 PING does; the `dos64_net_echo` at `echo` gives the address, the data's size and the timeout, and gets which came and
 how long it took. The data may be up to `DOS64_NET_ECHO_MAX` bytes, 65,507: a request larger than the network's frames
-goes in fragments, and a reply in fragments is put together before it counts.
+goes in fragments, and a reply in fragments is put together before it counts. The data is the alphabet, over and over,
+as other systems' PING sends.
+
+The program sets these fields:
+
+`size`::: `sizeof(dos64_net_echo)`.
+
+`destination`::: The address to send it to.
+
+`timeout`::: The milliseconds to wait for the answer, at most 60000.
+
+`length`::: The data's bytes, at most `DOS64_NET_ECHO_MAX`.
+
+`ttl`::: The request's time to live, 0 for 64.
+
+DOS64 sets these:
+
+`result`::: What came: `DOS64_ECHO_REPLY`, the reply; `DOS64_ECHO_TIMEOUT`, nothing in time; `DOS64_ECHO_UNREACHABLE`,
+a router or the host said the destination is unreachable, with ICMP's code in `code`, 0 for the network, 1 for the host,
+3 for the port; `DOS64_ECHO_TIME_EXCEEDED`, the time to live ran out on the way; or `DOS64_ECHO_NO_ROUTE`, no interface
+is configured to reach the address.
+
+`code`::: An error's ICMP code.
+
+`from`::: The address that answered: the destination, or the router that sent the error.
+
+`reply_ttl`, `reply_length`::: The reply's time to live, and its data's bytes.
+
+`microseconds`::: The time from the request to the answer.
+--
 
 Returns::
-0.
+0, whatever came.
 
 Errors::
-`DOS64_E_INVALID_PARAMETER` only for bad arguments, among them more data than `DOS64_NET_ECHO_MAX`;
-`DOS64_E_NO_MEMORY` when there is no room for the request's data.
+`DOS64_E_INVALID_PARAMETER` only for bad arguments: a `size` too small, more data than `DOS64_NET_ECHO_MAX`, or a
+`timeout` past 60000; `DOS64_E_NO_MEMORY` when there is no room for the request's data.
 
 Systems::
 DOS64
