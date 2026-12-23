@@ -59,10 +59,11 @@
 #define TYPE_CLASS_GET_IF 0xA1
 #define TYPE_STANDARD_IN  0x80
 
-#define CS_MUTE   0x01
-#define CS_VOLUME 0x02
-#define CS_AGC    0x07
-#define CS_RATE   0x01  ///< UAC 1's endpoint's sampling frequency, UAC 2's clock's.
+#define CS_MUTE     0x01
+#define CS_VOLUME   0x02
+#define CS_AGC      0x07
+#define CS_RATE     0x01  ///< UAC 1's endpoint's sampling frequency, UAC 2's clock's.
+#define CS_SELECTOR 0x01  ///< UAC 2's clock selector's input.
 
 typedef struct card card;
 
@@ -390,6 +391,16 @@ static bool setup_direction(card *c, direction *d, const uac_direction *dir, boo
     if(control(c, TYPE_TO_INTERFACE, REQ_SET_INTERFACE, s->alternate, s->interface, NULL, 0) < 0) return false;
 
     uint8_t data[4] = {(uint8_t)rate, (uint8_t)(rate >> 8), (uint8_t)(rate >> 16), (uint8_t)(rate >> 24)};
+
+    // A clock selector takes the input the clock was found through, which need not be the one it has: some devices
+    // keep what the last system chose, another clock at another rate, and play too fast or too slow for the stream.
+    if(c->function.version == 2 && dir->selector)
+    {
+        uint8_t input = 1;
+
+        control(c, TYPE_CLASS_SET_IF, REQ_CUR, CS_SELECTOR << 8, (uint16_t)(dir->selector << 8 | c->function.control),
+                &input, 1);
+    }
 
     // UAC 1: the endpoint's rate, when it has several or says it can be set; UAC 2: the clock's.
     if(c->function.version == 2 && dir->clock)

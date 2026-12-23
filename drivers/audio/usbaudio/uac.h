@@ -88,6 +88,7 @@ extern "C"
         uac_feature feature;   ///< The first feature unit on the path from its output terminal.
         uint16_t    terminal;  ///< The device's own terminal's type: a speaker's, a microphone's, a line's.
         uint8_t     clock;     ///< UAC 2: the clock source of the streaming terminal, 0 for none.
+        uint8_t     selector;  ///< UAC 2: the clock selector on the way to it, set to its first input; 0 for none.
     } uac_direction;
 
     /** An audio function, from its audio control interface. */

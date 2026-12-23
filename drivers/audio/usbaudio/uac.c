@@ -197,15 +197,21 @@ static bool path(const topology *t, uint8_t from, uint8_t to, int depth, uac_fea
     return false;
 }
 
-/** The clock source a terminal's clock leads to, through selectors (their first input) and multipliers. */
-static uint8_t clock_source(const topology *t, uint8_t id)
+/**
+ * The clock source a terminal's clock leads to, through selectors (their first input) and multipliers; @p selector, the
+ * first selector on the way, which has to be told to take that input, or 0.
+ */
+static uint8_t clock_source(const topology *t, uint8_t id, uint8_t *selector)
 {
+    *selector = 0;
+
     for(int depth = 0; id && depth < 8; depth++)
     {
         const entity *e = find(t, id, 0);
 
         if(!e) return 0;
         if(e->subtype == AC2_CLOCK_SOURCE) return id;
+        if(e->subtype == AC2_CLOCK_SELECTOR && !*selector) *selector = id;
 
         id = e->source_count ? e->sources[0] : 0;
     }
@@ -475,7 +481,7 @@ bool uac_parse(const uint8_t *config, size_t length, uint8_t control, bool high_
         const entity *terminal = find(&t, stream_terminal, which ? AC_OUTPUT_TERMINAL : AC_INPUT_TERMINAL);
 
         dir->setting = best[which];
-        dir->clock   = t.version == 2 ? clock_source(&t, terminal->clock) : 0;
+        dir->clock   = t.version == 2 ? clock_source(&t, terminal->clock, &dir->selector) : 0;
     }
 
     return out->play.present || out->record.present;
