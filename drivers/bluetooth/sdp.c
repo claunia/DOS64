@@ -564,3 +564,261 @@ bool sdp_a2dp_sink_record(const sdp_element *lists, sdp_a2dp_info *out)
 
     return false;
 }
+
+// ----- The server
+
+/** Whether @p uuid is somewhere in @p e, nested sequences included. */
+static bool holds_uuid(const sdp_element *e, const uint8_t uuid[16], int depth)
+{
+    uint8_t value[16];
+
+    if(sdp_uuid128(e, value))
+    {
+        for(int i = 0; i < 16; i++)
+            if(value[i] != uuid[i]) return false;
+
+        return true;
+    }
+    if(depth >= SDP_DEPTH_MAX) return false;
+
+    size_t      cursor = 0;
+    sdp_element item;
+
+    while(sdp_next(e, &cursor, &item))
+        if(holds_uuid(&item, uuid, depth + 1)) return true;
+
+    return false;
+}
+
+/** Whether @p record holds every UUID of the ServiceSearchPattern @p pattern. */
+static bool matches(const sdp_record *record, const sdp_element *pattern)
+{
+    sdp_element r, item;
+    size_t      cursor = 0;
+    uint8_t     uuid[16];
+
+    if(!sdp_element_parse(record->data, record->length, &r)) return false;
+
+    while(sdp_next(pattern, &cursor, &item))
+        if(!sdp_uuid128(&item, uuid) || !holds_uuid(&r, uuid, 0)) return false;
+
+    return true;
+}
+
+/** Whether attribute @p id is in the AttributeIDList @p ids: IDs (16 bits) and ranges (32 bits, first and last). */
+static bool asked(const sdp_element *ids, uint16_t id)
+{
+    sdp_element item;
+    size_t      cursor = 0;
+    uint64_t    v;
+
+    while(sdp_next(ids, &cursor, &item))
+    {
+        if(!sdp_uint(&item, &v)) continue;
+        if(item.length == 2 && v == id) return true;
+        if(item.length == 4 && id >= (v >> 16) && id <= (v & 0xFFFF)) return true;
+    }
+
+    return false;
+}
+
+/** A record's ServiceRecordHandle, or 0xFFFFFFFF. */
+static uint32_t handle_of(const sdp_record *record)
+{
+    sdp_element r, value;
+    uint64_t    v;
+
+    if(!sdp_element_parse(record->data, record->length, &r) || !sdp_attribute(&r, 0x0000, &value) ||
+       !sdp_uint(&value, &v))
+        return 0xFFFFFFFF;
+
+    return (uint32_t)v;
+}
+
+/** Writes a sequence's header for @p length bytes of contents (16-bit length): its 3 bytes. */
+static uint8_t *sequence_header(uint8_t *p, size_t length)
+{
+    p[0] = SDP_SEQUENCE << 3 | 6;
+    return put16(p + 1, (uint16_t)length);
+}
+
+/** Appends @p record's attributes that @p ids asks for, as one attribute list, at @p p with @p room: its bytes, or 0.
+ */
+static size_t attribute_list(const sdp_record *record, const sdp_element *ids, uint8_t *p, size_t room)
+{
+    sdp_element r, key, value;
+    size_t      cursor = 0, n = 3;
+    uint64_t    id;
+
+    if(room < 3 || !sdp_element_parse(record->data, record->length, &r)) return 0;
+
+    while(sdp_next(&r, &cursor, &key) && sdp_next(&r, &cursor, &value))
+    {
+        if(!sdp_uint(&key, &id) || !asked(ids, (uint16_t)id)) continue;
+        if(n + key.size + value.size > room) return 0;
+
+        copy(p + n, key.data - (key.size - key.length), key.size);
+        copy(p + n + key.size, value.data - (value.size - value.length), value.size);
+        n += key.size + value.size;
+    }
+
+    sequence_header(p, n - 3);
+    return n;
+}
+
+static size_t error_answer(uint8_t *out, uint16_t transaction, uint16_t code)
+{
+    out[0] = SDP_ERROR_RESPONSE;
+    put16(out + 1, transaction);
+    put16(out + 3, 2);
+    put16(out + 5, code);
+    return 7;
+}
+
+size_t sdp_server_answer(const sdp_record *records, int count, const uint8_t *request, size_t length, uint8_t *out,
+                         size_t room)
+{
+    if(length < SDP_PDU_HEADER || room < SDP_PDU_HEADER + 4) return 0;
+
+    uint8_t        pdu         = request[0];
+    uint16_t       transaction = be16(request + 1);
+    size_t         n           = be16(request + 3);
+    const uint8_t *p           = request + SDP_PDU_HEADER, *end;
+
+    if(n != length - SDP_PDU_HEADER) return error_answer(out, transaction, SDP_ERROR_INVALID_SIZE);
+
+    end = p + n;
+
+    sdp_element pattern = {0}, ids = {0};
+    uint32_t    handle = 0;
+    uint16_t    most;
+
+    // Each request's parameters, in their order, then its continuation state.
+    if(pdu == SDP_SERVICE_SEARCH_REQUEST || pdu == SDP_SERVICE_SEARCH_ATTRIBUTE_REQUEST)
+    {
+        if(!sdp_element_parse(p, (size_t)(end - p), &pattern) || pattern.type != SDP_SEQUENCE ||
+           !sdp_validate(p, pattern.size))
+            return error_answer(out, transaction, SDP_ERROR_INVALID_SYNTAX);
+
+        p += pattern.size;
+    }
+    else if(pdu == SDP_SERVICE_ATTRIBUTE_REQUEST)
+    {
+        if(end - p < 4) return error_answer(out, transaction, SDP_ERROR_INVALID_SYNTAX);
+
+        handle = be32(p);
+        p += 4;
+    }
+    else
+        return error_answer(out, transaction, SDP_ERROR_INVALID_SYNTAX);
+
+    if(end - p < 2) return error_answer(out, transaction, SDP_ERROR_INVALID_SYNTAX);
+
+    most = be16(p);
+    p += 2;
+
+    if(pdu != SDP_SERVICE_SEARCH_REQUEST)
+    {
+        if(!sdp_element_parse(p, (size_t)(end - p), &ids) || ids.type != SDP_SEQUENCE || !sdp_validate(p, ids.size))
+            return error_answer(out, transaction, SDP_ERROR_INVALID_SYNTAX);
+
+        p += ids.size;
+    }
+
+    if(end - p < 1 || end - p != 1 + p[0] || (p[0] != 0 && p[0] != 2))
+        return error_answer(out, transaction, SDP_ERROR_INVALID_STATE);
+
+    size_t offset = p[0] == 2 ? be16(p + 1) : 0;
+
+    // The whole answer's parameters (bar the continuation state), put together, then the part asked for.
+    uint8_t whole[SDP_SERVER_ANSWER_MAX];
+    size_t  total = 0;
+
+    if(pdu == SDP_SERVICE_SEARCH_REQUEST)
+    {
+        uint16_t found = 0;
+
+        for(int i = 0; i < count && found < most && 4 + 4 * (found + 1u) <= sizeof(whole); i++)
+            if(matches(&records[i], &pattern))
+            {
+                uint32_t h = handle_of(&records[i]);
+
+                whole[4 + 4 * found]     = (uint8_t)(h >> 24);
+                whole[4 + 4 * found + 1] = (uint8_t)(h >> 16);
+                whole[4 + 4 * found + 2] = (uint8_t)(h >> 8);
+                whole[4 + 4 * found + 3] = (uint8_t)h;
+                found++;
+            }
+
+        put16(whole, found);
+        put16(whole + 2, found);
+
+        // Few enough handles for one answer: no continuation.
+        size_t answer = 4 + 4u * found;
+
+        if(offset || SDP_PDU_HEADER + answer + 1 > room) return error_answer(out, transaction, SDP_ERROR_INVALID_STATE);
+
+        out[0] = SDP_SERVICE_SEARCH_RESPONSE;
+        put16(out + 1, transaction);
+        put16(out + 3, (uint16_t)(answer + 1));
+        copy(out + SDP_PDU_HEADER, whole, answer);
+        out[SDP_PDU_HEADER + answer] = 0;
+        return SDP_PDU_HEADER + answer + 1;
+    }
+
+    if(pdu == SDP_SERVICE_ATTRIBUTE_REQUEST)
+    {
+        int i = 0;
+
+        while(i < count && handle_of(&records[i]) != handle) i++;
+
+        if(i == count) return error_answer(out, transaction, SDP_ERROR_INVALID_HANDLE);
+
+        total = attribute_list(&records[i], &ids, whole, sizeof(whole));
+    }
+    else
+    {
+        total = 3;
+
+        for(int i = 0; i < count; i++)
+            if(matches(&records[i], &pattern))
+            {
+                size_t one = attribute_list(&records[i], &ids, whole + total, sizeof(whole) - total);
+
+                if(!one) break;
+
+                total += one;
+            }
+
+        sequence_header(whole, total - 3);
+    }
+
+    if(!total || offset > total) return error_answer(out, transaction, SDP_ERROR_INVALID_STATE);
+
+    // As many bytes as the client takes and the PDU holds, and where the next part starts.
+    size_t part = total - offset, fits = room - SDP_PDU_HEADER - 2 - 3;
+
+    if(most && part > most) part = most;
+    if(part > fits) part = fits;
+
+    bool more = offset + part < total;
+
+    out[0] =
+        pdu == SDP_SERVICE_ATTRIBUTE_REQUEST ? SDP_SERVICE_ATTRIBUTE_RESPONSE : SDP_SERVICE_SEARCH_ATTRIBUTE_RESPONSE;
+    put16(out + 1, transaction);
+    put16(out + 3, (uint16_t)(2 + part + (more ? 3 : 1)));
+    put16(out + SDP_PDU_HEADER, (uint16_t)part);
+    copy(out + SDP_PDU_HEADER + 2, whole + offset, part);
+
+    uint8_t *c = out + SDP_PDU_HEADER + 2 + part;
+
+    if(more)
+    {
+        c[0] = 2;
+        put16(c + 1, (uint16_t)(offset + part));
+        return (size_t)(c + 3 - out);
+    }
+
+    c[0] = 0;
+    return (size_t)(c + 1 - out);
+}

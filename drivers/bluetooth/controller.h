@@ -212,6 +212,9 @@ void bt_listen_named(void *controller);
 /** Registers listen.c's owner of the connections devices make to DOS64, and its timer. */
 void bt_listen_init(void);
 
+/** Starts DOS64's SDP server, which answers the channels devices open to PSM 1 (sdpserver.c). */
+void bt_sdp_server_init(void);
+
 #ifdef DOS64_BLUETOOTH_SELFTEST
 /** A test build's self test (selftest.c), started as a controller is on. */
 void bt_selftest_start(void);

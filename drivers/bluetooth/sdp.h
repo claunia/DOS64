@@ -261,6 +261,34 @@ extern "C"
     /** Finds the first A2DP sink's record (Audio Sink, 0x110B) of @p lists. False when there is none. */
     bool sdp_a2dp_sink_record(const sdp_element *lists, sdp_a2dp_info *out);
 
+    /// The server's (part B, 4.4): its error codes, and the most bytes of an answer it puts together.
+#define SDP_ERROR_INVALID_HANDLE 0x0002
+#define SDP_ERROR_INVALID_SYNTAX 0x0003
+#define SDP_ERROR_INVALID_SIZE   0x0004
+#define SDP_ERROR_INVALID_STATE  0x0005
+#define SDP_SERVER_ANSWER_MAX    1024
+
+    /**
+     * One of DOS64's own records, as its SDP server gives it: a data element sequence of attribute ID and value pairs,
+     * in increasing ID order, the first its ServiceRecordHandle (attribute 0000h, a 32-bit unsigned integer).
+     */
+    typedef struct
+    {
+        const uint8_t *data;
+        size_t         length;
+    } sdp_record;
+
+    /**
+     * The server's answer to the request @p request of @p length bytes, made of @p records: a ServiceSearchResponse,
+     * a ServiceAttributeResponse or a ServiceSearchAttributeResponse, or an Error Response, with the request's
+     * transaction ID. A record matches a ServiceSearchPattern when every UUID of the pattern is somewhere in it. An
+     * answer longer than the client takes is given in parts, the continuation state the offset of the next. The bytes
+     * written into @p out, at most @p room (SDP_PDU_HEADER + SDP_SERVER_ANSWER_MAX + 3 is enough), or 0 when the
+     * request is too short to answer at all.
+     */
+    size_t sdp_server_answer(const sdp_record *records, int count, const uint8_t *request, size_t length, uint8_t *out,
+                             size_t room);
+
 #ifdef __cplusplus
 }
 #endif

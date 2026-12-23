@@ -489,3 +489,166 @@ TEST(BluetoothSdp, A2dpSinkRecord)
     sdp_hid_info hid;
     EXPECT_FALSE(sdp_hid_record(&e, &hid));
 }
+
+namespace
+{
+/** DOS64's records, as sdpserver.c has them: an A2DP source and an AVRCP controller. */
+const uint8_t a2dp_source[]       = {0x35, 0x40, 0x09, 0x00, 0x00, 0x0A, 0x00, 0x01, 0x00, 0x01, 0x09, 0x00, 0x01, 0x35,
+                                     0x03, 0x19, 0x11, 0x0A, 0x09, 0x00, 0x04, 0x35, 0x10, 0x35, 0x06, 0x19, 0x01, 0x00,
+                                     0x09, 0x00, 0x19, 0x35, 0x06, 0x19, 0x00, 0x19, 0x09, 0x01, 0x03, 0x09, 0x00, 0x05,
+                                     0x35, 0x03, 0x19, 0x10, 0x02, 0x09, 0x00, 0x09, 0x35, 0x08, 0x35, 0x06, 0x19, 0x11,
+                                     0x0D, 0x09, 0x01, 0x03, 0x09, 0x03, 0x11, 0x09, 0x00, 0x01};
+const uint8_t avrcp_controller[]  = {0x35, 0x43, 0x09, 0x00, 0x00, 0x0A, 0x00, 0x01, 0x00, 0x02, 0x09, 0x00, 0x01, 0x35,
+                                     0x06, 0x19, 0x11, 0x0E, 0x19, 0x11, 0x0F, 0x09, 0x00, 0x04, 0x35, 0x10, 0x35, 0x06,
+                                     0x19, 0x01, 0x00, 0x09, 0x00, 0x17, 0x35, 0x06, 0x19, 0x00, 0x17, 0x09, 0x01, 0x04,
+                                     0x09, 0x00, 0x05, 0x35, 0x03, 0x19, 0x10, 0x02, 0x09, 0x00, 0x09, 0x35, 0x08, 0x35,
+                                     0x06, 0x19, 0x11, 0x0E, 0x09, 0x01, 0x06, 0x09, 0x03, 0x11, 0x09, 0x00, 0x01};
+const sdp_record server_records[] = {
+    {     a2dp_source,      sizeof(a2dp_source)},
+    {avrcp_controller, sizeof(avrcp_controller)}
+};
+
+/** A request: its PDU ID, transaction 0x1234, and its parameters. */
+bytes request(uint8_t pdu, const bytes &parameters)
+{
+    bytes r = {pdu, 0x12, 0x34, (uint8_t)(parameters.size() >> 8), (uint8_t)parameters.size()};
+
+    r.insert(r.end(), parameters.begin(), parameters.end());
+    return r;
+}
+
+bytes serve(const bytes &r, size_t room = 1100)
+{
+    std::vector<uint8_t> out(room);
+    size_t               n = sdp_server_answer(server_records, 2, r.data(), r.size(), out.data(), out.size());
+
+    out.resize(n);
+    return out;
+}
+
+/** The attribute lists' bytes of a ServiceSearchAttributeResponse or ServiceAttributeResponse, and its continuation. */
+bytes lists_of(const bytes &answer, bytes *continuation)
+{
+    size_t count = (size_t)answer[5] << 8 | answer[6];
+
+    *continuation = bytes(answer.begin() + 7 + (long)count, answer.end());
+    return bytes(answer.begin() + 7, answer.begin() + 7 + (long)count);
+}
+}  // namespace
+
+TEST(BluetoothSdpServer, SearchesByService)
+{
+    // Every attribute (0000h to FFFFh) of the records holding Audio Source: the A2DP source's alone.
+    bytes all   = {0x0A, 0x00, 0x00, 0xFF, 0xFF};
+    bytes param = {0x35, 0x03, 0x19, 0x11, 0x0A, 0xFF, 0xFF, 0x35, 0x05};
+
+    param.insert(param.end(), all.begin(), all.end());
+    param.push_back(0);
+
+    bytes a = serve(request(SDP_SERVICE_SEARCH_ATTRIBUTE_REQUEST, param)), c;
+
+    ASSERT_GE(a.size(), 8u);
+    EXPECT_EQ(a[0], SDP_SERVICE_SEARCH_ATTRIBUTE_RESPONSE);
+    EXPECT_EQ(a[1], 0x12);
+    EXPECT_EQ(a[2], 0x34);
+
+    bytes lists = lists_of(a, &c);
+
+    EXPECT_EQ(c, bytes{0});
+
+    sdp_element   e;
+    sdp_a2dp_info sink;
+
+    ASSERT_TRUE(sdp_validate(lists.data(), lists.size()));
+    ASSERT_TRUE(sdp_element_parse(lists.data(), lists.size(), &e));
+
+    size_t      cursor = 0;
+    sdp_element record, value;
+
+    ASSERT_TRUE(sdp_next(&e, &cursor, &record));
+    EXPECT_FALSE(sdp_next(&e, &cursor, &value));
+    EXPECT_EQ(bytes(record.data, record.data + record.length),
+              bytes(a2dp_source + 2, a2dp_source + sizeof(a2dp_source)));
+    EXPECT_FALSE(sdp_a2dp_sink_record(&e, &sink));
+
+    // L2CAP is in both; HID (1124h) in none: an empty list of lists.
+    param[3] = 0x01, param[4] = 0x00;
+
+    lists = lists_of(serve(request(SDP_SERVICE_SEARCH_ATTRIBUTE_REQUEST, param)), &c);
+    ASSERT_TRUE(sdp_element_parse(lists.data(), lists.size(), &e));
+    cursor = 0;
+    EXPECT_TRUE(sdp_next(&e, &cursor, &record));
+    EXPECT_TRUE(sdp_next(&e, &cursor, &record));
+    EXPECT_FALSE(sdp_next(&e, &cursor, &record));
+
+    param[3] = 0x11, param[4] = 0x24;
+    EXPECT_EQ(lists_of(serve(request(SDP_SERVICE_SEARCH_ATTRIBUTE_REQUEST, param)), &c), (bytes{0x36, 0x00, 0x00}));
+}
+
+TEST(BluetoothSdpServer, SearchesHandlesAndOneAttribute)
+{
+    // ServiceSearch for L2CAP: both handles.
+    bytes a = serve(request(SDP_SERVICE_SEARCH_REQUEST, {0x35, 0x03, 0x19, 0x01, 0x00, 0x00, 0x10, 0x00}));
+
+    EXPECT_EQ(a, (bytes{SDP_SERVICE_SEARCH_RESPONSE, 0x12, 0x34, 0x00, 0x0D, 0x00, 0x02, 0x00, 0x02, 0x00, 0x01, 0x00,
+                        0x01, 0x00, 0x01, 0x00, 0x02, 0x00}));
+
+    // The AVRCP controller's ProtocolDescriptorList alone, by its handle.
+    bytes c, lists = lists_of(serve(request(SDP_SERVICE_ATTRIBUTE_REQUEST,
+                                            {0x00, 0x01, 0x00, 0x02, 0x00, 0x40, 0x35, 0x03, 0x09, 0x00, 0x04, 0x00})),
+                              &c);
+
+    EXPECT_EQ(lists, (bytes{0x36, 0x00, 0x15, 0x09, 0x00, 0x04, 0x35, 0x10, 0x35, 0x06, 0x19, 0x01,
+                            0x00, 0x09, 0x00, 0x17, 0x35, 0x06, 0x19, 0x00, 0x17, 0x09, 0x01, 0x04}));
+
+    // No such record.
+    EXPECT_EQ(serve(request(SDP_SERVICE_ATTRIBUTE_REQUEST,
+                            {0x00, 0x09, 0x00, 0x09, 0x00, 0x40, 0x35, 0x03, 0x09, 0x00, 0x04, 0x00})),
+              (bytes{SDP_ERROR_RESPONSE, 0x12, 0x34, 0x00, 0x02, 0x00, SDP_ERROR_INVALID_HANDLE}));
+}
+
+TEST(BluetoothSdpServer, AnswersInParts)
+{
+    // At most 20 bytes an answer: the parts, put together, are the whole answer.
+    bytes whole, c, state = {0};
+
+    for(int guard = 0; guard < 20; guard++)
+    {
+        bytes param = {0x35, 0x03, 0x19, 0x01, 0x00, 0x00, 0x14, 0x35, 0x05, 0x0A, 0x00, 0x00, 0xFF, 0xFF};
+
+        param.insert(param.end(), state.begin(), state.end());
+
+        bytes part = lists_of(serve(request(SDP_SERVICE_SEARCH_ATTRIBUTE_REQUEST, param)), &c);
+
+        EXPECT_LE(part.size(), 20u);
+        whole.insert(whole.end(), part.begin(), part.end());
+        state = c;
+
+        if(c == bytes{0}) break;
+    }
+
+    EXPECT_EQ(state, bytes{0});
+    // Each record's list is given again with a 16-bit length: a byte more than the record's own 8-bit one.
+    EXPECT_EQ(whole.size(), 3u + sizeof(a2dp_source) + 1 + sizeof(avrcp_controller) + 1);
+    EXPECT_TRUE(sdp_validate(whole.data(), whole.size()));
+}
+
+TEST(BluetoothSdpServer, RefusesWhatItCannotRead)
+{
+    EXPECT_EQ(serve(request(0x7F, {})),
+              (bytes{SDP_ERROR_RESPONSE, 0x12, 0x34, 0x00, 0x02, 0x00, SDP_ERROR_INVALID_SYNTAX}));
+
+    // The parameters' length not the bytes there are.
+    bytes r = request(SDP_SERVICE_SEARCH_REQUEST, {0x35, 0x03, 0x19, 0x01, 0x00, 0x00, 0x10, 0x00});
+
+    r[4]++;
+    EXPECT_EQ(serve(r), (bytes{SDP_ERROR_RESPONSE, 0x12, 0x34, 0x00, 0x02, 0x00, SDP_ERROR_INVALID_SIZE}));
+
+    // A continuation state that is not ours.
+    EXPECT_EQ(serve(request(SDP_SERVICE_SEARCH_ATTRIBUTE_REQUEST,
+                            {0x35, 0x03, 0x19, 0x01, 0x00, 0xFF, 0xFF, 0x35, 0x03, 0x09, 0x00, 0x00, 0x01, 0x09})),
+              (bytes{SDP_ERROR_RESPONSE, 0x12, 0x34, 0x00, 0x02, 0x00, SDP_ERROR_INVALID_STATE}));
+
+    // Too short to have a transaction.
+    EXPECT_TRUE(serve(bytes{0x02, 0x00}).empty());
+}
