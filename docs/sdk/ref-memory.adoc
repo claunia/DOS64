@@ -163,7 +163,7 @@ Systems::
 DOS64
 
 [.function]
-=== dos64_map_low, dos64_unmap_low, dos64_unmap_low_pages
+=== dos64_map_low, dos64_map_low_pages, dos64_unmap_low, dos64_unmap_low_pages
 
 [horizontal.entry,labelwidth=18]
 Synopsis::
@@ -172,6 +172,7 @@ Synopsis::
 ----
 #include <dos64.h>
 int64_t dos64_map_low(void *block, uint64_t linear);
+int64_t dos64_map_low_pages(void *address, uint64_t linear, uint64_t pages);
 int64_t dos64_unmap_low(uint64_t linear);
 int64_t dos64_unmap_low_pages(uint64_t linear, uint64_t pages);
 ----
@@ -179,7 +180,10 @@ int64_t dos64_unmap_low_pages(uint64_t linear, uint64_t pages);
 Description::
 These functions are the VDM's, for the memory DOS programs use. `dos64_map_low` shows the whole block `block` of the
 program's own also at `linear`, a page-aligned address below 4 GB: the same memory at two addresses, code included.
-`dos64_unmap_low` takes the alias at `linear` away; it goes too when the block is freed or shrunk, or the program ends.
+`dos64_map_low_pages` shows only `pages` pages of a block of the program's own, from `address`, a page-aligned address
+within it, as the VDM shows the emulated graphics card's memory where a DPMI program draws on it. `dos64_unmap_low`
+takes the alias at `linear` away, whichever function made it; it goes too when its pages are freed, or the program
+ends.
 `dos64_unmap_low_pages` takes `pages` pages from `linear` out of an alias, so that accesses there fault, until the alias
 goes.
 

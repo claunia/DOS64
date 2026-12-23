@@ -255,6 +255,9 @@ int64_t dos64_unmap_low(uint64_t linear) { return dos64_syscall(DOS64_SYS_UNMAP_
 int64_t dos64_unmap_low_pages(uint64_t linear, uint64_t pages)
 { return dos64_syscall(DOS64_SYS_UNMAP_LOW_PAGES, linear, pages, 0, 0, 0, 0); }
 
+int64_t dos64_map_low_pages(void *address, uint64_t linear, uint64_t pages)
+{ return dos64_syscall(DOS64_SYS_MAP_LOW_PAGES, (uint64_t)(address), linear, pages, 0, 0, 0); }
+
 int64_t dos64_dpmi_set_descriptor(unsigned index, uint64_t descriptor)
 { return dos64_syscall(DOS64_SYS_DPMI_SET_DESCRIPTOR, index, descriptor, 0, 0, 0, 0); }
 

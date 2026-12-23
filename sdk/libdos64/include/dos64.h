@@ -254,6 +254,8 @@ extern "C"
     int64_t        dos64_unmap_low(uint64_t linear);
     /** Takes @p pages pages from @p linear out of an alias, so that accesses there fault. */
     int64_t        dos64_unmap_low_pages(uint64_t linear, uint64_t pages);
+    /** Shows @p pages pages of a block of the program's own, from @p address, also at @p linear, below 4 GiB. */
+    int64_t        dos64_map_low_pages(void *address, uint64_t linear, uint64_t pages);
     /** Sets entry @p index of the caller's LDT, for DPMI clients. */
     int64_t        dos64_dpmi_set_descriptor(unsigned index, uint64_t descriptor);
     /** Reads entry @p index of the caller's LDT. */
