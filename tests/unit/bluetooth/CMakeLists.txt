@@ -24,9 +24,9 @@
 set(bluetooth "${PROJECT_SOURCE_DIR}/drivers/bluetooth")
 
 dos64_add_unit_test(bluetooth_tests SOURCES hci_tests.cpp devices_tests.cpp l2cap_tests.cpp keys_tests.cpp
-                                            smp_tests.cpp smpcrypto_tests.cpp "${bluetooth}/hci.c"
+                                            smp_tests.cpp smpcrypto_tests.cpp lepair_tests.cpp "${bluetooth}/hci.c"
                                             "${bluetooth}/devices.c" "${bluetooth}/l2cap.c" "${bluetooth}/keys.c"
-                                            "${bluetooth}/smp.c" "${bluetooth}/smpcrypto.c"
+                                            "${bluetooth}/smp.c" "${bluetooth}/smpcrypto.c" "${bluetooth}/lepair.c"
                                     LIBRARIES dos64_base dos64_mbedtls_full)
 dos64_add_unit_test(bluetooth_profile_tests SOURCES sdp_tests.cpp att_tests.cpp gatt_tests.cpp hidp_tests.cpp
                                                     hogp_tests.cpp "${bluetooth}/sdp.c" "${bluetooth}/att.c"
