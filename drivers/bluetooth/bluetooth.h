@@ -180,6 +180,73 @@ int bt_l2cap_close(uint32_t link, uint16_t cid);
 /** A channel's PSM, and the longest SDU the peer takes (at most L2CAP_MTU): false when there is no such channel. */
 bool bt_l2cap_channel_info(uint32_t link, uint16_t cid, uint16_t *psm, uint16_t *mtu);
 
+// ----- RFCOMM, and the SDP server's records (D383)
+
+/** What an RFCOMM data link connection (DLC) tells its owner, from deferred work as the channels' callbacks. */
+typedef struct
+{
+    /** The DLC is open, to or from server channel @p channel; @p mtu is the longest data bt_rfcomm_send() takes. */
+    void (*opened)(void *context, uint32_t dlc, uint32_t link, uint8_t channel, uint16_t mtu);
+
+    /** The DLC closed, or could not open: @p reason 0, or a negative RFCOMM_CLOSED_* (rfcomm.h). */
+    void (*closed)(void *context, uint32_t dlc, int reason);
+
+    /** Data came; @p data is valid only during the call. */
+    void (*received)(void *context, uint32_t dlc, const uint8_t *data, size_t length);
+
+    /** The peer's modem status changed: its V.24 signals, RFCOMM_MODEM_* (rfcomm.h). May be NULL. */
+    void (*modem)(void *context, uint32_t dlc, uint8_t signals);
+
+    /** A send refused as busy may be tried again. May be NULL. */
+    void (*sent)(void *context, uint32_t dlc);
+} bt_rfcomm_ops;
+
+/**
+ * Opens a DLC to the device's RFCOMM server channel @p channel (1 to 30, as its SDP record says) over a BR/EDR
+ * connection: RFCOMM's session on L2CAP's PSM 3 is opened first when the connection has none. 0 with the DLC's number,
+ * never used again, in @p dlc, then @p ops->opened or ->closed; or -DOS64_E_*.
+ */
+int bt_rfcomm_open(uint32_t link, uint8_t channel, const bt_rfcomm_ops *ops, void *context, uint32_t *dlc);
+
+/**
+ * Takes the DLCs devices open to DOS64's server channel @p channel, or to the first one free when it is 0: the channel
+ * taken (1 to 30, for the service's SDP record), or -DOS64_E_*: DOS64_E_ALREADY_ASSIGNED when it is taken.
+ */
+int bt_rfcomm_listen(uint8_t channel, const bt_rfcomm_ops *ops, void *context);
+
+/** Stops taking DLCs on a server channel; those open stay. */
+void bt_rfcomm_unlisten(uint8_t channel);
+
+/** The context a server channel is listened on with: NULL when nobody listens on it. */
+void *bt_rfcomm_listener(uint8_t channel);
+
+/**
+ * Sends data on an open DLC, at most its MTU: 0, or -DOS64_E_*: DOS64_E_WOULD_BLOCK without credits or room in the
+ * controller's queue (bt_rfcomm_ops.sent tells when to try again), DOS64_E_INVALID_DATA past the MTU,
+ * DOS64_E_NOT_CONNECTED when it is not open.
+ */
+int bt_rfcomm_send(uint32_t dlc, const void *data, size_t length);
+
+/** Sets DOS64's modem status on a DLC (RFCOMM_MODEM_*), sent with MSC: 0, or -DOS64_E_NOT_CONNECTED. */
+int bt_rfcomm_modem(uint32_t dlc, uint8_t signals);
+
+/** Closes a DLC: bt_rfcomm_ops.closed tells when it is. 0, or -DOS64_E_NOT_CONNECTED. */
+int bt_rfcomm_close(uint32_t dlc);
+
+/** A DLC's connection, server channel and MTU: false when there is no such DLC open. */
+bool bt_rfcomm_info(uint32_t dlc, uint32_t *link, uint8_t *channel, uint16_t *mtu);
+
+/**
+ * Adds a service record to DOS64's SDP server, which devices see when they look at DOS64's services: a data element
+ * sequence of attributes whose first is the record's handle (attribute 0, a 32-bit integer), which the server writes.
+ * 0 with the handle in @p handle, or -DOS64_E_*: DOS64_E_INVALID_DATA for a record malformed or longer than 512 bytes,
+ * DOS64_E_NO_MEMORY when 16 are there already. The record is copied.
+ */
+int bt_sdp_add(const uint8_t *record, size_t length, uint32_t *handle);
+
+/** Takes a record added back: 0, or -DOS64_E_INVALID_HANDLE. */
+int bt_sdp_remove(uint32_t handle);
+
 /** Registers the Bluetooth system calls. */
 void bluetooth_syscalls_init(void);
 

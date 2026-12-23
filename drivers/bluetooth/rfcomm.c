@@ -682,7 +682,13 @@ static void sabm(rfcomm_session *s, uint8_t dlci)
         {
             send_frame(s, 0, false, RFCOMM_UA | RFCOMM_PF, -1, NULL, 0);
 
-            if(s->state == RFCOMM_SESSION_CLOSED) s->state = RFCOMM_SESSION_OPEN;
+            if(s->state != RFCOMM_SESSION_CLOSED) return;
+
+            // DLCs DOS64 asked for on the peer's session before it started.
+            s->state = RFCOMM_SESSION_OPEN;
+
+            for(int i = 0; i < RFCOMM_DLCS; i++)
+                if(s->dlcs[i].state == RFCOMM_DLC_WAIT) start_dlc(s, &s->dlcs[i]);
         }
         else
             send_frame(s, 0, false, RFCOMM_DM | RFCOMM_PF, -1, NULL, 0);

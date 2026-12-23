@@ -25,6 +25,7 @@ target_sources(kernel PRIVATE bluetooth/bluetooth.c bluetooth/connection.c bluet
     bluetooth/keys.c bluetooth/l2cap.c bluetooth/lepair.c bluetooth/security.c bluetooth/smp.c
     bluetooth/att.c bluetooth/gatt.c bluetooth/hidp.c bluetooth/hogp.c bluetooth/sdp.c bluetooth/hidhost.c
     bluetooth/hidsession.c bluetooth/listen.c bluetooth/reconnect.c bluetooth/sdpserver.c bluetooth/sonypad.c
+    bluetooth/rfcomm.c bluetooth/rfcommlink.c
     storage/ahci.c storage/ahci_port.c storage/fdc.c storage/nvme.c
     usb/bluetooth.c usb/ehci.c usb/gamepad.c usb/hid.c usb/hub.c usb/iso.c usb/loadable.c usb/ohci.c usb/quirks.c
     usb/storage.c usb/tablet.c usb/uas.c usb/uas_iu.c usb/uhci.c usb/usb.c usb/xboxpad.c usb/xhci.c)

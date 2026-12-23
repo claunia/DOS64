@@ -236,6 +236,9 @@ void bt_listen_ask_name(controller *c, const uint8_t address[6]);
 /** Starts DOS64's SDP server, which answers the channels devices open to PSM 1 (sdpserver.c). */
 void bt_sdp_server_init(void);
 
+/** Takes the RFCOMM sessions devices open on L2CAP's PSM 3 (rfcommlink.c, D383). */
+void bt_rfcomm_init(void);
+
 #ifdef DOS64_BLUETOOTH_SELFTEST
 /** A test build's self test (selftest.c), started as a controller is on. */
 void bt_selftest_start(void);

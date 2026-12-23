@@ -49,8 +49,9 @@ extern "C"
 /// 15: Wi-Fi devices, which the kernel's 802.11 layer drives (D289, D290, D291); grown, through its size, for 802.11n
 /// (D297).
 /// 16: USB isochronous streams, and a USB device's speed (D347); grown, with new functions only, by Bluetooth's
-/// clients and a device's own volume changes (D378), by Bluetooth controllers' vendor setups (D377), and by the vector
-/// registers' sections, LE Audio's isochronous channels and ATT for Bluetooth's clients (D386).
+/// clients and a device's own volume changes (D378), by Bluetooth controllers' vendor setups (D377), by the vector
+/// registers' sections, LE Audio's isochronous channels and ATT for Bluetooth's clients (D386), and by RFCOMM, DOS64's
+/// SDP records and SCO links (D383).
 #define DOS64_DRIVER_ABI 16
 
     /** What DriverEntry is told. */
@@ -1343,6 +1344,88 @@ extern "C"
 
     /** Ends dos64k_fpu_begin()'s section, giving the program its vector registers back. */
     DOS64_KERNEL_API void dos64k_fpu_end(void);
+
+    /// RFCOMM and DOS64's SDP records (D383): a driver opens RFCOMM's data link connections (DLCs) to a device's server
+    /// channel, as the device's SDP record names it, over a BR/EDR connection it holds (dos64k_bluetooth_connect()),
+    /// and takes the DLCs devices open to the server channels it listens on, whose service it adds to DOS64's SDP
+    /// records for devices to find. Every callback comes from deferred work, one at a time, and must not wait.
+
+    /** What a driver that uses RFCOMM is told. The kernel keeps the pointer: it must stay valid. */
+    typedef struct
+    {
+        uint32_t size;     ///< sizeof(dos64_bluetooth_rfcomm_client), which may grow.
+        void    *context;  ///< Given back to each callback.
+
+        /** A DLC opened, to or from server channel @p channel; @p mtu is the most bytes a send takes. */
+        void (*opened)(void *context, uint32_t dlc, uint32_t link, uint8_t channel, uint16_t mtu);
+
+        /** A DLC closed or could not open: @p reason 0, or a DOS64_BLUETOOTH_RFCOMM_* below. */
+        void (*closed)(void *context, uint32_t dlc, int reason);
+
+        /** Data came on a DLC; @p data is valid only during the call. */
+        void (*received)(void *context, uint32_t dlc, const uint8_t *data, size_t length);
+
+        /** The device's modem status on a DLC changed: DOS64_BLUETOOTH_MODEM_* signals. NULL to hear none. */
+        void (*modem)(void *context, uint32_t dlc, uint8_t signals);
+
+        /** A send refused as busy may be tried again. NULL to try at the driver's own pace. */
+        void (*sent)(void *context, uint32_t dlc);
+    } dos64_bluetooth_rfcomm_client;
+
+    /// Why a DLC closed, in dos64_bluetooth_rfcomm_client.closed's reason, besides 0.
+#define DOS64_BLUETOOTH_RFCOMM_REFUSED (-1)  ///< Nobody listens on the device's channel, or it refused.
+#define DOS64_BLUETOOTH_RFCOMM_TIMEOUT (-2)  ///< The device did not answer.
+#define DOS64_BLUETOOTH_RFCOMM_LOST    (-3)  ///< RFCOMM's session, its channel or the connection went.
+
+    /// The V.24 signals of RFCOMM's modem status, as dos64k_bluetooth_rfcomm_modem() takes them.
+#define DOS64_BLUETOOTH_MODEM_FC  0x02  ///< Flow control: the sender takes no data now.
+#define DOS64_BLUETOOTH_MODEM_RTC 0x04  ///< Ready to communicate (DTR, DSR).
+#define DOS64_BLUETOOTH_MODEM_RTR 0x08  ///< Ready to receive (RTS, CTS).
+#define DOS64_BLUETOOTH_MODEM_IC  0x40  ///< Incoming call (RI).
+#define DOS64_BLUETOOTH_MODEM_DV  0x80  ///< Data valid (DCD).
+
+    /**
+     * Opens a DLC to the device's RFCOMM server channel @p channel (1 to 30) over the connection @p link: 0 with the
+     * DLC's number, never used again, in @p dlc, then the client's opened or closed; or a negated DOS64_E_* code:
+     * DOS64_E_NOT_CONNECTED when there is no such BR/EDR connection, DOS64_E_NO_MEMORY when the kernel's tables are
+     * full.
+     */
+    DOS64_KERNEL_API int dos64k_bluetooth_rfcomm_open(dos64_bluetooth_rfcomm_client *client, uint32_t link,
+                                                      uint8_t channel, uint32_t *dlc);
+
+    /**
+     * Takes the DLCs devices open to DOS64's server channel @p channel, or to the first free one when it is 0: the
+     * channel taken (1 to 30), for the service's SDP record, or a negated DOS64_E_* code: DOS64_E_ALREADY_ASSIGNED when
+     * another takes it.
+     */
+    DOS64_KERNEL_API int dos64k_bluetooth_rfcomm_listen(dos64_bluetooth_rfcomm_client *client, uint8_t channel);
+
+    /** Stops taking DLCs on a server channel the client listens on; those open stay. */
+    DOS64_KERNEL_API void dos64k_bluetooth_rfcomm_unlisten(dos64_bluetooth_rfcomm_client *client, uint8_t channel);
+
+    /**
+     * Sends data on an open DLC, at most its MTU: 0, or a negated DOS64_E_* code: DOS64_E_WOULD_BLOCK while the device
+     * gives no credits or the controller's queue is full (the client's sent tells when to try again),
+     * DOS64_E_INVALID_DATA past the MTU, DOS64_E_NOT_CONNECTED when the DLC is not open.
+     */
+    DOS64_KERNEL_API int dos64k_bluetooth_rfcomm_send(uint32_t dlc, const void *data, size_t length);
+
+    /** Sets DOS64's modem status on a DLC, DOS64_BLUETOOTH_MODEM_* signals: 0, or a negated DOS64_E_* code. */
+    DOS64_KERNEL_API int dos64k_bluetooth_rfcomm_modem(uint32_t dlc, uint8_t signals);
+
+    /** Closes a DLC: the client's closed tells when it is. 0, or a negated DOS64_E_* code. */
+    DOS64_KERNEL_API int dos64k_bluetooth_rfcomm_close(uint32_t dlc);
+
+    /**
+     * Adds a service record to DOS64's SDP records, which devices read to find its services: a data element sequence
+     * of attributes in ascending order whose first is the record's handle (attribute 0000h, a 32-bit unsigned integer,
+     * its value written by the kernel). The record is copied. 0 with its handle in @p handle, or a negated DOS64_E_*
+     * code: DOS64_E_INVALID_DATA for a record malformed or longer than 512 bytes, DOS64_E_NO_MEMORY when 16 are there.
+     */
+    DOS64_KERNEL_API int dos64k_bluetooth_sdp_add(const void *record, size_t length, uint32_t *handle);
+
+    /** Takes back a record added: 0, or a negated DOS64_E_INVALID_HANDLE. */
+    DOS64_KERNEL_API int dos64k_bluetooth_sdp_remove(uint32_t handle);
 
     /**
      * The driver's entry point: 0 to stay loaded, or a negated DOS64_E_* code to be unloaded, which the kernel logs

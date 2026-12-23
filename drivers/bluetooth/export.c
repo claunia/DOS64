@@ -27,7 +27,8 @@
  * client hears of every connection made and gone, whoever made it, from a timer that compares the connections with
  * those it saw last, and of the channels it opened or that devices opened to the PSMs it listens on. A send that
  * finds the controller's queue full is refused as busy, and the client is told when there is room again. Addresses
- * are written as programs see them, their most significant byte first.
+ * are written as programs see them, their most significant byte first. RFCOMM's DLCs and DOS64's SDP records (D383)
+ * are rfcommlink.c's and sdpserver.c's, each client's callbacks given its own context.
  *
  * For LE Audio (D386), a client sends the commands of LE's isochronous channels through iso.c, which hands it its
  * CISes' events and ISO data, and uses ATT on the LE connections it holds once the HID host is done with it there.
@@ -753,3 +754,82 @@ DOS64_KERNEL_API int dos64k_bluetooth_att_mtu(uint32_t link)
 
 DOS64_KERNEL_API int dos64k_bluetooth_att_send(uint32_t link, const void *pdu, size_t length)
 { return bt_l2cap_send(link, L2CAP_CID_ATT, pdu, length); }
+
+// ----- RFCOMM and the SDP records (D383)
+
+static void rfcomm_opened(void *context, uint32_t dlc, uint32_t link, uint8_t channel, uint16_t mtu)
+{
+    dos64_bluetooth_rfcomm_client *client = context;
+
+    if(client->opened) client->opened(client->context, dlc, link, channel, mtu);
+}
+
+static void rfcomm_closed(void *context, uint32_t dlc, int reason)
+{
+    dos64_bluetooth_rfcomm_client *client = context;
+
+    if(client->closed) client->closed(client->context, dlc, reason);
+}
+
+static void rfcomm_received(void *context, uint32_t dlc, const uint8_t *data, size_t length)
+{
+    dos64_bluetooth_rfcomm_client *client = context;
+
+    if(client->received) client->received(client->context, dlc, data, length);
+}
+
+static void rfcomm_modem(void *context, uint32_t dlc, uint8_t signals)
+{
+    dos64_bluetooth_rfcomm_client *client = context;
+
+    if(client->modem) client->modem(client->context, dlc, signals);
+}
+
+static void rfcomm_sent(void *context, uint32_t dlc)
+{
+    dos64_bluetooth_rfcomm_client *client = context;
+
+    if(client->sent) client->sent(client->context, dlc);
+}
+
+static const bt_rfcomm_ops rfcomm_ops = {.opened   = rfcomm_opened,
+                                         .closed   = rfcomm_closed,
+                                         .received = rfcomm_received,
+                                         .modem    = rfcomm_modem,
+                                         .sent     = rfcomm_sent};
+
+static bool rfcomm_client_valid(const dos64_bluetooth_rfcomm_client *client)
+{ return client && client->size >= sizeof(dos64_bluetooth_rfcomm_client); }
+
+DOS64_KERNEL_API int dos64k_bluetooth_rfcomm_open(dos64_bluetooth_rfcomm_client *client, uint32_t link, uint8_t channel,
+                                                  uint32_t *dlc)
+{
+    if(!rfcomm_client_valid(client)) return -DOS64_E_INVALID_PARAMETER;
+
+    return bt_rfcomm_open(link, channel, &rfcomm_ops, client, dlc);
+}
+
+DOS64_KERNEL_API int dos64k_bluetooth_rfcomm_listen(dos64_bluetooth_rfcomm_client *client, uint8_t channel)
+{
+    if(!rfcomm_client_valid(client)) return -DOS64_E_INVALID_PARAMETER;
+
+    return bt_rfcomm_listen(channel, &rfcomm_ops, client);
+}
+
+DOS64_KERNEL_API void dos64k_bluetooth_rfcomm_unlisten(dos64_bluetooth_rfcomm_client *client, uint8_t channel)
+{
+    if(rfcomm_client_valid(client) && bt_rfcomm_listener(channel) == client) bt_rfcomm_unlisten(channel);
+}
+
+DOS64_KERNEL_API int dos64k_bluetooth_rfcomm_send(uint32_t dlc, const void *data, size_t length)
+{ return bt_rfcomm_send(dlc, data, length); }
+
+DOS64_KERNEL_API int dos64k_bluetooth_rfcomm_modem(uint32_t dlc, uint8_t signals)
+{ return bt_rfcomm_modem(dlc, signals); }
+
+DOS64_KERNEL_API int dos64k_bluetooth_rfcomm_close(uint32_t dlc) { return bt_rfcomm_close(dlc); }
+
+DOS64_KERNEL_API int dos64k_bluetooth_sdp_add(const void *record, size_t length, uint32_t *handle)
+{ return bt_sdp_add(record, length, handle); }
+
+DOS64_KERNEL_API int dos64k_bluetooth_sdp_remove(uint32_t handle) { return bt_sdp_remove(handle); }

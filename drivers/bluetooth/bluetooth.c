@@ -910,4 +910,5 @@ void bluetooth_syscalls_init(void)
     bt_hid_init();
     bt_listen_init();
     bt_sdp_server_init();
+    bt_rfcomm_init();
 }

@@ -254,6 +254,25 @@ TEST(Rfcomm, ResponderOpensInitiatorsChannel)
     EXPECT_EQ(rfcomm_find(&server.session, 19)->state, RFCOMM_DLC_OPEN);
 }
 
+TEST(Rfcomm, ResponderAsksBeforeTheSessionStarts)
+{
+    Side client(true), server(false);
+
+    // DOS64 took the device's session and asks for a DLC before the device's SABM: it waits, then opens.
+    client.listen = 2;
+
+    int dlci = rfcomm_open(&server.session, 2, &server.owner);
+
+    ASSERT_EQ(dlci, 5);
+    EXPECT_TRUE(server.sent.empty());
+    rfcomm_start(&client.session);
+    rfcomm_open(&client.session, 7, nullptr);
+    server.listen = 7;
+    pump(client, server);
+    EXPECT_EQ(rfcomm_find(&server.session, 5)->state, RFCOMM_DLC_OPEN);
+    EXPECT_EQ(rfcomm_find(&client.session, 14)->state, RFCOMM_DLC_OPEN);
+}
+
 TEST(Rfcomm, NobodyListening)
 {
     Side client(true), server(false);
