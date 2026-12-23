@@ -53,7 +53,7 @@ public:
     {
         if(std::strncmp(path, "DOS64:", 6) || !path[6]) return false;
 
-        drive = static_cast<unsigned>((path[6] | 0x20) - 'a' + 1);
+        drive = (path[6] | 0x20) - 'a' + 1;
         return drive >= 1 && drive <= 26;
     }
 
@@ -124,21 +124,21 @@ public:
     {
         dos64_drive_info info = {};
 
-        present   = dos64_syscall(DOS64_SYS_DRIVE_INFO, drive, reinterpret_cast<uint64_t>(&info), 0, 0, 0, 0) >= 0;
+        present   = dos64_get_drive_info(drive, &info) >= 0;
         changed   = false;
         tray_open = !present;
         return true;
     }
 
     bool PlayAudioSector(const uint32_t start, uint32_t length) override
-    { return call(DOS64_CD_PLAY, start, length) >= 0; }
+    { return dos64_cd_play(drive, start, length) >= 0; }
 
-    bool PauseAudio(bool resume) override { return call(resume ? DOS64_CD_RESUME : DOS64_CD_PAUSE, 0, 0) >= 0; }
+    bool PauseAudio(bool resume) override { return (resume ? dos64_cd_resume(drive) : dos64_cd_pause(drive)) >= 0; }
 
-    bool StopAudio() override { return call(DOS64_CD_STOP, 0, 0) >= 0; }
+    bool StopAudio() override { return dos64_cd_stop(drive) >= 0; }
 
     // The volumes of the first two channels, as MSCDEX's programs set them: left and right.
-    void ChannelControl(TCtrl control) override { call(DOS64_CD_VOLUME, control.vol[0] | control.vol[1] << 8u, 0); }
+    void ChannelControl(TCtrl control) override { dos64_cd_set_volume(drive, control.vol[0], control.vol[1]); }
 
     bool ReadSector(uint8_t *buffer, const bool raw, const uint32_t sector) override
     { return ReadSectorsHost(buffer, raw, sector, 1); }
@@ -196,13 +196,10 @@ public:
     bool HasFullMscdexSupport() override { return true; }
 
 private:
-    unsigned     drive    = 0;
+    int          drive    = 0;
     dos64_cd_toc toc      = {};
     bool         have_toc = false;
     uint64_t     toc_at   = 0;
-
-    int64_t call(unsigned operation, uint64_t a, uint64_t b)
-    { return dos64_syscall(DOS64_SYS_CD_AUDIO, drive, operation, a, b, 0, 0); }
 
     /** The table of contents, read again once it is a second old: NULL without a disc. */
     const dos64_cd_toc *table()
@@ -212,7 +209,7 @@ private:
         if(!have_toc || now - toc_at >= TOC_KEPT_MS)
         {
             toc.size = sizeof(toc);
-            have_toc = call(DOS64_CD_TOC, reinterpret_cast<uint64_t>(&toc), 0) >= 0;
+            have_toc = dos64_cd_get_toc(drive, &toc) >= 0;
             toc_at   = now;
         }
 
@@ -223,7 +220,7 @@ private:
     {
         s      = {};
         s.size = sizeof(s);
-        return call(DOS64_CD_STATUS, reinterpret_cast<uint64_t>(&s), 0) >= 0;
+        return dos64_cd_get_status(drive, &s) >= 0;
     }
 };
 
