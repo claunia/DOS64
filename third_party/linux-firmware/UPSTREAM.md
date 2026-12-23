@@ -1,4 +1,4 @@
-# linux-firmware: Realtek's Ethernet and Wi-Fi firmware, and Intel's Wi-Fi firmware
+# linux-firmware: Realtek's Ethernet, Wi-Fi and Bluetooth firmware, and Intel's Wi-Fi and Bluetooth firmware
 
 Realtek's microcode for their Ethernet chips, the files of linux-firmware's `rtl_nic` folder that DOS64's Realtek
 drivers, RTL8125.SYS and RTL8168.SYS, load (D134). They are installed unmodified in `\DOS64\FIRMWARE\rtl_nic`, with Realtek's licence beside them.
@@ -100,3 +100,57 @@ AX210 of the Ty MAC with the GF radio, `so-a0-gf-a0` for the AX210 of the So MAC
 | `intel/iwlwifi/iwlwifi-ty-a0-gf-a0.pnvm`     | none in WHENCE    | `9697e327f8171454b3c19b1ec9449753d5b934d4e91722f469616818a6d477b0`
 | `intel/iwlwifi/iwlwifi-so-a0-gf-a0-77.ucode` | 74.f92b5fed.0     | `87590ea9535a8939fddb296bc7622f3a900f28f47b45cb4e435a2a1d5f496ccd`
 | `intel/iwlwifi/iwlwifi-so-a0-gf-a0.pnvm`     | none in WHENCE    | `78abe08cf33bc209b96a887c7e3db8855a1d9650edacf849c4fa0d4596bcfac5`
+
+## Intel's Bluetooth firmware
+
+The firmware of the Bluetooth controller of Intel's Wi-Fi 6E AX210, `8087:0032` on USB, and its device configuration
+(DDC), the files of linux-firmware's `intel` folder that BTINTEL.SYS loads: the controller's bootloader takes the
+`.sfi` through Secure Send and boots it, and the `.ddc`'s settings are written to the firmware once it runs. `0041-0041`
+are the CNVi's and the CNVr's tops of the AX210, from which Intel Read Version's TLVs name the files. They are installed
+unmodified in `\DOS64\FIRMWARE\intel`, with Intel's licence beside them.
+
+| Item         | Value
+|--------------|-------
+| Package      | linux-firmware, tag 20261019
+| Origin       | https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git (`intel/`, `LICENSES/`)
+| Copyright    | Intel Corporation
+| Licence      | Redistributable in binary form, unmodified, with the copyright notice; no reverse engineering: `LICENSES/LICENCE.ibt_firmware` (`LicenseRef-LICENCE.ibt_firmware`)
+| Distribution | With DOS64, unmodified
+| Imported     | 2026-12-23
+
+| File                       | Version (WHENCE)                           | SHA-256
+|----------------------------|--------------------------------------------|---------
+| `intel/ibt-0041-0041.sfi`  | BT_Scorpius_S_REL102163_24.80.26362.102163 | `2e5f11ecc302e10dba51e9e07babef1b6d5c2a2359c695f1a23836552271d906`
+| `intel/ibt-0041-0041.ddc`  | BT_Scorpius_S_REL102163_24.80.26362.102163 | `fe272982577efdc289cfe3e8bedafca607c0b7d6c9df1aab1880e22ef930d077`
+
+## Realtek's Bluetooth firmware
+
+The patches of the ROMs of Realtek's USB Bluetooth chips, and their config files, the files of linux-firmware's
+`rtl_bt` folder that BTRTL.SYS loads: the RTL8761BU of the USB dongles, the Bluetooth of the RTL8821CU, RTL8723DU,
+RTL8822CU, RTL8852AU, RTL8852BU, RTL8852CU and RTL8851BU Wi-Fi combinations. Each `_fw` file holds the patches of the
+chip's ROM versions, of Realtek's first format (`Realtech`) or its second (`RTBTCore`). Where WHENCE gives a chip's
+config file as a link to another chip's, the other's file is installed under the chip's name too: `rtl8723d_config.bin`
+is `rtl8821c_config.bin`, and the configs of the RTL8822CU, RTL8851BU, RTL8852AU, RTL8852BU and RTL8852CU are
+`rtl8761bu_config.bin`. They are installed unmodified in `\DOS64\FIRMWARE\rtl_bt`, with Realtek's licence beside them.
+
+| Item         | Value
+|--------------|-------
+| Package      | linux-firmware, tag 20261019
+| Origin       | https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git (`rtl_bt/`, `LICENSES/`)
+| Copyright    | Realtek Semiconductor Corporation
+| Licence      | Redistributable, unmodified, with the copyright notice: `LICENSES/LICENCE.rtlwifi_firmware.txt` (`LicenseRef-LICENCE.rtlwifi_firmware.txt`)
+| Distribution | With DOS64, unmodified
+| Imported     | 2026-12-23
+
+| File                          | Format and version (header)   | SHA-256
+|-------------------------------|-------------------------------|---------
+| `rtl_bt/rtl8723d_fw.bin`      | first, 828a96f1, 3 patches    | `6b70723b2db9b658cd9535fe36f1494b4494699e1ad07920c9356f8bd90d9263`
+| `rtl_bt/rtl8761bu_fw.bin`     | first, dfc6d922, 2 patches    | `1d7a9597349ad89344fa16c1913d3e39e9a12e966e417ca16871bc79bbe59edb`
+| `rtl_bt/rtl8761bu_config.bin` | config                        | `6c28a3f07c6a30ed208c4b64862a23f02b7d93543ea980edd24df16bab45095f`
+| `rtl_bt/rtl8821c_fw.bin`      | first, 75b8f098, 2 patches    | `dfe7ef772d078ec09490c02190a32fcd40b3eaf3b040049d8930eb80e6d5743c`
+| `rtl_bt/rtl8821c_config.bin`  | config                        | `292717b0610ce920f66b734c299d349ea59a4c4400044078d8fc65625f17e382`
+| `rtl_bt/rtl8822cu_fw.bin`     | second, 6800350162730200      | `bb8b1221b62749baebfa3e60271d6d90b1db5e3a480e3255be82c9fb58fe9577`
+| `rtl_bt/rtl8851bu_fw.bin`     | second, 44b23401e84b0200      | `7fcf88c00b2548a5ff157102a35722db5e4be655dab1ce8d9bddb6df85f88f24`
+| `rtl_bt/rtl8852au_fw.bin`     | second, 0127350176f70200      | `fb52f72e986d4c96dbf7263650d3766abcbcf10c0a4f23a065ba2c388b19c125`
+| `rtl_bt/rtl8852bu_fw.bin`     | second, d6253501f8c30200      | `c2b0d34a4ff8a8ea136993f0dc4ba657522d84231b4094c2a53cda39afc91c57`
+| `rtl_bt/rtl8852cu_fw_v2.bin`  | second, 6eb13401498c0100      | `d1314df53b8f4282f9db57a727ba77c180bc6fd05bf2c306e960326a4ef48660`
