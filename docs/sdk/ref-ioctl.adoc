@@ -589,8 +589,8 @@ Returns::
 0.
 
 Errors::
-`DOS64_E_INVALID_DRIVE`; `DOS64_E_NOT_SUPPORTED` for a device that does not name itself; and
-`DOS64_IOCTL_IDENTIFY`'s errors.
+`DOS64_E_INVALID_DRIVE`; `DOS64_E_NOT_SUPPORTED` for a device that does not name itself; and the errors of
+`DOS64_IOCTL_IDENTIFY`.
 
 See Also::
 `dos64_get_disk_model`, `DOS64_IOCTL_IDENTIFY`

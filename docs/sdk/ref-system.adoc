@@ -59,17 +59,46 @@ int64_t dos64_get_config_info(dos64_config_info *info);
 ----
 
 Description::
++
+--
 The `dos64_get_config_info` function gives, in the `dos64_config_info` at `info`, what CONFIG.SYS set: `FILES`,
 `BUFFERS`, `LASTDRIVE`, `BREAK`, `NUMLOCK`, `SWITCHES`, `COUNTRY`, `SHELL` and `TZ`, the menu item chosen, as
 `%CONFIG%` holds it, how the user asked DOS64 to start (`DOS64_START_NORMAL`, `_BYPASS` with F5, `_CONFIRM` with F8),
 and whether the programs of CONFIG.SYS's `INSTALL` lines are running, before the shell. `FILES`, `BUFFERS`,
-`LASTDRIVE` and `BREAK` are the values in force, which may have changed since.
-+
+`LASTDRIVE` and `BREAK` are the values in force, which may have changed since. The structure's fields are:
+
+`files`, `buffers`::: `FILES` and `BUFFERS`, in force now.
+
+`last_drive`::: The drive letters `LASTDRIVE` gives, 26 for A: to Z:.
+
+`break_on`::: 1 when `BREAK` is on.
+
+`numlock`::: `NUMLOCK`: 1 on, 0 off, 0FFh when it was left as it was.
+
+`switches`::: `SWITCHES`: `DOS64_SWITCH_F` for /F, no pause before starting; `DOS64_SWITCH_N` for /N, F5 and F8 doing
+nothing; `DOS64_SWITCH_K` for /K, an enhanced keyboard acting as a conventional one; `DOS64_SWITCH_E` and
+`DOS64_SWITCH_W` for /E and /W, taken for compatibility.
+
+`country`, `code_page`, `country_file`::: The country code `COUNTRY` gives, its code page, 0 when it gave none, and
+its file.
+
+`config`::: The menu item chosen, as `%CONFIG%` holds it; empty without a menu.
+
+`shell`::: The line `SHELL` gives.
+
+`start`::: How the user asked DOS64 to start: `DOS64_START_NORMAL`, `DOS64_START_BYPASS` with F5, or
+`DOS64_START_CONFIRM` with F8.
+
+`starting`::: 1 while the programs of `INSTALL` lines run, before the shell, as LOGIN asks.
+
+`time_zone`::: `TZ` or `TIMEZONE`: the time zone by IANA's name, as `Europe/Madrid`; empty for none.
+
 The caller sets the structure's `size` field to its size, `sizeof(dos64_config_info)`: the function fills as much of
 the structure as that says and no more, so that a program built for a smaller structure is given what it has room
 for, and sets `size` to the size of the structure DOS64 has, which may be larger in a later version. A `size` smaller
 than the structure's first version, 404 bytes, is taken as that size, as programs built before the field was read
 left it 0.
+--
 
 Returns::
 0, or a negated `DOS64_E_*` code when `info` cannot be written.
