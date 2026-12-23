@@ -2624,11 +2624,14 @@ Wanted someday, not scheduled in any milestone.
       ejecting it) and force-closes the VDM when its program hangs, after asking; the keys taken by the kernel before
       the VDM sees them, so a hung program cannot keep them; Esc closes it and the program goes on; its HELP topic,
       the User's Guide, and a LEMU scenario changing a floppy image and closing a hung program
-- [ ] Native DPMI clients' video memory at native speed: the VDM's linear framebuffer, and the VGA window in the
+- [x] Native DPMI clients' video memory at native speed: the VDM's linear framebuffer, and the VGA window in the
       modes it is linear in, mapped straight into the client's address space, as a new DOS64 call that aliases the
-      VDM's memory, so that a write no longer faults and goes through the emulated CPU (D101); planar modes such as
-      DOOM's mode X stay emulated or are written through a shadow. Today DOOM 1.9's timedemo runs at 2.6 frames per
-      second and PC Player Benchmark's 640x480 mode at 0.3, where Quake's 320x200 gives 472 (D365)
+      VDM's memory, so that a write no longer faults and goes through the emulated CPU (D101, D375). PC Player
+      Benchmark's 640x480 mode went from 0.3 frames a second to 224.7, Quake's 640x480 from 0.6 to 215
+- [ ] Native DPMI clients' planar and chain-4 video memory: DOOM 1.9's mode X (2.3 frames a second) and mode 13h still
+      go through the emulated CPU a fault an instruction (D375). A shadow of the planes is unsound with the latches;
+      a way left to try is carrying on in the emulated CPU past the faulting instruction, for as long as the client's
+      code keeps reaching video memory, so that a loop costs one fault
 
 ## SDK libraries
 
