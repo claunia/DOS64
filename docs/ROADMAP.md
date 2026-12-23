@@ -1807,10 +1807,11 @@ the isochronous transfers that sound needs.
       transfers queued ahead, one each (micro)frame, with their lengths and status given back; the USB audio driver
       and M28's headset microphones need them (D347)
 - [ ] EHCI's siTDs with a full speed isochronous device behind a USB 2 hub, on a real EHCI controller, as QEMU's EHCI
-      runs no siTDs; and USBAUDIO.SYS's UAC 2 and feedback with real devices. Proven: EHCI's iTDs, with a real high
-      speed device passed through to QEMU's EHCI (a Logitech StreamCam's microphone, UAC 1, 48 kHz stereo, 196 bytes
-      each millisecond): 5 s recorded whole, no frame lost, no gap, click or packet repeated; and USBAUDIO.SYS's
-      recording, with a real USB headset's microphone (D356, D357)
+      runs no siTDs; and USBAUDIO.SYS's UAC 2 and feedback with real devices (done: a Sound BlasterX G5, UAC 2 and
+      asynchronous with feedback, on a real xHCI given to DOS64 with VFIO, heard steady). Proven: EHCI's iTDs, with a
+      real high speed device passed through to QEMU's EHCI (a Logitech StreamCam's microphone, UAC 1, 48 kHz stereo,
+      196 bytes each millisecond): 5 s recorded whole, no frame lost, no gap, click or packet repeated; and
+      USBAUDIO.SYS's recording, with a real USB headset's microphone (D356, D357)
 - [ ] USB audio devices: the USB Audio Class 1 and 2 (headsets, speakers, microphones and sound cards), their playback
       and capture streams as output and input devices of the kernel's mixer (D163) at the rates and formats they take,
       their volume and mute through their feature units, plugged in and out at any time; chosen with MIXER like any
@@ -1825,9 +1826,10 @@ the isochronous transfers that sound needs.
       without KVM. A UAC 2 device, asynchronous with feedback (Creative Sound BlasterX G5 041E:3243, high speed, 24 bits
       at 48 kHz, a packet each 4 microframes, a clock selector), passed to QEMU's xHCI: found, set up and fed a
       clean, unbroken stream, the bus's packets as Linux's, but heard with holes that follow QEMU's isochronous
-      buffering, which gives the real controller its packets only just in time; Linux plays it steadily. Left: that
-      device on real hardware, artemisa's USB controller given to the VM with VFIO; and a listener's word that the
-      VDM's sound is heard in the headset
+      buffering, which gives the real controller its packets only just in time; Linux plays it steadily. On real
+      hardware, artemisa's chipset xHCI (AMD 500 series) given to DOS64 with VFIO, the G5 behind two hubs: 8 s at
+      48 kHz and 8 s at 44.1 kHz with no underrun, heard perfectly steady. Left: a listener's word that the VDM's
+      sound is heard in the headset
 - [x] Joysticks and gamepads: a kernel joystick interface (each device's axes, buttons and hats, and a system call
       for programs, decided in the decision log), USB HID joysticks and gamepads read from their report descriptors,
       Xbox controllers' own protocol (not HID), and the VDM's game port (port 201h and INT 15h AH=84h) fed from the
