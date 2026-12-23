@@ -35,7 +35,8 @@ int main(dos64_pib *pib)
     info.size = sizeof(info);
 
     if(DOS64_CALL1(DOS64_SYS_CONFIG_INFO, &info) != 0 || info.size != sizeof(info)) failed |= 1 << 0;
-    if(info.files != 300 || info.buffers != 400) failed |= 1 << 1;
+    // BUFFERS only makes the cache larger: DOS64's own size, a 128th of the memory, is more with 512 MB.
+    if(info.files != 300 || info.buffers < 400) failed |= 1 << 1;
     if(info.last_drive != 13 || DOS64_CALL1(DOS64_SYS_SET_DRIVE, 2) != 13) failed |= 1 << 2;
     if(!info.break_on || DOS64_CALL1(DOS64_SYS_BREAK, -1) != 1) failed |= 1 << 3;
     if(info.country != 34 || info.code_page != 850 || !same(info.country_file, "C:\\DOS64\\COUNTRY.SYS"))
