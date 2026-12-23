@@ -275,3 +275,245 @@ TEST(Hci, Names)
 
     EXPECT_EQ(bt_copy_name(out, nul, sizeof(nul)), 2u);
 }
+
+TEST(Hci, ConnectionCommands)
+{
+    const uint8_t address[6] = {0x01, 0x02, 0x03, 0x04, 0x05, 0x06};
+    uint8_t       out[32];
+
+    ASSERT_EQ(hci_create_connection(out, address, 1, 0x8123, true), 13u);
+    EXPECT_EQ(out[0], 0x01);
+    EXPECT_EQ(out[5], 0x06);
+    EXPECT_EQ(out[6], 0x18);
+    EXPECT_EQ(out[7], 0xCC);
+    EXPECT_EQ(out[8], 1);
+    EXPECT_EQ(out[9], 0);
+    EXPECT_EQ(out[10], 0x23);
+    EXPECT_EQ(out[11], 0x81);
+    EXPECT_EQ(out[12], 1);
+
+    ASSERT_EQ(hci_disconnect(out, 0x0042, HCI_ERROR_REMOTE_USER), 3u);
+    EXPECT_EQ(out[0], 0x42);
+    EXPECT_EQ(out[1], 0x00);
+    EXPECT_EQ(out[2], 0x13);
+
+    hci_le_parameters p = hci_le_default_parameters();
+
+    EXPECT_TRUE(hci_le_parameters_valid(&p));
+    ASSERT_EQ(hci_le_create_connection(out, address, BT_ADDRESS_LE_RANDOM, &p), 25u);
+    EXPECT_EQ(out[0], 0x60);
+    EXPECT_EQ(out[2], 0x30);
+    EXPECT_EQ(out[4], 0);
+    EXPECT_EQ(out[5], 1);
+    EXPECT_EQ(out[6], 0x01);
+    EXPECT_EQ(out[11], 0x06);
+    EXPECT_EQ(out[12], 0);
+    EXPECT_EQ(out[13], 0x18);
+    EXPECT_EQ(out[15], 0x28);
+    EXPECT_EQ(out[17], 0);
+    EXPECT_EQ(out[19], 0x2A);
+    EXPECT_EQ(out[21], 0);
+    EXPECT_EQ(out[23], 0);
+
+    ASSERT_EQ(hci_le_extended_create_connection(out, address, BT_ADDRESS_LE_PUBLIC, &p), 26u);
+    EXPECT_EQ(out[0], 0);
+    EXPECT_EQ(out[1], 0);
+    EXPECT_EQ(out[2], 0);
+    EXPECT_EQ(out[3], 0x01);
+    EXPECT_EQ(out[9], 1);
+    EXPECT_EQ(out[10], 0x60);
+    EXPECT_EQ(out[12], 0x30);
+    EXPECT_EQ(out[14], 0x18);
+    EXPECT_EQ(out[20], 0x2A);
+
+    ASSERT_EQ(hci_le_connection_update(out, 0x0040, &p), 14u);
+    EXPECT_EQ(out[0], 0x40);
+    EXPECT_EQ(out[2], 0x18);
+    EXPECT_EQ(out[4], 0x28);
+    EXPECT_EQ(out[8], 0x2A);
+
+    EXPECT_EQ(HCI_LE_CREATE_CONNECTION, 0x200D);
+    EXPECT_EQ(HCI_LE_EXTENDED_CREATE_CONNECTION, 0x2043);
+    EXPECT_EQ(HCI_CREATE_CONNECTION, 0x0405);
+    EXPECT_EQ(HCI_WRITE_PAGE_TIMEOUT, 0x0C18);
+}
+
+TEST(Hci, LeParametersChecked)
+{
+    hci_le_parameters p = {6, 3200, 0, 3200};
+
+    EXPECT_TRUE(hci_le_parameters_valid(&p));
+    p = {5, 10, 0, 100};
+    EXPECT_FALSE(hci_le_parameters_valid(&p));
+    p = {20, 10, 0, 100};
+    EXPECT_FALSE(hci_le_parameters_valid(&p));
+    p = {6, 10, 500, 3200};
+    EXPECT_FALSE(hci_le_parameters_valid(&p));
+    p = {6, 10, 0, 9};
+    EXPECT_FALSE(hci_le_parameters_valid(&p));
+    // 400 ms of interval, latency 4: the timeout must pass (1 + 4) * 400 * 2 = 4 s.
+    p = {320, 320, 4, 400};
+    EXPECT_FALSE(hci_le_parameters_valid(&p));
+    p = {320, 320, 4, 401};
+    EXPECT_TRUE(hci_le_parameters_valid(&p));
+}
+
+TEST(Hci, AclPackets)
+{
+    const uint8_t data[] = {1, 2, 3};
+    uint8_t       out[16];
+
+    ASSERT_EQ(hci_acl(out, 0x0ABC, HCI_ACL_START, data, 3), 7u);
+    EXPECT_EQ(out[0], 0xBC);
+    EXPECT_EQ(out[1], 0x2A);
+    EXPECT_EQ(out[2], 3);
+    EXPECT_EQ(out[3], 0);
+    EXPECT_EQ(out[6], 3);
+
+    uint16_t       handle;
+    uint8_t        boundary;
+    const uint8_t *payload;
+    size_t         length;
+
+    ASSERT_TRUE(hci_acl_parse(out, 7, &handle, &boundary, &payload, &length));
+    EXPECT_EQ(handle, 0x0ABC);
+    EXPECT_EQ(boundary, HCI_ACL_START);
+    EXPECT_EQ(length, 3u);
+    EXPECT_EQ(payload, out + 4);
+    EXPECT_FALSE(hci_acl_parse(out, 6, &handle, &boundary, &payload, &length));
+
+    hci_acl(out, 0x0001, HCI_ACL_CONTINUATION, data, 1);
+    ASSERT_TRUE(hci_acl_parse(out, 5, &handle, &boundary, &payload, &length));
+    EXPECT_EQ(boundary, HCI_ACL_CONTINUATION);
+}
+
+TEST(Hci, ConnectionComplete)
+{
+    // Success, handle 0x0B, an address, ACL, not encrypted.
+    const uint8_t  event[] = {0x03, 11, 0x00, 0x0B, 0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x01, 0x00};
+    hci_connection c;
+
+    ASSERT_TRUE(hci_connection_complete(event, sizeof(event), &c));
+    EXPECT_EQ(c.status, 0);
+    EXPECT_EQ(c.handle, 0x0B);
+    EXPECT_EQ(c.address[0], 0x11);
+    EXPECT_EQ(c.address[5], 0x66);
+    EXPECT_EQ(c.address_type, BT_ADDRESS_BREDR);
+    EXPECT_EQ(c.link_type, HCI_LINK_ACL);
+    EXPECT_FALSE(c.le);
+    EXPECT_FALSE(hci_connection_complete(event, sizeof(event) - 1, &c));
+
+    // Page timeout.
+    const uint8_t failed[] = {0x03, 11, 0x04, 0x00, 0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x01, 0x00};
+
+    ASSERT_TRUE(hci_connection_complete(failed, sizeof(failed), &c));
+    EXPECT_EQ(c.status, HCI_ERROR_PAGE_TIMEOUT);
+
+    // LE: central, a random address, 45 ms (36 units), latency 0, 420 ms.
+    const uint8_t le[] = {0x3E, 19,   0x01, 0x00, 0x40, 0x00, 0x00, 0x01, 0xA1, 0xA2, 0xA3,
+                          0xA4, 0xA5, 0xC6, 0x24, 0x00, 0x00, 0x00, 0x2A, 0x00, 0x00};
+
+    ASSERT_TRUE(hci_connection_complete(le, sizeof(le), &c));
+    EXPECT_TRUE(c.le);
+    EXPECT_EQ(c.handle, 0x40);
+    EXPECT_EQ(c.role, HCI_ROLE_CENTRAL);
+    EXPECT_EQ(c.address_type, BT_ADDRESS_LE_RANDOM);
+    EXPECT_EQ(c.address[5], 0xC6);
+    EXPECT_EQ(c.parameters.interval_max, 36);
+    EXPECT_EQ(c.parameters.timeout, 42);
+
+    // The enhanced one: a public address, two private addresses, 7.5 ms, latency 2, 1 s.
+    const uint8_t enhanced[] = {0x3E, 31, 0x0A, 0x00, 0x41, 0x00, 0x00, 0x00, 1,    2,    3,
+                                4,    5,  6,    0,    0,    0,    0,    0,    0,    0,    0,
+                                0,    0,  0,    0,    0x06, 0x00, 0x02, 0x00, 0x64, 0x00, 0x00};
+
+    ASSERT_TRUE(hci_connection_complete(enhanced, sizeof(enhanced), &c));
+    EXPECT_EQ(c.handle, 0x41);
+    EXPECT_EQ(c.address_type, BT_ADDRESS_LE_PUBLIC);
+    EXPECT_EQ(c.address[0], 1);
+    EXPECT_EQ(c.parameters.interval_min, 6);
+    EXPECT_EQ(c.parameters.latency, 2);
+    EXPECT_EQ(c.parameters.timeout, 100);
+
+    // An advertising report is no connection.
+    const uint8_t report[] = {0x3E, 3, 0x02, 0x00, 0x00};
+
+    EXPECT_FALSE(hci_connection_complete(report, sizeof(report), &c));
+}
+
+TEST(Hci, ConnectionEvents)
+{
+    uint8_t  status, reason, role, link_type, address[6];
+    uint16_t handle;
+    uint32_t device_class;
+
+    const uint8_t disconnected[] = {0x05, 4, 0x00, 0x0B, 0x00, 0x13};
+
+    ASSERT_TRUE(hci_disconnection_complete(disconnected, sizeof(disconnected), &status, &handle, &reason));
+    EXPECT_EQ(handle, 0x0B);
+    EXPECT_EQ(reason, HCI_ERROR_REMOTE_USER);
+
+    const uint8_t request[] = {0x04, 10, 1, 2, 3, 4, 5, 6, 0x40, 0x25, 0x00, 0x01};
+
+    ASSERT_TRUE(hci_connection_request(request, sizeof(request), address, &device_class, &link_type));
+    EXPECT_EQ(address[0], 1);
+    EXPECT_EQ(device_class, 0x002540u);
+    EXPECT_EQ(link_type, HCI_LINK_ACL);
+
+    const uint8_t changed[] = {0x12, 8, 0x00, 1, 2, 3, 4, 5, 6, 0x01};
+
+    ASSERT_TRUE(hci_role_change(changed, sizeof(changed), &status, address, &role));
+    EXPECT_EQ(role, HCI_ROLE_PERIPHERAL);
+
+    // Two handles, each with its count.
+    const uint8_t completed[] = {0x13, 9, 2, 0x0B, 0x00, 0x03, 0x00, 0x40, 0x20, 0x01, 0x00};
+    uint16_t      handles[4], counts[4];
+
+    ASSERT_EQ(hci_completed_packets(completed, sizeof(completed), handles, counts, 4), 2);
+    EXPECT_EQ(handles[0], 0x0B);
+    EXPECT_EQ(counts[0], 3);
+    EXPECT_EQ(handles[1], 0x40);  // The flags' bits are not the handle's.
+    EXPECT_EQ(counts[1], 1);
+    EXPECT_EQ(hci_completed_packets(completed, sizeof(completed), handles, counts, 1), 1);
+
+    hci_le_parameters p;
+    const uint8_t     update[] = {0x3E, 10, 0x03, 0x00, 0x40, 0x00, 0x0C, 0x00, 0x01, 0x00, 0xC8, 0x00};
+
+    ASSERT_TRUE(hci_le_connection_update_complete(update, sizeof(update), &status, &handle, &p));
+    EXPECT_EQ(handle, 0x40);
+    EXPECT_EQ(p.interval_max, 12);
+    EXPECT_EQ(p.latency, 1);
+    EXPECT_EQ(p.timeout, 200);
+
+    const uint8_t asked[] = {0x3E, 11, 0x06, 0x40, 0x00, 0x08, 0x00, 0x10, 0x00, 0x00, 0x00, 0x90, 0x01};
+
+    ASSERT_TRUE(hci_le_parameter_request(asked, sizeof(asked), &handle, &p));
+    EXPECT_EQ(p.interval_min, 8);
+    EXPECT_EQ(p.interval_max, 16);
+    EXPECT_EQ(p.timeout, 400);
+}
+
+TEST(Hci, BufferSizes)
+{
+    // 310 bytes, 64 of SCO, 10 ACL packets, 8 SCO.
+    const uint8_t bredr[] = {0x36, 0x01, 0x40, 0x0A, 0x00, 0x08, 0x00};
+    uint16_t      length, packets;
+
+    ASSERT_TRUE(hci_buffer_size(bredr, sizeof(bredr), &length, &packets));
+    EXPECT_EQ(length, 310);
+    EXPECT_EQ(packets, 10);
+    EXPECT_FALSE(hci_buffer_size(bredr, 6, &length, &packets));
+
+    const uint8_t le[] = {0x1B, 0x00, 0x05};
+
+    ASSERT_TRUE(hci_le_buffer_size(le, sizeof(le), &length, &packets));
+    EXPECT_EQ(length, 27);
+    EXPECT_EQ(packets, 5);
+
+    // Shared with BR/EDR's.
+    const uint8_t shared[] = {0x00, 0x00, 0x00};
+
+    ASSERT_TRUE(hci_le_buffer_size(shared, sizeof(shared), &length, &packets));
+    EXPECT_EQ(length, 0);
+    EXPECT_EQ(packets, 0);
+}

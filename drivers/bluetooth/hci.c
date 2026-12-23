@@ -348,3 +348,263 @@ bool hci_remote_name(const uint8_t *event, size_t length, uint8_t *status, uint8
     bt_copy_name(name, event + 9, length - 9);
     return true;
 }
+
+// ----- Connections
+
+static void put16(uint8_t *p, uint16_t value)
+{
+    p[0] = (uint8_t)value;
+    p[1] = (uint8_t)(value >> 8);
+}
+
+size_t hci_create_connection(uint8_t *out, const uint8_t address[6], uint8_t page_scan_repetition_mode,
+                             uint16_t clock_offset, bool role_switch)
+{
+    copy(out, address, 6);
+    // DM1, DH1, DM3, DH3, DM5 and DH5: every ACL packet of the basic rate; the controller leaves out what it lacks.
+    put16(out + 6, 0xCC18);
+    out[8] = page_scan_repetition_mode;
+    out[9] = 0;
+    put16(out + 10, clock_offset);
+    out[12] = role_switch ? 1 : 0;
+    return 13;
+}
+
+size_t hci_disconnect(uint8_t *out, uint16_t handle, uint8_t reason)
+{
+    put16(out, handle);
+    out[2] = reason;
+    return 3;
+}
+
+hci_le_parameters hci_le_default_parameters(void)
+{ return (hci_le_parameters){.interval_min = 0x0018, .interval_max = 0x0028, .latency = 0, .timeout = 0x002A}; }
+
+bool hci_le_parameters_valid(const hci_le_parameters *p)
+{
+    if(p->interval_min < 6 || p->interval_max > 3200 || p->interval_min > p->interval_max) return false;
+    if(p->latency > 499 || p->timeout < 10 || p->timeout > 3200) return false;
+
+    // The timeout, in 10 ms, longer than (1 + latency) * interval_max * 1.25 ms * 2.
+    return (uint32_t)p->timeout * 4 > (uint32_t)(1 + p->latency) * p->interval_max;
+}
+
+/** The connection's parameters, as LE Create Connection, its extended form and LE Connection Update take them. */
+static void put_parameters(uint8_t *out, const hci_le_parameters *p)
+{
+    put16(out, p->interval_min);
+    put16(out + 2, p->interval_max);
+    put16(out + 4, p->latency);
+    put16(out + 6, p->timeout);
+    put16(out + 8, 0);  // The connection events' length, as the controller sees fit.
+    put16(out + 10, 0);
+}
+
+size_t hci_le_create_connection(uint8_t *out, const uint8_t address[6], uint8_t address_type,
+                                const hci_le_parameters *p)
+{
+    put16(out, 0x0060);      // Scanning 60 ms...
+    put16(out + 2, 0x0030);  // ...30 ms of it.
+    out[4] = 0;              // The address given, not the filter accept list.
+    out[5] = address_type == BT_ADDRESS_LE_RANDOM ? 1 : 0;
+    copy(out + 6, address, 6);
+    out[12] = 0;  // DOS64's public address.
+    put_parameters(out + 13, p);
+    return 25;
+}
+
+size_t hci_le_extended_create_connection(uint8_t *out, const uint8_t address[6], uint8_t address_type,
+                                         const hci_le_parameters *p)
+{
+    out[0] = 0;  // The address given.
+    out[1] = 0;  // From DOS64's public address.
+    out[2] = address_type == BT_ADDRESS_LE_RANDOM ? 1 : 0;
+    copy(out + 3, address, 6);
+    out[9] = 1;  // The 1M PHY only.
+    put16(out + 10, 0x0060);
+    put16(out + 12, 0x0030);
+    put_parameters(out + 14, p);
+    return 26;
+}
+
+size_t hci_le_connection_update(uint8_t *out, uint16_t handle, const hci_le_parameters *p)
+{
+    put16(out, handle);
+    put_parameters(out + 2, p);
+    return 14;
+}
+
+size_t hci_acl(uint8_t *out, uint16_t handle, uint8_t boundary, const uint8_t *data, size_t length)
+{
+    put16(out, (uint16_t)((handle & 0x0FFF) | (boundary & 3) << 12));
+    put16(out + 2, (uint16_t)length);
+
+    if(length) copy(out + HCI_ACL_HEADER, data, length);
+
+    return HCI_ACL_HEADER + length;
+}
+
+bool hci_acl_parse(const uint8_t *packet, size_t length, uint16_t *handle, uint8_t *boundary, const uint8_t **data,
+                   size_t *data_length)
+{
+    if(length < HCI_ACL_HEADER) return false;
+
+    uint16_t size = le16(packet + 2);
+
+    if(length < (size_t)HCI_ACL_HEADER + size) return false;
+
+    *handle      = le16(packet) & 0x0FFF;
+    *boundary    = (uint8_t)(packet[1] >> 4 & 3);
+    *data        = packet + HCI_ACL_HEADER;
+    *data_length = size;
+    return true;
+}
+
+/** The event's length, its header and parameters, when @p length holds it all and it is at least @p least; or 0. */
+static size_t event_length(const uint8_t *event, size_t length, size_t least)
+{
+    if(length < HCI_EVENT_HEADER || length < (size_t)HCI_EVENT_HEADER + event[1]) return 0;
+
+    length = (size_t)HCI_EVENT_HEADER + event[1];
+    return length >= least ? length : 0;
+}
+
+bool hci_connection_complete(const uint8_t *event, size_t length, hci_connection *out)
+{
+    if(event_length(event, length, 3) && event[0] == HCI_EV_CONNECTION_COMPLETE)
+    {
+        if(!event_length(event, length, 13)) return false;
+
+        *out = (hci_connection){.status       = event[2],
+                                .handle       = le16(event + 3) & 0x0FFF,
+                                .address_type = BT_ADDRESS_BREDR,
+                                .link_type    = event[11],
+                                .role         = HCI_ROLE_CENTRAL,
+                                .encrypted    = event[12] != 0};
+        copy(out->address, event + 5, 6);
+        return true;
+    }
+
+    if(!event_length(event, length, 3) || event[0] != HCI_EV_LE_META) return false;
+
+    bool enhanced = event[2] == HCI_LE_EV_ENHANCED_CONNECTION_COMPLETE;
+
+    if(event[2] != HCI_LE_EV_CONNECTION_COMPLETE && !enhanced) return false;
+
+    // Subevent, status, handle, role, address type, address; the enhanced one's two private addresses; interval,
+    // latency, timeout, clock accuracy.
+    const uint8_t *p  = event + 3;
+    size_t         at = enhanced ? 23 : 11;
+
+    if(!event_length(event, length, 3 + at + 7)) return false;
+
+    *out = (hci_connection){.status       = p[0],
+                            .handle       = le16(p + 1) & 0x0FFF,
+                            .role         = p[3],
+                            .address_type = (p[4] & 1) ? BT_ADDRESS_LE_RANDOM : BT_ADDRESS_LE_PUBLIC,
+                            .link_type    = HCI_LINK_ACL,
+                            .le           = true};
+    copy(out->address, p + 5, 6);
+    out->parameters.interval_min = out->parameters.interval_max = le16(p + at);
+    out->parameters.latency                                     = le16(p + at + 2);
+    out->parameters.timeout                                     = le16(p + at + 4);
+    return true;
+}
+
+bool hci_disconnection_complete(const uint8_t *event, size_t length, uint8_t *status, uint16_t *handle, uint8_t *reason)
+{
+    if(!event_length(event, length, 6) || event[0] != HCI_EV_DISCONNECTION_COMPLETE) return false;
+
+    *status = event[2];
+    *handle = le16(event + 3) & 0x0FFF;
+    *reason = event[5];
+    return true;
+}
+
+bool hci_connection_request(const uint8_t *event, size_t length, uint8_t address[6], uint32_t *device_class,
+                            uint8_t *link_type)
+{
+    if(!event_length(event, length, 12) || event[0] != HCI_EV_CONNECTION_REQUEST) return false;
+
+    copy(address, event + 2, 6);
+    *device_class = le24(event + 8);
+    *link_type    = event[11];
+    return true;
+}
+
+bool hci_role_change(const uint8_t *event, size_t length, uint8_t *status, uint8_t address[6], uint8_t *role)
+{
+    if(!event_length(event, length, 10) || event[0] != HCI_EV_ROLE_CHANGE) return false;
+
+    *status = event[2];
+    copy(address, event + 3, 6);
+    *role = event[9];
+    return true;
+}
+
+int hci_completed_packets(const uint8_t *event, size_t length, uint16_t *handles, uint16_t *counts, int max)
+{
+    length = event_length(event, length, 3);
+
+    if(!length || event[0] != HCI_EV_COMPLETED_PACKETS) return 0;
+
+    int n = 0;
+
+    for(unsigned i = 0; i < event[2] && n < max && 3 + (i + 1) * 4 <= length; i++)
+    {
+        handles[n] = le16(event + 3 + i * 4) & 0x0FFF;
+        counts[n]  = le16(event + 5 + i * 4);
+        n++;
+    }
+
+    return n;
+}
+
+bool hci_le_connection_update_complete(const uint8_t *event, size_t length, uint8_t *status, uint16_t *handle,
+                                       hci_le_parameters *p)
+{
+    if(!event_length(event, length, 12) || event[0] != HCI_EV_LE_META || event[2] != HCI_LE_EV_CONNECTION_UPDATE)
+        return false;
+
+    *status         = event[3];
+    *handle         = le16(event + 4) & 0x0FFF;
+    p->interval_min = p->interval_max = le16(event + 6);
+    p->latency                        = le16(event + 8);
+    p->timeout                        = le16(event + 10);
+    return true;
+}
+
+bool hci_le_parameter_request(const uint8_t *event, size_t length, uint16_t *handle, hci_le_parameters *p)
+{
+    if(!event_length(event, length, 13) || event[0] != HCI_EV_LE_META || event[2] != HCI_LE_EV_PARAMETER_REQUEST)
+        return false;
+
+    *handle         = le16(event + 3) & 0x0FFF;
+    p->interval_min = le16(event + 5);
+    p->interval_max = le16(event + 7);
+    p->latency      = le16(event + 9);
+    p->timeout      = le16(event + 11);
+    return true;
+}
+
+bool hci_buffer_size(const uint8_t *parameters, size_t length, uint16_t *acl_length, uint16_t *acl_packets)
+{
+    // ACL data packets' length, SCO's, how many ACL packets, how many SCO.
+    if(length < 7) return false;
+
+    *acl_length  = le16(parameters);
+    *acl_packets = le16(parameters + 3);
+    return *acl_length && *acl_packets;
+}
+
+bool hci_le_buffer_size(const uint8_t *parameters, size_t length, uint16_t *acl_length, uint16_t *acl_packets)
+{
+    if(length < 3) return false;
+
+    *acl_length  = le16(parameters);
+    *acl_packets = parameters[2];
+
+    if(!*acl_length || !*acl_packets) *acl_length = *acl_packets = 0;
+
+    return true;
+}
