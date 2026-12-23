@@ -16,7 +16,8 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 //
-// The User's Guide's chapter on Bluetooth: the controllers DOS64 takes, BLUETOOTH's list of them, finding the devices
+// The User's Guide's chapter on Bluetooth: the controllers DOS64 takes, BLUETOOTH's full screen and its list of the
+// controllers, finding the devices
 // around with BLUETOOTH SCAN, pairing them, the paired devices connected, disconnected and forgotten, keyboards, mice
 // and gamepads used and coming back by themselves, headphones and speakers through BTAUDIO.SYS, and turning a
 // controller off and on.
@@ -28,7 +29,8 @@ indexterm:[Bluetooth]
 Bluetooth connects a computer by radio to devices close to it: keyboards, mice, gamepads, headphones, phones. A
 computer reaches them through a Bluetooth controller, built into most laptops, or plugged into a USB port as a small
 dongle. This chapter tells how to see your controller, find the devices around it, pair them, use keyboards, mice and
-gamepads, listen through headphones and speakers, and turn it off and on.
+gamepads, listen through headphones and speakers, and turn it off and on, on BLUETOOTH's full screen or with its
+commands, which batch files use.
 
 Bluetooth comes in two kinds, which most controllers and many devices speak both of: classic Bluetooth, which DOS64
 calls BR/EDR, as the Bluetooth specification does, and Bluetooth Low Energy, LE for short, which small devices that run
@@ -44,13 +46,13 @@ the controllers built into laptops are inside them. Most need no driver: DOS64 f
 you plug the dongle in, and turns it on. Intel's and Realtek's need their firmware first (see
 <<bluetooth-firmware>>).
 
-To see the controllers DOS64 found, type at the command prompt:
+To list the controllers DOS64 found, type at the command prompt:
 
 ----
-BLUETOOTH
+BLUETOOTH /LIST
 ----
 
-BLUETOOTH lists each controller with the name DOS64 gives it, hci0 for the first, its address, the version of
+BLUETOOTH /LIST lists each controller with the name DOS64 gives it, hci0 for the first, its address, the version of
 Bluetooth it has, the kinds it speaks, whether it is on, and who made it:
 
 ----
@@ -58,7 +60,9 @@ Bluetooth it has, the kinds it speaks, whether it is on, and who made it:
  1  hci0  00:11:22:33:44:55  4.0      BR/EDR, LE  On        CSR, USB 0A12:0001
 ----
 
-When no controller is found, BLUETOOTH says "`No Bluetooth controller`".
+When no controller is found, BLUETOOTH /LIST says "`No Bluetooth controller`". BLUETOOTH alone shows its full screen
+instead (see <<bluetooth-screen>>); it lists the controllers as /LIST does when its output goes to a file or to NUL,
+as in a batch file.
 
 [[bluetooth-firmware]]
 ==== Controllers That Need Their Firmware
@@ -81,6 +85,72 @@ Realtek's Wi-Fi cards
 The drivers bring the firmware with them, in the \DOS64\FIRMWARE directory. INSTALLHW and CONFIGURE find the driver
 your controller needs and add its DEVICE= line to CONFIG.SYS. The firmware takes a second or two to load, as the driver
 says, and then BLUETOOTH lists the controller as on. For their details, type `HELP BTINTEL.SYS` or `HELP BTRTL.SYS`.
+
+[[bluetooth-screen]]
+=== Using the Bluetooth Screen
+
+indexterm:[BLUETOOTH,full screen]
+BLUETOOTH shows everything about Bluetooth on one screen, where you find the devices around you, pair them, connect
+them and forget them with a key or a click. The commands of the next sections do the same from the command prompt and
+from batch files.
+
+To use it, type at the command prompt:
+
+----
+BLUETOOTH
+----
+
+The screen has three tabs. To show one, click it, press kbd:[Tab], or press kbd:[Alt] and its letter, such as
+kbd:[Alt+P] for Paired. The line above the list shows the controller: its number, its name, its address, and whether
+it is on and scanning. The last line shows the keys of the tab, and a click on a key does the same as pressing it.
+
+Devices::
+The devices the controller heard, the strongest signal first, with their names, what kind of device each says it is,
+how strong its signal was, its address, and whether it is paired or connected. Below the list are the highlighted
+device's full name, whether it speaks classic Bluetooth, Low Energy or both, and whether it is paired and connected.
+
+Paired::
+The devices paired with the controller, and whether each is connected, and encrypted.
+
+Controllers::
+The controllers, with the details BLUETOOTH /LIST gives.
+
+To find and pair a device:
+
+. Put the device in pairing mode, as its manual tells.
+. Press kbd:[S]. BLUETOOTH scans for 20 seconds or more, and the line above the list counts the seconds. The devices
+show up in the Devices tab as they are heard, and move as their signals change; the highlight stays on the device you
+chose.
+. Highlight the device with kbd:[Up] and kbd:[Down], or click it, and press kbd:[Enter], or double-click it.
++
+A window follows the pairing. When the device shows a number, the window shows one too: if they are the same, accept
+on the device and choose Yes, or press kbd:[Y]; otherwise choose No. When the device is a keyboard, the window shows the
+passkey to type on it, then its Enter key, and a star for each digit it tells. When the device shows a passkey, type it
+in the box the window opens, and choose OK. A device with neither a display nor keys pairs by itself. The window then
+says the device is paired, or why it is not; choose OK. kbd:[Esc] gives the pairing up.
+
+The other keys act on the highlighted device, in Devices and in Paired:
+
+[cols="1,4",options="header"]
+|===
+|Key |What it does
+|kbd:[C] |Connects the device, which must be paired, and waits until the connection is encrypted. kbd:[Enter] in Paired
+does the same, or disconnects a device that is connected.
+|kbd:[D] |Disconnects the device.
+|kbd:[F] |Forgets the device, after you choose Yes: its keys are deleted, and it must be paired again.
+|kbd:[O] |Turns the controller on, or off, after you choose Yes.
+|kbd:[F1] |Shows the keys.
+|kbd:[Esc] |Leaves BLUETOOTH. A scan that is running goes on.
+|===
+
+On a computer with two controllers, highlight one in the Controllers tab and press kbd:[Enter]: the other tabs then
+show its devices, and an asterisk marks it. `BLUETOOTH /C:2` starts with the second.
+
+When DOS64 has found no controller, the screen says so, and tells which drivers some controllers need; plugging a
+dongle in while BLUETOOTH runs shows it at once.
+
+.BLUETOOTH with no controller
+image::bluetooth-screen-none.png[]
 
 [[bluetooth-scan]]
 === Finding the Devices Around You
