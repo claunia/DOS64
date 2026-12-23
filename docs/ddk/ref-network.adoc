@@ -1140,7 +1140,8 @@ The `dos64k_host_name` function gives the computer's name on the network: the `H
 `DOS64` when there is none. It is known before the first driver is loaded, with or without a network card. The name has
 1 to 63 letters, digits and hyphens, and neither starts nor ends with a hyphen; a protocol whose names are shorter, as
 NetBIOS's 15 characters, takes its first characters. A `Host_Name` in a TCP/IP section of `NET.CFG` changes only the
-name that card sends to the DHCP server, not this one. A redirector gives it to servers as the workstation's name, as
+name that card sends to the DHCP server, not this one. Programs read the same name with the SDK's
+`dos64_get_host_name`. A redirector gives it to servers as the workstation's name, as
 SMB.SYS does. The text is the kernel's: the driver reads it, and does not free it.
 
 Returns::

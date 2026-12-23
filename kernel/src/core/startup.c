@@ -672,6 +672,17 @@ static unsigned choose(void *context, const config_line *line, unsigned options)
     }
 }
 
+static int64_t sys_host_name(syscall_frame *frame)
+{
+    size_t length = base_strlen(host_name);
+
+    if(SYSCALL_ARG1(frame) <= length) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+
+    int64_t r = user_write((void *)SYSCALL_ARG0(frame), host_name, length + 1);
+
+    return r < 0 ? r : (int64_t)length;
+}
+
 /**
  * dos64_config_info's size before the call took the caller's (D389): a caller whose size is smaller, as COMMAND's 0
  * was, gets this much, which every program built before has room for. Growing the structure leaves this as it is.
@@ -826,6 +837,7 @@ static char *read_lines(const char *raw, size_t raw_length, const char *search, 
 void startup_config(void)
 {
     syscall_register(DOS64_SYS_CONFIG_INFO, sys_config_info);
+    syscall_register(DOS64_SYS_HOST_NAME, sys_host_name);
 
     size_t      raw_length = 0, length = 0;
     char       *raw  = read_config(&raw_length);

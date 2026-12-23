@@ -20,8 +20,8 @@
 
 == System Functions
 
-These functions give DOS64's version and what CONFIG.SYS set, restart and turn the computer off, save power, and read
-and write the firmware's UEFI variables. They are DOS64's calls of group 08h.
+These functions give DOS64's version, what CONFIG.SYS set and the computer's name, restart and turn the computer off,
+save power, and read and write the firmware's UEFI variables. They are DOS64's calls of group 08h.
 
 [.function]
 === dos64_version
@@ -75,7 +75,36 @@ Returns::
 0, or a negated `DOS64_E_*` code when `info` cannot be written.
 
 See Also::
-`dos64_version`
+`dos64_get_host_name`, `dos64_version`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_get_host_name
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64.h>
+int64_t dos64_get_host_name(char *name, size_t size);
+----
+
+Description::
+The `dos64_get_host_name` function copies the computer's name on the network, with its terminator, into the `size`
+bytes at `name`: the name `HOSTNAME` gives in CONFIG.SYS, or `DOS64` without one. DOS64 knows it with or without a
+network card. It has 1 to 63 letters, digits and hyphens, so 64 bytes always hold it. A protocol whose names are
+shorter takes its first characters, as an SMB server takes 15 for its NetBIOS name. A `Host_Name` in a card's section
+of `NET.CFG` changes only the name that card sends to the DHCP server, which `dos64_net_interface_info` gives in
+`host_name`; it does not change this one.
+
+Returns::
+The name's length, without its terminator, or `-DOS64_E_INVALID_PARAMETER` when `size` bytes cannot hold it.
+
+See Also::
+`dos64_get_config_info`, `dos64_net_interface_info`
 
 Systems::
 DOS64

@@ -1134,6 +1134,12 @@ extern "C"
  */
 #define DOS64_SYS_CONFIG_INFO 0x0818
 
+/**
+ * (char *name, size): the computer's name, CONFIG.SYS's HOSTNAME= or DOS64, with its terminator, in @p size bytes: its
+ * length, or DOS64_E_INVALID_PARAMETER when they have no room for it. At most 64 bytes are needed.
+ */
+#define DOS64_SYS_HOST_NAME 0x081A
+
 /** (path, arguments or NULL): loads a driver into the kernel, as DEVICE= does. DEVLOAD uses it. */
 #define DOS64_SYS_LOAD_DRIVER 0x0819
 
@@ -2971,7 +2977,7 @@ extern "C"
         uint32_t dhcp_server;      ///< The server of the lease, 0 without one.
         uint32_t lease;            ///< Its length in seconds; 0xFFFFFFFF for ever.
         uint32_t lease_remaining;  ///< Seconds left.
-        char     host_name[64];    ///< NET.CFG's, or empty.
+        char     host_name[64];    ///< The name it sends to DHCP: NET.CFG's Host_Name, or else HOSTNAME's.
         char     domain[64];       ///< The DNS domain: NET.CFG's, or the lease's.
         uint32_t ntp[3];           ///< The time servers the DHCP lease gave (option 42); 0 after the last.
     } dos64_net_interface;

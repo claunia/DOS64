@@ -1043,7 +1043,7 @@ extern "C"
 
     DOS64_KERNEL_API void dos64k_tcp_close(int64_t tcp);
 
-    /** This machine's name: NET.CFG's HOST_NAME, or DOS64. */
+    /** This machine's name: CONFIG.SYS's HOSTNAME, or DOS64. */
     DOS64_KERNEL_API const char *dos64k_host_name(void);
 
     /** Random bytes, from the kernel's generator; may be called from an interrupt handler. */

@@ -364,6 +364,8 @@ extern "C"
     int64_t dos64_get_power_status(dos64_power_status *status);
     /** What CONFIG.SYS set, in as much of @p info as its size field, set by the caller, says. */
     int64_t dos64_get_config_info(dos64_config_info *info);
+    /** The computer's name, CONFIG.SYS's HOSTNAME or DOS64, in @p name, of @p size bytes; returns its length. */
+    int64_t dos64_get_host_name(char *name, size_t size);
     /** Loads a program stopped at its entry, for debugging; its registers go to @p registers. Returns its PIB. */
     int64_t dos64_debug_load(const char *path, const char *command_line, dos64_debug_registers *registers);
     /** Runs the program being debugged until it stops or ends; returns the DOS64_DEBUG_EVENT_* in @p event. */

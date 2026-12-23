@@ -42,7 +42,8 @@ int64_t dos64_net_interface_info(unsigned index,
 Description::
 The `dos64_net_interface_info` function describes network interface `index`, from 0, in a `dos64_net_interface`, as
 IPCONFIG shows it: its card, its hardware address, its IPv4 address, mask and gateway, its DNS servers, and whether DHCP
-gave them.
+gave them. Its `host_name` is the name the card sends to the DHCP server: the `Host_Name` of its section of
+`NET.CFG`, or else the computer's, which `dos64_get_host_name` gives.
 
 Returns::
 0.
@@ -51,7 +52,7 @@ Errors::
 `DOS64_E_NO_MORE_FILES` past the last.
 
 See Also::
-`dos64_net_dhcp`
+`dos64_net_dhcp`, `dos64_get_host_name`
 
 Systems::
 DOS64
