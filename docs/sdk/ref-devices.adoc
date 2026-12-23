@@ -94,7 +94,8 @@ does.
 written by its ID, and a track formatted with any IDs, for formats such as XDF's.
 
 The functions' numbers, the device information's bits and the structures they take are in `<ioctl.h>`, which
-`<dos64.h>` includes; each function's argument and errors are described with its constant there.
+`<dos64.h>` includes. Each function has its entry in the chapter IOCTL Functions, with its argument, its structure's
+fields and its errors.
 --
 
 Returns::

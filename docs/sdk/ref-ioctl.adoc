@@ -1,0 +1,954 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// This file is part of DOS64.
+// Copyright (c) 2026 Natalia Portillo.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful, but
+// WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program. If not, see <https://www.gnu.org/licenses/>.
+//
+// The SDK's book: the reference's IOCTL functions, those of <ioctl.h> that dos64_ioctl() asks devices and drives for.
+
+== IOCTL Functions
+
+These are the functions that `dos64_ioctl` asks a device or a drive for, as INT 21h AH=44h asked DOS's: each is a
+`DOS64_IOCTL_*` constant of `<ioctl.h>`, which `<dos64.h>` includes, with the structures it takes. Each entry's synopsis
+gives the call as it is made for the function, with the type of its argument, which is passed cast to `uint64_t`.
+
+The first functions take a handle, of a file or of a device. The drive functions take a drive in its place: 0 for the
+current drive, 1 for A: to 26 for Z:, or a physical disk from `DOS64_DISK_FIRST` (80h) on, in the order DOS64 found
+the disks. A drive's sectors are those of its volume, numbered from its first; a disk's, those of the whole disk. A
+SUBST drive and a network drive have no sectors of their own: the drive functions refuse them with
+`DOS64_E_INVALID_DRIVE`, as they do a letter that is no drive.
+
+Programs that change a volume's sectors, as FORMAT, CHKDSK /F and DEFRAG do, lock the volume first with
+`DOS64_IOCTL_LOCK_VOLUME`: its files are closed to other programs while it changes, and the sectors written are not
+those of a file system DOS64 still has in memory.
+
+Every function gives `DOS64_E_BAD_POINTER` when its structure, or the memory a structure points to, is not the
+program's to read or to write, and `DOS64_E_INVALID_FUNCTION` for a function that is not one of these.
+
+[.function]
+=== DOS64_IOCTL_GET_INFO, DOS64_IOCTL_SET_INFO
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64.h>
+int64_t dos64_ioctl(int64_t handle, DOS64_IOCTL_GET_INFO, 0);
+int64_t dos64_ioctl(int64_t handle, DOS64_IOCTL_SET_INFO, uint64_t bits);
+----
+
+Description::
++
+--
+`DOS64_IOCTL_GET_INFO` gives the device information of a handle, as INT 21h AX=4400h did. For a device, it is a set of
+bits:
+
+[cols="2,3"]
+|===
+|Bit |Meaning
+
+|`DOS64_DEVICE_CHAR`
+|The handle is a character device, not a file. It is set for every device.
+
+|`DOS64_DEVICE_STDIN`
+|The device is the console's input.
+
+|`DOS64_DEVICE_STDOUT`
+|The device is the console's output.
+
+|`DOS64_DEVICE_NUL`
+|The device is `NUL`.
+
+|`DOS64_DEVICE_CLOCK`
+|The device is the clock, `CLOCK$`.
+
+|`DOS64_DEVICE_RAW`
+|The device is in raw mode: the console reads the bytes as they are, without taking Ctrl+C as a break.
+
+|`DOS64_DEVICE_EOF`
+|The device has no more input.
+|===
+
+For a file, it is the file's drive, 0 for A:, without `DOS64_DEVICE_CHAR`.
+
+`DOS64_IOCTL_SET_INFO` sets the device information of a device, as INT 21h AX=4401h did: its `DOS64_DEVICE_RAW` bit
+puts the console in raw mode, as `dos64_console_mode` does, and leaves it out to put it back in cooked mode. The other
+bits, and the other devices, are left as they are.
+--
+
+Returns::
+`DOS64_IOCTL_GET_INFO`: the device information, or the drive. `DOS64_IOCTL_SET_INFO`: 0.
+
+Errors::
+`DOS64_E_INVALID_HANDLE` for a handle that is not open; `DOS64_E_INVALID_FUNCTION` for `DOS64_IOCTL_SET_INFO` on a
+file.
+
+See Also::
+`dos64_is_console`, `dos64_console_mode`
+
+Example::
++
+[source,c]
+----
+#include <stdio.h>
+#include <dos64.h>
+
+int main(void)
+{
+    int64_t info = dos64_ioctl(DOS64_STDOUT, DOS64_IOCTL_GET_INFO, 0);
+
+    if(info >= 0 && (info & DOS64_DEVICE_CHAR))
+        printf("Output goes to a device%s\n",
+               (info & DOS64_DEVICE_STDOUT) ? ", the console" : "");
+    else if(info >= 0)
+        printf("Output goes to a file on %c:\n", (int)('A' + info));
+
+    return 0;
+}
+----
++
+produces the following, when its output is not redirected:
++
+....
+Output goes to a device, the console
+....
+
+Systems::
+DOS64
+
+[.function]
+=== DOS64_IOCTL_INPUT, DOS64_IOCTL_OUTPUT
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64.h>
+int64_t dos64_ioctl(int64_t handle, DOS64_IOCTL_INPUT, 0);
+int64_t dos64_ioctl(int64_t handle, DOS64_IOCTL_OUTPUT, 0);
+----
+
+Description::
+`DOS64_IOCTL_INPUT` tells whether a read from the handle would give a byte now, as INT 21h AX=4406h did: for a device,
+whether input is waiting, a key typed at the console for one; for a file, whether its position is before its end.
+`DOS64_IOCTL_OUTPUT` tells whether the handle can be written, as INT 21h AX=4407h did: DOS64 always takes what is
+written, holding it until the device takes it.
+
+Returns::
+1 when input is waiting, or output can be written; 0 when no input is waiting.
+
+Errors::
+`DOS64_E_INVALID_HANDLE` for a handle that is not open.
+
+See Also::
+`dos64_console_status`
+
+Systems::
+DOS64
+
+[.function]
+=== DOS64_IOCTL_FILE_EXTENTS
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64.h>
+int64_t dos64_ioctl(int64_t handle, DOS64_IOCTL_FILE_EXTENTS,
+                    dos64_file_extents *request);
+----
+
+Description::
++
+--
+`DOS64_IOCTL_FILE_EXTENTS` tells where the data of the handle's file is on its drive, as DEFRAG and UNDELETE need to
+know: runs of the drive's consecutive sectors, numbered as the drive functions number them, in the file's order. The
+`dos64_file_extents` it takes has these fields:
+
+[cols="1,3"]
+|===
+|Field |Meaning
+
+|`first`
+|The first run to give, from 0.
+
+|`max`
+|How many runs `extents` has room for, at most 4096.
+
+|`count`
+|Set: how many runs it gave, fewer than `max` when the file's runs end.
+
+|`extents`
+|The runs, each a `dos64_extent`: `sector`, its first sector, and `count`, its sectors.
+|===
+
+The `dos64_get_file_extents` function makes the call.
+--
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_HANDLE` for a handle that is not open; `DOS64_E_INVALID_FUNCTION` for a device's handle;
+`DOS64_E_NOT_SUPPORTED` on a drive whose file system cannot tell, as a network drive; the drive's errors when its
+sectors cannot be read.
+
+See Also::
+`dos64_get_file_extents`
+
+Systems::
+DOS64
+
+[.function]
+=== DOS64_IOCTL_DISK_INFO
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64.h>
+int64_t dos64_ioctl(int64_t drive, DOS64_IOCTL_DISK_INFO,
+                    dos64_disk_info *info);
+----
+
+Description::
++
+--
+`DOS64_IOCTL_DISK_INFO` describes a drive's volume or a disk in the `dos64_disk_info` at `info`, looking first whether a
+removable disk's media has changed:
+
+[cols="1,3"]
+|===
+|Field |Meaning
+
+|`name`
+|DOS64's name for the device, such as `hd0` for a disk or `hd0p1` for its first partition.
+
+|`kind`
+|The kind of disk it is on: `DOS64_DRIVE_FIXED`, `DOS64_DRIVE_FLOPPY`, `DOS64_DRIVE_CDROM` or `DOS64_DRIVE_RAM`.
+
+|`removable`
+|1 when its media can be taken out.
+
+|`read_only`
+|1 when it cannot be written.
+
+|`media_present`
+|0 for a removable drive without media.
+
+|`sector_size`
+|The bytes of a sector.
+
+|`sectors`
+|Its sectors.
+
+|`first_sector`
+|A volume's first sector on its disk; 0 for a disk.
+
+|`partition_number`
+|A volume's partition: 1 to 4 for a primary partition of an MBR, 5 on for its logical drives, a GPT partition's entry;
+0 for a disk.
+
+|`partition_type`
+|The partition's MBR type, or `0xEE` for a GPT partition; 0 for a disk.
+
+|`disk`
+|The number of the disk the drive is on, from `DOS64_DISK_FIRST`.
+
+|`locked`
+|1 when the calling program has locked the volume.
+|===
+--
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_DRIVE` for a drive or a disk that is not there.
+
+See Also::
+`dos64_get_drive_info`, `dos64_get_disk_model`
+
+Example::
++
+[source,c]
+----
+#include <inttypes.h>
+#include <stdio.h>
+#include <dos64.h>
+
+int main(void)
+{
+    dos64_disk_info info;
+
+    if(dos64_ioctl(3, DOS64_IOCTL_DISK_INFO, (uint64_t)&info) < 0)
+        return 1;
+
+    printf("C: is %s, %" PRIu64 " sectors of %u bytes",
+           info.name, info.sectors, info.sector_size);
+    printf(" from sector %" PRIu64 "\n", info.first_sector);
+    return 0;
+}
+----
++
+produces the following:
++
+....
+C: is hd0p1, 4192256 sectors of 512 bytes from sector 2048
+....
+
+Systems::
+DOS64
+
+[.function]
+=== DOS64_IOCTL_READ_SECTORS, DOS64_IOCTL_WRITE_SECTORS
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64.h>
+int64_t dos64_ioctl(int64_t drive, DOS64_IOCTL_READ_SECTORS,
+                    dos64_sector_request *request);
+int64_t dos64_ioctl(int64_t drive, DOS64_IOCTL_WRITE_SECTORS,
+                    dos64_sector_request *request);
+----
+
+Description::
++
+--
+`DOS64_IOCTL_READ_SECTORS` reads sectors of a drive's volume or of a disk into memory, and `DOS64_IOCTL_WRITE_SECTORS`
+writes them, as INT 25h and INT 26h did. The `dos64_sector_request` says which:
+
+[cols="1,3"]
+|===
+|Field |Meaning
+
+|`sector`
+|The first sector, from the start of the volume or of the disk.
+
+|`count`
+|How many sectors, at most 1 MB of them.
+
+|`buffer`
+|The memory they are read into or written from, `count` sectors long.
+|===
+
+Both go through DOS64's disk cache, so that what a program reads and writes is what the file systems see. A write has
+reached the disk when the call returns. A volume is written only by the program that holds its lock.
+--
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_DRIVE`; `DOS64_E_INVALID_PARAMETER` for a `count` of 0 or past 1 MB; `DOS64_E_ACCESS_DENIED` for a
+write to a volume the caller has not locked; `DOS64_E_SEEK` for sectors past the end; `DOS64_E_NOT_READY` without
+media, or when the device does not answer; `DOS64_E_WRITE_PROTECT`; and `DOS64_E_GENERAL_FAILURE` when the device
+fails.
+
+See Also::
+`DOS64_IOCTL_LOCK_VOLUME`, `DOS64_IOCTL_DISK_INFO`
+
+Example::
++
+[source,c]
+----
+#include <stdio.h>
+#include <dos64.h>
+
+int main(void)
+{
+    uint8_t              sector[512];
+    dos64_sector_request request = {.sector = 0, .count = 1,
+                                    .buffer = sector};
+
+    if(dos64_ioctl(DOS64_DISK_FIRST, DOS64_IOCTL_READ_SECTORS,
+                   (uint64_t)&request) < 0)
+        return 1;
+
+    printf("The first disk's signature is %02X%02Xh\n", sector[511],
+           sector[510]);
+    return 0;
+}
+----
++
+produces the following:
++
+....
+The first disk's signature is AA55h
+....
+
+Systems::
+DOS64
+
+[.function]
+=== DOS64_IOCTL_LOCK_VOLUME, DOS64_IOCTL_UNLOCK_VOLUME
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64.h>
+int64_t dos64_ioctl(int64_t drive, DOS64_IOCTL_LOCK_VOLUME, 0);
+int64_t dos64_ioctl(int64_t drive, DOS64_IOCTL_UNLOCK_VOLUME, 0);
+----
+
+Description::
+`DOS64_IOCTL_LOCK_VOLUME` locks a drive's volume for the calling program, as FORMAT and CHKDSK /F do before they
+change it: DOS64 writes out what it holds of the volume and dismounts it, and no other program reaches it, by its files
+or its sectors, until it is unlocked. Only the program that holds the lock writes its sectors, or formats it. Locking a
+floppy drive that is A: and B: makes it the letter locked, without asking for its diskette, which the program asks for
+itself. `DOS64_IOCTL_UNLOCK_VOLUME` ends the lock: the volume is mounted again when it is next used, as it then is. A
+lock ends too when the program that holds it ends.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_DRIVE`; `DOS64_E_INVALID_FUNCTION` for a disk, which has no volume to lock; `DOS64_E_ACCESS_DENIED`
+when files are open on the volume, another program holds its lock, a SUBST drive is on it or a drive is joined to it,
+and, to unlock it, when the caller does not hold its lock; `DOS64_E_FILE_NOT_FOUND` for a drive joined to another.
+
+See Also::
+`DOS64_IOCTL_WRITE_SECTORS`, `DOS64_IOCTL_FORMAT_TRACK`
+
+Systems::
+DOS64
+
+[.function]
+=== DOS64_IOCTL_REMOVE_DISK
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64.h>
+int64_t dos64_ioctl(int64_t drive, DOS64_IOCTL_REMOVE_DISK, 0);
+----
+
+Description::
+`DOS64_IOCTL_REMOVE_DISK` removes the disk a drive is on safely, as EJECT does before a USB flash drive is unplugged:
+every volume on the disk is written out and dismounted, the disk is told to write out its own cache, to stop and to let
+its media go, and its drive letters go until it is plugged in again. For a drive whose disk was unplugged already, it
+gives the letter up.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_DRIVE`; `DOS64_E_ACCESS_DENIED`, with nothing done, for the disk DOS64 started from, or when files are
+open on one of its volumes or a program holds one locked.
+
+See Also::
+`DOS64_IOCTL_LOCK_VOLUME`
+
+Systems::
+DOS64
+
+[.function]
+=== DOS64_IOCTL_IDENTIFY
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64.h>
+int64_t dos64_ioctl(int64_t drive, DOS64_IOCTL_IDENTIFY,
+                    dos64_disk_identity *identity);
+----
+
+Description::
++
+--
+`DOS64_IOCTL_IDENTIFY` gives what the device of a drive or a disk says of itself, as its driver read it when it found
+the device, in the `dos64_disk_identity` at `identity`:
+
+[cols="1,3"]
+|===
+|Field |Meaning
+
+|`kind`
+|What `identify` holds: `DOS64_IDENTITY_ATA`, the 512 bytes of an ATA disk's IDENTIFY DEVICE; `DOS64_IDENTITY_ATAPI`,
+the 512 bytes of an ATAPI device's IDENTIFY PACKET DEVICE; `DOS64_IDENTITY_NVME`, the 4096 bytes of an NVMe
+controller's Identify Controller data; or `DOS64_IDENTITY_SCSI`, a SCSI or USB device's INQUIRY data, up to 96 bytes.
+
+|`length`
+|The bytes of `identify` that hold it.
+
+|`identify`
+|The data, as the device gave it: ATA's words with their least significant byte first.
+|===
+
+A volume's device is its disk's.
+--
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_DRIVE`; `DOS64_E_NOT_SUPPORTED` for a device that says nothing of itself, as a RAM disk;
+`DOS64_E_NO_MEMORY`; and the device's errors when it is asked now, as a SCSI device is.
+
+See Also::
+`DOS64_IOCTL_DISK_MODEL`, `DOS64_IOCTL_SMART`
+
+Systems::
+DOS64
+
+[.function]
+=== DOS64_IOCTL_SMART
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64.h>
+int64_t dos64_ioctl(int64_t drive, DOS64_IOCTL_SMART,
+                    dos64_disk_smart *smart);
+----
+
+Description::
++
+--
+`DOS64_IOCTL_SMART` reads the health of the device of a drive or a disk now, as SMART tells it, into the
+`dos64_disk_smart` at `smart`:
+
+[cols="1,3"]
+|===
+|Field |Meaning
+
+|`kind`
+|What `data` holds: `DOS64_IDENTITY_ATA` for an ATA disk, `DOS64_IDENTITY_NVME` for an NVMe one.
+
+|`thresholds_valid`
+|For an ATA disk, 1 when `thresholds` holds its thresholds, which some disks do not give.
+
+|`data`
+|An ATA disk's SMART READ DATA, its attributes, or an NVMe disk's SMART / Health Information log page.
+
+|`thresholds`
+|An ATA disk's SMART READ THRESHOLDS.
+|===
+--
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_DRIVE`; `DOS64_E_NOT_SUPPORTED` for a device without SMART, or with it turned off;
+`DOS64_E_NO_MEMORY`; and the device's errors.
+
+See Also::
+`DOS64_IOCTL_IDENTIFY`
+
+Systems::
+DOS64
+
+[.function]
+=== DOS64_IOCTL_DISK_MODEL
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64.h>
+int64_t dos64_ioctl(int64_t drive, DOS64_IOCTL_DISK_MODEL,
+                    char model[DOS64_DISK_MODEL_SIZE]);
+----
+
+Description::
+`DOS64_IOCTL_DISK_MODEL` writes the model of the device of a drive or a disk, as the device names itself in what
+`DOS64_IOCTL_IDENTIFY` gives, to the `DOS64_DISK_MODEL_SIZE` (48) bytes at `model`, ended by a null character: an ATA
+or NVMe disk's model number, or a SCSI or USB device's vendor and product, without their padding. The
+`dos64_get_disk_model` function makes the call.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_DRIVE`; `DOS64_E_NOT_SUPPORTED` for a device that does not name itself; and
+`DOS64_IOCTL_IDENTIFY`'s errors.
+
+See Also::
+`dos64_get_disk_model`, `DOS64_IOCTL_IDENTIFY`
+
+Systems::
+DOS64
+
+[.function]
+=== DOS64_IOCTL_SCSI
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64.h>
+int64_t dos64_ioctl(int64_t drive, DOS64_IOCTL_SCSI,
+                    dos64_scsi_request *request);
+----
+
+Description::
++
+--
+`DOS64_IOCTL_SCSI` passes a SCSI command to the device of a drive, such as an ATAPI CD drive or a USB disk, and gives
+its status and its sense data. It takes drive letters, 0 for the current drive and 1 for A:, not disks. The
+`dos64_scsi_request` at `request` has these fields:
+
+[cols="1,3"]
+|===
+|Field |Meaning
+
+|`cdb`
+|The command descriptor block; an ATAPI device takes 12 bytes.
+
+|`cdb_length`
+|Its bytes, 1 to 16.
+
+|`direction`
+|Where the data goes: `DOS64_SCSI_NONE` when the command moves none, `DOS64_SCSI_IN` when it comes from the device,
+`DOS64_SCSI_OUT` when it goes to it.
+
+|`status`
+|Set: the SCSI status, 0 for good, 2 for check condition.
+
+|`sense_length`
+|Set: the bytes of `sense` that hold sense data, 0 when the status is good.
+
+|`length`
+|The data's bytes, at most 64 KB.
+
+|`timeout`
+|Milliseconds to wait for the command, or 0 for its driver's own time.
+
+|`buffer`
+|The data, `length` bytes.
+
+|`transferred`
+|Set: the bytes moved.
+
+|`sense`
+|Set: the fixed-format sense data the device gave after a check condition.
+|===
+--
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_DRIVE`; `DOS64_E_INVALID_PARAMETER` for a `direction`, `cdb_length` or `length` out of range;
+`DOS64_E_NOT_SUPPORTED` for a device that takes no SCSI commands; `DOS64_E_NOT_READY` when it did not answer in time;
+and `DOS64_E_GENERAL_FAILURE` when the command failed, with `status` and `sense` set.
+
+See Also::
+`DOS64_IOCTL_IDENTIFY`
+
+Example::
++
+[source,c]
+----
+#include <stdio.h>
+#include <dos64.h>
+
+// Asks drive D:, a CD drive, whether it holds a disc: TEST UNIT READY.
+int main(void)
+{
+    dos64_scsi_request request = {.cdb = {0x00}, .cdb_length = 12,
+                                  .direction = DOS64_SCSI_NONE};
+    int64_t result = dos64_ioctl(4, DOS64_IOCTL_SCSI, (uint64_t)&request);
+
+    if(result == 0)
+        printf("D: is ready\n");
+    else if(request.sense_length)
+        printf("D: is not ready, sense key %Xh\n", request.sense[2] & 0x0F);
+
+    return 0;
+}
+----
++
+produces the following, without a disc:
++
+....
+D: is not ready, sense key 2h
+....
+
+Systems::
+DOS64
+
+[.function]
+=== DOS64_IOCTL_FLOPPY_INFO
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64.h>
+int64_t dos64_ioctl(int64_t drive, DOS64_IOCTL_FLOPPY_INFO,
+                    dos64_floppy_info *info);
+----
+
+Description::
++
+--
+`DOS64_IOCTL_FLOPPY_INFO` describes a floppy drive, the floppy controller's or a USB one, the format of its disk, and
+the formats it can write, as FORMAT asks, in the `dos64_floppy_info` at `info`. It looks at the disk first, so that its
+format is the one in the drive now.
+
+[cols="1,3"]
+|===
+|Field |Meaning
+
+|`drive_kib`
+|The drive's own capacity, in KB: 360, 1200, 720, 1440 or 2880.
+
+|`drive_type`
+|The drive's type, as the CMOS's register 10h numbers them, 1 to 5; 0 for a USB drive.
+
+|`count`
+|The formats in `formats`.
+
+|`media`
+|The format of the disk in the drive, a `dos64_floppy_geometry`; zeros when it is unknown, or there is no disk.
+
+|`formats`
+|The formats the drive can write, up to 16, its own first.
+|===
+
+A `dos64_floppy_geometry` is the shape of a disk: `cylinders`, `heads`, `sectors` (a track's) and `sector_size`, in
+bytes.
+--
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_DRIVE`; `DOS64_E_NOT_SUPPORTED` for a drive that is not a floppy drive.
+
+See Also::
+`DOS64_IOCTL_FORMAT_TRACK`
+
+Example::
++
+[source,c]
+----
+#include <stdio.h>
+#include <dos64.h>
+
+int main(void)
+{
+    dos64_floppy_info info;
+
+    if(dos64_ioctl(1, DOS64_IOCTL_FLOPPY_INFO, (uint64_t)&info) < 0)
+        return 1;
+
+    printf("A: is a %u KB drive. It writes:\n", info.drive_kib);
+
+    for(unsigned i = 0; i < info.count; i++)
+        printf("  %u cylinders, %u heads, %u sectors\n",
+               info.formats[i].cylinders, info.formats[i].heads,
+               info.formats[i].sectors);
+
+    return 0;
+}
+----
++
+produces the following:
++
+....
+A: is a 1440 KB drive. It writes:
+  80 cylinders, 2 heads, 18 sectors
+  80 cylinders, 2 heads, 21 sectors
+  80 cylinders, 2 heads, 9 sectors
+....
+
+Systems::
+DOS64
+
+[.function]
+=== DOS64_IOCTL_FORMAT_TRACK
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64.h>
+int64_t dos64_ioctl(int64_t drive, DOS64_IOCTL_FORMAT_TRACK,
+                    const dos64_format_track *track);
+----
+
+Description::
+`DOS64_IOCTL_FORMAT_TRACK` formats a track of a floppy disk, as FORMAT does track by track, and reads it back when
+`flags` holds `DOS64_FORMAT_VERIFY`. The `dos64_format_track` at `track` gives the format of the whole disk in
+`geometry`, a `dos64_floppy_geometry`, which may be another than the one the disk had: its sectors are those of the new
+format from then on. Its `cylinder` and `head` name the track. A volume is formatted only by the program that holds its
+lock.
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_DRIVE`; `DOS64_E_ACCESS_DENIED` for a volume the caller has not locked; `DOS64_E_WRITE_PROTECT`;
+`DOS64_E_NOT_READY` without a disk; `DOS64_E_NOT_SUPPORTED` for a drive that is not a floppy drive, or a format it
+cannot write; and `DOS64_E_GENERAL_FAILURE` for a track that cannot be formatted or read back.
+
+See Also::
+`DOS64_IOCTL_FLOPPY_INFO`, `DOS64_IOCTL_LOCK_VOLUME`
+
+Systems::
+DOS64
+
+[.function]
+=== DOS64_IOCTL_FLOPPY_READ_RAW, DOS64_IOCTL_FLOPPY_WRITE_RAW
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64.h>
+int64_t dos64_ioctl(int64_t drive, DOS64_IOCTL_FLOPPY_READ_RAW,
+                    dos64_raw_sector *sector);
+int64_t dos64_ioctl(int64_t drive, DOS64_IOCTL_FLOPPY_WRITE_RAW,
+                    const dos64_raw_sector *sector);
+----
+
+Description::
++
+--
+`DOS64_IOCTL_FLOPPY_READ_RAW` reads a sector of a floppy disk by its ID field, of any size, and
+`DOS64_IOCTL_FLOPPY_WRITE_RAW` writes one, for formats whose sectors are not of one size numbered from 1, as IBM's XDF.
+Only the floppy controller's drives take them: a USB floppy drive addresses blocks, not sectors' IDs. The
+`dos64_raw_sector` at `sector` names the sector:
+
+[cols="1,3"]
+|===
+|Field |Meaning
+
+|`cylinder`
+|The cylinder the head goes to, and the cylinder of the ID field.
+
+|`head`
+|The head, and the head of the ID field.
+
+|`id`
+|The sector's number in its ID field.
+
+|`size_code`
+|Its size: 128 bytes shifted left by it, 0 to 7, 2 for 512 bytes.
+
+|`rate`
+|The data rate: `DOS64_FLOPPY_RATE_500K` for high density, 1.2 MB and 1.44 MB disks; `DOS64_FLOPPY_RATE_300K` for
+double density in a 5.25" high density drive; `DOS64_FLOPPY_RATE_250K` for double density; `DOS64_FLOPPY_RATE_1M` for
+2.88 MB disks.
+
+|`buffer`
+|The sector's data, 128 shifted left by `size_code` bytes.
+|===
+
+A volume's disk is written only by the program that holds its lock; after a write, DOS64 looks at the disk again, as
+if it was changed.
+--
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_DRIVE`; `DOS64_E_INVALID_PARAMETER` for a size code past 7; `DOS64_E_ACCESS_DENIED` for a write to a
+volume the caller has not locked; `DOS64_E_NOT_SUPPORTED` for a drive that is not the floppy controller's;
+`DOS64_E_NO_MEMORY`; and the drive's errors, as `DOS64_E_NOT_READY`, `DOS64_E_WRITE_PROTECT` or
+`DOS64_E_GENERAL_FAILURE` for a sector not found.
+
+See Also::
+`DOS64_IOCTL_FLOPPY_FORMAT_RAW`
+
+Systems::
+DOS64
+
+[.function]
+=== DOS64_IOCTL_FLOPPY_FORMAT_RAW
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64.h>
+int64_t dos64_ioctl(int64_t drive, DOS64_IOCTL_FLOPPY_FORMAT_RAW,
+                    const dos64_raw_format *track);
+----
+
+Description::
++
+--
+`DOS64_IOCTL_FLOPPY_FORMAT_RAW` formats a track of a floppy disk with the sectors' IDs it is given, as the floppy
+controller's FORMAT TRACK command takes them, for formats such as XDF's. Only the floppy controller's drives take it.
+The `dos64_raw_format` at `track` has these fields:
+
+[cols="1,3"]
+|===
+|Field |Meaning
+
+|`cylinder`, `head`
+|The track.
+
+|`size_code`
+|The size of the data fields written, whatever the IDs say: 128 bytes shifted left by it.
+
+|`sectors`
+|The sectors of the track, 1 to 64.
+
+|`gap`
+|The gap between sectors, GAP3.
+
+|`fill`
+|The byte the sectors are filled with.
+
+|`rate`
+|The data rate, a `DOS64_FLOPPY_RATE_*`, as for `DOS64_IOCTL_FLOPPY_READ_RAW`.
+
+|`ids`
+|The sectors' ID fields, 4 bytes each, in the order they pass the head: cylinder, head, number and size code.
+|===
+
+A volume's disk is formatted only by the program that holds its lock; after it, DOS64 looks at the disk again, as if
+it was changed.
+--
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_DRIVE`; `DOS64_E_INVALID_PARAMETER` for 0 sectors or more than 64; `DOS64_E_ACCESS_DENIED` for a
+volume the caller has not locked; `DOS64_E_NOT_SUPPORTED` for a drive that is not the floppy controller's; and the
+drive's errors.
+
+See Also::
+`DOS64_IOCTL_FLOPPY_READ_RAW`, `DOS64_IOCTL_FORMAT_TRACK`
+
+Systems::
+DOS64

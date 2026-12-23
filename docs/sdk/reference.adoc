@@ -25,7 +25,8 @@
 This chapter describes each function of `<dos64.h>`, in an entry of its own, in the order of DOS64's system
 calls: processes, the console, file handles, directories and names, memory, time, devices, drives, the system, hooks
 and services, video, system information, the mouse, the network, audio, the serial and parallel ports, national
-language support, and DPMI. An entry gives, as each applies:
+language support, and DPMI. The functions of `dos64_ioctl` have entries of their own too, in the chapter after the
+devices'. An entry gives, as each applies:
 
 Synopsis:: The header to include and the function's prototype.
 

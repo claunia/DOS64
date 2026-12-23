@@ -75,6 +75,8 @@ include::ref-time.adoc[]
 
 include::ref-devices.adoc[]
 
+include::ref-ioctl.adoc[]
+
 include::ref-drives.adoc[]
 
 include::ref-system.adoc[]

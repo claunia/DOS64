@@ -20,10 +20,10 @@
  * @file sdk_reference_tests.cpp
  * @brief The SDK's reference against <dos64.h> and <dos64/tls.h> (D273), and against <ioctl.h> (D302).
  *
- * The header's functions are its lines that declare one named dos64_ and followed by a parenthesis; an entry is a
- * section with the role "function" in docs/sdk, its title the names it describes, separated by commas. Every function
- * has an entry or a line in docs/sdk/pending.txt, not both, and every entry and line names one of the header's. Every
- * IOCTL function <ioctl.h> numbers is named in the reference, written as `DOS64_IOCTL_...`.
+ * The header's functions are its lines that declare one named dos64_ and followed by a parenthesis, and the IOCTL
+ * functions <ioctl.h> numbers, its DOS64_IOCTL_ constants; an entry is a section with the role "function" in docs/sdk,
+ * its title the names it describes, separated by commas. Every function has an entry or a line in docs/sdk/pending.txt,
+ * not both, and every entry and line names one of the headers'.
  */
 
 #include <gtest/gtest.h>
@@ -69,6 +69,20 @@ std::set<std::string> header_functions()
             if(std::regex_search(line, match, declaration)) names.insert(match[1]);
         }
     }
+
+    return names;
+}
+
+/** The IOCTL functions of <ioctl.h>: its DOS64_IOCTL_ constants, each with a number. */
+std::set<std::string> header_ioctls()
+{
+    static const std::regex function(R"(^#define\s+(DOS64_IOCTL_\w+)\s)");
+    std::set<std::string>   names;
+    std::istringstream      lines(read(DOS64_IOCTL_HEADER));
+    std::smatch             match;
+
+    for(std::string line; std::getline(lines, line);)
+        if(std::regex_search(line, match, function)) names.insert(match[1]);
 
     return names;
 }
@@ -137,11 +151,23 @@ TEST(SdkReference, FindsTheHeaderFunctions)
     EXPECT_TRUE(functions.count("dos64_tls_ca_file"));
 }
 
+TEST(SdkReference, FindsTheIoctls)
+{
+    const auto ioctls = header_ioctls();
+
+    EXPECT_GT(ioctls.size(), 15u);
+    EXPECT_TRUE(ioctls.count("DOS64_IOCTL_GET_INFO"));
+    EXPECT_TRUE(ioctls.count("DOS64_IOCTL_DISK_INFO"));
+    EXPECT_FALSE(ioctls.count("DOS64_IOCTL_H"));
+}
+
 TEST(SdkReference, EveryFunctionHasAnEntryOrIsPending)
 {
-    const auto functions = header_functions();
+    auto       functions = header_functions();
     const auto entries   = documented();
     const auto waiting   = pending();
+
+    functions.merge(header_ioctls());
 
     for(const auto &name : functions)
         EXPECT_TRUE(entries.count(name) || waiting.count(name))
@@ -158,27 +184,4 @@ TEST(SdkReference, EveryFunctionHasAnEntryOrIsPending)
         EXPECT_TRUE(functions.count(name)) << "the entry " << name << " is not a function of the SDK's headers";
         EXPECT_EQ(entries.count(name), 1u) << name << " has more than one entry";
     }
-}
-
-TEST(SdkReference, EveryIoctlIsNamed)
-{
-    static const std::regex function(R"(^#define\s+(DOS64_IOCTL_\w+)\s)");
-    std::string             docs;
-    std::istringstream      lines(read(DOS64_IOCTL_HEADER));
-    std::smatch             match;
-    size_t                  count = 0;
-
-    for(const auto &file : std::filesystem::directory_iterator(DOS64_SDK_DOCS))
-        if(file.path().extension() == ".adoc") docs += read(file.path());
-
-    for(std::string line; std::getline(lines, line);)
-    {
-        if(!std::regex_search(line, match, function)) continue;
-
-        count++;
-        EXPECT_NE(docs.find("`" + match[1].str() + "`"), std::string::npos)
-            << match[1] << " of <ioctl.h> is not named in docs/sdk";
-    }
-
-    EXPECT_GT(count, 15u);
 }
