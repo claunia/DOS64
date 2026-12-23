@@ -37,6 +37,9 @@
 
 #define EFER_SCE 0x01
 
+/// CR4's User-Mode Instruction Prevention: SGDT, SIDT, SLDT, STR and SMSW raise #GP outside ring 0 (D366).
+#define CR4_UMIP (1ULL << 11)
+
 /// Flags syscall clears: TF, IF, DF, IOPL, NT and AC.
 #define SYSCALL_FLAG_MASK 0x47700
 
@@ -61,6 +64,26 @@ void user_init(void)
     wrmsr(MSR_SFMASK, SYSCALL_FLAG_MASK);
 
     klog("cpu", "syscall entry ready");
+
+    // Programs do not see where the kernel's tables are: a DPMI client that read the GDT through SGDT's base found
+    // a page fault there. The VDM's DPMI host carries those instructions out for its clients itself (D366).
+    uint32_t max, a, b, c, d;
+
+    cpuid(0, 0, &max, &b, &c, &d);
+
+    if(max >= 7)
+    {
+        cpuid(7, 0, &a, &b, &c, &d);
+
+        if((c >> 2) & 1)
+        {
+            uint64_t cr4;
+
+            __asm__ volatile("mov %%cr4, %0" : "=r"(cr4));
+            __asm__ volatile("mov %0, %%cr4" : : "r"(cr4 | CR4_UMIP) : "memory");
+            klog("cpu", "user-mode instruction prevention on");
+        }
+    }
 }
 
 uint64_t user_run(user_context *context, uint64_t rip, uint64_t rsp, uint64_t argument)
