@@ -9409,3 +9409,29 @@ session's states, the reconnection decisions (with the specification's ah sample
 (computed with zlib). On the CSR8510 dongle with made-up bonds: page scan and the background scan start and stop with
 the bonds, give way to BLUETOOTH SCAN and to a connection, and start again after BLUETOOTH OFF and ON; no device heard
 was connected to. No HID device was connected: that needs the user's devices and hands.
+
+### D381: DEBUG's locations and unwinding: readers of bytes and callbacks, apart from the program's model
+
+2026-12-23. M29's DWARF expressions, location lists and call frame information are read in `apps/debug` (`dwexpr.c`,
+`cfi.c`), written from the DWARF 4 and 5 specifications and the Linux Standard Base's `.eh_frame`. They take sections
+as bytes with the address they have in the program, and ask everything else of the program through callbacks, so that
+they depend on no model of the program and DEBUG's (D379) fills them from its own.
+
+- **Expressions are evaluated to locations**: memory, a register, a value that is nowhere (`DW_OP_stack_value`), the
+  expression's bytes (`DW_OP_implicit_value`), a pointer to an object that is nowhere (`DW_OP_implicit_pointer`),
+  nothing (optimized out), or unavailable, and any of them in pieces, bit pieces too. Every operation of DWARF 4 and
+  5 is done but those of other address spaces (`DW_OP_xderef*`), with DWARF 5's typed values of base types of up to 8
+  bytes, floating point included, and the GNU forms compilers still emit. Memory, registers by their DWARF numbers
+  (XMM registers 16 bytes wide), the frame base, the CFA, `.debug_addr`'s entries, thread-local addresses, base types
+  and the locations of DIEs that `DW_OP_call*` name come through callbacks; a missing one makes the operations that
+  need it unsupported, not wrong. An entry value cannot be known without the caller's frame at the call, so the piece
+  it is in is unavailable: the rest of the object is still shown.
+- **Objects are read and written through their locations**, gathering their pieces bit by bit; values that are nowhere
+  are read but cannot be set.
+- **Addresses move with the image**: a bias (where the image is less where it was linked) is added to `DW_OP_addr`,
+  `DW_OP_addrx` and the location lists' ranges, not to `DW_OP_constx`'s constants.
+- **Location lists** are DWARF 4's `.debug_loc` (base address selection entries) and DWARF 5's `.debug_loclists`
+  (every `DW_LLE_*`, `DW_FORM_loclistx` through the offsets table); the default location holds where no range does,
+  and a list with no range at the address makes the variable unavailable there.
+- **The frame base** is `DW_AT_frame_base` evaluated: a register location gives the register's content (clang's
+  `DW_OP_reg6` is RBP's value), a memory location its address (`DW_OP_call_frame_cfa` is the CFA).

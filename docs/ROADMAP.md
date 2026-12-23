@@ -2012,7 +2012,7 @@ a program through the kernel's debugging system calls (D054); this milestone add
       tested
 - [ ] Types: base types, typedefs, qualifiers, pointers and references, arrays, enumerations, structures, unions,
       bit fields, and C++ classes with their bases, members and templates' names; unit tested
-- [ ] Locations: DWARF expressions and location lists for arguments and locals, in registers, on the stack or in
+- [x] Locations: DWARF expressions and location lists for arguments and locals, in registers, on the stack or in
       memory, and the frame base; unit tested
 - [ ] Unwinding: the call frame information in `.debug_frame` and `.eh_frame` (D029), to walk the stack from any
       instruction of a function, through DLLs and into the C library; unit tested
