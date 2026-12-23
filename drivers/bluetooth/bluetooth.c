@@ -47,6 +47,7 @@
 #include "devices.h"
 #include "hci.h"
 #include "mm/kheap.h"
+#include "security.h"
 
 #define TICK_MS       100
 #define RESET_TIMEOUT 5000   ///< And for a reset's, which some controllers take long over.
@@ -223,6 +224,7 @@ static bool start_controller(controller *c)
     }
 
     bt_connections_start(c);
+    bt_security_start(c);
 
     if(c->gone) return false;
 
@@ -800,8 +802,16 @@ static int64_t sys_devices(syscall_frame *frame)
     dos64_bluetooth_device *to     = (dos64_bluetooth_device *)SYSCALL_ARG1(frame);
     uint64_t                wanted = SYSCALL_ARG2(frame);
     bt_table               *copy   = kmalloc(sizeof(*copy));
+    dos64_bluetooth_device *paired = kmalloc(sizeof(*paired) * DOS64_BLUETOOTH_PAIRED_MAX);
 
-    if(!copy) return SYSCALL_ERROR(DOS64_E_NO_MEMORY);
+    bt_security_load();
+
+    if(!copy || !paired)
+    {
+        kfree(copy);
+        kfree(paired);
+        return SYSCALL_ERROR(DOS64_E_NO_MEMORY);
+    }
 
     uint64_t    flags = cpu_save_flags_and_disable();
     controller *c     = by_index(SYSCALL_ARG0(frame));
@@ -813,20 +823,30 @@ static int64_t sys_devices(syscall_frame *frame)
     if(!c)
     {
         kfree(copy);
+        kfree(paired);
         return SYSCALL_ERROR(DOS64_E_NO_MORE_FILES);
     }
 
+    // The devices heard, the strongest first, then those paired that were not heard.
     int      sorted[BT_DEVICES];
-    int      total = bt_table_order(copy, sorted);
-    uint64_t now   = timer_ticks();
-    int64_t  r     = total;
+    int      heard   = bt_table_order(copy, sorted);
+    int      unheard = bt_security_unheard(c, copy, paired, DOS64_BLUETOOTH_PAIRED_MAX);
+    uint64_t now     = timer_ticks();
+    int64_t  r       = heard + unheard;
 
-    for(int i = 0; i < total && (uint64_t)i < wanted && r >= 0; i++)
+    for(int i = 0; i < unheard && (uint64_t)(heard + i) < wanted && r >= 0; i++)
+    {
+        int64_t w = user_write(&to[heard + i], &paired[i], sizeof(paired[i]));
+
+        if(w < 0) r = w;
+    }
+
+    for(int i = 0; i < heard && (uint64_t)i < wanted && r >= 0; i++)
     {
         const bt_device       *d   = &copy->devices[sorted[i]];
         dos64_bluetooth_device out = {.kind         = d->kind,
                                       .signal       = d->rssi,
-                                      .flags        = d->flags,
+                                      .flags        = (uint16_t)(d->flags | bt_security_flags(c, d)),
                                       .appearance   = d->appearance,
                                       .device_class = d->device_class,
                                       .age          = (uint32_t)((now - d->heard) / 1000)};
@@ -840,6 +860,7 @@ static int64_t sys_devices(syscall_frame *frame)
     }
 
     kfree(copy);
+    kfree(paired);
     return r;
 }
 
@@ -850,4 +871,5 @@ void bluetooth_syscalls_init(void)
     syscall_register(DOS64_SYS_BLUETOOTH_SCAN, sys_scan);
     syscall_register(DOS64_SYS_BLUETOOTH_SCANNING, sys_scanning);
     syscall_register(DOS64_SYS_BLUETOOTH_DEVICES, sys_devices);
+    bt_security_init();
 }

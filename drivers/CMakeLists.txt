@@ -21,7 +21,7 @@
 
 target_include_directories(kernel PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_sources(kernel PRIVATE bluetooth/bluetooth.c bluetooth/connection.c bluetooth/devices.c bluetooth/hci.c
-    bluetooth/keys.c bluetooth/l2cap.c bluetooth/smp.c
+    bluetooth/keys.c bluetooth/l2cap.c bluetooth/lepair.c bluetooth/security.c bluetooth/smp.c
     bluetooth/att.c bluetooth/gatt.c bluetooth/hidp.c bluetooth/hogp.c bluetooth/sdp.c
     storage/ahci.c storage/ahci_port.c storage/fdc.c storage/nvme.c
     usb/bluetooth.c usb/ehci.c usb/gamepad.c usb/hid.c usb/hub.c usb/iso.c usb/loadable.c usb/ohci.c usb/quirks.c

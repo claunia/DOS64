@@ -42,6 +42,7 @@
 #include "dev/timer.h"
 #include "l2cap.h"
 #include "mm/kheap.h"
+#include "security.h"
 
 #define LINKS     16
 #define LISTENERS 8
@@ -175,6 +176,9 @@ static bool queue_command(controller *c, uint16_t opcode, const void *parameters
 
     return true;
 }
+
+bool bt_queue_command(controller *c, uint16_t opcode, const void *parameters, uint8_t length, uint32_t link_id)
+{ return queue_command(c, opcode, parameters, length, link_id); }
 
 static void start_timer(void);
 static void drop(link *l, uint8_t reason);
@@ -493,6 +497,8 @@ static void drop(link *l, uint8_t reason)
         l2cap_link_down(l->l2cap);
     }
 
+    bt_security_link_down(l->id, reason);
+
     if(l->le)
         for(int cid = 0; cid < FIXED; cid++)
             if(fixed[cid].ops && fixed[cid].ops->closed)
@@ -558,6 +564,9 @@ static void made(controller *c, link *l, const hci_connection *e)
         for(int cid = 0; cid < FIXED; cid++)
             if(fixed[cid].ops && fixed[cid].ops->opened)
                 fixed[cid].ops->opened(fixed[cid].context, l->id, (uint16_t)cid);
+
+    // A paired device's connection is encrypted with its keys.
+    if(l->state == LINK_CONNECTED) bt_security_link_up(l->id);
 }
 
 static link *allocate(controller *c, const uint8_t address[6], uint8_t address_type, const bt_link_ops *ops,
@@ -753,9 +762,14 @@ static void handle(controller *c, const bt_rx_slot *r)
                     queue_command(c, HCI_LE_PARAMETER_REQUEST_NEGATIVE_REPLY, reply, 3, 0);
                 }
             }
+            else
+                bt_security_event(c, p, r->length);  // LE's Long Term Key Request.
+
             break;
         }
         default:
+            // Pairing's and encryption's events.
+            bt_security_event(c, p, r->length);
             break;
     }
 }
@@ -815,7 +829,8 @@ bool bt_connections_receive(controller *c, uint8_t type, const uint8_t *p, size_
                     p[0] == HCI_EV_CONNECTION_REQUEST || p[0] == HCI_EV_ROLE_CHANGE ||
                     (p[0] == HCI_EV_LE_META &&
                      (p[2] == HCI_LE_EV_CONNECTION_COMPLETE || p[2] == HCI_LE_EV_ENHANCED_CONNECTION_COMPLETE ||
-                      p[2] == HCI_LE_EV_CONNECTION_UPDATE || p[2] == HCI_LE_EV_PARAMETER_REQUEST));
+                      p[2] == HCI_LE_EV_CONNECTION_UPDATE || p[2] == HCI_LE_EV_PARAMETER_REQUEST)) ||
+                    bt_security_wants(p, length);
 
         if(!mine) return false;
     }
@@ -1094,6 +1109,32 @@ int bt_disconnect(uint32_t link_id, uint8_t reason)
     l->state    = LINK_DISCONNECTING;
     l->deadline = timer_ticks() + DISCONNECT_TIMEOUT;
     return 0;
+}
+
+int bt_links(int index, uint32_t *ids, int max)
+{
+    int n = 0;
+
+    for(int i = 0; i < LINKS && n < max; i++)
+        if(links[i].state == LINK_CONNECTED && controller_of(&links[i]) &&
+           bt_controller_index(&bt_controllers[links[i].slot]) == index)
+            ids[n++] = links[i].id;
+
+    return n;
+}
+
+uint32_t bt_link_by_handle(const controller *c, uint16_t handle)
+{
+    link *l = by_handle((int)(c - bt_controllers), handle);
+
+    return l && l->state == LINK_CONNECTED ? l->id : 0;
+}
+
+uint32_t bt_link_by_address(const controller *c, const uint8_t address[6], bool le)
+{
+    link *l = by_address((int)(c - bt_controllers), address, le);
+
+    return l ? l->id : 0;
 }
 
 bool bt_link_info_get(uint32_t link_id, bt_link_info *info)

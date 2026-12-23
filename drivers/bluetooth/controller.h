@@ -173,6 +173,21 @@ bool bt_connections_receive(controller *c, uint8_t type, const uint8_t *packet, 
 /** Sends the queued commands, from deferred work, when the controller is not busy. */
 void bt_send_queued(void *controller);
 
+/**
+ * Queues a command, sent by deferred work once the controller is free, for what must not wait: false when the queue is
+ * full. A failure is told to the connection @p link's owner when it is one that makes or ends it.
+ */
+bool bt_queue_command(controller *c, uint16_t opcode, const void *parameters, uint8_t length, uint32_t link);
+
+/** The connections made of controller @p index: their numbers, at most @p max, and their count. */
+int bt_links(int index, uint32_t *ids, int max);
+
+/** The connection made of @p handle: its number, or 0. */
+uint32_t bt_link_by_handle(const controller *c, uint16_t handle);
+
+/** The connection, made or being made, to @p address over BR/EDR or LE: its number, or 0. */
+uint32_t bt_link_by_address(const controller *c, const uint8_t address[6], bool le);
+
 #ifdef DOS64_BLUETOOTH_SELFTEST
 /** A test build's self test (selftest.c), started as a controller is on. */
 void bt_selftest_start(void);

@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * This file is part of DOS64.
+ * Copyright (c) 2026 Natalia Portillo.
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful, but
+ * WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+ * General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+/**
+ * @file security.h
+ * @brief The Bluetooth layer's pairing, encryption and paired devices (D358, D374), as its other files see them.
+ */
+
+#ifndef DOS64_DRIVERS_BLUETOOTH_SECURITY_H
+#define DOS64_DRIVERS_BLUETOOTH_SECURITY_H
+
+#include <dos64/syscalls.h>
+
+#include "controller.h"
+
+/** Sets the controller up for pairing as it starts, and has the keys read when they are not yet. */
+void bt_security_start(controller *c);
+
+/** Whether an event, from the interrupt, is one of pairing's or encryption's, for bt_security_event(). */
+bool bt_security_wants(const uint8_t *event, size_t length);
+
+/** Takes a pairing's or encryption's event, from deferred work. */
+void bt_security_event(controller *c, const uint8_t *event, size_t length);
+
+/** A connection made: a paired device's is encrypted with its keys. From deferred work. */
+void bt_security_link_up(uint32_t link);
+
+/** A connection gone, for @p reason. From deferred work. */
+void bt_security_link_down(uint32_t link, uint8_t reason);
+
+/** The flags DOS64_SYS_BLUETOOTH_DEVICES adds to a device heard: paired, connected, encrypted. */
+uint16_t bt_security_flags(controller *c, const bt_device *device);
+
+/**
+ * The devices paired with the controller that @p heard does not hold, as DOS64_SYS_BLUETOOTH_DEVICES gives them: at
+ * most @p max of them into @p out, and their count.
+ */
+int bt_security_unheard(controller *c, const bt_table *heard, dos64_bluetooth_device *out, int max);
+
+/** Reads BLUETOOTH.INI if it was not read yet, at a system call's start or another safe point. */
+void bt_security_load(void);
+
+/** Registers the pairing's system calls and SMP's fixed channel. */
+void bt_security_init(void);
+
+#endif  // DOS64_DRIVERS_BLUETOOTH_SECURITY_H

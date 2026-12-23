@@ -830,3 +830,51 @@ TEST_F(Pairing, UnaskedKeysAndOutOfPlaceCommands)
     lepair_receive(&s, now, short_pdu.data(), short_pdu.size());
     EXPECT_EQ(last_failure_sent(), SMP_ERR_INVALID_PARAMETERS);
 }
+
+TEST_F(Pairing, KeysKeptInTheFileAndAddressesResolved)
+{
+    // The keys of a pairing go into BLUETOOTH.INI as the kernel keeps them, come back the same, and recognise the
+    // device under a resolvable private address made from its IRK, as it advertises after.
+    start();
+    run();
+    lepair_confirm(&s, now, true);
+    run();
+    ASSERT_EQ(s.state, LEPAIR_DONE);
+
+    bt_bond bond = s.bond;
+
+    memcpy(bond.address, bond.identity, 6);
+    memcpy(bond.controller, central_address, 6);
+    strcpy(bond.name, "Find Me");
+    bond.kind = 2;  // A phone.
+
+    size_t      size = bt_keys_write(&bond, 1, nullptr, 0);
+    std::string text(size, '\0');
+
+    ASSERT_EQ(bt_keys_write(&bond, 1, text.data(), size), size);
+
+    bt_bond read[2]{};
+
+    ASSERT_EQ(bt_keys_parse(text.data(), text.size(), read, 2), 1);
+    EXPECT_EQ(Bytes(read[0].ltk, read[0].ltk + 16), Bytes(bond.ltk, bond.ltk + 16));
+    EXPECT_EQ(Bytes(read[0].irk, read[0].irk + 16), peripheral.irk);
+    EXPECT_EQ(read[0].keys, bond.keys);
+    EXPECT_EQ(read[0].ltk_flags, BT_LTK_AUTHENTICATED | BT_LTK_SECURE);
+    EXPECT_EQ(read[0].key_size, 16);
+    EXPECT_STREQ(read[0].name, "Find Me");
+
+    // An RPA: prand's two top bits 01, its hash ah(IRK, prand) below it.
+    uint8_t rpa[6] = {0, 0, 0, 0x5A, 0x3C, 0x4F};
+
+    ASSERT_TRUE(smp_ah(read[0].irk, rpa + 3, rpa));
+    EXPECT_TRUE(bt_address_resolvable(rpa));
+    EXPECT_EQ(bt_keys_resolve(read, 1, central_address, rpa), 0);
+    EXPECT_EQ(bt_keys_find(read, 1, central_address, identity_address), 0);
+
+    // Another controller's bond is not this one's.
+    const uint8_t other[6] = {9, 9, 9, 9, 9, 9};
+
+    EXPECT_EQ(bt_keys_resolve(read, 1, other, rpa), -1);
+    rpa[0] ^= 1;
+    EXPECT_EQ(bt_keys_resolve(read, 1, central_address, rpa), -1);
+}
