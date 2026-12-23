@@ -1168,7 +1168,7 @@ extern "C"
      * driver's. */
     DOS64_KERNEL_API void dos64k_bluetooth_release(dos64_bluetooth_client *client, uint32_t link);
 
-    /** Describes a connection made: false when there is none of that number. */
+    /** Describes a connection made, a paired LE device by the address it was paired with: false when there is none. */
     DOS64_KERNEL_API bool dos64k_bluetooth_link_info(uint32_t link, dos64_bluetooth_link *info);
 
     /** Takes the channels devices open to @p psm over BR/EDR: 0, or a negated DOS64_E_* code. */

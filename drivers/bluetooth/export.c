@@ -478,8 +478,21 @@ DOS64_KERNEL_API int dos64k_bluetooth_connect(dos64_bluetooth_client *client, in
            : address->type == DOS64_BLUETOOTH_ADDRESS_LE_RANDOM ? BT_ADDRESS_LE_RANDOM
                                                                 : BT_ADDRESS_LE_PUBLIC;
 
-    // Connected already, by anyone: held, and its connected told from deferred work.
+    // Connected already, by anyone: held, and its connected told from deferred work. A paired LE device that changes
+    // its address is connected from another than the one it was paired with.
     uint32_t existing = bt_link_by_address(c, to, le);
+    uint32_t ids[KNOWN];
+    int      count = le && !existing ? bt_links(controller_index, ids, KNOWN) : 0;
+
+    for(int l = 0; l < count && !existing; l++)
+    {
+        bt_link_info info;
+        bt_bond      bond;
+
+        if(bt_link_info_get(ids[l], &info) && info.le && bt_security_bond(c, info.address, &bond) &&
+           !base_memcmp(bond.address, to, 6))
+            existing = ids[l];
+    }
 
     if(existing)
     {
@@ -559,6 +572,17 @@ DOS64_KERNEL_API bool dos64k_bluetooth_link_info(uint32_t link, dos64_bluetooth_
                                                                                    : DOS64_BLUETOOTH_ADDRESS_LE_PUBLIC,
                                .incoming = info.incoming};
     reversed(out->address, info.address);
+
+    // An LE device that changes its address is known by the address it was paired with, as the paired list has it.
+    controller *c = bt_controller_at((uint64_t)info.controller);
+    bt_bond     bond;
+
+    if(info.le && c && bt_security_bond(c, info.address, &bond))
+    {
+        reversed(out->address, bond.address);
+        out->type = bond.random ? DOS64_BLUETOOTH_ADDRESS_LE_RANDOM : DOS64_BLUETOOTH_ADDRESS_LE_PUBLIC;
+    }
+
     return true;
 }
 
