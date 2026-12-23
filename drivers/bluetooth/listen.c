@@ -44,6 +44,7 @@
 #include "devices.h"
 #include "hci.h"
 #include "hidhost.h"
+#include "iso.h"
 #include "reconnect.h"
 #include "security.h"
 
@@ -343,7 +344,8 @@ static void let_go_unused(uint64_t now)
             bt_queue_command(c, HCI_AUTHENTICATION_REQUESTED, parameters, 2, 0);
         }
 
-        if(now < o->since + GRACE_MS || bt_hid_holds(o->link)) continue;
+        // Used by the HID host, or held by a loadable driver, as BTAUDIO.SYS holds headphones.
+        if(now < o->since + GRACE_MS || bt_hid_holds(o->link) || bt_export_holds(o->link)) continue;
 
         klog("bluetooth", "link %u: no profile uses it: let go", o->link);
         bt_disconnect(o->link, HCI_ERROR_REMOTE_USER);
