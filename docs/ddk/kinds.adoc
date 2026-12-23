@@ -621,30 +621,36 @@ protected management frames to the station too, which it cannot leave as they ca
 with their CCMP header and without their MIC, once checked, and drops one it did not decrypt; the layer checks their
 packet numbers, as it does a data frame's.
 `ht`:: With `DOS64_WIFI_DEVICE_QOS`, the card's HT capabilities, a `dos64_wifi_ht` as 802.11's HT Capabilities element
-carries them: `capabilities`, of `DOS64_WIFI_HT_*` bits such as `DOS64_WIFI_HT_SHORT_GI_20`; `ampdu`, its A-MPDU
-parameters; `mcs`, its Supported MCS Set, bit n of the first ten bytes for MCS n, `0xFF` in the first byte for MCS 0 to
-7 of one stream, in the second too for 8 to 15 of two. The layer advertises them to an 802.11n network, taking out
-the 40 MHz bits when the station stays on a 20 MHz channel. All 0 for a card without 802.11n.
-`set_peer`:: Tells the card of the access point once the station is associated, before the frames of WPA's handshake
-go, so that the card sets its rate adaptation for the network: a `dos64_wifi_peer` with the access point's address,
-its association ID, capabilities, beacon interval and DTIM period, the channel, the rates both have, and `flags`.
+carries them: `capabilities`, of `DOS64_WIFI_HT_*` bits, `DOS64_WIFI_HT_LDPC` when it receives LDPC-coded frames,
+`_40MHZ` when it takes 40 MHz channels, `_SMPS_OFF` (both bits of SM Power Save) when every chain listens,
+`_SHORT_GI_20` and `_SHORT_GI_40` when it receives the short guard interval at 20 and at 40 MHz, `_TX_STBC` when it
+sends STBC and `_RX_STBC_1` when it receives STBC of one stream; `ampdu`, its A-MPDU parameters, the longest A-MPDU it
+takes, 2^13+n^ - 1 bytes for n in bits 0 and 1, and the least spacing of its MPDUs in bits 2 to 4; `mcs`, its Supported
+MCS Set, bit n of the first ten bytes for MCS n, `0xFF` in the first byte for MCS 0 to 7 of one stream, in the second
+too for 8 to 15 of two. The layer advertises them to an 802.11n network, taking out the 40 MHz bits when the station
+stays on a 20 MHz channel. All 0 for a card without 802.11n.
+`set_peer`:: Tells the card of the access point once the station is associated, before the frames of WPA's handshake go,
+so that the card sets its rate adaptation for the network: a `dos64_wifi_peer` with the access point's address, its
+association ID, capabilities, beacon interval and DTIM period, the channel, the rates both have, and `flags`.
 `DOS64_WIFI_PEER_HT` makes the connection 802.11n's: `ht` holds the access point's HT capabilities, whose MCS set the
 card's meets for the rates both have, and `ht_operation` its HT Operation element's body, with its protection mode.
 `DOS64_WIFI_PEER_QOS` makes it a QoS one: `edca` holds the network's EDCA parameters, for each access category
-(`DOS64_WIFI_AC_BE`, `_BK`, `_VI`, `_VO`). `DOS64_WIFI_PEER_40MHZ` tells that the network allows 40 MHz. When the
-`dos64_wifi_peer`'s `size` takes it in, `wide` tells the channel the station uses, its `width` in MHz, 20, 40, 80, or
-160 at 6 GHz, and the channel at its `center`, which the card tunes itself, and with `DOS64_WIFI_WIDE_VHT` in its
+(`DOS64_WIFI_AC_BE`, `_BK`, `_VI`, `_VO`), each a `dos64_wifi_edca` as WMM's Parameter element gives it: `aifsn`, the
+slots waited after SIFS, `ecw_min` and `ecw_max`, for a contention window from 2 to the power of `ecw_min`, less 1, to 2
+to the power of `ecw_max`, less 1, slots, `acm`, 1 when admission control is mandatory, and `txop`, the TXOP limit in
+units of 32 microseconds, 0 for one frame at a time. `DOS64_WIFI_PEER_40MHZ` tells that the network allows 40 MHz. When
+the `dos64_wifi_peer`'s `size` takes it in, `wide` tells the channel the station uses, its `width` in MHz, 20, 40, 80,
+or 160 at 6 GHz, and the channel at its `center`, which the card tunes itself, and with `DOS64_WIFI_WIDE_VHT` in its
 `flags`, that the connection is 802.11ac's: `vht` holds the access point's VHT capabilities and `vht_operation` its VHT
 Operation element's body. A kernel of 6 GHz and 802.11ax gives `he` too, a `dos64_wifi_peer_he`: `mhz`, the primary
 channel's frequency, which tells the band of `channel` and of `wide.center`, as 6 GHz's numbers are 2.4 GHz's too,
 `center_mhz`, the centre's frequency, and with `DOS64_WIFI_PEER_HE` an 802.11ax connection, its `he` holding the access
 point's HE capabilities and `he_operation` its HE Operation element's body. Last, with `DOS64_WIFI_PEER_ERP`, `erp`
-holds the byte of the network's ERP element as it was when the station joined: `DOS64_WIFI_ERP_USE_PROTECTION` asks
-the card to send an RTS or a CTS to itself before a frame at an OFDM or HT rate, as stations of 802.11b are about,
-and `DOS64_WIFI_ERP_BARKER` forbids the short preamble, which the access point's `capabilities` otherwise allow with
+holds the byte of the network's ERP element as it was when the station joined: `DOS64_WIFI_ERP_USE_PROTECTION` asks the
+card to send an RTS or a CTS to itself before a frame at an OFDM or HT rate, as stations of 802.11b are about, and
+`DOS64_WIFI_ERP_BARKER` forbids the short preamble, which the access point's `capabilities` otherwise allow with
 `0x0020`. The HT Operation's protection mode, in the first two bits of the third byte of `ht_operation`, asks the same
-for HT frames. Called again with `NULL` as the connection
-ends. `NULL` for none.
+for HT frames. Called again with `NULL` as the connection ends. `NULL` for none.
 `get_rate`:: Gives the rate the card last sent data to the access point at, as its rate adaptation last told the
 driver, in a `dos64_wifi_rate`: kbit/s, the 802.11n MCS or `DOS64_WIFI_NO_MCS`, and in `flags` whether it is a rate of
 the short guard interval, of a 40, 80 or 160 MHz channel, of 802.11ac, `DOS64_WIFI_RATE_VHT`, its `mcs` then a VHT-MCS
@@ -690,11 +696,13 @@ Last comes `wide`, a `dos64_wifi_wide` for wider channels and 802.11ac, which a 
 `widths` has `DOS64_WIFI_WIDTH_40` for a card that tunes 40 MHz channels, `DOS64_WIFI_WIDTH_80` for one that tunes 80
 MHz ones too: the layer then joins a network of a wider channel on it, advertising the HT capabilities' 40 MHz bits, and
 tells the card in `set_peer`, which tunes the channel itself. Its `vht` holds the card's VHT capabilities, as 802.11's
-VHT Capabilities element carries them: `capabilities`, of `DOS64_WIFI_VHT_*` bits such as
-`DOS64_WIFI_VHT_SHORT_GI_80`, and the VHT-MCS received and sent for each number of streams, `rx_mcs` and `tx_mcs`, two
-bits each, `0xFFFE` for VHT-MCS 0 to 9 of one stream, with the highest rates. The layer advertises them to an 802.11ac
-network at 5 GHz, for a card with HT capabilities and 80 MHz channels, with MPDUs of 3895 bytes at most. All 0 for a
-card without 802.11ac.
+VHT Capabilities element carries them: `capabilities`, of `DOS64_WIFI_VHT_*` bits, in `DOS64_WIFI_VHT_MPDU_MASK` the
+longest MPDU, 0 for 3895 bytes, 1 for 7991 and 2 for 11454, `_RX_LDPC` when it receives LDPC-coded frames,
+`_SHORT_GI_80` when it receives the short guard interval at 80 MHz, `_TX_STBC` when it sends STBC, `_RX_STBC_1` when it
+receives STBC of one stream, and in `DOS64_WIFI_VHT_AMPDU_MASK` the longest A-MPDU, 2^13+n^ - 1 bytes; and the VHT-MCS
+received and sent for each number of streams, `rx_mcs` and `tx_mcs`, two bits each, `0xFFFE` for VHT-MCS 0 to 9 of one
+stream, with the highest rates. The layer advertises them to an 802.11ac network at 5 GHz, for a card with HT
+capabilities and 80 MHz channels, with MPDUs of 3895 bytes at most. All 0 for a card without 802.11ac.
 
 A data frame the layer sends as QoS data, with QoS Control after its header, is numbered by the layer, for its TID;
 the others are the card's to number. The layer takes QoS data frames and A-MSDUs in. For a card without
