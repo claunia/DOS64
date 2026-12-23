@@ -470,7 +470,7 @@ static void command_done(controller *c, uint16_t opcode, const uint8_t *paramete
             cpu_restore_flags(flags);
         }
 
-        klog("bluetooth", "%s: CIG %u set up, %d CIS", c->name, cig, n);
+        klog("bluetooth", "%s: CIG %02x set up, %d CIS", c->name, cig, n);
     }
     else if(status == 0 && s && opcode == HCI_OPCODE(0x08, OCF_REMOVE_CIG) && length >= 1)
     {
@@ -484,7 +484,7 @@ static void command_done(controller *c, uint16_t opcode, const uint8_t *paramete
                 cpu_restore_flags(flags);
             }
 
-        klog("bluetooth", "%s: CIG %u removed", c->name, parameters[0]);
+        klog("bluetooth", "%s: CIG %02x removed", c->name, parameters[0]);
     }
 
     bt_export_iso_command(owner, (uint32_t)cookie, status, reply, reply_length);

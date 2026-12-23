@@ -963,6 +963,16 @@ void bt_connections_reset(controller *c)
     for(int i = 0; i < LINKS; i++)
         if(links[i].state != LINK_FREE && links[i].slot == slot) drop(&links[i], HCI_ERROR_LOCAL_HOST);
 
+    // The queued commands whose result someone waits for are told they were not sent.
+    while(c->queued_head != c->queued_tail)
+    {
+        bt_queued_command q = c->queued[c->queued_head % BT_QUEUED_MAX];
+
+        c->queued_head++;
+
+        if(q.done) q.done(c, q.opcode, q.parameters, q.length, -1, NULL, 0, q.cookie);
+    }
+
     uint64_t flags = cpu_save_flags_and_disable();
 
     c->rx_head     = c->rx_tail;
