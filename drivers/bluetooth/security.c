@@ -1162,7 +1162,11 @@ void bt_security_event(controller *c, const uint8_t *event, size_t length)
             if(have)
                 reply(c, HCI_LE_LTK_REQUEST_REPLY, p, 18);
             else
+            {
+                // A central that still keeps an old pairing with DOS64, which DOS64 has forgotten, gives up here.
+                klog("bluetooth", "%s: link %u asks to encrypt with a key DOS64 does not keep: refused", c->name, link);
                 reply(c, HCI_LE_LTK_REQUEST_NEGATIVE_REPLY, p, 2);
+            }
 
             base_memset(p, 0, sizeof(p));
             break;
