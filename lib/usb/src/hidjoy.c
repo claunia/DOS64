@@ -56,8 +56,9 @@ typedef struct
     uint32_t size, count, id;
 } globals;
 
-void usb_hid_walk_inputs(const uint8_t *d, size_t length, usb_hid_input_callback callback, void *context,
-                         bool *report_ids)
+/** Walks the main items of tag @p wanted (Input, Output or Feature), one field at a time. */
+static void walk(const uint8_t *d, size_t length, uint8_t wanted, usb_hid_input_callback callback, void *context,
+                 bool *report_ids)
 {
     globals  g     = {0}, stack[STACK_DEPTH];
     unsigned depth = 0, nesting              = 0;
@@ -131,7 +132,16 @@ void usb_hid_walk_inputs(const uint8_t *d, size_t length, usb_hid_input_callback
                 has_range = true;
                 break;
             case MAIN_INPUT:
+            case MAIN_OUTPUT:
+            case MAIN_FEATURE:
             {
+                if((prefix & 0xFC) != wanted)
+                {
+                    usage_count = 0;
+                    has_range   = false;
+                    break;
+                }
+
                 bool      constant = value & 1;
                 uint32_t *offset   = &offsets[g.id & 0xFF];
 
@@ -185,11 +195,6 @@ void usb_hid_walk_inputs(const uint8_t *d, size_t length, usb_hid_input_callback
                 usage_count = 0;
                 has_range   = false;
                 break;
-            case MAIN_OUTPUT:
-            case MAIN_FEATURE:
-                usage_count = 0;
-                has_range   = false;
-                break;
             default:
                 break;
         }
@@ -197,6 +202,14 @@ void usb_hid_walk_inputs(const uint8_t *d, size_t length, usb_hid_input_callback
         at += 1 + bytes;
     }
 }
+
+void usb_hid_walk_inputs(const uint8_t *d, size_t length, usb_hid_input_callback callback, void *context,
+                         bool *report_ids)
+{ walk(d, length, MAIN_INPUT, callback, context, report_ids); }
+
+void usb_hid_walk_outputs(const uint8_t *d, size_t length, usb_hid_input_callback callback, void *context,
+                          bool *report_ids)
+{ walk(d, length, MAIN_OUTPUT, callback, context, report_ids); }
 
 int32_t usb_hid_field_value(const usb_hid_field *f, const uint8_t *data, size_t length)
 {

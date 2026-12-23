@@ -19,7 +19,7 @@
 # lib/usb: USB descriptors, HID reports, tablets' pens and mass storage commands, shared by the kernel's USB drivers
 # and their tests.
 
-add_library(dos64_usb STATIC src/hid.c src/hidjoy.c src/pen.c src/storage.c src/storage_quirks.c src/usb.c)
+add_library(dos64_usb STATIC src/hid.c src/hidjoy.c src/hidkbd.c src/pen.c src/storage.c src/storage_quirks.c src/usb.c)
 target_include_directories(dos64_usb PUBLIC include)
 target_link_libraries(dos64_usb PUBLIC dos64_base dos64_kbd)
 

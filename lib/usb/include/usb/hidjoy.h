@@ -74,6 +74,10 @@ extern "C"
     void usb_hid_walk_inputs(const uint8_t *descriptor, size_t length, usb_hid_input_callback callback, void *context,
                              bool *report_ids);
 
+    /** As usb_hid_walk_inputs(), for the Output items: a keyboard's LEDs, a gamepad's rumble. */
+    void usb_hid_walk_outputs(const uint8_t *descriptor, size_t length, usb_hid_input_callback callback, void *context,
+                              bool *report_ids);
+
     /**
      * Whether a report descriptor has an input field in a top-level application collection of @p usage. A boot
      * keyboard's interface whose descriptor has none of Generic Desktop's Keyboard or Keypad is not a keyboard, as
