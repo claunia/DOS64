@@ -48,9 +48,8 @@
 #            boots dos64-dvd.iso from an AHCI CD-ROM drive, with the same blank disk, install.img
 #   installed
 #            boots install.img, once SETUP has installed DOS64 on it
-#   m5-floppy, m5-fat16, m5-fat32, m5-exfat, m5-cdrom
-#            boot the M5 filesystem images (see tests/lemu/m5-filesystems); m5-floppy also attaches a copy of the
-#            floppy as an AHCI disk, as the kernel has no USB driver yet
+#   m5-fat16, m5-fat32, m5-exfat, m5-cdrom
+#            boot the M5 filesystem images (see tests/lemu/m5-filesystems)
 #   blank    boots the disk like disk, with a blank 1 GiB second disk, build/<preset>/lemu/blank.img, made when
 #            missing; delete it for a fresh one (see tests/lemu/m10-utilities)
 #   software boots the disk like disk, with the games the tester supplies as a second disk (D:),
@@ -370,13 +369,6 @@ case "$variant" in
             m5-cdrom)
                 args+=(-drive "if=none,id=cd0,format=raw,media=cdrom,readonly=on,file=$image"
                     -device ide-cd,drive=cd0,bus=ahci.0)
-                ;;
-            m5-floppy)
-                cp "$image" "$state/m5-floppy-copy.img"
-                args+=(-drive "if=none,id=fd0,format=raw,file=$image"
-                    -device qemu-xhci,id=xhci -device usb-storage,drive=fd0,bus=xhci.0,bootindex=0
-                    -drive "if=none,id=disk0,format=raw,file=$state/m5-floppy-copy.img"
-                    -device ide-hd,drive=disk0,bus=ahci.0)
                 ;;
             *)
                 args+=(-drive "if=none,id=disk0,format=raw,file=$image" -device ide-hd,drive=disk0,bus=ahci.0)

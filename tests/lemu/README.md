@@ -45,7 +45,7 @@ tests/lemu/vms/run-vm.sh disk -S &
 | `install-usb` | The disk on a USB flash drive, with a blank 2 GiB disk, `install.img`, on AHCI, for SETUP
 | `install-dvd` | `dos64-dvd.iso` on an AHCI CD-ROM drive, with the same blank disk
 | `installed` | `install.img`, once SETUP has installed DOS64 on it
-| `m5-*`   | The M5 filesystem images: `m5-floppy`, `m5-fat16`, `m5-fat32`, `m5-exfat`, `m5-cdrom`
+| `m5-*`   | The M5 filesystem images: `m5-fat16`, `m5-fat32`, `m5-exfat`, `m5-cdrom`
 | `blank`  | The disk plus a blank 1 GiB disk, `blank.img`, kept until deleted
 | `shell`  | `shell.img`, a disk of `make-disk.sh` that runs the shell test suite and powers off
 

@@ -21,7 +21,6 @@
 # files of the build plus files with long names:
 #   Long File Name.txt, naïve café.txt, LongNameWithoutSpaces.txt, Directory With A Long Name/inside.txt
 # The images:
-#   m5-floppy.img  1.44 MB FAT12 floppy, with the loader and the kernel without their debugging information
 #   m5-fat16.img   disk with a FAT16 system partition and an EFI System partition
 #   m5-fat32.img   disk with a FAT32 system partition and an EFI System partition
 #   m5-exfat.img   disk with an 8 MiB FAT EFI System partition for the loader, exFAT partition for the rest
@@ -53,17 +52,6 @@ printf 'A long name the debug monitor can type.\r\n' > "$files/LongNameWithoutSp
 mkdir "$files/Directory With A Long Name"
 printf 'Inside.\r\n' > "$files/Directory With A Long Name/inside.txt"
 
-# The floppy holds what fits on it: the loader and the kernel, stripped of their debugging information, which is more
-# than half of their size, and the files with long names.
-floppy="$(mktemp -d)"
-trap 'rm -rf "$files" "$floppy"' EXIT
-cp -r "$files/Long File Name.txt" "$files/naïve café.txt" "$files/LongNameWithoutSpaces.txt" \
-    "$files/Directory With A Long Name" "$floppy/"
-mkdir -p "$floppy/EFI/BOOT"
-"${LLVM_OBJCOPY:-llvm-objcopy}" --strip-debug "$files/EFI/BOOT/BOOTX64.EFI" "$floppy/EFI/BOOT/BOOTX64.EFI"
-"${LLVM_OBJCOPY:-llvm-objcopy}" --strip-debug "$files/DOS64.SYS" "$floppy/DOS64.SYS"
-
-"$mkimage" floppy --output "$out/m5-floppy.img" --root "$floppy" --label M5FLOPPY
 "$mkimage" disk --output "$out/m5-fat16.img" --root "$files" --fs fat16 --label M5FAT16
 "$mkimage" disk --output "$out/m5-fat32.img" --root "$files" --fs fat32 --label M5FAT32
 "$mkimage" disk --output "$out/m5-exfat.img" --root "$files" --fs exfat --label M5EXFAT
