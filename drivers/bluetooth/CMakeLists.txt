@@ -16,12 +16,12 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# Bluetooth's loadable drivers, built with the SDK, in \DOS64 for DEVICE= or DEVLOAD: the vendors' setups, such as
-# BTINTEL.SYS (D377), and the firmware they load, unmodified from linux-firmware, with its licences beside it. The
+# Bluetooth's loadable drivers, built with the SDK, in \DOS64 for DEVICE= or DEVLOAD: the vendors' setups, BTINTEL.SYS
+# and BTRTL.SYS (D377), and the firmware they load, unmodified from linux-firmware, with its licences beside it. The
 # kernel's Bluetooth layer, in this directory too, is built with the kernel (drivers/CMakeLists.txt).
 
 if(DOS64_BUILD_SDK)
-    foreach(entry btintel:BTINTEL)
+    foreach(entry btintel:BTINTEL btrtl:BTRTL)
         string(REPLACE ":" ";" entry "${entry}")
         list(GET entry 0 driver)
         list(GET entry 1 name)

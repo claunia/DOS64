@@ -1,0 +1,37 @@
+.topic BTRTL.SYS
+.title BTRTL.SYS (Realtek Bluetooth firmware loader)
+BTRTL.SYS loads the patches of Realtek's Bluetooth controllers, the
+RTL8761BU of many USB dongles and the Bluetooth of Realtek's Wi-Fi and
+Bluetooth combinations, whose built-in code needs a patch before they
+work as they should. DOS64 finds such a controller as it starts, sees
+that it waits for its patch, and leaves it alone until BTRTL.SYS loads;
+the driver then sends the patch, and DOS64 turns the controller on, as it
+does any other. A controller plugged in later is set up as it comes.
+
+Syntax (in CONFIG.SYS, or after DEVLOAD):
+
+  DEVICE=[drive:][path]BTRTL.SYS [/Q]
+
+  /Q  Does not announce the driver, nor the patches it loads.
+.page Notes
+The controller tells which chip it is; the driver loads that chip's file,
+and its settings file, from \DOS64\FIRMWARE\rtl_bt, where DOS64 comes
+with those of the RTL8761BU, RTL8821CU, RTL8723DU, RTL8822CU, RTL8852AU,
+RTL8852BU, RTL8852CU and RTL8851BU, with Realtek's licence beside them.
+Each file holds patches for the versions of the chip; the driver sends
+the one for the controller's version.
+
+The driver takes Realtek's controllers, under Realtek's USB vendor ID and
+under the IDs of the makers that sell them. A controller already patched,
+as after a restart that kept it powered, is turned on at once, without
+BTRTL.SYS. When the patch cannot be loaded, the controller stays off, and
+its reasons go to the system's log, KLOG$; BLUETOOTH ON tries again.
+
+Related: <BLUETOOTH>, <BTINTEL.SYS>, <DEVICE>, <DEVLOAD>, <INSTALLHW>
+.page Examples
+  DEVICE=C:\DOS64\BTRTL.SYS
+    Loads the driver at startup; it patches a Realtek Bluetooth dongle,
+    which BLUETOOTH then lists.
+
+  DEVLOAD C:\DOS64\BTRTL.SYS /Q
+    Loads the driver from the command line without announcements.

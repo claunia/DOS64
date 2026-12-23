@@ -38,7 +38,7 @@ BLUETOOTH ON tries again.
 Intel's older controllers, such as the AX200 and AX201, are not loaded:
 DOS64 leaves them alone.
 
-Related: <BLUETOOTH>, <DEVICE>, <DEVLOAD>, <INSTALLHW>
+Related: <BLUETOOTH>, <BTRTL.SYS>, <DEVICE>, <DEVLOAD>, <INSTALLHW>
 .page Examples
   DEVICE=C:\DOS64\BTINTEL.SYS
     Loads the driver at startup; it loads the firmware of the AX210's
