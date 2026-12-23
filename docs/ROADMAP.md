@@ -2018,7 +2018,7 @@ controller through to the VM, and the exit criteria are on real hardware.
       setting set up, its ISO data path over HCI accepted, the CIG removed. Implemented and untested with a headset,
       as the user decided: no LE Audio headset is at hand; a Razer Kraken Kitty V2 BT's LE side is its app's control
       service and Google Fast Pair, not LE Audio)
-- [ ] Being found: `BLUETOOTH VISIBLE [seconds]` makes DOS64 discoverable for a while, BR/EDR's inquiry scan and LE's
+- [x] Being found: `BLUETOOTH VISIBLE [seconds]` makes DOS64 discoverable for a while, BR/EDR's inquiry scan and LE's
       advertising with the computer's name, and DOS64 takes the pairing a device starts, as Secure Simple Pairing's
       responder on BR/EDR and SMP's peripheral on LE, with the number to compare or the passkey asked of the user, so
       that a phone finds DOS64 and pairs with it
@@ -2026,7 +2026,10 @@ controller through to the VM, and the exit criteria are on real hardware.
       extended inquiry response, LE's legacy advertising, devices that are not paired answered while visible, Secure
       Simple Pairing as the responder, SMP as the peripheral (leresp.c, tested on the host against lepair.c's central
       and the specification's sample data), the LTK Request answered, and `BLUETOOTH VISIBLE`; every command accepted
-      by a CSR8510 dongle. Left: a phone finding DOS64 and pairing, over BR/EDR and LE, with the user)
+      by a CSR8510 dongle. Proven with the user's iPhone over LE: LightBlue found "DOS64" and connected, DOS64
+      asked it to pair, the same number on both, paired authenticated with Secure Connections and kept in
+      BLUETOOTH.INI, and DOS64 then reconnected to the phone by its identity and encrypted with the new LTK. iOS's
+      Settings list no computers, so BR/EDR's side is proven only as far as the dongle accepting every command)
 - [ ] `BLUETOOTH`'s full-screen view on `lib/tui`, as MIXER's: the controllers, the devices heard, updated while it
       scans, with their names, kinds and signal, the paired ones and their state, keys to scan, pair, connect,
       disconnect, forget and make DOS64 visible, and the pairing's number or passkey in a dialog; the command line's
