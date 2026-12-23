@@ -9843,6 +9843,15 @@ smoother; paired wrongly, a signal is noise at full scale, and a tone near full 
 than that. The stream is taken from the link's start, while nothing records too, so that a recording starts paired.
 Playing through the same link was right: the controller takes the host's samples from the packets' first byte.
 
+2026-12-23, on the same headset: its button sends no AT+CKPD, even while the voice link is up, but AVRCP's PASS THROUGH
+PLAY on the AVCTP channel, to DOS64 as the target, which answered NOT IMPLEMENTED, so the press did nothing and no
+release followed. Many headsets and headphones have only that button. BTAUDIO.SYS answers PASS THROUGH's PLAY and
+PAUSE, pressed and released, ACCEPTED, and makes each press the headset's button, Space, as AT+CKPD gives it; a press
+repeated while the button is held (within 2.5 s of the last, the release unheard) is not another key, and the release
+none. It holds for every A2DP sink, headphones without a microphone too: the play button of a Bluetooth audio device is
+the headset's button, whichever device of the mixer plays. Its other operations stay NOT IMPLEMENTED, as DOS64 has no
+player to control.
+
 ### D384: The Hands-Free Profile's pure half: DOS64 as the Audio Gateway, mSBC, and CVSD's 8 kHz
 
 2026-12-23. M28's headsets' microphones, the part of HFP that touches no channel, written while D383's RFCOMM and SCO

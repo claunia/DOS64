@@ -46,6 +46,9 @@ bool headset_opened(uint32_t link, uint16_t cid);
 bool headset_closed(uint32_t link, uint16_t cid);
 bool headset_received(uint32_t link, uint16_t cid, const uint8_t *data, size_t length);
 
+/** A device's button was pressed, its AVRCP PLAY or PAUSE: the headset's button, Space, as HSP's AT+CKPD gives it. */
+void headset_button(int controller, const uint8_t address[6]);
+
 /** btaudio.c's: holds the A2DP stream of a device suspended while its headset device has the voice link, or lets it go.
  */
 void btaudio_hold(int controller, const uint8_t address[6], bool hold);

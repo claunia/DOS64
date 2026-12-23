@@ -18,7 +18,7 @@
  */
 /**
  * @file avrcp.c
- * @brief AVRCP's absolute volume for BTAUDIO.SYS (D358, D372).
+ * @brief AVRCP's absolute volume for BTAUDIO.SYS (D358, D372), and the device's button (D383).
  *
  * Written from AVRCP 1.6. A packet is AVCTP's header (transaction label, single packet, command or response, and the
  * IPID bit), AVRCP's profile identifier, then the AV/C frame: the command type or response code, the panel subunit
@@ -30,6 +30,7 @@
 
 #define PANEL            0x48  ///< Subunit type 9 (panel), identifier 0.
 #define VENDOR_DEPENDENT 0x00
+#define PASS_THROUGH     0x7C
 
 static size_t build(uint8_t *out, size_t size, uint8_t label, uint8_t ctype, uint8_t pdu, const uint8_t *params,
                     size_t length)
@@ -155,6 +156,39 @@ size_t avrcp_not_implemented(const uint8_t *command, size_t length, uint8_t *out
     out[0] |= 2;
     out[3] = AVRCP_NOT_IMPLEMENTED;
     return length;
+}
+
+bool avrcp_button_command(avrcp_button *button, const uint8_t *command, size_t length, uint64_t now, uint8_t *out,
+                          size_t size, size_t *answer)
+{
+    *answer = 0;
+
+    // A single packet's command of AVRCP: CONTROL, the panel, PASS THROUGH, then the operation and its data's length.
+    if(length < 8 || (command[0] & 3) || (command[0] >> 2 & 3) != 0 || (command[1] << 8 | command[2]) != AVRCP_PID ||
+       (command[3] & 0x0F) != AVRCP_CONTROL || command[4] != PANEL || command[5] != PASS_THROUGH)
+        return false;
+
+    uint8_t operation = command[6] & (uint8_t)~AVRCP_RELEASED;
+
+    if((operation != AVRCP_PLAY && operation != AVRCP_PAUSE) || size < length) return false;
+
+    for(size_t i = 0; i < length; i++) out[i] = command[i];
+
+    out[0] |= 2;
+    out[3]  = AVRCP_ACCEPTED;
+    *answer = length;
+
+    if(command[6] & AVRCP_RELEASED)
+    {
+        button->down = false;
+        return false;
+    }
+
+    bool repeated = button->down && now - button->pressed < AVRCP_BUTTON_REPEAT_MS;
+
+    button->down    = true;
+    button->pressed = now;
+    return !repeated;
 }
 
 uint8_t avrcp_volume_of_percent(unsigned percent)

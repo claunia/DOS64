@@ -376,7 +376,8 @@ stereo device, or another one, as the output device, and another input device. D
 to the other by itself.
 
 The "(headset)" device's volume in MIXER is the headset's speaker volume, and its microphone volume the headset's
-microphone; the headset's own buttons change both in MIXER too. Pressing the headset's button types a space.
+microphone; the headset's own buttons change both in MIXER too. Pressing the headset's button types a space, as does
+the play or pause button of any Bluetooth headset or headphones, whichever device plays.
 
 [[bluetooth-off]]
 === Turning Bluetooth Off and On

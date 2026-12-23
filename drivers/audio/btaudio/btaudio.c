@@ -111,6 +111,7 @@ typedef struct
     uint8_t           volume_wanted, volume_set;  ///< 0 to 127; volume_set 0xFF until the device has one.
     volatile unsigned left, right;                ///< The mixer's master volume, 0 to 100.
     volatile bool     volume_queued, play_queued;
+    avrcp_button      button;  ///< Its PLAY and PAUSE, the headset's button (D383).
 
     int16_t pcm[FRAMES_MAX * 2];
     uint8_t frames[15 * SBC_FRAME_MAX];
@@ -375,10 +376,16 @@ static void avrcp_received(sink *s, const uint8_t *data, size_t length)
     avrcp_message m;
     uint8_t       volume;
 
-    // What the device asks of DOS64's target, which has nothing to give.
+    // What the device asks of DOS64's target: its PLAY and PAUSE buttons are the headset's button, a key; the rest
+    // DOS64 has nothing to give.
     if(length >= 1 && !(data[0] & 2))
     {
-        size_t n = avrcp_not_implemented(data, length, s->packet, sizeof(s->packet));
+        size_t n;
+
+        if(avrcp_button_command(&s->button, data, length, dos64k_ticks(), s->packet, sizeof(s->packet), &n))
+            headset_button(s->controller, s->address);
+
+        if(!n) n = avrcp_not_implemented(data, length, s->packet, sizeof(s->packet));
 
         if(n) dos64k_bluetooth_send(s->link, s->control_cid, s->packet, n);
 

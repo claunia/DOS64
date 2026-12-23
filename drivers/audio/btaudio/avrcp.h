@@ -24,7 +24,8 @@
  * Written from the Audio/Video Remote Control Profile's specification (AVRCP 1.6), sections 6.3, 6.4.1, 6.7.2 and
  * 6.13, with its examples in 25.16 and 25.17. DOS64, the source, is the controller (CT) of absolute volume and the
  * headphones its target (TG): MIXER's volume is sent as Set Absolute Volume, and the volume changed on the headphones
- * comes back through the volume changed notification. A message is an AVCTP packet (its single packet's header and
+ * comes back through the volume changed notification. The device's PLAY and PAUSE buttons, PASS THROUGH commands to
+ * DOS64, are taken as its button (D383). A message is an AVCTP packet (its single packet's header and
  * AVRCP's profile identifier) around an AV/C vendor dependent frame of the Bluetooth SIG's company.
  */
 
@@ -104,6 +105,28 @@ extern "C"
      * implement. Returns its bytes, 0 if the command is not one (too short, or a response).
      */
     size_t avrcp_not_implemented(const uint8_t *command, size_t length, uint8_t *out, size_t size);
+
+#define AVRCP_PLAY             0x44  ///< PASS THROUGH's operation_id values (AV/C Panel Subunit).
+#define AVRCP_PAUSE            0x46
+#define AVRCP_RELEASED         0x80  ///< The state flag of an operation's release.
+#define AVRCP_BUTTON_REPEAT_MS 2500  ///< A press this long after the last, its release unheard, is a new press.
+
+    /** A device's button, as its PASS THROUGH commands tell it. */
+    typedef struct
+    {
+        bool     down;
+        uint64_t pressed;  ///< When the last press came, in ms.
+    } avrcp_button;
+
+    /**
+     * A PASS THROUGH command of a headset's or headphones' button to DOS64 (AVRCP 1.6's category 1 and the AV/C
+     * Panel Subunit's PASS THROUGH): PLAY and PAUSE, pressed and released, are answered ACCEPTED in @p out, @p *answer
+     * its bytes; any other command leaves @p *answer 0, for avrcp_not_implemented(). Returns true once for each press,
+     * a press repeated while the button is held (within AVRCP_BUTTON_REPEAT_MS of the last) not counted, the release
+     * never.
+     */
+    bool avrcp_button_command(avrcp_button *button, const uint8_t *command, size_t length, uint64_t now, uint8_t *out,
+                              size_t size, size_t *answer);
 
     /** MIXER's volume, 0 to 100, as AVRCP's, 0 to 127; and back. */
     uint8_t  avrcp_volume_of_percent(unsigned percent);

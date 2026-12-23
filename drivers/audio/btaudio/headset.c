@@ -31,7 +31,8 @@
  * Hands-Free profile's wide band rate, so that one device serves both profiles; a CVSD link's 8 kHz is halved and
  * doubled by hfprate.c. The link's packets are filled from the mixer and given to it in the controller's
  * isochronous interrupt, at the controller's pace. MIXER's master volume is the headset's speaker gain (+VGS), its
- * microphone volume the headset's (+VGM), and the headset's own changes come back to MIXER; its button is a key, Space.
+ * microphone volume the headset's (+VGM), and the headset's own changes come back to MIXER; its button is a key, Space,
+ * whether it sends AT+CKPD or, as many do, AVRCP's PLAY or PAUSE.
  */
 
 #include <dos64/driver.h>
@@ -211,6 +212,15 @@ static void hsp_send(void *context, const char *data, size_t length)
     if(h->dlc_open) dos64k_bluetooth_rfcomm_send(h->dlc, data, length);
 }
 
+/** The headset's button, from AT+CKPD or AVRCP's PLAY and PAUSE: a key. */
+static void press(headset *h)
+{
+    dos64k_keyboard_stuff(BUTTON_KEY);
+
+    // A link refused is tried again at once: the user pressed the button RING asked for.
+    if(h) h->sco_after = 0;
+}
+
 static void hsp_event(void *context, int event, int value)
 {
     headset *h = context;
@@ -219,8 +229,7 @@ static void hsp_event(void *context, int event, int value)
     switch(event)
     {
         case HSP_EVENT_BUTTON:
-            dos64k_keyboard_stuff(BUTTON_KEY);
-            h->sco_after = 0;  // A link refused is tried again at once: the user pressed the button RING asked for.
+            press(h);
             break;
         case HSP_EVENT_SPEAKER:
         case HSP_EVENT_MIC:
@@ -480,6 +489,8 @@ void headset_link_down(uint32_t link)
     h->sco_opening = false;
     release_hold(h);
 }
+
+void headset_button(int controller, const uint8_t address[6]) { press(by_address(controller, address)); }
 
 void headset_forget(int controller, const uint8_t address[6])
 {

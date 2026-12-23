@@ -140,6 +140,72 @@ TEST(Avrcp, NotImplemented)
     EXPECT_EQ(avrcp_not_implemented(out, 3, out, sizeof(out)), 0u);
 }
 
+TEST(Avrcp, ButtonPressIsAcceptedAndOneKey)
+{
+    // A Razer Kraken Kitty V2 BT's button, captured: PASS THROUGH PLAY pressed, then released.
+    const uint8_t press[]   = {0x30, 0x11, 0x0E, 0x00, 0x48, 0x7C, 0x44, 0x00};
+    const uint8_t release[] = {0x40, 0x11, 0x0E, 0x00, 0x48, 0x7C, 0xC4, 0x00};
+    avrcp_button  button    = {};
+    uint8_t       out[32];
+    size_t        n;
+
+    EXPECT_TRUE(avrcp_button_command(&button, press, sizeof(press), 1000, out, sizeof(out), &n));
+    ASSERT_EQ(n, sizeof(press));
+    EXPECT_EQ(bytes(out, n), (std::vector<uint8_t>{0x32, 0x11, 0x0E, 0x09, 0x48, 0x7C, 0x44, 0x00}));
+
+    EXPECT_FALSE(avrcp_button_command(&button, release, sizeof(release), 1200, out, sizeof(out), &n));
+    ASSERT_EQ(n, sizeof(release));
+    EXPECT_EQ(bytes(out, n), (std::vector<uint8_t>{0x42, 0x11, 0x0E, 0x09, 0x48, 0x7C, 0xC4, 0x00}));
+
+    // The next press is a key again, PAUSE as PLAY.
+    const uint8_t pause[] = {0x50, 0x11, 0x0E, 0x00, 0x48, 0x7C, 0x46, 0x00};
+
+    EXPECT_TRUE(avrcp_button_command(&button, pause, sizeof(pause), 3000, out, sizeof(out), &n));
+    EXPECT_EQ(out[3], AVRCP_ACCEPTED);
+}
+
+TEST(Avrcp, ButtonHeldIsOneKey)
+{
+    const uint8_t press[] = {0x30, 0x11, 0x0E, 0x00, 0x48, 0x7C, 0x44, 0x00};
+    avrcp_button  button  = {};
+    uint8_t       out[32];
+    size_t        n;
+
+    // Pressed again while held: answered, no second key.
+    EXPECT_TRUE(avrcp_button_command(&button, press, sizeof(press), 1000, out, sizeof(out), &n));
+    EXPECT_FALSE(avrcp_button_command(&button, press, sizeof(press), 2000, out, sizeof(out), &n));
+    EXPECT_EQ(n, sizeof(press));
+    EXPECT_FALSE(avrcp_button_command(&button, press, sizeof(press), 3500, out, sizeof(out), &n));
+
+    // A release never heard: a press long after is a new one.
+    EXPECT_TRUE(
+        avrcp_button_command(&button, press, sizeof(press), 3500 + AVRCP_BUTTON_REPEAT_MS, out, sizeof(out), &n));
+}
+
+TEST(Avrcp, OtherCommandsAreNotTheButton)
+{
+    avrcp_button button = {};
+    uint8_t      out[32];
+    size_t       n = 99;
+
+    // STOP, a vendor dependent command, a response and another profile's PLAY: left to NOT IMPLEMENTED.
+    const uint8_t stop[]     = {0x30, 0x11, 0x0E, 0x00, 0x48, 0x7C, 0x45, 0x00};
+    const uint8_t vendor[]   = {0x30, 0x11, 0x0E, 0x01, 0x48, 0x00, 0x00, 0x19, 0x58, 0x10, 0x00, 0x00, 0x01, 0x03};
+    const uint8_t response[] = {0x32, 0x11, 0x0E, 0x09, 0x48, 0x7C, 0x44, 0x00};
+    const uint8_t other[]    = {0x30, 0x11, 0x0F, 0x00, 0x48, 0x7C, 0x44, 0x00};
+
+    for(auto *command : {stop, vendor, response, other})
+    {
+        size_t length = command == vendor ? sizeof(vendor) : sizeof(stop);
+
+        EXPECT_FALSE(avrcp_button_command(&button, command, length, 1000, out, sizeof(out), &n));
+        EXPECT_EQ(n, 0u);
+    }
+
+    EXPECT_EQ(avrcp_not_implemented(stop, sizeof(stop), out, sizeof(out)), sizeof(stop));
+    EXPECT_EQ(out[3], AVRCP_NOT_IMPLEMENTED);
+}
+
 TEST(Avrcp, VolumeScales)
 {
     EXPECT_EQ(avrcp_volume_of_percent(0), 0);

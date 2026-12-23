@@ -43,7 +43,8 @@ over a program's screen.
   system never switches between them by itself.
 * The headset's volume in MIXER, and its microphone's, are the headset's
   own: changing them on the headset changes them in MIXER too. Pressing
-  the headset's button types a space.
+  the headset's button types a space, as does the play or pause button of
+  any Bluetooth headset or headphones, whichever device plays.
 * LE Audio headsets are a device of their own too: see the next page.
 * A device that is forgotten with BLUETOOTH FORGET is let go, and its
   audio device with it.
