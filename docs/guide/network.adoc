@@ -248,8 +248,9 @@ names that have no dot in them, and Host_Name, a name the card gives the DHCP se
 indexterm:[HOSTNAME]
 indexterm:[names,of your computer]
 Your computer is called DOS64 on the network until you give it a name of its own. The name is the one NET CONFIG
-shows, the one the network client gives the servers you connect to, and the one each card sends to the DHCP server,
-which many routers then know your computer by. Give each computer of a network a different name.
+shows, the one the network client gives the servers you connect to, the name of your file server unless you give it
+another, and the one each card sends to the DHCP server, which many routers then know your computer by. Give each
+computer of a network a different name.
 
 To name your computer:
 

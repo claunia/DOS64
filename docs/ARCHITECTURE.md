@@ -10146,6 +10146,44 @@ Write Extended Inquiry Response, Write Scan Enable 03h, LE Set Advertising Param
 Enable, on and off), and the controller back to Write Scan Enable 00h without bonds when the time was over, after Esc
 and after `BLUETOOTH VISIBLE OFF`. No device was paired or connected: a phone pairing with DOS64 needs the user's.
 
+### D388: BLUETOOTH's full-screen view, and BLUETOOTH alone opening it at the console
+
+2026-12-23. `BLUETOOTH` alone opens a full-screen view on lib/tui, in MIXER's style: a bar of tabs, a framed panel on
+the desktop, and a key bar whose keys take a click too. Three tabs: Devices, those the controller heard, the strongest
+first, as `DOS64_SYS_BLUETOOTH_DEVICES` gives them, with their names, kinds, signals, addresses and a paired or
+connected mark; Paired, the devices paired with it and their connections; Controllers, as `BLUETOOTH /LIST` lists
+them. The view reads the controllers and the shown controller's devices twice a second, so a scan fills Devices as it
+hears them and a device connecting by itself shows up; the selection follows a device by its address as the list
+changes its order. S scans, Enter pairs in Devices and connects or disconnects in Paired, C, D and F connect,
+disconnect and forget, O turns the controller on or off, asking before turning it off. It needs no new system call:
+it is the calls of D358, D359 and D374 that the command line makes.
+
+A pairing runs in a window of the view's own that follows `DOS64_SYS_BLUETOOTH_PAIRING` without waiting for a key, as
+lib/tui's dialogs do: the device may move on, or give up, while a number is on the screen. The number to compare is
+answered with Yes or No (Y, N, a click; Esc is No), the passkey to type on the device shows a star for each digit the
+device tells, and the passkey a device shows is typed in a lib/tui dialog with a field. Connecting waits in a window
+like it, until the connection is encrypted or 30 seconds have gone, as `BLUETOOTH CONNECT` does; Esc stops waiting.
+
+`BLUETOOTH` alone listed the controllers, with exit code 1 when there are none. As NET SCAN does (D294), it opens the
+view only when its output is the console; redirected, or with `/LIST`, it lists them as before, so a batch file that
+asks whether there is a controller with `BLUETOOTH > NUL` still gets its exit code, and one that shows the list adds
+`/LIST`. Every other form, `ON`, `OFF`, `SCAN`, `PAIR`, `PAIRED`, `CONNECT`, `DISCONNECT` and `FORGET`, is as it was.
+`/C:n` chooses the controller the view starts on. Names are UTF-8 and shown in the screen's code page, a character it
+lacks as `?`.
+
+The controllers' and devices' words, addresses and the lists of devices heard and paired are `apps/bluetooth/words.c`,
+which calls nothing of the system and is tested on the host in `tests/unit/btcmd`; the view is `view.c`.
+
+2026-12-23, later. With D387's `DOS64_SYS_BLUETOOTH_VISIBLE` on devel, V makes the controller shown visible for
+`DOS64_BLUETOOTH_VISIBLE_SECONDS`, with `DOS64_BLUETOOTH_PAIR_INTERACTIVE`, and V again stops it. The view's refresh
+asks `DOS64_SYS_BLUETOOTH_VISIBLE_TIME` every 500 ms, well inside the two seconds the kernel wants to see a user
+there, and the pairing window asks it too while a pairing goes on; the seconds left show in the heading. A pairing a
+device starts, `DOS64_BLUETOOTH_PAIRED_INCOMING` in its flags, is told from the last one as BLUETOOTH VISIBLE does:
+the pairing's state is kept when V starts, and one with another address, state or flags is new. It goes through the
+same window as Enter's, and once a device is paired the controller stops being visible, as BLUETOOTH VISIBLE stops.
+Leaving the view stops it too, as nobody is left to answer a device. The Devices key bar gives C's place to V, to fit
+80 columns; C still connects.
+
 ### D389: DOS64_SYS_CONFIG_INFO fills as much of `dos64_config_info` as the caller's size says, at least 404 bytes
 
 2026-12-23. `dos64_config_info`'s `size` says the structure "may grow", but the call wrote the whole of the kernel's
@@ -10195,48 +10233,9 @@ was NET.CFG's `Host_Name`, a setting of each Protocol TCPIP section: `dos64k_hos
   Windows sends "Windows 2000 2195"), the iPhone lockdown client's label ("DOS64", the program's name, as
   libimobiledevice sends its program's), the pairing certificate's "CN=DOS64 Host" (a fixed subject Apple's devices do
   not show), and the names of DOS64's EFI boot entries, volumes and packages.
-- **Programs**: NET's computer name and SERVER's default name need the name without a card. The proposed reading is a
-  call of its own, `DOS64_SYS_HOST_NAME` (0x081A: a buffer and its size; the name's length), rather than a field at the
-  end of `dos64_config_info`: DOS64_SYS_CONFIG_INFO writes the whole structure whatever the caller's size, and COMMAND
-  passes it none, so growing it would write past the programs built before. It waits for the user's approval, as
-  changes to `<dos64/syscalls.h>` do. Until then NET shows the first card's name, which is HOSTNAME's unless its
-  section has a `Host_Name`, and SERVER's default name stays "DOS64".
+- **Programs** read it with a call of its own, `DOS64_SYS_HOST_NAME` (0x081A: a buffer and its size; the name's
+  length, or DOS64_E_INVALID_PARAMETER when it does not fit), and libdos64's `dos64_get_host_name()`, rather than a
+  field at the end of `dos64_config_info`, which could not grow safely until D389. The user approved it. NET CONFIG
+  shows it, with or without a card; SERVER takes its first 15 characters as its NetBIOS name when SERVER.INI gives
+  none (`server_config_parse()` is given the computer's name as the default).
 - The loader's settings mirror no CONFIG.SYS directive, so HOSTNAME has no LOADER.INI setting.
-
-### D388: BLUETOOTH's full-screen view, and BLUETOOTH alone opening it at the console
-
-2026-12-23. `BLUETOOTH` alone opens a full-screen view on lib/tui, in MIXER's style: a bar of tabs, a framed panel on
-the desktop, and a key bar whose keys take a click too. Three tabs: Devices, those the controller heard, the strongest
-first, as `DOS64_SYS_BLUETOOTH_DEVICES` gives them, with their names, kinds, signals, addresses and a paired or
-connected mark; Paired, the devices paired with it and their connections; Controllers, as `BLUETOOTH /LIST` lists
-them. The view reads the controllers and the shown controller's devices twice a second, so a scan fills Devices as it
-hears them and a device connecting by itself shows up; the selection follows a device by its address as the list
-changes its order. S scans, Enter pairs in Devices and connects or disconnects in Paired, C, D and F connect,
-disconnect and forget, O turns the controller on or off, asking before turning it off. It needs no new system call:
-it is the calls of D358, D359 and D374 that the command line makes.
-
-A pairing runs in a window of the view's own that follows `DOS64_SYS_BLUETOOTH_PAIRING` without waiting for a key, as
-lib/tui's dialogs do: the device may move on, or give up, while a number is on the screen. The number to compare is
-answered with Yes or No (Y, N, a click; Esc is No), the passkey to type on the device shows a star for each digit the
-device tells, and the passkey a device shows is typed in a lib/tui dialog with a field. Connecting waits in a window
-like it, until the connection is encrypted or 30 seconds have gone, as `BLUETOOTH CONNECT` does; Esc stops waiting.
-
-`BLUETOOTH` alone listed the controllers, with exit code 1 when there are none. As NET SCAN does (D294), it opens the
-view only when its output is the console; redirected, or with `/LIST`, it lists them as before, so a batch file that
-asks whether there is a controller with `BLUETOOTH > NUL` still gets its exit code, and one that shows the list adds
-`/LIST`. Every other form, `ON`, `OFF`, `SCAN`, `PAIR`, `PAIRED`, `CONNECT`, `DISCONNECT` and `FORGET`, is as it was.
-`/C:n` chooses the controller the view starts on. Names are UTF-8 and shown in the screen's code page, a character it
-lacks as `?`.
-
-The controllers' and devices' words, addresses and the lists of devices heard and paired are `apps/bluetooth/words.c`,
-which calls nothing of the system and is tested on the host in `tests/unit/btcmd`; the view is `view.c`.
-
-2026-12-23, later. With D387's `DOS64_SYS_BLUETOOTH_VISIBLE` on devel, V makes the controller shown visible for
-`DOS64_BLUETOOTH_VISIBLE_SECONDS`, with `DOS64_BLUETOOTH_PAIR_INTERACTIVE`, and V again stops it. The view's refresh
-asks `DOS64_SYS_BLUETOOTH_VISIBLE_TIME` every 500 ms, well inside the two seconds the kernel wants to see a user
-there, and the pairing window asks it too while a pairing goes on; the seconds left show in the heading. A pairing a
-device starts, `DOS64_BLUETOOTH_PAIRED_INCOMING` in its flags, is told from the last one as BLUETOOTH VISIBLE does:
-the pairing's state is kept when V starts, and one with another address, state or flags is new. It goes through the
-same window as Enter's, and once a device is paired the controller stops being visible, as BLUETOOTH VISIBLE stops.
-Leaving the view stops it too, as nobody is left to answer a device. The Devices key bar gives C's place to V, to fit
-80 columns; C still connects.
