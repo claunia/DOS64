@@ -27,11 +27,44 @@
 #include "bluetooth.h"
 #include "devices.h"
 #include "hci.h"
+#include "l2cap.h"
 
 #define CONTROLLERS     4
 #define COMMAND_TIMEOUT 2000  ///< Milliseconds for a command's Command Complete or Command Status.
 
 #define BT_ANSWER_MAX 64  ///< Return parameters kept of a Command Complete.
+
+#define BT_RX_SLOTS      8   ///< ACL packets and connections' events waiting for deferred work.
+#define BT_TX_SLOTS      16  ///< PDUs waiting to go.
+#define BT_QUEUED_MAX    8   ///< Commands queued by what must not wait.
+#define BT_QUEUED_PARAMS 32
+
+/** A packet the interrupt handed over, for connection.c's deferred work. */
+typedef struct
+{
+    uint8_t  type;  ///< HCI_EVENT_PACKET or HCI_ACL_PACKET.
+    uint16_t length;
+    uint8_t  data[HCI_ACL_MAX];
+} bt_rx_slot;
+
+/** A PDU to go, cut into ACL packets as it goes. */
+typedef struct
+{
+    uint32_t link;  ///< 0 once its connection went: dropped.
+    uint16_t handle;
+    bool     le;
+    uint16_t length, sent;
+    uint8_t  pdu[L2CAP_PDU_MAX];
+} bt_tx_slot;
+
+/** A command queued, sent by deferred work when the controller is free. */
+typedef struct
+{
+    uint16_t opcode;
+    uint8_t  length;
+    uint32_t link;  ///< The connection it is for, told when it fails; 0 for none.
+    uint8_t  parameters[BT_QUEUED_PARAMS];
+} bt_queued_command;
 
 typedef enum
 {
@@ -53,6 +86,7 @@ typedef struct
     char          device[24];  ///< The transport's.
     uint8_t       state;       ///< DOS64_BLUETOOTH_*.
     bool          busy;        ///< A step or a system call sends commands.
+    bool          restart;     ///< To start again once it is not busy.
 
     // The command waiting for its result.
     volatile uint16_t pending;
@@ -80,6 +114,22 @@ typedef struct
     uint32_t      inquiry_results, reports, names;
 
     bt_table table;
+
+    // Connections (connection.c).
+    uint8_t           commands[64];          ///< Read Local Supported Commands', all 0 when it failed.
+    uint16_t          acl_mtu, acl_packets;  ///< The controller's ACL buffers: 0 packets, no connections.
+    uint16_t          le_mtu, le_packets;    ///< LE's own, 0 when it shares BR/EDR's.
+    volatile uint16_t acl_free, le_free;     ///< Buffers not holding a packet sent.
+    uint32_t          connecting;            ///< The connection being made, which is one at a time.
+    volatile bool     rx_queued, tx_queued, queued_queued;
+    bool              tx_running;
+    volatile uint32_t rx_head, rx_tail;
+    uint32_t          rx_dropped;
+    uint32_t          tx_head, tx_tail, tx_dropped;
+    uint32_t          queued_head, queued_tail;
+    bt_rx_slot        rx[BT_RX_SLOTS];
+    bt_tx_slot        tx[BT_TX_SLOTS];
+    bt_queued_command queued[BT_QUEUED_MAX];
 } controller;
 
 extern controller bt_controllers[CONTROLLERS];
@@ -95,5 +145,32 @@ int bt_command(controller *c, uint16_t opcode, const void *parameters, uint8_t l
 /** As bt_command(), logging a failure as @p what's: true when it worked. */
 bool bt_command_ok(controller *c, const char *what, uint16_t opcode, const void *parameters, uint8_t length,
                    void *reply, size_t reply_size);
+
+/** The controller of index @p index, as programs number them: NULL past the last. */
+controller *bt_controller_at(uint64_t index);
+
+/** The index of @p c, as programs number it; -1 when it is gone. */
+int bt_controller_index(const controller *c);
+
+/** Marks the controller free again, sending what was queued meanwhile. */
+void bt_release(controller *c);
+
+/** Reads what connections need: the buffers, the commands, and sets the page timeout. As the controller starts. */
+void bt_connections_start(controller *c);
+
+/** Drops every connection of the controller, as it is reset, turned off or unplugged: from deferred work. */
+void bt_connections_reset(controller *c);
+
+/** Drops the connections of controllers gone, from deferred work after bt_controller_remove(). */
+void bt_connections_gone(void *unused);
+
+/**
+ * Takes a packet of connections from the interrupt: true when it was one (ACL data, a connection's events, completed
+ * packets), which it handles or queues for deferred work.
+ */
+bool bt_connections_receive(controller *c, uint8_t type, const uint8_t *packet, size_t length);
+
+/** Sends the queued commands, from deferred work, when the controller is not busy. */
+void bt_send_queued(void *controller);
 
 #endif  // DOS64_DRIVERS_BLUETOOTH_CONTROLLER_H

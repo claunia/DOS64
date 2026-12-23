@@ -18,7 +18,28 @@
  */
 /**
  * @file bluetooth.h
- * @brief The kernel's Bluetooth layer, as its transports and the kernel's start-up see it (D358, D359).
+ * @brief The kernel's Bluetooth layer, as its transports, the kernel's start-up and its profiles see it (D358, D359,
+ * D370).
+ *
+ * The profiles (SDP, HID, ATT and GATT, SMP, the audio profiles) reach their devices through connections and L2CAP's
+ * channels:
+ *
+ * - **Connections**: bt_connect() calls a device, BR/EDR or LE, and returns at once; its bt_link_ops.connected tells
+ *   how it went, and bt_link_ops.disconnected when it goes, whoever ended it. A connection is known by its link
+ *   number, which no other connection takes again. bt_link_listen() decides which devices that call DOS64 are
+ *   answered (none until it is called).
+ * - **Channels**: bt_l2cap_open() opens a channel to a PSM over a connection, a basic mode channel on BR/EDR and a
+ *   credit-based one (to an SPSM) on LE; bt_channel_ops.opened tells it is open, bt_channel_ops.closed that it closed
+ *   or could not open. bt_l2cap_listen() takes the channels devices open to a PSM. bt_l2cap_fixed() takes LE's fixed
+ *   channels, ATT's (CID 4) and SMP's (CID 6), on every LE connection: opened as the connection is made, closed as it
+ *   goes. A channel is known by its connection's link number and its CID on DOS64's side, which for a fixed channel
+ *   is the fixed CID.
+ * - **Data**: bt_l2cap_send() sends an SDU, which the layer cuts into ACL packets as the controller's buffers allow,
+ *   and bt_channel_ops.received hands each SDU that comes, whole. On LE's credit-based channels an SDU waits for the
+ *   peer's credits, and bt_channel_ops.sent tells when the next one may be sent.
+ * - **Context**: every callback runs from deferred work, never from an interrupt, one at a time; it must not wait.
+ *   The functions here never wait either, so a callback may call them: what they send is queued. They are called
+ *   from deferred work or system calls, never from an interrupt.
  */
 
 #ifndef DOS64_DRIVERS_BLUETOOTH_BLUETOOTH_H
@@ -53,6 +74,99 @@ void bt_controller_remove(int slot);
  * the transport's interrupt: the layer copies what it keeps.
  */
 void bt_receive(int slot, uint8_t type, const uint8_t *packet, size_t length);
+
+// ----- Connections and channels, for the profiles
+
+/** What a connection tells its owner. */
+typedef struct
+{
+    /**
+     * A device calls DOS64 (BR/EDR): true to answer it. Only bt_link_listen()'s is asked; NULL answers none.
+     * @p address is as HCI sends it, its least significant byte first.
+     */
+    bool (*accept)(void *context, int controller, const uint8_t address[6], uint32_t device_class);
+
+    /** The connection is made, @p status 0, or failed: an HCI error code, or -1 when the controller gave none. */
+    void (*connected)(void *context, uint32_t link, int status);
+
+    /** The connection went, for @p reason (an HCI error code: 13h the peer ended it, 16h DOS64 did). */
+    void (*disconnected)(void *context, uint32_t link, uint8_t reason);
+
+    /** BR/EDR: an Echo Response came, @p status 0, or the peer rejected the request (-1). May be NULL. */
+    void (*echo)(void *context, uint32_t link, int status, const uint8_t *data, size_t length);
+} bt_link_ops;
+
+/** What a channel tells its owner. */
+typedef struct
+{
+    void (*opened)(void *context, uint32_t link, uint16_t cid);
+
+    /**
+     * The channel closed, or could not open: @p reason 0 when it closed, an L2CAP connection result when the peer
+     * refused it, or a negative L2CAP_CLOSED_* (l2cap.h).
+     */
+    void (*closed)(void *context, uint32_t link, uint16_t cid, int reason);
+
+    /** An SDU came, whole; @p data is valid only during the call. */
+    void (*received)(void *context, uint32_t link, uint16_t cid, const uint8_t *data, size_t length);
+
+    /** LE's credit-based channels: the SDU that waited for credits has gone. May be NULL. */
+    void (*sent)(void *context, uint32_t link, uint16_t cid);
+} bt_channel_ops;
+
+/** A connection, as bt_link_info() describes it. */
+typedef struct
+{
+    int      controller;  ///< Its index, as the system calls number them.
+    bool     le;
+    bool     central;  ///< DOS64's role.
+    bool     incoming;
+    uint8_t  address_type;  ///< BT_ADDRESS_* (hci.h).
+    uint8_t  address[6];    ///< As HCI sends it.
+    uint16_t handle;
+    uint16_t interval, latency, timeout;  ///< LE's parameters, in HCI's units.
+    uint32_t features;                    ///< BR/EDR: the peer's L2CAP extended features, once known.
+} bt_link_info;
+
+/**
+ * Calls a device from controller @p controller (an index, as the system calls number them): BR/EDR when
+ * @p address_type is BT_ADDRESS_BREDR, otherwise LE to a public or random address. @p address is as HCI sends it.
+ * Returns 0 with the connection's number in @p link, then tells @p ops->connected; or -DOS64_E_*: no such controller,
+ * not on, another connection being made, already connected, no room.
+ */
+int bt_connect(int controller, const uint8_t address[6], uint8_t address_type, const bt_link_ops *ops, void *context,
+               uint32_t *link);
+
+/** Ends a connection, or gives up making it, for @p reason (13h, the user's): 0 or -DOS64_E_*. */
+int bt_disconnect(uint32_t link, uint8_t reason);
+
+/** Describes a connection made: false when there is none of that number. */
+bool bt_link_info_get(uint32_t link, bt_link_info *info);
+
+/** BR/EDR: sends an L2CAP Echo Request with up to 40 bytes of @p data; the connection's echo tells its answer. */
+int bt_link_echo(uint32_t link, const uint8_t *data, size_t length);
+
+/** Sets who answers the devices that call DOS64, and owns the connections they make. */
+void bt_link_listen(const bt_link_ops *ops, void *context);
+
+/** Opens a channel to @p psm over a connection made: 0 with its CID in @p cid, then @p ops->opened or ->closed. */
+int bt_l2cap_open(uint32_t link, uint16_t psm, const bt_channel_ops *ops, void *context, uint16_t *cid);
+
+/** Takes the channels devices open to @p psm, on BR/EDR or (@p le) LE: 0, or -DOS64_E_* when the table is full. */
+int bt_l2cap_listen(uint16_t psm, bool le, const bt_channel_ops *ops, void *context);
+
+/** Takes LE's fixed channel @p cid (ATT's, 4, or SMP's, 6) on every LE connection: 0, or -DOS64_E_*. */
+int bt_l2cap_fixed(uint16_t cid, const bt_channel_ops *ops, void *context);
+
+/**
+ * Sends an SDU on a channel open, or a PDU on an LE fixed channel: 0, or -DOS64_E_*: no such channel (not found), too
+ * long (invalid data), or busy, when the queue is full or an LE SDU still waits for credits (bt_channel_ops.sent tells
+ * when to try again).
+ */
+int bt_l2cap_send(uint32_t link, uint16_t cid, const void *data, size_t length);
+
+/** Closes a channel; bt_channel_ops.closed tells when it is closed. */
+int bt_l2cap_close(uint32_t link, uint16_t cid);
 
 /** Registers the Bluetooth system calls. */
 void bluetooth_syscalls_init(void);

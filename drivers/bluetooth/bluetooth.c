@@ -25,7 +25,8 @@
  * as they come: a command's result wakes the command waiting for it, and inquiry results, advertising reports and
  * remote names go into the controller's table of devices, with interrupts off. Commands go one at a time, from system
  * calls and deferred work, each waiting for its Command Complete or Command Status; a controller's busy flag keeps
- * them from overlapping, and its generation tells a waiting command that its controller went away.
+ * them from overlapping, and its generation tells a waiting command that its controller went away. ACL data and the
+ * connections' events go to connection.c, whose commands wait in a queue until the controller is not busy.
  *
  * A scan is a timer's steps, every 100 ms while one runs: BR/EDR's inquiry, then LE's active scanning, then a remote
  * name request to each BR/EDR device that gave no name, one at a time.
@@ -58,9 +59,20 @@ static uint32_t next_id = 1;
 static int      timer   = -1;
 
 static bool start_timer(void);
+static void start(void *argument);
 
 /** The controller programs call @p index: NULL past the last. */
 static controller *by_index(uint64_t index) { return index < (uint64_t)count ? &bt_controllers[order[index]] : NULL; }
+
+controller *bt_controller_at(uint64_t index) { return by_index(index); }
+
+int bt_controller_index(const controller *c)
+{
+    for(int i = 0; i < count; i++)
+        if(&bt_controllers[order[i]] == c) return i;
+
+    return -1;
+}
 
 /** The address as it is written, its most significant byte first. */
 static void address_text(const uint8_t address[6], char out[18])
@@ -142,6 +154,9 @@ static bool start_controller(controller *c)
     c->table.count = 0;
     cpu_restore_flags(flags);
 
+    // The reset ends every connection.
+    bt_connections_reset(c);
+
     if(!bt_command_ok(c, "reset", HCI_RESET, NULL, 0, NULL, 0) ||
        !bt_command_ok(c, "reading the version", HCI_READ_LOCAL_VERSION, NULL, 0, r, 8))
     {
@@ -192,11 +207,22 @@ static bool start_controller(controller *c)
             bt_command_ok(c, "turning LE on", HCI_WRITE_LE_HOST_SUPPORT, p, 2, NULL, 0);
         }
 
-        // Every LE event of 4.0: connections, advertising reports, connection updates, remote features, LTK requests.
+        // Every LE event of 4.0: connections, advertising reports, connection updates, remote features, LTK requests;
+        // and of 4.1 and 4.2, where the controller has them, the peripheral's connection parameter requests and the
+        // enhanced connection complete.
         base_memset(p, 0, 8);
-        p[0] = 0x1F;
-        bt_command_ok(c, "setting the LE event mask", HCI_LE_SET_EVENT_MASK, p, 8, NULL, 0);
+        p[0] = 0x3F;
+        p[1] = 0x02;
+
+        if(bt_command(c, HCI_LE_SET_EVENT_MASK, p, 8, NULL, 0, COMMAND_TIMEOUT) > 0)
+        {
+            p[0] = 0x1F;
+            p[1] = 0;
+            bt_command_ok(c, "setting the LE event mask", HCI_LE_SET_EVENT_MASK, p, 8, NULL, 0);
+        }
     }
+
+    bt_connections_start(c);
 
     if(c->gone) return false;
 
@@ -208,6 +234,7 @@ static bool start_controller(controller *c)
          c->lmp_subversion, c->manufacturer, c->bredr ? "BR/EDR" : "", c->bredr && c->le ? " and " : "",
          c->le ? "LE" : "");
     c->state = DOS64_BLUETOOTH_ON;
+
     return true;
 }
 
@@ -222,16 +249,42 @@ static bool take(controller *c, uint32_t generation)
     return true;
 }
 
+void bt_release(controller *c)
+{
+    c->busy = false;
+
+    if(c->restart)
+    {
+        c->restart = false;
+
+        if(!work_defer(start, c)) klog("bluetooth", "%s: not started again: deferred work is full", c->name);
+    }
+    else if(c->queued_head != c->queued_tail && !c->queued_queued)
+    {
+        c->queued_queued = true;
+
+        if(!work_defer(bt_send_queued, c)) c->queued_queued = false;
+    }
+}
+
 static void start(void *argument)
 {
     controller *c          = argument;
     uint32_t    generation = c->generation;
 
-    if(!c->used || c->gone || !take(c, generation)) return;
+    if(!c->used || c->gone) return;
 
+    // Not waiting for the controller: what holds it may wait beneath this work, which bt_release() runs again.
+    if(c->busy)
+    {
+        c->restart = true;
+        return;
+    }
+
+    c->busy = true;
     start_controller(c);
 
-    if(c->generation == generation) c->busy = false;
+    if(c->generation == generation) bt_release(c);
 }
 
 int bt_controller_add(const bt_transport *transport)
@@ -291,6 +344,10 @@ void bt_controller_remove(int slot)
 
     cpu_restore_flags(flags);
     klog("bluetooth", "%s: gone", c->name);
+
+    // Its connections' owners are told from deferred work.
+    if(!work_defer(bt_connections_gone, NULL))
+        klog("bluetooth", "%s: connections kept: deferred work is full", c->name);
 }
 
 static void hardware_error(void *argument)
@@ -314,9 +371,17 @@ void bt_receive(int slot, uint8_t type, const uint8_t *p, size_t length)
 
     controller *c = &bt_controllers[slot];
 
-    if(!c->used || c->gone || type != HCI_EVENT_PACKET || length < HCI_EVENT_HEADER) return;
+    if(!c->used || c->gone || length < HCI_EVENT_HEADER) return;
 
-    uint64_t       flags = cpu_save_flags_and_disable();
+    uint64_t flags = cpu_save_flags_and_disable();
+
+    // ACL data and the connections' events are connection.c's.
+    if(bt_connections_receive(c, type, p, length) || type != HCI_EVENT_PACKET)
+    {
+        cpu_restore_flags(flags);
+        return;
+    }
+
     bt_heard       heard[4];
     uint16_t       opcode;
     uint8_t        status;
@@ -575,7 +640,7 @@ static void step(controller *c)
             break;
     }
 
-    if(c->generation == generation) c->busy = false;
+    if(c->generation == generation) bt_release(c);
 }
 
 static void tick(void *context)
@@ -680,16 +745,17 @@ static int64_t sys_power(syscall_frame *frame)
         worked = start_controller(c);
     else
     {
-        // A scan stops with the reset, which ends the inquiry, LE's scanning and a name asked for.
+        // A scan stops with the reset, which ends the inquiry, LE's scanning, a name asked for and the connections.
         c->phase = SCAN_IDLE;
-        worked   = bt_command_ok(c, "reset", HCI_RESET, NULL, 0, NULL, 0);
+        bt_connections_reset(c);
+        worked = bt_command_ok(c, "reset", HCI_RESET, NULL, 0, NULL, 0);
 
         if(!c->gone) c->state = worked ? DOS64_BLUETOOTH_OFF : DOS64_BLUETOOTH_FAILED;
 
         if(worked) klog("bluetooth", "%s: off", c->name);
     }
 
-    if(c->generation == generation) c->busy = false;
+    if(c->generation == generation) bt_release(c);
 
     return worked ? 0 : SYSCALL_ERROR(DOS64_E_NOT_READY);
 }
