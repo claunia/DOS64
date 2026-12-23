@@ -1,19 +1,31 @@
 .topic BLUETOOTH
 .title BLUETOOTH
-Shows the Bluetooth controllers, turns them on and off, and finds the
-devices around them.
+Shows the Bluetooth controllers, turns them on and off, finds the
+devices around them, and pairs, connects and forgets them.
 
 BLUETOOTH [ON | OFF] [/C:n]
 BLUETOOTH SCAN [seconds] [/C:n]
+BLUETOOTH PAIR address [/BR | /LE] [/C:n]
+BLUETOOTH PAIRED [/C:n]
+BLUETOOTH CONNECT | DISCONNECT | FORGET address [/C:n]
 
-  ON       Turns the controller on.
-  OFF      Turns the controller off: it finds nothing, and nothing
-           finds it.
-  SCAN     Finds the devices around the controller and lists them.
-  seconds  How long SCAN looks for each kind of device: 10 unless told,
-           60 at most.
-  /C:n     The controller, from 1, as BLUETOOTH alone lists them; the
-           first unless told.
+  ON          Turns the controller on.
+  OFF         Turns the controller off: it finds nothing, and nothing
+              finds it.
+  SCAN        Finds the devices around the controller and lists them.
+  seconds     How long SCAN looks for each kind of device: 10 unless
+              told, 60 at most.
+  PAIR        Pairs the device, which must be in pairing mode.
+  PAIRED      Lists the paired devices, and whether they are connected.
+  CONNECT     Connects a paired device.
+  DISCONNECT  Disconnects a device.
+  FORGET      Forgets a paired device and its keys.
+  address     The device's address, as SCAN lists it:
+              00:11:22:33:44:55.
+  /BR         Pairs over classic Bluetooth (BR/EDR).
+  /LE         Pairs over Bluetooth Low Energy.
+  /C:n        The controller, from 1, as BLUETOOTH alone lists them;
+              the first unless told.
 .page Notes
 DOS64 takes the Bluetooth controllers that are USB devices of Bluetooth's
 own class: most USB Bluetooth dongles, and the controllers built into
@@ -42,10 +54,34 @@ BLUETOOTH OFF turns the controller off: it stops what it was doing,
 finds nothing and cannot be found. BLUETOOTH ON turns it on again, as it
 was when DOS64 started, and forgets the devices it heard.
 
+BLUETOOTH PAIR pairs a device with the controller, once: the two agree
+on keys, which DOS64 keeps in \DOS64\BLUETOOTH.INI, so that the device
+stays paired after DOS64 restarts and every connection to it is
+encrypted. Put the device in pairing mode first, as its manual tells,
+and give the address BLUETOOTH SCAN listed for it. A phone shows a
+number: when DOS64 shows the same one, press Y, otherwise N. A keyboard
+needs the passkey BLUETOOTH shows typed on it, then its Enter key; a
+star is shown for each key where the keyboard tells. A device that
+shows a passkey needs it typed at the prompt, then Enter. A gamepad or a
+pair of headphones has neither a display nor keys, and pairs by itself.
+Esc gives the pairing up. A device that asks for a PIN code, as those
+older than Bluetooth 2.1 do, cannot be paired. /BR or /LE chooses the
+kind of Bluetooth for a device that speaks both: classic Bluetooth
+unless told, when the device was heard so.
+
+BLUETOOTH PAIRED lists the devices paired with the controller, and
+whether each is connected, and encrypted. BLUETOOTH CONNECT connects a
+paired device and encrypts the connection; a Low Energy device that
+changes its address must have been heard by a scan first. BLUETOOTH
+DISCONNECT ends a device's connection, and BLUETOOTH FORGET forgets a
+paired device: its keys are taken out of BLUETOOTH.INI, and it must be
+paired again to be used.
+
 Exit codes:
   0  Done.
   1  A switch was wrong, or there is no such controller.
-  2  The controller did not answer, is off, or was unplugged.
+  2  The controller did not answer, is off, or was unplugged; or the
+     pairing failed, or the device was not paired, connected or heard.
 
 Related: <JOYSTICK>, <MIXER>
 .page Examples
@@ -61,3 +97,12 @@ Related: <JOYSTICK>, <MIXER>
 
   BLUETOOTH OFF
     Turns the first controller off.
+
+  BLUETOOTH PAIR 00:11:22:33:44:55
+    Pairs the device of that address, which is in pairing mode.
+
+  BLUETOOTH PAIRED
+    Lists the devices paired with the first controller.
+
+  BLUETOOTH FORGET 00:11:22:33:44:55
+    Forgets the device and its keys.

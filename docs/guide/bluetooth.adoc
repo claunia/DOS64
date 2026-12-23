@@ -17,7 +17,8 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 //
 // The User's Guide's chapter on Bluetooth: the controllers DOS64 takes, BLUETOOTH's list of them, finding the devices
-// around with BLUETOOTH SCAN, and turning a controller off and on.
+// around with BLUETOOTH SCAN, pairing them, the paired devices connected, disconnected and forgotten, and turning a
+// controller off and on.
 
 [[bluetooth]]
 == Using Bluetooth
@@ -25,7 +26,8 @@
 indexterm:[Bluetooth]
 Bluetooth connects a computer by radio to devices close to it: keyboards, mice, gamepads, headphones, phones. A
 computer reaches them through a Bluetooth controller, built into most laptops, or plugged into a USB port as a small
-dongle. This chapter tells how to see your controller, find the devices around it, and turn it off and on.
+dongle. This chapter tells how to see your controller, find the devices around it, pair them, and turn it off and
+on.
 
 Bluetooth comes in two kinds, which most controllers and many devices speak both of: classic Bluetooth, which DOS64
 calls BR/EDR, as the Bluetooth specification does, and Bluetooth Low Energy, LE for short, which small devices that run
@@ -114,7 +116,104 @@ To look longer, which finds devices that answer slowly, give the seconds BLUETOO
 BLUETOOTH SCAN 30
 ----
 
-On a computer with two controllers, /C:2 chooses the second, for BLUETOOTH SCAN, ON and OFF.
+On a computer with two controllers, /C:2 chooses the second, for every BLUETOOTH command. Each controller has its own
+paired devices: a device paired with one is not paired with the other.
+
+[[bluetooth-pair]]
+=== Pairing a Device
+
+indexterm:[BLUETOOTH,PAIR]
+indexterm:[Bluetooth,pairing]
+A device is paired with the computer once. The two agree on keys that only they know, which DOS64 keeps in the file
+BLUETOOTH.INI in the DOS64 directory: the device stays paired after DOS64 restarts, and every connection to it after is
+encrypted with them, so that nobody else can listen to it or pass for it.
+
+To pair a device:
+
+. Put the device in pairing mode, as its manual tells: on most, a button held for a few seconds until a light blinks.
+. Find its address with BLUETOOTH SCAN.
+. At the command prompt, type BLUETOOTH PAIR and the address, for example:
++
+----
+BLUETOOTH PAIR 00:11:22:33:44:66
+----
++
+BLUETOOTH connects to the device, then pairs with it in the way the device can:
++
+--
+* A phone or a computer shows a number, which BLUETOOTH shows too:
++
+----
+Pairing with 00:11:22:33:44:66 (Esc gives up)
+Connecting...
+Pairing...
+Does the device show 123456? (Y/N)
+----
++
+When the device shows the same number, accept the pairing on the device and press Y; otherwise press N, and the
+pairing stops: another device may be trying to put itself in between.
+
+* A keyboard has its passkey typed on it: BLUETOOTH shows six digits, which you type on the Bluetooth keyboard, then
+its Enter key. Where the keyboard tells each key, a star is shown for each digit typed:
++
+----
+On the device's keyboard, type 482915, then press Enter: ******
+----
+
+* A device that shows a passkey of its own has it typed on the computer, at BLUETOOTH's prompt, then Enter.
+
+* A gamepad, a mouse or a pair of headphones has neither a display nor keys to compare with: it pairs by itself.
+--
++
+Once paired, BLUETOOTH says so, with how well the pairing protects the connection: authenticated when a number was
+compared or a passkey typed, Just Works when nothing was, and Secure Connections when both sides have the newer way of
+making keys:
++
+----
+Paired with 00:11:22:33:44:66, Example Phone (authenticated, Secure Connections)
+----
+
+Esc gives the pairing up at any time. When the pairing fails, BLUETOOTH tells why: the device refused, stopped
+answering, could not be connected, or the numbers or the passkey did not match. A device that asks for a PIN code, as
+those made before Bluetooth 2.1 do, cannot be paired with DOS64.
+
+A device that speaks both kinds of Bluetooth is paired over classic Bluetooth when it was heard so. To pair it over Low
+Energy, add /LE; /BR chooses classic Bluetooth.
+
+[[bluetooth-paired]]
+=== Seeing, Connecting and Forgetting Paired Devices
+
+indexterm:[BLUETOOTH,PAIRED]
+indexterm:[BLUETOOTH,CONNECT]
+indexterm:[BLUETOOTH,DISCONNECT]
+indexterm:[BLUETOOTH,FORGET]
+To see the devices paired with the computer, type:
+
+----
+BLUETOOTH PAIRED
+----
+
+BLUETOOTH lists each with its address, its kind of Bluetooth, what it is, whether it is connected, and its name:
+
+----
+Address            Type        Kind      State                 Name
+00:11:22:33:44:66  BR/EDR      Phone     Not connected         Example Phone
+00:11:22:33:44:77  BR/EDR      Gamepad   Connected, encrypted  Example Gamepad
+
+2 paired devices
+----
+
+BLUETOOTH SCAN marks the paired devices it hears with "`(paired)`". A Low Energy device that changes its address is
+recognised by the keys it gave when it was paired, under whatever address it has.
+
+To connect a paired device, which must be switched on and, for most, not connected to another computer, type BLUETOOTH
+CONNECT and its address; BLUETOOTH waits until the connection is made and encrypted with the pairing's keys. A Low
+Energy device that changes its address must have been heard by BLUETOOTH SCAN first. BLUETOOTH DISCONNECT and the
+address ends a device's connection.
+
+To forget a paired device, so that it is no longer paired, type BLUETOOTH FORGET and its address. Its keys are taken
+out of BLUETOOTH.INI, and it must be paired again to be used. Forget a device on the device's side too, as its manual
+tells, before pairing it again.
 
 [[bluetooth-off]]
 === Turning Bluetooth Off and On
