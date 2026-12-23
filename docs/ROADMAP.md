@@ -1931,7 +1931,8 @@ controller through to the VM, and the exit criteria are on real hardware.
       dongle against made-up bonds and addresses no device has; with a DualSense and an iPhone: PAIR (Just Works, and
       the number compared), PAIRED, CONNECT, DISCONNECT and FORGET. Left: the passkey a keyboard types, with a real
       keyboard. D376: a device paired with no scan before gets its name and kind as it connects, from its remote name,
-      class of device, HID record or GATT name and appearance; left: that seen with a real device)
+      class of device, HID record or GATT name and appearance, seen with the Razer headset paired with /BR and no
+      scan, listed with its name and as a headset. Left: the passkey a keyboard types, with a real keyboard)
 - [x] Reconnecting by itself: the controller listens for paired BR/EDR devices that call back (keyboards and mice
       do), scans in the background for paired LE devices' advertising, and calls the paired audio devices when DOS64
       starts and when they come back in range; a device that goes away is let go cleanly (its keys and buttons up)
@@ -1955,7 +1956,7 @@ controller through to the VM, and the exit criteria are on real hardware.
       after encryption, the channels opened or taken from a device that calls, SET_PROTOCOL for boot devices only,
       keyboards in the report protocol through lib/usb's new keyboard parser with their LEDs, mice and joysticks;
       tested on the host, built and run on the dongle without a device. Left: a real keyboard and mouse)
-- [ ] Keyboards and mice over LE: HID over GATT, with the ATT and GATT client it needs (services, characteristics,
+- [x] Keyboards and mice over LE: HID over GATT, with the ATT and GATT client it needs (services, characteristics,
       notifications), into the same keyboard and mouse
       (D373: ATT's PDUs, GATT's client procedures and HID over GATT's discovery and set-up (Report Map, reports and
       their references, Protocol Mode, HID Information, battery, notifications) are written as state machines without
@@ -1963,7 +1964,9 @@ controller through to the VM, and the exit criteria are on real hardware.
       channel once L2CAP and SMP come, retrying after pairing on an authentication error, and the reports fed to the
       kernel's keyboard and mouse. D376: HID over GATT run on the ATT channel once encrypted with the LTK, started
       again after encryption on an authentication error, the PnP ID, name and appearance read, notifications fed to
-      the same keyboard, mouse and joysticks. Left: a real LE keyboard or mouse)
+      the same keyboard, mouse and joysticks. Proven with a real keyboard and trackpad in one ("Bluetooth Keyboard",
+      04E8:7021) on the CSR8510: paired Just Works, a keyboard and a mouse of 5 buttons and a wheel, typing at the
+      prompt, and the trackpad moving and clicking in EDIT)
 - [x] Gamepads: HID gamepads over both, into the joystick interface, and the ones whose reports are their own, such
       as Sony's DualShock 4 and DualSense, and Xbox's wireless controllers, each as a task when it is taken on
       (D376: HID gamepads over both into the joystick interface; the DualSense and DualShock 4 decoded from their short
