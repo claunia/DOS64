@@ -212,6 +212,9 @@ void bt_listen_named(void *controller);
 /** Registers listen.c's owner of the connections devices make to DOS64, and its timer. */
 void bt_listen_init(void);
 
+/** Asks a BR/EDR device for its name, which bt_listen_named() gives its bond when it comes. From deferred work. */
+void bt_listen_ask_name(controller *c, const uint8_t address[6]);
+
 /** Starts DOS64's SDP server, which answers the channels devices open to PSM 1 (sdpserver.c). */
 void bt_sdp_server_init(void);
 

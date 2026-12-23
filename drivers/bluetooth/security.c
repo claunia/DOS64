@@ -350,6 +350,14 @@ static void finish(uint8_t flags)
     klog("bluetooth", "paired with %s (%s%s%s)", text, pairing.le ? "LE" : "BR/EDR",
          flags & DOS64_BLUETOOTH_PAIRED_SECURE ? ", Secure Connections" : "",
          flags & DOS64_BLUETOOTH_PAIRED_AUTHENTICATED ? ", authenticated" : ", Just Works");
+
+    // A BR/EDR device paired without a scan before has no name: it is asked, while it is still connected.
+    controller *c = pairing_controller();
+    bt_bond     bond;
+
+    if(!pairing.le && c && bt_security_bond(c, pairing.address, &bond) && !bond.name[0])
+        bt_listen_ask_name(c, pairing.address);
+
     let_go_later();
 }
 

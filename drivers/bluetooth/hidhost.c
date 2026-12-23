@@ -457,8 +457,19 @@ static uint8_t axis_kind(uint32_t usage)
     }
 }
 
-static void device_name(const session *s, char *out, size_t size, const char *fallback)
-{ base_strlcpy(out, s->name[0] ? s->name : fallback, size); }
+static void device_name(session *s, char *out, size_t size, const char *fallback)
+{
+    // A device paired on this connection had no bond when the session began: its name is the bond's now.
+    if(!s->name[0])
+    {
+        controller *c = controller_of(s);
+        bt_bond     bond;
+
+        if(c && bt_security_bond(c, s->address, &bond)) base_strlcpy(s->name, bond.name, sizeof(s->name));
+    }
+
+    base_strlcpy(out, s->name[0] ? s->name : fallback, size);
+}
 
 static void register_joystick(session *s)
 {

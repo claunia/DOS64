@@ -459,10 +459,15 @@ void bt_listen_link_up(uint32_t link)
 
     if(!c || !bt_security_bond(c, info.address, &bond) || bond.name[0]) return;
 
+    bt_listen_ask_name(c, info.address);
+}
+
+void bt_listen_ask_name(controller *c, const uint8_t address[6])
+{
     // Remote Name Request: the address, page scan repetition mode R2, a reserved byte, no clock offset.
     uint8_t p[10] = {0};
 
-    base_memcpy(p, info.address, 6);
+    base_memcpy(p, address, 6);
     p[6] = 2;
     bt_queue_command(c, HCI_REMOTE_NAME_REQUEST, p, sizeof(p), 0);
 }
