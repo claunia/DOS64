@@ -390,3 +390,31 @@ See Also::
 
 Systems::
 DOS64
+
+[.function]
+=== dos64k_audio_chosen
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64/driver.h>
+int dos64k_audio_chosen(bool input);
+----
+
+Description::
+The `dos64k_audio_chosen` function tells which device was chosen to play, or to record when `input` is true, as MIXER
+and other programs choose it with `dos64_audio_set_default`: its index, as the kernel set it in the device's `index`
+when it was registered. A driver whose devices share their hardware, as a Bluetooth headset is a device for each of its
+profiles, looks at it to follow the user's choice: the headset's driver moves the headset to the profile chosen. The
+driver asks it from deferred work or a timer.
+
+Returns::
+The chosen device's index, or -1 when none was chosen, or the one chosen is no longer registered.
+
+See Also::
+`dos64k_audio_register`
+
+Systems::
+DOS64
