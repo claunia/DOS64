@@ -2018,7 +2018,7 @@ a program through the kernel's debugging system calls (D054); this milestone add
 
 ### SDK
 
-- [ ] The SDK builds with debugging information when asked: `-g` in its toolchain files and its CMake debug
+- [x] The SDK builds with debugging information when asked: `-g` in its toolchain files and its CMake debug
       configuration, DWARF sections kept in PE32+ images by lld-link under their long names, and PDB files with
       `-gcodeview` and `/DEBUG`; the samples built so, and a debug configuration of the self-hosted SDK (M14)
 - [ ] DOS64's build splits its files' debugging information (D379): the kernel, drivers, programs and DLLs it ships
