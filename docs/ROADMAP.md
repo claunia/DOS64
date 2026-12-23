@@ -2033,7 +2033,7 @@ a program through the kernel's debugging system calls (D054); this milestone add
 
 ### Reading debugging information
 
-- [ ] PE32+ sections with long names (the string table's `/n` names) and the DWARF sections in them, in programs and
+- [x] PE32+ sections with long names (the string table's `/n` names) and the DWARF sections in them, in programs and
       DLLs; the compilation units, their abbreviations and strings, of DWARF 4 and 5; unit tested on images the SDK
       builds
 - [ ] Finding debug files (D379): DWARF in the image, `NAME.DBG` or the PDB beside it, the symbol tree and

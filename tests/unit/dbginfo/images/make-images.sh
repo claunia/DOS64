@@ -1,0 +1,45 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# This file is part of DOS64.
+# Copyright (c) 2026 Natalia Portillo.
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful, but
+# WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+# General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <https://www.gnu.org/licenses/>.
+#
+# Makes the images DEBUG's readers' tests read, with the SDK's clang, lld and llvm-objcopy, into this directory, where
+# they are committed: the host tests do not have the SDK. Without the C library, so that they stay small. Run it again
+# after changing a source, and check the tests' line numbers.
+#
+#   make-images.sh <directory of the SDK's clang>
+
+set -e
+
+bin=${1:?"usage: make-images.sh <directory of the clang of the SDK>"}
+here=$(cd "$(dirname "$0")" && pwd)
+cd "$here"
+
+# Paths in the images are this directory's, relative, the same on every computer that makes them.
+build() { "$bin/clang" --target=x86_64-pc-dos64 -ffreestanding -nostdlib -fdebug-prefix-map="$here"=. "$@"; }
+
+build -g -O0 -shared lib.c -o lib.dll -Wl,--out-implib,lib.dll.a
+build -g -O0 prog.c lib.dll.a -o prog5.exe
+build -gdwarf-4 -O0 prog.c lib.dll.a -o prog4.exe
+build -g -O2 prog.c lib.dll.a -o progopt.exe
+build -g -O0 -fno-exceptions -fno-rtti cxx.cpp -o cxx.exe
+
+build -g -O0 prog.c lib.dll.a -o progsplit.exe
+llvm-objcopy --only-keep-debug progsplit.exe progsplit.dbg
+llvm-objcopy --strip-debug progsplit.exe
+
+rm -f lib.dll.a
