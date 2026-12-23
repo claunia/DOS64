@@ -5,6 +5,7 @@ third_party/wolf3d/** -text
 third_party/speedsys/** -text
 third_party/3dbench/** -text
 third_party/landmark/** -text
+third_party/doom/** -text
 third_party/freedos-debug/** -text
 third_party/make/** -text
 third_party/lzip/** -text
