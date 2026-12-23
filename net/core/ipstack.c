@@ -34,6 +34,7 @@
 
 #include "console/con.h"
 #include "core/log.h"
+#include "core/startup.h"
 #include "core/syscall.h"
 #include "core/work.h"
 #include "dev/timer.h"
@@ -229,6 +230,10 @@ static uint8_t dns_servers(uint32_t servers[NET_DNS_SERVERS], const char **domai
     return count;
 }
 
+/** The name DHCP sends for a card: its section's HOST_NAME, or the computer's, CONFIG.SYS's HOSTNAME (D390). */
+static const char *host_name_of(const netcfg_tcpip *tcpip)
+{ return tcpip->host_name[0] ? tcpip->host_name : startup_host_name(); }
+
 void ipstack_interface_added(dos64_net_device *device)
 {
     ipstack_start();
@@ -252,7 +257,7 @@ void ipstack_interface_added(dos64_net_device *device)
     if(tcpip->dhcp)
     {
         klog("net", "%s: asking DHCP for an address", device->name);
-        net_dhcp_start(&stack, &dhcp[slot], slot, tcpip->host_name[0] ? tcpip->host_name : NULL, dhcp_changed, device);
+        net_dhcp_start(&stack, &dhcp[slot], slot, host_name_of(tcpip), dhcp_changed, device);
         return;
     }
 
@@ -328,7 +333,7 @@ static int64_t sys_interface(syscall_frame *frame)
 
             info.dhcp = tcpip->dhcp;
             dns_servers(info.dns, &domain);
-            base_strlcpy(info.host_name, tcpip->host_name, sizeof(info.host_name));
+            base_strlcpy(info.host_name, host_name_of(tcpip), sizeof(info.host_name));
 
             if(domain) base_strlcpy(info.domain, domain, sizeof(info.domain));
 
@@ -442,17 +447,6 @@ int64_t ipstack_resolve(const char *name, uint32_t *addresses, uint32_t count)
     return count;
 }
 
-const char *ipstack_host_name(void)
-{
-    const netcfg *config = netif_config();
-
-    // The first section's that gives one.
-    for(unsigned t = 0; t < config->tcpip_count; t++)
-        if(config->tcpip[t].host_name[0]) return config->tcpip[t].host_name;
-
-    return "DOS64";
-}
-
 static int64_t sys_resolve(syscall_frame *frame)
 {
     char     name[NET_DNS_NAME];
@@ -493,7 +487,7 @@ static int64_t sys_dhcp(syscall_frame *frame)
 
     if(SYSCALL_ARG1(frame) != DOS64_DHCP_RENEW) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
 
-    net_dhcp_start(&stack, &dhcp[slot], slot, tcpip->host_name[0] ? tcpip->host_name : NULL, dhcp_changed, device);
+    net_dhcp_start(&stack, &dhcp[slot], slot, host_name_of(tcpip), dhcp_changed, device);
 
     uint64_t until = timer_ticks() + 10000;
 

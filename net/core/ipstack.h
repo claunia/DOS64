@@ -43,9 +43,6 @@ net_stack *ipstack_stack(void);
 /** Resolves a host name, or a dotted address: how many addresses were written, or a negated DOS64_E_* code. */
 int64_t ipstack_resolve(const char *name, uint32_t *addresses, uint32_t count);
 
-/** This machine's name: NET.CFG's HOST_NAME, or DOS64. */
-const char *ipstack_host_name(void);
-
 /** Registers the network's system calls. */
 void ipstack_syscalls_init(void);
 

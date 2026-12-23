@@ -38,6 +38,7 @@
 #include "core/ipstack.h"
 #include "core/log.h"
 #include "core/printers.h"
+#include "core/startup.h"
 #include "core/syscall.h"
 #include "core/work.h"
 #include "dev/random.h"
@@ -335,7 +336,7 @@ DOS64_KERNEL_API void dos64k_tcp_close(int64_t tcp)
     if(tcp_of(tcp)) net_tcp_close(ipstack_stack(), (int)tcp);
 }
 
-DOS64_KERNEL_API const char *dos64k_host_name(void) { return ipstack_host_name(); }
+DOS64_KERNEL_API const char *dos64k_host_name(void) { return startup_host_name(); }
 
 DOS64_KERNEL_API void dos64k_random(void *buffer, size_t length) { random_bytes(buffer, length); }
 
