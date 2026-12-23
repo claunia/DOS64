@@ -24,16 +24,22 @@
  * functions <ioctl.h> numbers, its DOS64_IOCTL_ constants; an entry is a section with the role "function" in docs/sdk,
  * its title the names it describes, separated by commas. Every function has an entry or a line in docs/sdk/pending.txt,
  * not both, and every entry and line names one of the headers'.
+ *
+ * Every field of a structure the SDK's functions take is named in the reference, written as `field`: the structures
+ * <dos64/syscalls.h> and <dos64.h> name with a typedef that <dos64.h> or <dos64/tls.h> names, and those they hold.
+ * Fields named reserved are left out.
  */
 
 #include <gtest/gtest.h>
 
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <regex>
 #include <set>
 #include <sstream>
 #include <string>
+#include <vector>
 
 namespace
 {
@@ -137,6 +143,68 @@ std::set<std::string> pending()
     return names;
 }
 
+/** The text of a header without its comments. */
+std::string without_comments(const std::string &text)
+{
+    static const std::regex comments(R"(/\*[\s\S]*?\*/|//[^\n]*)");
+
+    return std::regex_replace(text, comments, " ");
+}
+
+/** A structure a header names with a typedef: its declarations, and the names of its fields, nested ones' included. */
+struct structure
+{
+    std::string              body;
+    std::vector<std::string> fields;
+};
+
+std::map<std::string, structure> header_structures(const std::string &text)
+{
+    static const std::regex          start(R"(typedef\s+(?:struct|union)\s*\w*\s*\{)");
+    static const std::regex          name(R"(^\s*(\w+))");
+    static const std::regex          identifier(R"((\w+)\s*$)");
+    static const std::regex          noise(R"(\[[^\]]*\]|:\s*\d+|\bstruct\b|\bunion\b)");
+    std::map<std::string, structure> structures;
+
+    for(auto it = std::sregex_iterator(text.begin(), text.end(), start); it != std::sregex_iterator(); ++it)
+    {
+        size_t at = it->position() + it->length(), end = at;
+
+        for(int depth = 1; depth && end < text.size(); end++) depth += text[end] == '{' ? 1 : text[end] == '}' ? -1 : 0;
+
+        std::smatch matched;
+        std::string after = text.substr(end, 128);
+
+        if(!std::regex_search(after, matched, name)) continue;
+
+        structure &s = structures[matched[1]];
+
+        s.body = text.substr(at, end - 1 - at);
+
+        // A nested structure's braces end a declaration, so that its fields and its own name are fields too.
+        std::string declarations = s.body;
+
+        for(char &c : declarations)
+            if(c == '{' || c == '}') c = ';';
+
+        std::istringstream statements(std::regex_replace(declarations, noise, " "));
+
+        for(std::string statement; std::getline(statements, statement, ';');)
+        {
+            std::istringstream declarators(statement);
+
+            for(std::string declarator; std::getline(declarators, declarator, ',');)
+            {
+                std::smatch field;
+
+                if(std::regex_search(declarator, field, identifier)) s.fields.push_back(field[1]);
+            }
+        }
+    }
+
+    return structures;
+}
+
 }  // namespace
 
 TEST(SdkReference, FindsTheHeaderFunctions)
@@ -184,4 +252,40 @@ TEST(SdkReference, EveryFunctionHasAnEntryOrIsPending)
         EXPECT_TRUE(functions.count(name)) << "the entry " << name << " is not a function of the SDK's headers";
         EXPECT_EQ(entries.count(name), 1u) << name << " has more than one entry";
     }
+}
+
+TEST(SdkReference, EveryFieldIsNamed)
+{
+    const std::string     functions  = without_comments(read(DOS64_HEADER) + read(DOS64_TLS_HEADER));
+    auto                  structures = header_structures(without_comments(read(DOS64_SYSCALLS_HEADER)));
+    std::set<std::string> used;
+    std::string           docs;
+    size_t                count = 0;
+
+    structures.merge(header_structures(without_comments(read(DOS64_HEADER))));
+
+    for(const auto &file : std::filesystem::directory_iterator(DOS64_SDK_DOCS))
+        if(file.path().extension() == ".adoc") docs += read(file.path());
+
+    // The structures the functions name, then those that these hold, until no more are found.
+    for(const auto &[name, s] : structures)
+        if(std::regex_search(functions, std::regex("\\b" + name + "\\b"))) used.insert(name);
+
+    while(count != used.size())
+    {
+        count = used.size();
+
+        for(const auto &[name, s] : structures)
+            for(const auto &holder : std::set<std::string>(used))
+                if(std::regex_search(structures[holder].body, std::regex("\\b" + name + "\\b"))) used.insert(name);
+    }
+
+    EXPECT_GT(used.size(), 70u);
+    EXPECT_TRUE(used.count("dos64_time"));
+
+    for(const auto &name : used)
+        for(const auto &field : structures[name].fields)
+            if(field.rfind("reserved", 0) != 0)
+                EXPECT_NE(docs.find("`" + field + "`"), std::string::npos)
+                    << name << "." << field << " is not named in docs/sdk";
 }

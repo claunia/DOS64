@@ -23,6 +23,7 @@
 dos64_add_unit_test(sdk_reference_tests SOURCES sdk_reference_tests.cpp)
 target_compile_definitions(sdk_reference_tests PRIVATE
     "DOS64_HEADER=\"${PROJECT_SOURCE_DIR}/sdk/libdos64/include/dos64.h\""
+    "DOS64_SYSCALLS_HEADER=\"${PROJECT_SOURCE_DIR}/kernel/include/dos64/syscalls.h\""
     "DOS64_TLS_HEADER=\"${PROJECT_SOURCE_DIR}/sdk/tls/include/dos64/tls.h\""
     "DOS64_IOCTL_HEADER=\"${PROJECT_SOURCE_DIR}/kernel/include/ioctl.h\""
     "DOS64_SDK_DOCS=\"${PROJECT_SOURCE_DIR}/docs/sdk\"")
