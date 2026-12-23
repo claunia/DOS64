@@ -18,6 +18,8 @@ The controller tells which chip it is; the driver loads that chip's file,
 and its settings file, from \DOS64\FIRMWARE\rtl_bt, where DOS64 comes
 with those of the RTL8761BU, RTL8821CU, RTL8723DU, RTL8822CU, RTL8852AU,
 RTL8852BU, RTL8852CU and RTL8851BU, with Realtek's licence beside them.
+Another chip's files, from Linux's firmware collection, go in the same
+folder, under the name the driver says it could not read.
 Each file holds patches for the versions of the chip; the driver sends
 the one for the controller's version.
 
