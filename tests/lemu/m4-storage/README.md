@@ -23,12 +23,12 @@ in `build/uefi-debug/lemu`; each formatted partition has its own volume label. T
 2. The start-up log must show, in this order:
 
    ```
-   [drives] C: hd0p1, fixed, 55 MiB, boot drive
+   [drives] C: hd0p1, fixed, 829 MiB, boot drive
    [drives] D: hd1p1, fixed, 20 MiB
    [drives] E: hd2p2, fixed, 20 MiB
    [drives] F: hd1p5, fixed, 10 MiB
    [drives] G: hd1p6, fixed, 8 MiB
-   [drives] H: cd0, CD-ROM, 7 MiB
+   [drives] H: cd0, CD-ROM, 688 MiB
    ```
 
    The first DOS partition of each disk comes first, then the logical partitions, then the remaining ones, then the
