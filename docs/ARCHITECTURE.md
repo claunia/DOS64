@@ -9586,6 +9586,89 @@ a made-up headset paired, it registers it as audio device 0, calls it (the page 
 it is forgotten; scans work with it loaded. No real headphones were connected: their stream, AVRCP and reconnection
 wait for the user's.
 
+### D379: DEBUG reads DWARF and PDB into one model, DOS64's own files ship without it, and debug packages hold it
+
+2026-12-23. M29 makes DEBUG a source-level debugger. What it reads, where it comes from, and the commands it gains:
+
+- **The formats**: DWARF 4 and 5 in PE32+ sections, and CodeView in PDB files. clang's default debugging format for
+  `x86_64-pc-dos64` is DWARF, as for every target that is not Windows' MSVC environment, and DWARF is what the SDK
+  makes with `-g` (version 5 by default; `-gdwarf-4` gives 4). lld's GNU mode, which the SDK's driver runs, keeps the
+  `.debug_*` sections in the image under their full names, which the COFF string table holds as `/n` names; sections
+  that are not for debugging are cut to eight characters, so `.eh_frame` is `.eh_fram` in an image (D029), and a reader
+  of sections finds a section by its full name or by its first eight characters. `-gcodeview` with `-Wl,--pdb=` gives a
+  PDB beside the image instead (lld's GNU mode keeps CodeView only in a PDB), the image's debug directory naming it.
+  Unwinding never depends on the format: images always have `.eh_frame` (D029), also with CodeView.
+- **Matching a debug file to its image** is by the CodeView (`RSDS`) entry of the image's debug directory: its GUID and
+  age. lld writes that entry, a hash of the image, whenever it links without stripping (`-s` drops it), DWARF or not;
+  for a PDB the same GUID and age are in its info stream, for a DWARF debug file in its own copy of the entry. A debug
+  file whose GUID or age differ is never used, whatever its name.
+- **DOS64's own files never carry their debugging information.** The build compiles the kernel, the drivers, the
+  programs and the DLLs it ships with `-g`, links them unstripped, and splits each: `llvm-objcopy --only-keep-debug`
+  makes the debug file, `NAME.DBG`, a PE32+ file holding the image's headers, the debug directory and the `.debug_*`
+  sections, with the other sections emptied; `llvm-objcopy --strip-debug` makes the file shipped, which keeps its debug
+  directory, so that the two still match. DWARF in a debug file rather than PDB: it is what the build makes already,
+  one reader serves both the debug files and the programs that embed DWARF, and `llvm-objcopy` splits it the same way on
+  the host and in `\DEV` (D125), where the self-hosted SDK has it.
+- **Where debug files go**: a symbol tree, as symbol stores lay it out, `\DOS64\SYMBOLS\<image's file
+  name>\<GUID><age>\<image's base name>.DBG`, the GUID written as 32 hexadecimal digits (its first three fields as
+  numbers, then its eight bytes) and the age in hexadecimal without leading zeros: FORMAT.EXE of GUID
+  `802DD890-4EC2-49CE-4C4C-44205044422E` and age 1 has `FORMAT.EXE\802DD8904EC249CE4C4C44205044422E1\FORMAT.DBG`
+  there. Every package's debug files go in that one tree, an image's versions side by side, so none overwrites another.
+- **How DEBUG finds them**, for each image it loads (program or DLL), taking the first that matches: DWARF embedded in
+  the image; `NAME.DBG`, then the PDB the debug directory names (by its file name), beside the image; the symbol tree;
+  and the directories of the `DBGPATH` environment variable, separated by `;`, each one a symbol tree or a plain
+  directory. An image with none is debugged without source, from its exports.
+- **Debug packages**: each package of DOS64's build has its debug package, `NAME-DBG`, made by `mkpkg` from the same
+  build with the debug files of the package's images, at their paths in the symbol tree, signed as every package is
+  (D215), depending on `NAME` at exactly its version. They are published in a repository of their own, beside the
+  normal one and never in it: `https://claunia.com/dos64/debug`, with its own signed `INDEX.INI`. PKG lists such a
+  repository in `PKG.INI` as one of debug packages (`PKG REPO ADD /DEBUG name url`): its packages are not offered with
+  the others; `PKG INSTALL /DEBUG NAME` installs the debug package matching the installed `NAME`, `PKG UPGRADE` upgrades
+  the debug packages installed with their packages, and removing a package removes its debug package. None is installed
+  unless the user asks: only who debugs needs them.
+- **Programs built with the SDK** carry DWARF in the image with `-g`, the default, or have it split as DOS64's are:
+  the platform module gives `dos64_split_debug(target)`, which runs the two `llvm-objcopy` steps after linking and puts
+  `NAME.DBG` beside the image, where DEBUG looks; `-DDOS64_DEBUG_FORMAT=CodeView` builds with `-gcodeview` and links
+  with `-Wl,--pdb=` in the configurations with debugging information. The CMake configurations `Debug` and
+  `RelWithDebInfo` compile with `-g`, with the SDK's toolchain file on another computer and in `\DEV` alike.
+- **The readers live in `apps/debug/`** (D154): DEBUG is the only program that reads debugging information. When a
+  second one does, they move to `lib/`. Files: `pefile.c` (sections, long names, the debug directory, the exports),
+  `dwarf.c` (the reading primitives, units, abbreviations, forms, strings and the DIE tree), `dwline.c` (line
+  programs), `dwsym.c` (functions, variables, inlined calls, scopes), `dwtype.c` (types), `dbginfo.c` (the model and its
+  queries), `demangle.cpp` (the demangler's C interface), and later `pdb.c` (CodeView). The call frame information
+  and the DWARF expression evaluator are `cfi.c` and `dwexpr.c`, written to the model below; the kernel's side
+  (watchpoints, the loaded images and their events) is D380's, unwinding's D381's.
+- **The model** (`dbginfo.h`) that every reader fills, one `dbg_info` per image, addresses as linked (at the image's
+  preferred base; DEBUG adds the difference to where the image was loaded, as `dynamicbase` images move):
+  compilation units (name, directory, producer, language, address ranges); source files (directory and name, shared by
+  the units); line rows sorted by address (address, file, line, column, and the statement, prologue end, epilogue
+  begin and end of sequence marks); functions (name, linkage name, address ranges, unit, declaration's file and line,
+  frame base, return type, external, and for an inlined call its parent function, call file and line and depth); scopes
+  (lexical blocks with their ranges, nested in functions); variables (name, type, kind: global, static, argument or
+  local, the scope holding it, and its location); types (kind, name, size, the type it refers to, and members,
+  enumerators, array bounds, bases, bit offsets and sizes); and the exports, as symbols of no type. A location is a
+  DWARF expression or a location list (bytes and where the list's unit takes its bases): the PDB reader writes
+  CodeView's locations as DWARF expressions (`S_REGREL32` as `DW_OP_bregN`, a register range as a location list), so
+  that one evaluator, `dwexpr.c`'s, reads every one. Frames come from `cfi.c` on the image's `.eh_frame` or
+  `.debug_frame`, which the model reaches through `pefile.c`'s section lookup. The reading primitives (`dwarf.h`'s
+  cursor: fixed-size integers, ULEB128, SLEB128, offsets of 32 or 64 bits, strings) are shared by every DWARF reader.
+- **C++ names** are demangled by LLVM's Itanium demangler (Apache-2.0 WITH LLVM-exception), its files imported in
+  `third_party/llvm-demangle` from the llvm-project submodule's version, as libc++abi keeps its own copy, so that
+  DEBUG and its tests need not check out all of LLVM. DEBUG is C; `demangle.cpp`, the one C++ file, gives it
+  `dbg_demangle()`, and DEBUG links with libc++ for it, as AGENTS.md allows C++ where a dependency needs it.
+- **The commands**: MS-DOS DEBUG's single-letter commands stay as they are, numbers hexadecimal. Source-level work is a
+  family of its own, a dot and a word, which no MS-DOS command begins with: `.BP` place, `[IF expr]`, `[HITS n]` sets
+  a breakpoint on a function, a `file:line` or an address; `.BL` lists them, `.BC n|*` clears, `.BD n` disables,
+  `.BE n` enables; `.WP expr [R|W]` watches a variable or memory (the debug registers, D380); `.S [n]` steps a line
+  into calls, `.N [n]` over them, `.O` out of the function; `.K` shows the call stack and `.F n` chooses a frame; `.V`
+  the chosen frame's arguments and locals; `.P expr` prints an expression in its type and `.P lvalue = expr` sets it;
+  `.W expr` adds an expression to show at every stop, `.WL` lists and `.WC n|*` clears them; `.DLL` lists the images
+  loaded, their bases and their debugging information; `.LINE address|file:line` gives an address's function, file and
+  line, or a line's addresses; `.SYM name|address` finds symbols, `*` and `?` allowed in names; `.SRC [file:line]`
+  lists the source; `.VIEW` the full-screen view. Their numbers are C's: decimal, or `0x` hexadecimal. The
+  single-letter commands take a symbol where they take an address, written `@name` or `@file:line` (`U @main`,
+  `G @hello.c:12`), as a bare word could be a hexadecimal number.
+
 ### D380: Watchpoints are the debugged program's own debug registers, and a debugger lists the program's images
 
 2026-12-23. M29's kernel side of source-level debugging, beside D054's calls: watchpoints, and the loaded images. DOS64

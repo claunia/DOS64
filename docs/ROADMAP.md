@@ -2011,21 +2011,33 @@ a program through the kernel's debugging system calls (D054); this milestone add
 
 ### Design
 
-- [ ] A decision on the debugging information: the formats DEBUG reads (DWARF in PE32+ sections, and CodeView or
+- [x] A decision on the debugging information: the formats DEBUG reads (DWARF in PE32+ sections, and CodeView or
       PDB files where they are used), which the SDK makes by default, where the readers live (`apps/debug/`, unless
       another program needs them), and the commands DEBUG gains for source-level work, beside its single-letter ones
+      (D379)
 
 ### SDK
 
 - [ ] The SDK builds with debugging information when asked: `-g` in its toolchain files and its CMake debug
       configuration, DWARF sections kept in PE32+ images by lld-link under their long names, and PDB files with
       `-gcodeview` and `/DEBUG`; the samples built so, and a debug configuration of the self-hosted SDK (M14)
+- [ ] DOS64's build splits its files' debugging information (D379): the kernel, drivers, programs and DLLs it ships
+      compiled with `-g`, linked unstripped, then split by `llvm-objcopy` into the file shipped, without it, and its
+      `NAME.DBG`, staged in a symbol tree beside the staged files, outside every package
+- [ ] Debug packages (D379): `mkpkg` makes `NAME-DBG` for each package, with its images' debug files at their paths
+      in `\DOS64\SYMBOLS`, depending on `NAME` at its version, signed, and indexed in a repository of their own that
+      the build publishes beside the normal one, never in it
+- [ ] PKG and debug repositories (D379): `PKG REPO ADD /DEBUG`, its packages kept out of the normal lists,
+      `PKG INSTALL /DEBUG NAME` for the installed package's version, upgraded and removed with their packages; unit
+      tested in `lib/pkg`, and its HELP topic and `/?` text
 
 ### Reading debugging information
 
 - [ ] PE32+ sections with long names (the string table's `/n` names) and the DWARF sections in them, in programs and
       DLLs; the compilation units, their abbreviations and strings, of DWARF 4 and 5; unit tested on images the SDK
       builds
+- [ ] Finding debug files (D379): DWARF in the image, `NAME.DBG` or the PDB beside it, the symbol tree and
+      `DBGPATH`, matched by the debug directory's GUID and age, never by name alone; unit tested
 - [ ] Line tables: from an address to its file and line and back, with the statement and prologue marks; unit tested
 - [ ] Symbols: functions and global variables with their address ranges, from DWARF and from the export tables,
       inlined functions, and C++ names demangled (LLVM's Itanium demangler, Apache-2.0 WITH LLVM-exception); unit
