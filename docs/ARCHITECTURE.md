@@ -9771,6 +9771,63 @@ around (212 advertising reports), OFF and ON worked. On the host, the TLVs, the 
 and the commands of the real `.sfi` byte for byte, its `.ddc`'s records, and Realtek's formats, project IDs and patches
 cut from the real `rtl_bt` files of both formats. No Realtek controller was at hand: BTRTL.SYS is untried on one.
 
+### D384: The Hands-Free Profile's pure half: DOS64 as the Audio Gateway, mSBC, and CVSD's 8 kHz
+
+2026-12-23. M28's headsets' microphones, the part of HFP that touches no channel, written while D383's RFCOMM and SCO
+are, from the Hands-Free Profile 1.8 (its Service Level Connection, codec connection, AT commands and appendix A's
+mSBC) and A2DP 1.3.2's appendix B for SBC's decoding; BlueZ, oFono, PipeWire and libsbc were not read. Nothing here
+has run with a headset: it is tested on the host only.
+
+- **Where**: `drivers/audio/btaudio/`, pure files that BTAUDIO.SYS will compile and `tests/unit/btaudio` compiles now:
+  `hfp.c` (the gateway), `msbc.c` (mSBC's packets and decoder), `hfprate.c` (CVSD's rate), and `sbc.c`'s encoder,
+  which makes mSBC's frames.
+- **DOS64 is the Audio Gateway**, the headset the hands-free unit, as a phone is. `hfp.c` is a state machine fed the
+  bytes of the RFCOMM channel and giving the result codes to send, with no channel of its own. The Service Level
+  Connection is AT+BRSF (DOS64 announces extended errors, codec negotiation, HF indicators and eSCO S4: 0F00h), AT+BAC
+  when both negotiate codecs, AT+CIND=? and AT+CIND? (a computer that is on: in service, full signal and battery, no
+  call), AT+CMER, AT+CHLD=? when both announce three-way calling (answered with (0,1,2); DOS64 does not announce it)
+  and AT+BIND when both have HF indicators, the headset's battery level enabled. The steps are taken in any order; the
+  connection is up once the last one the features call for is answered.
+- **No calls**: DOS64 never sends RING, and call, callsetup and callheld stay 0. The audio connection is the gateway's
+  own, without a call (4.11.3): with codec negotiation +BCS proposes mSBC when both have it and the controller carries
+  transparent eSCO (the driver says), else CVSD, and the headset's AT+BCS agrees; an answer of another codec or none in
+  time fails it, and a new AT+BAC while it waits starts it again. AT+BCC, the headset asking for audio, is an event:
+  the driver decides, as only the HFP device chosen in MIXER uses the headset's audio. Section 5.7's settings of each
+  codec are given to try in turn: T2 then T1 for mSBC; S4 when both have it, S3, S1 and SCO's D1 for CVSD.
+- **Buttons are keys**: ATA, AT+CHUP, AT+BLDN, AT+BVRA, ATD and HSP's AT+CKPD each become an event for the driver to
+  give the kernel as a key, and are answered ERROR, or +CME ERROR 3 (not allowed) once the headset asked for them with
+  AT+CMEE, where they need a call; AT+BVRA is refused unless voice recognition is announced, which it is not. What
+  DOS64 does not know is ERROR, or +CME ERROR 4. AT+CLIP, AT+CCWA, AT+COPS, AT+CLCC, AT+CNUM and AT+BTRH? are answered
+  as a phone with no call answers them; AT+NREC=0 is refused, DOS64 having no echo cancelling to switch off.
+- **Volume**: AT+VGS and AT+VGM, the headset's own buttons, are events; +VGS and +VGM set it, when it has remote volume
+  control. MIXER's 0 to 100 is HFP's 0 to 15, rounded, each gain coming back to itself. +CIEV reports the gateway's
+  indicators as AT+CMER and AT+BIA ask; AT+BIEV gives the headset's battery.
+- **Commands as headsets write them**: ended by CR, LF or both, in any case, with spaces outside quotes, cut into any
+  pieces or several in one packet; a line longer than 128 bytes is answered ERROR and the next is read.
+- **mSBC** is `sbc.c`'s encoder with a flag in its configuration: syncword ADh, the two reserved bytes of zero (which
+  the CRC covers as they are), 15 blocks, the rest fixed; 57 bytes a frame, each in a 60-byte packet behind the H2
+  header (01h and 08h, 38h, C8h, F8h by sequence number) and before a byte of padding. FFmpeg 9.0.2's mSBC encoder made
+  a stream of two tones that the tests keep (`data/tone16.msbc`); the encoder makes the same bytes, the tests'
+  floating point decoder decodes it at 47.1 dB of signal to noise. The microphone's decoder is in integers, as
+  drivers have no floating point: 12.6.4's reconstruction in Q12, figure 12.3's synthesis with its matrix in Q28 and
+  the prototype in Q31, 64-bit sums; it agrees with the floating point decoder at 89.7 dB. It finds the H2 headers in
+  the SCO data however the controller cuts it (USB's 24 and 48 bytes, HCI's 60, single bytes) and finds its step again
+  after noise; a frame whose CRC fails, and the frames a jump of the sequence numbers says were lost (up to three), are
+  concealed by the last good frame at half the level of the one before, silence from the fourth.
+- **CVSD's 8 kHz**: the controller codes CVSD itself from 16-bit linear samples at 8 kHz (voice setting 0060h), so the
+  host has no CVSD codec. The headset's HFP device of the mixer has one rate, fixed as it registers before any codec is
+  agreed (D163): mSBC's 16 kHz. A CVSD link has the mixer's samples halved and the microphone's doubled by a half-band
+  filter of 47 taps (Kaiser, in Q15, flat to 3.4 kHz, 50 dB down from 4.6 kHz): tones of 300 Hz to 3 kHz pass at 65
+  to 82 dB, and 6 kHz, which halving would fold to 2 kHz, is 84 dB down.
+- **What the driver still needs**, once D383's RFCOMM and SCO are in BTAUDIO.SYS: DOS64's SDP record of the gateway
+  (service class 111Fh, its RFCOMM server channel, HFP 1.8, SupportedFeatures from `hfp_ag_sdp_features()`) and an
+  RFCOMM server on that channel, as headsets connect to the gateway; the headset's hands-free record (111Eh) read for
+  its channel when DOS64 connects, which it prefers to HSP's when the headset has both; the DLC's bytes given to the
+  state machine and its output sent; the codec's settings tried with the SCO layer, mSBC on the transparent
+  isochronous setting, its packets encoded and decoded here; the "(headset)" device of the mixer, mono at 16 kHz,
+  output and input, which, chosen in MIXER, moves the headset from A2DP to HFP; the buttons as keys and the battery
+  shown by BLUETOOTH.
+
 ### D385: Bluetooth's serial ports: BTCOM.SYS's COM devices over RFCOMM, MODE's settings as RPN, the lines as MSC
 
 2026-12-23. M28's Serial Port Profile (SPP 1.2), on the RFCOMM layer D383 gives the kernel, written from SPP 1.2,

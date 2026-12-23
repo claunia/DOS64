@@ -1989,6 +1989,12 @@ controller through to the VM, and the exit criteria are on real hardware.
       As the user decided: a headset is a device of the mixer for each profile it has, chosen with MIXER, never
       switched by itself: one for A2DP (stereo, output only) and one for HFP (mono, output and input), the choice of
       one moving the headset to that profile
+      (D384: HFP is written, untested on hardware: DOS64 as the Audio Gateway, the Service Level Connection's AT
+      exchange, codec negotiation choosing mSBC else CVSD, volumes, the buttons as events, errors, for a headset with
+      no call; mSBC's encoder, the same bytes as FFmpeg's, and an integer decoder with H2 resynchronisation and
+      concealment; CVSD's 8 kHz halved and doubled from the device's 16 kHz; all pure in `drivers/audio/btaudio` and
+      tested on the host against scripted headsets. Left: wiring it into BTAUDIO.SYS over D383's RFCOMM and SCO as the
+      headset's HFP device, and a real headset)
 - [ ] LE Audio: headsets that speak it (an LC3 stream over LE's connected isochronous channels, the Basic Audio
       Profile with its Published Audio Capabilities and Audio Stream Control services), stereo output and the
       microphone at once, as a third device of the mixer beside the A2DP and HFP ones; it needs a Bluetooth 5.2
