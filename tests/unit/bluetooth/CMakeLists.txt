@@ -28,7 +28,8 @@ dos64_add_unit_test(bluetooth_tests SOURCES hci_tests.cpp devices_tests.cpp keys
                                             "${bluetooth}/keys.c" "${bluetooth}/smp.c" "${bluetooth}/smpcrypto.c"
                                     LIBRARIES dos64_base dos64_mbedtls_full)
 dos64_add_unit_test(bluetooth_profile_tests SOURCES sdp_tests.cpp att_tests.cpp gatt_tests.cpp hidp_tests.cpp
-                                                    "${bluetooth}/sdp.c" "${bluetooth}/att.c" "${bluetooth}/gatt.c"
-                                                    "${bluetooth}/hidp.c" LIBRARIES dos64_usb)
+                                                    hogp_tests.cpp "${bluetooth}/sdp.c" "${bluetooth}/att.c"
+                                                    "${bluetooth}/gatt.c" "${bluetooth}/hidp.c" "${bluetooth}/hogp.c"
+                                                    LIBRARIES dos64_usb)
 target_include_directories(bluetooth_profile_tests PRIVATE "${bluetooth}")
 target_include_directories(bluetooth_tests PRIVATE "${bluetooth}" "${PROJECT_SOURCE_DIR}/kernel/include")
