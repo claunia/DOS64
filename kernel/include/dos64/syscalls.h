@@ -764,14 +764,57 @@ extern "C"
 
 /**
  * (index from 0, dos64_bluetooth_device *, count): the devices the controller heard since it was turned on, the
- * strongest first: how many there are, DOS64_BLUETOOTH_DEVICES_MAX at most, of which the first @p count are written.
- * DOS64_E_NO_MORE_FILES past the last.
+ * strongest first, then those paired with it that it did not hear: how many there are, DOS64_BLUETOOTH_DEVICES_MAX
+ * heard and DOS64_BLUETOOTH_PAIRED_MAX paired at most, of which the first @p count are written. DOS64_E_NO_MORE_FILES
+ * past the last.
  */
 #define DOS64_SYS_BLUETOOTH_DEVICES 0x0664
+
+/**
+ * (index from 0, const dos64_bluetooth_address *, DOS64_BLUETOOTH_PAIR_*): starts pairing the device with the
+ * controller and returns at once; DOS64_SYS_BLUETOOTH_PAIRING tells how it goes, and takes the user's answers. The
+ * device is connected first, unless it is already, and the pairing's keys are kept in \DOS64\BLUETOOTH.INI, where they
+ * stay after DOS64 restarts. A device paired already is paired again. One pairing at a time: DOS64_E_ACCESS_DENIED
+ * while another goes on; DOS64_E_NOT_READY while the controller is off; DOS64_E_NO_MORE_FILES past the last.
+ */
+#define DOS64_SYS_BLUETOOTH_PAIR 0x0665
+
+/**
+ * (index from 0, dos64_bluetooth_pairing *, DOS64_BLUETOOTH_ANSWER_*, passkey): the pairing's state, after taking the
+ * user's answer, if any: DOS64_BLUETOOTH_ANSWER_YES when the device shows the number to compare too,
+ * DOS64_BLUETOOTH_ANSWER_NO when it does not, which, as at any time, gives the pairing up, and
+ * DOS64_BLUETOOTH_ANSWER_PASSKEY with the @p passkey the user typed. DOS64_BLUETOOTH_PAIRING_NONE when no pairing was
+ * started on the controller since it was turned on. DOS64_E_NO_MORE_FILES past the last.
+ */
+#define DOS64_SYS_BLUETOOTH_PAIRING 0x0666
+
+/**
+ * (index from 0, const dos64_bluetooth_address *): forgets a device paired with the controller, disconnecting it, and
+ * takes its keys out of \DOS64\BLUETOOTH.INI. DOS64_E_FILE_NOT_FOUND when it is not paired; DOS64_E_NO_MORE_FILES
+ * past the last.
+ */
+#define DOS64_SYS_BLUETOOTH_FORGET 0x0667
+
+/**
+ * (index from 0, const dos64_bluetooth_address *): connects a device paired with the controller, and encrypts the
+ * connection with the pairing's keys, returning at once: DOS64_SYS_BLUETOOTH_DEVICES tells when it is connected. A Low
+ * Energy device that changes its address is found by its last advertising heard (a scan finds it).
+ * DOS64_E_FILE_NOT_FOUND when it is not paired, or when a Low Energy device was not heard; DOS64_E_ALREADY_ASSIGNED
+ * when it is connected; DOS64_E_NOT_READY while the controller is off, DOS64_E_WOULD_BLOCK while it connects another;
+ * DOS64_E_NO_MORE_FILES past the last.
+ */
+#define DOS64_SYS_BLUETOOTH_CONNECT 0x0668
+
+/**
+ * (index from 0, const dos64_bluetooth_address *): disconnects a device connected to the controller, paired or not.
+ * DOS64_E_NOT_CONNECTED when it is not; DOS64_E_NO_MORE_FILES past the last.
+ */
+#define DOS64_SYS_BLUETOOTH_DISCONNECT 0x0669
 
 #define DOS64_BLUETOOTH_SCAN_SECONDS     10   ///< A scan's length when none is asked for.
 #define DOS64_BLUETOOTH_SCAN_SECONDS_MAX 60   ///< The longest scan.
 #define DOS64_BLUETOOTH_DEVICES_MAX      64   ///< Devices a controller keeps: where more are heard, the oldest go.
+#define DOS64_BLUETOOTH_PAIRED_MAX       64   ///< Devices paired, every controller's together.
 #define DOS64_BLUETOOTH_NAME_MAX         64   ///< Bytes of a device's name kept, UTF-8, with no NUL.
 #define DOS64_BLUETOOTH_NO_SIGNAL        127  ///< A signal not told, in dos64_bluetooth_device's signal.
 
@@ -836,6 +879,10 @@ extern "C"
 #define DOS64_BLUETOOTH_DEVICE_CLASS       0x0020  ///< It told its class of device.
 #define DOS64_BLUETOOTH_DEVICE_APPEARANCE  0x0040  ///< It told its appearance.
 #define DOS64_BLUETOOTH_DEVICE_CONNECTABLE 0x0080  ///< It takes connections over LE.
+#define DOS64_BLUETOOTH_DEVICE_PAIRED      0x0100  ///< It is paired with the controller.
+#define DOS64_BLUETOOTH_DEVICE_CONNECTED   0x0200  ///< It is connected to the controller.
+#define DOS64_BLUETOOTH_DEVICE_ENCRYPTED   0x0400  ///< Its connection is encrypted.
+#define DOS64_BLUETOOTH_DEVICE_HEARD 0x0800  ///< The controller heard it since it was turned on: signal and age hold.
 
     /** A device a controller heard: DOS64_SYS_BLUETOOTH_DEVICES. */
     typedef struct
@@ -850,6 +897,69 @@ extern "C"
         char     name[DOS64_BLUETOOTH_NAME_MAX + 1];  ///< UTF-8, ending with a NUL; empty when it told none.
         uint8_t  reserved[3];
     } dos64_bluetooth_device;
+
+/// Where an address comes from, in dos64_bluetooth_address's type.
+#define DOS64_BLUETOOTH_ADDRESS_ANY       0  ///< As the controller heard the device, BR/EDR first, or as it was paired.
+#define DOS64_BLUETOOTH_ADDRESS_BREDR     1  ///< Classic Bluetooth.
+#define DOS64_BLUETOOTH_ADDRESS_LE_PUBLIC 2  ///< Low Energy, the device's public address.
+#define DOS64_BLUETOOTH_ADDRESS_LE_RANDOM 3  ///< Low Energy, a random address.
+
+    /** A device's address, as DOS64_SYS_BLUETOOTH_PAIR and the calls after it take it. */
+    typedef struct
+    {
+        uint8_t address[6];  ///< Its most significant byte first, as it is written.
+        uint8_t type;        ///< DOS64_BLUETOOTH_ADDRESS_*.
+        uint8_t reserved;
+    } dos64_bluetooth_address;
+
+/// How DOS64_SYS_BLUETOOTH_PAIR pairs.
+#define DOS64_BLUETOOTH_PAIR_INTERACTIVE \
+    0x01  ///< A user sees the number or the passkey, and answers; else none is asked.
+
+/// A pairing's state, in dos64_bluetooth_pairing's state.
+#define DOS64_BLUETOOTH_PAIRING_NONE       0
+#define DOS64_BLUETOOTH_PAIRING_CONNECTING 1  ///< The device is being connected.
+#define DOS64_BLUETOOTH_PAIRING_WORKING    2  ///< Keys are being exchanged, or the connection encrypted.
+#define DOS64_BLUETOOTH_PAIRING_COMPARE    3  ///< The device shows value too? Answer YES or NO.
+#define DOS64_BLUETOOTH_PAIRING_DISPLAY    4  ///< The device's user types value; keys tells the digits typed.
+#define DOS64_BLUETOOTH_PAIRING_ENTER      5  ///< The user types the passkey the device shows: answer PASSKEY.
+#define DOS64_BLUETOOTH_PAIRING_DONE       6  ///< Paired: the keys are kept.
+#define DOS64_BLUETOOTH_PAIRING_FAILED     7  ///< failure tells why.
+
+/// The user's answers to DOS64_SYS_BLUETOOTH_PAIRING.
+#define DOS64_BLUETOOTH_ANSWER_NONE    0
+#define DOS64_BLUETOOTH_ANSWER_YES     1  ///< The device shows the same number.
+#define DOS64_BLUETOOTH_ANSWER_NO      2  ///< It does not, or the user gives the pairing up.
+#define DOS64_BLUETOOTH_ANSWER_PASSKEY 3  ///< The passkey typed, 0 to 999999.
+
+/// Why a pairing failed, in dos64_bluetooth_pairing's failure.
+#define DOS64_BLUETOOTH_FAILURE_NONE           0
+#define DOS64_BLUETOOTH_FAILURE_CANCELLED      1  ///< The user answered NO, or gave the pairing up.
+#define DOS64_BLUETOOTH_FAILURE_REFUSED        2  ///< The device refused, or its user did.
+#define DOS64_BLUETOOTH_FAILURE_TIMEOUT        3  ///< The device stopped answering.
+#define DOS64_BLUETOOTH_FAILURE_AUTHENTICATION 4  ///< The values did not match: a wrong passkey, or another device.
+#define DOS64_BLUETOOTH_FAILURE_CONNECTION     5  ///< The device could not be connected, or its connection went.
+#define DOS64_BLUETOOTH_FAILURE_NOT_SUPPORTED  6  ///< It asks for what DOS64 does not do, as a PIN code.
+
+/// What a pairing gave, in dos64_bluetooth_pairing's flags.
+#define DOS64_BLUETOOTH_PAIRED_AUTHENTICATED 0x01  ///< Protected from another device in between: not Just Works.
+#define DOS64_BLUETOOTH_PAIRED_SECURE        0x02  ///< With Secure Connections' P-256 keys.
+
+    /** A pairing: DOS64_SYS_BLUETOOTH_PAIRING. */
+    typedef struct
+    {
+        uint32_t size;        ///< Of this structure, set by the caller.
+        uint8_t  state;       ///< DOS64_BLUETOOTH_PAIRING_*.
+        uint8_t  failure;     ///< DOS64_BLUETOOTH_FAILURE_*, with DOS64_BLUETOOTH_PAIRING_FAILED.
+        uint8_t  reason;      ///< The code behind failure: HCI's error code over BR/EDR, SMP's over LE; 0 for none.
+        uint8_t  keys;        ///< DOS64_BLUETOOTH_PAIRING_DISPLAY: the digits the device's user has typed.
+        uint8_t  address[6];  ///< The device's, its most significant byte first.
+        uint8_t  type;        ///< DOS64_BLUETOOTH_ADDRESS_BREDR, _LE_PUBLIC or _LE_RANDOM.
+        uint8_t  flags;       ///< DOS64_BLUETOOTH_PAIRED_*, with DOS64_BLUETOOTH_PAIRING_DONE.
+        uint32_t value;       ///< The number to compare, or the passkey to type, 0 to 999999.
+        char     name[DOS64_BLUETOOTH_NAME_MAX + 1];  ///< The device's, UTF-8, ending with a NUL; empty when unknown.
+        uint8_t  reserved[3];
+    } dos64_bluetooth_pairing;
 
     // Group 0x07: drives.
 

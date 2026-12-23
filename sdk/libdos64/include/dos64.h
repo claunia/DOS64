@@ -604,8 +604,22 @@ extern "C"
     int64_t dos64_bluetooth_scan(unsigned index, unsigned seconds);
     /** 1 while Bluetooth controller @p index scans, 0 when it does not. */
     int64_t dos64_bluetooth_scanning(unsigned index);
-    /** The devices Bluetooth controller @p index heard, the strongest first: how many there are. */
+    /**
+     * The devices Bluetooth controller @p index heard, the strongest first, then those paired with it that it did not
+     * hear: how many there are.
+     */
     int64_t dos64_bluetooth_devices(unsigned index, dos64_bluetooth_device *devices, size_t count);
+    /** Starts pairing @p device with Bluetooth controller @p index (DOS64_BLUETOOTH_PAIR_*); returns at once. */
+    int64_t dos64_bluetooth_pair(unsigned index, const dos64_bluetooth_address *device, unsigned flags);
+    /** The pairing's state on Bluetooth controller @p index, after taking the user's @p answer and @p passkey. */
+    int64_t dos64_bluetooth_pairing_info(unsigned index, dos64_bluetooth_pairing *pairing, unsigned answer,
+                                         uint32_t passkey);
+    /** Forgets @p device, paired with Bluetooth controller @p index, and its keys. */
+    int64_t dos64_bluetooth_forget(unsigned index, const dos64_bluetooth_address *device);
+    /** Connects @p device, paired with Bluetooth controller @p index, encrypted with its keys; returns at once. */
+    int64_t dos64_bluetooth_connect(unsigned index, const dos64_bluetooth_address *device);
+    /** Disconnects @p device from Bluetooth controller @p index. */
+    int64_t dos64_bluetooth_disconnect(unsigned index, const dos64_bluetooth_address *device);
 
     /// Sockets (D130): a negated DOS64_E_* code on failure, as every call.
     int64_t dos64_socket(int type);

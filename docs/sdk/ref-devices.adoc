@@ -35,7 +35,9 @@ kind of device, known by its vendor and product: the JOYSTICK program sets it, a
 DOS64 numbers each Bluetooth controller from 0 too, in the order they were plugged in: a computer's built-in controller
 or a USB dongle. A controller starts on, and is turned off and on again with `dos64_bluetooth_power`. A scan finds the
 devices around it, those of classic Bluetooth (BR/EDR), which answer an inquiry, and those of Bluetooth Low Energy
-(LE), which advertise, with their names, what they are and how strong their signal is.
+(LE), which advertise, with their names, what they are and how strong their signal is. A device is paired with a
+controller once, with `dos64_bluetooth_pair`; its keys are kept in `\DOS64\BLUETOOTH.INI`, so that it stays paired
+after DOS64 restarts, and every connection to it after is encrypted with them.
 
 [.function]
 === dos64_ioctl
@@ -473,8 +475,10 @@ Description::
 +
 --
 The `dos64_bluetooth_devices` function writes the devices Bluetooth controller `index` heard since it was turned on,
-the strongest signal first, to the `count` `dos64_bluetooth_device` structures at `devices`. The controller keeps
-`DOS64_BLUETOOTH_DEVICES_MAX` (64); where it hears more, it forgets those it heard longest ago. Each has:
+the strongest signal first, then the devices paired with it that it did not hear, to the `count`
+`dos64_bluetooth_device` structures at `devices`. The controller keeps `DOS64_BLUETOOTH_DEVICES_MAX` (64) devices heard;
+where it hears more, it forgets those it heard longest ago. Up to `DOS64_BLUETOOTH_PAIRED_MAX` (64) devices are paired.
+Each has:
 
 `address`::: Its address, its most significant byte first, as `dos64_bluetooth_controller_info` gives the
 controller's. A device that is both classic and Low Energy, and advertises with its own address, is one device.
@@ -483,7 +487,12 @@ controller's. A device that is both classic and Low Energy, and advertises with 
 and `DOS64_BLUETOOTH_DEVICE_RANDOM` when its address is a random one, which many Low Energy devices change every few
 minutes; `DOS64_BLUETOOTH_DEVICE_NAME` when it gave a name, and `DOS64_BLUETOOTH_DEVICE_FULL_NAME` when that name is
 whole, not shortened; `DOS64_BLUETOOTH_DEVICE_CLASS` and `DOS64_BLUETOOTH_DEVICE_APPEARANCE` when it told its class of
-device or its appearance; `DOS64_BLUETOOTH_DEVICE_CONNECTABLE` when it takes connections over Low Energy.
+device or its appearance; `DOS64_BLUETOOTH_DEVICE_CONNECTABLE` when it takes connections over Low Energy;
+`DOS64_BLUETOOTH_DEVICE_HEARD` when the controller heard it, which a device paired but not heard lacks, its `signal`
+and `age` then meaning nothing; `DOS64_BLUETOOTH_DEVICE_PAIRED` when it is paired with the controller,
+`DOS64_BLUETOOTH_DEVICE_CONNECTED` when it is connected to it, and `DOS64_BLUETOOTH_DEVICE_ENCRYPTED` when that
+connection is encrypted. A paired Low Energy device that changes its address is listed as paired under each address
+its keys recognise.
 
 `name`::: Its name, in UTF-8 and ending with a NUL, at most `DOS64_BLUETOOTH_NAME_MAX` (64) bytes of it, cut at a
 character's end; empty when it gave none.
@@ -502,13 +511,247 @@ one beside the computer; `DOS64_BLUETOOTH_NO_SIGNAL` when the controller did not
 --
 
 Returns::
-How many devices the controller keeps, of which the first `count` are written.
+How many devices there are, of which the first `count` are written.
 
 Errors::
 `DOS64_E_NO_MORE_FILES` past the last controller, and `DOS64_E_BAD_POINTER`.
 
 See Also::
-`dos64_bluetooth_scan`, `dos64_bluetooth_controller_info`
+`dos64_bluetooth_scan`, `dos64_bluetooth_controller_info`, `dos64_bluetooth_pair`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_bluetooth_pair
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64.h>
+int64_t dos64_bluetooth_pair(unsigned index,
+            const dos64_bluetooth_address *device, unsigned flags);
+----
+
+Description::
++
+--
+The `dos64_bluetooth_pair` function starts pairing a device with Bluetooth controller `index`, and returns at once;
+`dos64_bluetooth_pairing_info` tells how it goes, and gives the pairing the user's answers. The
+`dos64_bluetooth_address` at `device` names it:
+
+`address`::: Its address, its most significant byte first, as `dos64_bluetooth_devices` gives it.
+
+`type`::: `DOS64_BLUETOOTH_ADDRESS_BREDR` for classic Bluetooth, `DOS64_BLUETOOTH_ADDRESS_LE_PUBLIC` and
+`DOS64_BLUETOOTH_ADDRESS_LE_RANDOM` for a Low Energy device's public or random address, or
+`DOS64_BLUETOOTH_ADDRESS_ANY` for the way the controller heard it: classic Bluetooth when it heard it so, or when it did
+not hear it at all.
+
+The device is connected first, unless it is already, and must be in pairing mode, or, for most Low Energy devices,
+advertising. A classic device pairs with Secure Simple Pairing, which its controller and DOS64's run; a Low Energy
+device with LE Secure Connections, or with legacy pairing when it has nothing better. A device that asks for a PIN code
+cannot be paired. The keys are kept in `\DOS64\BLUETOOTH.INI`, in place of those of an earlier pairing of the device,
+and the connection made to pair is let go two seconds after the pairing ends.
+
+`flags` is 0, or `DOS64_BLUETOOTH_PAIR_INTERACTIVE` when a user sees the number to compare or the passkey, and answers.
+Without it, DOS64 tells the device it has neither a display nor a keyboard, and the pairing is what the specification
+calls Just Works: it protects the connection from those who listen, but not from a device that puts itself in between.
+With it, DOS64 says it has a display and a keyboard, and asks for that protection: a phone shows a number that the
+user compares with DOS64's, a keyboard has its user type the passkey DOS64 shows, and a device that shows a passkey
+has the user type it on DOS64; a gamepad or a pair of headphones, which have neither, pair as Just Works still.
+--
+
+Returns::
+0 when the pairing started.
+
+Errors::
+`DOS64_E_ACCESS_DENIED` while another pairing goes on, `DOS64_E_NOT_READY` while the controller is off,
+`DOS64_E_NOT_SUPPORTED` when the controller has no classic Bluetooth, or no Low Energy, as the device needs,
+`DOS64_E_WOULD_BLOCK` while the controller connects another device, `DOS64_E_INVALID_PARAMETER` for an unknown `type`,
+`DOS64_E_NO_MORE_FILES` past the last controller, and `DOS64_E_BAD_POINTER`.
+
+See Also::
+`dos64_bluetooth_pairing_info`, `dos64_bluetooth_forget`, `dos64_bluetooth_connect`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_bluetooth_pairing_info
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64.h>
+int64_t dos64_bluetooth_pairing_info(unsigned index,
+            dos64_bluetooth_pairing *pairing, unsigned answer,
+            uint32_t passkey);
+----
+
+Description::
++
+--
+The `dos64_bluetooth_pairing_info` function gives the pairing that goes on with Bluetooth controller `index` the user's
+`answer`, if any, then describes it in the `dos64_bluetooth_pairing` at `pairing`, whose `size` the program sets first.
+`answer` is one of:
+
+`DOS64_BLUETOOTH_ANSWER_NONE`::: Nothing: only the state is asked.
+
+`DOS64_BLUETOOTH_ANSWER_YES`::: The device shows the same number, when `state` is `DOS64_BLUETOOTH_PAIRING_COMPARE`.
+
+`DOS64_BLUETOOTH_ANSWER_NO`::: It does not; at any other time, the user gives the pairing up.
+
+`DOS64_BLUETOOTH_ANSWER_PASSKEY`::: The passkey the user typed, `passkey`, from 0 to 999999, when `state` is
+`DOS64_BLUETOOTH_PAIRING_ENTER`.
+
+The structure tells:
+
+`state`::: `DOS64_BLUETOOTH_PAIRING_CONNECTING` while the device is being connected; `DOS64_BLUETOOTH_PAIRING_WORKING`
+while keys are exchanged and the connection is encrypted; `DOS64_BLUETOOTH_PAIRING_COMPARE` while the user must say
+whether the device shows the number `value`; `DOS64_BLUETOOTH_PAIRING_DISPLAY` while the device's user types the
+passkey `value`, then Enter, on its keyboard; `DOS64_BLUETOOTH_PAIRING_ENTER` while the user must type the passkey the
+device shows; `DOS64_BLUETOOTH_PAIRING_DONE` once paired, and `DOS64_BLUETOOTH_PAIRING_FAILED` when the pairing failed.
+`DOS64_BLUETOOTH_PAIRING_NONE` when no pairing was started on the controller. The last pairing's state stays until
+the next starts.
+
+`value`::: The number or the passkey, from 0 to 999999, shown with six digits.
+
+`keys`::: While the passkey is typed on a keyboard that tells each key, the digits typed so far.
+
+`failure`::: Why it failed: `DOS64_BLUETOOTH_FAILURE_CANCELLED` when the user answered no or gave up,
+`DOS64_BLUETOOTH_FAILURE_REFUSED` when the device or its user refused, `DOS64_BLUETOOTH_FAILURE_TIMEOUT` when it stopped
+answering, `DOS64_BLUETOOTH_FAILURE_AUTHENTICATION` when the values did not match, for a passkey typed wrong or another
+device in between, `DOS64_BLUETOOTH_FAILURE_CONNECTION` when the device could not be connected or its connection went,
+and `DOS64_BLUETOOTH_FAILURE_NOT_SUPPORTED` when it asks for what DOS64 does not do, such as a PIN code.
+
+`reason`::: The code behind `failure`, for those who know the specification: an HCI error code for classic Bluetooth,
+an SMP reason for Low Energy; 0 when there is none.
+
+`flags`::: Once paired, `DOS64_BLUETOOTH_PAIRED_AUTHENTICATED` when a number was compared or a passkey typed, which
+protects the connection from a device in between, and `DOS64_BLUETOOTH_PAIRED_SECURE` when the keys came from Secure
+Connections' elliptic curve.
+
+`address`, `type`, `name`::: The device, as it was paired, and its name as the controller heard it.
+--
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_INVALID_PARAMETER` for an answer the state does not take, `DOS64_E_INVALID_DATA` when `size` is too small,
+`DOS64_E_NO_MORE_FILES` past the last controller, and `DOS64_E_BAD_POINTER`.
+
+See Also::
+`dos64_bluetooth_pair`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_bluetooth_forget
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64.h>
+int64_t dos64_bluetooth_forget(unsigned index,
+            const dos64_bluetooth_address *device);
+----
+
+Description::
++
+--
+The `dos64_bluetooth_forget` function forgets a device paired with Bluetooth controller `index`: it is disconnected,
+and its keys are taken out of `\DOS64\BLUETOOTH.INI`. The device is named by its address, as `dos64_bluetooth_pair`
+takes it, or by an address its keys recognise; `type` is not looked at.
+--
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_FILE_NOT_FOUND` when the device is not paired with the controller, `DOS64_E_NO_MORE_FILES` past the last
+controller, and `DOS64_E_BAD_POINTER`.
+
+See Also::
+`dos64_bluetooth_pair`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_bluetooth_connect
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64.h>
+int64_t dos64_bluetooth_connect(unsigned index,
+            const dos64_bluetooth_address *device);
+----
+
+Description::
++
+--
+The `dos64_bluetooth_connect` function connects a device paired with Bluetooth controller `index`, and returns at once;
+the connection is encrypted with the pairing's keys, and `dos64_bluetooth_devices` tells once it is connected and
+encrypted. `type` is `DOS64_BLUETOOTH_ADDRESS_ANY` for classic Bluetooth when the device was paired so, else Low Energy;
+or it chooses. A Low Energy device that changes its address is connected at the address it was last heard advertising,
+which its keys recognise: a scan finds it.
+--
+
+Returns::
+0 when the connection is being made.
+
+Errors::
+`DOS64_E_FILE_NOT_FOUND` when the device is not paired with the controller, or when a Low Energy device that changes
+its address was not heard; `DOS64_E_ALREADY_ASSIGNED` when it is connected; `DOS64_E_NOT_READY` while the controller
+is off, `DOS64_E_WOULD_BLOCK` while it connects another device; `DOS64_E_NO_MORE_FILES` past the last controller, and
+`DOS64_E_BAD_POINTER`.
+
+See Also::
+`dos64_bluetooth_disconnect`, `dos64_bluetooth_devices`
+
+Systems::
+DOS64
+
+[.function]
+=== dos64_bluetooth_disconnect
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+[source,c]
+----
+#include <dos64.h>
+int64_t dos64_bluetooth_disconnect(unsigned index,
+            const dos64_bluetooth_address *device);
+----
+
+Description::
++
+--
+The `dos64_bluetooth_disconnect` function disconnects a device from Bluetooth controller `index`, paired or not, named
+by its address, or, for a paired device, by an address its keys recognise. It returns at once.
+--
+
+Returns::
+0.
+
+Errors::
+`DOS64_E_NOT_CONNECTED` when the device is not connected, `DOS64_E_NO_MORE_FILES` past the last controller, and
+`DOS64_E_BAD_POINTER`.
+
+See Also::
+`dos64_bluetooth_connect`
 
 Systems::
 DOS64

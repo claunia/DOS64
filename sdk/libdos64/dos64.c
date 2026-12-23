@@ -848,6 +848,22 @@ int64_t dos64_bluetooth_scanning(unsigned index)
 int64_t dos64_bluetooth_devices(unsigned index, dos64_bluetooth_device *devices, size_t count)
 { return dos64_syscall(DOS64_SYS_BLUETOOTH_DEVICES, index, (uint64_t)devices, count, 0, 0, 0); }
 
+int64_t dos64_bluetooth_pair(unsigned index, const dos64_bluetooth_address *device, unsigned flags)
+{ return dos64_syscall(DOS64_SYS_BLUETOOTH_PAIR, index, (uint64_t)device, flags, 0, 0, 0); }
+
+int64_t dos64_bluetooth_pairing_info(unsigned index, dos64_bluetooth_pairing *pairing, unsigned answer,
+                                     uint32_t passkey)
+{ return dos64_syscall(DOS64_SYS_BLUETOOTH_PAIRING, index, (uint64_t)pairing, answer, passkey, 0, 0); }
+
+int64_t dos64_bluetooth_forget(unsigned index, const dos64_bluetooth_address *device)
+{ return dos64_syscall(DOS64_SYS_BLUETOOTH_FORGET, index, (uint64_t)device, 0, 0, 0, 0); }
+
+int64_t dos64_bluetooth_connect(unsigned index, const dos64_bluetooth_address *device)
+{ return dos64_syscall(DOS64_SYS_BLUETOOTH_CONNECT, index, (uint64_t)device, 0, 0, 0, 0); }
+
+int64_t dos64_bluetooth_disconnect(unsigned index, const dos64_bluetooth_address *device)
+{ return dos64_syscall(DOS64_SYS_BLUETOOTH_DISCONNECT, index, (uint64_t)device, 0, 0, 0, 0); }
+
 int64_t dos64_socket(int type) { return dos64_syscall(DOS64_SYS_NET_SOCKET, (uint64_t)type, 0, 0, 0, 0, 0); }
 
 int64_t dos64_connect(int64_t socket, uint32_t address, uint16_t port)
