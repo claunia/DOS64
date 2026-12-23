@@ -84,7 +84,8 @@ typedef struct
     // The connection and BAP.
     uint32_t link;
     bool     connected, running;
-    uint64_t next_connect, att_sent, op_sent, retry_at;
+    uint64_t next_connect, att_sent, op_sent, retry_at, connected_at;
+    bool     told_waiting;
     bap      bap;
     uint8_t  pdu[ATT_MTU_MAX];
 
@@ -932,7 +933,9 @@ bool leaudio_connected(uint32_t link, int status)
         return true;
     }
 
-    h->connected = true;
+    h->connected    = true;
+    h->connected_at = dos64k_ticks();
+    h->told_waiting = false;
     dos64k_log("btaudio: %s connected", h->name);
     return true;
 }
@@ -1004,6 +1007,12 @@ void leaudio_housekeeping(uint64_t now)
                 h->running = true;
                 bap_init(&h->bap, (uint16_t)mtu, bap_event, h);
                 bap_send(h, bap_start(&h->bap, h->pdu));
+            }
+            else if(!mtu && !h->told_waiting && now > h->connected_at + 15000)
+            {
+                // The link is not encrypted, as when the device was paired over BR/EDR only: LE Audio needs LE's keys.
+                h->told_waiting = true;
+                dos64k_log("btaudio: %s: not encrypted over LE yet; pair it over LE for LE Audio", h->name);
             }
         }
 
