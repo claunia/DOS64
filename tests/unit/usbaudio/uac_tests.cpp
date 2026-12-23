@@ -640,6 +640,11 @@ TEST(UsbAudio, Feedback)
 
     EXPECT_EQ(uac_feedback_step(odd, 4, false, 8, nominal), 48u << 16);
 
+    // A high speed device that sends 16.16 frames a packet, a packet every 4 microframes: 24 frames, not 96.
+    const uint8_t per_packet[] = {0x00, 0x00, 0x18, 0x00};
+
+    EXPECT_EQ(uac_feedback_step(per_packet, 4, true, 4, uac_step(48000, 4)), 24u << 16);
+
     // Nonsense is left out.
     const uint8_t wrong[] = {0x00, 0x00, 0x01};
 

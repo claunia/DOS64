@@ -567,7 +567,7 @@ void uac_from_device(const uac_setting *s, const uint8_t *in, int16_t *out, uint
 uint32_t uac_feedback_step(const uint8_t *data, uint32_t length, bool high_speed, uint32_t microframes,
                            uint32_t nominal)
 {
-    uint32_t candidates[2] = {0, 0};
+    uint32_t candidates[3] = {0, 0, 0};
 
     // The format the speed has first; some full speed devices send high speed's.
     if(length >= 3)
@@ -581,9 +581,12 @@ uint32_t uac_feedback_step(const uint8_t *data, uint32_t length, bool high_speed
 
         // At full speed, 16.16 frames a frame.
         if(length >= 4) candidates[1] = (uint32_t)((uint64_t)(high_speed ? full : le32(data)) * microframes / 8);
+
+        // At high speed, 16.16 frames a packet, as some devices send it: the Sound BlasterX G5.
+        if(length >= 4 && high_speed) candidates[2] = le32(data);
     }
 
-    for(int i = 0; i < 2; i++)
+    for(int i = 0; i < 3; i++)
         if(candidates[i] && candidates[i] >= nominal - nominal / 8 && candidates[i] <= nominal + nominal / 8)
             return candidates[i];
 
