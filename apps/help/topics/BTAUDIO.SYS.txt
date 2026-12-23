@@ -1,10 +1,13 @@
 .topic BTAUDIO.SYS
 .title BTAUDIO.SYS (Bluetooth audio driver)
-BTAUDIO.SYS plays sound on Bluetooth headphones, headsets and speakers.
-Each one paired with the computer becomes an audio device of the system,
-named after it, as a sound card does: the system's mixer plays the sound of
-programs and of the VDM through it. The driver stays loaded with no device
-paired, and takes each one as it is paired, at startup or later.
+BTAUDIO.SYS plays sound on Bluetooth headphones, headsets and speakers, and
+records from a headset's microphone. Each one paired with the computer
+becomes an audio device of the system, named after it, as a sound card
+does: the system's mixer plays the sound of programs and of the VDM
+through it. A headset with a microphone has a second device, named after
+it with "(headset)" added, that plays and records. The driver stays loaded
+with no device paired, and takes each one as it is paired, at startup or
+later.
 
 Syntax (in CONFIG.SYS, or after DEVLOAD):
 
@@ -30,9 +33,18 @@ over a program's screen.
 * Volume: the master volume is the device's own, through its absolute
   volume, when it has one; changing the volume on the device changes it in
   MIXER too. A device without it has the sound scaled before it is sent.
-* MIXER chooses the device that plays, as it does for sound cards. These
-  devices do not record: a headset's microphone needs another profile, or
-  LE Audio (see the next page).
+* MIXER chooses the device that plays, as it does for sound cards. The
+  device named after the headset plays in stereo and does not record.
+* Headset: the "(headset)" device appears once the headset has connected
+  and said it has the headset profile. Choosing it in MIXER, to play or to
+  record, moves the headset to its voice link: the stereo device falls
+  silent, and the headset plays and records in mono, at telephone quality
+  (8 kHz). Choosing the stereo device, or another one, moves it back. The
+  system never switches between them by itself.
+* The headset's volume in MIXER, and its microphone's, are the headset's
+  own: changing them on the headset changes them in MIXER too. Pressing
+  the headset's button types a space.
+* LE Audio headsets are a device of their own too: see the next page.
 * A device that is forgotten with BLUETOOTH FORGET is let go, and its
   audio device with it.
 
@@ -72,3 +84,5 @@ Related: <BLUETOOTH>, <MIXER>, <HDA.SYS>, <USBAUDIO.SYS>, <VDM>, <DEVICE>,
 
   MIXER
     Chooses the headphones to play, and sets their volume.
+    Choosing the "(headset)" device to play or to record uses the
+    headset's microphone and its voice link.

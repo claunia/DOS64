@@ -32,9 +32,10 @@
  * the media channel's MTU takes; a packet the controller's queue cannot take is dropped, so that a slow radio never
  * delays the sound. The volume is AVRCP's absolute volume when the device has it, its own changes coming back to
  * MIXER; otherwise the samples are scaled. A device that goes away leaves its audio device registered and silent,
- * the mixer read at its pace still, and is called again every few seconds while something plays on it. LE Audio
- * headsets are leaudio.c's (D386): an audio device each, beside the A2DP one, over LC3 and LE's isochronous channels.
- * /Q leaves out the announcements.
+ * the mixer read at its pace still, and is called again every few seconds while something plays on it.
+ * A headset's voice is a device of its own, "(headset)", through the Headset profile (headset.c, D383): chosen in
+ * MIXER, it holds the A2DP stream suspended while it has the voice link. LE Audio headsets are leaudio.c's (D386): an
+ * audio device each, beside the A2DP one, over LC3 and LE's isochronous channels. /Q leaves out the announcements.
  */
 
 #include <dos64/driver.h>
@@ -45,6 +46,7 @@
 #include "a2dp.h"
 #include "avdtp.h"
 #include "avrcp.h"
+#include "headset.h"
 #include "leaudio.h"
 #include "pace.h"
 #include "sbc.h"
@@ -96,6 +98,7 @@ typedef struct
     size_t        frame_length;
     unsigned      frames_per_packet;
     volatile bool playing;  ///< The mixer plays on it.
+    bool          held;     ///< Its headset device has the voice link: the stream stays suspended (D383).
     bool          streaming;
     pace          pace;
     uint32_t      sent, dropped_busy;  ///< Media packets, this stream.
@@ -512,7 +515,7 @@ static void pump(void *unused)
         some = true;
 
         unsigned packets = pace_due(&s->pace, now, 8, &drop);
-        bool     send    = s->streaming && s->media_cid && s->frames_per_packet;
+        bool     send    = s->streaming && s->media_cid && s->frames_per_packet && !s->held;
 
         // What is late, and everything while nothing streams, is read and dropped: the mixer keeps its pace.
         for(unsigned d = 0; d < drop + (send ? 0 : packets); d++)
@@ -556,7 +559,7 @@ static void apply_play(void *context)
         if(!s->link)
             connect(s, now);
         else if(s->signal_open)
-            a2dp_want_streaming(&s->a2dp, true, now);
+            a2dp_want_streaming(&s->a2dp, !s->held, now);
     }
     else if(s->signal_open)
         a2dp_want_streaming(&s->a2dp, false, now);
@@ -679,6 +682,7 @@ static void bt_connected(void *context, uint32_t link, int status)
     s->signal_after = dos64k_bluetooth_link_info(link, &info) && info.incoming ? dos64k_ticks() + 1500 : 0;
     dos64k_log("btaudio: %s connected", s->name);
     next_channel(s, dos64k_ticks());
+    headset_link_up(s->controller, s->address, s->name, link);
 }
 
 /** Whether a paired device's kind may be an A2DP sink worth asking: not the input devices, which HID drives. */
@@ -724,6 +728,8 @@ static void bt_link(void *context, uint32_t link, bool up, uint8_t reason)
     if(!up)
     {
         sink *s = by_link(link);
+
+        headset_link_down(link);
 
         if(!s) return;
 
@@ -788,6 +794,8 @@ static void bt_opened(void *context, uint32_t link, uint16_t cid, uint16_t psm, 
 
     (void)context;
 
+    if(headset_opened(link, cid)) return;
+
     if(!s && (psm == AVDTP_PSM || psm == AVRCP_PSM))
     {
         // A device that called DOS64 and opens its channels: held, if it is one of the sinks.
@@ -837,7 +845,7 @@ static void bt_opened(void *context, uint32_t link, uint16_t cid, uint16_t psm, 
         a2dp_opened(&s->a2dp, mtu, now);
         a2dp_want_open(&s->a2dp, true, now);
 
-        if(s->playing) a2dp_want_streaming(&s->a2dp, true, now);
+        if(s->playing && !s->held) a2dp_want_streaming(&s->a2dp, true, now);
 
         // AVRCP's control channel, for the volume.
         if(!s->control_cid && dos64k_bluetooth_open(&client, link, AVRCP_PSM, &s->control_cid) < 0) s->control_cid = 0;
@@ -861,6 +869,8 @@ static void bt_closed(void *context, uint32_t link, uint16_t cid, int reason)
     uint64_t now = dos64k_ticks();
 
     (void)context;
+
+    if(headset_closed(link, cid)) return;
 
     if(!s || !cid) return;
 
@@ -958,6 +968,8 @@ static void bt_received(void *context, uint32_t link, uint16_t cid, const uint8_
 
     (void)context;
 
+    if(headset_received(link, cid, data, length)) return;
+
     if(!s) return;
 
     if(cid == s->sdp_cid)
@@ -966,6 +978,18 @@ static void bt_received(void *context, uint32_t link, uint16_t cid, const uint8_
         a2dp_receive(&s->a2dp, data, length, dos64k_ticks());
     else if(cid == s->control_cid && s->control_open)
         avrcp_received(s, data, length);
+}
+
+void btaudio_hold(int controller, const uint8_t address[6], bool hold)
+{
+    sink *s = by_address(controller, address);
+
+    if(!s || s->held == hold) return;
+
+    s->held = hold;
+    dos64k_log("btaudio: %s: A2DP %s", s->name, hold ? "held suspended for the headset profile" : "let go");
+
+    if(s->signal_open) a2dp_want_streaming(&s->a2dp, s->playing && !hold, dos64k_ticks());
 }
 
 // ----- Housekeeping
@@ -1014,6 +1038,7 @@ static void look_at_paired(uint64_t now)
         if(sinks[i].used && !sinks[i].probing && !seen[i])
         {
             dos64k_log("btaudio: %s is no longer paired", sinks[i].name);
+            headset_forget(sinks[i].controller, sinks[i].address);
 
             if(sinks[i].registered) dos64k_audio_unregister(&sinks[i].device);
 
@@ -1086,6 +1111,9 @@ int DriverEntry(const dos64_driver_info *info)
     // The channels a sink opens to its source: AVDTP's, and AVRCP's control channel.
     if(dos64k_bluetooth_listen(&client, AVDTP_PSM) < 0 || dos64k_bluetooth_listen(&client, AVRCP_PSM) < 0)
         dos64k_log("btaudio: another driver takes AVDTP's or AVCTP's channels: devices that call are not taken");
+
+    // The headsets' voice, through the Headset profile (D383).
+    if((r = headset_init(&client)) < 0) dos64k_log("btaudio: no headset profile (error %d)", -r);
 
     if(dos64k_timer_add(HOUSEKEEPING, housekeeping, NULL) < 0)
     {

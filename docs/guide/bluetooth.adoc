@@ -322,6 +322,24 @@ kbit/s a channel, and the microphone records in mono; programs record it at 48 k
 the headset's own, both ways, when it has a volume control. Of earbuds that pair as two devices, only the one paired
 plays.
 
+[[bluetooth-headset]]
+=== Talking Through a Bluetooth Headset
+
+indexterm:[Bluetooth,headset]
+indexterm:[Bluetooth,microphone]
+A headset with a microphone is two audio devices: the one named after it plays in stereo, as headphones do, and the
+one named after it with "(headset)" added plays and records, in mono and at telephone quality. The second appears in
+MIXER once the headset has connected and told DOS64 that it is a headset.
+
+To speak or record through the headset, choose its "(headset)" device in MIXER, as the output device, the input
+device or both. The headset then moves to its voice link: its stereo device falls silent, the headset plays what the
+"(headset)" device plays, and programs that record hear its microphone. To go back to listening in stereo, choose its
+stereo device, or another one, as the output device, and another input device. DOS64 never moves the headset from one
+to the other by itself.
+
+The "(headset)" device's volume in MIXER is the headset's speaker volume, and its microphone volume the headset's
+microphone; the headset's own buttons change both in MIXER too. Pressing the headset's button types a space.
+
 [[bluetooth-off]]
 === Turning Bluetooth Off and On
 
