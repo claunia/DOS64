@@ -1984,31 +1984,15 @@ controller through to the VM, and the exit criteria are on real hardware.
       SBC end point configured at 48 kHz, bitpool 51, joint stereo (345 kbit/s), a 400 Hz tone heard steady with no
       packet dropped, its volume buttons followed by the mixer and the mixer's volume by the headphones, and Wolfenstein
       3D's sound heard through them from the VDM. A device switched off and on is the reconnecting task's)
-- [ ] Headsets' microphones: HFP's audio over SCO (the USB transport's isochronous endpoints, after M27's
-      isochronous transfers), with CVSD and mSBC, as an input device of the mixer, and their call buttons as keys.
-      As the user decided: a headset is a device of the mixer for each profile it has, chosen with MIXER, never
-      switched by itself: one for A2DP (stereo, output only) and one for HFP (mono, output and input), the choice of
-      one moving the headset to that profile
-      (D384: HFP is written, untested on hardware: DOS64 as the Audio Gateway, the Service Level Connection's AT
-      exchange, codec negotiation choosing mSBC else CVSD, volumes, the buttons as events, errors, for a headset with
-      no call; mSBC's encoder, the same bytes as FFmpeg's, and an integer decoder with H2 resynchronisation and
-      concealment; CVSD's 8 kHz halved and doubled from the device's 16 kHz; all pure in `drivers/audio/btaudio` and
-      tested on the host against scripted headsets. Left: wiring it into BTAUDIO.SYS over D383's RFCOMM and SCO as the
-      headset's HFP device, and a real headset)
+- [ ] Headsets' microphones: HSP's audio over SCO (the USB transport's isochronous endpoints, after M27's
+      isochronous transfers), with CVSD, as an input device of the mixer, and the headset's button as a key. As the
+      user decided: a headset is a device of the mixer for each profile it has, chosen with MIXER, never switched by
+      itself: one for A2DP (stereo, output only) and one for its headset profile (mono, output and input), the choice
+      of one moving the headset to that profile
 - [ ] LE Audio: headsets that speak it (an LC3 stream over LE's connected isochronous channels, the Basic Audio
       Profile with its Published Audio Capabilities and Audio Stream Control services), stereo output and the
-      microphone at once, as a third device of the mixer beside the A2DP and HFP ones; it needs a Bluetooth 5.2
+      microphone at once, as a third device of the mixer beside the A2DP and headset ones; it needs a Bluetooth 5.2
       controller with isochronous channels, such as the AX210, which the CSR8510 is not
-- [ ] Serial ports: the Serial Port Profile (SPP 1.2) over RFCOMM, a paired device's serial service as a COM device
-      of a loadable driver, BTCOM.SYS, connected as the port is opened and let go after it is closed, MODE's settings
-      as RFCOMM's RPN and the modem lines as its MSC, and DOS64's own Serial Port record for a device that connects
-      (untested on hardware, as the user decided; HELP, the User's Guide's section and CONFIGURE's page come with the
-      driver)
-      (D385: the pure half written and host tested: RPN's values both ways, MSC's signals and breaks, a device's
-      record found and DOS64's built, the ports' buffering, flow control, credits, settings and status, the
-      connections' decisions and the command line. Left: the driver's glue, once D383's RFCOMM is reachable by
-      loadable drivers and the driver ABI has serial devices that are told of opens and closes and carry MODE's
-      settings, with MODE taking COM5 to COM9)
 - [ ] Each driver's and `BLUETOOTH`'s HELP topics, and a LEMU scenario with a controller passed through to QEMU
 
 **Exit criteria:** On real hardware with a built-in controller and with a USB dongle, `BLUETOOTH` pairs a keyboard, a
