@@ -9075,3 +9075,51 @@ need memory too, and clients such as CACHECHK then asked again a page less each 
 on every try. Even a block that could be given would leave DOS64, the VDM's own emulation and the other programs with
 nothing. The reserve keeps them a share that grows with the machine; a client that knows better can still ask for
 more with AX=0501h, which is only refused when DOS64 cannot give it.
+
+### D372: BTAUDIO.SYS's pure half: the SBC encoder, AVDTP's packets and AVRCP's absolute volume
+
+2026-12-23. The parts of D358's `BTAUDIO.SYS` that touch no channel, written before the L2CAP channels and the driver
+ABI they will come over, from A2DP 1.3.2 (its appendix B, SBC), AVDTP 1.3 and AVRCP 1.6; libsbc, BlueZ and FFmpeg's
+code were not read.
+
+- **Where**: `drivers/audio/btaudio/`, beside USBAUDIO.SYS, as `BTAUDIO.SYS` will be a loadable audio driver built
+  with the SDK, a device of the kernel's mixer; its pure files (`sbc.c`, `avdtp.c`, `avrcp.c`) are what the driver and
+  `tests/unit/btaudio` both compile, as USBAUDIO.SYS's `uac.c` is. The driver's own file, its build and HELP topic come
+  with the task that gives it the channels.
+- **The SBC encoder** does all of appendix B: 4 and 8 subbands, 4 to 16 blocks, the four channel modes, loudness and
+  SNR allocation, bitpools 2 to 250, the header with its CRC-8. Drivers have no floating point, so it is integers: the
+  input samples go through figure 12.5's analysis filter with the specification's prototype in Q31 and the matrix in
+  Q28 (tables of the spec's numbers and formula), 64-bit sums, the subband samples kept in Q12; the scale factor is
+  the smallest whose 2^(sf + 1) exceeds the subband's peak; 12.7.5's quantisation is done exactly, as
+  ((sample + 2^(sf+1)) * levels) >> (sf + 2) in Q12; a joint stereo subband (never the last) is coded as sum and
+  difference when their scale factors add to less than the left and right ones'. It takes the kernel's 16-bit stereo
+  frames whatever the mode, mono coding their mean. The bitpool can change between frames, as A2DP lets a source
+  change its rate without suspending the stream.
+- **How it is proven**: FFmpeg 9.0.2 decodes SBC and encodes it, so its encoder made three small streams of signals
+  the tests make again (a sine pair at 44.1 kHz, stereo, bitpool 54; noise at 48 kHz, stereo, bitpool 52; a sine at
+  32 kHz, mono, 4 subbands, 12 blocks, bitpool 12), kept in `tests/unit/btaudio/data`. The tests have a decoder of
+  their own, in floating point from the same appendix (figure 12.3's synthesis), which decodes those at 67.9 and
+  67.3 dB, 11.5 and 10.0 dB, and 44.2 dB of signal to noise, so it is right; then it decodes the encoder's frames:
+  at 16 blocks, 8 subbands, loudness, joint stereo, the sines come back at 66.8/57.6 dB (44.1 kHz, bitpool 35),
+  67.6/67.7 dB (44.1 kHz, 53), 61.8/58.9 dB (48 kHz, 35) and 63.6/64.7 dB (48 kHz, 53), white noise at 5.1/4.8 dB at
+  bitpool 35 and 12.0/11.7 dB at 53 (FFmpeg's own encoder gives such noise 11.5/10.0 dB at 52). Every mode, block
+  count, subband count and allocation at bitpools 2, 19 and the largest gives frames of the length and header the
+  decoder expects, with right CRCs. FFmpeg's decoder also decoded the encoder's frames while it was written (sines at
+  61 to 69 dB in joint stereo, stereo, dual channel, 4 subbands and SNR allocation), which the tests do not repeat, as
+  FFmpeg is not a dependency of the build. The encoder makes 95,000 to 185,000 frames a second on the host optimised
+  (about 22,000 in the tests' debug build), where 48 kHz is 375 frames a second.
+- **AVDTP**: messages are built in their single packet's form; one longer than the signalling channel's MTU is cut into
+  start, continue and end packets of the MTU, and they are put together again with 8.4.6's checks (labels, order,
+  lengths, the number of packets), a single packet such as an Abort allowed between them. Discover's answers and the
+  service capabilities are taken apart; Set Configuration sends media transport, SBC and, when the sink offers it,
+  delay reporting. From a sink's SBC capabilities DOS64 chooses 48 kHz (else 44.1, 32, 16; the mixer resamples to a
+  device's rate), joint stereo (else stereo, dual channel, mono), 16 blocks, 8 subbands, loudness, and A2DP's high
+  quality bitpool of table 4.7 (53 at 44.1 kHz, 51 at 48 kHz, 31 and 29 in one channel) within the sink's range and
+  the mode's limit; the sink's minimum is kept as the configured minimum, the floor of a bitpool lowered later. Media
+  packets are an RTP header (version 2, payload type 96, the first dynamic one, sequence and timestamp in samples) and
+  SBC's payload header with up to 15 whole frames, as many as the media channel's MTU takes; a frame larger than the
+  MTU is cut into fragments of one timestamp, as A2DP's 4.3.4 (b) says.
+- **AVRCP**: DOS64, the source, is absolute volume's controller and the headphones its target (6.13.2): MIXER's volume,
+  0 to 100, goes as Set Absolute Volume, 0 to 127, and the headphones' own changes come back through the volume changed
+  notification; GetCapabilities tells whether a target has it. Commands that a headphones' controller sends DOS64's
+  target are answered NOT IMPLEMENTED, with the IPID bit for another profile's identifier.

@@ -1911,6 +1911,11 @@ controller through to the VM, and the exit criteria are on real hardware.
       as Sony's DualShock 4 and DualSense, and Xbox's wireless controllers, each as a task when it is taken on
 - [ ] Headphones and speakers: A2DP's AVDTP signalling, an SBC encoder, and the stream as an output device of the
       kernel's mixer, chosen with MIXER like any other; the volume through AVRCP's absolute volume
+      (D372: the SBC encoder, in integers, every mode, proven by the tests' own decoder, itself proven on FFmpeg's
+      frames, at 58 to 68 dB for sines in joint stereo at bitpools 35 and 53; AVDTP's signalling, fragmentation, SBC's
+      configuration chosen from a sink's and the media packets; AVRCP's absolute volume packets; all pure, in
+      `drivers/audio/btaudio`, host tested; BTAUDIO.SYS itself, over L2CAP's channels and the driver ABI, and a pair of
+      headphones are left)
 - [ ] Headsets' microphones: HFP's audio over SCO (the USB transport's isochronous endpoints, after M27's
       isochronous transfers), with CVSD and mSBC, as an input device of the mixer, and their call buttons as keys
 - [ ] Each driver's and `BLUETOOTH`'s HELP topics, and a LEMU scenario with a controller passed through to QEMU
