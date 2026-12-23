@@ -1909,8 +1909,17 @@ controller through to the VM, and the exit criteria are on real hardware.
       starts and when they come back in range; a device that goes away is let go cleanly (its keys and buttons up)
 - [ ] Keyboards and mice over BR/EDR: the HID profile's control and interrupt channels, the boot protocol, and report
       descriptors read with the USB HID code's parser, into the kernel's keyboard (with its LEDs) and mouse
+      (D373: SDP's client, with continued responses and a HID record's report descriptor, PSMs and flags, and HIDP's
+      messages, with input reports decoded by lib/usb's parser, are written and tested on the host, with a DualShock
+      4's record and reports; left: the SDP query and the two channels over L2CAP, SET_PROTOCOL and the LEDs' output
+      report, and the reports fed to the kernel's keyboard and mouse as USB's HID feeds them)
 - [ ] Keyboards and mice over LE: HID over GATT, with the ATT and GATT client it needs (services, characteristics,
       notifications), into the same keyboard and mouse
+      (D373: ATT's PDUs, GATT's client procedures and HID over GATT's discovery and set-up (Report Map, reports and
+      their references, Protocol Mode, HID Information, battery, notifications) are written as state machines without
+      a transport and tested on the host against a GATT server's attribute table; left: running them over LE's ATT
+      channel once L2CAP and SMP come, retrying after pairing on an authentication error, and the reports fed to the
+      kernel's keyboard and mouse)
 - [ ] Gamepads: HID gamepads over both, into the joystick interface, and the ones whose reports are their own, such
       as Sony's DualShock 4 and DualSense, and Xbox's wireless controllers, each as a task when it is taken on
 - [ ] Headphones and speakers: A2DP's AVDTP signalling, an SBC encoder, and the stream as an output device of the

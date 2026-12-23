@@ -9165,3 +9165,65 @@ code were not read.
   0 to 100, goes as Set Absolute Volume, 0 to 127, and the headphones' own changes come back through the volume changed
   notification; GetCapabilities tells whether a target has it. Commands that a headphones' controller sends DOS64's
   target are answered NOT IMPLEMENTED, with the IPID bit for another profile's identifier.
+
+### D373: Bluetooth's protocol clients: SDP, ATT, GATT, HID over GATT and HIDP, pure and without a transport
+
+2026-12-23. The keyboards, mice, gamepads and headphones of M28 need, above L2CAP, the clients of D358's list. They are
+written first, in files of `drivers/bluetooth` that the kernel and the host's tests compile, as hci.c is, with nothing
+of a transport: L2CAP's channels hand them the PDUs received and send the PDUs they give. Written from the Core
+Specification 5.4 (volume 3, parts B, F and G), the HID Profile 1.1.1, HID over GATT 1.0, the HID Service, the Battery
+Service and A2DP 1.3.
+
+- **SDP** (`sdp.c`): data elements of every type and size taken apart, each length checked against the bytes there are
+  and the sequences nested at most eight deep, so that a record cut or forged anywhere is refused without reading past
+  it. A ServiceSearchAttributeRequest is built, and an `sdp_query` puts its responses together across their
+  continuation states into a buffer the caller gives, checking each response's transaction ID and lengths. From the
+  records: a HID device's report descriptor (the first of type 22h of its HIDDescriptorList), its control and interrupt
+  PSMs (from its protocol descriptor list and additional ones, 11h and 13h when it names none), and its boot,
+  reconnection, connectability, virtual cable, battery and remote wake flags, its subclass and supervision timeout; an
+  A2DP sink's AVDTP PSM, AVDTP and A2DP versions and features. A record without a report descriptor is no HID record;
+  the other attributes the profile calls mandatory are read when there, as devices leave some out.
+- **ATT** (`att.c`): every PDU of part F, 3.4, built and parsed, the responses' lists walked entry by entry. A write too
+  long for the MTU is refused, not cut; a server's values are cut to it, as the specification says (the tests' server
+  uses those builders). The Signed Write Command and 5.2's Read Multiple Variable and Multiple Handle Value
+  Notification are not taken.
+- **GATT** (`gatt.c`): each procedure a state machine. A start function writes its first request; `gatt_receive()`
+  takes each PDU received and writes the next to send; what is found goes to a callback, and a done event, with ATT's
+  error or GATT's own (protocol, timeout, too long, mismatch), ends the procedure. The MTU exchange, primary services
+  (all or by UUID), characteristics, descriptors, long reads with Read Blob (ended by a short part, an empty one, or
+  Attribute Not Long and Invalid Offset), long writes with Prepare Write (each echo compared, a mismatch cancelled) and
+  Execute Write, CCC writes, Write Commands. Notifications and indications are taken at any time and indications
+  confirmed. A discovery whose server gives handles outside its range or not past the last ends with a protocol error
+  rather than looping. The server's own client gets what an empty GATT server answers (Attribute Not Found to
+  discoveries, Invalid Handle to reads and writes) and its MTU. The 30 s ATT timeout is the caller's: `gatt_abort()`.
+- **HID over GATT** (`hogp.c`): the report host as steps of GATT procedures: MTU, services, the HID service's
+  characteristics, the descriptors of its Reports, Report Map and boot inputs (and of the battery level), each Report's
+  Report Reference (its ID and type), the Report Map read long into the caller's buffer (512 bytes hold any), HID
+  Information, the Protocol Mode (a device found in the boot protocol is put in the report protocol with a Write
+  Command, which `hogp_poll()` gives after the PDU before as it waits for no answer), the Battery Service's level, then
+  the input reports' and the battery's notifications enabled. Notified reports reach a callback with their IDs, and
+  `hogp_usb_report()` puts the ID first, as lib/usb's parser takes a report of a descriptor with IDs. What a device
+  must have (the HID service, a Report Map, the references, the CCC writes of input reports) fails the set-up with its
+  ATT error, so that Insufficient Authentication or Encryption tells the caller to pair or encrypt and start again;
+  HID Information, the Protocol Mode and the battery are passed over when they fail. External Report References are
+  noted, not followed.
+- **HIDP** (`hidp.c`): HID 1.1.1's header and messages on the control and interrupt channels, built and taken apart:
+  HANDSHAKE, HID_CONTROL (with VIRTUAL_CABLE_UNPLUG), GET_REPORT with its report ID and BufferSize, SET_REPORT,
+  GET_PROTOCOL, SET_PROTOCOL, DATA, and the deprecated GET_IDLE, SET_IDLE and DATC taken apart only. An input report's
+  payload is handed over as it is, its ID first, which is what lib/usb's HID functions decode. Boot reports (IDs 1 and
+  2) are told apart only for a device the host put in the boot protocol: in the report protocol a DualShock 4's report
+  1 is ten bytes and would pass for a keyboard's.
+- **The USB HID parser is shared already**: the report descriptor's parser, the pointer and joystick decoders and the
+  boot keyboard's changes are in `lib/usb` (`usb/hid.h`, `usb/hidjoy.h`), pure and linked into the kernel and the
+  host's tests; `drivers/usb/hid.c` is only USB's glue (endpoints, the keyboard, mouse and joystick devices).
+  Bluetooth's HID feeds the same functions, and its tests link `dos64_usb` to prove it. Nothing needs moving.
+
+Tested on the host: data elements of each type and size, malformed and cut ones (every cut of a real record), the
+request's bytes, a record put together from three continued responses; a DualShock 4's record with the PSMs and flags
+FreeBSD's bthidcontrol read from it, its report descriptor and two of its input reports as published on the FreeBSD
+forums, decoded by lib/usb's joystick parser through HIDP; an A2DP sink's record as A2DP 1.3 lays it out; ATT's PDUs
+byte for byte and malformed ones; GATT and HID over GATT against an attribute table answering as a GATT server does:
+a keyboard laid out as the HID Service describes one (HID 1.11's boot keyboard descriptor as its Report Map, read in
+three parts at the default MTU and in one at 185), its report notified and decoded by lib/usb, a mouse with no battery
+or Protocol Mode, a Report Map that needs pairing first, and devices that lack their HID service or Report Map or stop
+answering. Nothing runs on a device yet: that waits for L2CAP's channels and pairing.
