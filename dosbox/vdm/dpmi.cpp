@@ -48,7 +48,9 @@
 #include "dosbox.h"
 #include "hardware/memory.h"
 #include "hardware/pci_bus.h"
+#include "hardware/pic.h"
 #include "hardware/port.h"
+#include "hardware/timer.h"
 
 #include <dos64.h>
 #include <dpmi/descriptor.h>
@@ -459,16 +461,37 @@ bool is_default(const FarPointer &handler) { return handler.selector == client.h
 
 // ----- Real mode
 
-/** The emulated CPU's state, kept while the host borrows it. */
+/// The real time the emulated machine's time stands for: the client's time after it is the machine's to catch up.
+int64_t synced_us = 0;
+
+/// The most time the emulated machine catches up at once, in microseconds, after the VDM itself was held up.
+constexpr int64_t catch_up_us = 100000;
+
+/** The time the client ran natively since the emulated machine's time last moved on, in microseconds. */
+int64_t client_time()
+{
+    const int64_t now = GetTicksUs();
+
+    if(!synced_us || now <= synced_us) return 0;
+
+    return now - synced_us < catch_up_us ? now - synced_us : catch_up_us;
+}
+
+/**
+ * The emulated CPU's state, kept while the host borrows it. The time the emulated CPU then takes is the emulated
+ * machine's own, which it keeps by itself: only the client's time before it is still owed to the machine after it.
+ */
 struct SavedCpu
 {
     CPU_Regs regs = cpu_regs;
     Segments segs = Segs;
+    int64_t  owed = client_time();
 
     ~SavedCpu()
     {
-        cpu_regs = regs;
-        Segs     = segs;
+        cpu_regs  = regs;
+        Segs      = segs;
+        synced_us = GetTicksUs() - owed;
     }
 };
 
@@ -517,6 +540,42 @@ void reflect(uint8_t vector)
     reflect_with(vector, real_segment_of(c.ds), real_segment_of(c.es));
 }
 
+/** Spends @p cycles of the emulated machine's current millisecond, as if its CPU had run them. */
+void spend_cycles(int32_t cycles)
+{
+    CPU_CycleLeft += CPU_Cycles - cycles;
+    CPU_Cycles = 0;
+}
+
+/**
+ * Moves the emulated machine's time on by @p us microseconds, the time the client ran natively: its cycles are spent
+ * as if the emulated CPU had run them, and each millisecond they finish starts the next, with its timers.
+ */
+void advance_time(int64_t us)
+{
+    const double target = PIC_FullIndex() + static_cast<double>(us) / 1000.0;
+
+    // Each pass ends a millisecond at most; the limit only guards against a clock that does not move.
+    for(int64_t pass = 0; pass <= us / 1000 + 2; pass++)
+    {
+        const double now = PIC_FullIndex();
+
+        if(now >= target) return;
+
+        if(target < static_cast<double>(PIC_Ticks) + 1.0)
+        {
+            // It ends in this millisecond: spend its cycles, so that the events before it are due.
+            spend_cycles(static_cast<int32_t>((target - now) * CPU_CycleMax));
+            return;
+        }
+
+        // The millisecond is over: the next one starts, with its timers and the interrupts they raise.
+        CPU_CycleLeft = 0;
+        CPU_Cycles    = 0;
+        (void)CALLBACK_Idle();
+    }
+}
+
 /** Lets the emulated machine run its timers and interrupts, between the client's time slices. */
 void idle()
 {
@@ -525,8 +584,34 @@ void idle()
     SegSet16(ss, client.private_segment);
     reg_esp = reflection_stack;
 
+    // The emulated machine's time goes on as the real time did while the client ran (D365): its timers, the PIT's
+    // interrupts and the VGA's retrace, which the client may be waiting for, follow the clock and not only the
+    // instructions the emulated CPU ran.
+    advance_time(saved.owed);
+    saved.owed = 0;
+
     // The shutdown request, if any, is seen once the client is gone.
     (void)CALLBACK_Idle();
+}
+
+/**
+ * Brings the emulated machine's time up to now before the client reaches its ports, as a client that polls one, such
+ * as the VGA's status for the retrace, waits for that time to move on: within the millisecond its cycles are spent,
+ * past it the machine runs, as between slices.
+ */
+void sync_time()
+{
+    const int64_t us = client_time();
+
+    if(PIC_FullIndex() + static_cast<double>(us) / 1000.0 >= static_cast<double>(PIC_Ticks) + 1.0)
+    {
+        // Its interrupts come only while the client takes them; with them off, the slice's end brings the time.
+        if(client.vif) idle();
+        return;
+    }
+
+    spend_cycles(static_cast<int32_t>(static_cast<double>(us) / 1000.0 * CPU_CycleMax));
+    synced_us = GetTicksUs();
 }
 
 /** INT 31h AX=0300h, 0301h and 0302h: real-mode code run with the registers of the structure at ES:(E)DI. */
@@ -2203,6 +2288,9 @@ bool privileged_instruction()
 
     const uint16_t port_dx = static_cast<uint16_t>(c.edx);
 
+    // IN and OUT: the devices see the time the client reaches them at.
+    if((code[0] >= 0xE4 && code[0] <= 0xE7) || (code[0] >= 0xEC && code[0] <= 0xEF)) sync_time();
+
     switch(code[0])
     {
         case 0xFA:  // CLI
@@ -2444,6 +2532,8 @@ bool emulate_instruction(bool tables)
     const CPUBlock     saved_cpu     = cpu;
     const LazyFlags    saved_lflags  = lflags;
     CPU_Decoder *const saved_decoder = cpudecoder;
+    const int32_t      saved_cycles  = CPU_Cycles;
+    const int32_t      saved_left    = CPU_CycleLeft;
 
     CPU_LGDT(bios_selector + 7, tables_linear);
     CPU_SET_CRX(0, cpu.cr0 | CR0_PROTECTION);
@@ -2510,6 +2600,10 @@ bool emulate_instruction(bool tables)
     lflags     = saved_lflags;
     cpudecoder = saved_decoder;
     CPU_LGDT(cpu.gdt.GetLimit(), cpu.gdt.GetBase());
+
+    // The instruction ran in the client's time, which idle() counts: the emulated machine's millisecond goes on.
+    CPU_Cycles    = saved_cycles;
+    CPU_CycleLeft = saved_left;
     return true;
 }
 

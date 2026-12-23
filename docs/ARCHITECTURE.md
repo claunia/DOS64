@@ -9076,6 +9076,23 @@ on every try. Even a block that could be given would leave DOS64, the VDM's own 
 nothing. The reserve keeps them a share that grows with the machine; a client that knows better can still ask for
 more with AX=0501h, which is only refused when DOS64 cannot give it.
 
+### D365: While a native DPMI client runs, the VDM's emulated machine keeps the real time
+
+2026-12-23. The emulated machine runs between the native client's slices (D099), but its time moved on only with the
+cycles its CPU ran there, a few instructions and a jump to its next event: the BIOS's tick count moved 0.7 times a
+second instead of 18.2 while a client ran, DOOM and CACHECHK crawled, and the benchmarks that time themselves with the
+PIT or the BIOS's ticks gave scores many times too high. A client polling the VGA's status port saw the retrace's
+time stand still for a whole slice. Now the time the client runs natively is the emulated machine's too:
+- **Catching up:** idle() spends the client's time as the emulated CPU's cycles, at the configured cycles a
+  millisecond, starting each millisecond it finishes, with its timers and interrupts, up to 100 ms at once. The time
+  the emulated CPU itself runs (a reflected interrupt, a translated call, the machine's own millisecond) is its own,
+  and is not counted again.
+- **Ports:** before a client's IN or OUT, the time up to that moment is spent within the current millisecond, so the
+  retrace, the PIT's counter and the like move as the client polls them; a millisecond that ends runs the machine, when
+  the client takes interrupts, and waits for its slice's end when it does not.
+- An instruction the emulated CPU carries out on the devices' memory (D101) leaves the millisecond's cycles as they
+  were, instead of ending it.
+
 ### D370: Bluetooth's connections and L2CAP: queues that never wait, and the profiles' interface
 
 2026-12-23. The rest of M28's HCI and L2CAP task, after D359: connections made and taken, and L2CAP's channels over
