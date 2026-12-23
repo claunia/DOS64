@@ -22,11 +22,25 @@
  *
  * It is linked with TESTDLL.DLL, which the loader loads with it, as DLLTEST is. Run alone, it calls the DLL, then runs
  * itself as DBGTEST STEP, which sets TF and holds the step back with MOV SS over a syscall, into the kernel.
+ *
+ * Run as DBGTEST DEBUG under DEBUG, it stops first at an INT 3 with the address of a variable in RAX, of a buffer in
+ * RBX and of a function in RCX, for watchpoints; it then writes the variable, calls the function, reads its own file
+ * into the buffer and reads it, calls the DLL, and writes the variable again, so that DEBUG stops for each watchpoint.
  */
 
 #include "dos64.h"
 
 __declspec(dllimport) int testdll_add(int a, int b);
+
+volatile uint64_t dbgtest_watched;
+uint8_t           dbgtest_buffer[16] __attribute__((aligned(8)));
+
+/** A function to stop at with an execution watchpoint. */
+__attribute__((noinline)) static int dbgtest_mark(int value)
+{
+    __asm__ volatile("" : : : "memory");
+    return value + 1;
+}
 
 static int self_test(void)
 {
@@ -67,12 +81,40 @@ static int held_step(void)
     return 1;
 }
 
+/** For DEBUG: what it watches and stops for, one after the other. */
+static int debugged(const dos64_pib *pib)
+{
+    // DEBUG takes the addresses from the registers here.
+    __asm__ volatile("int3" : : "a"(&dbgtest_watched), "b"(dbgtest_buffer), "c"(dbgtest_mark) : "memory");
+
+    int failed = 0;
+
+    dbgtest_watched = 0x1234;
+
+    if(dbgtest_mark(1) != 2) failed |= 1 << 0;
+
+    // The kernel writes the buffer.
+    int64_t handle = DOS64_CALL3(DOS64_SYS_OPEN, pib->program, DOS64_OPEN_READ, 0);
+
+    if(handle < 0 || DOS64_CALL3(DOS64_SYS_READ, handle, dbgtest_buffer, 8) != 8) failed |= 1 << 1;
+    if(handle >= 0) DOS64_CALL1(DOS64_SYS_CLOSE, handle);
+    if(dbgtest_buffer[0] != 'M' || dbgtest_buffer[1] != 'Z') failed |= 1 << 2;
+
+    // The DLL it is linked with, which DEBUG's .DLL lists.
+    if(testdll_add(20, 22) != 42) failed |= 1 << 3;
+
+    dbgtest_watched = 0x5678;
+
+    return test_report("DBGTEST.EXE", failed);
+}
+
 int main(dos64_pib *pib)
 {
     const char *line = pib->command_line;
 
     while(*line == ' ') line++;
 
+    if(test_ends_with(line, "DEBUG")) return debugged(pib);
     if(test_ends_with(line, "STEP")) return held_step();
 
     return self_test();

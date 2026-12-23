@@ -176,6 +176,11 @@ Each milestone has a directory in `tests/lemu/`, such as `tests/lemu/m1-boot/`, 
 |           | `tests/lemu/m27-usb/quirks.sh`: LOADER.INI's `usb-storage.quirks=` gives QEMU's `usb-uas` and
 |           | `usb-storage` quirks in place of their own and besides them, by Linux's letters and DOS64's names; the
 |           | log names what each device gets and the one written wrongly, and the disks are read and written
+| M29       | `tests/lemu/m29-debug/debug.sh`: `DBGTEST.EXE`, linked with `TESTDLL.DLL`, calls it, and a step held
+|           | back into the kernel by MOV SS ends it, not the system; DEBUG on it, its commands from a file, stops on
+|           | a write, after a step, before a function, on a file the kernel reads into a watched buffer and on the
+|           | program's reads of it, and `.DLL` lists the program and the DLL. The debug registers need KVM with
+|           | `-cpu host` (the default) or TCG
 
 ### Debugging with LEMU
 

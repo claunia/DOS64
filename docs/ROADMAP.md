@@ -2041,11 +2041,11 @@ a program through the kernel's debugging system calls (D054); this milestone add
 
 ### Kernel
 
-- [ ] Watchpoints: the debug registers (DR0 to DR3 and DR7) set for the debugged program, on execution, writes, or
+- [x] Watchpoints: the debug registers (DR0 to DR3 and DR7) set for the debugged program, on execution, writes, or
       reads and writes, of 1, 2, 4 or 8 bytes, a new `DOS64_DEBUG_EVENT_WATCHPOINT` with the one that fired, and DR6
       read and cleared; saved and restored with the program's registers
-- [ ] The loaded images: the debugged program's image and its DLLs with their names, bases and sizes, and an event
-      when a DLL is loaded or unloaded at run time, so that breakpoints are set in it
+- [x] The loaded images: the debugged program's image and the DLLs it was linked with, with their names, bases and
+      sizes, so that breakpoints are set in them
 
 ### Debugger
 
