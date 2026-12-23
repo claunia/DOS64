@@ -966,7 +966,14 @@ static void signalling(l2cap_link *link, const uint8_t *payload, size_t length)
         size_t         n     = le16(payload + at + 2);
         const uint8_t *data  = payload + at + SIGNAL_HEADER;
 
-        if(at + SIGNAL_HEADER + n > length) break;
+        // A command longer than the PDU is dropped, but for an echo's answer, whose data is anything: a DualSense
+        // answers 5 bytes with a length of 13, and the bytes there are taken.
+        if(at + SIGNAL_HEADER + n > length)
+        {
+            if(code != L2CAP_ECHO_RESPONSE) break;
+
+            n = length - at - SIGNAL_HEADER;
+        }
 
         at += SIGNAL_HEADER + n;
 

@@ -487,6 +487,19 @@ TEST(L2cap, Echoes)
     EXPECT_EQ(p.events.back().what, L2CAP_EVENT_ECHO);
     EXPECT_EQ(p.events.back().value, 0);
     EXPECT_EQ(p.events.back().data, (Bytes{'D', 'O', 'S'}));
+
+    // A DualSense's answer: its 5 bytes, with a length of 13 in the command's header.
+    const uint8_t five[] = {'D', 'O', 'S', '6', '4'};
+
+    l2cap_echo(&p.link, five, 5);
+    p.pdu(L2CAP_CID_SIGNALLING, {L2CAP_ECHO_RESPONSE, p.last_ident(), 13, 0, 'D', 'O', 'S', '6', '4'});
+    EXPECT_EQ(p.events.back().what, L2CAP_EVENT_ECHO);
+    EXPECT_EQ(p.events.back().data, (Bytes{'D', 'O', 'S', '6', '4'}));
+
+    // Any other command longer than its PDU is still dropped.
+    p.sent.clear();
+    p.pdu(L2CAP_CID_SIGNALLING, {L2CAP_ECHO_REQUEST, 3, 13, 0, 'D', 'O', 'S'});
+    EXPECT_TRUE(p.sent.empty());
 }
 
 TEST(L2cap, RejectsWhatItDoesNotKnow)
