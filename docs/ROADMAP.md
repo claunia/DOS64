@@ -1964,7 +1964,7 @@ controller through to the VM, and the exit criteria are on real hardware.
       joystick of 6 axes, a hat and 15 buttons, its full reports, its sticks, triggers and buttons as over USB in
       JOYSTICK, its light bar blue and player light 1. Left: the Xbox controller over LE with the user, and a game
       through the VDM's game port with a Bluetooth pad)
-- [ ] Headphones and speakers: A2DP's AVDTP signalling, an SBC encoder, and the stream as an output device of the
+- [x] Headphones and speakers: A2DP's AVDTP signalling, an SBC encoder, and the stream as an output device of the
       kernel's mixer, chosen with MIXER like any other; the volume through AVRCP's absolute volume
       (D372: the SBC encoder, in integers, every mode, proven by the tests' own decoder, itself proven on FFmpeg's
       frames, at 58 to 68 dB for sines in joint stereo at bitpools 35 and 53; AVDTP's signalling, fragmentation, SBC's
@@ -1975,10 +1975,19 @@ controller through to the VM, and the exit criteria are on real hardware.
       the mixer (a state machine host tested as initiator and acceptor), SBC packets at the kernel's clock's pace,
       dropped on the controller's flow control, AVRCP's absolute volume both ways, a device gone let go and called
       again; on a CSR8510 dongle it loads, waits with no sink paired, registers a made-up headset, drains a tone at its
-      pace while it is away and lets it go when forgotten. Left: a pair of real headphones: the stream heard, AVRCP's
-      volume both ways, the VDM's sound, and a device switched off and on)
+      pace while it is away and lets it go when forgotten. With a Razer Kraken Kitty V2 BT on the dongle: paired, its
+      SBC end point configured at 48 kHz, bitpool 51, joint stereo (345 kbit/s), a 400 Hz tone heard steady with no
+      packet dropped, its volume buttons followed by the mixer and the mixer's volume by the headphones, and Wolfenstein
+      3D's sound heard through them from the VDM. A device switched off and on is the reconnecting task's)
 - [ ] Headsets' microphones: HFP's audio over SCO (the USB transport's isochronous endpoints, after M27's
-      isochronous transfers), with CVSD and mSBC, as an input device of the mixer, and their call buttons as keys
+      isochronous transfers), with CVSD and mSBC, as an input device of the mixer, and their call buttons as keys.
+      As the user decided: a headset is a device of the mixer for each profile it has, chosen with MIXER, never
+      switched by itself: one for A2DP (stereo, output only) and one for HFP (mono, output and input), the choice of
+      one moving the headset to that profile
+- [ ] LE Audio: headsets that speak it (an LC3 stream over LE's connected isochronous channels, the Basic Audio
+      Profile with its Published Audio Capabilities and Audio Stream Control services), stereo output and the
+      microphone at once, as a third device of the mixer beside the A2DP and HFP ones; it needs a Bluetooth 5.2
+      controller with isochronous channels, such as the AX210, which the CSR8510 is not
 - [ ] Each driver's and `BLUETOOTH`'s HELP topics, and a LEMU scenario with a controller passed through to QEMU
 
 **Exit criteria:** On real hardware with a built-in controller and with a USB dongle, `BLUETOOTH` pairs a keyboard, a
