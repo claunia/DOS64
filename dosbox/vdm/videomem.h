@@ -42,4 +42,16 @@ bool VDM_VideoShow(uint32_t address);
 /** Removes every alias, as a client ends. */
 void VDM_VideoHide();
 
+/**
+ * From now on, counts the emulated CPU's accesses to the VGA window's pages that are not plain memory, which their own
+ * page handlers still carry out (D382), the ones DOSBox puts in place meanwhile included. Calls nest.
+ */
+void VDM_VideoCountStart();
+
+/** Ends what the matching VDM_VideoCountStart() began: the last puts the VGA window's own page handlers back. */
+void VDM_VideoCountStop();
+
+/** The accesses counted so far, which only ever grow. */
+uint64_t VDM_VideoAccesses();
+
 #endif  // DOS64_VDM_VIDEOMEM_H
