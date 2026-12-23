@@ -75,12 +75,19 @@ extern "C"
 #define HCI_USER_PASSKEY_REPLY                  HCI_OPCODE(0x01, 0x002E)
 #define HCI_USER_PASSKEY_NEGATIVE_REPLY         HCI_OPCODE(0x01, 0x002F)
 #define HCI_IO_CAPABILITY_NEGATIVE_REPLY        HCI_OPCODE(0x01, 0x0034)
+#define HCI_SETUP_SYNCHRONOUS                   HCI_OPCODE(0x01, 0x0028)
+#define HCI_ACCEPT_SYNCHRONOUS                  HCI_OPCODE(0x01, 0x0029)
+#define HCI_REJECT_SYNCHRONOUS                  HCI_OPCODE(0x01, 0x002A)
+#define HCI_ENHANCED_SETUP_SYNCHRONOUS          HCI_OPCODE(0x01, 0x003D)
+#define HCI_ENHANCED_ACCEPT_SYNCHRONOUS         HCI_OPCODE(0x01, 0x003E)
 #define HCI_SET_EVENT_MASK                      HCI_OPCODE(0x03, 0x0001)
 #define HCI_RESET                               HCI_OPCODE(0x03, 0x0003)
 #define HCI_WRITE_LOCAL_NAME                    HCI_OPCODE(0x03, 0x0013)
 #define HCI_WRITE_PAGE_TIMEOUT                  HCI_OPCODE(0x03, 0x0018)
 #define HCI_WRITE_SCAN_ENABLE                   HCI_OPCODE(0x03, 0x001A)
 #define HCI_WRITE_CLASS_OF_DEVICE               HCI_OPCODE(0x03, 0x0024)
+#define HCI_READ_VOICE_SETTING                  HCI_OPCODE(0x03, 0x0025)
+#define HCI_WRITE_VOICE_SETTING                 HCI_OPCODE(0x03, 0x0026)
 #define HCI_WRITE_INQUIRY_MODE                  HCI_OPCODE(0x03, 0x0045)
 #define HCI_WRITE_SIMPLE_PAIRING_MODE           HCI_OPCODE(0x03, 0x0056)
 #define HCI_WRITE_LE_HOST_SUPPORT               HCI_OPCODE(0x03, 0x006D)
@@ -121,6 +128,8 @@ extern "C"
 #define HCI_EV_LINK_KEY_REQUEST                0x17
 #define HCI_EV_LINK_KEY_NOTIFICATION           0x18
 #define HCI_EV_INQUIRY_RESULT_RSSI             0x22
+#define HCI_EV_SYNC_CONNECTION_COMPLETE        0x2C
+#define HCI_EV_SYNC_CONNECTION_CHANGED         0x2D
 #define HCI_EV_EXTENDED_INQUIRY_RESULT         0x2F
 #define HCI_EV_ENCRYPTION_KEY_REFRESH          0x30
 #define HCI_EV_IO_CAPABILITY_REQUEST           0x31
@@ -189,6 +198,50 @@ extern "C"
 #define HCI_COMMANDS_LE_CREATE_CONNECTION(c)          HCI_FEATURE(c, 26, 4)
 #define HCI_COMMANDS_LE_EXTENDED_CREATE_CONNECTION(c) HCI_FEATURE(c, 37, 7)
 #define HCI_COMMANDS_WRITE_SECURE_CONNECTIONS_HOST(c) HCI_FEATURE(c, 32, 3)
+#define HCI_COMMANDS_ENHANCED_SETUP_SYNCHRONOUS(c)    HCI_FEATURE(c, 29, 3)
+#define HCI_COMMANDS_ENHANCED_ACCEPT_SYNCHRONOUS(c)   HCI_FEATURE(c, 29, 4)
+
+/// LMP features of synchronous links (volume 2, part C, 3.3).
+#define HCI_FEATURE_SCO(f)         HCI_FEATURE(f, 1, 3)
+#define HCI_FEATURE_HV3(f)         HCI_FEATURE(f, 1, 5)
+#define HCI_FEATURE_TRANSPARENT(f) HCI_FEATURE(f, 2, 3)
+#define HCI_FEATURE_ESCO(f)        HCI_FEATURE(f, 3, 7)
+#define HCI_FEATURE_EDR_ESCO_2M(f) HCI_FEATURE(f, 5, 5)
+
+/// Synchronous links' packet types, as Setup Synchronous Connection takes them: the basic rate's allowed when set, the
+/// EDR ones (NO_*) not allowed when set (volume 4, part E, 7.1.26).
+#define HCI_SCO_HV1     0x0001
+#define HCI_SCO_HV2     0x0002
+#define HCI_SCO_HV3     0x0004
+#define HCI_SCO_EV3     0x0008
+#define HCI_SCO_EV4     0x0010
+#define HCI_SCO_EV5     0x0020
+#define HCI_SCO_NO_2EV3 0x0040
+#define HCI_SCO_NO_3EV3 0x0080
+#define HCI_SCO_NO_2EV5 0x0100
+#define HCI_SCO_NO_3EV5 0x0200
+#define HCI_SCO_NO_EDR  0x03C0
+
+/// Voice settings (volume 4, part E, 6.12): 16-bit linear samples in two's complement from the host, and the air's
+/// coding.
+#define HCI_VOICE_CVSD        0x0060
+#define HCI_VOICE_TRANSPARENT 0x0063
+
+/// Air modes, as Synchronous Connection Complete tells them.
+#define HCI_AIR_MU_LAW      0x00
+#define HCI_AIR_A_LAW       0x01
+#define HCI_AIR_CVSD        0x02
+#define HCI_AIR_TRANSPARENT 0x03
+
+/// A SCO packet's header: its handle and packet status flag, and its data's length (volume 4, part E, 5.4.3).
+#define HCI_SCO_HEADER 3
+#define HCI_SCO_MAX    255
+
+/// SCO data's packet status flags, as a controller tells them of what it received.
+#define HCI_SCO_CORRECT   0
+#define HCI_SCO_INVALID   1  ///< Possibly invalid.
+#define HCI_SCO_NO_DATA   2
+#define HCI_SCO_PART_LOST 3
 
 /// Secure Simple Pairing's IO capabilities (volume 4, part E, 7.1.29), SMP's first four.
 #define HCI_IO_DISPLAY_ONLY    0x00
@@ -330,7 +383,7 @@ extern "C"
     /** Packets put together from a stream of bytes, as USB's endpoints give them in pieces. */
     typedef struct
     {
-        uint8_t  type;     ///< HCI_EVENT_PACKET or HCI_ACL_PACKET.
+        uint8_t  type;     ///< HCI_EVENT_PACKET, HCI_ACL_PACKET or HCI_SCO_PACKET.
         uint16_t have;     ///< Bytes of the packet so far.
         uint16_t need;     ///< Its whole length, once its header is in; 0 before.
         uint16_t skip;     ///< Bytes still to drop of a packet too long to keep.
@@ -457,6 +510,57 @@ extern "C"
      * true with both 0.
      */
     bool hci_le_buffer_size(const uint8_t *parameters, size_t length, uint16_t *acl_length, uint16_t *acl_packets);
+
+    /** Read Buffer Size's SCO buffers: the longest SCO packet's data, and how many the controller holds (D383). */
+    bool hci_sco_buffer_size(const uint8_t *parameters, size_t length, uint8_t *sco_length, uint16_t *sco_packets);
+
+    /** A synchronous link's settings, as Setup and Accept Synchronous Connection take them (D383). */
+    typedef struct
+    {
+        uint16_t packet_types;    ///< HCI_SCO_*.
+        uint16_t max_latency;     ///< Milliseconds, FFFFh for any.
+        uint8_t  retransmission;  ///< 0 none, 1 for power, 2 for quality, FFh any.
+        uint16_t voice_setting;   ///< HCI_VOICE_*.
+    } hci_sco_settings;
+
+    /** Builds Setup Synchronous Connection's parameters in @p out, 17 bytes: 8000 bytes a second each way. */
+    size_t hci_setup_synchronous(uint8_t *out, uint16_t handle, const hci_sco_settings *s);
+
+    /** Builds Accept Synchronous Connection Request's parameters in @p out, 21 bytes. */
+    size_t hci_accept_synchronous(uint8_t *out, const uint8_t address[6], const hci_sco_settings *s);
+
+    /**
+     * Builds Enhanced Setup Synchronous Connection's parameters in @p out, 59 bytes: the air's coding CVSD, or
+     * transparent with @p transparent; the host's 16-bit linear samples at 8 kHz, or its transparent bytes, over HCI.
+     */
+    size_t hci_enhanced_setup_synchronous(uint8_t *out, uint16_t handle, const hci_sco_settings *s, bool transparent);
+
+    /** Builds Enhanced Accept Synchronous Connection Request's parameters, as the setup's: 63 bytes. */
+    size_t hci_enhanced_accept_synchronous(uint8_t *out, const uint8_t address[6], const hci_sco_settings *s,
+                                           bool transparent);
+
+    /** A synchronous link made or failed, or changed: Synchronous Connection Complete or Changed. */
+    typedef struct
+    {
+        uint8_t  status;
+        uint16_t handle;
+        uint8_t  address[6];  ///< Complete's.
+        uint8_t  link_type;   ///< HCI_LINK_SCO or HCI_LINK_ESCO; Complete's.
+        uint8_t  interval, window;
+        uint16_t rx_length, tx_length;
+        uint8_t  air_mode;  ///< HCI_AIR_*; Complete's.
+        bool     changed;   ///< Changed's.
+    } hci_sync_connection;
+
+    /** Takes a Synchronous Connection Complete or Changed event apart: false for another event, or one too short. */
+    bool hci_sync_connection_event(const uint8_t *event, size_t length, hci_sync_connection *out);
+
+    /** A SCO packet's handle, packet status flag and data: false when it is too short. */
+    bool hci_sco_parse(const uint8_t *packet, size_t length, uint16_t *handle, uint8_t *status, const uint8_t **data,
+                       size_t *data_length);
+
+    /** Builds a SCO packet's header for @p length bytes of data on @p handle, in @p out: HCI_SCO_HEADER bytes. */
+    size_t hci_sco_header(uint8_t *out, uint16_t handle, uint8_t length);
 
     /**
      * Takes the extended inquiry response's or advertising data's structures (Supplement, part A) into @p heard: the

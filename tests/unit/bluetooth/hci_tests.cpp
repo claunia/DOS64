@@ -667,3 +667,118 @@ TEST(Hci, PairingReplies)
     EXPECT_EQ(HCI_WRITE_SECURE_CONNECTIONS_HOST, 0x0C7A);
     EXPECT_EQ(HCI_LE_ENABLE_ENCRYPTION, 0x2019);
 }
+
+TEST(Hci, SynchronousCommands)
+{
+    using bytes = std::vector<uint8_t>;
+
+    // HFP's S3 settings for CVSD: EV3 and 2-EV3, 10 ms, retransmitted for power.
+    hci_sco_settings s3 = {HCI_SCO_EV3 | HCI_SCO_NO_3EV3 | HCI_SCO_NO_2EV5 | HCI_SCO_NO_3EV5, 10, 1, HCI_VOICE_CVSD};
+    uint8_t          out[64];
+
+    ASSERT_EQ(hci_setup_synchronous(out, 0x0042, &s3), 17u);
+    EXPECT_EQ(bytes(out, out + 17), (bytes{0x42, 0x00, 0x40, 0x1F, 0x00, 0x00, 0x40, 0x1F, 0x00, 0x00, 0x0A, 0x00, 0x60,
+                                           0x00, 0x01, 0x88, 0x03}));
+
+    const uint8_t address[6] = {0xE4, 0x6B, 0xC3, 0xCD, 0x5E, 0x44};
+
+    ASSERT_EQ(hci_accept_synchronous(out, address, &s3), 21u);
+    EXPECT_EQ(bytes(out, out + 6), bytes(address, address + 6));
+    EXPECT_EQ(out[16], 0x60);
+    EXPECT_EQ(out[19], 0x88);
+
+    // Enhanced: CVSD in the air, 16-bit linear PCM from the host at 16000 bytes a second; mSBC's transparent bytes.
+    ASSERT_EQ(hci_enhanced_setup_synchronous(out, 0x0042, &s3, false), 59u);
+    EXPECT_EQ(out[10], 0x02);
+    EXPECT_EQ(out[15], 0x02);
+    EXPECT_EQ(out[20] | out[21] << 8, 60);
+    EXPECT_EQ(out[24] | out[25] << 8 | out[26] << 16, 16000);
+    EXPECT_EQ(out[32], 0x04);
+    EXPECT_EQ(out[42] | out[43] << 8, 16);
+    EXPECT_EQ(out[46], 2);
+    EXPECT_EQ(out[54] | out[55] << 8, 10);
+    EXPECT_EQ(out[56] | out[57] << 8, s3.packet_types);
+    EXPECT_EQ(out[58], 1);
+    ASSERT_EQ(hci_enhanced_accept_synchronous(out, address, &s3, true), 63u);
+    EXPECT_EQ(out[14], 0x03);
+    EXPECT_EQ(out[36], 0x03);
+}
+
+TEST(Hci, SynchronousEvents)
+{
+    // Synchronous Connection Complete: handle 0x0043, eSCO, CVSD.
+    const uint8_t       complete[] = {0x2C, 0x11, 0x00, 0x43, 0x00, 0xE4, 0x6B, 0xC3, 0xCD, 0x5E,
+                                      0x44, 0x02, 0x0C, 0x06, 0x3C, 0x00, 0x3C, 0x00, 0x02};
+    hci_sync_connection e;
+
+    ASSERT_TRUE(hci_sync_connection_event(complete, sizeof(complete), &e));
+    EXPECT_EQ(e.status, 0);
+    EXPECT_EQ(e.handle, 0x0043);
+    EXPECT_EQ(e.address[0], 0xE4);
+    EXPECT_EQ(e.link_type, HCI_LINK_ESCO);
+    EXPECT_EQ(e.interval, 12);
+    EXPECT_EQ(e.rx_length, 60);
+    EXPECT_EQ(e.air_mode, HCI_AIR_CVSD);
+    EXPECT_FALSE(e.changed);
+    EXPECT_FALSE(hci_sync_connection_event(complete, sizeof(complete) - 1, &e));
+
+    const uint8_t changed[] = {0x2D, 0x09, 0x00, 0x43, 0x00, 0x06, 0x02, 0x1E, 0x00, 0x1E, 0x00};
+
+    ASSERT_TRUE(hci_sync_connection_event(changed, sizeof(changed), &e));
+    EXPECT_TRUE(e.changed);
+    EXPECT_EQ(e.tx_length, 30);
+
+    // Read Buffer Size's SCO buffers.
+    const uint8_t buffers[] = {0x36, 0x01, 0x40, 0x0A, 0x00, 0x08, 0x00};
+    uint8_t       sco_length;
+    uint16_t      sco_packets;
+
+    ASSERT_TRUE(hci_sco_buffer_size(buffers, sizeof(buffers), &sco_length, &sco_packets));
+    EXPECT_EQ(sco_length, 0x40);
+    EXPECT_EQ(sco_packets, 8);
+}
+
+TEST(Hci, ScoPacketsReassembled)
+{
+    // Two packets of 48 bytes, as a controller's isochronous endpoint gives them in pieces of 17 bytes.
+    std::vector<uint8_t> stream;
+
+    for(int p = 0; p < 2; p++)
+    {
+        uint8_t header[HCI_SCO_HEADER];
+
+        hci_sco_header(header, 0x0043, 48);
+        stream.insert(stream.end(), header, header + 3);
+
+        for(int i = 0; i < 48; i++) stream.push_back((uint8_t)(p * 48 + i));
+    }
+
+    hci_reassembly r;
+    Packets        packets;
+
+    hci_reassembly_init(&r, HCI_SCO_PACKET);
+
+    for(size_t at = 0; at < stream.size(); at += 17)
+        hci_reassemble(&r, stream.data() + at, stream.size() - at < 17 ? stream.size() - at : 17, Packets::add,
+                       &packets);
+
+    ASSERT_EQ(packets.got.size(), 2u);
+
+    uint16_t       handle;
+    uint8_t        status;
+    const uint8_t *data;
+    size_t         length;
+
+    ASSERT_TRUE(hci_sco_parse(packets.got[1].data(), packets.got[1].size(), &handle, &status, &data, &length));
+    EXPECT_EQ(handle, 0x0043);
+    EXPECT_EQ(status, HCI_SCO_CORRECT);
+    EXPECT_EQ(length, 48u);
+    EXPECT_EQ(data[0], 48);
+
+    // The packet status flag: no data.
+    const uint8_t lost[] = {0x43, 0x20, 0x00};
+
+    ASSERT_TRUE(hci_sco_parse(lost, sizeof(lost), &handle, &status, &data, &length));
+    EXPECT_EQ(status, HCI_SCO_NO_DATA);
+    EXPECT_EQ(length, 0u);
+}

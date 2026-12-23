@@ -85,7 +85,9 @@ void hci_reassembly_init(hci_reassembly *r, uint8_t type)
 
 void hci_reassemble(hci_reassembly *r, const uint8_t *data, size_t length, hci_packet_function function, void *context)
 {
-    size_t header = r->type == HCI_EVENT_PACKET ? HCI_EVENT_HEADER : HCI_ACL_HEADER;
+    size_t header = r->type == HCI_EVENT_PACKET ? HCI_EVENT_HEADER
+                    : r->type == HCI_SCO_PACKET ? HCI_SCO_HEADER
+                                                : HCI_ACL_HEADER;
 
     while(length)
     {
@@ -104,7 +106,9 @@ void hci_reassemble(hci_reassembly *r, const uint8_t *data, size_t length, hci_p
 
             if(r->have == header)
             {
-                size_t total = header + (r->type == HCI_EVENT_PACKET ? r->buffer[1] : le16(r->buffer + 2));
+                size_t total = header + (r->type == HCI_EVENT_PACKET ? r->buffer[1]
+                                         : r->type == HCI_SCO_PACKET ? r->buffer[2]
+                                                                     : le16(r->buffer + 2));
 
                 if(total > sizeof(r->buffer))
                 {
@@ -765,4 +769,159 @@ size_t hci_handle_byte(uint8_t *out, uint16_t handle, uint8_t value)
     put16(out, handle);
     out[2] = value;
     return 3;
+}
+
+// ----- Synchronous links (D383)
+
+static void put32(uint8_t *p, uint32_t value)
+{
+    put16(p, (uint16_t)value);
+    put16(p + 2, (uint16_t)(value >> 16));
+}
+
+bool hci_sco_buffer_size(const uint8_t *parameters, size_t length, uint8_t *sco_length, uint16_t *sco_packets)
+{
+    if(length < 7) return false;
+
+    *sco_length  = parameters[2];
+    *sco_packets = le16(parameters + 5);
+    return true;
+}
+
+size_t hci_setup_synchronous(uint8_t *out, uint16_t handle, const hci_sco_settings *s)
+{
+    put16(out, handle);
+    put32(out + 2, 8000);
+    put32(out + 6, 8000);
+    put16(out + 10, s->max_latency);
+    put16(out + 12, s->voice_setting);
+    out[14] = s->retransmission;
+    put16(out + 15, s->packet_types);
+    return 17;
+}
+
+size_t hci_accept_synchronous(uint8_t *out, const uint8_t address[6], const hci_sco_settings *s)
+{
+    copy(out, address, 6);
+    put32(out + 6, 8000);
+    put32(out + 10, 8000);
+    put16(out + 14, s->max_latency);
+    put16(out + 16, s->voice_setting);
+    out[18] = s->retransmission;
+    put16(out + 19, s->packet_types);
+    return 21;
+}
+
+/** A coding format: its ID (volume 4, part E, 7.1.45: 02h CVSD, 03h transparent, 04h linear PCM), no company's. */
+static uint8_t *put_format(uint8_t *p, uint8_t id)
+{
+    p[0] = id;
+
+    for(int i = 1; i < 5; i++) p[i] = 0;
+
+    return p + 5;
+}
+
+/** What Enhanced Setup and Enhanced Accept Synchronous Connection share after the handle or the address. */
+static size_t enhanced(uint8_t *out, const hci_sco_settings *s, bool transparent)
+{
+    uint8_t *p = out;
+
+    put32(p, 8000);  // The air's bytes a second, each way.
+    put32(p + 4, 8000);
+    p = put_format(p + 8, transparent ? 0x03 : 0x02);
+    p = put_format(p, transparent ? 0x03 : 0x02);
+    put16(p, 60);  // The codec's frame, both ways: mSBC's 60 bytes, and what CVSD's eSCO packets carry.
+    put16(p + 2, 60);
+
+    // The host's side: 16-bit linear samples at 8 kHz, 16000 bytes a second, or the transparent stream's 8000.
+    put32(p + 4, transparent ? 8000 : 16000);
+    put32(p + 8, transparent ? 8000 : 16000);
+    p = put_format(p + 12, transparent ? 0x03 : 0x04);
+    p = put_format(p, transparent ? 0x03 : 0x04);
+    put16(p, transparent ? 8 : 16);  // Bits of a coded sample.
+    put16(p + 2, transparent ? 8 : 16);
+    p[4]  = transparent ? 0 : 2;  // PCM's format: two's complement.
+    p[5]  = transparent ? 0 : 2;
+    p[6]  = 0;  // The sample's most significant bit at bit 0 of its bits.
+    p[7]  = 0;
+    p[8]  = 0;  // Over HCI.
+    p[9]  = 0;
+    p[10] = 0;  // Transport unit size: not for HCI.
+    p[11] = 0;
+    put16(p + 12, s->max_latency);
+    put16(p + 14, s->packet_types);
+    p[16] = s->retransmission;
+    return (size_t)(p + 17 - out);
+}
+
+size_t hci_enhanced_setup_synchronous(uint8_t *out, uint16_t handle, const hci_sco_settings *s, bool transparent)
+{
+    put16(out, handle);
+    return 2 + enhanced(out + 2, s, transparent);
+}
+
+size_t hci_enhanced_accept_synchronous(uint8_t *out, const uint8_t address[6], const hci_sco_settings *s,
+                                       bool transparent)
+{
+    copy(out, address, 6);
+    return 6 + enhanced(out + 6, s, transparent);
+}
+
+bool hci_sync_connection_event(const uint8_t *event, size_t length, hci_sync_connection *out)
+{
+    if(length < HCI_EVENT_HEADER) return false;
+
+    *out = (hci_sync_connection){0};
+
+    if(event[0] == HCI_EV_SYNC_CONNECTION_COMPLETE && event_length(event, length, HCI_EVENT_HEADER + 17))
+    {
+        const uint8_t *p = event + HCI_EVENT_HEADER;
+
+        out->status = p[0];
+        out->handle = le16(p + 1) & 0x0FFF;
+        copy(out->address, p + 3, 6);
+        out->link_type = p[9];
+        out->interval  = p[10];
+        out->window    = p[11];
+        out->rx_length = le16(p + 12);
+        out->tx_length = le16(p + 14);
+        out->air_mode  = p[16];
+        return true;
+    }
+
+    if(event[0] == HCI_EV_SYNC_CONNECTION_CHANGED && event_length(event, length, HCI_EVENT_HEADER + 9))
+    {
+        const uint8_t *p = event + HCI_EVENT_HEADER;
+
+        out->status    = p[0];
+        out->handle    = le16(p + 1) & 0x0FFF;
+        out->interval  = p[3];
+        out->window    = p[4];
+        out->rx_length = le16(p + 5);
+        out->tx_length = le16(p + 7);
+        out->changed   = true;
+        return true;
+    }
+
+    return false;
+}
+
+bool hci_sco_parse(const uint8_t *packet, size_t length, uint16_t *handle, uint8_t *status, const uint8_t **data,
+                   size_t *data_length)
+{
+    if(length < HCI_SCO_HEADER || length < (size_t)HCI_SCO_HEADER + packet[2]) return false;
+
+    *handle      = le16(packet) & 0x0FFF;
+    *status      = (uint8_t)(packet[1] >> 4 & 3);
+    *data        = packet + HCI_SCO_HEADER;
+    *data_length = packet[2];
+    return true;
+}
+
+size_t hci_sco_header(uint8_t *out, uint16_t handle, uint8_t length)
+{
+    put16(out, handle & 0x0FFF);
+    out[2] = length;
+    return HCI_SCO_HEADER;
 }
