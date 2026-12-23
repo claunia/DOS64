@@ -75,6 +75,9 @@ extern "C"
         LEPAIR_FAILED,
     } lepair_state;
 
+#define LEPAIR_EARLY_MAX  5   ///< Keys kept that came before encryption: as many as a peripheral distributes.
+#define LEPAIR_EARLY_SIZE 17  ///< The longest of them: a code and 16 bytes.
+
     typedef struct
     {
         /** Sends an SMP PDU on the fixed channel. */
@@ -110,6 +113,14 @@ extern "C"
         uint8_t  mac_key[16], key[16];  ///< f5's MacKey and LTK; legacy pairing's STK in key.
         uint8_t  expected;              ///< SMP_DIST_*: the peer's keys still to come.
         bool     have_ltk_value;        ///< Encryption Information came, Central Identification not yet.
+
+        /**
+         * Keys that came before the controller said the link is encrypted: the peer sends them as soon as it is, and
+         * its ACL data may be handed over before the controller's event. Taken once the event comes.
+         */
+        uint8_t early[LEPAIR_EARLY_MAX][LEPAIR_EARLY_SIZE];
+        uint8_t early_length[LEPAIR_EARLY_MAX];
+        uint8_t early_count;
 
         /** The keys kept: address, controller, name and kind are the owner's to fill. */
         bt_bond bond;

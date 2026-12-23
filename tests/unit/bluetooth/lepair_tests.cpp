@@ -381,6 +381,7 @@ struct Pairing : ::testing::Test
     Bytes                                 encrypt_key;
     uint16_t                              encrypt_ediv     = 0xFFFF;
     bool                                  encryption_fails = false;
+    bool keys_before_event = false;  ///< The peer's keys handed over before the controller's Encryption Change.
 
     static void send(void *context, const uint8_t *pdu, size_t length)
     {
@@ -449,6 +450,16 @@ struct Pairing : ::testing::Test
 
                 ASSERT_EQ(encrypt_key, peripheral.ltk);
                 peripheral.encrypted();
+
+                // As with an iPhone: its keys, sent once the link is encrypted, come before the controller's event.
+                while(keys_before_event && !peripheral.outbox.empty())
+                {
+                    Bytes pdu = peripheral.outbox.front();
+
+                    peripheral.outbox.pop_front();
+                    lepair_receive(&s, now, pdu.data(), pdu.size());
+                }
+
                 lepair_encrypted(&s, now, 0, true);
                 continue;
             }
@@ -505,6 +516,23 @@ TEST_F(Pairing, SecureConnectionsNumericComparison)
 
     // The secrets are forgotten once done.
     EXPECT_EQ(Bytes(s.dhkey, s.dhkey + 32), Bytes(32, 0));
+}
+
+TEST_F(Pairing, KeysBeforeTheEncryptionEvent)
+{
+    keys_before_event = true;
+    start();
+    run();
+    ASSERT_EQ(s.state, LEPAIR_USER_CONFIRM);
+    lepair_confirm(&s, now, true);
+    run();
+
+    ASSERT_EQ(s.state, LEPAIR_DONE);
+    EXPECT_EQ(last_failure_sent(), 0);
+    EXPECT_EQ(s.bond.keys, BT_BOND_LTK | BT_BOND_IRK | BT_BOND_IDENTITY);
+    EXPECT_EQ(Bytes(s.bond.irk, s.bond.irk + 16), peripheral.irk);
+    EXPECT_EQ(Bytes(s.bond.identity, s.bond.identity + 6), Bytes(identity_address, identity_address + 6));
+    EXPECT_EQ(s.early_count, 0);
 }
 
 TEST_F(Pairing, SecureConnectionsJustWorks)

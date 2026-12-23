@@ -84,6 +84,7 @@ static void forget(lepair *s)
     zero(s->tk, sizeof(s->tk));
     zero(s->mac_key, sizeof(s->mac_key));
     zero(s->key, sizeof(s->key));
+    zero(s->early, sizeof(s->early));
     zero(s->local_nonce, sizeof(s->local_nonce));
 }
 
@@ -596,6 +597,17 @@ void lepair_receive(lepair *s, uint64_t now, const uint8_t *data, size_t length)
         case LEPAIR_KEYS:
             key_received(s, &p);
             return;
+        case LEPAIR_ENCRYPTING:
+            // A key the peer sent once the link was encrypted, come before the controller's event says it is.
+            if(p.code >= SMP_ENCRYPTION_INFO && p.code <= SMP_SIGNING_INFO && length <= LEPAIR_EARLY_SIZE &&
+               s->early_count < LEPAIR_EARLY_MAX)
+            {
+                copy(s->early[s->early_count], data, length);
+                s->early_length[s->early_count++] = (uint8_t)length;
+                return;
+            }
+
+            break;
         default:
             break;
     }
@@ -664,7 +676,16 @@ void lepair_encrypted(lepair *s, uint64_t now, uint8_t status, bool on)
 
     s->state    = LEPAIR_KEYS;
     s->deadline = now + LEPAIR_TIMEOUT;
-    finish_if_done(s);
+
+    // The keys that came before this event, in their order.
+    uint8_t early = s->early_count;
+
+    s->early_count = 0;
+
+    for(uint8_t i = 0; i < early && s->state == LEPAIR_KEYS; i++)
+        lepair_receive(s, now, s->early[i], s->early_length[i]);
+
+    if(s->state == LEPAIR_KEYS) finish_if_done(s);
 }
 
 void lepair_tick(lepair *s, uint64_t now)
