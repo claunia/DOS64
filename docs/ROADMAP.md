@@ -2072,7 +2072,9 @@ a program through the kernel's debugging system calls (D054); this milestone add
 - [ ] Expressions in C and C++: variables, members, indexing, pointers and dereferencing, casts, arithmetic and
       comparisons, registers, shown in their types (structures and classes expanded, arrays, strings, enumerations by
       name) and set; unit tested
-- [ ] The loaded DLLs listed with their bases and whether their debugging information was found
+- [x] The loaded DLLs listed with their bases and whether their debugging information was found
+      (DEBUG's .DLL: the program and the DLLs it was linked with, with their ranges, paths and where their debugging
+      information came from; in the M29 LEMU scenario, `tests/lemu/m29-debug`)
 
 ### Full-screen view
 
