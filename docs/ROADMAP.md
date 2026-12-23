@@ -2045,7 +2045,12 @@ controller through to the VM, and the exit criteria are on real hardware.
       disconnected, reconnected by itself and forgotten in Paired, V making DOS64 visible and an iPhone pairing in
       through the view's window with the number compared, authenticated with Secure Connections; its pictures are
       in the User's Guide)
-- [ ] Each driver's and `BLUETOOTH`'s HELP topics, and a LEMU scenario with a controller passed through to QEMU
+- [x] Each driver's and `BLUETOOTH`'s HELP topics, and a LEMU scenario with a controller passed through to QEMU
+      (the HELP topics of BLUETOOTH, BTAUDIO.SYS, BTINTEL.SYS and BTRTL.SYS complete against the code: every form and
+      switch of `/?`, the full-screen view's keys, VISIBLE under HOSTNAME's name, the headset's device chosen in MIXER,
+      the button, and a page of troubleshooting; the User's Guide's chapter agrees with them. The LEMU scenario with
+      the controllers passed through was run by hand, with the CSR8510 dongle here and the AX210 on artemisa, as the
+      user decided, rather than committed)
 
 **Exit criteria:** On real hardware with a built-in controller and with a USB dongle, `BLUETOOTH` pairs a keyboard, a
 mouse, a gamepad and a pair of headphones; after a restart, each reconnects by itself when switched on, the keyboard
