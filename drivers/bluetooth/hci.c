@@ -608,3 +608,161 @@ bool hci_le_buffer_size(const uint8_t *parameters, size_t length, uint16_t *acl_
 
     return true;
 }
+
+// ----- Pairing and encryption
+
+static uint32_t le32(const uint8_t *p)
+{ return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
+
+bool hci_pairing_event(const uint8_t *event, size_t length, hci_pairing *out)
+{
+    if(!event_length(event, length, 3)) return false;
+
+    // Each event's length: its header and parameters (volume 4, part E, 7.7).
+    size_t need;
+
+    switch(event[0])
+    {
+        case HCI_EV_AUTHENTICATION_COMPLETE:
+        case HCI_EV_ENCRYPTION_KEY_REFRESH:
+            need = 5;
+            break;
+        case HCI_EV_ENCRYPTION_CHANGE:
+            need = 6;
+            break;
+        case HCI_EV_PIN_CODE_REQUEST:
+        case HCI_EV_LINK_KEY_REQUEST:
+        case HCI_EV_IO_CAPABILITY_REQUEST:
+        case HCI_EV_USER_PASSKEY_REQUEST:
+            need = 8;
+            break;
+        case HCI_EV_SIMPLE_PAIRING_COMPLETE:
+        case HCI_EV_KEYPRESS_NOTIFICATION:
+            need = 9;
+            break;
+        case HCI_EV_IO_CAPABILITY_RESPONSE:
+            need = 11;
+            break;
+        case HCI_EV_USER_CONFIRMATION_REQUEST:
+        case HCI_EV_USER_PASSKEY_NOTIFICATION:
+            need = 12;
+            break;
+        case HCI_EV_LINK_KEY_NOTIFICATION:
+            need = 25;
+            break;
+        case HCI_EV_LE_META:
+            if(event[2] != HCI_LE_EV_LTK_REQUEST) return false;
+
+            need = 15;
+            break;
+        default:
+            return false;
+    }
+
+    if(!event_length(event, length, need)) return false;
+
+    for(size_t i = 0; i < sizeof(*out); i++) ((uint8_t *)out)[i] = 0;
+
+    out->code = event[0];
+
+    const uint8_t *p = event + 2;
+
+    switch(event[0])
+    {
+        case HCI_EV_AUTHENTICATION_COMPLETE:
+        case HCI_EV_ENCRYPTION_KEY_REFRESH:
+            out->status = p[0];
+            out->handle = le16(p + 1) & 0x0FFF;
+            break;
+        case HCI_EV_ENCRYPTION_CHANGE:
+            out->status     = p[0];
+            out->handle     = le16(p + 1) & 0x0FFF;
+            out->encryption = p[3];
+            break;
+        case HCI_EV_SIMPLE_PAIRING_COMPLETE:
+            out->status = p[0];
+            copy(out->address, p + 1, 6);
+            break;
+        case HCI_EV_LE_META:
+            out->code   = HCI_LE_EV_LTK_REQUEST;
+            out->handle = le16(p + 1) & 0x0FFF;
+            copy(out->rand, p + 3, 8);
+            out->ediv = le16(p + 11);
+            break;
+        default:
+            copy(out->address, p, 6);
+            break;
+    }
+
+    switch(event[0])
+    {
+        case HCI_EV_IO_CAPABILITY_RESPONSE:
+            out->io   = p[6];
+            out->oob  = p[7];
+            out->auth = p[8];
+            break;
+        case HCI_EV_USER_CONFIRMATION_REQUEST:
+        case HCI_EV_USER_PASSKEY_NOTIFICATION:
+            out->value = le32(p + 6);
+            break;
+        case HCI_EV_KEYPRESS_NOTIFICATION:
+            out->keypress = p[6];
+            break;
+        case HCI_EV_LINK_KEY_NOTIFICATION:
+            copy(out->key, p + 6, 16);
+            out->key_type = p[22];
+            break;
+        default:
+            break;
+    }
+
+    return true;
+}
+
+size_t hci_link_key_reply(uint8_t *out, const uint8_t address[6], const uint8_t key[16])
+{
+    copy(out, address, 6);
+    copy(out + 6, key, 16);
+    return 22;
+}
+
+size_t hci_io_capability_reply(uint8_t *out, const uint8_t address[6], uint8_t io, uint8_t auth)
+{
+    copy(out, address, 6);
+    out[6] = io;
+    out[7] = 0;  // No out-of-band data.
+    out[8] = auth;
+    return 9;
+}
+
+size_t hci_passkey_reply(uint8_t *out, const uint8_t address[6], uint32_t passkey)
+{
+    copy(out, address, 6);
+    put16(out + 6, (uint16_t)passkey);
+    put16(out + 8, (uint16_t)(passkey >> 16));
+    return 10;
+}
+
+size_t hci_address_reason(uint8_t *out, const uint8_t address[6], uint8_t reason)
+{
+    copy(out, address, 6);
+    out[6] = reason;
+    return 7;
+}
+
+size_t hci_le_enable_encryption(uint8_t *out, uint16_t handle, const uint8_t rand[8], uint16_t ediv,
+                                const uint8_t ltk[16])
+{
+    put16(out, handle);
+    copy(out + 2, rand, 8);
+    put16(out + 10, ediv);
+    copy(out + 12, ltk, 16);
+    return 28;
+}
+
+size_t hci_handle_byte(uint8_t *out, uint16_t handle, uint8_t value)
+{
+    put16(out, handle);
+    out[2] = value;
+    return 3;
+}

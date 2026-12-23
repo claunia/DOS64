@@ -517,3 +517,153 @@ TEST(Hci, BufferSizes)
     EXPECT_EQ(length, 0);
     EXPECT_EQ(packets, 0);
 }
+
+TEST(Hci, PairingEvents)
+{
+    // Laid out as volume 4, part E, 7.7 has them; the address 11:22:33:44:55:66, its least significant byte first.
+    const uint8_t address[] = {0x66, 0x55, 0x44, 0x33, 0x22, 0x11};
+    hci_pairing   e;
+
+    const uint8_t io_request[] = {HCI_EV_IO_CAPABILITY_REQUEST, 6, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11};
+
+    ASSERT_TRUE(hci_pairing_event(io_request, sizeof(io_request), &e));
+    EXPECT_EQ(e.code, HCI_EV_IO_CAPABILITY_REQUEST);
+    EXPECT_EQ(std::vector<uint8_t>(e.address, e.address + 6), std::vector<uint8_t>(address, address + 6));
+
+    const uint8_t io_response[] = {
+        HCI_EV_IO_CAPABILITY_RESPONSE, 9, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11, 0x03, 0x00, 0x04};
+
+    ASSERT_TRUE(hci_pairing_event(io_response, sizeof(io_response), &e));
+    EXPECT_EQ(e.io, HCI_IO_NO_INPUT_OUTPUT);
+    EXPECT_EQ(e.oob, 0);
+    EXPECT_EQ(e.auth, HCI_AUTH_GENERAL);
+
+    // 123456 is 0001E240h.
+    const uint8_t confirm[] = {
+        HCI_EV_USER_CONFIRMATION_REQUEST, 10, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11, 0x40, 0xE2, 0x01, 0x00};
+
+    ASSERT_TRUE(hci_pairing_event(confirm, sizeof(confirm), &e));
+    EXPECT_EQ(e.value, 123456u);
+
+    const uint8_t passkey[] = {
+        HCI_EV_USER_PASSKEY_NOTIFICATION, 10, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11, 0x3F, 0x42, 0x0F, 0x00};
+
+    ASSERT_TRUE(hci_pairing_event(passkey, sizeof(passkey), &e));
+    EXPECT_EQ(e.code, HCI_EV_USER_PASSKEY_NOTIFICATION);
+    EXPECT_EQ(e.value, 999999u);
+
+    const uint8_t keypress[] = {HCI_EV_KEYPRESS_NOTIFICATION, 7, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11, 0x01};
+
+    ASSERT_TRUE(hci_pairing_event(keypress, sizeof(keypress), &e));
+    EXPECT_EQ(e.keypress, HCI_KEYPRESS_ENTERED);
+
+    const uint8_t complete[] = {HCI_EV_SIMPLE_PAIRING_COMPLETE, 7, 0x05, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11};
+
+    ASSERT_TRUE(hci_pairing_event(complete, sizeof(complete), &e));
+    EXPECT_EQ(e.status, HCI_ERROR_AUTHENTICATION_FAILURE);
+    EXPECT_EQ(e.address[5], 0x11);
+
+    std::vector<uint8_t> notification = {HCI_EV_LINK_KEY_NOTIFICATION, 23, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11};
+
+    for(int i = 0; i < 16; i++) notification.push_back((uint8_t)(0xA0 + i));
+
+    notification.push_back(HCI_LINK_KEY_UNAUTHENTICATED_SC);
+    ASSERT_TRUE(hci_pairing_event(notification.data(), notification.size(), &e));
+    EXPECT_EQ(e.key[0], 0xA0);
+    EXPECT_EQ(e.key[15], 0xAF);
+    EXPECT_EQ(e.key_type, HCI_LINK_KEY_UNAUTHENTICATED_SC);
+
+    // Cut short: refused.
+    EXPECT_FALSE(hci_pairing_event(notification.data(), notification.size() - 1, &e));
+    notification[1] = 22;
+    EXPECT_FALSE(hci_pairing_event(notification.data(), notification.size() - 1, &e));
+
+    const uint8_t auth[] = {HCI_EV_AUTHENTICATION_COMPLETE, 3, 0x00, 0x0B, 0x00};
+
+    ASSERT_TRUE(hci_pairing_event(auth, sizeof(auth), &e));
+    EXPECT_EQ(e.status, 0);
+    EXPECT_EQ(e.handle, 0x00B);
+
+    const uint8_t encryption[] = {HCI_EV_ENCRYPTION_CHANGE, 4, 0x00, 0x0B, 0x20, 0x01};
+
+    ASSERT_TRUE(hci_pairing_event(encryption, sizeof(encryption), &e));
+    EXPECT_EQ(e.handle, 0x00B);  // The flags above the handle's 12 bits are not its.
+    EXPECT_EQ(e.encryption, 1);
+
+    const uint8_t refresh[] = {HCI_EV_ENCRYPTION_KEY_REFRESH, 3, 0x00, 0x40, 0x00};
+
+    ASSERT_TRUE(hci_pairing_event(refresh, sizeof(refresh), &e));
+    EXPECT_EQ(e.handle, 0x040);
+
+    const uint8_t link_key[] = {HCI_EV_LINK_KEY_REQUEST, 6, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11};
+    const uint8_t pin[]      = {HCI_EV_PIN_CODE_REQUEST, 6, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11};
+    const uint8_t request[]  = {HCI_EV_USER_PASSKEY_REQUEST, 6, 0x66, 0x55, 0x44, 0x33, 0x22, 0x11};
+
+    ASSERT_TRUE(hci_pairing_event(link_key, sizeof(link_key), &e));
+    EXPECT_EQ(e.code, HCI_EV_LINK_KEY_REQUEST);
+    ASSERT_TRUE(hci_pairing_event(pin, sizeof(pin), &e));
+    EXPECT_EQ(e.code, HCI_EV_PIN_CODE_REQUEST);
+    ASSERT_TRUE(hci_pairing_event(request, sizeof(request), &e));
+    EXPECT_EQ(e.code, HCI_EV_USER_PASSKEY_REQUEST);
+
+    // LE's Long Term Key Request: the handle, Rand and EDIV.
+    const uint8_t ltk[] = {HCI_EV_LE_META, 13, HCI_LE_EV_LTK_REQUEST, 0x41, 0x00, 1, 2, 3, 4, 5, 6, 7, 8, 0x34, 0x12};
+
+    ASSERT_TRUE(hci_pairing_event(ltk, sizeof(ltk), &e));
+    EXPECT_EQ(e.code, HCI_LE_EV_LTK_REQUEST);
+    EXPECT_EQ(e.handle, 0x041);
+    EXPECT_EQ(e.rand[7], 8);
+    EXPECT_EQ(e.ediv, 0x1234);
+
+    // Other events are not the pairing's.
+    const uint8_t other[] = {HCI_EV_LE_META, 3, HCI_LE_EV_CONNECTION_UPDATE, 0, 0};
+
+    EXPECT_FALSE(hci_pairing_event(other, sizeof(other), &e));
+
+    const uint8_t inquiry[] = {HCI_EV_INQUIRY_COMPLETE, 1, 0};
+
+    EXPECT_FALSE(hci_pairing_event(inquiry, sizeof(inquiry), &e));
+}
+
+TEST(Hci, PairingReplies)
+{
+    const uint8_t address[] = {0x66, 0x55, 0x44, 0x33, 0x22, 0x11};
+    uint8_t       key[16], out[32];
+
+    for(int i = 0; i < 16; i++) key[i] = (uint8_t)i;
+
+    ASSERT_EQ(hci_link_key_reply(out, address, key), 22u);
+    EXPECT_EQ(out[0], 0x66);
+    EXPECT_EQ(out[6], 0);
+    EXPECT_EQ(out[21], 15);
+
+    ASSERT_EQ(hci_io_capability_reply(out, address, HCI_IO_DISPLAY_YES_NO, HCI_AUTH_GENERAL | HCI_AUTH_MITM), 9u);
+    EXPECT_EQ(std::vector<uint8_t>(out + 6, out + 9), (std::vector<uint8_t>{0x01, 0x00, 0x05}));
+
+    ASSERT_EQ(hci_passkey_reply(out, address, 123456), 10u);
+    EXPECT_EQ(std::vector<uint8_t>(out + 6, out + 10), (std::vector<uint8_t>{0x40, 0xE2, 0x01, 0x00}));
+
+    ASSERT_EQ(hci_address_reason(out, address, HCI_ERROR_PAIRING_NOT_ALLOWED), 7u);
+    EXPECT_EQ(out[6], 0x18);
+
+    const uint8_t rand[8] = {1, 2, 3, 4, 5, 6, 7, 8};
+
+    ASSERT_EQ(hci_le_enable_encryption(out, 0x041, rand, 0xBEEF, key), 28u);
+    EXPECT_EQ(out[0], 0x41);
+    EXPECT_EQ(out[1], 0x00);
+    EXPECT_EQ(out[2], 1);
+    EXPECT_EQ(out[10], 0xEF);
+    EXPECT_EQ(out[11], 0xBE);
+    EXPECT_EQ(out[12], 0);
+    EXPECT_EQ(out[27], 15);
+
+    ASSERT_EQ(hci_handle_byte(out, 0x00B, 1), 3u);
+    EXPECT_EQ(std::vector<uint8_t>(out, out + 3), (std::vector<uint8_t>{0x0B, 0x00, 0x01}));
+
+    // Opcodes of volume 4, part E, 7.1 and 7.3.
+    EXPECT_EQ(HCI_AUTHENTICATION_REQUESTED, 0x0411);
+    EXPECT_EQ(HCI_IO_CAPABILITY_REQUEST_REPLY, 0x042B);
+    EXPECT_EQ(HCI_WRITE_SIMPLE_PAIRING_MODE, 0x0C56);
+    EXPECT_EQ(HCI_WRITE_SECURE_CONNECTIONS_HOST, 0x0C7A);
+    EXPECT_EQ(HCI_LE_ENABLE_ENCRYPTION, 0x2019);
+}

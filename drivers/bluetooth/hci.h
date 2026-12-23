@@ -64,6 +64,17 @@ extern "C"
 #define HCI_REJECT_CONNECTION_REQUEST           HCI_OPCODE(0x01, 0x000A)
 #define HCI_REMOTE_NAME_REQUEST                 HCI_OPCODE(0x01, 0x0019)
 #define HCI_REMOTE_NAME_REQUEST_CANCEL          HCI_OPCODE(0x01, 0x001A)
+#define HCI_LINK_KEY_REQUEST_REPLY              HCI_OPCODE(0x01, 0x000B)
+#define HCI_LINK_KEY_REQUEST_NEGATIVE_REPLY     HCI_OPCODE(0x01, 0x000C)
+#define HCI_PIN_CODE_REQUEST_NEGATIVE_REPLY     HCI_OPCODE(0x01, 0x000E)
+#define HCI_AUTHENTICATION_REQUESTED            HCI_OPCODE(0x01, 0x0011)
+#define HCI_SET_CONNECTION_ENCRYPTION           HCI_OPCODE(0x01, 0x0013)
+#define HCI_IO_CAPABILITY_REQUEST_REPLY         HCI_OPCODE(0x01, 0x002B)
+#define HCI_USER_CONFIRMATION_REPLY             HCI_OPCODE(0x01, 0x002C)
+#define HCI_USER_CONFIRMATION_NEGATIVE_REPLY    HCI_OPCODE(0x01, 0x002D)
+#define HCI_USER_PASSKEY_REPLY                  HCI_OPCODE(0x01, 0x002E)
+#define HCI_USER_PASSKEY_NEGATIVE_REPLY         HCI_OPCODE(0x01, 0x002F)
+#define HCI_IO_CAPABILITY_NEGATIVE_REPLY        HCI_OPCODE(0x01, 0x0034)
 #define HCI_SET_EVENT_MASK                      HCI_OPCODE(0x03, 0x0001)
 #define HCI_RESET                               HCI_OPCODE(0x03, 0x0003)
 #define HCI_WRITE_LOCAL_NAME                    HCI_OPCODE(0x03, 0x0013)
@@ -71,7 +82,9 @@ extern "C"
 #define HCI_WRITE_SCAN_ENABLE                   HCI_OPCODE(0x03, 0x001A)
 #define HCI_WRITE_CLASS_OF_DEVICE               HCI_OPCODE(0x03, 0x0024)
 #define HCI_WRITE_INQUIRY_MODE                  HCI_OPCODE(0x03, 0x0045)
+#define HCI_WRITE_SIMPLE_PAIRING_MODE           HCI_OPCODE(0x03, 0x0056)
 #define HCI_WRITE_LE_HOST_SUPPORT               HCI_OPCODE(0x03, 0x006D)
+#define HCI_WRITE_SECURE_CONNECTIONS_HOST       HCI_OPCODE(0x03, 0x007A)
 #define HCI_READ_LOCAL_VERSION                  HCI_OPCODE(0x04, 0x0001)
 #define HCI_READ_LOCAL_COMMANDS                 HCI_OPCODE(0x04, 0x0002)
 #define HCI_READ_LOCAL_FEATURES                 HCI_OPCODE(0x04, 0x0003)
@@ -84,6 +97,8 @@ extern "C"
 #define HCI_LE_CREATE_CONNECTION                HCI_OPCODE(0x08, 0x000D)
 #define HCI_LE_CREATE_CONNECTION_CANCEL         HCI_OPCODE(0x08, 0x000E)
 #define HCI_LE_CONNECTION_UPDATE                HCI_OPCODE(0x08, 0x0013)
+#define HCI_LE_ENABLE_ENCRYPTION                HCI_OPCODE(0x08, 0x0019)
+#define HCI_LE_LTK_REQUEST_NEGATIVE_REPLY       HCI_OPCODE(0x08, 0x001B)
 #define HCI_LE_PARAMETER_REQUEST_REPLY          HCI_OPCODE(0x08, 0x0020)
 #define HCI_LE_PARAMETER_REQUEST_NEGATIVE_REPLY HCI_OPCODE(0x08, 0x0021)
 #define HCI_LE_EXTENDED_CREATE_CONNECTION       HCI_OPCODE(0x08, 0x0043)
@@ -94,30 +109,49 @@ extern "C"
 #define HCI_EV_CONNECTION_COMPLETE             0x03
 #define HCI_EV_CONNECTION_REQUEST              0x04
 #define HCI_EV_DISCONNECTION_COMPLETE          0x05
+#define HCI_EV_AUTHENTICATION_COMPLETE         0x06
 #define HCI_EV_REMOTE_NAME_COMPLETE            0x07
+#define HCI_EV_ENCRYPTION_CHANGE               0x08
 #define HCI_EV_COMMAND_COMPLETE                0x0E
 #define HCI_EV_COMMAND_STATUS                  0x0F
 #define HCI_EV_HARDWARE_ERROR                  0x10
 #define HCI_EV_ROLE_CHANGE                     0x12
 #define HCI_EV_COMPLETED_PACKETS               0x13
+#define HCI_EV_PIN_CODE_REQUEST                0x16
+#define HCI_EV_LINK_KEY_REQUEST                0x17
+#define HCI_EV_LINK_KEY_NOTIFICATION           0x18
 #define HCI_EV_INQUIRY_RESULT_RSSI             0x22
 #define HCI_EV_EXTENDED_INQUIRY_RESULT         0x2F
+#define HCI_EV_ENCRYPTION_KEY_REFRESH          0x30
+#define HCI_EV_IO_CAPABILITY_REQUEST           0x31
+#define HCI_EV_IO_CAPABILITY_RESPONSE          0x32
+#define HCI_EV_USER_CONFIRMATION_REQUEST       0x33
+#define HCI_EV_USER_PASSKEY_REQUEST            0x34
+#define HCI_EV_SIMPLE_PAIRING_COMPLETE         0x36
+#define HCI_EV_USER_PASSKEY_NOTIFICATION       0x3B
+#define HCI_EV_KEYPRESS_NOTIFICATION           0x3C
 #define HCI_EV_LE_META                         0x3E
 #define HCI_LE_EV_CONNECTION_COMPLETE          0x01
 #define HCI_LE_EV_ADVERTISING_REPORT           0x02
 #define HCI_LE_EV_CONNECTION_UPDATE            0x03
+#define HCI_LE_EV_LTK_REQUEST                  0x05
 #define HCI_LE_EV_PARAMETER_REQUEST            0x06
 #define HCI_LE_EV_ENHANCED_CONNECTION_COMPLETE 0x0A
 
 /// Error codes (volume 1, part F), as statuses and reasons.
 #define HCI_ERROR_UNKNOWN_CONNECTION      0x02
 #define HCI_ERROR_PAGE_TIMEOUT            0x04
+#define HCI_ERROR_AUTHENTICATION_FAILURE  0x05
+#define HCI_ERROR_KEY_MISSING             0x06
 #define HCI_ERROR_CONNECTION_TIMEOUT      0x08
 #define HCI_ERROR_COMMAND_DISALLOWED      0x0C
 #define HCI_ERROR_LIMITED_RESOURCES       0x0D
+#define HCI_ERROR_SECURITY_REJECTED       0x0E
 #define HCI_ERROR_UNACCEPTABLE_ADDRESS    0x0F
 #define HCI_ERROR_REMOTE_USER             0x13
 #define HCI_ERROR_LOCAL_HOST              0x16
+#define HCI_ERROR_REPEATED_ATTEMPTS       0x17
+#define HCI_ERROR_PAIRING_NOT_ALLOWED     0x18
 #define HCI_ERROR_UNACCEPTABLE_PARAMETERS 0x3B
 #define HCI_ERROR_FAILED_TO_ESTABLISH     0x3E
 
@@ -154,6 +188,34 @@ extern "C"
 /// The commands a controller has (volume 4, part E, 6.27), octet and bit, as Read Local Supported Commands gives them.
 #define HCI_COMMANDS_LE_CREATE_CONNECTION(c)          HCI_FEATURE(c, 26, 4)
 #define HCI_COMMANDS_LE_EXTENDED_CREATE_CONNECTION(c) HCI_FEATURE(c, 37, 7)
+#define HCI_COMMANDS_WRITE_SECURE_CONNECTIONS_HOST(c) HCI_FEATURE(c, 32, 3)
+
+/// Secure Simple Pairing's IO capabilities (volume 4, part E, 7.1.29), SMP's first four.
+#define HCI_IO_DISPLAY_ONLY    0x00
+#define HCI_IO_DISPLAY_YES_NO  0x01
+#define HCI_IO_KEYBOARD_ONLY   0x02
+#define HCI_IO_NO_INPUT_OUTPUT 0x03
+
+/// Secure Simple Pairing's authentication requirements: their bit 0 asks for MITM protection.
+#define HCI_AUTH_NO_BONDING 0x00
+#define HCI_AUTH_DEDICATED  0x02
+#define HCI_AUTH_GENERAL    0x04
+#define HCI_AUTH_MITM       0x01
+
+/// Keypress Notification's types (volume 4, part E, 7.7.49).
+#define HCI_KEYPRESS_STARTED   0
+#define HCI_KEYPRESS_ENTERED   1
+#define HCI_KEYPRESS_ERASED    2
+#define HCI_KEYPRESS_CLEARED   3
+#define HCI_KEYPRESS_COMPLETED 4
+
+/// Link key types of Link Key Notification: the odd ones of 4 to 8 are unauthenticated, 7 and 8 from P-256.
+#define HCI_LINK_KEY_COMBINATION        0x00
+#define HCI_LINK_KEY_UNAUTHENTICATED    0x04
+#define HCI_LINK_KEY_AUTHENTICATED      0x05
+#define HCI_LINK_KEY_CHANGED            0x06
+#define HCI_LINK_KEY_UNAUTHENTICATED_SC 0x07
+#define HCI_LINK_KEY_AUTHENTICATED_SC   0x08
 
 /// The page timeout DOS64 sets, in slots of 0.625 ms: 5.12 s, the specification's default.
 #define HCI_PAGE_TIMEOUT 0x2000
@@ -211,6 +273,53 @@ extern "C"
         uint8_t           address[6];
         hci_le_parameters parameters;  ///< LE's: interval_min and interval_max are the interval chosen.
     } hci_connection;
+
+    /**
+     * A pairing's or encryption's event, taken apart by hci_pairing_event(): which fields hold something depends on
+     * @p code.
+     */
+    typedef struct
+    {
+        uint8_t  code;           ///< HCI_EV_*, or HCI_LE_EV_LTK_REQUEST for LE's Long Term Key Request.
+        uint8_t  status;         ///< Authentication Complete, Encryption Change, Key Refresh, Simple Pairing Complete.
+        uint16_t handle;         ///< Authentication Complete, Encryption Change, Key Refresh, LTK Request.
+        uint8_t  address[6];     ///< The events of BR/EDR's pairing, as HCI sends it.
+        uint32_t value;          ///< User Confirmation Request's number, User Passkey Notification's passkey.
+        uint8_t  io, oob, auth;  ///< IO Capability Response's.
+        uint8_t  key[16];        ///< Link Key Notification's link key.
+        uint8_t  key_type;       ///< Link Key Notification's HCI_LINK_KEY_*.
+        uint8_t  encryption;     ///< Encryption Change's: 0 off, 1 on (E0, or AES-CCM on LE), 2 AES-CCM on BR/EDR.
+        uint8_t  keypress;       ///< Keypress Notification's HCI_KEYPRESS_*.
+        uint16_t ediv;           ///< LTK Request's.
+        uint8_t  rand[8];
+    } hci_pairing;
+
+    /**
+     * Takes a pairing's or encryption's event apart: Authentication Complete, Encryption Change, PIN Code Request, Link
+     * Key Request and Notification, Encryption Key Refresh Complete, IO Capability Request and Response, User
+     * Confirmation Request, User Passkey Request and Notification, Keypress Notification, Simple Pairing Complete, and
+     * LE's Long Term Key Request. False for another event, or one too short.
+     */
+    bool hci_pairing_event(const uint8_t *event, size_t length, hci_pairing *out);
+
+    /** Builds Link Key Request Reply's parameters in @p out, 22 bytes. */
+    size_t hci_link_key_reply(uint8_t *out, const uint8_t address[6], const uint8_t key[16]);
+
+    /** Builds IO Capability Request Reply's parameters in @p out, 9 bytes: no out-of-band data. */
+    size_t hci_io_capability_reply(uint8_t *out, const uint8_t address[6], uint8_t io, uint8_t auth);
+
+    /** Builds User Passkey Request Reply's parameters in @p out, 10 bytes. */
+    size_t hci_passkey_reply(uint8_t *out, const uint8_t address[6], uint32_t passkey);
+
+    /** Builds a command's parameters of an address and a byte, as IO Capability Request Negative Reply's: 7 bytes. */
+    size_t hci_address_reason(uint8_t *out, const uint8_t address[6], uint8_t reason);
+
+    /** Builds LE Enable Encryption's parameters in @p out, 28 bytes: the LTK, its EDIV and its Rand. */
+    size_t hci_le_enable_encryption(uint8_t *out, uint16_t handle, const uint8_t rand[8], uint16_t ediv,
+                                    const uint8_t ltk[16]);
+
+    /** Builds a command's parameters of a handle and a byte, as Set Connection Encryption's: 3 bytes. */
+    size_t hci_handle_byte(uint8_t *out, uint16_t handle, uint8_t value);
 
     /** Builds a command: its bytes in @p out, which takes HCI_COMMAND_HEADER + @p length of them; their count. */
     size_t hci_command(uint8_t *out, uint16_t opcode, const void *parameters, uint8_t length);
