@@ -746,7 +746,10 @@ static void list_name(dir_state *state, const char *name)
     int drive = isalpha((unsigned char)directory[0]) && directory[1] == ':' ? toupper((unsigned char)directory[0]) - 'A'
                                                                             : (int)dos64_get_drive();
     dos64_drive_info info;
-    bool             known = dos64_get_drive_info(drive + 1, &info) >= 0;
+    bool unc = (directory[0] == '\\' || directory[0] == '/') && (directory[1] == '\\' || directory[1] == '/');
+
+    // A share named without a drive is no drive's: no drive's volume nor free space is told for it.
+    bool known = !unc && dos64_get_drive_info(drive + 1, &info) >= 0;
 
     state->cluster = known ? info.cluster_size : 0;
 
