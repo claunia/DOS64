@@ -7,6 +7,10 @@
 tests/lemu/m29-inspect/inspect.sh
 ```
 
+The build splits the debugging information of `DBGEXPR.EXE`, `DBGEXPRX.EXE` and `TESTDLL.DLL` from them as
+it stages them: the script copies their debug files from the build's symbol tree, `build/<preset>/symbols`, into the
+disk's `\DOS64\SYMBOLS`, as their debug package installs them, where DEBUG finds them.
+
 It boots a FAT disk of `tests/lemu/vms/make-disk.sh` whose `AUTOEXEC.BAT` runs DEBUG on two programs that the SDK
 builds with debugging information (`tests/sdk/dbgexpr`), both linked with `TESTDLL.DLL` of `tests/programs`, with the
 output on COM1:

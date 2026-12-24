@@ -7,6 +7,10 @@
 tests/lemu/m29-source/source.sh
 ```
 
+The build splits the debugging information of `DBGSRC.EXE`, `DBGTEST.EXE` and `TESTDLL.DLL` from them as
+it stages them: the script copies their debug files from the build's symbol tree, `build/<preset>/symbols`, into the
+disk's `\DOS64\SYMBOLS`, as their debug package installs them, where DEBUG finds them.
+
 It boots a FAT disk of `tests/lemu/vms/make-disk.sh` whose `AUTOEXEC.BAT` runs DEBUG twice, its commands from a file
 and its output on COM1:
 

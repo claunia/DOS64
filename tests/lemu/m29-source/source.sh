@@ -72,6 +72,12 @@ batch="$work/autoexec.bat"
 
 PRESET="$preset" "$root/tests/lemu/vms/make-disk.sh" "$boot" >/dev/null
 
+# The build split the programs' debugging information from them as it staged them: their debug files go where their
+# debug package puts them, in \DOS64\SYMBOLS, where DEBUG finds them.
+symbols="$root/build/$preset/symbols"
+mmd -i "$boot@@1M" ::/DOS64/SYMBOLS 2>/dev/null
+mcopy -s -o -i "$boot@@1M" "$symbols/DBGSRC.EXE" "$symbols/DBGTEST.EXE" "$symbols/TESTDLL.DLL" ::/DOS64/SYMBOLS/
+
 # The line of dbgsrc.c that ends with the mark L:<name>.
 line()
 {

@@ -55,6 +55,12 @@ cxx_commands="$work/cxxexpr.txt"
 
 PRESET="$preset" "$root/tests/lemu/vms/make-disk.sh" "$boot" >/dev/null
 
+# The build split the programs' debugging information from them as it staged them: their debug files go where their
+# debug package puts them, in \DOS64\SYMBOLS, where DEBUG finds them.
+symbols="$root/build/$preset/symbols"
+mmd -i "$boot@@1M" ::/DOS64/SYMBOLS 2>/dev/null
+mcopy -s -o -i "$boot@@1M" "$symbols/DBGEXPR.EXE" "$symbols/DBGEXPRX.EXE" "$symbols/TESTDLL.DLL" ::/DOS64/SYMBOLS/
+
 # Each program runs to testdll_add, whose prologue three T go through; then its stack, frames and expressions, a
 # variable set, an expression watched at the next stop, and G to the end, where the program prints the variable.
 printf '%s\r\n' 'G @testdll_add' 'T' 'T' 'T' '.K' '.F 1' '.V' '.P *p' '.P p->colour' '.P p->label' '.F 2' '.V' \
