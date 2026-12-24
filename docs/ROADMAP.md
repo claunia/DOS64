@@ -2158,9 +2158,10 @@ a program through the kernel's debugging system calls (D054); this milestone add
 ### Testing
 
 - [x] DEBUG's `/?` text and HELP topic with the new commands and the view
-- [ ] LEMU scenario: a C program and a C++ program with a DLL, built with `-g`, debugged by source line: breakpoints
+- [x] LEMU scenario: a C program and a C++ program with a DLL, built with `-g`, debugged by source line: breakpoints
       on a function and a line, stepping in and out, the call stack, a structure and a class shown, a condition, a
       watchpoint that stops on a write, and a breakpoint in the DLL; then the same with PDB files
+      (`tests/lemu/m29-exit`, on `tests/sdk/dbgexit`'s programs, at DEBUG's prompt and in its full-screen view)
 
 ### Book
 

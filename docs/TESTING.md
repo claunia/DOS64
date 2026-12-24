@@ -209,6 +209,11 @@ the folder (see `tests/lemu/README.md`).
 |           | F9 to a breakpoint, F8, F7 and Alt+F8 by line, F2 setting a breakpoint at the cursor and F9 to it, a
 |           | watched expression, the caller's frame chosen in the call stack, a one-letter command's output, and
 |           | Alt+X back to the prompt
+|           | `tests/lemu/m29-exit/exit.sh`: M29's exit criteria: DEBUG on a C and a C++ program of the SDK built
+|           | with `-g`, each calling a DLL (`tests/sdk/dbgexit`), first with DWARF and then with PDB files, at its
+|           | prompt and in its full-screen view: breakpoints on a function, a method written on one line and a
+|           | line, stepping into and out of the DLL, the call stack with its arguments, the locals, a structure and
+|           | a class with its base, a condition, a watchpoint stopping on a write, and a breakpoint in the DLL
 
 ### Debugging with LEMU
 

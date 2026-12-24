@@ -88,8 +88,8 @@ does:
 
 - Once a scenario has passed, its last step deletes the disks it made with `clean.sh` and their names, as its
   `README.md` says. The scripts that run a scenario by themselves (`shell/check.sh`, `m19-speed`, `m26-suite/check.sh`,
-  `m27-usb`, `m29-debug`, `m29-source`, `m29-view`) do it when every check passes. The logs stay, to be read: QEMU
-  writes each anew on the next run, so they do not grow.
+  `m27-usb`, `m29-debug`, `m29-source`, `m29-inspect`, `m29-view`, `m29-exit`) do it when every check passes. The
+  logs stay, to be read: QEMU writes each anew on the next run, so they do not grow.
 - After a failure nothing is deleted, so that the disks can be examined.
 - `clean.sh --all` empties the folder: every disk, log and copy of the UEFI variables, of every scenario.
 
