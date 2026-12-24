@@ -148,7 +148,7 @@ Sets a breakpoint, which stops the program each time it reaches a place: a funct
 its prologue, and each place the compiler inlined it; a file's line, where its code begins, the file named with or
 without its directory; or an address, a number as C writes it or `@` and a name. With `IF`, a hit counts only when
 the expression, evaluated where the program stopped, is not 0; with `HITS`, the breakpoint stops the program at the
-_n_th hit and each one after it. A condition that cannot be evaluated stops the program, saying why.
+__n__th hit and each one after it. A condition that cannot be evaluated stops the program, saying why.
 
 A breakpoint is kept as written, and found again in the program and its DLLs each time DEBUG loads a program: one
 whose place is in no image loaded waits, pending. `G`, `P`, `.S`, `.N` and `.O` stop at the breakpoints, and DEBUG

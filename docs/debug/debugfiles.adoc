@@ -43,7 +43,7 @@ still knows the names it exports.
 NOTE: To be written: the PDB file that an image names, which DEBUG will look for beside the image.
 
 `.DLL` shows what DEBUG found for each image: the program and its DLLs, where each was loaded, the file it was loaded
-from, and where its debugging information came from. Here `SHAPES.EXE` carries its own, and `GEOM.DLL`'s is in
+from, and where its debugging information came from. Here `SHAPES.EXE` carries its own, and ``GEOM.DLL``'s is in
 `GEOM.DBG`, beside it:
 
 [%autofit]

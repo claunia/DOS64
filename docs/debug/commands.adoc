@@ -23,8 +23,8 @@
 indexterm:[DEBUG,commands]
 DOS64's DEBUG keeps the commands of MS-DOS DEBUG, a letter each, with the parameters they had, for 64-bit programs:
 the registers are the 64-bit ones, addresses have 64 bits, and the work area takes the place of DEBUG's segment.
-Their numbers are hexadecimal. An address below `10000` is an offset in the work area; `@`_name_ and
-`@`_file_`:`_line_ give the addresses of a program's functions, variables and lines.
+Their numbers are hexadecimal. An address below `10000` is an offset in the work area; ``@``__name__ and
+``@``__file__``:``__line__ give the addresses of a program's functions, variables and lines.
 
 The examples of this chapter use the work area of DEBUG started without a file. Where one needs what another did
 first, it says so.

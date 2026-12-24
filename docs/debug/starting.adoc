@@ -66,11 +66,11 @@ any other value is the address itself. So `D 100` shows the work area at its off
 memory at that address.
 
 indexterm:[@ addresses]
-A program built with debugging information gives addresses names. Where a command takes an address, `@`_name_ gives
+A program built with debugging information gives addresses names. Where a command takes an address, ``@``__name__ gives
 the address of a variable, or where a function's body starts, after the prologue that sets up its frame: there its
 arguments are in place, so `G @main` stops where `main` can be looked at, as a breakpoint on it does. `U` alone takes
-a function from its first instruction, so that `U @main` shows the prologue too. `@`_file_`:`_line_ gives the first
-address of a line's code: `G @SHAPES.C:12`. The `@` tells a name from a hexadecimal number, as `add` could be
+a function from its first instruction, so that `U @main` shows the prologue too. ``@``__file__``:``__line__ gives the
+first address of a line's code: `G @SHAPES.C:12`. The `@` tells a name from a hexadecimal number, as `add` could be
 either.
 
 A _range_ is two addresses, its first and its last, or an address followed by `L` and a length: `D 200 2FF` and

@@ -84,7 +84,7 @@ indexterm:[watchpoints,on variables]
 In a program built with debugging information, `.WP` takes a variable by its name instead of an address, or a member
 of a structure, an element of an array, or what a pointer points to: any expression of <<variables>> that names a
 place in memory. The variable is watched whole, its size its type's, unless a size is given; a member or an element
-is watched alone. `@`_name_ gives a variable's address, as in MS-DOS DEBUG's commands, watched as an address is, 4
+is watched alone. ``@``__name__ gives a variable's address, as in MS-DOS DEBUG's commands, watched as an address is, 4
 bytes unless a size is given.
 
 The names are those of the frame chosen with `.F`: a local variable or an argument is watched where it is while its

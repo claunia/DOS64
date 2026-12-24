@@ -141,7 +141,7 @@ No symbol "nosuch" in the current context
 (void *) 0x0000000100950EC8
 ....
 
-In frame 0, `geom_area`'s, `r` is its argument; in frame 2, `main`'s, `i` is its loop's variable, and `shapes` the
+In frame 0, ``geom_area``'s, `r` is its argument; in frame 2, ``main``'s, `i` is its loop's variable, and `shapes` the
 program's static array. `$rip` in frame 2 is where `main` goes on once `add_area` returns, a pointer to code; `rcx`,
 with no variable of that name, is the register, in frame 0, where it is known: 4303069200 is 1007BA010h, the address
 `r` holds.
@@ -315,8 +315,8 @@ RIP=000000010082F7F9  NV UP EI PL NZ NA PE NC
 ....
 
 In a member function, the members of `this` are found by their names, as in the source, and those of its bases too.
-A class is shown with its bases first, each as `<`_base_`> = {...}`, and the hidden pointer to its virtual functions'
-table, `_vptr$shape`:
+A class is shown with its bases first, each as ``<``__base__``> = {...}``, and the hidden pointer to its virtual
+functions' table, `_vptr$shape`:
 
 [%autofit]
 ....

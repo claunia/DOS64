@@ -134,7 +134,7 @@ debugging information, as those of the C library and of a DLL built without it, 
 since it has no line to stop at.
 
 A function that the compiler inlined has no call: its code is in the middle of its caller's. DEBUG follows it as if
-it were called. `.S` goes into it, and each stop names the inlined function with `in` _function_`, inlined into`
+it were called. `.S` goes into it, and each stop names the inlined function with `in` __function__``, inlined into``
 _caller_; `.N` runs it as it runs a call, and `.O` runs until the program leaves it.
 
 A breakpoint, a watchpoint or the end of the program stop a step where they are, as they stop `G`. `G` runs on from

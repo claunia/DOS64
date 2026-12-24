@@ -80,7 +80,7 @@ Addresses are named in the same way: `add_area+18` is 18h bytes past the start o
 
 === Code by Its Name
 
-MS-DOS DEBUG's commands take `@` and a name where they take an address. `U` shows `add_area`'s first 20h bytes:
+MS-DOS DEBUG's commands take `@` and a name where they take an address. `U` shows ``add_area``'s first 20h bytes:
 
 [%autofit]
 ....
