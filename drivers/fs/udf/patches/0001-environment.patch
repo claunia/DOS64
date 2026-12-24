@@ -1,0 +1,57 @@
+SPDX-License-Identifier: LGPL-2.1-or-later
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+A change to libudfread, licensed as libudfread is, under the GNU Lesser General Public License, version 2.1 or
+later; see <https://www.gnu.org/licenses/>.
+
+libudfread without the C library: its files include DOS64's udfenv.h in place of <stdlib.h> and of udfread.h,
+the public header, which DOS64 leaves out. udfenv.h gives them memory, from the program that links them, and the
+constants they took from udfread.h.
+diff --git a/src/ecma167.c b/src/ecma167.c
+index bd40562..3e768d0 100644
+--- a/src/ecma167.c
++++ b/src/ecma167.c
+@@ -25,9 +25,9 @@
+ #endif
+ 
+ #include "ecma167.h"
++#include "udfenv.h"  /* DOS64: memory */
+ 
+ #include <stdint.h>
+-#include <stdlib.h>
+ #include <string.h>
+ 
+ #define ecma_error(...) \
+diff --git a/src/udf_fs.c b/src/udf_fs.c
+index c5c88a3..a520e69 100644
+--- a/src/udf_fs.c
++++ b/src/udf_fs.c
+@@ -28,10 +28,9 @@
+ #include "ecma167.h"
+ 
+ #include "attributes.h"
+-#include "udfread.h"
++#include "udfenv.h"  /* DOS64: constants of the API, and memory */
+ 
+ #include <stdint.h>
+-#include <stdlib.h>
+ #include <string.h>
+ 
+ #define udf_error(...)   udf_log_msg(fs->ecma.lc, UDFREAD_LOG_ERROR, "udfread ERROR: ", __VA_ARGS__)
+diff --git a/src/udf_volume.c b/src/udf_volume.c
+index bf99c01..a7d594f 100644
+--- a/src/udf_volume.c
++++ b/src/udf_volume.c
+@@ -28,10 +28,9 @@
+ #include "ecma167.h"
+ 
+ #include "attributes.h"
+-#include "udfread.h"  /* constants from API */
++#include "udfenv.h"  /* DOS64: constants of the API, and memory */
+ 
+ #include <stdint.h>
+-#include <stdlib.h>
+ #include <string.h>
+ 
+ 
+--

@@ -1,0 +1,463 @@
+SPDX-License-Identifier: LGPL-2.1-or-later
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+A change to libudfread, licensed as libudfread is, under the GNU Lesser General Public License, version 2.1 or
+later; see <https://www.gnu.org/licenses/>.
+
+Logical blocks of 512 to 4096 bytes, as hard disks are formatted, not only 2048: the volume's block size kept in
+ecma_ctx; the volume recognition sequence read at its byte offsets, one descriptor in every 2048 bytes; blocks read
+into buffers of their size, at least 2048 bytes, which the descriptor decoders read; and the buffers and descriptor
+sets that were on the stack taken from the heap, as a driver runs on the kernel's stack.
+diff --git a/src/ecma167.h b/src/ecma167.h
+index 38412e6..fac2bbe 100644
+--- a/src/ecma167.h
++++ b/src/ecma167.h
+@@ -32,8 +32,12 @@
+ typedef struct {
+     udf_lc *lc;
+     /* TODO: allocation pool */
++    uint32_t block_size; /* DOS64: logical block size of the volume, 512 to 4096 bytes */
+ } ecma_ctx;
+ 
++/* DOS64: buffers for one block hold at least 2048 bytes, the size the descriptor decoders read */
++#define UDF_BLOCK_BUFFER(ctx) ((ctx)->block_size > 2048 ? (ctx)->block_size : 2048)
++
+ 
+ /*
+  * Minimal implementation of ECMA-167:
+diff --git a/src/udf_fs.c b/src/udf_fs.c
+index a520e69..9070482 100644
+--- a/src/udf_fs.c
++++ b/src/udf_fs.c
+@@ -150,10 +150,10 @@ void udf_clean_dir_entries(struct udf_dir_entries *p)
+  * FS metadata
+  */
+ 
+-static int _read_descriptor_block(udfread_block_input *input, uint32_t lba, uint8_t *buf)
++static int _read_descriptor_block(struct udf_fs *fs, uint32_t lba, uint8_t *buf)
+ {
+-    if (input->read(input, lba, buf, 1, 0) == 1) {
+-        return decode_descriptor_tag(buf, UDF_BLOCK_SIZE);
++    if (fs->input->read(fs->input, lba, buf, 1, 0) == 1) {
++        return decode_descriptor_tag(buf, fs->ecma.block_size);
+     }
+ 
+     return -1;
+@@ -194,7 +194,7 @@ static int _read_metadata_blocks(struct udf_fs *fs, uint8_t *buf, const struct l
+     /* read first block. Parse and check tag. */
+ 
+     lba    = fs->part.p[part_idx].lba + loc->lba;
+-    tag_id = _read_descriptor_block(fs->input, lba, buf);
++    tag_id = _read_descriptor_block(fs, lba, buf);
+ 
+     if (tag_id < 0) {
+ 
+@@ -202,7 +202,7 @@ static int _read_metadata_blocks(struct udf_fs *fs, uint8_t *buf, const struct l
+         if (fs->part.p[part_idx].mirror_lba) {
+             udf_log("read metadata from lba %u failed, trying mirror\n", lba);
+             lba    = fs->part.p[part_idx].mirror_lba + loc->lba;
+-            tag_id = _read_descriptor_block(fs->input, lba, buf);
++            tag_id = _read_descriptor_block(fs, lba, buf);
+         }
+ 
+         if (tag_id < 0) {
+@@ -213,7 +213,7 @@ static int _read_metadata_blocks(struct udf_fs *fs, uint8_t *buf, const struct l
+ 
+     /* read following blocks without tag parsing and checksum validation */
+ 
+-    for (i = 1; i <= (loc->length - 1) / UDF_BLOCK_SIZE; i++) {
++    for (i = 1; i <= (loc->length - 1) / fs->ecma.block_size; i++) {
+ 
+         if (fs->part.p[part_idx].length && (uint64_t)loc->lba + i >= fs->part.p[part_idx].length) {
+             udf_error("metadata extent outside partition %u\n", loc->partition);
+@@ -221,7 +221,7 @@ static int _read_metadata_blocks(struct udf_fs *fs, uint8_t *buf, const struct l
+         }
+ 
+         lba  = fs->part.p[part_idx].lba + loc->lba + i;
+-        buf += UDF_BLOCK_SIZE;
++        buf += fs->ecma.block_size;
+ 
+         got = fs->input->read(fs->input, lba, buf, 1, 0);
+         if (got != 1) {
+@@ -242,14 +242,14 @@ static int _read_metadata_blocks(struct udf_fs *fs, uint8_t *buf, const struct l
+ 
+ static uint8_t *_read_metadata(struct udf_fs *fs, const struct long_ad *icb, int *tag_id)
+ {
+-    uint32_t  num_blocks = (icb->length + UDF_BLOCK_SIZE - 1) / UDF_BLOCK_SIZE;
++    uint32_t  num_blocks = (icb->length + fs->ecma.block_size - 1) / fs->ecma.block_size;
+     uint8_t  *buf;
+ 
+     if (num_blocks < 1) {
+         return NULL;
+     }
+ 
+-    buf = (uint8_t *)malloc(num_blocks * UDF_BLOCK_SIZE);
++    buf = (uint8_t *)malloc(num_blocks * fs->ecma.block_size);
+     if (!buf) {
+         udf_error("out of memory\n");
+         return NULL;
+@@ -272,7 +272,7 @@ static uint8_t *_read_metadata(struct udf_fs *fs, const struct long_ad *icb, int
+ int udf_find_root_dir(struct udf_fs *fs, const struct long_ad *fsd_loc,
+                       struct file_set_descriptor *fsd)
+ {
+-    uint8_t             buf[UDF_BLOCK_SIZE];
++    uint8_t            *buf;
+     int                 tag_id = -1;
+     int                 part_idx;
+     struct long_ad      loc = *fsd_loc;
+@@ -283,7 +283,7 @@ int udf_find_root_dir(struct udf_fs *fs, const struct long_ad *fsd_loc,
+     /* extent length can be invalid metadata. The pointer always targets the FSD itself:
+      * scan the described extent, but always probe at least one block. */
+ 
+-    num_blocks = fsd_loc->length ? (fsd_loc->length - 1) / UDF_BLOCK_SIZE + 1 : 1;
++    num_blocks = fsd_loc->length ? (fsd_loc->length - 1) / fs->ecma.block_size + 1 : 1;
+ 
+     /* limit scan to partition area (if partition size is known) */
+     part_idx = _partition_index(&fs->part, fsd_loc->partition);
+@@ -305,7 +305,12 @@ int udf_find_root_dir(struct udf_fs *fs, const struct long_ad *fsd_loc,
+ 
+     /* search for File Set Descriptor from the area described by fsd_loc */
+ 
+-    loc.length = UDF_BLOCK_SIZE;
++    buf = (uint8_t *)malloc(UDF_BLOCK_BUFFER(&fs->ecma));
++    if (!buf) {
++        return -1;
++    }
++
++    loc.length = fs->ecma.block_size;
+     for (; num_blocks > 0; num_blocks--, loc.lba++) {
+ 
+         tag_id = _read_metadata_blocks(fs, buf, &loc);
+@@ -319,10 +324,12 @@ int udf_find_root_dir(struct udf_fs *fs, const struct long_ad *fsd_loc,
+     }
+     if (tag_id != ECMA_FileSetDescriptor) {
+         udf_error("didn't find File Set Descriptor\n");
++        free(buf);
+         return -1;
+     }
+ 
+     decode_file_set_descriptor(buf, fsd);
++    free(buf);
+     udf_log("root directory in part %u lba %u\n", fsd->root_icb.partition, fsd->root_icb.lba);
+ 
+     return 0;
+@@ -348,10 +355,10 @@ struct file_entry *udf_read_file_entry(struct udf_fs *fs, const struct long_ad *
+ 
+     switch (tag_id) {
+         case ECMA_FileEntry:
+-            fe = decode_file_entry(&fs->ecma, buf, UDF_BLOCK_SIZE, icb->partition);
++            fe = decode_file_entry(&fs->ecma, buf, fs->ecma.block_size, icb->partition);
+             break;
+         case ECMA_ExtendedFileEntry:
+-            fe = decode_ext_file_entry(&fs->ecma, buf, UDF_BLOCK_SIZE, icb->partition);
++            fe = decode_ext_file_entry(&fs->ecma, buf, fs->ecma.block_size, icb->partition);
+             break;
+         default:
+             udf_error("_read_file_entry: unknown tag %d\n", tag_id);
+@@ -443,7 +450,7 @@ uint32_t udf_file_lba(struct udf_fs *fs, const struct file_entry *fe, uint32_t f
+ 
+     for (i = 0; i < fe->u.ads.num_ad; i++) {
+         const struct long_ad *ad = &fe->u.ads.ad[0];
+-        ad_size = (ad[i].length + UDF_BLOCK_SIZE - 1) / UDF_BLOCK_SIZE;
++        ad_size = (ad[i].length + fs->ecma.block_size - 1) / fs->ecma.block_size;
+         if (file_block < ad_size) {
+ 
+             if (ad[i].extent_type != ECMA_AD_EXTENT_NORMAL) {
+@@ -492,7 +499,7 @@ uint32_t udf_read_file_blocks(struct udf_fs *fs, const struct file_entry *fe,
+     for (i = 0; i < num_blocks; ) {
+         uint32_t extent_length = 0;
+         uint32_t lba;
+-        uint8_t *block = (uint8_t *)buf + UDF_BLOCK_SIZE * i;
++        uint8_t *block = (uint8_t *)buf + fs->ecma.block_size * i;
+         int got;
+ 
+         lba = udf_file_lba(fs, fe, file_block + i, &extent_length);
+@@ -500,10 +507,10 @@ uint32_t udf_read_file_blocks(struct udf_fs *fs, const struct file_entry *fe,
+ 
+         if (!lba) {
+             /* unallocated/unwritten block or EOF */
+-            uint32_t file_blocks = (fe->length + UDF_BLOCK_SIZE - 1) / UDF_BLOCK_SIZE;
++            uint32_t file_blocks = (fe->length + fs->ecma.block_size - 1) / fs->ecma.block_size;
+             if (file_block + i < file_blocks) {
+                 udf_trace("zero-fill unallocated / unwritten block %u\n", file_block + i);
+-                memset(block, 0, UDF_BLOCK_SIZE);
++                memset(block, 0, fs->ecma.block_size);
+                 i++;
+                 continue;
+             }
+@@ -628,7 +635,7 @@ static int _parse_dir_file(struct udf_fs *fs, const uint8_t *data, uint32_t leng
+ /* best effort check: is the first block of the extent entirely zeroed ? */
+ static int _is_zero_block(struct udf_fs *fs, const struct long_ad *loc)
+ {
+-    uint8_t  buf[UDF_BLOCK_SIZE];
++    uint8_t  buf[fs->ecma.block_size];
+     int      part_idx;
+     uint32_t lba, i;
+ 
+@@ -642,7 +649,7 @@ static int _is_zero_block(struct udf_fs *fs, const struct long_ad *loc)
+         return 0;
+     }
+ 
+-    for (i = 0; i < UDF_BLOCK_SIZE; i++) {
++    for (i = 0; i < fs->ecma.block_size; i++) {
+         if (buf[i]) {
+             return 0;
+         }
+diff --git a/src/udf_volume.c b/src/udf_volume.c
+index a7d594f..19a2ee1 100644
+--- a/src/udf_volume.c
++++ b/src/udf_volume.c
+@@ -74,16 +74,27 @@ int udf_probe_volume(ecma_ctx *ecma, udfread_block_input *input)
+     static const char tea[]    = {'\0',  'T',  'E',  'A',  '0',  '1', '\1'};
+     static const char nul[]    = {'\0', '\0', '\0', '\0', '\0', '\0', '\0'};
+ 
+-    uint8_t  buf[UDF_BLOCK_SIZE];
++    uint8_t  *buf;
+     uint32_t lba;
+     int      bea_seen = 0;
++    int      result = -1;
+ 
+-    for (lba = 16; lba < 256; lba++) {
++    /* DOS64: the descriptors start at byte 32768, one in every 2048 bytes, or every block if blocks are larger */
++    uint32_t step = ecma->block_size < 2048 ? 2048 / ecma->block_size : 1;
++    uint32_t first = 32768 / ecma->block_size;
++
++    buf = (uint8_t *)malloc(UDF_BLOCK_BUFFER(ecma));
++    if (!buf) {
++        return -1;
++    }
++
++    for (lba = first; lba < first + 240 * step; lba += step) {
+         if (input->read(input, lba, buf, 1, 0) == 1) {
+ 
+             /* Terminating Extended Area Descriptor */
+             if (!memcmp(buf, tea, sizeof(tea))) {
+                 udf_error("ECMA 167 Volume Recognition failed (no NSR descriptor)\n");
++                free(buf);
+                 return -1;
+             }
+             if (!memcmp(buf, nul, sizeof(nul))) {
+@@ -97,28 +108,33 @@ int udf_probe_volume(ecma_ctx *ecma, udfread_block_input *input)
+             if (bea_seen) {
+                 if (!memcmp(buf, nsr_02, sizeof(nsr_02))) {
+                     udf_trace("ECMA 167 Volume, NSR02\n");
+-                    return 0;
++                    result = 0;
++                    break;
+                 }
+                 if (!memcmp(buf, nsr_03, sizeof(nsr_03))) {
+                     udf_trace("ECMA 167 Volume, NSR03\n");
+-                    return 0;
++                    result = 0;
++                    break;
+                 }
+             }
+         }
+     }
+ 
+-    udf_error("ECMA 167 Volume Recognition failed\n");
+-    return -1;
++    free(buf);
++    if (result < 0) {
++        udf_error("ECMA 167 Volume Recognition failed\n");
++    }
++    return result;
+ }
+ 
+ /*
+  * Volume structure
+  */
+ 
+-static int _read_descriptor_block(udfread_block_input *input, uint32_t lba, uint8_t *buf)
++static int _read_descriptor_block(ecma_ctx *ecma, udfread_block_input *input, uint32_t lba, uint8_t *buf)
+ {
+     if (input->read(input, lba, buf, 1, 0) == 1) {
+-        return decode_descriptor_tag(buf, UDF_BLOCK_SIZE);
++        return decode_descriptor_tag(buf, ecma->block_size);
+     }
+ 
+     return -1;
+@@ -127,7 +143,7 @@ static int _read_descriptor_block(udfread_block_input *input, uint32_t lba, uint
+ static int _read_avdp(ecma_ctx *ecma, udfread_block_input *input,
+                       struct anchor_volume_descriptor *avdp)
+ {
+-    uint8_t  buf[UDF_BLOCK_SIZE];
++    uint8_t  *buf;
+     int      tag_id;
+     uint32_t lba = 256;
+ 
+@@ -137,25 +153,32 @@ static int _read_avdp(ecma_ctx *ecma, udfread_block_input *input,
+      * (UDF 2.60, 2.2.3)
+      */
+ 
++    buf = (uint8_t *)malloc(UDF_BLOCK_BUFFER(ecma));
++    if (!buf) {
++        return -1;
++    }
++
+     /* try block 256 */
+-    tag_id = _read_descriptor_block(input, lba, buf);
++    tag_id = _read_descriptor_block(ecma, input, lba, buf);
+     if (tag_id != ECMA_AnchorVolumeDescriptorPointer) {
+ 
+         /* try last block */
+         if (!input->size) {
+             udf_error("Can't find Anchor Volume Descriptor Pointer\n");
++            free(buf);
+             return -1;
+         }
+ 
+         lba = input->size(input) - 1;
+-        tag_id = _read_descriptor_block(input, lba, buf);
++        tag_id = _read_descriptor_block(ecma, input, lba, buf);
+         if (tag_id != ECMA_AnchorVolumeDescriptorPointer) {
+ 
+             /* try last block - 256 */
+             lba -= 256;
+-            tag_id = _read_descriptor_block(input, lba, buf);
++            tag_id = _read_descriptor_block(ecma, input, lba, buf);
+             if (tag_id != ECMA_AnchorVolumeDescriptorPointer) {
+                 udf_error("Can't find Anchor Volume Descriptor Pointer\n");
++                free(buf);
+                 return -1;
+             }
+         }
+@@ -163,6 +186,7 @@ static int _read_avdp(ecma_ctx *ecma, udfread_block_input *input,
+     udf_log("Found Anchor Volume Descriptor Pointer from lba %u\n", lba);
+ 
+     decode_avdp(buf, avdp);
++    free(buf);
+ 
+     return 1;
+ }
+@@ -245,8 +269,8 @@ static void _search_vds(ecma_ctx *ecma, udfread_block_input *input,
+                         struct vds_scan *scan)
+ {
+     struct volume_descriptor_pointer vdp;
+-    struct volume_descriptor_set cand;
+-    uint8_t  buf[UDF_BLOCK_SIZE];
++    struct volume_descriptor_set *cand_mem; /* DOS64: on the heap, not the kernel's stack */
++    uint8_t  *buf;
+     unsigned cand_mask = 0;
+     uint32_t cand_seq = 0;
+     int      tag_id;
+@@ -255,12 +279,19 @@ static void _search_vds(ecma_ctx *ecma, udfread_block_input *input,
+     unsigned vdp_count = 0;
+     unsigned block_count = 0;
+ 
+-    memset(&cand, 0, sizeof(cand));
++    cand_mem = (struct volume_descriptor_set *)calloc(1, sizeof(*cand_mem));
++    buf = (uint8_t *)malloc(UDF_BLOCK_BUFFER(ecma));
++    if (!cand_mem || !buf) {
++        free(cand_mem);
++        free(buf);
++        return;
++    }
++#define cand (*cand_mem)
+ 
+ next_extent:
+     udf_trace("reading Volume Descriptor Sequence at lba %u, len %u bytes\n", loc->lba, loc->length);
+ 
+-    end_lba = loc->lba + loc->length / UDF_BLOCK_SIZE;
++    end_lba = loc->lba + loc->length / ecma->block_size;
+ 
+     /* parse Volume Descriptor Sequence */
+     for (lba = loc->lba; lba < end_lba; lba++) {
+@@ -270,7 +301,7 @@ next_extent:
+             goto done;
+         }
+ 
+-        tag_id = _read_descriptor_block(input, lba, buf);
++        tag_id = _read_descriptor_block(ecma, input, lba, buf);
+ 
+         switch (tag_id) {
+ 
+@@ -336,6 +367,9 @@ next_extent:
+ 
+ done:
+     _vds_flush_instance(ecma, scan, &cand, cand_mask, cand_seq);
++#undef cand
++    free(cand_mem);
++    free(buf);
+ }
+ 
+ int udf_read_vds(ecma_ctx *ecma, udfread_block_input *input,
+@@ -343,7 +377,7 @@ int udf_read_vds(ecma_ctx *ecma, udfread_block_input *input,
+                  struct volume_descriptor_set *vds)
+ {
+     struct anchor_volume_descriptor avdp;
+-    struct vds_scan scan;
++    struct vds_scan *scan_mem; /* DOS64: on the heap, not the kernel's stack */
+ 
+     /* Find Anchor Volume Descriptor */
+     if (_read_avdp(ecma, input, &avdp) < 0) {
+@@ -351,13 +385,18 @@ int udf_read_vds(ecma_ctx *ecma, udfread_block_input *input,
+     }
+ 
+     memset(vds, 0, sizeof(*vds));
+-    memset(&scan, 0, sizeof(scan));
++    scan_mem = (struct vds_scan *)calloc(1, sizeof(*scan_mem));
++    if (!scan_mem) {
++        return -1;
++    }
++#define scan (*scan_mem)
+ 
+     /* try to read Main Volume Descriptor Sequence */
+     _search_vds(ecma, input, part_number, &avdp.mvds, &scan);
+     if (scan.have_all) {
+         /* all data found */
+         *vds = scan.all;
++        free(scan_mem);
+         return 0;
+     }
+ 
+@@ -371,6 +410,7 @@ int udf_read_vds(ecma_ctx *ecma, udfread_block_input *input,
+ 
+     if (scan.have_all) {
+         *vds = scan.all;
++        free(scan_mem);
+         return 0;
+     }
+ 
+@@ -379,6 +419,7 @@ int udf_read_vds(ecma_ctx *ecma, udfread_block_input *input,
+         udf_log("using Volume Descriptor Sequence without Logical Volume Descriptor (seq %u)\n",
+                 scan.required_seq);
+         *vds = scan.required;
++        free(scan_mem);
+         return 0;
+     }
+ 
+@@ -386,16 +427,19 @@ int udf_read_vds(ecma_ctx *ecma, udfread_block_input *input,
+     if ((scan.partial_mask & VDS_HAVE_REQUIRED) == VDS_HAVE_REQUIRED) {
+         udf_log("merging partial Volume Descriptor Sequences\n");
+         *vds = scan.partial;
++        free(scan_mem);
+         return 0;
+     }
++#undef scan
+ 
++    free(scan_mem);
+     udf_error("failed reading Volume Descriptor Sequence\n");
+     return -1;
+ }
+ 
+ int udf_validate_logical_volume(ecma_ctx *ecma, const struct logical_volume_descriptor *lvd, struct long_ad *fsd_loc)
+ {
+-    if (lvd->block_size != UDF_BLOCK_SIZE) {
++    if (lvd->block_size != ecma->block_size) {
+         udf_error("incompatible block size %u\n", lvd->block_size);
+         return -1;
+     }
+@@ -456,9 +500,9 @@ static int _map_metadata_partition(udfread_block_input *input,
+     for (i = 0; i < 2; i++) {
+ 
+         if (i == 0) {
+-            tag_id = _read_descriptor_block(input, pd->start_block + lba, buf);
++            tag_id = _read_descriptor_block(ecma, input, pd->start_block + lba, buf);
+         } else {
+-            tag_id = _read_descriptor_block(input, pd->start_block + mirror_lba, buf);
++            tag_id = _read_descriptor_block(ecma, input, pd->start_block + mirror_lba, buf);
+         }
+ 
+         if (tag_id != ECMA_ExtendedFileEntry) {
+--
