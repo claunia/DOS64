@@ -150,16 +150,17 @@ if(NOT host_target STREQUAL DOS64_TOOLCHAIN_DIR)
 endif()
 
 # ccache, where there is one, speeds up the builds the SDK makes again: its runtimes', its programs' and LLVM's for
-# DOS64. LLVM's build takes it through LLVM_CCACHE_BUILD, the others through the compiler launcher. LLVM's precompiled
-# headers are left out then: its ccache settings (pch_defines) let a precompiled header made in one build folder be
-# given back to another, where it names the first one's files and the compiler refuses it, as CI's cache did when its
-# builds moved from uefi-debug to uefi-release.
+# DOS64, all through the build's launcher (Dos64Ccache), whose base directory lets build folders and worktrees share
+# them. LLVM's own LLVM_CCACHE_BUILD is not used: it hashes the build folder, so no other folder could take its results.
+# LLVM's precompiled headers are left out: a precompiled header made in one build folder and given back to another
+# names the first one's files, and the compiler refuses it, as CI's cache did when its builds moved from uefi-debug to
+# uefi-release.
 if(DOS64_CCACHE_LAUNCHER)
-    set(host_llvm_ccache -DLLVM_CCACHE_BUILD=ON -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON)
     set(sdk_ccache "-DCMAKE_C_COMPILER_LAUNCHER=${DOS64_CCACHE_LAUNCHER}"
                    "-DCMAKE_CXX_COMPILER_LAUNCHER=${DOS64_CCACHE_LAUNCHER}")
+    set(host_llvm_ccache ${sdk_ccache} -DLLVM_CCACHE_BUILD=OFF -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON)
 else()
-    set(host_llvm_ccache "")
+    set(host_llvm_ccache -DLLVM_CCACHE_BUILD=OFF -DCMAKE_C_COMPILER_LAUNCHER= -DCMAKE_CXX_COMPILER_LAUNCHER=)
     set(sdk_ccache "")
 endif()
 
@@ -599,8 +600,7 @@ if(DOS64_BUILD_LLVM)
         DOWNLOAD_COMMAND ""
         LIST_SEPARATOR |
         CMAKE_ARGS "-DCMAKE_TOOLCHAIN_FILE=${DOS64_SDK_TOOLCHAIN}" "-DDOS64_SDK_BIN=${DOS64_SDK_HOST}/bin"
-                   "-DDOS64_SYSROOT=${DOS64_SYSROOT}" ${host_llvm_ccache} -DCMAKE_C_COMPILER_LAUNCHER=
-                   -DCMAKE_CXX_COMPILER_LAUNCHER=
+                   "-DDOS64_SYSROOT=${DOS64_SYSROOT}" ${host_llvm_ccache}
             -DCMAKE_BUILD_TYPE=Release
             "-DCMAKE_INSTALL_PREFIX=${DOS64_SDK_DIR}/dev"
             "-DLLVM_ENABLE_PROJECTS=clang|lld"
