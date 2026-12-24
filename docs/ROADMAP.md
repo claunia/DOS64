@@ -2398,7 +2398,9 @@ servers, SMB over QUIC across the Internet, and AFP's volumes from AppleShare an
         Guide's network pages
   - [ ] LEMU scenario: Windows 2000 Server's and Windows Server 2003's Services for Macintosh, AFP 2's servers, with
         the Microsoft UAM and with Randnum, in VMs beside DOS64's: a volume mapped to a drive, `DIR`, `COPY` and
-        `XCOPY` both ways with names in the code page's Macintosh encoding
+        `XCOPY` both ways with names in the code page's Macintosh encoding; and Mac OS 9.1's own File Sharing, an AFP 2
+        server over TCP, installed in Japanese, Spanish and Italian from the user's Developer CD Series of March 2001,
+        its names read in Mac Japanese with code page 932 and in Mac Roman with 850
   - [ ] LEMU scenario: a Netatalk volume of the host, run without root on a port of its own, mapped to a drive with
         DHX2: `DIR`, `COPY` and `XCOPY` both ways with long names, and a file's resource fork and Finder information
         left as they were when DOS64 rewrites its data, as Netatalk's `ad ls` shows
