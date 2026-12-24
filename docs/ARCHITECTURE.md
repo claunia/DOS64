@@ -10636,6 +10636,16 @@ DOS64 allows: names, order of arguments, flags, levels and error codes; each dep
   as OS/2 says.
 - **The order of FS_MOUNT's poll** is the order of the IFS= lines, then of the FSDs the kernel or DEVLOAD loaded, in
   the order they were; the boot volume's FSD takes its IFS= line's place, the first one without a line (below).
+- **One FSD, several IFS= lines**, so that one driver serves a volume more than once with different parameters, as
+  BTRFS.IFS shows several subvolumes of one disk: the image is loaded once, by its first line, and each further IFS=
+  line naming the same FSD calls its FS_INIT again with that line's parameters, an instance of the FSD, numbered from
+  0 in FS_INIT's `usInstance` (OS/2 called FS_INIT once). Each instance takes its own
+  line's place in FS_MOUNT's poll. A volume an instance has taken is polled too with the later instances of the same
+  FSD, never with another FSD, and each that takes it gives it a drive of its own, with a VPB of its own whose
+  `vpi_instance` tells FS_MOUNT and every later call which instance it is: `IFS=C:\DOS64\BTRFS.IFS` and
+  `IFS=C:\DOS64\BTRFS.IFS /SUBVOL:@home` give a btrfs disk two drives, its default subvolume and `@home`. An
+  instance refuses a volume its parameters do not ask for. A line the same as an earlier one, the boot volume's FSD's
+  included, loads nothing again.
 
 **The entry points.** Each FSD exports every one the kernel calls (OS/2 required all to be exported, returning
 ERROR_NOT_SUPPORTED where unsupported; so does DOS64, for every one kept); a read-only FSD returns ERROR_WRITE_PROTECT
@@ -10697,9 +10707,10 @@ from those that change the volume. `cdfsi`, `cdfsd`, `sffsi`, `sffsd`, `fsfsi`, 
     FS_IOCTL(sffsi, sffsd, unsigned short cat, unsigned short func, char *pParm, unsigned long lenMaxParm, unsigned long
     *plenInOutParm, char *pData, unsigned long lenMaxData, unsigned long *plenInOutData)`, their lengths widened.
 - **Changed**:
-  - `int FS_INIT(char *szParm, const dos64_driver_info *pInfo, void *pMiniFSD)`: DevHelp's address becomes the
-    driver's `dos64_driver_info` (its path, the kernel's driver ABI), since DOS64's helpers are imports; `pMiniFSD` is
-    what the mini driver left in MFS_INIT's, or NULL.
+  - `int FS_INIT(char *szParm, const dos64_driver_info *pInfo, void *pMiniFSD, unsigned short usInstance)`:
+    DevHelp's address becomes the driver's `dos64_driver_info` (its path, the kernel's driver ABI), since DOS64's
+    helpers are imports; `pMiniFSD` is what the mini driver left in MFS_INIT's, or NULL; `usInstance` the instance
+    this IFS= line makes, 0 for the first (below).
   - `int FS_READ(sffsi, sffsd, char *pData, unsigned long *pLen, unsigned short IOflag)` and FS_WRITE, the same:
     `*pLen` 32 bits; the kernel splits larger transfers. The position and size are sfi_positionl and sfi_sizel.
   - `void FS_EXIT(unsigned short uid, unsigned long long pid, unsigned short pdb)`: the process's 64-bit id; `uid` and
@@ -10777,16 +10788,17 @@ from those that change the volume. `cdfsi`, `cdfsd`, `sffsi`, `sffsd`, `fsfsi`, 
 **The structures**, each split into the kernel's part and the FSD's, which the kernel never reads, as OS/2's. Their
 places may move: an FSD keeps no pointer to them, as OS/2 says. The FSD's parts grow to hold 64-bit pointers.
 
-- **The volume (VPB)**, one for each mounted volume and each attached drive, named by an `unsigned short` hVPB:
-  `struct vpfsi {unsigned long vpi_vid; void *vpi_hDEV; unsigned long vpi_bsize; unsigned long long vpi_totsec;
-  unsigned short vpi_trksec; unsigned short vpi_nhead; char vpi_text[64]; unsigned char vpi_drive; unsigned char
-  vpi_unit; unsigned short vpi_flags;}`: vpi_hDEV the kernel's partition or device, vpi_bsize up to 4096, vpi_totsec
-  64-bit, vpi_text the label in UTF-8, 63 bytes (exFAT's, ISO 9660's and NTFS's labels are longer than OS/2's 11
-  characters); vpi_pDCS and vpi_pVCS (OS/2 2.x's device capabilities) are left out, and vpi_flags' memory
-  restrictions too, as DOS64's block layer bounces what a device cannot reach (D013), its bits now VPI_REMOVABLE and
-  VPI_READONLY. `struct vpfsd {char vpi_work[64];}` (OS/2's 36 bytes). Two VPBs of one drive with the same vpi_vid and
-  vpi_text are one volume, the newer unmounted and the older kept, as OS/2 does; that is how a diskette taken out and
-  put back keeps its open files, and how one floppy drive is A: and B:.
+- **The volume (VPB)**, one for each mounted volume and each attached drive, named by an `unsigned short` hVPB: `struct
+  vpfsi {unsigned long vpi_vid; void *vpi_hDEV; unsigned long vpi_bsize; unsigned long long vpi_totsec; unsigned short
+  vpi_trksec; unsigned short vpi_nhead; char vpi_text[64]; unsigned char vpi_drive; unsigned char vpi_unit; unsigned
+  short vpi_flags; unsigned short vpi_instance;}`: vpi_instance the FSD's instance that mounted it (D392's several IFS=
+  lines), vpi_hDEV the kernel's partition or device, vpi_bsize up to 4096, vpi_totsec 64-bit, vpi_text the label in
+  UTF-8, 63 bytes (exFAT's, ISO 9660's and NTFS's labels are longer than OS/2's 11 characters); vpi_pDCS and vpi_pVCS
+  (OS/2 2.x's device capabilities) are left out, and vpi_flags' memory restrictions too, as DOS64's block layer bounces
+  what a device cannot reach (D013), its bits now VPI_REMOVABLE and VPI_READONLY. `struct vpfsd {char vpi_work[64];}`
+  (OS/2's 36 bytes). Two VPBs of one drive with the same vpi_vid and vpi_text are one volume, the newer unmounted and
+  the older kept, as OS/2 does; that is how a diskette taken out and put back keeps its open files, and how one floppy
+  drive is A: and B:.
 - **The current directory (CDS)**, one per drive, kept by the kernel as today: `struct cdfsi {unsigned short
   cdi_hVPB; unsigned short cdi_end; char cdi_flags; char cdi_curdir[CCHMAXPATH];}`, CDI_ISVALID, CDI_ISROOT,
   CDI_ISCURRENT; CCHMAXPATH is 512, DOS64's longest path in UTF-8 bytes (`FS_PATH_MAX`), where OS/2's was 260.
@@ -10949,7 +10961,8 @@ DOS64's cache stays where it is, for every FSD.
   that line's parameters and `pMiniFSD`, releases the mini driver's volume (MOUNT_RELEASE), calls MFS_TERM, frees the
   mini driver, puts the full FSD in its place and polls the volume again, its hVPB and drive kept. No file is open
   then. CONFIG.SYS, the country's files, the zone's and every other driver are read by the full FSD, as CONFIG.SYS is
-  carried out; its IFS= line of the boot volume's FSD, usually its first, loads nothing again, as that FSD is loaded.
+  carried out; its IFS= line of the boot volume's FSD, usually its first, loads nothing again, as that FSD is loaded,
+  and that FSD's other IFS= lines are its further instances.
   OS/2's FSD inherited the mini-FSD's open files and volumes; DOS64's hands over with none open, so the full FSD needs
   nothing of the mini driver's.
 - OS/2's FSD utility DLLs (U<fsdname>.DLL for FORMAT, CHKDSK, SYS and RECOVER) are left out: DOS64's FORMAT, CHKDSK,

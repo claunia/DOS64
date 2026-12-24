@@ -2223,6 +2223,7 @@ first driver converted to it.
         lib/fs's test images
   - [ ] Loading `.IFS` files: `IFS=` in CONFIG.SYS (in order with `DEVICE=`, menus, F8 and `?`), DEVLOAD and
         `DOS64_SYS_LOAD_DRIVER`, the `.fsids` section and the kernel loading a driver for a volume no loaded one takes;
+        one driver named by several `IFS=` lines, an instance for each with its parameters and its own drives;
         `IFS=`'s HELP topic, and one CONFIGURE page for the `IFS=` lines, listing every `.IFS` driver to load at
         startup; a test driver loaded in LEMU
 - [ ] Booting from an installable file system (D392): the bootloader finds which file system the boot volume has,
@@ -2264,7 +2265,8 @@ first driver converted to it.
       GPL-2.0-only, so it is only read as a reference
 - [ ] btrfs, read-only, as `BTRFS.IFS`, with its HELP topic: the reader on DOS64's `.IFS` interface, with zlib,
       Zstandard and miniLZO built for drivers, case-insensitive names with 8.3 aliases, the times in local time, the
-      choice of the subvolume to show, and a LEMU scenario reading a btrfs disk Linux wrote
+      subvolume to show chosen by `IFS=`'s parameters, several subvolumes of one disk as drives of their own through
+      several `IFS=` lines, and a LEMU scenario reading a btrfs disk Linux wrote
 - [ ] UDF, read-only, as `UDF.IFS`: DVDs and Blu-ray discs, CDs and DVDs written in packets, and hard disks and USB
       drives formatted UDF, as Windows and macOS format them. UDF 1.02 to 2.60: its anchors and volume descriptors,
       partition maps (physical, sparable, virtual with its VAT for discs written once, and 2.50's metadata partition),
