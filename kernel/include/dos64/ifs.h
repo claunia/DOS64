@@ -590,12 +590,28 @@ extern "C"
 #define QSI_THREADNO 0x03  ///< FSH_QSYSINFO: the thread, an unsigned short: 1.
 #define QSI_VERIFY   0x04  ///< FSH_QSYSINFO: VERIFY's setting, an unsigned char.
 #define QSI_CODEPAGE 0x80  ///< FSH_QSYSINFO: the active code page's number, an unsigned short.
+#define QSI_DBCS     0x81  ///< FSH_QSYSINFO: a double-byte code page's characters of two bytes, QSI_DBCS_INFO.
 
     /** FSH_QSYSINFO's QSI_PROCID: the running process. */
     typedef struct
     {
         unsigned long long PID;
     } QSI_PROCID_INFO;
+
+    /**
+     * FSH_QSYSINFO's QSI_DBCS: the characters of two bytes of a double-byte code page (932, 936, 949 or 950), as the
+     * kernel read them from DBCS.SYS, for the FSD to read and make short names with. @c usCodePage names the code page
+     * on entry, 0 for the active one, and is the code page on return. The tables stay as long as DOS64 runs.
+     */
+    typedef struct
+    {
+        unsigned short        usCodePage;
+        unsigned char         bLeadFirst, bLeadLast;    ///< The lead bytes the tables cover, first and last.
+        unsigned char         bTrailFirst, bTrailLast;  ///< The trail bytes they cover, first and last.
+        const unsigned short *pToUnicode;    ///< The character of each pair covered, lead by lead; U+FFFD for none.
+        const unsigned short *pFromUnicode;  ///< Pairs of a character and its code (lead << 8 | trail), by character.
+        unsigned long         cFromUnicode;  ///< The number of pairs @c pFromUnicode has.
+    } QSI_DBCS_INFO;
 
     DOS64_KERNEL_API int  FSH_ADDSHARE(char *pName, unsigned short mode, unsigned short hVPB,
                                        unsigned long long *phShare);

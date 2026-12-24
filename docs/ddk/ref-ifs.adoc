@@ -990,10 +990,21 @@ int FSH_QSYSINFO(unsigned short index, void *pData, unsigned short cbData);
 Description::
 Writes to `pData`: with `QSI_SECSIZE`, the largest sector, 4096, an `unsigned short`; `QSI_PROCID`, the running
 process, `QSI_PROCID_INFO`; `QSI_THREADNO`, 1; `QSI_VERIFY`, VERIFY's setting, an `unsigned char`; `QSI_CODEPAGE`, the
-active code page, an `unsigned short`.
+active code page, an `unsigned short`; `QSI_DBCS`, the characters of two bytes of a double-byte code page,
+`QSI_DBCS_INFO`.
++
+With `QSI_DBCS`, `pData` is read too: its `usCodePage` names the code page, 932, 936, 949 or 950, or 0 for the active
+one, and is that code page's number on return. Short names in those code pages have characters of a lead byte and a
+trail byte, which only these tables turn into Unicode and back; the lead bytes of each code page are the FSD's own to
+know. `pToUnicode` has a character for each lead byte from `bLeadFirst` to `bLeadLast`, and for each of those, for
+each trail byte from `bTrailFirst` to `bTrailLast`, U+FFFD where the code page has none. `pFromUnicode` has
+`cFromUnicode` pairs of `unsigned short`, a character and its code, the lead byte times 256 plus the trail byte,
+sorted by character. The tables are the kernel's, read from DBCS.SYS when the code page was first selected, and stay
+for as long as DOS64 runs, so the FSD may keep the pointers.
 
 Returns::
-0, `ERROR_INVALID_PARAMETER`, or `ERROR_BUFFER_OVERFLOW`.
+0, `ERROR_INVALID_PARAMETER`, or `ERROR_BUFFER_OVERFLOW`. With `QSI_DBCS`, `ERROR_NOT_SUPPORTED` for a single-byte
+code page, or a double-byte one whose tables have not been read, as before it is first selected.
 
 [.function]
 ==== FSH_PROBEBUF, FSH_STACKSPACE
