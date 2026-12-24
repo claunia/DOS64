@@ -116,10 +116,10 @@ for image in ext2 ext3 ext4 ext4-1k inline names dirty dirty-csum dirty-1k; do
     rm -f "$out/$image.img"
 done
 
-mke2fs -q -F -t ext2 -L EXT2VOL -d "$work/plain" "$out/ext2.img" 24M
-mke2fs -q -F -t ext3 -L EXT3VOL -d "$work/plain" "$out/ext3.img" 24M
+mke2fs -q -F -t ext2 -b 1024 -L EXT2VOL -d "$work/plain" "$out/ext2.img" 24M
+mke2fs -q -F -t ext3 -b 1024 -L EXT3VOL -d "$work/plain" "$out/ext3.img" 24M
 mke2fs -q -F -t ext4 -O "$today" -b 4096 -L EXT4VOL -d "$work/huge" "$out/ext4.img" 32M
-mke2fs -q -F -t ext4 -O "$today" -L EXT4SMALL -d "$work/plain" "$out/ext4-1k.img" 24M
+mke2fs -q -F -t ext4 -O "$today" -b 1024 -L EXT4SMALL -d "$work/plain" "$out/ext4-1k.img" 24M
 
 for image in ext2 ext3 ext4 ext4-1k; do
     finish "$out/$image.img"
