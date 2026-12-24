@@ -16,14 +16,16 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# SMB.SYS, the SMB client as a loadable network redirector (D147): smb.c, the protocol's sources beside it, and lib/smb
-# and the parts of lib/fs, lib/nls and lib/base it needs built in, without SIMD, as drivers are, and mbedTLS's
-# primitives for signing from the SDK's libmbedcrypto_driver (D148).
+# SMB.IFS, the SMB client as an installable file system (D147, D392): smb.c, the protocol's sources beside it,
+# drivers/fs's adapter from the FS_* entry points to lib/fs's volumes, and lib/smb and the parts of lib/fs, lib/nls and
+# lib/base they need built in, without SIMD, as drivers are, and mbedTLS's primitives for signing from the SDK's
+# libmbedcrypto_driver (D148).
 
 cmake_minimum_required(VERSION 3.25)
 project(smb LANGUAGES C)
 
 set(lib "${CMAKE_CURRENT_SOURCE_DIR}/../../lib")
+set(fsd "${CMAKE_CURRENT_SOURCE_DIR}/../fs")
 
 add_library(smb MODULE
     smb.c
@@ -32,6 +34,7 @@ add_library(smb MODULE
     smb1.c
     smb2.c
     smbfs.c
+    "${fsd}/fsd.c"
     "${lib}/base/src/format.c"
     "${lib}/base/src/string.c"
     "${lib}/fs/src/aliases.c"
@@ -43,9 +46,10 @@ add_library(smb MODULE
     "${lib}/nls/src/nls.c"
     "${lib}/smb/src/crypto.c"
     "${lib}/smb/src/ntlm.c")
-target_include_directories(smb PRIVATE "${lib}/base/include" "${lib}/fs/include" "${lib}/nls/include"
+target_include_directories(smb PRIVATE "${fsd}" "${lib}/base/include" "${lib}/fs/include" "${lib}/nls/include"
                                        "${lib}/smb/include")
 target_compile_options(smb PRIVATE -Wall -Wextra -ffreestanding -mgeneral-regs-only -mno-stack-arg-probe)
 target_compile_definitions(smb PRIVATE "MBEDTLS_CONFIG_FILE=<mbedtls/driver_config.h>")
 target_link_libraries(smb PRIVATE mbedcrypto_driver)
-set_target_properties(smb PROPERTIES OUTPUT_NAME SMB SUFFIX ".SYS" C_STANDARD 17)
+set_target_properties(smb PROPERTIES OUTPUT_NAME SMB C_STANDARD 17)
+dos64_fsd(smb)

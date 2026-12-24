@@ -1,0 +1,76 @@
+.topic SMB.IFS
+.title SMB.IFS (SMB network client)
+SMB.IFS is DOS64's network client, a file system driver: it connects shares
+of SMB servers, such as Windows, Samba and DOS64's own SERVER, as drives,
+and their printer shares as LPT1: to LPT3:. NET USE, NET VIEW, NET PASSWORD
+and NET TIME go through it, and so do names of shares without a letter,
+\\SERVER\SHARE\PATH, in every command; without it loaded, NET says that the
+network client is not loaded.
+
+Syntax (in CONFIG.SYS, or after DEVLOAD):
+
+  IFS=[drive:][path]SMB.IFS [/Q]
+
+  /Q  Does not announce the driver on the console.
+
+The network card's driver may come before or after it: SMB.IFS reaches the
+network only when a share is connected.
+.page Notes
+Each network drive has its own connection: the server's name is looked up
+by DNS (or given as an address), a TCP connection goes to port 445, a session
+logs on as the user NET USE or NET LOGON gave, or anonymously, and the share
+is connected. The drive and its connection go when NET USE disconnects it.
+A connection that breaks leaves the drive, which then answers as a drive
+that is not ready.
+
+A name such as DIR \\FILESRV\PUBLIC\DOCS reaches the share without a drive
+letter. The share is connected as it is first named, as the user NET LOGON
+gave, or anonymously, and stays connected for the names that follow until
+NET LOGON or NET LOGOFF. CD cannot make such a name the current directory.
+
+Protocol:
+* SMB 2.0.2, 2.1, 3.0, 3.0.2 and 3.1.1 are offered, and SMB1's NT LM 0.12
+  for servers that have nothing newer.
+* Logons use NTLMv2.
+* Messages are signed when the server requires it, and encrypted when the
+  server or the share asks for it (AES-128-CCM, and AES-128-GCM with SMB
+  3.1.1). An anonymous or guest session cannot be encrypted, so a server
+  that encrypts everything needs a user.
+* A READ or a WRITE moves at most 64 KB (60 KB with SMB1).
+
+A program's sharing mode goes to the server as the share access of its
+open, and its locks are the server's too: the server's other clients meet
+them, and the program theirs, and so do two programs of this computer that
+open the same file. Compatibility mode shares as deny none does. A read or
+write of bytes another program locked is a lock violation, the critical
+error "Lock violation" for a file in compatibility mode.
+
+NET USE LPTn: connects a printer share to LPT1:, LPT2: or LPT3:, each with
+a connection of its own. Each print job is a file named for the printer,
+LPT1, created on the share, written and closed, which the server then
+prints.
+
+Long names without an 8.3 name get a short alias made as Windows makes
+them. File times are taken as local time, in the time zone TZ sets.
+
+NET VIEW of a computer lists its shares; NET VIEW without one would need
+the browser service, which DOS64 does not have.
+
+Related: <NET>, <SERVER>, <SHARING>, <NETDRIVERS>, <IPCONFIG>, <IFS>,
+<DEVLOAD>
+.page Examples
+  DEVICE=C:\DOS64\E1000.SYS
+  IFS=C:\DOS64\SMB.IFS
+    In CONFIG.SYS: loads a network card's driver and the SMB client.
+
+  DEVLOAD C:\DOS64\SMB.IFS
+    Loads the SMB client from the command line.
+
+  NET USE F: \\FILESRV\PUBLIC
+    With SMB.IFS loaded, makes the share PUBLIC of FILESRV drive F:.
+
+  DIR \\FILESRV\PUBLIC
+    Lists the share PUBLIC of FILESRV without giving it a drive letter.
+
+  NET USE F: /DELETE
+    Disconnects drive F:.

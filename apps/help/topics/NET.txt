@@ -9,7 +9,7 @@ NET command [options]
 NET HELP [command]
 NET command /?
 
-Client commands, which need the network client, SMB.SYS:
+Client commands, which need the network client, SMB.IFS:
   NET USE [drive: | * | LPTn:] [\\computer\share [password | ?]]
           [/USER:[domain\]name]
   NET USE drive: | LPTn: /DELETE
@@ -28,7 +28,7 @@ Client commands, which need the network client, SMB.SYS:
   NET TIME [\\computer] [/SET [/YES]]
       Shows a computer's clock, and with /SET sets this one's.
   NET CONFIG
-      Shows the workstation's settings and its redirector, SMB.SYS.
+      Shows the workstation's settings and its redirector, SMB.IFS.
   NET START [WORKSTATION]
   NET STOP [WORKSTATION] [/YES]
       The workstation is part of DOS64; NET STOP disconnects every
@@ -76,8 +76,9 @@ letter. /SAVEPW is accepted and ignored: no password of the client is
 ever saved.
 
 The client:
-The network client is <SMB.SYS>, loaded with DEVICE= in CONFIG.SYS or with
-<DEVLOAD>; without it, NET's client commands say it is not loaded. It
+The network client is <SMB.IFS>, a file system driver loaded with IFS= in
+CONFIG.SYS or with <DEVLOAD>; without it, NET's client commands say it is
+not loaded. It
 connects to servers by name, which DNS resolves, or by IPv4 address, on
 TCP port 445. It speaks SMB 1 (NT LM 0.12), SMB 2 and SMB 3, with signing
 and encryption when the server asks for them, and logs on with NTLMv2.
@@ -85,7 +86,8 @@ and encryption when the server asks for them, and logs on with NTLMv2.
 A connected share is a drive like any other: DIR, COPY and the other
 commands, every program and the DOS programs in the <VDM> use it. NET USE
 alone lists the network drives and printers. Disconnecting a drive with
-files open on it is refused.
+files open on it is refused. A share is reached without a drive too, by
+its name: DIR \\FILESRV\PUBLIC.
 
 A connected printer share takes what is printed on LPTn, by COPY, PRINT,
 redirection to PRN or LPTn, and programs, instead of the parallel port.
@@ -211,7 +213,7 @@ a parameter is wrong. NET FORGET ends with 0 when the network is taken
 out, 1 when NET.CFG cannot be read or written or a parameter is wrong, and
 2 when NET.CFG does not save the network.
 
-Related: <SERVER>, <SMB.SYS>, <IPCONFIG>, <NET.CFG>, <PING>, <DEVLOAD>
+Related: <SERVER>, <SMB.IFS>, <IPCONFIG>, <NET.CFG>, <PING>, <DEVLOAD>
 .page Examples
   NET USE F: \\FILESRV\PUBLIC
     Connects the share PUBLIC of the computer FILESRV as drive F:.

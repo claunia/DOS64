@@ -38,10 +38,15 @@ driver is for another version of DOS64, lacks something every file system
 driver has, or has the name of one already loaded, and when the driver
 refuses to start.
 
-DEVLOAD loads a file system driver after start-up, as IFS= does. CONFIGURE
-offers the file system drivers in C:\DOS64 to load at start-up.
+A network's file system driver, such as the network client <SMB.IFS>,
+reads no disk: it connects servers' shares, which NET USE gives drive
+letters and which names such as \\SERVER\SHARE reach without one.
 
-Related: <CONFIG.SYS>, <DEVICE>, <DEVLOAD>, <CONFIGURE>
+DEVLOAD loads a file system driver after start-up, as IFS= does. CONFIGURE
+offers the file system drivers in C:\DOS64 to load at start-up, and the
+network client with the network.
+
+Related: <CONFIG.SYS>, <DEVICE>, <DEVLOAD>, <CONFIGURE>, <SMB.IFS>
 .page Examples
   IFS=C:\DOS64\NAME.IFS
     Loads the file system driver NAME.IFS, whose volumes get drive letters

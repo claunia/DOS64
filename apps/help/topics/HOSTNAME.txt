@@ -8,7 +8,7 @@ Gives the computer its name on networks.
         ends with a hyphen. Without HOSTNAME the name is DOS64.
 .page Notes
 The name is the computer's wherever one is needed: NET shows it as the
-computer name, SMB.SYS gives it to the servers it connects to, <SERVER>
+computer name, SMB.IFS gives it to the servers it connects to, <SERVER>
 takes its first 15 characters as its name unless SERVER.INI gives one, and
 each network card sends it to DHCP, which IPCONFIG /ALL shows as the host
 name. Bluetooth shows it to the devices around while the computer is
@@ -32,7 +32,7 @@ A name that is not one of these gives "Error in CONFIG.SYS line n", and
 the name stays DOS64. Dots are not allowed: the domain is NET.CFG's
 Domain_Name, or DHCP's.
 
-Related: <CONFIG.SYS>, <NET.CFG>, <NET>, <IPCONFIG>, <SMB.SYS>
+Related: <CONFIG.SYS>, <NET.CFG>, <NET>, <IPCONFIG>, <SMB.IFS>
 .page Examples
   HOSTNAME=STUDY-PC
     Names the computer STUDY-PC: NET shows \\STUDY-PC.

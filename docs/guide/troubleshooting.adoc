@@ -579,7 +579,7 @@ Windows with its firewall on, do not answer PING at all, though they work.
 computer's address instead of its name.
 
 |NET says `The network client is not loaded`.
-|Load SMB.SYS, the network client, with a DEVICE line in CONFIG.SYS, or with DEVLOAD.
+|Load SMB.IFS, the network client, with an IFS line in CONFIG.SYS, or with DEVLOAD.
 
 |NET says `The computer name specified in the network path cannot be located.`
 |The computer cannot be found or reached. Check its name, and that PING reaches it.

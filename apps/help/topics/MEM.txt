@@ -66,7 +66,7 @@ Related: <HIMEM>, <EMM386>, <DPMS>, <VDM>, <BUFFERS>, <SMARTDRV>
     a time.
 
   MEM /M SMB
-    Shows the memory of the SMB.SYS driver; the extension may be left
+    Shows the memory of the SMB.IFS driver; the extension may be left
     out.
 
   MEM /S

@@ -121,7 +121,7 @@ Related: <BOOT>, <AUTOEXEC.BAT>, <LOADER.INI>, <SET>, <VARIABLES>
   FILES=60
   [NET]
   DEVICE=C:\DOS64\E1000.SYS
-  DEVICE=C:\DOS64\SMB.SYS
+  IFS=C:\DOS64\SMB.IFS
   [PLAIN]
     A menu of two items. NET is chosen after ten seconds without a key.
     AUTOEXEC.BAT can then test IF "%CONFIG%" == "NET".

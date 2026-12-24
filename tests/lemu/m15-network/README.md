@@ -1,6 +1,6 @@
 # M15: networking
 
-Checks the NIC drivers, the TCP/IP stack and its programs, and the SMB redirector: PING through each card, DHCP and
+Checks the NIC drivers, the TCP/IP stack and its programs, and the SMB client, SMB.IFS: PING through each card, DHCP and
 DNS, sockets with NETTEST, IPCONFIG, and NET USE with a share of the host's Samba, as M15's exit criteria ask.
 
 ## Setup
@@ -26,8 +26,8 @@ lost when the keyboard buffer fills.
    `PING example.org` resolves the name and gets replies, and `PING nothing.invalid` cannot find the host.
 4. With the host online, `C:\TESTS\NETTEST HTTP example.org` shows `HTTP/1.1 200 OK` and `C:\TESTS\NETTEST DNS 10.0.2.3
    example.org` its answers; both say `NETTEST: passed`.
-5. Before SMB.SYS is loaded, `NET USE X: \\10.0.2.100\share` says that the network client is not loaded.
-   `DEVLOAD C:\DOS64\SMB.SYS` announces it; a second `DEVLOAD` of it says another redirector is loaded.
+5. Before SMB.IFS is loaded, `NET USE X: \\10.0.2.100\share` says that the network client is not loaded.
+   `DEVLOAD C:\DOS64\SMB.IFS` announces it; a second `DEVLOAD` of it loads nothing again and says it is loaded.
    `NET USE X: \\10.0.2.100\share Dos64Test! /USER:name`, with the host's user name: `The command completed
    successfully.` `DIR X:` shows `Long file name.txt`, `Sub Dir` and the share's free space; `TYPE "X:\Long file
    name.txt"` shows `Hello from Samba`. The aliases work too: `DIR X:\SUBDIR~1` lists `Sub Dir` with `inner.txt`, and

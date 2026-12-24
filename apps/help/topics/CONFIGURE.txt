@@ -111,7 +111,7 @@ Wi-Fi networks    With a Wi-Fi card's driver chosen: the networks DOS64
                   takes one out, Up and Down move it. NET.CFG keeps the
                   passphrases in the clear: see <NET.CFG>.
 Network client    DEVICE=SMB.SYS in CONFIG.SYS, after the network cards'
-                  drivers: the <SMB.SYS> network client, which NET USE
+                  drivers: the <SMB.IFS> network client, which NET USE
                   needs to connect other computers' shares as drives.
 File server       SERVER in AUTOEXEC.BAT, the SMB file server; NET SHARE
                   and NET USER give it its shares and accounts.
@@ -232,5 +232,5 @@ DOS program, as CONFIGURE says when it ends.
 
 Related: <CONFIG.SYS>, <COUNTRY>, <KEYB>, <TZ>, <RTC>, <NTP>, <MODE>,
 <ANSI.SYS>, <INSTALLHW>, <NE2000.SYS>, <UNDELETE>, <MIRROR>, <XDF>,
-<IPCONFIG>, <SMB.SYS>, <SERVER>, <LOGIN>, <MIXER>, <JOYSTICK>, <MAXVIEW>,
+<IPCONFIG>, <SMB.IFS>, <SERVER>, <LOGIN>, <MIXER>, <JOYSTICK>, <MAXVIEW>,
 <PROMPT>, <LOADER.INI>, <AUTOEXEC.BAT>

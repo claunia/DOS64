@@ -37,7 +37,7 @@ one, a card that no section takes has no address.
 
 The computer's name is CONFIG.SYS's HOSTNAME, DOS64 without one. Host_Name
 changes only the name its card gives DHCP, as IPCONFIG /ALL shows it; NET,
-SMB.SYS and everything else keep HOSTNAME's.
+SMB.IFS and everything else keep HOSTNAME's.
 
 A line DOS64 does not understand is left out, and the kernel's log tells
 its number and what is wrong; the rest is read. NET.CFG is read as the

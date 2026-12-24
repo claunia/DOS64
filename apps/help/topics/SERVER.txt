@@ -58,7 +58,7 @@ Exit codes:
      port in use, the network not up), it was running already, or /U found
      no server.
 
-Related: <NET>, <SMB.SYS>, <SHARING>, <IPCONFIG>, <AUTOEXEC.BAT>
+Related: <NET>, <SMB.IFS>, <SHARING>, <IPCONFIG>, <AUTOEXEC.BAT>
 .page Examples
   SERVER
     Starts the server, which says its name, how many shares it serves and

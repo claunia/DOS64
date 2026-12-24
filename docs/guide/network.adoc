@@ -50,7 +50,7 @@ network. "`Installing the Network Card's Driver`" lists the cards. A Wi-Fi card 
 * An address for the card on the network. Most networks have a DHCP server, usually the router at home or the
 office's, that gives one: then you have nothing to set. Otherwise, the network's administrator gives you a fixed
 address, with the network's other settings.
-* For the files and printers of other computers, the network client, SMB.SYS, and a user name and password that
+* For the files and printers of other computers, the network client, SMB.IFS, and a user name and password that
 those computers accept.
 
 === Installing the Network Card's Driver
@@ -610,26 +610,25 @@ and Samba use, with the signing and encryption they ask for.
 
 ==== Loading the Network Client
 
-indexterm:[SMB.SYS]
-The network client, SMB.SYS, connects the shares. It is a driver, loaded by CONFIG.SYS after the network card's.
+indexterm:[SMB.IFS]
+The network client, SMB.IFS, connects the shares. It is a file system driver, loaded by an IFS line of CONFIG.SYS.
 
 To load the network client with CONFIGURE:
 
 . Start CONFIGURE, and go to the Network client page, in the Network category. CONFIGURE shows the page once a
 network card's driver is chosen.
-. Choose "`Yes: SMB.SYS in CONFIG.SYS, after the network cards' drivers`".
-. On the last page, check the changes CONFIGURE lists and choose Write. CONFIGURE adds this line to CONFIG.SYS, after
-the line of your network card's driver:
+. Choose "`Yes: SMB.IFS in CONFIG.SYS`".
+. On the last page, check the changes CONFIGURE lists and choose Write. CONFIGURE adds this line to CONFIG.SYS:
 +
 ----
-DEVICE=C:\DOS64\SMB.SYS
+IFS=C:\DOS64\SMB.IFS
 ----
 . Restart DOS64.
 
-You can also add the line yourself: type `EDIT C:\CONFIG.SYS`, add the line after the one of your network card's
-driver, save the file, leave EDIT and restart DOS64.
+You can also add the line yourself: type `EDIT C:\CONFIG.SYS`, add the line, save the file, leave EDIT and restart
+DOS64.
 
-To load it at once, without restarting, type `DEVLOAD C:\DOS64\SMB.SYS`. When SMB.SYS is not loaded, the NET commands
+To load it at once, without restarting, type `DEVLOAD C:\DOS64\SMB.IFS`. When SMB.IFS is not loaded, the NET commands
 that use other computers' shares say that the network client is not loaded.
 
 ==== Logging On
@@ -714,6 +713,23 @@ password: `NET USE F: \\FILESRV\DATA ? /USER:OFFICE\ANNA`.
 the share does not exist, "`Error 67`".
 * The drive stays connected until you disconnect it or restart DOS64. To connect it every time, put the NET USE
 command in AUTOEXEC.BAT, after a NET LOGON command.
+
+==== Using a Share Without a Drive Letter
+
+indexterm:[UNC names]
+A share can be used without connecting it as a drive: name it with the computer, after two backslashes, and the
+share, as NET USE does, then the path of a file or directory on it. Every command and program takes such a name. For
+example:
+
+----
+DIR \\FILESRV\PUBLIC
+COPY \\FILESRV\PUBLIC\REPORT.TXT C:\
+\\FILESRV\PUBLIC\TOOLS\SETUP.EXE
+----
+
+DOS64 connects the share as you first name it, as the user you logged on as with NET LOGON, or anonymously without a
+logon, and keeps it connected for the names that follow. NET LOGON and NET LOGOFF disconnect the shares that nothing
+is using. Such a name cannot be the current directory: CD takes only a drive's directories.
 
 ==== Disconnecting a Network Drive
 

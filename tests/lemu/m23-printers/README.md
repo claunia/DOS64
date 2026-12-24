@@ -15,12 +15,14 @@ a tab, and `\r\n` a carriage return and line feed.
 
 ## Steps
 
-1. `DEVLOAD C:\DOS64\VIRTIO.SYS`, `DEVLOAD C:\DOS64\SMB.SYS`, `NET LOGON name Dos64Test!` with the host's user name,
+1. `DEVLOAD C:\DOS64\VIRTIO.SYS`, `DEVLOAD C:\DOS64\SMB.IFS`, `NET LOGON name Dos64Test!` with the host's user name,
    and `NET USE LPT1: \\10.0.2.100\printer`: `The command completed successfully.` `NET USE` lists `LPT1:` with
    `\\10.0.2.100\printer`; a second `NET USE LPT1: \\10.0.2.100\printer` gives error 85, and `NET USE LPT2:
    \\10.0.2.100\share` and `NET USE Y: \\10.0.2.100\printer` error 67.
 2. `COPY C:\TESTS\TABS.TXT LPT1`: one job of 36 bytes, `Name    Value\r\nalpha   1\r\nbeta    22`, its tabs
    expanded to the next column of eight. COM1 says `smb: LPT1: a job of 36 bytes`.
+   A Samba just started may answer the first job of all with `STATUS_IO_TIMEOUT` while it starts its print service
+   (COM1: `cannot print, status c00000b5`): COPY's `Not ready writing device LPT1`, which `R` (Retry) prints.
 3. `ECHO Hello > PRN`: a job `Hello\r\n`.
 4. `PRINT /D:LPT1 C:\TESTS\TABS.TXT`: the same job as in step 2. Wait until `PRINT` alone says the queue is empty.
 5. `C:\TESTS\PRINTTEST 1`: each check gives what it should, and `PRINTTEST: passed`. Three jobs:

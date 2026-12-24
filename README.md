@@ -101,7 +101,7 @@ DOS always did. `INSTALLHW` finds the drivers a computer's hardware needs, and a
 | Wi-Fi                | Intel Wi-Fi 6 AX200 and Wi-Fi 6E AX210 (`IWX.SYS`), Realtek RTL8188CUS, RTL8188EUS and RTL8192CU (`RTL8XXXU.SYS`), Realtek RTL8811CU and RTL8821CU (`RTW88.SYS`); open, WPA2-Personal and WPA3-Personal networks
 | Bluetooth            | Intel (`BTINTEL.SYS`) and Realtek (`BTRTL.SYS`) USB controllers, and other standard USB ones; keyboards, mice and gamepads, audio, and serial ports (`BTCOM.SYS`)
 | Virtual machines     | virtio network (`VIRTIO.SYS`), VMware vmxnet3 (`VMXNET3.SYS`), Xen netfront (`XENNET.SYS`), QEMU's rocker switch (`ROCKER.SYS`)
-| Network drives       | SMB shares of Windows, Samba and macOS as drive letters (`SMB.SYS`), and DOS64's own shares (`SERVER`)
+| Network drives       | SMB shares of Windows, Samba and macOS as drive letters or by name (`SMB.IFS`), and DOS64's own shares (`SERVER`)
 
 ## The programs of MS-DOS, PC-DOS and DR-DOS
 

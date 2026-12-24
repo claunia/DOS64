@@ -254,7 +254,7 @@ Returns::
 Errors::
 `DOS64_E_BAD_NETWORK_PATH` when the server cannot be reached, `DOS64_E_NETWORK_ACCESS_DENIED` when it refuses the user,
 `DOS64_E_BAD_NETWORK_NAME` when it has no such share, `DOS64_E_ALREADY_ASSIGNED` for a letter in use,
-`DOS64_E_NO_REDIRECTOR` when SMB.SYS is not loaded, `DOS64_E_SHARING_VIOLATION` for files open, and
+`DOS64_E_NO_REDIRECTOR` when SMB.IFS is not loaded, `DOS64_E_SHARING_VIOLATION` for files open, and
 `DOS64_E_NO_MORE_FILES` past the last.
 
 See Also::

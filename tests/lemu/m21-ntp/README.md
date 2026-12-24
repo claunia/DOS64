@@ -31,7 +31,7 @@ host, which the guest reaches as `10.0.2.2:1123`, giving the UTC second it is st
 7. **Files' times in UTC.** With `TZ=Europe/Lisbon` and `RTC=UTC`, and files copied in with `mcopy -m` from a host in
    that zone: `GZIP -k BIG.TXT` writes the header time gzip on Linux writes for it; SERVER, with `VIRTIO.SYS`, a share
    and the host forward of the network scenario, gives smbclient a file of 08:08 summer time as 07:08 UTC; with
-   `SMB.SYS` and the host's Samba, `NET USE` and `DIR` list a file Samba keeps at 07:08 UTC at 8:08.
+   `SMB.IFS` and the host's Samba, `NET USE` and `DIR` list a file Samba keeps at 07:08 UTC at 8:08.
 
 Last run on 2026-12-20, in LEMU's QEMU: as written.
 

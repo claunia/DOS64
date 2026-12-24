@@ -18,48 +18,47 @@
  */
 /**
  * @file smb.c
- * @brief SMB.SYS: servers' shares as drive letters, with the SMB client over the kernel's TCP (D131, D147).
+ * @brief SMB.IFS: servers' shares and printers, by SMB1 to SMB 3.1.1, as an installable file system (D131, D147, D392).
  *
- * A loadable driver, the network redirector: the kernel hands it NET's system calls, gives its volumes drive letters
- * and lends it TCP connections (driver ABI 9); without it loaded, NET's calls fail and NET says so. The protocol's
- * sources beside it, and the parts of lib/fs, lib/nls and lib/base it needs, are built into it.
+ * A remote file system driver (FSA_REMOTE, FSA_UNC, FSA_LOCK), loaded by IFS= or DEVLOAD: the kernel attaches a drive
+ * to it with FS_ATTACH for NET USE, a share named by a UNC name without a letter, and a printer as the device
+ * \DEV\LPTn, each with NET's dos64_net_use, NET LOGON's logon put in by the kernel when it names no user. The
+ * protocol's sources beside it, drivers/fs's adapter from the FS_* calls to lib/fs's volumes, and the parts of lib/fs,
+ * lib/nls and lib/base they need, are built into it.
  *
- * Each drive has a connection of its own: a TCP connection to the server's port 445, an SMB2 session as the user
- * given, and the share's tree, made a volume by smbfs. The volume goes when the drive is disconnected, or when the
- * last file open on it closes after a forced disconnection; the connection goes with it. A connection that fails
- * leaves the drive, whose operations then fail as a drive that is not ready.
+ * Each drive and each share has a connection of its own: a TCP connection to the server's port 445, an SMB2 session as
+ * the user given, and the share's tree, made a volume by smbfs, which the adapter serves. FSA_DETACH lets the volume
+ * go, and its connection with it. A connection that fails leaves the drive, whose operations then fail as a drive that
+ * is not ready. The server checks every client's sharing modes and locks, DOS64's programs' among them.
  *
- * NET VIEW and NET PASSWORD use a session of their own for the call, through the server's IPC$.
+ * FS_VERIFYUNCNAME's first pass takes a server this driver is connected to, its second one that answers on port 445,
+ * whose TCP connection the next attachment to it takes. NET VIEW, NET PASSWORD and NET TIME are FS_FSCTL's redirector
+ * functions, each with a session of its own for the call, NET VIEW's and NET PASSWORD's through the server's IPC$.
  *
- * NET USE LPTn: connects a printer share the same way, a connection of its own, and makes it LPTn's (D266): the
- * kernel decides when a print job begins and ends, and each is a file created on the share, written and closed, which
- * the server then prints.
+ * A printer's jobs are files created on its share, written and closed, which the server then prints: the kernel
+ * decides when a job begins and ends (D266), and opens the device for each.
  */
 
 #include <base/format.h>
 #include <base/string.h>
 #include <dos64/driver.h>
+#include <dos64/ifs.h>
 #include <dos64/syscalls.h>
+#include "fsd.h"
 #include "rpc.h"
 #include "samr.h"
 #include "smbfs.h"
 
-#define SYSCALL_ERROR(code) (-(int64_t)(code))
-#define DRIVE_COUNT         26
-
-#define CONNECTIONS 26
+#define CONNECTIONS 32
 #define SMB_PORT    445
 #define CONNECT_MS  10000
 #define TRANSFER_MS 30000  ///< Without progress, a connection is taken for lost.
 #define RPC_BUFFER  65536  ///< For an RPC call's request and response.
-#define SHARES_MAX  256
-#define PRINTERS    3
 
 typedef struct
 {
     bool          used;
-    int           drive;    ///< 0 for A:, or -1.
-    int           printer;  ///< 0 for LPT1, or -1.
+    bool          printer;  ///< A printer share's, attached as \DEV\LPTn.
     bool          in_job;   ///< A print job is open on the printer share.
     smb_fid       job;
     uint64_t      job_at;  ///< Where the job's next bytes go.
@@ -67,19 +66,23 @@ typedef struct
     smb_client   *client;
     uint32_t      tree;
     smb_transport transport;
+    char          attached[260];  ///< What the kernel attached it by: "X:", "\\server\share" or "\DEV\LPTn".
     char          unc[260];
     char          user[64];
 } connection;
 
 static connection connections[CONNECTIONS];
 
-/** NET LOGON's user, for the NET USE calls that name none. */
+/** The TCP connection FS_VERIFYUNCNAME's second pass opened to a server, which the next attachment to it takes. */
 static struct
 {
-    char user[64];
-    char password[128];
-    char domain[64];
-} logon;
+    int64_t tcp;
+    char    server[256];
+} pending = {-1, ""};
+
+DOS64_FSD_EXPORT char          FS_NAME[] = "SMB";
+DOS64_FSD_EXPORT unsigned long FS_ATTRIBUTE =
+    FSA_REMOTE | FSA_UNC | FSA_LOCK | FSA_LVL7 | FSA_LARGEFILE | FSA_VERSION(DOS64_IFS_VERSION);
 
 static bool transport_send(void *context, const void *data, size_t length)
 { return dos64k_tcp_send(((connection *)context)->tcp, data, length, TRANSFER_MS); }
@@ -125,41 +128,55 @@ static void end(connection *c)
     if(c->tcp >= 0) dos64k_tcp_close(c->tcp);
 
     base_memset(c, 0, sizeof(*c));
+    c->tcp = -1;
 }
 
 /** The volume was unmounted: its connection goes. */
 static void unmounted(void *context) { end(context); }
 
-static int64_t error_of(smb_status status)
+static int error_of(smb_status status)
 {
     switch(status)
     {
         case SMB_STATUS_LOGON_FAILURE:
         case SMB_STATUS_ACCESS_DENIED:
-            return SYSCALL_ERROR(DOS64_E_NETWORK_ACCESS_DENIED);
+            return DOS64_E_NETWORK_ACCESS_DENIED;
         case SMB_STATUS_BAD_NETWORK_NAME:
-            return SYSCALL_ERROR(DOS64_E_BAD_NETWORK_NAME);
+            return DOS64_E_BAD_NETWORK_NAME;
         case SMB_STATUS_NOT_SUPPORTED:
-            return SYSCALL_ERROR(DOS64_E_NOT_SUPPORTED);
+            return DOS64_E_NOT_SUPPORTED;
         default:
-            return SYSCALL_ERROR(DOS64_E_BAD_NETWORK_PATH);
+            return DOS64_E_BAD_NETWORK_PATH;
     }
 }
 
-/** Splits "\\\\server\\share" at the server's end: false unless it is one, with nothing after the share. */
+/** The server of a UNC name, "\\server\..." or "server": false when it has none or it is too long. */
+static bool server_of(const char *name, char *server, size_t size)
+{
+    while(*name == '\\' || *name == '/') name++;
+
+    size_t length = 0;
+
+    while(name[length] && name[length] != '\\' && name[length] != '/') length++;
+
+    if(!length || length >= size) return false;
+
+    base_memcpy(server, name, length);
+    server[length] = '\0';
+    return true;
+}
+
+/** Splits "\\server\share" at the server's end: false unless it is one, with nothing after the share. */
 static bool parse_unc(const char *unc, char *server, size_t size, const char **share)
 {
-    if((unc[0] != '\\' && unc[0] != '/') || (unc[1] != '\\' && unc[1] != '/')) return false;
+    if((unc[0] != '\\' && unc[0] != '/') || (unc[1] != '\\' && unc[1] != '/') || !server_of(unc, server, size))
+        return false;
 
-    const char *start = unc + 2, *end = start;
+    *share = unc + 2 + base_strlen(server);
 
-    while(*end && *end != '\\' && *end != '/') end++;
+    if(!**share) return false;
 
-    if(end == start || !*end || (size_t)(end - start) >= size) return false;
-
-    base_memcpy(server, start, (size_t)(end - start));
-    server[end - start] = '\0';
-    *share              = end + 1;
+    (*share)++;
 
     // The share's name, without a path below it.
     if(!**share) return false;
@@ -170,137 +187,96 @@ static bool parse_unc(const char *unc, char *server, size_t size, const char **s
     return true;
 }
 
-/** Opens a TCP connection to the server's port 445 for @p c: 0, or a negated DOS64_E_* code. */
-static int64_t connect_server(connection *c, const char *server)
+/** Opens a TCP connection to the server's port 445 for @p c, or takes the pending one to it: 0, or an error code. */
+static int connect_server(connection *c, const char *server)
 {
-    *c           = (connection){.used = true, .drive = -1, .printer = -1, .tcp = -1};
+    *c           = (connection){.used = true, .tcp = -1};
     c->transport = (smb_transport){transport_send, transport_receive, transport_random, transport_filetime, c};
 
-    if((c->tcp = dos64k_tcp_connect(server, SMB_PORT, CONNECT_MS)) < 0)
+    if(pending.tcp >= 0 && !base_strcasecmp(pending.server, server))
+    {
+        c->tcp      = pending.tcp;
+        pending.tcp = -1;
+    }
+    else if((c->tcp = dos64k_tcp_connect(server, SMB_PORT, CONNECT_MS)) < 0)
     {
         dos64k_log("smb: cannot connect to %s, port %u", server, SMB_PORT);
-        return c->tcp;
+        c->tcp = -1;
+        return DOS64_E_BAD_NETWORK_PATH;
     }
 
-    if((c->client = dos64k_alloc(sizeof(smb_client))) == NULL) return SYSCALL_ERROR(DOS64_E_NO_MEMORY);
+    if((c->client = dos64k_alloc(sizeof(smb_client))) == NULL) return DOS64_E_NO_MEMORY;
 
     return 0;
 }
 
-/// Print jobs on a printer share: a file named for the program that prints, which the server prints when it closes.
-
-static int64_t job_begin(void *context, const char *name)
+/** A free connection, or NULL. */
+static connection *free_connection(void)
 {
-    connection *c = context;
+    for(int i = 0; i < CONNECTIONS; i++)
+        if(!connections[i].used) return &connections[i];
 
-    if(!c->client || !c->client->connected) return SYSCALL_ERROR(DOS64_E_NOT_READY);
+    return NULL;
+}
 
-    smb_status status = smb_create(c->client, c->tree, name, SMB_ACCESS_WRITE, 0, SMB_FILE_OVERWRITE_IF,
-                                   SMB_FILE_NON_DIRECTORY_FILE, &c->job, NULL);
+/** The connection attached by @p name, or NULL. */
+static connection *attached_by(const char *name)
+{
+    for(int i = 0; i < CONNECTIONS; i++)
+        if(connections[i].used && !base_strcasecmp(connections[i].attached, name)) return &connections[i];
 
-    if(status != SMB_STATUS_SUCCESS)
-    {
-        dos64k_log("smb: LPT%d: %s cannot print, status %08x", c->printer + 1, c->unc, status);
-        return SYSCALL_ERROR(DOS64_E_NOT_READY);
-    }
+    return NULL;
+}
 
-    c->in_job = true;
-    c->job_at = 0;
+/** Whether @p name is a printer's device, "\DEV\LPTn". */
+static bool is_printer_device(const char *name) { return !base_strncasecmp(name, "\\DEV\\LPT", 8) && name[8]; }
+
+/** Copies what the kernel gives with FSA_ATTACH, NET's dos64_net_use, its strings ended. */
+static int use_of(const void *pParm, unsigned short length, dos64_net_use *use)
+{
+    if(!pParm || length < sizeof(*use)) return ERROR_INVALID_PARAMETER;
+
+    base_memcpy(use, pParm, sizeof(*use));
+
+    if(use->size < sizeof(*use)) return ERROR_INVALID_PARAMETER;
+
+    use->unc[sizeof(use->unc) - 1]           = '\0';
+    use->user[sizeof(use->user) - 1]         = '\0';
+    use->password[sizeof(use->password) - 1] = '\0';
+    use->domain[sizeof(use->domain) - 1]     = '\0';
     return 0;
 }
 
-static int64_t job_write(void *context, const void *data, size_t length)
+/**
+ * Connects @p c to the share @p use names, as its user: the session, then the tree, a printer's when @p printer.
+ * 0, or an error code; @p c is ended on failure.
+ */
+static int connect_share(connection *c, dos64_net_use *use, bool printer)
 {
-    connection *c = context;
-    size_t      put;
-
-    if(!c->in_job || smb_write(c->client, c->tree, c->job, c->job_at, data, length, &put) != SMB_STATUS_SUCCESS)
-        return SYSCALL_ERROR(DOS64_E_NOT_READY);
-
-    c->job_at += put;
-    return (int64_t)put;
-}
-
-static void job_end(void *context)
-{
-    connection *c = context;
-
-    if(!c->in_job) return;
-
-    c->in_job = false;
-
-    if(c->client && c->client->connected) smb_close(c->client, c->tree, c->job);
-
-    dos64k_log("smb: LPT%d: a job of %llu bytes to %s", c->printer + 1, (unsigned long long)c->job_at, c->unc);
-}
-
-static const dos64_network_printer printer_jobs = {job_begin, job_write, job_end};
-
-static int64_t sys_use(const uint64_t *args)
-{
-    dos64_net_use use;
-    int64_t       r = dos64k_user_read(&use, (void *)args[0], sizeof(uint32_t));
-
-    if(r < 0) return r;
-
-    if(use.size < sizeof(use)) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
-
-    if((r = dos64k_user_read(&use, (void *)args[0], sizeof(use))) < 0) return r;
-
-    use.unc[sizeof(use.unc) - 1]           = '\0';
-    use.user[sizeof(use.user) - 1]         = '\0';
-    use.password[sizeof(use.password) - 1] = '\0';
-    use.domain[sizeof(use.domain) - 1]     = '\0';
-
     char        server[256], unc[260];
     const char *share;
 
-    if(!parse_unc(use.unc, server, sizeof(server), &share)) return SYSCALL_ERROR(DOS64_E_BAD_NETWORK_PATH);
+    if(!parse_unc(use->unc, server, sizeof(server), &share)) return DOS64_E_BAD_NETWORK_PATH;
 
-    int index = use.drive ? use.drive - 1 : -1;
+    int error = connect_server(c, server);
 
-    if(index >= DRIVE_COUNT) return SYSCALL_ERROR(DOS64_E_ALREADY_ASSIGNED);
-
-    // A printer: LPT1 to LPT3, which must not be a network printer already.
-    if(use.printer && (use.drive || use.printer > PRINTERS)) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
-
-    if(use.printer && dos64k_network_printer(use.printer - 1, NULL, 0)) return SYSCALL_ERROR(DOS64_E_ALREADY_ASSIGNED);
-
-    connection *c = NULL;
-
-    for(int i = 0; i < CONNECTIONS && !c; i++)
-        if(!connections[i].used) c = &connections[i];
-
-    if(!c) return SYSCALL_ERROR(DOS64_E_TOO_MANY_OPEN);
-
-    // Without a user, NET LOGON's, with its password unless one is given.
-    if(!use.user[0] && logon.user[0])
-    {
-        base_strlcpy(use.user, logon.user, sizeof(use.user));
-        base_strlcpy(use.domain, logon.domain, sizeof(use.domain));
-
-        if(!use.password[0]) base_strlcpy(use.password, logon.password, sizeof(use.password));
-    }
-
-    // The server's port 445, then the session and the tree.
-    if((r = connect_server(c, server)) < 0)
+    if(error)
     {
         end(c);
-        return r;
+        return error;
     }
 
-    base_strlcpy(c->user, use.user, sizeof(c->user));
+    base_strlcpy(c->user, use->user, sizeof(c->user));
 
-    smb_status status = smb_connect(c->client, &c->transport, use.user, use.domain, use.password, dos64k_host_name());
-
-    base_memset(use.password, 0, sizeof(use.password));
+    smb_status status =
+        smb_connect(c->client, &c->transport, use->user, use->domain, use->password, dos64k_host_name());
 
     // The tree is named as the user wrote it, with backslashes.
     base_snprintf(unc, sizeof(unc), "\\\\%s\\%s", server, share);
 
     if(status == SMB_STATUS_SUCCESS)
-        status = use.printer ? smb_tree_connect_printer(c->client, unc, &c->tree)
-                             : smb_tree_connect(c->client, unc, &c->tree);
+        status =
+            printer ? smb_tree_connect_printer(c->client, unc, &c->tree) : smb_tree_connect(c->client, unc, &c->tree);
 
     if(status != SMB_STATUS_SUCCESS)
     {
@@ -310,43 +286,43 @@ static int64_t sys_use(const uint64_t *args)
     }
 
     base_strlcpy(c->unc, unc, sizeof(c->unc));
+    c->printer = printer;
+    return 0;
+}
 
-    if(use.printer)
-    {
-        int64_t added = dos64k_network_printer_add(use.printer - 1, unc, &printer_jobs, c);
+/** Attaches a drive or a share: a connection, whose tree becomes the volume of the VPB @p pvpfsd. */
+static int attach_volume(char *pDev, struct vpfsd *pvpfsd, dos64_net_use *use)
+{
+    connection *c = free_connection();
 
-        if(added < 0)
-        {
-            end(c);
-            return added;
-        }
+    if(!c) return ERROR_TOO_MANY_OPEN_FILES;
 
-        c->printer = use.printer - 1;
-        dos64k_log("smb: LPT%d is %s, dialect %04x", use.printer, unc, c->client->dialect);
-        return use.printer;
-    }
+    if(!pvpfsd) return ERROR_INVALID_PARAMETER;
 
-    smbfs_host host = {dos64k_alloc, dos64k_free, milliseconds, dos64k_local_time, dos64k_utc_time, unmounted, c};
-    fs_volume *volume;
+    int error = connect_share(c, use, false);
+
+    if(error) return error;
+
+    const char *share = base_strrchr(c->unc, '\\') + 1;
+    smbfs_host  host  = {dos64k_alloc, dos64k_free, milliseconds, dos64k_local_time, dos64k_utc_time, unmounted, c};
+    fs_volume  *volume;
 
     if(smbfs_mount(c->client, c->tree, share, &host, &volume) != FS_OK)
     {
         end(c);
-        return SYSCALL_ERROR(DOS64_E_NO_MEMORY);
+        return ERROR_NOT_ENOUGH_MEMORY;
     }
 
-    int64_t added = dos64k_network_drive_add(index, unc, volume);
+    base_strlcpy(c->attached, pDev, sizeof(c->attached));
 
-    if(added < 0)
+    // The adapter has it from now on, and its release unmounts it, which ends the connection.
+    if(fsd_adopt(volume, pvpfsd, 0))
     {
-        // The volume's unmounting ends the connection.
         fs_unmount(volume);
-        return added;
+        return ERROR_NOT_ENOUGH_MEMORY;
     }
 
-    index    = (int)added;
-    c->drive = index;
-    dos64k_log("smb: %c: is %s, dialect %04x, %s%s", 'A' + index, unc, c->client->dialect,
+    dos64k_log("smb: %s is %s, dialect %04x, %s%s", pDev, c->unc, c->client->dialect,
                c->client->guest ? "as a guest"
                : c->user[0]     ? c->user
                                 : "anonymously",
@@ -354,208 +330,182 @@ static int64_t sys_use(const uint64_t *args)
                    ? c->client->cipher == 2 ? ", encrypted (AES-128-GCM)" : ", encrypted (AES-128-CCM)"
                : c->client->signing ? ", signed"
                                     : "");
-    return index + 1;
-}
-
-static connection *connection_of(int drive)
-{
-    for(int i = 0; i < CONNECTIONS; i++)
-        if(connections[i].used && connections[i].drive == drive) return &connections[i];
-
-    return NULL;
-}
-
-static connection *printer_connection(int printer)
-{
-    for(int i = 0; i < CONNECTIONS; i++)
-        if(connections[i].used && connections[i].printer == printer) return &connections[i];
-
-    return NULL;
-}
-
-/** Disconnects network printer @p printer, 0 for LPT1: its job prints, and its connection ends. */
-static int64_t unuse_printer(int printer)
-{
-    connection *c = printer_connection(printer);
-    int64_t     r = dos64k_network_printer_remove(printer);
-
-    if(r < 0) return r;
-
-    if(c) end(c);
-
     return 0;
 }
 
-static int64_t sys_unuse(const uint64_t *args)
+/** Attaches a printer, \DEV\LPTn: a connection to its printer share, which @p pcdfsd keeps. */
+static int attach_printer(char *pDev, struct cdfsd *pcdfsd, dos64_net_use *use)
 {
-    if(!args[0] && args[2]) return unuse_printer((int)args[2] - 1);
+    connection *c = free_connection();
 
-    int         index = (int)args[0] - 1;
-    connection *c     = connection_of(index);
+    if(!c) return ERROR_TOO_MANY_OPEN_FILES;
 
-    // Unmounting the volume, now or when its last file is closed, ends the connection.
-    int64_t r = dos64k_network_drive_remove(index, args[1] != 0);
+    if(!pcdfsd) return ERROR_INVALID_PARAMETER;
 
-    if(r < 0) return r;
+    int error = connect_share(c, use, true);
 
-    if(c && c->drive == index) c->drive = -1;
+    if(error) return error;
 
+    base_strlcpy(c->attached, pDev, sizeof(c->attached));
+    *(connection **)(void *)pcdfsd->cdd_work = c;
+    dos64k_log("smb: %s is %s, dialect %04x", pDev + 5, c->unc, c->client->dialect);
     return 0;
 }
 
-static int64_t sys_use_info(const uint64_t *args)
+/** What FSA_ATTACH_INFO tells: NET's dos64_net_use_info, its drive and printer the kernel's to fill in. */
+static int attach_info(const connection *c, void *pParm, unsigned short *pLen)
 {
-    uint64_t wanted = args[0], n = 0;
+    dos64_net_use_info info;
 
-    for(int i = 0; i < DRIVE_COUNT; i++)
+    if(!pParm || !pLen) return ERROR_INVALID_PARAMETER;
+
+    base_memset(&info, 0, sizeof(info));
+    info.size = sizeof(info);
+    base_strlcpy(info.unc, c->unc, sizeof(info.unc));
+    base_strlcpy(info.user, c->user, sizeof(info.user));
+
+    if(c->client)
     {
-        char unc[260];
+        info.guest     = c->client->guest;
+        info.connected = c->client->connected;
+        info.dialect   = c->client->dialect;
+    }
 
-        if(!dos64k_network_drive(i, unc, sizeof(unc), NULL) || n++ != wanted) continue;
+    if(*pLen < sizeof(info)) return ERROR_BUFFER_OVERFLOW;
 
-        connection        *c    = connection_of(i);
-        dos64_net_use_info info = {.size = sizeof(info), .drive = (uint8_t)(i + 1)};
-        uint32_t           size;
-        int64_t            r = dos64k_user_read(&size, (void *)args[1], sizeof(size));
+    base_memcpy(pParm, &info, sizeof(info));
+    *pLen = sizeof(info);
+    return 0;
+}
 
-        if(r < 0) return r;
+DOS64_FSD_EXPORT int FS_ATTACH(unsigned short flag, char *pDev, struct vpfsd *pvpfsd, struct cdfsd *pcdfsd, void *pParm,
+                               unsigned short *pLen)
+{
+    if(!pDev) return ERROR_INVALID_PARAMETER;
 
-        if(size < sizeof(size)) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+    bool device = is_printer_device(pDev);
 
-        base_strlcpy(info.unc, unc, sizeof(info.unc));
-
-        if(c && c->client)
+    switch(flag)
+    {
+        case FSA_ATTACH:
         {
-            base_strlcpy(info.user, c->user, sizeof(info.user));
-            info.guest     = c->client->guest;
-            info.connected = c->client->connected;
-            info.dialect   = c->client->dialect;
+            dos64_net_use use;
+            int           error = use_of(pParm, pLen ? *pLen : 0, &use);
+
+            if(!error && attached_by(pDev)) error = DOS64_E_ALREADY_ASSIGNED;
+
+            if(!error) error = device ? attach_printer(pDev, pcdfsd, &use) : attach_volume(pDev, pvpfsd, &use);
+
+            base_memset(&use, 0, sizeof(use));
+
+            if(pParm && pLen && *pLen >= sizeof(use))
+                base_memset(((dos64_net_use *)pParm)->password, 0, sizeof(use.password));
+
+            return error;
+        }
+        case FSA_DETACH:
+        {
+            // A drive's volume goes, which ends its connection.
+            if(!device) return pvpfsd ? fsd_mount(NULL, MOUNT_RELEASE, NULL, pvpfsd, 0, NULL) : ERROR_INVALID_DRIVE;
+
+            connection *c = attached_by(pDev);
+
+            if(!c) return ERROR_INVALID_DRIVE;
+
+            end(c);
+
+            if(pcdfsd) *(connection **)(void *)pcdfsd->cdd_work = NULL;
+
+            return 0;
+        }
+        case FSA_ATTACH_INFO:
+        {
+            connection *c = attached_by(pDev);
+
+            return c ? attach_info(c, pParm, pLen) : ERROR_INVALID_DRIVE;
+        }
+        default:
+            return ERROR_INVALID_FUNCTION;
+    }
+}
+
+DOS64_FSD_EXPORT int FS_VERIFYUNCNAME(unsigned short flag, char *pName)
+{
+    char server[256];
+
+    if(!pName || pName[0] != '\\' || pName[1] != '\\' || !server_of(pName, server, sizeof(server)))
+        return ERROR_INVALID_NAME;
+
+    // What this driver knows: a server it is connected to.
+    if(flag == VUN_PASS1)
+    {
+        for(int i = 0; i < CONNECTIONS; i++)
+        {
+            char other[256];
+
+            if(connections[i].used && server_of(connections[i].unc, other, sizeof(other)) &&
+               !base_strcasecmp(other, server))
+                return 0;
         }
 
-        return dos64k_user_write((void *)args[1], &info, size < sizeof(info) ? size : sizeof(info));
+        return DOS64_E_BAD_NETWORK_PATH;
     }
 
-    // The printers come after the drives.
-    for(int i = 0; i < PRINTERS; i++)
+    if(flag != VUN_PASS2) return ERROR_INVALID_PARAMETER;
+
+    // The network: a server that answers on SMB's port, whose connection the attachment takes.
+    if(pending.tcp >= 0 && !base_strcasecmp(pending.server, server)) return 0;
+
+    int64_t tcp = dos64k_tcp_connect(server, SMB_PORT, CONNECT_MS);
+
+    if(tcp < 0)
     {
-        char unc[260];
-
-        if(!dos64k_network_printer(i, unc, sizeof(unc)) || n++ != wanted) continue;
-
-        connection        *c    = printer_connection(i);
-        dos64_net_use_info info = {.size = sizeof(info), .printer = (uint8_t)(i + 1)};
-        uint32_t           size;
-        int64_t            r = dos64k_user_read(&size, (void *)args[1], sizeof(size));
-
-        if(r < 0) return r;
-
-        if(size < sizeof(size)) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
-
-        base_strlcpy(info.unc, unc, sizeof(info.unc));
-
-        if(c && c->client)
-        {
-            base_strlcpy(info.user, c->user, sizeof(info.user));
-            info.guest     = c->client->guest;
-            info.connected = c->client->connected;
-            info.dialect   = c->client->dialect;
-        }
-
-        return dos64k_user_write((void *)args[1], &info, size < sizeof(info) ? size : sizeof(info));
+        dos64k_log("smb: cannot connect to %s, port %u", server, SMB_PORT);
+        return DOS64_E_BAD_NETWORK_PATH;
     }
 
-    return SYSCALL_ERROR(DOS64_E_NO_MORE_FILES);
-}
+    if(pending.tcp >= 0) dos64k_tcp_close(pending.tcp);
 
-/** Reads the caller's dos64_net_use, its strings ended. */
-static int64_t read_use(void *user, dos64_net_use *use)
-{
-    int64_t r = dos64k_user_read(use, user, sizeof(uint32_t));
-
-    if(r < 0) return r;
-
-    if(use->size < sizeof(*use)) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
-
-    if((r = dos64k_user_read(use, user, sizeof(*use))) < 0) return r;
-
-    use->unc[sizeof(use->unc) - 1]           = '\0';
-    use->user[sizeof(use->user) - 1]         = '\0';
-    use->password[sizeof(use->password) - 1] = '\0';
-    use->domain[sizeof(use->domain) - 1]     = '\0';
+    pending.tcp = tcp;
+    base_strlcpy(pending.server, server, sizeof(pending.server));
     return 0;
 }
 
-static int64_t sys_logon(const uint64_t *args)
+// FS_FSCTL's redirector functions: NET TIME, NET VIEW and NET PASSWORD.
+
+/** A session with @p server as @p user: 0, or an error code. */
+static int session(connection *c, const char *server, const char *user, const char *domain, const char *password)
 {
-    dos64_net_use use;
-    int64_t       r = read_use((void *)args[0], &use);
+    int error = connect_server(c, server);
 
-    if(r < 0) return r;
+    if(error) return error;
 
-    base_strlcpy(logon.user, use.user, sizeof(logon.user));
-    base_strlcpy(logon.password, use.password, sizeof(logon.password));
-    base_strlcpy(logon.domain, use.domain, sizeof(logon.domain));
-    base_memset(use.password, 0, sizeof(use.password));
-    return 0;
+    smb_status status = smb_connect(c->client, &c->transport, user, domain, password, dos64k_host_name());
+
+    return status == SMB_STATUS_SUCCESS ? 0 : error_of(status);
 }
 
-static int64_t sys_logoff(const uint64_t *args)
-{
-    // Every drive goes, or none: files open on one keep them all, unless forced.
-    bool busy;
-
-    if(!args[0])
-        for(int i = 0; i < DRIVE_COUNT; i++)
-            if(dos64k_network_drive(i, NULL, 0, &busy) && busy) return SYSCALL_ERROR(DOS64_E_SHARING_VIOLATION);
-
-    for(int i = 0; i < DRIVE_COUNT; i++)
-    {
-        if(!dos64k_network_drive(i, NULL, 0, NULL)) continue;
-
-        connection *c = connection_of(i);
-
-        dos64k_network_drive_remove(i, true);
-
-        if(c && c->drive == i) c->drive = -1;
-    }
-
-    for(int i = 0; i < PRINTERS; i++)
-        if(dos64k_network_printer(i, NULL, 0)) unuse_printer(i);
-
-    base_memset(&logon, 0, sizeof(logon));
-    return 0;
-}
-
-static int64_t sys_who(const uint64_t *args)
-{
-    dos64_net_use use;
-    int64_t       r = read_use((void *)args[0], &use);
-
-    if(r < 0) return r;
-
-    base_strlcpy(use.user, logon.user, sizeof(use.user));
-    base_strlcpy(use.domain, logon.domain, sizeof(use.domain));
-    base_memset(use.password, 0, sizeof(use.password));
-    return dos64k_user_write((void *)args[0], &use, sizeof(use));
-}
-
-static int64_t sys_server_time(const uint64_t *args)
+static int server_time(const char *pParm, unsigned long lenParm, char *pData, unsigned long lenData,
+                       unsigned long *plenDataIO)
 {
     char       server[256];
-    connection c;
-    int64_t    r = dos64k_user_string(server, (const char *)args[0], sizeof(server));
+    connection c = {.tcp = -1};
 
-    if(r < 0) return r;
+    if(!pParm || !lenParm || lenData < sizeof(uint64_t)) return ERROR_INVALID_PARAMETER;
 
-    // "\\\\SERVER" and "SERVER" alike.
-    const char *name = server;
+    base_memcpy(server, pParm, lenParm < sizeof(server) ? lenParm : sizeof(server));
+    server[sizeof(server) - 1] = '\0';
 
-    while(*name == '\\' || *name == '/') name++;
+    char name[256];
 
-    if((r = connect_server(&c, name)) < 0)
+    if(!server_of(server, name, sizeof(name))) return DOS64_E_BAD_NETWORK_PATH;
+
+    int error = connect_server(&c, name);
+
+    if(error)
     {
         end(&c);
-        return r;
+        return error;
     }
 
     smb_status status = smb_negotiate(c.client, &c.transport);
@@ -567,29 +517,11 @@ static int64_t sys_server_time(const uint64_t *args)
     // A server that wants signing still tells its time.
     if(status != SMB_STATUS_SUCCESS && status != SMB_STATUS_NOT_SUPPORTED) return error_of(status);
 
-    return dos64k_user_write((void *)args[1], &time, sizeof(time));
-}
+    base_memcpy(pData, &time, sizeof(time));
 
-/** A session with @p server as @p user, or NET LOGON's user when it is empty: 0, or a negated DOS64_E_* code. */
-static int64_t session(connection *c, const char *server, const char *user, const char *domain, const char *password)
-{
-    // "\\\\SERVER" and "SERVER" alike.
-    while(*server == '\\' || *server == '/') server++;
+    if(plenDataIO) *plenDataIO = sizeof(time);
 
-    int64_t r = connect_server(c, server);
-
-    if(r < 0) return r;
-
-    if(!user[0] && logon.user[0])
-    {
-        user     = logon.user;
-        domain   = logon.domain;
-        password = password[0] ? password : logon.password;
-    }
-
-    smb_status status = smb_connect(c->client, &c->transport, user, domain, password, dos64k_host_name());
-
-    return status == SMB_STATUS_SUCCESS ? 0 : error_of(status);
+    return 0;
 }
 
 typedef struct
@@ -606,6 +538,7 @@ static bool add_share(void *context, const char *name, uint32_t type, const char
     {
         dos64_net_share *s = &list->shares[list->count];
 
+        base_memset(s, 0, sizeof(*s));
         base_strlcpy(s->name, name, sizeof(s->name));
         base_strlcpy(s->remark, remark, sizeof(s->remark));
         s->type = type;
@@ -615,57 +548,49 @@ static bool add_share(void *context, const char *name, uint32_t type, const char
     return true;
 }
 
-static int64_t sys_view(const uint64_t *args)
+/** NET VIEW: the shares that fit in @p pData, and in @p *plenDataIO the bytes all of them take. */
+static int view(const char *pParm, unsigned long lenParm, char *pData, unsigned long lenData, unsigned long *plenDataIO)
 {
     dos64_net_use use;
-    int64_t       r = read_use((void *)args[0], &use);
+    int           error = use_of(pParm, (unsigned short)(lenParm > 0xFFFF ? 0xFFFF : lenParm), &use);
 
-    if(r < 0) return r;
+    if(error) return error;
 
-    uint64_t   max  = args[2] < SHARES_MAX ? args[2] : SHARES_MAX;
-    share_list list = {dos64k_alloc(sizeof(dos64_net_share) * (max ? max : 1)), 0, (uint32_t)max};
+    share_list list = {(dos64_net_share *)(void *)pData, 0, (uint32_t)(lenData / sizeof(dos64_net_share))};
     uint8_t   *rpc  = dos64k_alloc(RPC_BUFFER);
     connection c    = {.tcp = -1};
+    char       server[256];
 
-    if(!list.shares || !rpc)
-        r = SYSCALL_ERROR(DOS64_E_NO_MEMORY);
-    else if((r = session(&c, use.unc, use.user, use.domain, use.password)) == 0)
+    if(!rpc)
+        error = ERROR_NOT_ENOUGH_MEMORY;
+    else if(!server_of(use.unc, server, sizeof(server)))
+        error = DOS64_E_BAD_NETWORK_PATH;
+    else if(!(error = session(&c, server, use.user, use.domain, use.password)))
     {
-        const char *server = use.unc;
-
-        while(*server == '\\' || *server == '/') server++;
-
         smb_status status = smb_share_enum(c.client, server, rpc, RPC_BUFFER, add_share, &list);
 
         if(status != SMB_STATUS_SUCCESS)
-            r = error_of(status);
-        else
-        {
-            size_t written = list.count < max ? list.count : max;
-
-            r = written ? dos64k_user_write((void *)args[1], list.shares, written * sizeof(dos64_net_share)) : 0;
-
-            if(r == 0) r = list.count;
-        }
+            error = error_of(status);
+        else if(plenDataIO)
+            *plenDataIO = list.count * (unsigned long)sizeof(dos64_net_share);
     }
 
-    base_memset(use.password, 0, sizeof(use.password));
+    base_memset(&use, 0, sizeof(use));
     end(&c);
     dos64k_free(rpc);
-    dos64k_free(list.shares);
-    return r;
+    return error;
 }
 
-static int64_t sys_password(const uint64_t *args)
+/** NET PASSWORD: the user's password changed on the server, through its SAMR service. */
+static int change_password(const char *pParm, unsigned long lenParm)
 {
     dos64_net_password change;
-    int64_t            r = dos64k_user_read(&change, (void *)args[0], sizeof(uint32_t));
 
-    if(r < 0) return r;
+    if(!pParm || lenParm < sizeof(change)) return ERROR_INVALID_PARAMETER;
 
-    if(change.size < sizeof(change)) return SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+    base_memcpy(&change, pParm, sizeof(change));
 
-    if((r = dos64k_user_read(&change, (void *)args[0], sizeof(change))) < 0) return r;
+    if(change.size < sizeof(change)) return ERROR_INVALID_PARAMETER;
 
     change.server[sizeof(change.server) - 1]             = '\0';
     change.user[sizeof(change.user) - 1]                 = '\0';
@@ -673,39 +598,27 @@ static int64_t sys_password(const uint64_t *args)
     change.old_password[sizeof(change.old_password) - 1] = '\0';
     change.new_password[sizeof(change.new_password) - 1] = '\0';
 
-    // The logon's user, whose password the logon then takes.
-    bool own = !change.user[0] || !base_strcasecmp(change.user, logon.user);
-
-    if(!change.user[0])
-    {
-        base_strlcpy(change.user, logon.user, sizeof(change.user));
-        base_strlcpy(change.domain, logon.domain, sizeof(change.domain));
-    }
-
     uint8_t   *rpc = dos64k_alloc(RPC_BUFFER);
     connection c   = {.tcp = -1};
+    char       server[256];
+    int        error;
 
     if(!change.user[0])
-        r = SYSCALL_ERROR(DOS64_E_INVALID_PARAMETER);
+        error = ERROR_INVALID_PARAMETER;
     else if(!rpc)
-        r = SYSCALL_ERROR(DOS64_E_NO_MEMORY);
-    else if((r = session(&c, change.server, change.user, change.domain, change.old_password)) == 0)
+        error = ERROR_NOT_ENOUGH_MEMORY;
+    else if(!server_of(change.server, server, sizeof(server)))
+        error = DOS64_E_BAD_NETWORK_PATH;
+    else if(!(error = session(&c, server, change.user, change.domain, change.old_password)))
     {
-        const char *server = change.server;
-
-        while(*server == '\\' || *server == '/') server++;
-
         smb_status status = smb_change_password(c.client, server, change.user, change.old_password, change.new_password,
                                                 rpc, RPC_BUFFER);
 
         if(status == SMB_STATUS_WRONG_PASSWORD || status == SMB_STATUS_PASSWORD_RESTRICTION)
             status = SMB_STATUS_ACCESS_DENIED;
 
-        r = status == SMB_STATUS_SUCCESS ? 0 : error_of(status);
-
-        if(r == 0 && own && logon.user[0]) base_strlcpy(logon.password, change.new_password, sizeof(logon.password));
-
-        dos64k_log("smb: password of %s on %s: %s", change.user, server, r == 0 ? "changed" : "not changed");
+        error = status == SMB_STATUS_SUCCESS ? 0 : error_of(status);
+        dos64k_log("smb: password of %s on %s: %s", change.user, server, error ? "not changed" : "changed");
     }
 
     base_memset(&change, 0, sizeof(change));
@@ -714,40 +627,206 @@ static int64_t sys_password(const uint64_t *args)
 
     end(&c);
     dos64k_free(rpc);
-    return r;
+    return error;
 }
 
-/** NET's system calls, which the kernel hands the redirector. */
-static int64_t redirect(void *context, uint32_t number, const uint64_t args[6])
+DOS64_FSD_EXPORT int FS_FSCTL(union argdat *pArgDat, unsigned short iArgType, unsigned short func, char *pParm,
+                              unsigned long lenParm, unsigned long *plenParmIO, char *pData, unsigned long lenData,
+                              unsigned long *plenDataIO)
 {
-    (void)context;
-
-    switch(number)
+    switch(func)
     {
-        case DOS64_SYS_NET_USE:
-            return sys_use(args);
-        case DOS64_SYS_NET_UNUSE:
-            return sys_unuse(args);
-        case DOS64_SYS_NET_USE_INFO:
-            return sys_use_info(args);
-        case DOS64_SYS_NET_LOGON:
-            return sys_logon(args);
-        case DOS64_SYS_NET_LOGOFF:
-            return sys_logoff(args);
-        case DOS64_SYS_NET_WHO:
-            return sys_who(args);
-        case DOS64_SYS_NET_SERVER_TIME:
-            return sys_server_time(args);
-        case DOS64_SYS_NET_VIEW:
-            return sys_view(args);
-        case DOS64_SYS_NET_PASSWORD:
-            return sys_password(args);
+        case FSCTL_FUNC_NET_SERVER_TIME:
+            return server_time(pParm, lenParm, pData, lenData, plenDataIO);
+        case FSCTL_FUNC_NET_VIEW:
+            return view(pParm, lenParm, pData, lenData, plenDataIO);
+        case FSCTL_FUNC_NET_PASSWORD:
+            return change_password(pParm, lenParm);
         default:
-            return SYSCALL_ERROR(DOS64_E_INVALID_FUNCTION);
+            return fsd_fsctl(pArgDat, iArgType, func, pParm, lenParm, plenParmIO, pData, lenData, plenDataIO);
     }
 }
 
-/** True when the command line has /Q. */
+// Print jobs: the device opened, a file on the printer share, named for the printer, which the server prints as it
+// closes.
+
+/** The connection of a printer's job: in its sffsd, after the adapter's pointer, which a job leaves NULL. */
+static connection **job_of(struct sffsd *psffsd) { return (connection **)(void *)(psffsd->sfd_work + sizeof(void *)); }
+
+static bool is_job(const struct sffsi *psffsi) { return psffsi->sfi_type == STYPE_DEVICE; }
+
+static int job_begin(struct cdfsd *pcdfsd, char *pName, struct sffsi *psffsi, struct sffsd *psffsd,
+                     unsigned short *pusAction)
+{
+    connection *c = pcdfsd ? *(connection **)(void *)pcdfsd->cdd_work : NULL;
+
+    if(!c || !c->used || !c->printer || !c->client || !c->client->connected) return ERROR_NOT_READY;
+
+    if(c->in_job) return ERROR_SHARING_VIOLATION;
+
+    // "LPT1", the device's name, names the job.
+    const char *name   = base_strrchr(pName, '\\') ? base_strrchr(pName, '\\') + 1 : pName;
+    smb_status  status = smb_create(c->client, c->tree, name, SMB_ACCESS_WRITE, 0, SMB_FILE_OVERWRITE_IF,
+                                    SMB_FILE_NON_DIRECTORY_FILE, &c->job, NULL);
+
+    if(status != SMB_STATUS_SUCCESS)
+    {
+        dos64k_log("smb: %s: %s cannot print, status %08x", c->attached + 5, c->unc, status);
+        return ERROR_NOT_READY;
+    }
+
+    c->in_job = true;
+    c->job_at = 0;
+    base_memset(psffsd, 0, sizeof(*psffsd));
+    *job_of(psffsd)       = c;
+    psffsi->sfi_type      = STYPE_DEVICE;
+    psffsi->sfi_sizel     = 0;
+    psffsi->sfi_positionl = 0;
+
+    if(pusAction) *pusAction = FILE_CREATED;
+
+    return 0;
+}
+
+static int job_write(struct sffsi *psffsi, struct sffsd *psffsd, char *pData, unsigned long *pLen)
+{
+    connection *c = *job_of(psffsd);
+    size_t      put;
+
+    if(!c || !c->in_job || smb_write(c->client, c->tree, c->job, c->job_at, pData, *pLen, &put) != SMB_STATUS_SUCCESS)
+    {
+        *pLen = 0;
+        return ERROR_NOT_READY;
+    }
+
+    c->job_at += put;
+    psffsi->sfi_positionl += (long long)put;
+    psffsi->sfi_sizel = psffsi->sfi_positionl;
+    *pLen             = (unsigned long)put;
+    return 0;
+}
+
+static int job_end(unsigned short type, struct sffsd *psffsd)
+{
+    connection *c = *job_of(psffsd);
+
+    if(type != FS_CL_FORSYS || !c || !c->in_job) return 0;
+
+    c->in_job = false;
+
+    if(c->client && c->client->connected) smb_close(c->client, c->tree, c->job);
+
+    dos64k_log("smb: %s: a job of %llu bytes to %s", c->attached + 5, (unsigned long long)c->job_at, c->unc);
+    *job_of(psffsd) = NULL;
+    return 0;
+}
+
+// The entry points: the adapter's, but for the printers' jobs.
+
+DOS64_FSD_EXPORT int FS_OPENCREATE(struct cdfsi *pcdfsi, struct cdfsd *pcdfsd, char *pName, unsigned short iCurDirEnd,
+                                   struct sffsi *psffsi, struct sffsd *psffsd, unsigned long ulOpenMode,
+                                   unsigned short usOpenFlag, unsigned short *pusAction, unsigned short usAttr,
+                                   char *pcEABuf, unsigned short *pfgenflag)
+{
+    if(pfgenflag) *pfgenflag = 0;
+
+    // A device the kernel attached has no current directory: a printer's job.
+    if(!pcdfsi) return job_begin(pcdfsd, pName, psffsi, psffsd, pusAction);
+
+    return fsd_opencreate(pcdfsi, pcdfsd, pName, iCurDirEnd, psffsi, psffsd, ulOpenMode, usOpenFlag, pusAction, usAttr,
+                          pcEABuf, pfgenflag);
+}
+
+DOS64_FSD_EXPORT int FS_WRITE(struct sffsi *psffsi, struct sffsd *psffsd, char *pData, unsigned long *pLen,
+                              unsigned short IOflag)
+{ return is_job(psffsi) ? job_write(psffsi, psffsd, pData, pLen) : fsd_write(psffsi, psffsd, pData, pLen, IOflag); }
+
+DOS64_FSD_EXPORT int FS_READ(struct sffsi *psffsi, struct sffsd *psffsd, char *pData, unsigned long *pLen,
+                             unsigned short IOflag)
+{ return is_job(psffsi) ? ERROR_ACCESS_DENIED : fsd_read(psffsi, psffsd, pData, pLen, IOflag); }
+
+DOS64_FSD_EXPORT int FS_CLOSE(unsigned short type, unsigned short IOflag, struct sffsi *psffsi, struct sffsd *psffsd)
+{ return is_job(psffsi) ? job_end(type, psffsd) : fsd_close(type, IOflag, psffsi, psffsd); }
+
+DOS64_FSD_EXPORT int FS_COMMIT(unsigned short type, unsigned short IOflag, struct sffsi *psffsi, struct sffsd *psffsd)
+{ return is_job(psffsi) ? 0 : fsd_commit(type, IOflag, psffsi, psffsd); }
+
+DOS64_FSD_EXPORT int FS_CHGFILEPTRL(struct sffsi *psffsi, struct sffsd *psffsd, long long offset, unsigned short type,
+                                    unsigned short IOflag)
+{ return is_job(psffsi) ? ERROR_SEEK : fsd_chgfileptrl(psffsi, psffsd, offset, type, IOflag); }
+
+DOS64_FSD_EXPORT int FS_FILEINFO(unsigned short flag, struct sffsi *psffsi, struct sffsd *psffsd, unsigned short level,
+                                 char *pData, unsigned short cbData, unsigned short IOflag)
+{ return is_job(psffsi) ? ERROR_NOT_SUPPORTED : fsd_fileinfo(flag, psffsi, psffsd, level, pData, cbData, IOflag); }
+
+DOS64_FSD_EXPORT int FS_NEWSIZEL(struct sffsi *psffsi, struct sffsd *psffsd, unsigned long long len,
+                                 unsigned short IOflag)
+{ return is_job(psffsi) ? ERROR_NOT_SUPPORTED : fsd_newsizel(psffsi, psffsd, len, IOflag); }
+
+DOS64_FSD_EXPORT int FS_FILELOCKSL(struct sffsi *psffsi, struct sffsd *psffsd, struct filelockl *pUnLockRange,
+                                   struct filelockl *pLockRange, unsigned long timeout, unsigned long flags)
+{
+    if(is_job(psffsi)) return ERROR_NOT_SUPPORTED;
+
+    return fsd_filelocksl(psffsi, psffsd, pUnLockRange, pLockRange, timeout, flags);
+}
+
+DOS64_FSD_EXPORT int FS_IOCTL(struct sffsi *psffsi, struct sffsd *psffsd, unsigned short cat, unsigned short func,
+                              char *pParm, unsigned long lenMaxParm, unsigned long *plenInOutParm, char *pData,
+                              unsigned long lenMaxData, unsigned long *plenInOutData)
+{
+    if(is_job(psffsi)) return ERROR_NOT_SUPPORTED;
+
+    return fsd_ioctl(psffsi, psffsd, cat, func, pParm, lenMaxParm, plenInOutParm, pData, lenMaxData, plenInOutData);
+}
+
+DOS64_FSD_EXPORT int FS_MOUNT(unsigned short flag, struct vpfsi *pvpfsi, struct vpfsd *pvpfsd, unsigned short hVPB,
+                              char *pBoot)
+{
+    (void)flag, (void)pvpfsi, (void)pvpfsd, (void)hVPB, (void)pBoot;
+
+    // A remote FSD's drives are attached, never mounted.
+    return ERROR_NOT_SUPPORTED;
+}
+
+DOS64_FSD_EXPORT int FS_CHDIR(unsigned short flag, struct cdfsi *pcdfsi, struct cdfsd *pcdfsd, char *pDir,
+                              unsigned short iCurDirEnd)
+{ return fsd_chdir(flag, pcdfsi, pcdfsd, pDir, iCurDirEnd); }
+
+DOS64_FSD_EXPORT int FS_DELETE(struct cdfsi *pcdfsi, struct cdfsd *pcdfsd, char *pFile, unsigned short iCurDirEnd)
+{ return fsd_delete(pcdfsi, pcdfsd, pFile, iCurDirEnd); }
+
+DOS64_FSD_EXPORT void FS_EXIT(unsigned short uid, unsigned long long pid, unsigned short pdb)
+{ fsd_exit(uid, pid, pdb); }
+
+DOS64_FSD_EXPORT int FS_FILEATTRIBUTE(unsigned short flag, struct cdfsi *pcdfsi, struct cdfsd *pcdfsd, char *pName,
+                                      unsigned short iCurDirEnd, unsigned short *pAttr)
+{ return fsd_fileattribute(flag, pcdfsi, pcdfsd, pName, iCurDirEnd, pAttr); }
+
+DOS64_FSD_EXPORT int FS_FINDCLOSE(struct fsfsi *pfsfsi, struct fsfsd *pfsfsd) { return fsd_findclose(pfsfsi, pfsfsd); }
+
+DOS64_FSD_EXPORT int FS_FINDFIRST(struct cdfsi *pcdfsi, struct cdfsd *pcdfsd, char *pName, unsigned short iCurDirEnd,
+                                  unsigned short attr, struct fsfsi *pfsfsi, struct fsfsd *pfsfsd, char *pData,
+                                  unsigned short cbData, unsigned short *pcMatch, unsigned short level,
+                                  unsigned short flags)
+{ return fsd_findfirst(pcdfsi, pcdfsd, pName, iCurDirEnd, attr, pfsfsi, pfsfsd, pData, cbData, pcMatch, level, flags); }
+
+DOS64_FSD_EXPORT int FS_FINDFROMNAME(struct fsfsi *pfsfsi, struct fsfsd *pfsfsd, char *pData, unsigned short cbData,
+                                     unsigned short *pcMatch, unsigned short level, unsigned long long position,
+                                     char *pName, unsigned short flags)
+{ return fsd_findfromname(pfsfsi, pfsfsd, pData, cbData, pcMatch, level, position, pName, flags); }
+
+DOS64_FSD_EXPORT int FS_FINDNEXT(struct fsfsi *pfsfsi, struct fsfsd *pfsfsd, char *pData, unsigned short cbData,
+                                 unsigned short *pcMatch, unsigned short level, unsigned short flags)
+{ return fsd_findnext(pfsfsi, pfsfsd, pData, cbData, pcMatch, level, flags); }
+
+DOS64_FSD_EXPORT int FS_FLUSHBUF(unsigned short hVPB, unsigned short flag) { return fsd_flushbuf(hVPB, flag); }
+
+DOS64_FSD_EXPORT int FS_FSINFO(unsigned short flag, unsigned short hVPB, char *pData, unsigned short cbData,
+                               unsigned short level)
+{ return fsd_fsinfo(flag, hVPB, pData, cbData, level); }
+
+/** True when the parameters have /Q. */
 static bool quiet(const char *arguments)
 {
     for(const char *s = arguments ? arguments : ""; *s; s++)
@@ -756,25 +835,43 @@ static bool quiet(const char *arguments)
     return false;
 }
 
-/** Becomes the network redirector, and stays loaded. */
-int DriverEntry(const dos64_driver_info *info)
+DOS64_FSD_EXPORT int FS_INIT(char *szParm, const dos64_driver_info *pInfo, void *pMiniFSD, unsigned short usInstance)
 {
-    // ABI 12 brought network printers, after the redirector (ABI 9) and local time (ABI 11).
-    if(info->abi < 12)
+    (void)pMiniFSD;
+
+    // ABI 17 left the old redirector's functions out, which an FSD needs none of.
+    if(pInfo->abi < 16)
     {
-        dos64k_print("SMB.SYS: needs a DOS64 kernel of driver ABI 12 or later; this one is of ABI %u", info->abi);
-        return -DOS64_E_NOT_SUPPORTED;
+        dos64k_print("SMB.IFS: needs a DOS64 kernel of driver ABI 16 or later; this one is of ABI %u", pInfo->abi);
+        return ERROR_NOT_SUPPORTED;
     }
 
-    int r = dos64k_redirector_register("SMB", redirect, NULL);
-
-    if(r < 0)
-    {
-        dos64k_print("SMB.SYS: another network redirector is loaded");
-        return r;
-    }
-
-    if(!quiet(info->arguments)) dos64k_print("SMB.SYS: network drives on SMB servers, SMB1 to SMB 3.1.1, for NET USE");
+    if(!usInstance && !quiet(szParm))
+        dos64k_print("SMB.IFS: drives and printers of SMB servers, SMB1 to SMB 3.1.1, for NET USE");
 
     return 0;
 }
+
+DOS64_FSD_EXPORT int FS_MKDIR(struct cdfsi *pcdfsi, struct cdfsd *pcdfsd, char *pName, unsigned short iCurDirEnd,
+                              char *pEABuf, unsigned short flags)
+{ return fsd_mkdir(pcdfsi, pcdfsd, pName, iCurDirEnd, pEABuf, flags); }
+
+DOS64_FSD_EXPORT int FS_MOVE(struct cdfsi *pcdfsi, struct cdfsd *pcdfsd, char *pSrc, unsigned short iSrcCurDirEnd,
+                             char *pDst, unsigned short iDstCurDirEnd, unsigned short flags)
+{ return fsd_move(pcdfsi, pcdfsd, pSrc, iSrcCurDirEnd, pDst, iDstCurDirEnd, flags); }
+
+DOS64_FSD_EXPORT int FS_PATHINFO(unsigned short flag, struct cdfsi *pcdfsi, struct cdfsd *pcdfsd, char *pName,
+                                 unsigned short iCurDirEnd, unsigned short level, char *pData, unsigned short cbData)
+{ return fsd_pathinfo(flag, pcdfsi, pcdfsd, pName, iCurDirEnd, level, pData, cbData); }
+
+DOS64_FSD_EXPORT int FS_PROCESSNAME(char *pNameBuf) { return fsd_processname(pNameBuf); }
+
+DOS64_FSD_EXPORT int FS_RMDIR(struct cdfsi *pcdfsi, struct cdfsd *pcdfsd, char *pName, unsigned short iCurDirEnd)
+{ return fsd_rmdir(pcdfsi, pcdfsd, pName, iCurDirEnd); }
+
+DOS64_FSD_EXPORT int FS_SHUTDOWN(unsigned short type, unsigned long reserved) { return fsd_shutdown(type, reserved); }
+
+DOS64_FSD_EXPORT int FS_COPY(unsigned short flag, struct cdfsi *pcdfsi, struct cdfsd *pcdfsd, char *pSrc,
+                             unsigned short iSrcCurDirEnd, char *pDst, unsigned short iDstCurDirEnd,
+                             unsigned short nameType)
+{ return fsd_copy(flag, pcdfsi, pcdfsd, pSrc, iSrcCurDirEnd, pDst, iDstCurDirEnd, nameType); }

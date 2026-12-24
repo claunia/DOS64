@@ -38,9 +38,10 @@ Sharing modes and locks reach every program that uses the file:
   (AH=5Ch) functions. INT 2Fh AX=1000h tells them SHARE is loaded.
   A critical error goes to the program's own INT 24h handler, or, when it
   has none, to the prompt on the VDM's screen.
-* A server's other clients, for a file on a network drive that NET USE
-  connected (<SMB.SYS>): the server is told the sharing mode and the
-  locks. Compatibility mode lets them read and write.
+* A server's other clients, for a file of a server's share (<SMB.IFS>):
+  the server is told the sharing mode and the locks, and checks them for
+  every program of this computer too. Compatibility mode lets them read
+  and write.
 * The clients of DOS64's own server (<SERVER>), whose share access and
   byte-range locks become sharing modes and locks.
 
@@ -49,4 +50,4 @@ for reading too. A lock does not wait: one that meets another's fails at
 once. The system holds up to 1024 locks; past them, a lock fails with
 error 36, "Sharing buffer exceeded".
 
-Related: <VDM>, <SERVER>, <SMB.SYS>, <NET>
+Related: <VDM>, <SERVER>, <SMB.IFS>, <NET>
