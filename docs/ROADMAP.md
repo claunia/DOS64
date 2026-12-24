@@ -2337,7 +2337,7 @@ servers, SMB over QUIC across the Internet, and AFP's volumes from AppleShare an
         (`server:/export` through `DOS64_SYS_FS_ATTACH` with the driver's name, and `\\server\export` through
         `FS_VERIFYUNCNAME`), AUTH_SYS's user and group and where they are set, Unix modes as DOS attributes, case and
         8.3 aliases, times, and locks (NLM for NFSv3, NFSv4's own)
-  - [ ] ONC RPC over TCP: XDR (RFC 4506), RPC's messages and record marking (RFC 5531), AUTH_NONE and AUTH_SYS, and
+  - [x] ONC RPC over TCP: XDR (RFC 4506), RPC's messages and record marking (RFC 5531), AUTH_NONE and AUTH_SYS, and
         the portmapper and rpcbind (RFC 1833); unit tested
   - [ ] NFSv3 (RFC 1813) and MOUNT v3: exports listed and mounted, LOOKUP, GETATTR, READDIRPLUS, READ, WRITE with
         COMMIT, CREATE, MKDIR, REMOVE, RMDIR, RENAME, SETATTR and FSSTAT; NLM and NSM for byte-range locks; unit
