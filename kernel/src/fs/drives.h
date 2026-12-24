@@ -93,6 +93,12 @@ bool drives_forget(int index);
 int drives_add(drive_kind kind, block_device *device, int limit);
 
 /**
+ * Gives the device of drive @p index a further letter, of the same kind, the next free one from C:, for a further
+ * instance of the FSD of its volume (D392). Returns the index, or -1 when none is free.
+ */
+int drives_add_like(int index);
+
+/**
  * Makes drive @p index a SUBST drive for directory @p path ("\\DIR") of drive @p host. False when the letter is in
  * use or the host is not a drive of its own.
  */

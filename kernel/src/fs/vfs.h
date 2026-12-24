@@ -123,6 +123,13 @@ bool vfs_assign(int from, int to);
 bool vfs_subst_in_use(int host, const char *canonical);
 
 /**
+ * Offers every volume mounted, and every fixed disk's volume, which it mounts, to the later instances of the FSD that
+ * took it, giving a drive to each that takes it: after CONFIG.SYS's IFS= lines, and after DEVLOAD makes a further
+ * instance (D392).
+ */
+void vfs_mount_instances(void);
+
+/**
  * Lets go of the volume of a drive whose device went away, as when its media is removed (files open on it fail until
  * they are closed), and forgets its current directory. Called at a safe point (work_defer_safe()).
  */

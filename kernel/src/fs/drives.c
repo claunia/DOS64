@@ -142,6 +142,23 @@ int drives_add(drive_kind kind, block_device *device, int limit)
     return -1;
 }
 
+int drives_add_like(int index)
+{
+    const drive *d = drives_get(index);
+
+    if(!d || !d->device || d->kind == DRIVE_SUBST || d->kind == DRIVE_NETWORK) return -1;
+
+    for(int i = 2; i < DRIVE_COUNT; i++)
+        if(drives[i].kind == DRIVE_NONE)
+        {
+            drives[i] = (drive){.kind = d->kind, .device = d->device};
+            lost[i]   = false;
+            return i;
+        }
+
+    return -1;
+}
+
 int drives_add_network(int index, const char *unc)
 {
     if(index < 0)

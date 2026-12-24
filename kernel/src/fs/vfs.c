@@ -23,7 +23,9 @@
  * A drive's volume is mounted by polling the file system drivers with FS_MOUNT. When removable media changes, the
  * volume in the drive is mounted afresh; a volume of the same number and label is the one there was, which keeps its
  * VPB and its open files, as a diskette taken out and put back does. One that went with files open on it is told so
- * (MOUNT_VOL_REMOVED) and stays, without reaching a disk, until they are closed.
+ * (MOUNT_VOL_REMOVED) and stays, without reaching a disk, until they are closed. A volume an instance of an FSD took is
+ * offered to that FSD's later instances, each IFS= line of it after the one that made that instance, and each that
+ * takes it gives it a drive of its own, from the next free letter, which only that instance mounts from then on.
  */
 
 #include <base/format.h>
@@ -50,6 +52,10 @@ typedef struct
     uint32_t       generation;  ///< Media generation at mount.
     char           directory[FS_PATH_MAX];
     uint64_t       locked_by;  ///< The process that locked the volume, or 0.
+
+    /** A drive of a further instance of an FSD on another drive's volume: that instance, and only it, mounts it. */
+    const ifs_fsd *fsd;
+    unsigned short instance;
 } mounted_drive;
 
 static mounted_drive       mounts[DRIVE_COUNT];
@@ -193,8 +199,12 @@ bool vfs_set_floppy_letter(int index)
     return true;
 }
 
-/** Mounts the volume of drive @p d, @p index, on a VPB: the FSDs are polled with its first sector. */
-static fs_status mount(int index, const drive *d, unsigned short *hvpb)
+/**
+ * Mounts the volume of drive @p d, @p index, on a VPB: the FSDs are polled with its first sector, or only instance
+ * @p instance of @p fsd when it is given.
+ */
+static fs_status mount_with(int index, const drive *d, const ifs_fsd *fsd, unsigned short instance,
+                            unsigned short *hvpb)
 {
     block_device *device = d->device;
     uint8_t      *boot   = kmalloc(device->sector_size);
@@ -218,11 +228,85 @@ static fs_status mount(int index, const drive *d, unsigned short *hvpb)
 
         if(disk->removable) flags |= VPI_REMOVABLE;
 
-        status = ifs_mount(device, device->sector_size, device->sectors, flags, index, boot, hvpb);
+        status = fsd ? ifs_mount_instance(fsd, instance, device, device->sector_size, device->sectors, flags, index,
+                                          boot, hvpb)
+                     : ifs_mount(device, device->sector_size, device->sectors, flags, index, boot, hvpb);
     }
 
     kfree(boot);
     return status;
+}
+
+static fs_status mount(int index, const drive *d, unsigned short *hvpb)
+{ return mount_with(index, d, mounts[index].fsd, mounts[index].instance, hvpb); }
+
+/** The drive of instance @p instance of @p fsd on @p device, or -1. */
+static int instance_drive(const block_device *device, const ifs_fsd *fsd, unsigned short instance)
+{
+    for(int i = 0; i < DRIVE_COUNT; i++)
+        if(mounts[i].fsd == fsd && mounts[i].instance == instance && drives_get(i) && drives_get(i)->device == device)
+            return i;
+
+    return -1;
+}
+
+/**
+ * Offers the volume just mounted on drive @p index to the later instances of the FSD that took it, never to another
+ * FSD: each that takes it, and has no drive on that device yet, gets one, from the next free letter.
+ */
+static void further_instances(int index)
+{
+    const drive   *d = drives_get(index);
+    ifs_vpb       *v = ifs_vpb_get(mounts[index].hvpb);
+    const ifs_fsd *f = v ? v->fsd : NULL;
+
+    if(!d || !f) return;
+
+    for(unsigned short i = (unsigned short)(v->fsi.vpi_instance + 1); i < f->instances; i++)
+    {
+        unsigned short h = 0;
+
+        if(instance_drive(d->device, f, i) >= 0 || mount_with(index, d, f, i, &h) != FS_OK) continue;
+
+        int letter = drives_add_like(index);
+
+        if(letter < 0)
+        {
+            klog("vfs", "no drive letter is free for instance %u of %s on %c:", i, f->name, 'A' + index);
+            ifs_release(h);
+            continue;
+        }
+
+        ifs_vpb_get(h)->fsi.vpi_drive = (unsigned char)letter;
+        mounts[letter].hvpb           = h;
+        mounts[letter].device         = d->device;
+        mounts[letter].generation     = mounts[index].generation;
+        mounts[letter].locked_by      = 0;
+        mounts[letter].fsd            = f;
+        mounts[letter].instance       = i;
+        base_strlcpy(mounts[letter].directory, "\\", sizeof(mounts[letter].directory));
+        klog("vfs", "%c: instance %u of %s, on the volume of %c:", 'A' + letter, i, f->name, 'A' + index);
+    }
+}
+
+void vfs_mount_instances(void)
+{
+    for(int i = 0; i < DRIVE_COUNT; i++)
+    {
+        const drive   *d = drives_get(i);
+        unsigned short hvpb;
+
+        if(!d || !d->device || d->kind == DRIVE_SUBST || d->kind == DRIVE_NETWORK || mounts[i].fsd ||
+           mounts[i].locked_by)
+            continue;
+
+        // A fixed disk's volume is mounted now, which offers it to the further instances; removable media's are, as
+        // they are first read.
+        if(mounts[i].hvpb)
+            further_instances(i);
+        else if(d->kind == DRIVE_FIXED)
+            vfs_volume(i, &hvpb);
+    }
 }
 
 fs_status vfs_volume(int index, unsigned short *hvpb)
@@ -328,6 +412,8 @@ fs_status vfs_volume(int index, unsigned short *hvpb)
         }
 
         m->generation = disk->generation;
+
+        if(!m->fsd) further_instances(index);
     }
 
     *hvpb = m->hvpb;
@@ -511,6 +597,12 @@ fs_status vfs_lock(int index, uint64_t owner)
     for(int i = 0; i < DRIVE_COUNT; i++)
         if((drives_get(i) && drives_get(i)->kind == DRIVE_SUBST && drives_get(i)->host == index) ||
            joined[i].host == index + 1)
+            return FS_LOCKED;
+
+    // Another instance's drive on the same volume would reach it too.
+    for(int i = 0; i < DRIVE_COUNT; i++)
+        if(i != index && (mounts[i].fsd || mounts[index].fsd) && mounts[i].hvpb && drives_get(i) &&
+           drives_get(i)->kind != DRIVE_SUBST && drives_get(i)->device == d->device)
             return FS_LOCKED;
 
     mounted_drive *m = &mounts[index];
@@ -1078,6 +1170,8 @@ void vfs_drive_gone(int index)
     if(mounts[index].hvpb) retire(&mounts[index]);
 
     mounts[index].locked_by = 0;
+    mounts[index].fsd       = NULL;
+    mounts[index].instance  = 0;
     vfs_drive_ended(index);
 }
 
