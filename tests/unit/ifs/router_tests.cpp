@@ -690,6 +690,37 @@ int remote_fsctl(union argdat *arg, unsigned short type, unsigned short func, ch
 
 ifs_fsd remote_fsds[2];
 
+/**
+ * An FSD whose shares' names hold several names, as NFS exports' paths: \\NFS\srv\nfs and \\NFS\srv\nfs\docs, the
+ * longest taken; for \\NFS\BAD it ends the name inside the server's, for \\NFS\ODD it changes it.
+ */
+int cutting_verify(unsigned short flag, char *name)
+{
+    if(flag != VUN_PASS1) return ERROR_INVALID_NAME;
+
+    for(const char *share : {"\\\\NFS\\srv\\nfs\\docs\\", "\\\\NFS\\srv\\nfs\\"})
+        if(!std::strncmp(name, share, std::strlen(share)))
+        {
+            name[std::strlen(share) - 1] = '\0';
+            return 0;
+        }
+
+    if(!std::strncmp(name, "\\\\NFS\\BAD", 9))
+    {
+        name[4] = '\0';
+        return 0;
+    }
+
+    if(!std::strncmp(name, "\\\\NFS\\ODD", 9))
+    {
+        name[6]                     = 'X';
+        name[std::strlen(name) - 1] = '\0';
+        return 0;
+    }
+
+    return ERROR_INVALID_NAME;
+}
+
 class Remote_FSD : public ::testing::Test
 {
 protected:
@@ -800,4 +831,32 @@ TEST_F(Remote_FSD, FsctlByNameTellsWhatItsAnswerTakes)
     EXPECT_EQ(length, sizeof(data) + 8);
     EXPECT_EQ(ifs_fsctl_fsd(&remote_fsds[1], FSCTL_FUNC_NET_VIEW, server, sizeof(server), data, sizeof(data), &length),
               ERROR_NOT_SUPPORTED);
+}
+
+TEST_F(Remote_FSD, TheServersFsdTellsWhereAShareEnds)
+{
+    ifs_fsd cutting;
+
+    std::memset(&cutting, 0, sizeof(cutting));
+    cutting.verifyuncname = cutting_verify;
+
+    // The longest share the name is on, which may be the whole name.
+    EXPECT_EQ(ifs_unc_share(&cutting, "\\\\NFS\\srv\\nfs\\docs\\file.txt"), std::strlen("\\\\NFS\\srv\\nfs\\docs"));
+    EXPECT_EQ(ifs_unc_share(&cutting, "\\\\NFS\\srv\\nfs\\docs"), std::strlen("\\\\NFS\\srv\\nfs\\docs"));
+    EXPECT_EQ(ifs_unc_share(&cutting, "\\\\NFS\\srv\\nfs\\other\\file.txt"), std::strlen("\\\\NFS\\srv\\nfs"));
+
+    // Refused, ended inside the server's name or changed: the first name after the server.
+    EXPECT_EQ(ifs_unc_share(&cutting, "\\\\NFS\\srv\\file.txt"), std::strlen("\\\\NFS\\srv"));
+    EXPECT_EQ(ifs_unc_share(&cutting, "\\\\NFS\\BAD\\x"), std::strlen("\\\\NFS\\BAD"));
+    EXPECT_EQ(ifs_unc_share(&cutting, "\\\\NFS\\ODD\\x\\y"), std::strlen("\\\\NFS\\ODD"));
+
+    // An FSD that leaves the name whole has shares of one name, as SMB's; it is given the name with a backslash after.
+    EXPECT_EQ(ifs_unc_share(&remote_fsds[0], "\\\\KNOWN\\SHARE\\DIR\\FILE"), std::strlen("\\\\KNOWN\\SHARE"));
+    EXPECT_EQ(remotes[0].verified, (std::vector<std::string>{"0 \\\\KNOWN\\SHARE\\DIR\\FILE\\"}));
+    EXPECT_EQ(ifs_unc_share(&remote_fsds[0], "\\\\KNOWN\\SHARE"), std::strlen("\\\\KNOWN\\SHARE"));
+
+    // No share named.
+    EXPECT_EQ(ifs_unc_share(&cutting, "\\\\NFS"), 0u);
+    EXPECT_EQ(ifs_unc_share(&cutting, "\\\\NFS\\"), 0u);
+    EXPECT_EQ(ifs_unc_share(&cutting, "C:\\DIR"), 0u);
 }

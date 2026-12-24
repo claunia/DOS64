@@ -11323,6 +11323,21 @@ with is a refusal as before, never the program's error. FS_CLOSE's and FS_COMMIT
 returns the FSD's error, the handle closed all the same and no critical error offered, since Retry would find it
 closed; a flush (INT 21h AH=68h) returns FS_COMMIT's, as a critical error that Retry commits again.
 
+2026-12-24, the FSD tells where a UNC name's share ends. The kernel took a share as the first name after the server,
+so an NFS export whose path holds several names (`\\nas\srv\nfs\docs\file`) could not be reached by UNC name. OS/2
+gives FS_VERIFYUNCNAME only a yes or no, and no field of `<dos64/ifs.h>` carries a length, so the header stays as it
+is and FS_VERIFYUNCNAME's `pName`, the kernel's copy, carries the answer: after the server's FSD is known (the poll
+asks with the whole name now, which SMB.IFS reads only the server of), `ifs_unc_share()` asks it once more with
+VUN_PASS1 and the whole name with a backslash after it, and the FSD may write a NUL in place of the backslash that
+follows its share's name. The backslash added lets a share that is the whole name be told from a name left whole,
+which, or a refusal, or an end inside the server's name or the share's first name, keeps the first name after the
+server, as SMB.IFS's shares are, so SMB.IFS is unchanged. A first pass alone: the server's FSD answers it for a server
+it is connected to, and the second could reach the network on every call. The share is asked for on every UNC name's
+call, before the shares attached for UNC names are looked through, as a longer share may hold the name than one
+attached before; the server's FSD comes from the 16 remembered. The share's end reaches the FSD in the `cdfsi`, as
+cdi_end with the share's root as cdi_curdir, which drivers/fs's adapter now takes to find the path on the volume,
+where it took the first name after the server too; a name that is not on the cdfsi's share keeps the first name.
+
 ### D393: NTFS is read through Linux's driver, unmodified, over a layer of DOS64's standing for the Linux kernel
 
 2026-12-24. M30's NTFS reader is Linux's NTFS driver, Namjae Jeon's remake of `fs/ntfs`, taken from Linux 7.4 (tag

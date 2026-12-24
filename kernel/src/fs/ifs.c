@@ -620,6 +620,44 @@ const ifs_fsd *ifs_unc_fsd(const char *name)
     return NULL;
 }
 
+/** The length of a UNC name's "\\server\share", the share being the first name after the server; 0 for none. */
+static size_t first_share(const char *name)
+{
+    if(name[0] != '\\' || name[1] != '\\') return 0;
+
+    const char *server_end = base_strchr(name + 2, '\\');
+
+    if(!server_end || server_end == name + 2 || !server_end[1]) return 0;
+
+    const char *share_end = base_strchr(server_end + 1, '\\');
+
+    return share_end ? (size_t)(share_end - name) : base_strlen(name);
+}
+
+size_t ifs_unc_share(const ifs_fsd *fsd, const char *name)
+{
+    size_t first = first_share(name), length = base_strlen(name);
+    char   copy[FS_PATH_MAX + 1];
+
+    if(!first || !fsd || !fsd->verifyuncname || length + 1 >= sizeof(copy)) return first;
+
+    // The name with a backslash after it, so that every share's name is followed by one the FSD may end it with.
+    base_memcpy(copy, name, length);
+    copy[length]     = '\\';
+    copy[length + 1] = '\0';
+    begin();
+
+    if(fsd->verifyuncname(VUN_PASS1, copy)) return first;
+
+    size_t share = base_strlen(copy);
+
+    // Only an end after the first name, at a name's end, of the name as it was given.
+    if(share <= first || share > length || (name[share] && name[share] != '\\') || base_memcmp(copy, name, share))
+        return first;
+
+    return share;
+}
+
 int ifs_fsctl_fsd(const ifs_fsd *fsd, unsigned short function, void *parameters, unsigned long parameters_length,
                   void *data, unsigned long data_size, unsigned long *data_length)
 {

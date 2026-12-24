@@ -222,7 +222,8 @@ on a VPB of its own whose `vpfsd` is `pvpfsd`. `pDev` is one of:
 `"X:"`:: A drive, which `dos64_fs_attach` or NET USE gives a letter.
 `"\\server\share"`:: A share named by a UNC name, which the kernel attaches without a letter as the name first reaches
 the FSD that `FS_VERIFYUNCNAME` chose for its server, and keeps for the names after it; every call for those names has
-this VPB in its `cdfsi`.
+this VPB in its `cdfsi`, with the share's name and a backslash as `cdi_curdir` and its length as `cdi_end`. The
+share's name ends where the FSD's `FS_VERIFYUNCNAME` said, so it may hold more than one name.
 `"\DEV\LPTn"`:: A printer, LPT1 to LPT3, whose print jobs then go to the FSD; `pvpfsd` is NULL and `pcdfsd` points to
 a `void *` the FSD keeps. Each job opens the device with `FS_OPENCREATE`, `pcdfsi` NULL, `pcdfsd` this one and
 `pName` `pDev`, writes it with `FS_WRITE` and ends with `FS_CLOSE`; `sfi_type` is `STYPE_DEVICE`. The kernel decides
@@ -308,10 +309,20 @@ int FS_VERIFYUNCNAME(unsigned short flag, char *pName);
 ----
 
 Description::
-Asks an FSD with `FSA_UNC` whether it serves the server of `pName`, `\\server\share` or `\\server`: with `VUN_PASS1`
-from what it knows already, as a server it is connected to, with `VUN_PASS2` asking the network. The kernel asks
-every FSD with `FSA_UNC` with `VUN_PASS1` in the order they were loaded, then with `VUN_PASS2`, and remembers which one
-took the server for its later names and NET's calls.
++
+--
+Asks an FSD with `FSA_UNC` whether it serves the server of `pName`, `\\server\share\...` or `\\server`: with
+`VUN_PASS1` from what it knows already, as a server it is connected to, with `VUN_PASS2` asking the network. The
+kernel asks every FSD with `FSA_UNC` with `VUN_PASS1` in the order they were loaded, then with `VUN_PASS2`, and
+remembers which one took the server for its later names and NET's calls. `pName` is the kernel's copy, which the FSD
+may change.
+
+For a name in a file call, the kernel then asks the server's FSD with `VUN_PASS1` where the name of the share ends,
+`pName` being the whole name with a backslash after it. An FSD whose shares' names may hold more than one name, as
+NFS.IFS's exports, whose paths are their names, ends `pName` there, writing a NUL in place of the backslash that
+follows the share's name, and returns 0. When it leaves `pName` whole, refuses, or ends it inside the server's name or
+the share's first name, the share is the first name after the server, as an SMB share is.
+--
 
 Returns::
 0 when it does, or an error code.

@@ -232,6 +232,15 @@ int ifs_attach_info(unsigned short hvpb, void *data, unsigned short *length);
 const ifs_fsd *ifs_unc_fsd(const char *name);
 
 /**
+ * The length of the share's part of the UNC name @p name, "\\server\share\...", as its server's FSD @p fsd tells it:
+ * FS_VERIFYUNCNAME's VUN_PASS1 is given the name with a backslash after it, and the FSD may end it, with a NUL in
+ * place of a backslash, where the name of its share ends, as an NFS export's path holds several names. Left whole, or
+ * ended elsewhere than after the first name, the share is the first name after the server, as SMB's. 0 when the name
+ * names no share.
+ */
+size_t ifs_unc_share(const ifs_fsd *fsd, const char *name);
+
+/**
  * Sends FS_FSCTL routed by name to @p fsd: its error code, with @p *data_length the bytes it says it gave back in
  * @p data, which may be more than @p data_size when the function tells what all of its answer takes.
  */

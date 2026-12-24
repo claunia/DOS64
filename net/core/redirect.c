@@ -342,7 +342,9 @@ static size_t share_length(const char *canonical)
 
 fs_status redirect_unc_share(const char *canonical, unsigned short *hvpb, unsigned short *root)
 {
-    size_t length = share_length(canonical);
+    // The server's FSD tells where the share's name ends: an NFS export's path may hold several names.
+    const ifs_fsd *fsd    = server_fsd(canonical);
+    size_t         length = fsd ? ifs_unc_share(fsd, canonical) : 0;
 
     if(!length || length >= IFS_ATTACHED) return FS_NOT_DIRECTORY;
 
@@ -382,10 +384,6 @@ fs_status redirect_unc_share(const char *canonical, unsigned short *hvpb, unsign
     }
 
     if(free_slot < 0) return FS_NO_MEMORY;
-
-    const ifs_fsd *fsd = server_fsd(share);
-
-    if(!fsd) return FS_NOT_DIRECTORY;
 
     dos64_net_use use;
 
