@@ -38,13 +38,21 @@ int main(dos64_pib *pib)
 
     if(DOS64_CALL0(DOS64_SYS_GET_DRIVE) != 2) failed |= 1 << 1;
     if(DOS64_CALL1(DOS64_SYS_SET_DRIVE, 20) != 26 || DOS64_CALL0(DOS64_SYS_GET_DRIVE) != 2) failed |= 1 << 2;
-    if(DOS64_CALL2(DOS64_SYS_DRIVE_INFO, 0, &info) != 0 || test_strcmp(info.filesystem, "FAT16") ||
+
+    // The boot disk: the USB image's exFAT, or a FAT16 disk.
+    if(DOS64_CALL2(DOS64_SYS_DRIVE_INFO, 0, &info) != 0 ||
+       (test_strcmp(info.filesystem, "exFAT") && test_strcmp(info.filesystem, "FAT16")) ||
        test_strcmp(info.label, "DOS64") || info.free_clusters >= info.clusters || info.kind != DOS64_DRIVE_FIXED)
         failed |= 1 << 3;
+
+    // FAT keeps labels in capitals, exFAT as they were written.
+    int exfat = !test_strcmp(info.filesystem, "exFAT");
+
     if(DOS64_CALL2(DOS64_SYS_DRIVE_INFO, 26, &info) != -DOS64_E_INVALID_DRIVE) failed |= 1 << 4;
     if(DOS64_CALL2(DOS64_SYS_SET_LABEL, 3, "Test Label") != 0 || DOS64_CALL2(DOS64_SYS_DRIVE_INFO, 3, &info) != 0 ||
-       test_strcmp(info.label, "TEST LABEL") || DOS64_CALL2(DOS64_SYS_SET_LABEL, 0, "DOS64") != 0)
+       test_strcmp(info.label, exfat ? "Test Label" : "TEST LABEL"))
         failed |= 1 << 5;
+    if(DOS64_CALL2(DOS64_SYS_SET_LABEL, 0, "DOS64") != 0) failed |= 1 << 5;
 
     // Memory: blocks of whole pages, zeroed, resized in place.
     uint8_t *block = (uint8_t *)DOS64_CALL2(DOS64_SYS_ALLOCATE, 100000, 0);
