@@ -61,7 +61,7 @@ function(dos64_stage_file)
     get_filename_component(extension "${ARG_DESTINATION}" LAST_EXT)
     string(TOUPPER "${extension}" extension)
 
-    if(extension MATCHES "^\\.(EXE|DLL|SYS|COM|OVL|EFI)$")
+    if(extension MATCHES "^\\.(EXE|DLL|SYS|COM|OVL|EFI|IFS|MFS)$")
         get_filename_component(directory "${staged}" DIRECTORY)
         add_custom_command(OUTPUT "${staged}"
             COMMAND "${CMAKE_COMMAND}" -E make_directory "${directory}"
