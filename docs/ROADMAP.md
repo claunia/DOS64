@@ -2182,7 +2182,8 @@ File systems that DOS64 reads from drivers loaded only when they are needed, bes
 the kernel has built in, so that the disks of Windows and Linux, and DVDs and Blu-ray discs, can be read.
 
 - [ ] Installable file systems: file system drivers as `.IFS` files, loaded by a new `IFS=` directive in CONFIG.SYS,
-      or by the kernel itself, only when it finds a drive with a file system that one of DOS64's `.IFS` drivers reads
+      or by the kernel itself, only when it finds a drive with a file system that one of DOS64's `.IFS` drivers reads;
+      one CONFIGURE page for the `IFS=` lines, listing every `.IFS` driver to load at startup
 - [ ] NTFS, read-only, as `NTFS.IFS`
 - [ ] ext4, read-only, as `EXT4.IFS`
 - [ ] btrfs, read-only, as `BTRFS.IFS`
@@ -2190,7 +2191,7 @@ the kernel has built in, so that the disks of Windows and Linux, and DVDs and Bl
       drives formatted UDF, as Windows and macOS format them. UDF 1.02 to 2.60: its anchors and volume descriptors,
       partition maps (physical, sparable, virtual with its VAT for discs written once, and 2.50's metadata partition),
       file entries and extended file entries, long names in OSTA's Unicode with 8.3 aliases, and its times. Its HELP
-      topic, its CONFIGURE page, and a LEMU scenario with images `mkudffs` makes, on a CD and a hard disk
+      topic, and a LEMU scenario with images `mkudffs` makes, on a CD and a hard disk
 
 **Exit criteria:** in LEMU, disks formatted with NTFS, ext4 and btrfs on Windows and Linux get drive letters, with
 their drivers loaded by `IFS=` and by the kernel when it finds them, and `DIR` and `COPY` read their files, long
