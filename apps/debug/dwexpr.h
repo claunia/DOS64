@@ -117,7 +117,8 @@ extern "C"
 #define DW_ATE_SIGNED_CHAR   0x06
 #define DW_ATE_UNSIGNED      0x07
 #define DW_ATE_UNSIGNED_CHAR 0x08
-#define DW_ATE_UTF           0x10
+// DW_ATE_UTF (0x10) is dbginfo.h's DW_ATE_UTF: a macro of that name here would break its enumeration where both are
+// included, as DEBUG's expressions include them.
 
     /** What an expression asks of the program. Every callback gets user first and returns false when it cannot answer.
      */
