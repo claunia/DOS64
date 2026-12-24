@@ -2210,7 +2210,9 @@ first driver converted to it.
         `FSH_*` helpers DOS64.SYS exports (in `dos64krnl.lib`), the levels, the `FSCTL` functions and the `.fsids`
         records; and `<dos64/driver.h>`'s ABI 17, which removes the redirector's functions (in a commit of its own,
         with SMB.SYS's change to SMB.IFS, as SMB.SYS is their only user). The DDK Reference's chapter on installable
-        file systems, and the reference tests' list
+        file systems, and the reference tests' list. The system calls `DOS64_SYS_FS_ATTACH`,
+        `DOS64_SYS_FS_QUERY_ATTACH` and `DOS64_SYS_FS_CTL`, with `dos64_fs_attach()`, `dos64_fs_query_attach()` and
+        `dos64_fs_ctl()` and their SDK Reference entries
   - [ ] The router on `FS_*`: the VPBs, the current directories' CDSs, the system file table's split entries keyed on
         `sfi_fileid`, the searches (their resumption with `FS_FINDFROMNAME`, `FS_EXIT`), canonical names with
         `iCurDirEnd`, the share set and the locks for local drivers, time stamps with `sfi_tstamp`, the critical

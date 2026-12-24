@@ -10980,17 +10980,20 @@ printers' functions of driver ABI 9 and 12) goes, as `<dos64/driver.h>` changes 
   was SMB.SYS; `dos64k_user_read()`, `dos64k_user_write()`, `dos64k_user_string()`, the TCP functions, the host's
   name, random bytes and the time stay.
 - **`<dos64/syscalls.h>`**: nothing in M30. NET's calls keep their numbers, structures and errors.
-- **Proposed, not M30's**: DosFSAttach, DosQueryFSAttach and DosFSCtl as system calls, `DOS64_SYS_FS_ATTACH`
-  (device, FSD name, data, size, FS_ATTACH or FS_DETACH), `DOS64_SYS_FS_QUERY_ATTACH` (device or ordinal, level
-  FSAIL_QUERYNAME, FSAIL_DEVNUMBER or FSAIL_DRVNUMBER, buffer, size) and `DOS64_SYS_FS_CTL` (data, parameters, handle or
-  path or FSD name, routing, function), with libdos64's `dos64_fs_attach()`, `dos64_fs_query_attach()` and
-  `dos64_fs_ctl()`: M31's NFS needs one for names that are not UNC (`server:/export`), and an FSD's own utilities the
-  third. M30 needs none of them, so they wait for the user's choice.
+- **`<dos64/syscalls.h>` and `<dos64.h>`, in M30, as the user chose**: DosFSAttach, DosQueryFSAttach and DosFSCtl as
+  system calls, `DOS64_SYS_FS_ATTACH` (device, FSD name, data, size, FS_ATTACH or FS_DETACH),
+  `DOS64_SYS_FS_QUERY_ATTACH` (device or ordinal, level FSAIL_QUERYNAME, FSAIL_DEVNUMBER or FSAIL_DRVNUMBER, buffer,
+  size) and `DOS64_SYS_FS_CTL` (data, parameters, handle or path or FSD name, routing, function), with libdos64's
+  `dos64_fs_attach()`, `dos64_fs_query_attach()` and `dos64_fs_ctl()`, added with the IFS manager. NET USE, NET VIEW,
+  NET PASSWORD and NET TIME go through them from the start; NET's own system calls stay for the programs and the
+  VDM's INT 21h AX=5Fxxh that use them (D131, D266), made on the same path. M31's NFS takes FS_ATTACH for names that
+  are not UNC (`server:/export`).
 - **`boot/include/bootinfo.h`** (the loader's and the kernel's, not the SDK's): version 6's two fields.
 
 **The order of the work**, each step leaving every unit test and LEMU scenario passing:
 
-1. `<dos64/ifs.h>` and driver.h's change, once approved, with the DDK chapter.
+1. `<dos64/ifs.h>` and driver.h's change, once approved, with the DDK chapter; the three system calls and their
+   functions with their SDK Reference entries.
 2. The kernel's IFS manager on FS_*: the router, the VPBs, the CDSs, the SFT's split entries, the searches and the
    FSH_* helpers, with `drivers/fs`'s adapter compiled into the kernel for a while as built-in FSDs of FAT, exFAT and
    ISO 9660, so that DOS64 behaves as before; unit tests of the router with a fake FSD on the host, and of the adapter
