@@ -2207,8 +2207,13 @@ the kernel has built in, so that the disks of Windows and Linux, and DVDs and Bl
 - [ ] UDF, read-only, as `UDF.IFS`: DVDs and Blu-ray discs, CDs and DVDs written in packets, and hard disks and USB
       drives formatted UDF, as Windows and macOS format them. UDF 1.02 to 2.60: its anchors and volume descriptors,
       partition maps (physical, sparable, virtual with its VAT for discs written once, and 2.50's metadata partition),
-      file entries and extended file entries, long names in OSTA's Unicode with 8.3 aliases, and its times. Its HELP
-      topic, and a LEMU scenario with images `mkudffs` makes, on a CD and a hard disk
+      file entries and extended file entries, long names in OSTA's Unicode with 8.3 aliases, and its times. A port of
+      VideoLAN's libudfread, the reader VLC takes DVDs and Blu-ray discs with, LGPL-2.1-or-later, imported in
+      `third_party/` with its origin, version and license, its block input given DOS64's `.IFS` interface; what it
+      lacks is written for DOS64: sparable and virtual partitions with the VAT, metadata files of more than one extent,
+      and the 8.3 aliases. GRUB's UDF reads only physical partitions, and Linux's `fs/udf` is GPL-2.0-only, so it is
+      only read as a reference. Its HELP topic, and a LEMU scenario with images `mkudffs` makes, on a CD and a hard
+      disk
 
 **Exit criteria:** in LEMU, disks formatted with NTFS, ext4 and btrfs on Windows and Linux get drive letters, with
 their drivers loaded by `IFS=` and by the kernel when it finds them, and `DIR` and `COPY` read their files, long
