@@ -2255,7 +2255,7 @@ first driver converted to it.
   Windows' compact files) read:
   - [x] The import and the reader: the driver of Linux 7.4 in `third_party/linux-ntfs`, unmodified, with its origin,
         version, licenses and checksums, built read only over a layer of DOS64's own standing for Linux's VFS, page
-        cache, block layer, locks and memory, freestanding, behind a small interface (`drivers/ifs/ntfs/ntfsread.h`:
+        cache, block layer, locks and memory, freestanding, behind a small interface (`drivers/fs/ntfs/ntfsread.h`:
         mount from a sector reader, open a path, describe a file, read it, list a directory with its long names,
         attributes, sizes and times); sparse files, LZNT1 and compact files (XPRESS 4K, 8K and 16K, LZX) read; unit
         tested on a volume that ntfs-3g and wimlib wrote, kept compressed in the tests (D393)

@@ -6,7 +6,7 @@ superblock, its chunk tree and its trees of items, maps logical addresses to the
 paths through directories, symbolic links and subvolumes, and reads files, inline and in extents, plain or compressed
 with zlib, LZO and Zstandard.
 
-DOS64 builds its btrfs reader (`drivers/btrfs/`) from them, with a layer of its own in place of GRUB's disks, files,
+DOS64 builds its btrfs reader (`drivers/fs/btrfs/`) from them, with a layer of its own in place of GRUB's disks, files,
 memory and errors, its own zlib and Zstandard, and miniLZO (`third_party/minilzo`).
 
 | Item         | Value
@@ -27,5 +27,5 @@ memory and errors, its own zlib and Zstandard, and miniLZO (`third_party/minilzo
 | `COPYING`                          | `8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903`
 
 The files are unmodified, in the directories they have in GRUB's tree. DOS64's changes are patches in
-`drivers/btrfs/patches`, applied to a copy of them when building: the first makes them include
-`drivers/btrfs/grub_compat.h` in place of GRUB's other headers, which are not imported.
+`drivers/fs/btrfs/patches`, applied to a copy of them when building: the first makes them include
+`drivers/fs/btrfs/grub_compat.h` in place of GRUB's other headers, which are not imported.

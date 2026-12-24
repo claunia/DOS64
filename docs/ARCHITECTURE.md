@@ -11033,7 +11033,7 @@ reviewed. Its `.c` and `.h` files are GPL-2.0-or-later, its decompression's comm
 unmodified in `third_party/linux-ntfs` with an `UPSTREAM.md` (origin, version, licenses, checksums); its `Kconfig`
 and `Makefile`, GPL-2.0-only, are not. NTFS.IFS, M30's next task, puts the reader on the IFS interface.
 
-- **The layer**: `drivers/ifs/ntfs/compat/` stands for the kernel. Linux's headers and the code behind them (the VFS,
+- **The layer**: `drivers/fs/ntfs/compat/` stands for the kernel. Linux's headers and the code behind them (the VFS,
   the page cache, the block layer, iomap) are GPL-2.0-only, so none is copied: the layer is written from what each
   interface does, and the build generates every `<linux/...>` header the driver includes as a line that includes
   `kcompat.h`. Memory comes from the host's allocator; a folio is one 4 KiB page, and the page cache keeps each
@@ -11116,7 +11116,7 @@ as `libext4read.a`, and its unit tests read images mke2fs and debugfs make.
 in `third_party/grub-btrfs`, with miniLZO 2.10 in `third_party/minilzo`.
 
 - **How it is built**: like the imported programs, from a copy with DOS64's patches applied
-  (`drivers/btrfs/patches`): one makes the files include `grub_compat.h`, DOS64's thin layer of GRUB's types, errors,
+  (`drivers/fs/btrfs/patches`): one makes the files include `grub_compat.h`, DOS64's thin layer of GRUB's types, errors,
   memory, strings, disks and devices, which `compat.c` and `reader.c` define freestanding (memory from
   `btrfs_allocate()`, zlib and Zstandard DOS64's own); one lets the reader choose the root's subvolume; two fix GRUB's
   faults (leaks and a dangling pointer in its extent lookups, and files beginning with a hole on volumes with

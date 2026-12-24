@@ -2,7 +2,7 @@
 
 The NTFS driver of the Linux kernel, `fs/ntfs`: Namjae Jeon's remake of Anton Altaparmakov's driver, which reads and
 writes NTFS volumes, compressed files and Windows' compact files included, merged in Linux 7.1. DOS64's NTFS reader
-builds it, read only, over a layer of its own that stands for the Linux kernel: `drivers/ifs/ntfs/` holds the layer
+builds it, read only, over a layer of its own that stands for the Linux kernel: `drivers/fs/ntfs/` holds the layer
 (`compat/`), the interface the reader gives NTFS.IFS (`ntfsread.h`), and the list of what is built (`sources.cmake`).
 
 | Item         | Value
@@ -21,7 +21,7 @@ these say `GPL-2.0-or-later` or `MIT`, which allow them to be linked into DOS64 
 `LICENSES/preferred/GPL-2.0` and `LICENSES/preferred/MIT` are Linux's copies of the two licences' texts.
 
 None of the Linux headers the driver includes is imported: they are GPL-2.0-only, and so is the code behind them (the
-VFS, the page cache, the block layer, iomap). `drivers/ifs/ntfs/compat/` writes what the driver needs of them for DOS64,
+VFS, the page cache, the block layer, iomap). `drivers/fs/ntfs/compat/` writes what the driver needs of them for DOS64,
 from what each interface does: the build generates every `<linux/...>` header the driver includes as a line that
 includes `compat/kcompat.h`. The driver's `uapi/linux/ntfs.h` (GPL-2.0 WITH Linux-syscall-note), which only `file.c`
 and `named_stream.c` include, is not imported either.

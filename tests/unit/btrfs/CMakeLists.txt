@@ -16,11 +16,11 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# Unit tests for the btrfs reader (drivers/btrfs), built for the host: GRUB's btrfs driver from third_party/grub-btrfs
-# with DOS64's patches, miniLZO, and the host's builds of DOS64's zlib and Zstandard. The tests read images
-# make-images.sh builds with mkfs.btrfs.
+# Unit tests for the btrfs reader (drivers/fs/btrfs), built for the host: GRUB's btrfs driver from
+# third_party/grub-btrfs with DOS64's patches, miniLZO, and the host's builds of DOS64's zlib and Zstandard. The tests
+# read images make-images.sh builds with mkfs.btrfs.
 
-set(btrfs "${PROJECT_SOURCE_DIR}/drivers/btrfs")
+set(btrfs "${PROJECT_SOURCE_DIR}/drivers/fs/btrfs")
 
 # GRUB's files with DOS64's patches applied, copied into the build directory.
 set(SOURCE "${PROJECT_SOURCE_DIR}/third_party/grub-btrfs")

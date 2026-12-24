@@ -18,7 +18,7 @@
  */
 /**
  * @file btrfs_tests.cpp
- * @brief Unit tests for DOS64's btrfs reader (drivers/btrfs), reading volumes mkfs.btrfs and Linux wrote.
+ * @brief Unit tests for DOS64's btrfs reader (drivers/fs/btrfs), reading volumes mkfs.btrfs and Linux wrote.
  *
  * make-images.sh builds the images; images/content.sh describes the files they hold.
  */

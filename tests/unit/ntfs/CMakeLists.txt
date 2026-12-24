@@ -16,10 +16,10 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
-# Unit tests for the NTFS reader (drivers/ifs/ntfs and third_party/linux-ntfs), built for the host. They read
+# Unit tests for the NTFS reader (drivers/fs/ntfs and third_party/linux-ntfs), built for the host. They read
 # images/ntfs.img.xz, which make-image.sh made with ntfs-3g and wimlib.
 
-include("${PROJECT_SOURCE_DIR}/drivers/ifs/ntfs/sources.cmake")
+include("${PROJECT_SOURCE_DIR}/drivers/fs/ntfs/sources.cmake")
 
 set(DOS64_NTFS_IMAGE "${CMAKE_CURRENT_BINARY_DIR}/ntfs.img")
 
