@@ -2318,6 +2318,9 @@ their drivers loaded by `IFS=`, and `DIR` and `COPY` read their files, long
 names included, as they are on the systems that wrote them; a UDF CD and hard disk made by `mkudffs` are read. DOS64
 boots from FAT, exFAT and an ISO 9660 CD through their mini drivers, its kernel without a file system of its own, and
 SMB's shares are mapped and used through its installable file system.
+Met on 2026-12-24, as the user decided: shown by M30's LEMU scenarios (`m30-ntfs`, with volumes Linux's tools and
+Windows made, `m30-ext4`, `m30-btrfs`, `m30-udf`, `m30-boot`, `m30-cdfs`, `m30-ifs` and `m30-smb`), each run as its
+driver was merged.
 
 ---
 
