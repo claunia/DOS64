@@ -643,10 +643,12 @@ static int view(int argc, char **argv)
     static dos64_net_share first_shares[256];
     dos64_net_share       *shares = first_shares;
     uint32_t               length = 0;
-    // \\computer is an SMB server's alone; server: and nfs://server are an NFS server's, whose exports NFS.IFS lists.
-    const char            *fsd    = server[0] == '\\' ? SMB_FSD : NFS_FSD;
 
-    client = fsd == NFS_FSD ? "NFS.IFS" : "SMB.IFS";
+    // \\computer is an SMB server's alone; server: and nfs://server are an NFS server's, whose exports NFS.IFS lists.
+    bool        nfs = server[0] != '\\';
+    const char *fsd = nfs ? NFS_FSD : SMB_FSD;
+
+    client = nfs ? "NFS.IFS" : "SMB.IFS";
 
     int64_t r =
         fsd_fsctl(fsd, DOS64_FSCTL_FUNC_NET_VIEW, &request, sizeof(request), shares, sizeof(first_shares), &length);
