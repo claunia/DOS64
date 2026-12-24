@@ -1,0 +1,119 @@
+# M31: NFS exports of the host
+
+Checks NFS.IFS against exports of the host, NFSv3 and NFSv4, mapped to drives. This draft covers the host's side, the
+servers and what they export; the steps on DOS64 come with NFS.IFS.
+
+## The servers
+
+Every server runs as the user, without root and without changing the system: it listens on 127.0.0.1, on ports above
+1024, and a user-space portmapper (`nfstool.py portmap`) answers for it, since rpcbind wants port 111. None is part of
+DOS64; they are built from their sources and run on the host only.
+
+| Server                | Version | License           | Protocols                                        | Export      |
+|-----------------------|---------|-------------------|--------------------------------------------------|-------------|
+| nfs-ganesha, FSAL_MEM | V6.5    | LGPL-3.0-or-later | NFSv3, MOUNT 1 and 3, NLM 4, NFSv4.0, 4.1, 4.2   | in memory   |
+| unfs3                 | 0.11.0  | BSD-3-Clause      | NFSv3, MOUNT 1 and 3                             | the folder  |
+| nfs4j's basic server  | 0.28.5  | LGPL-2.0-or-later | NFSv3, MOUNT 1 and 3, NFSv4.0, 4.1, 4.2          | the folder  |
+
+ganesha's own libntirpc is BSD-3-Clause; nfs4j's dependencies, which Maven fetches, are under their own licenses.
+
+Each exports `/export`, AUTH_SYS only, `no_root_squash`:
+
+- **ganesha** is the complete server: both versions, NLM's locks, and owners other than the user. Its FSAL_VFS, which
+  serves a folder, opens files by handle (`open_by_handle_at`), which needs `CAP_DAC_READ_SEARCH`; a user namespace
+  does not give it, as the kernel takes only directories from an unprivileged caller. So its export is FSAL_MEM's,
+  in its memory: `serve.sh start` fills it from the folder over NFSv3, and `serve.sh pull` copies it back. FSAL_MEM
+  keeps 2 MiB of each file at most (it reads the rest as `a`s): keep larger files off this export. NLM needs no
+  rpc.statd for the non-monitored locks (`NLM4_NM_LOCK`), as PC-NFS took them; monitored ones (`NLM4_LOCK`) get
+  `NLM4_DENIED_NOLOCKS`, as ganesha cannot reach a statd.
+- **unfs3** serves the folder itself, so the host sees at once what DOS64 writes; it runs in a chroot that shows the
+  folder as `/export`. It has no NLM and no READDIRPLUS: it answers `NFS3ERR_NOTSUPP` (10004), and the client must then
+  list with READDIR. As it cannot change users, every file is the user's.
+- **nfs4j**'s basic server serves the folder too, NFSv4 included, on one port. It is an example server: COMMIT fails,
+  which a client avoids as every WRITE comes back `FILE_SYNC`; it has no NLM. It reads the folder's tree when it starts.
+
+Linux's NFS client mounts only as root, so the servers are checked with `nfstool.py`, a user-space client written from
+the RFCs, and with libnfs's `nfs-ls`, `nfs-cp` and `nfs-cat` where installed.
+
+## Ports and addresses
+
+`serve.sh` takes eight ports from `NFS_BASE_PORT` (20490). Through run-vm.sh's `NET_GUESTFWD`, which
+`serve.sh guestfwd` prints, the guest sees each server at an address of its own with the usual ports, and its
+portmapper answers with them:
+
+| Server  | Guest address | Portmapper | NFS  | MOUNT | NLM  | Host ports (NFS, MOUNT, NLM, portmapper) |
+|---------|---------------|------------|------|-------|------|------------------------------------------|
+| ganesha | 10.0.2.100    | 111        | 2049 | 20048 | 4045 | 20490, 20491, 20492, 20493               |
+| unfs3   | 10.0.2.101    | 111        | 2049 | 2049  |      | 20494 (NFS and MOUNT), 20495             |
+| nfs4j   | 10.0.2.102    | 111        | 2049 | 2049  |      | 20496 (NFS and MOUNT), 20497             |
+
+The guest also reaches the host's ports at 10.0.2.2, QEMU's address of the host, but the portmappers' answers are the
+guest's ports above, so a client going there must be given the ports itself.
+
+NFS.IFS therefore needs: the portmapper over TCP (version 2's GETPORT; versions 3 and 4's GETADDR also work), MOUNT on
+another port than NFS (ganesha), READDIR when READDIRPLUS is refused (unfs3), NFSv4 on 2049 without a portmapper, no
+COMMIT after `FILE_SYNC` writes (nfs4j), non-monitored NLM locks (`NLM4_NM_LOCK`, with UNLOCK and TEST), and a way to be
+given the ports for the 10.0.2.2 path. Nothing needs a privileged source port: the exports are `insecure`, and the
+connections come from QEMU's netcat on 127.0.0.1 anyway.
+
+## Building
+
+The tools: git, autoconf, automake, flex, bison and libtirpc for unfs3; CMake, Ninja, liburcu and libtirpc for
+ganesha; Java 17 and Maven for nfs4j, which fetches its dependencies from Maven Central into the build folder.
+
+```sh
+tests/lemu/m31-nfs/serve.sh build
+```
+
+It clones the pinned versions into `build/nfs-servers` (`NFS_TOOLS`) and builds them there: ganesha without rpcbind,
+D-Bus, Kerberos, 9P, RDMA and the FSALs of other file systems.
+
+## The export
+
+`serve.sh start` writes the folder with `content.py` when it is missing (`NFS_EXPORT`, by default
+`build/uefi-debug/lemu/nfs/export`). Every file is dated 2026-12-24 12:00:00 UTC:
+
+- `Long file name.txt` (`Hello from NFS`), `Sub Dir\inner.txt`, `Café crème.txt`, `empty.txt`, `Empty dir`;
+- `Deep\Level 1\...\Level 8\deep.txt`, eight folders down;
+- `large.bin`, 2,000,000 bytes, under ganesha's 2 MiB;
+- `Many\Entry number 001.txt` to `300.txt`, which take several READDIR replies and give 8.3 aliases with long tails;
+- `Case\Name.txt` and `Case\NAME.TXT`, which differ only in case;
+- `Modes\`: `read-only.txt` (0444), `private.txt` (0600), `script.sh` (0755), `group-write.txt` (0664) and `.hidden`;
+- `Owners\`: `root.txt`, `other.txt` (1001:100) and `nobody.txt`, owned so on ganesha only (an unprivileged user cannot
+  give files away, so `nfstool.py push` sets them from the `owners` file), and `group.txt` in another of the user's
+  groups when the user has one;
+- `link to Long file name.txt`, a symbolic link.
+
+## Running
+
+```sh
+tests/lemu/m31-nfs/serve.sh start        # or: start ganesha unfs3
+tests/lemu/vms/make-disk.sh build/uefi-debug/lemu/m31-nfs.img
+DISK_IMAGE=build/uefi-debug/lemu/m31-nfs.img NET_GUESTFWD="$(tests/lemu/m31-nfs/serve.sh guestfwd)" \
+    tests/lemu/vms/run-vm.sh net -name m31-nfs &
+```
+
+The servers' files go in `build/uefi-debug/lemu/nfs` (`NFS_DIR`): configurations, logs and pid files. After a run,
+`serve.sh pull <folder>` copies ganesha's export to the host, for `cmp` against what DOS64 copied, and the folder
+itself holds what DOS64 wrote through unfs3 and nfs4j. `serve.sh stop` ends every server and portmapper.
+
+To check the servers without DOS64:
+
+```sh
+n=tests/lemu/m31-nfs/nfstool.py
+$n check3 127.0.0.1:20490,20491 /export "Long file name.txt"   # ganesha: MOUNT, READDIRPLUS, READ
+$n check4 127.0.0.1:20490 1 /export large.bin                   # ganesha: NFSv4.1 session, READDIR, READ
+$n checklock 127.0.0.1:20490,20491 20492 /export empty.txt      # ganesha: NLM between two owners
+$n check3 127.0.0.1:20494 /export "Long file name.txt"          # unfs3 (READDIR)
+$n check4 127.0.0.1:20496 0 /export "Sub Dir/inner.txt"         # nfs4j: NFSv4.0
+$n getport 127.0.0.1:20493 100005 3                             # ganesha's portmapper: 20048
+```
+
+## Cleaning up
+
+Once the scenario has passed, stop the servers and delete the disk and the servers' folder:
+
+```sh
+tests/lemu/m31-nfs/serve.sh stop
+tests/lemu/vms/clean.sh m31-nfs.img nfs
+```
