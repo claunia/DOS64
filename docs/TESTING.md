@@ -247,6 +247,10 @@ the folder (see `tests/lemu/README.md`).
 |           | `tests/lemu/m30-ntfs`: `NTFS.IFS` on two NTFS partitions mkntfs made, the reader's test image and a tree
 |           | ntfs-3g filled with Windows' short names: `IFS=` and DEVLOAD, DIR with long names and aliases, TYPE,
 |           | COPY, compressed and compact files, XCOPY /S of each checked by MD5DEEP, nothing written
+|           | `tests/lemu/m30-btrfs`: `BTRFS.IFS` on disks mkfs.btrfs made, two Linux partitions compressed with
+|           | Zstandard and LZO and a RAID 0 volume over two whole disks: two `IFS=` lines showing the default
+|           | subvolume and `@home` as two drives, DIR with aliases, TYPE, COPY, XCOPY /S checked by MD5DEEP, nothing
+|           | written
 
 ### Debugging with LEMU
 

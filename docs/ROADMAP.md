@@ -2288,7 +2288,7 @@ first driver converted to it.
       default one as the root, nested ones as directories, any other by its ID), and files compressed with zlib, LZO
       and Zstandard; unit tested with volumes `mkfs.btrfs` makes and RAID volumes Linux filled. Linux's `fs/btrfs` is
       GPL-2.0-only, so it is only read as a reference
-- [ ] btrfs, read-only, as `BTRFS.IFS`, with its HELP topic: the reader on DOS64's `.IFS` interface, with zlib,
+- [x] btrfs, read-only, as `BTRFS.IFS`, with its HELP topic: the reader on DOS64's `.IFS` interface, with zlib,
       Zstandard and miniLZO built for drivers, case-insensitive names with 8.3 aliases, the times in local time, the
       subvolume to show chosen by `IFS=`'s parameters, several subvolumes of one disk as drives of their own through
       several `IFS=` lines, and a LEMU scenario reading a btrfs disk Linux wrote
