@@ -765,10 +765,11 @@ int64_t dos64_debug_run(dos64_debug_registers *registers, uint64_t flags,
 
 Description::
 The `dos64_debug_run` function runs the program being debugged from the registers `registers` gives, until it stops, and
-updates them. `flags` is `DOS64_DEBUG_STEP` to run one instruction, or 0. The `dos64_debug_event` at `event` tells why
-it stopped: its `kind`; for an exception, `vector`, `error_code`, the error code the processor gave or 0, and `address`,
-the address a page fault accessed; for a watchpoint, as `dos64_debug_watch` describes; and for the program's end,
-`exit_code`, its code, with its `dos64_ending` in bits 8 to 15.
+updates them; its x87, SSE, AVX and AVX-512 registers are read and set with `dos64_debug_vector_registers`. `flags` is
+`DOS64_DEBUG_STEP` to run one instruction, or 0. The `dos64_debug_event` at `event` tells why it stopped: its `kind`;
+for an exception, `vector`, `error_code`, the error code the processor gave or 0, and `address`, the address a page
+fault accessed; for a watchpoint, as `dos64_debug_watch` describes; and for the program's end, `exit_code`, its code,
+with its `dos64_ending` in bits 8 to 15.
 
 Returns::
 The event's kind: `DOS64_DEBUG_EVENT_STEP`, `DOS64_DEBUG_EVENT_BREAKPOINT` (an INT 3, RIP past it),
@@ -782,7 +783,7 @@ Errors::
 `DOS64_E_INVALID_FUNCTION` when no program is being debugged.
 
 See Also::
-`dos64_debug_load`, `dos64_debug_read`, `dos64_debug_write`
+`dos64_debug_load`, `dos64_debug_read`, `dos64_debug_write`, `dos64_debug_vector_registers`
 
 Systems::
 DOS64
@@ -811,7 +812,7 @@ Returns::
 The bytes read or written, fewer where the memory ends.
 
 See Also::
-`dos64_debug_run`
+`dos64_debug_run`, `dos64_debug_vector_registers`
 
 Systems::
 DOS64
