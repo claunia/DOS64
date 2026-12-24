@@ -1,0 +1,90 @@
+SPDX-License-Identifier: LGPL-2.1-or-later
+
+This file is part of DOS64. Copyright (c) 2026 Natalia Portillo.
+A change to libudfread, licensed as libudfread is, under the GNU Lesser General Public License, version 2.1 or
+later; see <https://www.gnu.org/licenses/>.
+
+What MS-DOS needs of a file entry: its ICB flags (archive, system), its permissions (read-only) and its times
+(access, modification, attributes, and creation in an extended file entry); and ICB strategy 4096, which UDF allows
+beside 4.
+diff --git a/src/ecma167.c b/src/ecma167.c
+index 3e768d0..1794bab 100644
+--- a/src/ecma167.c
++++ b/src/ecma167.c
+@@ -343,7 +343,7 @@ static struct file_entry *_decode_file_entry(ecma_ctx *ctx,
+     }
+ 
+     _decode_icb_tag(p + 16, &tag);
+-    if (tag.strategy_type != 4) {
++    if (tag.strategy_type != 4 && tag.strategy_type != 4096) {  /* DOS64: 4096 as well */
+         /* UDF (2.): only ICB strategy types 4 and 4096 shall be recorded */
+         ecma_error("decode_file_entry: unsupported icb strategy type %d\n",
+                    tag.strategy_type);
+@@ -376,6 +376,8 @@ static struct file_entry *_decode_file_entry(ecma_ctx *ctx,
+     fe->file_type = tag.file_type;
+     fe->length    = _get_u64(p + 56);
+     fe->ad_type   = tag.flags & 7;
++    fe->icb_flags   = tag.flags;        /* DOS64 */
++    fe->permissions = _get_u32(p + 44); /* DOS64 */
+ 
+     if (content_inline) {
+         /* data of small files can be embedded in file entry */
+@@ -451,7 +453,16 @@ struct file_entry *decode_file_entry(ecma_ctx *ctx, const uint8_t *p, size_t siz
+         return NULL;
+     }
+ 
+-    return _decode_file_entry(ctx, p, size, partition, l_ad, 176 + l_ea);
++    /* DOS64: its times */
++    {
++        struct file_entry *fe = _decode_file_entry(ctx, p, size, partition, l_ad, 176 + l_ea);
++        if (fe) {
++            memcpy(fe->access_time,       p + 72, 12);
++            memcpy(fe->modification_time, p + 84, 12);
++            memcpy(fe->attribute_time,    p + 96, 12);
++        }
++        return fe;
++    }
+ }
+ 
+ /* Extended File Entry (ECMA 167, 4/14.17) */
+@@ -468,7 +479,18 @@ struct file_entry *decode_ext_file_entry(ecma_ctx *ctx, const uint8_t *p, size_t
+         return NULL;
+     }
+ 
+-    return _decode_file_entry(ctx, p, size, partition, l_ad, 216 + l_ea);
++    /* DOS64: its times */
++    {
++        struct file_entry *fe = _decode_file_entry(ctx, p, size, partition, l_ad, 216 + l_ea);
++        if (fe) {
++            fe->extended = 1;
++            memcpy(fe->access_time,       p + 80,  12);
++            memcpy(fe->modification_time, p + 92,  12);
++            memcpy(fe->creation_time,     p + 104, 12);
++            memcpy(fe->attribute_time,    p + 116, 12);
++        }
++        return fe;
++    }
+ }
+ 
+ void free_file_entry(struct file_entry **p_fe)
+diff --git a/src/ecma167.h b/src/ecma167.h
+index fac2bbe..2e5b825 100644
+--- a/src/ecma167.h
++++ b/src/ecma167.h
+@@ -237,6 +237,15 @@ struct file_entry {
+     uint8_t        content_inline; /* 1 if file data is embedded in file entry */
+     uint8_t        ad_type;        /* from icb_flags; used when parsing allocation extents */
+ 
++    /* DOS64: attributes and times, ECMA 167 4/14.9 and 4/14.17 */
++    uint16_t       icb_flags;          /* ICB tag flags, ECMA 167 4/14.6.8: archive (bit 5), system (bit 10) */
++    uint32_t       permissions;        /* ECMA 167 4/14.9.5 */
++    uint8_t        extended;           /* 1 for an Extended File Entry */
++    uint8_t        access_time[12];    /* timestamps as recorded, ECMA 167 1/7.3 */
++    uint8_t        modification_time[12];
++    uint8_t        attribute_time[12];
++    uint8_t        creation_time[12];  /* Extended File Entry only, else zeros */
++
+     union {
+         /* "normal" file */
+         struct {
+--
