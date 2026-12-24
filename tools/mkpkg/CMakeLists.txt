@@ -18,5 +18,5 @@
 #
 # mkpkg: makes DOS64's packages from the staged tree, with lib/pkg (D213).
 
-add_executable(mkpkg mkpkg.c definition.c index.c install.c)
+add_executable(mkpkg mkpkg.c definition.c index.c install.c symbols.c)
 target_link_libraries(mkpkg PRIVATE dos64_pkg)

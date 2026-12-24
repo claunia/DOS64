@@ -23,6 +23,7 @@
  * Usage:
  *   mkpkg build --root <stage> --definitions <dir> --source-root <dir> --version <version> --output <dir>
  *               [--sources <file>] [--url <url>] [--level <1-22>]
+ *   mkpkg split --objcopy <llvm-objcopy> --input <file> --output <file> --symbols <dir> [--name <file name>]
  *   mkpkg index --directory <dir> [--title <text>] [--key <private key>]
  *   mkpkg key --private <file> --public <file>
  *   mkpkg sign --key <private key> <file>...
@@ -33,6 +34,11 @@
  * files, its components' license texts from --source-root in DOS64\LICENSES\NAME, and SOURCE.TXT there, saying where
  * the source is: --url, and the commits of the repository and its submodules that --sources lists, a line each, the
  * repository's first as "<commit> .", with "modified" on a line of its own when the tree had uncommitted changes.
+ *
+ * split stages one file: a PE32+ image with DWARF sections and a CodeView entry is split by llvm-objcopy into
+ * --output, without its debugging information, and its debug file in the symbol tree --symbols, at <name>\<GUID><age>\
+ * <base name>.DBG, the image's other debug files there going (D379); --name is the image's file name on DOS64, the
+ * output's when not given. Any other file is copied as it is.
  *
  * index writes INDEX.INI in --directory, the index of the DOS64 packages (.PKG) and FreeDOS packages (.ZIP) there,
  * and with --key INDEX.SIG, its signature by that private key in PEM, and FILE.SIG beside each package, its own;
@@ -53,11 +59,13 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <spawn.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -71,6 +79,7 @@
 #include "definition.h"
 #include "index.h"
 #include "install.h"
+#include "symbols.h"
 
 #define MAX_DEFINITIONS 64
 
@@ -86,6 +95,7 @@ static size_t    file_count, file_capacity;
 static long long epoch = -1;  ///< SOURCE_DATE_EPOCH, or -1.
 
 static void die(const char *format, ...) __attribute__((format(printf, 1, 2), noreturn));
+static void usage(void) __attribute__((noreturn));
 
 static void die(const char *format, ...)
 {
@@ -448,10 +458,201 @@ static void build_package(const mkpkg_definition *d, int index, const char *sour
     free(m.files);
 }
 
+// ----- Splitting
+
+/** The file name of @p path, after its last slash or backslash. */
+static const char *base_name(const char *path)
+{
+    const char *name = path;
+
+    for(const char *p = path; *p; p++)
+        if(*p == '/' || *p == '\\') name = p + 1;
+
+    return name;
+}
+
+/** Runs @p arguments, the program first, and dies unless it ends with 0. */
+static void run(char *const arguments[])
+{
+    extern char **environ;
+    pid_t         pid;
+    int           status;
+    int           e = posix_spawnp(&pid, arguments[0], NULL, NULL, arguments, environ);
+
+    if(e != 0) die("cannot run %s: %s", arguments[0], strerror(e));
+
+    if(waitpid(pid, &status, 0) < 0 || !WIFEXITED(status) || WEXITSTATUS(status) != 0)
+        die("%s failed on %s", arguments[0], arguments[2]);
+}
+
+/** Makes @p path and the directories above it. */
+static void make_directories(const char *path)
+{
+    char partial[PKG_PATH_MAX * 2];
+
+    snprintf(partial, sizeof(partial), "%s", path);
+
+    for(char *p = partial + 1; *p; p++)
+    {
+        if(*p != '/') continue;
+
+        *p = '\0';
+        mkdir(partial, 0755);
+        *p = '/';
+    }
+
+    if(mkdir(partial, 0755) != 0 && errno != EEXIST) die("cannot make %s: %s", partial, strerror(errno));
+}
+
+/** Removes @p path, and everything in it when it is a directory. */
+static void remove_tree(const char *path)
+{
+    struct stat st;
+
+    if(lstat(path, &st) != 0) return;
+
+    if(S_ISDIR(st.st_mode))
+    {
+        DIR           *dir = opendir(path);
+        struct dirent *e;
+
+        while(dir && (e = readdir(dir)))
+        {
+            char *inner;
+
+            if(!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+
+            if(asprintf(&inner, "%s/%s", path, e->d_name) < 0) die("not enough memory");
+
+            remove_tree(inner);
+            free(inner);
+        }
+
+        if(dir) closedir(dir);
+
+        rmdir(path);
+    }
+    else
+        unlink(path);
+}
+
+static void copy_file(const char *from, const char *to)
+{
+    char  temporary[PKG_PATH_MAX * 2 + 8];
+    FILE *in = fopen(from, "rb"), *out;
+
+    snprintf(temporary, sizeof(temporary), "%s.new", to);
+
+    if(!in) die("cannot read %s: %s", from, strerror(errno));
+
+    if(!(out = fopen(temporary, "wb"))) die("cannot write %s: %s", temporary, strerror(errno));
+
+    unsigned char buffer[1 << 16];
+    size_t        got;
+
+    while((got = fread(buffer, 1, sizeof(buffer), in)) > 0)
+        if(fwrite(buffer, 1, got, out) != got) die("cannot write %s", temporary);
+
+    if(ferror(in)) die("cannot read %s", from);
+
+    fclose(in);
+
+    if(fclose(out) != 0 || rename(temporary, to) != 0) die("cannot write %s: %s", to, strerror(errno));
+}
+
+/** Stages a file, an image split from its debugging information, which goes to the symbol tree (D379). */
+static int split_file(int argc, char **argv)
+{
+    const char *objcopy = NULL, *input = NULL, *output = NULL, *symbols = NULL, *name = NULL;
+
+    for(int i = 2; i + 1 < argc; i += 2)
+        if(!strcmp(argv[i], "--objcopy"))
+            objcopy = argv[i + 1];
+        else if(!strcmp(argv[i], "--input"))
+            input = argv[i + 1];
+        else if(!strcmp(argv[i], "--output"))
+            output = argv[i + 1];
+        else if(!strcmp(argv[i], "--symbols"))
+            symbols = argv[i + 1];
+        else if(!strcmp(argv[i], "--name"))
+            name = argv[i + 1];
+        else
+            usage();
+
+    if(!objcopy || !input || !output || !symbols) usage();
+
+    if(!name) name = base_name(output);
+
+    mkpkg_image image;
+
+    // What is not an image with debugging information to split is staged as it is.
+    if(!mkpkg_image_read_file(input, &image) || !image.key[0] || !image.has_debug_sections)
+    {
+        copy_file(input, output);
+        return 0;
+    }
+
+    // The image's tree holds only this build's debug file: the others' GUIDs no longer match anything staged.
+    char *directory, *debug_file, path[PKG_PATH_MAX], temporary[PKG_PATH_MAX * 2 + 8];
+
+    if(!mkpkg_symbol_path(name, image.key, '/', path, sizeof(path)) ||
+       asprintf(&directory, "%s/%s", symbols, name) < 0 || asprintf(&debug_file, "%s/%s", symbols, path) < 0)
+        die("a path is too long: %s", name);
+
+    DIR *dir = opendir(directory);
+
+    if(dir)
+    {
+        struct dirent *e;
+
+        while((e = readdir(dir)))
+        {
+            char *old;
+
+            if(!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..") || !strcmp(e->d_name, image.key)) continue;
+
+            if(asprintf(&old, "%s/%s", directory, e->d_name) < 0) die("not enough memory");
+
+            remove_tree(old);
+            free(old);
+        }
+
+        closedir(dir);
+    }
+
+    snprintf(temporary, sizeof(temporary), "%s/%s", directory, image.key);
+    make_directories(temporary);
+
+    snprintf(temporary, sizeof(temporary), "%s.new", debug_file);
+    run((char *const[]){(char *)objcopy, "--only-keep-debug", (char *)input, temporary, NULL});
+
+    if(rename(temporary, debug_file) != 0) die("cannot write %s: %s", debug_file, strerror(errno));
+
+    snprintf(temporary, sizeof(temporary), "%s.new", output);
+    run((char *const[]){(char *)objcopy, "--strip-debug", (char *)input, temporary, NULL});
+
+    // Both keep the image's GUID and age, and the file shipped no debugging information.
+    mkpkg_image shipped, debug;
+
+    if(!mkpkg_image_read_file(temporary, &shipped) || strcmp(shipped.key, image.key) || shipped.has_debug_sections)
+        die("%s: the image llvm-objcopy stripped lost its CodeView entry or kept its DWARF", input);
+
+    if(!mkpkg_image_read_file(debug_file, &debug) || strcmp(debug.key, image.key) || !debug.has_debug_sections)
+        die("%s: its debug file lost its CodeView entry or its DWARF", input);
+
+    if(rename(temporary, output) != 0) die("cannot write %s: %s", output, strerror(errno));
+
+    free(directory);
+    free(debug_file);
+    return 0;
+}
+
 static void usage(void)
 {
     fprintf(stderr, "usage: mkpkg build --root <stage> --definitions <dir> --source-root <dir> --version <version>\n"
                     "                   --output <dir> [--sources <file>] [--url <url>] [--level <1-22>]\n"
+                    "       mkpkg split --objcopy <llvm-objcopy> --input <file> --output <file> --symbols <dir>\n"
+                    "                   [--name <file name>]\n"
                     "       mkpkg index --directory <dir> [--title <text>] [--key <private key>]\n"
                     "       mkpkg key --private <file> --public <file>\n"
                     "       mkpkg sign --key <private key> <file>...\n"
@@ -683,6 +884,8 @@ int main(int argc, char **argv)
     if(argc >= 2 && !strcmp(argv[1], "sign")) return sign_files(argc, argv);
 
     if(argc >= 2 && !strcmp(argv[1], "install")) return install_packages(argc, argv);
+
+    if(argc >= 2 && !strcmp(argv[1], "split")) return split_file(argc, argv);
 
     if(argc < 2 || strcmp(argv[1], "build")) usage();
 
