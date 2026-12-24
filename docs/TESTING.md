@@ -241,6 +241,9 @@ the folder (see `tests/lemu/README.md`).
 |           | and a hard disk without a partition table, and an ISO 9660 and UDF bridge disc: DEVLOAD and `IFS=`,
 |           | DIR with long names, TYPE, COPY, and XCOPY /S checked by MD5DEEP; the bridge disc CDFS's without the
 |           | driver and UDF.IFS's with it
+|           | `tests/lemu/m30-ext4`: `EXT4.IFS` on disks mke2fs made, an ext2 and an ext4 with inline data on MBR type
+|           | 83h and an ext3 with a dirty journal on GPT: no letters without it, DEVLOAD and `IFS=`, DIR with long
+|           | names and case twins, TYPE through aliases and a symbolic link, COPY, XCOPY /S and FC, nothing written
 
 ### Debugging with LEMU
 
