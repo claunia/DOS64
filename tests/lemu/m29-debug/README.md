@@ -23,3 +23,17 @@ It boots a FAT disk of `tests/lemu/vms/make-disk.sh` whose `AUTOEXEC.BAT` runs, 
 The log between `DBG-BEGIN` and `DBG-END` is printed, then a `PASS` or `FAIL` line for each check. Once every check has
 passed, the script deletes its disks in `build/<preset>/lemu/m29-debug` and keeps `serial.log` there; after a failure,
 they stay, to be examined.
+
+`symbols.sh` runs the same way and checks that DOS64's own files are shipped without their debugging information and
+that DEBUG finds it in the symbol tree:
+
+```sh
+tests/lemu/m29-debug/symbols.sh
+```
+
+Its disk has the build's symbol tree entry of `FORMAT.EXE` in `\DOS64\SYMBOLS`, as `FORMAT.EXE\<GUID><age>\FORMAT.DBG`
+where the build staged it (`build/<preset>/symbols`), and the same debug file again as `LABEL.EXE`'s, under the GUID
+and age of `LABEL.EXE`. DEBUG on the shipped `FORMAT.EXE` lists, with `.DLL`, the debug file in the tree as where its
+debugging information came from, finds `main` with `.SYM main` and gives its file and line with `.LINE main`; on
+`LABEL.EXE`, whose debug file is another build's, `.DLL` says it has no debugging information. Its log is between
+`SYM-BEGIN` and `SYM-END`, and its files in `build/<preset>/lemu/m29-symbols`.

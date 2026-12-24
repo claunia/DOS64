@@ -58,9 +58,10 @@ set(CMAKE_NM "${DOS64_LLVM_NM}")
 # There is no C library or startup code to link a test program against.
 set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
 
-# Freestanding: clang's own headers only, not the SDK's sysroot.
+# Freestanding: clang's own headers only, not the SDK's sysroot. With debugging information in every configuration,
+# which staging splits from the files the images get into the symbol tree (D379).
 set(DOS64_COMMON_FLAGS
-    "-ffreestanding -nostdlibinc -fno-stack-protector -fshort-wchar -mno-red-zone -mno-stack-arg-probe")
+    "-ffreestanding -nostdlibinc -fno-stack-protector -fshort-wchar -mno-red-zone -mno-stack-arg-probe -g")
 set(CMAKE_C_FLAGS_INIT "${DOS64_COMMON_FLAGS}")
 set(CMAKE_ASM_FLAGS_INIT "${DOS64_COMMON_FLAGS}")
 set(CMAKE_EXE_LINKER_FLAGS_INIT "-nostdlib -fuse-ld=lld")

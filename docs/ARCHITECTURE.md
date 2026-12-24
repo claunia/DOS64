@@ -9709,6 +9709,24 @@ wait for the user's.
   single-letter commands take a symbol where they take an address, written `@name` or `@file:line` (`U @main`,
   `G @hello.c:12`), as a bare word could be a hexadecimal number.
 
+2026-12-24. How the build splits DOS64's files:
+
+- **Compiled with `-g` in every configuration**: the target's own targets (the loader, the kernel, the test programs)
+  through `toolchain-uefi.cmake`'s flags, the programs and drivers built with the SDK through Release's flags with `-g`
+  added (`-O3 -DNDEBUG -g`), so that the code is the same as without it: ZSTD.EXE built both ways, the one with `-g`
+  stripped, has the same size and the same `.text`. `dos64_add_sdk_program(... NO_DEBUG)` leaves it out for the
+  programs staged otherwise than file by file, which nothing splits: the SDK's samples, which users build themselves,
+  and MAKE, NASM, Ninja and CMake in `\DEV`.
+- **Split as they are staged**: `dos64_stage_file()` gives each `.EXE`, `.DLL`, `.SYS`, `.COM`, `.OVL` and `.EFI` to
+  `mkpkg split`, which runs `llvm-objcopy --only-keep-debug` and `--strip-debug` on a PE32+ image that has `.debug_*`
+  sections and a CodeView entry, and copies anything else (16-bit programs, images without DWARF) as it is. It checks
+  that both files keep the image's GUID and age and that the one staged has no DWARF left. The debug file goes in the
+  symbol tree, `<build>/symbols`, laid out as `\DOS64\SYMBOLS` is, under the name the file is staged as (BZIP2.EXE,
+  BUNZIP2.EXE and BZCAT.EXE, one image, have a debug file each, as DEBUG looks by the name it loaded); the other
+  GUIDs' directories of that name go, so that the tree holds only what the build staged. The tree is beside the
+  staged files, outside every package and image. A debug build's DOS64.SYS goes from 4.4 MB, its DWARF inside, to
+  1.7 MB.
+
 ### D380: Watchpoints are the debugged program's own debug registers, and a debugger lists the program's images
 
 2026-12-23. M29's kernel side of source-level debugging, beside D054's calls: watchpoints, and the loaded images. DOS64

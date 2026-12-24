@@ -186,12 +186,17 @@ the folder (see `tests/lemu/README.md`).
 |           | back into the kernel by MOV SS ends it, not the system; DEBUG on it, its commands from a file, stops on
 |           | a write, after a step, before a function, on a file the kernel reads into a watched buffer and on the
 |           | program's reads of it, and `.DLL` lists the program and the DLL. The debug registers need KVM with
-|           | `-cpu host` (the default) or TCG
+|           | `-cpu host` (the default) or TCG.
+|           | `tests/lemu/m29-debug/symbols.sh`: DEBUG finds the shipped FORMAT.EXE's debug file in
+|           | `\DOS64\SYMBOLS`, the build's symbol tree, and reads its symbols and lines; a debug file of another
+|           | build put there as LABEL.EXE's is passed over
 
 ### Debugging with LEMU
 
 - **Symbols:** load symbols with `debug-symbols`. Feed it the link map from lld-link (`/map`) or `llvm-nm` output for
-  `DOS64.SYS`, so addresses show as function names.
+  `DOS64.SYS`, so addresses show as function names. The files staged for the images have no DWARF (D379): the
+  kernel's, a program's or a driver's is in the symbol tree, `build/<preset>/symbols/<file name>/<GUID><age>/`, and
+  in the file the build linked, before staging.
 - **Stopping and stepping:** use `debug-run` to stop at a function, on a memory write or on an exception, and
   `debug-step` to step.
 - **Inspecting the machine:** use `hmp` for registers and memory, and `debug-trace` to log hits while the guest keeps

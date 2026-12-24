@@ -409,9 +409,12 @@ set(DOS64_SDK_LIBRARIES
 # project in <directory> makes <output> and any further outputs, paths relative to its build directory. CMAKE_ARGS
 # configures it further, and TARGETS builds only those of its targets.
 #
-#   dos64_add_sdk_program(<name> <directory> <output>... [CMAKE_ARGS <argument>...] [TARGETS <target>...])
+# It is built optimized and with debugging information, which dos64_stage_file() splits from the file staged into the
+# symbol tree (D379). NO_DEBUG builds it without, for the programs staged in other ways, which do not split it.
+#
+#   dos64_add_sdk_program(<name> <directory> <output>... [NO_DEBUG] [CMAKE_ARGS <argument>...] [TARGETS <target>...])
 function(dos64_add_sdk_program name directory output)
-    cmake_parse_arguments(PARSE_ARGV 3 program "" "" "CMAKE_ARGS;TARGETS")
+    cmake_parse_arguments(PARSE_ARGV 3 program "NO_DEBUG" "" "CMAKE_ARGS;TARGETS")
     set(binary "${DOS64_SDK_DIR}/programs/${name}")
     set(outputs "")
 
@@ -420,6 +423,14 @@ function(dos64_add_sdk_program name directory output)
     endforeach()
 
     set(build_command "")
+    set(debug "")
+
+    # Release's flags, as CMake gives them for clang, with -g.
+    if(NOT program_NO_DEBUG)
+        foreach(lang C CXX ASM)
+            list(APPEND debug "-DCMAKE_${lang}_FLAGS_RELEASE=-O3 -DNDEBUG -g")
+        endforeach()
+    endif()
 
     if(program_TARGETS)
         set(build_command BUILD_COMMAND "${CMAKE_COMMAND}" --build <BINARY_DIR> --target ${program_TARGETS})
@@ -431,7 +442,7 @@ function(dos64_add_sdk_program name directory output)
         DOWNLOAD_COMMAND ""
         CMAKE_ARGS "-DCMAKE_TOOLCHAIN_FILE=${DOS64_SDK_TOOLCHAIN}" "-DDOS64_SDK_BIN=${DOS64_SDK_HOST}/bin"
                    "-DDOS64_SYSROOT=${DOS64_SYSROOT}" ${sdk_ccache}
-                   -DCMAKE_BUILD_TYPE=Release ${program_CMAKE_ARGS}
+                   -DCMAKE_BUILD_TYPE=Release ${debug} ${program_CMAKE_ARGS}
         ${build_command}
         INSTALL_COMMAND ""
         BUILD_ALWAYS ON
@@ -486,7 +497,7 @@ set(sdk_samples
     resolve/RESOLVE.EXE tcpecho/TCPECHO.EXE udpecho/UDPECHO.EXE httpget/HTTPGET.EXE tsrclock/TSRCLOCK.EXE
     wordfreq/WORDFREQ.EXE)
 
-dos64_add_sdk_program(samples "${CMAKE_CURRENT_SOURCE_DIR}/samples" ${sdk_samples}
+dos64_add_sdk_program(samples "${CMAKE_CURRENT_SOURCE_DIR}/samples" ${sdk_samples} NO_DEBUG
                       CMAKE_ARGS "-DDOS64_SDK_NASM=${host_nasm}")
 add_dependencies(sdk-program-samples sdk-host-nasm)
 
@@ -533,13 +544,13 @@ add_custom_command(OUTPUT "${archive}"
 add_custom_target(sdk-package DEPENDS "${archive}")
 
 # GNU make for DOS64 (D117), from the release in third_party/make with DOS64's port in apps/make.
-dos64_add_sdk_program(make "${PROJECT_SOURCE_DIR}/apps/make" MAKE.EXE)
+dos64_add_sdk_program(make "${PROJECT_SOURCE_DIR}/apps/make" MAKE.EXE NO_DEBUG)
 
 # NASM and NDISASM for DOS64 (D118), from the release in third_party/nasm.
-dos64_add_sdk_program(nasm "${PROJECT_SOURCE_DIR}/apps/nasm" NASM.EXE NDISASM.EXE)
+dos64_add_sdk_program(nasm "${PROJECT_SOURCE_DIR}/apps/nasm" NASM.EXE NDISASM.EXE NO_DEBUG)
 
 # ninja for DOS64 (D119), from the release in third_party/ninja.
-dos64_add_sdk_program(ninja "${PROJECT_SOURCE_DIR}/apps/ninja" NINJA.EXE)
+dos64_add_sdk_program(ninja "${PROJECT_SOURCE_DIR}/apps/ninja" NINJA.EXE NO_DEBUG)
 
 # CMake for DOS64 (D125), from the submodule in third_party/cmake: its own build, of cmake, ctest and cpack, from a copy
 # of its sources with DOS64's patches (apps/cmake/patches) and libuv's (apps/cmake/libuv), without its tests. Its
@@ -566,7 +577,7 @@ set(cmake_source "${DOS64_SDK_DIR}/cmake-src")
 
 if(DOS64_BUILD_LLVM AND DOS64_IMAGE_DEV)
     dos64_prepare_cmake("${cmake_source}")
-    dos64_add_sdk_program(cmake "${cmake_source}" bin/cmake.exe bin/ctest.exe bin/cpack.exe
+    dos64_add_sdk_program(cmake "${cmake_source}" bin/cmake.exe bin/ctest.exe bin/cpack.exe NO_DEBUG
                           CMAKE_ARGS -DBUILD_TESTING=OFF -DBUILD_CursesDialog=OFF -DBUILD_QtDialog=OFF
                                      -DCMAKE_BIN_DIR=BIN -DCMAKE_DATA_DIR=SHARE/CMAKE -DCMAKE_DOC_DIR=DOC/CMAKE
                                      "-DCMake_DOS64_PORT=${PROJECT_SOURCE_DIR}/apps/cmake"

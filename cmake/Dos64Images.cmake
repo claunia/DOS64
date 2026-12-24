@@ -29,6 +29,7 @@ include_guard(GLOBAL)
 include(Dos64HostTools)
 
 set(DOS64_STAGE_DIR "${CMAKE_BINARY_DIR}/stage")
+set(DOS64_SYMBOLS_DIR "${CMAKE_BINARY_DIR}/symbols")
 set(DOS64_IMAGES_DIR "${CMAKE_BINARY_DIR}/images")
 
 set_property(GLOBAL PROPERTY DOS64_STAGED_FILES "")
@@ -40,6 +41,10 @@ set_property(GLOBAL PROPERTY DOS64_STAGE_TARGETS "")
 #   dos64_stage_file(TARGET <target> | FILE <path>  DESTINATION <path>  [DEPENDS <targets>...])
 #
 # DEPENDS names targets that make a FILE, such as external projects.
+#
+# Programs, DLLs and drivers are staged without their debugging information (D379): `mkpkg split` gives the staged
+# file to llvm-objcopy, which strips it, and puts its NAME.DBG in the symbol tree, <build>/symbols, which is
+# \DOS64\SYMBOLS of the debug packages and of no other. Any file that is not a PE32+ image with DWARF is copied.
 function(dos64_stage_file)
     cmake_parse_arguments(PARSE_ARGV 0 ARG "" "TARGET;FILE;DESTINATION" "DEPENDS")
 
@@ -52,12 +57,26 @@ function(dos64_stage_file)
     endif()
 
     set(staged "${DOS64_STAGE_DIR}/${ARG_DESTINATION}")
+    get_filename_component(name "${ARG_DESTINATION}" NAME)
+    get_filename_component(extension "${ARG_DESTINATION}" LAST_EXT)
+    string(TOUPPER "${extension}" extension)
 
-    add_custom_command(OUTPUT "${staged}"
-        COMMAND "${CMAKE_COMMAND}" -E copy "${source}" "${staged}"
-        DEPENDS ${depends}
-        COMMENT "Staging ${ARG_DESTINATION}"
-        VERBATIM)
+    if(extension MATCHES "^\\.(EXE|DLL|SYS|COM|OVL|EFI)$")
+        get_filename_component(directory "${staged}" DIRECTORY)
+        add_custom_command(OUTPUT "${staged}"
+            COMMAND "${CMAKE_COMMAND}" -E make_directory "${directory}"
+            COMMAND "${DOS64_MKPKG}" split --objcopy "${CMAKE_OBJCOPY}" --input "${source}" --output "${staged}"
+                    --symbols "${DOS64_SYMBOLS_DIR}" --name "${name}"
+            DEPENDS ${depends} "${DOS64_MKPKG}"
+            COMMENT "Staging ${ARG_DESTINATION}"
+            VERBATIM)
+    else()
+        add_custom_command(OUTPUT "${staged}"
+            COMMAND "${CMAKE_COMMAND}" -E copy "${source}" "${staged}"
+            DEPENDS ${depends}
+            COMMENT "Staging ${ARG_DESTINATION}"
+            VERBATIM)
+    endif()
 
     # Outputs of custom commands are only visible in their own directory, so each staged file gets a target.
     string(MAKE_C_IDENTIFIER "stage_${ARG_DESTINATION}" stage_target)

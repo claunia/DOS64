@@ -2084,7 +2084,7 @@ a program through the kernel's debugging system calls (D054); this milestone add
 - [x] The SDK builds with debugging information when asked: `-g` in its toolchain files and its CMake debug
       configuration, DWARF sections kept in PE32+ images by lld-link under their long names, and PDB files with
       `-gcodeview` and `/DEBUG`; the samples built so, and a debug configuration of the self-hosted SDK (M14)
-- [ ] DOS64's build splits its files' debugging information (D379): the kernel, drivers, programs and DLLs it ships
+- [x] DOS64's build splits its files' debugging information (D379): the kernel, drivers, programs and DLLs it ships
       compiled with `-g`, linked unstripped, then split by `llvm-objcopy` into the file shipped, without it, and its
       `NAME.DBG`, staged in a symbol tree beside the staged files, outside every package
 - [ ] Debug packages (D379): `mkpkg` makes `NAME-DBG` for each package, with its images' debug files at their paths
