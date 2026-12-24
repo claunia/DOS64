@@ -11961,3 +11961,10 @@ FSA_LARGEFILE), staged in `\DOS64` and so in the DOS64 package. What it settles:
 reaches the program, and its critical error handler at a flush, as the router passes the DOS errors lib/fs has no
 status for (D392's paragraph of this date). ERROR_NOT_SAME_DEVICE and ERROR_CANNOT_MAKE of `nfs3.c` still go through
 `nfsfs.c`'s lib/fs statuses and drivers/fs's adapter, which have none for them, and stay the general failure.
+
+2026-12-24, UNC names of exports whose paths hold several names. FS_VERIFYUNCNAME's first pass takes a name in the
+longest export, of those a connected server's MOUNT listed, that the path is the export of or below, at a name's end,
+an export ending in `/` taken without it and `/` itself never, and ends `pName` after that export's path (D392's
+paragraph of this date), so `\\nas\srv\nfs\docs\file` attaches `\\nas\srv\nfs\docs` when the server exports
+both /srv/nfs and /srv/nfs/docs. Names are compared case-sensitively, as NFS's are. The second pass still never takes
+a server.

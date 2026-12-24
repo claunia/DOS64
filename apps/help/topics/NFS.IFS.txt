@@ -75,8 +75,10 @@ Sharing and locks:
   without telling it. A server without a lock manager refuses every lock.
 
 Names such as \\SERVER\EXPORT\PATH reach an export without a drive letter
-once an export of that server is connected, where /EXPORT is one of its
-exports, the export's name being its path with backslashes for slashes.
+once an export of that server is connected, the export's name being its path
+with backslashes for slashes: \\NAS\SRV\NFS\DOCS\FILE.TXT is FILE.TXT of
+the export /srv/nfs/docs. Of the server's exports, the longest the name is in
+is taken.
 
 NET VIEW \\SERVER lists a server's exports, each with the computers it is
 offered to as its comment. NET TIME and NET PASSWORD are not supported.

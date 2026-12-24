@@ -33,10 +33,11 @@
  * first frees with FREE_ALL what an earlier boot of this machine left locked on that server. FSA_DETACH lets the volume
  * go, and ends with UMNT.
  *
- * FS_VERIFYUNCNAME's first pass takes `\\server\export` for a server one of whose exports is attached already, where
- * `/export` is one of the exports MOUNT listed; the second never does, as an export's name cannot be told from the path
- * below it without asking every server a UNC name names. NET VIEW lists a server's exports as its disk shares; NET TIME
- * and NET PASSWORD are not supported, as NFS has neither.
+ * FS_VERIFYUNCNAME's first pass takes `\\server\export\below` for a server one of whose exports is attached already,
+ * where `/export` is the longest of the exports MOUNT listed that the path is in, and ends the name there, so that the
+ * kernel attaches `\\server\export`, whose path may hold several names; the second never does, as an export's name
+ * cannot be told from the path below it without asking every server a UNC name names. NET VIEW lists a server's exports
+ * as its disk shares; NET TIME and NET PASSWORD are not supported, as NFS has neither.
  *
  * The adapter returns lib/fs's statuses as DOS's errors, which nfsfs chooses so that a refused access is
  * ERROR_ACCESS_DENIED (FS_LOCKED); what lib/fs has no status for, the write fault of a commit, NFS.IFS returns itself
@@ -497,13 +498,26 @@ static bool keep_export(void *context, const char *path, const char *groups)
     return true;
 }
 
-/** Whether @p export_path is one of the exports @p m's server listed. */
-static bool has_export(const mount *m, const char *export_path)
+/**
+ * The length of the longest of the exports @p m's server listed that @p path, "/export/below", is in: the export itself
+ * or a path below it. 0 for none.
+ */
+static size_t longest_export(const mount *m, const char *path)
 {
-    for(const char *e = m->exports; e && *e; e += base_strlen(e) + 1)
-        if(!base_strcmp(e, export_path)) return true;
+    size_t longest = 0;
 
-    return false;
+    for(const char *e = m->exports; e && *e; e += base_strlen(e) + 1)
+    {
+        size_t length = base_strlen(e);
+
+        // "/srv/nfs/" is "/srv/nfs"; "/" itself has no name to be a share's.
+        while(length > 1 && e[length - 1] == '/') length--;
+
+        if(length > 1 && length > longest && !base_strncmp(e, path, length) && (!path[length] || path[length] == '/'))
+            longest = length;
+    }
+
+    return longest;
 }
 
 /** MOUNT: the server's exports, then MNT of the export, whose root and flavours @p result gets. */
@@ -748,17 +762,25 @@ DOS64_FSD_EXPORT int FS_VERIFYUNCNAME(unsigned short flag, char *pName)
     // The network is never asked: an export's name cannot be told from the path below it without asking MOUNT.
     if(flag != VUN_PASS1) return flag == VUN_PASS2 ? DOS64_E_BAD_NETWORK_PATH : ERROR_INVALID_PARAMETER;
 
-    // "\\server\export": a server one of whose exports is attached, "/export" being one of those it listed.
+    // "\\server\export\below": a server one of whose exports is attached, "/export" being the longest of those it
+    // listed that the path is in.
     if(!parse_unc(pName, server, sizeof(server), path, sizeof(path))) return DOS64_E_BAD_NETWORK_PATH;
 
-    char *below = base_strchr(path + 1, '/');
-
-    if(below) *below = '\0';
+    size_t longest = 0;
 
     for(int i = 0; i < MOUNTS; i++)
-        if(mounts[i].used && !base_strcasecmp(mounts[i].server, server) && has_export(&mounts[i], path)) return 0;
+        if(mounts[i].used && !base_strcasecmp(mounts[i].server, server))
+        {
+            size_t length = longest_export(&mounts[i], path);
 
-    return DOS64_E_BAD_NETWORK_PATH;
+            if(length > longest) longest = length;
+        }
+
+    if(!longest) return DOS64_E_BAD_NETWORK_PATH;
+
+    // The share's name ends where the export's path does, which the kernel attaches; the rest is the path below it.
+    pName[2 + base_strlen(server) + longest] = '\0';
+    return 0;
 }
 
 // FS_FSCTL's redirector functions: NET VIEW lists the exports.

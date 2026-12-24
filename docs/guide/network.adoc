@@ -866,8 +866,9 @@ ATTRIB +R takes the permission to write from everybody, ATTRIB -R gives it back 
 * A symbolic link on the server shows as the file or directory it points to, when that is in the export.
 * Programs on other computers meet the locks of DOS64's programs, but not their sharing modes, which NFS version 3
 does not have.
-* Once an export of a server is connected, names such as `\\NAS\EXPORT\FILE.TXT` reach that server's exports whose
-path is one name, here /export, without a drive letter.
+* Once an export of a server is connected, names such as `\\NAS\SRV\NFS\FILE.TXT` reach that server's exports
+without a drive letter, the export's path written with backslashes, here /srv/nfs. When the name is in more than one
+export, as /srv/nfs and /srv/nfs/docs for `\\NAS\SRV\NFS\DOCS\FILE.TXT`, the longest is taken.
 
 === Sharing Your Files with Other Computers
 

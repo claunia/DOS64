@@ -967,24 +967,69 @@ TEST_F(NfsIfs, ConnectsAgainWhenTheServerDroppedTheConnection)
 
 TEST_F(NfsIfs, UncNamesReachServersAlreadyAttached)
 {
-    EXPECT_EQ(nfs.verifyuncname(VUN_PASS1, (char *)"\\\\nas\\export\\a.txt"), DOS64_E_BAD_NETWORK_PATH);
+    // FS_VERIFYUNCNAME may end the name where the export's path does.
+    auto verify = [this](unsigned short flag, const char *name)
+    {
+        char copy[260];
+
+        std::snprintf(copy, sizeof(copy), "%s", name);
+
+        int error = nfs.verifyuncname(flag, copy);
+
+        return error ? std::to_string(error) : std::string(copy);
+    };
+
+    EXPECT_EQ(verify(VUN_PASS1, "\\\\nas\\export\\a.txt"), std::to_string(DOS64_E_BAD_NETWORK_PATH));
     ASSERT_EQ(attach(), 0);
 
-    EXPECT_EQ(nfs.verifyuncname(VUN_PASS1, (char *)"\\\\NAS\\export\\Sub Dir"), 0);
-    EXPECT_EQ(nfs.verifyuncname(VUN_PASS1, (char *)"\\\\nas\\other"), 0);
-    EXPECT_EQ(nfs.verifyuncname(VUN_PASS1, (char *)"\\\\nas\\none"), DOS64_E_BAD_NETWORK_PATH);
-    EXPECT_EQ(nfs.verifyuncname(VUN_PASS2, (char *)"\\\\nas\\export"), DOS64_E_BAD_NETWORK_PATH);
+    EXPECT_EQ(verify(VUN_PASS1, "\\\\NAS\\export\\Sub Dir"), "\\\\NAS\\export");
+    EXPECT_EQ(verify(VUN_PASS1, "\\\\nas\\other"), "\\\\nas\\other");
+    EXPECT_EQ(verify(VUN_PASS1, "\\\\nas\\none"), std::to_string(DOS64_E_BAD_NETWORK_PATH));
+    EXPECT_EQ(verify(VUN_PASS1, "\\\\nas\\exported"), std::to_string(DOS64_E_BAD_NETWORK_PATH));
+    EXPECT_EQ(verify(VUN_PASS2, "\\\\nas\\export"), std::to_string(DOS64_E_BAD_NETWORK_PATH));
 
     // The kernel attaches the share by its UNC name.
     unsigned short share = 0;
 
+    ASSERT_EQ(ifs_unc_share(&nfs, "\\\\nas\\export\\Sub Dir\\inner.txt"), std::strlen("\\\\nas\\export"));
     ASSERT_EQ(attach("\\\\nas\\export", "\\\\nas\\export", &share), 0);
 
     ifs_target t;
     fs_entry   entry;
 
     target(t, "\\\\nas\\export\\Sub Dir\\inner.txt", share);
-    t.cdfsi.cdi_end = 13;
+    t.cdfsi.cdi_end = (unsigned short)std::strlen("\\\\nas\\export");
+    std::strcpy(t.cdfsi.cdi_curdir, "\\\\nas\\export\\");
+    ASSERT_EQ(ifs_info(&t, &entry), FS_OK);
+    EXPECT_EQ(entry.size, 5u);
+    ifs_release(share);
+}
+
+TEST_F(NfsIfs, UncNamesReachTheLongestExportWhosePathHoldsSeveralNames)
+{
+    fake.exports     = {"/srv", "/srv/nfs", "/srv/nfs/docs/"};
+    fake.export_path = "/srv/nfs/docs";
+    ASSERT_EQ(attach("nas:/srv/nfs/docs"), 0);
+
+    // The share is the longest export the name is in, the whole name included.
+    const char *name = "\\\\nas\\srv\\nfs\\docs\\Sub Dir\\inner.txt";
+
+    EXPECT_EQ(ifs_unc_share(&nfs, name), std::strlen("\\\\nas\\srv\\nfs\\docs"));
+    EXPECT_EQ(ifs_unc_share(&nfs, "\\\\nas\\srv\\nfs\\docs"), std::strlen("\\\\nas\\srv\\nfs\\docs"));
+    EXPECT_EQ(ifs_unc_share(&nfs, "\\\\nas\\srv\\nfs\\other\\a.txt"), std::strlen("\\\\nas\\srv\\nfs"));
+    EXPECT_EQ(ifs_unc_share(&nfs, "\\\\nas\\srv\\nfsx\\a.txt"), std::strlen("\\\\nas\\srv"));
+
+    unsigned short share = 0;
+
+    ASSERT_EQ(attach("\\\\nas\\srv\\nfs\\docs", "\\\\nas\\srv\\nfs\\docs", &share), 0);
+    EXPECT_EQ(count("MOUNT MNT /srv/nfs/docs"), 2u);
+
+    ifs_target t;
+    fs_entry   entry;
+
+    target(t, name, share);
+    t.cdfsi.cdi_end = (unsigned short)std::strlen("\\\\nas\\srv\\nfs\\docs");
+    std::strcpy(t.cdfsi.cdi_curdir, "\\\\nas\\srv\\nfs\\docs\\");
     ASSERT_EQ(ifs_info(&t, &entry), FS_OK);
     EXPECT_EQ(entry.size, 5u);
     ifs_release(share);
