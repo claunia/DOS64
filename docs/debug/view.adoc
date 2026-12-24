@@ -82,7 +82,9 @@ What DEBUG's commands wrote, each after the command, as it was typed or as a key
 
 Registers::
 The general registers, RIP and the flags register, then the flags as `R` names them. A register the last command
-changed is highlighted.
+changed is highlighted. Below them, out of sight until the pane is scrolled, come the x87, SSE, AVX and AVX-512
+registers that `.VR` shows (see <<vector-registers>>), one 64-bit part a line under its register's name: give the pane
+the focus with kbd:[F6] or kbd:[Tab] and press kbd:[PgDn].
 
 Watches::
 The expressions of `.W` with their values, in the frame chosen.
@@ -132,7 +134,7 @@ highlighted.
 
 |kbd:[Up], kbd:[Down], kbd:[PgUp], kbd:[PgDn]
 |Move in the pane with the focus: the cursor in the source, the frame chosen in the call stack, the address in
-memory, the lines of the others.
+memory, the lines of the others, the vector registers below the general ones in the registers.
 
 |kbd:[Ctrl+G]
 |Shows a place in the source or the instructions, by a function's name, a `file:line` or an address, or an address

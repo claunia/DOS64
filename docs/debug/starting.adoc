@@ -189,7 +189,7 @@ The processor has no ZMM registers
 ....
 
 `.VR` takes `XMM`, `YMM` and `ZMM` registers, `ST0` to `ST7`, the MMX registers `MM0` to `MM7`, `K0` to `K7` and
-`MXCSR`.
+`MXCSR`. The full-screen view shows the same registers below the general ones (see <<view>>).
 
 === When the Program Ends
 

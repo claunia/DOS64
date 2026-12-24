@@ -52,7 +52,7 @@ extern "C"
         VIEW_PANE_MEMORY,     ///< Memory, eight bytes a line.
         VIEW_PANE_OUTPUT,     ///< What the commands wrote.
         VIEW_PANE_WATCHES,    ///< The expressions of .W.
-        VIEW_PANE_REGISTERS,  ///< The registers and the flags; never focused.
+        VIEW_PANE_REGISTERS,  ///< The registers and the flags, then the vector registers.
         VIEW_PANES
     } view_pane;
 

@@ -2152,8 +2152,8 @@ a program through the kernel's debugging system calls (D054); this milestone add
       expressions, and DEBUG's command line below them, with keys for stepping and breakpoints; DEBUG's single-letter
       commands still work in it and without it
       (DEBUG's `.VIEW`, `apps/debug/view.c`, its layout and command line unit tested in `tests/unit/dbgview`, in the
-      LEMU scenario `tests/lemu/m29-view`. The vector registers are not shown: the kernel's debugging calls give a
-      debugger only the general registers, RIP and RFLAGS.)
+      LEMU scenario `tests/lemu/m29-view`. The registers pane scrolls on to the x87, SSE, AVX and AVX-512 registers,
+      which `DOS64_SYS_DEBUG_VECTORS` gives and `.VR` shows at the prompt, in `tests/lemu/m29-debug` too.)
 
 ### Testing
 

@@ -27,6 +27,9 @@
  * the pane reads back; a program loaded meanwhile is given the console instead (view_debug_load()). The panes made of
  * DEBUG's own text (the stack, the locals, the watches) are written by its functions into another temporary file.
  *
+ * The registers pane goes on, below the general registers and the flags, with the x87, SSE, AVX and AVX-512 ones, which
+ * it scrolls to when it has the focus.
+ *
  * While the program runs, its own screen is shown, as debuggers of DOS swap screens: the view is closed, putting back
  * what the screen showed, and opened again when the program stops. Commands that read lines of their own (A, E
  * without a list, R with a register) run at the prompt's screen the same way.
@@ -44,6 +47,7 @@
 #include "srcpos.h"
 #include "view.h"
 #include "viewlay.h"
+#include "vregs.h"
 #include "x86.h"
 
 #define SOURCE_FILES 4
@@ -104,6 +108,9 @@ typedef struct
     bool                  memory_set;
     dos64_debug_registers previous;  ///< At the last stop: those that changed are marked.
     dos64_debug_registers now;
+    dos64_debug_vectors   vectors, vectors_before;  ///< The x87, SSE, AVX and AVX-512 registers, now and then.
+    bool                  have_vectors, had_vectors;
+    size_t                registers_top;  ///< The pane's first line: the general registers, then the vector ones.
 
     char    pane_path[SRC_PATH_SIZE], output_path[SRC_PATH_SIZE];
     FILE   *pane_file;
@@ -480,11 +487,12 @@ static void follow(void)
     dbg_stack   *stack   = &inspect->stack;
     size_t       frames  = stack->stopped ? stk_walk(stack) : 0;
 
-    v->now       = *ctl_registers();
-    v->stopped   = frames > 0;
-    v->exec      = v->now.rip;
-    v->here      = v->exec;
-    v->chosen    = stack->chosen;
+    v->now          = *ctl_registers();
+    v->have_vectors = ctl_loaded() && dos64_debug_vector_registers(&v->vectors, 0) >= 0;
+    v->stopped      = frames > 0;
+    v->exec         = v->now.rip;
+    v->here         = v->exec;
+    v->chosen       = stack->chosen;
     v->exec_file = v->frame_file = NULL;
     v->exec_line = v->frame_line = 0;
 
@@ -577,8 +585,7 @@ static void draw_title(view_pane p, const char *title)
     char text[TEXT_SIZE];
 
     snprintf(text, sizeof(text), " %s ", title);
-    tui_text(&v->screen, b->row, b->column + 1, b->columns - 2, text,
-             p == v->focus && p != VIEW_PANE_REGISTERS ? exec_attr() : text_attr(), false);
+    tui_text(&v->screen, b->row, b->column + 1, b->columns - 2, text, p == v->focus ? exec_attr() : text_attr(), false);
 }
 
 /** Writes @p text on content row @p row of a pane, padded to its width. */
@@ -769,6 +776,17 @@ static void draw_code(void)
     }
 }
 
+/** The registers as they are, to mark those that change at the next stop. */
+static void remember_registers(void)
+{
+    v->previous       = *ctl_registers();
+    v->vectors_before = v->vectors;
+    v->had_vectors    = v->have_vectors;
+}
+
+/** The registers pane's lines: the general registers, the flags, then the vector registers. */
+static size_t register_lines(void) { return 19 + (v->have_vectors ? vr_lines(&v->vectors) : 0); }
+
 static void draw_registers(void)
 {
     if(!pane(VIEW_PANE_REGISTERS)->shown) return;
@@ -776,24 +794,33 @@ static void draw_registers(void)
     static const char *const names[] = {"RAX", "RBX", "RCX", "RDX", "RSI", "RDI", "RBP", "RSP", "R8",
                                         "R9",  "R10", "R11", "R12", "R13", "R14", "R15", "RIP", "RFL"};
     const uint64_t          *now = &v->now.rax, *before = &v->previous.rax;
-    char                     text[TEXT_SIZE];
+    char                     text[TEXT_SIZE], then[TEXT_SIZE];
     int                      rows = pane_rows(VIEW_PANE_REGISTERS);
 
     draw_title(VIEW_PANE_REGISTERS, "Registers");
 
-    for(int i = 0; i < 18 && i < rows; i++)
+    for(int r = 0; r < rows; r++)
     {
-        snprintf(text, sizeof(text), " %-3s %016llX", names[i], (unsigned long long)now[i]);
-        pane_line(VIEW_PANE_REGISTERS, i, text, now[i] != before[i] ? changed_attr() : text_attr());
-    }
+        size_t i       = v->registers_top + (size_t)r;
+        bool   changed = false;
 
-    if(rows > 18)
-    {
-        view_flags_text(v->now.rflags, text, sizeof(text));
-        pane_line(VIEW_PANE_REGISTERS, 18, text, v->now.rflags != v->previous.rflags ? changed_attr() : text_attr());
-    }
+        if(i < 18)
+        {
+            snprintf(text, sizeof(text), " %-3s %016llX", names[i], (unsigned long long)now[i]);
+            changed = now[i] != before[i];
+        }
+        else if(i == 18)
+        {
+            view_flags_text(v->now.rflags, text, sizeof(text));
+            changed = v->now.rflags != v->previous.rflags;
+        }
+        else if(!v->have_vectors || !vr_line(&v->vectors, i - 19, text, sizeof(text)))
+            text[0] = '\0';
+        else if(v->had_vectors && vr_line(&v->vectors_before, i - 19, then, sizeof(then)))
+            changed = strcmp(text, then) != 0;
 
-    for(int i = 19; i < rows; i++) pane_line(VIEW_PANE_REGISTERS, i, "", text_attr());
+        pane_line(VIEW_PANE_REGISTERS, r, text, changed ? changed_attr() : text_attr());
+    }
 }
 
 static void draw_memory(void)
@@ -951,7 +978,7 @@ static void run_line(const char *line)
         return;
     }
 
-    v->previous = *ctl_registers();
+    remember_registers();
 
     if(kind == VIEW_LINE_ASKS)
     {
@@ -1204,7 +1231,8 @@ static void help(void)
         "Alt+X    Leaves the view for DEBUG's prompt",
         "",
         "Up, Down, PgUp and PgDn move in the pane; in the call stack,",
-        "they choose the frame. DEBUG's commands are typed on the line",
+        "they choose the frame; the registers go on with the x87, SSE,",
+        "AVX and AVX-512 ones. DEBUG's commands are typed on the line",
         "under the panes: Enter runs them, Esc empties the line.",
     };
 
@@ -1257,7 +1285,7 @@ static void next_pane(int direction)
 {
     view_pane p = v->focus;
 
-    do p = (view_pane)(((int)p + direction + VIEW_PANE_REGISTERS) % VIEW_PANE_REGISTERS);
+    do p = (view_pane)(((int)p + direction + VIEW_PANES) % VIEW_PANES);
     while(!pane(p)->shown && p != v->focus);
 
     v->focus = p;
@@ -1287,6 +1315,17 @@ static void move(long by)
 
             if(to >= 0 && v->stopped) choose_frame((size_t)to);
 
+            return;
+        }
+        case VIEW_PANE_REGISTERS:
+        {
+            long last = (long)register_lines() - pane_rows(VIEW_PANE_REGISTERS);
+            long to   = (long)v->registers_top + by;
+
+            if(to > last) to = last;
+            if(to < 0) to = 0;
+
+            v->registers_top = (size_t)to;
             return;
         }
         case VIEW_PANE_MEMORY:
@@ -1450,7 +1489,7 @@ bool view_command(const char *args)
     v->focus        = VIEW_PANE_CODE;
     v->saved_output = -1;
     v->capture      = -1;
-    v->previous     = *ctl_registers();
+    remember_registers();
     temporary(v->pane_path, sizeof(v->pane_path), "DEBUGVW1.TMP");
     temporary(v->output_path, sizeof(v->output_path), "DEBUGVW2.TMP");
     v->pane_file = fopen(v->pane_path, "w+b");

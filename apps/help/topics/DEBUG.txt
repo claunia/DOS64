@@ -149,7 +149,8 @@ its prompt:
   - memory, from the stack pointer, eight bytes a line;
   - the output of DEBUG's commands;
   - the registers, those the last command changed highlighted, and the
-    flags as R shows them;
+    flags as R shows them, then the x87, SSE, AVX and AVX-512 registers (see
+    .VR in Notes);
   - the expressions of .W;
   - DEBUG's command line, where any of its commands is typed and run.
 
@@ -171,7 +172,8 @@ Its keys type DEBUG's commands for you, and each is shown in the output:
   Alt+X    Leaves the view for DEBUG's prompt.
 
 Up, Down, PgUp and PgDn move in the pane with the focus, whose title is
-highlighted: the cursor in the code, the frame chosen in the call stack.
+highlighted: the cursor in the code, the frame chosen in the call stack,
+the vector registers below the others in the registers pane.
 Characters go to the command line; Enter runs it and Esc empties it. While
 the program runs, its own screen is shown. A, E without a list and R with a
 register ask for their input at the prompt's screen, and come back to the

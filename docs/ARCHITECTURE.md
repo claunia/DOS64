@@ -9873,6 +9873,11 @@ command line and its panes' lines in `viewlay.c`, unit tested):
   in the same order. ST's value is converted to a double, enough to read it.
 - **Reading only.** The kernel's call writes them too, but DEBUG sets registers with `.P`, and its evaluator has no
   vector types: `$xmm0` in expressions, and setting a vector register, are left for when they are needed.
+- **The view's registers pane** goes on, below the general registers and the flags, with the same registers, one 64-bit
+  part a line under its register's name (" ZMM31 " and 16 digits fill its 23 columns). The pane, which had no focus,
+  takes it with F6 and Tab as the others, and Up, Down, PgUp and PgDn scroll it, so that at 80 x 25 PgDn shows the
+  x87 registers and MXCSR at once; a line that changed since the last command is highlighted, as a register is. This
+  ends the bullet "No vector registers" above.
 
 ### D380: Watchpoints are the debugged program's own debug registers, and a debugger lists the program's images
 
