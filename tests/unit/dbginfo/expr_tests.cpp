@@ -161,6 +161,7 @@ TEST_F(expr_c, ArithmeticAndComparisons)
     EXPECT_EQ(d.print("values[0] < 0"), "(int) 1");
     EXPECT_EQ(d.print("3 >= 3 || nosuch"), "(int) 1");
     EXPECT_EQ(d.print("0 && *(int *)0"), "(int) 0");
+    EXPECT_EQ(d.print("1 == 1"), "(int) 1") << "C's comparisons give int, not bool";
 }
 
 TEST_F(expr_c, SetsVariables)
@@ -397,6 +398,20 @@ TEST_F(expr_cxx, ClassesNamespacesAndTemplates)
     EXPECT_EQ(d.print("numbers.first * numbers.second"), "(int) 20");
     EXPECT_EQ(d.print("(geo::base *)this"), "(geo::base *) " + hex(a));
     EXPECT_EQ(d.print("((geo::base *)this)->id"), "(int) 1");
+}
+
+TEST_F(expr_cxx, ComparisonsAndLogicalOperatorsGiveBool)
+{
+    EXPECT_EQ(d.print("x == y"), "(bool) false");
+    EXPECT_EQ(d.print("x != y"), "(bool) true");
+    EXPECT_EQ(d.print("x < y"), "(bool) true");
+    EXPECT_EQ(d.print("x >= y"), "(bool) false");
+    EXPECT_EQ(d.print("!x"), "(bool) false");
+    EXPECT_EQ(d.print("x && y"), "(bool) true");
+    EXPECT_EQ(d.print("0 || x == 2"), "(bool) false");
+    EXPECT_EQ(d.print("true"), "(bool) true");
+    EXPECT_EQ(d.print("(bool)5"), "(bool) true");
+    EXPECT_EQ(d.print("(x < y) + 1"), "(int) 2");
 }
 
 TEST_F(expr_cxx, ReferencesInTheCallersFrame)

@@ -328,7 +328,12 @@ table, `_vptr$shape`:
 (int) 1
 -.P this->height
 (int) 4
+-.P width == height
+(bool) false
 ....
+
+In C{pp}, comparisons, `!`, `&&` and `||` give a `bool`, shown as `true` or `false`, as C{pp} has them; in C they
+give an `int`, 1 or 0.
 
 A reference is shown as what it refers to, with its own type. `a::b` names what is in a namespace, a class or an
 enumeration, and an enumerator of an `enum class` takes its enumeration's name; `::name` names a global variable:

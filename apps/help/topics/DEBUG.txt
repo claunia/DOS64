@@ -124,7 +124,9 @@ writes them:
     them.
 
 In C++, also: this, and the members of this by their names; a::b for what is
-in a namespace, a class or an enumeration; ::name for a global.
+in a namespace, a class or an enumeration; ::name for a global. Comparisons,
+!, && and || give a bool in C++, shown as true or false, and an int, 1 or 0,
+in C.
 
 Values are shown after their type in parentheses: numbers in decimal,
 characters with their character, enumerations by name, pointers in

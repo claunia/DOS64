@@ -113,6 +113,7 @@ typedef enum
     BT_NONE,  ///< The type is the model's.
     BT_VOID,
     BT_BOOL,
+    BT_CXX_BOOL,  ///< C++'s bool: what its comparisons and logical operators give.
     BT_CHAR,
     BT_SCHAR,
     BT_UCHAR,
@@ -154,25 +155,26 @@ static const struct
     bool        is_signed;
     bool        is_char;
 } builtins[] = {
-    [BT_NONE]    = {                 "?",  0, C_UNKNOWN, false, false},
-    [BT_VOID]    = {              "void",  0,    C_VOID, false, false},
-    [BT_BOOL]    = {             "_Bool",  1,    C_BOOL, false, false},
-    [BT_CHAR]    = {              "char",  1,     C_INT,  true,  true},
-    [BT_SCHAR]   = {       "signed char",  1,     C_INT,  true,  true},
-    [BT_UCHAR]   = {     "unsigned char",  1,     C_INT, false,  true},
-    [BT_SHORT]   = {             "short",  2,     C_INT,  true, false},
-    [BT_USHORT]  = {    "unsigned short",  2,     C_INT, false, false},
-    [BT_INT]     = {               "int",  4,     C_INT,  true, false},
-    [BT_UINT]    = {      "unsigned int",  4,     C_INT, false, false},
-    [BT_LONG]    = {              "long",  4,     C_INT,  true, false},
-    [BT_ULONG]   = {     "unsigned long",  4,     C_INT, false, false},
-    [BT_LLONG]   = {         "long long",  8,     C_INT,  true, false},
-    [BT_ULLONG]  = {"unsigned long long",  8,     C_INT, false, false},
-    [BT_FLOAT]   = {             "float",  4,   C_FLOAT,  true, false},
-    [BT_DOUBLE]  = {            "double",  8,   C_FLOAT,  true, false},
-    [BT_LDOUBLE] = {       "long double", 16,   C_FLOAT,  true, false},
-    [BT_CODE]    = {    "void (*)(void)",  8, C_POINTER, false, false},
-    [BT_DATA]    = {            "void *",  8, C_POINTER, false, false},
+    [BT_NONE]     = {                 "?",  0, C_UNKNOWN, false, false},
+    [BT_VOID]     = {              "void",  0,    C_VOID, false, false},
+    [BT_BOOL]     = {             "_Bool",  1,    C_BOOL, false, false},
+    [BT_CXX_BOOL] = {              "bool",  1,    C_BOOL, false, false},
+    [BT_CHAR]     = {              "char",  1,     C_INT,  true,  true},
+    [BT_SCHAR]    = {       "signed char",  1,     C_INT,  true,  true},
+    [BT_UCHAR]    = {     "unsigned char",  1,     C_INT, false,  true},
+    [BT_SHORT]    = {             "short",  2,     C_INT,  true, false},
+    [BT_USHORT]   = {    "unsigned short",  2,     C_INT, false, false},
+    [BT_INT]      = {               "int",  4,     C_INT,  true, false},
+    [BT_UINT]     = {      "unsigned int",  4,     C_INT, false, false},
+    [BT_LONG]     = {              "long",  4,     C_INT,  true, false},
+    [BT_ULONG]    = {     "unsigned long",  4,     C_INT, false, false},
+    [BT_LLONG]    = {         "long long",  8,     C_INT,  true, false},
+    [BT_ULLONG]   = {"unsigned long long",  8,     C_INT, false, false},
+    [BT_FLOAT]    = {             "float",  4,   C_FLOAT,  true, false},
+    [BT_DOUBLE]   = {            "double",  8,   C_FLOAT,  true, false},
+    [BT_LDOUBLE]  = {       "long double", 16,   C_FLOAT,  true, false},
+    [BT_CODE]     = {    "void (*)(void)",  8, C_POINTER, false, false},
+    [BT_DATA]     = {            "void *",  8, C_POINTER, false, false},
 };
 
 /** A type: the model's, of an image, or C's own; with pointers to it added, or dimensions of an array indexed. */
@@ -460,6 +462,7 @@ typedef struct
     bool                failed;
     int                 skip;  ///< Parsing without evaluating: the right of && or || that is not needed.
     bool                allow_assign;
+    bool                cxx;  ///< In C++: comparisons and logical operators give bool, not int.
 
     // The frame: its image, function and address as linked.
     const src_image    *image;
@@ -497,6 +500,22 @@ static void value_bytes(value *v, xtype type, const void *bytes, size_t size)
 }
 
 static void value_number(value *v, builtin bt, uint64_t number) { value_bytes(v, bt_type(bt), &number, 8); }
+
+/** A comparison's result, 1 or 0, from the order of its operands (-1, 0, 1); -1 when @p op is not a comparison. */
+static int relation(const char *op, int compare)
+{
+    if(!strcmp(op, "==")) return compare == 0;
+    if(!strcmp(op, "!=")) return compare != 0;
+    if(!strcmp(op, "<")) return compare < 0;
+    if(!strcmp(op, ">")) return compare > 0;
+    if(!strcmp(op, "<=")) return compare <= 0;
+    if(!strcmp(op, ">=")) return compare >= 0;
+    return -1;
+}
+
+/** What a comparison, !, && or || gives: bool in C++, int in C. */
+static void value_truth(const parser *ps, value *v, bool truth)
+{ value_number(v, ps->cxx ? BT_CXX_BOOL : BT_INT, truth); }
 
 // ----- The program, through the env
 
@@ -1777,7 +1796,7 @@ static bool parse_primary(parser *ps, value *out)
 
     if(!strcmp(name, "true") || !strcmp(name, "false"))
     {
-        value_number(out, BT_BOOL, name[0] == 't');
+        value_number(out, ps->cxx ? BT_CXX_BOOL : BT_BOOL, name[0] == 't');
         return true;
     }
 
@@ -2021,7 +2040,7 @@ static bool parse_type(parser *ps, xtype *out)
         snprintf(name, sizeof(name), "%s", builtins[bt].name);
     }
 
-    xtype t     = bt_type(bt == BT_NONE ? BT_VOID : bt);
+    xtype t     = bt_type(bt == BT_NONE ? BT_VOID : bt == BT_BOOL && ps->cxx ? BT_CXX_BOOL : bt);
     bool  found = false;
 
     if(bt != BT_VOID)
@@ -2237,8 +2256,12 @@ static bool parse_unary(parser *ps, value *out)
             s = make_int((int64_t)~s.u, s.size, s.kind == S_UINT);
             break;
         case '!':
-            s = make_int(s.kind == S_FLOAT ? s.d == 0 : s.u == 0, 4, false);
-            break;
+        {
+            bool b = s.kind == S_FLOAT ? s.d == 0 : s.u == 0;
+
+            value_truth(ps, out, b);
+            return true;
+        }
         default:
             break;
     }
@@ -2351,19 +2374,15 @@ static bool binary(parser *ps, const char *op, value *a, value *b)
     scalar r;
     int    compare = f ? (x.d < y.d ? -1 : x.d > y.d) : u ? (x.u < y.u ? -1 : x.u > y.u) : (x.i < y.i ? -1 : x.i > y.i);
 
-    if(!strcmp(op, "=="))
-        r = make_int(compare == 0, 4, false);
-    else if(!strcmp(op, "!="))
-        r = make_int(compare != 0, 4, false);
-    else if(!strcmp(op, "<"))
-        r = make_int(compare < 0, 4, false);
-    else if(!strcmp(op, ">"))
-        r = make_int(compare > 0, 4, false);
-    else if(!strcmp(op, "<="))
-        r = make_int(compare <= 0, 4, false);
-    else if(!strcmp(op, ">="))
-        r = make_int(compare >= 0, 4, false);
-    else if(op[0] == '+')
+    int truth = relation(op, compare);
+
+    if(truth >= 0)
+    {
+        value_truth(ps, a, truth);
+        return true;
+    }
+
+    if(op[0] == '+')
         r = f ? make_float(x.d + y.d) : make_int((int64_t)(x.u + y.u), x.size, u);
     else if(op[0] == '-')
         r = f ? make_float(x.d - y.d) : make_int((int64_t)(x.u - y.u), x.size, u);
@@ -2483,7 +2502,7 @@ static bool parse_logical(parser *ps, value *out, bool is_or)
 
         if(!decided && !ps->skip && !truth_of(ps, &right, &result)) return false;
 
-        value_number(out, BT_INT, result);
+        value_truth(ps, out, result);
     }
 
     return true;
@@ -2544,6 +2563,35 @@ static bool parse_expression(parser *ps, value *out)
 
 // ----- The frame
 
+static bool is_cxx_language(uint16_t language)
+{
+    return language == DW_LANG_C_plus_plus || language == DW_LANG_C_plus_plus_11 ||
+           language == DW_LANG_C_plus_plus_14 || language == DW_LANG_C_plus_plus_17 ||
+           language == DW_LANG_C_plus_plus_20;
+}
+
+/**
+ * Whether the expression is C++: the language of the frame's function, else, without one, whether the image (the
+ * frame's or the program's) has a unit in C++.
+ */
+static bool frame_is_cxx(const parser *ps)
+{
+    const src_image *image = ps->image;
+
+    if(!image && ps->env->session->count) image = &ps->env->session->images[0];
+    if(!image) return false;
+
+    const dbg_info *info = &image->info;
+
+    if(ps->function && ps->function->unit < info->unit_count)
+        return is_cxx_language(info->units[ps->function->unit].language);
+
+    for(size_t i = 0; i < info->unit_count; i++)
+        if(is_cxx_language(info->units[i].language)) return true;
+
+    return false;
+}
+
 static void setup(parser *ps, const dbg_expr_env *env, const char *text, char *error, size_t error_size)
 {
     memset(ps, 0, sizeof(*ps));
@@ -2555,7 +2603,11 @@ static void setup(parser *ps, const dbg_expr_env *env, const char *text, char *e
 
     if(error && error_size) error[0] = 0;
 
-    if(!env->frame) return;
+    if(!env->frame)
+    {
+        ps->cxx = frame_is_cxx(ps);
+        return;
+    }
 
     // A return address is looked up one byte before it: the call is the caller's line.
     uint64_t pc = env->frame->pc - (env->frame->exact || !env->frame->pc ? 0 : 1);
@@ -2569,6 +2621,8 @@ static void setup(parser *ps, const dbg_expr_env *env, const char *text, char *e
 
         if(!ps->function) ps->function = dbg_function_at(&ps->image->info, ps->linked);
     }
+
+    ps->cxx = frame_is_cxx(ps);
 }
 
 static bool evaluate(parser *ps, value *out)
