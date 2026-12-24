@@ -2220,7 +2220,7 @@ first driver converted to it.
         to lib/fs, compiled into the kernel as built-in drivers of FAT, exFAT and ISO 9660, so that DOS64 behaves as
         before and every test passes; unit tests of the router with a fake driver on the host, and of the adapter on
         lib/fs's test images
-  - [ ] Loading `.IFS` files: `IFS=` in CONFIG.SYS (in order with `DEVICE=`, menus, F8 and `?`), DEVLOAD and
+  - [x] Loading `.IFS` files: `IFS=` in CONFIG.SYS (in order with `DEVICE=`, menus, F8 and `?`), DEVLOAD and
         `DOS64_SYS_LOAD_DRIVER`;
         one driver named by several `IFS=` lines, an instance for each with its parameters and its own drives;
         `IFS=`'s HELP topic, and one CONFIGURE page for the `IFS=` lines, listing every `.IFS` driver to load at

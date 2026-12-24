@@ -11126,6 +11126,10 @@ What the design left open, or what step 3 does otherwise:
 - **The SDK** links an FSD with `dos64_fsd()` of its platform module: no entry point (`--entry=` and lld-link's
   `-noentry`) and the `.IFS` suffix; the driver rule's entry point now comes before the target's link flags, so that
   they can override it.
+- **The test FSD**, `TESTFS.IFS` (`tests/sdk/testfs`, staged in `C:\TESTS`), reads a volume format of its own, which
+  `tests/lemu/m30-ifs/mktestfs.py` writes, with `/ONLY:` and `/LABEL:` parameters for instances that show part of a
+  volume or refuse it.
+
 ### D393: NTFS is read through Linux's driver, unmodified, over a layer of DOS64's standing for the Linux kernel
 
 2026-12-24. M30's NTFS reader is Linux's NTFS driver, Namjae Jeon's remake of `fs/ntfs`, taken from Linux 7.4 (tag

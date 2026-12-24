@@ -61,10 +61,11 @@ mkudffs does not make.
 
 Keep the images small, ideally under 2 MiB, and compress them in the repository if needed.
 
-The IFS manager's tests (`tests/unit/ifs/`) run the kernel's router on the host twice: with a fake file system driver
-that records how it is called (`router_tests.cpp`), and with `drivers/fs`'s adapter on the filesystem tests' images
-(`adapter_tests.cpp`), the test giving the `FSH_*` helpers the adapter calls, FSH_DOVOLIO reading and writing the image
-in memory.
+The IFS manager's tests (`tests/unit/ifs/`) run the kernel's router on the host three times: with a fake file system
+driver that records how it is called (`router_tests.cpp`), with fakes loaded as from files, for the checks of an image's
+exports and the poll of their instances (`instance_tests.cpp`), and with `drivers/fs`'s adapter on the filesystem tests'
+images (`adapter_tests.cpp`), the test giving the `FSH_*` helpers the adapter calls, FSH_DOVOLIO reading and writing the
+image in memory.
 
 The btrfs reader's tests (`tests/unit/btrfs/`) read volumes that `tests/unit/btrfs/images/make-images.sh` makes with
 `mkfs.btrfs --rootdir`, uncompressed, compressed with each of zlib, LZO and Zstandard, and with subvolumes; without
@@ -234,6 +235,8 @@ the folder (see `tests/lemu/README.md`).
 | M30       | `tests/lemu/m30-cdfs`: a High Sierra and a CD-i disc, written by the host's `cdimage_write`, in two
 |           | CD-ROM drives: their labels, directories and files through the debug monitor and DIR, and a CD-i CD-DA
 |           | file refused
+|           | `tests/lemu/m30-ifs`: `TESTFS.IFS`, a test file system driver, loaded by DEVLOAD and by `IFS=` lines:
+|           | its instances, a second one giving the same volume a drive of its own, and the lines refused
 
 ### Debugging with LEMU
 
