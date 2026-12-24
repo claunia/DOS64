@@ -21,6 +21,11 @@
 set(nfs "${PROJECT_SOURCE_DIR}/drivers/nfs")
 
 dos64_add_unit_test(nfs_tests
-    SOURCES oncrpc_tests.cpp rpcbind_tests.cpp xdr_tests.cpp "${nfs}/oncrpc.c" "${nfs}/rpcbind.c" "${nfs}/xdr.c"
+    SOURCES nfs3_tests.cpp oncrpc_tests.cpp rpcbind_tests.cpp xdr_tests.cpp "${nfs}/mount.c"
+            "${nfs}/nfs3.c" "${nfs}/oncrpc.c" "${nfs}/rpcbind.c" "${nfs}/xdr.c"
     LIBRARIES dos64_base)
-target_include_directories(nfs_tests PRIVATE "${nfs}")
+target_include_directories(nfs_tests PRIVATE "${nfs}" "${PROJECT_SOURCE_DIR}/kernel/include")
+
+# The errors are <dos64/ifs.h>'s, which declares the kernel's exports, whose __declspec the host has no use for.
+target_compile_definitions(nfs_tests PRIVATE DOS64_KERNEL_BUILD=1)
+target_compile_options(nfs_tests PRIVATE -fdeclspec -Wno-ignored-attributes)
