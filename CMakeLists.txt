@@ -97,6 +97,7 @@ else()
     add_subdirectory(net)
     add_subdirectory(drivers/audio)
     add_subdirectory(drivers/bluetooth)
+    add_subdirectory(drivers/fs)
     add_subdirectory(demos)
     add_subdirectory(docs)
 

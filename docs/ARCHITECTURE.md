@@ -11024,6 +11024,50 @@ Sources besides IBM's document: the large-file additions of OS/2 4.5 (FS_CHGFILE
 only by those who wrote FSDs for them, such as Netlabs' FAT32.IFS; FS_FILELOCKSL is OS/2 4.5's lock call of 64-bit
 ranges, DosSetFileLocksL's. Where IBM's numbers for a constant are not found, the header gives DOS64's, said there.
 
+### D394: ext4's reader: lwext4's lower layers under a reader of DOS64's own, writes kept in memory, journals replayed
+
+2026-12-24. EXT4.IFS (M30) reads ext2, ext3 and ext4 through lwext4 (`third_party/lwext4`, commit `b2d8fe0` of
+2026-11-21, `UPSTREAM.md`), under a reader of DOS64's own in `drivers/fs/ext4` (`ext4read.c`, `ext4read.h`), which the
+driver will link once the IFS interface is decided; until then the uefi build compiles it with the SDK, freestanding,
+as `libext4read.a`, and its unit tests read images mke2fs and debugfs make.
+
+- **What is imported**: only the files that are built, unmodified: the superblock, block groups, inodes, extents
+  (GPL-2.0-or-later) and indirect blocks, the block cache, and the journal's replay; the rest BSD-3-Clause, with BSD's
+  `tree.h` BSD-2-Clause. Left out: `ext4.c`, whose file API keeps a fixed table of named mount points, the reader
+  calling the layer below it; `ext4_dir.c` and `ext4_dir_idx.c`, as the reader walks directories itself, which it must
+  for directories inline in their inode; `ext4_hash.c`, whose half MD4 carries RSA Data Security's MD4 notice, asking
+  that all material mentioning the software name it, an advertising clause that the GPL does not allow; and
+  `ext4_xattr.c`, mkfs, partitions and the tools. lwext4 then needs only memcpy, memmove and memset, which the kernel
+  exports to drivers, and memory from `ext4_user_*` functions, which the driver defines with the kernel's (its
+  configuration, `generated/ext4_config.h`, is DOS64's).
+- **Names are found by scanning**: without the hashes, a name is looked up by reading the directory's blocks in order,
+  which an indexed (htree) directory's leaves still are, its index blocks looking like empty entries. A lookup in a
+  directory of thousands of names reads all its blocks, which the block cache keeps; the hashes, if ever needed, are
+  to be written for DOS64 from their description, not imported.
+- **Mounted by the reader**: lwext4's `ext4_fs_init()` refuses the incompatible features it cannot write, inline data
+  and the checksum seed of today's mke2fs among them, and makes the volume read-only for an unknown read-only
+  compatible one. The reader fills lwext4's `ext4_fs` itself and decides alone: read-only compatible and compatible
+  features never stop it; of the incompatible ones it reads through file types, recovery, meta_bg, extents, 64bit,
+  MMP, flex_bg, EA inodes, the checksum seed, large directories, inline data, encryption (whose files and directories
+  it refuses) and casefold (whose names it compares as bytes), and refuses the rest: compression, a journal device,
+  Lustre's dirdata and any it does not know. Checksums are not verified: lwext4 only warns of them, and does not know
+  the checksum seed.
+- **Never written**: lwext4's block device is given the sector reader, and every write it makes, of a block group it
+  initializes or of the journal's replay, goes to memory, sector by sector, where its reads find it again; unmounting
+  forgets it. A volume whose superblock asks for recovery has its journal replayed so by lwext4's `jbd_recover()`:
+  revoked blocks and an uncommitted last transaction are not replayed, the journal's checksums are read (version 3 is
+  tested), and the superblock is read again after it, the volume's last state then read as Linux would after its own
+  replay. A journal on another device (no journal inode) is refused, as its volume cannot be read as it last was. Fast
+  commits are not replayed: mke2fs does not enable them.
+- **Inline data and directories** are the reader's: the data in `i_block`'s 60 bytes and then in the value of the
+  inode's `system.data` attribute, among the attributes kept in the inode past `i_extra_isize`; an inline directory's
+  parent in its first 4 bytes, its entries after them and in the attribute, "." and ".." given first as a directory in
+  blocks has them. A position in a directory is a byte offset (in an inline one, 0 and 1 for "." and "..", then
+  offsets past them), which a search keeps between calls, entries always walked from the start of their block.
+- **Symbolic links** are given as such, with their target (`ext4r_readlink()`); a lookup follows those on its way and,
+  when asked, the last, as Linux does, at most 40, so the driver decides how DOS shows them. Times are Linux's: 32
+  signed bits of seconds and the extra epoch bits, nanoseconds, and the creation time when the inode is large enough.
+
 ### D395: btrfs is read by GRUB's driver, patched, behind a reader of DOS64's; the root is the default subvolume
 
 2026-12-24. M30's btrfs is GRUB 2.14's `grub-core/fs/btrfs.c` and the RAID 6 recovery it calls, imported unmodified

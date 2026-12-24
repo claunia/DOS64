@@ -2248,12 +2248,23 @@ first driver converted to it.
       and MIT for its decompression's common code, so that they can be linked into DOS64: imported in `third_party/`
       with their origin, version and licenses, Linux's VFS, page cache and block layer replaced by DOS64's `.IFS`
       interface; compressed files (LZNT1, and the LZX and XPRESS of Windows' compact files) read
-- [ ] ext4, read-only, as `EXT4.IFS`, with its HELP topic: a port of lwext4 (github.com/gkostka/lwext4), an ext2, ext3
-      and ext4 library for systems without Linux, BSD-3-Clause but for its extents and extended attributes, which are
-      GPL-2.0-or-later, imported in `third_party/` with its origin, version and licenses, its block device interface
-      given DOS64's `.IFS` one. What lwext4 lacks is written for DOS64: inline data, and the journal of a disk not
-      cleanly unmounted, whose transactions are applied in memory so that its last state is read, the disk itself
-      never written. Linux's `fs/ext4` is GPL-2.0-only, so it is only read as a reference
+- [x] ext4's reader: lwext4 (github.com/gkostka/lwext4), an ext2, ext3 and ext4 library for systems without Linux,
+      imported in `third_party/` with its origin, version and licenses (BSD-3-Clause, but GPL-2.0-or-later for its
+      extents), the files DOS64 builds; built freestanding with the SDK and for the host tests, with no C library but
+      the memcpy, memmove, memset and memcmp the kernel exports to drivers, its block device a function that reads
+      sectors; under a reader of DOS64's own that mounts a volume read-only, looks up paths, lists directories with
+      names, types, sizes and times, and reads files and symbolic links. What lwext4 lacks written for DOS64: inline
+      data, files and directories, and the journal of a disk not cleanly unmounted, whose transactions are applied in
+      memory so that its last state is read, the disk itself never written; volumes of today's mke2fs (metadata_csum
+      and its seed, 64bit, flex_bg, huge_file, extra_isize, orphan_file) mounted, never refused for a read-only
+      compatible feature. Unit tests on images mke2fs and debugfs make: ext2, ext3, ext4 with 1 and 4 KiB blocks,
+      inline data, dirty journals (revoked and uncommitted transactions, checksums), indexed directories, long and
+      UTF-8 names, symbolic links, sparse and 5 GiB files. Linux's `fs/ext4` is GPL-2.0-only, so it is only read as a
+      reference
+- [ ] ext4, read-only, as `EXT4.IFS`, with its HELP topic: the reader above given DOS64's `.IFS` interface, its
+      `FS_*` entry points over the reader's functions and its block device over the kernel's sector reads; names and
+      times as DOS shows them, symbolic links as the IFS decision says; lwext4's licenses in `packages/DOS64.INI`;
+      and a LEMU scenario reading an ext4 disk made by Linux, a dirty one among them
 - [x] btrfs's reader: GRUB's btrfs reader (`grub-core/fs/btrfs.c`, GRUB 2.14), GPL-3.0-or-later, imported in
       `third_party/` with its origin, version and license, and miniLZO (GPL-2.0-or-later) for its LZO, GRUB's disks,
       memory and errors given by a layer written for DOS64 and DOS64's own zlib and Zstandard taken for theirs: a
