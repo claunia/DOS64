@@ -354,6 +354,120 @@ TEST_F(Tcp, IsRefusedByAClosedPort)
     EXPECT_FALSE(A()->tcp[client].used);
 }
 
+TEST_F(Tcp, ConnectsFromReservedPortsDownward)
+{
+    int listener = net_tcp_listen(B(), 2049, 4);
+    int c1       = net_tcp_connect_reserved(A(), kIpB, 2049, nullptr);
+    int c2       = net_tcp_connect_reserved(A(), kIpB, 2049, nullptr);
+
+    ASSERT_GE(c1, 0);
+    ASSERT_GE(c2, 0);
+    Pump();
+    EXPECT_EQ(TCP_ESTABLISHED, A()->tcp[c1].state);
+    EXPECT_EQ(TCP_ESTABLISHED, A()->tcp[c2].state);
+    EXPECT_EQ(1023, A()->tcp[c1].local_port);
+    EXPECT_EQ(1022, A()->tcp[c2].local_port);
+
+    int s1 = net_tcp_accept(B(), listener);
+
+    ASSERT_GE(s1, 0);
+    EXPECT_EQ(1023, B()->tcp[s1].remote_port);  // The server sees the port it came from.
+
+    // From 512 the next is 1023 again.
+    net_tcp_abort(A(), c1);
+    A()->tcp_reserved_last = 512;
+
+    int c3 = net_tcp_connect_reserved(A(), kIpB, 2049, nullptr);
+
+    ASSERT_GE(c3, 0);
+    EXPECT_EQ(1023, A()->tcp[c3].local_port);
+}
+
+TEST_F(Tcp, PassesOverReservedPortsInUseOrTaken)
+{
+    ASSERT_GE(net_tcp_listen(A(), 1023, 1), 0);  // A listener has 1023.
+    ASSERT_GE(net_tcp_listen(B(), 111, 4), 0);
+
+    int c = net_tcp_connect_reserved(A(), kIpB, 111, [](uint16_t port) { return port == 1022; });
+
+    ASSERT_GE(c, 0);
+    EXPECT_EQ(1021, A()->tcp[c].local_port);
+    EXPECT_FALSE(net_tcp_port_free(A(), 1021, kIpB, 2049));  // Live, to any peer.
+    EXPECT_EQ(-1, net_tcp_connect_port(A(), kIpB, 2049, 1021));
+    EXPECT_EQ(-1, net_tcp_listen(A(), 1021, 1));
+
+    EXPECT_EQ(NET_TCP_NO_PORT, net_tcp_connect_reserved(A(), kIpB, 111, [](uint16_t) { return true; }));
+    EXPECT_EQ(-1, net_tcp_connect_reserved(A(), 0x0B000001, 111, nullptr));  // No route.
+}
+
+TEST_F(Tcp, ReusesAPortInTimeWaitOnlyWithAnotherPeer)
+{
+    int l80 = net_tcp_listen(B(), 80, 4), l81 = net_tcp_listen(B(), 81, 4);
+    int client = net_tcp_connect_port(A(), kIpB, 80, 700);
+
+    ASSERT_GE(l80, 0);
+    ASSERT_GE(l81, 0);
+    ASSERT_GE(client, 0);
+    Pump();
+
+    int server = net_tcp_accept(B(), l80);
+
+    ASSERT_GE(server, 0);
+    net_tcp_close(A(), client);
+    Pump();
+    net_tcp_close(B(), server);
+    Pump();
+    ASSERT_EQ(TCP_TIME_WAIT, A()->tcp[client].state);
+    EXPECT_EQ(700, A()->tcp[client].local_port);
+
+    // Not to the same peer, whose late segments TIME-WAIT waits out; to another one, which tells them apart.
+    EXPECT_FALSE(net_tcp_port_free(A(), 700, kIpB, 80));
+    EXPECT_EQ(-1, net_tcp_connect_port(A(), kIpB, 80, 700));
+    EXPECT_TRUE(net_tcp_port_free(A(), 700, kIpB, 81));
+
+    int other = net_tcp_connect_port(A(), kIpB, 81, 700);
+
+    ASSERT_GE(other, 0);
+    Pump();
+    EXPECT_EQ(TCP_ESTABLISHED, A()->tcp[other].state);
+    EXPECT_EQ(TCP_TIME_WAIT, A()->tcp[client].state);
+
+    int s81 = net_tcp_accept(B(), l81);
+
+    ASSERT_GE(s81, 0);
+    EXPECT_EQ(5, net_tcp_send(B(), s81, "later", 5));
+    Pump();
+    EXPECT_EQ("later", Read(A(), other));  // To the new connection, not the one in TIME-WAIT.
+
+    // The reserved ports skip it too, for its peer: 1023 in TIME-WAIT with B's port 80 is passed over.
+    net_tcp_abort(A(), other);
+    Pump();
+
+    int r1 = net_tcp_connect_port(A(), kIpB, 80, 1023);
+
+    ASSERT_GE(r1, 0);
+    Pump();
+    ASSERT_GE(server = net_tcp_accept(B(), l80), 0);
+    net_tcp_close(A(), r1);
+    Pump();
+    net_tcp_close(B(), server);
+    Pump();
+    ASSERT_EQ(TCP_TIME_WAIT, A()->tcp[r1].state);
+
+    int r2 = net_tcp_connect_reserved(A(), kIpB, 80, nullptr);
+
+    ASSERT_GE(r2, 0);
+    EXPECT_EQ(1022, A()->tcp[r2].local_port);
+    net_tcp_abort(A(), r2);
+    Pump();
+
+    // Once TIME-WAIT is over the port is free again.
+    Advance(10000);
+    EXPECT_FALSE(A()->tcp[client].used);
+    EXPECT_TRUE(net_tcp_port_free(A(), 700, kIpB, 80));
+    EXPECT_GE(net_tcp_connect_port(A(), kIpB, 80, 700), 0);
+}
+
 TEST_F(Tcp, MovesMoreThanTheWindowThroughASlowReader)
 {
     int client, server;

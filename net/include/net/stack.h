@@ -201,6 +201,11 @@ extern "C"
 #define NET_TCP_SACKED      16  ///< Runs the peer has told it holds, that the sender keeps (RFC 6675's scoreboard).
 #define NET_TCP_DUPTHRESH   3   ///< Duplicate ACKs that tell of a loss (RFC 5681, RFC 6675's DupThresh).
 
+// The reserved ports a connection may come from, as BSD's bindresvport() gives them.
+#define NET_TCP_RESERVED_FIRST 512
+#define NET_TCP_RESERVED_LAST  1023
+#define NET_TCP_NO_PORT        (-2)  ///< net_tcp_connect_reserved(): every reserved port is taken.
+
     /** A run of sequence numbers: the first, and the one after the last. */
     typedef struct
     {
@@ -334,7 +339,8 @@ extern "C"
         uint64_t         udp_queue_full;            ///< Datagrams dropped as their socket's queue had no room.
 
         net_tcp_conn tcp[NET_TCP_CONNECTIONS];
-        uint32_t     tcp_isn;  ///< Moves on with each connection.
+        uint32_t     tcp_isn;            ///< Moves on with each connection.
+        uint16_t     tcp_reserved_last;  ///< The reserved port the last connection from one came from, or 0.
         uint64_t     tcp_resets_sent;
 
         net_icmp_handler icmp_handler;
@@ -418,6 +424,25 @@ extern "C"
 
     /** Opens a connection to @p port at @p address: its index, or -1 when no slot or memory is left. */
     int net_tcp_connect(net_stack *stack, uint32_t address, uint16_t port);
+
+    /**
+     * Opens a connection to @p port at @p address from @p local_port: its index, or -1 when the port is not free for
+     * it (net_tcp_port_free()), or no slot or memory is left.
+     */
+    int net_tcp_connect_port(net_stack *stack, uint32_t address, uint16_t port, uint16_t local_port);
+
+    /**
+     * Opens a connection to @p port at @p address from a free reserved port, NET_TCP_RESERVED_LAST down to
+     * NET_TCP_RESERVED_FIRST, those @p taken (which may be NULL) says are passed over: its index, NET_TCP_NO_PORT when
+     * none is free, or -1 without a route, a slot or memory.
+     */
+    int net_tcp_connect_reserved(net_stack *stack, uint32_t address, uint16_t port, bool (*taken)(uint16_t local_port));
+
+    /**
+     * Whether a connection to @p port at @p address may come from @p local_port: no listener nor connection has it,
+     * but those in TIME-WAIT with another peer.
+     */
+    bool net_tcp_port_free(const net_stack *stack, uint16_t local_port, uint32_t address, uint16_t port);
 
     /** Listens on @p port for up to @p backlog waiting connections: the listener's index, or -1. */
     int net_tcp_listen(net_stack *stack, uint16_t port, uint16_t backlog);

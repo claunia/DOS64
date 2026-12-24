@@ -487,18 +487,34 @@ static bool port_used(const net_stack *s, uint16_t port)
     return false;
 }
 
-int net_tcp_connect(net_stack *s, uint32_t address, uint16_t port)
+bool net_tcp_port_free(const net_stack *s, uint16_t local_port, uint32_t address, uint16_t port)
+{
+    if(local_port == 0) return false;
+
+    // A connection in TIME-WAIT keeps its port from its own peer alone, whose late segments it waits out (RFC 1122).
+    for(int i = 0; i < NET_TCP_CONNECTIONS; i++)
+    {
+        const net_tcp_conn *k = &s->tcp[i];
+
+        if(k->used && k->local_port == local_port &&
+           (k->state != TCP_TIME_WAIT || (k->remote == address && k->remote_port == port)))
+            return false;
+    }
+
+    return true;
+}
+
+/** Opens a connection from @p local_port, 0 for an ephemeral one: its index, or -1. */
+static int connect_from(net_stack *s, uint32_t address, uint16_t port, uint16_t local_port)
 {
     uint32_t next_hop;
     int      slot = net_route(s, address, &next_hop);
 
-    if(slot < 0) return -1;
+    if(slot < 0 || (local_port && !net_tcp_port_free(s, local_port, address, port))) return -1;
 
     net_tcp_conn *c = new_connection(s);
 
     if(!c) return -1;
-
-    uint16_t local_port = 0;
 
     for(int tries = 0; tries < 16384 && !local_port; tries++)
     {
@@ -516,6 +532,38 @@ int net_tcp_connect(net_stack *s, uint32_t address, uint16_t port)
     c->ssthresh    = NET_TCP_BUFFER;
     output(s, c, false);
     return index_of(s, c);
+}
+
+int net_tcp_connect(net_stack *s, uint32_t address, uint16_t port) { return connect_from(s, address, port, 0); }
+
+int net_tcp_connect_port(net_stack *s, uint32_t address, uint16_t port, uint16_t local_port)
+{ return local_port ? connect_from(s, address, port, local_port) : -1; }
+
+int net_tcp_connect_reserved(net_stack *s, uint32_t address, uint16_t port, bool (*taken)(uint16_t local_port))
+{
+    uint32_t next_hop;
+
+    if(net_route(s, address, &next_hop) < 0) return -1;
+
+    // Downward from below the last one given, wrapping from the first to the last, so that a port the server may still
+    // hold in TIME-WAIT, from a connection it closed first, is the last to be taken again.
+    unsigned count = NET_TCP_RESERVED_LAST - NET_TCP_RESERVED_FIRST + 1;
+    unsigned last  = s->tcp_reserved_last >= NET_TCP_RESERVED_FIRST ? s->tcp_reserved_last - NET_TCP_RESERVED_FIRST : 0;
+
+    for(unsigned i = 1; i <= count; i++)
+    {
+        uint16_t candidate = (uint16_t)(NET_TCP_RESERVED_FIRST + (last + count - i) % count);
+
+        if(!net_tcp_port_free(s, candidate, address, port) || (taken && taken(candidate))) continue;
+
+        int index = connect_from(s, address, port, candidate);
+
+        if(index >= 0) s->tcp_reserved_last = candidate;
+
+        return index;
+    }
+
+    return NET_TCP_NO_PORT;
 }
 
 int net_tcp_listen(net_stack *s, uint16_t port, uint16_t backlog)
