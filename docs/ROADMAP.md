@@ -2274,7 +2274,7 @@ first driver converted to it.
       inline data, dirty journals (revoked and uncommitted transactions, checksums), indexed directories, long and
       UTF-8 names, symbolic links, sparse and 5 GiB files. Linux's `fs/ext4` is GPL-2.0-only, so it is only read as a
       reference
-- [ ] ext4, read-only, as `EXT4.IFS`, with its HELP topic: the reader above given DOS64's `.IFS` interface, its
+- [x] ext4, read-only, as `EXT4.IFS`, with its HELP topic: the reader above given DOS64's `.IFS` interface, its
       `FS_*` entry points over the reader's functions and its block device over the kernel's sector reads; names and
       times as DOS shows them, symbolic links as the IFS decision says; lwext4's licenses in `packages/DOS64.INI`;
       and a LEMU scenario reading an ext4 disk made by Linux, a dirty one among them
