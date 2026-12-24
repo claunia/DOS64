@@ -9804,6 +9804,22 @@ program through callbacks so that the host's tests run them on images the SDK bu
 - **Conditions** of breakpoints call `dbg_expr_truth()` in frame 0, which never sets anything (`=` is taken only by
   `.P`); `dbg_expr_lvalue()` gives an expression's address and size for a watchpoint on a variable.
 
+2026-12-24. **Breakpoints** (`bp.c`):
+
+- **Breakpoints** are kept as written (a name, `file:line`, a C number) and found again in the images every time a
+  program is loaded, so that one set before the program, or on a DLL's function, waits pending until an image has it:
+  DOS64 loads a program's DLLs with it (D380), and that is the "later" a DLL is loaded. A name gives the end of the
+  function's prologue and the entry of every call inlined from it, or an export of that name in an image without
+  DWARF; a line, every run of rows it starts (up to eight places). Their INT 3 go in only for a run and come out again,
+  so memory shows the program's bytes between runs; a run from a breakpoint's address steps its instruction first
+  without it. G and P stop at them.
+- **Hits and conditions**: a hit counts when the condition holds; `HITS n` stops at the nth hit and every one after
+  it (Visual Studio's "is greater than or equal to"), 1 by default. A condition that cannot be evaluated stops the
+  program and says why, as GDB does, rather than letting it run past silently.
+- **Conditions** are evaluated by `expr.c`, the evaluator of `.P`, in frame 0 of the stopped program: `bp.c` asks a
+  callback, which DEBUG gives as `insp_truth()` and the tests as `dbg_expr_truth()` on an env of their own, so that
+  `bp.c` needs no frames. A stop at a breakpoint shows the expressions of `.W`, as every stop does.
+
 ### D380: Watchpoints are the debugged program's own debug registers, and a debugger lists the program's images
 
 2026-12-23. M29's kernel side of source-level debugging, beside D054's calls: watchpoints, and the loaded images. DOS64

@@ -38,6 +38,8 @@
 
 #include <dos64.h>
 #include <ioctl.h>
+#include "bp.h"
+#include "control.h"
 #include "inspect.h"
 #include "source.h"
 #include "watch.h"
@@ -67,6 +69,9 @@ static src_session session;
 
 /** The stopped program's frames and the expressions shown at each stop: .K, .F, .V, .P and .W (D379). */
 static dbg_inspect inspect;
+
+/** The breakpoints of .BP, found again in the images each time a program is loaded. */
+static bp_table breakpoints;
 
 /**
  * The debugging information's images: the program and the DLLs it was linked with, by the paths and bases the kernel
@@ -450,26 +455,32 @@ static bool ensure_program(void)
     return true;
 }
 
-/** Runs until a stop: one step, or to the breakpoints. True when the program is still there. */
-static bool run(bool step, const uint64_t *breaks, int count)
+/**
+ * Runs the program once: one step, or until one of the @p count addresses of @p breaks, whose INT 3 go in for the run
+ * and come out again. A stop at one of them is before its INT 3. The event's kind.
+ */
+static int64_t run_once(bool step, const uint64_t *breaks, size_t count, dos64_debug_event *event)
 {
-    if(!ensure_program()) return false;
+    uint8_t *saved  = count ? malloc(count) : NULL;
+    bool    *placed = count ? calloc(count, sizeof(*placed)) : NULL;
 
-    uint8_t saved[MAX_BREAKS];
-    bool    placed[MAX_BREAKS] = {false};
+    if(count && (!saved || !placed))
+    {
+        free(saved);
+        free(placed);
+        return -DOS64_E_NO_MEMORY;
+    }
 
-    for(int i = 0; i < count; i++)
+    for(size_t i = 0; i < count; i++)
     {
         static const uint8_t int3 = 0xCC;
 
         if(read_memory(breaks[i], &saved[i], 1) == 1 && write_memory(breaks[i], &int3, 1)) placed[i] = true;
     }
 
-    dos64_debug_event event;
-    int64_t           kind = dos64_debug_run(&dbg.registers, step ? DOS64_DEBUG_STEP : 0, &event);
+    int64_t kind = dos64_debug_run(&dbg.registers, step ? DOS64_DEBUG_STEP : 0, event);
 
-    // The breakpoints come out again, and a stop at one of them is before its INT 3.
-    for(int i = 0; i < count; i++)
+    for(size_t i = 0; i < count; i++)
         if(placed[i])
         {
             write_memory(breaks[i], &saved[i], 1);
@@ -477,12 +488,20 @@ static bool run(bool step, const uint64_t *breaks, int count)
             if(kind == DOS64_DEBUG_EVENT_BREAKPOINT && dbg.registers.rip - 1 == breaks[i]) dbg.registers.rip--;
         }
 
+    free(saved);
+    free(placed);
+    return kind;
+}
+
+/** Says why the program stopped, but for a step or a breakpoint. False when it is gone. */
+static bool report(int64_t kind, const dos64_debug_event *event)
+{
     if(kind == DOS64_DEBUG_EVENT_ENDED)
     {
-        unsigned ending = (unsigned)(event.exit_code >> 8 & 0xFF);
+        unsigned ending = (unsigned)(event->exit_code >> 8 & 0xFF);
 
         if(ending == DOS64_ENDED_NORMALLY)
-            printf("\nProgram terminated normally (%u)\n", (unsigned)(event.exit_code & 0xFF));
+            printf("\nProgram terminated normally (%u)\n", (unsigned)(event->exit_code & 0xFF));
         else if(ending == DOS64_ENDED_CTRL_C)
             printf("\nProgram terminated by Ctrl-C\n");
         else if(ending == DOS64_ENDED_RESIDENT)
@@ -496,20 +515,22 @@ static bool run(bool step, const uint64_t *breaks, int count)
         return false;
     }
 
-    if(watch_report(&event)) return true;
+    if(watch_report(event)) return true;
 
-    if(kind == DOS64_DEBUG_EVENT_EXCEPTION)
+    if(kind == DOS64_DEBUG_EVENT_BREAK)
+        printf("Stopped by Ctrl+Break\n");
+    else if(kind == DOS64_DEBUG_EVENT_EXCEPTION)
     {
-        printf("Exception %02X", event.vector);
+        printf("Exception %02X", event->vector);
 
-        if(event.vector == 14)
-            printf(" (page fault at %016llX, error %llX)", (unsigned long long)event.address,
-                   (unsigned long long)event.error_code);
-        else if(event.vector == 13)
-            printf(" (general protection, error %llX)", (unsigned long long)event.error_code);
-        else if(event.vector == 6)
+        if(event->vector == 14)
+            printf(" (page fault at %016llX, error %llX)", (unsigned long long)event->address,
+                   (unsigned long long)event->error_code);
+        else if(event->vector == 13)
+            printf(" (general protection, error %llX)", (unsigned long long)event->error_code);
+        else if(event->vector == 6)
             printf(" (invalid opcode)");
-        else if(event.vector == 0)
+        else if(event->vector == 0)
             printf(" (divide error)");
 
         printf("\n");
@@ -521,6 +542,93 @@ static bool run(bool step, const uint64_t *breaks, int count)
     }
 
     return true;
+}
+
+static bool among(const uint64_t *list, size_t count, uint64_t address)
+{
+    for(size_t i = 0; i < count; i++)
+        if(list[i] == address) return true;
+
+    return false;
+}
+
+dos64_debug_registers *ctl_registers(void) { return &dbg.registers; }
+
+const src_session *ctl_session(void) { return &session; }
+
+size_t ctl_read(uint64_t address, void *buffer, size_t bytes) { return read_memory(address, buffer, bytes); }
+
+/** A breakpoint's condition, in frame 0 of the program where it stopped. */
+static bool condition_truth(void *user, const char *text, bool *truth, char *error, size_t error_size)
+{
+    (void)user;
+
+    inspect_sync();
+    return insp_truth(&inspect, text, truth, error, error_size);
+}
+
+ctl_result ctl_run(bool step, const uint64_t *breaks, size_t count)
+{
+    if(!ensure_program()) return CTL_GONE;
+
+    uint64_t *all = malloc((count + BP_MAX * BP_PLACES) * sizeof(*all));
+
+    if(!all)
+    {
+        printf("Insufficient memory\n");
+        return CTL_GONE;
+    }
+
+    ctl_result result;
+
+    // The run's own breakpoints, then those of .BP.
+    if(count) memcpy(all, breaks, count * sizeof(*all));
+
+    for(;;)
+    {
+        dos64_debug_event event;
+        int64_t           kind = DOS64_DEBUG_EVENT_STEP;
+        uint64_t          rip  = dbg.registers.rip;
+
+        // From a breakpoint, its instruction runs first, without the INT 3 that is on it.
+        if(step || bp_at(&breakpoints, rip) || among(breaks, count, rip)) kind = run_once(true, NULL, 0, &event);
+
+        if(!step && kind == DOS64_DEBUG_EVENT_STEP)
+        {
+            size_t mine = bp_addresses(&breakpoints, all + count, BP_MAX * BP_PLACES);
+
+            kind = run_once(false, all, count + mine, &event);
+        }
+
+        if(kind == DOS64_DEBUG_EVENT_STEP)
+        {
+            result = CTL_STOPPED;
+            break;
+        }
+
+        if(kind == DOS64_DEBUG_EVENT_BREAKPOINT && among(breaks, count, dbg.registers.rip))
+        {
+            result = CTL_STOPPED;
+            break;
+        }
+
+        if(kind == DOS64_DEBUG_EVENT_BREAKPOINT)
+        {
+            bp_decision decision = bp_hit(&breakpoints, dbg.registers.rip, condition_truth, NULL, stdout);
+
+            if(decision == BP_GO_ON) continue;
+
+            // A breakpoint of .BP, or the program's own INT 3.
+            result = CTL_SHOWN;
+            break;
+        }
+
+        result = report(kind, &event) ? CTL_SHOWN : CTL_GONE;
+        break;
+    }
+
+    free(all);
+    return result;
 }
 
 /** The next instruction, for P: its length and whether P steps over it. */
@@ -800,7 +908,9 @@ static bool command_go(const char *args, bool step, bool proceed)
             count++;
         }
 
-        if(run(false, breaks, count))
+        ctl_result result = ctl_run(false, breaks, (size_t)count);
+
+        if(result != CTL_GONE)
         {
             show_registers();
             inspect_stopped();
@@ -820,9 +930,9 @@ static bool command_go(const char *args, bool step, bool proceed)
         bool     alive;
 
         if(proceed && steps_over(dbg.registers.rip, &next))
-            alive = run(false, &next, 1);
+            alive = ctl_run(false, &next, 1) != CTL_GONE;
         else
-            alive = run(true, NULL, 0);
+            alive = ctl_run(true, NULL, 0) != CTL_GONE;
 
         if(!alive) break;
 
@@ -993,8 +1103,9 @@ static void load_file(uint64_t address)
         watch_apply();
 
         // Its debugging information, found as D379 says, for the dot commands and @ symbols: the program's and its
-        // DLLs', by the paths and bases the kernel lists.
+        // DLLs', by the paths and bases the kernel lists; the breakpoints are found in them again.
         sync_images();
+        bp_resolve(&breakpoints, &session);
         return;
     }
 
@@ -1229,6 +1340,10 @@ static void help(void)
            "XA, XD, XM, XS               Expanded memory, which DOS64 does not have\n"
            ".WP [address [W|R|X] [size]] Watches memory or code, or lists watchpoints\n"
            ".WPC n|*                     Clears a watchpoint, or all\n"
+           ".BP place [IF expr] [HITS n] Sets a breakpoint on a function, a file:line or an address\n"
+           ".BL                          Lists the breakpoints\n"
+           ".BC n|*, .BD n|*, .BE n|*    Clears, disables or enables a breakpoint, or all\n"
+
            ".LINE address|file:line      Shows the source line of an address, or a line's addresses\n"
            ".SYM name|address            Finds symbols, with * and ?, or the symbol at an address\n"
            ".DLL                         Lists the program's images and their debugging information\n"
@@ -1241,7 +1356,8 @@ static void help(void)
            ".WL                          Lists the expressions shown at every stop\n"
            ".WC n|*                      Stops showing an expression, or all\n"
            "Numbers are hexadecimal; a range is start end, or start L length. An address may be\n"
-           "@name or @file:line. The . commands take numbers as C does: 0x for hexadecimal.\n");
+           "@name or @file:line. The . commands take numbers as C does: 0x for hexadecimal.\n"
+           "Ctrl+Break stops the program while it runs.\n");
 }
 
 /** The commands beginning with a dot: a word, then its arguments. */
@@ -1269,7 +1385,8 @@ static void execute(const char *line)
     {
         inspect_sync();
 
-        if(!dot_command(p + 1) && !src_command(&session, p, stdout) && !insp_command(&inspect, p, stdout))
+        if(!dot_command(p + 1) && !src_command(&session, p, stdout) && !insp_command(&inspect, p, stdout) &&
+           !bp_command(&breakpoints, &session, p, stdout))
             error_at(line, p);
 
         return;

@@ -17,17 +17,18 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 #
-# Unit tests for DEBUG's readers of debugging information (apps/debug), built for the host, on the images in images/
-# that the SDK built.
+# Unit tests for DEBUG's readers of debugging information (apps/debug), and of its breakpoints and their conditions,
+# built for the host, on the images in images/ that the SDK built.
 
 set(debug "${PROJECT_SOURCE_DIR}/apps/debug")
 set(demangle "${PROJECT_SOURCE_DIR}/third_party/llvm-demangle")
 
 dos64_add_unit_test(dbginfo_tests SOURCES pefile_tests.cpp dwarf_tests.cpp lines_tests.cpp symbols_tests.cpp
                                           source_tests.cpp types_tests.cpp pdb_tests.cpp expr_tests.cpp
-                                          stack_tests.cpp "${debug}/dbgfind.c" "${debug}/source.c" "${debug}/pdb.c"
+                                          stack_tests.cpp conditions_tests.cpp breakpoint_tests.cpp
+                                          "${debug}/dbgfind.c" "${debug}/source.c" "${debug}/pdb.c"
                                           "${debug}/dwexpr.c" "${debug}/dwtype.c" "${debug}/expr.c" "${debug}/stack.c"
-                                          "${debug}/inspect.c" "${debug}/cfi.c"
+                                          "${debug}/inspect.c" "${debug}/cfi.c" "${debug}/bp.c"
                                           "${debug}/pefile.c" "${debug}/dwarf.c" "${debug}/dbginfo.c"
                                           "${debug}/dwline.c" "${debug}/dwsym.c" "${debug}/demangle.cpp"
                                           "${demangle}/lib/Demangle/ItaniumDemangle.cpp")

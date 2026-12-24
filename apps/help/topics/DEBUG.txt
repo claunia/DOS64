@@ -67,8 +67,31 @@ decimal, or hexadecimal after 0x.
   .WL                         Lists the expressions shown at every stop, with
                               their numbers and values.
   .WC n|*                     Stops showing expression n, or all of them.
+  .BP place [IF expr] [HITS n]
+                              Sets a breakpoint on a function (after its
+                              prologue, and wherever it was inlined), a
+                              file:line or an address. With IF, its hits
+                              count only when the condition holds; with
+                              HITS, it stops at the nth hit and those after.
+  .BL                         Lists the breakpoints, their places and hits.
+  .BC n|*                     Clears breakpoint n, or all of them.
+  .BD n|*                     Disables breakpoint n, or all of them.
+  .BE n|*                     Enables breakpoint n, or all of them.
+
+A breakpoint is kept as written, and found again whenever a program is
+loaded: one set before the program, or on a DLL's function, waits, pending,
+until an image has it. G and P stop at the breakpoints; a stop says which,
+and how many hits it has, and shows the expressions of .W.
+
+A condition is an expression, as .P takes it (see Expressions), evaluated
+where the program stopped: it holds when its value is not zero. A condition
+that cannot be evaluated stops the program, saying why.
+
+Ctrl+Break stops the program while it runs, wherever it is, even in a loop
+that calls nothing, to go on from there with G.
 .page Expressions
-The commands .P and .W take expressions as C writes them:
+The commands .P and .W, and the conditions of .BP, take expressions as C
+writes them:
 
   - variables, by their names: the chosen frame's locals and arguments, then
     the statics of its source file, then the globals of the program and its
@@ -202,3 +225,13 @@ Related: <VDM>, <EXE2BIN>, <EDLIN>, <MEM>
     Runs a program built with -g to its function count_words, shows the
     call stack, chooses the caller's frame, shows its locals and the first
     element of its array words, and sets its variable total to 0.
+
+  DEBUG HELLO.EXE
+  -.BP hello.c:20 IF count == 3
+  -G
+    Runs to line 20 of HELLO.C when count is 3.
+
+  DEBUG HELLO.EXE
+  -.BP greet HITS 2
+  -G
+    Stops at the second call of greet.
