@@ -341,6 +341,8 @@ DOS64_KERNEL_API int FSH_QSYSINFO(unsigned short index, void *pData, unsigned sh
     unsigned short  value;
     QSI_PROCID_INFO info;
     unsigned char   verify_on = 0;  // DOS64 reads nothing back that it wrote: VERIFY changes nothing.
+    QSI_DBCS_INFO   dbcs;
+    const nls_dbcs *pairs;
 
     switch(index)
     {
@@ -358,6 +360,26 @@ DOS64_KERNEL_API int FSH_QSYSINFO(unsigned short index, void *pData, unsigned sh
             return give(pData, cbData, &info, sizeof(info));
         case QSI_VERIFY:
             return give(pData, cbData, &verify_on, sizeof(verify_on));
+        case QSI_DBCS:
+            // The pairs the kernel registered from DBCS.SYS, which it keeps once read (core/nls.c).
+            if(cbData < sizeof(dbcs)) return ERROR_BUFFER_OVERFLOW;
+
+            base_memcpy(&dbcs, pData, sizeof(dbcs.usCodePage));
+
+            if(!dbcs.usCodePage) dbcs.usCodePage = vfs_codepage()->number;
+
+            if(!(pairs = nls_dbcs_registered(dbcs.usCodePage))) return ERROR_NOT_SUPPORTED;
+
+            dbcs = (QSI_DBCS_INFO){.usCodePage   = pairs->codepage,
+                                   .bLeadFirst   = pairs->lead_first,
+                                   .bLeadLast    = pairs->lead_last,
+                                   .bTrailFirst  = pairs->trail_first,
+                                   .bTrailLast   = pairs->trail_last,
+                                   .pToUnicode   = pairs->to_unicode,
+                                   .pFromUnicode = pairs->from_unicode,
+                                   .cFromUnicode = pairs->from_count};
+
+            return give(pData, cbData, &dbcs, sizeof(dbcs));
         default:
             return ERROR_INVALID_PARAMETER;
     }
