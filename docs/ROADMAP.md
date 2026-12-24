@@ -2357,7 +2357,7 @@ servers, SMB over QUIC across the Internet, and AFP's volumes from AppleShare an
         NFS.INI, and NET's and the User's Guide's network pages
   - [x] NFSv4.0 and 4.1 (RFC 7530, RFC 8881): COMPOUND, 4.1's sessions, stateful opens and locks, names as
         `user@domain`, the version chosen by `NFS.INI` or the highest the server offers
-  - [ ] The User's Guide's chapter on connecting to UNIX servers, beside its chapter on Windows servers: what an
+  - [x] The User's Guide's chapter on connecting to UNIX servers, beside its chapter on Windows servers: what an
         NFS server's exports are, asking the server's administrator for an export DOS64 may use (on Linux, the line of
         `/etc/exports`, `insecure` or `Secure=Yes`), who DOS64 is to the server (NFS.INI's user and groups, Unix
         permissions as DOS attributes), connecting with `NET USE X: server:/export`, NFSv3 and NFSv4, what differs from

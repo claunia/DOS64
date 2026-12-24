@@ -618,6 +618,7 @@ list its shares.
 |The drive letter is already used. Choose another letter, or type `NET USE *` to let DOS64 choose one.
 |===
 
+[[troubleshooting-log]]
 === Getting More Information
 
 indexterm:[KLOG$]

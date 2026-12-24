@@ -791,17 +791,40 @@ DOS programs print on the network printer too, when they print on LPT1 or PRN.
 
 For NET's other commands and switches, type `HELP NET`.
 
-=== Using the Exports of NFS Servers
+[[network-unix]]
+=== Using the Files of UNIX Servers
 
 indexterm:[NFS]
 indexterm:[NFS.IFS]
 indexterm:[export]
-Linux, the BSDs, macOS and many network storage boxes share their directories with NFS, the file sharing of Unix.
-Each shared directory, an export, is named by its path on the server: `nas:/srv/nfs` is the export /srv/nfs of the
-computer NAS. DOS64 connects an export to a drive letter, as it connects a share, with its NFS client, NFS.IFS, and
-you then use it as any other drive.
+indexterm:[UNIX servers]
+Linux, the BSDs, macOS, Solaris and most network storage boxes share their directories with NFS, the file sharing of
+UNIX. Each directory a server shares is an export, named by its path on the server: `nas:/srv/nfs` is the export
+/srv/nfs of the computer NAS. DOS64 connects an export to a drive letter with its NFS client, NFS.IFS, and you then use
+it as any other drive: DIR, COPY, EDIT and all your programs, DOS programs too, work on its files.
 
 DOS64 speaks NFS versions 4.1, 4.0 and 3 over TCP, and takes the highest the server offers.
+
+==== What to Ask the Server's Administrator
+
+An NFS server shares an export only with the computers its administrator names, and trusts what they say of their
+users. Before you connect, ask the administrator for:
+
+* The export's path, as `/srv/nfs`, and an entry for your computer in the server's list of exports. On Linux, that is
+a line of the file /etc/exports, such as:
++
+----
+/srv/nfs   192.168.1.0/24(rw,insecure)
+----
++
+`rw` lets your computer write, and `insecure` lets it connect from any port. Without `insecure`, Linux takes only
+connections from the ports below 1024, which only the administrator may use on UNIX: then add `Secure=Yes` to NFS.INI,
+as below.
+* The numbers of your user and of your groups on the server. NFS has no logon: the server checks every file's
+permissions against the numbers your computer gives. On the server, the command `id` shows them, as
+`uid=1000(anna) gid=1000(anna) groups=1000(anna),27(sudo),100(users)`.
+* For NFS version 4, the server's domain of names, which Linux sets in /etc/idmapd.conf, and your user's and group's
+names. Version 4 names a file's owner as user@domain, `anna@example.org`, where version 3 gives a number.
 
 ==== Loading the NFS Client
 
@@ -811,63 +834,151 @@ The NFS client is a file system driver, loaded by an IFS line of CONFIG.SYS:
 IFS=C:\DOS64\NFS.IFS
 ----
 
-CONFIGURE offers it on its File systems page, in the Disks category, with the other file system drivers. To load it
-at once, without restarting, type `DEVLOAD C:\DOS64\NFS.IFS`.
+CONFIGURE offers it on its File systems page, in the Disks category, with the other file system drivers. To load it at
+once, without restarting, type `DEVLOAD C:\DOS64\NFS.IFS`:
+
+----
+C:\>DEVLOAD C:\DOS64\NFS.IFS
+NFS.IFS: drives of NFS servers' exports, NFSv3 and NFSv4, for NET USE X: server:/export
+C:\DOS64\NFS.IFS loaded.
+----
+
+NFS.IFS needs the network: load the network card's driver too, as the first sections of this chapter tell.
 
 ==== Telling the Server Who You Are
 
 indexterm:[NFS.INI]
-NFS has no logon: the server trusts the numbers of the user and of the groups the client says it acts for, and
-checks each file's permissions against them, as it does for its own users. Those numbers are the server's: ask the
-server's administrator, or type `id` on the server. DOS64 takes them from NFS.INI, a file beside the driver,
-`C:\DOS64\NFS.INI`, which you write with EDIT. Without it, DOS64 is the user nobody, who may read only what everybody
-may.
+DOS64 takes your user and groups from NFS.INI, a file beside the driver, `C:\DOS64\NFS.INI`, which you write with
+EDIT. Without it, DOS64 is the user nobody, 65534, who may read only what everybody may.
 
-For example, to act as user 1000 of group 1000, also a member of groups 27 and 100, on every server:
+For example, to act as user 1000 of group 1000, also a member of groups 27 and 100, and, for NFS version 4, as
+anna@example.org of the group staff:
 
 ----
 [Default]
 UID=1000
 GID=1000
 Groups=27,100
+Domain=example.org
+User=anna
+Group=staff
 ----
 
 A section named for a server, as `[nas]`, or for one export, as `[nas:/srv/nfs]`, gives settings for that server or
-that export alone. Many servers, Linux's among them, take only connections from the ports below 1024, which only the
-administrator may use on Unix: for them, add `Secure=Yes`. DOS64 reads NFS.INI each time it connects an export, so a
-change counts from the next NET USE. For every setting, type `HELP NFS.INI`.
+that export alone. Add `Secure=Yes` there for a server that takes only connections from the ports below 1024. DOS64
+reads NFS.INI each time it connects an export, so a change counts from the next NET USE. For every setting, type `HELP
+NFS.INI`.
+
+DOS64 shows a file's UNIX permissions as DOS attributes:
+
+* A file is read-only (R) when its permissions do not let you write it: as its owner, a member of its group, or
+another user. ATTRIB +R takes the permission to write from everybody, ATTRIB -R gives it back to the file's owner.
+* Names that start with a dot, which UNIX's programs leave out of their listings, are hidden files (H), unless NFS.INI
+says `HideDotFiles=No`.
+* Directories are directories, and devices, FIFOs and sockets are system files (S) that cannot be opened. UNIX keeps
+no archive, hidden or system attribute: ATTRIB changes nothing for them.
 
 ==== Connecting an Export
 
-To connect an export as a drive, type NET USE, the drive letter, the server's name or address, a colon and the
-export's path. The path is written as the server names it, with its upper and lower case. For example, to connect
-the export /srv/nfs of NAS as drive N:, type:
+indexterm:[NET USE,NFS exports]
+To connect an export as a drive, type NET USE, the drive letter, the server's name or address, a colon and the export's
+path. The path is written as the server names it, with its upper and lower case. For example, to connect the export
+/export of the server at 10.0.2.100 as drive N:, type:
 
 ----
-NET USE N: nas:/srv/nfs
-----
-
-When the export is connected, NET says:
-
-----
+C:\>NET USE N: 10.0.2.100:/export
 The command completed successfully.
 ----
 
-The export can also be named as a URL: `NET USE N: nfs://nas/srv/nfs` connects the same export. NET USE alone lists
-the export with the shares, and `NET USE N: /DELETE` disconnects it. To see what a server exports, type NET VIEW, its
-name and a colon, as `NET VIEW NAS:`.
+The export can also be named as a URL: `NET USE N: nfs://10.0.2.100/export` connects the same export. Then use the
+drive as any other:
 
-Notes:
+----
+C:\>DIR N:\
+ Volume in drive N is export
+ Directory of  N:\*
 
-* Names on the server are case-sensitive, and may be longer than 8.3: DOS64 finds them whatever their case, and gives
-each an 8.3 alias for DOS programs. Two names that differ only in case each get one.
-* A file is read-only when its permissions do not let you write it, and names that start with a dot are hidden files.
-ATTRIB +R takes the permission to write from everybody, ATTRIB -R gives it back to the file's owner.
-* A symbolic link on the server shows as the file or directory it points to, when that is in the export.
-* Programs on other computers meet the locks of DOS64's programs. They meet their sharing modes too with NFS version
-4, which keeps them on the server, but not with version 3, which does not have them.
-* An export is reached by its drive letter: names that start with two backslashes are the shares of Windows servers
+12-24-2026  12:00          <DIR>  Case
+12-24-2026  12:00          <DIR>  Sub Dir
+12-24-2026  12:00             16  Café crème.txt
+12-24-2026  12:00      2,000,000  large.bin
+12-24-2026  12:00             15  Long file name.txt
+----
+
+NET USE alone lists the export with the shares, as `server:/export`, and `NET USE N: /DELETE` disconnects it. To see
+what a server exports, type NET VIEW, the server's name and a colon, as `NET VIEW NAS:`.
+
+An export is reached by its drive letter: names that start with two backslashes, as `\\NAS\PUBLIC`, are the shares of
+Windows servers alone.
+
+==== Choosing the Version of NFS
+
+DOS64 asks the server for NFS version 4 first, on its port 2049, and takes version 4.1, or 4.0 where the server has
+not 4.1; it speaks version 3 to a server that has no version 4. The log tells which it took:
+
+----
+nfs: N: is 10.0.2.100:/export, NFSv4.1, user 1000, group 10
+----
+
+To choose the version yourself, give NFS.INI's `Version=` for the server: `3`, `4.0` or `4.1`. What the versions
+change for you:
+
+* Sharing modes: with version 4, the server keeps them, so programs of other computers meet them, as on a Windows
+server. With version 3, only DOS64's own programs meet each other's.
+* Ports: version 4 needs only the server's port 2049. Version 3 asks the server's rpcbind, on port 111, for the ports of
+its MOUNT and NFS services, and of its lock manager for locks, which a firewall must let through too; NFS.INI's
+`Port=`, `MountPort=` and `NLMPort=` give them where the server does not register them.
+* Owners: version 4 names them user@domain, which NFS.INI's `Domain=`, `User=` and `Group=` tell from other users'.
+Version 3 gives numbers, compared with `UID=` and `GID=`.
+* Creation times: version 4 gives them where the server keeps them; with version 3 a file's last write stands for it.
+
+==== How an Export Differs from a Windows Share
+
+* Names are case-sensitive on the server: `Name.txt` and `NAME.TXT` can be two files of one directory. DOS64 finds a
+name whatever its case, the one written as you typed it first, and gives each name an 8.3 alias for DOS programs; two
+names that differ only in case each get one. A name DOS cannot take, such as one with a colon, shows by its alias
 alone.
+* A symbolic link shows as the file or directory it points to, under its own name, when that is in the export. A link
+that leaves the export, points nowhere or loops is not shown. Deleting or renaming a link deletes or renames the link,
+never what it points to.
+* What you write reaches the server's disk when the file is closed, unless NFS.INI says `Sync=Yes`. A server that
+restarts before then may lose it: the close fails, and the log says so.
+* Locks are the server's, so programs of other computers meet them when they lock. A server that restarts forgets them:
+with version 3 without telling DOS64; with version 4 DOS64 makes itself known again, but files open then fail until
+they are opened again.
+* NET TIME and NET PASSWORD do not work with NFS servers, which have neither a clock to give nor a password to change.
+
+==== When Something Goes Wrong
+
+[cols="1,2"]
+|===
+|What happens |What to do
+
+|NET says `Error 280` and that the NFS client is not loaded.
+|Load NFS.IFS, with IFS= in CONFIG.SYS or with DEVLOAD.
+
+|NET says `Error 53` (the computer cannot be located).
+|Check the server's name or address with PING. With version 3, the server's rpcbind must answer on port 111; a
+firewall may keep it out. The log names the port DOS64 could not connect to.
+
+|NET says `Error 67` (the network name cannot be found).
+|The server has no such export, or not for your computer: check its path, upper and lower case included, with `NET VIEW
+server:`, and ask the administrator.
+
+|NET says `Error 65` (access denied).
+|The server refused your computer: it may want a port below 1024 (add `Secure=Yes` to NFS.INI) or Kerberos, which DOS64
+does not speak.
+
+|Files you should be able to write are read-only, or writing them says access denied.
+|NFS.INI's `UID=`, `GID=` and `Groups=` are not your numbers on the server: compare them with what `id` shows there.
+With version 4, check `Domain=` and `User=` too.
+
+|A file is open in a program on another computer, and DOS64 still writes it.
+|With version 3 the server keeps no sharing modes. Use version 4, or locks.
+|===
+
+For what DOS64 tried and what the server answered, read DOS64's log (see <<troubleshooting-log>>): NFS.IFS's lines
+start with `nfs:`.
 
 === Sharing Your Files with Other Computers
 
