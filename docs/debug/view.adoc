@@ -16,28 +16,154 @@
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 //
-// The book's chapter on DEBUG's full-screen view, still to be written.
+// The book's chapter on DEBUG's full-screen view: .VIEW, its panes, its keys and its command line.
 
+[[view]]
 == The Full-Screen View
 
 indexterm:[full-screen view]
-NOTE: To be written. This chapter will describe DEBUG's full-screen view, as it is finished: its windows, its keys,
-and how DEBUG's commands work in it.
+At its prompt, DEBUG answers one command at a time, and what it showed scrolls away. Its full-screen view keeps
+everything in sight at once: the source where the program stopped, its breakpoints, the registers, the call stack,
+the variables, memory and the expressions watched, with DEBUG's command line below them. Its keys step through the
+program, run it and set breakpoints, and DEBUG's commands, the one-letter ones and those beginning with a dot, are
+still typed and work as at the prompt.
 
 === Starting the View
 
-NOTE: To be written. This section will describe entering the full-screen view and leaving it for the prompt.
+indexterm:[.VIEW]
+`.VIEW` shows the view, at any time: with a program loaded or not, stopped where it was loaded or anywhere after.
+This session loads DBGSRC.EXE, built with debugging information, and shows the view at once:
 
-=== Its Windows
+....
+C:\TESTS>DEBUG DBGSRC.EXE
+-.VIEW
+....
 
-NOTE: To be written. This section will describe the source with the current line and the breakpoints, the
-instructions mixed with the source lines, the registers with the vector ones, memory, the call stack, the local
-variables and the expressions watched.
+kbd:[Alt+X] leaves the view, putting back the screen as it was, and DEBUG's prompt comes back. Breakpoints,
+watched expressions and the frame chosen stay as the view left them, for the prompt or the next `.VIEW`.
+
+The view needs a screen of at least 80 columns and 25 rows. On a larger one, as after `MODE CON LINES=50`, its panes
+grow: the source takes most of the rows added.
+
+=== Its Panes
+
+.The full-screen view, stopped at a breakpoint
+image::debug-view.png[]
+
+The top line names the program and, on the right, the file and line where it stopped. Below it, the screen is
+divided into panes, each under a title line:
+
+Source::
+The source file around the line where the program is, or of the frame chosen in the call stack. That line is
+highlighted and marked with a triangle in the margin; a caller's line, when another frame is chosen, is marked with
+`»`. A breakpoint is a square in the margin, and its line is drawn in red; a disabled breakpoint is an empty
+square. The cursor, a bar across the pane while it has the focus, is the line that kbd:[F2] and kbd:[F4] act on.
+When the place has no source, because the code has no debugging information or its source file cannot be found, the
+pane shows the instructions instead.
+
+Instructions::
+kbd:[F3] shows the instructions in place of the source: the function where the program is, unassembled, each line of
+the source shown before the instructions made from it, including the lines of functions inlined into it, and the
+target of a call or a jump named by its function. kbd:[F3] again shows the source. Here, kbd:[F7] and
+kbd:[F8] step one instruction, as `T` and `P` do, and kbd:[F2] and kbd:[F4] take the instruction of the cursor.
+
+Call stack::
+The frames of the call stack, as `.K` lists them, the chosen one marked with `>`. Moving in this pane chooses another
+frame, as `.F` does: the source, the locals and the watched expressions follow it.
+
+Locals::
+The arguments and local variables of the frame chosen, with their types and values, as `.V` shows them.
+
+Memory::
+Memory in hexadecimal and as text, from the stack pointer at first. kbd:[Ctrl+G] shows another address.
+
+Output::
+What DEBUG's commands wrote, each after the command, as it was typed or as a key typed it.
+
+Registers::
+The general registers, RIP and the flags register, then the flags as `R` names them. A register the last command
+changed is highlighted.
+
+Watches::
+The expressions of `.W` with their values, in the frame chosen.
+
+.The instructions, with the source lines they come from, the pane shown alone with F5
+image::debug-view-mixed.png[]
 
 === Its Keys
 
-NOTE: To be written. This section will describe the keys that step through the program and set breakpoints.
+The view's keys are those of DOS's debuggers. Most of them type one of DEBUG's commands, which the output pane
+shows, so that the view also teaches the commands:
+
+[cols="1,4",options="header"]
+|===
+|Key |Action
+
+|kbd:[F7]
+|Steps a line, into calls (`.S`); among the instructions, one instruction (`T`).
+
+|kbd:[F8]
+|Steps a line, over calls (`.N`); among the instructions, one instruction, over calls (`P`).
+
+|kbd:[Alt+F8]
+|Steps out of the function, to its caller (`.O`).
+
+|kbd:[Alt+F7]
+|Steps one instruction (`T`), in the source too.
+
+|kbd:[F9]
+|Runs the program (`G`), until a breakpoint, a watchpoint or its end.
+
+|kbd:[F4]
+|Runs the program to the line or instruction of the cursor (`G` with its addresses).
+
+|kbd:[F2]
+|Sets a breakpoint on the line or instruction of the cursor (`.BP`), or clears the one there (`.BC`).
+
+|kbd:[F3]
+|Shows the source, or the instructions mixed with it.
+
+|kbd:[F5]
+|Shows the pane with the focus alone, on the whole screen; kbd:[F5] again shows all the panes.
+
+|kbd:[F6], kbd:[Tab]
+|Gives the focus to the next pane; with kbd:[Shift], to the one before. The pane with the focus has its title
+highlighted.
+
+|kbd:[Up], kbd:[Down], kbd:[PgUp], kbd:[PgDn]
+|Move in the pane with the focus: the cursor in the source, the frame chosen in the call stack, the address in
+memory, the lines of the others.
+
+|kbd:[Ctrl+G]
+|Shows a place in the source or the instructions, by a function's name, a `file:line` or an address, or an address
+in memory, by a number, a variable or a register.
+
+|kbd:[Alt+F5]
+|Shows the program's screen until a key is pressed.
+
+|kbd:[F1]
+|Lists the keys.
+
+|kbd:[Alt+X]
+|Leaves the view for DEBUG's prompt.
+|===
+
+While the program runs, by a step or by kbd:[F9], its own screen is shown, as it was before the view, so that what it
+writes and reads is where it expects it; the view comes back when it stops. kbd:[Ctrl+Break] stops it, as at the
+prompt.
 
 === Commands in the View
 
-NOTE: To be written. This section will describe typing DEBUG's commands on the view's command line.
+The line under the panes, after DEBUG's `-` prompt, is DEBUG's command line: characters typed go there, kbd:[Enter]
+runs the command, kbd:[Esc] empties the line, and kbd:[Left], kbd:[Right], kbd:[Home], kbd:[End], kbd:[Backspace]
+and kbd:[Del] edit it. Any command works there as at the prompt, and its output goes to the output pane:
+
+....
+-.W dbgsrc_total
+-D @dbgsrc_word L 8
+-.BL
+....
+
+Three commands read lines of their own: `A`, which assembles until an empty line, `E` given an address without a
+list, which asks for each byte, and `R` given a register, which asks for its value. They run at the prompt's screen,
+as without the view, and the view comes back once they are done. `Q` ends DEBUG from the view too.

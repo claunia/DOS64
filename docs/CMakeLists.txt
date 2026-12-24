@@ -55,7 +55,8 @@ file(GLOB rbasic_chapters CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/rbasic/
 dos64_add_manual(rbasic SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/rbasic/RBASIC.adoc" OUTPUT RBASIC.pdf PACKAGE
                  DEPENDS ${rbasic_chapters})
 
-file(GLOB debug_chapters CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/debug/*.adoc")
+file(GLOB debug_chapters CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/debug/*.adoc"
+     "${CMAKE_CURRENT_SOURCE_DIR}/debug/images/*.png")
 dos64_add_manual(debug SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/debug/DEBUG.adoc" OUTPUT DEBUG.pdf PACKAGE
                  DEPENDS ${debug_chapters})
 

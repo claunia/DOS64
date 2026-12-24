@@ -472,6 +472,26 @@ See Also::
 `.F`, `.P`
 
 [.function]
+=== .VIEW
+
+[horizontal.entry,labelwidth=18]
+Synopsis::
++
+....
+.VIEW
+....
+
+Description::
+indexterm:[.VIEW]
+Shows the full-screen view: the source or the instructions where the program stopped, with its breakpoints, the call
+stack, the locals of the frame chosen, memory, the registers, the expressions of `.W`, the output of DEBUG's commands
+and a command line for them, with keys that step, run and set breakpoints. Alt+X leaves it for the prompt. See
+<<view>>.
+
+See Also::
+`.S`, `.N`, `.O`, `.BP`, `.K`, `.V`, `.W`
+
+[.function]
 === .W
 
 [horizontal.entry,labelwidth=18]

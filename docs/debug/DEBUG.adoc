@@ -34,6 +34,7 @@
 :toc-title: Table of Contents
 :source-highlighter:
 :experimental:
+:imagesdir: images
 
 include::about.adoc[]
 
