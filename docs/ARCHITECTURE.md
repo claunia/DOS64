@@ -9776,6 +9776,32 @@ package of another version is of no use. Removing `NAME` removes an installed `N
 list of packages together (`pkg_resolve_remove_list()`), so that a package removed with the one it needs is no longer
 refused.
 
+2026-12-24. The call stack and expressions (`stack.c`, `expr.c`, and `inspect.c` for their commands, which reach the
+program through callbacks so that the host's tests run them on images the SDK built with memory of their own):
+
+- **Frames**: `cfi.c`'s unwinder (D381) through each image's `.eh_frame` as the program has it in memory, its absolute
+  pointers relocated by the loader, else its `.debug_frame` from the file the debugging information came from, moved
+  by the image's bias, as DOS64's own DLLs carry only that. A call the compiler inlined is a frame of its own above its
+  function's, sharing its registers, and sees only its own variables, as in the source; its caller's line is the call.
+  A frame without debugging information is shown by the symbol before it and its image. Each stop chooses frame 0;
+  registers are set only there, as a caller's are saved wherever its callees put them.
+- **Names** are looked up as C and C++ do: the frame's locals, innermost block first, and arguments; the members of
+  `this`; the function's class and namespaces (from its demangled name: `geo::point::count`, then `geo::count`); the
+  statics of its unit; the globals of its image, then of the others; any image's statics; functions, enumerators (an
+  `enum class`'s only with its name, as `DW_AT_enum_class` marks it), exports; then registers, `$rax` always, `rax`
+  when no variable has that name. `a::b` matches the demangled linkage names of globals and statics.
+- **Types**: the model's, of the image a value came from, or C's own for numbers and registers, with DOS64's sizes
+  (`long` is 4 bytes, as on Windows); a pointer or a part of an array the model has no type for is its type with
+  pointers added or dimensions indexed. Numbers follow C's promotions and usual conversions, literals the type C gives
+  them. A reference is followed where it is read, and shown with its own type.
+- **Values** are shown as `(type) value`: integers in decimal, characters with their character, enumerators by name
+  (flags as `(A | B)`), pointers in 16 hexadecimal digits with the string a `char` pointer points to or the symbol of a
+  code pointer, aggregates expanded (a class's bases first as `<base> = {...}`, at most 100 elements and 8 levels),
+  `char` arrays as strings. `.V` writes each variable as declared, `type name = value`; `.K` writes arguments briefly,
+  aggregates as `{...}`.
+- **Conditions** of breakpoints call `dbg_expr_truth()` in frame 0, which never sets anything (`=` is taken only by
+  `.P`); `dbg_expr_lvalue()` gives an expression's address and size for a watchpoint on a variable.
+
 ### D380: Watchpoints are the debugged program's own debug registers, and a debugger lists the program's images
 
 2026-12-23. M29's kernel side of source-level debugging, beside D054's calls: watchpoints, and the loaded images. DOS64

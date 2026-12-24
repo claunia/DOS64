@@ -33,10 +33,16 @@ cd "$here"
 build() { "$bin/clang" --target=x86_64-pc-dos64 -ffreestanding -nostdlib -fdebug-prefix-map="$here"=. "$@"; }
 
 build -g -O0 -shared lib.c -o lib.dll -Wl,--out-implib,lib.dll.a
+# The DLL with its call frame information and none of its other debugging information.
+llvm-objcopy --remove-section=.debug_info --remove-section=.debug_abbrev --remove-section=.debug_line \
+    --remove-section=.debug_line_str --remove-section=.debug_str --remove-section=.debug_str_offsets \
+    --remove-section=.debug_addr lib.dll libframes.dll
 build -g -O0 prog.c lib.dll.a -o prog5.exe
 build -gdwarf-4 -O0 prog.c lib.dll.a -o prog4.exe
 build -g -O2 prog.c lib.dll.a -o progopt.exe
 build -g -O0 -fno-exceptions -fno-rtti cxx.cpp -o cxx.exe
+build -g -O0 vars.c lib.dll.a -o vars.exe
+build -g -O0 -fno-exceptions -fno-rtti vars.cpp -o varscxx.exe
 
 build -g -O0 prog.c lib.dll.a -o progsplit.exe
 llvm-objcopy --only-keep-debug progsplit.exe progsplit.dbg
