@@ -2090,7 +2090,7 @@ a program through the kernel's debugging system calls (D054); this milestone add
 - [x] Debug packages (D379): `mkpkg` makes `NAME-DBG` for each package, with its images' debug files at their paths
       in `\DOS64\SYMBOLS`, depending on `NAME` at its version, signed, and indexed in a repository of their own that
       the build publishes beside the normal one, never in it
-- [ ] PKG and debug repositories (D379): `PKG REPO ADD /DEBUG`, its packages kept out of the normal lists,
+- [x] PKG and debug repositories (D379): `PKG REPO ADD /DEBUG`, its packages kept out of the normal lists,
       `PKG INSTALL /DEBUG NAME` for the installed package's version, upgraded and removed with their packages; unit
       tested in `lib/pkg`, and its HELP topic and `/?` text
 

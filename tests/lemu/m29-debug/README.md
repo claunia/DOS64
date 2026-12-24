@@ -1,4 +1,4 @@
-# M29: the kernel's side of debugging
+# M29: debugging
 
 `debug.sh` runs without a person, on the `uefi-debug` images, in QEMU with KVM and `-cpu host` (LEMU's QEMU when
 `LEMU_QEMU` is set; `ACCEL="-accel tcg"` without KVM), and exits with the number of checks that failed:
@@ -42,3 +42,31 @@ and age of `LABEL.EXE`. DEBUG on the shipped `FORMAT.EXE` lists, with `.DLL`, th
 debugging information came from, finds `main` with `.SYM main` and gives its file and line with `.LINE main`; on
 `LABEL.EXE`, whose debug file is another build's, `.DLL` says it has no debugging information. Its log is between
 `SYM-BEGIN` and `SYM-END`, and its files in `build/<preset>/lemu/m29-symbols`.
+
+## Debug packages
+
+`pkgdebug.sh` runs PKG's side of debug packages in the same way, and exits with the number of checks that failed:
+
+```sh
+tests/lemu/m29-debug/pkgdebug.sh
+```
+
+It makes with `mkpkg` two packages, TESTPKG and OTHER, in versions 1.0 and 1.1, and their debug packages, TESTPKG-DBG
+and OTHER-DBG, each needing its package at exactly its version and holding a file in `\DOS64\SYMBOLS`; and a second
+disk, D:, with four repositories signed by a test key, whose public half goes in `C:\DOS64\PKGKEYS`: `REPO1` with the
+packages 1.0, `REPO2` with them in 1.1, `DBG1` with both debug packages 1.0 and `DBG2` with TESTPKG-DBG 1.1 alone. Its
+`AUTOEXEC.BAT` runs, with the output on COM1:
+
+1. `PKG REPO ADD R1 D:\REPO1`, then `PKG REPO ADD /DEBUG` of DBG2 and DBG1: `PKG.INI` has them under `[Debug
+   repositories]`, `PKG REPO LIST` says `signed, debug packages` of them, and `PKG UPDATE` counts their debug packages.
+2. `PKG LIST /AVAILABLE` and `PKG SEARCH TESTPKG` show TESTPKG and no debug package. `PKG INSTALL TESTPKG-DBG` says
+   `PKG INSTALL /DEBUG TESTPKG` installs it, and `PKG INSTALL /DEBUG TESTPKG` that TESTPKG is not installed.
+3. `PKG INSTALL TESTPKG OTHER`, then `PKG INSTALL /DEBUG TESTPKG OTHER-DBG` installs TESTPKG-DBG 1.0, not DBG2's 1.1,
+   and OTHER-DBG 1.0; again, TESTPKG-DBG is installed already; its file is in `C:\DOS64\SYMBOLS`.
+4. With REPO2 in place of REPO1, `PKG UPGRADE` lists TESTPKG-DBG 1.1 with the packages and OTHER-DBG to remove, which
+   no debug repository has in 1.1, and does both.
+5. `PKG REMOVE TESTPKG` removes TESTPKG-DBG, then TESTPKG; `PKG LIST` shows OTHER 1.1 and neither of them, and
+   `\DOS64\SYMBOLS` is empty.
+
+The log between `PKG-BEGIN` and `PKG-END` is printed, then a `PASS` or `FAIL` line for each check. Once every check has
+passed, the script deletes its disks in `build/<preset>/lemu/m29-pkgdebug` and keeps `serial.log` there.
