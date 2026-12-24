@@ -2187,7 +2187,7 @@ an interface of its own for file systems: each redirector took INT 21h's calls i
 DOS64's is OS/2's Installable File System interface, local file systems and redirectors alike, and SMB.SYS is the
 first driver converted to it.
 
-- [ ] A decision on DOS64's IFS interface, from IBM's "Installable File Systems for OS/2 Version 3.0": the `FS_*`
+- [x] A decision on DOS64's IFS interface, from IBM's "Installable File Systems for OS/2 Version 3.0": the `FS_*`
       entry points a file system driver exports (`FS_MOUNT` for local volumes, polled in the order the drivers were
       loaded, `FS_ATTACH` for a redirector's drives and devices, `FS_OPENCREATE`, `FS_READ`, `FS_FINDFIRST` and the
       others), `FS_NAME` and `FS_ATTRIBUTE` (`FSA_REMOTE`, `FSA_UNC`, `FSA_LOCK`, `FSA_LVL7`), the kernel's `FSH_*`
@@ -2200,25 +2200,45 @@ first driver converted to it.
       through the non-8.3 bit and level 7; what DOS64 has no use for left out (paging and swap files, segments), each
       said; the mini file systems that boot from a volume of an installable file system, as OS/2's `MFS_*` entry points
       and `MFSH_*` helpers did; the names of the drivers of FAT and exFAT once out of the kernel; and how `NET USE`
-      attaches SMB's drives through `FS_ATTACH`, as OS/2's `DosFSAttach` does
-- [ ] The kernel's IFS manager: file system drivers as `.IFS` files, loaded by a new `IFS=` directive in CONFIG.SYS,
-      with `FS_INIT` given the rest of the line, or by the kernel itself, only when it finds a drive with a file
-      system that one of DOS64's `.IFS` drivers reads; `FS_MOUNT` polled for each volume and again when its medium
+      attaches SMB's drives through `FS_ATTACH`, as OS/2's `DosFSAttach` does (D392)
+- [ ] The kernel's IFS manager (D392): file system drivers as `.IFS` files, loaded by a new `IFS=` directive in
+      CONFIG.SYS, with `FS_INIT` given the rest of the line, or by the kernel itself, only when it finds a drive with a
+      file system that one of DOS64's `.IFS` drivers reads; `FS_MOUNT` polled for each volume and again when its medium
       changes, `FS_ATTACH` for redirected drives, every file call of INT 21h and of DOS64's system calls routed to the
-      driver of its drive or UNC name, and the `FSH_*` helpers; its header in the DDK with its DDK Reference chapter,
-      unit tests with a driver on a host, `IFS=`'s HELP topic, and one CONFIGURE page for the `IFS=` lines, listing
-      every `.IFS` driver to load at startup
-- [ ] Booting from an installable file system: the bootloader finds which file system the boot volume has, loads
-      that file system's mini driver from the EFI system partition beside DOS64.SYS and gives it to DOS64.SYS, which
-      mounts the boot volume with it, reads CONFIG.SYS and the `.IFS` drivers through it, and hands the volume to the
-      full driver once it is loaded; a LEMU scenario booting from FAT, exFAT and an ISO 9660 CD
-- [ ] FAT, exFAT and ISO 9660 out of the kernel, ISO 9660's as `ISO9660.IFS`: each an installable file system, local
-      (`FS_MOUNT`), with its mini driver for booting, the kernel keeping none; every file system unit test and LEMU
-      scenario passing again, the kernel's size before and after said, and their HELP topics
-- [ ] SMB.SYS converted to an installable file system, `SMB.IFS`: a remote driver (`FSA_REMOTE`, `FSA_UNC`, `FSA_LOCK`)
-      whose drives `NET USE` attaches with `FS_ATTACH` and whose `\\server\share` names it answers with
-      `FS_VERIFYUNCNAME`, in place of the kernel's redirector, which is removed; every M15 and SMB scenario passing
-      again, its HELP topic, CONFIGURE's network pages and the User's Guide changed with it
+      driver of its drive or UNC name, and the `FSH_*` helpers
+  - [ ] `<dos64/ifs.h>`, once the user has approved it: the structures, the `FS_*` and `MFS_*` declarations, the
+        `FSH_*` helpers DOS64.SYS exports (in `dos64krnl.lib`), the levels, the `FSCTL` functions and the `.fsids`
+        records; and `<dos64/driver.h>`'s ABI 17, which removes the redirector's functions (in a commit of its own,
+        with SMB.SYS's change to SMB.IFS, as SMB.SYS is their only user). The DDK Reference's chapter on installable
+        file systems, and the reference tests' list
+  - [ ] The router on `FS_*`: the VPBs, the current directories' CDSs, the system file table's split entries keyed on
+        `sfi_fileid`, the searches (their resumption with `FS_FINDFROMNAME`, `FS_EXIT`), canonical names with
+        `iCurDirEnd`, the share set and the locks for local drivers, time stamps with `sfi_tstamp`, the critical
+        errors of `FSH_DOVOLIO` and `FSH_CRITERROR`, and the `FSH_*` helpers; DR-DOS's passwords, delete protection,
+        SUBST, JOIN, ASSIGN, APPEND and the code page's changes on `FS_*` calls. Built first on `drivers/fs`'s adapter
+        to lib/fs, compiled into the kernel as built-in drivers of FAT, exFAT and ISO 9660, so that DOS64 behaves as
+        before and every test passes; unit tests of the router with a fake driver on the host, and of the adapter on
+        lib/fs's test images
+  - [ ] Loading `.IFS` files: `IFS=` in CONFIG.SYS (in order with `DEVICE=`, menus, F8 and `?`), DEVLOAD and
+        `DOS64_SYS_LOAD_DRIVER`, the `.fsids` section and the kernel loading a driver for a volume no loaded one takes;
+        `IFS=`'s HELP topic, and one CONFIGURE page for the `IFS=` lines, listing every `.IFS` driver to load at
+        startup; a test driver loaded in LEMU
+- [ ] Booting from an installable file system (D392): the bootloader finds which file system the boot volume has,
+      loads that file system's mini driver (`FAT.MFS`, `EXFAT.MFS`, `ISO9660.MFS`) from beside DOS64.SYS and gives it
+      to DOS64.SYS in BootInfo version 6, which mounts the boot volume with it, reads CONFIG.SYS and the `.IFS` drivers
+      through it, and hands the volume to the full driver before CONFIG.SYS's first `DEVICE=` or `IFS=` line; SYS,
+      SETUP and mkimage copy the mini driver with DOS64.SYS; a LEMU scenario booting from FAT, exFAT and an ISO 9660 CD
+- [ ] FAT, exFAT and ISO 9660 out of the kernel, as `FAT.IFS`, `EXFAT.IFS` and `ISO9660.IFS` (D392): each an
+      installable file system, local (`FS_MOUNT`), with its mini driver for booting, built in `drivers/fs` from the
+      adapter and lib/fs's sources, the kernel keeping none; every file system unit test and LEMU scenario passing
+      again, the kernel's size before and after said, and their HELP topics
+- [ ] SMB.SYS converted to an installable file system, `SMB.IFS` (D392): a remote driver (`FSA_REMOTE`, `FSA_UNC`,
+      `FSA_LOCK`) whose drives `NET USE` attaches with `FS_ATTACH` and whose `\\server\share` names it answers with
+      `FS_VERIFYUNCNAME`, NET VIEW, NET PASSWORD and NET TIME as `FS_FSCTL`, network printers as attached `\DEV\LPTn`
+      devices, in place of the kernel's redirector, which is removed; the CONFIG.SYS lines that load SMB.SYS
+      (CONFIGURE's network pages, SETUP, the disk images) changed to `IFS=`, and existing ones changed when the DOS64
+      package is upgraded; every M15, M23 printers' and sharing's, and SMB scenario passing again, its HELP topic,
+      CONFIGURE's network pages and the User's Guide changed with it
 - [ ] NTFS, read-only, as `NTFS.IFS`, with its HELP topic: a port of Linux's new NTFS driver (Namjae Jeon's remake of
       `fs/ntfs`, merged for Linux 7.1, from its `ntfs-next` tree on git.kernel.org), whose files are GPL-2.0-or-later,
       and MIT for its decompression's common code, so that they can be linked into DOS64: imported in `third_party/`

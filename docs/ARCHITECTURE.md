@@ -10544,3 +10544,468 @@ twenty years later from Future Crew, needs no such contact, and DOS64 charges no
   and the User's Guide name the Sound Blaster Pro, which the VDM emulates (its Sound Blaster 16 answers as one) and
   which plays the music in stereo on DOS64's sound card. The 1 MB of EMS it needs with a Sound Blaster is there by
   default.
+
+### D392: File systems are OS/2's installable file systems: .IFS drivers, FS_MOUNT and FS_ATTACH, booted by mini drivers
+
+2026-12-24. M30 takes file systems out of the kernel and gives DOS64 an interface for them, which DOS never had: each
+redirector took INT 21h's calls its own way, as SMB.SYS takes the kernel's today (D131, D147). The interface is OS/2's
+Installable File System interface, from IBM's "Installable File Systems for OS/2 Version 3.0" (the draft of
+1998-02-13), with what OS/2 4.5 and Warp Server for e-business added for large files. It is kept as close to OS/2's as
+DOS64 allows: names, order of arguments, flags, levels and error codes; each departure says why. The general ones:
+
+- **One interface, C and 64-bit.** OS/2's FSDs are 16-bit `far pascal`; DOS64's are PE32+ with the Microsoft x64
+  calling convention every DOS64 image has (D002), arguments in OS/2's order, pointers 64-bit. OS/2's types keep their
+  spelling, which DOS64's LLP64 model keeps meaning the same (D028): `unsigned short` is 16 bits, `unsigned long` 32,
+  `long long` 64. A count stays 16 bits where every DOS64 value fits, and is widened to `unsigned long` where DOS64
+  moves more than 64 KiB (FS_READ, FS_WRITE, FS_FSCTL, FS_IOCTL, FSH_DOVOLIO's sectors), as OS/2's own 32-bit entry
+  points widen them; sizes, offsets and positions are 64-bit, through OS/2 4.5's `L` variants. Entry points return 0
+  or an error code, as OS/2's return in AX.
+- **Names are UTF-8.** DOS64's names are UTF-8 from the system calls to lib/fs, so every name an FSD is given or
+  returns is UTF-8, where OS/2's were bytes of the process's code page; FSH_LOADCHAR and its kin step through UTF-8
+  characters where OS/2's stepped through DBCS ones. Short names stay bytes of the active code page on the disk (D052),
+  which the FSD reads in the code page FSH_QSYSINFO gives.
+- **Case is kept.** OS/2 upper-cased canonical names; DOS64 keeps the case the program gave, as its file systems keep
+  names' case, and compares names without regard to it (FSH_WILDMATCH, the share set, FSH_ISCURDIRPREFIX). An FSD must
+  find names without regard to case, as OS/2 requires.
+- **Times are `dos64_time`**: a 16-bit year, the hundredths and no 2-second step, where OS/2 packed dates and times in
+  two words from 1980 to 2107 that NTFS's and ext4's times and FAT's hundredths do not fit. Local time, as DOS64's
+  file times are; a file system that keeps UTC converts it with `dos64k_local_time()` (D257).
+- **Error codes** are DOS's, which DOS64_E_* are, so OS/2's ERROR_* of the same numbers are the same codes. The
+  header defines OS/2's that DOS64 lacks (ERROR_BUFFER_OVERFLOW 111, ERROR_CANNOT_COPY 266, ERROR_UNCERTAIN_MEDIA,
+  ERROR_VOLUME_CHANGED, ERROR_NO_META_MATCH, ERROR_CHAR_NOT_FOUND, ERROR_ATOMIC_LOCK_NOT_SUPPORTED), at IBM's numbers
+  where they do not fall on a DOS64_E_* of another meaning, else in the range 0xEE01-0xEEFF that OS/2 gave errors
+  general to all FSDs; ERROR_VOLUME_NOT_MOUNTED is OS/2's 0xEE00, and 0xEF00-0xFEFF stay each FSD's own. The kernel
+  turns them into the DOS64_E_* a program gets, as it turns lib/fs's statuses today (`syscall.c`).
+- **One thread in the kernel.** DOS64's kernel runs one operation at a time and is never preempted, as OS/2's kernel
+  mode was not, and nothing enters a file system while one of its operations waits (D156). What OS/2 gave FSDs for
+  threads, swapping, segments, paging and real mode has no use, and is left out where each is named below.
+
+**The header and the file.**
+
+- `<dos64/ifs.h>`, a new header of the DDK (Apache-2.0 WITH LLVM-exception as `<dos64/driver.h>` is, which it
+  includes): the structures, the constants, the FS_* entry points an FSD defines, the FSH_* helpers DOS64.SYS exports
+  (through `dos64krnl.lib`, as the `dos64k_*` functions), the MFS_* entry points of a mini driver, the `.fsids`
+  section's records, and `DOS64_FSD_EXPORT` (`__declspec(dllexport)`). Its chapter in the DDK Reference comes with it.
+- **An `.IFS` file is a driver** (D031): a PE32+ image of the native subsystem, laid out in the driver area, bound to
+  DOS64.SYS's exports, run in ring 0 without the vector registers or a C library. It may use every `dos64k_*` function
+  of `<dos64/driver.h>` besides the FSH_* helpers, as OS/2's FSDs used DevHelp: memory, the log, files, TCP. It is
+  linked as a DLL without an entry point; the kernel calls its export FS_INIT and never DriverEntry, as OS/2 ignored an
+  FSD's LIBINIT. It exports by name `FS_NAME` (a NUL-terminated `char` array: "FAT"), `FS_ATTRIBUTE` (an `unsigned
+  long`) and its FS_* entry points, in upper case, as OS/2's. The kernel reads the exports with lib/pe's
+  `pe_find_export()`; an image without `FS_NAME` is not an FSD. One FSD a file.
+- **Its name**: `FS_NAME` is 1 to 8 characters, letters and digits, compared without regard to case, unique among the
+  loaded FSDs (a second FSD of a name already loaded is refused); the file is `<FS_NAME>.IFS`, in `\DOS64` with the
+  other drivers. FAT's is `FAT.IFS` (FS_NAME "FAT", FAT12, FAT16 and FAT32 with VFAT names), exFAT's `EXFAT.IFS`
+  ("EXFAT"), ISO 9660's `ISO9660.IFS` ("ISO9660"), SMB's `SMB.IFS` ("SMB"); M30's others `NTFS.IFS`, `EXT4.IFS`,
+  `BTRFS.IFS` and `UDF.IFS`, as M31's and M32's are named. OS/2's own were named so: HPFS.IFS, CDFS.IFS, JFS.IFS.
+- **`FS_ATTRIBUTE`**: OS/2's bits. FSA_REMOTE (0x01: attached with FS_ATTACH, never mounted), FSA_UNC (0x02: answers
+  FS_VERIFYUNCNAME), FSA_LOCK (0x04: does its own record locking, see below), FSA_LVL7 (0x08: answers FS_PATHINFO's
+  level 7), FSA_PSVR (0x10, remote pipes: defined, set by none, as DOS64 has no named pipes), FSA_LARGEFILE (0x20, OS/2
+  4.5's: 64-bit sizes and positions). Bits 28 to 30, OS/2's FSD version, are the version of `<dos64/ifs.h>` the FSD
+  was built for, 1 for M30's; bit 31, OS/2's "additional attributes", is 0. The kernel refuses an FSD without
+  FSA_LARGEFILE, as all of DOS64's sizes are 64-bit, or of another version; FSA_REMOTE without FSA_LOCK is allowed, as
+  in OS/2, which advised the two together.
+- **What it recognizes**, for the kernel to load it by itself: a section `.fsids` of records, as `.hwids` declares a
+  hardware driver's devices (D175), read from the file without loading it. A record is `{unsigned long long offset;
+  unsigned char length; unsigned char group; unsigned char reserved[6]; unsigned char bytes[16];}`: `length` bytes at
+  byte `offset` of the volume; a volume matches when every record of one group matches, a zero `length` ending the
+  list. FAT: "FAT12   " or "FAT16   " at 54, or "FAT32   " at 82, each with 0x55 0xAA at 510; exFAT: "EXFAT   " at 3;
+  ISO 9660: "CD001" at 32769; NTFS "NTFS    " at 3; ext4 0x53 0xEF at 1080; btrfs "_BHRfS_M" at 65600; UDF "NSR02" or
+  "NSR03" in the volume recognition sequence from 32769; a remote FSD has none. OS/2 had no such thing: its FSDs were
+  only loaded by IFS=.
+
+**Loading.**
+
+- **`IFS=d:\path\NAME.IFS parms`** in CONFIG.SYS, OS/2's directive: the kernel loads the file, checks its exports and
+  `FS_ATTRIBUTE`, and calls FS_INIT with the rest of the line; an error code unloads it. IFS= and DEVICE= lines are
+  carried out in the order they are written, one ordered set as in OS/2, so that a disk driver loaded by DEVICE= may
+  come before the FSD of its volumes and a driver after it be loaded from them. A menu's blocks, F8, `?` and CHAIN
+  treat IFS= as DEVICE=. It has its HELP topic and CONFIGURE's page (D193).
+- **DEVLOAD and `DOS64_SYS_LOAD_DRIVER`** load an `.IFS` too, as they loaded SMB.SYS: the kernel tells an FSD by its
+  `FS_NAME` export, so no system call changes. A DEVICE= line naming an `.IFS` is refused: the directive says what is
+  loaded, as in OS/2.
+- **By the kernel, when it finds a volume no loaded FSD takes**: after the poll below fails, it reads the `.fsids` of
+  each `\DOS64\*.IFS` of the boot drive not loaded yet (gathered once, after the boot drive's own FSD is loaded, and
+  again after a DEVLOAD or a package's install), loads the first whose records match the volume, in the order of
+  their names, with FS_INIT given no parameters, and polls it. A volume no FSD takes is "not a DOS disk" (the
+  General failure DOS64 gives today for lib/fs's FS_NOT_FS), and FORMAT still formats it, through the drive's IOCTLs
+  (D037). OS/2 gave a volume no FSD recognized to its FAT FSD, its last and default, for FORMAT; DOS64's FORMAT needs
+  no file system mounted. Drivers are never unloaded (D279), so an FSD loaded by the kernel stays, as one loaded by
+  DEVLOAD does.
+- **FS_INIT** may call the `dos64k_*` functions, as OS/2's FS_INIT could make some Dos* calls, but no FSH_* helper,
+  as OS/2 says.
+- **The order of FS_MOUNT's poll** is the order of the IFS= lines, then of the FSDs the kernel or DEVLOAD loaded, in
+  the order they were; the boot volume's FSD takes its IFS= line's place, the first one without a line (below).
+
+**The entry points.** Each FSD exports every one the kernel calls (OS/2 required all to be exported, returning
+ERROR_NOT_SUPPORTED where unsupported; so does DOS64, for every one kept); a read-only FSD returns ERROR_WRITE_PROTECT
+from those that change the volume. `cdfsi`, `cdfsd`, `sffsi`, `sffsd`, `fsfsi`, `fsfsd`, `vpfsi` and `vpfsd` below are
+`struct` pointers, `iCurDirEnd` and its kin `unsigned short`, as OS/2's prototypes have them.
+
+- **Kept as OS/2's**, but for 64-bit pointers and what each says:
+  - `int FS_ATTACH(unsigned short flag, char *pDev, struct vpfsd *pvpfsd, struct cdfsd *pcdfsd, void *pParm,
+    unsigned short *pLen)`: FSA_ATTACH, FSA_DETACH, FSA_ATTACH_INFO; `pDev` "X:" or "\DEV\name". For a device,
+    `pcdfsd` points to a `void *` the FSD keeps (OS/2's DWORD).
+  - `int FS_CHDIR(unsigned short flag, struct cdfsi *pcdfsi, struct cdfsd *pcdfsd, char *pDir, unsigned short
+    iCurDirEnd)`: CD_EXPLICIT, CD_VERIFY, CD_FREE; roots are never passed, as in OS/2.
+  - `int FS_CLOSE(unsigned short type, unsigned short IOflag, struct sffsi *psffsi, struct sffsd *psffsd)`: called on
+    every close of a handle, FS_CL_ORDINARY, FS_CL_FORPROC for a process's last handle of the open, FS_CL_FORSYS for
+    the last of the system file table entry.
+  - `int FS_COMMIT(unsigned short type, unsigned short IOflag, struct sffsi *psffsi, struct sffsd *psffsd)`:
+    FS_COMMIT_ONE for DOS64_SYS_FLUSH, FS_COMMIT_ALL for every open file when the buffers are committed
+    (DOS64_SYS_BUFFER_COMMIT, INT 21h AH=0Dh) and at shutdown.
+  - `int FS_DELETE(cdfsi, cdfsd, char *pFile, unsigned short iCurDirEnd)`, `int FS_RMDIR(cdfsi, cdfsd, char *pName,
+    unsigned short iCurDirEnd)`.
+  - `int FS_FILEATTRIBUTE(unsigned short flag, cdfsi, cdfsd, char *pName, unsigned short iCurDirEnd, unsigned short
+    *pAttr)`: FA_RETRIEVE, FA_SET.
+  - `int FS_FILEINFO(unsigned short flag, sffsi, sffsd, unsigned short level, char *pData, unsigned short cbData,
+    unsigned short IOflag)` and `int FS_PATHINFO(unsigned short flag, cdfsi, cdfsd, char *pName, unsigned short
+    iCurDirEnd, unsigned short level, char *pData, unsigned short cbData)`: the levels below; with FI_SET and PI_SET
+    the size is never changed, and a time whose year is 0 is left as it is, as OS/2's zero date and time were.
+  - `int FS_FINDFIRST(cdfsi, cdfsd, char *pName, unsigned short iCurDirEnd, unsigned short attr, fsfsi, fsfsd, char
+    *pData, unsigned short cbData, unsigned short *pcMatch, unsigned short level, unsigned short flags)`,
+    `int FS_FINDNEXT(fsfsi, fsfsd, char *pData, unsigned short cbData, unsigned short *pcMatch, unsigned short level,
+    unsigned short flags)`, `int FS_FINDCLOSE(fsfsi, fsfsd)`; FF_NOPOS and FF_GETPOS.
+  - `int FS_FLUSHBUF(unsigned short hVPB, unsigned short flag)`: FLUSH_RETAIN, FLUSH_DISCARD.
+  - `int FS_FSINFO(unsigned short flag, unsigned short hVPB, char *pData, unsigned short cbData, unsigned short
+    level)`: INFO_RETRIEVE, INFO_SET.
+  - `int FS_MKDIR(cdfsi, cdfsd, char *pName, unsigned short iCurDirEnd, char *pEABuf, unsigned short flags)` and
+    `int FS_MOVE(cdfsi, cdfsd, char *pSrc, unsigned short iSrcCurDirEnd, char *pDst, unsigned short iDstCurDirEnd,
+    unsigned short flags)`: `flags` 0x0040 when the new name is not an 8.3 name, as FSH_CANONICALIZE's flags say.
+  - `int FS_MOUNT(unsigned short flag, struct vpfsi *pvpfsi, struct vpfsd *pvpfsd, unsigned short hVPB, char
+    *pBoot)`: MOUNT_MOUNT with the volume's first sector, MOUNT_VOL_REMOVED when its medium went away with files open
+    on it, MOUNT_RELEASE when its last reference went; MOUNT_ACCEPT is defined but never called, as FORMAT needs no
+    FSD. vpi_vid is 0 on entry: the FSD fills it in, with a number of its own making for media without a serial number,
+    as OS/2 asks (FAT.IFS takes a hash of the boot sector without its labels, which is how the kernel tells diskettes
+    apart today, `identify()`).
+  - `int FS_OPENCREATE(cdfsi, cdfsd, char *pName, unsigned short iCurDirEnd, sffsi, sffsd, unsigned long
+    ulOpenMode, unsigned short usOpenFlag, unsigned short *pusAction, unsigned short usAttr, char *pcEABuf, unsigned
+    short *pfgenflag)`: `ulOpenMode` is DosOpen's: DOS64_OPEN_*'s access, sharing and no-inherit bits, which are INT
+    21h's and OS/2's alike, access 3 when a program is loaded from it, OPEN_FLAGS_WRITE_THROUGH and
+    OPEN_FLAGS_NO_CACHE; `usOpenFlag` is OS/2's OPEN_ACTION_*, which the kernel makes of DOS64_OPEN_CREATE,
+    DOS64_OPEN_TRUNCATE and DOS64_OPEN_EXCLUSIVE; `pusAction` FILE_EXISTED, FILE_CREATED, FILE_TRUNCATED.
+    DOS64_OPEN_APPEND is the kernel's, which moves the position before each write. `pcEABuf` is always NULL and
+    `*pfgenflag` 0 (no EAs).
+  - `int FS_PROCESSNAME(char *pNameBuf)`, called after canonicalization for every name, a no-op returning 0 where the
+    FSD has nothing to do.
+  - `int FS_SHUTDOWN(unsigned short type, unsigned long reserved)`: SD_BEGIN, then FS_COMMIT for every open file and
+    FS_FLUSHBUF for every volume, then SD_COMPLETE, before the power goes (today's `vfs_flush_all()`).
+  - `int FS_VERIFYUNCNAME(unsigned short flag, char *pName)`: VUN_PASS1 from what the FSD knows, VUN_PASS2 asking the
+    network.
+  - `int FS_FSCTL(union argdat *pArgDat, unsigned short iArgType, unsigned short func, char *pParm, unsigned long
+    lenParm, unsigned long *plenParmIO, char *pData, unsigned long lenData, unsigned long *plenDataIO)` and `int
+    FS_IOCTL(sffsi, sffsd, unsigned short cat, unsigned short func, char *pParm, unsigned long lenMaxParm, unsigned long
+    *plenInOutParm, char *pData, unsigned long lenMaxData, unsigned long *plenInOutData)`, their lengths widened.
+- **Changed**:
+  - `int FS_INIT(char *szParm, const dos64_driver_info *pInfo, void *pMiniFSD)`: DevHelp's address becomes the
+    driver's `dos64_driver_info` (its path, the kernel's driver ABI), since DOS64's helpers are imports; `pMiniFSD` is
+    what the mini driver left in MFS_INIT's, or NULL.
+  - `int FS_READ(sffsi, sffsd, char *pData, unsigned long *pLen, unsigned short IOflag)` and FS_WRITE, the same:
+    `*pLen` 32 bits; the kernel splits larger transfers. The position and size are sfi_positionl and sfi_sizel.
+  - `void FS_EXIT(unsigned short uid, unsigned long long pid, unsigned short pdb)`: the process's 64-bit id; `uid` and
+    `pdb` are 0, as DOS64 has neither users nor DOS boxes. Called when a process ends, for the searches it left open,
+    which DOS programs never close, as OS/2 called it for DOS mode's.
+  - `int FS_FINDFROMNAME(fsfsi, fsfsd, char *pData, unsigned short cbData, unsigned short *pcMatch, unsigned short
+    level, unsigned long long position, char *pName, unsigned short flags)`: `position` 64-bit, as the positions
+    FF_GETPOS returns are. The kernel calls it to resume a search it had to close: a DOS program's searches have no end,
+    so the kernel keeps a number of them per process and closes the oldest, and when the program goes on with one, it
+    starts it again with FS_FINDFIRST and FS_FINDFROMNAME from the last position and name it returned.
+- **OS/2 4.5's `L` variants, in place of the 32-bit ones**, which are left out: DOS64 has no 32-bit file call that
+  would need them, and every FSD is large-file.
+  - `int FS_CHGFILEPTRL(sffsi, sffsd, long long offset, unsigned short type, unsigned short IOflag)`: CFP_RELBEGIN,
+    CFP_RELCUR, CFP_RELEND. Negative positions fail in the kernel, as DOS64_SYS_SEEK's do.
+  - `int FS_NEWSIZEL(sffsi, sffsd, unsigned long long len, unsigned short IOflag)`.
+  - `int FS_FILELOCKSL(sffsi, sffsd, struct filelockl *pUnLockRange, struct filelockl *pLockRange, unsigned long
+    timeout, unsigned long flags)`, `struct filelockl {long long FileOffset; long long RangeLength;}`: called only for
+    FSDs with FSA_LOCK; the kernel passes one range, the other NULL, `timeout` 0 and `flags` 0 (exclusive, not atomic),
+    as DOS's AH=5Ch locks are.
+- **Optional**: `int FS_COPY(unsigned short flag, cdfsi, cdfsd, char *pSrc, unsigned short iSrcCurDirEnd, char *pDst,
+  unsigned short iDstCurDirEnd, unsigned short nameType)` is declared as OS/2's, and not called until DOS64 has a
+  system call that copies; an FSD may leave it out, or return ERROR_CANNOT_COPY.
+- **Left out**: FS_CHGFILEPTR, FS_NEWSIZE and FS_FILELOCKS (their `L` variants instead); FS_CANCELLOCKREQUEST (and
+  OS/2 4.5's `L` one): DOS64's locks never wait, so there is no request to cancel; FS_FILEIO: no DOS64 call combines
+  locks, seeks, reads and writes, and DOS programs' locks, which in OS/2 came through it, come through FS_FILELOCKSL;
+  FS_ALLOCATEPAGESPACE, FS_DOPAGEIO, FS_OPENPAGEFILE and FS_SETSWAP: DOS64 has no paging or swap file;
+  FS_FINDNOTIFYFIRST, FS_FINDNOTIFYNEXT and FS_FINDNOTIFYCLOSE, obsolete in OS/2 3.0 itself; FS_NMPIPE: DOS64 has no
+  named pipes (SMB's own, for its RPC calls, stay inside SMB.IFS). Their names stay reserved in the header.
+
+**The helpers DOS64.SYS exports.**
+
+- **Kept**: `FSH_ADDSHARE(char *pName, unsigned short mode, unsigned short hVPB, unsigned long long *phShare)` and
+  `FSH_REMOVESHARE(unsigned long long hShare)`, the kernel's share set (below), names compared without regard to case;
+  `FSH_CANONICALIZE(char *pPathName, unsigned short cbPathBuf, char *pPathBuf, unsigned short *pFlags)`, DOS64's rules
+  (below), for names in FS_FSCTL's packets; `FSH_DOVOLIO(unsigned short operation, unsigned short fAllowed, unsigned
+  short hVPB, void *pData, unsigned long *pcSec, unsigned long long iSec)` on the block layer, through its cache (D188),
+  which DVIO_OPBYPASS goes around and DVIO_OPNCACHE does not fill, DVIO_OPVERIFY honoured, the volume checked as OS/2
+  checks it (ERROR_UNCERTAIN_MEDIA within FS_MOUNT); `FSH_DOVOLIO2(void *hDev, unsigned long sfn, unsigned short cat,
+  unsigned short func, void *pParm, unsigned long cbParm, void *pData, unsigned long cbData)` and `FSH_DEVIOCTL(unsigned
+  short flag, void *hDev, unsigned long sfn, unsigned short cat, unsigned short func, void *pParm, unsigned long
+  cbParm, void *pData, unsigned long cbData)`, with `cat` 8 (OS/2's for disks) and `func` a
+  DOS64_IOCTL_* drive function of `<ioctl.h>` (geometry, a disc's table of contents through SCSI passthrough, D036);
+  `FSH_FINDDUPHVPB(unsigned short hVPB, unsigned short *phVPB)`; `FSH_GETVOLPARM(unsigned short hVPB, struct vpfsi
+  **ppVPBfsi, struct vpfsd **ppVPBfsd)`; `FSH_INTERR(char *pMsg, unsigned short cbMsg)`, the kernel's panic with the
+  message; `FSH_ISCURDIRPREFIX(char *pName)`, against every drive's current directory and every SUBST drive's
+  directory (`vfs_subst_in_use()`); `FSH_NAMEFROMSFN(unsigned long sfn, char *pName, unsigned short *pcbName)`;
+  `FSH_PROBEBUF(unsigned short operation, void *pData, unsigned long cbData)` (below); `FSH_QSYSINFO(unsigned short
+  index, void *pData, unsigned short cbData)`: QSI_SECSIZE (4096), QSI_PROCID (`{unsigned long long PID;}`, the
+  structure changed as process ids are 64-bit and DOS64 has no users or DOS boxes), QSI_THREADNO, QSI_VERIFY, and
+  DOS64's QSI_CODEPAGE (0x80, the active code page's number, `unsigned short`); `FSH_SETVOLUME(unsigned short hVPB,
+  unsigned short fControl)`, which asks for a diskette, as one floppy drive for A: and B: does (D069);
+  `FSH_STACKSPACE(unsigned long long *pStackSpace)`, the kernel stack left; `FSH_UPPERCASE(char *szPathName, unsigned
+  short cbPathBuf, char *pPathBuf)` in the active code page; `FSH_WILDMATCH(char *pPat, char *pStr)` with DOS64's
+  matching, DOS64_SYS_MATCH_NAME's (one function in the kernel for both), not OS/2's; `FSH_YIELD(void)`, which runs
+  the kernel's deferred work (never TSR hooks, D156).
+- **Changed**: FSH_LOADCHAR(`char **ppStr, unsigned long *pChar`), FSH_STORECHAR(`unsigned long ch, char **ppStr`),
+  FSH_PREVCHAR(`char *pBeg, char **ppStr`) and FSH_FINDCHAR(`unsigned short nChars, char *pChars, char **ppStr`) step
+  through UTF-8, a character a Unicode code point. `FSH_CRITERROR(unsigned short cbMessage, char *pMessage, unsigned
+  short nSubs, char *pSubs, unsigned short fAllowed)` and FSH_DOVOLIO's hard errors: DOS64 asks a critical error's
+  question when the system call that met it returns, through the program's handler (D281), and Retry runs the call
+  again, so the helper notes the error (`critical_note()`) and returns CE_RETFAIL, and the FSD returns its error. OS/2
+  asked the hard error daemon within the helper; DOS64's handler is the program's, which the kernel cannot call from
+  inside a file system's operation. DVIO_OPHARDERR returns the error without noting it, as in OS/2.
+- **The buffers**: the kernel checks every program buffer it passes (FS_READ's, FS_FINDFIRST's, FS_FSCTL's and
+  FS_IOCTL's, whose lengths it is given), so an FSD never meets an unchecked pointer there; FSH_PROBEBUF is for
+  pointers inside those packets, on the kernel's check of a program's memory; it stays valid until the FSD returns,
+  as nothing else runs. A `cbData` of 0 probes nothing, where OS/2's meant 64 KiB.
+- **Left out**: FSH_CALLDRIVER and FSH_IOSEMCLEAR (OS/2's extended strategy requests; FSH_DOVOLIO is the way to the
+  disk); FSH_CHECKEANAME (no EAs); FSH_EXTENDTIMESLICE, FSH_GETPRIORITY and FSH_IOBOOST (no I/O priorities or time
+  slices); FSH_FORCENOSWAP, FSH_SEGALLOC, FSH_SEGFREE and FSH_SEGREALLOC (no segments, no swapping: `dos64k_alloc()`
+  and `dos64k_free()`); FSH_SEMCLEAR, FSH_SEMREQUEST, FSH_SEMSET, FSH_SEMSETWAIT and FSH_SEMWAIT (one thread in the
+  kernel: nothing contends); FSH_QUERYOPLOCK and FSH_QUERYSERVERTHREAD (no server threads in the kernel; SERVER.EXE is
+  a program, D157); FSH_REGISTERPERFCTRS (no PERFVIEW).
+
+**The structures**, each split into the kernel's part and the FSD's, which the kernel never reads, as OS/2's. Their
+places may move: an FSD keeps no pointer to them, as OS/2 says. The FSD's parts grow to hold 64-bit pointers.
+
+- **The volume (VPB)**, one for each mounted volume and each attached drive, named by an `unsigned short` hVPB:
+  `struct vpfsi {unsigned long vpi_vid; void *vpi_hDEV; unsigned long vpi_bsize; unsigned long long vpi_totsec;
+  unsigned short vpi_trksec; unsigned short vpi_nhead; char vpi_text[64]; unsigned char vpi_drive; unsigned char
+  vpi_unit; unsigned short vpi_flags;}`: vpi_hDEV the kernel's partition or device, vpi_bsize up to 4096, vpi_totsec
+  64-bit, vpi_text the label in UTF-8, 63 bytes (exFAT's, ISO 9660's and NTFS's labels are longer than OS/2's 11
+  characters); vpi_pDCS and vpi_pVCS (OS/2 2.x's device capabilities) are left out, and vpi_flags' memory
+  restrictions too, as DOS64's block layer bounces what a device cannot reach (D013), its bits now VPI_REMOVABLE and
+  VPI_READONLY. `struct vpfsd {char vpi_work[64];}` (OS/2's 36 bytes). Two VPBs of one drive with the same vpi_vid and
+  vpi_text are one volume, the newer unmounted and the older kept, as OS/2 does; that is how a diskette taken out and
+  put back keeps its open files, and how one floppy drive is A: and B:.
+- **The current directory (CDS)**, one per drive, kept by the kernel as today: `struct cdfsi {unsigned short
+  cdi_hVPB; unsigned short cdi_end; char cdi_flags; char cdi_curdir[CCHMAXPATH];}`, CDI_ISVALID, CDI_ISROOT,
+  CDI_ISCURRENT; CCHMAXPATH is 512, DOS64's longest path in UTF-8 bytes (`FS_PATH_MAX`), where OS/2's was 260.
+  `struct cdfsd {char cdd_work[16];}` (OS/2's 8).
+- **The open file (SFT entry)**: `struct sffsi {unsigned long sfi_mode; unsigned short sfi_hVPB; dos64_time
+  sfi_ctime; dos64_time sfi_atime; dos64_time sfi_mtime; long long sfi_sizel; long long sfi_positionl; unsigned long
+  long sfi_PID; unsigned long sfi_selfsfn; unsigned char sfi_tstamp; unsigned short sfi_type; unsigned char
+  sfi_DOSattr; unsigned long long sfi_fileid;}`. The times are `dos64_time`s in place of OS/2's six words; sfi_sizel
+  and sfi_positionl are OS/2 4.5's, and its 32-bit sfi_size and sfi_position are left out; sfi_UID and sfi_PDB go, and
+  sfi_PID is 64-bit; sfi_pPVDBFil goes with PERFVIEW. ST_SCREAT to ST_PREAD keep OS/2's meaning: the kernel stamps the
+  times when a file is closed or committed, as OS/2 does, and DOS64_SYS_SET_FILE_TIMES copies the times given into
+  the entry, sets ST_PCREAT, ST_PWRITE and ST_PREAD and clears the others, as OS/2's FS_FILEINFO says to, which takes
+  the place of `open_file`'s times_given. sfi_type: STYPE_FILE and STYPE_DEVICE (a device an FSD attached); STYPE_FCB
+  is never set (the VDM serves FCBs through handles) nor STYPE_NMPIPE. **`sfi_fileid`, DOS64's**, is what FS_OPENCREATE
+  says the file is on its volume, unique and the same for each of the file's names (FAT.IFS's directory entry's place,
+  today's `fs_entry` parent and position): a file has two names, its long name and its 8.3 alias, so the kernel
+  cannot tell two opens of one file by their names, and the share set, the record locks and the check that an open
+  file is not deleted or renamed (D261) are keyed on the volume and this number. `struct sffsd {char sfd_work[64];}`
+  (OS/2's 30).
+- **The search**: `struct fsfsi {unsigned short fsi_hVPB;}`, `struct fsfsd {char fsd_work[64];}` (OS/2's 24).
+- **Direct access opens** (OS/2's OPEN_FLAGS_DASD), which OS/2 required of FSDs, never reach one: DOS64's drive
+  IOCTLs go to the block layer, as SCANDISK's and DEFRAG's do (D037).
+
+**Names.**
+
+- **Canonical names**: the kernel makes every name a full one before an FSD sees it: the current drive and directory
+  prepended, ASSIGN, SUBST and JOIN applied (D044, D177, D178), APPEND's search (D179), `/` made `\`, `.` and `..`
+  resolved, as DOS64 resolves them today; `C:\DOS\Edit.com`, with the drive, as OS/2 passes them, or
+  `\\server\share\dir\file`. Case is kept. Devices (NUL, CON, `\DEV\COM1`) are the kernel's before any FSD's, in
+  every directory, as today. `iCurDirEnd` is the index in the name where the drive's current directory ends when the
+  name starts with it, and 0xFFFF (OS/2's -1) when it does not; `cdi_end` the index where the root starts (2 for
+  "C:\", the share's root for a UNC name). FS_PROCESSNAME then.
+- **Long names and 8.3 aliases**: every file has a long name (its only one where it is an 8.3 name) and an 8.3 alias
+  (D014, D015, D016), and **the aliases are the FSD's**, made by the code that reads the directory: FAT's are on the
+  disk, the others are made as Windows makes them (lib/fs's `fs_alias_make()`, which SMB.IFS uses today), unique in
+  their directory. The kernel never makes one. An FSD finds a name given as either, as lib/fs's `fs_lookup()` does.
+- **The non-8.3 bit 0x0040** keeps OS/2's meaning in FS_MKDIR's, FS_MOVE's and FS_COPY's flags and FSH_CANONICALIZE's.
+  In FS_FINDFIRST's "may have" attributes it lets names that are not 8.3 be returned: DOS64's kernel always sets it,
+  as every DOS64 program and the VDM see every file, by the long name or by the alias, which FIL_DOS64 gives both of;
+  without it an FSD leaves out the files whose long name is not an 8.3 name, as OS/2's did. It is never set in the
+  attributes returned, as OS/2 says.
+- **Matching**: an entry matches FS_FINDFIRST's pattern when its long name or its alias matches it, FSH_WILDMATCH's
+  way, as DOS64's searches match today; "." and ".." are returned in every directory but the root, whether the disk
+  keeps them or not, and volume labels never (the kernel answers a search for the label, attribute 08h alone, from
+  FS_FSINFO).
+- **8.3 programs and long-name programs** take the same calls: INT 21h's classic calls in the VDM see the aliases in
+  `dos64_find_data.short_name`, and give names in either form; INT 21h AX=71xxh (D092) and DOS64's own calls the long
+  names. DOS64_SYS_TRUENAME takes FS_PATHINFO's level 7, the path as the disk names it, from FSDs with FSA_LVL7, which
+  all of DOS64's local FSDs set; DOS64_SYS_SHORT_NAME puts together the aliases FIL_DOS64 gives of each name of the
+  path.
+- **Code pages**: a CHCP sends FS_FSCTL's FSCTL_FUNC_CODEPAGE to every FSD (by name), which reads short names in the
+  new code page from then on; the kernel's current directories and SUBST directories, which may name directories by
+  their aliases' bytes, are rewritten by FSCTL_FUNC_RECODE (by path), as `fs_walk_recode()` rewrites them today (D052).
+
+**Info levels.** Levels an FSD does not know get ERROR_NOT_SUPPORTED, as OS/2 says.
+
+- **FIL_DOS64 (0x40)**, DOS64's, the level the kernel asks FS_FINDFIRST, FS_FINDNEXT, FS_FINDFROMNAME, FS_FILEINFO and
+  FS_PATHINFO for, and sets with FI_SET and PI_SET (times and attributes): `{dos64_time ftCreation; dos64_time
+  ftLastAccess; dos64_time ftLastWrite; unsigned long long cbFile; unsigned long long cbFileAlloc; unsigned long long
+  ullFileId; unsigned long attrFile; unsigned short usDrDosRights; unsigned short usDrDosHash; char
+  szShortName[78];}`, in FS_FINDFIRST's records followed by `unsigned short cbName; char szName[];` (the long name,
+  UTF-8, NUL-terminated, cbName without the NUL, at most 767), and led by an `unsigned long long` position with
+  FF_GETPOS. OS/2's levels lack what DOS64 has today and its programs get (`dos64_find_data`): times outside 1980 to
+  2107 and hundredths, both of a file's names, and DR-DOS's password of FAT12 and FAT16 (D238), which the kernel checks
+  (D239); OS/2 4.5's FIL_STANDARDL gave 64-bit sizes alone. `ullFileId` is sfi_fileid's number, for the kernel's
+  checks of open files.
+- **OS/2's levels** FIL_STANDARD (1), FIL_QUERYEASIZE (2), FIL_QUERYEASFROMLIST (3) and 4, and OS/2 4.5's FIL_STANDARDL
+  (11), FIL_QUERYEASIZEL (12) and FIL_QUERYEASFROMLISTL (13) are defined with OS/2's layouts (the times in OS/2's
+  packed words), and never asked by the kernel, which serves no OS/2 program; level 5 never reaches an FSD, as in
+  OS/2. **Level 7** of FS_PATHINFO is OS/2's: the path with each name as the disk has it.
+- **FS_FSINFO**: OS/2's FSIL_ALLOC (1) and FSIL_VOLSER (2) are defined, and **FSIL_DOS64 (0x40)**, DOS64's, is the one
+  the kernel asks and sets: `{char szFileSystem[16]; char szLabel[64]; unsigned long ulSerial; unsigned long
+  cbSector; unsigned long cbCluster; unsigned long long cClusters; unsigned long long cClustersAvail;}`, what
+  `dos64_drive_info` gives (`szFileSystem` "FAT32" where FS_NAME is "FAT"); INFO_SET at FSIL_DOS64 sets the label
+  (DOS64_SYS_SET_LABEL). FSIL_ALLOC's 32-bit counts cannot tell a large disk's size.
+- **Extended attributes are not supported.** DOS64 has no call for them and no program that wants them: FS_OPENCREATE's
+  and FS_MKDIR's EA buffers are NULL, the EA levels never asked, FSCTL_FUNC_EASIZE answered with sizes of 0, and an
+  FSD keeps EAs it does not show (OS/2's on FAT stay in `EA DATA. SF`, a file as any other). OS/2's FEA, GEA and EAOP
+  structures are not in the header; they come back, as OS/2's levels 2 to 4, if DOS64 gains EA calls.
+
+**Local and remote file systems.**
+
+- **FS_MOUNT for volumes**: when a volume is first used, and again when its medium changes (the block layer's
+  generation, as today), the kernel makes a VPB and polls the FSDs in order with MOUNT_MOUNT until one returns 0; the
+  older VPB of the same vpi_vid and vpi_text is kept. A volume whose medium went with files open on it gets
+  MOUNT_VOL_REMOVED and stays until they are closed (today's retired volumes), then MOUNT_RELEASE; a volume locked by
+  DEFRAG or SCANDISK (D041, D210) is released with MOUNT_RELEASE and polled again once unlocked; a current directory
+  whose medium may have changed gets FS_CHDIR's CD_VERIFY.
+- **FS_ATTACH for redirected drives and devices**, OS/2's static attachment: the drive gets a VPB of its own, which
+  FSH_GETVOLPARM reaches. **NET USE keeps NET's system calls** (D131), which the VDM's INT 21h AX=5Fxxh takes too
+  (D266), now the kernel's own, as DosFSAttach is OS/2's: DOS64_SYS_NET_USE finds the FSD of the server, polling the
+  FSA_UNC FSDs with FS_VERIFYUNCNAME, VUN_PASS1 in their order, then VUN_PASS2, and calls its FS_ATTACH with FSA_ATTACH,
+  "X:" (or the highest free letter for `*`), and the `dos64_net_use` as `pParm`, the kernel's logon put in it when it
+  gives no user (the kernel keeps NET LOGON's logon, D131). DOS64_SYS_NET_UNUSE refuses while files or searches are
+  open on the drive, unless forced, as DOS64 does today (OS/2's kernel left that to the FSD), and with force calls
+  FSA_DETACH when the last of them closes; DOS64_SYS_NET_USE_INFO is FSA_ATTACH_INFO; DOS64_SYS_NET_LOGOFF detaches
+  every drive. A printer share is an attached device: `\DEV\LPT1`, whose print jobs (D266) are FS_OPENCREATE, FS_WRITE
+  and FS_CLOSE on it, the kernel deciding still where a job ends. NET VIEW, NET PASSWORD and NET TIME go to the
+  server's FSD as FS_FSCTL, routed by its name, with DOS64's redirector functions (below). Without an FSA_UNC FSD
+  loaded, NET's calls fail with DOS64_E_NO_REDIRECTOR, as today.
+- **UNC names in every file call**: a name `\\server\share\...` goes to the FSD that FS_VERIFYUNCNAME's two passes
+  choose, which connects to the server if it must, with NET LOGON's logon; its `cdfsi` has hVPB 0 and `iCurDirEnd` is
+  0xFFFF. The kernel remembers which FSD took a server for the next names. DOS64 has no UNC names today.
+- **FS_FSCTL's functions**: OS/2's FSCTL_FUNC_NEW_INFO (1) and FSCTL_FUNC_EASIZE (2); 3 to 0x7FFF are each FSD's own,
+  as in OS/2; 0x8000 to 0xFFFF are DOS64's, which the kernel sends: FSCTL_FUNC_CODEPAGE (0x8000) and
+  FSCTL_FUNC_RECODE (0x8001) above, FSCTL_FUNC_DRDOS_PASSWORD (0x8002, by path: sets a file's DR-DOS password, or, with
+  no path, asks whether the volume can hold one, D238); and the redirector functions of NET's calls,
+  FSCTL_FUNC_NET_VIEW (0x8100), FSCTL_FUNC_NET_PASSWORD (0x8101) and FSCTL_FUNC_NET_SERVER_TIME (0x8102), with NET's
+  structures, which any remote FSD may give (NFS.IFS, AFP.IFS). Programs have no DosFSCtl yet (below).
+- **FS_IOCTL**: an IOCTL on a file's handle that is not the kernel's own goes to the FSD, `cat` 0x80 (DOS64's, beside
+  OS/2's categories) and `func` the DOS64_IOCTL_* number: DOS64_IOCTL_FILE_EXTENTS (DEFRAG's and the Delete Tracker's,
+  D198), which `file_extents` of lib/fs's drivers answers today.
+- **Sharing modes**: for a local FSD the kernel checks them, in its share set (D264), keyed on hVPB and sfi_fileid,
+  and FSH_ADDSHARE adds to it what an FSD needs checked by name; a remote FSD (FSA_REMOTE) checks them itself, as a
+  server does for its other clients, and the kernel does not, so that two programs of DOS64 opening one file of a share
+  meet each other's modes through the server, as two computers do.
+- **Record locks**: an FSD without FSA_LOCK never sees one, and the kernel checks them (`locks.c`), as OS/2 does; one
+  with FSA_LOCK gets FS_FILELOCKSL and checks every read and write itself, the kernel none, as OS/2 says: SMB.IFS,
+  whose server holds the locks for every client. A read or write refused with ERROR_LOCK_VIOLATION on a file in
+  compatibility mode is the critical error "Lock violation", from either (D264).
+
+**Delete protection, passwords and the rest above the FSDs.** What DOS64 builds on its file systems stays the kernel's,
+on FS_* calls: SUBST, JOIN and ASSIGN, APPEND, the Delete Sentry and Tracker (D198: FS_MOVE into `\SENTRY`, FS_IOCTL for
+the extents), DR-DOS's passwords (D239, from FIL_DOS64's rights and hash of each name of a path, set with
+FSCTL_FUNC_DRDOS_PASSWORD) and system security (D241, D242), the share set and the locks, the critical errors, and
+the block cache under FSH_DOVOLIO, which BUFFERS= and SMARTDRV set (D188, D189): OS/2 left caching to each FSD, and
+DOS64's cache stays where it is, for every FSD.
+
+**Mini drivers for booting** (OS/2's mini-FSDs, its chapter 4):
+
+- **The loader is DOS64's micro-FSD**: it reads DOS64.SYS from the boot volume through the firmware (FAT) or lib/fs
+  (exFAT, ISO 9660), as today. It finds which file system that volume has: the lib/fs driver that read it, or, for a
+  volume the firmware read, its first sector (exFAT's "EXFAT   ", else FAT). It reads that file system's mini driver,
+  `<FS_NAME>.MFS` (`FAT.MFS`, `EXFAT.MFS`, `ISO9660.MFS`), beside DOS64.SYS on the boot volume, the same way, so that
+  a mini driver always matches the kernel it boots, which SYS, SETUP and mkimage copy with it; without it the loader
+  stops with its error, as without DOS64.SYS.
+- **BootInfo version 6** appends `mini_fsd_physical` and `mini_fsd_size`: the file's bytes, in the loader's memory,
+  which the kernel copies before it takes that memory back.
+- **A mini driver** is an `.IFS` that only reads: a PE32+ image as an FSD, whose `FS_NAME` and `FS_ATTRIBUTE` are its
+  full FSD's exactly (OS/2's rule), importing only the FSH_* helpers and `dos64k_alloc()`, `dos64k_free()` and
+  `dos64k_log()`. It exports `int MFS_INIT(void *pBootData, char *pBoot, void **pMiniFSD)` and `int MFS_TERM(void)`,
+  and FS_INIT, FS_MOUNT, FS_CHDIR, FS_OPENCREATE (existing files, to read), FS_READ, FS_CHGFILEPTRL, FS_CLOSE,
+  FS_COMMIT, FS_FILEINFO, FS_PATHINFO, FS_FINDFIRST, FS_FINDNEXT, FS_FINDFROMNAME, FS_FINDCLOSE, FS_FSINFO,
+  FS_PROCESSNAME, FS_SHUTDOWN and FS_EXIT; the others return ERROR_WRITE_PROTECT or ERROR_NOT_SUPPORTED. OS/2's stage
+  2 list, with what DOS64.SYS reads at start-up: searches and file information besides opens and reads. FAT's, exFAT's
+  and ISO 9660's are built from their full FSD's sources, without what writes.
+- **Stage 1 is gone**: OS/2's kernel read its base drivers before it had file systems, through MFS_OPEN, MFS_READ,
+  MFS_CHGFILEPTR and MFS_CLOSE over the BIOS; DOS64's disk drivers are built into DOS64.SYS and running before the
+  first file is read, so the mini driver goes into the FSD chain at once and is read through FS_*. Those four, and the
+  helpers for stage 1 and embedded drivers (MFSH_DOVOLIO, MFSH_CALLRM, MFSH_LOCK, MFSH_UNLOCK, MFSH_PHYSTOVIRT,
+  MFSH_UNPHYSTOVIRT, MFSH_VIRT2PHYS, MFSH_SEGALLOC, MFSH_SEGFREE, MFSH_SEGREALLOC, MFSH_INTERR,
+  MFSH_SETBOOTDRIVE), are left out: FSH_DOVOLIO reads the boot volume, FSH_INTERR stops, C: is the boot drive (D039),
+  and remote boot is not M30's. MFS_INIT's `pBootData` is NULL (OS/2's black box's data, kept for a network boot),
+  `pBoot` the boot volume's first sector in place of its BPB, and `*pMiniFSD` what FS_INIT of the full FSD is given;
+  OS/2's reserved drives, IPL vector and dump routine are left out with remote IPL and stand-alone dumps.
+- **DOS64.SYS** lays the mini driver out as a driver, calls MFS_INIT, makes it the only FSD (stage 2), calls its FS_INIT
+  with no parameters, and mounts the boot drive with it, found from BootInfo's boot device path as today: CONFIG.SYS,
+  the country's files, the zone's and the `.IFS` drivers are read through it. C: is read-only until the hand-over.
+- **The hand-over** comes before CONFIG.SYS's first DEVICE= or IFS= line is carried out: the kernel loads the boot
+  volume's full FSD from the IFS= line that names `<FS_NAME>.IFS` (the one the walk would reach for the menu item
+  chosen, as HOSTNAME's line is taken early, D390), with that line's parameters, or from `\DOS64\<FS_NAME>.IFS` with
+  none when CONFIG.SYS has no such line, and calls its FS_INIT with `pMiniFSD`. OS/2 required that FSD's IFS= line to
+  be CONFIG.SYS's first; DOS64 finds it wherever it is, and does without it, so that a CONFIG.SYS written by hand
+  cannot leave C: read-only. No file is open then, and no search: the kernel releases the mini driver's volumes
+  (MOUNT_RELEASE), calls MFS_TERM, frees the mini driver, puts the full FSD in its place and polls those volumes again,
+  their hVPBs and drives kept. OS/2's FSD inherited the mini-FSD's open files and volumes; DOS64's hands over with
+  none open, so the full FSD needs nothing of the mini driver's.
+- OS/2's FSD utility DLLs (U<fsdname>.DLL for FORMAT, CHKDSK, SYS and RECOVER) are left out: DOS64's FORMAT, CHKDSK,
+  SCANDISK and SYS link lib/fs for the file systems they format and repair, and DOS64 programs load no DLL at run time.
+
+**FAT, exFAT and ISO 9660 out of the kernel.** `FAT.IFS`, `EXFAT.IFS` and `ISO9660.IFS`, local FSDs, and their mini
+drivers, are built in `drivers/fs/`: one adapter from the FS_* calls to lib/fs's `fs_driver` interface (paths walked
+with `fs_walk()`, entries' places kept in the FSD's parts of the structures, the aliases lib/fs makes), compiled with
+each file system's lib/fs sources, freestanding, as SMB.SYS compiles lib/fs's names today (D147). lib/fs stays what the
+loader (for exFAT and ISO 9660), the host tools (mkimage), the programs (FORMAT, CHKDSK, SCANDISK, DEFRAG, UNDELETE,
+SETUP, SYS) and their tests link; its `fs_driver` interface stays theirs and the FSDs'. The kernel keeps no file
+system: its `drivers[]` list and its link with lib/fs's FAT, exFAT and ISO 9660 go, keeping only lib/fs's names, paths
+and DR-DOS password hash, which it uses on names of every file system. SMB.SYS becomes `SMB.IFS` (FSA_REMOTE, FSA_UNC,
+FSA_LOCK, FSA_LVL7, FSA_LARGEFILE), on `drivers/smb`'s client, its smbfs giving FS_* calls in place of lib/fs's
+interface; the kernel's redirector (`net/core/redirect.c`, `dos64k_redirector_register()`, the network drives' and
+printers' functions of driver ABI 9 and 12) goes, as `<dos64/driver.h>` changes (below).
+
+**What changes in the public headers**, which the user approves before they are written:
+
+- **`<dos64/ifs.h>`**, new, all of the above: the structures, FS_* and MFS_* declarations, FSH_* imports, constants,
+  levels and their structures, FSCTL functions, `.fsids` records; the FSH_* functions exported by DOS64.SYS and in
+  `dos64krnl.lib`; its DDK Reference chapter and the reference tests' list (`tests/unit/sdkdocs/`).
+- **`<dos64/driver.h>`**: `DOS64_DRIVER_ABI` 17, which removes `dos64_redirector`, `dos64k_redirector_register()`,
+  `dos64k_network_drive_add()`, `dos64k_network_drive_remove()`, `dos64k_network_drive()`,
+  `dos64k_network_printer_add()`, `dos64k_network_printer_remove()` and `dos64k_network_printer()`, whose only user
+  was SMB.SYS; `dos64k_user_read()`, `dos64k_user_write()`, `dos64k_user_string()`, the TCP functions, the host's
+  name, random bytes and the time stay.
+- **`<dos64/syscalls.h>`**: nothing in M30. NET's calls keep their numbers, structures and errors.
+- **Proposed, not M30's**: DosFSAttach, DosQueryFSAttach and DosFSCtl as system calls, `DOS64_SYS_FS_ATTACH`
+  (device, FSD name, data, size, FS_ATTACH or FS_DETACH), `DOS64_SYS_FS_QUERY_ATTACH` (device or ordinal, level
+  FSAIL_QUERYNAME, FSAIL_DEVNUMBER or FSAIL_DRVNUMBER, buffer, size) and `DOS64_SYS_FS_CTL` (data, parameters, handle or
+  path or FSD name, routing, function), with libdos64's `dos64_fs_attach()`, `dos64_fs_query_attach()` and
+  `dos64_fs_ctl()`: M31's NFS needs one for names that are not UNC (`server:/export`), and an FSD's own utilities the
+  third. M30 needs none of them, so they wait for the user's choice.
+- **`boot/include/bootinfo.h`** (the loader's and the kernel's, not the SDK's): version 6's two fields.
+
+**The order of the work**, each step leaving every unit test and LEMU scenario passing:
+
+1. `<dos64/ifs.h>` and driver.h's change, once approved, with the DDK chapter.
+2. The kernel's IFS manager on FS_*: the router, the VPBs, the CDSs, the SFT's split entries, the searches and the
+   FSH_* helpers, with `drivers/fs`'s adapter compiled into the kernel for a while as built-in FSDs of FAT, exFAT and
+   ISO 9660, so that DOS64 behaves as before; unit tests of the router with a fake FSD on the host, and of the adapter
+   on lib/fs's test images.
+3. Loading `.IFS` files: IFS=, DEVLOAD, `.fsids` and the kernel's own loading, FS_INIT; a test FSD loaded in LEMU.
+4. Booting through mini drivers: the loader's part, BootInfo 6, stage 2 and the hand-over; a LEMU scenario booting
+   from FAT, exFAT and an ISO 9660 CD.
+5. FAT, exFAT and ISO 9660 out: `FAT.IFS`, `EXFAT.IFS`, `ISO9660.IFS`, the built-in copy of the adapter removed, the
+   kernel's size before and after measured; every lib/fs, kernel and file test, M4, M5, M19's lost drive and every
+   scenario that boots, passing again.
+6. SMB.SYS to SMB.IFS, NET USE through FS_ATTACH, UNC names, the kernel's redirector removed; M15's, M23's printers'
+   and sharing's scenarios passing again.
+7. NTFS, ext4, btrfs and UDF, each an FSD of its own on this interface.
+
+Sources besides IBM's document: the large-file additions of OS/2 4.5 (FS_CHGFILEPTRL, FS_NEWSIZEL, FSA_LARGEFILE
+0x20, sffsi's sfi_sizel and sfi_positionl, FIL_STANDARDL, FIL_QUERYEASIZEL and FIL_QUERYEASFROMLISTL) are documented
+only by those who wrote FSDs for them, such as Netlabs' FAT32.IFS; FS_FILELOCKSL is OS/2 4.5's lock call of 64-bit
+ranges, DosSetFileLocksL's. Where IBM's numbers for a constant are not found, the header gives DOS64's, said there.
